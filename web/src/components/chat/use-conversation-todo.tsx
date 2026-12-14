@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useState,
   type Dispatch,
   type SetStateAction,
 } from "react";
@@ -46,10 +47,13 @@ import { withResultRoots } from "./result-todos";
 import { lineOfferSets, useProductOffers } from "./use-product-offers";
 import { answerTaskSlots, failedDeliveryRows } from "./todo-task-slots";
 import {
+  movedTaskPlaces,
   questionTaskCards,
   shownAnchors,
   taskCardPlaces,
 } from "@/lib/task-card-slots";
+import { Collapse } from "./collapse";
+import { MovedCardLine } from "./moved-card-line";
 
 /**
  * 사람이 확인할 카드를 대화 흐름에 놓고 위 막대 한 줄(`progress`)을 만든다. 자리 규칙은
@@ -178,7 +182,24 @@ export function useConversationTodo({
       taskCardPlaces(tasks.cards, shownAnswers, shownQuestions, taskStoppable),
     [tasks.cards, shownAnswers, shownQuestions],
   );
-  const flowTasks = places.flow;
+  // 사람 차례가 되어 맨 아래로 옮긴 카드와 옮길 메시지다(work-in-view design "옮길 자리 계산"). 옮긴 카드는 원래 자리에 한 줄만 남는다.
+  const moves = useMemo(
+    () =>
+      movedTaskPlaces(
+        tasks.cards,
+        visibleTurns(turns, selectedVersions).visible,
+        sending ? liveExecutionId : null,
+      ),
+    [tasks.cards, turns, selectedVersions, sending, liveExecutionId],
+  );
+  const freshMoves = useFreshMoves(moves.moved, tasks.ready);
+  const flowTasks = useMemo(
+    () => [
+      ...places.flow,
+      ...[...moves.moved].filter((card) => !places.flow.includes(card)),
+    ],
+    [places.flow, moves.moved],
+  );
   const attachedApprovals = useMemo(
     () => new Set(flowTasks.flatMap((card) => card.approvalIds)),
     [flowTasks],
@@ -328,13 +349,37 @@ export function useConversationTodo({
       renderApproval={approvals.renderAttached}
     />
   );
+  /** 원래 자리에 그릴 것이다. 옮긴 카드는 한 줄만 남기고, 누르면 옮겨 간 카드로 간다(spec REQ2) */
+  const slotView = (card: TaskCard) =>
+    moves.moved.has(card) ? (
+      <Collapse
+        key={`moved-${taskCardKey(card)}`}
+        open
+        appear={freshMoves.has(taskCardKey(card))}
+      >
+        <MovedCardLine card={card} onGo={goTo} />
+      </Collapse>
+    ) : (
+      taskView(card)
+    );
+  /** 그 메시지 아래로 옮긴 카드다. 이 화면에서 옮기는 것을 본 카드만 펼쳐지며 나타난다 */
+  const movedView = (card: TaskCard) => (
+    <Collapse
+      key={`moved-card-${taskCardKey(card)}`}
+      open
+      appear={freshMoves.has(taskCardKey(card))}
+      data-moved-card={taskCardKey(card)}
+    >
+      {taskView(card)}
+    </Collapse>
+  );
   /** 그 답 아래에 그릴 맡긴 일 카드다. */
   const tasksFor = answerTaskSlots({
     cards: tasks.cards,
     followUpsFor: todosFor,
     approvalsFor: approvals.renderForAnswer,
     offersFor: offers.forAnswer,
-    taskView,
+    taskView: slotView,
   });
 
   const progress = line ? (
@@ -360,7 +405,11 @@ export function useConversationTodo({
       room: conversation?.purpose === "ROOM",
       renderTasks: tasksFor,
       renderQuestionTasks: (messageId: number | string) =>
-        questionTaskCards(tasks.cards, messageId).map(taskView),
+        questionTaskCards(tasks.cards, messageId).map(slotView),
+      renderMovedTasks: (messageId: number | string) =>
+        typeof messageId === "number"
+          ? (moves.byMessage.get(messageId) ?? []).map(movedView)
+          : [],
       // 답 안에는 요청 카드 하나를 그린다. 로그인과 넘기기 카드는 그림 대신, 이어 간 답의 카드는 처음 요청 카드 자리에 보인다(chat-service-connection spec DECISION98).
       renderLogins: (executionId: number | null | undefined) =>
         browserCards.cardFor(executionId, (id) => [
@@ -374,7 +423,7 @@ export function useConversationTodo({
         ...changes.loose,
         ...handoffs.looseLogins,
         ...handoffs.looseOthers,
-        ...places.loose.map(taskView),
+        ...places.loose.filter((card) => !moves.moved.has(card)).map(taskView),
         ...failedDeliveryRows(
           tasks.failedDeliveries,
           onRetryDelivery,
@@ -393,7 +442,7 @@ export function useConversationTodo({
           />
         ) : null,
       ],
-      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${confirms.version}|${changes.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${confirms.version}|${changes.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
     /** 결과 메시지 아래에 그릴 할 일 카드다 */
@@ -403,3 +452,35 @@ export function useConversationTodo({
     status: browserCards.status,
   };
 }
+
+/**
+ * 이 화면에서 새로 옮긴 카드의 열쇠다. 카드 목록을 처음 읽었을 때 이미 옮겨 있던 카드는 움직이지 않고 바로 보인다(새로 고침).
+ * 그 뒤 옮긴 자리가 바뀐 카드만 나타나는 움직임을 받는다(work-in-view design "접힘 움직임").
+ */
+function useFreshMoves(
+  moved: ReadonlySet<TaskCard>,
+  ready: boolean,
+): ReadonlySet<string> {
+  const current = new Map(
+    [...moved].map((card) => [taskCardKey(card), card.movedAfterMessageId]),
+  );
+  const signature = [...current]
+    .map(([key, target]) => `${key}>${target ?? ""}`)
+    .join(",");
+  const [seen, setSeen] = useState<{
+    signature: string;
+    places: Map<string, number | null>;
+    fresh: ReadonlySet<string>;
+  } | null>(null);
+  // 옮긴 자리가 바뀌면 그린 값에서 바로 다시 계산한다(props 에서 상태를 고치는 React 의 방식).
+  if (ready && seen?.signature !== signature) {
+    const fresh = new Set<string>();
+    if (seen !== null)
+      for (const [key, target] of current)
+        if (seen.places.get(key) !== target) fresh.add(key);
+    setSeen({ signature, places: current, fresh });
+  }
+  return seen?.fresh ?? NO_KEYS;
+}
+
+const NO_KEYS: ReadonlySet<string> = new Set();
