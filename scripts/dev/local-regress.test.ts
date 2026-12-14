@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
 import {
   addEval,
+  latestCells,
   loadScenarios,
   newFailures,
   parseScenario,
@@ -15,6 +16,7 @@ import {
   type Cell,
 } from "./local-regress.ts";
 import {
+  loosePermissions,
   missingFields,
   missingMessage,
   parseEnvFile,
@@ -46,6 +48,20 @@ const item = (question: string, status: string, failures: string[] = []) => ({
   },
 });
 
+const cell = (question: string, passed: number): Cell => ({
+  scenario: "s",
+  question,
+  runs: 3,
+  passed,
+  failures: [],
+  elapsedMs: 0,
+  executions: 0,
+  toolCalls: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  models: [],
+});
+
 test("사용자 파일의 빈 칸과 없는 칸 이름만 알리고 값은 안내에 넣지 않는다", () => {
   const values = parseEnvFile(
     "# 주석\nAUTH_GOOGLE_ID='secret-id'\nexport AUTH_GOOGLE_SECRET=\n",
@@ -61,21 +77,64 @@ test("사용자 파일의 빈 칸과 없는 칸 이름만 알리고 값은 안�
   assert.ok(!message.includes("secret-id"));
 });
 
-test("브라우저 중계는 컨테이너 경로와 로컬 브라우저 이미지 만들기만 넘긴다", () => {
+test("사용자 파일을 그룹이나 다른 사람이 읽을 수 있으면 막는다", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "local-env-")), "local.env");
+  writeFileSync(file, "A=1\n");
+  chmodSync(file, 0o644);
+  assert.ok(loosePermissions(file));
+  chmodSync(file, 0o600);
+  assert.ok(!loosePermissions(file));
+});
+
+test("브라우저 중계는 컨테이너 경로와, 로컬 브라우저 이미지를 스택 망과 프로필 루트 안에서 만드는 것만 넘긴다", () => {
   assert.ok(allowed("POST", "/containers/create"));
   assert.ok(allowed("DELETE", "/containers/abc123?force=1"));
   assert.ok(!allowed("POST", "/containers/abc/exec"));
   assert.ok(!allowed("GET", "/images/json"));
+  const policy = {
+    imagePrefix: "fos-local-browser:",
+    network: "fos-local",
+    bindRoot: "/data/profiles",
+  };
+  const body = (image: string, host: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      Image: image,
+      HostConfig: {
+        NetworkMode: "fos-local",
+        Binds: ["/data/profiles/u1:/home/browser/profile:rw"],
+        ...host,
+      },
+    });
+  assert.ok(allowedCreate(body("fos-local-browser:abc"), policy));
+  assert.ok(!allowedCreate(body("alpine"), policy));
   assert.ok(
-    allowedCreate(
-      JSON.stringify({ Image: "fos-local-browser:abc" }),
-      "fos-local-browser:",
+    !allowedCreate(body("fos-local-browser:abc", { Privileged: true }), policy),
+  );
+  assert.ok(
+    !allowedCreate(
+      body("fos-local-browser:abc", { CapAdd: ["SYS_ADMIN"] }),
+      policy,
     ),
   );
   assert.ok(
-    !allowedCreate(JSON.stringify({ Image: "alpine" }), "fos-local-browser:"),
+    !allowedCreate(
+      body("fos-local-browser:abc", { NetworkMode: "host" }),
+      policy,
+    ),
   );
-  assert.ok(!allowedCreate("{", "fos-local-browser:"));
+  assert.ok(
+    !allowedCreate(
+      body("fos-local-browser:abc", { Binds: ["/:/host:rw"] }),
+      policy,
+    ),
+  );
+  assert.ok(
+    !allowedCreate(
+      body("fos-local-browser:abc", { Binds: ["/data/profiles/../etc:/x:rw"] }),
+      policy,
+    ),
+  );
+  assert.ok(!allowedCreate("{", policy));
 });
 
 test("Hermes 설정에 plugin 적재 한도를 한 번만 더한다", () => {
@@ -86,6 +145,13 @@ test("Hermes 설정에 plugin 적재 한도를 한 번만 더한다", () => {
   assert.equal(withPluginLoadTimeout(once), once);
 });
 
+test("compose env 파일은 JSON 값을 작은따옴표로 감싸고 나머지는 그대로 쓴다", () => {
+  assert.equal(
+    envText({ A: "1", ROOTS: '{"a":{"root":"/x"}}' }),
+    'A=1\nROOTS=\'{"a":{"root":"/x"}}\'\n',
+  );
+});
+
 test("시나리오 파일은 반복 기본값이 3이고 로컬 묶음 id 는 local- 로 시작해야 한다", () => {
   const scenario = parseScenario(
     "a",
@@ -93,14 +159,14 @@ test("시나리오 파일은 반복 기본값이 3이고 로컬 묶음 id 는 lo
   );
   assert.equal(scenario.repeat, 3);
   assert.equal(scenario.intervalMinutes, 0);
-  assert.throws(() =>
-    parseScenario("e", JSON.stringify({ useBundle: "x", intervalMinutes: -1 })),
-  );
   assert.equal(scenario.bundleId, "local-a");
   assert.throws(() =>
     parseScenario("b", JSON.stringify({ bundle: { id: "b" } })),
   );
   assert.throws(() => parseScenario("c", JSON.stringify({})));
+  assert.throws(() =>
+    parseScenario("e", JSON.stringify({ useBundle: "x", intervalMinutes: -1 })),
+  );
   assert.equal(
     parseScenario("d", JSON.stringify({ disabled: "아직" })).disabled,
     "아직",
@@ -133,23 +199,25 @@ test("반복한 평가를 칸마다 더하고 직전에 모두 통과한 칸이 
     items: [item("q1", "PASSED"), item("q2", "SKIPPED")],
   });
   addEval(cells, "chat", { items: [item("q1", "FAILED", ["MISSING_DATE"])] });
-  const [cell] = [...cells.values()];
+  const [only] = [...cells.values()];
   assert.equal(cells.size, 1);
   assert.deepEqual(
-    [cell.runs, cell.passed, cell.executions, cell.inputTokens],
+    [only.runs, only.passed, only.executions, only.inputTokens],
     [2, 1, 4, 200],
   );
-  assert.deepEqual(cell.models, ["openai-codex/gpt-x"]);
-  assert.deepEqual(cell.failures, ["MISSING_DATE"]);
-  const previous: Cell[] = [{ ...cell, runs: 3, passed: 3, failures: [] }];
-  const fresh = newFailures([cell], previous);
+  assert.deepEqual(only.models, ["openai-codex/gpt-x"]);
+  assert.deepEqual(only.failures, ["MISSING_DATE"]);
+  const fresh = newFailures(
+    [only],
+    [{ ...only, runs: 3, passed: 3, failures: [] }],
+  );
   assert.equal(fresh.length, 1);
-  assert.deepEqual(newFailures([cell], null), []);
+  assert.deepEqual(newFailures([only], null), []);
   const text = render(
     {
       startedAt: "t",
       commit: "0123456789abcdef",
-      cells: [cell],
+      cells: [only],
       skipped: [{ scenario: "login", reason: "아직" }],
     },
     fresh,
@@ -164,22 +232,39 @@ test("반복한 평가를 칸마다 더하고 직전에 모두 통과한 칸이 
   );
 });
 
-test("밤 실행 예약은 저장소 자리에서 --nightly 로 돈다", () => {
+test("새 실패는 칸마다 가장 최근 결과와 비교해, 일부만 돈 최근 실행이 다른 칸의 기준을 가리지 않는다", () => {
+  const full = {
+    startedAt: "1",
+    commit: "c",
+    cells: [cell("a", 3), cell("b", 3)],
+    skipped: [],
+  };
+  const partial = {
+    startedAt: "2",
+    commit: "c",
+    cells: [cell("a", 3)],
+    skipped: [],
+  };
+  const latest = latestCells([full, partial])!;
+  assert.deepEqual(
+    newFailures([cell("b", 2)], latest).map((c) => c.question),
+    ["b"],
+  );
+  assert.equal(latestCells([]), null);
+});
+
+test("밤 실행 예약은 저장소 자리에서 --nightly 로 돌고 도구를 찾을 PATH 를 갖는다", () => {
   const dir = mkdtempSync(join(tmpdir(), "regress-"));
   const text = plist(
     "/usr/bin/node",
     "/repo/scripts/dev/local-regress.ts",
     "/repo",
     dir,
+    "/opt/java/bin:/usr/bin",
   );
-  writeFileSync(join(dir, "x.plist"), text);
   assert.ok(text.includes("<string>--nightly</string>"));
   assert.ok(text.includes("<key>WorkingDirectory</key><string>/repo</string>"));
-});
-
-test("compose env 파일은 JSON 값을 작은따옴표로 감싸고 나머지는 그대로 쓴다", () => {
-  assert.equal(
-    envText({ A: "1", ROOTS: '{"a":{"root":"/x"}}' }),
-    'A=1\nROOTS=\'{"a":{"root":"/x"}}\'\n',
+  assert.ok(
+    text.includes("<key>PATH</key><string>/opt/java/bin:/usr/bin</string>"),
   );
 });

@@ -156,6 +156,23 @@ export type RunRecord = {
   skipped: { scenario: string; reason: string }[];
 };
 
+/** 판정 결과 없이 실패를 적을 칸이다. `failure` 를 주면 한 번 돈 실패 칸이다. */
+function emptyCell(scenario: string, question: string, failure?: string): Cell {
+  return {
+    scenario,
+    question,
+    runs: failure ? 1 : 0,
+    passed: 0,
+    failures: failure ? [failure] : [],
+    elapsedMs: 0,
+    executions: 0,
+    toolCalls: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    models: [],
+  };
+}
+
 const cellKey = (cell: { scenario: string; question: string }) =>
   `${cell.scenario}/${cell.question}`;
 
@@ -205,7 +222,10 @@ export function addEval(
   }
 }
 
-/** 이번에 한 번이라도 틀렸고 직전 실행에서는 모두 통과했던 칸이다. 직전에 없던 칸은 새 칸이라 넣지 않는다. */
+/**
+ * 이번에 한 번이라도 틀렸고 그 칸의 가장 최근 결과는 모두 통과였던 칸이다. 전에 없던 칸은 새 칸이라 넣지 않는다.
+ * 실행 하나가 아니라 칸마다 가장 최근 결과와 비교한다. 낮에 일부 시나리오만 돌린 실행이 밤 실행의 기준을 가리지 않게 하려는 것이다.
+ */
 export function newFailures(current: Cell[], previous: Cell[] | null): Cell[] {
   if (!previous) return [];
   const before = new Map(previous.map((cell) => [cellKey(cell), cell]));
@@ -265,17 +285,27 @@ export function render(record: RunRecord, fresh: Cell[]): string {
   return lines.join("\n") + "\n";
 }
 
-function previousRecord(): RunRecord | null {
-  if (!existsSync(RESULT_ROOT)) return null;
-  const runs = readdirSync(RESULT_ROOT)
+/** 지난 실행 기록을 오래된 것부터 읽는다. */
+function pastRecords(): RunRecord[] {
+  if (!existsSync(RESULT_ROOT)) return [];
+  return readdirSync(RESULT_ROOT)
     .filter((name) => existsSync(join(RESULT_ROOT, name, "result.json")))
-    .sort();
-  const last = runs.at(-1);
-  return last
-    ? (JSON.parse(
-        readFileSync(join(RESULT_ROOT, last, "result.json"), "utf-8"),
-      ) as RunRecord)
-    : null;
+    .sort()
+    .map(
+      (name) =>
+        JSON.parse(
+          readFileSync(join(RESULT_ROOT, name, "result.json"), "utf-8"),
+        ) as RunRecord,
+    );
+}
+
+/** 칸마다 가장 최근 결과다. 기록이 없으면 null 이다. */
+export function latestCells(records: RunRecord[]): Cell[] | null {
+  if (records.length === 0) return null;
+  const latest = new Map<string, Cell>();
+  for (const record of records)
+    for (const cell of record.cells) latest.set(cellKey(cell), cell);
+  return [...latest.values()];
 }
 
 // ---------- Control Plane 호출 ----------
@@ -363,14 +393,37 @@ async function ensureEvaluationUser(token: string): Promise<void> {
 
 // ---------- 밤 실행 예약 ----------
 
-/** 예약 실행이 새 실패를 남기는 자리다. 코디네이터가 보는 원래 checkout 의 `.orch/` 아래다. */
-function alertDir(): string {
+/** 원래 checkout 의 자리다. 워크트리에서 불러도 같은 값이다. */
+function mainCheckout(): string {
   const common = spawnSync(
     "git",
     ["rev-parse", "--path-format=absolute", "--git-common-dir"],
     { cwd: ROOT, encoding: "utf-8" },
   ).stdout.trim();
-  return join(dirname(common), ".orch/local-regress");
+  return dirname(common);
+}
+
+/**
+ * launchd 는 로그인 셸의 PATH 를 주지 않는다. 밤 실행이 부르는 docker, java, git 과 지금 node 의 폴더를 PATH 로 넣는다.
+ * java 는 Gradle 이 쓰는 Java 25 여야 하므로 지금 셸에서 찾은 것을 쓴다.
+ */
+function nightlyPath(): string {
+  const dirs = [dirname(process.execPath)];
+  for (const tool of ["docker", "java", "git"]) {
+    const found = spawnSync("sh", ["-c", `command -v ${tool}`], {
+      encoding: "utf-8",
+    }).stdout.trim();
+    if (!found)
+      throw new RegressError(`${tool} 을 찾지 못했다. 밤 실행에 필요하다`);
+    dirs.push(dirname(found));
+  }
+  dirs.push("/usr/bin", "/bin", "/usr/sbin", "/sbin");
+  return [...new Set(dirs)].join(":");
+}
+
+/** 예약 실행이 새 실패를 남기는 자리다. 코디네이터가 보는 원래 checkout 의 `.orch/` 아래다. */
+function alertDir(): string {
+  return join(mainCheckout(), ".orch/local-regress");
 }
 
 export function plist(
@@ -378,6 +431,7 @@ export function plist(
   script: string,
   cwd: string,
   logDir: string,
+  path: string,
 ): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -387,6 +441,7 @@ export function plist(
   <key>ProgramArguments</key>
   <array><string>${node}</string><string>${script}</string><string>--nightly</string></array>
   <key>WorkingDirectory</key><string>${cwd}</string>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>${path}</string></dict>
   <key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>0</integer></dict>
   <key>StandardOutPath</key><string>${logDir}/nightly.log</string>
   <key>StandardErrorPath</key><string>${logDir}/nightly.log</string>
@@ -398,6 +453,11 @@ export function plist(
 function schedule(action: string | undefined): void {
   const file = join(homedir(), "Library/LaunchAgents", `${PLIST_LABEL}.plist`);
   if (action === "install") {
+    // 워크트리에서 예약하면 그 워크트리를 지운 뒤 밤 실행이 말없이 멈춘다. 원래 checkout 에서만 예약한다
+    if (resolve(ROOT) !== resolve(mainCheckout()))
+      throw new RegressError(
+        `밤 실행은 원래 checkout(${mainCheckout()})에서 예약한다. 워크트리를 지우면 예약이 멈추기 때문이다`,
+      );
     mkdirSync(RESULT_ROOT, { recursive: true });
     mkdirSync(dirname(file), { recursive: true });
     spawnSync("launchctl", ["unload", file], { stdio: "ignore" });
@@ -408,6 +468,7 @@ function schedule(action: string | undefined): void {
         join(ROOT, "scripts/dev/local-regress.ts"),
         ROOT,
         RESULT_ROOT,
+        nightlyPath(),
       ),
     );
     if (
@@ -504,6 +565,10 @@ async function main(argv: string[]): Promise<number> {
     else chosen.push(scenario);
   }
 
+  if (chosen.length === 0)
+    throw new RegressError(
+      `돌릴 시나리오가 없다. 고른 조건에 맞는 시나리오가 없거나 모두 꺼져 있다(${record.skipped.map((skip) => skip.scenario).join(", ") || "없음"})`,
+    );
   const health = await fetch(`${BASE_URL}/actuator/health`, {
     signal: AbortSignal.timeout(5_000),
   }).catch(() => null);
@@ -555,19 +620,7 @@ async function main(argv: string[]): Promise<number> {
         );
       } catch (error) {
         const key = `${scenario.name}/(실행)`;
-        const cell = cells.get(key) ?? {
-          scenario: scenario.name,
-          question: "(실행)",
-          runs: 0,
-          passed: 0,
-          failures: [],
-          elapsedMs: 0,
-          executions: 0,
-          toolCalls: 0,
-          inputTokens: 0,
-          outputTokens: 0,
-          models: [],
-        };
+        const cell = cells.get(key) ?? emptyCell(scenario.name, "(실행)");
         cell.runs += 1;
         cell.failures.push((error as Error).message.split("\n")[0]);
         cells.set(key, cell);
@@ -575,10 +628,20 @@ async function main(argv: string[]): Promise<number> {
     }
   }
   prompt?.close();
+  // 돌았는데 판정한 칸이 하나도 없는 시나리오는 실패로 센다. 모든 문항이 건너뜀이면 아무것도 확인하지 못한 것이다
+  for (const scenario of chosen)
+    if (![...cells.values()].some((cell) => cell.scenario === scenario.name))
+      cells.set(
+        `${scenario.name}/(칸 없음)`,
+        emptyCell(
+          scenario.name,
+          "(칸 없음)",
+          "판정한 문항이 없다. 모든 문항이 건너뜀이다",
+        ),
+      );
   record.cells = [...cells.values()];
 
-  const previous = previousRecord();
-  const fresh = newFailures(record.cells, previous?.cells ?? null);
+  const fresh = newFailures(record.cells, latestCells(pastRecords()));
   const dir = join(RESULT_ROOT, record.startedAt.replace(/[:.]/g, "-"));
   mkdirSync(dir, { recursive: true });
   writeFileSync(
@@ -600,10 +663,23 @@ async function main(argv: string[]): Promise<number> {
   return record.cells.every((cell) => cell.passed === cell.runs) ? 0 : 1;
 }
 
+/** 밤 실행이 돌지 못했으면 그 까닭을 알림 자리에 남긴다. 아무 기록 없이 멈추면 코디네이터가 모른다. */
+function alertRunFailure(error: unknown): void {
+  const alerts = alertDir();
+  mkdirSync(alerts, { recursive: true });
+  const message = error instanceof Error ? error.message : String(error);
+  writeFileSync(
+    join(alerts, `run-failed-${new Date().toISOString().slice(0, 10)}.md`),
+    `# 로컬 회귀 밤 실행이 돌지 못했다\n\n${message}\n`,
+  );
+}
+
 if (import.meta.main) {
-  main(process.argv.slice(2)).then(
+  const argv = process.argv.slice(2);
+  main(argv).then(
     (code) => process.exit(code),
     (error: unknown) => {
+      if (argv.includes("--nightly")) alertRunFailure(error);
       console.error(
         error instanceof RegressError ? `${error.message}\n\n${USAGE}` : error,
       );
