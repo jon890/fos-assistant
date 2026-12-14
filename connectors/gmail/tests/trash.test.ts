@@ -103,6 +103,24 @@ describe("Gmail 휴지통 도구", () => {
     }
   });
 
+  test("제목에 줄바꿈이 섞인 메일도 제목을 한 줄로 적으면 대조를 통과해 옮긴다", async () => {
+    const { fake, server } = setup();
+    onSubject(fake, "m1", "광고: 겨울\r\n  할인");
+    fake.on("POST", "/gmail/messages/batchModify", {});
+    try {
+      await withMcp(server, async (client) => {
+        const { result } = await tool(client, "trash_messages", {
+          message_ids: "m1",
+          subjects: "광고: 겨울 할인",
+        });
+        expect(result.isError).toBeFalsy();
+      });
+      expect(fake.seen("POST", "/gmail/messages/batchModify")).toHaveLength(1);
+    } finally {
+      fake.stop();
+    }
+  });
+
   test.each([
     ["메일 ID 가 없다", { message_ids: "", subjects: "" }],
     ["제목 수가 메일 수와 다르다", { message_ids: "m1,m2", subjects: "하나" }],
