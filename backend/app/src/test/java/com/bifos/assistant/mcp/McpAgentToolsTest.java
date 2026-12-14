@@ -56,6 +56,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -277,7 +278,12 @@ class McpAgentToolsTest {
         String root = McpCallSigner.newRoot();
         McpCallSigner.running(executions, userA.id(), null, SHARED, root);
 
-        String text = resultText(agentListCall(sharedToken, root));
+        // 같은 JVM 에서 먼저 돈 다른 클래스가 남긴 에이전트(예: 이름에 owner 가 든 것)는 빼고 이 검사가 만든 줄만 본다.
+        String text = json.writeValueAsString(json.createArrayNode().addAll(
+            StreamSupport.stream(json.readTree(resultText(agentListCall(sharedToken, root))).spliterator(), false)
+                .filter(row -> CODES.contains(row.path("code").asString()))
+                .toList()));
+        assertThat(text).as("이 검사가 만든 에이전트가 목록에 있다").contains(GROUP_CODE);
 
         for (String code : CODES) {
             assertThat(text).doesNotContain(profileOf(code), "agent-runtime.test");

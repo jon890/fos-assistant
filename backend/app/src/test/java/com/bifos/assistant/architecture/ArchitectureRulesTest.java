@@ -17,9 +17,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import javax.tools.DiagnosticCollector;
+import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
+import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -66,19 +69,29 @@ class ArchitectureRulesTest {
             Files.writeString(file, source.getValue(), StandardCharsets.UTF_8);
             files.add(file.toFile());
         }
-        var compiler = ToolProvider.getSystemJavaCompiler();
-        assertThat(compiler).as("fixture 컴파일은 JDK 를 요구한다").isNotNull();
         var diagnostics = new DiagnosticCollector<JavaFileObject>();
-        try (var manager = compiler.getStandardFileManager(diagnostics, null, StandardCharsets.UTF_8)) {
-            List<String> options = List.of("-proc:none", "-classpath", fixtureClasspath(), "-d", classesRoot.toString());
-            boolean compiled = compiler.getTask(
+        boolean compiled;
+        // file manager 는 classpath 의 jar 를 열어 둔다. 테스트마다 새로 만들면 Spring 까지 든 classpath 를 매번 다시 읽어
+        // 배치 검사 클래스 하나가 수십 초를 썼다. JVM 안에서 하나를 함께 쓰고, javac 가 스레드에 안전하지 않아 한 번에 하나만 컴파일한다.
+        synchronized (FixtureCompiler.class) {
+            var manager = FixtureCompiler.MANAGER;
+            List<String> options = List.of("-proc:none", "-classpath", FixtureCompiler.CLASSPATH, "-d", classesRoot.toString());
+            compiled = FixtureCompiler.COMPILER.getTask(
                 null, manager, diagnostics, options, null, manager.getJavaFileObjectsFromFiles(files))
                 .call();
-            assertThat(compiled)
-                .as("fixture 컴파일 진단: %s", diagnostics.getDiagnostics())
-                .isTrue();
         }
+        assertThat(compiled)
+            .as("fixture 컴파일 진단: %s", diagnostics.getDiagnostics())
+            .isTrue();
         return new ClassFileImporter().importPath(classesRoot);
+    }
+
+
+    /** 배치 검사가 함께 쓰는 fixture 컴파일러다. 처음 쓸 때 한 번 만든다. */
+    private static final class FixtureCompiler {
+        static final JavaCompiler COMPILER = Objects.requireNonNull(ToolProvider.getSystemJavaCompiler(), "fixture 컴파일은 JDK 를 요구한다");
+        static final StandardJavaFileManager MANAGER = COMPILER.getStandardFileManager(null, null, StandardCharsets.UTF_8);
+        static final String CLASSPATH = fixtureClasspath();
     }
 
 

@@ -42,30 +42,8 @@ test("가로채지 않고 열면 가짜 Hermes 가 만든 네 추천이 칩으�
   });
 });
 
-test("만드는 중이면 자리를 비워 두었다가 다시 읽어 칩을 채운다", async ({
-  page,
-}) => {
-  let requests = 0;
-  await page.route(STARTERS_PATTERN, async (route) => {
-    requests += 1;
-    await route.fulfill({
-      json:
-        requests === 1
-          ? startersBody("GENERATING", [])
-          : startersBody("READY", ["채워진 추천이다"]),
-    });
-  });
-  await page.goto("/new");
-
-  await expect.poll(() => requests).toBeGreaterThanOrEqual(1);
-  await expect(page.getByRole("list", { name: "추천 질문" })).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "채워진 추천이다", exact: true }),
-  ).toBeVisible({ timeout: 10_000 });
-  expect(requests, "채워질 때까지 나간 읽기").toBe(2);
-});
-
 test("추천이 나타나도 입력창이 움직이지 않는다", async ({ page }) => {
+  await page.clock.install();
   let browserRequests = 0;
   await page.route(STARTERS_PATTERN, async (route) => {
     if (route.request().url().includes(`/agents/${PERSONA_AGENT_CODE}/`)) {
@@ -94,11 +72,20 @@ test("추천이 나타나도 입력창이 움직이지 않는다", async ({ page
   await expect(
     page.getByRole("status").filter({ hasText: "추천 질문을 읽는 중" }),
   ).toBeVisible();
+  await expect.poll(() => browserRequests).toBe(1);
+  await expect(page.getByRole("list", { name: "추천 질문" })).toHaveCount(0);
   const loadingTop = await composerTop();
+  await expect
+    .poll(async () => {
+      await page.clock.fastForward(2_000);
+      return browserRequests;
+    })
+    .toBe(2);
 
   await expect(
     page.getByRole("button", { name: FAKE_STARTER_PROMPTS[0], exact: true }),
   ).toBeVisible({ timeout: 10_000 });
+  expect(browserRequests, "채워질 때까지 나간 읽기").toBe(2);
   expect(await composerTop(), "칩이 나타난 뒤 입력창 위치").toBeCloseTo(
     loadingTop,
     0,
@@ -108,6 +95,7 @@ test("추천이 나타나도 입력창이 움직이지 않는다", async ({ page
 test("세 번 다시 읽어도 만드는 중이면 자리를 비워 두고 더 읽지 않는다", async ({
   page,
 }) => {
+  await page.clock.install();
   let requests = 0;
   await page.route(STARTERS_PATTERN, async (route) => {
     requests += 1;
@@ -115,10 +103,17 @@ test("세 번 다시 읽어도 만드는 중이면 자리를 비워 두고 더 �
   });
   await page.goto("/new");
 
-  // 첫 읽기 하나와 2초 간격의 다시 읽기 셋이다.
-  await expect.poll(() => requests, { timeout: 15_000 }).toBe(4);
-  // 다음 다시 읽기가 있었다면 2초 안에 나갔을 것이다.
-  await page.waitForTimeout(3_000);
+  // 응답을 처리한 뒤에야 다음 타이머가 생긴다. 요청과 화면을 확인하며 가상 시간을 진행한다.
+  await expect
+    .poll(async () => {
+      await page.clock.fastForward(2_000);
+      return requests;
+    })
+    .toBe(4);
+  await expect(
+    page.getByRole("status").filter({ hasText: "추천 질문을 읽는 중" }),
+  ).toHaveCount(0);
+  await page.clock.fastForward(3_000);
   expect(requests, "다시 읽기를 마친 뒤 나간 읽기").toBe(4);
   await expect(page.getByRole("list", { name: "추천 질문" })).toHaveCount(0);
 });
