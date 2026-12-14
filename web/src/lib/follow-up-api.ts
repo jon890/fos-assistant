@@ -61,6 +61,22 @@ export function finishFollowUp(
   return followUpRequest(`/api/follow-ups/${id}/done`, { method: "POST" });
 }
 
+/**
+ * 결제 할 일의 「지금 하기」 다. 서버가 그 결제를 주문 내역 읽기부터 이어 간다. 성공하면 본문이 없어 `data` 가 null 이다
+ * (payment-handoff 설계 「화면(PR3)」).
+ */
+export async function resumePaymentFollowUp(
+  id: string,
+): Promise<MemoryApiResult<null>> {
+  const result = await memoryRequest<null>(
+    `/api/follow-ups/${id}/resume-payment`,
+    "결제를 이어 가지 못했어요. 다시 눌러 주세요.",
+    { method: "POST" },
+  );
+  if (result.ok) window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
+  return result;
+}
+
 export function dropFollowUp(
   id: string,
 ): Promise<MemoryApiResult<FollowUpView>> {
