@@ -1,0 +1,94 @@
+package com.bifos.assistant.connector.payment.application;
+
+import com.bifos.assistant.connector.action.application.HandoffOpenings;
+import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.payment.domain.ChoicePayment;
+import com.bifos.assistant.connector.payment.domain.PaymentEntry;
+import com.bifos.assistant.connector.payment.domain.PaymentFlow;
+import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
+import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 브라우저 호출 전후를 별도 트랜잭션으로 나눈다. 전송 결과가 끊겨도 앞선 시도는 소비된 상태로 남는다. */
+@Service
+@RequiredArgsConstructor
+public class ChoiceSubmissions implements PurchaseSubmissions {
+    private final LastChoiceOffers offers;
+    private final ConnectorActionRepository actions;
+    private final PaymentFlows flows;
+    private final HandoffOpenings openings;
+    private final Clock clock;
+
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Optional<Claim> claim(AgentExecution caller, Bound bound, Order order) {
+        var offer = offers.submitting(caller, bound, order);
+        if (offer.isEmpty()) {
+            return Optional.empty();
+        }
+        Instant now = clock.instant();
+        var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), order.offerId(), order.revision(), now, order.product(),
+            order.store(), order.options(), order.quantity(), order.pointsKrw(), order.card(), order.destination(), order.orderTotalKrw(), order.chargeKrw());
+        String key = "last-choice:" + bound.offerId() + ":" + bound.revision();
+        var first = actions.saveAndFlush(action(caller, key, bound.tab(), now));
+        first.joinPayment(null);
+        offer.get().attach(first.id());
+        flows.seal(first, PaymentFlow.submitting(new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId()), attempt), now);
+        if (first.paymentFlowKeyId() == null) {
+            throw new IllegalStateException("payment sealing unavailable");
+        }
+        return Optional.of(new Claim(first.id(), attempt.id()));
+    }
+
+
+    private static ConnectorAction action(AgentExecution caller, String key, String tab, Instant now) {
+        var policy = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE);
+        String tool = ControlPlaneActions.BROWSER_PAGE_ACT;
+        return ConnectorAction.decided(caller.userId(), ControlPlaneActions.CONNECTOR_ID, caller.agentId(), caller,
+            ControlPlaneActions.hermesTool(tool), tool, policy, true, Sha256.hex(key), Sha256.hex(tab), now);
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void sent(AgentExecution caller, Claim claim, String verificationTab) {
+        var locked = flows.lockWithUser(claim.rootId()).filter(root -> root.first().userId().equals(caller.userId())
+            && root.flow().phase() == PaymentPhase.RESUBMITTING && root.flow().choice() != null
+            && root.flow().scope().equals(new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId()))
+            && root.flow().choice().current().id().equals(claim.attempt())).orElse(null);
+        if (locked == null) {
+            return;
+        }
+        Instant now = clock.instant();
+        if (verificationTab == null) {
+            PaymentFlows.afterCommit(flows.startLookup(locked, PaymentEntry.FINISH, now));
+            return;
+        }
+        var row = action(caller, "last-choice-verify:" + claim.attempt(), verificationTab, now);
+        row.joinPayment(claim.rootId());
+        openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, verificationTab, now), HandoffNotice.of(ControlPlaneActions.TITLE));
+        flows.seal(locked.first(), locked.flow().handed(null), now);
+        locked.first().restartPaymentClock(now);
+    }
+}

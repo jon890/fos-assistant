@@ -28,6 +28,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -308,6 +311,34 @@ public class LastChoiceOffers implements PurchaseCandidates {
             cards.save(state.row(), state.choice().withTab(new LastChoice.Tab(tab.since(), tab.first(),
                 next == null ? tab.current() : next, next == null ? tab.document() : null, next == null)));
         });
+    }
+
+
+    /** 상위 결제 기능이 여는 한 트랜잭션에서 카드와 금액을 검사하고 시도 기록까지 연결한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ProductOffer> submitting(AgentExecution caller, Bound bound, Order order) {
+        require(bound.offerId().equals(order.offerId()) && bound.revision() == order.revision());
+        var state = lock(caller.userId(), bound.offerId(), bound.revision(), OfferStatus.CHOSEN);
+        require(current(caller, state.task()) && state.row().bindingId() == null && state.task().purchaseScope() == PurchaseScope.BUY);
+        var choice = state.choice();
+        var tab = choice.tab();
+        require(tab != null && !tab.moving() && tab.since().equals(bound.since()) && tab.current().equals(bound.tab())
+            && bound.document().equals(tab.document()));
+        var item = choice.selection();
+        var candidate = state.listing().candidate(item.candidateId());
+        var options = candidate.options().stream().filter(o -> item.optionIds().contains(o.id())).map(o -> o.group() + " " + o.label()).toList();
+        String card = choice.terms().cards().stream().filter(c -> c.id().equals(item.cardId())).map(LastChoice.Card::label).findFirst().orElse(null);
+        require(candidate.title().equals(order.product()) && candidate.store().equals(order.store()) && options.equals(order.options())
+            && item.quantity() == order.quantity() && item.pointsKrw() == order.pointsKrw()
+            && Objects.equals(card, order.card()) && Objects.equals(choice.terms().destination(), order.destination()));
+        var compared = choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()), order.humanConfirms());
+        if (compared != choice) {
+            cards.save(state.row(), compared);
+            if (compared.change().pending()) {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(state.row());
     }
 
 

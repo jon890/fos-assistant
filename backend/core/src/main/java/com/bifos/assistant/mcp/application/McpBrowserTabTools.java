@@ -46,6 +46,7 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -265,6 +266,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
+    public Map<String, Object> submit(McpCaller caller, List<PageStep> steps, Order order) {
+        return runTool(caller, ACT, () -> onScreen(caller, () -> actPage(caller, null, steps, false, true, order)));
+    }
+
+
     /** 한 탭에서 조작을 하고, 마지막 단계가 사람 몫이면 그 앞에서 멈춘다. */
     public Map<String, Object> act(McpCaller caller, String tabId, List<PageStep> steps) {
         return act(caller, tabId, steps, false);
@@ -305,6 +311,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> steps, boolean handoff, boolean delegated) {
+        return actPage(caller, expectedTab, steps, handoff, delegated, null);
+    }
+
+
+    private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> steps, boolean handoff, boolean delegated, Order order) {
         Map<String, Object> failure = new LinkedHashMap<>();
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
         if (sites.isEmpty()) {
@@ -338,6 +349,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)
             String callKey = Sha256.hex(caller.context().sessionId() + "\n" + caller.context().toolCallId());
             var actLog = new PageActLog(runWorkLogs.of(caller.originExecution()), "browser:mcp:" + caller.executionId() + ":" + callKey);
+            if (order != null) {
+                var outcome = purchase.submit(caller, view, steps, actLog, order,
+                    next -> readPage(caller, sites.get(), next, new LinkedHashMap<>(), false, null));
+                return actPlan.purchaseResult(requests, caller, tabId, outcome);
+            }
             // 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추만 받는다. 결제 뒤 팝업은 주문서 주소에 남는 일이 많아 구매 탭 허락보다 앞에서 본다
             Optional<Map<String, Object>> popup = actPlan.paymentPopup(acts, caller, view, steps, handoff, actLog);
             if (popup.isPresent()) {

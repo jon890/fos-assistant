@@ -123,7 +123,11 @@ class ChoiceCards {
         } else {
             data.put("intent", choice.intent()).put("orderTotalKrw", choice.price().orderTotalKrw()).put("chargeKrw", choice.price().chargeKrw());
             choice.terms().cards().stream().filter(card -> card.id().equals(item.cardId())).findFirst().ifPresent(card -> data.put("card", card.label()));
-            instruction = "사람이 마지막 선택을 마쳤다. 같은 주문서만 준비한다. 주문하거나 결제를 제출하지 않는다.";
+            data.put("destination", choice.terms().destination());
+            instruction = row.bindingId() == null && "BUY".equals(choice.intent())
+                ? "사람이 마지막 선택을 마쳤다. 조건을 다시 읽고 일치하면 browser_page_act에 purchase=true와 submission을 넣어 한 번만 누른다. "
+                    + "인증 여부가 확실하지 않으면 humanConfirms는 false다. 일반 준비 동작으로는 결제를 제출하지 않는다."
+                : "사람이 마지막 선택을 마쳤다. 같은 주문서만 준비한다. 주문하거나 결제를 제출하지 않는다.";
         }
         return instruction + "\n" + ExternalData.wrap(JSON.writeValueAsString(data));
     }

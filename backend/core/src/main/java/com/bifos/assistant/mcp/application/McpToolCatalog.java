@@ -238,6 +238,7 @@ public class McpToolCatalog {
             browserSimpleAuth.definitions(),
             knowledgeTools.definitions(), List.of(taskKnowledge.definition()), taskKnowledgeWrites.definitions())
             .flatMap(List::stream)
+            .map(tool -> submissionContract(tool, AgentExecution.LAST_CHOICE_INTAKE))
             .map(tool -> prependEnglishLead(tool, delegation.planPreview()))
             .map(McpToolCatalog::allowRuntimeContext).toList();
     }
@@ -290,6 +291,30 @@ public class McpToolCatalog {
                         Map.entry("cards", Map.of("type", "array", "items", card)),
                         Map.entry("ready", flag)),
                     "additionalProperties", false)));
+    }
+
+
+    static Map<String, Object> submissionContract(Map<String, Object> tool, boolean enabled) {
+        if (!enabled || !McpBrowserTabTools.ACT.equals(tool.get("name"))) {
+            return tool;
+        }
+        var text = Map.of("type", "string", "maxLength", 200);
+        var number = Map.of("type", "integer", "minimum", 0);
+        var order = Map.ofEntries(Map.entry("offerId", text), Map.entry("revision", number), Map.entry("product", text),
+            Map.entry("store", text), Map.entry("options", Map.of("type", "array", "items", text)), Map.entry("quantity", number),
+            Map.entry("card", text), Map.entry("destination", text), Map.entry("pointsKrw", number), Map.entry("orderTotalKrw", number),
+            Map.entry("chargeKrw", number), Map.entry("humanConfirms", Map.of("type", "boolean")));
+        var schema = new LinkedHashMap<String, Object>();
+        ((Map<?, ?>)tool.get("inputSchema")).forEach((key, value) -> schema.put(key.toString(), value));
+        var properties = new LinkedHashMap<String, Object>();
+        ((Map<?, ?>)schema.get("properties")).forEach((key, value) -> properties.put(key.toString(), value));
+        properties.put("submission", Map.of("type", "object", "additionalProperties", false, "properties", order,
+            "required", List.of("offerId", "revision", "product", "store", "options", "quantity", "pointsKrw", "orderTotalKrw", "chargeKrw")));
+        schema.put("properties", properties);
+        var next = new LinkedHashMap<>(tool);
+        next.put("inputSchema", schema);
+        next.put("description", "맡긴 구매의 제출은 purchase=true와 클릭 하나, 방금 읽은 submission으로만 한다. 상품명은 product, 카드 표시는 card다. 인증에서 사람이 확정할 때만 humanConfirms=true다. 인증 화면을 직접 조작하지 않는다.");
+        return next;
     }
 
 

@@ -42,6 +42,7 @@ cd backend && orch slot heavy -- ./gradlew :core:test --tests "*McpToolCatalogTe
 
 | 파일 | 변경 |
 |---|---|
+| `backend/core/src/test/java/com/bifos/assistant/mcp/browser/application/BrowserPurchaseGrantTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/mcp/application/McpToolCatalogTest.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolCatalog.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCallsTest.java` | 수정 |

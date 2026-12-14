@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import com.bifos.assistant.browser.application.dto.PageStep;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
@@ -14,6 +15,20 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class McpBrowserTabCallsTest {
+    @Test
+    @DisplayName("결제는 클릭 하나와 읽은 조건만 받고 누락된 인증 여부는 즉시 결제로 본다")
+    void validatesSubmission() {
+        var raw = JsonMapper.builder().build().readTree("""
+            {"offerId":"00000000-0000-4000-8000-000000000010","revision":4,"product":"컵","store":"가게","options":[],
+            "quantity":1,"pointsKrw":18900,"orderTotalKrw":18900,"chargeKrw":0}
+            """);
+        var click = PageStep.click("e1");
+        assertThat(McpBrowserTabCalls.order(raw, List.of(click)).orElseThrow().humanConfirms()).isFalse();
+        assertThat(McpBrowserTabCalls.order(raw, List.of(click, click))).isEmpty();
+        assertThat(McpBrowserTabCalls.order(raw, List.of(PageStep.type("e1", "1")))).isEmpty();
+        assertThat(McpBrowserTabCalls.order(raw.path("unknown"), List.of(click))).isEmpty();
+    }
+
 
     @Test
     @DisplayName("안전 표의 모든 화면 도구에 실제 호출 처리가 있다")

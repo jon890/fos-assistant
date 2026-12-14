@@ -29,6 +29,9 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -47,6 +50,7 @@ public class BrowserPurchaseGrant {
     private final BrowserTabControl tabs;
     private final BrowserPageActs acts;
     private final McpBrowserTabDefinitions resources;
+    private final PurchaseSubmissions submissions;
     private final Map<Long, Observation> reads = new LinkedHashMap<>();
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
 
@@ -204,6 +208,40 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 한 번의 전송과 바로 뒤의 화면만 해당 시도에 연결한다. 응답을 잃으면 인증을 추측하지 않고 내역을 조회한다. */
+    public PurchaseActOutcome submit(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log,
+        Order order, Function<String, ScreenRead> after) {
+        var screen = view.seen();
+        var grant = bound(caller, screen, false).orElse(null);
+        var refs = steps.stream().map(PageStep::ref).toList();
+        if (grant == null || !observed(caller, grant) || !grant.offerId().equals(order.offerId()) || grant.revision() != order.revision()
+            || stale(caller, screen, refs) || screen.read().authenticationRequired() || steps.size() != 1 || steps.getFirst().action() != PageStep.Action.CLICK
+            || screen.read().element(refs.getFirst()).filter(PageRead::delegatable).isEmpty()) {
+            return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
+        }
+        var claim = submissions.claim(caller.originExecution(), grant, order);
+        if (claim.isEmpty()) {
+            return new PurchaseActOutcome(true, Map.of("status", "price_confirmation_required", "message", "금액이 올라 사람의 확인을 기다린다. 다시 제출하지 않는다."));
+        }
+        String verify = null;
+        try {
+            var result = acts.assigned(caller.user().id(), view, screen.read().screen(refs), steps, log, grant.since());
+            if (result.done() == 1) {
+                String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
+                var read = after.apply(next);
+                if (read != null && next.equals(read.tabId()) && read.read().authenticationRequired()
+                    && tabs.screenSince(caller.user().id()).filter(grant.since()::equals).isPresent()) {
+                    verify = next;
+                }
+            }
+        } finally {
+            submissions.sent(caller.originExecution(), claim.get(), verify);
+        }
+        return new PurchaseActOutcome(false, Map.of("status", verify == null ? "checking_orders" : "verification_required",
+            "message", verify == null ? "주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다." : "사람이 결제 인증을 마칠 때까지 기다린다."));
+    }
+
+
     private synchronized boolean observed(McpCaller caller, Bound grant) {
         var seen = reads.get(caller.executionId());
         return seen != null && grant.equals(seen.bound());
@@ -312,6 +350,7 @@ public class BrowserPurchaseGrant {
         var seen = reads.get(caller.executionId());
         return seen != null && seen.bound() != null;
     }
+
 
     /** 허락이 지키는 조건을 본다. 탭 주소가 주문서면 거절, 승인한 상품 주소가 아니면 허락이 없다. */
     PurchaseGrantDecision judge(Grant grant, String tabUrl, PageRead read, List<PageStep> steps) {
