@@ -33,10 +33,23 @@ class McpPaymentToolsTest {
 
 
     @Test
+    @DisplayName("도구가 주문서 표시를 읽지 못해도 사람에게 결제 화면을 넘긴다")
+    void handsOffWhenScreenMarkersAreMissing() {
+        McpCaller caller = caller(false, null);
+        when(browser.paymentTab(caller, "current")).thenReturn(Optional.of("TAB1"));
+        when(handoffs.open(7L, 5L, "TAB1", PaymentHandoffs.Stage.ORDER_SHEET, ORDER))
+            .thenReturn(new PaymentHandoffs.Opened(true, "넘겼다"));
+
+        assertThat(String.valueOf(tools.handoff(caller, "current", PaymentHandoffs.Stage.ORDER_SHEET, ORDER)))
+            .contains("넘겼다").doesNotContain("refused");
+    }
+
+
+    @Test
     @DisplayName("사람이 지켜보는 실행의 결제 넘기기는 포트로 넘기고 그 글을 성공으로 돌려준다")
     void handsOffForAttendedRun() {
         McpCaller caller = caller(false, null);
-        when(browser.paymentTab(caller, "current", false)).thenReturn(Optional.of("TAB1"));
+        when(browser.paymentTab(caller, "current")).thenReturn(Optional.of("TAB1"));
         when(handoffs.open(7L, 5L, "TAB1", PaymentHandoffs.Stage.ORDER_SHEET, ORDER)).thenReturn(new PaymentHandoffs.Opened(true, "넘겼다"));
 
         Map<String, Object> result = tools.handoff(caller, "current", PaymentHandoffs.Stage.ORDER_SHEET, ORDER);
@@ -57,7 +70,7 @@ class McpPaymentToolsTest {
     @DisplayName("포트가 넘기기를 열지 못하면 그 까닭을 거절로 돌려준다")
     void refusesWhenPortDidNotOpen() {
         McpCaller caller = caller(false, null);
-        when(browser.paymentTab(caller, "TAB1", true)).thenReturn(Optional.of("TAB1"));
+        when(browser.paymentTab(caller, "TAB1")).thenReturn(Optional.of("TAB1"));
         when(handoffs.open(7L, 5L, "TAB1", PaymentHandoffs.Stage.VERIFY, null)).thenReturn(new PaymentHandoffs.Opened(false, "대화가 없다"));
 
         Map<String, Object> result = tools.handoff(caller, "TAB1", PaymentHandoffs.Stage.VERIFY, null);

@@ -661,7 +661,7 @@ test("추가 인증 단계에서는 주문서를 채웠다고 알리지 않고 �
   await expect(card).not.toContainText("주문서까지 채웠고");
 });
 
-test("승인 카드를 거치지 않은 주문서는 금액이 비어 있어도 직접 결제를 안내한다", async ({
+test("주문서 화면 표시를 확인하지 못하면 현재 화면을 확인하라고 안내한다", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
@@ -675,8 +675,9 @@ test("승인 카드를 거치지 않은 주문서는 금액이 비어 있어도 
   ]);
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("handoff-card");
-  await expect(card).toContainText("「내 브라우저」에서 결제해 주세요");
-  await expect(card).toContainText("주문서까지 채웠고");
+  await expect(card).toContainText("현재 화면을 확인해 주세요");
+  await expect(card).toContainText("주문서의 내용을 확인해 주세요");
+  await expect(card).not.toContainText("주문서까지 채웠고");
   await expect(card).not.toContainText("추가 인증");
 });
 

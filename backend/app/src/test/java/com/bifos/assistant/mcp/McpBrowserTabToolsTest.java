@@ -873,8 +873,10 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true))))
             .contains("purchase_not_granted", "구매 맡김이 없어", "사람에게 넘기지 않는다", "기존 일을 고쳐 이어 가지 말고", "agent_delegate_steps", "새 구매 계획 카드")
             .doesNotContain("VERIFY", "추가 인증", "payment_handoff_required", "purchase_page_changed");
+        jdbc.update("UPDATE agent_execution SET unattended = true WHERE id = ?", run.id());
         for (String stage : List.of("VERIFY", "ORDER_SHEET")) {
-            assertThat(text(call("payment_handoff", json.createObjectNode().put("tab", "current").put("stage", stage)))).contains("refused");
+            assertThat(text(call("payment_handoff", json.createObjectNode().put("tab", "current").put("stage", stage))))
+                .contains("refused");
         }
         assertThat(service.acts).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
@@ -1020,6 +1022,8 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_click", click("e2")))).contains("payment_handoff_required");
         assertThat(text(call("browser_page_act", act("e2", "click", null)))).contains("payment_handoff_required");
         assertThat(service.acts).hasSize(1);
+        cdp.pageRead = page("https://mail.example.com/session", """
+            {"ref":"e1","kind":"button","label":"주문하기","human_only":true,"reason":"payment","effect":"locked"}""");
         assertThat(text(call("payment_handoff", handoff))).contains("사람에게 넘겼다");
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);

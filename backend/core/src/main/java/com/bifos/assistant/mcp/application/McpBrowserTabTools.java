@@ -143,7 +143,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /** 모델에 탭 번호를 노출하지 않고, 지금도 마지막으로 읽은 문서일 때만 사람에게 넘긴다. */
-    public Optional<String> paymentTab(McpCaller caller, String requested, boolean verification) {
+    public Optional<String> paymentTab(McpCaller caller, String requested) {
         if (refuseWrite(caller).isPresent() || !purchase.attended(caller) || actPlan.paymentHeld(caller).isPresent()) {
             return Optional.empty();
         }
@@ -156,9 +156,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (screen == null || purchase.stale(caller, screen, List.of())) {
                 return Optional.empty();
             }
-            PageRead read = screen.read();
-            boolean matches = verification ? read.authenticationRequired() : read.paymentScreen() && !read.authenticationRequired();
-            return matches ? Optional.of(screen.tabId()) : Optional.empty();
+            return Optional.of(screen.tabId());
         });
     }
 
