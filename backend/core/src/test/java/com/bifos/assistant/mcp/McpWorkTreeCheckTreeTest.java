@@ -48,6 +48,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import org.springframework.boot.info.BuildProperties;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -71,7 +72,7 @@ class McpWorkTreeCheckTreeTest {
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
             mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
             mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpConnectorAttachTool.class), mock(McpBrowserTabCalls.class),
-            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), workTree, checks, mock(BuildProperties.class));
+            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), workTree, checks, mock(PurchaseRequests.class), mock(BuildProperties.class));
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         McpCaller caller = new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1"));

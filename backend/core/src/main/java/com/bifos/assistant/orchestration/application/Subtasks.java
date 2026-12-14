@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
@@ -61,6 +62,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     private static final int RUNTIME_SESSION_MAX = 128;
 
     private final DelegatedSubtaskRepository subtasks;
+    private final PurchaseRequests purchases;
     private final SubtaskTexts texts;
     private final WorkViews views;
     private final AgentExecutionRepository executions;
@@ -535,6 +537,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     public List<DelegatedSubtask> insertRows(
         Long workId, int firstSeq, Long userId, Long conversationId, Long originExecutionId, Long questionMessageId,
         String createKey, List<NewSubtask> steps, String workTitle, Instant now, String planJson) {
+        Long purchaseQuestion = workId == null && steps.stream().anyMatch(step -> step.purchaseScope() != null)
+            ? purchases.register(userId, conversationId, originExecutionId).orElse(null) : null;
         List<DelegatedSubtask> saved = new ArrayList<>();
         for (int index = 0; index < steps.size(); index++) {
             NewSubtask step = steps.get(index);
@@ -544,6 +548,10 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             DelegatedSubtask fresh = DelegatedSubtask.waiting(
                 rowWorkId, firstSeq + index, keyOf(createKey, index), userId, conversationId, originExecutionId, questionMessageId,
                 step.agentId(), step.name(), step.task(), dependsOn, RunSession.newSessionId(), workTitle, now);
+            if (purchaseQuestion != null && step.purchaseScope() != null) {
+                fresh.registerPurchase(purchaseQuestion, step.purchaseScope());
+                purchaseQuestion = null;
+            }
             DelegatedSubtask row = subtasks.saveAndFlush(planJson == null ? fresh : fresh.planned(planJson, now));
             if (rowWorkId == null) {
                 row.joinWork(row.id());

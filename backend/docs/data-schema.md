@@ -681,6 +681,8 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 
 ### agent_execution
 
+구매 방식은 최초 실행의 `last_choice`에 기록한다. 기존 실행과 전환 전 신규 요청은 거짓이다. 새 방식에서 `external_read_at`은 브라우저나 플러그인의 첫 외부 조회 직전에, `purchase_registered`는 구매 범위를 처음 기록할 때만 바뀐다. 사용자 잠금 아래에서 조회 뒤 등록과 같은 질문의 재등록을 막는다.
+
 에이전트가 한 번 답한 기록이다. **이 줄은 실행이 끝난 뒤가 아니라 시작할 때 만들어진다**([ADR-011](adr/ADR-011-실행은-시작할-때-기록하고-끝날-때-갱신한다.md)).
 모델 단계와 요청값은 시작할 때 옮겨 적고, 실제 provider 와 모델은 끝날 때 갱신한다.
 
@@ -837,6 +839,8 @@ Hermes `delegate_task` 가 만든 하위 에이전트 session 이 어느 FOS 실
 Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하위 에이전트는 계속 요청자를 찾는다. 기동 정리가 다시 붙은 실행의 run 이 새로 만든 최상위 자식도 등록되지만, 실패로 적힌 실행의 run 이 새로 만든 최상위 자식은 도는 부모가 없어 등록되지 않는다.
 
 ### delegated_subtask
+
+`purchase_question_id`는 구매를 맡긴 원래 질문이다. 담당 경로는 이 하위 작업과 카드의 바인딩에 묶인다. `purchase_scope`는 조회(`LOOKUP`), 준비(`PREPARE`), 구매(`BUY`)를 구별한다. 두 칸이 비어 있거나 범위가 사라진 작업에는 구매 권한이 없다.
 
 로그인 대기를 옮길 때 `login_wait_handoff_id`와 `login_wait_execution_id`에 새 카드의 공개 번호와 실행을 함께 기록한다. `LOGIN_EXPIRED`와 그 결과에 의존해 시작하지 못한 `SKIPPED`는 `login_expired_subtask_id`로 최초 만료 줄을 가리킨다. 만료 전이가 일을 마무리하면 모든 줄에 `work_finished_at`을 쓰고 첫 줄의 `work_finish_reason`만 `LOGIN_EXPIRED`로 둔다. 이때는 결과를 전달했다고 기록하지 않는다.
 
@@ -1164,7 +1168,8 @@ action을 지우면 실행 내용도 지운다.
 | --- | --- |
 | `public_id` | BINARY(16) NOT NULL UNIQUE, 화면과 API 의 카드 번호 |
 | `user_id`, `conversation_id`, `origin_execution_id` | BIGINT NOT NULL, FK 없음. 카드 도구를 부른 실행과 그 대화, 주인 |
-| `connector_id`, `binding_id` | 그 호출의 플러그인과 바인딩. 고를 때 이 바인딩으로 주문서 준비를 부른다 |
+| `connector_id`, `binding_id` | 그 호출의 플러그인과 바인딩. 마지막 선택 방식의 일반 대화 카드만 바인딩이 비어 있다 |
+| `last_choice` | 마지막 선택 방식인지 구별한다. 이 카드는 열린 때부터 `checkout_draft`에 개정, 미리 읽기와 사람의 선택을 봉인하고 `choice`에 결제 수단과 배송지를 적지 않는다 |
 | `dedupe_key` | VARCHAR(64) NOT NULL UNIQUE. 같은 도구 호출의 다시 오기를 한 카드로 묶는다. 승인 줄의 `dedupe_key` 와 같은 식이다 |
 | `snapshot`, `snapshot_key_id` | MEDIUMTEXT, BIGINT NOT NULL. 플러그인이 낸 카드 원문 JSON 의 암호문과 그 key. 지난 구매가가 있어 늘 암호화하고, 암호화가 꺼져 있으면 카드를 만들지 않는다. AAD 는 `product_offer:<id>:column:snapshot:user:<주인>` |
 | `checkout_draft`, `checkout_draft_key_id` | 주문서 준비 시각, 실행 트리, 연결 개정, 탭과 문서, 결제 조건과 카드 개정의 암호문과 사용자 key 번호. 기존 카드는 두 칸이 비어 있다. |

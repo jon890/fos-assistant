@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.offer.domain;
 import java.util.Objects;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
+import org.hibernate.annotations.ColumnDefault;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -65,7 +66,11 @@ public class ProductOffer extends CreatedAtEntity {
     @Column(name = "connector_id", nullable = false, length = 64)
     private String connectorId;
 
-    @Column(name = "binding_id", nullable = false)
+    @Column(name = "last_choice", nullable = false, updatable = false)
+    @ColumnDefault("false")
+    private boolean lastChoice;
+
+    @Column(name = "binding_id")
     private Long bindingId;
 
     @Column(name = "dedupe_key", nullable = false, length = 64)

@@ -22,7 +22,7 @@
 
 ### 1. 사람이 시작한 구매 범위 기록
 
-최초 실행에 접수 방식과 첫 외부 조회 시각을 남긴다. 하위 작업을 처음 넣을 때 사용자 잠금 안에서 원래 질문과 범위를 저장한다. 조회 뒤 등록, 다른 작업 교체, 옛 계획은 막는다. 일반 접수는 이전 방식을 유지한다. agent_execution.last_choice는 기존과 신규 모두 기본 false, external_read_at은 미조회이면 null이다. PurchaseRequests가 브라우저 읽기와 플러그인 정책 진입 전 사용자와 루트를 순서대로 잠그고 첫 시각을 기록한다. Subtasks.insertRows는 같은 순서로 최초 루트의 사람 질문을 읽고 delegated_subtask의 purchase_question_id, purchase_scope(LOOKUP, PREPARE, BUY)에 최초 질문과 범위를 저장한다. 두 경로 중 한 담당은 하위 작업 번호와 카드의 binding_id로 구별한다. 조회 뒤 등록, 계획 축소와 승격 거절, 교체 시 권한 제거, 기존 계획을 각각 확인한다.
+최초 실행에 접수 방식과 첫 외부 조회 시각을 남긴다. 하위 작업을 처음 넣을 때 사용자 잠금 안에서 원래 질문과 범위를 저장한다. 조회 뒤 등록, 다른 작업 교체, 옛 계획은 막는다. 일반 접수는 이전 방식을 유지한다. agent_execution.last_choice는 기존과 신규 모두 기본 false, external_read_at은 미조회이면 null이다. PurchaseRequests가 McpController의 브라우저 호출과 ConnectorPolicyService의 플러그인 정책 진입 전 사용자와 루트를 순서대로 잠그고 첫 시각을 기록한다. Subtasks.insertRows는 같은 순서로 최초 루트의 사람 질문을 읽고 delegated_subtask의 purchase_question_id, purchase_scope(LOOKUP, PREPARE, BUY)에 최초 질문과 범위를 저장한다. 두 경로 중 한 담당은 하위 작업 번호와 카드의 binding_id로 구별한다. 조회 뒤 등록, 계획 축소와 승격 거절, 교체 시 권한 제거, 기존 계획을 각각 확인한다.
 
 ### 2. 회귀 검사
 
@@ -52,9 +52,13 @@ cd backend && orch slot heavy -- ./gradlew :app:test --tests "*PurchaseRequestsT
 | `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpWorkCalls.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpPlanCalls.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpWorkTools.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java` | 수정 |
-| `backend/core/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorFinancialIntake.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpController.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/approval/application/ConnectorPolicyService.java` | 수정 |
 | `backend/core/src/main/java/com/bifos/assistant/connector/offer/domain/ProductOffer.java` | 수정 |
 | `backend/core/src/main/resources/db/migration/V20261206142835__purchase_last_choice.sql` | 신규 |
 | `backend/docs/data-schema.md` | 수정 |
 | `backend/app/src/test/java/com/bifos/assistant/orchestration/PurchaseRequestsTest.java` | 신규 |
+| `backend/core/src/main/java/com/bifos/assistant/orchestration/infra/DelegatedSubtaskRepository.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/mcp/McpContentDraftSnapshotsTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/mcp/McpWorkTreeCheckTreeTest.java` | 수정 |
+| `backend/core/src/test/java/com/bifos/assistant/mcp/presentation/McpFileSpaceReadTreeTest.java` | 수정 |

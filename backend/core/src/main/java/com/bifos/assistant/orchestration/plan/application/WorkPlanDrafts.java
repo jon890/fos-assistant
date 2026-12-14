@@ -174,6 +174,7 @@ public class WorkPlanDrafts {
             }
             for (int seq = 0; seq < keep; seq++) {
                 DelegatedSubtask row = subtasks.findById(ids.get(seq)).orElseThrow();
+                row.narrowPurchase(Objects.equals(rows.get(seq).agentId(), news.get(seq).agentId()) ? news.get(seq).purchaseScope() : null);
                 row.rewrite(news.get(seq).name(), news.get(seq).task(), workTitle, json, news.get(seq).after().stream().map(ids::get).toList(),
                     createKey + ":" + seq);
                 texts.seal(row);
@@ -210,7 +211,7 @@ public class WorkPlanDrafts {
         for (PlanStep step : ordered) {
             String code = WorkStepOrder.blank(step.agentCode()) ? agents.requireById(origin.agentId()).code() : step.agentCode();
             Agent agent = resolved.computeIfAbsent(code, it -> children.startableAgent(user, it));
-            news.add(new NewSubtask(step.name().strip(), agent.id(), step.task(), step.afterKeys().stream().map(position::get).toList()));
+            news.add(new NewSubtask(step.name().strip(), agent.id(), step.task(), step.afterKeys().stream().map(position::get).toList(), List.of(), step.purchaseScope()));
         }
         return news;
     }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.error;
@@ -137,6 +138,7 @@ public class McpController {
     private final McpPaymentCalls paymentCalls;
     private final McpWorkTreeTools workTree;
     private final ProactiveCheckGuard checkGuard;
+    private final PurchaseRequests purchases;
     private final BuildProperties buildProperties;
     private final Map<String, ToolHandler> handlers = handlers();
 
@@ -310,6 +312,10 @@ public class McpController {
             if (check.isPresent() && !writeAllowedInCheck(toolName, check.get(), caller, arguments)) {
                 return response(id, tools.notAllowedInCheck());
             }
+        }
+        if (McpBrowserTabCalls.NAMES.contains(toolName) && !McpBrowserTabCalls.TURN_WAIT.equals(toolName)
+            && !McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName)) {
+            purchases.beforeRead(caller.originExecution());
         }
         return handler.handle(caller, id, McpCallContext.strip(arguments));
     }
