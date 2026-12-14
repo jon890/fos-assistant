@@ -121,12 +121,13 @@ export function taskStopActions({
       );
       return result.ok ? result.data : null;
     },
-    subtaskSteps: async (card: TaskCard, subtaskId: number) => {
+    subtaskSteps: async (card: TaskCard, subtaskId: number, last?: number) => {
       if (conversationId === null || card.workId === null) return null;
       const result = await readSubtaskSteps(
         conversationId,
         card.workId,
         subtaskId,
+        last,
       );
       return result.ok ? result.data : null;
     },
