@@ -15,10 +15,10 @@ import org.flywaydb.core.api.migration.Context;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 /** 새 사이트의 공용 작업 지식에 없는 파일만 채운다. 이미 배포한 초기화의 입력과 체크섬은 그대로 둔다. */
-public class V20261206142827__seed_musinsa_29cm_playbooks extends BaseJavaMigration {
+public class V20261206142832__seed_musinsa_29cm_playbooks extends BaseJavaMigration {
 
     private static final String DIRECTORY = "/playbooks/";
-    private static final String SUFFIX = "-seed-20261206142827";
+    private static final String SUFFIX = "-seed-20261206142832";
     private static final String RESOURCES = "classpath*:playbooks/*" + SUFFIX + "/**/*.md";
     private static final String EXISTING = """
         SELECT document_key, content FROM memory
@@ -97,7 +97,7 @@ public class V20261206142827__seed_musinsa_29cm_playbooks extends BaseJavaMigrat
     /** 이번 마이그레이션의 전용 폴더만 읽으므로 다음 배포에서 추가한 파일은 초기값에 들어가지 않는다. */
     private static Map<String, Map<String, String>> originals() {
         Map<String, Map<String, String>> sites = new TreeMap<>();
-        var resources = new PathMatchingResourcePatternResolver(V20261206142827__seed_musinsa_29cm_playbooks.class.getClassLoader());
+        var resources = new PathMatchingResourcePatternResolver(V20261206142832__seed_musinsa_29cm_playbooks.class.getClassLoader());
         try {
             for (var resource : resources.getResources(RESOURCES)) {
                 String url = resource.getURL().toExternalForm();

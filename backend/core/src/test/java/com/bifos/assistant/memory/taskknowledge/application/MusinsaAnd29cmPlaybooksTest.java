@@ -15,7 +15,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 class MusinsaAnd29cmPlaybooksTest {
-    private static final String VERSION = "20261206142827";
+    private static final String VERSION = "20261206142832";
 
 
     @Test
