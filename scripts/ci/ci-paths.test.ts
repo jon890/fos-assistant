@@ -609,19 +609,29 @@ function workflowJobs(): Map<string, string> {
   return jobs;
 }
 
-// 무거운 검사 job 과 그 결과를 판정하는 필수 검사 이름이다. 판정은 required job 하나가 ci-required.ts 로 한다.
-test("무거운 job 은 자기 판정 값으로만 돌고, required job 은 판정 값과 그 job 들의 결과를 모두 받는다", () => {
+// 무거운 검사 job 과 그 결과를 판정하는 필수 검사 이름이다. 판정은 이름마다 required-* job 이 ci-required.ts 로 한다.
+// 판정 job 은 자기 이름의 검사 job 만 기다려, 마지막 검사가 끝난 뒤 runner 를 기다리는 판정 job 이 하나만 남는다.
+test("무거운 job 은 자기 판정 값으로만 돌고, 이름마다 판정 job 이 판정 값과 그 이름의 job 결과만 받는다", () => {
   const jobs = workflowJobs();
-  const required = jobs.get("required") ?? assert.fail("required job 이 없다");
-  // 취소와 실패에도 판정이 돌아야 해서 always() 다. main push 는 브랜치 보호가 읽지 않아 돌리지 않는다.
-  const needs =
-    /^ {4}needs: \[(.+)\]\n {4}if: always\(\) && github\.event_name != 'push'\n/m
-      .exec(required)?.[1]
-      .split(", ") ?? assert.fail("required 의 needs 와 조건이 없다");
-  assert.equal(needs[0], "changes");
-  for (const { flag, works } of REQUIRED) {
+  const judges = [...jobs.entries()].filter(([id]) => id.startsWith("required"));
+  assert.ok(judges.length > 0, "required-* 판정 job 이 없다");
+  for (const { name, flag, works } of REQUIRED) {
+    const found = judges.filter(([, body]) => {
+      const title = /^ {4}name: (.+)$/m.exec(body)?.[1];
+      if (title === "${{ matrix.check }}")
+        return /check: \[(.+)\]/.exec(body)?.[1].split(", ").includes(name);
+      return title === name;
+    });
+    assert.equal(found.length, 1, `${name} 을 판정하는 job 이 하나가 아니다`);
+    const [id, judge] = found[0];
+    // 취소와 실패에도 판정이 돌아야 해서 always() 다. main push 는 브랜치 보호가 읽지 않아 돌리지 않는다.
+    const needs =
+      /^ {4}needs: \[(.+)\]\n {4}if: always\(\) && github\.event_name != 'push'\n/m
+        .exec(judge)?.[1]
+        .split(", ") ?? assert.fail(`${id} 의 needs 와 조건이 없다`);
+    // 같은 job 의 다른 이름(browser-mobile, browser-desktop)과 works 가 같아야 needs 하나로 둘을 판정한다.
+    assert.deepEqual(needs, ["changes", ...works], id);
     for (const work of works) {
-      assert.ok(needs.includes(work), `required 가 ${work} 를 기다리지 않는다`);
       const workBody = jobs.get(work) ?? assert.fail(`${work} job 이 없다`);
       if (work === "quality") continue;
       // 같은 판정의 앞 job 결과를 받아 쓰는 job(browser 가 browser-backend 의 묶음을 받는다)은 그 job 도 needs 에 둔다.
@@ -637,21 +647,24 @@ test("무거운 job 은 자기 판정 값으로만 돌고, required job 은 판�
       );
     }
     assert.ok(JOBS.includes(flag), flag);
+    assert.match(judge, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/, id);
+    // 이름마다 job 하나가 돌고 그 job 의 결과가 필수 검사가 된다. API 로 check run 을 만들지 않는다.
+    assert.match(
+      judge,
+      /run: node scripts\/ci\/ci-required\.ts (\$\{\{ matrix\.check \}\}|[a-z0-9-]+)\n/,
+      id,
+    );
+    if (!/\$\{\{ matrix\.check \}\}/.test(judge))
+      assert.match(judge, new RegExp(`ci-required\\.ts ${name}\\n`), id);
+    assert.doesNotMatch(judge, /checks: write/, id);
+    // 브라우저 shard 결과를 읽는다.
+    assert.match(judge, /actions: read/, id);
   }
-  assert.match(required, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
-  // 이름마다 job 하나가 돌고 그 job 의 결과가 필수 검사가 된다. API 로 check run 을 만들지 않는다.
-  assert.match(required, /^ {4}name: \$\{\{ matrix\.check \}\}$/m);
-  assert.deepEqual(
-    /check: \[(.+)\]/.exec(required)?.[1].split(", "),
-    REQUIRED.map((entry) => entry.name),
+  assert.equal(
+    judges.length,
+    new Set(REQUIRED.map((entry) => entry.works.join())).size,
+    "판정 job 은 works 가 같은 이름끼리만 묶는다",
   );
-  assert.match(
-    required,
-    /run: node scripts\/ci\/ci-required\.ts \$\{\{ matrix\.check \}\}/,
-  );
-  assert.doesNotMatch(required, /checks: write/);
-  // 브라우저 shard 결과를 읽는다.
-  assert.match(required, /actions: read/);
   for (const job of JOBS)
     assert.match(
       jobs.get("changes") ?? "",

@@ -813,9 +813,108 @@ jobs:
   # 판정 규칙과 이름 목록은 scripts/ci/ci-required.ts 가 갖는다. 예전 판정 job 과 달리 scripts/ci 만 받아 준비를 줄였다.
   # main push 에서는 돌지 않는다. 브랜치 보호가 읽지 않는 이름이고, 동시 job 한도에 밀려 job 6개가 1~3분씩 runner 를
   # 기다려 이 실행을 기다리는 이미지 게시가 그만큼 늦었다(2026-12-04 측정). 검사 job 이 실패하면 실행이 실패로 끝난다.
-  required:
+  # 판정 job 은 자기 이름의 검사 job 만 기다린다. 모든 검사 job 을 기다리면 가장 늦은 backend 검사 뒤 여섯이 한꺼번에
+  # runner 를 기다렸다(2026-12-14, 마지막 검사 뒤 판정이 끝나기까지 중앙값 5.3분). 이름마다 기다리는 job 은
+  # ci-required.ts 의 works 와 같고 scripts/ci/ci-paths.test.ts 가 맞춰 본다.
+  required-backend:
+    name: backend
+    needs: [changes, backend-tests]
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 변경 판정과 검사 결과로 필수 검사 판정
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/ci-required.ts backend
+
+  required-web:
+    name: web
+    needs: [changes, quality]
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 변경 판정과 검사 결과로 필수 검사 판정
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/ci-required.ts web
+
+  required-e2e:
+    name: e2e
+    needs: [changes, e2e-tests]
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 변경 판정과 검사 결과로 필수 검사 판정
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/ci-required.ts e2e
+
+  required-hermes:
+    name: hermes
+    needs: [changes, hermes-connectors, hermes-python]
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 변경 판정과 검사 결과로 필수 검사 판정
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/ci-required.ts hermes
+
+  required-browser:
     name: ${{ matrix.check }}
-    needs: [changes, backend-tests, quality, browser-backend, browser, e2e-tests, hermes-connectors, hermes-python]
+    needs: [changes, browser-backend, browser]
     if: always() && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -825,7 +924,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [backend, web, e2e, hermes, browser-mobile, browser-desktop]
+        check: [browser-mobile, browser-desktop]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
