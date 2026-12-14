@@ -33,6 +33,12 @@ export default defineConfig({
   projects: [
     {
       name: "mobile",
+      // 화면 배치와 터치에 의존하지 않는 전송 상태 검사는 데스크톱에서만 실행한다.
+      testIgnore: [
+        "chat-send-network-safety.spec.ts",
+        "chat-delivery-retry.spec.ts",
+        "chat-steer.spec.ts",
+      ],
       use: { viewport: { width: 390, height: 844 } },
     },
     {
