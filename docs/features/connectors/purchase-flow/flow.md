@@ -1,6 +1,6 @@
-# 대화로 하는 쇼핑 구매 흐름의 흐름
+# 대화로 하는 쇼핑 구매 흐름
 
-사용자가 대화에서 구매를 부탁한 때부터 쇼핑 담당이 지난 구매와 판매처를 찾고, 상품 고르기 카드에서 판매처를 고른 뒤 주문서까지 가서 결제를 넘기거나 최종 구매 승인으로 결제할 때까지의 흐름이다.
+2026-12-14 [개정 스펙](spec.md)의 목표와 이전 구현을 구분해 표시한다. **점선은 아직 구현하지 않은 단계**다. 아래 대조 날짜와 ‘요구’ 절의 구현 기록은 이전 플러그인 기준이다.
 
 대조: 2026-12-08 (main 53fedd12f, 계획 카드 #1547 과 계획 시작의 로그인 #1553 반영)
 
@@ -12,62 +12,59 @@ config:
   look: handDrawn
 ---
 flowchart TD
-  ask[사용자가 자주 산 ○○ 최저가 찾아서 사 줘 라고 한다]:::web
-  plan[비서가 계획 카드를 띄우고 사용자가 이대로 시작을 누른다]:::web
-  delegate[비서가 쇼핑 담당에게 title 을 붙여 맡긴다]:::hermes
-  past[쇼핑 담당이 지난 구매 내역을 먼저 찾는다]:::plugin
-  compare[판매처 목록을 읽고 기준별 최저가를 글로 요약한다]:::hermes
-  offer[prepare_offer 로 상품 고르기 카드를 띄운다]:::plugin
-  who{누가 고르는가}:::hermes
-  pick[사람이 판매처 단추를 누른다. 판매처 승인이고 결제 승인은 아니다]:::web
-  agentpick[담당이 pick 으로 같은 호출에서 고른다]:::hermes
-  total[서버가 예상 합계를 다시 계산한다]:::cp
-  claim[주문서 채우기가 가격을 다시 보고 claim 한 뒤 탭을 넘긴다]:::plugin
-  path[담당이 구매 탭 허락 안에서 주문서까지 간다]:::hermes
-  stuck{주문서에 닿았는가}:::hermes
-  handoff[stuck 으로 넘기기 카드에 비서의 설명을 보인다]:::web
-  sheet[approval_resume 으로 주문서를 승인과 맞춘다]:::plugin
-  autopay{자동 결제가 열려 있는가}:::cp
-  payhand[결제 넘기기 카드에서 사람이 결제한다]:::web
-  final[최종 결제 확인 칸에서 포인트와 카드를 고르고 승인한다]:::web
-  auth[인증 화면이면 결제 인증 넘기기 카드]:::web
-  result[같은 주문의 결과를 읽어 맡긴 일의 답으로 전한다]:::cp
+  ask[사람이 대화에서 구매나 예매를 부탁한다]:::web
+  search[비서가 요청과 예산에 맞는 후보를 찾는다]:::hermes
+  list[후보가 하나여도 사람이 목록에서 고른다]:::future
+  options{고를 옵션이 여러 개인가}:::future
+  photos[사진을 보고 옵션을 고른다]:::future
+  read[비서가 필요하면 주문서를 미리 열어 잔액과 카드를 읽는다]:::future
+  choice[같은 카드에서 수량과 포인트와 카드를 정해 구매를 맡긴다]:::future
+  fill[비서가 구매하기로 열었거나 미리 읽은 주문서를 완성한다]:::future
+  match{선택 조건과 금액 대조를 통과했는가}:::future
+  stop[누르지 않고 달라진 점을 알린다]:::future
+  submit[비서가 최종 결제 단추를 한 번 누른다]:::future
+  auth{인증이 필요한가}:::cp
+  human[사람이 비밀번호나 인증을 입력하고 확정한다]:::web
+  history{이번 주문이나 예매 내역이 있는가}:::future
+  done[완료를 알린다]:::web
+  unknown[결과 모름으로 남기고 내역 확인을 안내한다]:::web
 
-  ask --> plan --> delegate --> past --> compare --> offer --> who
-  who -- 사람 --> pick --> total
-  who -- 맡겼거나 후보 하나 --> agentpick --> total
-  total --> claim --> path --> stuck
-  stuck -- 아니오 --> handoff --> path
-  stuck -- 예 --> sheet --> autopay
-  autopay -- 아니오 --> payhand --> result
-  autopay -- 예 --> final --> auth --> result
+  ask --> search --> list --> options
+  options -- 예 --> photos --> read
+  options -- 아니오 --> read
+  read -- 확인 가능 --> choice --> fill --> match
+  read -- 안전하게 확인 불가 --> hand[멈춘 이유와 화면을 사람에게 넘긴다]:::web
+  match -- 아니오 --> stop
+  stop -- 후보 변경 --> list
+  stop -- 조건 변경 --> read
+  match -- 예 --> submit --> auth
+  auth -- 예 --> human --> history
+  auth -- 아니오 --> history
+  history -- 예 --> done
+  history -- 없거나 불확실 --> unknown
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d
   classDef hermes fill:#fef3c7,stroke:#b45309
-  classDef plugin fill:#fce7f3,stroke:#be185d
+  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
 ```
-
-색은 층이다. 파랑은 화면, 초록은 Control Plane, 노랑은 Hermes 와 그 안의 모델, 분홍은 플러그인이다.
 
 | 단계 | 맡는 층 | 자세한 곳 |
 | --- | --- | --- |
-| 계획 카드와 시작 | 화면, Control Plane | [요구](#요구) 의 "계획 카드와 함께" |
-| 지난 구매와 판매처 비교 | Hermes, 플러그인 | [요구](#요구) 의 PR2, [네이버 쇼핑 플러그인](../naver-shopping/flow.md) 의 "쇼핑 담당의 탐색", "상품 정보" |
-| 상품 고르기 카드 | Control Plane, 화면 | [요구](#요구) 의 PR3a, PR3b |
-| 주문서까지 가는 길 찾기 | 플러그인, Hermes | [요구](#요구) 의 PR1, [네이버 쇼핑 플러그인](../naver-shopping/flow.md) 의 "주문서 준비와 채우기" |
-| 최종 구매 승인과 결제 인증 | Control Plane, 화면 | [요구](#요구) 의 PR4b 서버, PR4b 웹 |
-| 맡긴 일 카드 한 장으로 이어 가기 | Control Plane, 화면 | [요구](#요구) 의 PR5, PR6 서버 앞, PR7 웹, PR6b 서버 |
+| 후보 찾기 | 기본 비서와 작업 지식 또는 이전 중인 네이버 플러그인 | [기본 비서의 쇼핑과 예매](../shopping-order-by-model/spec.md), [네이버 쇼핑](../naver-shopping/flow.md) |
+| 후보와 옵션 선택 | 화면, Control Plane | [마지막 선택](spec.md#마지막-선택). 옵션 카드가 없으면 후보 카드에서 마친다 |
+| 주문서 준비와 제출 | 비서, Control Plane | [조건과 금액 대조](spec.md#금액과-조건-대조) |
+| 인증과 내역 확인 | 화면, Control Plane | [결제 넘기기](../payment-handoff/spec.md#구매와-예매에서-마지막-선택을-받은-경우), [결과 확인](spec.md#결과-확인) |
 
 ## 멈춤과 실패
 
-- 주문서 금액이나 상품이 승인과 다르면 결제로 넘기지 않고 끝난다. 결제 직전 금액이 달라지면 결제를 멈추고 새 조건을 확인할 카드를 준비한다.
-- 담당이 주문서에 닿지 못하면 탭을 연 채 넘기기 카드로 사람을 기다리고, 사람이 풀면 같은 승인으로 이어 간다.
-- 상품 고르기 카드는 30분이 지나면 단추를 끄고, 같은 대화에 새 카드가 생기면 앞 카드를 접는다.
-- 사람이 없는 실행이 카드 도구를 부르면 `ATTENDED_ONLY` 로 거절하고 카드를 만들지 않는다.
-- 하위 작업 카드는 그 하위 작업의 기다림이라, 열려 있으면 줄이 확인 필요로 멈춘다.
+- 후보가 없거나 사람이 취소하면 진행하지 않는다. 시간이 지난 선택은 같은 자리에서 다시 찾는다.
+- 조건이 다르거나 금액이 오르면 바뀐 단계에서 다시 고른다. 확인하지 못한 값을 추측하지 않는다.
+- 제출한 뒤에는 인증이 만료되거나 응답을 잃어도 다시 결제하지 않는다.
 
 ## 요구
+
+아래는 개정 전 구현 기록이다. 담당이 고르는 길과 최종 승인 카드는 [개정 스펙](spec.md#목표)에서 대체했다.
 
 만든 것(PR1, 승인 뒤 주문서까지 가는 길 찾기):
 
