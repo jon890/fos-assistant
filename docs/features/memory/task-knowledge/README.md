@@ -17,6 +17,23 @@ covers: `docs/features/memory/task-knowledge/spec.md`
 - 관리자 화면: `web/src/app/admin/task-knowledge/page.tsx`
 - 구매 일 판정: `backend/core/src/main/java/com/bifos/assistant/quality/taskoutcome/application/TaskOutcomeJob.java`
 
+## 공용 playbook 추가와 수정
+
+**비서 설정 → 작업 지식**에서 기존 파일을 열어 원문을 고치거나 이전 버전으로 되돌린다. 새 사이트는 공용 제안의 **새 사이트**에서 본문과 참고 파일을 함께 저장한다. 제안 없이 새 사이트를 만드는 기능은 없다. 새 시드 마이그레이션을 만들지 않는다.
+
+실측한 요령을 반영할 때는 다음 순서를 따른다.
+
+1. worker 는 개인 정보와 계정 값을 뺀 Markdown 원문을 저장소 밖 세션 임시 폴더에 남긴다. 기존 파일은 수정할 절을 포함한 **파일 전체**를 준비한다. 새 사이트는 [사이트 파일 구조](design.md#사이트-파일-구조pr2-pr3-pr4b)에 맞춘다.
+2. 코디네이터는 현재 파일 또는 새 사이트 제안과 버전을 확인한다. 아래 명령을 먼저 실행해 대상과 원문의 해시를 구한다. 보드 승인 카드에 대상, 버전, 해시와 원문 전체의 미리보기를 올린다.
+3. 사용자가 승인하면 같은 명령에 `--apply <승인한 해시>`를 붙인다. 주소와 관리자 인증 값은 환경 변수로만 받는다. 설정은 `fos-home-infra`가 관리한다. 충돌하면 최신 원문과 다시 대조하고 새로 승인받는다.
+
+```text
+node scripts/dev/save-playbook.ts --site <사이트 key> --path <파일 상대 경로> --file <임시 원문> --revision <파일 버전>
+node scripts/dev/save-playbook.ts --proposal <새 사이트 제안 번호> --dir <임시 폴더> --revision <제안 버전>
+```
+
+저장한 뒤에는 관리자 화면에서 원문과 버전을 확인하고 [검증 전략](design.md#검증-전략)에 따라 해당 품질 묶음을 돌린다.
+
 ## 남은 운영 확인
 
 - 대화 안 로그인이 배포되면 올리브영과 쿠팡의 실제 결제 내역 화면을 확인한다(스펙 REQ7). 네이버 쇼핑 구매의 배포 뒤 2주 집계 결과를 기준선과 대조한다(스펙 REQ12).
