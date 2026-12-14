@@ -1,6 +1,8 @@
 package com.bifos.assistant.browser.domain;
 
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -10,16 +12,28 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.springframework.core.io.ClassPathResource;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 화면 글과 별개로 서버가 확인한 이동과 요소의 효과만 받는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BrowserEffects {
+    private static final List<String> ORDER_SHEET_HOSTS = orderSheetHosts();
     // 주문 목록처럼 읽는 주소와 구별해 주문서와 결제 실행 경로, 결제 호스트만 막는다.
     private static final Pattern SENSITIVE = Pattern.compile(
         "주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|"
             + "checkout|payment|(?:^|[^a-z0-9가-힣])(?:결제|"
             + "order[-_./]?(?:(?:draw[-_]?)?sheet|form|now|submit|confirm)|"
             + "(?:purchase|place|submit|confirm)[-_./]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])");
+
+
+    private static List<String> orderSheetHosts() {
+        try (var stream = new ClassPathResource("browser/financial-domains.json").getInputStream()) {
+            return JsonMapper.builder().build().readTree(stream).path("orderSheetHosts").valueStream().map(host -> host.stringValue()).toList();
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
 
 
     public static boolean readable(String address) {
@@ -70,7 +84,7 @@ public final class BrowserEffects {
             return "https".equals(from.getScheme()) && "https".equals(to.getScheme())
                 && to.getRawQuery() == null && to.getRawFragment() == null
                 && (from.getRawAuthority().equalsIgnoreCase(to.getRawAuthority()) && to.getRawPath().matches("(?i)/(order|order[-_]?sheet|checkout)/?")
-                    || "orders.pay.naver.com".equalsIgnoreCase(to.getRawAuthority()) && to.getRawPath().matches("/ordersheet/[A-Za-z0-9_-]+")
+                    || ORDER_SHEET_HOSTS.contains(to.getRawAuthority()) && to.getRawPath().matches("/ordersheet/[A-Za-z0-9_-]+")
                         && !to.getRawPath().matches("(?i)/ordersheet/(submit|confirm|payment|pay|charge|buy)"));
         } catch (IllegalArgumentException ex) {
             return false;

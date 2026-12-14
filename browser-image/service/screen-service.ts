@@ -1,4 +1,5 @@
 import type { CDPSession } from "playwright-core";
+import { financialDomains } from "./read-values.ts";
 import { orderSheetAddress } from "./page-read.ts";
 import { paymentNavigation } from "./payment-navigation.ts";
 import { BrowserWindows, type PluginTab } from "./windows.ts";
@@ -407,7 +408,11 @@ export class ScreenService {
                       openingOrder = false;
                       if (
                         !redirectedRequestId &&
-                        orderSheetAddress(act.documentUrl, url)
+                        orderSheetAddress(
+                          act.documentUrl,
+                          url,
+                          financialDomains.orderSheetHosts,
+                        )
                       )
                         return true;
                     }

@@ -100,7 +100,7 @@
     );
   };
   // 서버가 배포하는 금융 도메인 목록이다. 모델이 도구 인자로 바꿀 수 없다.
-  const FINANCIAL_DOMAINS = financialDomains;
+  const FINANCIAL_DOMAINS = financialDomains.humanSubmission;
   const financialHost = (host) => {
     const normalized = host.toLowerCase().replace(/\.$/, "");
     return FINANCIAL_DOMAINS.some(
@@ -431,7 +431,11 @@
     if (
       el.tagName === "A" &&
       el.protocol === "https:" &&
-      orderSheetAddress(location.href, el.href)
+      orderSheetAddress(
+        location.href,
+        el.href,
+        financialDomains.orderSheetHosts,
+      )
     )
       return "purchase-link";
     return null;
@@ -860,7 +864,11 @@
   } catch {
     return false;
   }
-},function orderSheetAddress(source        , address        ) {
+},function orderSheetAddress(
+  source        ,
+  address        ,
+  hosts                   ,
+) {
   const from = new URL(source);
   const sheet = new URL(address);
   if (
@@ -872,7 +880,7 @@
   return (
     (from.origin === sheet.origin &&
       /^\/(?:order|order[-_]?sheet|checkout)\/?$/i.test(sheet.pathname)) ||
-    (sheet.hostname === "orders.pay.naver.com" &&
+    (hosts.includes(sheet.hostname) &&
       !sheet.port &&
       /^\/ordersheet\/[A-Za-z0-9_-]+$/.test(sheet.pathname) &&
       !/\/(?:submit|confirm|payment|pay|charge|buy)$/i.test(sheet.pathname))

@@ -1,5 +1,8 @@
-[
+{
+  "humanSubmission": [
     "tossinvest.com", "miraeasset.com", "miraeasset.co.kr", "samsungpop.com", "kiwoom.com", "truefriend.com",
     "kbstar.com", "shinhan.com", "wooribank.com", "kebhana.com", "banking.nonghyup.com",
     "tosspayments.com", "inicis.com", "kcp.co.kr", "nicepay.co.kr"
-]
+  ],
+  "orderSheetHosts": ["orders.pay.naver.com"]
+}
