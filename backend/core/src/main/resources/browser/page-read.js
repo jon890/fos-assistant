@@ -463,8 +463,8 @@
     Object.values(el.dataset).some((value) =>
       /^(buy|options?)[_-]open$/i.test(value),
     );
-  // 선택 칸을 닫은 뒤 옵션 대신 수량과 합계만 남는 상품도 있다.
-  const productSelected = () =>
+  // 수량이나 선택 칸이 보이는 상품 화면의 단서다. 기본값도 포함하므로 승인한 옵션과의 대조는 별도로 한다.
+  const hasProductControls = () =>
     !paymentArea &&
     !hasSecret &&
     !keypad.size &&
@@ -587,7 +587,7 @@
     if (kind === "link" && el.href && !scriptLink) row.href = String(el.href);
     const purchase = optionOpener
       ? "purchase-dialog"
-      : buy && location.protocol === "https:" && productSelected()
+      : buy && location.protocol === "https:" && hasProductControls()
         ? "purchase-script"
         : reason === "payment"
           ? purchaseEffect(el, label)
@@ -882,7 +882,7 @@
       /^\/(?:order|order[-_]?sheet|checkout)\/?$/i.test(sheet.pathname)) ||
     (hosts.includes(sheet.hostname) &&
       !sheet.port &&
-      /^\/ordersheet\/[A-Za-z0-9_-]+$/.test(sheet.pathname) &&
+      /^\/ordersheet\/(?:seller\/)?[A-Za-z0-9_-]+$/.test(sheet.pathname) &&
       !/\/(?:submit|confirm|payment|pay|charge|buy)$/i.test(sheet.pathname))
   );
 })

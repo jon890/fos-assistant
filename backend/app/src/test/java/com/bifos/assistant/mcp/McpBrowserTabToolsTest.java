@@ -876,7 +876,7 @@ class McpBrowserTabToolsTest {
         assertThat(buy.has("human_only")).isFalse();
         assertThat(buy.path("purchase_action").asString("")).isEqualTo("order_sheet");
         service.acting = act -> {
-            String sheet = "https://orders.pay.naver.com/ordersheet/test-123";
+            String sheet = "https://orders.pay.naver.com/ordersheet/seller/00000000-0000-4000-8000-000000000123";
             cdp.pages.set(0, new CdpTarget("TAB1", "주문서", sheet));
             cdp.pageRead = """
                 {"result":{"value":{"url":"%s","payment_screen":true,"title":"주문서","text":"결제 수단","elements":[

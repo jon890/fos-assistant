@@ -57,10 +57,15 @@ class BrowserEffectsTest {
     @DisplayName("주문서 이동은 같은 출처 또는 네이버페이 주문서만 받고 결제나 다른 호스트와 인자를 거절한다")
     void verifiesOrderSheet() {
         assertThat(BrowserEffects.orderSheet(SHOP + "product", SHOP + "checkout")).isTrue();
-        String sheet = "https://orders.pay.naver.com/ordersheet/test-123";
+        String sheet = "https://orders.pay.naver.com/ordersheet/seller/00000000-0000-4000-8000-000000000123";
         assertThat(BrowserEffects.orderSheet(SHOP, sheet)).isTrue();
         assertThat(BrowserEffects.readable(sheet)).isFalse();
-        for (String url : List.of(sheet + "/submit", sheet + "?pay", sheet + "#confirm", sheet.replace("test-123", "submit"),
+        assertThat(BrowserEffects.orderSheet(SHOP, sheet.replace("seller/", ""))).isTrue();
+        for (String segment : List.of("submit", "confirm", "payment", "pay", "charge", "buy")) {
+            assertThat(BrowserEffects.orderSheet(SHOP, "https://orders.pay.naver.com/ordersheet/seller/" + segment)).isFalse();
+            assertThat(BrowserEffects.orderSheet(SHOP, "https://orders.pay.naver.com/ordersheet/" + segment)).isFalse();
+        }
+        for (String url : List.of(sheet + "/submit", sheet + "?pay", sheet + "#confirm", sheet.replace("seller/", "other/"),
             sheet.replace("naver.com", "naver.com.example.test"), sheet.replace("orders.", "user@orders."), SHOP + "checkout/submit", SHOP + "checkout?confirm=true", SHOP + "pay",
             "https://other.example.test/checkout", "http://shop.example.test/checkout", SHOP + "checkout#pay")) {
             assertThat(BrowserEffects.orderSheet(SHOP, url)).as(url).isFalse();

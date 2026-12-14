@@ -84,8 +84,8 @@ public final class BrowserEffects {
             return "https".equals(from.getScheme()) && "https".equals(to.getScheme())
                 && to.getRawQuery() == null && to.getRawFragment() == null
                 && (from.getRawAuthority().equalsIgnoreCase(to.getRawAuthority()) && to.getRawPath().matches("(?i)/(order|order[-_]?sheet|checkout)/?")
-                    || ORDER_SHEET_HOSTS.contains(to.getRawAuthority()) && to.getRawPath().matches("/ordersheet/[A-Za-z0-9_-]+")
-                        && !to.getRawPath().matches("(?i)/ordersheet/(submit|confirm|payment|pay|charge|buy)"));
+                    || ORDER_SHEET_HOSTS.contains(to.getRawAuthority()) && to.getRawPath().matches("/ordersheet/(?:seller/)?[A-Za-z0-9_-]+")
+                        && !to.getRawPath().matches("(?i)/ordersheet/(?:seller/)?(submit|confirm|payment|pay|charge|buy)"));
         } catch (IllegalArgumentException ex) {
             return false;
         }

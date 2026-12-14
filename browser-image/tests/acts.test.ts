@@ -2341,7 +2341,8 @@ test(
         true,
       );
       // 옵션 선택 뒤 링크 없는 단추가 다른 출처의 네이버페이 주문서를 연다.
-      const sheet = "https://orders.pay.naver.com/ordersheet/test-123";
+      const sheet =
+        "https://orders.pay.naver.com/ordersheet/seller/00000000-0000-4000-8000-000000000123";
       const buy = async (destination: string) => {
         await page.goto("https://smartstore.naver.com/example/products/123");
         await page.setContent(
@@ -2353,7 +2354,11 @@ test(
       for (const blocked of [
         sheet + "?submit=1",
         sheet + "/confirm",
-        sheet.replace("test-123", "submit"),
+        sheet.replace("seller/", "other/"),
+        "https://orders.pay.naver.com/ordersheet/seller/submit",
+        "https://orders.pay.naver.com/ordersheet/seller/confirm",
+        "https://orders.pay.naver.com/ordersheet/seller/pay",
+        "https://orders.pay.naver.com/ordersheet/submit",
         sheet.replace("naver.com", "naver.com.example.org"),
         sheet.replace("https:", "http:"),
       ]) {
@@ -2361,6 +2366,8 @@ test(
         assert.equal(denied.at(-1), "GET " + blocked);
       }
       assert.equal(readableAddress(sheet), false);
+      assert.equal((await buy(sheet.replace("seller/", ""))).done, 1);
+      assert.equal(page.url(), sheet.replace("seller/", ""));
       assert.equal((await buy(sheet)).done, 1);
       assert.equal(sent.at(-1), "GET " + sheet);
       assert.equal(page.url(), sheet);
@@ -2567,7 +2574,7 @@ test(
         <button aria-disabled="true">구매하기</button>
         <form><button type="button">구매하기</button></form>
         <button aria-label="구매하기">결제확정</button>
-        <a href="https://orders.pay.naver.com/ordersheet/test-123">구매하기</a>`);
+        <a href="https://orders.pay.naver.com/ordersheet/seller/00000000-0000-4000-8000-000000000123">구매하기</a>`);
       const selected = (await page.evaluate(pageExpression())) as typeof read;
       assert.match(selected.elements[1].effect, /^purchase-script:/);
       for (const row of selected.elements.slice(2, -1)) {
