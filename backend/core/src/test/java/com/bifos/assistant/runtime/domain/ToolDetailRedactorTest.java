@@ -560,7 +560,7 @@ class ToolDetailRedactorTest {
 
 
     @Test
-    @DisplayName("실패한 인자에 공백 없는 한글 20000자나 '가a' 반복, 점과 하이픈으로 이은 글, 명령 이름 반복 글, 이름 붙은 긴 따옴표 값이 와도 오류 없이 각각 1초 안에 가린다")
+    @DisplayName("실패한 인자에 공백 없는 한글 20000자나 '가a' 반복, 점과 하이픈으로 이은 글, 명령 이름 반복 글, 이름 붙은 긴 따옴표 값, 밑줄과 숫자 덩어리가 와도 오류 없이 각각 1초 안에 가린다")
     void redactsLongUnbrokenTextOfFailedArgumentsInLinearTime() throws Exception {
         Map<String, String> inputs = Map.of(
             "한글 한 덩어리", "가".repeat(20_000),
@@ -569,7 +569,9 @@ class ToolDetailRedactorTest {
             "점으로 이은 글", "a.".repeat(15_000),
             "curl 반복", "curl ".repeat(6_000),
             "mysql 반복", "mysql ".repeat(5_000),
-            "이름 붙은 긴 따옴표 값", "memo: \"" + "가 ".repeat(15_000) + "\"");
+            "이름 붙은 긴 따옴표 값", "memo: \"" + "가 ".repeat(15_000) + "\"",
+            "밑줄 덩어리", "_".repeat(20_000),
+            "숫자와 밑줄 반복", "1_".repeat(15_000));
 
         for (Map.Entry<String, String> input : inputs.entrySet()) {
             String args = mapper.writeValueAsString(Map.of("command", input.getValue()));
@@ -620,5 +622,44 @@ class ToolDetailRedactorTest {
         String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
 
         assertThat(redacted).doesNotContain("v1", "v2", "v3").contains("text/html", "Authorization", "남김값");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 밑줄이나 숫자로 시작하는 비밀 이름(_TOKEN=, _authToken=, __secret=, 1password=, 2차비밀번호:)의 값을 가리고 비밀이 아닌 이름의 값은 남긴다")
+    void hidesValuesOfSecretNamesStartingWithUnderscoreOrDigit() throws Exception {
+        String command = "export _TOKEN=v1aa && echo //registry.npmjs.org/:_authToken=v2bb && x __secret=v3cc"
+            + " && y 1password=v4dd && 2차비밀번호: v5ee && z _region=남김값";
+        String args = mapper.writeValueAsString(Map.of("command", command));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("v1aa", "v2bb", "v3cc", "v4dd", "v5ee").contains("_region=남김값");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자에 'a@' 뒤로 점으로 이은 라벨이 2만 개 와도 스택 넘침 없이 가린 글을 돌려준다")
+    void redactsEmailWithManyDomainLabelsWithoutStackOverflow() throws Exception {
+        for (String text : List.of("a@" + "a.".repeat(20_000), "x@" + "abc.".repeat(15_000))) {
+            String args = mapper.writeValueAsString(Map.of("command", text));
+
+            String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+            assertThat(redacted).isNotNull().isNotEqualTo(ToolDetailRedactor.FAILED_ARGUMENTS_UNREADABLE);
+        }
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 끝이 secret, token, password, key 인 합성 옵션(--client-secret, --access-token, --auth-token, --db-password, --secret-key)의 값을 가리고 --password-stdin 과 --key-file 뒤 값은 남긴다")
+    void hidesValuesOfCompoundSecretOptions() throws Exception {
+        String command = "az login --client-secret v1aa && x --access-token=v2bb && y --auth-token 'v3cc'"
+            + " && z --db-password v4dd && aws --secret-key \"v5ee\" && docker login --password-stdin keep1 && w --key-file keep2";
+        String args = mapper.writeValueAsString(Map.of("command", command));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("v1aa", "v2bb", "v3cc", "v4dd", "v5ee").contains("keep1", "keep2", "--client-secret [가림]");
     }
 }

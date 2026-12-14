@@ -42,6 +42,9 @@ public final class ToolDetailRedactor {
     /** 실행 기록에 내용을 남기지 않는 도구({@link WithheldToolContent})의 실패한 인자를 가린 자리의 글이다. */
     public static final String WITHHELD_ARGUMENTS_HIDDEN = "[기록하지 않는 도구의 인자 가림]";
 
+    /** 실패한 인자를 끝까지 읽지 못해 통째로 가렸다는 표시다. */
+    static final String FAILED_ARGUMENTS_UNREADABLE = "[읽지 못한 도구 인자 가림]";
+
     /** 실패한 도구 호출의 가린 인자 글자 상한이다. 원인을 보려면 {@link #DETAIL_LIMIT} 보다 길어야 해 따로 둔다. */
     public static final int FAILED_ARGUMENTS_LIMIT = 2_000;
 
@@ -152,10 +155,11 @@ public final class ToolDetailRedactor {
         "(\\bdocker\\s+login\\b" + commandGap("\\bdocker\\s+login\\b") + "\\s-p(?:\\s+|=))" + OPTION_VALUE);
 
     /**
-     * 띄어 쓰거나 {@code =} 로 붙인 비밀 옵션의 값이다. {@code --password-stdin} 처럼 이름이 더 이어지는 옵션은 값을 받지 않아 건드리지 않는다.
+     * 띄어 쓰거나 {@code =} 로 붙인 비밀 옵션의 값이다. 끝 낱말이 password, token, secret, key 인 합성 옵션({@code --client-secret},
+     * {@code --db-password})도 본다. {@code --password-stdin} 처럼 이름이 더 이어지는 옵션은 값을 받지 않아 건드리지 않는다.
      */
     private static final Pattern SECRET_OPTION = Pattern.compile(
-        "(?i)((?<![\\w-])--(?:password|passwd|token|secret|api-key|api_key|apikey)(?:\\s+|=))" + OPTION_VALUE);
+        "(?i)((?<![\\w-])--(?:[a-z0-9]{1,32}[-_]){0,6}(?:password|passwd|token|secret|key|apikey)(?:\\s+|=))" + OPTION_VALUE);
 
     /** 주소의 사용자 정보 {@code 방식://사용자:값@} 의 값이다. 방식을 가리지 않는다. */
     private static final Pattern URL_USER_INFO = Pattern.compile(
@@ -168,11 +172,12 @@ public final class ToolDetailRedactor {
     /**
      * 실패한 인자의 글에서 이름 붙은 값을 찾는다. {@link #ASSIGNMENT} 와 달리 값이 여는 중괄호나 대괄호면 그 한 글자에서 멈춰 안쪽 키를 따로 찾고,
      * 이름 뒤에서 줄을 넘지 않아 들여쓴 YAML 의 안쪽 줄을 따로 본다. 한글 칸 이름과 셸 글 속 역슬래시 따옴표로 감싼 이름과 값도 본다. 이름은 글자
-     * 덩어리의 맨 앞에서만 시작하고 길이 상한을 둔다. 둘이 없으면 공백 없는 긴 글자 덩어리에서 모든 위치를 이름 시작으로 보고 끝까지 읽어 시간이 길이의
+     * 덩어리의 맨 앞에서만 시작하고 길이 상한을 둔다. 밑줄이나 숫자로 시작하는 이름({@code _authToken}, {@code 1password})은 그 접두까지
+     * 이름으로 읽는다. 둘이 없으면 공백 없는 긴 글자 덩어리에서 모든 위치를 이름 시작으로 보고 끝까지 읽어 시간이 길이의
      * 제곱으로 는다. 상한보다 긴 이름은 이름으로 보지 않는다.
      */
     private static final Pattern FAILED_ASSIGNMENT = Pattern.compile(
-        "(?i)((?:\\\\?[\"'])?(?<![\\p{L}\\p{N}_])\\p{L}[\\p{L}\\p{N}_-]{0,127}(?:\\\\?[\"'])?[ \\t]*[:=][ \\t]*)"
+        "(?i)((?:\\\\?[\"'])?(?<![\\p{L}\\p{N}_])[\\p{L}\\p{N}_][\\p{L}\\p{N}_-]{0,127}(?:\\\\?[\"'])?[ \\t]*[:=][ \\t]*)"
             + "(\\\\\"[^\"\\\\]*\\\\\"|\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"|'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+'|[{\\[]|[^\\s,;}&{\\[]+)");
 
     /** 실패한 인자에서 문자열 안 JSON 을 다시 읽는 깊이 상한이다. 두 번 인코딩한 글과 셸 명령 속 JSON 을 덮는다. */
@@ -295,8 +300,13 @@ public final class ToolDetailRedactor {
         if (argsJson.length() > INPUT_LIMIT) {
             return "[긴 도구 내용 가림]";
         }
-        String redacted = redactFailedContent(argsJson);
-        return truncate(maskCommandSecrets(PersonalDataPatterns.mask(redacted)), FAILED_ARGUMENTS_LIMIT);
+        try {
+            String redacted = redactFailedContent(argsJson);
+            return truncate(maskCommandSecrets(PersonalDataPatterns.mask(redacted)), FAILED_ARGUMENTS_LIMIT);
+        } catch (StackOverflowError ex) {
+            // 정규식이 반복 하나를 재귀로 읽어 긴 글에서 스택이 넘칠 수 있다. 기록 수신을 실패시키지 않고 인자를 통째로 가린다.
+            return FAILED_ARGUMENTS_UNREADABLE;
+        }
     }
 
 
