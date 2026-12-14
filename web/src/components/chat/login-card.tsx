@@ -135,7 +135,7 @@ export function LoginCard({
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
         <LoginDone
           mark={mark}
-          title={siteName ? `${siteName}에 로그인했어요` : "로그인했어요"}
+          title={doneTitle(siteName, Boolean(shown))}
           sub={state ? doneNotice(state) : null}
           error={shown}
           doneLabel={done.label}
@@ -478,7 +478,12 @@ function LoginDone({
 }) {
   return (
     <>
-      <LoginLine mark={mark} tone="done" title={title} sub={sub} />
+      <LoginLine
+        mark={mark}
+        tone={error ? "unfinished" : "done"}
+        title={title}
+        sub={error ? null : sub}
+      />
       {error ? (
         <div className="space-y-2">
           <Notice variant="error">{error}</Notice>
@@ -492,6 +497,18 @@ function LoginDone({
       ) : null}
     </>
   );
+}
+
+/**
+ * 끝난 카드의 제목이다. 마침이 거절됐으면(오류가 있으면) 로그인했다고 말하지 않고 아직 마치지 못한 상태를 말한다. 까닭과 다음 행동은 아래 오류 안내가
+ * 보인다.
+ */
+function doneTitle(siteName: string, failed: boolean): string {
+  if (failed)
+    return siteName
+      ? `${siteName} 로그인을 아직 마치지 못했어요`
+      : "로그인을 아직 마치지 못했어요";
+  return siteName ? `${siteName}에 로그인했어요` : "로그인했어요";
 }
 
 /** 휴대폰 입력창의 칸 위에 둘 오류 안내다. 틀린 값과 사이트 거부 문구만 둔다. */

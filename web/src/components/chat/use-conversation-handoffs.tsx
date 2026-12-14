@@ -239,31 +239,42 @@ export function useConversationHandoffs({
 
   // 카드의 단추다. 서버가 그 카드 하나만 닫고, 처음 닫은 「다 했어요」 일 때만 사이트 이름을 붙인 이어 가는 글을 보낸다(mobile-default-chat spec REQ3, REQ4).
   // 그만뒀으면 서버가 비서의 마무리 답(못 쓰면 알림 줄)을, 이어 갈 수 없으면 알림 줄을 남기므로 여기서는 보내지 않는다. 그만두는 글을 보내면 비서가 다른 일을 멈출 수 있다.
+  // 로그인과 연결 카드는 닫기 응답을 받을 때까지 감추지 않는다. 감췄다가 거절되어 다시 보이면 카드가 새로 그려져 깜박이고, 새 카드가 끝난 상태를
+  // 이어받아 마침을 다시 보낸다. 대신 응답을 기다리는 동안 같은 카드의 닫기를 한 번만 보낸다
+  const closing = useRef(new Set<string>());
   const done = useCallback(
     (handoff: Handoff, action: HandoffAction) => {
       if (conversationId === null) return;
       const id = handoff.handoffId;
-      const shows = inChatHandoff(handoff.need) || action.outcome === "RETRY";
+      const inChat = inChatHandoff(handoff.need);
+      const shows = inChat || action.outcome === "RETRY";
+      if (inChat && closing.current.has(id)) return;
+      if (inChat) closing.current.add(id);
       if (shows) setLoginError(null);
-      setHidden((previous) => ({
-        conversationId,
-        ids: new Set([...idsFor(previous, conversationId), id]),
-      }));
+      const hide = () =>
+        setHidden((previous) => ({
+          conversationId,
+          ids: new Set([...idsFor(previous, conversationId), id]),
+        }));
+      if (!inChat) hide();
       setScreen((current) => (current === id ? null : current));
       // 이어 간 실행이 닫기 응답보다 먼저 보일 수 있어 닫기 전에 남기고, 이어 가지 않으면 지운다.
       if (action.outcome === "DONE") startResume(handoff);
       void closeHandoff(conversationId, id, action.outcome).then((result) => {
+        closing.current.delete(id);
         if (!result.ok) {
           cancelResume(handoff);
           if (shows)
             setLoginError({ id, message: handoffCloseError(action, result) });
-          setHidden((previous) => {
-            const ids = idsFor(previous, conversationId);
-            ids.delete(id);
-            return { conversationId, ids };
-          });
+          if (!inChat)
+            setHidden((previous) => {
+              const ids = idsFor(previous, conversationId);
+              ids.delete(id);
+              return { conversationId, ids };
+            });
           return;
         }
+        if (inChat) hide();
         // 보관함 대화(`writable` 거짓)에는 이어 가는 글을 보낼 수 없다. 로그인은 서버가 원래 대화에서 이어 간다.
         const sends = writable && handoffCloseSends(result.data.result);
         if (!sends && result.data.result !== "RESUMED") cancelResume(handoff);

@@ -580,6 +580,62 @@ test("다른 카드에서 같은 사이트에 로그인하는 중이면 「로�
   await expect(card.getByRole("button", { name: "그만할래요" })).toBeEnabled();
 });
 
+test("끝난 카드의 저절로 마침이 거절되면 다시 저절로 보내지 않고, 카드를 새로 그리지 않으며, 로그인했다는 제목 대신 아직 마치지 못했다는 제목과 까닭을 보인다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const created = await page.request.post("/api/chat", {
+    data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+  });
+  const { conversationId, executionId } = await created.json();
+  let attempts = 0;
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) =>
+      route.fulfill({ json: [{ ...HANDOFF, originExecutionId: executionId }] }),
+  );
+  await page.route(`**/handoffs/${ID}/login`, (route) =>
+    route.fulfill({
+      json: { ...STATE, step: "DONE", fields: [], notice: null, tab: null },
+    }),
+  );
+  await page.route(`**/handoffs/${ID}/close`, (route) => {
+    attempts++;
+    return route.fulfill({
+      status: 409,
+      json: { code: "BROWSER_LOGIN_NOT_DONE", message: "" },
+    });
+  });
+  await page.goto(`/chat/${conversationId}`);
+  const card = page
+    .getByTestId("assistant-message")
+    .last()
+    .getByTestId("login-card");
+  await expect(card).toContainText("로그인했어요");
+  // 카드가 지워졌다 새로 그려지면 이 표시가 사라진다
+  await card.evaluate((element) => {
+    element.dataset.kept = "yes";
+  });
+
+  await page.clock.runFor(2_000);
+  await expect(card).toContainText(
+    "아직 로그인이 안 됐어요. 휴대폰에서 승인을 마친 뒤 다시 눌러 주세요.",
+  );
+  await expect(card).toContainText("로그인을 아직 마치지 못했어요");
+  await expect(card).not.toContainText("로그인했어요");
+  expect(attempts).toBe(1);
+
+  // 운영에서는 거절 뒤 1.7초마다 마침이 되풀이됐다. 시간이 지나도 더 보내지 않는다
+  await page.clock.runFor(10_000);
+  expect(attempts).toBe(1);
+  await expect(card).toHaveAttribute("data-kept", "yes");
+
+  // 다음 행동은 사람이 누른다
+  await card.getByRole("button", { name: "다 했어요" }).click();
+  await expect.poll(() => attempts).toBe(2);
+  await expect(card).toHaveAttribute("data-kept", "yes");
+});
+
 test("승인이 끝나지 않았는데 「로그인을 마쳤어요」 를 누르면 카드를 둔 채 아직 로그인이 안 됐다고 알린다", async ({
   page,
 }) => {
