@@ -24,7 +24,6 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { DATA_ROOT } from "./local-stack/config.ts";
 import {
   BASE_URL,
   LocalApiError,
@@ -44,7 +43,7 @@ const RUN_WAIT_MS = 60 * 60_000;
 export const DEFAULT_REPEAT = 3;
 const PLIST_LABEL = "com.fos-assistant.local-regress";
 const EVALUATION_PROFILE = "local-evaluation";
-const FRESH_PROFILE_WAIT_MS = 4 * 60_000;
+const MCP_WAIT_MS = 8 * 60_000;
 
 class RegressError extends Error {}
 
@@ -459,13 +458,6 @@ async function runHuman(
 
 /** 평가 전용 사용자를 준비한다. 이미 있으면 그대로 쓴다. */
 async function ensureEvaluationUser(token: string): Promise<void> {
-  const profileDir = join(
-    DATA_ROOT,
-    "hermes-home/profiles",
-    EVALUATION_PROFILE,
-  );
-  const fresh = !existsSync(profileDir);
-  const createdAt = Math.floor(Date.now() / 1000);
   const response = await call(token, "POST", "/admin/quality/evaluation-user", {
     hermesProfile: EVALUATION_PROFILE,
   });
@@ -473,32 +465,59 @@ async function ensureEvaluationUser(token: string): Promise<void> {
     throw new RegressError(
       `평가 사용자를 준비하지 못했다: HTTP ${response.status}`,
     );
-  if (!fresh) return;
-  await waitForMcpReconcile(createdAt);
+  // 새로 만든 profile 이 Hermes 기록에 끊긴 연결을 남길 틈을 준다
+  await new Promise((done) => setTimeout(done, POLL_MS));
+  await waitForMcp();
 }
 
 /**
- * 새 profile 은 Control Plane MCP 키가 들어가기 전에 Hermes 가 plugin 을 다시 읽어 MCP 연결이 실패한 채 남는다.
- * Hermes 의 주기적인 profile 맞추기가 다시 붙인다(2026-12-15 실측 1~2분). 그 전에 돌면 첫 칸이 도구 없이 끝나므로
- * Hermes 기록에 그 profile 의 맞추기 줄이 나올 때까지 기다린다. 상한을 넘기면 경고만 하고 돈다.
+ * Hermes 기록에서 평가 profile 의 Control Plane MCP 연결이 마지막에 어떤 상태였는지 읽는다.
+ * 끊긴 채 남는 경우가 둘 있다. 새 profile 은 MCP 키가 들어가기 전에 Hermes 가 plugin 을 다시 읽고,
+ * Control Plane 을 다시 띄우면(`up backend`) 그동안 연결이 실패해 Hermes 가 연결을 쉬게 둔다.
+ * 둘 다 Hermes 가 1~5분 안에 다시 붙인다(2026-12-15 실측). 기록에 줄이 없으면 unknown 이다.
  */
-async function waitForMcpReconcile(since: number): Promise<void> {
-  console.error(
-    "[local-regress] 평가 profile 을 새로 만들었다. Hermes 가 MCP 연결을 다시 맞출 때까지 기다린다",
-  );
-  const marker = `MCP servers reconciled with config (${EVALUATION_PROFILE})`;
-  const deadline = Date.now() + FRESH_PROFILE_WAIT_MS;
-  while (Date.now() < deadline) {
+export function mcpState(logText: string): "connected" | "down" | "unknown" {
+  let state: "connected" | "down" | "unknown" = "unknown";
+  for (const line of logText.split("\n")) {
+    if (
+      line.includes(
+        `MCP servers reconciled with config (${EVALUATION_PROFILE})`,
+      )
+    ) {
+      if (line.includes("fos-assistant")) state = "connected";
+      continue;
+    }
+    if (!line.includes(`[profile=${EVALUATION_PROFILE}]`)) continue;
+    if (!line.includes("'fos-assistant'")) continue;
+    if (line.includes("revived") || line.includes("(HTTP): registered"))
+      state = "connected";
+    else if (line.includes("Failed to connect") || line.includes("parking"))
+      state = "down";
+  }
+  return state;
+}
+
+/** 평가 profile 의 Control Plane MCP 연결이 끊긴 채면 다시 붙을 때까지 기다린다. 상한을 넘기면 경고만 하고 돈다. */
+async function waitForMcp(): Promise<void> {
+  const read = () => {
     const logs = spawnSync(
       "docker",
-      ["logs", "--since", String(since), "fos-local-hermes"],
+      ["logs", "--since", "60m", "fos-local-hermes"],
       { encoding: "utf-8" },
     );
-    if (`${logs.stdout}${logs.stderr}`.includes(marker)) return;
+    return mcpState(`${logs.stdout}${logs.stderr}`);
+  };
+  if (read() !== "down") return;
+  console.error(
+    "[local-regress] 평가 profile 의 Control Plane MCP 연결이 끊겨 있다. Hermes 가 다시 붙일 때까지 기다린다",
+  );
+  const deadline = Date.now() + MCP_WAIT_MS;
+  while (Date.now() < deadline) {
     await new Promise((done) => setTimeout(done, POLL_MS));
+    if (read() === "connected") return;
   }
   console.error(
-    "[local-regress] 경고: MCP 맞추기를 확인하지 못했다. 첫 칸이 도구 없이 실패할 수 있다",
+    "[local-regress] 경고: MCP 연결을 확인하지 못했다. 칸이 도구 없이 실패할 수 있다",
   );
 }
 

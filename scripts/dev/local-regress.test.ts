@@ -14,6 +14,7 @@ import {
   addEval,
   latestCells,
   loadScenarios,
+  mcpState,
   newFailures,
   parseScenario,
   plist,
@@ -357,4 +358,23 @@ test("사람 계정 시나리오는 로컬 묶음의 차례 글과 기대만 꺼
       }),
     ),
   );
+});
+
+test("Hermes 기록으로 평가 profile 의 MCP 연결이 끊겼는지와 다시 붙었는지를 읽는다", () => {
+  const failed =
+    "[profile=local-evaluation] x WARNING tools.mcp_tool: Failed to connect to MCP server 'fos-assistant': [Errno -2]";
+  const parked =
+    "[profile=local-evaluation] x WARNING tools.mcp_tool: MCP server 'fos-assistant' failed initial connection after 3 attempts, parking until a reconnect is requested";
+  const revived =
+    "[profile=local-evaluation] x WARNING tools.mcp_tool: MCP server 'fos-assistant': revived — session healthy again after parking";
+  const reconciled =
+    "[profile=local-evaluation] x INFO gateway.run_profile_reconcile: MCP servers reconciled with config (local-evaluation): removed=[] added=['career', 'fos-assistant']";
+  const other =
+    "[profile=local-admin] x WARNING tools.mcp_tool: Failed to connect to MCP server 'fos-assistant': [Errno -2]";
+  assert.equal(mcpState(""), "unknown");
+  assert.equal(mcpState(other), "unknown");
+  assert.equal(mcpState([parked, failed].join("\n")), "down");
+  assert.equal(mcpState([failed, revived].join("\n")), "connected");
+  assert.equal(mcpState([failed, reconciled].join("\n")), "connected");
+  assert.equal(mcpState([reconciled, failed].join("\n")), "down");
 });
