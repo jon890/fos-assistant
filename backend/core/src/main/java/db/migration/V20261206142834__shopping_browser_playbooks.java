@@ -17,9 +17,9 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 /** 쇼핑 사이트의 화면 흐름 파일에 범용 브라우저로 상품을 찾고 주문서를 넘기는 요령을 더한다. */
 @Slf4j
-public class V20261206142831__shopping_browser_playbooks extends BaseJavaMigration {
+public class V20261206142834__shopping_browser_playbooks extends BaseJavaMigration {
     private static final String DIRECTORY = "/playbooks/";
-    private static final String SUFFIX = "-shopping-20261206142831";
+    private static final String SUFFIX = "-shopping-20261206142834";
     private static final String FLOW = "references/flow.md";
     private static final String FILES = """
         SELECT document_key, content FROM memory
@@ -87,7 +87,7 @@ public class V20261206142831__shopping_browser_playbooks extends BaseJavaMigrati
 
     private static Map<String, String> flows() {
         Map<String, String> result = new TreeMap<>();
-        var resolver = new PathMatchingResourcePatternResolver(V20261206142831__shopping_browser_playbooks.class.getClassLoader());
+        var resolver = new PathMatchingResourcePatternResolver(V20261206142834__shopping_browser_playbooks.class.getClassLoader());
         try {
             for (var resource : resolver.getResources("classpath*:playbooks/*" + SUFFIX + "/" + FLOW)) {
                 String url = resource.getURL().toExternalForm();

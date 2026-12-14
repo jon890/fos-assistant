@@ -25,11 +25,11 @@ class ShoppingBrowserPlaybooksTest {
     @Test
     @DisplayName("두 쇼핑몰에서 검색부터 주문 결과까지 읽을 수 있고 쿠팡 약관과 이전 흐름의 이력이 남는다")
     void seedsBrowserSectionsAndPreservesTerms() {
-        migrate("20261206142829");
+        migrate("20261206142832");
         String terms = content("coupang", PlaybookFormat.MAIN);
         Map<String, String> before = Map.of("oliveyoung", content("oliveyoung", FLOW), "coupang", content("coupang", FLOW));
 
-        migrate("20261206142831");
+        migrate("20261206142834");
 
         assertThat(content("coupang", PlaybookFormat.MAIN)).isEqualTo(terms).contains("{#terms}");
         before.forEach((site, original) -> {
@@ -58,7 +58,7 @@ class ShoppingBrowserPlaybooksTest {
     @Test
     @DisplayName("관리자가 흐름을 고쳤거나 다른 파일에 같은 절을 만들었다면 두 사이트 모두 원문과 이력을 보존한다")
     void keepsEditedAndConflictingFiles() {
-        migrate("20261206142829");
+        migrate("20261206142832");
         String edited = content("oliveyoung", FLOW) + "\n관리자가 직접 적은 안내\n";
         String other = content("coupang", PlaybookFormat.MAIN) + "\n## 기존 상품 요령 {#browser-product}\n\n관리자 안내\n";
         jdbc.update("UPDATE memory SET content = ? WHERE document_key = ?", edited, PlaybookFormat.documentKey("oliveyoung", FLOW));
@@ -67,7 +67,7 @@ class ShoppingBrowserPlaybooksTest {
         var editedHistory = history("oliveyoung");
         var originalHistory = history("coupang");
 
-        migrate("20261206142831");
+        migrate("20261206142834");
 
         assertThat(content("oliveyoung", FLOW)).isEqualTo(edited);
         assertThat(content("coupang", FLOW)).isEqualTo(original);
@@ -80,14 +80,14 @@ class ShoppingBrowserPlaybooksTest {
     @Test
     @DisplayName("관리자가 화면 흐름 절을 다른 파일로 옮겼다면 그 사이트만 건너뛰고 다른 사이트를 갱신한다")
     void skipsSiteWithRelocatedScreenFlow() {
-        migrate("20261206142829");
+        migrate("20261206142832");
         String moved = content("oliveyoung", PlaybookFormat.MAIN) + "\n" + content("oliveyoung", FLOW);
         String edited = "## 관리자가 적은 흐름 {#custom-flow}\n\n관리자 안내\n";
         jdbc.update("UPDATE memory SET content = ? WHERE document_key = ?", moved, PlaybookFormat.documentKey("oliveyoung", PlaybookFormat.MAIN));
         jdbc.update("UPDATE memory SET content = ? WHERE document_key = ?", edited, PlaybookFormat.documentKey("oliveyoung", FLOW));
         var previousHistory = history("oliveyoung");
 
-        migrate("20261206142831");
+        migrate("20261206142834");
 
         assertThat(content("oliveyoung", PlaybookFormat.MAIN)).isEqualTo(moved);
         assertThat(content("oliveyoung", FLOW)).isEqualTo(edited);
@@ -99,11 +99,11 @@ class ShoppingBrowserPlaybooksTest {
     @Test
     @DisplayName("보관한 사이트는 그대로 두고 다른 사이트의 화면 흐름만 갱신한다")
     void skipsArchivedSiteIndependently() {
-        migrate("20261206142829");
+        migrate("20261206142832");
         String original = content("oliveyoung", FLOW);
         jdbc.update("UPDATE memory SET retrieval = 'ARCHIVE' WHERE document_key = ?", PlaybookFormat.documentKey("oliveyoung", PlaybookFormat.MAIN));
 
-        migrate("20261206142831");
+        migrate("20261206142834");
 
         assertThat(content("oliveyoung", FLOW)).isEqualTo(original);
         assertThat(content("coupang", FLOW)).contains("{#browser-search}");
