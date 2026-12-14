@@ -35,10 +35,51 @@ public final class PaymentOrderMatch {
      */
     /** @param zone 날짜만 보이는 주문을 비교할 때 하한을 날짜로 바꾸는 서비스 시간대 */
     public static Result decide(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, ZoneId zone) {
+        if (flow.kind() == PaymentKind.LAST_CHOICE) {
+            return choice(flow, report, zone);
+        }
         if (!report.readable()) {
             return Result.UNREADABLE;
         }
         return flow.kind() == PaymentKind.AUTH ? authentication(flow.orderSince(), approvals, report, zone) : orderSheet(flow, report, zone);
+    }
+
+
+    /** 결제 내역은 중복 방지에만 쓴다. 주문 내역 한 건으로 대상과 시각, 실제 제출 금액을 모두 확인해야 한다. */
+    private static Result choice(PaymentFlow flow, PaymentOrderReport report, ZoneId zone) {
+        if (flow.choice() == null || report.ordersReadable() == null || report.paymentsReadable() == null
+            || report.readable() != (report.ordersReadable() && report.paymentsReadable()) || !report.ordersReadable()) {
+            return Result.UNREADABLE;
+        }
+        boolean payment = false;
+        String found = null;
+        for (var line : report.orders()) {
+            if (when(line, flow.orderSince(), zone) == When.BEFORE) {
+                continue;
+            }
+            if (line.source() == PaymentOrderReport.Source.PAYMENTS) {
+                // 결제 내역에는 가맹점 이름만 보일 수 있다. 같은 금액이나 구분할 수 없는 줄도 재전송 근거에서 제외한다.
+                payment |= flow.choice().attempts().stream().anyMatch(a -> sameProductLoose(line.product(), a.product())
+                    || line.amountKrw() == null || line.amountKrw() == a.chargeKrw() || line.amountKrw() == a.orderTotalKrw());
+                continue;
+            }
+            var possible = flow.choice().attempts().stream().filter(a -> sameProductLoose(line.product(), a.product())).toList();
+            if (possible.isEmpty()) {
+                continue;
+            }
+            if (line.source() != PaymentOrderReport.Source.ORDERS || !"CONFIRMED".equals(line.status()) || line.orderKey() == null || line.orderKey().isBlank()
+                || line.orderedAt() == null || line.quantity() == null || line.amountKrw() == null || line.options() == null
+                || found != null && !found.equals(line.orderKey()) || possible.stream().noneMatch(a -> !line.orderedAt().isBefore(a.sentAt()) && sameProductStrict(line.product(), a.product()) && a.options().equals(line.options())
+                    && line.quantity() == a.quantity() && ("ORDER_TOTAL".equals(line.amountKind()) && line.amountKrw() == a.orderTotalKrw()
+                        || "CHARGE".equals(line.amountKind()) && line.amountKrw() == a.chargeKrw()))) {
+                return Result.AMBIGUOUS;
+            }
+            found = line.orderKey();
+        }
+        if (found != null) {
+            return Result.FOUND;
+        }
+        return !report.paymentsReadable() ? Result.UNREADABLE : payment ? Result.AMBIGUOUS : Result.NONE;
     }
 
 

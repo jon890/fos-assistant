@@ -24,6 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
  * @param resumed 지금 시도가 할 일의 "지금 하기" 로 이어 간 시도인가. 새 넘기기가 생기면 거짓이다
  * @param opened 지금 넘기기를 사람이 한 번이라도 열었는가. 새 넘기기가 생기면 거짓이다
  * @param followUpId 할 일로 내렸으면 그 할 일 번호. 할 일이 열린 동안 남는다
+ * @param choice 마지막 선택으로 구매할 때 제출한 시도와 금액. 이전 결제 방식이면 null
  * @param deferredOnce 한 번이라도 할 일로 내렸는가. 맡긴 일 카드가 묶음의 끝 상태를 따를지 정한다
  */
 public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, PaymentSheet orderSheet, PaymentSheet sheet, Long attemptActionId,
@@ -44,6 +45,18 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     public static PaymentFlow submitting(Scope scope, ChoicePayment.Attempt attempt) {
         return new PaymentFlow(PaymentKind.LAST_CHOICE, scope, attempt.sentAt(), attempt.sheet(), attempt.sheet(), null, false,
             PaymentPhase.RESUBMITTING, null, false, null, 0, false, false, null, false, new ChoicePayment(java.util.List.of(attempt)));
+    }
+
+
+    /** 두 내역을 확인한 권한은 한 번만 소비하고 최초 제출 시각은 유지한다. */
+    public PaymentFlow sendingAgain(ChoicePayment.Attempt attempt) {
+        boolean retry = phase == PaymentPhase.REOPENING;
+        if (kind != PaymentKind.LAST_CHOICE || retried || (!retry && phase != PaymentPhase.REAPPROVING)
+            || retry != choice.current().offerId().equals(attempt.offerId())) {
+            throw new IllegalStateException("payment not waiting for choice");
+        }
+        return new PaymentFlow(kind, scope, orderSince, orderSheet, attempt.sheet(), null, retry, PaymentPhase.RESUBMITTING,
+            null, false, null, 0, resumed, false, followUpId, deferredOnce, choice.append(attempt));
     }
 
 
@@ -182,10 +195,10 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
 
 
     /**
-     * 할 일의 "지금 하기" 로 내역 읽기부터 이어 간다. 이어 간 시도라 다시 누르기나 다시 열기 한 번을 새로 센다(스펙 REQ8). 주문 하한은 그대로다.
+     * 할 일의 "지금 하기" 로 내역 읽기부터 이어 간다. 기존 방식은 다시 누르기나 다시 열기 한 번을 새로 세고, 마지막 선택의 재시도 기록은 유지한다. 주문 하한은 그대로다.
      */
     public PaymentFlow resumedLookup(Lookup request) {
-        return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, false, PaymentPhase.LOOKUP, null, false,
+        return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, kind == PaymentKind.LAST_CHOICE && retried, PaymentPhase.LOOKUP, null, false,
             Objects.requireNonNull(request), 0, true, opened, followUpId, deferredOnce, choice);
     }
 

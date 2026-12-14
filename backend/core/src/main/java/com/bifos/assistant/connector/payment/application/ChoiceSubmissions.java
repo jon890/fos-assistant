@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
+import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -37,6 +38,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
     private final HandoffOpenings openings;
+    private final ConnectorActionBodies bodies;
     private final Clock clock;
 
 
@@ -50,14 +52,20 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
         Instant now = clock.instant();
         var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), order.offerId(), order.revision(), now, order.product(),
             order.store(), order.options(), order.quantity(), order.pointsKrw(), order.card(), order.destination(), order.orderTotalKrw(), order.chargeKrw());
+        var previous = offers.previousPayment(caller);
+        if (previous.isPresent()) {
+            var rootId = previous.get();
+            if (offer.get().actionId() == null) {
+                offer.get().attach(rootId);
+            }
+            flows.sendAgain(caller.userId(), new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId()), rootId, attempt, now);
+            return Optional.of(new Claim(rootId, attempt.id()));
+        }
         String key = "last-choice:" + bound.offerId() + ":" + bound.revision();
         var first = actions.saveAndFlush(action(caller, key, bound.tab(), now));
         first.joinPayment(null);
         offer.get().attach(first.id());
         flows.seal(first, PaymentFlow.submitting(new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId()), attempt), now);
-        if (first.paymentFlowKeyId() == null) {
-            throw new IllegalStateException("payment sealing unavailable");
-        }
         return Optional.of(new Claim(first.id(), attempt.id()));
     }
 
@@ -88,6 +96,9 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
         var row = action(caller, "last-choice-verify:" + claim.attempt(), verificationTab, now);
         row.joinPayment(claim.rootId());
         openings.open(row, ActionHandoff.open(HandoffNeed.PAYMENT, verificationTab, now), HandoffNotice.of(ControlPlaneActions.TITLE));
+        if (locked.flow().retried()) {
+            bodies.noteHandoff(row, PaymentHandoffService.REOPENED_NOTE);
+        }
         flows.seal(locked.first(), locked.flow().handed(null), now);
         locked.first().restartPaymentClock(now);
     }

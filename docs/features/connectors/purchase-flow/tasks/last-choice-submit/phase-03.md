@@ -4,7 +4,7 @@
 
 ## 목표
 
-인증과 두 내역 대조 복구을 구현하고 새 접수 전환 전의 동작을 유지한다.
+인증과 두 내역 대조 복구를 구현하고 새 접수 전환 전의 동작을 유지한다.
 
 **범위 외**: 플러그인 결제, 화면과 작업 지식, 신규 접수 전환, 운영 접근.
 
@@ -55,4 +55,19 @@ cd backend && orch slot heavy -- ./gradlew :core:test --tests "*ChoicePaymentTes
 | `backend/core/src/test/java/com/bifos/assistant/connector/payment/domain/ChoicePaymentTest.java` | 수정 |
 | `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/ChoiceSubmissionTest.java` | 수정 |
 | `docs/features/connectors/purchase-flow/design.md` | 수정 |
+| `docs/features/connectors/shopping-order-by-model/design.md` | 수정 |
 | `docs/features/connectors/payment-handoff/design.md` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/ChoiceCards.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/LastChoiceOffers.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/offer/application/SubtaskOfferWaits.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/offer/domain/LastChoice.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/ChoiceSubmissions.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentHandoffGuards.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentHandoffReminders.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/payment/application/PaymentStartupSweep.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/payment/domain/PaymentFlow.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/connector/payment/infra/PaymentFlowCodec.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolCatalog.java` | 수정 |
+| `backend/core/src/main/java/com/bifos/assistant/mcp/domain/BrowserToolText.java` | 수정 |
+| `backend/core/src/main/resources/mcp/browser-tools.json` | 수정 |

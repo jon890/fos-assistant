@@ -234,6 +234,7 @@
     "act.handed_off.no_card.message": "마지막 단추는 사용자가 직접 누른다.",
     "act_unavailable.message": "조작을 어디까지 했는지 화면에서 확인한다.",
     "act_unavailable.next": "browser_page_read 로 확인한 뒤 필요한 단계만 이어서 한다",
+    "purchase.choice.message": "맡긴 탭의 준비 조작은 browser_page_act에 purchase=true를 넣는다. 마지막 구매 선택 전에는 주문을 제출하지 않는다. 주문이 성립할 수 있는 단추는 선택한 조건을 대조한 뒤 submission과 클릭 하나를 함께 보낸다. 저장한 로그인만 쓰고 비밀번호와 인증번호를 직접 넣지 않는다. 결제 인증은 사람에게 맡긴다.",
     "purchase.action.message": "사람이 구매를 맡겼을 때만 browser_page_act 에 purchase 를 true 로 주고 상품 선택부터 주문서 이동까지 진행한다. 로그인 화면은 browser_login_needed 로 저장한 로그인을 먼저 쓴다. 비밀번호와 인증번호를 직접 넣지 않는다. 이미 넘겼으면 멈춘다. 결제 확정 단추는 누르지 않고 payment_handoff 로 넘긴다.",
     "purchase.verify.message": "추가 인증이 필요하다. 조작하지 말고 payment_handoff 에 tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.",
     "purchase.checkout_page.message": "주문서에서는 아무것도 누르지 않는다. 주문서에 닿았으면 approval_resume 을 부른다.",

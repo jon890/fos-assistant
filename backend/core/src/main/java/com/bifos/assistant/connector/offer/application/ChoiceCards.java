@@ -84,7 +84,7 @@ class ChoiceCards {
         if (row.status() == OfferStatus.EXPIRED) {
             return ChoiceStage.EXPIRED;
         }
-        if (row.status() != OfferStatus.OPEN && !row.awaitingCheckout()) {
+        if (row.status() != OfferStatus.OPEN && !row.awaitingCheckout() && !choice.reopening()) {
             return ChoiceStage.CLOSED;
         }
         if (!now.isBefore(choice.expiresAt())) {

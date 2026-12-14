@@ -214,7 +214,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             available = false;
         } else if (available) {
             body.put("purchase_available", true);
-            body.put("message", resources.text(BrowserToolText.PURCHASE_ACTION_MESSAGE));
+            body.put("message", resources.text(purchase.usesChoice(caller) ? BrowserToolText.PURCHASE_CHOICE_MESSAGE : BrowserToolText.PURCHASE_ACTION_MESSAGE));
         }
         body.put("elements", root != null ? read.wideModelElements(WriteClickNames::write)
             : available ? read.shoppingModelElements() : read.modelElements());

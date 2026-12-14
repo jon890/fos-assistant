@@ -102,7 +102,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 validate(previous, task);
                 return waiting(previous);
             }
-            require(!previous.originExecutionId().equals(caller.id()));
+            require(previous.actionId() != null || !previous.originExecutionId().equals(caller.id()));
         }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), binding == null ? null : binding.connection().id(),
             binding == null ? null : binding.updatedAt().toString(), binding == null ? null : binding.connection().updatedAt().toString(),
@@ -149,6 +149,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 var state = lock(user.id(), id, revision, null);
                 var row = state.row();
                 var choice = state.choice();
+                require(row.actionId() == null);
                 if (row.awaitingCheckout()) {
                     // 선택을 바꾸면 이전 카드의 권한과 조회를 함께 끝낸다. 새 카드의 조건을 읽지 못하면 전체를 되돌린다.
                     require(row.closeForStop());
@@ -217,9 +218,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var task = lockTask(userId, origin.conversationId(), origin.subtaskId());
         var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElseThrow(CheckoutDrafts::unavailable);
         Instant now = clock.instant();
-        require(row.lastChoice() && (expected == null ? row.status() == OfferStatus.OPEN || row.awaitingCheckout() : row.status() == expected) && row.actionId() == null && now.isBefore(row.expiresAt()));
+        require(row.lastChoice() && (expected == null ? row.status() == OfferStatus.OPEN || row.status() == OfferStatus.CHOSEN : row.status() == expected));
         Listing listing = validate(row, task);
         var choice = cards.read(row);
+        require(row.actionId() == null ? now.isBefore(row.expiresAt()) : choice.reopening() && row.status() == OfferStatus.CHOSEN);
         require(revision == choice.revision() && now.isBefore(choice.expiresAt()));
         return new Locked(row, task, listing, choice, now);
     }
@@ -278,11 +280,11 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 return Optional.empty();
             }
             var row = rows.getLast();
-            if (!row.lastChoice() || row.bindingId() != null || row.actionId() != null || !row.openAt(clock.instant()) && !row.awaitingCheckout()) {
+            if (!row.lastChoice() || row.bindingId() != null || !row.openAt(clock.instant()) && row.status() != OfferStatus.CHOSEN) {
                 return Optional.empty();
             }
             var choice = cards.read(row);
-            if (choice.lookupId() == null && choice.intent() == null || !clock.instant().isBefore(choice.expiresAt())
+            if (row.actionId() != null && !choice.reopening() || choice.lookupId() == null && choice.intent() == null || !clock.instant().isBefore(choice.expiresAt())
                 || choice.change() != null && (choice.change().pending() || choice.change().declined())) {
                 return Optional.empty();
             }
@@ -338,7 +340,59 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 return Optional.empty();
             }
         }
+        if (compared.reopening()) {
+            cards.save(state.row(), compared.consumed());
+        }
         return Optional.of(state.row());
+    }
+
+
+    /** 사용자와 결제 묶음을 잠근 쪽에서만 다시 연다. 만료된 카드의 선택 자체를 재사용하지 않는다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recover(Long userId, UUID id, Long rootId, Instant now, Instant deadline) {
+        var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElseThrow(CheckoutDrafts::unavailable);
+        require(row.lastChoice() && rootId.equals(row.actionId())
+            && (row.status() == OfferStatus.CHOSEN || deadline == null && row.status() == OfferStatus.RETRIED));
+        if (deadline == null) {
+            if (row.status() == OfferStatus.CHOSEN) {
+                row.retry("{}");
+            }
+        } else {
+            cards.save(row, cards.read(row).reopen(now, deadline));
+        }
+    }
+
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void revokeRetry(Long userId, UUID id, Long rootId) {
+        var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElseThrow(CheckoutDrafts::unavailable);
+        require(rootId.equals(row.actionId()));
+        var choice = cards.read(row);
+        if (choice.reopening()) {
+            cards.save(row, choice.consumed());
+        }
+    }
+
+
+    /** 이전에 제출한 카드가 아니라 이번에 다시 받은 카드만 찾는다. */
+    @Transactional(readOnly = true)
+    public Optional<ProductOffer> freshSelection(Long subtaskId, Long rootId) {
+        var rows = offers.findOfSubtask(subtaskId);
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        var latest = rows.getLast();
+        return latest.lastChoice() && latest.actionId() == null && rows.stream().anyMatch(row -> rootId.equals(row.actionId()))
+            ? Optional.of(latest) : Optional.empty();
+    }
+
+
+    /** 새로 고른 카드도 같은 하위 작업에서 이미 전송한 결제 묶음에 이어 붙인다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Long> previousPayment(AgentExecution caller) {
+        return offers.findOfSubtask(caller.subtaskId()).stream()
+            .filter(row -> row.lastChoice() && caller.userId().equals(row.userId()) && row.actionId() != null)
+            .map(ProductOffer::actionId).reduce((first, last) -> last);
     }
 
 

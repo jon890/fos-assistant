@@ -164,7 +164,7 @@ public class McpToolCatalog {
             McpWorkTools.definitions(delegation),
             AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.<Map<String, Object>>of(),
             List.of(McpReportTool.definition(), McpAskTool.definition()),
-            List.of(McpPaymentTools.handoffDefinition(), McpPaymentTools.reportDefinition()),
+            List.of(McpPaymentTools.handoffDefinition(), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE)),
             List.<Map<String, Object>>of(
                 Map.of(
                     "name",
