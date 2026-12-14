@@ -14,106 +14,104 @@ const sources = {
   adminPackage: "packages/admin/src/check.ts",
 };
 
+// 표본은 각자 다른 경로에 쓰고 oxlint는 한 번만 실행한다.
 let sample = 0;
-
-/** web/ 기준 경로 filePath 에 code 를 두고 import 경계 규칙의 진단만 낸다. 경우마다 다른 파일에 쓴다. */
-function errors(filePath: string, code: string) {
-  const file = `web/${filePath.replace(/\.ts$/, `-${(sample += 1)}.ts`)}`;
-  workspace.write(file, code);
-  return workspace
-    .lint([file])
-    .filter((diagnostic) => diagnostic.code === "fos(workspace-imports)");
+function samples(paths: string[], snippets: string[]) {
+  return paths.flatMap((path) =>
+    snippets.map((code) => {
+      const file = `web/${path.replace(/\.ts$/, `-${++sample}.ts`)}`;
+      workspace.write(file, code);
+      return { file, code };
+    }),
+  );
 }
 
-test("공용과 사용자 화면은 관리자 패키지 이름과 하위 경로를 쓸 수 없다", () => {
-  for (const file of [sources.shared, sources.user]) {
-    assert.equal(errors(file, 'import "@fos/admin";').length, 1);
-    assert.equal(
-      errors(file, 'export * from "@fos/admin/lib/quality-api.ts";').length,
-      1,
-    );
-    assert.equal(
-      errors(file, 'void import("@fos/admin/lib/quality-api.ts");').length,
-      1,
-    );
-    assert.equal(
-      errors(file, "void import(`@fos/admin/lib/quality-api.ts`);").length,
-      1,
-    );
-    assert.equal(
-      errors(
-        file,
-        'type Admin = import("@fos/admin/lib/quality-api.ts").QualityCheck;',
-      ).length,
-      1,
-    );
-  }
-});
+function checkImports(
+  title: string,
+  files: ReturnType<typeof samples>,
+  expected: number,
+) {
+  test(title, () => {
+    for (const { file, code } of files) {
+      const errors = diagnostics.filter(
+        (d) => d.filename === file && d.code === "fos(workspace-imports)",
+      );
+      assert.equal(errors.length, expected, `${file} ${code}`);
+    }
+  });
+}
 
-test("상대 경로와 앱 별칭으로도 패키지 경계를 넘을 수 없다", () => {
-  assert.equal(
-    errors(sources.shared, 'import "../../admin/src/lib/quality-api.ts";')
-      .length,
-    1,
-  );
-  assert.equal(
-    errors(
-      sources.user,
-      'import "../../../packages/admin/src/lib/quality-api.ts";',
-    ).length,
-    1,
-  );
-  assert.equal(
-    errors(sources.user, 'import "@/../packages/admin/src/lib/quality-api.ts";')
-      .length,
-    1,
-  );
-  assert.equal(
-    errors(sources.user, 'import "@/../../admin/src/lib/quality-api.ts";')
-      .length,
-    1,
-  );
-  assert.equal(
-    errors(sources.adminPackage, 'import "@/lib/format";').length,
-    1,
-  );
-});
+checkImports(
+  "공용과 사용자 화면은 관리자 패키지 이름과 하위 경로를 쓸 수 없다",
+  samples(
+    [sources.shared, sources.user],
+    [
+      'import "@fos/admin";',
+      'export * from "@fos/admin/lib/quality-api.ts";',
+      'void import("@fos/admin/lib/quality-api.ts");',
+      "void import(`@fos/admin/lib/quality-api.ts`);",
+      'type Admin = import("@fos/admin/lib/quality-api.ts").QualityCheck;',
+    ],
+  ),
+  1,
+);
 
-test("계산해서 만든 모듈 경로는 가져올 수 없다", () => {
-  assert.equal(
-    errors(sources.shared, "void import(`@fos/admin/${name}`);").length,
-    1,
-  );
-  assert.equal(errors(sources.user, "require(packageName);").length, 1);
-});
+checkImports(
+  "상대 경로와 앱 별칭으로도 패키지 경계를 넘을 수 없다",
+  [
+    ...samples(
+      [sources.shared],
+      ['import "../../admin/src/lib/quality-api.ts";'],
+    ),
+    ...samples(
+      [sources.user],
+      [
+        'import "../../../packages/admin/src/lib/quality-api.ts";',
+        'import "@/../packages/admin/src/lib/quality-api.ts";',
+        'import "@/../../admin/src/lib/quality-api.ts";',
+      ],
+    ),
+    ...samples([sources.adminPackage], ['import "@/lib/format";']),
+  ],
+  1,
+);
 
-test("관리자 라우트는 관리자를, 관리자는 공용 패키지를 가져올 수 있다", () => {
-  for (const file of [sources.adminPage, sources.adminRoute]) {
-    assert.deepEqual(
-      errors(file, 'import "@fos/admin/lib/quality-api.ts";'),
-      [],
-    );
-  }
-  assert.deepEqual(
-    errors(sources.adminPackage, 'import "@fos/shared/lib/format.ts";'),
-    [],
-  );
-});
+checkImports(
+  "계산해서 만든 모듈 경로는 가져올 수 없다",
+  samples(
+    [sources.shared],
+    ["void import(`@fos/admin/${name}`);", "require(packageName);"],
+  ),
+  1,
+);
+checkImports(
+  "관리자 라우트는 관리자를, 관리자는 공용 패키지를 가져올 수 있다",
+  [
+    ...samples(
+      [sources.adminPage, sources.adminRoute],
+      ['import "@fos/admin/lib/quality-api.ts";'],
+    ),
+    ...samples([sources.adminPackage], ['import "@fos/shared/lib/format.ts";']),
+  ],
+  0,
+);
+checkImports(
+  "사용자 화면은 앱 별칭으로 공용 부품을 가져올 수 있다",
+  samples([sources.user], ['import "@/components/ui/button";']),
+  0,
+);
 
-test("사용자 화면은 앱 별칭으로 공용 부품을 가져올 수 있다", () => {
-  assert.deepEqual(
-    errors(sources.user, 'import "@/components/ui/button";'),
-    [],
-  );
-});
-
+const attention = "web/src/lib/attention.ts";
+workspace.write(
+  attention,
+  'import "../../packages/shared/src/lib/service-time.ts";\n',
+);
+const diagnostics = workspace.lint();
 test("설치 없이 실행하는 Node 검사는 앱에서 공용 소스를 상대 경로로 읽는다", () => {
-  workspace.write(
-    "web/src/lib/attention.ts",
-    'import "../../packages/shared/src/lib/service-time.ts";\n',
+  assert.deepEqual(
+    diagnostics.filter(
+      (d) => d.filename === attention && d.severity === "error",
+    ),
+    [],
   );
-  const found = workspace
-    .lint(["web/src/lib/attention.ts"])
-    .filter((diagnostic) => diagnostic.severity === "error");
-  assert.deepEqual(found, []);
 });
