@@ -10,6 +10,7 @@ import {
   type ScreenEvent,
 } from "./protocol.ts";
 import { StreamCodec, request } from "./stream-codec.ts";
+import { loginWatch } from "./login-watch.ts";
 import { ScreenSession } from "./stream-session.ts";
 
 // 쓰기 완료를 기다리는 동안 그림은 최신 한 장만 보관한다. 제어 메시지를 먼저 내보낸다.
@@ -85,7 +86,8 @@ export function installStream(
     if (
       !options.stream ||
       req.socket.remoteAddress !== options.allowed ||
-      req.url !== STREAM_PATH ||
+      (req.url !== STREAM_PATH &&
+        !(options.login && req.url === "/v1/login.watch")) ||
       req.method !== "GET" ||
       req.headers["transfer-encoding"] ||
       Number(req.headers["content-length"] ?? 0) !== 0
@@ -99,13 +101,16 @@ export function installStream(
       headers: req.headers,
       body: Buffer.alloc(0),
     });
-    if (!verdict.ok || verdict.caller !== "screen") {
+    const watch = req.url === "/v1/login.watch";
+    if (!verdict.ok || verdict.caller !== (watch ? "login" : "screen")) {
       rejects.rejected(verdict.ok ? "caller" : verdict.code);
       socket.destroy();
       return;
     }
     sockets.handleUpgrade(req, socket, head, (ws) =>
-      connect(ws, verdict.nonce, verdict.deadlineMs),
+      watch
+        ? loginWatch(ws, options, verdict.nonce, verdict.deadlineMs)
+        : connect(ws, verdict.nonce, verdict.deadlineMs),
     );
   });
   function connect(ws: WebSocket, nonce: string, deadline: number) {

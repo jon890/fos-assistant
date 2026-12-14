@@ -139,20 +139,25 @@ try {
   await parent.evaluate("setTimeout(() => confirm('probe-dialog'), 0); true");
   await opened;
   const remoteStart = performance.now();
-  await until(async () => {
+  // 재연결이 끝나기 전에는 바로 시간 초과를 돌려주고, 끝났으면 열린 창 목록을 돌려준다.
+  const { remote, remoteMs } = await until(async () => {
+    const start = performance.now();
     try {
-      return (
-        (await call("screen.tabs", { pluginTabs: [] }, "screen", 200)).code ===
-        "timeout"
+      const remote = await call(
+        "screen.tabs",
+        { pluginTabs: [] },
+        "screen",
+        200,
       );
-    } catch {
+      return { remote, remoteMs: performance.now() - start };
+    } catch (error) {
+      if (error.cause?.code !== "ECONNREFUSED") throw error;
       return false;
     }
   });
-  const connectedAt = performance.now();
-  const remote = await call("screen.tabs", { pluginTabs: [] }, "screen", 200);
-  const remoteMs = performance.now() - connectedAt;
-  assert.equal(remote.code, "timeout");
+  if (remote.ok)
+    assert.ok(remote.result.tabs.some((tab) => tab.id === parentId));
+  else assert.equal(remote.code, "timeout");
   assert.ok(remoteMs < 200);
   const blocked = await call("screen.read", rules, "tool", 650);
   assert.deepEqual(blocked, { ok: false, code: "timeout", kind: "timeout" });
