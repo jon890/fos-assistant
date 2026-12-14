@@ -60,6 +60,11 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     Optional<ConnectorAction> findByPublicId(UUID publicId);
 
 
+    /** 그 대화에서 그 도구의 가장 최근 줄이다. 평가가 로그인 카드의 상태를 볼 때 쓴다. */
+    Optional<ConnectorAction> findFirstByUserIdAndConversationIdAndConnectorIdAndToolNameOrderByIdDesc(
+        Long userId, Long conversationId, String connectorId, String toolName);
+
+
     /** 호출 허용에 앞서 저장한 판정 줄로 자식과 형제를 포함한 트리의 커넥터 호출 이력을 확인한다. */
     @Query("""
             select case when count(a) > 0 then true else false end

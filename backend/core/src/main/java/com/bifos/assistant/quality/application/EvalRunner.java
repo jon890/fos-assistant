@@ -227,6 +227,9 @@ class EvalRunner {
                 if (question.expect().expectsActionResult()) {
                     observation = observation.withActions(actions.observe(evaluation, opened.current(), opened.currentPublicId(), attempt.trail));
                 }
+                if (question.expect().expectsLogin()) {
+                    observation = observation.withLogin(observations.login(evaluation, opened.current(), question.expect(), startedAt));
+                }
                 if (bundle.pass().answerQuality()) {
                     answerScore = observations.scoreAnswer(question, observation, startedAt);
                     failures = answerScore == null ? List.of() : AnswerQualityJudge.failures(answerScore);
