@@ -10,8 +10,9 @@ import { asPage } from "./message-pages.ts";
  * 처리 시간을 출력한다. 수치는 비교용이라 단언하지 않는다(rule-60).
  */
 
-const HISTORY_SIZE = 240;
 const MEASURE = process.env.CHAT_RENDER_MEASURE === "1";
+// 다시 그리는지는 줄 수와 무관하게 드러나므로 일반 실행은 80행으로 줄이고, 처리 시간을 재는 측정 실행만 240행을 쓴다.
+const HISTORY_SIZE = MEASURE ? 240 : 80;
 
 type CounterWindow = {
   __rowRenders: { commits: number; rows: number; ids: Set<string> };
