@@ -423,4 +423,58 @@ class ToolDetailRedactorTest {
         assertThat(ToolDetailRedactor.redactFailedArguments(null, "terminal")).isNull();
         assertThat(ToolDetailRedactor.redactFailedArguments(" ", "terminal")).isNull();
     }
+
+
+    @Test
+    @DisplayName("실패한 인자는 이름에 pass, pwd, secret, token, cookie, apikey, credential, otp, pin 이 든 칸을 짧은 값이어도 가리고, 헤더 안 Set-Cookie 와 x-api-key 도 가린다")
+    void hidesShortValuesOfBroadSecretNamesInFailedArguments() {
+        String args = "{\"pwd\":\"v1\",\"passcode\":\"v2\",\"secret_key\":\"v3\",\"cookies\":\"v4\","
+            + "\"headers\":{\"Set-Cookie\":\"v5\",\"x-api-key\":\"v6\"},\"login_credential\":\"v7\",\"otp\":\"v8\","
+            + "\"pinCode\":\"v9\",\"session_token\":\"v10\",\"shipping\":\"남김1\",\"query\":\"남김2\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("\"v1\"", "\"v2\"", "\"v3\"", "\"v4\"", "\"v5\"", "\"v6\"", "\"v7\"",
+            "\"v8\"", "\"v9\"", "\"v10\"")
+            .contains("\"Set-Cookie\":\"[가림]\"", "\"x-api-key\":\"[가림]\"", "남김1", "남김2");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 이름에 account, acct, 계좌, card, 카드 가 든 칸을 통째로 가리고, 자유 글 속 계좌 낱말 뒤 붙여 쓴 숫자열도 가린다")
+    void hidesAccountAndCardFieldsInFailedArguments() {
+        String args = "{\"account_number\":\"3333041234567\",\"acctNo\":\"12345\",\"입금계좌\":\"110-12\","
+            + "\"cardNo\":\"9876\",\"카드\":\"5432\",\"memo\":\"계좌 110123456789 로 보내기\","
+            + "\"note\":\"계좌번호는 3333-04-1234567 입니다\",\"order\":\"주문 20261214000123\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted)
+            .doesNotContain("3333041234567", "12345", "110-12", "9876", "5432", "110123456789", "3333-04-1234567")
+            .contains("계좌 [가림] 로 보내기", "계좌번호는 [가림] 입니다", "주문 20261214000123");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 주소 질의의 짧은 토큰 값과 curl -u 의 사용자 값, mysql -p 에 붙여 쓴 값을 가리고, 다른 질의 값과 ssh -p 포트는 남긴다")
+    void hidesQueryTokensAndShellPasswordsInFailedArguments() {
+        String args = "{\"url\":\"https://h.example/x?access_token=abc&k=1\","
+            + "\"command\":\"curl -u user:pw1 https://h.example && mysql -h db -u root -ppw2 app && ssh -p 2222 h\","
+            + "\"quoted\":\"curl --user 'user:pw3' https://h.example\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted)
+            .doesNotContain("abc", "pw1", "pw2", "pw3")
+            .contains("access_token=[가림]&k=1", "curl -u [가림]", "-p[가림]", "ssh -p 2222");
+    }
+
+
+    @Test
+    @DisplayName("넓은 칸 이름 규칙은 실패한 인자에만 쓰고, 승인 카드 인자의 pin 이나 account 칸은 지금처럼 남긴다")
+    void broadNamesApplyOnlyToFailedArguments() {
+        String args = "{\"account\":\"합성계정\",\"pin\":\"1\"}";
+
+        assertThat(ToolDetailRedactor.redactArguments(args)).contains("합성계정", "\"pin\":\"1\"");
+    }
 }
