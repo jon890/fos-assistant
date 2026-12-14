@@ -243,7 +243,7 @@ class WorkResponseContractTest {
     @DisplayName("하위 작업의 결과 글과 작업 과정, 질문 답이 계약의 모양이다")
     void subtaskReadsAndAnswersMatchContract() throws Exception {
         when(reads.result(USER, 10L, 7L, 8L)).thenReturn(new SubtaskResultView(8L, "SUCCEEDED", null));
-        when(reads.steps(USER, 10L, 7L, 8L)).thenReturn(new SubtaskStepsView(List.of(
+        when(reads.steps(USER, 10L, 7L, 8L, null)).thenReturn(new SubtaskStepsView(List.of(
             new SubtaskStepView("shop_search", new ConnectorToolName("쇼핑", "검색", "shop"), "찾기", "두유", false, false),
             new SubtaskStepView(null, null, null, null, true, true)), true));
         when(answers.answer(anyLong(), anyLong(), anyLong(), anyLong(), any())).thenReturn(
@@ -285,7 +285,7 @@ class WorkResponseContractTest {
             List.of(new WorkPlan.Question("budget", "예산", List.of("1만 원"))), List.of("주소"),
             List.of(new WorkPlanView.Step(8L, "주문", "두유를 주문한다"), new WorkPlanView.Step(9L, "확인", null)));
         return new TaskCardView(null, 4L, TaskCardState.PLAN, AGENT, NOW, List.of(HANDOFF), List.of(), 5L, null, progress, 7L, 6L, true,
-            new DeliveryRef(3L, "DELIVERED"), List.of(line, emptyLine()), List.of(), null, List.of(ask), "큰 일", true, plan, "조건: 내일");
+            new DeliveryRef(3L, "DELIVERED"), List.of(line, emptyLine()), List.of(), null, List.of(ask), "큰 일", true, plan, "조건: 내일", NOW, 12L);
     }
 
 
