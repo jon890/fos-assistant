@@ -25,7 +25,8 @@ import com.bifos.assistant.quality.infra.QualityModelCallStore;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
-import com.bifos.assistant.testsupport.MysqlTestDatabase;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.MysqlIntegrationTest;
 import com.bifos.assistant.testsupport.RepositoryQuerySweep;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -40,17 +41,12 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.repository.Repository;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -58,13 +54,15 @@ import org.springframework.transaction.annotation.Transactional;
  * Flyway 로 만든 실제 MySQL 스키마에서 모든 저장소 쿼리를 한 번씩 실행한다.
  *
  * <p>다른 검사는 H2 에서 돌아 MySQL 만 거절하는 쿼리(정렬 규칙 섞임, 없는 함수, 예약어, 문법)를 통과시킨다. 줄이 없어도 MySQL 은
- * 그런 쿼리를 거절하므로 빈 표로 실행한다. 쿼리가 실행되는지만 보고 결과 값은 보지 않는다.
+ * 그런 쿼리를 거절하므로 줄이 있든 없든 실행한다. 쿼리가 실행되는지만 보고 결과 값은 보지 않는다.
+ *
+ * <p>공유 MySQL 컨텍스트를 쓴다. 따로 띄우면 JVM 마다 기동이 한 번(CI 에서 35~88초) 더 든다. 메서드마다 롤백해 다른 검사가
+ * 남긴 줄을 바꾸지 않는다.
  *
  * <p>저장소 인터페이스 밖에서 만드는 쿼리는 저장소 빈에서 찾지 못하므로 이 클래스에 직접 더한다.
  */
-@Tag("mysql")
-@SpringBootTest
-@ActiveProfiles("test")
+@BackendIntegrationTest
+@MysqlIntegrationTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class RepositoryQueryMysqlTest {
 
@@ -89,18 +87,6 @@ class RepositoryQueryMysqlTest {
     private MemorySearchCandidates searchCandidates;
 
     private RepositoryQuerySweep.Result result;
-
-
-    @DynamicPropertySource
-    static void useMysql(DynamicPropertyRegistry registry) {
-        MysqlTestDatabase database = MysqlTestDatabase.create();
-        registry.add("spring.datasource.url", database::url);
-        registry.add("spring.datasource.username", database::username);
-        registry.add("spring.datasource.password", database::password);
-        registry.add("spring.datasource.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
-        registry.add("spring.flyway.enabled", () -> "true");
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
-    }
 
 
     @BeforeAll
