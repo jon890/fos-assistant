@@ -38,6 +38,7 @@ import com.bifos.assistant.orchestration.plan.application.WorkPlans;
 import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.application.dto.ConnectorToolName;
+import com.bifos.assistant.usage.execution.application.dto.SubtaskStepTally;
 import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
@@ -140,7 +141,7 @@ class WorkTaskCards {
             }
             shown.add(work);
         }
-        Map<Long, Long> steps = progress.stepCounts(shown.stream().flatMap(List::stream).map(WorkSubtaskView::subtaskId).toList());
+        Map<Long, SubtaskStepTally> steps = progress.stepTallies(shown.stream().flatMap(List::stream).map(WorkSubtaskView::subtaskId).toList());
         for (List<WorkSubtaskView> work : shown) {
             cards.add(card(userId, work, rowsBySubtask, offersBySubtask, asksBySubtask, runById, byWork.get(work.getFirst().workId()), labels, steps,
                 planned.get(work.getFirst().workId())));
@@ -195,7 +196,7 @@ class WorkTaskCards {
         Map<Long, AgentExecution> runById,
         ResultDelivery delivery,
         Map<Long, Agent> labels,
-        Map<Long, Long> steps,
+        Map<Long, SubtaskStepTally> steps,
         WorkPlanView planView) {
         WorkSubtaskView first = work.getFirst();
         // 로그인 그만두기로 그 줄만 그만둔 앞 줄은 끝난 앞 작업으로 보아 뒤 줄이 그만둠이 아니라 차례 대기로 보인다
@@ -249,13 +250,14 @@ class WorkTaskCards {
                 .map(ask -> new WorkAskView(ask.askId(), AgentLabel.of(labels.get(ask.agentId())), ask.questions(), ask.state(),
                     ask.closedReason(), ask.answers(), ask.askedAt()))
                 .toList();
+            SubtaskStepTally tally = steps.get(line.subtaskId());
             handoffIds.addAll(handoffs);
             approvalIds.addAll(approvals);
             cardAsks.addAll(lineAsks);
             lines.add(new SubtaskLineView(line.subtaskId(), line.name(), AgentLabel.of(labels.get(line.agentId())),
                 lineStates.get(line.subtaskId()), lineProgress.get(line.subtaskId()), handoffs, approvals,
                 offersBySubtask.containsKey(line.subtaskId()) ? offersBySubtask.get(line.subtaskId()).offerIds() : List.of(), lineAsks,
-                SubtaskReportView.from(line.report()), steps.getOrDefault(line.subtaskId(), 0L),
+                SubtaskReportView.from(line.report()), tally == null ? 0L : tally.steps(), tally == null ? null : tally.lastAt(),
                 line.loginExpiredSubtaskId(), line.status() == SubtaskStatus.LOGIN_EXPIRED ? SubtaskLineView.TIMED_OUT_LOGIN
                     : browserTimedOut.contains(line.subtaskId()) ? SubtaskLineView.TIMED_OUT_BROWSER : null));
         }

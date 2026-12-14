@@ -794,7 +794,7 @@ class WorkTaskCardsTest {
 
 
     @Test
-    @DisplayName("둘 이상인 일은 일 이름을 내고 맡긴 시각은 다시 줄 서도 첫 줄을 만든 시각이다. 조작 수는 손자 실행까지 마친 도구 호출을 센다")
+    @DisplayName("둘 이상인 일은 일 이름을 내고 맡긴 시각은 다시 줄 서도 첫 줄을 만든 시각이다. 조작 수와 마지막 조작 시각은 손자 실행까지 마친 도구 호출로 센다")
     void workTitleStartedAtAndStepCount() {
         List<DelegatedSubtask> rows = work(2, List.of(List.of(), List.of(0)), "이번 달 가계부 정리");
         AgentExecution run = execution(answer, rows.getFirst(), NOW.minusSeconds(60), null, ExecutionStatus.RUNNING);
@@ -803,7 +803,7 @@ class WorkTaskCardsTest {
         event(run, 1, "TOOL_STARTED");
         event(run, 2, "TOOL_COMPLETED");
         event(run, 3, "TOOL_COMPLETED");
-        event(grandchild, 1, "TOOL_COMPLETED");
+        event(grandchild, 1, "TOOL_COMPLETED", NOW.plusSeconds(5));
         jdbc.update("UPDATE delegated_subtask SET queued_at = ? WHERE work_id = ?", Timestamp.from(NOW.plusSeconds(90)), rows.getFirst().workId());
 
         TaskCardView card = onlyCard();
@@ -811,6 +811,7 @@ class WorkTaskCardsTest {
         assertThat(card.title()).isNull();
         assertThat(card.startedAt()).isEqualTo(rows.getFirst().createdAt());
         assertThat(card.subtasks()).extracting(SubtaskLineView::stepCount).containsExactly(3L, 0L);
+        assertThat(card.subtasks()).extracting(SubtaskLineView::lastStepAt).containsExactly(NOW.plusSeconds(5), null);
         assertThat(card.subtasks()).extracting(SubtaskLineView::report).containsOnlyNulls();
         assertThat(card.partial()).isFalse();
     }
@@ -925,8 +926,13 @@ class WorkTaskCardsTest {
 
 
     private void event(AgentExecution run, int sequence, String type) {
+        event(run, sequence, type, NOW);
+    }
+
+
+    private void event(AgentExecution run, int sequence, String type, Instant at) {
         jdbc.update("INSERT INTO execution_event (execution_id, sequence, event_type, tool_name, occurred_at) VALUES (?, ?, ?, 'browser_click', ?)",
-            run.id(), sequence, type, Timestamp.from(NOW));
+            run.id(), sequence, type, Timestamp.from(at));
     }
 
 
