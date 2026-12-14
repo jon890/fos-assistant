@@ -44,7 +44,7 @@ class BrowserServiceGateTest {
     private static final String COMMIT = "c".repeat(40);
     private static final String OPERATIONS = "[\"ready\",\"startup.trim\",\"screen.tabs\",\"screen.read\",\"screen.screenshot\","
         + "\"document.read\",\"screen.trim\",\"screen.recover\",\"screen.temporary.open\",\"screen.navigate\","
-        + "\"screen.act\",\"screen.stop\",\"screen.entry\"]";
+        + "\"screen.act\",\"screen.stop\",\"screen.entry\",\"login.open\",\"login.reopen\",\"login.read\",\"login.picture\",\"login.press\",\"login.keep\",\"login.fill\",\"login.auth\",\"login.watch\",\"login.tabs\",\"login.check\",\"login.resume\",\"login.clear\",\"login.close\",\"login.marked\",\"cookies.clear\"]";
     private BrowserServiceTransport transport = request -> Optional.of(service.answer(request));
     private boolean deleteFails;
     /** 설정의 기대 commit 이다. 비어 있으면 비교하지 않는다. */
@@ -177,6 +177,16 @@ class BrowserServiceGateTest {
         FakeServiceEndpoint late = new FakeServiceEndpoint(Clock.offset(clock, Duration.ofSeconds(61)), containerKey);
         transport = request -> Optional.of(late.answer(request));
         assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).as("stale_request").isEqualTo(ServiceState.UNREACHABLE);
+    }
+
+
+    @Test
+    @DisplayName("로그인 동작이 빠진 이미지는 자동 조작과 기동에 쓰지 않고 원격 화면만 연다")
+    void requiresLoginBeforeAutomation() {
+        transport = readyAnswering("null", true, OPERATIONS.replace("\"login.fill\"", "\"screen.stream\""));
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.MISMATCH);
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.STARTUP, false)).isEqualTo(ServiceState.MISMATCH);
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.HUMAN_SCREEN, false)).isEqualTo(ServiceState.READY);
     }
 
 

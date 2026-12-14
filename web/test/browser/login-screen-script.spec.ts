@@ -1,19 +1,11 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { loginScreen } from "../../../browser-image/service/login-screen.ts";
 
 /**
  * Control Plane 이 로그인 화면을 판단에 넘기려고 읽는 식(`backend/core/src/main/resources/browser/login-screen.js`)을 실제 Chrome 에서 돌린다.
  * 화면 요약이 보이는 글과 요소만 담고 칸 값을 담지 않는지, 요소 찾기와 초점이 같은 문서의 같은 요소에만 되는지 본다
  * (docs/features/browser/in-chat-login/design.md 의 「PR8 화면 요약」, 「PR8 값 넣기와 제출의 경계」). 서버를 부르지 않는다.
  */
-const SOURCE = readFileSync(
-  join(
-    import.meta.dirname,
-    "../../../backend/core/src/main/resources/browser/login-screen.js",
-  ),
-  "utf8",
-);
 
 type Digest = {
   top: boolean;
@@ -32,7 +24,7 @@ type Digest = {
 };
 
 function command(order: Record<string, unknown>) {
-  return SOURCE.replace("__COMMAND__", JSON.stringify(order));
+  return order;
 }
 
 test("화면 요약은 보이는 글과 요소만 담고 칸의 값, 숨은 요소, 쿼리를 담지 않는다", async ({
@@ -51,7 +43,10 @@ test("화면 요약은 보이는 글과 요소만 담고 칸의 값, 숨은 요�
     }),
   );
   await page.goto("https://login.example.com/login?next=fos-test-secret-Q");
-  const digest = (await page.evaluate(command({ op: "digest" }))) as Digest;
+  const digest = (await page.evaluate(
+    loginScreen,
+    command({ op: "digest" }),
+  )) as Digest;
   const json = JSON.stringify(digest);
 
   expect(digest.top).toBe(true);
@@ -78,10 +73,14 @@ test("요소 좌표는 같은 문서의 같은 번호와 이름표일 때만 주
   page,
 }) => {
   await page.setContent(`<input aria-label="아이디"><button>로그인</button>`);
-  const digest = (await page.evaluate(command({ op: "digest" }))) as Digest;
+  const digest = (await page.evaluate(
+    loginScreen,
+    command({ op: "digest" }),
+  )) as Digest;
   const [field, button] = digest.elements;
 
   const located = (await page.evaluate(
+    loginScreen,
     command({
       op: "locate",
       origin: digest.timeOrigin,
@@ -93,6 +92,7 @@ test("요소 좌표는 같은 문서의 같은 번호와 이름표일 때만 주
   expect(located.ok).toBe(true);
   expect(located.x).toBeGreaterThan(0);
   const otherLabel = (await page.evaluate(
+    loginScreen,
     command({
       op: "locate",
       origin: digest.timeOrigin,
@@ -103,6 +103,7 @@ test("요소 좌표는 같은 문서의 같은 번호와 이름표일 때만 주
   )) as { ok: boolean };
   expect(otherLabel.ok).toBe(false);
   const otherDocument = (await page.evaluate(
+    loginScreen,
     command({
       op: "locate",
       origin: digest.timeOrigin + 1,
@@ -114,6 +115,7 @@ test("요소 좌표는 같은 문서의 같은 번호와 이름표일 때만 주
   expect(otherDocument.ok).toBe(false);
 
   const focused = (await page.evaluate(
+    loginScreen,
     command({
       op: "focus",
       origin: digest.timeOrigin,
@@ -129,6 +131,7 @@ test("요소 좌표는 같은 문서의 같은 번호와 이름표일 때만 주
     ),
   ).toBe(true);
   const buttonFocus = (await page.evaluate(
+    loginScreen,
     command({
       op: "focus",
       origin: digest.timeOrigin,
@@ -140,7 +143,7 @@ test("요소 좌표는 같은 문서의 같은 번호와 이름표일 때만 주
   expect(buttonFocus.ok).toBe(false);
 
   await page.fill("input", "fos-test-secret-C1");
-  await page.evaluate(command({ op: "clear", ns: [field.n] }));
+  await page.evaluate(loginScreen, command({ op: "clear", ns: [field.n] }));
   expect(await page.inputValue("input")).toBe("");
 });
 
@@ -150,7 +153,10 @@ test("이름표 없는 칸 앞에 숨은 요소가 끼어 번호가 밀리면, �
   await page.setContent(
     `<form><input name="user"><input type="password" name="pw"></form>`,
   );
-  const digest = (await page.evaluate(command({ op: "digest" }))) as Digest & {
+  const digest = (await page.evaluate(
+    loginScreen,
+    command({ op: "digest" }),
+  )) as Digest & {
     elements: { name: string; id: string; autocomplete: string }[];
   };
   const password = digest.elements[1];
@@ -173,14 +179,18 @@ test("이름표 없는 칸 앞에 숨은 요소가 끼어 번호가 밀리면, �
     ),
   );
 
-  const shifted = (await page.evaluate(order(password.n))) as { ok: boolean };
+  const shifted = (await page.evaluate(loginScreen, order(password.n))) as {
+    ok: boolean;
+  };
   expect(shifted.ok).toBe(false);
   expect(
     await page.evaluate(
       () => document.activeElement?.getAttribute("name") ?? null,
     ),
   ).toBeNull();
-  const moved = (await page.evaluate(order(password.n + 1))) as { ok: boolean };
+  const moved = (await page.evaluate(loginScreen, order(password.n + 1))) as {
+    ok: boolean;
+  };
   expect(moved.ok).toBe(true);
   expect(
     await page.evaluate(() => document.activeElement?.getAttribute("name")),
@@ -192,11 +202,15 @@ test("보기 단추가 앞에 있어도 판단이 고른 로그인 단추의 좌
 }) => {
   await page.setContent(`<form><input aria-label="아이디"><input type="password" aria-label="비밀번호">
     <button type="button" id="show">보기</button><button id="login">로그인</button></form>`);
-  const digest = (await page.evaluate(command({ op: "digest" }))) as Digest;
+  const digest = (await page.evaluate(
+    loginScreen,
+    command({ op: "digest" }),
+  )) as Digest;
   const login = digest.elements.find((each) => each.label === "로그인");
   expect(login).toBeDefined();
 
   const located = (await page.evaluate(
+    loginScreen,
     command({
       op: "locate",
       origin: digest.timeOrigin,
@@ -240,7 +254,10 @@ test("보이는 요소가 200개를 넘으면 문서 끝에 붙은 로그인 창
     }),
   );
   await page.goto("https://shop.example.com/");
-  const digest = (await page.evaluate(command({ op: "digest" }))) as Digest;
+  const digest = (await page.evaluate(
+    loginScreen,
+    command({ op: "digest" }),
+  )) as Digest;
 
   expect(digest.elements).toHaveLength(200);
   expect(digest.elements.map((each) => each.label)).toEqual(
@@ -267,12 +284,17 @@ test("링크가 300개인 화면의 레이어 팝업 안 링크 모양 간편 �
     }),
   );
   await page.goto("https://shop.example.com/");
-  const plain = (await page.evaluate(command({ op: "digest" }))) as Digest;
+  const plain = (await page.evaluate(
+    loginScreen,
+    command({ op: "digest" }),
+  )) as Digest;
   // 읽기 식은 보이는 요소를 1 부터 센다. 링크 300개 뒤의 레이어 링크가 e301 이다
   const targeted = (await page.evaluate(
+    loginScreen,
     command({ op: "digest", refs: ["e301"] }),
   )) as Digest;
   const inside = (await page.evaluate(
+    loginScreen,
     command({ op: "digest", refs: ["e1"] }),
   )) as Digest;
 
@@ -310,7 +332,10 @@ test("그림은 알맞은 크기만 20개까지 담고 data:, blob: 주소를 �
     blob.src = URL.createObjectURL(await (await fetch("/img/dot.png")).blob());
     await blob.decode();
   });
-  const digest = (await page.evaluate(command({ op: "digest" }))) as Digest;
+  const digest = (await page.evaluate(
+    loginScreen,
+    command({ op: "digest" }),
+  )) as Digest;
   const pictures = digest.elements.filter((each) => each.n >= 100000);
 
   expect(pictures.map((each) => [each.n, each.tag, each.label])).toEqual([
@@ -322,6 +347,7 @@ test("그림은 알맞은 크기만 20개까지 담고 data:, blob: 주소를 �
 
   const box = (order: Record<string, unknown>) =>
     page.evaluate(
+      loginScreen,
       command({
         op: "box",
         origin: digest.timeOrigin,
@@ -374,7 +400,10 @@ test("문서 끝에 붙은 사이트 창의 글은 글 덩어리 150개 상한�
     }),
   );
   await page.goto("https://login.example.com/login");
-  const digest = (await page.evaluate(command({ op: "digest" }))) as Digest;
+  const digest = (await page.evaluate(
+    loginScreen,
+    command({ op: "digest" }),
+  )) as Digest;
 
   expect(digest.texts[0]).toMatchObject({
     n: 0,

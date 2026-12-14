@@ -1,7 +1,6 @@
-import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { join } from "node:path";
 import { chromium, expect, test, type Page } from "@playwright/test";
+import { loginForm } from "../../../browser-image/service/login-form.ts";
 
 /**
  * 서버가 유지 체크를 누른 뒤 확인 창(confirm)이 뜨는 경우를 실제 Chrome 에서 본다(docs/features/browser/login-keep/design.md 의 「유지 누르기의 확인 창」).
@@ -9,13 +8,6 @@ import { chromium, expect, test, type Page } from "@playwright/test";
  * Page.enable 해 둔 연결이 그 창을 받아 취소할 수 있는지 본다. 창이 뜬 뒤 붙은 연결은 그 창을 받지 못해(설계 DECISION14 개정의 근거) 서버가 창 받기
  * 연결을 누르기 전에 연다. Playwright 는 dialog 리스너가 없으면 창을 저절로 닫으므로 리스너로 붙잡아 두기만 한다. 서버를 부르지 않는다.
  */
-const SOURCE = readFileSync(
-  join(
-    import.meta.dirname,
-    "../../../backend/core/src/main/resources/browser/login-form.js",
-  ),
-  "utf8",
-);
 
 type Message = {
   id?: number;
@@ -189,10 +181,7 @@ test("제출 감지는 서버가 켰다고 표시한 유지 체크의 켜짐을 
     worldName: "fos-login-watch",
   });
   await cdp.send("Runtime.evaluate", {
-    expression: SOURCE.replace(
-      "__COMMAND__",
-      JSON.stringify({ op: "watch", binding: "fosLoginSubmit" }),
-    ),
+    expression: `(${loginForm.toString()})(${JSON.stringify({ op: "watch", binding: "fosLoginSubmit" })})`,
     contextId: executionContextId,
     returnByValue: true,
   });

@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.domain.BrowserRemoteScreen.Channel;
 import com.bifos.assistant.browser.service.application.dto.ServiceRequest;
 import com.bifos.assistant.browser.service.domain.ScreenCipher;
 import com.bifos.assistant.browser.service.domain.ServiceSignature;
+import com.bifos.assistant.browser.service.domain.ServiceOperation;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
@@ -41,8 +42,10 @@ final class ScreenSocket implements WebSocket.Listener, Channel {
 
     ScreenSocket(HttpClient client, ServiceRequest request, byte[] key, Consumer<JsonNode> receive, Runnable lost) {
         String nonce = request.headers().get(ServiceSignature.NONCE);
-        inbound = new ScreenCipher(key, nonce, "response");
-        outbound = new ScreenCipher(key, nonce, "request");
+        ServiceOperation operation = request.uri().getPath().equals(ServiceOperation.LOGIN_WATCH.path())
+            ? ServiceOperation.LOGIN_WATCH : ServiceOperation.SCREEN_STREAM;
+        inbound = new ScreenCipher(key, nonce, "response", operation);
+        outbound = new ScreenCipher(key, nonce, "request", operation);
         this.receive = receive;
         this.lost = lost;
         WebSocket.Builder builder = client.newWebSocketBuilder().connectTimeout(request.timeout());
@@ -75,7 +78,11 @@ final class ScreenSocket implements WebSocket.Listener, Channel {
             if (last) {
                 byte[] plain = inbound.open(fragments, length);
                 length = 0;
-                receive.accept(JSON.readTree(plain));
+                try {
+                    receive.accept(JSON.readTree(plain));
+                } finally {
+                    Arrays.fill(plain, (byte)0);
+                }
             }
             webSocket.request(1);
         } catch (RuntimeException ex) {

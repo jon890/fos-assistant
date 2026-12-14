@@ -1,19 +1,11 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { loginForm } from "../../../browser-image/service/login-form.ts";
 
 /**
  * Control Plane 이 로그인 칸을 읽는 판정 식(`backend/core/src/main/resources/browser/login-form.js`)을 실제 Chrome 에서 돌린다.
  * 칸의 종류와 빈 칸 표시만 돌려주고 값과 화면 글을 돌려주지 않는지, 넣기 앞의 초점과 비우기 명령이 같은 칸을 다루는지 본다
  * (docs/features/browser/in-chat-login/design.md 의 「PR1 로그인 화면 판정」). 서버를 부르지 않는다.
  */
-const SOURCE = readFileSync(
-  join(
-    import.meta.dirname,
-    "../../../backend/core/src/main/resources/browser/login-form.js",
-  ),
-  "utf8",
-);
 
 type Field = { n: number; kind: string; empty: boolean; invalid: boolean };
 type State = {
@@ -25,11 +17,11 @@ type State = {
 };
 
 function read() {
-  return SOURCE.replace("__COMMAND__", "null");
+  return null;
 }
 
 function command(value: object) {
-  return SOURCE.replace("__COMMAND__", JSON.stringify(value));
+  return value;
 }
 
 test("아이디와 비밀번호 화면은 종류만 돌려주고 값과 이름은 돌려주지 않는다", async ({
@@ -39,7 +31,7 @@ test("아이디와 비밀번호 화면은 종류만 돌려주고 값과 이름�
     <form><label for="u">아이디</label><input id="u" value="fos-test-user">
     <input type="password" value="fos-test-secret-1">
     <input type="hidden" name="token" value="x"><button>로그인</button></form>`);
-  const state = (await page.evaluate(read())) as State;
+  const state = (await page.evaluate(loginForm, read())) as State;
 
   expect(state.top).toBe(true);
   expect(state.fields.map((field) => field.kind)).toEqual([
@@ -59,7 +51,7 @@ test("인증번호 칸은 code 이고 카드 번호 칸과 보안코드 칸은 c
     <input autocomplete="one-time-code">
     <input placeholder="카드 번호">
     <input placeholder="보안코드">`);
-  const state = (await page.evaluate(read())) as State;
+  const state = (await page.evaluate(loginForm, read())) as State;
 
   expect(state.fields.map((field) => field.kind)).toEqual([
     "code",
@@ -75,7 +67,7 @@ test("아이디 표시가 없으면 비밀번호 앞의 가장 가까운 글자 
   await page.setContent(`
     <input name="q"><input name="who"><input type="password" aria-invalid="true">
     <input type="password" autocomplete="new-password">`);
-  const state = (await page.evaluate(read())) as State;
+  const state = (await page.evaluate(loginForm, read())) as State;
 
   expect(state.fields.map((field) => field.kind)).toEqual([
     "text",
@@ -91,7 +83,7 @@ test("숨은 칸과 읽기 전용 칸은 세지 않는다", async ({ page }) => 
   await page.setContent(`
     <input name="email" style="display:none"><input readonly name="id">
     <input type="email"><input type="password">`);
-  const state = (await page.evaluate(read())) as State;
+  const state = (await page.evaluate(loginForm, read())) as State;
 
   expect(state.fields.map((field) => field.kind)).toEqual([
     "username",
@@ -113,7 +105,7 @@ test("카카오 계정 로그인 화면은 아이디와 비밀번호 칸이고, 
   page,
 }) => {
   await page.setContent(KAKAO_LOGIN);
-  const login = (await page.evaluate(read())) as State;
+  const login = (await page.evaluate(loginForm, read())) as State;
 
   expect(login.fields.map((field) => field.kind)).toEqual([
     "username",
@@ -125,7 +117,7 @@ test("카카오 계정 로그인 화면은 아이디와 비밀번호 칸이고, 
     document.getElementById("root")!.innerHTML =
       '<img alt="새로운 메시지를 확인해 주세요"><p>카카오톡으로 보낸 메시지를 확인해 주세요</p><button type="button">확인</button>';
   });
-  const auth = (await page.evaluate(read())) as State;
+  const auth = (await page.evaluate(loginForm, read())) as State;
 
   expect(auth.fields).toEqual([]);
   expect(auth.timeOrigin).toBe(login.timeOrigin);
@@ -138,14 +130,24 @@ test("초점 명령은 종류가 같은 칸에만 초점을 주고 이미 있던
     `<input type="email" value="old"><input type="password">`,
   );
 
-  expect(await page.evaluate(read())).toMatchObject({ marked: false });
+  expect(await page.evaluate(loginForm, read())).toMatchObject({
+    marked: false,
+  });
   expect(
-    await page.evaluate(command({ op: "focus", n: 0, kind: "password" })),
+    await page.evaluate(
+      loginForm,
+      command({ op: "focus", n: 0, kind: "password" }),
+    ),
   ).toMatchObject({ ok: false });
   expect(
-    await page.evaluate(command({ op: "focus", n: 0, kind: "username" })),
+    await page.evaluate(
+      loginForm,
+      command({ op: "focus", n: 0, kind: "username" }),
+    ),
   ).toMatchObject({ ok: true });
-  expect(await page.evaluate(read())).toMatchObject({ marked: true });
+  expect(await page.evaluate(loginForm, read())).toMatchObject({
+    marked: true,
+  });
   await page.keyboard.insertText("new");
   expect(await page.locator("input[type=email]").inputValue()).toBe("new");
 });
@@ -157,7 +159,10 @@ test("제출 명령은 양식의 제출 단추 좌표를, 단추가 없으면 En
     <form><input type="email"><input type="password"><button type="button">보기</button><button>로그인</button></form>
     <div><input id="lone" type="password"></div>`);
 
-  const withButton = (await page.evaluate(command({ op: "submit", n: 1 }))) as {
+  const withButton = (await page.evaluate(
+    loginForm,
+    command({ op: "submit", n: 1 }),
+  )) as {
     ok: boolean;
     enter: boolean;
     x: number;
@@ -167,7 +172,9 @@ test("제출 명령은 양식의 제출 단추 좌표를, 단추가 없으면 En
   const box = await page.getByRole("button", { name: "로그인" }).boundingBox();
   expect(withButton.x).toBeCloseTo((box?.x ?? 0) + (box?.width ?? 0) / 2, 0);
 
-  expect(await page.evaluate(command({ op: "submit", n: 2 }))).toMatchObject({
+  expect(
+    await page.evaluate(loginForm, command({ op: "submit", n: 2 })),
+  ).toMatchObject({
     ok: true,
     enter: true,
   });
@@ -188,7 +195,10 @@ test("비우기 명령은 그 종류의 칸만 비우고 입력 사건을 낸다
   });
 
   expect(
-    await page.evaluate(command({ op: "clear", kinds: ["password"] })),
+    await page.evaluate(
+      loginForm,
+      command({ op: "clear", kinds: ["password"] }),
+    ),
   ).toMatchObject({ ok: true, cleared: 1 });
   expect(await page.locator("input[type=password]").inputValue()).toBe("");
   expect(await page.locator("input[type=email]").inputValue()).toBe(
@@ -228,7 +238,7 @@ test("제출 감지는 같은 이름의 격리 공간에서만 바인딩을 부�
     executionContextName: "fos-login-watch",
   });
   await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
-    source: command({ op: "watch", binding: "fosLoginSubmit" }),
+    source: `(${loginForm.toString()})(${JSON.stringify(command({ op: "watch", binding: "fosLoginSubmit" }))})`,
     worldName: "fos-login-watch",
   });
   const { frameTree } = await cdp.send("Page.getFrameTree");
@@ -237,13 +247,15 @@ test("제출 감지는 같은 이름의 격리 공간에서만 바인딩을 부�
     worldName: "fos-login-watch",
   });
   const armed = await cdp.send("Runtime.evaluate", {
-    expression: command({ op: "watch", binding: "fosLoginSubmit" }),
+    expression: `(${loginForm.toString()})(${JSON.stringify(command({ op: "watch", binding: "fosLoginSubmit" }))})`,
     contextId: executionContextId,
     returnByValue: true,
   });
   expect(armed.result.value).toEqual({ ok: true });
   // 원격 화면의 로그인 탭에도 기동 뒤 점검이 찾을 표시가 남는다
-  expect(await page.evaluate(read())).toMatchObject({ marked: true });
+  expect(await page.evaluate(loginForm, read())).toMatchObject({
+    marked: true,
+  });
 
   expect(
     await page.evaluate(

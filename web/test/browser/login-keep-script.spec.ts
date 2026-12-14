@@ -1,19 +1,11 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { loginScreen } from "../../../browser-image/service/login-screen.ts";
 
 /**
  * 로그인 유지 선택을 읽고 켜는 화면 식(`backend/core/src/main/resources/browser/login-screen.js` 의 keep, markKeep)을 실제 Chrome 에서 돌린다.
  * 숨은 체크 상자도 보이는 label 로 요약에 들고, 켜짐과 동의 낱말 확인 재료가 그 요소 범위만 읽히는지 본다
  * (docs/features/browser/login-keep/design.md 의 「화면 요약」). 서버를 부르지 않는다.
  */
-const SOURCE = readFileSync(
-  join(
-    import.meta.dirname,
-    "../../../backend/core/src/main/resources/browser/login-screen.js",
-  ),
-  "utf8",
-);
 
 type Element = {
   n: number;
@@ -37,11 +29,14 @@ type Kept = {
 };
 
 function command(order: Record<string, unknown>) {
-  return SOURCE.replace("__COMMAND__", JSON.stringify(order));
+  return order;
 }
 
 async function digest(page: Page) {
-  return (await page.evaluate(command({ op: "digest" }))) as Digest;
+  return (await page.evaluate(
+    loginScreen,
+    command({ op: "digest" }),
+  )) as Digest;
 }
 
 function find(read: Digest, label: string) {
@@ -58,6 +53,7 @@ async function keep(
   dialog = false,
 ) {
   return (await page.evaluate(
+    loginScreen,
     command({
       op,
       origin: read.timeOrigin,

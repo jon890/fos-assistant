@@ -13,14 +13,14 @@ import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserScreens;
-import com.bifos.assistant.browser.application.FakeCdp;
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserServiceTestFactory;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
-import com.bifos.assistant.browser.domain.CdpConnector;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
@@ -47,7 +47,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
-import java.util.Map;
+import java.util.ArrayList;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
@@ -59,31 +59,12 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 실제 DB 를 사용하고, 사용자별 브라우저 주소마다 다른 CDP 대역을 붙인다. */
+/** 실제 DB 를 사용하고, 서비스가 삭제를 확인한 사용자와 도메인만 대기에서 빠지는지 본다. */
 @BackendIntegrationTest
 @OverrideProperties("assistant.browser.enabled=true")
 class SavedLoginCookieClearTest {
 
     private static final String SITE = "wanted.jobs";
-    private static final String READ_COOKIES = "Storage.getCookies";
-    private static final String DELETE_COOKIE = "Network.deleteCookies";
-    private static final String COOKIES = """
-        {"cookies":[
-          {"name":"sid","domain":".wanted.jobs","path":"/","value":"synthetic"},
-          {"name":"sid","domain":"id.wanted.jobs","path":"/login"},
-          {"name":"sid","domain":"www.wanted.co.kr","path":"/","partitionKey":{"topLevelSite":"https://wanted.co.kr","hasCrossSiteAncestor":false}},
-          {"name":"sid","domain":"unwanted.jobs","path":"/"},
-          {"name":"sid","domain":".example.com","path":"/"}
-        ]}
-        """;
-    private static final String COOKIES_WITH_OPAQUE = """
-        {"cookies":[
-          {"name":"sid","domain":".wanted.jobs","path":"/","value":"synthetic"},
-          {"name":"opaque","domain":".wanted.jobs","path":"/","partitionKeyOpaque":true,"value":"synthetic"},
-          {"name":"sid","domain":"id.wanted.jobs","path":"/login"},
-          {"name":"sid","domain":"unwanted.jobs","path":"/"}
-        ]}
-        """;
 
     @Autowired
     UserBrowserRepository browsers;
@@ -108,8 +89,11 @@ class SavedLoginCookieClearTest {
     @Autowired
     LiveProperties<BrowserProperties> properties;
 
-    private final FakeCdp ownerCdp = new FakeCdp();
-    private final FakeCdp otherCdp = new FakeCdp();
+    private final List<Target> cleared = new ArrayList<>();
+    private final List<List<String>> domains = new ArrayList<>();
+    private boolean fail;
+    private int failedAfter = -1;
+    private boolean starting;
     private Long owner;
     private Long other;
     private SavedLogins saved;
@@ -120,18 +104,24 @@ class SavedLoginCookieClearTest {
     void prepare() {
         owner = user();
         other = user();
-        ownerCdp.responses.put(READ_COOKIES, COOKIES);
-        ownerCdp.responses.put("Target.createTarget", "{\"targetId\":\"TEMP\"}");
-        otherCdp.responses.put(READ_COOKIES, COOKIES);
         BrowserRuntime runtime = runtime();
-        CdpConnector connector = mock(CdpConnector.class);
-        doAnswer(call -> cdp(call.getArgument(0)).connectBrowser(call.getArgument(0), call.getArgument(1), call.getArgument(2)))
-            .when(connector).connectBrowser(any(), any(), any());
-        doAnswer(call -> cdp(call.getArgument(0)).connect(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)))
-            .when(connector).connect(any(), anyString(), any(), any());
+        BrowserLoginLink service = mock(BrowserLoginLink.class);
+        doAnswer(call -> {
+            Target target = call.getArgument(0);
+            assertThat(target.cdp().getHost()).isEqualTo("owner.example");
+            if (starting) {
+                assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.STARTING);
+            }
+            if (fail || cleared.size() == failedAfter) {
+                throw new IllegalStateException("cookie clear failed");
+            }
+            cleared.add(target);
+            domains.add(call.getArgument(1));
+            return null;
+        }).when(service).clearCookies(any(), any());
         StaticListableBeanFactory services = new StaticListableBeanFactory();
         saved = new SavedLogins(new SavedLoginProperties(true, false), cipher, rows, clock, new TransactionTemplate(transactions),
-            workLogs, browsers, loginHold, new BrowserSiteCookies(connector, runtime), services.getBeanProvider(UserBrowserService.class));
+            workLogs, browsers, loginHold, new BrowserSiteCookies(service, runtime), services.getBeanProvider(UserBrowserService.class));
         browserService = UserBrowserServiceTestFactory.create(browsers, runtime, mock(BrowserProfileStore.class), endpoint -> true,
             properties, clock, mock(BrowserScreens.class), humans, loginHold, saved);
         services.addBean("userBrowserService", browserService);
@@ -159,15 +149,8 @@ class SavedLoginCookieClearTest {
             saved.delete(owner, SavedLoginKind.LOGIN, SITE);
         }
 
-        assertThat(ownerCdp.sent(DELETE_COOKIE)).extracting(command -> command.params().get("domain"))
-            .containsExactly(".wanted.jobs", "id.wanted.jobs", "www.wanted.co.kr");
-        assertThat(ownerCdp.sent(DELETE_COOKIE).getFirst().params())
-            .containsExactlyInAnyOrderEntriesOf(Map.of("name", "sid", "domain", ".wanted.jobs", "path", "/"));
-        assertThat(ownerCdp.sent(DELETE_COOKIE).getLast().params().get("partitionKey")).hasToString(
-            "{\"topLevelSite\":\"https://wanted.co.kr\",\"hasCrossSiteAncestor\":false}");
-        assertThat(ownerCdp.sent("Target.closeTarget")).singleElement()
-            .satisfies(command -> assertThat(command.params()).containsEntry("targetId", "TEMP"));
-        assertThat(otherCdp.sent).isEmpty();
+        assertThat(cleared).extracting(Target::containerId).containsExactly(browser(owner).containerId());
+        assertThat(domains).containsExactly(List.of(SITE, "wanted.co.kr"));
         assertThat(row(other).hasMethod()).isTrue();
         assertThat(row(owner).hasValues()).isFalse();
         assertThat(row(owner).hasMethod()).isFalse();
@@ -179,13 +162,13 @@ class SavedLoginCookieClearTest {
     @DisplayName("꺼진 브라우저는 대기 기록을 남기고 다음에 사용 가능한 상태가 되기 전에 쿠키를 지운다")
     void clearsPendingBeforePublishingBrowser() {
         saved.delete(owner, SavedLoginKind.LOGIN, SITE);
-        assertThat(ownerCdp.sent).isEmpty();
+        assertThat(cleared).isEmpty();
         assertThat(row(owner).cookieClearPending()).isTrue();
 
-        ownerCdp.onSend = () -> assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.STARTING);
+        starting = true;
         browserService.start(owner);
 
-        assertThat(ownerCdp.sent(DELETE_COOKIE)).isNotEmpty();
+        assertThat(cleared).extracting(Target::containerId).containsExactly(browser(owner).containerId());
         assertThat(row(owner).cookieClearPending()).isFalse();
         assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.RUNNING);
     }
@@ -212,7 +195,7 @@ class SavedLoginCookieClearTest {
     @DisplayName("쿠키 삭제가 실패하면 브라우저를 끄고 대기 표시를 남기며 다음 기동에서 다시 지운다")
     void keepsPendingOnFailureAndRetriesOnStartup() {
         browserService.start(owner);
-        ownerCdp.failMethod = DELETE_COOKIE;
+        fail = true;
         AtomicBoolean relayClosed = new AtomicBoolean();
         try (BrowserUsageHandle ignored = loginHold.watch(browser(owner).id(), () -> relayClosed.set(true))) {
             assertThatThrownBy(() -> saved.delete(owner, SavedLoginKind.LOGIN, SITE)).isInstanceOfSatisfying(ApiException.class,
@@ -235,7 +218,7 @@ class SavedLoginCookieClearTest {
         assertThat(browser(owner).status()).isNotEqualTo(UserBrowserStatus.RUNNING);
         assertThat(row(owner).cookieClearPending()).isTrue();
 
-        ownerCdp.failMethod = null;
+        fail = false;
         browserService.start(owner);
         assertThat(row(owner).cookieClearPending()).isFalse();
         assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.RUNNING);
@@ -253,35 +236,33 @@ class SavedLoginCookieClearTest {
         pending.changeCookieClearPending(true);
         rows.saveAndFlush(pending);
 
-        ownerCdp.onSend = () -> assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.STARTING);
+        starting = true;
         browserService.ensureRunning(owner);
 
         assertThat(browser(owner).containerId()).isNotEqualTo(oldContainer);
-        assertThat(ownerCdp.sent(DELETE_COOKIE)).isNotEmpty();
+        assertThat(cleared).extracting(Target::containerId).containsExactly(browser(owner).containerId());
         assertThat(row(owner).cookieClearPending()).isFalse();
     }
 
 
     @Test
-    @DisplayName("파티션 키를 알 수 없는 쿠키는 건너뛰고 나머지 쿠키를 지운 뒤 브라우저를 켠다")
-    void skipsOpaquePartitionCookiesWithoutBlockingStartup() {
-        ownerCdp.responses.put(READ_COOKIES, COOKIES_WITH_OPAQUE);
-        saved.delete(owner, SavedLoginKind.LOGIN, SITE);
-        browserService.start(owner);
-
-        assertThat(ownerCdp.sent(DELETE_COOKIE)).extracting(command -> command.params().get("name")).doesNotContain("opaque");
-        assertThat(ownerCdp.sent(DELETE_COOKIE)).extracting(command -> command.params().get("domain"))
-            .containsExactly(".wanted.jobs", "id.wanted.jobs");
-        assertThat(row(owner).cookieClearPending()).isFalse();
-        assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.RUNNING);
-
-        saved.save(owner, SITE, "id." + SITE, new LoginCredentials(
+    @DisplayName("기동 중 일부 사이트만 지우면 확인받은 줄만 대기에서 빼고 다음 기동에 남은 줄을 지운다")
+    void retriesOnlyUnconfirmedSites() {
+        String second = "example.com";
+        saved.save(owner, second, "id." + second, new LoginCredentials(
             "synthetic-id".getBytes(StandardCharsets.UTF_8), "synthetic-password".getBytes(StandardCharsets.UTF_8)));
-        ownerCdp.sent.clear();
         saved.delete(owner, SavedLoginKind.LOGIN, SITE);
-        assertThat(ownerCdp.sent(DELETE_COOKIE)).extracting(command -> command.params().get("name")).doesNotContain("opaque");
-        assertThat(row(owner).cookieClearPending()).isFalse();
-        assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.RUNNING);
+        saved.delete(owner, SavedLoginKind.LOGIN, second);
+        failedAfter = 1;
+        assertThatThrownBy(() -> browserService.start(owner)).isInstanceOf(ApiException.class);
+        assertThat(rows.findByUserIdAndCookieClearPendingTrue(owner)).singleElement()
+            .satisfies(pending -> assertThat(domains.getFirst()).doesNotContain(pending.site()));
+        assertThat(browser(owner).status()).isNotEqualTo(UserBrowserStatus.RUNNING);
+
+        failedAfter = -1;
+        browserService.start(owner);
+        assertThat(domains).containsExactlyInAnyOrder(List.of(SITE, "wanted.co.kr"), List.of(second));
+        assertThat(saved.pending(owner)).isFalse();
     }
 
 
@@ -293,7 +274,7 @@ class SavedLoginCookieClearTest {
         assertThat(row(owner).hasMethod()).isTrue();
         assertThat(row(owner).history()).isEqualTo(before);
         assertThat(row(owner).cookieClearPending()).isFalse();
-        assertThat(ownerCdp.sent).isEmpty();
+        assertThat(cleared).isEmpty();
     }
 
 
@@ -307,11 +288,6 @@ class SavedLoginCookieClearTest {
                     ? "http://owner.example" : "http://other.example"));
         }).when(runtime).cdpAddress(anyString());
         return runtime;
-    }
-
-
-    private FakeCdp cdp(URI endpoint) {
-        return "owner.example".equals(endpoint.getHost()) ? ownerCdp : otherCdp;
     }
 
 
