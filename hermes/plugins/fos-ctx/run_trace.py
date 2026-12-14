@@ -6,8 +6,8 @@
 Hermes 는 profile 여럿을 한 프로세스에서 돌린다. 보내는 스레드는 profile 맥락을 물려받지 못해 토큰과 state.db 를 바로 읽지 못한다.
 그래서 hook 안에서 토큰과 state.db 경로를 기록에 담고, 보내는 스레드는 토큰마다 묶어 보낸다.
 
-도구 인자, 결과, 미들웨어 이력은 보내지 않는다. 실패한 도구의 오류 글만 보내고 Control Plane 이 가린다(스펙 run-trace REQ6).
-예외는 `tool_describe` 의 `names` 인자 하나다. 설명을 읽은 도구 이름을 `described_tool_names` 로 보낸다. 도구 이름 모양인
+결과와 미들웨어 이력은 보내지 않는다. 실패한 도구는 오류 글과 인자(JSON 글)를 보내고 Control Plane 이 가린다(스펙 run-trace REQ6).
+성공한 도구의 인자는 보내지 않는다. 예외는 `tool_describe` 의 `names` 인자 하나다. 설명을 읽은 도구 이름을 `described_tool_names` 로 보낸다. 도구 이름 모양인
 글만 보내므로 자유 글은 들어가지 않는다.
 결과는 오류 종류를 고를 때만 본다. Hermes 는 결과에서 판정한 실패의 종류를 모두 `tool_error` 로 넘기므로,
 등록 도구 결과의 맨 위 `error_type` 칸이나 Control Plane MCP 오류 글(JSON)의 `code`(없으면 `status`)가 정해 둔 모양이면
@@ -41,7 +41,8 @@ TOOL_KIND = "tool"
 QUEUE_LIMIT = 1000
 # 한 요청에 넣는 기록의 수다. Control Plane 도 이만큼만 읽는다.
 BATCH_LIMIT = 100
-# 한 요청에 넣는 오류 글의 UTF-8 바이트 합이다. 프록시의 본문 상한에 걸려 묶음을 통째로 잃지 않게 한다.
+# 한 요청에 넣는 오류 글과 실패한 인자의 UTF-8 바이트 합이다. 프록시의 본문 상한에 걸려 묶음을 통째로 잃지 않게 한다.
+# 기록 하나가 이보다 크면 그 기록만 한 요청으로 보낸다. 그 요청이 프록시 상한에 걸리면 그 기록 하나만 잃는다.
 BATCH_ERROR_BYTES = 256 * 1024
 # 보내기 전에 기록을 모으는 시간(초)이다.
 FLUSH_DELAY = 0.5
@@ -49,6 +50,8 @@ SEND_TIMEOUT = 3.0
 # 오류 글로 보내는 길이다. Control Plane 가림 규칙의 입력 상한보다 한 글자 길다. 넘은 글은 Control Plane 이 통째로 가린다.
 ERROR_MESSAGE_LIMIT = 65_537
 ERROR_TYPE_LIMIT = 200
+# 실패한 도구의 인자로 보내는 길이다. 오류 글과 같은 까닭으로 가림 규칙의 입력 상한보다 한 글자 길다.
+ARGUMENTS_LIMIT = 65_537
 # Hermes 가 결과에서 판정한 실패에 붙이는 오류 종류다(`model_tools._tool_result_observer_fields`).
 GENERIC_ERROR_TYPE = "tool_error"
 # 결과의 `error_type` 칸에서 받아 주는 코드 모양이다. 글이나 주소가 실리지 않도록 영문 코드만 받는다.
@@ -116,7 +119,8 @@ def build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status, 
                       ended_at: float, args=None) -> dict:
     """hook 인자에서 보낼 칸만 뽑는다. 루트 session 과 서명은 보내는 스레드가 채운다.
 
-    `tool_describe` 기록에만 `described_tool_names` 를 더한다. 다른 도구의 인자는 읽지 않는다.
+    `tool_describe` 기록에만 `described_tool_names` 를 더한다. 실패한 기록에는 인자를 JSON 글로 `arguments` 에 더한다.
+    성공한 기록의 인자는 읽지 않는다.
     """
     status = status if isinstance(status, str) and status else "ok"
     failed = status != "ok"
@@ -137,7 +141,25 @@ def build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status, 
     }
     if tool_name == TOOL_DESCRIBE_NAME:
         record["described_tool_names"] = described_tool_names(args)
+    if failed:
+        arguments = failed_arguments(args)
+        if arguments is not None:
+            record["arguments"] = arguments
     return record
+
+
+def failed_arguments(args):
+    """실패한 도구의 인자를 JSON 글로 바꾼다. 객체나 배열이 아니거나 JSON 으로 바꾸지 못하면 None 이다.
+
+    가리기는 Control Plane 이 한다(fos-assistant docs/features/agent/run-trace/design.md 「실패한 호출의 인자」).
+    """
+    if not isinstance(args, (dict, list)):
+        return None
+    try:
+        text = json.dumps(args, ensure_ascii=False)
+    except (TypeError, ValueError, RecursionError):
+        return None
+    return text[:ARGUMENTS_LIMIT]
 
 
 def described_tool_names(args) -> list:
@@ -257,7 +279,7 @@ def post_tool_call(tool_name=None, session_id="", tool_call_id="", duration_ms=0
                    error_message=None, result=None, args=None, **_):
     """기록을 대기열에 넣고 바로 돌아간다. 무엇이 잘못돼도 로그만 남긴다.
 
-    인자는 `tool_describe` 의 읽은 도구 이름만 보고, 결과는 오류 종류만 본다.
+    인자는 실패한 도구와 `tool_describe` 의 읽은 도구 이름에서만 보고, 결과는 오류 종류만 본다.
     """
     try:
         if not isinstance(session_id, str) or not session_id:
@@ -358,7 +380,7 @@ def _signed(key: str, db_path: str, record: dict, roots: dict) -> dict:
 def _batches(records):
     batch, chars = [], 0
     for record in records:
-        size = len((record.get("error_message") or "").encode("utf-8"))
+        size = len((record.get("error_message") or "").encode("utf-8")) + len((record.get("arguments") or "").encode("utf-8"))
         if batch and (len(batch) >= BATCH_LIMIT or chars + size > BATCH_ERROR_BYTES):
             yield batch
             batch, chars = [], 0
