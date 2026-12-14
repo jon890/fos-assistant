@@ -10,7 +10,9 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -48,6 +50,10 @@ public final class ToolDetailRedactor {
 
     private static final int INPUT_LIMIT = 65_536;
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
+
+    /** 실패한 인자의 문자열 안 JSON 을 다시 읽을 때 쓴다. 뒤에 남는 글이 있으면 JSON 이 아닌 글로 본다. */
+    private static final ObjectReader STRICT_READER = MAPPER.readerFor(JsonNode.class)
+        .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     /** 대시보드 plugin 의 {@code SECRET_ARGUMENT_NAMES} 와 같다. 한쪽을 바꾸면 다른 쪽도 바꾼다. */
     private static final Set<String> SECRET_KEYS = Set.of(
         "token",
@@ -94,16 +100,23 @@ public final class ToolDetailRedactor {
      * {@link #SECRET_KEYS} 에 모두 걸린다.
      */
     private static final List<String> FAILED_SECRET_FRAGMENTS = List.of(
-        "pass", "pwd", "secret", "token", "cookie", "apikey", "credential", "account", "acct", "계좌", "card", "카드");
+        "pass", "pwd", "secret", "token", "cookie", "apikey", "credential", "account", "acct", "계좌", "card", "카드", "비밀번호",
+        "암호", "패스워드");
 
     /** 실패한 인자에서 칸 이름의 낱말 하나가 이 모양이면 값을 가린다. {@code pin}, {@code otp} 는 짧아 다른 낱말 안에 든 것은 보지 않는다. */
-    private static final Pattern FAILED_SECRET_WORD = Pattern.compile("(?:pin|otp|totp|hotp)(?:code|number|num|no)?");
+    private static final Pattern FAILED_SECRET_WORD = Pattern.compile("(?:pin|otp|totp|hotp|pw)(?:code|number|num|no)?");
 
     /** 칸 이름을 낱말로 나눈다. 밑줄, 하이픈, 숫자 아닌 기호와 camelCase 경계에서 나눈다. */
     private static final Pattern KEY_WORD_BOUNDARY = Pattern.compile("[^\\p{L}\\p{N}]+|(?<=\\p{Ll})(?=\\p{Lu})");
 
-    /** 글 속 「계좌」 낱말 뒤의 숫자열이다. 붙여 쓴 계좌번호는 모양만으로 알 수 없어 앞 낱말로 찾는다. */
-    private static final Pattern ACCOUNT_AFTER_WORD = Pattern.compile("(계좌[^0-9\"\\\\\\n]{0,10}?)\\d[\\d -]{4,}\\d");
+    /**
+     * 글 속 계좌 낱말이나 은행 이름 뒤의 숫자열이다. 붙여 쓴 계좌번호는 모양만으로 알 수 없어 앞 낱말로 찾는다. JSON 으로 다시 쓴 글에 걸므로 사이의
+     * 줄바꿈은 {@code \n} 두 글자로 본다. 은행 이름 목록은 비밀값을 가리는 안전 경계라 코드에 둔다. 흔한 낱말(우리, 하나)이 걸려도 더 가리는 쪽을
+     * 고른다.
+     */
+    private static final Pattern ACCOUNT_AFTER_WORD = Pattern.compile("(?i)((?:계좌|account|acct|bank|은행|뱅크|국민|신한|우리|하나|농협|기업|"
+        + "우체국|새마을|신협|수협|씨티|제일|부산|대구|광주|경남|전북|제주|카카오|토스|케이)(?:[^0-9\"\\\\\\n]|\\\\[nrt]){0,10}?)"
+        + "\\d[\\d -]{4,}\\d");
 
     /** 주소 질의의 이름과 값이다. 값은 다음 {@code &}, {@code #}, 공백, 따옴표에서 끝난다. */
     private static final Pattern QUERY_PARAMETER = Pattern.compile("([?&;])([A-Za-z0-9_.-]+)=([^&#\\s\"'\\\\]*)");
@@ -111,6 +124,32 @@ public final class ToolDetailRedactor {
     /** {@code curl -u 사용자:값} 의 사용자와 값이다. 같은 명령 안에서만 찾는다. */
     private static final Pattern CURL_USER = Pattern.compile(
         "(\\bcurl\\b[^\"\\n|;&]*?\\s(?:-u|--user)(?:\\s+|=))(?:'[^']*'|[^\\s\"\\\\]+)");
+
+    /** {@code sshpass -p 값} 과 {@code sshpass -p값} 의 값이다. */
+    private static final Pattern SSHPASS_PASSWORD = Pattern.compile(
+        "(\\bsshpass\\b[^\"\\n|;&]*?\\s-p\\s*)(?:'[^']*'|[^\\s\"\\\\]+)");
+
+    /** 주소의 사용자 정보 {@code 방식://사용자:값@} 의 값이다. 방식을 가리지 않는다. */
+    private static final Pattern URL_USER_INFO = Pattern.compile(
+        "(?i)(\\b[a-z][a-z0-9+.-]*://[^\\s/@:\"'\\\\]+:)[^\\s/@\"'\\\\]+(?=@)");
+
+    /** 주소 질의에서 칸 이름 규칙 밖으로 더 가릴 낱말이다. 서명, 인가 코드, 세션 값이 붙는다. */
+    private static final Set<String> QUERY_SECRET_WORDS = Set.of(
+        "sig", "signature", "code", "sid", "session", "sessionid", "auth", "key", "ticket");
+
+    /**
+     * 실패한 인자의 글에서 이름 붙은 값을 찾는다. {@link #ASSIGNMENT} 와 달리 값이 여는 중괄호나 대괄호면 그 한 글자에서 멈춰 안쪽 키를 따로 찾고,
+     * 이름 뒤에서 줄을 넘지 않아 들여쓴 YAML 의 안쪽 줄을 따로 본다. 한글 칸 이름과 셸 글 속 역슬래시 따옴표로 감싼 이름과 값도 본다.
+     */
+    private static final Pattern FAILED_ASSIGNMENT = Pattern.compile(
+        "(?i)((?:\\\\?[\"'])?\\p{L}[\\p{L}\\p{N}_-]*(?:\\\\?[\"'])?[ \\t]*[:=][ \\t]*)"
+            + "(\\\\\"[^\"\\\\]*\\\\\"|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|[{\\[]|[^\\s,;}&{\\[]+)");
+
+    /** 실패한 인자에서 문자열 안 JSON 을 다시 읽는 깊이 상한이다. 두 번 인코딩한 글과 셸 명령 속 JSON 을 덮는다. */
+    private static final int NESTED_DEPTH_LIMIT = 4;
+
+    /** 이름과 값을 따로 담는 쌍({@code {"name":"Set-Cookie","value":"..."}})에서 이름을 담는 칸이다. */
+    private static final Set<String> PAIR_NAME_KEYS = Set.of("name", "key", "header");
 
     /** MySQL 계열 명령의 {@code -p값} 이다. {@code -p} 뒤에 붙여 쓴 값만 가린다. 띄어 쓴 {@code -p} 는 값을 묻는 뜻이다. */
     private static final Pattern MYSQL_PASSWORD = Pattern.compile(
@@ -204,8 +243,9 @@ public final class ToolDetailRedactor {
      *
      * <p>원인을 실행 기록만으로 보려고 남긴다(docs/features/agent/run-trace/design.md 「실패한 호출의 인자」). 플러그인 도구와 플러그인 호출 뒤의
      * 도구도 통째로 가리지 않고 같은 규칙을 건다. 비밀 이름의 칸, 토큰 모양, UUID 식별자를 가리고, 개인 식별 값 형식({@link PersonalDataPatterns})도
-     * 가린다. 칸 이름은 다른 경로보다 넓게 본다({@link #FAILED_SECRET_FRAGMENTS}). 계좌와 카드 칸도 통째로 가린다. 글 속 「계좌」 뒤 숫자열, 주소
-     * 질의의 비밀 이름 값, {@code curl -u} 와 {@code mysql -p} 의 값도 가린다. 실행 기록에 내용을 남기지 않는 도구({@link WithheldToolContent})는 인자에 로그인 값, 간편인증 본인 정보, 기억할 사실이 실려 원문 대신
+     * 가린다. 칸 이름은 다른 경로보다 넓게 본다({@link #FAILED_SECRET_FRAGMENTS}). 계좌와 카드 칸도 통째로 가린다. 글 속 계좌 낱말과 은행 이름 뒤 숫자열,
+     * 주소 질의의 비밀 이름 값, 주소의 사용자 정보, {@code curl -u}, {@code sshpass -p}, {@code mysql -p} 의 값도 가린다. 문자열 안 JSON 은 다시
+     * 읽어 같은 규칙으로 가린다. 실행 기록에 내용을 남기지 않는 도구({@link WithheldToolContent})는 인자에 로그인 값, 간편인증 본인 정보, 기억할 사실이 실려 원문 대신
      * 까닭만 남긴다. 자르기 전에 가린다. 번호표는 이 글 하나 안에서만 매긴다.
      *
      * @param argsJson plugin 이 보낸 인자의 JSON 글. 없으면 null
@@ -222,7 +262,7 @@ public final class ToolDetailRedactor {
         if (argsJson.length() > INPUT_LIMIT) {
             return "[긴 도구 내용 가림]";
         }
-        String redacted = redactContent(argsJson, new LinkedHashMap<>(), ToolDetailRedactor::isFailedSecretKey);
+        String redacted = redactFailedContent(argsJson);
         return truncate(maskCommandSecrets(PersonalDataPatterns.mask(redacted)), FAILED_ARGUMENTS_LIMIT);
     }
 
@@ -245,14 +285,152 @@ public final class ToolDetailRedactor {
     }
 
 
-    /** JSON 으로 다시 쓴 실패 인자 글에서 글 속 계좌번호, 주소 질의의 비밀 값, 셸 명령의 비밀번호를 가린다. 따옴표 밖으로 넘지 않는다. */
+    /** 실패한 인자의 JSON 글을 가린다. JSON 으로 읽히지 않으면 통째로 가린다. */
+    private static String redactFailedContent(String argsJson) {
+        Map<String, String> identifiers = new LinkedHashMap<>();
+        String stripped = argsJson.stripLeading();
+        if (!stripped.startsWith("{") && !stripped.startsWith("[")) {
+            return redactFailedText(argsJson, identifiers, 0);
+        }
+        try {
+            return MAPPER.writeValueAsString(redactFailedJson(MAPPER.readTree(argsJson), identifiers, 0));
+        } catch (JacksonException ex) {
+            // 손상된 JSON은 값 전체를 가린다. 파싱 예외와 원문은 저장하거나 기록하지 않는다.
+            return HIDDEN;
+        }
+    }
+
+
+    /** 실패한 인자의 JSON 노드를 가린다. 이름과 값을 따로 담는 쌍은 이름이 비밀 이름이면 값을 가린다. */
+    private static JsonNode redactFailedJson(JsonNode node, Map<String, String> identifiers, int depth) {
+        if (node.isObject()) {
+            boolean secretPair = node.properties().stream()
+                .anyMatch(entry -> PAIR_NAME_KEYS.contains(entry.getKey().toLowerCase(Locale.ROOT))
+                    && entry.getValue().isString()
+                    && isFailedSecretKey(entry.getValue().asString()));
+            ObjectNode result = MAPPER.createObjectNode();
+            node.properties().forEach(entry -> {
+                String key = entry.getKey();
+                boolean hide = isFailedSecretKey(key) || secretPair && "value".equalsIgnoreCase(key);
+                JsonNode value = hide
+                    ? MAPPER.getNodeFactory().stringNode(HIDDEN)
+                    : redactFailedJson(entry.getValue(), identifiers, depth);
+                result.set(redactText(key, identifiers), value);
+            });
+            return result;
+        }
+        if (node.isArray()) {
+            ArrayNode result = MAPPER.createArrayNode();
+            node.forEach(value -> result.add(redactFailedJson(value, identifiers, depth)));
+            return result;
+        }
+        if (node.isString()) {
+            return MAPPER.getNodeFactory().stringNode(redactFailedText(node.asString(), identifiers, depth));
+        }
+        return node;
+    }
+
+
+    /**
+     * 실패한 인자의 글 하나를 가린다. 글이 JSON 객체, 배열, 문자열로 읽히면 다시 읽어 같은 규칙으로 가린 뒤 JSON 으로 쓴다. 두 번 인코딩한 글은
+     * 문자열로 읽혀 한 겹 더 들어간다. 읽히지 않으면 토큰 모양과 이름 붙은 값을 찾는다.
+     */
+    private static String redactFailedText(String text, Map<String, String> identifiers, int depth) {
+        String stripped = text.strip();
+        if (depth < NESTED_DEPTH_LIMIT
+            && (stripped.startsWith("{") || stripped.startsWith("[") || stripped.startsWith("\""))) {
+            try {
+                JsonNode nested = STRICT_READER.readValue(stripped);
+                if (nested.isContainer() || nested.isString()) {
+                    return MAPPER.writeValueAsString(redactFailedJson(nested, identifiers, depth + 1));
+                }
+            } catch (JacksonException ex) {
+                // JSON 이 아닌 글이다. 아래에서 글로 본다.
+            }
+        }
+        return redactFailedAssignments(redactText(text, identifiers), identifiers, depth);
+    }
+
+
+    /** 실패한 인자의 글에서 비밀 이름이 붙은 값을 가리고, 비밀이 아닌 이름의 따옴표 값은 안을 다시 본다. */
+    private static String redactFailedAssignments(String text, Map<String, String> identifiers, int depth) {
+        String headersMasked = AUTH_HEADER.matcher(text).replaceAll(match -> match.group(1) + ": " + HIDDEN);
+        Matcher matcher = FAILED_ASSIGNMENT.matcher(headersMasked);
+        while (matcher.find()) {
+            String value = matcher.group(2);
+            if (isFailedSecretKey(assignmentKey(matcher.group(1))) && ("{".equals(value) || "[".equals(value))) {
+                return HIDDEN;
+            }
+        }
+        matcher.reset();
+        return matcher.replaceAll(match -> {
+            String prefix = match.group(1);
+            if (isFailedSecretKey(assignmentKey(prefix))) {
+                return Matcher.quoteReplacement(prefix + HIDDEN);
+            }
+            return Matcher.quoteReplacement(prefix + redactQuotedValue(match.group(2), identifiers, depth));
+        });
+    }
+
+
+    /** 이름 붙은 값의 앞부분에서 칸 이름만 꺼낸다. */
+    private static String assignmentKey(String prefix) {
+        return prefix.replaceAll("[\"'\\s:=\\\\]", "");
+    }
+
+
+    /** 비밀이 아닌 이름의 따옴표 값 안을 다시 가린다. 큰따옴표 값은 JSON 문자열로 풀어 보고 다시 감싼다. */
+    private static String redactQuotedValue(String value, Map<String, String> identifiers, int depth) {
+        if (depth >= NESTED_DEPTH_LIMIT || value.length() < 2) {
+            return value;
+        }
+        char quote = value.charAt(0);
+        if (quote == '"' && value.endsWith("\"")) {
+            try {
+                JsonNode decoded = STRICT_READER.readValue(value);
+                if (decoded.isString()) {
+                    String inner = redactFailedText(decoded.asString(), identifiers, depth + 1);
+                    return MAPPER.writeValueAsString(MAPPER.getNodeFactory().stringNode(inner));
+                }
+            } catch (JacksonException ex) {
+                // JSON 문자열이 아니다. 따옴표 안을 그대로 본다.
+            }
+            return quote + redactFailedText(value.substring(1, value.length() - 1), identifiers, depth + 1) + quote;
+        }
+        if (quote == '\'' && value.endsWith("'")) {
+            return quote + redactFailedText(value.substring(1, value.length() - 1), identifiers, depth + 1) + quote;
+        }
+        return value;
+    }
+
+
+    /** 주소 질의의 이름이 값을 가릴 이름인가. 칸 이름 규칙에 더해 서명, 코드, 세션 낱말을 본다. */
+    private static boolean isQuerySecretName(String name) {
+        if (isFailedSecretKey(name)) {
+            return true;
+        }
+        for (String word : KEY_WORD_BOUNDARY.split(name)) {
+            if (QUERY_SECRET_WORDS.contains(word.toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
+    /**
+     * JSON 으로 다시 쓴 실패 인자 글에서 글 속 계좌번호, 주소 질의의 비밀 값, 주소의 사용자 정보, 셸 명령의 비밀번호를 가린다. 따옴표 밖으로
+     * 넘지 않는다.
+     */
     private static String maskCommandSecrets(String text) {
         String masked = ACCOUNT_AFTER_WORD.matcher(text).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
         masked = QUERY_PARAMETER.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(
-            isFailedSecretKey(match.group(2)) && !match.group(3).isEmpty()
+            isQuerySecretName(match.group(2)) && !match.group(3).isEmpty()
                 ? match.group(1) + match.group(2) + "=" + HIDDEN
                 : match.group()));
+        masked = URL_USER_INFO.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
         masked = CURL_USER.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
+        masked = SSHPASS_PASSWORD.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
         return MYSQL_PASSWORD.matcher(masked).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
     }
 

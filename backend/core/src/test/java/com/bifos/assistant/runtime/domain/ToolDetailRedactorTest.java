@@ -471,6 +471,86 @@ class ToolDetailRedactorTest {
 
 
     @Test
+    @DisplayName("실패한 인자는 문자열 안 JSON 의 중첩 객체와 배열, 두 번 인코딩한 JSON 속 비밀 칸을 다시 읽어 가리고 다른 값은 남긴다")
+    void hidesSecretsInNestedJsonStringsOfFailedArguments() throws Exception {
+        String inner = "{\"a\":{\"token\":\"t1\"},\"list\":[{\"password\":\"p1\"}],\"pay\":{\"card\":\"c1\"},\"memo\":\"남김1\"}";
+        String twice = mapper.writeValueAsString(mapper.writeValueAsString(Map.of("meta", Map.of("secret", "s1"))));
+        String args = mapper.writeValueAsString(Map.of("body", inner, "wrapped", twice, "note", "남김2"));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("t1", "p1", "c1", "s1").contains("남김1", "남김2");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 셸 명령 속 JSON 본문(작은따옴표, 큰따옴표, 이름 붙은 값)과 들여쓴 YAML 의 안쪽 비밀 칸을 가린다")
+    void hidesSecretsInJsonFragmentsOfShellCommands() throws Exception {
+        String command = "curl -X POST -d '{\"user\":{\"name\":\"kim\",\"password\":\"p1\"}}' https://h.example/login"
+            + " && curl -d \"{\\\"a\\\":{\\\"token\\\":\\\"p2\\\"}}\" https://h.example"
+            + " && http POST h.example data='{\"pay\":{\"card\":\"p3\"}}'";
+        String yaml = "user:\n  name: kim\n  password: p4\nlist:\n  - token: p5\n";
+        String args = mapper.writeValueAsString(Map.of("command", command, "config", yaml));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("p1", "p2", "p3", "p4", "p5").contains("kim", "curl -X POST", "h.example/login");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 name 과 value 쌍의 헤더 배열에서 이름이 비밀 이름이면 value 를 가리고, 다른 헤더 값은 남긴다")
+    void hidesValuesOfSecretNameValuePairsInFailedArguments() {
+        String args = "{\"headers\":[{\"name\":\"Set-Cookie\",\"value\":\"v1\"},{\"name\":\"Authorization\",\"value\":\"v2\"},"
+            + "{\"key\":\"x-api-key\",\"value\":\"v3\"},{\"name\":\"Accept\",\"value\":\"text/html\"}]}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("v1", "v2", "v3").contains("text/html", "Set-Cookie");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 한글 칸 이름(비밀번호, 암호, 패스워드)과 pw 칸, 글 속 pw=값 과 비밀번호: 값 을 가린다")
+    void hidesKoreanAndPwNamedValuesInFailedArguments() {
+        String args = "{\"비밀번호\":\"v1\",\"로그인암호\":\"v2\",\"패스워드\":\"v3\",\"pw\":\"v4\",\"userPw\":\"v5\","
+            + "\"command\":\"login id=kim pw=v6\",\"memo\":\"비밀번호: v7 로 접속\",\"path\":\"/var/pwa\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("\"v1\"", "\"v2\"", "\"v3\"", "\"v4\"", "\"v5\"", "v6", "v7")
+            .contains("id=kim", "/var/pwa");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 모든 방식 주소의 사용자 정보 값, sshpass -p 값, 주소 질의의 sig, code, sid 값을 가리고 사용자 이름과 다른 질의 값은 남긴다")
+    void hidesUrlUserInfoSshpassAndSignedQueriesInFailedArguments() {
+        String args = "{\"dsn\":\"postgres://app:v1@db.example:5432/x\",\"redis\":\"redis://u:v2@cache.example\","
+            + "\"command\":\"sshpass -p v3 ssh h && sshpass -p'v4' scp a b\","
+            + "\"url\":\"https://h.example/cb?code=v5&sid=v6&X-Amz-Signature=v7&sig=v8&page=2\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8")
+            .contains("postgres://app:[가림]", "page=2", "sshpass -p [가림] ssh h");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 account 낱말이나 은행 이름 뒤 숫자열, 계좌번호 뒤 줄바꿈을 건너 붙은 숫자열을 가리고 주문 번호는 남긴다")
+    void hidesAccountNumbersAfterBankNamesInFailedArguments() {
+        String args = "{\"memo\":\"account 110123456789 로 이체\",\"note\":\"신한 110-123-456789 홍길동\","
+            + "\"text\":\"계좌번호\\n3333041234567\",\"order\":\"주문 20261214000123\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("110123456789", "110-123-456789", "3333041234567")
+            .contains("주문 20261214000123");
+    }
+
+
+    @Test
     @DisplayName("넓은 칸 이름 규칙은 실패한 인자에만 쓰고, 승인 카드 인자의 pin 이나 account 칸은 지금처럼 남긴다")
     void broadNamesApplyOnlyToFailedArguments() {
         String args = "{\"account\":\"합성계정\",\"pin\":\"1\"}";
