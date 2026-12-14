@@ -63,10 +63,16 @@ require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(li
         child.kill(signal);
         await exited;
         await t.waitFor(() => assertStopped(pid));
-        const probe = createServer();
-        probe.listen(port, "127.0.0.1");
-        await once(probe, "listening");
-        probe.close();
+        // 프로세스 종료를 확인한 직후에도 커널이 포트를 정리하고 있을 수 있다.
+        await t.waitFor(
+          async () => {
+            const probe = createServer();
+            probe.listen(port, "127.0.0.1");
+            await once(probe, "listening");
+            await new Promise<void>((resolve) => probe.close(() => resolve()));
+          },
+          { timeout: 5000 },
+        );
       },
     );
   }

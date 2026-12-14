@@ -18,6 +18,7 @@ export function InChatHandoffCard({
   screenOpen,
   shared,
   error,
+  onErrorClear,
   onScreenChange,
   onDone,
 }: {
@@ -29,6 +30,8 @@ export function InChatHandoffCard({
   screenOpen: boolean;
   shared: LoginShared;
   error: string | undefined;
+  /** 로그인 카드가 거절 뒤 서버의 새 끝을 받아 지난 오류를 지울 때 부른다 */
+  onErrorClear: () => void;
   onScreenChange: (open: boolean) => void;
   onDone: (handoff: Handoff, action: HandoffAction) => void;
 }) {
@@ -65,6 +68,7 @@ export function InChatHandoffCard({
       screenOpen={screenOpen}
       shared={shared}
       error={error}
+      onErrorClear={onErrorClear}
       onScreenChange={onScreenChange}
       onDone={onDone}
     />

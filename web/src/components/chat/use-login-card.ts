@@ -32,6 +32,12 @@ const DONE_DELAY_MS = 1_500;
 const INITIAL_RETRY_MS = 1_500;
 const INITIAL_RETRY_MAX = 5;
 
+/**
+ * 끝난 안내 뒤 저절로 마침을 보낸 넘기기 번호다. 카드가 지워졌다 새로 그려져도 같은 넘기기에 저절로 두 번 보내지 않게 모듈에 둔다. 마침이
+ * 거절되면 사람이 카드의 단추로 다시 보낸다. 저절로 다시 보내면 거절이 되풀이되며 사이트를 거듭 열게 한다.
+ */
+const autoFinished = new Set<string>();
+
 export type LoginValues = Partial<Record<LoginField, string>>;
 
 /** 누른 뒤 응답을 기다리는 동안 접힌 줄에 보일 누른 종류다. 간편 로그인은 고른 제공자 이름을 함께 든다. */
@@ -111,16 +117,26 @@ export function useLoginCard(
   );
 
   // 끝났으면 안내를 보인 뒤 닫는다. 다시 넣어 달라는 끝은 사람이 저장하거나 「저장 안 함」 을 누를 때까지 닫지 않는다.
-  // 카드가 새로 그려져 위쪽에서 끝난 상태를 이어받아도 닫는다
+  // 카드가 새로 그려져 위쪽에서 끝난 상태를 이어받아도 닫되, 저절로 보내는 마침은 넘기기마다 한 번뿐이다
   const doneState = state?.step === "DONE" && state.notice !== "reenter";
+  // 서버가 끝 아닌 단계를 알리면 앞선 끝은 지났다. 다음에 오는 끝은 서버가 작업 탭을 다시 확인한 새 끝이라 한 번 더 저절로 마친다.
+  // 새로 그려진 카드가 이어받은 끝은 끝 아닌 단계를 거치지 않아 다시 보내지 않는다
+  const leftDone = state !== null && state.step !== "DONE";
   useEffect(() => {
-    if (!doneState || finished.current) return;
+    if (!leftDone) return;
+    if (finishTimer.current !== null) window.clearTimeout(finishTimer.current);
+    finishTimer.current = null;
+    finished.current = false;
+    autoFinished.delete(handoffId);
+  }, [leftDone, handoffId]);
+  useEffect(() => {
+    if (!doneState || finished.current || autoFinished.has(handoffId)) return;
     finished.current = true;
-    finishTimer.current = window.setTimeout(
-      () => latest.current.onFinished(),
-      DONE_DELAY_MS,
-    );
-  }, [doneState]);
+    finishTimer.current = window.setTimeout(() => {
+      autoFinished.add(handoffId);
+      latest.current.onFinished();
+    }, DONE_DELAY_MS);
+  }, [doneState, handoffId]);
 
   // 카드가 사라지면 끝난 안내 뒤의 닫기를 보내지 않는다
   useEffect(
