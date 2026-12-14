@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   unlinkSync,
   writeFileSync,
@@ -31,6 +32,100 @@ const MAIN_DIR = join(import.meta.dirname, "../../backend/core/src/main");
 const LOCKED: Record<string, string> = JSON.parse(
   readFileSync(join(import.meta.dirname, "migration-checksums.json"), "utf8"),
 );
+
+// 관리자 기능으로 전환하기 전에 배포한 원문과 시드만 허용한다. 체크섬 갱신과 별개로 고정한다.
+const playbookFolders = [
+  "29cm-co-kr-seed-20261206142832",
+  "browser-open-first-20261206142814",
+  "browser-payment-handoff-20261206142823",
+  "browser-seed-20261206142748",
+  "browser-single-screen-20261206142809",
+  "cgv-co-kr-seed-20261206142833",
+  "coupang-cleanup-20261206142748",
+  "coupang-login-url-20261206142813",
+  "coupang-seed-20261206142728",
+  "coupang-shopping-20261206142834",
+  "coupang-terms-20261206142820",
+  "gov24-seed-20261206142830",
+  "kt-membership-seed-20261206142833",
+  "lottecinema-co-kr-seed-20261206142833",
+  "megabox-co-kr-seed-20261206142833",
+  "musinsa-com-seed-20261206142832",
+  "naver-blog-seed-20261206142728",
+  "naver-shopping-append-20261206142758",
+  "naver-shopping-browser-20261206142829",
+  "naver-shopping-cleanup-20261206142748",
+  "naver-shopping-seed-20261206142728",
+  "naver-shopping-single-screen-20261206142809",
+  "oliveyoung-cleanup-20261206142748",
+  "oliveyoung-seed-20261206142728",
+  "oliveyoung-shopping-20261206142834",
+];
+const playbookMigrations = [
+  "V20261206142728__SeedServicePlaybooks.java",
+  "V20261206142748__SeedBrowserPlaybook.java",
+  "V20261206142758__AppendPlaybookSections.java",
+  "V20261206142809__browser_single_screen_playbooks.java",
+  "V20261206142813__coupang_login_playbook.java",
+  "V20261206142814__browser_open_first_playbook.java",
+  "V20261206142820__coupang_terms_playbook.java",
+  "V20261206142823__browser_payment_handoff_playbook.java",
+  "V20261206142829__shopping_browser_playbook.java",
+  "V20261206142830__gov24_playbook.java",
+  "V20261206142832__seed_musinsa_29cm_playbooks.java",
+  "V20261206142833__movie_booking_playbooks.java",
+  "V20261206142834__shopping_browser_playbooks.java",
+];
+
+function checkPlaybookSeeds(directory: string) {
+  const folders = readdirSync(join(directory, "resources/playbooks")).sort();
+  assert.deepEqual(
+    folders,
+    playbookFolders,
+    "기존 playbook 폴더만 유지한다. 새 원문은 관리자 기능으로 등록한다.",
+  );
+  const java = join(directory, "java/db/migration");
+  const seeds = globSync("**/*.java", { cwd: java })
+    .filter(
+      (file) =>
+        /playbook/i.test(file) ||
+        /PlaybookFormat|playbooks\/|--file--|SeedServicePlaybooks|AppendPlaybookSections/.test(
+          readFileSync(join(java, file), "utf8"),
+        ),
+    )
+    .sort();
+  assert.deepEqual(
+    seeds,
+    playbookMigrations,
+    "새 playbook 시드 클래스는 만들지 않는다. 관리자 기능으로 등록한다.",
+  );
+}
+
+test("공용 playbook은 관리자 기능으로만 넣고 기존 원문 폴더와 시드 클래스만 남긴다", () => {
+  checkPlaybookSeeds(MAIN_DIR);
+});
+
+test("새 버전 폴더와 이름에 playbook이 없는 시드도 거절하고 일반 마이그레이션은 허용한다", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "playbook-seeds-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const root = join(directory, "resources/playbooks");
+  const java = join(directory, "java/db/migration");
+  mkdirSync(java, { recursive: true });
+  for (const name of playbookFolders)
+    mkdirSync(join(root, name), { recursive: true });
+  for (const name of playbookMigrations) writeFileSync(join(java, name), "");
+  writeFileSync(join(java, "V1__ordinary.java"), "class V1__ordinary {}");
+  checkPlaybookSeeds(directory);
+  const extra = join(root, "example-org-seed-20261215000000");
+  mkdirSync(extra);
+  assert.throws(() => checkPlaybookSeeds(directory), /기존 playbook 폴더/);
+  rmSync(extra, { recursive: true });
+  writeFileSync(
+    join(java, "V2__add_site.java"),
+    'String root = "/playbooks/";',
+  );
+  assert.throws(() => checkPlaybookSeeds(directory), /새 playbook 시드/);
+});
 
 function assertLockedFiles(
   locked: Record<string, string>,
