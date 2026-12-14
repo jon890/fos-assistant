@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -65,6 +66,8 @@ public class RunTraceIntake {
      * Hermes 와 Control Plane 의 시계 차이를 감안하는 폭이다. turn 경계에 걸린 기록은 후보가 둘이 되어 버려진다.
      */
     static final Duration CLOCK_TOLERANCE = Duration.ofSeconds(1);
+
+    private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 
 
     /**
@@ -161,15 +164,22 @@ public class RunTraceIntake {
 
     /**
      * 실패한 도구 호출 한 줄을 표준 출력 로그에 남긴다. 로그 수집기에서 실행 번호와 도구 이름으로 찾게 하려는 것이다. 인자와 오류는 가린 값만 쓴다.
+     * 여러 줄 오류 글이 로그 한 줄을 여러 줄로 가르지 않게 줄바꿈을 공백으로 바꾼다.
      */
     private static void logFailure(Long executionId, ToolTrace trace) {
         log.warn(
             "도구 호출이 실패했다 executionId={} tool={} errorType={} arguments={} error={}",
             executionId,
-            trace.toolName(),
-            trace.errorType(),
-            trace.failedArguments(),
-            trace.errorSummary());
+            oneLine(trace.toolName()),
+            oneLine(trace.errorType()),
+            oneLine(trace.failedArguments()),
+            oneLine(trace.errorSummary()));
+    }
+
+
+    /** 로그 한 줄에 넣을 글의 줄바꿈을 공백으로 바꾼다. null 은 null 이다. */
+    static String oneLine(String text) {
+        return text == null ? null : LINE_BREAK.matcher(text).replaceAll(" ");
     }
 
 

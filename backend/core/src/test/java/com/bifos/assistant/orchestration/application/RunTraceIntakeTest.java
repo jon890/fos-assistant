@@ -136,6 +136,14 @@ class RunTraceIntakeTest {
 
 
     @Test
+    @DisplayName("WARN 로그에 넣는 글은 여러 줄 오류의 줄바꿈을 공백으로 바꿔 한 줄로 만든다")
+    void flattensLineBreaksForWarnLog() {
+        assertThat(RunTraceIntake.oneLine("첫 줄\n둘째 줄\r\n셋째 줄")).isEqualTo("첫 줄 둘째 줄 셋째 줄");
+        assertThat(RunTraceIntake.oneLine(null)).isNull();
+    }
+
+
+    @Test
     @DisplayName("성공한 도구 기록은 인자가 와도 넘기지 않는다")
     void dropsArgumentsOfSuccessfulTool() {
         intake.receive(PROFILE, List.of(new ToolTraceRecord(
