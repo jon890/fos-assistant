@@ -914,6 +914,22 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("구매 탭에서 조작을 시작한 뒤 실패하면 클릭 전에 화면이 바뀐 경우와 구분한다")
+    void distinguishesUncertainPurchaseFromScreenChange() {
+        String elements = """
+            [{"ref":"e1","kind":"button","label":"결제하기","effect":"blocked","delegatable":true}]""";
+        show(elements);
+        var view = PageActScreen.seen(tabs.read(OWNER, null, List.of()), List.of());
+        var steps = List.of(PageStep.click("e1"));
+        service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.CHANGED));
+        assertThat(acts.assigned(OWNER, view, screen(elements, steps), steps, LOG, NOW).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
+        service.acting = act -> new BrowserScreenLink.Done<>(FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.FAILED));
+        assertThat(acts.assigned(OWNER, view, screen(elements, steps), steps, LOG, NOW).status()).isEqualTo(PageActStatus.STOPPED);
+        verify(workLogResults).settle(102L, WorkLogResult.UNKNOWN);
+    }
+
+
+    @Test
     @DisplayName("사람 대화의 전용 조작만 옵션 창과 주문서 링크를 열고 결제는 누르지 않는다")
     void opensOrderInAttendedChat() {
         String elements = """

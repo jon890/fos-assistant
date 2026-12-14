@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.shared.util.Sha256;
@@ -78,13 +79,30 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     }
 
 
+    private Optional<PaymentRoot> claimed(AgentExecution caller, Claim claim) {
+        return flows.lockWithUser(claim.rootId()).filter(root -> root.first().userId().equals(caller.userId())
+            && root.flow().phase() == PaymentPhase.RESUBMITTING && root.flow().choice() != null
+            && root.flow().scope().equals(new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId()))
+            && root.flow().choice().current().id().equals(claim.attempt()));
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void notSent(AgentExecution caller, Claim claim) {
+        claimed(caller, claim).ifPresent(locked -> {
+            var now = clock.instant();
+            var flow = locked.flow();
+            offers.prepareAgain(caller.userId(), flow.choice().current().offerId(), claim.rootId(), now, flow.retried());
+            flows.seal(locked.first(), flow.notSent(), now);
+        });
+    }
+
+
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void sent(AgentExecution caller, Claim claim, String verificationTab) {
-        var locked = flows.lockWithUser(claim.rootId()).filter(root -> root.first().userId().equals(caller.userId())
-            && root.flow().phase() == PaymentPhase.RESUBMITTING && root.flow().choice() != null
-            && root.flow().scope().equals(new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId()))
-            && root.flow().choice().current().id().equals(claim.attempt())).orElse(null);
+        var locked = claimed(caller, claim).orElse(null);
         if (locked == null) {
             return;
         }

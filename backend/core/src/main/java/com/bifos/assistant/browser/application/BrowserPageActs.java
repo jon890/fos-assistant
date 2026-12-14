@@ -395,10 +395,15 @@ public class BrowserPageActs {
                 int verified = BrowserScreenReplies.verified(acted, seen, steps, ownedSites, url -> false);
                 // 확인을 지난 단계까지만 한 것으로 센다. 그 뒤는 서비스가 했다고 답했어도 실패로 남긴다
                 int count = Math.min(acted.done(), verified);
+                // 구매 탭에서는 동작 직전 기록이 하나라도 있으면 클릭 실패와 응답 불일치를 미전송으로 단정할 수 없다.
+                boolean uncertain = rules.assignedTab() != null && count == 0 && !acted.steps().isEmpty();
                 for (int i = 0; i < lines.size(); i++) {
                     boolean halted = i == count && verified >= acted.steps().size()
                         && (BrowserScreenLink.CLEARED.equals(acted.stopped()) || BrowserScreenLink.FAILED.equals(acted.stopped()));
-                    settle(lines.get(i), i < count ? WorkLogResult.DONE : halted ? WorkLogResult.UNKNOWN : WorkLogResult.FAILED);
+                    settle(lines.get(i), i < count ? WorkLogResult.DONE : halted || uncertain && i == 0 ? WorkLogResult.UNKNOWN : WorkLogResult.FAILED);
+                }
+                if (uncertain && !sent.taken() && !BrowserScreenLink.TAKEN.equals(acted.stopped())) {
+                    yield new PageActResult(PageActStatus.STOPPED, 0, tabId);
                 }
                 if (verified < acted.steps().size()) {
                     log.warn("browser page act reply did not match the request done={} verified={}", acted.done(), verified);

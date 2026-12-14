@@ -224,8 +224,13 @@ public class BrowserPurchaseGrant {
             return new PurchaseActOutcome(true, Map.of("status", "price_confirmation_required", "message", "금액이 올라 사람의 확인을 기다린다. 다시 제출하지 않는다."));
         }
         String verify = null;
+        boolean notSent = false;
         try {
             var result = acts.assigned(caller.user().id(), view, screen.read().screen(refs), steps, log, grant.since());
+            if (result.status() == PageActStatus.SCREEN_CHANGED && result.done() == 0) {
+                notSent = true;
+                return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed", "message", "누르기 전에 화면이 바뀌었다. 주문서를 다시 읽고 준비한다."));
+            }
             if (result.done() == 1) {
                 String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
                 var read = after.apply(next);
@@ -235,7 +240,11 @@ public class BrowserPurchaseGrant {
                 }
             }
         } finally {
-            submissions.sent(caller.originExecution(), claim.get(), verify);
+            if (notSent) {
+                submissions.notSent(caller.originExecution(), claim.get());
+            } else {
+                submissions.sent(caller.originExecution(), claim.get(), verify);
+            }
         }
         return new PurchaseActOutcome(false, Map.of("status", verify == null ? "checking_orders" : "verification_required",
             "message", verify == null ? "주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다." : "사람이 결제 인증을 마칠 때까지 기다린다."));

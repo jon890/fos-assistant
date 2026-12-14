@@ -61,6 +61,21 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     }
 
 
+    /** 누르기 전 중단이 입증됐다. 앞서 전송한 주문과 재시도 기한은 그대로 둔다. */
+    public PaymentFlow notSent() {
+        if (kind != PaymentKind.LAST_CHOICE || phase != PaymentPhase.RESUBMITTING) {
+            throw new IllegalStateException("payment not submitting");
+        }
+        var attempts = choice.attempts();
+        if (attempts.size() == 1) {
+            return withPhase(PaymentPhase.NOT_SENT);
+        }
+        var previous = new ChoicePayment(attempts.subList(0, attempts.size() - 1));
+        return new PaymentFlow(kind, scope, orderSince, orderSheet, previous.current().sheet(), null, false,
+            retried ? PaymentPhase.REOPENING : PaymentPhase.REAPPROVING, null, false, null, 0, resumed, false, followUpId, deferredOnce, previous);
+    }
+
+
     /** 인증 넘기기로 시작한 묶음이다. 첫 시도는 묶음 첫 줄인 승인 줄이다. */
     public static PaymentFlow authentication(Scope scope, Instant firstClaim, long approvalActionId) {
         return new PaymentFlow(PaymentKind.AUTH, scope, firstClaim, null, null, approvalActionId, false, PaymentPhase.HANDED, null, false, null, 0,

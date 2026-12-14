@@ -18,7 +18,12 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     public LastChoice consumed() {
-        return new LastChoice(revision, expiresAt, optionsOpened, selection, null, terms, price, intent, change, null, null, false);
+        return new LastChoice(revision, expiresAt, optionsOpened, selection, null, terms, price, intent, change, null, tab, false);
+    }
+
+
+    public LastChoice prepareAgain(Instant now, boolean retry) {
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, price, intent, change, now, tab, retry);
     }
 
 

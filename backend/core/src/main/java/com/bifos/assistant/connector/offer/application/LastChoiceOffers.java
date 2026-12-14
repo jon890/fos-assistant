@@ -357,6 +357,19 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 화면이 바뀌어 누르지 않았으면 같은 탭에서 새 개정으로 주문서를 다시 읽는다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void prepareAgain(Long userId, UUID id, Long rootId, Instant now, boolean retry) {
+        var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElseThrow(CheckoutDrafts::unavailable);
+        require(row.lastChoice() && rootId.equals(row.actionId()) && row.status() == OfferStatus.CHOSEN);
+        var choice = cards.read(row);
+        if (!retry) {
+            row.reopenAfterPaymentChanged(rootId);
+        }
+        cards.save(row, choice.prepareAgain(now, retry));
+    }
+
+
     /** 사용자와 결제 묶음을 잠근 쪽에서만 다시 연다. 만료된 카드의 선택 자체를 재사용하지 않는다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recover(Long userId, UUID id, Long rootId, Instant now, Instant deadline) {

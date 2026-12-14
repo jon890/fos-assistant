@@ -160,6 +160,17 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     private boolean click(Order order, boolean auth, Runnable afterClick) {
+        return click(order, auth, afterClick, PageActStatus.DONE);
+    }
+
+
+    private boolean changed(Order order) {
+        return click(order, false, () -> {
+        }, PageActStatus.SCREEN_CHANGED);
+    }
+
+
+    private boolean click(Order order, boolean auth, Runnable afterClick, PageActStatus result) {
         var tabs = mock(BrowserTabControl.class);
         var acts = mock(BrowserPageActs.class);
         var gate = new BrowserPurchaseGrant(null, grants, tabs, acts, new McpBrowserTabDefinitions(), submissions);
@@ -172,6 +183,9 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         gate.remember(actor, gate.assignedRead(actor, screen, List.of()));
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             assertThat(flow().phase()).isEqualTo(PaymentPhase.RESUBMITTING);
+            if (result == PageActStatus.SCREEN_CHANGED) {
+                return new PageActResult(result, 0, "tab");
+            }
             clicks.incrementAndGet();
             afterClick.run();
             return new PageActResult(PageActStatus.DONE, 1, "tab");
@@ -197,6 +211,40 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(clicks).hasValue(1);
         assertThat(flow().choice().current().chargeKrw()).isEqualTo(16900);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+    }
+
+
+    @Test
+    @DisplayName("클릭 직전 화면이 바뀌면 누르지 않은 시도를 남기고 새 개정에서만 한 번 제출한다")
+    void changedBeforeFirstSend() {
+        choose(0);
+        var first = order("컵", 0, 18900, false);
+        assertThat(changed(first)).isFalse();
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.NOT_SENT);
+        assertThat(grants.bind(caller, "other", now, "doc", true)).isEmpty();
+        assertThat(click(first, false)).isFalse();
+        assertThat(clicks).hasValue(0);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(click(order("컵", 0, 18900, false), false)).isTrue();
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(flow().choice().attempts()).hasSize(1);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("인증 만료 뒤 재시도 직전에 화면만 바뀌면 기존 주문 내역과 한 번의 재시도 기회를 유지한다")
+    void changedBeforeRetry() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        var original = flow().choice().current();
+        empty(expired());
+        assertThat(changed(order("컵", 0, 18900, true))).isFalse();
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        assertThat(flow().choice().attempts()).containsExactly(original);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        assertThat(flow().retried()).isTrue();
+        assertThat(clicks).hasValue(2);
     }
 
 

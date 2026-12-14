@@ -26,5 +26,8 @@ public interface PurchaseSubmissions {
     Optional<Claim> claim(AgentExecution caller, Bound bound, Order order);
 
 
+    void notSent(AgentExecution caller, Claim claim);
+
+
     void sent(AgentExecution caller, Claim claim, String verificationTab);
 }
