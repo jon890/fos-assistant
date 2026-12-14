@@ -43,6 +43,16 @@ export function useHandoffWatches() {
       ...(on ? [handoffId] : []),
     ]);
   }, []);
+  /**
+   * 화면을 한 번 닫은 넘기기 번호다. 새로 띄운 결제 화면의 까닭 글은 사람이 그 화면을 닫을 때까지만 보이고, 다시 열면 원래 한 줄이다
+   * (payment-handoff 스펙 DECISION25). 카드가 자리를 옮겨 화면이 다시 만들어지는 것은 닫은 것이 아니라 닫는 동작에서만 켠다.
+   */
+  const [foldedIds, setFoldedIds] = useState<string[]>([]);
+  const fold = useCallback((handoffId: string) => {
+    setFoldedIds((current) =>
+      current.includes(handoffId) ? current : [...current, handoffId],
+    );
+  }, []);
   /** 넘긴 화면의 주소가 바뀌었으면 표시를 켠다. 딸린 창이 뜨거나 닫히는 것으로는 켜지 않는다 */
   const onScreen = useCallback(
     (handoff: Handoff, view: ScreenView) => {
@@ -65,6 +75,8 @@ export function useHandoffWatches() {
   );
   return {
     changed: (handoffId: string) => changedIds.includes(handoffId),
+    folded: (handoffId: string) => foldedIds.includes(handoffId),
+    fold,
     onScreen,
     reset,
   };
@@ -82,6 +94,7 @@ export function HandoffScreen({
   handoff,
   conversationId,
   changed,
+  folded,
   onScreen,
   onReset,
   onClose,
@@ -92,6 +105,8 @@ export function HandoffScreen({
   conversationId: string | null;
   /** 넘긴 화면의 주소가 바뀌었다 */
   changed: boolean;
+  /** 사람이 이 넘기기의 화면을 한 번 닫았다. 새로 띄운 결제 화면의 까닭 글을 더 보이지 않는다 */
+  folded: boolean;
   /** 받은 지금 화면이다. 넘긴 화면의 주소가 바뀌었는지 hook 이 판정한다 */
   onScreen(view: ScreenView): void;
   /** 주소 기준을 비운다. 「다시 열기」 가 부른다 */
@@ -117,8 +132,9 @@ export function HandoffScreen({
   const narrow = useMediaQuery("(min-width: 1024px)") === false;
   const actions = handoffActions(handoff.need);
   const [left, right] = stageActions({ kind: "handoff", need: handoff.need });
-  // 새로 띄운 결제 화면의 까닭은 화면을 닫을 때까지 남고, 주소가 바뀌면 「화면이 바뀌었어요」 가 앞선다(payment-handoff 스펙 DECISION25)
-  const reopened = paymentReopened(handoff);
+  // 새로 띄운 결제 화면의 까닭은 화면을 닫을 때까지 남고, 주소가 바뀌면 「화면이 바뀌었어요」 가 앞서며, 닫았다 다시 열면 원래 한 줄이다
+  // (payment-handoff 스펙 DECISION25)
+  const reopened = paymentReopened(handoff) && !folded;
   const line = stageLine({
     need: handoff.need,
     siteName: handoffSiteName(handoff),
