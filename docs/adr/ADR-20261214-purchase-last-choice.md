@@ -5,7 +5,7 @@
 - **decision-type**: `architecture`
 - **areas**: `security, connector, browser`
 - **현재 규칙의 원본**: [구매 흐름](../features/connectors/purchase-flow/spec.md), [기본 비서의 공통 안전 경계](../features/connectors/shopping-order-by-model/spec.md#공통-안전-경계), [결제 넘기기](../features/connectors/payment-handoff/spec.md#구매와-예매에서-마지막-선택을-받은-경우)
-- [ADR-20261208 / purchase-approval-boundary](archive/ADR-20261208-purchase-approval-boundary.md) 전체를 대체한다. [ADR-20261213 / api-plugins-browser-playbooks](ADR-20261213-api-plugins-browser-playbooks.md)의 주문서 즉시 넘기기와 비서의 제출 금지도 이 결정이 대체한다. 사이트 요령과 공통 보호의 구분은 유지한다.
+- [ADR-20261208 / purchase-approval-boundary](archive/ADR-20261208-purchase-approval-boundary.md) 전체를 대체한다. [ADR-20261213 / api-plugins-browser-playbooks](ADR-20261213-api-plugins-browser-playbooks.md)의 로그인과 주문서 즉시 넘기기, 비서의 제출 금지도 이 결정이 대체한다. 사이트 요령과 공통 보호의 구분은 유지한다.
 
 ### 맥락
 
