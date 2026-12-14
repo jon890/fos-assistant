@@ -90,7 +90,6 @@ public enum BrowserToolText {
     PURCHASE_NOT_LOGGED_MESSAGE("purchase.not_logged.message"),
     PURCHASE_VERIFY_MESSAGE("purchase.verify.message"),
     PURCHASE_ACTION_MESSAGE("purchase.action.message"),
-    PURCHASE_CHOICE_MESSAGE("purchase.choice.message"),
     PURCHASE_DONE_MESSAGE("purchase.done.message"),
     PURCHASE_FAILED_MESSAGE("purchase.failed.message"),
     PURCHASE_SPLIT_NEXT("purchase.split.next"),
