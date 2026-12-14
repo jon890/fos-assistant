@@ -162,10 +162,11 @@ jobs:
       # 금융 producer 왕복 검사가 tossinvest 테스트 원본을 생성하고 금융 SDK를 bundle한다.
       - name: 금융 producer 왕복 fixture 의존성
         run: bun install --cwd connectors/tossinvest --frozen-lockfile
+      # --continue: 한 job 이 여러 모듈의 test 를 돌 때(core admin) 앞 모듈이 실패해도 뒤 모듈을 돌려 실패를 한 번에 보인다.
       - name: 백엔드 테스트
         if: matrix.suite == 'unit'
         working-directory: backend
-        run: ./gradlew ${{ matrix.tasks }}
+        run: ./gradlew --continue ${{ matrix.tasks }}
       # 링크 바꿔치기 경쟁(#359) 재현 테스트는 스레드 경쟁이라 결과가 확률적이고 시간이 든다. PR 마다 돌리지 않고
       # 정기 실행과 수동 실행에서만 짧게 돌려 핸들 경로가 유출 0 을 지키는지 본다. Linux 라 MOVE 와 EXCHANGE 모두 돈다.
       - name: 링크 경쟁 재현 테스트 (#359)
