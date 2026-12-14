@@ -1,0 +1,174 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import {
+  addEval,
+  loadScenarios,
+  newFailures,
+  parseScenario,
+  plist,
+  render,
+  touches,
+  type Cell,
+} from "./local-regress.ts";
+import {
+  missingFields,
+  missingMessage,
+  parseEnvFile,
+} from "./local-stack/config.ts";
+import { allowed, allowedCreate } from "./local-stack/docker-proxy.ts";
+import { withPluginLoadTimeout } from "./local-stack.ts";
+
+const item = (question: string, status: string, failures: string[] = []) => ({
+  bundle: "local-x",
+  question,
+  status,
+  reasonCode: null,
+  failures,
+  elapsedMs: 2_000,
+  conversationPublicId: null,
+  executionIds: [],
+  keep: false,
+  usage: {
+    executions: 2,
+    toolCalls: 1,
+    inputTokens: 100,
+    outputTokens: 20,
+    costMicros: null,
+    currency: null,
+    served: [
+      { provider: "openai-codex", model: "gpt-x", reasoningEffort: null },
+    ],
+    errorCodes: [],
+  },
+});
+
+test("사용자 파일의 빈 칸과 없는 칸 이름만 알리고 값은 안내에 넣지 않는다", () => {
+  const values = parseEnvFile(
+    "# 주석\nAUTH_GOOGLE_ID='secret-id'\nexport AUTH_GOOGLE_SECRET=\n",
+  );
+  assert.equal(values.get("AUTH_GOOGLE_ID"), "secret-id");
+  assert.deepEqual(missingFields(values), [
+    "AUTH_GOOGLE_SECRET",
+    "ASSISTANT_FIRST_ADMIN_EMAIL",
+  ]);
+  assert.equal(missingFields(null).length, 3);
+  const message = missingMessage("/tmp/local.env", missingFields(values));
+  assert.ok(message.includes("AUTH_GOOGLE_SECRET="));
+  assert.ok(!message.includes("secret-id"));
+});
+
+test("브라우저 중계는 컨테이너 경로와 로컬 브라우저 이미지 만들기만 넘긴다", () => {
+  assert.ok(allowed("POST", "/containers/create"));
+  assert.ok(allowed("DELETE", "/containers/abc123?force=1"));
+  assert.ok(!allowed("POST", "/containers/abc/exec"));
+  assert.ok(!allowed("GET", "/images/json"));
+  assert.ok(
+    allowedCreate(
+      JSON.stringify({ Image: "fos-local-browser:abc" }),
+      "fos-local-browser:",
+    ),
+  );
+  assert.ok(
+    !allowedCreate(JSON.stringify({ Image: "alpine" }), "fos-local-browser:"),
+  );
+  assert.ok(!allowedCreate("{", "fos-local-browser:"));
+});
+
+test("Hermes 설정에 plugin 적재 한도를 한 번만 더한다", () => {
+  const once = withPluginLoadTimeout(
+    "plugins:\n  enabled:\n    - dashboard-profile-api\n",
+  );
+  assert.ok(once.startsWith("plugins:\n  load_timeout_seconds: 120\n"));
+  assert.equal(withPluginLoadTimeout(once), once);
+});
+
+test("시나리오 파일은 반복 기본값이 3이고 로컬 묶음 id 는 local- 로 시작해야 한다", () => {
+  const scenario = parseScenario(
+    "a",
+    JSON.stringify({ bundle: { id: "local-a" }, paths: ["web/"] }),
+  );
+  assert.equal(scenario.repeat, 3);
+  assert.equal(scenario.bundleId, "local-a");
+  assert.throws(() =>
+    parseScenario("b", JSON.stringify({ bundle: { id: "b" } })),
+  );
+  assert.throws(() => parseScenario("c", JSON.stringify({})));
+  assert.equal(
+    parseScenario("d", JSON.stringify({ disabled: "아직" })).disabled,
+    "아직",
+  );
+});
+
+test("저장소의 시나리오 파일을 모두 읽을 수 있다", () => {
+  const scenarios = loadScenarios();
+  assert.ok(scenarios.length > 0);
+  for (const scenario of scenarios)
+    assert.ok(
+      scenario.bundleId !== null || scenario.disabled !== null,
+      scenario.name,
+    );
+});
+
+test("--changed 는 경로 앞머리나 시나리오 파일 자신이 바뀐 시나리오만 고른다", () => {
+  const scenario = parseScenario(
+    "chat",
+    JSON.stringify({ bundle: { id: "local-chat" }, paths: ["backend/chat/"] }),
+  );
+  assert.ok(touches(scenario, ["backend/chat/A.java"]));
+  assert.ok(touches(scenario, ["scripts/dev/scenarios/chat.json"]));
+  assert.ok(!touches(scenario, ["web/src/a.ts"]));
+});
+
+test("반복한 평가를 칸마다 더하고 직전에 모두 통과한 칸이 틀리면 새 실패로 맨 위에 보인다", () => {
+  const cells = new Map<string, Cell>();
+  addEval(cells, "chat", {
+    items: [item("q1", "PASSED"), item("q2", "SKIPPED")],
+  });
+  addEval(cells, "chat", { items: [item("q1", "FAILED", ["MISSING_DATE"])] });
+  const [cell] = [...cells.values()];
+  assert.equal(cells.size, 1);
+  assert.deepEqual(
+    [cell.runs, cell.passed, cell.executions, cell.inputTokens],
+    [2, 1, 4, 200],
+  );
+  assert.deepEqual(cell.models, ["openai-codex/gpt-x"]);
+  assert.deepEqual(cell.failures, ["MISSING_DATE"]);
+  const previous: Cell[] = [{ ...cell, runs: 3, passed: 3, failures: [] }];
+  const fresh = newFailures([cell], previous);
+  assert.equal(fresh.length, 1);
+  assert.deepEqual(newFailures([cell], null), []);
+  const text = render(
+    {
+      startedAt: "t",
+      commit: "0123456789abcdef",
+      cells: [cell],
+      skipped: [{ scenario: "login", reason: "아직" }],
+    },
+    fresh,
+  );
+  assert.ok(
+    text.indexOf("새로 실패한 칸 1개") < text.indexOf("칸마다 결과와 비용"),
+  );
+  assert.ok(
+    text.includes(
+      "| chat/q1 | 1/2 | MISSING_DATE | openai-codex/gpt-x | 4 | 2 | 200 | 40 | 4 |",
+    ),
+  );
+});
+
+test("밤 실행 예약은 저장소 자리에서 --nightly 로 돈다", () => {
+  const dir = mkdtempSync(join(tmpdir(), "regress-"));
+  const text = plist(
+    "/usr/bin/node",
+    "/repo/scripts/dev/local-regress.ts",
+    "/repo",
+    dir,
+  );
+  writeFileSync(join(dir, "x.plist"), text);
+  assert.ok(text.includes("<string>--nightly</string>"));
+  assert.ok(text.includes("<key>WorkingDirectory</key><string>/repo</string>"));
+});

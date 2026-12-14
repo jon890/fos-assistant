@@ -1,0 +1,8 @@
+{
+  "title": "대화 안 로그인 고리",
+  "repeat": 3,
+  "human": false,
+  "paths": ["backend/core/src/main/java/com/bifos/assistant/browser/login/", "browser-image/service/"],
+  "disabled": "가짜 로그인 사이트(성공, 비밀번호 틀림, 2차 인증, 로그인 뒤 다른 주소)는 로그인 흐름 고침 작업이 이 파일에 묶음과 함께 더한다",
+  "cells": ["로그인 성공", "비밀번호 틀림", "2차 인증에서 사람에게 넘기기", "로그인 뒤 다른 주소로 이동", "구매 주문서와 결제 직전에서 멈춤"]
+}
