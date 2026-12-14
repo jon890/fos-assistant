@@ -28,7 +28,7 @@ const REF_PATTERN = "^e[1-9][0-9]{0,3}$";
 /** 화면에서 사람에게 넘기는 동작과 조작 결과를 확인하는 방법이다. 설명과 안내 글이 함께 쓴다. */
 const SENSITIVE_ACTION =
   "사람이 연 대화에서 구매를 부탁받았는데 아직 구매를 맡긴 계획이나 탭이 없으면 구매 단추 앞에서 사람에게 넘기지 않는다. " +
-  "agent_delegate_steps 로 구매 계획 카드를 만들고 사용자가 ‘이대로 시작’을 누르면 주문 준비를 진행한다. " +
+  "구매를 맡기지 않은 기존 일을 고쳐 이어 가지 않는다. agent_delegate_steps 로 새 구매 계획 카드를 만들고 사용자가 ‘이대로 시작’을 누르면 주문 준비를 진행한다. " +
   "사람이 구매를 맡겼고 purchase_available 이 참이면 주문 준비에 browser_page_act 의 purchase 를 true 로 준다. " +
   "주문서의 결제 단추 앞에서는 화면을 다시 읽고 payment_handoff 에 tab 을 current 로 주어 넘긴다. 결제 단추는 누르지 않는다. " +
   "증권 주문 단추이거나 효과가 불분명하면 browser_page_act 의 마지막 단계에 두고 " +
@@ -365,6 +365,10 @@ export const texts: Readonly<Record<string, string>> = {
   // 구매 탭 허락
   "purchase.action.message":
     "사람이 구매를 맡겼을 때만 browser_page_act 에 purchase 를 true 로 주고 상품 선택부터 주문서 이동까지 진행한다. 로그인 화면은 browser_login_needed 로 저장한 로그인을 먼저 쓴다. 비밀번호와 인증번호를 직접 넣지 않는다. 이미 넘겼으면 멈춘다. 결제 확정 단추는 누르지 않고 payment_handoff 로 넘긴다.",
+  "purchase.not_granted.message":
+    "이 일에는 구매 맡김이 없어 조작하지 않았다. 사람에게 넘기지 않는다.",
+  "purchase.not_granted.next":
+    "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 사용자가 ‘이대로 시작’을 누르면 주문 준비를 진행한다.",
   "purchase.verify.message":
     "추가 인증이 필요하다. 조작하지 말고 payment_handoff 에 tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.",
   "purchase.checkout_page.message":
