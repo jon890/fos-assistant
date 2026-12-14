@@ -23,7 +23,7 @@ class DelegationOutputTest {
     void carriesPurchaseRefusalToParent() {
         clip.purchaseNotGranted(7L);
         assertThat(clip.withPurchaseResult(8L, "다른 답")).isEqualTo("다른 답");
-        assertThat(clip.withPurchaseResult(7L, "상품을 찾았다")).startsWith("purchase_not_granted").endsWith("상품을 찾았다");
+        assertThat(clip.withPurchaseResult(7L, "상품을 찾았다")).startsWith("이 일에는 구매 맡김이 없어 주문 준비를 하지 못했다.").endsWith("상품을 찾았다");
         assertThat(clip.withPurchaseResult(7L, "다음 답")).isEqualTo("다음 답");
     }
 

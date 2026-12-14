@@ -63,7 +63,7 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
         eventually(() -> answers().size() == 1 && delivered(work), "구매 거절을 담은 결과 답을 연다");
         assertThat(answers().getFirst().input())
             .contains("replaces 로 고쳐 맡기지 않는다", "agent_delegate_steps 로 새 구매 계획 카드를 만든다")
-            .contains("<external-data>\npurchase_not_granted: 이 일에는 구매 맡김이 없어 주문 준비를 하지 못했다.");
+            .contains("<external-data>\n이 일에는 구매 맡김이 없어 주문 준비를 하지 못했다.");
     }
 
 

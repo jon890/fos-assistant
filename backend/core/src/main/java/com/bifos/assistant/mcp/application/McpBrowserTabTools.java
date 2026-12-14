@@ -153,7 +153,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             String expected = "current".equals(requested) ? null : requested;
             ScreenRead screen = readPage(caller, expected, new LinkedHashMap<>(), false, null);
-            if (screen == null || purchase.stale(caller, screen, List.of())) {
+            if (screen == null || purchase.stale(caller, screen, List.of()) || !purchase.available(caller, screen)) {
                 return Optional.empty();
             }
             return Optional.of(screen.tabId());

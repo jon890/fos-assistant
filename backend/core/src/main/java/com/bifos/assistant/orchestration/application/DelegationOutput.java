@@ -36,7 +36,7 @@ public class DelegationOutput implements DelegationOutputClip {
     /** 모델이 거절 사유를 빠뜨려도 대화하는 비서가 볼 수 있도록 자르기 전에 결과 맨 앞에 붙인다. */
     public synchronized String withPurchaseResult(Long executionId, String output) {
         return missingPurchases.remove(executionId)
-            ? "purchase_not_granted: 이 일에는 구매 맡김이 없어 주문 준비를 하지 못했다.\n" + (output == null ? "" : output)
+            ? "이 일에는 구매 맡김이 없어 주문 준비를 하지 못했다.\n" + (output == null ? "" : output)
             : output;
     }
 
