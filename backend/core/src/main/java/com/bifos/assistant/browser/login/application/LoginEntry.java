@@ -121,6 +121,8 @@ final class LoginEntry {
     /** 작업 탭 확인이 마지막으로 거절된 로그인 화면의 열쇠와 그 때다. 같은 화면이면 잠시 작업 탭을 다시 열지 않는다. 거절이 없었으면 null 이다. */
     String refusedWork;
     Instant refusedWorkAt;
+    /** 작업 탭을 열어 확인한 횟수다. 한 요청의 앞뒤를 비교해 그 요청 안에서 이미 작업 탭을 봤는지 안다. */
+    int workChecks;
     /** {@link #shown} 을 읽은 탭이다. */
     String shownTab;
     /** 판단을 돌릴 실행이다. 그 로그인 넘기기를 낸 실행이고, 모르면 판단하지 않는다. */

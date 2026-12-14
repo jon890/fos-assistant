@@ -328,12 +328,16 @@ public class LoginApprovals {
     }
 
 
-    /** 누르거나 다시 넣은 뒤의 판정으로 단계를 정하고 바뀐 화면을 바로 판단한다. 카드 상태 읽기와 같은 규칙이다. */
+    /**
+     * 누르거나 다시 넣은 뒤의 판정으로 단계를 정하고 바뀐 화면을 바로 판단한다. 카드 상태 읽기와 같은 규칙이라, 판단이 끝을 보면 작업 탭에 로그인 화면이
+     * 남았는지 확인한 뒤에만 끝으로 돌려준다.
+     */
     private LoginCardState apply(LoginEntry entry, Judged judged) {
+        int checks = entry.workChecks;
         entry.progress = judged.progress();
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
         LoginCardState state = LoginCards.state(entry, judged.form(), logins.settle(entry, judged));
-        return entry.finished ? state : judging.card(entry, entry.working().tab(), state, true);
+        return entry.finished ? state : logins.judgedEnd(entry, judging.card(entry, entry.working().tab(), state, true), judged.form(), checks);
     }
 
 

@@ -137,6 +137,7 @@ public class BrowserLogins {
 
     /** 로그인 탭을 판정하고 판단으로 카드를 채운다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
     LoginCardState viewTab(LoginEntry entry, Long userId) {
+        int checks = entry.workChecks;
         if (entry.dialogOpen) {
             // 닫지 않은 확인 창이 떠 있으면 탭의 스크립트가 멈춰 화면을 읽지 못한다. 사람이 원격 화면에서 답을 고른다
             entry.step = LoginStep.UNKNOWN;
@@ -152,18 +153,24 @@ public class BrowserLogins {
         boolean offer = entry.provider == null && entry.progress.submitted().isEmpty() && judged.form() != null;
         state = judging.card(entry, entry.working().tab(), offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(),
             entry.methodMissing) : state, false);
-        return judgedEnd(entry, state, judged.form());
+        return judgedEnd(entry, state, judged.form(), checks);
     }
 
 
     /**
      * 판단과 끝 확인이 끝이라고 본 카드는 작업 탭에서 로그인 화면이 사라졌는지 확인한 뒤에만 끝으로 돌려준다(설계 「PR8 로그인 끝」). 로그인 탭이 로그인
      * 호스트를 떠난 것만으로 끝을 본 경우에도 실제 세션은 작업 탭이 확인한다. 확인하지 못하면 승인 기다림으로 두어 카드가 끝 안내를 보인 뒤 서버의 마침
-     * 확인에서 거절되는 모순을 만들지 않는다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     * 확인에서 거절되는 모순을 만들지 않는다. 값 넣기, 단추 누르기, 다시 요청도 같은 확인을 거친다. {@code checks} 는 요청을 시작할 때의
+     * {@link LoginEntry#workChecks} 다. 그 요청 안에서 작업 탭 확인이 이미 거절됐으면 사이트 화면의 지문이 바뀌었어도 다시 열지 않는다. 진행 기록의
+     * 잠금을 쥔 쪽이 부른다.
      */
-    private LoginCardState judgedEnd(LoginEntry entry, LoginCardState state, LoginForm form) {
+    LoginCardState judgedEnd(LoginEntry entry, LoginCardState state, LoginForm form, int checks) {
         if (state.step() != LoginStep.DONE || entry.finished || "reenter".equals(state.notice())) {
             return state;
+        }
+        if (entry.workChecks != checks) {
+            entry.step = LoginStep.SETTLED;
+            return LoginCards.state(entry, form);
         }
         return finishWithWork(entry, false) ? LoginCards.state(entry, null) : LoginCards.state(entry, form);
     }
@@ -316,6 +323,7 @@ public class BrowserLogins {
 
     /** 넣거나 누른 뒤의 판정으로 단계를 정하고, 끝났으면 저장한다. 끝나지 않았으면 바뀐 화면을 바로 판단한다. */
     LoginCardState applied(LoginEntry entry, Judged judged) {
+        int checks = entry.workChecks;
         entry.progress = judged.progress();
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
         entry.notice = judged.step() == LoginStep.WRONG ? "wrong" : null;
@@ -325,7 +333,7 @@ public class BrowserLogins {
         }
         entry.step = judged.step();
         LoginCardState state = LoginCards.state(entry, judged.form());
-        return entry.finished ? state : judgedEnd(entry, judging.card(entry, entry.working().tab(), state, true), judged.form());
+        return entry.finished ? state : judgedEnd(entry, judging.card(entry, entry.working().tab(), state, true), judged.form(), checks);
     }
 
 
@@ -563,6 +571,7 @@ public class BrowserLogins {
             entry.step = LoginStep.SETTLED;
             return false;
         }
+        entry.workChecks++;
         if (!driver.resumeWork(entry.userId, entry.tab)) {
             entry.refusedWork = screen;
             entry.refusedWorkAt = now;

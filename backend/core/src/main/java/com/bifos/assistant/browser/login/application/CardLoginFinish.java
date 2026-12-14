@@ -5,7 +5,6 @@ import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,7 +41,8 @@ public class CardLoginFinish {
             log.info("card login finish refused reason=following");
             throw BrowserLogins.busy();
         }
-        Instant refusedBefore = logins.entry(userId, key).map(found -> found.refusedWorkAt).orElse(null);
+        // 진행 기록이 없으면 아래 카드 읽기가 새로 만든다. 새 기록의 확인 횟수는 0 이다
+        int checksBefore = logins.entry(userId, key).map(found -> found.workChecks).orElse(0);
         if (stuckTab != null && origin != null) {
             try {
                 // 진행 기록이 없으면 만들고, 그사이 끝난 로그인은 여기서 끝으로 바뀐다
@@ -68,7 +68,7 @@ public class CardLoginFinish {
                 throw notDone(entry, "approval screen");
             }
             // 바로 앞 카드 읽기가 이 요청에서 작업 탭을 보고 거절했으면 다시 열지 않는다. 아니면 사람이 누른 마침이라 한 번 본다
-            boolean checkedNow = entry.refusedWorkAt != null && !entry.refusedWorkAt.equals(refusedBefore);
+            boolean checkedNow = entry.workChecks != checksBefore;
             if (entry.pendingApproval() && !logins.confirmApproval(entry, !checkedNow)) {
                 throw notDone(entry, entry.expiredBack ? "approval expired" : "work tab");
             }
