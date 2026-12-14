@@ -91,7 +91,7 @@ public class UserBrowserRevival {
      */
     public ReachableBrowser ensureUsable(Long userId, BrowserUse use) {
         boolean afterFailure = use == BrowserUse.AUTOMATION && failedByService(userId);
-        ReachableBrowser browser = match(use, browsers.ensureRunning(userId)).browser();
+        ReachableBrowser browser = match(userId, use, browsers.ensureRunning(userId)).browser();
         return afterFailure ? new ReachableBrowser(browser.endpoint(), true) : browser;
     }
 
@@ -109,7 +109,7 @@ public class UserBrowserRevival {
         ReachableBrowser unreachable = null;
         try {
             started = browsers.ensureRunning(userId);
-            Matched matched = match(BrowserUse.AUTOMATION, started);
+            Matched matched = match(userId, BrowserUse.AUTOMATION, started);
             if (matched.state() != ServiceState.CHROMIUM_DOWN && matched.state() != ServiceState.UNREACHABLE) {
                 return afterFailure ? new ReachableBrowser(matched.browser().endpoint(), true) : matched.browser();
             }
@@ -230,16 +230,14 @@ public class UserBrowserRevival {
      *
      * @return 쓸 브라우저와 준비 확인의 답. 서비스에 묻지 않았으면 답이 없다
      */
-    private Matched match(BrowserUse use, BrowserEndpoint started) {
+    private Matched match(Long userId, BrowserUse use, BrowserEndpoint started) {
         ReachableBrowser asIs = new ReachableBrowser(started, false);
         if (!service.uses(use)) {
             return new Matched(asIs, null);
         }
-        Optional<UserBrowser> row = repository.findById(started.browserId())
-            .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null);
+        Optional<UserBrowser> row = runningAt(started);
         if (row.isEmpty()) {
-            // 그사이 다른 전이가 줄을 바꿨다. 판정하지 않는다
-            return new Matched(asIs, null);
+            return afterConcurrentRestart(userId);
         }
         UserBrowser browser = row.get();
         String mismatch;
@@ -258,7 +256,8 @@ public class UserBrowserRevival {
             };
         }
         if (mismatch == null) {
-            return new Matched(asIs, state);
+            // 준비 응답을 기다리는 동안에도 다른 호출이 컨테이너를 교체할 수 있다.
+            return runningAt(started).isPresent() ? new Matched(asIs, state) : afterConcurrentRestart(userId);
         }
         log.info("user browser version mismatch id={} kind={}", browser.id(), mismatch);
         String deferral = deferReason(browser, use);
@@ -268,6 +267,18 @@ public class UserBrowserRevival {
             return new Matched(asIs, null);
         }
         return new Matched(restartForVersion(browser, use, started), null);
+    }
+
+
+    private Optional<UserBrowser> runningAt(BrowserEndpoint endpoint) {
+        return repository.findById(endpoint.browserId())
+            .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && endpoint.containerId().equals(browser.containerId()));
+    }
+
+
+    private Matched afterConcurrentRestart(Long userId) {
+        // 다른 호출이 아직 끄거나 켜는 중이면 기존 시작 절차에서 기다린다.
+        return new Matched(new ReachableBrowser(browsers.awaitEndpoint(userId), true), null);
     }
 
 
