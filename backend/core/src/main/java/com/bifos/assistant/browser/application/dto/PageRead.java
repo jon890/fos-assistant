@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application.dto;
 
+import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.shared.util.Sha256;
 import java.util.ArrayList;
@@ -55,12 +56,37 @@ public record PageRead(
 
     /** 모델에 줄 요소 목록이다. 링크의 목적지와 넓힌 누르기 종류를 뺀다. */
     public List<Map<String, Object>> modelElements() {
+        return modelElements(null, null);
+    }
+
+
+    /** 주문서 준비가 허용된 상품 문서의 주소는 이동을 대조할 때만 쓰고 모델에는 동작만 알린다. */
+    public List<Map<String, Object>> shoppingModelElements(String productUrl) {
+        return modelElements(productUrl, null);
+    }
+
+
+    /** 읽기만 하는 범위에서 넓힌 누르기로 받는 요소에도 free_click 을 붙인다. */
+    public List<Map<String, Object>> wideModelElements(Predicate<String> writeName) {
+        return modelElements(null, writeName);
+    }
+
+
+    private List<Map<String, Object>> modelElements(String productUrl, Predicate<String> wideWriteName) {
         return elements.stream().map(each -> {
-            if (!each.containsKey("effect") && !each.containsKey(HREF) && !each.containsKey(CLICK_KIND)) {
-                return each;
-            }
             Map<String, Object> copy = new LinkedHashMap<>(each);
-            copy.remove("effect");
+            if (wideWriteName != null && wideClick(each, wideWriteName)) {
+                copy.put("free_click", true);
+            }
+            if (copy.remove("effect") instanceof String effect && effect.startsWith("purchase-")) {
+                copy.remove("free_click");
+                String action = purchaseAction(productUrl, each, effect);
+                if (action == null) {
+                    copy.put("human_only", true);
+                } else {
+                    copy.put("purchase_action", action);
+                }
+            }
             copy.remove(HREF);
             copy.remove(CLICK_KIND);
             return Collections.unmodifiableMap(copy);
@@ -68,23 +94,15 @@ public record PageRead(
     }
 
 
-    /**
-     * 읽기만 하는 범위의 모델에 줄 요소 목록이다. {@link #modelElements()} 에 더해, 넓힌 누르기로 받는 요소({@link #wideClick})에도 {@code free_click} 을
-     * 붙여 모델이 {@code browser_page_click} 으로 누를 수 있다고 알게 한다.
-     *
-     * @param writeName 단추 이름이 쓰기 이름인가
-     */
-    public List<Map<String, Object>> wideModelElements(Predicate<String> writeName) {
-        return elements.stream().map(each -> {
-            Map<String, Object> copy = new LinkedHashMap<>(each);
-            if (wideClick(each, writeName)) {
-                copy.put("free_click", true);
-            }
-            copy.remove("effect");
-            copy.remove(HREF);
-            copy.remove(CLICK_KIND);
-            return Collections.unmodifiableMap(copy);
-        }).toList();
+    private String purchaseAction(String productUrl, Map<String, Object> row, String effect) {
+        if (paymentScreen || !BrowserEffects.readable(productUrl) || row.containsKey("human_only") || row.containsKey("disabled")) {
+            return null;
+        }
+        if (effect.startsWith("purchase-link:") && "link".equals(row.get("kind")) && row.get(HREF) instanceof String href && BrowserEffects.orderSheet(productUrl, href)) {
+            return "order_sheet";
+        }
+        return "button".equals(row.get("kind")) && (effect.startsWith("purchase-details:") || effect.startsWith("purchase-dialog:"))
+            ? "options" : null;
     }
 
 

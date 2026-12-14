@@ -1,6 +1,14 @@
 package com.bifos.assistant.mcp;
 
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
+import com.bifos.assistant.orchestration.application.Subtasks;
+import com.bifos.assistant.orchestration.application.dto.NewSubtask;
+import com.bifos.assistant.orchestration.domain.WorkPlan;
+import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.core.io.ClassPathResource;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -120,6 +128,18 @@ class McpBrowserTabToolsTest {
 
     @LocalServerPort
     int port;
+
+    @Autowired
+    Subtasks store;
+
+    @Autowired
+    DelegatedSubtaskRepository tasks;
+
+    @Autowired
+    WorkPlanStarts starts;
+
+    @Autowired
+    SubtaskExecutionRepository attempts;
 
     @Autowired
     AgentTokenService tokens;
@@ -804,6 +824,96 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @Test
+    @DisplayName("이대로 시작한 계획의 하위 작업은 옵션을 고르고 구매하기로 주문서를 연 뒤 결제 단추를 누르지 않고 같은 탭을 넘긴다")
+    void handsOffPlannedPurchase() throws Exception {
+        startPurchasePlan();
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"select","label":"색상","options":["크림","회색"],"effect":"option:test"},
+            {"ref":"e2","kind":"link","label":"구매하기","effect":"purchase-link:test","free_click":true,"href":"https://mail.example.com/checkout"}""");
+        readBeforeAction();
+        var select = act("e1", "select", null);
+        ((ObjectNode)select.path("steps").get(0)).put("option", "크림");
+        assertThat(text(call("browser_page_act", select))).contains("\"done\"");
+        cdp.pageRead = cdp.pageRead.replace("\"options\":", "\"selected\":\"크림\",\"options\":");
+        var product = json.readTree(text(call("browser_page_read", json.createObjectNode())));
+        var buy = product.path("elements").get(1);
+        assertThat(buy.has("human_only")).isFalse();
+        assertThat(buy.path("purchase_action").asString("")).isEqualTo("order_sheet");
+        assertThat(product.path("message").asString()).contains("browser_page_act", "payment_handoff", "ORDER_SHEET");
+        assertThat(text(call("browser_page_act", act("e2", "click", null)))).contains("\"done\"");
+        cdp.pageRead = page("https://mail.example.com/checkout", """
+            {"ref":"e3","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"}""")
+            .replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("payment_handoff_required");
+        assertThat(text(call("browser_page_act", act("e3", "click", null)))).contains("payment_handoff_required");
+        var handoff = json.createObjectNode().put("tab", "current").put("stage", "ORDER_SHEET");
+        assertThat(text(call("payment_handoff", handoff))).contains("사람에게 넘겼다");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
+            assertThat(open.tab()).isEqualTo("TAB1");
+        });
+        assertThat(service.acts).flatExtracting(sent -> sent.steps()).extracting(step -> step.action()).containsExactly("select", "goto");
+    }
+
+
+    @Test
+    @DisplayName("예약 실행에서 나온 계획은 시작 요청이 있어도 바로구매를 사람 몫으로 남기고 누르지 않는다")
+    void refusesUnattendedPlannedPurchase() throws Exception {
+        startPurchasePlan();
+        jdbc.update("UPDATE agent_execution SET unattended = true WHERE id = ?", run.id());
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"바로구매","effect":"purchase-dialog:test"}""");
+        var product = json.readTree(text(call("browser_page_read", json.createObjectNode())));
+        var buy = product.path("elements").get(0);
+        assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("purchase_page_changed");
+        assertThat(service.acts).isEmpty();
+        assertThat(buy.has("purchase_action")).isFalse();
+        assertThat(buy.path("human_only").asBoolean()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("계획을 시작해도 동작을 확인하지 못한 구매하기는 사람에게 넘기고 브라우저에 보내지 않는다")
+    void handsOffUnclearPlannedPurchase() throws Exception {
+        startPurchasePlan();
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"구매하기","human_only":true,"reason":"payment","effect":"blocked"}""");
+        var product = json.readTree(text(call("browser_page_read", json.createObjectNode())));
+        assertThat(product.path("elements").get(0).path("human_only").asBoolean()).isTrue();
+        assertThat(product.path("elements").get(0).has("purchase_action")).isFalse();
+        assertThat(text(call("browser_page_act", act("e1", "click", null).put("handoff_required", true)))).contains("handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> assertThat(open.need()).isEqualTo(HandoffNeed.HUMAN_STEP));
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    private void startPurchasePlan() {
+        turnOn(dad);
+        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", conversation.id());
+        var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "발목 밴드 주문서까지 준비해 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
+        var plan = WorkPlan.of(List.of(), List.of("크림 한 세트"), List.of(new WorkPlan.Step("주문서 준비")), true);
+        var task = store.locked(dad.id(), now -> store.insertRows(null, 0, dad.id(), conversation.id(), run.id(), null,
+            UUID.randomUUID().toString(), List.of(new NewSubtask("주문서 준비", run.agentId(), "주문서를 열고 넘긴다", List.of())),
+            "발목 밴드 구매", now, json.writeValueAsString(plan)).getFirst());
+        var start = starts.request(current(dad), conversation.id(), task.id(), task.plannedAt(), Map.of(), () -> {
+        }).orElseThrow();
+        // 로그인 확인 뒤의 대기와 실행 연결을 직접 진행해 비서 대역이 답을 끝내기 전에 도구를 호출한다.
+        root = task.correlationSessionId();
+        store.locked(dad.id(), now -> {
+            assertThat(tasks.queuePlan(task.id(), start.requestedAt(), now.minus(WorkPlan.TTL), now)).isOne();
+            assertThat(tasks.start(task.id(), now)).isOne();
+            var child = executions.save(AgentExecution.builder().userId(dad.id()).agentId(run.agentId()).conversationId(conversation.id())
+                .parentExecutionId(run.id()).rootExecutionId(run.id()).profileName(PROFILE).hermesSessionId(root)
+                .costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING).startedAt(now).build());
+            assertThat(tasks.attachExecution(task.id(), child.id(), now)).isOne();
+            assertThat(attempts.assign(child.id(), task.id())).isOne();
+            return null;
+        });
+    }
+
+
     @ParameterizedTest
     @ValueSource(strings = {"https://mail.example.com/inbox", "https://mail.example.com/checkout"})
     @DisplayName("옵션 창으로 표시된 구매 단추가 곧바로 주문서를 열면 같은 탭을 결제 넘기기로 보낸다")
@@ -819,7 +929,8 @@ class McpBrowserTabToolsTest {
                 {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"}]}}}""".formatted(destination);
             return FakeBrowserScreens.allDone(act);
         };
-        readBeforeAction();
+        var product = json.readTree(text(call("browser_page_read", json.createObjectNode())));
+        assertThat(product.path("elements").get(0).path("purchase_action").asString("")).isEqualTo("options");
 
         assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("handed_off");
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
@@ -1146,6 +1257,7 @@ class McpBrowserTabToolsTest {
     private void clean() {
         actions.deleteAll();
         jdbc.update("DELETE FROM user_browser");
+        jdbc.update("DELETE FROM delegated_subtask WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
         jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE_OF_CHAT);
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));

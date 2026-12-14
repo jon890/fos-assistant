@@ -202,12 +202,32 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         body.put("title", read.title());
         body.put("page_text", read.text());
         body.put("page_text_truncated", read.textTruncated());
-        // 읽기만 하는 범위에서는 넓힌 누르기로 받는 요소에도 누를 수 있다는 표시를 붙인다
         purchase.remember(caller, screen);
-        body.put("elements", root == null ? read.modelElements() : read.wideModelElements(WriteClickNames::write));
+        var elements = modelElements(caller, screen, root);
+        if (elements.stream().anyMatch(row -> row.containsKey("purchase_action"))) {
+            body.put("message", "사람이 주문서 준비를 맡겼다면 계획 카드로 시작한 하위 작업에서도 purchase_action 이 표시된 단추는 "
+                + "browser_page_act 로 누른다. options 는 옵션 열기, order_sheet 는 주문서 이동이다. 이 단계에 handoff_required 를 쓰지 않는다. "
+                + "누른 뒤 다시 읽고 주문서에 도착하면 결제 단추를 누르지 말고 payment_handoff 에 tab 은 current, stage 는 ORDER_SHEET 로 준다.");
+        }
+        body.put("elements", elements);
         body.put("elements_truncated", read.elementsTruncated());
         body.put("notice", resources.text(BrowserToolText.NOTICE_PAGE));
         return McpToolService.success(JSON.writeValueAsString(body));
+    }
+
+
+    /** 읽을 때는 허용된 동작만 표시한다. 누를 때는 탭과 문서, 요소와 사람의 요청을 다시 확인한다. */
+    private List<Map<String, Object>> modelElements(McpCaller caller, ScreenRead screen, BrowserScopeRoot root) {
+        PageRead read = screen.read();
+        if (root != null) {
+            return read.wideModelElements(WriteClickNames::write);
+        }
+        if (read.paymentScreen() || read.elements().stream().noneMatch(row -> row.get("effect") instanceof String effect && effect.startsWith("purchase-"))
+            || access.writeBlocked(caller) || !purchase.attended(caller) || actPlan.paymentHeld(caller).isPresent()
+            || purchase.restrictFreeClick(caller, screen.tabId(), screen.documentUrl())) {
+            return read.modelElements();
+        }
+        return read.shoppingModelElements(screen.documentUrl());
     }
 
 
