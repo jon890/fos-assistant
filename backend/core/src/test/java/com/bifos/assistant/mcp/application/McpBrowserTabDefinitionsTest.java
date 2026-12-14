@@ -39,6 +39,16 @@ class McpBrowserTabDefinitionsTest {
 
 
     @Test
+    @DisplayName("직접 구매를 부탁받아 아직 맡김이 없으면 단추를 넘기지 않고 계획 카드에서 사용자가 시작하도록 안내한다")
+    void explainsHowToStartPurchasePlan() {
+        var resources = new McpBrowserTabDefinitions();
+
+        assertThat(resources.text(BrowserToolText.NOTICE_PAGE))
+            .contains("구매를 부탁받았는데", "사람에게 넘기지 않는다", "agent_delegate_steps", "계획 카드", "사용자가 ‘이대로 시작’", "purchase_available");
+    }
+
+
+    @Test
     @DisplayName("결과 글의 자리가 enum 과 어긋나면 기동 때 거절한다")
     void refusesWrongSlots() throws Exception {
         JsonNode resource = resource();
