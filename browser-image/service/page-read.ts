@@ -126,13 +126,20 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       (domain) => normalized === domain || normalized.endsWith("." + domain),
     );
   };
+  // name="action"인 칸이 form.action을 가려도 브라우저가 해석한 실제 제출 주소를 읽는다.
+  const formAction = (form) =>
+    Object.getOwnPropertyDescriptor(
+      HTMLFormElement.prototype,
+      "action",
+    ).get.call(form);
   const financialSubmission = (el, label) => {
     const form = el.form || el.closest("form");
     const submit =
       form &&
       (["submit", "image"].includes(el.type) ||
         el.getAttribute("role") === "button");
-    const destination = form && (el.getAttribute("formaction") || form.action);
+    const destination =
+      form && (el.getAttribute("formaction") || formAction(form));
     const action =
       destination && URL.canParse(destination, el.ownerDocument.URL)
         ? new URL(destination, el.ownerDocument.URL)
@@ -352,7 +359,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       ),
   );
   const paymentSubmit = Array.from(
-    document.querySelectorAll(keySelector + ",a[href]"),
+    document.querySelectorAll(keySelector + ",a[href],a[onclick]"),
   ).some((el) => {
     if (!visible(el)) return false;
     const name = labelOf(el, kindOf(el)).replace(/\s/g, "");
@@ -362,7 +369,11 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       ) &&
       (paymentArea ||
         (el.form && el.type === "submit") ||
-        !el.hasAttribute("aria-expanded"))
+        (el.matches(keySelector) && !el.hasAttribute("aria-expanded")) ||
+        (el.tagName === "A" &&
+          (el.protocol === "javascript:" ||
+            el.getAttribute("href")?.trim() === "#" ||
+            el.hasAttribute("onclick"))))
     );
   });
   const paymentScreen =
@@ -376,10 +387,15 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
           ),
         ).some(visible)));
   const locked = paymentScreen || !readableAddress(location.href);
+  // 스크립트로 처리하는 양식에는 웹 목적지가 없다. 실제로 이동할 때에는 서비스가 다시 검사한다.
+  const protectedAction = (address) =>
+    /^https?:/i.test(address) && !readableAddress(address);
   const protectedTarget = (el, confirming = false) => {
     if (
       el.form &&
-      ((!confirming && !readableAddress(el.form.action)) ||
+      ((!confirming &&
+        (protectedAction(formAction(el.form)) ||
+          (el.hasAttribute("formaction") && protectedAction(el.formAction)))) ||
         protectedGroups.has(el.form))
     )
       return true;
@@ -397,7 +413,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       !form ||
       form.method !== "get" ||
       form.target ||
-      new URL(form.action).origin !== location.origin
+      new URL(formAction(form)).origin !== location.origin
     )
       return null;
     const fields = Array.from(form.elements).filter(
@@ -500,7 +516,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       el.id,
       el.href,
       form?.method,
-      form?.action,
+      form && formAction(form),
       form?.target,
       search?.name,
     ]);
@@ -553,8 +569,9 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       );
     if (el.disabled) row.disabled = true;
     if (el.readOnly) row.readonly = true;
-    // 링크의 목적지다. 서버가 막는 사이트인지 보고 모델에는 주지 않는다
-    if (kind === "link" && el.href) row.href = String(el.href);
+    // 스크립트 링크는 쓰기 전용 단추로 다룬다. 실행할 코드를 이동 주소로 보내지 않는다.
+    const scriptLink = kind === "link" && el.protocol === "javascript:";
+    if (kind === "link" && el.href && !scriptLink) row.href = String(el.href);
     const purchase = optionOpener
       ? "purchase-dialog"
       : reason === "payment"
@@ -592,7 +609,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     if (purchase !== "purchase-details" && freeOf(el, kind, row, optionOpener))
       row.free_click = true;
     const clickKind = clickKindOf(el, kind, row);
-    if (clickKind && !purchase) row.click_kind = clickKind;
+    if (clickKind && !purchase && !scriptLink) row.click_kind = clickKind;
     row.effect = effectOf(el, row, purchase);
     elements.push(row);
     nodes.push(el);
@@ -644,7 +661,9 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       (!paymentClick &&
         (row.human_only ||
           row.effect === "locked" ||
-          (command.effect !== undefined && command.effect !== row.effect))) ||
+          (command.effect !== undefined &&
+            command.effect !== "write" &&
+            command.effect !== row.effect))) ||
       row.disabled ||
       // 넓힌 범위(wide)의 누르기는 free_click 이 아니어도 넓힌 누르기 종류가 그대로면 누른다
       (command.free &&
@@ -675,7 +694,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       if (row.effect.startsWith("search:")) {
         const input = searchInput(el.form);
         if (!input || !input.value) return { ok: false };
-        const url = new URL(el.form.action);
+        const url = new URL(formAction(el.form));
         url.search = new URLSearchParams([
           [input.name, input.value],
         ]).toString();
@@ -711,7 +730,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       if (matched.length !== 1) return { ok: false, url: location.href };
       // 값이 같은 다른 선택지가 있어도 이름으로 찾은 그 선택지를 고른다
       el.selectedIndex = matched[0].index;
-      if (!command.effect) {
+      if (!command.effect || command.effect === "write") {
         el.dispatchEvent(new Event("input", { bubbles: true }));
         el.dispatchEvent(new Event("change", { bubbles: true }));
       }

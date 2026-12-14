@@ -1,7 +1,15 @@
 {
-  "naver-store": { "site": "naver-shopping", "optionsDialog": true, "label": "기존 스토어" },
-  "naver-delivery": { "site": "naver-shopping", "optionsDialog": true, "label": "N배송" },
-  "musinsa": { "site": "musinsa", "label": "무신사" },
+  "naver-store": {
+    "site": "naver-shopping",
+    "optionsDialog": true,
+    "label": "기존 스토어"
+  },
+  "naver-delivery": {
+    "site": "naver-shopping",
+    "optionsDialog": true,
+    "label": "N배송"
+  },
+  "musinsa": { "site": "musinsa", "label": "무신사", "evaluation": false },
   "coupang": { "site": "coupang", "label": "쿠팡" },
   "oliveyoung": { "site": "oliveyoung", "label": "올리브영" }
 }

@@ -6,6 +6,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -46,8 +47,15 @@ public final class BrowserEffects {
     }
 
 
-    public static boolean shopping(String effect) {
-        return effect.startsWith("purchase-") || effect.startsWith("option:") || effect.startsWith("quantity:");
+    /** 일반 양식에도 선택 칸과 수량이 있다. 같은 화면에 구매 동작이 있을 때만 상품 준비로 본다. */
+    public static boolean shopping(String effect, List<Map<String, Object>> elements) {
+        if (effect.startsWith("purchase-")) {
+            return true;
+        }
+        return (effect.startsWith("option:") || effect.startsWith("quantity:")) && elements.stream().anyMatch(row -> row.get("effect") instanceof String action && action.startsWith("purchase-")
+            || Boolean.TRUE.equals(row.get("human_only")) && "payment".equals(row.get("reason"))
+                && ("button".equals(row.get("kind")) || "link".equals(row.get("kind")))
+                && String.valueOf(row.get("label")).matches("구매하기|바로\\s*구매"));
     }
 
 
@@ -100,7 +108,7 @@ public final class BrowserEffects {
         if (!readable(source) || step.target().human() || step.allowHuman() || step.effect() == null) {
             return false;
         }
-        if ("approved".equals(step.effect())) {
+        if ("approved".equals(step.effect()) || "write".equals(step.effect())) {
             return !step.free() && !step.wide() && List.of(BrowserScreenLink.TYPE, BrowserScreenLink.SELECT, BrowserScreenLink.CLICK).contains(step.action());
         }
         String kind = step.effect().split(":", 2)[0];

@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks.EndReason;
 import com.bifos.assistant.connector.payment.config.PaymentHandoffProperties;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
+import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import java.time.Clock;
 import java.time.Instant;
@@ -18,7 +19,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 비서나 새 승인 카드를 기다리는 결제 묶음이 보고를 받지 못해도 남지 않게 닫는 일정이다(설계 「실패와 일관성」 의 시간 제한).
  *
  * <p>기다림 시각({@code payment_wait_since})이 {@code wait-limit} 보다 앞선 첫 줄만 골라 묶음 상태를 풀고 {@code phase} 를 조건으로 닫는다(rule-68).
- * 서버가 쥔 {@code CHECKING} 과 {@code RESUBMITTING} 은 건너뛴다. 그 둘은 기동 정리와 실행 줄 정리가 맡는다.
+ * 서버가 쥔 {@code CHECKING} 과 {@code RESUBMITTING} 은 건너뛴다. 그 둘은 기동 정리와 실행 줄 정리가 맡는다. 할 일로 내린 {@code DEFERRED} 는 할 일 닫힘을 놓쳤는지
+ * 본다({@link PaymentTodos#settleMissedClose}).
  */
 @Slf4j
 @Component
@@ -26,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PaymentWaitLimits {
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
+    private final PaymentTodos todos;
     private final PaymentHandoffProperties properties;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
@@ -43,7 +46,9 @@ public class PaymentWaitLimits {
         Instant before = now.minus(properties.waitLimit());
         for (Long rootId : actions.findPaymentRootsWaitingBefore(before)) {
             try {
-                new TransactionTemplate(transactionManager).executeWithoutResult(status -> closeOne(rootId, before, now));
+                if (Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> closeOne(rootId, before, now)))) {
+                    todos.wake(rootId);
+                }
             } catch (RuntimeException ex) {
                 log.warn("시간 제한이 지난 결제 묶음을 닫지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
             }
@@ -51,15 +56,16 @@ public class PaymentWaitLimits {
     }
 
 
-    private void closeOne(Long rootId, Instant before, Instant now) {
+    /** @return 할 일 닫힘을 놓친 묶음을 끝냈으면 참. 커밋 뒤 하위 작업을 깨운다 */
+    private boolean closeOne(Long rootId, Instant before, Instant now) {
         PaymentRoot locked = flows.lockWithUser(rootId).orElse(null);
         if (locked == null) {
-            return;
+            return false;
         }
         // 고른 뒤 잠그기 전에 다른 기다림으로 바뀌었으면 그 시각부터 다시 센다
         Instant since = locked.first().paymentWaitSince();
         if (since == null || !since.isBefore(before)) {
-            return;
+            return false;
         }
         PaymentFlow flow = locked.flow();
         switch (flow.phase()) {
@@ -72,14 +78,26 @@ public class PaymentWaitLimits {
                     close(locked, now);
                 }
             }
+            case DEFERRED -> {
+                // 할 일로 내린 묶음이다. 할 일 닫힘 사건을 놓쳤으면 끝내고, 할 일이 열려 있으면 다음 점검까지 미룬다
+                return todos.settleMissedClose(locked, now);
+            }
             default -> {
                 // CHECKING 과 RESUBMITTING 은 서버가 쥔 확인이다
             }
         }
+        return false;
     }
 
 
     private void close(PaymentRoot locked, Instant now) {
+        PaymentFlow flow = locked.flow();
+        if (flow.resumed() && flow.phase() != PaymentPhase.WRAPPING) {
+            // "지금 하기" 로 다시 시작한 묶음이다. 결과 모름 대신 할 일로 돌려 둔다(설계 「실패와 일관성」)
+            flows.redefer(locked, now);
+            log.info("시간 제한이 지나 다시 시작한 결제 묶음을 할 일로 돌려 둠 rootId={} phase={}", locked.first().id(), flow.phase());
+            return;
+        }
         flows.close(locked, false, now);
         log.info("시간 제한이 지나 결제 묶음을 결과 모름으로 닫음 rootId={} phase={}", locked.first().id(), locked.flow().phase());
     }

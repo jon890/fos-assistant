@@ -224,9 +224,13 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
 
     @Test
-    @DisplayName("인증 기다림이 수명 일정으로 끝나면 넘김 상태의 묶음도 결과 모름으로 닫힌다")
+    @DisplayName("한 번 연 인증 기다림이 수명 일정으로 끝나면 넘김 상태의 묶음도 결과 모름으로 닫힌다")
     void endStaleClosesHandedFlow() throws Exception {
         var waiting = authenticationHanded();
+        // 한 번도 열지 않은 인증은 할 일로 내린다(PaymentRemindersTest). 여기서는 열어 결제 중 화면을 본 뒤 넘김 상태로 돌아온 묶음이다
+        judgeAs(PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.HANDED);
 
         assertThat(resumes.endStale(now.plus(Duration.ofMinutes(31)))).isPositive();
 

@@ -1,3 +1,5 @@
+import type { CDPSession } from "playwright-core";
+import { paymentNavigation } from "./payment-navigation.ts";
 import { BrowserWindows, type PluginTab } from "./windows.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
@@ -39,6 +41,51 @@ function rules(body: Record<string, unknown>): SiteRules {
       (item) => isString(item.host) && isString(item.connectorId),
     ),
   };
+}
+
+// 선택 칸은 격리된 공간에서 change를 보내므로 클릭과 달리 브라우저의 이동까지 기다리지 않는다.
+// 제출을 시작했다면 그 프레임의 이동이 끝날 때까지 목적지 검사를 유지한다.
+async function withSelectionNavigation<T>(
+  session: CDPSession,
+  signal: AbortSignal,
+  select: () => Promise<T>,
+): Promise<T> {
+  await session.send("Page.enable");
+  const loaded = Promise.withResolvers<void>();
+  let frame: string | undefined;
+  const requested = (event: {
+    disposition: string;
+    reason: string;
+    frameId: string;
+    url: string;
+  }) => {
+    if (
+      event.disposition === "currentTab" &&
+      event.reason.startsWith("formSubmission") &&
+      /^https?:/i.test(event.url)
+    )
+      frame = event.frameId;
+  };
+  const stopped = (event: { frameId: string }) => {
+    if (event.frameId === frame) loaded.resolve();
+  };
+  session.on("Page.frameRequestedNavigation", requested);
+  session.on("Page.frameStoppedLoading", stopped);
+  session.on("Page.frameDetached", stopped);
+  const abort = () => loaded.resolve();
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    signal.throwIfAborted();
+    const result = await select();
+    if (frame) await loaded.promise;
+    return result;
+  } finally {
+    signal.removeEventListener("abort", abort);
+    session.off("Page.frameRequestedNavigation", requested);
+    session.off("Page.frameStoppedLoading", stopped);
+    session.off("Page.frameDetached", stopped);
+    await session.send("Page.disable").catch(() => {});
+  }
 }
 
 export class ScreenService {
@@ -304,22 +351,79 @@ export class ScreenService {
                 (step) => step.effect && step.effect !== "approved",
               )
             ) {
+              // runAct가 같은 문서의 결제 단추 하나를 확인한 뒤 click을 부를 때만 제출을 감시한다.
+              const confirmation =
+                act.steps.length === 1 &&
+                act.steps[0].effect === "payment-confirm"
+                  ? paymentNavigation(session, siteRules)
+                  : null;
+              let writing = false;
+              let openingOptions = false;
+              const click = driver.click;
+              driver.click = async (command, timeout) => {
+                if (confirmation)
+                  return confirmation.click(command, () =>
+                    click(command, timeout),
+                  );
+                // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
+                writing = command.effect === "write";
+                openingOptions =
+                  command.effect?.startsWith("purchase-dialog:") === true;
+                try {
+                  return await click(command, timeout);
+                } finally {
+                  writing = false;
+                  openingOptions = false;
+                }
+              };
+              const command = driver.command;
+              driver.command = async (operation) => {
+                if (operation.op !== "select" || operation.effect !== "write")
+                  return command(operation);
+                writing = true;
+                try {
+                  return await withSelectionNavigation(session, signal, () =>
+                    command(operation),
+                  );
+                } finally {
+                  writing = false;
+                }
+              };
               const guard = await fetchGuard(
                 session,
                 () => windows.closeOpened(id),
-                ({ url, body }) => {
-                  if (body !== undefined) return false;
-                  allowSite(url, siteRules);
-                  return (
-                    readableAddress(url) ||
-                    act.steps.some(
-                      (step) =>
-                        (step.effect?.startsWith("checkout:") ||
-                          step.effect?.startsWith("purchase-link:")) &&
-                        step.href === url,
-                    )
-                  );
-                },
+                confirmation?.allowed ??
+                  (({ url, body, method, top, redirectedRequestId }) => {
+                    allowSite(url, siteRules);
+                    if (method === "POST" || body !== undefined)
+                      return (
+                        writing && method === "POST" && readableAddress(url)
+                      );
+                    if (method !== "GET") return false;
+                    // 옵션 창 대신 주문서가 열려도 같은 출처의 최상위 주문서로 직접 가는 한 번만 받는다.
+                    if (openingOptions && top && !redirectedRequestId) {
+                      openingOptions = false;
+                      const sheet = new URL(url);
+                      if (
+                        sheet.protocol === "https:" &&
+                        sheet.origin === new URL(act.documentUrl).origin &&
+                        sheet.origin + sheet.pathname === url &&
+                        /^\/(?:order|order[-_]?sheet|checkout)\/?$/i.test(
+                          sheet.pathname,
+                        )
+                      )
+                        return true;
+                    }
+                    return (
+                      readableAddress(url) ||
+                      act.steps.some(
+                        (step) =>
+                          (step.effect?.startsWith("checkout:") ||
+                            step.effect?.startsWith("purchase-link:")) &&
+                          step.href === url,
+                      )
+                    );
+                  }),
               );
               guards.push(guard);
               signal.throwIfAborted();

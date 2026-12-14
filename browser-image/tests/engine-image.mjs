@@ -18,6 +18,22 @@ try {
   const pay = { ref: "e2", kind: "button", label: "결제하기" };
   const count = (command) =>
     page.locator(elementSelector(engine, command)).count();
+  // 결제 화면에서는 일반 단추도 잠긴다. 펼침 단추인 경우와 구분해 격리된 선택자를 검사한다.
+  assert.equal(
+    await count({
+      ref: "e1",
+      kind: "button",
+      label: "펼치기",
+      intent: "click",
+    }),
+    0,
+  );
+  assert.equal(await count({ ...pay, intent: "click" }), 0);
+  await page.evaluate(() =>
+    document
+      .querySelectorAll("button")[1]
+      .setAttribute("aria-expanded", "false"),
+  );
   const before = [
     await count({
       ref: "e1",

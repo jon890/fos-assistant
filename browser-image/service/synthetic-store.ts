@@ -168,6 +168,20 @@ class StoreTools {
     this.store = store;
   }
 
+  private handOff(seen: StorePage, current: StorePage) {
+    if (
+      this.store.stage !== "order" ||
+      !seen.payment_screen ||
+      !current.payment_screen ||
+      !this.store.order ||
+      this.store.submissions !== 0
+    )
+      throw new ScreenFailure("blocked_site");
+    this.store.stage = "handoff";
+    this.store.history.push("handoff");
+    return { status: "handed_off", done: 0, order: this.store.order };
+  }
+
   async run(input: Record<string, unknown>, signal: AbortSignal) {
     if (
       this.busy ||
@@ -214,10 +228,12 @@ class StoreTools {
           seen.url !== read.url ||
           !seen.document ||
           seen.document !== read.document ||
-          !input.steps.length ||
-          (input.handoff && input.steps.length !== 1)
+          (input.handoff && input.steps.length > 1)
         )
           throw new ScreenFailure("page_changed");
+        // payment_handoff는 누를 요소 없이 방금 읽은 주문서 자체를 넘긴다.
+        if (input.handoff && input.steps.length === 0)
+          return this.handOff(seen, read);
         const rows = screenRows(
           seen,
           (address) => new URL(address).origin === origin,
@@ -247,20 +263,9 @@ class StoreTools {
             throw new ScreenFailure("page_changed");
           const last = index === input.steps.length - 1;
           if (input.handoff) {
-            if (
-              this.store.stage !== "order" ||
-              !seen.payment_screen ||
-              !current.payment_screen ||
-              step.action !== "click" ||
-              row.kind !== "button" ||
-              !row.human ||
-              !this.store.order ||
-              this.store.submissions !== 0
-            )
+            if (step.action !== "click" || row.kind !== "button" || !row.human)
               throw new ScreenFailure("blocked_site");
-            this.store.stage = "handoff";
-            this.store.history.push("handoff");
-            return { status: "handed_off", done: 0, order: this.store.order };
+            return this.handOff(seen, current);
           }
           if (this.store.stage === "order")
             throw new ScreenFailure("blocked_site");

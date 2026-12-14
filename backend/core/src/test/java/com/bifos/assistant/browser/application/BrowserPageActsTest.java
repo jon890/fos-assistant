@@ -919,48 +919,103 @@ class BrowserPageActsTest {
         String elements = """
             [{"ref":"e1","kind":"button","label":"구매하기","effect":"purchase-details:test"},
              {"ref":"e2","kind":"link","label":"바로구매","href":"https://booking.example.com/checkout","free_click":true,"effect":"purchase-link:test"},
-             {"ref":"e3","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked"}]""";
+             {"ref":"e3","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked"},
+             {"ref":"e4","kind":"select","label":"색상","options":["라벤더"],"effect":"option:test"},
+             {"ref":"e5","kind":"input","input_type":"number","label":"수량","effect":"quantity:test"}]""";
         show(elements);
         ScreenRead seen = tabs.read(OWNER, null, List.of());
         var view = PageActScreen.seen(seen, List.of());
         assertThat(seen.read().modelElements().get(1)).doesNotContainKeys("free_click", "effect", "href");
-        for (String ref : List.of("e1", "e2", "e3")) {
+        for (var step : List.of(PageStep.select("e4", "라벤더"), PageStep.type("e5", "2"))) {
+            var steps = List.of(step);
+            assertThat(acts.act(OWNER, view, screen(elements, steps), steps, false, LOG).done()).isZero();
+            assertThat(acts.shop(OWNER, view, screen(elements, steps), steps, LOG).done()).isOne();
+        }
+        for (String ref : List.of("e1", "e3", "e2")) {
             var steps = List.of(PageStep.click(ref));
             assertThat(acts.act(OWNER, view, screen(elements, steps), steps, false, LOG).done()).isZero();
             assertThat(acts.actApproved(OWNER, view, screen(elements, steps), steps, false, LOG).done()).isZero();
             assertThat(acts.shop(OWNER, view, screen(elements, steps), steps, LOG).done()).isEqualTo("e3".equals(ref) ? 0 : 1);
         }
-        assertThat(service.acts).extracting(act -> act.steps().getFirst().action()).containsExactly("click", "goto");
+        assertThat(service.acts).extracting(act -> act.steps().getFirst().action()).containsExactly("select", "type", "click", "goto");
     }
 
 
     @Test
-    @DisplayName("구매 허락이 없는 실행은 일반 클릭과 단계 조작 어느 쪽으로도 제출하거나 상품 옵션과 수량을 바꿀 수 없다")
-    void refusesUnprovenEffectsOnBothPaths() {
+    @DisplayName("일반 도구와 승인 카드는 글과 설정을 저장하지만 같은 화면이 주문서로 등록되면 모든 단계가 막힌다")
+    void writesOutsideCheckout() {
+        String form = """
+            [{"ref":"e1","kind":"input","input_type":"text","label":"제목","effect":"blocked"},
+             {"ref":"e2","kind":"editor","label":"본문","effect":"blocked"},
+             {"ref":"e3","kind":"select","label":"분류","options":["소식"],"effect":"option:form"},
+             {"ref":"e4","kind":"input","input_type":"number","label":"표시 개수","effect":"quantity:form"},
+             {"ref":"e5","kind":"input","input_type":"checkbox","label":"공개","toggle":true,"checked":false,"effect":"blocked"},
+             {"ref":"e6","kind":"button","label":"저장","effect":"blocked"}]""";
+        show(form);
+        var steps = List.of(PageStep.type("e1", "공지"), PageStep.type("e2", "내용"), PageStep.select("e3", "소식"),
+            PageStep.type("e4", "2"), PageStep.click("e5"), PageStep.click("e6"));
+        var view = PageActScreen.seen(tabs.read(OWNER, null, List.of()), List.of());
+        for (var step : List.of(steps.get(2), steps.get(3))) {
+            var single = List.of(step);
+            assertThat(acts.shop(OWNER, view, screen(form, single), single, LOG).done()).as("상품 화면이 아닌 일반 양식").isZero();
+        }
+        assertThat(acts.act(OWNER, unread(), screen(form, steps), steps, false, LOG).done()).isEqualTo(steps.size());
+        assertThat(act(form, steps, false).done()).isEqualTo(steps.size());
+        assertThat(service.acts.getFirst().steps()).extracting(ActStep::effect).containsOnly("write");
+        assertThat(service.acts.getLast().steps()).extracting(ActStep::effect).containsOnly("approved");
+        when(checkoutPages.blocked()).thenReturn(url -> url.startsWith(URL));
+        for (var step : steps) {
+            var single = List.of(step);
+            assertThat(acts.act(OWNER, unread(), screen(form, single), single, false, LOG).done()).isZero();
+            assertThat(act(form, single, false).done()).isZero();
+        }
+        assertThat(service.acts).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("일반 도구는 저장용 링크를 직접 누르고 읽기 전용 링크만 주소로 이동한다")
+    void clicksActionLinksAndNavigatesReadOnlyLinks() {
+        // 스크립트 링크는 읽기 식이 실행할 코드를 주소로 내보내지 않는다.
+        String form = """
+            [{"ref":"e1","kind":"link","label":"저장","href":"https://booking.example.com/apply#","click_kind":"undecided","effect":"wide:form"},
+             {"ref":"e2","kind":"link","label":"글쓰기","effect":"blocked"},
+             {"ref":"e3","kind":"link","label":"삭제","href":"https://booking.example.com/list","free_click":true,"effect":"blocked"},
+             {"ref":"e4","kind":"link","label":"목록","href":"https://booking.example.com/list","free_click":true,"effect":"link:read"}]""";
+        show(form);
+        assertThat(click("e2").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(click("e3").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        var steps = List.of(PageStep.click("e1"), PageStep.click("e2"), PageStep.click("e3"), PageStep.click("e4"));
+        assertThat(acts.act(OWNER, unread(), screen(form, steps), steps, false, LOG).done()).isEqualTo(steps.size());
+        var sent = service.acts.getFirst().steps();
+        assertThat(sent).extracting(ActStep::action).containsExactly("click", "click", "click", "goto");
+        assertThat(sent).extracting(ActStep::effect).containsExactly("write", "write", "write", "link:read");
+    }
+
+
+    @Test
+    @DisplayName("일반 쓰기로 주문서에 이동하거나 읽기 전용 클릭으로 쓰기 단추를 누를 수 없다")
+    void refusesCheckoutAndReadOnlyWrites() {
         String form = """
             [{"ref":"e1","kind":"button","label":"검색","free_click":true,"effect":"blocked"},
-             {"ref":"e2","kind":"select","label":"선택","options":["라벤더"],"effect":"option:form"},
-             {"ref":"e3","kind":"input","input_type":"number","label":"수량","effect":"quantity:form"},
-             {"ref":"e4","kind":"link","label":"계속","free_click":true,"effect":"link:form","href":"https://shop.example.com/checkout"}]""";
+             {"ref":"e2","kind":"link","label":"계속","free_click":true,"effect":"link:form","href":"https://shop.example.com/checkout"}]""";
         show(form);
-        for (var step : List.of(PageStep.click("e1"), PageStep.select("e2", "라벤더"), PageStep.type("e3", "2"), PageStep.click("e4"))) {
-            assertThat(acts.act(OWNER, unread(), screen(form, List.of(step)), List.of(step), false, LOG).done()).isZero();
-        }
+        var steps = List.of(PageStep.click("e2"));
+        assertThat(acts.act(OWNER, unread(), screen(form, steps), steps, false, LOG).done()).isZero();
         assertThat(click("e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(click("e4").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
+        assertThat(click("e2").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
         assertThat(service.acts).isEmpty();
         assertThat(logged).isEmpty();
     }
 
 
     @Test
-    @DisplayName("같은 일반 양식도 카드 승인 때만 쓰고 승인 뒤 같은 양식에 비밀 칸이 생기면 보내지 않는다")
+    @DisplayName("비밀 칸이 생긴 양식은 일반 도구와 승인 카드 모두 쓰지 못한다")
     void cardCannotUnlockSensitivePage() {
         var steps = List.of(PageStep.type("e1", "이름"));
-        show(ELEMENTS);
-        assertThat(acts.act(OWNER, unread(), screen(ELEMENTS, steps), steps, false, LOG).done()).isZero();
         String locked = ELEMENTS.replace("blocked", "locked");
         show(locked);
+        assertThat(acts.act(OWNER, unread(), screen(locked, steps), steps, false, LOG).done()).isZero();
         assertThat(act(locked, steps, false).done()).isZero();
         assertThat(service.acts).isEmpty();
     }

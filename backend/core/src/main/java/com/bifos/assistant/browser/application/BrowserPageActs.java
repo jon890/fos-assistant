@@ -250,18 +250,20 @@ public class BrowserPageActs {
             return null;
         }
         if (authority == Authority.SHOPPING) {
-            if (!BrowserEffects.shopping(effect)) {
+            if (seen.read().paymentScreen() || !BrowserEffects.shopping(effect, seen.read().elements())) {
                 return null;
             }
-        } else if (effect.startsWith("purchase-") || authority != Authority.PREPARATION && row.get(PageRead.HREF) instanceof String href
-            && (checkout.test(href) || !BrowserEffects.readable(href))) {
+        } else if (effect.startsWith("purchase-") || authority == Authority.TOOL && BrowserEffects.shopping(effect, seen.read().elements())
+            || authority != Authority.PREPARATION && row.get(PageRead.HREF) instanceof String href
+                && (checkout.test(href) || !BrowserEffects.readable(href))) {
             return null;
         }
         if (authority == Authority.CARD) {
             effect = "approved";
-        }
-        if (authority == Authority.TOOL && (effect.startsWith("option:") || effect.startsWith("quantity:"))) {
-            return null;
+        } else if (authority == Authority.TOOL && !step.free() && !step.wide()
+            && !effect.startsWith("query:") && !effect.startsWith("search:") && !effect.startsWith("details:")) {
+            // 일반 쓰기는 사이트의 입력과 변경 처리를 실행한다. 읽기 전용 클릭과 구매 준비에는 주지 않는다.
+            effect = "write";
         }
         if (authority == Authority.PREPARATION && BrowserScreenLink.GOTO.equals(step.action()) && effect.startsWith("link:")) {
             effect = "checkout:" + effect.substring("link:".length());
@@ -292,7 +294,9 @@ public class BrowserPageActs {
                 out.add(prepared.get());
                 continue;
             }
-            if (approved.authority() != Authority.CARD && step.action() == PageStep.Action.CLICK && element.get().get(PageRead.HREF) instanceof String href) {
+            // 일반 쓰기에서는 링크 모양의 단추도 사이트의 클릭 처리를 실행한다. 읽기 링크만 주소 이동으로 바꾼다.
+            if (approved.authority() != Authority.CARD && step.action() == PageStep.Action.CLICK && element.get().get(PageRead.HREF) instanceof String href
+                && (approved.authority() != Authority.TOOL || element.get().get("effect") instanceof String effect && effect.startsWith("link:"))) {
                 if (BrowserTabControl.nonPublicAddress(href) || approved.authority() != Authority.SHOPPING && !BrowserEffects.readable(href)) {
                     return out;
                 }
@@ -541,7 +545,7 @@ public class BrowserPageActs {
     }
 
 
-    /** 카드 실행만 승인한 일반 양식을 쓸 수 있다. 도구 인자로 권한을 고르지 못한다. */
+    /** 일반 도구와 승인 카드, 구매 전용 실행을 구분한다. 도구 인자로 권한을 고르지 못한다. */
     private enum Authority {
         CARD,
         TOOL,

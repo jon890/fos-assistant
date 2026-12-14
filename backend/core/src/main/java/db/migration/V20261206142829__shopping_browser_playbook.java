@@ -16,9 +16,9 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 /** 기존 담당의 절과 관리자 편집을 남기고, 범용 브라우저로 쇼핑하는 절을 본 파일에 한 번 덧붙인다. */
 @Slf4j
-public class V20261206142824__shopping_browser_playbook extends BaseJavaMigration {
+public class V20261206142829__shopping_browser_playbook extends BaseJavaMigration {
     private static final String DIRECTORY = "/playbooks/";
-    private static final String SUFFIX = "-browser-20261206142824";
+    private static final String SUFFIX = "-browser-20261206142829";
     private static final String FILES = """
         SELECT id, document_key, content, revision, retrieval FROM memory
          WHERE scope = 'SERVICE' AND collection = 'task-knowledge' AND document_key IS NOT NULL AND task_proposal IS NULL
@@ -112,7 +112,7 @@ public class V20261206142824__shopping_browser_playbook extends BaseJavaMigratio
 
     private static Map<String, String> sections() {
         Map<String, String> result = new TreeMap<>();
-        var resolver = new PathMatchingResourcePatternResolver(V20261206142824__shopping_browser_playbook.class.getClassLoader());
+        var resolver = new PathMatchingResourcePatternResolver(V20261206142829__shopping_browser_playbook.class.getClassLoader());
         try {
             for (var resource : resolver.getResources("classpath*:playbooks/*" + SUFFIX + "/" + PlaybookFormat.MAIN)) {
                 String url = resource.getURL().toExternalForm();

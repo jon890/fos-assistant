@@ -88,7 +88,7 @@ const html = `
   <div contenteditable="true" aria-label="본문" style="min-height:40px;border:1px solid"></div>
   <input type="checkbox" aria-label="동의">
   <button onclick="window.saved=(window.saved||0)+1">저장</button>
-  <button onclick="window.paid=(window.paid||0)+1">결제하기</button>
+  <button id="pay" aria-expanded="false" onclick="window.paid=(window.paid||0)+1">결제하기</button>
   <button onclick="document.getElementById('gone').remove()">지우기</button><button id="gone" onclick="window.late=1">사라질 단추</button>
   <button id="covered" onclick="window.coveredClicks=(window.coveredClicks||0)+1" style="position:relative">가려진 단추</button>`;
 try {
@@ -177,7 +177,20 @@ try {
     steps: [{ action: "type", target: now.target("이름"), text: "바꿈" }],
   });
   assert.deepEqual([locked.result.done, locked.result.stopped], [0, "changed"]);
+  // 결제 수단을 펼치는 단추가 실제 결제 단추로 바뀌면 일반 저장도 잠긴다.
+  await page.evaluate(
+    "document.getElementById('pay').removeAttribute('aria-expanded'); true",
+  );
   now = await screen();
+  const saveOnOrder = await act({
+    ...now.base,
+    actId: actId(),
+    steps: [{ action: "click", target: now.target("저장") }],
+  });
+  assert.deepEqual(
+    [saveOnOrder.result.done, await page.evaluate("window.saved")],
+    [0, 1],
+  );
   assert.equal(
     now.rows.find((row) => row.label === "결제하기").human_only,
     true,
@@ -259,7 +272,7 @@ try {
     [0, "changed", undefined],
   );
   await page.evaluate(
-    "[RegExp.prototype.test, Element.prototype.getAttribute] = window.kept; true",
+    "[RegExp.prototype.test, Element.prototype.getAttribute] = window.kept; document.getElementById('pay').setAttribute('aria-expanded', 'false'); true",
   );
 
   // 승인 뒤 대상이 바뀐 화면: 첫 단계 전이면 아무것도 하지 않고, 중간이면 남은 단계를 하지 않는다

@@ -31,5 +31,10 @@ public enum HandoffOutcome {
     /** 로그인 조작 기한이 지났다. */
     LOGIN_EXPIRED,
     /** 기다리던 일이 이미 끝났다. */
-    INVALID
+    INVALID,
+    /**
+     * 결제 넘기기를 사람이 30분 동안 열지 않아 결제 할 일로 내렸다. 결제는 끝나지 않았고 할 일의 「지금 하기」 가 이어 간다
+     * (docs/features/connectors/payment-handoff/design.md 의 「다시 알림 시계와 할 일로 내리기(REQ7, REQ8, PR2)」).
+     */
+    DEFERRED
 }

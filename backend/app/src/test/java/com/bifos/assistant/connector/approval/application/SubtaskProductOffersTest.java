@@ -515,6 +515,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         var chosen = offers.list(user, conversationId()).getLast();
         assertThat(chosen.status()).isEqualTo("CHOSEN");
         assertThat(chosen.choice().path("by").stringValue()).isEqualTo("DELEGATED");
+        resumeChosenWork();
         var next = resumes.resume(user, owners.resolve(profile, session, session), null, false, chosen.offerId());
         assertThat(next).contains("browser_page_open", "payment_handoff", chosen.choice().path("url").stringValue());
         assertThat(approvalRows()).isZero();
@@ -745,10 +746,15 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
-    private void answerPreparation() {
+    private void resumeChosenWork() {
         // 고른 뒤 대기열에 들어간 작업을 시험 실행이 다시 맡는다.
         jdbc.update("update delegated_subtask set status = 'RUNNING' where id = ?", subtaskId);
         attachExecution(subtaskId, session);
+    }
+
+
+    private void answerPreparation() {
+        resumeChosenWork();
         doAnswer(invocation -> {
             offerArgs.set(invocation.getArgument(3));
             var asked = JSON.readTree((String)invocation.getArgument(3));

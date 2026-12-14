@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 다시 뜬 뒤 배포나 비정상 종료로 끊긴 결제 확인을 정리한다(설계 「실패와 일관성」 의 기동 정리 표, DECISION13). 결제 단추를 다시 누르지 않는다.
  *
  * <p>열기에서 시작한 판단은 넘긴 상태로 돌리고, 마침 단추 뒤의 확인과 정리, 내역 읽기, 다시 열기와 다시 누르기는 결과 모름으로 닫는다. 새 승인 카드를 기다리는 묶음은
- * 시간 제한 일정에 맡긴다.
+ * 시간 제한 일정에 맡긴다. 할 일로 내린 묶음은 할 일 닫힘을 놓쳤는지 본다.
  */
 @Slf4j
 @Component
@@ -27,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PaymentStartupSweep {
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
+    private final PaymentTodos todos;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
@@ -37,7 +38,9 @@ public class PaymentStartupSweep {
         Instant now = clock.instant();
         for (Long rootId : actions.findWaitingPaymentRoots()) {
             try {
-                new TransactionTemplate(transactionManager).executeWithoutResult(status -> sweepOne(rootId, now));
+                if (Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> sweepOne(rootId, now)))) {
+                    todos.wake(rootId);
+                }
             } catch (RuntimeException ex) {
                 log.warn("기동 때 남은 결제 묶음을 정리하지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());
             }
@@ -45,10 +48,11 @@ public class PaymentStartupSweep {
     }
 
 
-    private void sweepOne(Long rootId, Instant now) {
+    /** @return 할 일 닫힘을 놓친 묶음을 끝냈으면 참. 커밋 뒤 하위 작업을 깨운다 */
+    private boolean sweepOne(Long rootId, Instant now) {
         PaymentRoot locked = flows.lockWithUser(rootId).orElse(null);
         if (locked == null) {
-            return;
+            return false;
         }
         PaymentFlow flow = locked.flow();
         switch (flow.phase()) {
@@ -61,11 +65,30 @@ public class PaymentStartupSweep {
                     close(locked, now);
                 }
             }
-            case WRAPPING, LOOKUP, REOPENING, RESUBMITTING -> close(locked, now);
+            case LOOKUP, REOPENING -> {
+                if (flow.resumed()) {
+                    redefer(locked, now);
+                } else {
+                    close(locked, now);
+                }
+            }
+            case WRAPPING, RESUBMITTING -> close(locked, now);
+            case DEFERRED -> {
+                // 커밋과 할 일 닫힘 처리 사이에 서버가 내려갔으면 할 일은 닫혔는데 묶음이 남는다
+                return todos.settleMissedClose(locked, now);
+            }
             default -> {
                 // REAPPROVING 은 시간 제한 일정과 실행 줄 정리가 닫는다
             }
         }
+        return false;
+    }
+
+
+    /** "지금 하기" 로 다시 시작했다가 끊긴 묶음은 결과 모름 대신 할 일로 돌려 둔다(설계 「실패와 일관성」). */
+    private void redefer(PaymentRoot locked, Instant now) {
+        flows.redefer(locked, now);
+        log.info("기동 정리가 다시 시작한 결제 묶음을 할 일로 돌려 둠 rootId={} phase={}", locked.first().id(), locked.flow().phase());
     }
 
 

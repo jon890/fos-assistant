@@ -98,7 +98,7 @@ export interface ActDriver {
 
 function validEffect(step: ActStep, actual: unknown) {
   const effect = step.effect ?? "";
-  if (effect === "approved")
+  if (effect === "approved" || effect === "write")
     return (
       !step.free &&
       !step.wide &&

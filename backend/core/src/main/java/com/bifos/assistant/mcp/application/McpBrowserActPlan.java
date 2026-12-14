@@ -283,8 +283,19 @@ public class McpBrowserActPlan {
             return handOff(requests, caller, tabId, outcome.body().get("done"), true);
         }
         return outcome.refused() ? McpToolService.jsonFailure(outcome.body(), ToolFailureText.alternative(status,
-            resources.text(BrowserToolText.PURCHASE_REFUSED_NEXT)))
+            resources.text("purchase_split_handoff".equals(status) ? BrowserToolText.PURCHASE_SPLIT_NEXT : BrowserToolText.PURCHASE_REFUSED_NEXT)))
             : McpToolService.success(JSON.writeValueAsString(outcome.body()));
+    }
+
+
+    /** 옵션을 열려다 주문서에 닿으면 주문 요약을 추측하지 않고 같은 탭을 즉시 넘긴다. */
+    Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome) {
+        var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, PaymentHandoffs.Stage.ORDER_SHEET, null);
+        if (!opened.opened()) {
+            return paymentRequired();
+        }
+        return McpToolService.success(JSON.writeValueAsString(Map.of("status", "handed_off", "done", outcome.body().get("done"),
+            "message", opened.message())));
     }
 
 

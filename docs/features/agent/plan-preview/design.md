@@ -6,8 +6,6 @@ covers: `docs/features/agent/plan-preview/spec.md`
 
 계획 카드는 [큰 작업 카드 설계](../multi-task-card/design.md) 가 만든 일과 하위 작업 줄(`delegated_subtask`)을 그대로 쓴다. 계획은 아직 시작하지 않은 일이다. 비서가 `agent_delegate_steps` 를 계획만 보이기로 부르면 Control Plane 이 줄을 `PLANNED` 상태로 저장하고, 사람이 "이대로 시작" 을 누르면 같은 줄이 `WAITING` 이 되어 지금 차례 정하기로 들어간다. 그래서 시작한 뒤의 흐름(차례, 멈춤, 질문, 그만두기, 결과 답)은 바뀌지 않는다.
 
-2026-12-13 개정. [쇼핑 주문 설계](../../connectors/shopping-order-by-model/design.md#계획-시작과-사람-입력)는 답변 중 누른 시작 요청을 계획 버전에 묶어 보관한다. 답변이 끝나면 유효한 요청만 한 번 실행한다.
-
 ## 요구사항 연결
 
 | ID | 해결 방법 |

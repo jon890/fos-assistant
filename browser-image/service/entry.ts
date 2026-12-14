@@ -308,6 +308,12 @@ export async function runEntry(
 /** 그 창이 새로 여는 창을 닫는 감시를 켠다. 끄면 닫은 수를 준다. 실제는 BrowserWindows.closeOpened 다. */
 export type WatchOpened = () => Promise<() => Promise<number>>;
 
+export interface NavigationRequest extends DocumentRequest {
+  requestId: string;
+  redirectedRequestId?: string;
+  method: string;
+}
+
 const REDIRECTS = [301, 302, 303, 307, 308];
 
 /**
@@ -317,7 +323,7 @@ const REDIRECTS = [301, 302, 303, 307, 308];
 export async function fetchGuard(
   session: CDPSession,
   watch: WatchOpened,
-  allowed: (request: DocumentRequest) => boolean,
+  allowed: (request: NavigationRequest) => boolean,
 ): Promise<EntryGuard> {
   const { frameTree } = await session.send("Page.getFrameTree");
   const top = frameTree.frame.id;
@@ -336,7 +342,7 @@ export async function fetchGuard(
   const paused = (event: {
     requestId: string;
     frameId: string;
-    request: { url: string; postData?: string };
+    request: { url: string; method: string; postData?: string };
     responseStatusCode?: number;
     responseErrorReason?: string;
     redirectedRequestId?: string;
@@ -355,13 +361,15 @@ export async function fetchGuard(
       if (event.redirectedRequestId) flying.delete(event.redirectedRequestId);
       flying.delete(id);
       const isTop = event.frameId === top;
-      if (
-        !allowed({
-          url: event.request.url,
-          top: isTop,
-          body: event.request.postData,
-        })
-      ) {
+      const decision = allowed({
+        requestId: id,
+        redirectedRequestId: event.redirectedRequestId,
+        method: event.request.method,
+        url: event.request.url,
+        top: isTop,
+        body: event.request.postData,
+      });
+      if (!decision) {
         cut++;
         return answer("failRequest", id);
       }

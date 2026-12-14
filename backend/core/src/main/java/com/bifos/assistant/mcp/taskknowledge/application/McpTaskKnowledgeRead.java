@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.taskknowledge.application;
 
+import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -45,6 +46,7 @@ public class McpTaskKnowledgeRead {
     private final TaskKnowledgeTrail trail;
     private final BrowserToolSites details;
     private final PlaybookRoutes routes;
+    private final AgentConnectorBindings bindings;
 
 
     public Map<String, Object> definition() {
@@ -99,10 +101,21 @@ public class McpTaskKnowledgeRead {
         personal.stream().filter(item -> site.get().equals(TaskKnowledge.siteOf(item)))
             .filter(item -> key.isEmpty() || key.equals(TaskKnowledge.sectionOf(item)))
             .forEach(item -> items.add(personalItem(caller, item)));
-        playbooks.find(site.get()).map(PlaybookRoutes::ordinary).ifPresent(playbook -> items.add(playbook.playbook().common()
+        playbooks.find(site.get()).map(source -> ordinary(caller, source)).ifPresent(playbook -> items.add(playbook.playbook().common()
             ? commonItem(caller, playbook)
             : sharedItem(caller, playbook, key)));
         return items.isEmpty() ? sites(personal) : result(Map.of("items", items));
+    }
+
+
+    /** PR9에서 전용 담당을 거두면 이 분기도 지운다. 호출 인자가 아닌 원래 실행의 담당과 연결을 본다. */
+    private PlaybookSite ordinary(McpCaller caller, PlaybookSite source) {
+        String connector = source.playbook().connector();
+        Long agentId = caller.originExecution().agentId();
+        if (connector != null && agentId != null && bindings.dedicatedTo(caller.user().id(), agentId, connector)) {
+            return PlaybookRoutes.select(source, false);
+        }
+        return PlaybookRoutes.ordinary(source);
     }
 
 
