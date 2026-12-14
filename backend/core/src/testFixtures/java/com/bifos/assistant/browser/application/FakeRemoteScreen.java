@@ -21,6 +21,7 @@ public final class FakeRemoteScreen implements BrowserRemoteScreen {
     public boolean failConnect;
     public boolean rejectInput;
     public boolean skipAccept;
+    public boolean framePull;
     public Target connected;
 
 
@@ -38,7 +39,7 @@ public final class FakeRemoteScreen implements BrowserRemoteScreen {
                 sent.add(JSON.valueToTree(message));
                 if ("open".equals(message.get("type"))) {
                     if (!skipAccept) {
-                        emit(Map.of("type", "accepted"));
+                        emit(framePull ? Map.of("type", "accepted", "framePull", 1) : Map.of("type", "accepted"));
                     }
                     attach(1, "T1");
                 } else if ("input".equals(message.get("type")) && autoAck) {

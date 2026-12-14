@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
@@ -63,6 +64,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @RequiredArgsConstructor
 class ConnectorFinancialApproval {
+    private final PurchaseOrigins origins;
     private final ConnectorExecutionCurrent current;
     private final ConnectorExecutionGuard guard;
     private final ConnectorExecutionTicket tickets;
@@ -83,6 +85,22 @@ class ConnectorFinancialApproval {
     private final ConnectorWorkLogs workLogs;
     private final StoppedSubtaskActions stoppedSubtasks;
     private final HandoffOpenings openings;
+
+
+    Optional<ConnectorActionView> checkPurchaseOrigin(ConnectorAction action) {
+        if (stoppedSubtasks.stopped(action)) {
+            return new TransactionTemplate(transactionManager).execute(status -> {
+                users.findByIdForUpdate(action.userId()).orElseThrow(ConnectorActionDetails::notFound);
+                var locked = actions.findByPublicIdForUpdate(action.publicId()).orElseThrow(ConnectorActionDetails::notFound);
+                require(locked.status() == ActionStatus.PENDING && stoppedSubtasks.stopped(locked));
+                locked.refuse(ConnectorAction.TASK_STOPPED, clock.instant());
+                new ConnectorActionSignals(events, notifications, conversations).publishAfterCommit(List.of(actions.save(locked)));
+                return Optional.of(ConnectorActionDetails.view(locked, Optional.empty()));
+            });
+        }
+        require(origins.allows(action.userId(), action.originExecutionId(), action.conversationId()));
+        return Optional.empty();
+    }
 
 
     ConnectorActionView approve(CurrentUser user, UUID actionId) {

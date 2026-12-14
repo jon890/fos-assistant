@@ -156,7 +156,9 @@ async function run(
   try {
     const screen = operation !== "ready" && operation !== "startup.trim";
     const work =
-      operation === "evaluation.open" || operation === "evaluation.close"
+      operation === "evaluation.open" ||
+      operation === "evaluation.tool" ||
+      operation === "evaluation.close"
         ? options.evaluations!.run(
             operation,
             caller,

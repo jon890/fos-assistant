@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.orchestration.application.dto.ShellArgs;
@@ -102,6 +103,9 @@ public class EventToolGuard {
      */
     public ToolGuardAnswer decide(
         String profileName, String rootSessionId, String sessionId, String hermesTool, String toolCallId, ShellArgs args) {
+        if (RunSession.synthetic(rootSessionId) || RunSession.synthetic(sessionId)) {
+            return blocked(profileName, ToolFailureText.askUser("합성 평가에서는 격리된 화면 도구만 쓸 수 있습니다."), "합성 평가 세션");
+        }
         // 판단 실행은 실행 줄이 끝난 뒤에도 거절한다. 줄의 상태를 보는 아래 판정보다 먼저 본다
         if (judges.judgeSession(profileName, rootSessionId, sessionId)) {
             return blocked(profileName, JUDGE_MESSAGE, "로그인 판단 실행의 session 이다");

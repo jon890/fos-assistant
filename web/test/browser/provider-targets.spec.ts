@@ -14,7 +14,7 @@ import {
  *
  * - 로그인 탭이 연 팝업, `noopener` 팝업, `target=_blank` 링크, `rel="noopener noreferrer"` 링크의 `Target.targetCreated` 가 `openerId` 로
  *   로그인 탭을 가리키고, 다른 탭이 연 탭은 다른 탭을 가리킨다
- * - 스스로 곧 닫히는 팝업의 `Target.targetDestroyed` 가 1초 안에 온다(계정 세션으로 곧바로 돌아오는 팝업)
+ * - 스스로 닫히는 팝업은 같은 targetId 로 생성과 종료 사건이 차례로 온다. 1초 기준은 ProviderLoginsTest 에서 확인한다
  * - 같은 탭이 다른 등록 도메인을 302 로 거쳐 돌아오면 최상위 frame 의 `Network.requestWillBeSent`(문서)에 그 도메인 주소가 있고,
  *   끼워진 화면의 문서 요청은 최상위 frame 번호가 다르다
  */
@@ -25,7 +25,6 @@ type TargetEvent = {
   method: string;
   targetId: string;
   openerId?: string;
-  at: number;
 };
 
 async function serve(context: BrowserContext) {
@@ -84,7 +83,6 @@ test("로그인 탭이 연 팝업과 새 탭은 openerId 가 로그인 탭이고
       method: "created",
       targetId: targetInfo.targetId,
       openerId: targetInfo.openerId,
-      at: Date.now(),
     }),
   );
   await cdp.send("Target.setDiscoverTargets", { discover: true });
@@ -118,7 +116,7 @@ test("로그인 탭이 연 팝업과 새 탭은 openerId 가 로그인 탭이고
   await context.close();
 });
 
-test("스스로 곧 닫히는 팝업은 생긴 지 1초 안에 targetDestroyed 가 온다", async ({
+test("로그인 탭이 연 팝업이 스스로 닫히면 같은 targetId 로 targetCreated 뒤에 targetDestroyed 가 온다", async ({
   browser,
 }) => {
   const context = await browser.newContext();
@@ -133,11 +131,10 @@ test("스스로 곧 닫히는 팝업은 생긴 지 1초 안에 targetDestroyed �
       method: "created",
       targetId: targetInfo.targetId,
       openerId: targetInfo.openerId,
-      at: Date.now(),
     }),
   );
   cdp.on("Target.targetDestroyed", ({ targetId: id }) =>
-    events.push({ method: "destroyed", targetId: id, at: Date.now() }),
+    events.push({ method: "destroyed", targetId: id }),
   );
   await cdp.send("Target.setDiscoverTargets", { discover: true });
 
@@ -146,17 +143,15 @@ test("스스로 곧 닫히는 팝업은 생긴 지 1초 안에 targetDestroyed �
     `${SITE}/self-close`,
   );
   await expect
-    .poll(() => events.some((event) => event.method === "destroyed"))
-    .toBe(true);
-
-  const created = events.find(
-    (event) => event.method === "created" && event.openerId === loginId,
-  )!;
-  const destroyed = events.find(
-    (event) =>
-      event.method === "destroyed" && event.targetId === created.targetId,
-  )!;
-  expect(destroyed.at - created.at).toBeLessThan(1000);
+    .poll(() => {
+      const popup = events.find(
+        (event) => event.method === "created" && event.openerId === loginId,
+      );
+      return events
+        .filter((event) => event.targetId === popup?.targetId)
+        .map((event) => event.method);
+    })
+    .toEqual(["created", "destroyed"]);
   await cdp.detach();
   await context.close();
 });

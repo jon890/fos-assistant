@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
@@ -66,12 +67,10 @@ class ProductOfferIntakeService implements ProductOfferIntake {
         "연결이 준비되지 않아 상품 고르기 카드를 만들지 못했다. 사용자에게 외부 서비스 연결 화면에서 그 서비스의 연결 확인을 눌러 달라고 안내한다.");
     /** 담당이 고른 값을 쓸 수 없어 카드를 열어 둔 답이다. 카드를 띄운 답 뒤에 붙인다. */
     static final String PICK_UNUSABLE = "고른 값이 카드에 없어 사람이 고르게 카드를 열어 두었다.";
-    /** 그 판매처의 플러그인이 최종 결제 승인을 쓰지 못해 담당의 고르기를 버린 답이다. */
-    static final String PICK_FINAL_UNSUPPORTED = "이 판매처는 최종 결제 승인을 쓸 수 없어 사람이 고르게 카드를 열어 두었다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private final PurchaseOrigins origins;
     private final ProductOfferRepository offers;
     private final SubtaskExecutionRepository subtaskExecutions;
-    private final CheckoutDrafts drafts;
     private final ConversationRepository conversations;
     private final HermesConnectorClient hermes;
     private final TextCipher cipher;
@@ -114,6 +113,9 @@ class ProductOfferIntakeService implements ProductOfferIntake {
         if (origin.conversationId() == null) {
             return NO_CONVERSATION_MESSAGE.text();
         }
+        if (!origins.allows(origin.userId(), origin.id(), origin.conversationId())) {
+            return OFFER_UNAVAILABLE_MESSAGE.text();
+        }
         String key = ConnectorActionKey.of(call.profileName(), call.rootSessionId(), call.sessionId(), call.toolCallId()).value();
         var repeated = offers.findByDedupeKey(key);
         if (repeated.isPresent()) {
@@ -147,6 +149,9 @@ class ProductOfferIntakeService implements ProductOfferIntake {
             return tx.execute(status -> {
                 // 고르기도 대화 줄을 먼저 잠근다. 열린 카드의 빈 자리 잠금을 대화 줄보다 먼저 잡으면 생성이 겹칠 때 교착이 난다.
                 conversations.findByIdForMessageWrite(conversationId);
+                if (!origins.allows(origin.userId(), origin.id(), conversationId)) {
+                    return OFFER_UNAVAILABLE_MESSAGE.text();
+                }
                 var raced = offers.findByDedupeKey(key);
                 if (raced.isPresent()) {
                     return answerFor(raced.get(), pick);
@@ -176,18 +181,12 @@ class ProductOfferIntakeService implements ProductOfferIntake {
     }
 
 
-    /**
-     * 담당의 {@code pick} 을 같은 트랜잭션에서 카드에 적용한다(docs/features/connectors/purchase-flow/design.md 의 「담당이 고를 때」). 최종 결제 승인을 쓸
-     * 수 없는 카드면 담당이 고른 값이 사람의 판매처 승인으로 기록되지 않게 버리고 카드를 열어 둔다. 고른 값을 계산할 수 없어도 열어 둔다.
-     */
+    /** 선택값은 원문과 대조해 저장한다. 담당의 선택은 사람의 결제 승인이 아니다. */
     private String applyPick(ProductOffer offer, JsonNode snapshot, OfferPicks.Read pick, Instant now) {
         return switch (pick) {
             case OfferPicks.Absent absent -> OFFER_SHOWN_MESSAGE;
             case OfferPicks.Invalid invalid -> OFFER_SHOWN_MESSAGE + " " + PICK_UNUSABLE;
             case OfferPicks.Pick chosen -> {
-                if (!drafts.supports(offer)) {
-                    yield OFFER_SHOWN_MESSAGE + " " + PICK_FINAL_UNSUPPORTED;
-                }
                 String written = OfferPicks.choice(snapshot, chosen, now);
                 if (written == null) {
                     yield OFFER_SHOWN_MESSAGE + " " + PICK_UNUSABLE;
@@ -209,8 +208,8 @@ class ProductOfferIntakeService implements ProductOfferIntake {
 
 
     private static String picked(ProductOffer offer) {
-        return "[승인 대기] 오류가 아니다. 상품 고르기 카드 " + offer.publicId() + " 를 골랐다. 아직 주문서를 열지 않았고 결제는 사용자 화면의 최종 승인을 "
-            + "기다린다. approval_resume 의 offer 에 그 번호를 넣어 주문서 준비를 이어 간다.";
+        return "[승인 대기] 오류가 아니다. 상품 고르기 카드 " + offer.publicId() + " 를 골랐다. 아직 주문서를 열지 않았고 결제는 사람이 한다. "
+            + "approval_resume 의 offer 에 그 번호를 넣어 주문서 준비를 이어 간다.";
     }
 
 

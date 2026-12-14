@@ -85,7 +85,7 @@ public final class PaymentOrderMatch {
                 if (!sameProductLoose(line.product(), product) || quantity != null && quantityDiffers(line, quantity)) {
                     continue;
                 }
-                if (when == When.AFTER && named(line.product())) {
+                if (when == When.AFTER && named(line.product()) && line.source() == PaymentOrderReport.Source.ORDERS) {
                     return Result.FOUND;
                 }
                 ambiguous = true;

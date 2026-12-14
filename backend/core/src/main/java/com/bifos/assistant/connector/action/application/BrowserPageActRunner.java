@@ -87,7 +87,7 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
         PageActResult result;
         try {
             // 읽은 것이 없는 길이라 조작이 지금 화면을 한 번 읽는다. 지금 화면이 승인한 탭일 때만 한다
-            result = acts.act(user.id(), PageActScreen.unread(args.get("tab_id"), sites), args.get("screen"), steps.get(), stop, log(user, action));
+            result = acts.actApproved(user.id(), PageActScreen.unread(args.get("tab_id"), sites), args.get("screen"), steps.get(), stop, log(user, action));
         } catch (ApiException ex) {
             return BrowserTabRunners.held(ex);
         }

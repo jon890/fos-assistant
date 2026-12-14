@@ -400,6 +400,9 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         if (step.free()) {
             row.put("free", true);
         }
+        if (step.effect() != null) {
+            row.put("effect", step.effect());
+        }
         if (step.allowHuman()) {
             row.put("allowHuman", true);
         }

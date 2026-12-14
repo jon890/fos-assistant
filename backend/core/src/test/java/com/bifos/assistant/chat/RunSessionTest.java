@@ -2,12 +2,27 @@ package com.bifos.assistant.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.UUID;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /** 보낼 session 과 실행 줄에 적을 session 을 정하는 규칙을 고정한다. */
 class RunSessionTest {
+
+    @Test
+    @DisplayName("합성 문항을 위임하거나 압축해도 품질 실행과 격리 표시가 함께 남는다")
+    void syntheticMarkSurvivesDelegation() {
+        var run = UUID.randomUUID();
+        var normal = RunSession.newQualitySessionId(run);
+        var root = RunSession.syntheticSession(normal);
+        var child = RunSession.fresh().inQualityRunOf(root);
+        assertThat(RunSession.qualityRunOf(root)).isEqualTo(run);
+        assertThat(RunSession.synthetic(normal)).isFalse();
+        assertThat(RunSession.synthetic(child.correlationSessionId())).isTrue();
+        assertThat(RunSession.synthetic(RunSession.ofConversation("compressed", root).correlationSessionId())).isTrue();
+    }
+
 
     @Test
     @DisplayName("새 대화는 보낼 session과 적을 session이 같다")

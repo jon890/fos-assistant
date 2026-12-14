@@ -101,12 +101,18 @@ public class McpBrowserActPlan {
                 Map.of("status", PAYMENT_POPUP_REFUSED, "message", resources.text(BrowserToolText.PAYMENT_POPUP_REFUSED_MESSAGE)),
                 ToolFailureText.alternative(PAYMENT_POPUP_REFUSED, resources.text(BrowserToolText.PAYMENT_POPUP_REFUSED_NEXT))));
         }
-        PageActResult result = acts.act(caller.user().id(), view, read.screen(steps.stream().map(PageStep::ref).toList()), steps, false, actLog);
+        PageActResult result = acts.dismissPaymentPopup(caller.user().id(), view, steps.getFirst().ref(), actLog, caller.browserTabScope());
         String status = result.status().name().toLowerCase(Locale.ROOT);
         Map<String, Object> body = Map.of("status", status, "done", result.done(), "grant", "payment_popup", "message",
             resources.text(result.status() == PageActStatus.DONE ? BrowserToolText.PAYMENT_POPUP_DONE_MESSAGE : BrowserToolText.ACT_RESULT_MESSAGE));
         return Optional.of(result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
             : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.ACT_RESULT_NEXT))));
+    }
+
+
+    public static Map<String, Object> paymentRequired() {
+        return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "결제 화면은 직접 조작하지 않는다."),
+            ToolFailureText.alternative("payment_handoff_required", "payment_handoff 에 tab 을 current 로 주어 사용자에게 넘긴다."));
     }
 
 
@@ -277,8 +283,19 @@ public class McpBrowserActPlan {
             return handOff(requests, caller, tabId, outcome.body().get("done"), true);
         }
         return outcome.refused() ? McpToolService.jsonFailure(outcome.body(), ToolFailureText.alternative(status,
-            resources.text(BrowserToolText.PURCHASE_REFUSED_NEXT)))
+            resources.text("purchase_split_handoff".equals(status) ? BrowserToolText.PURCHASE_SPLIT_NEXT : BrowserToolText.PURCHASE_REFUSED_NEXT)))
             : McpToolService.success(JSON.writeValueAsString(outcome.body()));
+    }
+
+
+    /** 옵션을 열려다 주문서에 닿으면 주문 요약을 추측하지 않고 같은 탭을 즉시 넘긴다. */
+    Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome) {
+        var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, PaymentHandoffs.Stage.ORDER_SHEET, null);
+        if (!opened.opened()) {
+            return paymentRequired();
+        }
+        return McpToolService.success(JSON.writeValueAsString(Map.of("status", "handed_off", "done", outcome.body().get("done"),
+            "message", opened.message())));
     }
 
 

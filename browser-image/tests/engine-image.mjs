@@ -18,6 +18,22 @@ try {
   const pay = { ref: "e2", kind: "button", label: "결제하기" };
   const count = (command) =>
     page.locator(elementSelector(engine, command)).count();
+  // 결제 화면에서는 일반 단추도 잠긴다. 펼침 단추인 경우와 구분해 격리된 선택자를 검사한다.
+  assert.equal(
+    await count({
+      ref: "e1",
+      kind: "button",
+      label: "펼치기",
+      intent: "click",
+    }),
+    0,
+  );
+  assert.equal(await count({ ...pay, intent: "click" }), 0);
+  await page.evaluate(() =>
+    document
+      .querySelectorAll("button")[1]
+      .setAttribute("aria-expanded", "false"),
+  );
   const before = [
     await count({
       ref: "e1",
@@ -48,7 +64,7 @@ try {
       free: true,
     }),
   ];
-  assert.deepEqual(before, [1, 0, 1, 0, 0, 0]);
+  assert.deepEqual(before, [1, 0, 0, 0, 0, 0]);
   // 페이지 세계의 내장 함수를 판정이 지워지는 쪽으로 바꿔 끼운다. 엔진이 페이지 세계에서 돌면 결제 단추가 사람 몫이 아니게 된다
   await page.evaluate(() => {
     RegExp.prototype.test = () => false;
@@ -76,7 +92,7 @@ try {
         intent: "focus",
       }),
     ],
-    [0, 1, 0],
+    [0, 0, 0],
   );
   // 엔진이 돌려준 요소를 Playwright 가 실제 마우스 사건으로 누르고, 글자는 고른 뒤 넣는다
   await page

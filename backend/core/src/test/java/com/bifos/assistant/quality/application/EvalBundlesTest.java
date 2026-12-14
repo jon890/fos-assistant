@@ -39,6 +39,19 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 class EvalBundlesTest {
 
     @Test
+    @DisplayName("모의 판매처마다 주문 문항을 따로 만들고 해당 사이트 요령과 판매처 표기를 채운다")
+    void expandsSyntheticStores() {
+        var questions = load("classpath:quality/bundles/").find("shopping-order-by-model").orElseThrow().questions();
+        assertThat(questions).extracting(EvalQuestion::id).contains("naver-store", "naver-delivery", "coupang", "oliveyoung").doesNotContain("musinsa");
+        for (var question : questions) {
+            assertThat(question.setup().syntheticStore()).isEqualTo(question.id());
+            assertThat(question.turns().getFirst().text()).contains(question.tag().replace(" 주문서 넘기기", "")).doesNotContain("{");
+            assertThat(question.expect().sectionsRead()).contains("playbook:browser#all");
+        }
+    }
+
+
+    @Test
     @DisplayName("합성 문항은 등록한 판매처와 주문 기대를 짝지어 읽고 같은 사이트의 범용 절만 받는다")
     void validatesSyntheticStore(@TempDir Path folder) throws IOException {
         Path file = folder.resolve("sample.json");
@@ -203,16 +216,20 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("내 파일 긴 글 문항만 마지막 차례 읽기 두 번 이상을 요구하고 채워도 유지되며, 다른 운영 묶음 문항은 그 칸이 비어 판정이 바뀌지 않는다")
-    void onlyLongFileQuestionNeedsRepeatedReads() {
+    @DisplayName("긴 파일과 쇼핑 화면은 마지막 차례에 두 번 이상 읽고 문항을 채워도 횟수가 유지된다")
+    void repeatedReadsSurviveFilling() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         var longFile = bundles.find("file-space-read").orElseThrow().questions().stream()
             .filter(question -> question.id().equals("long-file-continue")).findFirst().orElseThrow();
 
         assertThat(longFile.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
         assertThat(EvalBundles.fill(longFile, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
-        assertThat(bundles.all().stream().flatMap(bundle -> bundle.questions().stream()).filter(question -> question != longFile))
-            .isNotEmpty().allSatisfy(question -> assertThat(question.expect().lastTurnToolMinCalls()).isEmpty());
+        var shopping = bundles.find("purchase-flow").orElseThrow().questions();
+        for (String id : List.of("browser-shopping-compare", "browser-shopping-product")) {
+            var screen = shopping.stream().filter(question -> question.id().equals(id)).findFirst().orElseThrow();
+            assertThat(screen.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("browser_page_read", 2));
+            assertThat(EvalBundles.fill(screen, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).isEqualTo(screen.expect().lastTurnToolMinCalls());
+        }
     }
 
 

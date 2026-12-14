@@ -19,11 +19,12 @@ import tools.jackson.databind.json.JsonMapper;
  * @param elements 요소마다 {@code ref}, {@code kind}, {@code label} 과, 사람만 할 요소면 {@code human_only}, {@code reason}
  * @param document 문서 지문. 주소와 그 문서가 열린 시각의 SHA-256 이다. 모델에 주지 않는다. 승인 지문은 {@link #screen(List)} 다
  * @param shotUnsafe 사진을 찍으면 안 되는 화면인가. 비밀번호 칸이 아닌 비밀 칸에 값이 있거나 비밀 칸을 검사하지 못한 화면이 끼워져 있다. 값은 담지 않는다
+ * @param paymentScreen 결제 제출 단추나 결제 수단과 인증 영역이 보여 사용자에게 넘겨야 하는 화면인가
  * @param image 화면 사진(JPEG)의 base64. 사진을 찍은 결과에만 있고 그때 글과 요소는 비어 있다
  */
 public record PageRead(
     PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
-    boolean elementsTruncated, String document, boolean shotUnsafe, String image) {
+    boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -46,13 +47,20 @@ public record PageRead(
     }
 
 
+    public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
+        boolean elementsTruncated, String document, boolean shotUnsafe, String image) {
+        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, shotUnsafe, image, false);
+    }
+
+
     /** 모델에 줄 요소 목록이다. 링크의 목적지와 넓힌 누르기 종류를 뺀다. */
     public List<Map<String, Object>> modelElements() {
         return elements.stream().map(each -> {
-            if (!each.containsKey(HREF) && !each.containsKey(CLICK_KIND)) {
+            if (!each.containsKey("effect") && !each.containsKey(HREF) && !each.containsKey(CLICK_KIND)) {
                 return each;
             }
             Map<String, Object> copy = new LinkedHashMap<>(each);
+            copy.remove("effect");
             copy.remove(HREF);
             copy.remove(CLICK_KIND);
             return Collections.unmodifiableMap(copy);
@@ -72,6 +80,7 @@ public record PageRead(
             if (wideClick(each, writeName)) {
                 copy.put("free_click", true);
             }
+            copy.remove("effect");
             copy.remove(HREF);
             copy.remove(CLICK_KIND);
             return Collections.unmodifiableMap(copy);
@@ -82,6 +91,14 @@ public record PageRead(
     /** 그 요소가 넓힌 누르기로 받는 요소인가. 넓힌 누르기 종류가 있고 이름이 쓰기 이름({@code writeName})이 아니어야 한다. */
     public static boolean wideClick(Map<String, Object> element, Predicate<String> writeName) {
         return element.containsKey(CLICK_KIND) && !writeName.test(String.valueOf(element.getOrDefault("label", "")));
+    }
+
+
+    /** 승인 조건과 일회 권한을 대조한 뒤에도 결제 확정류로 분류한 단추만 누른다. */
+    public boolean paymentConfirmation(String ref) {
+        return element(ref).filter(row -> "button".equals(row.get("kind")) && Boolean.TRUE.equals(row.get("human_only"))
+            && !Boolean.TRUE.equals(row.get("disabled")) && !Boolean.TRUE.equals(row.get("toggle"))
+            && List.of("payment", "financial_submit").contains(row.getOrDefault("reason", ""))).isPresent();
     }
 
 
