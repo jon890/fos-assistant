@@ -222,6 +222,27 @@ class BrowserLoginsWorkCheckTest {
 
 
     @Test
+    @DisplayName("휴대폰 승인으로 화면이 바뀌어 카드 단추 누르기를 건너뛴 뒤 판단과 끝 확인이 끝이라고 봐도 작업 탭에 로그인 화면이 남으면 끝으로 두지 않는다")
+    void skippedPressEndWaitsWhenWorkTabStillAsksLogin() {
+        when(driver.resumeWork(anyLong(), any())).thenReturn(false);
+        UUID key = UUID.randomUUID();
+        LoginEntry entry = adopted(key);
+        LoginScreenDigest.Element approve = new LoginScreenDigest.Element(2, "button", "button", "", "승인 요청");
+        LoginScreenDigest.Doc doc = new LoginScreenDigest.Doc(null, 1);
+        entry.actions.put("a1", new LoginEntry.Pick(approve, doc, false, List.of()));
+        when(elements.press(OWNER, entry.tab, doc, approve)).thenReturn(false);
+
+        LoginCardState state = approvals.action(OWNER, key, null, "a1");
+
+        verify(driver, times(1)).resumeWork(OWNER, entry.tab);
+        assertThat(state.step()).as("끝 안내를 보이지 않는다").isNotEqualTo(LoginStep.DONE);
+        assertThat(entry.finished).isFalse();
+        assertThat(entry.step).as("끝 안내 대신 승인 기다림이라 마침 확인이 작업 탭을 본다").isEqualTo(LoginStep.SETTLED);
+        assertThat(entry.pendingApproval()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("카드 읽기 한 번 안에서 작업 탭 확인이 거절되면 그 사이 화면 판단이 바뀌어도 작업 탭을 두 번 열지 않는다")
     void viewTabChecksWorkTabOncePerRequest() {
         when(driver.resumeWork(anyLong(), any())).thenReturn(false);
