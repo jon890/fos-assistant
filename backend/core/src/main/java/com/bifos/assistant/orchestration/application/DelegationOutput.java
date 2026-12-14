@@ -3,6 +3,7 @@ package com.bifos.assistant.orchestration.application;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.chat.nextturn.application.port.DelegationOutputClip;
 import com.bifos.assistant.shared.config.LiveProperties;
+import java.util.LinkedHashSet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +21,24 @@ public class DelegationOutput implements DelegationOutputClip {
     static final String TRUNCATED_NOTICE = "[답이 %d자를 넘어 뒷부분을 잘랐다]";
 
     private final LiveProperties<DelegationProperties> delegation;
+    private final LinkedHashSet<Long> missingPurchases = new LinkedHashSet<>();
+
+
+    /** 도구 호출과 답 저장은 다른 스레드에서 한다. 취소나 실패로 답을 쓰지 않은 실행도 무한히 남기지 않는다. */
+    public synchronized void purchaseNotGranted(Long executionId) {
+        missingPurchases.add(executionId);
+        if (missingPurchases.size() > 1024) {
+            missingPurchases.removeFirst();
+        }
+    }
+
+
+    /** 모델이 거절 사유를 빠뜨려도 대화하는 비서가 볼 수 있도록 자르기 전에 결과 맨 앞에 붙인다. */
+    public synchronized String withPurchaseResult(Long executionId, String output) {
+        return missingPurchases.remove(executionId)
+            ? "purchase_not_granted: 이 일에는 구매 맡김이 없어 주문 준비를 하지 못했다.\n" + (output == null ? "" : output)
+            : output;
+    }
 
 
     /**

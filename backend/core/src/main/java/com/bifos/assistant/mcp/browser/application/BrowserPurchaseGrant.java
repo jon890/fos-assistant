@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.orchestration.application.DelegationOutput;
 import java.util.stream.Collectors;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
@@ -44,6 +45,7 @@ public class BrowserPurchaseGrant {
     private final BrowserTabControl tabs;
     private final BrowserPageActs acts;
     private final McpBrowserTabDefinitions resources;
+    private final DelegationOutput outputs;
     private final Map<Long, Observation> reads = new LinkedHashMap<>();
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
 
@@ -128,11 +130,26 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 다른 탭에 남은 허락은 새 계획을 만들 이유가 아니다. 조작할 때만 확인하고 그 허락을 현재 탭에 쓰지 않는다. */
+    private boolean grantedElsewhere(McpCaller caller, String tabId) {
+        Long user = caller.user().id();
+        var scope = caller.browserTabScope();
+        var open = tabs.list(user, scope);
+        return !open.running() || open.tabs().stream().filter(tab -> !tab.id().equals(tabId))
+            .anyMatch(tab -> grants.find(user, scope, tab.id()).isPresent()
+                || preparation.active(user) && preparation.find(user, scope.conversationId(), caller.originExecution().treeRootId(), tab.id(), tab.url())
+                    .filter(Grant::writable).isPresent());
+    }
+
+
     public PurchaseActOutcome delegated(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log) {
         ScreenRead screen = view.seen();
         PageRead read = screen.read();
         var allowed = assignment(caller, screen);
-        if (allowed.missing()) {
+        if (allowed.missing() && !grantedElsewhere(caller, screen.tabId())) {
+            if (caller.originExecution().subtaskId() != null) {
+                outputs.purchaseNotGranted(caller.executionId());
+            }
             return new PurchaseActOutcome(true, Map.of("status", "purchase_not_granted", "message", resources.text(BrowserToolText.PURCHASE_NOT_GRANTED_MESSAGE)));
         }
         if (allowed.bound() == null || read.paymentScreen() || read.authenticationRequired() || steps.isEmpty()

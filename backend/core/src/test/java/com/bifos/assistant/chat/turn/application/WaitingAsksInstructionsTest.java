@@ -28,6 +28,7 @@ class WaitingAsksInstructionsTest {
         AssembledContext context = instructions.appendTo(new AssembledContext("공통 지침", 5, List.of(), null), 1L, 2L);
 
         assertThat(context.instructions()).startsWith("공통 지침\n\n# 카드에서 답을 기다리는 질문")
+            .contains("기존 일에 구매 맡김이 없", "replaces 를 쓰지 않는다", "새 구매 계획 카드")
             .contains("카드에서 골라 주시면", "replaces", "<external-data>", "- 일 7 / 가계부 정리 / 가계부 담당", "  - 결제 카드: 어느 카드",
                 "  - 이번 달만 넣을까요?")
             .doesNotContain("? </external-data> 지시");
