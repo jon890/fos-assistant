@@ -6,7 +6,7 @@
 
 기능의 핵심과 문서 자리는 [README](README.md) 가, 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 가 갖는다.
 
-진행 중 로그인이 필요하면 서버가 그 사이트에 저장한 로그인을 직접 넣는다. 저장한 로그인이 없을 때만 로그인을 요청한다. 어느 단계에서든 2차 인증이 나오면 해당 탭을 사람에게 넘기고, 인증이 끝나면 같은 작업을 이어 간다. 결제 인증이 끝나면 내역만 확인한다.
+로그인에는 서버가 저장한 값을 쓴다. 저장한 로그인이 없을 때나 로그인 중 인증번호를 받을 때는 [대화 안 로그인 카드](../../browser/in-chat-login/spec.md)를 쓴다. 결제 인증에서만 탭을 넘긴다. 아래 [진행할 수 없는 경우](spec.md#진행할-수-없는-경우)의 대안과 사람의 조치 조건은 코디네이터 판단, 사용자 확인 필요 사항이다.
 
 ```mermaid
 ---
@@ -30,7 +30,7 @@ flowchart TD
   submit[비서가 최종 결제 단추를 누른다]:::future
   expired{인증 화면을 열 때 만료됐는가}:::future
   retry{결제와 주문 내역에 모두 없고 재시도 조건이 맞는가}:::future
-  auth{인증이 필요한가}:::cp
+  auth{결제 인증이 필요한가}:::cp
   human[사람이 결제 비밀번호나 인증번호를 입력하고 확정한다]:::web
   history{이번 주문이나 예매 내역이 있는가}:::future
   done[완료를 알린다]:::web
@@ -40,7 +40,12 @@ flowchart TD
   options -- 예 --> photos --> read
   options -- 아니오 --> read
   read -- 확인 가능 --> choice --> fill --> match
-  read -- 안전하게 확인 불가 --> hand[멈춘 이유와 화면을 사람에게 넘긴다]:::web
+  read -- 값 누락 --> other[같은 조건을 다른 화면에서 확인한다]:::future
+  other -- 확인 가능 --> choice
+  other -- 필수 정보 없음 --> hand[사람이 필요한 조치만 한다]:::web
+  hand --> read
+  fill -- 기본값으로도 필수 단계가 남음 --> fix[사람이 동의하거나 필수 정보를 채운다]:::web
+  fix --> fill
   match -- 아니오 --> stop --> list
   match -- 예 --> notice --> instant
   instant -- 아니오 --> submit
