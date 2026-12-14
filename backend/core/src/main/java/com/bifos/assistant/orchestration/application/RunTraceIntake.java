@@ -37,7 +37,8 @@ import org.springframework.stereotype.Service;
  * 둘 다 짝지을 사건 줄이 없어서다.
  *
  * <p>오류 글은 받을 때 그 실행의 가림 범위로 가린다. 범위는 맡긴 실행의 사건 스트림({@code ChildRunEvents.detailScope})과 같다.
- * 원문은 로그에도 남기지 않는다(스펙 run-trace REQ6).
+ * 실패한 호출의 인자는 범위와 상관없이 비밀값, 식별자, 개인 식별 값 형식만 가린다({@link ToolDetailRedactor#redactFailedArguments}). 원문은 로그에도
+ * 남기지 않는다(스펙 run-trace REQ6). 실행에 붙인 실패는 가린 인자와 오류 요약을 WARN 한 줄로 남긴다.
  *
  * <p>호출 번호가 있는 기록은 실행을 찾기 전에 {@link PluginCallEnded} 사건으로도 낸다. 하위 에이전트 session 의 기록도 낸다. 화면 넘기기가
  * 그 플러그인의 다음 호출이 끝났는지 본다(docs/features/chat/mobile-default-chat/design.md 「플러그인 성공으로 닫기」).
@@ -106,7 +107,11 @@ public class RunTraceIntake {
         if (execution.isEmpty()) {
             return false;
         }
-        toolTraces.receive(execution.get().id(), record.toolCallId(), trace(execution.get(), record));
+        ToolTrace trace = trace(execution.get(), record);
+        if (record.failed()) {
+            logFailure(execution.get().id(), trace);
+        }
+        toolTraces.receive(execution.get().id(), record.toolCallId(), trace);
         return true;
     }
 
@@ -154,6 +159,20 @@ public class RunTraceIntake {
     }
 
 
+    /**
+     * 실패한 도구 호출 한 줄을 표준 출력 로그에 남긴다. 로그 수집기에서 실행 번호와 도구 이름으로 찾게 하려는 것이다. 인자와 오류는 가린 값만 쓴다.
+     */
+    private static void logFailure(Long executionId, ToolTrace trace) {
+        log.warn(
+            "도구 호출이 실패했다 executionId={} tool={} errorType={} arguments={} error={}",
+            executionId,
+            trace.toolName(),
+            trace.errorType(),
+            trace.failedArguments(),
+            trace.errorSummary());
+    }
+
+
     /** 듣는 쪽의 실패는 기록 옮기기를 막지 않는다. 예외 본문에 원격 글이 섞일 수 있어 종류만 남긴다. */
     private void announce(String profileName, ToolTraceRecord record) {
         try {
@@ -187,7 +206,12 @@ public class RunTraceIntake {
         String summary = ToolDetailRedactor.redactError(
             record.errorMessage(), record.toolName(), scope, afterConnector(execution, scope, record));
         return new ToolTrace(
-            record.toolName(), record.durationMs(), errorType(record.errorType()), summary, record.describedToolNames());
+            record.toolName(),
+            record.durationMs(),
+            errorType(record.errorType()),
+            summary,
+            record.describedToolNames(),
+            ToolDetailRedactor.redactFailedArguments(record.arguments(), record.toolName()));
     }
 
 

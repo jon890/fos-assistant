@@ -35,6 +35,12 @@ public final class ToolDetailRedactor {
     /** 실행 기록에 내용을 남기지 않는 도구({@link WithheldToolContent})의 오류 글을 가린 자리의 요약이다. */
     public static final String WITHHELD_ERROR_HIDDEN = "[기록하지 않는 도구의 오류 글 가림]";
 
+    /** 실행 기록에 내용을 남기지 않는 도구({@link WithheldToolContent})의 실패한 인자를 가린 자리의 글이다. */
+    public static final String WITHHELD_ARGUMENTS_HIDDEN = "[기록하지 않는 도구의 인자 가림]";
+
+    /** 실패한 도구 호출의 가린 인자 글자 상한이다. 원인을 보려면 {@link #DETAIL_LIMIT} 보다 길어야 해 따로 둔다. */
+    public static final int FAILED_ARGUMENTS_LIMIT = 2_000;
+
     /** 식별자를 번호표로 바꾸지 않고 남기라는 표식이다. 같은 객체인지로 견준다. */
     private static final Map<String, String> KEEP_IDENTIFIERS = new LinkedHashMap<>();
 
@@ -160,6 +166,32 @@ public final class ToolDetailRedactor {
             return "[긴 도구 내용 가림]";
         }
         return truncate(redactContent(message.strip(), new LinkedHashMap<>()), ERROR_LIMIT);
+    }
+
+
+    /**
+     * 실패한 도구 호출의 인자를 가린 뒤 {@link #FAILED_ARGUMENTS_LIMIT} 로 자른다. 성공한 호출에는 부르지 않는다.
+     *
+     * <p>원인을 실행 기록만으로 보려고 남긴다(docs/features/agent/run-trace/design.md 「실패한 호출의 인자」). 플러그인 도구와 플러그인 호출 뒤의
+     * 도구도 통째로 가리지 않고 같은 규칙을 건다. 비밀 이름의 칸, 토큰 모양, UUID 식별자를 가리고, 개인 식별 값 형식({@link PersonalDataPatterns})도
+     * 가린다. 실행 기록에 내용을 남기지 않는 도구({@link WithheldToolContent})는 인자에 로그인 값, 간편인증 본인 정보, 기억할 사실이 실려 원문 대신
+     * 까닭만 남긴다. 자르기 전에 가린다. 번호표는 이 글 하나 안에서만 매긴다.
+     *
+     * @param argsJson plugin 이 보낸 인자의 JSON 글. 없으면 null
+     * @param toolName 그 도구의 등록 이름. 모르면 null
+     * @return 가린 인자. 인자가 없으면 null
+     */
+    public static String redactFailedArguments(String argsJson, String toolName) {
+        if (argsJson == null || argsJson.isBlank()) {
+            return null;
+        }
+        if (WithheldToolContent.withholdsErrorText(toolName)) {
+            return WITHHELD_ARGUMENTS_HIDDEN;
+        }
+        if (argsJson.length() > INPUT_LIMIT) {
+            return "[긴 도구 내용 가림]";
+        }
+        return truncate(PersonalDataPatterns.mask(redactContent(argsJson, new LinkedHashMap<>())), FAILED_ARGUMENTS_LIMIT);
     }
 
 

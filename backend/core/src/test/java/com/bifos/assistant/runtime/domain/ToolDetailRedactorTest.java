@@ -408,4 +408,19 @@ class ToolDetailRedactorTest {
         assertThat(WithheldToolContent.withholdsErrorText("mcp__fos_assistant__agent_report")).isTrue();
         assertThat(WithheldToolContent.remembers("agent_report")).isTrue();
     }
+
+
+    @Test
+    @DisplayName("실패한 인자는 토큰 모양과 주민등록번호, 전화번호 형식을 가린 뒤 2000자에서 자르고, 인자가 없으면 null 이다")
+    void redactsFailedArgumentsWithPersonalDataAndLimit() {
+        String token = "sk-" + "c".repeat(40);
+        String args = "{\"query\":\"" + token + " 900101-1234568 010-1234-5678\",\"note\":\"" + "가".repeat(3_000) + "\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).hasSize(ToolDetailRedactor.FAILED_ARGUMENTS_LIMIT).endsWith("…")
+            .doesNotContain(token, "900101", "1234-5678");
+        assertThat(ToolDetailRedactor.redactFailedArguments(null, "terminal")).isNull();
+        assertThat(ToolDetailRedactor.redactFailedArguments(" ", "terminal")).isNull();
+    }
 }
