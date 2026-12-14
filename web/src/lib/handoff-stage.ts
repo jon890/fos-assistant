@@ -70,14 +70,16 @@ export function stageKind(need: HandoffNeed): string {
 
 /**
  * 얇은 줄에 보일 비서 글이다(스펙 REQ7). 비었으면 null 이다. 넘긴 화면의 주소가 바뀌었으면 「화면이 바뀌었어요」 글이 앞서도록
- * null 이다. 비서 글이 다 마쳤는지 알리는 글(REQ6)을 가리지 않게 한다.
+ * null 이다. 비서 글이 다 마쳤는지 알리는 글(REQ6)을 가리지 않게 한다. 결제 화면을 새로 띄웠으면 그 글이 앞서도록 null 이다
+ * (payment-handoff 스펙 DECISION25).
  */
 export function stageGuide(
   guide: string | null | undefined,
   changed: boolean,
+  reopened = false,
 ): string | null {
   const text = guide?.trim();
-  if (!text || changed) return null;
+  if (!text || changed || reopened) return null;
   return text;
 }
 
@@ -89,21 +91,39 @@ export function objectParticle(word: string): "를" | "을" {
 }
 
 /**
- * 얇은 줄의 한 줄이다. 넘긴 화면이 바뀌었으면 왼쪽 단추를 누르라고 알린다(스펙 REQ6, DECISION33). 아니면 정해 둔 글이다(REQ11).
+ * 만료된 결제 화면 대신 새로 띄운 넘기기에 서버가 `note` 로 적는 글이다. 서버의 `PaymentHandoffService.REOPENED_NOTE` 와 같다
+ * (docs/features/connectors/payment-handoff/design.md 의 「화면(PR3)」).
+ */
+export const PAYMENT_REOPENED_NOTE = "결제 화면이 만료돼 새로 띄웠어요";
+
+/** 결제 넘기기의 `note` 가 새로 띄웠다는 글이면 참이다. 다른 넘기기의 `note` 는 한 줄에 쓰지 않는다. */
+export function paymentReopened(handoff: Pick<Handoff, "need" | "note">) {
+  if (handoff.need !== "PAYMENT" && handoff.need !== "PAYMENT_AUTH")
+    return false;
+  return handoff.note?.trim() === PAYMENT_REOPENED_NOTE;
+}
+
+/**
+ * 얇은 줄의 한 줄이다. 넘긴 화면이 바뀌었으면 왼쪽 단추를 누르라고 알린다(스펙 REQ6, DECISION33). 결제 화면을 새로 띄웠으면 그
+ * 까닭이 정해 둔 글과 비서 글보다 앞선다(payment-handoff 스펙 DECISION25). 아니면 정해 둔 글이다(REQ11).
  */
 export function stageLine({
   need,
   siteName,
   changed,
   doneLabel,
+  reopened = false,
 }: {
   need: HandoffNeed;
   siteName: string | null;
   changed: boolean;
   doneLabel: string;
+  /** 만료된 결제 화면 대신 새로 띄운 넘기기다(`paymentReopened`) */
+  reopened?: boolean;
 }): string {
   if (changed)
     return `화면이 바뀌었어요. 다 마치셨으면 ${doneLabel}${objectParticle(doneLabel)} 눌러 주세요`;
+  if (reopened) return PAYMENT_REOPENED_NOTE;
   return stageText(need, siteName);
 }
 

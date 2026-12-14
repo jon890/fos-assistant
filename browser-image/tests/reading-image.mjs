@@ -87,13 +87,15 @@ try {
     frameId: frameTree.frame.id,
     worldName: "probe-reference",
   });
-  let legacy = process.env.PROBE_LEGACY.replace(
-    "__FINANCIAL_DOMAINS__",
-    JSON.stringify(financialDomains),
-  ).replace("__COMMAND__", "null");
-  for (const [name, value] of Object.entries(limits))
-    legacy = legacy.replace("__" + name + "__", String(value));
-  const expected = await page.evaluate(legacy, executionContextId);
+  // 호스트에서 만든 식과 이미지 안에서 사용하는 상한과 금융 도메인도 같아야 한다.
+  assert.ok(process.env.PROBE_REFERENCE.includes(JSON.stringify(limits)));
+  assert.ok(
+    process.env.PROBE_REFERENCE.includes(JSON.stringify(financialDomains)),
+  );
+  const expected = await page.evaluate(
+    process.env.PROBE_REFERENCE,
+    executionContextId,
+  );
   const read = await call("screen.read", rules);
   assert.equal(read.code, undefined);
   assert.equal(read.result.tabId, target.id);

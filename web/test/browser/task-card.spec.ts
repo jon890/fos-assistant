@@ -187,6 +187,26 @@ test("끝난 카드는 한 줄로 접혀 수에서 빠지고, 실패한 카드�
   ).toBeVisible();
 });
 
+test("결제를 나중에 하기로 내린 카드는 「나중에 하기로 했어요」 로 멈춘 채 남고 「맡긴 일 N건」 에서 빠진다", async ({
+  page,
+}) => {
+  /** payment-handoff 스펙 REQ8, DECISION18 의 멈춘 카드 글이 빠지거나 카드가 사라지면 깨진다. */
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `장보기 결제 ${Date.now()}`,
+  );
+  await routeTasks(page, conversationId, () => [card(executionId, "DEFERRED")]);
+  await page.goto(`/chat/${conversationId}`);
+
+  const inline = page.getByTestId("task-card");
+  await expect(inline.getByTestId("task-card-state")).toHaveText(
+    "나중에 하기로 했어요",
+  );
+  await expect(progressLine(page)).toHaveCount(0);
+  // 이어 가기는 결제 할 일의 「지금 하기」 가 맡는다. 카드에는 「⋯」 메뉴 하나만 있다.
+  await expect(inline.getByRole("button")).toHaveCount(1);
+});
+
 test("맡긴 일에 딸린 승인은 대화 안 카드에 그리고 「맡긴 일 N건」 에서 따로 세지 않는다", async ({
   page,
 }) => {
