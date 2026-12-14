@@ -135,8 +135,12 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         completed.beginExecution(clock.instant());
         completed.succeed("기존 주문 결과", null, clock.instant());
         actions.saveAndFlush(completed);
+        jdbc.update("update connector_connection set connector_id = 'naver-shopping' where id = ?", connectionId);
+        jdbc.update("update agent set profile_managed = true where id = ?", origin.agentId());
         long before = messageCount();
         retirement.sweep();
+        jdbc.update("update connector_connection set connector_id = 'naver-shopping' where id = ?", connectionId);
+        jdbc.update("update agent set profile_managed = true where id = ?", origin.agentId());
         retirement.sweep();
         var result = actions.findById(waiting.id()).orElseThrow();
         assertThat(result.status()).isEqualTo(ActionStatus.UNKNOWN);
@@ -207,6 +211,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         waiting.beginExecution(clock.instant());
         waiting.unknown(clock.instant());
         actions.saveAndFlush(waiting);
+        jdbc.update("update connector_connection set connector_id = 'naver-shopping' where id = ?", connectionId);
+        jdbc.update("update agent set profile_managed = true where id = ?", origin.agentId());
         retirement.sweep();
         var result = actions.findById(waiting.id()).orElseThrow();
         assertThat(result.status()).isEqualTo(ActionStatus.UNKNOWN);
