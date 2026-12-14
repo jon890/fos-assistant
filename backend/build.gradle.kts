@@ -247,6 +247,14 @@ subprojects {
      * 근거는 backend/docs/adr/ADR-20261007-test-context-base.md 의 「테스트 JVM 을 나눈다」 절이 갖는다.
      */
     val testForks = 2
+    // CI 가 app 테스트를 runner 여러 대에 나눌 때의 패키지 묶음이다(-PtestShard=<이름>). 묶음마다 JUnit 합이 비슷하게 골랐다.
+    // 2026-12-14 CI 측정(JVM 2개): connector 약 280초, admin 과 mcp 약 250초, chat 과 architecture 약 250초, 나머지 약 230초.
+    // 새 패키지는 rest 에 든다. 한 묶음이 다른 묶음보다 크게 길어지면 여기를 고친다.
+    val testShardPackages = mapOf(
+        "connector" to listOf("connector"),
+        "admin" to listOf("admin", "mcp"),
+        "chat" to listOf("chat", "architecture"),
+    )
     val sourceSets = extensions.getByType(SourceSetContainer::class.java)
 
     tasks.named<Test>("test") {
@@ -300,6 +308,19 @@ subprojects {
         // 테스트가 backend 밖의 파일(hermes/, test/, connectors/ 의 원본)을 입력으로 선언하지 않고 읽는다.
         // 빌드 캐시에서 결과를 가져오면 그 파일만 바뀐 PR 이 테스트를 돌리지 않고 통과하므로 테스트는 캐시하지 않는다.
         outputs.doNotCacheIf("backend 밖의 파일을 선언하지 않고 읽는다") { true }
+        // -PtestShard=<k>/<n> 이면 테스트 클래스를 n 묶음으로 나눠 k 번째만 돈다. CI 가 runner 여러 대에 나눠 돌릴 때 쓴다.
+        // 테스트가 CPU 를 다 써서 한 runner 안에서 JVM 을 늘려도 빨라지지 않았다(2026-12-14, JVM 4개에서 클래스 시간 합이 두 배).
+        // 묶음은 바깥 클래스 이름의 hash 로 정한다. 중첩 클래스는 바깥 클래스와 같은 묶음에 든다.
+        // -PtestShard=<이름> 이면 testShardPackages 의 패키지 묶음만 돌고, rest 는 어느 묶음에도 들지 않은 나머지를 돈다.
+        // hash 로 나누면 무거운 클래스가 한 묶음에 몰렸고 구조 규칙 테스트가 묶음마다 운영 클래스 전체를 다시 읽었다.
+        providers.gradleProperty("testShard").orNull?.let { shard ->
+            val inShard = testShardFilter(shard, testShardPackages)
+            exclude { element ->
+                !element.isDirectory &&
+                    element.name.endsWith(".class") &&
+                    !inShard(element.path.substringBefore('$').removeSuffix(".class"))
+            }
+        }
     }
 
     fun registerTaggedTest(name: String, descriptionText: String, tag: String, configure: Test.() -> Unit = {}) {
@@ -743,4 +764,23 @@ tasks.register("qualityCheck") {
     dependsOn(subprojects.flatMap { sub ->
         names.mapNotNull { name -> sub.tasks.findByName(name)?.path }
     })
+}
+
+
+/**
+ * -PtestShard 값으로 테스트 클래스 경로(com/bifos/assistant/... 에서 .class 를 뺀 것)를 고른다.
+ * <k>/<n> 은 hash 로 n 묶음 가운데 k 번째, 이름은 packages 의 그 묶음, rest 는 어느 묶음에도 들지 않은 나머지다.
+ */
+fun testShardFilter(shard: String, packages: Map<String, List<String>>): (String) -> Boolean {
+    if ('/' in shard) {
+        val (index, count) = shard.split("/").map(String::toInt)
+        require(count >= 1 && index in 1..count) { "testShard 는 <k>/<n> 이고 1 <= k <= n 이다: $shard" }
+        return { name -> Math.floorMod(name.hashCode(), count) == index - 1 }
+    }
+    require(shard == "rest" || shard in packages) { "testShard 는 ${packages.keys} 나 rest 다: $shard" }
+    fun inGroup(group: String, name: String) = packages.getValue(group).any { name.startsWith("com/bifos/assistant/$it/") }
+    if (shard == "rest") {
+        return { name -> packages.keys.none { inGroup(it, name) } }
+    }
+    return { name -> inGroup(shard, name) }
 }
