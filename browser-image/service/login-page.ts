@@ -204,7 +204,7 @@ export class LoginPage {
           throw new ScreenFailure("blocked_site");
       } else {
         try {
-          const host = allowed(url, r);
+          const host = allowed(url, r, docs[0]?.document.url);
           if (!parent) check(host === r.host);
         } catch (e) {
           if (parent) return;

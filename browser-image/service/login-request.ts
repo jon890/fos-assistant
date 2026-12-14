@@ -63,7 +63,7 @@ const picked = (p: Picked) =>
   /^[a-f0-9-]{36}$/.test(p.identity);
 const sameSite = (host: string, site: string) =>
   host === site || host.endsWith("." + site);
-export function allowed(url: string, r: LoginRequest) {
+export function allowed(url: string, r: LoginRequest, topUrl = url) {
   const host = allowSite(url, { ownedSites: [] });
   const parsed = new URL(url);
   if (
@@ -71,7 +71,8 @@ export function allowed(url: string, r: LoginRequest) {
     parsed.username ||
     parsed.password ||
     !sameSite(host, r.site) ||
-    ((r.purpose === "auth" || r.authRefs !== undefined) && host !== r.host)
+    ((r.purpose === "auth" || r.authRefs !== undefined) &&
+      (host !== r.host || parsed.origin !== new URL(topUrl).origin))
   )
     throw new ScreenFailure("blocked_site");
   return host;
@@ -168,7 +169,7 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
         Number.isFinite(doc.timeOrigin) &&
         doc.timeOrigin > 0,
     );
-    const host = allowed(doc.url, r);
+    const host = allowed(doc.url, r, r.documents[0].url);
     requireLogin(ids.size || host === r.host);
     ids.add(doc.id);
   }

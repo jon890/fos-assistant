@@ -21,14 +21,16 @@ import { pageExpression } from "../service/page-read.ts";
 
 const key = randomBytes(32);
 const secret = "synthetic-pw-8xY";
+const phone = "01076548923";
 const samples = [
   secret,
   "823761",
   "합성인물",
   "19971125",
-  "01076548923",
+  phone,
   "가상의답안",
   "ZP36RF",
+  phone.slice(3),
 ];
 const base = {
   site: "example.test",
@@ -453,6 +455,148 @@ test(
           assert.equal(result.frames.length, 1);
           assert.equal(result.frames[0].screen.elements.length, 0);
         }
+      },
+    );
+    const authForm = `<form onsubmit="event.preventDefault();window.sent=true">
+      <button type="button" onclick="window.chosen=true">PASS</button>
+      <input name="name" oninput="window.received=true">
+      <button>인증 요청</button>
+    </form>`;
+    const authPlan = async (body = authForm) => {
+      html.set("/auth", body);
+      const result = await load('<iframe src="/auth"></iframe>', "auth");
+      const { screen, frameId } = result.frames.at(-1);
+      return {
+        ...base,
+        purpose: "auth",
+        tabId,
+        documents: result.documents,
+        frameId,
+        app: screen.elements[0],
+        submit: screen.elements.at(-1),
+        fields: screen.elements
+          .filter((e) => e.name === "name")
+          .map((e) => ({ ...e, kind: "name" })),
+        values: { name: samples[2] },
+      };
+    };
+    const untouched = async () => {
+      const frame = page.frames().at(-1)!;
+      assert.ok(
+        await frame.evaluate(
+          () =>
+            !window.sent &&
+            !window.received &&
+            Array.from(document.querySelectorAll("input")).every(
+              (el) => !el.value,
+            ),
+        ),
+      );
+    };
+    await t.test(
+      "간편인증을 준비한 뒤 HTTP로 이동하면 앱 선택과 입력을 모두 거절한다",
+      async () => {
+        const request = await authPlan();
+        html.set("/", authForm);
+        await page.goto("http://id.example.test/");
+        assert.equal((await call("auth", request)).code, "blocked_site");
+        assert.ok(await page.evaluate(() => !window.chosen));
+        await untouched();
+      },
+    );
+    await t.test(
+      "간편인증 프레임이 같은 주소의 새 문서로 바뀌면 앞 문서의 계획으로 넣지 않는다",
+      async () => {
+        const request = await authPlan();
+        const frame = page.frames().at(-1)!;
+        await frame.goto(frame.url());
+        assert.equal((await call("auth", request)).code, "page_changed");
+        assert.ok(await frame.evaluate(() => !window.chosen));
+        await untouched();
+      },
+    );
+    await t.test(
+      "간편인증 요청의 부모 문서가 다른 호스트이거나 포트가 다르면 넣지 않는다",
+      async () => {
+        const request = await authPlan();
+        const [top, child] = request.documents;
+        for (const url of [
+          "https://other.example.test/",
+          "https://id.example.test:8443/",
+        ]) {
+          const parent = { ...child, id: "middle", url };
+          const documents = [top, parent, { ...child, parent: parent.id }];
+          assert.equal(
+            (await call("auth", { ...request, documents })).code,
+            "blocked_site",
+          );
+          await untouched();
+        }
+      },
+    );
+    await t.test(
+      "간편인증은 최상위와 포트가 다른 프레임 아래를 읽지 않고 같은 비표준 포트는 허용한다",
+      async () => {
+        html.set("/auth", authForm);
+        html.set(
+          "/middle",
+          '<iframe src="https://id.example.test/auth"></iframe>',
+        );
+        const result = await load(
+          '<iframe src="https://id.example.test:8443/middle"></iframe>',
+          "auth",
+        );
+        assert.equal(result.frames.length, 1);
+        html.set("/", '<iframe src="/auth"></iframe>');
+        await page.goto("https://id.example.test:8443/");
+        const same = await read("auth");
+        assert.equal(same.frames.length, 2);
+        assert.equal(same.frames[1].screen.elements[0].label, "PASS");
+      },
+    );
+    await t.test(
+      "PASS를 고른 뒤 계획에 없던 통신사 선택 칸이 생기면 이름도 넣지 않는다",
+      async () => {
+        const request = await authPlan();
+        const frame = page.frames().at(-1)!;
+        await frame.evaluate(() => {
+          document
+            .querySelector("button")
+            .addEventListener("click", () =>
+              document
+                .querySelector("form")
+                .insertAdjacentHTML(
+                  "beforeend",
+                  '<select name="carrier"><option>통신사</option></select>',
+                ),
+            );
+        });
+        assert.equal((await call("auth", request)).code, "page_changed");
+        assert.equal(await frame.locator("select").count(), 1);
+        await untouched();
+      },
+    );
+    await t.test(
+      "간편인증 범위에 이름 칸이 둘이면 두 칸을 지정해도 하나만 지정해도 넣지 않는다",
+      async () => {
+        const request = await authPlan(
+          authForm.replace("<input", '<input name="name" id="second"><input'),
+        );
+        assert.equal(request.fields.length, 2);
+        assert.equal(
+          (await call("auth", request)).code,
+          "invalid_login_request",
+        );
+        assert.equal(
+          (
+            await call("auth", {
+              ...request,
+              fields: request.fields.slice(0, 1),
+            })
+          ).code,
+          "page_changed",
+        );
+        await untouched();
       },
     );
     await t.test(
