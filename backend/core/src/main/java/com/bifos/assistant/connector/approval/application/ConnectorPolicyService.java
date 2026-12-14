@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.confirmedTool;
 import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.internalTool;
@@ -99,6 +100,7 @@ public class ConnectorPolicyService {
     private static final ToolFailureText READ_ONLY_RUN_MESSAGE = ToolFailureText.askUser("먼저 살펴보기에서는 읽기 도구만 쓸 수 있습니다.");
     private static final ToolFailureText ATTENDED_ONLY_MESSAGE = ToolFailureText.askUser("사람이 연 대화에서만 쓸 수 있는 도구입니다. 예약 작업과 먼저 살펴보기에서는 부르지 않습니다.");
 
+    private final PurchaseRequests purchaseRequests;
     private final ConnectorActionRepository actions;
     private final ConnectorBindingRepository bindings;
     private final SessionOwnerResolver owners;
@@ -121,6 +123,7 @@ public class ConnectorPolicyService {
     // 생성자를 직접 쓴다. TransactionTemplate 은 transaction manager 로 만들고, 검사가 시각을 고정하게 Clock 을 받는 생성자를 따로 둔다.
     @Autowired
     public ConnectorPolicyService(
+        PurchaseRequests purchaseRequests,
         ConnectorActionRepository actions,
         ConnectorBindingRepository bindings,
         SessionOwnerResolver owners,
@@ -139,6 +142,7 @@ public class ConnectorPolicyService {
         BrowserTurnRequests browserTurns,
         PlatformTransactionManager transactionManager) {
         this(
+            purchaseRequests,
             actions,
             bindings,
             owners,
@@ -161,6 +165,7 @@ public class ConnectorPolicyService {
 
 
     public ConnectorPolicyService(
+        PurchaseRequests purchaseRequests,
         ConnectorActionRepository actions,
         ConnectorBindingRepository bindings,
         SessionOwnerResolver owners,
@@ -179,6 +184,7 @@ public class ConnectorPolicyService {
         BrowserTurnRequests browserTurns,
         PlatformTransactionManager transactionManager,
         Clock clock) {
+        this.purchaseRequests = purchaseRequests;
         this.actions = actions;
         this.bindings = bindings;
         this.owners = owners;
@@ -241,6 +247,7 @@ public class ConnectorPolicyService {
             // 기억 작업 트리는 다른 에이전트 전용 기억을 읽으므로 플러그인 도구를 읽기도 쓰지 않는다(ADR-20261204 / memory-job-runs)
             return blockedWithoutRecord("기억 작업 트리다");
         }
+        purchaseRequests.beforeRead(origin);
         List<ConnectorBinding> attached = origin.agentId() == null ? List.of() : bindings.findByAgentId(origin.agentId());
         // 등록 이름의 서버 앞부분으로 그 호출의 연결을 고른다. 대시보드가 한 profile 에서 서버 이름이 겹치지 않게 막으므로
         // 맞는 바인딩은 하나다. 둘 이상이면 어느 연결의 정책으로 판정할지 정할 수 없어 막는다.

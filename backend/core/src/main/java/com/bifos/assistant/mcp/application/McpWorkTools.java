@@ -437,16 +437,17 @@ public class McpWorkTools {
 
     /** {@code agent_delegate_steps} 의 단계 하나의 모양이다. */
     private static Map<String, Object> stepSchema() {
-        return Map.of(
-            "type", "object",
-            "properties", Map.of(
-                "key", Map.of("type", "string"),
-                "name", Map.of("type", "string", "maxLength", WorkDelegations.NAME_MAX_CHARS),
-                "agent_code", Map.of("type", "string"),
-                "task", Map.of("type", "string", "minLength", 1, "maxLength", WorkDelegations.TASK_MAX_CHARS),
-                "after", Map.of("type", "array", "items", Map.of("anyOf", List.of(Map.of("type", "string"), Map.of("type", "integer")))),
-                "replaces", Map.of("type", "integer")),
-            "required", List.of("key", "name", "agent_code", "task"));
+        Map<String, Object> fields = new LinkedHashMap<>(Map.of(
+            "key", Map.of("type", "string"),
+            "name", Map.of("type", "string", "maxLength", WorkDelegations.NAME_MAX_CHARS),
+            "agent_code", Map.of("type", "string"),
+            "task", Map.of("type", "string", "minLength", 1, "maxLength", WorkDelegations.TASK_MAX_CHARS),
+            "after", Map.of("type", "array", "items", Map.of("anyOf", List.of(Map.of("type", "string"), Map.of("type", "integer")))),
+            "replaces", Map.of("type", "integer")));
+        if (AgentExecution.LAST_CHOICE_INTAKE) {
+            fields.put("purchase_scope", Map.of("type", "string", "enum", List.of("LOOKUP", "PREPARE", "BUY")));
+        }
+        return Map.of("type", "object", "properties", fields, "required", List.of("key", "name", "agent_code", "task"));
     }
 
 

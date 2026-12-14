@@ -1,0 +1,241 @@
+// 「내 브라우저」 탭의 로그인 칸 모양을 읽는다(docs/features/browser/in-chat-login/design.md 의 「PR1 로그인 화면 판정」).
+// CDP Runtime.evaluate 의 식으로 격리된 실행 공간(Page.createIsolatedWorld)에서 돈다. 칸의 값, 화면 글, 칸 이름을 돌려주지 않는다.
+// 돌려주는 것은 최상위 주소, 문서가 열린 시각(performance.timeOrigin), 보이는 칸의 종류와 빈 칸인지, aria-invalid 표시, 새 비밀번호 표시다.
+// 칸 번호(n)는 보이는 글자 칸의 문서 차례다. command 가 있으면 읽은 뒤 같은 차례로 칸을 다시 찾아 종류가 같을 때만 다룬다.
+// 초점 주기(focus)와 그 칸 양식의 제출 단추 가운데 좌표 찾기(submit), 칸 비우기(clear)다. 글자는 서버가 CDP 로 넣는다.
+// 초점을 주면 문서에 우리가 넣은 표시(data-fos-login)를 남기고 marked 로 돌려준다. Control Plane 이 다시 뜬 뒤 남은 로그인 탭을 찾는 데 쓴다.
+// watch 는 원격 화면의 제출 감지를 건다. 값을 돌려주지 않고 바인딩으로만 보낸다.
+export const loginForm = (command) => {
+  const TEXT_TYPES = [
+    "",
+    "text",
+    "email",
+    "tel",
+    "number",
+    "password",
+    "search",
+    "url",
+  ];
+  const USERNAME_AUTOCOMPLETE = /(^|\s)(username|email|webauthn)(\s|$)/i;
+  const CODE_AUTOCOMPLETE = /(^|\s)one-time-code(\s|$)/i;
+  // 아이디 칸의 이름 규칙이다. 칸 이름, name, id, placeholder 에서 본다
+  const USERNAME_NAME =
+    /아이디|이메일|휴대폰\s*번호|e-?mail|user\s*(name|id)?|login|identifier|account|\bid\b/i;
+  // 인증번호 칸의 이름 규칙이다. 비밀번호, 카드 번호, 보안코드 이름의 칸은 들지 않는다(설계 DECISION21)
+  const CODE_NAME =
+    /인증\s*번호|인증\s*코드|확인\s*코드|verification\s*code|security\s*code\s*sent|\botp\b/i;
+  const NOT_CODE_NAME =
+    /비밀번호|카드|보안\s*코드|유효\s*기간|\bcvc\b|\bcvv\b|password|card/i;
+  const visible = (el) => {
+    const box = el.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) return false;
+    const style = getComputedStyle(el);
+    return (
+      style.visibility !== "hidden" && style.display !== "none" && !el.disabled
+    );
+  };
+  const nameOf = (el) => {
+    const byId = el.id
+      ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`)
+      : null;
+    const wrap = el.closest("label");
+    return [
+      el.getAttribute("aria-label"),
+      byId && byId.textContent,
+      wrap && wrap.textContent,
+      el.getAttribute("placeholder"),
+      el.getAttribute("name"),
+      el.id,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .slice(0, 300);
+  };
+  const MARK = "data-fos-login";
+  // 원격 화면으로 사람이 로그인할 때의 제출 감지다(설계 「PR2 저장」 의 원격 화면 예외). 양식 제출, 단추 누르기, 칸에서 Enter 를 볼 때마다 칸을
+  // 다시 읽어, 판정 표의 CREDENTIALS 조건(비밀번호 칸 하나, 새 비밀번호 표시 없음, 아이디 칸은 없거나 하나, 다른 글자 칸 없음)에 맞을 때만 아이디와
+  // 비밀번호 값을 같은 격리 공간에만 연 바인딩으로 보낸다. 페이지 스크립트는 그 바인딩을 부르지 못한다. 최상위 문서에서만 보내고, 첫 줄에 그 문서의
+  // 주소를 붙여 서버가 로그인 호스트에서 제출한 값만 받게 한다(외부 로그인으로 옮겨 간 다른 호스트의 값을 받지 않는다).
+  const watch = (binding, scan) => {
+    if (typeof window[binding] !== "function" || window !== window.top)
+      return { ok: false };
+    window.__fosLoginWatch?.abort();
+    const controller = (window.__fosLoginWatch = new AbortController());
+    const listen = (event, f) =>
+      document.addEventListener(event, f, {
+        capture: true,
+        signal: controller.signal,
+      });
+    // 사람이 원격 화면으로 넣는 칸에도 우리가 넣은 표시를 남겨, Control Plane 이 다시 뜬 뒤 점검이 이 로그인 탭을 닫게 한다
+    const mark = () =>
+      document.documentElement &&
+      document.documentElement.setAttribute(MARK, "");
+    mark();
+    listen("input", mark);
+    const send = () => {
+      const { inputs, kinds, state } = scan();
+      const count = (kind) => kinds.filter((each) => each === kind).length;
+      if (
+        state.newPassword ||
+        count("password") !== 1 ||
+        count("code") > 0 ||
+        count("text") > 0 ||
+        count("username") > 1
+      )
+        return;
+      const password = inputs[kinds.indexOf("password")].value;
+      const user = kinds.indexOf("username");
+      // 서버가 켜고 표시(data-fos-keep)를 남긴 유지 선택이 있으면 주소 다음 줄에 제출할 때의 켜짐을 붙인다(login-keep 설계의 원격 화면 길).
+      // 사람이 원격 화면에서 끌 수 있으므로 제출할 때 다시 읽는다. 표시가 없으면 줄을 붙이지 않는다
+      const kept = document.querySelector("[data-fos-keep]");
+      const on =
+        kept &&
+        (kept.checked === true || kept.getAttribute("aria-checked") === "true");
+      const keepLine = kept ? `keep:${on ? 1 : 0}\n` : "";
+      const values = JSON.stringify({
+        username: user >= 0 ? inputs[user].value : "",
+        password,
+      });
+      if (password && typeof window[binding] === "function")
+        window[binding](`${location.href}\n${keepLine}${values}`);
+    };
+    listen("submit", send);
+    listen("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (
+        target &&
+        target.closest(
+          "button, input[type=submit], input[type=image], [role=button]",
+        )
+      )
+        send();
+    });
+    listen(
+      "keydown",
+      (event) =>
+        event.key === "Enter" &&
+        event.target instanceof HTMLInputElement &&
+        send(),
+    );
+    return { ok: true };
+  };
+  // 보이는 글자 칸과 그 종류, 돌려줄 상태다. 제출 감지는 누를 때마다 다시 읽는다
+  const scan = () => {
+    const inputs = Array.from(document.querySelectorAll("input")).filter(
+      (el) =>
+        TEXT_TYPES.includes((el.getAttribute("type") || "").toLowerCase()) &&
+        !el.readOnly &&
+        visible(el),
+    );
+    const kinds = inputs.map((el) => {
+      const type = (el.getAttribute("type") || "").toLowerCase();
+      const autocomplete = el.getAttribute("autocomplete") || "";
+      const name = nameOf(el);
+      if (type === "password") return "password";
+      if (
+        CODE_AUTOCOMPLETE.test(autocomplete) ||
+        (CODE_NAME.test(name) && !NOT_CODE_NAME.test(name))
+      )
+        return "code";
+      if (
+        type === "email" ||
+        USERNAME_AUTOCOMPLETE.test(autocomplete) ||
+        USERNAME_NAME.test(name)
+      )
+        return "username";
+      return "text";
+    });
+    // 아이디 표시가 없으면 첫 비밀번호 칸 앞의 가장 가까운 글자 칸을 아이디 칸으로 본다
+    const firstPassword = kinds.indexOf("password");
+    if (firstPassword > 0 && !kinds.includes("username")) {
+      for (let i = firstPassword - 1; i >= 0; i--) {
+        if (kinds[i] === "text") {
+          kinds[i] = "username";
+          break;
+        }
+      }
+    }
+    const state = {
+      url: location.href,
+      marked: document.documentElement.hasAttribute(MARK),
+      top: window === window.top,
+      timeOrigin: performance.timeOrigin,
+      newPassword: inputs.some((el) =>
+        /new-password/i.test(el.getAttribute("autocomplete") || ""),
+      ),
+      fields: inputs.map((el, n) => ({
+        n,
+        kind: kinds[n],
+        empty: el.value === "",
+        invalid: el.getAttribute("aria-invalid") === "true",
+      })),
+    };
+    return { inputs, kinds, state };
+  };
+  if (command && command.op === "watch") return watch(command.binding, scan);
+  const { inputs, kinds, state } = scan();
+  if (command?.op === "basic")
+    return inputs.map((el, index) => [el, kinds[index]]);
+  if (!command) return state;
+  const find = (n, kind) =>
+    Number.isInteger(n) && inputs[n] && (!kind || kinds[n] === kind)
+      ? inputs[n]
+      : null;
+  if (command.op === "focus") {
+    const el = find(command.n, command.kind);
+    if (!el) return { ...state, ok: false };
+    document.documentElement.setAttribute(MARK, "");
+    el.scrollIntoView({ block: "center" });
+    el.focus();
+    // 이미 있던 글은 고른 채로 두어 넣는 글자가 바꾸게 한다
+    el.select();
+    return { ...state, ok: document.activeElement === el };
+  }
+  if (command.op === "submit") {
+    const el = find(command.n, null);
+    if (!el) return { ...state, ok: false };
+    const scope = el.form || el.closest("form");
+    const button = scope
+      ? Array.from(
+          scope.querySelectorAll(
+            "button, input[type=submit], input[type=image]",
+          ),
+        ).find(
+          (each) =>
+            visible(each) &&
+            (each.tagName !== "BUTTON" ||
+              (each.getAttribute("type") || "submit").toLowerCase() ===
+                "submit"),
+        )
+      : null;
+    if (!button) {
+      el.focus();
+      return { ...state, ok: document.activeElement === el, enter: true };
+    }
+    button.scrollIntoView({ block: "center" });
+    const box = button.getBoundingClientRect();
+    return {
+      ...state,
+      ok: true,
+      enter: false,
+      x: box.left + box.width / 2,
+      y: box.top + box.height / 2,
+    };
+  }
+  if (command.op === "clear") {
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    ).set;
+    let cleared = 0;
+    for (const el of inputs) {
+      const kind = kinds[inputs.indexOf(el)];
+      if (!(command.kinds || []).includes(kind) || el.value === "") continue;
+      setter.call(el, "");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      cleared++;
+    }
+    return { ...state, ok: true, cleared };
+  }
+  return { ...state, ok: false };
+};

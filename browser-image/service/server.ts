@@ -21,6 +21,7 @@ import { ScreenService } from "./screen-service.ts";
 import { ScreenFailure, siteHost } from "./sites.ts";
 import { ActionLog } from "./action-log.ts";
 import { RequestVerifier } from "./auth.ts";
+import { LoginService } from "./login-service.ts";
 import { installStream } from "./stream.ts";
 import {
   ChromiumUnreachable,
@@ -89,6 +90,7 @@ export interface ServiceOptions {
   cdp: CdpHttp;
   evaluations?: SyntheticSessions;
   screen?: Pick<ScreenService, "run">;
+  login?: LoginService;
   stream?: { windows: BrowserWindows; port: number };
   /** Playwright 연결이 붙어 있는지다. ready 가 답한다. */
   attached?: () => boolean;
@@ -143,8 +145,12 @@ async function run(
   caller: string,
   body: Buffer,
   inspected: (url: string) => void,
+  request: IncomingMessage,
+  response: ServerResponse,
 ): Promise<Outcome> {
   const controller = new AbortController();
+  const disconnect = () => controller.abort();
+  response.once("close", disconnect);
   const timer = setTimeout(() => controller.abort(), deadlineMs);
   const deadline = new Promise<never>((_, reject) =>
     controller.signal.addEventListener(
@@ -154,6 +160,22 @@ async function run(
     ),
   );
   try {
+    if (operation.startsWith("login.") || operation === "cookies.clear") {
+      const parts = {
+        method: request.method!,
+        path: request.url!,
+        caller,
+        time: String(request.headers[HEADERS.time]),
+        nonce: String(request.headers[HEADERS.nonce]),
+        deadline: String(request.headers[HEADERS.deadline]),
+        body,
+      };
+      const result = await Promise.race([
+        options.login!.run(operation, options.key!, parts, controller.signal),
+        deadline,
+      ]);
+      return { status: 200, body: { ok: true, result } };
+    }
     const screen = operation !== "ready" && operation !== "startup.trim";
     const work =
       operation === "evaluation.open" ||
@@ -205,6 +227,7 @@ async function run(
       error instanceof TypeError ? "TypeError" : "Error",
     );
   } finally {
+    response.off("close", disconnect);
     clearTimeout(timer);
     controller.abort();
   }
@@ -298,6 +321,7 @@ export function createService(options: ServiceOptions): Server {
     const name = path.startsWith("/v1/") ? path.slice(4) : "";
     const operation =
       name !== "screen.stream" &&
+      name !== "login.watch" &&
       Object.hasOwn(OPERATIONS, name) &&
       OPERATIONS[name as Operation] === method
         ? (name as Operation)
@@ -318,6 +342,8 @@ export function createService(options: ServiceOptions): Server {
             verdict.caller,
             body,
             inspected,
+            request,
+            response,
           );
     if (!(operation === "screen.tabs" && verdict.caller === "screen"))
       options.log.write({
@@ -438,6 +464,7 @@ async function main(): Promise<void> {
     allowed: values.allow,
     cdp,
     screen,
+    login: new LoginService(windows),
     stream: { windows, port: cdpPort },
     log,
     attached: () => connection.attached(),

@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
-import db.migration.V20261206142728__SeedServicePlaybooks;
+import com.bifos.assistant.testsupport.TestPlaybookData;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 
 class PlaybookFormatTest {
 
-    private static List<Playbook> seed() {
-        return V20261206142728__SeedServicePlaybooks.originals().entrySet().stream()
+    private static List<Playbook> examples() {
+        return TestPlaybookData.sites().entrySet().stream()
             .map(entry -> PlaybookFormat.parse(entry.getKey(), entry.getValue())).toList();
     }
 
@@ -33,7 +33,7 @@ class PlaybookFormatTest {
     @Test
     @DisplayName("사이트 주소를 등록한 호스트와 등록 도메인의 key 로 푼다")
     void resolvesSite() throws Exception {
-        var playbooks = seed();
+        var playbooks = examples();
         assertThat(PlaybookFormat.siteKey("https://orders.pay.naver.com/order", playbooks)).contains("naver-shopping");
         assertThat(PlaybookFormat.siteKey("shop.musinsa.com", playbooks)).contains("musinsa-com");
         assertThat(PlaybookFormat.siteKey("foo-co.kr", playbooks)).hasValueSatisfying(key -> assertThat(key).matches("foo-co-kr-[a-f0-9]{6}"));
@@ -55,7 +55,7 @@ class PlaybookFormatTest {
     @Test
     @DisplayName("올리브영과 쿠팡 playbook 을 사이트 주소로 찾고 결제 내역 절을 읽는다")
     void findsPaymentHistorySites() throws Exception {
-        var playbooks = seed();
+        var playbooks = examples();
         assertThat(PlaybookFormat.siteKey("https://www.oliveyoung.co.kr/store/main/main.do", playbooks)).contains("oliveyoung");
         assertThat(PlaybookFormat.siteKey("https://m.oliveyoung.co.kr", playbooks)).contains("oliveyoung");
         assertThat(PlaybookFormat.siteKey("https://login.coupang.com/login", playbooks)).contains("coupang");
@@ -114,7 +114,7 @@ class PlaybookFormatTest {
         assertThat(common.common()).isTrue();
         assertThat(common.domains()).isEmpty();
         assertThat(common.connector()).isNull();
-        assertThat(PlaybookFormat.siteKey(" Browser ", seed())).contains(PlaybookFormat.COMMON);
+        assertThat(PlaybookFormat.siteKey(" Browser ", examples())).contains(PlaybookFormat.COMMON);
         assertThatThrownBy(() -> PlaybookFormat.parse(PlaybookFormat.COMMON,
             Map.of(PlaybookFormat.MAIN, main.replace("title: 브라우저 공통\n", "title: 브라우저 공통\ndomains: [example.com]\n"))))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -132,7 +132,7 @@ class PlaybookFormatTest {
         assertThatThrownBy(() -> PlaybookFormat.parse(PlaybookFormat.COMMON, Map.of(PlaybookFormat.MAIN, main)))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(PlaybookFormat.validSection(PlaybookFormat.ALL)).isTrue();
-        Map<String, String> site = new LinkedHashMap<>(V20261206142728__SeedServicePlaybooks.originals().get("coupang"));
+        Map<String, String> site = new LinkedHashMap<>(TestPlaybookData.sites().get("coupang"));
         site.put("references/handoff.md", site.get("references/handoff.md") + "\n## 전체 흐름 {#all}\n\n관리자가 전에 남긴 절이다.\n");
         assertThat(PlaybookFormat.parse("coupang", site).sections()).extracting(Playbook.Section::key).contains(PlaybookFormat.ALL);
     }

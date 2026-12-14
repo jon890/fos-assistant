@@ -14,9 +14,14 @@ function invalid(): never {
 export class StreamCodec {
   private key: Buffer;
   private next = 0n;
-  constructor(key: Buffer, nonce: string, direction: "request" | "response") {
+  constructor(
+    key: Buffer,
+    nonce: string,
+    direction: "request" | "response",
+    operation: "screen.stream" | "login.watch" = "screen.stream",
+  ) {
     this.key = Buffer.from(
-      hkdfSync("sha256", key, nonce, "screen.stream/v1/" + direction, 32),
+      hkdfSync("sha256", key, nonce, operation + "/v1/" + direction, 32),
     );
   }
   private iv() {
@@ -50,7 +55,11 @@ export class StreamCodec {
       cipher.final(),
     ]);
     this.next++;
-    return JSON.parse(new TextDecoder("utf8", { fatal: true }).decode(bytes));
+    try {
+      return JSON.parse(new TextDecoder("utf8", { fatal: true }).decode(bytes));
+    } finally {
+      bytes.fill(0);
+    }
   }
 }
 const integer = (n: unknown, min: number, max = Number.MAX_SAFE_INTEGER) =>

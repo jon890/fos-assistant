@@ -1,0 +1,217 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { createGmailServer } from "../src/server.ts";
+import {
+  FakeGoogle,
+  accessToken,
+  credentials,
+  expectFailure,
+  tool,
+  withMcp,
+} from "./support.ts";
+
+const root = join(import.meta.dir, "..");
+const manifest = JSON.parse(readFileSync(join(root, "assistant.json"), "utf8"));
+
+const labelRows = [
+  { id: "INBOX", name: "INBOX", type: "system" },
+  { id: "TRASH", name: "TRASH", type: "system" },
+  { id: "SPAM", name: "SPAM", type: "system" },
+  { id: "Label_7", name: "영수증", type: "user" },
+];
+
+function setup() {
+  const fake = new FakeGoogle();
+  fake.on("POST", "/token", { access_token: accessToken, expires_in: 3599 });
+  const server = createGmailServer({
+    tokenUrl: `${fake.url}/token`,
+    apiBase: `${fake.url}/gmail`,
+    env: credentials,
+  });
+  return { fake, server };
+}
+
+/** 메일 한 통의 제목 머리만 있는 metadata 응답을 대역에 둔다. */
+function onSubject(fake: FakeGoogle, messageId: string, subject: string) {
+  fake.on("GET", `/gmail/messages/${messageId}`, {
+    id: messageId,
+    payload: { headers: [{ name: "Subject", value: subject }] },
+  });
+}
+
+describe("Gmail 휴지통 도구", () => {
+  test("메일 두 통을 제목 목록과 대조한 뒤 한 번의 요청으로 휴지통에 옮긴다", async () => {
+    const { fake, server } = setup();
+    onSubject(fake, "m1", "광고: 겨울 할인");
+    onSubject(fake, "m2", "뉴스레터 12월호");
+    fake.on("POST", "/gmail/messages/batchModify", {});
+    try {
+      await withMcp(server, async (client) => {
+        const { result, body } = await tool(client, "trash_messages", {
+          message_ids: "m1, m2",
+          subjects: "광고: 겨울 할인\n뉴스레터 12월호",
+        });
+        expect(result.isError).toBeFalsy();
+        expect(body).toEqual({ count: 2, message_ids: ["m1", "m2"] });
+      });
+      const sent = fake.seen("POST", "/gmail/messages/batchModify");
+      expect(sent).toHaveLength(1);
+      expect(JSON.parse(sent[0]!.body)).toEqual({
+        ids: ["m1", "m2"],
+        addLabelIds: ["TRASH"],
+        removeLabelIds: [],
+      });
+    } finally {
+      fake.stop();
+    }
+  });
+
+  test("휴지통의 메일을 되살리면 TRASH 라벨만 뗀다", async () => {
+    const { fake, server } = setup();
+    onSubject(fake, "m1", "광고: 겨울 할인");
+    fake.on("POST", "/gmail/messages/batchModify", {});
+    try {
+      await withMcp(server, async (client) => {
+        await tool(client, "restore_messages", {
+          message_ids: "m1",
+          subjects: "광고: 겨울 할인",
+        });
+      });
+      expect(
+        JSON.parse(fake.seen("POST", "/gmail/messages/batchModify")[0]!.body),
+      ).toEqual({ ids: ["m1"], addLabelIds: [], removeLabelIds: ["TRASH"] });
+    } finally {
+      fake.stop();
+    }
+  });
+
+  test("승인 카드의 제목이 실제 메일과 하나라도 다르면 아무 메일도 옮기지 않는다", async () => {
+    const { fake, server } = setup();
+    onSubject(fake, "m1", "광고: 겨울 할인");
+    onSubject(fake, "m2", "가족 여행 예약 확인");
+    try {
+      await withMcp(server, async (client) => {
+        await expectFailure(client, "GMAIL_INVALID_INPUT", "trash_messages", {
+          message_ids: "m1,m2",
+          subjects: "광고: 겨울 할인\n뉴스레터 12월호",
+        });
+      });
+      expect(fake.seen("POST", "/gmail/messages/batchModify")).toHaveLength(0);
+    } finally {
+      fake.stop();
+    }
+  });
+
+  test("제목에 줄바꿈이 섞인 메일도 제목을 한 줄로 적으면 대조를 통과해 옮긴다", async () => {
+    const { fake, server } = setup();
+    onSubject(fake, "m1", "광고: 겨울\r\n  할인");
+    fake.on("POST", "/gmail/messages/batchModify", {});
+    try {
+      await withMcp(server, async (client) => {
+        const { result } = await tool(client, "trash_messages", {
+          message_ids: "m1",
+          subjects: "광고: 겨울 할인",
+        });
+        expect(result.isError).toBeFalsy();
+      });
+      expect(fake.seen("POST", "/gmail/messages/batchModify")).toHaveLength(1);
+    } finally {
+      fake.stop();
+    }
+  });
+
+  test.each([
+    ["메일 ID 가 없다", { message_ids: "", subjects: "" }],
+    ["제목 수가 메일 수와 다르다", { message_ids: "m1,m2", subjects: "하나" }],
+    ["같은 메일 ID 가 두 번 있다", { message_ids: "m1,m1", subjects: "a\na" }],
+    ["메일 ID 모양이 아니다", { message_ids: "../m1", subjects: "a" }],
+    [
+      "26통 이상을 한 번에 옮기려 한다",
+      {
+        message_ids: Array.from({ length: 26 }, (_, i) => `m${i}`).join(","),
+        subjects: Array.from({ length: 26 }, () => "a").join("\n"),
+      },
+    ],
+  ])(
+    "입력이 틀리면(%s) Gmail 에 아무것도 요청하지 않고 거절한다",
+    async (_, args) => {
+      const { fake, server } = setup();
+      try {
+        await withMcp(server, async (client) => {
+          await expectFailure(
+            client,
+            "GMAIL_INVALID_INPUT",
+            "trash_messages",
+            args,
+          );
+        });
+        expect(
+          fake.requests.filter((request) => request.path.startsWith("/gmail")),
+        ).toHaveLength(0);
+      } finally {
+        fake.stop();
+      }
+    },
+  );
+
+  test("휴지통 도구는 승인 없이 실행되지 않도록 매번 승인으로 선언한다", () => {
+    for (const name of ["trash_messages", "restore_messages"]) {
+      const declared = manifest.tools[name];
+      // WRITE 의 승인 하한은 required 이고, grant false 는 「승인하고 묻지 않기」 를 닫는다.
+      expect(declared.risk).toBe("WRITE");
+      expect(declared.grant).toBe(false);
+      expect(declared.outbound).toBe(false);
+      expect(declared.conversation_grant).toBeUndefined();
+      expect(declared.approval).toBeUndefined();
+    }
+  });
+
+  test("라벨 도구로 TRASH 를 붙이는 길은 휴지통 도구가 생겨도 여전히 거절한다", async () => {
+    const { fake, server } = setup();
+    fake.on("GET", "/gmail/labels", { labels: labelRows });
+    try {
+      await withMcp(server, async (client) => {
+        for (const add of ["TRASH", "trash", "Trash"]) {
+          await expectFailure(client, "GMAIL_INVALID_INPUT", "modify_labels", {
+            message_id: "m1",
+            add_labels: add,
+          });
+        }
+        await expectFailure(
+          client,
+          "GMAIL_INVALID_INPUT",
+          "apply_labels_to_query",
+          {
+            query: "from:a@example.com",
+            add_labels: "TRASH",
+            expected_count: "1",
+          },
+        );
+        await expectFailure(client, "GMAIL_INVALID_INPUT", "create_filter", {
+          from: "a@example.com",
+          add_labels: "TRASH",
+        });
+      });
+      expect(fake.seen("POST", "/gmail/messages/m1/modify")).toHaveLength(0);
+      expect(fake.seen("POST", "/gmail/messages/batchModify")).toHaveLength(0);
+      expect(fake.seen("POST", "/gmail/settings/filters")).toHaveLength(0);
+    } finally {
+      fake.stop();
+    }
+  });
+
+  test("영구 삭제와 스팸 처리 도구와 경로는 없다", async () => {
+    await withMcp(createGmailServer({ env: {} }), async (client) => {
+      const names = (await client.listTools()).tools.map((item) => item.name);
+      for (const name of names) expect(name).not.toMatch(/delete_message|spam/);
+    });
+    const source = readdirSync(join(root, "src"))
+      .filter((name) => name.endsWith(".ts"))
+      .map((name) => readFileSync(join(root, "src", name), "utf8"))
+      .join("\n");
+    expect(source).not.toContain("batchDelete");
+    expect(source).not.toMatch(/\/messages[^\n]*"DELETE"/);
+    expect(source).not.toMatch(/addLabelIds:\s*\["SPAM"\]/);
+  });
+});

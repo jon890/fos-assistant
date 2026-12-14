@@ -1,0 +1,29 @@
+{
+  "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "parts": {
+    "method": "POST",
+    "path": "/v1/login.fill",
+    "caller": "login",
+    "time": "1765238400000",
+    "deadline": "5000",
+    "nonce": "fixtureNonce000000001",
+    "body": ""
+  },
+  "plain": {
+    "values": {
+      "password": "한글 합성 암호"
+    }
+  },
+  "sealed": {
+    "request": {
+      "iv": "AQEBAQEBAQEBAQEB",
+      "ciphertext": "1R9ndVMV/hq9OYZ+Pgw2/jXHzM/4X2eEzCJVZzgDQV+M9Z34IViCO4wil36TDA==",
+      "tag": "YtVHUmxu0MsK0VH+KJzzGA=="
+    },
+    "response": {
+      "iv": "AgICAgICAgICAgIC",
+      "ciphertext": "BqeYBDl5P2MmWpbnWM73fSI1zwvoF+xltQfVykmyU12bp8vAxwW0n9q5s9nPjQ==",
+      "tag": "Gzv6X8HzDeMmfWJQRHGadA=="
+    }
+  }
+}

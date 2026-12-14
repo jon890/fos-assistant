@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.domain;
 
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import jakarta.persistence.Column;
@@ -69,6 +70,13 @@ public class DelegatedSubtask extends CreatedAtEntity {
 
     @Column(name = "question_message_id", updatable = false)
     private Long questionMessageId;
+
+    @Column(name = "purchase_question_id", updatable = false)
+    private Long purchaseQuestionId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "purchase_scope", length = 16)
+    private PurchaseScope purchaseScope;
 
     @Column(name = "agent_id", nullable = false, updatable = false)
     private Long agentId;
@@ -205,6 +213,22 @@ public class DelegatedSubtask extends CreatedAtEntity {
         subtask.runtimeSessionId = sessionId;
         subtask.correlationSessionId = sessionId;
         return subtask;
+    }
+
+
+    public void registerPurchase(Long questionId, PurchaseScope scope) {
+        if (id != null || questionId == null || scope == null) {
+            throw new IllegalStateException("invalid purchase registration");
+        }
+        purchaseQuestionId = questionId;
+        purchaseScope = scope;
+    }
+
+
+    public void narrowPurchase(PurchaseScope scope) {
+        if (purchaseScope != null) {
+            purchaseScope = purchaseScope.narrow(scope);
+        }
     }
 
 

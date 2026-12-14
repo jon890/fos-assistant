@@ -4,6 +4,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -31,6 +32,14 @@ public class PurchaseOrigins {
 
     public boolean allows(Long userId, Long executionId, Long conversationId) {
         return allows(userId, executionId, conversationId, null);
+    }
+
+
+    /** 사람 대화 검사를 지난 실행 중 계획 카드에서 시작한 현재 시도만 고른다. 바로 맡긴 일반 작업은 제외한다. */
+    public boolean startedPlan(Long executionId) {
+        return executions.findById(executionId).map(AgentExecution::subtaskId).flatMap(tasks::findById)
+            .filter(task -> executionId.equals(task.currentExecutionId()) && task.plannedAt() != null && started(task))
+            .isPresent();
     }
 
 
@@ -102,7 +111,12 @@ public class PurchaseOrigins {
         if (!run.agentId().equals(task.agentId()) || !Objects.equals(task.originExecutionId(), run.parentExecutionId())) {
             return false;
         }
-        return task.plannedAt() == null || task.startRequestedAt() != null
+        return task.plannedAt() == null || started(task);
+    }
+
+
+    private static boolean started(DelegatedSubtask task) {
+        return task.startRequestedAt() != null
             && task.queuedAt() != null && !task.startRequestedAt().isBefore(task.plannedAt()) && !task.queuedAt().isBefore(task.startRequestedAt());
     }
 }

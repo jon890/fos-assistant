@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
@@ -36,7 +37,7 @@ class McpPlanCalls {
     /** 받는 질문과 칩 수의 겉 상한이다. 상한을 넘는 목록은 도구가 고칠 칸을 담아 거절한다. */
     private static final int LIST_PARSE_MAX = 20;
     private static final Set<String> FIELDS = Set.of("preview", "steps", "work_id", "title", "questions", "known", "login_check", "with_user_message");
-    private static final Set<String> STEP_FIELDS = Set.of("key", "name", "summary", "agent_code", "task", "after");
+    private static final Set<String> STEP_FIELDS = Set.of("purchase_scope", "key", "name", "summary", "agent_code", "task", "after");
     private static final Set<String> QUESTION_FIELDS = Set.of("key", "label", "chips");
     private static final String WORK_ID = "work_id";
     private final McpPlanTools tools;
@@ -104,7 +105,8 @@ class McpPlanCalls {
 
     /** 단계 하나다. {@code agent_code} 는 비워도 된다. {@code after} 는 같은 요청의 key 만 받는다. 모르는 키나 틀린 모양이면 비어 있다. */
     private static Optional<PlanStep> stepOf(JsonNode step) {
-        if (step == null || !step.isObject() || !STEP_FIELDS.containsAll(step.propertyNames()) || !McpRpc.text(step, "key")
+        if (step == null || !step.isObject() || !STEP_FIELDS.containsAll(step.propertyNames())
+            || step.has("purchase_scope") && (!step.path("purchase_scope").isString() || !Set.of("LOOKUP", "PREPARE", "BUY").contains(step.path("purchase_scope").asString())) || !McpRpc.text(step, "key")
             || !McpRpc.text(step, "name") || !McpRpc.text(step, "summary") || !McpRpc.text(step, "task")) {
             return Optional.empty();
         }
@@ -114,7 +116,7 @@ class McpPlanCalls {
         }
         Optional<List<String>> after = textsOf(present(step.get("after")));
         return after.map(keys -> new PlanStep(step.get("key").asString(), step.get("name").asString(), step.get("summary").asString(),
-            agent == null ? null : agent.asString(), step.get("task").asString(), keys));
+            agent == null ? null : agent.asString(), step.get("task").asString(), keys, PurchaseScope.read(step.path("purchase_scope").stringValue(null))));
     }
 
 

@@ -3,6 +3,8 @@
 스펙: [`spec.md`](spec.md). 이 설계는 PR1(REQ1 부터 REQ6), PR2(REQ7, REQ8), PR3(REQ9 부터 REQ13), PR4(REQ14), PR5(REQ15)를 구현할 수 있는 깊이로 쓴다.
 뒤 PR 은 착수할 때 그 PR 의 절을 이 파일에서 고치고 독립 검토를 다시 받는다.
 
+아래는 개정 전 플러그인의 구현 기준이다. 2026-12-14 이후 새 구매는 [구매 흐름](../purchase-flow/spec.md)과 [구매 탭의 조작과 로그인](../shopping-order-by-model/design.md#일반-조작과-결제-전용-명령)을 따른다.
+
 ## 요구사항 연결
 
 | ID | PR | 해결 방법 |
@@ -978,10 +980,10 @@ sequenceDiagram
 | DECISION17 | 확인 창(#702) | 플러그인이 읽는 탭은 닫기로 넘기고, 그 밖의 탭은 화면이 창을 보이고 사람이 고른다 | 사용자 2026-11-10(방향을 정함, 나눔은 작성자) | 읽는 탭은 사람이 보지 않고, 넘긴 탭은 사람의 탭이다. 플러그인이 넘긴 탭의 창을 누르지 않는다 |
 | DECISION18 | 주문서 승인의 틀 | 금융 보호 선언(`execution_guard`)과 준비·승인·ticket·claim 을 그대로 쓰고 종류 `CHECKOUT` 을 더한다 | 작성자 | 서버가 만든 요약 카드, 승인 때와 실행 직전의 다시 판정, 한 번 실행, 결과 불명의 `UNKNOWN` 이 이미 그 틀에 있다. 새 길을 두면 같은 보호를 두 벌 만든다 |
 | DECISION19 | 채우기 도구의 위험도 | 새 위험도 `PURCHASE` | 사용자 2026-11-13 | 토스 하루 합계와 연결 화면의 금융 주문 상한 칸은 `FINANCIAL` 줄만 쓴다 |
-| DECISION20 | 결제 직전 다시 비교하는 자리 | 2026-11-13에는 플러그인이 최종 금액을 결과로 내고 Control Plane 이 승인한 예상 합계와 비교했다. 2026-12-08 개정: 최종 승인 카드를 쓰지 않는 고르기는 상품, 옵션, 수량, 금액이 승인과 맞을 때만 결제 넘기기를 연다. 최종 승인 카드를 쓰면 최종 결제 조건 카드의 값과 결제 직전 값을 비교한다([ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)) | 작성자 | 비교는 Control Plane 이 한다. 무엇을 비교하는지는 [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)가 정한다 |
+| DECISION20 | 결제 직전 다시 비교하는 자리 | 2026-11-13에는 플러그인이 최종 금액을 결과로 내고 Control Plane 이 승인한 예상 합계와 비교했다. 2026-12-08 개정: 최종 승인 카드를 쓰지 않는 고르기는 상품, 옵션, 수량, 금액이 승인과 맞을 때만 결제 넘기기를 연다. 최종 승인 카드를 쓰면 최종 결제 조건 카드의 값과 결제 직전 값을 비교한다([ADR-20261208 / purchase-approval-boundary](../../../adr/archive/ADR-20261208-purchase-approval-boundary.md)) | 작성자 | 비교는 Control Plane 이 한다. 무엇을 비교하는지는 [ADR-20261208 / purchase-approval-boundary](../../../adr/archive/ADR-20261208-purchase-approval-boundary.md)가 정한다 |
 | DECISION21 | 옵션 드롭다운을 닫는 식 | 두지 않는다. 읽기 탭은 정상으로 끝나면 탭째 닫는다 | 작성자 | 닫기 식을 더하면 누르기 식이 둘이 된다. 연 상태는 탭과 함께 사라진다 |
-| DECISION22 | 주문서 준비의 개방 조건 | 플러그인을 붙이고 금융 관문의 keyed hash key 를 읽을 수 있으면 열린다. 계좌 허용 목록과 운영 스위치는 없다 | 사용자 2026-11-21(처음 결정 2026-11-13) | 사용자가 주문서 준비를 매번 승인한다. 2026-11-21에는 결제도 사람이 한다고 적었다. 2026-12-08 개정: 누가 결제하는지는 [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)가 정한다 |
-| DECISION23 | 결정 기록 | 위험도 `PURCHASE`, 개방 조건, 사람이 연 대화에서만 시작, 결과 불명은 [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)가 그대로다. 승인 카드, 결제 직전 금액 비교, 결제 단추를 누가 누르는지는 [ADR-20261208 / purchase-approval-boundary](../../../adr/ADR-20261208-purchase-approval-boundary.md)가 정한다. 구매 상한을 없앤 기록은 [ADR-20261121 / purchase-approval](../../../adr/archive/ADR-20261121-purchase-approval.md)에 있다. 옵션 드롭다운 열기 예외는 이 설계가 갖는다 | 작성자 | backend, hermes, 웹에 걸쳐 루트에 둔다 |
+| DECISION22 | 주문서 준비의 개방 조건 | 플러그인을 붙이고 금융 관문의 keyed hash key 를 읽을 수 있으면 열린다. 계좌 허용 목록과 운영 스위치는 없다 | 사용자 2026-11-21(처음 결정 2026-11-13) | 사용자가 주문서 준비를 매번 승인한다. 2026-11-21에는 결제도 사람이 한다고 적었다. 2026-12-14 개정. 누가 결제하는지는 [ADR-20261214 / purchase-last-choice](../../../adr/ADR-20261214-purchase-last-choice.md)가 정한다 |
+| DECISION23 | 결정 기록 | 위험도 `PURCHASE`, 개방 조건, 사람이 연 대화에서만 시작, 결과 불명은 [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md)가 그대로다. 승인 카드, 결제 직전 금액 비교, 결제 단추를 누가 누르는지는 [ADR-20261208 / purchase-approval-boundary](../../../adr/archive/ADR-20261208-purchase-approval-boundary.md)가 정한다. 구매 상한을 없앤 기록은 [ADR-20261121 / purchase-approval](../../../adr/archive/ADR-20261121-purchase-approval.md)에 있다. 옵션 드롭다운 열기 예외는 이 설계가 갖는다 | 작성자 | backend, hermes, 웹에 걸쳐 루트에 둔다 |
 | DECISION24 | 주문 확인에 넘긴 시각과 금액을 주는 길 | 도구 선언 `payment_context` 를 보고 Control Plane 이 판정 응답에 그 대화의 마지막 결제 넘기기 맥락을 싣고, fos-ctx 가 `action=modify` 로 인자 `_fos_payment` 에 넣는다 | 작성자 | 모델 인자로 받으면 지어낸 시각으로 예전 주문을 맞출 수 있다(spec DECISION27). 플러그인은 Control Plane 에 닿지 못한다([ADR-20261203 / general-purpose-plugins](../../../../hermes/docs/adr/ADR-20261203-general-purpose-plugins.md)). 판정과 hook 은 이미 같은 호출마다 오가므로 새 경로가 없다 |
 | DECISION25 | 맥락을 찾지 못했을 때 | 판정은 허용 그대로이고 플러그인이 `NO_PAYMENT_HANDOFF` 로 답한다 | 작성자 | 판정 줄의 통과 여부와 hook 의 답을 어긋나게 두지 않는다. 화면을 열지 않으므로 잃는 것이 없다 |
 | DECISION26 | 결제 금액과 주문 시각 칸 | 금액 후보 둘 가운데 하나가 최종 금액과 같으면 맞다고 보고, `date` 가 넘긴 시각 이후인 주문만 본다. 칸의 뜻은 둘 다 가설이다 | 작성자 | 실제 결제가 없어 재지 못했다(2026-11-16). 둘 다 다르면 맞다고 하지 않고 금액이 다르다고 알려 거짓 확인은 없다. 사람이 결제한 뒤 진단 줄로 맞춘다 |
