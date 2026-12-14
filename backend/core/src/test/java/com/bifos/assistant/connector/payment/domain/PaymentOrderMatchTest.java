@@ -129,9 +129,24 @@ class PaymentOrderMatchTest {
     void orderSheetIgnoresAmount() {
         var flow = PaymentFlow.orderSheet(SCOPE, SINCE, new PaymentSheet("가게", "무선 키보드 K10", List.of(), 1, 39_000L));
 
-        var result = PaymentOrderMatch.decide(flow, List.of(), report(timed("무선 키보드 K10", 41_000L, 1, SINCE.plusSeconds(60))), ZONE);
+        var order = new Line("무선 키보드 K10", 41_000L, 1, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수");
+        var result = PaymentOrderMatch.decide(flow, List.of(), report(order), ZONE);
+
+        assertThat(PaymentOrderMatch.decide(flow, List.of(), report(timed("무선 키보드 K10", 41_000L, 1, SINCE.plusSeconds(60))), ZONE))
+            .as("사람이 결제한 주문은 결제 내역만으로 완료로 보지 않는다").isEqualTo(Result.AMBIGUOUS);
 
         assertThat(result).isEqualTo(Result.FOUND);
+    }
+
+
+    @Test
+    @DisplayName("주문서 넘기기에서 이전 결제나 상품과 수량이 다른 결제만 있으면 일치하는 주문이 없다")
+    void unrelatedPaymentsDoNotObscureMissingOrder() {
+        var flow = PaymentFlow.orderSheet(SCOPE, SINCE, new PaymentSheet("가게", "무선 키보드 K10", List.of(), 1, 39_000L));
+        var history = report(timed("무선 키보드 K10", 39_000L, 1, SINCE.minusSeconds(1)),
+            timed("마우스", 39_000L, 1, SINCE), timed("무선 키보드 K10", 78_000L, 2, SINCE));
+
+        assertThat(PaymentOrderMatch.decide(flow, List.of(), history, ZONE)).isEqualTo(Result.NONE);
     }
 
 

@@ -14,7 +14,6 @@ import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.connector.payment.domain.PaymentApproval;
-import com.bifos.assistant.connector.payment.domain.PaymentSheet;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -131,14 +130,6 @@ public class PaymentScreens {
         return judgement.screen() == Screen.COMPLETED && judgement.productMatches() && judgement.paidKrw() != null
             && approvals.stream().anyMatch(approval -> approval.amountMatches(judgement.paidKrw())
                 && (judgement.quantity() == null || judgement.quantity() == approval.quantity()));
-    }
-
-
-    /** 주문서 넘기기의 완료 대조다. 지금 넘긴 요약과 상품, 금액이 같아야 하고 요약이나 화면에 금액이 없으면 완료로 받지 않는다. */
-    public static boolean completed(PaymentJudgement judgement, PaymentSheet sheet) {
-        return judgement.screen() == Screen.COMPLETED && judgement.productMatches() && judgement.paidKrw() != null
-            && sheet != null && sheet.amountKrw() != null && sheet.amountKrw().equals(judgement.paidKrw())
-            && (judgement.quantity() == null || sheet.quantity() == null || judgement.quantity().equals(sheet.quantity()));
     }
 
 

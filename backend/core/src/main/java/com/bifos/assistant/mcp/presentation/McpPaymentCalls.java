@@ -4,7 +4,9 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import java.time.Instant;
@@ -32,6 +34,7 @@ public class McpPaymentCalls {
     private static final Set<String> STAGES = Set.of("ORDER_SHEET", "VERIFY");
     private static final Set<String> SOURCES = Set.of("PAYMENTS", "ORDERS");
     private final McpPaymentTools tools;
+    private final SyntheticBrowser synthetic;
 
 
     Map<String, Object> handoff(McpCaller caller, JsonNode id, JsonNode arguments) {
@@ -44,8 +47,16 @@ public class McpPaymentCalls {
         if (order.isEmpty()) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, tools.handoff(caller, arguments.get("tab").asString(), PaymentHandoffs.Stage.valueOf(arguments.get("stage").asString()),
-            order.get().orElse(null)));
+        String tab = arguments.get("tab").asString();
+        var stage = PaymentHandoffs.Stage.valueOf(arguments.get("stage").asString());
+        if (RunSession.synthetic(caller.originExecution().hermesSessionId())) {
+            // 합성 탭에서 관측한 주문만 대조한다. 사용자 브라우저를 찾거나 실제 카드를 열지 않는다.
+            if (!"current".equals(tab) || stage != PaymentHandoffs.Stage.ORDER_SHEET) {
+                return invalidParams(id, INVALID_ARGUMENTS);
+            }
+            return response(id, synthetic.invoke(caller, List.of(), true));
+        }
+        return response(id, tools.handoff(caller, tab, stage, order.get().orElse(null)));
     }
 
 

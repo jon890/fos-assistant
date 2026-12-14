@@ -25,6 +25,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
@@ -76,6 +77,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -778,6 +780,84 @@ class McpBrowserTabToolsTest {
 
         assertThat(actions.findAll()).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("상품 옵션과 사람 몫인 구매 단추를 함께 보내면 조작하지 않고 두 요청으로 나누도록 안내한다")
+    void separatesOptionAndHumanHandoff() throws Exception {
+        turnOn(dad);
+        var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "옵션을 골라 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
+        cdp.pageRead = page("https://shop.example.com/product", """
+            {"ref":"e1","kind":"select","label":"색상","options":["검정"],"effect":"option:test"},
+            {"ref":"e2","kind":"button","label":"구매하기","human_only":true,"reason":"payment"}""");
+        readBeforeAction();
+        var arguments = json.createObjectNode().put("handoff_required", true);
+        var steps = arguments.putArray("steps");
+        steps.addObject().put("ref", "e1").put("action", "select").put("option", "검정");
+        steps.addObject().put("ref", "e2").put("action", "click");
+
+        assertThat(text(call("browser_page_act", arguments))).contains("purchase_split_handoff", "나눠 요청", "단추 하나만");
+        assertThat(service.acts).isEmpty();
+        assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://mail.example.com/inbox", "https://mail.example.com/checkout"})
+    @DisplayName("옵션 창으로 표시된 구매 단추가 곧바로 주문서를 열면 같은 탭을 결제 넘기기로 보낸다")
+    void handsOffUnexpectedOrderAfterDialogClick(String destination) throws Exception {
+        turnOn(dad);
+        var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "주문서까지 준비해 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"구매하기","effect":"purchase-dialog:test","free_click":true}""");
+        service.acting = act -> {
+            cdp.pageRead = """
+                {"result":{"value":{"url":"%s","payment_screen":true,"title":"주문서","text":"결제 수단","elements":[
+                {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"}]}}}""".formatted(destination);
+            return FakeBrowserScreens.allDone(act);
+        };
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
+            assertThat(open.tab()).isEqualTo("TAB1");
+        });
+        assertThat(service.acts).singleElement().satisfies(sent -> assertThat(sent.steps()).hasSize(1));
+    }
+
+
+    @Test
+    @DisplayName("플러그인 없이 사람 대화에서 주문서를 열고 방금 읽은 탭만 결제 넘기기 카드로 보낸다")
+    void preparesAndHandsOffCurrentOrder() throws Exception {
+        turnOn(dad);
+        var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "주문서까지 준비해 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"link","label":"바로구매","effect":"purchase-link:test","free_click":true,"href":"https://mail.example.com/checkout"}""");
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("\"done\"");
+        assertThat(service.acts).singleElement().satisfies(sent -> assertThat(sent.steps().getFirst().action()).isEqualTo("goto"));
+        cdp.pageRead = page("https://mail.example.com/session", """
+            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"},
+            {"ref":"e2","kind":"button","label":"더 보기","free_click":true,"effect":"locked"}""")
+            .replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
+        var handoff = json.createObjectNode().put("tab", "current").put("stage", "ORDER_SHEET");
+        handoff.putObject("order").put("product", "두유").put("quantity", 2).put("amountKrw", 12000);
+        assertThat(text(call("payment_handoff", handoff))).contains("refused");
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("payment_handoff_required");
+        assertThat(text(call("browser_page_click", click("e2")))).contains("payment_handoff_required");
+        assertThat(text(call("browser_page_act", act("e2", "click", null)))).contains("payment_handoff_required");
+        assertThat(service.acts).hasSize(1);
+        assertThat(text(call("payment_handoff", handoff))).contains("사람에게 넘겼다");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
+            assertThat(open.tab()).isEqualTo("TAB1");
+        });
+        assertThat(service.acts).hasSize(1);
     }
 
 

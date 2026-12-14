@@ -142,6 +142,22 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
+    /** 모델에 탭 번호를 노출하지 않고, 지금도 마지막으로 읽은 문서일 때만 사람에게 넘긴다. */
+    public Optional<String> paymentTab(McpCaller caller, String requested) {
+        if (refuseWrite(caller).isPresent() || !purchase.attended(caller) || actPlan.paymentHeld(caller).isPresent()) {
+            return Optional.empty();
+        }
+        return tabs.withScreenAccess(caller.user().id(), () -> {
+            if (ready(caller).isPresent()) {
+                return Optional.empty();
+            }
+            String expected = "current".equals(requested) ? null : requested;
+            ScreenRead screen = readPage(caller, expected, new LinkedHashMap<>(), false, null);
+            return screen == null || purchase.stale(caller, screen, List.of()) ? Optional.empty() : Optional.of(screen.tabId());
+        });
+    }
+
+
     public Map<String, Object> read(McpCaller caller, String tabId) {
         earlierLogins.tabUsed(caller.originExecution(), tabId);
         return scoped(caller, true, root -> ready(caller).orElseGet(() -> readPage(caller, tabId, root)));
@@ -177,6 +193,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ok");
         body.put("site", read.site());
+        if (read.paymentScreen()) {
+            body.put("payment_handoff_required", true);
+            body.put("message", "결제 화면이다. 더 조작하지 말고 payment_handoff 에 tab 을 current 로 주어 사용자에게 넘긴다.");
+        }
         // 약관으로 AI 접속을 금지한 사이트면 안내 규칙을 넣는다(login-keep 설계 「약관 안내」)
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
         body.put("title", read.title());
@@ -302,10 +322,27 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (popup.isPresent()) {
                 return popup.get();
             }
+            if (read.paymentScreen() && !(handoff && steps.size() == 1)) {
+                return McpBrowserActPlan.paymentRequired();
+            }
             List<PageStep> purchaseSteps = handoff ? steps.subList(0, steps.size() - 1) : steps;
             Optional<PurchaseActOutcome> granted = purchase.act(caller, view, purchaseSteps, handoff, actLog);
             if (granted.isPresent()) {
-                return actPlan.purchaseResult(requests, caller, tabId, granted.get());
+                // 판매처가 옵션 창이라고 표시한 구매 단추도 주문서를 바로 열 수 있다.
+                var outcome = granted.get();
+                if (!outcome.refused() && "done".equals(outcome.body().get("status"))
+                    && purchaseSteps.stream().anyMatch(step -> read.element(step.ref())
+                        .map(row -> row.get("effect") instanceof String effect && effect.startsWith("purchase-dialog:")).orElse(false))) {
+                    Map<String, Object> afterFailure = new LinkedHashMap<>();
+                    ScreenRead after = readPage(caller, sites.get(), tabId, afterFailure, false, null);
+                    if (after == null) {
+                        return afterFailure;
+                    }
+                    if (after.read().paymentScreen()) {
+                        return actPlan.unexpectedOrder(caller, tabId, outcome);
+                    }
+                }
+                return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(read, tabId, steps, handoff), actLog, view);
         } catch (ApiException ex) {
