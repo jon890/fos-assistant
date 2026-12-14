@@ -294,7 +294,11 @@ public class McpBrowserActPlan {
             return handOff(requests, caller, tabId, outcome.body().get("done"), true);
         }
         return outcome.refused() ? McpToolService.jsonFailure(outcome.body(), ToolFailureText.alternative(status,
-            resources.text("purchase_split_handoff".equals(status) ? BrowserToolText.PURCHASE_SPLIT_NEXT : BrowserToolText.PURCHASE_REFUSED_NEXT)))
+            resources.text(switch (status) {
+                case "purchase_not_granted" -> BrowserToolText.PURCHASE_NOT_GRANTED_NEXT;
+                case "purchase_split_handoff" -> BrowserToolText.PURCHASE_SPLIT_NEXT;
+                default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
+            })))
             : McpToolService.success(JSON.writeValueAsString(outcome.body()));
     }
 

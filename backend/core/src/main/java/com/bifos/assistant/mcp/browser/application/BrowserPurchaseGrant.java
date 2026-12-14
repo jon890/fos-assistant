@@ -73,10 +73,17 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 허락을 받은 뒤 탭이나 문서가 바뀐 경우와 처음부터 구매를 맡기지 않은 경우를 구별한다. */
+    private record AssignmentCheck(Assignment bound, boolean missing) {
+        static final AssignmentCheck CHANGED = new AssignmentCheck(null, false);
+        static final AssignmentCheck MISSING = new AssignmentCheck(null, true);
+    }
+
+
     /** 처음 맡기는 탭은 실행의 하위 작업 또는 전용 구매 허락으로 정한다. 이후에는 직접 열린 자식 탭만 이어받는다. */
-    private Optional<Assignment> assignment(McpCaller caller, ScreenRead screen) {
+    private AssignmentCheck assignment(McpCaller caller, ScreenRead screen) {
         if (!attended(caller)) {
-            return Optional.empty();
+            return AssignmentCheck.CHANGED;
         }
         String tab = screen.tabId();
         Long user = caller.user().id();
@@ -85,7 +92,7 @@ public class BrowserPurchaseGrant {
             current = assigned.get(caller.executionId());
         }
         if (current != null && !current.tab().equals(tab)) {
-            return Optional.empty();
+            return AssignmentCheck.CHANGED;
         }
         String source = current == null ? tab : current.grantTab();
         boolean prepared = current != null && current.productDocument() != null;
@@ -96,25 +103,28 @@ public class BrowserPurchaseGrant {
             if (prepared || draft.isPresent()) {
                 String document = prepared ? current.productDocument() : screen.read().document();
                 return draft.filter(Grant::writable).filter(grant -> Objects.equals(grant.document(), document))
-                    .map(grant -> new Assignment(tab, source, false, document, url));
+                    .map(grant -> new AssignmentCheck(new Assignment(tab, source, false, document, url), false))
+                    .orElse(AssignmentCheck.CHANGED);
             }
         }
         if (current == null || current.plugin()) {
             var grant = grants.find(user, caller.browserTabScope(), source);
             if (grant.isPresent()) {
                 if (current == null && !bare(grant.get().productUrl()).equals(bare(screen.documentUrl()))) {
-                    return Optional.empty();
+                    return AssignmentCheck.CHANGED;
                 }
-                return Optional.of(new Assignment(tab, source, true, null, null));
+                return new AssignmentCheck(new Assignment(tab, source, true, null, null), false);
             }
         }
-        return caller.originExecution().subtaskId() != null && (current == null || !current.plugin()) && preparation.startedPlan(caller.executionId())
-            ? Optional.of(new Assignment(tab, source, false, null, null)) : Optional.empty();
+        if (caller.originExecution().subtaskId() != null && (current == null || !current.plugin()) && preparation.startedPlan(caller.executionId())) {
+            return new AssignmentCheck(new Assignment(tab, source, false, null, null), false);
+        }
+        return current == null ? AssignmentCheck.MISSING : AssignmentCheck.CHANGED;
     }
 
 
     public boolean available(McpCaller caller, ScreenRead screen) {
-        return assignment(caller, screen).isPresent();
+        return assignment(caller, screen).bound() != null;
     }
 
 
@@ -122,11 +132,14 @@ public class BrowserPurchaseGrant {
         ScreenRead screen = view.seen();
         PageRead read = screen.read();
         var allowed = assignment(caller, screen);
-        if (allowed.isEmpty() || read.paymentScreen() || read.authenticationRequired() || steps.isEmpty()
+        if (allowed.missing()) {
+            return new PurchaseActOutcome(true, Map.of("status", "purchase_not_granted", "message", resources.text(BrowserToolText.PURCHASE_NOT_GRANTED_MESSAGE)));
+        }
+        if (allowed.bound() == null || read.paymentScreen() || read.authenticationRequired() || steps.isEmpty()
             || steps.stream().anyMatch(step -> read.element(step.ref()).filter(PageRead::delegatable).isEmpty())) {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
         }
-        Assignment bound = allowed.get();
+        Assignment bound = allowed.bound();
         // 두 호출이 처음 읽은 탭이 달라도 하나만 맡긴다. 전송이 불확실할 때도 다른 탭으로 옮기지 않는다.
         synchronized (this) {
             Assignment previous = assigned.putIfAbsent(caller.executionId(), bound);

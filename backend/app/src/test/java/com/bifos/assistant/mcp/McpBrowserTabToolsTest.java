@@ -863,6 +863,22 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("구매를 맡기지 않은 이전 일에서는 인증이나 화면 넘기기 대신 새 구매 계획을 안내한다")
+    void requestsNewPlanWithoutPurchaseGrant() throws Exception {
+        startPurchasePlan();
+        jdbc.update("UPDATE delegated_subtask SET planned_at = NULL WHERE origin_execution_id = ?", run.id());
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"구매하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true))))
+            .contains("purchase_not_granted", "구매 맡김이 없어", "사람에게 넘기지 않는다", "기존 일을 고쳐 이어 가지 말고", "agent_delegate_steps", "새 구매 계획 카드")
+            .doesNotContain("VERIFY", "추가 인증", "payment_handoff_required", "purchase_page_changed");
+        assertThat(service.acts).isEmpty();
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("예약 실행에서 나온 계획은 시작 요청이 있어도 같은 구매하기를 사람 몫으로 남기고 누르지 않는다")
     void refusesUnattendedPlannedPurchase() throws Exception {
         startPurchasePlan();
