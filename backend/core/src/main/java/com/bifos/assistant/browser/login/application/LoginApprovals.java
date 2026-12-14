@@ -41,7 +41,7 @@ public class LoginApprovals {
      * 카드 단추를 누를 수 있는 단계다. 승인 기다림, 2단계 인증, 그림 글자(로그인 칸과 함께인 그림 글자 포함), 정보 제공 동의, 계정 고르기다. 누르는 단추는
      * 카드에 올린 번호뿐이다.
      */
-    private static final Set<LoginStep> PRESSABLE_STEPS = Set.of(LoginStep.SETTLED, LoginStep.CODE, LoginStep.CAPTCHA, LoginStep.CREDENTIALS,
+    private static final Set<LoginStep> PRESSABLE_STEPS = Set.of(LoginStep.HUMAN, LoginStep.CODE, LoginStep.CAPTCHA, LoginStep.CREDENTIALS,
         LoginStep.WRONG, LoginStep.CONSENT, LoginStep.ACCOUNT);
     /** 같은 진행 기록의 다시 요청 사이의 최소 간격이다. 두 번 누른 것으로 승인 요청이 두 번 가지 않게 한다. */
     static final Duration RETRY_GAP = Duration.ofSeconds(10);
@@ -109,7 +109,7 @@ public class LoginApprovals {
                 return logins.collapse(entry, before, LoginCardMarks.CREDENTIALS, again(entry));
             }
             // 승인 화면을 본 기록만 다시 요청한다. 로그인을 마치고 같은 주소에 머무는 화면은 처음부터 다시 하지 않는다
-            if (entry.finished || entry.tab == null || entry.step != LoginStep.SETTLED || !(entry.approvalSeen || entry.expiredBack)
+            if (entry.finished || entry.tab == null || entry.step != LoginStep.HUMAN || !(entry.approvalSeen || entry.expiredBack)
                 || (entry.retriedAt != null && entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
                 return LoginCards.state(entry, null);
             }
@@ -280,14 +280,13 @@ public class LoginApprovals {
     /** 사람이 고른 단추를 누르고 단계가 바뀔 때까지 기다린다. 누르기 직전 확인이 어긋나면 누르지 않고 다시 읽은 상태를 돌려준다. */
     private LoginCardState pressAndSettle(LoginEntry entry, LoginEntry.Pick pick) {
         LoginTab tab = entry.working();
-        int checks = entry.workChecks;
         logins.pressing(entry);
         if (!elements.press(entry.userId, tab, pick.doc(), pick.element())) {
             log.info("card approval press skipped site={}", entry.site);
             // 화면이 바뀌어 누르지 않았다. 숨은 요소가 끼어 번호만 밀리면 지문이 같아 옛 번호의 판단이 다시 나오므로, 그 판단을 지우고 1초를 기다리지 않고 지금 화면을 바로 판단한다
             forgetShown(entry);
-            // 휴대폰 승인으로 로그인 탭이 사이트로 넘어간 뒤 남은 단추를 누른 경우다. 판단이 끝을 봐도 작업 탭 확인을 거쳐야 끝이다
-            return logins.judgedEnd(entry, judging.card(entry, tab.tab(), LoginCards.state(entry, null), true), null, checks);
+            // 휴대폰 승인으로 로그인 탭이 사이트로 넘어간 뒤 남은 단추를 누른 경우다. 판단이 끝을 보면 끝이다
+            return logins.judgedEnd(entry, judging.card(entry, tab.tab(), LoginCards.state(entry, null), true));
         }
         log.info("card approval pressed site={}", entry.site);
         if (!pick.account().isEmpty() && entry.provider != null) {
@@ -331,15 +330,13 @@ public class LoginApprovals {
 
 
     /**
-     * 누르거나 다시 넣은 뒤의 판정으로 단계를 정하고 바뀐 화면을 바로 판단한다. 카드 상태 읽기와 같은 규칙이라, 판단이 끝을 보면 작업 탭에 로그인 화면이
-     * 남았는지 확인한 뒤에만 끝으로 돌려준다.
+     * 누르거나 다시 넣은 뒤의 판정으로 단계를 정하고 바뀐 화면을 바로 판단한다. 카드 상태 읽기와 같은 규칙이라 판단이 끝을 보면 끝이다.
      */
     private LoginCardState apply(LoginEntry entry, Judged judged) {
-        int checks = entry.workChecks;
         entry.progress = judged.progress();
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
         LoginCardState state = LoginCards.state(entry, judged.form(), logins.settle(entry, judged));
-        return entry.finished ? state : logins.judgedEnd(entry, judging.card(entry, entry.working().tab(), state, true), judged.form(), checks);
+        return entry.finished ? state : logins.judgedEnd(entry, judging.card(entry, entry.working().tab(), state, true));
     }
 
 

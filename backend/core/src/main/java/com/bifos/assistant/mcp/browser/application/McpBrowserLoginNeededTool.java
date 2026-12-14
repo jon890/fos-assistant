@@ -5,6 +5,7 @@ import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.browser.login.application.LoginPages;
@@ -65,6 +66,7 @@ public class McpBrowserLoginNeededTool {
     private final McpBrowserTabTools pageTools;
     private final BriefingBrowserScope scope;
     private final McpBrowserTabDefinitions resources;
+    private final BrowserWorkPages workPages;
 
 
     /**
@@ -157,11 +159,14 @@ public class McpBrowserLoginNeededTool {
         if (existing.isPresent()) {
             return answer(existing.get(), site);
         }
+        // 로그인 주소를 여는 것은 비서의 일이 아니다. 열기 전에 일하던 주소를 작업 주소로 남긴다
+        Optional<String> working = tabs.current(caller.user().id()).flatMap(page -> workPages.last(caller.user().id(), page.id()));
         Map<String, Object> opened = pageTools.open(caller, url);
         if (Boolean.TRUE.equals(opened.get("isError"))) {
             return opened;
         }
         Optional<String> tab = tabs.current(caller.user().id()).map(page -> page.id());
+        tab.ifPresent(id -> working.ifPresentOrElse(work -> workPages.visit(caller.user().id(), id, work), () -> workPages.forget(caller.user().id(), id)));
         if (tab.isEmpty()) {
             return failure("browser_stopped", "브라우저가 꺼져 있어 로그인 카드를 띄우지 않았다.");
         }

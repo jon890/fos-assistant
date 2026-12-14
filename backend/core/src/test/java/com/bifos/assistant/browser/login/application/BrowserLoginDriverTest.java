@@ -1,9 +1,11 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -27,6 +29,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
@@ -134,11 +137,15 @@ class BrowserLoginDriverTest {
     }
 
 
+    /** 비서가 탭마다 일하던 주소의 기억이다. 로그인 탭을 열 때 작업 주소로 옮겨 둔다. */
+    private final BrowserWorkPages workPages = new BrowserWorkPages();
+
+
     @BeforeEach
     void setUp() {
         BrowserTabControl tabs = runningTabs();
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
-        driver = new BrowserLoginDriver(tabs, cdp, cdp, loginHold, new BrowserUsage(), agentTabs);
+        driver = new BrowserLoginDriver(tabs, cdp, cdp, loginHold, new BrowserUsage(), agentTabs, workPages);
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(2));
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
@@ -177,14 +184,14 @@ class BrowserLoginDriverTest {
 
 
     @Test
-    @DisplayName("차례가 지난 뒤에도 승인 전에는 로그인 탭을 지키고 승인 뒤 원래 작업 탭에서 이어 간다")
+    @DisplayName("차례가 지난 뒤에도 사람 할 일을 마치기 전에는 로그인 탭을 지키고, 판단이 끝을 보면 기억한 작업 주소에서 이어 간다")
     void resumesWorkAfterTurnHoldLapses() {
         String workUrl = "https://pay.naver.com/orders";
         AtomicBoolean approved = new AtomicBoolean();
         onSubmit = page -> page(LOGIN);
         onNavigate = url -> approved.get() && workUrl.equals(url) ? page(workUrl) : page(LOGIN, "username", "password");
-        cdp.responses.put("Page.getNavigationHistory", JSON.writeValueAsString(Map.of("currentIndex", 0,
-            "entries", List.of(Map.of("url", LOGIN, "userTypedURL", workUrl)))));
+        // 비서가 주문 화면에서 일하다 로그인 화면으로 넘어갔다
+        workPages.visit(OWNER, "STUCK", workUrl);
         TestClock clock = new TestClock();
         clock.set(Instant.parse("2026-12-06T00:00:00Z"));
         Duration hold = Duration.ofMinutes(5);
@@ -198,14 +205,17 @@ class BrowserLoginDriverTest {
             LiveProperties.fixed(BrowserTurnProperties.class, properties), clock, Mockito.mock(BrowserScreenLifecycle.class));
         assertThat(turns.request(OWNER, "turn:1", null, false).granted()).isTrue();
         LoginTab loginTab = open();
+        assertThat(loginTab.workUrl()).isEqualTo(workUrl);
         Judged waiting = driver.fill(OWNER, loginTab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
-        assertThat(waiting.step()).isEqualTo(LoginStep.SETTLED);
         SavedLogins saved = mock(SavedLogins.class);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved);
-        BrowserLogins logins = new BrowserLogins(driver, mock(LoginJudging.class), mock(LoginFill.class), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class),
+        // 판단은 처음에 휴대폰 승인을 기다린다고 보고, 승인 뒤에는 끝이라고 본다
+        LoginJudging judging = mock(LoginJudging.class);
+        when(judging.statusOn(any(), any())).thenAnswer(call -> Optional.of(approved.get() ? JudgeStatus.DONE : JudgeStatus.HUMAN));
+        BrowserLogins logins = new BrowserLogins(driver, judging, mock(LoginFill.class), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class),
             cards, BrowserLoginsTest.passthroughSteps(), clock);
         UUID key = UUID.randomUUID();
-        logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", waiting.step(),
+        logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN,
             waiting.progress(), loginTab));
         turns.refresh(OWNER);
         clock.advance(hold.plusSeconds(1));
@@ -213,7 +223,7 @@ class BrowserLoginDriverTest {
         logins.expire();
 
         assertThat(turns.known(OWNER, "turn:1")).isFalse();
-        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+        CardLoginFinish finish = new CardLoginFinish(logins, judging, new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
         assertThatThrownBy(() -> finish.confirmApproval(OWNER, key, "STUCK", null))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
         assertThat(logins.entry(OWNER, key).orElseThrow().tab).isSameAs(loginTab);
@@ -237,30 +247,40 @@ class BrowserLoginDriverTest {
 
 
     @Test
-    @DisplayName("다른 등록 도메인의 탐색 기록은 따라가지 않고 작업 탭에 로그인 화면이 남으면 거짓을 돌려준다")
-    void doesNotRestoreUnrelatedAddress() {
-        String otherUrl = "https://other.example.com/orders";
+    @DisplayName("작업 주소를 모르면 탐색 기록에서 짐작하지 않고 로그인 탭을 연 주소를 다시 연다")
+    void reopensStartWithoutWorkUrl() {
         cdp.responses.put("Page.getNavigationHistory", JSON.writeValueAsString(Map.of("currentIndex", 0,
-            "entries", List.of(Map.of("url", LOGIN, "userTypedURL", otherUrl)))));
+            "entries", List.of(Map.of("url", LOGIN, "userTypedURL", "https://www.naver.com/orders")))));
         LoginTab loginTab = open();
 
-        assertThat(driver.resumeWork(OWNER, loginTab)).isFalse();
+        assertThat(loginTab.workUrl()).isNull();
+        assertThat(driver.resumeWork(OWNER, loginTab)).isTrue();
         assertThat(cdp.sent).filteredOn(sent -> sent.targetId().equals("STUCK") && sent.method().equals("Page.navigate"))
             .extracting(sent -> sent.params().get("url")).containsExactly(LOGIN);
     }
 
 
     @ParameterizedTest
-    @CsvSource({"https://www.naver.com/orders,true", "https://orders.example.com/orders,false", LOGIN + ",false"})
-    @DisplayName("작업 주소가 같은 등록 도메인의 다른 호스트로 이어져도 로그인 주소로 돌아오지 않았으면 완료한다")
-    void verifiesRestoredWorkDestination(String destination, boolean expected) {
-        String workUrl = "https://naver.com/orders";
-        cdp.responses.put("Page.getNavigationHistory", JSON.writeValueAsString(Map.of("currentIndex", 0,
-            "entries", List.of(Map.of("url", LOGIN, "userTypedURL", workUrl)))));
+    @CsvSource({"https://www.naver.com/orders", "https://orders.example.com/orders", LOGIN})
+    @DisplayName("로그인이 끝나면 기억한 작업 주소로 돌아가고, 돌아간 화면이 어디든 다시 판정해 끝을 뒤집지 않는다")
+    void returnsToRememberedWorkUrl(String destination) {
+        String workUrl = "https://shopping.example.com/item/1";
+        workPages.visit(OWNER, "STUCK", workUrl);
         onNavigate = url -> workUrl.equals(url) ? page(destination) : page(LOGIN, "username", "password");
         LoginTab loginTab = open();
 
-        assertThat(driver.resumeWork(OWNER, loginTab)).isEqualTo(expected);
+        assertThat(driver.resumeWork(OWNER, loginTab)).isTrue();
+        assertThat(cdp.sent).filteredOn(sent -> sent.targetId().equals("STUCK") && sent.method().equals("Page.navigate"))
+            .extracting(sent -> sent.params().get("url")).containsExactly(workUrl);
+    }
+
+
+    @Test
+    @DisplayName("비서가 일하던 주소가 멈춘 탭의 로그인 주소와 같으면 작업 주소로 삼지 않는다")
+    void loginUrlIsNotWorkUrl() {
+        workPages.visit(OWNER, "STUCK", LOGIN);
+
+        assertThat(open().workUrl()).isNull();
     }
 
 
@@ -327,7 +347,7 @@ class BrowserLoginDriverTest {
 
 
     @Test
-    @DisplayName("로그인 잠금을 잡고 새 로그인 탭에 넣어 제출하며, 로그인 호스트 밖으로 가면 DONE 이고 멈춘 탭에는 넣지 않는다")
+    @DisplayName("로그인 잠금을 잡고 새 로그인 탭에 넣어 제출하며, 로그인 호스트 밖으로 가면 판단을 부를 LEFT 이고 멈춘 탭에는 넣지 않는다")
     void fillsNewLoginTabOnly() {
         AtomicInteger relayCloses = new AtomicInteger();
         loginHold.watch(11L, relayCloses::incrementAndGet);
@@ -343,7 +363,7 @@ class BrowserLoginDriverTest {
 
         Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
 
-        assertThat(judged.step()).isEqualTo(LoginStep.DONE);
+        assertThat(judged.step()).isEqualTo(LoginStep.LEFT);
         assertThat(judged.submitted()).isTrue();
         assertThat(heldWhileTyping).containsOnly(true);
         assertThat(agentTabs.held(11L, tab.tab())).as("넣은 뒤에는 원격 화면 입력을 다시 받는다").isFalse();
@@ -378,14 +398,14 @@ class BrowserLoginDriverTest {
 
 
     @Test
-    @DisplayName("제출 뒤 같은 문서에서 로그인 칸이 모두 사라지면(카카오 계정의 추가 인증) UNKNOWN 이 아니라 SETTLED 다")
+    @DisplayName("제출 뒤 같은 문서에서 로그인 칸이 모두 사라지면(카카오 계정의 추가 인증) 판정 식은 끝을 정하지 않고 UNKNOWN 으로 판단에 넘긴다")
     void settledOnSameDocumentWithoutFields() {
         onSubmit = page -> new Page(page.url, page.origin, List.of(), false);
         LoginTab tab = open();
 
         Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
 
-        assertThat(judged.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(judged.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(judged.submitted()).isTrue();
     }
 
@@ -429,7 +449,7 @@ class BrowserLoginDriverTest {
         assertThat(driver.closeLeftLoginTabs(OWNER)).isZero();
 
         // 다시 뜬 Control Plane 은 잠금을 모른다
-        BrowserLoginDriver restarted = new BrowserLoginDriver(runningTabs(), cdp, cdp, new BrowserLoginHold(), new BrowserUsage(), agentTabs);
+        BrowserLoginDriver restarted = new BrowserLoginDriver(runningTabs(), cdp, cdp, new BrowserLoginHold(), new BrowserUsage(), agentTabs, new BrowserWorkPages());
         assertThat(restarted.closeLeftLoginTabs(OWNER)).isEqualTo(1);
         assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
         assertThat(restarted.closeLeftLoginTabs(99L)).isZero();
@@ -499,7 +519,7 @@ class BrowserLoginDriverTest {
 
 
     @Test
-    @DisplayName("2단계 인증 칸이 뜨면 CODE 이고 인증번호를 넣어 끝낸다")
+    @DisplayName("2단계 인증 칸이 뜨면 CODE 이고 인증번호를 넣어 제출하면 로그인 호스트를 벗어난 화면을 판단에 넘긴다")
     void codeStep() {
         onSubmit = page -> page("https://nid.naver.com/2fa", "code");
         LoginTab tab = open();
@@ -511,18 +531,18 @@ class BrowserLoginDriverTest {
         onSubmit = page -> page("https://www.naver.com/");
         Judged second = driver.fill(OWNER, tab, first.progress(), values("code", "123456"));
 
-        assertThat(second.step()).isEqualTo(LoginStep.DONE);
+        assertThat(second.step()).isEqualTo(LoginStep.LEFT);
         assertThat(typed.get(tab.tab())).containsExactly(USER, SECRET, "123456");
     }
 
 
     @Test
-    @DisplayName("같은 호스트에 새 문서가 열리고 로그인 칸이 없으면 SETTLED 다")
+    @DisplayName("같은 호스트에 새 문서가 열리고 로그인 칸이 없으면 판정 식은 끝을 정하지 않고 UNKNOWN 이다")
     void settledOnSameHost() {
         onSubmit = page -> page("https://nid.naver.com/approve");
         LoginTab tab = open();
 
-        assertThat(driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET)).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET)).step()).isEqualTo(LoginStep.UNKNOWN);
     }
 
 
@@ -551,7 +571,7 @@ class BrowserLoginDriverTest {
         Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
 
         assertThat(tab.loginHost()).isEqualTo("login.bank.example");
-        assertThat(judged.step()).isEqualTo(LoginStep.DONE);
+        assertThat(judged.step()).isEqualTo(LoginStep.LEFT);
         assertThat(typed.get(tab.tab())).containsExactly(USER, SECRET);
     }
 
@@ -613,7 +633,7 @@ class BrowserLoginDriverTest {
             ReflectionTestUtils.setField(browser, "id", 11L);
             when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
             keepDriver = new BrowserLoginDriver(tabs, keepCdp, keepCdp, new BrowserLoginHold(), new BrowserUsage(),
-                new BrowserAgentTabs(keepCdp, Clock.systemUTC()));
+                new BrowserAgentTabs(keepCdp, Clock.systemUTC()), new BrowserWorkPages());
             keepDriver.keepWait(Duration.ofMillis(100));
             keepCdp.pages.add(new CdpTarget("LOGIN1", "", "https://accounts.example.com/login"));
             // 창 받기 연결이 창을 닫으면 마우스 응답이 풀리고 닫힘 사건이 온다

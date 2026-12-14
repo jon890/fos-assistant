@@ -225,7 +225,7 @@ class LoginCardFollowTest {
 
 
     @Test
-    @DisplayName("누른 지 120초가 지나도 정해지지 않으면 승인 패널 없는 SETTLED 와 큰 화면 단추로 펼치고, 다음 누르기 전까지 카드 읽기도 그 단계다")
+    @DisplayName("누른 지 120초가 지나도 정해지지 않으면 끝인지 모르므로 큰 화면 단추의 UNKNOWN 으로 펼치고, 다음 누르기 전까지 카드 읽기도 그 단계다")
     void stallsAfterLimit() {
         UUID key = collapsedOnCode();
         now = now.plus(LoginCardFollow.LIMIT);
@@ -233,17 +233,17 @@ class LoginCardFollowTest {
         LoginCardTick seen = follow.tick(OWNER, key);
 
         assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
-        assertThat(seen.state().step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(seen.state().approval()).isNull();
         assertThat(seen.state().screen()).isEqualTo(LoginCardState.PRIMARY);
         clearInvocations(driver);
-        assertThat(logins.view(OWNER, key, STUCK).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(logins.view(OWNER, key, STUCK).step()).isEqualTo(LoginStep.UNKNOWN);
         verify(driver, never()).judge(anyLong(), any(), any());
     }
 
 
     @Test
-    @DisplayName("따라가기가 예상 밖 예외로 멈추면 접힌 카드를 승인 패널 없는 SETTLED 로 펼쳐 바쁨으로 남기지 않는다")
+    @DisplayName("따라가기가 예상 밖 예외로 멈추면 접힌 카드를 큰 화면 단추의 UNKNOWN 으로 펼쳐 바쁨으로 남기지 않는다")
     void giveUpReopensCard() {
         UUID key = collapsedOnCode();
 
@@ -252,7 +252,7 @@ class LoginCardFollowTest {
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
         assertThat(entry.pressedKind).isNull();
         LoginCardState viewed = logins.view(OWNER, key, STUCK);
-        assertThat(viewed.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(viewed.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(viewed.screen()).isEqualTo(LoginCardState.PRIMARY);
     }
 
@@ -307,7 +307,7 @@ class LoginCardFollowTest {
 
 
     @Test
-    @DisplayName("누른 뒤 판단이 실패하면 승인 패널 없는 SETTLED 로 펼치고, 처음 화면의 판단 실패는 지금처럼 UNKNOWN 이다")
+    @DisplayName("누른 뒤 판단이 실패하면 끝인지 모르므로 큰 화면 단추의 UNKNOWN 으로 펼치고, 처음 화면의 판단 실패는 지금처럼 UNKNOWN 이다")
     void judgmentFailureAfterPressSettles() {
         UUID first = UUID.randomUUID();
         when(elements.digest(OWNER, STUCK)).thenReturn(Optional.of(codeScreen(1)));
@@ -324,7 +324,7 @@ class LoginCardFollowTest {
             .thenReturn(new Judged(LoginStep.CODE, form(LOGIN, 5, "code"), submitted(LoginStep.CREDENTIALS), true));
         LoginCardState reopened = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, entered, ORIGIN));
 
-        assertThat(reopened.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(reopened.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(reopened.approval()).isNull();
         assertThat(reopened.screen()).isEqualTo(LoginCardState.PRIMARY);
     }

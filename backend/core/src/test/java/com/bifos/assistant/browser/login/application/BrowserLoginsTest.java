@@ -153,6 +153,10 @@ class BrowserLoginsTest {
         when(driver.progress(eq(OWNER), eq("nid.naver.com"), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
         when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);
         when(driver.resumeWork(anyLong(), any())).thenReturn(true);
+        // 로그인 탭의 화면 요약과 판단의 기본 답이다. 끝은 판단만 정하므로 「다 했어요」 와 마침은 이 답으로 끝을 본다
+        when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.of(new LoginScreenDigest("https://www.naver.com/", "네이버", 9, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "a", "", "", "내 정보")), List.of())));
+        judge.answer.set("{\"login\": false}");
         when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenAnswer(call -> {
             LoginCredentials credentials = call.getArgument(3);
             savedValues.add(new String(credentials.username(), StandardCharsets.UTF_8) + "/" + new String(credentials.password(), StandardCharsets.UTF_8));
@@ -255,7 +259,7 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("카드 로그인은 작업 탭을 먼저 확인한 뒤 로그인 탭을 닫는다")
+    @DisplayName("카드 로그인이 끝나면 로그인 탭을 닫고 멈춘 탭을 기억한 작업 주소로 돌린다")
     void finishReloadsStuckTab() {
         UUID key = UUID.randomUUID();
         LoginTab fromStuck = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
@@ -267,8 +271,8 @@ class BrowserLoginsTest {
         assertThat(CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, filled)).step()).isEqualTo(LoginStep.DONE);
 
         var order = inOrder(driver);
-        order.verify(driver).resumeWork(OWNER, fromStuck);
         order.verify(driver).close(OWNER, "LOGIN1", Set.of());
+        order.verify(driver).resumeWork(OWNER, fromStuck);
     }
 
 
@@ -277,7 +281,7 @@ class BrowserLoginsTest {
     void closesFinishedTabOnce() {
         UUID key = UUID.randomUUID();
         when(driver.fill(eq(OWNER), eq(tab), any(), any()))
-            .thenReturn(submittedJudged(LoginStep.SETTLED, form(LOGIN, 2), submitted(LoginStep.CREDENTIALS)));
+            .thenReturn(submittedJudged(LoginStep.HUMAN, form(LOGIN, 2), submitted(LoginStep.CREDENTIALS)));
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET)));
         when(driver.judge(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), submitted(LoginStep.CREDENTIALS)));
@@ -334,8 +338,8 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("작업 탭을 열지 못하면 저장하거나 로그인 탭을 닫지 않고 승인을 기다린다")
-    void workFailureKeepsApproval() {
+    @DisplayName("작업 주소로 돌아가지 못해도 끝을 뒤집지 않고 저장한 뒤 로그인 탭을 닫는다")
+    void workFailureStillFinishes() {
         UUID key = UUID.randomUUID();
         LoginTab fromStuck = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(fromStuck));
@@ -346,9 +350,9 @@ class BrowserLoginsTest {
 
         LoginCardState done = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, filled));
 
-        assertThat(done.step()).isEqualTo(LoginStep.SETTLED);
-        assertThat(savedValues).isEmpty();
-        assertThat(released).hasValue(0);
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedValues).containsExactly(USER + "/" + SECRET);
+        assertThat(released).hasValue(1);
     }
 
 
@@ -425,19 +429,20 @@ class BrowserLoginsTest {
 
         UUID settled = UUID.randomUUID();
         when(driver.fill(eq(OWNER), eq(tab), any(), any()))
-            .thenReturn(submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+            .thenReturn(submittedJudged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
         CardFollows.unfold(logins, OWNER, settled, logins.submit(OWNER, settled, STUCK, values("username", USER, "password", SECRET)));
         assertThat(new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC())).loggedIn(OWNER, settled)).as("휴대폰 승인 기다림").isFalse();
     }
 
 
     @Test
-    @DisplayName("휴대폰 승인을 기다리다 「로그인을 마쳤어요」 로 닫으면 저장하고, 그만두면 칸을 비우고 탭을 닫기만 한다")
+    @DisplayName("사람 할 일을 기다리다 「다 했어요」 로 닫으면 판단이 끝을 볼 때 저장하고, 그만두면 칸을 비우고 탭을 닫기만 한다")
     void settledEndsWithSaveOnlyWhenDone() {
         UUID settled = UUID.randomUUID();
         when(driver.fill(eq(OWNER), eq(tab), any(), any()))
-            .thenReturn(submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+            .thenReturn(submittedJudged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
         CardFollows.unfold(logins, OWNER, settled, logins.submit(OWNER, settled, STUCK, values("username", USER, "password", SECRET)));
+        logins.entry(OWNER, settled).orElseThrow().judgeOrigin = ORIGIN;
 
         logins.end(settled, true);
 
@@ -461,7 +466,7 @@ class BrowserLoginsTest {
         LoginTab waiting = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(waiting));
         when(driver.fill(eq(OWNER), eq(waiting), any(), any()))
-            .thenReturn(submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+            .thenReturn(submittedJudged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET)));
         when(driver.resumeWork(OWNER, waiting)).thenThrow(new IllegalStateException("cdp"));
 
@@ -479,7 +484,7 @@ class BrowserLoginsTest {
     void settledViewFinishes() {
         UUID key = UUID.randomUUID();
         when(driver.fill(eq(OWNER), eq(tab), any(), any()))
-            .thenReturn(submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+            .thenReturn(submittedJudged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET)));
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3),
             submitted(LoginStep.CREDENTIALS)));
@@ -534,7 +539,7 @@ class BrowserLoginsTest {
                 filling.countDown();
                 release.await(5, TimeUnit.SECONDS);
             }
-            return submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS));
+            return submittedJudged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS));
         });
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET)));
         ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -542,9 +547,9 @@ class BrowserLoginsTest {
             Future<LoginCardState> second = pool.submit(() -> CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET))));
             assertThat(filling.await(5, TimeUnit.SECONDS)).isTrue();
 
-            assertThat(logins.view(OWNER, key, STUCK).step()).as("잠금을 못 잡아도 마지막 단계를 돌려준다").isEqualTo(LoginStep.SETTLED);
+            assertThat(logins.view(OWNER, key, STUCK).step()).as("잠금을 못 잡아도 마지막 단계를 돌려준다").isEqualTo(LoginStep.HUMAN);
             release.countDown();
-            assertThat(second.get(5, TimeUnit.SECONDS).step()).isEqualTo(LoginStep.SETTLED);
+            assertThat(second.get(5, TimeUnit.SECONDS).step()).isEqualTo(LoginStep.HUMAN);
         } finally {
             pool.shutdownNow();
         }
@@ -646,7 +651,7 @@ class BrowserLoginsTest {
     void newPasswordSeenWhileWaitingSkipsSave() {
         UUID key = UUID.randomUUID();
         when(driver.fill(eq(OWNER), eq(tab), any(), any()))
-            .thenReturn(submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+            .thenReturn(submittedJudged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET)));
         LoginForm change = new LoginForm(LOGIN, 3, true, List.of(new LoginForm.Field(0, "password", true, false)));
         when(driver.judge(eq(OWNER), eq(tab), any()))
@@ -707,7 +712,7 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("원격 화면을 열면 새 로그인 탭에 제출 감지를 걸고, 받은 값이 있고 로그인 칸이 사라졌으면 「다 했어요」 에 저장한 뒤 감지를 멈춘다")
+    @DisplayName("원격 화면을 열면 새 로그인 탭에 제출 감지를 걸고, 「다 했어요」 뒤 판단이 끝을 보면 받은 값을 저장한 뒤 감지를 멈춘다")
     void screenCapturesSubmitAndSaves() {
         UUID key = UUID.randomUUID();
         AtomicReference<Consumer<LoginValues>> onSubmit = new AtomicReference<>();
@@ -718,13 +723,16 @@ class BrowserLoginsTest {
         });
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
 
-        LoginCardState screen = logins.screen(OWNER, key, STUCK);
+        LoginCardState screen = logins.screen(OWNER, key, STUCK, ORIGIN);
         onSubmit.get().accept(values("username", "first-user", "password", "first-pass"));
         onSubmit.get().accept(values("username", USER, "password", SECRET));
-        // 로그인 탭을 읽지 못하면 끝으로 보지 않고, 받은 값을 둔 채 다시 누르게 한다
+        // 판단하지 못하면 끝으로 보지 않고, 받은 값을 둔 채 다시 누르게 한다
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.UNKNOWN, null, LoginForm.Progress.FRESH))
             .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"))
             .thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
+        // 유지 질문 확인과 끝 판단이 차례로 요약을 읽는다. 처음 「다 했어요」 의 두 번은 읽지 못한다
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.empty(), Optional.empty(), Optional.of(new LoginScreenDigest("https://www.naver.com/", "네이버", 10,
+            List.of(), List.of(), List.of())));
         assertThatThrownBy(() -> logins.done(OWNER, key))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.INTERNAL_ERROR));
         // 사람이 브라우저를 쥐어 판정이 예외로 끝나도 받은 값은 남는다
@@ -743,7 +751,7 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("원격 화면에서 서버가 켜 둔 유지 선택을 켠 채 제출하고 마치면 카드를 낸 실행에 켠 사이트를 한 번 적고, 꺼서 제출했거나 켜 둔 선택이 없었거나 실행을 모르면 적지 않는다")
+    @DisplayName("원격 화면에서 서버가 켜 둔 유지 선택을 켠 채 제출하고 마치면 카드를 낸 실행에 켠 사이트를 한 번 적고, 꺼서 제출했거나 켜 둔 선택이 없었거나 실행을 몰라 끝을 판단하지 못하면 적지 않는다")
     void screenKeepCountsOnlyWhenSubmittedOn() {
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
 
@@ -794,6 +802,12 @@ class BrowserLoginsTest {
             entry.keptSites.add(keptBefore);
         }
         onSubmit.get().accept(submitted);
+        if (origin == null) {
+            // 판단을 부를 실행을 모르면 끝을 정하지 못해 저장하지도 켠 사이트를 적지도 않는다
+            assertThatThrownBy(() -> logins.done(OWNER, key)).isInstanceOfSatisfying(ApiException.class,
+                ex -> assertThat(ex.code()).isEqualTo(ErrorCode.INTERNAL_ERROR));
+            return entry;
+        }
         assertThat(logins.done(OWNER, key).step()).isEqualTo(LoginStep.DONE);
         return entry;
     }
@@ -810,7 +824,7 @@ class BrowserLoginsTest {
         // 글자를 직접 받는 칸이 없는 로그인 화면이라 카드는 넣을 칸 없이 원격 화면만 권한다
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1)));
         assertThat(logins.view(OWNER, key, STUCK).step()).isEqualTo(LoginStep.UNKNOWN);
-        logins.screen(OWNER, key, STUCK);
+        logins.screen(OWNER, key, STUCK, ORIGIN);
 
         LoginCardState done = logins.done(OWNER, key);
 
@@ -828,7 +842,7 @@ class BrowserLoginsTest {
         });
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
         when(saved.available()).thenReturn(true);
-        logins.screen(OWNER, key, STUCK);
+        logins.screen(OWNER, key, STUCK, ORIGIN);
 
         LoginCardState asked = logins.done(OWNER, key);
         // 카드를 새로 그려 다시 읽어도 같은 칸이 남는다
@@ -845,7 +859,7 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("로그인 칸이 남은 화면에서 「다 했어요」 를 누르거나 저장할 수 없으면 받은 값을 저장하지 않고 다시 묻지도 않는다")
+    @DisplayName("판단이 로그인 칸이 남았다고 보면 「다 했어요」 뒤 값 받기 카드로 돌아가 받은 값을 저장하지 않고, 새 비밀번호 화면으로 끝나면 저장도 다시 묻기도 하지 않는다")
     void doneWithoutSaving() {
         UUID key = UUID.randomUUID();
         AtomicReference<Consumer<LoginValues>> onSubmit = new AtomicReference<>();
@@ -855,20 +869,27 @@ class BrowserLoginsTest {
             };
         });
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 3, "username", "password"), LoginForm.Progress.FRESH));
-        logins.screen(OWNER, key, STUCK);
+        logins.screen(OWNER, key, STUCK, ORIGIN);
         onSubmit.get().accept(values("username", USER, "password", "wrong"));
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2}");
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest(LOGIN, "로그인", 3, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호")),
+            List.of())));
 
         LoginCardState stillLogin = logins.done(OWNER, key);
 
-        assertThat(stillLogin.fields()).isEmpty();
+        assertThat(stillLogin.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(stillLogin.notice()).isNull();
         assertThat(savedValues).isEmpty();
+        judge.answer.set("{\"login\": false}");
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest("https://nid.naver.com/change", "바꾸기", 4, List.of(),
+            List.of(), List.of())));
         // 새 비밀번호 화면으로 끝나면 받은 값이 있어도 저장하지 않고 다시 묻지도 않는다
         UUID changed = UUID.randomUUID();
         when(saved.available()).thenReturn(true);
         when(driver.judge(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.UNKNOWN, new LoginForm("https://nid.naver.com/change", 4, true, List.of()), LoginForm.Progress.FRESH));
-        logins.screen(OWNER, changed, STUCK);
+        logins.screen(OWNER, changed, STUCK, ORIGIN);
         onSubmit.get().accept(values("username", USER, "password", "new-secret"));
         LoginCardState newPassword = logins.done(OWNER, changed);
         assertThat(newPassword.fields()).isEmpty();
@@ -895,7 +916,7 @@ class BrowserLoginsTest {
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://mail.google.com/", 3), LoginForm.Progress.FRESH));
 
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, username));
-        logins.screen(OWNER, key, STUCK);
+        logins.screen(OWNER, key, STUCK, ORIGIN);
         onSubmit.get().accept(values("username", "", "password", SECRET));
         LoginCardState done = logins.done(OWNER, key);
 
@@ -905,17 +926,17 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("휴대폰 승인을 기다리던 카드 로그인을 원격 화면으로 마치면 카드로 넣은 값을 저장하고, 다시 넣어 달라는 중의 「저장 안 함」 은 저장하지 않는다")
+    @DisplayName("사람 할 일을 기다리던 카드 로그인을 원격 화면으로 마치고 판단이 끝을 보면 카드로 넣은 값을 저장하고, 다시 넣어 달라는 중의 「저장 안 함」 은 저장하지 않는다")
     void settledCardFinishedOnScreen() {
         UUID key = UUID.randomUUID();
         LoginValues first = values("username", USER, "password", SECRET);
         when(driver.fill(eq(OWNER), eq(tab), any(), eq(first)))
-            .thenReturn(submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+            .thenReturn(submittedJudged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
         when(watcher.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
         });
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 3), LoginForm.Progress.FRESH));
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, first));
-        logins.screen(OWNER, key, STUCK);
+        logins.screen(OWNER, key, STUCK, ORIGIN);
 
         assertThat(logins.done(OWNER, key).notice()).isEqualTo("saved");
         assertThat(savedValues).containsExactly(USER + "/" + SECRET);
@@ -923,7 +944,7 @@ class BrowserLoginsTest {
         // 감지도 카드 값도 없이 다시 넣어 달라는 중에 「저장 안 함」 으로 닫으면 저장하지 않는다
         UUID other = UUID.randomUUID();
         when(saved.available()).thenReturn(true);
-        logins.screen(OWNER, other, STUCK);
+        logins.screen(OWNER, other, STUCK, ORIGIN);
         assertThat(logins.done(OWNER, other).notice()).isEqualTo("reenter");
         logins.end(other, true);
         assertThat(savedValues).hasSize(1);
@@ -942,18 +963,20 @@ class BrowserLoginsTest {
         });
         when(driver.judge(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.UNKNOWN, form(LOGIN, 3, "username", "password", "text"), LoginForm.Progress.FRESH));
-        logins.screen(OWNER, key, STUCK);
+        // 판단이 보안문자가 더해진 로그인 화면으로 본다
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"message\": \"화면의 보안문자를 풀어 주세요\"}");
+        logins.screen(OWNER, key, STUCK, ORIGIN);
         onSubmit.get().accept(values("username", USER, "password", "wrong"));
         assertThat(logins.done(OWNER, key).notice()).isNull();
 
         UUID settled = UUID.randomUUID();
         LoginValues first = values("username", USER, "password", SECRET);
         when(driver.fill(eq(OWNER), eq(tab), any(), eq(first)))
-            .thenReturn(submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+            .thenReturn(submittedJudged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
         when(driver.judge(eq(OWNER), eq(tab), any()))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 4, "username", "password"), LoginForm.Progress.FRESH));
         CardFollows.unfold(logins, OWNER, settled, logins.submit(OWNER, settled, STUCK, first));
-        logins.screen(OWNER, settled, STUCK);
+        logins.screen(OWNER, settled, STUCK, ORIGIN);
         assertThat(logins.done(OWNER, settled).notice()).isNull();
         logins.end(settled, true);
 
@@ -981,7 +1004,7 @@ class BrowserLoginsTest {
         UUID key = UUID.randomUUID();
         logins.end(key, false);
 
-        logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.SETTLED,
+        logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN,
             LoginForm.Progress.FRESH, tab));
 
         verify(driver).close(eq(OWNER), eq("LOGIN1"), eq(Set.of("username", "password", "code")));
@@ -1065,10 +1088,10 @@ class BrowserLoginsTest {
     private UUID settledEntry() {
         UUID key = UUID.randomUUID();
         when(driver.fill(eq(OWNER), eq(tab), any(), any()))
-            .thenReturn(submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+            .thenReturn(submittedJudged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET)));
         when(driver.judge(eq(OWNER), eq(tab), any()))
-            .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
+            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 2), submitted(LoginStep.CREDENTIALS)));
         return key;
     }
 
@@ -1183,8 +1206,8 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("판단만 끝났다고 보고 판정 식은 끝이 아니면 승인 패널 없는 SETTLED 이고 저장하지 않는다")
-    void judgedDoneWithoutFormDoneIsSettled() {
+    @DisplayName("판정 식이 끝을 보지 않아도 판단이 끝이라고 보면 끝이고 받은 값을 저장한다")
+    void judgedDoneWithoutFormDoneIsDone() {
         UUID key = settledEntry();
         when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(approvalDigest(5)));
         judge.answer.set("{\"login\": true, \"stage\": \"done\"}");
@@ -1193,9 +1216,8 @@ class BrowserLoginsTest {
 
         LoginCardState state = logins.view(OWNER, key, STUCK, ORIGIN);
 
-        assertThat(state.step()).isEqualTo(LoginStep.SETTLED);
-        assertThat(state.approval()).isNull();
-        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), any());
+        assertThat(state.step()).isEqualTo(LoginStep.DONE);
+        verify(saved).save(anyLong(), anyString(), anyString(), any(), any());
     }
 
 
@@ -1209,7 +1231,7 @@ class BrowserLoginsTest {
 
         LoginCardState state = logins.view(OWNER, key, STUCK, ORIGIN);
 
-        assertThat(state.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(state.fields()).isEmpty();
         assertThat(state.notice()).isNull();
         assertThat(state.approval()).isEqualTo(LoginApproval.expiredOnly());
@@ -1229,7 +1251,7 @@ class BrowserLoginsTest {
             .thenReturn(new Judged(LoginStep.WRONG, form(LOGIN, 6, "username", "password"), submitted(LoginStep.CREDENTIALS)));
         assertThat(logins.view(OWNER, key, STUCK, ORIGIN).approval().expired()).isTrue();
         when(driver.judge(eq(OWNER), eq(tab), any()))
-            .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 7), submitted(LoginStep.CREDENTIALS)));
+            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 7), submitted(LoginStep.CREDENTIALS)));
 
         LoginApproval again = judgedApproval(key, 7).approval();
 
@@ -1279,7 +1301,7 @@ class BrowserLoginsTest {
         UUID key = UUID.randomUUID();
         when(driver.fill(eq(OWNER), eq(tab), any(), any()))
             .thenReturn(submittedJudged(LoginStep.CODE, form("https://nid.naver.com/2fa", 2, "code"), submitted(LoginStep.CREDENTIALS)))
-            .thenReturn(submittedJudged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 3), submitted(LoginStep.CODE)));
+            .thenReturn(submittedJudged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 3), submitted(LoginStep.CODE)));
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET)));
         now = now.plusSeconds(6 * 60);
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values("code", "123456")));

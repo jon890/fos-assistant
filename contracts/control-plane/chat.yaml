@@ -1870,7 +1870,7 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry
-      description: 휴대폰 승인 기다림(SETTLED)의 다시 요청과, 사이트 거부(REJECTED)와 글 없이 돌아옴(RETURNED)의 "다시 해 보기" 를 받는다. 앞의 것은 접지 않고, 뒤의 둘은 로그인 화면부터 다시 넣고 WORKING 을 돌려준다. 그 밖의 단계면 지금 상태를 돌려준다
+      description: 사람 할 일(HUMAN) 가운데 휴대폰 승인 기다림의 다시 요청과, 사이트 거부(REJECTED)와 글 없이 돌아옴(RETURNED)의 "다시 해 보기" 를 받는다. 앞의 것은 접지 않고, 뒤의 둘은 로그인 화면부터 다시 넣고 WORKING 을 돌려준다. 그 밖의 단계면 지금 상태를 돌려준다
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen:
     post:
       tags:
@@ -4373,7 +4373,7 @@ components:
           - CODE
           - WRONG
           - DONE
-          - SETTLED
+          - HUMAN
           - QUESTION
           - CAPTCHA
           - UNKNOWN
@@ -4384,7 +4384,7 @@ components:
           - WORKING
           - REJECTED
           - RETURNED
-          description: WORKING 은 사람이 누른 일을 서버가 하는 동안이고 카드는 한 줄로 접힌다. 서버가 뒤에서 따라가 끝이면 DONE, 사람이 할 단계면 그 단계가 된다. REJECTED 는 제출 뒤 사이트가 로그인을 받지 않은 화면, RETURNED 는 넣은 칸이 글 없이 다시 보인 화면이다. 둘 다 screen 이 primary 다
+          description: WORKING 은 사람이 누른 일을 서버가 하는 동안이고 카드는 한 줄로 접힌다. 서버가 뒤에서 따라가 끝이면 DONE, 사람이 할 단계면 그 단계가 된다. REJECTED 는 제출 뒤 사이트가 로그인을 받지 않은 화면, RETURNED 는 넣은 칸이 글 없이 다시 보인 화면이다. 둘 다 screen 이 primary 다. HUMAN 은 비서의 판단이 사람이 할 일(휴대폰이나 앱 승인, 퍼즐 같은 확인)이 남았다고 본 화면이고 siteMessage 가 판단이 쓴 안내 한 줄이다. 로그인이 끝났는지는 판단만 정한다
         fields:
           type: array
           items:
@@ -4445,7 +4445,7 @@ components:
         siteMessage:
           type: string
           nullable: true
-          description: REJECTED 의 사이트 문구, RETURNED 에서 창의 글이 있었으면 그 글이다. 넣은 아이디나 비밀번호가 든 글이면 null 이다. 100자까지다
+          description: REJECTED 의 사이트 문구, RETURNED 에서 창의 글이 있었으면 그 글, HUMAN 이면 판단이 쓴 안내 한 줄이다. 넣은 아이디나 비밀번호가 든 글이면 null 이다. 100자까지다
         saved:
           type: string
           nullable: true

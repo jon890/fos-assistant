@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
@@ -55,7 +56,6 @@ public class SavedLoginFill {
     private final LoginElements elements;
     private final LoginJudging judging;
     private final LoginFill loginFill;
-    private final LoginEndCheck endCheck;
     private final LoginKeepRecords keepRecords;
 
 
@@ -198,10 +198,10 @@ public class SavedLoginFill {
         WorkLogResult outcome = WorkLogResult.UNKNOWN;
         try {
             Judged last = fillLogged(entry, entry.site, executionId, workLog, humanRetry);
+            // 끝은 판단이 정했다. 기억한 작업 주소로 돌아가고 다시 판정하지 않는다. 돌아간 화면에 로그인이 다시 보이면 비서가 고리를 처음부터 다시 연다.
             // 비서의 다시 로그인 동안 사람이 가져갔으면 작업 탭을 되돌리지 않는다. 사람이 쓰는 화면을 다시 열면 넣던 값을 잃는다
             if (last.step() == LoginStep.DONE && !entry.taken.getAsBoolean() && !driver.resumeWork(entry.userId, entry.tab)) {
-                // 작업 탭을 읽을 수 있을 때까지 같은 로그인 탭을 카드가 이어받는다.
-                last = new Judged(LoginStep.SETTLED, last.form(), last.progress(), last.submitted());
+                log.info("saved login could not return to the work page site={}", entry.site);
             }
             outcome = last.step() == LoginStep.DONE ? WorkLogResult.DONE : WorkLogResult.FAILED;
             if (last.step() == LoginStep.DONE) {
@@ -266,8 +266,8 @@ public class SavedLoginFill {
                 // 이 흐름이 그 사이트 줄의 비밀번호를 넣고 제출했다. 카드가 이어받아 추가 인증 뒤 끝나도 그 줄의 값이 확인된 것이다
                 entry.savedValuesSite = site;
             }
-            if (judged.step() == LoginStep.DONE) {
-                // 로그인 호스트를 떠났다
+            if (entry.provider != null && judged.step() == LoginStep.LEFT) {
+                // 간편 로그인의 계정 탭이 계정 호스트를 떠났다. 계정 단계의 끝은 ProviderSteps 가 본다
                 return judged;
             }
             shown = keepSteps(entry, tab, judgeNow(entry, tab.tab()));
@@ -363,23 +363,27 @@ public class SavedLoginFill {
 
 
     /**
-     * 마지막 화면의 판단을 카드 단계로 바꾼다(설계 「PR8 판단 호출」 의 단계 표). 판단 실패와 사람이 풀 화면은 {@code UNKNOWN} 이다. 제출 전부터 로그인 화면이
-     * 아니었으면 {@code NOT_LOGIN} 이다. 제출 뒤 판단이 끝이라고 보면 끝 확인을 거친다.
+     * 마지막 화면의 판단을 카드 단계로 바꾼다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝인지는 판단의 상태만 정하고 다시 확인하지
+     * 않는다. 판단 실패는 {@code UNKNOWN}, 사람이 할 일은 {@code HUMAN} 이다. 제출 전부터 로그인 화면이 아니었으면 {@code NOT_LOGIN} 이다. 누르지 못한
+     * 유지 질문은 로그인 뒤 화면이라 끝이다(login-keep 설계 DECISION13).
      */
-    private LoginStep stepOf(LoginEntry entry, Optional<JudgeSlot.Result> shown, boolean submitted) {
+    private static LoginStep stepOf(LoginEntry entry, Optional<JudgeSlot.Result> shown, boolean submitted) {
         Optional<LoginJudgment> judgment = shown.map(JudgeSlot.Result::judgment);
         if (judgment.isEmpty()) {
             return LoginStep.UNKNOWN;
         }
-        // 누르지 못한 유지 질문은 로그인 뒤 화면이라 끝으로 본다(login-keep 설계 DECISION13)
-        if (!judgment.get().login() || judgment.get().stage() == JudgeStage.DONE || judgment.get().stage() == JudgeStage.KEEP_ASK) {
-            return !submitted ? LoginStep.NOT_LOGIN : endCheck.confirm(entry, shown.get()) ? LoginStep.DONE : LoginStep.SETTLED;
+        JudgeStatus status = LoginJudgment.statusOf(judgment.get(), submitted);
+        if (status == JudgeStatus.DONE) {
+            return LoginStep.DONE;
+        }
+        if (status == JudgeStatus.NOT_LOGIN) {
+            return LoginStep.NOT_LOGIN;
         }
         return switch (judgment.get().stage()) {
             // 저장값을 넣은 칸이 글 없이 다시 보이면 글 없이 돌아온 것이다(설계 「PR11 자동 로그인의 거부」)
             case CREDENTIALS -> entry.returned(judgment.get()) ? LoginStep.RETURNED : LoginStep.CREDENTIALS;
             case WRONG -> LoginStep.WRONG;
-            case APPROVAL -> LoginStep.SETTLED;
+            case APPROVAL, HUMAN -> LoginStep.HUMAN;
             case CODE -> LoginStep.CODE;
             case QUESTION -> LoginStep.QUESTION;
             case CAPTCHA -> LoginStep.CAPTCHA;

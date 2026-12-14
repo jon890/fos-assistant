@@ -118,11 +118,6 @@ final class LoginEntry {
     final JudgeSlot judges = new JudgeSlot();
     /** 카드에 마지막으로 보인 판단과 그 요약이다. 값 넣기와 단추 누르기가 이 판단이 고른 요소를 쓴다. 없으면 null 이다. */
     JudgeSlot.Result shown;
-    /** 작업 탭 확인이 마지막으로 거절된 로그인 화면의 열쇠와 그 때다. 같은 화면이면 잠시 작업 탭을 다시 열지 않는다. 거절이 없었으면 null 이다. */
-    String refusedWork;
-    Instant refusedWorkAt;
-    /** 작업 탭을 열어 확인한 횟수다. 한 요청의 앞뒤를 비교해 그 요청 안에서 이미 작업 탭을 봤는지 안다. */
-    int workChecks;
     /** {@link #shown} 을 읽은 탭이다. */
     String shownTab;
     /** 판단을 돌릴 실행이다. 그 로그인 넘기기를 낸 실행이고, 모르면 판단하지 않는다. */
@@ -177,7 +172,7 @@ final class LoginEntry {
     LoginCardState folded;
     /** 접은 누르기를 받은 때다. 뒤 따라가기의 120초 상한을 센다. */
     volatile Instant pressedAt;
-    /** 누른 뒤 120초 안에 정해지지 않아 승인 패널 없는 {@code SETTLED} 로 펼쳤다. 다음 누르기까지 카드 읽기가 그 단계를 그대로 돌려준다. */
+    /** 누른 뒤 120초 안에 정해지지 않아 {@code UNKNOWN} 으로 펼쳤다. 다음 누르기까지 카드 읽기가 그 단계를 그대로 돌려준다. */
     volatile boolean stalled;
     /**
      * 마지막 누르기에서 넣고 제출한 아이디와 비밀번호 칸의 종류({@code username}, {@code password})다. 제출 뒤 판단이 이 칸을 모두 다시 고르면 글 없이 돌아온
@@ -325,8 +320,9 @@ final class LoginEntry {
     }
 
 
+    /** 사람 할 일이 남은 카드다. 사람이 마쳤다고 하면 로그인 탭을 다시 판단한다. */
     boolean pendingApproval() {
-        return tab != null && step == LoginStep.SETTLED && !finished && !reenter && !unsaved;
+        return tab != null && step == LoginStep.HUMAN && !finished && !reenter && !unsaved;
     }
 
 
@@ -339,7 +335,7 @@ final class LoginEntry {
 
     /** 승인 화면을 본 뒤 제출 없이 로그인 칸이 다시 보이는가. 승인 시간이 지나 로그인 화면으로 돌려보낸 사이트다(설계 「PR6 승인 화면 읽기」). */
     boolean timedOutBack(LoginStep judged) {
-        return approvalSeen && step == LoginStep.SETTLED && Set.of(LoginStep.CREDENTIALS, LoginStep.USERNAME, LoginStep.WRONG).contains(judged);
+        return approvalSeen && step == LoginStep.HUMAN && Set.of(LoginStep.CREDENTIALS, LoginStep.USERNAME, LoginStep.WRONG).contains(judged);
     }
 
 

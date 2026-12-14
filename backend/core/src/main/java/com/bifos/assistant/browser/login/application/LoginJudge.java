@@ -97,33 +97,6 @@ public class LoginJudge {
     }
 
 
-    /**
-     * 같은 호스트에 머무는 로그인의 끝 확인이다(설계 「PR8 로그인 끝」, DECISION40). 로그인 탭 화면과 다른 탭에서 다시 연 처음 주소 화면을 함께 보내고, 답의
-     * 번호는 처음 주소 화면으로 확인한다. 두 화면 모두 쥔 값을 가린다.
-     *
-     * @return 확인을 지난 처음 주소 화면의 판단. 실패하면 빈 값이다
-     */
-    public Optional<LoginJudgment> judgeEnd(LoginJudgeAsk ask, LoginScreenDigest login, LoginScreenDigest start) {
-        if (ask.originExecutionId() == null) {
-            return Optional.empty();
-        }
-        LoginScreenDigest maskedLogin = login.masked(ask.held());
-        LoginScreenDigest maskedStart = start.masked(ask.held());
-        int count = Math.max(maskedLogin.texts().size(), maskedStart.texts().size());
-        while (count > 0 && size(endInput(ask, maskedLogin.firstTexts(count), maskedStart.firstTexts(count))) > MAX_INPUT) {
-            count = Math.max(0, count - 10);
-        }
-        LoginScreenDigest fittedLogin = maskedLogin.firstTexts(count);
-        LoginScreenDigest fittedStart = maskedStart.firstTexts(count);
-        String input = endInput(ask, fittedLogin, fittedStart);
-        if (size(input) > MAX_INPUT) {
-            log.warn("로그인 판단 실패: kind=end, site={}, ms=0, failure=too_large", ask.site());
-            return Optional.empty();
-        }
-        return call(ask, input, fittedStart);
-    }
-
-
     private Optional<LoginJudgment> call(LoginJudgeAsk ask, String input, LoginScreenDigest shown) {
         long started = System.nanoTime();
         Optional<LoginJudgment> judged;
@@ -152,15 +125,6 @@ public class LoginJudge {
     /** 판단 실행에 보낼 입력이다. 물음과 맥락 뒤에 감싼 요약을 둔다. */
     static String input(LoginJudgeAsk ask, LoginScreenDigest digest) {
         return context(ask) + "\n" + OPEN + "\n" + wrap(screen(digest)) + "\n" + CLOSE;
-    }
-
-
-    /** 끝 확인에 보낼 입력이다. 로그인 탭 화면과 처음 주소 화면을 한 감싸기 안에 둔다. */
-    static String endInput(LoginJudgeAsk ask, LoginScreenDigest login, LoginScreenDigest start) {
-        Map<String, Object> screens = new LinkedHashMap<>();
-        screens.put("loginTab", screen(login));
-        screens.put("startPage", screen(start));
-        return context(ask) + "\n" + OPEN + "\n" + wrap(screens) + "\n" + CLOSE;
     }
 
 

@@ -179,7 +179,7 @@ class HandoffConnectionsStartTest {
         ConnectorLoginRequired login = mock(ConnectorLoginRequired.class);
         when(login.tab()).thenReturn("TAB9");
         when(service.register(OWNER, "shop", Map.of())).thenThrow(login);
-        Relogin needsCode = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "shop.example", LoginStep.SETTLED, null,
+        Relogin needsCode = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "shop.example", LoginStep.HUMAN, null,
             new LoginTab("LOGIN", "shop.example", () -> {
             }));
         when(relogin.attempt(7L, "TAB9", 11L, false)).thenReturn(needsCode);

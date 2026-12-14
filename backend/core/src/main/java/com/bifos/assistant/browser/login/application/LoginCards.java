@@ -130,14 +130,20 @@ public class LoginCards {
         String tab = entry.working().tab();
         Optional<JudgeSlot.Result> judged = judging.nowOn(entry, tab);
         LoginJudgment judgment = judged.map(JudgeSlot.Result::judgment).orElse(null);
-        if (judgment == null || judgment.login() && judgment.stage() == JudgeStage.HUMAN) {
-            if (judgment != null) {
-                // 받은 값을 연 화면이 접근 제한이나 봇 확인이다. 그 값으로 로그인한 적이 없어 확인 안 됨으로 저장한다(스펙 DECISION121).
-                // 쥔 값은 원격 화면으로 마칠 때 쓰려고 그대로 둔다
-                saveHeldUnverified(entry);
-            }
+        if (judgment == null) {
             entry.step = LoginStep.UNKNOWN;
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, tab);
+        }
+        if (judgment.login() && judgment.stage() == JudgeStage.HUMAN) {
+            // 받은 값을 연 화면이 접근 제한이나 봇 확인이다. 그 값으로 로그인한 적이 없어 확인 안 됨으로 저장한다(스펙 DECISION121).
+            // 쥔 값은 원격 화면으로 마칠 때 쓰려고 그대로 둔다. 카드는 판단의 안내 한 줄과 큰 원격 화면 단추를 보인다
+            saveHeldUnverified(entry);
+            entry.shown = judged.get();
+            entry.shownTab = tab;
+            entry.step = LoginStep.HUMAN;
+            String message = LoginJudging.siteMessage(entry, judged.get(), judgment.message());
+            return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.HUMAN, List.of(), null, tab, null, List.of(), null, null,
+                LoginCardState.PRIMARY).withSite(message, entry.savedAs);
         }
         entry.shown = judged.get();
         entry.shownTab = tab;
@@ -310,15 +316,14 @@ public class LoginCards {
 
 
     /**
-     * 로그인을 마친 카드의 멈춘 탭과 그 사이트의 로그인을 기다리던 탭({@link LoginWaits})을 새로 고친다. 멈춘 탭에는 로그인 전 화면이 남아 있어, 그대로
-     * 두면 이어 가는 실행이 옛 로그인 칸을 읽고 다시 로그인 화면으로 본다. 저장한 로그인으로 다시 로그인한 뒤의 새로 고침과 같다. 멈춘 탭이 로그인 탭을
-     * 열 때의 주소({@code startUrl})에 그대로 있을 때만 새로 고친다. 그사이 사람이 그 탭에서 다른 화면(결제 등)으로 갔으면 입력을 지우지 않게 두고, 멈춘
-     * 탭을 모르거나 없어졌어도 아무것도 하지 않는다. 이미 작업 탭을 다시 열었으면 기다리던 다른 탭만 새로 고친다. 던지지 않는다.
+     * 로그인을 마친 카드의 멈춘 탭을 로그인을 시작할 때 기억한 작업 주소로 돌리고({@link BrowserLoginDriver#resumeWork}), 그 사이트의 로그인을 기다리던
+     * 탭({@link LoginWaits})을 새로 고친다. 멈춘 탭에는 로그인 전 화면이 남아 있어, 그대로 두면 이어 가는 실행이 옛 로그인 칸을 읽고 다시 로그인 화면으로
+     * 본다. 그사이 사람이 그 탭에서 다른 화면(결제 등)으로 갔으면 입력을 지우지 않게 둔다. 던지지 않는다.
      */
     void reloadStuck(Long userId, String site, LoginTab tab, boolean reloadStuck) {
         String stuck = tab == null ? null : tab.stuckTab();
-        if (reloadStuck && stuck != null && tab.startUrl() != null) {
-            waits.reloadAt(userId, stuck, tab.startUrl());
+        if (reloadStuck && stuck != null && !driver.resumeWork(userId, tab)) {
+            log.info("card login could not return to the work page site={}", site);
         }
         waits.reload(userId, site, stuck);
     }
@@ -398,7 +403,7 @@ public class LoginCards {
      * 카드가 닫혔으면 null 이다. 칸 없는 응답은 입력칸을 지우기 때문이다.
      */
     static LoginCardState lastKnown(LoginEntry entry) {
-        boolean known = entry.finished || entry.step == LoginStep.SETTLED || entry.step == LoginStep.DONE || entry.step == LoginStep.UNKNOWN
+        boolean known = entry.finished || entry.step == LoginStep.HUMAN || entry.step == LoginStep.DONE || entry.step == LoginStep.UNKNOWN
             || entry.step == LoginStep.NOT_LOGIN;
         return entry.ended || !known ? null : state(entry, null);
     }
@@ -427,14 +432,16 @@ public class LoginCards {
 
     /**
      * 사람이 원격 화면에서 "다 했어요" 를 누른 뒤 저장할지, 다시 넣어 달라고 할지, 저장 없이 끝낼지를 정한다({@link BrowserLogins#done} 의 나머지,
-     * 설계 「PR2 저장」 의 원격 화면 예외). 진행 기록의 잠금을 쥔 쪽이 부른다. 받은 값이 있고 로그인 칸이 남지 않았으면 저장하고, 값이 없고 저장할 수 있으면 다시 넣는 칸을 보이며, 그 밖에는 저장 없이 끝낸다.
+     * 설계 「PR2 저장」 의 원격 화면 예외). 진행 기록의 잠금을 쥔 쪽이 부른다. 사이트 자체 로그인은 판단이 끝이라고 본 뒤에만 부른다. 끝이고 받은 값이 있으면
+     * 저장하고, 값이 없고 저장할 수 있으면 다시 넣는 칸을 보이며, 그 밖에는 저장 없이 끝낸다. 간편 로그인은 계정 단계가 사이트로 돌아왔을 때만 끝이다.
      *
      * @param judged 로그인 탭을 다시 판정한 것. 간편 로그인 팝업이 스스로 닫혔으면 사이트로 돌아온 화면이다
      * @param finish 로그인을 마치고 저장하는 일
      * @throws ApiException 탭을 판정하지 못했으면 {@code INTERNAL_ERROR}, 간편 로그인이 아직 사이트로 돌아오지 않았으면 {@code BROWSER_LOGIN_BUSY}
      */
     LoginCardState screenDone(LoginEntry entry, Judged judged, Consumer<LoginEntry> finish) {
-        boolean ended = judged.step() == LoginStep.DONE && entry.provider != null;
+        // 사이트 자체 로그인은 판단이 끝을 본 뒤에만 여기 온다. 간편 로그인은 계정 단계가 사이트로 돌아왔는지로 본다
+        boolean ended = entry.provider == null || entry.provider.sameSite || judged.step() == LoginStep.DONE;
         if (judged.form() == null && !ended) {
             throw new ApiException(ErrorCode.INTERNAL_ERROR, "login tab could not be judged");
         }
@@ -447,8 +454,8 @@ public class LoginCards {
         // 새 비밀번호 화면(비밀번호 바꾸기, 가입)으로 끝났으면 카드 입력처럼 저장하지 않고 다시 묻지도 않는다
         LoginForm form = judged.form();
         entry.newPassword |= form != null && form.newPassword();
-        // 카드가 보일 칸이 없어도 비밀번호나 인증번호 칸이 남은 화면(보안문자가 더해진 화면)은 로그인이 끝나지 않은 것으로 본다
-        boolean login = !ended && (form.count("password") > 0 || form.count("code") > 0 || !form.cardFields(judged.step()).isEmpty());
+        // 간편 로그인이 아직 사이트로 돌아오지 않았으면 끝이 아니다
+        boolean login = !ended;
         if (entry.newPassword) {
             Optional.ofNullable(got).ifPresent(LoginCredentials::wipe);
             return unsaved(entry);
@@ -464,7 +471,7 @@ public class LoginCards {
             return state(entry, null);
         }
         Optional.ofNullable(got).ifPresent(LoginCredentials::wipe);
-        if (!login && entry.step == LoginStep.SETTLED && entry.password != null) {
+        if (!login && entry.step == LoginStep.HUMAN && entry.password != null) {
             // 카드로 넣어 휴대폰 승인을 기다리던 로그인을 화면으로 마쳤다. 「로그인을 마쳤어요」 처럼 카드로 넣은 값을 저장한다
             finish.accept(entry);
             return state(entry, null);
