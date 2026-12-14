@@ -53,7 +53,7 @@ flowchart TD
 ## 멈춤과 실패
 
 - 외부 호출은 호출마다 15초 제한이고 어느 호출도 다시 부르지 않는다. 보내기가 시간 안에 답하지 않았을 때 다시 부르면 메일이 두 번 나갈 수 있기 때문이다.
-- 휴지통 이동과 영구 삭제는 서버 코드가 거절한다.
+- 휴지통 이동과 되살리기는 매번 승인받고, 승인 카드의 제목이 실제 메일과 다르면 아무 메일도 바꾸지 않는다. 영구 삭제와 스팸 처리는 서버 코드가 거절한다.
 - 검색한 메일의 라벨 바꾸기는 다시 센 수가 `expected_count` 와 다르면 아무것도 바꾸지 않고 `GMAIL_TARGET_COUNT_CHANGED` 로 끝난다.
 - 토큰이 죽으면 도구 호출이 자격 증명 거절로 끝나고 연결 확인도 실패한다.
 
@@ -103,6 +103,8 @@ MCP 서버 이름은 `gmail` 이다. 인자는 `search_messages` 의 `max_result
 | `create_filter` | `WRITE` | 필요 | 닫았다 | 필터 만들기 | 앞으로 오는 메일의 자동 분류를 저장한다 |
 | `delete_filter` | `WRITE` | 필요 | 닫았다 | 필터 지우기 | 자동 분류 설정 하나를 지운다 |
 | `apply_labels_to_query` | `WRITE` | 필요 | 닫았다 | 검색한 메일의 라벨 바꾸기 | 기존 메일 최대 500통에 라벨을 더하고 뗀다 |
+| `trash_messages` | `WRITE` | 필요 | 닫았다 | 메일 휴지통으로 옮기기 | 고른 메일 최대 25통을 휴지통으로 옮긴다 |
+| `restore_messages` | `WRITE` | 필요 | 닫았다 | 휴지통의 메일 되살리기 | 휴지통의 메일 최대 25통을 꺼낸다 |
 | `send_message` | `WRITE` | 필요 | 닫았다 | 메일 보내기 | 새 메일을 보낸다 |
 | `reply_to_message` | `WRITE` | 필요 | 닫았다 | 답장 보내기 | 받은 메일의 스레드에 답장을 보낸다 |
 
@@ -111,13 +113,14 @@ MCP 서버 이름은 `gmail` 이다. 인자는 `search_messages` 의 `max_result
 - 읽기 여섯은 계정의 상태를 바꾸지 않는다. 메일 본문은 민감하지만 이 플러그인을 연결한 뜻이 메일을 읽는 것이라 호출마다 묻지 않는다. 읽은 글은 그 사용자의 대화에만 간다.
 - 초안은 계정 안에서 되돌릴 수 있는 쓰기다. 밖으로 나가지 않으므로 상시 허락을 줄 수 있다.
 - 라벨 바꾸기도 계정 안의 쓰기지만 상시 허락을 닫았다. 속은 모델이 보안 알림 메일을 보관하거나 읽음 처리해 주인의 눈에서 숨길 수 있기 때문이다.
-- 대화 허락(`conversation_grant`)은 어느 도구에도 선언하지 않는다. 라벨 바꾸기, 필터 만들기와 지우기, 기존 메일 일괄 적용은 한 대화로 범위를 좁혀도 메일 속 숨은 지시가 보안 알림을 숨기는 위험이 줄지 않는다. 승인 카드에 「이 대화에서 계속 허용」 이 없고 매번 묻는다([ADR-20261012 / conversation-grant](../../../adr/ADR-20261012-conversation-grant.md)).
+- 대화 허락(`conversation_grant`)은 어느 도구에도 선언하지 않는다. 라벨 바꾸기, 필터 만들기와 지우기, 기존 메일 일괄 적용, 휴지통 옮기기와 되살리기는 한 대화로 범위를 좁혀도 메일 속 숨은 지시가 보안 알림을 숨기는 위험이 줄지 않는다. 승인 카드에 "이 대화에서 계속 허용" 이 없고 매번 묻는다([ADR-20261012 / conversation-grant](../../../adr/ADR-20261012-conversation-grant.md)).
 - 라벨 만들기와 설정 변경은 메일을 숨기거나 밖으로 보내지 않아 상시 허락을 줄 수 있다. 시스템 라벨 변경과 라벨 삭제는 열지 않는다.
 - 필터 만들기와 지우기, 기존 메일 일괄 적용은 매번 승인한다. 자동 분류는 앞으로 올 보안 알림도 숨길 수 있고, 일괄 적용은 여러 메일의 표시를 바꾼다. 필터 삭제는 다시 만들 수 있는 설정 변경이다.
 - 밖으로 나간다는 선언(`"outbound": true`)은 보내기와 답장 둘이다. 이 둘은 대화 허락도 선언할 수 없다.
 - 보내기와 답장은 계정 밖의 사람에게 나간다. `"grant": false` 로 상시 허락을 닫아 호출마다 사람이 받는 사람과 제목과 본문을 본다([ADR-065](../../../adr/ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md)).
-- 휴지통과 영구 삭제는 도구가 없다. 선언에 없는 도구는 거절된다.
-- 쓰는 도구가 받는 메일, 라벨, 필터의 id 는 `identifiers` 로 선언했다. 필터 id 처럼 긴 영숫자라도 승인 카드에 그대로 보이고 승인할 수 있다([ADR-089](../../../adr/ADR-089-커넥터가-식별자로-선언한-인자는-승인-카드에서-길이와-모양으로-가리지-않고-값을-보인다.md)). `create_draft` 의 `reply_to_message_id`, `modify_labels` 와 `reply_to_message` 의 `message_id`, `update_label` 의 `label`, `delete_filter` 의 `filter_id` 다. 라벨 이름을 쉼표로 이어 받는 `add_labels` 와 `remove_labels` 는 식별자 모양이 아니라 선언하지 않았다.
+- 휴지통 옮기기와 되살리기는 메일을 받은편지함에서 없애므로 라벨 바꾸기처럼 상시 허락을 닫았다. 휴지통의 메일은 Gmail 이 30일 뒤 지우므로 그 전에는 되살릴 수 있다([ADR-20261214 / gmail-trash-approval](../../../../connectors/gmail/docs/adr/ADR-20261214-gmail-trash-approval.md)).
+- 영구 삭제와 스팸 처리는 도구가 없다. 선언에 없는 도구는 거절된다.
+- 쓰는 도구가 받는 메일, 라벨, 필터의 id 는 `identifiers` 로 선언했다. 필터 id 처럼 긴 영숫자라도 승인 카드에 그대로 보이고 승인할 수 있다([ADR-089](../../../adr/ADR-089-커넥터가-식별자로-선언한-인자는-승인-카드에서-길이와-모양으로-가리지-않고-값을-보인다.md)). `create_draft` 의 `reply_to_message_id`, `modify_labels` 와 `reply_to_message` 의 `message_id`, `trash_messages` 와 `restore_messages` 의 `message_ids`, `update_label` 의 `label`, `delete_filter` 의 `filter_id` 다. 라벨 이름을 쉼표로 이어 받는 `add_labels` 와 `remove_labels` 는 식별자 모양이 아니라 선언하지 않았다.
 
 ### 도구의 인자와 결과
 
@@ -136,6 +139,8 @@ MCP 서버 이름은 `gmail` 이다. 인자는 `search_messages` 의 `max_result
 | `create_filter` | `from`, `to`, `subject`, `query`, `negated_query`, `has_attachment`, `size`, `size_comparison`, `add_labels`, `remove_labels`, `forward` | 저장한 필터 |
 | `delete_filter` | `filter_id` | `{deleted, filter_id}` |
 | `apply_labels_to_query` | `query`, `add_labels`, `remove_labels`, `expected_count` | `{count, query, add_label_ids, remove_label_ids}` |
+| `trash_messages` | `message_ids`(쉼표로 나눈 1~25개), `subjects`(같은 순서로 한 줄에 제목 하나) | `{count, message_ids}` |
+| `restore_messages` | `message_ids`, `subjects`(`trash_messages` 와 같은 모양) | `{count, message_ids}` |
 | `send_message` | `to`, `subject`, `body`, `cc`, `bcc` | `{id, thread_id}` |
 | `reply_to_message` | `message_id`, `to`, `subject`, `body`, `cc` | `{id, thread_id}` |
 
@@ -146,7 +151,8 @@ MCP 서버 이름은 `gmail` 이다. 인자는 `search_messages` 의 `max_result
 - 승인 카드는 받는 사람을 인자의 글 그대로 보인다. 주소만 받으므로 카드의 글이 곧 받는 주소다
 - `to`, `subject`, `body` 는 비울 수 없다
 - `add_labels` 와 `remove_labels` 는 쉼표로 나눈 라벨 이름이다. 시스템 라벨은 `INBOX`, `UNREAD`, `STARRED`, `IMPORTANT` 처럼 그 이름을 쓰고 사용자 라벨은 화면에 보이는 이름을 쓴다. 서버가 이름을 라벨 번호로 바꾼다. 모르는 이름은 `GMAIL_INVALID_INPUT` 이다. 보관은 `remove_labels: "INBOX"` 다
-- **`add_labels` 나 `remove_labels` 에 `TRASH` 나 `SPAM` 이 있으면 Gmail 을 부르지 않고 `GMAIL_INVALID_INPUT` 으로 거절한다.** 휴지통과 스팸에 넣는 것도 꺼내는 것도 하지 않는다. 대소문자를 구분하지 않고, 이름이 그 라벨 번호로 바뀐 경우도 거절한다
+- **`add_labels` 나 `remove_labels` 에 `TRASH` 나 `SPAM` 이 있으면 Gmail 을 부르지 않고 `GMAIL_INVALID_INPUT` 으로 거절한다.** 휴지통과 스팸에 넣는 것도 꺼내는 것도 라벨 도구로는 하지 않는다. 대소문자를 구분하지 않고, 이름이 그 라벨 번호로 바뀐 경우도 거절한다
+- **`trash_messages` 와 `restore_messages` 는 `subjects` 의 각 줄을 그 메일의 실제 제목(검색 결과의 `subject` 와 같은 값)과 대조한다.** 줄 수가 메일 수와 다르거나, 같은 메일 ID 가 두 번 있거나, 하나라도 제목이 다르면 아무 메일도 바꾸지 않고 `GMAIL_INVALID_INPUT` 이다. 승인 카드에 보인 제목과 다른 메일이 옮겨지지 않게 한다. 맞으면 `batchModify` 한 요청으로 `TRASH` 라벨만 붙이거나 떼어 일부만 옮겨진 채 끝나지 않는다
 - `reply_to_message` 는 받는 사람과 제목을 원래 메일에서 채우지 않는다. 인자로 받은 그대로 보낸다. 승인한 것과 보낸 것이 같아야 하기 때문이다. 서버는 원래 메일의 스레드와 `Message-ID` 를 읽어 `In-Reply-To` 와 `References` 머리만 채운다
 - `create_draft` 의 `reply_to_message_id` 를 주면 그 메일의 스레드에 답장 초안을 만든다
 - 본문은 글(`text/plain`)로만 보낸다. 첨부를 붙이는 인자는 없다
@@ -184,12 +190,13 @@ Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않�
 | 하려는 것 | 이 scope 로 | 막는 곳 |
 | --- | --- | --- |
 | 읽기, 검색, 초안, 보내기, 라벨 바꾸기 | 된다 | |
-| 휴지통으로 옮기기 | **된다** | 서버 코드. 휴지통 endpoint 를 부르지 않고 라벨 바꾸기에서 `TRASH` 와 `SPAM` 을 더하는 것도 떼는 것도 거절한다 |
+| 휴지통으로 옮기기와 되살리기 | 된다 | 매번 승인. `trash_messages` 와 `restore_messages` 만 `TRASH` 를 붙이고 뗀다. 라벨 바꾸기, 필터, 일괄 변경에서 `TRASH` 와 `SPAM` 을 더하는 것도 떼는 것도 거절한다 |
+| 스팸으로 보내기 | **된다** | 서버 코드. 도구가 없고 라벨 도구는 `SPAM` 을 거절한다 |
 | 영구 삭제 | 안 된다 | 서버 코드에 호출이 없다. OAuth 연결도 영구 삭제에 필요한 `https://mail.google.com/` 을 요청하지 않는다 |
 
 보관(`INBOX` 라벨 떼기)에 `gmail.modify` 가 필요해 더 작은 scope 를 고를 수 없다.
 [`플러그인 테스트`](../../../../connectors/gmail/tests)가 `TRASH` 와 `SPAM` 의 거절을 보고, 대역이 받은 요청이 허용 목록 안에만 있는지 본다.
-필터 설정의 조회, 생성, 삭제와 라벨 생성과 변경, 메일의 `batchModify` 는 허용한다. 첨부 endpoint 는 파일 이름 없는 본문 조각을 받는 `GET` 만 허용한다. 메일의 휴지통 이동과 삭제, 이름 있는 첨부 받기, 전달 주소 설정은 허용하지 않는다.
+필터 설정의 조회, 생성, 삭제와 라벨 생성과 변경, 메일의 `batchModify` 는 허용한다. 첨부 endpoint 는 파일 이름 없는 본문 조각을 받는 `GET` 만 허용한다. 메일의 `messages.trash` endpoint 와 삭제, 이름 있는 첨부 받기, 전달 주소 설정은 허용하지 않는다.
 
 **더 넓은 scope 로 받은 토큰을 넣지 않는다.** `https://mail.google.com/` 으로 받은 토큰도 등록은 되지만, 그 토큰이 새면 메일을 영구히 지울 수 있다.
 
