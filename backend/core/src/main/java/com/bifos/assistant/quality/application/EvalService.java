@@ -43,6 +43,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.env.Environment;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
+import com.bifos.assistant.quality.application.dto.EvalVerdict;
+import com.bifos.assistant.quality.application.dto.EvalObservation;
+import com.bifos.assistant.quality.application.dto.SelfJudgeView;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
@@ -66,6 +71,9 @@ public class EvalService {
     private final QualityRunRepository rows;
     private final ModelTierService modelTiers;
     private final ChatService chat;
+    private final EvalObservations observations;
+    private final EvalCards cards;
+    private final Environment environment;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
     private final ScenarioDefinitions scenarioDefinitions;
@@ -277,5 +285,44 @@ public class EvalService {
         } catch (IllegalArgumentException ex) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "invalid cursor");
         }
+    }
+
+
+    /**
+     * 이 설치에서 본인 대화 판정이 열려 있는가. 설정 {@code assistant.quality.self-judge.enabled} 이고 운영 기본값은 꺼짐이다.
+     * 꺼져 있으면 경로가 없는 것처럼 답한다.
+     */
+    public boolean selfJudgeEnabled() {
+        return environment.getProperty("assistant.quality.self-judge.enabled", Boolean.class, false);
+    }
+
+
+    /**
+     * 부른 사람의 대화 하나를 묶음 평가와 같은 판정기로 판정한다. 로컬 실제 검증에서 사람 계정으로 돈 대화를 판정할 때 쓴다.
+     * 평가 실행기와 달리 대화를 보내지 않고, 대화나 카드, 프로필을 지우거나 되돌리지 않는다. 다른 사용자의 대화 번호는 대화를 찾지 못한 것으로 거절한다.
+     * 계약과 까닭은 {@code docs/features/admin/agent-quality/design.md} 의 「본인 대화 판정」 이 갖는다.
+     *
+     * @param expect 묶음 파일 문항의 기대. 읽지 못했으면 null 이고 400 이다
+     * @param since 저장한 로그인의 변화를 볼 기준 시각. 사람 단계를 시작하기 전에 잰 시각을 준다
+     */
+    public SelfJudgeView selfJudge(CurrentUser user, UUID conversationPublicId, Instant since, EvalExpect expect) {
+        if (expect == null) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "expect is not a valid eval expectation");
+        }
+        String problem = EvalBundles.loginProblem(expect);
+        if (problem != null) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "expect " + problem);
+        }
+        if (expect.savedLogin() != null && since == null) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "since is required for savedLogin");
+        }
+        Conversation conversation = chat.conversationOf(user, conversationPublicId);
+        // 사람이 보낸 대화라 차례 경계를 모른다. 도구와 마지막 차례 기대 모두 대화 전체를 본다
+        EvalObservation observation = observations.observe(user, conversation.id(), null, 0, 0, null);
+        if (expect.expectsLogin()) {
+            observation = observation.withLogin(observations.login(user, conversation.id(), expect, since));
+        }
+        EvalVerdict verdict = cards.judge(user, conversation.id(), expect, observation);
+        return new SelfJudgeView(verdict.passed(), verdict.failures());
     }
 }

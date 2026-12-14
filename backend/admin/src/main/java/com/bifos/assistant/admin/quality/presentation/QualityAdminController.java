@@ -35,6 +35,11 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.http.HttpMethod;
+import com.bifos.assistant.quality.application.dto.SelfJudgeView;
+import com.bifos.assistant.quality.application.EvalBundles;
+import com.bifos.assistant.admin.quality.presentation.QualityAdminDtos.SelfJudgeRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -151,6 +156,20 @@ public class QualityAdminController {
     public EvalView eval(@PathVariable UUID publicId) {
         CurrentUser admin = currentUser.requireAdmin();
         return evals.get(admin, publicId);
+    }
+
+
+    /**
+     * 부른 관리자 본인의 대화를 평가 기대로 판정한다. 로컬 설치에서만 켜고, 꺼져 있으면 없는 경로와 같은 404 다.
+     * 다른 사용자의 대화 번호는 대화를 찾지 못한 것으로 거절한다.
+     */
+    @PostMapping("/self-judge")
+    public SelfJudgeView selfJudge(@Valid @RequestBody SelfJudgeRequest request) throws NoResourceFoundException {
+        if (!evals.selfJudgeEnabled()) {
+            throw new NoResourceFoundException(HttpMethod.POST, "/api/v1/admin/quality/self-judge", "api/v1/admin/quality/self-judge");
+        }
+        CurrentUser admin = currentUser.requireAdmin();
+        return evals.selfJudge(admin, request.conversation(), request.since(), EvalBundles.readExpect(request.expect()));
     }
 
 
