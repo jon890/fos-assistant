@@ -116,7 +116,7 @@ class McpPlanCalls {
         }
         Optional<List<String>> after = textsOf(present(step.get("after")));
         return after.map(keys -> new PlanStep(step.get("key").asString(), step.get("name").asString(), step.get("summary").asString(),
-            agent == null ? null : agent.asString(), step.get("task").asString(), keys, PurchaseScope.read(step.path("purchase_scope").stringValue())));
+            agent == null ? null : agent.asString(), step.get("task").asString(), keys, PurchaseScope.read(step.path("purchase_scope").stringValue(null))));
     }
 
 

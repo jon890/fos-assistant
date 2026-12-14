@@ -163,7 +163,7 @@ public class McpWorkCalls {
             }
         }
         return Optional.of(new WorkStep(step.get("key").asString(), step.get("name").asString(), step.get("agent_code").asString(),
-            step.get("task").asString(), afterKeys, afterSubtasks, longOrNull(step.get("replaces")), PurchaseScope.read(step.path("purchase_scope").stringValue())));
+            step.get("task").asString(), afterKeys, afterSubtasks, longOrNull(step.get("replaces")), PurchaseScope.read(step.path("purchase_scope").stringValue(null))));
     }
 
 

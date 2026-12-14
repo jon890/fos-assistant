@@ -26,12 +26,12 @@
 
 ### 2. 회귀 검사
 
-`PurchaseRequestsTest`에서 인수 검증 계획의 해당 사례를 재현하고 기존 구매에서 새 선택이 나타나지 않는지 확인한다.
+`PurchaseRequestsTest`에서 인수 검증 계획의 해당 사례를 재현하고 기존 구매에서 새 선택이 나타나지 않는지 확인한다. `McpWorkToolsTest`와 `McpPlanToolsTest`에서 구매 범위를 생략하거나 정상 값과 잘못된 값을 보내고 `WorkPlanStartTest`, `PlanPreviewInstructionRunTest`에서 기존 계획을 확인한다. `McpBrowserTabToolsTest`와 `SubtaskProductOffersTest`에서 도구로 조회한 뒤의 등록 거절을 확인한다. `WorkDelegationsTest`에서 단계 추가와 교체가 구매 권한을 주지 않는지 확인한다.
 
 ## 검증
 
 ```bash
-cd backend && orch slot heavy -- ./gradlew :app:test --tests "*PurchaseRequestsTest" --tests "*WorkDelegationsTest" --tests "*WorkPlanDraftsTest"
+cd backend && orch slot heavy -- ./gradlew :app:test --tests "*PurchaseRequestsTest" --tests "*WorkDelegationsTest" --tests "*WorkPlanDraftsTest" --tests "*McpWorkToolsTest" --tests "*McpPlanToolsTest" --tests "*WorkPlanStartTest" --tests "*PlanPreviewInstructionRunTest" --tests "*McpBrowserTabToolsTest" --tests "*SubtaskProductOffersTest"
 ```
 
 ## 변경 파일
@@ -62,3 +62,8 @@ cd backend && orch slot heavy -- ./gradlew :app:test --tests "*PurchaseRequestsT
 | `backend/core/src/test/java/com/bifos/assistant/mcp/McpContentDraftSnapshotsTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/mcp/McpWorkTreeCheckTreeTest.java` | 수정 |
 | `backend/core/src/test/java/com/bifos/assistant/mcp/presentation/McpFileSpaceReadTreeTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/mcp/McpWorkToolsTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/mcp/McpPlanToolsTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/mcp/McpBrowserTabToolsTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/orchestration/WorkDelegationsTest.java` | 수정 |
+| `backend/app/src/test/java/com/bifos/assistant/connector/approval/application/SubtaskProductOffersTest.java` | 수정 |
