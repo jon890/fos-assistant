@@ -129,7 +129,7 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
-    @DisplayName("구매 탭 허락이 없어도 사람이 시작한 대화만 상품 옵션과 주문서를 다룬다")
+    @DisplayName("사람이 시작한 하위 작업만 맡긴 탭에서 상품 옵션과 주문서를 다룬다")
     void shopsOnlyInAttendedConversation() {
         var grants = mock(PurchaseTabGrants.class);
         var preparation = mock(PurchasePreparationGrants.class);
@@ -137,23 +137,32 @@ class BrowserPurchaseGrantTest {
         var gate = new BrowserPurchaseGrant(grants, preparation, mock(BrowserTabControl.class), acts, RESOURCES);
         var execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(31L);
+        when(execution.subtaskId()).thenReturn(88L);
         when(execution.conversationId()).thenReturn(40L);
         CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
         var caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
         PageRead read = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(
-            Map.of("ref", "e1", "kind", "button", "label", "구매하기", "effect", "purchase-dialog:open"),
-            Map.of("ref", "e2", "kind", "select", "label", "색상", "options", List.of("검정"), "effect", "option:test"),
-            Map.of("ref", "e3", "kind", "input", "label", "수량", "effect", "quantity:test"),
+            Map.of("ref", "e1", "kind", "button", "label", "구매하기", "delegatable", true),
+            Map.of("ref", "e2", "kind", "select", "label", "색상", "options", List.of("검정"), "delegatable", true),
+            Map.of("ref", "e3", "kind", "input", "label", "수량", "delegatable", true),
             Map.of("ref", "e4", "kind", "button", "label", "결제하기", "human_only", true, "reason", "payment")), false, "S1");
         var view = PageActScreen.seen(new ScreenRead("T1", read, null, PRODUCT, "1"), List.of());
         var steps = List.of(PageStep.click("e1"), PageStep.select("e2", "검정"), PageStep.type("e3", "2"));
         var log = new PageActLog(new WorkLogContext(7L, null, null, null, 31L), "browser:mcp:call_1");
-        assertThat(gate.act(caller, view, steps, false, log).orElseThrow().refused()).isTrue();
+        assertThat(gate.delegated(caller, view, steps, log).refused()).isTrue();
         when(preparation.allows(7L, 31L, 40L)).thenReturn(true);
-        when(acts.shop(eq(7L), eq(view), anyString(), eq(steps), eq(log))).thenReturn(new PageActResult(PageActStatus.DONE, 3));
-        assertThat(gate.act(caller, view, steps, false, log).orElseThrow().refused()).isFalse();
-        assertThat(gate.act(caller, view, List.of(PageStep.click("e4")), false, log)).isEmpty();
-        verify(acts).shop(eq(7L), eq(view), anyString(), eq(steps), eq(log));
+        assertThat(gate.delegated(caller, view, steps, log).refused()).isTrue();
+        when(preparation.startedPlan(31L)).thenReturn(true);
+        when(acts.shop(eq(7L), eq(view), anyString(), eq(steps), eq(log), eq(null))).thenReturn(new PageActResult(PageActStatus.DONE, 3, "T1", "CHILD"));
+        assertThat(gate.delegated(caller, view, steps, log).refused()).isFalse();
+        assertThat(gate.delegated(caller, view, List.of(PageStep.click("e4")), log).refused()).isTrue();
+        verify(acts).shop(eq(7L), eq(view), anyString(), eq(steps), eq(log), eq(null));
+        assertThat(gate.available(caller, view.seen())).isFalse();
+        assertThat(gate.available(caller, new ScreenRead("T2", read, null, PRODUCT, "1"))).isFalse();
+        var child = new ScreenRead("CHILD", read, null, "https://other.example.com/new", "2");
+        assertThat(gate.available(caller, child)).isTrue();
+        when(preparation.startedPlan(31L)).thenReturn(false);
+        assertThat(gate.available(caller, child)).isFalse();
     }
 
 
@@ -172,22 +181,23 @@ class BrowserPurchaseGrantTest {
         var caller = new McpCaller(new CurrentUser(7L, "test@example.com", "테스트", 1L, UserRole.MEMBER),
             execution, new McpCallContext("root", "root", "call"));
         var read = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(
-            Map.of("ref", "e1", "kind", "button", "label", "바로구매", "effect", "purchase-script:test")), false, "S1");
+            Map.of("ref", "e1", "kind", "button", "label", "바로구매", "delegatable", true, "human_only", true, "reason", "payment")), false, "S1");
         var seen = new ScreenRead("T1", read, null, PRODUCT, "1");
         var view = PageActScreen.seen(seen, List.of());
         var steps = List.of(PageStep.click("e1"));
         var log = new PageActLog(new WorkLogContext(7L, null, null, null, 31L), "browser:mcp:call_1");
         when(preparation.allows(7L, 31L, 40L)).thenReturn(true);
-        assertThat(gate.modelElements(caller, seen).getFirst()).containsEntry("human_only", true);
-        assertThat(gate.act(caller, view, steps, false, log).orElseThrow().refused()).isTrue();
+        assertThat(gate.available(caller, seen)).isFalse();
+        assertThat(gate.delegated(caller, view, steps, log).refused()).isTrue();
 
         var scope = caller.browserTabScope();
         when(grants.find(7L, scope, "T1")).thenReturn(Optional.of(GRANT));
         when(tabs.list(7L, scope)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "상품", PRODUCT))));
         when(acts.shop(eq(7L), eq(view), anyString(), eq(steps), eq(log), eq(scope))).thenReturn(new PageActResult(PageActStatus.DONE, 1));
-        assertThat(gate.modelElements(caller, seen).getFirst()).containsEntry("purchase_action", "order_sheet").doesNotContainKey("human_only");
-        assertThat(gate.modelElements(caller, new ScreenRead("T1", read, null, PRODUCT + "4", "1")).getFirst()).containsEntry("human_only", true);
-        assertThat(gate.act(caller, view, steps, false, log).orElseThrow().refused()).isFalse();
+        assertThat(gate.available(caller, seen)).isTrue();
+        assertThat(read.shoppingModelElements().getFirst()).doesNotContainKeys("human_only", "delegatable");
+        assertThat(gate.available(caller, new ScreenRead("T1", read, null, PRODUCT + "4", "1"))).isFalse();
+        assertThat(gate.delegated(caller, view, steps, log).refused()).isFalse();
         verify(acts).shop(eq(7L), eq(view), anyString(), eq(steps), eq(log), eq(scope));
     }
 

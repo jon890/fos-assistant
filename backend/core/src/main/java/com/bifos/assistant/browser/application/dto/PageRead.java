@@ -1,6 +1,5 @@
 package com.bifos.assistant.browser.application.dto;
 
-import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.shared.util.Sha256;
 import java.util.ArrayList;
@@ -21,11 +20,12 @@ import tools.jackson.databind.json.JsonMapper;
  * @param document 문서 지문. 주소와 그 문서가 열린 시각의 SHA-256 이다. 모델에 주지 않는다. 승인 지문은 {@link #screen(List)} 다
  * @param shotUnsafe 사진을 찍으면 안 되는 화면인가. 비밀번호 칸이 아닌 비밀 칸에 값이 있거나 비밀 칸을 검사하지 못한 화면이 끼워져 있다. 값은 담지 않는다
  * @param paymentScreen 결제 제출 단추나 결제 수단과 인증 영역이 보여 사용자에게 넘겨야 하는 화면인가
+ * @param authenticationRequired 본인이 승인하거나 추가 인증해야 하는 화면인가
  * @param image 화면 사진(JPEG)의 base64. 사진을 찍은 결과에만 있고 그때 글과 요소는 비어 있다
  */
 public record PageRead(
     PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
-    boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen) {
+    boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen, boolean authenticationRequired) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -54,58 +54,51 @@ public record PageRead(
     }
 
 
-    /** 모델에 줄 요소 목록이다. 링크의 목적지와 넓힌 누르기 종류를 뺀다. */
+    public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
+        boolean elementsTruncated, String document, boolean shotUnsafe, String image, boolean paymentScreen) {
+        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, shotUnsafe, image, paymentScreen, false);
+    }
+
+
     public List<Map<String, Object>> modelElements() {
-        return modelElements(null, null, null);
+        return modelElements(false, null);
     }
 
 
-    /** 주문서 준비가 허용된 상품 문서의 주소는 이동을 대조할 때만 쓰고 모델에는 동작만 알린다. */
-    public List<Map<String, Object>> shoppingModelElements(String productUrl, Predicate<String> allowed) {
-        return modelElements(productUrl, null, allowed);
-    }
-
-
-    /** 읽기만 하는 범위에서 넓힌 누르기로 받는 요소에도 free_click 을 붙인다. */
     public List<Map<String, Object>> wideModelElements(Predicate<String> writeName) {
-        return modelElements(null, writeName, null);
+        return modelElements(false, writeName);
     }
 
 
-    private List<Map<String, Object>> modelElements(String productUrl, Predicate<String> wideWriteName, Predicate<String> allowed) {
+    public List<Map<String, Object>> shoppingModelElements() {
+        return modelElements(true, null);
+    }
+
+
+    /** 읽기 식과 서버가 모두 허용한 경우에만 일반 조작의 사람 몫 표시를 걷는다. */
+    public static boolean delegatable(Map<String, Object> row) {
+        return Boolean.TRUE.equals(row.get("delegatable")) && !Boolean.TRUE.equals(row.get("disabled"))
+            && (!Boolean.TRUE.equals(row.get("human_only")) || "payment".equals(row.get("reason")));
+    }
+
+
+    private List<Map<String, Object>> modelElements(boolean shopping, Predicate<String> writeName) {
         return elements.stream().map(each -> {
             Map<String, Object> copy = new LinkedHashMap<>(each);
-            if (wideWriteName != null && wideClick(each, wideWriteName)) {
+            if (writeName != null && wideClick(each, writeName)) {
                 copy.put("free_click", true);
             }
-            if (copy.remove("effect") instanceof String effect && effect.startsWith("purchase-")) {
+            if (shopping && delegatable(each)) {
+                copy.remove("human_only");
+                copy.remove("reason");
                 copy.remove("free_click");
-                String action = purchaseAction(productUrl, each, effect);
-                if (action == null || allowed == null || !allowed.test(each.get("ref").toString())) {
-                    copy.put("human_only", true);
-                } else {
-                    copy.put("purchase_action", action);
-                }
             }
+            copy.remove("delegatable");
+            copy.remove("effect");
             copy.remove(HREF);
             copy.remove(CLICK_KIND);
             return Collections.unmodifiableMap(copy);
         }).toList();
-    }
-
-
-    private String purchaseAction(String productUrl, Map<String, Object> row, String effect) {
-        if (paymentScreen || !BrowserEffects.readable(productUrl) || row.containsKey("human_only") || row.containsKey("disabled")) {
-            return null;
-        }
-        if (effect.startsWith("purchase-link:") && "link".equals(row.get("kind")) && row.get(HREF) instanceof String href && BrowserEffects.orderSheet(productUrl, href)) {
-            return "order_sheet";
-        }
-        if ("button".equals(row.get("kind")) && effect.startsWith("purchase-script:") && productUrl.startsWith("https://")) {
-            return "order_sheet";
-        }
-        return "button".equals(row.get("kind")) && (effect.startsWith("purchase-details:") || effect.startsWith("purchase-dialog:"))
-            ? "options" : null;
     }
 
 

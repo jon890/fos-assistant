@@ -108,12 +108,15 @@ class PurchaseOriginsTest {
         when(task.currentExecutionId()).thenReturn(6L);
         when(task.originExecutionId()).thenReturn(1L);
         when(task.status()).thenReturn(SubtaskStatus.RUNNING);
+        assertThat(origins.startedPlan(6L)).isFalse();
         when(task.plannedAt()).thenReturn(Instant.EPOCH);
         when(task.queuedAt()).thenReturn(Instant.EPOCH.plusSeconds(2));
         assertThat(origins.allows(2L, 6L, 3L)).isFalse();
         when(task.startRequestedAt()).thenReturn(Instant.EPOCH.plusSeconds(1));
         assertThat(origins.allows(2L, 6L, 3L)).isTrue();
+        assertThat(origins.startedPlan(6L)).isTrue();
         when(task.currentExecutionId()).thenReturn(8L);
+        assertThat(origins.startedPlan(6L)).isFalse();
         assertThat(origins.allows(2L, 6L, 3L)).isFalse();
     }
 }

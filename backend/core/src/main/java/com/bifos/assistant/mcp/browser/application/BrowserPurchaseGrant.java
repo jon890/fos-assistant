@@ -45,6 +45,14 @@ public class BrowserPurchaseGrant {
     private final BrowserPageActs acts;
     private final McpBrowserTabDefinitions resources;
     private final Map<Long, Observation> reads = new LinkedHashMap<>();
+    private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
+
+
+    private record Assignment(String tab, String grantTab, boolean plugin, String productDocument, String productUrl) {
+        Assignment move(String next) {
+            return new Assignment(next, grantTab, plugin, productDocument, productUrl);
+        }
+    }
 
 
     /** 마지막으로 모델에 보여 준 화면만 기억하고 본문과 입력값은 남기지 않는다. */
@@ -53,7 +61,9 @@ public class BrowserPurchaseGrant {
             screen.read().elements().stream().collect(Collectors.toMap(
                 row -> row.get("ref").toString(), row -> Sha256.hex(JSON.writeValueAsString(row))))));
         if (reads.size() > 1024) {
-            reads.remove(reads.keySet().iterator().next());
+            Long expired = reads.keySet().iterator().next();
+            reads.remove(expired);
+            assigned.remove(expired);
         }
     }
 
@@ -63,29 +73,77 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 조작 때와 같은 상품·문서·승인 조건을 통과한 단추만 모델에게 알린다. */
-    public List<Map<String, Object>> modelElements(McpCaller caller, ScreenRead screen) {
-        PageRead read = screen.read();
+    /** 처음 맡기는 탭은 실행의 하위 작업 또는 전용 구매 허락으로 정한다. 이후에는 직접 열린 자식 탭만 이어받는다. */
+    private Optional<Assignment> assignment(McpCaller caller, ScreenRead screen) {
         if (!attended(caller)) {
-            return read.modelElements();
+            return Optional.empty();
         }
-        Long userId = caller.user().id();
-        String url = screen.documentUrl();
-        Optional<Grant> restricted = preparation.active(userId) ? preparation.find(userId, caller.originExecution().conversationId(),
-            caller.originExecution().treeRootId(), screen.tabId(), url) : Optional.empty();
-        Optional<Grant> grant = restricted.or(() -> grants.find(userId, caller.browserTabScope(), screen.tabId()));
-        return read.shoppingModelElements(url, ref -> {
-            if (grant.isEmpty()) {
-                return caller.originExecution().subtaskId() != null || !script(read, ref);
+        String tab = screen.tabId();
+        Long user = caller.user().id();
+        Assignment current;
+        synchronized (this) {
+            current = assigned.get(caller.executionId());
+        }
+        if (current != null && !current.tab().equals(tab)) {
+            return Optional.empty();
+        }
+        String source = current == null ? tab : current.grantTab();
+        boolean prepared = current != null && current.productDocument() != null;
+        if (prepared || current == null && preparation.active(user)) {
+            // 주문 준비 카드의 수명은 처음 맡긴 상품 탭에서 확인한다. 이동한 문서의 주소로 허락을 만들지 않는다.
+            String url = prepared ? current.productUrl() : screen.documentUrl();
+            var draft = preparation.find(user, caller.originExecution().conversationId(), caller.originExecution().treeRootId(), source, url);
+            if (prepared || draft.isPresent()) {
+                String document = prepared ? current.productDocument() : screen.read().document();
+                return draft.filter(Grant::writable).filter(grant -> Objects.equals(grant.document(), document))
+                    .map(grant -> new Assignment(tab, source, false, document, url));
             }
-            var decision = judge(grant.get(), url, read, List.of(PageStep.click(ref)));
-            return decision.granted() && decision.refusal() == null;
-        });
+        }
+        if (current == null || current.plugin()) {
+            var grant = grants.find(user, caller.browserTabScope(), source);
+            if (grant.isPresent()) {
+                if (current == null && !bare(grant.get().productUrl()).equals(bare(screen.documentUrl()))) {
+                    return Optional.empty();
+                }
+                return Optional.of(new Assignment(tab, source, true, null, null));
+            }
+        }
+        return caller.originExecution().subtaskId() != null && (current == null || !current.plugin()) && preparation.startedPlan(caller.executionId())
+            ? Optional.of(new Assignment(tab, source, false, null, null)) : Optional.empty();
     }
 
 
-    private static boolean script(PageRead read, String ref) {
-        return read.element(ref).filter(row -> row.get("effect") instanceof String effect && effect.startsWith("purchase-script:")).isPresent();
+    public boolean available(McpCaller caller, ScreenRead screen) {
+        return assignment(caller, screen).isPresent();
+    }
+
+
+    public PurchaseActOutcome delegated(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log) {
+        ScreenRead screen = view.seen();
+        PageRead read = screen.read();
+        var allowed = assignment(caller, screen);
+        if (allowed.isEmpty() || read.paymentScreen() || read.authenticationRequired() || steps.isEmpty()
+            || steps.stream().anyMatch(step -> read.element(step.ref()).filter(PageRead::delegatable).isEmpty())) {
+            return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
+        }
+        Assignment bound = allowed.get();
+        // 두 호출이 처음 읽은 탭이 달라도 하나만 맡긴다. 전송이 불확실할 때도 다른 탭으로 옮기지 않는다.
+        synchronized (this) {
+            Assignment previous = assigned.putIfAbsent(caller.executionId(), bound);
+            if (previous != null && !previous.equals(bound)) {
+                return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
+            }
+        }
+        var scope = bound.plugin() && bound.tab().equals(bound.grantTab()) ? caller.browserTabScope() : null;
+        PageActResult result = acts.shop(caller.user().id(), view, read.screen(steps.stream().map(PageStep::ref).toList()), steps, log, scope);
+        if (result.done() > 0 && (result.status() == PageActStatus.DONE || result.status() == PageActStatus.STOPPED)) {
+            String next = result.openedTabId() == null ? bound.tab() : result.openedTabId();
+            synchronized (this) {
+                assigned.replace(caller.executionId(), bound, bound.move(next));
+            }
+            return new PurchaseActOutcome(result.status() != PageActStatus.DONE, outcome(result).orElseThrow().body(), next);
+        }
+        return outcome(result).orElseThrow();
     }
 
 
@@ -112,15 +170,14 @@ public class BrowserPurchaseGrant {
         PageRead read = view.seen().read();
         Long userId = caller.user().id();
         BrowserTabScope scope = caller.browserTabScope();
-        // 스크립트가 화면을 바꿀 수 있으므로 뒤에 다른 조작이나 넘기기를 묶지 않는다.
-        boolean scripted = steps.stream().anyMatch(step -> script(read, step.ref()));
-        if (scripted && (handoff || steps.size() != 1 || steps.getFirst().action() != PageStep.Action.CLICK)) {
+        Optional<Grant> grant = grants.find(userId, scope, tabId);
+        if (handoff && !steps.isEmpty() && steps.stream().allMatch(step -> read.element(step.ref())
+            .filter(row -> row.get("effect") instanceof String effect && BrowserEffects.shopping(effect, read.elements())).isPresent())) {
             return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_split_handoff")));
         }
-        Optional<Grant> grant = grants.find(userId, scope, tabId);
         boolean activePreparation = preparation.active(userId);
         if (grant.isEmpty() && !activePreparation) {
-            return shop(caller, view, steps, handoff, actLog);
+            return Optional.empty();
         }
         String url;
         try {
@@ -144,8 +201,7 @@ public class BrowserPurchaseGrant {
             }
         }
         if (grant.isEmpty()) {
-            // 다른 탭으로 전용 권한을 옮기지 않고, 사람이 시작한 일반 대화인지 따로 확인한다.
-            return shop(caller, view, steps, handoff, actLog);
+            return Optional.empty();
         }
         if (!attended(caller)) {
             return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
@@ -158,36 +214,10 @@ public class BrowserPurchaseGrant {
             return Optional.of(new PurchaseActOutcome(true, decision.refusal()));
         }
         String screen = read.screen(steps.stream().map(PageStep::ref).toList());
-        if (steps.size() == 1 && steps.getFirst().action() == PageStep.Action.CLICK && read.element(steps.getFirst().ref())
-            .filter(row -> row.get("effect") instanceof String effect && effect.startsWith("purchase-")).isPresent()) {
-            if (handoff || !url.equals(view.seen().documentUrl())) {
-                return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
-            }
-            return outcome(acts.shop(userId, view, screen, steps, actLog, grant.get().preparation() ? null : scope));
-        }
         PageActResult result = grant.get().preparation()
             ? acts.prepareCheckout(userId, view, screen, steps, handoff, url, grant.get().checkoutPages(), actLog)
             : acts.act(userId, view, screen, steps, handoff, !handoff && decision.allowHuman(), url, actLog, scope);
         return outcome(result);
-    }
-
-
-    private Optional<PurchaseActOutcome> shop(McpCaller caller, PageActScreen view, List<PageStep> steps, boolean handoff, PageActLog actLog) {
-        PageRead read = view.seen().read();
-        if (steps.isEmpty() || !steps.stream().allMatch(step -> read.element(step.ref())
-            .filter(row -> !Boolean.TRUE.equals(row.get("human_only")) && row.get("effect") instanceof String effect && BrowserEffects.shopping(effect, read.elements()))
-            .isPresent())) {
-            return Optional.empty();
-        }
-        Long userId = caller.user().id();
-        if (read.paymentScreen() || !attended(caller)
-            || caller.originExecution().subtaskId() == null && steps.stream().anyMatch(step -> script(read, step.ref()))) {
-            return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
-        }
-        if (handoff) {
-            return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_split_handoff")));
-        }
-        return outcome(acts.shop(userId, view, read.screen(steps.stream().map(PageStep::ref).toList()), steps, actLog));
     }
 
 
@@ -257,15 +287,10 @@ public class BrowserPurchaseGrant {
 
 
     private static boolean safePreparationClick(Map<String, Object> element, Grant grant) {
-        if (Boolean.TRUE.equals(element.get("human_only"))) {
+        if (Boolean.TRUE.equals(element.get("human_only")) || !Boolean.TRUE.equals(element.get("free_click"))) {
             return false;
         }
-        String effect = String.valueOf(element.get("effect"));
-        if ("button".equals(element.get("kind")) && (effect.startsWith("purchase-script:")
-            || effect.startsWith("purchase-details:") || effect.startsWith("purchase-dialog:"))) {
-            return true;
-        }
-        if ("link".equals(element.get("kind")) && (Boolean.TRUE.equals(element.get("free_click")) || effect.startsWith("purchase-link:"))) {
+        if ("link".equals(element.get("kind"))) {
             Object href = element.get(PageRead.HREF);
             return href instanceof String url && BrowserEffects.checkout(url, grant.checkoutPages());
         }

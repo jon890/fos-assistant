@@ -145,7 +145,10 @@ public interface BrowserScreenLink {
      * @param stopped 끝까지 하지 못한 까닭. {@link #CHANGED}, {@link #CLEARED}, {@link #TAKEN}, {@link #FAILED} 가운데 하나이고 다 했으면 null 이다
      * @param steps 시작한 단계마다 한 줄
      */
-    record Acted(String tabId, int done, String stopped, List<ActedStep> steps) {
+    record Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId) {
+        public Acted(String tabId, int done, String stopped, List<ActedStep> steps) {
+            this(tabId, done, stopped, steps, null);
+        }
     }
 
     /**
