@@ -15,10 +15,10 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 /** 영화 예매 요령의 빈 파일만 채운다. 관리자가 먼저 만든 파일과 그 이력은 그대로 둔다. */
 @Slf4j
-public class V20261206142828__movie_booking_playbooks extends BaseJavaMigration {
+public class V20261206142833__movie_booking_playbooks extends BaseJavaMigration {
 
     private static final String DIRECTORY = "/playbooks/";
-    private static final String SUFFIX = "-seed-20261206142828";
+    private static final String SUFFIX = "-seed-20261206142833";
     private static final String SELECT = """
         SELECT document_key, content FROM memory
          WHERE scope = 'SERVICE' AND collection = 'task-knowledge' AND document_key IS NOT NULL AND task_proposal IS NULL
@@ -89,7 +89,7 @@ public class V20261206142828__movie_booking_playbooks extends BaseJavaMigration 
 
     private static Map<String, Map<String, String>> originals() {
         Map<String, Map<String, String>> sites = new TreeMap<>();
-        var resolver = new PathMatchingResourcePatternResolver(V20261206142828__movie_booking_playbooks.class.getClassLoader());
+        var resolver = new PathMatchingResourcePatternResolver(V20261206142833__movie_booking_playbooks.class.getClassLoader());
         try {
             for (var resource : resolver.getResources("classpath*:playbooks/*" + SUFFIX + "/**/*.md")) {
                 String url = resource.getURL().toExternalForm();

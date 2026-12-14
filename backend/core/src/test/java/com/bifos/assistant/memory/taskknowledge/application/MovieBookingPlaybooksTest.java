@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
-import db.migration.V20261206142828__movie_booking_playbooks;
+import db.migration.V20261206142833__movie_booking_playbooks;
 import java.sql.DriverManager;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,7 +23,7 @@ class MovieBookingPlaybooksTest {
     @DisplayName("영화관과 KT 영화예매 주소마다 브라우저 요령이 연결되고 약관 안내는 별도 절에 남는다")
     void resolvesCinemaAndMembershipGuides() {
         String url = database();
-        Flyway.configure().dataSource(url, "sa", "").target("20261206142828").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target("20261206142833").load().migrate();
         var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, "sa", ""));
         var books = List.of("cgv-co-kr", "lottecinema-co-kr", "megabox-co-kr", "kt-membership").stream()
             .map(site -> read(jdbc, site)).toList();
@@ -57,7 +57,7 @@ class MovieBookingPlaybooksTest {
         Flyway.configure().dataSource(url, "sa", "").target("20261206142823").load().migrate();
         var jdbc = new JdbcTemplate(new DriverManagerDataSource(url, "sa", ""));
         try (var connection = DriverManager.getConnection(url, "sa", "")) {
-            V20261206142828__movie_booking_playbooks.seed(connection);
+            V20261206142833__movie_booking_playbooks.seed(connection);
         }
         String main = PlaybookFormat.documentKey("cgv-co-kr", PlaybookFormat.MAIN);
         String flow = PlaybookFormat.documentKey("cgv-co-kr", "references/flow.md");
@@ -68,7 +68,7 @@ class MovieBookingPlaybooksTest {
         String query = "select id, content, revision, retrieval from memory where document_key = ?";
         var edited = jdbc.queryForMap(query, main);
 
-        Flyway.configure().dataSource(url, "sa", "").target("20261206142828").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target("20261206142833").load().migrate();
 
         assertThat(jdbc.queryForMap(query, main)).isEqualTo(edited);
         assertThat(jdbc.queryForObject("select content from memory where document_key = ?", String.class, flow)).isEqualTo(original);
@@ -101,7 +101,7 @@ class MovieBookingPlaybooksTest {
                     false, 2, 'ACCEPTED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
             """, main, edited);
 
-        Flyway.configure().dataSource(url, "sa", "").target("20261206142828").load().migrate();
+        Flyway.configure().dataSource(url, "sa", "").target("20261206142833").load().migrate();
 
         assertThat(jdbc.queryForList("select document_key from memory where document_key like 'cgv-co-kr--file--%'", String.class))
             .containsExactly(main);
