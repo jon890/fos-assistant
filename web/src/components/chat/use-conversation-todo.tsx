@@ -406,6 +406,9 @@ export function useConversationTodo({
       renderTasks: tasksFor,
       renderQuestionTasks: (messageId: number | string) =>
         questionTaskCards(tasks.cards, messageId).map(slotView),
+      movedVersion: [...moves.moved]
+        .map((card) => `${taskCardKey(card)}>${card.movedAfterMessageId}`)
+        .join(","),
       renderMovedTasks: (messageId: number | string) =>
         typeof messageId === "number"
           ? (moves.byMessage.get(messageId) ?? []).map(movedView)

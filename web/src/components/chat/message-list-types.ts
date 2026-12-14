@@ -71,6 +71,8 @@ export type Props = {
   renderQuestionTasks?(messageId: number | string): ReactNode;
   /** 그 메시지 아래로 옮겨 그릴 일 카드다. 사람 차례가 되어 맨 아래로 옮긴 카드다(work-in-view spec REQ1) */
   renderMovedTasks?(messageId: number | string): ReactNode;
+  /** 옮긴 일 카드의 자리 신호다. 바뀌면 읽던 위치를 다시 맞춘다 */
+  movedVersion?: string;
   /** 맡긴 일 카드가 바뀌면 바뀌는 값이다. 맨 아래 따라가기가 카드의 높이도 본다 */
   tasksVersion?: string;
   /** 나눠 받은 범위와 이어 받기, 받지 않은 줄 열기다(chat-paging 설계) */

@@ -263,3 +263,42 @@ test("진행 중인 일 카드는 맡은 에이전트의 최근 동작 세 줄�
   cards = [workCard(delegatedBy, "SUCCEEDED", {}, { stepCount: 5 })];
   await expect(recent).toHaveAttribute("data-open", "false");
 });
+
+test("위로 올려 대화 중간을 읽는 동안 위쪽 카드가 맨 아래로 옮겨 가도 읽던 메시지는 같은 자리에 있다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 520 });
+  const { conversationId, delegatedBy, lastMessageId } =
+    await conversationWithLaterTurns(page);
+  let cards: unknown[] = [workCard(delegatedBy, "RUNNING")];
+  await routeTasks(page, conversationId, () => cards);
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("task-card");
+  await expect(card).toHaveCount(1);
+
+  // 맡긴 답 아래 카드보다 아래에 있는 둘째 질문이 화면 위쪽에 오게 올린다.
+  const scroll = page.getByTestId("message-scroll");
+  const reading = page.locator("[data-message-id]").nth(2);
+  await reading.evaluate((element) =>
+    element.scrollIntoView({ block: "start" }),
+  );
+  await scroll.evaluate((element) =>
+    element.dispatchEvent(new Event("scroll")),
+  );
+  const before = (await reading.boundingBox())!.y;
+
+  cards = [
+    workCard(delegatedBy, "NEEDS_ACTION", {
+      movedAt: new Date().toISOString(),
+      movedAfterMessageId: lastMessageId,
+    }),
+  ];
+  await expect(page.getByTestId("task-card-moved")).toHaveCount(1);
+  await expect(page.locator(`[data-moved-card="work:91"]`)).toHaveAttribute(
+    "data-open",
+    "true",
+  );
+  await expect
+    .poll(async () => Math.abs((await reading.boundingBox())!.y - before))
+    .toBeLessThan(4);
+});
