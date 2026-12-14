@@ -1,0 +1,640 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { StreamCodec } from "../service/stream-codec.ts";
+import { chromium } from "playwright-core";
+import { LoginService } from "../service/login-service.ts";
+import { createService } from "../service/server.ts";
+import {
+  authKey,
+  HEADERS,
+  RETRYABLE,
+  signRequest,
+  signResponse,
+} from "../service/protocol.ts";
+import { openLogin, sealLogin } from "../service/login-codec.ts";
+import { validateLogin, MAX_AUTH_APPS } from "../service/login-request.ts";
+import { loginScreen } from "../service/login-screen.ts";
+import { pageExpression } from "../service/page-read.ts";
+
+const key = randomBytes(32);
+const secret = "synthetic-pw-8xY";
+const samples = [
+  secret,
+  "823761",
+  "합성인물",
+  "19971125",
+  "01076548923",
+  "가상의답안",
+  "ZP36RF",
+];
+const base = {
+  site: "example.test",
+  host: "id.example.test",
+  purpose: "login",
+};
+const executablePath = process.env.TEST_CHROMIUM;
+
+test("봉인은 컨테이너, 방향, 동작과 서명 머리가 맞아야 풀리고 태그를 바꾸면 거절한다", () => {
+  const fixture = JSON.parse(
+    readFileSync(
+      new URL("./fixtures/service/login.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const { parts, plain, sealed } = fixture;
+  const k = Buffer.from(fixture.key, "base64");
+  for (const direction of ["request", "response"] as const) {
+    const v = sealed[direction];
+    assert.deepEqual(
+      sealLogin(k, parts, direction, plain, Buffer.from(v.iv, "base64")),
+      v,
+    );
+    const bytes = Buffer.from(JSON.stringify(v));
+    assert.deepEqual(openLogin(k, parts, direction, bytes), plain);
+    for (const [other, p, d, b] of [
+      [key, parts, direction, bytes],
+      [k, parts, direction === "request" ? "response" : "request", bytes],
+      [k, { ...parts, path: "/v1/login.auth" }, direction, bytes],
+      [k, { ...parts, caller: "system" }, direction, bytes],
+      [k, { ...parts, nonce: "other" }, direction, bytes],
+      [
+        k,
+        parts,
+        direction,
+        Buffer.from(
+          JSON.stringify({ ...v, tag: Buffer.alloc(16).toString("base64") }),
+        ),
+      ],
+    ])
+      assert.throws(() => openLogin(other, p, d, b), /invalid_login_request/);
+  }
+  assert.ok(RETRYABLE["login.read"] && RETRYABLE["login.picture"]);
+  for (const op of ["login.fill", "login.auth", "login.close", "cookies.clear"])
+    assert.equal(RETRYABLE[op], false);
+});
+
+test("호출 주체, 문서와 칸 조건, 중복, 바이트 상한, 앞 단계 제출을 Chromium에 닿기 전에 검사한다", () => {
+  const doc = {
+    id: "A",
+    parent: null,
+    loader: "L",
+    url: "https://id.example.test/",
+    timeOrigin: 1,
+  };
+  const field = {
+    n: 0,
+    kind: "password",
+    signature: "a".repeat(64),
+    identity: "b".repeat(36),
+  };
+  const r = {
+    ...base,
+    tabId: "A",
+    frameId: "A",
+    documents: [doc],
+    mode: "judged",
+    submitted: false,
+    fields: [field],
+    values: { password: secret },
+    submit: null,
+  };
+  validateLogin("login.fill", "login", r);
+  for (const patch of [
+    { site: undefined },
+    { tabId: "" },
+    { documents: [] },
+    { frameId: "other" },
+    { submit: undefined },
+    { fields: [field, field] },
+    { values: { password: "한".repeat(171) } },
+    { fields: [{ ...field, kind: "code" }], values: { code: samples[1] } },
+    { values: { unknown: "x" } },
+    { fields: [{ ...field, signature: null }] },
+  ])
+    assert.throws(
+      () => validateLogin("login.fill", "login", { ...r, ...patch }),
+      /invalid_login_request/,
+    );
+  assert.throws(() => validateLogin("login.fill", "system", r));
+  assert.throws(() => validateLogin("login.read", "tool", r));
+  assert.throws(() =>
+    validateLogin("cookies.clear", "login", { domains: ["example.test"] }),
+  );
+  for (const url of [
+    "http://id.example.test",
+    "https://id.example.test.evil.test",
+    "https://127.0.0.1/",
+  ])
+    assert.throws(
+      () =>
+        validateLogin("login.fill", "login", {
+          ...r,
+          documents: [{ ...doc, url }],
+        }),
+      /blocked_site/,
+    );
+});
+
+test("제출 감지의 사건은 그림 연결과 다른 열쇠로 봉인하고 한 번만 받는다", () => {
+  const nonce = randomBytes(12).toString("base64url");
+  const writer = new StreamCodec(key, nonce, "response", "login.watch");
+  const reader = new StreamCodec(key, nonce, "response", "login.watch");
+  const value = { type: "submitted", values: { password: secret } };
+  const bytes = writer.seal(value);
+  assert.ok(!bytes.includes(secret));
+  assert.throws(() => new StreamCodec(key, nonce, "response").open(bytes));
+  assert.deepEqual(reader.open(bytes), value);
+  assert.throws(() => reader.open(bytes));
+});
+
+test("쿠키 삭제는 서명한 시스템 요청의 도메인 경계와 파티션을 지키고 실패해도 빈 탭을 닫는다", async () => {
+  const calls = [];
+  const session = {
+    send: async (method, params) => {
+      if (method === "Storage.getCookies")
+        return {
+          cookies: [
+            {
+              name: "one",
+              domain: ".id.example.test",
+              path: "/",
+              partitionKey: {
+                topLevelSite: "https://example.test",
+                hasCrossSiteAncestor: false,
+              },
+            },
+            { name: "other", domain: "badexample.test", path: "/" },
+            {
+              name: "opaque",
+              domain: "example.test",
+              path: "/",
+              partitionKeyOpaque: true,
+            },
+          ],
+        };
+      calls.push([method, params]);
+      throw new Error(secret);
+    },
+  };
+  const service = new LoginService({
+    exclusive: (_, work) => work(),
+    temporary: async () => ({ id: "temp" }),
+    session: async () => ({ session }),
+    closeTemporary: async (id) => calls.push(["close", id]),
+  });
+  const parts = {
+    method: "POST",
+    path: "/v1/cookies.clear",
+    caller: "system",
+    time: "1",
+    nonce: "test",
+    deadline: "1",
+    body: "",
+  };
+  parts.body = JSON.stringify(
+    sealLogin(key, parts, "request", { domains: ["example.test"] }),
+  );
+  await assert.rejects(
+    service.run("cookies.clear", key, parts, new AbortController().signal),
+    { message: "page_changed" },
+  );
+  assert.deepEqual(calls, [
+    [
+      "Network.deleteCookies",
+      {
+        name: "one",
+        domain: ".id.example.test",
+        path: "/",
+        partitionKey: {
+          topLevelSite: "https://example.test",
+          hasCrossSiteAncestor: false,
+        },
+      },
+    ],
+    ["close", "temp"],
+  ]);
+});
+
+test(
+  "합성 HTTPS 사이트에서 서명한 요청과 결과, 창과 입력 경계를 검사한다",
+  { skip: !executablePath },
+  async (t) => {
+    const browser = await chromium.launch({
+      executablePath,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    });
+    t.after(() => browser.close());
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const other = await context.newPage();
+    const session = await context.newCDPSession(page);
+    const tabId = (await session.send("Target.getTargetInfo")).targetInfo
+      .targetId;
+    const html = new Map<string, string>();
+    await context.route("**/*", (route) =>
+      route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        body:
+          html.get(new URL(route.request().url()).pathname) ?? "<p>빈 문서</p>",
+      }),
+    );
+    await other.setContent('<input autofocus oninput="window.received=true">');
+    const log: unknown[] = [];
+    const windows = {
+      exclusive: (_, work) => work(),
+      snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
+      isLogin: (id: string) => id === tabId,
+      session: async (id: string) => (id === tabId ? { page, session } : null),
+    };
+    const server = createService({
+      key,
+      allowed: "127.0.0.1",
+      cdp: {},
+      login: new LoginService(windows),
+      log: { write: (e) => log.push(e) },
+      rejects: { rejected: (e) => log.push(e) },
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => server.close());
+    const call = async (op: string, r, caller = "login") => {
+      const parts = {
+        method: "POST",
+        path: "/v1/login." + op,
+        caller,
+        time: String(Date.now()),
+        deadline: "7000",
+        nonce: randomBytes(12).toString("base64url"),
+        body: "",
+      };
+      parts.body = JSON.stringify(sealLogin(key, parts, "request", r));
+      const headers = Object.fromEntries(
+        Object.entries(HEADERS).map(([k, v]) => [
+          v,
+          k === "signature" ? signRequest(authKey(key), parts) : parts[k],
+        ]),
+      );
+      const response = await fetch(
+        "http://127.0.0.1:" + server.address().port + parts.path,
+        { method: "POST", headers, body: parts.body },
+      );
+      const bytes = Buffer.from(await response.arrayBuffer());
+      assert.equal(
+        response.headers.get(HEADERS.signature),
+        signResponse(authKey(key), parts.nonce, response.status, bytes),
+      );
+      for (const value of samples)
+        assert.ok(
+          ![parts.body, bytes.toString(), JSON.stringify(log)].some((s) =>
+            s.includes(value),
+          ),
+          "입력값이 전송 또는 기록에 남았다",
+        );
+      const envelope = JSON.parse(bytes.toString());
+      if (!envelope.ok) return envelope;
+      const result = openLogin(
+        key,
+        parts,
+        "response",
+        Buffer.from(JSON.stringify(envelope.result)),
+      );
+      for (const value of samples)
+        assert.ok(
+          !JSON.stringify(result).includes(value),
+          "결과에 입력값이 남았다",
+        );
+      return result;
+    };
+    const read = async (purpose = "login", extra = {}) =>
+      call("read", { ...base, purpose, tabId, ...extra });
+    const load = async (body: string, purpose = "login") => {
+      html.set("/", body);
+      await page.goto("https://id.example.test/");
+      const result = await read(purpose);
+      assert.ok(result.documents, result.code);
+      return result;
+    };
+    const plan = (result, kinds, values, mode = "judged") => {
+      const frame = result.frames.at(-1);
+      const fields = frame.screen.elements
+        .filter((e) => e.basic)
+        .map((e, i) => ({ ...e, kind: kinds[i] }));
+      return {
+        ...base,
+        tabId,
+        documents: result.documents,
+        frameId: frame.frameId,
+        mode,
+        submitted: false,
+        fields,
+        values,
+        submit: frame.screen.elements.find((e) => e.tag === "button") ?? null,
+      };
+    };
+    const form =
+      '<form onsubmit="event.preventDefault();window.sent=true"><input autocomplete="username"><input type="password"><button>로그인</button></form>';
+    const credentials = (result) =>
+      plan(result, ["username", "password"], {
+        username: "account",
+        password: secret,
+      });
+    await t.test(
+      "최상위와 같은 등록 도메인 안쪽 문서에서만 로그인하고 비밀번호는 지운다",
+      async () => {
+        for (const inner of [false, true]) {
+          html.set("/form", form);
+          const result = await load(
+            inner
+              ? '<iframe src="https://account.example.test/form"></iframe>'
+              : form,
+          );
+          const r = credentials(result);
+          if (!inner) r.mode = "basic";
+          await other.bringToFront();
+          const filled = await call("fill", r);
+          assert.equal(filled.submitted, true, filled.code);
+          const frame = page.frames().at(-1)!;
+          assert.ok(await frame.evaluate(() => window.sent));
+          assert.equal(await frame.locator("[type=password]").inputValue(), "");
+          assert.equal(await other.evaluate(() => !!window.received), false);
+          assert.ok(
+            await page.evaluate(() =>
+              document.documentElement.hasAttribute("data-fos-login"),
+            ),
+          );
+        }
+      },
+    );
+    await t.test(
+      "인증번호와 보안 답, 그림 글자는 앞 단계를 제출한 뒤에만 넣는다",
+      async () => {
+        for (const [kind, value] of [
+          ["code", samples[1]],
+          ["answer", samples[5]],
+          ["captcha", samples[6]],
+        ]) {
+          const result = await load(
+            '<form onsubmit="event.preventDefault()"><input autocomplete="one-time-code"><button>제출</button></form>',
+          );
+          const r = plan(result, [kind], { [kind]: value });
+          assert.equal((await call("fill", r)).code, "invalid_login_request");
+          assert.ok((await call("fill", { ...r, submitted: true })).submitted);
+          assert.ok(
+            await page
+              .locator("input")
+              .evaluate((el, v) => el.value === v, value),
+          );
+          await read();
+        }
+      },
+    );
+    await t.test(
+      "문서 교체와 HTTP 이동, 새 비밀번호, 중복 비밀번호, 초점 이탈, 두 번째 칸 교체에서 멈추고 비운다",
+      async () => {
+        for (const action of [
+          "reload",
+          "http",
+          "domain",
+          "new",
+          "duplicate",
+          "focus",
+          "replace",
+          "cover",
+        ]) {
+          const r = credentials(await load(form));
+          if (action === "reload") await page.reload();
+          else if (action === "http")
+            await page.goto("http://id.example.test/");
+          else if (action === "domain")
+            await page.goto("https://id.other.test/");
+          else
+            await page.evaluate((action) => {
+              const [user, pw] = document.querySelectorAll("input");
+              if (action === "new") pw.autocomplete = "new-password";
+              if (action === "duplicate") pw.after(pw.cloneNode());
+              if (action === "focus") pw.onfocus = () => user.focus();
+              if (action === "replace")
+                user.oninput = () => pw.replaceWith(pw.cloneNode());
+              if (action === "cover")
+                document.body.insertAdjacentHTML(
+                  "beforeend",
+                  '<div style="position:fixed;inset:0"></div>',
+                );
+            }, action);
+          const result = await call("fill", r);
+          assert.ok(
+            ["blocked_site", "page_changed"].includes(result.code),
+            action,
+          );
+          assert.ok(
+            await page.evaluate(() =>
+              [...document.querySelectorAll("input")].every((el) => !el.value),
+            ),
+            action,
+          );
+        }
+      },
+    );
+    await t.test(
+      "같은 호스트라도 다른 호스트 부모 아래에 있는 간편인증 칸은 읽지 않는다",
+      async () => {
+        html.set(
+          "/middle",
+          '<iframe src="https://id.example.test/form"></iframe>',
+        );
+        for (const host of ["other.test", "account.example.test"]) {
+          const result = await load(
+            '<iframe src="https://' + host + '/middle"></iframe>',
+            "auth",
+          );
+          assert.equal(result.frames.length, 1);
+          assert.equal(result.frames[0].screen.elements.length, 0);
+        }
+      },
+    );
+    await t.test(
+      "같은 호스트 프레임의 아이콘 옆 앱 이름과 다시 그린 칸을 찾아 휴대폰 앞자리, 통신사와 승인한 동의만 넣고 요청한다",
+      async () => {
+        html.set(
+          "/auth",
+          '<form onsubmit="event.preventDefault();window.sent=true">' +
+            Array.from(
+              { length: 13 },
+              (_, i) =>
+                '<div><button type="button" onclick="document.querySelector(' +
+                "'fieldset'" +
+                ").outerHTML=document.querySelector(" +
+                "'fieldset'" +
+                ').outerHTML">◯</button><p>앱' +
+                i +
+                "</p></div>",
+            )
+              .join("")
+              .replaceAll(
+                "◯",
+                "<span style='display:block;width:50px;height:15px'></span>",
+              ) +
+            '<fieldset><input name="name"><input name="birth"><select name="prefix"><option>010</option></select><input name="phone"><select name="carrier"><option>통신사</option></select><label><input type=checkbox>개인정보 동의</label><button>인증 요청</button></fieldset></form>',
+        );
+        await load(
+          '<iframe width="650" height="400" src="/auth"></iframe>',
+          "auth",
+        );
+        const refs = Array.from({ length: 13 }, (_, i) => "e" + (i + 1));
+        assert.ok(refs.length <= MAX_AUTH_APPS);
+        const result = await read("auth", {
+          refs,
+          authRefs: refs,
+          appRefs: refs,
+        });
+        const { screen, frameId } = result.frames.at(-1);
+        const apps = screen.apps;
+        assert.deepEqual(
+          apps.map((e) => e.label),
+          refs.map((_, i) => "앱" + i),
+        );
+        assert.equal(apps.length, refs.length);
+        const fields = screen.elements
+          .filter((e) => e.name)
+          .map((e) => ({
+            ...e,
+            kind: e.name === "prefix" ? "phone_prefix" : e.name,
+          }));
+        const request = {
+          ...base,
+          purpose: "auth",
+          tabId,
+          documents: result.documents,
+          frameId,
+          app: apps.at(-1),
+          fields,
+          submit: screen.elements.at(-1),
+          consent: screen.elements.find((e) => e.type === "checkbox"),
+          values: {
+            name: samples[2],
+            birth: samples[3],
+            phone: samples[4],
+            carrier: "통신사",
+          },
+        };
+        assert.equal(
+          (await call("auth", request)).code,
+          "invalid_login_request",
+        );
+        const response = await call("auth", { ...request, approved: true });
+        assert.equal(response.submitted, true, response.code);
+        const frame = page.frames().at(-1)!;
+        assert.ok(
+          await frame.evaluate(
+            (v) =>
+              window.sent &&
+              document.querySelector("[name=name]").value === v[2] &&
+              document.querySelector("[name=birth]").value === v[3] &&
+              document.querySelector("[name=prefix]").value +
+                document.querySelector("[name=phone]").value ===
+                v[4] &&
+              document.querySelector("[type=checkbox]").checked,
+            samples,
+          ),
+        );
+        assert.ok(
+          (
+            await call("clear", {
+              ...base,
+              purpose: "auth",
+              tabId,
+              documents: result.documents,
+              frameId,
+            })
+          ).cleared,
+        );
+        assert.ok(
+          await frame.evaluate(() =>
+            [
+              ...document.querySelectorAll("input:not([type=checkbox]),select"),
+            ].every((e) => !e.value),
+          ),
+        );
+      },
+    );
+    await t.test(
+      "작은 그림만 자르고 동의 문구가 든 유지 선택은 누르지 않는다",
+      async () => {
+        const result = await load(
+          '<canvas width="160" height="52"></canvas><label><input type=checkbox>로그인 유지</label><label><input type=checkbox>약관 동의</label>',
+        );
+        const { frameId, screen } = result.frames[0];
+        const args = { ...base, tabId, documents: result.documents, frameId };
+        const target = screen.elements.find((e) => e.tag === "canvas");
+        const photo = await call("picture", { ...args, target });
+        assert.ok(
+          photo.picture?.startsWith("data:image/png;base64,"),
+          photo.code,
+        );
+        const [keep, consent] = screen.elements.filter(
+          (e) => e.type === "checkbox",
+        );
+        assert.equal(
+          (await call("keep", { ...args, target: consent })).code,
+          "page_changed",
+        );
+        assert.equal(
+          (await call("keep", { ...args, target: keep })).after,
+          true,
+        );
+        assert.deepEqual(
+          await page
+            .locator("input")
+            .evaluateAll((list) => list.map((el) => el.checked)),
+          [true, false],
+        );
+        await page.locator("canvas").evaluate((el) => {
+          el.width = innerWidth;
+          el.height = innerHeight;
+        });
+        assert.equal(
+          (await call("picture", { ...args, target })).code,
+          "page_changed",
+        );
+      },
+    );
+    await t.test(
+      "다른 탭과 일반 도구가 지정한 로그인 탭에는 입력하지 않는다",
+      async () => {
+        const request = credentials(await load(form));
+        assert.equal(
+          (await call("fill", { ...request, tabId: "unknown" })).code,
+          "page_changed",
+        );
+        assert.equal(
+          (await call("fill", request, "tool")).code,
+          "invalid_login_request",
+        );
+        assert.equal(
+          (await call("read", { ...base, purpose: "work", tabId }, "system"))
+            .code,
+          "page_changed",
+        );
+        assert.equal(await page.locator("[type=password]").inputValue(), "");
+      },
+    );
+    await t.test(
+      "읽기와 로그인 요약이 숨은 요소와 편집기 안 조각을 빼고 같은 번호를 가리킨다",
+      async () => {
+        await load(
+          "<button hidden>숨김</button><input disabled><details><summary>열기</summary><button>접힘</button></details><button>대상</button>",
+        );
+        const pageRead = await page.evaluate(pageExpression());
+        const digest = await page.evaluate(loginScreen, { refs: ["e3"] });
+        assert.equal(
+          digest.elements.find((e) => e.n === digest.refs[0].n).label,
+          "대상",
+        );
+        assert.ok(pageRead.elements.some((e) => e.ref === "e3"));
+      },
+    );
+  },
+);
