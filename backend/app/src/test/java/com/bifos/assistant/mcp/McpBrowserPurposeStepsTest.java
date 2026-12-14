@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -197,9 +198,9 @@ class McpBrowserPurposeStepsTest {
         attachRunToLine();
         completed("mcp__fos_ctx__browser_page_open", "call-number", 1);
 
-        assertThat(number.path("error").path("code").asInt()).isEqualTo(-32602);
-        assertThat(longer.path("error").path("code").asInt()).isEqualTo(-32602);
-        assertThat(emoji.path("error").path("code").asInt()).as("상한은 스키마처럼 코드 포인트로 센다").isNotEqualTo(-32602);
+        assertThat(McpInvalidParams.is(number)).isTrue();
+        assertThat(McpInvalidParams.is(longer)).isTrue();
+        assertThat(McpInvalidParams.is(emoji)).as("상한은 스키마처럼 코드 포인트로 센다").isFalse();
         assertThat(reads.steps(current(dad), conversation.id(), line.workId(), line.id()).steps())
             .singleElement().satisfies(step -> assertThat(step.purpose()).isNull());
     }
