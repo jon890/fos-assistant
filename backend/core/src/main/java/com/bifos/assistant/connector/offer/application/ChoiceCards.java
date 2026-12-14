@@ -74,9 +74,14 @@ class ChoiceCards {
             selected == null ? List.of() : selected.optionIds(), open && choice.lookupId() != null,
             terms == null ? null : new ChoiceConditions(terms.shippingKrw(), terms.discountKrw(), terms.destination(), terms.pointsSupported(),
                 terms.balanceKrw(), terms.usableKrw(), terms.cardsSupported(), terms.cards().stream().map(card -> new PurchaseCardChoice(card.id(), card.label())).toList(), terms.ready()),
-            selected == null ? 0L : selected.pointsKrw(), selected == null ? null : selected.cardId(), price == null ? null : price.orderTotalKrw(), price == null ? null : price.chargeKrw(),
+            selected == null ? 0L : points(selected, price), selected == null ? null : selected.cardId(), price == null ? null : price.orderTotalKrw(), price == null ? null : price.chargeKrw(),
             change == null ? null : new ChoicePriceChange(change.before().orderTotalKrw(), change.before().chargeKrw(), change.after().orderTotalKrw(), change.after().chargeKrw()),
             open || row.awaitingCheckout() && now.isBefore(choice.expiresAt()), open && choice.selectable(listing), confirm, stage != ChoiceStage.CLOSED && row.actionId() == null, stage == ChoiceStage.EXPIRED && row.actionId() == null);
+    }
+
+
+    private static long points(LastChoice.Selection item, LastChoice.Price price) {
+        return price == null ? item.pointsKrw() : item.pointsFor(price.orderTotalKrw());
     }
 
 
@@ -114,7 +119,7 @@ class ChoiceCards {
         var candidate = listing(row).candidate(item.candidateId());
         var data = JSON.createObjectNode();
         data.put("offerId", row.publicId().toString()).put("revision", choice.revision()).put("quantity", item.quantity())
-            .put("title", candidate.title()).put("store", candidate.store()).put("url", candidate.url()).put("pointsKrw", item.pointsKrw());
+            .put("title", candidate.title()).put("store", candidate.store()).put("url", candidate.url()).put("pointsKrw", points(item, choice.price()));
         data.set("options", JSON.valueToTree(candidate.options().stream().filter(o -> item.optionIds().contains(o.id())).map(o -> o.group() + " " + o.label()).toList()));
         String instruction;
         if (choice.lookupId() != null) {

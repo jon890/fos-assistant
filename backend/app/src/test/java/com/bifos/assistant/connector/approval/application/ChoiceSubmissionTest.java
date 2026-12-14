@@ -143,7 +143,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     private Order order(String product, long points, long total, boolean verify) {
-        return new Order(id, onlyCard().lastChoice().revision(), product, "가게", List.of(), 1, points, points == 18900 ? null : CARD, "집", total, total - points, verify);
+        return new Order(id, onlyCard().lastChoice().revision(), product, "가게", List.of(), 1, points, points == total ? null : CARD, "집", total, total - points, verify);
     }
 
 
@@ -207,6 +207,20 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(click(order("컵", 18900, 18900, true), true)).isTrue();
         assertThat(flow().choice().current().chargeKrw()).isZero();
         assertThat(flow().phase()).isEqualTo(PaymentPhase.HANDED);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("전액 포인트로 고른 뒤 주문 합계가 내려가면 새 합계까지만 쓰고 카드 없이 한 번 누른다")
+    void fullPointsAfterDiscount() {
+        choose(18900);
+        assertThat(click(order("컵", 18400, 18400, false), false)).isTrue();
+        var attempt = flow().choice().current();
+        assertThat(attempt.pointsKrw()).isEqualTo(18400);
+        assertThat(attempt.card()).isNull();
+        assertThat(attempt.chargeKrw()).isZero();
+        assertThat(onlyCard().lastChoice().pointsKrw()).isEqualTo(18400);
         assertThat(clicks).hasValue(1);
     }
 

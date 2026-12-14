@@ -102,6 +102,11 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
+        public long pointsFor(long total) {
+            return Math.min(pointsKrw, total);
+        }
+
+
         boolean sameItem(Selection other) {
             return candidateId.equals(other.candidateId) && optionIds.equals(other.optionIds) && quantity == other.quantity;
         }
@@ -205,7 +210,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     /** 수락한 값만 다음 비교의 기준으로 삼는다. 가격을 보고하는 쪽은 사람의 입력 API와 분리한다. */
     public LastChoice compare(Price observed, boolean humanConfirms) {
         require("BUY".equals(intent) && (change == null || !change.pending() && !change.declined()));
-        require(observed.orderTotalKrw() - observed.chargeKrw() == selection.pointsKrw());
+        require(observed.orderTotalKrw() - observed.chargeKrw() == selection.pointsFor(observed.orderTotalKrw()));
         if (price.equals(observed)) {
             return this;
         }
