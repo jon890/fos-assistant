@@ -10,6 +10,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
+import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -456,14 +457,22 @@ class ToolGuardEndpointTest {
     }
 
 
+    /** 셸 계열 도구는 fos-ctx 처럼 인자를 함께 보내는 v2 질의로, 그 밖의 도구는 v1 질의로 만든다. */
     private ObjectNode body(String tool, String root, String session, String call) {
         ObjectNode body = json.createObjectNode();
-        body.put("v", 1);
         body.put("root_session_id", root);
         body.put("session_id", session);
         body.put("tool_call_id", call);
         body.put("hermes_tool", tool);
-        body.put("sig", hmac(sha256(token), String.join("\n", "v1-tool-guard", tool, root, session, call)));
+        if (RunWorkLogs.SHELL_TOOLS.contains(tool)) {
+            String args = "{}";
+            body.put("v", 2);
+            body.put("args", args);
+            body.put("sig", hmac(sha256(token), String.join("\n", "v2-tool-guard", tool, root, session, call, sha256(args), "", "")));
+        } else {
+            body.put("v", 1);
+            body.put("sig", hmac(sha256(token), String.join("\n", "v1-tool-guard", tool, root, session, call)));
+        }
         return body;
     }
 

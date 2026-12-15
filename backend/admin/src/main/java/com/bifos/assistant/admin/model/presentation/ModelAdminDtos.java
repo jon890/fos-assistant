@@ -89,30 +89,24 @@ public final class ModelAdminDtos {
      * @param models 그 provider 의 모델 이름
      * @param reasoning 모델 이름을 열쇠로 한 reasoning 지원과 끄기 지원. 모든 모델이 표에 있고, Hermes 가 밝히지 않은
      * 칸은 {@code UNKNOWN} 이다
-     * @param reasoningCapable 옛 web 호환용이고 다음 배포에서 지운다. 각 모델의 {@code support} 가
-     * {@code UNSUPPORTED} 가 아니면 참이다
      */
     public record ProviderView(
         String provider,
         String name,
         List<String> models,
-        Map<String, ReasoningCapability> reasoning,
-        Map<String, Boolean> reasoningCapable) {
+        Map<String, ReasoningCapability> reasoning) {
 
         static ProviderView from(HermesModelCatalog.Provider provider) {
             Map<String, ReasoningCapability> reasoning = new LinkedHashMap<>();
-            Map<String, Boolean> reasoningCapable = new LinkedHashMap<>();
             for (String model : provider.models()) {
                 ReasoningCapability capability = provider.reasoning().getOrDefault(model, ReasoningCapability.UNKNOWN_ALL);
                 reasoning.put(model, capability);
-                reasoningCapable.put(model, capability.support() != ReasoningCapability.Support.UNSUPPORTED);
             }
             return new ProviderView(
                 provider.slug(),
                 provider.name(),
                 provider.models(),
-                Collections.unmodifiableMap(reasoning),
-                Collections.unmodifiableMap(reasoningCapable));
+                Collections.unmodifiableMap(reasoning));
         }
     }
 

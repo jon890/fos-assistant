@@ -10,6 +10,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -34,10 +35,11 @@ public class WorkSubtaskController {
     }
 
 
-    /** 줄의 작업 과정이다. 그 하위 작업의 실행(손자 포함)이 마친 도구 호출을 일어난 순서로 준다. */
+    /** 줄의 작업 과정이다. 그 하위 작업의 실행(손자 포함)이 마친 도구 호출을 일어난 순서로 준다. {@code last} 가 있으면 마지막 그 줄만 준다. */
     @GetMapping("/api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/steps")
-    public SubtaskStepsView steps(@PathVariable UUID conversationId, @PathVariable Long workId, @PathVariable Long subtaskId) {
+    public SubtaskStepsView steps(@PathVariable UUID conversationId, @PathVariable Long workId, @PathVariable Long subtaskId,
+        @RequestParam(required = false) Integer last) {
         CurrentUser user = currentUser.require();
-        return reads.steps(user, conversations.requireOwnId(user, conversationId), workId, subtaskId);
+        return reads.steps(user, conversations.requireOwnId(user, conversationId), workId, subtaskId, last);
     }
 }

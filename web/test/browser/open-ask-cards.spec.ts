@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { ASK_QUICK_PROBE } from "../../../test/e2e/fake-hermes.ts";
 import { conversationIdOf, expect, test } from "./fixtures.ts";
+import { advanceClockUntil } from "./helpers.ts";
 import { asPage } from "./message-pages.ts";
 
 /** 빠른 답 카드를 받고 답이 끝나기를 기다린다 */
@@ -175,21 +176,26 @@ async function rewriteFirstAnswer(page: Page, createdAt?: string) {
 test("한 답에 카드가 둘이면 둘 다 눌러지고, 화면을 연 채 기한이 오면 새로 고치지 않아도 닫힌다", async ({
   page,
 }) => {
+  // 기한이 지나는 순간은 가상 시계로 앞당긴다. 두 카드가 열린 것을 본 뒤에 시계를 움직인다.
+  await page.clock.install();
   await page.goto("/new");
   await askWith(page, ASK_QUICK_PROBE);
-  // 기한까지 4초 남은 답으로 만든다.
+  // 기한까지 1분 남은 답으로 만든다. 열린 두 카드를 확인하는 동안 기한이 지나지 않을 만큼 넉넉하다.
   await rewriteFirstAnswer(
     page,
-    new Date(Date.now() - 24 * 60 * 60 * 1000 + 4_000).toISOString(),
+    new Date(Date.now() - 24 * 60 * 60 * 1000 + 60_000).toISOString(),
   );
 
   const cards = page.getByTestId("ask-card");
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(0)).toHaveAttribute("data-state", "open");
   await expect(cards.nth(1)).toHaveAttribute("data-state", "open");
-  await expect(cards.nth(0)).toHaveAttribute("data-state", "closed", {
-    timeout: 15_000,
-  });
+  await advanceClockUntil(
+    page,
+    15_000,
+    async () => (await cards.nth(0).getAttribute("data-state")) === "closed",
+    "기한이 지나 닫힌 카드",
+  );
   await expect(cards.nth(1)).toHaveAttribute("data-state", "closed");
   await expect(cards.nth(0).getByTestId("ask-closed")).toHaveText(
     "하루가 지나 닫힌 카드예요",

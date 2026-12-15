@@ -124,6 +124,15 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>,
         Long conversationId, Long afterId, MessageRole role, Instant since);
 
 
+    /** 대화에서 그 시각까지 저장된 마지막 메시지다. 사람 차례가 된 일 카드를 옮겨 그릴 메시지를 고른다. */
+    Optional<ChatMessage> findFirstByConversationIdAndCreatedAtLessThanEqualOrderByIdDesc(Long conversationId, Instant at);
+
+
+    /** 대화에서 그 번호 뒤의 그 역할 메시지를 번호 순으로 읽는다. 개수는 {@code pageable} 이 정한다. */
+    List<ChatMessage> findByConversationIdAndIdGreaterThanAndRoleOrderByIdAsc(Long conversationId, Long afterId, MessageRole role,
+        Pageable pageable);
+
+
     /** 대화에서 그 번호 뒤에 그 역할이 처음 남긴 메시지를 읽는다. 결과 도착 알림 줄 뒤의 첫 답을 찾는다. */
     Optional<ChatMessage> findFirstByConversationIdAndIdGreaterThanAndRoleOrderByIdAsc(Long conversationId, Long afterId, MessageRole role);
 

@@ -764,7 +764,11 @@ test("새 넘기기가 생겨도 화면을 저절로 펼치지 않고, 한 번�
   const conversationId = await createConversation(page);
   let open: unknown[] = [HANDOFF];
   await routeHandoffs(page, conversationId, () => open);
-  const events = await routeHandoffEvents(page, conversationId);
+  // 두 번째 사건 연결은 화면이 다시 잇는 5초를 가상 시계로 앞당긴다.
+  await page.clock.install();
+  const events = await routeHandoffEvents(page, conversationId, {
+    clock: true,
+  });
   await page.goto(`/chat/${conversationId}`);
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
   const screen = page.getByTestId("handoff-screen");
@@ -855,7 +859,11 @@ test("새 넘기기가 생기거나 닫혀도 열어 둔 작업 과정 패널은
   const conversationId = await createConversation(page);
   let open: unknown[] = [];
   await routeHandoffs(page, conversationId, () => open);
-  const events = await routeHandoffEvents(page, conversationId);
+  // 두 번째 사건 연결은 화면이 다시 잇는 5초를 가상 시계로 앞당긴다.
+  await page.clock.install();
+  const events = await routeHandoffEvents(page, conversationId, {
+    clock: true,
+  });
   await page.goto(`/chat/${conversationId}`);
   const block = page
     .locator('[data-testid="activity-block"][data-mode="saved"]')

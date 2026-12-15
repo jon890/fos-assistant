@@ -143,7 +143,7 @@ public record ConnectorManifest(
     }
 
 
-    /** 대시보드가 로컬인지 원격인지 알려 준 플러그인인가. 옛 대시보드는 칸을 내지 않는다. */
+    /** 대시보드가 로컬인지 원격인지 아는 값으로 알려 준 플러그인인가. 칸이 없거나 모르는 값이면 거짓이다. */
     public boolean transportKnown() {
         return TRANSPORT_LOCAL.equals(transport) || TRANSPORT_REMOTE.equals(transport);
     }

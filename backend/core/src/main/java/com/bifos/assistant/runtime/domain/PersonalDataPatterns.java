@@ -20,7 +20,8 @@ public final class PersonalDataPatterns {
     /** 가린 자리에 넣는 글이다. {@link ToolDetailRedactor} 와 같다. */
     public static final String HIDDEN = "[가림]";
 
-    private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}");
+    /** 전자우편 주소다. 앞 조건은 결과를 바꾸지 않고, 주소가 아닌 긴 글자 덩어리에서 모든 위치를 시작으로 다시 읽지 않게 한다. */
+    private static final Pattern EMAIL = Pattern.compile("(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]{1,63}+(?:\\.[A-Za-z0-9-]{1,63}+){0,10}\\.[A-Za-z]{2,63}+");
 
     /** 휴대폰 번호다. 나누지 않고 붙여 쓴 모양도 잡는다. */
     private static final Pattern MOBILE = Pattern.compile("(?<!\\d)(?:\\+82[- ]?1[016789]|01[016789])[- ]?\\d{3,4}[- ]?\\d{4}(?!\\d)");

@@ -27,12 +27,10 @@ test("사진 네 장을 천천히 올려도 보내자마자 입력창이 비고 
   page.on("request", (request) => {
     if (request.url().endsWith("/api/chat/stream")) sends++;
   });
-  await page.getByTestId("attachment-input").setInputFiles(
-    [2, 2.5, 3, 3.5].map((mb, index) => ({
-      ...photo(`slow-${index}.png`),
-      buffer: Buffer.concat([PNG, Buffer.alloc(mb * 1024 * 1024 - PNG.length)]),
-    })),
-  );
+  // 느린 업로드는 위 route 가 요청을 붙잡아 만든다. 파일 크기로 늦추지 않으므로 큰 패딩 없이 실제 PNG 네 장을 올린다.
+  await page
+    .getByTestId("attachment-input")
+    .setInputFiles([0, 1, 2, 3].map((index) => photo(`slow-${index}.png`)));
   await expect.poll(() => uploads.length).toBe(4);
   await input(page).fill("사진 네 장을 봐 주세요");
   await expect(send(page)).toBeEnabled();
