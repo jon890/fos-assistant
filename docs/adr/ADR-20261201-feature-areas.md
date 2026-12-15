@@ -3,6 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-12-01
 - 개정 2026-12-06: 결정 1의 기능 폴더에 흐름 문서 `flow.md` 를 더한다. 근거는 [ADR-20261206 / flow-docs](ADR-20261206-flow-docs.md) 가 갖는다.
+- 개정 2026-12-15: 옮기기가 끝나 옛 자리의 문서를 옮기던 `move-features.ts` 와 `feature-areas.json` 의 `features` 대응표를 지웠다. 목록 만들기는 `scripts/docs/area-index.ts` 가 맡는다. 결정 4, 5 가 바뀐다(사용자 결정 2026-12-15).
 - 개정 2026-12-12: 파일 길이 검사(rule-44)를 폐지하면서 문서 길이 알림만 `scripts/checks/check-doc-length.mjs` 로 옮겼다. 아래의 `check-file-length.mjs` 는 옛 이름이고, 한도와 알림 동작은 그대로다.
 - [ADR-20261009 / feature-docs](ADR-20261009-feature-docs.md) 의 「루트 `docs/features/<기능>.md` 를 기능마다 하나 둔다」 와 「`features/` 아래에 하위 디렉터리를 두지 않는다」 를 대체한다. 기능 문서가 갖는 내용, `covers:`, 500줄 알림, 플러그인별 기능 문서의 예외는 그대로다.
 - [ADR-20261102 / feature-loop](ADR-20261102-feature-loop.md) 1절의 자리 `docs/features/<id>/` 를 `docs/features/<영역>/<id>/` 로, 「같은 이름의 기능 파일이 있어야 한다」 를 「기능 폴더에 `README.md` 가 있어야 한다」 로 바꾼다. 스펙, 설계, 계획이 각각 갖는 것은 그대로다.
@@ -26,9 +27,9 @@
 
    구현 전 README 는 지금 동작을 억지로 채우지 않는다. 지금 어디서 비슷한 일을 하는지만 가리킨다.
 4. 기능 목록 `docs/features/README.md` 와 영역 목록 `docs/features/<영역>/README.md` 는 직접 고치지 않는다.
-   `node scripts/docs/move-features.ts` 가 기능 README 의 제목과 상태 줄에서 만든다. 상태의 원본은 기능 README 하나다.
+   `node scripts/docs/area-index.ts` 가 기능 README 의 제목과 상태 줄에서 만든다. 상태의 원본은 기능 README 하나다.
 5. 옛 꼴(`docs/features/<id>.md`, `docs/features/<id>/spec.md`)은 다시 생기면 실패한다.
-   main 을 합친 브랜치가 옛 자리에 파일을 더했으면 같은 스크립트로 옮긴다. 대응표에 없는 id 는 `feature-areas.json` 의 `features` 에 더한 뒤 돌린다.
+   옛 자리에 파일이 생기면 `docs/features/<영역>/<id>/` 로 직접 옮긴다.
 
 검사는 아래가 한다.
 

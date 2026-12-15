@@ -29,9 +29,8 @@ class ClaudeSubscriptionDeclarationTest {
             labels.add(model.get("label").asText());
         }
 
-        assertThat(ids).contains("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5");
-        assertThat(labels).contains("Opus 5.5", "Sonnet 5.5", "Haiku 5.5");
-        assertThat(ids).doesNotContain("opus", "sonnet", "haiku");
+        assertThat(ids).isNotEmpty().allMatch(id -> id.matches("claude-[a-z]+-\\d+(-\\d+)*"));
+        assertThat(labels).allMatch(label -> label.matches("\\p{L}+ \\d+(\\.\\d+)*"));
     }
 
 

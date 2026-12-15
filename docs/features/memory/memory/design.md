@@ -27,7 +27,7 @@ PR 마다 그 PR 의 요구사항 절만 구현 근거로 삼는다. PR2 와 PR3
 - `context` 모듈의 `ContextAssembler` 가 요약 구역을 조립한다. 예산은 `MemoryService` 를 거쳐 `MemoryContextSettings` 에서 받는다. `context` 가 `user` 를 새로 import 하지 않게 한다(패키지 순환을 늘리지 않는다).
 - `mcp` 모듈의 `McpMemoryRemember` 가 도구 인자와 조건 1~5 를 본다. 조건 3 과 6, 7 은 지금처럼 각 자리가 본다.
 - 관리자 API 는 이미 있는 `admin/memory/presentation`(`AgentMemorySettingController` 옆)에 둔다. 서비스는 `memory` 모듈의 것을 쓴다. 키 상수 `MEMORY_CONTEXT` 는 `user.domain.GroupSetting` 에 `MEMORY_COLLECTIONS` 와 같은 방식으로 더한다.
-- `mcp` 의 인자 경로 전체(`McpDtos.MemoryRememberArguments.FIELDS`, `McpController.remember`, `McpToolService.remember`, `McpMemoryRemember`)와 `MemoryRememberRequest` 가 새 인자를 받는다. 모르는 인자와 모양 오류의 `-32602` 는 지금처럼 `McpController` 가 낸다.
+- `mcp` 의 인자 경로 전체(`McpDtos.MemoryRememberArguments.FIELDS`, `McpController.remember`, `McpToolService.remember`, `McpMemoryRemember`)와 `MemoryRememberRequest` 가 새 인자를 받는다. 모르는 인자와 모양 오류의 인자 오류는 지금처럼 `McpController` 가 낸다.
 - 그룹 설정 줄의 읽기와 쓰기는 `user.application.GroupSettingStore` 를 쓴다. 모델 설정과 도구 숨김이 같은 방식이다.
 
 ## 인터페이스와 데이터
@@ -101,7 +101,7 @@ PR 마다 그 PR 의 요구사항 절만 구현 근거로 삼는다. PR2 와 PR3
 | 인자 | 모양 | 뜻 |
 | --- | --- | --- |
 | `summary` | 문자열, 0~200자, 선택 | 새 기억이면 그 요약. 빠지면 요약 없음. `memory_id` 로 고칠 때 빠지면 지금 요약을 두고, 빈 글이면 지운다 |
-| `replaces` | 정수 배열, 1~10개, 선택, 중복 없음 | 새 기억이 대신할 옛 기억 번호. `memory_id` 와 함께 주면 `-32602` 다(`McpController`) |
+| `replaces` | 정수 배열, 1~10개, 선택, 중복 없음 | 새 기억이 대신할 옛 기억 번호. `memory_id` 와 함께 주면 인자 오류다(`McpController`) |
 
 - 바로 저장 조건 3 은 본문과 요약을 따로 질문 원문과 대조한다. 요약이 없거나 빈 글이면 요약은 대조하지 않는다. 둘 중 하나라도 어긋나면 제안이다. 조건 7 은 제목, 본문, 요약을 본다
 - 같은 제목과 본문의 제안이 이미 있고 이번 호출이 바로 저장 조건이면 지금은 그 제안을 받아들인다(`existingOutcome`). 이때 저장된 제안의 요약에도 조건 7 을 다시 적용하고, 어긋나면 받아들이지 않고 「같은 제안이 이미 있다」 로 둔다. 이번 호출의 `summary` 가 저장된 제안의 요약과 다르면 받아들이지 않는다. 이번 호출의 `replaces` 는 이 분기에서 쓰지 않는다. 합치기는 제안 때 기록한 번호로 하고, 결과 글은 그 번호와 이번 호출의 `replaces` 가운데 대신하지 못한 번호를 알린다

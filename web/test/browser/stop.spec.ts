@@ -44,7 +44,7 @@ test("답을 만드는 동안 중지 단추를 보이고 중지한 답을 남긴
   await expect(page.getByTestId("stopped-mark")).toBeVisible();
 });
 
-test("실행 중 보낸 사진은 내 메시지에 남고 다음 사진을 고를 수 없다", async ({
+test("실행 중 보낸 사진은 내 메시지에 남고 다음 사진을 고를 수 없다 @both", async ({
   page,
   hermes,
 }) => {
@@ -251,7 +251,7 @@ test("중지에 마우스를 올려 풀이가 열려 있어도 첫 Esc 로 답�
   ).toBeVisible({ timeout: 30_000 });
 });
 
-test("닫히는 중인 풀이가 남아 있어도 Esc 로 답을 중지한다", async ({
+test("닫히는 중인 풀이가 남아 있어도 Esc 로 답을 중지한다 @both", async ({
   page,
   hermes,
 }, testInfo) => {

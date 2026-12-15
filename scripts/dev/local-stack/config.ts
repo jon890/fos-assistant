@@ -23,6 +23,11 @@ export const BACKEND_PORT = Number(
   process.env.FOS_LOCAL_BACKEND_PORT ?? "47380",
 );
 
+/** Langfuse 화면 포트다. 켰을 때만 127.0.0.1 에 연다. 띄우는 쪽은 langfuse.ts 다. */
+export const LANGFUSE_PORT = Number(
+  process.env.FOS_LOCAL_LANGFUSE_PORT ?? "47330",
+);
+
 /** 사용자가 채우는 파일이다. 스택은 칸이 있는지만 보고 값을 출력하지 않는다. */
 export const USER_ENV_FILE =
   process.env.FOS_LOCAL_ENV ??
@@ -121,5 +126,6 @@ export function dataPaths(root: string = DATA_ROOT) {
     profileKeys: join(root, "profile-keys"),
     connectors: join(root, "connectors"),
     bundles: join(root, "quality-bundles"),
+    langfuse: join(root, "langfuse"),
   };
 }

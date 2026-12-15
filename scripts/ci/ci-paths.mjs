@@ -22,6 +22,7 @@ export const FULL_LABEL = "검사:전체";
 export const PURE_OUTPUT = "browser-pure";
 // quality job 에서 Gradle 없이 lint 와 포맷을 돌릴지 내는 출력 이름.
 export const JS_QUALITY_OUTPUT = "js-quality";
+export const GRADLE_QUALITY_OUTPUT = "gradle-quality";
 const NONE = [];
 
 // 위에서부터 처음 맞는 규칙 하나만 쓴다. 좁은 규칙을 넓은 규칙보다 위에 둔다.
@@ -54,10 +55,7 @@ export const RULES = [
   [/^(LICENSE|\.gitignore)$/, NONE],
   [/^(backend|web|hermes)\/docs\//, NONE],
   // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 unit 에 있다.
-  [
-    /^\.github\/workflows\/(claude-code-review|claude-architecture-audit|pr-size)\.yml$/,
-    NONE,
-  ],
+  [/^\.github\/workflows\/(claude-architecture-audit|pr-size)\.yml$/, NONE],
   [/^\.github\/workflows\/[^/]+\.txt$/, NONE],
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
@@ -69,8 +67,6 @@ export const RULES = [
   [/^browser-image\/tests\/fixtures\//, ["backend"]],
   [/^browser-image\/service\/synthetic-stores\.json$/, ["backend"]],
   [/^browser-image\//, NONE],
-  // 사람이 CI 시간을 잴 때 돌리는 측정 도구다. CI job 이 부르지 않는다.
-  [/^scripts\/ci\/ci-timing\.ts$/, NONE],
 
   // 계약은 backend 의 경로 대조 테스트와 web 의 타입 생성, quality 의 계약 lint 가 읽는다.
   [/^contracts\//, ["backend", "web", "quality"]],
@@ -102,6 +98,11 @@ export const RULES = [
   ],
   // 웹 테스트는 주인 모듈 안에 있다. 단위 테스트는 web 검사만, 화면 테스트는 브라우저 검사만 입력으로 본다.
   [/^web\/test\/(?:node|unit)\//, ["web"]],
+  // web 의 Node 테스트가 직접 가져오는 브라우저 테스트 도우미다. 바뀌면 그 Node 테스트도 돌린다.
+  [
+    /^web\/test\/browser\/(?:shard-files|server-group|run|web-server)\.ts$/,
+    ["web", "browser"],
+  ],
   [/^web\/test\/(?:browser|screenshots)\//, ["browser"]],
   // 브라우저 검사가 Control Plane 을, E2E 가 Control Plane 과 web/src 를 띄운다.
   [/^backend\//, ["backend", "browser", "e2e", "quality"]],
@@ -173,6 +174,18 @@ export function needsJsQuality(files) {
 }
 const JS_QUALITY_INPUT =
   /(?:\.[cm]?[jt]sx?|^oxlint-suppressions\.json|^web\/.*\.(?:jsonc?|css|scss|less|html|ya?ml))$/;
+
+/** 화면 소스가 품질 검사를 켰어도 Java 검사 입력이 그대로면 Gradle을 띄우지 않는다. */
+export function needsGradleQuality(files) {
+  return (
+    files.length === 0 ||
+    files.some((file) => {
+      if (file.startsWith("web/src/")) return false;
+      const jobs = jobsFor(file);
+      return jobs.includes("backend") || jobs.includes("quality");
+    })
+  );
+}
 
 /**
  * 바뀐 파일 목록으로 job 마다 돌릴지와 처음 그렇게 정한 파일을 낸다.
@@ -275,10 +288,12 @@ function main() {
     let result;
     let pure;
     let jsQuality = true;
+    let gradleQuality = true;
     if (event === "pull_request") {
       const files = changedFiles();
       const classified = classify(files);
       jsQuality = needsJsQuality(files);
+      gradleQuality = needsGradleQuality(files);
       // 느린 검사는 라벨이 있을 때만 PR 에서 돈다. 위험한 PR 은 작성자가 라벨로 미리 돌린다.
       result = withoutSlow(classified, process.env.FULL_LABEL === "true");
       // 서버 없는 브라우저 spec 은 몇 분 걸리는 shard 와 달리 짧아, 브라우저 검사의 입력이 바뀐 PR 이면 라벨 없이도 돌린다.
@@ -294,11 +309,12 @@ function main() {
       );
       pure = result.browser.run;
     }
-    // browser-pure 는 필수 검사 판정이 없는 job 이라 JOBS 에 두지 않는다. 실패하면 merge-ready.mjs 가 머지를 막는다.
+    // browser-pure 는 필수 검사 판정이 없는 job 이라 JOBS 에 두지 않는다. 실패하면 orch 머지 큐가 머지를 막는다.
     const lines = [
       ...JOBS.map((job) => `${job}=${result[job].run}`),
       `${PURE_OUTPUT}=${pure}`,
       `${JS_QUALITY_OUTPUT}=${jsQuality}`,
+      `${GRADLE_QUALITY_OUTPUT}=${gradleQuality}`,
     ];
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);

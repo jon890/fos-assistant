@@ -146,7 +146,7 @@ test("실제 Python 카탈로그의 메일 인자 이름과 선언 밖 충돌 �
   await expect.poll(() => submitted).toEqual({});
 });
 
-test("네이버 본문 이름과 가림 안내는 표시만 바꾸며 승인 금지는 유지한다", async ({
+test("네이버 본문 이름과 가림 안내는 표시만 바꾸며 승인 금지는 유지한다 @both", async ({
   page,
 }) => {
   const argLabels = PRODUCED_CATALOG[1].tools.save_draft.arg_labels;
@@ -177,7 +177,7 @@ test("네이버 본문 이름과 가림 안내는 표시만 바꾸며 승인 금
   await expect(card.getByTestId("approval-reject")).toBeVisible();
 });
 
-test("인자 표시 이름의 HTML은 요소를 만들지 않고 글자로 보인다", async ({
+test("인자 표시 이름의 HTML은 요소를 만들지 않고 글자로 보인다 @both", async ({
   page,
 }) => {
   await openWith(
@@ -190,7 +190,7 @@ test("인자 표시 이름의 HTML은 요소를 만들지 않고 글자로 보�
   await expect(card.locator("dt b")).toHaveCount(0);
 });
 
-test("실제 Java 가림 DTO는 원래 키 없이 카드와 승인 금지를 유지한다", async ({
+test("실제 Java 가림 DTO는 원래 키 없이 카드와 승인 금지를 유지한다 @both", async ({
   page,
 }) => {
   await openWith(page, "가린 키 metadata", MASKED_DTO);
@@ -204,7 +204,7 @@ test("실제 Java 가림 DTO는 원래 키 없이 카드와 승인 금지를 유
   await expect(card.getByTestId("approval-reject")).toBeVisible();
 });
 
-test("병기 뒤 충돌한 제목은 가림 안내와 빈 항목에도 같은 최종 이름을 쓴다", async ({
+test("병기 뒤 충돌한 제목은 가림 안내와 빈 항목에도 같은 최종 이름을 쓴다 @both", async ({
   page,
 }) => {
   await openWith(
@@ -246,7 +246,7 @@ test("승인 줄이 없는 대화에는 카드 자리가 없다", async ({ page 
   await expect(progressLine(page)).toHaveCount(0);
 });
 
-test("기다리는 승인 줄은 제목과 위험도와 인자의 키와 값을 보이고 내부 값은 보이지 않는다", async ({
+test("기다리는 승인 줄은 제목과 위험도와 인자의 키와 값을 보이고 내부 값은 보이지 않는다 @both", async ({
   page,
 }) => {
   await openWith(page, "승인 카드 표시 검사", action());
@@ -265,7 +265,7 @@ test("기다리는 승인 줄은 제목과 위험도와 인자의 키와 값을 
   await expect(card).not.toContainText(ACTION_ID);
 });
 
-test("비밀처럼 보이는 키의 값도 화면이 가리지 않고 서버가 준 그대로 보인다", async ({
+test("비밀처럼 보이는 키의 값도 화면이 가리지 않고 서버가 준 그대로 보인다 @both", async ({
   page,
 }) => {
   await openWith(
@@ -283,7 +283,7 @@ test("비밀처럼 보이는 키의 값도 화면이 가리지 않고 서버가 
   await expect(args.locator("dd")).toHaveText(["첫 반려동물 이름", "[가림]"]);
 });
 
-test("상시 허락을 줄 수 없는 줄은 긴 본문 뒤의 인자까지 스크롤 영역 없이 모두 펼친다", async ({
+test("상시 허락을 줄 수 없는 줄은 긴 본문 뒤의 인자까지 스크롤 영역 없이 모두 펼친다 @both", async ({
   page,
 }) => {
   await openWith(
@@ -324,7 +324,7 @@ test("상시 허락을 줄 수 없는 줄은 긴 본문 뒤의 인자까지 스�
   ).toEqual({ scrolls: false, overflowY: "visible", maxHeight: "none" });
 });
 
-test("상시 허락을 줄 수 없는 줄은 JSON 으로 읽히지 않는 긴 원문도 모두 펼친다", async ({
+test("상시 허락을 줄 수 없는 줄은 JSON 으로 읽히지 않는 긴 원문도 모두 펼친다 @both", async ({
   page,
 }) => {
   const raw = `{"body":"${Array.from({ length: 40 }, (_, index) => `줄 ${index}`).join("\n")}`;
@@ -343,7 +343,9 @@ test("상시 허락을 줄 수 없는 줄은 JSON 으로 읽히지 않는 긴 �
   ).toBe(true);
 });
 
-test("390px 폭에서 펼친 긴 인자도 가로로 넘치지 않는다", async ({ page }) => {
+test("390px 폭에서 펼친 긴 인자도 가로로 넘치지 않는다 @both", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await openWith(
     page,
@@ -376,7 +378,9 @@ test("390px 폭에서 펼친 긴 인자도 가로로 넘치지 않는다", async
   ).toBe(true);
 });
 
-test("인자에 든 HTML 과 마크다운은 글자 그대로 보인다", async ({ page }) => {
+test("인자에 든 HTML 과 마크다운은 글자 그대로 보인다 @both", async ({
+  page,
+}) => {
   await openWith(
     page,
     "승인 카드 원문 검사",
@@ -388,7 +392,9 @@ test("인자에 든 HTML 과 마크다운은 글자 그대로 보인다", async 
   await expect(args.locator("b, strong")).toHaveCount(0);
 });
 
-test("JSON 으로 읽히지 않는 인자는 원문 글 그대로 보인다", async ({ page }) => {
+test("JSON 으로 읽히지 않는 인자는 원문 글 그대로 보인다 @both", async ({
+  page,
+}) => {
   const raw = '{"body":"<b>굵게</b> **잘린 글…';
   await openWith(page, "승인 카드 잘린 인자 검사", action({ argsJson: raw }));
 
@@ -397,7 +403,7 @@ test("JSON 으로 읽히지 않는 인자는 원문 글 그대로 보인다", as
   await expect(args.locator("b, strong, dt")).toHaveCount(0);
 });
 
-test("승인을 누르면 허락 없이 승인하고 실행이 끝난 카드는 사라진다", async ({
+test("승인을 누르면 허락 없이 승인하고 실행이 끝난 카드는 사라진다 @both", async ({
   page,
 }) => {
   const { state } = await openWith(page, "승인 누르기 검사", action());
@@ -417,7 +423,7 @@ test("승인을 누르면 허락 없이 승인하고 실행이 끝난 카드는 
   expect(body).toEqual({});
 });
 
-test("승인했지만 실행하지 않고 끝난 줄은 승인 카드 대신 실행하지 못했어요 카드로 남고 까닭 코드를 그대로 보이지 않는다", async ({
+test("승인했지만 실행하지 않고 끝난 줄은 승인 카드 대신 실행하지 못했어요 카드로 남고 까닭 코드를 그대로 보이지 않는다 @both", async ({
   page,
 }) => {
   const { state } = await openWith(page, "승인 미실행 검사", action());
@@ -441,7 +447,7 @@ test("승인했지만 실행하지 않고 끝난 줄은 승인 카드 대신 실
   await expect(page.getByText("not_executable")).toHaveCount(0);
 });
 
-test("옛 승인 줄에서 허락을 줄 수 있다고 해도 승인과 거절만 보인다", async ({
+test("옛 승인 줄에서 허락을 줄 수 있다고 해도 승인과 거절만 보인다 @both", async ({
   page,
 }) => {
   await openWith(
@@ -456,14 +462,16 @@ test("옛 승인 줄에서 허락을 줄 수 있다고 해도 승인과 거절�
   await expect(page.getByTestId("approval-conversation-grant")).toHaveCount(0);
 });
 
-test("허락을 줄 수 없는 동작에는 묻지 않기 단추가 없다", async ({ page }) => {
+test("허락을 줄 수 없는 동작에는 묻지 않기 단추가 없다 @both", async ({
+  page,
+}) => {
   await openWith(page, "허락 불가 검사", action({ grantAllowed: false }));
 
   await expect(page.getByTestId("approval-approve")).toBeVisible();
   await expect(page.getByTestId("approval-grant")).toHaveCount(0);
 });
 
-test("표준 플러그인처럼 제목을 선언하지 않은 줄은 원래 도구 이름을 보이고, 읽기 표시가 없는 도구에는 묻지 않기 단추가 없다", async ({
+test("표준 플러그인처럼 제목을 선언하지 않은 줄은 원래 도구 이름을 보이고, 읽기 표시가 없는 도구에는 묻지 않기 단추가 없다 @both", async ({
   page,
 }) => {
   await openWith(
@@ -485,7 +493,7 @@ test("표준 플러그인처럼 제목을 선언하지 않은 줄은 원래 도�
   await expect(card.getByTestId("approval-grant")).toHaveCount(0);
 });
 
-test("가려진 내용이 있는 줄은 가려진 칸과 할 일을 보이고 승인 단추 없이 거절만 남긴다", async ({
+test("가려진 내용이 있는 줄은 가려진 칸과 할 일을 보이고 승인 단추 없이 거절만 남긴다 @both", async ({
   page,
 }) => {
   await openWith(
@@ -514,7 +522,7 @@ test("가려진 내용이 있는 줄은 가려진 칸과 할 일을 보이고 �
   await expect(card.getByTestId("approval-reject")).toBeEnabled();
 });
 
-test("플러그인이 식별자로 선언해 가리지 않은 긴 id 는 그대로 보이고 승인 단추가 있다", async ({
+test("플러그인이 식별자로 선언해 가리지 않은 긴 id 는 그대로 보이고 승인 단추가 있다 @both", async ({
   page,
 }) => {
   const filterId = "ANe1BmhXxP8kq3Lr0sT9vUwYzA2bC4dE6fG8hJ";
@@ -534,7 +542,7 @@ test("플러그인이 식별자로 선언해 가리지 않은 긴 id 는 그대�
   await expect(card.getByTestId("approval-approve")).toBeEnabled();
 });
 
-test("가려진 내용이 없는 줄에는 경고가 없고 승인 단추가 있다", async ({
+test("가려진 내용이 없는 줄에는 경고가 없고 승인 단추가 있다 @both", async ({
   page,
 }) => {
   await openWith(
@@ -597,7 +605,7 @@ test("실행하는 중인 줄은 단추 없이 상태만 보인다", async ({ pa
   await expect(card.getByRole("button")).toHaveCount(0);
 });
 
-test("사람 화면에서 멈춰 기다리는 줄은 승인 단추 없이 마치고 알려 달라는 안내만 보인다", async ({
+test("사람 화면에서 멈춰 기다리는 줄은 승인 단추 없이 마치고 알려 달라는 안내만 보인다 @both", async ({
   page,
 }) => {
   await openWith(page, "사람 기다림 검사", action({ status: "WAITING" }));
@@ -610,7 +618,7 @@ test("사람 화면에서 멈춰 기다리는 줄은 승인 단추 없이 마치
   await expect(card.getByTestId("approval-reject")).toHaveCount(0);
 });
 
-test("실행했는지 모르는 줄은 승인 단추 없이 안내와 「확인했어요」 를 보이고, 누르면 확인 요청이 가고 다시 읽어도 카드가 없다", async ({
+test("실행했는지 모르는 줄은 승인 단추 없이 안내와 「확인했어요」 를 보이고, 누르면 확인 요청이 가고 다시 읽어도 카드가 없다 @both", async ({
   page,
 }) => {
   const { state, reads } = await openWith(
@@ -727,7 +735,7 @@ test("열린 대화에 승인 사건이 오면 목록을 다시 읽어 셈에 �
   ).toContainText("메모 쓰기");
 });
 
-test("390px 폭에서 긴 인자도 가로로 넘치지 않는다", async ({ page }) => {
+test("390px 폭에서 긴 인자도 가로로 넘치지 않는다 @both", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await openWith(
     page,
@@ -836,7 +844,7 @@ for (const [project, size] of [
   ["desktop", { width: 1040, height: 600 }],
   ["mobile", { width: 390, height: 844 }],
 ] as const) {
-  test(`${size.width}px 에서 승인 줄이 넷 이상이어도 대화 맨 아래에 보이고 메시지 목록 안에서 스크롤된다`, async ({
+  test(`${size.width}px 에서 승인 줄이 넷 이상이어도 대화 맨 아래에 보이고 메시지 목록 안에서 스크롤된다 @both`, async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name !== project, `${project} 에서만 돈다`);
@@ -1002,7 +1010,7 @@ for (const [name, overrides] of [
   ["위험도를 모르는 줄이", { risk: null }],
   ["가려진 인자가 있는 줄이", { hiddenArgs: true }],
 ] as const) {
-  test(`${name} 섞인 묶음에는 모두 승인이 없다`, async ({ page }) => {
+  test(`${name} 섞인 묶음에는 모두 승인이 없다 @both`, async ({ page }) => {
     await openWithMany(page, `모두 승인 제외 검사 ${name}`, [
       labelAction(0, "업무"),
       labelAction(1, "가족", overrides),
@@ -1043,7 +1051,7 @@ test("값이 빈 인자는 숨기고 짧은 인자 둘만 위에 보이며 나�
   );
 });
 
-test("상시 허락을 닫은 줄은 빈 인자를 빼고 나머지를 모두 펼치며 빈 인자의 이름도 보인다", async ({
+test("상시 허락을 닫은 줄은 빈 인자를 빼고 나머지를 모두 펼치며 빈 인자의 이름도 보인다 @both", async ({
   page,
 }) => {
   await openWith(
@@ -1101,7 +1109,7 @@ test("모두 승인 중 요청이 실패하면 멈추고 오류를 보이며 목
   await expect(group).toHaveAttribute("data-count", "3");
 });
 
-test("모두 승인 중 실행했다고 볼 수 없는 결과가 오면 나머지를 보내지 않는다", async ({
+test("모두 승인 중 실행했다고 볼 수 없는 결과가 오면 나머지를 보내지 않는다 @both", async ({
   page,
 }) => {
   const { state } = await openWithMany(
@@ -1137,7 +1145,7 @@ test("모두 승인 중 실행했다고 볼 수 없는 결과가 오면 나머�
   await expect(group).toHaveAttribute("data-count", "3");
 });
 
-test("모두 승인 중 묶음이 한 장이 되어도 남은 줄의 단추는 막혀 있다", async ({
+test("모두 승인 중 묶음이 한 장이 되어도 남은 줄의 단추는 막혀 있다 @both", async ({
   page,
 }) => {
   const { state } = await openWithMany(page, "모두 승인 한 장 검사", [
@@ -1309,7 +1317,7 @@ function financialAction(
   });
 }
 
-test("금융 줄은 계좌 순번과 종목, 방향, 금액과 통화를 보이고 승인 단추가 있다", async ({
+test("금융 줄은 계좌 순번과 종목, 방향, 금액과 통화를 보이고 승인 단추가 있다 @both", async ({
   page,
 }) => {
   await openWith(
@@ -1345,7 +1353,7 @@ test("금융 줄은 계좌 순번과 종목, 방향, 금액과 통화를 보이�
   await expect(page.getByTestId("approval-conversation-grant")).toHaveCount(0);
 });
 
-test("금융 표시 블록을 연 줄만 승인할 수 있고 상한 칸이나 모두 승인에 들어가지 않는다", async ({
+test("금융 표시 블록을 연 줄만 승인할 수 있고 상한 칸이나 모두 승인에 들어가지 않는다 @both", async ({
   page,
 }) => {
   const display = {
@@ -1384,7 +1392,9 @@ test("금융 표시 블록을 연 줄만 승인할 수 있고 상한 칸이나 �
   await expect(page.getByRole("button", { name: "모두 승인" })).toHaveCount(0);
 });
 
-test("금융 취소 줄은 주문 번호와 주문 취소를 보인다", async ({ page }) => {
+test("금융 취소 줄은 주문 번호와 주문 취소를 보인다 @both", async ({
+  page,
+}) => {
   await openWith(
     page,
     "금융 취소 표시 검사",
@@ -1418,7 +1428,7 @@ for (const [name, overrides] of [
   ],
   ["요약이 빠진 금융 줄은", { financial: null }],
 ] as const) {
-  test(`${name} 승인 단추 없이 거절만 남기고 안내를 보인다`, async ({
+  test(`${name} 승인 단추 없이 거절만 남기고 안내를 보인다 @both`, async ({
     page,
   }) => {
     await openWith(page, "금융 요약 없음 검사", financialAction(0, overrides));
@@ -1434,7 +1444,7 @@ for (const [name, overrides] of [
   });
 }
 
-test("끝나지 않은 금융 줄도 요약을 열지 못하면 인자와 안내 없이 상태만 보인다", async ({
+test("끝나지 않은 금융 줄도 요약을 열지 못하면 인자와 안내 없이 상태만 보인다 @both", async ({
   page,
 }) => {
   await openWith(
@@ -1455,7 +1465,7 @@ test("끝나지 않은 금융 줄도 요약을 열지 못하면 인자와 안내
   await expect(card.getByTestId("approval-args")).toHaveCount(0);
 });
 
-test("같은 도구의 금융 PENDING 줄 둘은 묶이지 않고 두 장으로 보인다", async ({
+test("같은 도구의 금융 PENDING 줄 둘은 묶이지 않고 두 장으로 보인다 @both", async ({
   page,
 }) => {
   await openWithMany(page, "금융 묶지 않음 검사", [
@@ -1472,7 +1482,7 @@ test("같은 도구의 금융 PENDING 줄 둘은 묶이지 않고 두 장으로 
   await expect(page.getByTestId("approval-financial")).toHaveCount(2);
 });
 
-test("금융 주문 줄을 대화 흐름에서 승인하고 거절해도 같은 서버 경로로 한 번씩만 보낸다", async ({
+test("금융 주문 줄을 대화 흐름에서 승인하고 거절해도 같은 서버 경로로 한 번씩만 보낸다 @both", async ({
   page,
 }) => {
   const { state } = await openWithMany(page, "금융 할 일 경로 검사", [
@@ -1509,7 +1519,9 @@ test("금융 주문 줄을 대화 흐름에서 승인하고 거절해도 같은 
   ]);
 });
 
-test("금융 주문 카드에 상한 표시 없이 승인할 수 있다", async ({ page }) => {
+test("금융 주문 카드에 상한 표시 없이 승인할 수 있다 @both", async ({
+  page,
+}) => {
   await openWith(page, "금융 주문 카드 검사", financialAction(0));
 
   await expect(page.getByTestId("approval-financial")).toBeVisible();
@@ -1550,7 +1562,7 @@ function checkoutAction(overrides: Record<string, unknown> = {}): Action {
   });
 }
 
-test("주문서 승인 카드는 상품, 판매처, 옵션, 수량, 금액, 지역 추가 배송비 별도를 보이고 배송지와 결제 수단 칸이 없다", async ({
+test("주문서 승인 카드는 상품, 판매처, 옵션, 수량, 금액, 지역 추가 배송비 별도를 보이고 배송지와 결제 수단 칸이 없다 @both", async ({
   page,
 }) => {
   await openWith(page, "주문서 카드 검사", checkoutAction());
@@ -1577,7 +1589,7 @@ test("주문서 승인 카드는 상품, 판매처, 옵션, 수량, 금액, 지�
   await expect(card.getByTestId("approval-conversation-grant")).toHaveCount(0);
 });
 
-test("요약을 열지 못한 주문서 줄은 승인 단추 없이 거절만 남긴다", async ({
+test("요약을 열지 못한 주문서 줄은 승인 단추 없이 거절만 남긴다 @both", async ({
   page,
 }) => {
   await openWith(
@@ -1610,7 +1622,7 @@ test.describe("360px 의 승인 단추 묶음", () => {
     await page.setViewportSize({ width: 360, height: 780 });
   });
 
-  test("구매 카드는 상품과 합계를 크게, 초록 띠 아래 같은 크기의 그만두기와 주문서까지 채우기를 보인다", async ({
+  test("구매 카드는 상품과 합계를 크게, 초록 띠 아래 같은 크기의 그만두기와 주문서까지 채우기를 보인다 @both", async ({
     page,
   }, testInfo) => {
     await openWith(page, "주문서 단추 검사", checkoutAction());
@@ -1645,7 +1657,9 @@ test.describe("360px 의 승인 단추 묶음", () => {
     await shoot(page, testInfo, "approval-checkout", card);
   });
 
-  test("금융 매수 카드는 띠 없이 매수 주문 넣기를 보인다", async ({ page }) => {
+  test("금융 매수 카드는 띠 없이 매수 주문 넣기를 보인다 @both", async ({
+    page,
+  }) => {
     await openWith(page, "매수 단추 검사", financialAction(0));
     const card = page.getByTestId("approval-card");
     await expect(card.getByTestId("approval-approve")).toHaveText(
@@ -1679,7 +1693,7 @@ test.describe("360px 의 승인 단추 묶음", () => {
     await expect(card.getByTestId("approval-grant")).toHaveCount(0);
   });
 
-  test("승인할 수 없는 줄은 그만두기 하나가 단추 줄의 폭을 채운다", async ({
+  test("승인할 수 없는 줄은 그만두기 하나가 단추 줄의 폭을 채운다 @both", async ({
     page,
   }) => {
     await openWith(
@@ -1699,7 +1713,7 @@ test.describe("360px 의 승인 단추 묶음", () => {
   });
 });
 
-test("브라우저 차례를 기다리는 승인 줄은 단추 없이 「끝나면 바로 실행해요」 를, 너무 오래 기다린 줄은 다시 승인하라는 글과 단추를 보인다", async ({
+test("브라우저 차례를 기다리는 승인 줄은 단추 없이 「끝나면 바로 실행해요」 를, 너무 오래 기다린 줄은 다시 승인하라는 글과 단추를 보인다 @both", async ({
   page,
 }) => {
   const { state } = await openWith(

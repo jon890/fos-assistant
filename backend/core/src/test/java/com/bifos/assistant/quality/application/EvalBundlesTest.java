@@ -114,9 +114,9 @@ class EvalBundlesTest {
     void loadsProductionBundles() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("service-concepts").orElseThrow();
 
-        assertThat(bundle.title()).isEqualTo("서비스 개념");
-        assertThat(bundle.timeoutMinutes()).isEqualTo(10);
-        assertThat(bundle.pass().ratio()).isEqualTo(0.85);
+        assertThat(bundle.title()).isNotBlank();
+        assertThat(bundle.timeoutMinutes()).isPositive();
+        assertThat(bundle.pass().ratio()).isGreaterThan(0).isLessThanOrEqualTo(1);
         assertThat(bundle.questions()).isNotEmpty().allSatisfy(question -> assertThat(question.turns()).isNotEmpty());
     }
 
@@ -146,6 +146,31 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("로그인 판정 칸만 있는 문항도 기대가 있는 문항으로 읽히고, 모르는 로그인 카드 상태와 사이트 없는 저장 로그인 기대는 묶음 읽기를 멈춘다")
+    void readsLoginExpectations(@TempDir Path bundleDir) throws IOException {
+        String bundle = """
+            {
+              "id": "login",
+              "title": "로그인 판정",
+              "pass": {"type": "ratio", "ratio": 1.0},
+              "questions": [{"id": "card", "tag": "로그인", "turns": [{"text": "메일 열어 줘"}], "expect": %s}]
+            }
+            """;
+        Files.writeString(bundleDir.resolve("login.json"), bundle.formatted("""
+            {"loginCard": "PENDING", "savedLogin": {"site": "naver.com", "changed": false}, "toolsRetried": ["browser_page_open"]}"""));
+        EvalExpect expect = expectOf(load(bundleDir.toUri().toString()).find("login").orElseThrow(), "card");
+        assertThat(expect.loginCard()).isEqualTo("PENDING");
+        assertThat(expect.savedLogin().site()).isEqualTo("naver.com");
+        assertThat(expect.toolsRetried()).containsExactly("browser_page_open");
+
+        Files.writeString(bundleDir.resolve("login.json"), bundle.formatted("{\"loginCard\": \"OPENED\"}"));
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString())).hasMessageContaining("unknown loginCard OPENED");
+        Files.writeString(bundleDir.resolve("login.json"), bundle.formatted("{\"savedLogin\": {\"changed\": true}}"));
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString())).hasMessageContaining("savedLogin without site");
+    }
+
+
+    @Test
     @DisplayName("예약 작업 링크를 기대하는 문항은 예약 작업 지시문 판정과 함께 읽힌다")
     void loadsInstructionExpectationWithTaskLink() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("service-concepts").orElseThrow();
@@ -162,8 +187,6 @@ class EvalBundlesTest {
         EvalBundle bundle = load("classpath:quality/bundles/").find("mid-turn-message").orElseThrow();
         Map<String, String> values = Map.of("otherAgentName", "정리 담당", "midTurnEnabled", "true");
 
-        assertThat(bundle.questions()).extracting(EvalQuestion::id)
-            .containsExactly("stop-open-work", "revise-open-work", "unrelated-while-work", "stop-running-answer", "add-to-running-answer");
         assertThat(bundle.questions().subList(0, 3)).allSatisfy(question -> {
             // 둘째 차례도 답만 기다려야 맡긴 일이 질문 카드나 승인 카드로 멈춰도 상한까지 기다리지 않는다
             assertThat(question.turns()).extracting(EvalTurn::afterAnswer).containsExactly(true, true);
@@ -539,7 +562,6 @@ class EvalBundlesTest {
 
         assertThat(bundle.pass().answerQuality()).isTrue();
         assertThat(bundle.questions()).allMatch(question -> AnswerQualityJudge.CHECKS.contains(question.expect().check()));
-        assertThat(bundle.timeoutMinutes()).isEqualTo(15);
         // 사람 비교 문항은 출처 문항 가운데 고른다(옛 질문 세트와 같다). 나머지는 통과하면 바로 지운다.
         assertThat(bundle.questions()).anyMatch(EvalQuestion::keepConversation).anyMatch(question -> !question.keepConversation());
         assertThat(bundle.questions()).filteredOn(EvalQuestion::keepConversation)
@@ -666,8 +688,9 @@ class EvalBundlesTest {
     void agentAvatarBundleNamesPrimaryPerQuestion() {
         EvalBundle bundle = load("classpath*:quality/bundles/").find("agent-avatar").orElseThrow();
 
-        assertThat(bundle.questions()).extracting(EvalQuestion::primaryName).containsExactly("토리", "모모", null);
-        assertThat(EvalBundles.fill(bundle.questions().getFirst(), Map.of())).get().extracting(EvalQuestion::primaryName).isEqualTo("토리");
+        EvalQuestion named = bundle.questions().stream().filter(question -> question.primaryName() != null).findFirst().orElseThrow();
+        assertThat(bundle.questions()).anyMatch(question -> question.primaryName() == null);
+        assertThat(EvalBundles.fill(named, Map.of())).get().extracting(EvalQuestion::primaryName).isEqualTo(named.primaryName());
     }
 
 

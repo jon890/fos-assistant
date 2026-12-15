@@ -91,7 +91,7 @@ class CheckResultMessageTest extends ProactiveTestSupport {
     void prepare() {
         when(connector.readCatalog()).thenReturn(List.of(
             manifest("gmail", "Gmail", "gmail", "search"),
-            manifest("naver-shopping", "네이버 쇼핑", "naver_shopping", "orders")));
+            manifest("sample-shopping", "예시 쇼핑", "sample_shopping", "orders")));
         ConnectorCatalogTimes.expire();
         user = newUser();
         agent = primaries.make(user, newAgent(user));
@@ -106,12 +106,12 @@ class CheckResultMessageTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("Gmail 성공과 웹 읽기는 확인 줄, 네이버 쇼핑 실패는 연결 화면 링크가 붙은 실패 줄, 플러그인과 이어지지 않는 출처 글은 링크 없는 경고 줄이다")
+    @DisplayName("Gmail 성공과 웹 읽기는 확인 줄, 예시 쇼핑 실패는 연결 화면 링크가 붙은 실패 줄, 플러그인과 이어지지 않는 출처 글은 링크 없는 경고 줄이다")
     void sourceFactsBecomeLines() throws InterruptedException {
         streams(
             tool("mcp__gmail__search", false, null),
             tool("web_extract", false, "{\"results\":[{\"url\":\"" + READ_URL + "\",\"content\":\"본문\"}]}"),
-            tool("mcp__naver_shopping__orders", true, null));
+            tool("mcp__sample_shopping__orders", true, null));
 
         startManual(user, agent, findingOutput(READ_URL, "[\"사내 위키가 응답하지 않았다\"]", ""));
 
@@ -120,12 +120,12 @@ class CheckResultMessageTest extends ProactiveTestSupport {
             tuple("CHECKED", "Gmail 을 확인했어요"),
             tuple("CHECKED", "웹을 확인했어요"),
             tuple("FINDING", "카프카 정확히 한 번 처리"),
-            tuple("SOURCE_FAILURE", "네이버 쇼핑을 확인하지 못했어요"),
+            tuple("SOURCE_FAILURE", "예시 쇼핑을 확인하지 못했어요"),
             tuple("SOURCE_FAILURE", "사내 위키가 응답하지 않았다"));
         assertThat(result.lines().get(0).source()).isEqualTo(new RoomResult.Source("PLUGIN", "gmail", "Gmail"));
         assertThat(result.lines().get(2).source().kind()).as("그 트리가 읽은 주소의 발견").isEqualTo("WEB");
         assertThat(result.lines().get(2).link().url()).isEqualTo(READ_URL);
-        assertThat(result.lines().get(3).source().connectorId()).isEqualTo("naver-shopping");
+        assertThat(result.lines().get(3).source().connectorId()).isEqualTo("sample-shopping");
         assertThat(result.lines().get(3).link().kind()).isEqualTo("CONNECTIONS");
         assertThat(result.lines().get(4).source().kind()).isEqualTo("WARNING");
         assertThat(result.lines().get(4).link()).isNull();

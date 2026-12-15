@@ -284,7 +284,7 @@ PR1 은 모든 화면을 바꾸므로 브라우저 검사 전체를 돌리게 `�
 | PR3 | `web/src/lib/answer-blocks.ts`(옮김), 새 `web/src/lib/result-block.ts`, 새 `chat/result-card.tsx`, `chat/answer-body.tsx`, `chat/markdown-components.tsx`, `chat/system-message.tsx`, `web/src/lib/todo.ts`(import 경로), Control Plane 새 `ResultBlockInstructions`, `ContextAssembler`, `AnswerFormatInstructions`(표 줄의 예외), `ProactiveCheckInstructions`, `ReplyViews`(인용 미리보기), `web/src/lib/reply.ts`(입력창 인용 상자의 `excerptOf`), 품질 묶음 | 새 ADR `docs/adr/ADR-20261203-result-block.md`, `docs/adr/INDEX.md`, `docs/features/proactive/proactive/flow.md` 의 "아침 브리핑" 지시와 입력 줄, `docs/features/chat/answer-quality/README.md` 에 결과 블록 안내를 가리키는 한 줄 |
 | PR4 | `shell/mobile-top-bar.tsx`, `shell/app-shell.tsx`, 새 `shell/assistant-face.tsx`, `shell/places.tsx`, `chat/message-bubble.tsx`, `chat/version-switcher.tsx`, `chat/markdown.tsx`, `chat/markdown-plugins.ts`, `chat/answer-body.tsx`, `chat/activity/activity-block.tsx`, `globals.css`(알약 반짝임), `chat/composer.tsx` | `web/docs/code-architecture.md` 의 "화면 틀" 그림과 위 막대 문단, 대화 화면 구조 표(내가 보낸 줄, 비서가 답한 줄, 입력창, 작업 과정), `docs/features/chat/single-chat-ui/README.md` 의 위 막대 한 줄 |
 
-PR 마다 이 기능 README 의 `covers:` 줄에 고친 부품을 더한다. PR1 이 상태를 "일부 구현" 으로, 네 PR 가운데 마지막에 머지하는 PR 이 "구현됨" 으로 바꾸고 `node scripts/docs/move-features.ts` 를 돌린다.
+PR 마다 이 기능 README 의 `covers:` 줄에 고친 부품을 더한다. PR1 이 상태를 "일부 구현" 으로, 네 PR 가운데 마지막에 머지하는 PR 이 "구현됨" 으로 바꾸고 `node scripts/docs/area-index.ts` 를 돌린다.
 ADR 은 결정을 지키는 코드와 한 PR 로 간다(저장소 `AGENTS.md` "머지는 PR 로 한다"). 그래서 이 설계 PR 은 ADR 파일을 만들지 않고, 아래 표의 경로와 내용을 PR1, PR3 이 만든다.
 
 ## 결정

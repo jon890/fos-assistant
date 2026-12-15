@@ -35,7 +35,7 @@ function overview(set: boolean, overrides: Record<string, unknown> = {}) {
   };
 }
 
-test("관리자는 서버 비밀값 메뉴에서 입력됨과 앞부분을 보고 확인 창을 거쳐 다시 만든다", async ({
+test("관리자는 서버 비밀값 메뉴에서 입력됨과 앞부분을 보고 확인 창을 거쳐 다시 만든다 @both", async ({
   page,
 }, testInfo) => {
   await page.route("**/api/admin/secrets", (route) =>
@@ -85,7 +85,7 @@ test("관리자는 서버 비밀값 메뉴에서 입력됨과 앞부분을 보�
   ).toBeVisible();
 });
 
-test("값이 비어 있으면 확인 창 없이 만들고 플러그인 목록을 못 읽은 결과를 알린다", async ({
+test("값이 비어 있으면 확인 창 없이 만들고 플러그인 목록을 못 읽은 결과를 알린다 @both", async ({
   page,
 }) => {
   await page.route("**/api/admin/secrets", (route) =>
@@ -118,7 +118,7 @@ test("값이 비어 있으면 확인 창 없이 만들고 플러그인 목록을
   ).toBeVisible();
 });
 
-test("KEK 가 없으면 단추가 꺼지고 안내가 보인다", async ({ page }) => {
+test("KEK 가 없으면 단추가 꺼지고 안내가 보인다 @both", async ({ page }) => {
   await page.route("**/api/admin/secrets", (route) =>
     json(route, { ...overview(false), storeAvailable: false }),
   );
@@ -132,7 +132,7 @@ test("KEK 가 없으면 단추가 꺼지고 안내가 보인다", async ({ page 
   ).toBeDisabled();
 });
 
-test("상태를 읽지 못하면 오류 안내가 보인다", async ({ page }) => {
+test("상태를 읽지 못하면 오류 안내가 보인다 @both", async ({ page }) => {
   await page.route("**/api/admin/secrets", (route) =>
     json(route, { code: "INTERNAL_ERROR", message: "x" }, 500),
   );
@@ -143,7 +143,7 @@ test("상태를 읽지 못하면 오류 안내가 보인다", async ({ page }) =
   ).toBeVisible();
 });
 
-test("MEMBER 역할이 서버 비밀값 주소를 열면 홈으로 넘어간다", async ({
+test("MEMBER 역할이 서버 비밀값 주소를 열면 홈으로 넘어간다 @both", async ({
   context,
   page,
 }) => {
@@ -155,7 +155,7 @@ test("MEMBER 역할이 서버 비밀값 주소를 열면 홈으로 넘어간다"
   await expect(page).toHaveURL(HOME_URL);
 });
 
-test("VAPID 키가 있으면 기기 해제 확인 창을 거쳐 새로 만든다", async ({
+test("VAPID 키가 있으면 기기 해제 확인 창을 거쳐 새로 만든다 @both", async ({
   page,
 }) => {
   const vapid = {
@@ -191,7 +191,7 @@ test("VAPID 키가 있으면 기기 해제 확인 창을 거쳐 새로 만든다
   );
 });
 
-test("단추 연결 앱 줄은 client ID 와 App 이름을 원문으로, secret 은 앞부분만 보이고 저장하면 세 값을 보낸다", async ({
+test("단추 연결 앱 줄은 client ID 와 App 이름을 원문으로, secret 은 앞부분만 보이고 저장하면 세 값을 보낸다 @both", async ({
   page,
 }) => {
   const app = {

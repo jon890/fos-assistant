@@ -24,8 +24,14 @@ export function taskCardNavigation({
   shownAnswers,
   setPanelTarget,
   setDraft,
+  hasMessage,
+  shownMessage,
 }: {
   paging: MessagePaging;
+  /** 그 메시지를 이미 받았는가 */
+  hasMessage: (messageId: number) => boolean;
+  /** 그 메시지가 지금 고른 버전에서 그려지는가 */
+  shownMessage: (messageId: number) => boolean;
   /** 카드를 그린 답의 실행 번호다. 그 답이 지금 보이면 버전을 고르지 않고 카드로 간다 */
   shownAnswers: ReadonlySet<number>;
   setPanelTarget: Dispatch<SetStateAction<SidePanelTarget | null>>;
@@ -76,10 +82,25 @@ export function taskCardNavigation({
         .querySelector<HTMLElement>('textarea[aria-label="메시지"]')
         ?.focus();
     },
-    /** 그 카드로 간다. 카드가 달린 답이 이전 버전으로 숨었거나 아직 받지 않았으면 그 답을 먼저 연다. */
+    /**
+     * 그 카드로 간다. 사람 차례가 되어 옮긴 카드는 옮긴 자리의 메시지를, 그 밖은 카드가 달린 답이나 `/` 질문을 받지 않았으면 먼저 연다
+     * (work-in-view design 의 REQ4). 답이 이전 버전으로 숨었으면 그 답을 연다.
+     */
     goTo: async (card: TaskCard) => {
       setPanelTarget(null);
-      if (
+      const near =
+        card.movedAfterMessageId ??
+        (card.answerExecutionId === null ? card.anchorMessageId : null);
+      if (near !== null) {
+        // 지금 그린 줄에 있으면 카드가 이미 그려져 있어 바로 간다. 받았지만 다른 버전에 숨었으면 그 버전을 열고,
+        // 받지 않았으면 그 주변을 받아 그린 뒤 간다.
+        if (
+          !shownMessage(near) &&
+          (hasMessage(near) ||
+            (await paging.openMessage({ messageId: near })) !== null)
+        )
+          paging.jumpTo(near);
+      } else if (
         card.answerExecutionId !== null &&
         !shownAnswers.has(card.answerExecutionId)
       ) {
@@ -90,10 +111,33 @@ export function taskCardNavigation({
           loaded && answerOf(loaded, card.answerExecutionId as number);
         if (answer) paging.jumpTo(answer.id);
       }
-      // 버전을 바꾸거나 답을 받았으면 카드가 그려진 다음 그림에서 찾는다.
-      window.requestAnimationFrame(() =>
-        window.requestAnimationFrame(() => scrollToTask(taskCardKey(card))),
-      );
+      // 버전을 바꾸거나 답을 받았으면 카드가 그려진 다음 그림에서 찾는다. 버전을 바꾸는 그림이 한 번 더 늦을 수 있어 그려질 때까지 몇 그림 기다린다.
+      scrollWhenDrawn(taskCardKey(card));
     },
   };
+}
+
+/**
+ * 카드가 그려지면 그 카드로 간다. 버전을 바꾸면 메시지로 가는 스크롤(`jumpToMessage`)이 카드를 그린 뒤에 돌아 카드를 다시 밀어낼 수 있어,
+ * 간 뒤에도 몇 그림 동안 카드 머리가 화면에 있는지 보고 밀려났으면 다시 간다. 30 그림 안에 그려지지 않으면 그만둔다.
+ */
+function scrollWhenDrawn(key: string, settle = 10, limit = 30) {
+  window.requestAnimationFrame(() => {
+    const card = document.querySelector<HTMLElement>(
+      `[data-testid="task-card"][data-task-key="${key}"]`,
+    );
+    if (card === null) {
+      if (limit > 0) scrollWhenDrawn(key, settle, limit - 1);
+      return;
+    }
+    const head =
+      card.querySelector<HTMLElement>('[data-testid="task-card-name"]') ?? card;
+    const box = head.getBoundingClientRect();
+    // 대화 목록은 자기 영역 안에서 스크롤해, 창이 아니라 그 영역에 보이는지 본다.
+    const area = (
+      card.closest('[data-testid="message-scroll"]') ?? document.documentElement
+    ).getBoundingClientRect();
+    if (box.bottom <= area.top || box.top >= area.bottom) scrollToTask(key);
+    if (settle > 0) scrollWhenDrawn(key, settle - 1, limit);
+  });
 }

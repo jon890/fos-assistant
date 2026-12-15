@@ -147,7 +147,7 @@ async function routeHandoff(
   );
 }
 
-test("끝난 답을 다시 열면 요청 카드가 없고 그림을 부르지 않는다", async ({
+test("끝난 답을 다시 열면 요청 카드가 없고 그림을 부르지 않는다 @both", async ({
   page,
 }) => {
   const first = await createAnswer(page, "뉴스 사이트 읽어 줘");
@@ -167,7 +167,7 @@ test("끝난 답을 다시 열면 요청 카드가 없고 그림을 부르지 �
   expect(second.executionId).not.toBe(first.executionId);
 });
 
-test("마지막 답의 로그인 카드가 열려 있으면 요청 카드 자리에 로그인 카드만 보이고, 상태 줄은 「로그인을 기다리는 중」 이고 누르면 그 카드로 간다", async ({
+test("마지막 답의 로그인 카드가 열려 있으면 요청 카드 자리에 로그인 카드만 보이고, 상태 줄은 「로그인을 기다리는 중」 이고 누르면 그 카드로 간다 @both", async ({
   page,
 }, testInfo) => {
   const { conversationId, executionId } = await createAnswer(
@@ -228,7 +228,7 @@ test("마지막 답의 로그인 카드가 열려 있으면 요청 카드 자리
   await expect(card).toBeInViewport();
 });
 
-test("앞 답의 열린 넘기기는 그 답의 요청 카드 자리에 보이고 상태 줄에는 보이지 않는다", async ({
+test("앞 답의 열린 넘기기는 그 답의 요청 카드 자리에 보이고 상태 줄에는 보이지 않는다 @both", async ({
   page,
 }) => {
   const first = await createAnswer(page, "사이트에서 확인해 줘");
@@ -281,7 +281,7 @@ async function watchRequestCards(page: Page) {
     });
 }
 
-test("넘기기를 마치면 이어 간 답은 카드를 새로 만들지 않고, 처음 요청 카드가 이어 간 답까지 끝난 뒤 접히며 사라진다", async ({
+test("넘기기를 마치면 이어 간 답은 카드를 새로 만들지 않고, 처음 요청 카드가 이어 간 답까지 끝난 뒤 접히며 사라진다 @both", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createAnswer(
@@ -321,7 +321,7 @@ test("넘기기를 마치면 이어 간 답은 카드를 새로 만들지 않고
   await expect(page.locator("main")).not.toContainText("끝났어요");
 });
 
-test("맡긴 일의 로그인 카드는 그 일 카드 안에 보이고 맡긴 답 아래에 요청 카드를 따로 두지 않는다", async ({
+test("맡긴 일의 로그인 카드는 그 일 카드 안에 보이고 맡긴 답 아래에 요청 카드를 따로 두지 않는다 @both", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createAnswer(
@@ -379,7 +379,7 @@ test("맡긴 일의 로그인 카드는 그 일 카드 안에 보이고 맡긴 �
   await expect(page.getByTestId("login-card")).toHaveCount(1);
 });
 
-test("비서가 브라우저를 쓰는 동안 카드의 그림은 카드 폭을 꽉 채우고 브라우저 화면 비율대로 높이를 잡는다", async ({
+test("비서가 브라우저를 쓰는 동안 카드의 그림은 카드 폭을 꽉 채우고 브라우저 화면 비율대로 높이를 잡는다 @both", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createAnswer(
@@ -436,7 +436,7 @@ test("비서가 브라우저를 쓰는 동안 카드의 그림은 카드 폭을 
   expect(cardBox!.width - frameBox!.width).toBeLessThanOrEqual(28);
 });
 
-test("그 답이 본 화면이 다른 작업으로 바뀌면 카드는 그림 대신 「화면이 다른 작업으로 바뀌었어요」 를 보이고 눌러도 원격 화면을 열지 않는다", async ({
+test("그 답이 본 화면이 다른 작업으로 바뀌면 카드는 그림 대신 「화면이 다른 작업으로 바뀌었어요」 를 보이고 눌러도 원격 화면을 열지 않는다 @both", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createAnswer(
@@ -497,7 +497,7 @@ test("그 답이 본 화면이 다른 작업으로 바뀌면 카드는 그림 �
   await expect(card.getByTestId("browser-card-screen")).toHaveCount(0);
 });
 
-test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가 쓰는 중이에요: 일 이름」 과 「닫기」, 「직접 할게요」 를 두고, 가져간 뒤에는 「돌려주기」 로 바뀌며, Esc 는 묻지 않고 닫고 일 이름 링크로 간 뒤 뒤로 가기는 앞 대화로 간다", async ({
+test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가 쓰는 중이에요: 일 이름」 과 「닫기」, 「직접 할게요」 를 두고, 가져간 뒤에는 「돌려주기」 로 바뀌며, Esc 는 묻지 않고 닫고 일 이름 링크로 간 뒤 뒤로 가기는 앞 대화로 간다 @both", async ({
   page,
 }, testInfo) => {
   const mobile = testInfo.project.name === "mobile";
@@ -624,7 +624,7 @@ test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
 });
 
-test("답 안 브라우저 카드의 보기 화면도 한 줄 아래에 지금 화면의 사이트 주소를 작게 보이고, 화면 사건을 따라 바뀌며 정하지 못하면 「주소를 확인할 수 없어요」 를 보인다", async ({
+test("답 안 브라우저 카드의 보기 화면도 한 줄 아래에 지금 화면의 사이트 주소를 작게 보이고, 화면 사건을 따라 바뀌며 정하지 못하면 「주소를 확인할 수 없어요」 를 보인다 @both", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -715,7 +715,7 @@ test("답 안 브라우저 카드의 보기 화면도 한 줄 아래에 지금 �
   );
 });
 
-test("보기 화면의 한 줄과 단추는 owner 사건을 따라 바뀌고, 사람이 쥐지 않은 동안 누름은 원격에 가지 않으며, 부탁받은 일의 「다 했어요」 와 늦게 온 돌려주기 응답을 다룬다", async ({
+test("보기 화면의 한 줄과 단추는 owner 사건을 따라 바뀌고, 사람이 쥐지 않은 동안 누름은 원격에 가지 않으며, 부탁받은 일의 「다 했어요」 와 늦게 온 돌려주기 응답을 다룬다 @both", async ({
   page,
 }) => {
   // 없앤 「내 브라우저」 화면의 위 띠 테스트를 보기 화면의 얇은 줄로 옮겼다(handoff-screen 설계 2번, browser-lock 스펙 REQ1)

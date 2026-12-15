@@ -68,7 +68,7 @@ test.describe("좁은 화면", () => {
     "입력창은 1024px 보다 좁은 화면에서만 연다",
   );
 
-  test("칸을 누르면 미리 그려 둔 입력창이 화면 전체를 덮어 하단 메뉴를 숨기고 누른 칸에 초점을 주며, 자동 완성 이름과 비밀번호 「보기」 를 둔다", async ({
+  test("칸을 누르면 미리 그려 둔 입력창이 화면 전체를 덮어 하단 메뉴를 숨기고 누른 칸에 초점을 주며, 자동 완성 이름과 비밀번호 「보기」 를 둔다 @both", async ({
     page,
   }) => {
     const { login } = await card(page, STATE);
@@ -108,7 +108,7 @@ test.describe("좁은 화면", () => {
     await expect(login.getByLabel("아이디")).toHaveAttribute("readonly", "");
   });
 
-  test("닫기, Esc, 뒤로 가기는 제출하지 않고 넣던 글자를 카드 칸에 남긴다", async ({
+  test("닫기, Esc, 뒤로 가기는 제출하지 않고 넣던 글자를 카드 칸에 남긴다 @both", async ({
     page,
   }) => {
     const { login, posts } = await card(page, STATE);
@@ -133,7 +133,7 @@ test.describe("좁은 화면", () => {
     expect(posts).toEqual([]);
   });
 
-  test("입력창의 주 단추는 카드와 같이 제출하고 입력창을 닫아 카드가 한 줄로 접힌다", async ({
+  test("입력창의 주 단추는 카드와 같이 제출하고 입력창을 닫아 카드가 한 줄로 접힌다 @both", async ({
     page,
   }) => {
     const { login, posts } = await card(page, STATE, {
@@ -156,7 +156,7 @@ test.describe("좁은 화면", () => {
     ]);
   });
 
-  test("인증번호, 보안 질문, 그림 글자도 같은 입력창으로 받고 칸에 딸린 질문 글과 그림, 「다른 그림」 을 함께 보인다", async ({
+  test("인증번호, 보안 질문, 그림 글자도 같은 입력창으로 받고 칸에 딸린 질문 글과 그림, 「다른 그림」 을 함께 보인다 @both", async ({
     page,
   }) => {
     const { login } = await card(page, {
@@ -179,7 +179,9 @@ test.describe("좁은 화면", () => {
     await expect(sheet.getByRole("button", { name: "확인" })).toBeVisible();
   });
 
-  test("보안 질문은 질문 글과 답 칸을 입력창에 보인다", async ({ page }) => {
+  test("보안 질문은 질문 글과 답 칸을 입력창에 보인다 @both", async ({
+    page,
+  }) => {
     const { login } = await card(page, {
       ...STATE,
       step: "QUESTION",
@@ -192,7 +194,7 @@ test.describe("좁은 화면", () => {
     );
   });
 
-  test("인증번호 칸도 입력창으로 받는다", async ({ page }) => {
+  test("인증번호 칸도 입력창으로 받는다 @both", async ({ page }) => {
     const { login } = await card(page, {
       ...STATE,
       step: "CODE",
@@ -206,7 +208,7 @@ test.describe("좁은 화면", () => {
   });
 });
 
-test("1024px 보다 좁으면 768px 이상 태블릿 폭에서도 입력창을 열고, 1024px 이상은 카드 칸에 바로 넣는다", async ({
+test("1024px 보다 좁으면 768px 이상 태블릿 폭에서도 입력창을 열고, 1024px 이상은 카드 칸에 바로 넣는다 @both", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 800, height: 900 });

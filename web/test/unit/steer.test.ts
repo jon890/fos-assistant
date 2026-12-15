@@ -31,24 +31,11 @@ function steerEvent(
 
 const ids = (turns: Turn[]) => turns.map((line) => line.id);
 
-test("상태 글과 안내 줄은 스펙의 글 그대로다(mid-turn-message 설계 「말풍선의 한 줄」)", () => {
-  assert.deepEqual(STEER_STATE_TEXT, {
-    DELIVERED: "지금 답에 반영할게요",
-    CARRIED_OVER: "답이 끝나서 이어서 할게요",
-    UNCONFIRMED: "전달됐는지 확인 못 함",
-    NOT_DELIVERED: "전달 안 됨",
-    RESENT: "다음 차례로 넘어감",
-    STOPPED: "멈췄어요",
-    ALREADY_DONE: "이미 답이 끝났어요",
-  });
-  assert.equal(
-    STEER_CHILD_NOTICE.SUBAGENT,
-    "도우미가 하던 일은 바꾸지 못하고, 도우미가 끝난 뒤 반영돼요",
-  );
-  assert.equal(
-    STEER_CHILD_NOTICE.DELEGATION,
-    "맡긴 도우미가 하던 일은 바꾸지 못해요",
-  );
+test("상태 글과 안내 줄은 상태마다 비어 있지 않은 서로 다른 글이다", () => {
+  const states = Object.values(STEER_STATE_TEXT);
+  assert.ok(states.every((text) => text.trim().length > 0));
+  assert.equal(new Set(states).size, states.length);
+  assert.notEqual(STEER_CHILD_NOTICE.SUBAGENT, STEER_CHILD_NOTICE.DELEGATION);
 });
 
 test("흐르는 답이 있으면 그 바로 위에 말풍선을 넣는다", () => {

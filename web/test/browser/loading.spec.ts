@@ -31,7 +31,7 @@ function sidebarStatus(page: Page) {
   return page.getByTestId("nav-status");
 }
 
-test("에이전트 목록은 조회 중에도 화면에 맞는 뼈대를 곧바로 보인다", async ({
+test("에이전트 목록은 조회 중에도 화면에 맞는 뼈대를 곧바로 보인다 @both", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -103,7 +103,7 @@ test("화면을 옮기면 뼈대가 먼저 보이고 이전 화면의 제목은 
   }
 });
 
-test("뼈대의 폭이 내용이 온 뒤 바깥 틀의 폭과 같다", async ({
+test("뼈대의 폭이 내용이 온 뒤 바깥 틀의 폭과 같다 @both", async ({
   page,
   hermes,
 }) => {
@@ -136,7 +136,7 @@ test("뼈대의 폭이 내용이 온 뒤 바깥 틀의 폭과 같다", async ({
   }
 });
 
-test("다섯 곳 사이를 옮기는 동안 단추는 그대로이고 본문 자리에 대기 표시가 보인다", async ({
+test("다섯 곳 사이를 옮기는 동안 단추는 그대로이고 본문 자리에 대기 표시가 보인다 @both", async ({
   page,
 }) => {
   let releaseRequest: () => void = () => {};

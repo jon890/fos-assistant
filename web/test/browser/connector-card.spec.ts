@@ -153,7 +153,7 @@ test("사이트 로그인 안내와 로그인 링크를 그리지 않는다", as
   ).toHaveCount(0);
 });
 
-test("긴 설명은 잘리지 않고 모두 보이며 아래 요소를 겹치거나 밀어내지 않는다", async ({
+test("긴 설명은 잘리지 않고 모두 보이며 아래 요소를 겹치거나 밀어내지 않는다 @both", async ({
   page,
 }) => {
   const description =
@@ -205,7 +205,9 @@ test("긴 설명은 잘리지 않고 모두 보이며 아래 요소를 겹치거
   ).toBe(true);
 });
 
-test("연결한 카드의 설명 글을 눌러도 상세 화면으로 간다", async ({ page }) => {
+test("연결한 카드의 설명 글을 눌러도 상세 화면으로 간다 @both", async ({
+  page,
+}) => {
   await listConnectors(page, [{ ...rich, myStatus: "READY" }]);
   await page.route("**/api/connections/rich-card", (route) =>
     route.fulfill({
@@ -279,7 +281,7 @@ test("상세 화면 머리에 아이콘과 링크가 보인다", async ({ page }
   );
 });
 
-test("폭 360 에서 공백 없는 긴 이름과 설명이 카드 밖으로 넘치지 않는다", async ({
+test("폭 360 에서 공백 없는 긴 이름과 설명이 카드 밖으로 넘치지 않는다 @both", async ({
   page,
 }) => {
   const title = "가".repeat(80);
@@ -330,7 +332,7 @@ test("폭 360 에서 공백 없는 긴 이름과 설명이 카드 밖으로 넘�
   ).toBe(true);
 });
 
-test("두 화면 폭에서 각 등급 구역의 열 수를 맞추고, 같은 줄의 카드는 높이와 주 단추 위치가 같으며 넘치지 않는다", async ({
+test("두 화면 폭에서 각 등급 구역의 열 수를 맞추고, 같은 줄의 카드는 높이와 주 단추 위치가 같으며 넘치지 않는다 @both", async ({
   page,
 }) => {
   await listConnectors(page, [
@@ -433,7 +435,7 @@ test("두 화면 폭에서 각 등급 구역의 열 수를 맞추고, 같은 줄
   ).toBe(true);
 });
 
-test("안정 구역을 먼저, 실험 구역을 뒤에 두고 구역 안은 서비스 이름 순으로 두며 세 상태를 글자와 의미 색으로 구분한다", async ({
+test("안정 구역을 먼저, 실험 구역을 뒤에 두고 구역 안은 서비스 이름 순으로 두며 세 상태를 글자와 의미 색으로 구분한다 @both", async ({
   page,
 }) => {
   await listConnectors(page, [
@@ -542,7 +544,7 @@ test("항목이 없는 등급은 구역과 탭을 그리지 않는다", async ({
   await expect(page.getByTestId("connector-tier-tab")).toHaveText(["실험"]);
 });
 
-test("중간 폭에서는 두 열로 보인다", async ({ page }) => {
+test("중간 폭에서는 두 열로 보인다 @both", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 900 });
   await listConnectors(page, [connector("first"), connector("second"), rich]);
   await page.goto("/connections");
@@ -561,7 +563,7 @@ test("중간 폭에서는 두 열로 보인다", async ({ page }) => {
   ).toBe(true);
 });
 
-test("README만 있는 카드와 프로젝트 링크는 키보드로 새 탭을 연다", async ({
+test("README만 있는 카드와 프로젝트 링크는 키보드로 새 탭을 연다 @both", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 });
@@ -613,7 +615,7 @@ for (const viewport of [
   { width: 390, height: 844 },
   { width: 1280, height: 900 },
 ]) {
-  test(`상세 도구 요약은 평문과 개행을 보존하고 실제 이름 없이 폭 ${viewport.width}에서 넘치지 않는다`, async ({
+  test(`상세 도구 요약은 평문과 개행을 보존하고 실제 이름 없이 폭 ${viewport.width}에서 넘치지 않는다 @both`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
@@ -691,7 +693,7 @@ for (const viewport of [
   });
 }
 
-test("넓은 화면에서도 두 열까지만 보인다", async ({ page }) => {
+test("넓은 화면에서도 두 열까지만 보인다 @both", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await listConnectors(page, [connector("first"), connector("second"), rich]);
   await page.goto("/connections");
@@ -745,7 +747,7 @@ for (const viewport of [
   { width: 390, height: 844 },
   { width: 1280, height: 900 },
 ]) {
-  test(`폭 ${viewport.width}에서 버전이 제목 옆에 늘 보이고, 누르면 바뀐 점이 카드 안에 펼쳐진다`, async ({
+  test(`폭 ${viewport.width}에서 버전이 제목 옆에 늘 보이고, 누르면 바뀐 점이 카드 안에 펼쳐진다 @both`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);

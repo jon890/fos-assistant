@@ -246,7 +246,9 @@ test("저장한 로그인을 고른 뒤 주소 적기로 바꾸면 주소만으�
   });
 });
 
-test("읽을 것을 고쳐 저장하고, 비우면 저장이 막힌다", async ({ page }) => {
+test("읽을 것을 고쳐 저장하고, 비우면 저장이 막힌다 @both", async ({
+  page,
+}) => {
   const requests = await fakeBriefing(page, { web: [CALENDAR], logins: [] });
 
   await page.goto("/settings/briefing");
@@ -278,7 +280,7 @@ test("읽을 것을 고쳐 저장하고, 비우면 저장이 막힌다", async (
   );
 });
 
-test("스위치를 끄면 꺼짐으로 저장되고 다시 열어도 줄이 꺼진 채 남는다", async ({
+test("스위치를 끄면 꺼짐으로 저장되고 다시 열어도 줄이 꺼진 채 남는다 @both", async ({
   page,
 }) => {
   const requests = await fakeBriefing(page, { web: [CALENDAR], logins: [] });
@@ -358,7 +360,7 @@ test("마지막 읽기에서 로그인이 풀린 줄에만 「로그인 필요�
   ).toHaveCount(0);
 });
 
-test("저장이 실패하면 안내가 보이고 스위치와 쓰던 글이 그대로 남는다", async ({
+test("저장이 실패하면 안내가 보이고 스위치와 쓰던 글이 그대로 남는다 @both", async ({
   page,
 }) => {
   await fakeBriefing(page, { web: [CALENDAR], logins: [LOGIN] });
@@ -420,7 +422,7 @@ test("웹 서비스 목록을 읽지 못했으면 안내만 보이고 더하기�
   await expect(page.getByRole("switch", { name: "메일" })).toBeVisible();
 });
 
-test("스위치 저장이 끝나기 전에 더하기 응답이 와도 바꾼 스위치 값이 그대로다", async ({
+test("스위치 저장이 끝나기 전에 더하기 응답이 와도 바꾼 스위치 값이 그대로다 @both", async ({
   page,
 }) => {
   await fakeBriefing(page, { web: [CALENDAR], logins: [] });
@@ -475,7 +477,7 @@ test("이미 지운 웹 서비스를 지우면 안내 없이 그 줄만 목록�
   await expect(page.getByRole("switch", { name: "메일" })).toBeVisible();
 });
 
-test("더하기 응답이 스위치 저장보다 늦게 와도 저장을 마친 스위치 값이 되돌아가지 않는다", async ({
+test("더하기 응답이 스위치 저장보다 늦게 와도 저장을 마친 스위치 값이 되돌아가지 않는다 @both", async ({
   page,
 }) => {
   await fakeBriefing(page, { web: [CALENDAR], logins: [] });

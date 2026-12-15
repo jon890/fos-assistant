@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -317,8 +318,8 @@ class McpFileSpacePutToolTest {
         ObjectNode unknown = json.createObjectNode().put("path", "a.csv").put("conversation_id", UUID.randomUUID().toString());
         ObjectNode blank = json.createObjectNode().put("path", " ");
 
-        assertThat(call(unknown).path("error").path("code").asInt()).isEqualTo(-32602);
-        assertThat(call(blank).path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(call(unknown))).isTrue();
+        assertThat(McpInvalidParams.is(call(blank))).isTrue();
     }
 
 

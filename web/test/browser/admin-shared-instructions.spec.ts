@@ -206,7 +206,7 @@ async function stub(
   return { writes, state };
 }
 
-test("비서 설정 아래 공통 지침 줄이 있고 목록은 절마다 한 줄, 고친 절은 고침과 고친 사람을 보인다", async ({
+test("비서 설정 아래 공통 지침 줄이 있고 목록은 절마다 한 줄, 고친 절은 고침과 고친 사람을 보인다 @both", async ({
   page,
 }, testInfo) => {
   await stub(page);

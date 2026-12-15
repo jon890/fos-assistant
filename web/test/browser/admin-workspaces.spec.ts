@@ -42,7 +42,7 @@ function usageTable(page: Page) {
   return page.getByRole("table", { name: "실행 공간별 용량" });
 }
 
-test("관리자 메뉴의 파일 공간은 주인, 용량, 항목 수와 일부만 셌는지를 보이고 파일 이름은 보이지 않는다", async ({
+test("관리자 메뉴의 파일 공간은 주인, 용량, 항목 수와 일부만 셌는지를 보이고 파일 이름은 보이지 않는다 @both", async ({
   page,
 }, testInfo) => {
   await fakeUsage(page, {
