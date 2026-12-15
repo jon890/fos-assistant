@@ -150,11 +150,8 @@ function useCardHeadsInView(enabled: boolean, watch: string) {
 function useSettled(on: boolean): boolean {
   const [settled, setSettled] = useState(false);
   useEffect(() => {
-    if (!on) {
-      setSettled(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setSettled(true), SETTLE_MS);
+    // 풀릴 때는 다음 작업 차례에 되돌린다. 화면은 `on` 이 거짓이면 이미 숨는다.
+    const timer = window.setTimeout(() => setSettled(on), on ? SETTLE_MS : 0);
     return () => window.clearTimeout(timer);
   }, [on]);
   return on && settled;
