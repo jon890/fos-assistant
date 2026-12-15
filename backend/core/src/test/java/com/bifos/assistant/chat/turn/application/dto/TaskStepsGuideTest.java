@@ -18,6 +18,14 @@ class TaskStepsGuideTest {
 
 
     @Test
+    @DisplayName("비서 제안으로 시작한 글은 머리 글과 근거 한 줄로 알아보고, 그 근거를 출처로 다시 읽으며 되묻지 않는다")
+    void guideReadsSuggestionHead() {
+        assertThat(TaskStepsGuide.SUGGESTION_HEAD).isEqualTo("비서의 제안");
+        assertThat(TaskStepsGuide.GUIDE).contains("「" + TaskStepsGuide.SUGGESTION_HEAD + "」 줄과 근거 한 줄로 시작하면", "근거를 출처로 다시 읽어");
+    }
+
+
+    @Test
     @DisplayName("안내는 지시 뒤에 빈 줄을 두고 붙고, 지시가 비었으면 안내만 남는다")
     void appendsAfterInstructions() {
         assertThat(TaskStepsGuide.appendTo("공통")).isEqualTo("공통\n\n" + TaskStepsGuide.GUIDE);
