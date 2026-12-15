@@ -267,7 +267,9 @@ public class LoginJudging {
                 case CREDENTIALS, WRONG -> credentials(entry, judgment, result, formState);
                 case CODE -> code(entry, tab, result, formState);
                 case QUESTION -> question(entry, result, formState);
-                case CAPTCHA -> captcha(entry, tab, result, step(entry, formState, LoginStep.CAPTCHA, List.of("captcha"), null, null), formState);
+                // 그림 보안문자는 판단이 옮긴 물음 한 줄을 카드 머리에 보인다. 글자 그림인지 그림에 대한 질문인지는 그 글이 알린다
+                case CAPTCHA -> captcha(entry, tab, result, step(entry, formState, LoginStep.CAPTCHA, List.of("captcha"), null, null)
+                    .withSite(siteMessage(entry, result, result.judgment().message()), entry.savedAs), formState);
                 case CONSENT -> consent(entry, tab, result, formState);
                 case ACCOUNT -> account(entry, tab, result, formState);
                 case REJECTED -> rejected(entry, result, formState);

@@ -575,6 +575,23 @@ class LoginJudgingTest {
 
 
     @Test
+    @DisplayName("그림에 대한 질문형 보안문자는 판단이 옮긴 물음 한 줄을 카드의 사이트 문구로 보인다")
+    void captchaCardCarriesAskedLine() {
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(captchaScreen()));
+        when(elements.capture(eq(7L), eq("T1"), eq(5.0), argThat(element -> element.n() == 1))).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+        String answer = "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 1, \"field\": 2, \"refresh\": null},"
+            + " \"message\": \"영수증에서 가장 비싼 물건의 개당 가격을 넣어 주세요\"}";
+
+        LoginCardState card = judging(elements, answer).card(entry(true), "T1", form(), true);
+
+        assertThat(card.step()).isEqualTo(LoginStep.CAPTCHA);
+        assertThat(card.siteMessage()).isEqualTo("영수증에서 가장 비싼 물건의 개당 가격을 넣어 주세요");
+        assertThat(card.captcha().image()).isEqualTo("data:image/png;base64,AAAA");
+    }
+
+
+    @Test
     @DisplayName("그림을 자르지 못하거나(화면 절반 이상) 멈춘 탭의 그림이면 그림 글자 카드 대신 큰 화면 단추 카드다")
     void captchaWithoutPictureIsUnknown() {
         String answer = "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 1, \"field\": 2}}";
