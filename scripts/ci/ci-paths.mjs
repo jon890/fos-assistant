@@ -54,10 +54,7 @@ export const RULES = [
   [/^(LICENSE|\.gitignore)$/, NONE],
   [/^(backend|web|hermes)\/docs\//, NONE],
   // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 unit 에 있다.
-  [
-    /^\.github\/workflows\/(claude-code-review|claude-architecture-audit|pr-size)\.yml$/,
-    NONE,
-  ],
+  [/^\.github\/workflows\/(claude-architecture-audit|pr-size)\.yml$/, NONE],
   [/^\.github\/workflows\/[^/]+\.txt$/, NONE],
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
