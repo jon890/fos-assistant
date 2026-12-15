@@ -282,6 +282,14 @@ class LoginJudgingTest {
     }
 
 
+    /** 제출한 뒤 아이디를 쥔 진행 기록이다. */
+    private static LoginEntry heldEntry() {
+        LoginEntry entry = entry(true);
+        entry.heldUsername = "jon890".getBytes(StandardCharsets.UTF_8);
+        return entry;
+    }
+
+
     private static LoginCardState form() {
         return new LoginCardState("example.com", "example.com", LoginStep.CREDENTIALS, List.of(), null, "T1");
     }
@@ -516,6 +524,33 @@ class LoginJudgingTest {
 
         assertThat(card.step()).isEqualTo(LoginStep.CAPTCHA);
         assertThat(card.captcha().prompt()).isEqualTo("영수증의 총 금액은?");
+    }
+
+
+    @Test
+    @DisplayName("제출 뒤 그림 글자와 보안 질문의 질문 글이 넣은 아이디를 되풀이하면 질문 글을 카드에 내지 않고, 긴 질문 글은 200자에서 자른다")
+    void screenQuestionDropsHeldValueAndIsCut() {
+        String echoed = "jon890 님, 영수증의 총 금액을 입력하세요";
+        String longPrompt = "질".repeat(300);
+        LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/captcha", "보안 확인", 5,
+            List.of(new LoginScreenDigest.Text(0, echoed), new LoginScreenDigest.Text(1, longPrompt)),
+            List.of(new LoginScreenDigest.Element(2, "input", "text", "", "정답"), new LoginScreenDigest.Element(100_000, "img", "", "", "captcha.png")),
+            List.of());
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
+        when(elements.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+        LoginCardState echoedCard = judging(elements, "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 100000, \"field\": 2, \"prompt\": 0}}")
+            .card(heldEntry(), "T1", form(), true);
+        LoginCardState longCard = judging(elements, "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 100000, \"field\": 2, \"prompt\": 1}}")
+            .card(heldEntry(), "T1", form(), true);
+        LoginCardState questionCard = judging(elements, "{\"login\": true, \"stage\": \"question\", \"question\": 0, \"answer\": 2}")
+            .card(heldEntry(), "T1", form(), true);
+
+        assertThat(echoedCard.step()).isEqualTo(LoginStep.CAPTCHA);
+        assertThat(echoedCard.captcha().prompt()).isNull();
+        assertThat(longCard.captcha().prompt()).hasSize(LoginScreenDigest.MAX_SCREEN_QUESTION);
+        assertThat(questionCard.step()).as("질문 글을 낼 수 없는 보안 질문은 카드로 할 수 없다").isEqualTo(LoginStep.UNKNOWN);
+        assertThat(questionCard.question()).isNull();
     }
 
 

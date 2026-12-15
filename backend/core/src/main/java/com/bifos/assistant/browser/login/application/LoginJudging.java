@@ -490,11 +490,20 @@ public class LoginJudging {
     }
 
 
+    /**
+     * 카드에 보일 화면 질문 글이다(보안 질문, 그림 글자의 질문). 쥔 값으로 가린 요약의 글에서 꺼내고, 넣은 값이 든 글이면 빈 값이며 200자에서 자른다. 제출 뒤
+     * 사이트가 아이디를 되풀이한 질문 글이 카드 응답으로 나가지 않게 하려는 것이다(설계 「사이트 문구에서 넣은 값을 뺀다」).
+     */
+    private static Optional<String> screenQuestion(LoginEntry entry, JudgeSlot.Result result, Integer n) {
+        return result.masked().text(n)
+            .flatMap(text -> LoginScreenDigest.shownText(text.text(), held(entry), LoginScreenDigest.MAX_SCREEN_QUESTION));
+    }
+
+
     /** 보안 질문의 카드다. 질문 글과 답 칸이 없으면 카드로 할 수 없는 화면이다. */
     private LoginCardState question(LoginEntry entry, JudgeSlot.Result result, LoginCardState formState) {
         LoginJudgment judgment = result.judgment();
-        Optional<String> asked = result.digest().texts().stream().filter(text -> judgment.question() != null && text.n() == judgment.question())
-            .map(LoginScreenDigest.Text::text).findFirst();
+        Optional<String> asked = screenQuestion(entry, result, judgment.question());
         if (asked.isEmpty() || judgment.answer() == null) {
             return unknown(entry, formState);
         }
@@ -520,9 +529,8 @@ public class LoginJudging {
             refresh = entry.elementId("captcha-refresh", tab, digest.timeOrigin(), other.get().n(), other.get().label());
             entry.actions.put(refresh, new LoginEntry.Pick(other.get(), digest.docOf(other.get()).orElseThrow(), false));
         }
-        // 무엇을 넣으라는 질문 글은 판단이 고른 번호의 화면 글을 그대로 옮긴다. 모델은 그림을 보지 않고 답을 넣지 않는다(설계 DECISION52)
-        String prompt = digest.texts().stream().filter(text -> picked.prompt() != null && text.n() == picked.prompt())
-            .map(LoginScreenDigest.Text::text).findFirst().orElse(null);
+        // 무엇을 넣으라는 질문 글은 판단이 고른 번호의 화면 글을 옮긴다. 모델은 그림을 보지 않고 답을 넣지 않는다(설계 DECISION52)
+        String prompt = screenQuestion(entry, result, picked.prompt()).orElse(null);
         return state.withSteps(List.of(), null, new LoginCardState.Captcha(image.get(), refresh, prompt));
     }
 
