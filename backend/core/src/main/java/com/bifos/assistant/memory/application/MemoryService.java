@@ -61,6 +61,7 @@ public class MemoryService {
     private final MemoryRevisionWriter revisionWriter;
     private final MemoryRelevanceSearch relevanceSearch;
     private final MemoryMerges merges;
+    private final MemoryCaptureLimit limit;
     private final MemoryExecutionReads executionReads;
     private final DecisionFeedbackRecorder feedback;
     private final Clock clock;
@@ -99,7 +100,10 @@ public class MemoryService {
     }
 
 
-    /** 문서를 바로 승인하고 검색 대상으로 둔다(ADR-057). */
+    /**
+     * 문서를 바로 승인하고 검색 대상으로 둔다(ADR-057). key 는 사용자 안에서 하나라 다른 collection 에 같은 key 의 쓰는 중 주제 문서가 있어도 거절한다. 검사와 저장을
+     * 도구 쓰기와 같은 사용자 잠금 안에서 해 동시에 다른 collection 에 같은 key 가 생기지 않게 한다({@code docs/features/memory/memory-topic-thread/design.md}).
+     */
     @Transactional
     public Memory createDocument(CurrentUser user, String collection, String documentKey, String title, String content) {
         if (documentKey == null || !DOCUMENT_KEY.matcher(documentKey).matches() || MemoryTopics.reservedKey(documentKey)) {
@@ -108,9 +112,15 @@ public class MemoryService {
         if (collectionsFor(user).stream().noneMatch(candidate -> candidate.key().equals(collection))) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a collection is not available");
         }
+        limit.lockWrites(user);
         if (memories.findByScopeAndOwnerUserIdAndCollectionAndDocumentKey(
             MemoryScope.USER, user.id(), collection, documentKey)
             .isPresent()) {
+            throw documentExists();
+        }
+        boolean takenElsewhere = memories.findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope.USER, user.id(), documentKey).stream()
+            .anyMatch(found -> !collection.equals(found.collection()) && MemoryTopics.personal(found) && found.retrieval() != MemoryRetrieval.ARCHIVE);
+        if (takenElsewhere && MemoryTopics.topicCollection(collection)) {
             throw documentExists();
         }
         try {
