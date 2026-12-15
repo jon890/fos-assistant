@@ -17,6 +17,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.boot.task.ThreadPoolTaskSchedulerBuilder;
@@ -66,6 +67,13 @@ public class IntegrationTestDoubles {
      * 저장소를 늦게 만드는 모드(bootstrap-mode=lazy)에서 Boot 는 EntityManagerFactory 를 배경 실행기로 띄운다. 검사 컨텍스트에서는
      * 그 배경 작업이 끝나지 않아 기동이 멈췄으므로(2026-12-15 측정) 실행기를 떼어 같은 스레드에서 띄운다.
      */
+    /** 검사 인스턴스가 받는 저장소는 지연 프록시가 아니라 실제 빈(spy 포함)이다. 까닭은 {@link EagerTestInjection} 이 갖는다. */
+    @Bean
+    static BeanFactoryPostProcessor eagerTestInjection() {
+        return EagerTestInjection.install();
+    }
+
+
     @Bean
     static BeanPostProcessor synchronousEntityManagerFactory() {
         return new BeanPostProcessor() {
