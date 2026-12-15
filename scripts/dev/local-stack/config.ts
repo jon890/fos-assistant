@@ -1,9 +1,11 @@
 // 로컬 실제 검증 스택의 이름, 포트, 자리, 사용자 파일 검사다. 실행하는 쪽은 scripts/dev/local-stack.ts 다.
 // 여기 적은 이름과 포트는 이 맥에서만 쓰는 로컬 값이고 운영 값과 관계없다. 컨테이너 구성은 compose.yml 이 갖는다.
 import {
+  linkSync,
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -100,7 +102,9 @@ export function slotValues(name: string, index: number): Slot {
 
 /**
  * 슬롯 이름의 번호를 찾고, 없으면 비어 있는 가장 작은 번호를 잡는다. 번호 표는 `.claims/<번호>` 파일 하나가 한 칸이고
- * 내용이 슬롯 이름이다. 파일을 배타 생성(wx)으로 만들어 두 worker 가 같은 번호를 동시에 잡지 못한다.
+ * 내용이 슬롯 이름이다. 칸을 hard link 로 만들어(이미 있으면 실패한다) 두 worker 가 같은 번호를 동시에 잡지 못한다.
+ * 같은 이름을 두 프로세스가 동시에 잡으면 서로 다른 번호를 하나씩 만들 수 있다. 그래서 잡은 뒤 다시 읽어 그 이름의
+ * 가장 작은 번호를 쓰고 자기가 만든 큰 번호는 지운다. 둘 다 쓴 뒤에 읽으므로 둘 다 같은 번호에 닿는다.
  */
 export function claimSlotIndex(
   name: string,
@@ -108,20 +112,42 @@ export function claimSlotIndex(
 ): number {
   const claims = join(root, ".claims");
   mkdirSync(claims, { recursive: true });
-  for (const entry of readdirSync(claims))
-    if (readFileSync(join(claims, entry), "utf-8").trim() === name)
-      return Number(entry);
+  const existing = claimedIndexes(claims, name);
+  if (existing.length > 0) return existing[0];
   for (let index = 1; index <= MAX_SLOTS; index++) {
+    // 내용을 다 쓴 임시 파일을 그 번호 이름으로 hard link 한다. 다른 프로세스가 내용이 빈 칸을 읽는 틈이 없다
+    const draft = join(claims, `.draft-${process.pid}-${index}`);
+    writeFileSync(draft, name);
     try {
-      writeFileSync(join(claims, String(index)), name, { flag: "wx" });
-      return index;
+      linkSync(draft, join(claims, String(index)));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      continue;
+    } finally {
+      rmSync(draft, { force: true });
     }
+    const lowest = claimedIndexes(claims, name)[0];
+    if (lowest !== index) rmSync(join(claims, String(index)), { force: true });
+    return lowest;
   }
   throw new Error(
     `슬롯 ${MAX_SLOTS}개가 모두 쓰이고 있다. 안 쓰는 슬롯을 local-stack.ts --slot <이름> remove 로 지운다`,
   );
+}
+
+/** 그 이름이 잡은 번호를 작은 것부터 돌려준다. 읽는 사이 지워진 칸은 건너뛴다. */
+function claimedIndexes(claims: string, name: string): number[] {
+  const found: number[] = [];
+  for (const entry of readdirSync(claims)) {
+    let owner: string;
+    try {
+      owner = readFileSync(join(claims, entry), "utf-8").trim();
+    } catch {
+      continue;
+    }
+    if (owner === name && /^\d+$/.test(entry)) found.push(Number(entry));
+  }
+  return found.sort((a, b) => a - b);
 }
 
 /** 슬롯 이름을 슬롯 값으로 바꾼다. 이름이 없거나 default 면 기본 슬롯이다. */

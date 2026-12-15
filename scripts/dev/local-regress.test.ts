@@ -609,3 +609,44 @@ test("Hermes 기록으로 평가 profile 의 MCP 연결이 끊겼는지와 다�
   assert.equal(mcpState([failed, reconciled].join("\n")), "connected");
   assert.equal(mcpState([reconciled, failed].join("\n")), "down");
 });
+
+test("같은 슬롯 이름을 여러 프로세스가 동시에 잡아도 모두 같은 번호를 받고 그 이름의 칸은 하나만 남는다", async () => {
+  const { spawn } = await import("node:child_process");
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const config = new URL("./local-stack/config.ts", import.meta.url).href;
+  for (let round = 0; round < 5; round++) {
+    const root = mkdtempSync(join(tmpdir(), "slots-race-"));
+    const script = `const { claimSlotIndex } = await import(${JSON.stringify(config)}); console.log(claimSlotIndex("same", ${JSON.stringify(root)}));`;
+    const results = await Promise.all(
+      Array.from(
+        { length: 6 },
+        () =>
+          new Promise<string>((done, fail) => {
+            const child = spawn(process.execPath, [
+              "--input-type=module",
+              "-e",
+              script,
+            ]);
+            let out = "";
+            child.stdout.on("data", (chunk) => (out += chunk));
+            child.on("error", fail);
+            child.on("close", (code) =>
+              code === 0
+                ? done(out.trim())
+                : fail(new Error(`종료 코드 ${code}`)),
+            );
+          }),
+      ),
+    );
+    assert.equal(
+      new Set(results).size,
+      1,
+      `같은 이름에 서로 다른 번호: ${results.join(", ")}`,
+    );
+    const claims = join(root, ".claims");
+    const owned = readdirSync(claims).filter(
+      (entry) => readFileSync(join(claims, entry), "utf-8") === "same",
+    );
+    assert.deepEqual(owned, [results[0]]);
+  }
+});
