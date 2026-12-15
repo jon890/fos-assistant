@@ -99,7 +99,7 @@ public class EventToolGuard {
      * @param sessionId 서명을 확인한, 도구를 부른 session
      * @param hermesTool 서명을 확인한 도구의 등록 이름
      * @param toolCallId 서명을 확인한 도구 호출 번호. 셸 줄의 키가 된다
-     * @param args 서명을 확인한 셸 인자. 옛 fos-ctx 질의와 셸 밖 도구는 null 이다
+     * @param args 서명을 확인한 셸 인자. 셸 밖 도구의 v1 질의는 null 이다
      */
     public ToolGuardAnswer decide(
         String profileName, String rootSessionId, String sessionId, String hermesTool, String toolCallId, ShellArgs args) {
@@ -185,6 +185,11 @@ public class EventToolGuard {
         ToolGuardAnswer answer = judge(call.profileName(), execution, call.hermesTool(), via);
         if (!answer.allowed() || !RunWorkLogs.recorded(call.hermesTool())) {
             return answer;
+        }
+        if (call.args() == null) {
+            // 셸 계열 호출은 인자를 함께 보내는 v2 질의만 받는다. 인자가 없으면 작업 기록의 원문을 남길 수 없다
+            log.warn("셸 인자가 없는 질의라 막았다 profile={}", call.profileName());
+            return ToolGuardAnswer.block(WORK_LOG_MESSAGE.text());
         }
         try {
             shellLogs.record(execution, call.profileName(), call.rootSessionId(), call.sessionId(), call.toolCallId(), call.args());

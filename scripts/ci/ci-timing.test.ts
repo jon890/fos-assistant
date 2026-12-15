@@ -36,7 +36,7 @@ const run: Run = {
     job("backend-unit", 2, 4, 12),
     job("browser-mobile-shard-1", 2, 3, 10),
     job("e2e-tests", 2, 2, 2, { conclusion: "skipped" }),
-    job("required", 12, 14, 15),
+    job("backend", 12, 14, 15),
   ],
 };
 
@@ -51,10 +51,10 @@ test("실행마다 벽시계, job 합, 최대 대기, 판정 꼬리를 센다. �
 
 test("브라우저 shard 는 하나로 묶고 동시에 돈 job 최댓값을 낸다", () => {
   assert.deepEqual([...byJob([run]).keys()].sort(), [
+    "backend",
     "backend-unit",
     "browser-shard",
     "public-safe",
-    "required",
   ]);
   assert.equal(peakConcurrency([run]), 2);
   assert.equal(median([3, 1, 2]), 2);

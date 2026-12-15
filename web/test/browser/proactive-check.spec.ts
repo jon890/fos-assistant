@@ -228,7 +228,12 @@ for (const outage of ["busy", "unavailable", "timeout"] as const) {
   test(`Hermes ${outage} 장애 중에도 켜진 매일 깨우기를 읽고 끌 수 있다`, async ({
     page,
     hermes,
-  }) => {
+  }, testInfo) => {
+    // 실제 시간 초과를 기다리는 timeout 은 화면 폭과 무관해 데스크톱에서만 돈다. 모바일은 busy, unavailable 로 같은 화면을 본다.
+    test.skip(
+      outage === "timeout" && testInfo.project.name === "mobile",
+      "timeout 장애는 데스크톱에서만 확인한다",
+    );
     test.setTimeout(90_000);
     try {
       await prepare(page);
