@@ -86,6 +86,7 @@ node scripts/dev/local-regress.ts                         # 사람 없이 도는
 node scripts/dev/local-regress.ts --scenario chat-today-date --repeat 1
 node scripts/dev/local-regress.ts --changed               # origin/main 대비 바꾼 파일에 걸린 시나리오만. PR 열기 전에 돌린다
 node scripts/dev/local-regress.ts --with-human            # 사람 단계가 있는 시나리오도 돈다. 사람 단계 앞에서 멈춘다
+node scripts/dev/local-regress.ts --reset-db --scenario fresh-profile-tools   # 반복마다 reset-db 로 비우고 새 profile 로 곧바로 돈다
 node scripts/dev/local-regress.ts --provider openai-codex --model <모델 id>   # 모델을 고정한다
 node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 없이 도는 시나리오 전체를 돌린다(launchd)
 ```
@@ -94,7 +95,7 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 결과는 `~/.local/share/fos-assistant/regress/<시각>/` 에 `result.json` 과 `report.md` 로 남는다. 칸마다 가장 최근 결과와 비교해 새로 실패한 칸을 맨 위에 보이고, 칸마다 모델, 모델 호출 수, 도구 호출 수, 입력과 출력 토큰, 걸린 시간을 적는다. 답 본문과 토큰은 남기지 않는다.
 밤 실행에서 새 실패가 나오거나 실행 자체가 돌지 못하면(스택이 꺼짐, `up` 실패) 원래 checkout 의 `.orch/local-regress/` 에 알림 파일을 쓴다.
 밤 실행 예약은 원래 checkout 에서만 한다. 워크트리에서 예약하면 그 워크트리를 지운 뒤 예약이 멈추므로 거절한다. 예약 파일에는 지금 셸에서 찾은 node, docker, java, git 의 PATH 를 넣는다.
-평가 사용자의 profile 을 새로 만든 실행(첫 실행이나 `reset-db` 뒤)은 Hermes 가 그 profile 의 MCP 연결을 다시 맞출 때까지(실측 1~2분) 기다린 뒤 돈다. 새 profile 은 Control Plane MCP 키가 들어가기 전에 Hermes 가 plugin 을 다시 읽어 MCP 연결이 빠진 채 남고, 그 사이에 돌면 첫 칸이 도구 없이 끝난다.
+평가 사용자의 profile 을 새로 만든 실행(첫 실행이나 `reset-db` 뒤)도 기다리지 않고 곧바로 돈다. Control Plane 이 MCP 토큰을 profile 만들기 요청에 함께 보내 만들기 안에서 MCP 가 붙는다. 그 순서는 `fresh-profile-tools` 시나리오가 지킨다.
 고른 시나리오가 없으면 종료 코드 2 로 끝나고, 돌았는데 판정한 문항이 하나도 없는 시나리오는 실패 칸으로 남긴다.
 
 ### 시나리오 파일
@@ -107,6 +108,7 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 | `repeat` | 반복 횟수. 없으면 3. LLM 판단이 드는 칸은 3 이상이다 |
 | `intervalMinutes` | 반복 사이에 기다리는 분. 실제 사이트를 거듭 열어 계정이 잠기지 않게 한다. 로그인 칸은 1시간에 3번 안에 들게 둔다 |
 | `human` | 사람 단계가 있으면 참. `--with-human` 일 때만 돈다 |
+| `freshProfile` | 참이면 반복마다 `reset-db` 로 DB 와 Control Plane 이 만든 profile 을 비우고, 평가 사용자와 profile 을 새로 만든 직후 돈다. 로컬 데이터를 지우므로 `--reset-db` 일 때만 돈다 |
 | `humanSteps` | 사람이 할 단계(로그인 값 입력, 2차 인증, 결제 비밀번호). 실행기가 반복마다 이 목록을 보이고 멈춰 기다린다 |
 | `paths` | `--changed` 가 이 시나리오를 고르는 경로 앞머리 |
 | `bundle` | 품질 묶음 형식 그대로의 묶음. id 는 `local-` 로 시작한다. `up` 이 운영 묶음과 함께 Control Plane 에 넣는다 |

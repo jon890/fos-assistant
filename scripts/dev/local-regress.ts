@@ -24,7 +24,6 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { DATA_ROOT } from "./local-stack/config.ts";
 import {
   BASE_URL,
   LocalApiError,
@@ -44,7 +43,6 @@ const RUN_WAIT_MS = 60 * 60_000;
 export const DEFAULT_REPEAT = 3;
 const PLIST_LABEL = "com.fos-assistant.local-regress";
 const EVALUATION_PROFILE = "local-evaluation";
-const FRESH_PROFILE_WAIT_MS = 4 * 60_000;
 
 class RegressError extends Error {}
 
@@ -60,6 +58,8 @@ export type Scenario = {
   paths: string[];
   bundleId: string | null;
   disabled: string | null;
+  /** 반복마다 `reset-db` 로 비운 뒤 평가 사용자와 profile 을 새로 만들고 곧바로 돈다. 로컬 데이터를 지우므로 `--reset-db` 일 때만 돈다 */
+  freshProfile: boolean;
 };
 
 export function parseScenario(name: string, text: string): Scenario {
@@ -95,6 +95,7 @@ export function parseScenario(name: string, text: string): Scenario {
     paths: Array.isArray(raw.paths) ? raw.paths.map(String) : [],
     bundleId,
     disabled,
+    freshProfile: raw.freshProfile === true,
   };
 }
 
@@ -341,15 +342,13 @@ async function runEval(
   return view;
 }
 
-/** 평가 전용 사용자를 준비한다. 이미 있으면 그대로 쓴다. */
+/**
+ * 평가 전용 사용자를 준비한다. 이미 있으면 그대로 쓴다.
+ *
+ * 새 profile 을 만든 직후에도 기다리지 않는다. Control Plane 이 MCP 토큰을 profile 만들기 요청에 함께 보내 만들기 안에서 MCP 가 붙는다
+ * (hermes/docs/contract/profile-provisioning.md 의 "MCP 토큰은 틀보다 먼저 넣는다"). 그 순서가 깨지면 `fresh-profile-tools` 시나리오가 잡는다.
+ */
 async function ensureEvaluationUser(token: string): Promise<void> {
-  const profileDir = join(
-    DATA_ROOT,
-    "hermes-home/profiles",
-    EVALUATION_PROFILE,
-  );
-  const fresh = !existsSync(profileDir);
-  const createdAt = Math.floor(Date.now() / 1000);
   const response = await call(token, "POST", "/admin/quality/evaluation-user", {
     hermesProfile: EVALUATION_PROFILE,
   });
@@ -357,33 +356,26 @@ async function ensureEvaluationUser(token: string): Promise<void> {
     throw new RegressError(
       `평가 사용자를 준비하지 못했다: HTTP ${response.status}`,
     );
-  if (!fresh) return;
-  await waitForMcpReconcile(createdAt);
 }
 
-/**
- * 새 profile 은 Control Plane MCP 키가 들어가기 전에 Hermes 가 plugin 을 다시 읽어 MCP 연결이 실패한 채 남는다.
- * Hermes 의 주기적인 profile 맞추기가 다시 붙인다(2026-12-15 실측 1~2분). 그 전에 돌면 첫 칸이 도구 없이 끝나므로
- * Hermes 기록에 그 profile 의 맞추기 줄이 나올 때까지 기다린다. 상한을 넘기면 경고만 하고 돈다.
- */
-async function waitForMcpReconcile(since: number): Promise<void> {
-  console.error(
-    "[local-regress] 평가 profile 을 새로 만들었다. Hermes 가 MCP 연결을 다시 맞출 때까지 기다린다",
+/** DB 와 Control Plane 이 만든 profile 을 비우고 다시 띄운다. 끝나면 Control Plane 이 답할 때까지 기다린다. */
+async function resetStack(): Promise<void> {
+  const reset = spawnSync(
+    process.execPath,
+    [join(ROOT, "scripts/dev/local-stack.ts"), "reset-db"],
+    { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] },
   );
-  const marker = `MCP servers reconciled with config (${EVALUATION_PROFILE})`;
-  const deadline = Date.now() + FRESH_PROFILE_WAIT_MS;
+  if (reset.status !== 0)
+    throw new RegressError("local-stack reset-db 가 실패했다");
+  const deadline = Date.now() + 5 * 60_000;
   while (Date.now() < deadline) {
-    const logs = spawnSync(
-      "docker",
-      ["logs", "--since", String(since), "fos-local-hermes"],
-      { encoding: "utf-8" },
-    );
-    if (`${logs.stdout}${logs.stderr}`.includes(marker)) return;
+    const health = await fetch(`${BASE_URL}/actuator/health`, {
+      signal: AbortSignal.timeout(5_000),
+    }).catch(() => null);
+    if (health?.ok) return;
     await new Promise((done) => setTimeout(done, POLL_MS));
   }
-  console.error(
-    "[local-regress] 경고: MCP 맞추기를 확인하지 못했다. 첫 칸이 도구 없이 실패할 수 있다",
-  );
+  throw new RegressError("reset-db 뒤 Control Plane 이 답하지 않는다");
 }
 
 // ---------- 밤 실행 예약 ----------
@@ -481,7 +473,7 @@ function schedule(action: string | undefined): void {
 
 // ---------- 실행 ----------
 
-const USAGE = `사용법: node scripts/dev/local-regress.ts [--scenario <이름>]... [--changed [--base <브랜치>]] [--with-human] [--repeat <횟수>]
+const USAGE = `사용법: node scripts/dev/local-regress.ts [--scenario <이름>]... [--changed [--base <브랜치>]] [--with-human] [--reset-db] [--repeat <횟수>]
                                         [--provider <provider> --model <모델> | --tier <단계>] [--nightly]
        node scripts/dev/local-regress.ts schedule <install|remove>
 결과 자리: ${RESULT_ROOT}. 종료 코드: 0 모두 통과, 1 실패한 칸이 있다, 2 사용법이나 환경 오류`;
@@ -503,6 +495,7 @@ async function main(argv: string[]): Promise<number> {
       model: { type: "string" },
       tier: { type: "string" },
       nightly: { type: "boolean" },
+      "reset-db": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -557,6 +550,12 @@ async function main(argv: string[]): Promise<number> {
         scenario: scenario.name,
         reason: "사람 계정 칸이라 --with-human 일 때만 돈다",
       });
+    else if (scenario.freshProfile && !values["reset-db"])
+      record.skipped.push({
+        scenario: scenario.name,
+        reason:
+          "반복마다 로컬 DB 와 profile 을 비우므로 --reset-db 일 때만 돈다",
+      });
     else chosen.push(scenario);
   }
 
@@ -580,7 +579,7 @@ async function main(argv: string[]): Promise<number> {
     );
     if (up.status !== 0) throw new RegressError("local-stack up 이 실패했다");
   }
-  const token = adminToken();
+  let token = adminToken();
   await ensureEvaluationUser(token);
 
   const cells = new Map<string, Cell>();
@@ -608,6 +607,12 @@ async function main(argv: string[]): Promise<number> {
       }
       console.error(`[${scenario.name} ${round}/${repeat}] 도는 중`);
       try {
+        if (scenario.freshProfile) {
+          // 빈 DB 에서 평가 사용자와 그 profile 을 새로 만들고 기다리지 않고 곧바로 돈다. 새 사용자의 첫 대화와 같은 순서다
+          await resetStack();
+          token = adminToken();
+          await ensureEvaluationUser(token);
+        }
         addEval(
           cells,
           scenario.name,

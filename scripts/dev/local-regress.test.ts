@@ -220,6 +220,23 @@ test("시나리오 파일은 반복 기본값이 3이고 로컬 묶음 id 는 lo
   );
 });
 
+test("freshProfile 은 참일 때만 켜지고 없으면 꺼져 반복마다 DB 를 비우지 않는다", () => {
+  assert.equal(
+    parseScenario("f", JSON.stringify({ useBundle: "x", freshProfile: true }))
+      .freshProfile,
+    true,
+  );
+  assert.equal(
+    parseScenario("g", JSON.stringify({ useBundle: "x", freshProfile: "yes" }))
+      .freshProfile,
+    false,
+  );
+  assert.equal(
+    parseScenario("h", JSON.stringify({ useBundle: "x" })).freshProfile,
+    false,
+  );
+});
+
 test("저장소의 시나리오 파일을 모두 읽을 수 있다", () => {
   const scenarios = loadScenarios();
   assert.ok(scenarios.length > 0);
