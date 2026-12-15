@@ -334,7 +334,7 @@ test("모델과 effort 를 주지 않는 응답에는 칸 이름만 보인다", 
   await expect(list(page).getByTestId("model-tier-model")).toHaveCount(0);
 });
 
-test("폭 360px 에서 다섯 칸의 이름이 잘리지 않고 긴 모델 이름은 줄 안에서 줄인다", async ({
+test("폭 360px 에서 다섯 칸의 이름이 잘리지 않고 긴 모델 이름은 줄 안에서 줄인다 @both", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 780 });
@@ -453,7 +453,7 @@ test("방향키로 칸을 옮기면 옮긴 칸이 저장된다", async ({ page }
   await expect(trigger(page)).toHaveText("Instant");
 });
 
-test("칸을 저장하는 동안 보내기를 막는다", async ({ page }) => {
+test("칸을 저장하는 동안 보내기를 막는다 @both", async ({ page }) => {
   await serveTiers(page, namesOnly(FILLED_TIERS));
   const conversationId = await createConversation(page);
   let release!: () => void;
@@ -627,7 +627,7 @@ test("새 대화에서 칸을 먼저 고른 뒤 사진 업로드가 실패하면
   ).toHaveCount(0);
 });
 
-test("좁은 폭에서도 목록이 화면 안에 열리고 입력칸 폭이 남는다", async ({
+test("좁은 폭에서도 목록이 화면 안에 열리고 입력칸 폭이 남는다 @both", async ({
   page,
 }, testInfo) => {
   await serveTiers(page, FILLED_TIERS);

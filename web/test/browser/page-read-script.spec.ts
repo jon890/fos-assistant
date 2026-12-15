@@ -69,7 +69,7 @@ function command(ref: string, op: string, kind: string, label: string) {
   );
 }
 
-test("인증번호 칸은 사람만 할 요소이고, 이름에 결제가 든 링크는 결제 화면이 아니면 보통 링크이며, 편집기는 편집기 요소다", async ({
+test("인증번호 칸은 사람만 할 요소이고, 이름에 결제가 든 링크는 결제 화면이 아니면 보통 링크이며, 편집기는 편집기 요소다 @both", async ({
   page,
 }) => {
   await page.setContent(FORM);
@@ -90,7 +90,7 @@ test("인증번호 칸은 사람만 할 요소이고, 이름에 결제가 든 �
   );
 });
 
-test("숫자 한 글자 단추와 빈 단추가 한 덩어리에 10개 이상 모이면 키패드로 보고 사람만 할 요소로 읽고, 흩어진 숫자 단추는 그대로 둔다", async ({
+test("숫자 한 글자 단추와 빈 단추가 한 덩어리에 10개 이상 모이면 키패드로 보고 사람만 할 요소로 읽고, 흩어진 숫자 단추는 그대로 둔다 @both", async ({
   page,
 }) => {
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", ""]
@@ -109,7 +109,7 @@ test("숫자 한 글자 단추와 빈 단추가 한 덩어리에 10개 이상 �
   expect(rest.every((row) => row.human_only === undefined)).toBe(true);
 });
 
-test("요소가 상한을 넘어도 뒤쪽의 구매 준비 링크는 사람 몫이 아닌 위임 가능 요소로 남고, 일반 요소는 빠지며 명령은 앞쪽 요소를 그대로 누른다", async ({
+test("요소가 상한을 넘어도 뒤쪽의 구매 준비 링크는 사람 몫이 아닌 위임 가능 요소로 남고, 일반 요소는 빠지며 명령은 앞쪽 요소를 그대로 누른다 @both", async ({
   page,
 }) => {
   const menu = Array.from(
@@ -164,7 +164,7 @@ test("요소가 상한을 넘어도 뒤쪽의 구매 준비 링크는 사람 몫
   ).toEqual(["구매하기", "메뉴 3"]);
 });
 
-test("상한 뒤에 등록 단추가 많아도 결제 화면의 확정 단추 몫은 남고, 이름에 구매가 든 링크와 링크가 아닌 요소는 보지 않는다", async ({
+test("상한 뒤에 등록 단추가 많아도 결제 화면의 확정 단추 몫은 남고, 이름에 구매가 든 링크와 링크가 아닌 요소는 보지 않는다 @both", async ({
   page,
 }) => {
   const menu = Array.from(
@@ -191,7 +191,7 @@ test("상한 뒤에 등록 단추가 많아도 결제 화면의 확정 단추 �
   expect(rows.find((row) => row.label === "비밀번호")).toBeUndefined();
 });
 
-test("목록의 금융 호스트와 그 하위 도메인에서 확인 및 양식 제출은 사람에게 넘긴다", async ({
+test("목록의 금융 호스트와 그 하위 도메인에서 확인 및 양식 제출은 사람에게 넘긴다 @both", async ({
   page,
 }) => {
   const html =
@@ -249,7 +249,9 @@ test("목록의 금융 호스트와 그 하위 도메인에서 확인 및 양식
   }
 });
 
-test("결제 문구가 없는 제출 단추는 일반 쓰기 요소다", async ({ page }) => {
+test("결제 문구가 없는 제출 단추는 일반 쓰기 요소다 @both", async ({
+  page,
+}) => {
   await page.setContent(
     `<form><input name="q"><button>확인</button><button type="button">다른 날짜</button></form>`,
   );
@@ -261,7 +263,7 @@ test("결제 문구가 없는 제출 단추는 일반 쓰기 요소다", async (
   ).toBeUndefined();
 });
 
-test("탈퇴, 해지, 계정 설정, 매수, 매도 단추는 이름으로 사람 몫이 되지 않는다", async ({
+test("탈퇴, 해지, 계정 설정, 매수, 매도 단추는 이름으로 사람 몫이 되지 않는다 @both", async ({
   page,
 }) => {
   await page.setContent(
@@ -273,7 +275,7 @@ test("탈퇴, 해지, 계정 설정, 매수, 매도 단추는 이름으로 사�
   expect(rows.filter((row) => row.human_only)).toEqual([]);
 });
 
-test("웹 주소가 없는 빈 탭에서는 같은 이름의 단추라도 누르지 않는다", async ({
+test("웹 주소가 없는 빈 탭에서는 같은 이름의 단추라도 누르지 않는다 @both", async ({
   page,
 }) => {
   await page.goto("about:blank");
@@ -283,7 +285,7 @@ test("웹 주소가 없는 빈 탭에서는 같은 이름의 단추라도 누르
   ).toMatchObject({ ok: false });
 });
 
-test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 꺼진 단추는 건드리지 않으며, 이름에 결제가 든 보통 링크는 누른다", async ({
+test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 꺼진 단추는 건드리지 않으며, 이름에 결제가 든 보통 링크는 누른다 @both", async ({
   page,
 }) => {
   await page.setContent(FORM);
@@ -324,7 +326,7 @@ test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 �
   ).toEqual(["결제하기", "다음"]);
 });
 
-test("글자 넣기 명령은 그 칸에 초점을 옮기고, 넣은 글은 화면의 요소 목록을 바꾸지 않는다", async ({
+test("글자 넣기 명령은 그 칸에 초점을 옮기고, 넣은 글은 화면의 요소 목록을 바꾸지 않는다 @both", async ({
   page,
 }) => {
   await page.setContent(FORM);
@@ -341,7 +343,7 @@ test("글자 넣기 명령은 그 칸에 초점을 옮기고, 넣은 글은 화�
   expect(after.elements).toEqual(before.elements);
 });
 
-test("읽기 전용 칸에는 초점을 옮기지 않아 글자 넣기가 성공으로 세지 않는다", async ({
+test("읽기 전용 칸에는 초점을 옮기지 않아 글자 넣기가 성공으로 세지 않는다 @both", async ({
   page,
 }) => {
   await page.setContent(
@@ -359,7 +361,7 @@ test("읽기 전용 칸에는 초점을 옮기지 않아 글자 넣기가 성공
   ).toMatchObject({ ok: false });
 });
 
-test("인증번호·카드 칸에 값이 있으면 secret_filled 가 참이고 값은 돌려주지 않으며, 비밀번호 칸의 값은 보지 않는다", async ({
+test("인증번호·카드 칸에 값이 있으면 secret_filled 가 참이고 값은 돌려주지 않으며, 비밀번호 칸의 값은 보지 않는다 @both", async ({
   page,
 }) => {
   await page.setContent(
@@ -373,7 +375,7 @@ test("인증번호·카드 칸에 값이 있으면 secret_filled 가 참이고 �
   expect(JSON.stringify(value)).not.toContain("123456");
 });
 
-test("같은 출처의 끼워진 화면과 shadow DOM 안의 비밀 칸도 보고, 안을 볼 수 없는 끼워진 화면은 주소를 돌려준다", async ({
+test("같은 출처의 끼워진 화면과 shadow DOM 안의 비밀 칸도 보고, 안을 볼 수 없는 끼워진 화면은 주소를 돌려준다 @both", async ({
   page,
 }) => {
   await page.setContent(
@@ -414,7 +416,7 @@ test("같은 출처의 끼워진 화면과 shadow DOM 안의 비밀 칸도 보�
   });
 });
 
-test("달·날짜 종류의 카드 유효기간 칸도 값이 있으면 secret_filled 가 참이다", async ({
+test("달·날짜 종류의 카드 유효기간 칸도 값이 있으면 secret_filled 가 참이다 @both", async ({
   page,
 }) => {
   await page.setContent(
@@ -425,7 +427,7 @@ test("달·날짜 종류의 카드 유효기간 칸도 값이 있으면 secret_f
   expect(await page.evaluate(read())).toMatchObject({ secret_filled: true });
 });
 
-test("상한에 이모지가 걸리면 그 앞에서 자르고, 짝 없는 서로게이트는 U+FFFD 로 바꾸며, 자른 이름으로도 그 요소를 누른다", async ({
+test("상한에 이모지가 걸리면 그 앞에서 자르고, 짝 없는 서로게이트는 U+FFFD 로 바꾸며, 자른 이름으로도 그 요소를 누른다 @both", async ({
   page,
 }) => {
   await page.setContent(`<p id="body"></p><button id="go"></button>`);
@@ -455,7 +457,7 @@ test("상한에 이모지가 걸리면 그 앞에서 자르고, 짝 없는 서�
   ).toMatchObject({ ok: true });
 });
 
-test("움직이는 영역의 글이 바뀌어도 문서와 검색창은 같고, 새로 고치면 문서가 바뀐다", async ({
+test("움직이는 영역의 글이 바뀌어도 문서와 검색창은 같고, 새로 고치면 문서가 바뀐다 @both", async ({
   page,
 }) => {
   // 네이버 첫 화면처럼 뉴스·광고 링크가 수시로 바뀌는 화면이다(「PR3 화면 묶음 조작」 의 화면 지문)
@@ -500,7 +502,7 @@ type Judged = Row & {
   options_truncated?: boolean;
 };
 
-test("쓰기가 아닌 누르기는 다른 문서 링크와 펼치기 단추, summary 뿐이다", async ({
+test("쓰기가 아닌 누르기는 다른 문서 링크와 펼치기 단추, summary 뿐이다 @both", async ({
   page,
 }) => {
   // 판정은 요소의 성질로만 한다(profile-browser-sync 설계의 「두 번째 PR 쓰기 판정과 승인 없는 동작」)
@@ -527,7 +529,7 @@ test("쓰기가 아닌 누르기는 다른 문서 링크와 펼치기 단추, su
   expect(free).toEqual(["모든 프로젝트 보기", "더 보기", "접힌 글"]);
 });
 
-test("체크 칸과 스위치는 켜짐 상태를, 고르기 칸은 고른 이름과 선택지 이름을 돌려준다", async ({
+test("체크 칸과 스위치는 켜짐 상태를, 고르기 칸은 고른 이름과 선택지 이름을 돌려준다 @both", async ({
   page,
 }) => {
   await page.setContent(`
@@ -569,7 +571,9 @@ test("체크 칸과 스위치는 켜짐 상태를, 고르기 칸은 고른 이�
   expect(by("많은 칸").options_truncated).toBe(true);
 });
 
-test("펼치기 명령은 free_click 이 그대로일 때만 누른다", async ({ page }) => {
+test("펼치기 명령은 free_click 이 그대로일 때만 누른다 @both", async ({
+  page,
+}) => {
   await page.setContent(
     `<button type="button" id="more" aria-expanded="false">더 보기</button>`,
   );
@@ -605,7 +609,7 @@ test("펼치기 명령은 free_click 이 그대로일 때만 누른다", async (
   ).toBe(1);
 });
 
-test("읽으려고 누를 수 있는 요소에는 넓힌 누르기 종류가 붙고, 쓰기로 정한 요소에는 붙지 않는다", async ({
+test("읽으려고 누를 수 있는 요소에는 넓힌 누르기 종류가 붙고, 쓰기로 정한 요소에는 붙지 않는다 @both", async ({
   page,
 }) => {
   await page.setContent(`
@@ -641,7 +645,7 @@ test("읽으려고 누를 수 있는 요소에는 넓힌 누르기 종류가 붙
   });
 });
 
-test("금융 사이트와 결제 화면에서는 읽기만 하는 범위가 누를 수 있는 넓힌 누르기 종류를 붙이지 않는다", async ({
+test("금융 사이트와 결제 화면에서는 읽기만 하는 범위가 누를 수 있는 넓힌 누르기 종류를 붙이지 않는다 @both", async ({
   page,
 }) => {
   const kindsOf = async () =>
@@ -673,7 +677,7 @@ test("금융 사이트와 결제 화면에서는 읽기만 하는 범위가 누�
   expect(await kindsOf()).toEqual([]);
 });
 
-test("넓힌 누르기 명령은 넓힌 누르기 종류가 그대로인 요소만 누르고, 넓히지 않은 명령은 지금처럼 거절한다", async ({
+test("넓힌 누르기 명령은 넓힌 누르기 종류가 그대로인 요소만 누르고, 넓히지 않은 명령은 지금처럼 거절한다 @both", async ({
   page,
 }) => {
   await page.setContent(
@@ -719,7 +723,7 @@ test("넓힌 누르기 명령은 넓힌 누르기 종류가 그대로인 요소�
   ).toEqual(["next"]);
 });
 
-test("문단 나눔 명령은 Enter 로 보내는 편집기에서도 보내지 않고 문단을 나누며, 글이 비면 나누지 않는다", async ({
+test("문단 나눔 명령은 Enter 로 보내는 편집기에서도 보내지 않고 문단을 나누며, 글이 비면 나누지 않는다 @both", async ({
   page,
 }) => {
   // Enter 키를 받으면 글을 비우고 「보냄」 을 적는 메신저 모양의 편집기다
@@ -776,7 +780,7 @@ test("문단 나눔 명령은 Enter 로 보내는 편집기에서도 보내지 �
   });
 });
 
-test("고르기 명령은 이름이 같은 선택지 하나를 고르고 input, change 사건을 낸다", async ({
+test("고르기 명령은 이름이 같은 선택지 하나를 고르고 input, change 사건을 낸다 @both", async ({
   page,
 }) => {
   await page.setContent(
@@ -825,7 +829,7 @@ test("고르기 명령은 이름이 같은 선택지 하나를 고르고 input, 
   ).toEqual(["input", "change", "input", "change"]);
 });
 
-test("문단 나눔을 보내기로 다뤄 글을 비우는 편집기는 나눈 직후 알아채고 다음 조각을 넣지 않게 한다", async ({
+test("문단 나눔을 보내기로 다뤄 글을 비우는 편집기는 나눈 직후 알아채고 다음 조각을 넣지 않게 한다 @both", async ({
   page,
 }) => {
   // 문단 나눔 입력 사건을 보내기로 다뤄 글을 비우는 편집기다. execCommand 는 input 사건(insertParagraph)을 낸다

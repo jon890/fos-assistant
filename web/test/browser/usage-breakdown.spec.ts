@@ -58,7 +58,9 @@ function breakdown(page: Page, project: string) {
   );
 }
 
-test("묶는 기준을 바꾸면 표가 그 축으로 바뀐다", async ({ page }, testInfo) => {
+test("묶는 기준을 바꾸면 표가 그 축으로 바뀐다 @both", async ({
+  page,
+}, testInfo) => {
   await replaceExecutions(page, [
     {
       agentCode: "browser",
@@ -93,7 +95,7 @@ test("묶는 기준을 바꾸면 표가 그 축으로 바뀐다", async ({ page 
   await expect(rows.getByText("gpt-breakdown-small")).toBeVisible();
 });
 
-test("하위 에이전트가 있는 묶음은 건수를 따로 보인다", async ({
+test("하위 에이전트가 있는 묶음은 건수를 따로 보인다 @both", async ({
   page,
 }, testInfo) => {
   test.setTimeout(60_000);
@@ -185,7 +187,7 @@ test("지문이 둘이면 구간마다 실행당 평균을 보인다", async ({ 
   ).toBeVisible();
 });
 
-test("두 폭 모두에서 축별 표가 가로로 넘치지 않는다", async ({
+test("두 폭 모두에서 축별 표가 가로로 넘치지 않는다 @both", async ({
   page,
 }, testInfo) => {
   await replaceExecutions(page, [

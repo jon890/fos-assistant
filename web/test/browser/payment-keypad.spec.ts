@@ -84,7 +84,7 @@ function click(row: Row, allowHuman: boolean) {
   );
 }
 
-test("가짜 결제 화면의 섞인 숫자 키패드는 모두 사람만 할 비밀 요소로 읽힌다", async ({
+test("가짜 결제 화면의 섞인 숫자 키패드는 모두 사람만 할 비밀 요소로 읽힌다 @both", async ({
   page,
 }) => {
   await page.setContent(PAYMENT_SCREEN);
@@ -100,7 +100,7 @@ test("가짜 결제 화면의 섞인 숫자 키패드는 모두 사람만 할 �
   ).toBeUndefined();
 });
 
-test("누르기 명령이 허락 표시와 함께 와도 키패드 단추는 누르지 않아 화면이 센 키패드 클릭 수가 0이다", async ({
+test("누르기 명령이 허락 표시와 함께 와도 키패드 단추는 누르지 않아 화면이 센 키패드 클릭 수가 0이다 @both", async ({
   page,
 }) => {
   await page.setContent(PAYMENT_SCREEN);

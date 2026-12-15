@@ -17,7 +17,7 @@ const PROMPT_SECTIONS = [
   "주민등록번호",
 ];
 
-test("기억을 옮기는 안내를 펼치고 프롬프트 원문을 복사한다", async ({
+test("기억을 옮기는 안내를 펼치고 프롬프트 원문을 복사한다 @both", async ({
   context,
   page,
 }) => {

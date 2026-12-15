@@ -103,7 +103,7 @@ async function expectReadable(page: Page, texts: Locator[]) {
   await setTheme(page, "light");
 }
 
-test("사람 말풍선은 주색으로 오른쪽, 답 글은 흰 말풍선으로 왼쪽에 있고 표는 말풍선 밖 대화 폭이다", async ({
+test("사람 말풍선은 주색으로 오른쪽, 답 글은 흰 말풍선으로 왼쪽에 있고 표는 말풍선 밖 대화 폭이다 @both", async ({
   page,
 }, testInfo) => {
   const input = `말풍선 검사 ${testInfo.project.name} ${Date.now()}`;
@@ -155,7 +155,7 @@ test("사람 말풍선은 주색으로 오른쪽, 답 글은 흰 말풍선으로
   }
 });
 
-test("결과 카드가 든 답은 결론 문장만 말풍선이고 카드는 말풍선 아래 대화 폭이다", async ({
+test("결과 카드가 든 답은 결론 문장만 말풍선이고 카드는 말풍선 아래 대화 폭이다 @both", async ({
   page,
 }, testInfo) => {
   await openRoom(page, testInfo);
@@ -177,7 +177,7 @@ test("결과 카드가 든 답은 결론 문장만 말풍선이고 카드는 말
   expect(cardBox.y).toBeGreaterThan(bubbleBox.y + bubbleBox.height - 1);
 });
 
-test("답이 도는 동안 작업 과정은 청록 알약 한 줄이고 누르면 펼쳐지며 끝나면 접힌 상자 줄이다", async ({
+test("답이 도는 동안 작업 과정은 청록 알약 한 줄이고 누르면 펼쳐지며 끝나면 접힌 상자 줄이다 @both", async ({
   page,
   hermes,
 }, testInfo) => {
@@ -243,7 +243,7 @@ test("답이 도는 동안 작업 과정은 청록 알약 한 줄이고 누르�
   }
 });
 
-test("휴대폰 기본 대화 위 막대 가운데에 얼굴과 비서 이름이 있고 골라진 탭에만 알약이 있으며 입력창은 떠 있는 둥근 상자다", async ({
+test("휴대폰 기본 대화 위 막대 가운데에 얼굴과 비서 이름이 있고 골라진 탭에만 알약이 있으며 입력창은 떠 있는 둥근 상자다 @both", async ({
   page,
 }, testInfo) => {
   await openRoom(page, testInfo);
@@ -321,7 +321,7 @@ test("휴대폰 기본 대화 위 막대 가운데에 얼굴과 비서 이름이
   await expect(page.getByTestId("assistant-face")).toHaveCount(0);
 });
 
-test("사람 말풍선 안의 버전 넘기기는 주색 면 위 글자색이다", async ({
+test("사람 말풍선 안의 버전 넘기기는 주색 면 위 글자색이다 @both", async ({
   page,
 }, testInfo) => {
   const input = `버전 넘기기 검사 ${testInfo.project.name} ${Date.now()}`;

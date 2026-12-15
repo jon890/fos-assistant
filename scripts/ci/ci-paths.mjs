@@ -98,6 +98,11 @@ export const RULES = [
   ],
   // 웹 테스트는 주인 모듈 안에 있다. 단위 테스트는 web 검사만, 화면 테스트는 브라우저 검사만 입력으로 본다.
   [/^web\/test\/(?:node|unit)\//, ["web"]],
+  // web 의 Node 테스트가 직접 가져오는 브라우저 테스트 도우미다. 바뀌면 그 Node 테스트도 돌린다.
+  [
+    /^web\/test\/browser\/(?:shard-files|server-group|run|web-server)\.ts$/,
+    ["web", "browser"],
+  ],
   [/^web\/test\/(?:browser|screenshots)\//, ["browser"]],
   // 브라우저 검사가 Control Plane 을, E2E 가 Control Plane 과 web/src 를 띄운다.
   [/^backend\//, ["backend", "browser", "e2e", "quality"]],
