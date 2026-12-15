@@ -137,10 +137,13 @@ jobs:
         with:
           distribution: temurin
           java-version-file: .tool-versions
+      # Python을 띄우는 원고 검사는 core, 금융과 실행 보호 검사는 connector와 chat 묶음에 있다.
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        if: matrix.suite == 'unit' && matrix.module != 'app-rest'
         with:
           python-version-file: .tool-versions
       - name: 실제 plugin 왕복 시험의 Python 의존성
+        if: matrix.suite == 'unit' && matrix.module != 'app-rest'
         run: python -m pip install 'mcp==2.0.0' 'PyYAML==6.0.3'
       # gradle/actions v6 의 기본 캐시(cache-provider: enhanced)는 비공개 라이선스 컴포넌트라 쓰면 Gradle 이용 약관에 동의한다.
       # 사용자 결정(2026-12-01)으로 받아들였다. 다른 job 의 setup-gradle 도 같은 커밋을 쓴다.
@@ -157,11 +160,13 @@ jobs:
         with:
           bun-version-file: .tool-versions
       - name: 원고 snapshot 합성 fixture 준비
+        if: matrix.module == 'core'
         run: |
           bun install --cwd connectors/naver-blog --frozen-lockfile
           bun run --cwd connectors/naver-blog build
       # 금융 producer 왕복 검사가 tossinvest 테스트 원본을 생성하고 금융 SDK를 bundle한다.
       - name: 금융 producer 왕복 fixture 의존성
+        if: matrix.suite == 'unit'
         run: bun install --cwd connectors/tossinvest --frozen-lockfile
       # --continue: 한 job 이 여러 모듈의 test 를 돌 때(core admin) 앞 모듈이 실패해도 뒤 모듈을 돌려 실패를 한 번에 보인다.
       - name: 백엔드 테스트
