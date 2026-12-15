@@ -7,6 +7,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -34,9 +37,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -59,6 +64,8 @@ class LoginFillTest {
     private final FakeCdp cdp = new FakeCdp();
     private final LoginJudging judging = mock(LoginJudging.class);
     private final List<String> typed = new ArrayList<>();
+    private final Logger logger = (Logger)LoggerFactory.getLogger(LoginFill.class);
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
     private List<LoginScreenDigest.Element> elements = List.of();
     /** 단추를 눌렀을 때 바뀔 화면이다. null 이면 그대로다. */
     private List<LoginScreenDigest.Element> afterClick;
@@ -118,6 +125,20 @@ class LoginFillTest {
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
         cdp.pages.add(new CdpTarget("LOGIN1", "", LOGIN));
         cdp.onSend = this::answer;
+        logs.start();
+        logger.addAppender(logs);
+    }
+
+
+    @AfterEach
+    void tearDown() {
+        logger.detachAppender(logs);
+    }
+
+
+    /** 값을 넣지 않고 돌아간 까닭 로그 줄이다. */
+    private List<String> skipped() {
+        return logs.list.stream().map(ILoggingEvent::getFormattedMessage).filter(line -> line.startsWith("login fill skipped")).toList();
     }
 
 
@@ -743,5 +764,49 @@ class LoginFillTest {
 
         assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isFalse();
         assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단한 뒤 로그인 화면 주소가 바뀌어(쿼리만 달라도) 칸을 찾지 못하면 넣지 않고, 값과 주소 없이 url_changed 까닭을 WARN 한 줄로 남긴다")
+    void urlChangeIsLoggedWithoutValues() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        LoginEntry entry = shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}");
+        url = LOGIN + "?entryToken=fos-test-token";
+
+        Judged judged = fill.fill(entry, values()).orElseThrow();
+
+        assertThat(judged.submitted()).isFalse();
+        assertThat(typed).isEmpty();
+        assertThat(skipped()).containsExactly("login fill skipped reason=url_changed+judge_failed site=example.com");
+        assertThat(logs.list).allSatisfy(event -> assertThat(event.getFormattedMessage()).doesNotContain(USER, SECRET, "entryToken", LOGIN));
+    }
+
+
+    @Test
+    @DisplayName("넣기 전 경계가 거절하면(비밀번호 칸 둘, https 아님) 넣지 않고 거절한 경계의 종류를 WARN 으로 남긴다")
+    void refusalIsLogged() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), input(2, "password", "비밀번호 확인"), button(3, "submit", "로그인", 0));
+        fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 3}"), values());
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        url = "http://accounts.example.com/login";
+        fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}"), values());
+
+        assertThat(skipped()).containsExactly("login fill skipped reason=field_refused_username site=example.com",
+            "login fill skipped reason=not_https site=example.com");
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("값을 넣고 제출한 흐름은 건너뛴 까닭 로그를 남기지 않는다")
+    void filledLeavesNoSkipLog() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+
+        Judged judged = fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}"), values())
+            .orElseThrow();
+
+        assertThat(judged.submitted()).isTrue();
+        assertThat(skipped()).isEmpty();
     }
 }

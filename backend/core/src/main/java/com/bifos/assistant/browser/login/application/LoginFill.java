@@ -17,6 +17,7 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -64,12 +65,16 @@ public class LoginFill {
             return Optional.empty();
         }
         if (entry.shown.judgment() == null) {
+            skipped(entry, "no_judgment");
             return Optional.of(new Judged(LoginStep.UNKNOWN, null, entry.progress));
         }
         LoginTab tab = entry.working();
         try (BrowserUsageHandle ignored = driver.agentHold(entry.userId, tab.tab())) {
             return Optional.of(driver.onTab(entry.userId, tab.tab(), connection -> fill(connection, entry, tab, values))
-                .orElseGet(() -> new Judged(LoginStep.UNKNOWN, null, entry.progress)));
+                .orElseGet(() -> {
+                    skipped(entry, "tab_unreachable");
+                    return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+                }));
         }
     }
 
@@ -83,12 +88,24 @@ public class LoginFill {
         Judged current = new Judged(form.step(progress), form, progress);
         JudgeSlot.Result source = entry.shown;
         Optional<Picks> picks = picks(source, digest, values.fields());
+        String shownMiss = picks.isEmpty() ? miss(source, digest, values.fields()) : null;
         if (picks.isEmpty()) {
             Optional<JudgeSlot.Result> now = judging.now(entry, digest);
             picks = now.flatMap(result -> picks(result, digest, values.fields()));
-            source = now.orElse(source);
+            if (picks.isEmpty()) {
+                // 보인 판단으로 찾지 못한 까닭과 지금 화면을 다시 판단해도 찾지 못한 까닭을 함께 남긴다
+                skipped(entry, shownMiss + "+" + now.map(result -> miss(result, digest, values.fields())).orElse("judge_failed"));
+                return current;
+            }
+            source = now.get();
         }
-        if (picks.isEmpty() || !picks.get().fields().keySet().equals(values.fields()) || !allowed(entry, tab, digest, picks.get())) {
+        if (!picks.get().fields().keySet().equals(values.fields())) {
+            skipped(entry, "fields_mismatch");
+            return current;
+        }
+        Optional<String> refused = refusal(entry, digest, picks.get());
+        if (refused.isPresent()) {
+            skipped(entry, refused.get());
             return current;
         }
         KeepPress keep = keepBefore(connection, entry, source, digest);
@@ -98,11 +115,13 @@ public class LoginFill {
         try {
             // 끼워진 화면 칸이면 먼저 최상위에도 넣은 표시를 남긴다. 다시 뜬 Control Plane 이 남은 로그인 탭을 최상위 표시로 찾아 닫는다
             if (!doc.top() && !LoginScreenScript.ok(BrowserLoginDriver.evaluate(connection, context, LoginScreenScript.MARK))) {
+                skipped(entry, "mark_failed");
                 return new Judged(LoginStep.UNKNOWN, form, progress);
             }
             long fieldContext = doc.top() ? context : LoginScreenScript.context(connection, doc);
             for (Map.Entry<String, LoginScreenDigest.Element> field : picks.get().fields().entrySet()) {
                 if (!LoginScreenScript.focus(connection, fieldContext, doc, field.getValue())) {
+                    skipped(entry, "focus_failed");
                     LoginScreenScript.clear(connection, digest, filled);
                     return new Judged(LoginStep.UNKNOWN, form, progress);
                 }
@@ -205,6 +224,34 @@ public class LoginFill {
 
 
     /**
+     * {@link #picks} 가 빈 값인 까닭의 종류다. 로그에만 쓰고 값, 주소, 화면 글은 담지 않는다.
+     */
+    static String miss(JudgeSlot.Result result, LoginScreenDigest digest, Set<String> sent) {
+        LoginJudgment judgment = result == null ? null : result.judgment();
+        if (judgment == null) {
+            return "no_judgment";
+        }
+        if (!judgment.login()) {
+            return "not_login";
+        }
+        if (result.digest() == null || !result.digest().url().equals(digest.url())) {
+            return "url_changed";
+        }
+        if (picks(result, digest, sent).isPresent()) {
+            return "none";
+        }
+        return judgment.username() == null && judgment.password() == null && judgment.code() == null && judgment.answer() == null
+            && judgment.captcha() == null ? "no_fields_" + judgment.stage().name().toLowerCase(Locale.ROOT) : "element_missing";
+    }
+
+
+    /** 값을 넣지 않고 돌아가는 까닭을 값 없이 종류만 남긴다. */
+    private static void skipped(LoginEntry entry, String reason) {
+        log.warn("login fill skipped reason={} site={}", reason, entry.workingSite());
+    }
+
+
+    /**
      * 판단한 요약의 요소를 지금 요약에서 찾는다. 같은 문서면 같은 번호와 서명의 요소, 아니면 서명이 하나만 맞는 요소다. 끼워진 화면 요소는 같은 화면(CDP 의
      * frame 번호)이고, 번호로 찾을 때는 그 화면의 문서도 같으며, 서명으로 옮길 때는 그 화면의 주소가 같을 때만 찾는다(서명에 화면 주소가 들어 있다).
      * 화면 차례가 밀려도 다른 화면의 요소로 넣지 않게 하려는 것이다.
@@ -234,24 +281,39 @@ public class LoginFill {
      * 모델 판단과 상관없이 코드가 보는 넣기 전 경계다(설계 「PR8 값 넣기와 제출의 경계」 의 1 부터 3, 「PR9 값을 넣는 범위」). 비밀번호 칸 수와 새 비밀번호
      * 표시는 최상위와 끼워진 화면을 함께 센다.
      */
-    private boolean allowed(LoginEntry entry, LoginTab tab, LoginScreenDigest digest, Picks picks) {
-        if (!digest.https() || !LoginSites.belongs(digest.host(), entry.workingSite()) || BrowserTabControl.nonPublicAddress(digest.url())
-            || digest.newPassword() || !innerAllowed(entry, digest, picks)) {
-            return false;
+    private Optional<String> refusal(LoginEntry entry, LoginScreenDigest digest, Picks picks) {
+        if (!digest.https()) {
+            return Optional.of("not_https");
         }
-        return picks.fields().entrySet().stream().allMatch(field -> {
-            LoginScreenDigest.Element element = field.getValue();
-            return switch (field.getKey()) {
-                case "password" -> element.password() && digest.passwords() == 1;
-                case "username" -> element.textInput() && digest.passwords() <= 1;
-                case "code", "answer" -> oneTime(entry, digest, element);
-                // 아이디, 비밀번호와 함께 넣는 그림 글자는 그 칸들의 경계를 따르고, 그림 글자만이면 인증번호와 같은 경계다
-                case "captcha" -> picks.fields().containsKey("password") || picks.fields().containsKey("username")
-                    ? element.tag().equals("input") && CODE_TYPES.contains(element.type())
-                    : oneTime(entry, digest, element);
-                default -> false;
-            };
-        });
+        if (!LoginSites.belongs(digest.host(), entry.workingSite())) {
+            return Optional.of("other_site");
+        }
+        if (BrowserTabControl.nonPublicAddress(digest.url())) {
+            return Optional.of("non_public");
+        }
+        if (digest.newPassword()) {
+            return Optional.of("new_password");
+        }
+        if (!innerAllowed(entry, digest, picks)) {
+            return Optional.of("inner_frame");
+        }
+        return picks.fields().entrySet().stream().filter(field -> !fieldAllowed(entry, digest, picks, field)).findFirst()
+            .map(field -> "field_refused_" + field.getKey() + (field.getKey().equals("password") ? "_count" + digest.passwords() : ""));
+    }
+
+
+    private static boolean fieldAllowed(LoginEntry entry, LoginScreenDigest digest, Picks picks, Map.Entry<String, LoginScreenDigest.Element> field) {
+        LoginScreenDigest.Element element = field.getValue();
+        return switch (field.getKey()) {
+            case "password" -> element.password() && digest.passwords() == 1;
+            case "username" -> element.textInput() && digest.passwords() <= 1;
+            case "code", "answer" -> oneTime(entry, digest, element);
+            // 아이디, 비밀번호와 함께 넣는 그림 글자는 그 칸들의 경계를 따르고, 그림 글자만이면 인증번호와 같은 경계다
+            case "captcha" -> picks.fields().containsKey("password") || picks.fields().containsKey("username")
+                ? element.tag().equals("input") && CODE_TYPES.contains(element.type())
+                : oneTime(entry, digest, element);
+            default -> false;
+        };
     }
 
 
