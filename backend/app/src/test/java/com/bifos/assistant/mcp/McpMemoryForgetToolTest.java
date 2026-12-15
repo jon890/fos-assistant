@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -240,10 +241,10 @@ class McpMemoryForgetToolTest {
         assertThat(text(missing)).contains("찾지 못했다");
         assertThat(text(call(others.id()))).isEqualTo(text(missing));
         assertThat(memoryRepository.findById(others.id())).isPresent();
-        assertThat(send(json.createObjectNode()).has("error")).isTrue();
-        assertThat(send(json.createObjectNode().put("memory_id", "7")).has("error")).isTrue();
-        assertThat(send(json.createObjectNode().put("memory_id", 7).put("title", "회사")).has("error")).isTrue();
-        assertThat(send(json.createObjectNode().put("memory_id", 7).put("remaining_content", 3)).has("error")).isTrue();
+        assertThat(McpInvalidParams.is(send(json.createObjectNode()))).isTrue();
+        assertThat(McpInvalidParams.is(send(json.createObjectNode().put("memory_id", "7")))).isTrue();
+        assertThat(McpInvalidParams.is(send(json.createObjectNode().put("memory_id", 7).put("title", "회사")))).isTrue();
+        assertThat(McpInvalidParams.is(send(json.createObjectNode().put("memory_id", 7).put("remaining_content", 3)))).isTrue();
     }
 
 

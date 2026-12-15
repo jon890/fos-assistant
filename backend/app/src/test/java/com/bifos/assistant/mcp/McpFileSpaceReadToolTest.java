@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -341,9 +342,9 @@ class McpFileSpaceReadToolTest {
         assertThat(isError(notLink)).isTrue();
         assertThat(text(notLink)).contains("INVALID_LINK", "file_space_search");
         assertThat(status(read("/files?item=abc", null))).isEqualTo("INVALID_LINK");
-        assertThat(call("file_space_read", json.createObjectNode()).has("error")).isTrue();
-        assertThat(call("file_space_read", json.createObjectNode().put("link", "/files?item=1").put("offset", -1)).has("error")).isTrue();
-        assertThat(call("file_space_read", json.createObjectNode().put("link", "/files?item=1").put("path", "/workspace/a")).has("error")).isTrue();
+        assertThat(McpInvalidParams.is(call("file_space_read", json.createObjectNode()))).isTrue();
+        assertThat(McpInvalidParams.is(call("file_space_read", json.createObjectNode().put("link", "/files?item=1").put("offset", -1)))).isTrue();
+        assertThat(McpInvalidParams.is(call("file_space_read", json.createObjectNode().put("link", "/files?item=1").put("path", "/workspace/a")))).isTrue();
         assertThat(isError(call("file_space_read", json.createObjectNode().put("link", "/files?item=1").putNull("offset")))).isTrue();
     }
 

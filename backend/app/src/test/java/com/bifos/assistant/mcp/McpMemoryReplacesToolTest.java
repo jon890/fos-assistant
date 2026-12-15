@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -305,7 +306,7 @@ class McpMemoryReplacesToolTest {
 
         for (ObjectNode arguments : List.of(withMemoryId, empty, duplicated, tooMany, notInteger)) {
             JsonNode response = body(send(signed(arguments)));
-            assertThat(response.path("error").path("code").asInt()).as(arguments.toString()).isEqualTo(-32602);
+            assertThat(McpInvalidParams.is(response)).as(arguments.toString()).isTrue();
         }
         assertThat(memoriesOfDad()).extracting(Memory::id).containsExactly(old.id());
     }

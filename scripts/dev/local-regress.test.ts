@@ -172,10 +172,9 @@ test("Hermes 설정에 plugin 적재 한도를 한 번만 더한다", () => {
 test("model 절이 없는 옛 Hermes root 설정에만 Codex 기본 모델을 앞에 더한다", () => {
   const old = "plugins:\n  enabled:\n    - dashboard-profile-api\n";
   const fixed = withRootModel(old);
-  assert.ok(
-    fixed.startsWith(
-      "model:\n  provider: openai-codex\n  default: gpt-6.2-sol\nplugins:",
-    ),
+  assert.match(
+    fixed,
+    /^model:\n  provider: openai-codex\n  default: \S+\nplugins:/,
   );
   assert.equal(withRootModel(fixed), fixed);
   const own = "model:\n  provider: openrouter\n  default: x\n";

@@ -77,6 +77,20 @@ export function flowTaskCards<T extends SlotCard>(
   });
 }
 
+/**
+ * 대화 끝에 실제로 그릴 카드다. 붙을 답이나 질문이 화면에 없는 진행 중 카드는 대화 끝에 따로 그리지 않고 입력창 위 진행 띠가 알린다
+ * (docs/features/agent/work-in-view/spec.md 의 DECISION18). 답도 질문도 없는 카드(예약 작업과 아침 브리핑의 일)는 붙을 곳이 없어 그대로 둔다.
+ */
+export function drawnLooseCards<T extends SlotCard & { state: string }>(
+  loose: readonly T[],
+): T[] {
+  return loose.filter(
+    (card) =>
+      card.state !== "RUNNING" ||
+      (card.answerExecutionId === null && card.anchorMessageId === null),
+  );
+}
+
 /** 대화 흐름(답이나 질문 아래)에 그릴 카드와 대화 끝에 둘 카드다. */
 export function taskCardPlaces<T extends SlotCard>(
   cards: readonly T[],
