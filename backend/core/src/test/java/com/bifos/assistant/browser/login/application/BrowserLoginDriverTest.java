@@ -1,5 +1,9 @@
 package com.bifos.assistant.browser.login.application;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,6 +66,7 @@ import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mockito;
@@ -454,8 +459,8 @@ class BrowserLoginDriverTest {
     void closingGoneTabIsQuiet() {
         LoginTab tab = open();
         assertThat(driver.close(OWNER, tab.tab(), Set.of())).isTrue();
-        ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger)org.slf4j.LoggerFactory.getLogger(BrowserLoginDriver.class);
-        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> logs = new ch.qos.logback.core.read.ListAppender<>();
+        Logger logger = (Logger)LoggerFactory.getLogger(BrowserLoginDriver.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
         logs.start();
         logger.addAppender(logs);
         try {
@@ -464,7 +469,7 @@ class BrowserLoginDriverTest {
             logger.detachAppender(logs);
         }
 
-        assertThat(logs.list).noneMatch(event -> event.getLevel() == ch.qos.logback.classic.Level.WARN);
+        assertThat(logs.list).noneMatch(event -> event.getLevel() == Level.WARN);
     }
 
 

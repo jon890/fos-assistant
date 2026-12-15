@@ -156,10 +156,10 @@ public record LoginCardState(
     public record Choice(String id, String name, String label) {
     }
 
+
     /** 인증번호 요청 단추 하나다. {@code resend} 면 서버가 이미 누른 단추라 카드는 "다시 보내기" 로 보인다. */
     public record CodeRequest(String id, String label, boolean resend) {
     }
-
 
     /** 그림 글자 보안문자다. {@code image} 는 PNG data URL, {@code refresh} 는 "다른 그림" 단추의 번호이고 없으면 null 이다. */
     public record Captcha(String image, String refresh) {

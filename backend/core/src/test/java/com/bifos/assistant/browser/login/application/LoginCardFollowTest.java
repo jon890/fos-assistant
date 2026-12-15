@@ -12,6 +12,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -39,6 +40,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -273,7 +275,7 @@ class LoginCardFollowTest {
 
         LoginValues code = values("code", "123456");
         // 판단이 고른 칸에 넣는 길(LoginFill)은 운전기의 탭 작업으로 넣는다. 넣고 제출한 판정을 돌려주게 한다
-        org.mockito.Mockito.doReturn(Optional.of(new Judged(LoginStep.CODE, form(LOGIN, 5, "code"), submitted(LoginStep.CODE), true))).when(driver)
+        doReturn(Optional.of(new Judged(LoginStep.CODE, form(LOGIN, 5, "code"), submitted(LoginStep.CODE), true))).when(driver)
             .onTab(eq(OWNER), eq("LOGIN1"), any());
         LoginCardState pressed = logins.submit(OWNER, key, STUCK, code, ORIGIN);
 
@@ -394,8 +396,8 @@ class LoginCardFollowTest {
         entry.site = "naver.com";
         // 칸이 필요한 단계라 마지막으로 알던 단계를 돌려줄 수 없는 때다
         entry.step = LoginStep.CREDENTIALS;
-        java.util.concurrent.CountDownLatch held = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
         Thread holder = new Thread(() -> {
             entry.lock.lock();
             try {
