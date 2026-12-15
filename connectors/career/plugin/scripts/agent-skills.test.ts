@@ -407,6 +407,10 @@ test("GitHub 을 쓰는 요청은 연결 확인 도구를 먼저 부르고 연�
   const section =
     connector.split("## GitHub 연결 확인")[1]?.split("\n## ")[0] ?? "";
   expect(section).toContain("`check_connection`");
+  // 실측(2026-11-30) 회귀: 도구를 부르지 않고 연결을 쓸 수 없다고만 답하지 않는다
+  expect(section).toContain(
+    "도구를 부르지 않고 GitHub 연결을 쓸 수 없다고 답하지 않는다",
+  );
   // 연결이 없으면 읽기 도구가 넘기기를 내야 대화에 연결 카드가 뜬다. 연결 확인 도구는 성공 결과라 카드가 뜨지 않는다
   expect(section).toContain("`get_github_profile`");
   expect(section).toContain("token 을 대화에 써 달라고 하지 않는다.");
@@ -422,8 +426,11 @@ test("LinkedIn 반영은 저장을 넘기기 카드로 넘기지 않고 선택 �
     connector.split("## LinkedIn 프로필 반영")[1]?.split("\n## ")[0] ?? "";
   expect(section).toContain("「저장」 에 `handoff_required` 를 쓰지 않는다.");
   // 맡은 실행은 결과 글에 묻지 않고 ask_user 로 묻는다(docs/features/agent/delegated-ask). 결과 끝에 남기면 맡긴 에이전트가 다시 묻느라 두 번 기다린다.
+  expect(section).toContain("다른 확인 방법이 적혀 있어도 이 순서를 따른다");
   expect(section).toContain("`ask_user`");
+  expect(section).toContain("답을 받기 전에는 「저장」 을 누르지 않는다");
   expect(section).not.toContain("7번의 질문을 결과 끝에 남기고 실행을 끝낸다.");
+  expect(section).toContain("승인 카드나 넘기기 카드를 띄워 대신하지 않는다");
 });
 
 test("실행기가 실패하면 웹 검색이나 직접 만든 결과로 대신하지 않는다", () => {
