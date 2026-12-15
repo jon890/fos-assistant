@@ -42,13 +42,13 @@ class ModelSettingJsonTest {
 
 
     @Test
-    @DisplayName("이름도 개인 구독 범주도 없으면 버전 1 로 써서 옛 코드가 읽는다")
-    void writesVersionOneWithoutNewFields() {
+    @DisplayName("이름도 개인 구독 범주도 없는 버전 1 줄을 다시 쓰면 버전 2 로 쓰고 다시 읽으면 같다")
+    void rewritesVersionOneAsVersionTwo() {
         ModelSetting setting = ModelSettingStore.decode(V1);
 
         String json = encode(setting);
 
-        assertThat(json).isEqualTo(V1);
+        assertThat(json).contains("\"version\":2");
         assertThat(ModelSettingStore.decode(json)).isEqualTo(setting);
     }
 

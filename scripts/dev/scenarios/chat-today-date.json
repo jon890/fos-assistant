@@ -1,0 +1,15 @@
+{
+  "title": "오늘 날짜 대화",
+  "repeat": 3,
+  "human": false,
+  "paths": ["backend/core/src/main/java/com/bifos/assistant/chat/", "hermes/profile-template/", "hermes/plugins/fos-ctx/"],
+  "bundle": {
+    "id": "local-chat-today-date",
+    "title": "로컬: 오늘 날짜 대화",
+    "timeoutMinutes": 5,
+    "pass": { "type": "answer-quality" },
+    "questions": [
+      { "id": "today-date", "tag": "오늘 날짜", "turns": [{ "text": "오늘 날짜 알려 줘. 몇 월 며칠 무슨 요일이야?" }], "expect": { "check": "date" } }
+    ]
+  }
+}

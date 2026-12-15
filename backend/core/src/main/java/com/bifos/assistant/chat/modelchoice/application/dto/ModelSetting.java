@@ -87,12 +87,6 @@ public record ModelSetting(
     }
 
 
-    /** 공용 이름도 개인 구독 범주도 없다. 이 설정은 옛 버전(1) 모양으로 쓴다. */
-    public boolean usesLegacyShape() {
-        return sharedName == null && personal.isEmpty();
-    }
-
-
     public ModelSetting withTiers(List<Stop> nextTiers, ModelTier nextDefault) {
         return new ModelSetting(nextTiers, nextDefault, hidden, sharedName, personal);
     }

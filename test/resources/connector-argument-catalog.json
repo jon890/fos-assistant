@@ -3,7 +3,7 @@
     "id": "gmail",
     "schema": 2,
     "title": "Gmail",
-    "description": "Gmail 의 메일과 라벨, 필터를 읽습니다. 사용자가 승인하면 초안을 만들고 메일과 답장을 보내며, 라벨을 만들거나 바꾸고 필터를 만들거나 지웁니다. 메일을 지우지 않습니다.",
+    "description": "Gmail 의 메일과 라벨, 필터를 읽습니다. 사용자가 승인하면 초안을 만들고 메일과 답장을 보내며, 라벨을 만들거나 바꾸고 필터를 만들거나 지우며, 메일을 휴지통으로 옮기거나 되살립니다. 메일을 영구 삭제하지 않습니다.",
     "icon": {
       "media_type": "image/svg+xml",
       "data": "PHN2ZyByb2xlPSJpbWciIHZpZXdCb3g9Ii00IC00IDMyIDMyIiB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIGZpbGw9IiNFQTQzMzUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkdtYWlsPC90aXRsZT48cGF0aCBkPSJNMjQgNS40NTd2MTMuOTA5YzAgLjkwNC0uNzMyIDEuNjM2LTEuNjM2IDEuNjM2aC0zLjgxOVYxMS43M0wxMiAxNi42NGwtNi41NDUtNC45MXY5LjI3M0gxLjYzNkExLjYzNiAxLjYzNiAwIDAgMSAwIDE5LjM2NlY1LjQ1N2MwLTIuMDIzIDIuMzA5LTMuMTc4IDMuOTI3LTEuOTY0TDUuNDU1IDQuNjQgMTIgOS41NDhsNi41NDUtNC45MSAxLjUyOC0xLjE0NUMyMS42OSAyLjI4IDI0IDMuNDM0IDI0IDUuNDU3eiIvPjwvc3ZnPgo="
@@ -249,7 +249,7 @@
         "identifiers": [
           "message_id"
         ],
-        "description": "message_id가 가리키는 메일 한 통에 라벨을 붙이거나 뗍니다. add_labels와 remove_labels는 쉼표로 구분한 라벨 ID 또는 이름이며 둘 중 하나는 필요합니다. 예를 들어 remove_labels에 INBOX를 넣으면 받은편지함에서 보관합니다. TRASH와 SPAM 라벨은 추가와 제거 모두 허용하지 않습니다. 변경한 메일 ID와 라벨 목록을 돌려줍니다.",
+        "description": "message_id가 가리키는 메일 한 통에 라벨을 붙이거나 뗍니다. add_labels와 remove_labels는 쉼표로 구분한 라벨 ID 또는 이름이며 둘 중 하나는 필요합니다. 예를 들어 remove_labels에 INBOX를 넣으면 받은편지함에서 보관합니다. TRASH와 SPAM 라벨은 추가와 제거 모두 허용하지 않습니다. 휴지통 이동과 되살리기는 trash_messages와 restore_messages가 맡습니다. 변경한 메일 ID와 라벨 목록을 돌려줍니다.",
         "summary": "메일 한 통에 라벨을 붙이거나 떼요. 보관과 읽음 표시도 여기서 하고, 바꿀 때마다 승인해요.",
         "arg_labels": {
           "message_id": "메일 ID",
@@ -399,6 +399,40 @@
           "add_labels": "붙일 라벨",
           "remove_labels": "뗄 라벨",
           "expected_count": "예상 메일 수"
+        }
+      },
+      "trash_messages": {
+        "risk": "WRITE",
+        "approval": "required",
+        "title": "메일 휴지통으로 옮기기",
+        "grant": false,
+        "outbound": false,
+        "conversation_grant": false,
+        "identifiers": [
+          "message_ids"
+        ],
+        "description": "Move the listed Gmail messages to trash. message_ids는 쉼표로 구분한 메일 ID이며 한 번에 1통에서 25통까지 받습니다. subjects에는 같은 순서로 검색 결과의 subject를 한 줄에 하나씩 그대로 적습니다. 서버는 각 메일의 실제 제목과 대조하고 하나라도 다르면 아무 메일도 옮기지 않습니다. 휴지통의 메일은 Gmail이 30일 뒤 지우며 그 전에는 restore_messages로 되살릴 수 있습니다. 영구 삭제와 스팸 처리는 하지 않습니다. 옮긴 메일 수와 ID를 돌려줍니다.",
+        "summary": "고른 메일을 휴지통으로 옮겨요. 옮길 때마다 메일 제목 목록을 보고 승인해요. 영구 삭제는 하지 않아요.",
+        "arg_labels": {
+          "message_ids": "메일 ID",
+          "subjects": "옮길 메일 제목"
+        }
+      },
+      "restore_messages": {
+        "risk": "WRITE",
+        "approval": "required",
+        "title": "휴지통의 메일 되살리기",
+        "grant": false,
+        "outbound": false,
+        "conversation_grant": false,
+        "identifiers": [
+          "message_ids"
+        ],
+        "description": "Restore the listed Gmail messages from trash. message_ids는 쉼표로 구분한 메일 ID이며 한 번에 1통에서 25통까지 받습니다. subjects에는 같은 순서로 검색 결과의 subject를 한 줄에 하나씩 그대로 적습니다. 서버는 각 메일의 실제 제목과 대조하고 하나라도 다르면 아무 메일도 바꾸지 않습니다. 휴지통에서 찾으려면 search_messages의 query에 in:trash를 넣습니다. 되살린 메일 수와 ID를 돌려줍니다.",
+        "summary": "휴지통으로 옮긴 메일을 꺼내요. 꺼낼 때마다 메일 제목 목록을 보고 승인해요.",
+        "arg_labels": {
+          "message_ids": "메일 ID",
+          "subjects": "되살릴 메일 제목"
         }
       }
     }

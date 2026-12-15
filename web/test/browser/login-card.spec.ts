@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { fakeScreen, FRAME } from "./fake-screen.ts";
-import { routeHandoffEvents } from "./helpers.ts";
+import { advanceClockUntil, routeHandoffEvents } from "./helpers.ts";
 import { enterLogin, openSheet } from "./login-input.ts";
 
 const ID = "0190f5b4-0000-7000-8000-0000000000aa";
@@ -580,6 +580,62 @@ test("다른 카드에서 같은 사이트에 로그인하는 중이면 「로�
   await expect(card.getByRole("button", { name: "그만할래요" })).toBeEnabled();
 });
 
+test("끝난 카드의 저절로 마침이 거절되면 다시 저절로 보내지 않고, 카드를 새로 그리지 않으며, 로그인했다는 제목 대신 아직 마치지 못했다는 제목과 까닭을 보인다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const created = await page.request.post("/api/chat", {
+    data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+  });
+  const { conversationId, executionId } = await created.json();
+  let attempts = 0;
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) =>
+      route.fulfill({ json: [{ ...HANDOFF, originExecutionId: executionId }] }),
+  );
+  await page.route(`**/handoffs/${ID}/login`, (route) =>
+    route.fulfill({
+      json: { ...STATE, step: "DONE", fields: [], notice: null, tab: null },
+    }),
+  );
+  await page.route(`**/handoffs/${ID}/close`, (route) => {
+    attempts++;
+    return route.fulfill({
+      status: 409,
+      json: { code: "BROWSER_LOGIN_NOT_DONE", message: "" },
+    });
+  });
+  await page.goto(`/chat/${conversationId}`);
+  const card = page
+    .getByTestId("assistant-message")
+    .last()
+    .getByTestId("login-card");
+  await expect(card).toContainText("로그인했어요");
+  // 카드가 지워졌다 새로 그려지면 이 표시가 사라진다
+  await card.evaluate((element) => {
+    element.dataset.kept = "yes";
+  });
+
+  await page.clock.runFor(2_000);
+  await expect(card).toContainText(
+    "아직 로그인이 안 됐어요. 휴대폰에서 승인을 마친 뒤 다시 눌러 주세요.",
+  );
+  await expect(card).toContainText("로그인을 아직 마치지 못했어요");
+  await expect(card).not.toContainText("로그인했어요");
+  expect(attempts).toBe(1);
+
+  // 운영에서는 거절 뒤 1.7초마다 마침이 되풀이됐다. 시간이 지나도 더 보내지 않는다
+  await page.clock.runFor(10_000);
+  expect(attempts).toBe(1);
+  await expect(card).toHaveAttribute("data-kept", "yes");
+
+  // 다음 행동은 사람이 누른다
+  await card.getByRole("button", { name: "다 했어요" }).click();
+  await expect.poll(() => attempts).toBe(2);
+  await expect(card).toHaveAttribute("data-kept", "yes");
+});
+
 test("승인이 끝나지 않았는데 「로그인을 마쳤어요」 를 누르면 카드를 둔 채 아직 로그인이 안 됐다고 알린다", async ({
   page,
 }) => {
@@ -607,6 +663,57 @@ test("승인이 끝나지 않았는데 「로그인을 마쳤어요」 를 누�
   await done.click();
   await expect(page.getByTestId("login-card")).toHaveCount(0);
   expect(closes).toEqual([{ outcome: "DONE" }]);
+});
+
+test("마침이 거절된 뒤 서버가 다시 끝을 알리면 지난 거절 오류를 지우고 로그인했다는 제목으로 한 번 저절로 마친다", async ({
+  page,
+}) => {
+  const created = await page.request.post("/api/chat", {
+    data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+  });
+  const { conversationId, executionId } = await created.json();
+  let open = true;
+  let current: object = SETTLED;
+  const closes: unknown[] = [];
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) =>
+      route.fulfill({
+        json: open ? [{ ...HANDOFF, originExecutionId: executionId }] : [],
+      }),
+  );
+  await page.route(`**/handoffs/${ID}/login`, (route) =>
+    route.fulfill({ json: current }),
+  );
+  await page.route(`**/handoffs/${ID}/close`, (route) => {
+    closes.push(route.request().postDataJSON());
+    if (closes.length === 1)
+      return route.fulfill({
+        status: 409,
+        json: { code: "BROWSER_LOGIN_NOT_DONE", message: "" },
+      });
+    open = false;
+    return route.fulfill({ json: { result: "CONTINUE" } });
+  });
+  await page.goto(`/chat/${conversationId}`);
+  const card = page
+    .getByTestId("assistant-message")
+    .last()
+    .getByTestId("login-card");
+  await expect(card).toContainText("휴대폰에서 승인해 주세요");
+
+  await card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
+  await expect(card).toContainText(
+    "아직 로그인이 안 됐어요. 휴대폰에서 승인을 마친 뒤 다시 눌러 주세요.",
+  );
+
+  // 휴대폰 승인을 마쳐 서버가 작업 탭을 확인한 끝을 알린다
+  current = { ...STATE, step: "DONE", fields: [], notice: null, tab: null };
+  await expect(card).toContainText("로그인했어요");
+  await expect(card).not.toContainText("아직 마치지 못했어요");
+  await expect(card).not.toContainText("아직 로그인이 안 됐어요");
+  await expect(page.getByTestId("login-card")).toHaveCount(0);
+  expect(closes).toEqual([{ outcome: "DONE" }, { outcome: "DONE" }]);
 });
 
 test("틀린 비밀번호면 안내와 칸이 다시 보이고 비밀번호 칸은 비어 있다", async ({
@@ -1697,12 +1804,15 @@ test("처음 읽기가 겹침이면 다시 읽고, 계속 실패하면 오류와
   );
   await page.reload();
   const again = page.getByTestId("login-card");
-  await expect(async () => {
-    await page.clock.runFor(2_000);
-    await expect(again.getByRole("button", { name: "다시 읽기" })).toBeVisible({
-      timeout: 500,
-    });
-  }).toPass();
+  // 단언 실패마다 기다리지 않고, 시계를 다시 읽기 주기만큼 앞당기며 단추가 생겼는지 바로 본다.
+  await advanceClockUntil(
+    page,
+    2_000,
+    async () =>
+      (await again.getByRole("button", { name: "다시 읽기" }).count()) > 0,
+    "계속 실패한 뒤의 다시 읽기 단추",
+  );
+  await expect(again.getByRole("button", { name: "다시 읽기" })).toBeVisible();
   fail = false;
   await again.getByRole("button", { name: "다시 읽기" }).click();
   await expect(again).toContainText("휴대폰에서 승인해 주세요");

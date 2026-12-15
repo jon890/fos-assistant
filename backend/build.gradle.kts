@@ -135,6 +135,9 @@ val rewriteChangedRestore = tasks.register("rewriteChangedRestore") {
     }
 }
 
+/** :core:bundleContract 가 계약을 풀어 쓰는 파일이다(core 의 build 디렉터리 기준). */
+val CONTRACT_BUNDLE = "contract-bundle/control-plane.json"
+
 fun Project.exportTestClasses() {
     val exported = configurations.create("exportedTestClasses") {
         isCanBeConsumed = true
@@ -247,6 +250,21 @@ subprojects {
      * 근거는 backend/docs/adr/ADR-20261007-test-context-base.md 의 「테스트 JVM 을 나눈다」 절이 갖는다.
      */
     val testForks = 2
+    // CI 가 app 테스트를 runner 여러 대에 나눌 때의 묶음이다(-PtestShard=<이름>). 항목은 패키지이고, `*` 로 끝나면 클래스 이름의 앞부분이다.
+    // 한 클래스가 여러 묶음에 걸리면 가장 긴 항목의 묶음에 든다. 새 패키지는 rest 에 든다. 한 묶음이 크게 길어지면 여기를 고친다.
+    // 2026-12-14 CI 측정(C1 컴파일러, JVM 2개)의 테스트 구간: connector 203초, rest 171초, chat 122초, admin 과 mcp 66초.
+    // admin 묶음은 CI 에서 core 와 한 job 에서 돈다. connector 의 금융 왕복 테스트 셋(JUnit 합 약 98초)은 chat 묶음으로 옮겨 균형을 맞춘다.
+    val testShardPackages = mapOf(
+        "connector" to listOf("connector"),
+        "admin" to listOf("admin", "mcp"),
+        "chat" to listOf(
+            "chat",
+            "architecture",
+            "connector/ConnectorGuardBindingRoundTripTest*",
+            "connector/approval/application/FinancialConditionalProducerRoundTripTest*",
+            "connector/approval/application/FinancialConnectorProducerRoundTripTest*",
+        ),
+    )
     val sourceSets = extensions.getByType(SourceSetContainer::class.java)
 
     tasks.named<Test>("test") {
@@ -288,6 +306,9 @@ subprojects {
         // 모듈이 나란히 돌면 worker 번호가 다시 1부터라, 파일 디렉터리는 프로젝트 이름으로 나눈다.
         workingDir = rootProject.projectDir
         systemProperty("fos.test.project", project.name)
+        // 테스트 JVM 은 C1 컴파일러만 쓴다. 기동 동안 클래스 약 3만 개를 올리며 JIT 가 벽시계 27초에 CPU 41초를 썼고(2026-12-14 JFR),
+        // 4 vCPU runner 에서 JVM 두 개의 C2 컴파일이 테스트와 CPU 를 다퉜다. 테스트 코드는 짧게 돌아 C2 의 최적화를 거의 쓰지 못한다.
+        jvmArgs("-XX:TieredStopAtLevel=1")
         // --tests 필터는 모듈마다 적용된다. 한 모듈에만 있는 테스트를 루트에서 고르면 나머지 모듈은 대상이 없다.
         filter.isFailOnNoMatchingTests = false
         archunitFreezeProperties.forEach { name ->
@@ -300,6 +321,26 @@ subprojects {
         // 테스트가 backend 밖의 파일(hermes/, test/, connectors/ 의 원본)을 입력으로 선언하지 않고 읽는다.
         // 빌드 캐시에서 결과를 가져오면 그 파일만 바뀐 PR 이 테스트를 돌리지 않고 통과하므로 테스트는 캐시하지 않는다.
         outputs.doNotCacheIf("backend 밖의 파일을 선언하지 않고 읽는다") { true }
+        // 계약 검사는 :core:bundleContract 가 미리 풀어 둔 계약을 읽는다(ContractFiles.load). JVM 마다 다시 풀지 않게 한다.
+        val contractBundle = rootProject.project(":core").layout.buildDirectory.file(CONTRACT_BUNDLE)
+        dependsOn(":core:bundleContract")
+        inputs.file(contractBundle).withPropertyName("contractBundle").withPathSensitivity(PathSensitivity.NONE)
+        systemProperty("fos.contract.bundle", contractBundle.get().asFile.absolutePath)
+        // -PtestShard=<k>/<n> 이면 테스트 클래스를 n 묶음으로 나눠 k 번째만 돈다. CI 가 runner 여러 대에 나눠 돌릴 때 쓴다.
+        // 테스트가 CPU 를 다 써서 한 runner 안에서 JVM 을 늘려도 빨라지지 않았다(2026-12-14, JVM 4개에서 클래스 시간 합이 두 배).
+        // 묶음은 바깥 클래스 이름의 hash 로 정한다. 중첩 클래스는 바깥 클래스와 같은 묶음에 든다.
+        // -PtestShard=<이름> 이면 testShardPackages 의 패키지 묶음만 돌고, rest 는 어느 묶음에도 들지 않은 나머지를 돈다.
+        // hash 로 나누면 무거운 클래스가 한 묶음에 몰렸고 구조 규칙 테스트가 묶음마다 운영 클래스 전체를 다시 읽었다.
+        // 이름 묶음은 app 과 admin 만 나눈다. core 는 CI 에서 admin 묶음과 한 job 에서 통째로 돈다.
+        // 그래서 로컬에서 루트에 -PtestShard=<이름> 을 주면(./gradlew test -PtestShard=chat) core 테스트는 거르지 않고 모두 돈다. app 묶음만 보려면 :app:test :admin:test 에 준다.
+        providers.gradleProperty("testShard").orNull?.takeIf { '/' in it || project.name != "core" }?.let { shard ->
+            val inShard = testShardFilter(shard, testShardPackages)
+            exclude { element ->
+                !element.isDirectory &&
+                    element.name.endsWith(".class") &&
+                    !inShard(element.path.substringBefore('$').removeSuffix(".class"))
+            }
+        }
     }
 
     fun registerTaggedTest(name: String, descriptionText: String, tag: String, configure: Test.() -> Unit = {}) {
@@ -631,6 +672,25 @@ project(":core") {
         selectedModels = setOf("CatalogToolsetView", "EnabledToolsetAgentView"),
     )
     contractModels("memory")
+
+    /**
+     * 계약의 `$ref` 를 한 번 풀어 JSON 한 파일로 쓴다. 테스트 JVM 이 계약을 저마다 풀면 JVM 마다 CI 에서 약 15초가 든다.
+     * 입력은 계약 파일과 푸는 코드뿐이라 빌드 캐시에서 다시 쓴다. 까닭은 ContractBundle 의 주석이 갖는다.
+     */
+    val testFixturesSourceSet = extensions.getByType(SourceSetContainer::class.java).getByName("testFixtures")
+    tasks.register<JavaExec>("bundleContract") {
+        description = "계약의 \$ref 를 풀어 테스트가 읽을 JSON 한 파일로 쓴다."
+        val contracts = rootProject.layout.projectDirectory.dir("../contracts/control-plane")
+        val bundle = layout.buildDirectory.file(CONTRACT_BUNDLE)
+        classpath = testFixturesSourceSet.runtimeClasspath
+        mainClass.set("com.bifos.assistant.shared.contract.ContractBundle")
+        inputs.dir(contracts).withPropertyName("contracts").withPathSensitivity(PathSensitivity.RELATIVE)
+        outputs.file(bundle).withPropertyName("bundle")
+        outputs.cacheIf { true }
+        argumentProviders.add(CommandLineArgumentProvider {
+            listOf(contracts.file("openapi.yaml").asFile.absolutePath, bundle.get().asFile.absolutePath)
+        })
+    }
     exportTestClasses()
 }
 
@@ -747,4 +807,28 @@ tasks.register("qualityCheck") {
     dependsOn(subprojects.flatMap { sub ->
         names.mapNotNull { name -> sub.tasks.findByName(name)?.path }
     })
+}
+
+
+/**
+ * -PtestShard 값으로 테스트 클래스 경로(com/bifos/assistant/... 에서 .class 를 뺀 것)를 고른다.
+ * <k>/<n> 은 hash 로 n 묶음 가운데 k 번째, 이름은 packages 의 그 묶음, rest 는 어느 묶음에도 들지 않은 나머지다.
+ */
+fun testShardFilter(shard: String, packages: Map<String, List<String>>): (String) -> Boolean {
+    if ('/' in shard) {
+        val (index, count) = shard.split("/").map(String::toInt)
+        require(count >= 1 && index in 1..count) { "testShard 는 <k>/<n> 이고 1 <= k <= n 이다: $shard" }
+        return { name -> Math.floorMod(name.hashCode(), count) == index - 1 }
+    }
+    require(shard == "rest" || shard in packages) { "testShard 는 ${packages.keys} 나 rest 다: $shard" }
+    fun matches(entry: String, name: String) =
+        if (entry.endsWith("*")) name.startsWith("com/bifos/assistant/" + entry.removeSuffix("*"))
+        else name.startsWith("com/bifos/assistant/$entry/")
+    fun groupOf(name: String): String? = packages.flatMap { (group, entries) -> entries.map { group to it } }
+        .filter { (_, entry) -> matches(entry, name) }
+        .maxByOrNull { (_, entry) -> entry.length }?.first
+    if (shard == "rest") {
+        return { name -> groupOf(name) == null }
+    }
+    return { name -> groupOf(name) == shard }
 }

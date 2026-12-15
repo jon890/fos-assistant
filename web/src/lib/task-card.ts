@@ -107,6 +107,13 @@ export type TaskCard = {
   plan: WorkPlan | null;
   /** 계획으로 시작한 일의 「조건:」 줄 글이다. 비서가 쓴 글과 사용자가 고른 값이라 평문으로만 그린다. 없으면 null 이다 */
   conditions: string | null;
+  /**
+   * 카드가 마지막으로 사람 차례가 된 시각이다. 사람 차례가 끝나도 남는다. 없으면 옮기지 않는다
+   * (docs/features/agent/work-in-view/design.md 의 "옮길 자리 계산"). 옛 서버 응답에는 없어 null 이다
+   */
+  movedAt: string | null;
+  /** `movedAt` 에 대화의 마지막이던 메시지 번호다. 이 메시지가 원래 자리보다 뒤면 카드를 이 메시지 아래에 그린다. 없으면 null 이다 */
+  movedAfterMessageId: number | null;
 };
 
 /** 결과 전달 묶음의 번호와 상태다. 서버의 `DeliveryRef` 와 같은 모양이다. 다시 전달 단추가 쓴다 */
@@ -389,6 +396,11 @@ export function safeTaskCard(value: unknown): TaskCard | null {
     conditions:
       typeof row.conditions === "string" && row.conditions.trim() !== ""
         ? row.conditions.trim()
+        : null,
+    movedAt: typeof row.movedAt === "string" ? row.movedAt : null,
+    movedAfterMessageId:
+      typeof row.movedAfterMessageId === "number"
+        ? row.movedAfterMessageId
         : null,
     delegationIds: Array.isArray(row.delegationIds)
       ? (row.delegationIds as unknown[]).filter(

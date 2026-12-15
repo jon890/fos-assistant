@@ -7,7 +7,7 @@
 **전체 대체** (2026-12-03). 현행 결정과 세부 계약은 아래에서 확인한다.
 
 - [ADR-20261203 / gmail-mcp-server](../ADR-20261203-gmail-mcp-server.md) — Gmail 플러그인은 자체 TypeScript MCP 서버를 쓴다
-- [ADR-20261203 / gmail-mail-deletion](../ADR-20261203-gmail-mail-deletion.md) — Gmail 서버는 휴지통과 영구 삭제를 막는다
+- [ADR-20261203 / gmail-mail-deletion](ADR-20261203-gmail-mail-deletion.md) — Gmail 서버는 휴지통과 영구 삭제를 막는다
 - [ADR-20261203 / gmail-oauth-scopes](../ADR-20261203-gmail-oauth-scopes.md) — Gmail OAuth 는 메일과 필터에 필요한 권한만 요청한다
 - [Gmail 플러그인 개발 문서](../../../../../docs/features/connectors/gmail-connector/README.md) — 연결, 나머지 도구 정책과 검사
 

@@ -444,8 +444,17 @@ test("칸 없이 결과 한 줄만 보고한 일은 칸 셈 없이 맨 앞을 �
   cards = [singleWork(executionId, "STOPPED", "STOPPED", LINKEDIN)];
   await page.reload();
   await expect(card.getByTestId("task-card-state")).toHaveText("그만뒀어요");
-  await expect(card.getByTestId("work-report")).toHaveCount(0);
+  // 접힌 동안에도 보고를 그려 두어 미끄러지듯 접히고 펼쳐진다(work-in-view design "접힘 움직임"). 접힌 보고는 보이지 않는다.
+  await expect(card.getByTestId("work-report-fold")).toHaveAttribute(
+    "data-open",
+    "false",
+  );
+  await expect(card.getByTestId("work-report")).toBeHidden();
   await card.getByRole("button", { name: "바뀐 내용 보기" }).click();
+  await expect(card.getByTestId("work-report-fold")).toHaveAttribute(
+    "data-open",
+    "true",
+  );
   await expect(card.getByTestId("work-report-field")).toHaveCount(3);
   await expect(card.getByTestId("work-report-links")).toHaveCount(0);
 });

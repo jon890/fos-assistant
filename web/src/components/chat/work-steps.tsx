@@ -8,6 +8,7 @@ import type { TaskCard } from "@/lib/task-card";
 import { stepText, type SubtaskSteps } from "@/lib/work-report";
 import type { TaskCardActions } from "./task-card";
 import { touchTarget } from "./touch-target";
+import { Collapse } from "./collapse";
 
 /** 펼친 작업 과정을 읽은 상태다 */
 type StepsView =
@@ -102,7 +103,10 @@ export function WorkSteps({
         />
         {`작업 과정 보기(조작 ${stepCount}번)`}
       </Button>
-      {open && read !== null ? <StepsBody view={read.view} /> : null}
+      {/* 접힐 때도 읽은 목록을 그려 두어 미끄러지듯 접힌다(work-in-view design "접힘 움직임") */}
+      <Collapse open={open && read !== null}>
+        {read !== null ? <StepsBody view={read.view} /> : null}
+      </Collapse>
     </div>
   );
 }

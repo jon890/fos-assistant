@@ -98,7 +98,8 @@ export function encodeSubjectHeader(subject: string) {
   return words.join("\r\n ");
 }
 
-function header(part: any, name: string) {
+/** 검색 결과와 메일 읽기가 보이는 머리 값이다. 휴지통 도구도 같은 값으로 승인한 제목을 대조한다. */
+export function header(part: any, name: string) {
   return truncateCodePoints(
     decodeHeader(headers(part)[name] ?? ""),
     HEADER_MAX_CHARS,
