@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import { taskCardFixture } from "./task-card-fixture.ts";
 import type { TaskCard } from "../../src/lib/task-card.ts";
-import { progressLine } from "./helpers.ts";
+import { advanceClockUntil, progressLine } from "./helpers.ts";
 import { fakeScreen } from "./fake-screen.ts";
 import type {
   Locator,
@@ -13,6 +13,9 @@ import type {
  * 큰 작업 카드(하위 작업이 둘 이상인 일 카드)를 본다(docs/features/agent/multi-task-card/spec.md 의 REQ2, REQ5, REQ6, REQ7, REQ9).
  * 카드 목록, 넘기기, 승인, 줄 API 는 대역하고 대화와 답은 실제로 저장한다. 휴대폰 폭은 스펙대로 360px 로 줄여 본다.
  */
+
+/** `recheckAt` 이 지금이면 화면은 1초 뒤 카드를 다시 읽는다. 화면의 `nextReadDelay` 가 더하는 1초와 같다. */
+const CARD_RECHECK_MS = 1_000;
 
 const SHOPPING = {
   code: "shopping",
@@ -1114,6 +1117,8 @@ test("보고가 있는 카드도 끝남으로 바뀌면 머리 한 줄로 접히
       });
     },
   );
+  // `recheckAt` 뒤 1초마다 오는 다시 읽기는 가상 시계로 앞당긴다.
+  await page.clock.install();
   await page.goto(`/chat/${conversationId}`);
 
   const inline = page.getByTestId("task-card");
@@ -1137,7 +1142,15 @@ test("보고가 있는 카드도 끝남으로 바뀌면 머리 한 줄로 접히
       resultExecutionId: executionId,
     }),
   ];
-  await expect(inline.getByTestId("task-card-state")).toHaveText("끝났어요");
+  await advanceClockUntil(
+    page,
+    CARD_RECHECK_MS,
+    async () =>
+      (await inline.getByTestId("task-card-state").allTextContents()).includes(
+        "끝났어요",
+      ),
+    "다시 읽어 끝남으로 바뀐 카드",
+  );
   await expect(inline.getByTestId("work-subtasks")).toBeHidden();
   await expect(inline.getByTestId("task-card-name")).toHaveText(
     "이번 달 가계부 정리",
@@ -1164,7 +1177,12 @@ test("보고가 있는 카드도 끝남으로 바뀌면 머리 한 줄로 접히
   // 사람이 펼친 카드는 목록을 다시 읽어도 펼친 채다.
   await inline.getByRole("button", { name: "작업 목록 보기" }).click();
   const seen = reads;
-  await expect.poll(() => reads).toBeGreaterThan(seen + 1);
+  await advanceClockUntil(
+    page,
+    CARD_RECHECK_MS,
+    () => reads > seen + 1,
+    "펼친 뒤 두 번 다시 읽은 카드",
+  );
   await expect(inline.getByTestId("work-subtasks")).toBeVisible();
   await expect(inline.getByRole("button", { name: "접기" })).toHaveAttribute(
     "aria-expanded",

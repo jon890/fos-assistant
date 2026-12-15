@@ -50,7 +50,11 @@ PR 과 main push 는 빠른 검사만 돌아 약 10분 안에 끝내는 것을 �
 
 실행 48292328461 의 JUnit 보고서 합은 core 13.2분, app 17.5분이다. 이 합은 JVM 둘이 겹쳐 돌아 실제로 걸린 시간보다 길다. admin 모듈에는 단위 테스트가 없다.
 
-단위 검사는 `backend-unit-core`(`:core:test`)와 `backend-unit-app`(`:app:test`, `:admin:test`)로 나눠 한 job 의 matrix 에서 나란히 돈다. 필수 검사 이름 `backend` 와 브랜치 보호는 바꾸지 않는다. 갈래 상한은 30분이다. 나눔으로 동시 job 이 하나 늘지만, 이 검사가 PR 에서 가장 길어 그 비용을 받아들인다. 합성 loopback 이미지 준비는 app 갈래만 하고, 링크 경쟁 재현은 core 갈래만 한다. Gradle 캐시는 main 의 app 갈래만 저장한다. app 이 core 를 컴파일하므로 의존 범위가 더 넓다.
+단위 검사는 `backend-unit-core`(`:core:test`)와 `backend-unit-app`(`:app:test`, `:admin:test`)로 나눠 한 job 의 matrix 에서 나란히 돈다. 필수 검사 이름 `backend` 와 브랜치 보호는 바꾸지 않는다. 갈래 상한은 30분이다. 나눔으로 동시 job 이 하나 늘지만, 이 검사가 PR 에서 가장 길어 그 비용을 받아들인다. 링크 경쟁 재현은 core 갈래만 한다. Gradle 캐시는 main 의 app 첫 묶음만 저장한다. app 이 core 를 컴파일하므로 의존 범위가 더 넓다.
+
+2026-12-14 개정: app 갈래는 527\~638초로 PR 에서 가장 길었다. 테스트가 runner 의 CPU 를 다 써서 JVM 을 4개로 늘려도 541초였고 클래스 시간 합만 두 배가 됐다. 그래서 `-PtestShard` 로 테스트 클래스를 나눠 app 은 runner 넷, MySQL 검사는 runner 둘에서 돌린다. app 은 패키지 묶음(connector, admin 과 mcp, chat 과 architecture, 나머지)으로 나눈다. hash 로 나누면 무거운 클래스가 한 묶음에 몰렸고(세 묶음 440/354/545초), 구조 규칙 테스트가 묶음마다 운영 클래스 전체를 다시 읽었다. MySQL 검사는 클래스가 적어 hash 둘로 고르게 나뉜다. 동시 job 이 넷 더 늘지만 필수 검사의 벽시계 시간을 절반으로 줄이려는 사용자 결정(2026-12-14)에 따라 받아들인다.
+
+2026-12-14 두 번째 개정: 갈래를 늘린 뒤 PR CI 의 동시 job 이 계정 한도 20 에 닿았고, 실행 전체의 중앙값 18분 가운데 상당 부분이 runner 대기였다. 필수 검사 판정 job 이 마지막 검사 뒤 runner 를 기다린 시간만 중앙값 5.3분이었다. 그래서 가장 긴 갈래만이 아니라 runner 사용 합과 job 수도 줄인다. 갈래마다 준비, Gradle 기동, 컴파일에 약 2분이 든다. 테스트 JVM 을 C1 컴파일러로 돌린 뒤(실행 49300284770, 클래스 시간 합 1868초에서 1459초) 테스트 구간은 connector 203초, rest 171초, chat 122초, core 100초, admin 묶음 66초였다. admin 묶음을 core 와 한 job 에서 돌려 backend job 을 일곱에서 여섯으로 줄이고, connector 의 금융 왕복 테스트 셋을 chat 묶음으로 옮겨 균형을 맞춘다.
 
 ### 대안 기각
 

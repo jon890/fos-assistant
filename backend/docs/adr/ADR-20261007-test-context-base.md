@@ -98,6 +98,7 @@
 2026-11-03 에 더했다.
 
 **결정.** `./gradlew test` 와 `mysqlMigrationTest` 는 `maxParallelForks = 2` 로 테스트 JVM 두 개에 나눠 돈다. 위의 컨텍스트 하나는 「테스트 JVM 하나가 띄우는 컨텍스트」 로 읽는다.
+2026-12-14 측정: CI runner(4 vCPU)에서 JVM 을 4개로 늘리면 클래스 시간 합이 두 배가 되어 걸린 시간이 거의 줄지 않았다. 테스트가 CPU 를 다 쓰므로 JVM 은 2개로 두고, CI 는 runner 를 늘려 테스트 클래스를 나눈다(ADR-20261202 / ci-job-selection).
 
 - **배경.** 앞선 계획으로 검사 수와 기동을 줄인 뒤에도 JVM 하나에서 직렬로 돌아, 4 vCPU runner 의 CPU 대부분이 놀았다.
 - **JVM 사이에 겹치는 것은 파일 시스템뿐이다.** H2 메모리 DB 와 Spring 컨텍스트는 JVM 마다 따로 있고, MySQL 검사는 `MysqlTestDatabase.shared()` 가 JVM 마다 무작위 이름의 DB 를 하나씩 만든다. 검사가 여는 서버 소켓은 모두 0번 포트이고, 외부 프로세스 fixture 는 임시 디렉터리와 임의 포트를 쓴다.

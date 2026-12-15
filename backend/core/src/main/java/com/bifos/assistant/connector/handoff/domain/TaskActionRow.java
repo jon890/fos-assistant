@@ -73,6 +73,15 @@ public record TaskActionRow(
     }
 
 
+    /**
+     * 이 줄이 사람 차례가 된 시각이다. 단계가 있는 넘기기(로그인, 내 브라우저, 결제 넘기기 등)만 넘긴 시각을 내고, 그 밖은 null 이다. 일 카드가 아닌 맡긴 일 카드를 맨 아래로
+     * 옮길 기준 시각에 쓴다(docs/features/agent/work-in-view/design.md 의 "인터페이스와 데이터").
+     */
+    public Instant humanAt() {
+        return need != null ? handoffAt : null;
+    }
+
+
     /** 같은 플러그인의 다른 호출이 닫은 넘기기인가. 그 호출의 turn 이 이 넘기기의 카드에 묶일 수 있다. */
     public boolean closedByCall() {
         return outcome == HandoffOutcome.PLUGIN_SUCCEEDED || (outcome == HandoffOutcome.SUPERSEDED && loginReplacementId == null);

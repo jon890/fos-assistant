@@ -84,6 +84,7 @@ public class ToolTraceWriter {
         boolean failed = Boolean.TRUE.equals(event.failed());
         event.recordToolTrace(
             trace.durationMs(), failed ? trace.errorType() : null, failed ? trace.errorSummary() : null);
+        event.recordFailedArguments(failed ? trace.failedArguments() : null);
         event.recordCalledTool(trace.toolName());
         event.recordDescribedTools(trace.describedToolNames());
         return true;

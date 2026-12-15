@@ -96,7 +96,7 @@ class RunTraceTest(base.PluginFixture):
                          TRACE_VECTOR_SIG)
 
     def test_sends_only_numbers_and_error_with_root_and_signature(self):
-        """본문은 정해진 칸뿐이고 인자, 결과, 미들웨어 이력이 없다. 루트 session 과 서명을 붙인다."""
+        """실패한 도구의 본문은 정해진 칸과 인자 JSON 뿐이고 결과, 미들웨어 이력이 없다. 루트 session 과 서명을 붙인다."""
         server = self.serve()
 
         self.fire()
@@ -104,7 +104,8 @@ class RunTraceTest(base.PluginFixture):
         self.assertTrue(server.received.wait(5))
         record = server.bodies[0]["records"][0]
         self.assertEqual(server.bodies[0]["v"], 1)
-        self.assertEqual(set(record), BODY_FIELDS)
+        self.assertEqual(set(record), BODY_FIELDS | {"arguments"})
+        self.assertEqual(json.loads(record.pop("arguments")), {"command": "합성인자표식"})
         self.assertEqual(record["root_session_id"], base.VECTOR_ROOT)
         self.assertEqual(record["duration_ms"], 1200)
         self.assertEqual(record["error_message"], "명령을 찾지 못했다")
@@ -116,6 +117,25 @@ class RunTraceTest(base.PluginFixture):
         for marker in ("합성인자표식", "합성결과표식", "합성미들웨어표식"):
             self.assertNotIn(marker, raw)
         self.assertTrue(server.headers[0]["Host"])
+
+    def test_successful_tool_does_not_send_arguments(self):
+        """성공한 도구는 인자를 보내지 않는다. 실패한 호출만 원인을 보려고 인자를 남긴다."""
+        server = self.serve()
+
+        self.fire(status="ok")
+
+        self.assertTrue(server.received.wait(5))
+        record = server.bodies[0]["records"][0]
+        self.assertEqual(set(record), BODY_FIELDS)
+        self.assertNotIn("합성인자표식", json.dumps(server.bodies, ensure_ascii=False))
+
+    def test_failed_arguments_are_sent_only_as_json_and_cut_one_past_the_limit(self):
+        """실패한 인자는 객체나 배열만 JSON 글로 보내고, JSON 으로 못 바꾸면 칸을 뺀다. 길이는 가림 입력 상한보다 한 글자 길게 자른다."""
+        run_trace = sys.modules[self.plugin.__name__ + ".run_trace"]
+        self.assertEqual(run_trace.failed_arguments(["a", 1]), '["a", 1]')
+        self.assertIsNone(run_trace.failed_arguments("글 하나"))
+        self.assertIsNone(run_trace.failed_arguments({"x": object()}))
+        self.assertEqual(len(run_trace.failed_arguments({"text": "가" * 70_000})), 65_537)
 
     def test_success_and_missing_call_id(self):
         """성공한 도구는 오류 칸이 비고, 코드 실행 안의 호출처럼 번호가 없으면 빈 글로 보낸다. 0 은 모름이다."""
@@ -399,6 +419,12 @@ class RunTraceTest(base.PluginFixture):
         self.token = None
         self.fire()
         self.assertFalse(server.received.wait(1))
+
+    def test_batches_count_failed_arguments_with_error_size(self):
+        """실패한 인자도 오류 글과 함께 한 요청의 256KB 합에 센다."""
+        records = [{"error_message": None, "arguments": "가" * 40_000}] * 3
+        batches = list(sys.modules[self.plugin.__name__ + ".run_trace"]._batches(records))
+        self.assertEqual([len(batch) for batch in batches], [2, 1])
 
     def test_batches_split_by_count_and_error_size(self):
         """한 요청은 기록 100개, 오류 글의 UTF-8 합 256KB 를 넘지 않는다."""

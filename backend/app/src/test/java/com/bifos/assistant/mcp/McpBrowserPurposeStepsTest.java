@@ -166,7 +166,7 @@ class McpBrowserPurposeStepsTest {
 
 
     @Test
-    @DisplayName("purpose 를 준 조작은 가려 암호화한 목적이 끝 줄에 남고, 줄 API 가 목적을 순서대로 준다. 목적이 없는 줄은 지금 문구로 둔다")
+    @DisplayName("purpose 를 준 조작은 가려 암호화한 목적이 끝 줄에 남고, 줄 API 가 목적을 순서대로 주며 마지막 줄만 달라고 하면 그 줄만 순서대로 준다. 목적이 없는 줄은 지금 문구로 둔다")
     void purposeReachesTheStepsApiMasked() throws Exception {
         JsonNode opened = call("browser_page_open", "call-open",
             json.createObjectNode().put("url", "https://www.linkedin.com/in/me").put("purpose", "dad.kim@example.com 프로필   열기"));
@@ -186,6 +186,12 @@ class McpBrowserPurposeStepsTest {
         assertThat(view.steps()).extracting(SubtaskStepView::toolName)
             .containsExactly("mcp__fos_ctx__browser_page_open", "mcp__fos_ctx__browser_page_read");
         assertThat(view.steps()).extracting(SubtaskStepView::purpose).containsExactly("[가림] 프로필 열기", null);
+        // 진행 중 카드의 최근 줄은 마지막 줄만 일어난 순서로 받고, 앞에 줄이 더 있으면 알린다(work-in-view 설계 "최근 세 줄")
+        SubtaskStepsView latest = reads.steps(current(dad), conversation.id(), line.workId(), line.id(), 1);
+        assertThat(latest.truncated()).isTrue();
+        assertThat(latest.steps()).extracting(SubtaskStepView::toolName).containsExactly("mcp__fos_ctx__browser_page_read");
+        assertThat(reads.steps(current(dad), conversation.id(), line.workId(), line.id(), 3).steps()).extracting(SubtaskStepView::purpose)
+            .containsExactly("[가림] 프로필 열기", null);
     }
 
 
@@ -250,7 +256,7 @@ class McpBrowserPurposeStepsTest {
 
 
     @Test
-    @DisplayName("HTTP 로는 대화의 공개 번호로 읽고, 남의 대화는 404 이며, 상한을 넘는 줄은 자르고 알리고, 풀지 못한 목적은 비운다")
+    @DisplayName("HTTP 로는 대화의 공개 번호로 읽고, 남의 대화는 404 이며, 상한을 넘는 줄은 자르고 알리고, 마지막 줄 요청은 20줄까지로 맞추고, 풀지 못한 목적은 비운다")
     void stepsOverHttp() throws Exception {
         attachRunToLine();
         ExecutionEvent broken = completed("mcp__fos_ctx__browser_page_open", "call-broken", 1);
@@ -272,6 +278,10 @@ class McpBrowserPurposeStepsTest {
             assertThat(body.path("steps").get(0).path("purpose").isNull()).as(body.path("steps").get(0).toString()).isTrue();
             assertThat(others.statusCode()).isEqualTo(404);
             assertThat(get(mom, "/result").statusCode()).isEqualTo(404);
+            JsonNode latest = json.readTree(get(dad, "/steps?last=3").body());
+            assertThat(latest.path("truncated").asBoolean()).isTrue();
+            assertThat(latest.path("steps")).hasSize(3);
+            assertThat(json.readTree(get(dad, "/steps?last=999").body()).path("steps")).hasSize(20);
         } finally {
             people.delete(momAccess);
         }
