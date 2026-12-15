@@ -23,6 +23,7 @@ import org.springframework.boot.task.ThreadPoolTaskSchedulerBuilder;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.orm.jpa.AbstractEntityManagerFactoryBean;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 
 /**
@@ -58,6 +59,24 @@ public class IntegrationTestDoubles {
     HibernatePropertiesCustomizer memorySearchSqlInspection() {
         return properties -> properties.put(
             "hibernate.session_factory.statement_inspector", new ThreadSqlCounter(new MemorySearchSqlProbe()));
+    }
+
+
+    /**
+     * 저장소를 늦게 만드는 모드(bootstrap-mode=lazy)에서 Boot 는 EntityManagerFactory 를 배경 실행기로 띄운다. 검사 컨텍스트에서는
+     * 그 배경 작업이 끝나지 않아 기동이 멈췄으므로(2026-12-15 측정) 실행기를 떼어 같은 스레드에서 띄운다.
+     */
+    @Bean
+    static BeanPostProcessor synchronousEntityManagerFactory() {
+        return new BeanPostProcessor() {
+            @Override
+            public Object postProcessBeforeInitialization(Object bean, String name) {
+                if (bean instanceof AbstractEntityManagerFactoryBean factory) {
+                    factory.setBootstrapExecutor(null);
+                }
+                return bean;
+            }
+        };
     }
 
 
