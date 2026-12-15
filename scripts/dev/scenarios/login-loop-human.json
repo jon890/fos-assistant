@@ -39,7 +39,12 @@
           ],
           "toolsSucceeded": [
             "browser_page_read"
-          ]
+          ],
+          "loginCard": "SUCCEEDED",
+          "savedLogin": {
+            "site": "naver.com",
+            "changed": true
+          }
         }
       }
     ]
