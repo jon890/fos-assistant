@@ -21,9 +21,9 @@ import { useMemoryFocus } from "./use-memory-focus";
 
 export type Memory = components["schemas"]["MemoryView"];
 
-/** 문서 줄이다. 주제 문서가 아닌 사람의 문서와 개인 지식 문서가 여기 든다. 고치기에 문서 편집기를 쓴다. */
+/** 문서 줄이다. 사람이 쓴 문서, 가져온 문서, 개인 지식 문서처럼 Markdown 문서인 항목이 여기 든다. 고치기에 문서 편집기를 쓴다. */
 function isDocument(memory: Memory): boolean {
-  return memory.kind === "DOCUMENT" || memory.collection === "knowledge";
+  return memory.entryType === "DOCUMENT";
 }
 
 /** 바뀐 시각이 최근인 것부터 둔다. 시각이 없으면 나중에 만든 것부터 둔다. */
