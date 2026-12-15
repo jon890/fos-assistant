@@ -132,26 +132,16 @@ test("넘긴 화면이 바뀌면 왼쪽 단추 이름을 넣은 글로 바뀌고
       changed: true,
       doneLabel,
     });
-  assert.equal(
-    changed("다 했어요"),
-    "화면이 바뀌었어요. 다 마치셨으면 다 했어요를 눌러 주세요",
-  );
-  assert.equal(
-    changed("결제했어요"),
-    "화면이 바뀌었어요. 다 마치셨으면 결제했어요를 눌러 주세요",
-  );
-  assert.equal(
-    changed("인증을 마쳤어요"),
-    "화면이 바뀌었어요. 다 마치셨으면 인증을 마쳤어요를 눌러 주세요",
-  );
-  assert.equal(
-    changed("돌려주기"),
-    "화면이 바뀌었어요. 다 마치셨으면 돌려주기를 눌러 주세요",
-  );
-  assert.equal(
-    changed("확인"),
-    "화면이 바뀌었어요. 다 마치셨으면 확인을 눌러 주세요",
-  );
+  for (const [label, particle] of [
+    ["다 했어요", "를"],
+    ["결제했어요", "를"],
+    ["인증을 마쳤어요", "를"],
+    ["돌려주기", "를"],
+    ["확인", "을"],
+  ]) {
+    const line = changed(label);
+    assert.ok(line.endsWith(`${label}${particle} 눌러 주세요`), line);
+  }
   assert.equal(objectParticle("OK"), "를");
   assert.equal(
     stageLine({

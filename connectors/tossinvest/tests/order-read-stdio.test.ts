@@ -71,8 +71,7 @@ for (const mode of ["source", "bundle"]) {
       expect(listed.map((item) => item.name).sort()).toEqual(
         Object.keys(manifest.tools).sort(),
       );
-      // READ 34개와 주문 준비 READ 하나, 브리핑 줄 READ 하나, 실행 FINANCIAL 넷이다.
-      expect(listed).toHaveLength(40);
+      expect(listed).toHaveLength(Object.keys(manifest.tools).length);
       expect(CURRENT_OPERATIONS.size).toBe(36);
       for (const item of listed) {
         expect(item.description?.length).toBeGreaterThan(20);

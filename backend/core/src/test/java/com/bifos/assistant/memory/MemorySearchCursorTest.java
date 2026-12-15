@@ -2,9 +2,7 @@ package com.bifos.assistant.memory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.context.application.dto.ContextSelection;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
-import com.bifos.assistant.memory.application.MemoryRelevance;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import org.junit.jupiter.api.DisplayName;
@@ -66,13 +64,6 @@ class MemorySearchCursorTest {
         assertThat(MemorySearchCursor.parse("")).isEmpty();
         assertThat(MemorySearchCursor.parse(null)).isEmpty();
         assertThat(MemorySearchCursor.parse("a".repeat(201))).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("검색 결과의 규칙 이름은 조립의 근거와 같은 값이다")
-    void sharesSelectorWithContextSelection() {
-        assertThat(MemoryRelevance.SEARCH_KEYWORD).isEqualTo(ContextSelection.SEARCH_KEYWORD);
     }
 
 

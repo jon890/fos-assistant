@@ -1,5 +1,10 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.browser.login.application.SavedLogins;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.quality.application.dto.EvalObservation.LoginObservation;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
+
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
@@ -31,6 +36,21 @@ class EvalObservations {
     private final EvalCards cards;
     private final EvalLinkOpener linkOpener;
     private final ServiceTimeProperties serviceTime;
+    private final SavedLogins savedLogins;
+
+
+    /**
+     * 로그인 판정에 쓸 값을 모은다. 로그인 카드는 그 대화에서 비서 도구의 로그인 줄 가운데 가장 최근 것의 상태다. 저장한 로그인은 기대가 사이트를 적었을 때만
+     * {@code since} 뒤에 값이 바뀌었는지 본다. 값은 풀지 않는다.
+     */
+    LoginObservation login(CurrentUser user, Long conversationId, EvalExpect expect, Instant since) {
+        String loginCard = connectorActions.findFirstByUserIdAndConversationIdAndConnectorIdAndToolNameOrderByIdDesc(
+            user.id(), conversationId, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN)
+            .map(card -> card.status() == null ? null : card.status().name())
+            .orElse(null);
+        Boolean changed = expect.savedLogin() == null ? null : savedLogins.changedSince(user.id(), expect.savedLogin().site(), since);
+        return new LoginObservation(loginCard, changed);
+    }
 
 
     /**

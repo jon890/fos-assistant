@@ -3,7 +3,7 @@ import { parseRgb } from "./color.ts";
 import { expect, setSession, test } from "./fixtures.ts";
 import { openAccountMenu } from "./helpers.ts";
 
-test("설정의 「계정」 묶음은 역할에 맞는 줄과 로그인한 사람의 이름을 보인다", async ({
+test("설정의 「계정」 묶음은 역할에 맞는 줄과 로그인한 사람의 이름을 보인다 @both", async ({
   context,
   page,
 }) => {
@@ -36,7 +36,7 @@ test("설정의 「계정」 묶음은 역할에 맞는 줄과 로그인한 사�
   await expect(group.getByRole("button", { name: "로그아웃" })).toBeVisible();
 });
 
-test("좁은 화면 위 막대는 한 줄이고 서랍 단추와 새 대화 단추가 없다", async ({
+test("좁은 화면 위 막대는 한 줄이고 서랍 단추와 새 대화 단추가 없다 @both", async ({
   page,
 }, testInfo) => {
   await page.goto("/");
@@ -63,7 +63,7 @@ test("좁은 화면 위 막대는 한 줄이고 서랍 단추와 새 대화 단�
   ).toBeLessThanOrEqual(390);
 });
 
-test("로그인 화면은 메뉴 없이 가운데 카드와 브랜드 단추만 보인다", async ({
+test("로그인 화면은 메뉴 없이 가운데 카드와 브랜드 단추만 보인다 @both", async ({
   context,
   page,
 }, testInfo) => {

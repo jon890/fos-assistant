@@ -101,7 +101,7 @@ async function keepScreen(page: Page) {
 }
 
 for (const source of loginFormSources) {
-  test(`[${source.name}] 누르기 연결을 닫아도 유지 체크가 띄운 confirm 은 수락되지 않고 남으며, 누르기 전에 열어 둔 창 받기 연결이 그 창을 받아 취소할 수 있다`, async () => {
+  test(`[${source.name}] 누르기 연결을 닫아도 유지 체크가 띄운 confirm 은 수락되지 않고 남으며, 누르기 전에 열어 둔 창 받기 연결이 그 창을 받아 취소할 수 있다 @both`, async () => {
     const port = await freePort();
     const { browser, page } = await launch(port);
     try {
@@ -163,7 +163,7 @@ for (const source of loginFormSources) {
     }
   });
 
-  test(`[${source.name}] 제출 감지는 서버가 켰다고 표시한 유지 체크의 켜짐을 값과 따로 보낸다`, async ({
+  test(`[${source.name}] 제출 감지는 서버가 켰다고 표시한 유지 체크의 켜짐을 값과 따로 보낸다 @both`, async ({
     page,
   }) => {
     await page.setContent(`<form><input type="email" value="fos-test-user"><input type="password" value="fos-test-secret-K1">

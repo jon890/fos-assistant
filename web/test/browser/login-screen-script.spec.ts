@@ -28,7 +28,7 @@ function command(order: Record<string, unknown>) {
 }
 
 for (const source of loginScreenSources) {
-  test(`[${source.name}] 화면 요약은 보이는 글과 요소만 담고 칸의 값, 숨은 요소, 쿼리를 담지 않는다`, async ({
+  test(`[${source.name}] 화면 요약은 보이는 글과 요소만 담고 칸의 값, 숨은 요소, 쿼리를 담지 않는다 @both`, async ({
     page,
   }) => {
     await page.route("https://login.example.com/**", (route) =>
@@ -70,7 +70,7 @@ for (const source of loginScreenSources) {
     expect(digest.texts.map((each) => each.text)).toContain("처음 오셨나요?");
   });
 
-  test(`[${source.name}] 요소 좌표는 같은 문서의 같은 번호와 이름표일 때만 주고, 초점은 입력 칸에만 준다`, async ({
+  test(`[${source.name}] 요소 좌표는 같은 문서의 같은 번호와 이름표일 때만 주고, 초점은 입력 칸에만 준다 @both`, async ({
     page,
   }) => {
     await page.setContent(`<input aria-label="아이디"><button>로그인</button>`);
@@ -148,7 +148,7 @@ for (const source of loginScreenSources) {
     expect(await page.inputValue("input")).toBe("");
   });
 
-  test(`[${source.name}] 이름표 없는 칸 앞에 숨은 요소가 끼어 번호가 밀리면, 같은 번호의 다른 칸에 초점을 주지 않는다`, async ({
+  test(`[${source.name}] 이름표 없는 칸 앞에 숨은 요소가 끼어 번호가 밀리면, 같은 번호의 다른 칸에 초점을 주지 않는다 @both`, async ({
     page,
   }) => {
     await page.setContent(
@@ -198,7 +198,7 @@ for (const source of loginScreenSources) {
     ).toBe("pw");
   });
 
-  test(`[${source.name}] 보기 단추가 앞에 있어도 판단이 고른 로그인 단추의 좌표만 돌려준다`, async ({
+  test(`[${source.name}] 보기 단추가 앞에 있어도 판단이 고른 로그인 단추의 좌표만 돌려준다 @both`, async ({
     page,
   }) => {
     await page.setContent(`<form><input aria-label="아이디"><input type="password" aria-label="비밀번호">
@@ -239,7 +239,7 @@ for (const source of loginScreenSources) {
     "base64",
   );
 
-  test(`[${source.name}] 보이는 요소가 200개를 넘으면 문서 끝에 붙은 로그인 창의 칸과 단추를 먼저 담고 번호는 문서 차례 그대로다`, async ({
+  test(`[${source.name}] 보이는 요소가 200개를 넘으면 문서 끝에 붙은 로그인 창의 칸과 단추를 먼저 담고 번호는 문서 차례 그대로다 @both`, async ({
     page,
   }) => {
     const links = Array.from(
@@ -270,7 +270,7 @@ for (const source of loginScreenSources) {
     expect(digest.elements.at(-1)!.n).toBe(301);
   });
 
-  test(`[${source.name}] 링크가 300개인 화면의 레이어 팝업 안 링크 모양 간편 로그인 단추는 조작 대상(읽기 식의 요소 번호)으로 주면 요약에 들고, 기본 200개 안의 대상은 요약을 바꾸지 않는다`, async ({
+  test(`[${source.name}] 링크가 300개인 화면의 레이어 팝업 안 링크 모양 간편 로그인 단추는 조작 대상(읽기 식의 요소 번호)으로 주면 요약에 들고, 기본 200개 안의 대상은 요약을 바꾸지 않는다 @both`, async ({
     page,
   }) => {
     const links = Array.from(
@@ -309,7 +309,7 @@ for (const source of loginScreenSources) {
     expect(inside.elements).toEqual(plain.elements);
   });
 
-  test(`[${source.name}] 그림은 알맞은 크기만 20개까지 담고 data:, blob: 주소를 이름으로 쓰지 않으며, box 는 같은 문서의 같은 그림에만 문서 기준 좌표를 준다`, async ({
+  test(`[${source.name}] 그림은 알맞은 크기만 20개까지 담고 data:, blob: 주소를 이름으로 쓰지 않으며, box 는 같은 문서의 같은 그림에만 문서 기준 좌표를 준다 @both`, async ({
     page,
   }) => {
     const small = Array.from(
@@ -389,7 +389,7 @@ for (const source of loginScreenSources) {
     );
   });
 
-  test(`[${source.name}] 문서 끝에 붙은 사이트 창의 글은 글 덩어리 150개 상한과 상관없이 맨 앞에 dialog 로 담는다`, async ({
+  test(`[${source.name}] 문서 끝에 붙은 사이트 창의 글은 글 덩어리 150개 상한과 상관없이 맨 앞에 dialog 로 담는다 @both`, async ({
     page,
   }) => {
     const filler = Array.from(

@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-12-04
+- **개정(2026-12-14, 사용자 결정)**: 합치기는 같은 collection 안으로 한정하지 않는다. 기본 비서와 하루 정리는 어느 영역으로든 옮겨 합치고, 다른 에이전트는 받는 영역 안에서 옮긴다. 사용자의 개인 `DOCUMENT` 는 collection 과 상관없이 주제 문서이고 쓰기 도구는 `collection` 을 받는다. 결정은 [영역 아래 이슈 문서 스펙](../features/memory/memory-topic-thread/spec.md) 의 DECISION3, DECISION4, DECISION12, DECISION18 이, 구조는 [그 설계](../features/memory/memory-topic-thread/design.md) 가 갖는다(아직 구현하지 않았다)
 - **decision-type**: `architecture`
 - **areas**: `memory`, `data`
 - **현재 규칙의 원본**: [기억 저장 기준 스펙](../features/memory/memory-capture-rules/spec.md) 의 DECISION27, DECISION44, DECISION48 과 [설계](../features/memory/memory-capture-rules/design.md) 의 "책임과 경계" 의 주제 문서 범위, "주제 문서 한 꼴", "합치기". 구현한 뒤에는 [기억](../features/memory/memory/flow.md) 의 "요약 구역", "기억 화면", "합치기"

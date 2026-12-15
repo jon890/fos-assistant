@@ -60,7 +60,7 @@ async function fakeSubscriptions(
   return { saved, removed };
 }
 
-test("형식이 틀린 값은 칸 아래에 안내하고, 맞는 값은 입력됨과 앞부분, 넣은 날을 보이며 안내는 전후 모두 보인다", async ({
+test("형식이 틀린 값은 칸 아래에 안내하고, 맞는 값은 입력됨과 앞부분, 넣은 날을 보이며 안내는 전후 모두 보인다 @both", async ({
   page,
 }) => {
   const calls = await fakeSubscriptions(page, [OFFERED], (value) =>
@@ -105,7 +105,7 @@ test("형식이 틀린 값은 칸 아래에 안내하고, 맞는 값은 입력�
   expect(calls.saved).toEqual(["wrong", "good-token-value-0001"]);
 });
 
-test("서버가 토큰을 저장할 수 없으면 「지금은 토큰을 저장할 수 없어요」 를 알린다", async ({
+test("서버가 토큰을 저장할 수 없으면 「지금은 토큰을 저장할 수 없어요」 를 알린다 @both", async ({
   page,
 }) => {
   await fakeSubscriptions(page, [OFFERED], () => ({
@@ -123,7 +123,7 @@ test("서버가 토큰을 저장할 수 없으면 「지금은 토큰을 저장�
   );
 });
 
-test("관리자가 끈 구독에 남은 토큰은 지우기만 되고 지우면 줄이 사라진다", async ({
+test("관리자가 끈 구독에 남은 토큰은 지우기만 되고 지우면 줄이 사라진다 @both", async ({
   page,
 }) => {
   const calls = await fakeSubscriptions(
@@ -161,7 +161,7 @@ test("관리자가 끈 구독에 남은 토큰은 지우기만 되고 지우면 
   expect(calls.removed).toEqual(["personal-sub"]);
 });
 
-test("넣을 수 있는 구독이 없으면 설정 목록에 「AI 구독」 줄이 없고, 있으면 보인다", async ({
+test("넣을 수 있는 구독이 없으면 설정 목록에 「AI 구독」 줄이 없고, 있으면 보인다 @both", async ({
   page,
 }) => {
   await fakeSubscriptions(page, [], () => ({ status: 409, json: {} }));
@@ -175,7 +175,9 @@ test("넣을 수 있는 구독이 없으면 설정 목록에 「AI 구독」 줄
   await expect(page.getByRole("link", { name: "AI 구독" })).toBeVisible();
 });
 
-test("토큰을 저장하는 동안에는 지우기를 누를 수 없다", async ({ page }) => {
+test("토큰을 저장하는 동안에는 지우기를 누를 수 없다 @both", async ({
+  page,
+}) => {
   const credential = {
     prefix: "good",
     savedAt: "2026-12-02T01:00:00Z",

@@ -68,7 +68,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("승인과 넘기기는 대화 흐름에만 보이고, 대화에 옆 패널과 「할 일」 단추가 없다", async ({
+test("승인과 넘기기는 대화 흐름에만 보이고, 대화에 옆 패널과 「할 일」 단추가 없다 @both", async ({
   page,
 }) => {
   await fakeScreen(page);
@@ -93,7 +93,7 @@ test("승인과 넘기기는 대화 흐름에만 보이고, 대화에 옆 패널
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 });
 
-test("이 대화의 승인 알림으로 들어오면 대화의 승인 카드로 가고 주소에서 표시를 지운다", async ({
+test("이 대화의 승인 알림으로 들어오면 대화의 승인 카드로 가고 주소에서 표시를 지운다 @both", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
@@ -141,7 +141,7 @@ test("대화 흐름의 넘기기 카드 「다 했어요」 는 사이트 이름
   );
 });
 
-test("결제 카드는 「다 했어요」 대신 「결제했어요」 와 「사지 않을래요」 를 보이고, 「사지 않을래요」 는 카드만 닫고 글을 보내지 않는다", async ({
+test("결제 카드는 「다 했어요」 대신 「결제했어요」 와 「사지 않을래요」 를 보이고, 「사지 않을래요」 는 카드만 닫고 글을 보내지 않는다 @both", async ({
   page,
 }) => {
   await fakeScreen(page);
@@ -171,7 +171,7 @@ test("결제 카드는 「다 했어요」 대신 「결제했어요」 와 「�
   await expect(page.getByTestId("user-message")).toHaveCount(sent);
 });
 
-test("결제 뒤 인증 카드는 인증을 사람에게 맡기고, 「인증을 마쳤어요」 는 서버가 결과를 읽게 닫기만 하고 글을 보내지 않는다", async ({
+test("결제 뒤 인증 카드는 인증을 사람에게 맡기고, 「인증을 마쳤어요」 는 서버가 결과를 읽게 닫기만 하고 글을 보내지 않는다 @both", async ({
   page,
 }) => {
   await fakeScreen(page);

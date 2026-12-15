@@ -21,6 +21,29 @@ import org.springframework.data.repository.query.Param;
 
 public interface ConnectorActionRepository extends JpaRepository<ConnectorAction, Long> {
 
+    @Query("""
+        select distinct a.userId from ConnectorAction a where a.connectorId = :connectorId
+          and a.grant.scope is not null and a.grant.revokedAt is null
+        """)
+    List<Long> findGrantOwners(@Param("connectorId") String connectorId);
+
+
+    /** 접수를 끝낸 플러그인의 미완료 승인과 넘기기, 종료 확인이 필요한 결제 묶음만 읽는다. */
+    @Query("""
+        select a from ConnectorAction a where a.connectorId = :connectorId and
+          (a.status in ('PENDING', 'WAITING', 'EXECUTING') or (a.handoff.need is not null and a.handoff.closedAt is null)
+           or a.paymentWaitSince is not null or a.paymentClockFrom is not null
+           or (a.status = 'UNKNOWN' and a.resultDeliveredAt is null)
+           or exists (select e.actionId from ConnectorActionExecution e where e.actionId = a.id
+             and e.consumedAt is null and e.ticketId is not null))
+        order by a.id
+        """)
+    List<ConnectorAction> findUnfinishedForRetirement(@Param("connectorId") String connectorId);
+
+
+    List<ConnectorAction> findByConnectorIdAndToolNameAndStatus(String connectorId, String toolName, ActionStatus status);
+
+
     /**
      * 사람이 결정했거나 기한이 지나 끝난 그 상태의 줄 가운데 실행 시각, 확인 시각, 넘기기를 닫은 시각, 결정 시각 가운데 하나라도 {@code [from, to)} 인 줄이다.
      * 끝난 시각(넷 가운데 가장 늦은 것)으로 고르는 일은 부르는 쪽이 한다. 사람이 8일째에 확인하거나 넘기기를 닫아도 고르려고 만든 시각으로 자르지 않고
@@ -58,6 +81,11 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
 
     Optional<ConnectorAction> findByPublicId(UUID publicId);
+
+
+    /** 그 대화에서 그 도구의 가장 최근 줄이다. 평가가 로그인 카드의 상태를 볼 때 쓴다. */
+    Optional<ConnectorAction> findFirstByUserIdAndConversationIdAndConnectorIdAndToolNameOrderByIdDesc(
+        Long userId, Long conversationId, String connectorId, String toolName);
 
 
     /** 호출 허용에 앞서 저장한 판정 줄로 자식과 형제를 포함한 트리의 커넥터 호출 이력을 확인한다. */

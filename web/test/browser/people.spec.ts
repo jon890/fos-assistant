@@ -124,13 +124,13 @@ test("사용 중지하고 다시 허용할 수 있다", async ({ page }, testInf
   await expect(row.getByText("켜짐", { exact: true })).toBeVisible();
 });
 
-test("관리자가 아닌 사람에게는 사람 관리 화면이 보이지 않는다", async ({
+test("관리자가 아닌 사람에게는 사람 관리 화면이 보이지 않는다 @both", async ({
   context,
   page,
 }, testInfo) => {
   await setSession(context, isolatedUser(testInfo, "member"));
 
-  await page.goto("/new");
+  await page.goto("/");
   await openAccountMenu(page, testInfo);
   await expect(page.getByTestId("admin-entry")).toHaveCount(0);
 

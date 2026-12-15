@@ -14,7 +14,6 @@ import com.bifos.assistant.chat.conversation.application.dto.TaskLabel;
 import com.bifos.assistant.chat.artifact.domain.MediaPathMask;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ChooseModelTierRequest;
-import com.bifos.assistant.chat.turn.presentation.ChatDtos.ConversationRefView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ConversationView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.MessagePageView;
 import com.bifos.assistant.chat.conversation.application.dto.MessageSlice;
@@ -226,18 +225,6 @@ public class ChatController {
         CurrentUser user = currentUser.require();
         chat.delete(user, access.requireOwnId(user, conversationId));
         return ResponseEntity.noContent().build();
-    }
-
-
-    /**
-     * 옛 주소의 대화 번호로 공개 식별자를 찾는다.
-     *
-     * <p>옛 링크를 새 주소로 넘겨 주는 데만 쓴다. 주인이 아니거나 지운 대화면 다른 경로와 같은 응답이다.
-     */
-    @GetMapping("/conversations/by-number/{number}")
-    public ConversationRefView byNumber(@PathVariable Long number) {
-        return new ConversationRefView(
-            access.requireOwn(currentUser.require(), number).publicId());
     }
 
 

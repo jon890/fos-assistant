@@ -87,7 +87,7 @@ async function openConversation(page: Page, card: Record<string, unknown>) {
   return { conversationId, state };
 }
 
-test("칸 카드는 만드는 방법을 보이고, 저장하면 등록 API 로만 값을 보낸 뒤 연결을 마쳤다는 글을 한 번 보낸다", async ({
+test("칸 카드는 만드는 방법을 보이고, 저장하면 등록 API 로만 값을 보낸 뒤 연결을 마쳤다는 글을 한 번 보낸다 @both", async ({
   page,
 }, testInfo) => {
   const { conversationId, state } = await openConversation(page, CARD);

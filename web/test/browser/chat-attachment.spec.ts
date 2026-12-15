@@ -16,7 +16,7 @@ function pngFile(name: string) {
 
 /** 새 대화를 열고 입력창을 쓸 수 있는 상태로 만든다. */
 async function openNewConversation(page: Page): Promise<void> {
-  await page.goto("/new");
+  await page.goto("/");
 }
 
 /** 사진이 실제로 읽혔는지 본다. `toBeVisible` 만으로는 깨진 이미지도 통과한다. */
@@ -236,7 +236,7 @@ test("새 대화에서 사진을 고르고 글과 함께 보내면 사진이 보
   await expectImageLoaded(userMessage.getByTestId("message-attachment"));
 });
 
-test("보낸 사진을 누르면 새 탭 없이 화면을 채운 큰 보기가 열리고 원래 파일 이름과 내려받기만 있으며 같은 메시지 사진끼리 넘긴다", async ({
+test("보낸 사진을 누르면 새 탭 없이 화면을 채운 큰 보기가 열리고 원래 파일 이름과 내려받기만 있으며 같은 메시지 사진끼리 넘긴다 @both", async ({
   page,
 }, testInfo) => {
   await openNewConversation(page);

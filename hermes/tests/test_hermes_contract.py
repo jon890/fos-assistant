@@ -874,6 +874,13 @@ class HermesSourceTest(unittest.TestCase):
         self.assertIn(generic, {node.value for node in ast.walk(observer[0])
                                 if isinstance(node, ast.Constant) and isinstance(node.value, str)},
                       "결과에서 판정한 실패의 오류 종류가 바뀌었다. fos-ctx 의 GENERIC_ERROR_TYPE 을 다시 본다")
+        relative, function, text = contract.MCP_CALL_FAILED_TEXT
+        source = (self.root / relative).read_text(encoding="utf-8")
+        failed = [node for node in ast.walk(self.tree(self.root / relative))
+                  if isinstance(node, ast.FunctionDef) and node.name == function]
+        self.assertTrue(failed, "%s 에 %s 가 없다" % (relative, function))
+        self.assertIn(text, ast.get_source_segment(source, failed[0]),
+                      "MCP 호출 실패 글의 모양이 바뀌었다. fos-ctx 의 _PROTOCOL_ERROR_TYPES 를 다시 본다")
         relative, function, argument = contract.TOOL_DESCRIBE_NAMES_ARG
         describe = [node for node in ast.walk(self.tree(self.root / relative))
                     if isinstance(node, ast.FunctionDef) and node.name == function]

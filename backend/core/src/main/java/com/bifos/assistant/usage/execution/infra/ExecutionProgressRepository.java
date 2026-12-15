@@ -55,10 +55,10 @@ public interface ExecutionProgressRepository extends Repository<AgentExecution, 
     List<ExecutionLastToolRow> findLastTools(@Param("ids") Collection<Long> ids);
 
 
-    /** 하위 작업마다 그 실행들의 {@code TOOL_COMPLETED} 사건 수다. 사건이 없는 하위 작업은 빠진다. */
+    /** 하위 작업마다 그 실행들의 {@code TOOL_COMPLETED} 사건 수와 마지막 사건 시각이다. 사건이 없는 하위 작업은 빠진다. */
     @Query(
         value = """
-                select a.subtask_id as subtaskId, count(*) as steps from execution_event e
+                select a.subtask_id as subtaskId, count(*) as steps, max(e.occurred_at) as lastAtValue from execution_event e
                   join agent_execution a on a.id = e.execution_id
                  where a.subtask_id in (:ids) and e.event_type = 'TOOL_COMPLETED'
                  group by a.subtask_id
