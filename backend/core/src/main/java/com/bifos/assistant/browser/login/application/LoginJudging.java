@@ -24,6 +24,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -138,6 +139,23 @@ public class LoginJudging {
             entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
         }
         return entry.judges.result(print);
+    }
+
+
+    /**
+     * 판단이 고른 칸에 값을 넣지 못해 그 까닭을 맥락으로 더해 지금 화면을 다시 판단한다. 판단 자리에 남기지 않고 결과만 돌려준다. 같은 화면의 앞 판단을
+     * 덮지 않으려는 것이다. 값을 넣기 전의 다시 고르기라 제출 횟수는 늘지 않는다.
+     *
+     * @param blocked 앞 고르기가 막힌 까닭. 값과 화면 글이 없는 짧은 칸만 담는다
+     * @return 판단 결과. 판단을 부를 실행을 모르거나 판단이 실패하면 빈 값이다
+     */
+    Optional<JudgeSlot.Result> again(LoginEntry entry, LoginScreenDigest read, Map<String, Object> blocked) {
+        if (!judgeable(entry)) {
+            return Optional.empty();
+        }
+        LoginScreenDigest digest = entry.withDialog(read);
+        LoginJudgeAsk ask = ask(entry).withBlocked(blocked);
+        return judge.judge(ask, digest).map(judged -> new JudgeSlot.Result(judged, digest, clock.instant(), digest.masked(ask.held())));
     }
 
 

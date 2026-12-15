@@ -48,6 +48,39 @@ public class LoginFill {
     private final BrowserLoginDriver driver;
     private final LoginJudging judging;
 
+    /** 값을 넣지 못했을 때 판단을 다시 불러 칸을 다시 고르는 횟수의 상한이다. 처음 고르기를 포함한다. */
+    static final int ROUNDS = 3;
+
+
+    /**
+     * 값을 넣지 못한 까닭이다. {@code reason} 은 까닭 종류, {@code field} 는 막힌 칸 종류, {@code picked} 는 고른 요소 번호이고 값과 화면 글은 없다.
+     * {@code again} 이 거짓이면 화면 자체가 경계 밖이라 다시 고르지 않는다.
+     */
+    private record Blocked(String reason, String field, Integer picked, boolean again) {
+
+        String line(int round) {
+            return reason + (field == null ? "" : " field=" + field) + " round=" + round;
+        }
+
+
+        /** 판단에 맥락으로 주는 짧은 칸이다. 고르기를 돕도록 보이는 비밀번호 칸 수를 함께 준다. */
+        Map<String, Object> context(LoginScreenDigest digest) {
+            Map<String, Object> context = new LinkedHashMap<>();
+            context.put("reason", reason.split(" ")[0]);
+            if (field != null) {
+                context.put("field", field);
+            }
+            if (picked != null) {
+                context.put("picked", picked);
+            }
+            context.put("passwordFields", digest.passwords());
+            return context;
+        }
+    }
+
+    /** 한 번 넣어 본 결과다. 넣고 제출했으면 {@code judged}, 막혔으면 {@code blocked} 다. */
+    private record Attempt(Judged judged, Blocked blocked) {
+    }
 
     /** 판단이 고른 칸과 제출 단추다. 칸은 넣는 차례로 둔다. */
     private record Picks(Map<String, LoginScreenDigest.Element> fields, LoginScreenDigest.Element submit) {
@@ -79,6 +112,11 @@ public class LoginFill {
     }
 
 
+    /**
+     * 판단이 고른 칸에 넣고 제출한다. 고른 칸을 찾지 못했거나, 칸 경계가 거절했거나, 초점을 주지 못하면 바로 끝내지 않고 그 까닭과 지금 화면 요약으로 판단을
+     * 다시 불러 칸을 다시 고른 뒤 다시 넣는다(처음 포함 {@link #ROUNDS} 번). 다시 고른 칸도 같은 경계를 거치고, 값은 판단에 가지 않는다. 화면 자체가
+     * 경계 밖이면(https 아님, 다른 등록 도메인, 새 비밀번호 화면) 다시 고르지 않는다.
+     */
     private Judged fill(CdpConnection connection, LoginEntry entry, LoginTab tab, LoginValues values) {
         long context = BrowserLoginDriver.isolatedContext(connection);
         LoginScreenDigest digest = LoginScreenScript.read(connection, LoginScreenScript.DIGEST, BrowserTabControl::nonPublicAddress);
@@ -88,48 +126,81 @@ public class LoginFill {
         Judged current = new Judged(form.step(progress), form, progress);
         JudgeSlot.Result source = entry.shown;
         Optional<Picks> picks = picks(source, digest, values.fields());
-        String shownMiss = picks.isEmpty() ? miss(source, digest, values.fields()) : null;
+        String missed = null;
         if (picks.isEmpty()) {
+            String shownMiss = miss(source, digest, values.fields());
+            LoginScreenDigest read = digest;
             Optional<JudgeSlot.Result> now = judging.now(entry, digest);
-            picks = now.flatMap(result -> picks(result, digest, values.fields()));
-            if (picks.isEmpty()) {
+            picks = now.flatMap(result -> picks(result, read, values.fields()));
+            if (picks.isPresent()) {
+                source = now.get();
+            } else {
                 // 보인 판단으로 찾지 못한 까닭과 지금 화면을 다시 판단해도 찾지 못한 까닭을 함께 남긴다
-                skipped(entry, shownMiss + "+" + now.map(result -> miss(result, digest, values.fields())).orElse("judge_failed"));
+                missed = shownMiss + "+" + now.map(result -> miss(result, read, values.fields())).orElse("judge_failed");
+                source = now.orElse(source);
+            }
+        }
+        for (int round = 1;; round++) {
+            Blocked blocked = picks.isEmpty() ? new Blocked(missed, null, null, true) : check(entry, digest, picks.get(), values.fields());
+            if (blocked == null) {
+                Attempt attempt = put(connection, context, entry, values, digest, form, source, picks.get());
+                if (attempt.blocked() == null) {
+                    return attempt.judged();
+                }
+                blocked = attempt.blocked();
+            }
+            skipped(entry, blocked.line(round));
+            if (!blocked.again() || round >= ROUNDS) {
                 return current;
             }
-            source = now.get();
+            Optional<LoginScreenDigest> reread = reread(connection);
+            if (reread.isEmpty()) {
+                return current;
+            }
+            digest = reread.get();
+            Optional<JudgeSlot.Result> again = judging.again(entry, digest, blocked.context(digest));
+            if (again.isEmpty()) {
+                skipped(entry, "judge_failed round=" + (round + 1));
+                return current;
+            }
+            source = again.get();
+            picks = picks(source, digest, values.fields());
+            missed = picks.isEmpty() ? miss(source, digest, values.fields()) : null;
         }
-        if (!picks.get().fields().keySet().equals(values.fields())) {
-            skipped(entry, "fields_mismatch");
-            return current;
+    }
+
+
+    /** 고른 칸이 보낸 칸과 같고 넣기 전 경계를 지나는가. 지나면 null 이고, 아니면 막힌 까닭이다. */
+    private Blocked check(LoginEntry entry, LoginScreenDigest digest, Picks picks, Set<String> sent) {
+        if (!picks.fields().keySet().equals(sent)) {
+            return new Blocked("fields_mismatch", null, null, true);
         }
-        Optional<String> refused = refusal(entry, digest, picks.get());
-        if (refused.isPresent()) {
-            skipped(entry, refused.get());
-            return current;
-        }
+        return refusal(entry, digest, picks).orElse(null);
+    }
+
+
+    /** 고른 칸에 값을 넣고 제출한 뒤 판정을 기다린다. 초점을 주지 못하면 넣은 칸을 비우고 막힌 까닭을 돌려준다. */
+    private Attempt put(CdpConnection connection, long context, LoginEntry entry, LoginValues values, LoginScreenDigest digest, LoginForm form,
+        JudgeSlot.Result source, Picks picks) {
         KeepPress keep = keepBefore(connection, entry, source, digest);
-        List<LoginScreenDigest.Element> filled = List.copyOf(picks.get().fields().values());
+        List<LoginScreenDigest.Element> filled = List.copyOf(picks.fields().values());
         // 경계가 고른 칸이 모두 한 문서에 있는 것을 봤다. 끼워진 화면이면 그 화면의 실행 공간에서 초점을 준다
         LoginScreenDigest.Doc doc = digest.docOf(filled.getFirst()).orElseThrow();
         try {
             // 끼워진 화면 칸이면 먼저 최상위에도 넣은 표시를 남긴다. 다시 뜬 Control Plane 이 남은 로그인 탭을 최상위 표시로 찾아 닫는다
             if (!doc.top() && !LoginScreenScript.ok(BrowserLoginDriver.evaluate(connection, context, LoginScreenScript.MARK))) {
-                skipped(entry, "mark_failed");
-                // 넣지 않았으니 지금 화면의 단계 그대로 둔다. 카드가 칸과 넣지 못함 안내를 다시 보인다
-                return current;
+                return new Attempt(null, new Blocked("mark_failed", null, null, false));
             }
             long fieldContext = doc.top() ? context : LoginScreenScript.context(connection, doc);
             boolean first = true;
-            for (Map.Entry<String, LoginScreenDigest.Element> field : picks.get().fields().entrySet()) {
+            for (Map.Entry<String, LoginScreenDigest.Element> field : picks.fields().entrySet()) {
                 // 앞 칸에 글자를 넣으면 사이트가 지우기 단추 같은 요소를 앞에 끼워 번호가 밀릴 수 있다. 두 번째 칸부터는 지금 화면에서 다시 찾는다
                 LoginScreenDigest.Element target = first ? field.getValue() : moved(connection, digest, field.getValue());
                 first = false;
                 Optional<String> miss = LoginScreenScript.focusMiss(connection, fieldContext, doc, target);
                 if (miss.isPresent()) {
-                    skipped(entry, "focus_failed_" + miss.get() + " field=" + field.getKey() + " keep=" + keep);
                     LoginScreenScript.clear(connection, digest, filled);
-                    return current;
+                    return new Attempt(null, new Blocked("focus_failed_" + miss.get() + " keep=" + keep, field.getKey(), target.n(), true));
                 }
                 byte[] value = values.get(field.getKey()).orElseThrow();
                 connection.send("Input.insertText", Map.of("text", new String(value, StandardCharsets.UTF_8))).join();
@@ -137,22 +208,22 @@ public class LoginFill {
             keepAtSubmit(connection, entry, source, digest, keep);
             // 넣은 뒤 밀렸을 수 있는 칸과 제출 단추도 지금 화면에서 다시 찾아 누른다
             LoginScreenDigest now = reread(connection).orElse(digest);
-            submit(connection, now, now == digest ? picks.get() : remap(digest, now, picks.get()));
+            submit(connection, now, now == digest ? picks : remap(digest, now, picks));
         } catch (RuntimeException ex) {
             // 넣는 도중 실패하면 이미 넣은 칸을 비운다
             LoginScreenScript.clear(connection, digest, filled);
             throw ex;
         }
         // 아이디나 비밀번호를 넣었으면 계정 제출이고, 한 번 쓰는 값만 넣었으면 2단계 인증 제출이다
-        boolean account = picks.get().fields().containsKey("username") || picks.get().fields().containsKey("password");
+        boolean account = picks.fields().containsKey("username") || picks.fields().containsKey("password");
         LoginStep submitted = account ? LoginStep.CREDENTIALS : LoginStep.CODE;
         // 제출 뒤 판정은 값을 넣은 문서의 호스트를 로그인 호스트로 본다. 같은 등록 도메인의 다른 호스트에서 넣었으면 그 호스트에 남은 화면을 끝으로 읽지 않는다
-        LoginForm.Progress after = driver.progress(entry.userId, digest.host(), Optional.of(submitted), form.timeOrigin(), picks.get().fields().keySet());
+        LoginForm.Progress after = driver.progress(entry.userId, digest.host(), Optional.of(submitted), form.timeOrigin(), picks.fields().keySet());
         Judged judged = driver.await(connection, after, form.timeOrigin());
         if (judged.step() != LoginStep.DONE && judged.form() != null && judged.form().timeOrigin() == form.timeOrigin()) {
-            clearAfterSubmit(connection, entry.userId, digest, picks.get());
+            clearAfterSubmit(connection, entry.userId, digest, picks);
         }
-        return new Judged(judged.step(), judged.form(), judged.progress(), true);
+        return new Attempt(new Judged(judged.step(), judged.form(), judged.progress(), true), null);
     }
 
 
@@ -313,24 +384,25 @@ public class LoginFill {
      * 모델 판단과 상관없이 코드가 보는 넣기 전 경계다(설계 「PR8 값 넣기와 제출의 경계」 의 1 부터 3, 「PR9 값을 넣는 범위」). 비밀번호 칸 수와 새 비밀번호
      * 표시는 최상위와 끼워진 화면을 함께 센다.
      */
-    private Optional<String> refusal(LoginEntry entry, LoginScreenDigest digest, Picks picks) {
+    private Optional<Blocked> refusal(LoginEntry entry, LoginScreenDigest digest, Picks picks) {
         if (!digest.https()) {
-            return Optional.of("not_https");
+            return Optional.of(new Blocked("not_https", null, null, false));
         }
         if (!LoginSites.belongs(digest.host(), entry.workingSite())) {
-            return Optional.of("other_site");
+            return Optional.of(new Blocked("other_site", null, null, false));
         }
         if (BrowserTabControl.nonPublicAddress(digest.url())) {
-            return Optional.of("non_public");
+            return Optional.of(new Blocked("non_public", null, null, false));
         }
         if (digest.newPassword()) {
-            return Optional.of("new_password");
+            return Optional.of(new Blocked("new_password", null, null, false));
         }
         if (!innerAllowed(entry, digest, picks)) {
-            return Optional.of("inner_frame");
+            return Optional.of(new Blocked("inner_frame", null, null, true));
         }
         return picks.fields().entrySet().stream().filter(field -> !fieldAllowed(entry, digest, picks, field)).findFirst()
-            .map(field -> "field_refused_" + field.getKey() + (field.getKey().equals("password") ? "_count" + digest.passwords() : ""));
+            .map(field -> new Blocked("field_refused_" + field.getKey() + (field.getKey().equals("password") ? "_count" + digest.passwords() : ""),
+                field.getKey(), field.getValue().n(), true));
     }
 
 

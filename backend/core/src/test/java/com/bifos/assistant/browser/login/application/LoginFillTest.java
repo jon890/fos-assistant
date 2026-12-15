@@ -5,6 +5,8 @@ import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Logger;
@@ -37,10 +39,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
@@ -91,6 +95,8 @@ class LoginFillTest {
     private List<LoginScreenDigest.Element> afterType;
     /** 초점 명령이 그 번호의 요소 태그를 보는가. */
     private boolean checkFocusTag;
+    /** 초점 명령이 실패로 답하는 남은 횟수다. */
+    private int focusMisses = Integer.MAX_VALUE;
     /** 초점 명령이 실패로 답할 때의 까닭 종류다. null 이면 초점을 준다. */
     private String focusMiss;
     /** 마지막으로 받은 화면 명령이다. */
@@ -236,7 +242,7 @@ class LoginFillTest {
                 state.put("why", "tag");
             }
         }
-        if ("focus".equals(parsed.get("op")) && focusMiss != null) {
+        if ("focus".equals(parsed.get("op")) && focusMiss != null && focusMisses-- > 0) {
             state.put("ok", false);
             state.put("why", focusMiss);
         }
@@ -801,7 +807,8 @@ class LoginFillTest {
 
         assertThat(judged.submitted()).isFalse();
         assertThat(typed).isEmpty();
-        assertThat(skipped()).containsExactly("login fill skipped reason=url_changed+judge_failed site=example.com");
+        assertThat(skipped()).containsExactly("login fill skipped reason=url_changed+judge_failed round=1 site=example.com",
+            "login fill skipped reason=judge_failed round=2 site=example.com");
         assertThat(logs.list).allSatisfy(event -> assertThat(event.getFormattedMessage()).doesNotContain(USER, SECRET, "entryToken", LOGIN));
     }
 
@@ -815,8 +822,8 @@ class LoginFillTest {
         url = "http://accounts.example.com/login";
         fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}"), values());
 
-        assertThat(skipped()).containsExactly("login fill skipped reason=field_refused_username site=example.com",
-            "login fill skipped reason=not_https site=example.com");
+        assertThat(skipped()).containsExactly("login fill skipped reason=field_refused_username field=username round=1 site=example.com",
+            "login fill skipped reason=judge_failed round=2 site=example.com", "login fill skipped reason=not_https round=1 site=example.com");
         assertThat(typed).isEmpty();
     }
 
@@ -846,7 +853,8 @@ class LoginFillTest {
         assertThat(judged.submitted()).isFalse();
         assertThat(judged.step()).isNotEqualTo(LoginStep.UNKNOWN);
         assertThat(typed).isEmpty();
-        assertThat(skipped()).containsExactly("login fill skipped reason=focus_failed_active_div field=username keep=NONE site=example.com");
+        assertThat(skipped()).containsExactly("login fill skipped reason=focus_failed_active_div keep=NONE field=username round=1 site=example.com",
+            "login fill skipped reason=judge_failed round=2 site=example.com");
     }
 
 
@@ -863,5 +871,56 @@ class LoginFillTest {
         assertThat(judged.submitted()).isTrue();
         assertThat(typed).containsExactly(USER, SECRET);
         assertThat(skipped()).isEmpty();
+    }
+
+
+    /** 다시 판단하면 이 답을 내는 대역이다. 다시 읽은 요약으로 판단한 결과다. */
+    private void judgesAgain(String... answers) {
+        AtomicInteger calls = new AtomicInteger();
+        when(judging.again(any(), any(), any())).thenAnswer(call -> {
+            LoginScreenDigest read = call.getArgument(1);
+            String answer = answers[Math.min(calls.getAndIncrement(), answers.length - 1)];
+            return Optional.of(new JudgeSlot.Result(LoginJudgmentReader.read(answer, read).orElse(null), read, Instant.now()));
+        });
+    }
+
+
+    private static final String CREDENTIALS = "{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}";
+
+
+    @Test
+    @DisplayName("첫 고르기의 칸에 초점을 주지 못하면 막힌 까닭과 새 화면으로 다시 판단해 고른 칸에 두 번째에 넣고, 판단에는 값을 보내지 않는다")
+    void secondPickFills() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        focusMiss = "active_div";
+        focusMisses = 1;
+        judgesAgain(CREDENTIALS);
+
+        Judged judged = fill.fill(shown(CREDENTIALS), values()).orElseThrow();
+
+        assertThat(judged.submitted()).isTrue();
+        assertThat(typed).containsExactly(USER, SECRET);
+        assertThat(skipped()).containsExactly("login fill skipped reason=focus_failed_active_div keep=NONE field=username round=1 site=example.com");
+        ArgumentCaptor<Map<String, Object>> blocked = ArgumentCaptor.captor();
+        verify(judging).again(any(), any(), blocked.capture());
+        assertThat(blocked.getValue()).containsEntry("reason", "focus_failed_active_div").containsEntry("field", "username").containsEntry("picked", 0)
+            .containsEntry("passwordFields", 1L);
+        assertThat(blocked.getValue().toString()).doesNotContain(USER, SECRET);
+    }
+
+
+    @Test
+    @DisplayName("다시 골라도 세 번 모두 막히면 넣지 않고 지금 화면의 단계로 돌아가 카드가 화면 보기를 안내하게 한다")
+    void threeBlockedRoundsGiveUp() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        focusMiss = "active_div";
+        judgesAgain(CREDENTIALS);
+
+        Judged judged = fill.fill(shown(CREDENTIALS), values()).orElseThrow();
+
+        assertThat(judged.submitted()).isFalse();
+        assertThat(typed).isEmpty();
+        assertThat(skipped()).hasSize(LoginFill.ROUNDS).last().asString().contains("round=" + LoginFill.ROUNDS);
+        verify(judging, times(LoginFill.ROUNDS - 1)).again(any(), any(), any());
     }
 }
