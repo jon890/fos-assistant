@@ -530,6 +530,15 @@ test("보안 질문, 그림 글자, 2단계 인증의 안내는 단계와 칸으
     "그림의 글자를 넣어 주세요.",
   );
   assert.equal(
+    loginCardText({
+      ...STATE,
+      step: "CAPTCHA",
+      fields: ["captcha"],
+      captcha: { image: PNG, refresh: null, prompt: "영수증의 총 금액은?" },
+    }),
+    "아래 질문에 답해 주세요.",
+  );
+  assert.equal(
     loginCardText({ ...STATE, step: "CODE", fields: ["code"] }),
     "문자로 받은 인증번호를 넣어 주세요.",
   );

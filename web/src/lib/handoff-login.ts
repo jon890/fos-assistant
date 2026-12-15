@@ -391,7 +391,10 @@ export function loginCardText(state: LoginCardState): string | null {
       : "문자로 받은 인증번호를 넣어 주세요.";
   }
   if (state.step === "QUESTION") return "화면의 질문에 답해 주세요.";
-  if (state.step === "CAPTCHA") return "그림의 글자를 넣어 주세요.";
+  if (state.step === "CAPTCHA")
+    return state.captcha?.prompt
+      ? "아래 질문에 답해 주세요."
+      : "그림의 글자를 넣어 주세요.";
   if (state.step === "JUDGING") return "로그인 화면을 읽고 있어요.";
   if (state.step === "CONSENT")
     return state.consent?.allow

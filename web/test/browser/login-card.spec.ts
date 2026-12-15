@@ -1264,7 +1264,7 @@ test("보안 질문은 질문 글과 가린 답 칸을, 그림 글자는 화면�
   const refresh = card.getByRole("button", { name: "다른 그림" });
   await expect(picture).toHaveAttribute("src", CAPTCHA_WIDE_PNG);
   await expect(prompt).toHaveText("영수증의 총 금액은?");
-  await expect(card).toContainText("그림의 글자를 넣어 주세요");
+  await expect(card).toContainText("아래 질문에 답해 주세요");
   // 작은 그림도 카드 폭에 맞춰 원래 비율(가로 3:세로 1)로 크게 그리고, 질문 글은 그림 위, 「다른 그림」 은 그림 아래에 둔다
   const promptBox = (await prompt.boundingBox())!;
   const pictureBox = (await picture.boundingBox())!;
@@ -1278,6 +1278,7 @@ test("보안 질문은 질문 글과 가린 답 칸을, 그림 글자는 화면�
   await expect.poll(() => actions).toEqual([{ action: "cccccccccccccccc" }]);
   // 질문 글이 없는 화면은 기본 문구를 보인다
   await expect(prompt).toHaveText("그림에 보이는 글자를 넣어 주세요");
+  await expect(card).toContainText("그림의 글자를 넣어 주세요");
   await enterLogin(page, card, [["그림의 글자", "XK3P9"]], "확인");
 
   await expect
