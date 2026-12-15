@@ -149,24 +149,30 @@ public final class ToolDetailRedactor {
     }
 
 
+    /**
+     * 명령 이름과 옵션, 옵션과 값 사이의 빈칸 한 글자다. JSON 으로 다시 쓴 글의 탭과 캐리지 리턴은 {@code \t}, {@code \r} 두 글자라
+     * 따로 본다. 다시 쓴 줄바꿈 {@code \n} 은 명령이 끝난 것으로 보아 넣지 않는다.
+     */
+    private static final String BLANK = "(?:\\s|\\\\[tr])";
+
     /** 옵션 값이다. 작은따옴표 값, JSON 으로 다시 쓴 글의 {@code \"..\"} 값, 공백까지의 값 중 하나다. */
     private static final String OPTION_VALUE = "(?:'[^']*'|\\\\\"[^\"\\\\]*\\\\\"|[^\\s\"\\\\]+)";
 
     /** {@code curl -u 사용자:값} 의 사용자와 값이다. 같은 명령 안에서만 찾는다. */
     private static final Pattern CURL_USER = Pattern.compile(
-        "(" + commandName("curl") + commandGap(commandName("curl")) + "\\s(?:-u|--user)(?:\\s+|=))" + OPTION_VALUE);
+        "(" + commandName("curl") + commandGap(commandName("curl")) + BLANK + "(?:-u|--user)(?:" + BLANK + "+|=))" + OPTION_VALUE);
 
     /** {@code curl -b 이름=값} 과 {@code curl --cookie 이름=값} 의 쿠키 값이다. */
     private static final Pattern CURL_COOKIE = Pattern.compile(
-        "(" + commandName("curl") + commandGap(commandName("curl")) + "\\s(?:-b|--cookie)(?:\\s+|=))" + OPTION_VALUE);
+        "(" + commandName("curl") + commandGap(commandName("curl")) + BLANK + "(?:-b|--cookie)(?:" + BLANK + "+|=))" + OPTION_VALUE);
 
     /** {@code sshpass -p 값} 과 {@code sshpass -p값} 의 값이다. */
     private static final Pattern SSHPASS_PASSWORD = Pattern.compile(
-        "(" + commandName("sshpass") + commandGap(commandName("sshpass")) + "\\s-p\\s*)" + OPTION_VALUE);
+        "(" + commandName("sshpass") + commandGap(commandName("sshpass")) + BLANK + "-p" + BLANK + "*)" + OPTION_VALUE);
 
     /** {@code docker login -p 값} 의 값이다. */
     private static final Pattern DOCKER_LOGIN_PASSWORD = Pattern.compile(
-        "(" + commandName("docker\\s+login") + commandGap(commandName("docker\\s+login")) + "\\s-p(?:\\s+|=))" + OPTION_VALUE);
+        "(" + commandName("docker\\s+login") + commandGap(commandName("docker\\s+login")) + BLANK + "-p(?:" + BLANK + "+|=))" + OPTION_VALUE);
 
     /**
      * 띄어 쓰거나 {@code =} 로 붙인 비밀 옵션의 값이다. 끝 낱말이 password, token, secret, key 인 합성 옵션({@code --client-secret},
@@ -205,7 +211,7 @@ public final class ToolDetailRedactor {
 
     /** MySQL 계열 명령의 {@code -p값} 이다. {@code -p} 뒤에 붙여 쓴 값만 가린다. 띄어 쓴 {@code -p} 는 값을 묻는 뜻이다. */
     private static final Pattern MYSQL_PASSWORD = Pattern.compile(
-        "(" + commandName("(?:mysql|mysqldump|mysqladmin|mariadb)") + commandGap(commandName("(?:mysql|mysqldump|mysqladmin|mariadb)")) + "\\s-p)" + OPTION_VALUE);
+        "(" + commandName("(?:mysql|mysqldump|mysqladmin|mariadb)") + commandGap(commandName("(?:mysql|mysqldump|mysqladmin|mariadb)")) + BLANK + "-p)" + OPTION_VALUE);
 
 
     static String redact(String detail, boolean connectorManaged) {
