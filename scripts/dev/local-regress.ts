@@ -27,7 +27,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { CONTAINER_PREFIX, DATA_ROOT, SLOT } from "./local-stack/config.ts";
+import { CONTAINER_PREFIX, SLOT } from "./local-stack/config.ts";
 import {
   BASE_URL,
   LocalApiError,
@@ -57,7 +57,7 @@ export function resultDirName(startedAt: string, slot: string): string {
 }
 const PLIST_LABEL = "com.fos-assistant.local-regress";
 const EVALUATION_PROFILE = "local-evaluation";
-const FRESH_PROFILE_WAIT_MS = 4 * 60_000;
+const MCP_WAIT_MS = 8 * 60_000;
 
 class RegressError extends Error {}
 
@@ -73,6 +73,15 @@ export type Scenario = {
   paths: string[];
   bundleId: string | null;
   disabled: string | null;
+  /** 사람 계정으로 돌릴 문항. `human` 시나리오가 로컬 묶음을 적었을 때만 있다 */
+  questions: HumanQuestion[];
+};
+
+/** 사람 계정 실행기가 보낼 문항이다. 묶음 문항의 차례 글과 기대만 쓴다. */
+export type HumanQuestion = {
+  id: string;
+  turns: string[];
+  expect: Record<string, unknown>;
 };
 
 export function parseScenario(name: string, text: string): Scenario {
@@ -98,17 +107,51 @@ export function parseScenario(name: string, text: string): Scenario {
     raw.intervalMinutes === undefined ? 0 : Number(raw.intervalMinutes);
   if (!Number.isFinite(intervalMinutes) || intervalMinutes < 0)
     throw new RegressError(`${name}: intervalMinutes 는 0 이상이다`);
+  const human = raw.human === true;
+  if (human && !bundle && disabled === null)
+    throw new RegressError(
+      `${name}: 사람 계정 시나리오는 로컬 묶음(bundle)으로 적는다. 운영 묶음은 평가 사용자로만 돈다`,
+    );
+  const questions: HumanQuestion[] =
+    human && bundle ? humanQuestions(name, bundle) : [];
   return {
     name,
     title: typeof raw.title === "string" ? raw.title : name,
     repeat,
     intervalMinutes,
-    human: raw.human === true,
+    human,
     humanSteps: Array.isArray(raw.humanSteps) ? raw.humanSteps.map(String) : [],
     paths: Array.isArray(raw.paths) ? raw.paths.map(String) : [],
     bundleId,
     disabled,
+    questions,
   };
+}
+
+/** 묶음 문항에서 사람 계정 실행기가 쓰는 차례 글과 기대를 꺼낸다. 차례 동작과 카드 누르기는 사람이 하므로 받지 않는다. */
+function humanQuestions(
+  name: string,
+  bundle: { questions?: unknown },
+): HumanQuestion[] {
+  const list = Array.isArray(bundle.questions) ? bundle.questions : [];
+  return list.map((question: Record<string, unknown>) => {
+    const turns = Array.isArray(question.turns) ? question.turns : [];
+    if (
+      turns.some(
+        (turn: Record<string, unknown>) =>
+          typeof turn.text !== "string" ||
+          Object.keys(turn).some((key) => key !== "text"),
+      )
+    )
+      throw new RegressError(
+        `${name}: 사람 계정 문항 ${String(question.id)} 의 차례는 text 만 적는다`,
+      );
+    return {
+      id: String(question.id),
+      turns: turns.map((turn: { text: string }) => turn.text),
+      expect: (question.expect ?? {}) as Record<string, unknown>,
+    };
+  });
 }
 
 export function loadScenarios(dir: string = SCENARIO_DIR): Scenario[] {
@@ -354,15 +397,81 @@ async function runEval(
   return view;
 }
 
+/** 사람 계정 실행기의 대화 한 차례 상한이다. 서버의 사람 기다림 실행 한도(5분)보다 넉넉히 둔다. */
+const HUMAN_TURN_TIMEOUT_MS = 10 * 60_000;
+
+/**
+ * 사람 계정 칸 하나를 돈다. 문항마다 관리자 본인 계정으로 새 대화에 차례 글을 보내고, 사람 단계(로그인 값, 2차 인증, 결제 비밀번호)는
+ * 멈춰서 사람이 로컬 web 에서 마치기를 기다린 뒤 본인 대화 판정 API 로 판정한다. 결제 비밀번호와 최종 결제 승인은 사람이 직접 한다.
+ */
+async function runHuman(
+  token: string,
+  scenario: Scenario,
+  round: number,
+  repeat: number,
+  prompt: ReturnType<typeof createInterface>,
+  cells: Map<string, Cell>,
+): Promise<void> {
+  console.error(
+    `[${scenario.name} ${round}/${repeat}] 사람이 할 단계:\n${scenario.humanSteps.map((step) => `  - ${step}`).join("\n")}`,
+  );
+  await prompt.question("시작 전에 할 단계를 마쳤으면 Enter 를 누른다: ");
+  for (const question of scenario.questions) {
+    const key = `${scenario.name}/${question.id}`;
+    const cell = cells.get(key) ?? emptyCell(scenario.name, question.id);
+    const since = new Date().toISOString();
+    const started = Date.now();
+    cell.runs += 1;
+    try {
+      let conversationId: string | undefined;
+      for (const text of question.turns) {
+        const response = await fetch(`${BASE_URL}/api/v1/chat/messages`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            text,
+            ...(conversationId ? { conversationId } : {}),
+          }),
+          signal: AbortSignal.timeout(HUMAN_TURN_TIMEOUT_MS),
+        });
+        if (!response.ok)
+          throw new RegressError(`글을 보내지 못했다: HTTP ${response.status}`);
+        conversationId = ((await response.json()) as { conversationId: string })
+          .conversationId;
+      }
+      await prompt.question(
+        `[${key}] 로컬 web 의 대화에서 카드와 사람 단계를 마치고, 이어 간 일이 끝나면 Enter 를 누른다(결제 비밀번호와 최종 결제 승인은 사람만 한다): `,
+      );
+      const judged = await call(token, "POST", "/admin/quality/self-judge", {
+        conversation: conversationId,
+        since,
+        expect: question.expect,
+      });
+      if (judged.status === 404)
+        throw new RegressError(
+          "본인 대화 판정이 꺼져 있다. local-stack up 으로 띄운 스택에서 돌린다",
+        );
+      if (!judged.ok)
+        throw new RegressError(`판정하지 못했다: HTTP ${judged.status}`);
+      const verdict = (await judged.json()) as {
+        passed: boolean;
+        failures: string[];
+      };
+      if (verdict.passed) cell.passed += 1;
+      else cell.failures.push(verdict.failures.join(", ") || "RULES");
+    } catch (error) {
+      cell.failures.push((error as Error).message.split("\n")[0]);
+    }
+    cell.elapsedMs += Date.now() - started;
+    cells.set(key, cell);
+  }
+}
+
 /** 평가 전용 사용자를 준비한다. 이미 있으면 그대로 쓴다. */
 async function ensureEvaluationUser(token: string): Promise<void> {
-  const profileDir = join(
-    DATA_ROOT,
-    "hermes-home/profiles",
-    EVALUATION_PROFILE,
-  );
-  const fresh = !existsSync(profileDir);
-  const createdAt = Math.floor(Date.now() / 1000);
   const response = await call(token, "POST", "/admin/quality/evaluation-user", {
     hermesProfile: EVALUATION_PROFILE,
   });
@@ -370,32 +479,59 @@ async function ensureEvaluationUser(token: string): Promise<void> {
     throw new RegressError(
       `평가 사용자를 준비하지 못했다: HTTP ${response.status}`,
     );
-  if (!fresh) return;
-  await waitForMcpReconcile(createdAt);
+  // 새로 만든 profile 이 Hermes 기록에 끊긴 연결을 남길 틈을 준다
+  await new Promise((done) => setTimeout(done, POLL_MS));
+  await waitForMcp();
 }
 
 /**
- * 새 profile 은 Control Plane MCP 키가 들어가기 전에 Hermes 가 plugin 을 다시 읽어 MCP 연결이 실패한 채 남는다.
- * Hermes 의 주기적인 profile 맞추기가 다시 붙인다(2026-12-15 실측 1~2분). 그 전에 돌면 첫 칸이 도구 없이 끝나므로
- * Hermes 기록에 그 profile 의 맞추기 줄이 나올 때까지 기다린다. 상한을 넘기면 경고만 하고 돈다.
+ * Hermes 기록에서 평가 profile 의 Control Plane MCP 연결이 마지막에 어떤 상태였는지 읽는다.
+ * 끊긴 채 남는 경우가 둘 있다. 새 profile 은 MCP 키가 들어가기 전에 Hermes 가 plugin 을 다시 읽고,
+ * Control Plane 을 다시 띄우면(`up backend`) 그동안 연결이 실패해 Hermes 가 연결을 쉬게 둔다.
+ * 둘 다 Hermes 가 1~5분 안에 다시 붙인다(2026-12-15 실측). 기록에 줄이 없으면 unknown 이다.
  */
-async function waitForMcpReconcile(since: number): Promise<void> {
-  console.error(
-    "[local-regress] 평가 profile 을 새로 만들었다. Hermes 가 MCP 연결을 다시 맞출 때까지 기다린다",
-  );
-  const marker = `MCP servers reconciled with config (${EVALUATION_PROFILE})`;
-  const deadline = Date.now() + FRESH_PROFILE_WAIT_MS;
-  while (Date.now() < deadline) {
+export function mcpState(logText: string): "connected" | "down" | "unknown" {
+  let state: "connected" | "down" | "unknown" = "unknown";
+  for (const line of logText.split("\n")) {
+    if (
+      line.includes(
+        `MCP servers reconciled with config (${EVALUATION_PROFILE})`,
+      )
+    ) {
+      if (line.includes("fos-assistant")) state = "connected";
+      continue;
+    }
+    if (!line.includes(`[profile=${EVALUATION_PROFILE}]`)) continue;
+    if (!line.includes("'fos-assistant'")) continue;
+    if (line.includes("revived") || line.includes("(HTTP): registered"))
+      state = "connected";
+    else if (line.includes("Failed to connect") || line.includes("parking"))
+      state = "down";
+  }
+  return state;
+}
+
+/** 평가 profile 의 Control Plane MCP 연결이 끊긴 채면 다시 붙을 때까지 기다린다. 상한을 넘기면 경고만 하고 돈다. */
+async function waitForMcp(): Promise<void> {
+  const read = () => {
     const logs = spawnSync(
       "docker",
-      ["logs", "--since", String(since), `${CONTAINER_PREFIX}hermes`],
+      ["logs", "--since", "60m", `${CONTAINER_PREFIX}hermes`],
       { encoding: "utf-8" },
     );
-    if (`${logs.stdout}${logs.stderr}`.includes(marker)) return;
+    return mcpState(`${logs.stdout}${logs.stderr}`);
+  };
+  if (read() !== "down") return;
+  console.error(
+    "[local-regress] 평가 profile 의 Control Plane MCP 연결이 끊겨 있다. Hermes 가 다시 붙일 때까지 기다린다",
+  );
+  const deadline = Date.now() + MCP_WAIT_MS;
+  while (Date.now() < deadline) {
     await new Promise((done) => setTimeout(done, POLL_MS));
+    if (read() === "connected") return;
   }
   console.error(
-    "[local-regress] 경고: MCP 맞추기를 확인하지 못했다. 첫 칸이 도구 없이 실패할 수 있다",
+    "[local-regress] 경고: MCP 연결을 확인하지 못했다. 칸이 도구 없이 실패할 수 있다",
   );
 }
 
@@ -596,6 +732,12 @@ async function main(argv: string[]): Promise<number> {
     else chosen.push(scenario);
   }
 
+  // 사람 계정 칸은 관리자 본인 대화로 보내 평가 API 의 모델 고정이 닿지 않는다. 다른 모델의 결과를 고정한 모델의 결과로 남기지 않게 거절한다
+  const pinnedHuman = chosen.filter((scenario) => scenario.human);
+  if (Object.keys(pin).length > 0 && pinnedHuman.length > 0)
+    throw new RegressError(
+      `사람 계정 시나리오(${pinnedHuman.map((scenario) => scenario.name).join(", ")})는 관리자 본인 대화로 돌아 --provider, --model, --tier 를 적용하지 못한다. 모델 고정 없이 돌리거나 --scenario 로 사람 칸을 뺀다`,
+    );
   if (chosen.length === 0)
     throw new RegressError(
       `돌릴 시나리오가 없다. 고른 조건에 맞는 시나리오가 없거나 모두 꺼져 있다(${record.skipped.map((skip) => skip.scenario).join(", ") || "없음"})`,
@@ -645,15 +787,12 @@ async function main(argv: string[]): Promise<number> {
           setTimeout(done, scenario.intervalMinutes * 60_000),
         );
       }
-      if (scenario.human && prompt) {
-        console.error(
-          `[${scenario.name} ${round}/${repeat}] 사람이 할 단계:\n${scenario.humanSteps.map((step) => `  - ${step}`).join("\n")}`,
-        );
-        await prompt.question(
-          "준비되면 Enter 를 누른다. 결제 비밀번호와 최종 결제 승인은 사람이 직접 한다: ",
-        );
-      }
       console.error(`[${scenario.name} ${round}/${repeat}] 도는 중`);
+      if (scenario.human && prompt) {
+        // 사람 계정 칸은 평가 사용자가 아니라 로그인한 관리자 본인 계정으로 보낸다. 본인 데이터는 지우거나 되돌리지 않는다
+        await runHuman(token, scenario, round, repeat, prompt, cells);
+        continue;
+      }
       try {
         addEval(
           cells,

@@ -141,6 +141,22 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
+    /**
+     * {@code since} 뒤에 그 사이트의 저장한 값이 새로 저장, 교체, 삭제됐는가. 값을 풀지 않고 저장 시각과 사이트 기록의 날마다 마지막 시각만 본다.
+     * 평가가 저장한 로그인의 변화를 판정할 때 쓴다. 쓰기만 하고 바뀌지 않은 사용 기록은 세지 않는다.
+     */
+    public boolean changedSince(Long userId, String site, Instant since) {
+        return repository.findByUserIdAndSite(userId, LoginSites.key(site))
+            .map(row -> row.savedAt().isAfter(since) || row.readHistory().days().stream()
+                .anyMatch(day -> CHANGES.contains(day.kind()) && day.lastAt() != null && day.lastAt().isAfter(since)))
+            .orElse(false);
+    }
+
+
+    /** 저장한 값이 바뀐 사건이다. 사용과 실패는 값을 바꾸지 않는다. */
+    private static final Set<SavedLoginEvent> CHANGES = Set.of(SavedLoginEvent.SAVED, SavedLoginEvent.REPLACED, SavedLoginEvent.DELETED);
+
+
     /** 스위치가 켜진 사이트의 로그인 방식이다. 기록이 없으면 저장값으로 사이트 자체 아이디인지 확인한다(스펙 DECISION60). */
     public Optional<LoginMethod> method(Long userId, String site) {
         return repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(BrowserSavedLogin::enabled)

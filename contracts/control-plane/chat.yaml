@@ -3746,7 +3746,7 @@ components:
       - STOPPED
     SubtaskLineView:
       type: object
-      required: [subtaskId, name, agent, state, progress, handoffIds, approvalIds, offerIds, asks, report, stepCount]
+      required: [subtaskId, name, agent, state, progress, handoffIds, approvalIds, offerIds, asks, report, stepCount, lastStepAt]
       properties:
         subtaskId:
           type: integer
@@ -3798,6 +3798,11 @@ components:
           type: integer
           format: int64
           description: 이 하위 작업의 모든 실행(손자 포함)이 마친 도구 호출 수
+        lastStepAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 이 하위 작업의 모든 실행(손자 포함)이 마지막으로 도구 호출을 마친 시각. 화면의 진행 띠가 가장 최근에 움직인 일을 고를 때 쓴다. 마친 도구 호출이 없으면 null 이다
         loginExpiredSubtaskId:
           type: integer
           format: int64

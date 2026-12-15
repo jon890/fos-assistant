@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -161,7 +162,7 @@ class McpWorkToolsTest {
 
         var response = call("agent_delegate_steps", stepsArguments(steps), root);
 
-        assertThat(json.readTree(response.body()).path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(json.readTree(response.body()))).isTrue();
         assertThat(subtasks.findAll()).isEmpty();
     }
 

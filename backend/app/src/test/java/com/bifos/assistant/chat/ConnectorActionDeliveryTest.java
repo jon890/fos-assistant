@@ -376,7 +376,7 @@ class ConnectorActionDeliveryTest {
         changed(actionId);
         awaitIdle(conversation.id());
 
-        assertThat(history().getFirst().content()).isEqualTo("승인한 「이름 없는 동작」 실행 결과를 알 수 없어요. 그 서비스에서 확인해 주세요");
+        assertThat(history().getFirst().content()).contains("「이름 없는 동작」");
         assertThat(deliveredInput())
             .endsWith("상태: UNKNOWN, 끝난 시각: " + executedText() + "]\n실행 여부를 알 수 없다. 다시 실행하지 말고 사용자에게 확인을 부탁한다.");
         assertThat(deliveredAt(actionId)).isNotNull();

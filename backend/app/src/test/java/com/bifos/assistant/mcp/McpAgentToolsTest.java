@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -305,9 +306,8 @@ class McpAgentToolsTest {
 
         JsonNode response = body(send(sharedToken, toolCall("agent_list", arguments)));
 
-        assertThat(response.path("error").path("code").asInt())
-            .as("모르는 인자: %s", response)
-            .isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(response))
+            .as("모르는 인자: %s", response).isTrue();
     }
 
 
@@ -701,9 +701,8 @@ class McpAgentToolsTest {
         for (ObjectNode arguments : invalid) {
             arguments.set("_fos_ctx", McpCallSigner.context(sharedToken, "agent_status", root));
             JsonNode response = body(send(sharedToken, toolCall("agent_status", arguments)));
-            assertThat(response.path("error").path("code").asInt())
-                .as("인자 %s: %s", arguments, response)
-                .isEqualTo(-32602);
+            assertThat(McpInvalidParams.is(response))
+                .as("인자 %s: %s", arguments, response).isTrue();
         }
     }
 
@@ -727,9 +726,8 @@ class McpAgentToolsTest {
         for (ObjectNode arguments : invalid) {
             arguments.set("_fos_ctx", McpCallSigner.context(sharedToken, "agent_status", root));
             JsonNode response = body(send(sharedToken, toolCall("agent_status", arguments)));
-            assertThat(response.path("error").path("code").asInt())
-                .as("인자 %s: %s", arguments, response)
-                .isEqualTo(-32602);
+            assertThat(McpInvalidParams.is(response))
+                .as("인자 %s: %s", arguments, response).isTrue();
         }
         ObjectNode zero = json.createObjectNode().put("execution_id", running.id()).put("wait_seconds", 0);
         zero.set("_fos_ctx", McpCallSigner.context(sharedToken, "agent_status", root));
@@ -818,7 +816,7 @@ class McpAgentToolsTest {
         JsonNode rejected = body(send(sharedToken, toolCall("connector_list", extra)));
 
         assertThat(listed.isArray()).as("결과: %s", listed).isTrue();
-        assertThat(rejected.path("error").path("code").asInt()).as("인자 오류: %s", rejected).isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(rejected)).as("인자 오류: %s", rejected).isTrue();
     }
 
 
@@ -958,9 +956,8 @@ class McpAgentToolsTest {
             json.createObjectNode().put("agent_code", 3).put("task", "일"));
         for (Map.Entry<String, ObjectNode> entry : invalid.entrySet()) {
             JsonNode response = body(delegateCall(sharedToken, root, root, "call_" + UUID.randomUUID(), entry.getValue()));
-            assertThat(response.path("error").path("code").asInt())
-                .as("%s: %s", entry.getKey(), response)
-                .isEqualTo(-32602);
+            assertThat(McpInvalidParams.is(response))
+                .as("%s: %s", entry.getKey(), response).isTrue();
         }
         assertThat(stub().received()).isEmpty();
     }
@@ -1277,9 +1274,8 @@ class McpAgentToolsTest {
         for (ObjectNode arguments : invalid) {
             arguments.set("_fos_ctx", McpCallSigner.context(sharedToken, "agent_stop", root));
             JsonNode response = body(send(sharedToken, toolCall("agent_stop", arguments)));
-            assertThat(response.path("error").path("code").asInt())
-                .as("인자 %s: %s", arguments, response)
-                .isEqualTo(-32602);
+            assertThat(McpInvalidParams.is(response))
+                .as("인자 %s: %s", arguments, response).isTrue();
         }
         ObjectNode wrongTool = json.createObjectNode().put("execution_id", running.id());
         wrongTool.set("_fos_ctx", McpCallSigner.context(sharedToken, "agent_status", root));

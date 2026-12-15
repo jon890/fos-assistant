@@ -211,6 +211,10 @@ TOOL_DESCRIBE_NAMES_ARG = ("tools/tool_search.py", "dispatch_tool_describe", "na
 # Hermes 가 결과에서 판정한 실패에 붙이는 오류 종류다. fos-ctx 는 이 값일 때만 결과의 `error_type` 코드로 바꾼다.
 # 이름이 바뀌면 결과의 코드를 쓰지 않고 뭉갠 종류가 그대로 기록된다.
 TOOL_RESULT_ERROR_TYPE = ("model_tools.py", "_tool_result_observer_fields", "tool_error")
+# Hermes 가 MCP 서버의 JSON-RPC 오류로 만드는 도구 결과 글의 모양이다. fos-ctx 의 `run_trace._PROTOCOL_ERROR_TYPES` 가 이 글 전체를 보고
+# `MCPError: Invalid params` 를 `invalid_params` 로 바꾼다. 모양이 바뀌면 옛 Control Plane 의 인자 오류가 `tool_error` 로만 남는다.
+MCP_CALL_FAILED_TEXT = ("tools/mcp_tool_errors.py", "_mcp_call_failed_message",
+                        'f"MCP call failed: {type(root).__name__}: {_exc_str(root)}"')
 # fos-ctx 의 표준 출력 로그 정책(`stdout_log.py`)이 기대는 지점이다.
 # record factory 가 record 에 home 을 담아야 줄에 profile 이름을 붙인다. gateway 의 표준 출력 handler 는 root 의 StreamHandler 다.
 STDOUT_LOG_RECORD_HOME = ("hermes_logging.py", "_install_session_record_factory", "hermes_home")

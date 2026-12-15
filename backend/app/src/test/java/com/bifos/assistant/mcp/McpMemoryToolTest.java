@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -408,7 +409,7 @@ class McpMemoryToolTest {
         assertThat(read.path("result").path("isError").asBoolean()).isFalse();
         assertThat(read.path("result").path("content").get(0).path("text").asString())
             .isEqualTo("아빠 본문");
-        assertThat(wrongId.path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(wrongId)).isTrue();
     }
 
 
@@ -561,20 +562,12 @@ class McpMemoryToolTest {
                 .path("code")
                 .asInt())
                     .isEqualTo(-32601);
-        assertThat(body(mcp(
+        assertThat(McpInvalidParams.is(body(mcp(
             dadToken,
-            "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_read\",\"arguments\":{\"id\":\"wrong\"}}}"))
-                .path("error")
-                .path("code")
-                .asInt())
-                    .isEqualTo(-32602);
-        assertThat(body(mcp(
+            "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_read\",\"arguments\":{\"id\":\"wrong\"}}}")))).isTrue();
+        assertThat(McpInvalidParams.is(body(mcp(
             dadToken,
-            "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_read\",\"arguments\":{\"id\":1.5}}}"))
-                .path("error")
-                .path("code")
-                .asInt())
-                    .isEqualTo(-32602);
+            "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_read\",\"arguments\":{\"id\":1.5}}}")))).isTrue();
     }
 
 
@@ -669,8 +662,7 @@ class McpMemoryToolTest {
             .satisfiesExactly(
                 ref -> assertThat(ref).matches("file:[0-9]+#index@r1"),
                 ref -> assertThat(ref).matches("file:[0-9]+#blocks@r1"));
-        assertThat(body(mcp(dadToken, request.formatted("{\"site\":\"naver-shopping\",\"topic\":\"쇼핑\"}")))
-            .at("/error/code").asInt()).isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(body(mcp(dadToken, request.formatted("{\"site\":\"naver-shopping\",\"topic\":\"쇼핑\"}"))))).isTrue();
     }
 
 

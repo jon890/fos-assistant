@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -362,10 +363,10 @@ class McpKnowledgeToolTest {
         assertThat(StreamSupport.stream(tools.spliterator(), false).map(tool -> tool.path("name").asString()))
             .noneMatch(name -> name.startsWith("memory_document") || name.equals("document_write"));
 
-        assertThat(error(write("moving", "이사", "본문").put("collection", "core"))).isEqualTo(-32602);
-        assertThat(error(write("Moving!", "이사", "본문"))).isEqualTo(-32602);
-        assertThat(error(write("moving", "이사", "가".repeat(12_001)))).isEqualTo(-32602);
-        assertThat(error(write("moving", "이사", "본문").put("memory_id", 1))).isEqualTo(-32602);
+        assertThat(invalid(write("moving", "이사", "본문").put("collection", "core"))).isTrue();
+        assertThat(invalid(write("Moving!", "이사", "본문"))).isTrue();
+        assertThat(invalid(write("moving", "이사", "가".repeat(12_001)))).isTrue();
+        assertThat(invalid(write("moving", "이사", "본문").put("memory_id", 1))).isTrue();
     }
 
 
@@ -948,9 +949,8 @@ class McpKnowledgeToolTest {
     }
 
 
-    private int error(ObjectNode arguments) throws Exception {
-        return body(send(McpCallSigner.withContext(json.writeValueAsString(request("knowledge_write", arguments)), token, root)))
-            .path("error").path("code").asInt();
+    private boolean invalid(ObjectNode arguments) throws Exception {
+        return McpInvalidParams.is(body(send(McpCallSigner.withContext(json.writeValueAsString(request("knowledge_write", arguments)), token, root))));
     }
 
 

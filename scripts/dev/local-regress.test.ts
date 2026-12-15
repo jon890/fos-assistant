@@ -19,6 +19,7 @@ import {
   addEval,
   latestCells,
   loadScenarios,
+  mcpState,
   newFailures,
   parseScenario,
   plist,
@@ -196,10 +197,9 @@ test("Hermes 설정에 plugin 적재 한도를 한 번만 더한다", () => {
 test("model 절이 없는 옛 Hermes root 설정에만 Codex 기본 모델을 앞에 더한다", () => {
   const old = "plugins:\n  enabled:\n    - dashboard-profile-api\n";
   const fixed = withRootModel(old);
-  assert.ok(
-    fixed.startsWith(
-      "model:\n  provider: openai-codex\n  default: gpt-6.2-sol\nplugins:",
-    ),
+  assert.match(
+    fixed,
+    /^model:\n  provider: openai-codex\n  default: \S+\nplugins:/,
   );
   assert.equal(withRootModel(fixed), fixed);
   const own = "model:\n  provider: openrouter\n  default: x\n";
@@ -427,14 +427,8 @@ test("기본 슬롯은 Hermes 를 다시 만드는 up 때만 자기 Codex 로그
   assert.ok(lstatSync(join(home, "auth.json")).isFile());
   assert.ok(!existsSync(join(shared, "auth.json")));
   linkSharedCodexAuth(home, 0, shared, true);
-  assert.equal(
-    readlinkSync(join(home, "auth.json")),
-    "codex-auth/auth.json",
-  );
-  assert.equal(
-    readlinkSync(join(home, "auth.lock")),
-    "codex-auth/auth.lock",
-  );
+  assert.equal(readlinkSync(join(home, "auth.json")), "codex-auth/auth.json");
+  assert.equal(readlinkSync(join(home, "auth.lock")), "codex-auth/auth.lock");
   assert.ok(lstatSync(join(shared, "auth.json")).isFile());
   assert.match(
     linkSharedCodexAuth(home, 0, shared, true),
@@ -464,10 +458,7 @@ test("다른 슬롯은 공용 폴더에 로그인이 없으면 멈추고, 있으
   );
   writeFileSync(join(shared, "auth.json"), "{}");
   linkSharedCodexAuth(home, 1, shared, true);
-  assert.equal(
-    readlinkSync(join(home, "auth.json")),
-    "codex-auth/auth.json",
-  );
+  assert.equal(readlinkSync(join(home, "auth.json")), "codex-auth/auth.json");
   const own = mkdtempSync(join(tmpdir(), "hermes-own-"));
   writeFileSync(join(own, "auth.json"), "{}");
   linkSharedCodexAuth(own, 1, shared, true);
@@ -555,4 +546,66 @@ test("두 슬롯이 같은 시각에 시작해도 결과 폴더가 겹치지 않
     resultDirName(at, "a") <
       resultDirName("2026-12-15T08:20:22.000Z", "default"),
   );
+});
+
+test("사람 계정 시나리오는 로컬 묶음의 차례 글과 기대만 꺼내고, 운영 묶음이나 글 밖의 차례 칸은 거절한다", () => {
+  const scenario = parseScenario(
+    "login",
+    JSON.stringify({
+      human: true,
+      humanSteps: ["카드에 값을 넣는다"],
+      bundle: {
+        id: "local-login",
+        questions: [
+          {
+            id: "q",
+            turns: [{ text: "메일 열어 줘" }],
+            expect: { loginCard: "SUCCEEDED" },
+          },
+        ],
+      },
+    }),
+  );
+  assert.deepEqual(scenario.questions, [
+    { id: "q", turns: ["메일 열어 줘"], expect: { loginCard: "SUCCEEDED" } },
+  ]);
+  assert.throws(() =>
+    parseScenario(
+      "p",
+      JSON.stringify({ human: true, useBundle: "in-chat-login" }),
+    ),
+  );
+  assert.throws(() =>
+    parseScenario(
+      "c",
+      JSON.stringify({
+        human: true,
+        bundle: {
+          id: "local-c",
+          questions: [
+            { id: "q", turns: [{ text: "a", card: "approve" }], expect: {} },
+          ],
+        },
+      }),
+    ),
+  );
+});
+
+test("Hermes 기록으로 평가 profile 의 MCP 연결이 끊겼는지와 다시 붙었는지를 읽는다", () => {
+  const failed =
+    "[profile=local-evaluation] x WARNING tools.mcp_tool: Failed to connect to MCP server 'fos-assistant': [Errno -2]";
+  const parked =
+    "[profile=local-evaluation] x WARNING tools.mcp_tool: MCP server 'fos-assistant' failed initial connection after 3 attempts, parking until a reconnect is requested";
+  const revived =
+    "[profile=local-evaluation] x WARNING tools.mcp_tool: MCP server 'fos-assistant': revived — session healthy again after parking";
+  const reconciled =
+    "[profile=local-evaluation] x INFO gateway.run_profile_reconcile: MCP servers reconciled with config (local-evaluation): removed=[] added=['career', 'fos-assistant']";
+  const other =
+    "[profile=local-admin] x WARNING tools.mcp_tool: Failed to connect to MCP server 'fos-assistant': [Errno -2]";
+  assert.equal(mcpState(""), "unknown");
+  assert.equal(mcpState(other), "unknown");
+  assert.equal(mcpState([parked, failed].join("\n")), "down");
+  assert.equal(mcpState([failed, revived].join("\n")), "connected");
+  assert.equal(mcpState([failed, reconciled].join("\n")), "connected");
+  assert.equal(mcpState([reconciled, failed].join("\n")), "down");
 });

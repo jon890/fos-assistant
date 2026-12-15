@@ -24,4 +24,21 @@ class RequestIdFilterTest {
         assertThat(seen.get()).isNotBlank().isNotEqualTo("client-made");
         assertThat(MDC.get(RequestIdFilter.MDC_KEY)).isNull();
     }
+
+
+    @Test
+    @DisplayName("요청 처리 중 다른 곳이 넣은 로그 칸은 요청이 끝나면 지우고 요청 전 칸은 남긴다")
+    void restoresContextAfterHandling() throws Exception {
+        MDC.clear();
+        MDC.put("outer", "keep");
+        try {
+            new RequestIdFilter().doFilter(new MockHttpServletRequest(), new MockHttpServletResponse(),
+                (req, res) -> MDC.put("execution_id", "10"));
+
+            assertThat(MDC.get("execution_id")).isNull();
+            assertThat(MDC.get("outer")).isEqualTo("keep");
+        } finally {
+            MDC.clear();
+        }
+    }
 }
