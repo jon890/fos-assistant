@@ -301,7 +301,7 @@ test("플러그인 목록을 읽지 못해도 저장한 로그인은 보이고 �
   await expect(page.getByTestId("deleted-saved-login")).toHaveCount(1);
 });
 
-test("맨 아래 브라우저 칸에는 「에이전트가 이 브라우저를 쓰게 하기」 스위치와 「모든 사이트에서 로그아웃」 만 있고, 확인 뒤에만 브라우저 지우기를 한 번 보낸다", async ({
+test("맨 아래 브라우저 칸에는 「에이전트가 이 브라우저를 쓰게 하기」 스위치와 「모든 사이트에서 로그아웃」 만 있고, 확인 뒤에만 브라우저 지우기를 한 번 보낸다 @both", async ({
   page,
 }) => {
   await fakeRoutes(page);
@@ -439,7 +439,7 @@ test("브라우저 칸을 켜는 중에 열면 다 켜질 때까지 상태를 �
   expect(reads).toBeGreaterThanOrEqual(2);
 });
 
-test("없앤 「내 브라우저」 화면의 옛 주소는 검색어를 버리고 외부 서비스 연결 화면의 브라우저 칸으로 간다", async ({
+test("없앤 「내 브라우저」 화면의 옛 주소는 검색어를 버리고 외부 서비스 연결 화면의 브라우저 칸으로 간다 @both", async ({
   page,
 }) => {
   await fakeRoutes(page);
@@ -495,7 +495,7 @@ for (const suffix of [
   "[브라우저 설정](/connections#browser)",
   "[내 브라우저 설정](/browser)",
 ]) {
-  test(`브라우저를 꺼 둔 알림 줄(${suffix})의 「브라우저 설정」 은 목록을 늦게 읽어도 연결 화면의 브라우저 칸을 보인다`, async ({
+  test(`브라우저를 꺼 둔 알림 줄(${suffix})의 「브라우저 설정」 은 목록을 늦게 읽어도 연결 화면의 브라우저 칸을 보인다 @both`, async ({
     page,
   }) => {
     let release: () => void = () => {};

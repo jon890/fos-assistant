@@ -99,7 +99,7 @@ async function scrollToTop(page: Page) {
   });
 }
 
-test("긴 대화는 최근 30개로 열고 위로 올리면 앞선 기록이 읽던 자리를 지키며 붙고 처음까지 받으면 멈춘다", async ({
+test("긴 대화는 최근 30개로 열고 위로 올리면 앞선 기록이 읽던 자리를 지키며 붙고 처음까지 받으면 멈춘다 @both", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
@@ -126,7 +126,7 @@ test("긴 대화는 최근 30개로 열고 위로 올리면 앞선 기록이 읽
   await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
 });
 
-test("앞선 기록을 붙이면 화면에 보던 메시지가 같은 자리에 남는다", async ({
+test("앞선 기록을 붙이면 화면에 보던 메시지가 같은 자리에 남는다 @both", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
@@ -177,7 +177,7 @@ test("앞선 기록을 받지 못하면 읽던 화면을 두고 다시 시도로
   await expect(page.getByTestId("page-retry")).toHaveCount(0);
 });
 
-test("받지 않은 원문을 가리키는 답장 상자를 누르면 주변만 열고 사이 구간을 양쪽에서 채우면 구간이 사라진다", async ({
+test("받지 않은 원문을 가리키는 답장 상자를 누르면 주변만 열고 사이 구간을 양쪽에서 채우면 구간이 사라진다 @both", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
@@ -198,7 +198,7 @@ test("받지 않은 원문을 가리키는 답장 상자를 누르면 주변만 
     await expect(line(page, id)).toHaveCount(1);
 });
 
-test("질문 없이 알림 줄만 쌓인 끝부분에서 앞선 기록을 붙여도 읽던 알림 줄이 제자리에 있고 새 메시지 단추가 켜지지 않는다", async ({
+test("질문 없이 알림 줄만 쌓인 끝부분에서 앞선 기록을 붙여도 읽던 알림 줄이 제자리에 있고 새 메시지 단추가 켜지지 않는다 @both", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
@@ -232,7 +232,7 @@ test("질문 없이 알림 줄만 쌓인 끝부분에서 앞선 기록을 붙여
   await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
 });
 
-test("앞선 기록을 붙인 뒤 답이 끝나 끝부분을 다시 읽어도 읽어 둔 기록이 남고 겹치지 않는다", async ({
+test("앞선 기록을 붙인 뒤 답이 끝나 끝부분을 다시 읽어도 읽어 둔 기록이 남고 겹치지 않는다 @both", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
@@ -270,7 +270,7 @@ test("앞선 기록을 붙인 뒤 답이 끝나 끝부분을 다시 읽어도 �
   expect(new Set(ids).size).toBe(ids.length);
 });
 
-test("위로 한 화면 넘게 올려 읽으면 새 메시지가 없어도 최근 대화로 단추가 보이고 누르면 맨 아래로 간다", async ({
+test("위로 한 화면 넘게 올려 읽으면 새 메시지가 없어도 최근 대화로 단추가 보이고 누르면 맨 아래로 간다 @both", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);

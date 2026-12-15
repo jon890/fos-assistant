@@ -224,7 +224,7 @@ test.describe("움직임을 켠 브라우저", () => {
     await expectLook(face(page, testInfo), "idle", "still");
   });
 
-  test("글만 흐르는 답을 보는 동안에도, 위로 스크롤한 뒤에도 큰 얼굴은 생각 중 모습으로 움직인다", async ({
+  test("글만 흐르는 답을 보는 동안에도, 위로 스크롤한 뒤에도 큰 얼굴은 생각 중 모습으로 움직인다 @both", async ({
     page,
     hermes,
   }, testInfo) => {
@@ -335,7 +335,7 @@ test("움직임 줄이기에서는 캐릭터가 멈춘 그림이고 기다림 �
 });
 
 // 셋째 줄은 전문 에이전트 캐릭터(PR3)다. `AgentAvatar` 와 같은 상자, 색 class, 배지로 감싸 결과 줄의 가장 작은 크기인 20px 로 찍는다.
-test("여섯 상태는 흑백의 28px 와 20px, 전문 에이전트 20px 에서 모양과 소품으로 서로 다르게 보인다", async ({
+test("여섯 상태는 흑백의 28px 와 20px, 전문 에이전트 20px 에서 모양과 소품으로 서로 다르게 보인다 @both", async ({
   page,
 }, testInfo) => {
   test.skip(

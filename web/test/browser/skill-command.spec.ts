@@ -264,7 +264,7 @@ test.describe("스킬을 올린 에이전트", () => {
     ).toBeVisible();
   });
 
-  test("목록에서 숨긴 기본 스킬도 이름을 직접 입력하면 커맨드로 실행한다", async ({
+  test("목록에서 숨긴 기본 스킬도 이름을 직접 입력하면 커맨드로 실행한다 @both", async ({
     page,
   }) => {
     await startWith(page, SKILL_AGENT_CODE);
@@ -287,7 +287,7 @@ test.describe("스킬을 올린 에이전트", () => {
     await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
   });
 
-  test("없는 이름은 입력창 아래에 알리고 글을 남기며, 다음 보내기에서 지운다. /usr/bin 은 칩 없이 보낸다", async ({
+  test("없는 이름은 입력창 아래에 알리고 글을 남기며, 다음 보내기에서 지운다. /usr/bin 은 칩 없이 보낸다 @both", async ({
     page,
   }) => {
     await startWith(page, SKILL_AGENT_CODE);

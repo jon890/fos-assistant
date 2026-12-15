@@ -63,7 +63,7 @@ async function showStubMemories(page: Page, list: () => unknown[]) {
   }
 }
 
-test("새 기억 양식과 문서 읽기 토큰 절은 없다", async ({ page }) => {
+test("새 기억 양식과 문서 읽기 토큰 절은 없다 @both", async ({ page }) => {
   await page.goto("/memory");
   await expect(
     page.getByRole("heading", { name: "기억", exact: true }),
@@ -210,7 +210,7 @@ test("에이전트가 남긴 기억에 남긴 에이전트를 보이고 따로 �
   await expectNoHorizontalOverflow(page);
 });
 
-test("출처 표시를 줄에 보이고 펼치면 열 수 있는 대화에만 링크를 단다", async ({
+test("출처 표시를 줄에 보이고 펼치면 열 수 있는 대화에만 링크를 단다 @both", async ({
   page,
 }, testInfo) => {
   // 긴 출처 문구가 가장 좁은 폰 폭에서도 줄을 넘지 않는지 본다. mobile 프로젝트 폭은 390 이다
@@ -373,7 +373,7 @@ test("한 목록에 기억과 지식 문서가 함께 보이고 보관하면 보
   }
 });
 
-test("이력 보기는 고치기 전 값을 보이고 접으면 숨긴다", async ({
+test("이력 보기는 고치기 전 값을 보이고 접으면 숨긴다 @both", async ({
   page,
 }, testInfo) => {
   const title = `운동 습관 ${testInfo.project.name} ${Date.now()}`;
@@ -489,7 +489,7 @@ test("합친 뒤 고친 문서의 합치기 되돌리기는 거절 안내를 보
   await expect(row.getByRole("alert")).toContainText("이제는 되돌릴 수 없어요");
 });
 
-test("출처별 지우기는 그 표시가 있을 때만 단추를 보이고, 이어서 지운 줄까지 되돌리기로 함께 돌린다", async ({
+test("출처별 지우기는 그 표시가 있을 때만 단추를 보이고, 이어서 지운 줄까지 되돌리기로 함께 돌린다 @both", async ({
   page,
 }, testInfo) => {
   // 긴 단추 문구가 가장 좁은 폰 폭에서도 줄을 넘지 않는지 본다. mobile 프로젝트 폭은 390 이다
@@ -653,7 +653,7 @@ test("출처별 지우기를 되돌렸는데 서버가 하나도 되돌리지 �
   await expect(section).not.toContainText("되돌렸어요");
 });
 
-test("memory 주소 값이 가리키는 기억을 펼치고 화면에 보인다", async ({
+test("memory 주소 값이 가리키는 기억을 펼치고 화면에 보인다 @both", async ({
   page,
 }) => {
   const titles: string[] = [];

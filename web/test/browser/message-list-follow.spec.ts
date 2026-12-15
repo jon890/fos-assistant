@@ -1,7 +1,7 @@
 import { conversationIdOf, expect, test } from "./fixtures.ts";
 
 for (const readingAbove of [false, true]) {
-  test(`받은 긴 답이 뒤늦게 펼쳐질 때 ${readingAbove ? "읽던 위치를 지킨다" : "맨 아래를 따라간다"}`, async ({
+  test(`받은 긴 답이 뒤늦게 펼쳐질 때 ${readingAbove ? "읽던 위치를 지킨다" : "맨 아래를 따라간다"} @both`, async ({
     page,
   }) => {
     await page.goto("/new");
@@ -131,7 +131,7 @@ for (const readingAbove of [false, true]) {
   });
 }
 
-test("맨 아래에서 완료된 답의 작업 과정을 펼쳐도 읽던 위치를 지킨다", async ({
+test("맨 아래에서 완료된 답의 작업 과정을 펼쳐도 읽던 위치를 지킨다 @both", async ({
   page,
 }) => {
   await page.goto("/new");

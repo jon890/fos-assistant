@@ -12,7 +12,7 @@ import { progressLine } from "./helpers.ts";
 import { asPage } from "./message-pages.ts";
 
 // 직접 입력 없이 고른 답의 전송 문구("식당 이름: 행복담\n먹은 메뉴: 국밥")는 아래 「보낸 답이 전송에 실패하면」 테스트가 본다.
-test("답 끝의 질문을 카드로 그리고, 한 줄을 누르면 그 카드로 가며, 고른 답을 다음 메시지로 보낸다", async ({
+test("답 끝의 질문을 카드로 그리고, 한 줄을 누르면 그 카드로 가며, 고른 답을 다음 메시지로 보낸다 @both", async ({
   page,
 }) => {
   await page.goto("/new");
@@ -473,7 +473,7 @@ test.describe("360px 의 선택 카드 모양", () => {
     );
   });
 
-  test("설명이 있으면 목록 행이고 빠른 답의 직접 입력은 옆 단추로 보낸다", async ({
+  test("설명이 있으면 목록 행이고 빠른 답의 직접 입력은 옆 단추로 보낸다 @both", async ({
     page,
   }, testInfo) => {
     await page.goto("/new");

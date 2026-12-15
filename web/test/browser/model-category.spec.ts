@@ -186,7 +186,7 @@ test("범주가 둘이면 범주를 먼저 고르고 고른 범주의 단계가 
   await expect(trigger(page)).toHaveText("구독 · Medium");
 });
 
-test("토큰을 지운 대화는 쓸 수 없는 범주가 고른 상태로 보이고 공용으로 바꾸면 사라진다", async ({
+test("토큰을 지운 대화는 쓸 수 없는 범주가 고른 상태로 보이고 공용으로 바꾸면 사라진다 @both", async ({
   page,
 }) => {
   await serveCategories(

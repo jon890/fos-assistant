@@ -126,7 +126,7 @@ test("답 안에 그림 두 장이 만든 순서로 보이고 지시문은 눌�
 });
 
 for (const width of [1280, 390]) {
-  test(`참고한 링크가 지시문 칸에 새 창 링크로 보이고 링크 없는 그림에는 없다 (폭 ${width})`, async ({
+  test(`참고한 링크가 지시문 칸에 새 창 링크로 보이고 링크 없는 그림에는 없다 (폭 ${width}) @both`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -394,7 +394,7 @@ test("내 파일 링크가 가리킨 그림은 사진 탭의 큰 보기로 열�
   await expect(rows.nth(0).getByTestId("my-file-thumbnail")).toHaveCount(0);
 });
 
-test("휴대폰 폭에서 그림을 누르면 화면을 채운 큰 보기로 열리고 같은 답의 그림끼리 넘기며 볼 수 없는 그림은 건너뛴다", async ({
+test("휴대폰 폭에서 그림을 누르면 화면을 채운 큰 보기로 열리고 같은 답의 그림끼리 넘기며 볼 수 없는 그림은 건너뛴다 @both", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });

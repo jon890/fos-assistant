@@ -517,7 +517,7 @@ test("텍스트가 아닌 파일은 참고 파일로 올리지 못한다", async
   ).toBeVisible();
 });
 
-test("올린 참고 파일의 위치를 templates 로 바꿔 저장한다", async ({
+test("올린 참고 파일의 위치를 templates 로 바꿔 저장한다 @both", async ({
   page,
 }, testInfo) => {
   const name = "template-skill";
@@ -666,7 +666,7 @@ test("점과 밑줄이 든 Hermes 스킬도 끄고 켠다", async ({ page }) => 
   }
 });
 
-test("관리자도 일반 화면에서는 기본 스킬을 보지 못하고 일반 사용자에게 관리자 경로는 닫힌다", async ({
+test("관리자도 일반 화면에서는 기본 스킬을 보지 못하고 일반 사용자에게 관리자 경로는 닫힌다 @both", async ({
   context,
   page,
 }) => {
@@ -846,7 +846,7 @@ test("일반 사용자가 자기 에이전트에 스킬을 만들고 고치고 �
   }
 });
 
-test("그룹 에이전트를 다른 사용자가 열면 목록과 부르는 방법만 있고 편집 단추가 없다", async ({
+test("그룹 에이전트를 다른 사용자가 열면 목록과 부르는 방법만 있고 편집 단추가 없다 @both", async ({
   context,
   page,
 }) => {

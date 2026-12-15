@@ -91,7 +91,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("바로 저장한 기록이 답 아래에 보이고 되돌리면 사라진다", async ({
+test("바로 저장한 기록이 답 아래에 보이고 되돌리면 사라진다 @both", async ({
   page,
 }) => {
   const { state } = await open(

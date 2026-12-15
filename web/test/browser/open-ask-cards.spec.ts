@@ -27,7 +27,7 @@ async function sendText(page: Page, text: string) {
 }
 
 // 휴대폰 폭(mobile)과 넓은 화면(desktop)은 설정의 두 프로젝트가 나눠 돈다.
-test("새 답이 와도 지난 카드는 열려 있고 답하면 인용 상자가 붙은 답장으로 가며 새로 고쳐도 답함이다", async ({
+test("새 답이 와도 지난 카드는 열려 있고 답하면 인용 상자가 붙은 답장으로 가며 새로 고쳐도 답함이다 @both", async ({
   page,
 }) => {
   await page.goto("/new");

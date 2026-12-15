@@ -135,7 +135,7 @@ test("사건 없는 자식은 저장된 줄에서 빼고 머리는 수 없이 �
   );
 });
 
-test("병렬 도우미가 거꾸로 끝나도 저장된 줄의 시간이 맞고 모델과 토큰은 보이지 않는다", async ({
+test("병렬 도우미가 거꾸로 끝나도 저장된 줄의 시간이 맞고 모델과 토큰은 보이지 않는다 @both", async ({
   page,
 }) => {
   await page.goto("/new");
@@ -251,7 +251,7 @@ for (const { durationMs, duration } of [
   { durationMs: 72_000, duration: "걸린 시간 1분 12초" },
   { durationMs: 999, duration: null },
 ]) {
-  test(`끝난 답의 작업 과정은 수와 모델과 토큰 없이 한 줄로 접히고 펼치면 걸린 시간 ${durationMs}ms 를 ${duration ?? "그리지 않는다"}`, async ({
+  test(`끝난 답의 작업 과정은 수와 모델과 토큰 없이 한 줄로 접히고 펼치면 걸린 시간 ${durationMs}ms 를 ${duration ?? "그리지 않는다"} @both`, async ({
     page,
   }) => {
     // 걸린 시간은 실행마다 달라, 저장된 답의 요약에서 그 값만 고정한다.
@@ -334,7 +334,7 @@ async function expectBlockAtTop(row: Locator): Promise<void> {
   ).toBeGreaterThanOrEqual(places!.rowTop);
 }
 
-test("진행 중 블록은 답이 없을 때도 답이 흘러나올 때도 답 줄 맨 위에 있고 기본 비서 이름은 없다", async ({
+test("진행 중 블록은 답이 없을 때도 답이 흘러나올 때도 답 줄 맨 위에 있고 기본 비서 이름은 없다 @both", async ({
   page,
   hermes,
 }) => {
@@ -400,7 +400,7 @@ test("진행 중 블록은 답이 없을 때도 답이 흘러나올 때도 답 �
   }
 });
 
-test("기다림 점이 있던 자리에 답이 들어와 얼굴과 첫 줄이 움직이지 않는다", async ({
+test("기다림 점이 있던 자리에 답이 들어와 얼굴과 첫 줄이 움직이지 않는다 @both", async ({
   page,
   hermes,
 }) => {

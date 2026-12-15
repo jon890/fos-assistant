@@ -287,7 +287,7 @@ test("새 대화에서 사진을 먼저 올려 빈 대화가 생겨도 인사가
   await waitForStartComposer(page);
 });
 
-test("새 대화 화면에서 사진과 글을 보내면 입력창이 아래로 가도 사진이 메시지에 남는다", async ({
+test("새 대화 화면에서 사진과 글을 보내면 입력창이 아래로 가도 사진이 메시지에 남는다 @both", async ({
   page,
 }, testInfo) => {
   await page.goto("/new");

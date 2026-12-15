@@ -185,7 +185,7 @@ test("지문이 둘이면 구간마다 실행당 평균을 보인다", async ({ 
   ).toBeVisible();
 });
 
-test("두 폭 모두에서 축별 표가 가로로 넘치지 않는다", async ({
+test("두 폭 모두에서 축별 표가 가로로 넘치지 않는다 @both", async ({
   page,
 }, testInfo) => {
   await replaceExecutions(page, [

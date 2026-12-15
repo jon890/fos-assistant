@@ -54,7 +54,7 @@ async function sessionCookieNames(context: BrowserContext): Promise<string[]> {
     .map((cookie) => cookie.name);
 }
 
-test("꺼진 사용자가 화면을 열면 로그인 화면으로 간다", async ({
+test("꺼진 사용자가 화면을 열면 로그인 화면으로 간다 @both", async ({
   context,
   page,
 }, testInfo) => {
@@ -66,7 +66,7 @@ test("꺼진 사용자가 화면을 열면 로그인 화면으로 간다", async
   expect(await sessionCookieNames(context)).toEqual([]);
 });
 
-test("꺼진 사용자의 API 요청은 401 이고 세션이 지워진다", async ({
+test("꺼진 사용자의 API 요청은 401 이고 세션이 지워진다 @both", async ({
   context,
   page,
 }, testInfo) => {
@@ -83,7 +83,7 @@ test("꺼진 사용자의 API 요청은 401 이고 세션이 지워진다", asyn
   await expect(page).toHaveURL(/\/signin$/);
 });
 
-test("켜져 있는 사용자는 /signout/revoked 를 열어도 로그아웃되지 않는다", async ({
+test("켜져 있는 사용자는 /signout/revoked 를 열어도 로그아웃되지 않는다 @both", async ({
   context,
   page,
 }) => {

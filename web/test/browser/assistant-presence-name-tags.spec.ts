@@ -149,7 +149,7 @@ test("전문 에이전트의 이모지 없음 칸은 글자 없는 색 젤리이
   await shoot(page, testInfo, "agent-list");
 });
 
-test("관리자가 다른 사용자의 비서를 열어도 살구빛이고 이모지와 색 고르기가 없다", async ({
+test("관리자가 다른 사용자의 비서를 열어도 살구빛이고 이모지와 색 고르기가 없다 @both", async ({
   context,
   page,
 }, testInfo) => {
@@ -173,7 +173,7 @@ test("관리자가 다른 사용자의 비서를 열어도 살구빛이고 이�
   ).toBeVisible();
 });
 
-test("로그인 화면 맨 위는 앱 이름 첫 글자 원이 아니라 움직이지 않는 비서 젤리다", async ({
+test("로그인 화면 맨 위는 앱 이름 첫 글자 원이 아니라 움직이지 않는 비서 젤리다 @both", async ({
   context,
   page,
 }, testInfo) => {

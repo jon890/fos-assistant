@@ -22,7 +22,7 @@ async function send(page: Page, text: string) {
   await page.getByRole("button", { name: "보내기", exact: true }).click();
 }
 
-test("같은 페이지 읽기가 이어지면 횟수가 오르고 답의 첫 글에서 한 번만 접힌다", async ({
+test("같은 페이지 읽기가 이어지면 횟수가 오르고 답의 첫 글에서 한 번만 접힌다 @both", async ({
   page,
   hermes,
 }) => {
@@ -117,7 +117,7 @@ test("같은 페이지 읽기가 이어지면 횟수가 오르고 답의 첫 글
   }
 });
 
-test("중간 안내가 첫 글을 지운 뒤 다시 펼치면 다음 글에서 작업 과정이 접히지 않는다", async ({
+test("중간 안내가 첫 글을 지운 뒤 다시 펼치면 다음 글에서 작업 과정이 접히지 않는다 @both", async ({
   page,
   hermes,
 }) => {

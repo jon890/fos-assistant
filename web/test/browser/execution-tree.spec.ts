@@ -386,7 +386,7 @@ test("사건이 없는 실행을 열면 기록된 작업이 없어요고 보이�
   await expect(page.getByText("성공", { exact: true })).toBeVisible();
 });
 
-test("깊은 트리를 열어도 좁은 화면과 넓은 화면 모두 가로로 넘치지 않는다", async ({
+test("깊은 트리를 열어도 좁은 화면과 넓은 화면 모두 가로로 넘치지 않는다 @both", async ({
   page,
 }) => {
   await page.route("**/api/usage/executions/*/tree", async (route) => {

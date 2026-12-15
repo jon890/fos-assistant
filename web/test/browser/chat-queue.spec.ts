@@ -490,7 +490,7 @@ test("대화 단위 SSE 가 다시 붙으면 대기 줄을 다시 읽는다", as
 test.describe("휴대폰", () => {
   test.use({ hasTouch: true, isMobile: true });
 
-  test("읽기 전 말풍선을 길게 누르면 보내기 취소 하나만 있고, 읽은 말풍선에는 답장과 복사가 있다", async ({
+  test("읽기 전 말풍선을 길게 누르면 보내기 취소 하나만 있고, 읽은 말풍선에는 답장과 복사가 있다 @both", async ({
     page,
     hermes,
   }) => {

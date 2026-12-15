@@ -23,7 +23,7 @@ async function box(locator: Locator) {
   return found!;
 }
 
-test("입력창 아래 줄에 사진 단추와 모델 단계와 보내기가 테두리 안 한 줄에 겹치지 않게 있다", async ({
+test("입력창 아래 줄에 사진 단추와 모델 단계와 보내기가 테두리 안 한 줄에 겹치지 않게 있다 @both", async ({
   page,
 }, testInfo) => {
   await narrowOnMobile(page, testInfo);
@@ -71,7 +71,7 @@ test("입력창 아래 줄에 사진 단추와 모델 단계와 보내기가 테
   ).toBe(true);
 });
 
-test("비어 있는 기본 대화는 인사 위에 비서 캐릭터와 이름을 보이고 위 막대와 머리 줄 가운데는 비며 고르는 목록이 없다", async ({
+test("비어 있는 기본 대화는 인사 위에 비서 캐릭터와 이름을 보이고 위 막대와 머리 줄 가운데는 비며 고르는 목록이 없다 @both", async ({
   page,
 }, testInfo) => {
   await narrowOnMobile(page, testInfo);
@@ -90,7 +90,7 @@ test("비어 있는 기본 대화는 인사 위에 비서 캐릭터와 이름을
   await expect(page.getByRole("menuitemradio")).toHaveCount(0);
 });
 
-test("새 대화에서 보내면 기본 비서의 대화가 시작되고 넓은 화면 머리 줄에 비서 이름표가 없다", async ({
+test("새 대화에서 보내면 기본 비서의 대화가 시작되고 넓은 화면 머리 줄에 비서 이름표가 없다 @both", async ({
   page,
 }, testInfo) => {
   await narrowOnMobile(page, testInfo);

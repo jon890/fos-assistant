@@ -46,7 +46,7 @@ async function sendFirstMessage(page: Page, text: string): Promise<void> {
   });
 }
 
-test("첫 메시지를 보내면 주소가 대화의 공개 식별자로 바뀐다", async ({
+test("첫 메시지를 보내면 주소가 대화의 공개 식별자로 바뀐다 @both", async ({
   page,
 }, testInfo) => {
   await sendFirstMessage(
@@ -58,7 +58,7 @@ test("첫 메시지를 보내면 주소가 대화의 공개 식별자로 바뀐�
   );
 });
 
-test("내 대화의 옛 번호 주소는 공개 식별자 주소로 넘어가고 메시지가 보인다", async ({
+test("내 대화의 옛 번호 주소는 공개 식별자 주소로 넘어가고 메시지가 보인다 @both", async ({
   page,
 }, testInfo) => {
   const text = `옛 주소 넘겨 주기 ${testInfo.project.name} ${Date.now()}`;
@@ -71,7 +71,7 @@ test("내 대화의 옛 번호 주소는 공개 식별자 주소로 넘어가고
   await expect(page.getByTestId("user-message").last()).toContainText(text);
 });
 
-test("남의 대화 번호로 옛 주소를 열면 첫 화면으로 간다", async ({
+test("남의 대화 번호로 옛 주소를 열면 첫 화면으로 간다 @both", async ({
   context,
   page,
 }) => {
@@ -107,14 +107,14 @@ test("Long 범위를 넘는 옛 번호 주소는 오류 화면 없이 첫 화면
   await expect(page).toHaveURL(HOME_URL);
 });
 
-test("공개 식별자 모양이 아닌 대화 주소는 첫 화면으로 간다", async ({
+test("공개 식별자 모양이 아닌 대화 주소는 첫 화면으로 간다 @both", async ({
   page,
 }) => {
   await page.goto("/chat/abc");
   await expect(page).toHaveURL(HOME_URL);
 });
 
-test("대문자 공개 식별자로 대화를 열면 소문자 주소로 옮겨진다", async ({
+test("대문자 공개 식별자로 대화를 열면 소문자 주소로 옮겨진다 @both", async ({
   page,
 }, testInfo) => {
   const text = `대문자 주소 ${testInfo.project.name} ${Date.now()}`;
@@ -127,7 +127,7 @@ test("대문자 공개 식별자로 대화를 열면 소문자 주소로 옮겨�
 });
 
 for (const path of ["/api/chat", "/api/chat/stream"]) {
-  test(`${path} 는 공개 식별자 모양이 아닌 대화로 보내면 400 으로 답한다`, async ({
+  test(`${path} 는 공개 식별자 모양이 아닌 대화로 보내면 400 으로 답한다 @both`, async ({
     page,
   }) => {
     const response = await page.request.post(path, {

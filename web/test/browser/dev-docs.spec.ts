@@ -117,7 +117,7 @@ test("찾기는 제목에 맞는 줄만 남기고 스펙 제목만 맞으면 기
   await expect(catalog(page).getByText("맞는 문서가 없어요")).toBeVisible();
 });
 
-test("본문의 HTML 은 돌지 않고 링크는 화면 안, 같은 커밋 GitHub, 한글 절로 간다", async ({
+test("본문의 HTML 은 돌지 않고 링크는 화면 안, 같은 커밋 GitHub, 한글 절로 간다 @both", async ({
   page,
 }) => {
   await page.goto("/dev-docs/docs/features/chat/other/README.md");

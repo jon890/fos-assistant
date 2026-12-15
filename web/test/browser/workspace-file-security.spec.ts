@@ -126,7 +126,7 @@ function expectNoStaleLength(headers: Record<string, string>) {
     expect(headers["content-length"]).toBeUndefined();
 }
 
-test("HTML 미리보기는 sandbox CSP 와 nosniff, 저장하지 않는 캐시, 실제 바이트와 같은 길이로 오고 X-Frame-Options 는 옮기지 않는다", async ({
+test("HTML 미리보기는 sandbox CSP 와 nosniff, 저장하지 않는 캐시, 실제 바이트와 같은 길이로 오고 X-Frame-Options 는 옮기지 않는다 @both", async ({
   page,
   context,
   workspace,
@@ -158,7 +158,7 @@ test("HTML 미리보기는 sandbox CSP 와 nosniff, 저장하지 않는 캐시, 
   );
 });
 
-test("download=1 만 내려받기로 옮기고 다른 인자와 Range 머리글은 Control Plane 에 넘기지 않는다", async ({
+test("download=1 만 내려받기로 옮기고 다른 인자와 Range 머리글은 Control Plane 에 넘기지 않는다 @both", async ({
   page,
   context,
   workspace,
@@ -196,7 +196,7 @@ test("download=1 만 내려받기로 옮기고 다른 인자와 Range 머리글�
   );
 });
 
-test("로그인하지 않은 요청과 경로 우회 요청은 작업 폴더 밖 본문을 내지 않는다", async ({
+test("로그인하지 않은 요청과 경로 우회 요청은 작업 폴더 밖 본문을 내지 않는다 @both", async ({
   context,
   workspace,
 }) => {
@@ -251,7 +251,7 @@ test("로그인하지 않은 요청과 경로 우회 요청은 작업 폴더 밖
   }
 });
 
-test("작업 폴더 밖을 가리키는 파일 링크, 디렉터리 링크, 하드 링크는 실제 서버 경로에서도 열리지 않는다", async ({
+test("작업 폴더 밖을 가리키는 파일 링크, 디렉터리 링크, 하드 링크는 실제 서버 경로에서도 열리지 않는다 @both", async ({
   page,
   workspace,
 }) => {
@@ -289,7 +289,7 @@ test("작업 폴더 밖을 가리키는 파일 링크, 디렉터리 링크, 하�
   }
 });
 
-test("HTML 미리보기는 iframe 과 새 탭 모두에서 스크립트를 돌리지 않고 같은 폴더의 스타일과 사진은 불러온다", async ({
+test("HTML 미리보기는 iframe 과 새 탭 모두에서 스크립트를 돌리지 않고 같은 폴더의 스타일과 사진은 불러온다 @both", async ({
   page,
   context,
   workspace,
