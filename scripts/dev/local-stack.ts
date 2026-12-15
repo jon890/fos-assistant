@@ -22,6 +22,7 @@ import {
   cpSync,
   existsSync,
   lstatSync,
+  statSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -627,6 +628,21 @@ function alive(pid: number): boolean {
  * 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다(2026-12-15). 잠금은 폴더 만들기로 잡고 잡은 pid 를 적는다.
  * 잡은 프로세스가 죽었으면 남은 잠금을 지우고 다시 잡는다.
  */
+/** 잠금 소유자 pid 다. 파일이 없거나 아직 비었거나 읽는 사이 지워졌으면 undefined 다. */
+function lockOwner(owner: string): number | undefined {
+  try {
+    const pid = Number(readFileSync(owner, "utf-8").trim());
+    return pid > 0 ? pid : undefined;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+function statOrUndefined(file: string) {
+  return statSync(file, { throwIfNoEntry: false });
+}
+
 export function withBuildLock<T>(
   name: string,
   work: () => T,
@@ -643,15 +659,18 @@ export function withBuildLock<T>(
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const pid = Number(
-        existsSync(owner) ? readFileSync(owner, "utf-8").trim() : "0",
-      );
-      if (pid > 0 && !alive(pid)) {
+      // 소유자가 확인과 읽기 사이에 잠금을 풀 수 있다. 읽지 못하면 소유자가 없는 것으로 보고 다시 잡는다
+      const pid = lockOwner(owner);
+      const since = statOrUndefined(lock)?.mtimeMs;
+      if (since === undefined) continue;
+      // 폴더만 있고 소유자 파일이 오래 없으면 잡던 프로세스가 쓰기 전에 죽은 것이다. 짧으면 쓰는 중이라 기다린다
+      const abandoned = pid === undefined && Date.now() - since > 30_000;
+      if (abandoned || (pid !== undefined && !alive(pid))) {
         rmSync(lock, { recursive: true, force: true });
         continue;
       }
       if (!announced) {
-        log(`다른 슬롯이 빌드 중이라 ${name} 을 기다린다(잠금 ${lock})`);
+        log(`다른 슬롯이 ${name} 을 하는 중이라 기다린다(잠금 ${lock})`);
         announced = true;
       }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_000);

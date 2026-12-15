@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   chmodSync,
   existsSync,
+  rmSync,
   lstatSync,
   readlinkSync,
   readFileSync,
@@ -681,4 +682,48 @@ test("잠금의 상위 폴더가 아직 없는 처음 쓰는 맥에서도 잠금
     1,
   );
   assert.ok(!existsSync(lock));
+});
+
+test("잠금 폴더에 소유자 파일이 없으면 기다리다가, 그사이 잠금이 풀리면 잡고 오래 버려진 잠금은 지우고 잡는다", async () => {
+  const { utimesSync } = await import("node:fs");
+  const root = mkdtempSync(join(tmpdir(), "locks-"));
+  // 소유자가 쓰기 전에 죽어 폴더만 남은 지 오래된 잠금
+  const abandoned = join(root, "abandoned.lock");
+  mkdirSync(abandoned);
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(abandoned, old, old);
+  assert.equal(
+    withBuildLock("build", () => 1, abandoned),
+    1,
+  );
+  // 소유자 파일이 없는 새 잠금은 잡던 프로세스가 쓰는 중일 수 있어 바로 지우지 않고 기다린다. 풀리면 잡는다
+  const fresh = join(root, "fresh.lock");
+  const { spawnSync } = await import("node:child_process");
+  const config = new URL("./local-stack.ts", import.meta.url).href;
+  mkdirSync(fresh);
+  const child = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `const { withBuildLock } = await import(${JSON.stringify(config)}); console.log(withBuildLock("build", () => "잡았다", ${JSON.stringify(fresh)}));`,
+    ],
+    { encoding: "utf-8", timeout: 3_000 },
+  );
+  assert.notEqual(
+    child.stdout.trim(),
+    "잡았다",
+    "소유자 파일이 없는 새 잠금을 바로 지우고 잡았다",
+  );
+  // 다른 까닭(가져오기 실패)으로 끝난 것이 아니라 기다리다 시간 한도에 걸려 끊긴 것이어야 한다
+  assert.equal(
+    (child.error as NodeJS.ErrnoException | undefined)?.code,
+    "ETIMEDOUT",
+    child.stderr,
+  );
+  rmSync(fresh, { recursive: true, force: true });
+  assert.equal(
+    withBuildLock("build", () => 2, fresh),
+    2,
+  );
 });
