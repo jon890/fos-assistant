@@ -46,7 +46,7 @@ async function expectImageLoaded(locator: Locator): Promise<void> {
 test("새 대화 화면에 인사와 추천 질문이 보이고 에이전트 카드는 없다", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
 
   await expect(
     page.getByRole("heading", { level: 1, name: /님, 무엇을 도와드릴까요\?$/ }),
@@ -90,7 +90,7 @@ test("새 대화 화면에 인사와 추천 질문이 보이고 에이전트 카
 test("추천 질문을 누르면 그 글로 바로 보내고 입력창의 글은 그대로 둔다", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   await composer(page).fill("쓰던 글");
 
   await page
@@ -112,7 +112,7 @@ test("추천 질문을 누르면 그 글로 바로 보내고 입력창의 글은
 test("주소에 다른 에이전트를 붙여 열어도 기본 비서의 새 대화다", async ({
   page,
 }) => {
-  await page.goto(`/new?agent=${PERSONA_AGENT_CODE}`);
+  await page.goto(`/?agent=${PERSONA_AGENT_CODE}`);
   await waitForStartComposer(page);
 
   await composer(page).fill("주소의 에이전트 검사");
@@ -131,7 +131,7 @@ test("주소에 다른 에이전트를 붙여 열어도 기본 비서의 새 대
 test("새 대화 화면에서 @ 를 쳐도 에이전트를 고르는 목록이 뜨지 않는다", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
 
   await composer(page).fill("@빈");
 
@@ -172,7 +172,7 @@ test("unmount 뒤 도착한 목록 응답은 새 화면의 선택을 덮어쓰�
       return original(input, init);
     };
   });
-  await page.goto("/new");
+  await page.goto("/");
   await expect
     .poll(() =>
       page.evaluate(
@@ -223,7 +223,7 @@ test("Strict Mode의 이전 요청과 finally는 다음 요청의 읽는 중 상
       return original(input, init);
     };
   });
-  await page.goto("/new");
+  await page.goto("/");
   const reads = () =>
     page.evaluate(
       () => (window as unknown as { agentReads: unknown[] }).agentReads.length,
@@ -266,7 +266,7 @@ test("Strict Mode의 이전 요청과 finally는 다음 요청의 읽는 중 상
 test("새 대화에서 사진을 먼저 올려 빈 대화가 생겨도 인사가 그대로 보인다", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   await waitForStartComposer(page);
 
   await page
@@ -290,7 +290,7 @@ test("새 대화에서 사진을 먼저 올려 빈 대화가 생겨도 인사가
 test("새 대화 화면에서 사진과 글을 보내면 입력창이 아래로 가도 사진이 메시지에 남는다", async ({
   page,
 }, testInfo) => {
-  await page.goto("/new");
+  await page.goto("/");
   await waitForStartComposer(page);
 
   await page
@@ -323,7 +323,7 @@ test("새 대화 화면에서 사진과 글을 보내면 입력창이 아래로 
 test("사진을 올려 두고 추천 질문으로 새 대화 화면을 벗어나도 사진이 입력창에 남는다", async ({
   page,
 }, testInfo) => {
-  await page.goto("/new");
+  await page.goto("/");
   await expect(
     page.getByRole("button", { name: PROMPT, exact: true }),
   ).toBeVisible({ timeout: 15_000 });

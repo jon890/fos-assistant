@@ -50,7 +50,7 @@ test("/ 목록에 「에이전트 · 스킬」 이 보이고, 골라 보내면 �
   await usePrimary(isolatedMember.email, chief);
   try {
     await putSkill(page, career, SKILL);
-    await page.goto("/new");
+    await page.goto("/");
     const input = page.getByRole("textbox", { name: "메시지" });
 
     await input.fill("/커리");

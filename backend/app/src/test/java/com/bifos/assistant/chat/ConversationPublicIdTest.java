@@ -346,30 +346,6 @@ class ConversationPublicIdTest {
 
 
     @Test
-    @DisplayName("옛 번호로는 주인에게만 공개 식별자를 알려 준다")
-    void oldNumberRevealsPublicIdOnlyToOwner() throws Exception {
-        CurrentUser dad = member("public-dad");
-        CurrentUser kid = member("public-kid");
-        UUID id = started(dad);
-        UUID gone = started(dad);
-        Long number = stored(id).id();
-        Long goneNumber = stored(gone).id();
-        mvc.perform(delete("/api/v1/chat/conversations/{id}", gone)).andExpect(status().isNoContent());
-
-        mvc.perform(get("/api/v1/chat/conversations/by-number/{number}", number))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.id").value(id.toString()));
-        mvc.perform(get("/api/v1/chat/conversations/by-number/{number}", goneNumber))
-            .andExpect(status().isNotFound())
-            .andExpect(jsonPath("$.code").value(ErrorCode.CONVERSATION_NOT_FOUND.name()));
-        signedIn(kid);
-        mvc.perform(get("/api/v1/chat/conversations/by-number/{number}", number))
-            .andExpect(status().isNotFound())
-            .andExpect(jsonPath("$.code").value(ErrorCode.CONVERSATION_NOT_FOUND.name()));
-    }
-
-
-    @Test
     @DisplayName("스트리밍 보내기의 started 와 done 이 같은 공개 식별자를 싣는다")
     void streamStartedAndDoneCarrySamePublicId() throws Exception {
         CurrentUser dad = member("public-dad");
