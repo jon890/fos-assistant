@@ -88,7 +88,6 @@ class UsageControllerTest {
     @Autowired
     SkillUsageQuery skillUsage;
 
-
     @Autowired
     ExecutionSkillUseRepository skillUses;
 

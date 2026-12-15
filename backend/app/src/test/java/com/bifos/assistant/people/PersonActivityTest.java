@@ -70,7 +70,6 @@ class PersonActivityTest {
     @Autowired
     ConversationRepository conversations;
 
-
     @Autowired
     HermesProfileProvisioner profiles;
 
