@@ -355,7 +355,7 @@ test("넘겨받은 화면이 열린 동안 입력창의 Esc 는 화면만 접고
     route.fulfill({ json: [HANDOFF] }),
   );
   await hermes.holdNextRun();
-  await page.goto("/new");
+  await page.goto("/");
   const composer = page.getByRole("textbox", { name: "메시지" });
   await composer.fill("넘기기 화면 Esc 검사");
   await page.getByRole("button", { name: "보내기" }).click();

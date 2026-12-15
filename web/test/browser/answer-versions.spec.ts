@@ -23,7 +23,7 @@ async function ask(
 }
 
 test("답 아래에 다시 생성 단추가 없다", async ({ page }) => {
-  await page.goto("/new");
+  await page.goto("/");
   await ask(page, "다시 생성 단추 없음 검사");
   const answer = page.getByTestId("assistant-message").last();
   await expect(
@@ -35,7 +35,7 @@ test("답 아래에 다시 생성 단추가 없다", async ({ page }) => {
 });
 
 test("이미 다시 생성해 둔 답은 이전 판을 넘겨 볼 수 있다", async ({ page }) => {
-  await page.goto("/new");
+  await page.goto("/");
   await ask(page, "이전 판 넘기기 검사");
   await expect(page).toHaveURL(CONVERSATION_URL);
   const conversationId = new URL(page.url()).pathname.split("/").at(-1)!;
@@ -71,7 +71,7 @@ test("이미 다시 생성해 둔 답은 이전 판을 넘겨 볼 수 있다", a
 });
 
 test("사용자 메시지에는 수정 단추가 없다", async ({ page }) => {
-  await page.goto("/new");
+  await page.goto("/");
   await ask(page, "첫 질문");
   await ask(page, "둘째 질문");
   await expect(
@@ -83,7 +83,7 @@ test("새 질문을 보내는 동안 이전 turn 을 계속 보인다", async ({
   page,
   hermes,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   await ask(page, "이전 turn 유지 검사");
   await hermes.holdNextRun();
   await page.getByRole("textbox", { name: "메시지" }).fill("새 질문 대기 검사");
@@ -104,7 +104,7 @@ test("답 없는 질문을 다시 시도해 같은 질문에 답을 붙인다", 
   hermes,
 }) => {
   await hermes.holdNextRun();
-  await page.goto("/new");
+  await page.goto("/");
   await page.getByRole("textbox", { name: "메시지" }).fill("중지 조각 전 검사");
   await page.getByRole("button", { name: "보내기" }).click();
   await hermes.waitForHeldRun();

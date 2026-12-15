@@ -25,7 +25,7 @@ async function send(page: Page, text: string) {
   // 휴대폰 폭은 스펙이 정한 360px 로 본다.
   if (test.info().project.name === "mobile")
     await page.setViewportSize({ width: 360, height: 780 });
-  await page.goto("/new");
+  await page.goto("/");
   await waitForStartComposer(page);
   await page.getByRole("textbox", { name: "메시지" }).fill(text);
   await page.getByRole("button", { name: "보내기", exact: true }).click();

@@ -128,6 +128,16 @@ public final class ToolDetailRedactor {
 
 
     /**
+     * 명령 이름이다. 앞이 낱말 글자가 아니거나 JSON 으로 다시 쓴 글의 {@code \n}, {@code \t}, {@code \r} 이면 명령의 시작으로 본다.
+     * 다시 쓴 글에서 줄바꿈은 역슬래시와 {@code n} 두 글자라 {@code \b} 만으로는 그 뒤 명령 이름의 앞 경계를 얻지 못한다. 원문이 역슬래시와
+     * {@code n} 이었던 글도 경계로 읽어 더 가리는 쪽을 고른다.
+     */
+    private static String commandName(String name) {
+        return "(?:(?<!\\w)|(?<=\\\\[nrt]))" + name + "\\b";
+    }
+
+
+    /**
      * 명령 이름에서 옵션까지 사이의 글이다. 같은 명령 안에서만 찾도록 따옴표, 줄바꿈, {@code |}, {@code ;}, {@code &} 와 같은 명령 이름이 다시
      * 나오는 곳에서 멈추고 길이 상한을 둔다. 둘이 없으면 명령 이름이 여러 번 나오는 긴 글에서 시간이 길이의 제곱으로 는다. 작은따옴표 덩어리와 JSON
      * 으로 다시 쓴 글의 {@code \"..\"} 덩어리(200자까지)는 한 번에 건너뛰어 주소 질의의 {@code &} 에서 멈추지 않는다. 짝이 없는 따옴표는 한 글자로
@@ -139,24 +149,30 @@ public final class ToolDetailRedactor {
     }
 
 
+    /**
+     * 명령 이름과 옵션, 옵션과 값 사이의 빈칸 한 글자다. JSON 으로 다시 쓴 글의 탭과 캐리지 리턴은 {@code \t}, {@code \r} 두 글자라
+     * 따로 본다. 다시 쓴 줄바꿈 {@code \n} 은 명령이 끝난 것으로 보아 넣지 않는다.
+     */
+    private static final String BLANK = "(?:\\s|\\\\[tr])";
+
     /** 옵션 값이다. 작은따옴표 값, JSON 으로 다시 쓴 글의 {@code \"..\"} 값, 공백까지의 값 중 하나다. */
     private static final String OPTION_VALUE = "(?:'[^']*'|\\\\\"[^\"\\\\]*\\\\\"|[^\\s\"\\\\]+)";
 
     /** {@code curl -u 사용자:값} 의 사용자와 값이다. 같은 명령 안에서만 찾는다. */
     private static final Pattern CURL_USER = Pattern.compile(
-        "(\\bcurl\\b" + commandGap("\\bcurl\\b") + "\\s(?:-u|--user)(?:\\s+|=))" + OPTION_VALUE);
+        "(" + commandName("curl") + commandGap(commandName("curl")) + BLANK + "(?:-u|--user)(?:" + BLANK + "+|=))" + OPTION_VALUE);
 
     /** {@code curl -b 이름=값} 과 {@code curl --cookie 이름=값} 의 쿠키 값이다. */
     private static final Pattern CURL_COOKIE = Pattern.compile(
-        "(\\bcurl\\b" + commandGap("\\bcurl\\b") + "\\s(?:-b|--cookie)(?:\\s+|=))" + OPTION_VALUE);
+        "(" + commandName("curl") + commandGap(commandName("curl")) + BLANK + "(?:-b|--cookie)(?:" + BLANK + "+|=))" + OPTION_VALUE);
 
     /** {@code sshpass -p 값} 과 {@code sshpass -p값} 의 값이다. */
     private static final Pattern SSHPASS_PASSWORD = Pattern.compile(
-        "(\\bsshpass\\b" + commandGap("\\bsshpass\\b") + "\\s-p\\s*)" + OPTION_VALUE);
+        "(" + commandName("sshpass") + commandGap(commandName("sshpass")) + BLANK + "-p" + BLANK + "*)" + OPTION_VALUE);
 
     /** {@code docker login -p 값} 의 값이다. */
     private static final Pattern DOCKER_LOGIN_PASSWORD = Pattern.compile(
-        "(\\bdocker\\s+login\\b" + commandGap("\\bdocker\\s+login\\b") + "\\s-p(?:\\s+|=))" + OPTION_VALUE);
+        "(" + commandName("docker\\s+login") + commandGap(commandName("docker\\s+login")) + BLANK + "-p(?:" + BLANK + "+|=))" + OPTION_VALUE);
 
     /**
      * 띄어 쓰거나 {@code =} 로 붙인 비밀 옵션의 값이다. 끝 낱말이 password, token, secret, key 인 합성 옵션({@code --client-secret},
@@ -195,7 +211,7 @@ public final class ToolDetailRedactor {
 
     /** MySQL 계열 명령의 {@code -p값} 이다. {@code -p} 뒤에 붙여 쓴 값만 가린다. 띄어 쓴 {@code -p} 는 값을 묻는 뜻이다. */
     private static final Pattern MYSQL_PASSWORD = Pattern.compile(
-        "(\\b(?:mysql|mysqldump|mysqladmin|mariadb)\\b" + commandGap("\\b(?:mysql|mysqldump|mysqladmin|mariadb)\\b") + "\\s-p)" + OPTION_VALUE);
+        "(" + commandName("(?:mysql|mysqldump|mysqladmin|mariadb)") + commandGap(commandName("(?:mysql|mysqldump|mysqladmin|mariadb)")) + BLANK + "-p)" + OPTION_VALUE);
 
 
     static String redact(String detail, boolean connectorManaged) {

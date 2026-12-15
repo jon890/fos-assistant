@@ -583,6 +583,9 @@ class ToolDetailRedactorTest {
             Map.entry("따옴표 안 curl 반복", ("curl '" + "curl ".repeat(30) + "' ").repeat(380)),
             Map.entry("짝 없는 따옴표 반복", "curl '".repeat(9_000)),
             Map.entry("mysql 반복", "mysql ".repeat(5_000)),
+            Map.entry("줄바꿈 뒤 curl 반복", "x\ncurl ".repeat(4_000)),
+            Map.entry("탭 뒤 mysql 반복", "x\tmysql ".repeat(3_500)),
+            Map.entry("탭으로 나눈 curl -u 반복", "curl\t-u\t".repeat(3_000)),
             Map.entry("이름 붙은 긴 따옴표 값", "memo: \"" + "가 ".repeat(15_000) + "\""),
             Map.entry("밑줄 덩어리", "_".repeat(20_000)),
             Map.entry("숫자와 밑줄 반복", "1_".repeat(15_000)));
@@ -638,6 +641,24 @@ class ToolDetailRedactorTest {
 
         assertThat(redacted).doesNotContain("tinysecret", "alice", "outersecret", "bob", "inner2", "outer2")
             .contains("https://example.com/inner", "https://example.com/outer", "-e 'select 1'");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 JSON 으로 다시 쓰여 \\n, \\t, \\r 두 글자가 된 줄바꿈과 탭 바로 뒤의 mysql, curl, sshpass, docker login 비밀 옵션 값과 명령과 옵션 사이가 \\t 인 옵션 값도 가리고, 같은 줄의 다른 값과 -p 뒤 띄어 쓴 DB 이름은 남긴다")
+    void hidesCommandSecretsRightAfterEscapedNewlineInFailedArguments() throws Exception {
+        String command = "echo hi\nmysql -h x -pS3CRETa db"
+            + "\ncurl x\ncurl -u a:S3CRETb y"
+            + "\necho hi\nsshpass -p S3CRETc ssh a@b"
+            + "\r\ndocker login -u kim -p S3CRETd reg.example"
+            + "\techo\tcurl -b sid=S3CRETe keep.example"
+            + "\nmysql\t-pS3CRETf db\ncurl\t-u\ta:S3CRETg y\nsshpass\t-p\tS3CRETh ssh a@b\nmysql\t-p\tkeepdb";
+        String args = mapper.writeValueAsString(Map.of("command", command));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("S3CRETa", "S3CRETb", "S3CRETc", "S3CRETd", "S3CRETe", "S3CRETf", "S3CRETg", "S3CRETh")
+            .contains("mysql -h x -p[가림]", "-u kim", "keep.example", "ssh a@b", "keepdb");
     }
 
 
