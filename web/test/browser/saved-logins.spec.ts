@@ -17,10 +17,33 @@ function json(route: Route, body: unknown, status = 200) {
   });
 }
 
+/** 요약 절이 없는 로그인 줄의 서버 설명이다. 서버가 고른 글을 화면이 그대로 그리는지만 본다. */
+const PLAIN_GUIDE = {
+  abilities: [
+    { name: null, text: "내 브라우저로 이 사이트에서 찾고 읽는 일을 도와요" },
+  ],
+  notices: [],
+  safety: [
+    {
+      id: "CREDENTIALS_SEALED",
+      text: "아이디와 비밀번호는 암호화해 보관하고, 비서에게는 그 값을 보여 주지도 건네지도 않아요",
+    },
+    {
+      id: "PAYMENT",
+      text: "지금: 구매는 비서가 주문서까지 준비하고 그 탭을 넘겨 직접 결제해요.",
+    },
+    {
+      id: "COOKIES_IN_PROFILE",
+      text: "로그인 상태는 나만 쓰는 브라우저에 남아요",
+    },
+  ],
+};
+
 function item(site: string, siteName: string, extra: object = {}) {
   return {
     site,
     siteName,
+    guide: PLAIN_GUIDE,
     username: `${site}-id`,
     savedAt: "2026-11-30T01:00:00Z",
     lastUsedAt: null,
@@ -407,7 +430,10 @@ test("간편 로그인으로 들어온 사이트는 줄을 펼치면 아이디 �
   const method = section.getByTestId("saved-login-method");
   await expect(method).toContainText("카카오로 로그인");
   // 아이디와 비밀번호가 없는 줄이라 아이디 칸이 없다. 「끊기」 는 방식까지 함께 지우므로 이 줄에도 있다
-  await expect(section.getByTestId("saved-login")).not.toContainText("아이디");
+  // 안전 줄의 「아이디와 비밀번호는…」 은 서버가 고른 글이라 칸 이름만 본다
+  await expect(
+    section.getByTestId("saved-login").getByText("아이디", { exact: true }),
+  ).toHaveCount(0);
   await expect(
     section.getByRole("button", { name: "올리브영 끊기" }),
   ).toBeVisible();
@@ -521,7 +547,7 @@ test("같은 사이트의 로그인 줄과 간편인증 줄을 따로 보이고,
   await expect(auth).toContainText("김합성");
   await expect(auth).toContainText("뒤 네 자리 5678");
   await expect(auth).toContainText("네이버");
-  await expect(auth).not.toContainText("아이디");
+  await expect(auth.getByText("아이디", { exact: true })).toHaveCount(0);
   await expect(auth).not.toContainText("주민등록번호");
 
   await auth
@@ -543,4 +569,287 @@ test("같은 사이트의 로그인 줄과 간편인증 줄을 따로 보이고,
   await expect(page.getByTestId("deleted-saved-login")).toContainText(
     "정부24 간편인증",
   );
+});
+
+const COUPANG_GUIDE = {
+  abilities: [
+    {
+      name: "쿠팡",
+      text: "- 상품을 **찾고** 값을 비교해요\n- 주문 내역을 읽어요",
+    },
+  ],
+  notices: ["쿠팡은 약관으로 AI 접속을 금지해 계정 이용이 제한될 수 있어요"],
+  safety: PLAIN_GUIDE.safety,
+};
+
+test("저장한 로그인을 펼치면 지금 칸 위에 할 수 있는 일, 알아 둘 점, 안전하게 지키는 방법을 차례로 보이고 요약은 Markdown 으로 그린다 @both", async ({
+  page,
+}) => {
+  /** 세 절의 차례나 자리가 바뀌거나, 작업 지식 요약이 글자 그대로 나오거나, 안전 줄이 빠지면 깨진다(connection-guide spec REQ2, REQ3, REQ8). */
+  await fakeRoutes(page, {
+    available: true,
+    items: [item("coupang.com", "쿠팡", { guide: COUPANG_GUIDE })],
+    deleted: [],
+  });
+  await page.goto("/connections");
+  const row = await openRow(page, "쿠팡");
+  const guide = row.getByTestId("saved-login-guide");
+  await expect(guide.getByRole("heading", { level: 3 })).toHaveText([
+    "할 수 있는 일",
+    "알아 둘 점",
+    "안전하게 지키는 방법",
+  ]);
+  const ability = guide.getByTestId("saved-login-ability");
+  await expect(ability).toContainText("쿠팡");
+  await expect(ability.locator("strong")).toHaveText("찾고");
+  await expect(ability.getByRole("listitem")).toHaveCount(2);
+  await expect(ability).not.toContainText("**");
+  await expect(guide.getByRole("region", { name: "알아 둘 점" })).toContainText(
+    "쿠팡은 약관으로 AI 접속을 금지해 계정 이용이 제한될 수 있어요",
+  );
+  await expect(guide.locator("[data-safety-id]")).toHaveCount(3);
+  await expect(
+    guide
+      .locator("[data-safety-id]")
+      .evaluateAll((lines) =>
+        lines.map((line) => line.getAttribute("data-safety-id")),
+      ),
+  ).resolves.toEqual(["CREDENTIALS_SEALED", "PAYMENT", "COOKIES_IN_PROFILE"]);
+  // 설명은 지금 칸(아이디, 저장한 때) 위에 있다
+  const guideBox = await guide.boundingBox();
+  const idBox = await row.getByText("아이디", { exact: true }).boundingBox();
+  expect(guideBox && idBox && guideBox.y < idBox.y).toBe(true);
+});
+
+test("요약이 없는 사이트는 공통 글을 보이고 알아 둘 점 절이 없다", async ({
+  page,
+}) => {
+  await fakeRoutes(page, {
+    available: true,
+    items: [item("shop.example", "shop.example")],
+    deleted: [],
+  });
+  await page.goto("/connections");
+  const row = await openRow(page, "shop.example");
+  const guide = row.getByTestId("saved-login-guide");
+  await expect(guide.getByTestId("saved-login-ability")).toHaveText(
+    "내 브라우저로 이 사이트에서 찾고 읽는 일을 도와요",
+  );
+  await expect(guide.getByText("알아 둘 점")).toHaveCount(0);
+});
+
+test("간편인증 줄은 서버가 고른 간편인증 공통 글과 안전 줄만 보인다", async ({
+  page,
+}) => {
+  await fakeRoutes(page, {
+    available: true,
+    items: [
+      item("gov.kr", "정부24", {
+        kind: "SIMPLE_AUTH",
+        username: "",
+        method: null,
+        identity: { name: "김합성", phoneLast4: "5678", app: "네이버" },
+        guide: {
+          abilities: [
+            {
+              name: null,
+              text: "대화에서 부탁하면 이 사이트의 간편인증 화면에 저장한 본인 정보를 넣고 인증 요청까지 해요",
+            },
+          ],
+          notices: [],
+          safety: [
+            { id: "IDENTITY_SEALED", text: "본인 정보는 암호화해 보관해요" },
+            { id: "IDENTITY_THIS_SITE", text: "이 사이트의 간편인증에만 써요" },
+            {
+              id: "AUTH_APP_BY_PERSON",
+              text: "인증 앱에서 승인하는 일은 직접 해요",
+            },
+          ],
+        },
+      }),
+    ],
+    deleted: [],
+  });
+  await page.goto("/connections");
+  const row = await openRow(page, "정부24 간편인증");
+  const guide = row.getByTestId("saved-login-guide");
+  await expect(guide.getByTestId("saved-login-ability")).toContainText(
+    "간편인증 화면에 저장한 본인 정보를 넣고",
+  );
+  await expect(
+    guide
+      .locator("[data-safety-id]")
+      .evaluateAll((lines) =>
+        lines.map((line) => line.getAttribute("data-safety-id")),
+      ),
+  ).resolves.toEqual([
+    "IDENTITY_SEALED",
+    "IDENTITY_THIS_SITE",
+    "AUTH_APP_BY_PERSON",
+  ]);
+});
+
+test("줄을 접었다 다시 펼치면 목록을 다시 받아 고친 요약을 보이고, 다시 받기가 실패하면 앞 글을 그대로 둔다", async ({
+  page,
+}) => {
+  /** 펼칠 때 다시 받지 않거나, 실패한 응답으로 글을 지우거나, 다른 줄의 스위치 값을 되돌리면 깨진다(connection-guide spec REQ5, DECISION7). */
+  const state: FakeSavedLogins = {
+    available: true,
+    items: [
+      item("oliveyoung.co.kr", "올리브영", {
+        guide: {
+          ...PLAIN_GUIDE,
+          abilities: [{ name: "올리브영", text: "상품을 찾아요" }],
+        },
+      }),
+      item("naver.com", "네이버"),
+    ],
+    deleted: [],
+  };
+  await fakeRoutes(page, state);
+  let fail = false;
+  await page.route("**/api/browser/saved-logins", (route) =>
+    fail
+      ? json(route, { code: "INTERNAL_ERROR", message: "x" }, 500)
+      : route.fallback(),
+  );
+  await page.goto("/connections");
+  const row = await openRow(page, "올리브영");
+  const ability = row.getByTestId("saved-login-ability");
+  await expect(ability).toContainText("상품을 찾아요");
+  const toggle = row.locator("[aria-expanded=true]");
+
+  // 화면을 연 채 관리자가 요약을 고쳤다. 화면의 네이버 스위치 값은 서버와 다르게 둔다
+  state.items[0]!.guide = {
+    ...PLAIN_GUIDE,
+    abilities: [{ name: "올리브영", text: "고친 요약이에요" }],
+  };
+  state.items[1]!.enabled = false;
+  await toggle.click();
+  const reread = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/browser/saved-logins",
+  );
+  await row.locator("[aria-expanded=false]").click();
+  await reread;
+  await expect(ability).toContainText("고친 요약이에요");
+  // 다른 줄은 다시 받은 목록으로 바꾸지 않는다
+  await openRow(page, "네이버");
+  await expect(
+    page.getByRole("switch", { name: "네이버 저장과 자동 다시 로그인" }),
+  ).toBeChecked();
+
+  fail = true;
+  await row.locator("[aria-expanded=true]").click();
+  const failed = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/browser/saved-logins",
+  );
+  await row.locator("[aria-expanded=false]").click();
+  expect((await failed).status()).toBe(500);
+  await expect(ability).toContainText("고친 요약이에요");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+});
+
+test("작업 지식이 여럿인 간편 로그인 계정 줄은 이름마다 요약과 계정 글을 차례로 보이고, 공통 글과 알아 둘 점은 Markdown 으로 그리지 않는다", async ({
+  page,
+}) => {
+  /** 이름 있는 글 여럿과 이름 없는 계정 글을 섞어 그리지 못하거나, 공통 글을 Markdown 으로 풀거나, HTML 을 그리면 깨진다(connection-guide spec REQ2, REQ3, rule-57). */
+  await fakeRoutes(page, {
+    available: true,
+    items: [
+      item("naver.com", "네이버", {
+        guide: {
+          abilities: [
+            { name: "네이버 쇼핑", text: "상품을 *찾아요*" },
+            { name: "네이버 블로그", text: "글을 읽어요 <b>굵게</b>" },
+            {
+              name: null,
+              text: "다른 사이트에 네이버로 로그인할 때도 이 계정을 써요 **",
+            },
+          ],
+          notices: ["알아 둘 **한 줄**"],
+          safety: [
+            ...PLAIN_GUIDE.safety,
+            {
+              id: "PROVIDER_PERSON_STEPS",
+              text: "간편 로그인 중 휴대폰 승인이 나오면 직접 해요",
+            },
+          ],
+        },
+      }),
+    ],
+    deleted: [],
+  });
+  await page.goto("/connections");
+  const row = await openRow(page, "네이버");
+  const abilities = row.getByTestId("saved-login-ability");
+  await expect(abilities).toHaveCount(3);
+  await expect(abilities.nth(0)).toContainText("네이버 쇼핑");
+  await expect(abilities.nth(0).locator("em")).toHaveText("찾아요");
+  await expect(abilities.nth(1)).toContainText("네이버 블로그");
+  await expect(abilities.nth(1).locator("b")).toHaveCount(0);
+  await expect(abilities.nth(2)).toHaveText(
+    "다른 사이트에 네이버로 로그인할 때도 이 계정을 써요 **",
+  );
+  await expect(
+    row.getByRole("region", { name: "알아 둘 점" }).getByRole("listitem"),
+  ).toHaveText("알아 둘 **한 줄**");
+  await expect(
+    row
+      .locator("[data-safety-id]")
+      .evaluateAll((lines) =>
+        lines.map((line) => line.getAttribute("data-safety-id")),
+      ),
+  ).resolves.toEqual([
+    "CREDENTIALS_SEALED",
+    "PAYMENT",
+    "COOKIES_IN_PROFILE",
+    "PROVIDER_PERSON_STEPS",
+  ]);
+});
+
+test("빠르게 접었다 다시 펼쳐 앞 펼침의 응답이 늦게 와도 마지막 펼침의 글이 남는다", async ({
+  page,
+}) => {
+  /** 늦게 온 앞 응답이 새 글을 덮으면 깨진다(connection-guide design 「화면」). */
+  const state: FakeSavedLogins = {
+    available: true,
+    items: [item("shop.example", "shop.example")],
+    deleted: [],
+  };
+  await fakeRoutes(page, state);
+  let calls = 0;
+  let releaseSlow: () => void = () => {};
+  const slowGate = new Promise<void>((resolve) => {
+    releaseSlow = resolve;
+  });
+  await page.route("**/api/browser/saved-logins", async (route) => {
+    calls += 1;
+    if (calls === 2) {
+      // 첫 펼침의 응답은 옛 글로 늦게 온다
+      const old = JSON.parse(JSON.stringify(state)) as FakeSavedLogins;
+      await slowGate;
+      return json(route, old);
+    }
+    return route.fallback();
+  });
+  await page.goto("/connections");
+  const row = await openRow(page, "shop.example");
+  await expect.poll(() => calls).toBe(2);
+  state.items[0]!.guide = {
+    ...PLAIN_GUIDE,
+    abilities: [{ name: "가게", text: "새 요약이에요" }],
+  };
+  await row.locator("[aria-expanded=true]").click();
+  await row.locator("[aria-expanded=false]").click();
+  const ability = row.getByTestId("saved-login-ability");
+  await expect(ability).toContainText("새 요약이에요");
+  const slow = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/browser/saved-logins",
+  );
+  releaseSlow();
+  await slow;
+  await expect(ability).toContainText("새 요약이에요");
 });

@@ -1,8 +1,9 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
+import { SavedLoginGuide } from "@/components/connector/saved-login-guide";
 import { SavedLoginMethod } from "@/components/connector/saved-login-method";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,12 +12,14 @@ import { describeFailure } from "@/components/error-message";
 import { formatWhen } from "@/lib/format";
 import {
   deleteSavedLogin,
+  fetchSavedLogins,
   savedLoginKey,
   savedLoginTitle,
   providerMethod,
   savedLoginStatusView,
   setSavedLoginEnabled,
   setSavedLoginMethod,
+  type SavedLoginGuide as Guide,
   type SavedLoginItem,
   type SavedLoginKind,
   type SavedLoginList,
@@ -52,18 +55,23 @@ export function SavedLoginSection({
   showItems,
   showDeleted,
   onList,
+  onGuide,
   onReload,
 }: {
   list: SavedLoginList;
   showItems: boolean;
   showDeleted: boolean;
   onList(next: SavedLoginList): void;
+  /** 펼친 줄의 설명만 바꾼다. 다른 줄과 스위치 값은 건드리지 않는다 */
+  onGuide(key: string, guide: Guide): void;
   /** 서버가 일을 반쯤 하고 실패했을 때 목록을 다시 읽는다 */
   onReload(): void;
 }) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<ConfirmDisconnect | null>(null);
+  // 줄마다 펼친 번호를 둔다. 빠르게 접었다 펼쳐 앞 응답이 늦게 와도 그 줄의 마지막 펼침 글만 남긴다
+  const guideRequests = useRef(new Map<string, number>());
 
   /** 스위치와 끊기는 바뀐 목록을 돌려준다. */
   async function change(row: RowRef, request: () => Promise<Response>) {
@@ -83,6 +91,26 @@ export function SavedLoginSection({
       setError(SEND_FAILED);
     }
     setPending(null);
+  }
+
+  /**
+   * 줄을 펼칠 때마다 목록을 다시 받아 그 줄의 설명만 바꾼다. 관리자가 작업 지식을 고친 뒤 새로 고치지 않고 다시 펼쳐도 고친 글이 보인다
+   * (connection-guide design 「화면」). 목록 전체를 바꾸지 않아 스위치나 끊기의 응답을 되돌리지 않는다. 받지 못하면 앞 글을 그대로 둔다.
+   */
+  async function refreshGuide(row: RowRef) {
+    const key = savedLoginKey(row);
+    const request = (guideRequests.current.get(key) ?? 0) + 1;
+    guideRequests.current.set(key, request);
+    try {
+      const response = await fetchSavedLogins();
+      if (!response.ok) return;
+      const fresh = (await response.json()) as SavedLoginList;
+      if (request !== guideRequests.current.get(key)) return;
+      const found = fresh.items.find((entry) => savedLoginKey(entry) === key);
+      if (found) onGuide(key, found.guide);
+    } catch {
+      // 설명은 보조 정보라 오류를 띄우지 않는다(connection-guide spec DECISION7)
+    }
   }
 
   const toggle = (row: RowRef, enabled: boolean) =>
@@ -115,6 +143,7 @@ export function SavedLoginSection({
                 item={item}
                 pending={pending}
                 onToggle={toggle}
+                onExpand={() => void refreshGuide(item)}
                 onDisconnect={() =>
                   setConfirming({
                     site: item.site,
@@ -186,12 +215,14 @@ function SavedLoginRow({
   item,
   pending,
   onToggle,
+  onExpand,
   onDisconnect,
   onMethod,
 }: {
   item: SavedLoginItem;
   pending: string | null;
   onToggle(row: RowRef, enabled: boolean): void;
+  onExpand(): void;
   onDisconnect(): void;
   onMethod(site: string, method: string | null): void;
 }) {
@@ -213,7 +244,10 @@ function SavedLoginRow({
           type="button"
           aria-expanded={open}
           aria-controls={detailsId}
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => {
+            if (!open) onExpand();
+            setOpen(!open);
+          }}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <SiteName site={item.site} siteName={item.siteName} title={title}>
@@ -239,6 +273,7 @@ function SavedLoginRow({
       </div>
       {open ? (
         <div id={detailsId} className="space-y-2">
+          <SavedLoginGuide guide={item.guide} />
           {simpleAuth ? null : (
             <SavedLoginMethod
               item={item}
