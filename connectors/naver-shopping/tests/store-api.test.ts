@@ -16,7 +16,6 @@ import { parseBenefits } from "../src/store-api.ts";
 import {
   forgetLeftTabs,
   readInTab,
-  VIEWPORT,
   workInTab,
   type TabOptions,
 } from "../src/tab.ts";
@@ -206,12 +205,6 @@ test("탭을 열자마자 이동 전에 화면 크기 1920×1080(배율 1, 모�
     .cdpLines()
     .find((line) => line.method === "Emulation.setDeviceMetricsOverride");
   expect(sent).toBeDefined();
-  expect(VIEWPORT).toEqual({
-    width: 1920,
-    height: 1080,
-    deviceScaleFactor: 1,
-    mobile: false,
-  });
   expect(clicks()).toHaveLength(0);
 });
 

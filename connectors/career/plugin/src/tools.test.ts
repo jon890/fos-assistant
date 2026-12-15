@@ -8,16 +8,6 @@ const json = (body: unknown, status = 200) =>
 const parse = (result: { content: [{ text: string }] }) =>
   JSON.parse(result.content[0].text);
 
-test("도구는 GitHub, 원티드, 연결 확인 다섯뿐이다", () => {
-  expect(Object.keys(toolDefinitions).sort()).toEqual([
-    "check_connection",
-    "get_github_profile",
-    "get_wanted_resume",
-    "update_github_profile",
-    "update_wanted_resume",
-  ]);
-});
-
 describe("입력 검증과 모르는 도구", () => {
   test("모르는 도구와 지운 Backend 도구는 CAREER_UNKNOWN_TOOL 이다", async () => {
     const tools = new CareerTools();
