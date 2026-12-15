@@ -28,14 +28,15 @@ test("ADMIN 의 「계정」 묶음은 이름, 화면 밝기, 관리자 화면, 
 
 test("MEMBER 역할의 「계정」 묶음에는 관리자 화면이 없다 @both", async ({
   context,
+  isolatedMember,
   page,
 }) => {
-  await setSession(context, {
-    email: "member@example.com",
-    name: "가족 사용자",
-  });
+  // 공용 member 계정은 앞선 테스트가 이름 없이 먼저 만들 수 있어 이 테스트만의 사용자로 본다.
+  await setSession(context, isolatedMember);
   const group = await openAccountMenu(page);
-  await expect(group.getByText("가족 사용자", { exact: true })).toBeVisible();
+  await expect(
+    group.getByText(isolatedMember.name, { exact: true }),
+  ).toBeVisible();
   await expect(group.getByRole("link")).toHaveCount(0);
   await expect(group.getByRole("radio")).toHaveCount(3);
 });

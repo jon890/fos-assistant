@@ -293,10 +293,18 @@ test("공개 요청이 도는 동안 Esc 로 닫히지 않고 끝나면 창이 �
   await expect(dialog).toBeVisible();
 
   release();
-  await expect(dialog).toBeHidden();
-  await expect(
-    accessSection(page).getByText("그룹 공개", { exact: true }),
-  ).toBeVisible();
+  try {
+    await expect(dialog).toBeHidden();
+    await expect(
+      accessSection(page).getByText("그룹 공개", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    // 공용 브라우저 비서를 그룹 공개로 남기면 뒤 파일(identity, chat-attachment)이 바뀐 상태를 본다.
+    const restored = await page.request.patch("/api/admin/agents/browser", {
+      data: { enabled: true, visibility: "PRIVATE" },
+    });
+    expect(restored.ok()).toBeTruthy();
+  }
 });
 
 test("에이전트 목록이 가로로 넘치지 않는다 @both", async ({
