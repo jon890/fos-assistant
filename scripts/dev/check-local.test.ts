@@ -85,16 +85,11 @@ test("특정 경로의 테스트는 자기 입력을 바꿨을 때만 돈다", (
 });
 
 test("--all 이거나 비교 기준이 없으면 특정 경로의 테스트도 모두 돈다", () => {
-  const tests = [
-    "purge-classification",
-    "eval-bundles",
-    "profile-install",
-    "connector-contract",
-    "plugin-catalog",
-    "contract-fragments",
-  ];
+  // 대상 목록 자체는 check-local-select.ts 가 갖는다. 모두 고르는지만 본다.
+  const tests = fastPlan(null).tests;
+  assert.ok(tests.includes("purge-classification"));
+  assert.ok(tests.includes("connector-contract"));
   assert.deepEqual(fastPlan(["docs/prd.md"], true).tests, tests);
-  assert.deepEqual(fastPlan(null).tests, tests);
   assert.deepEqual(fastPlan([]).tests, []);
 });
 

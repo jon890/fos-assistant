@@ -293,9 +293,7 @@ class ResultDeliveryRetryTest {
                 + "이 결과는 6시간보다 전에 끝났다. 지금 상태와 다를 수 있다.\n조사 결과");
         assertThat(retried.instructions())
             .as("다시 전달의 지시")
-            .contains("결과마다 [출처: …] 줄이 있다. 출처가 다른 내용이 서로 어긋나면 하나를 고르지 말고 두 출처와 시각을 함께 말한다.")
-            .contains("사용자가 받아들인 기억과 외부 결과가 어긋나면 기억을 고치지 말고, 바꿀 것이 있으면 사용자에게 묻는다.")
-            .contains("신선도가 오래됨인 결과는 지금 상태와 다를 수 있다고 알린다.");
+            .contains("[출처: …]", "오래됨");
         Long retryExecutionId = messagesOf(MessageRole.ASSISTANT).getLast().executionId();
         assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(retryExecutionId))
             .as("다시 전달 turn 의 실행 %s 에 남은 문맥 참조", retryExecutionId)

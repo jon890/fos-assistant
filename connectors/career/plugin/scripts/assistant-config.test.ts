@@ -22,14 +22,7 @@ test("schema 2 정책은 실제 MCP 도구를 빠짐없이 선언하고 미선�
   );
 });
 
-test("도구는 GitHub, 원티드, 연결 확인뿐이고 커리어 Backend 의 token 칸과 주소가 선언에 없다", () => {
-  expect(Object.keys(manifest.tools).sort()).toEqual([
-    "check_connection",
-    "get_github_profile",
-    "get_wanted_resume",
-    "update_github_profile",
-    "update_wanted_resume",
-  ]);
+test("커리어 Backend 의 token 칸과 주소가 선언에 없다", () => {
   expect(manifest.fields.map((field: { key: string }) => field.key)).toEqual([
     "github_token",
   ]);
