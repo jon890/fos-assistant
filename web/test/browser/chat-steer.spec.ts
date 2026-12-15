@@ -49,7 +49,7 @@ async function beginHeldSteerTurn(
   hermes: { holdNextRun(): Promise<void>; waitForHeldRun(): Promise<void> },
 ) {
   await hermes.holdNextRun();
-  await page.goto("/new");
+  await page.goto("/");
   await messageBox(page).fill(STEER_PROBE);
   await composer(page).getByRole("button", { name: "보내기" }).click();
   await hermes.waitForHeldRun();

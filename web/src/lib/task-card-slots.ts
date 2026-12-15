@@ -89,3 +89,59 @@ export function taskCardPlaces<T extends SlotCard>(
     loose: looseTaskCards(cards, shownAnswers, shownQuestions, active),
   };
 }
+
+/** 옮길 자리를 고르는 데 쓰는 카드 칸이다. */
+export type MoveCard = SlotCard & {
+  movedAt: string | null;
+  movedAfterMessageId: number | null;
+};
+
+/** 보이는 메시지 한 줄의 자리 계산에 쓰는 칸이다. */
+type PlaceTurn = { role: string; id?: unknown; executionId?: unknown };
+
+/**
+ * 사람 차례가 된 일 카드를 옮겨 그릴 메시지를 고른다(docs/features/agent/work-in-view/design.md 의 "옮길 자리 계산").
+ * 서버가 준 메시지(`movedAfterMessageId`)가 보이는 메시지 가운데 있고 카드의 원래 자리(맡긴 답이나 `/` 질문)보다 뒤면 그 메시지 아래로 옮긴다.
+ * 원래 자리가 화면에 없으면 앞 기록에 있는 것이라 뒤로 본다. 원래 자리가 아직 흐르는 답이면 대화 끝이라 옮기지 않는다.
+ * 답도 질문도 없는 카드(예약 작업과 아침 브리핑의 일)는 늘 대화 끝이라 옮기지 않는다. 같은 메시지 아래의 카드는 `movedAt` 순이다.
+ */
+export function movedTaskPlaces<T extends MoveCard>(
+  cards: readonly T[],
+  visible: readonly { turn: PlaceTurn }[],
+  liveExecutionId: number | null,
+): { byMessage: Map<number, T[]>; moved: Set<T> } {
+  const messageIndex = new Map<number, number>();
+  const answerIndex = new Map<number, number>();
+  visible.forEach(({ turn }, index) => {
+    if (typeof turn.id === "number") messageIndex.set(turn.id, index);
+    if (turn.role === "ASSISTANT" && typeof turn.executionId === "number")
+      answerIndex.set(turn.executionId, index);
+  });
+  const byMessage = new Map<number, T[]>();
+  const moved = new Set<T>();
+  for (const card of cards) {
+    const target = card.movedAfterMessageId;
+    if (target === null || card.movedAt === null) continue;
+    if (card.answerExecutionId === null && card.anchorMessageId === null)
+      continue;
+    if (
+      card.answerExecutionId !== null &&
+      card.answerExecutionId === liveExecutionId
+    )
+      continue;
+    const targetIndex = messageIndex.get(target);
+    if (targetIndex === undefined) continue;
+    const anchorIndex =
+      (card.answerExecutionId !== null
+        ? answerIndex.get(card.answerExecutionId)
+        : messageIndex.get(card.anchorMessageId as number)) ?? -1;
+    if (targetIndex <= anchorIndex) continue;
+    moved.add(card);
+    byMessage.set(target, [...(byMessage.get(target) ?? []), card]);
+  }
+  for (const list of byMessage.values())
+    list.sort((a, b) =>
+      (a.movedAt as string).localeCompare(b.movedAt as string),
+    );
+  return { byMessage, moved };
+}

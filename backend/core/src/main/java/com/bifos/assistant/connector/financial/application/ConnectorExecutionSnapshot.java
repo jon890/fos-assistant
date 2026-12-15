@@ -37,8 +37,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Accessors(fluent = true)
 public final class ConnectorExecutionSnapshot {
     public static final String PROTOCOL = "approval-claim-v2";
-    /** keyed hash 이전 protocol 이다. 해시 칸이 평문 SHA-256 이다. */
-    public static final String LEGACY_PROTOCOL = "approval-claim-v1";
     public static final String ORDER = "ORDER";
     public static final String CONDITIONAL = "CONDITIONAL";
     /** 주문서 준비다(ADR-20261113 / purchase-checkout). 위험도 {@code PURCHASE} 도구가 받는다. */

@@ -55,17 +55,16 @@ class ConnectorFinancialGateTest {
 
 
     @Test
-    @DisplayName("keyed hash 는 칸마다 다르고 평문 SHA 와 겹치지 않는 64글자다")
+    @DisplayName("keyed hash 는 칸마다 다르고 평문 SHA 와 다른 64글자다")
     void digestsArePurposeBoundAndDistinguishable() {
         String value = "{\"account_seq\":\"7\"}";
         assertThat(DIGEST.of("scope_json", value)).hasSize(64).startsWith(FinancialDigest.PREFIX)
             .isNotEqualTo(DIGEST.of("execution_args_json", value));
-        assertThat(FinancialDigest.keyed(DIGEST.of("scope_json", value))).isTrue();
         // 앞 10글자는 key 마다 같은 식별자다. 관문이 이전 key 로 만든 열린 줄을 DB 조회로 가른다.
         assertThat(DIGEST.of("scope_json", value)).startsWith(DIGEST.currentPrefix());
         assertThat(DIGEST.of("request_key", value)).startsWith(DIGEST.currentPrefix());
         assertThat(DIGEST.currentPrefix()).hasSize(10).startsWith(FinancialDigest.PREFIX);
-        assertThat(FinancialDigest.keyed(Sha256.hex(value))).isFalse();
+        assertThat(DIGEST.of("scope_json", value)).isNotEqualTo(Sha256.hex(value));
     }
 
 

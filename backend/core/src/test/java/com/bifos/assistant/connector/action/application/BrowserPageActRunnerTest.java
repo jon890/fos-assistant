@@ -38,7 +38,7 @@ class BrowserPageActRunnerTest {
 
     private static final CurrentUser USER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private static final Map<String, String> ARGS = Map.of("screen", "S1", "stop_at", "true",
-        "plan", "[{\"ref\":\"e1\",\"type\":true,\"text\":\"홍길동\"},{\"ref\":\"e2\",\"type\":false,\"text\":\"\"}]",
+        "plan", "[{\"ref\":\"e1\",\"action\":\"type\",\"text\":\"홍길동\"},{\"ref\":\"e2\",\"action\":\"click\"}]",
         "steps", "1. 「이름」 에 「홍길동」 넣기");
 
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
@@ -109,13 +109,14 @@ class BrowserPageActRunnerTest {
 
 
     @Test
-    @DisplayName("실행 칸의 새 모양(action)과 배포 때 떠 있던 카드의 옛 모양(type: true)을 같은 단계로 읽고, 모르는 동작은 읽지 않는다")
-    void readsNewAndOldPlans() {
+    @DisplayName("실행 칸의 동작(action)을 단계로 읽고, 동작이 없거나 모르는 동작인 칸은 읽지 않는다")
+    void readsPlanActions() {
         assertThat(BrowserPageActRunner.steps("[{\"ref\":\"e1\",\"action\":\"type\",\"text\":\"가\\n나\"},"
             + "{\"ref\":\"e2\",\"action\":\"select\",\"option\":\"2025\"},{\"ref\":\"e3\",\"action\":\"click\"}]"))
                 .contains(List.of(PageStep.type("e1", "가\n나"), PageStep.select("e2", "2025"), PageStep.click("e3")));
         assertThat(BrowserPageActRunner.steps(ARGS.get("plan"))).contains(List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")));
         assertThat(BrowserPageActRunner.steps("[{\"ref\":\"e1\",\"action\":\"drag\"}]")).isEmpty();
+        assertThat(BrowserPageActRunner.steps("[{\"ref\":\"e1\",\"type\":true,\"text\":\"홍길동\"}]")).isEmpty();
     }
 
 

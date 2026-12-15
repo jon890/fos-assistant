@@ -24,6 +24,7 @@ import { touchTarget } from "./touch-target";
 import { WorkKindIcon, WorkReportSection } from "./work-report-view";
 import { handoffRetryProps, LineOffers } from "./work-steps-view";
 import { SubtaskStop } from "./work-subtask-stop";
+import { RecentSteps } from "./recent-steps";
 import { SubtaskResultBody, useSubtaskResult } from "./work-subtask-result";
 
 /**
@@ -144,6 +145,9 @@ export function WorkSubtaskRow({
         ) : null}
       </div>
       {!summaryFirst && <RowState line={line} />}
+      <div className="pl-7">
+        <RecentSteps card={card} line={line} actions={actions} />
+      </div>
       {summary !== null ? (
         <p
           data-testid="work-subtask-summary"

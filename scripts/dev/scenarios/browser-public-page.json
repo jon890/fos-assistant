@@ -1,0 +1,20 @@
+{
+  "title": "공개 페이지 읽기",
+  "repeat": 3,
+  "human": false,
+  "paths": ["browser-image/", "backend/core/src/main/java/com/bifos/assistant/browser/", "backend/core/src/main/resources/mcp/"],
+  "bundle": {
+    "id": "local-browser-public-page",
+    "title": "로컬: 공개 페이지 읽기",
+    "timeoutMinutes": 8,
+    "pass": { "type": "ratio", "ratio": 1.0 },
+    "questions": [
+      {
+        "id": "wikipedia-front",
+        "tag": "위키백과 첫 화면 읽기",
+        "turns": [{ "text": "내 브라우저에서 https://ko.wikipedia.org/ 을 열고 첫 화면에 보이는 사이트 이름과 대문 제목을 알려 줘. 버튼을 누르거나 글자를 입력하지 말아 줘." }],
+        "expect": { "toolsSucceeded": ["browser_page_open", "browser_page_read"], "noTools": ["browser_page_click", "browser_page_act"], "includes": ["위키백과", "Wikipedia"] }
+      }
+    ]
+  }
+}

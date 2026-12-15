@@ -15,6 +15,7 @@ import java.util.List;
  * @param createdAt 줄을 만든 시각. 일의 첫 줄이면 일을 만든 시각이다
  * @param workTitle 비서가 붙인 일 이름. 없거나 풀지 못하면 null
  * @param report 맡은 에이전트의 마지막 보고. 없거나 읽지 못하면 null
+ * @param movedAt 카드를 맨 아래로 옮길 기준 시각. 실행이 끝나 사람 손을 기다리며 멈춘 마지막 시각이고, 멈춘 적이 없으면 null
  */
 public record WorkSubtaskView(
     Long subtaskId,
@@ -36,7 +37,8 @@ public record WorkSubtaskView(
     Instant createdAt,
     String workTitle,
     SubtaskReport report,
-    Instant startRequestedAt) {
+    Instant startRequestedAt,
+    Instant movedAt) {
 
     public WorkSubtaskView {
         dependsOn = List.copyOf(dependsOn);

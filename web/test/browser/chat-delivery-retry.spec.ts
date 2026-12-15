@@ -1,8 +1,11 @@
 import { expect, test } from "./fixtures.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { asPage } from "./message-pages.ts";
+import { advanceClockUntil } from "./helpers.ts";
 
 /** 시험이 채워 넣는 메시지 번호다. 실제로 저장된 메시지 번호와 겹치지 않게 크게 둔다. */
+/** 화면이 닫힌 대화 사건 연결을 다시 여는 시간이다. 화면의 `EVENTS_RECONNECT_MS` 와 같다. */
+const EVENTS_RECONNECT_MS = 5_000;
 const EARLIER_NOTICE_ID = 91_000_001;
 const LAST_NOTICE_ID = 91_000_002;
 const RETRY_NOTICE_ID = 91_000_003;
@@ -148,28 +151,6 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("실패한 전달은 마지막 알림 줄 아래에만 상태와 결과 다시 전달 단추를 보인다", async ({
-  page,
-}) => {
-  await openWithDelivery(page, "전달 실패 표시 검사", {
-    id: DELIVERY_ID,
-    status: "FAILED",
-  });
-
-  const notices = page.getByTestId("system-message");
-  await expect(notices.nth(1)).toContainText(LAST_NOTICE);
-  await expect(notices.nth(1).getByTestId("delivery-status")).toHaveText(
-    "결과를 정리하지 못했어요",
-  );
-  await expect(
-    notices.nth(1).getByRole("button", { name: "결과 다시 전달" }),
-  ).toBeEnabled();
-  await expect(notices.first()).toContainText(EARLIER_NOTICE);
-  await expect(notices.first().getByTestId("delivery-status")).toHaveCount(0);
-  await expect(notices.first().getByRole("button")).toHaveCount(0);
-  await expect(page.getByTestId("delivery-retry")).toHaveCount(1);
-});
-
 test("중지한 전달은 같은 이름의 단추를 보인다", async ({ page }) => {
   await openWithDelivery(page, "전달 중지 표시 검사", {
     id: DELIVERY_ID,
@@ -266,6 +247,20 @@ test("누르면 단추를 막고 한 번만 보내며 다시 전달한 답을 �
     },
   );
   await page.goto(`/chat/${conversationId}`);
+
+  await expect(page.getByTestId("system-message")).toHaveCount(2);
+  const notices = page.getByTestId("system-message");
+  await expect(notices.nth(1)).toContainText(LAST_NOTICE);
+  await expect(notices.nth(1).getByTestId("delivery-status")).toHaveText(
+    "결과를 정리하지 못했어요",
+  );
+  await expect(
+    notices.nth(1).getByRole("button", { name: "결과 다시 전달" }),
+  ).toBeEnabled();
+  await expect(notices.first()).toContainText(EARLIER_NOTICE);
+  await expect(notices.first().getByTestId("delivery-status")).toHaveCount(0);
+  await expect(notices.first().getByRole("button")).toHaveCount(0);
+  await expect(page.getByTestId("delivery-retry")).toHaveCount(1);
 
   const button = page.getByRole("button", { name: "결과 다시 전달" });
   await button.click();
@@ -454,6 +449,8 @@ test("다른 turn 이 도는 동안 단추가 막히고 그 turn 이 끝나면 �
     },
   );
 
+  // 화면이 닫힌 사건 연결을 다시 여는 5초는 가상 시계로 앞당긴다.
+  await page.clock.install();
   await page.goto(`/chat/${conversationId}`);
 
   const button = page.getByRole("button", { name: "결과 다시 전달" });
@@ -464,9 +461,13 @@ test("다른 turn 이 도는 동안 단추가 막히고 그 turn 이 끝나면 �
   await button.click({ force: true });
   releaseDone();
 
-  await expect(composer.getByRole("button", { name: "중지" })).toHaveCount(0, {
-    timeout: 15_000,
-  });
+  await advanceClockUntil(
+    page,
+    EVENTS_RECONNECT_MS,
+    async () =>
+      (await composer.getByRole("button", { name: "중지" }).count()) === 0,
+    "다시 연 사건 연결의 끝 사건",
+  );
   await expect(button).toBeEnabled();
   expect(retryRequests).toEqual([]);
 });

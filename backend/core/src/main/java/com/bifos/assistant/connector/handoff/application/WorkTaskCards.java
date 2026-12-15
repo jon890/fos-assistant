@@ -282,7 +282,18 @@ class WorkTaskCards {
             work.size() < 2 ? null : first.workTitle(),
             state == TaskCardState.SUCCEEDED && partial(work),
             plan,
-            planView == null ? null : planView.conditions());
+            planView == null ? null : planView.conditions(),
+            plan != null ? null : movedAt(work),
+            null);
+    }
+
+
+    /**
+     * 화면이 카드를 맨 아래로 옮길 기준 시각이다. 그 일의 줄이 실행을 마치고 사람 손(넘기기, 승인, 질문, 상품 고르기)을 기다리며 멈춘 가장 늦은 시각이고, 사람 차례가
+     * 끝나도 남는다. 사람 차례가 끝나도 카드가 옮겨 온 자리에 남게 하려는 것이다(docs/features/agent/work-in-view/spec.md 의 DECISION5). 멈춘 적이 없으면 null 이다.
+     */
+    static Instant movedAt(List<WorkSubtaskView> work) {
+        return work.stream().map(WorkSubtaskView::movedAt).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
     }
 
 

@@ -27,7 +27,7 @@ test("입력창 아래 줄에 사진 단추와 모델 단계와 보내기가 테
   page,
 }, testInfo) => {
   await narrowOnMobile(page, testInfo);
-  await page.goto("/new");
+  await page.goto("/");
   await waitForStartComposer(page);
 
   const shell = page.getByTestId("composer-shell");
@@ -94,7 +94,7 @@ test("새 대화에서 보내면 기본 비서의 대화가 시작되고 넓은 
   page,
 }, testInfo) => {
   await narrowOnMobile(page, testInfo);
-  await page.goto("/new");
+  await page.goto("/");
   await waitForStartComposer(page);
 
   await page
@@ -131,7 +131,7 @@ test("「＋」 메뉴의 「사진」 을 누르면 사진을 고르는 창이 
   page,
 }, testInfo) => {
   await narrowOnMobile(page, testInfo);
-  await page.goto("/new");
+  await page.goto("/");
   await waitForStartComposer(page);
 
   await page
@@ -173,7 +173,7 @@ test("「＋」 메뉴를 연 채 글 칸을 누르면 메뉴가 닫히고 글 �
   page,
 }, testInfo) => {
   await narrowOnMobile(page, testInfo);
-  await page.goto("/new");
+  await page.goto("/");
   await waitForStartComposer(page);
 
   await page
@@ -196,7 +196,7 @@ test.describe("터치 기기", () => {
     page,
   }, testInfo) => {
     await narrowOnMobile(page, testInfo);
-    await page.goto("/new");
+    await page.goto("/");
     await waitForStartComposer(page);
     expect(
       await page.evaluate(() => matchMedia("(pointer: coarse)").matches),
@@ -248,7 +248,7 @@ test("에이전트 목록을 읽지 못하면 새 대화 화면에 비서 캐릭
   await page.route("**/api/agents", async (route) => {
     await route.fulfill({ status: 500, body: "{}" });
   });
-  await page.goto("/new");
+  await page.goto("/");
 
   await expect(page.getByRole("button", { name: "다시 읽기" })).toBeVisible();
   // 쓸 수 없는 비서의 캐릭터를 크게 두지 않는다(assistant-presence spec DECISION19). 새 대화 화면이라 위 막대 가운데도 빈다(DECISION21).
