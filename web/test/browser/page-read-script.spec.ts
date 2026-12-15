@@ -645,21 +645,26 @@ test("읽으려고 누를 수 있는 요소에는 넓힌 누르기 종류가 붙
   });
 });
 
-test("금융 사이트와 결제 화면에서는 읽기만 하는 범위가 누를 수 있는 넓힌 누르기 종류를 붙이지 않는다 @both", async ({
+test("금융 사이트와 결제 화면에서는 읽기만 하는 범위가 누를 수 있는 넓힌 누르기 종류와 펼치기 표시를 붙이지 않는다 @both", async ({
   page,
 }) => {
   const kindsOf = async () =>
     (
       (await page.evaluate(read())) as {
-        elements: (Row & { click_kind?: string })[];
+        elements: (Row & { click_kind?: string; free_click?: boolean })[];
       }
     ).elements
-      .filter((row) => row.click_kind)
+      .filter((row) => row.click_kind || row.free_click)
       .map((row) => row.label);
-  const buttons = `<button type="button">다음 달</button><button type="button">매수</button><button type="button">포인트 충전</button>`;
+  const buttons = `<button type="button">다음 달</button><button type="button">매수</button><button type="button">포인트 충전</button><button type="button" aria-expanded="false">충전하기</button>`;
   // 일반 사이트에서는 이름과 상관없이 정할 수 없는 단추다. 읽기만 하는 범위는 서버의 쓰기 이름 목록이 다시 본다
   await page.setContent(buttons);
-  expect(await kindsOf()).toEqual(["다음 달", "매수", "포인트 충전"]);
+  expect(await kindsOf()).toEqual([
+    "다음 달",
+    "매수",
+    "포인트 충전",
+    "충전하기",
+  ]);
   // 결제 화면이면 붙이지 않는다
   await page.setContent(
     `<h2>결제 수단</h2><label><input type="radio" checked>카드</label>${buttons}`,

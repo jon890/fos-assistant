@@ -213,8 +213,11 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
         readableAddress(el.href)
       );
     }
+    // 금융 사이트와 결제 화면의 펼치기 단추도 쓰기로 본다. 읽기만 하는 범위가 돈이 나가는 단추를 누르지 않게 하는 구조 경계다
     return (
       kind === "button" &&
+      !paymentScreen &&
+      !financialHost(location.hostname) &&
       (el.hasAttribute("aria-expanded") ||
         el.tagName.toLowerCase() === "summary")
     );

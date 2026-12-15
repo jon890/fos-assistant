@@ -326,7 +326,7 @@ class BriefingBrowserToolsTest {
 
 
     @Test
-    @DisplayName("브리핑 넓힌 누르기는 매수, 매도, 송금, 이체, 충전 단추를 거절하고 CDP 에 조작 명령이 가지 않는다")
+    @DisplayName("브리핑 넓힌 누르기는 매수, 포인트 충전 단추를 거절하고 CDP 에 조작 명령이 가지 않는다")
     void refusesMoneyButtonsInScope() throws Exception {
         briefing(CheckTrigger.BRIEFING);
         // 읽기 식은 이름으로 사람 몫을 정하지 않아 이 단추들은 정할 수 없는 단추(undecided)로 온다(사용자 결정 2026-12-15)
