@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { FetchLike } from "./errors.ts";
 import { GithubProfileRepo } from "./github.ts";
-import { CareerTools, toolDefinitions } from "./tools.ts";
+import { CareerTools } from "./tools.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
