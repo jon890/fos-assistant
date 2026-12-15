@@ -24,12 +24,7 @@ export type Frame = ScreenEventData<"frame">;
 export type ScreenView = ScreenEventData<"screen">;
 
 /**
- * 브라우저의 잠금 상태다. `human` 은 사람이 「직접 할게요」 로 쥐었는가, `approved` 는 쥔 탭을 보는 동안 승인한 실행이 도는가다.
- * 뜻은 `docs/features/browser/browser-cowork/design.md` 의 「PR3 사람 잠금」 이 갖는다.
- */
-
-/**
- * 브라우저의 주인이다. 서버의 `owner` 사건이고, 오지 않으면(옛 서버) null 이다.
+ * 브라우저의 주인이다. 서버의 `owner` 사건이고, 첫 `owner` 사건 전에는 null 이다.
  * 뜻은 `docs/features/browser/browser-lock/design.md` 의 「PR2 화면과 API」 가 갖는다.
  */
 export type ScreenOwnerEvent = ScreenEventData<"owner">;
