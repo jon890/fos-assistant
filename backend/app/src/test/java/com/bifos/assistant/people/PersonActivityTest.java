@@ -18,11 +18,11 @@ import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.testsupport.ThreadSqlCounter;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
-import jakarta.persistence.EntityManagerFactory;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -32,8 +32,6 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import javax.crypto.SecretKey;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -72,8 +70,6 @@ class PersonActivityTest {
     @Autowired
     ConversationRepository conversations;
 
-    @Autowired
-    EntityManagerFactory entityManagers;
 
     @Autowired
     HermesProfileProvisioner profiles;
@@ -291,12 +287,12 @@ class PersonActivityTest {
             Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "목록", null, now));
             messages.save(ChatMessage.fromUser(conversation.id(), user.id(), "message", now));
         }
-        Statistics statistics = entityManagers.unwrap(SessionFactory.class).getStatistics();
-        statistics.clear();
+        ThreadSqlCounter.start();
+        List<PersonAccess> rows = access.list();
+        long queries = ThreadSqlCounter.stop();
 
-        assertThat(access.list()).hasSize(count);
-
-        return statistics.getPrepareStatementCount();
+        assertThat(rows).hasSize(count);
+        return queries;
     }
 
 
