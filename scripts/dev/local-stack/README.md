@@ -116,3 +116,26 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 | `note` | 판정이 아직 보지 못하는 것처럼 사람에게 남길 말. 실행기는 읽지 않는다 |
 
 칸은 묶음의 문항 하나다. 기대(도구 호출, 카드 상태, 답 판정)는 문항의 `expect` 에 적는다.
+
+## 비서 제안 돌려 보기
+
+맡길 일 탭의 비서 제안은 대화 차례가 아니라서 시나리오 실행기가 돌리지 못한다. 작업자가 준비 요청과 상태 읽기로 직접 돌린다. 판정 기준은 [맡길 일 목록 설계](../../../docs/features/agent/task-catalog/design.md) 의 "근거를 보이는 제안" 이 갖는다.
+
+real profile 은 제안을 끈다. 아래 셸 값으로 backend 만 다시 띄워 켜고, 끝나면 값 없이 `up backend` 를 다시 돌려 끈다.
+
+| 셸 값 | 뜻 | 값이 없을 때 |
+| --- | --- | --- |
+| `FOS_LOCAL_TASK_SUGGEST` | `true` 면 제안을 만든다 | `false` |
+| `FOS_LOCAL_TASK_SUGGEST_DAY_START` | 제안 하루가 바뀌는 시각(`HH:MM`). 그날 줄이 있으면 준비 요청이 다시 열지 않으므로, 반복마다 지금 바로 전 분으로 주고 다시 띄워 새 하루를 만든다 | `04:00` |
+| `FOS_LOCAL_CHAT_PURGE_CRON` | 대화 정리 주기. `-` 면 돌지 않아 제안 실행의 답과 도구 사건이 남는다 | 운영과 같은 매분 |
+
+```bash
+# cwd: 저장소 root. 하루 시작은 지금 바로 전 분으로 준다
+FOS_LOCAL_TASK_SUGGEST=true FOS_LOCAL_TASK_SUGGEST_DAY_START=14:05 FOS_LOCAL_CHAT_PURGE_CRON=- node scripts/dev/local-stack.ts up backend
+node scripts/dev/local-stack.ts up backend   # 끝나면 끈다
+```
+
+- 켜 둔 동안에는 하루 시작부터 3시간 동안 2분마다 도는 아침 작업이 로컬의 대상 사용자 모두에게 제안 실행을 열어 그 계정의 모델 토큰을 쓴다. 평가 전용 사용자는 대상이 아니다. 다른 작업자와 스택을 함께 쓰면 켜기 전에 알린다.
+- 판정 재료는 상태 응답의 카드, backend 로그의 "비서 제안을 받았다" 줄(카드 순번, 번호 꼴의 `readIds`, `skipped`), 그 실행의 Hermes 대화 기록이다. 로컬 스택은 로컬 KEK 로 봉인하므로 봉인 칸은 DB 에서 바로 읽지 못한다. `readFrom` 과 블록 원문, 맡긴 실행이 돌려준 결과는 정리를 끈 동안 Hermes 데이터 자리의 그 profile 대화 기록(`state.db`)에서 본다.
+- `NONE` 만으로는 빈 결과로 보지 않는다. 그날 줄이 끝남이고 결과가 `NOTHING_NEW` 이며 로그 줄이 있을 때만 빈 결과다.
+- 카드 글과 메일 내용은 PR 본문에 옮기지 않는다.
