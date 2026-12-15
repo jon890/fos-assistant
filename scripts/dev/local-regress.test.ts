@@ -14,6 +14,7 @@ import {
   addEval,
   latestCells,
   loadScenarios,
+  mcpState,
   newFailures,
   parseScenario,
   plist,
@@ -314,4 +315,66 @@ test("밤 실행 예약은 저장소 자리에서 --nightly 로 돌고 도구를
   assert.ok(
     text.includes("<key>PATH</key><string>/opt/java/bin:/usr/bin</string>"),
   );
+});
+
+test("사람 계정 시나리오는 로컬 묶음의 차례 글과 기대만 꺼내고, 운영 묶음이나 글 밖의 차례 칸은 거절한다", () => {
+  const scenario = parseScenario(
+    "login",
+    JSON.stringify({
+      human: true,
+      humanSteps: ["카드에 값을 넣는다"],
+      bundle: {
+        id: "local-login",
+        questions: [
+          {
+            id: "q",
+            turns: [{ text: "메일 열어 줘" }],
+            expect: { loginCard: "SUCCEEDED" },
+          },
+        ],
+      },
+    }),
+  );
+  assert.deepEqual(scenario.questions, [
+    { id: "q", turns: ["메일 열어 줘"], expect: { loginCard: "SUCCEEDED" } },
+  ]);
+  assert.throws(() =>
+    parseScenario(
+      "p",
+      JSON.stringify({ human: true, useBundle: "in-chat-login" }),
+    ),
+  );
+  assert.throws(() =>
+    parseScenario(
+      "c",
+      JSON.stringify({
+        human: true,
+        bundle: {
+          id: "local-c",
+          questions: [
+            { id: "q", turns: [{ text: "a", card: "approve" }], expect: {} },
+          ],
+        },
+      }),
+    ),
+  );
+});
+
+test("Hermes 기록으로 평가 profile 의 MCP 연결이 끊겼는지와 다시 붙었는지를 읽는다", () => {
+  const failed =
+    "[profile=local-evaluation] x WARNING tools.mcp_tool: Failed to connect to MCP server 'fos-assistant': [Errno -2]";
+  const parked =
+    "[profile=local-evaluation] x WARNING tools.mcp_tool: MCP server 'fos-assistant' failed initial connection after 3 attempts, parking until a reconnect is requested";
+  const revived =
+    "[profile=local-evaluation] x WARNING tools.mcp_tool: MCP server 'fos-assistant': revived — session healthy again after parking";
+  const reconciled =
+    "[profile=local-evaluation] x INFO gateway.run_profile_reconcile: MCP servers reconciled with config (local-evaluation): removed=[] added=['career', 'fos-assistant']";
+  const other =
+    "[profile=local-admin] x WARNING tools.mcp_tool: Failed to connect to MCP server 'fos-assistant': [Errno -2]";
+  assert.equal(mcpState(""), "unknown");
+  assert.equal(mcpState(other), "unknown");
+  assert.equal(mcpState([parked, failed].join("\n")), "down");
+  assert.equal(mcpState([failed, revived].join("\n")), "connected");
+  assert.equal(mcpState([failed, reconciled].join("\n")), "connected");
+  assert.equal(mcpState([reconciled, failed].join("\n")), "down");
 });
