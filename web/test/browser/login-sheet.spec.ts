@@ -164,8 +164,14 @@ test.describe("좁은 화면", () => {
       step: "CAPTCHA",
       fields: ["captcha"],
       captcha: { image: CAPTCHA_PNG, refresh: "0123456789abcdef" },
+      siteMessage: "영수증의 총 금액은 얼마인가요?",
     });
-    const sheet = await openSheet(page, login, "그림을 보고 넣을 답");
+    // 그림 글자 칸의 이름은 판단이 옮긴 화면의 물음이다
+    const sheet = await openSheet(
+      page,
+      login,
+      "영수증의 총 금액은 얼마인가요?",
+    );
     await expect(sheet.getByTestId("login-card-captcha")).toBeVisible();
     await expect(
       sheet.getByRole("button", { name: "다른 그림" }),
@@ -180,7 +186,7 @@ test.describe("좁은 화면", () => {
       fields: ["answer"],
       question: "가장 좋아하는 선생님 이름은?",
     });
-    const sheet = await openSheet(page, login, "답");
+    const sheet = await openSheet(page, login, "가장 좋아하는 선생님 이름은?");
     await expect(sheet.getByTestId("login-card-question")).toHaveText(
       "가장 좋아하는 선생님 이름은?",
     );

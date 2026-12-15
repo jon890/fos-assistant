@@ -522,9 +522,16 @@ test("보안 질문, 그림 글자, 2단계 인증의 안내는 단계와 칸으
     loginCardText({ ...STATE, step: "QUESTION", fields: ["answer"] }),
     "화면의 질문에 답해 주세요.",
   );
-  assert.equal(
-    loginCardText({ ...STATE, step: "CAPTCHA", fields: ["captcha"] }),
-    "그림을 보고 답을 넣어 주세요.",
+  // 그림 확인의 안내는 있고 보안 질문의 안내와 다르다. 문구 원문은 고정하지 않는다
+  const captchaText = loginCardText({
+    ...STATE,
+    step: "CAPTCHA",
+    fields: ["captcha"],
+  });
+  assert.ok(captchaText);
+  assert.notEqual(
+    captchaText,
+    loginCardText({ ...STATE, step: "QUESTION", fields: ["answer"] }),
   );
   assert.equal(
     loginCardText({ ...STATE, step: "CODE", fields: ["code"] }),

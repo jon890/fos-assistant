@@ -389,12 +389,8 @@ function bandText(
     };
   if (step === "CODE") return { title: `${name} 인증번호`, sub };
   if (step === "QUESTION") return { title: `${name} 보안 질문`, sub };
-  // 그림 보안문자는 판단이 옮긴 화면의 물음(그림의 글자, 그림에 대한 질문)을 작은 줄로 쓴다
-  if (step === "CAPTCHA")
-    return {
-      title: `${name} 그림 확인`,
-      sub: state?.siteMessage?.replace(/\.$/, "") ?? sub,
-    };
+  // 그림 보안문자의 물음은 띠가 아니라 본문의 Q 줄이 보인다. 띠는 할 일만 쓴다(시안 A3)
+  if (step === "CAPTCHA") return { title: `${name} 그림 확인`, sub };
   if (step === "CONSENT" || step === "ACCOUNT")
     return { title: `${name} 로그인`, sub };
   if (step === "NOT_LOGIN")
