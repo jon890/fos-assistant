@@ -52,6 +52,35 @@ node scripts/dev/local-stack.ts reset-db           # Control Plane DB 와 그것
 Codex 로그인까지 처음부터 다시 하려면 `down` 뒤 그 폴더의 `hermes-home/`, `profile-keys/` 와 볼륨 `fos-local-mysql` 을 지운다. 첫 관리자는 빈 DB 에서만 들어간다.
 Control Plane 은 real profile(`backend/core/src/main/resources/application-real.yml`)로 뜬다. 로컬 망 안의 주소와 컨테이너 안 경로는 그 파일이, 비밀값과 맥의 경로, 이미지 태그는 compose 의 환경 변수가 갖는다.
 
+## Langfuse
+
+모델 호출마다 보낸 지시문, 입력과 출력 토큰, 걸린 시간을 보려고 자체 호스팅 Langfuse 를 붙일 수 있다. 기본은 꺼져 있다.
+
+```bash
+# cwd: 저장소 root
+node scripts/dev/local-stack.ts langfuse up      # Langfuse 를 띄우고 Hermes 에 plugin 을 켠다. 켜짐은 다음 up 에도 이어진다
+node scripts/dev/local-stack.ts langfuse status  # 켜짐과 컨테이너별 메모리
+node scripts/dev/local-stack.ts langfuse down    # Hermes 의 plugin 을 끄고 Langfuse 를 내린다. 기록은 남는다
+```
+
+- 화면은 `http://localhost:47330` 이다(`FOS_LOCAL_LANGFUSE_PORT` 로 바꾼다). 로그인 주소와 비밀번호는 데이터 자리의 `langfuse/login.txt` 를 열어 본다. 스크립트는 출력하지 않는다.
+- 구성은 [`langfuse.yml`](langfuse.yml) 이 갖는다. 공식 docker compose 에서 화면, worker, Postgres, ClickHouse, Redis, MinIO 만 남겼다.
+- 켜면 Hermes 이미지에 든 Langfuse SDK 와 Hermes 카탈로그의 Langfuse plugin 을 쓴다. 고정한 plugin 원본과 SDK 버전은 [`langfuse.ts`](langfuse.ts) 가 갖는다.
+  - 키는 [`langfuse-hermes.yml`](langfuse-hermes.yml) 이 Hermes 의 관리자 고정 env 로 붙여 모든 profile 이 같은 프로젝트로 보낸다.
+  - 이미 있는 에이전트 profile 은 `local-stack.ts` 가, 새로 만들 profile 은 고친 설치 묶음의 설정 틀이 plugin 을 켠다. 판정 전용 profile 은 켜지 않는다.
+  - 켜고 끄면 Hermes 를 다시 만든다. 다시 띄운 뒤 에이전트 profile 마다 `MCP: registered N tool(s)` 가 0 이 아닌지 보고 알린다.
+- plugin 은 지시문(system, developer)과 대화 메시지, 도구 호출, 토큰(캐시 읽기와 추론 토큰 포함), 시간을 남긴다. 모델에 보낸 도구 정의(도구 설명)는 남기지 않는다. 지시문 크기는 각 호출의 metadata 의 `system_prompt_chars` 로 본다.
+- Codex 처럼 지시문을 developer 메시지로도 보내는 provider 는 화면에 System 이 두 번 보인다. plugin 이 지시문을 앞에 한 번 더 붙여 보이는 것이고, 모델에 두 번 보내는 것은 아니다.
+
+데이터는 맥 밖으로 나가지 않는다.
+
+- 기록과 비밀값은 데이터 자리의 `langfuse/` 아래에만 둔다. 화면만 127.0.0.1 에 연다.
+- worker 와 저장소 컨테이너는 바깥 연결이 없는 내부 망에만 둔다. 화면 컨테이너만 Hermes 가 기록을 보내도록 로컬 스택 망에도 붙는다.
+- 바깥으로 나가는 전송 설정을 모두 끈다. Langfuse 사용 통계(`TELEMETRY_ENABLED`), Next.js 사용 통계(`NEXT_TELEMETRY_DISABLED`), 이미지에 든 Datadog 추적기(`DD_TRACE_ENABLED` 등), 오류 보고(`SENTRY_DSN`), 화면 사용 분석(`NEXT_PUBLIC_POSTHOG_KEY`)이다. 띄운 컨테이너에서 이 이름들이 꺼짐이나 빈 값인 것을 확인했다(2026-12-15).
+- Hermes 의 plugin 은 `langfuse.ts` 가 정한 로컬 주소로만 보낸다.
+
+메모리는 6개 컨테이너 합계 약 2.5GiB 다(2026-12-15 실측, 대화 몇 번 뒤). ClickHouse 와 화면이 각각 1GiB 안팎이다. 쓰지 않을 때는 `langfuse down` 으로 내린다.
+
 ## 사용자 파일
 
 `~/.config/fos-assistant/local.env` 에 사람이 값을 넣는다. 스크립트는 칸이 있는지만 보고 값을 출력하지 않는다. `ASSISTANT_FIRST_ADMIN_EMAIL` 이 비었으면 칸 이름만 알리고 멈춘다.
