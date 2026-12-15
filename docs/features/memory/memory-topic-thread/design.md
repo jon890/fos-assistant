@@ -54,11 +54,11 @@
 ### 주제 문서 범위 넓히기(PR1)
 
 - `MemoryTopics.personal` 과 그 질의 꼴 `MemoryQueries.activePersonalTopics` 가 "`knowledge` 의 `DOCUMENT`" 대신 "`task-knowledge` 밖의 개인 `DOCUMENT`" 를 받는다. 화면에서 쓴 문서와 가져온 문서(`source_type=brain`)가 여기 든다. 그룹 문서는 들지 않는다(스펙 DECISION12)
-- 그래서 따라 넓어지는 것: 요약 구역 후보, 비슷한 주제 막기의 후보, `knowledge_write` 의 `memory_id` 고치기와 `replaces`, `knowledge_archive`, `memory_read` 의 "가리키는 문서" 풀이, 하루 정리의 대상
+- 그래서 따라 넓어지는 것: 요약 구역 후보, 비슷한 주제 막기의 후보, `knowledge_write` 의 `memory_id` 고치기와 `replaces`, `knowledge_archive`, `memory_read` 의 "가리키는 문서" 풀이, 하루 정리의 대상. 같은 질의를 쓰는 정비 작업(`MemoryMaintenanceJob` 의 보관과 중복 정리)과 사용자 프로필 처음 나누기(`UserProfileSeeding.candidates`)의 후보도 넓어진다. 의도한 것이다. 정비 작업의 보관은 사람이 부정 단추를 누른 문서만 보고, 프로필 나누기는 넓힌 문서도 사용자 사정의 근거라서다. 두 경로의 테스트에 넓힌 문서 한 건씩을 더한다
 - 같은 범위를 쓰는 곳 셋을 함께 넓힌다. 하나라도 빠지면 넓힌 문서가 한쪽에서만 주제 문서가 된다
   - `Memory.requireSummary` 는 지금 `knowledge` 의 `DOCUMENT` 만 요약을 받는다. 넓힌 범위의 개인 `DOCUMENT` 도 받게 한다. 빠지면 `knowledge_write(collection=health, summary=...)` 가 저장 전에 예외로 끝난다
   - `MemoryViews.kindOf` 는 지금 `knowledge` 밖의 `DOCUMENT` 를 `kind=DOCUMENT`(주제 문서가 아닌 사람의 문서)로 낸다. 넓힌 범위의 개인 문서는 `TOPIC` 으로 낸다. `DOCUMENT` 값은 계약 호환으로 남기고 뜻을 "주제 문서 범위 밖의 문서" 로 고친다
-  - 목록 응답 `MemoryView` 에 `entryType`(`MEMORY`, `DOCUMENT`)을 더한다. 지금 web 은 `kind=DOCUMENT` 이거나 `collection=knowledge` 이면 문서 편집기를 쓰는데, `kind` 가 `TOPIC` 이 되면 건강 영역 문서를 짧은 기억 편집기로 연다. web `isDocument` 는 `entryType` 으로 가린다
+  - 목록 응답 `MemoryView` 에 `entryType`(`MEMORY`, `DOCUMENT`)을 더한다. 계약 [`contracts/`](../../../../contracts/README.md) 의 기억 목록 응답과 `MemoryListKind` 의 뜻 설명을 같은 PR1 에서 먼저 고친다. 지금 web 은 `kind=DOCUMENT` 이거나 `collection=knowledge` 이면 문서 편집기를 쓰는데, `kind` 가 `TOPIC` 이 되면 건강 영역 문서를 짧은 기억 편집기로 연다. web `isDocument` 는 `entryType` 으로 가린다
 - web 의 대응은 PR1 에 넣는다. `isDocument` 한 곳을 `entryType` 으로 바꾸는 작은 연결이다. `kind=TOPIC` 이 되면 보관 단추와 `[[key]]` 풀이(`topicLinks`)는 고치지 않아도 넓힌 문서에 붙는다. PR1 만 배포돼도 비서가 고친 건강 문서가 화면에서 보관되고 연결된다
 - 화면 문서와 가져온 문서는 요약이 비어 있다. 비서가 고칠 때 `summary` 를 준다. 이관으로 채우지 않는다
 - **key 는 사용자 안에서 하나다.** 모델이나 사람이 key 를 정해 새 주제 문서를 만들 때(`knowledge_write`, 화면 저장) 그 사용자의 다른 영역에 같은 key 의 쓰는 중 주제 문서가 있으면 지금 같은 영역의 겹침처럼 거절한다. 도구는 `KEY_EXISTS` 와 그 번호를 돌려주고 "그 번호를 `memory_id` 로 고치거나 다른 `document_key` 로 다시 부른다" 를 알린다. 겹친 문서가 그 실행이 받지 않는 영역에 있으면 번호 없이 "다른 `document_key` 로 다시 부른다" 만 돌려준다. 받지 않는 영역의 문서가 있다는 것을 번호로 알리지 않기 위해서다. 화면은 지금 `MEMORY_DOCUMENT_EXISTS` 그대로다. 거절과 다음 행동만 돌려주므로 서버가 모델의 판단을 덮지 않는다. 막지 않으면 `KnowledgeDocuments.appendixOf` 가 `(user, key)` 로 번호 작은 쪽을 열어 `[[key]]` 가 엉뚱한 문서로 열린다. 서버가 key 를 짓는 `memory_remember`(`MemoryTopicKeys`)는 사용자의 모든 영역에서 쓰이지 않는 key 를 고른다
@@ -93,12 +93,19 @@
 | 출처 판정(`MemoryMerges.lockedSourcesAmong`, `MemoryCaptureLimit.organizeGate`) | `replaces` 가운데 그 collection 의 남은 제안과 옛 문서 | 집합 안 어느 영역의 남은 제안과 옛 문서든 출처다. 집합 밖 번호는 지금처럼 출처가 아니다 |
 | 하루 상한 | 사용자 하루 10개 | 그대로다. 셈은 이미 사용자 단위다 |
 | 러너의 고르기(`MemoryOrganizeRunner.needed`) | 사용자의 collection 목록에서 열 것 하나 | 사용자마다 열 실행 종류(전체, 신원)를 고른다. 전체 실행은 집합의 영역 가운데 하나라도 지금 조건(남은 제안, 쓰는 중 주제 문서, 마지막 성공 뒤 바뀜)에 맞으면 연다 |
-| 하루 셈(`openToday`) | `target_collection` 이 같은 그날 줄 | 전체 실행은 `target_collection` 이 `NULL` 인 그날 줄, 신원 실행은 `identity` 줄로 센다. 성공 하나면 그날 닫고 실패 세 번이면 그날 닫는다 |
+| 하루 셈(`openToday`) | `target_collection` 이 같은 그날 줄 | 전체 실행은 `target_collections` 를 채우고 `target_collection` 이 `NULL` 인 그날 줄, 신원 실행은 `target_collection` 이 `identity` 인 줄로 센다. 성공 하나면 그날 닫고 실패 세 번이면 그날 닫는다 |
 | 마지막 성공(`needsOrganizing` 의 바뀜 판정) | 그 collection 의 마지막 성공 | 전체 실행은 `NULL` 줄의 마지막 성공이다. 없으면 연다 |
 | 코드 단계(`clean`) | 그 collection 하나 | 집합의 영역마다 지금 단계를 돈다(비밀값 치우기, 거절 줄과 옛 대체 줄 지우기) |
 | 마무리(`deleteProposals`) | 성공한 줄의 collection 의 남은 제안 지우기 | 전체 실행이 성공하면 그 실행을 열 때 남긴 영역 집합(아래 `target_collections`)의 영역마다 지운다. 그 실행이 시작한 시각 전에 생긴 제안만 지운다. 실행 중이나 뒤에 관리자가 영역을 붙여도 그 영역의 제안은 실행이 보지 않았으므로 지우지 않는다. 마무리가 다음 차례에 되풀이돼도 같은 집합을 읽어 결과가 같다 |
-| `proactive_check.target_collection` | 그 collection | 전체 실행은 `NULL`, 신원 실행은 `identity` 다. 컬럼은 이미 `NULL` 을 받는다 |
-| `proactive_check.target_collections`(새 JSON 컬럼) | 없음 | 하루 정리 실행을 열 때 그 실행의 영역 집합을 남기고 바꾸지 않는다. 전체 실행만 채우고, 신원 실행과 배포 전 줄은 `NULL` 이다. 마무리와 그 실행의 `OrganizeScope` 가 이 값을 읽는다. 새 테이블이 아니라 그 실행 줄의 1:1 값이라 컬럼으로 둔다 |
+| `proactive_check.target_collection` | 그 collection. 비어 있으면 하루 정리가 아니다 | 전체 실행은 `NULL`, 신원 실행은 `identity` 다. 비어 있다는 것이 더는 "하루 정리가 아니다" 를 뜻하지 않는다(아래 "하루 정리인지의 판정") |
+| `proactive_check.target_collections`(새 JSON 컬럼) | 없음 | 하루 정리 실행을 열 때 그 실행의 영역 집합을 남기고 바꾸지 않는다. 전체 실행은 그 집합, 신원 실행은 `["identity"]` 를 채운다. 배포 전 줄만 `NULL` 이다. 마무리와 그 실행의 `OrganizeScope` 가 이 값을 읽는다. 새 테이블이 아니라 그 실행 줄의 1:1 값이라 컬럼으로 둔다 |
+
+**하루 정리인지의 판정.** 지금 코드 네 곳은 `target_collection` 이 비어 있으면 하루 정리 실행이 아니라고 읽는다. `ProactiveCheckRun.memoryCollection()`, `ChatTurnRunner` 의 조립(비어 있으면 에이전트의 grants 로 조립), `ProactiveCheckGuard.organizeCollectionOf`, `McpCaller.organizing()` 이다. 전체 실행이 `NULL` 인 채로 두면 출처 없는 쓰기 거절, 하루 상한, 쓰기 범위 제한이 모두 빠진다. 그래서 넷을 아래처럼 바꾼다.
+
+- 하루 정리인지는 그 실행 줄의 계기가 `MEMORY_ORGANIZE` 인지로 정한다. `target_collection` 으로 정하지 않는다
+- 그 실행의 영역 집합은 `target_collections` 를 읽고, 비어 있으면(배포 전 줄) `target_collection` 하나로 읽는다
+- 계기가 `MEMORY_ORGANIZE` 인데 둘 다 비어 있으면 실행을 열지 않고, 이미 연 실행의 쓰기는 모두 거절한다. 범위를 모르면 넓게 열지 않는다
+- 넷이 같은 판정을 쓰도록 `ProactiveCheckRun` 에 판정 하나를 두고 나머지 셋이 그것을 부른다
 
 - 배포한 날 이미 영역별 줄(`target_collection` 이 `identity` 밖의 값)이 있으면 그 줄은 전체 실행의 셈에 넣지 않고, 마무리는 지금처럼 그 줄의 collection 으로 한다. 그날 전체 실행이 한 번 더 열릴 수 있고, 하루 상한이 사용자 단위라 쓰기 수는 늘지 않는다
 - **깨진 연결 고치기(스펙 DECISION14).** 코드 단계가 개인 주제 문서 본문에서 풀리지 않는 `[[key]]` 를 모아 그 문서 번호와 key 를 실행 입력에 재료로 넣는다. 모델이 맞는 문서로 고치거나 대괄호를 빼고 글로 둔다. 정리 실행의 "출처 없는 쓰기 거절" 규칙에 예외 하나를 둔다. 재료에 오른 문서의 `memory_id` 고치기는 받는다. 그 고치기도 하루 상한에 센다
@@ -125,6 +132,7 @@ PR2 는 하루 정리 실행의 지시(영역을 넘는 합치기, 깨진 연결
 
 - 영역을 넘는 합치기도 지금처럼 새 문서 저장과 옛 문서의 지우기 대기를 한 트랜잭션에서 한다. 같은 사용자의 도구 쓰기는 사용자 줄 잠금으로 차례로 돈다. 영역이 둘이어도 잠금은 사용자 하나다
 - key 넘겨받기 판정은 그 잠금 안에서 한다. 두 합치기가 같은 key 를 함께 넘겨받으려 해도 유일 색인 전에 순서가 정해진다
+- 새 문서의 영역을 넘는 key 검사(PR1)도 읽고 쓰는 두 단계라, 두 요청이 동시에 다른 영역에 같은 key 를 만들면 영역을 포함한 유일 색인이 막지 못한다. 그래서 그 검사와 저장을 같은 사용자 줄 잠금 안에서 한다. 도구 쓰기는 이미 그 잠금 안이고, 화면의 문서 만들기와 key 바꾸기는 지금 잠그지 않으므로 같은 잠금(`MemoryCaptureLimit.lockWrites`)을 먼저 잡게 바꾼다
 - 화면 저장과 비서 고치기가 겹치면 화면의 버전 번호 확인이 늦은 쪽을 거절한다. 비서의 고치기는 사용자 줄 잠금 안의 지금 값으로 쓴다
 - 하루 정리가 실행 중에 실패하면 지금처럼 그 실행의 쓰기만 남고 다음 차례가 다시 연다. 한 실행이 여러 영역을 보므로 실패 셈은 사용자 하루 세 번이다
 - 배포 순서: PR1 이 먼저다. PR1 만 배포돼도 같은 영역 안 고치기와 합치기, 기본 비서의 넓은 영역은 동작한다. PR2 는 그 위에서 영역을 넘는다. PR3 의 화면은 `replacedKeys` 가 없어도 지금처럼 그린다. 하루 정리 설정이 꺼진 설치는 PR2 의 실행 바뀜을 보지 않는다. PR2 의 마이그레이션은 `proactive_check` 에 NULL 을 받는 JSON 컬럼 하나를 더할 뿐이라 이미 있는 줄은 그대로다
@@ -138,9 +146,9 @@ PR2 는 하루 정리 실행의 지시(영역을 넘는 합치기, 깨진 연결
 | --- | --- | --- |
 | `AgentMemoryCollectionService` | 기본 비서는 신원 밖 모든 영역과 나중에 생긴 영역을 받고, 다른 에이전트와 신원 영역은 그대로이며, 관리자 저장이 자동 영역을 바꾸지 않는다 | 1 |
 | 조립 | 요약과 색인 줄의 영역 key, 받는 영역 목록 줄. 다른 에이전트의 지시문에 건강 문서 줄이 없다 | 1 |
-| `knowledge_write`, `memory_remember` | 고른 영역에 저장하고 받지 않는 영역은 거절한다. 넓힌 문서가 요약을 받고 목록에서 `kind=TOPIC`, `entryType=DOCUMENT` 로 나온다. 다른 영역에 같은 key 가 있으면 새 문서를 거절한다. 화면 문서와 가져온 문서를 `memory_id` 로 고치고 같은 영역 안에서 합친다. 그룹 문서는 고치지 못한다 | 1 |
+| `knowledge_write`, `memory_remember` | 고른 영역에 저장하고 받지 않는 영역은 거절한다. 넓힌 문서가 요약을 받고 목록에서 `kind=TOPIC`, `entryType=DOCUMENT` 로 나온다. 다른 영역에 같은 key 가 있으면 새 문서를 거절하고, 화면과 도구가 동시에 같은 key 를 만들어도 하나만 남는다. 화면 문서와 가져온 문서를 `memory_id` 로 고치고 같은 영역 안에서 합친다. 그룹 문서는 고치지 못한다 | 1 |
 | `MemoryMerges` | 영역을 넘는 합치기, key 넘겨받기와 다른 영역의 같은 key, 배포 전부터 같은 key 를 쓰는 두 문서 가운데 하나만 합칠 때 확정이 그 key 를 바꾸지 않고 `replacedKeys` 에도 넣지 않음, 되돌리기 동안 옛 key 풀이, 확정 때 연결 고치기, 다른 에이전트의 받지 않는 영역 거절 | 2 |
-| 하루 정리 | 사용자마다 한 실행과 신원 실행, 열 때 남긴 영역 집합만 마무리에서 지우기(실행 뒤 신원 영역을 붙여도 그 제안이 남는다), 모델이 고른 영역에 새 문서(집합 밖과 빈 값은 거절), 집합 안 여러 영역의 출처, `NULL` 줄의 하루 셈과 배포 날의 영역별 줄, 마무리의 제안 지우기, 깨진 연결 재료와 그 고치기만 받기 | 2 |
+| 하루 정리 | 전체 실행(`target_collection` 이 `NULL`)도 출처 없는 쓰기 거절, 하루 상한, 쓰기 범위 제한을 받고 조립이 그 영역 집합으로 돈다, 두 컬럼이 다 빈 하루 정리 줄은 쓰기를 모두 거절한다, 사용자마다 한 실행과 신원 실행, 열 때 남긴 영역 집합만 마무리에서 지우기(실행 뒤 신원 영역을 붙여도 그 제안이 남는다), 모델이 고른 영역에 새 문서(집합 밖과 빈 값은 거절), 집합 안 여러 영역의 출처, `NULL` 줄의 하루 셈과 배포 날의 영역별 줄, 마무리의 제안 지우기, 깨진 연결 재료와 그 고치기만 받기 | 2 |
 | 화면 | 영역 칩 줄, 두 칩 조건, 수, 빈 영역, 주소 query. 브라우저 테스트 데스크톱과 모바일 | 3 |
 
 ### 로컬 실제 검증
