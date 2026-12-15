@@ -7,6 +7,12 @@ spring:
     username: sa
     password: ""
     driver-class-name: org.h2.Driver
+  data:
+    jpa:
+      repositories:
+        # 저장소를 처음 쓸 때 만든다. 기동 시간의 큰 몫이 @Query 의 파싱과 검증이라, 검사가 쓰지 않는 저장소의 몫을 아낀다.
+        # 깨진 @Query 는 기동에서 드러나지 않으므로 SharedMysqlContext 가 MySQL 검사에서는 기본 모드로 모든 저장소를 띄운다
+        bootstrap-mode: lazy
   jpa:
     hibernate:
       ddl-auto: create-drop
