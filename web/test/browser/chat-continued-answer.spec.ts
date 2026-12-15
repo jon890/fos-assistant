@@ -6,6 +6,7 @@ import type {
   TestInfo,
 } from "../../node_modules/@playwright/test/index.js";
 import { asPage, messagePages } from "./message-pages.ts";
+import { advanceClockUntil } from "./helpers.ts";
 
 /**
  * 로그인을 마친 뒤 이어 간 답을 앞 답에 붙여 그리는지 본다(multi-task-card 스펙 REQ10, 설계 「비서의 먼저 로그인(PR4)」).
@@ -179,6 +180,8 @@ test("이어 가는 turn 은 기다리는 동안과 흐르는 동안에도 앞 �
       : [];
     await route.fulfill({ response, json: asPage([...turns, ...saved]) });
   });
+  // 사건 스트림을 다시 여는 5초 주기는 가상 시계로 앞당긴다. 단계마다 모양을 본 뒤에 다음 연결을 푸는 순서는 그대로다.
+  await page.clock.install();
   await page.reload();
   const answers = page.getByTestId("assistant-message");
   await expect(answers).toHaveCount(1);
@@ -193,9 +196,15 @@ test("이어 가는 turn 은 기다리는 동안과 흐르는 동안에도 앞 �
   // 흐르는 답도 처음부터 붙은 모양이다
   releases[1].resolve();
   const streaming = page.locator("[data-live-answer]");
-  await expect(streaming).toContainText(CONTINUED_TEXT, {
-    timeout: EVENTS_RECONNECT_MS * 3,
-  });
+  await advanceClockUntil(
+    page,
+    EVENTS_RECONNECT_MS,
+    async () =>
+      (await streaming.allTextContents()).some((text) =>
+        text.includes(CONTINUED_TEXT),
+      ),
+    "다시 연 사건 스트림의 흐르는 답",
+  );
   await expect(streaming).toHaveAttribute("data-continued", "");
   await expect(streaming.getByTestId("answer-agent-name")).toHaveCount(0);
   await expect(page.getByTestId("user-message")).toHaveCount(1);
@@ -208,9 +217,13 @@ test("이어 가는 turn 은 기다리는 동안과 흐르는 동안에도 앞 �
   // 저장된 답으로 바뀌어도 머리 줄이 생기거나 자리가 당겨지지 않는다
   releases[2].resolve();
   const settled = page.locator(`[data-message-id="${CONTINUED_ID}"]`);
-  await expect(settled).toHaveAttribute("data-continued", "", {
-    timeout: EVENTS_RECONNECT_MS * 3,
-  });
+  await advanceClockUntil(
+    page,
+    EVENTS_RECONNECT_MS,
+    async () => (await settled.count()) === 1,
+    "다시 연 사건 스트림 뒤 저장된 답",
+  );
+  await expect(settled).toHaveAttribute("data-continued", "");
   await expect(settled.locator("time")).toHaveCount(0);
   await expect(page.locator("[data-live-answer]")).toHaveCount(0);
   await expect(answers).toHaveCount(2);
