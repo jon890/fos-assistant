@@ -633,6 +633,8 @@ export function withBuildLock<T>(
   lock: string = BUILD_LOCK,
 ): T {
   const owner = join(lock, "pid");
+  // 처음 쓰는 맥에는 잠금의 상위 폴더가 없다. 상위만 만들고 잠금 폴더는 배타적으로 만든다
+  mkdirSync(dirname(lock), { recursive: true });
   let announced = false;
   for (;;) {
     try {

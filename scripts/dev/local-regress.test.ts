@@ -668,3 +668,17 @@ test("새 슬롯 기동 잠금은 빌드 잠금과 다른 자리라, 기동 잠�
   );
   assert.ok(!existsSync(start) && !existsSync(build));
 });
+
+test("잠금의 상위 폴더가 아직 없는 처음 쓰는 맥에서도 잠금을 잡는다", () => {
+  const lock = join(
+    mkdtempSync(join(tmpdir(), "locks-")),
+    "share",
+    "fos",
+    "start.lock",
+  );
+  assert.equal(
+    withBuildLock("slot-start", () => 1, lock),
+    1,
+  );
+  assert.ok(!existsSync(lock));
+});
