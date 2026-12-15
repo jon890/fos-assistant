@@ -1,4 +1,4 @@
-package com.bifos.assistant.usage.responsetime.infra;
+package com.bifos.assistant.shared.util;
 
 import java.sql.Timestamp;
 import java.time.Instant;

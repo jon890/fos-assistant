@@ -47,6 +47,7 @@ import { withResultRoots } from "./result-todos";
 import { lineOfferSets, useProductOffers } from "./use-product-offers";
 import { answerTaskSlots, failedDeliveryRows } from "./todo-task-slots";
 import {
+  drawnLooseCards,
   movedTaskPlaces,
   questionTaskCards,
   shownAnchors,
@@ -54,6 +55,7 @@ import {
 } from "@/lib/task-card-slots";
 import { Collapse } from "./collapse";
 import { MovedCardLine } from "./moved-card-line";
+import { WorkStripBar } from "./work-strip-bar";
 
 /**
  * 사람이 확인할 카드를 대화 흐름에 놓고 위 막대 한 줄(`progress`)을 만든다. 자리 규칙은
@@ -200,6 +202,24 @@ export function useConversationTodo({
     ],
     [places.flow, moves.moved],
   );
+  // 대화에 그린 일 카드다. 진행 띠는 여기 없는 카드를 그리지 않아 화면 밖으로 센다(work-in-view spec REQ4).
+  const drawnTaskKeys = useMemo(
+    () =>
+      new Set(
+        [
+          // 흐름 카드는 붙을 답이나 질문이 지금 그려질 때만 그 아래에 그린다.
+          ...places.flow.filter((card) =>
+            card.answerExecutionId !== null
+              ? shownAnswers.has(card.answerExecutionId)
+              : card.anchorMessageId !== null &&
+                shownQuestions.has(card.anchorMessageId),
+          ),
+          ...moves.moved,
+          ...drawnLooseCards(places.loose),
+        ].map(taskCardKey),
+      ),
+    [places, moves.moved, shownAnswers, shownQuestions],
+  );
   const attachedApprovals = useMemo(
     () => new Set(flowTasks.flatMap((card) => card.approvalIds)),
     [flowTasks],
@@ -281,6 +301,11 @@ export function useConversationTodo({
     shownAnswers,
     setPanelTarget,
     setDraft,
+    hasMessage: (messageId) => turns.some((turn) => turn.id === messageId),
+    shownMessage: (messageId) =>
+      visibleTurns(turns, selectedVersions).visible.some(
+        ({ turn }) => turn.id === messageId,
+      ),
   });
   // 「고칠게요」 는 입력창을 채우고 그 계획이 붙은 답을 답장 대상으로 정한다(plan-preview spec REQ8). 이어 쓸 수 없는 대화에는 없다.
   const onEditPlan: PlanCardActions["onEditPlan"] =
@@ -426,7 +451,10 @@ export function useConversationTodo({
         ...changes.loose,
         ...handoffs.looseLogins,
         ...handoffs.looseOthers,
-        ...places.loose.filter((card) => !moves.moved.has(card)).map(taskView),
+        // 진행 중 카드는 맡긴 답이 화면에 없어도 대화 끝에 따로 그리지 않고 진행 띠가 알린다(work-in-view spec DECISION18).
+        ...drawnLooseCards(places.loose)
+          .filter((card) => !moves.moved.has(card))
+          .map(taskView),
         ...failedDeliveryRows(
           tasks.failedDeliveries,
           onRetryDelivery,
@@ -448,6 +476,16 @@ export function useConversationTodo({
       tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${confirms.version}|${changes.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
+    /** 입력창 위 진행 띠다. 화면 밖 진행 중이거나 확인 필요인 일 카드를 한 줄로 알린다(work-in-view spec REQ4, REQ5) */
+    strip: (
+      <WorkStripBar
+        conversationId={conversationId}
+        cards={tasks.cards}
+        drawn={drawnTaskKeys}
+        watch={`${[...shownAnswers].join(".")}:${[...shownQuestions].join(".")}:${turns.length}:${String(turns[0]?.id)}:${String(turns.at(-1)?.id)}:${moves.moved.size}:${tasks.cards.map((card) => `${taskCardKey(card)}${card.state}${card.movedAfterMessageId ?? ""}`).join(",")}`}
+        onGo={goTo}
+      />
+    ),
     /** 결과 메시지 아래에 그릴 할 일 카드다 */
     resultTodos: todosFor,
     /** 위 막대 "확인할 일" 이 1건 이상이다 */

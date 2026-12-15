@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.responsetime.infra;
 
+import com.bifos.assistant.shared.util.SqlInstants;
 import java.time.Instant;
 
 /** 응답 시간을 묶음에 넣을 때 읽는 실행 줄의 칸이다. */
