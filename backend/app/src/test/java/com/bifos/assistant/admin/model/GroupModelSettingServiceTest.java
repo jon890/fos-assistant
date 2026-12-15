@@ -163,7 +163,6 @@ class GroupModelSettingServiceTest {
         assertThat(view.enabled()).isTrue();
         assertThat(view.tiers()).extracting(ModelTierOptions.Tier::model).containsExactly("haiku", "sonnet", null, null, null);
         assertThat(view.tokenReaders()).containsExactly("anthropic");
-        assertThat(store.current().usesLegacyShape()).isFalse();
     }
 
 
@@ -180,8 +179,8 @@ class GroupModelSettingServiceTest {
 
 
     @Test
-    @DisplayName("이름을 바꾸면 그대로 읽히고, 이름을 비우고 범주를 끄고 비우면 옛 모양으로 돌아간다")
-    void namesAndRevertsToLegacyShape() {
+    @DisplayName("이름을 바꾸면 그대로 읽히고, 이름을 비우고 범주를 끄고 비우면 이름과 범주가 없어진다")
+    void namesAndClearsCategories() {
         answer.list = List.of(declaration(true));
         service.save(ADMIN, shared(), null, "  OpenAI ", Map.of(CLAUDE, claude(true, "haiku", "low")));
         assertThat(service.read(ADMIN).sharedName()).isEqualTo("OpenAI");
@@ -190,7 +189,6 @@ class GroupModelSettingServiceTest {
 
         assertThat(store.current().sharedName()).isNull();
         assertThat(store.current().personal()).isEmpty();
-        assertThat(store.current().usesLegacyShape()).isTrue();
     }
 
 
@@ -210,7 +208,7 @@ class GroupModelSettingServiceTest {
 
 
     @Test
-    @DisplayName("선언이 있어도 개인 구독을 켜지 않은 그룹은 Anthropic 직접 호출 모델을 공용 단계로 저장하고 옛 모양으로 남긴다")
+    @DisplayName("선언이 있어도 개인 구독을 켜지 않은 그룹은 Anthropic 직접 호출 모델을 공용 단계로 저장하고 개인 범주를 만들지 않는다")
     void anthropicDirectModelStaysSelectable() {
         answer.list = List.of(declaration(true));
         List<ModelTierOptions.Tier> tiers = emptyTiers();
@@ -220,7 +218,7 @@ class GroupModelSettingServiceTest {
 
         assertThat(service.read(ADMIN).tiers().getFirst().provider()).isEqualTo("anthropic");
         assertThat(service.read(ADMIN).tiers().getFirst().model()).isEqualTo("claude-direct");
-        assertThat(store.current().usesLegacyShape()).isTrue();
+        assertThat(store.current().personal()).isEmpty();
     }
 
 

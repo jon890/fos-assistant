@@ -52,6 +52,22 @@ public interface ExecutionStepRepository extends Repository<ExecutionEvent, Long
     List<SubtaskStepRow> findSteps(@Param("subtaskId") Long subtaskId, @Param("limit") int limit);
 
 
+    /** 그 하위 작업의 도구 완료 줄을 가장 늦은 것부터 읽는다. 진행 중 카드의 최근 줄이 쓴다({@link #findSteps} 와 같은 줄이고 순서만 거꾸로다). */
+    @Query(
+        value = """
+                select e.id as eventId, e.execution_id as executionId, a.user_id as userId,
+                       coalesce(e.called_tool_name, e.tool_name) as toolName, e.tool_name as recordedToolName, e.detail as detail, e.failed as failed,
+                       e.error_type as errorType, e.purpose_text as purpose, e.purpose_key_id as purposeKeyId
+                  from execution_event e
+                  join agent_execution a on a.id = e.execution_id
+                 where a.subtask_id = :subtaskId and e.event_type = 'TOOL_COMPLETED'
+                 order by e.occurred_at desc, e.id desc
+                 limit :limit
+                """,
+        nativeQuery = true)
+    List<SubtaskStepRow> findLatestSteps(@Param("subtaskId") Long subtaskId, @Param("limit") int limit);
+
+
     /** 그 대화 실행의 사건 줄에서 조작 목적을 비운다. 트랜잭션은 {@code ConversationExecutionPurge} 가 연다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(

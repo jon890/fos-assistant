@@ -28,7 +28,7 @@ type RetryServer =
 
 /** 기본 대화에 질문 하나를 보내 답을 저장하고, 그 대화 번호와 답의 실행 번호, 메시지 번호를 돌려준다 */
 async function roomWithAnswer(page: Page) {
-  await page.goto("/new");
+  await page.goto("/");
   await page
     .getByRole("textbox", { name: "메시지" })
     .fill(`실행하지 못한 승인 ${Date.now()}`);

@@ -7,6 +7,10 @@ import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.parser.OpenAPIV3Parser;
 import io.swagger.v3.parser.core.models.ParseOptions;
+import io.swagger.v3.parser.core.models.SwaggerParseResult;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -17,12 +21,43 @@ public final class ContractFiles {
 
     public static final Path CONTRACT_DIR = Path.of("..", "contracts", "control-plane");
 
+    /** Gradle 테스트 태스크가 {@link ContractBundle} 로 미리 풀어 둔 계약 파일의 경로를 주는 시스템 속성이다. */
+    static final String BUNDLE_PROPERTY = "fos.contract.bundle";
+
+
+    /**
+     * 계약을 `$ref` 까지 풀어 읽는다. 부를 때마다 새 객체를 준다.
+     *
+     * <p>Gradle 로 돌면 {@link ContractBundle} 이 미리 풀어 둔 JSON 을 읽는다. 풀지 않고 읽으므로 요청 파라미터의 기본값
+     * (`style`, `explode`, `required: false`)이 값으로 채워지는 것 말고는 원본을 푼 결과와 같다(2026-12-14 비교).
+     * IDE 처럼 그 속성 없이 돌면 원본을 직접 푼다.
+     */
+    public static OpenAPI load() {
+        String bundle = System.getProperty(BUNDLE_PROPERTY);
+        if (bundle == null || bundle.isBlank()) {
+            return resolve(CONTRACT_DIR.resolve("openapi.yaml"));
+        }
+        String json;
+        try {
+            json = Files.readString(Path.of(bundle));
+        } catch (IOException e) {
+            throw new UncheckedIOException("미리 풀어 둔 계약을 읽지 못했다: " + bundle, e);
+        }
+        ParseOptions options = new ParseOptions();
+        options.setResolve(false);
+        return checked(new OpenAPIV3Parser().readContents(json, null, options));
+    }
+
 
     /** 진입 파일을 읽어 `$ref` 로 묶인 영역 파일까지 푼다. 읽기 오류가 있으면 실패한다. */
-    public static OpenAPI load() {
+    static OpenAPI resolve(Path entry) {
         ParseOptions options = new ParseOptions();
         options.setResolve(true);
-        var result = new OpenAPIV3Parser().readLocation(CONTRACT_DIR.resolve("openapi.yaml").toString(), null, options);
+        return checked(new OpenAPIV3Parser().readLocation(entry.toString(), null, options));
+    }
+
+
+    private static OpenAPI checked(SwaggerParseResult result) {
         if (result.getOpenAPI() == null || (result.getMessages() != null && !result.getMessages().isEmpty())) {
             throw new IllegalStateException("계약을 읽지 못했다: " + result.getMessages());
         }

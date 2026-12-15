@@ -179,18 +179,15 @@ class ShellWorkLogEndpointTest {
 
 
     @Test
-    @DisplayName("옛 fos-ctx 의 v1 셸 질의는 원문 없이 줄을 쓰고, 읽기만 하는 파일 도구와 셸 밖 도구는 줄이 없다")
-    void legacyQueryAndReadToolsAreHandled() throws Exception {
+    @DisplayName("인자 없는 v1 셸 질의는 막고 줄을 남기지 않으며, 읽기만 하는 파일 도구와 셸 밖 도구는 줄 없이 통과한다")
+    void argumentlessShellQueryIsBlockedAndReadToolsPass() throws Exception {
         String root = room();
 
-        assertAllowed(send(v1("terminal", root, root)));
+        assertBlocked(send(v1("terminal", root, root)), "작업 기록");
         assertAllowed(send(v2("read_file", root, root, "call_" + UUID.randomUUID(), "{\"path\":\"a.txt\"}", null, null)));
         assertAllowed(send(v1("web_search", root, root)));
 
-        List<Map<String, Object>> rows = rows();
-        assertThat(rows).hasSize(1);
-        assertThat(rows.getFirst().get("kind")).isEqualTo("SHELL");
-        assertThat(rows.getFirst().get("raw_sealed")).isNull();
+        assertThat(rows()).isEmpty();
     }
 
 

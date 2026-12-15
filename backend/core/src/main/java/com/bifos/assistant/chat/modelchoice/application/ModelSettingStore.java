@@ -28,9 +28,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 오류로 실패한다. 값을 조용히 잃지는 않고, 관리자가 다시 저장하면 된다. 관리자 한 사람이 드물게 바꾸는 설정이라
  * 다시 시도하는 길을 두지 않는다.
  *
- * <p>버전 2 는 공용 범주 이름과 개인 구독 범주를 더한다(ADR-20261201 / personal-subscription). 두 칸이 모두 없는 설정은
- * 버전 1 모양으로 쓴다. 옛 코드는 모르는 버전을 오류로 올리므로, 관리자가 범주를 지우고 이름을 비워 저장하면 옛
- * 이미지로 되돌려도 그 줄을 읽는다.
+ * <p>버전 2 는 공용 범주 이름과 개인 구독 범주를 더한다(ADR-20261201 / personal-subscription). 쓸 때는 늘 버전 2 로 쓰고,
+ * 버전 2 전에 저장된 버전 1 줄은 읽기만 한다.
  */
 @Service
 @RequiredArgsConstructor
@@ -39,7 +38,7 @@ public class ModelSettingStore {
     /** 지금 쓰는 JSON 의 버전이다. 모양을 바꾸면 올리고, 옛 버전을 읽는 길을 함께 둔다. */
     static final int VERSION = 2;
 
-    /** 공용 이름도 개인 구독 범주도 없는 설정을 쓰는 버전이다. */
+    /** 버전 2 전에 저장된 줄의 버전이다. 읽기만 한다. */
     static final int LEGACY_VERSION = 1;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -96,9 +95,6 @@ public class ModelSettingStore {
             .map(entry -> new StoredHidden(entry.provider(), entry.model()))
             .toList();
         String defaultTier = setting.defaultTier() == null ? null : setting.defaultTier().name();
-        if (setting.usesLegacyShape()) {
-            return JSON.writeValueAsString(new Stored(LEGACY_VERSION, storedTiers, defaultTier, storedHidden, null, null));
-        }
         Map<String, StoredPersonal> personal = new LinkedHashMap<>();
         setting.personal().forEach((id, category) -> personal.put(
             id, new StoredPersonal(category.enabled(), storedTiers(category.tiers()))));

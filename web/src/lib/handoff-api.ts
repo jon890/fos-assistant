@@ -94,14 +94,18 @@ export const answerDelegatedAsk = (
     { method: "POST", body: { answers } },
   );
 
-/** 큰 작업 카드 줄 하나의 작업 과정(마친 도구 호출)을 읽는다. 「작업 과정 보기」 를 처음 펼칠 때 부른다. */
+/**
+ * 큰 작업 카드 줄 하나의 작업 과정(마친 도구 호출)을 읽는다. 「작업 과정 보기」 를 처음 펼칠 때 부른다. `last` 를 주면 마지막 그 줄만 읽는다.
+ * 진행 중 카드의 최근 세 줄이 쓴다
+ */
 export const readSubtaskSteps = (
   conversationId: string,
   workId: number,
   subtaskId: number,
+  last?: number,
 ) =>
   callConnectorApi<SubtaskSteps>(
-    `/api/chat/conversations/${conversationId}/works/${workId}/subtasks/${subtaskId}/steps`,
+    `/api/chat/conversations/${conversationId}/works/${workId}/subtasks/${subtaskId}/steps${last === undefined ? "" : `?last=${last}`}`,
   );
 
 /** 계획 카드의 「이대로 시작」 이다. 답은 바뀐 일 카드다(`docs/features/agent/plan-preview/design.md` 의 「시작하기」). */

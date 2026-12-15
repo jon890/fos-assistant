@@ -130,7 +130,7 @@ class RunTraceEndpointTest {
 
 
     @Test
-    @DisplayName("저장된 실패 줄에 가린 오류 요약과 받은 그대로의 오류 종류가 옮겨지고 원문은 저장값과 로그에 없다")
+    @DisplayName("저장된 실패 줄에 가린 오류 요약과 받은 그대로의 오류 종류가 옮겨지고, 로그에는 가린 요약만 남고 원문은 없다")
     void movesRedactedErrorToSavedCompletedRow(CapturedOutput output) throws Exception {
         String root = "fos-" + UUID.randomUUID();
         AgentExecution run = running(root, now.minusSeconds(30));
@@ -146,7 +146,44 @@ class RunTraceEndpointTest {
         assertThat(stored.errorType()).isEqualTo("PermissionError");
         assertThat(stored.errorSummary()).hasSize(200).startsWith("합성원문표식").endsWith("…").doesNotContain("fedcba");
         assertThat(stored.durationMs()).isEqualTo(1_200L);
-        assertThat(output.getAll()).doesNotContain("합성원문표식", secret);
+        // 로그에는 가리고 자른 요약만 남는다. 자른 뒤쪽 글과 비밀값 원문은 없다.
+        assertThat(output.getAll()).contains("error=" + stored.errorSummary()).doesNotContain(secret, "나".repeat(100));
+    }
+
+
+    @Test
+    @DisplayName("실패한 기록의 인자는 비밀번호 칸과 카드 번호를 가린 값으로 실패 줄에 남고, 같은 가린 값이 WARN 로그 한 줄에 실행 번호와 함께 남는다")
+    void storesRedactedArgumentsOfFailedCallAndLogsThem(CapturedOutput output) throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        AgentExecution run = running(root, now.minusSeconds(30));
+        ExecutionEvent completed = completed(run, "call_9", "terminal", true);
+        ObjectNode record = record(token, root, root, "call_9", "terminal", "error", "tool_error", "명령을 찾지 못했다");
+        record.put("arguments", "{\"command\":\"합성명령표식\",\"password\":\"합성비밀표식\",\"memo\":\"카드 4111 1111 1111 1111\"}");
+
+        send(token, batch(record));
+
+        ExecutionEvent stored = events.findById(completed.id()).orElseThrow();
+        assertThat(stored.failedArguments())
+            .contains("합성명령표식", "\"password\":\"[가림]\"", "카드 [가림]")
+            .doesNotContain("합성비밀표식", "4111");
+        assertThat(output.getAll())
+            .contains("도구 호출이 실패했다 executionId=" + run.id() + " tool=terminal", "합성명령표식")
+            .doesNotContain("합성비밀표식", "4111 1111");
+    }
+
+
+    @Test
+    @DisplayName("성공한 기록에 인자 칸이 와도 완료 줄의 실패한 인자 칸은 비어 있다")
+    void ignoresArgumentsOfSuccessfulCall() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        AgentExecution run = running(root, now.minusSeconds(30));
+        ExecutionEvent completed = completed(run, "call_10", "terminal", false);
+        ObjectNode record = record(token, root, root, "call_10", "terminal", "ok", null, null);
+        record.put("arguments", "{\"command\":\"합성명령표식\"}");
+
+        send(token, batch(record));
+
+        assertThat(events.findById(completed.id()).orElseThrow().failedArguments()).isNull();
     }
 
 

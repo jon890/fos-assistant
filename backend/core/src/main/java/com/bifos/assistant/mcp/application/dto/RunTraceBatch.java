@@ -18,7 +18,7 @@ import tools.jackson.databind.JsonNode;
  * HMAC-SHA256 이고 key 도 같다. 서명할 글은 {@code v1-run-trace}, {@code kind}, 루트 session, session, {@code tool_call_id} 를 이
  * 순서로 {@code \n} 하나로 이은 UTF-8 이다. 첫 줄이 다른 내부 경로와 달라 서명이 서로 쓰이지 않는다.
  *
- * <p>기록 하나가 틀려도 나머지는 받는다. 버린 까닭은 칸 이름만 로그에 남기고 본문, 토큰 해시, 서명 값은 적지 않는다. 오류 글은 원문
+ * <p>기록 하나가 틀려도 나머지는 받는다. 버린 까닭은 칸 이름만 로그에 남기고 본문, 토큰 해시, 서명 값은 적지 않는다. 오류 글과 실패한 인자는 원문
  * 그대로 넘기므로 이 클래스와 받은 값의 {@code toString} 에 싣지 않는다(스펙 run-trace REQ6).
  */
 @Slf4j
@@ -28,7 +28,7 @@ public final class RunTraceBatch {
     /** 한 요청에서 읽는 기록의 수다. 넘는 기록은 읽지 않는다. */
     public static final int MAX_RECORDS = 100;
 
-    /** 오류 글로 받는 길이다. 가림 규칙의 입력 상한보다 한 글자 길게 받아, 넘은 글은 가림 규칙이 통째로 가리게 한다. */
+    /** 오류 글과 실패한 인자로 받는 길이다. 가림 규칙의 입력 상한보다 한 글자 길게 받아, 넘은 글은 가림 규칙이 통째로 가리게 한다. */
     static final int MAX_ERROR_MESSAGE = 65_537;
 
     private static final String VERSION_LINE = "v1-run-trace";
@@ -96,17 +96,23 @@ public final class RunTraceBatch {
         if (errorMessage != null && errorMessage.length() > MAX_ERROR_MESSAGE) {
             errorMessage = errorMessage.substring(0, MAX_ERROR_MESSAGE);
         }
+        boolean failed = status != null && !"ok".equals(status);
+        String arguments = failed ? text(item, "arguments") : null;
+        if (arguments != null && arguments.length() > MAX_ERROR_MESSAGE) {
+            arguments = arguments.substring(0, MAX_ERROR_MESSAGE);
+        }
         return new ToolTraceRecord(
             root,
             session,
             toolCallId,
             toolName,
             durationMs(item),
-            status != null && !"ok".equals(status),
+            failed,
             text(item, "error_type"),
             errorMessage,
             startedAt(item),
-            describedToolNames(item));
+            describedToolNames(item),
+            arguments);
     }
 
 

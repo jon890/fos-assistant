@@ -35,6 +35,8 @@ import { touchTarget } from "./touch-target";
 import { WorkReportSection } from "./work-report-view";
 import { handoffRetryProps, LineOffers } from "./work-steps-view";
 import { SubtaskStop } from "./work-subtask-stop";
+import { Collapse } from "./collapse";
+import { RecentSteps } from "./recent-steps";
 
 /**
  * 맡긴 일 카드 하나다. 그 일을 맡긴 답 아래에 한 자리로 있고 상태만 바뀐다(spec REQ5). 끝난 카드와 실패, 그만둔 카드는 한 줄로 접는다.
@@ -116,6 +118,8 @@ export function SingleTaskCardView({
       data-flow-todo={taskActive(card) ? "true" : undefined}
       className={cn(
         "mt-2 rounded-lg border border-border text-sm",
+        // 접히는 높이와 함께 여백도 움직여 카드가 한 번에 줄어든다.
+        "transition-[padding] duration-slow ease-out",
         folded ? "px-3 py-2" : "bg-card p-3",
       )}
     >
@@ -214,6 +218,10 @@ export function SingleTaskCardView({
           </span>
         </p>
       ) : null}
+      {/* 진행 중인 일 카드는 맡은 에이전트의 최근 동작 세 줄을 펼쳐 보인다(work-in-view spec REQ3, DECISION11) */}
+      {only !== null ? (
+        <RecentSteps card={card} line={only} actions={actions} />
+      ) : null}
       {/* 일 카드의 결과 답 묶음은 카드만 다시 전달 단추를 갖는다(알림 줄과 결과 답 아래에는 두지 않는다) */}
       {card.resultDelivery ? (
         <DeliveryRetry
@@ -293,7 +301,8 @@ function SingleWorkReport({
           {open ? "접기" : "바뀐 내용 보기"}
         </Button>
       ) : null}
-      {!folded || open ? (
+      {/* 접힌 동안에도 보고를 그려 두어 끝난 카드가 미끄러지듯 접히고 펼쳐진다(work-in-view design "접힘 움직임") */}
+      <Collapse open={!folded || open} data-testid="work-report-fold">
         <WorkReportSection
           card={card}
           line={line}
@@ -304,7 +313,7 @@ function SingleWorkReport({
           stepWaits={stepWaits}
           stepStop={stepStop}
         />
-      ) : null}
+      </Collapse>
     </>
   );
 }

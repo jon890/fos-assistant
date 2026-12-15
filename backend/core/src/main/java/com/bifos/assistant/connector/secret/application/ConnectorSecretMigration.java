@@ -205,7 +205,7 @@ public class ConnectorSecretMigration {
                 continue;
             }
             targets++;
-            // 로컬인지 원격인지 알려 주지 않는 옛 대시보드면 정의를 바꿀 수 없어 옮기지 않는다.
+            // 로컬인지 원격인지 모르는 플러그인은 정의를 바꿀 수 없어 옮기지 않는다.
             ConnectorConnection connection = found.get();
             Outcome outcome = !manifest.transportKnown() ? Outcome.SKIPPED
                 : connection.fields().auth().usesOAuth()

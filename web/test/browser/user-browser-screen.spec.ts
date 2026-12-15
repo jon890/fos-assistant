@@ -4,6 +4,7 @@ import type {
 } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
 import { FRAME, fakeScreen, type Input } from "./fake-screen.ts";
+import { advanceClockUntil } from "./helpers.ts";
 
 /**
  * 원격 화면의 입력 변환과 연결 수명이다(docs/features/browser/user-browser/flow.md 의 「로그인 화면」). 「내 브라우저」 화면을 없앤 뒤로는
@@ -375,13 +376,21 @@ test("터치로 누르면 누르기로, 세로로 끌면 휠로 간다", async (
 test("말없이 끊기면 다시 열고, 입력이 닫힌 화면에 닿으면 닫힘을 알린다", async ({
   page,
 }) => {
+  // 다시 열기 전의 1초, 2초 대기는 가상 시계로 앞당긴다. 연결 수와 입력 거절, 안내는 그대로 본다.
+  await page.clock.install();
   const fake = await fakeScreen(page);
   const screen = await openScreen(page, fake);
 
   // 첫 재시도는 Control Plane 이 잠깐 닿지 않아 502 다. 닫지 않고 다음 대기 뒤 다시 연다.
   await fake.fail(502, { code: "INTERNAL_ERROR", message: "unreachable" });
   await fake.end();
-  await expect.poll(fake.opens, { timeout: 10_000 }).toHaveLength(3);
+  await advanceClockUntil(
+    page,
+    1_000,
+    async () => (await fake.opens()).length >= 3,
+    "502 뒤 두 번 다시 연 화면 연결",
+  );
+  expect(await fake.opens()).toHaveLength(3);
   await expect(page.getByText("다시 열어 주세요.")).toHaveCount(0);
   await fake.push([["frame", { data: FRAME, width: 400, height: 600 }]]);
   await expect(page.getByText("다시 열어 주세요.")).toHaveCount(0);

@@ -24,6 +24,7 @@
 
 1. 머리: 제목, 한 줄 요약, `대조: YYYY-MM-DD (main <짧은 SHA>)` 줄이다.
 2. 그림: Mermaid 하나다. `flowchart` 를 쓰고 머리에 `config: look: handDrawn` 을 둔다. `classDef` 로 층마다 색을 입힌다. 화면은 `web`, Control Plane 은 `cp`, Hermes 는 `hermes`, 플러그인은 `plugin` 이고 아직 구현하지 않은 자리는 `future` 다. 색 값은 [맡긴 일이 끝나기까지](delegated-work.md) 를, `future` 의 색 값은 [대화에서 남긴 기억과 개인 지식이 다음 실행에 쓰이기까지](memory-knowledge.md) 를 따른다. `sequenceDiagram` 은 `classDef` 를 받지 않아 층 색을 입힐 수 없으므로 쓰지 않는다.
+   판단 칸(마름모)은 누가 판단하는지로 색을 입힌다(사용자 결정 2026-12-14). 서버 규칙은 `rule`(fill:#e0e7ff,stroke:#4338ca), LLM 판단은 `llm`(fill:#ffedd5,stroke:#c2410c), 사람이 하는 일은 `human`(fill:#f5f5f4,stroke:#44403c) 이다. LLM 판단에서 나가는 화살표에는 서버에 넘기는 값의 모양을 적는다(예: `{상태, 방식, 안내}`). 서버 규칙이 LLM 판단을 덮어쓰는 자리가 있으면 그 화살표를 빨간 선으로 그린다.
 3. 단계 표: 단계, 맡는 층, 그 단계를 소유한 기능 문서 링크다. 기능에 `flow.md` 가 있으면 그 절로, 없으면 기능 README 로 링크한다.
 4. 멈춤, 이어 가기, 실패 분기: 몇 줄로 적고 자세한 규칙은 링크한다.
 

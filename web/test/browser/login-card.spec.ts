@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { fakeScreen, FRAME } from "./fake-screen.ts";
-import { routeHandoffEvents } from "./helpers.ts";
+import { advanceClockUntil, routeHandoffEvents } from "./helpers.ts";
 import { enterLogin, openSheet } from "./login-input.ts";
 
 const ID = "0190f5b4-0000-7000-8000-0000000000aa";
@@ -1806,12 +1806,15 @@ test("처음 읽기가 겹침이면 다시 읽고, 계속 실패하면 오류와
   );
   await page.reload();
   const again = page.getByTestId("login-card");
-  await expect(async () => {
-    await page.clock.runFor(2_000);
-    await expect(again.getByRole("button", { name: "다시 읽기" })).toBeVisible({
-      timeout: 500,
-    });
-  }).toPass();
+  // 단언 실패마다 기다리지 않고, 시계를 다시 읽기 주기만큼 앞당기며 단추가 생겼는지 바로 본다.
+  await advanceClockUntil(
+    page,
+    2_000,
+    async () =>
+      (await again.getByRole("button", { name: "다시 읽기" }).count()) > 0,
+    "계속 실패한 뒤의 다시 읽기 단추",
+  );
+  await expect(again.getByRole("button", { name: "다시 읽기" })).toBeVisible();
   fail = false;
   await again.getByRole("button", { name: "다시 읽기" }).click();
   await expect(again).toContainText("화면에서 남은 로그인 단계를 마쳐 주세요");

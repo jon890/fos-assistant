@@ -6,6 +6,7 @@ import {
   type FakeHermesControl,
 } from "./fixtures.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
+import { advanceClockUntil } from "./helpers.ts";
 
 const PENDING_ROUTE = "**/api/chat/conversations/*/pending";
 
@@ -40,7 +41,7 @@ async function beginHeldTurn(
   text: string,
 ): Promise<string> {
   await hermes.holdNextRun();
-  await page.goto("/new");
+  await page.goto("/");
   await messageBox(page).fill(text);
   await sendButton(page).click();
   await hermes.waitForHeldRun();
@@ -465,15 +466,20 @@ test("대화 단위 SSE 가 다시 붙으면 대기 줄을 다시 읽는다", as
     },
   );
 
+  // 화면이 닫힌 연결을 다시 여는 5초는 가상 시계로 앞당긴다.
+  await page.clock.install();
   await page.goto(`/chat/${conversationId}`);
 
   await expect(page.getByTestId("queued-bubble")).toContainText(
     "끊긴 사이에 보내진 글",
   );
   // 다시 읽은 줄에서 빠졌지만 기록에도 없는 글이라 확인 읽기 뒤 말풍선이 사라진다.
-  await expect(page.getByTestId("queued-bubble")).toHaveCount(0, {
-    timeout: EVENTS_RECONNECT_MS + 10_000,
-  });
+  await advanceClockUntil(
+    page,
+    EVENTS_RECONNECT_MS,
+    async () => (await page.getByTestId("queued-bubble").count()) === 0,
+    "다시 연결한 뒤 비운 대기 줄",
+  );
   expect(
     eventRequests,
     "다시 연결하기 전에 대기 줄이 비었다",

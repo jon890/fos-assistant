@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import test from "node:test";
 import vm from "node:vm";
-import ts from "../../node_modules/typescript/lib/typescript.js";
+import { compileRoute } from "./compile-route.ts";
 import * as action from "../../src/lib/connector-action.ts";
 import * as connection from "../../packages/shared/src/lib/connection.ts";
 import * as connectionOAuth from "../../packages/shared/src/lib/connection-oauth.ts";
@@ -85,13 +85,7 @@ async function callRoute(
     },
   };
   async function load(relative: string) {
-    const source = await readFile(new URL(relative, import.meta.url), "utf8");
-    const compiled = ts.transpileModule(source, {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
-      },
-    }).outputText;
+    const compiled = await compileRoute(new URL(relative, import.meta.url));
     const module = { exports: {} };
     vm.runInNewContext(compiled, {
       module,

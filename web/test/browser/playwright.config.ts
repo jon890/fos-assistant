@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { shardFiles } from "./shard-files.ts";
 import { tmpdir } from "node:os";
 import playwright from "../../node_modules/@playwright/test/index.js";
 import {
@@ -10,12 +11,17 @@ import {
 } from "./settings.ts";
 
 const { defineConfig } = playwright;
+// 화면 배치와 터치에 의존하지 않는 전송 상태 검사는 데스크톱에서만 실행한다.
+const desktopOnly = [
+  "chat-send-network-safety.spec.ts",
+  "chat-delivery-retry.spec.ts",
+  "chat-steer.spec.ts",
+];
 
 export default defineConfig({
   testDir: ".",
-  testMatch: "*.spec.ts",
-  // 모든 spec 이 globalSetup 이 띄운 Control Plane 하나와 H2 메모리 DB 를 함께 쓰고, 몇 spec 은 그 상태를 잠시 바꿨다 되돌린다
-  // (legacy-conversation-url.spec.ts 가 그렇다). 그래서 검사를 나란히 돌리지 않는다. 나눠 돌리는 것은 CI 의 shard 가 맡는다.
+  // 모든 spec 이 globalSetup 이 띄운 Control Plane 하나와 H2 메모리 DB 를 함께 쓰고, 몇 spec 은 그 상태를 잠시 바꿨다 되돌린다.
+  // 그래서 검사를 나란히 돌리지 않는다. 나눠 돌리는 것은 CI 의 shard 가 맡는다.
   fullyParallel: false,
   workers: 1,
   retries: 0,
@@ -33,10 +39,17 @@ export default defineConfig({
   projects: [
     {
       name: "mobile",
+      testIgnore: desktopOnly,
+      testMatch: shardFiles(
+        import.meta.dirname,
+        process.env.BROWSER_SHARD,
+        desktopOnly,
+      ),
       use: { viewport: { width: 390, height: 844 } },
     },
     {
       name: "desktop",
+      testMatch: shardFiles(import.meta.dirname, process.env.BROWSER_SHARD),
       use: { viewport: { width: 1280, height: 900 } },
     },
   ],

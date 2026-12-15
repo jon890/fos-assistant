@@ -408,4 +408,321 @@ class ToolDetailRedactorTest {
         assertThat(WithheldToolContent.withholdsErrorText("mcp__fos_assistant__agent_report")).isTrue();
         assertThat(WithheldToolContent.remembers("agent_report")).isTrue();
     }
+
+
+    @Test
+    @DisplayName("실패한 인자는 토큰 모양과 주민등록번호, 전화번호 형식을 가린 뒤 2000자에서 자르고, 인자가 없으면 null 이다")
+    void redactsFailedArgumentsWithPersonalDataAndLimit() {
+        String token = "sk-" + "c".repeat(40);
+        String args = "{\"query\":\"" + token + " 900101-1234568 010-1234-5678\",\"note\":\"" + "가".repeat(3_000) + "\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).hasSize(ToolDetailRedactor.FAILED_ARGUMENTS_LIMIT).endsWith("…")
+            .doesNotContain(token, "900101", "1234-5678");
+        assertThat(ToolDetailRedactor.redactFailedArguments(null, "terminal")).isNull();
+        assertThat(ToolDetailRedactor.redactFailedArguments(" ", "terminal")).isNull();
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 이름에 pass, pwd, secret, token, cookie, apikey, credential, otp, pin 이 든 칸을 짧은 값이어도 가리고, 헤더 안 Set-Cookie 와 x-api-key 도 가린다")
+    void hidesShortValuesOfBroadSecretNamesInFailedArguments() {
+        String args = "{\"pwd\":\"v1\",\"passcode\":\"v2\",\"secret_key\":\"v3\",\"cookies\":\"v4\","
+            + "\"headers\":{\"Set-Cookie\":\"v5\",\"x-api-key\":\"v6\"},\"login_credential\":\"v7\",\"otp\":\"v8\","
+            + "\"pinCode\":\"v9\",\"session_token\":\"v10\",\"shipping\":\"남김1\",\"query\":\"남김2\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("\"v1\"", "\"v2\"", "\"v3\"", "\"v4\"", "\"v5\"", "\"v6\"", "\"v7\"",
+            "\"v8\"", "\"v9\"", "\"v10\"")
+            .contains("\"Set-Cookie\":\"[가림]\"", "\"x-api-key\":\"[가림]\"", "남김1", "남김2");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 이름에 account, acct, 계좌, card, 카드 가 든 칸을 통째로 가리고, 자유 글 속 계좌 낱말 뒤 붙여 쓴 숫자열도 가린다")
+    void hidesAccountAndCardFieldsInFailedArguments() {
+        String args = "{\"account_number\":\"3333041234567\",\"acctNo\":\"12345\",\"입금계좌\":\"110-12\","
+            + "\"cardNo\":\"9876\",\"카드\":\"5432\",\"memo\":\"계좌 110123456789 로 보내기\","
+            + "\"note\":\"계좌번호는 3333-04-1234567 입니다\",\"order\":\"주문 20261214000123\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted)
+            .doesNotContain("3333041234567", "12345", "110-12", "9876", "5432", "110123456789", "3333-04-1234567")
+            .contains("계좌 [가림] 로 보내기", "계좌번호는 [가림] 입니다", "주문 20261214000123");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 주소 질의의 짧은 토큰 값과 curl -u 의 사용자 값, mysql -p 에 붙여 쓴 값을 가리고, 다른 질의 값과 ssh -p 포트는 남긴다")
+    void hidesQueryTokensAndShellPasswordsInFailedArguments() {
+        String args = "{\"url\":\"https://h.example/x?access_token=abc&k=1\","
+            + "\"command\":\"curl -u user:pw1 https://h.example && mysql -h db -u root -ppw2 app && ssh -p 2222 h\","
+            + "\"quoted\":\"curl --user 'user:pw3' https://h.example\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted)
+            .doesNotContain("abc", "pw1", "pw2", "pw3")
+            .contains("access_token=[가림]&k=1", "curl -u [가림]", "-p[가림]", "ssh -p 2222");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 문자열 안 JSON 의 중첩 객체와 배열, 두 번 인코딩한 JSON 속 비밀 칸을 다시 읽어 가리고 다른 값은 남긴다")
+    void hidesSecretsInNestedJsonStringsOfFailedArguments() throws Exception {
+        String inner = "{\"a\":{\"token\":\"t1\"},\"list\":[{\"password\":\"p1\"}],\"pay\":{\"card\":\"c1\"},\"memo\":\"남김1\"}";
+        String twice = mapper.writeValueAsString(mapper.writeValueAsString(Map.of("meta", Map.of("secret", "s1"))));
+        String args = mapper.writeValueAsString(Map.of("body", inner, "wrapped", twice, "note", "남김2"));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("t1", "p1", "c1", "s1").contains("남김1", "남김2");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 셸 명령 속 JSON 본문(작은따옴표, 큰따옴표, 이름 붙은 값)과 들여쓴 YAML 의 안쪽 비밀 칸을 가린다")
+    void hidesSecretsInJsonFragmentsOfShellCommands() throws Exception {
+        String command = "curl -X POST -d '{\"user\":{\"name\":\"kim\",\"password\":\"p1\"}}' https://h.example/login"
+            + " && curl -d \"{\\\"a\\\":{\\\"token\\\":\\\"p2\\\"}}\" https://h.example"
+            + " && http POST h.example data='{\"pay\":{\"card\":\"p3\"}}'";
+        String yaml = "user:\n  name: kim\n  password: p4\nlist:\n  - token: p5\n";
+        String args = mapper.writeValueAsString(Map.of("command", command, "config", yaml));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("p1", "p2", "p3", "p4", "p5").contains("kim", "curl -X POST", "h.example/login");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 name 과 value 쌍의 헤더 배열에서 이름이 비밀 이름이면 value 를 가리고, 다른 헤더 값은 남긴다")
+    void hidesValuesOfSecretNameValuePairsInFailedArguments() {
+        String args = "{\"headers\":[{\"name\":\"Set-Cookie\",\"value\":\"v1\"},{\"name\":\"Authorization\",\"value\":\"v2\"},"
+            + "{\"key\":\"x-api-key\",\"value\":\"v3\"},{\"name\":\"Accept\",\"value\":\"text/html\"}]}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("v1", "v2", "v3").contains("text/html", "Set-Cookie");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 한글 칸 이름(비밀번호, 암호, 패스워드)과 pw 칸, 글 속 pw=값 과 비밀번호: 값 을 가린다")
+    void hidesKoreanAndPwNamedValuesInFailedArguments() {
+        String args = "{\"비밀번호\":\"v1\",\"로그인암호\":\"v2\",\"패스워드\":\"v3\",\"pw\":\"v4\",\"userPw\":\"v5\","
+            + "\"command\":\"login id=kim pw=v6\",\"memo\":\"비밀번호: v7 로 접속\",\"path\":\"/var/pwa\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("\"v1\"", "\"v2\"", "\"v3\"", "\"v4\"", "\"v5\"", "v6", "v7")
+            .contains("id=kim", "/var/pwa");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 모든 방식 주소의 사용자 정보 값, sshpass -p 값, 주소 질의의 sig, code, sid 값을 가리고 사용자 이름과 다른 질의 값은 남긴다")
+    void hidesUrlUserInfoSshpassAndSignedQueriesInFailedArguments() {
+        String args = "{\"dsn\":\"postgres://app:v1@db.example:5432/x\",\"redis\":\"redis://u:v2@cache.example\","
+            + "\"command\":\"sshpass -p v3 ssh h && sshpass -p'v4' scp a b\","
+            + "\"url\":\"https://h.example/cb?code=v5&sid=v6&X-Amz-Signature=v7&sig=v8&page=2\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8")
+            .contains("postgres://app:[가림]", "page=2", "sshpass -p [가림] ssh h");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자의 주소 사용자 정보 값에 한글이나 $, ! 가 섞여도 이메일 모양이 뒷부분만 잡아 앞부분이 남지 않고 값 전체를 가린다")
+    void hidesWholeUrlUserInfoWithNonEmailCharactersInFailedArguments() {
+        String args = "{\"url\":\"https://user:합성비번J0@example.com/x\",\"dsn\":\"mysql://app:Pa$$w0rd!@db.example/x\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("합성비번", "J0", "Pa$$", "w0rd")
+            .contains("https://user:[가림]@example.com/x", "mysql://app:[가림]@db.example/x");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 account 낱말이나 은행 이름 뒤 숫자열, 계좌번호 뒤 줄바꿈을 건너 붙은 숫자열을 가리고 주문 번호는 남긴다")
+    void hidesAccountNumbersAfterBankNamesInFailedArguments() {
+        String args = "{\"memo\":\"account 110123456789 로 이체\",\"note\":\"신한 110-123-456789 홍길동\","
+            + "\"text\":\"계좌번호\\n3333041234567\",\"order\":\"주문 20261214000123\"}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("110123456789", "110-123-456789", "3333041234567")
+            .contains("주문 20261214000123");
+    }
+
+
+    @Test
+    @DisplayName("넓은 칸 이름 규칙은 실패한 인자에만 쓰고, 승인 카드 인자의 pin 이나 account 칸은 지금처럼 남긴다")
+    void broadNamesApplyOnlyToFailedArguments() {
+        String args = "{\"account\":\"합성계정\",\"pin\":\"1\"}";
+
+        assertThat(ToolDetailRedactor.redactArguments(args)).contains("합성계정", "\"pin\":\"1\"");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자에 공백 없는 한글 20000자나 '가a' 반복, 점과 하이픈으로 이은 글, 명령 이름 반복 글, 따옴표 안팎의 명령 이름 반복, 이름 붙은 긴 따옴표 값, 밑줄과 숫자 덩어리가 와도 오류 없이 각각 1초 안에 가린다")
+    void redactsLongUnbrokenTextOfFailedArgumentsInLinearTime() throws Exception {
+        Map<String, String> inputs = Map.ofEntries(
+            Map.entry("한글 한 덩어리", "가".repeat(20_000)),
+            Map.entry("가a 반복", "가a".repeat(10_000)),
+            Map.entry("하이픈으로 이은 글", "가-".repeat(15_000)),
+            Map.entry("점으로 이은 글", "a.".repeat(15_000)),
+            Map.entry("curl 반복", "curl ".repeat(6_000)),
+            Map.entry("따옴표 안 curl 반복", ("curl '" + "curl ".repeat(30) + "' ").repeat(380)),
+            Map.entry("짝 없는 따옴표 반복", "curl '".repeat(9_000)),
+            Map.entry("mysql 반복", "mysql ".repeat(5_000)),
+            Map.entry("줄바꿈 뒤 curl 반복", "x\ncurl ".repeat(4_000)),
+            Map.entry("탭 뒤 mysql 반복", "x\tmysql ".repeat(3_500)),
+            Map.entry("탭으로 나눈 curl -u 반복", "curl\t-u\t".repeat(3_000)),
+            Map.entry("이름 붙은 긴 따옴표 값", "memo: \"" + "가 ".repeat(15_000) + "\""),
+            Map.entry("밑줄 덩어리", "_".repeat(20_000)),
+            Map.entry("숫자와 밑줄 반복", "1_".repeat(15_000)));
+
+        for (Map.Entry<String, String> input : inputs.entrySet()) {
+            String args = mapper.writeValueAsString(Map.of("command", input.getValue()));
+            long started = System.nanoTime();
+
+            ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+            long millis = (System.nanoTime() - started) / 1_000_000;
+            assertThat(millis).as(input.getKey() + " 을 가리는 데 걸린 시간(ms)").isLessThan(1_000);
+        }
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 띄어 쓴 --password, --passwd, --token, --secret, --api-key 값과 docker login -p 값을 가리고 --password-stdin 뒤 값과 ssh -p 포트는 남긴다")
+    void hidesSpacedSecretOptionValuesInFailedArguments() throws Exception {
+        String command = "tool --password v1 && tool --passwd 'v2' && gh --token v3 && x --secret=v4 && y --api-key \"v5\""
+            + " && docker login -u kim -p v6 reg.example && docker login --password-stdin keep1 && ssh -p 2222 h";
+        String args = mapper.writeValueAsString(Map.of("command", command));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("v1", "v2", "v3", "v4", "v5", "v6")
+            .contains("--password [가림]", "-u kim", "keep1", "ssh -p 2222");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 따옴표 안 주소 질의의 & 를 명령 경계로 읽지 않아 그 뒤의 curl -u 와 -b 값을 가리고, 따옴표 밖 && 뒤의 다른 명령 옵션은 건드리지 않는다")
+    void hidesCurlUserAfterQuotedUrlWithQueryInFailedArguments() throws Exception {
+        String command = "curl 'https://example.com/?a=1&b=2' -u alice:tinysecret"
+            + " && curl -H \"X: 1&2\" \"https://h.example/?c=3&d=4\" -b sid=v2 && other -u keep1";
+        String args = mapper.writeValueAsString(Map.of("command", command));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("tinysecret", "alice", "v2")
+            .contains("a=1&b=2", "-u [가림]", "-b [가림]", "other -u keep1");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 따옴표 안 명령 치환 속 curl -u 값과 바깥 curl -u 값을 함께 가리고, mysql 이 안팎으로 겹쳐도 둘 다 가린다")
+    void hidesNestedCommandSubstitutionSecretsInFailedArguments() throws Exception {
+        String command = "curl \"$(curl -u alice:tinysecret https://example.com/inner)\" -u bob:outersecret https://example.com/outer"
+            + " && mysql -e \"$(mysql -pinner2 -e 'select 1')\" -pouter2 app";
+        String args = mapper.writeValueAsString(Map.of("command", command));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("tinysecret", "alice", "outersecret", "bob", "inner2", "outer2")
+            .contains("https://example.com/inner", "https://example.com/outer", "-e 'select 1'");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 JSON 으로 다시 쓰여 \\n, \\t, \\r 두 글자가 된 줄바꿈과 탭 바로 뒤의 mysql, curl, sshpass, docker login 비밀 옵션 값과 명령과 옵션 사이가 \\t 인 옵션 값도 가리고, 같은 줄의 다른 값과 -p 뒤 띄어 쓴 DB 이름은 남긴다")
+    void hidesCommandSecretsRightAfterEscapedNewlineInFailedArguments() throws Exception {
+        String command = "echo hi\nmysql -h x -pS3CRETa db"
+            + "\ncurl x\ncurl -u a:S3CRETb y"
+            + "\necho hi\nsshpass -p S3CRETc ssh a@b"
+            + "\r\ndocker login -u kim -p S3CRETd reg.example"
+            + "\techo\tcurl -b sid=S3CRETe keep.example"
+            + "\nmysql\t-pS3CRETf db\ncurl\t-u\ta:S3CRETg y\nsshpass\t-p\tS3CRETh ssh a@b\nmysql\t-p\tkeepdb";
+        String args = mapper.writeValueAsString(Map.of("command", command));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("S3CRETa", "S3CRETb", "S3CRETc", "S3CRETd", "S3CRETe", "S3CRETf", "S3CRETg", "S3CRETh")
+            .contains("mysql -h x -p[가림]", "-u kim", "keep.example", "ssh a@b", "keepdb");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 curl -b 와 --cookie 의 쿠키 값을 가리고 같은 명령의 주소는 남긴다")
+    void hidesCurlCookieValuesInFailedArguments() throws Exception {
+        String command = "curl -b 'sid=v1' https://h.example/a && curl -H \"Accept: x\" --cookie \"session=v2\" https://h.example/b"
+            + " && curl -b sid=v3 https://h.example/c";
+        String args = mapper.writeValueAsString(Map.of("command", command));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("v1", "v2", "v3").contains("h.example/a", "h.example/b", "h.example/c");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 [이름, 값] 배열 쌍과 field/val, name/content 쌍에서 이름이 비밀 이름이면 값을 가리고 다른 쌍의 값은 남긴다")
+    void hidesValuesOfArrayAndFieldPairsInFailedArguments() {
+        String args = "{\"headers\":[[\"Authorization\",\"v1\"],[\"Accept\",\"text/html\"]],"
+            + "\"fields\":[{\"field\":\"password\",\"val\":\"v2\"},{\"name\":\"api_token\",\"content\":\"v3\"},"
+            + "{\"field\":\"email\",\"val\":\"남김값\"}]}";
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("v1", "v2", "v3").contains("text/html", "Authorization", "남김값");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 밑줄이나 숫자로 시작하는 비밀 이름(_TOKEN=, _authToken=, __secret=, 1password=, 2차비밀번호:)의 값을 가리고 비밀이 아닌 이름의 값은 남긴다")
+    void hidesValuesOfSecretNamesStartingWithUnderscoreOrDigit() throws Exception {
+        String command = "export _TOKEN=v1aa && echo //registry.npmjs.org/:_authToken=v2bb && x __secret=v3cc"
+            + " && y 1password=v4dd && 2차비밀번호: v5ee && z _region=남김값";
+        String args = mapper.writeValueAsString(Map.of("command", command));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("v1aa", "v2bb", "v3cc", "v4dd", "v5ee").contains("_region=남김값");
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자에 'a@' 뒤로 점으로 이은 라벨이 2만 개 와도 스택 넘침 없이 가린 글을 돌려준다")
+    void redactsEmailWithManyDomainLabelsWithoutStackOverflow() throws Exception {
+        for (String text : List.of("a@" + "a.".repeat(20_000), "x@" + "abc.".repeat(15_000))) {
+            String args = mapper.writeValueAsString(Map.of("command", text));
+
+            String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+            assertThat(redacted).isNotNull().isNotEqualTo(ToolDetailRedactor.FAILED_ARGUMENTS_UNREADABLE);
+        }
+    }
+
+
+    @Test
+    @DisplayName("실패한 인자는 끝이 secret, token, password, key 인 합성 옵션(--client-secret, --access-token, --auth-token, --db-password, --secret-key)의 값을 가리고 --password-stdin 과 --key-file 뒤 값은 남긴다")
+    void hidesValuesOfCompoundSecretOptions() throws Exception {
+        String command = "az login --client-secret v1aa && x --access-token=v2bb && y --auth-token 'v3cc'"
+            + " && z --db-password v4dd && aws --secret-key \"v5ee\" && docker login --password-stdin keep1 && w --key-file keep2";
+        String args = mapper.writeValueAsString(Map.of("command", command));
+
+        String redacted = ToolDetailRedactor.redactFailedArguments(args, "terminal");
+
+        assertThat(redacted).doesNotContain("v1aa", "v2bb", "v3cc", "v4dd", "v5ee").contains("keep1", "keep2", "--client-secret [가림]");
+    }
 }

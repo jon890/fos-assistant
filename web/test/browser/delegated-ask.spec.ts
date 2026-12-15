@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures.ts";
 import { taskCardFixture } from "./task-card-fixture.ts";
+import { advanceClockUntil } from "./helpers.ts";
 import type { TaskCard } from "../../src/lib/task-card.ts";
 import type {
   Locator,
@@ -160,6 +161,9 @@ async function routeTasks(
   return reads;
 }
 
+/** `recheckAt` 이 지금이면 화면은 1초 뒤 카드를 다시 읽는다. 화면의 `nextReadDelay` 가 더하는 1초와 같다. */
+const CARD_RECHECK_MS = 1_000;
+
 /** 답 API 를 대역하고 받은 경로와 본문을 남긴다. */
 async function routeAnswer(
   page: Page,
@@ -246,6 +250,8 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
     status: 200,
     json: { askId: 41, state: "ANSWERED", answers: chosen },
   }));
+  // 카드 다시 읽기는 `recheckAt` 뒤 1초마다 온다. 그 기다림은 가상 시계로 앞당긴다.
+  await page.clock.install();
   await page.goto(`/chat/${conversationId}`);
 
   const inline = page.getByTestId("task-card");
@@ -307,7 +313,12 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
   await card.getByRole("radio", { name: /국민카드/ }).check();
   await month.fill("11월까지");
   const seen = reads.count;
-  await expect.poll(() => reads.count).toBeGreaterThan(seen + 1);
+  await advanceClockUntil(
+    page,
+    CARD_RECHECK_MS,
+    () => reads.count > seen + 1,
+    "고른 뒤 두 번 다시 읽은 카드",
+  );
   await expect(month).toHaveValue("11월까지");
   await expect(card.getByRole("radio", { name: /국민카드/ })).toBeChecked();
 
@@ -318,7 +329,12 @@ test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유,
     "국민카드 / 11월까지 / 식비, 생활용품",
   );
   const afterSend = reads.count;
-  await expect.poll(() => reads.count).toBeGreaterThan(afterSend + 1);
+  await advanceClockUntil(
+    page,
+    CARD_RECHECK_MS,
+    () => reads.count > afterSend + 1,
+    "보낸 뒤 두 번 다시 읽은 카드",
+  );
   await expect(card.getByTestId("ask-answered")).toBeVisible();
   await expect(card.getByRole("radio", { name: /국민카드/ })).toBeDisabled();
   await expect(card.getByTestId("ask-submit")).toHaveCount(0);
