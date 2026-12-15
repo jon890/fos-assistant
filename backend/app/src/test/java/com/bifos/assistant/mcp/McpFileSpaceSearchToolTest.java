@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -226,7 +227,7 @@ class McpFileSpaceSearchToolTest {
             .containsExactlyInAnyOrder("지난 표", "마지막 날 표");
         assertThat(october.path("files")).extracting(file -> file.path("savedOn").asString())
             .containsExactlyInAnyOrder("2026-10-05", "2026-10-31");
-        assertThat(reversed.has("error")).isTrue();
+        assertThat(McpInvalidParams.is(reversed)).isTrue();
     }
 
 
@@ -322,10 +323,10 @@ class McpFileSpaceSearchToolTest {
     @Test
     @DisplayName("모르는 인자와 받지 않는 종류는 인자 오류다")
     void rejectsUnknownArguments() throws Exception {
-        assertThat(search(json.createObjectNode().put("path", "/workspace/a.csv")).has("error")).isTrue();
-        assertThat(search(json.createObjectNode().put("kind", "file")).has("error")).isTrue();
-        assertThat(search(json.createObjectNode().put("from", "어제")).has("error")).isTrue();
-        assertThat(search(json.createObjectNode().put("query", "가".repeat(101))).has("error")).isTrue();
+        assertThat(McpInvalidParams.is(search(json.createObjectNode().put("path", "/workspace/a.csv")))).isTrue();
+        assertThat(McpInvalidParams.is(search(json.createObjectNode().put("kind", "file")))).isTrue();
+        assertThat(McpInvalidParams.is(search(json.createObjectNode().put("from", "어제")))).isTrue();
+        assertThat(McpInvalidParams.is(search(json.createObjectNode().put("query", "가".repeat(101))))).isTrue();
         assertThat(isError(search(json.createObjectNode().putNull("query").putNull("kind")))).isFalse();
     }
 

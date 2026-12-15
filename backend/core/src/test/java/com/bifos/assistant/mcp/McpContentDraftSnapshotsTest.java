@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
 import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
@@ -130,7 +131,7 @@ class McpContentDraftSnapshotsTest {
 
 
     @Test
-    @DisplayName("인자는 draftId·revision·bindingId 와 snapshotId 뿐이고 그 밖의 모양은 -32602 고정 문구다")
+    @DisplayName("인자는 draftId·revision·bindingId 와 snapshotId 뿐이고 그 밖의 모양은 인자 오류 고정 문구다")
     void rejectsUnknownNullAndMistypedArguments() {
         List<ObjectNode> previews = List.of(
             previewArgs().put("ownerUserId", 7),
@@ -280,8 +281,8 @@ class McpContentDraftSnapshotsTest {
 
 
     private static String error(JsonNode response) {
-        assertThat(response.path("error").path("code").intValue()).isEqualTo(-32602);
-        return response.path("error").path("data").stringValue();
+        assertThat(McpInvalidParams.is(response)).isTrue();
+        return McpInvalidParams.text(response);
     }
 
 

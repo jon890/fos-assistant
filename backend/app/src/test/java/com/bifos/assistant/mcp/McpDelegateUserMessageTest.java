@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -207,7 +208,7 @@ class McpDelegateUserMessageTest {
 
         ObjectNode wrong = json.createObjectNode().put("agent_code", MINE).put("task", "잘못").put("with_user_message", "yes");
         JsonNode error = json.readTree(send(toolCall(wrong, root)).body());
-        assertThat(error.has("error")).as(error.toString()).isTrue();
+        assertThat(McpInvalidParams.is(error)).as(error.toString()).isTrue();
     }
 
 
