@@ -79,7 +79,7 @@ test("꺼진 사용자의 API 요청은 401 이고 세션이 지워진다 @both"
   expect(response.status()).toBe(401);
   expect(await response.json()).toMatchObject({ code: "ACCESS_REVOKED" });
 
-  await page.goto("/new");
+  await page.goto("/");
   await expect(page).toHaveURL(/\/signin$/);
 });
 

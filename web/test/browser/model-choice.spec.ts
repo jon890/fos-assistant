@@ -216,7 +216,7 @@ test("관리자가 칸을 하나도 채우지 않았으면 모델 단추를 그�
   const read = page.waitForResponse(
     (response) => new URL(response.url()).pathname === "/api/chat/model-tiers",
   );
-  await page.goto("/new");
+  await page.goto("/");
   await read;
 
   await expect(composer(page)).toBeVisible();
@@ -227,7 +227,7 @@ test("목록에는 채운 칸만 모델, effort 와 함께 보이고 고급 직�
   page,
 }) => {
   await serveTiers(page, FILLED_TIERS);
-  await page.goto("/new");
+  await page.goto("/");
 
   await expect(trigger(page)).toHaveText("Medium");
   await openList(page);
@@ -270,7 +270,7 @@ test("두 밝기에서 고른 줄은 accent 바탕이고 그 안 모델 글자�
 }) => {
   // 고른 줄은 늘 칠해져 있어 보조 글자 대신 foreground-soft 로 쓴다(docs/features/chat/warm-companion/design.md DECISION13).
   await serveTiers(page, FILLED_TIERS);
-  await page.goto("/new");
+  await page.goto("/");
   await openList(page);
   await expect(stop(page, "Medium")).toBeChecked();
   const picked = row(page, "MEDIUM");
@@ -312,7 +312,7 @@ test("MEMBER 역할이 받는 모양에서도 줄마다 모델과 effort 가 보
       reasoningEffort: null,
     },
   ]);
-  await page.goto("/new");
+  await page.goto("/");
 
   await openList(page);
   await expect(row(page, "HIGH").getByTestId("model-tier-model")).toHaveText(
@@ -327,7 +327,7 @@ test("모델과 effort 를 주지 않는 응답에는 칸 이름만 보인다", 
   page,
 }) => {
   await serveTiers(page, namesOnly(FILLED_TIERS));
-  await page.goto("/new");
+  await page.goto("/");
 
   await openList(page);
   await expect(stop(page, "High")).toBeVisible();
@@ -355,7 +355,7 @@ test("폭 360px 에서 다섯 칸의 이름이 잘리지 않고 긴 모델 이�
       reasoningEffort: "max",
     },
   ]);
-  await page.goto("/new");
+  await page.goto("/");
 
   await openList(page);
   const names = list(page).getByTestId("model-tier-name");
@@ -407,7 +407,7 @@ async function expectChosenTierCarriesOver(page: Page): Promise<void> {
     if (request.method() === "PUT" && isTierSave(new URL(request.url())))
       bodies.push(request.postDataJSON());
   });
-  await page.goto("/new");
+  await page.goto("/");
 
   // 고른 적이 없으면 그룹 기본 칸에서 시작한다.
   await expect(trigger(page)).toHaveText("Medium");
@@ -422,7 +422,7 @@ async function expectChosenTierCarriesOver(page: Page): Promise<void> {
   await expect(trigger(page)).toHaveText(target);
 
   // 고른 칸은 사용자의 기본 칸이 되어 다음 새 대화의 처음 위치다.
-  await page.goto("/new");
+  await page.goto("/");
   await expect(trigger(page)).toHaveText(target);
   await openList(page);
   await expect(stop(page, target)).toBeChecked();
@@ -523,7 +523,7 @@ test("새 대화에서 모델 단계를 먼저 고른 뒤 사진을 올려 보�
     await uploadReleased;
     await route.fulfill({ response });
   });
-  await page.goto("/new");
+  await page.goto("/");
   await waitForStartComposer(page);
 
   await openList(page);
@@ -587,7 +587,7 @@ test("새 대화에서 칸을 먼저 고른 뒤 사진 업로드가 실패하면
       json: { code: "INTERNAL_ERROR", message: "사진을 올리지 못했어요." },
     });
   });
-  await page.goto("/new");
+  await page.goto("/");
   await openList(page);
   await chooseAndWait(page, "Instant");
   await page.keyboard.press("Escape");
@@ -632,7 +632,7 @@ test("좁은 폭에서도 목록이 화면 안에 열리고 입력칸 폭이 남
 }, testInfo) => {
   await serveTiers(page, FILLED_TIERS);
   await fakeTierSaves(page);
-  await page.goto("/new");
+  await page.goto("/");
 
   await openList(page);
   // 목록은 모델 단추 바로 위에 열린다. 줄인 움직임 설정도 100ms 동안 자리로 옮겨 가므로 자리를 잡을 때까지 본다.

@@ -22,7 +22,7 @@ test("로그아웃하면 로그인 화면으로 가고 뒤로 가기와 저장�
 }, testInfo) => {
   const title = `로그아웃 전 대화 ${Date.now()}`;
   const id = await createConversation(page, title);
-  await page.goto("/new");
+  await page.goto("/");
   await page.goto(`/chat/${id}`);
 
   await openAccountMenu(page, testInfo);
@@ -48,7 +48,7 @@ test("로그아웃은 다른 브라우저의 로그인을 풀지 않는다 @both
   const other = await browser.newContext();
   try {
     await setSession(other, TEST_USER);
-    await page.goto("/new");
+    await page.goto("/");
     await openAccountMenu(page, testInfo);
     await page.getByRole("button", { name: "로그아웃" }).click();
     await expect(page).toHaveURL(/\/signin$/);
@@ -70,7 +70,7 @@ for (const failure of ["500", "끊김"] as const) {
         ? route.fulfill({ status: 500 })
         : route.abort("internetdisconnected"),
     );
-    await page.goto("/new");
+    await page.goto("/");
     await openAccountMenu(page, testInfo);
     await page.getByRole("button", { name: "로그아웃" }).click();
     await expect(
@@ -91,7 +91,7 @@ test("bfcache 에서 돌아온 문서는 세션이 있으면 그대로 두고 �
         new PageTransitionEvent("pageshow", { persisted: true }),
       ),
     );
-  await page.goto("/new");
+  await page.goto("/");
   await page.evaluate(() => {
     (window as Marked).beforeReload = true;
   });
@@ -114,7 +114,7 @@ test("bfcache 에서 돌아온 문서는 세션이 있으면 그대로 두고 �
 test("다른 출처에서 보낸 로그아웃 요청은 거절하고 로그인은 그대로다 @both", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   for (const origin of ["https://other.example", "null"]) {
     const response = await page.request.post("/signout", {
       headers: { origin },

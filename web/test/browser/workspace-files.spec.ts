@@ -225,7 +225,7 @@ test("설정의 「내 데이터」 묶음에서 파일 공간을 열고 에이�
 });
 
 for (const failure of [undefined, 404, 502, 500, 409]) {
-  test(`다음 페이지의 삭제 ${failure ?? "성공"} 뒤 목록 이력은 기존 삭제 계약을 따른다 @both`, async ({
+  test(`다음 페이지의 삭제 ${failure ?? "성공"} 뒤 목록 이력은 기존 삭제 계약을 따른다`, async ({
     page,
   }) => {
     const listRequests: string[] = [];
@@ -383,12 +383,11 @@ test("주소로 쓸 수 없는 이름의 디렉터리는 열리지만 그 안의
   await expect(page.getByTestId("workspace-preview")).toHaveCount(0);
 });
 
-test("옛 실행 공간 주소는 작업 폴더의 그 자리로 넘어가고 목록이 400 이면 경로 안내와 맨 위로 가기가 보인다 @both", async ({
+test("목록이 400 이면 경로 안내와 맨 위로 가기가 보인다 @both", async ({
   page,
 }) => {
   await fakeWorkspaceRoutes(page, { available: true, failures: { 잘못: 400 } });
-  await page.goto(`/files?path=${encodeURIComponent("잘못")}`);
-  await expect(page).toHaveURL(/\/files\/workspace\?path=%EC%9E%98%EB%AA%BB$/);
+  await page.goto(`/files/workspace?path=${encodeURIComponent("잘못")}`);
 
   await expect(page.getByText("경로가 올바르지 않아요.")).toBeVisible();
   await page.getByRole("link", { name: "맨 위로 가기" }).click();

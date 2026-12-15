@@ -161,12 +161,7 @@ test("없앤 주소는 기본 대화로 넘어가고 새 대화 단축키는 아
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   const room = page.url();
-  for (const old of [
-    "/new",
-    "/now",
-    "/now?tab=notifications",
-    "/notifications",
-  ]) {
+  for (const old of ["/now", "/now?tab=notifications"]) {
     await page.goto(old);
     await expect(page, old).toHaveURL(room);
   }

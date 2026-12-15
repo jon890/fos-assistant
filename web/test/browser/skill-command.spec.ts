@@ -347,7 +347,7 @@ test("스트림 경로 거절은 비스트림으로 다시 보내지 않고 글�
       }),
     }),
   );
-  await page.goto("/new");
+  await page.goto("/");
   const input = composer(page);
   await input.fill("/nope 해 줘");
   await input.press("Enter");
@@ -372,7 +372,7 @@ test("스트림이 HTTP 오류로 거절해도 없는 이름을 같은 문구로
       }),
     }),
   );
-  await page.goto("/new");
+  await page.goto("/");
   const input = composer(page);
   await input.fill("/nope");
   await input.press("Enter");
@@ -394,7 +394,7 @@ test("/ 목록 줄마다 이름 아래 스킬 설명이 한 줄로 보이고, �
     ],
     skillsToolsetEnabled: true,
   });
-  await page.goto("/new");
+  await page.goto("/");
   const input = composer(page);
   await input.fill("/");
   const list = skillList(page);
@@ -426,7 +426,7 @@ test("스킬 목록이 빈 에이전트에서 / 를 치면 스킬이 없다고 �
   page,
 }) => {
   await routeSkills(page, { skills: [], skillsToolsetEnabled: true });
-  await page.goto("/new");
+  await page.goto("/");
   const input = composer(page);
   await input.fill("/");
   await expect(skillList(page)).toHaveText("이 에이전트에는 스킬이 없어요");
@@ -448,7 +448,7 @@ test("skills 도구가 꺼진 에이전트에서 / 를 치면 켜진 플러그�
     skills: [{ name: "demo-note-review", enabled: true, source: "CONNECTOR" }],
     skillsToolsetEnabled: false,
   });
-  await page.goto("/new");
+  await page.goto("/");
   await composer(page).fill("/");
   await expect(skillList(page)).toHaveText("이 에이전트에는 스킬이 없어요");
 });

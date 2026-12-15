@@ -30,7 +30,7 @@ async function sendText(page: Page, text: string) {
 test("새 답이 와도 지난 카드는 열려 있고 답하면 인용 상자가 붙은 답장으로 가며 새로 고쳐도 답함이다 @both", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   await askWith(page, ASK_QUICK_PROBE);
   await sendText(page, "그냥 다른 이야기");
   await expect(page.getByTestId("assistant-message")).toHaveCount(2);
@@ -64,7 +64,7 @@ test("답이 도는 동안 지난 카드에 답하면 인용 상자가 붙은 �
   page,
   hermes,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   await askWith(page, ASK_QUICK_PROBE);
   await hermes.holdNextRun();
   await sendText(page, "다른 일도 맡길게");
@@ -101,7 +101,7 @@ test("답이 도는 동안 지난 카드에 답하면 인용 상자가 붙은 �
 test("답이 저장된 지 하루가 지난 카드는 흐려지고 닫힌 까닭을 보인다", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   await askWith(page, ASK_QUICK_PROBE);
   const conversationId = conversationIdOf(page.url());
   const dayAgo = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
@@ -178,7 +178,7 @@ test("한 답에 카드가 둘이면 둘 다 눌러지고, 화면을 연 채 기
 }) => {
   // 기한이 지나는 순간은 가상 시계로 앞당긴다. 두 카드가 열린 것을 본 뒤에 시계를 움직인다.
   await page.clock.install();
-  await page.goto("/new");
+  await page.goto("/");
   await askWith(page, ASK_QUICK_PROBE);
   // 기한까지 1분 남은 답으로 만든다. 열린 두 카드를 확인하는 동안 기한이 지나지 않을 만큼 넉넉하다.
   await rewriteFirstAnswer(
@@ -206,7 +206,7 @@ test("답이 도는 동안 지난 카드 둘과 입력창 글을 보내면 말�
   page,
   hermes,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   await askWith(page, ASK_QUICK_PROBE);
   await rewriteFirstAnswer(page);
   await hermes.holdNextRun();

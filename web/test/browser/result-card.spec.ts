@@ -16,7 +16,7 @@ import { expect, test } from "./fixtures.ts";
 /** 가짜 Hermes 에 글을 보내고 답이 끝나 복사 단추가 보일 때까지 기다린 뒤 결과 카드를 돌려준다. */
 async function ask(page: Page, probe: string): Promise<Locator> {
   await page.setViewportSize({ width: 360, height: 780 });
-  await page.goto("/new");
+  await page.goto("/");
   await page.getByRole("textbox", { name: "메시지" }).fill(probe);
   await page.getByRole("button", { name: "보내기", exact: true }).click();
   const answer = page.getByTestId("assistant-message").last();
@@ -110,7 +110,7 @@ test("아침 브리핑 모양의 답은 이모지와 한 문장의 줄 목록 �
 test("아침 브리핑 줄의 긴 주소는 잘리지 않고 항목 이름이 그 주소로 가는 링크로 보인다 @both", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   await page.getByRole("textbox", { name: "메시지" }).fill(RESULT_LINK_PROBE);
   await page.getByRole("button", { name: "보내기", exact: true }).click();
   const answer = page.getByTestId("assistant-message").last();

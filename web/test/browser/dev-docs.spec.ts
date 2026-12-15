@@ -25,7 +25,7 @@ function article(page: Page) {
 test("이름 메뉴의 설정에서 「개발 문서」 로 로드맵과 커밋이 보이고 고치는 단추가 없다", async ({
   page,
 }, testInfo) => {
-  await page.goto("/new");
+  await page.goto("/");
   await openAccountMenu(page, testInfo);
   await expect(page).toHaveURL(/\/settings$/);
   await page

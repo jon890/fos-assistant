@@ -627,7 +627,7 @@ test.describe("MEMBER 역할 사용자의 작업 과정", () => {
       route.fulfill({ json: terminalTreeFixture() }),
     );
     // 대화에서 보내야 도구 사건이 실린 실행이 생긴다.
-    await page.goto("/new");
+    await page.goto("/");
     await page
       .getByRole("textbox", { name: "메시지" })
       .fill("사용량 가림 검사");

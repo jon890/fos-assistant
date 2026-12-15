@@ -43,7 +43,7 @@ test("mobile에서 메시지가 많아도 입력창이 아래 탭 바 바로 위
 test("내 말과 비서 답을 서로 다른 폭으로 배치하고 입력창을 알약 하나로 보인다 @both", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   const composer = page.getByRole("textbox", { name: "메시지" });
   const send = page.getByRole("button", { name: "보내기" });
   await expect(send).toBeDisabled();
@@ -135,7 +135,7 @@ test("내 말과 비서 답을 서로 다른 폭으로 배치하고 입력창을
 test("에이전트 답의 표를 그리고 HTML은 실행하지 않는다 @both", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   const composer = page.getByRole("textbox", { name: "메시지" });
   await composer.fill("마크다운 보안 검사");
   await page.getByRole("button", { name: "보내기" }).click();
@@ -156,7 +156,7 @@ test("에이전트 답의 표를 그리고 HTML은 실행하지 않는다 @both"
 test("에이전트 답의 제목과 줄바꿈, 출처 절, Mermaid 그림을 읽기 쉽게 그린다 @both", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   await page.getByRole("textbox", { name: "메시지" }).fill("답 모양 검사");
   await page.getByRole("button", { name: "보내기" }).click();
 
@@ -197,7 +197,7 @@ test("에이전트 답의 Mermaid 블록에 든 HTML 라벨과 click 지시와 �
         ).__mermaidClicked = true;
       };
   });
-  await page.goto("/new");
+  await page.goto("/");
   await page.getByRole("textbox", { name: "메시지" }).fill("그림 보안 검사");
   await page.getByRole("button", { name: "보내기" }).click();
 
@@ -230,7 +230,7 @@ test("에이전트 답의 Mermaid 블록에 든 HTML 라벨과 click 지시와 �
 });
 
 test("구분 줄 없는 에이전트 답을 표로 그린다 @both", async ({ page }) => {
-  await page.goto("/new");
+  await page.goto("/");
   await page
     .getByRole("textbox", { name: "메시지" })
     .fill("구분 줄 없는 표 검사");
@@ -265,7 +265,7 @@ test("구분 줄 없는 에이전트 답을 표로 그린다 @both", async ({ pa
 test("에이전트 답의 표는 칸 글을 본문 폭 안에서 줄바꿈하고 열이 많을 때만 가로로 민다 @both", async ({
   page,
 }, testInfo) => {
-  await page.goto("/new");
+  await page.goto("/");
   await page.getByRole("textbox", { name: "메시지" }).fill("긴 칸 표 검사");
   await page.getByRole("button", { name: "보내기" }).click();
 
@@ -358,7 +358,7 @@ test("에이전트 답의 표는 칸 글을 본문 폭 안에서 줄바꿈하고
 });
 
 test("코드 블록의 역할별 색을 밝음과 어두움에서 구분한다", async ({ page }) => {
-  await page.goto("/new");
+  await page.goto("/");
   const composer = page.getByRole("textbox", { name: "메시지" });
   await composer.fill("코드 블록 검사");
   await page.getByRole("button", { name: "보내기" }).click();
@@ -421,7 +421,7 @@ test("코드 블록의 역할별 색을 밝음과 어두움에서 구분한다",
 test("위로 올려 읽는 동안 다음 답이 와도 읽던 자리를 지킨다 @both", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   const composer = page.getByRole("textbox", { name: "메시지" });
   await composer.fill("긴 답 스트림 검사");
   await page.getByRole("button", { name: "보내기" }).click();

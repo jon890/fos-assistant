@@ -16,7 +16,7 @@ function pngFile(name: string) {
 
 /** 새 대화를 열고 입력창을 쓸 수 있는 상태로 만든다. */
 async function openNewConversation(page: Page): Promise<void> {
-  await page.goto("/new");
+  await page.goto("/");
 }
 
 /** 사진이 실제로 읽혔는지 본다. `toBeVisible` 만으로는 깨진 이미지도 통과한다. */
