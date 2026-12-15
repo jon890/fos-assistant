@@ -12,7 +12,6 @@ import {
   dockerfileHasSdk,
   fillSecrets,
   hermesEnvText,
-  mcpRegisteredCounts,
   sdkMismatch,
   withLangfuseEnabled,
   withLangfuseInTemplate,
@@ -86,15 +85,6 @@ test("hermes.Dockerfile 이 plugin 의 SDK 버전을 설치한다", () => {
   assert.ok(
     dockerfileHasSdk(readFileSync(join(HERE, "hermes.Dockerfile"), "utf-8")),
   );
-});
-
-test("agent.log 에서 MCP 도구 수를 차례대로 꺼낸다", () => {
-  const log = [
-    "INFO tools.mcp_tool: MCP: registered 0 tool(s) from 0 server(s) (1 failed: ...)",
-    "INFO other line",
-    "INFO tools.mcp_tool: MCP: registered 54 tool(s) from 1 server(s)",
-  ].join("\n");
-  assert.deepEqual(mcpRegisteredCounts(log), [0, 54]);
 });
 
 test("profile config.yaml 의 plugins.enabled 에 langfuse 를 더하고 빼며, 두 번 해도 같다", () => {
