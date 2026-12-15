@@ -100,19 +100,20 @@ function LoginCaptchaPicture({
 }) {
   const refresh = captcha.refresh;
   return (
-    <div className="flex items-center gap-2">
+    <div className="space-y-2">
+      {/* 그림과 그 안의 물음이 한 번에 보이게 카드 폭에 맞춰 원래 비율로 그린다. 안쪽 스크롤을 두지 않는다 */}
       {/* eslint-disable-next-line @next/next/no-img-element -- 서버가 잘라 보낸 data URL 그림이라 이미지 최적화를 거치지 않는다 */}
       <img
         data-testid="login-card-captcha"
         src={captcha.image}
-        alt="화면의 그림 글자"
-        className="h-14 max-w-full min-w-0 flex-1 rounded-lg border border-border bg-white object-contain"
+        alt="화면의 보안문자 그림"
+        className="block h-auto max-h-[60vh] w-full rounded-lg border border-border bg-white object-contain"
       />
       {refresh ? (
         <Button
           type="button"
           variant="outline"
-          className="h-14 shrink-0 rounded-lg px-3"
+          className="h-10 rounded-lg px-3"
           disabled={busy}
           onClick={() => onRefresh(refresh)}
         >

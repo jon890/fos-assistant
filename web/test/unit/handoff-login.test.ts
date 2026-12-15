@@ -524,7 +524,7 @@ test("보안 질문, 그림 글자, 2단계 인증의 안내는 단계와 칸으
   );
   assert.equal(
     loginCardText({ ...STATE, step: "CAPTCHA", fields: ["captcha"] }),
-    "그림의 글자를 넣어 주세요.",
+    "그림을 보고 답을 넣어 주세요.",
   );
   assert.equal(
     loginCardText({ ...STATE, step: "CODE", fields: ["code"] }),

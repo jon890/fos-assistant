@@ -165,7 +165,7 @@ test.describe("좁은 화면", () => {
       fields: ["captcha"],
       captcha: { image: CAPTCHA_PNG, refresh: "0123456789abcdef" },
     });
-    const sheet = await openSheet(page, login, "그림의 글자");
+    const sheet = await openSheet(page, login, "그림을 보고 넣을 답");
     await expect(sheet.getByTestId("login-card-captcha")).toBeVisible();
     await expect(
       sheet.getByRole("button", { name: "다른 그림" }),

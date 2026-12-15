@@ -389,7 +389,12 @@ function bandText(
     };
   if (step === "CODE") return { title: `${name} 인증번호`, sub };
   if (step === "QUESTION") return { title: `${name} 보안 질문`, sub };
-  if (step === "CAPTCHA") return { title: `${name} 그림 글자 확인`, sub };
+  // 그림 보안문자는 판단이 옮긴 화면의 물음(그림의 글자, 그림에 대한 질문)을 작은 줄로 쓴다
+  if (step === "CAPTCHA")
+    return {
+      title: `${name} 그림 확인`,
+      sub: state?.siteMessage?.replace(/\.$/, "") ?? sub,
+    };
   if (step === "CONSENT" || step === "ACCOUNT")
     return { title: `${name} 로그인`, sub };
   if (step === "NOT_LOGIN")
@@ -404,7 +409,7 @@ function bandText(
 function formText(state: LoginCardState | null, reenter: boolean): FormText {
   if (!state) return null;
   // 저장하지 않은 값의 「다시 해 보기」 는 칸을 다시 보이고 사이트 거부 문구를 칸 위에 그대로 둔다(스펙 DECISION117)
-  if (state.siteMessage && state.fields.length > 0)
+  if (state.siteMessage && state.fields.length > 0 && state.step !== "CAPTCHA")
     return {
       text: rejectedText(state.siteName, state.siteMessage),
       tone: "error",

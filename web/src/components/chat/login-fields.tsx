@@ -10,7 +10,7 @@ export const FIELD_LABEL: Record<LoginField, string> = {
   password: "비밀번호",
   code: "인증번호",
   answer: "답",
-  captcha: "그림의 글자",
+  captcha: "그림을 보고 넣을 답",
 };
 
 const FIELD_INPUT: Record<

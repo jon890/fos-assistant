@@ -1255,14 +1255,41 @@ test("보안 질문은 질문 글과 가린 답 칸을, 그림 글자는 그림�
 
   const picture = card.getByTestId("login-card-captcha");
   await expect(picture).toHaveAttribute("src", CAPTCHA_PNG);
-  await expect(card).toContainText("그림의 글자를 넣어 주세요");
+  await expect(card).toContainText("그림을 보고 답을 넣어 주세요");
   await card.getByRole("button", { name: "다른 그림" }).click();
   await expect.poll(() => actions).toEqual([{ action: "cccccccccccccccc" }]);
-  await enterLogin(page, card, [["그림의 글자", "XK3P9"]], "확인");
+  await enterLogin(page, card, [["그림을 보고 넣을 답", "XK3P9"]], "확인");
 
   await expect
     .poll(() => posts)
     .toEqual([{ answer: "김선생" }, { captcha: "XK3P9" }]);
+});
+
+test("그림 보안문자 카드는 판단이 옮긴 화면의 물음을 머리 줄에 보이고 거절 문구로 보이지 않으며 그림을 카드 폭으로 그린다", async ({
+  page,
+}) => {
+  const asked = "가장 비싼 물건의 개당 가격을 넣어 주세요";
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...STATE,
+      step: "CAPTCHA",
+      fields: ["captcha"],
+      captcha: { image: CAPTCHA_PNG, refresh: null },
+      siteMessage: asked,
+    },
+    [],
+  );
+
+  await expect(card).toContainText(asked);
+  await expect(card).not.toContainText("로그인을 받지 않았어요");
+  const picture = card.getByTestId("login-card-captcha");
+  await expect(picture).toBeVisible();
+  const box = await picture.boundingBox();
+  const cardBox = await card.boundingBox();
+  // 그림은 카드 폭의 대부분을 쓴다. 옛 카드는 높이 56px 띠에 줄여 그려 물음이 잘렸다
+  expect(box!.width).toBeGreaterThan(cardBox!.width * 0.6);
+  await expect(card.getByLabel("그림을 보고 넣을 답")).toBeVisible();
 });
 
 test("시간이 지난 카드의 「다시 요청」 은 서버에 한 번 보내고 돌아온 새 승인 화면의 남은 시간을 보인다", async ({
