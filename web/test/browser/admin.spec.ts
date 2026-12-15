@@ -118,7 +118,7 @@ test("관리자 에이전트 목록에서 등록한 에이전트가 보인다", 
   ).toHaveCount(0);
 });
 
-test("관리자 목록은 다른 사람의 비공개 에이전트와 꺼진 에이전트를 표시한다", async ({
+test("관리자 목록은 다른 사람의 비공개 에이전트와 꺼진 에이전트를 표시한다 @both", async ({
   context,
   page,
 }, testInfo) => {
@@ -163,7 +163,7 @@ test("MEMBER는 관리 목록과 옛 관리 주소를 쓰지 못한다", async (
   ).toHaveCount(0);
 });
 
-test("그룹 공개로 바꾸기 전에 확인하고 취소와 확인을 반영한다", async ({
+test("그룹 공개로 바꾸기 전에 확인하고 취소와 확인을 반영한다 @both", async ({
   page,
 }) => {
   const reset = await page.request.patch("/api/admin/agents/browser", {
@@ -220,7 +220,7 @@ async function openVisibilityConfirm(page: Page) {
   return dialog;
 }
 
-test("공개 확인 창에서 Esc 를 누르면 창이 닫히고 공개 범위가 그대로다", async ({
+test("공개 확인 창에서 Esc 를 누르면 창이 닫히고 공개 범위가 그대로다 @both", async ({
   page,
 }) => {
   const dialog = await openVisibilityConfirm(page);
@@ -233,7 +233,9 @@ test("공개 확인 창에서 Esc 를 누르면 창이 닫히고 공개 범위�
   ).toBeVisible();
 });
 
-test("공개 요청이 실패하면 창이 남고 실패 까닭이 보인다", async ({ page }) => {
+test("공개 요청이 실패하면 창이 남고 실패 까닭이 보인다 @both", async ({
+  page,
+}) => {
   // 실패 응답에도 본문을 준다. 화면은 실패 응답의 본문에서 오류 코드와 문구를 읽는다.
   await page.route("**/api/agents/browser/visibility", (route) =>
     route.request().method() === "PATCH"
@@ -264,7 +266,7 @@ test("공개 요청이 실패하면 창이 남고 실패 까닭이 보인다", a
   ).toBeVisible();
 });
 
-test("공개 요청이 도는 동안 Esc 로 닫히지 않고 끝나면 창이 닫힌다", async ({
+test("공개 요청이 도는 동안 Esc 로 닫히지 않고 끝나면 창이 닫힌다 @both", async ({
   page,
 }) => {
   let release: () => void = () => {};
@@ -291,13 +293,23 @@ test("공개 요청이 도는 동안 Esc 로 닫히지 않고 끝나면 창이 �
   await expect(dialog).toBeVisible();
 
   release();
-  await expect(dialog).toBeHidden();
-  await expect(
-    accessSection(page).getByText("그룹 공개", { exact: true }),
-  ).toBeVisible();
+  try {
+    await expect(dialog).toBeHidden();
+    await expect(
+      accessSection(page).getByText("그룹 공개", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    // 공용 브라우저 비서를 그룹 공개로 남기면 뒤 파일(identity, chat-attachment)이 바뀐 상태를 본다.
+    const restored = await page.request.patch("/api/admin/agents/browser", {
+      data: { enabled: true, visibility: "PRIVATE" },
+    });
+    expect(restored.ok()).toBeTruthy();
+  }
 });
 
-test("에이전트 목록이 가로로 넘치지 않는다", async ({ page }, testInfo) => {
+test("에이전트 목록이 가로로 넘치지 않는다 @both", async ({
+  page,
+}, testInfo) => {
   await page.goto("/agents");
 
   const width = testInfo.project.name === "mobile" ? 390 : 1280;
@@ -371,7 +383,7 @@ test("상세 관리 절에서 사용 여부를 바꾼다", async ({ page }) => {
   }
 });
 
-test("다른 사람의 비공개 에이전트도 관리하고 수정 뒤 주인을 보존한다", async ({
+test("다른 사람의 비공개 에이전트도 관리하고 수정 뒤 주인을 보존한다 @both", async ({
   context,
   page,
 }, testInfo) => {

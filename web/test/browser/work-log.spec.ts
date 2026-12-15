@@ -47,7 +47,7 @@ const agents = [
   { id: 4, name: "메일 비서" },
 ];
 
-test("설정의 작업 기록에서 내역을 이어 보고 에이전트와 종류를 함께 고른다", async ({
+test("설정의 작업 기록에서 내역을 이어 보고 에이전트와 종류를 함께 고른다 @both", async ({
   page,
 }) => {
   let rawRequests = 0;

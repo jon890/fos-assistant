@@ -81,7 +81,7 @@ async function readVariables(
   }, names);
 }
 
-test("두 밝기 모드에서 새 색 토큰이 모두 값을 갖고 옛 이름은 남지 않는다", async ({
+test("두 밝기 모드에서 새 색 토큰이 모두 값을 갖고 옛 이름은 남지 않는다 @both", async ({
   page,
 }) => {
   await page.goto("/");
@@ -268,7 +268,7 @@ async function readPageColors(page: Page, theme: Theme) {
   }, theme === "dark");
 }
 
-test("다섯 화면의 바탕과 주 단추가 그 밝기의 토큰 값이다", async ({
+test("다섯 화면의 바탕과 주 단추가 그 밝기의 토큰 값이다 @both", async ({
   page,
 }, testInfo) => {
   // 값을 박지 않고 토큰과 비교한다. 밝기를 바꾸면 화면과 토큰이 함께 바뀌어야 한다(docs/features/chat/warm-companion/spec.md REQ1).
@@ -349,7 +349,7 @@ test("다섯 화면의 바탕과 주 단추가 그 밝기의 토큰 값이다", 
   }
 });
 
-test("밝음에서 탭 바와 옆 막대의 글자가 그 바탕과 대비 4.5 이상이다", async ({
+test("밝음에서 탭 바와 옆 막대의 글자가 그 바탕과 대비 4.5 이상이다 @both", async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem("theme", "light"));
@@ -590,7 +590,7 @@ function expectBorderToken(
   }
 }
 
-test("두 밝기 모드에서 탭 바와 옆 막대, 작업 과정 패널의 테두리는 border 색이다", async ({
+test("두 밝기 모드에서 탭 바와 옆 막대, 작업 과정 패널의 테두리는 border 색이다 @both", async ({
   page,
 }, testInfo) => {
   await page.goto("/");
@@ -643,7 +643,7 @@ async function readSemanticColors(element: Locator, name: string) {
   }, name);
 }
 
-test("실행 기록의 성공 배지는 글자가 success 색이고 바탕이 success-soft 다", async ({
+test("실행 기록의 성공 배지는 글자가 success 색이고 바탕이 success-soft 다 @both", async ({
   page,
 }, testInfo) => {
   await page.addInitScript(() => localStorage.setItem("theme", "light"));

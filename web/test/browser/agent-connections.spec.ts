@@ -105,7 +105,7 @@ test.afterEach(async ({ context, page }, testInfo) => {
   await disconnectDemoConnector(owner.email);
 });
 
-test("비공개 에이전트에 연결을 붙이면 위험을 알리고 붙이는 중이 되며 떼면 붙지 않음이 된다", async ({
+test("비공개 에이전트에 연결을 붙이면 위험을 알리고 붙이는 중이 되며 떼면 붙지 않음이 된다 @both", async ({
   page,
 }) => {
   const code = await createAgent(page);
@@ -178,7 +178,7 @@ test("비공개 에이전트에 연결을 붙이면 위험을 알리고 붙이�
   ).toBe(true);
 });
 
-test("그룹 공개 에이전트에는 붙이기 단추 대신 까닭이 보인다", async ({
+test("그룹 공개 에이전트에는 붙이기 단추 대신 까닭이 보인다 @both", async ({
   page,
 }) => {
   const code = await createAgent(page, "GROUP");
