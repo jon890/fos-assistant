@@ -711,6 +711,29 @@ test("무거운 job 은 자기 판정 값으로만 돌고, 이름마다 판정 j
     );
 });
 
+test("MySQL 갈래도 상속한 금융 왕복 테스트에 필요한 Python과 금융 플러그인을 준비한다", () => {
+  const body = workflowJobs().get("backend-tests")!;
+  const steps = body.split(/^ {6}- /m);
+  const modules = [...body.matchAll(/- suite: mysql\n +module: (\S+)/g)];
+  assert.ok(modules.length > 0);
+  for (const command of [
+    "setup-python@",
+    "pip install",
+    "bun install --cwd connectors/tossinvest",
+  ]) {
+    const step =
+      steps.find((part) => part.includes(command)) ?? assert.fail(command);
+    const condition = /^ {8}if: (.+)$/m.exec(step)?.[1] ?? "true";
+    const runs = new Function("matrix", `return ${condition}`);
+    for (const [, module] of modules)
+      assert.equal(
+        runs({ suite: "mysql", module }),
+        true,
+        `${module} ${command}`,
+      );
+  }
+});
+
 test("필수 검사 이름 hermes 는 나눈 두 job 이 모두 있어야 하고 Python 테스트 job 은 커넥터 entry 를 직접 만든다", () => {
   const jobs = workflowJobs();
   assert.equal(jobs.has("hermes-tests"), false);
