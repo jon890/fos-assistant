@@ -50,7 +50,7 @@ PR 나눔은 스펙의 DECISION16 그대로 둘이다. PR1 은 블로그 플러�
 - 새 항목이면 `PROPOSED` 다. `memory_id` 를 주면 지금의 고치기 제안(`UPDATE_PROPOSED`)이 되어 받아들이기 전까지 기존 항목은 그대로다(REQ10).
 - 같은 제목과 본문의 제안이 이미 있으면 「같은 제안이 이미 있다」 다. 지금은 바로 저장 조건이면 그 제안을 받아들이지만 `propose_only` 가 참이면 받아들이지 않는다. `direct` 가 거짓이므로 따로 고칠 곳이 없다.
 - 거짓이거나 주지 않으면 지금과 같다. 모델이 이 인자로 바로 저장을 **올릴** 길은 없다. 낮추기만 한다. [ADR-20261204 / memory-direct-save](../../../adr/archive/ADR-20261204-memory-direct-save.md) 의 바로 저장 조건과 어긋나지 않는다. 그 ADR 이 막은 것은 바로 저장을 올리는 인자다.
-- 인자 경로 전체가 받는다. `McpMemoryRemember.definition()` 의 `inputSchema.properties`(`additionalProperties: false` 라 빠지면 모델이 못 쓴다), `McpDtos.MemoryRememberArguments.FIELDS`(빠지면 모르는 인자 `-32602`), `McpController.remember`, `McpToolService.remember`, `McpMemoryRemember.remember` 다. boolean 이 아닌 값은 지금 `sensitive`, `archivable` 과 같은 모양 검사를 탄다.
+- 인자 경로 전체가 받는다. `McpMemoryRemember.definition()` 의 `inputSchema.properties`(`additionalProperties: false` 라 빠지면 모델이 못 쓴다), `McpDtos.MemoryRememberArguments.FIELDS`(빠지면 모르는 인자 오류), `McpController.remember`, `McpToolService.remember`, `McpMemoryRemember.remember` 다. boolean 이 아닌 값은 지금 `sensitive`, `archivable` 과 같은 모양 검사를 탄다.
 - 「바로 저장할지를 모델의 인자가 정하지 않는다」 는 `McpMemoryRemember.remember` 와 `McpController` 의 Javadoc 을 「올리는 인자는 없고 `propose_only` 는 낮추기만 한다」 로 고친다.
 - 도구 설명(`MEMORY_REMEMBER_DESCRIPTION`)에 한 문장을 더한다. 「사용자가 확인한 뒤에 저장할 내용이거나 스킬이 제안으로 남기라고 하면 propose_only 를 true 로 준다」. 도구 정의는 `tools/list` 로 나가므로 Hermes 쪽(`fos-ctx`)은 바꾸지 않는다. `fos-ctx` 는 서명만 붙이고 인자 모양을 보지 않는다.
 - 로그 줄(`memory remember userId=... direct=...`)에 `proposeOnly` 를 더한다. 인자 원문은 지금처럼 남기지 않는다.
@@ -138,7 +138,7 @@ Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을
 
 ## 실패와 일관성
 
-**배포 순서.** PR1 의 스킬이 `propose_only` 를 부르므로 PR1 은 PR2 가 머지되고 배포된 뒤에 머지한다. 거꾸로면 지금 `McpController` 가 모르는 인자를 `-32602` 로 거절해 문체 기억이 남지 않는다. 두 PR 의 구현은 따로 시작한다(스펙 DECISION16). 공개 글 목록 도구는 PR2 와 상관없이 동작한다.
+**배포 순서.** PR1 의 스킬이 `propose_only` 를 부르므로 PR1 은 PR2 가 머지되고 배포된 뒤에 머지한다. 거꾸로면 지금 `McpController` 가 모르는 인자를 인자 오류로 거절해 문체 기억이 남지 않는다. 두 PR 의 구현은 따로 시작한다(스펙 DECISION16). 공개 글 목록 도구는 PR2 와 상관없이 동작한다.
 
 - PR2 의 응답 칸 추가는 옛 웹과 새 웹이 모두 읽는다(웹이 `answerExecutionId ?? executionId`). 서버와 웹의 배포 순서에 기대지 않는다.
 - 받은 실행 적기는 조건부 UPDATE 하나(비어 있거나, 새 값이 루트 turn 이고 적힌 값이 위임 실행이거나 답 없이 끝난 루트 turn 일 때만)라 두 turn 이 같은 결과를 동시에 물어도 먼저 적은 루트 turn 하나만 남는다. 붙을 답의 판정은 읽기만 한다. 결과 전달이 다시 시도되는 동안 목록을 읽으면 앞 시도의 답이나 「답 없음」 이 나올 수 있고, 다음 답이 끝날 때 다시 읽으면 맞춰진다.
@@ -156,7 +156,7 @@ Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을
 | REQ3, REQ5, REQ6, REQ7 | 스킬 지침이다. 배포 뒤 확인에 「목록에 없는 비공개 글 주소를 주면 「내 브라우저」 로 열지 않고 붙여 넣기를 요청한다」 , 「목록을 받은 뒤 비공개로 바꾼 글은 웹 읽기가 실패해 붙여 넣기를 요청한다」, 「웹 읽기가 없는 에이전트에서 목록을 받은 직후 글을 비공개로 바꾸면 「내 브라우저」 로 열어도 전체공개를 확인하지 못해 본문을 쓰지 않고 붙여 넣기를 요청한다」 를 넣는다. 기능 묶음 문항을 두지 않고(스펙 DECISION15) 배포 뒤 사람 계정으로 한 번 왕복시켜 본다. 묶음으로 못 보는 까닭은 평가 전용 사용자에게 블로그 연결이 없기 때문이다 |
 | REQ4 | PR2 의 Control Plane 통합 검사로 `propose_only` 와 맡긴 일의 카드 자리를 보고, 두 PR 이 모두 배포된 뒤 사람 계정으로 붙여 넣은 글과 비서가 맡긴 공개 글 두 경우를 확인한다 |
 | REQ9 | Control Plane 통합 검사: 기다려 받은 자식, 상한을 넘겨 다음 turn 으로 전한 자식, 나중 turn 이 `agent_status` 로 받은 자식, 자식이 `agent_status` 로 받은 손자, 비서의 나중 turn 이 직접 물어 받은 손자, `/` 맡김의 기록이 각각 받은 turn 의 번호를 받는다. 부모 위임 실행과 비서 turn 이 동시에 돌 때 비서 turn 이 손자를 물으면 비서 turn 번호를 받는다. 자동 전달이 실패한 뒤 비서가 `agent_status` 로 받아 답하면 그 답의 번호를 받고, 그 뒤 다시 전달이 진행 중이어도 그대로다. 전문 에이전트가 다른 가지의 결과를 먼저 받고 전하지 못한 뒤 비서가 받아 답하면 비서 답 번호를 받는다. 첫 비서 turn 이 결과를 받고 답을 저장하기 전에 실패한 뒤 다음 비서 turn 이 받아 답하면 다음 turn 번호를 받고, 다시 받은 turn 이 없으면 응답에서 빠진다. 전달 전과, 실패한 뒤 아무도 받지 않은 기록은 응답에서 빠지고, 다시 전달하면 새 시도 번호다. 같은 결과를 두 turn 이 동시에 물어도 받은 실행이 하나만 적힌다. 사람이 보낸 turn 과 Hermes 하위 에이전트 기록은 지금 번호 그대로다. 남의 대화는 지금처럼 404 다. 웹 단위 검사가 `answerExecutionId` 로 답을 고르고 칸이 없으면 `executionId` 를 쓰는지 본다. 브라우저 검사가 결과 전달 답 아래 카드의 받아들이기, 거절, 되돌리기를 본다. 가짜 Hermes 응답은 실제 모양을 쓴다(rule-64) |
-| REQ10 | `McpMemoryToolTest` 에서 바로 저장 조건이 맞는 turn 의 `propose_only` 호출이 제안이 되는지, `memory_id` 와 함께면 기존 본문이 그대로인지, 같은 제안을 받아들이지 않는지, boolean 이 아니면 `-32602` 인지 본다. 인수 조건의 「바로 저장할 수 있는 기억」 은 바로 저장 조건 1 을 만족하는 부모 없는 `/` 맡김으로 확인한다. `agent_delegate` 로 맡긴 자식은 원래 제안만 남아 이 선택을 검증하지 못한다 |
+| REQ10 | `McpMemoryToolTest` 에서 바로 저장 조건이 맞는 turn 의 `propose_only` 호출이 제안이 되는지, `memory_id` 와 함께면 기존 본문이 그대로인지, 같은 제안을 받아들이지 않는지, boolean 이 아니면 인자 오류인지 본다. 인수 조건의 "바로 저장할 수 있는 기억" 은 바로 저장 조건 1 을 만족하는 부모 없는 `/` 맡김으로 확인한다. `agent_delegate` 로 맡긴 자식은 원래 제안만 남아 이 선택을 검증하지 못한다 |
 | REQ8 | 운영 저장소의 확인 절차다 |
 
 ## 다른 기능의 규칙 변경
@@ -189,5 +189,5 @@ Hermes 안의 하위 에이전트(`delegate_task`)는 부모의 origin 실행을
 | DECISION1 | 맡긴 일의 기록이 붙는 비서 답(스펙 DECISION22 가 맡긴 것) | 그 맡긴 일의 결과를 받은 turn 의 답이다. 기다려 받았으면 맡긴 답, 다음 turn 으로 전했으면 마지막 전달 시도의 답, 나중 turn 이 물어 받았으면 그 turn 의 답이다. 자식이 다시 맡긴 기록은 대화에 결과가 올라간 조상의 답이다 | 작성자 | 결과를 받은 답이 「제안을 받아들여 달라」 고 말하는 자리다. 기다려 받은 흔한 경우는 할 일 제안의 자리(루트 답)와 같다. 다음 turn 으로 전한 경우에 맡긴 답에 붙이면 결과보다 먼저 끝난 답에 카드가 생기고 `/` 맡김은 붙을 답이 없으며, 「이어진 답이 없으면 기억 화면에만」 이라는 스펙 조건을 만족할 수 없다 |
 | DECISION2 | 붙을 답을 정하는 자리 | `chat` 의 `DelegationLines` 와 `ResultDeliveryRecorder`. 응답 칸 `answerExecutionId` 를 더하고 `executionId` 는 그대로 둔다. 도구로 받은 쪽은 `agent_execution.result_received_by_execution_id` 에 적는다 | 작성자 | 결과 전달 묶음이 `chat` 에 있고 층 순서가 `chat` → `memory` 다. 기존 칸의 뜻을 바꾸지 않아 옛 웹이 깨지지 않는다. 같은 대화의 누구나 결과를 물을 수 있어 시각으로는 받은 쪽을 정하지 못하고(독립 검증 지적), 새 테이블 대신 기존 실행 줄의 컬럼 하나로 남긴다 |
 | DECISION3 | 「제안만」 의 이름과 모양 | `memory_remember` 의 선택 boolean `propose_only` | 작성자 | 지금 boolean 인자 `sensitive`, `archivable` 과 같은 모양이다. 새 도구를 만들면 서명 목록, 안쪽 도구 목록, 지침을 모두 늘려야 한다 |
-| DECISION4 | 두 PR 의 머지 순서 | PR2 가 먼저 머지되고 배포된 뒤 PR1 을 머지한다 | 작성자 | 모르는 인자는 `-32602` 다. 스펙 범위 표의 「문체 기억 제안은 공통 기억 도구가 지원한 뒤 제공한다」 를 머지 순서로 지킨다 |
+| DECISION4 | 두 PR 의 머지 순서 | PR2 가 먼저 머지되고 배포된 뒤 PR1 을 머지한다 | 작성자 | 모르는 인자는 인자 오류다. 스펙 범위 표의 "문체 기억 제안은 공통 기억 도구가 지원한 뒤 제공한다" 를 머지 순서로 지킨다 |
 | DECISION5 | RSS 읽기에 새 의존성 | 두지 않는 것이 기본이다. 꼭 필요하면 plan 에서 까닭을 적는다 | 작성자 | 읽는 칸이 다섯이고 플러그인 묶음이 작을수록 설치와 검사가 가볍다 |

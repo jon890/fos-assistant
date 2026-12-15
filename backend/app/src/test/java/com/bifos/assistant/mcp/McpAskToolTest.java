@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -214,7 +215,7 @@ class McpAskToolTest {
         assertThat(refused.path("message").asString()).contains("questions[0].why", "questions[0].options[].recommended", "questions[0].reason");
         assertThat(refused.path("next").asString()).as("권장 칸을 비워 거절받은 에이전트가 권장을 결정으로 읽고 포기하지 않게 한다")
             .contains("적힌 칸을 고쳐 ask_user 를 다시 부른다", "권장은 사람이 고르기 전에 미리 골라 보이는 제안일 뿐 결정이 아니므로");
-        assertThat(json.readTree(unknownKey.body()).path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(json.readTree(unknownKey.body()))).isTrue();
         assertThat(askedAt(line.executionId())).isNull();
     }
 

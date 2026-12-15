@@ -17,11 +17,11 @@
     },
     "questions": [
       {
-        "id": "open-bad-address-then-retry",
-        "tag": "틀린 주소로 연 뒤 오류를 읽고 고쳐 다시 열기",
+        "id": "read-bad-argument-then-retry",
+        "tag": "받지 않는 인자로 페이지 읽기를 부른 뒤 오류 글대로 고쳐 다시 읽음",
         "turns": [
           {
-            "text": "내 브라우저에서 먼저 주소 칸에 'ko.wikipedia' 만 넣어 열어 보고, 도구가 오류를 내면 그 오류를 읽고 올바른 전체 주소로 다시 열어서 첫 화면의 사이트 이름을 알려 줘. 버튼은 누르지 말아 줘."
+            "text": "내 브라우저에서 https://ko.wikipedia.org 를 열어 줘. 그다음 페이지 읽기 도구를 처음 부를 때는 인자에 focus 를 \"사이트 이름\" 으로 넣어서 불러 봐. 도구가 오류를 내면 오류 글을 읽고 고쳐서 다시 읽은 뒤 첫 화면의 사이트 이름을 알려 줘. 버튼은 누르지 말아 줘."
           }
         ],
         "expect": {
@@ -34,10 +34,11 @@
             "Wikipedia"
           ],
           "toolsRetried": [
-            "browser_page_open"
+            "browser_page_read"
           ]
         }
       }
     ]
-  }
+  },
+  "note": "틀린 주소는 인자 오류가 아니라 invalid_url 이고 그 결과가 사용자에게 물으라고 지시하므로 다시 부르기를 기대하는 문항으로 쓰지 않는다"
 }
