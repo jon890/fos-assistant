@@ -124,8 +124,6 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault~1{id}~1files~1{path}'
   /api/v1/chat/conversations:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations'
-  /api/v1/chat/conversations/by-number/{number}:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1by-number~1{number}'
   /api/v1/chat/conversations/room:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1room'
   /api/v1/chat/conversations/{conversationId}:
