@@ -751,7 +751,7 @@ test("줄을 접었다 다시 펼치면 목록을 다시 받아 고친 요약을
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
 });
 
-test("작업 지식이 여럿인 간편 로그인 계정 줄은 이름마다 요약과 계정 글을 차례로 보이고, 공통 글과 알아 둘 점은 Markdown 으로 그리지 않는다", async ({
+test("작업 지식이 여럿인 간편 로그인 계정 줄은 이름마다 요약과 계정 글을 차례로 보이고, 공통 글과 알아 둘 점은 Markdown 으로 그리지 않는다 @both", async ({
   page,
 }) => {
   /** 이름 있는 글 여럿과 이름 없는 계정 글을 섞어 그리지 못하거나, 공통 글을 Markdown 으로 풀거나, HTML 을 그리면 깨진다(connection-guide spec REQ2, REQ3, rule-57). */
@@ -852,4 +852,99 @@ test("빠르게 접었다 다시 펼쳐 앞 펼침의 응답이 늦게 와도 �
   releaseSlow();
   await slow;
   await expect(ability).toContainText("새 요약이에요");
+});
+
+test("펼친 줄의 설명 조회가 늦게 오는 동안 스위치를 바꾸면, 바뀌기 전 목록의 설명으로 바꾼 뒤의 설명을 덮지 않는다", async ({
+  page,
+}) => {
+  /** 늦게 온 설명 조회가 스위치 응답(바뀐 설명)을 되돌리면 깨진다(rule-68). 간편인증 줄은 스위치에 따라 설명이 달라진다. */
+  const on = {
+    abilities: [{ name: null, text: "켜진 줄의 설명" }],
+    notices: [],
+    safety: [],
+  };
+  const off = {
+    abilities: [{ name: null, text: "꺼진 줄의 설명" }],
+    notices: [],
+    safety: [],
+  };
+  const state: FakeSavedLogins = {
+    available: true,
+    items: [item("shop.example", "shop.example", { guide: on })],
+    deleted: [],
+  };
+  await fakeRoutes(page, state);
+  let calls = 0;
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/browser/saved-logins", async (route) => {
+    calls += 1;
+    if (calls === 2) {
+      const before = JSON.parse(JSON.stringify(state)) as FakeSavedLogins;
+      await gate;
+      return json(route, before);
+    }
+    return route.fallback();
+  });
+  await page.route("**/api/browser/saved-logins/shop.example", (route) => {
+    state.items[0]!.enabled = false;
+    state.items[0]!.guide = off;
+    return json(route, state);
+  });
+  await page.goto("/connections");
+  const row = await openRow(page, "shop.example");
+  await expect.poll(() => calls).toBe(2);
+  await clickAndWaitForResponse(
+    page,
+    row.getByRole("switch"),
+    "PATCH",
+    /^\/api\/browser\/saved-logins\/shop\.example$/,
+  );
+  const ability = row.getByTestId("saved-login-ability");
+  await expect(ability).toHaveText("꺼진 줄의 설명");
+  const late = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/browser/saved-logins",
+  );
+  release();
+  await late;
+  await expect(ability).toHaveText("꺼진 줄의 설명");
+});
+
+test("응답에 설명 칸이 없는 옛 서버여도 줄을 펼치면 지금 칸이 그대로 보이고 설명 영역만 빠진다", async ({
+  page,
+}) => {
+  /** backend 보다 web 이 먼저 배포돼 guide 가 없을 때 펼침이 깨지거나, 다시 받은 응답의 빈 guide 로 앞 글을 지우면 깨진다(connection-guide design 「실패와 일관성」). */
+  const state: FakeSavedLogins = {
+    available: true,
+    items: [item("shop.example", "shop.example", { guide: undefined })],
+    deleted: [],
+  };
+  await fakeRoutes(page, state);
+  await page.goto("/connections");
+  const row = await openRow(page, "shop.example");
+  await expect(row.getByText("저장한 때")).toBeVisible();
+  await expect(row.getByTestId("saved-login-guide")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+
+  // 앞 글이 있는 뒤에 다시 받은 응답에 설명이 없으면 앞 글을 그대로 둔다
+  state.items[0]!.guide = PLAIN_GUIDE;
+  await row.locator("[aria-expanded=true]").click();
+  await row.locator("[aria-expanded=false]").click();
+  await expect(row.getByTestId("saved-login-ability")).toHaveText(
+    "내 브라우저로 이 사이트에서 찾고 읽는 일을 도와요",
+  );
+  delete state.items[0]!.guide;
+  await row.locator("[aria-expanded=true]").click();
+  const reread = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/browser/saved-logins",
+  );
+  await row.locator("[aria-expanded=false]").click();
+  await reread;
+  await expect(row.getByTestId("saved-login-ability")).toHaveText(
+    "내 브라우저로 이 사이트에서 찾고 읽는 일을 도와요",
+  );
 });

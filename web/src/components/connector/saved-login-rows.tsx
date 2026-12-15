@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
 import { SavedLoginGuide } from "@/components/connector/saved-login-guide";
 import { SavedLoginMethod } from "@/components/connector/saved-login-method";
@@ -12,7 +12,6 @@ import { describeFailure } from "@/components/error-message";
 import { formatWhen } from "@/lib/format";
 import {
   deleteSavedLogin,
-  fetchSavedLogins,
   savedLoginKey,
   savedLoginTitle,
   providerMethod,
@@ -25,6 +24,7 @@ import {
   type SavedLoginList,
 } from "@/lib/saved-logins";
 import { cn } from "@/lib/utils";
+import { useGuideRefresh } from "./use-guide-refresh";
 import {
   EnabledSwitch,
   IdentityRows,
@@ -70,13 +70,13 @@ export function SavedLoginSection({
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<ConfirmDisconnect | null>(null);
-  // 줄마다 펼친 번호를 둔다. 빠르게 접었다 펼쳐 앞 응답이 늦게 와도 그 줄의 마지막 펼침 글만 남긴다
-  const guideRequests = useRef(new Map<string, number>());
+  const guides = useGuideRefresh(onGuide);
 
   /** 스위치와 끊기는 바뀐 목록을 돌려준다. */
   async function change(row: RowRef, request: () => Promise<Response>) {
     // 응답이 목록 전체를 바꾸므로 한 번에 하나만 보낸다. 늦게 온 응답이 다른 사이트의 바뀐 값을 되돌리지 않게 한다
     if (pending !== null) return;
+    guides.invalidate();
     setPending(savedLoginKey(row));
     setError(null);
     try {
@@ -91,26 +91,6 @@ export function SavedLoginSection({
       setError(SEND_FAILED);
     }
     setPending(null);
-  }
-
-  /**
-   * 줄을 펼칠 때마다 목록을 다시 받아 그 줄의 설명만 바꾼다. 관리자가 작업 지식을 고친 뒤 새로 고치지 않고 다시 펼쳐도 고친 글이 보인다
-   * (connection-guide design 「화면」). 목록 전체를 바꾸지 않아 스위치나 끊기의 응답을 되돌리지 않는다. 받지 못하면 앞 글을 그대로 둔다.
-   */
-  async function refreshGuide(row: RowRef) {
-    const key = savedLoginKey(row);
-    const request = (guideRequests.current.get(key) ?? 0) + 1;
-    guideRequests.current.set(key, request);
-    try {
-      const response = await fetchSavedLogins();
-      if (!response.ok) return;
-      const fresh = (await response.json()) as SavedLoginList;
-      if (request !== guideRequests.current.get(key)) return;
-      const found = fresh.items.find((entry) => savedLoginKey(entry) === key);
-      if (found) onGuide(key, found.guide);
-    } catch {
-      // 설명은 보조 정보라 오류를 띄우지 않는다(connection-guide spec DECISION7)
-    }
   }
 
   const toggle = (row: RowRef, enabled: boolean) =>
@@ -143,7 +123,7 @@ export function SavedLoginSection({
                 item={item}
                 pending={pending}
                 onToggle={toggle}
-                onExpand={() => void refreshGuide(item)}
+                onExpand={() => void guides.refresh(item)}
                 onDisconnect={() =>
                   setConfirming({
                     site: item.site,
@@ -273,7 +253,7 @@ function SavedLoginRow({
       </div>
       {open ? (
         <div id={detailsId} className="space-y-2">
-          <SavedLoginGuide guide={item.guide} />
+          {item.guide ? <SavedLoginGuide guide={item.guide} /> : null}
           {simpleAuth ? null : (
             <SavedLoginMethod
               item={item}
