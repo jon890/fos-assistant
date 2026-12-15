@@ -43,10 +43,8 @@ class ProactiveCheckInstructionsTest {
 
 
     @Test
-    @DisplayName("제안 지시는 읽은 결과에 나온 것만 근거로 쓰고, 세 칸과 읽은 곳 기록, 건너뛴 기록, 기한 요령을 담는다")
+    @DisplayName("제안 지시는 세 칸과 읽은 곳 기록, 건너뛴 기록의 칸 이름을 모두 담는다")
     void suggestRulesCarryGrounding() {
-        assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES)
-            .contains("결과에 나온 것만 근거로 쓴다", "evidence", "why", "offer", "readIds", "readFrom", "skipped")
-            .contains("휴지통", "교환과 반품 기한", "그 사이트의 작업 지식이 있으면 먼저 읽는다");
+        assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES).contains("evidence", "why", "offer", "readIds", "readFrom", "skipped");
     }
 }

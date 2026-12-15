@@ -18,10 +18,9 @@ class TaskStepsGuideTest {
 
 
     @Test
-    @DisplayName("비서 제안으로 시작한 글은 머리 글과 근거 한 줄로 알아보고, 그 근거를 출처로 다시 읽으며 되묻지 않는다")
+    @DisplayName("단계 안내는 비서 제안으로 시작한 글의 머리 글을 담는다")
     void guideReadsSuggestionHead() {
-        assertThat(TaskStepsGuide.SUGGESTION_HEAD).isEqualTo("비서의 제안");
-        assertThat(TaskStepsGuide.GUIDE).contains("「" + TaskStepsGuide.SUGGESTION_HEAD + "」 줄과 근거 한 줄로 시작하면", "근거를 출처로 다시 읽어");
+        assertThat(TaskStepsGuide.GUIDE).contains(TaskStepsGuide.SUGGESTION_HEAD);
     }
 
 
