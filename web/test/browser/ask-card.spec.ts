@@ -11,15 +11,26 @@ import { conversationIdOf, expect, test } from "./fixtures.ts";
 import { progressLine } from "./helpers.ts";
 import { asPage } from "./message-pages.ts";
 
-test("답 끝의 질문을 카드로 그리고 고른 답을 다음 메시지로 보낸다", async ({
+// 직접 입력 없이 고른 답의 전송 문구("식당 이름: 행복담\n먹은 메뉴: 국밥")는 아래 「보낸 답이 전송에 실패하면」 테스트가 본다.
+test("답 끝의 질문을 카드로 그리고, 한 줄을 누르면 그 카드로 가며, 고른 답을 다음 메시지로 보낸다", async ({
   page,
 }) => {
   await page.goto("/new");
   await page.getByRole("textbox", { name: "메시지" }).fill(ASK_CARD_PROBE);
   await page.getByRole("button", { name: "보내기", exact: true }).click();
+  await expect(
+    page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
+  ).toHaveCount(0);
 
-  const card = page.getByTestId("ask-card");
-  await expect(card).toBeVisible();
+  // 묻는 카드는 대화 흐름에만 있다(chat-flow-only spec DECISION6). 한 줄은 대화의 그 카드로 간다.
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+  const summary = progressLine(page);
+  await expect(summary).toHaveText("확인할 일 1건");
+  await summary.click();
+  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
+  const card = page.getByTestId("message-scroll").getByTestId("ask-card");
+  await expect(card).toHaveCount(1);
+  await expect(card).toBeInViewport();
   await expect(page.getByTestId("assistant-message").last()).toContainText(
     "두 가지만 알려 줘",
   );
@@ -42,6 +53,7 @@ test("답 끝의 질문을 카드로 그리고 고른 답을 다음 메시지로
   );
   // 답이 온 뒤 지난 카드에도 고른 답이 남고 누를 수 없다.
   await expect(page.getByTestId("assistant-message")).toHaveCount(2);
+  await expect(summary).toHaveCount(0);
   await expect(card.getByTestId("ask-submit")).toHaveCount(0);
   await expect(card.getByRole("radio", { name: "행복담" })).toBeDisabled();
   await expect(card.getByRole("radio", { name: "행복담" })).toBeChecked();
@@ -284,40 +296,6 @@ test("수락한 카드 답의 응답이 유실되면 저장된 답을 복구하�
   );
   expect(pending.ok()).toBeTruthy();
   expect((await pending.json()).items).toHaveLength(0);
-});
-
-test("마지막 답의 묻는 카드는 답 안에만 있고, 한 줄을 누르면 그 카드로 가며 거기서 보낸 답이 다음 메시지로 간다", async ({
-  page,
-}) => {
-  await page.goto("/new");
-  await page.getByRole("textbox", { name: "메시지" }).fill(ASK_CARD_PROBE);
-  await page.getByRole("button", { name: "보내기", exact: true }).click();
-  await expect(
-    page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
-  ).toHaveCount(0);
-
-  // 묻는 카드는 대화 흐름에만 있다(chat-flow-only spec DECISION6). 한 줄은 대화의 그 카드로 간다.
-  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-  const summary = progressLine(page);
-  await expect(summary).toHaveText("확인할 일 1건");
-  await summary.click();
-  await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-  const card = page.getByTestId("message-scroll").getByTestId("ask-card");
-  await expect(card).toHaveCount(1);
-  await expect(card).toBeInViewport();
-
-  await card.getByRole("radio", { name: "행복담" }).check();
-  await card.getByRole("checkbox", { name: "국밥" }).check();
-  await card.getByTestId("ask-submit").click();
-
-  await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
-    "식당 이름: 행복담\n먹은 메뉴: 국밥",
-  );
-  await expect(page.getByTestId("assistant-message")).toHaveCount(2);
-  await expect(summary).toHaveCount(0);
-  await expect(
-    page.getByTestId("ask-card").first().getByRole("radio", { name: "행복담" }),
-  ).toBeChecked();
 });
 
 /** 대본 글을 보내고 답이 끝날 때까지 기다린다. 카드는 답이 끝난 뒤에만 누를 수 있다. */
