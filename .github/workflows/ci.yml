@@ -8,7 +8,7 @@ on:
   # PR 과 main push 는 빠른 검사만 돈다. 브라우저 shard 와 E2E 는 PR 에 「검사:전체」 라벨이 있을 때만 돈다.
   # main push 는 공개 정보, unit, quality(웹 빌드 포함)만 돈다. 전체 검사는 정기 실행과 수동 실행이 돈다.
   # 이미지 게시 workflow 와 운영 배포가 이 push 실행의 결과를 기다린다. 검사는 이 실행 하나만 돈다.
-  # main push 는 필수 검사 판정 job(required)을 돌리지 않는다. 브랜치 보호는 PR 에만 걸리고, 실행의 결론은 검사 job 이 정한다.
+  # main push 는 필수 검사 판정 job(required-*)을 돌리지 않는다. 브랜치 보호는 PR 에만 걸리고, 실행의 결론은 검사 job 이 정한다.
   push:
     branches: [main]
   workflow_dispatch:
@@ -621,7 +621,7 @@ jobs:
 
   # 예전 hermes-tests 를 둘로 나눈 것이다. 두 job 이 서로 입력을 기다리지 않고 동시에 돈다.
   # 나눈 까닭과 측정은 ADR-20261012 / ci-path-filter 가 갖는다.
-  # 필수 검사 이름 `hermes` 는 required job 이 두 결과를 합쳐 낸다.
+  # 필수 검사 이름 `hermes` 는 required-hermes job 이 두 결과를 합쳐 낸다.
   hermes-connectors:
     name: hermes-connectors
     needs: changes
