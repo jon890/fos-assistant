@@ -592,6 +592,41 @@ class LoginJudgingTest {
 
 
     @Test
+    @DisplayName("제출 뒤 보안 질문 글이나 그림 확인의 물음이 넣은 아이디를 되풀이하면 카드에 내지 않고, 긴 보안 질문 글은 200자에서 자른다")
+    void screenQuestionDropsHeldValueAndIsCut() {
+        String echoed = "fos-held-user 님, 처음 다닌 학교는?";
+        LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/check", "보안 확인", 5,
+            List.of(new LoginScreenDigest.Text(0, echoed), new LoginScreenDigest.Text(1, "질".repeat(300))),
+            List.of(new LoginScreenDigest.Element(1, "img", "", "", "captcha.png"), new LoginScreenDigest.Element(2, "input", "text", "", "정답")), List.of());
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
+        when(elements.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+
+        LoginCardState echoedQuestion = judging(elements, "{\"login\": true, \"stage\": \"question\", \"question\": 0, \"answer\": 2}")
+            .card(heldEntry(), "T1", form(), true);
+        LoginCardState longQuestion = judging(elements, "{\"login\": true, \"stage\": \"question\", \"question\": 1, \"answer\": 2}")
+            .card(heldEntry(), "T1", form(), true);
+        LoginCardState echoedCaptcha = judging(elements, "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 1, \"field\": 2},"
+            + " \"message\": \"fos-held-user 님, 그림의 글자를 넣어 주세요\"}").card(heldEntry(), "T1", form(), true);
+
+        assertThat(echoedQuestion.step()).as("질문 글을 낼 수 없는 보안 질문은 카드로 할 수 없다").isEqualTo(LoginStep.UNKNOWN);
+        assertThat(echoedQuestion.question()).isNull();
+        assertThat(longQuestion.step()).isEqualTo(LoginStep.QUESTION);
+        assertThat(longQuestion.question()).hasSize(LoginScreenDigest.MAX_SCREEN_QUESTION);
+        assertThat(echoedCaptcha.step()).isEqualTo(LoginStep.CAPTCHA);
+        assertThat(echoedCaptcha.siteMessage()).as("넣은 아이디가 든 물음은 카드에 내지 않는다").isNull();
+    }
+
+
+    /** 제출한 뒤 아이디를 쥔 진행 기록이다. */
+    private static LoginEntry heldEntry() {
+        LoginEntry entry = entry(true);
+        entry.heldUsername = "fos-held-user".getBytes(StandardCharsets.UTF_8);
+        return entry;
+    }
+
+
+    @Test
     @DisplayName("그림을 자르지 못하거나(화면 절반 이상) 멈춘 탭의 그림이면 그림 글자 카드 대신 큰 화면 단추 카드다")
     void captchaWithoutPictureIsUnknown() {
         String answer = "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 1, \"field\": 2}}";

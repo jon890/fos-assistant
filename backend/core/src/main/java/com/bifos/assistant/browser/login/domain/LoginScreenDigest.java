@@ -35,6 +35,8 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     public static final int FRAME_STEP = 1_000_000;
     /** 카드와 알림 줄에 보일 사이트 문구의 상한이다. */
     public static final int MAX_SITE_MESSAGE = 100;
+    /** 카드에 보일 보안 질문 글의 글자 상한이다. 웹의 응답 검사가 받는 길이와 같다. */
+    public static final int MAX_SCREEN_QUESTION = 200;
 
     public LoginScreenDigest {
         texts = List.copyOf(texts);
@@ -333,6 +335,16 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
      * @param values 그 진행 기록이 쥔 값(아이디, 비밀번호, 넣은 저장 아이디)
      */
     public static Optional<String> siteMessage(String text, List<String> values) {
+        return shownText(text, values, MAX_SITE_MESSAGE);
+    }
+
+
+    /**
+     * 카드에 보일 화면 글이다. {@link #siteMessage} 와 같이 줄바꿈을 지우고, 쥔 값이나 가린 표시가 든 글이면 빈 값이며, {@code max} 자에서 자른다.
+     *
+     * @param values 그 진행 기록이 쥔 값(아이디, 비밀번호, 넣은 저장 아이디)
+     */
+    public static Optional<String> shownText(String text, List<String> values, int max) {
         if (text == null) {
             return Optional.empty();
         }
@@ -343,11 +355,11 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         if (held || line.isEmpty()) {
             return Optional.empty();
         }
-        if (line.length() <= MAX_SITE_MESSAGE) {
+        if (line.length() <= max) {
             return Optional.of(line);
         }
         // 두 글자로 된 문자(이모지 등)의 가운데에서 자르지 않는다
-        int end = Character.isLowSurrogate(line.charAt(MAX_SITE_MESSAGE)) ? MAX_SITE_MESSAGE - 1 : MAX_SITE_MESSAGE;
+        int end = Character.isLowSurrogate(line.charAt(max)) ? max - 1 : max;
         return Optional.of(line.substring(0, end));
     }
 

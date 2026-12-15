@@ -511,8 +511,9 @@ public class LoginJudging {
     /** 보안 질문의 카드다. 질문 글과 답 칸이 없으면 카드로 할 수 없는 화면이다. */
     private LoginCardState question(LoginEntry entry, JudgeSlot.Result result, LoginCardState formState) {
         LoginJudgment judgment = result.judgment();
-        Optional<String> asked = result.digest().texts().stream().filter(text -> judgment.question() != null && text.n() == judgment.question())
-            .map(LoginScreenDigest.Text::text).findFirst();
+        // 질문 글은 쥔 값으로 가린 요약에서 꺼내고, 넣은 값이 든 글이면 내지 않는다. 사이트가 아이디를 되풀이한 글이 카드 응답으로 나가지 않게 한다(스펙 REQ7)
+        Optional<String> asked = judgment.question() == null ? Optional.empty()
+            : result.masked().text(judgment.question()).flatMap(text -> LoginScreenDigest.shownText(text.text(), held(entry), LoginScreenDigest.MAX_SCREEN_QUESTION));
         if (asked.isEmpty() || judgment.answer() == null) {
             return unknown(entry, formState);
         }
