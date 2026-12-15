@@ -292,6 +292,7 @@ class BrowserLoginDriverTest {
                     page.focused = (Integer)parsed.get("n");
                     page.marked = true;
                 }
+                case "mark" -> page.marked = true;
                 case "submit" -> {
                     state.put("enter", false);
                     state.put("x", 10);
@@ -433,6 +434,37 @@ class BrowserLoginDriverTest {
         assertThat(restarted.closeLeftLoginTabs(OWNER)).isEqualTo(1);
         assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
         assertThat(restarted.closeLeftLoginTabs(99L)).isZero();
+    }
+
+
+    @Test
+    @DisplayName("값을 넣기 전에 다시 뜬 Control Plane 도 로그인 탭을 열 때 남긴 표시로 그 탭을 찾아 닫는다")
+    void sweepClosesUnfilledLoginTab() {
+        open();
+
+        BrowserLoginDriver restarted = new BrowserLoginDriver(runningTabs(), cdp, cdp, new BrowserLoginHold(), new BrowserUsage(), agentTabs);
+
+        assertThat(restarted.closeLeftLoginTabs(OWNER)).isEqualTo(1);
+        assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
+    }
+
+
+    @Test
+    @DisplayName("다른 정리가 먼저 닫은 로그인 탭을 다시 닫으면 닫힌 것으로 보고 닫기 실패 경고를 남기지 않는다")
+    void closingGoneTabIsQuiet() {
+        LoginTab tab = open();
+        assertThat(driver.close(OWNER, tab.tab(), Set.of())).isTrue();
+        ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger)org.slf4j.LoggerFactory.getLogger(BrowserLoginDriver.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> logs = new ch.qos.logback.core.read.ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            assertThat(driver.close(OWNER, tab.tab(), Set.of())).isTrue();
+        } finally {
+            logger.detachAppender(logs);
+        }
+
+        assertThat(logs.list).noneMatch(event -> event.getLevel() == ch.qos.logback.classic.Level.WARN);
     }
 
 

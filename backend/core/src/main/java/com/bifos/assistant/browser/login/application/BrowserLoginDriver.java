@@ -507,7 +507,10 @@ public class BrowserLoginDriver {
     }
 
 
-    /** 빈 탭에서 캐시와 서비스 워커를 끄고 그 주소로 옮긴 뒤, 판정이 1초 그대로일 때까지 기다린다. */
+    /**
+     * 빈 탭에서 캐시와 서비스 워커를 끄고 그 주소로 옮긴 뒤, 판정이 1초 그대로일 때까지 기다린다. 연 문서에 우리 로그인 탭이라는 표시를 남긴다. 값을 넣기 전에
+     * Control Plane 이 다시 떠도 기동 뒤 정리가 이 탭을 찾아 닫게 하려는 것이다. 표시를 남기지 못해도 연다.
+     */
     private LoginForm load(RunningBrowser browser, String tab, String url) {
         try (CdpConnection connection = connector.connect(browser.cdp(), tab, event -> {
         }, () -> {
@@ -518,6 +521,11 @@ public class BrowserLoginDriver {
             Judged judged = await(connection, LoginForm.Progress.FRESH, Double.NaN);
             if (judged.form() == null || !https(judged.form().url())) {
                 throw new IllegalStateException("login tab did not load");
+            }
+            try {
+                evaluate(connection, isolatedContext(connection), LoginScreenScript.MARK);
+            } catch (RuntimeException ex) {
+                log.info("login tab mark failed kind={}", ex.getClass().getSimpleName());
             }
             return judged.form();
         }
@@ -674,7 +682,21 @@ public class BrowserLoginDriver {
         try {
             targets.close(browser.cdp(), tab);
         } catch (RuntimeException ex) {
+            // 다른 정리가 먼저 닫은 탭을 다시 닫으면 CDP 가 실패로 답한다. 이미 없는 탭이면 닫힌 것이라 경고하지 않는다
+            if (gone(browser, tab)) {
+                log.debug("login tab already closed");
+                return;
+            }
             log.warn("login tab close failed kind={}", ex.getClass().getSimpleName());
+        }
+    }
+
+
+    private boolean gone(RunningBrowser browser, String tab) {
+        try {
+            return targets.list(browser.cdp()).stream().noneMatch(page -> page.id().equals(tab));
+        } catch (RuntimeException ex) {
+            return false;
         }
     }
 
