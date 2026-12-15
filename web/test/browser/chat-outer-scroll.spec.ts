@@ -13,7 +13,7 @@ async function sendAndWait(page: Page, text: string, answers: number) {
   });
 }
 
-test("긴 대화에서도 바깥 영역은 스크롤되지 않고 입력창이 화면 안 아래에 있다", async ({
+test("긴 대화에서도 바깥 영역은 스크롤되지 않고 입력창이 화면 안 아래에 있다 @both", async ({
   page,
   hermes,
 }) => {

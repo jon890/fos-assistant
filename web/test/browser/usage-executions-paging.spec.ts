@@ -92,7 +92,7 @@ async function provision(
   expect((await page.request.get("/api/agents")).ok()).toBeTruthy();
 }
 
-test("관리자 화면은 SSR 첫 50개 뒤 실제 다음 쪽을 정렬대로 한 번씩 끝까지 읽는다", async ({
+test("관리자 화면은 SSR 첫 50개 뒤 실제 다음 쪽을 정렬대로 한 번씩 끝까지 읽는다 @both", async ({
   context,
   page,
 }, testInfo) => {
@@ -144,7 +144,7 @@ test("빈 커서는 검증 오류로 되돌아온다", async ({
   );
 });
 
-test("시험 관리자 준비는 관리자만 새 사용자에게 허용하고 기존 역할을 바꾸지 않는다", async ({
+test("시험 관리자 준비는 관리자만 새 사용자에게 허용하고 기존 역할을 바꾸지 않는다 @both", async ({
   context,
   page,
 }, testInfo) => {
@@ -179,7 +179,7 @@ test("시험 관리자 준비는 관리자만 새 사용자에게 허용하고 �
   expect(await me.json()).toEqual(expect.objectContaining({ role: "MEMBER" }));
 });
 
-test("다음 쪽 실패 뒤 기존 기록을 지키고 재시도하며 빠른 두 클릭은 한 요청만 낸다", async ({
+test("다음 쪽 실패 뒤 기존 기록을 지키고 재시도하며 빠른 두 클릭은 한 요청만 낸다 @both", async ({
   context,
   page,
 }, testInfo) => {

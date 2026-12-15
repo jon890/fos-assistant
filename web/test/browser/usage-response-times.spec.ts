@@ -477,7 +477,7 @@ test("다른 품질 묶음을 고르면 그 묶음의 평가끼리 한 줄씩 �
   await expect(rows.nth(1)).toContainText("3개");
 });
 
-test("다른 품질 묶음을 읽는 동안과 읽지 못했을 때는 앞 묶음의 선택과 줄을 그대로 둔다", async ({
+test("다른 품질 묶음을 읽는 동안과 읽지 못했을 때는 앞 묶음의 선택과 줄을 그대로 둔다 @both", async ({
   page,
 }, testInfo) => {
   await freshAdmin(page, testInfo, "response-eval-hold");
@@ -539,7 +539,7 @@ test("다른 품질 묶음을 읽는 동안과 읽지 못했을 때는 앞 묶�
   ).toEqual(before);
 });
 
-test("MEMBER 역할은 응답 시간과 평가 비교의 서버 라우트를 받지 못한다", async ({
+test("MEMBER 역할은 응답 시간과 평가 비교의 서버 라우트를 받지 못한다 @both", async ({
   context,
   page,
 }) => {
