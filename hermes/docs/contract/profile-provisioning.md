@@ -162,11 +162,11 @@ profile 생성 뒤의 공식 plugin hook 은 없다.
 1. 생성 전 목록을 읽는다. 읽지 못하면 생성 처리기를 부르지 않고 500 을 돌려준다.
 2. 기존 생성 처리기를 호출한다. 400 이상이면 응답을 그대로 돌려준다.
 3. 새 이름이 정확히 하나인지 확인한다.
-4. 그 profile 문맥에서 설정 template 과 `.no-bundled-skills` 표식, profile plugin 을 쓴다.
+4. 그 profile 문맥에서 본문의 MCP 토큰을 `.env` 에 쓴 뒤 설정 template 과 `.no-bundled-skills` 표식, profile plugin 을 쓴다.
 5. `_get_platform_tools` 로 계산해 금지 toolset 이 없는지 확인한 뒤 관리 표식을 쓴다.
 6. 3~5 에서 하나라도 실패하면 새로 생긴 profile 을 모두 지우고 500 을 돌려준다.
 7. 공유 gateway 에 그 profile 의 plugin 을 다시 읽게 한다. 이것이 실패해도 생성은 성공이다.
-8. 검증이 끝난 뒤 Control Plane 이 별도 `PUT /api/env` 요청으로 key 를 넣는다.
+8. 검증이 끝난 뒤 Control Plane 이 별도 `PUT /api/env` 요청으로 listener key 와 모델 이름을 넣는다.
 
 본문에 `"kind": "judge"` 가 있으면 4 에서 에이전트 틀 대신 판정 틀(`judge-config.yaml.template`)을 쓰고 profile plugin 을 복사하지 않는다. 5 는 계산한 API 도구가 비었는지와 기억, MCP, 대체 provider 가 꺼졌는지를 본다. Hermes 의 생성 본문 모델은 모르는 칸을 버리므로 `kind` 는 처리기에 닿지 않는다. 답 중 글 판정 전용 profile 이 쓴다([mid-turn-message 설계](../../../docs/features/chat/mid-turn-message/design.md) 의 "판정 profile").
 `GET /api/profiles/<이름>/judge-readiness` 는 그 조건을 지키는지만 `{"version": 1, "ready": bool}` 로 답한다.
@@ -262,6 +262,14 @@ Hermes 대시보드 앞에는 우리 대시보드 plugin 이 있다. plugin 은 
 이 절은 그 경로를 지날 때 Hermes 가 어떻게 동작하는지만 적는다.
 
 **틀이 MCP 와 서명 plugin 을 붙인다.** `POST /api/profiles` 본문의 `mcp_servers` 는 쓰지 않는다. plugin 이 처리 뒤에 설정 틀로 `config.yaml` 전체를 다시 써서, 본문으로 넣은 등록이 사라진다.
-토큰 값은 틀에 없고 Control Plane 이 `PUT /api/env` 로 넣는다. 토큰을 넣기 전의 MCP 연결 실패가 쌓이면 다시 붙는 간격이 길어지므로 만든 직후에 넣는다.
+
+#### MCP 토큰은 틀보다 먼저 넣는다
+
+토큰 값은 틀에 없다. Control Plane 이 profile 을 만들기 전에 토큰을 발급해 만들기 본문의 `mcp_token` 으로 보내고, plugin 이 틀보다 먼저 `.env` 에 쓴다.
+위 7 의 다시 읽기는 그 자리에서 profile 의 MCP 등록에 붙는다(`reload-plugins` 가 MCP 맞추기를 함께 돈다).
+그때 `${MCP_FOS_ASSISTANT_API_KEY}` 가 `.env` 에 없으면 연결이 "not set in this profile's .env" 로 실패하고, Hermes 는 그 서버에 다시 붙기를 미룬다(서버마다 30초에서 600초까지 늘어나는 대기, 주기적인 맞추기가 다시 붙인다).
+2026-12-14 로컬 실측에서 만든 뒤 `PUT /api/env` 로 토큰을 넣었을 때 다시 붙기까지 약 90초가 걸렸고, 그 사이 돈 첫 대화가 Control Plane 도구 없이 끝났다.
+뒤에 넣은 토큰으로 다시 읽기를 한 번 더 불러도 대기 중인 서버는 건너뛰므로 순서로 막는다.
+발급은 Control Plane 이 따로 커밋해 붙는 순간 토큰이 유효하다.
 
 **`skills.external_dirs` 에 없는 디렉터리를 넣으면 Hermes 는 오류 없이 건너뛴다.** 올린 스킬이 조용히 모두 사라지므로 plugin 이 게시 전에 디렉터리가 있는지 본다.

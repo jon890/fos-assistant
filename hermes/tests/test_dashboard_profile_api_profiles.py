@@ -1,10 +1,15 @@
 """dashboard-profile-api 의 profiles 분기를 검사한다."""
 
 import json
+import pathlib
+import sys
 import yaml
 from plugin_loading import set_plugin
 from dashboard_profile_api_support import MCP_URL, fake_platform_tools
 import dashboard_profile_api_support as support
+
+# Control Plane 이 발급하는 토큰과 같은 base64url 모양이다.
+TOKEN = "Abc_def-0123456789abcdefghijklmnopqrstuvwxy"
 
 
 class ProfileApiProfilesTest(support.ProfileApiRouteTest):
@@ -71,6 +76,55 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         marker = json.loads((profile / ".fos-assistant-managed").read_text(encoding="utf-8"))
         self.assertEqual(marker["created_by"], "fos-assistant-control-plane")
         self.assertEqual(self.reloads, [("/opt/data", str(profile))])
+
+    def test_create_writes_mcp_token_before_gateway_reload(self):
+        """만들기 본문의 mcp_token 은 gateway 가 다시 읽기 전에 .env 에 있어 첫 MCP 연결이 토큰을 쓴다."""
+        control = sys.modules["gateway.control_socket"]
+        original = control.reload_gateway_plugins
+        seen = []
+
+        def reload_and_look(home, profile_home=None):
+            # 다시 읽기는 그 자리에서 MCP 에 붙는다. 이때 토큰이 없으면 Hermes 가 다시 붙기를 미룬다.
+            env = pathlib.Path(profile_home) / ".env"
+            seen.append(env.read_text(encoding="utf-8") if env.exists() else "")
+            return original(home, profile_home=profile_home)
+
+        control.reload_gateway_plugins = reload_and_look
+        try:
+            self.assertEqual(self.create({"name": "alice", "no_skills": True, "mcp_token": TOKEN}), 200)
+        finally:
+            control.reload_gateway_plugins = original
+        self.assertEqual(seen, ["MCP_FOS_ASSISTANT_API_KEY=%s\n" % TOKEN])
+        env = self.root / "alice/.env"
+        self.assertEqual(env.stat().st_mode & 0o777, 0o600)
+
+    def test_create_keeps_other_env_lines_when_writing_mcp_token(self):
+        """처리기가 남긴 .env 줄은 두고 같은 이름의 옛 줄만 바꾼다."""
+        env_lines = "OTHER=1\nMCP_FOS_ASSISTANT_API_KEY=old\nLAST=2"
+        plugin_write = self.plugin._write_mcp_token
+        profile = self.root / "bob"
+        profile.mkdir()
+        (profile / ".env").write_text(env_lines, encoding="utf-8")
+        plugin_write(profile, TOKEN)
+        self.assertEqual((profile / ".env").read_text(encoding="utf-8"),
+                         "OTHER=1\nLAST=2\nMCP_FOS_ASSISTANT_API_KEY=%s\n" % TOKEN)
+
+    def test_create_rejects_bad_mcp_token_before_handler(self):
+        """mcp_token 이 모양에 맞지 않거나 판정 profile 에 오면 handler 를 부르기 전에 거절한다."""
+        for label, body in (
+            ("not string", {"name": "alice", "mcp_token": 1}),
+            ("short", {"name": "alice", "mcp_token": "abc"}),
+            ("newline", {"name": "alice", "mcp_token": TOKEN + "\nAPI_SERVER_KEY=x"}),
+            ("judge", {"name": "alice", "kind": "judge", "mcp_token": TOKEN}),
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(self.create(body), 400)
+                self.assertEqual(sorted(p.name for p in self.root.iterdir()), ["owner"])
+
+    def test_create_without_mcp_token_leaves_env_to_control_plane(self):
+        """토큰 없이 만들면 .env 를 쓰지 않는다. 옛 Control Plane 이 뒤에 PUT /api/env 로 넣는다."""
+        self.assertEqual(self.create(), 200)
+        self.assertFalse((self.root / "alice/.env").exists())
 
     def test_create_succeeds_when_gateway_does_not_reload(self):
         """gateway 가 다시 읽지 않아도 profile 생성은 성공한다."""

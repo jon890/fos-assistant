@@ -11,7 +11,7 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 | 요청 | 쓰임 | 본문이나 query | 성공 | 실패 |
 | --- | --- | --- | --- | --- |
 | `GET /api/profiles` | 이름이 이미 있는지 본다 | 없음 | 200 | |
-| `POST /api/profiles` | profile 을 만들고 같은 요청 안에서 설정 틀과 서명 plugin 과 관리 표식을 둔다 | `name`, `no_skills`, `description`, `kind` 를 받고 다른 키는 거절한다. Control Plane 은 `{name, no_skills: true}` 를 보내고, 답 중 글 판정 profile 은 `kind: "judge"` 를 더해 판정 틀(도구, 기억, MCP 없음)로 만든다 | 200. 이때 안전한 도구 목록, Control Plane MCP 등록(토큰 값 없음), 서명 plugin 켜짐, 관리 표식이 모두 있다 | 400 이름 규칙, 이미 있는 이름(Hermes 는 409 가 아니라 400), 허용하지 않는 키. 500 틀 적용 실패(만든 것은 지웠다) |
+| `POST /api/profiles` | profile 을 만들고 같은 요청 안에서 설정 틀과 서명 plugin 과 관리 표식을 둔다 | `name`, `no_skills`, `description`, `kind`, `mcp_token` 을 받고 다른 키는 거절한다. Control Plane 은 `{name, no_skills: true, mcp_token}` 을 보내고, 답 중 글 판정 profile 은 `mcp_token` 없이 `kind: "judge"` 를 더해 판정 틀(도구, 기억, MCP 없음)로 만든다. `mcp_token` 은 설정 틀보다 먼저 `.env` 의 `MCP_FOS_ASSISTANT_API_KEY` 로 쓴다 | 200. 이때 안전한 도구 목록, Control Plane MCP 등록과 그 토큰, 서명 plugin 켜짐, 관리 표식이 모두 있다 | 400 이름 규칙, 이미 있는 이름(Hermes 는 409 가 아니라 400), 허용하지 않는 키, `mcp_token` 모양, 판정 profile 의 `mcp_token`. 500 틀 적용 실패(만든 것은 지웠다) |
 | `DELETE /api/profiles/<이름>` | 관리 표식이 있는 profile 을 지운다 | 없음 | 200 | 401 관리 표식이 없는 profile. 404 없는 profile. 두 번째 호출의 404 는 「이미 지움」 으로 읽는다 |
 | `PUT /api/env` | 그 profile 의 `.env` 에 정해 둔 key 한 줄을 쓴다 | `{profile, key, value}`. key 는 `API_SERVER_KEY`, `API_SERVER_MODEL_NAME`, `MCP_FOS_ASSISTANT_API_KEY` 뿐. 운영자 env 이름은 쓰지 않고 성공으로 답한다 | 200. 운영자 env 이름은 `{profile, key, restart_required: false}` | 400 다른 key, 카탈로그 플러그인의 `fields[].env`(칸 값은 Control Plane 이 갖는다), `default`, 형식. 404 없는 profile |
 | `DELETE /api/env` | 관리 profile 의 플러그인 칸 key 만 지운다 | `{profile, key}` | `{profile, key, restart_required}` | |
