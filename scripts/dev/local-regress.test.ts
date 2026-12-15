@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import {
   chmodSync,
   existsSync,
+  lstatSync,
+  readlinkSync,
   mkdirSync,
   mkdtempSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer } from "node:net";
 import test from "node:test";
 
 import {
@@ -22,16 +25,32 @@ import {
   type Cell,
 } from "./local-regress.ts";
 import {
+  claimSlotIndex,
   loosePermissions,
   GOOGLE_FIELDS,
   googleOffWarning,
   missingFields,
   missingMessage,
   parseEnvFile,
+  resolveSlot,
+  slotArgument,
+  slotValues,
+  withoutSlotArgument,
+  MAX_SLOTS,
 } from "./local-stack/config.ts";
-import { allowed, allowedCreate } from "./local-stack/docker-proxy.ts";
+import {
+  allowed,
+  allowedCreate,
+  containerId,
+  scopedListUrl,
+  withBackendAddress,
+} from "./local-stack/docker-proxy.ts";
 import {
   envText,
+  linkSharedCodexAuth,
+  mcpParked,
+  removeStaleGatewaySocket,
+  withBuildLock,
   removeManagedProfiles,
   withPluginLoadTimeout,
   withRootModel,
@@ -314,4 +333,156 @@ test("밤 실행 예약은 저장소 자리에서 --nightly 로 돌고 도구를
   assert.ok(
     text.includes("<key>PATH</key><string>/opt/java/bin:/usr/bin</string>"),
   );
+});
+
+test("기본 슬롯은 슬롯이 생기기 전 이름과 포트 그대로이고, 다른 슬롯은 번호로 포트와 망을 겹치지 않게 받는다", () => {
+  const base = resolveSlot(undefined);
+  assert.equal(base.project, "fos-local");
+  assert.equal(base.containerPrefix, "fos-local-");
+  assert.equal(base.mysqlVolume, "fos-local-mysql");
+  assert.equal(base.backendAddress, "10.247.73.10");
+  assert.equal(resolveSlot("default").index, 0);
+  const ports = new Set([base.webPort, base.backendPort]);
+  const subnets = new Set([base.subnet]);
+  for (let index = 1; index <= MAX_SLOTS; index++) {
+    const slot = slotValues(`s${index}`, index);
+    ports.add(slot.webPort).add(slot.backendPort);
+    subnets.add(slot.subnet);
+    assert.equal(slot.containerPrefix, `fos-local-s${index}-`);
+  }
+  assert.equal(ports.size, 2 * (MAX_SLOTS + 1));
+  assert.equal(subnets.size, MAX_SLOTS + 1);
+  assert.throws(() => resolveSlot("Bad_Name"), /슬롯 이름/);
+});
+
+test("슬롯 번호는 이름마다 한 번 잡고 다시 부르면 같은 번호를 돌려주며, 다른 이름은 다음 빈 번호를 받는다", () => {
+  const root = mkdtempSync(join(tmpdir(), "slots-"));
+  assert.equal(claimSlotIndex("a", root), 1);
+  assert.equal(claimSlotIndex("b", root), 2);
+  assert.equal(claimSlotIndex("a", root), 1);
+  writeFileSync(join(root, ".claims", "3"), "c");
+  assert.equal(claimSlotIndex("d", root), 4);
+});
+
+test("--slot 값은 두 꼴을 모두 읽고, 나머지 인자에서는 빼서 compose 와 parseArgs 에 넘긴다", () => {
+  assert.equal(slotArgument(["up", "--slot", "a", "backend"]), "a");
+  assert.equal(slotArgument(["--slot=b", "status"]), "b");
+  assert.deepEqual(withoutSlotArgument(["up", "--slot", "a", "backend"]), [
+    "up",
+    "backend",
+  ]);
+  assert.deepEqual(withoutSlotArgument(["--slot=b", "status"]), ["status"]);
+});
+
+test("브라우저 중계는 목록을 자기 망으로 좁히고, 만들 때 자기 슬롯의 Control Plane 주소를 넣는다", () => {
+  const url = scopedListUrl(
+    `/containers/json?all=1&filters=${encodeURIComponent(JSON.stringify({ label: ["fos-browser"] }))}`,
+    "fos-local-a",
+  );
+  const filters = JSON.parse(
+    new URL(url, "http://x").searchParams.get("filters")!,
+  );
+  assert.deepEqual(filters, {
+    label: ["fos-browser"],
+    network: ["fos-local-a"],
+  });
+  const body = JSON.parse(
+    withBackendAddress(
+      JSON.stringify({ Image: "x", Env: ["BROWSER_BACKEND_ADDRESS=1.1.1.1"] }),
+      "10.247.74.10",
+    ),
+  );
+  assert.deepEqual(body.Env, ["BROWSER_BACKEND_ADDRESS=10.247.74.10"]);
+  assert.equal(withBackendAddress('{"Image":"x"}', ""), '{"Image":"x"}');
+  assert.equal(containerId("/containers/abc/start"), "abc");
+  assert.equal(containerId("/containers/abc?force=1"), "abc");
+  assert.equal(containerId("/containers/json?all=1"), null);
+  assert.equal(containerId("/containers/create"), null);
+});
+
+test("Hermes 기록에 fos-assistant MCP 가 쉬는 상태로 들어간 줄이 있을 때만 다시 붙여야 한다고 본다", () => {
+  assert.ok(
+    mcpParked(
+      "x\n[profile=a] WARNING MCP server 'fos-assistant' failed initial connect (state: connecting → parked): ConnectError\n",
+    ),
+  );
+  assert.ok(
+    !mcpParked("MCP server 'fos-assistant' (HTTP): registered 54 tool(s)"),
+  );
+  assert.ok(!mcpParked("MCP server 'other' (state: connected → parked)"));
+});
+
+test("기본 슬롯은 Hermes 를 다시 만드는 up 때만 자기 Codex 로그인을 공용 폴더로 옮기고 링크로 바꾼다", () => {
+  const home = mkdtempSync(join(tmpdir(), "hermes-home-"));
+  const shared = join(mkdtempSync(join(tmpdir(), "codex-auth-")), "codex-auth");
+  writeFileSync(join(home, "auth.json"), "{}");
+  writeFileSync(join(home, "auth.lock"), "");
+  linkSharedCodexAuth(home, 0, shared, false);
+  assert.ok(lstatSync(join(home, "auth.json")).isFile());
+  assert.ok(!existsSync(join(shared, "auth.json")));
+  linkSharedCodexAuth(home, 0, shared, true);
+  assert.equal(
+    readlinkSync(join(home, "auth.json")),
+    "/opt/shared-codex/auth.json",
+  );
+  assert.equal(
+    readlinkSync(join(home, "auth.lock")),
+    "/opt/shared-codex/auth.lock",
+  );
+  assert.ok(lstatSync(join(shared, "auth.json")).isFile());
+  assert.match(
+    linkSharedCodexAuth(home, 0, shared, true),
+    /공용 폴더의 것을 쓴다/,
+  );
+});
+
+test("다른 슬롯은 공용 폴더에 로그인이 없으면 멈추고, 있으면 링크만 두며 이 슬롯만의 진짜 파일은 건드리지 않는다", () => {
+  const shared = mkdtempSync(join(tmpdir(), "codex-auth-"));
+  const home = mkdtempSync(join(tmpdir(), "hermes-home-"));
+  assert.throws(
+    () => linkSharedCodexAuth(home, 1, shared, true),
+    /로그인이 없다/,
+  );
+  writeFileSync(join(shared, "auth.json"), "{}");
+  linkSharedCodexAuth(home, 1, shared, true);
+  assert.equal(
+    readlinkSync(join(home, "auth.json")),
+    "/opt/shared-codex/auth.json",
+  );
+  const own = mkdtempSync(join(tmpdir(), "hermes-own-"));
+  writeFileSync(join(own, "auth.json"), "{}");
+  linkSharedCodexAuth(own, 1, shared, true);
+  assert.ok(lstatSync(join(own, "auth.json")).isFile());
+});
+
+test("Hermes 가 돌지 않을 때만 남은 gateway.sock 을 지운다", async () => {
+  const home = mkdtempSync(join(tmpdir(), "hermes-sock-"));
+  const sock = join(home, "gateway.sock");
+  const server = createServer();
+  await new Promise<void>((done) => server.listen(sock, done));
+  try {
+    assert.equal(removeStaleGatewaySocket(home, true), false);
+    assert.ok(existsSync(sock));
+    assert.equal(removeStaleGatewaySocket(home, false), true);
+    assert.ok(!existsSync(sock));
+    assert.equal(removeStaleGatewaySocket(home, false), false);
+  } finally {
+    server.close();
+  }
+});
+
+test("빌드 잠금은 일을 마치면 풀리고, 죽은 프로세스가 남긴 잠금은 지우고 다시 잡는다", () => {
+  const lock = join(mkdtempSync(join(tmpdir(), "build-lock-")), "lock");
+  assert.equal(
+    withBuildLock("x", () => existsSync(lock), lock),
+    true,
+  );
+  assert.ok(!existsSync(lock));
+  mkdirSync(lock);
+  writeFileSync(join(lock, "pid"), "999999");
+  assert.equal(
+    withBuildLock("x", () => 7, lock),
+    7,
+  );
+  assert.ok(!existsSync(lock));
 });

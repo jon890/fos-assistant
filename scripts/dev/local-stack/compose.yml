@@ -1,28 +1,30 @@
 # 로컬 실제 검증 스택이다. 이름과 포트는 이 맥에서만 쓰는 로컬 값이다. 쓰는 법은 같은 폴더의 README.md 가 갖는다.
 # 값은 scripts/dev/local-stack.ts 가 만드는 compose.env(--env-file)와 서비스별 비밀값 env 파일에서 받는다.
-name: fos-local
+# 프로젝트, 컨테이너, 망, 볼륨 이름은 슬롯마다 다르다(FOS_LOCAL_*). 망 안에서 서로 부르는 이름(fos-local-backend 등)은
+# 망 별칭으로 모든 슬롯에서 같게 두어 Control Plane real profile 과 Hermes plugin 묶음의 주소가 슬롯을 몰라도 된다.
+name: ${FOS_LOCAL_PROJECT}
 
 networks:
   fos-local:
-    name: fos-local
+    name: ${FOS_LOCAL_NETWORK}
     ipam:
       config:
         # 브라우저 컨테이너가 Control Plane 만 받도록 Control Plane 에 고정 주소를 준다
-        - subnet: 10.247.73.0/24
+        - subnet: ${FOS_LOCAL_SUBNET}
 
 volumes:
   mysql:
-    name: fos-local-mysql
+    name: ${FOS_LOCAL_MYSQL_VOLUME}
 
 x-data: &restart
   restart: unless-stopped
-  networks: [fos-local]
 
 services:
   mysql:
     <<: *restart
     image: mysql:8.4
-    container_name: fos-local-mysql
+    container_name: ${FOS_LOCAL_PREFIX}mysql
+    networks: { fos-local: { aliases: [fos-local-mysql] } }
     env_file: ${FOS_LOCAL_STACK_HOME}/run/mysql.env
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
     volumes: ["mysql:/var/lib/mysql"]
@@ -35,12 +37,15 @@ services:
   docker-proxy:
     <<: *restart
     image: node:26.15.0-trixie-slim
-    container_name: fos-local-docker-proxy
+    container_name: ${FOS_LOCAL_PREFIX}docker-proxy
+    networks: { fos-local: { aliases: [fos-local-docker-proxy] } }
     command: ["node", "/proxy/docker-proxy.ts"]
     environment:
       PROXY_PORT: "2375"
       PROXY_IMAGE_PREFIX: "fos-local-browser:"
-      PROXY_NETWORK: fos-local
+      PROXY_NETWORK: ${FOS_LOCAL_NETWORK}
+      # 브라우저 이미지는 기본 슬롯의 Control Plane 주소로 만든다. 다른 슬롯은 만들 때 이 주소로 바꿔 넣는다
+      PROXY_BACKEND_ADDRESS: ${BACKEND_ADDRESS}
       PROXY_BIND_ROOT: ${FOS_LOCAL_STACK_HOME}/browser-profiles
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
@@ -57,7 +62,8 @@ services:
   hermes:
     <<: *restart
     image: fos-local-hermes:${HERMES_TAG}-${HERMES_DOCKERFILE_TAG}
-    container_name: fos-local-hermes
+    container_name: ${FOS_LOCAL_PREFIX}hermes
+    networks: { fos-local: { aliases: [fos-local-hermes] } }
     build:
       context: .
       dockerfile: hermes.Dockerfile
@@ -97,6 +103,9 @@ services:
       - ${FOS_LOCAL_STACK_HOME}/skills:/data/skills:ro
       - ${FOS_LOCAL_STACK_HOME}/connectors:/data/connectors:ro
       - ${FOS_LOCAL_STACK_HOME}/src/providers:/data/providers:ro
+      # Codex 로그인 파일(auth.json, auth.lock)만 든 공용 폴더다. 모든 슬롯의 Hermes 집에서 두 파일은 이 아래를 가리키는 링크라
+      # 로그인 한 벌을 복사 없이 함께 쓴다. Hermes 가 링크를 따라 저장하고 같은 잠금 파일로 갱신을 줄 세운다
+      - ${CODEX_SHARED_HOME}:/opt/shared-codex
     healthcheck:
       # 공유 listener 는 대시보드보다 늦게 연다(실측 2분쯤). 둘 다 답해야 Control Plane 을 띄운다
       test: ["CMD", "/opt/hermes/.venv/bin/python", "-c", "import urllib.request as u\nfor p in (9119, 8642):\n    try: u.urlopen(f'http://127.0.0.1:{p}/', timeout=3)\n    except u.HTTPError: pass"]
@@ -116,6 +125,7 @@ services:
         BROWSER_GID: "101"
         BROWSER_PROFILE_DIR: /home/browser/profile
         BROWSER_CDP_PORT: "9222"
+        # 모든 슬롯이 이미지 하나를 함께 쓴다. 기본 슬롯이 아닌 슬롯은 docker-proxy 가 만들 때 환경 변수로 바꾼다
         BROWSER_BACKEND_ADDRESS: 10.247.73.10
         SOURCE_COMMIT: ${SOURCE_COMMIT}
 
@@ -133,12 +143,13 @@ services:
   backend:
     <<: *restart
     image: eclipse-temurin:25-jre
-    container_name: fos-local-backend
+    container_name: ${FOS_LOCAL_PREFIX}backend
     user: "100:101"
     command: ["java", "-XX:MaxRAMPercentage=70", "-jar", "/app/app-${BACKEND_SOURCE_TAG}.jar"]
     networks:
       fos-local:
-        ipv4_address: 10.247.73.10
+        ipv4_address: ${BACKEND_ADDRESS}
+        aliases: [fos-local-backend]
     ports: ["127.0.0.1:${BACKEND_PORT}:8080"]
     depends_on:
       mysql: { condition: service_healthy }
@@ -150,6 +161,8 @@ services:
       SPRING_PROFILES_ACTIVE: real
       ASSISTANT_BROWSER_IMAGE: ${BROWSER_IMAGE}
       ASSISTANT_BROWSER_PROFILE_HOST_ROOT: ${FOS_LOCAL_STACK_HOME}/browser-profiles
+      # 브라우저 컨테이너를 붙일 망은 슬롯마다 이름이 달라 real profile 대신 여기서 준다
+      ASSISTANT_BROWSER_NETWORK: ${FOS_LOCAL_NETWORK}
     labels:
       # 시나리오 묶음은 기동 때만 읽힌다. 바뀌면 다시 만든다. jar 는 이름에 원본 내용 값이 들어 있어 명령이 바뀐다
       fos-local.bundles: ${QUALITY_BUNDLES_TAG}
@@ -172,7 +185,8 @@ services:
   web:
     <<: *restart
     image: fos-local-web:${WEB_TAG}
-    container_name: fos-local-web
+    container_name: ${FOS_LOCAL_PREFIX}web
+    networks: { fos-local: { aliases: [fos-local-web] } }
     build:
       context: ../../../web
       additional_contexts:

@@ -7,6 +7,7 @@
 //   node scripts/dev/local-regress.ts --changed            # 바꾼 파일에 걸린 시나리오만(PR 열기 전)
 //   node scripts/dev/local-regress.ts --with-human         # 사람 계정 칸도 돈다. 사람 단계 앞에서 멈춰 기다린다
 //   node scripts/dev/local-regress.ts schedule install     # 맥에서 밤마다 사람 없이 도는 칸 전체를 돌린다(launchd)
+//   node scripts/dev/local-regress.ts --slot a ...          # 슬롯 a 의 스택에 돈다. 없으면 기본 슬롯이다
 //
 // 결과는 저장소 밖 결과 자리에 실행마다 남기고, 직전 실행과 비교해 새로 실패한 칸을 맨 위에 보인다.
 // 답 본문, 토큰, 개인 정보는 남기지 않는다. 평가 API 가 주는 판정 코드, 도구 수, 토큰 수, 모델 이름만 남긴다.
@@ -14,23 +15,26 @@ import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { DATA_ROOT } from "./local-stack/config.ts";
+import { CONTAINER_PREFIX, DATA_ROOT, SLOT } from "./local-stack/config.ts";
 import {
   BASE_URL,
   LocalApiError,
   adminToken,
   call,
 } from "./local-stack/api.ts";
+import { writeBundles } from "./local-stack.ts";
 import type { EvalView, ItemUsage } from "./run-eval.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -375,7 +379,7 @@ async function waitForMcpReconcile(since: number): Promise<void> {
   while (Date.now() < deadline) {
     const logs = spawnSync(
       "docker",
-      ["logs", "--since", String(since), "fos-local-hermes"],
+      ["logs", "--since", String(since), `${CONTAINER_PREFIX}hermes`],
       { encoding: "utf-8" },
     );
     if (`${logs.stdout}${logs.stderr}`.includes(marker)) return;
@@ -384,6 +388,27 @@ async function waitForMcpReconcile(since: number): Promise<void> {
   console.error(
     "[local-regress] 경고: MCP 맞추기를 확인하지 못했다. 첫 칸이 도구 없이 실패할 수 있다",
   );
+}
+
+/** 이 checkout 의 시나리오 묶음이 도는 Control Plane 이 기동 때 읽은 묶음과 같으면 참이다(backend 의 fos-local.bundles 라벨). */
+function bundlesLoaded(): boolean {
+  const running = spawnSync(
+    "docker",
+    [
+      "inspect",
+      "-f",
+      '{{index .Config.Labels "fos-local.bundles"}}',
+      `${CONTAINER_PREFIX}backend`,
+    ],
+    { encoding: "utf-8" },
+  );
+  if (running.status !== 0) return false;
+  const scratch = mkdtempSync(join(tmpdir(), "fos-local-bundles-"));
+  try {
+    return writeBundles(scratch) === running.stdout.trim();
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 // ---------- 밤 실행 예약 ----------
@@ -481,7 +506,7 @@ function schedule(action: string | undefined): void {
 
 // ---------- 실행 ----------
 
-const USAGE = `사용법: node scripts/dev/local-regress.ts [--scenario <이름>]... [--changed [--base <브랜치>]] [--with-human] [--repeat <횟수>]
+const USAGE = `사용법: node scripts/dev/local-regress.ts [--slot <이름>] [--scenario <이름>]... [--changed [--base <브랜치>]] [--with-human] [--repeat <횟수>]
                                         [--provider <provider> --model <모델> | --tier <단계>] [--nightly]
        node scripts/dev/local-regress.ts schedule <install|remove>
 결과 자리: ${RESULT_ROOT}. 종료 코드: 0 모두 통과, 1 실패한 칸이 있다, 2 사용법이나 환경 오류`;
@@ -503,6 +528,8 @@ async function main(argv: string[]): Promise<number> {
       model: { type: "string" },
       tier: { type: "string" },
       nightly: { type: "boolean" },
+      // 값은 local-stack/config.ts 가 명령 인자에서 바로 읽는다. 여기서는 받기만 한다
+      slot: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -569,13 +596,24 @@ async function main(argv: string[]): Promise<number> {
   }).catch(() => null);
   if (!health?.ok)
     throw new RegressError(
-      "로컬 스택이 떠 있지 않다. node scripts/dev/local-stack.ts up 을 먼저 돌린다",
+      `슬롯 ${SLOT.name} 의 로컬 스택이 떠 있지 않다. node scripts/dev/local-stack.ts --slot ${SLOT.name} up 을 먼저 돌린다`,
     );
-  // 시나리오 묶음이 바뀌었으면 Control Plane 이 다시 읽어야 한다. up 이 묶음을 다시 쓰고 바뀐 컨테이너만 다시 띄운다
-  if (chosen.some((s) => s.bundleId?.startsWith("local-"))) {
+  // 시나리오 묶음이 바뀌었으면 Control Plane 이 다시 읽어야 한다. up 이 묶음을 다시 쓰고 바뀐 컨테이너만 다시 띄운다.
+  // 도는 Control Plane 이 이미 같은 묶음을 읽었으면 up 을 부르지 않는다. 다른 worker 가 띄운 스택을 이 checkout 의
+  // compose 설정으로 다시 만들지 않으려는 것이다
+  if (
+    chosen.some((s) => s.bundleId?.startsWith("local-")) &&
+    !bundlesLoaded()
+  ) {
     const up = spawnSync(
       process.execPath,
-      [join(ROOT, "scripts/dev/local-stack.ts"), "up", "backend"],
+      [
+        join(ROOT, "scripts/dev/local-stack.ts"),
+        "--slot",
+        SLOT.name,
+        "up",
+        "backend",
+      ],
       { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] },
     );
     if (up.status !== 0) throw new RegressError("local-stack up 이 실패했다");

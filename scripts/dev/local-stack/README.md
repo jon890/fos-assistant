@@ -8,7 +8,7 @@
 
 맥에 Docker(Desktop 등 compose 가 되는 런타임), Java 와 Node(버전은 `.tool-versions`), Git 이 있어야 한다. Control Plane jar 는 저장소의 Gradle wrapper 가 만든다.
 
-1. `~/.config/fos-assistant/local.env` 를 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
+1. 메인 체크아웃 root 에 `.env.local` 을 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
 2. 저장소 root 에서 `node scripts/dev/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.
 3. Codex 계정을 연결한다(아래 "모델 계정"). 연결한 뒤 `up` 을 한 번 더 돌린다.
 4. 회귀를 돌린다(아래 "시나리오 돌리기"). Google 로그인 없이 돈다. 화면을 쓰려면 Google 칸을 채우고 `http://localhost:47300` 에 `ASSISTANT_FIRST_ADMIN_EMAIL` 의 계정으로 들어간다.
@@ -43,8 +43,8 @@ node scripts/dev/local-stack.ts reset-db           # Control Plane DB 와 그것
 | mysql | `mysql:8.4`. 데이터는 볼륨 `fos-local-mysql` | 열지 않는다 |
 | hermes | `hermes/tests/hermes_contract.py` 의 상류 버전 이미지에 [`hermes.Dockerfile`](hermes.Dockerfile) 이 Claude Code CLI, Python 패키지, managed 설정, bun 을 더한다. `hermes/bundle.sh` 묶음, 고정 commit 의 provider 플러그인, `connectors/Dockerfile` 의 플러그인 묶음을 붙인다 | 열지 않는다 |
 | docker-proxy | [`docker-proxy.ts`](docker-proxy.ts). Control Plane 이 사용자 브라우저(`browser-image/Dockerfile`)를 띄우는 중계 | 열지 않는다 |
-| backend | 맥에서 `./gradlew :app:bootJar` 로 만든 jar 를 Java 컨테이너로 띄운다. 브라우저 컨테이너의 망 주소로 붙어야 해서 같은 망에 둔다 | loopback 의 47380 포트(`FOS_LOCAL_BACKEND_PORT` 로 바꾼다) |
-| web | `web/Dockerfile` | `http://localhost:47300`(`FOS_LOCAL_WEB_PORT` 로 바꾼다) |
+| backend | 맥에서 `./gradlew :app:bootJar` 로 만든 jar 를 Java 컨테이너로 띄운다. 브라우저 컨테이너의 망 주소로 붙어야 해서 같은 망에 둔다 | loopback 의 47380 포트(기본 슬롯만 `FOS_LOCAL_BACKEND_PORT` 로 바꾼다) |
+| web | `web/Dockerfile` | `http://localhost:47300`(기본 슬롯만 `FOS_LOCAL_WEB_PORT` 로 바꾼다) |
 
 화면만 고칠 때는 web 컨테이너 대신 `web/` 에서 `pnpm dev` 를 띄워도 된다. Control Plane 주소는 위 backend 포트다.
 로컬 데이터(Hermes 집, 첨부, 브라우저 프로필, 만든 비밀값, 받은 원본)는 `~/.local/share/fos-assistant/local-stack/` 에 남는다. `down` 뒤 `up` 해도 로그인, 연결, 대화가 그대로다.
@@ -52,9 +52,52 @@ node scripts/dev/local-stack.ts reset-db           # Control Plane DB 와 그것
 Codex 로그인까지 처음부터 다시 하려면 `down` 뒤 그 폴더의 `hermes-home/`, `profile-keys/` 와 볼륨 `fos-local-mysql` 을 지운다. 첫 관리자는 빈 DB 에서만 들어간다.
 Control Plane 은 real profile(`backend/core/src/main/resources/application-real.yml`)로 뜬다. 로컬 망 안의 주소와 컨테이너 안 경로는 그 파일이, 비밀값과 맥의 경로, 이미지 태그는 compose 의 환경 변수가 갖는다.
 
+## 슬롯
+
+스택 한 벌이 슬롯 하나다. 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯을 다루고, 없으면 기본 슬롯이다. worker 마다 슬롯을 따로 띄우면 Control Plane jar 를 바꾸는 작업이 스택 하나를 줄 서서 쓰지 않는다.
+
+```bash
+node scripts/dev/local-stack.ts --slot a up
+node scripts/dev/local-regress.ts --slot a --scenario chat-today-date --repeat 3
+node scripts/dev/local-stack.ts --slot a down
+node scripts/dev/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MySQL 볼륨, 데이터 자리, 번호를 지운다
+```
+
+| 칸 | 기본 슬롯 | 다른 슬롯(번호 n) |
+| --- | --- | --- |
+| 번호 | 0 | 처음 쓸 때 비어 있는 가장 작은 번호(1~20)를 잡는다. 번호 표는 `~/.local/share/fos-assistant/local-stack-slots/.claims/` |
+| compose 프로젝트, 컨테이너 앞머리 | `fos-local`, `fos-local-` | `fos-local-<이름>`, `fos-local-<이름>-` |
+| 망, MySQL 볼륨 | `fos-local`, `fos-local-mysql` | `fos-local-<이름>`, `fos-local-<이름>-mysql` |
+| web, Control Plane 포트 | 47300, 47380 | 47300+n, 47380+n |
+| 데이터 자리 | `~/.local/share/fos-assistant/local-stack/` | `~/.local/share/fos-assistant/local-stack-slots/<이름>/` |
+
+- 망 안에서 서로 부르는 이름(`fos-local-backend`, `fos-local-hermes` 등)은 슬롯마다 망 별칭으로 같다. Control Plane real profile 과 Hermes plugin 묶음은 슬롯을 모른다.
+- 이미지(Hermes, web, 브라우저, 플러그인 묶음)는 모든 슬롯이 함께 쓴다. 브라우저 이미지는 기본 슬롯의 Control Plane 주소로 만들고, 다른 슬롯은 docker-proxy 가 브라우저 컨테이너를 만들 때 그 슬롯의 주소를 환경 변수로 넣는다. docker-proxy 는 목록과 개별 조작을 자기 망의 컨테이너로 좁혀 다른 슬롯의 브라우저를 고아로 보고 지우지 않는다.
+- Google 로그인은 기본 슬롯에서만 된다. OAuth 리디렉션 주소가 기본 슬롯의 web 포트에만 등록돼 있다. 다른 슬롯은 Google 칸을 비우고 띄우며, 회귀 실행기처럼 로컬 관리자 JWT 로 돈다. 사람이 화면을 봐야 할 때만 기본 슬롯을 쓴다.
+- Codex 로그인은 공용 폴더의 한 벌을 모든 슬롯이 함께 쓴다(아래 "모델 계정").
+- 이미지와 jar 빌드는 슬롯끼리 한 번에 하나만 한다. 둘이 함께 만들자 맥 부하가 100 까지 올라 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다. 잠금은 `~/.local/share/fos-assistant/local-stack-build.lock` 이고, 잡은 프로세스가 죽었으면 다음 빌드가 지우고 잡는다.
+- `up` 은 그 슬롯의 Hermes 컨테이너가 돌지 않으면 Hermes 집에 남은 `gateway.sock` 을 지운다. Hermes 가 비정상으로 끝나 이 파일이 남으면 다음 gateway 가 control listener 를 열지 못해 재시작을 거듭 실패한다.
+- `up` 은 Control Plane 만 다시 만든 뒤 Hermes 기록에 `fos-assistant` MCP 연결이 쉬는 상태(parked)로 들어간 줄이 있으면 Hermes 를 다시 띄운다. 그대로 두면 Hermes 가 300초 뒤에야 스스로 다시 붙고, 그 사이 실행은 도구 없이 끝난다. Control Plane 이 Hermes 가 뜬 뒤에 떠야 해서 compose 의존 순서를 뒤집는 쪽은 고르지 않았다.
+
+메모리 32GB 맥에서 한 슬롯이 쓰는 메모리와 함께 띄울 수 있는 슬롯 수는 "슬롯 메모리 실측" 이 갖는다.
+
+### 슬롯 메모리 실측
+
+2026-12-15 메모리 32GB 맥에서 잰 값이다. 컨테이너는 맥 메모리가 아니라 Docker VM 의 메모리 한도 안에서 돈다. 이 맥의 VM 한도는 7.7GiB 였다.
+
+| 서비스 | 한 슬롯이 쓴 메모리 |
+| --- | --- |
+| backend | 0.9~1.2GiB |
+| hermes | 0.4~0.7GiB(대기), 실행 중에는 더 쓴다 |
+| mysql | 0.1~0.5GiB |
+| web, docker-proxy | 0.1GiB 안팎 |
+| 합계 | 대기 2.2GiB 안팎. 브라우저 칸을 돌리면 브라우저 컨테이너 하나마다 더 든다 |
+
+VM 한도가 7.7GiB 면 동시에 띄울 슬롯은 기본 슬롯을 포함해 2개까지로 둔다. 3개째는 브라우저 칸 없이 대기 상태일 때만 들어간다. 슬롯을 더 띄우려면 Docker 설정에서 VM 메모리를 올린다. 맥 32GB 에서 VM 을 20GiB 로 두면 브라우저 칸을 돌리는 슬롯 기준으로 6개 안팎이다.
+
 ## 사용자 파일
 
-`~/.config/fos-assistant/local.env` 에 사람이 값을 넣는다. 스크립트는 칸이 있는지만 보고 값을 출력하지 않는다. `ASSISTANT_FIRST_ADMIN_EMAIL` 이 비었으면 칸 이름만 알리고 멈춘다.
+메인 체크아웃 root 의 `.env.local` 에 사람이 값을 넣는다. `.gitignore` 에 있어 커밋되지 않는다. 워크트리에서 돌려도 메인 체크아웃의 파일을 읽는다(`FOS_LOCAL_ENV` 로 바꾼다). 스크립트는 칸이 있는지만 보고 값을 출력하지 않는다. `ASSISTANT_FIRST_ADMIN_EMAIL` 이 비었으면 칸 이름만 알리고 멈춘다.
 Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼졌다고 경고한다. 회귀 실행은 로컬 비밀값으로 관리자 토큰을 만들어 로그인 없이 돈다.
 파일을 그룹이나 다른 사람이 읽을 수 있으면(mode 600 이 아니면) 멈춘다.
 
@@ -68,7 +111,9 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
 운영과 같은 길로 넣는다. Hermes 컨테이너 환경에 모델 자격 증명(`ANTHROPIC_*`, `CLAUDE_*`)을 두지 않고, 다른 곳의 로그인 파일을 복사하거나 붙이지 않는다.
 운영 저장소에만 있는 조정(운영 이미지의 기능 목록, 부팅 패치, 운영 전용 plugin)은 넣지 않았다. 그 차이로 운영과 다르게 도는 것이 보이면 운영 저장소에 확인한다.
 
-- Codex(가족 공용): Hermes root 의 공용 provider `openai-codex` 에 기기 코드로 로그인한다. 아래 명령이 보여 주는 주소와 코드를 브라우저에 넣는다. 같은 OpenAI 계정으로 다른 곳에도 로그인해 두었으면 한도를 함께 쓰고, 앞선 로그인이 끊길 수 있다.
+- Codex(가족 공용): Hermes root 의 공용 provider `openai-codex` 에 기기 코드로 한 번 로그인한다. 로그인 파일(`auth.json`)과 잠금 파일(`auth.lock`)은 공용 폴더 `~/.local/share/fos-assistant/codex-auth/` 에 한 벌만 있고, 모든 슬롯 Hermes 집의 같은 이름 파일은 그 폴더를 가리키는 링크다. compose 는 그 폴더만 Hermes 에 붙인다. 파일을 복사하면 한쪽이 갱신 토큰을 바꿀 때 다른 쪽이 끊긴다. 링크로 한 파일을 쓰면 Hermes 가 링크를 따라 원래 자리에 저장하고, 같은 `auth.lock` 의 잠금으로 컨테이너끼리 갱신이 줄을 선다(2026-12-15 실측: 한 컨테이너가 잠근 동안 다른 컨테이너는 기다렸다가 잡았고, 저장 뒤에도 링크가 남았다).
+  - 기본 슬롯은 Hermes 를 다시 만드는 `up`(서비스를 주지 않거나 hermes 를 준 `up`) 때 자기 `auth.json` 을 공용 폴더로 옮기고 링크로 바꾼다. 복사하지 않는다.
+  - 다른 슬롯은 새로 로그인하지 않는다. 공용 폴더에 로그인이 없으면 멈추고 기본 슬롯을 한 번 `up` 하라고 알린다.
 
   ```bash
   node scripts/dev/local-stack.ts login codex

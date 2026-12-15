@@ -10,7 +10,9 @@
 //   node scripts/dev/local-stack.ts logs <서비스> [--follow]
 //   node scripts/dev/local-stack.ts login codex     # Hermes root 에 Codex(ChatGPT) 계정을 기기 코드로 연결한다
 //   node scripts/dev/local-stack.ts compose <인자...> # 같은 env 파일로 docker compose 를 그대로 부른다
+//   node scripts/dev/local-stack.ts --slot <이름> remove # 기본 슬롯이 아닌 슬롯을 내리고 그 데이터와 번호를 지운다
 //
+// 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯의 스택을 다룬다. 없으면 기본 슬롯이다. 슬롯은 README 의 "슬롯" 이 갖는다.
 // 비밀값은 출력하지 않는다. 사용자 파일은 칸이 있는지만 보고, 만든 비밀값은 데이터 자리의 mode 600 파일에 둔다.
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -19,12 +21,14 @@ import {
   copyFileSync,
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -34,10 +38,14 @@ import { fileURLToPath } from "node:url";
 import {
   BACKEND_PORT,
   BROWSER_LABEL,
+  BUILD_LOCK,
+  CODEX_AUTH_ROOT,
   CONTAINER_PREFIX,
   DATA_ROOT,
   NETWORK,
   SERVICES,
+  SLOT,
+  SLOTS_ROOT,
   USER_ENV_FILE,
   WEB_PORT,
   dataPaths,
@@ -47,6 +55,7 @@ import {
   missingFields,
   missingMessage,
   parseEnvFile,
+  withoutSlotArgument,
 } from "./local-stack/config.ts";
 import { adminToken, call } from "./local-stack/api.ts";
 
@@ -136,6 +145,14 @@ function readUserEnv(): Map<string, string> {
   const missing = missingFields(values);
   if (missing.length > 0)
     throw new StackError(missingMessage(USER_ENV_FILE, missing));
+  // Google 리디렉션 주소는 기본 슬롯의 web 포트에만 등록돼 있다. 다른 슬롯은 Google 로그인을 끄고 로컬 관리자 토큰으로 돈다
+  if (SLOT.index !== 0) {
+    for (const key of Object.keys(GOOGLE_FIELDS)) values!.delete(key);
+    log(
+      `슬롯 ${SLOT.name} 은 Google 로그인 없이 돈다. 사람이 화면에 들어가야 하면 기본 슬롯을 쓴다`,
+    );
+    return values!;
+  }
   const googleMissing = missingFields(values, GOOGLE_FIELDS);
   if (googleMissing.length > 0)
     console.warn(googleOffWarning(USER_ENV_FILE, googleMissing));
@@ -293,11 +310,13 @@ function treeHash(dir: string): string {
 function buildBackendJar(sourceTag: string): void {
   const target = join(PATHS.backend, `app-${sourceTag}.jar`);
   if (existsSync(target)) return;
-  longRun(
-    "build-backend",
-    "./gradlew",
-    ["--quiet", ":app:bootJar"],
-    join(ROOT, "backend"),
+  withBuildLock("build-backend", () =>
+    longRun(
+      "build-backend",
+      "./gradlew",
+      ["--quiet", ":app:bootJar"],
+      join(ROOT, "backend"),
+    ),
   );
   const libs = join(ROOT, "backend/app/build/libs");
   const jar = readdirSync(libs).find(
@@ -429,10 +448,138 @@ export function writeBundles(bundleDir: string = PATHS.bundles): string {
   return treeHash(bundleDir);
 }
 
+/** Hermes 가 Codex 로그인을 두는 파일과 그 갱신을 줄 세우는 잠금 파일이다(Hermes 의 auth.json, auth.lock). */
+const CODEX_AUTH_FILES = ["auth.json", "auth.lock"];
+
+/**
+ * 슬롯의 Hermes 집에 Codex 로그인 파일을 공용 폴더(CODEX_AUTH_ROOT)로 가리키는 링크를 둔다. 결과를 한 줄로 돌려준다.
+ * 같은 OAuth 갱신 토큰을 복사해 나누면 한쪽이 갱신할 때 다른 쪽 토큰이 무효가 된다. 링크로 한 파일을 함께 쓰면
+ * Hermes 가 링크를 따라 원래 파일 자리에 저장하고, 같은 auth.lock 의 flock 으로 컨테이너끼리 갱신이 줄을 선다(2026-12-15 실측).
+ * 링크 대상은 컨테이너 안 경로(/opt/shared-codex)다. compose.yml 이 공용 폴더만 그 자리에 붙인다.
+ *
+ * - 기본 슬롯은 처음 한 번 자기 auth.json 을 공용 폴더로 옮긴다(복사하지 않는다). `migrate` 가 거짓이면(Hermes 를 다시 만들지
+ *   않는 up) 도는 Hermes 가 공용 폴더를 아직 붙이지 않았으므로 옮기지 않고 미룬다.
+ * - 다른 슬롯은 공용 폴더에 로그인이 없으면 멈춘다. 그 슬롯에서 따로 로그인하지 않고 기본 슬롯이 옮기기를 기다린다.
+ * - 이미 진짜 파일이 있고 공용 폴더에도 있으면 둘 중 어느 것도 건드리지 않고 알린다.
+ */
+export function linkSharedCodexAuth(
+  hermesHome: string,
+  slotIndex: number,
+  shared: string,
+  migrate: boolean,
+): string {
+  mkdirSync(hermesHome, { recursive: true });
+  const homeAuth = lstatSync(join(hermesHome, "auth.json"), {
+    throwIfNoEntry: false,
+  });
+  const sharedHasLogin = existsSync(join(shared, "auth.json"));
+  if (homeAuth?.isSymbolicLink() && sharedHasLogin)
+    return "Codex 로그인은 공용 폴더의 것을 쓴다";
+  if (slotIndex !== 0 && !sharedHasLogin && !homeAuth?.isFile())
+    throw new StackError(
+      `공용 Codex 로그인 폴더(${shared})에 로그인이 없다. 기본 슬롯을 한 번 up 해 기본 슬롯의 로그인을 그 폴더로 옮긴 뒤 다시 돌린다`,
+    );
+  if (homeAuth?.isFile() && sharedHasLogin)
+    return `${join(hermesHome, "auth.json")} 이 이 슬롯만의 파일이고 공용 폴더에도 로그인이 있다. 공용 로그인을 쓰려면 이 슬롯의 파일을 지우고 다시 up 한다`;
+  if (homeAuth?.isFile() && slotIndex !== 0)
+    return `${join(hermesHome, "auth.json")} 이 이 슬롯만의 파일이라 그대로 쓴다`;
+  if (homeAuth?.isFile() && !migrate)
+    return "기본 슬롯의 Codex 로그인을 공용 폴더로 옮기는 일은 Hermes 를 다시 만드는 up 때 한다";
+  mkdirSync(shared, { recursive: true, mode: 0o700 });
+  for (const name of CODEX_AUTH_FILES) {
+    const file = join(hermesHome, name);
+    const stat = lstatSync(file, { throwIfNoEntry: false });
+    if (stat?.isSymbolicLink()) continue;
+    if (stat?.isFile()) {
+      if (existsSync(join(shared, name))) rmSync(file);
+      else renameSync(file, join(shared, name));
+    }
+    symlinkSync(`/opt/shared-codex/${name}`, file);
+  }
+  return homeAuth?.isFile()
+    ? "기본 슬롯의 Codex 로그인을 공용 폴더로 옮기고 링크로 바꿨다"
+    : "Codex 로그인 파일을 공용 폴더로 가리키는 링크를 두었다";
+}
+
+/**
+ * Hermes 컨테이너가 돌고 있지 않으면 Hermes 집에 남은 gateway.sock 을 지운다. Hermes 가 비정상으로 끝나면 이 파일이 남고,
+ * 다음 gateway 가 "already in use" 로 control listener 를 열지 못해 재시작을 거듭 실패했다(2026-12-15 실측).
+ */
+export function removeStaleGatewaySocket(
+  hermesHome: string,
+  hermesRunning: boolean,
+): boolean {
+  if (hermesRunning) return false;
+  const file = join(hermesHome, "gateway.sock");
+  if (!lstatSync(file, { throwIfNoEntry: false })?.isSocket()) return false;
+  rmSync(file);
+  return true;
+}
+
+/** 이 슬롯의 Hermes 컨테이너가 돌고 있으면 참이다. */
+function hermesRunning(): boolean {
+  const result = spawnSync(
+    "docker",
+    ["inspect", "-f", "{{.State.Running}}", `${CONTAINER_PREFIX}hermes`],
+    { encoding: "utf-8" },
+  );
+  return result.status === 0 && result.stdout.trim() === "true";
+}
+
+/** 잠금을 잡은 프로세스가 아직 살아 있으면 참이다. */
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 슬롯끼리 이미지와 jar 빌드를 한 번에 하나만 한다. 슬롯 둘이 함께 이미지를 만들자 맥 부하가 100 까지 올라
+ * 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다(2026-12-15). 잠금은 폴더 만들기로 잡고 잡은 pid 를 적는다.
+ * 잡은 프로세스가 죽었으면 남은 잠금을 지우고 다시 잡는다.
+ */
+export function withBuildLock<T>(
+  name: string,
+  work: () => T,
+  lock: string = BUILD_LOCK,
+): T {
+  const owner = join(lock, "pid");
+  let announced = false;
+  for (;;) {
+    try {
+      mkdirSync(lock);
+      writeFileSync(owner, String(process.pid));
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const pid = Number(
+        existsSync(owner) ? readFileSync(owner, "utf-8").trim() : "0",
+      );
+      if (pid > 0 && !alive(pid)) {
+        rmSync(lock, { recursive: true, force: true });
+        continue;
+      }
+      if (!announced) {
+        log(`다른 슬롯이 빌드 중이라 ${name} 을 기다린다(잠금 ${lock})`);
+        announced = true;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_000);
+    }
+  }
+  try {
+    return work();
+  } finally {
+    rmSync(lock, { recursive: true, force: true });
+  }
+}
+
 // ---------- 띄우기 ----------
 
 /** compose 를 부를 값을 준비한다. 사용자 파일 검사, 비밀값, 원본, 묶음, 이미지 태그다. 없는 빌드 전용 이미지는 여기서 만든다. */
-function prepare(): Record<string, string> {
+function prepare(services: string[] = []): Record<string, string> {
   const user = readUserEnv();
   const secrets = localSecrets();
   for (const dir of Object.values(PATHS)) mkdirSync(dir, { recursive: true });
@@ -441,7 +588,25 @@ function prepare(): Record<string, string> {
   const pins = hermesPins();
   checkout("providers", pins.providerRepo, pins.providerCommit);
   const sourceCommit = sh("git", ["rev-parse", "HEAD"]);
+  const running = hermesRunning();
+  if (removeStaleGatewaySocket(PATHS.hermesHome, running))
+    log("Hermes 가 돌지 않는데 남아 있던 gateway.sock 을 지웠다");
+  log(
+    linkSharedCodexAuth(
+      PATHS.hermesHome,
+      SLOT.index,
+      CODEX_AUTH_ROOT,
+      !running || services.length === 0 || services.includes("hermes"),
+    ),
+  );
   const values: Record<string, string> = {
+    FOS_LOCAL_PROJECT: SLOT.project,
+    FOS_LOCAL_PREFIX: SLOT.containerPrefix,
+    FOS_LOCAL_NETWORK: SLOT.network,
+    FOS_LOCAL_SUBNET: SLOT.subnet,
+    FOS_LOCAL_MYSQL_VOLUME: SLOT.mysqlVolume,
+    BACKEND_ADDRESS: SLOT.backendAddress,
+    CODEX_SHARED_HOME: CODEX_AUTH_ROOT,
     FOS_LOCAL_STACK_HOME: DATA_ROOT,
     HOST_UID: String(process.getuid?.() ?? 501),
     HOST_GID: String(process.getgid?.() ?? 20),
@@ -475,13 +640,17 @@ function prepare(): Record<string, string> {
     ["browser", values.BROWSER_IMAGE],
     ["connectors", `fos-local-connectors:${values.CONNECTORS_TAG}`],
   ] as const;
+  // 잠금을 기다리는 사이 다른 슬롯이 같은 태그를 만들었을 수 있어 잠금 안에서 한 번 더 본다
   for (const [service, image] of buildOnly)
     if (!imageExists(image))
-      longRun(
-        `build-${service}`,
-        "docker",
-        composeArgs(["--profile", "build", "build", service]),
-      );
+      withBuildLock(`build-${service}`, () => {
+        if (!imageExists(image))
+          longRun(
+            `build-${service}`,
+            "docker",
+            composeArgs(["--profile", "build", "build", service]),
+          );
+      });
   values.CONNECTOR_ROOTS = JSON.stringify(
     installConnectors(`fos-local-connectors:${values.CONNECTORS_TAG}`),
   );
@@ -502,25 +671,84 @@ export function envText(values: Record<string, string>): string {
   );
 }
 
+/** 이 슬롯 서비스의 지금 컨테이너 id 다. 없으면 빈 문자열이다. */
+function containerIdOf(service: string): string {
+  const result = spawnSync(
+    "docker",
+    ["inspect", "-f", "{{.Id}}", `${CONTAINER_PREFIX}${service}`],
+    { encoding: "utf-8" },
+  );
+  return result.status === 0 ? result.stdout.trim() : "";
+}
+
+/** Hermes 기록에서 Control Plane MCP 연결이 쉬는 상태(parked)로 들어간 줄이 있으면 참이다. */
+export function mcpParked(hermesLog: string): boolean {
+  return hermesLog
+    .split("\n")
+    .some(
+      (line) => line.includes("'fos-assistant'") && line.includes("parked"),
+    );
+}
+
+/**
+ * Control Plane 만 다시 만들면 그동안 Hermes 의 fos-assistant MCP 연결이 이름 풀이에 실패해 쉬는 상태가 되고,
+ * Hermes 는 300초 뒤에야 스스로 다시 붙는다(2026-12-15 실측). 밖에서 다시 붙이라고 부를 길이 Hermes 에 없어
+ * 그 줄이 보이면 Hermes 를 다시 띄운다. Control Plane 이 Hermes 가 뜬 뒤에 떠야 하므로 compose 의존 순서는 뒤집지 못한다.
+ */
+function reviveParkedMcp(since: number): void {
+  const logs = spawnSync(
+    "docker",
+    ["logs", "--since", String(since), `${CONTAINER_PREFIX}hermes`],
+    { encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  if (!mcpParked(`${logs.stdout}${logs.stderr}`)) return;
+  log(
+    "Control Plane 을 다시 만드는 동안 Hermes 의 MCP 연결이 쉬는 상태가 됐다. Hermes 를 다시 띄운다",
+  );
+  longRun("restart-hermes", "docker", composeArgs(["restart", "hermes"]));
+  longRun(
+    "wait-hermes",
+    "docker",
+    composeArgs(["up", "-d", "--wait", "--wait-timeout", "1200", "hermes"]),
+  );
+}
+
 async function up(services: string[]): Promise<void> {
-  const values = prepare();
+  const values = prepare(services);
+  const hermesBefore = containerIdOf("hermes");
+  const backendBefore = containerIdOf("backend");
+  const startedAt = Math.floor(Date.now() / 1000);
   // hermes 와 web 이미지는 태그에 내용 값이 들어 있다. 태그가 없을 때만 빌드한다
-  const builds: string[] = [];
-  if (
-    !imageExists(
-      `fos-local-hermes:${values.HERMES_TAG}-${values.HERMES_DOCKERFILE_TAG}`,
-    )
-  )
-    builds.push("hermes");
-  if (!imageExists(`fos-local-web:${values.WEB_TAG}`)) builds.push("web");
-  if (builds.length > 0)
-    longRun("build-images", "docker", composeArgs(["build", ...builds]));
+  const missing = () =>
+    [
+      [
+        "hermes",
+        `fos-local-hermes:${values.HERMES_TAG}-${values.HERMES_DOCKERFILE_TAG}`,
+      ],
+      ["web", `fos-local-web:${values.WEB_TAG}`],
+    ]
+      .filter(([, image]) => !imageExists(image))
+      .map(([service]) => service);
+  if (missing().length > 0)
+    withBuildLock("build-images", () => {
+      const builds = missing();
+      if (builds.length > 0)
+        longRun("build-images", "docker", composeArgs(["build", ...builds]));
+    });
   longRun(
     "compose-up",
     "docker",
     composeArgs(["up", "-d", "--wait", "--wait-timeout", "1200", ...services]),
   );
-  log(`떴다. web: http://localhost:${WEB_PORT}`);
+  if (
+    hermesBefore !== "" &&
+    containerIdOf("hermes") === hermesBefore &&
+    containerIdOf("backend") !== backendBefore
+  )
+    reviveParkedMcp(startedAt);
+  log(
+    `슬롯 ${SLOT.name} 이 떴다. web: http://localhost:${WEB_PORT}, Control Plane: http://127.0.0.1:${BACKEND_PORT}`,
+  );
   if (services.length === 0 || services.includes("backend"))
     await prepareModelTiers();
 }
@@ -602,7 +830,23 @@ function down(): void {
   if (existsSync(COMPOSE_ENV))
     longRun("compose-down", "docker", composeArgs(["down"]));
   removeBrowsers();
-  log(`내렸다. 로컬 데이터(${DATA_ROOT})와 MySQL 볼륨은 남겼다`);
+  log(
+    `슬롯 ${SLOT.name} 을 내렸다. 로컬 데이터(${DATA_ROOT})와 MySQL 볼륨은 남겼다`,
+  );
+}
+
+/** 기본 슬롯이 아닌 슬롯을 내리고 MySQL 볼륨, 데이터 자리, 번호를 지운다. 기본 슬롯은 지우지 않는다. */
+function removeSlot(): void {
+  if (SLOT.index === 0)
+    throw new StackError(
+      "기본 슬롯은 remove 로 지우지 않는다. down 이나 reset-db 를 쓴다",
+    );
+  if (existsSync(COMPOSE_ENV))
+    longRun("compose-down", "docker", composeArgs(["down", "--volumes"]));
+  removeBrowsers();
+  rmSync(DATA_ROOT, { recursive: true, force: true });
+  rmSync(join(SLOTS_ROOT, ".claims", String(SLOT.index)), { force: true });
+  log(`슬롯 ${SLOT.name} 을 지웠다. 번호 ${SLOT.index} 는 다음 슬롯이 쓴다`);
 }
 
 /** 브라우저 컨테이너는 Control Plane 이 만들어 compose 가 모른다. 이 스택의 망에 붙은 것만 고른다 */
@@ -674,10 +918,13 @@ async function status(): Promise<number> {
     "ps",
     "-a",
     "--filter",
-    `name=^${CONTAINER_PREFIX}`,
+    `label=com.docker.compose.project=${SLOT.project}`,
     "--format",
     "{{.Names}}\t{{.Status}}",
   ]);
+  console.log(
+    `슬롯: ${SLOT.name} (web ${WEB_PORT}, Control Plane ${BACKEND_PORT})`,
+  );
   console.log(rows || "띄운 컨테이너가 없다");
   const response = await fetch(
     `http://127.0.0.1:${BACKEND_PORT}/actuator/health`,
@@ -726,13 +973,14 @@ function loginCodex(): void {
   if (result.status !== 0) throw new StackError("Codex 연결이 끝나지 않았다");
 }
 
-const USAGE = `사용법: node scripts/dev/local-stack.ts <up [서비스...]|down|reset-db|status|logs <서비스> [--follow]|login codex|compose <인자...>>
+const USAGE = `사용법: node scripts/dev/local-stack.ts [--slot <이름>] <up [서비스...]|down|reset-db|status|logs <서비스> [--follow]|login codex|compose <인자...>|remove>
+슬롯: ${SLOT.name} (없으면 기본 슬롯. FOS_LOCAL_SLOT 으로도 준다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
 데이터 자리: ${DATA_ROOT} (FOS_LOCAL_STACK_HOME 으로 바꾼다)`;
 
 async function main(argv: string[]): Promise<number> {
-  const [command, ...rest] = argv;
+  const [command, ...rest] = withoutSlotArgument(argv);
   switch (command) {
     case "up":
       await up(rest);
@@ -752,6 +1000,9 @@ async function main(argv: string[]): Promise<number> {
       if (rest[0] !== "codex")
         throw new StackError("지금은 login codex 만 있다");
       loginCodex();
+      return 0;
+    case "remove":
+      removeSlot();
       return 0;
     case "compose":
       return (
