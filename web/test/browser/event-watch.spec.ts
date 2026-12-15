@@ -104,7 +104,7 @@ test("꺼진 연결을 켜고 저장하면 사용 여부를 보내고 켜짐을 
   await expect(item).toContainText("아직 확인하지 않았어요");
 });
 
-test("오늘 상한과 다시 연결 필요, 켜지 못하는 까닭을 보인다", async ({
+test("오늘 상한과 다시 연결 필요, 켜지 못하는 까닭을 보인다 @both", async ({
   page,
 }) => {
   await stubWatches(page, [

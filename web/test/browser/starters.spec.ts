@@ -17,7 +17,7 @@ function startersBody(
   return { prompts, status };
 }
 
-test("가로채지 않고 열면 가짜 Hermes 가 만든 네 추천이 칩으로 보이고 누르면 그 글로 보낸다", async ({
+test("가로채지 않고 열면 가짜 Hermes 가 만든 네 추천이 칩으로 보이고 누르면 그 글로 보낸다 @both", async ({
   page,
 }) => {
   await page.goto("/");
@@ -42,7 +42,7 @@ test("가로채지 않고 열면 가짜 Hermes 가 만든 네 추천이 칩으�
   });
 });
 
-test("추천이 나타나도 입력창이 움직이지 않는다", async ({ page }) => {
+test("추천이 나타나도 입력창이 움직이지 않는다 @both", async ({ page }) => {
   await page.clock.install();
   let browserRequests = 0;
   await page.route(STARTERS_PATTERN, async (route) => {

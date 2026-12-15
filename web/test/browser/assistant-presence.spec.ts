@@ -124,7 +124,7 @@ async function finish(
     .toBe(answers);
 }
 
-test("이름을 지은 사용자는 새 대화 화면 인사 위에 96px 캐릭터와 이름이 있고, 첫 메시지 뒤 가운데 묶음으로 옮겨 간다", async ({
+test("이름을 지은 사용자는 새 대화 화면 인사 위에 96px 캐릭터와 이름이 있고, 첫 메시지 뒤 가운데 묶음으로 옮겨 간다 @both", async ({
   page,
 }, testInfo) => {
   await open(page, testInfo, "토리");
@@ -184,7 +184,7 @@ test("이름을 지은 사용자는 새 대화 화면 인사 위에 96px 캐릭�
   }
 });
 
-test("위 막대 없이 대화가 위 끝까지 올라가고 비서는 그 위에 떠 있으며, 묶음의 빈 자리는 누르기를 통과시킨다", async ({
+test("위 막대 없이 대화가 위 끝까지 올라가고 비서는 그 위에 떠 있으며, 묶음의 빈 자리는 누르기를 통과시킨다 @both", async ({
   page,
 }, testInfo) => {
   await open(page, testInfo, "토리");
@@ -255,7 +255,7 @@ test("위 막대 없이 대화가 위 끝까지 올라가고 비서는 그 위�
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 });
 
-test("대화가 없는 화면은 비서를 띄우지 않아 안내 제목이 가리지 않는다", async ({
+test("대화가 없는 화면은 비서를 띄우지 않아 안내 제목이 가리지 않는다 @both", async ({
   page,
 }, testInfo) => {
   await open(page, testInfo, "토리");
@@ -282,7 +282,7 @@ test("대화가 없는 화면은 비서를 띄우지 않아 안내 제목이 가
   await expect(page.getByTestId("top-bar-presence")).toHaveCount(0);
 });
 
-test("이름을 짓지 않은 사용자는 휴대폰 위 막대에 앱 이름, 넓은 화면 머리 줄에는 얼굴만 있고 새 대화 화면에는 캐릭터만 있다", async ({
+test("이름을 짓지 않은 사용자는 휴대폰 위 막대에 앱 이름, 넓은 화면 머리 줄에는 얼굴만 있고 새 대화 화면에는 캐릭터만 있다 @both", async ({
   page,
 }, testInfo) => {
   await open(page, testInfo, null);
@@ -297,7 +297,7 @@ test("이름을 짓지 않은 사용자는 휴대폰 위 막대에 앱 이름, �
   else await expect(title(page, testInfo)).toHaveCount(0);
 });
 
-test("휴대폰 위 막대의 긴 이름은 한 줄에서 말줄임이 된다", async ({
+test("휴대폰 위 막대의 긴 이름은 한 줄에서 말줄임이 된다 @both", async ({
   page,
 }, testInfo) => {
   test.skip(!mobile(testInfo), "넓은 화면은 agent-avatar-name.spec.ts 가 본다");
@@ -320,7 +320,7 @@ test("휴대폰 위 막대의 긴 이름은 한 줄에서 말줄임이 된다", 
 test.describe("움직임을 켠 브라우저", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  test("답이 도는 동안 이름 아래에 지금 하는 일이 알약과 같은 글로 보이고, 누르면 도는 답으로 가며, 끝나면 사라진다", async ({
+  test("답이 도는 동안 이름 아래에 지금 하는 일이 알약과 같은 글로 보이고, 누르면 도는 답으로 가며, 끝나면 사라진다 @both", async ({
     page,
     hermes,
   }, testInfo) => {
@@ -453,7 +453,7 @@ test("움직임 줄이기에서는 큰 얼굴과 새 대화 캐릭터가 멈춘 
   }
 });
 
-test("휴대폰 키보드가 올라오거나 세로가 낮으면 새 대화 캐릭터가 숨고 입력창이 보이는 영역 안에 있다", async ({
+test("휴대폰 키보드가 올라오거나 세로가 낮으면 새 대화 캐릭터가 숨고 입력창이 보이는 영역 안에 있다 @both", async ({
   page,
 }, testInfo) => {
   test.skip(!mobile(testInfo), "키보드는 휴대폰 폭에서 본다");
@@ -487,7 +487,7 @@ test("휴대폰 키보드가 올라오거나 세로가 낮으면 새 대화 캐�
   await expect(composer).toBeInViewport({ ratio: 1 });
 });
 
-test("기본 비서가 없거나 목록이 늦게 와도 새 대화 화면이 흔들리지 않는다", async ({
+test("기본 비서가 없거나 목록이 늦게 와도 새 대화 화면이 흔들리지 않는다 @both", async ({
   page,
 }, testInfo) => {
   await open(page, testInfo, null);

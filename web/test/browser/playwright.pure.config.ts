@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import playwright from "../../node_modules/@playwright/test/index.js";
+import { BOTH_WIDTHS } from "./shard-files.ts";
 
 const { defineConfig } = playwright;
 
@@ -39,7 +40,9 @@ export default defineConfig({
   },
   projects: [
     {
+      // 전체 설정과 같이 `@both` 를 단 테스트만 휴대폰 폭에서도 돈다.
       name: "mobile",
+      grep: BOTH_WIDTHS,
       use: { viewport: { width: 390, height: 844 } },
     },
     {

@@ -172,7 +172,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("주문서에서 읽은 조건과 포인트, 마지막 카드를 보이고 포인트와 카드를 바꿔 승인하면 금액 없이 개정과 고른 값만 보낸다", async ({
+test("주문서에서 읽은 조건과 포인트, 마지막 카드를 보이고 포인트와 카드를 바꿔 승인하면 금액 없이 개정과 고른 값만 보낸다 @both", async ({
   page,
 }) => {
   await openWith(page, offer(approval()), (_, state) => {
@@ -237,7 +237,7 @@ test("주문서에서 읽은 조건과 포인트, 마지막 카드를 보이고 
   await expect(section.getByTestId("purchase-approval-approve")).toHaveCount(0);
 });
 
-test("포인트로 전액을 내면 카드 칸을 숨기고 카드 없이 승인하며, 쓸 수 없는 조합은 고를 수 없다", async ({
+test("포인트로 전액을 내면 카드 칸을 숨기고 카드 없이 승인하며, 쓸 수 없는 조합은 고를 수 없다 @both", async ({
   page,
 }) => {
   const state = await openWith(
@@ -268,7 +268,7 @@ test("포인트로 전액을 내면 카드 칸을 숨기고 카드 없이 승인
     ]);
 });
 
-test("마지막 카드를 확인하지 못했으면 카드를 고르기 전까지 결제 단추를 끈다", async ({
+test("마지막 카드를 확인하지 못했으면 카드를 고르기 전까지 결제 단추를 끈다 @both", async ({
   page,
 }) => {
   await openWith(page, offer(approval({ defaultCardId: null })), () => ({
@@ -282,7 +282,7 @@ test("마지막 카드를 확인하지 못했으면 카드를 고르기 전까�
   await expect(section.getByTestId("purchase-approval-approve")).toBeEnabled();
 });
 
-test("주문서 금액이 바뀌어 개정이 오르면 옛 승인을 거절받고 새 금액과 다시 확인 안내를 서버 기본값으로 보인다", async ({
+test("주문서 금액이 바뀌어 개정이 오르면 옛 승인을 거절받고 새 금액과 다시 확인 안내를 서버 기본값으로 보인다 @both", async ({
   page,
 }) => {
   await openWith(page, offer(approval()), (_, state) => {
@@ -320,7 +320,7 @@ test("주문서 금액이 바뀌어 개정이 오르면 옛 승인을 거절받�
   );
 });
 
-test("직접 결제할게요와 그만두기는 포인트와 카드 없이 결정만 보내고 끝난 카드로 바꾼다", async ({
+test("직접 결제할게요와 그만두기는 포인트와 카드 없이 결정만 보내고 끝난 카드로 바꾼다 @both", async ({
   page,
 }) => {
   const state = await openWith(page, offer(approval()), (_, current) => {
@@ -337,7 +337,7 @@ test("직접 결제할게요와 그만두기는 포인트와 카드 없이 결�
   await expect(section.getByTestId("purchase-approval-stop")).toHaveCount(0);
 });
 
-test("수명이 지난 승인 카드는 결제 단추 없이 다시 찾아 달라고 안내한다", async ({
+test("수명이 지난 승인 카드는 결제 단추 없이 다시 찾아 달라고 안내한다 @both", async ({
   page,
 }) => {
   await openWith(
@@ -353,7 +353,7 @@ test("수명이 지난 승인 카드는 결제 단추 없이 다시 찾아 달�
   await expect(section.getByTestId("purchase-approval-approve")).toHaveCount(0);
 });
 
-test("띄운 답이 화면에 없어도 승인을 기다리는 카드는 대화 맨 아래에 그리고 확인할 일로 센다", async ({
+test("띄운 답이 화면에 없어도 승인을 기다리는 카드는 대화 맨 아래에 그리고 확인할 일로 센다 @both", async ({
   page,
 }) => {
   const waiting = { ...offer(approval()), rootExecutionId: 987654321 };
@@ -361,7 +361,7 @@ test("띄운 답이 화면에 없어도 승인을 기다리는 카드는 대화 
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
 });
 
-test("결제 단추를 두 번 빨리 눌러도 승인 요청은 한 번만 가고, 진행 중에는 이미 승인한 조건으로 진행한다고 보인다", async ({
+test("결제 단추를 두 번 빨리 눌러도 승인 요청은 한 번만 가고, 진행 중에는 이미 승인한 조건으로 진행한다고 보인다 @both", async ({
   page,
 }) => {
   let release: () => void = () => {};
@@ -393,7 +393,7 @@ test("결제 단추를 두 번 빨리 눌러도 승인 요청은 한 번만 가�
   expect(approvals).toBe(1);
 });
 
-test("카드가 대화 맨 아래에서 띄운 답 아래로 자리를 옮겨 다시 그려져도 같은 개정에서 고른 포인트와 카드가 남는다", async ({
+test("카드가 대화 맨 아래에서 띄운 답 아래로 자리를 옮겨 다시 그려져도 같은 개정에서 고른 포인트와 카드가 남는다 @both", async ({
   page,
 }) => {
   const state = await openWith(

@@ -119,7 +119,7 @@ test.afterEach(async ({ page }) => {
 });
 
 for (const width of [1280, 360]) {
-  test(`폭 ${width}px 에서 미리 고른 값으로 판매처마다 예상 합계를 보이고 옵션과 수량을 바꾸면 금액이 바뀐다`, async ({
+  test(`폭 ${width}px 에서 미리 고른 값으로 판매처마다 예상 합계를 보이고 옵션과 수량을 바꾸면 금액이 바뀐다 @both`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -205,7 +205,7 @@ test("판매처 단추는 고른 값만 보내고, 주문을 요청했다고 표
 });
 
 for (const width of [1280, 360]) {
-  test(`폭 ${width}px 에서 답변 중 선택을 거절하면 안내와 선택한 금액이 남는다`, async ({
+  test(`폭 ${width}px 에서 답변 중 선택을 거절하면 안내와 선택한 금액이 남는다 @both`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -270,7 +270,7 @@ test("취소하면 판매처 단추가 꺼지고 취소했다고 보인다", asy
 });
 
 for (const width of [1280, 360]) {
-  test(`폭 ${width}px 에서 접힌 카드는 판매처 단추를 끄고 새 카드에서 고르라고 안내한다`, async ({
+  test(`폭 ${width}px 에서 접힌 카드는 판매처 단추를 끄고 새 카드에서 고르라고 안내한다 @both`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -389,7 +389,7 @@ test("이미 고르거나 끝난 카드라는 답이면 안내 없이 카드 목
 });
 
 for (const width of [1280, 360]) {
-  test(`폭 ${width}px 에서 띄운 답이 화면에 없는 카드는 열려 있을 때만 맨 아래에 남고 고르면 맨 아래에서 빠진다`, async ({
+  test(`폭 ${width}px 에서 띄운 답이 화면에 없는 카드는 열려 있을 때만 맨 아래에 남고 고르면 맨 아래에서 빠진다 @both`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });

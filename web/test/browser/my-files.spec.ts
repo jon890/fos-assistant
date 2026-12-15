@@ -229,7 +229,7 @@ function rows(page: Page) {
   return page.getByTestId("my-file");
 }
 
-test("파일 탭은 그림이 아닌 내 파일을 날짜 구분 아래 최신순으로 보이고 작업 폴더 링크가 있다", async ({
+test("파일 탭은 그림이 아닌 내 파일을 날짜 구분 아래 최신순으로 보이고 작업 폴더 링크가 있다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -257,7 +257,7 @@ test("파일 탭은 그림이 아닌 내 파일을 날짜 구분 아래 최신�
   );
 });
 
-test("파일 탭의 종류와 검색을 함께 고르면 그 조건으로 다시 읽고 전체로 돌아가면 FILE 로 모두 보인다", async ({
+test("파일 탭의 종류와 검색을 함께 고르면 그 조건으로 다시 읽고 전체로 돌아가면 FILE 로 모두 보인다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -291,7 +291,7 @@ test("파일 탭의 종류와 검색을 함께 고르면 그 조건으로 다시
   ).toHaveText(["전체", "문서", "표"]);
 });
 
-test("대화 이름을 누르면 그 대화의 파일만 남고 대화 열기가 그 대화를 가리키며 지운 대화는 누를 수 없다", async ({
+test("대화 이름을 누르면 그 대화의 파일만 남고 대화 열기가 그 대화를 가리키며 지운 대화는 누를 수 없다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -323,7 +323,7 @@ test("대화 이름을 누르면 그 대화의 파일만 남고 대화 열기가
   await expect(rows(page)).toHaveCount(4);
 });
 
-test("작업 폴더에서 가져온 파일은 줄과 큰 사진 보기의 대화 자리에 누를 수 없는 「작업 폴더에서 가져옴」 이 보인다", async ({
+test("작업 폴더에서 가져온 파일은 줄과 큰 사진 보기의 대화 자리에 누를 수 없는 「작업 폴더에서 가져옴」 이 보인다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -370,7 +370,7 @@ test("작업 폴더에서 가져온 파일은 줄과 큰 사진 보기의 대화
   ).toHaveCount(0);
 });
 
-test("파일이 많으면 아래로 내려가며 빠지거나 겹치는 줄 없이 이어서 읽는다", async ({
+test("파일이 많으면 아래로 내려가며 빠지거나 겹치는 줄 없이 이어서 읽는다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -392,7 +392,7 @@ test("파일이 많으면 아래로 내려가며 빠지거나 겹치는 줄 없�
   ]);
 });
 
-test("줄을 누르면 형식마다 미리보기가 열리고 엑셀은 미리보기 없이 내려받기만 된다", async ({
+test("줄을 누르면 형식마다 미리보기가 열리고 엑셀은 미리보기 없이 내려받기만 된다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -427,7 +427,7 @@ test("줄을 누르면 형식마다 미리보기가 열리고 엑셀은 미리�
   );
 });
 
-test("지우기는 확인을 한 번 거치고 지우면 줄이 사라지고 용량이 바뀐다", async ({
+test("지우기는 확인을 한 번 거치고 지우면 줄이 사라지고 용량이 바뀐다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -457,7 +457,7 @@ test("지우기는 확인을 한 번 거치고 지우면 줄이 사라지고 용
   );
 });
 
-test("빈 목록, 가득 찬 용량, 불러오기 실패가 각각 다른 안내를 보이고 다시 읽기로 읽는다", async ({
+test("빈 목록, 가득 찬 용량, 불러오기 실패가 각각 다른 안내를 보이고 다시 읽기로 읽는다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -483,7 +483,7 @@ test("빈 목록, 가득 찬 용량, 불러오기 실패가 각각 다른 안내
   await expect(page.getByText("아직 사진이 없어요")).toBeVisible();
 });
 
-test("휴대폰 폭에서도 검색, 종류 고르기, 미리보기 시트, 내려받기, 지우기가 화면 안에 있다", async ({
+test("휴대폰 폭에서도 검색, 종류 고르기, 미리보기 시트, 내려받기, 지우기가 화면 안에 있다 @both", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
@@ -522,7 +522,7 @@ test("휴대폰 폭에서도 검색, 종류 고르기, 미리보기 시트, 내�
   expect(sheetBox.width).toBeGreaterThanOrEqual(359);
 });
 
-test("넓은 화면에서도 미리보기는 목록을 덮는 창이고 Esc 와 바깥 누르기로 닫힌다", async ({
+test("넓은 화면에서도 미리보기는 목록을 덮는 창이고 Esc 와 바깥 누르기로 닫힌다 @both", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -582,7 +582,7 @@ function viewer(page: Page) {
   return page.getByTestId("photo-viewer");
 }
 
-test("처음 열면 사진 탭이고 파일 탭은 옛 보관본까지 보이며 다시 열면 마지막 탭과 검색어 공유가 지켜진다", async ({
+test("처음 열면 사진 탭이고 파일 탭은 옛 보관본까지 보이며 다시 열면 마지막 탭과 검색어 공유가 지켜진다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -617,7 +617,7 @@ test("처음 열면 사진 탭이고 파일 탭은 옛 보관본까지 보이며
   await expect(rows(page)).toHaveCount(2);
 });
 
-test("휴대폰 폭의 사진 탭은 날짜 구분 아래 한 줄에 세 장인 정사각 격자이고 제목과 크기 글자가 없다", async ({
+test("휴대폰 폭의 사진 탭은 날짜 구분 아래 한 줄에 세 장인 정사각 격자이고 제목과 크기 글자가 없다 @both", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
@@ -644,7 +644,7 @@ test("휴대폰 폭의 사진 탭은 날짜 구분 아래 한 줄에 세 장인 
   ).toBeLessThanOrEqual(360);
 });
 
-test("넓은 화면의 사진 격자는 한 줄에 세 장보다 많이 놓는다", async ({
+test("넓은 화면의 사진 격자는 한 줄에 세 장보다 많이 놓는다 @both", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -660,7 +660,7 @@ test("넓은 화면의 사진 격자는 한 줄에 세 장보다 많이 놓는�
   expect(fourth.y).toBe(first.y);
 });
 
-test("사진을 누르면 화면을 채운 큰 보기가 열리고 화살표, 앞뒤 단추, 밀기로 넘기며 끝에서 다음 쪽을 읽는다", async ({
+test("사진을 누르면 화면을 채운 큰 보기가 열리고 화살표, 앞뒤 단추, 밀기로 넘기며 끝에서 다음 쪽을 읽는다 @both", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
@@ -728,7 +728,7 @@ test("사진을 누르면 화면을 채운 큰 보기가 열리고 화살표, �
   await expect(page).toHaveURL(/\/files\?view=photos$/);
 });
 
-test("큰 보기는 닫기 단추와 뒤로 가기로 닫히고 목록에 남으며 대화를 열 수 없는 사진은 글자만 보인다", async ({
+test("큰 보기는 닫기 단추와 뒤로 가기로 닫히고 목록에 남으며 대화를 열 수 없는 사진은 글자만 보인다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -756,7 +756,7 @@ test("큰 보기는 닫기 단추와 뒤로 가기로 닫히고 목록에 남으
   await expect(photos(page)).toHaveCount(3);
 });
 
-test("큰 보기에서 나온 대화를 연 뒤 뒤로 가기 한 번이면 사진 탭으로 돌아온다", async ({
+test("큰 보기에서 나온 대화를 연 뒤 뒤로 가기 한 번이면 사진 탭으로 돌아온다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -771,7 +771,7 @@ test("큰 보기에서 나온 대화를 연 뒤 뒤로 가기 한 번이면 사�
   await expect(viewer(page)).toHaveCount(0);
 });
 
-test("큰 보기에서 지우면 목록에서 빠지고 다음 사진, 마지막이면 앞 사진, 남은 사진이 없으면 닫힌다", async ({
+test("큰 보기에서 지우면 목록에서 빠지고 다음 사진, 마지막이면 앞 사진, 남은 사진이 없으면 닫힌다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -813,7 +813,7 @@ test("큰 보기에서 지우면 목록에서 빠지고 다음 사진, 마지막
   await expect(page.getByText("아직 사진이 없어요")).toBeVisible();
 });
 
-test("링크로 들어오면 그림은 사진 탭의 큰 보기, PDF 는 파일 탭의 미리보기로 열리고 그 탭을 기억하지 않는다", async ({
+test("링크로 들어오면 그림은 사진 탭의 큰 보기, PDF 는 파일 탭의 미리보기로 열리고 그 탭을 기억하지 않는다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -851,7 +851,7 @@ test("링크로 들어오면 그림은 사진 탭의 큰 보기, PDF 는 파일 
   await expect(page).toHaveURL(/\/files\?view=photos$/);
 });
 
-test("첫 쪽 밖 사진의 링크는 그 한 장만 앞뒤 없이 보이고 닫으면 최신 사진부터 보인다", async ({
+test("첫 쪽 밖 사진의 링크는 그 한 장만 앞뒤 없이 보이고 닫으면 최신 사진부터 보인다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -881,7 +881,7 @@ test("첫 쪽 밖 사진의 링크는 그 한 장만 앞뒤 없이 보이고 닫
   );
 });
 
-test("선택으로 사진을 고르면 열지 않고 체크되며 N개 지우기로 한꺼번에 지우고 모두 지우면 고르기가 끝난다", async ({
+test("선택으로 사진을 고르면 열지 않고 체크되며 N개 지우기로 한꺼번에 지우고 모두 지우면 고르기가 끝난다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -910,7 +910,7 @@ test("선택으로 사진을 고르면 열지 않고 체크되며 N개 지우기
   await expect(page.getByTestId("my-files-check")).toHaveCount(0);
 });
 
-test("일부만 지워지면 못 지운 것이 체크된 채 남고 연결이 끊기면 모두 체크된 채 안내가 보인다", async ({
+test("일부만 지워지면 못 지운 것이 체크된 채 남고 연결이 끊기면 모두 체크된 채 안내가 보인다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -937,7 +937,7 @@ test("일부만 지워지면 못 지운 것이 체크된 채 남고 연결이 �
   await expect(page.getByRole("button", { name: "2개 지우기" })).toBeVisible();
 });
 
-test("연결이 끊겨 결과를 받지 못하면 고른 것이 모두 남고 다시 지우라는 안내가 보인다", async ({
+test("연결이 끊겨 결과를 받지 못하면 고른 것이 모두 남고 다시 지우라는 안내가 보인다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -958,7 +958,7 @@ test("연결이 끊겨 결과를 받지 못하면 고른 것이 모두 남고 �
   await expect(page.getByRole("button", { name: "2개 지우기" })).toBeVisible();
 });
 
-test("120장이 든 날짜 구분의 모두 고르기는 100장만 고르고 상한 안내를 보이며 다 고른 구분은 모두 풀기가 된다", async ({
+test("120장이 든 날짜 구분의 모두 고르기는 100장만 고르고 상한 안내를 보이며 다 고른 구분은 모두 풀기가 된다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
@@ -1000,7 +1000,7 @@ test("120장이 든 날짜 구분의 모두 고르기는 100장만 고르고 상
   await expect(page.getByRole("button", { name: "97개 지우기" })).toBeVisible();
 });
 
-test("고르는 중에 탭, 검색, 대화 필터, 종류를 바꾸면 고른 것이 비고 줄의 단추는 숨으며 뒤로 가기는 고르기만 끝낸다", async ({
+test("고르는 중에 탭, 검색, 대화 필터, 종류를 바꾸면 고른 것이 비고 줄의 단추는 숨으며 뒤로 가기는 고르기만 끝낸다 @both", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);

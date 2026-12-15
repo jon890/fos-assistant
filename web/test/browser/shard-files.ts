@@ -18,28 +18,39 @@ const seconds = new Map([
   ["chat-queue.spec.ts", 23],
 ]);
 
-/** 긴 파일부터 지금까지 예상 시간이 가장 짧은 묶음에 넣는다. 새 파일도 빠지지 않는다. */
+/** 휴대폰 폭에서도 돌릴 테스트의 제목 끝에 붙이는 태그다. 표시가 없는 테스트는 데스크톱에서만 돈다. */
+export const BOTH_WIDTH_TAG = "@both";
+export const BOTH_WIDTHS = new RegExp(BOTH_WIDTH_TAG);
+// 제목 글자 끝에 붙은 태그만 센다.
+const TAGGED_TITLE_END = / @both["'`]/g;
+
+/**
+ * 긴 파일부터 지금까지 예상 시간이 가장 짧은 묶음에 넣는다. 새 파일도 빠지지 않는다.
+ * `bothWidthsOnly` 면 `@both` 를 단 테스트가 있는 파일만 나누고, 파일 시간을 그 테스트의 몫만큼 줄여 센다.
+ */
 export function shardFiles(
   dir: string,
   shard: string | undefined,
-  ignore: string[] = [],
+  { bothWidthsOnly = false } = {},
 ) {
   if (!shard) return "*.spec.ts";
   const [index, count] = shard.split("/").map(Number);
   if (!/^\d+\/\d+$/.test(shard) || index < 1 || index > count)
     throw new Error(`브라우저 shard 번호가 잘못됐다: ${shard}`);
   const files = readdirSync(dir, { recursive: true })
-    .filter((name) => name.endsWith(".spec.ts") && !ignore.includes(name))
+    .filter((name) => name.endsWith(".spec.ts"))
     .sort()
-    .map((name) => ({
-      name,
-      weight:
-        seconds.get(name) ??
-        Math.max(
-          1,
-          readFileSync(join(dir, name), "utf8").split("test(").length - 1,
-        ),
-    }))
+    .map((name) => {
+      const text = readFileSync(join(dir, name), "utf8");
+      const tests = Math.max(1, text.split("test(").length - 1);
+      const tagged = text.match(TAGGED_TITLE_END)?.length ?? 0;
+      const share = bothWidthsOnly ? Math.min(1, tagged / tests) : 1;
+      return {
+        name,
+        weight: share * (seconds.get(name) ?? tests),
+      };
+    })
+    .filter((file) => file.weight > 0)
     .sort((a, b) => b.weight - a.weight);
   const groups = Array.from({ length: count }, () => ({
     weight: 0,
