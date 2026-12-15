@@ -2,7 +2,7 @@
  * 결제 내역의 항목을 주문 확인 결과로 바꾸는 순수 함수다. 규칙은 docs/features/connectors/naver-shopping/design.md 의 「PR4 주문 확인(REQ14)」 이 갖는다.
  * 결과에는 상태 낱말, 금액 정수, 주문 시각만 싣는다. 이름, 주소, 상품명, 판매처, 주문 번호는 싣지 않는다.
  */
-import { ORDER_SERVICE_TYPE } from "./fields.ts";
+import { ORDER_SERVICE_TYPE, PAID_ORDER_STATUSES } from "./fields.ts";
 import { storeProductNo } from "./urls.ts";
 import { list, won, type Json } from "./values.ts";
 
@@ -141,6 +141,7 @@ export const ORDER_MESSAGES = {
 export type OrderCheck =
   | {
       status: "CONFIRMED" | "AMOUNT_MISMATCH";
+      paid: boolean;
       message: string;
       final_amount_krw: number;
       order: {
@@ -179,6 +180,9 @@ export function matchOrder(
   const status = paid ? "CONFIRMED" : "AMOUNT_MISMATCH";
   return {
     status,
+    paid: Boolean(
+      paid && chosen.status && PAID_ORDER_STATUSES.has(chosen.status),
+    ),
     message: ORDER_MESSAGES[status],
     final_amount_krw: context.finalAmountKrw,
     order: {

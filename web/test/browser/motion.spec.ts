@@ -204,7 +204,7 @@ test("작업 과정 블록은 높이가 transition 으로 바뀌고 접힌 내�
   ).toBe(true);
 });
 
-test("작업 과정 블록을 펼치는 동안 단추를 화면에 맞춰도 안쪽 내용이 스크롤로 밀리지 않는다", async ({
+test("작업 과정 블록을 펼치는 동안 단추를 화면에 맞춰도 안쪽 내용이 스크롤로 밀리지 않는다 @both", async ({
   page,
 }) => {
   await page.goto("/");
@@ -375,7 +375,9 @@ test("기억을 지운 뒤 목록을 다시 읽지 못해도 남은 줄이 투�
   }
 });
 
-test("줄인 움직임에서 「새 메시지」 단추는 바로 내려간다", async ({ page }) => {
+test("줄인 움직임에서 「새 메시지」 단추는 바로 내려간다 @both", async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     const behaviors: unknown[] = [];
     (window as unknown as { scrollBehaviors: unknown[] }).scrollBehaviors =

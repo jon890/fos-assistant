@@ -12,7 +12,7 @@ function json(route: Route, body: unknown, status = 200) {
   });
 }
 
-test("관리자는 브라우저 목록에서 켜진 브라우저를 끈다", async ({
+test("관리자는 브라우저 목록에서 켜진 브라우저를 끈다 @both", async ({
   page,
 }, testInfo) => {
   const rows = [

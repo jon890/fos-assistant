@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
@@ -408,6 +409,7 @@ public class ProductOffers {
             throw new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found");
         }
         return offers.findByPublicIdAndUserIdForUpdate(offerId, user.id())
+            .filter(row -> !ConnectorManifests.RETIRING.equals(row.connectorId()))
             .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
     }
 

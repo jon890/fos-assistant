@@ -68,7 +68,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("밖으로 나가는 동작과 가려진 내용이 있는 줄에는 이 대화에서 계속 허용 단추가 없다", async ({
+test("밖으로 나가는 동작과 가려진 내용이 있는 줄에는 이 대화에서 계속 허용 단추가 없다 @both", async ({
   page,
 }) => {
   const { state } = await openWith(page, "대화 허락 불가", [
@@ -83,7 +83,7 @@ test("밖으로 나가는 동작과 가려진 내용이 있는 줄에는 이 대
   await expect(page.getByTestId("approval-conversation-grant")).toHaveCount(0);
 });
 
-test("서버에 옛 대화 허락이 남아 있어도 답에 허락 목록을 보이지 않는다", async ({
+test("서버에 옛 대화 허락이 남아 있어도 답에 허락 목록을 보이지 않는다 @both", async ({
   page,
 }) => {
   await openWith(

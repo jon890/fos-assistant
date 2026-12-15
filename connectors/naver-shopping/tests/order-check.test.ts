@@ -145,6 +145,7 @@ test("넘긴 뒤의 같은 상품 주문이 최종 금액과 같으면 확인됐
   expect(result).toMatchObject({
     status: "CONFIRMED",
     final_amount_krw: 3300,
+    paid: true,
     order: {
       status: "PAYMENT_COMPLETED",
       paid_amount_krw: 3300,
@@ -155,6 +156,16 @@ test("넘긴 뒤의 같은 상품 주문이 최종 금액과 같으면 확인됐
     { url: ORDER_HISTORY_URL, expression: ORDER_HISTORY_STATE },
   ]);
   expect(EXPRESSIONS.has(ORDER_HISTORY_STATE)).toBe(true);
+});
+
+test("같은 상품과 금액을 찾아도 미결제 주문을 결제 완료로 표시하지 않는다", async () => {
+  const pending = item({ status: { name: "UNPAID" } });
+  const result = await checkOrder(
+    ENV,
+    payment(),
+    history(nextData([pending])).deps,
+  );
+  expect(result).toMatchObject({ status: "CONFIRMED", paid: false });
 });
 
 test("결과와 고정 식이 꺼낸 글에 이름, 주소, 상품명, 판매처, 주문 번호가 없다", async () => {
@@ -203,6 +214,7 @@ test("상품은 맞는데 금액 후보가 모두 다르면 금액이 다르다�
   ).toMatchObject({
     status: "AMOUNT_MISMATCH",
     final_amount_krw: 3300,
+    paid: false,
     order: { paid_amount_krw: 2900 },
   });
 });

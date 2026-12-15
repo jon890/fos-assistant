@@ -113,7 +113,7 @@ async function routeFinished(page: Page, items: unknown[]) {
   );
 }
 
-test("두 폭 모두 다섯 곳의 둘째가 할 일이고, 열린 할 일이 생기면 점이 붙고 끝내면 오늘 묶음으로 옮겨지며 점이 사라진다", async ({
+test("두 폭 모두 다섯 곳의 둘째가 할 일이고, 열린 할 일이 생기면 점이 붙고 끝내면 오늘 묶음으로 옮겨지며 점이 사라진다 @both", async ({
   page,
   context,
 }, testInfo) => {
@@ -237,7 +237,7 @@ test("대기 열의 할 일은 열린 할 일만 기한 이른 순으로 보이�
   await expect(row.getByRole("link", { name: "대화에서 보기" })).toHaveCount(0);
 });
 
-test("결제 할 일 줄만 끝냄 앞에 「지금 하기」 가 있고, 누르면 지금 하기 API 를 부른 뒤 다시 읽으며, 더 이어 갈 수 없는 결제면 안내를 보이고 단추가 빠진다", async ({
+test("결제 할 일 줄만 끝냄 앞에 「지금 하기」 가 있고, 누르면 지금 하기 API 를 부른 뒤 다시 읽으며, 더 이어 갈 수 없는 결제면 안내를 보이고 단추가 빠진다 @both", async ({
   page,
   context,
 }, testInfo) => {
@@ -318,7 +318,7 @@ test("결제 할 일 줄만 끝냄 앞에 「지금 하기」 가 있고, 누르
   );
 });
 
-test("결제 할 일의 「지금 하기」 는 업데이트 중이면 그 글을 보이고 단추를 남기며, 성공하면 다시 읽을 때까지 단추를 막고, 할 일이 지워졌으면 다시 읽어 카드를 뺀다", async ({
+test("결제 할 일의 「지금 하기」 는 업데이트 중이면 그 글을 보이고 단추를 남기며, 성공하면 다시 읽을 때까지 단추를 막고, 할 일이 지워졌으면 다시 읽어 카드를 뺀다 @both", async ({
   page,
   context,
 }, testInfo) => {
@@ -574,7 +574,7 @@ async function servePages(page: Page, conversationId: string, rows: Row[]) {
   return requests;
 }
 
-test("대화에서 보기는 받지 않은 앞 기록의 답을 받아 열고 그 아래 맡긴 일 카드로 가며, 질문 메시지 자리와 카드 없는 답 자리로도 간다", async ({
+test("대화에서 보기는 받지 않은 앞 기록의 답을 받아 열고 그 아래 맡긴 일 카드로 가며, 질문 메시지 자리와 카드 없는 답 자리로도 간다 @both", async ({
   page,
 }) => {
   const created = await page.request.post("/api/chat", {
@@ -657,7 +657,7 @@ test("대화에서 보기는 받지 않은 앞 기록의 답을 받아 열고 �
   await expect(page.locator('[data-message-id="6"]')).toBeInViewport();
 });
 
-test("다른 사용자의 할 일은 보이지 않고 끝냄, 그만둠, 고치기가 거절되며 그 할 일은 그대로다", async ({
+test("다른 사용자의 할 일은 보이지 않고 끝냄, 그만둠, 고치기가 거절되며 그 할 일은 그대로다 @both", async ({
   page,
   context,
 }, testInfo) => {
@@ -761,7 +761,7 @@ async function routeWorkTree(
 const FAILED_ID = "0f0e0d0c-0b0a-4908-8706-0504030201aa";
 const POLICY_ID = "0f0e0d0c-0b0a-4908-8706-0504030201bb";
 
-test("보드는 대기, 진행 중, 완료 세 열이고 넓은 화면은 나란히, 휴대폰은 위에서 아래로 놓으며 카드마다 종류와 제목, 지금 단계 한 줄을 보인다", async ({
+test("보드는 대기, 진행 중, 완료 세 열이고 넓은 화면은 나란히, 휴대폰은 위에서 아래로 놓으며 카드마다 종류와 제목, 지금 단계 한 줄을 보인다 @both", async ({
   page,
   context,
 }, testInfo) => {
