@@ -254,6 +254,8 @@ test("진행 중 카드가 화면 안에 있으면 첫 그림부터 띠가 한 �
   await page.waitForResponse(
     `**/api/chat/conversations/${conversationId}/tasks`,
   );
+  // 띠는 조건이 SETTLE_MS(0.4초) 이어진 뒤에 생기므로 그보다 길게 기다린 뒤 본다. 생기지 않음을 보려면 시간을 두는 수밖에 없다.
+  await page.waitForTimeout(1_000);
   expect(await seen(), "처음 연 화면").toBe(0);
   cards = [
     work(1, 80, "RUNNING", { title: "구매 준비" }),
@@ -264,6 +266,8 @@ test("진행 중 카드가 화면 안에 있으면 첫 그림부터 띠가 한 �
   await page.waitForResponse(
     `**/api/chat/conversations/${conversationId}/tasks`,
   );
+  // 띠는 조건이 SETTLE_MS(0.4초) 이어진 뒤에 생기므로 그보다 길게 기다린 뒤 본다. 생기지 않음을 보려면 시간을 두는 수밖에 없다.
+  await page.waitForTimeout(1_000);
   expect(await seen()).toBe(0);
 });
 

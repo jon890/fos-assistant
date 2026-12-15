@@ -17,11 +17,14 @@ import { useMinuteClock } from "./use-minute-clock";
  * 띠가 한 번 그려졌다 사라져 대화 영역이 밀린다(rule-69).
  */
 export function WorkStripBar({
+  conversationId,
   cards,
   drawn,
   watch,
   onGo,
 }: {
+  /** 이 대화의 번호다. 대화를 옮기는 동안 남은 앞 대화의 목록을 감시 기준으로 잡지 않게 한다 */
+  conversationId: string | null;
   cards: readonly TaskCard[];
   /** 대화에 그린 일 카드의 열쇠다 */
   drawn: ReadonlySet<string>;
@@ -29,7 +32,7 @@ export function WorkStripBar({
   onGo: (card: TaskCard) => void;
 }) {
   const active = useMemo(() => cards.filter(taskActive), [cards]);
-  const seen = useCardHeadsInView(active.length > 0, watch);
+  const seen = useCardHeadsInView(active.length > 0, watch, conversationId);
   const offscreen = useMemo(
     () =>
       new Set(
@@ -120,12 +123,21 @@ export function WorkStripBar({
  * 잘려 있어도 화면 안이다(spec 「화면 밖」). 아직 알리지 않은 카드는 값이 없다. 감시를 다시 시작해도 앞 값을 두어 다시 알릴 때까지 띠가 깜빡이지 않는다.
  * 감시할 카드가 없으면 감시하지 않는다.
  */
-function useCardHeadsInView(enabled: boolean, watch: string) {
+function useCardHeadsInView(
+  enabled: boolean,
+  watch: string,
+  conversationId: string | null,
+) {
   const [seen, setSeen] = useState<ReadonlyMap<string, boolean>>(new Map());
   useEffect(() => {
     if (!enabled || typeof IntersectionObserver === "undefined") return;
     // 대화 목록은 자기 영역 안에서 스크롤해, 창이 아니라 그 영역을 기준으로 본다. 창을 기준으로 보면 입력창이나 머리 줄 뒤에 가린 카드 머리도 보이는 것으로 센다.
-    const root = document.querySelector('[data-testid="message-scroll"]');
+    const root = document.querySelector(
+      conversationId === null
+        ? '[data-testid="message-scroll"]'
+        : `[data-testid="message-scroll"][data-conversation-id="${conversationId}"]`,
+    );
+    if (root === null) return;
     const observer = new IntersectionObserver(
       (entries) => {
         setSeen((previous) => {
@@ -139,12 +151,12 @@ function useCardHeadsInView(enabled: boolean, watch: string) {
       },
       { root },
     );
-    const heads = document.querySelectorAll(
+    const heads = root.querySelectorAll(
       '[data-testid="task-card"][data-task-key] [data-testid="task-card-name"]',
     );
     heads.forEach((head) => observer.observe(head));
     return () => observer.disconnect();
-  }, [enabled, watch]);
+  }, [enabled, watch, conversationId]);
   return seen;
 }
 

@@ -479,6 +479,7 @@ export function useConversationTodo({
     /** 입력창 위 진행 띠다. 화면 밖 진행 중이거나 확인 필요인 일 카드를 한 줄로 알린다(work-in-view spec REQ4, REQ5) */
     strip: (
       <WorkStripBar
+        conversationId={conversationId}
         cards={tasks.cards}
         drawn={drawnTaskKeys}
         watch={`${[...shownAnswers].join(".")}:${[...shownQuestions].join(".")}:${turns.length}:${String(turns[0]?.id)}:${String(turns.at(-1)?.id)}:${moves.moved.size}:${tasks.cards.map((card) => `${taskCardKey(card)}${card.state}${card.movedAfterMessageId ?? ""}`).join(",")}`}
