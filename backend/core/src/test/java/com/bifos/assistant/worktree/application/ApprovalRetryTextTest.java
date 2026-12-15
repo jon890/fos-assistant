@@ -128,6 +128,6 @@ class ApprovalRetryTextTest {
 
     private static ConnectorActionView action(String title, String toolName, String argsJson) {
         return new ConnectorActionView(A1, "shop", toolName, title, ToolRisk.WRITE, ActionStatus.REJECTED, argsJson, null, "not_executable",
-            Instant.EPOCH, Instant.EPOCH, false, false, Map.of(), false, null);
+            Instant.EPOCH, Instant.EPOCH, false, false, Map.of(), false, null, null);
     }
 }
