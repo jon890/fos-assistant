@@ -534,7 +534,8 @@ MCP_PARK_LOGS = (
     ),
 )
 MCP_REVIVE_LOG = ("tools/mcp_tool_health.py", "MCP server '%s': revived")
-# 붙은 기록과 연결 실패 기록이다. 서버 이름 뒤 괄호에 전송 방식(HTTP, lazy 등)이 온다.
+# 붙은 기록과 연결 실패 기록이다. 연결해 붙은 줄은 서버 이름 뒤 괄호에 전송 방식(HTTP, stdio)이 온다.
+# 스키마 캐시로 붙은 줄은 다른 파일에서 괄호에 lazy 를 쓴다. fosMcpState 는 괄호 안을 가리지 않고 읽는다.
 MCP_CONNECT_LOGS = (
     "tools/mcp_tool_discovery.py",
     (
@@ -542,3 +543,4 @@ MCP_CONNECT_LOGS = (
         "Failed to connect to MCP server '%s'",
     ),
 )
+MCP_LAZY_CONNECT_LOG = ("tools/mcp_tool_registration.py", "MCP server '%s' (lazy): registered %d tool(s)")

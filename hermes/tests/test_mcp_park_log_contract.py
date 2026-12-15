@@ -51,6 +51,8 @@ class McpParkLogContractTest(unittest.TestCase):
         source = (self.root / path).read_text(encoding="utf-8")
         for phrase in phrases:
             self.assertIn(phrase, source)
+        path, phrase = contract.MCP_LAZY_CONNECT_LOG
+        self.assertIn(phrase, (self.root / path).read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
