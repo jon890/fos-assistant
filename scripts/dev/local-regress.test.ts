@@ -55,7 +55,7 @@ import {
 import {
   envText,
   linkSharedCodexAuth,
-  mcpParked,
+  fosMcpState,
   removeStaleGatewaySocket,
   slotCapacity,
   staleJars,
@@ -409,28 +409,37 @@ test("브라우저 중계는 목록을 자기 망으로 좁히고, 만들 때 �
   assert.equal(containerId("/containers/create"), null);
 });
 
-test("Hermes 기록에 fos-assistant MCP 가 쉬는 상태로 들어간 줄이 있을 때만 다시 붙여야 한다고 본다", () => {
-  assert.ok(
-    mcpParked(
-      "x\n[profile=a] WARNING MCP server 'fos-assistant' failed initial connect (state: connecting → parked): ConnectError\n",
-    ),
-  );
-  assert.ok(
-    !mcpParked("MCP server 'fos-assistant' (HTTP): registered 54 tool(s)"),
-  );
-  assert.ok(!mcpParked("MCP server 'other' (state: connected → parked)"));
-  // 고정 Hermes 의 실제 문구다. 처음 연결 실패와 재연결 실패 모두 "parking" 을 쓴다
+test("profile 의 agent.log 에서 Control Plane MCP 가 붙었는지, 쉬는지, 기록이 없는지를 마지막 줄로 읽는다", () => {
+  // 고정 Hermes 의 실제 문구다(agent.log 는 줄 앞에 profile 이름이 없다)
   const initial =
-    "[profile=local-admin] WARNING tools.mcp_tool: MCP server 'fos-assistant' failed initial connection after 3 attempts, parking until a reconnect is requested";
+    "2026-12-15 10:15:42,266 WARNING tools.mcp_tool: MCP server 'fos-assistant' failed initial connection after 3 attempts, parking until a reconnect is requested (state: connecting → parked): ConnectError";
+  const failed =
+    "2026-12-15 10:15:42,269 WARNING tools.mcp_tool: Failed to connect to MCP server 'fos-assistant': [Errno -2] Name or service not known";
   const reconnect =
-    "[profile=ua-1] WARNING tools.mcp_tool: MCP server 'fos-assistant' failed after 5 reconnection attempts, parking; will self-probe after 300s";
+    "WARNING tools.mcp_tool: MCP server 'fos-assistant' failed after 5 reconnection attempts, parking; will self-probe after 300s";
   const revived =
-    "[profile=ua-1] WARNING tools.mcp_tool: MCP server 'fos-assistant': revived — session healthy again after parking (state: parked → connected)";
-  assert.ok(mcpParked(initial));
-  assert.ok(mcpParked(reconnect));
-  assert.ok(!mcpParked([reconnect, revived].join("\n")));
-  // 한 profile 이 다시 붙어도 다른 profile 이 쉬고 있으면 다시 붙여야 한다
-  assert.ok(mcpParked([initial, reconnect, revived].join("\n")));
+    "WARNING tools.mcp_tool: MCP server 'fos-assistant': revived — session healthy again after parking (state: parked → connected)";
+  const registered =
+    "INFO tools.mcp_tool: MCP server 'fos-assistant' (HTTP): registered 54 tool(s): mcp__fos_assistant__memory_read";
+  const zero =
+    "INFO tools.mcp_tool: MCP server 'fos-assistant' (HTTP): registered 0 tool(s)";
+  // 다른 서버(career)만 붙은 줄은 Control Plane 이 붙었다는 뜻이 아니다
+  const other =
+    "INFO tools.mcp_tool: MCP server 'career' (stdio): registered 5 tool(s)";
+  assert.equal(fosMcpState(""), "unknown");
+  assert.equal(fosMcpState(other), "unknown");
+  assert.equal(fosMcpState([other, initial, failed].join("\n")), "down");
+  assert.equal(fosMcpState(reconnect), "down");
+  assert.equal(fosMcpState([initial, revived].join("\n")), "connected");
+  assert.equal(fosMcpState([initial, registered].join("\n")), "connected");
+  assert.equal(fosMcpState(zero), "down");
+  assert.equal(
+    fosMcpState(
+      "INFO MCP server 'fos-assistant' (lazy): registered 54 tool(s) from schema cache",
+    ),
+    "connected",
+  );
+  assert.equal(fosMcpState([registered, reconnect].join("\n")), "down");
 });
 
 test("기본 슬롯은 Hermes 를 다시 만드는 up 때만 자기 Codex 로그인을 공용 폴더로 옮기고 링크로 바꾼다", () => {

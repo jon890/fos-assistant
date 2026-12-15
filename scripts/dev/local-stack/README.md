@@ -78,7 +78,7 @@ node scripts/dev/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 - 이미지와 jar 빌드는 슬롯끼리 한 번에 하나만 한다. 둘이 함께 만들자 맥 부하가 100 까지 올라 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다. 잠금은 `~/.local/share/fos-assistant/local-stack-build.lock` 이고, 잡은 프로세스가 죽었으면 다음 빌드가 지우고 잡는다.
 - jar 는 슬롯의 데이터 자리에 내용 값 이름으로 두고, 새 jar 를 둘 때 지난 jar 를 지운다. 이 슬롯의 도는 backend 가 쓰는 jar 는 남긴다. 다른 워크트리가 띄운 backend 가 재시작할 때 그 jar 를 다시 열기 때문이다. `up hermes` 처럼 backend 를 바꾸지 않는 up 은 jar 를 만들지도 지우지도 않는다.
 - `up` 은 그 슬롯의 Hermes 컨테이너가 돌지 않으면 Hermes 집에 남은 `gateway.sock` 을 지운다. Hermes 가 비정상으로 끝나 이 항목이 남으면 다음 gateway 가 control listener 를 열지 못해 재시작을 거듭 실패한다. Docker Desktop 의 맥 폴더 마운트에서는 맥 쪽에서도 컨테이너 안에서도 파일이 없어 보이는데 bind 만 `EADDRINUSE` 로 실패하는 유령 항목이 남는다. 그래서 맥 쪽 파일을 지운 뒤, 같은 자리를 붙인 짧은 컨테이너 안에서 Hermes 와 같은 사용자로 그 경로에 `touch` 를 시도하고 `rm -f` 한다(2026-12-15 실측으로 풀린 방법).
-- `up` 은 Control Plane 만 다시 만든 뒤 Hermes 기록에 `fos-assistant` MCP 연결이 쉬는 상태(parked)로 들어간 줄이 있으면 Hermes 를 다시 띄운다. 그대로 두면 Hermes 가 300초 뒤에야 스스로 다시 붙고, 그 사이 실행은 도구 없이 끝난다. Control Plane 이 Hermes 가 뜬 뒤에 떠야 해서 compose 의존 순서를 뒤집는 쪽은 고르지 않았다.
+- `up` 이 Hermes 를 띄웠거나 Control Plane 을 다시 만들었으면, 끝에 에이전트 profile 마다 `logs/agent.log` 에서 Control Plane MCP(`fos-assistant`)가 붙을 때까지 기다린다(상한 5분). Hermes 는 Control Plane 보다 먼저 떠야 해서 처음 연결이 실패하면 다시 연결을 요청받을 때까지 쉬고 스스로 붙지 않는다. 그래서 쉬는 profile 이 보이면 Hermes 를 한 번 다시 띄우고, 그래도 안 붙거나 상한을 넘으면 그 profile 이름과 볼 곳을 알리고 멈춘다. 2026-12-15 에 슬롯 평가 profile 이 이렇게 쉬어 회귀가 8분을 기다렸고, 기본 슬롯은 사람이 Hermes 를 다시 띄워야 했다.
 
 메모리 32GB 맥에서 한 슬롯이 쓰는 메모리와 함께 띄울 수 있는 슬롯 수는 "슬롯 메모리 실측" 이 갖는다.
 
@@ -114,7 +114,7 @@ node scripts/dev/local-stack.ts langfuse down    # Hermes 의 plugin 을 끄고 
 - 켜면 Hermes 이미지에 든 Langfuse SDK 와 Hermes 카탈로그의 Langfuse plugin 을 쓴다. 고정한 plugin 원본과 SDK 버전은 [`langfuse.ts`](langfuse.ts) 가 갖는다.
   - 키는 [`langfuse-hermes.yml`](langfuse-hermes.yml) 이 Hermes 의 관리자 고정 env 로 붙여 모든 profile 이 같은 프로젝트로 보낸다.
   - 이미 있는 에이전트 profile 은 `local-stack.ts` 가, 새로 만들 profile 은 고친 설치 묶음의 설정 틀이 plugin 을 켠다. 판정 전용 profile 은 켜지 않는다.
-  - 켜고 끄면 Hermes 를 다시 만든다. 다시 띄운 뒤 에이전트 profile 마다 `MCP: registered N tool(s)` 가 0 이 아닌지 보고 알린다.
+  - 켜고 끄면 Hermes 를 다시 만든다. 다시 띄운 뒤에는 위 "슬롯" 의 MCP 확인이 profile 마다 Control Plane 도구가 붙었는지 본다.
 - plugin 은 지시문(system, developer)과 대화 메시지, 도구 호출, 토큰(캐시 읽기와 추론 토큰 포함), 시간을 남긴다. 모델에 보낸 도구 정의(도구 설명)는 남기지 않는다. 지시문 크기는 각 호출의 metadata 의 `system_prompt_chars` 로 본다.
 - Codex 처럼 지시문을 developer 메시지로도 보내는 provider 는 화면에 System 이 두 번 보인다. plugin 이 지시문을 앞에 한 번 더 붙여 보이는 것이고, 모델에 두 번 보내는 것은 아니다.
 
