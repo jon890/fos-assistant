@@ -124,16 +124,21 @@ function useCardHeadsInView(enabled: boolean, watch: string) {
   const [seen, setSeen] = useState<ReadonlyMap<string, boolean>>(new Map());
   useEffect(() => {
     if (!enabled || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver((entries) => {
-      setSeen((previous) => {
-        const next = new Map(previous);
-        for (const entry of entries) {
-          const key = headKey(entry.target);
-          if (key !== null) next.set(key, entry.isIntersecting);
-        }
-        return next;
-      });
-    });
+    // 대화 목록은 자기 영역 안에서 스크롤해, 창이 아니라 그 영역을 기준으로 본다. 창을 기준으로 보면 입력창이나 머리 줄 뒤에 가린 카드 머리도 보이는 것으로 센다.
+    const root = document.querySelector('[data-testid="message-scroll"]');
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setSeen((previous) => {
+          const next = new Map(previous);
+          for (const entry of entries) {
+            const key = headKey(entry.target);
+            if (key !== null) next.set(key, entry.isIntersecting);
+          }
+          return next;
+        });
+      },
+      { root },
+    );
     const heads = document.querySelectorAll(
       '[data-testid="task-card"][data-task-key] [data-testid="task-card-name"]',
     );
