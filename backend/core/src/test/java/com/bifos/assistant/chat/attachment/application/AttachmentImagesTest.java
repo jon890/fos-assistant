@@ -10,6 +10,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -53,14 +54,14 @@ class AttachmentImagesTest {
     @DisplayName("사진의 바이트 예산은 7MiB 이고 큰 해상도부터 시도한다")
     void encodedBudgetKeepsHermesRequestHeadroom() {
         assertThat(AttachmentImages.MAX_ENCODED_BYTES).isEqualTo(7 * MB);
-        assertThat(AttachmentImages.LONG_SIDES).isNotEmpty().isSortedAccordingTo(java.util.Comparator.reverseOrder()).doesNotHaveDuplicates();
+        assertThat(AttachmentImages.LONG_SIDES).isNotEmpty().isSortedAccordingTo(Comparator.reverseOrder()).doesNotHaveDuplicates();
     }
 
 
     @Test
     @DisplayName("가장 작은 단계에서 차례로 낮추는 JPEG 품질은 1 이하에서 점점 낮아진다")
     void smallestStepQualitiesDescendFromDefault() {
-        assertThat(AttachmentImages.SMALLEST_QUALITIES).isNotEmpty().isSortedAccordingTo(java.util.Comparator.reverseOrder()).doesNotHaveDuplicates()
+        assertThat(AttachmentImages.SMALLEST_QUALITIES).isNotEmpty().isSortedAccordingTo(Comparator.reverseOrder()).doesNotHaveDuplicates()
             .allSatisfy(quality -> assertThat(quality).isGreaterThan(0f).isLessThanOrEqualTo(1f));
     }
 
