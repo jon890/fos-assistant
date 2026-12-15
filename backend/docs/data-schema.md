@@ -88,6 +88,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 | `agent_execution` | `task_title` | 함. 옆 칸 `task_title_key_id`. KEK 가 없는 설치의 줄은 평문이다 |
 | `agent_execution` | `ask_text` | 함. 옆 칸 `ask_key_id`. KEK 가 없는 설치의 줄은 평문이다 |
 | `execution_event` | `detail` | 아직 |
+| `execution_event` | `failed_arguments` | 아직. `detail` 과 같은 가린 도구 내용이다 |
 | `execution_event` | `purpose_text` | 함. 옆 칸 `purpose_key_id`. AAD 는 `execution_event:<id>:purpose:user:<실행 주인>` 이다. KEK 가 없는 설치의 줄은 평문이다 |
 | `hermes_session_binding` | `goal_preview` | 함. 옆 칸 `result_key_id`. KEK 가 없는 설치의 줄은 평문이다 |
 | `hermes_session_binding` | `result_text` | 함. 옆 칸 `result_key_id`. KEK 가 없는 설치의 줄은 평문이다 |
@@ -413,7 +414,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 설정 성격의 그룹 데이터는 새 테이블 대신 여기에 새 키로 둔다. 결정과 컬럼의 뜻은 [ADR-20261101 / model-setting](../../docs/adr/ADR-20261101-model-setting.md) 의 「데이터 모델」 이 갖는다.
 
 `MODEL` 은 그룹의 모델 설정이다. 칸 다섯의 provider, 모델, effort 와 그룹 기본 칸, 숨김 목록을 버전 번호와 함께 담는다. 읽고 쓰는 일은 `ModelSettingStore` 가 한다.
-버전 2 는 범주를 담는다([ADR-20261201 / personal-subscription](../../docs/adr/ADR-20261201-personal-subscription.md)). 공용 범주는 `shared.name`(관리자가 정한 이름, 없으면 null)과 `shared.tiers`(버전 1 의 `tiers` 와 같은 칸 다섯)이고, 개인 구독 범주는 `personal.<선언 id>` 마다 `enabled` 와 칸 다섯이다. 개인 구독 범주의 칸은 provider 를 비우고 모델과 effort 만 둔다. 버전 1 은 공용 범주 하나로 읽고, 공용 이름도 개인 구독 범주도 없는 설정은 버전 1 로 쓴다. 옛 코드가 모르는 버전을 오류로 올리므로 되돌릴 길을 남기려는 것이다.
+버전 2 는 범주를 담는다([ADR-20261201 / personal-subscription](../../docs/adr/ADR-20261201-personal-subscription.md)). 공용 범주는 `shared.name`(관리자가 정한 이름, 없으면 null)과 `shared.tiers`(버전 1 의 `tiers` 와 같은 칸 다섯)이고, 개인 구독 범주는 `personal.<선언 id>` 마다 `enabled` 와 칸 다섯이다. 개인 구독 범주의 칸은 provider 를 비우고 모델과 effort 만 둔다. 늘 버전 2 로 쓰고, 버전 1 은 공용 범주 하나로 읽기만 한다.
 
 - 줄이 없는 그룹은 다섯 칸이 모두 비었고 숨김도 없다
 - 칸의 provider 가 비면 요청한 에이전트 profile 의 provider 로, 세 값이 모두 비면 요청에 모델을 싣지 않아 profile 의 값으로 돈다. 선택 순서는 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/README.md) 이 정한다
@@ -791,6 +792,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 `PROVIDER_SWITCHED` 는 옛 실행에만 남은 값이고, 지금은 이 값을 적는 경로가 없다.
 `INTENT_JUDGED` 는 답 중 글 판단 줄에 하나 적는 판단 결과다. `detail` 은 판단한 대기 글 번호, 모델이 낸 값(`intent`, `ambiguous`, `target`, `card`, `followUp`), 실제로 한 것(`applied`), 실패 사유(`failure`), 걸린 시간(`elapsedMs`)의 JSON 이고 사용자 글을 넣지 않는다. `event_type` 이 `VARCHAR(40)` 이라 마이그레이션이 없다([답 중 글 판단 설계](../../docs/features/chat/mid-turn-message/design.md) 의 "판단 기록").
 **`tool_call_id`, `error_type`, `error_summary` 는 도구 사건의 호출 번호와 실패한 도구의 오류다.** 호출 번호는 Hermes 사건의 `tool_call_id` 이고 128자를 넘으면 적지 않는다. 오류 두 칸은 fos-ctx plugin 이 `post_tool_call` 에서 보낸 기록을 사건의 실패 표시가 참인 `TOOL_COMPLETED` 줄에만 옮긴 값이다. 오류 종류는 받은 값을 64자로 자르고, 오류 요약은 `ToolDetailRedactor.redactError` 로 가린 뒤 200자로 자른다. 플러그인 도구, 플러그인 호출 뒤 도구, 내용을 남기지 않는 도구는 원문 대신 가린 까닭을 요약에 적고, 오류 글이 없던 실패는 `[오류 글 없음]` 이다. 오류 두 칸은 `ADMIN` 에게만 응답에 넣고, 대화를 지우면 요약을 `detail` 과 함께 비운다. 흐름은 [`docs/features/agent/run-trace/design.md`](../../docs/features/agent/run-trace/design.md) 가 갖는다.
+**`failed_arguments` 는 실패한 도구 호출의 인자를 가린 글이다.** fos-ctx plugin 이 실패한 기록에만 보낸 인자 JSON 을 `ToolDetailRedactor.redactFailedArguments` 로 비밀값(다른 경로보다 넓은 칸 이름 규칙), 계좌와 카드 칸, 토큰 모양, UUID, 개인 식별 값 형식을 가린 뒤 2,000자로 자른다. 오류 두 칸과 같은 줄(실패 표시가 참이고 막힌 줄이 아닌 `TOOL_COMPLETED`)에만 적는다. 실행 기록에 내용을 남기지 않는 도구는 가린 까닭만 적는다. 모델이 만든 글이라 "본문 칸과 운영 조회" 의 본문 칸이고, 응답에 넣지 않으며, 대화를 지우면 비운다. 규칙은 같은 설계의 "실패한 호출의 인자" 가 갖는다.
 Control Plane 이 막은 도구의 완료 줄은 오류 종류가 `policy_blocked` 이고, 요약은 연결 상태나 플러그인이 선언한 거절 코드만 적는다. 응답은 이 줄에 `blocked` 표시를 모두에게 넣는다. 흐름은 [`docs/features/agent/run-trace/flow.md`](../../docs/features/agent/run-trace/flow.md) 의 "막힌 도구 호출" 절이 갖는다.
 
 **`called_tool_name` 은 중계 도구 `tool_call` 줄이 실제로 부른 도구의 등록 이름이다.** Hermes 사건은 다리 이름 `tool_call` 만 보내고, 실제 이름은 같은 plugin 기록에만 온다. 그 기록을 `TOOL_COMPLETED` 줄에 옮길 때 함께 적는다. 다른 도구 줄과 기록이 오지 않은 줄, 128자를 넘는 이름은 비어 있다. 모델의 인자가 아니라 hook 이 본 등록 이름이라 도구 이름 칸처럼 모두에게 응답에 넣는다. 화면은 "찾은 도구를 썼어요" 대신 이 도구의 이름을 보인다([`docs/features/chat/chat/flow.md`](../../docs/features/chat/chat/flow.md) 의 "작업 과정에 보이는 근거").

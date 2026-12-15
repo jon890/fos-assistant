@@ -1,5 +1,9 @@
 import type { Page, Route } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
+import { advanceClockUntil } from "./helpers.ts";
+
+/** 제안을 고르는 동안 화면이 상태를 다시 읽는 주기다. 화면의 `SUGGESTION_POLL_MS` 와 같다. */
+const SUGGESTION_POLL_MS = 5_000;
 
 /**
  * 맡길 일 탭의 맞춤 카드 화면(docs/features/agent/task-catalog/spec.md REQ6, REQ8, REQ12, REQ13, REQ14, REQ15)을 본다.
@@ -275,15 +279,20 @@ test("제안을 고르는 중이면 그 자리에 한 줄을 보이고, 다시 �
     prepare: { state: "PREPARING", cards: [] },
     poll: { state: "READY", cards: SUGGESTIONS },
   });
+  // 상태 읽기의 5초 주기는 가상 시계로 앞당긴다. 준비 표시와 템플릿을 본 뒤에 시계를 움직인다.
+  await page.clock.install();
   await page.goto("/use-cases");
   const preparing = page.getByTestId("task-suggestions-preparing");
   await expect(preparing).toHaveText("비서가 제안을 고르는 중이에요");
   // 템플릿은 기다리지 않고 바로 쓴다.
   await expect(page.getByTestId("use-case-available")).toHaveCount(2);
   // 상태 읽기는 5초마다라 한 번 돈 뒤에 바뀐다.
-  await expect(page.getByTestId("task-suggestion")).toHaveCount(2, {
-    timeout: 15_000,
-  });
+  await advanceClockUntil(
+    page,
+    SUGGESTION_POLL_MS,
+    async () => (await page.getByTestId("task-suggestion").count()) === 2,
+    "다시 읽어 나타난 제안",
+  );
   await expect(preparing).toHaveCount(0);
   // 다시 읽기는 상태만 읽고 준비 요청(실행을 여는 요청)을 다시 보내지 않는다.
   expect(calls.prepare).toBe(1);

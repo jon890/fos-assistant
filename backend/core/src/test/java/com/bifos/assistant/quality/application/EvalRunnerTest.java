@@ -1,5 +1,7 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.browser.login.application.SavedLogins;
+
 import com.bifos.assistant.worktree.application.ApprovalRetries;
 import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
@@ -178,7 +180,8 @@ class EvalRunnerTest {
             "classpath:quality/bundles/", Duration.ofSeconds(5), Duration.ofMinutes(30));
         EvalCards cards = new EvalCards(connectorActions, actionService, contentDrafts, taskCards, plans, questionAnswers, subtasks, captures,
             new EvaluationSpendGuard(users));
-        observations = new EvalObservations(observer, tasks, connectorActions, cards, linkOpener, new ServiceTimeProperties("Asia/Seoul"));
+        observations = new EvalObservations(observer, tasks, connectorActions, cards, linkOpener, new ServiceTimeProperties("Asia/Seoul"),
+            mock(SavedLogins.class));
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat,
             connectorActions, cards, observations,
             new EvalActions(confirmCards, followUps, taskCards, questionAnswers, connectorActions, actionService, workViews, delegatedAsks,

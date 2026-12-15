@@ -301,32 +301,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/chat/conversations
-  /api/v1/chat/conversations/by-number/{number}:
-    get:
-      tags:
-      - chat
-      operationId: byNumber
-      parameters:
-      - name: number
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConversationRefView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: GET /api/v1/chat/conversations/by-number/{number}
   /api/v1/chat/conversations/room:
     get:
       tags:
@@ -5789,13 +5763,6 @@ components:
         agentName:
           type: string
           nullable: true
-    ConversationRefView:
-      type: object
-      required: [id]
-      properties:
-        id:
-          type: string
-          format: uuid
     VaultListView:
       type: object
       required: [items, nextCursor, usedBytes, quotaBytes, full]

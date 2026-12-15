@@ -239,12 +239,9 @@ public interface HermesConnectorClient {
     /**
      * 후보 값으로 표준 플러그인({@code schema: 3})의 MCP 서버에 붙어 {@code tools/list} 만 받는다. 도구를 부르지 않는다.
      *
-     * <p>확인 도구가 없는 커넥터의 연결 확인이다(ADR-20261101 / plugin-without-assistant-json). 이 경로를 모르는 옛 대시보드 plugin 이면
-     * {@code unavailable} 이다.
+     * <p>확인 도구가 없는 커넥터의 연결 확인이다(ADR-20261101 / plugin-without-assistant-json).
      */
-    default ConnectorToolListing listTools(String connectorId, Map<String, String> values) {
-        return ConnectorToolListing.failure(ConnectorCallError.UNAVAILABLE);
-    }
+    ConnectorToolListing listTools(String connectorId, Map<String, String> values);
 
 
     /**
@@ -258,19 +255,15 @@ public interface HermesConnectorClient {
     CallResult execute(String profile, String connectorId, String hermesTool, String argsJson);
 
 
-    /** 읽기 전용 금융 준비다. 옛 구현의 미지원은 금융 차단으로 읽는다. */
-    default CallResult prepare(String profile, String connectorId, String hermesTool, String argsJson) {
-        return CallResult.failure(ConnectorCallError.UNAVAILABLE);
-    }
+    /** 읽기 전용 금융 준비다. */
+    CallResult prepare(String profile, String connectorId, String hermesTool, String argsJson);
 
 
     /**
      * 상품 고르기 카드 도구(선언의 {@code execution_guard.offer_tool})를 대시보드 준비 경로로 한 번 부른다. 결과는 카드 원문이다
-     * (docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」). 옛 구현의 미지원은 카드를 만들지 않는 것으로 읽는다.
+     * (docs/features/connectors/purchase-flow/design.md 의 「PR3 상품 고르기 카드」).
      */
-    default CallResult prepareOffer(String profile, String connectorId, String hermesTool, String argsJson) {
-        return CallResult.failure(ConnectorCallError.UNAVAILABLE);
-    }
+    CallResult prepareOffer(String profile, String connectorId, String hermesTool, String argsJson);
 
 
     /** 원문과 일회성 권한을 단 한 번 전송한다. 기존 execute로 우회하지 않는다. */

@@ -100,6 +100,62 @@ class RunTraceIntakeTest {
 
 
     @Test
+    @DisplayName("실패한 플러그인 도구의 인자는 통째로 가리지 않고 비밀번호 칸, 카드 번호, 식별자만 가린 값으로 넘긴다")
+    void redactsArgumentsOfFailedPluginTool() {
+        String id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        String args = "{\"to\":\"합성받는이\",\"password\":\"합성비밀\",\"card\":\"4111-1111-1111-1111\",\"draftId\":\"" + id + "\"}";
+
+        intake.receive(PROFILE, List.of(failedWith("mcp__mail__send", args)));
+
+        ToolTrace trace = captured();
+        assertThat(trace.failedArguments())
+            .contains("합성받는이", "\"password\":\"[가림]\"", "\"card\":\"[가림]\"", "[항목 1]")
+            .doesNotContain("합성비밀", "4111", id);
+        assertThat(trace.errorSummary()).isEqualTo(ToolDetailRedactor.CONNECTOR_ERROR_HIDDEN);
+    }
+
+
+    @Test
+    @DisplayName("플러그인 호출 뒤에 실패한 일반 도구의 인자도 길이만 남기지 않고 가린 값으로 넘긴다")
+    void redactsArgumentsAfterConnector() {
+        when(connectorCalls.calledBefore(7L, STARTED)).thenReturn(true);
+
+        intake.receive(PROFILE, List.of(failedWith("terminal", "{\"command\":\"ls 합성경로\"}")));
+
+        assertThat(captured().failedArguments()).isEqualTo("{\"command\":\"ls 합성경로\"}");
+    }
+
+
+    @Test
+    @DisplayName("실행 기록에 내용을 남기지 않는 도구는 실패해도 인자 대신 가린 까닭만 넘긴다")
+    void withholdsArgumentsOfWithheldTool() {
+        intake.receive(PROFILE, List.of(failedWith("mcp__fos_assistant__browser_simple_auth_request", "{\"name\":\"합성이름\"}")));
+
+        assertThat(captured().failedArguments()).isEqualTo(ToolDetailRedactor.WITHHELD_ARGUMENTS_HIDDEN);
+    }
+
+
+    @Test
+    @DisplayName("WARN 로그에 넣는 글은 여러 줄 오류의 줄바꿈을 공백으로 바꿔 한 줄로 만든다")
+    void flattensLineBreaksForWarnLog() {
+        assertThat(RunTraceIntake.oneLine("첫 줄\n둘째 줄\r\n셋째 줄")).isEqualTo("첫 줄 둘째 줄 셋째 줄");
+        assertThat(RunTraceIntake.oneLine(null)).isNull();
+    }
+
+
+    @Test
+    @DisplayName("성공한 도구 기록은 인자가 와도 넘기지 않는다")
+    void dropsArgumentsOfSuccessfulTool() {
+        intake.receive(PROFILE, List.of(new ToolTraceRecord(
+            "root-1", "root-1", "call_1", "terminal", 1_200L, false, null, null, STARTED, null, "{\"command\":\"ls\"}")));
+
+        ToolTrace trace = captured();
+        assertThat(trace.failedArguments()).isNull();
+        assertThat(trace.errorSummary()).isNull();
+    }
+
+
+    @Test
     @DisplayName("plugin 이 Control Plane 의 막힘 표시와 같은 오류 종류를 보내면 다른 이름으로 바꿔 넘긴다")
     void renamesErrorTypeThatMatchesBlockedMark() {
         intake.receive(PROFILE, List.of(failed("terminal", "실패", " " + ExecutionEvent.BLOCKED_ERROR_TYPE + " ")));
@@ -203,6 +259,11 @@ class RunTraceIntakeTest {
 
     private static ToolTraceRecord failed(String tool, String message, String type) {
         return record(tool, "call_1", true, type, message);
+    }
+
+
+    private static ToolTraceRecord failedWith(String tool, String arguments) {
+        return new ToolTraceRecord("root-1", "root-1", "call_1", tool, 1_200L, true, "tool_error", "실패", STARTED, null, arguments);
     }
 
 

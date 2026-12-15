@@ -356,7 +356,7 @@ profile 의 방식과 session 에 상관없이 걸리고, 판정에 묻기 전�
 | --- | --- |
 | 주소 | `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `tool-guard` 로 바꾼 것(`/internal/hermes/tool-guard`). http(s) 가 아니거나 없으면 묻지 않고 막는다 |
 | 인증 | `Authorization: Bearer <그 profile 의 MCP 토큰>`. 토큰이 없으면 묻지 않고 막는다 |
-| 본문 | `{"v": 1, "root_session_id", "session_id", "tool_call_id", "hermes_tool", "sig"}`. 셸 계열 이름(`SHELL_TOOLS`: `terminal`, `process_manage`, `read_file`, `write_file`, `patch`, `search_files`, `execute_code`)은 `"v": 2` 이고 인자를 한 번 직렬화한 글 `args` 를 더한다(1.25.0 부터). 그 글이 UTF-8 64 KiB(`SHELL_ARGS_MAX_BYTES`)를 넘으면 글자 중간을 자르지 않은 앞부분만 `args` 에 넣고 전체 바이트 수 `args_bytes` 와 전체 SHA-256 `args_sha256` 을 더한다. 셸 밖 도구는 인자를 보내지 않는다 |
+| 본문 | `{"v": 1, "root_session_id", "session_id", "tool_call_id", "hermes_tool", "sig"}`. 셸 계열 이름(`SHELL_TOOLS`: `terminal`, `process_manage`, `read_file`, `write_file`, `patch`, `search_files`, `execute_code`)은 `"v": 2` 이고 인자를 한 번 직렬화한 글 `args` 를 더한다(1.25.0 부터). 그 글이 UTF-8 64 KiB(`SHELL_ARGS_MAX_BYTES`)를 넘으면 글자 중간을 자르지 않은 앞부분만 `args` 에 넣고 전체 바이트 수 `args_bytes` 와 전체 SHA-256 `args_sha256` 을 더한다. 셸 밖 도구는 인자를 보내지 않는다. Control Plane 은 작업 기록에 남기는 셸 이름(`terminal`, `process_manage`, `write_file`, `patch`, `execute_code`)의 v1 질의를 막는다 |
 | 서명할 글 | v1 은 `v1-tool-guard`, `hermes_tool`, 루트 session, session, `tool_call_id` 를 `\n` 하나로 이은 UTF-8. v2 는 첫 줄이 `v2-tool-guard` 이고 뒤에 보낸 `args` 글의 SHA-256, `args_bytes`, `args_sha256` 을 더한다. 자르지 않았으면 뒤 둘은 빈 글이다. key 는 `_fos_ctx` 와 같다 |
 | 인자의 쓰임 | 판정은 session 과 도구 이름으로만 한다. Control Plane 은 허용하는 셸 명령과 파일 쓰기의 작업 기록 원문으로만 쓴다(fos-assistant [ADR-20261203 / work-log](../../../docs/adr/ADR-20261203-work-log.md)). Control Plane 이 v2 를 받는 이미지가 배포된 뒤에 이 버전을 배포한다. 옛 Control Plane 은 v2 를 403 으로 거절해 셸이 모두 막힌다 |
 | 답 | 200 의 `{"decision": "allow"}` 면 통과, 200 의 `{"decision": "block", "message"}` 이고 글이 있으면 그 글로 막는다 |
@@ -375,13 +375,13 @@ key 는 그 profile `.env` 의 MCP 토큰에서 나온다. terminal backend 가 
 
 ### 도구 기록을 보낸다
 
-도구 호출 하나마다 걸린 시간과 실패한 도구의 오류를 Control Plane 의 실행 기록으로 보낸다(fos-assistant [실행 추적 설계](../../../docs/features/agent/run-trace/design.md)). 이 절이 기록 경로 계약의 정본이다. 1.19.0 부터다.
+도구 호출 하나마다 걸린 시간과 실패한 도구의 오류와 인자를 Control Plane 의 실행 기록으로 보낸다(fos-assistant [실행 추적 설계](../../../docs/features/agent/run-trace/design.md)). 이 절이 기록 경로 계약의 정본이다. 1.19.0 부터다.
 
 **hook 은 기다리지 않는다.** `post_tool_call` 은 기록을 메모리 대기열(1,000개)에 넣고 바로 돌아간다. 데몬 스레드 하나가 0.5초 모아 보내고, 실패하면 다시 보내지 않고 버린다. Hermes 는 profile 여럿을 한 프로세스에서 돌리므로, hook 안에서 토큰과 `state.db` 경로를 기록에 담고 보내는 스레드가 토큰마다 묶는다.
 
-**도구 인자와 결과는 보내지 않는다.** 실패한 도구(`status` 가 `ok` 가 아닌 기록)의 오류 글만 보내고 Control Plane 이 가린다.
+**결과는 보내지 않고, 인자는 실패한 도구만 보낸다.** 실패한 도구(`status` 가 `ok` 가 아닌 기록)는 오류 글과 함께 인자를 JSON 글로 `arguments` 에 담아 보내고 Control Plane 이 가린다. 1.32.0 부터다. 인자가 객체나 배열이 아니거나 JSON 으로 바꾸지 못하면 이 칸이 없다. 오류 글처럼 65,537자까지 보내고, 기록 여럿을 묶을 때 오류 글과 인자의 UTF-8 합이 256KB 를 넘지 않게 나눈다. 기록 하나가 그보다 크면 그 기록만 보낸다. 성공한 도구의 인자는 보내지 않는다.
 
-**예외는 도구 설명 읽기의 이름 목록이다.** 1.31.0 부터다. `tool_describe` 기록에만 `names` 인자의 도구 이름을 `described_tool_names` 로 보낸다. Hermes 처럼 글 하나는 한 개짜리 목록으로 보고, 앞뒤 공백을 지우고 겹친 이름은 한 번만 둔다. 모델이 넣은 인자라 `[A-Za-z0-9_.:-]` 128자까지의 이름만 보내고 나머지 글은 버린다. 앞에서부터 10개(Hermes 가 한 번에 받는 수)까지 보낸다. 다른 도구의 기록에는 이 칸이 없다.
+**성공한 도구에서도 보내는 예외는 도구 설명 읽기의 이름 목록이다.** 1.31.0 부터다. `tool_describe` 기록에만 `names` 인자의 도구 이름을 `described_tool_names` 로 보낸다. Hermes 처럼 글 하나는 한 개짜리 목록으로 보고, 앞뒤 공백을 지우고 겹친 이름은 한 번만 둔다. 모델이 넣은 인자라 `[A-Za-z0-9_.:-]` 128자까지의 이름만 보내고 나머지 글은 버린다. 앞에서부터 10개(Hermes 가 한 번에 받는 수)까지 보낸다. 다른 도구의 기록에는 이 칸이 없다.
 
 **결과는 오류 종류를 고를 때만 본다.** 1.20.0 부터다. Hermes 는 결과로 판정한 실패의 종류를 모두 `tool_error` 로 넘긴다. 그래서 종류가 비었거나 `tool_error` 이면 아래 칸에서 코드를 찾아 오류 종류로 보낸다. 코드는 영문자로 시작하는 64자까지의 `[A-Za-z0-9_.:-]` 만 받는다. 모양이 틀리면 Hermes 의 값을 그대로 둔다. 예외로 끝난 도구는 Hermes 가 예외 이름을 주므로 바꾸지 않는다.
 
@@ -398,7 +398,7 @@ Hermes 의 에이전트 루프는 `transform_tool_result` 를 먼저 돌리고 `
 | --- | --- |
 | 주소 | `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `run-trace` 로 바꾼 것(`/internal/hermes/run-trace`). http(s) 가 아니거나 없으면 보내지 않는다 |
 | 인증 | `Authorization: Bearer <그 profile 의 MCP 토큰>`. 토큰이 없으면 보내지 않는다 |
-| 본문 | `{"v": 1, "records": [...]}`. 한 요청에 기록 100개, 오류 글 합 UTF-8 256KB 까지 |
+| 본문 | `{"v": 1, "records": [...]}`. 한 요청에 기록 100개, 오류 글과 인자 합 UTF-8 256KB 까지. 그보다 큰 기록 하나는 혼자 보낸다 |
 | 기록 | `kind`(`"tool"`), `session_id`, `root_session_id`, `tool_call_id`(코드 실행 안의 호출처럼 없으면 빈 글), `tool_name`, `duration_ms`(0 이면 null), `status`, `error_type`, `error_message`(실패한 기록만, 65,537자까지), `ended_at`(초 단위 실수), `sig`. `tool_describe` 기록에는 `described_tool_names`(읽은 도구 이름 목록, 비면 빈 목록)가 더 붙는다 |
 | 서명할 글 | `v1-run-trace`, `kind`, 루트 session, session, `tool_call_id` 를 `\n` 하나로 이은 UTF-8. key 는 `_fos_ctx` 와 같다 |
 | 답 | 202 와 `{"accepted": n}`. 틀린 기록만 버린다. plugin 은 답을 읽지 않는다 |

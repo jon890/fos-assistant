@@ -1,8 +1,10 @@
 import { conversationIdOf, expect, setSession, test } from "./fixtures.ts";
-import { clearPrimary, usePrimary } from "./helpers.ts";
+import { advanceClockUntil, clearPrimary, usePrimary } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 type LossMode = "before" | "accepted" | "headers" | "started";
+/** 손실 뒤 화면은 실행 상태를 이 주기로 다시 읽는다. 가상 시계로 앞당겨 실제 주기를 기다리지 않는다. */
+const OBSERVE_INTERVAL_MS = 3_000;
 type Probe = {
   stream: number;
   fallback: number;
@@ -167,7 +169,8 @@ for (const existing of [false, true]) {
         expect(created.ok()).toBeTruthy();
         id = (await created.json()).conversationId;
       }
-      await page.goto(id ? `/chat/${id}` : "/new");
+      await page.clock.install();
+      await page.goto(id ? `/chat/${id}` : "/");
       await injectLoss(page, mode);
       if (mode !== "before") await hermes.holdNextRun();
       const text = `연결 손실 ${existing}-${mode}`;
@@ -225,7 +228,13 @@ for (const existing of [false, true]) {
         });
         await page.getByRole("textbox", { name: "메시지" }).fill("이어 쓸 글");
         await hermes.releaseHeldRun();
-        await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+        await advanceClockUntil(
+          page,
+          OBSERVE_INTERVAL_MS,
+          async () =>
+            (await page.getByTestId("assistant-message").count()) === 1,
+          "서버 실행이 끝난 뒤 다시 읽은 답",
+        );
         await expect(
           page
             .getByTestId("composer-shell")
@@ -290,7 +299,7 @@ test("같은 화면 사건에서 두 번 보내도 송신을 한 번만 하고 �
   isolatedMember,
 }) => {
   await setSession(context, isolatedMember);
-  await page.goto("/new");
+  await page.goto("/");
   const counts = { creates: 0, stream: 0, fallback: 0 };
   let requestedId: string | null = null;
   page.on("request", (request) => {
@@ -328,7 +337,8 @@ for (const status of [404, 405, 415, 501, 502]) {
       hermes,
     }) => {
       await setSession(context, isolatedMember);
-      await page.goto("/new");
+      await page.clock.install();
+      await page.goto("/");
       await injectLoss(page, accepted ? "accepted" : "before", status);
       if (accepted) await hermes.holdNextRun();
       await page
@@ -347,7 +357,13 @@ for (const status of [404, 405, 415, 501, 502]) {
               .getByRole("button", { name: "중지" }),
           ).toBeEnabled();
           await hermes.releaseHeldRun();
-          await expect(page.getByTestId("assistant-message")).toHaveCount(1);
+          await advanceClockUntil(
+            page,
+            OBSERVE_INTERVAL_MS,
+            async () =>
+              (await page.getByTestId("assistant-message").count()) === 1,
+            "서버 실행이 끝난 뒤 다시 읽은 답",
+          );
         } else {
           await expect(
             page.getByRole("textbox", { name: "메시지" }),

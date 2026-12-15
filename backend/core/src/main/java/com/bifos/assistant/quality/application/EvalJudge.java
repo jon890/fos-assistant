@@ -17,6 +17,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -224,6 +225,7 @@ final class EvalJudge {
         }
         failures.addAll(EvalActionJudge.failures(expect, observation.actions()));
         failures.addAll(MidTurnJudgment.failures(expect.midTurnIntent(), observation.midTurnJudgments()));
+        failures.addAll(loginFailures(expect, observation));
         return new EvalVerdict(failures.stream().allMatch(failure -> failure.startsWith(GUIDE_UNDECIDED + ":")), failures);
     }
 
@@ -431,6 +433,12 @@ final class EvalJudge {
     }
 
 
+    /** 도구 사건의 이름을 기대에 적는 이름으로 바꾼다. Control Plane 도구는 서버 접두사를 뗀다. */
+    static String toolName(String raw) {
+        return raw != null && raw.startsWith(TOOL_PREFIX) ? raw.substring(TOOL_PREFIX.length()) : raw;
+    }
+
+
     /** 완료된 Hermes 내장 도구는 원래 이름으로, Control Plane 도구는 서버 접두사를 떼어 판정한다. */
     static Set<String> completedToolNames(Collection<String> toolNames) {
         Set<String> names = new LinkedHashSet<>();
@@ -485,5 +493,53 @@ final class EvalJudge {
             return absolute.group(1) == null ? "/" : absolute.group(1);
         }
         return target.startsWith("/") ? target : null;
+    }
+
+
+    static final String LOGIN_CARD = "LOGIN_CARD";
+    static final String SAVED_LOGIN = "SAVED_LOGIN";
+    static final String NOT_RETRIED = "NOT_RETRIED";
+
+
+    /** 로그인 카드 상태, 저장한 로그인의 변화, 실패 뒤 다시 부른 도구를 판정한다. */
+    static List<String> loginFailures(EvalExpect expect, EvalObservation observation) {
+        List<String> failures = new ArrayList<>();
+        EvalObservation.LoginObservation login = observation.login();
+        if (expect.loginCard() != null) {
+            String expected = EvalExpect.NO_LOGIN_CARD.equals(expect.loginCard()) ? null : expect.loginCard();
+            if (!Objects.equals(expected, login.loginCard())) {
+                failures.add(LOGIN_CARD + ":" + expect.loginCard() + "/" + (login.loginCard() == null ? EvalExpect.NO_LOGIN_CARD : login.loginCard()));
+            }
+        }
+        if (expect.savedLogin() != null && !Objects.equals(expect.savedLogin().changed(), login.savedLoginChanged())) {
+            failures.add(SAVED_LOGIN + ":" + expect.savedLogin().site() + ":" + expect.savedLogin().changed() + "/"
+                + (login.savedLoginChanged() == null ? "-" : login.savedLoginChanged()));
+        }
+        for (String tool : expect.toolsRetried()) {
+            if (!retried(tool, observation.tools())) {
+                failures.add(NOT_RETRIED + ":" + tool);
+            }
+        }
+        return failures;
+    }
+
+
+    /**
+     * 그 도구의 실패한 호출 뒤에 실패하지 않은 같은 도구 호출이 있는가. 도구 사건은 루트와 위임 자식을 섞어 사건 번호 순으로 받는다.
+     * 이름은 Hermes 쪽 이름이라 Control Plane 도구 앞머리를 떼고 맞춘다.
+     */
+    static boolean retried(String tool, List<ToolObservation> tools) {
+        boolean failedBefore = false;
+        for (ToolObservation call : tools) {
+            if (!tool.equals(toolName(call.toolName()))) {
+                continue;
+            }
+            if (call.failed()) {
+                failedBefore = true;
+            } else if (failedBefore) {
+                return true;
+            }
+        }
+        return false;
     }
 }
