@@ -26,6 +26,8 @@ import com.bifos.assistant.admin.memory.presentation.MemoryAdminDtos.AgentMemory
 import com.bifos.assistant.admin.memory.presentation.MemoryAdminDtos.AgentMemoryGrantBody;
 import com.bifos.assistant.admin.memory.presentation.MemoryAdminDtos.AgentMemorySettingView;
 import com.bifos.assistant.admin.memory.presentation.MemoryAdminDtos.ReplaceAgentMemoryRequest;
+import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -87,6 +89,10 @@ class AgentMemorySettingTest {
     private final List<Long> memoryIds = new ArrayList<>();
     private final List<Long> agentIds = new ArrayList<>();
     private final List<Long> userIds = new ArrayList<>();
+    private final List<Long> personIds = new ArrayList<>();
+
+    @Autowired
+    AllowedPersonRepository people;
 
     private AgentMemorySettingController controller;
     private Long groupId;
@@ -114,7 +120,48 @@ class AgentMemorySettingTest {
             jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id = ?", agentId);
             jdbc.update("DELETE FROM agent WHERE id = ?", agentId);
         }
+        people.deleteAllById(personIds);
         users.deleteAllById(userIds);
+    }
+
+
+    @Test
+    @DisplayName("기본 비서의 설정 화면은 신원 밖의 영역을 받는 영역이자 떼지 못하는 영역으로 내고, 빼고 저장해도 그대로 받는다")
+    void primaryAgentAreasAreFixed() {
+        String profile = "setprimary" + key().replace("-", "");
+        personIds.add(people.save(AllowedPerson.of(profile + "@example.com", profile, profile)).id());
+        AppUser primaryOwner = users.save(AppUser.of(profile + "@example.com", "사용자C", groupId, UserRole.MEMBER));
+        userIds.add(primaryOwner.id());
+        Agent primary = agents.save(Agent.of(
+            profile, "기본 비서", profile, "http://runtime.test/p/" + profile,
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, primaryOwner.id()));
+        agentIds.add(primary.id());
+
+        AgentMemorySettingView view = controller.replace(primary.code(), request());
+
+        assertThat(view.collections())
+            .filteredOn(AgentMemoryCollectionView::fixed)
+            .extracting(AgentMemoryCollectionView::key)
+            .containsExactlyInAnyOrder("core", "career", "learning", "health", "finance", "home", "knowledge");
+        assertThat(view.collections()).filteredOn(AgentMemoryCollectionView::granted)
+            .extracting(AgentMemoryCollectionView::key)
+            .doesNotContain("identity")
+            .contains("health", "finance");
+        assertThat(collection(view, "identity")).extracting(AgentMemoryCollectionView::fixed, AgentMemoryCollectionView::granted)
+            .containsExactly(false, false);
+        assertThat(view.changes()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("기본 비서가 아닌 에이전트는 개인 지식만 떼지 못하는 영역이다")
+    void otherAgentsHaveOnlyKnowledgeFixed() {
+        Agent agent = agent(AgentVisibility.PRIVATE, owner.id());
+
+        AgentMemorySettingView view = controller.get(agent.code());
+
+        assertThat(view.collections()).filteredOn(AgentMemoryCollectionView::fixed)
+            .extracting(AgentMemoryCollectionView::key).containsExactly("knowledge");
     }
 
 

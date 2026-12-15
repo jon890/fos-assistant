@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.application;
 
+import com.bifos.assistant.agent.application.port.GroupMemoryCollections;
 import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.domain.GroupSetting;
@@ -23,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Service
 @RequiredArgsConstructor
-public class MemoryCollectionService {
+public class MemoryCollectionService implements GroupMemoryCollections {
 
     /** 지금 쓰는 JSON 의 버전이다. 모양을 바꾸면 올리고, 옛 버전을 읽는 길을 함께 둔다. */
     static final int VERSION = 1;
@@ -45,6 +46,13 @@ public class MemoryCollectionService {
         List<MemoryCollection> withKnowledge = new ArrayList<>(listed);
         withKnowledge.add(MemoryCollection.KNOWLEDGE);
         return List.copyOf(withKnowledge);
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> keysOf(Long groupId) {
+        return collectionsOf(groupId).stream().map(MemoryCollection::key).toList();
     }
 
 

@@ -1,6 +1,7 @@
 package com.bifos.assistant.agent.application;
 
 import com.bifos.assistant.agent.application.dto.AgentMemoryGrants;
+import com.bifos.assistant.agent.application.port.GroupMemoryCollections;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentCreated;
 import com.bifos.assistant.agent.domain.AgentMemoryCollection;
@@ -11,6 +12,8 @@ import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -36,6 +39,10 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>찾은 에이전트는 줄과 상관없이 {@link AgentMemoryGrants#KNOWLEDGE} 를 받는다. 그 collection 은 줄로 두지 않고 관리자의 저장도 바꾸지 않는다
  * (ADR-20261203 / personal-knowledge).
+ *
+ * <p>주인의 기본 비서는 줄과 상관없이 주인 그룹의 collection 목록에서 신원을 뺀 전부를 받는다. 줄을 넣지 않고 읽을 때 계산해 이미 있는 기본 비서와 나중에 생긴
+ * 영역도 같고, 관리자 저장은 그 영역을 바꾸지 않는다. 신원은 관리자가 붙인 줄이 있을 때만 받는다
+ * ({@code docs/features/memory/memory-topic-thread/design.md} 의 「기본 비서가 받는 영역(PR1)」).
  */
 @Slf4j
 @Service
@@ -45,6 +52,9 @@ public class AgentMemoryCollectionService {
     private final AgentMemoryCollectionRepository grants;
     private final AgentMemoryCollectionChangeRepository changes;
     private final AgentRepository agents;
+    private final PrimaryAgents primaryAgents;
+    private final GroupMemoryCollections groupCollections;
+    private final AppUserRepository users;
     private final Clock clock;
 
 
@@ -62,8 +72,27 @@ public class AgentMemoryCollectionService {
         Set<String> collections = grants.findByIdAgentId(agentId).stream()
             .map(AgentMemoryCollection::collection)
             .collect(Collectors.toSet());
-        collections.add(AgentMemoryGrants.KNOWLEDGE);
+        collections.addAll(fixedOf(agent.get()));
         return new AgentMemoryGrants(collections);
+    }
+
+
+    /**
+     * 그 에이전트가 줄과 상관없이 늘 받는 collection 이다. 관리자가 떼지 못한다. 모든 에이전트는 개인 지식을, 주인의 기본 비서는 주인 그룹의 목록에서 신원을 뺀 전부를
+     * 더 받는다.
+     */
+    @Transactional(readOnly = true)
+    public Set<String> fixedOf(Agent agent) {
+        Set<String> fixed = new TreeSet<>(Set.of(AgentMemoryGrants.KNOWLEDGE));
+        if (agent.isDeleted() || !primaryAgents.ownersPrimaryIds(List.of(agent)).contains(agent.id())) {
+            return fixed;
+        }
+        users.findById(agent.ownerUserId())
+            .map(AppUser::groupId)
+            .ifPresent(groupId -> groupCollections.keysOf(groupId).stream()
+                .filter(key -> !AgentMemoryGrants.IDENTITY.equals(key))
+                .forEach(fixed::add));
+        return fixed;
     }
 
 
@@ -117,7 +146,7 @@ public class AgentMemoryCollectionService {
      * <p>목록에 없는 key 의 거절은 잠금 뒤에 지금 줄을 읽고 한다. 잠금 전에 판정하면 다른 저장이 동시에 뗀 줄을 기준으로 받아들인다.
      * 바뀐 것이 없으면 아무것도 쓰지 않는다.
      *
-     * @param next 받을 collection 전체다. 비어 있으면 모두 뗀다. {@link AgentMemoryGrants#KNOWLEDGE} 는 늘 받으므로 무시한다
+     * @param next 받을 collection 전체다. 비어 있으면 모두 뗀다. 늘 받는 collection({@link #fixedOf})은 붙이거나 떼지 않고 기록도 남기지 않는다
      * @param listedCollections 그룹의 collection 목록 key 다. 지금 받는 줄의 key 는 목록에 없어도 둘 수 있다
      * @param changedByUserId 바꾸는 관리자다
      * @throws ApiException 없거나 지운 에이전트면 {@code AGENT_NOT_FOUND}, 목록에도 지금
@@ -125,11 +154,11 @@ public class AgentMemoryCollectionService {
      */
     @Transactional
     public void replace(Long agentId, Set<String> requested, Set<String> listedCollections, Long changedByUserId) {
-        requireEditable(agents.findByIdForUpdate(agentId));
+        Set<String> fixed = fixedOf(requireEditable(agents.findByIdForUpdate(agentId)));
         Map<String, AgentMemoryCollection> current = grants.findByIdAgentId(agentId).stream()
-            .filter(row -> !AgentMemoryGrants.KNOWLEDGE.equals(row.collection()))
+            .filter(row -> !fixed.contains(row.collection()))
             .collect(Collectors.toMap(AgentMemoryCollection::collection, Function.identity()));
-        Set<String> next = requested.stream().filter(key -> !AgentMemoryGrants.KNOWLEDGE.equals(key)).collect(Collectors.toSet());
+        Set<String> next = requested.stream().filter(key -> !fixed.contains(key)).collect(Collectors.toSet());
         for (String key : next) {
             if (!listedCollections.contains(key) && !current.containsKey(key)) {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "no such memory collection");

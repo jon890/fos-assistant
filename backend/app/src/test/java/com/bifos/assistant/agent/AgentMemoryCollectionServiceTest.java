@@ -15,12 +15,18 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.people.domain.AllowedPerson;
+import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -30,6 +36,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,6 +70,92 @@ class AgentMemoryCollectionServiceTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AllowedPersonRepository people;
+
+    private final List<Long> createdUserIds = new ArrayList<>();
+    private final List<Long> createdPersonIds = new ArrayList<>();
+    private final List<Long> createdGroupIds = new ArrayList<>();
+
+
+    @AfterEach
+    void deleteCreatedRows() {
+        people.deleteAllById(createdPersonIds);
+        users.deleteAllById(createdUserIds);
+        createdGroupIds.forEach(groupId -> jdbc.update("DELETE FROM group_setting WHERE group_id = ?", groupId));
+    }
+
+
+    @Test
+    @DisplayName("주인의 기본 비서는 줄이 core 하나여도 그룹의 기억 영역을 신원만 빼고 모두 받고, 그 영역은 떼지 못하는 영역이다")
+    void primaryAgentReceivesEveryAreaExceptIdentity() {
+        Agent primary = primaryAgentOf(owner(1L));
+
+        assertThat(grants.findByIdAgentId(primary.id())).extracting(AgentMemoryCollection::collection).containsExactly("core");
+        assertThat(service.grantsOf(primary.id()).collections())
+            .containsExactlyInAnyOrder("core", "career", "learning", "health", "finance", "home", AgentMemoryGrants.KNOWLEDGE)
+            .doesNotContain(AgentMemoryGrants.IDENTITY);
+        assertThat(service.fixedOf(primary))
+            .containsExactlyInAnyOrder("core", "career", "learning", "health", "finance", "home", AgentMemoryGrants.KNOWLEDGE);
+    }
+
+
+    @Test
+    @DisplayName("그룹에 나중에 더한 영역도 기본 비서가 따로 붙이지 않아도 다음 조회부터 받는다")
+    void primaryAgentReceivesAreasAddedLater() {
+        Long groupId = 7_000_000L + Math.abs(UUID.randomUUID().getLeastSignificantBits() % 1_000_000L);
+        createdGroupIds.add(groupId);
+        jdbc.update("INSERT INTO group_setting (group_id, setting_key, setting_value) VALUES (?, 'MEMORY_COLLECTIONS', ?)",
+            groupId, """
+                {"version":1,"collections":[{"key":"core","name":"기본"},{"key":"identity","name":"신원"}]}""");
+        Agent primary = primaryAgentOf(owner(groupId));
+        assertThat(service.grantsOf(primary.id()).collections()).containsExactlyInAnyOrder("core", AgentMemoryGrants.KNOWLEDGE);
+
+        jdbc.update("UPDATE group_setting SET setting_value = ? WHERE group_id = ? AND setting_key = 'MEMORY_COLLECTIONS'", """
+            {"version":1,"collections":[{"key":"core","name":"기본"},{"key":"identity","name":"신원"},{"key":"pets","name":"반려동물"}]}""",
+            groupId);
+
+        assertThat(service.grantsOf(primary.id()).collections()).containsExactlyInAnyOrder("core", "pets", AgentMemoryGrants.KNOWLEDGE);
+    }
+
+
+    @Test
+    @DisplayName("주인이 있어도 기본 profile 이 아닌 전문 에이전트는 붙인 줄과 개인 지식만 받는다")
+    void specialistAgentKeepsItsRows() {
+        AppUser owner = owner(1L);
+        primaryAgentOf(owner);
+        Agent specialist = agents.save(Agent.of(
+            "memory-spec-" + owner.id(),
+            "전문 에이전트",
+            "memory-spec-" + owner.id(),
+            "http://runtime.test/p/memory-spec-" + owner.id(),
+            CostMode.API,
+            CredentialScope.DEDICATED,
+            AgentVisibility.PRIVATE,
+            owner.id()));
+
+        assertThat(service.grantsOf(specialist.id()).collections()).containsExactlyInAnyOrder("core", AgentMemoryGrants.KNOWLEDGE);
+        assertThat(service.fixedOf(specialist)).containsExactly(AgentMemoryGrants.KNOWLEDGE);
+    }
+
+
+    @Test
+    @DisplayName("관리자가 기본 비서의 자동 영역을 빼고 저장해도 그 영역은 떼지 않고 기록도 남기지 않는다")
+    void replaceIgnoresFixedAreasOfPrimaryAgent() {
+        Agent primary = primaryAgentOf(owner(1L));
+
+        service.replace(primary.id(), Set.of("identity"), Set.of("core", "career", "health", "identity"), ADMIN_ID);
+
+        assertThat(service.grantsOf(primary.id()).collections())
+            .contains("core", "career", "health", AgentMemoryGrants.KNOWLEDGE, "identity");
+        assertThat(service.recentChangesOf(primary.id()))
+            .extracting(AgentMemoryCollectionChange::collection, AgentMemoryCollectionChange::changeType)
+            .containsExactly(tuple("identity", AgentMemoryCollectionChangeType.GRANTED));
+    }
 
 
     @Test
@@ -308,6 +401,32 @@ class AgentMemoryCollectionServiceTest {
             .isInstanceOfSatisfying(
                 ApiException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.AGENT_NOT_FOUND));
         assertThat(service.recentChangesOf(savedDeleted.id())).isEmpty();
+    }
+
+
+    /** 허용 목록에 profile 을 가진 합성 사용자다. 검사가 끝나면 지운다. */
+    private AppUser owner(Long groupId) {
+        String profile = "memprimary" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String email = profile + "@example.com";
+        createdPersonIds.add(people.save(AllowedPerson.of(email, profile, profile)).id());
+        AppUser user = users.save(AppUser.of(email, profile, groupId, UserRole.MEMBER));
+        createdUserIds.add(user.id());
+        return user;
+    }
+
+
+    /** 주인의 기본 profile 을 가리키는 에이전트, 곧 주인의 기본 비서다. */
+    private Agent primaryAgentOf(AppUser owner) {
+        String profile = owner.email().substring(0, owner.email().indexOf('@'));
+        return agents.save(Agent.of(
+            profile,
+            "기본 비서",
+            profile,
+            "http://runtime.test/p/" + profile,
+            CostMode.SUBSCRIPTION,
+            CredentialScope.SHARED_HOUSEHOLD,
+            AgentVisibility.PRIVATE,
+            owner.id()));
     }
 
 

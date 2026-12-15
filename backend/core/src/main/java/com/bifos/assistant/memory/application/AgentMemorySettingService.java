@@ -75,14 +75,15 @@ public class AgentMemorySettingService {
             .collect(Collectors.groupingBy(
                 MemoryCollectionCount::collection, Collectors.summingLong(MemoryCollectionCount::entries)));
 
+        Set<String> fixed = agentCollections.fixedOf(agent);
         List<AgentMemorySettingCollection> view = new ArrayList<>();
         Set<String> unlisted = new TreeSet<>(rows.keySet());
         for (MemoryCollection collection : collections.collectionsOf(groupId)) {
             unlisted.remove(collection.key());
-            view.add(collectionView(collection.key(), collection.displayName(), true, rows, entries));
+            view.add(collectionView(collection.key(), collection.displayName(), true, rows, fixed, entries));
         }
         for (String key : unlisted) {
-            view.add(collectionView(key, key, false, rows, entries));
+            view.add(collectionView(key, key, false, rows, fixed, entries));
         }
 
         return new AgentMemorySetting(
@@ -153,12 +154,14 @@ public class AgentMemorySettingService {
         String displayName,
         boolean listed,
         Map<String, AgentMemoryCollection> rows,
+        Set<String> fixed,
         Map<String, Long> entries) {
         return new AgentMemorySettingCollection(
             key,
             displayName,
             listed,
-            MemoryCollection.KNOWLEDGE.key().equals(key) || rows.containsKey(key),
+            fixed.contains(key) || rows.containsKey(key),
+            fixed.contains(key),
             entries.getOrDefault(key, 0L));
     }
 }
