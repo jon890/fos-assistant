@@ -11,7 +11,7 @@ const FILE = `${ROOT}?path=references%2Faccess.md`;
 const MAIN = `${ROOT}?path=PLAYBOOK.md`;
 const ENDPOINT = /^\/api\/admin\/task-knowledge\/playbooks\/naver-shopping$/;
 
-test("관리자가 공용 파일의 충돌을 확인한 뒤 저장하고 이전 원문을 되돌린다", async ({
+test("관리자가 공용 파일의 충돌을 확인한 뒤 저장하고 이전 원문을 되돌린다 @both", async ({
   page,
 }, testInfo) => {
   await page.goto("/admin/quality");

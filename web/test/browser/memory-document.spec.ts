@@ -299,7 +299,7 @@ test("지식 링크와 주소로 문서를 열고 보관한 문서를 되살린�
   }
 });
 
-test("지식 문서 본문은 제목과 목록과 굵은 글씨로 보이고 옛 줄바꿈은 남는다", async ({
+test("지식 문서 본문은 제목과 목록과 굵은 글씨로 보이고 옛 줄바꿈은 남는다 @both", async ({
   page,
 }, testInfo) => {
   const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;

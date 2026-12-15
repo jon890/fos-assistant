@@ -78,7 +78,9 @@ test("새 기억 양식과 문서 읽기 토큰 절은 없다 @both", async ({ p
   ).toHaveCount(0);
 });
 
-test("목록에서 기억을 눌러 열고 고치고 지운다", async ({ page }, testInfo) => {
+test("목록에서 기억을 눌러 열고 고치고 지운다 @both", async ({
+  page,
+}, testInfo) => {
   const title = `음식 선호 ${testInfo.project.name} ${Date.now()}`;
   try {
     await createMemory(page, {
@@ -170,7 +172,7 @@ test("MEMBER 역할은 그룹 기억을 열어도 고치기와 지우기를 보�
   }
 });
 
-test("에이전트가 남긴 기억에 남긴 에이전트를 보이고 따로 모아 본다", async ({
+test("에이전트가 남긴 기억에 남긴 에이전트를 보이고 따로 모아 본다 @both", async ({
   page,
 }) => {
   await showStubMemories(page, () => [
@@ -323,7 +325,7 @@ test("문맥에 실리지 않은 항목에 표시가 보인다", async ({ page }
   ).toHaveCount(0);
 });
 
-test("한 목록에 기억과 지식 문서가 함께 보이고 보관하면 보관한 것으로 옮겼다가 되살린다", async ({
+test("한 목록에 기억과 지식 문서가 함께 보이고 보관하면 보관한 것으로 옮겼다가 되살린다 @both", async ({
   page,
 }, testInfo) => {
   const suffix = `${testInfo.project.name} ${Date.now()}`;

@@ -89,7 +89,7 @@ async function fakeQuality(
   );
 }
 
-test("관리자 메뉴의 품질은 확인 기록을 최근 순으로 보이고 실패 기능의 까닭과 실행 트리 링크를 보인다", async ({
+test("관리자 메뉴의 품질은 확인 기록을 최근 순으로 보이고 실패 기능의 까닭과 실행 트리 링크를 보인다 @both", async ({
   page,
 }, testInfo) => {
   await fakeQuality(page, () => READY, [FAILED_CHECK, OLD_CHECK]);

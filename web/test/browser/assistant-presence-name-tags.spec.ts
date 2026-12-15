@@ -90,7 +90,7 @@ test.afterEach(async ({ context, page }) => {
   specialistCode = null;
 });
 
-test("비서 설정에는 이모지와 색 고르기가 없고, 전에 골랐던 비서도 살구빛 젤리다", async ({
+test("비서 설정에는 이모지와 색 고르기가 없고, 전에 골랐던 비서도 살구빛 젤리다 @both", async ({
   page,
 }, testInfo) => {
   const assistantCode = await prepare(page, testInfo);
@@ -108,7 +108,7 @@ test("비서 설정에는 이모지와 색 고르기가 없고, 전에 골랐던
   await shoot(page, testInfo, "assistant-settings");
 });
 
-test("전문 에이전트의 이모지 없음 칸은 글자 없는 색 젤리이고 색을 바꾸면 저장 전에 바뀌며, 목록에는 원 배지가 없다", async ({
+test("전문 에이전트의 이모지 없음 칸은 글자 없는 색 젤리이고 색을 바꾸면 저장 전에 바뀌며, 목록에는 원 배지가 없다 @both", async ({
   page,
 }, testInfo) => {
   await prepare(page, testInfo);

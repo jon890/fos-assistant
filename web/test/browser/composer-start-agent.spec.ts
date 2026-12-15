@@ -127,7 +127,7 @@ test("새 대화에서 보내면 기본 비서의 대화가 시작되고 넓은 
   }
 });
 
-test("「＋」 메뉴의 「사진」 을 누르면 사진을 고르는 창이 열리고 고른 사진이 붙는다", async ({
+test("「＋」 메뉴의 「사진」 을 누르면 사진을 고르는 창이 열리고 고른 사진이 붙는다 @both", async ({
   page,
 }, testInfo) => {
   await narrowOnMobile(page, testInfo);
@@ -169,7 +169,7 @@ test("「＋」 메뉴의 「사진」 을 누르면 사진을 고르는 창이 
   await expect(page.getByRole("tooltip")).toHaveCount(0);
 });
 
-test("「＋」 메뉴를 연 채 글 칸을 누르면 메뉴가 닫히고 글 칸에 초점이 남는다", async ({
+test("「＋」 메뉴를 연 채 글 칸을 누르면 메뉴가 닫히고 글 칸에 초점이 남는다 @both", async ({
   page,
 }, testInfo) => {
   await narrowOnMobile(page, testInfo);
@@ -192,7 +192,7 @@ test("「＋」 메뉴를 연 채 글 칸을 누르면 메뉴가 닫히고 글 �
 test.describe("터치 기기", () => {
   test.use({ hasTouch: true });
 
-  test("「＋」 메뉴에 「사진」 과 「카메라」 가 있고 「카메라」 는 사진을 찍는 입력을 열어 찍은 사진이 붙는다", async ({
+  test("「＋」 메뉴에 「사진」 과 「카메라」 가 있고 「카메라」 는 사진을 찍는 입력을 열어 찍은 사진이 붙는다 @both", async ({
     page,
   }, testInfo) => {
     await narrowOnMobile(page, testInfo);
@@ -241,7 +241,7 @@ test.describe("터치 기기", () => {
   });
 });
 
-test("에이전트 목록을 읽지 못하면 새 대화 화면에 비서 캐릭터 없이 다시 읽기 안내만 있다", async ({
+test("에이전트 목록을 읽지 못하면 새 대화 화면에 비서 캐릭터 없이 다시 읽기 안내만 있다 @both", async ({
   page,
 }, testInfo) => {
   await narrowOnMobile(page, testInfo);

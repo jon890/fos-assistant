@@ -142,7 +142,7 @@ async function finish(
 test.describe("움직임을 켠 브라우저", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  test("답을 기다리는 동안 답 자리에 생각 중 캐릭터가 움직이고, 답 자리가 보여도 큰 얼굴이 같은 모습으로 움직인다", async ({
+  test("답을 기다리는 동안 답 자리에 생각 중 캐릭터가 움직이고, 답 자리가 보여도 큰 얼굴이 같은 모습으로 움직인다 @both", async ({
     page,
     hermes,
   }, testInfo) => {
@@ -169,7 +169,7 @@ test.describe("움직임을 켠 브라우저", () => {
     }
   });
 
-  test("도구를 쓰는 동안 알약 앞 캐릭터가 하는 일에 따라 바뀌고, 답이 끝나면 사라진다", async ({
+  test("도구를 쓰는 동안 알약 앞 캐릭터가 하는 일에 따라 바뀌고, 답이 끝나면 사라진다 @both", async ({
     page,
     hermes,
   }, testInfo) => {
@@ -267,7 +267,7 @@ test.describe("움직임을 켠 브라우저", () => {
     await expectLook(face(page, testInfo), "idle", "still");
   });
 
-  test("답이 끝난 뒤 확인할 일이 남으면 얼굴이 사람을 기다리는 모습으로 움직인다", async ({
+  test("답이 끝난 뒤 확인할 일이 남으면 얼굴이 사람을 기다리는 모습으로 움직인다 @both", async ({
     page,
   }, testInfo) => {
     await openRoomAsNewPerson(page, testInfo);
@@ -289,7 +289,7 @@ test.describe("움직임을 켠 브라우저", () => {
   });
 });
 
-test("움직임 줄이기에서는 캐릭터가 멈춘 그림이고 기다림 글이 함께 보이며 읽기 프로그램에 숨는다", async ({
+test("움직임 줄이기에서는 캐릭터가 멈춘 그림이고 기다림 글이 함께 보이며 읽기 프로그램에 숨는다 @both", async ({
   page,
   hermes,
 }, testInfo) => {
