@@ -62,12 +62,6 @@ public class FinancialDigest {
     }
 
 
-    /** 이 key 로 만든 값인지가 아니라, keyed hash 모양인지만 본다. 옛 평문 해시를 가르는 데 쓴다. */
-    public static boolean keyed(String stored) {
-        return stored != null && stored.length() == 64 && stored.startsWith(PREFIX);
-    }
-
-
     private byte[] key() {
         return load().key();
     }

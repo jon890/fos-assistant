@@ -27,7 +27,6 @@ const ROUTE_FRAMES: Record<string, string> = {
   "admin/models": "packages/admin/src/components/admin/model-admin-panel.tsx",
   "admin/people": "packages/admin/src/components/people-admin-panel.tsx",
   "chat/[conversationId]": "src/components/chat/message-list.tsx",
-  "c/[conversationId]": "src/components/chat/message-list.tsx",
   // 푸시를 누르면 여는 주소다. 읽음 표시 뒤 넘기는 곳이 대부분 대화라 대화 뼈대를 쓴다.
   "n/[notificationId]": "src/components/chat/message-list.tsx",
   // `/` 는 기본 대화를 열어 대화 주소로 넘긴다. 뼈대가 다른 경로를 덮지 않게 경로 묶음 안에 둔다.

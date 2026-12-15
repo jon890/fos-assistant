@@ -450,7 +450,7 @@ test.describe("로그아웃", () => {
       endpointHash: hashOf(ENDPOINT),
     };
     const calls = await routePush(page, { devices: [mine] });
-    await page.goto("/new");
+    await page.goto("/");
     await openAccountMenu(page, testInfo);
     await page.getByRole("button", { name: "로그아웃" }).click();
     await expect(page).toHaveURL(/\/signin$/);
@@ -472,7 +472,7 @@ test.describe("로그아웃", () => {
       reached = true;
       await new Promise(() => {});
     });
-    await page.goto("/new");
+    await page.goto("/");
     await openAccountMenu(page, testInfo);
     const started = Date.now();
     await page.getByRole("button", { name: "로그아웃" }).click();

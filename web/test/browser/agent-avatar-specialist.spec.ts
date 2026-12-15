@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { taskCardFixture } from "./task-card-fixture.ts";
 import type { TaskCard } from "../../src/lib/task-card.ts";
 import { asPage } from "./message-pages.ts";
+import { advanceClockUntil } from "./helpers.ts";
 import type {
   Locator,
   Page,
@@ -17,6 +18,9 @@ import type {
  */
 
 /** 이모지를 고르지 않은 전문 에이전트다. 배지 없는 색 젤리다(assistant-presence spec DECISION5) */
+/** 화면이 닫힌 대화 사건 연결을 다시 여는 시간이다. 화면의 `EVENTS_RECONNECT_MS` 와 같다. */
+const EVENTS_RECONNECT_MS = 5_000;
+
 const SHOPPING = {
   code: "shopping",
   name: "쇼핑 담당",
@@ -227,6 +231,8 @@ test.describe("움직임을 켠 브라우저", () => {
         ],
       },
     ]);
+    // 닫힌 사건 연결을 다시 여는 5초는 가상 시계로 앞당긴다. 움직임 단언은 CSS 계산값이라 영향을 받지 않는다.
+    await page.clock.install();
     await page.goto(`/chat/${conversationId}`);
 
     const inline = page.getByTestId("task-card");
@@ -242,10 +248,13 @@ test.describe("움직임을 켠 브라우저", () => {
     await shoot(page, testInfo, "task-card");
     completed.open();
     // 다시 붙은 연결에서 브라우저 도구가 끝나고 검색만 돌면 도구 사용이다. 끝난 도구의 모습은 남지 않는다(스펙 DECISION23).
-    // 화면은 닫힌 연결을 몇 초 뒤 다시 열므로 길게 기다린다.
-    await expect(jelly).toHaveAttribute("data-mood", "tool", {
-      timeout: 20_000,
-    });
+    // 화면은 닫힌 연결을 5초 뒤 다시 열므로 그만큼 시계를 앞당기며 본다.
+    await advanceClockUntil(
+      page,
+      EVENTS_RECONNECT_MS,
+      async () => (await jelly.getAttribute("data-mood")) === "tool",
+      "다시 연 사건 연결 뒤 도구 사용 모습",
+    );
 
     cards = [card(executionId, "NEEDS_ACTION")];
     await reloadCards(page);

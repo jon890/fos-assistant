@@ -477,16 +477,6 @@ test("서비스가 없으면 빈 상태를 보인다", async ({ page }) => {
   await expect(page.getByText("연결할 수 있는 서비스가 없어요")).toBeVisible();
 });
 
-test("옛 가계부 연결 주소는 새 외부 서비스 연결 화면으로 넘어간다", async ({
-  page,
-}) => {
-  await page.route("**/api/connections/fos-accountbook", (route) =>
-    route.fulfill({ status: 404, json: notFound }),
-  );
-  await page.goto("/connections/accountbook");
-  await expect(page).toHaveURL(/\/connections\/fos-accountbook$/);
-});
-
 const SHOWN_SINCE = "2026-10-01T00:00:00.123456Z";
 
 function adminBinding(

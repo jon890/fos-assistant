@@ -27,7 +27,7 @@ export type Run = {
   jobs: Job[];
 };
 
-// 필수 검사 이름을 판정하는 job. 예전의 이름별 판정 job 과 지금의 required job 을 함께 센다.
+// 필수 검사 이름을 판정하는 job. 이름별 판정 job(required-*)은 필수 검사 이름을 job 이름으로 쓴다.
 export const JUDGES = new Set([
   "backend",
   "web",
@@ -35,7 +35,6 @@ export const JUDGES = new Set([
   "hermes",
   "browser-desktop",
   "browser-mobile",
-  "required",
 ]);
 
 const minutes = (from: string, to: string) =>

@@ -17,12 +17,14 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.boot.task.ThreadPoolTaskSchedulerBuilder;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.orm.jpa.AbstractEntityManagerFactoryBean;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 
 /**
@@ -50,10 +52,39 @@ public class IntegrationTestDoubles {
     }
 
 
-    /** 꺼져 있을 때는 SQL을 바꾸지 않는다. 검사마다 별도 Spring 컨텍스트를 띄우지 않는다. */
+    /**
+     * 꺼져 있을 때는 SQL을 바꾸지 않는다. 검사마다 별도 Spring 컨텍스트를 띄우지 않는다.
+     * 질의 수 검사가 자기 스레드의 SQL 만 세도록 {@link ThreadSqlCounter} 를 앞에 둔다.
+     */
     @Bean
     HibernatePropertiesCustomizer memorySearchSqlInspection() {
-        return properties -> properties.put("hibernate.session_factory.statement_inspector", new MemorySearchSqlProbe());
+        return properties -> properties.put(
+            "hibernate.session_factory.statement_inspector", new ThreadSqlCounter(new MemorySearchSqlProbe()));
+    }
+
+
+    /**
+     * 저장소를 늦게 만드는 모드(bootstrap-mode=lazy)에서 Boot 는 EntityManagerFactory 를 배경 실행기로 띄운다. 검사 컨텍스트에서는
+     * 그 배경 작업이 끝나지 않아 기동이 멈췄으므로(2026-12-15 측정) 실행기를 떼어 같은 스레드에서 띄운다.
+     */
+    /** 검사 인스턴스가 받는 저장소는 지연 프록시가 아니라 실제 빈(spy 포함)이다. 까닭은 {@link EagerTestInjection} 이 갖는다. */
+    @Bean
+    static BeanFactoryPostProcessor eagerTestInjection() {
+        return EagerTestInjection.install();
+    }
+
+
+    @Bean
+    static BeanPostProcessor synchronousEntityManagerFactory() {
+        return new BeanPostProcessor() {
+            @Override
+            public Object postProcessBeforeInitialization(Object bean, String name) {
+                if (bean instanceof AbstractEntityManagerFactoryBean factory) {
+                    factory.setBootstrapExecutor(null);
+                }
+                return bean;
+            }
+        };
     }
 
 

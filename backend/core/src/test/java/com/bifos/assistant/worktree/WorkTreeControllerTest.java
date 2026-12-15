@@ -99,7 +99,7 @@ class WorkTreeControllerTest {
         when(currentUser.require()).thenReturn(MEMBER);
         ConnectorActionView closed = new ConnectorActionView(ACTION, "drive", "upload", "올리기", ToolRisk.WRITE, ActionStatus.REJECTED,
             "{\"to\":\"a@example.com\"}", null, "not_executable", Instant.parse("2026-12-04T01:00:00Z"), Instant.parse("2026-12-04T02:00:00Z"),
-            false, false, Map.of(), false, Instant.parse("2026-12-04T01:30:00Z"));
+            false, false, Map.of(), false, Instant.parse("2026-12-04T01:30:00Z"), null);
         when(retries.retry(MEMBER, ACTION, ROOM)).thenReturn(new ApprovalRetryResult(31L, closed));
 
         mvc.perform(post("/api/v1/work-tree/approvals/{actionId}/retry", ACTION).contentType(MediaType.APPLICATION_JSON)

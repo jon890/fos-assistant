@@ -129,7 +129,8 @@ class ModelAdminResponseContractTest {
             .andExpect(jsonPath("$.catalog.providers[0].reasoning['model-a'].support").value("UNKNOWN"));
         mvc.perform(get(HIDDEN + "/candidates"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.catalog.providers[0].reasoningCapable['model-a']").value(true));
+            .andExpect(jsonPath("$.catalog.providers[0].reasoning['model-a'].support").value("UNKNOWN"))
+            .andExpect(jsonPath("$.catalog.providers[0].reasoningCapable").doesNotExist());
     }
 
 
