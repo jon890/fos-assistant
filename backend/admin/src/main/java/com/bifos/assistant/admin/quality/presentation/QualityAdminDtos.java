@@ -9,7 +9,6 @@ import java.util.List;
 import tools.jackson.databind.JsonNode;
 import java.util.UUID;
 import java.time.Instant;
-import jakarta.validation.constraints.NotNull;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -54,7 +53,7 @@ public final class QualityAdminDtos {
      * @param since 저장한 로그인의 변화를 볼 기준 시각. 기대에 {@code savedLogin} 이 있을 때 필요하다
      * @param expect 묶음 파일 문항의 {@code expect} 와 같은 모양의 기대
      */
-    public record SelfJudgeRequest(@NotNull UUID conversation, Instant since, @NotNull JsonNode expect) {
+    public record SelfJudgeRequest(UUID conversation, Instant since, JsonNode expect) {
     }
 
     /**

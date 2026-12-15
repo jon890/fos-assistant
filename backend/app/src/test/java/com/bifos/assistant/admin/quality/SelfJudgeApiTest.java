@@ -125,6 +125,17 @@ class SelfJudgeApiTest {
     }
 
 
+    @Test
+    @DisplayName("꺼진 설치에서는 빈 본문도 400 이 아니라 없는 경로와 같은 404 이고, 켜진 설치의 빈 본문은 400 이다")
+    void hidesPathBeforeBodyCheckWhenDisabled() throws Exception {
+        assertThat(api(admin, "{}").statusCode()).isEqualTo(400);
+
+        environment.getPropertySources().remove(SWITCH);
+
+        assertThat(api(admin, "{}").statusCode()).isEqualTo(404);
+    }
+
+
     private HttpResponse<String> api(AppUser user, String body) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + SELF_JUDGE))
             .header("Authorization", "Bearer " + token(user))

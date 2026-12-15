@@ -1,5 +1,7 @@
 package com.bifos.assistant.admin.quality.presentation;
 
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.quality.application.EvalResponseTimes;
 import com.bifos.assistant.quality.application.dto.EvalResponseTimeRow;
 import com.bifos.assistant.admin.quality.application.BrowserGuideReport;
@@ -164,9 +166,13 @@ public class QualityAdminController {
      * 다른 사용자의 대화 번호는 대화를 찾지 못한 것으로 거절한다.
      */
     @PostMapping("/self-judge")
-    public SelfJudgeView selfJudge(@Valid @RequestBody SelfJudgeRequest request) throws NoResourceFoundException {
+    public SelfJudgeView selfJudge(@RequestBody SelfJudgeRequest request) throws NoResourceFoundException {
+        // 본문 검사보다 꺼짐을 먼저 본다. 꺼진 설치에서 틀린 본문이 400 으로 경로가 있음을 드러내지 않게 한다
         if (!evals.selfJudgeEnabled()) {
             throw new NoResourceFoundException(HttpMethod.POST, "/api/v1/admin/quality/self-judge", "api/v1/admin/quality/self-judge");
+        }
+        if (request.conversation() == null || request.expect() == null) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "conversation and expect are required");
         }
         CurrentUser admin = currentUser.requireAdmin();
         return evals.selfJudge(admin, request.conversation(), request.since(), EvalBundles.readExpect(request.expect()));
