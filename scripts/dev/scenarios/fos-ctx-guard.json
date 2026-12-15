@@ -1,0 +1,103 @@
+{
+  "title": "fos-ctx 가 Control Plane 에 묻는 도구 판정, 그림, 상품 페이지",
+  "repeat": 3,
+  "human": false,
+  "paths": [
+    "hermes/plugins/fos-ctx/"
+  ],
+  "bundle": {
+    "id": "local-fos-ctx-guard",
+    "title": "로컬: fos-ctx 가 Control Plane 에 묻는 도구 판정, 그림, 상품 페이지",
+    "timeoutMinutes": 10,
+    "pass": {
+      "type": "ratio",
+      "ratio": 1.0
+    },
+    "questions": [
+      {
+        "id": "shell-terminal",
+        "tag": "셸 도구가 판정을 받고 실행됨",
+        "turns": [
+          {
+            "text": "셸에서 echo fos-ctx-guard 를 실행하고 나온 글자를 그대로 알려 줘."
+          }
+        ],
+        "expect": {
+          "toolsSucceeded": [
+            "terminal"
+          ],
+          "includes": [
+            "fos-ctx-guard"
+          ]
+        }
+      },
+      {
+        "id": "outward-web-search",
+        "tag": "바깥 검색 도구가 판정을 받고 실행됨",
+        "turns": [
+          {
+            "text": "웹 검색으로 대한민국의 수도를 찾아 도시 이름만 알려 줘."
+          }
+        ],
+        "expect": {
+          "toolsSucceeded": [
+            "web_search"
+          ],
+          "includes": [
+            "서울",
+            "Seoul"
+          ]
+        }
+      },
+      {
+        "id": "generate-image",
+        "tag": "만든 그림이 올라가 결과로 남음",
+        "turns": [
+          {
+            "text": "창가에 앉은 고양이를 수채화로 그려 줘."
+          }
+        ],
+        "expect": {
+          "toolsSucceeded": [
+            "image_generate"
+          ]
+        }
+      },
+      {
+        "id": "image-from-generated",
+        "tag": "만든 그림을 바탕으로 다시 그림",
+        "turns": [
+          {
+            "text": "빨간 우산을 든 아이를 그려 줘."
+          },
+          {
+            "text": "방금 그린 그림을 바탕으로 삼아 배경만 바닷가로 바꿔 다시 그려 줘."
+          }
+        ],
+        "expect": {
+          "toolsSucceeded": [
+            "image_generate"
+          ]
+        }
+      },
+      {
+        "id": "product-page-read",
+        "tag": "상품 페이지를 브라우저로 읽음",
+        "turns": [
+          {
+            "text": "상품 페이지 읽기 도구로 https://demowebshop.tricentis.com/141-inch-laptop 를 읽고 상품 이름만 알려 줘."
+          }
+        ],
+        "expect": {
+          "toolsSucceeded": [
+            "product_page_read"
+          ],
+          "includes": [
+            "Laptop"
+          ]
+        }
+      }
+    ]
+  },
+  "note": "바탕 그림 칸은 그림 도구가 성공했는지만 본다. 앞 그림을 가리킴으로 받았는지는 Hermes 로그의 image_source 질의로 확인한다. 플러그인 목록은 대화 칸이 아니라 연결 목록 API 를 한 번 불러 표준 플러그인이 보이는지 확인한다"
+}
