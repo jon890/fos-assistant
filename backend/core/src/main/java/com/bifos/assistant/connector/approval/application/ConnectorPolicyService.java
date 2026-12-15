@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import static com.bifos.assistant.connector.connection.application.ConnectorToolPolicies.confirmedTool;
@@ -229,6 +230,9 @@ public class ConnectorPolicyService {
             .value();
         String argsSha256 = Sha256.hex(argsJson);
         Optional<ConnectorAction> recorded = actions.findByDedupeKey(dedupeKey);
+        if (recorded.filter(row -> ConnectorManifests.RETIRING.equals(row.connectorId())).isPresent()) {
+            return retired();
+        }
         if (recorded.isPresent() && !ConnectorFinancialIntake.owns(recorded.get())) {
             var internal = readManifest(recorded.get().connectorId()).flatMap(value -> internalTool(value, hermesTool));
             if (internal.isPresent()) {
@@ -274,6 +278,9 @@ public class ConnectorPolicyService {
         }
         if (!binding.agent().hermesProfile().equals(profileName)) {
             return blockedWithoutRecord("바인딩의 에이전트 profile 이 토큰의 profile 과 다르다");
+        }
+        if (ConnectorManifests.RETIRING.equals(connection.connectorId())) {
+            return retired();
         }
         ConnectionStatus usable = usableStatus(connection, binding);
         boolean bindingPending = connection.status() == ConnectionStatus.READY && binding.status() != BindingStatus.READY;
@@ -462,6 +469,11 @@ public class ConnectorPolicyService {
         return connection.status() == ConnectionStatus.READY && binding.status() == BindingStatus.READY
             ? ConnectionStatus.READY
             : ConnectionStatus.PENDING;
+    }
+
+
+    private static ConnectorPolicyAnswer retired() {
+        return new ConnectorPolicyAnswer(false, "이 플러그인의 접수가 끝났어요. 기본 비서에게 새 대화에서 다시 부탁해 주세요.", null);
     }
 
 

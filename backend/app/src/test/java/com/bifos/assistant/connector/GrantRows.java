@@ -14,18 +14,18 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
  *
  * <p>승인 흐름을 거치지 않고 허락만 있는 상태를 만들 때 쓴다. 넣는 줄은 끝난 승인 줄(`SUCCEEDED`)이다.
  */
-final class GrantRows {
+public final class GrantRows {
 
     private final JdbcTemplate jdbc;
 
 
-    GrantRows(JdbcTemplate jdbc) {
+    public GrantRows(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
 
     /** 상시 허락을 준 승인 줄을 넣고 번호를 돌려준다. */
-    long tool(Long userId, String connectorId, String toolName, Instant expiresAt) {
+    public long tool(Long userId, String connectorId, String toolName, Instant expiresAt) {
         return insert("TOOL", userId, null, null, connectorId, toolName, expiresAt);
     }
 
