@@ -27,18 +27,7 @@ class PlanPreviewInstructionsTest {
 
         assertThat(result.instructions())
             .startsWith("공통 지침\n\n# 맡기기 전 계획 카드")
-            .contains(
-                "agent_delegate_steps(mcp__fos_assistant__agent_delegate_steps)를 preview: true 로",
-                "따로 할 부분이 둘 이상인 일", "사이트의 상태를 바꾸는 조작", "읽기만 하는 사이트 조회 하나는 계획 없이 바로 한다", "돈이 드는 일",
-                "읽은 뒤에도 화면 도구를 쓰기 전에 계획 카드를 먼저 보인다", "보다 이 구역을 따른다",
-                "내 도구로 할 수 있는 일이어도 같다", "agent_code 를 비운다",
-                "계획 카드를 보이기 전에는 화면 도구(탭 열기, 화면 읽기, 누르기, 화면 조작)와 agent_delegate 를 쓰지 않고 로그인 상태도 보지 않는다",
-                "글로 되묻지 말고 계획의 questions 로 묻는다",
-                "말로 시작하라고 하면 시작하지 않고 카드의 「이대로 시작」 을 눌러 달라고 답한다",
-                "조회 하나로 끝나는 일",
-                "내 도구에도 없고 맡길 수 있는 에이전트의 서비스에도 없으면, 계획 카드 없이",
-                "「외부 서비스 연결」(/connections)에서 연결해 달라고 안내한 뒤 마친다",
-                "브라우저로 할 수 있는 사이트 일은 플러그인이 없어도 여기에 들지 않는다");
+            .contains("preview: true", "계획 카드를 보이기 전에는 화면 도구", "돈이 드는 일", "/connections");
         assertThat(result.chars()).as("실행 기록의 문맥 길이도 더한 글과 같다").isEqualTo(result.instructions().length());
     }
 

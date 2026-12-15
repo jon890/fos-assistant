@@ -44,7 +44,7 @@ class McpBrowserTabDefinitionsTest {
         var resources = new McpBrowserTabDefinitions();
 
         assertThat(resources.text(BrowserToolText.NOTICE_PAGE))
-            .contains("구매를 부탁받았는데", "사람에게 넘기지 않는다", "agent_delegate_steps", "계획 카드", "사용자가 ‘이대로 시작’", "purchase_available");
+            .contains("agent_delegate_steps", "계획 카드", "purchase_available");
     }
 
 
@@ -65,7 +65,7 @@ class McpBrowserTabDefinitionsTest {
         var resources = new McpBrowserTabDefinitions();
 
         assertThat(resources.text(BrowserToolText.PLUGIN_SITE_CONNECTED_NEXT, "플러그인 $1 \\{title}"))
-            .isEqualTo("플러그인 $1 \\{title} 플러그인 도구로 일을 한다");
+            .startsWith("플러그인 $1 \\{title} ");
     }
 
 

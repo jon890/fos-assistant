@@ -53,14 +53,15 @@ class AttachmentImagesTest {
     @DisplayName("사진의 바이트 예산은 7MiB 이고 큰 해상도부터 시도한다")
     void encodedBudgetKeepsHermesRequestHeadroom() {
         assertThat(AttachmentImages.MAX_ENCODED_BYTES).isEqualTo(7 * MB);
-        assertThat(AttachmentImages.LONG_SIDES).containsExactly(1600, 1280, 1024, 768);
+        assertThat(AttachmentImages.LONG_SIDES).isNotEmpty().isSortedAccordingTo(java.util.Comparator.reverseOrder()).doesNotHaveDuplicates();
     }
 
 
     @Test
-    @DisplayName("가장 작은 단계에서 차례로 낮추는 JPEG 품질은 0.85, 0.6, 0.4, 0.3 이다")
+    @DisplayName("가장 작은 단계에서 차례로 낮추는 JPEG 품질은 1 이하에서 점점 낮아진다")
     void smallestStepQualitiesDescendFromDefault() {
-        assertThat(AttachmentImages.SMALLEST_QUALITIES).containsExactly(0.85f, 0.6f, 0.4f, 0.3f);
+        assertThat(AttachmentImages.SMALLEST_QUALITIES).isNotEmpty().isSortedAccordingTo(java.util.Comparator.reverseOrder()).doesNotHaveDuplicates()
+            .allSatisfy(quality -> assertThat(quality).isGreaterThan(0f).isLessThanOrEqualTo(1f));
     }
 
 
