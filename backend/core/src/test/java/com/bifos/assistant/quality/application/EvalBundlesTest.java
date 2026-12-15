@@ -146,6 +146,31 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("로그인 판정 칸만 있는 문항도 기대가 있는 문항으로 읽히고, 모르는 로그인 카드 상태와 사이트 없는 저장 로그인 기대는 묶음 읽기를 멈춘다")
+    void readsLoginExpectations(@TempDir Path bundleDir) throws IOException {
+        String bundle = """
+            {
+              "id": "login",
+              "title": "로그인 판정",
+              "pass": {"type": "ratio", "ratio": 1.0},
+              "questions": [{"id": "card", "tag": "로그인", "turns": [{"text": "메일 열어 줘"}], "expect": %s}]
+            }
+            """;
+        Files.writeString(bundleDir.resolve("login.json"), bundle.formatted("""
+            {"loginCard": "PENDING", "savedLogin": {"site": "naver.com", "changed": false}, "toolsRetried": ["browser_page_open"]}"""));
+        EvalExpect expect = expectOf(load(bundleDir.toUri().toString()).find("login").orElseThrow(), "card");
+        assertThat(expect.loginCard()).isEqualTo("PENDING");
+        assertThat(expect.savedLogin().site()).isEqualTo("naver.com");
+        assertThat(expect.toolsRetried()).containsExactly("browser_page_open");
+
+        Files.writeString(bundleDir.resolve("login.json"), bundle.formatted("{\"loginCard\": \"OPENED\"}"));
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString())).hasMessageContaining("unknown loginCard OPENED");
+        Files.writeString(bundleDir.resolve("login.json"), bundle.formatted("{\"savedLogin\": {\"changed\": true}}"));
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString())).hasMessageContaining("savedLogin without site");
+    }
+
+
+    @Test
     @DisplayName("예약 작업 링크를 기대하는 문항은 예약 작업 지시문 판정과 함께 읽힌다")
     void loadsInstructionExpectationWithTaskLink() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("service-concepts").orElseThrow();
