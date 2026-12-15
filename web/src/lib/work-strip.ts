@@ -97,10 +97,19 @@ function stripStage(card: TaskCard): string | null {
   }
   if (lines.length < 2) return null;
   const done = lines.filter((line) => line.state === "SUCCEEDED").length;
-  const running = openLines(lines)[0];
+  // 앞 줄이 끝나고 다음 줄이 아직 시작 전이면 그 다음 줄 이름을 보인다. 모두 끝나 정리 중이면 이름 없이 수만 보인다.
+  const running =
+    openLines(lines)[0] ?? lines.find((line) => WAITING.has(line.state));
   const count = `${Math.min(done + 1, lines.length)}/${lines.length}`;
   return running ? `${count} ${running.name}` : count;
 }
+
+/** 차례를 기다리는 줄의 상태다 */
+const WAITING: ReadonlySet<SubtaskLine["state"]> = new Set([
+  "QUEUED",
+  "WAITING_PREVIOUS",
+  "BROWSER_WAIT",
+]);
 
 /** 지금 도는 줄이 먼저이고, 그다음 사람 손을 기다리는 줄이다 */
 function openLines(lines: readonly SubtaskLine[]): SubtaskLine[] {

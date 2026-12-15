@@ -135,6 +135,19 @@ test("단계 보고 없이 하위 작업이 둘 이상이면 하위 작업 수�
   );
   assert.equal(workStrip([multi], offscreen(multi), NOW)?.name, "장보기");
 
+  const between = work(3, "RUNNING", {
+    workTitle: "장보기",
+    subtasks: [
+      line(1, "SUCCEEDED", { name: "쿠팡 조회" }),
+      line(2, "QUEUED", { name: "컬리 조회" }),
+    ],
+  });
+  // 앞 줄이 끝나고 다음 줄이 아직 시작 전이어도 다음 줄 이름을 보인다.
+  assert.equal(
+    workStrip([between], offscreen(between), NOW)?.stage,
+    "2/2 컬리 조회",
+  );
+
   const single = work(2, "RUNNING", { title: "블로그 글 고치기" });
   assert.equal(workStrip([single], offscreen(single), NOW)?.stage, null);
 });
