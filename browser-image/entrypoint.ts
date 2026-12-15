@@ -286,6 +286,12 @@ export async function startDisplay(): Promise<{
   }
 }
 
+/** Chromium 화면 언어와 사이트에 보내는 언어 목록이다. */
+export const BROWSER_LANG = "ko-KR";
+export const BROWSER_ACCEPT_LANG = "ko-KR,ko";
+/** Chromium 의 시간대다. 사용자와 같은 시간대로 둔다. 없으면 컨테이너 기본인 UTC 로 뜬다. */
+export const BROWSER_TIME_ZONE = "Asia/Seoul";
+
 /** Chromium 실행 인자. headless 와 User-Agent 덮어쓰기 없이 실제 창으로 띄워 식별을 사실대로 둔다. */
 export function chromiumCommand(profile: string, port: number): string[] {
   return [
@@ -306,6 +312,9 @@ export function chromiumCommand(profile: string, port: number): string[] {
     "--disable-sync",
     "--disable-component-update",
     "--password-store=basic",
+    // 사용자 서비스는 한국어 사이트가 기본이다. 언어 인자가 없으면 en-US 로 떠서 사이트가 해외용 화면을 보냈다(2026-12-15 측정)
+    `--lang=${BROWSER_LANG}`,
+    `--accept-lang=${BROWSER_ACCEPT_LANG}`,
     "about:blank",
   ];
 }
@@ -579,7 +588,7 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
     named.push([
       "chromium",
       host.spawn(chromiumCommand(profile, port), {
-        env: { ...host.env, DISPLAY: display },
+        env: { ...host.env, DISPLAY: display, TZ: BROWSER_TIME_ZONE },
         stdio: ["ignore", "ignore", "ignore"],
       }),
     ]);

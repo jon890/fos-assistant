@@ -333,6 +333,19 @@ test("Chromium 이 headless 와 User-Agent 덮어쓰기 없이 정한 창 크기
   assert.ok(args.includes("--enable-unsafe-swiftshader"));
 });
 
+test("Chromium 이 한국어 화면과 한국어 우선 언어 목록, 사용자와 같은 시간대로 뜬다", async (t) => {
+  const { started } = await runMain(t, { chromiumExit: 0 });
+
+  const chrome = started.find((item) => item.command[0] === "chromium")!;
+  assert.deepEqual(
+    chrome.command.filter(
+      (arg) => arg.startsWith("--lang=") || arg.startsWith("--accept-lang="),
+    ),
+    ["--lang=ko-KR", "--accept-lang=ko-KR,ko"],
+  );
+  assert.equal(chrome.env?.TZ, "Asia/Seoul");
+});
+
 test("복원된 탭이 많아도 렌더러 수가 상한을 넘지 않게 Chromium 에 렌더러 상한을 준다(프로세스 수 한도 512 대비)", async (t) => {
   const { started } = await runMain(t, { chromiumExit: 0 });
 
