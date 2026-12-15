@@ -91,7 +91,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("바로 저장한 기록이 답 아래에 보이고 되돌리면 사라진다", async ({
+test("바로 저장한 기록이 답 아래에 보이고 되돌리면 사라진다 @both", async ({
   page,
 }) => {
   const { state } = await open(
@@ -407,7 +407,7 @@ test("겹치는 개인 요령을 후보에서 열고 그대로 두거나 다른 
   }
 });
 
-test("작업 지식 본문은 제목과 목록과 굵은 글씨로 보이고 옛 줄바꿈은 남는다", async ({
+test("작업 지식 본문은 제목과 목록과 굵은 글씨로 보이고 옛 줄바꿈은 남는다 @both", async ({
   page,
 }, testInfo) => {
   const { conversationId } = await createConversation(page, "요령 모양");

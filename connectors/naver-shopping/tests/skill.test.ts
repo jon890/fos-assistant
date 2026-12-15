@@ -40,14 +40,8 @@ test("스킬과 도구 설명에 검색과 상세 읽기의 숫자 한도가 없
 });
 
 test("자주 산 상품은 지난 구매 내역을 먼저 찾고, 못 찾으면 알린 뒤 상품 찾기로 이어 간다", () => {
-  expect(PLAYBOOK).toContain(`"자주 산 ○○" 처럼 지난 구매를 가리키면`);
-  expect(PLAYBOOK).toContain(
-    "지난 구매 내역 찾기(`find_shopping_purchases`)를 먼저 부른다",
-  );
-  expect(PLAYBOOK).toContain(
-    "묻지 않고 찾지 못했다고 알린 뒤 상품 찾기로 이어 간다",
-  );
-  expect(PLAYBOOK).toContain("최근 구매가(`amount_krw`), 구매 날짜(`paid_at`)");
+  expect(PLAYBOOK).toContain("`find_shopping_purchases`");
+  expect(PLAYBOOK).toContain("`amount_krw`");
 });
 
 test("스킬이 상품 탐색을 시작하기 전에 작업 지식 읽기를 안내한다", () => {

@@ -53,7 +53,7 @@ test.beforeEach(async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 360, height: 780 });
 });
 
-test("범주 칩으로 범주를 고르면 두 묶음이 함께 좁혀지고 카드마다 아이콘이 보인다", async ({
+test("범주 칩으로 범주를 고르면 두 묶음이 함께 좁혀지고 카드마다 아이콘이 보인다 @both", async ({
   page,
 }, testInfo) => {
   const width = page.viewportSize()!.width;
@@ -200,7 +200,7 @@ const DETAIL_BOARD = {
   ],
 };
 
-test("카드를 누르면 상세 창이 목표 글과 번호 단계를 보이고, 닫으면 목록이 그 자리 그대로다", async ({
+test("카드를 누르면 상세 창이 목표 글과 번호 단계를 보이고, 닫으면 목록이 그 자리 그대로다 @both", async ({
   page,
 }, testInfo) => {
   const width = page.viewportSize()!.width;

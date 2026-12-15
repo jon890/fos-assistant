@@ -323,7 +323,7 @@ test("이 기기에서 그만 받으면 서버 목록에서 빼고 구독을 끊
   expect((await recorded(page)).unsubscribed).toBe(1);
 });
 
-test("서버의 공개 키가 바뀌었다고 거절되면 다시 구독해 한 번 더 등록한다", async ({
+test("서버의 공개 키가 바뀌었다고 거절되면 다시 구독해 한 번 더 등록한다 @both", async ({
   page,
 }) => {
   await fakeBrowser(page);

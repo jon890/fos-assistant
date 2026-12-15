@@ -143,7 +143,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("멈춘 일 줄에만 44px 이상의 [이어 하기] 단추가 있고 보통 줄에는 없다", async ({
+test("멈춘 일 줄에만 44px 이상의 [이어 하기] 단추가 있고 보통 줄에는 없다 @both", async ({
   page,
 }, testInfo) => {
   await openRoom(page, testInfo);
@@ -163,7 +163,7 @@ test("멈춘 일 줄에만 44px 이상의 [이어 하기] 단추가 있고 보�
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("살아 있는 승인이면 그 승인 카드로 스크롤하고 승인 결정 요청은 내지 않는다", async ({
+test("살아 있는 승인이면 그 승인 카드로 스크롤하고 승인 결정 요청은 내지 않는다 @both", async ({
   page,
 }, testInfo) => {
   const decisions: string[] = [];
@@ -225,7 +225,7 @@ test("살아 있는 승인이면 그 승인 카드로 스크롤하고 승인 결
   expect(decisions).toEqual([]);
 });
 
-test("다른 대화의 승인이면 다른 대화에서 기다리는 것의 그 대화 줄로 간다", async ({
+test("다른 대화의 승인이면 다른 대화에서 기다리는 것의 그 대화 줄로 간다 @both", async ({
   page,
 }, testInfo) => {
   const roomId = await openRoom(page, testInfo, async (id) => {
@@ -303,7 +303,7 @@ const ASK_LINE = {
   ].join("\n"),
 };
 
-test("살아 있는 선택 카드면 그 카드가 든 답의 답하지 않은 첫 카드로 간다", async ({
+test("살아 있는 선택 카드면 그 카드가 든 답의 답하지 않은 첫 카드로 간다 @both", async ({
   page,
 }, testInfo) => {
   const roomId = await openRoom(page, testInfo, undefined, [ASK_LINE]);
@@ -331,7 +331,7 @@ test("살아 있는 선택 카드면 그 카드가 든 답의 답하지 않은 �
   ).not.toBeInViewport();
 });
 
-test("살아 있는 로그인 넘기기면 그 로그인 카드로 스크롤한다", async ({
+test("살아 있는 로그인 넘기기면 그 로그인 카드로 스크롤한다 @both", async ({
   page,
 }, testInfo) => {
   const roomId = await openRoom(page, testInfo, async (id) => {
@@ -447,7 +447,7 @@ function questionCard(answerExecutionId: number) {
   });
 }
 
-test("맡은 에이전트의 살아 있는 질문이면 그 질문 카드로 스크롤한다", async ({
+test("맡은 에이전트의 살아 있는 질문이면 그 질문 카드로 스크롤한다 @both", async ({
   page,
 }, testInfo) => {
   const roomId = await openRoom(

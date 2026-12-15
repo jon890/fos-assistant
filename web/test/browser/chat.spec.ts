@@ -2,7 +2,7 @@ import { parseRgb } from "./color.ts";
 import { CONVERSATION_URL, expect, test, setSession } from "./fixtures.ts";
 import { clearPrimary, filledTierProvider, usePrimary } from "./helpers.ts";
 
-test("mobile에서 메시지가 많아도 입력창이 아래 탭 바 바로 위에 남는다", async ({
+test("mobile에서 메시지가 많아도 입력창이 아래 탭 바 바로 위에 남는다 @both", async ({
   page,
   context,
   isolatedMember,
@@ -40,7 +40,7 @@ test("mobile에서 메시지가 많아도 입력창이 아래 탭 바 바로 위
   }
 });
 
-test("내 말과 비서 답을 서로 다른 폭으로 배치하고 입력창을 알약 하나로 보인다", async ({
+test("내 말과 비서 답을 서로 다른 폭으로 배치하고 입력창을 알약 하나로 보인다 @both", async ({
   page,
 }) => {
   await page.goto("/");
@@ -132,7 +132,9 @@ test("내 말과 비서 답을 서로 다른 폭으로 배치하고 입력창을
   );
 });
 
-test("에이전트 답의 표를 그리고 HTML은 실행하지 않는다", async ({ page }) => {
+test("에이전트 답의 표를 그리고 HTML은 실행하지 않는다 @both", async ({
+  page,
+}) => {
   await page.goto("/");
   const composer = page.getByRole("textbox", { name: "메시지" });
   await composer.fill("마크다운 보안 검사");
@@ -151,7 +153,7 @@ test("에이전트 답의 표를 그리고 HTML은 실행하지 않는다", asyn
   ).toBeUndefined();
 });
 
-test("에이전트 답의 제목과 줄바꿈, 출처 절, Mermaid 그림을 읽기 쉽게 그린다", async ({
+test("에이전트 답의 제목과 줄바꿈, 출처 절, Mermaid 그림을 읽기 쉽게 그린다 @both", async ({
   page,
 }) => {
   await page.goto("/");
@@ -184,7 +186,7 @@ test("에이전트 답의 제목과 줄바꿈, 출처 절, Mermaid 그림을 읽
   );
 });
 
-test("에이전트 답의 Mermaid 블록에 든 HTML 라벨과 click 지시와 보안 설정 변경을 실행하지 않는다", async ({
+test("에이전트 답의 Mermaid 블록에 든 HTML 라벨과 click 지시와 보안 설정 변경을 실행하지 않는다 @both", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -227,7 +229,7 @@ test("에이전트 답의 Mermaid 블록에 든 HTML 라벨과 click 지시와 �
   expect(flags).toEqual([undefined, undefined, undefined]);
 });
 
-test("구분 줄 없는 에이전트 답을 표로 그린다", async ({ page }) => {
+test("구분 줄 없는 에이전트 답을 표로 그린다 @both", async ({ page }) => {
   await page.goto("/");
   await page
     .getByRole("textbox", { name: "메시지" })
@@ -260,7 +262,7 @@ test("구분 줄 없는 에이전트 답을 표로 그린다", async ({ page }) 
   ).toBe(true);
 });
 
-test("에이전트 답의 표는 칸 글을 본문 폭 안에서 줄바꿈하고 열이 많을 때만 가로로 민다", async ({
+test("에이전트 답의 표는 칸 글을 본문 폭 안에서 줄바꿈하고 열이 많을 때만 가로로 민다 @both", async ({
   page,
 }, testInfo) => {
   await page.goto("/");
@@ -416,7 +418,7 @@ test("코드 블록의 역할별 색을 밝음과 어두움에서 구분한다",
   );
 });
 
-test("위로 올려 읽는 동안 다음 답이 와도 읽던 자리를 지킨다", async ({
+test("위로 올려 읽는 동안 다음 답이 와도 읽던 자리를 지킨다 @both", async ({
   page,
 }) => {
   await page.goto("/");
@@ -448,7 +450,7 @@ test("위로 올려 읽는 동안 다음 답이 와도 읽던 자리를 지킨�
   expect(await scroll.evaluate((element) => element.scrollTop)).toBe(position);
 });
 
-test("막힌 모델을 고른 대화는 넘기지 않고 실패한다", async ({
+test("막힌 모델을 고른 대화는 넘기지 않고 실패한다 @both", async ({
   page,
   context,
   hermes,

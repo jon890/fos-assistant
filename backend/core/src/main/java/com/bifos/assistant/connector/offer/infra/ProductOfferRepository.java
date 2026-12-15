@@ -16,6 +16,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface ProductOfferRepository extends JpaRepository<ProductOffer, Long> {
 
+    List<ProductOffer> findByConnectorIdAndStatusInAndActionIdIsNull(String connectorId, Collection<OfferStatus> statuses);
+
+
     boolean existsByUserIdAndSealedCheckoutDraftIsNotNull(Long userId);
 
 

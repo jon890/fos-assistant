@@ -237,6 +237,20 @@ public class ConnectorBinding extends CreatedAtEntity {
     }
 
 
+    /** 주문 내역을 확인한 뒤 설치 응답이나 재시작이 예전 권한을 되살리지 못하게 한다. */
+    public void retire(Instant now) {
+        desiredEnabled = false;
+        installAttemptId = null;
+        restartRequired = false;
+        restartRequiredSince = null;
+        clearApplyFailed();
+        clearWaiting();
+        clearCycle();
+        clearApplyDue();
+        pending(now);
+    }
+
+
     public void pending(Instant now) {
         this.status = BindingStatus.PENDING;
         this.updatedAt = now;

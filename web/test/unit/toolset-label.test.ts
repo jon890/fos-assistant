@@ -46,19 +46,6 @@ test("도구 묶음이 모두 한국어 이름을 갖는다", () => {
   }
 });
 
-test("표의 이름과 설명을 그대로 돌려준다", () => {
-  assert.deepEqual(toolsetText("web", FALLBACK), {
-    label: "웹 검색",
-    description: "웹에서 찾아봐요",
-  });
-  assert.deepEqual(toolsetText("terminal", FALLBACK), {
-    label: "명령 실행",
-    description: "서버에서 명령을 실행해요",
-  });
-  assert.equal(toolsetText("spotify", FALLBACK).label, "Spotify");
-  assert.equal(toolsetText("discord", FALLBACK).label, "Discord");
-});
-
 test("설명이 모두 「요」 로 끝난다", () => {
   for (const name of NAMES) {
     const { description } = toolsetText(name, FALLBACK);

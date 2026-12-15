@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
@@ -275,21 +276,17 @@ class McpArtifactWriteToolTest {
         AppUser kid = users.save(AppUser.of("mcp-artifact-kid@example.com", "아이", 1L, UserRole.MEMBER));
         Conversation other = conversations.save(Conversation.startedBy(kid.id(), "", null, Instant.now()));
 
-        assertThat(body(raw(
+        assertThat(McpInvalidParams.is(body(raw(
             dadToken,
             "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\""
-                + own.publicId() + "\",\"path\":\"a.html\",\"content\":null}}}"))
-                    .path("error")
-                    .path("code")
-                    .asInt())
-                        .isEqualTo(-32602);
+                + own.publicId() + "\",\"path\":\"a.html\",\"content\":null}}}")))).isTrue();
         JsonNode both = body(raw(
             dadToken,
             "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\""
                 + own.publicId()
                 + "\",\"path\":\"a.html\",\"content\":\"x\",\"source_url\":\"https://example.com/x.png\"}}}"));
-        assertThat(both.path("error").path("code").asInt()).isEqualTo(-32602);
-        assertThat(both.path("error").path("data").asString()).contains("content", "source_url", "함께");
+        assertThat(McpInvalidParams.is(both)).isTrue();
+        assertThat(McpInvalidParams.text(both)).contains("content", "source_url", "함께");
         JsonNode extra = body(raw(
             dadToken,
             "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\""
@@ -323,11 +320,7 @@ class McpArtifactWriteToolTest {
             ",\"source_url\":null}}}",
             ",\"source_url\":\"\"}}}",
             ",\"source_url\":\"  \"}}}")) {
-            assertThat(body(raw(dadToken, prefix + suffix))
-                .path("error")
-                .path("code")
-                .asInt())
-                    .isEqualTo(-32602);
+            assertThat(McpInvalidParams.is(body(raw(dadToken, prefix + suffix)))).isTrue();
         }
     }
 
@@ -348,11 +341,11 @@ class McpArtifactWriteToolTest {
                 + "\",\"path\":\"image.png\",\"source_url\":\"https://images.example.com/image.png?private=value%\"}}}");
         JsonNode url = body(invalidUrl);
 
-        assertThat(extension.path("error").path("code").asInt()).isEqualTo(-32602);
-        assertThat(extension.path("error").path("data").asString()).isEqualTo("허용하지 않은 확장자입니다.\n다음 방법: 경로, 확장자, 크기를 고쳐 다시 부른다");
-        assertThat(path.path("error").path("data").asString()).isEqualTo("경로 형식이 올바르지 않습니다.\n다음 방법: 경로, 확장자, 크기를 고쳐 다시 부른다");
-        assertThat(large.path("error").path("data").asString()).isEqualTo("파일 크기가 5MB를 초과했습니다.\n다음 방법: 경로, 확장자, 크기를 고쳐 다시 부른다");
-        assertThat(url.path("error").path("data").asString()).isEqualTo("주소 형식이 올바르지 않습니다.\n다음 방법: 경로, 확장자, 크기를 고쳐 다시 부른다");
+        assertThat(McpInvalidParams.is(extension)).isTrue();
+        assertThat(McpInvalidParams.text(extension)).isEqualTo("허용하지 않은 확장자입니다.\n다음 방법: 경로, 확장자, 크기를 고쳐 다시 부른다");
+        assertThat(McpInvalidParams.text(path)).isEqualTo("경로 형식이 올바르지 않습니다.\n다음 방법: 경로, 확장자, 크기를 고쳐 다시 부른다");
+        assertThat(McpInvalidParams.text(large)).isEqualTo("파일 크기가 5MB를 초과했습니다.\n다음 방법: 경로, 확장자, 크기를 고쳐 다시 부른다");
+        assertThat(McpInvalidParams.text(url)).isEqualTo("주소 형식이 올바르지 않습니다.\n다음 방법: 경로, 확장자, 크기를 고쳐 다시 부른다");
         assertThat(path.toString()).doesNotContain("private.html");
         assertThat(url.toString()).doesNotContain("private=value", "image.png");
     }
@@ -361,13 +354,9 @@ class McpArtifactWriteToolTest {
     @Test
     @DisplayName("축약 UUID와 모르는 도구는 JSON RPC 오류다")
     void shortenedUuidAndUnknownToolAreJsonRpcErrors() throws Exception {
-        assertThat(body(raw(
+        assertThat(McpInvalidParams.is(body(raw(
             dadToken,
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\"1-1-1-1-1\",\"path\":\"a.html\",\"content\":\"x\"}}}"))
-                .path("error")
-                .path("code")
-                .asInt())
-                    .isEqualTo(-32602);
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\"1-1-1-1-1\",\"path\":\"a.html\",\"content\":\"x\"}}}")))).isTrue();
         assertThat(body(raw(
             dadToken,
             "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"unknown\",\"arguments\":{}}}"))
@@ -375,13 +364,9 @@ class McpArtifactWriteToolTest {
                 .path("code")
                 .asInt())
                     .isEqualTo(-32601);
-        assertThat(body(raw(
+        assertThat(McpInvalidParams.is(body(raw(
             dadToken,
-            "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\"1\",\"path\":\"a.html\",\"content\":\"x\"}}}"))
-                .path("error")
-                .path("code")
-                .asInt())
-                    .isEqualTo(-32602);
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\"1\",\"path\":\"a.html\",\"content\":\"x\"}}}")))).isTrue();
     }
 
 
@@ -600,8 +585,8 @@ class McpArtifactWriteToolTest {
                 + conversation.publicId()
                 + "\",\"path\":\"report.html\",\"source_url\":\"file:///workspace/report.html\"}}}"));
 
-        assertThat(rejected.path("error").path("code").asInt()).isEqualTo(-32602);
-        assertThat(rejected.path("error").path("data").asString()).contains("content", "본문");
+        assertThat(McpInvalidParams.is(rejected)).isTrue();
+        assertThat(McpInvalidParams.text(rejected)).contains("content", "본문");
         assertThat(rejected.toString()).doesNotContain("workspace", "report.html");
         assertThat(store.resolveInside(conversation.id(), "report.html")).isEmpty();
     }
@@ -617,8 +602,8 @@ class McpArtifactWriteToolTest {
             "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"artifact_write\",\"arguments\":{\"conversation_id\":\""
                 + conversation.publicId() + "\",\"path\":\"a.html\"}}}"));
 
-        assertThat(rejected.path("error").path("code").asInt()).isEqualTo(-32602);
-        assertThat(rejected.path("error").path("data").asString()).contains("content", "source_url", "없다");
+        assertThat(McpInvalidParams.is(rejected)).isTrue();
+        assertThat(McpInvalidParams.text(rejected)).contains("content", "source_url", "없다");
         assertThat(store.resolveInside(conversation.id(), "a.html")).isEmpty();
     }
 
@@ -634,8 +619,8 @@ class McpArtifactWriteToolTest {
                 + conversation.publicId()
                 + "\",\"path\":\"draft.svg\",\"source_url\":\"https://images.example.com/a.svg\"}}}"));
 
-        assertThat(rejected.path("error").path("code").asInt()).isEqualTo(-32602);
-        assertThat(rejected.path("error").path("data").asString()).contains("png", "content");
+        assertThat(McpInvalidParams.is(rejected)).isTrue();
+        assertThat(McpInvalidParams.text(rejected)).contains("png", "content");
         assertThat(rejected.toString()).doesNotContain("images.example.com");
         assertThat(store.resolveInside(conversation.id(), "draft.svg")).isEmpty();
     }

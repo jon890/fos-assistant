@@ -58,4 +58,6 @@ BROWSER_WEB_SERVER=dev pnpm test:browser
 브라우저 테스트를 쓰거나 고칠 때는 [`test/browser/README.md`](test/browser/README.md) 를 읽는다.
 개발 서버와 빌드한 서버의 미리 읽기 차이, 테스트의 독립성과 대기, 반복 실행, 화면 갱신이 멎을 때 확인할 것을 그 파일이 갖는다.
 
+**브라우저 테스트는 기본으로 데스크톱 폭에서만 돈다.** 배치, 터치, 휴대폰 전용 화면, 폭 분기, 안전 경계를 보는 테스트만 제목 끝에 `@both` 를 붙여 휴대폰 폭에서도 돌린다. 기준은 그 파일의 "두 폭에서 돌릴 테스트" 가 갖는다.
+
 브라우저 검사의 포트를 고정하고 싶으면 `BROWSER_WEB_PORT` 와 `BROWSER_CONTROL_PLANE_PORT` 를 준다.

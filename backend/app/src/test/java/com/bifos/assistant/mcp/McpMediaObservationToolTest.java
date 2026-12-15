@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -353,7 +354,7 @@ class McpMediaObservationToolTest {
 
 
     @Test
-    @DisplayName("서명 뒤 유효 JSON의 잘못된 인자는 -32602이고 모델 출처 주입은 거절된다")
+    @DisplayName("서명 뒤 유효 JSON의 잘못된 인자는 인자 오류 도구 결과이고 모델 출처 주입은 거절된다")
     void rejectsStrictArgumentsAndInjectedProvenance() throws Exception {
         var valid = recording(photo.id(), 0, UUID.randomUUID(), SECRET);
         for (String field : List.of("provider", "executionId", "provenance", "evidence")) {
@@ -691,9 +692,8 @@ class McpMediaObservationToolTest {
 
 
     private static void invalidArguments(JsonNode result) {
-        assertThat(result.path("error").path("code").asInt())
-            .as(result.toString())
-            .isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(result))
+            .as(result.toString()).isTrue();
         assertThat(result.toString()).doesNotContain(SECRET);
     }
 

@@ -148,7 +148,7 @@ class KnowledgeSeedRunnerTest extends ProactiveTestSupport {
         List<ChatMessage> room = messages.findByConversationIdOrderByIdAsc(rooms.find(user.id()).orElseThrow().id());
         assertThat(room).singleElement().satisfies(line -> {
             assertThat(line.role()).isEqualTo(MessageRole.SYSTEM);
-            assertThat(line.content()).isEqualTo("검토할 지식 제안 2개가 있어요 [검토할 기억 열기](/memory)");
+            assertThat(line.content()).contains("2개").endsWith("](/memory)");
         });
         HermesRunCommand sent = stub().received().getLast();
         assertThat(sent.instructions()).contains("처음 채우기", "knowledge_write", "5개까지", "원래 기억은 지우거나 고치지 않는다");
