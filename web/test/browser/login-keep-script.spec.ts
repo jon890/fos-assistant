@@ -73,7 +73,7 @@ async function keep(
   )) as Kept;
 }
 
-test("숨은 체크 상자는 보이는 label 로 요약에 들고, 누를 좌표는 label 이며 누르면 켜진다", async ({
+test("숨은 체크 상자는 보이는 label 로 요약에 들고, 누를 좌표는 label 이며 누르면 켜진다 @both", async ({
   page,
 }) => {
   await page.setContent(`<style>.sr{position:absolute;appearance:none;opacity:0;width:0;height:0;margin:0;padding:0;border:0}</style>
@@ -95,7 +95,7 @@ test("숨은 체크 상자는 보이는 label 로 요약에 들고, 누를 좌�
   expect((await keep(page, read, box)).checked).toBe(true);
 });
 
-test("이미 켜진 체크 상자와 켜진 스위치는 좌표 없이 켜짐으로 답한다", async ({
+test("이미 켜진 체크 상자와 켜진 스위치는 좌표 없이 켜짐으로 답한다 @both", async ({
   page,
 }) => {
   await page.setContent(`<label><input type="checkbox" checked> 로그인 유지</label>
@@ -110,7 +110,7 @@ test("이미 켜진 체크 상자와 켜진 스위치는 좌표 없이 켜짐으
   expect(toggle).toMatchObject({ ok: true, checked: true });
 });
 
-test("꺼진 스위치는 누를 좌표를 주고, 서명이 다른 요소에는 답하지 않는다", async ({
+test("꺼진 스위치는 누를 좌표를 주고, 서명이 다른 요소에는 답하지 않는다 @both", async ({
   page,
 }) => {
   await page.setContent(
@@ -128,7 +128,7 @@ test("꺼진 스위치는 누를 좌표를 주고, 서명이 다른 요소에는
   );
 });
 
-test("아이디 저장과 마케팅 동의 체크 상자는 각자 자기 글만 동의 재료로 읽는다", async ({
+test("아이디 저장과 마케팅 동의 체크 상자는 각자 자기 글만 동의 재료로 읽는다 @both", async ({
   page,
 }) => {
   await page.setContent(`<form><input aria-label="아이디"><input type="password" aria-label="비밀번호">
@@ -146,7 +146,7 @@ test("아이디 저장과 마케팅 동의 체크 상자는 각자 자기 글만
   expect(marketing.consent).toBe("마케팅 정보 수신 동의");
 });
 
-test("모달 로그인 창의 유지 체크는 대화 상자 글을 읽지 않고, 유지 질문 단추는 대화 상자 글 전체를 읽는다", async ({
+test("모달 로그인 창의 유지 체크는 대화 상자 글을 읽지 않고, 유지 질문 단추는 대화 상자 글 전체를 읽는다 @both", async ({
   page,
 }) => {
   await page.setContent(`<div role="dialog" aria-modal="true">
@@ -164,7 +164,7 @@ test("모달 로그인 창의 유지 체크는 대화 상자 글을 읽지 않�
   expect(ask.consent).toContain("로그인 상태 유지");
 });
 
-test("유지 질문 단추가 글을 value 에 둔 input 이면 그 value 를 동의 낱말 확인 재료로 읽는다", async ({
+test("유지 질문 단추가 글을 value 에 둔 input 이면 그 value 를 동의 낱말 확인 재료로 읽는다 @both", async ({
   page,
 }) => {
   await page.setContent(
@@ -183,7 +183,9 @@ test("유지 질문 단추가 글을 value 에 둔 input 이면 그 value 를 �
   expect(ask.consent).toBe("약관에 동의하고 로그인 유지");
 });
 
-test("markKeep 은 같은 요소에만 켰다는 표시를 남긴다", async ({ page }) => {
+test("markKeep 은 같은 요소에만 켰다는 표시를 남긴다 @both", async ({
+  page,
+}) => {
   await page.setContent(
     `<label><input type="checkbox" id="k"> 로그인 상태 유지</label>`,
   );

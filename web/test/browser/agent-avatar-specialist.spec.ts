@@ -201,7 +201,7 @@ function activity(
 test.describe("움직임을 켠 브라우저", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  test("맡긴 일 카드의 캐릭터가 맡은 에이전트의 지금 일과 카드 상태를 따라 바뀌고, 끝나면 한 번 움직인 뒤 멈춘다", async ({
+  test("맡긴 일 카드의 캐릭터가 맡은 에이전트의 지금 일과 카드 상태를 따라 바뀌고, 끝나면 한 번 움직인 뒤 멈춘다 @both", async ({
     page,
   }, testInfo) => {
     const { conversationId, executionId } = await createConversation(

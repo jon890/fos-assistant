@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { REQUIRED, SHARDS, judge } from "./ci-required.ts";
 import {
   FULL_LABEL,
+  GRADLE_QUALITY_OUTPUT,
   JOBS,
   JS_QUALITY_OUTPUT,
   PURE_OUTPUT,
@@ -21,6 +22,7 @@ import {
   classify,
   gate,
   jobsFor,
+  needsGradleQuality,
   needsJsQuality,
   withoutSlow,
 } from "./ci-paths.mjs";
@@ -208,6 +210,14 @@ test("모듈 코드는 그 모듈과 그것을 띄우는 job 을 돌린다", () 
     "browser",
   ]);
   assert.deepEqual(running(["web/test/browser/chat.spec.ts"]), ["browser"]);
+  assert.deepEqual(running(["web/test/browser/shard-files.ts"]), [
+    "web",
+    "browser",
+  ]);
+  assert.deepEqual(running(["web/test/browser/web-server.ts"]), [
+    "web",
+    "browser",
+  ]);
   assert.deepEqual(running(["test/e2e/run.ts"]), [
     "backend",
     "browser",
@@ -381,6 +391,28 @@ test("저장소 lint 와 포맷 설정은 web 의 규칙 표본 테스트와 qua
     assert.deepEqual(jobsFor(file), ["web", "quality"], file);
 });
 
+test("화면 소스와 문서, 웹 테스트만 바뀌면 품질 검사에서 Gradle만 뺀다", () => {
+  const files = [
+    "web/src/app/page.tsx",
+    "docs/prd.md",
+    "web/test/unit/a.test.ts",
+  ];
+  assert.equal(needsGradleQuality(files), false);
+  assert.equal(classify(files).quality.run, true);
+  assert.equal(classify(files).web.run, true);
+  assert.equal(needsJsQuality(files), true);
+  for (const other of [
+    "backend/core/src/main/java/A.java",
+    "contracts/control-plane/openapi.yaml",
+    "web/package.json",
+    "test/spotless-jdt.test.ts",
+    ".github/workflows/ci.yml",
+    "new-file",
+  ])
+    assert.equal(needsGradleQuality([...files, other]), true, other);
+  assert.equal(needsGradleQuality([]), true);
+});
+
 test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 기준으로 삭제와 이름 변경을 본다", () => {
   const dir = mkdtempSync(join(tmpdir(), "ci-path-filter-"));
   const script = fileURLToPath(new URL("./ci-paths.mjs", import.meta.url));
@@ -437,6 +469,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       e2e: "false",
       hermes: "false",
       quality: "true",
+      [GRADLE_QUALITY_OUTPUT]: "true",
       [PURE_OUTPUT]: "false",
       [JS_QUALITY_OUTPUT]: "true",
     });
@@ -445,7 +478,9 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       assert.deepEqual(
         selected(),
         Object.fromEntries(
-          [...JOBS, PURE_OUTPUT, JS_QUALITY_OUTPUT].map((job) => [job, "true"]),
+          [...JOBS, PURE_OUTPUT, JS_QUALITY_OUTPUT, GRADLE_QUALITY_OUTPUT].map(
+            (job) => [job, "true"],
+          ),
         ),
       );
     }
@@ -488,6 +523,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       e2e: "false",
       hermes: "false",
       quality: "true",
+      [GRADLE_QUALITY_OUTPUT]: "true",
       [PURE_OUTPUT]: "true",
       [JS_QUALITY_OUTPUT]: "false",
     });
@@ -502,6 +538,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       e2e: "true",
       hermes: "false",
       quality: "true",
+      [GRADLE_QUALITY_OUTPUT]: "true",
       [PURE_OUTPUT]: "true",
       [JS_QUALITY_OUTPUT]: "false",
     });
@@ -535,6 +572,13 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       assert.equal(run("pull_request").status, 0, name);
       return selected();
     };
+    const webOnly = scenario("web-only", () => {
+      mkdirSync(join(dir, "web/src"), { recursive: true });
+      writeFileSync(join(dir, "web/src/page.tsx"), "synthetic\n");
+    });
+    assert.equal(webOnly[GRADLE_QUALITY_OUTPUT], "false");
+    assert.equal(webOnly.quality, "true");
+    assert.equal(webOnly.web, "true");
     const deleted = scenario("delete", () => git("rm", controller));
     assert.equal(deleted.browser, "false");
     assert.equal(deleted.e2e, "false");
@@ -675,6 +719,29 @@ test("무거운 job 은 자기 판정 값으로만 돌고, 이름마다 판정 j
     );
 });
 
+test("MySQL 갈래도 상속한 금융 왕복 테스트에 필요한 Python과 금융 플러그인을 준비한다", () => {
+  const body = workflowJobs().get("backend-tests")!;
+  const steps = body.split(/^ {6}- /m);
+  const modules = [...body.matchAll(/- suite: mysql\n +module: (\S+)/g)];
+  assert.ok(modules.length > 0);
+  for (const command of [
+    "setup-python@",
+    "pip install",
+    "bun install --cwd connectors/tossinvest",
+  ]) {
+    const step =
+      steps.find((part) => part.includes(command)) ?? assert.fail(command);
+    const condition = /^ {8}if: (.+)$/m.exec(step)?.[1] ?? "true";
+    const runs = new Function("matrix", `return ${condition}`);
+    for (const [, module] of modules)
+      assert.equal(
+        runs({ suite: "mysql", module }),
+        true,
+        `${module} ${command}`,
+      );
+  }
+});
+
 test("필수 검사 이름 hermes 는 나눈 두 job 이 모두 있어야 하고 Python 테스트 job 은 커넥터 entry 를 직접 만든다", () => {
   const jobs = workflowJobs();
   assert.equal(jobs.has("hermes-tests"), false);
@@ -714,6 +781,35 @@ test("quality 는 판정 job 이 실패해도 생략되지 않고, 무거운 단
   // 언제나 도는 단계는 판정 확인, checkout, 문서 길이 알림뿐이다.
   assert.equal(always.length, 3, always.join("\n---\n"));
   assert.ok(always.some((step) => step.includes("check-doc-length.mjs")));
+});
+
+test("Gradle을 뺄 때만 Java 준비와 포맷 회귀를 함께 빼고 계약과 웹 품질 검사는 유지한다", () => {
+  const jobs = workflowJobs();
+  assert.match(
+    jobs.get("changes")!,
+    /gradle-quality: \$\{\{ steps\.paths\.outputs\.gradle-quality \}\}/,
+  );
+  const steps = jobs.get("quality")!.split(/^ {6}- /m);
+  for (const command of [
+    "setup-java@",
+    "setup-gradle@",
+    "spotless-jdt.test.ts",
+  ])
+    assert.match(
+      steps.find((step) => step.includes(command)) ?? "",
+      /if: needs\.changes\.outputs\.quality == 'true' && needs\.changes\.outputs\.gradle-quality != 'false'/,
+      command,
+    );
+  const check =
+    steps.find((step) =>
+      step.includes("run: node scripts/checks/quality.ts check"),
+    ) ?? "";
+  assert.match(check, /gradle-quality == 'false' && '--skip-backend' \|\| ''/);
+  for (const step of [
+    check,
+    steps.find((step) => step.includes("pnpm contracts:lint")) ?? "",
+  ])
+    assert.match(step, /if: needs\.changes\.outputs\.quality == 'true'$/m);
 });
 
 test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 항상 돈다", () => {
@@ -852,7 +948,7 @@ test("필수 검사 이름은 job 이름과 required 의 matrix 를 합쳐 브�
       return /check: \[(.+)\]/.exec(body)![1].split(", ");
     return name ? [name] : [];
   });
-  // merge-hold 는 다른 workflow 가 낸다. 브랜치 보호의 필수 검사 목록을 바꾸면 이 목록도 바꾼다.
+  // 브랜치 보호의 필수 검사 목록을 바꾸면 이 목록도 바꾼다.
   for (const name of [
     "backend",
     "web",

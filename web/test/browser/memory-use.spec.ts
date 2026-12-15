@@ -361,7 +361,7 @@ test("기억했어요 줄에서 되돌리면 읽은 기억 목록을 다시 읽�
   await expect(page.getByTestId("activity-memory-use")).toHaveCount(2);
 });
 
-test("제목은 글자 그대로 보인다", async ({ page }) => {
+test("제목은 글자 그대로 보인다 @both", async ({ page }) => {
   const { conversationId, executionId } = await createConversation(
     page,
     "참고 기억 검사 평문",

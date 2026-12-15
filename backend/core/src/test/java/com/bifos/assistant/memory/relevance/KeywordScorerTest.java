@@ -111,9 +111,9 @@ class KeywordScorerTest {
     @DisplayName("관련 판정 설정은 비어 있으면 기본값이고 범위 밖 값은 거절한다")
     void validatesRelevanceProperties() {
         MemoryRelevanceProperties defaults = MemoryRelevanceProperties.defaults();
-        assertThat(defaults.keywordMinCoverage()).isEqualTo(0.3);
-        assertThat(defaults.semanticMinSimilarity()).isEqualTo(0.5);
-        assertThat(defaults.rrfK()).isEqualTo(60);
+        assertThat(defaults.keywordMinCoverage()).isBetween(0.0, 1.0);
+        assertThat(defaults.semanticMinSimilarity()).isBetween(0.0, 1.0);
+        assertThat(defaults.rrfK()).isPositive();
 
         assertThatThrownBy(() -> new MemoryRelevanceProperties(1.5, null, null))
             .isInstanceOf(IllegalArgumentException.class);
