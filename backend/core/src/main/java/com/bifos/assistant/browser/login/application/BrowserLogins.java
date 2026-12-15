@@ -148,7 +148,9 @@ public class BrowserLogins {
         boolean offer = entry.provider == null && entry.progress.submitted().isEmpty() && judged.form() != null;
         state = judging.card(entry, entry.working().tab(), offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(),
             entry.methodMissing) : state, false);
-        return judgedEnd(entry, state);
+        LoginCardState card = judgedEnd(entry, state);
+        // 접힌 카드를 뒤 따라가기가 정할 때도 이 길이다. 제출 요청 안의 판단과 같이 한 번만 다시 넣는다
+        return card.step() == LoginStep.RETURNED ? refillOnce(entry, card) : card;
     }
 
 
@@ -220,22 +222,38 @@ public class BrowserLogins {
 
     /** 받은 값을 넣고 제출한 뒤의 판정으로 단계를 정한다. 실제로 넣고 제출한 아이디와 비밀번호만 저장 후보로 둔다. */
     LoginCardState fillAndApply(LoginEntry entry, Long userId, LoginValues values) {
+        return fillAndApply(entry, userId, values, true);
+    }
+
+
+    /** {@link #fillAndApply(LoginEntry, Long, LoginValues)} 와 같다. {@code hold} 가 거짓이면 넣은 값을 저장 후보로 쥐지 않는다. 저장 값을 다시 넣을 때다. */
+    private LoginCardState fillAndApply(LoginEntry entry, Long userId, LoginValues values, boolean hold) {
+        boolean credentials = values.get("username").isPresent() || values.get("password").isPresent();
+        Set<String> filledBefore = entry.lastFilled;
         // 앞서 보인 판단은 넣을 칸을 찾는 데 쓰고 넣은 뒤에 잊는다
         pressing(entry, false);
+        if (!credentials) {
+            // 그림 답이나 인증번호만 넣는 제출이다. 앞서 넣은 아이디, 비밀번호 칸을 잊으면 제출 뒤 같은 칸이 다시 보여도 다시 넣기를 알아보지 못한다
+            entry.lastFilled = filledBefore;
+        }
         Judged filled = loginFill.fill(entry, values).orElseGet(() -> driver.fill(userId, entry.working(), entry.progress, values));
         entry.shown = null;
         Judged judged = steps.afterFill(entry, filled);
         if (judged.submitted()) {
             // 실제로 칸에 넣고 제출한 값만 저장 후보로 삼는다. 새로 제출했으니 앞선 승인 화면은 잊는다
-            values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
-            values.get("password").ifPresent(entry::usePassword);
+            if (hold) {
+                values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
+                values.get("password").ifPresent(entry::usePassword);
+            }
             entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
             // 인증번호나 답만 넣은 제출은 세지 않는다. 세면 틀린 인증번호 뒤에 서버가 요청 단추를 다시 눌러 앞 번호가 무효가 된다
-            if (values.get("username").isPresent() || values.get("password").isPresent()) {
+            if (credentials) {
                 entry.submits++;
                 // 글 없이 돌아옴을 알아보는 데 쓰고, 새 값이라 앞서 확인 안 됨으로 저장한 표시는 이 값의 것이 아니다
                 entry.lastFilled = Stream.of("username", "password").filter(kind -> values.get(kind).isPresent()).collect(Collectors.toUnmodifiableSet());
-                entry.savedAs = null;
+                if (hold) {
+                    entry.savedAs = null;
+                }
             }
             entry.forgetApproval();
         }
@@ -340,14 +358,17 @@ public class BrowserLogins {
             return card;
         }
         List<String> fields = Stream.of("username", "password").filter(entry.lastFilled::contains).toList();
-        Optional<LoginValues> values = entry.heldValues(fields);
+        Optional<LoginValues> held = entry.heldValues(fields);
+        // 저장 값으로 넣은 진행은 값을 쥐지 않는다. 저장소에서 한 번 더 꺼내고 시도 상한에 센다
+        boolean saved = held.isEmpty() && entry.savedFilled;
+        Optional<LoginValues> values = saved ? cards.savedRefill(entry, fields) : held;
         if (values.isEmpty()) {
             return card;
         }
         entry.refilled = true;
-        log.info("login refilled held values once site={}", entry.site);
+        log.info("login refilled {} values once site={}", saved ? "saved" : "held", entry.site);
         try {
-            return fillAndApply(entry, entry.userId, values.get());
+            return fillAndApply(entry, entry.userId, values.get(), !saved);
         } finally {
             values.get().wipe();
         }

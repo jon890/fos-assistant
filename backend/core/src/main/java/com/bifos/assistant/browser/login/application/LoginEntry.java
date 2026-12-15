@@ -181,6 +181,8 @@ final class LoginEntry {
     Set<String> lastFilled = Set.of();
     /** 제출 뒤 같은 칸이 다시 보여 서버가 쥔 값으로 한 번 다시 넣었는가. 한 진행에 한 번만 한다(되풀이 막기, 스펙 DECISION122) */
     boolean refilled;
+    /** 이 진행에서 저장한 값으로 아이디나 비밀번호를 넣고 제출했는가. 저장 값은 넣은 뒤 지워 쥐지 않으므로, 다시 넣을 때 저장소에서 한 번 더 꺼낸다(스펙 DECISION122) */
+    boolean savedFilled;
     /** 사이트 거부 카드에서 다시 해 보기로 넣을 값이 없어 칸을 다시 보일 때, 칸 위에 그대로 둘 사이트 문구다(스펙 DECISION117). 다음 누르기에 비운다. */
     String retryMessage;
     /** 누르기 동안 로그인 탭의 브라우저 확인 창을 받는 연결을 멈춘다. 받지 않으면 null 이다. */

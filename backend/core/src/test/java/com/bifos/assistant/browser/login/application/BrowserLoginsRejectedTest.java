@@ -20,6 +20,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -74,7 +75,7 @@ class BrowserLoginsRejectedTest {
     private final List<String> filled = new ArrayList<>();
     /** 판단이 고른 칸으로 넣은 값이다(판단을 보인 화면에 넣을 때). 부를 때마다 "칸=값" 묶음 하나다. */
     private final List<Set<String>> judgedFills = new ArrayList<>();
-    private final Instant now = Instant.parse("2026-12-12T00:00:00Z");
+    private Instant now = Instant.parse("2026-12-12T00:00:00Z");
     private BrowserLogins logins;
     private LoginApprovals approvals;
     private LoginTab tab;
@@ -252,6 +253,111 @@ class BrowserLoginsRejectedTest {
         assertThat(judgedFills).as("한 번만 다시 넣는다").containsExactly(Set.of("username=" + USER, "password=" + SECRET));
         assertThat(card.step()).isEqualTo(LoginStep.RETURNED);
         assertThat(savedStatuses).isEmpty();
+    }
+
+
+    /** 아이디와 비밀번호를 넣고 제출한 뒤 비밀번호 칸만 보인 카드(다시 넣기가 돌지 않는 화면)로 둔 진행 기록이다. 다음 판단은 두 칸이 다시 보인다고 답한다. */
+    private LoginEntry passwordOnlyAfterSubmit(UUID key) {
+        submitted(key, screen(5, null, false), PASSWORD_ONLY);
+        assertThat(judgedFills).as("비밀번호 칸만 보인 화면은 다시 넣지 않는다").isEmpty();
+        judge.answer.set(CREDENTIALS);
+        return logins.entry(OWNER, key).orElseThrow();
+    }
+
+
+    @Test
+    @DisplayName("그림 답만 넣고 제출한 뒤 아이디와 비밀번호 칸이 다시 보이면 앞서 넣은 칸을 잊지 않아 RETURNED 로 보고 쥔 값으로 한 번만 다시 넣는다")
+    void captchaOnlySubmitKeepsFilledFieldsForRefill() {
+        LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
+
+        entry.lock.lock();
+        LoginCardState card;
+        try {
+            card = logins.fillAndApply(entry, OWNER, values("captcha", "AB12"));
+        } finally {
+            entry.lock.unlock();
+        }
+
+        assertThat(judgedFills).as("그림 답 제출 뒤 아이디와 비밀번호를 한 번 다시 넣는다")
+            .containsExactly(Set.of(), Set.of("username=" + USER, "password=" + SECRET));
+        assertThat(card.step()).isEqualTo(LoginStep.RETURNED);
+    }
+
+
+    @Test
+    @DisplayName("저장한 값으로 넣은 진행은 쥔 값이 없어 저장소에서 같은 값을 한 번 더 꺼내 넣고 시도로 세며, 꺼낸 값을 저장 후보로 쥐지 않는다")
+    void savedProgressRefillsFromStoreAndCountsAttempt() {
+        LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
+        entry.username = null;
+        entry.password = null;
+        entry.savedFilled = true;
+        when(saved.available()).thenReturn(true);
+        when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
+        when(saved.open(eq(OWNER), anyString(), eq(Set.of("username", "password"))))
+            .thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8))));
+
+        entry.lock.lock();
+        try {
+            logins.fillAndApply(entry, OWNER, values("captcha", "AB12"));
+        } finally {
+            entry.lock.unlock();
+        }
+
+        assertThat(judgedFills).containsExactly(Set.of(), Set.of("username=" + USER, "password=" + SECRET));
+        verify(saved).markAttempt(eq(OWNER), anyString());
+        assertThat(entry.username).as("저장소에서 꺼낸 값은 끝날 때 다시 저장할 후보가 아니다").isNull();
+        assertThat(entry.password).isNull();
+    }
+
+
+    @Test
+    @DisplayName("저장한 값으로 넣은 진행이라도 그 줄의 최근 1시간 시도가 상한(3번)이면 다시 꺼내지 않고 RETURNED 카드를 보인다")
+    void savedRefillStopsAtAttemptLimit() {
+        LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
+        entry.username = null;
+        entry.password = null;
+        entry.savedFilled = true;
+        when(saved.available()).thenReturn(true);
+        when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", BrowserRelogin.MAX_ATTEMPTS, null)));
+
+        entry.lock.lock();
+        LoginCardState card;
+        try {
+            card = logins.fillAndApply(entry, OWNER, values("captcha", "AB12"));
+        } finally {
+            entry.lock.unlock();
+        }
+
+        assertThat(judgedFills).containsExactly(Set.of());
+        assertThat(card.step()).isEqualTo(LoginStep.RETURNED);
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+        verify(saved, never()).markAttempt(anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("판단이 늦어 접힌 카드를 뒤 따라가기가 카드 읽기 길로 정할 때도 넣은 칸이 다시 보이면 쥔 값으로 한 번만 다시 넣는다")
+    void followedViewRefillsOnce() {
+        LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
+        // 판단이 끝난 뒤의 화면이다. 앞서 본 화면과 달라 카드 읽기가 새로 판단한다
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(screen(6, null, false)));
+
+        entry.lock.lock();
+        LoginCardState card;
+        LoginCardState again;
+        try {
+            // 카드 읽기는 화면이 잠시 그대로일 때만 판단한다. 처음 읽기는 판단 중이고, 시간이 지난 다음 읽기가 판단을 받는다
+            assertThat(logins.viewTab(entry, OWNER).step()).isEqualTo(LoginStep.JUDGING);
+            now = now.plusSeconds(10);
+            card = logins.viewTab(entry, OWNER);
+            again = logins.viewTab(entry, OWNER);
+        } finally {
+            entry.lock.unlock();
+        }
+
+        assertThat(judgedFills).as("두 번 읽어도 한 번만 다시 넣는다").containsExactly(Set.of("username=" + USER, "password=" + SECRET));
+        assertThat(card.step()).isEqualTo(LoginStep.RETURNED);
+        assertThat(again.step()).isEqualTo(LoginStep.RETURNED);
     }
 
 

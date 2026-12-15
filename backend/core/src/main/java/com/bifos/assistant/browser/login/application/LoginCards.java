@@ -175,6 +175,34 @@ public class LoginCards {
     }
 
 
+    /**
+     * 저장한 값으로 넣은 진행에서 같은 칸이 다시 보였을 때 한 번 더 넣을 저장 값을 꺼낸다(스펙 DECISION122). 쓸 수 있는 줄의 최근 1시간 시도가 상한(3번)이면
+     * 꺼내지 않고, 꺼낼 때 시도로 센다. 받은 쪽이 넣은 뒤 바로 지운다.
+     */
+    Optional<LoginValues> savedRefill(LoginEntry entry, List<String> fields) {
+        if (!savedLogins.available() || fields.isEmpty()) {
+            return Optional.empty();
+        }
+        boolean usable = savedLogins.target(entry.userId, entry.site).filter(target -> target.hasValues() && target.recentAttempts() < BrowserRelogin.MAX_ATTEMPTS)
+            .isPresent();
+        if (!usable) {
+            return Optional.empty();
+        }
+        Optional<LoginCredentials> opened = savedLogins.open(entry.userId, entry.site, Set.copyOf(fields));
+        if (opened.isEmpty()) {
+            return Optional.empty();
+        }
+        savedLogins.markAttempt(entry.userId, entry.site);
+        try {
+            Map<String, byte[]> values = new HashMap<>();
+            fields.forEach(field -> values.put(field, ("username".equals(field) ? opened.get().username() : opened.get().password()).clone()));
+            return Optional.of(new LoginValues(values));
+        } finally {
+            opened.get().wipe();
+        }
+    }
+
+
     /** 쥔 값 가운데 고른 칸을 넣고 제출한다. 넣은 값은 {@link BrowserLogins#fillAndApply} 가 저장 후보로 옮기고, 넘긴 복사본은 넣은 뒤 지운다. */
     private static LoginCardState fillHeld(BrowserLogins logins, LoginEntry entry, Long userId, boolean username, boolean password) {
         Map<String, byte[]> picked = new HashMap<>();

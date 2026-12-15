@@ -260,6 +260,7 @@ public class SavedLoginFill {
             }
             entry.submits++;
             entry.lastFilled = Set.copyOf(fields);
+            entry.savedFilled |= site.equals(entry.site);
             usernameFilled |= fields.contains("username");
             passwordFilled |= fields.contains("password");
             if (fields.contains("password")) {
