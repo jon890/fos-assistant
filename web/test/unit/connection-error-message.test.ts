@@ -17,7 +17,11 @@ test("표에 있는 연결 오류 코드는 기본 문구와 다른 서로 다�
   const texts = codes.map((code) => connectionErrorMessage(code));
   for (const [index, text] of texts.entries()) {
     assert.notEqual(text, FALLBACK, `${codes[index]} 가 표에 없다`);
-    assert.match(text, /요\.$/, `${codes[index]} 문구가 해요체로 끝나지 않는다`);
+    assert.match(
+      text,
+      /요\.$/,
+      `${codes[index]} 문구가 해요체로 끝나지 않는다`,
+    );
   }
   assert.equal(new Set(texts).size, texts.length);
   assert.match(connectionErrorMessage("SECRET_STORE_UNAVAILABLE"), /관리자/);
