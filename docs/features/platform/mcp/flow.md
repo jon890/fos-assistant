@@ -191,7 +191,7 @@ fos-ctx 는 Hermes 의 `image_generate` 가 만든 그림을 `POST /internal/her
 비서가 웹 검색과 페이지 읽기로 찾은 주소는 `POST /internal/hermes/found-links` 로 알린다([ADR-20261121 / found-link-image-source](../../../adr/ADR-20261121-found-link-image-source.md)). 인증은 같은 profile 토큰이고 본문은 같은 README 의 "찾은 주소를 알린다" 가 갖는다.
 도구마다 걸린 시간과 실패한 도구의 오류는 `POST /internal/hermes/run-trace` 로 보낸다([실행 추적 설계](../../agent/run-trace/design.md)). 인증은 같은 profile 토큰이고 본문은 같은 README 의 "도구 기록을 보낸다" 가 갖는다.
 `EventToolGuard` 는 위 요청자 판정과 같은 자료(자식 등록, 루트 session 에서 도는 실행)로 트리를 풀되, 풀지 못한 session 을 늘 거절하지 않는다. 점검 대화의 session 이거나 그 profile 에서 사건 살펴보기가 도는 동안만 막는다. 보통 대화와 Hermes 의 다른 플랫폼 대화를 깨지 않으려는 것이다. 순서는 [사건 감지 설계](../../proactive/proactive/design.md) 의 "사건 실행의 도구 판정" 이 갖는다.
-판정 중 예외는 200 의 `block` 이고 서명이 틀리면 `403 TOOL_GUARD_REJECTED` 다. 이 경로는 404 를 내지 않는다. fos-ctx 가 404 를 이 경로가 없는 옛 Control Plane 으로 읽고 통과시키기 때문이다.
+판정 중 예외는 200 의 `block` 이고 서명이 틀리면 `403 TOOL_GUARD_REJECTED` 다. fos-ctx 는 404 도 다른 실패처럼 막는다.
 
 ### Control Plane MCP
 
