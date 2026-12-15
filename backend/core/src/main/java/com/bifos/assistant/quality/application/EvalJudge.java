@@ -525,7 +525,7 @@ final class EvalJudge {
 
 
     /**
-     * 그 도구의 실패한 호출 뒤에 실패하지 않은 같은 도구 호출이 있는가. 도구 사건은 실행 트리에 적힌 순서다.
+     * 그 도구의 실패한 호출 뒤에 실패하지 않은 같은 도구 호출이 있는가. 도구 사건은 루트와 위임 자식을 섞어 사건 번호 순으로 받는다.
      * 이름은 Hermes 쪽 이름이라 Control Plane 도구 앞머리를 떼고 맞춘다.
      */
     static boolean retried(String tool, List<ToolObservation> tools) {
