@@ -22,8 +22,7 @@ import org.springframework.stereotype.Component;
  * {@link SpecialistAgentCreator#create} 를 불러, 연결 준비와 {@code single_binding} 을 승인하는 때에 다시 보고 실패하면 만든 것을 거둔다.
  *
  * <p>만들기와 붙이기는 설치 호출을 보내고 자기 트랜잭션을 열어 승인 트랜잭션 밖에서 돈다. 알림 줄은 화면의 사용 시점 안내와 같은 나눔이다
- * (스펙 service-concepts DECISION26). 배포 전에 뜬 옛 카드(인자에 {@code agent_name} 이 없다)는 지금 에이전트에 붙이던 카드라
- * 승인해도 붙이지 않는다. 연결은 전문 에이전트에만 붙이기 때문이다.
+ * (스펙 service-concepts DECISION26). 인자에 {@code connector_id} 나 {@code agent_name} 이 없으면 붙이지 않는다.
  */
 @Component
 @RequiredArgsConstructor

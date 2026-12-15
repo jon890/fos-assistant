@@ -33,6 +33,7 @@ import com.bifos.assistant.skill.usage.domain.ExecutionSkillUse;
 import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
 import com.bifos.assistant.skill.usage.infra.ExecutionSkillUseRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.ThreadSqlCounter;
 import com.bifos.assistant.usage.tree.application.ExecutionTreeService;
 import com.bifos.assistant.usage.tree.application.RootExecutionQuery;
 import com.bifos.assistant.usage.summary.application.UsageSummaryService;
@@ -44,12 +45,9 @@ import com.bifos.assistant.admin.usage.presentation.UsageBreakdownAdminControlle
 import com.bifos.assistant.admin.usage.presentation.UsageBreakdownAdminDtos;
 import com.bifos.assistant.usage.summary.presentation.UsageController;
 import com.bifos.assistant.usage.summary.presentation.UsageDtos;
-import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -89,9 +87,6 @@ class UsageControllerTest {
 
     @Autowired
     SkillUsageQuery skillUsage;
-
-    @Autowired
-    EntityManagerFactory entityManagers;
 
     @Autowired
     ExecutionSkillUseRepository skillUses;
@@ -529,13 +524,12 @@ class UsageControllerTest {
         for (int i = 0; i < howMany; i++) {
             execution(null, null);
         }
-        Statistics statistics = entityManagers.unwrap(SessionFactory.class).getStatistics();
-        statistics.clear();
-
+        ThreadSqlCounter.start();
         List<UsageDtos.ExecutionView> page = controller.myExecutions(200);
+        long queries = ThreadSqlCounter.stop();
 
         assertThat(page).hasSize(howMany);
-        return statistics.getQueryExecutionCount();
+        return queries;
     }
 
 

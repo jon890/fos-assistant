@@ -17,7 +17,7 @@ import tools.jackson.databind.JsonNode;
  * {@code tool_call_id} 를 이 순서로 {@code \n} 하나로 이은 UTF-8 이다. v2 는 셸 계열 호출이 인자를 함께 보내는 버전이다. 첫 줄이
  * {@code v2-tool-guard} 이고 뒤에 {@code args} 글의 SHA-256, 전체 바이트 수, 전체 SHA-256 을 더한다(뒤의 둘은 자르지 않았으면 빈 글).
  * 받은 글을 다시 직렬화하지 않고 해시한다. 판정은 session 과 도구 이름으로만 하고 인자는 작업 기록의 원문으로만 쓴다(설계
- * open-agent-tools 「셸 명령 원문의 전달」). v1 은 옛 fos-ctx 가 배포된 동안 받는다(rule-66).
+ * open-agent-tools 「셸 명령 원문의 전달」). 셸 밖 도구는 v1 을 쓴다. 셸 계열 도구의 v1 질의는 판정이 막는다.
  *
  * <p>어떤 이유로 거절하든 밖에는 {@link ErrorCode#TOOL_GUARD_REJECTED} 하나만 보인다. 이유는 서버 로그에만 남기고 토큰 해시와 서명
  * 값과 본문은 로그에 적지 않는다.
