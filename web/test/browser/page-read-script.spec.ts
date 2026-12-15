@@ -55,6 +55,7 @@ type Row = {
   label: string;
   human_only?: boolean;
   reason?: string;
+  delegatable?: boolean;
 };
 
 function read() {
@@ -108,7 +109,7 @@ test("숫자 한 글자 단추와 빈 단추가 한 덩어리에 10개 이상 �
   expect(rest.every((row) => row.human_only === undefined)).toBe(true);
 });
 
-test("요소가 상한을 넘으면 이름에 구매가 든 링크도 일반 요소처럼 빠지고, 명령은 앞쪽 요소를 그대로 누른다", async ({
+test("요소가 상한을 넘어도 뒤쪽의 구매 준비 링크는 사람 몫이 아닌 위임 가능 요소로 남고, 일반 요소는 빠지며 명령은 앞쪽 요소를 그대로 누른다", async ({
   page,
 }) => {
   const menu = Array.from(
@@ -134,17 +135,22 @@ test("요소가 상한을 넘으면 이름에 구매가 든 링크도 일반 요
   };
 
   expect(value.elements_truncated).toBe(true);
-  expect(value.elements).toHaveLength(150);
+  expect(value.elements).toHaveLength(151);
   expect(value.elements[149]).toMatchObject({ ref: "e150", label: "메뉴 150" });
-  expect(
-    value.elements.find((row) => row.label === "구매하기"),
-  ).toBeUndefined();
+  // 구매를 맡긴 탭이 누를 수 있게 결제 단추 몫의 자리에 남긴다. 사람 몫은 아니다(사용자 결정 2026-12-15)
+  expect(value.elements[150]).toMatchObject({
+    ref: "e202",
+    kind: "link",
+    label: "구매하기",
+    delegatable: true,
+  });
+  expect(value.elements[150].human_only).toBeUndefined();
   expect(
     value.elements.find((row) => row.label === "장바구니"),
   ).toBeUndefined();
   expect(
     await page.evaluate(command("e202", "click", "link", "구매하기")),
-  ).toMatchObject({ ok: false });
+  ).toMatchObject({ ok: true });
   expect(
     await page.evaluate(command("e201", "click", "button", "장바구니")),
   ).toMatchObject({ ok: false });
@@ -155,7 +161,7 @@ test("요소가 상한을 넘으면 이름에 구매가 든 링크도 일반 요
     await page.evaluate(
       () => (window as unknown as { clicked: string[] }).clicked,
     ),
-  ).toEqual(["메뉴 3"]);
+  ).toEqual(["구매하기", "메뉴 3"]);
 });
 
 test("상한 뒤에 등록 단추가 많아도 결제 화면의 확정 단추 몫은 남고, 이름에 구매가 든 링크와 링크가 아닌 요소는 보지 않는다", async ({
@@ -633,6 +639,38 @@ test("읽으려고 누를 수 있는 요소에는 넓힌 누르기 종류가 붙
     "탭 하나": "tab_like",
     "선택지 하나": "tab_like",
   });
+});
+
+test("금융 사이트와 결제 화면에서는 읽기만 하는 범위가 누를 수 있는 넓힌 누르기 종류를 붙이지 않는다", async ({
+  page,
+}) => {
+  const kindsOf = async () =>
+    (
+      (await page.evaluate(read())) as {
+        elements: (Row & { click_kind?: string })[];
+      }
+    ).elements
+      .filter((row) => row.click_kind)
+      .map((row) => row.label);
+  const buttons = `<button type="button">다음 달</button><button type="button">매수</button><button type="button">포인트 충전</button>`;
+  // 일반 사이트에서는 이름과 상관없이 정할 수 없는 단추다. 읽기만 하는 범위는 서버의 쓰기 이름 목록이 다시 본다
+  await page.setContent(buttons);
+  expect(await kindsOf()).toEqual(["다음 달", "매수", "포인트 충전"]);
+  // 결제 화면이면 붙이지 않는다
+  await page.setContent(
+    `<h2>결제 수단</h2><label><input type="radio" checked>카드</label>${buttons}`,
+  );
+  expect(await kindsOf()).toEqual([]);
+  // 금융 사이트 목록의 호스트에서도 붙이지 않는다
+  const url = "https://trade.tossinvest.com/";
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: "<!doctype html>" + buttons,
+    }),
+  );
+  await page.goto(url);
+  expect(await kindsOf()).toEqual([]);
 });
 
 test("넓힌 누르기 명령은 넓힌 누르기 종류가 그대로인 요소만 누르고, 넓히지 않은 명령은 지금처럼 거절한다", async ({

@@ -103,8 +103,8 @@ final class PageReadScript {
                 continue;
             }
             if (elements.size() >= MAX_ELEMENTS) {
-                // 상품 아래쪽의 구매 단추도 읽기 식에서 결제 단추와 같은 몫으로 남긴다.
-                boolean purchase = row.path("effect").asString("").startsWith("purchase-");
+                // 상품 아래쪽의 구매 준비 단추(위임 가능하고 사람 몫이 아닌 단추)도 읽기 식에서 결제 단추와 같은 몫으로 남긴다.
+                boolean purchase = row.path("delegatable").asBoolean(false) && !row.path("human_only").asBoolean(false);
                 boolean payment = purchase || "payment".equals(row.path("reason").asString(""));
                 if (!purchase && !row.path("human_only").asBoolean(false)) {
                     continue;

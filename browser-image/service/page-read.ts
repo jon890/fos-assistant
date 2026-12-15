@@ -40,6 +40,8 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   const SECRET_AUTOCOMPLETE =
     /current-password|new-password|one-time-code|cc-/i;
   // 이름으로 보는 비밀 칸이다. type 이 text, tel 인 인증번호·카드 칸도 잡는다
+  // 요소 수 상한 뒤에 구매 준비 단추의 자리를 남길 때만 보는 이름이다. 사람 몫은 정하지 않는다(사용자 결정 2026-12-15)
+  const PURCHASE_HINT = /구매|주문|buy|purchase|checkout/i;
   const SECRET_LABEL =
     /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
   const visible = (el) => {
@@ -222,6 +224,8 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   // 꺼진 요소, 제출 단추)와 free_click 요소에는 붙이지 않는다. 서버가 읽기만 하는 범위에서 넓힌 누르기로 받을지 정한다
   const clickKindOf = (el, kind, row) => {
     if (row.free_click || (kind !== "button" && kind !== "link")) return "";
+    // 금융 사이트와 결제 화면에서는 읽으려고 누르는 요소를 두지 않는다. 읽기만 하는 범위가 돈이 나가는 단추를 누르지 않게 하는 구조 경계다
+    if (paymentScreen || financialHost(location.hostname)) return "";
     if (
       row.human_only ||
       row.disabled ||
@@ -526,8 +530,15 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
           : null);
     if (past) {
       more = true;
-      if (!reason) continue;
-      const financial = reason === "payment" || reason === "financial_submit";
+      // 구매를 맡긴 탭이 긴 목록 뒤의 구매하기, 바로구매를 누를 수 있게 결제 단추 몫에서 자리를 나눠 쓴다
+      const purchase =
+        !reason &&
+        !paymentScreen &&
+        (kind === "button" || kind === "link") &&
+        PURCHASE_HINT.test(label);
+      if (!reason && !purchase) continue;
+      const financial =
+        purchase || reason === "payment" || reason === "financial_submit";
       if (
         financial
           ? payments >= MAX_PAYMENT_EXTRA &&
