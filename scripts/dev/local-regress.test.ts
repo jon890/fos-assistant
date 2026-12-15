@@ -55,6 +55,7 @@ import {
 import {
   envText,
   linkSharedCodexAuth,
+  ensureMcpReady,
   fosMcpState,
   removeStaleGatewaySocket,
   slotCapacity,
@@ -798,4 +799,84 @@ test("죽은 소유자가 남긴 잠금을 여러 프로세스가 함께 회수�
       );
     }
   }
+});
+
+test("up 끝의 MCP 확인은 쉬는 profile 이 있으면 Hermes 를 한 번만 다시 띄우고, 그래도 안 붙거나 기록이 없으면 멈춘다", async () => {
+  const { appendFileSync } = await import("node:fs");
+  const parked =
+    "WARNING tools.mcp_tool: MCP server 'fos-assistant' failed initial connection after 3 attempts, parking until a reconnect is requested\n";
+  const registered =
+    "INFO tools.mcp_tool: MCP server 'fos-assistant' (HTTP): registered 54 tool(s)\n";
+  const profile = () => {
+    const dir = join(
+      mkdtempSync(join(tmpdir(), "hermes-home-")),
+      "profiles",
+      "ua-1",
+      "logs",
+    );
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, "agent.log");
+    writeFileSync(file, "이전 기록\n");
+    return file;
+  };
+  const offsetsOf = (file: string) =>
+    new Map([[file, readFileSync(file).length]]);
+  const fast = { sleep: async () => {} };
+
+  // 쉬다가 다시 띄운 뒤 붙으면 통과하고 재시작은 한 번이다
+  let file = profile();
+  let offsets = offsetsOf(file);
+  appendFileSync(file, parked);
+  let restarts = 0;
+  await ensureMcpReady(offsets, true, {
+    ...fast,
+    currentOffsets: () => offsetsOf(file),
+    restart: () => {
+      restarts++;
+      appendFileSync(file, registered);
+    },
+  });
+  assert.equal(restarts, 1);
+
+  // 다시 띄워도 또 쉬면 profile 이름을 알리며 멈추고 두 번째 재시작은 하지 않는다
+  file = profile();
+  offsets = offsetsOf(file);
+  appendFileSync(file, parked);
+  restarts = 0;
+  await assert.rejects(
+    ensureMcpReady(offsets, true, {
+      ...fast,
+      currentOffsets: () => offsetsOf(file),
+      restart: () => {
+        restarts++;
+        appendFileSync(file, parked);
+      },
+    }),
+    /다시 띄워도 ua-1 의 Control Plane MCP 가 붙지 않았다/,
+  );
+  assert.equal(restarts, 1);
+
+  // Hermes 를 새로 띄웠는데 상한 안에 기록이 없으면 멈춘다
+  file = profile();
+  let clock = 0;
+  await assert.rejects(
+    ensureMcpReady(offsetsOf(file), true, {
+      currentOffsets: () => offsetsOf(file),
+      restart: () => assert.fail("기록이 없을 때는 다시 띄우지 않는다"),
+      now: () => clock,
+      sleep: async () => {
+        clock += 60_000;
+      },
+      limitMs: 5 * 60_000,
+    }),
+    /ua-1 의 Control Plane MCP 연결 기록이 5분 안에 보이지 않았다/,
+  );
+
+  // Control Plane 만 다시 만든 up 은 쉬는 기록이 없으면 붙은 것으로 보고 바로 끝난다
+  file = profile();
+  await ensureMcpReady(offsetsOf(file), false, {
+    ...fast,
+    currentOffsets: () => offsetsOf(file),
+    restart: () => assert.fail("쉬는 기록이 없으면 다시 띄우지 않는다"),
+  });
 });

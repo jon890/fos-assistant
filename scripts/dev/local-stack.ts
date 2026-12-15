@@ -902,7 +902,7 @@ export function fosMcpState(log: string): "connected" | "down" | "unknown" {
   return state;
 }
 
-/** up 끝에 Control Plane MCP 가 붙기를 기다리는 상한이다. Hermes 를 한 번 다시 띄우면 그때부터 다시 잰다. */
+/** up 끝에 Control Plane MCP 가 붙기를 기다리는 단계마다의 상한이다. Hermes 를 한 번 다시 띄우면 그때부터 다시 재므로 최대 약 10분이다. */
 const MCP_READY_MS = 5 * 60_000;
 
 function restartHermes(): void {
@@ -922,14 +922,25 @@ function restartHermes(): void {
  * 그래서 쉬는 profile 이 보이면 Control Plane 이 뜬 지금 Hermes 를 한 번 다시 띄우고 다시 본다. 그래도 안 붙거나 상한을 넘으면 멈춘다.
  * Hermes 를 다시 띄우지 않은 up(Control Plane 만 다시 만듦)은 연결이 끊기지 않았으면 기록이 없을 수 있어 unknown 을 붙은 것으로 본다.
  */
-async function ensureMcpReady(
+export async function ensureMcpReady(
   offsets: Map<string, number>,
   hermesStarted: boolean,
+  deps: {
+    restart: () => void;
+    currentOffsets: () => Map<string, number>;
+    sleep?: (ms: number) => Promise<void>;
+    now?: () => number;
+    limitMs?: number;
+  } = { restart: restartHermes, currentOffsets: agentLogOffsets },
 ): Promise<void> {
   if (offsets.size === 0) return;
+  const now = deps.now ?? Date.now;
+  const sleep =
+    deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const limitMs = deps.limitMs ?? MCP_READY_MS;
   let since = new Map(offsets);
   let restarted = false;
-  let deadline = Date.now() + MCP_READY_MS;
+  let deadline = now() + limitMs;
   const profileOf = (file: string) => file.split("/").at(-3) ?? file;
   for (;;) {
     const states = [...since].map(([file, offset]) => {
@@ -958,17 +969,17 @@ async function ensureMcpReady(
       log(
         `${names} 의 Control Plane MCP 가 쉬는 상태다(Control Plane 이 뜨기 전에 연결을 시도했다). Hermes 를 한 번 다시 띄운다`,
       );
-      since = agentLogOffsets();
-      restartHermes();
+      since = deps.currentOffsets();
+      deps.restart();
       restarted = true;
-      deadline = Date.now() + MCP_READY_MS;
+      deadline = now() + limitMs;
       continue;
     }
-    if (Date.now() > deadline)
+    if (now() > deadline)
       throw new StackError(
-        `${unknown.map(profileOf).join(", ")} 의 Control Plane MCP 연결 기록이 ${MCP_READY_MS / 60_000}분 안에 보이지 않았다. logs hermes 와 그 profile 의 logs/agent.log 를 본다`,
+        `${unknown.map(profileOf).join(", ")} 의 Control Plane MCP 연결 기록이 ${limitMs / 60_000}분 안에 보이지 않았다. logs hermes 와 그 profile 의 logs/agent.log 를 본다`,
       );
-    await new Promise((done) => setTimeout(done, 5_000));
+    await sleep(5_000);
   }
 }
 
