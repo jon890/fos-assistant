@@ -55,10 +55,7 @@ export const RULES = [
   [/^(LICENSE|\.gitignore)$/, NONE],
   [/^(backend|web|hermes)\/docs\//, NONE],
   // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 unit 에 있다.
-  [
-    /^\.github\/workflows\/(claude-code-review|claude-architecture-audit|pr-size)\.yml$/,
-    NONE,
-  ],
+  [/^\.github\/workflows\/(claude-architecture-audit|pr-size)\.yml$/, NONE],
   [/^\.github\/workflows\/[^/]+\.txt$/, NONE],
   // main 에서만 도는 이미지 게시와 그 묶음 조립이다. CI job 이 읽지 않고, 모양과 조립 함수는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
@@ -70,8 +67,6 @@ export const RULES = [
   [/^browser-image\/tests\/fixtures\//, ["backend"]],
   [/^browser-image\/service\/synthetic-stores\.json$/, ["backend"]],
   [/^browser-image\//, NONE],
-  // 사람이 CI 시간을 잴 때 돌리는 측정 도구다. CI job 이 부르지 않는다.
-  [/^scripts\/ci\/ci-timing\.ts$/, NONE],
 
   // 계약은 backend 의 경로 대조 테스트와 web 의 타입 생성, quality 의 계약 lint 가 읽는다.
   [/^contracts\//, ["backend", "web", "quality"]],

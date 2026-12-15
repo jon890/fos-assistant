@@ -282,9 +282,9 @@ caller.originExecution().conversationId()만 쓰며 모델 본문을 서명된 �
 | 조건 | REST | MCP |
 | --- | --- | --- |
 | JSON 파싱 실패 | controller 한정 고정 400 VALIDATION_FAILED | HTTP 200, JSON-RPC -32700, id=null, 고정 Parse error |
-| 유효 JSON의 인자·중첩 본문·크기 위반 | 400 VALIDATION_FAILED | JSON-RPC -32602, 고정 문구 |
+| 유효 JSON의 인자, 중첩 본문, 크기 위반 | 400 VALIDATION_FAILED | [인자 오류](../../platform/mcp/flow.md#인자-오류) 도구 결과(`isError` 참, `code` 는 `invalid_params`), 고정 문구 |
 | 없는 대화·남의 대화·다른 대화 첨부/cursor | 404 CONVERSATION_NOT_FOUND | isError와 같은 공개 오류 코드 |
-| 없는 cursor·미전송 cursor | 400 VALIDATION_FAILED | -32602 |
+| 없는 cursor, 미전송 cursor | 400 VALIDATION_FAILED | 인자 오류 도구 결과 |
 | 삭제·만료·미전송 첨부에 쓰기 | 기존 서비스의 410 ATTACHMENT_GONE | isError와 같은 코드 |
 | revision·UUID 내용 충돌·USER 이후 MODEL | 409 MEDIA_OBSERVATION_CONFLICT, message는 revision=N | isError와 코드, currentRevision, `next` 만 포함 |
 | 암호화 불가 | 503 MEDIA_ENCRYPTION_UNAVAILABLE | isError와 같은 코드 |
@@ -757,7 +757,7 @@ skill_manage 로 스킬을 만들거나 고치지 않는다. 스킬 안내에 sk
 | --- | --- |
 | MCP 토큰 인증 | HTTP 401 |
 | origin 실행으로 요청자를 정하지 못한다 | `isError` 참, 호출 맥락 오류 |
-| 도구 인자, 확장자, 본문 크기, 경로 형식, URL 문법 | JSON-RPC `-32602` |
+| 도구 인자, 확장자, 본문 크기, 경로 형식, URL 문법 | `isError` 참, [인자 오류](../../platform/mcp/flow.md#인자-오류)(`code` 는 `invalid_params`, `reason` 은 `bad_path` 같은 종류) |
 | 없는 대화, 지운 대화, 남의 대화 | `isError` 참 |
 | `source_url` 의 HTTPS, 사용자 정보, 조각, 포트, 호스트 형식, 허용 호스트, 제어 문자 검사 | `VALIDATION_FAILED`, `isError` 참. DNS 조회 전에 거절하고 원본 `source_url` 사용을 안내한다 |
 | `source_url` 의 DNS 검사 | `INTERNAL_ERROR`, `isError` 참. 다운로드로 넘어가지 않는다 |

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
@@ -164,9 +165,9 @@ class McpTaskToolsTest {
         ObjectNode model = json.createObjectNode().put("task", "아침 날씨").put("model_tier", "PRO");
         ObjectNode state = json.createObjectNode().put("task", "아침 날씨").put("state", "deleted");
 
-        assertThat(call("task_create", both).has("error")).isTrue();
-        assertThat(call("task_update", model).has("error")).isTrue();
-        assertThat(call("task_set_state", state).has("error")).isTrue();
+        assertThat(McpInvalidParams.is(call("task_create", both))).isTrue();
+        assertThat(McpInvalidParams.is(call("task_update", model))).isTrue();
+        assertThat(McpInvalidParams.is(call("task_set_state", state))).isTrue();
 
         JsonNode invalid = call("task_create", create("틀린 시각", "0 25 * * *"));
         assertThat(isError(invalid)).isTrue();

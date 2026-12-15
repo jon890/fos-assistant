@@ -5,7 +5,7 @@
 - `dev/`: 사람과 에이전트가 직접 돌리는 입구다. push 전 로컬 검사와 배포 뒤 평가 묶음 돌리기(`run-eval.ts`)를 맡는다. 머지 뒤 작업 정리는 orch 가 맡는다(AGENTS.md 의 「작업 단위」).
 - `checks/`: 개별 검사와 품질 검사 보조 도구를 둔다. CI 와 사람이 직접 부르거나 `dev/check-local.ts` 가 묶어서 부른다.
 - `ci/`: CI job 만 부른다. 브라우저 검사의 shard 와 재시도, PR 에서만 도는 검사처럼 CI 환경을 전제로 한다.
-- `pr/`: PR 의 규모와 위험 라벨, Claude 리뷰 workflow 가 부른다.
+- `pr/`: PR 의 규모와 위험 라벨, 머지 보류를 다룬다. `pr-size.yml`, `merge-hold.yml` workflow 와 PR 작성자가 부른다.
 - `docs/`: 문서 배치 도구다. `move-features.ts` 가 옛 자리의 기능 문서를 영역 폴더로 옮기고 기능 목록을 다시 만든다. 대응표는 `feature-areas.json` 이다.
 
 `dev/local-stack.ts` 의 로컬 실제 검증 스택과 그 위의 시나리오 회귀(`dev/local-regress.ts`)는 [`dev/local-stack/README.md`](dev/local-stack/README.md) 가 갖는다.

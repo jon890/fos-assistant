@@ -48,7 +48,7 @@ test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", (
     "backend/AGENTS.md",
     "web/docs/code-architecture.md",
     "web/AGENTS.md",
-    ".github/workflows/code-review-prompt.txt",
+    ".github/workflows/architecture-audit-prompt.txt",
     ".github/workflows/pr-size.yml",
     "scripts/pr/pr-size.mjs",
     "scripts/dev/check-local.ts",

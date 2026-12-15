@@ -20,7 +20,6 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -32,7 +31,6 @@ import tools.jackson.databind.JsonNode;
  */
 @Component
 @RequiredArgsConstructor
-@Slf4j
 public class McpArtifactCalls {
     static final Pattern UUID_TEXT = Pattern.compile(
         "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
@@ -46,16 +44,16 @@ public class McpArtifactCalls {
     Map<String, Object> writeArtifact(McpCaller caller, JsonNode id, JsonNode arguments) {
         ArgumentProblem problem = argumentProblem(arguments);
         if (problem != null) {
-            return reject(caller, id, problem);
+            return reject(id, problem);
         }
         ConversationChoice conversation = conversationChoice(caller, arguments);
         if (conversation instanceof ConversationChoice.Rejected rejected) {
-            return reject(caller, id, rejected.problem());
+            return reject(id, rejected.problem());
         }
         UUID parsed = ((ConversationChoice.Resolved)conversation).id();
         ArgumentProblem source = sourceProblem(arguments);
         if (source != null) {
-            return reject(caller, id, source);
+            return reject(id, source);
         }
         ArtifactWriteArguments value = ArtifactWriteArguments.from(arguments);
         try {
@@ -66,7 +64,7 @@ public class McpArtifactCalls {
                     new ArtifactWriteRequest(
                         parsed, value.path(), value.content(), value.sourceUrl(), value.title(), value.description())));
         } catch (ApiException ex) {
-            return reject(caller, id, validationProblem(ex));
+            return reject(id, validationProblem(ex));
         }
     }
 
@@ -249,10 +247,9 @@ public class McpArtifactCalls {
     }
 
 
-    /** 이유 종류만 남긴다. 인자 값과 본문은 로그에 넣지 않는다. */
-    private Map<String, Object> reject(McpCaller caller, JsonNode id, ArgumentProblem problem) {
-        log.info("artifact write arguments rejected executionId={} kind={}", caller.executionId(), problem.kind());
-        return invalidParams(id, problem.text());
+    /** 이유 종류를 거절 사유로 넘긴다. 실행 번호와 함께 남기는 로그는 {@link McpCallLog} 가 한 곳에서 찍는다. */
+    private static Map<String, Object> reject(JsonNode id, ArgumentProblem problem) {
+        return invalidParams(id, problem.text(), problem.kind());
     }
 
 
