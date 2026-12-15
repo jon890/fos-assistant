@@ -388,7 +388,7 @@ class McpMemoryRememberToolTest {
         Memory saved = onlyMemory();
         assertThat(saved.summary()).isEqualTo("다른 사람 홍길동");
         assertThat(assembler.assemble(currentDad(), dadRun.agentId()).instructions())
-            .contains("- [" + saved.id() + "] 다른 사람: 다른 사람 홍길동");
+            .contains("- [" + saved.id() + "] (core) 다른 사람: 다른 사람 홍길동");
     }
 
 
@@ -621,7 +621,7 @@ class McpMemoryRememberToolTest {
             .extracting(MemoryCapture::externalRead)
             .containsExactly(false);
         assertThat(assembler.assemble(currentDad(), dadRun.agentId()).instructions())
-            .contains("- [" + saved.id() + "] 자전거 이름: 자전거 이름 파랑돌");
+            .contains("- [" + saved.id() + "] (core) 자전거 이름: 자전거 이름 파랑돌");
     }
 
 
