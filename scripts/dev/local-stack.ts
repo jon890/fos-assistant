@@ -1,0 +1,774 @@
+#!/usr/bin/env node
+// 로컬 실제 검증 스택을 띄우고 내리는 얇은 명령이다. 구성은 scripts/dev/local-stack/compose.yml 이 갖고,
+// 이 파일은 compose 앞뒤의 준비(비밀값, 원본, 묶음, jar)와 사용자 파일 칸 검사만 한다.
+// 띄우는 법과 필요한 칸은 scripts/dev/local-stack/README.md 가 갖는다. 운영 값은 쓰지 않는다.
+//
+//   node scripts/dev/local-stack.ts up [서비스...]   # 준비하고 compose 로 띄운다. 서비스를 주면 그것만 다시 만든다
+//   node scripts/dev/local-stack.ts down            # 컨테이너만 내린다. 로컬 데이터와 볼륨은 남는다
+//   node scripts/dev/local-stack.ts reset-db        # Control Plane DB 와 그것이 만든 profile 만 비우고 다시 띄운다. Codex 로그인은 남는다
+//   node scripts/dev/local-stack.ts status
+//   node scripts/dev/local-stack.ts logs <서비스> [--follow]
+//   node scripts/dev/local-stack.ts login codex     # Hermes root 에 Codex(ChatGPT) 계정을 기기 코드로 연결한다
+//   node scripts/dev/local-stack.ts compose <인자...> # 같은 env 파일로 docker compose 를 그대로 부른다
+//
+// 비밀값은 출력하지 않는다. 사용자 파일은 칸이 있는지만 보고, 만든 비밀값은 데이터 자리의 mode 600 파일에 둔다.
+import { spawnSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import {
+  chmodSync,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  BACKEND_PORT,
+  BROWSER_LABEL,
+  CONTAINER_PREFIX,
+  DATA_ROOT,
+  NETWORK,
+  SERVICES,
+  USER_ENV_FILE,
+  WEB_PORT,
+  dataPaths,
+  loosePermissions,
+  GOOGLE_FIELDS,
+  googleOffWarning,
+  missingFields,
+  missingMessage,
+  parseEnvFile,
+} from "./local-stack/config.ts";
+import { adminToken, call } from "./local-stack/api.ts";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const PATHS = dataPaths(DATA_ROOT);
+const COMPOSE_FILE = join(ROOT, "scripts/dev/local-stack/compose.yml");
+const COMPOSE_ENV = join(PATHS.run, "compose.env");
+
+class StackError extends Error {}
+
+/** Control Plane 이 토큰으로 만든 profile 에 dashboard-profile-api 가 남기는 표식 파일이다(common.py 의 MANAGED_MARKER). */
+const MANAGED_MARKER = ".fos-assistant-managed";
+
+function log(message: string): void {
+  console.error(`[local-stack] ${message}`);
+}
+
+/** 명령을 돌리고 표준 출력을 돌려준다. 실패하면 명령 이름과 끝 몇 줄만 알린다(인자에 비밀값을 넣지 않는다). */
+function sh(command: string, args: string[], cwd = ROOT): string {
+  const result = spawnSync(command, args, {
+    cwd,
+    encoding: "utf-8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    const tail = `${result.stderr ?? ""}${result.stdout ?? ""}`
+      .trim()
+      .split("\n")
+      .slice(-15)
+      .join("\n");
+    throw new StackError(
+      `${command} ${args.slice(0, 2).join(" ")} 실패 (exit ${result.status})\n${tail}`,
+    );
+  }
+  return (result.stdout ?? "").trim();
+}
+
+/** 출력을 로그 파일에 쓰며 오래 걸리는 명령을 돌린다. */
+function longRun(
+  name: string,
+  command: string,
+  args: string[],
+  cwd = ROOT,
+): void {
+  mkdirSync(PATHS.logs, { recursive: true });
+  const logFile = join(PATHS.logs, `${name}.log`);
+  log(`${name} 진행 중. 기록: ${logFile}`);
+  const result = spawnSync(
+    "sh",
+    ["-c", `exec "$0" "$@" > "${logFile}" 2>&1`, command, ...args],
+    { cwd, stdio: "inherit" },
+  );
+  if (result.status !== 0) {
+    const tail = readFileSync(logFile, "utf-8")
+      .trim()
+      .split("\n")
+      .slice(-25)
+      .join("\n");
+    throw new StackError(`${name} 실패 (exit ${result.status})\n${tail}`);
+  }
+}
+
+function tryRun(command: string, args: string[]): boolean {
+  return spawnSync(command, args, { stdio: "ignore" }).status === 0;
+}
+
+function writeSecretFile(file: string, content: string): void {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, content, { mode: 0o600 });
+  chmodSync(file, 0o600);
+}
+
+function composeArgs(args: string[]): string[] {
+  return ["compose", "--env-file", COMPOSE_ENV, "-f", COMPOSE_FILE, ...args];
+}
+
+// ---------- 사용자 파일과 만든 비밀값 ----------
+
+function readUserEnv(): Map<string, string> {
+  if (existsSync(USER_ENV_FILE) && loosePermissions(USER_ENV_FILE))
+    throw new StackError(
+      `${USER_ENV_FILE} 을 다른 사람이 읽을 수 있다. chmod 600 으로 바꾼 뒤 다시 실행한다`,
+    );
+  const values = existsSync(USER_ENV_FILE)
+    ? parseEnvFile(readFileSync(USER_ENV_FILE, "utf-8"))
+    : null;
+  const missing = missingFields(values);
+  if (missing.length > 0)
+    throw new StackError(missingMessage(USER_ENV_FILE, missing));
+  const googleMissing = missingFields(values, GOOGLE_FIELDS);
+  if (googleMissing.length > 0)
+    console.warn(googleOffWarning(USER_ENV_FILE, googleMissing));
+  return values!;
+}
+
+/** 로컬에서만 쓰는 비밀값을 처음 한 번 만든다. 다시 띄워도 같은 값을 써야 로그인과 암호화한 데이터가 남는다. */
+function localSecrets(): Record<string, string> {
+  const names = [
+    "jwt-secret",
+    "auth-secret",
+    "dashboard-token",
+    "listener-key",
+    "mysql-password",
+    "mysql-root-password",
+  ];
+  const values: Record<string, string> = {};
+  for (const name of names) {
+    const file = join(PATHS.secrets, name);
+    if (!existsSync(file))
+      writeSecretFile(file, randomBytes(32).toString("hex"));
+    values[name] = readFileSync(file, "utf-8").trim();
+  }
+  const kek = join(PATHS.secrets, "kek.keys");
+  if (!existsSync(kek))
+    writeSecretFile(kek, `local-kek-1:${randomBytes(32).toString("base64")}\n`);
+  return values;
+}
+
+/** 서비스마다 비밀값만 담은 env 파일이다. compose.yml 의 env_file 이 읽는다. */
+function writeSecretEnvFiles(
+  user: Map<string, string>,
+  secrets: Record<string, string>,
+): void {
+  const files: Record<string, Record<string, string>> = {
+    mysql: {
+      MYSQL_DATABASE: "assistant",
+      MYSQL_USER: "assistant",
+      MYSQL_PASSWORD: secrets["mysql-password"],
+      MYSQL_ROOT_PASSWORD: secrets["mysql-root-password"],
+    },
+    // Hermes 환경에는 모델 자격 증명(ANTHROPIC_*, CLAUDE_*)을 두지 않는다. 운영과 같은 길로만 넣는다
+    hermes: {
+      HERMES_DASHBOARD_PROFILE_API_SECRET: secrets["dashboard-token"],
+      API_SERVER_KEY: secrets["listener-key"],
+    },
+    backend: {
+      DB_PASSWORD: secrets["mysql-password"],
+      ASSISTANT_JWT_SECRET: secrets["jwt-secret"],
+      HERMES_DASHBOARD_TOKEN: secrets["dashboard-token"],
+      ASSISTANT_FIRST_ADMIN_EMAIL: user.get("ASSISTANT_FIRST_ADMIN_EMAIL")!,
+    },
+    web: {
+      ASSISTANT_JWT_SECRET: secrets["jwt-secret"],
+      AUTH_SECRET: secrets["auth-secret"],
+      AUTH_GOOGLE_ID: user.get("AUTH_GOOGLE_ID") ?? "",
+      AUTH_GOOGLE_SECRET: user.get("AUTH_GOOGLE_SECRET") ?? "",
+    },
+  };
+  for (const [name, env] of Object.entries(files))
+    writeSecretFile(
+      join(PATHS.run, `${name}.env`),
+      Object.entries(env)
+        .map(([key, value]) => `${key}=${value}`)
+        .join("\n") + "\n",
+    );
+}
+
+// ---------- 원본과 묶음 ----------
+
+/** Hermes 연동 기준 버전이다. hermes/tests/hermes_contract.py 가 원본이다. */
+function hermesPins(): {
+  version: string;
+  commit: string;
+  providerRepo: string;
+  providerCommit: string;
+} {
+  const text = readFileSync(
+    join(ROOT, "hermes/tests/hermes_contract.py"),
+    "utf-8",
+  );
+  const pick = (name: string) => {
+    const match = text.match(new RegExp(`^${name} = "([^"]+)"`, "m"));
+    if (!match)
+      throw new StackError(`hermes_contract.py 에서 ${name} 를 읽지 못했다`);
+    return match[1];
+  };
+  return {
+    version: pick("HERMES_VERSION"),
+    commit: pick("HERMES_COMMIT"),
+    providerRepo: pick("PROVIDER_PLUGIN_REPOSITORY"),
+    providerCommit: pick("PROVIDER_PLUGIN_COMMIT"),
+  };
+}
+
+/** 고정 commit 의 원본을 데이터 자리에 받는다. 이미 그 commit 이면 그대로 둔다. */
+function checkout(name: string, repo: string, commit: string): void {
+  const dir = join(PATHS.src, name);
+  if (
+    existsSync(join(dir, ".git")) &&
+    sh("git", ["-C", dir, "rev-parse", "HEAD"]) === commit
+  )
+    return;
+  mkdirSync(dir, { recursive: true });
+  if (!existsSync(join(dir, ".git"))) sh("git", ["init", "-q", dir]);
+  log(`${name} 원본을 ${commit.slice(0, 12)} 로 받는다`);
+  sh("git", ["-C", dir, "fetch", "-q", "--depth", "1", repo, commit]);
+  sh("git", ["-C", dir, "checkout", "-q", "--detach", "FETCH_HEAD"]);
+}
+
+function imageExists(image: string): boolean {
+  return tryRun("docker", ["image", "inspect", image]);
+}
+
+/** 저장소 경로의 지금 내용을 나타내는 짧은 값이다. 커밋한 tree 와 커밋하지 않은 변경을 함께 본다. 이미지 태그로 쓴다. */
+function contentHash(dirs: string[]): string {
+  const hash = createHash("sha256");
+  for (const dir of dirs) {
+    hash.update(sh("git", ["rev-parse", `HEAD:${dir}`]));
+    hash.update(sh("git", ["diff", "HEAD", "--", dir]));
+    for (const file of sh("git", [
+      "ls-files",
+      "--others",
+      "--exclude-standard",
+      "--",
+      dir,
+    ])
+      .split("\n")
+      .filter(Boolean)) {
+      hash.update(file);
+      hash.update(readFileSync(join(ROOT, file)));
+    }
+  }
+  return hash.digest("hex").slice(0, 12);
+}
+
+/** 폴더 안 파일의 이름과 내용으로 만든 짧은 값이다. 바뀌면 그 폴더를 읽는 컨테이너를 다시 만든다. */
+function treeHash(dir: string): string {
+  const hash = createHash("sha256");
+  const files = readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => join(e.parentPath, e.name))
+    .sort();
+  for (const file of files) {
+    hash.update(file.slice(dir.length));
+    hash.update(readFileSync(file));
+  }
+  return hash.digest("hex").slice(0, 16);
+}
+
+/**
+ * Control Plane 실행 묶음(bootJar)을 원본 내용 값의 이름으로 데이터 자리에 둔다. 그 이름이 이미 있으면 빌드하지 않는다.
+ * 도는 JVM 이 연 jar 를 덮어쓰면 클래스를 읽지 못해 요청이 멈춘다(실측). 그래서 새 이름으로 두고 컨테이너를 바꾼다.
+ */
+function buildBackendJar(sourceTag: string): void {
+  const target = join(PATHS.backend, `app-${sourceTag}.jar`);
+  if (existsSync(target)) return;
+  longRun(
+    "build-backend",
+    "./gradlew",
+    ["--quiet", ":app:bootJar"],
+    join(ROOT, "backend"),
+  );
+  const libs = join(ROOT, "backend/app/build/libs");
+  const jar = readdirSync(libs).find(
+    (name) => name.endsWith(".jar") && !name.endsWith("-plain.jar"),
+  );
+  if (!jar) throw new StackError("backend/app/build/libs 에 실행 jar 가 없다");
+  mkdirSync(PATHS.backend, { recursive: true });
+  // 지난 jar 는 지운다. 도는 컨테이너가 연 파일은 지워도 그 JVM 에는 남아 있고, 곧 새 jar 로 바뀐다
+  for (const old of readdirSync(PATHS.backend).filter((name) =>
+    name.endsWith(".jar"),
+  ))
+    rmSync(join(PATHS.backend, old));
+  copyFileSync(join(libs, jar), `${target}.tmp`);
+  renameSync(`${target}.tmp`, target);
+}
+
+/** 플러그인 묶음 이미지에서 설치본을 꺼내 데이터 자리에 둔다. 운영자 값이 필요 없는 플러그인만 목록에 넣는다. */
+function installConnectors(image: string): Record<string, { root: string }> {
+  const marker = join(PATHS.connectors, ".image");
+  if (!existsSync(marker) || readFileSync(marker, "utf-8") !== image) {
+    const staging = mkdtempSync(join(tmpdir(), "fos-local-connectors-"));
+    const id = sh("docker", ["create", image, "/none"]);
+    try {
+      sh("docker", ["cp", `${id}:/bundle/.`, staging]);
+    } finally {
+      tryRun("docker", ["rm", "-f", id]);
+    }
+    // Hermes 가 이 폴더를 바로 붙이고 있어 폴더 자체는 두고 안만 바꾼다. 묶음이 바뀌면 compose 가 Hermes 를 다시 만든다
+    mkdirSync(PATHS.connectors, { recursive: true });
+    for (const entry of readdirSync(PATHS.connectors))
+      rmSync(join(PATHS.connectors, entry), { recursive: true, force: true });
+    cpSync(join(staging, "hermes/connectors"), PATHS.connectors, {
+      recursive: true,
+    });
+    rmSync(staging, { recursive: true, force: true });
+    writeFileSync(marker, image);
+  }
+  const roots: Record<string, { root: string }> = {};
+  for (const name of readdirSync(PATHS.connectors)) {
+    const declaration = join(PATHS.connectors, name, "assistant.json");
+    if (!existsSync(declaration)) continue;
+    const parsed = JSON.parse(readFileSync(declaration, "utf-8")) as {
+      operator_env?: unknown[];
+    };
+    if ((parsed.operator_env ?? []).length > 0) continue;
+    roots[name] = { root: `/data/connectors/${name}` };
+  }
+  return roots;
+}
+
+/** 대시보드 plugin 묶음을 만들어 Hermes 집의 plugin 자리에 둔다. MCP 주소는 망 안의 Control Plane 이다. */
+function installHermesBundle(): string {
+  const staging = mkdtempSync(join(tmpdir(), "fos-local-bundle-"));
+  rmSync(staging, { recursive: true, force: true });
+  sh("bash", [
+    "hermes/bundle.sh",
+    "--out",
+    staging,
+    "--mcp-url",
+    "http://fos-local-backend:8080/mcp",
+  ]);
+  const target = join(PATHS.hermesHome, "plugins/dashboard-profile-api");
+  rmSync(target, { recursive: true, force: true });
+  mkdirSync(dirname(target), { recursive: true });
+  cpSync(staging, target, { recursive: true });
+  rmSync(staging, { recursive: true, force: true });
+  const config = join(PATHS.hermesHome, "config.yaml");
+  if (!existsSync(config)) writeFileSync(config, ROOT_CONFIG);
+  writeFileSync(
+    config,
+    withRootModel(withPluginLoadTimeout(readFileSync(config, "utf-8"))),
+  );
+  return treeHash(target);
+}
+
+/**
+ * 처음 만드는 Hermes root 설정이다. 운영처럼 공용 모델은 Codex(openai-codex)이고 root plugin 은 대시보드 plugin 이다.
+ * 기본 모델은 Codex 로그인 뒤 관리자 모델 화면이나 `hermes model` 로 바꾼다.
+ */
+const ROOT_MODEL = "model:\n  provider: openai-codex\n  default: gpt-6.2-sol\n";
+const ROOT_CONFIG = `${ROOT_MODEL}fallback_providers: []\nplugins:\n  enabled:\n    - dashboard-profile-api\n`;
+
+/**
+ * root 설정에 model 절이 없으면 운영과 같은 Codex 기본값을 앞에 더한다. 이미 있으면 건드리지 않는다.
+ * 새 profile 은 root 의 model 절을 물려받는다. 없으면 profile 이 provider 없이 만들어져 실행마다
+ * "Hermes is not connected to any AI provider" 로 끝난다(이 절이 생기기 전에 만든 데이터 자리가 그랬다).
+ */
+export function withRootModel(text: string): string {
+  return /^model:/m.test(text) ? text : ROOT_MODEL + text;
+}
+
+/**
+ * 대시보드 plugin 의 적재 한도를 늘린다. 기본 10초는 첫 기동의 import 에 모자라 실측에서 적재가 끊겼고,
+ * 그러면 토큰 인증이 등록되지 않아 Control Plane 의 모든 호출이 401 이다. Hermes 가 기동 때 설정을 다시 쓰므로 한 줄만 더한다.
+ */
+export function withPluginLoadTimeout(text: string): string {
+  if (/^\s+load_timeout_seconds:/m.test(text)) return text;
+  return text.replace(
+    /^plugins:\n/m,
+    "plugins:\n  load_timeout_seconds: 120\n",
+  );
+}
+
+/** 품질 묶음 자리를 만든다. 운영 묶음에 로컬 시나리오 묶음을 더한다. Control Plane 은 기동 때만 읽는다. */
+export function writeBundles(bundleDir: string = PATHS.bundles): string {
+  const files = new Map<string, string>();
+  const production = join(
+    ROOT,
+    "backend/core/src/main/resources/quality/bundles",
+  );
+  for (const name of readdirSync(production).filter((n) => n.endsWith(".json")))
+    files.set(name, readFileSync(join(production, name), "utf-8"));
+  const scenarios = join(ROOT, "scripts/dev/scenarios");
+  for (const name of readdirSync(scenarios).filter((n) =>
+    n.endsWith(".json"),
+  )) {
+    const parsed = JSON.parse(readFileSync(join(scenarios, name), "utf-8")) as {
+      bundle?: { id: string };
+    };
+    if (parsed.bundle)
+      files.set(
+        `${parsed.bundle.id}.json`,
+        JSON.stringify(parsed.bundle, null, 2) + "\n",
+      );
+  }
+  rmSync(bundleDir, { recursive: true, force: true });
+  mkdirSync(bundleDir, { recursive: true });
+  for (const [name, text] of files) writeFileSync(join(bundleDir, name), text);
+  return treeHash(bundleDir);
+}
+
+// ---------- 띄우기 ----------
+
+/** compose 를 부를 값을 준비한다. 사용자 파일 검사, 비밀값, 원본, 묶음, 이미지 태그다. 없는 빌드 전용 이미지는 여기서 만든다. */
+function prepare(): Record<string, string> {
+  const user = readUserEnv();
+  const secrets = localSecrets();
+  for (const dir of Object.values(PATHS)) mkdirSync(dir, { recursive: true });
+  writeSecretEnvFiles(user, secrets);
+
+  const pins = hermesPins();
+  checkout("providers", pins.providerRepo, pins.providerCommit);
+  const sourceCommit = sh("git", ["rev-parse", "HEAD"]);
+  const values: Record<string, string> = {
+    FOS_LOCAL_STACK_HOME: DATA_ROOT,
+    HOST_UID: String(process.getuid?.() ?? 501),
+    HOST_GID: String(process.getgid?.() ?? 20),
+    WEB_PORT: String(WEB_PORT),
+    BACKEND_PORT: String(BACKEND_PORT),
+    SOURCE_COMMIT: sourceCommit,
+    HERMES_VERSION: pins.version,
+    HERMES_TAG: pins.commit.slice(0, 12),
+    HERMES_DOCKERFILE_TAG: createHash("sha256")
+      .update(
+        readFileSync(join(ROOT, "scripts/dev/local-stack/hermes.Dockerfile")),
+      )
+      .digest("hex")
+      .slice(0, 8),
+    BROWSER_IMAGE: `fos-local-browser:${contentHash(["browser-image"])}`,
+    CONNECTORS_TAG: contentHash(["connectors"]),
+    WEB_TAG: contentHash(["web", "contracts"]),
+    BACKEND_SOURCE_TAG: contentHash([
+      "backend",
+      "contracts",
+      "browser-image/service/synthetic-stores.json",
+    ]),
+    QUALITY_BUNDLES_TAG: writeBundles(),
+    HERMES_BUNDLE_TAG: installHermesBundle(),
+    CONNECTOR_ROOTS: "{}",
+  };
+  writeFileSync(COMPOSE_ENV, envText(values));
+  // 빌드 전용 서비스(브라우저, 플러그인 묶음)는 compose up 이 만들지 않는다. 태그가 없을 때만 만든다
+  const buildOnly = [
+    ["hermes-base", `fos-local-hermes-base:${values.HERMES_TAG}`],
+    ["browser", values.BROWSER_IMAGE],
+    ["connectors", `fos-local-connectors:${values.CONNECTORS_TAG}`],
+  ] as const;
+  for (const [service, image] of buildOnly)
+    if (!imageExists(image))
+      longRun(
+        `build-${service}`,
+        "docker",
+        composeArgs(["--profile", "build", "build", service]),
+      );
+  values.CONNECTOR_ROOTS = JSON.stringify(
+    installConnectors(`fos-local-connectors:${values.CONNECTORS_TAG}`),
+  );
+  writeFileSync(COMPOSE_ENV, envText(values));
+  buildBackendJar(values.BACKEND_SOURCE_TAG);
+  return values;
+}
+
+/** compose 의 env 파일 줄이다. JSON 값은 작은따옴표로 감싸 compose 가 그대로 읽게 한다. */
+export function envText(values: Record<string, string>): string {
+  return (
+    Object.entries(values)
+      .map(
+        ([key, value]) =>
+          `${key}=${value.startsWith("{") ? `'${value}'` : value}`,
+      )
+      .join("\n") + "\n"
+  );
+}
+
+async function up(services: string[]): Promise<void> {
+  const values = prepare();
+  // hermes 와 web 이미지는 태그에 내용 값이 들어 있다. 태그가 없을 때만 빌드한다
+  const builds: string[] = [];
+  if (
+    !imageExists(
+      `fos-local-hermes:${values.HERMES_TAG}-${values.HERMES_DOCKERFILE_TAG}`,
+    )
+  )
+    builds.push("hermes");
+  if (!imageExists(`fos-local-web:${values.WEB_TAG}`)) builds.push("web");
+  if (builds.length > 0)
+    longRun("build-images", "docker", composeArgs(["build", ...builds]));
+  longRun(
+    "compose-up",
+    "docker",
+    composeArgs(["up", "-d", "--wait", "--wait-timeout", "1200", ...services]),
+  );
+  log(`떴다. web: http://localhost:${WEB_PORT}`);
+  if (services.length === 0 || services.includes("backend"))
+    await prepareModelTiers();
+}
+
+/** 빈 DB 에 채우는 그룹 모델 단계표다. 운영 기본과 같은 Codex 모델 하나를 추론 강도만 달리해 세 칸에 둔다. */
+export const LOCAL_MODEL_TIERS = {
+  tiers: [
+    {
+      tier: "INSTANT",
+      provider: "openai-codex",
+      model: "gpt-6.2-sol",
+      reasoningEffort: "low",
+    },
+    {
+      tier: "MEDIUM",
+      provider: "openai-codex",
+      model: "gpt-6.2-sol",
+      reasoningEffort: "medium",
+    },
+    {
+      tier: "HIGH",
+      provider: "openai-codex",
+      model: "gpt-6.2-sol",
+      reasoningEffort: "high",
+    },
+    { tier: "EXTRA_HIGH" },
+    { tier: "PRO" },
+  ],
+  defaultTier: "MEDIUM",
+};
+
+/**
+ * 그룹 모델 단계표가 비었으면 로컬 기본값으로 채운다. 운영은 관리자 「모델」 화면에서 채우는 값이다.
+ * 비어 있으면 Control Plane 이 실행에 모델을 보내지 않아 profile 기본 모델로만 돈다. 이미 채운 표는 건드리지 않는다.
+ * 실패해도 띄우기는 끝난 것으로 두고 고칠 길만 알린다. Codex 로그인 전이면 그룹 모델 목록이 비어 저장이 거절된다.
+ */
+async function prepareModelTiers(): Promise<void> {
+  const loginHint =
+    "Codex 계정을 연결한 뒤(node scripts/dev/local-stack.ts login codex) up 을 다시 돌리면 채운다";
+  try {
+    const token = adminToken();
+    const current = await call(token, "GET", "/admin/model-tiers");
+    if (!current.ok) {
+      log(
+        `그룹 모델 단계표를 읽지 못했다: HTTP ${current.status}. ${loginHint}`,
+      );
+      return;
+    }
+    const view = (await current.json()) as {
+      tiers: { provider: string | null }[];
+      groupDefaultTier: string | null;
+    };
+    if (view.groupDefaultTier !== null || view.tiers.some((t) => t.provider)) {
+      log("그룹 모델 단계표가 이미 있어 그대로 둔다");
+      return;
+    }
+    const saved = await call(
+      token,
+      "PUT",
+      "/chat/model-tiers/group",
+      LOCAL_MODEL_TIERS,
+    );
+    if (saved.status !== 204) {
+      log(
+        `그룹 모델 단계표를 채우지 못했다: HTTP ${saved.status}. ${loginHint}`,
+      );
+      return;
+    }
+    log(
+      "빈 그룹 모델 단계표를 로컬 기본값(openai-codex/gpt-6.2-sol, 기본 칸 Medium)으로 채웠다",
+    );
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    log(`그룹 모델 단계표를 채우지 못했다: ${error.message}. ${loginHint}`);
+  }
+}
+
+function down(): void {
+  if (existsSync(COMPOSE_ENV))
+    longRun("compose-down", "docker", composeArgs(["down"]));
+  removeBrowsers();
+  log(`내렸다. 로컬 데이터(${DATA_ROOT})와 MySQL 볼륨은 남겼다`);
+}
+
+/** 브라우저 컨테이너는 Control Plane 이 만들어 compose 가 모른다. 이 스택의 망에 붙은 것만 고른다 */
+function removeBrowsers(): void {
+  const browsers = sh("docker", [
+    "ps",
+    "-aq",
+    "--filter",
+    `label=${BROWSER_LABEL}`,
+    "--filter",
+    `network=${NETWORK}`,
+  ])
+    .split("\n")
+    .filter(Boolean);
+  if (browsers.length > 0) sh("docker", ["rm", "-f", ...browsers]);
+}
+
+/**
+ * Control Plane DB 와 Control Plane 이 만든 Hermes profile, profile 키만 비우고 다시 띄운다.
+ * Hermes root 의 Codex 로그인(auth.json)과 root 설정, 사용자 브라우저 저장 로그인은 남긴다.
+ * profile 을 남기면 빈 DB 의 첫 관리자 만들기가 "profile already exists" 로 실패한다.
+ */
+async function resetDb(): Promise<void> {
+  if (!existsSync(COMPOSE_ENV))
+    throw new StackError("스택을 한 번도 띄우지 않았다. up 을 먼저 돌린다");
+  longRun(
+    "reset-stop",
+    "docker",
+    composeArgs(["stop", "web", "backend", "hermes"]),
+  );
+  removeBrowsers();
+  longRun(
+    "reset-mysql",
+    "docker",
+    composeArgs(["up", "-d", "--wait", "mysql"]),
+  );
+  // 비밀번호는 컨테이너 안의 환경 변수로만 넘긴다. 사용자 권한은 DB 단위라 지웠다 만들어도 남는다
+  sh("docker", [
+    "exec",
+    `${CONTAINER_PREFIX}mysql`,
+    "sh",
+    "-c",
+    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "DROP DATABASE IF EXISTS assistant; CREATE DATABASE assistant CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"',
+  ]);
+  const removed = removeManagedProfiles(join(PATHS.hermesHome, "profiles"));
+  rmSync(PATHS.profileKeys, { recursive: true, force: true });
+  mkdirSync(PATHS.profileKeys, { recursive: true });
+  log(
+    `DB 를 비우고 Control Plane 이 만든 profile ${removed.length}개(${removed.join(", ") || "없음"})와 profile 키를 지웠다. Codex 로그인은 남겼다`,
+  );
+  await up([]);
+}
+
+/** 관리 표식(dashboard-profile-api 의 MANAGED_MARKER)이 있는 profile 만 지운다. 사람이 만든 profile 은 남긴다. */
+export function removeManagedProfiles(profilesDir: string): string[] {
+  if (!existsSync(profilesDir)) return [];
+  const removed: string[] = [];
+  for (const name of readdirSync(profilesDir)) {
+    const dir = join(profilesDir, name);
+    if (!existsSync(join(dir, MANAGED_MARKER))) continue;
+    rmSync(dir, { recursive: true, force: true });
+    removed.push(name);
+  }
+  return removed;
+}
+
+async function status(): Promise<number> {
+  const rows = sh("docker", [
+    "ps",
+    "-a",
+    "--filter",
+    `name=^${CONTAINER_PREFIX}`,
+    "--format",
+    "{{.Names}}\t{{.Status}}",
+  ]);
+  console.log(rows || "띄운 컨테이너가 없다");
+  const response = await fetch(
+    `http://127.0.0.1:${BACKEND_PORT}/actuator/health`,
+    { signal: AbortSignal.timeout(5_000) },
+  ).catch(() => null);
+  console.log(`Control Plane: ${response?.ok ? "응답함" : "응답 없음"}`);
+  return response?.ok ? 0 : 1;
+}
+
+function logs(target: string | undefined, follow: boolean): void {
+  if (!target || !(SERVICES as readonly string[]).includes(target))
+    throw new StackError(`대상은 ${SERVICES.join(", ")} 가운데 하나다`);
+  spawnSync(
+    "docker",
+    [
+      "logs",
+      "--tail",
+      "200",
+      ...(follow ? ["-f"] : []),
+      `${CONTAINER_PREFIX}${target}`,
+    ],
+    { stdio: "inherit" },
+  );
+}
+
+/** 운영과 같이 Codex 계정을 Hermes root 의 공용 provider(openai-codex)로 연결한다. 기기 코드를 사람이 브라우저에서 넣는다. */
+function loginCodex(): void {
+  const user = `${process.getuid?.() ?? 501}:${process.getgid?.() ?? 20}`;
+  const result = spawnSync(
+    "docker",
+    [
+      "exec",
+      "-it",
+      "-u",
+      user,
+      "-e",
+      "HERMES_HOME=/opt/data",
+      `${CONTAINER_PREFIX}hermes`,
+      "hermes",
+      "auth",
+      "add",
+      "openai-codex",
+    ],
+    { stdio: "inherit" },
+  );
+  if (result.status !== 0) throw new StackError("Codex 연결이 끝나지 않았다");
+}
+
+const USAGE = `사용법: node scripts/dev/local-stack.ts <up [서비스...]|down|reset-db|status|logs <서비스> [--follow]|login codex|compose <인자...>>
+서비스: ${SERVICES.join(", ")}
+사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
+데이터 자리: ${DATA_ROOT} (FOS_LOCAL_STACK_HOME 으로 바꾼다)`;
+
+async function main(argv: string[]): Promise<number> {
+  const [command, ...rest] = argv;
+  switch (command) {
+    case "up":
+      await up(rest);
+      return 0;
+    case "down":
+      down();
+      return 0;
+    case "reset-db":
+      await resetDb();
+      return 0;
+    case "status":
+      return status();
+    case "logs":
+      logs(rest[0], rest.includes("--follow"));
+      return 0;
+    case "login":
+      if (rest[0] !== "codex")
+        throw new StackError("지금은 login codex 만 있다");
+      loginCodex();
+      return 0;
+    case "compose":
+      return (
+        spawnSync("docker", composeArgs(rest), { stdio: "inherit" }).status ?? 1
+      );
+    default:
+      console.log(USAGE);
+      return command === undefined || command === "help" ? 0 : 2;
+  }
+}
+
+if (import.meta.main) {
+  main(process.argv.slice(2)).then(
+    (code) => process.exit(code),
+    (error: unknown) => {
+      console.error(error instanceof StackError ? error.message : error);
+      process.exit(2);
+    },
+  );
+}

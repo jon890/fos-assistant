@@ -115,7 +115,7 @@ public class ConnectorOAuthFlows {
             ConnectionAuth auth = new ConnectionAuth(manifest.oauth().provider(), false);
             Map<String, String> accepted = verifier.oauthValues(manifest, values, auth);
             // 칸 값과 refresh token 은 연결 커밋 때 암호문 칸에 쓴다(docs/features/platform/user-secret-store/design.md 의 「PR2 단추 연결」).
-            // 로컬인지 원격인지 알려 주지 않는 옛 대시보드는 파일 없는 흐름을 모른다. 저장할 수 없으면 로그인 전에 끝낸다.
+            // 로컬인지 원격인지 모르는 플러그인은 정의를 정할 수 없다. 저장할 수 없으면 로그인 전에 끝낸다.
             if (!manifest.transportKnown()) {
                 throw new ApiException(ErrorCode.CONNECTOR_UNAVAILABLE, "the connector is unavailable");
             }

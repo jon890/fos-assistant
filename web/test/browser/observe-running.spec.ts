@@ -27,7 +27,7 @@ async function startHeldTurn(
   text: string,
 ): Promise<string> {
   await hermes.holdNextRun();
-  await page.goto("/new");
+  await page.goto("/");
   await page.getByRole("textbox", { name: "메시지" }).fill(text);
   await page.getByRole("button", { name: "보내기" }).click();
   await hermes.waitForHeldRun();

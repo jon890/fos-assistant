@@ -346,11 +346,19 @@ export async function openAdminMenu(
   return menu;
 }
 
+/** 대화 단위 SSE 가 끝난 뒤 화면이 다시 연결하기까지의 시간이다. 화면의 `EVENTS_RECONNECT_MS` 와 같다. */
+const EVENTS_RECONNECT_MS = 5_000;
+
 /**
  * 대화 단위 SSE 를 붙잡아 두고, `bump` 를 부르면 기다리던 연결에 승인 사건 하나를 보내 카드 목록을 다시 읽게 한다.
  * 넘기기를 적거나 닫을 때 Control Plane 이 보내는 사건과 같다. 응답이 끝나면 화면이 몇 초 뒤 다시 잇는다.
+ * `clock` 을 켜면 호출한 쪽이 `page.clock.install()` 을 해 둔 것으로 보고, 다시 잇기를 기다리는 동안 가상 시계를 앞당긴다.
  */
-export async function routeHandoffEvents(page: Page, conversationId: string) {
+export async function routeHandoffEvents(
+  page: Page,
+  conversationId: string,
+  { clock = false }: { clock?: boolean } = {},
+) {
   const waiting: (() => void)[] = [];
   await page.route(
     `**/api/chat/conversations/${conversationId}/events`,
@@ -368,9 +376,17 @@ export async function routeHandoffEvents(page: Page, conversationId: string) {
   );
   return {
     bump: async () => {
-      await expect
-        .poll(() => waiting.length, { timeout: 15_000 })
-        .toBeGreaterThan(0);
+      if (clock)
+        await advanceClockUntil(
+          page,
+          EVENTS_RECONNECT_MS,
+          () => waiting.length > 0,
+          "다시 연결한 대화 사건 스트림",
+        );
+      else
+        await expect
+          .poll(() => waiting.length, { timeout: 15_000 })
+          .toBeGreaterThan(0);
       waiting.shift()!();
     },
   };

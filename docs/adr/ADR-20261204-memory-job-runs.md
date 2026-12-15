@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-12-04
+- **대체된 부분(2026-12-14)**: "collection 마다 따로 열고 한 실행은 그 collection 만 읽고 쓴다" 는 [ADR-20261214 / memory-organize-all-areas](ADR-20261214-memory-organize-all-areas.md) 가 대체한다. 나머지는 그대로다(아직 구현하지 않았다)
 - **decision-type**: `architecture`
 - **areas**: `memory`, `security`
 - **현재 규칙의 원본**: [기억 저장 기준 설계](../features/memory/memory-capture-rules/design.md) 의 "하루 정리", "하루 정리 실행", "자동 보관"

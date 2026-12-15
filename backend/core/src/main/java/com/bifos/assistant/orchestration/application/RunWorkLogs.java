@@ -102,22 +102,16 @@ public class RunWorkLogs implements LoginWorkLogContexts {
     /**
      * 허용할 셸 호출 하나를 새 트랜잭션에서 커밋한다. 같은 호출이 다시 오면 앞 줄을 쓴다.
      *
-     * @param args 인자. 옛 fos-ctx 질의(v1)는 인자를 보내지 않아 null 이고 원문 없이 쓴다
+     * @param args 인자. 셸 계열 호출의 v2 질의가 보낸 글이다
      * @throws RuntimeException 기록하지 못했을 때. 부르는 쪽은 막는다
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(AgentExecution execution, String profileName, String rootSessionId, String sessionId, String toolCallId,
         ShellArgs args) {
-        if (args == null) {
-            // 옛 fos-ctx(v1) 질의다. 운영의 fos-ctx 가 모두 1.25.0 이상이 된 것을 이 로그로 확인한 뒤 v1 셸 허용을 뺀다(rule-66)
-            log.warn("옛 fos-ctx 의 셸 질의라 원문 없이 기록했다 profile={}", profileName);
-        }
         // 잘린 인자는 닫아서 가린다. 손상된 JSON 은 가림이 통째로 가려 앞부분이 사라진다
-        String raw = args == null ? null
-            : ToolDetailRedactor.redactArguments(args.totalBytes() == null ? args.text() : TruncatedJson.close(args.text()));
+        String raw = ToolDetailRedactor.redactArguments(args.totalBytes() == null ? args.text() : TruncatedJson.close(args.text()));
         WorkLog row = writer.record(new WorkLogEntry(of(execution), WorkLogKind.SHELL, TARGET, SUMMARY,
-            key(profileName, rootSessionId, sessionId, toolCallId), raw,
-            args == null ? null : args.totalBytes(), args == null ? null : args.totalSha256()));
+            key(profileName, rootSessionId, sessionId, toolCallId), raw, args.totalBytes(), args.totalSha256()));
         if (execution.status() != ExecutionStatus.RUNNING && toolCallId.startsWith(CODE_EXEC_PREFIX)) {
             // 끝난 실행이 맡긴 자식의 코드 실행 안 호출이다. hook 결과가 오지 않고 실행 마무리도 이미 지나 결과 모름으로 바로 채운다
             results.settle(row.id(), WorkLogResult.UNKNOWN);

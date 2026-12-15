@@ -8,6 +8,8 @@
 - `pr/`: PR 의 규모와 위험 라벨, Claude 리뷰 workflow 가 부른다.
 - `docs/`: 문서 배치 도구다. `move-features.ts` 가 옛 자리의 기능 문서를 영역 폴더로 옮기고 기능 목록을 다시 만든다. 대응표는 `feature-areas.json` 이다.
 
+`dev/local-stack.ts` 의 로컬 실제 검증 스택과 그 위의 시나리오 회귀(`dev/local-regress.ts`)는 [`dev/local-stack/README.md`](dev/local-stack/README.md) 가 갖는다.
+
 새 스크립트는 누가 부르는지를 보고 위 폴더 중 하나에 둔다.
 스크립트 안에서 저장소 root 를 자기 위치로 구할 때는 두 단계 위(`../..`)다.
 
