@@ -272,7 +272,9 @@ class LoginCardFollowTest {
         int before = judge.runs.size();
 
         LoginValues code = values("code", "123456");
-        when(driver.fill(eq(OWNER), eq(tab), any(), eq(code))).thenReturn(new Judged(LoginStep.CODE, form(LOGIN, 5, "code"), submitted(LoginStep.CODE), true));
+        // 판단이 고른 칸에 넣는 길(LoginFill)은 운전기의 탭 작업으로 넣는다. 넣고 제출한 판정을 돌려주게 한다
+        org.mockito.Mockito.doReturn(Optional.of(new Judged(LoginStep.CODE, form(LOGIN, 5, "code"), submitted(LoginStep.CODE), true))).when(driver)
+            .onTab(eq(OWNER), eq("LOGIN1"), any());
         LoginCardState pressed = logins.submit(OWNER, key, STUCK, code, ORIGIN);
 
         assertThat(first.step()).isEqualTo(LoginStep.CODE);
@@ -327,5 +329,99 @@ class LoginCardFollowTest {
         assertThat(reopened.step()).isEqualTo(LoginStep.SETTLED);
         assertThat(reopened.approval()).isNull();
         assertThat(reopened.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    @Test
+    @DisplayName("보낸 아이디와 비밀번호를 사이트에 넣지 못하면 카드를 접지 않고 칸과 '넣지 못함' 안내, 큰 화면 단추를 보이며, 다음 읽기에도 안내가 남는다")
+    void unfilledDoesNotCollapse() {
+        UUID key = UUID.randomUUID();
+        LoginValues entered = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+            .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"), LoginForm.Progress.FRESH));
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"),
+            LoginForm.Progress.FRESH));
+
+        LoginCardState state = logins.submit(OWNER, key, STUCK, entered);
+
+        assertThat(state.step()).isNotEqualTo(LoginStep.WORKING);
+        assertThat(state.notice()).isEqualTo(BrowserLogins.UNFILLED);
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        assertThat(entry.pressedKind).as("접지 않았으니 뒤 따라가기도 없다").isNull();
+        assertThat(dialogWatch).containsExactly("started", "stopped");
+        assertThat(logins.view(OWNER, key, STUCK).notice()).isEqualTo(BrowserLogins.UNFILLED);
+    }
+
+
+    @Test
+    @DisplayName("접힌 뒤 다시 판단한 단계가 값을 보낸 때와 같고 그 뒤 제출이 없었으면 다시 열기 알림 없이 접힘만 풀어 넣던 칸을 지우지 않는다")
+    void sameStepWithoutSubmitUnfoldsQuietly() {
+        UUID key = collapsedOnCode();
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        // 값을 보낸 때와 같은 칸 화면이고 그 뒤 제출 진행이 바뀌지 않은 접힘이다
+        entry.stepAtPress = LoginStep.CREDENTIALS;
+        entry.progressAtPress = entry.progress;
+        entry.folded = new LoginCardState("naver.com", "네이버", LoginStep.CREDENTIALS, List.of("username", "password"), null, null);
+
+        LoginCardTick seen = follow.tick(OWNER, key);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.UNFOLDED);
+        assertThat(seen.state().fields()).containsExactly("username", "password");
+        assertThat(entry.pressedKind).isNull();
+    }
+
+
+    @Test
+    @DisplayName("접힌 뒤 단계가 같아도 그 사이 제출이 있었으면(사이트가 같은 칸으로 돌아옴) 그대로 다시 연다")
+    void sameStepAfterSubmitReopens() {
+        UUID key = collapsedOnCode();
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        entry.stepAtPress = LoginStep.CREDENTIALS;
+        entry.progressAtPress = LoginForm.Progress.FRESH;
+        entry.folded = new LoginCardState("naver.com", "네이버", LoginStep.CREDENTIALS, List.of("username", "password"), null, null);
+
+        assertThat(follow.tick(OWNER, key).kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+    }
+
+
+    @Test
+    @DisplayName("값을 받은 요청이 잠금을 쥐고 판단하는 동안의 카드 읽기는 BROWSER_LOGIN_BUSY 대신 칸 없는 판단 중(JUDGING)이다")
+    void viewWhileSubmittingIsJudging() throws Exception {
+        UUID key = UUID.randomUUID();
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        entry.site = "naver.com";
+        // 칸이 필요한 단계라 마지막으로 알던 단계를 돌려줄 수 없는 때다
+        entry.step = LoginStep.CREDENTIALS;
+        java.util.concurrent.CountDownLatch held = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        Thread holder = new Thread(() -> {
+            entry.lock.lock();
+            try {
+                entry.submitting = true;
+                held.countDown();
+                release.await();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            } finally {
+                entry.submitting = false;
+                entry.lock.unlock();
+            }
+        });
+        holder.start();
+        held.await();
+        try {
+            LoginCardState viewed = logins.view(OWNER, key, STUCK, ORIGIN);
+
+            assertThat(viewed.step()).isEqualTo(LoginStep.JUDGING);
+            assertThat(viewed.fields()).isEmpty();
+            entry.submitting = false;
+            assertThatThrownBy(() -> logins.view(OWNER, key, STUCK, ORIGIN)).as("값을 받은 요청이 아닌 잠금은 그대로 바쁨이다")
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        } finally {
+            release.countDown();
+            holder.join();
+        }
     }
 }

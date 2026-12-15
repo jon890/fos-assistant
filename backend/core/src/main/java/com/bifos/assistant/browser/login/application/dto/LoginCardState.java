@@ -135,6 +135,13 @@ public record LoginCardState(
     }
 
 
+    /** 안내를 바꾼 카드다. */
+    public LoginCardState withNotice(String text) {
+        return new LoginCardState(site, siteName, step, fields, text, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
+            consent, accounts, working, siteMessage, saved);
+    }
+
+
     /** 사이트 문구와 저장 표시를 더한 카드다. */
     public LoginCardState withSite(String message, String savedAs) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,

@@ -12,7 +12,9 @@ public record LoginCardTick(Kind kind, LoginCardState state) {
         /** 로그인이 끝나 저장했다 */
         DONE,
         /** 사람이 할 단계로 펼쳤다 */
-        REOPENED
+        REOPENED,
+        /** 값을 보낸 때와 같은 단계이고 그 뒤 제출이 없어 다시 열기 알림 없이 접힘만 풀었다. 웹의 다음 읽기가 넣던 칸을 그대로 보인다 */
+        UNFOLDED
     }
 
 

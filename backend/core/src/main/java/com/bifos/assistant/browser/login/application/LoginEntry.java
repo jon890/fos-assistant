@@ -180,6 +180,17 @@ final class LoginEntry {
     /** 누른 뒤 120초 안에 정해지지 않아 승인 패널 없는 {@code SETTLED} 로 펼쳤다. 다음 누르기까지 카드 읽기가 그 단계를 그대로 돌려준다. */
     volatile boolean stalled;
     /**
+     * 사람이 보낸 값을 사이트에 넣지 못했다(판단이 고른 칸을 지금 화면에서 찾지 못했거나 넣기 전 경계가 거절했다). 카드를 접지 않고 {@code unfilled} 안내를
+     * 보인다. 다음 넣기에 비운다.
+     */
+    volatile boolean unfilled;
+    /** 사람이 값을 보낸 때의 단계다. 뒤 따라가기가 다시 판단한 단계가 이와 같고 그 뒤 제출이 없었으면 카드를 다시 열지 않는다. */
+    LoginStep stepAtPress;
+    /** 사람이 값을 보낸 때의 제출 진행이다. {@link #stepAtPress} 와 함께 본다. */
+    LoginForm.Progress progressAtPress;
+    /** 사람이 보낸 값을 받은 요청이 잠금을 쥐고 판단하거나 넣는 중이다. 그 사이의 카드 읽기는 바쁨 대신 판단 중을 받는다. */
+    volatile boolean submitting;
+    /**
      * 마지막 누르기에서 넣고 제출한 아이디와 비밀번호 칸의 종류({@code username}, {@code password})다. 제출 뒤 판단이 이 칸을 모두 다시 고르면 글 없이 돌아온
      * 것이다(설계 「PR11 사이트 거부의 판단」 의 글 없이 돌아옴). 다음 누르기에 비운다.
      */
@@ -242,6 +253,7 @@ final class LoginEntry {
         dialogOrigin = Double.NaN;
         dialogOpen = false;
         stalled = false;
+        unfilled = false;
         lastFilled = Set.of();
         retryMessage = null;
     }
