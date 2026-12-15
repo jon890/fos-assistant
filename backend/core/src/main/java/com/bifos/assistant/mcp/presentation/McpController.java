@@ -274,8 +274,17 @@ public class McpController {
      * 이름과 인자 모양을 확인한 뒤 서명으로 origin을 정하고 살펴보기 권한을 검사한다.
      * {@code _fos_ctx}는 도구 인자에서 떼며, 도구마다 같은 판정 순서를 유지한다(ADR-032).
      * 살펴보기의 추가 쓰기는 {@link #CHECK_TREE_WRITE_TOOLS}와 해당 점검 대화에만 허용한다.
+     * 인자 오류는 WARN 한 줄을 남기고 {@code isError} 도구 결과로 답한다({@link McpCallLog}, {@link McpRpc#asToolResult}).
      */
     private Map<String, Object> call(McpPrincipal principal, JsonNode id, JsonNode params) {
+        Map<String, Object> body = dispatch(principal, id, params);
+        McpCallLog.rejected(params, body);
+        return McpRpc.asToolResult(body);
+    }
+
+
+    /** 도구 하나를 처리한 답이다. 인자 오류는 아직 JSON-RPC {@code -32602} 모양이고 {@link #call} 이 도구 결과로 바꾼다. */
+    private Map<String, Object> dispatch(McpPrincipal principal, JsonNode id, JsonNode params) {
         JsonNode name = params.get("name");
         JsonNode arguments = params.get("arguments");
         if (name == null || !name.isTextual() || arguments == null || !arguments.isObject()) {
@@ -296,6 +305,7 @@ public class McpController {
             }
             return response(id, tools.invalidContext());
         }
+        McpCallLog.bind(caller);
         // 살펴보기 줄을 한 번만 읽어 기억 작업 트리인지, 트리인지, 쓰기 허용을 함께 본다.
         Optional<ProactiveCheck> check = checkGuard.checkOf(caller.originExecution());
         if (check.isPresent() && Set.of(CheckTrigger.MEMORY_ORGANIZE, CheckTrigger.PROFILE_SEED).contains(check.get().trigger())) {
@@ -406,7 +416,7 @@ public class McpController {
             if (ex.code() != ErrorCode.VALIDATION_FAILED) {
                 throw ex;
             }
-            return invalidParams(id, SEARCH_RESTART);
+            return invalidParams(id, SEARCH_RESTART, "search_restart");
         }
     }
 
