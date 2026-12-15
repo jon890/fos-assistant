@@ -4503,6 +4503,10 @@ components:
           type: string
           nullable: true
           description: '"다른 그림" 단추의 번호다. 없으면 null 이다'
+        prompt:
+          type: string
+          nullable: true
+          description: 무엇을 넣으라는 화면의 질문 글이다("영수증의 총 금액은?"). 판단이 고른 글 덩어리의 화면 글 그대로이고 200자까지다. 없으면 null 이고, 이 칸이 없는 이전 응답도 null 로 읽는다
     Provider:
       type: object
       required: [site, siteName, name]

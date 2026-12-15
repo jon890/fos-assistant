@@ -110,7 +110,7 @@ public final class LoginJudgmentReader {
                 throw new Rejected();
             }
             picture = new LoginJudgment.Captcha(screen.element(captcha.path("image"), Use.IMAGE), screen.element(captcha.path("field"), Use.CODE),
-                screen.optionalElement(captcha.path("refresh"), Use.PRESS));
+                screen.optionalElement(captcha.path("refresh"), Use.PRESS), screen.shownText(captcha.path("prompt")));
         }
         return new LoginJudgment(true, stage, screen.optionalElement(root.path("username"), Use.USERNAME),
             screen.optionalElement(root.path("password"), Use.PASSWORD), screen.optionalElement(root.path("submit"), Use.PRESS), cut(providers, MAX_PROVIDERS),
@@ -263,6 +263,12 @@ public final class LoginJudgmentReader {
             }
             boolean fits = KEEP_CHECK_STAGES.contains(stage) ? element.checkbox() : stage == JudgeStage.KEEP_ASK && element.button();
             return fits ? value.asInt() : null;
+        }
+
+
+        /** 카드에 보이기만 하는 글 덩어리 번호다. 화면에 없는 번호면 판단 전체를 버리지 않고 null 로 둔다. */
+        Integer shownText(JsonNode value) {
+            return value.isInt() && texts.contains(value.asInt()) ? value.asInt() : null;
         }
 
 

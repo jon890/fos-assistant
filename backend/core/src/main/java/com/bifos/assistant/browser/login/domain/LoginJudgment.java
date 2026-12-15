@@ -62,8 +62,11 @@ public record LoginJudgment(
     public record Provider(int n, String site) {
     }
 
-    /** 그림 글자 보안문자다. {@code image} 는 그림 요소, {@code field} 는 글자 칸, {@code refresh} 는 "다른 그림" 단추이고 없으면 null 이다. */
-    public record Captcha(int image, int field, Integer refresh) {
+    /**
+     * 그림 글자 보안문자다. {@code image} 는 그림 요소, {@code field} 는 글자 칸, {@code refresh} 는 "다른 그림" 단추이고 없으면 null 이다.
+     * {@code prompt} 는 무엇을 넣으라는 화면 글 덩어리이고("영수증의 총 금액은?") 없으면 null 이다.
+     */
+    public record Captcha(int image, int field, Integer refresh, Integer prompt) {
     }
 
     /** 정보 제공 동의의 항목 글 덩어리와 허용 단추다. */

@@ -352,7 +352,7 @@ class BrowserReloginTest {
         }
         // 아이디, 비밀번호 칸과 함께 보안문자가 있어도 사람이 풀 화면이다
         JudgeSlot.Result withCaptcha = screen(true, JudgeStage.CREDENTIALS, 3, 4);
-        when(withCaptcha.judgment().captcha()).thenReturn(new LoginJudgment.Captcha(5, 6, null));
+        when(withCaptcha.judgment().captcha()).thenReturn(new LoginJudgment.Captcha(5, 6, null, null));
         stuckJudged(withCaptcha);
         assertThat(relogin.attempt(OWNER, STUCK, null).outcome()).isEqualTo(ReloginOutcome.SKIPPED);
 

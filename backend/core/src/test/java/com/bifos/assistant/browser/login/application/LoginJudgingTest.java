@@ -493,9 +493,29 @@ class LoginJudgingTest {
         assertThat(card.fields()).containsExactly("username", "password", "captcha");
         assertThat(card.captcha().image()).isEqualTo("data:image/png;base64,AAAA");
         assertThat(card.captcha().refresh()).isNotNull();
+        assertThat(card.captcha().prompt()).isNull();
 
         when(elements.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.empty());
         assertThat(judging(elements, answer).card(entry(false), "T1", form(), true).step()).isEqualTo(LoginStep.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("그림 글자 화면의 질문 글을 판단이 고르면 그 화면 글을 그대로 카드의 그림 질문으로 보인다")
+    void captchaPromptFromScreenText() {
+        LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/captcha", "보안 확인", 5,
+            List.of(new LoginScreenDigest.Text(0, "보안 확인을 완료해 주세요"), new LoginScreenDigest.Text(1, "영수증의 총 금액은?")),
+            List.of(new LoginScreenDigest.Element(2, "input", "text", "", "정답"), new LoginScreenDigest.Element(100_000, "img", "", "", "captcha.png")),
+            List.of());
+        LoginElements elements = mock(LoginElements.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
+        when(elements.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+
+        LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 100000, \"field\": 2, \"prompt\": 1}}")
+            .card(entry(true), "T1", form(), true);
+
+        assertThat(card.step()).isEqualTo(LoginStep.CAPTCHA);
+        assertThat(card.captcha().prompt()).isEqualTo("영수증의 총 금액은?");
     }
 
 

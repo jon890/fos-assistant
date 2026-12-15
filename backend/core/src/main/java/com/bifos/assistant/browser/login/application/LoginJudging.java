@@ -520,7 +520,10 @@ public class LoginJudging {
             refresh = entry.elementId("captcha-refresh", tab, digest.timeOrigin(), other.get().n(), other.get().label());
             entry.actions.put(refresh, new LoginEntry.Pick(other.get(), digest.docOf(other.get()).orElseThrow(), false));
         }
-        return state.withSteps(List.of(), null, new LoginCardState.Captcha(image.get(), refresh));
+        // 무엇을 넣으라는 질문 글은 판단이 고른 번호의 화면 글을 그대로 옮긴다. 모델은 그림을 보지 않고 답을 넣지 않는다(설계 DECISION52)
+        String prompt = digest.texts().stream().filter(text -> picked.prompt() != null && text.n() == picked.prompt())
+            .map(LoginScreenDigest.Text::text).findFirst().orElse(null);
+        return state.withSteps(List.of(), null, new LoginCardState.Captcha(image.get(), refresh, prompt));
     }
 
 

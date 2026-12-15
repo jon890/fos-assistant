@@ -37,7 +37,23 @@ class LoginJudgmentReaderTest {
         assertThat(question.stage()).isEqualTo(JudgeStage.QUESTION);
         assertThat(List.of(question.question(), question.answer())).containsExactly(2, 6);
         assertThat(captcha.stage()).isEqualTo(JudgeStage.CAPTCHA);
-        assertThat(captcha.captcha()).isEqualTo(new LoginJudgment.Captcha(100_000, 6, 3));
+        assertThat(captcha.captcha()).isEqualTo(new LoginJudgment.Captcha(100_000, 6, 3, null));
+    }
+
+
+    @Test
+    @DisplayName("그림 글자의 질문 글 번호를 받고, 화면에 없는 번호나 숫자가 아닌 값이면 판단을 버리지 않고 질문 글만 비운다")
+    void readsCaptchaPrompt() {
+        LoginJudgment asked = read("{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 100000, \"field\": 6, \"prompt\": 4}}")
+            .orElseThrow();
+        LoginJudgment missing = read("{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 100000, \"field\": 6, \"prompt\": 77}}")
+            .orElseThrow();
+        LoginJudgment wrongKind = read("{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 100000, \"field\": 6, \"prompt\": \"총 금액\"}}")
+            .orElseThrow();
+
+        assertThat(asked.captcha()).isEqualTo(new LoginJudgment.Captcha(100_000, 6, null, 4));
+        assertThat(missing.captcha().prompt()).isNull();
+        assertThat(wrongKind.captcha().prompt()).isNull();
     }
 
 

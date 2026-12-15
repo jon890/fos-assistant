@@ -154,8 +154,11 @@ public record LoginCardState(
     }
 
 
-    /** 그림 글자 보안문자다. {@code image} 는 PNG data URL, {@code refresh} 는 "다른 그림" 단추의 번호이고 없으면 null 이다. */
-    public record Captcha(String image, String refresh) {
+    /**
+     * 그림 글자 보안문자다. {@code image} 는 PNG data URL, {@code refresh} 는 "다른 그림" 단추의 번호이고 없으면 null 이다. {@code prompt} 는 판단이 고른
+     * 질문 글 덩어리의 화면 글 그대로이고("영수증의 총 금액은?") 없으면 null 이다.
+     */
+    public record Captcha(String image, String refresh, String prompt) {
     }
 
     /**

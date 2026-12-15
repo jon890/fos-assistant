@@ -438,7 +438,7 @@ class SavedLoginFillTest {
     @DisplayName("아이디, 비밀번호 칸과 함께 보안문자가 있는 화면에는 저장값을 풀지 않고 카드가 사람에게 보인다")
     void captchaWithCredentialsIsNotFilled() {
         JudgeSlot.Result withCaptcha = screen(true, JudgeStage.CREDENTIALS, 3, 4);
-        when(withCaptcha.judgment().captcha()).thenReturn(new LoginJudgment.Captcha(5, 6, null));
+        when(withCaptcha.judgment().captcha()).thenReturn(new LoginJudgment.Captcha(5, 6, null, null));
         screens(withCaptcha);
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.CREDENTIALS);
