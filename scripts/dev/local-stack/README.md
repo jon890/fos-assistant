@@ -76,7 +76,7 @@ node scripts/dev/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 - Google 로그인은 기본 슬롯에서만 된다. OAuth 리디렉션 주소가 기본 슬롯의 web 포트에만 등록돼 있다. 다른 슬롯은 Google 칸을 비우고 띄우며, 회귀 실행기처럼 로컬 관리자 JWT 로 돈다. 사람이 화면을 봐야 할 때만 기본 슬롯을 쓴다.
 - Codex 로그인은 공용 폴더의 한 벌을 모든 슬롯이 함께 쓴다(아래 "모델 계정").
 - 이미지와 jar 빌드는 슬롯끼리 한 번에 하나만 한다. 둘이 함께 만들자 맥 부하가 100 까지 올라 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다. 잠금은 `~/.local/share/fos-assistant/local-stack-build.lock` 이고, 잡은 프로세스가 죽었으면 다음 빌드가 지우고 잡는다.
-- `up` 은 그 슬롯의 Hermes 컨테이너가 돌지 않으면 Hermes 집에 남은 `gateway.sock` 을 지운다. Hermes 가 비정상으로 끝나 이 파일이 남으면 다음 gateway 가 control listener 를 열지 못해 재시작을 거듭 실패한다.
+- `up` 은 그 슬롯의 Hermes 컨테이너가 돌지 않으면 Hermes 집에 남은 `gateway.sock` 을 지운다. Hermes 가 비정상으로 끝나 이 항목이 남으면 다음 gateway 가 control listener 를 열지 못해 재시작을 거듭 실패한다. Docker Desktop 의 맥 폴더 마운트에서는 맥 쪽에서도 컨테이너 안에서도 파일이 없어 보이는데 bind 만 `EADDRINUSE` 로 실패하는 유령 항목이 남는다. 그래서 맥 쪽 파일을 지운 뒤, 같은 자리를 붙인 짧은 컨테이너 안에서 Hermes 와 같은 사용자로 그 경로에 `touch` 를 시도하고 `rm -f` 한다(2026-12-15 실측으로 풀린 방법).
 - `up` 은 Control Plane 만 다시 만든 뒤 Hermes 기록에 `fos-assistant` MCP 연결이 쉬는 상태(parked)로 들어간 줄이 있으면 Hermes 를 다시 띄운다. 그대로 두면 Hermes 가 300초 뒤에야 스스로 다시 붙고, 그 사이 실행은 도구 없이 끝난다. Control Plane 이 Hermes 가 뜬 뒤에 떠야 해서 compose 의존 순서를 뒤집는 쪽은 고르지 않았다.
 
 메모리 32GB 맥에서 한 슬롯이 쓰는 메모리와 함께 띄울 수 있는 슬롯 수는 "슬롯 메모리 실측" 이 갖는다.

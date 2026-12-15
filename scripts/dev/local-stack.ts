@@ -516,6 +516,42 @@ export function removeStaleGatewaySocket(
   return true;
 }
 
+/**
+ * Docker Desktop 의 맥 폴더 바인드 마운트에는 Hermes 가 비정상으로 끝난 뒤 맥 쪽에서는 보이지 않는 소켓 항목이 남는다.
+ * 컨테이너 안에서 그 경로는 없는 파일로 보이지만 bind 는 EADDRINUSE 로 실패하고, 그 경로에 touch(ENXIO)를 시도한 뒤
+ * rm -f 하면 풀렸다(2026-12-15 실측). 그래서 같은 자리를 붙인 짧은 컨테이너 안에서 Hermes 와 같은 사용자로 그렇게 지운다.
+ * 이미지는 docker-proxy 가 쓰는 node 이미지라 따로 받지 않는다.
+ */
+function clearGhostGatewaySocket(hermesHome: string): void {
+  const user = `${process.getuid?.() ?? 501}:${process.getgid?.() ?? 20}`;
+  const result = spawnSync(
+    "docker",
+    [
+      "run",
+      "--rm",
+      "--network",
+      "none",
+      "-u",
+      user,
+      "-v",
+      `${hermesHome}:/opt/data`,
+      "--entrypoint",
+      "sh",
+      GHOST_SOCKET_IMAGE,
+      "-c",
+      "touch /opt/data/gateway.sock 2>/dev/null; rm -f /opt/data/gateway.sock",
+    ],
+    { encoding: "utf-8" },
+  );
+  if (result.status !== 0)
+    log(
+      `남은 gateway.sock 을 컨테이너 안에서 지우지 못했다(exit ${result.status}). Hermes 가 control listener 를 열지 못하면 다시 up 한다`,
+    );
+}
+
+/** compose.yml 의 docker-proxy 이미지와 같다. */
+const GHOST_SOCKET_IMAGE = "node:26.15.0-trixie-slim";
+
 /** 이 슬롯의 Hermes 컨테이너가 돌고 있으면 참이다. */
 function hermesRunning(): boolean {
   const result = spawnSync(
@@ -591,6 +627,7 @@ function prepare(services: string[] = []): Record<string, string> {
   const running = hermesRunning();
   if (removeStaleGatewaySocket(PATHS.hermesHome, running))
     log("Hermes 가 돌지 않는데 남아 있던 gateway.sock 을 지웠다");
+  if (!running) clearGhostGatewaySocket(PATHS.hermesHome);
   log(
     linkSharedCodexAuth(
       PATHS.hermesHome,
