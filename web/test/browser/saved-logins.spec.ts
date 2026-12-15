@@ -948,3 +948,74 @@ test("응답에 설명 칸이 없는 옛 서버여도 줄을 펼치면 지금 �
     "내 브라우저로 이 사이트에서 찾고 읽는 일을 도와요",
   );
 });
+
+test("스위치 요청이 처리되는 동안 줄을 다시 펼쳐 시작한 설명 조회가 늦게 와도 스위치 뒤 설명을 덮지 않는다", async ({
+  page,
+}) => {
+  /** 변경 도중 시작한 조회가 바뀌기 전 목록으로 바뀐 뒤의 설명을 되돌리면 깨진다(rule-68). */
+  const on = {
+    abilities: [{ name: null, text: "켜진 줄의 설명" }],
+    notices: [],
+    safety: [],
+  };
+  const off = {
+    abilities: [{ name: null, text: "꺼진 줄의 설명" }],
+    notices: [],
+    safety: [],
+  };
+  const state: FakeSavedLogins = {
+    available: true,
+    items: [item("shop.example", "shop.example", { guide: on })],
+    deleted: [],
+  };
+  await fakeRoutes(page, state);
+  let releasePatch: () => void = () => {};
+  const patchGate = new Promise<void>((resolve) => {
+    releasePatch = resolve;
+  });
+  let releaseRead: () => void = () => {};
+  const readGate = new Promise<void>((resolve) => {
+    releaseRead = resolve;
+  });
+  let calls = 0;
+  await page.route("**/api/browser/saved-logins", async (route) => {
+    calls += 1;
+    if (calls === 3) {
+      // 스위치 요청 도중 다시 펼친 조회다. 바뀌기 전 목록을 읽고 늦게 온다
+      const before = JSON.parse(JSON.stringify(state)) as FakeSavedLogins;
+      await readGate;
+      return json(route, before);
+    }
+    return route.fallback();
+  });
+  await page.route(
+    "**/api/browser/saved-logins/shop.example",
+    async (route) => {
+      await patchGate;
+      state.items[0]!.enabled = false;
+      state.items[0]!.guide = off;
+      return json(route, state);
+    },
+  );
+  await page.goto("/connections");
+  const row = await openRow(page, "shop.example");
+  await expect.poll(() => calls).toBe(2);
+  const patched = page.waitForResponse(
+    (response) => response.request().method() === "PATCH",
+  );
+  await row.getByRole("switch").click();
+  await row.locator("[aria-expanded=true]").click();
+  await row.locator("[aria-expanded=false]").click();
+  await expect.poll(() => calls).toBe(3);
+  releasePatch();
+  await patched;
+  const ability = row.getByTestId("saved-login-ability");
+  await expect(ability).toHaveText("꺼진 줄의 설명");
+  const late = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/browser/saved-logins",
+  );
+  releaseRead();
+  await late;
+  await expect(ability).toHaveText("꺼진 줄의 설명");
+});

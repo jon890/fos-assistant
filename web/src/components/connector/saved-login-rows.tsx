@@ -81,6 +81,8 @@ export function SavedLoginSection({
     setError(null);
     try {
       const response = await request();
+      // 변경이 처리되는 동안 시작한 설명 조회도 바뀌기 전 목록을 읽었을 수 있어 끝날 때 한 번 더 올린다
+      guides.invalidate();
       if (response.ok) onList((await response.json()) as SavedLoginList);
       else {
         setError(await describeFailure(response, { BROWSER_LOGIN_BUSY: BUSY }));
