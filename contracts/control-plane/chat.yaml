@@ -3223,6 +3223,10 @@ components:
           type: string
         description:
           type: string
+          description: 근거 사실, 필요한 까닭, 알려 주면 할 일의 세 칸을 붙인 글이다. 버전 1 로 저장한 카드는 비서가 쓴 한 칸 그대로다
+        evidence:
+          type: string
+          description: 근거 사실 한 줄이다. 버전 1 로 저장한 카드에는 없다
         goal:
           type: string
           description: 시작하면 보낼 목표 글이다
@@ -3242,6 +3246,9 @@ components:
       properties:
         goal:
           type: string
+        evidence:
+          type: string
+          description: 시작한 카드의 근거 한 줄이다. 버전 1 로 저장한 카드에는 없다
         steps:
           type: array
           items:
