@@ -162,9 +162,19 @@ public class BrowserLogins {
     }
 
 
-    /** 사람이 보낸 값을 넣지 못한 뒤의 카드면 {@code unfilled} 안내를 달고 "화면에서 직접 할게요" 를 큰 단추로 둔다. 다음 넣기까지 카드 읽기마다 단다. 끝난 카드에는 달지 않는다. */
+    /**
+     * 사람이 보낸 값을 넣지 못한 뒤의 카드면 {@code unfilled} 안내를 달고 "화면에서 직접 할게요" 를 큰 단추로 둔다. 다음 넣기까지 칸을 보이는 카드 읽기마다
+     * 단다. 끝났거나 칸이 없는 단계(승인 기다림, 알 수 없음)로 바뀌면 안내를 지운다. 판단 중이면 다음 읽기까지 둔다.
+     */
     static LoginCardState unfilled(LoginEntry entry, LoginCardState state) {
-        return !entry.unfilled || entry.finished || state.step() == LoginStep.DONE ? state : state.withNotice(UNFILLED).withScreen(LoginCardState.PRIMARY);
+        if (!entry.unfilled) {
+            return state;
+        }
+        if (entry.finished || state.step() == LoginStep.DONE || (state.fields().isEmpty() && state.step() != LoginStep.JUDGING)) {
+            entry.unfilled = false;
+            return state;
+        }
+        return state.withNotice(UNFILLED).withScreen(LoginCardState.PRIMARY);
     }
 
 
@@ -201,8 +211,6 @@ public class BrowserLogins {
             try {
                 entry.submitting = true;
                 entry.touchedAt = clock.instant();
-                entry.stepAtPress = entry.step;
-                entry.progressAtPress = entry.progress;
                 // 한 번 쓰는 값은 이 요청 안에서 시작한 판단의 요약에서만 가리고, 요청이 끝나면 놓는다(설계 DECISION51)
                 entry.oneTime = ONE_TIME.stream().map(values::get).flatMap(Optional::stream).toList();
                 Optional<String> shown = entry.tab == null && !entry.finished && !entry.reenter ? cards.takeUnjudged(key, userId) : Optional.empty();
@@ -369,6 +377,8 @@ public class BrowserLogins {
             }
             // 원격 화면을 연 뒤에는 사람이 볼 확인 창을 서버가 닫지 않는다
             entry.stopDialogs();
+            // 사람이 화면에서 직접 하기로 했으니 넣지 못했다는 안내는 그만 보인다
+            entry.unfilled = false;
             // 원격 화면으로 직접 로그인하는 동안도 카드가 사람 차지로 남게 마지막 요청 시각을 갱신한다(browser-lock 설계 「주인 판정」)
             entry.touchedAt = clock.instant();
             // 기본 칸 카드에서 화면을 열었으면 그 뒤로는 지금처럼 판단한다

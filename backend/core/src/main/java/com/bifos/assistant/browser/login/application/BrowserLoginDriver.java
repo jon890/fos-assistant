@@ -32,6 +32,7 @@ import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
@@ -361,8 +362,15 @@ public class BrowserLoginDriver {
             LoginForm.Progress progress = progress(userId, host, before.submitted(), before.submittedOrigin(), before.filled());
             LoginStep step = form.step(progress);
             List<String> fields = form.cardFields(step);
-            if (fields.isEmpty() || !Set.copyOf(fields).equals(values.fields()) || !form.https() || !inSite || BrowserTabControl.nonPublicAddress(form.url())
-                || form.count("password") > 1) {
+            Optional<String> refused = fields.isEmpty() ? Optional.of("no_fields_" + step.name().toLowerCase(Locale.ROOT))
+                : !Set.copyOf(fields).equals(values.fields()) ? Optional.of("fields_mismatch")
+                    : !form.https() ? Optional.of("not_https")
+                        : !inSite ? Optional.of("other_site")
+                            : BrowserTabControl.nonPublicAddress(form.url()) ? Optional.of("non_public")
+                                : form.count("password") > 1 ? Optional.of("field_refused_password_count" + form.count("password")) : Optional.empty();
+            if (refused.isPresent()) {
+                // 값, 주소, 화면 글 없이 까닭의 종류만 남긴다. 판단으로 넣는 길(LoginFill)과 같은 형식이다
+                log.warn("login fill skipped reason={} site={}", refused.get(), LoginSites.site(tab.loginHost()).orElse(tab.loginHost()));
                 return new Judged(step, form, progress);
             }
             try {

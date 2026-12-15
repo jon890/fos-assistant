@@ -357,37 +357,6 @@ class LoginCardFollowTest {
 
 
     @Test
-    @DisplayName("접힌 뒤 다시 판단한 단계가 값을 보낸 때와 같고 그 뒤 제출이 없었으면 다시 열기 알림 없이 접힘만 풀어 넣던 칸을 지우지 않는다")
-    void sameStepWithoutSubmitUnfoldsQuietly() {
-        UUID key = collapsedOnCode();
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
-        // 값을 보낸 때와 같은 칸 화면이고 그 뒤 제출 진행이 바뀌지 않은 접힘이다
-        entry.stepAtPress = LoginStep.CREDENTIALS;
-        entry.progressAtPress = entry.progress;
-        entry.folded = new LoginCardState("naver.com", "네이버", LoginStep.CREDENTIALS, List.of("username", "password"), null, null);
-
-        LoginCardTick seen = follow.tick(OWNER, key);
-
-        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.UNFOLDED);
-        assertThat(seen.state().fields()).containsExactly("username", "password");
-        assertThat(entry.pressedKind).isNull();
-    }
-
-
-    @Test
-    @DisplayName("접힌 뒤 단계가 같아도 그 사이 제출이 있었으면(사이트가 같은 칸으로 돌아옴) 그대로 다시 연다")
-    void sameStepAfterSubmitReopens() {
-        UUID key = collapsedOnCode();
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
-        entry.stepAtPress = LoginStep.CREDENTIALS;
-        entry.progressAtPress = LoginForm.Progress.FRESH;
-        entry.folded = new LoginCardState("naver.com", "네이버", LoginStep.CREDENTIALS, List.of("username", "password"), null, null);
-
-        assertThat(follow.tick(OWNER, key).kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
-    }
-
-
-    @Test
     @DisplayName("값을 받은 요청이 잠금을 쥐고 판단하는 동안의 카드 읽기는 BROWSER_LOGIN_BUSY 대신 칸 없는 판단 중(JUDGING)이다")
     void viewWhileSubmittingIsJudging() throws Exception {
         UUID key = UUID.randomUUID();
@@ -425,5 +394,47 @@ class LoginCardFollowTest {
             release.countDown();
             holder.join();
         }
+    }
+
+
+    @Test
+    @DisplayName("같은 문서에 머무는 사이트에서 두 번째로 넣고 제출해 다시 틀리거나(WRONG) 인증번호 단계(CODE)면 제출 진행이 그대로여도 알림과 함께 다시 연다")
+    void sameDocumentResubmitReopens() {
+        for (LoginStep step : List.of(LoginStep.WRONG, LoginStep.CODE)) {
+            UUID key = UUID.randomUUID();
+            LoginForm screen = step == LoginStep.CODE ? form(LOGIN, 1, "code") : form(LOGIN, 1, "username", "password");
+            Judged result = new Judged(step, screen, submitted(LoginStep.CREDENTIALS), true);
+            when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenReturn(result);
+            // 판단이 고른 칸에 넣는 길도 같은 문서에 넣고 제출한 판정을 돌려준다
+            doReturn(Optional.of(result)).when(driver).onTab(eq(OWNER), eq("LOGIN1"), any());
+
+            for (int round = 0; round < 2; round++) {
+                LoginCardState state = logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET));
+                assertThat(state.step()).as("%s %d번째 제출", step, round + 1).isEqualTo(LoginStep.WORKING);
+                LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+                entry.folded = new LoginCardState("naver.com", "네이버", step, screen.cardFields(step), null, null);
+
+                LoginCardTick seen = follow.tick(OWNER, key);
+
+                assertThat(seen.kind()).as("%s %d번째 제출", step, round + 1).isEqualTo(LoginCardTick.Kind.REOPENED);
+            }
+        }
+    }
+
+
+    @Test
+    @DisplayName("값을 넣지 못한 안내는 원격 화면을 열면 지운다")
+    void unfilledClearsWhenScreenOpens() {
+        UUID key = UUID.randomUUID();
+        LoginValues entered = values("username", USER, "password", SECRET);
+        when(driver.fill(eq(OWNER), eq(tab), any(), eq(entered)))
+            .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"), LoginForm.Progress.FRESH));
+        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"),
+            LoginForm.Progress.FRESH));
+        assertThat(logins.submit(OWNER, key, STUCK, entered).notice()).isEqualTo(BrowserLogins.UNFILLED);
+
+        logins.screen(OWNER, key, STUCK);
+
+        assertThat(logins.entry(OWNER, key).orElseThrow().unfilled).isFalse();
     }
 }

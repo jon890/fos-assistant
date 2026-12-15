@@ -1,16 +1,13 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCardTick;
 import com.bifos.assistant.browser.login.application.dto.LoginCardTick.Kind;
 import com.bifos.assistant.browser.login.application.port.LoginCardSignals;
-import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.time.Duration;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
@@ -34,8 +31,6 @@ public class LoginCardFollow {
     static final Duration TICK = Duration.ofSeconds(1);
     /** 따라가기가 멈춰 카드를 펼칠 때 잠금을 기다리는 상한이다. 요청이 잠금을 쥐고 있으면 그 요청이 카드를 정한다. */
     private static final Duration GIVE_UP_WAIT = Duration.ofSeconds(5);
-    /** 사람이 값을 보낸 누르기의 종류다. */
-    private static final Set<String> FILL_KINDS = Set.of(LoginCardMarks.CREDENTIALS, LoginCardMarks.CODE, LoginCardMarks.ANSWER);
 
     private final BrowserLogins logins;
     private final BackgroundTasks tasks;
@@ -131,30 +126,10 @@ public class LoginCardFollow {
             if (state.step() == LoginStep.JUDGING) {
                 return LoginCardTick.of(Kind.WAIT);
             }
-            if (unsubmitted(entry, state)) {
-                // 보낸 값이 제출되지 않아 같은 칸 화면 그대로다. 다시 열기 알림을 보내지 않고 접힘만 풀어, 웹의 다음 읽기가 넣던 칸을 그대로 보이게 한다
-                entry.unfold();
-                log.warn("login card follow unfolded without submit site={} step={}", entry.site, state.step());
-                return new LoginCardTick(Kind.UNFOLDED, state);
-            }
             return reopened(entry, state);
         } finally {
             entry.lock.unlock();
         }
-    }
-
-
-    /**
-     * 값을 보낸 누르기가 접혔는데 다시 판단한 단계가 값을 보낸 때와 같고 그 뒤 제출이 없었는가. 그대로 다시 열면 사람이 넣던 칸이 빈 카드로 다시 뜬다.
-     * 단추 누르기(간편 로그인, 동의, 계정, 인증번호 요청)는 제출이 없는 것이 보통이라 보지 않는다.
-     */
-    static boolean unsubmitted(LoginEntry entry, LoginCardState state) {
-        LoginForm.Progress was = entry.progressAtPress;
-        if (!FILL_KINDS.contains(entry.pressedKind) || was == null) {
-            return false;
-        }
-        boolean sameStep = entry.stepAtPress == null ? !state.fields().isEmpty() : entry.stepAtPress == state.step();
-        return sameStep && was.submitted().equals(entry.progress.submitted()) && was.submittedOrigin() == entry.progress.submittedOrigin();
     }
 
 

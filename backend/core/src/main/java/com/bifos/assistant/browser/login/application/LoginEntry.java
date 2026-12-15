@@ -184,10 +184,6 @@ final class LoginEntry {
      * 보인다. 다음 넣기에 비운다.
      */
     volatile boolean unfilled;
-    /** 사람이 값을 보낸 때의 단계다. 뒤 따라가기가 다시 판단한 단계가 이와 같고 그 뒤 제출이 없었으면 카드를 다시 열지 않는다. */
-    LoginStep stepAtPress;
-    /** 사람이 값을 보낸 때의 제출 진행이다. {@link #stepAtPress} 와 함께 본다. */
-    LoginForm.Progress progressAtPress;
     /** 사람이 보낸 값을 받은 요청이 잠금을 쥐고 판단하거나 넣는 중이다. 그 사이의 카드 읽기는 바쁨 대신 판단 중을 받는다. */
     volatile boolean submitting;
     /**
