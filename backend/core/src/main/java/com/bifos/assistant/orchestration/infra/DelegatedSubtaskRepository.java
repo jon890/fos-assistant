@@ -116,10 +116,10 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int succeed(@Param("id") Long id, @Param("executionId") Long executionId, @Param("now") Instant now);
 
 
-    /** 그 시도의 실행이 끝났는데 사람 손을 기다린다. 4자리에서 빠진다. */
+    /** 그 시도의 실행이 끝났는데 사람 손을 기다린다. 4자리에서 빠진다. 카드를 맨 아래로 옮길 기준 시각({@code moved_at})도 적는다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update DelegatedSubtask s set s.status = 'PAUSED', s.pausedAt = :now, s.updatedAt = :now
+            update DelegatedSubtask s set s.status = 'PAUSED', s.pausedAt = :now, s.movedAt = :now, s.updatedAt = :now
             where s.id = :id and s.status = 'RUNNING' and s.updatedAt = :startedAt
             """)
     int pause(@Param("id") Long id, @Param("startedAt") Instant startedAt, @Param("now") Instant now);

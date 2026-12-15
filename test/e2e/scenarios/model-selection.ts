@@ -48,7 +48,6 @@ type GroupCatalogView = {
       name: string;
       models: string[];
       reasoning: Record<string, { support: string; disable: string }>;
-      reasoningCapable: Record<string, boolean>;
     }[];
     reasoningEfforts: string[];
   } | null;
@@ -99,7 +98,8 @@ export const modelSelectionScenario: Scenario = {
       options.providers.length === 1 &&
         options.providers[0]?.provider === PROFILE_DEFAULT.provider &&
         options.providers[0]?.models.includes(PROFILE_DEFAULT.model) === true &&
-        options.providers[0]?.reasoningCapable["example-model-mini"] === false,
+        options.providers[0]?.reasoning["example-model-mini"]?.support ===
+          "UNSUPPORTED",
       `인증된 provider 하나만 와야 한다: ${JSON.stringify(options.providers)}`,
     );
     expect(

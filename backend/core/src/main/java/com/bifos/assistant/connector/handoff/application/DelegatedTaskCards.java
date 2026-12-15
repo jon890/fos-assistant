@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
@@ -70,6 +71,7 @@ public class DelegatedTaskCards {
     private final LiveProperties<DelegationProperties> delegation;
     private final Clock clock;
     private final WorkTaskCards workCards;
+    private final CardPlaceMessages placeMessages;
     private final ObjectProvider<PaymentFlowHooks> paymentHooks;
 
 
@@ -79,6 +81,7 @@ public class DelegatedTaskCards {
         Read read = read(user, conversationId);
         List<TaskCardView> cards = new ArrayList<>(read.built().cards().stream().map(Card::view).toList());
         cards.addAll(read.works().cards());
+        cards.replaceAll(card -> placed(conversationId, card));
         List<DeliveryRef> failed = deliveryReads.unattachedRetryable(conversationId).stream()
             .map(state -> new DeliveryRef(state.deliveryId(), state.status().name()))
             .toList();
@@ -91,7 +94,8 @@ public class DelegatedTaskCards {
     public Optional<TaskCardView> work(CurrentUser user, Long conversationId, Long workId) {
         return read(user, conversationId).works().cards().stream()
             .filter(card -> workId.equals(card.workId()))
-            .findFirst();
+            .findFirst()
+            .map(card -> placed(conversationId, card));
     }
 
 
@@ -125,6 +129,15 @@ public class DelegatedTaskCards {
                 members));
         }
         return bundles;
+    }
+
+
+    /** 사람 차례가 있었던 카드에 옮겨 그릴 메시지 번호를 붙인다(docs/features/agent/work-in-view/design.md 의 "옮길 자리 계산"). */
+    private TaskCardView placed(Long conversationId, TaskCardView card) {
+        if (card.movedAt() == null) {
+            return card;
+        }
+        return card.withMovedAfter(placeMessages.lastAt(conversationId, card.movedAt()).orElse(null));
     }
 
 
@@ -288,7 +301,9 @@ public class DelegatedTaskCards {
                     .toList(),
                 resultMessageId,
                 resultExecutionId,
-                null));
+                // 일 카드가 아닌 맡긴 일 카드도 스펙의 일 카드라 옮긴다. 멈춤 기록이 없어 단계가 있는 넘기기를 띄운 가장 늦은 시각을 쓴다. 배포 전 넘기기도
+                // 그 시각에 마지막이던 메시지로 자리를 정하므로, 맡긴 답 안에서 띄운 넘기기는 옮기지 않고 그 뒤에 띄운 넘기기만 그 자리로 옮긴다
+                null).withMovedAt(its.stream().map(TaskActionRow::humanAt).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null)));
             List<Long> stopDelegations = new ArrayList<>(delegated ? List.of(anchor.id()) : List.of());
             List<Long> stopTurns = new ArrayList<>();
             for (AgentExecution root : bound) {

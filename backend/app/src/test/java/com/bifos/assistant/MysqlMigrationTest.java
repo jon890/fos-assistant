@@ -4,6 +4,8 @@ package com.bifos.assistant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.MysqlIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlTestDatabase;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -14,25 +16,22 @@ import java.sql.SQLException;
 import java.util.List;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
 /**
  * 운영과 같은 순서로 실제 MySQL 에서 기동한다. Flyway 가 처음부터 끝까지 마이그레이션하고 Hibernate 가 그 스키마를 검증한다.
  *
  * <p>다른 검사는 H2 에서 엔티티로 스키마를 만들어 이 길을 지나지 않는다. 문맥이 뜨면 두 단계가 모두 통과한 것이다.
+ *
+ * <p>공유 MySQL 컨텍스트도 JVM 마다 빈 DB 에서 Flyway 와 스키마 검증을 거쳐 뜨므로 같은 컨텍스트를 쓴다. 따로 띄우면 기동이 한 번
+ * (CI 에서 35~88초) 더 든다. 이 클래스의 검사는 스키마만 보고 줄에 기대지 않으며, 빈 DB 가 필요한 검사는 DB 를 직접 만든다.
  */
-@Tag("mysql")
-@SpringBootTest
-@ActiveProfiles("test")
+@BackendIntegrationTest
+@MysqlIntegrationTest
 class MysqlMigrationTest {
 
     private static final String DEFAULT_COLLATION = "utf8mb4_0900_ai_ci";
@@ -43,18 +42,6 @@ class MysqlMigrationTest {
 
     @Autowired
     private Flyway flyway;
-
-
-    @DynamicPropertySource
-    static void useMysql(DynamicPropertyRegistry registry) {
-        MysqlTestDatabase database = MysqlTestDatabase.create();
-        registry.add("spring.datasource.url", database::url);
-        registry.add("spring.datasource.username", database::username);
-        registry.add("spring.datasource.password", database::password);
-        registry.add("spring.datasource.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
-        registry.add("spring.flyway.enabled", () -> "true");
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
-    }
 
 
     @Test

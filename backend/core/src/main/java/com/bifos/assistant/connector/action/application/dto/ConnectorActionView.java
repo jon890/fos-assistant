@@ -57,47 +57,10 @@ public record ConnectorActionView(
     }
 
 
-    /** 브라우저 차례를 모르는 기존 호출과 호환한다. */
-    public ConnectorActionView(UUID actionId, String connectorId, String toolName, String title, ToolRisk risk,
-        ActionStatus status, String argsJson, String resultText, String errorCode, Instant createdAt,
-        Instant expiresAt, boolean grantAllowed, boolean hiddenArgs, Map<String, String> argLabels, boolean conversationGrantAllowed,
-        Instant acknowledgedAt) {
-        this(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
-            expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, acknowledgedAt, null);
-    }
-
-
     /** 같은 줄에 브라우저 차례를 기다리는 모양을 붙인다. */
     public ConnectorActionView withBrowserQueue(BrowserQueueView queue) {
         return new ConnectorActionView(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
             expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, acknowledgedAt, queue);
-    }
-
-
-    /** 확인 시각을 모르는 기존 호출과 호환한다. */
-    public ConnectorActionView(UUID actionId, String connectorId, String toolName, String title, ToolRisk risk,
-        ActionStatus status, String argsJson, String resultText, String errorCode, Instant createdAt,
-        Instant expiresAt, boolean grantAllowed, boolean hiddenArgs, Map<String, String> argLabels, boolean conversationGrantAllowed) {
-        this(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
-            expiresAt, grantAllowed, hiddenArgs, argLabels, conversationGrantAllowed, null);
-    }
-
-
-    /** 대화 허락을 모르는 기존 호출과 호환한다. */
-    public ConnectorActionView(UUID actionId, String connectorId, String toolName, String title, ToolRisk risk,
-        ActionStatus status, String argsJson, String resultText, String errorCode, Instant createdAt,
-        Instant expiresAt, boolean grantAllowed, boolean hiddenArgs, Map<String, String> argLabels) {
-        this(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
-            expiresAt, grantAllowed, hiddenArgs, argLabels, false);
-    }
-
-
-    /** 표시 이름이 없는 기존 호출과 호환한다. */
-    public ConnectorActionView(UUID actionId, String connectorId, String toolName, String title, ToolRisk risk,
-        ActionStatus status, String argsJson, String resultText, String errorCode, Instant createdAt,
-        Instant expiresAt, boolean grantAllowed, boolean hiddenArgs) {
-        this(actionId, connectorId, toolName, title, risk, status, argsJson, resultText, errorCode, createdAt,
-            expiresAt, grantAllowed, hiddenArgs, Map.of());
     }
 
 
@@ -150,7 +113,8 @@ public record ConnectorActionView(
             hiddenArgs,
             argLabels,
             action.conversationGrantAllowed() && conversationGrantable,
-            action.acknowledgedAt());
+            action.acknowledgedAt(),
+            null);
     }
 
 

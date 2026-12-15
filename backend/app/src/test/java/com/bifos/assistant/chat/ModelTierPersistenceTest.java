@@ -94,13 +94,13 @@ class ModelTierPersistenceTest {
         assertThat(setting.defaultTier()).isEqualTo(ModelTier.INSTANT);
         assertThat(setting.hidden().entries()).containsExactly(new HiddenModels.Entry("provider-a", null));
         GroupSetting row = settings.findById(MODEL_ID).orElseThrow();
-        assertThat(row.settingValue()).contains("\"version\":1");
+        assertThat(row.settingValue()).contains("\"version\":2");
         assertThat(row.updatedAt()).isNotNull();
     }
 
 
     @Test
-    @DisplayName("공용 이름과 개인 구독 범주는 버전 2 로 한 줄에 남고, 둘을 지우면 버전 1 로 돌아간다")
+    @DisplayName("공용 이름과 개인 구독 범주는 버전 2 로 한 줄에 남고, 둘을 지워도 버전 2 로 쓴다")
     void namedAndPersonalSettingRoundTrips() {
         store.saveTiers(GROUP_ID, stops("example-fast", "example-deep"), ModelTier.HIGH);
         List<ModelSetting.Stop> claude = new ArrayList<>(ModelSetting.emptyTiers());
@@ -119,7 +119,9 @@ class ModelTierPersistenceTest {
 
         store.update(GROUP_ID, current -> current.withSharedName(null).withPersonal("claude-subscription", null));
 
-        assertThat(settings.findById(MODEL_ID).orElseThrow().settingValue()).contains("\"version\":1");
+        assertThat(settings.findById(MODEL_ID).orElseThrow().settingValue()).contains("\"version\":2");
+        assertThat(store.read(GROUP_ID).sharedName()).isNull();
+        assertThat(store.read(GROUP_ID).personal()).isEmpty();
         assertThat(store.read(GROUP_ID).defaultTier()).isEqualTo(ModelTier.HIGH);
     }
 
