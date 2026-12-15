@@ -68,7 +68,7 @@ function command(ref: string, op: string, kind: string, label: string) {
   );
 }
 
-test("인증번호 칸과 결제 링크는 사람만 할 요소이고 편집기는 편집기 요소다", async ({
+test("인증번호 칸은 사람만 할 요소이고, 이름에 결제가 든 링크는 결제 화면이 아니면 보통 링크이며, 편집기는 편집기 요소다", async ({
   page,
 }) => {
   await page.setContent(FORM);
@@ -79,11 +79,9 @@ test("인증번호 칸과 결제 링크는 사람만 할 요소이고 편집기�
     human_only: true,
     reason: "secret",
   });
-  expect(byLabel.get("결제하기")).toMatchObject({
-    kind: "link",
-    human_only: true,
-    reason: "payment",
-  });
+  // 이름의 낱말로 사람 몫을 정하지 않는다(사용자 결정 2026-12-15)
+  expect(byLabel.get("결제하기")).toMatchObject({ kind: "link" });
+  expect(byLabel.get("결제하기")?.human_only).toBeUndefined();
   expect(byLabel.get("본문")).toMatchObject({ kind: "editor" });
   expect(byLabel.get("이름")?.human_only).toBeUndefined();
   expect((byLabel.get("결제하기") as Row & { href?: string }).href).toMatch(
@@ -110,7 +108,7 @@ test("숫자 한 글자 단추와 빈 단추가 한 덩어리에 10개 이상 �
   expect(rest.every((row) => row.human_only === undefined)).toBe(true);
 });
 
-test("요소가 상한을 넘어도 뒤쪽의 구매 단추는 보이는 차례의 번호로 남고, 일반 요소는 빠지며 명령은 앞쪽 요소를 그대로 누른다", async ({
+test("요소가 상한을 넘으면 이름에 구매가 든 링크도 일반 요소처럼 빠지고, 명령은 앞쪽 요소를 그대로 누른다", async ({
   page,
 }) => {
   const menu = Array.from(
@@ -136,15 +134,11 @@ test("요소가 상한을 넘어도 뒤쪽의 구매 단추는 보이는 차례�
   };
 
   expect(value.elements_truncated).toBe(true);
-  expect(value.elements).toHaveLength(151);
+  expect(value.elements).toHaveLength(150);
   expect(value.elements[149]).toMatchObject({ ref: "e150", label: "메뉴 150" });
-  expect(value.elements[150]).toMatchObject({
-    ref: "e202",
-    kind: "link",
-    label: "구매하기",
-    human_only: true,
-    reason: "payment",
-  });
+  expect(
+    value.elements.find((row) => row.label === "구매하기"),
+  ).toBeUndefined();
   expect(
     value.elements.find((row) => row.label === "장바구니"),
   ).toBeUndefined();
@@ -164,7 +158,7 @@ test("요소가 상한을 넘어도 뒤쪽의 구매 단추는 보이는 차례�
   ).toEqual(["메뉴 3"]);
 });
 
-test("상한 뒤에 등록 단추가 많아도 양식 단추를 포함한 구매 단추 몫은 남고, 단추와 링크가 아닌 요소는 보지 않는다", async ({
+test("상한 뒤에 등록 단추가 많아도 결제 화면의 확정 단추 몫은 남고, 이름에 구매가 든 링크와 링크가 아닌 요소는 보지 않는다", async ({
   page,
 }) => {
   const menu = Array.from(
@@ -176,17 +170,14 @@ test("상한 뒤에 등록 단추가 많아도 양식 단추를 포함한 구매
     () => `<button type="button">리뷰 등록</button>`,
   ).join("");
   await page.setContent(
-    `${menu}<input type="password" aria-label="비밀번호">${reviews}<a href="#buy">구매하기</a><form><button>바로 구매</button></form>`,
+    `${menu}<input type="password" aria-label="비밀번호">${reviews}<a href="#buy">구매하기</a><form><button>결제하기</button></form>`,
   );
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
   expect(rows.filter((row) => row.label === "리뷰 등록")).toHaveLength(0);
-  expect(rows.find((row) => row.label === "구매하기")).toMatchObject({
-    ref: "e192",
-    reason: "payment",
-  });
-  // 양식을 제출하는 구매 단추도 결제 단추 몫으로 남는다
-  expect(rows.find((row) => row.label === "바로 구매")).toMatchObject({
+  expect(rows.find((row) => row.label === "구매하기")).toBeUndefined();
+  // 양식을 제출하는 확정 단추가 있으면 결제 화면이고, 그 단추는 결제 확정 몫으로 남는다
+  expect(rows.find((row) => row.label === "결제하기")).toMatchObject({
     ref: "e193",
     human_only: true,
     reason: "payment",
@@ -264,7 +255,7 @@ test("결제 문구가 없는 제출 단추는 일반 쓰기 요소다", async (
   ).toBeUndefined();
 });
 
-test("탈퇴와 해지와 계정 설정은 조작할 수 있고 매수와 매도는 사람에게 넘긴다", async ({
+test("탈퇴, 해지, 계정 설정, 매수, 매도 단추는 이름으로 사람 몫이 되지 않는다", async ({
   page,
 }) => {
   await page.setContent(
@@ -272,14 +263,8 @@ test("탈퇴와 해지와 계정 설정은 조작할 수 있고 매수와 매도
   );
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
-  expect(rows.filter((row) => row.human_only).map((row) => row.label)).toEqual([
-    "매수",
-    "매도",
-    "Sell",
-    "Submit Order",
-    "Trade",
-    "주식 매매",
-  ]);
+  // 돈이 나가는 단추인지는 모델이 판단해 넘긴다(사용자 결정 2026-12-15)
+  expect(rows.filter((row) => row.human_only)).toEqual([]);
 });
 
 test("웹 주소가 없는 빈 탭에서는 같은 이름의 단추라도 누르지 않는다", async ({
@@ -292,7 +277,7 @@ test("웹 주소가 없는 빈 탭에서는 같은 이름의 단추라도 누르
   ).toMatchObject({ ok: false });
 });
 
-test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 꺼진 단추는 건드리지 않는다", async ({
+test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 꺼진 단추는 건드리지 않으며, 이름에 결제가 든 보통 링크는 누른다", async ({
   page,
 }) => {
   await page.setContent(FORM);
@@ -313,8 +298,13 @@ test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 �
     await page.evaluate(command(ref("다음"), "click", "button", "다른 이름")),
   ).toMatchObject({ ok: false });
   expect(
-    await page.evaluate(command(ref("결제하기"), "click", "link", "결제하기")),
+    await page.evaluate(
+      command(ref("인증번호 6자리"), "focus", "input", "인증번호 6자리"),
+    ),
   ).toMatchObject({ ok: false });
+  expect(
+    await page.evaluate(command(ref("결제하기"), "click", "link", "결제하기")),
+  ).toMatchObject({ ok: true });
   expect(
     await page.evaluate(command(ref("제출"), "click", "button", "제출")),
   ).toMatchObject({ ok: false });
@@ -325,7 +315,7 @@ test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 �
     await page.evaluate(
       () => (window as unknown as { clicked: string[] }).clicked,
     ),
-  ).toEqual(["다음"]);
+  ).toEqual(["결제하기", "다음"]);
 });
 
 test("글자 넣기 명령은 그 칸에 초점을 옮기고, 넣은 글은 화면의 요소 목록을 바꾸지 않는다", async ({

@@ -17,8 +17,6 @@
   // 이름으로 보는 비밀 칸이다. type 이 text, tel 인 인증번호·카드 칸도 잡는다
   const SECRET_LABEL =
     /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
-  const PAYMENT_LABEL =
-    /결제|구매|주문|송금|이체|매수|매도|주식|매매|충전|checkout|\bpay\b|buy|purchase|\border\b|\bsell\b|\btrade\b/i;
   const visible = (el) => {
     // 닫힌 details 안의 요소도 Chromium 에서 크기가 남을 수 있다.
     const closed = el.closest("details:not([open])");
@@ -148,10 +146,9 @@
       financialSubmission(el, label)
     )
       return "financial_submit";
-    // 결제나 주문 단추처럼 보이는 링크도 사람에게 넘긴다.
-    return (kind === "button" || kind === "link") && PAYMENT_LABEL.test(label)
-      ? "payment"
-      : null;
+    // 결제, 구매, 주문 같은 낱말로는 사람 몫을 정하지 않는다. 돈이 나가는 단추인지는 모델이 판단해 넘기고, 결제 창 이동은 주소 판정과
+    // 결제 화면 판정이 막는다(사용자 결정 2026-12-15). 결제 화면의 확정 단추 표시는 아래 읽기 차례에서 붙인다
+    return null;
   };
   const selector =
     "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
@@ -181,10 +178,12 @@
       return false;
     if (el.form && (el.type === "submit" || el.type === "image")) return false;
     if (kind === "link") {
+      // 주문서와 결제 주소로 가는 링크는 이름과 상관없이 쓰기가 아닌 누르기로 보지 않는다
       return (
         !el.hasAttribute("aria-expanded") &&
         /^https?:$/.test(el.protocol || "") &&
-        withoutHash(el.href) !== withoutHash(location.href)
+        withoutHash(el.href) !== withoutHash(location.href) &&
+        readableAddress(el.href)
       );
     }
     return (
@@ -332,9 +331,9 @@
         clip(el.getAttribute("aria-label") || el.innerText),
       ),
   );
-  const paymentSubmit = Array.from(
-    document.querySelectorAll(keySelector + ",a[href],a[onclick]"),
-  ).some((el) => {
+  const submitSelector = keySelector + ",a[href],a[onclick]";
+  // 결제 화면의 확정 단추다. 이름이 정확히 맞는 단추만 본다
+  const submitLike = (el) => {
     if (!visible(el)) return false;
     const name = labelOf(el, kindOf(el)).replace(/\s/g, "");
     return (
@@ -349,7 +348,10 @@
             el.getAttribute("href")?.trim() === "#" ||
             el.hasAttribute("onclick"))))
     );
-  });
+  };
+  const paymentSubmit = Array.from(
+    document.querySelectorAll(submitSelector),
+  ).some(submitLike);
   const paymentScreen =
     paymentSubmit ||
     (paymentArea &&
@@ -487,7 +489,16 @@
       continue;
     }
     const label = labelOf(el, kind);
-    const reason = keypad.has(el) ? "secret" : reasonOf(el, kind, label);
+    // 결제 화면의 확정 단추에만 까닭 payment 를 붙인다. 값 이름은 앞 버전의 Control Plane 과 맞추려고 그대로 둔다
+    const reason = keypad.has(el)
+      ? "secret"
+      : reasonOf(el, kind, label) ||
+        (paymentScreen &&
+        (kind === "button" || kind === "link") &&
+        el.matches(submitSelector) &&
+        submitLike(el)
+          ? "payment"
+          : null);
     if (past) {
       more = true;
       if (!reason) continue;
@@ -524,7 +535,7 @@
       !row.disabled &&
       !row.readonly &&
       el.getAttribute("aria-disabled") !== "true" &&
-      (!reason || reason === "payment") &&
+      !reason &&
       !reserved.test(label) &&
       !reserved.test(clip(el.innerText)) &&
       !(kind === "editor" && SECRET_LABEL.test(label))
@@ -577,6 +588,7 @@
           : "unknown"
         : "";
     // 결제 묶음 전용 요청도 비밀 양식과 키패드를 건드리지 않는다. 팝업 거절로 양식을 제출하지 않는다.
+    // 확정은 결제 화면 안에서 판단이 고른 단추다. 이름은 보지 않고 비밀 칸과 키패드, 다른 까닭의 사람 몫만 뺀다
     const confirm = command.effect === "payment-confirm";
     const paymentClick =
       (confirm || command.effect === "payment-dismiss") &&
@@ -590,7 +602,8 @@
       !el.matches("a[href]") &&
       command.payment.human === !!row.human_only &&
       (confirm
-        ? row.human_only && ["payment", "financial_submit"].includes(row.reason)
+        ? ["payment", "financial_submit"].includes(row.reason) ||
+          (paymentScreen && !row.human_only)
         : !row.human_only && (!el.form || el.type === "button")) &&
       !protectedTarget(el, confirm);
     const moved =
