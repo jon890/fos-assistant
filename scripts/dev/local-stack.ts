@@ -639,8 +639,39 @@ function lockOwner(owner: string): number | undefined {
   }
 }
 
-function statOrUndefined(file: string) {
-  return statSync(file, { throwIfNoEntry: false });
+/**
+ * 잠금이 버려졌는지다. 소유자가 죽었거나, 폴더만 있고 소유자 파일이 30초 넘게 없으면(쓰기 전에 죽었다) 버려진 것이다.
+ * 폴더가 없으면 버려진 것이 아니다.
+ */
+function lockStale(lock: string, owner: string): boolean {
+  const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
+  if (since === undefined) return false;
+  const pid = lockOwner(owner);
+  return pid === undefined ? Date.now() - since > 30_000 : !alive(pid);
+}
+
+/**
+ * 버려진 잠금을 지운다. 기다리는 프로세스 여럿이 함께 지우면 한쪽이 지우고 새로 잡은 잠금을 다른 쪽이 또 지운다.
+ * 그래서 회수는 `<잠금>.reclaim` 폴더를 배타적으로 만든 쪽만 하고, 그 안에서 버려졌는지를 다시 본 뒤 지운다.
+ * 회수 폴더가 30초 넘게 남아 있으면 회수하던 프로세스가 죽은 것이라 지운다. 회수를 맡았으면 true 다.
+ */
+function reclaimLock(lock: string, owner: string): boolean {
+  const guard = `${lock}.reclaim`;
+  try {
+    mkdirSync(guard);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    const since = statSync(guard, { throwIfNoEntry: false })?.mtimeMs;
+    if (since !== undefined && Date.now() - since > 30_000)
+      rmSync(guard, { recursive: true, force: true });
+    return false;
+  }
+  try {
+    if (lockStale(lock, owner)) rmSync(lock, { recursive: true, force: true });
+    return true;
+  } finally {
+    rmSync(guard, { recursive: true, force: true });
+  }
 }
 
 export function withBuildLock<T>(
@@ -659,16 +690,10 @@ export function withBuildLock<T>(
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      // 소유자가 확인과 읽기 사이에 잠금을 풀 수 있다. 읽지 못하면 소유자가 없는 것으로 보고 다시 잡는다
-      const pid = lockOwner(owner);
-      const since = statOrUndefined(lock)?.mtimeMs;
-      if (since === undefined) continue;
-      // 폴더만 있고 소유자 파일이 오래 없으면 잡던 프로세스가 쓰기 전에 죽은 것이다. 짧으면 쓰는 중이라 기다린다
-      const abandoned = pid === undefined && Date.now() - since > 30_000;
-      if (abandoned || (pid !== undefined && !alive(pid))) {
-        rmSync(lock, { recursive: true, force: true });
-        continue;
-      }
+      // 소유자가 확인과 읽기 사이에 잠금을 풀 수 있다. 잠금 폴더가 사라졌으면 바로 다시 잡는다
+      if (!existsSync(lock)) continue;
+      // 회수 폴더를 다른 프로세스가 잡고 있으면 그쪽이 회수하도록 기다린다
+      if (lockStale(lock, owner) && reclaimLock(lock, owner)) continue;
       if (!announced) {
         log(`다른 슬롯이 ${name} 을 하는 중이라 기다린다(잠금 ${lock})`);
         announced = true;

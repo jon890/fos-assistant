@@ -727,3 +727,54 @@ test("잠금 폴더에 소유자 파일이 없으면 기다리다가, 그사이 
     2,
   );
 });
+
+test("죽은 소유자가 남긴 잠금을 여러 프로세스가 함께 회수해도 일은 한 번에 하나씩만 돈다", async () => {
+  const { spawn } = await import("node:child_process");
+  const { readFileSync } = await import("node:fs");
+  const stack = new URL("./local-stack.ts", import.meta.url).href;
+  for (let round = 0; round < 3; round++) {
+    const root = mkdtempSync(join(tmpdir(), "locks-race-"));
+    const lock = join(root, "build.lock");
+    const trace = join(root, "trace");
+    writeFileSync(trace, "");
+    mkdirSync(lock);
+    // 살아 있지 않은 pid 로 버려진 잠금을 만든다
+    writeFileSync(join(lock, "pid"), "4194000");
+    const script = `
+      const { appendFileSync } = await import("node:fs");
+      const { withBuildLock } = await import(${JSON.stringify(stack)});
+      withBuildLock("build", () => {
+        appendFileSync(${JSON.stringify(trace)}, "start " + process.pid + "\\n");
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
+        appendFileSync(${JSON.stringify(trace)}, "end " + process.pid + "\\n");
+      }, ${JSON.stringify(lock)});`;
+    await Promise.all(
+      Array.from(
+        { length: 5 },
+        () =>
+          new Promise<void>((done, fail) => {
+            const child = spawn(process.execPath, [
+              "--input-type=module",
+              "-e",
+              script,
+            ]);
+            child.on("error", fail);
+            child.on("close", (code) =>
+              code === 0 ? done() : fail(new Error(`종료 코드 ${code}`)),
+            );
+          }),
+      ),
+    );
+    const lines = readFileSync(trace, "utf-8").trim().split("\n");
+    assert.equal(lines.length, 10);
+    for (let i = 0; i < lines.length; i += 2) {
+      const [kind, pid] = lines[i].split(" ");
+      assert.equal(kind, "start", `두 일이 겹쳤다: ${lines.join(" / ")}`);
+      assert.equal(
+        lines[i + 1],
+        `end ${pid}`,
+        `두 일이 겹쳤다: ${lines.join(" / ")}`,
+      );
+    }
+  }
+});
