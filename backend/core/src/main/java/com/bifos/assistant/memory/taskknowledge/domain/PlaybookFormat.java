@@ -37,6 +37,11 @@ public final class PlaybookFormat {
      * ({@code docs/features/browser/login-keep/design.md} 의 「약관 안내」).
      */
     public static final String TERMS = "terms";
+    /**
+     * 연결 화면에 보일 「할 수 있는 일」 요약의 절 key 다. 비서가 읽는 작업 지식에서는 뺀다
+     * ({@code docs/features/connectors/connection-guide/design.md} 의 「작업 지식의 요약 절」).
+     */
+    public static final String SUMMARY = "summary";
     private static final String FILE_MARKER = "--file--";
     private static final Pattern SITE = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
     private static final Pattern KEY = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
@@ -75,6 +80,13 @@ public final class PlaybookFormat {
 
     public static boolean common(String site) {
         return COMMON.equals(site);
+    }
+
+
+    /** {@code terms} 절의 비어 있지 않은 첫 줄이다. 대화의 약관 안내와 연결 화면의 알아 둘 점이 같은 글을 쓴다. 절이 없으면 빈 값이다. */
+    public static Optional<String> termsNotice(Playbook playbook) {
+        return playbook.sections().stream().filter(section -> TERMS.equals(section.key())).findFirst()
+            .flatMap(section -> section.body().lines().map(String::strip).filter(line -> !line.isEmpty()).findFirst());
     }
 
 
