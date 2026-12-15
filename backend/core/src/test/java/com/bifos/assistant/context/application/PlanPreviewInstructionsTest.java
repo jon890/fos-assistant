@@ -27,7 +27,8 @@ class PlanPreviewInstructionsTest {
 
         assertThat(result.instructions())
             .startsWith("공통 지침\n\n# 맡기기 전 계획 카드")
-            .contains("preview: true", "계획 카드를 보이기 전에는 화면 도구", "돈이 드는 일", "/connections");
+            .contains("preview: true", "계획 카드를 보이기 전에는 화면 도구", "돈이 드는 일", "/connections",
+                "말로 시작하라고 하면 시작하지 않고 카드의 「이대로 시작」 을 눌러 달라고 답한다");
         assertThat(result.chars()).as("실행 기록의 문맥 길이도 더한 글과 같다").isEqualTo(result.instructions().length());
     }
 
