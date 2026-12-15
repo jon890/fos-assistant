@@ -36,10 +36,14 @@ export type LoginCodeRequest = {
   resend: boolean;
 };
 
-/** 그림 글자 보안문자의 그림이다. `image` 는 서버가 잘라 낸 PNG data URL 이고, `refresh` 는 "다른 그림" 단추 번호다. */
+/**
+ * 그림 글자 보안문자의 그림이다. `image` 는 서버가 잘라 낸 PNG data URL 이고, `refresh` 는 "다른 그림" 단추 번호다. `prompt` 는 무엇을 넣으라는
+ * 화면의 질문 글이고 없으면 `null` 이다. 이 칸이 없는 이전 서버 응답도 `null` 로 읽는다.
+ */
 export type LoginCaptcha = {
   image: string;
   refresh: string | null;
+  prompt: string | null;
 };
 
 /** 제공자의 정보 제공 동의 안내다. `items` 는 알려 줄 정보의 화면 글, `allow` 는 "동의하고 계속" 이 보낼 허용 단추 번호이고 계정 고르기 화면이면 `null` 이다. */
@@ -117,15 +121,21 @@ function safeCaptcha(value: unknown): LoginCaptcha | null | undefined {
   if (typeof value !== "object") return undefined;
   const { image } = value as Record<string, unknown>;
   const refresh = (value as Record<string, unknown>).refresh ?? null;
+  const prompt = (value as Record<string, unknown>).prompt ?? null;
   if (
     typeof image !== "string" ||
     image.length > CAPTCHA_IMAGE_LENGTH ||
     !CAPTCHA_IMAGE_PATTERN.test(image) ||
     (refresh !== null &&
-      (typeof refresh !== "string" || !CHOICE_ID_PATTERN.test(refresh)))
+      (typeof refresh !== "string" || !CHOICE_ID_PATTERN.test(refresh))) ||
+    (prompt !== null && !isText(prompt, QUESTION_LENGTH))
   )
     return undefined;
-  return { image, refresh: refresh as string | null };
+  return {
+    image,
+    refresh: refresh as string | null,
+    prompt: prompt as string | null,
+  };
 }
 
 const choice = ({ id, name, label }: LoginChoice): LoginChoice => ({

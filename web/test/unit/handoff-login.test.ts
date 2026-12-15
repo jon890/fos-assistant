@@ -449,7 +449,7 @@ test("2단계 인증 요청 단추, 보안 질문, 그림 글자는 계약 안�
     { id: "fedcba9876543210", label: "메일로 받기", resend: false },
   ];
   const question = "가장 기억에 남는 선생님 이름은?";
-  const captcha = { image: PNG, refresh: ID };
+  const captcha = { image: PNG, refresh: ID, prompt: "영수증의 총 금액은?" };
   assert.deepEqual(
     safeLoginCardState({
       ...STATE,
@@ -479,7 +479,7 @@ test("2단계 인증 요청 단추, 보안 질문, 그림 글자는 계약 안�
       ...STATE,
       step: "CAPTCHA",
       fields: ["captcha"],
-      captcha: { image: PNG, refresh: null },
+      captcha: { image: PNG, refresh: null, prompt: null },
     },
   );
   assert.deepEqual(safeLoginCardState({ ...STATE, captcha })?.captcha, captcha);
@@ -507,6 +507,9 @@ test("2단계 인증 요청 단추, 보안 질문, 그림 글자는 계약 안�
     { captcha: { image: `${PNG}"onerror=` } },
     { captcha: { image: `data:image/png;base64,${"A".repeat(200_001)}` } },
     { captcha: { image: PNG, refresh: "다른 그림" } },
+    { captcha: { image: PNG, prompt: "" } },
+    { captcha: { image: PNG, prompt: "질".repeat(201) } },
+    { captcha: { image: PNG, prompt: 3 } },
     { captcha: PNG },
   ]) {
     assert.equal(

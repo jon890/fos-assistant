@@ -23,7 +23,7 @@ export function isOneTimeOnly(fields: LoginField[]): boolean {
   return fields.length > 0 && fields.every((field) => ONE_TIME.includes(field));
 }
 
-/** 칸 위에 함께 보이는 것이다. 보안 질문의 답 칸 위에는 질문 글을, 그림 글자 칸 위에는 그림과 "다른 그림" 을 보인다. */
+/** 칸 위에 함께 보이는 것이다. 보안 질문의 답 칸 위에는 질문 글을, 그림 글자 칸 위에는 질문 글과 그림, "다른 그림" 을 보인다. */
 export function StepHead({
   login,
   field,
@@ -74,20 +74,24 @@ export function StepFoot({
   );
 }
 
+const QUESTION_CLASS =
+  "rounded-xl bg-muted px-3 py-2.5 text-base font-semibold break-words";
+
+/** 화면의 질문 글이 없는 그림 글자 화면에서 보이는 기본 질문이다. */
+const CAPTCHA_DEFAULT_PROMPT = "그림에 보이는 글자를 넣어 주세요";
+
 /** 보안 질문의 질문 글이다. */
 function LoginQuestion({ question }: { question: string }) {
   return (
-    <p
-      data-testid="login-card-question"
-      className="rounded-xl bg-muted px-3 py-2.5 text-base font-semibold break-words"
-    >
+    <p data-testid="login-card-question" className={QUESTION_CLASS}>
       {question}
     </p>
   );
 }
 
 /**
- * 그림 글자 보안문자의 그림과 "다른 그림" 단추다. 그림은 서버가 잘라 보낸 PNG data URL 만 그린다(응답 검사가 다른 주소를 거절한다).
+ * 그림 글자 보안문자의 질문 글과 그림, "다른 그림" 단추다. 질문 글은 판단이 고른 화면 글 그대로이고 없으면 기본 문구다. 그림은 카드 폭에 맞춰 원래
+ * 비율로 크게 그리고 높이에 상한을 둔다. 그림은 서버가 잘라 보낸 PNG data URL 만 그린다(응답 검사가 다른 주소를 거절한다).
  */
 function LoginCaptchaPicture({
   captcha,
@@ -100,19 +104,22 @@ function LoginCaptchaPicture({
 }) {
   const refresh = captcha.refresh;
   return (
-    <div className="flex items-center gap-2">
+    <div className="space-y-2">
+      <p data-testid="login-card-captcha-prompt" className={QUESTION_CLASS}>
+        {captcha.prompt ?? CAPTCHA_DEFAULT_PROMPT}
+      </p>
       {/* eslint-disable-next-line @next/next/no-img-element -- 서버가 잘라 보낸 data URL 그림이라 이미지 최적화를 거치지 않는다 */}
       <img
         data-testid="login-card-captcha"
         src={captcha.image}
         alt="화면의 그림 글자"
-        className="h-14 max-w-full min-w-0 flex-1 rounded-lg border border-border bg-white object-contain"
+        className="block h-auto max-h-72 w-full rounded-lg border border-border bg-white object-contain"
       />
       {refresh ? (
         <Button
           type="button"
           variant="outline"
-          className="h-14 shrink-0 rounded-lg px-3"
+          className={LARGE_OUTLINE}
           disabled={busy}
           onClick={() => onRefresh(refresh)}
         >

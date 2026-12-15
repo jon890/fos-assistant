@@ -1172,6 +1172,10 @@ test("카드 단추를 누르면 그 번호를 서버에 보내며 응답 전에
   expect(actions).toEqual([{ action: APPROVAL.actions[0].id }]);
 });
 
+/** 서버가 잘라 보낸 가로로 긴 그림 글자 그림이다. 3x1 PNG 다. */
+const CAPTCHA_WIDE_PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAIAAACUgoPjAAAAC0lEQVR4nGNggAEAAAoAAX+AdF4AAAAASUVORK5CYII=";
+
 /** 서버가 잘라 보낸 그림 글자 그림이다. 1x1 PNG 다. */
 const CAPTCHA_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -1215,7 +1219,7 @@ test("2단계 인증 화면의 요청 단추를 누르면 그 번호를 보내�
   expect(actions).toEqual([{ action: "bbbbbbbbbbbbbbbb" }]);
 });
 
-test("보안 질문은 질문 글과 가린 답 칸을, 그림 글자는 그림과 「다른 그림」, 글자 칸을 보이고 넣은 값을 한 번만 보낸다", async ({
+test("보안 질문은 질문 글과 가린 답 칸을, 그림 글자는 화면의 질문 글과 카드 폭의 그림, 그 아래 「다른 그림」, 글자 칸을 보이고 넣은 값을 한 번만 보낸다", async ({
   page,
 }) => {
   await page.clock.install();
@@ -1228,7 +1232,11 @@ test("보안 질문은 질문 글과 가린 답 칸을, 그림 글자는 그림�
         ...STATE,
         step: "CAPTCHA",
         fields: ["captcha"],
-        captcha: { image: CAPTCHA_PNG, refresh: "cccccccccccccccc" },
+        captcha: {
+          image: CAPTCHA_WIDE_PNG,
+          refresh: "cccccccccccccccc",
+          prompt: "영수증의 총 금액은?",
+        },
       },
       { ...STATE, step: "DONE", fields: [], notice: "saved", tab: null },
     ],
@@ -1252,10 +1260,24 @@ test("보안 질문은 질문 글과 가린 답 칸을, 그림 글자는 그림�
   await enterLogin(page, card, [["답", "김선생"]], "확인");
 
   const picture = card.getByTestId("login-card-captcha");
-  await expect(picture).toHaveAttribute("src", CAPTCHA_PNG);
+  const prompt = card.getByTestId("login-card-captcha-prompt");
+  const refresh = card.getByRole("button", { name: "다른 그림" });
+  await expect(picture).toHaveAttribute("src", CAPTCHA_WIDE_PNG);
+  await expect(prompt).toHaveText("영수증의 총 금액은?");
   await expect(card).toContainText("그림의 글자를 넣어 주세요");
-  await card.getByRole("button", { name: "다른 그림" }).click();
+  // 작은 그림도 카드 폭에 맞춰 원래 비율(가로 3:세로 1)로 크게 그리고, 질문 글은 그림 위, 「다른 그림」 은 그림 아래에 둔다
+  const promptBox = (await prompt.boundingBox())!;
+  const pictureBox = (await picture.boundingBox())!;
+  const refreshBox = (await refresh.boundingBox())!;
+  expect(pictureBox.width).toBeGreaterThan(promptBox.width - 2);
+  expect(pictureBox.height).toBeGreaterThan(56);
+  expect(Math.abs(pictureBox.width / pictureBox.height - 3)).toBeLessThan(0.1);
+  expect(promptBox.y + promptBox.height).toBeLessThanOrEqual(pictureBox.y);
+  expect(pictureBox.y + pictureBox.height).toBeLessThanOrEqual(refreshBox.y);
+  await refresh.click();
   await expect.poll(() => actions).toEqual([{ action: "cccccccccccccccc" }]);
+  // 질문 글이 없는 화면은 기본 문구를 보인다
+  await expect(prompt).toHaveText("그림에 보이는 글자를 넣어 주세요");
   await enterLogin(page, card, [["그림의 글자", "XK3P9"]], "확인");
 
   await expect
