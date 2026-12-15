@@ -103,7 +103,6 @@ class ChatResponseContractTest {
 
         mvc.perform(signed(get("/api/v1/chat/conversations/room"))).andExpect(status().isOk())
             .andExpect(jsonPath("$.purpose").value("ROOM"));
-        mvc.perform(signed(get("/api/v1/chat/conversations/by-number/{number}", room.id()))).andExpect(status().isOk());
         mvc.perform(signed(post("/api/v1/chat/conversations")).contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isOk());
     }

@@ -1,5 +1,11 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.slf4j.LoggerFactory;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.orchestration.application.Subtasks;
 import com.bifos.assistant.orchestration.application.dto.NewSubtask;
@@ -327,7 +333,7 @@ class McpBrowserTabToolsTest {
         JsonNode shot = call("browser_page_screenshot", json.createObjectNode());
         assertThat(isError(shot)).as(text(shot)).isFalse();
         assertThat(shot.path("result").path("content").get(1).path("mimeType").asString()).isEqualTo("image/jpeg");
-        assertThat(call("browser_page_read", tabId("TAB1")).has("error")).isTrue();
+        assertThat(McpInvalidParams.is(call("browser_page_read", tabId("TAB1")))).isTrue();
         assertThat(cdp.closed).isEmpty();
 
         for (BrowserTabScope scope : List.of(new BrowserTabScope(conversation.id() + 1, null), new BrowserTabScope(conversation.id(), 1L))) {
@@ -444,7 +450,7 @@ class McpBrowserTabToolsTest {
             readBeforeAction();
             JsonNode clicked = call("browser_page_click", click("e1"));
             assertThat(isError(clicked)).as(text(clicked)).isFalse();
-            assertThat(call("browser_page_act", json.createObjectNode()).path("error").path("code").asInt()).isEqualTo(-32602);
+            assertThat(McpInvalidParams.is(call("browser_page_act", json.createObjectNode()))).isTrue();
             JsonNode typing = call("browser_page_act", act("e3", "type", "검색어"));
             assertThat(isError(typing)).as(text(typing)).isTrue();
             assertThat(text(typing)).contains("read_only_run");
@@ -542,8 +548,8 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_click", click("e3")))).contains("write_required", "browser_page_act");
         assertThat(text(call("browser_page_click", click("e4")))).contains("human_only");
         assertThat(text(call("browser_page_click", click("e9")))).contains("page_changed");
-        assertThat(call("browser_page_click", tabId("NOPE").put("ref", "e1")).has("error")).isTrue();
-        assertThat(call("browser_page_click", tabId("TAB1")).has("error")).isTrue();
+        assertThat(McpInvalidParams.is(call("browser_page_click", tabId("NOPE").put("ref", "e1")))).isTrue();
+        assertThat(McpInvalidParams.is(call("browser_page_click", tabId("TAB1")))).isTrue();
         control.setUser(current(dad), false);
         assertThat(text(call("browser_page_click", click("e1")))).contains("user_off");
 
@@ -558,11 +564,12 @@ class McpBrowserTabToolsTest {
     void refusesMalformed() throws Exception {
         turnOn(dad);
 
-        assertThat(call("browser_tab_close", tabIds()).has("error")).isTrue();
-        assertThat(call("browser_tab_close", tabIds(new String[21])).has("error")).isTrue();
-        assertThat(call("browser_page_open", url("https://www.example.com/" + "a".repeat(2001))).has("error")).isTrue();
-        assertThat(call("browser_tabs", url("https://www.example.com/")).has("error")).isTrue();
-        assertThat(call("browser_page_click", click("x1")).has("error")).isTrue();
+        // browser_tab_close 와 browser_tabs 는 지금 등록한 도구가 아니라 JSON-RPC 의 없는 메서드 오류다
+        assertThat(call("browser_tab_close", tabIds()).path("error").path("code").asInt()).isEqualTo(-32601);
+        assertThat(call("browser_tab_close", tabIds(new String[21])).path("error").path("code").asInt()).isEqualTo(-32601);
+        assertThat(McpInvalidParams.is(call("browser_page_open", url("https://www.example.com/" + "a".repeat(2001))))).isTrue();
+        assertThat(call("browser_tabs", url("https://www.example.com/")).path("error").path("code").asInt()).isEqualTo(-32601);
+        assertThat(McpInvalidParams.is(call("browser_page_click", click("x1")))).isTrue();
     }
 
 
@@ -605,9 +612,40 @@ class McpBrowserTabToolsTest {
         assertThat(json.readTree(text(shot)).path("notice")).isEqualTo(texts.path("notice.shot"));
         assertThat(shot.path("result").path("content").get(1).path("mimeType").asString()).isEqualTo("image/jpeg");
         assertThat(actions.findAll()).isEmpty();
-        assertThat(call("browser_page_read", tabId("NOPE")).has("error")).isTrue();
-        assertThat(call("browser_page_read", json.createObjectNode()).has("error")).isFalse();
-        assertThat(call("browser_page_read", tabId("TAB1").put("x", 1)).has("error")).isTrue();
+        assertThat(McpInvalidParams.is(call("browser_page_read", tabId("NOPE")))).isTrue();
+        assertThat(McpInvalidParams.is(call("browser_page_read", json.createObjectNode()))).isFalse();
+        assertThat(McpInvalidParams.is(call("browser_page_read", tabId("TAB1").put("x", 1)))).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("설명을 읽기 전에 받지 않는 인자 focus 로 화면 읽기를 부르면 고칠 방법이 담긴 인자 오류 결과를 받고, 서버 로그에 실행 번호와 도구 호출 번호와 인자 키만 남는다")
+    void unknownReadArgumentIsToolResultAndLogged() throws Exception {
+        turnOn(dad);
+        Logger logger = (Logger)LoggerFactory.getLogger("com.bifos.assistant.mcp.presentation.McpCallLog");
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            JsonNode read = call("browser_page_read", json.createObjectNode().put("purpose", "가격 확인").put("focus", "상품 가격 칸"));
+
+            assertThat(read.has("error")).as(read.toString()).isFalse();
+            assertThat(isError(read)).isTrue();
+            JsonNode payload = json.readTree(text(read));
+            assertThat(payload.path("code").asString()).isEqualTo("invalid_params");
+            assertThat(payload.path("next").asString()).startsWith("다음 방법: ");
+            assertThat(appender.list).hasSize(1);
+            ILoggingEvent event = appender.list.getFirst();
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getMDCPropertyMap()).containsKeys("execution_id", "tool_call_id");
+            assertThat(event.getKeyValuePairs()).anySatisfy(pair -> {
+                assertThat(pair.key).isEqualTo("argument_keys");
+                assertThat(pair.value).isEqualTo("purpose,focus");
+            });
+            assertThat(event.getFormattedMessage()).doesNotContain("가격", "user", "conversation");
+        } finally {
+            logger.detachAppender(appender);
+        }
     }
 
 
@@ -647,10 +685,10 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_act", act("e1", "type", "홍길동")))).contains("user_off").doesNotContain("홍길동");
         turnOn(dad);
 
-        assertThat(call("browser_page_act", act("e1", "click", "글")).has("error")).isTrue();
-        assertThat(call("browser_page_act", act("x1", "click", null)).has("error")).isTrue();
-        assertThat(call("browser_page_act", tabId("TAB1")).has("error")).isTrue();
-        assertThat(call("browser_page_act", act("e1", "click", null).put("tab_id", "NOPE")).has("error")).isTrue();
+        assertThat(McpInvalidParams.is(call("browser_page_act", act("e1", "click", "글")))).isTrue();
+        assertThat(McpInvalidParams.is(call("browser_page_act", act("x1", "click", null)))).isTrue();
+        assertThat(McpInvalidParams.is(call("browser_page_act", tabId("TAB1")))).isTrue();
+        assertThat(McpInvalidParams.is(call("browser_page_act", act("e1", "click", null).put("tab_id", "NOPE")))).isTrue();
         assertThat(actions.findAll()).isEmpty();
     }
 
@@ -793,11 +831,11 @@ class McpBrowserTabToolsTest {
         cdp.pageRead = page("http://old.example.com/login", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"아이디\"}");
         judgeRuns.answer(LOGIN);
         assertThat(text(call("browser_login_needed", json.createObjectNode()))).contains("not_https");
-        assertThat(call("browser_login_needed", tabId("NOPE")).has("error")).isTrue();
-        assertThat(call("browser_login_needed", json.createObjectNode().put("tab_id", "TAB2").put("password", "x")).has("error")).isTrue();
+        assertThat(McpInvalidParams.is(call("browser_login_needed", tabId("NOPE")))).isTrue();
+        assertThat(McpInvalidParams.is(call("browser_login_needed", json.createObjectNode().put("tab_id", "TAB2").put("password", "x")))).isTrue();
         // 인자는 문자열 message 하나만 받는다
-        assertThat(call("browser_login_needed", json.createObjectNode().put("message", 3)).has("error")).isTrue();
-        assertThat(call("browser_login_needed", json.createObjectNode().put("message", "로그인해 주세요").put("tab_id", "TAB1")).has("error")).isTrue();
+        assertThat(McpInvalidParams.is(call("browser_login_needed", json.createObjectNode().put("message", 3)))).isTrue();
+        assertThat(McpInvalidParams.is(call("browser_login_needed", json.createObjectNode().put("message", "로그인해 주세요").put("tab_id", "TAB1")))).isTrue();
 
         assertThat(actions.findAll()).isEmpty();
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();

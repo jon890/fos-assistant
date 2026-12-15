@@ -107,7 +107,7 @@ class ApprovalBrowserUnavailableTest {
         cleanup();
         runtime.reset();
         when(connector.readCatalog()).thenReturn(List.of(
-            manifest("naver-shopping", true), manifest("naver-blog", true), manifest("gmail", false)));
+            manifest("sample-shopping", true), manifest("naver-blog", true), manifest("gmail", false)));
         resetCatalog();
         clearInvocations(connector);
         owner = users.save(AppUser.of(EMAIL, "주인", 1L, UserRole.MEMBER));
@@ -126,9 +126,21 @@ class ApprovalBrowserUnavailableTest {
 
 
     @Test
+    @DisplayName("이전 쇼핑 승인 카드는 서버가 대기 줄을 닫기 전에도 실행이나 새 권한을 만들지 않는다")
+    void retiredApprovalCannotRun() {
+        runtime.failingActions().clear();
+        UUID action = pending("naver-shopping", "PURCHASE", "fill_checkout", "mcp__naver_shopping__fill_checkout");
+        assertThatThrownBy(() -> service.approve(user(), action, null, false)).isInstanceOf(ApiException.class);
+        assertThat(status(action)).isEqualTo("PENDING");
+        assertThat(executions()).isZero();
+        verify(connector, never()).execute(any(), any(), any(), any());
+    }
+
+
+    @Test
     @DisplayName("브라우저 플러그인의 쓰기 줄은 켜지 못하면 거절되고 줄과 피드백이 그대로이며, 켤 수 있게 되면 다시 승인된다")
     void refusesWriteWithoutTouchingRowAndAllowsRetry() {
-        UUID action = pending("naver-shopping", "WRITE", "write_note", "mcp__naver_shopping__write_note");
+        UUID action = pending("sample-shopping", "WRITE", "write_note", "mcp__sample_shopping__write_note");
 
         assertUnavailable(() -> service.approve(user(), action, null, false));
         assertThat(status(action)).isEqualTo("PENDING");
@@ -150,7 +162,7 @@ class ApprovalBrowserUnavailableTest {
         var question = messages.saveAndFlush(ChatMessage.fromUser(conversation.id(), owner.id(), "주문서를 준비해 주세요.", clock.instant()));
         var run = McpCallSigner.running(runs, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
         jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
-        UUID action = pending("naver-shopping", "PURCHASE", "fill_checkout", "mcp__naver_shopping__fill_checkout");
+        UUID action = pending("sample-shopping", "PURCHASE", "fill_checkout", "mcp__sample_shopping__fill_checkout");
         jdbc.update("UPDATE connector_action SET origin_execution_id = ? WHERE dedupe_key = ?", run.id(), "approval-browser-" + action);
 
         assertUnavailable(() -> service.approve(user(), action, null, false));

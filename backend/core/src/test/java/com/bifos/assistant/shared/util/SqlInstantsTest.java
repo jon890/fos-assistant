@@ -1,4 +1,4 @@
-package com.bifos.assistant.usage.responsetime.infra;
+package com.bifos.assistant.shared.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

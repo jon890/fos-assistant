@@ -135,15 +135,12 @@ export function renderRootIndex(): string {
   ].join("\n");
 }
 
-export const AREA_TABLE_HEADER = [
+const AREA_TABLE_HEADER = [
   "| 기능 | 상태 | 스펙과 설계 |",
   "| --- | --- | --- |",
 ].join("\n");
 
-export function renderAreaRows(
-  area: string,
-  entries: FeatureEntry[],
-): string[] {
+function renderAreaRows(area: string, entries: FeatureEntry[]): string[] {
   return entries
     .filter((entry) => entry.area === area)
     .map((entry) => {

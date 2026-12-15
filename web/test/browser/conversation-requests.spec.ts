@@ -34,7 +34,7 @@ test("기본 대화가 아닌 주소와 없는 주소는 기본 대화로 이동
   }
 });
 
-test("다른 사용자의 대화 주소는 기본 화면으로 이동한다", async ({
+test("다른 사용자의 대화 주소는 기본 화면으로 이동한다 @both", async ({
   page,
   context,
   isolatedMember,

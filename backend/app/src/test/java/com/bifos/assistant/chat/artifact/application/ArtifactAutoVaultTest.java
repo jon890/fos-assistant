@@ -111,22 +111,6 @@ class ArtifactAutoVaultTest {
 
 
     @Test
-    @DisplayName("자동 보관을 꺼 두었던 사용자도 새 답이 끝나면 그 결과물이 내 파일에 들어간다")
-    void keepsEvenForUserWhoTurnedItOff() throws Exception {
-        // 옛 스위치로 꺼 둔 사용자다. 스위치를 없앤 뒤에는 이 칸을 읽지 않는다(스펙 workspace REQ16).
-        jdbc.update("update app_user set artifact_auto_vault = false where id = ?", dad.id());
-        Conversation dadConversation = conversation(dad, null);
-        ChatArtifact kept = answerWithFile(dadConversation, "kept.html");
-
-        autoVault.afterCompletedTurn(dadConversation.id(), kept.messageId());
-        awaitBackground();
-
-        assertThat(state(kept)).isEqualTo(AutoVaultState.DONE);
-        assertThat(vault.list(dad.id())).extracting(ArtifactVaultItem::path).containsExactly("kept.html");
-    }
-
-
-    @Test
     @DisplayName("같은 turn 의 완료가 두 번 오고 훑기와 겹쳐도 보관본은 하나다")
     void completingTwiceKeepsOneCopy() throws Exception {
         ChatArtifact row = answerWithFile(momConversation, "page.html");

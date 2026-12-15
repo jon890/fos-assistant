@@ -85,7 +85,7 @@ function cardPlace(page: Page, title: string) {
   return page.locator("[data-flow-todo]").filter({ hasText: title });
 }
 
-test("카드의 「내 브라우저 열기」 는 그 카드 자리에 넘겨받은 화면을 펼치고, 좁으면 전체 화면으로 덮으며, 도구 줄 없이 한 줄과 두 단추만 두고 「다 했어요」 가 화면을 닫고 정해 둔 글을 보낸다", async ({
+test("카드의 「내 브라우저 열기」 는 그 카드 자리에 넘겨받은 화면을 펼치고, 좁으면 전체 화면으로 덮으며, 도구 줄 없이 한 줄과 두 단추만 두고 「다 했어요」 가 화면을 닫고 정해 둔 글을 보낸다 @both", async ({
   page,
 }, testInfo) => {
   await narrowToPhone(page, testInfo.project.name);
@@ -196,7 +196,7 @@ test("카드의 「내 브라우저 열기」 는 그 카드 자리에 넘겨받
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("비서 글이 없는 넘기기의 화면은 정해 둔 글 그대로이고 「비서의 안내」 와 넘기기 종류 없이 지금 화면의 사이트 주소만 작게 보이며, 서버가 준 사이트 이름은 정해 둔 글에 붙는다", async ({
+test("비서 글이 없는 넘기기의 화면은 정해 둔 글 그대로이고 「비서의 안내」 와 넘기기 종류 없이 지금 화면의 사이트 주소만 작게 보이며, 서버가 준 사이트 이름은 정해 둔 글에 붙는다 @both", async ({
   page,
 }, testInfo) => {
   await narrowToPhone(page, testInfo.project.name);
@@ -240,7 +240,7 @@ test("비서 글이 없는 넘기기의 화면은 정해 둔 글 그대로이고
   await expect(bar.getByTestId("screen-bar-kind")).toHaveCount(0);
 });
 
-test("비서 글이 있는 넘기기도 넘긴 화면의 주소가 바뀌면 한 줄이 「화면이 바뀌었어요」 로 바뀌고 「비서의 안내」 와 넘기기 종류는 사라지며 사이트 주소는 남는다", async ({
+test("비서 글이 있는 넘기기도 넘긴 화면의 주소가 바뀌면 한 줄이 「화면이 바뀌었어요」 로 바뀌고 「비서의 안내」 와 넘기기 종류는 사라지며 사이트 주소는 남는다 @both", async ({
   page,
 }, testInfo) => {
   await narrowToPhone(page, testInfo.project.name);
@@ -285,7 +285,7 @@ test("비서 글이 있는 넘기기도 넘긴 화면의 주소가 바뀌면 한
   await expect(bar.getByTestId("screen-bar-site")).toHaveText("example.com");
 });
 
-test("1024px 부터 카드 자리에, 1023px 은 전체 화면으로 펼친다", async ({
+test("1024px 부터 카드 자리에, 1023px 은 전체 화면으로 펼친다 @both", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -312,7 +312,7 @@ test("1024px 부터 카드 자리에, 1023px 은 전체 화면으로 펼친다",
   await expect(page.locator("[data-tab-bar]")).toBeHidden();
 });
 
-test("휴대폰 폭 전체 화면에서 원격 화면은 남는 높이를 채우고 얇은 줄은 화면 아래에 남는다", async ({
+test("휴대폰 폭 전체 화면에서 원격 화면은 남는 높이를 채우고 얇은 줄은 화면 아래에 남는다 @both", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -345,7 +345,7 @@ test("휴대폰 폭 전체 화면에서 원격 화면은 남는 높이를 채우
   expect(area.y + area.height).toBeLessThanOrEqual(bar.y);
 });
 
-test("넘겨받은 화면이 열린 동안 입력창의 Esc 는 화면만 접고 도는 답을 멈추지 않으며, 접은 뒤의 Esc 는 답을 멈춘다", async ({
+test("넘겨받은 화면이 열린 동안 입력창의 Esc 는 화면만 접고 도는 답을 멈추지 않으며, 접은 뒤의 Esc 는 답을 멈춘다 @both", async ({
   page,
   hermes,
 }, testInfo) => {
@@ -399,7 +399,7 @@ test("넘겨받은 화면이 열린 동안 입력창의 Esc 는 화면만 접고
   }
 });
 
-test("입력창의 스킬 목록이 열려 있으면 Esc 는 목록만 닫고 넘겨받은 화면은 그대로다", async ({
+test("입력창의 스킬 목록이 열려 있으면 Esc 는 목록만 닫고 넘겨받은 화면은 그대로다 @both", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -427,7 +427,7 @@ test("입력창의 스킬 목록이 열려 있으면 Esc 는 목록만 닫고 �
   await expect(screen).toHaveCount(0);
 });
 
-test("휴대폰의 뒤로 가기는 넘겨받은 화면만 접고 카드를 남기며, 「다 했어요」 로 닫은 뒤 뒤로 가기 한 번은 앞 화면으로 간다", async ({
+test("휴대폰의 뒤로 가기는 넘겨받은 화면만 접고 카드를 남기며, 「다 했어요」 로 닫은 뒤 뒤로 가기 한 번은 앞 화면으로 간다 @both", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -468,7 +468,7 @@ test("휴대폰의 뒤로 가기는 넘겨받은 화면만 접고 카드를 남�
   await expect(page).toHaveURL(/\/use-cases$/);
 });
 
-test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 그만뒀거나 이어 갈 수 없거나 이미 닫힌 카드는 글을 보내지 않는다", async ({
+test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 그만뒀거나 이어 갈 수 없거나 이미 닫힌 카드는 글을 보내지 않는다 @both", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
@@ -524,7 +524,7 @@ test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 그만뒀거
   ]);
 });
 
-test("카드가 둘일 때 한 카드의 「그만할래요」 는 그 카드만 닫고 글을 보내지 않으며, 다른 카드의 「다 했어요」 는 그 사이트 이름을 붙여 보낸다", async ({
+test("카드가 둘일 때 한 카드의 「그만할래요」 는 그 카드만 닫고 글을 보내지 않으며, 다른 카드의 「다 했어요」 는 그 사이트 이름을 붙여 보낸다 @both", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
@@ -581,7 +581,7 @@ test("카드가 둘일 때 한 카드의 「그만할래요」 는 그 카드만
   ]);
 });
 
-test("넘긴 화면의 주소가 바뀌면 한 줄이 「다 했어요를 눌러 주세요」 로 바뀌고, 딸린 창으로는 바뀌지 않으며, 다시 열면 원래 글로 돌아가 그때 주소를 새 기준으로 삼는다", async ({
+test("넘긴 화면의 주소가 바뀌면 한 줄이 「다 했어요를 눌러 주세요」 로 바뀌고, 딸린 창으로는 바뀌지 않으며, 다시 열면 원래 글로 돌아가 그때 주소를 새 기준으로 삼는다 @both", async ({
   page,
 }, testInfo) => {
   await narrowToPhone(page, testInfo.project.name);
@@ -701,7 +701,7 @@ test("주문서의 최종 금액을 확인하면 결제 단추 앞에서 멈췄�
   await expect(card.getByTestId("handoff-amounts")).toContainText("12,000원");
 });
 
-test("결제 화면을 새로 띄운 넘기기는 한 줄이 「결제 화면이 만료돼 새로 띄웠어요」 로 정해 둔 글과 비서 글보다 앞서고, 주소가 바뀌면 「화면이 바뀌었어요」 가 앞서며, 닫았다 다시 열면 원래 한 줄로 돌아간다", async ({
+test("결제 화면을 새로 띄운 넘기기는 한 줄이 「결제 화면이 만료돼 새로 띄웠어요」 로 정해 둔 글과 비서 글보다 앞서고, 주소가 바뀌면 「화면이 바뀌었어요」 가 앞서며, 닫았다 다시 열면 원래 한 줄로 돌아간다 @both", async ({
   page,
 }, testInfo) => {
   /** payment-handoff 스펙 DECISION25 의 한 줄 우선순위가 어긋나면 깨진다. */
@@ -756,7 +756,7 @@ test("결제 화면을 새로 띄운 넘기기는 한 줄이 「결제 화면이
   await expect(bar.getByTestId("screen-bar-guide-label")).toBeVisible();
 });
 
-test("새 넘기기가 생겨도 화면을 저절로 펼치지 않고, 한 번에 하나만 펼치며, 새 답과 다른 넘기기의 판정은 넘어오지 않고, 넘기기가 닫히면 화면도 접힌다", async ({
+test("새 넘기기가 생겨도 화면을 저절로 펼치지 않고, 한 번에 하나만 펼치며, 새 답과 다른 넘기기의 판정은 넘어오지 않고, 넘기기가 닫히면 화면도 접힌다 @both", async ({
   page,
 }, testInfo) => {
   await narrowToPhone(page, testInfo.project.name);
@@ -825,7 +825,7 @@ test("새 넘기기가 생겨도 화면을 저절로 펼치지 않고, 한 번�
   await expect(progressLine(page)).toHaveText("확인할 일 1건");
 });
 
-test("펼친 화면은 다른 곳에 갔다 돌아오면 접혀 있다", async ({
+test("펼친 화면은 다른 곳에 갔다 돌아오면 접혀 있다 @both", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -852,7 +852,7 @@ test("펼친 화면은 다른 곳에 갔다 돌아오면 접혀 있다", async (
   await expect(screen).toHaveCount(0);
 });
 
-test("새 넘기기가 생기거나 닫혀도 열어 둔 작업 과정 패널은 그대로다", async ({
+test("새 넘기기가 생기거나 닫혀도 열어 둔 작업 과정 패널은 그대로다 @both", async ({
   page,
 }) => {
   await fakeScreen(page);
@@ -887,7 +887,7 @@ test("새 넘기기가 생기거나 닫혀도 열어 둔 작업 과정 패널은
   await expect(activity).toBeVisible();
 });
 
-test("알림에서 들어오면 가장 최근 넘기기 카드로 가서 그 자리에 화면을 펼치고 주소에서 표시를 지우며, 휴대폰 뒤로 가기는 화면만 접고 다시 펼치지 않는다", async ({
+test("알림에서 들어오면 가장 최근 넘기기 카드로 가서 그 자리에 화면을 펼치고 주소에서 표시를 지우며, 휴대폰 뒤로 가기는 화면만 접고 다시 펼치지 않는다 @both", async ({
   page,
 }, testInfo) => {
   await narrowToPhone(page, testInfo.project.name);
@@ -913,7 +913,7 @@ test("알림에서 들어오면 가장 최근 넘기기 카드로 가서 그 자
   ).toBeVisible();
 });
 
-test("열린 넘기기가 없는 대화에 알림으로 들어오면 대화만 연다", async ({
+test("열린 넘기기가 없는 대화에 알림으로 들어오면 대화만 연다 @both", async ({
   page,
 }) => {
   const conversationId = await createConversation(page);
@@ -925,7 +925,7 @@ test("열린 넘기기가 없는 대화에 알림으로 들어오면 대화만 �
   await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
 });
 
-test("넘기기가 없는 대화에는 카드를 그리지 않는다", async ({ page }) => {
+test("넘기기가 없는 대화에는 카드를 그리지 않는다 @both", async ({ page }) => {
   // 계약 밖의 줄을 버리는 것은 웹 서버 라우트다. 브라우저의 요청 대역은 그 뒤라 web/test/node/handoff-route.test.ts 가 본다.
   const conversationId = await createConversation(page);
   await page.goto(`/chat/${conversationId}`);
@@ -933,7 +933,7 @@ test("넘기기가 없는 대화에는 카드를 그리지 않는다", async ({ 
   await expect(page.getByTestId("handoff-card")).toHaveCount(0);
 });
 
-test("사람이 브라우저를 쓰는 중 카드는 탭 없이 화면을 펼치고, 보기 전용 화면을 누르면 묻고 넘겨받으며 대화 번호를 보내고, 화면의 「돌려주기」 는 글을 보내지 않고 그 카드를 서버에서 닫는다", async ({
+test("사람이 브라우저를 쓰는 중 카드는 탭 없이 화면을 펼치고, 보기 전용 화면을 누르면 묻고 넘겨받으며 대화 번호를 보내고, 화면의 「돌려주기」 는 글을 보내지 않고 그 카드를 서버에서 닫는다 @both", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
