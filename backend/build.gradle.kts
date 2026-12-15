@@ -332,6 +332,7 @@ subprojects {
         // -PtestShard=<이름> 이면 testShardPackages 의 패키지 묶음만 돌고, rest 는 어느 묶음에도 들지 않은 나머지를 돈다.
         // hash 로 나누면 무거운 클래스가 한 묶음에 몰렸고 구조 규칙 테스트가 묶음마다 운영 클래스 전체를 다시 읽었다.
         // 이름 묶음은 app 과 admin 만 나눈다. core 는 CI 에서 admin 묶음과 한 job 에서 통째로 돈다.
+        // 그래서 로컬에서 루트에 -PtestShard=<이름> 을 주면(./gradlew test -PtestShard=chat) core 테스트는 거르지 않고 모두 돈다. app 묶음만 보려면 :app:test :admin:test 에 준다.
         providers.gradleProperty("testShard").orNull?.takeIf { '/' in it || project.name != "core" }?.let { shard ->
             val inShard = testShardFilter(shard, testShardPackages)
             exclude { element ->

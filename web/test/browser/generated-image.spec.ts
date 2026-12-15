@@ -467,7 +467,7 @@ test("답이 도는 중 그림이 저장되면 끝 사건 전에 흐르는 답�
   );
 
   await hermes.holdNextRun();
-  await page.goto("/new");
+  await page.goto("/");
   await page
     .getByRole("textbox", { name: "메시지" })
     .fill(`그림 바로 보기 ${Date.now()}`);

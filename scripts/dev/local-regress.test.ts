@@ -174,7 +174,7 @@ test("model 절이 없는 옛 Hermes root 설정에만 Codex 기본 모델을 �
   const fixed = withRootModel(old);
   assert.ok(
     fixed.startsWith(
-      "model:\n  provider: openai-codex\n  default: gpt-6-sol\nplugins:",
+      "model:\n  provider: openai-codex\n  default: gpt-6.2-sol\nplugins:",
     ),
   );
   assert.equal(withRootModel(fixed), fixed);

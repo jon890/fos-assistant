@@ -4912,7 +4912,7 @@ components:
           $ref: '#/components/schemas/CatalogView'
     ProviderView:
       type: object
-      required: [provider, name, models, reasoning, reasoningCapable]
+      required: [provider, name, models, reasoning]
       properties:
         provider:
           type: string
@@ -4927,11 +4927,6 @@ components:
           description: 모델 이름을 열쇠로 한 reasoning 지원과 끄기 지원이다. Hermes 가 밝히지 않은 값은 UNKNOWN 이다
           additionalProperties:
             $ref: '#/components/schemas/ReasoningCapability'
-        reasoningCapable:
-          type: object
-          description: 이전 웹과의 호환을 위한 표다. 각 모델의 reasoning 지원이 UNSUPPORTED 가 아니면 참이다
-          additionalProperties:
-            type: boolean
     ReasoningCapability:
       type: object
       required: [support, disable]
