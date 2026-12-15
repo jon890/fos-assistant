@@ -57,6 +57,7 @@ import {
   linkSharedCodexAuth,
   ensureMcpReady,
   fosMcpState,
+  syncPolicyPluginProfiles,
   removeStaleGatewaySocket,
   slotCapacity,
   staleJars,
@@ -879,4 +880,81 @@ test("up 끝의 MCP 확인은 쉬는 profile 이 있으면 Hermes 를 한 번만
     currentOffsets: () => offsetsOf(file),
     restart: () => assert.fail("쉬는 기록이 없으면 다시 띄우지 않는다"),
   });
+});
+
+test("앞 브랜치가 남긴 profile 의 fos-ctx 는 지금 묶음으로 덮어쓰고, 같거나 관리하지 않는 profile 은 그대로 둔다", () => {
+  const root = mkdtempSync(join(tmpdir(), "fos-plugin-sync-"));
+  const bundle = join(root, "bundle");
+  const source = join(bundle, "profile-plugins/fos-ctx");
+  mkdirSync(join(source, "__pycache__"), { recursive: true });
+  writeFileSync(join(source, "__init__.py"), "new");
+  writeFileSync(join(source, "hooks.py"), "hooks");
+  writeFileSync(join(source, "__pycache__/x.pyc"), "cache");
+  const profiles = join(root, "profiles");
+  const profile = (
+    name: string,
+    files: Record<string, string>,
+    managed = true,
+  ) => {
+    const dir = join(profiles, name, "plugins/fos-ctx");
+    mkdirSync(dir, { recursive: true });
+    if (managed)
+      writeFileSync(join(profiles, name, ".fos-assistant-managed"), "");
+    for (const [file, text] of Object.entries(files))
+      writeFileSync(join(dir, file), text);
+  };
+  profile("stale", { "__init__.py": "old", "hooks.py": "hooks" });
+  profile("extra", {
+    "__init__.py": "new",
+    "hooks.py": "hooks",
+    "gone.py": "x",
+  });
+  profile("same", { "__init__.py": "new", "hooks.py": "hooks" });
+  profile("unmanaged", { "__init__.py": "old" }, false);
+  mkdirSync(join(profiles, "judge"), { recursive: true });
+  writeFileSync(join(profiles, "judge", ".fos-assistant-managed"), "");
+  try {
+    assert.deepEqual(syncPolicyPluginProfiles(bundle, profiles), [
+      "extra",
+      "stale",
+    ]);
+    const plugin = (name: string, file: string) =>
+      join(profiles, name, "plugins/fos-ctx", file);
+    assert.equal(readFileSync(plugin("stale", "__init__.py"), "utf-8"), "new");
+    assert.equal(existsSync(plugin("extra", "gone.py")), false);
+    assert.equal(existsSync(plugin("stale", "__pycache__")), false);
+    assert.equal(lstatSync(plugin("stale", "hooks.py")).mode & 0o777, 0o644);
+    assert.equal(
+      readFileSync(plugin("unmanaged", "__init__.py"), "utf-8"),
+      "old",
+    );
+    assert.equal(existsSync(join(profiles, "judge/plugins")), false);
+    assert.deepEqual(
+      syncPolicyPluginProfiles(bundle, profiles),
+      [],
+      "맞춘 뒤 다시 부르면 바꾸지 않는다",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("profile 의 fos-ctx 파일이 링크면 내용이 같아도 덮어쓴다", () => {
+  const root = mkdtempSync(join(tmpdir(), "fos-plugin-link-"));
+  const source = join(root, "bundle/profile-plugins/fos-ctx");
+  mkdirSync(source, { recursive: true });
+  writeFileSync(join(source, "__init__.py"), "new");
+  const dir = join(root, "profiles/ua-1/plugins/fos-ctx");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(root, "profiles/ua-1/.fos-assistant-managed"), "");
+  symlinkSync(join(source, "__init__.py"), join(dir, "__init__.py"));
+  try {
+    assert.deepEqual(
+      syncPolicyPluginProfiles(join(root, "bundle"), join(root, "profiles")),
+      ["ua-1"],
+    );
+    assert.equal(lstatSync(join(dir, "__init__.py")).isSymbolicLink(), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
