@@ -87,6 +87,10 @@ class LoginFillTest {
     private int failKeepRead = -1;
     /** 이 차례(0부터)의 유지 읽기는 꺼짐으로 답한다. 제출 직전에 사람이나 사이트가 끈 경우다. */
     private int offKeepRead = -1;
+    /** 첫 글자를 넣은 뒤 바뀔 화면이다. null 이면 그대로다. */
+    private List<LoginScreenDigest.Element> afterType;
+    /** 초점 명령이 그 번호의 요소 태그를 보는가. */
+    private boolean checkFocusTag;
     /** 초점 명령이 실패로 답할 때의 까닭 종류다. null 이면 초점을 준다. */
     private String focusMiss;
     /** 마지막으로 받은 화면 명령이다. */
@@ -181,6 +185,10 @@ class LoginFillTest {
         }
         if (last.method().equals("Input.insertText")) {
             typed.add(String.valueOf(last.params().get("text")));
+            if (afterType != null) {
+                elements = afterType;
+                afterType = null;
+            }
         }
         if (last.method().equals("Input.dispatchMouseEvent") && "mouseReleased".equals(last.params().get("type")) && "keep".equals(lastOp)) {
             keepOn = true;
@@ -219,6 +227,15 @@ class LoginFillTest {
         state.put("elements", rows);
         state.put("fields", fields);
         state.put("newPassword", false);
+        if ("focus".equals(parsed.get("op")) && checkFocusTag) {
+            // 실제 화면 식처럼 그 번호의 요소 태그가 다르면 초점을 주지 않는다
+            int n = ((Number)parsed.get("n")).intValue();
+            boolean same = n < elements.size() && elements.get(n).tag().equals(parsed.get("tag"));
+            state.put("ok", same);
+            if (!same) {
+                state.put("why", "tag");
+            }
+        }
         if ("focus".equals(parsed.get("op")) && focusMiss != null) {
             state.put("ok", false);
             state.put("why", focusMiss);
@@ -830,5 +847,21 @@ class LoginFillTest {
         assertThat(judged.step()).isNotEqualTo(LoginStep.UNKNOWN);
         assertThat(typed).isEmpty();
         assertThat(skipped()).containsExactly("login fill skipped reason=focus_failed_active_div field=username keep=NONE site=example.com");
+    }
+
+
+    @Test
+    @DisplayName("아이디를 넣자 사이트가 칸 앞에 지우기 단추를 끼워 번호가 밀려도 비밀번호 칸과 제출 단추를 지금 화면에서 다시 찾아 넣고 제출한다")
+    void refindsFieldsShiftedByTyping() {
+        checkFocusTag = true;
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        afterType = List.of(input(0, "text", "아이디"), button(1, "button", "지우기", 0), input(2, "password", "비밀번호"), button(3, "submit", "로그인", 0));
+
+        Judged judged = fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}"), values())
+            .orElseThrow();
+
+        assertThat(judged.submitted()).isTrue();
+        assertThat(typed).containsExactly(USER, SECRET);
+        assertThat(skipped()).isEmpty();
     }
 }

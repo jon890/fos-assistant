@@ -120,8 +120,12 @@ public class LoginFill {
                 return current;
             }
             long fieldContext = doc.top() ? context : LoginScreenScript.context(connection, doc);
+            boolean first = true;
             for (Map.Entry<String, LoginScreenDigest.Element> field : picks.get().fields().entrySet()) {
-                Optional<String> miss = LoginScreenScript.focusMiss(connection, fieldContext, doc, field.getValue());
+                // 앞 칸에 글자를 넣으면 사이트가 지우기 단추 같은 요소를 앞에 끼워 번호가 밀릴 수 있다. 두 번째 칸부터는 지금 화면에서 다시 찾는다
+                LoginScreenDigest.Element target = first ? field.getValue() : moved(connection, digest, field.getValue());
+                first = false;
+                Optional<String> miss = LoginScreenScript.focusMiss(connection, fieldContext, doc, target);
                 if (miss.isPresent()) {
                     skipped(entry, "focus_failed_" + miss.get() + " field=" + field.getKey() + " keep=" + keep);
                     LoginScreenScript.clear(connection, digest, filled);
@@ -131,7 +135,9 @@ public class LoginFill {
                 connection.send("Input.insertText", Map.of("text", new String(value, StandardCharsets.UTF_8))).join();
             }
             keepAtSubmit(connection, entry, source, digest, keep);
-            submit(connection, digest, picks.get());
+            // 넣은 뒤 밀렸을 수 있는 칸과 제출 단추도 지금 화면에서 다시 찾아 누른다
+            LoginScreenDigest now = reread(connection).orElse(digest);
+            submit(connection, now, now == digest ? picks.get() : remap(digest, now, picks.get()));
         } catch (RuntimeException ex) {
             // 넣는 도중 실패하면 이미 넣은 칸을 비운다
             LoginScreenScript.clear(connection, digest, filled);
@@ -250,6 +256,30 @@ public class LoginFill {
     /** 값을 넣지 않고 돌아가는 까닭을 값 없이 종류만 남긴다. */
     private static void skipped(LoginEntry entry, String reason) {
         log.warn("login fill skipped reason={} site={}", reason, entry.workingSite());
+    }
+
+
+    /** 지금 화면 요약을 다시 읽는다. 읽지 못하면 빈 값이다. */
+    private static Optional<LoginScreenDigest> reread(CdpConnection connection) {
+        try {
+            return Optional.of(LoginScreenScript.read(connection, LoginScreenScript.DIGEST, BrowserTabControl::nonPublicAddress));
+        } catch (RuntimeException ex) {
+            return Optional.empty();
+        }
+    }
+
+
+    /** 넣기 전에 읽은 요약의 요소를 지금 화면에서 다시 찾는다. 다시 읽지 못했거나 찾지 못하면 앞 요소 그대로이고, 초점 식이 같은 요소인지 다시 본다. */
+    private static LoginScreenDigest.Element moved(CdpConnection connection, LoginScreenDigest before, LoginScreenDigest.Element element) {
+        return reread(connection).flatMap(now -> find(before, now, element.n())).orElse(element);
+    }
+
+
+    /** 고른 칸과 제출 단추를 다시 읽은 요약의 요소로 바꾼다. 찾지 못한 칸은 앞 요소 그대로, 찾지 못한 단추는 없는 것으로 둔다. */
+    private static Picks remap(LoginScreenDigest before, LoginScreenDigest now, Picks picks) {
+        Map<String, LoginScreenDigest.Element> fields = new LinkedHashMap<>();
+        picks.fields().forEach((kind, element) -> fields.put(kind, find(before, now, element.n()).orElse(element)));
+        return new Picks(fields, picks.submit() == null ? null : find(before, now, picks.submit().n()).orElse(null));
     }
 
 
