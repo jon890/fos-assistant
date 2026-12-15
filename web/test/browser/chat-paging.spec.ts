@@ -308,7 +308,25 @@ test("위로 한 화면 넘게 올려 읽으면 새 메시지가 없어도 최�
   await expect(latest).toBeVisible();
   await expect(page.getByRole("button", { name: "새 메시지" })).toHaveCount(0);
 
+  // 단추는 직전 스크롤 위치보다 올라갔는지로 켠다. 브라우저는 스크롤 사건을 다음 그림 때 보내고, 테스트는 움직임을 꺼서 누르면 한 번에 맨 아래로 간다.
+  // 맨 아래 자리를 알리는 사건이 오기 전에 다시 올리면 화면은 그 전 자리와 비교해 단추를 켜지 않으므로, 그 사건을 받은 뒤에 올린다.
+  await scroll.evaluate((element) => {
+    const target = element as HTMLElement & { atBottom?: Promise<void> };
+    target.atBottom = new Promise((resolve) => {
+      const onScroll = () => {
+        if (element.scrollHeight - element.scrollTop - element.clientHeight > 2)
+          return;
+        element.removeEventListener("scroll", onScroll);
+        resolve();
+      };
+      element.addEventListener("scroll", onScroll);
+    });
+  });
   await latest.click();
+  await scroll.evaluate(
+    (element) =>
+      (element as HTMLElement & { atBottom?: Promise<void> }).atBottom,
+  );
   await expect.poll(gap).toBeLessThanOrEqual(2);
   await expect(latest).toHaveCount(0);
 
