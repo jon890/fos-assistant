@@ -539,9 +539,24 @@ final class LoginScreenScript {
      * 때문이다(2026-12-08 실제 Chromium 에서 끼워진 화면의 {@code focus()} 뒤 {@code document.hasFocus()} 가 참인 것을 확인).
      */
     static boolean focus(CdpConnection connection, long context, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
+        return focusMiss(connection, context, doc, element).isEmpty();
+    }
+
+
+    /**
+     * {@link #focus} 와 같고, 초점을 주지 못했으면 그 까닭의 종류를 돌려준다. 종류는 화면 식이 갈린 확인 이름(문서 바뀜, 태그, 이름, 속성 이름, 숨음, 읽기 전용,
+     * 초점이 간 요소의 태그)이고 값과 글은 없다. 주었으면 빈 값이다.
+     */
+    static Optional<String> focusMiss(CdpConnection connection, long context, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
         JsonNode value = LoginFormScript.value(BrowserLoginDriver.evaluate(connection, context, focus(doc.timeOrigin(), element)));
-        return value.path("top").asBoolean(!doc.top()) == doc.top() && value.path("ok").asBoolean(false)
-            && (doc.top() || value.path("focused").asBoolean(false));
+        if (value.path("top").asBoolean(!doc.top()) != doc.top()) {
+            return Optional.of("frame");
+        }
+        if (!value.path("ok").asBoolean(false)) {
+            String why = value.path("why").asString("");
+            return Optional.of(why.isEmpty() ? "unknown" : why.replaceAll("[^a-z_-]", ""));
+        }
+        return doc.top() || value.path("focused").asBoolean(false) ? Optional.empty() : Optional.of("frame_focus");
     }
 
 

@@ -87,6 +87,8 @@ class LoginFillTest {
     private int failKeepRead = -1;
     /** 이 차례(0부터)의 유지 읽기는 꺼짐으로 답한다. 제출 직전에 사람이나 사이트가 끈 경우다. */
     private int offKeepRead = -1;
+    /** 초점 명령이 실패로 답할 때의 까닭 종류다. null 이면 초점을 준다. */
+    private String focusMiss;
     /** 마지막으로 받은 화면 명령이다. */
     private String lastOp = "";
 
@@ -217,6 +219,10 @@ class LoginFillTest {
         state.put("elements", rows);
         state.put("fields", fields);
         state.put("newPassword", false);
+        if ("focus".equals(parsed.get("op")) && focusMiss != null) {
+            state.put("ok", false);
+            state.put("why", focusMiss);
+        }
         if ("locate".equals(parsed.get("op"))) {
             state.put("ok", ((Number)parsed.get("n")).intValue() < elements.size());
         }
@@ -808,5 +814,21 @@ class LoginFillTest {
 
         assertThat(judged.submitted()).isTrue();
         assertThat(skipped()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("칸에 초점을 주지 못하면(초점이 다른 요소로 감) 넣지 않고 화면 식이 알린 까닭과 칸 종류를 WARN 으로 남기며, 단계는 지금 화면대로 둔다")
+    void focusFailureIsLoggedWithDetail() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        focusMiss = "active_div";
+
+        Judged judged = fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}"), values())
+            .orElseThrow();
+
+        assertThat(judged.submitted()).isFalse();
+        assertThat(judged.step()).isNotEqualTo(LoginStep.UNKNOWN);
+        assertThat(typed).isEmpty();
+        assertThat(skipped()).containsExactly("login fill skipped reason=focus_failed_active_div field=username keep=NONE site=example.com");
     }
 }

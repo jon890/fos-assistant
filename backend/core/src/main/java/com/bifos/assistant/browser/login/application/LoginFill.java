@@ -116,14 +116,16 @@ public class LoginFill {
             // 끼워진 화면 칸이면 먼저 최상위에도 넣은 표시를 남긴다. 다시 뜬 Control Plane 이 남은 로그인 탭을 최상위 표시로 찾아 닫는다
             if (!doc.top() && !LoginScreenScript.ok(BrowserLoginDriver.evaluate(connection, context, LoginScreenScript.MARK))) {
                 skipped(entry, "mark_failed");
-                return new Judged(LoginStep.UNKNOWN, form, progress);
+                // 넣지 않았으니 지금 화면의 단계 그대로 둔다. 카드가 칸과 넣지 못함 안내를 다시 보인다
+                return current;
             }
             long fieldContext = doc.top() ? context : LoginScreenScript.context(connection, doc);
             for (Map.Entry<String, LoginScreenDigest.Element> field : picks.get().fields().entrySet()) {
-                if (!LoginScreenScript.focus(connection, fieldContext, doc, field.getValue())) {
-                    skipped(entry, "focus_failed");
+                Optional<String> miss = LoginScreenScript.focusMiss(connection, fieldContext, doc, field.getValue());
+                if (miss.isPresent()) {
+                    skipped(entry, "focus_failed_" + miss.get() + " field=" + field.getKey() + " keep=" + keep);
                     LoginScreenScript.clear(connection, digest, filled);
-                    return new Judged(LoginStep.UNKNOWN, form, progress);
+                    return current;
                 }
                 byte[] value = values.get(field.getKey()).orElseThrow();
                 connection.send("Input.insertText", Map.of("text", new String(value, StandardCharsets.UTF_8))).join();
