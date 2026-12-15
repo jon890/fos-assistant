@@ -1,6 +1,6 @@
 # 영역 아래 이슈 문서
 
-상태: 설계까지
+상태: 일부 구현
 
 covers: `docs/features/memory/memory-topic-thread/spec.md`, `docs/features/memory/memory-topic-thread/design.md`
 

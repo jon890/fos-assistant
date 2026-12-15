@@ -1,0 +1,45 @@
+{
+  "name": "pr1-areas",
+  "description": "기본 비서의 영역 계산, 모델이 영역을 고르는 길, 주제 문서 범위 넓히기, 비서 지침과 품질 묶음",
+  "pr_scope": "기본 비서가 신원 밖 모든 개인 영역을 받고, 모델이 memory_remember 와 knowledge_write 의 collection 으로 영역을 고르며, 화면 문서와 가져온 문서를 주제 문서로 고쳐 쓴다.",
+  "deferred": [
+    {
+      "what": "PR2 영역을 넘는 합치기와 하루 정리, 깨진 연결(REQ3, REQ4)",
+      "why": "저장 범위를 영역 밖으로 넓히는 변경이라 따로 검토한다(스펙 DECISION13)",
+      "after": "PR1 머지"
+    },
+    {
+      "what": "PR3 기억 화면의 영역 칩과 옛 key 풀이(REQ8)",
+      "why": "web 층 PR 이다",
+      "after": "PR2 머지"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-15",
+  "spec": "docs/features/memory/memory-topic-thread/spec.md",
+  "design": "docs/features/memory/memory-topic-thread/design.md",
+  "verification_plan": "phase-01.md",
+  "requirements": [
+    "REQ1",
+    "REQ2",
+    "REQ5",
+    "REQ6",
+    "REQ7"
+  ],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ2",
+        "REQ5",
+        "REQ6",
+        "REQ7"
+      ]
+    }
+  ]
+}
