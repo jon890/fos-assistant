@@ -95,7 +95,7 @@ node scripts/dev/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 | 합계 | 대기 2.2GiB 안팎, 대화를 돌리면 2.5GiB 안팎. 브라우저 칸을 돌리면 브라우저 컨테이너 하나마다 더 든다 |
 
 VM 한도가 7.7GiB 면 동시에 띄울 슬롯은 기본 슬롯을 포함해 2개까지다. 세 슬롯을 띄워 둘에서 대화를 돌리자 VM 의 남은 메모리가 270MiB 까지 떨어지고 Hermes 가 응답을 멈췄다.
-그래서 `up` 은 아직 뜨지 않은 슬롯을 띄우기 전에 떠 있는 슬롯 수와 VM 메모리를 보고, 슬롯 하나에 3GiB 씩 잡아 넘으면 멈춘다. 꼭 띄워야 하면 `FOS_LOCAL_IGNORE_MEMORY=1` 을 준다.
+그래서 `up` 은 아직 뜨지 않은 슬롯을 띄우기 전에 떠 있는 슬롯 수와 VM 메모리를 보고, 슬롯 하나에 3GiB 씩 잡아 넘으면 멈춘다. 이 검사부터 컨테이너가 뜰 때까지는 슬롯끼리 한 번에 하나만 한다(잠금 `~/.local/share/fos-assistant/local-stack-start.lock`). 두 worker 가 새 슬롯을 함께 띄워도 뒤의 것은 앞의 슬롯을 세고 검사한다. 꼭 띄워야 하면 `FOS_LOCAL_IGNORE_MEMORY=1` 을 준다.
 슬롯을 더 띄우려면 Docker 설정에서 VM 메모리를 올린다. 맥 32GB 에서 VM 을 20GiB 로 두면 6개다.
 
 ## 사용자 파일

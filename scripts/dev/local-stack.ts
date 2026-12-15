@@ -40,6 +40,7 @@ import {
   BACKEND_PORT,
   BROWSER_LABEL,
   BUILD_LOCK,
+  SLOT_START_LOCK,
   CODEX_AUTH_ROOT,
   CONTAINER_PREFIX,
   DATA_ROOT,
@@ -812,9 +813,8 @@ export function slotCapacity(vmMemoryBytes: number): number {
  * 새 슬롯을 띄우면 VM 메모리를 넘는지 본다. 이미 이 슬롯이 떠 있으면 보지 않는다.
  * 7.7GiB VM 에서 세 슬롯을 띄우자 Hermes 가 메모리 부족으로 멈추고 기본 슬롯이 깨졌다(실측).
  */
-function checkSlotMemory(): void {
-  if (process.env.FOS_LOCAL_IGNORE_MEMORY === "1") return;
-  const projects = new Set(
+function runningProjects(): Set<string> {
+  return new Set(
     sh("docker", [
       "ps",
       "--filter",
@@ -825,6 +825,15 @@ function checkSlotMemory(): void {
       .split("\n")
       .filter((name) => name === "fos-local" || name.startsWith("fos-local-")),
   );
+}
+
+function projectRunning(project: string): boolean {
+  return runningProjects().has(project);
+}
+
+function checkSlotMemory(): void {
+  if (process.env.FOS_LOCAL_IGNORE_MEMORY === "1") return;
+  const projects = runningProjects();
   if (projects.has(SLOT.project)) return;
   const memory = Number(sh("docker", ["info", "--format", "{{.MemTotal}}"]));
   const capacity = slotCapacity(memory);
@@ -836,33 +845,53 @@ function checkSlotMemory(): void {
 }
 
 async function up(services: string[]): Promise<void> {
-  checkSlotMemory();
-  const values = prepare(services);
   const hermesBefore = containerIdOf("hermes");
   const backendBefore = containerIdOf("backend");
   const startedAt = Math.floor(Date.now() / 1000);
-  // hermes 와 web 이미지는 태그에 내용 값이 들어 있다. 태그가 없을 때만 빌드한다
-  const missing = () =>
-    [
+  const start = () => {
+    const values = prepare(services);
+    // hermes 와 web 이미지는 태그에 내용 값이 들어 있다. 태그가 없을 때만 빌드한다
+    const missing = () =>
       [
-        "hermes",
-        `fos-local-hermes:${values.HERMES_TAG}-${values.HERMES_DOCKERFILE_TAG}`,
-      ],
-      ["web", `fos-local-web:${values.WEB_TAG}`],
-    ]
-      .filter(([, image]) => !imageExists(image))
-      .map(([service]) => service);
-  if (missing().length > 0)
-    withBuildLock("build-images", () => {
-      const builds = missing();
-      if (builds.length > 0)
-        longRun("build-images", "docker", composeArgs(["build", ...builds]));
-    });
-  longRun(
-    "compose-up",
-    "docker",
-    composeArgs(["up", "-d", "--wait", "--wait-timeout", "1200", ...services]),
-  );
+        [
+          "hermes",
+          `fos-local-hermes:${values.HERMES_TAG}-${values.HERMES_DOCKERFILE_TAG}`,
+        ],
+        ["web", `fos-local-web:${values.WEB_TAG}`],
+      ]
+        .filter(([, image]) => !imageExists(image))
+        .map(([service]) => service);
+    if (missing().length > 0)
+      withBuildLock("build-images", () => {
+        const builds = missing();
+        if (builds.length > 0)
+          longRun("build-images", "docker", composeArgs(["build", ...builds]));
+      });
+    longRun(
+      "compose-up",
+      "docker",
+      composeArgs([
+        "up",
+        "-d",
+        "--wait",
+        "--wait-timeout",
+        "1200",
+        ...services,
+      ]),
+    );
+  };
+  // 아직 뜨지 않은 슬롯은 메모리 검사부터 compose up 까지 슬롯끼리 한 번에 하나만 한다.
+  // 두 worker 가 새 슬롯을 함께 띄우면 둘 다 떠 있는 슬롯을 하나로 세어 검사를 통과한다
+  if (projectRunning(SLOT.project)) start();
+  else
+    withBuildLock(
+      "slot-start",
+      () => {
+        checkSlotMemory();
+        start();
+      },
+      SLOT_START_LOCK,
+    );
   if (
     hermesBefore !== "" &&
     containerIdOf("hermes") === hermesBefore &&

@@ -41,6 +41,8 @@ import {
   slotValues,
   withoutSlotArgument,
   MAX_SLOTS,
+  BUILD_LOCK,
+  SLOT_START_LOCK,
 } from "./local-stack/config.ts";
 import {
   allowed,
@@ -649,4 +651,20 @@ test("같은 슬롯 이름을 여러 프로세스가 동시에 잡아도 모두 
     );
     assert.deepEqual(owned, [results[0]]);
   }
+});
+
+test("새 슬롯 기동 잠금은 빌드 잠금과 다른 자리라, 기동 잠금 안에서 빌드 잠금을 잡아도 멈추지 않는다", () => {
+  assert.notEqual(SLOT_START_LOCK, BUILD_LOCK);
+  const root = mkdtempSync(join(tmpdir(), "locks-"));
+  const start = join(root, "start.lock");
+  const build = join(root, "build.lock");
+  assert.equal(
+    withBuildLock(
+      "slot-start",
+      () => withBuildLock("build", () => 7, build),
+      start,
+    ),
+    7,
+  );
+  assert.ok(!existsSync(start) && !existsSync(build));
 });

@@ -42,6 +42,8 @@ export const CODEX_AUTH_ROOT =
   join(DEFAULT_DATA_ROOT, "hermes-home", "codex-auth");
 /** 슬롯끼리 이미지와 jar 빌드를 한 번에 하나만 하게 하는 잠금 폴더다. */
 export const BUILD_LOCK = join(SHARE_ROOT, "local-stack-build.lock");
+/** 새 슬롯의 메모리 검사부터 compose up 까지를 슬롯끼리 한 번에 하나만 하게 하는 잠금 폴더다. */
+export const SLOT_START_LOCK = join(SHARE_ROOT, "local-stack-start.lock");
 /** 기본 슬롯이 아닌 슬롯의 데이터 자리와 번호 표가 있는 곳이다. */
 export const SLOTS_ROOT = join(SHARE_ROOT, "local-stack-slots");
 
