@@ -69,8 +69,6 @@ export const RULES = [
   [/^browser-image\/tests\/fixtures\//, ["backend"]],
   [/^browser-image\/service\/synthetic-stores\.json$/, ["backend"]],
   [/^browser-image\//, NONE],
-  // 사람이 CI 시간을 잴 때 돌리는 측정 도구다. CI job 이 부르지 않는다.
-  [/^scripts\/ci\/ci-timing\.ts$/, NONE],
 
   // 계약은 backend 의 경로 대조 테스트와 web 의 타입 생성, quality 의 계약 lint 가 읽는다.
   [/^contracts\//, ["backend", "web", "quality"]],
