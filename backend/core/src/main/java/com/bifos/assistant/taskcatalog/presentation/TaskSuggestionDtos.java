@@ -4,6 +4,7 @@ import com.bifos.assistant.taskcatalog.application.dto.SuggestionStart;
 import com.bifos.assistant.taskcatalog.application.dto.SuggestionsView;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
@@ -34,7 +35,8 @@ public final class TaskSuggestionDtos {
 
         static SuggestionsResponse of(SuggestionsView view) {
             return new SuggestionsResponse(view.state().name(), view.cards().stream()
-                .map(card -> new SuggestionCardView(card.id(), card.title(), card.description(), card.goal(), card.steps(), card.category()))
+                .map(card -> new SuggestionCardView(card.id(), card.title(), card.description(), card.evidence(), card.goal(), card.steps(),
+                    card.category()))
                 .toList());
         }
     }
@@ -43,18 +45,25 @@ public final class TaskSuggestionDtos {
      * 제안 카드 하나다. 글은 모델이 쓴 값이라 화면은 글로만 그린다.
      *
      * @param id 근거 열쇠의 해시. 그날 안에서 같다
+     * @param description 세 칸을 붙인 설명
+     * @param evidence 근거 사실 한 줄. 버전 1 로 저장한 카드에는 없어 칸을 내지 않는다
      * @param goal 시작하면 보낼 목표 글
      * @param steps 번호 없는 단계
      * @param category 범주 이름
      */
-    public record SuggestionCardView(String id, String title, String description, String goal, List<String> steps, String category) {
+    public record SuggestionCardView(String id, String title, String description, @JsonInclude(JsonInclude.Include.NON_NULL) String evidence,
+        String goal, List<String> steps, String category) {
     }
 
-    /** 시작한 제안의 목표 글과 번호 없는 단계다. */
-    public record SuggestionStartView(String goal, List<String> steps) {
+    /**
+     * 시작한 제안의 목표 글과 번호 없는 단계, 근거 한 줄이다.
+     *
+     * @param evidence 근거 사실 한 줄. 버전 1 로 저장한 카드에는 없어 칸을 내지 않는다
+     */
+    public record SuggestionStartView(String goal, List<String> steps, @JsonInclude(JsonInclude.Include.NON_NULL) String evidence) {
 
         static SuggestionStartView of(SuggestionStart start) {
-            return new SuggestionStartView(start.goal(), start.steps());
+            return new SuggestionStartView(start.goal(), start.steps(), start.evidence());
         }
     }
 
