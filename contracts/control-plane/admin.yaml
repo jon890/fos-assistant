@@ -1335,6 +1335,31 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/admin/quality/scenarios
+  /api/v1/admin/quality/self-judge:
+    post:
+      tags:
+      - admin
+      operationId: selfJudge
+      description: 부른 관리자 본인의 대화를 평가 기대로 판정한다. 설정 assistant.quality.self-judge.enabled 가 켜진 설치에서만 열리고, 꺼져 있으면 없는 경로와 같은 404 다. 대화를 지우거나 되돌리지 않는다.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SelfJudgeRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfJudgeView'
+        4XX:
+          description: 요청이 거절됐다. 다른 사용자의 대화는 404 다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/admin/quality/self-judge
   /api/v1/admin/quality/task-outcomes:
     get:
       tags:
@@ -3321,6 +3346,30 @@ components:
           type: string
           nullable: true
         missing:
+          type: array
+          items:
+            type: string
+    SelfJudgeRequest:
+      type: object
+      required: [conversation, expect]
+      properties:
+        conversation:
+          type: string
+          format: uuid
+        since:
+          type: string
+          format: date-time
+        expect:
+          type: object
+          description: 묶음 파일 문항의 expect 와 같은 모양이다(docs/features/admin/agent-quality/design.md 의 묶음 파일)
+          additionalProperties: true
+    SelfJudgeView:
+      type: object
+      required: [passed, failures]
+      properties:
+        passed:
+          type: boolean
+        failures:
           type: array
           items:
             type: string

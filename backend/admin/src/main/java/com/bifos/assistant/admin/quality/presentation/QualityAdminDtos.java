@@ -6,6 +6,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import java.util.List;
+import tools.jackson.databind.JsonNode;
+import java.util.UUID;
+import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -41,6 +44,16 @@ public final class QualityAdminDtos {
      * @param model 고정할 모델. 있으면 단계 없이 문항 대화의 모든 실행이 이 값으로 돈다. 단계와 함께 주거나 provider 나 모델이 비면 400
      */
     public record StartEvalRequest(List<String> bundles, ModelTier tier, EvalModelPin model) {
+    }
+
+    /**
+     * 관리자 본인 대화를 판정하는 요청이다.
+     *
+     * @param conversation 부른 사람의 대화 공개 식별자
+     * @param since 저장한 로그인의 변화를 볼 기준 시각. 기대에 {@code savedLogin} 이 있을 때 필요하다
+     * @param expect 묶음 파일 문항의 {@code expect} 와 같은 모양의 기대
+     */
+    public record SelfJudgeRequest(UUID conversation, Instant since, JsonNode expect) {
     }
 
     /**
