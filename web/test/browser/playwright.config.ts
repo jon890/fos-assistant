@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { shardFiles } from "./shard-files.ts";
+import { BOTH_WIDTHS, shardFiles } from "./shard-files.ts";
 import { tmpdir } from "node:os";
 import playwright from "../../node_modules/@playwright/test/index.js";
 import {
@@ -11,12 +11,6 @@ import {
 } from "./settings.ts";
 
 const { defineConfig } = playwright;
-// 화면 배치와 터치에 의존하지 않는 전송 상태 검사는 데스크톱에서만 실행한다.
-const desktopOnly = [
-  "chat-send-network-safety.spec.ts",
-  "chat-delivery-retry.spec.ts",
-  "chat-steer.spec.ts",
-];
 
 export default defineConfig({
   testDir: ".",
@@ -38,13 +32,12 @@ export default defineConfig({
   },
   projects: [
     {
+      // 기본은 데스크톱에서만 돈다. `@both` 를 단 테스트만 휴대폰 폭에서도 돈다(README 의 「두 폭에서 돌릴 테스트」).
       name: "mobile",
-      testIgnore: desktopOnly,
-      testMatch: shardFiles(
-        import.meta.dirname,
-        process.env.BROWSER_SHARD,
-        desktopOnly,
-      ),
+      grep: BOTH_WIDTHS,
+      testMatch: shardFiles(import.meta.dirname, process.env.BROWSER_SHARD, {
+        bothWidthsOnly: true,
+      }),
       use: { viewport: { width: 390, height: 844 } },
     },
     {
