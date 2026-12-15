@@ -377,7 +377,7 @@ function installHermesBundle(): string {
  * 처음 만드는 Hermes root 설정이다. 운영처럼 공용 모델은 Codex(openai-codex)이고 root plugin 은 대시보드 plugin 이다.
  * 기본 모델은 Codex 로그인 뒤 관리자 모델 화면이나 `hermes model` 로 바꾼다.
  */
-const ROOT_MODEL = "model:\n  provider: openai-codex\n  default: gpt-6-sol\n";
+const ROOT_MODEL = "model:\n  provider: openai-codex\n  default: gpt-6.2-sol\n";
 const ROOT_CONFIG = `${ROOT_MODEL}fallback_providers: []\nplugins:\n  enabled:\n    - dashboard-profile-api\n`;
 
 /**
@@ -531,19 +531,19 @@ export const LOCAL_MODEL_TIERS = {
     {
       tier: "INSTANT",
       provider: "openai-codex",
-      model: "gpt-6-sol",
+      model: "gpt-6.2-sol",
       reasoningEffort: "low",
     },
     {
       tier: "MEDIUM",
       provider: "openai-codex",
-      model: "gpt-6-sol",
+      model: "gpt-6.2-sol",
       reasoningEffort: "medium",
     },
     {
       tier: "HIGH",
       provider: "openai-codex",
-      model: "gpt-6-sol",
+      model: "gpt-6.2-sol",
       reasoningEffort: "high",
     },
     { tier: "EXTRA_HIGH" },
@@ -590,7 +590,7 @@ async function prepareModelTiers(): Promise<void> {
       return;
     }
     log(
-      "빈 그룹 모델 단계표를 로컬 기본값(openai-codex/gpt-6-sol, 기본 칸 Medium)으로 채웠다",
+      "빈 그룹 모델 단계표를 로컬 기본값(openai-codex/gpt-6.2-sol, 기본 칸 Medium)으로 채웠다",
     );
   } catch (error) {
     if (!(error instanceof Error)) throw error;
