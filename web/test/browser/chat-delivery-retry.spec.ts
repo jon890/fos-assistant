@@ -1,8 +1,11 @@
 import { expect, test } from "./fixtures.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { asPage } from "./message-pages.ts";
+import { advanceClockUntil } from "./helpers.ts";
 
 /** 시험이 채워 넣는 메시지 번호다. 실제로 저장된 메시지 번호와 겹치지 않게 크게 둔다. */
+/** 화면이 닫힌 대화 사건 연결을 다시 여는 시간이다. 화면의 `EVENTS_RECONNECT_MS` 와 같다. */
+const EVENTS_RECONNECT_MS = 5_000;
 const EARLIER_NOTICE_ID = 91_000_001;
 const LAST_NOTICE_ID = 91_000_002;
 const RETRY_NOTICE_ID = 91_000_003;
@@ -446,6 +449,8 @@ test("다른 turn 이 도는 동안 단추가 막히고 그 turn 이 끝나면 �
     },
   );
 
+  // 화면이 닫힌 사건 연결을 다시 여는 5초는 가상 시계로 앞당긴다.
+  await page.clock.install();
   await page.goto(`/chat/${conversationId}`);
 
   const button = page.getByRole("button", { name: "결과 다시 전달" });
@@ -456,9 +461,13 @@ test("다른 turn 이 도는 동안 단추가 막히고 그 turn 이 끝나면 �
   await button.click({ force: true });
   releaseDone();
 
-  await expect(composer.getByRole("button", { name: "중지" })).toHaveCount(0, {
-    timeout: 15_000,
-  });
+  await advanceClockUntil(
+    page,
+    EVENTS_RECONNECT_MS,
+    async () =>
+      (await composer.getByRole("button", { name: "중지" }).count()) === 0,
+    "다시 연 사건 연결의 끝 사건",
+  );
   await expect(button).toBeEnabled();
   expect(retryRequests).toEqual([]);
 });

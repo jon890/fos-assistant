@@ -50,10 +50,14 @@ public class IntegrationTestDoubles {
     }
 
 
-    /** 꺼져 있을 때는 SQL을 바꾸지 않는다. 검사마다 별도 Spring 컨텍스트를 띄우지 않는다. */
+    /**
+     * 꺼져 있을 때는 SQL을 바꾸지 않는다. 검사마다 별도 Spring 컨텍스트를 띄우지 않는다.
+     * 질의 수 검사가 자기 스레드의 SQL 만 세도록 {@link ThreadSqlCounter} 를 앞에 둔다.
+     */
     @Bean
     HibernatePropertiesCustomizer memorySearchSqlInspection() {
-        return properties -> properties.put("hibernate.session_factory.statement_inspector", new MemorySearchSqlProbe());
+        return properties -> properties.put(
+            "hibernate.session_factory.statement_inspector", new ThreadSqlCounter(new MemorySearchSqlProbe()));
     }
 
 

@@ -512,11 +512,15 @@ test("새 대화에서 모델 단계를 먼저 고른 뒤 사진을 올려 보�
   test.setTimeout(90_000);
   await serveTiers(page, FILLED_TIERS);
   await fakeTierSaves(page);
+  // 올리는 중 표시를 본 뒤에 실제 응답 본문을 전달한다. 고정 시간 대신 테스트가 풀어 준다.
+  let releaseUpload = () => {};
+  const uploadReleased = new Promise<void>((resolve) => {
+    releaseUpload = resolve;
+  });
   await page.route("**/api/chat/conversations/*/attachments", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     const response = await route.fetch();
-    // 기존 UI assertion의 기본 5초보다 늦게 실제 응답 본문을 전달한다.
-    await new Promise((resolve) => setTimeout(resolve, 5_500));
+    await uploadReleased;
     await route.fulfill({ response });
   });
   await page.goto("/new");
@@ -547,6 +551,8 @@ test("새 대화에서 모델 단계를 먼저 고른 뒤 사진을 올려 보�
   await expect(
     page.getByTestId("attachment-previews").locator("> div"),
   ).toHaveCount(1);
+  await expect(page.getByTestId("attachment-uploading")).toBeVisible();
+  releaseUpload();
   // 헤더 도착 뒤 본문까지 확인한다. 오류 응답도 uploading을 지우므로 완료 표시만으로 성공을 판단하지 않는다.
   const response = await uploaded;
   const attachment = (await response.json()) as { id?: number };
@@ -568,9 +574,14 @@ test("새 대화에서 칸을 먼저 고른 뒤 사진 업로드가 실패하면
   test.setTimeout(90_000);
   await serveTiers(page, FILLED_TIERS);
   await fakeTierSaves(page);
+  // 올리는 중 표시를 본 뒤에 오류 응답을 전달한다. 고정 시간 대신 테스트가 풀어 준다.
+  let releaseUpload = () => {};
+  const uploadReleased = new Promise<void>((resolve) => {
+    releaseUpload = resolve;
+  });
   await page.route("**/api/chat/conversations/*/attachments", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
-    await new Promise((resolve) => setTimeout(resolve, 5_500));
+    await uploadReleased;
     await route.fulfill({
       status: 502,
       json: { code: "INTERNAL_ERROR", message: "사진을 올리지 못했어요." },
@@ -596,6 +607,7 @@ test("새 대화에서 칸을 먼저 고른 뒤 사진 업로드가 실패하면
     },
   ]);
   await expect(page.getByTestId("attachment-uploading")).toBeVisible();
+  releaseUpload();
   const response = await uploaded;
   expect(response.status()).toBe(502);
   expect((await response.json()).code).toBe("INTERNAL_ERROR");
