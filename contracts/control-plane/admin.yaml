@@ -3050,7 +3050,7 @@ components:
           format: date-time
     AgentMemoryCollectionView:
       type: object
-      required: [key, displayName, listed, granted, entryCount]
+      required: [key, displayName, listed, granted, fixed, entryCount]
       properties:
         key:
           type: string
@@ -3060,6 +3060,9 @@ components:
           type: boolean
         granted:
           type: boolean
+        fixed:
+          type: boolean
+          description: 참이면 관리자가 떼지 못하는 영역이다. 개인 지식 영역과 기본 비서가 받는 신원 밖 영역이다. 저장은 이 영역을 무시한다
         entryCount:
           type: integer
           format: int64
