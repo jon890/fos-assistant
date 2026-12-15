@@ -103,9 +103,9 @@ services:
       - ${FOS_LOCAL_STACK_HOME}/skills:/data/skills:ro
       - ${FOS_LOCAL_STACK_HOME}/connectors:/data/connectors:ro
       - ${FOS_LOCAL_STACK_HOME}/src/providers:/data/providers:ro
-      # Codex 로그인 파일(auth.json, auth.lock)만 든 공용 폴더다. 모든 슬롯의 Hermes 집에서 두 파일은 이 아래를 가리키는 링크라
-      # 로그인 한 벌을 복사 없이 함께 쓴다. Hermes 가 링크를 따라 저장하고 같은 잠금 파일로 갱신을 줄 세운다
-      - ${CODEX_SHARED_HOME}:/opt/shared-codex
+      # Codex 로그인 파일(auth.json, auth.lock)만 든 공용 폴더다. 기본 슬롯 Hermes 집 아래에 있고, 모든 슬롯의 Hermes 집에서
+      # 두 파일은 codex-auth/ 를 가리키는 상대 링크라 로그인 한 벌을 복사 없이 함께 쓴다. 기본 슬롯에서는 제 자리에 다시 붙는다
+      - ${CODEX_SHARED_HOME}:/opt/data/codex-auth
     healthcheck:
       # 공유 listener 는 대시보드보다 늦게 연다(실측 2분쯤). 둘 다 답해야 Control Plane 을 띄운다
       test: ["CMD", "/opt/hermes/.venv/bin/python", "-c", "import urllib.request as u\nfor p in (9119, 8642):\n    try: u.urlopen(f'http://127.0.0.1:{p}/', timeout=3)\n    except u.HTTPError: pass"]

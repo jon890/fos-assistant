@@ -4,7 +4,9 @@ import {
   existsSync,
   lstatSync,
   readlinkSync,
+  readFileSync,
   mkdirSync,
+  symlinkSync,
   mkdtempSync,
   writeFileSync,
 } from "node:fs";
@@ -427,17 +429,30 @@ test("기본 슬롯은 Hermes 를 다시 만드는 up 때만 자기 Codex 로그
   linkSharedCodexAuth(home, 0, shared, true);
   assert.equal(
     readlinkSync(join(home, "auth.json")),
-    "/opt/shared-codex/auth.json",
+    "codex-auth/auth.json",
   );
   assert.equal(
     readlinkSync(join(home, "auth.lock")),
-    "/opt/shared-codex/auth.lock",
+    "codex-auth/auth.lock",
   );
   assert.ok(lstatSync(join(shared, "auth.json")).isFile());
   assert.match(
     linkSharedCodexAuth(home, 0, shared, true),
     /공용 폴더의 것을 쓴다/,
   );
+});
+
+test("옛 절대 경로 링크는 상대 링크로 바꾸고, 기본 슬롯 Hermes 집 안의 공용 폴더로 링크가 실제로 풀린다", () => {
+  // 공용 폴더가 기본 슬롯 Hermes 집 안에 있어 집만 붙이는 옛 compose 로 떠도 링크가 같은 파일을 가리킨다
+  const home = mkdtempSync(join(tmpdir(), "hermes-home-"));
+  const shared = join(home, "codex-auth");
+  mkdirSync(shared);
+  writeFileSync(join(shared, "auth.json"), '{"ok":true}');
+  symlinkSync("/opt/shared-codex/auth.json", join(home, "auth.json"));
+  assert.match(linkSharedCodexAuth(home, 0, shared, true), /링크를 두었다/);
+  assert.equal(readlinkSync(join(home, "auth.json")), "codex-auth/auth.json");
+  assert.equal(readlinkSync(join(home, "auth.lock")), "codex-auth/auth.lock");
+  assert.equal(readFileSync(join(home, "auth.json"), "utf-8"), '{"ok":true}');
 });
 
 test("다른 슬롯은 공용 폴더에 로그인이 없으면 멈추고, 있으면 링크만 두며 이 슬롯만의 진짜 파일은 건드리지 않는다", () => {
@@ -451,7 +466,7 @@ test("다른 슬롯은 공용 폴더에 로그인이 없으면 멈추고, 있으
   linkSharedCodexAuth(home, 1, shared, true);
   assert.equal(
     readlinkSync(join(home, "auth.json")),
-    "/opt/shared-codex/auth.json",
+    "codex-auth/auth.json",
   );
   const own = mkdtempSync(join(tmpdir(), "hermes-own-"));
   writeFileSync(join(own, "auth.json"), "{}");

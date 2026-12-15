@@ -31,11 +31,13 @@ const SHARE_ROOT = join(homedir(), ".local/share/fos-assistant");
 export const DEFAULT_DATA_ROOT =
   process.env.FOS_LOCAL_STACK_HOME ?? join(SHARE_ROOT, "local-stack");
 /**
- * Codex 로그인 파일(auth.json, auth.lock)만 두는 공용 폴더다. 모든 슬롯의 Hermes 가 이 폴더만 /opt/shared-codex 로 붙이고,
- * 각 슬롯 Hermes 집의 같은 이름 파일은 이 폴더를 가리키는 링크다. 로그인 파일은 이 폴더에 한 벌만 있다.
+ * Codex 로그인 파일(auth.json, auth.lock)만 두는 공용 폴더다. 기본 슬롯 Hermes 집 아래 codex-auth 다.
+ * 각 슬롯 Hermes 집의 같은 이름 파일은 상대 링크 codex-auth/<이름> 이다. 기본 슬롯은 Hermes 집을 통째로 붙이므로
+ * 이 폴더 마운트가 없는 옛 compose 로 다시 만들어도 링크가 풀린다. 다른 슬롯은 이 폴더만 자기 Hermes 집의 같은 자리에 붙인다.
  */
 export const CODEX_AUTH_ROOT =
-  process.env.FOS_LOCAL_CODEX_AUTH ?? join(SHARE_ROOT, "codex-auth");
+  process.env.FOS_LOCAL_CODEX_AUTH ??
+  join(DEFAULT_DATA_ROOT, "hermes-home", "codex-auth");
 /** 슬롯끼리 이미지와 jar 빌드를 한 번에 하나만 하게 하는 잠금 폴더다. */
 export const BUILD_LOCK = join(SHARE_ROOT, "local-stack-build.lock");
 /** 기본 슬롯이 아닌 슬롯의 데이터 자리와 번호 표가 있는 곳이다. */
