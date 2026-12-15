@@ -19,10 +19,20 @@ import {
 } from "./read-union-cases.ts";
 
 for (const entry of ["src/server.ts", "dist/tossinvest-mcp.js"]) {
-  test(`${entry}의 READ 34개가 공식 GET 35개와 인증에 도달한다`, async () => {
+  test(`${entry}의 READ 도구가 모두 공식 GET 과 인증에 도달한다`, async () => {
     const expected = new Set(["issueOAuth2Token", ...readOperationIds]);
-    expect(expected.size).toBe(36);
-    expect(readToolNames).toHaveLength(34);
+    // 조회 사례가 선언의 READ 도구를 빠짐없이 덮는다. 주문 준비와 브리핑 줄은 공식 GET 이 아니라 따로 본다.
+    expect(readToolNames).toEqual(
+      Object.entries(manifest.tools as Record<string, { risk: string }>)
+        .filter(
+          ([name, { risk }]) =>
+            risk === "READ" &&
+            name !== "prepare_trade" &&
+            name !== "get_briefing_lines",
+        )
+        .map(([name]) => name)
+        .sort(),
+    );
     expect(CURRENT_OPERATIONS).toEqual(expected);
     const fake = new FakeToss(expected);
     const directory = await mkdtemp(join(tmpdir(), "toss-read-union-"));

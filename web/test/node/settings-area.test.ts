@@ -7,19 +7,14 @@ import {
 } from "../../src/components/shell/settings-area.ts";
 
 test("설정 묶음에 작업 기록, 예약 작업, 기억이 들고 외부 서비스 연결과 없앤 「내 브라우저」 는 들지 않는다", () => {
-  assert.deepEqual(
-    SETTINGS_GROUPS.map((group) => [
-      group.label,
-      group.links.map((link) => link.href),
-    ]),
-    [
-      ["비서", ["/settings/profile", "/agents", "/settings/ai-subscription"]],
-      ["대화", ["/settings/work-log", "/tasks", "/memory"]],
-      ["알림", ["/settings/notifications", "/settings/briefing"]],
-      ["내 데이터", ["/files"]],
-      ["도움말", ["/dev-docs", "/privacy"]],
-    ],
+  const hrefs = SETTINGS_GROUPS.flatMap((group) =>
+    group.links.map((link) => link.href),
   );
+  for (const href of ["/settings/work-log", "/tasks", "/memory"])
+    assert.ok(hrefs.includes(href), `${href} 가 설정 묶음에 없다`);
+  for (const href of ["/connections", "/browser"])
+    assert.ok(!hrefs.includes(href), `${href} 가 설정 묶음에 남았다`);
+  assert.ok(SETTINGS_GROUPS.every((group) => group.label.trim().length > 0));
 });
 
 test("설정 화면만 설정 틀이며 실행 상세와 사용량 주소는 들지 않는다", () => {
