@@ -13,7 +13,7 @@ type PageProps = {
  *
  * <p>처음 열면 Control Plane 이 빈 기본 대화를 만든다. 알림이 붙인 「내 브라우저」·「할 일」 탭 열기 값은 넘길 주소에 옮긴다.
  * 기본 비서가 없는 사용자는 다른 주소로 넘기지 않고 이 자리에서 「비서를 쓸 수 없어요」 안내와 잠긴 입력창을 그린다.
- * `/new` 가 `/` 로 넘기므로 서로 넘기는 고리를 만들지 않는다. 그 밖의 실패는 throw 해서 Next 오류 화면으로 드러낸다.
+ * 그 밖의 실패는 throw 해서 Next 오류 화면으로 드러낸다.
  */
 export default async function HomePage({ searchParams }: PageProps) {
   const session = await auth();
