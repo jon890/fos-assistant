@@ -112,7 +112,7 @@ test("추천 질문을 누르면 그 글로 바로 보내고 입력창의 글은
 test("주소에 다른 에이전트를 붙여 열어도 기본 비서의 새 대화다", async ({
   page,
 }) => {
-  await page.goto(`/new?agent=${PERSONA_AGENT_CODE}`);
+  await page.goto(`/?agent=${PERSONA_AGENT_CODE}`);
   await waitForStartComposer(page);
 
   await composer(page).fill("주소의 에이전트 검사");
