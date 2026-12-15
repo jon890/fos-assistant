@@ -48,7 +48,7 @@ final class PageReadScript {
     private static final List<String> KINDS = List.of("link", "button", "input", "select", "textarea", "editor");
     /** 식이 문서 차례대로 매긴 요소 번호다. */
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
-    private static final List<String> REASONS = List.of("secret", "payment", "financial_submit", "publish", "delete", "account", "blocked");
+    private static final List<String> REASONS = List.of("secret", "payment", "financial_submit", "blocked");
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 읽기 식이 돌려주는 넓힌 누르기 종류다. 탭과 선택지 모양, 정할 수 없는 단추와 링크다. */

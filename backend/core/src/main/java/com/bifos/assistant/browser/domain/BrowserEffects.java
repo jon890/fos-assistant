@@ -47,10 +47,10 @@ public final class BrowserEffects {
     }
 
 
-    /** 일반 조작에서 금융 단추가 있는 화면의 옵션과 수량을 구매 허락 없이 바꾸지 않는다. */
-    public static boolean shopping(String effect, List<Map<String, Object>> elements) {
+    /** 일반 조작에서 결제 화면이나 구매 준비 단추가 있는 화면의 옵션과 수량을 구매 허락 없이 바꾸지 않는다. 상품 화면의 옵션과 수량은 돈이 나가지 않아 받는다. */
+    public static boolean shopping(String effect, boolean paymentScreen, List<Map<String, Object>> elements) {
         return effect.startsWith("purchase-") || (effect.startsWith("option:") || effect.startsWith("quantity:"))
-            && elements.stream().anyMatch(row -> "payment".equals(row.get("reason")) || String.valueOf(row.get("effect")).startsWith("purchase-"));
+            && (paymentScreen || elements.stream().anyMatch(row -> String.valueOf(row.get("effect")).startsWith("purchase-")));
     }
 
 
