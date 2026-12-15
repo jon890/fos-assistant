@@ -940,7 +940,7 @@ test("필수 검사 이름은 job 이름과 required 의 matrix 를 합쳐 브�
       return /check: \[(.+)\]/.exec(body)![1].split(", ");
     return name ? [name] : [];
   });
-  // merge-hold 는 다른 workflow 가 낸다. 브랜치 보호의 필수 검사 목록을 바꾸면 이 목록도 바꾼다.
+  // 브랜치 보호의 필수 검사 목록을 바꾸면 이 목록도 바꾼다.
   for (const name of [
     "backend",
     "web",

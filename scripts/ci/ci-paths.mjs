@@ -304,7 +304,7 @@ function main() {
       );
       pure = result.browser.run;
     }
-    // browser-pure 는 필수 검사 판정이 없는 job 이라 JOBS 에 두지 않는다. 실패하면 merge-ready.mjs 가 머지를 막는다.
+    // browser-pure 는 필수 검사 판정이 없는 job 이라 JOBS 에 두지 않는다. 실패하면 orch 머지 큐가 머지를 막는다.
     const lines = [
       ...JOBS.map((job) => `${job}=${result[job].run}`),
       `${PURE_OUTPUT}=${pure}`,
