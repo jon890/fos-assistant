@@ -167,9 +167,7 @@ contracts/
 - 버전 PR 은 아래를 지킨다. 버전 PR 인지는 head 브랜치가 `contract-version` 이고 PR 작성자가 저장소에 설치한 App 의 봇 계정인지로 정한다. 둘 중 하나만 맞으면 실패다. 예외로 같은 봇이 `plugin-version` 브랜치로 연 플러그인 버전 PR 은 일반 PR 규칙으로 본다(2026-12-09 개정, [`connectors/README.md`](../../../../connectors/README.md) 의 "버전과 바뀐 점"). CI 의 `unit` 잡은 작성자 로그인을 저장소 변수 `CONTRACT_BOT_LOGIN` 과 비교한다. 변수가 비어 있으면 그 브랜치는 통과하지 못한다.
   - 같은 base 에서 `apply` 를 다시 돌린 결과와 PR 의 전체 변경이 같아야 한다. 계약 본문이나 다른 파일을 함께 바꾸면 실패다.
   - CI 는 `pull_request` 이벤트가 checkout 하는 GitHub 임시 머지 결과에서 돌고, 기대 결과는 그 머지 결과의 첫째 부모(`HEAD^1`)에서 `apply` 를 돌려 만든다. 그 사이 main 에 새 조각이 들어와 기대 결과가 달라지면 실패한다. main push 로 다시 도는 workflow 가 브랜치를 새로 만들어 고친다.
-  - 버전 PR 의 CI 가 통과한 뒤 다른 계약 PR 이 머지되면, 봇이 브랜치를 다시 만들기 전에 머지 큐가 이전 CI 결과로 버전 PR 을 머지할 수 있다. 이것을 막으려고 `scripts/pr/merge-ready.mjs` 의 `sharedGroups` 에 `contracts: "^contracts/"` 묶음을 더한다(PR2). PR 과 main 이 둘 다 `contracts/` 를 바꿨으면 이전 CI 결과를 믿지 않고 다시 합쳐 검사하게 된다. 코디네이터 쪽 설정 파일이 기본값을 덮어쓰면 그 파일에도 같은 줄을 더하도록 PR2 본문에 적는다.
-  - `scripts/pr/merge-ready.mjs` 의 테스트에 이 경우(버전 PR 은 진입 파일과 조각을, main 은 영역 파일과 새 조각을 바꿈)를 더해 다시 검사할 사유가 나오는지 확인한다.
-  - 실제 머지 큐(orch)는 저장소 스크립트의 기본값이 아니라 코디네이터 설정 `queue.shared_groups` 를 읽어 판정한다. 그래서 스크립트 테스트만으로는 실제 큐가 이전 CI 로 머지하는 것을 막지 못한다. **PR2 를 머지하기 전에** 코디네이터가 큐 설정에 같은 `contracts` 묶음을 넣고, 위 경우를 실제 큐 판정에 넣어 최신화가 필요하다고 나오는지 확인한다. worker 는 큐 설정을 고치지 않으므로 이것은 "사람 할 일" 에 둔다. 설정은 반영됐다(2026-12-04). PR2 는 큐 판정 확인만 남는다.
+  - 버전 PR 의 CI 가 통과한 뒤 다른 계약 PR 이 머지되면, 봇이 브랜치를 다시 만들기 전에 머지 큐가 이전 CI 결과로 버전 PR 을 머지할 수 있다. 이것을 막으려고 orch 머지 큐의 설정 `queue.shared_groups` 에 `contracts: "^contracts/"` 묶음을 둔다. PR 과 main 이 둘 다 `contracts/` 를 바꿨으면 이전 CI 결과를 믿지 않고 다시 합쳐 검사하게 된다. worker 는 큐 설정을 고치지 않으므로 코디네이터가 넣는다. 설정은 반영됐다(2026-12-04). 머지 판정을 저장소 스크립트에서 orch 로 옮긴 뒤(2026-12-15) 이 묶음은 orch 설정에만 있다.
 - 첫 계약(PR1)은 base 에 계약이 없을 때만 조각 없이 들어올 수 있다. 이 예외도 테스트에 둔다.
 - 테스트는 조각 누락, 버전 직접 수정, 기존 조각 삭제, 봇이 아닌 계정의 `contract-version` 브랜치, 버전 PR 의 계약 본문 변경, base 가 움직인 버전 PR, 첫 계약 예외를 각각 넣는다.
 - `scripts/contracts/changes.ts apply` 가 조각을 main 에 들어온 순서(main 의 첫 부모 이력에서 조각을 더한 커밋의 순서)로 읽어 등급마다 버전을 올리고 기록 줄을 더한 뒤 조각을 지운다. 같은 경로를 버전 PR 이 지운 뒤 다시 더하면 그 경로의 가장 최근 추가 커밋을 쓴다.
@@ -221,7 +219,7 @@ CI 경로 판정(`scripts/ci/ci-paths.mjs`)에 `contracts/**` 를 backend, web, 
 | PR | 담는 것 |
 | --- | --- |
 | PR1 | 전체 계약, `contracts/README.md`, Redocly lint, springdoc 제거, `ContractPathsTest`, `ErrorCodeContractTest`, CI 경로 판정, 조각 검사(`changes.ts check`). 첫 계약은 1.0.0 이고 조각이 필요 없다. 크기 경고가 나면 본문에 까닭을 적는다 |
-| PR2 | 버전 봇(`changes.ts apply`, `contract-version.yml`)과 머지 전 재검사 묶음(`merge-ready.mjs` 의 `contracts`). 계약 변경이 시작되는 PR3 보다 먼저 들어가야 조각이 쌓이지 않는다 |
+| PR2 | 버전 봇(`changes.ts apply`, `contract-version.yml`)과 머지 전 재검사 묶음(orch 머지 큐 설정의 `contracts`). 계약 변경이 시작되는 PR3 보다 먼저 들어가야 조각이 쌓이지 않는다 |
 | PR3 | `OpenApiResponseContract`, 웹 생성 스크립트와 빌드 연결, Dockerfile. 경로가 적은 기억 영역에 처음 적용한다 |
 | PR4~ | 영역마다 하나. 응답 검사와 웹 타입을 함께 옮긴다. 응답 모양이 빈 `{}` 를 채운다 |
 | 그 뒤 | 2단계 record 생성. 영역마다 하나 |
