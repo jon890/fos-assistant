@@ -202,6 +202,24 @@ export function useConversationTodo({
     ],
     [places.flow, moves.moved],
   );
+  // 대화에 그린 일 카드다. 진행 띠는 여기 없는 카드를 그리지 않아 화면 밖으로 센다(work-in-view spec REQ4).
+  const drawnTaskKeys = useMemo(
+    () =>
+      new Set(
+        [
+          // 흐름 카드는 붙을 답이나 질문이 지금 그려질 때만 그 아래에 그린다.
+          ...places.flow.filter((card) =>
+            card.answerExecutionId !== null
+              ? shownAnswers.has(card.answerExecutionId)
+              : card.anchorMessageId !== null &&
+                shownQuestions.has(card.anchorMessageId),
+          ),
+          ...moves.moved,
+          ...drawnLooseCards(places.loose),
+        ].map(taskCardKey),
+      ),
+    [places, moves.moved, shownAnswers, shownQuestions],
+  );
   const attachedApprovals = useMemo(
     () => new Set(flowTasks.flatMap((card) => card.approvalIds)),
     [flowTasks],
@@ -284,6 +302,10 @@ export function useConversationTodo({
     setPanelTarget,
     setDraft,
     hasMessage: (messageId) => turns.some((turn) => turn.id === messageId),
+    shownMessage: (messageId) =>
+      visibleTurns(turns, selectedVersions).visible.some(
+        ({ turn }) => turn.id === messageId,
+      ),
   });
   // 「고칠게요」 는 입력창을 채우고 그 계획이 붙은 답을 답장 대상으로 정한다(plan-preview spec REQ8). 이어 쓸 수 없는 대화에는 없다.
   const onEditPlan: PlanCardActions["onEditPlan"] =
@@ -458,7 +480,8 @@ export function useConversationTodo({
     strip: (
       <WorkStripBar
         cards={tasks.cards}
-        watch={`${turns.length}:${String(turns[0]?.id)}:${String(turns.at(-1)?.id)}:${moves.moved.size}:${tasks.cards.map((card) => `${taskCardKey(card)}${card.state}${card.movedAfterMessageId ?? ""}`).join(",")}`}
+        drawn={drawnTaskKeys}
+        watch={`${[...shownAnswers].join(".")}:${[...shownQuestions].join(".")}:${turns.length}:${String(turns[0]?.id)}:${String(turns.at(-1)?.id)}:${moves.moved.size}:${tasks.cards.map((card) => `${taskCardKey(card)}${card.state}${card.movedAfterMessageId ?? ""}`).join(",")}`}
         onGo={goTo}
       />
     ),

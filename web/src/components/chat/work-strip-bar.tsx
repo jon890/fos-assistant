@@ -12,26 +12,37 @@ import { useMinuteClock } from "./use-minute-clock";
  * 입력창 위 진행 띠다(docs/features/agent/work-in-view/spec.md 의 REQ4, REQ5). 이 대화의 진행 중이거나 확인 필요인 일 카드 가운데 머리가
  * 화면에 보이지 않는 카드를 한 줄로 요약하고, 누르면 그 카드로 간다. 카드 머리가 화면에 들어오면 숨는다.
  *
- * <p>`watch` 가 바뀔 때마다(카드와 메시지가 다시 그려질 때) 카드 머리를 다시 찾아 감시한다. 그려지지 않은 카드(앞 기록)는 화면 밖이다.
+ * <p>`watch` 가 바뀔 때마다(카드와 메시지가 다시 그려질 때) 카드 머리를 다시 찾아 감시한다. `drawn` 에 없는 카드(앞 기록이나 숨은 답 버전)는
+ * 그려지지 않아 화면 밖이다. 그린 카드는 감시가 화면 밖이라고 알린 뒤에만 화면 밖으로 센다. 처음 알림 전에 화면 밖으로 세면 화면 안 카드에도
+ * 띠가 한 번 그려졌다 사라져 대화 영역이 밀린다(rule-69).
  */
 export function WorkStripBar({
   cards,
+  drawn,
   watch,
   onGo,
 }: {
   cards: readonly TaskCard[];
+  /** 대화에 그린 일 카드의 열쇠다 */
+  drawn: ReadonlySet<string>;
   watch: string;
   onGo: (card: TaskCard) => void;
 }) {
   const active = useMemo(() => cards.filter(taskActive), [cards]);
-  const visible = useVisibleCardHeads(active.length > 0, watch);
+  const seen = useCardHeadsInView(active.length > 0, watch);
   const offscreen = useMemo(
-    () => new Set(active.map(taskCardKey).filter((key) => !visible.has(key))),
-    [active, visible],
+    () =>
+      new Set(
+        active
+          .map(taskCardKey)
+          .filter((key) => !drawn.has(key) || seen.get(key) === false),
+      ),
+    [active, drawn, seen],
   );
   const now = useMinuteClock(offscreen.size > 0);
   const strip = workStrip(active, offscreen, now);
-  if (strip === null) return null;
+  const settled = useSettled(strip !== null);
+  if (strip === null || !settled) return null;
   const target = active.find((card) => taskCardKey(card) === strip.key);
   return (
     <div className="px-1">
@@ -105,32 +116,51 @@ export function WorkStripBar({
 }
 
 /**
- * 화면에 보이는 일 카드 머리의 열쇠다. 카드 머리(`data-testid="task-card-name"`)를 화면에 보이는지 감시한다. 머리가 보이면 몸통이 잘려 있어도
- * 화면 안이다(spec 「화면 밖」). 감시할 카드가 없으면 감시하지 않는다.
+ * 일 카드 머리가 화면에 보이는지다. 카드 머리(`data-testid="task-card-name"`)를 감시해 열쇠마다 마지막으로 알린 값을 둔다. 머리가 보이면 몸통이
+ * 잘려 있어도 화면 안이다(spec 「화면 밖」). 아직 알리지 않은 카드는 값이 없다. 감시를 다시 시작해도 앞 값을 두어 다시 알릴 때까지 띠가 깜빡이지 않는다.
+ * 감시할 카드가 없으면 감시하지 않는다.
  */
-function useVisibleCardHeads(enabled: boolean, watch: string) {
-  const [visible, setVisible] = useState<ReadonlySet<string>>(new Set());
+function useCardHeadsInView(enabled: boolean, watch: string) {
+  const [seen, setSeen] = useState<ReadonlyMap<string, boolean>>(new Map());
   useEffect(() => {
     if (!enabled || typeof IntersectionObserver === "undefined") return;
-    const shown = new Set<string>();
     const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        const key = headKey(entry.target);
-        if (key === null) continue;
-        if (entry.isIntersecting) shown.add(key);
-        else shown.delete(key);
-      }
-      setVisible(new Set(shown));
+      setSeen((previous) => {
+        const next = new Map(previous);
+        for (const entry of entries) {
+          const key = headKey(entry.target);
+          if (key !== null) next.set(key, entry.isIntersecting);
+        }
+        return next;
+      });
     });
     const heads = document.querySelectorAll(
       '[data-testid="task-card"][data-task-key] [data-testid="task-card-name"]',
     );
     heads.forEach((head) => observer.observe(head));
-    // 감시를 새로 시작하면 처음 알림이 올 때까지 앞 값을 둔다. 지운 카드는 처음 알림에 없어 빠진다.
     return () => observer.disconnect();
   }, [enabled, watch]);
-  return visible;
+  return seen;
 }
+
+/**
+ * 띠를 보일 조건이 잠시 이어졌는가다. 대화를 처음 열 때는 메시지를 받기 전이거나 맨 아래로 내려가기 전이라 화면 안 카드도 잠깐 화면 밖으로 보인다.
+ * 그때 띠를 그렸다 지우면 대화 영역이 밀리므로(rule-69) 조건이 `SETTLE_MS` 동안 이어진 뒤에 보인다. 조건이 풀리면 바로 숨는다.
+ */
+function useSettled(on: boolean): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!on) {
+      setSettled(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSettled(true), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [on]);
+  return on && settled;
+}
+
+const SETTLE_MS = 400;
 
 function headKey(head: Element): string | null {
   return (
