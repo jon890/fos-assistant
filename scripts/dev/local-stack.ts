@@ -815,13 +815,22 @@ function containerIdOf(service: string): string {
   return result.status === 0 ? result.stdout.trim() : "";
 }
 
-/** Hermes 기록에서 Control Plane MCP 연결이 쉬는 상태(parked)로 들어간 줄이 있으면 참이다. */
+/**
+ * Hermes 기록에서 Control Plane MCP 연결이 쉬는 상태(parked)로 남은 profile 이 있으면 참이다.
+ * profile 마다 마지막 줄의 상태를 본다. 쉬게 두는 줄은 "parking" 을 쓰고(처음 연결 실패는 "→ parked" 가 없을 수도 있다),
+ * 다시 붙은 줄("revived ... parked → connected")과 도구 등록 줄은 쉼이 풀린 것이다. 로그 형식은 hermes/tests/test_mcp_park_log_contract.py 가 지킨다.
+ */
 export function mcpParked(hermesLog: string): boolean {
-  return hermesLog
-    .split("\n")
-    .some(
-      (line) => line.includes("'fos-assistant'") && line.includes("parked"),
-    );
+  const parked = new Map<string, boolean>();
+  for (const line of hermesLog.split("\n")) {
+    if (!line.includes("'fos-assistant'")) continue;
+    const profile = /\[profile=([^\]]+)\]/.exec(line)?.[1] ?? "";
+    if (line.includes("revived") || line.includes("(HTTP): registered"))
+      parked.set(profile, false);
+    else if (line.includes("parking") || line.includes("→ parked"))
+      parked.set(profile, true);
+  }
+  return [...parked.values()].some(Boolean);
 }
 
 /**

@@ -419,6 +419,18 @@ test("Hermes 기록에 fos-assistant MCP 가 쉬는 상태로 들어간 줄이 �
     !mcpParked("MCP server 'fos-assistant' (HTTP): registered 54 tool(s)"),
   );
   assert.ok(!mcpParked("MCP server 'other' (state: connected → parked)"));
+  // 고정 Hermes 의 실제 문구다. 처음 연결 실패와 재연결 실패 모두 "parking" 을 쓴다
+  const initial =
+    "[profile=local-admin] WARNING tools.mcp_tool: MCP server 'fos-assistant' failed initial connection after 3 attempts, parking until a reconnect is requested";
+  const reconnect =
+    "[profile=ua-1] WARNING tools.mcp_tool: MCP server 'fos-assistant' failed after 5 reconnection attempts, parking; will self-probe after 300s";
+  const revived =
+    "[profile=ua-1] WARNING tools.mcp_tool: MCP server 'fos-assistant': revived — session healthy again after parking (state: parked → connected)";
+  assert.ok(mcpParked(initial));
+  assert.ok(mcpParked(reconnect));
+  assert.ok(!mcpParked([reconnect, revived].join("\n")));
+  // 한 profile 이 다시 붙어도 다른 profile 이 쉬고 있으면 다시 붙여야 한다
+  assert.ok(mcpParked([initial, reconnect, revived].join("\n")));
 });
 
 test("기본 슬롯은 Hermes 를 다시 만드는 up 때만 자기 Codex 로그인을 공용 폴더로 옮기고 링크로 바꾼다", () => {
