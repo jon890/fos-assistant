@@ -29,7 +29,7 @@ const FEATURE_ID = "[a-z0-9]+(?:-[a-z0-9]+)*";
  * 핵심 `README.md`, 흐름 `flow.md`, 스펙 `spec.md`, 기술 설계 `design.md`, 계획 `tasks/<계획>/index.json` 과 `phase-NN.md`, `verification-plan.md`, `remote-verification.md` 다.
  * 규칙은 ADR-20261201 / feature-areas 와 ADR-20261206 / flow-docs 가 정한다.
  */
-// 기능 id `tasks` 는 막는다. 이동 스크립트가 영역 이름과 같은 기능의 옛 계획 폴더(`docs/features/chat/tasks/`)로 읽는다.
+// 기능 id `tasks` 는 막는다. 영역 이름과 같은 기능의 옛 계획 폴더(`docs/features/chat/tasks/`)와 구분되지 않는다.
 const FEATURE_FOLDER_FILE = new RegExp(
   `^([a-z0-9]+)/(?!tasks/)(${FEATURE_ID})/(?:README\\.md|flow\\.md|spec\\.md|design\\.md|tasks/${FEATURE_ID}/(?:index\\.json|verification-plan\\.md|remote-verification\\.md|phase-\\d{2}\\.md))$`,
 );
@@ -42,12 +42,12 @@ function featureProblemOf(name: string): string | undefined {
   if (name === "README.md") return undefined;
   if (!name.includes("/")) {
     return /\.md$/.test(name)
-      ? "옛 꼴의 기능 파일이다. docs/features/<영역>/<id>/README.md 로 옮긴다(node scripts/docs/move-features.ts)"
+      ? "옛 꼴의 기능 파일이다. docs/features/<영역>/<id>/README.md 로 옮긴다"
       : "docs/features/ 바로 아래에는 README.md 와 영역 폴더만 둔다";
   }
   const area = name.split("/")[0];
   if (!(area in AREA_DATA.areas))
-    return "docs/features/ 아래 폴더는 scripts/docs/feature-areas.json 의 영역만 둔다. 옛 기능 폴더면 node scripts/docs/move-features.ts 로 옮긴다";
+    return "docs/features/ 아래 폴더는 scripts/docs/feature-areas.json 의 영역만 둔다. 옛 기능 폴더면 docs/features/<영역>/<id>/ 로 옮긴다";
   if (name === `${area}/README.md`) return undefined;
   const match = FEATURE_FOLDER_FILE.exec(name);
   if (!match)
@@ -327,7 +327,7 @@ test("기능 폴더마다 README 가 있고 맨 위에 진행 상태 줄이 있�
 });
 
 test("기능 목록과 영역 목록 파일은 기능 README 에서 만든 내용과 같다", () => {
-  // 상태의 원본은 기능 README 다. 목록이 어긋나면 node scripts/docs/move-features.ts 로 다시 만든다.
+  // 상태의 원본은 기능 README 다. 목록이 어긋나면 node scripts/docs/area-index.ts 로 다시 만든다.
   const entries = readFeatures();
   const read = (file: string) =>
     existsSync(join(REPO_ROOT, file))

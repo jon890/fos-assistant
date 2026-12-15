@@ -222,7 +222,7 @@ function userMessages(page: Page) {
   return page.getByTestId("user-message");
 }
 
-test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유, 물은 에이전트를 보이고, 보내면 대화에 메시지 없이 답 API 를 한 번 부른다", async ({
+test("줄 안의 질문 카드는 왜 묻는지와 미리 고른 권장, 이유, 물은 에이전트를 보이고, 보내면 대화에 메시지 없이 답 API 를 한 번 부른다 @both", async ({
   page,
 }, testInfo) => {
   const { conversationId, executionId } = await createConversation(

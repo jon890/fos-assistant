@@ -187,7 +187,7 @@ function crumbNav(page: Page) {
   return page.getByRole("navigation", { name: "경로" });
 }
 
-test("설정의 「내 데이터」 묶음에서 파일 공간을 열고 에이전트 작업 폴더로 들어가면 함께 쓰는 에이전트가 보인다", async ({
+test("설정의 「내 데이터」 묶음에서 파일 공간을 열고 에이전트 작업 폴더로 들어가면 함께 쓰는 에이전트가 보인다 @both", async ({
   page,
 }) => {
   await fakeWorkspaceRoutes(page, { available: true });
@@ -265,7 +265,7 @@ for (const failure of [undefined, 404, 502, 500, 409]) {
   });
 }
 
-test("디렉터리를 열고 경로 줄의 「작업 폴더」 로 돌아온다", async ({
+test("디렉터리를 열고 경로 줄의 「작업 폴더」 로 돌아온다 @both", async ({
   page,
 }) => {
   await fakeWorkspaceRoutes(page, { available: true });
@@ -289,7 +289,7 @@ test("디렉터리를 열고 경로 줄의 「작업 폴더」 로 돌아온다"
   await expect(entryRow(page, "a.txt")).toBeVisible();
 });
 
-test("글, 표, HTML 을 미리 보고 정하지 않은 것은 미리보기가 없다", async ({
+test("글, 표, HTML 을 미리 보고 정하지 않은 것은 미리보기가 없다 @both", async ({
   page,
 }) => {
   await fakeWorkspaceRoutes(page, { available: true });
@@ -336,7 +336,7 @@ test("글, 표, HTML 을 미리 보고 정하지 않은 것은 미리보기가 �
   );
 });
 
-test("내려받기는 download=1 이고 링크와 주소로 열 수 없는 이름은 열지 않는다", async ({
+test("내려받기는 download=1 이고 링크와 주소로 열 수 없는 이름은 열지 않는다 @both", async ({
   page,
 }) => {
   await fakeWorkspaceRoutes(page, { available: true });
@@ -358,7 +358,7 @@ test("내려받기는 download=1 이고 링크와 주소로 열 수 없는 이�
   await expect(unaddressable.getByRole("link")).toHaveCount(0);
 });
 
-test("주소로 쓸 수 없는 이름의 디렉터리는 열리지만 그 안의 파일은 미리보기와 내려받기를 열지 않는다", async ({
+test("주소로 쓸 수 없는 이름의 디렉터리는 열리지만 그 안의 파일은 미리보기와 내려받기를 열지 않는다 @both", async ({
   page,
 }) => {
   await fakeWorkspaceRoutes(page, { available: true });
@@ -383,7 +383,9 @@ test("주소로 쓸 수 없는 이름의 디렉터리는 열리지만 그 안의
   await expect(page.getByTestId("workspace-preview")).toHaveCount(0);
 });
 
-test("목록이 400 이면 경로 안내와 맨 위로 가기가 보인다", async ({ page }) => {
+test("목록이 400 이면 경로 안내와 맨 위로 가기가 보인다 @both", async ({
+  page,
+}) => {
   await fakeWorkspaceRoutes(page, { available: true, failures: { 잘못: 400 } });
   await page.goto(`/files/workspace?path=${encodeURIComponent("잘못")}`);
 
@@ -393,7 +395,7 @@ test("목록이 400 이면 경로 안내와 맨 위로 가기가 보인다", asy
   await expect(entryRow(page, "a.txt")).toBeVisible();
 });
 
-test("목록이 404 이면 찾을 수 없다는 안내와 맨 위로 가기가 보인다", async ({
+test("목록이 404 이면 찾을 수 없다는 안내와 맨 위로 가기가 보인다 @both", async ({
   page,
 }) => {
   await fakeWorkspaceRoutes(page, { available: true, failures: { 없음: 404 } });
@@ -407,7 +409,7 @@ test("목록이 404 이면 찾을 수 없다는 안내와 맨 위로 가기가 �
   ).toHaveAttribute("href", "/files/workspace");
 });
 
-test("파일 공간을 쓸 수 없으면 관리자에게 알리라는 안내만 보인다", async ({
+test("파일 공간을 쓸 수 없으면 관리자에게 알리라는 안내만 보인다 @both", async ({
   page,
 }) => {
   await fakeWorkspaceRoutes(page, { available: false });
@@ -458,7 +460,7 @@ test("두 밝기에서 고른 줄의 글자와 지우기가 그린 바탕과 대
   }
 });
 
-test("하위 디렉터리의 파일을 지우면 그 경로 하나로 DELETE 가 가고 줄이 사라진다", async ({
+test("하위 디렉터리의 파일을 지우면 그 경로 하나로 DELETE 가 가고 줄이 사라진다 @both", async ({
   page,
 }) => {
   const deleteRequests: string[] = [];
@@ -483,7 +485,7 @@ test("하위 디렉터리의 파일을 지우면 그 경로 하나로 DELETE 가
   expect(deleteRequests).toEqual(["?path=reports%2Fa.txt"]);
 });
 
-test("에이전트가 일하는 중이면 확인 창에 다시 생길 수 있다는 경고가 보인다", async ({
+test("에이전트가 일하는 중이면 확인 창에 다시 생길 수 있다는 경고가 보인다 @both", async ({
   page,
 }) => {
   await fakeWorkspaceRoutes(page, {
@@ -501,7 +503,7 @@ test("에이전트가 일하는 중이면 확인 창에 다시 생길 수 있다
   );
 });
 
-test("디렉터리를 지우는 확인 창은 안의 파일까지 지운다고 알리고 취소하면 아무것도 보내지 않는다", async ({
+test("디렉터리를 지우는 확인 창은 안의 파일까지 지운다고 알리고 취소하면 아무것도 보내지 않는다 @both", async ({
   page,
 }) => {
   const deleteRequests: string[] = [];
@@ -525,7 +527,9 @@ test("디렉터리를 지우는 확인 창은 안의 파일까지 지운다고 �
   expect(deleteRequests).toEqual([]);
 });
 
-test("항목이 너무 많아 409 면 안내가 보이고 줄이 남는다", async ({ page }) => {
+test("항목이 너무 많아 409 면 안내가 보이고 줄이 남는다 @both", async ({
+  page,
+}) => {
   const deleteRequests: string[] = [];
   await fakeWorkspaceRoutes(page, {
     available: true,
@@ -548,7 +552,7 @@ test("항목이 너무 많아 409 면 안내가 보이고 줄이 남는다", asy
   expect(deleteRequests).toEqual(["?path=reports"]);
 });
 
-test("미리 보던 파일을 지우면 미리보기가 닫히고 주소의 file 이 빠진다", async ({
+test("미리 보던 파일을 지우면 미리보기가 닫히고 주소의 file 이 빠진다 @both", async ({
   page,
 }) => {
   // 좁은 화면의 미리보기는 목록을 덮는 시트라 미리 보는 채로 줄을 누를 수 없다. 목록 옆 패널이 되는 폭으로 연다.
@@ -572,7 +576,7 @@ test("미리 보던 파일을 지우면 미리보기가 닫히고 주소의 file
   await expect(entryRow(page, "a.txt")).toHaveCount(0);
 });
 
-test("상태 응답이 늦을 때 두 줄의 지우기를 연달아 누르면 처음 누른 줄만 지운다", async ({
+test("상태 응답이 늦을 때 두 줄의 지우기를 연달아 누르면 처음 누른 줄만 지운다 @both", async ({
   page,
 }) => {
   const deleteRequests: string[] = [];

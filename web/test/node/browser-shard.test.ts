@@ -1,33 +1,85 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { shardFiles } from "../browser/shard-files.ts";
 
-test("긴 파일을 서로 나누고 새 파일도 한 번만 넣으며 제외한 파일은 넣지 않는다", (t) => {
+function tempDir(t: { after: (fn: () => void) => void }) {
   const dir = mkdtempSync(join(tmpdir(), "browser-shard-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const files = [
-    "long.spec.ts",
-    "other.spec.ts",
-    "new.spec.ts",
-    "skip.spec.ts",
-  ];
-  for (const [index, name] of files.entries()) {
-    writeFileSync(join(dir, name), "test(".repeat([5, 4, 0, 7][index]));
-  }
-  const groups = ["1/2", "2/2"].map((shard) => {
-    const match = shardFiles(dir, shard, ["skip.spec.ts"]);
+  return dir;
+}
+
+function split(dir: string, shards: string[], bothWidthsOnly = false) {
+  const files = readdirSync(dir).sort();
+  return shards.map((shard) => {
+    const match = shardFiles(dir, shard, { bothWidthsOnly });
     assert.ok(Array.isArray(match));
     return files.filter((name) =>
       match.some((pattern) => pattern.test(join(dir, name))),
     );
   });
-  assert.deepEqual(groups, [
+}
+
+function spec(titles: string[]) {
+  return titles.map((title) => `test("${title}", async () => {});\n`).join("");
+}
+
+test("긴 파일을 서로 나누고 새 파일도 한 번만 넣는다", (t) => {
+  const dir = tempDir(t);
+  writeFileSync(join(dir, "long.spec.ts"), "test(".repeat(5));
+  writeFileSync(join(dir, "other.spec.ts"), "test(".repeat(4));
+  writeFileSync(join(dir, "new.spec.ts"), "");
+  assert.deepEqual(split(dir, ["1/2", "2/2"]), [
     ["long.spec.ts"],
-    ["other.spec.ts", "new.spec.ts"],
+    ["new.spec.ts", "other.spec.ts"],
   ]);
+});
+
+test("휴대폰 폭 shard 는 @both 테스트가 있는 파일만 넣고 태그 비율만큼 시간을 센다", (t) => {
+  const dir = tempDir(t);
+  // 테스트는 많지만 @both 가 하나뿐인 파일은 가벼운 파일로 센다.
+  writeFileSync(
+    join(dir, "many.spec.ts"),
+    spec(["a @both", "b", "c", "d", "e", "f"]),
+  );
+  writeFileSync(join(dir, "all.spec.ts"), spec(["a @both", "b @both"]));
+  writeFileSync(join(dir, "half.spec.ts"), spec(["a @both", "b"]));
+  writeFileSync(join(dir, "none.spec.ts"), spec(["a", "b", "c"]));
+  assert.deepEqual(split(dir, ["1/2", "2/2"], true), [
+    ["all.spec.ts"],
+    ["half.spec.ts", "many.spec.ts"],
+  ]);
+});
+
+test("실제 spec 을 나눈 묶음을 합치면 나누지 않은 목록과 같고 겹치지 않는다", () => {
+  const dir = join(import.meta.dirname, "../browser");
+  const specs = readdirSync(dir).filter((name) => name.endsWith(".spec.ts"));
+  for (const bothWidthsOnly of [false, true]) {
+    const groups = split(
+      dir,
+      ["1/5", "2/5", "3/5", "4/5", "5/5"],
+      bothWidthsOnly,
+    );
+    const merged = groups.flat().sort();
+    assert.equal(new Set(merged).size, merged.length, "겹친 파일이 있다");
+    for (const group of groups) assert.ok(group.length > 0, "빈 shard 가 있다");
+    const expected = bothWidthsOnly
+      ? specs.filter((name) =>
+          /test\(\s*["'`][^"'`]* @both["'`]/.test(
+            readFileSync(join(dir, name), "utf8"),
+          ),
+        )
+      : specs;
+    assert.deepEqual(merged, [...expected].sort());
+  }
 });
 
 test("범위 밖의 브라우저 shard 번호로 검사를 건너뛰지 않는다", () => {

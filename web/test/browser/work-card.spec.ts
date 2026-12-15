@@ -217,7 +217,7 @@ test("진행 알림과 재조회 시각이 없어도 열린 묶음 카드의 경
   expect(reads).toBe(after);
 });
 
-test("하위 작업 셋인 카드는 일 이름과 셈, 줄마다 이름과 맡은 에이전트와 상태 문구를 보이고, 상태가 바뀌어도 대화에 새 줄이 생기지 않는다", async ({
+test("하위 작업 셋인 카드는 일 이름과 셈, 줄마다 이름과 맡은 에이전트와 상태 문구를 보이고, 상태가 바뀌어도 대화에 새 줄이 생기지 않는다 @both", async ({
   page,
 }, testInfo) => {
   const { conversationId, executionId } = await createConversation(
@@ -310,7 +310,7 @@ test("하위 작업 셋인 카드는 일 이름과 셈, 줄마다 이름과 맡�
   await expect(inline).toBeInViewport();
 });
 
-test("확인 필요 줄 둘은 「확인할 일 2건」 이고, 넘기기와 승인 카드가 각자 그 줄 안에 보인다", async ({
+test("확인 필요 줄 둘은 「확인할 일 2건」 이고, 넘기기와 승인 카드가 각자 그 줄 안에 보인다 @both", async ({
   page,
 }) => {
   await fakeScreen(page);
@@ -658,7 +658,7 @@ test("카드 머리의 그만두기는 일 그만두기 경로를 부르고 카�
   await expect(inline.getByTestId("work-subtasks")).toBeHidden();
 });
 
-test("결과를 정리하는 동안 머리 아래 한 줄이 보이고, 끝난 카드는 실패와 못 함을 세며 「결과 보기」 가 결과 답으로 간다", async ({
+test("결과를 정리하는 동안 머리 아래 한 줄이 보이고, 끝난 카드는 실패와 못 함을 세며 「결과 보기」 가 결과 답으로 간다 @both", async ({
   page,
 }, testInfo) => {
   const { conversationId, executionId } = await createConversation(
@@ -802,7 +802,7 @@ const LEDGER_REPORT: NonNullable<Line["report"]> = {
   view: { site: "가계부", url: "https://ledger.example" },
 };
 
-test("보고가 있는 줄은 아이콘과 결과 한 줄을 보이고, 펼치면 칸 목록이며 확인 필요 줄은 펼쳐져 보고 아래 넘기기 카드가 있다", async ({
+test("보고가 있는 줄은 아이콘과 결과 한 줄을 보이고, 펼치면 칸 목록이며 확인 필요 줄은 펼쳐져 보고 아래 넘기기 카드가 있다 @both", async ({
   page,
 }, testInfo) => {
   await fakeScreen(page);
@@ -1096,7 +1096,7 @@ const reported = (state: Line["state"]) => [
   ),
 ];
 
-test("보고가 있는 카드도 끝남으로 바뀌면 머리 한 줄로 접히고, 다시 펼치고 접을 수 있으며 고른 모양은 카드를 다시 읽어도 남는다", async ({
+test("보고가 있는 카드도 끝남으로 바뀌면 머리 한 줄로 접히고, 다시 펼치고 접을 수 있으며 고른 모양은 카드를 다시 읽어도 남는다 @both", async ({
   page,
 }, testInfo) => {
   const { conversationId, executionId } = await createConversation(

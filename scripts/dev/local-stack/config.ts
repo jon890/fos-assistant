@@ -208,6 +208,11 @@ function mainCheckoutRoot(): string {
   return common.status === 0 ? dirname(common.stdout.trim()) : here;
 }
 
+/** Langfuse 화면 포트다. 켰을 때만 127.0.0.1 에 연다. 띄우는 쪽은 langfuse.ts 다. Langfuse 는 기본 슬롯만 쓴다. */
+export const LANGFUSE_PORT = Number(
+  process.env.FOS_LOCAL_LANGFUSE_PORT ?? "47330",
+);
+
 /**
  * 사용자가 채우는 파일이다. 메인 체크아웃 root 의 `.env.local`(.gitignore 에 있다)이고 모든 워크트리와 슬롯이 함께 읽는다.
  * 스택은 칸이 있는지만 보고 값을 출력하지 않는다. FOS_LOCAL_ENV 로 바꾼다.
@@ -306,5 +311,6 @@ export function dataPaths(root: string = DATA_ROOT) {
     profileKeys: join(root, "profile-keys"),
     connectors: join(root, "connectors"),
     bundles: join(root, "quality-bundles"),
+    langfuse: join(root, "langfuse"),
   };
 }

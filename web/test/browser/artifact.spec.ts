@@ -34,7 +34,7 @@ async function createConversation(page: Page, text: string): Promise<string> {
   return ((await created.json()) as { conversationId: string }).conversationId;
 }
 
-test("답 아래 결과물을 누르면 스크립트가 막힌 iframe 에 사진과 함께 뜬다", async ({
+test("답 아래 결과물을 누르면 스크립트가 막힌 iframe 에 사진과 함께 뜬다 @both", async ({
   page,
 }) => {
   // 평문 HTTP 에서 제공되지 않는 API 없이도 패널을 열 수 있어야 한다.
@@ -118,7 +118,9 @@ test("답 아래 결과물을 누르면 스크립트가 막힌 iframe 에 사진
   await expect(frame.contentFrame().locator("img")).toBeVisible();
 });
 
-test("보관에 실패한 까닭과 주소를 링크 없이 표시한다", async ({ page }) => {
+test("보관에 실패한 까닭과 주소를 링크 없이 표시한다 @both", async ({
+  page,
+}) => {
   const address = "https://cdn.example.test/blocked.png?v=2";
   await page.route("**/api/artifact-vault", (route) =>
     route.fulfill({
@@ -141,7 +143,7 @@ test("보관에 실패한 까닭과 주소를 링크 없이 표시한다", async
   await expect(alert.getByRole("link")).toHaveCount(0);
 });
 
-test("결과물 패널을 연 채 작업 과정 패널을 열면 결과물 패널이 닫힌다", async ({
+test("결과물 패널을 연 채 작업 과정 패널을 열면 결과물 패널이 닫힌다 @both", async ({
   page,
 }, testInfo) => {
   const rows = await sendProbe(page);
@@ -165,7 +167,7 @@ test("결과물 패널을 연 채 작업 과정 패널을 열면 결과물 패�
   await expect(page.getByTestId("artifact-panel")).toHaveCount(0);
 });
 
-test("폴더 이름이 같은 결과물은 답 아래 줄과 패널 머리가 같은 이름을 보인다", async ({
+test("폴더 이름이 같은 결과물은 답 아래 줄과 패널 머리가 같은 이름을 보인다 @both", async ({
   page,
 }) => {
   const rows = await sendProbe(page, ARTIFACT_SAME_NAME_PROBE, 2);
@@ -182,7 +184,7 @@ test("폴더 이름이 같은 결과물은 답 아래 줄과 패널 머리가 �
   }
 });
 
-test("파일 공간에 자동 보관 스위치가 없고 답 아래 결과물 옆에 보관 상태가 보인다", async ({
+test("파일 공간에 자동 보관 스위치가 없고 답 아래 결과물 옆에 보관 상태가 보인다 @both", async ({
   page,
 }) => {
   await page.goto("/files");
@@ -207,7 +209,7 @@ test("파일 공간에 자동 보관 스위치가 없고 답 아래 결과물 �
   });
 });
 
-test("비서가 내 파일에 넣은 파일은 답 아래에 제목과 내려받기, 내 파일에서 보기로 보이고 지운 파일은 안내만 보인다", async ({
+test("비서가 내 파일에 넣은 파일은 답 아래에 제목과 내려받기, 내 파일에서 보기로 보이고 지운 파일은 안내만 보인다 @both", async ({
   page,
 }) => {
   const conversationId = await createConversation(

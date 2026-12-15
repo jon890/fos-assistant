@@ -872,7 +872,7 @@ test("시간이 지난 줄의 상품 카드에서 「다시 찾기」 를 누르
   });
 });
 
-test("시간이 지난 줄의 구매 승인 카드는 결제 단추 대신 「다시 찾기」 를 두고, 누르면 다시 찾기를 청한다", async ({
+test("시간이 지난 줄의 구매 승인 카드는 결제 단추 대신 「다시 찾기」 를 두고, 누르면 다시 찾기를 청한다 @both", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createConversation(page);
@@ -975,7 +975,7 @@ async function stuckPreparation(
   return { conversationId, executionId, state };
 }
 
-test("주문서 준비가 막힌 줄의 넘기기 카드는 「다시 하기」 를 두고, 누르면 그 넘기기를 RETRY 로 닫는다", async ({
+test("주문서 준비가 막힌 줄의 넘기기 카드는 「다시 하기」 를 두고, 누르면 그 넘기기를 RETRY 로 닫는다 @both", async ({
   page,
 }, testInfo) => {
   const { conversationId } = await stuckPreparation(page);
@@ -1034,7 +1034,7 @@ test("준비 시간이 지나 「다시 하기」 가 거절되면 넘기기 카
     .toEqual([`/api/product-offers/${OFFER_ID}/retry`]);
 });
 
-test("막힌 준비 넘기기가 아니라고 거절되면 「다시 하기」 를 숨기고 화면에서 마저 하라고 알린다", async ({
+test("막힌 준비 넘기기가 아니라고 거절되면 「다시 하기」 를 숨기고 화면에서 마저 하라고 알린다 @both", async ({
   page,
 }) => {
   const { conversationId } = await stuckPreparation(page);
