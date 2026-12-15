@@ -695,6 +695,12 @@ async function main(argv: string[]): Promise<number> {
     else chosen.push(scenario);
   }
 
+  // 사람 계정 칸은 관리자 본인 대화로 보내 평가 API 의 모델 고정이 닿지 않는다. 다른 모델의 결과를 고정한 모델의 결과로 남기지 않게 거절한다
+  const pinnedHuman = chosen.filter((scenario) => scenario.human);
+  if (Object.keys(pin).length > 0 && pinnedHuman.length > 0)
+    throw new RegressError(
+      `사람 계정 시나리오(${pinnedHuman.map((scenario) => scenario.name).join(", ")})는 관리자 본인 대화로 돌아 --provider, --model, --tier 를 적용하지 못한다. 모델 고정 없이 돌리거나 --scenario 로 사람 칸을 뺀다`,
+    );
   if (chosen.length === 0)
     throw new RegressError(
       `돌릴 시나리오가 없다. 고른 조건에 맞는 시나리오가 없거나 모두 꺼져 있다(${record.skipped.map((skip) => skip.scenario).join(", ") || "없음"})`,

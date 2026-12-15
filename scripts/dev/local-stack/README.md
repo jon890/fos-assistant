@@ -86,7 +86,7 @@ node scripts/dev/local-regress.ts                         # 사람 없이 도는
 node scripts/dev/local-regress.ts --scenario chat-today-date --repeat 1
 node scripts/dev/local-regress.ts --changed               # origin/main 대비 바꾼 파일에 걸린 시나리오만. PR 열기 전에 돌린다
 node scripts/dev/local-regress.ts --with-human            # 사람 단계가 있는 시나리오도 돈다. 사람 단계 앞에서 멈춘다
-node scripts/dev/local-regress.ts --provider openai-codex --model <모델 id>   # 모델을 고정한다
+node scripts/dev/local-regress.ts --provider openai-codex --model <모델 id>   # 모델을 고정한다. 사람 계정 칸과 함께 주면 거절한다
 node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 없이 도는 시나리오 전체를 돌린다(launchd)
 ```
 
