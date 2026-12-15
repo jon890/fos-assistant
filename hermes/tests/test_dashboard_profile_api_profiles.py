@@ -114,7 +114,7 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         for label, body in (
             ("not string", {"name": "alice", "mcp_token": 1}),
             ("short", {"name": "alice", "mcp_token": "abc"}),
-            ("newline", {"name": "alice", "mcp_token": TOKEN + "\nAPI_SERVER_KEY=x"}),
+            ("newline", {"name": "alice", "mcp_token": TOKEN + "\nOTHER=x"}),
             ("judge", {"name": "alice", "kind": "judge", "mcp_token": TOKEN}),
         ):
             with self.subTest(label=label):
