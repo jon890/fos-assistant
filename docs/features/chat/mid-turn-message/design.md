@@ -383,7 +383,7 @@ E2E 가짜 Hermes(`test/e2e/fake-hermes`)는 판정 profile 실행에 새 글의
 | 서버 PR | Hermes steer 계약 다시 읽기, 계약 파일, 판정 profile 틀과 plugin 생성 경로, 판단 서비스와 판단 실행(에이전트 없이 도는 길과 정리), 대기 줄 판단 칸과 버전 3, 이번에 보낼 글 묶음, 말풍선 상태 값 셋과 `saveQuestion` 규칙, `sent_parts` 의 `line`, 마지막 사용자 행 판정, 중지와 맡긴 일 그만두기, "지금 반영" API, 맡긴 일 구역(입력 앞), 판단 기록, 설정 합치기, `StubHermesRunsClient` 와 E2E 가짜 Hermes, 품질 묶음과 `afterAnswer`, 문서(아래 "문서 개정") | REQ1 부터 REQ10 까지의 서버 쪽. 위 "검증 전략" 의 서버 테스트, 고친 Hermes 테스트, `EvalBundlesTest`, `check-local.ts --fast` |
 | 화면 PR | 대기 말풍선의 판단 한 줄, "지금 반영", 취소 막기, steer 말풍선 글, 행 조각 한 줄, `STOPPED` 와 `ALREADY_DONE` 행의 자리, 입력창 위 상자 정리, 관리자 실행 트리의 판단 줄, 브라우저 테스트 | REQ1 부터 REQ4, REQ8, REQ9, REQ10 의 화면 쪽. 대기열 브라우저 테스트(설정 꺼짐)와 새 판단 브라우저 테스트(설정 켬)를 데스크톱과 모바일로 로컬에서 돌린다 |
 
-서버 PR 은 backend 와 Hermes plugin, 계약을 함께 바꾼다. 저장소 규칙이 Hermes plugin 과 profile 변경을 그 기능의 backend PR 에 붙여도 된다고 하므로 나누지 않는다. 크기 경고가 나면 그 까닭을 PR 본문에 적는다. 위험 라벨은 `node scripts/pr/pr-risk-labels.ts` 가 정한다.
+서버 PR 은 backend 와 Hermes plugin, 계약을 함께 바꾼다. 저장소 규칙이 Hermes plugin 과 profile 변경을 그 기능의 backend PR 에 붙여도 된다고 하므로 나누지 않는다. 크기 경고가 나면 그 까닭을 PR 본문에 적는다. 위험 라벨은 작성자가 [ADR-20261102 / feature-loop](../../../adr/ADR-20261102-feature-loop.md) 4절의 기준표로 고른다.
 
 ### 문서 개정
 
