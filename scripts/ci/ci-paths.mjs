@@ -22,6 +22,7 @@ export const FULL_LABEL = "검사:전체";
 export const PURE_OUTPUT = "browser-pure";
 // quality job 에서 Gradle 없이 lint 와 포맷을 돌릴지 내는 출력 이름.
 export const JS_QUALITY_OUTPUT = "js-quality";
+export const GRADLE_QUALITY_OUTPUT = "gradle-quality";
 const NONE = [];
 
 // 위에서부터 처음 맞는 규칙 하나만 쓴다. 좁은 규칙을 넓은 규칙보다 위에 둔다.
@@ -174,6 +175,18 @@ export function needsJsQuality(files) {
 const JS_QUALITY_INPUT =
   /(?:\.[cm]?[jt]sx?|^oxlint-suppressions\.json|^web\/.*\.(?:jsonc?|css|scss|less|html|ya?ml))$/;
 
+/** 화면 소스가 품질 검사를 켰어도 Java 검사 입력이 그대로면 Gradle을 띄우지 않는다. */
+export function needsGradleQuality(files) {
+  return (
+    files.length === 0 ||
+    files.some((file) => {
+      if (file.startsWith("web/src/")) return false;
+      const jobs = jobsFor(file);
+      return jobs.includes("backend") || jobs.includes("quality");
+    })
+  );
+}
+
 /**
  * 바뀐 파일 목록으로 job 마다 돌릴지와 처음 그렇게 정한 파일을 낸다.
  * 목록이 비면 판정이 잘못됐을 수 있어 모두 돌린다.
@@ -275,10 +288,12 @@ function main() {
     let result;
     let pure;
     let jsQuality = true;
+    let gradleQuality = true;
     if (event === "pull_request") {
       const files = changedFiles();
       const classified = classify(files);
       jsQuality = needsJsQuality(files);
+      gradleQuality = needsGradleQuality(files);
       // 느린 검사는 라벨이 있을 때만 PR 에서 돈다. 위험한 PR 은 작성자가 라벨로 미리 돌린다.
       result = withoutSlow(classified, process.env.FULL_LABEL === "true");
       // 서버 없는 브라우저 spec 은 몇 분 걸리는 shard 와 달리 짧아, 브라우저 검사의 입력이 바뀐 PR 이면 라벨 없이도 돌린다.
@@ -299,6 +314,7 @@ function main() {
       ...JOBS.map((job) => `${job}=${result[job].run}`),
       `${PURE_OUTPUT}=${pure}`,
       `${JS_QUALITY_OUTPUT}=${jsQuality}`,
+      `${GRADLE_QUALITY_OUTPUT}=${gradleQuality}`,
     ];
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
