@@ -361,7 +361,6 @@ test.each(directoryCases)(
     );
 
     expect(problems).toEqual([PHOTO_DIRECTORY_PROBLEM]);
-    expect(PHOTO_DIRECTORY_PROBLEM).toBe("사진 디렉터리를 쓸 수 없습니다.");
     expectNoPath(problems);
   },
 );

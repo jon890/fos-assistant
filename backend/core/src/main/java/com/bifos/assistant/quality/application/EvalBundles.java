@@ -155,12 +155,45 @@ public class EvalBundles {
             list.apply(expect.lastTurnToolsSucceeded()), expect.asks(), list.apply(expect.askTopics()), expect.handoffGuide(),
             expect.lastTurnToolMinCalls(), expect.minSavedTopics(), expect.followUpConfirm(), expect.askResumed(), expect.approvalAcknowledged(),
             expect.newApprovalCard(), expect.importedFile(), expect.taskKnowledge(), expect.browserOwner(), expect.handoffClosed(),
-            list.apply(expect.afterActionToolsSucceeded()), expect.midTurnIntent(), expect.syntheticOrder());
+            list.apply(expect.afterActionToolsSucceeded()), expect.midTurnIntent(), expect.syntheticOrder(), expect.loginCard(), expect.savedLogin(),
+            list.apply(expect.toolsRetried()));
         if (missing[0]) {
             return Optional.empty();
         }
         return Optional.of(new EvalQuestion(
             question.id(), question.tag(), turns, filled, question.keepConversation(), question.requires(), question.primaryName(), question.setup()));
+    }
+
+
+    /**
+     * 묶음 파일 문항의 {@code expect} 와 같은 모양의 JSON 을 읽는다. 묶음 파일과 같은 규칙(모르는 칸 거절, 빠진 참 거짓은 거짓)이다.
+     * 읽지 못하면 null 이다. 본인 대화 판정이 쓴다.
+     */
+    public static EvalExpect readExpect(JsonNode node) {
+        if (node == null || !node.isObject()) {
+            return null;
+        }
+        try {
+            return JSON.treeToValue(node, EvalExpect.class);
+        } catch (JacksonException ex) {
+            return null;
+        }
+    }
+
+
+    /**
+     * 로그인 판정 칸의 모양이 틀렸으면 그 까닭이고, 맞으면 null 이다. 로그인 카드는 승인 줄 상태 이름이나 {@code none} 이고, 저장한 로그인은 사이트가 있어야 한다.
+     * 본인 대화 판정도 같은 검사를 쓴다.
+     */
+    public static String loginProblem(EvalExpect expect) {
+        if (expect.loginCard() != null && !EvalExpect.NO_LOGIN_CARD.equals(expect.loginCard())
+            && Arrays.stream(ActionStatus.values()).map(Enum::name).noneMatch(expect.loginCard()::equals)) {
+            return "has an unknown loginCard " + expect.loginCard();
+        }
+        if (expect.savedLogin() != null && (expect.savedLogin().site() == null || expect.savedLogin().site().isBlank())) {
+            return "has a savedLogin without site";
+        }
+        return null;
     }
 
 
@@ -352,7 +385,11 @@ public class EvalBundles {
             }
             List<List<String>> lists = List.of(expect.links(), expect.linkPrefixes(), expect.noLinkPrefixes(), expect.tools(),
                 expect.includes(), expect.absent(), expect.instructionIncludes(), expect.noTools(), expect.includesAll(), expect.toolsSucceeded(), expect.sectionsRead(),
-                expect.lastTurnNoTools(), expect.lastTurnToolsSucceeded(), expect.askTopics(), expect.afterActionToolsSucceeded());
+                expect.lastTurnNoTools(), expect.lastTurnToolsSucceeded(), expect.askTopics(), expect.afterActionToolsSucceeded(), expect.toolsRetried());
+            String loginProblem = loginProblem(expect);
+            if (loginProblem != null) {
+                throw invalid(name, "question " + question.id() + " " + loginProblem);
+            }
             if (expect.check() != null && (!bundle.pass().answerQuality() || !AnswerQualityJudge.CHECKS.contains(expect.check()))) {
                 // 답변 품질 기준만 문항의 check 를 읽는다. 다른 묶음에 적으면 판정에 쓰이지 않아 조용히 통과한다.
                 throw invalid(name, "question " + question.id() + " has an unsupported check " + expect.check());
@@ -367,7 +404,7 @@ public class EvalBundles {
             }
             if (!bundle.pass().answerQuality() && lists.stream().allMatch(List::isEmpty) && expect.cardStatus() == null
                 && expect.midTurnIntent() == null && expect.planCard() == null && !expect.oneQuestion() && !expect.asks() && !expect.handoffGuide() && expect.lastTurnToolMinCalls().isEmpty()
-                && expect.minSavedTopics() == 0 && !expect.expectsActionResult()) {
+                && expect.minSavedTopics() == 0 && !expect.expectsActionResult() && !expect.expectsLogin()) {
                 // 기대가 없으면 무엇을 답해도 통과한다. 옛 평가 세트의 형식 검사와 같이 막는다.
                 throw invalid(name, "question " + question.id() + " has no expectation");
             }

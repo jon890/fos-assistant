@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -137,9 +138,8 @@ class ContentDraftImageToolTest {
     @Test
     @DisplayName("제목이 없거나 모르는 칸이 있으면 인자 오류다")
     void rejectsInvalidArguments() throws Exception {
-        assertThat(call(json.createObjectNode()).path("error").path("code").asInt()).isEqualTo(-32602);
-        assertThat(call(json.createObjectNode().put("title", "글 머리 그림").put("conversationId", 1))
-            .path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(call(json.createObjectNode()))).isTrue();
+        assertThat(McpInvalidParams.is(call(json.createObjectNode().put("title", "글 머리 그림").put("conversationId", 1)))).isTrue();
     }
 
 

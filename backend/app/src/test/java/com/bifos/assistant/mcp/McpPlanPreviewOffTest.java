@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -28,8 +29,8 @@ class McpPlanPreviewOffTest extends McpPlanToolsSupport {
         HttpResponse<String> preview = call("agent_delegate_steps", arguments, root);
         HttpResponse<String> stop = call("agent_stop", json.createObjectNode().put("work_id", 1L), root);
 
-        assertThat(json.readTree(preview.body()).path("error").path("code").asInt()).as("본문: %s", preview.body()).isEqualTo(-32602);
-        assertThat(json.readTree(stop.body()).path("error").path("code").asInt()).as("본문: %s", stop.body()).isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(json.readTree(preview.body()))).as("본문: %s", preview.body()).isTrue();
+        assertThat(McpInvalidParams.is(json.readTree(stop.body()))).as("본문: %s", stop.body()).isTrue();
         assertThat(subtasks.findAll()).isEmpty();
 
         arguments.put("preview", false);

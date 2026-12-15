@@ -16,7 +16,7 @@ async function script(input: string, events: Record<string, unknown>[]) {
 async function send(page: Page, text: string) {
   if (test.info().project.name === "mobile")
     await page.setViewportSize({ width: 360, height: 780 });
-  await page.goto("/new");
+  await page.goto("/");
   await waitForStartComposer(page);
   await page.getByRole("textbox", { name: "메시지" }).fill(text);
   await page.getByRole("button", { name: "보내기", exact: true }).click();

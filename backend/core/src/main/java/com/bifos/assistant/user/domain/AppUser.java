@@ -83,12 +83,6 @@ public class AppUser extends AuditedEntity {
     @Column(name = "user_profile_progress", columnDefinition = "TEXT", insertable = false, updatable = false)
     private String userProfileProgress;
 
-    // 옛 「결과물 자동 보관」 설정이다(#530). 스위치를 없애 더 읽거나 쓰지 않는다(스펙 workspace REQ16).
-    // 칸은 마이그레이션에 남아 있어 검사의 create-drop 스키마가 같은 칸을 갖도록 매핑만 둔다. 넣기와 고치기에서 뺀다.
-    @ColumnDefault("true")
-    @Column(name = "artifact_auto_vault", insertable = false, updatable = false)
-    private Boolean artifactAutoVault;
-
     /**
      * 평가 전용 사용자인가(docs/features/admin/agent-quality/design.md 의 「평가 전용 사용자」). 참이면 구글 로그인을 하지 않고(일반 토큰과 웹 세션으로는
      * 들어온다) 일반 화면과 집계에서 빠진다. 먼저 읽어 둔 사용자를 저장해도 덮지 않도록 넣기와 고치기에서 빼고 {@code AppUserRepository.markEvaluation} 으로만 바꾼다.

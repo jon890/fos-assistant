@@ -168,7 +168,7 @@ test("화면에서 보낸 질문이 끝나면 응답 시간 탭의 그 종류 �
     );
   };
   const before = await total();
-  await page.goto("/new");
+  await page.goto("/");
   await page.getByRole("textbox", { name: "메시지" }).fill("응답 시간 탭 검사");
   await page.getByRole("button", { name: "보내기" }).click();
   const answer = page.getByTestId("assistant-message").last();

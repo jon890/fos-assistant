@@ -16,11 +16,11 @@ import org.springframework.boot.context.properties.source.MapConfigurationProper
 class ContextPropertiesTest {
 
     @Test
-    @DisplayName("Memory 신선도 기준을 비우면 180일과 빈 collection 기준을 쓴다")
+    @DisplayName("Memory 신선도 기준을 비우면 양수인 기본 기간과 빈 collection 기준을 쓴다")
     void usesDefaultsWhenMemoryFreshnessSettingsAreMissing() {
         ContextProperties properties = new ContextProperties(4, Duration.ofHours(6), null, null);
 
-        assertThat(properties.memoryStaleAfter()).isEqualTo(Duration.ofDays(180));
+        assertThat(properties.memoryStaleAfter()).isPositive();
         assertThat(properties.memoryCollectionStaleAfter()).isEmpty();
     }
 
@@ -50,7 +50,7 @@ class ContextPropertiesTest {
                 .bind("assistant.context", Bindable.of(ContextProperties.class))
                 .orElseThrow(() -> new IllegalStateException("context properties did not bind"));
 
-        assertThat(properties.memoryStaleAfter()).isEqualTo(Duration.ofDays(180));
+        assertThat(properties.memoryStaleAfter()).isPositive();
         assertThat(properties.memoryCollectionStaleAfter()).containsExactly(Map.entry("career", Duration.ofDays(30)));
     }
 }

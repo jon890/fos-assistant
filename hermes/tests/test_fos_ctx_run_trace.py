@@ -254,6 +254,34 @@ class RunTraceTest(base.PluginFixture):
         error_type = run_trace.result_error_type("mcp__fos_assistant__browser_page_act", "error", "tool_error", result)
         self.assertEqual(error_type, "BROWSER_BUSY")
 
+    def test_protocol_invalid_params_text_becomes_invalid_params(self):
+        """옛 Control Plane 의 JSON-RPC 인자 오류를 Hermes 가 바꾼 정해진 글은 어느 도구든 invalid_params 로 기록한다."""
+        run_trace = sys.modules[self.plugin.__name__ + ".run_trace"]
+        for message in ("MCP call failed: MCPError: Invalid params", "MCP call failed: McpError: Invalid params"):
+            for tool in ("mcp__fos_assistant__browser_page_read", "mcp__other_server__lookup"):
+                with self.subTest(message=message, tool=tool):
+                    result = json.dumps({"error": message})
+                    self.assertEqual(run_trace.result_error_type(tool, "error", "tool_error", result), "invalid_params")
+
+    def test_protocol_text_must_match_whole_message(self):
+        """정해진 글에 다른 글이 붙거나 다른 오류 글이면 오류 종류를 바꾸지 않는다."""
+        run_trace = sys.modules[self.plugin.__name__ + ".run_trace"]
+        tool = "mcp__fos_assistant__browser_page_read"
+        for message in ("MCP call failed: MCPError: Invalid params 사용자 글", "MCP call failed: TimeoutError: ",
+                        "Invalid params"):
+            with self.subTest(message=message):
+                result = json.dumps({"error": message}, ensure_ascii=False)
+                self.assertEqual(run_trace.result_error_type(tool, "error", "tool_error", result), "tool_error")
+
+    def test_control_plane_invalid_params_tool_result_is_recorded(self):
+        """새 Control Plane 이 인자 오류를 isError 도구 결과로 주면 그 글의 code 인 invalid_params 를 기록하고 고칠 방법 글은 보내지 않는다."""
+        run_trace = sys.modules[self.plugin.__name__ + ".run_trace"]
+        text = json.dumps({"code": "invalid_params", "reason": "invalid_arguments", "message": "인자 형식이 올바르지 않습니다.",
+                           "next": "다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다"}, ensure_ascii=False)
+        result = json.dumps({"error": text}, ensure_ascii=False)
+        error_type = run_trace.result_error_type("mcp__fos_assistant__browser_page_read", "error", "tool_error", result)
+        self.assertEqual(error_type, "invalid_params")
+
     def test_failed_browser_result_ignores_invalid_status(self):
         """브라우저 도구 실패의 상태가 오류 코드 형식에 맞지 않으면 기존 오류 종류를 기록한다."""
         run_trace = sys.modules[self.plugin.__name__ + ".run_trace"]
