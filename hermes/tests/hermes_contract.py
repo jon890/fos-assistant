@@ -516,3 +516,10 @@ MCP_RESULT_ENVELOPE = ("tools/mcp_tool_handlers.py", "_render_call_tool_result",
 MCP_RESULT_LIMIT = ("tools/budget_config.py", "DEFAULT_MCP_RESULT_SIZE_CHARS", 50_000, 'MCP_TOOL_PREFIX: str = "mcp_"',
                     "return min(self.mcp_result_size, self.default_result_size)")
 MCP_RESULT_SIZE_CHECK = ("tools/tool_result_storage.py", "maybe_persist_tool_result", "len(content) <= threshold")
+
+# 로컬 실제 검증 스택의 슬롯들이 Codex 로그인 파일 한 벌을 링크로 함께 쓰며 기대는 지점이다(scripts/dev/local-stack/README.md 「모델 계정」).
+# 로그인 잠금은 auth.json 경로의 접미사만 바꾼 이웃 파일이다. 그 이웃도 링크라 슬롯끼리 같은 파일을 잠근다.
+AUTH_STORE_LOCK = ("hermes_cli/auth.py", "_auth_store_lock", 'with_suffix(".lock")')
+# 원자적 저장은 링크를 따라 진짜 파일 자리에 쓰고 링크를 남긴다. 임시 파일도 진짜 파일 옆에 둔다.
+ATOMIC_PUBLISH_PATH = ("utils/files.py", "_publish_path")
+ATOMIC_WRITE = ("utils/files.py", "_atomic_write", ("mkstemp_beside", "atomic_replace"))
