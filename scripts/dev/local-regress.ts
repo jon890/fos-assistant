@@ -46,6 +46,15 @@ const POLL_MS = 5_000;
 /** 시나리오 한 번의 기다림 상한이다. 묶음의 문항 상한이 먼저 끊으므로 넉넉히 둔다. */
 const RUN_WAIT_MS = 60 * 60_000;
 export const DEFAULT_REPEAT = 3;
+
+/**
+ * 결과 폴더 이름이다. 시각 뒤에 슬롯 이름을 붙인다.
+ * 두 슬롯이 같은 밀리초에 시작하면 시각만으로는 한 보고서가 다른 보고서를 덮는다(실측). 시각이 앞이라 이름순이 시간순이다.
+ */
+export function resultDirName(startedAt: string, slot: string): string {
+  const stamp = startedAt.replace(/[:.]/g, "-");
+  return slot === "default" ? stamp : `${stamp}-${slot}`;
+}
 const PLIST_LABEL = "com.fos-assistant.local-regress";
 const EVALUATION_PROFILE = "local-evaluation";
 const FRESH_PROFILE_WAIT_MS = 4 * 60_000;
@@ -675,7 +684,7 @@ async function main(argv: string[]): Promise<number> {
   record.cells = [...cells.values()];
 
   const fresh = newFailures(record.cells, latestCells(pastRecords()));
-  const dir = join(RESULT_ROOT, record.startedAt.replace(/[:.]/g, "-"));
+  const dir = join(RESULT_ROOT, resultDirName(record.startedAt, SLOT.name));
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, "result.json"),

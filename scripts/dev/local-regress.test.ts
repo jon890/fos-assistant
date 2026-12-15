@@ -21,6 +21,7 @@ import {
   parseScenario,
   plist,
   render,
+  resultDirName,
   touches,
   type Cell,
 } from "./local-regress.ts";
@@ -50,6 +51,9 @@ import {
   linkSharedCodexAuth,
   mcpParked,
   removeStaleGatewaySocket,
+  slotCapacity,
+  staleJars,
+  upTouchesBackend,
   withBuildLock,
   removeManagedProfiles,
   withPluginLoadTimeout,
@@ -485,4 +489,55 @@ test("빌드 잠금은 일을 마치면 풀리고, 죽은 프로세스가 남긴
     7,
   );
   assert.ok(!existsSync(lock));
+});
+
+test("Hermes 만 다시 만드는 up 은 jar 를 만들지도 지우지도 않고, jar 를 지울 때도 도는 backend 의 jar 는 남긴다", () => {
+  assert.equal(upTouchesBackend(["hermes"]), false);
+  assert.equal(upTouchesBackend(["mysql", "hermes"]), false);
+  assert.equal(upTouchesBackend([]), true);
+  assert.equal(upTouchesBackend(["backend"]), true);
+  assert.equal(upTouchesBackend(["web"]), true);
+  // 다른 워크트리가 띄운 backend 가 app-old.jar 를 쓰고 있으면 새 jar 를 두어도 그 파일은 지우지 않는다
+  assert.deepEqual(
+    staleJars(
+      [
+        "app-old.jar",
+        "app-older.jar",
+        "app-new.jar",
+        "app-new.jar.tmp",
+        "notes.txt",
+      ],
+      ["/data/backend/app-new.jar", "/app/app-old.jar"],
+    ),
+    ["app-older.jar"],
+  );
+  assert.deepEqual(staleJars(["app-a.jar"], ["/x/app-b.jar", undefined]), [
+    "app-a.jar",
+  ]);
+  // jar 를 지우는 폴더는 슬롯 데이터 자리 안이다. 슬롯끼리 자리가 겹치거나 한쪽이 다른 쪽 안에 들지 않는다
+  const roots = [
+    slotValues("default", 0),
+    ...Array.from({ length: MAX_SLOTS }, (_, i) =>
+      slotValues(`s${i + 1}`, i + 1),
+    ),
+  ].map((slot) => slot.dataRoot + "/");
+  for (const a of roots)
+    for (const b of roots)
+      if (a !== b) assert.ok(!b.startsWith(a), `${b} 가 ${a} 안에 있다`);
+});
+
+test("Docker VM 메모리로 함께 돌릴 슬롯 수를 정하고, 7.7GiB VM 에서는 두 슬롯까지만 띄운다", () => {
+  assert.equal(slotCapacity(8_319_000_000), 2);
+  assert.equal(slotCapacity(20 * 1024 ** 3), 6);
+  assert.equal(slotCapacity(1024 ** 3), 1);
+});
+
+test("두 슬롯이 같은 시각에 시작해도 결과 폴더가 겹치지 않고, 이름순이 시간순으로 남는다", () => {
+  const at = "2026-12-15T08:20:21.933Z";
+  assert.equal(resultDirName(at, "default"), "2026-12-15T08-20-21-933Z");
+  assert.notEqual(resultDirName(at, "a"), resultDirName(at, "b"));
+  assert.ok(
+    resultDirName(at, "a") <
+      resultDirName("2026-12-15T08:20:22.000Z", "default"),
+  );
 });

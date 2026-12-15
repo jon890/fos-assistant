@@ -32,7 +32,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -324,13 +324,45 @@ function buildBackendJar(sourceTag: string): void {
   );
   if (!jar) throw new StackError("backend/app/build/libs 에 실행 jar 가 없다");
   mkdirSync(PATHS.backend, { recursive: true });
-  // 지난 jar 는 지운다. 도는 컨테이너가 연 파일은 지워도 그 JVM 에는 남아 있고, 곧 새 jar 로 바뀐다
-  for (const old of readdirSync(PATHS.backend).filter((name) =>
-    name.endsWith(".jar"),
-  ))
-    rmSync(join(PATHS.backend, old));
   copyFileSync(join(libs, jar), `${target}.tmp`);
   renameSync(`${target}.tmp`, target);
+  // 지난 jar 는 지우되 이 슬롯의 도는 backend 가 쓰는 jar 는 남긴다.
+  // 그 컨테이너가 이번 up 에서 바뀌지 않으면(다른 워크트리가 띄운 backend, Hermes 만 다시 만드는 up) 재시작할 때 그 jar 를 다시 연다(실측)
+  for (const old of staleJars(readdirSync(PATHS.backend), [
+    target,
+    runningBackendJar(),
+  ]))
+    rmSync(join(PATHS.backend, old));
+}
+
+/** 지워도 되는 지난 jar 이름이다. keep 은 남길 jar 의 경로나 이름이다(컨테이너 안 경로여도 파일 이름으로 맞춘다). */
+export function staleJars(
+  names: string[],
+  keep: (string | undefined)[],
+): string[] {
+  const kept = new Set(keep.filter(Boolean).map((k) => basename(k as string)));
+  return names.filter((name) => name.endsWith(".jar") && !kept.has(name));
+}
+
+/** 이 슬롯의 backend 컨테이너가 실행하는 jar 의 컨테이너 안 경로다. 컨테이너가 없으면 undefined 다. */
+function runningBackendJar(): string | undefined {
+  const result = spawnSync(
+    "docker",
+    ["inspect", "-f", "{{json .Config.Cmd}}", `${CONTAINER_PREFIX}backend`],
+    { encoding: "utf-8" },
+  );
+  if (result.status !== 0) return undefined;
+  const cmd = JSON.parse(result.stdout) as string[] | null;
+  return cmd?.find((arg) => arg.endsWith(".jar"));
+}
+
+/** 이 up 이 backend 컨테이너를 만들거나 바꿀 수 있는지다. web 은 backend 에 기대므로 backend 도 맞춘다. */
+export function upTouchesBackend(services: string[]): boolean {
+  return (
+    services.length === 0 ||
+    services.includes("backend") ||
+    services.includes("web")
+  );
 }
 
 /** 플러그인 묶음 이미지에서 설치본을 꺼내 데이터 자리에 둔다. 운영자 값이 필요 없는 플러그인만 목록에 넣는다. */
@@ -692,7 +724,8 @@ function prepare(services: string[] = []): Record<string, string> {
     installConnectors(`fos-local-connectors:${values.CONNECTORS_TAG}`),
   );
   writeFileSync(COMPOSE_ENV, envText(values));
-  buildBackendJar(values.BACKEND_SOURCE_TAG);
+  // Hermes 만 다시 만드는 up 은 jar 를 만들지도 지우지도 않는다. 다른 워크트리가 띄운 backend 의 jar 를 지우지 않게 한다
+  if (upTouchesBackend(services)) buildBackendJar(values.BACKEND_SOURCE_TAG);
   return values;
 }
 
@@ -750,7 +783,43 @@ function reviveParkedMcp(since: number): void {
   );
 }
 
+/** 슬롯 하나가 대화를 돌릴 때 쓰는 메모리의 실측 상한이다(backend, Hermes, MySQL 합계 2.5GiB 에 여유를 둔다). */
+export const SLOT_MEMORY_BYTES = 3 * 1024 ** 3;
+
+/** Docker VM 메모리로 함께 돌릴 수 있는 슬롯 수다. 기본 슬롯도 하나로 센다. */
+export function slotCapacity(vmMemoryBytes: number): number {
+  return Math.max(1, Math.floor(vmMemoryBytes / SLOT_MEMORY_BYTES));
+}
+
+/**
+ * 새 슬롯을 띄우면 VM 메모리를 넘는지 본다. 이미 이 슬롯이 떠 있으면 보지 않는다.
+ * 7.7GiB VM 에서 세 슬롯을 띄우자 Hermes 가 메모리 부족으로 멈추고 기본 슬롯이 깨졌다(실측).
+ */
+function checkSlotMemory(): void {
+  if (process.env.FOS_LOCAL_IGNORE_MEMORY === "1") return;
+  const projects = new Set(
+    sh("docker", [
+      "ps",
+      "--filter",
+      "label=com.docker.compose.project",
+      "--format",
+      '{{.Label "com.docker.compose.project"}}',
+    ])
+      .split("\n")
+      .filter((name) => name === "fos-local" || name.startsWith("fos-local-")),
+  );
+  if (projects.has(SLOT.project)) return;
+  const memory = Number(sh("docker", ["info", "--format", "{{.MemTotal}}"]));
+  const capacity = slotCapacity(memory);
+  if (projects.size + 1 > capacity)
+    throw new StackError(
+      `Docker VM 메모리 ${(memory / 1024 ** 3).toFixed(1)}GiB 로는 슬롯을 ${capacity}개까지 함께 돌린다. 지금 ${[...projects].join(", ")} 이 떠 있다. ` +
+        "다른 슬롯을 내리거나 VM 메모리를 늘린다. 그래도 띄우려면 FOS_LOCAL_IGNORE_MEMORY=1 을 준다",
+    );
+}
+
 async function up(services: string[]): Promise<void> {
+  checkSlotMemory();
   const values = prepare(services);
   const hermesBefore = containerIdOf("hermes");
   const backendBefore = containerIdOf("backend");
