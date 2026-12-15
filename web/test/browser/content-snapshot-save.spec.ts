@@ -180,7 +180,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("승인 전 원고는 버전과 넣는 사진, 넣지 않는 사진을 보이고 허락 단추 없이 승인한 뒤 끝나면 폴링을 멈춘다", async ({
+test("승인 전 원고는 버전과 넣는 사진, 넣지 않는 사진을 보이고 허락 단추 없이 승인한 뒤 끝나면 폴링을 멈춘다 @both", async ({
   page,
 }) => {
   await page.clock.install();

@@ -221,7 +221,7 @@ test("문서 목록 응답은 본문을 싣지 않는다", async ({ page }, test
   }
 });
 
-test("지식 링크와 주소로 문서를 열고 보관한 문서를 되살린다", async ({
+test("지식 링크와 주소로 문서를 열고 보관한 문서를 되살린다 @both", async ({
   page,
 }, testInfo) => {
   const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;
