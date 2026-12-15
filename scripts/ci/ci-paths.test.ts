@@ -212,6 +212,10 @@ test("모듈 코드는 그 모듈과 그것을 띄우는 job 을 돌린다", () 
     "web",
     "browser",
   ]);
+  assert.deepEqual(running(["web/test/browser/web-server.ts"]), [
+    "web",
+    "browser",
+  ]);
   assert.deepEqual(running(["test/e2e/run.ts"]), [
     "backend",
     "browser",

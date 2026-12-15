@@ -104,7 +104,7 @@ export const RULES = [
   [/^web\/test\/(?:node|unit)\//, ["web"]],
   // web 의 Node 테스트가 직접 가져오는 브라우저 테스트 도우미다. 바뀌면 그 Node 테스트도 돌린다.
   [
-    /^web\/test\/browser\/(?:shard-files|server-group)\.ts$/,
+    /^web\/test\/browser\/(?:shard-files|server-group|run|web-server)\.ts$/,
     ["web", "browser"],
   ],
   [/^web\/test\/(?:browser|screenshots)\//, ["browser"]],
