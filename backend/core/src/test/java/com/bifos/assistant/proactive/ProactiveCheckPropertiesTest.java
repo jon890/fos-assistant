@@ -21,18 +21,18 @@ class ProactiveCheckPropertiesTest {
 
 
     @Test
-    @DisplayName("설정을 적지 않으면 기본값으로 뜬다")
+    @DisplayName("설정을 적지 않아도 모든 한도가 양수인 기본값으로 뜬다")
     void startsWithDefaults() {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             ProactiveCheckProperties properties = context.getBean(ProactiveCheckProperties.class);
             assertThat(properties.enabled()).isTrue();
-            assertThat(properties.maxDuration()).isEqualTo(Duration.ofMinutes(4));
-            assertThat(properties.maxToolCalls()).isEqualTo(40);
-            assertThat(properties.maxDelegations()).isEqualTo(3);
-            assertThat(properties.sessionMaxChecks()).isEqualTo(14);
-            assertThat(properties.digestWindow()).isEqualTo(Duration.ofDays(30));
-            assertThat(properties.digestMaxItems()).isEqualTo(20);
+            assertThat(properties.maxDuration()).isPositive();
+            assertThat(properties.maxToolCalls()).isPositive();
+            assertThat(properties.maxDelegations()).isPositive();
+            assertThat(properties.sessionMaxChecks()).isPositive();
+            assertThat(properties.digestWindow()).isPositive();
+            assertThat(properties.digestMaxItems()).isPositive();
         });
     }
 

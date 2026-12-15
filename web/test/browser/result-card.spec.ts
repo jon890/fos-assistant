@@ -26,7 +26,7 @@ async function ask(page: Page, probe: string): Promise<Locator> {
   return answer.getByTestId("result-card");
 }
 
-test("결제 내역 답은 결론 문장과 합계가 큰 영수증 카드로 보인다", async ({
+test("결제 내역 답은 결론 문장과 합계가 큰 영수증 카드로 보인다 @both", async ({
   page,
 }, testInfo) => {
   const card = await ask(page, RESULT_RECEIPT_PROBE);
@@ -57,7 +57,7 @@ test("결제 내역 답은 결론 문장과 합계가 큰 영수증 카드로 �
   await shoot(page, card, testInfo, "receipt");
 });
 
-test("값이 있는 항목이 여섯을 넘으면 결론 금액과 접힌 내역으로 보이고 누르면 펼쳐진다", async ({
+test("값이 있는 항목이 여섯을 넘으면 결론 금액과 접힌 내역으로 보이고 누르면 펼쳐진다 @both", async ({
   page,
 }, testInfo) => {
   const card = await ask(page, RESULT_FOLDED_PROBE);
@@ -107,7 +107,7 @@ test("아침 브리핑 모양의 답은 이모지와 한 문장의 줄 목록 �
   await shoot(page, card, testInfo, "lines");
 });
 
-test("아침 브리핑 줄의 긴 주소는 잘리지 않고 항목 이름이 그 주소로 가는 링크로 보인다", async ({
+test("아침 브리핑 줄의 긴 주소는 잘리지 않고 항목 이름이 그 주소로 가는 링크로 보인다 @both", async ({
   page,
 }) => {
   await page.goto("/");

@@ -16,7 +16,7 @@ const HANDOFF = {
   createdAt: "2026-11-10T00:00:00Z",
 };
 
-test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하면 대화를 한 번 이어 간다", async ({
+test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하면 대화를 한 번 이어 간다 @both", async ({
   page,
 }, testInfo) => {
   const fake = await fakeScreen(page);
@@ -130,7 +130,7 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
 const GUIDE =
   "휴대폰으로 온 인증 번호 6자리를 넣고 확인 단추를 눌러 주세요. 그다…";
 
-test("비서 글이 있는 로그인 넘기기의 넘겨받은 화면은 한 줄을 그 글로 바꿔 위에 「비서의 안내」, 아래에 「로그인」 과 지금 화면의 사이트 주소를 보이고, 주소는 화면을 따라 바뀌며 정하지 못하면 「주소를 확인할 수 없어요」 다", async ({
+test("비서 글이 있는 로그인 넘기기의 넘겨받은 화면은 한 줄을 그 글로 바꿔 위에 「비서의 안내」, 아래에 「로그인」 과 지금 화면의 사이트 주소를 보이고, 주소는 화면을 따라 바뀌며 정하지 못하면 「주소를 확인할 수 없어요」 다 @both", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -249,7 +249,7 @@ test("비서 글이 있는 로그인 넘기기의 넘겨받은 화면은 한 줄
   await expect(line).toHaveText(GUIDE);
 });
 
-test("답이 보이지 않는 로그인 카드는 대화 흐름 끝에 접힌 채 남는다", async ({
+test("답이 보이지 않는 로그인 카드는 대화 흐름 끝에 접힌 채 남는다 @both", async ({
   page,
 }) => {
   const created = await page.request.post("/api/chat", {
@@ -273,7 +273,7 @@ test("답이 보이지 않는 로그인 카드는 대화 흐름 끝에 접힌 �
   ).toHaveCount(0);
 });
 
-test("보던 중 생긴 로그인 카드로 이동해 펼치고, 같은 알림을 다시 열어도 이동한다", async ({
+test("보던 중 생긴 로그인 카드로 이동해 펼치고, 같은 알림을 다시 열어도 이동한다 @both", async ({
   page,
 }) => {
   const created = await page.request.post("/api/chat", {
@@ -391,7 +391,7 @@ async function cardWithLogin(
   return { card, posts, closes };
 }
 
-test("카드의 아이디·비밀번호 뒤 인증번호를 넣으면 저장 안내를 보이고 카드를 닫아 이어 간다", async ({
+test("카드의 아이디·비밀번호 뒤 인증번호를 넣으면 저장 안내를 보이고 카드를 닫아 이어 간다 @both", async ({
   page,
 }) => {
   const { card, posts, closes } = await cardWithLogin(page, STATE, [
@@ -432,7 +432,7 @@ test("카드의 아이디·비밀번호 뒤 인증번호를 넣으면 저장 안
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("카드는 서비스 색 머리 띠와 큰 칸으로 그리고, 접힌 카드는 카드 전체가 서비스 색 단추다", async ({
+test("카드는 서비스 색 머리 띠와 큰 칸으로 그리고, 접힌 카드는 카드 전체가 서비스 색 단추다 @both", async ({
   page,
 }) => {
   const naver = "rgb(3, 199, 90)";
@@ -479,7 +479,7 @@ test("카드는 서비스 색 머리 띠와 큰 칸으로 그리고, 접힌 카�
   ).toHaveCount(1);
 });
 
-test("색을 정하지 않은 사이트는 기본 색과 이름의 첫 글자로 그리고, 인증번호는 큰 칸 하나다", async ({
+test("색을 정하지 않은 사이트는 기본 색과 이름의 첫 글자로 그리고, 인증번호는 큰 칸 하나다 @both", async ({
   page,
 }) => {
   const plain = {
@@ -501,7 +501,7 @@ test("색을 정하지 않은 사이트는 기본 색과 이름의 첫 글자로
   );
 });
 
-test("저장한 값으로 다시 로그인하는 동안은 칸 없이 한 줄과 도는 표시만 보인다", async ({
+test("저장한 값으로 다시 로그인하는 동안은 칸 없이 한 줄과 도는 표시만 보인다 @both", async ({
   page,
 }) => {
   const relogging = {
@@ -539,7 +539,7 @@ test("저장한 값으로 다시 로그인하는 동안은 칸 없이 한 줄과
   await expect(card.getByRole("button", { name: "그만할래요" })).toBeVisible();
 });
 
-test("다른 카드에서 같은 사이트에 로그인하는 중이면 「로그인하는 중이에요」 를 보이고 누를 수 없는 단추는 막아 둔다", async ({
+test("다른 카드에서 같은 사이트에 로그인하는 중이면 「로그인하는 중이에요」 를 보이고 누를 수 없는 단추는 막아 둔다 @both", async ({
   page,
 }) => {
   const elsewhere = {
@@ -580,7 +580,7 @@ test("다른 카드에서 같은 사이트에 로그인하는 중이면 「로�
   await expect(card.getByRole("button", { name: "그만할래요" })).toBeEnabled();
 });
 
-test("끝난 카드의 저절로 마침이 거절되면 다시 저절로 보내지 않고, 카드를 새로 그리지 않으며, 로그인했다는 제목 대신 아직 마치지 못했다는 제목과 까닭을 보인다", async ({
+test("끝난 카드의 저절로 마침이 거절되면 다시 저절로 보내지 않고, 카드를 새로 그리지 않으며, 로그인했다는 제목 대신 아직 마치지 못했다는 제목과 까닭을 보인다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -636,7 +636,7 @@ test("끝난 카드의 저절로 마침이 거절되면 다시 저절로 보내�
   await expect(card).toHaveAttribute("data-kept", "yes");
 });
 
-test("승인이 끝나지 않았는데 「로그인을 마쳤어요」 를 누르면 카드를 둔 채 아직 로그인이 안 됐다고 알린다", async ({
+test("승인이 끝나지 않았는데 「로그인을 마쳤어요」 를 누르면 카드를 둔 채 아직 로그인이 안 됐다고 알린다 @both", async ({
   page,
 }) => {
   const { card, closes } = await cardWithLogin(page, SETTLED, []);
@@ -665,7 +665,7 @@ test("승인이 끝나지 않았는데 「로그인을 마쳤어요」 를 누�
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("마침이 거절된 뒤 서버가 다시 끝을 알리면 지난 거절 오류를 지우고 로그인했다는 제목으로 한 번 저절로 마친다", async ({
+test("마침이 거절된 뒤 서버가 다시 끝을 알리면 지난 거절 오류를 지우고 로그인했다는 제목으로 한 번 저절로 마친다 @both", async ({
   page,
 }) => {
   const created = await page.request.post("/api/chat", {
@@ -716,7 +716,7 @@ test("마침이 거절된 뒤 서버가 다시 끝을 알리면 지난 거절 �
   expect(closes).toEqual([{ outcome: "DONE" }, { outcome: "DONE" }]);
 });
 
-test("틀린 비밀번호면 안내와 칸이 다시 보이고 비밀번호 칸은 비어 있다", async ({
+test("틀린 비밀번호면 안내와 칸이 다시 보이고 비밀번호 칸은 비어 있다 @both", async ({
   page,
 }) => {
   const { card } = await cardWithLogin(page, STATE, [
@@ -739,7 +739,7 @@ test("틀린 비밀번호면 안내와 칸이 다시 보이고 비밀번호 칸�
   await expect(card.getByLabel("아이디")).toHaveValue("fos-test-user");
 });
 
-test("보낸 값을 사이트 화면에 넣지 못했으면 카드를 접지 않고 「값을 넣지 못했어요」 와 큰 「화면에서 직접 할게요」 를 보이며 아이디는 남긴다", async ({
+test("보낸 값을 사이트 화면에 넣지 못했으면 카드를 접지 않고 「값을 넣지 못했어요」 와 큰 「화면에서 직접 할게요」 를 보이며 아이디는 남긴다 @both", async ({
   page,
 }) => {
   const { card } = await cardWithLogin(page, STATE, [
@@ -767,7 +767,7 @@ test("보낸 값을 사이트 화면에 넣지 못했으면 카드를 접지 않
   ).toBeVisible();
 });
 
-test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카드를 닫고 이어 간다", async ({
+test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카드를 닫고 이어 간다 @both", async ({
   page,
 }) => {
   const settled = await cardWithLogin(page, STATE, [
@@ -790,7 +790,7 @@ test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카�
   expect(settled.closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저절로 열지 않고, 큰 「화면에서 직접 할게요」 를 누르면 지금 화면을 그 자리에 연다", async ({
+test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저절로 열지 않고, 큰 「화면에서 직접 할게요」 를 누르면 지금 화면을 그 자리에 연다 @both", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -842,7 +842,7 @@ test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저
   expect(fake.inputs.filter((input) => input.type === "tab")).toEqual([]);
 });
 
-test("원격 화면이 열려 있는 동안은 상태를 다시 읽지 않아, 로그인이 끝나도 「다 했어요」 전에 카드가 닫히지 않는다", async ({
+test("원격 화면이 열려 있는 동안은 상태를 다시 읽지 않아, 로그인이 끝나도 「다 했어요」 전에 카드가 닫히지 않는다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -873,7 +873,7 @@ test("원격 화면이 열려 있는 동안은 상태를 다시 읽지 않아, �
   expect(closes).toEqual([]);
 });
 
-test("넘겨받은 화면의 「그만할래요」 는 서버를 부르지 않고 화면만 접어 카드의 칸으로 돌아가고, 넘기기는 닫지 않는다", async ({
+test("넘겨받은 화면의 「그만할래요」 는 서버를 부르지 않고 화면만 접어 카드의 칸으로 돌아가고, 넘기기는 닫지 않는다 @both", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -933,7 +933,7 @@ const APPROVAL = {
   ],
 };
 
-test("5분 뒤 작업 탭이 아직 열리지 않았으면 승인 카드를 두고 다시 누르면 이어 간다", async ({
+test("5분 뒤 작업 탭이 아직 열리지 않았으면 승인 카드를 두고 다시 누르면 이어 간다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -966,7 +966,7 @@ test("5분 뒤 작업 탭이 아직 열리지 않았으면 승인 카드를 두�
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("승인 화면이면 안내 글을 글자 그대로, 남은 시간을 1초마다 줄여 보이고 화면의 단추를 카드 단추로 보인다", async ({
+test("승인 화면이면 안내 글을 글자 그대로, 남은 시간을 1초마다 줄여 보이고 화면의 단추를 카드 단추로 보인다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -997,7 +997,7 @@ test("승인 화면이면 안내 글을 글자 그대로, 남은 시간을 1초�
   );
 });
 
-test("남은 시간이 0 이 되면 「시간이 지났어요」 와 「다시 요청」 을 보이고 「로그인을 마쳤어요」 는 숨긴다", async ({
+test("남은 시간이 0 이 되면 「시간이 지났어요」 와 「다시 요청」 을 보이고 「로그인을 마쳤어요」 는 숨긴다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -1029,7 +1029,7 @@ test("남은 시간이 0 이 되면 「시간이 지났어요」 와 「다시 �
   ).toBeVisible();
 });
 
-test("끝난 뒤 저절로 닫기가 실패하면 「다 했어요」 로 다시 닫을 수 있다", async ({
+test("끝난 뒤 저절로 닫기가 실패하면 「다 했어요」 로 다시 닫을 수 있다 @both", async ({
   page,
 }) => {
   const created = await page.request.post("/api/chat", {
@@ -1073,7 +1073,7 @@ test("끝난 뒤 저절로 닫기가 실패하면 「다 했어요」 로 다시
   expect(attempts).toBe(2);
 });
 
-test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 넣을 칸을 보이고, 넣은 값은 저장만 하고 카드를 닫는다", async ({
+test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 넣을 칸을 보이고, 넣은 값은 저장만 하고 카드를 닫는다 @both", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -1165,7 +1165,7 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
 
-test("카드 단추를 누르면 그 번호를 서버에 보내며 응답 전에 한 줄로 접고, 돌아온 인증번호 단계의 칸을 보인다", async ({
+test("카드 단추를 누르면 그 번호를 서버에 보내며 응답 전에 한 줄로 접고, 돌아온 인증번호 단계의 칸을 보인다 @both", async ({
   page,
 }) => {
   // 2초마다 다시 읽기가 단추 응답 뒤에 끼어 카드를 되돌리지 않게 시계를 멈춰 둔다
@@ -1204,7 +1204,7 @@ test("카드 단추를 누르면 그 번호를 서버에 보내며 응답 전에
 const CAPTCHA_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
-test("2단계 인증 화면의 요청 단추를 누르면 그 번호를 보내고, 서버가 누른 단추는 「다시 보내기」 로 보인다", async ({
+test("2단계 인증 화면의 요청 단추를 누르면 그 번호를 보내고, 서버가 누른 단추는 「다시 보내기」 로 보인다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -1243,7 +1243,7 @@ test("2단계 인증 화면의 요청 단추를 누르면 그 번호를 보내�
   expect(actions).toEqual([{ action: "bbbbbbbbbbbbbbbb" }]);
 });
 
-test("보안 질문은 질문 글과 가린 답 칸을, 그림 글자는 그림과 「다른 그림」, 글자 칸을 보이고 넣은 값을 한 번만 보낸다", async ({
+test("보안 질문은 질문 글과 가린 답 칸을, 그림 글자는 그림과 「다른 그림」, 글자 칸을 보이고 넣은 값을 한 번만 보낸다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -1291,7 +1291,7 @@ test("보안 질문은 질문 글과 가린 답 칸을, 그림 글자는 그림�
     .toEqual([{ answer: "김선생" }, { captcha: "XK3P9" }]);
 });
 
-test("시간이 지난 카드의 「다시 요청」 은 서버에 한 번 보내고 돌아온 새 승인 화면의 남은 시간을 보인다", async ({
+test("시간이 지난 카드의 「다시 요청」 은 서버에 한 번 보내고 돌아온 새 승인 화면의 남은 시간을 보인다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -1324,7 +1324,7 @@ test("시간이 지난 카드의 「다시 요청」 은 서버에 한 번 보�
   expect(retries).toBe(1);
 });
 
-test("남은 시간이 지난 뒤 「다시 요청」 의 응답이 남은 시간 없는 승인 화면이면 앞의 끝 시각을 버려 다시 승인을 기다린다", async ({
+test("남은 시간이 지난 뒤 「다시 요청」 의 응답이 남은 시간 없는 승인 화면이면 앞의 끝 시각을 버려 다시 승인을 기다린다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -1353,7 +1353,7 @@ test("남은 시간이 지난 뒤 「다시 요청」 의 응답이 남은 시�
   await expect(card.getByTestId("login-approval-remaining")).toHaveCount(0);
 });
 
-test("단추를 보내기 전에 시작한 상태 읽기가 늦게 와도 단추 응답의 새 단계를 덮지 않는다", async ({
+test("단추를 보내기 전에 시작한 상태 읽기가 늦게 와도 단추 응답의 새 단계를 덮지 않는다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -1388,7 +1388,7 @@ test("단추를 보내기 전에 시작한 상태 읽기가 늦게 와도 단추
   await expect(card.getByTestId("login-approval")).toHaveCount(0);
 });
 
-test("화면을 읽는 동안 도는 표시를 보이고 1초 뒤 다시 읽어 판단이 끝나면 칸을 보인다", async ({
+test("화면을 읽는 동안 도는 표시를 보이고 1초 뒤 다시 읽어 판단이 끝나면 칸을 보인다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -1416,7 +1416,7 @@ test("화면을 읽는 동안 도는 표시를 보이고 1초 뒤 다시 읽어 
   await expect(card.getByTestId("login-card-judging")).toHaveCount(0);
 });
 
-test("로그인 화면이 아니면 안내와 큰 「화면에서 직접 할게요」, 「로그인을 마쳤어요」 를 보인다", async ({
+test("로그인 화면이 아니면 안내와 큰 「화면에서 직접 할게요」, 「로그인을 마쳤어요」 를 보인다 @both", async ({
   page,
 }) => {
   const { card, closes } = await cardWithLogin(
@@ -1435,7 +1435,7 @@ test("로그인 화면이 아니면 안내와 큰 「화면에서 직접 할게�
   await expect.poll(() => closes.length).toBe(1);
 });
 
-test("펼친 카드는 칸 단계에서도 다시 읽어 사이트 화면이 승인으로 바뀌면 승인 카드를 보인다", async ({
+test("펼친 카드는 칸 단계에서도 다시 읽어 사이트 화면이 승인으로 바뀌면 승인 카드를 보인다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -1453,7 +1453,7 @@ test("펼친 카드는 칸 단계에서도 다시 읽어 사이트 화면이 승
   await expect(card.getByLabel("아이디")).toHaveCount(0);
 });
 
-test("승인 단추는 쓰임이 있으면 그 이름을, 없으면 긴 화면 글을 자르지 않고 줄을 바꿔 보인다", async ({
+test("승인 단추는 쓰임이 있으면 그 이름을, 없으면 긴 화면 글을 자르지 않고 줄을 바꿔 보인다 @both", async ({
   page,
 }) => {
   const long =
@@ -1490,7 +1490,7 @@ test("승인 단추는 쓰임이 있으면 그 이름을, 없으면 긴 화면 �
   expect(fits).toBe(true);
 });
 
-test("사이트 칸과 간편 로그인 단추를 함께 보이고, 간편 로그인을 고르면 고른 번호를 보내 계정 로그인 칸을 보인다", async ({
+test("사이트 칸과 간편 로그인 단추를 함께 보이고, 간편 로그인을 고르면 고른 번호를 보내 계정 로그인 칸을 보인다 @both", async ({
   page,
 }) => {
   const providers = [
@@ -1547,7 +1547,7 @@ test("사이트 칸과 간편 로그인 단추를 함께 보이고, 간편 로�
   expect(methods).toEqual([{ id: MOMO }]);
 });
 
-test("기억한 간편 로그인이면 선택지 없이 한 번만 고르며 응답 전에 「모모 로그인을 확인했어요」 한 줄로 접고, 서버가 선택지를 돌려주면 선택지를 보인다", async ({
+test("기억한 간편 로그인이면 선택지 없이 한 번만 고르며 응답 전에 「모모 로그인을 확인했어요」 한 줄로 접고, 서버가 선택지를 돌려주면 선택지를 보인다 @both", async ({
   page,
 }) => {
   const methods: unknown[] = [];
@@ -1591,7 +1591,7 @@ test("기억한 간편 로그인이면 선택지 없이 한 번만 고르며 응
   expect(methods).toHaveLength(1);
 });
 
-test("기억한 간편 로그인을 고르는 요청이 실패하면 다시 누를 단추를 보인다", async ({
+test("기억한 간편 로그인을 고르는 요청이 실패하면 다시 누를 단추를 보인다 @both", async ({
   page,
 }) => {
   let calls = 0;
@@ -1629,7 +1629,7 @@ test("기억한 간편 로그인을 고르는 요청이 실패하면 다시 누�
   expect(calls).toBe(2);
 });
 
-test("기억한 간편 로그인이 있어도 접힌 카드는 고르지 않고, 펼친 뒤에 한 번 고른다", async ({
+test("기억한 간편 로그인이 있어도 접힌 카드는 고르지 않고, 펼친 뒤에 한 번 고른다 @both", async ({
   page,
 }) => {
   const methods: unknown[] = [];
@@ -1666,7 +1666,7 @@ test("기억한 간편 로그인이 있어도 접힌 카드는 고르지 않고,
   expect(methods).toEqual([{ id: MOMO }]);
 });
 
-test("펼친 카드가 기억한 간편 로그인을 고른 결과가 칸을 알아보지 못하는 화면이어도 원격 화면을 저절로 열지 않는다", async ({
+test("펼친 카드가 기억한 간편 로그인을 고른 결과가 칸을 알아보지 못하는 화면이어도 원격 화면을 저절로 열지 않는다 @both", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -1706,7 +1706,7 @@ const BUSY = {
   json: { code: "BROWSER_LOGIN_BUSY", message: "a card login is in progress" },
 };
 
-test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 새 카드가 승인 기다림을 보인다", async ({
+test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 새 카드가 승인 기다림을 보인다 @both", async ({
   page,
 }) => {
   const created = await page.request.post("/api/chat", {
@@ -1761,7 +1761,7 @@ test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 새 카드가
   ).toBeVisible();
 });
 
-test("새 카드의 처음 읽기가 제출 응답보다 늦게 와도 제출 응답의 단계를 덮지 않는다", async ({
+test("새 카드의 처음 읽기가 제출 응답보다 늦게 와도 제출 응답의 단계를 덮지 않는다 @both", async ({
   page,
 }) => {
   const created = await page.request.post("/api/chat", {
@@ -1821,7 +1821,7 @@ test("새 카드의 처음 읽기가 제출 응답보다 늦게 와도 제출 �
   ).toBeVisible();
 });
 
-test("처음 읽기가 겹침이면 다시 읽고, 계속 실패하면 오류와 다시 읽기를 보인다", async ({
+test("처음 읽기가 겹침이면 다시 읽고, 계속 실패하면 오류와 다시 읽기를 보인다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -1858,7 +1858,7 @@ const PROVIDER_STEP = {
 };
 const ALLOW = "a1a1a1a1a1a1a1a1";
 
-test("제공자의 정보 제공 동의 화면이면 접힌 카드를 펼쳐 알려 줄 정보와 「동의하고 계속」 을 보이고, 사람이 누를 때만 허용 단추 번호를 보낸다", async ({
+test("제공자의 정보 제공 동의 화면이면 접힌 카드를 펼쳐 알려 줄 정보와 「동의하고 계속」 을 보이고, 사람이 누를 때만 허용 단추 번호를 보낸다 @both", async ({
   page,
 }) => {
   // 2초마다 다시 읽기가 단추 응답 뒤에 끼어 카드를 되돌리지 않게 시계를 멈춰 둔다
@@ -1901,7 +1901,7 @@ test("제공자의 정보 제공 동의 화면이면 접힌 카드를 펼쳐 알
   expect(actions).toEqual([{ action: ALLOW }]);
 });
 
-test("계정 고르기 화면이면 화면의 계정 글을 단추로 보이고, 처음 쓰는 앱의 정보 제공 안내도 함께 보이며 고른 항목 번호만 보낸다", async ({
+test("계정 고르기 화면이면 화면의 계정 글을 단추로 보이고, 처음 쓰는 앱의 정보 제공 안내도 함께 보이며 고른 항목 번호만 보낸다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -1950,7 +1950,7 @@ test("계정 고르기 화면이면 화면의 계정 글을 단추로 보이고,
   expect(actions).toEqual([{ action: "c2c2c2c2c2c2c2c2" }]);
 });
 
-test("허용 단추가 없는 동의 단계면 접힌 카드를 펼쳐 화면에서 직접 동의하라는 안내와 알려 줄 정보를 보이고, 큰 「화면에서 직접 할게요」 를 둔다", async ({
+test("허용 단추가 없는 동의 단계면 접힌 카드를 펼쳐 화면에서 직접 동의하라는 안내와 알려 줄 정보를 보이고, 큰 「화면에서 직접 할게요」 를 둔다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -1984,7 +1984,7 @@ test("허용 단추가 없는 동의 단계면 접힌 카드를 펼쳐 화면에
   ).not.toHaveClass(/underline/);
 });
 
-test("서버가 동의 안내 없이 계정 항목만 주면 안내 없이 목록만 보이고, 고를 항목이 없는 단계는 큰 「화면에서 직접 할게요」 로 둔다", async ({
+test("서버가 동의 안내 없이 계정 항목만 주면 안내 없이 목록만 보이고, 고를 항목이 없는 단계는 큰 「화면에서 직접 할게요」 로 둔다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -2021,7 +2021,7 @@ test("서버가 동의 안내 없이 계정 항목만 주면 안내 없이 목�
   ).not.toHaveClass(/underline/);
 });
 
-test("로그인 기한이 지나거나 이미 끝난 일은 카드에 이유만 남기고 로그인 조작과 대화 메시지를 추가하지 않는다", async ({
+test("로그인 기한이 지나거나 이미 끝난 일은 카드에 이유만 남기고 로그인 조작과 대화 메시지를 추가하지 않는다 @both", async ({
   page,
 }) => {
   const created = await page.request.post("/api/chat", {

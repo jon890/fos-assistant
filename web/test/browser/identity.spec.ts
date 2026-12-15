@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { contrast, parseRgb } from "./color.ts";
 import { WEB_BASE_URL } from "./settings.ts";
 
-test("Pretendard와 테마별 브랜드 색을 자체 글꼴 단추에 적용한다", async ({
+test("Pretendard와 테마별 브랜드 색을 자체 글꼴 단추에 적용한다 @both", async ({
   page,
 }) => {
   const externalFontRequests: string[] = [];

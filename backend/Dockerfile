@@ -15,6 +15,7 @@ COPY app ./app
 # compileJava 가 계약에서 응답 record 를 만든다. 저장소의 계약을 로컬 개발과 같은 상대 경로(backend 옆)에 둔다.
 # 이 Dockerfile 은 저장소 root 를 repo 문맥으로 주어야 빌드된다(build-contexts: repo=.).
 COPY --from=repo contracts /contracts
+COPY --from=repo connectors/naver-shopping/retiring.txt /connectors/naver-shopping/retiring.txt
 COPY --from=repo browser-image/service/synthetic-stores.json /browser-image/service/synthetic-stores.json
 RUN gradle :app:bootJar --no-daemon
 

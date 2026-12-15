@@ -166,7 +166,7 @@ test.beforeEach(async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 360, height: 780 });
 });
 
-test("전체에서는 이어서 하기와 비서의 제안 절이 템플릿 위에 있고, 절마다 3장 뒤 더 보기로 나머지를 편다", async ({
+test("전체에서는 이어서 하기와 비서의 제안 절이 템플릿 위에 있고, 절마다 3장 뒤 더 보기로 나머지를 편다 @both", async ({
   page,
 }, testInfo) => {
   await stub(page);
@@ -230,7 +230,7 @@ test("하다 만 일과 제안이 없으면 두 절의 머리도 없다", async 
   await expect(page.getByTestId("task-suggestions-preparing")).toHaveCount(0);
 });
 
-test("범주 칩을 고르면 두 절이 사라지고 그 범주의 제안 카드가 템플릿 위에 온다", async ({
+test("범주 칩을 고르면 두 절이 사라지고 그 범주의 제안 카드가 템플릿 위에 온다 @both", async ({
   page,
 }) => {
   await stub(page);
@@ -299,7 +299,7 @@ test("제안을 고르는 중이면 그 자리에 한 줄을 보이고, 다시 �
   expect(calls.polls).toBeGreaterThanOrEqual(1);
 });
 
-test("제안을 숨기면 카드가 사라지고, 화면 아래 되돌리기를 누르면 제자리로 돌아온다", async ({
+test("제안을 숨기면 카드가 사라지고, 화면 아래 되돌리기를 누르면 제자리로 돌아온다 @both", async ({
   page,
 }) => {
   const calls = await stub(page);
@@ -504,7 +504,7 @@ test("이미 풀린 하다 만 일의 창에서는 숨기기를 누를 수 없�
   await expect(detail.getByRole("button", { name: "숨기기" })).toBeDisabled();
 });
 
-test("되돌리기 요청이 실패하면 카드를 다시 숨긴 상태로 맞추고 되돌리기를 다시 보인다", async ({
+test("되돌리기 요청이 실패하면 카드를 다시 숨긴 상태로 맞추고 되돌리기를 다시 보인다 @both", async ({
   page,
 }) => {
   const calls = await stub(page, { restoreStatus: 500 });

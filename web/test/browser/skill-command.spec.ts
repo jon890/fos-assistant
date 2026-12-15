@@ -264,7 +264,7 @@ test.describe("스킬을 올린 에이전트", () => {
     ).toBeVisible();
   });
 
-  test("목록에서 숨긴 기본 스킬도 이름을 직접 입력하면 커맨드로 실행한다", async ({
+  test("목록에서 숨긴 기본 스킬도 이름을 직접 입력하면 커맨드로 실행한다 @both", async ({
     page,
   }) => {
     await startWith(page, SKILL_AGENT_CODE);
@@ -287,7 +287,7 @@ test.describe("스킬을 올린 에이전트", () => {
     await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
   });
 
-  test("없는 이름은 입력창 아래에 알리고 글을 남기며, 다음 보내기에서 지운다. /usr/bin 은 칩 없이 보낸다", async ({
+  test("없는 이름은 입력창 아래에 알리고 글을 남기며, 다음 보내기에서 지운다. /usr/bin 은 칩 없이 보낸다 @both", async ({
     page,
   }) => {
     await startWith(page, SKILL_AGENT_CODE);
@@ -383,7 +383,7 @@ test("스트림이 HTTP 오류로 거절해도 없는 이름을 같은 문구로
   await expect(page.getByText("no enabled skill")).toHaveCount(0);
 });
 
-test("/ 목록 줄마다 이름 아래 스킬 설명이 한 줄로 보이고, 길면 말줄임으로 자르며 설명이 없으면 이름만 보인다", async ({
+test("/ 목록 줄마다 이름 아래 스킬 설명이 한 줄로 보이고, 길면 말줄임으로 자르며 설명이 없으면 이름만 보인다 @both", async ({
   page,
 }) => {
   const long = `이번 주 일정과 할 일을 모아\n계획을 세워요. ${"길게 이어지는 설명 ".repeat(20)}`;
