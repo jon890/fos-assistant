@@ -118,14 +118,15 @@ public class SavedLoginGuides {
 
 
     /**
-     * 간편 로그인 계정 역할인가. 같은 사용자의 다른 로그인 줄이 이 사이트를 제공자로 기록했고, 이 줄이 다시 로그인에 쓰일 수 있을 때다. 쓰일 수 있다는 것은 저장값을
+     * 간편 로그인 계정 역할인가. 스위치가 켜진 같은 사용자의 다른 로그인 줄이 이 사이트를 제공자로 기록했고, 이 줄이 다시 로그인에 쓰일 수 있을 때다. 쓰일 수 있다는 것은 저장값을
      * 꺼내는 {@code SavedLogins.open} 의 조건과 같다. 제공자를 모르는 옛 기록은 세지 않는다.
      */
     static boolean providerAccount(Item item, List<Item> all, boolean hasValues) {
         if (!hasValues || !item.enabled() || !item.status().usable()) {
             return false;
         }
-        return all.stream().filter(other -> other != item && other.kind() == SavedLoginKind.LOGIN && !other.site().equals(item.site()))
+        return all.stream().filter(other -> other != item && other.kind() == SavedLoginKind.LOGIN && other.enabled()
+            && !other.site().equals(item.site()))
             .map(Item::method).filter(Objects::nonNull)
             .anyMatch(method -> method.kind() == LoginMethod.Kind.PROVIDER && method.providerSite() != null
                 && LoginSites.key(method.providerSite()).equals(item.site()));

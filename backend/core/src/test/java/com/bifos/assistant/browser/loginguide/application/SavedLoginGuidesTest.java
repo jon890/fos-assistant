@@ -103,7 +103,7 @@ class SavedLoginGuidesTest {
 
 
     @Test
-    @DisplayName("값 없이 방식만 저장한 제공자 줄, 스위치를 끈 제공자 줄, 다시 확인이 필요한 제공자 줄, 제공자를 모르는 옛 기록은 계정 역할이 아니다")
+    @DisplayName("값 없이 방식만 저장한 제공자 줄, 스위치를 끈 제공자 줄, 다시 확인이 필요한 제공자 줄, 스위치를 끈 줄의 방식, 제공자를 모르는 옛 기록은 계정 역할을 만들지 않는다")
     void providerAccountNeedsUsableValues() {
         LoginMethod viaAccount = LoginMethod.provider("예시계정으로 로그인", "예시계정", "account.example", List.of());
         Item user = login("shop.example", viaAccount);
@@ -112,10 +112,13 @@ class SavedLoginGuidesTest {
         Item recheck = item("account.example", "예시계정", SavedLoginStatus.RECHECK, true, null);
         Item provider = login("account.example", null, "예시계정");
         Item oldRecord = login("other.example", LoginMethod.provider("예시계정으로 로그인", "예시계정", List.of()));
+        Item userOff = item("shop.example", "shop.example", SavedLoginStatus.READY, false, viaAccount);
 
         assertThat(ids(of(list(methodOnly, user), Set.of(), Map.of(), false).get(0))).doesNotContain(SavedLoginSafety.PROVIDER_PERSON_STEPS);
         assertThat(ids(of(list(off, user), Set.of("account.example"), Map.of(), false).get(0))).doesNotContain(SavedLoginSafety.PROVIDER_PERSON_STEPS);
         assertThat(ids(of(list(recheck, user), Set.of("account.example"), Map.of(), false).get(0)))
+            .doesNotContain(SavedLoginSafety.PROVIDER_PERSON_STEPS);
+        assertThat(ids(of(list(provider, userOff), Set.of("account.example"), Map.of(), false).get(0)))
             .doesNotContain(SavedLoginSafety.PROVIDER_PERSON_STEPS);
         assertThat(of(list(provider, oldRecord), Set.of("account.example"), Map.of(), false).get(0).abilities())
             .containsExactly(new Ability(null, SavedLoginGuides.LOGIN_COMMON));
