@@ -322,7 +322,35 @@ public class BrowserLogins {
         }
         entry.step = judged.step();
         LoginCardState state = LoginCards.state(entry, judged.form());
-        return entry.finished ? state : judgedEnd(entry, judging.card(entry, entry.working().tab(), state, true));
+        if (entry.finished) {
+            return state;
+        }
+        LoginCardState card = judgedEnd(entry, judging.card(entry, entry.working().tab(), state, true));
+        return card.step() == LoginStep.RETURNED ? refillOnce(entry, card) : card;
+    }
+
+
+    /**
+     * 제출 뒤 판단이 넣은 칸이 다시 보이는 화면(값을 다시 넣어야 하는 화면)으로 본 카드다. 보안문자를 마친 뒤 비밀번호를 비우고 다시 로그인하라는 화면이
+     * 그 예다. 진행 기록이 쥔 값으로 그 자리에서 한 번만 다시 넣고 제출한다(스펙 DECISION122). 이미 한 번 했거나, 간편 로그인이거나, 쥔 값이 없으면 그
+     * 카드를 그대로 보인다. 사이트 이름으로 나누지 않고 판단의 단계로만 정한다.
+     */
+    private LoginCardState refillOnce(LoginEntry entry, LoginCardState card) {
+        if (entry.refilled || entry.provider != null) {
+            return card;
+        }
+        List<String> fields = Stream.of("username", "password").filter(entry.lastFilled::contains).toList();
+        Optional<LoginValues> values = entry.heldValues(fields);
+        if (values.isEmpty()) {
+            return card;
+        }
+        entry.refilled = true;
+        log.info("login refilled held values once site={}", entry.site);
+        try {
+            return fillAndApply(entry, entry.userId, values.get());
+        } finally {
+            values.get().wipe();
+        }
     }
 
 

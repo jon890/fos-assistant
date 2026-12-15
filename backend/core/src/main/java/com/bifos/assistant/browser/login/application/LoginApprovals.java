@@ -13,10 +13,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -177,7 +174,7 @@ public class LoginApprovals {
      */
     private LoginCardState refill(LoginEntry entry, Judged judged) {
         List<String> fields = judged.form().cardFields(judged.step());
-        Optional<LoginValues> values = held(entry, fields);
+        Optional<LoginValues> values = entry.heldValues(fields);
         if (values.isEmpty()) {
             return apply(entry, judged);
         }
@@ -190,7 +187,7 @@ public class LoginApprovals {
             judging.nowOn(entry, entry.working().tab());
             state = logins.viewTab(entry, entry.userId);
         }
-        Optional<LoginValues> password = held(entry, List.of("password"));
+        Optional<LoginValues> password = entry.heldValues(List.of("password"));
         if (!entry.finished && password.isPresent() && state.fields().equals(List.of("password"))) {
             return fillHeld(entry, password.get());
         }
@@ -206,21 +203,6 @@ public class LoginApprovals {
         } finally {
             values.wipe();
         }
-    }
-
-
-    /** 진행 기록이 든 카드 값 가운데 고른 칸의 복사본이다. 칸 하나라도 값이 없으면 비어 있다. 부르는 쪽이 넣은 뒤 지운다. */
-    private static Optional<LoginValues> held(LoginEntry entry, List<String> fields) {
-        Map<String, byte[]> values = new HashMap<>();
-        for (String kind : fields) {
-            byte[] value = "username".equals(kind) ? entry.username : "password".equals(kind) ? entry.password : null;
-            if (value == null || value.length == 0) {
-                values.values().forEach(copy -> Arrays.fill(copy, (byte)0));
-                return Optional.empty();
-            }
-            values.put(kind, value.clone());
-        }
-        return values.isEmpty() ? Optional.empty() : Optional.of(new LoginValues(values));
     }
 
 

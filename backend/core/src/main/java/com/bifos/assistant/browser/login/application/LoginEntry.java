@@ -179,6 +179,8 @@ final class LoginEntry {
      * 것이다(설계 「PR11 사이트 거부의 판단」 의 글 없이 돌아옴). 다음 누르기에 비운다.
      */
     Set<String> lastFilled = Set.of();
+    /** 제출 뒤 같은 칸이 다시 보여 서버가 쥔 값으로 한 번 다시 넣었는가. 한 진행에 한 번만 한다(되풀이 막기, 스펙 DECISION122) */
+    boolean refilled;
     /** 사이트 거부 카드에서 다시 해 보기로 넣을 값이 없어 칸을 다시 보일 때, 칸 위에 그대로 둘 사이트 문구다(스펙 DECISION117). 다음 누르기에 비운다. */
     String retryMessage;
     /** 누르기 동안 로그인 탭의 브라우저 확인 창을 받는 연결을 멈춘다. 받지 않으면 null 이다. */
@@ -535,6 +537,21 @@ final class LoginEntry {
         } finally {
             values.wipe();
         }
+    }
+
+
+    /** 진행 기록이 든 카드 값 가운데 고른 칸의 복사본이다. 칸 하나라도 값이 없으면 비어 있다. 부르는 쪽이 넣은 뒤 지운다. */
+    Optional<LoginValues> heldValues(List<String> fields) {
+        Map<String, byte[]> values = new HashMap<>();
+        for (String kind : fields) {
+            byte[] value = "username".equals(kind) ? username : "password".equals(kind) ? password : null;
+            if (value == null || value.length == 0) {
+                values.values().forEach(copy -> Arrays.fill(copy, (byte)0));
+                return Optional.empty();
+            }
+            values.put(kind, value.clone());
+        }
+        return values.isEmpty() ? Optional.empty() : Optional.of(new LoginValues(values));
     }
 
 

@@ -243,6 +243,19 @@ class BrowserLoginsRejectedTest {
 
 
     @Test
+    @DisplayName("제출 뒤 넣은 칸이 다시 보이면(값을 다시 넣어야 하는 화면) 서버가 쥔 값으로 그 자리에서 한 번만 다시 넣고, 그래도 같으면 RETURNED 카드이며 저장하지 않는다")
+    void sameFieldsBackAreRefilledOnce() {
+        UUID key = UUID.randomUUID();
+
+        LoginCardState card = submitted(key, screen(5, null, false), CREDENTIALS);
+
+        assertThat(judgedFills).as("한 번만 다시 넣는다").containsExactly(Set.of("username=" + USER, "password=" + SECRET));
+        assertThat(card.step()).isEqualTo(LoginStep.RETURNED);
+        assertThat(savedStatuses).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("아이디만 넣은 뒤 비밀번호 칸만 보이는 화면은 넣은 칸이 다시 있지 않아 글 없이 돌아옴이 아니다")
     void usernameThenPasswordIsNotReturned() {
         UUID key = UUID.randomUUID();
@@ -305,6 +318,8 @@ class BrowserLoginsRejectedTest {
     void returnedRetryFillsUsernameThenPassword() {
         UUID key = UUID.randomUUID();
         submitted(key, screen(5, null, false), CREDENTIALS);
+        // 제출 뒤 같은 칸이 다시 보여 서버가 한 번 다시 넣은 기록은 이 테스트가 보는 다시 해 보기와 따로다
+        judgedFills.clear();
         when(relogin.countRetry(OWNER, "naver.com")).thenReturn(true);
         when(driver.judge(eq(OWNER), eq(tab), eq(LoginForm.Progress.FRESH)))
             .thenReturn(new Judged(LoginStep.USERNAME, form(LOGIN, 9, "username"), LoginForm.Progress.FRESH));
