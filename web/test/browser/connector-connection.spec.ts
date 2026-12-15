@@ -94,7 +94,7 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test("목록에 연결 안 됨으로 보인 서비스를 연결 하나의 화면에서 값을 등록하고 확인한 뒤 연결됨을 본다", async ({
+test("목록에 연결 안 됨으로 보인 서비스를 연결 하나의 화면에서 값을 등록하고 확인한 뒤 연결됨을 본다 @both", async ({
   page,
 }) => {
   let submitted: unknown;
@@ -522,7 +522,7 @@ const boundView = {
   skills: [],
 };
 
-test("관리자는 바인딩마다 한 줄을 보고 다시 확인에 목록에서 받은 대기 시각을 보낸다", async ({
+test("관리자는 바인딩마다 한 줄을 보고 다시 확인에 목록에서 받은 대기 시각을 보낸다 @both", async ({
   page,
 }) => {
   let confirmed = false;
@@ -1050,7 +1050,7 @@ const financialConnector = {
   ],
 };
 
-test("금융 연결 화면에 주문 상한 절이 없다", async ({ page }) => {
+test("금융 연결 화면에 주문 상한 절이 없다 @both", async ({ page }) => {
   await page.route("**/api/connectors", (route) =>
     route.fulfill({ json: [financialConnector] }),
   );

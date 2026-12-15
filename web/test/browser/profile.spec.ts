@@ -34,7 +34,7 @@ async function saveSection(page: Page, label: string) {
   );
 }
 
-test("설정 폼의 입력칸, 선택 상자와 기본 단추는 높이가 같고 키보드 초점 선은 바깥으로 떨어진다", async ({
+test("설정 폼의 입력칸, 선택 상자와 기본 단추는 높이가 같고 키보드 초점 선은 바깥으로 떨어진다 @both", async ({
   page,
   context,
   isolatedMember,

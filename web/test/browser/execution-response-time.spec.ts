@@ -101,7 +101,7 @@ const FULL = {
   ],
 };
 
-test("관리자 실행 상세에 준비 칸과 왕복 네 줄이 보이고 불완전 session 과 캐시 미보고가 구별된다", async ({
+test("관리자 실행 상세에 준비 칸과 왕복 네 줄이 보이고 불완전 session 과 캐시 미보고가 구별된다 @both", async ({
   page,
 }) => {
   await page.route("**/api/usage/executions/990/tree", (route) =>

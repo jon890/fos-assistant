@@ -43,7 +43,7 @@ async function expectImageLoaded(locator: Locator): Promise<void> {
     .toBeGreaterThan(0);
 }
 
-test("새 대화 화면에 인사와 추천 질문이 보이고 에이전트 카드는 없다", async ({
+test("새 대화 화면에 인사와 추천 질문이 보이고 에이전트 카드는 없다 @both", async ({
   page,
 }) => {
   await page.goto("/new");

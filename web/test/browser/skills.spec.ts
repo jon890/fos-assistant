@@ -579,7 +579,7 @@ test("올린 참고 파일의 위치를 templates 로 바꿔 저장한다 @both"
   }
 });
 
-test("미리보기는 앞머리를 빼고 마크다운으로 그리며 들어온 HTML 은 그리지 않는다", async ({
+test("미리보기는 앞머리를 빼고 마크다운으로 그리며 들어온 HTML 은 그리지 않는다 @both", async ({
   page,
 }) => {
   await page.goto(`/agents/${PERSONA_AGENT_CODE}/skills/new`);
@@ -603,7 +603,9 @@ test("미리보기는 앞머리를 빼고 마크다운으로 그리며 들어온
   ).toHaveValue(/name: preview-skill/);
 });
 
-test("관리자 영역에서만 Hermes 기본 스킬을 끄고 켠다", async ({ page }) => {
+test("관리자 영역에서만 Hermes 기본 스킬을 끄고 켠다 @both", async ({
+  page,
+}) => {
   await page.goto(`/admin/agents/${PERSONA_AGENT_CODE}`);
   const row = skillRow(page, "hermes-help");
   await expect(row.getByText("기본 스킬")).toBeVisible();
@@ -791,7 +793,7 @@ test("기존 스킬의 본문과 참고 파일을 고치고 더하고 지우며 
   }
 });
 
-test("일반 사용자가 자기 에이전트에 스킬을 만들고 고치고 지운다", async ({
+test("일반 사용자가 자기 에이전트에 스킬을 만들고 고치고 지운다 @both", async ({
   context,
   page,
   isolatedMember,

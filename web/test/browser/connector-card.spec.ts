@@ -563,7 +563,7 @@ test("중간 폭에서는 두 열로 보인다 @both", async ({ page }) => {
   ).toBe(true);
 });
 
-test("README만 있는 카드와 프로젝트 링크는 키보드로 새 탭을 연다", async ({
+test("README만 있는 카드와 프로젝트 링크는 키보드로 새 탭을 연다 @both", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 });

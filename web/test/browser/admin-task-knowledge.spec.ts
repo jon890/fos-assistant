@@ -153,7 +153,7 @@ test("브라우저 공통 요령은 공용 파일 목록 맨 앞에 공통으로
   await expect(history.locator("summary")).toContainText("배포");
 });
 
-test("일반 사용자의 작업 지식과 이력에 공용 파일이 나오지 않고 관리자 경로도 거절된다", async ({
+test("일반 사용자의 작업 지식과 이력에 공용 파일이 나오지 않고 관리자 경로도 거절된다 @both", async ({
   page,
   context,
   isolatedMember,
