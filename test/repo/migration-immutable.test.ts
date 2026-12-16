@@ -7,7 +7,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   rmSync,
   unlinkSync,
   writeFileSync,
@@ -92,7 +91,10 @@ test("playbook 원문 폴더와 이름에 playbook이 없는 시드도 거절하
   mkdirSync(java, { recursive: true });
   writeFileSync(join(java, "V1__ordinary.java"), "class V1__ordinary {}");
   checkPlaybookSeeds(directory);
-  const folder = join(directory, "resources/playbooks/example-org-seed-20261215000000");
+  const folder = join(
+    directory,
+    "resources/playbooks/example-org-seed-20261215000000",
+  );
   mkdirSync(folder, { recursive: true });
   assert.throws(() => checkPlaybookSeeds(directory), /원문 폴더/);
   rmSync(join(directory, "resources/playbooks"), { recursive: true });

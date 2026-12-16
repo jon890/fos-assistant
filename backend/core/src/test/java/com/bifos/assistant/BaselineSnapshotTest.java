@@ -120,11 +120,11 @@ class BaselineSnapshotTest {
 
         Flyway restarted = deployed().load();
 
-        assertThat(restarted.migrate().migrationsExecuted).isEqualTo((int) later);
+        assertThat(restarted.migrate().migrationsExecuted).isEqualTo((int)later);
         restarted.validate();
         assertThat(jdbc.queryForList(
             "SELECT CONCAT(version, ' ', type) FROM " + HISTORY + " WHERE version IS NOT NULL ORDER BY installed_rank LIMIT 1", String.class))
-            .containsExactly(baselineVersion().getVersion() + " BASELINE");
+                .containsExactly(baselineVersion().getVersion() + " BASELINE");
         assertThat(Arrays.stream(restarted.info().all()).filter(info -> info.getScript().contains("__baseline_")))
             .allMatch(info -> info.getState() == MigrationState.BELOW_BASELINE || info.getState() == MigrationState.BASELINE_IGNORED);
         // 다음 기동은 아무것도 돌리지 않는다.
