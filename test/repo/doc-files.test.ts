@@ -132,13 +132,6 @@ export function problemOf(file: string): string | undefined {
       return undefined;
     return "정해진 이름이 아니다. 기능은 docs/features/ 의 기능 파일이나 그 절로 더한다";
   }
-  if (file.startsWith("backend/core/src/main/resources/playbooks/")) {
-    return /^backend\/core\/src\/main\/resources\/playbooks\/[a-z0-9]+(?:-[a-z0-9]+)*\/(?:PLAYBOOK\.md|references\/(?:access|flow|blocks|handoff)\.md)$/.test(
-      file,
-    )
-      ? undefined
-      : "playbook 은 사이트별 PLAYBOOK.md 와 정해진 참고 파일 이름을 쓴다";
-  }
   if (OUTSIDE_DOCS.some((pattern) => pattern.test(file))) return undefined;
   return "docs 밖에는 README, AGENTS, 스킬 파일만 둔다";
 }

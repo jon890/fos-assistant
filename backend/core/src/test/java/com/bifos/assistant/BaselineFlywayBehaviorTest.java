@@ -18,8 +18,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -27,12 +25,14 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
  * 운영 이력을 새로 시작하는 기준 스냅샷 방식(backend/docs/adr/ADR-20261216-migration-baseline.md)이 기대는 Flyway 동작을 작은 마이그레이션으로 확인한다.
  *
  * <p>옛 사슬은 V1, V2 이고 기준 스냅샷은 스키마 V3 와 데이터 V4 이며 기준 버전은 4 다. 스냅샷 뒤의 새 마이그레이션은 V5 다. 실제 스냅샷과 운영 흉내는
- * {@code BaselineSnapshotMysqlTest} 가 실제 MySQL 에서 본다. 여기서는 Flyway 판정만 빠르게 본다.
+ * {@code BaselineSnapshotTest} 가 본다. 여기서는 되돌리기까지 포함한 Flyway 판정을 작은 파일로 본다.
  */
 class BaselineFlywayBehaviorTest {
 
     private static final String LEGACY_HISTORY = "flyway_schema_history_legacy";
     private static final String BASELINE_VERSION = "4";
+    /** 옛 파일을 지운 이미지의 앞 이미지(옛 파일이 남은 마지막 이미지)의 설정이다. 이력이 없는 DB 에 기준 줄을 만들지 않는다. */
+    private static final boolean PREVIOUS_BASELINE_ON_MIGRATE = false;
 
     @TempDir
     private Path directory;
@@ -109,7 +109,7 @@ class BaselineFlywayBehaviorTest {
         // 앞 이미지는 옛 파일과 함께 이미 적용된 뒤 버전 파일을 가질 수도 있다.
         Files.copy(snapshot.resolve("V5__after.sql"), legacy.resolve("V5__after.sql"));
 
-        Flyway previous = legacyImage(applicationBaselineOnMigrate());
+        Flyway previous = legacyImage(PREVIOUS_BASELINE_ON_MIGRATE);
 
         assertThat(previous.migrate().migrationsExecuted).isZero();
         previous.validate();
@@ -123,7 +123,7 @@ class BaselineFlywayBehaviorTest {
         legacyImage(true).migrate();
         renameHistory();
 
-        Flyway previous = legacyImage(applicationBaselineOnMigrate());
+        Flyway previous = legacyImage(PREVIOUS_BASELINE_ON_MIGRATE);
 
         assertThatThrownBy(previous::migrate).isInstanceOf(FlywayException.class).hasMessageContaining("baseline");
         assertThat(tables()).doesNotContain("flyway_schema_history");
@@ -145,14 +145,7 @@ class BaselineFlywayBehaviorTest {
     }
 
 
-    @Test
-    @DisplayName("운영 설정은 이력이 없는 DB 에 기준 줄을 만들지 않는다")
-    void disablesBaselineOnMigrate() {
-        assertThat(applicationBaselineOnMigrate()).isFalse();
-    }
-
-
-    /** 지금 운영 설정의 이미지다. 옛 사슬 파일을 갖고 낮은 버전도 늦게 돌린다. */
+    /** 옛 파일이 남은 이미지다. 옛 사슬 파일을 갖고 낮은 버전도 늦게 돌린다. */
     private Flyway legacyImage(boolean baselineOnMigrate) {
         return Flyway.configure().dataSource(source).locations("filesystem:" + legacy).outOfOrder(true)
             .baselineOnMigrate(baselineOnMigrate).load();
@@ -188,13 +181,5 @@ class BaselineFlywayBehaviorTest {
     private static String state(MigrationInfo info) {
         MigrationState state = info.getState();
         return info.getVersion().getVersion() + " " + state.name();
-    }
-
-
-    /** 배포하는 application.yml 의 값을 읽는다. 앞 이미지가 될 이 이미지의 설정이 되돌리기의 안전장치다. */
-    static boolean applicationBaselineOnMigrate() {
-        var yaml = new YamlPropertiesFactoryBean();
-        yaml.setResources(new ClassPathResource("application.yml"));
-        return Boolean.parseBoolean(yaml.getObject().getProperty("spring.flyway.baseline-on-migrate"));
     }
 }
