@@ -1,7 +1,7 @@
 # 코드 규칙: rule-64. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 """로컬 실제 검증 스택의 슬롯들이 Codex 로그인 파일을 링크로 함께 쓰며 기대는 Hermes 의 동작이 그대로인지 본다.
 
-슬롯마다 Hermes 집의 auth.json, auth.lock 은 공용 폴더를 가리키는 링크다(scripts/dev/local-stack/README.md 「모델 계정」).
+슬롯마다 Hermes 집의 auth.json, auth.lock 은 공용 폴더를 가리키는 링크다(infra/local/README.md 「모델 계정」).
 그래서 아래 세 가지가 깨지면 슬롯마다 갱신 토큰이 갈라지거나 잠금이 따로 걸린다.
 
 - 로그인 잠금 파일은 auth.json 경로의 접미사만 바꾼 이웃이다(링크인 auth.lock 을 연다)

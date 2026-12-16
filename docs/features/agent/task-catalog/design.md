@@ -416,7 +416,7 @@ flowchart LR
 
 **로컬 실제 검증.** 칸과 반복 수는 스펙 "근거를 보이는 제안" 의 "로컬 실제 검증" 표가 갖는다. 이 설계는 돌리는 법을 정한다.
 
-- 로컬 실제 검증 스택([`scripts/dev/local-stack/README.md`](../../../../scripts/dev/local-stack/README.md))에 실제 Control Plane, 실제 Hermes 와 LLM 을 띄운다. 로그인한 관리자 본인 계정의 실제 연결(메일 연결과, 사용자가 실제 Chromium 에서 미리 해 둔 쇼핑 로그인)로 돌린다. 가짜 사이트와 가짜 Hermes 는 쓰지 않는다
+- 로컬 실제 검증 스택([`infra/local/README.md`](../../../../infra/local/README.md))에 실제 Control Plane, 실제 Hermes 와 LLM 을 띄운다. 로그인한 관리자 본인 계정의 실제 연결(메일 연결과, 사용자가 실제 Chromium 에서 미리 해 둔 쇼핑 로그인)로 돌린다. 가짜 사이트와 가짜 Hermes 는 쓰지 않는다
 - 제안 실행은 대화 turn 이 아니라서 묶음 실행기(`local-regress.ts`)가 돌리지 못한다. 작업자가 로컬 API 로 준비 요청(`POST /api/v1/task-catalog/suggestions/prepare`)을 보내고 상태 읽기가 `READY` 나 `NONE` 이 될 때까지 기다린다. `NONE` 만으로는 빈 결과로 보지 않는다. 그날 살펴보기 줄이 끝남이고 결과가 `NOTHING_NEW` 이며 로그의 "비서 제안을 받았다" 줄이 있을 때만 빈 결과다. 줄이 없거나 실패면 그 반복은 꺼짐이나 실행 실패로 보고 칸을 통과시키지 않는다. 그 뒤 카드와 로그 줄의 `readIds`, `skipped` 번호를 읽고, `readFrom` 과 블록 원문은 그 실행의 Hermes 대화 기록에서 읽어 칸마다 판정한다. 개정 2026-12-15(PR5): 로컬 스택은 로컬 KEK 로 봉인해 봉인 칸을 DB 에서 바로 읽지 못한다. 처음에는 "로컬은 KEK 가 없어 평문" 으로 적었다
 - 지어낸 근거 칸은 근거 글을 읽은 원문과 대조해야 하므로, 로컬 스택만 대화 정리 주기(`assistant.chat.purge-cron`)를 끈 값(`-`)으로 띄운다. 그러면 `readIds` 가 가리키는 실행의 Hermes 대화 기록이 남아 작업자가 카드 근거가 그 안에 있는지 본다. 운영 설정과 코드는 바꾸지 않는다
 - **제안 실행을 켜는 법.** 로컬 스택은 real profile 로 뜨고 `application-real.yml` 이 `assistant.task-catalog.suggestions.enabled` 를 거짓으로 둔다. 그래서 상태 읽기와 준비 요청이 늘 `NONE` 이다. PR5 는 로컬 compose 의 Control Plane 환경에 이 값을 덮는 칸(`ASSISTANT_TASKCATALOG_SUGGESTIONS_ENABLED`, 기본 거짓)과 하루 시작을 덮는 칸을 더한다. 작업자는 검증하는 동안만 참으로 띄우고 끝나면 거짓으로 다시 띄운다. 켜 둔 동안에는 04:00 부터 07:00 까지의 아침 작업이 로컬의 대상 사용자(관리자 본인 계정)에게도 제안 실행을 열어 그 계정의 모델 토큰을 쓴다. 평가 전용 사용자는 대상이 아니다. real profile 의 기본값과 운영 설정은 바꾸지 않는다

@@ -1,17 +1,17 @@
 #!/usr/bin/env node
-// 로컬 실제 검증 스택을 띄우고 내리는 얇은 명령이다. 구성은 scripts/dev/local-stack/compose.yml 이 갖고,
+// 로컬 실제 검증 스택을 띄우고 내리는 얇은 명령이다. 구성은 infra/local/compose.yml 이 갖고,
 // 이 파일은 compose 앞뒤의 준비(비밀값, 원본, 묶음, jar)와 사용자 파일 칸 검사만 한다.
-// 띄우는 법과 필요한 칸은 scripts/dev/local-stack/README.md 가 갖는다. 운영 값은 쓰지 않는다.
+// 띄우는 법과 필요한 칸은 infra/local/README.md 가 갖는다. 운영 값은 쓰지 않는다.
 //
-//   node scripts/dev/local-stack.ts up [서비스...] [--no-deps]  # 준비하고 compose 로 띄운다. --no-deps 는 지정한 서비스만 띄운다
-//   node scripts/dev/local-stack.ts down            # 컨테이너만 내린다. 로컬 데이터와 볼륨은 남는다
-//   node scripts/dev/local-stack.ts reset-db        # Control Plane DB 와 그것이 만든 profile 만 비우고 다시 띄운다. Codex 로그인은 남는다
-//   node scripts/dev/local-stack.ts status
-//   node scripts/dev/local-stack.ts logs <서비스> [--follow]
-//   node scripts/dev/local-stack.ts login codex     # Hermes root 에 Codex(ChatGPT) 계정을 기기 코드로 연결한다
-//   node scripts/dev/local-stack.ts compose <인자...> # 같은 env 파일로 docker compose 를 그대로 부른다
-//   node scripts/dev/local-stack.ts --slot <이름> remove # 기본 슬롯이 아닌 슬롯을 내리고 그 데이터와 번호를 지운다
-//   node scripts/dev/local-stack.ts langfuse up|down|status  # 로컬 Langfuse 를 켜고 끈다. 켜면 모든 에이전트 profile 의 모델 호출이 거기 남는다
+//   node infra/local/local-stack.ts up [서비스...] [--no-deps]  # 준비하고 compose 로 띄운다. --no-deps 는 지정한 서비스만 띄운다
+//   node infra/local/local-stack.ts down            # 컨테이너만 내린다. 로컬 데이터와 볼륨은 남는다
+//   node infra/local/local-stack.ts reset-db        # Control Plane DB 와 그것이 만든 profile 만 비우고 다시 띄운다. Codex 로그인은 남는다
+//   node infra/local/local-stack.ts status
+//   node infra/local/local-stack.ts logs <서비스> [--follow]
+//   node infra/local/local-stack.ts login codex     # Hermes root 에 Codex(ChatGPT) 계정을 기기 코드로 연결한다
+//   node infra/local/local-stack.ts compose <인자...> # 같은 env 파일로 docker compose 를 그대로 부른다
+//   node infra/local/local-stack.ts --slot <이름> remove # 기본 슬롯이 아닌 슬롯을 내리고 그 데이터와 번호를 지운다
+//   node infra/local/local-stack.ts langfuse up|down|status  # 로컬 Langfuse 를 켜고 끈다. 켜면 모든 에이전트 profile 의 모델 호출이 거기 남는다
 //
 // 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯의 스택을 다룬다. 없으면 기본 슬롯이다. 슬롯은 README 의 "슬롯" 이 갖는다.
 // 비밀값은 출력하지 않는다. 사용자 파일은 칸이 있는지만 보고, 만든 비밀값은 데이터 자리의 mode 600 파일에 둔다.
@@ -61,13 +61,13 @@ import {
   missingMessage,
   parseEnvFile,
   withoutSlotArgument,
-} from "./local-stack/config.ts";
+} from "./config.ts";
 import {
   LocalApiError,
   adminToken,
   call,
   ensureBrowserGateway,
-} from "./local-stack/api.ts";
+} from "./api.ts";
 import {
   LANGFUSE_PLUGIN,
   catalogMismatch,
@@ -82,21 +82,16 @@ import {
   sdkMismatch,
   withLangfuseEnabled,
   withLangfuseInTemplate,
-} from "./local-stack/langfuse.ts";
+} from "./langfuse.ts";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const LOCAL_DIR = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(LOCAL_DIR, "../..");
 const PATHS = dataPaths(DATA_ROOT);
-const COMPOSE_FILE = join(ROOT, "scripts/dev/local-stack/compose.yml");
+const COMPOSE_FILE = join(LOCAL_DIR, "compose.yml");
 const COMPOSE_ENV = join(PATHS.run, "compose.env");
 const LANGFUSE = langfusePaths(PATHS.langfuse);
-const LANGFUSE_COMPOSE_FILE = join(
-  ROOT,
-  "scripts/dev/local-stack/langfuse.yml",
-);
-const LANGFUSE_HERMES_FILE = join(
-  ROOT,
-  "scripts/dev/local-stack/langfuse-hermes.yml",
-);
+const LANGFUSE_COMPOSE_FILE = join(LOCAL_DIR, "langfuse.yml");
+const LANGFUSE_HERMES_FILE = join(LOCAL_DIR, "langfuse-hermes.yml");
 const LANGFUSE_PLUGIN_SRC = join(
   PATHS.src,
   "hermes-official-plugins",
@@ -866,9 +861,7 @@ function prepare(services: string[] = []): Record<string, string> {
     HERMES_VERSION: pins.version,
     HERMES_TAG: pins.commit.slice(0, 12),
     HERMES_DOCKERFILE_TAG: createHash("sha256")
-      .update(
-        readFileSync(join(ROOT, "scripts/dev/local-stack/hermes.Dockerfile")),
-      )
+      .update(readFileSync(join(LOCAL_DIR, "hermes.Dockerfile")))
       .digest("hex")
       .slice(0, 8),
     BROWSER_IMAGE: `fos-local-browser:${contentHash(["browser-image"])}`,
@@ -1223,7 +1216,7 @@ export const LOCAL_MODEL_TIERS = {
  */
 async function prepareModelTiers(): Promise<void> {
   const loginHint =
-    "Codex 계정을 연결한 뒤(node scripts/dev/local-stack.ts login codex) up 을 다시 돌리면 채운다";
+    "Codex 계정을 연결한 뒤(node infra/local/local-stack.ts login codex) up 을 다시 돌리면 채운다";
   try {
     const token = adminToken();
     const current = await call(token, "GET", "/admin/model-tiers");
@@ -1447,10 +1440,7 @@ function prepareLangfuse(): void {
       readFileSync(join(LANGFUSE_PLUGIN_SRC, "pyproject.toml"), "utf-8"),
     ),
     dockerfileHasSdk(
-      readFileSync(
-        join(ROOT, "scripts/dev/local-stack/hermes.Dockerfile"),
-        "utf-8",
-      ),
+      readFileSync(join(LOCAL_DIR, "hermes.Dockerfile"), "utf-8"),
     )
       ? null
       : "hermes.Dockerfile 이 langfuse.ts 의 LANGFUSE_SDK 를 설치하지 않는다",
@@ -1644,7 +1634,7 @@ async function langfuse(action: string | undefined): Promise<number> {
   }
 }
 
-const USAGE = `사용법: node scripts/dev/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps]|down|reset-db|status|logs <서비스> [--follow]|login codex|compose <인자...>|remove|langfuse up|down|status>
+const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps]|down|reset-db|status|logs <서비스> [--follow]|login codex|compose <인자...>|remove|langfuse up|down|status>
 슬롯: ${SLOT.name} (없으면 기본 슬롯. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
@@ -1687,7 +1677,7 @@ async function main(argv: string[]): Promise<number> {
   }
 }
 
-if (import.meta.main) {
+export function runLocalStack(): void {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (error: unknown) => {
@@ -1696,3 +1686,5 @@ if (import.meta.main) {
     },
   );
 }
+
+if (import.meta.main) runLocalStack();
