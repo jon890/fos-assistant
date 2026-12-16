@@ -315,16 +315,12 @@ export const LABELS: Record<string, Label> = {
     running: "간편인증 화면을 확인하고 있어요",
     done: "간편인증 카드를 요청했어요",
   },
-  // 비서가 진행할 수 없는 화면이나 결제 화면을 사람에게 넘긴다(agent-browser 「사람에게 화면 넘기기」). 옛 이름 payment_handoff 는 지난 기록에 남는다
+  // 비서가 진행할 수 없는 화면이나 결제 화면을 사람에게 넘긴다(agent-browser 「사람에게 화면 넘기기」). 옛 이름 payment_handoff 는 서버가 받지 않아 이름표를 두지 않는다
   browser_handoff: {
     running: "화면을 넘기고 있어요",
     done: "화면을 넘겼어요",
   },
-  // 결제 화면을 사람에게 넘기고, 결제 결과 확인에 읽은 주문 내역을 서버에 알린다(payment-handoff 「비서가 부르는 도구」).
-  payment_handoff: {
-    running: "결제 화면을 넘기고 있어요",
-    done: "결제 화면을 넘겼어요",
-  },
+  // 결제 결과 확인에 읽은 주문 내역을 서버에 알린다(payment-handoff 「비서가 부르는 도구」).
   payment_orders_report: {
     running: "주문 내역을 확인하고 있어요",
     done: "주문 내역을 확인했어요",
