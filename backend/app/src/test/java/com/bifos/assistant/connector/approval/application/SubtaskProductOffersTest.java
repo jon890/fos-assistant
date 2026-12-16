@@ -416,7 +416,12 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         UUID id = openChoice(caller);
         candidates.report(caller, preview(id, 1));
         var card = onlyCard().lastChoice().conditions().cards().getFirst();
-        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, card.id()), ChoiceIntent.BUY);
+        // 선택 기한 30분 가운데 29분에 맡기고, 처음 기한이 지난 뒤에 금액을 대조하고 확인한다.
+        // 맡긴 때부터 준비와 제출 시간을 다시 세므로 카드 행과 봉인한 선택 모두 기한 지남으로 거절하지 않는다.
+        clock.set(clock.instant().plus(Duration.ofMinutes(29)));
+        var chosen = offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, card.id()), ChoiceIntent.BUY);
+        assertThat(chosen.lastChoice().expiresAt()).isEqualTo(clock.instant().plus(LastChoice.CHECKOUT_WINDOW));
+        clock.advance(Duration.ofMinutes(2));
         assertThatThrownBy(() -> offers.confirmPrice(user, id, 4, true)).isInstanceOf(ApiException.class);
         lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900), false);
         assertThat(waits.of(subtaskId, Instant.EPOCH).human()).isTrue();

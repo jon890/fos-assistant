@@ -163,6 +163,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
     void choose(CurrentUser user, UUID id, long revision, Selection selection, String intent) {
         update(user, id, revision, OfferStatus.OPEN, state -> {
             var result = state.choice().choose(state.listing(), selection, intent, state.now());
+            // 카드 행의 기한도 같이 늘린다. 제출 전 잠금(lock)이 카드 행과 봉인한 선택의 기한을 모두 본다.
+            state.row().choiceDeadline(result.expiresAt());
             state.row().choose(null);
             return result;
         });
