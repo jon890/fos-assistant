@@ -56,13 +56,18 @@ export function HandoffCard({
   onDone?: (action: HandoffAction) => void;
   onStop?: () => void;
 }) {
-  const text = HANDOFF_TEXT[handoff.need];
+  // 승인 카드 없는 결제의 인증 단계와 금액을 모르는 주문서도 무엇이 떴는지를 제목으로 쓴다
+  const title = needsVerification(handoff)
+    ? HANDOFF_TEXT.PAYMENT_AUTH.title
+    : uncertainPaymentStage(handoff)
+      ? "결제 전 화면이에요"
+      : HANDOFF_TEXT[handoff.need].title;
   if (onStop)
     return (
       <ChatCardFrame
         label="화면 넘기기"
         testId="handoff-card"
-        title={handoffTitle(handoff, text.title)}
+        title={handoffTitle(handoff, title)}
         status={handoffSiteName(handoff) ?? "브라우저 화면"}
         actions={
           <Button
@@ -85,7 +90,7 @@ export function HandoffCard({
       <ChatCardFrame
         label="화면 넘기기"
         testId="handoff-card"
-        title={handoffTitle(handoff, text.title)}
+        title={handoffTitle(handoff, title)}
         status={handoffSiteName(handoff) ?? "브라우저 화면"}
         actions={
           <>
@@ -171,6 +176,23 @@ export function HandoffCard({
   );
 }
 
+/** 승인 카드 없는 결제에서 서버가 인증 단계에만 붙이는 안내다. 주문서도 금액이 비어 있을 수 있다. */
+function uncertainPaymentStage(handoff: Handoff): boolean {
+  return (
+    handoff.need === "PAYMENT" &&
+    handoff.finalAmountKrw === null &&
+    !needsVerification(handoff)
+  );
+}
+
+/** 승인 카드 없는 결제에서 서버가 인증 단계에만 붙이는 안내다. */
+function needsVerification(handoff: Handoff): boolean {
+  return (
+    handoff.need === "PAYMENT" &&
+    handoff.note === "추가 인증은 직접 진행해 주세요."
+  );
+}
+
 /**
  * 카드 제목이다. 무엇이 떴는지를 말하고, 서버가 정한 사이트 이름을 알면 앞에 붙인다(사용자 결정 2026-12-16). 예: "무신사 화면에 사람 확인이 떴어요".
  * 제목만으로 할 일을 말하는 사람 몫 단계와 직접 쓰기는 이름을 붙이지 않는다.
@@ -214,6 +236,10 @@ function handoffLead(handoff: Handoff): string {
       return "다 쓰시면 「돌려주기」 를 눌러 주세요.";
     // 사람이 직접 결제하는 지금 동작의 문구다. 신규 접수 전환(PR4) 뒤에는 비서가 결제 단추까지 누르고 결제 카드 대신 결제 인증 카드만 쓴다(사용자 결정 2026-12-16)
     case "PAYMENT":
+      if (needsVerification(handoff))
+        return "화면을 열어 비밀번호나 휴대폰 인증을 직접 해 주세요. 비서는 인증 화면을 조작하지 않아요.";
+      if (uncertainPaymentStage(handoff))
+        return "결제하기 전에 화면을 열어 주문서의 내용을 확인해 주세요.";
       return "주문서까지 채웠고 결제 단추는 누르지 않았어요. 화면을 열어 금액을 확인하고 직접 결제해 주세요.";
     case "PAYMENT_AUTH":
       return "화면을 열어 비밀번호나 휴대폰 인증을 직접 해 주세요. 비서는 인증 화면을 조작하지 않아요.";

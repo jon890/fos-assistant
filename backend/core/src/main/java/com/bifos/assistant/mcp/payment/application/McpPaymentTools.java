@@ -78,10 +78,10 @@ public class McpPaymentTools {
             return refused(UNATTENDED);
         }
         var target = browser.paymentTab(caller, tab);
-        if (target.isEmpty()) {
-            return refused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
+        if (!target.opened()) {
+            return refused(target.refusal());
         }
-        PaymentHandoffs.Opened opened = handoffs.open(caller.user().id(), caller.executionId(), target.get(), stage, order);
+        PaymentHandoffs.Opened opened = handoffs.open(caller.user().id(), caller.executionId(), target.tabId(), stage, order);
         return opened.opened() ? McpToolService.success(opened.message()) : refused(opened.message());
     }
 
@@ -123,6 +123,15 @@ public class McpPaymentTools {
             return refused(UNATTENDED);
         }
         return McpToolService.success(handoffs.report(caller.user().id(), caller.executionId(), lookupId, readable, orders));
+    }
+
+
+    public Map<String, Object> report(McpCaller caller, UUID lookupId, boolean readable, List<PaymentHandoffs.Line> orders,
+        boolean ordersReadable, boolean paymentsReadable) {
+        if (unattended(caller)) {
+            return refused(UNATTENDED);
+        }
+        return McpToolService.success(handoffs.report(caller.user().id(), caller.executionId(), lookupId, readable, orders, ordersReadable, paymentsReadable));
     }
 
 
@@ -174,30 +183,37 @@ public class McpPaymentTools {
     }
 
 
-    public static Map<String, Object> reportDefinition() {
+    public static Map<String, Object> reportDefinition(boolean choice) {
         Map<String, Object> text = Map.of("type", "string", "maxLength", TEXT_MAX);
-        Map<String, Object> line = Map.of(
-            "type", "object",
-            "additionalProperties", false,
-            "properties", Map.of(
-                "product", text,
-                "amountKrw", Map.of("type", "integer", "minimum", 0),
-                "quantity", Map.of("type", "integer", "minimum", 1),
-                "orderedAt", Map.of("type", "string", "format", "date-time"),
-                "orderedOn", Map.of("type", "string", "format", "date"),
-                "source", Map.of("type", "string", "enum", List.of("PAYMENTS", "ORDERS")),
-                "status", text),
-            "required", List.of("source"));
+        var fields = new LinkedHashMap<String, Object>(Map.of(
+            "product", text,
+            "amountKrw", Map.of("type", "integer", "minimum", 0),
+            "quantity", Map.of("type", "integer", "minimum", 1),
+            "orderedAt", Map.of("type", "string", "format", "date-time"),
+            "orderedOn", Map.of("type", "string", "format", "date"),
+            "source", Map.of("type", "string", "enum", List.of("PAYMENTS", "ORDERS")),
+            "status", text));
+        if (choice) {
+            fields.put("orderKey", text);
+            fields.put("options", Map.of("type", "array", "items", text, "maxItems", OPTIONS_MAX));
+            fields.put("amountKind", Map.of("type", "string", "enum", List.of("ORDER_TOTAL", "CHARGE")));
+        }
+        var line = Map.of("type", "object", "additionalProperties", false, "properties", fields, "required", List.of("source"));
+        var report = new LinkedHashMap<String, Object>();
+        report.put("lookupId", Map.of("type", "string", "format", "uuid"));
+        report.put("readable", Map.of("type", "boolean"));
+        report.put("orders", Map.of("type", "array", "maxItems", ORDERS_MAX, "items", line));
+        if (choice) {
+            report.put("ordersReadable", Map.of("type", "boolean"));
+            report.put("paymentsReadable", Map.of("type", "boolean"));
+        }
         return Map.of(
             "name", REPORT,
             "description", REPORT_DESCRIPTION,
             "inputSchema", Map.of(
                 "type", "object",
                 "additionalProperties", false,
-                "properties", Map.of(
-                    "lookupId", Map.of("type", "string", "format", "uuid"),
-                    "readable", Map.of("type", "boolean"),
-                    "orders", Map.of("type", "array", "maxItems", ORDERS_MAX, "items", line)),
+                "properties", report,
                 "required", List.of("readable", "orders")));
     }
 }

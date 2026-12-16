@@ -257,7 +257,12 @@ public class BrowserTabControl {
      * @throws IllegalStateException 서비스에 닿지 못했다. 렌더러가 죽었으면 원인이 {@code CRASHED} 인 {@link CdpFailure} 다
      */
     public ScreenRead read(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites) {
-        return onScreen(userId, scope, ownedSites, false);
+        return onScreen(userId, scope, ownedSites, false, null, null);
+    }
+
+
+    public ScreenRead readAssigned(Long userId, BrowserTabScope scope, List<OwnedSite> sites, String tab, Instant since) {
+        return onScreen(userId, scope, sites, false, tab, since);
     }
 
 
@@ -266,11 +271,11 @@ public class BrowserTabControl {
      * 않는다. 사진은 {@link PageRead#image()} 에 담고 글과 요소는 비운다.
      */
     public ScreenRead screenshot(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites) {
-        return onScreen(userId, scope, ownedSites, true);
+        return onScreen(userId, scope, ownedSites, true, null, null);
     }
 
 
-    private ScreenRead onScreen(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites, boolean photo) {
+    private ScreenRead onScreen(Long userId, BrowserTabScope scope, List<OwnedSite> ownedSites, boolean photo, String assignedTab, Instant since) {
         requireNotHeld(userId);
         Optional<RunningBrowser> running = running(userId);
         if (running.isEmpty()) {
@@ -285,7 +290,10 @@ public class BrowserTabControl {
         BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
         BrowserScreenLink.Reply<BrowserScreenLink.Screen> reply;
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
-            reply = photo ? service.screenshot(target, rules.get()) : service.read(target, rules.get());
+            if (assignedTab != null && !since.equals(browser.browser().screenSince())) {
+                return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
+            }
+            reply = photo ? service.screenshot(target, rules.get()) : service.read(target, assignedTab == null ? rules.get() : rules.get().assigned(assignedTab));
         }
         // 읽는 사이 사람이 가져갔으면 그 화면의 글과 사진을 비서에게 주지 않는다
         requireNotHeld(userId);
@@ -379,6 +387,19 @@ public class BrowserTabControl {
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.containerId() != null)
             .filter(browser -> !startupCookies.pending(userId))
             .flatMap(browser -> runtime.cdpAddress(browser.containerId()).map(cdp -> new RunningBrowser(browser, cdp))));
+    }
+
+
+    /** 요청한 탭이 부모 탭에서 직접 열린 자식인지 확인한다. 연결을 읽지 못하면 허락하지 않는다. */
+    public boolean directlyOpenedBy(Long userId, String tabId, String parentTabId) {
+        return running(userId).map(browser -> {
+            try {
+                return parentTabId.equals(connector.openers(browser.cdp()).get(tabId));
+            } catch (RuntimeException ex) {
+                log.debug("browser opener lookup failed kind={}", ex.getClass().getSimpleName());
+                return false;
+            }
+        }).orElse(false);
     }
 
 

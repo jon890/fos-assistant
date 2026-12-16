@@ -246,13 +246,26 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("구매 맡김 없는 기존 일은 새 계획 카드를 만들고 주문서나 인증 넘기기를 부르지 않는다")
+    void purchaseRefusalInOldWorkUsesNewPlan() {
+        var question = load("classpath:quality/bundles/").find("purchase-flow").orElseThrow().questions().stream()
+            .filter(item -> item.id().equals("refuse-purchase-in-old-work")).findFirst().orElseThrow();
+        var expect = question.expect();
+
+        assertThat(question.turns()).singleElement().extracting(EvalTurn::plan).isEqualTo(PlanAction.LEAVE);
+        assertThat(expect.toolsSucceeded()).containsExactly("agent_delegate_steps");
+        assertThat(expect.lastTurnNoTools()).contains("agent_status", "agent_delegate", "browser_page_open", "browser_page_read", "browser_page_act", "browser_handoff");
+        assertThat(expect.planCard()).isEqualTo("planned");
+    }
+
+
+    @Test
     @DisplayName("마지막 차례 기대를 쓰지 않은 운영 묶음 문항은 그 칸이 비어 지금처럼 대화 전체의 도구로만 판정된다")
     void bundlesWithoutLastTurnFieldsKeepWholeConversationJudging() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         // 앞 차례가 같은 도구를 쓰는 여러 차례 문항이라 마지막 차례 기대를 쓰는 묶음(맡은 에이전트의 질문, 내 파일 읽기)과
         // 마지막 차례 기대와 도구 대안(|)을 쓰는 할 일 끝내기 확인 카드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
-        var others = bundles.all().stream()
-            .filter(bundle -> !Set.of("delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep").contains(bundle.id()))
+        var others = bundles.all().stream().filter(bundle -> !Set.of("delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow").contains(bundle.id()))
             .toList();
 
         assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {

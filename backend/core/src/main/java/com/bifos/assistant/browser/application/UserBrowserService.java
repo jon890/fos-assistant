@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.service.application.BrowserImageVersions;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
@@ -370,7 +371,7 @@ public class UserBrowserService {
                 }
                 service.dropKey(browser.profileKey());
                 return loginHold.exclusive(browser.userId(), () -> {
-                    startupCookies.clearPending(browser.userId(), address.get());
+                    startupCookies.clearPending(browser.userId(), new Target(containerId, address.get()));
                     browser.markRunning(containerId, clock.instant());
                     holds.restoreKept(browser.userId(), browser.startedAt()); // 저장 전에 잡는다. 까닭은 그 메서드가 갖는다
                     save(browser);

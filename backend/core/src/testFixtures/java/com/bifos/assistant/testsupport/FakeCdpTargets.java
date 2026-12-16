@@ -9,6 +9,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -28,6 +29,8 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
 
     /** 열린 탭이다. 검사가 직접 넣고 뺀다. */
     public final List<CdpTarget> pages = new CopyOnWriteArrayList<>();
+    /** CDP 가 보고한 자식 탭과 부모 탭이다. */
+    public final Map<String, String> openedBy = new ConcurrentHashMap<>();
     /** 닫은 탭 번호다. */
     public final List<String> closed = new CopyOnWriteArrayList<>();
     /** 연 주소다. */
@@ -141,13 +144,14 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
 
     @Override
     public Map<String, String> openers(URI cdp) {
-        return Map.of();
+        return Map.copyOf(openedBy);
     }
 
 
     public void reset() {
         navigationDestination = null;
         pages.clear();
+        openedBy.clear();
         closed.clear();
         created.clear();
         sent.clear();

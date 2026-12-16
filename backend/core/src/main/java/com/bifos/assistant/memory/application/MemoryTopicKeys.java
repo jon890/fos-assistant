@@ -48,6 +48,13 @@ final class MemoryTopicKeys {
     }
 
 
+    /** 그 key 에 짧은 무작위 꼬리를 붙인다. key 의 길이 상한(128자) 안에 들게 앞부분을 자른다. 영역을 넘는 합치기가 겹친 key 를 넘겨받지 못할 때 쓴다. */
+    static String withTail(String key) {
+        int max = 128 - TAIL_LENGTH - 1;
+        return (key.length() > max ? key.substring(0, max) : key) + "-" + tail();
+    }
+
+
     private static String tail() {
         StringBuilder text = new StringBuilder(TAIL_LENGTH);
         for (int i = 0; i < TAIL_LENGTH; i++) {

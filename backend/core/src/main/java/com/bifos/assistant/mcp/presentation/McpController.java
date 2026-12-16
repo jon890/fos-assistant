@@ -312,7 +312,7 @@ public class McpController {
         if (check.isPresent() && Set.of(CheckTrigger.MEMORY_ORGANIZE, CheckTrigger.PROFILE_SEED).contains(check.get().trigger())) {
             // 하루 정리 트리는 기억 도구만 받고, 프로필 처음 나누기 트리는 도구를 하나도 받지 않는다. 살펴보기 도구 목록보다 먼저 본다
             return check.get().trigger() == CheckTrigger.MEMORY_ORGANIZE && MEMORY_JOB_TOOLS.contains(toolName)
-                ? handler.handle(caller.organizing(check.get().targetCollection()), id, McpCallContext.strip(arguments))
+                ? handler.handle(caller.organizing(check.get().organizeCollections()), id, McpCallContext.strip(arguments))
                 : response(id, tools.notAllowedInOrganize());
         }
         if (check.isPresent() && check.get().trigger() == CheckTrigger.TASK_SUGGEST && !SUGGEST_TREE_TOOLS.contains(toolName)) {

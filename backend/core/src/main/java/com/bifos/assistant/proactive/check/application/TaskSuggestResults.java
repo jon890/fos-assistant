@@ -23,7 +23,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -34,7 +36,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 비서 제안 실행(계기 {@code TASK_SUGGEST})의 결과를 받아 그 살펴보기 줄의 봉인 칸에 두고, 그 칸을 다시 읽는다(docs/features/agent/task-catalog/design.md 의
- * 「제안 결과 받기(PR3)」). 입력 글도 여기서 만든다.
+ * 「제안 결과 받기(PR3)」, 「근거를 보이는 제안(PR5, PR6)」 의 저장). 입력 글도 여기서 만든다.
+ *
+ * <p>칸은 버전 2({@code {"version":2,"cards":[...],"skipped":[...]}})로 적고 버전 1 과 2 를 모두 읽는다. 읽은 곳 기록은 대조하지 않는다. 로그 줄에는 카드
+ * 순번과 번호 꼴({@code execution:<숫자>}, {@code memory:<숫자>})의 기록만 찍고 그 밖의 원소는 개수만 찍는다. 카드 글과 {@code readFrom} 은 로그에 넣지 않는다.
  *
  * <p>받은 순서대로 검사와 그때의 숨김, 시작 제어를 통과한 카드 가운데 앞 {@link #KEPT_MAX} 장만 남긴다. 결과를 적는 끝 처리보다 먼저 적어 {@code FINDINGS}
  * 인데 카드가 없는 순간이 없게 한다. 칸은 비어 있을 때만 한 번 적는다(rule-68). 봉인의 AAD 는
@@ -47,12 +52,14 @@ public class TaskSuggestResults {
 
     /** 하루에 보이는 제안의 최대 수다(스펙 DECISION9). */
     public static final int KEPT_MAX = 5;
-    static final int VERSION = 1;
+    static final int VERSION = 2;
     static final String OPENING = "맡길 일 제안 고르기를 시작한다. Control Plane 지시대로 새로 맡길 만한 일을 고른다.";
     /** 입력에 넣는 구역마다의 최대 줄 수다. */
     static final int SECTION_MAX = 30;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 로그에 찍을 수 있는 읽은 기록의 꼴이다. 번호라 사용자 글이 아니다. */
+    private static final Pattern LOGGED_ID = Pattern.compile("(?:execution|memory):\\d{1,19}");
 
     private final ProactiveCheckRepository checks;
     private final TextCipher cipher;
@@ -81,15 +88,16 @@ public class TaskSuggestResults {
             if (closed.contains(id)) {
                 skipped++;
             } else if (kept.size() < KEPT_MAX) {
-                kept.add(new SuggestedCard(id, card.title(), card.description(), card.goal(), card.steps(), card.category(), card.basis()));
+                kept.add(new SuggestedCard(id, card.title(), card.description(), card.evidence(), card.why(), card.offer(), card.goal(),
+                    card.steps(), card.category(), card.basis(), card.readIds(), card.readFrom()));
             }
         }
-        log.info("비서 제안을 받았다 checkId={} received={} kept={} closed={} dropped={}", check.id(), read.cards().size(), kept.size(), skipped,
-            SuggestionBlock.describe(read.dropped()));
+        log.info("비서 제안을 받았다 checkId={} received={} kept={} closed={} dropped={} reads={} skipped={}", check.id(), read.cards().size(),
+            kept.size(), skipped, SuggestionBlock.describe(read.dropped()), reads(kept), ids(read.skipped()));
         if (kept.isEmpty()) {
             return new SuggestReceipt(CheckOutcome.NOTHING_NEW, null);
         }
-        String plain = write(kept);
+        String plain = write(kept, read.skipped());
         Optional<SealedText> sealed = cipher.seal(check.userId(), aad(check), plain);
         transactions.executeWithoutResult(status -> checks.recordResult(
             check.id(), sealed.map(SealedText::content).orElse(plain), sealed.map(SealedText::keyId).orElse(null)));
@@ -110,12 +118,18 @@ public class TaskSuggestResults {
             return List.of();
         }
         try {
+            JsonNode root = JSON.readTree(plain);
+            int version = root.path("version").asInt(0);
+            if (version != 1 && version != 2) {
+                log.warn("비서 제안 카드의 버전을 모른다 checkId={} version={}", check.id(), version);
+                return List.of();
+            }
             List<SuggestedCard> cards = new ArrayList<>();
-            for (JsonNode card : JSON.readTree(plain).path("cards")) {
-                List<String> steps = new ArrayList<>();
-                card.path("steps").forEach(step -> steps.add(step.asString()));
+            for (JsonNode card : root.path("cards")) {
                 cards.add(new SuggestedCard(card.path("id").asString(), card.path("title").asString(), card.path("description").asString(),
-                    card.path("goal").asString(), steps, card.path("category").asString(), card.path("basis").asString()));
+                    optional(card, "evidence"), optional(card, "why"), optional(card, "offer"), card.path("goal").asString(),
+                    strings(card.path("steps")), card.path("category").asString(), card.path("basis").asString(), strings(card.path("readIds")),
+                    optional(card, "readFrom")));
             }
             return cards;
         } catch (JacksonException ex) {
@@ -174,22 +188,65 @@ public class TaskSuggestResults {
     }
 
 
-    private static String write(List<SuggestedCard> cards) {
+    private static String write(List<SuggestedCard> cards, List<String> skipped) {
         List<Map<String, Object>> rows = cards.stream().map(card -> {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", card.id());
             row.put("title", card.title());
             row.put("description", card.description());
+            row.put("evidence", card.evidence());
+            row.put("why", card.why());
+            row.put("offer", card.offer());
             row.put("goal", card.goal());
             row.put("steps", card.steps());
             row.put("category", card.category());
             row.put("basis", card.basis());
+            row.put("readIds", card.readIds());
+            row.put("readFrom", card.readFrom());
             return row;
         }).toList();
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("version", VERSION);
         root.put("cards", rows);
+        root.put("skipped", skipped);
         return JSON.writeValueAsString(root);
+    }
+
+
+    /** 카드마다 저장한 순번과 읽은 기록이다. 예: {@code 0:[execution:41,memory:7];1:[memory:9]}. 번호 꼴이 아닌 원소는 {@code +N} 으로 센다. */
+    static String reads(List<SuggestedCard> kept) {
+        return IntStream.range(0, kept.size()).mapToObj(index -> index + ":" + ids(kept.get(index).readIds())).collect(Collectors.joining(";"));
+    }
+
+
+    /** 번호 꼴의 원소만 찍고 나머지는 개수만 찍는다. 예: {@code [execution:41,+1]}. 모델 판단을 대조하는 것이 아니라 로그 출력의 필터다. */
+    static String ids(List<String> values) {
+        List<String> shown = new ArrayList<>();
+        int hidden = 0;
+        for (String value : values) {
+            if (LOGGED_ID.matcher(value).matches()) {
+                shown.add(value);
+            } else {
+                hidden++;
+            }
+        }
+        if (hidden > 0) {
+            shown.add("+" + hidden);
+        }
+        return "[" + String.join(",", shown) + "]";
+    }
+
+
+    private static String optional(JsonNode card, String field) {
+        JsonNode value = card.get(field);
+        return value == null || !value.isString() ? null : value.asString();
+    }
+
+
+    private static List<String> strings(JsonNode array) {
+        List<String> values = new ArrayList<>();
+        array.forEach(item -> values.add(item.asString()));
+        return values;
     }
 
 

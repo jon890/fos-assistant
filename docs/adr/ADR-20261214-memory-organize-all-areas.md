@@ -4,8 +4,8 @@
 - Date: 2026-12-14
 - **decision-type**: `architecture`
 - **areas**: `memory`, `security`
-- **현재 규칙의 원본**: [영역 아래 이슈 문서 설계](../features/memory/memory-topic-thread/design.md) 의 "하루 정리". 구현한 뒤에는 [기억](../features/memory/memory/flow.md) 의 "하루 정리"
-- [ADR-20261204 / memory-job-runs](ADR-20261204-memory-job-runs.md) 의 "collection 마다 따로 열고 한 실행은 그 collection 만 읽고 쓴다" 를 대체한다. 그 ADR 의 나머지(기본 비서 profile, 기억 도구만, 버리는 session, 출처 있는 쓰기, 코드가 하는 비밀값 치우기)는 그대로다. 아직 구현하지 않았다.
+- **현재 규칙의 원본**: [영역 아래 이슈 문서 설계](../features/memory/memory-topic-thread/design.md) 의 "하루 정리", [기억](../features/memory/memory/flow.md) 의 "하루 정리"
+- [ADR-20261204 / memory-job-runs](ADR-20261204-memory-job-runs.md) 의 "collection 마다 따로 열고 한 실행은 그 collection 만 읽고 쓴다" 를 대체한다. 그 ADR 의 나머지(기본 비서 profile, 기억 도구만, 버리는 session, 출처 있는 쓰기, 코드가 하는 비밀값 치우기)는 그대로다.
 
 ### 결정
 
@@ -13,7 +13,7 @@
 
 - 한 실행 안에서 같은 이슈의 문서를 어느 영역으로든 옮겨 합칠 수 있다
 - 비밀값 치우기와 거절 줄, 옛 대체 줄 지우기 같은 코드 단계는 영역마다 그대로 돈다
-- 하루 상한과 실패 셈은 사용자와 실행 종류(전체, 신원)마다다
+- 하루 상한은 사용자마다이고, 실패 셈은 사용자와 실행 종류(전체, 신원)마다다
 
 ### 맥락
 

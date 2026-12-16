@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.orchestration.application.DelegationOutput;
 import java.util.stream.Collectors;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
@@ -23,12 +24,19 @@ import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
+import com.bifos.assistant.mcp.browser.application.dto.PaymentHandoffAccess;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
+import com.bifos.assistant.browser.domain.OwnedSite;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -44,8 +52,38 @@ public class BrowserPurchaseGrant {
     private final BrowserTabControl tabs;
     private final BrowserPageActs acts;
     private final McpBrowserTabDefinitions resources;
+    private final DelegationOutput outputs;
+    private final PurchaseSubmissions submissions;
     private final Map<Long, Observation> reads = new LinkedHashMap<>();
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
+
+
+    public boolean usesChoice(McpCaller caller) {
+        return preparation.usesChoice(caller.originExecution());
+    }
+
+
+    /** 탭은 서비스가 고른다. 맡김을 확인한 뒤 같은 브라우저와 문서에서 구매용 요소를 다시 읽는다. */
+    private Optional<Bound> bound(McpCaller caller, ScreenRead screen, boolean initial) {
+        if (!usesChoice(caller) || screen == null || screen.read().status() != PageReadStatus.OK || !attended(caller)) {
+            return Optional.empty();
+        }
+        return tabs.screenSince(caller.user().id()).flatMap(since -> preparation.bind(caller.originExecution(), screen.tabId(), since, screen.read().document(), initial));
+    }
+
+
+    public ScreenRead assignedRead(McpCaller caller, ScreenRead screen, List<OwnedSite> sites) {
+        var bound = bound(caller, screen, true);
+        if (bound.isEmpty()) {
+            return screen;
+        }
+        var grant = bound.get();
+        var next = tabs.readAssigned(caller.user().id(), caller.browserTabScope(), sites, grant.tab(), grant.since());
+        if (!grant.tab().equals(next.tabId()) || !grant.document().equals(next.read().document())) {
+            return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
+        }
+        return next;
+    }
 
 
     private record Assignment(String tab, String grantTab, boolean plugin, String productDocument, String productUrl) {
@@ -56,8 +94,13 @@ public class BrowserPurchaseGrant {
 
 
     /** 마지막으로 모델에 보여 준 화면만 기억하고 본문과 입력값은 남기지 않는다. */
-    public synchronized void remember(McpCaller caller, ScreenRead screen) {
-        reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), screen.read().document(),
+    public void remember(McpCaller caller, ScreenRead screen) {
+        remember(caller, screen, bound(caller, screen, false).orElse(null));
+    }
+
+
+    private synchronized void remember(McpCaller caller, ScreenRead screen, Bound bound) {
+        reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), screen.read().document(), bound,
             screen.read().elements().stream().collect(Collectors.toMap(
                 row -> row.get("ref").toString(), row -> Sha256.hex(JSON.writeValueAsString(row))))));
         if (reads.size() > 1024) {
@@ -73,10 +116,17 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 허락을 받은 뒤 탭이나 문서가 바뀐 경우와 처음부터 구매를 맡기지 않은 경우를 구별한다. */
+    private record AssignmentCheck(Assignment bound, boolean missing) {
+        static final AssignmentCheck CHANGED = new AssignmentCheck(null, false);
+        static final AssignmentCheck MISSING = new AssignmentCheck(null, true);
+    }
+
+
     /** 처음 맡기는 탭은 실행의 하위 작업 또는 전용 구매 허락으로 정한다. 이후에는 직접 열린 자식 탭만 이어받는다. */
-    private Optional<Assignment> assignment(McpCaller caller, ScreenRead screen) {
-        if (!attended(caller)) {
-            return Optional.empty();
+    private AssignmentCheck assignment(McpCaller caller, ScreenRead screen) {
+        if (usesChoice(caller) || !attended(caller)) {
+            return AssignmentCheck.CHANGED;
         }
         String tab = screen.tabId();
         Long user = caller.user().id();
@@ -85,7 +135,7 @@ public class BrowserPurchaseGrant {
             current = assigned.get(caller.executionId());
         }
         if (current != null && !current.tab().equals(tab)) {
-            return Optional.empty();
+            return AssignmentCheck.CHANGED;
         }
         String source = current == null ? tab : current.grantTab();
         boolean prepared = current != null && current.productDocument() != null;
@@ -96,37 +146,79 @@ public class BrowserPurchaseGrant {
             if (prepared || draft.isPresent()) {
                 String document = prepared ? current.productDocument() : screen.read().document();
                 return draft.filter(Grant::writable).filter(grant -> Objects.equals(grant.document(), document))
-                    .map(grant -> new Assignment(tab, source, false, document, url));
+                    .map(grant -> new AssignmentCheck(new Assignment(tab, source, false, document, url), false))
+                    .orElse(AssignmentCheck.CHANGED);
             }
         }
         if (current == null || current.plugin()) {
             var grant = grants.find(user, caller.browserTabScope(), source);
             if (grant.isPresent()) {
                 if (current == null && !bare(grant.get().productUrl()).equals(bare(screen.documentUrl()))) {
-                    return Optional.empty();
+                    return AssignmentCheck.CHANGED;
                 }
-                return Optional.of(new Assignment(tab, source, true, null, null));
+                return new AssignmentCheck(new Assignment(tab, source, true, null, null), false);
             }
         }
-        return caller.originExecution().subtaskId() != null && (current == null || !current.plugin()) && preparation.startedPlan(caller.executionId())
-            ? Optional.of(new Assignment(tab, source, false, null, null)) : Optional.empty();
+        if (caller.originExecution().subtaskId() != null && (current == null || !current.plugin()) && preparation.startedPlan(caller.executionId())) {
+            return new AssignmentCheck(new Assignment(tab, source, false, null, null), false);
+        }
+        return current == null ? AssignmentCheck.MISSING : AssignmentCheck.CHANGED;
     }
 
 
     public boolean available(McpCaller caller, ScreenRead screen) {
-        return assignment(caller, screen).isPresent();
+        return usesChoice(caller) ? bound(caller, screen, false).isPresent() : assignment(caller, screen).bound() != null;
+    }
+
+
+    /** 결제 화면은 맡긴 탭이 직접 연 자식 탭에서도 넘긴다. 권한 없는 다른 탭은 화면 변경과 구분한다. */
+    public PaymentHandoffAccess paymentHandoffAccess(McpCaller caller, ScreenRead screen) {
+        AssignmentCheck check = assignment(caller, screen);
+        if (check.bound() != null) {
+            return PaymentHandoffAccess.ALLOWED;
+        }
+        if (check.missing() && !grantedElsewhere(caller, screen.tabId())) {
+            return PaymentHandoffAccess.PURCHASE_NOT_GRANTED;
+        }
+        Assignment current;
+        synchronized (this) {
+            current = assigned.get(caller.executionId());
+        }
+        return current != null && tabs.directlyOpenedBy(caller.user().id(), screen.tabId(), current.tab())
+            ? PaymentHandoffAccess.ALLOWED : PaymentHandoffAccess.SCREEN_CHANGED;
+    }
+
+
+    /** 다른 탭에 남은 허락은 새 계획을 만들 이유가 아니다. 조작할 때만 확인하고 그 허락을 현재 탭에 쓰지 않는다. */
+    private boolean grantedElsewhere(McpCaller caller, String tabId) {
+        Long user = caller.user().id();
+        var scope = caller.browserTabScope();
+        var open = tabs.list(user, scope);
+        return !open.running() || open.tabs().stream().filter(tab -> !tab.id().equals(tabId))
+            .anyMatch(tab -> grants.find(user, scope, tab.id()).isPresent()
+                || preparation.active(user) && preparation.find(user, scope.conversationId(), caller.originExecution().treeRootId(), tab.id(), tab.url())
+                    .filter(Grant::writable).isPresent());
     }
 
 
     public PurchaseActOutcome delegated(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log) {
         ScreenRead screen = view.seen();
         PageRead read = screen.read();
+        if (usesChoice(caller)) {
+            return assignedAction(caller, view, steps, log);
+        }
         var allowed = assignment(caller, screen);
-        if (allowed.isEmpty() || read.paymentScreen() || read.authenticationRequired() || steps.isEmpty()
+        if (allowed.missing() && !grantedElsewhere(caller, screen.tabId())) {
+            if (caller.originExecution().subtaskId() != null) {
+                outputs.purchaseNotGranted(caller.executionId());
+            }
+            return new PurchaseActOutcome(true, Map.of("status", "purchase_not_granted", "message", resources.text(BrowserToolText.PURCHASE_NOT_GRANTED_MESSAGE)));
+        }
+        if (allowed.bound() == null || read.paymentScreen() || read.authenticationRequired() || steps.isEmpty()
             || steps.stream().anyMatch(step -> read.element(step.ref()).filter(PageRead::delegatable).isEmpty())) {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
         }
-        Assignment bound = allowed.get();
+        Assignment bound = allowed.bound();
         // 두 호출이 처음 읽은 탭이 달라도 하나만 맡긴다. 전송이 불확실할 때도 다른 탭으로 옮기지 않는다.
         synchronized (this) {
             Assignment previous = assigned.putIfAbsent(caller.executionId(), bound);
@@ -147,6 +239,73 @@ public class BrowserPurchaseGrant {
     }
 
 
+    private PurchaseActOutcome assignedAction(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log) {
+        var screen = view.seen();
+        var read = screen.read();
+        var grant = bound(caller, screen, false).orElse(null);
+        var refs = steps.stream().map(PageStep::ref).toList();
+        if (grant == null || !observed(caller, grant) || stale(caller, screen, refs) || read.authenticationRequired()
+            || steps.isEmpty() || refs.stream().anyMatch(ref -> read.element(ref).filter(PageRead::delegatable).isEmpty())) {
+            return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
+        }
+        preparation.moving(caller.originExecution(), grant);
+        var result = acts.assigned(caller.user().id(), view, read.screen(refs), steps, log, grant.since());
+        String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
+        preparation.moved(caller.originExecution(), grant, next);
+        var outcome = outcome(result).orElseThrow();
+        return new PurchaseActOutcome(outcome.refused(), outcome.body(), result.done() > 0 ? next : null);
+    }
+
+
+    /** 한 번의 전송과 바로 뒤의 화면만 해당 시도에 연결한다. 응답을 잃으면 인증을 추측하지 않고 내역을 조회한다. */
+    public PurchaseActOutcome submit(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log,
+        Order order, Function<String, ScreenRead> after) {
+        var screen = view.seen();
+        var grant = bound(caller, screen, false).orElse(null);
+        var refs = steps.stream().map(PageStep::ref).toList();
+        if (grant == null || !observed(caller, grant) || !grant.offerId().equals(order.offerId()) || grant.revision() != order.revision()
+            || stale(caller, screen, refs) || screen.read().authenticationRequired() || steps.size() != 1 || steps.getFirst().action() != PageStep.Action.CLICK
+            || screen.read().element(refs.getFirst()).filter(PageRead::delegatable).isEmpty()) {
+            return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
+        }
+        var claim = submissions.claim(caller.originExecution(), grant, order);
+        if (claim.isEmpty()) {
+            return new PurchaseActOutcome(true, Map.of("status", "price_confirmation_required", "message", "금액이 올라 사람의 확인을 기다린다. 다시 제출하지 않는다."));
+        }
+        String verify = null;
+        boolean notSent = false;
+        try {
+            var result = acts.assigned(caller.user().id(), view, screen.read().screen(refs), steps, log, grant.since());
+            if (result.status() == PageActStatus.SCREEN_CHANGED && result.done() == 0) {
+                notSent = true;
+                return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed", "message", "누르기 전에 화면이 바뀌었다. 주문서를 다시 읽고 준비한다."));
+            }
+            if (result.done() == 1) {
+                String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
+                var read = after.apply(next);
+                if (read != null && next.equals(read.tabId()) && read.read().authenticationRequired()
+                    && tabs.screenSince(caller.user().id()).filter(grant.since()::equals).isPresent()) {
+                    verify = next;
+                }
+            }
+        } finally {
+            if (notSent) {
+                submissions.notSent(caller.originExecution(), claim.get());
+            } else {
+                submissions.sent(caller.originExecution(), claim.get(), verify);
+            }
+        }
+        return new PurchaseActOutcome(false, Map.of("status", verify == null ? "checking_orders" : "verification_required",
+            "message", verify == null ? "주문 내역 확인 전에는 완료로 알리거나 다시 누르지 않는다." : "사람이 결제 인증을 마칠 때까지 기다린다."));
+    }
+
+
+    private synchronized boolean observed(McpCaller caller, Bound grant) {
+        var seen = reads.get(caller.executionId());
+        return seen != null && grant.equals(seen.bound());
+    }
+
+
     public synchronized boolean stale(McpCaller caller, ScreenRead screen, List<String> refs) {
         Observation seen = reads.get(caller.executionId());
         return seen == null || !seen.user().equals(caller.user().id()) || !seen.tab().equals(screen.tabId())
@@ -156,7 +315,7 @@ public class BrowserPurchaseGrant {
     }
 
 
-    private record Observation(Long user, String tab, String document, Map<String, String> elements) {
+    private record Observation(Long user, String tab, String document, Bound bound, Map<String, String> elements) {
     }
 
 
@@ -239,9 +398,15 @@ public class BrowserPurchaseGrant {
     /** 읽기용 클릭이 전용 탭의 조작 제한을 우회하지 않게 한다. */
     public boolean restrictFreeClick(McpCaller caller, String tabId, String url) {
         Long userId = caller.user().id();
-        return grants.find(userId, caller.browserTabScope(), tabId).isPresent()
+        return boundTab(caller) || grants.find(userId, caller.browserTabScope(), tabId).isPresent()
             || preparation.active(userId) && preparation.find(userId, caller.originExecution().conversationId(),
                 caller.originExecution().treeRootId(), tabId, url).isPresent();
+    }
+
+
+    private synchronized boolean boundTab(McpCaller caller) {
+        var seen = reads.get(caller.executionId());
+        return seen != null && seen.bound() != null;
     }
 
 

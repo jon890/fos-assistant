@@ -98,7 +98,7 @@ public final class MemoryViews {
             memory.documentKey(),
             memory.readable() ? memory.summary() : "",
             memory.collection(),
-            merge == null ? null : new MergeView(merge.captureId(), merge.count(), merge.until()),
+            merge == null ? null : new MergeView(merge.captureId(), merge.count(), merge.until(), merge.replacedKeys()),
             hold == null ? null : new ProfileMovingView(List.copyOf(hold.heldFields()), MemoryExecutionReads.dropped(memory, hold)));
     }
 
