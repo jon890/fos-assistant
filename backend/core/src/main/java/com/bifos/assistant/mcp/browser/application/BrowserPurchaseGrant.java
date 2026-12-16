@@ -335,12 +335,15 @@ public class BrowserPurchaseGrant {
                 changed = "element";
             } else {
                 long namesBefore = seen.elements().values().stream().filter(each -> target.name().equals(each.name())).count();
-                long matchesBefore = seen.elements().values().stream().filter(target::sameClick).count();
                 var namesNow = read.elements().stream().filter(row -> target.name().equals(ObservedElement.nameOf(row))).toList();
                 var matchesNow = namesNow.stream().filter(row -> target.clickKey().equals(ObservedElement.clickKeyOf(row))).toList();
+                if (exact && namesNow.size() <= namesBefore && matchesNow.stream().anyMatch(row -> ref.equals(row.get("ref")))) {
+                    return Optional.of(new ObservedClick(ref, false));
+                }
+                long matchesBefore = seen.elements().values().stream().filter(target::sameClick).count();
                 if (matchesBefore == 1 && matchesNow.size() == 1 && namesNow.size() <= namesBefore) {
                     String current = matchesNow.getFirst().get("ref").toString();
-                    return Optional.of(new ObservedClick(current, !exact || !ref.equals(current)));
+                    return Optional.of(new ObservedClick(current, true));
                 }
                 changed = namesNow.isEmpty() ? "kind,label" : namesNow.size() > namesBefore ? "name_count" : "click_key";
             }

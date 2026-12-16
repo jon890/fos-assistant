@@ -252,6 +252,19 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
+    @DisplayName("이름과 주변 글이 같은 단추가 여럿이어도 화면이 그대로면 원래 번호로 누른다")
+    void preservesExactClickWithRepeatedButtons() {
+        var caller = new McpCaller(new CurrentUser(7L, "test@example.com", "테스트", 1L, UserRole.MEMBER),
+            mock(AgentExecution.class), new McpCallContext("root", "root", "call"));
+        var screen = clickScreen(button("e1", "상품 선택"), button("e2", "상품 선택"));
+        judge.remember(caller, screen);
+
+        assertThat(judge.clickRef(caller, screen, "e2")).contains(new ObservedClick("e2", false));
+        assertThat(screen.read().clickTarget(screen.read().target("e2").orElseThrow()).clickMatch()).isNull();
+    }
+
+
+    @Test
     @DisplayName("앞 요소가 바뀌어 번호가 밀려도 역할과 주변 글이 같은 단추를 찾는다")
     void findsRenumberedClick() {
         var caller = new McpCaller(new CurrentUser(7L, "test@example.com", "테스트", 1L, UserRole.MEMBER),

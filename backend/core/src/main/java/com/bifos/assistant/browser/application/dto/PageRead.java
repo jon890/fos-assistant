@@ -177,9 +177,12 @@ public record PageRead(
         if (!(selected.get(CLICK_KEY) instanceof String key)) {
             return target;
         }
-        int names = (int)elements.stream().filter(each -> sameName(each, selected)).count();
+        var names = elements.stream().filter(each -> sameName(each, selected)).toList();
+        if (names.stream().filter(each -> key.equals(each.get(CLICK_KEY))).count() != 1) {
+            return target;
+        }
         return new BrowserScreenLink.ActTarget(target.ref(), target.kind(), target.label(), target.human(), target.state(),
-            target.rows(), new BrowserScreenLink.ClickMatch(key, names));
+            target.rows(), new BrowserScreenLink.ClickMatch(key, names.size()));
     }
 
 

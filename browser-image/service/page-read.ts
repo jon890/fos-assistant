@@ -664,15 +664,14 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   }
   if (command && command.op !== "read") {
     let index = elements.findIndex((row) => row.ref === command.ref);
-    if (command.clickKey !== undefined) {
+    const matchesClick = (row) =>
+      row?.kind === command.kind &&
+      row?.label === command.label &&
+      row?.click_key === command.clickKey;
+    if (command.clickKey !== undefined && !matchesClick(elements[index])) {
       const matches = elements
         .map((row, i) => ({ row, i }))
-        .filter(
-          ({ row }) =>
-            row.kind === command.kind &&
-            row.label === command.label &&
-            row.click_key === command.clickKey,
-        );
+        .filter(({ row }) => matchesClick(row));
       index = matches.length === 1 ? matches[0].i : -1;
     }
     const row = elements[index];

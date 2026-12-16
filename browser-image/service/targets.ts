@@ -187,6 +187,8 @@ export function locateClick(
   const names = now.filter((row) => sameName(row, target));
   if (names.length === 0) return "kind,label";
   if (names.length > match.names) return "name_count";
+  const exact = unchanged(now, target);
+  if (exact?.clickKey === match.key) return exact;
   const found = names.filter((row) => row.clickKey === match.key);
   if (found.length !== 1) return "click_key";
   return found[0].human || found[0].state !== ""

@@ -269,6 +269,29 @@ const sizeClick = {
   effect: "write",
 };
 
+test("화면이 그대로면 이름과 주변 글이 같은 단추가 여럿이어도 지정한 번호를 누른다", async () => {
+  const screen = fakeScreen([
+    { ...sizeButton, ref: "e1" },
+    { ...sizeButton, ref: "e2" },
+  ]);
+  const steps = [
+    {
+      ...sizeClick,
+      target: {
+        ...sizeClick.target,
+        ref: "e2",
+        rows: [
+          ["e1", "button", sizeButton.label, false],
+          ["e2", "button", sizeButton.label, false],
+        ],
+        clickMatch: { key: sizeButton.click_key, names: 2 },
+      },
+    },
+  ];
+  assert.equal((await run(screen.driver, request(steps))).done, 1);
+  assert.deepEqual(screen.calls, ["click e2"]);
+});
+
 test("화면 요소가 늘어 번호가 밀려도 이름과 주변 글이 같은 단추를 누른다", async () => {
   const screen = fakeScreen([
     { kind: "link", ref: "e1", label: "새 소식" },
