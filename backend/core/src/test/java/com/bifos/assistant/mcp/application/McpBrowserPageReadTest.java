@@ -139,7 +139,9 @@ class McpBrowserPageReadTest {
     void checksEarlierCardBeforeLoginHold() {
         String url = "https://shop.example.com/";
         when(tabs.loginInProgress(7L)).thenReturn(true);
-        assertThat(text(tools.open(caller, url))).contains("login_in_progress");
+        assertThat(text(tools.open(caller, url))).as("기다려도 풀리지 않으면 다시 부르라는 다음 방법이다")
+            .contains("login_in_progress", "retry_after_seconds", "다음 방법: 같은 도구를 한 번 더 부른다").doesNotContain("사용자에게 바로 알린다");
+        verify(tabs).awaitLoginReleased(7L);
         var order = inOrder(earlierLogins, tabs);
         order.verify(earlierLogins).siteUsed(execution, url);
         order.verify(tabs).loginInProgress(7L);

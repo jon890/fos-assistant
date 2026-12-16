@@ -358,17 +358,24 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("로그인 중에는 화면 도구가 모두 login_in_progress 를 돌려주고 화면에 접근하지 않는다")
-    void declinesScreenToolsDuringLogin() throws Exception {
+    @DisplayName("로그인 카드가 끝나며 잠금을 곧 놓으면 화면 도구는 login_in_progress 로 거절하지 않고 풀리기를 기다렸다가 이어 간다(2026-12-16 실측의 경합)")
+    void waitsForLoginHoldThenContinues() throws Exception {
         turnOn(dad);
-        try (var ignored = loginHold.hold(dad.id(), tabControl.running(dad.id()).orElseThrow().browser().id())) {
-            service.calls.clear();
-            assertThat(text(call("browser_page_open", url("https://shop.example.com/")))).contains("login_in_progress");
-            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("login_in_progress");
-            assertThat(text(call("browser_page_screenshot", json.createObjectNode()))).contains("login_in_progress");
-            assertThat(text(call("browser_page_click", click("e1")))).contains("login_in_progress");
-            assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("login_in_progress");
-            assertThat(service.calls).isEmpty();
+        var held = loginHold.hold(dad.id(), tabControl.running(dad.id()).orElseThrow().browser().id());
+        Thread release = Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(300);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            held.close();
+        });
+        try {
+            assertThat(text(call("browser_page_read", json.createObjectNode()))).doesNotContain("login_in_progress");
+            assertThat(loginHold.held(dad.id())).isFalse();
+        } finally {
+            release.join();
+            held.close();
         }
     }
 
@@ -990,7 +997,7 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("비서가 사람 확인 화면을 browser_handoff 로 넘기면 지금 탭의 자동 접속 확인 넘기기 카드가 비서 글과 함께 열리고, 다시 불러도 카드는 하나다")
+    @DisplayName("비서가 사람 확인 화면을 browser_handoff 로 넘기면 지금 탭의 사람 확인 넘기기 카드가 비서 글과 함께 열리고, 다시 불러도 카드는 하나다")
     void screenHandoffOpensBotCheckCard() throws Exception {
         cdp.pageRead = page("https://mail.example.com/challenge", """
             {"ref":"e1","kind":"button","label":"Verify you are human","free_click":true,"effect":"locked"}""");

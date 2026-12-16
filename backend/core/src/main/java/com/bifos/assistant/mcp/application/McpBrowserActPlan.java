@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.application.dto.PageRead;
@@ -419,10 +420,21 @@ public class McpBrowserActPlan {
     }
 
 
+    /**
+     * 로그인 카드의 로그인이 상한({@link BrowserLoginHold#SETTLE})까지 끝나지 않았다. 실패가 아니라
+     * 기다리면 풀리는 상태라 다시 부르게 하고, 또 같으면 지금 상태를 그대로 알리게 한다(사용자 결정 2026-12-16).
+     */
     Map<String, Object> loginInProgress() {
-        return McpToolService.jsonFailure(Map.of("status", "login_in_progress", "message", resources.text(BrowserToolText.LOGIN_IN_PROGRESS_MESSAGE)),
-            ToolFailureText.askUser("login_in_progress"));
+        return McpToolService.jsonFailure(Map.of("status", "login_in_progress", "retry_after_seconds",
+            BrowserLoginHold.SETTLE.toSeconds(), "message",
+            resources.text(BrowserToolText.LOGIN_IN_PROGRESS_MESSAGE)),
+            ToolFailureText.alternative("login_in_progress", LOGIN_RETRY));
     }
+
+
+    /** 로그인 진행 중 거절의 다음 방법이다. */
+    static final String LOGIN_RETRY = "같은 도구를 한 번 더 부른다. 서버가 로그인이 끝나기를 기다렸다가 한다. 또 같으면 사용자에게 "
+        + "\"로그인 카드의 로그인이 끝나기를 기다리고 있어요\" 처럼 지금 상태를 알리고 그 카드를 마쳐 달라고 한다. 실패했다거나 잘 모르겠다고 말하지 않는다";
 
 
     Map<String, Object> readOnly() {

@@ -125,7 +125,15 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     private Map<String, Object> onScreen(McpCaller caller, String failed, Supplier<Map<String, Object>> action) {
         try {
-            return tabs.withScreenAccess(caller.user().id(), () -> ready(caller).orElseGet(action));
+            try {
+                return tabs.withScreenAccess(caller.user().id(), () -> ready(caller).orElseGet(action));
+            } catch (ApiException ex) {
+                // 로그인 카드가 끝나며 잠금을 놓는 사이에 겹쳤다. 화면 작업 잠금 밖에서 풀리기를 기다려 한 번 더 한다
+                if (ex.code() != ErrorCode.BROWSER_LOGIN_BUSY || !tabs.awaitLoginReleased(caller.user().id())) {
+                    throw ex;
+                }
+                return tabs.withScreenAccess(caller.user().id(), () -> ready(caller).orElseGet(action));
+            }
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 return actPlan.loginInProgress();
@@ -642,7 +650,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (address != null) {
                 earlierLogins.siteUsed(caller.originExecution(), address);
             }
-            if (tabs.loginInProgress(caller.user().id())) {
+            if (tabs.loginInProgress(caller.user().id()) && !tabs.awaitLoginReleased(caller.user().id())) {
                 return Optional.of(actPlan.loginInProgress());
             }
             return access.turn(caller); // 쓸 수 있으면 사용자마다 한 건씩 쓰는 차례를 청한다(multi-task-card 「브라우저 차례(PR3)」)

@@ -96,6 +96,12 @@ public class BrowserTabControl {
     }
 
 
+    /** 로그인 잠금이 풀리기를 {@link BrowserLoginHold#SETTLE} 까지 기다린다. 풀렸으면 참이다. 화면 작업 안에서 부르지 않는다. */
+    public boolean awaitLoginReleased(Long userId) {
+        return loginHold.awaitReleased(userId, BrowserLoginHold.SETTLE);
+    }
+
+
     /** 로그인 진행이 이 사용자의 브라우저를 보호하는지 본다. */
     public boolean loginInProgress(Long userId) {
         return loginHold.held(userId);

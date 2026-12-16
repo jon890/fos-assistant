@@ -44,10 +44,10 @@ public class HandoffLoginContinuation implements HeldContinuations {
 
     private static final String RESUME_FAILED = "로그인 뒤 작업을 이어 가지 못했어요. 다시 맡겨 주세요.";
     /** 웹 {@code handoff.ts} 의 {@code LOGIN} 「다 했어요」 글의 가운데 문장과 같다. */
-    private static final String LOGIN_DONE = "「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
+    private static final String LOGIN_DONE = "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
     /** 웹 {@code handoff.ts} 의 {@code CONNECTION} 「다 했어요」 글의 가운데 문장과 같다. */
     /** 간편인증을 마친 화면은 새로 연 인증 탭에 남는다. 비서가 지금 화면을 다시 읽고 이어 가게 한다. */
-    private static final String SIMPLE_AUTH_DONE = "「내 브라우저」에서 간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.";
+    private static final String SIMPLE_AUTH_DONE = "간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.";
     private static final String CONNECTION_DONE = "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
     /** 웹 {@code handoffDoneText} 의 끝 말과 같다. */
     private static final String OTHERS_KEPT = "다른 일은 그대로 두세요.";
@@ -265,6 +265,8 @@ public class HandoffLoginContinuation implements HeldContinuations {
         Long[] execution = new Long[1];
         ChatEvent[] completion = new ChatEvent[1];
         try (admission) {
+            // 카드 로그인이 잠금을 놓은 뒤에 비서를 깨운다. 먼저 깨우면 첫 화면 도구가 로그인 진행 중으로 거절된다
+            loginTurns.awaitLoginSettled(userId);
             plan = loginTurns.planForCard(userId, conversationId, continuation.originExecutionId()).orElse(null);
             LoginStart resumedPlan = plan;
             String text = resumedPlan == null ? continuation.text() : continuation.text() + " 계획 카드(work_id=" + resumedPlan.workId()
