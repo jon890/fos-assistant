@@ -76,8 +76,17 @@ final class LoginFormScript {
      * @throws IllegalStateException 식이 예외로 끝났거나, 최상위 문서가 아니거나, 답의 모양이 다르다. 메시지에 페이지 글을 넣지 않는다
      */
     static LoginForm parse(JsonNode result) {
-        JsonNode value = value(result);
-        if (!value.path("top").asBoolean(false) || !value.path("timeOrigin").isNumber() || !value.path("fields").isArray()
+        return parseValue(value(result));
+    }
+
+
+    /**
+     * 판정 식이 돌려준 값을 읽는다. 브라우저 서비스의 {@code login.read} 가 돌려준 문서별 {@code form} 도 같은 모양이다.
+     *
+     * @throws IllegalStateException 최상위 문서가 아니거나 답의 모양이 다르다. 메시지에 페이지 글을 넣지 않는다
+     */
+    static LoginForm parseValue(JsonNode value) {
+        if (!value.isObject() || !value.path("top").asBoolean(false) || !value.path("timeOrigin").isNumber() || !value.path("fields").isArray()
             || value.path("fields").size() > MAX_FIELDS) {
             throw new IllegalStateException("login form script answered an unexpected shape");
         }
