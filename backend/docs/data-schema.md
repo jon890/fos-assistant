@@ -158,14 +158,13 @@ H2 로 도는 검사를 모두 통과해도 운영 MySQL 에서 실패할 수 �
 
 ### 기준 스냅샷
 
-옛 마이그레이션 전체를 기준 스냅샷 두 파일로 합치는 중이다. 결정과 운영 순서는 [ADR-20261216 / migration-baseline](adr/ADR-20261216-migration-baseline.md) 이 갖는다.
+옛 마이그레이션 전체를 기준 스냅샷 두 파일로 합쳤다. 결정과 운영 순서는 [ADR-20261216 / migration-baseline](adr/ADR-20261216-migration-baseline.md) 이 갖는다.
 
-- 스냅샷은 `backend/core/src/main/resources/db/baseline/` 의 두 파일이다. 스키마(DDL)가 앞 버전이고 공용 playbook 줄(DML)이 뒤 버전이며, 뒤 버전이 기준 버전이다.
-- 옛 파일을 지우기 전까지는 스냅샷이 Flyway 위치 밖에 있다. 운영과 새 설치, CI 는 지금처럼 옛 사슬을 돈다. `BaselineSnapshotMysqlTest` 가 옛 사슬과 스냅샷의 스키마와 줄이 같은지, 운영 이력을 새로 시작하는 순서가 도는지 실제 MySQL 에서 본다. `BaselineSnapshotH2Test` 가 H2 에서도 도는지 본다.
-- **새 마이그레이션의 버전은 기준 버전보다 커야 한다.** 그 이하의 새 파일은 새 설치에서 돌지 않아 운영과 갈린다. `check-migration-versions.mjs` 가 거절하고, 그 이하로 예약해 둔 번호는 다시 예약한다.
-- 옛 파일을 지우기 전까지 기준 버전보다 큰 마이그레이션은 SQL 로만 쓴다. 스냅샷 뒤의 경로를 흉내 내는 테스트가 SQL 만 옮기고, 버전 검사가 새 Java 마이그레이션을 거절한다.
-- 스냅샷은 직접 고치지 않는다. 옛 사슬을 고쳤거나 기준 버전을 올릴 때 다시 만드는 방법은 ADR 의 "스냅샷을 다시 만들기" 가 갖는다.
-- 운영 설정 `spring.flyway.baseline-on-migrate` 는 `false` 다. 이력 테이블이 없는데 테이블이 있는 DB 에서 옛 사슬을 처음부터 다시 돌리지 않고 기동을 멈추게 하는 되돌리기 안전장치다. 옛 파일을 지우는 PR 이 기준 버전과 함께 `true` 로 바꾼다.
+- 스냅샷은 `db/migration/` 의 `V20261215081547__baseline_schema.sql`(스키마, DDL)과 `V20261215081548__baseline_playbooks.sql`(공용 playbook 줄, DML)이다. 빈 DB 는 이 두 파일부터 돈다.
+- 운영 설정은 `spring.flyway.baseline-on-migrate: true` 와 `baseline-version` 이다. 이력 테이블이 없는데 테이블이 있는 DB(이력 테이블을 옮긴 운영 DB)에는 그 버전의 기준 줄을 만들고 그보다 큰 마이그레이션만 돌린다. 빈 DB 에는 쓰이지 않는다.
+- **새 마이그레이션의 버전은 기준 버전보다 커야 한다.** 기준 버전은 스냅샷 데이터 파일의 버전과 `baseline-version` 가운데 큰 쪽이다. 그 이하의 새 파일은 운영에서 기준 아래라 돌지 않아 새 설치와 갈린다. `check-migration-versions.mjs` 가 거절하고, 그 이하로 예약해 둔 번호는 다시 예약한다.
+- 스냅샷은 적용된 마이그레이션처럼 고치지 않는다. `migration-immutable.test.ts` 가 잠근다.
+- `BaselineSnapshotTest` 가 H2 에서, `BaselineSnapshotMysqlTest` 가 실제 MySQL 에서 새 설치와 운영 이력을 새로 시작하는 순서를 본다. `BaselineFlywayBehaviorTest` 가 되돌리기까지 포함한 Flyway 판정을 작은 파일로 본다.
 
 ### DDL 과 DML 을 한 파일에 섞지 않는다
 
@@ -196,18 +195,10 @@ MySQL 의 DDL 은 되돌려지지 않는다.
 운영 환경의 값과 비밀값을 COMMENT에 넣지 않는다.
 이미 적용된 설명을 고칠 때도 새 마이그레이션을 만든다.
 
-기존 스키마의 설명은 Java 마이그레이션 `V20261016075220__SchemaComments`와
-전용 리소스 `backend/core/src/main/resources/db/comments/V20261016075220.tsv`가 추가한다.
-리소스의 각 줄은 테이블, 컬럼, 설명을 탭으로 구분하고 컬럼이 `*`이면 테이블 설명이다.
-리소스도 Flyway 체크섬에 포함하므로 적용한 뒤 수정하지 않는다.
-운영 배포 뒤 `test/repo/migration-checksums.json`에 `comments/파일명.tsv`와 SHA-256을 등록한다.
-`migration-immutable.test.ts`가 기존 SQL 파일과 함께 수정과 삭제를 막는다.
-MySQL은 `SHOW CREATE TABLE`의 컬럼 정의를 그대로 사용해 테이블마다 한 번의 `ALTER TABLE`로 묶는다.
+기존 스키마의 설명은 기준 스냅샷의 `CREATE TABLE` 에 들어 있다.
 운영과 CI 의 MySQL 에서는 CHECK 제약이 참조하는 컬럼의 COMMENT 변경도 `INPLACE`를 거절할 수 있다.
 알고리즘은 MySQL이 고르며 `COPY`로 처리하는 테이블은 데이터를 복사하는 동안 쓰기가 막힌다.
 운영 반영 전에 테이블별 행 수와 장기 트랜잭션을 확인한다.
-이미 설명이 있는 테이블·컬럼과 뒤의 마이그레이션이 지운 테이블·컬럼은 보존하거나 건너뛴다.
-H2는 같은 목록을 `COMMENT ON`으로 적용한다.
 
 `MysqlMigrationTest`는 Flyway 적용 뒤 `INFORMATION_SCHEMA`에서 설명 누락을 검사한다.
 Flyway가 관리하는 `flyway_schema_history`만 제외하며 새 테이블과 컬럼도 자동으로 검사한다.
@@ -236,7 +227,7 @@ H2 용 `*MigrationTest` 가 데이터베이스를 만드는 메서드를 열어 
 - 후보는 `scripts/checks/migration-test-prune.ts` 가 마이그레이션 버전의 날짜(번호를 받은 날이라 머지 날짜와 가깝다)로 뽑는다. CI 의 `backend-mysql` job 이 후보를 경고로 알리고 실패시키지 않는다. 버전 날짜는 운영 적용 날짜가 아니므로 경고가 떠도 바로 지우지 않는다. 지우는 PR 에서 코디네이터가 운영 Flyway 적용 기록과 대조해 기준 버전을 정하고, 기준보다 늦은 후보는 남긴다
 - 오래돼도 지우지 않을 검사는 파일에 `// migration-test-prune: keep <까닭>` 줄을 두어 후보에서 뺀다. 그 클래스를 상속한 클래스도 빠진다. 이 표시는 아래 「지우지 않는 것」 에 든 검사에만 붙인다. 옛 버전까지 올린 뒤 줄을 넣는 데이터 검사에는 붙이지 않는다. 지금 스키마의 제약을 보려면 전체 마이그레이션 뒤에 줄을 넣는 스키마 검사(`MediaObservationSchemaTest` 처럼)로 쓰면 버전을 적지 않아 후보가 되지 않는다
 - 다른 검사가 그 클래스를 상속하거나 도우미, fixture 를 쓰면 지우지 않고 PR 에 적는다. MySQL 하위 클래스와 그 H2 부모는 함께 지운다
-- **지우지 않는 것.** 스키마를 대조하는 `MysqlMigrationTest` 와 정렬 규칙을 보는 `CollationUnifyMysqlMigrationTest` 는 마이그레이션이 얼마나 오래됐는지와 상관없이 지금 스키마와 운영 MySQL 설정의 차이를 잡는다. 장애나 리뷰 지적에서 생긴 검사도 그 교훈이 이 두 검사나 이 절의 규칙으로 일반화돼 있을 때만 지운다
+- **지우지 않는 것.** 스키마와 정렬 규칙을 대조하는 `MysqlMigrationTest` 와 기준 스냅샷의 `BaselineSnapshotTest` 는 마이그레이션이 얼마나 오래됐는지와 상관없이 지금 스키마와 운영 MySQL 설정의 차이를 잡는다. 장애나 리뷰 지적에서 생긴 검사도 그 교훈이 이 검사들이나 이 절의 규칙으로 일반화돼 있을 때만 지운다
 
 ## 지울 때
 

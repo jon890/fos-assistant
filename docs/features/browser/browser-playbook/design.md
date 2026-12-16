@@ -30,7 +30,7 @@
 | `backend` 의 `quality` 새 하위 기능 `quality.browserguide` | 실행 하나가 공통 요령을 먼저 읽었는지의 판정 함수, 주별 집계. 평가의 `browserGuideFirst` 판정도 같은 함수를 부른다 |
 | 서버 `admin` 모듈의 `admin.quality` | `GET /api/v1/admin/quality/browser-guide` 와 응답 모양. core 의 `quality.browserguide` 를 부른다(rule-84) |
 | Flyway 마이그레이션 | 겹침 표시 칸을 더하는 SQL 하나, 공통 항목 넣기와 사이트 파일 정리를 하는 Java 데이터 마이그레이션 하나(DDL 과 DML 을 나눈다) |
-| `backend/core/src/main/resources/playbooks/` | 공통 항목의 첫 본문과, 정리한 사이트 파일 본문을 배포 시점 이름의 폴더로 둔다 |
+| 원문 폴더(지금은 기준 스냅샷) | 공통 항목의 첫 본문과 정리한 사이트 파일 본문을 배포 시점 이름의 폴더로 두었다. 지금은 그 결과가 기준 스냅샷의 공용 playbook 파일에 있다 |
 | `backend/core/src/main/resources/quality/bundles/browser-playbook.json` | 품질 묶음 |
 | 웹 `@fos/admin` | PR1 은 지금 공용 playbook 편집 화면의 작은 연결(공통 항목 표시, 새 정리 후보 까닭 글, 겹친 줄 목록)만 한다. PR2 가 품질 화면에 읽은 비율을 그린다 |
 
@@ -53,7 +53,7 @@
 
 ### 첫 본문
 
-배포가 넣는 [브라우저 공통 첫 본문](../../../../backend/core/src/main/resources/playbooks/browser-seed-20261206142748/PLAYBOOK.md)에 화면 읽기부터 사람에게 넘기는 기준까지의 절과 실제 문구가 있다. 사이트 이름과 다시 시도하는 횟수는 본문에서 뺀다. 승인, 결제, 비밀값을 다루는 안전 규칙은 서버와 도구 설명이 적용한다(스펙 DECISION5, DECISION17).
+배포가 넣은 브라우저 공통 첫 본문(지금은 기준 스냅샷의 공용 playbook 파일에 `browser--file--main` 으로 있다)에 화면 읽기부터 사람에게 넘기는 기준까지의 절과 실제 문구가 있다. 사이트 이름과 다시 시도하는 횟수는 본문에서 뺀다. 승인, 결제, 비밀값을 다루는 안전 규칙은 서버와 도구 설명이 적용한다(스펙 DECISION5, DECISION17).
 
 배포 마이그레이션의 리소스 테스트가 정리 파일마다 같은 사이트의 나머지 초기값 파일과 합쳐 형식 검사(`PlaybookFormat.parse`)를 통과하고 절 key 목록이 초기값과 같은지 본다. 같은 테스트가 첫 본문의 형식, 개인 정보 검사, 그리고 다른 공용 playbook 리소스의 `title` 과 `domains` 값이 본문에 없음을 확인한다. 런타임의 관리자 저장은 이 이름 검사를 하지 않는다. 관리자가 일반 설명에 사이트 이름을 써야 할 때 저장을 막지 않기 위해서다.
 
@@ -110,7 +110,7 @@
 
 ### 배포가 사이트 파일을 한 번 정리하기
 
-공용 사이트 playbook 의 원본은 DB 라 저장소 파일만 고쳐서는 운영 글이 바뀌지 않는다(스펙 DECISION6). [Java 데이터 마이그레이션](../../../../backend/core/src/main/java/db/migration/V20261206142748__SeedBrowserPlaybook.java)이 한 트랜잭션에서 아래를 한다. Flyway 가 앱보다 먼저 돌므로 관리자 저장과 겹치지 않는다.
+공용 사이트 playbook 의 원본은 DB 라 저장소 파일만 고쳐서는 운영 글이 바뀌지 않는다(스펙 DECISION6). Java 데이터 마이그레이션 `V20261206142748__SeedBrowserPlaybook` 이 한 트랜잭션에서 아래를 했다. 이 마이그레이션은 [기준 스냅샷](../../../../backend/docs/adr/ADR-20261216-migration-baseline.md)으로 합쳐 지웠다. Flyway 가 앱보다 먼저 돌므로 관리자 저장과 겹치지 않는다.
 
 1. **공통 항목 넣기.** `browser--file--main` 이 없으면 첫 본문을 `revision = 1` 로 넣는다. 있으면 건드리지 않는다
 2. **정리 대상 읽기.** 저장소의 `playbooks/<사이트 key>-cleanup-<배포 시점>/<파일 경로>` 가 정리한 본문이다. 배포는 겹친 내용을 실제로 덜어내거나 고쳐 쓴 파일에 새 버전을 만든다. 정리본은 줄을 빼거나 고쳐 쓰기만 하고 절 key 를 더하거나 다른 파일로 옮기지 않는다. 지금 실행 기록과 제안이 가리키는 절이 그대로 남게 하려는 것이다. 공통 요령과 같은 뜻의 줄을 빼고, 공통 부분과 사이트 고유 부분이 섞인 문장은 사이트 고유 부분만 남게 고쳐 쓴다(스펙 DECISION16). 사이트 파일의 "최대 3번 시도한다" 같은 횟수도 뺀다. 원래 본문은 [작업 지식](../../memory/task-knowledge/design.md) 의 전환 마이그레이션이 쓴 초기값 리소스(`*-seed-20261206142728`)다
