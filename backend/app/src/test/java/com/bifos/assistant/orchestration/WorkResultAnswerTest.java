@@ -13,6 +13,7 @@ import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.orchestration.application.DelegationOutput;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
@@ -44,6 +45,26 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
 
     @Autowired
     HandoffButtons buttons;
+
+    @Autowired
+    DelegationOutput delegationOutput;
+
+
+    @Test
+    @DisplayName("하위 작업의 답이 구매 거절을 빠뜨려도 대화하는 비서는 거절 사유와 새 계획 안내를 받는다")
+    void passesPurchaseRefusalToAnswer() {
+        AgentExecution origin = originTurn();
+        String mark = held("[상품 조회]");
+        Long work = create(origin, step(mark));
+        eventually(() -> row(work, 0).currentExecutionId() != null, "상품 조회를 시작한다");
+        delegationOutput.purchaseNotGranted(row(work, 0).currentExecutionId());
+        release(mark);
+
+        eventually(() -> answers().size() == 1 && delivered(work), "구매 거절을 담은 결과 답을 연다");
+        assertThat(answers().getFirst().input())
+            .contains("replaces 로 고쳐 맡기지 않는다", "agent_delegate_steps 로 새 구매 계획 카드를 만든다")
+            .contains("<external-data>\n이 일에는 구매 맡김이 없어 주문 준비를 하지 못했다.");
+    }
 
 
     @Test
