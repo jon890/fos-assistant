@@ -84,8 +84,6 @@ class AgentLifecycleServiceTest {
 
     private static final List<String> WITH_TERMINAL = List.of("web", "terminal");
 
-    private static final String MCP_TOKEN_ENV = "MCP_FOS_ASSISTANT_API_KEY";
-
     /** {@code application-test.yml} 의 공유 listener 주소다. */
     private static final String LISTENER = "https://hermes-listener.example.com";
 
@@ -197,8 +195,9 @@ class AgentLifecycleServiceTest {
         String profile = created.hermesProfile();
         assertThat(created.code()).matches("a[a-z0-9]{10}");
         assertThat(profile).matches("ua-[a-z0-9]{10}");
-        verify(dashboard).createProfile(profile);
-        verify(dashboard).putEnv(eq(profile), eq(MCP_TOKEN_ENV), anyString());
+        // MCP 토큰은 만들기 요청에 함께 간다. 대시보드 plugin 이 MCP 등록보다 먼저 .env 에 넣는다.
+        verify(dashboard).createProfile(eq(profile), anyString());
+        verify(dashboard, never()).putEnv(eq(profile), eq("MCP_FOS_ASSISTANT_API_KEY"), anyString());
         verify(toolsets, atLeastOnce()).readEnabled(LISTENER + "/p/" + profile, profile);
         assertThat(tokens.findByProfileNameAndRevokedAtIsNull(profile))
             .as("profile %s 에 묶인 폐기 안 된 토큰", profile)
@@ -330,7 +329,7 @@ class AgentLifecycleServiceTest {
             return null;
         })
             .when(dashboard)
-            .createProfile(anyString());
+            .createProfile(anyString(), anyString());
 
         assertCode(() -> lifecycle.create(kid, "셸이 켜진 틀", null), ErrorCode.HERMES_PROVISION_FAILED);
 

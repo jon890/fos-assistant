@@ -72,10 +72,10 @@ function CollectionRow({
             className="size-4 accent-primary"
             aria-label={`${collection.displayName} 받음`}
             checked={row.granted}
-            disabled={disabled || collection.key === "knowledge"}
+            disabled={disabled || collection.fixed}
             onChange={(event) => onPick({ granted: event.target.checked })}
           />
-          {collection.key === "knowledge" ? "항상 받음" : "받음"}
+          {collection.fixed ? "항상 받음" : "받음"}
         </label>
       </div>
       {missing ? <p className="text-sm text-warning">{missing}</p> : null}
@@ -163,7 +163,7 @@ export function AgentMemorySection({ code }: Props) {
   async function save(setting: AgentMemorySetting, draft: AgentMemoryDraft) {
     setSaving(true);
     setMessage(null);
-    const result = await saveAgentMemorySetting(code, grantsOf(draft));
+    const result = await saveAgentMemorySetting(code, grantsOf(setting, draft));
     setSaving(false);
     if (!result.ok) {
       setMessage({ ok: false, text: result.message });

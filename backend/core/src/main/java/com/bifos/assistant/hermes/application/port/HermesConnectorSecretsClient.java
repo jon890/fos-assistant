@@ -80,10 +80,9 @@ public interface HermesConnectorSecretsClient {
     /**
      * 그 연결의 로컬 바인딩을 중계 정의로 바꾸고 Hermes 쪽 값을 지운다. 값을 옮기고 대조한 뒤에만 부른다.
      *
-     * @param oauthMoved 옛 대시보드에 보내던 표시({@code oauth_moved: true})다. 지금 대시보드는 받고 무시하며 남은 OAuth 파일을 늘 지운다
      * @throws PurgeBlocked 대시보드가 409 로 답했다
      */
-    List<Purged> purge(String vault, String connectorId, String valuesUrl, List<String> profiles, boolean oauthMoved);
+    List<Purged> purge(String vault, String connectorId, String valuesUrl, List<String> profiles);
 
 
     /**

@@ -43,6 +43,7 @@ type Turn = {
 };
 type MemoryView = {
   id: number;
+  collection: string;
   title: string;
   content: string;
   status: string;
@@ -100,14 +101,18 @@ async function captures(
   ).json<Capture[]>();
 }
 
-/** 색인 줄의 모양이다. 요약 구역의 줄도 이것으로 시작하므로 어느 구역에도 없음을 볼 때 쓴다. */
-function indexLine(memory: { id: number; title: string }): string {
-  return `- [${memory.id}] ${memory.title}`;
+/** 색인 줄의 모양이다. 괄호 안은 그 기억의 영역 key 다. 요약 구역의 줄도 이것으로 시작하므로 어느 구역에도 없음을 볼 때 쓴다. */
+function indexLine(memory: {
+  id: number;
+  collection: string;
+  title: string;
+}): string {
+  return `- [${memory.id}] (${memory.collection}) ${memory.title}`;
 }
 
 /** 요약 줄이 있는 개인 항목이 들어가는 요약 구역의 줄이다. 목록 응답에는 아직 요약이 없어 남길 때 준 요약을 받는다. */
 function factLine(
-  memory: { id: number; title: string },
+  memory: { id: number; collection: string; title: string },
   summary: string,
 ): string {
   return `${indexLine(memory)}: ${summary}`;

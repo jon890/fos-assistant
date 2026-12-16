@@ -152,7 +152,7 @@ def _failed() -> str:
 def publish(args, result, session_id, tool_call_id, source_links=None, found_links=None):
     """`image_generate` 의 성공 결과에서 그림을 올리고 모델이 받을 글을 돌려준다. 바꾸지 않을 결과면 None 이다.
 
-    None 은 실패한 결과, 원격 주소, 캐시 폴더 밖 경로, 올리기 경로가 없는 옛 Control Plane(404)이다. 그 밖의 실패는 모두 경로 없는
+    None 은 실패한 결과, 원격 주소, 캐시 폴더 밖 경로다. 그 밖의 실패는 모두 경로 없는
     오류 글로 바꾼다. 예외를 던지면 Hermes 가 원래 결과(경로)를 모델에게 주므로 부르는 쪽이 모든 예외를 잡아 `_failed` 로 바꾼다.
     """
     with _titles_lock:
@@ -199,9 +199,6 @@ def publish(args, result, session_id, tool_call_id, source_links=None, found_lin
         meta["found_links"] = found
     body, content_type = _multipart(meta, image)
     status, answer = _post(url, body, content_type, token)
-    if status == 404:
-        # 이 경로가 없는 옛 Control Plane 이다. 플러그인을 먼저 배포한 동안 지금과 같은 동작을 남긴다(rule-66).
-        return None
     if status != 200 or not isinstance(answer, dict):
         logger.warning("fos-ctx: 만든 그림 올리기가 받아지지 않았다: HTTP %d", status)
         return _failed()
