@@ -256,6 +256,8 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # 전체 검사 한 번이 러너를 한꺼번에 쓰지 않도록, 자리가 날 때 다음 shard 를 시작한다.
+      max-parallel: 8
       matrix:
         project: [mobile, desktop]
         shard: [1, 2, 3, 4, 5]
