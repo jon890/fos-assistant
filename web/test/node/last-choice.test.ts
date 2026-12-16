@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  candidateTotal,
   commitBlocked,
   commitLabel,
   initialPick,
@@ -204,7 +205,7 @@ test("포인트로 전액을 내면 청구액은 0원이고 카드 없이 누를
   const choice = parsed({ conditions });
   assert.equal(
     commitLabel(choice, { pointsKrw: 18900, cardId: null }),
-    "0원 구매 진행",
+    "포인트 18,900원으로 구매 진행",
   );
   assert.equal(commitBlocked(choice, { pointsKrw: 18900, cardId: null }), null);
 });
@@ -269,4 +270,68 @@ test("서버 라우트는 계약 칸만 옮기고 금액이나 틀린 값을 받
     accept: false,
   });
   assert.equal(safeConfirmBody({ revision: 4, accept: "yes" }), null);
+});
+
+test("후보 합계와 예산 판단은 요청한 수량을 곱한 뒤 배송비를 더한다", () => {
+  const choice = parsed({ quantity: 2, budgetKrw: 30000 });
+  const candidate = choice.candidates[0];
+  assert.equal(candidateTotal(candidate, 2), 15900 * 2 + 3000);
+  assert.equal(overBudget(choice, candidate), true);
+  assert.equal(
+    overBudget(parsed({ quantity: 1, budgetKrw: 30000 }), candidate),
+    false,
+  );
+});
+
+test("포인트로 전액을 내면 단추는 쓰는 포인트를 적는다", () => {
+  const conditions = {
+    ...view().conditions,
+    balanceKrw: 50000,
+    usableKrw: 50000,
+  };
+  assert.equal(
+    commitLabel(parsed({ conditions }), { pointsKrw: 18900, cardId: null }),
+    "포인트 18,900원으로 구매 진행",
+  );
+});
+
+test("카드를 고를 수 없는 사이트에서 포인트 일부만 쓰면 전액을 쓰면 진행할 수 있다고 알린다", () => {
+  const conditions = {
+    ...view().conditions,
+    balanceKrw: 50000,
+    usableKrw: 50000,
+    cardsSupported: false,
+    cards: [],
+  };
+  const choice = parsed({ conditions });
+  assert.equal(
+    commitBlocked(choice, { pointsKrw: 2000, cardId: null }),
+    "카드를 고를 수 없어요. 포인트를 전액 쓰면 진행할 수 있어요.",
+  );
+  assert.equal(commitBlocked(choice, { pointsKrw: 18900, cardId: null }), null);
+});
+
+test("보여 주기만 하는 칸은 모양이 틀리면 그 칸만 버리고 카드는 남기며 후보는 서버 한도인 스무 개까지 받는다", () => {
+  const candidate = {
+    ...view().candidates[0],
+    arrival: "내일\u0007도착",
+    lastPaidAt: "x".repeat(41),
+    compareUrl: "http://not-https.example",
+  };
+  const choice = parsed({
+    candidates: [candidate],
+    conditions: { ...view().conditions, destination: "집\n" },
+  });
+  assert.equal(choice.candidates[0].arrival, undefined);
+  assert.equal(choice.candidates[0].lastPaidAt, "x".repeat(41));
+  assert.equal(choice.candidates[0].compareUrl, undefined);
+  assert.equal(choice.conditions?.destination, undefined);
+  const many = Array.from({ length: 20 }, (_, i) => ({
+    ...view().candidates[0],
+    id: `c${i}`,
+  }));
+  assert.equal(parsed({ candidates: many }).candidates.length, 20);
+  assert.throws(() =>
+    parsed({ candidates: [...many, { ...many[0], id: "c20" }] }),
+  );
 });

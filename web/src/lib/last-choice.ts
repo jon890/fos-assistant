@@ -40,7 +40,12 @@ const LIVE_STAGES: readonly ChoiceStage[] = [
   "EXPIRED",
 ];
 
+/**
+ * 개수 한도는 서버의 후보 검증(`ChoiceReports`)과 도구 정의(`McpToolCatalog`)와 같다. 이름과 식별자 글은 서버 도메인(`LastChoice`)처럼
+ * 200자이고, 보여 주기만 하는 글은 서버가 받는 2048자까지 받는다
+ */
 const QUANTITY_MAX = 99;
+const TEXT_MAX = 2048;
 const AMOUNT_BOUND = 1_000_000_000;
 const CANDIDATES_MAX = 20;
 const VARIANTS_MAX = 100;
@@ -69,19 +74,22 @@ export function needsOptionStep(candidate: ChoiceCandidate): boolean {
   return variantGroups(candidate).some((group) => group.values.length > 1);
 }
 
-/** 배송비를 더한 후보 한 개의 합계다. 배송비를 모르면 상품 가격만이다 */
-export function candidateTotal(candidate: ChoiceCandidate): number {
-  return candidate.priceKrw + (candidate.shippingKrw ?? 0);
+/** 요청한 수량만큼 산 값에 배송비를 더한 후보의 합계다. 옵션 추가 금액은 옵션을 고른 뒤 조건 읽기로 정한다. 배송비를 모르면 상품 값만이다 */
+export function candidateTotal(
+  candidate: ChoiceCandidate,
+  quantity: number,
+): number {
+  return candidate.priceKrw * quantity + (candidate.shippingKrw ?? 0);
 }
 
 /** 배송비를 더해 예산을 넘는 후보다. 고를 수 없다(스펙 REQ3) */
 export function overBudget(
-  choice: Pick<LastChoice, "budgetKrw">,
+  choice: Pick<LastChoice, "budgetKrw" | "quantity">,
   candidate: ChoiceCandidate,
 ): boolean {
   return (
     choice.budgetKrw !== undefined &&
-    candidateTotal(candidate) > choice.budgetKrw
+    candidateTotal(candidate, choice.quantity) > choice.budgetKrw
   );
 }
 
@@ -135,6 +143,10 @@ export function commitBlocked(
   const charge = chargeOf(choice, pick);
   if (charge === 0) return null;
   const cards = choice.conditions?.cards ?? [];
+  if (cards.length === 0)
+    return limit === choice.orderTotalKrw
+      ? "카드를 고를 수 없어요. 포인트를 전액 쓰면 진행할 수 있어요."
+      : "카드를 고를 수 없어 진행할 수 없어요. 그만두고 다른 후보를 찾아 주세요.";
   if (!cards.some((card) => card.id === pick.cardId))
     return "결제할 카드를 골라 주세요.";
   return null;
@@ -173,7 +185,11 @@ export function initialPick(choice: LastChoice): ChoicePick {
 export function commitLabel(choice: LastChoice, pick: ChoicePick): string {
   if (choice.intent === "PREPARE") return "주문서 준비";
   const charge = chargeOf(choice, pick);
-  return charge === null ? "구매 진행" : `${won(charge)} 구매 진행`;
+  if (charge === null) return "구매 진행";
+  // 전액 포인트면 「0원 구매 진행」 이 돈이 나가지 않는 것처럼 읽힌다. 쓰는 포인트를 적는다.
+  return charge === 0 && pick.pointsKrw > 0
+    ? `포인트 ${won(pick.pointsKrw)}으로 구매 진행`
+    : `${won(charge)} 구매 진행`;
 }
 
 export function won(value: number): string {
@@ -284,13 +300,13 @@ function safeCandidate(value: unknown): ChoiceCandidate {
     title: need(text(item.title, 200) ? (item.title as string) : null),
     store: need(text(item.store, 200) ? (item.store as string) : null),
     url: need(https(item.url) ? (item.url as string) : null),
-    ...str("imageUrl", item.imageUrl, https),
-    ...str("compareUrl", item.compareUrl, https),
+    ...soft("imageUrl", item.imageUrl, https),
+    ...soft("compareUrl", item.compareUrl, https),
     priceKrw: need(amount(item.priceKrw) ? (item.priceKrw as number) : null),
     ...num("shippingKrw", item.shippingKrw),
-    ...str("arrival", item.arrival, line(200)),
+    ...soft("arrival", item.arrival, line(TEXT_MAX)),
     ...num("lastPriceKrw", item.lastPriceKrw),
-    ...str("lastPaidAt", item.lastPaidAt, line(40)),
+    ...soft("lastPaidAt", item.lastPaidAt, line(TEXT_MAX)),
     available: item.available,
     options: list(item.options, VARIANTS_MAX).map(safeVariant),
   };
@@ -303,7 +319,7 @@ function safeVariant(value: unknown): ChoiceVariant {
     id: need(text(item.id, 200) ? (item.id as string) : null),
     group: need(text(item.group, 200) ? (item.group as string) : null),
     label: need(text(item.label, 200) ? (item.label as string) : null),
-    ...str("imageUrl", item.imageUrl, https),
+    ...soft("imageUrl", item.imageUrl, https),
     ...num("extraKrw", item.extraKrw, signedAmount),
     soldOut: item.soldOut,
   };
@@ -317,7 +333,7 @@ function safeConditions(value: unknown): S["ChoiceConditions"] {
   return {
     shippingKrw: item.shippingKrw as number,
     discountKrw: item.discountKrw as number,
-    ...str("destination", item.destination, line(200)),
+    ...soft("destination", item.destination, line(TEXT_MAX)),
     pointsSupported: item.pointsSupported as boolean,
     ...num("balanceKrw", item.balanceKrw),
     ...num("usableKrw", item.usableKrw),
@@ -372,6 +388,16 @@ const str = <K extends string>(
   check: (value: unknown) => boolean,
 ) => optional<K, string>(key, value, check);
 const line = (max: number) => (value: unknown) => text(value, max);
+
+/** 보여 주기만 하는 칸은 모양이 틀리면 그 칸만 버리고 카드는 그린다 */
+const soft = <K extends string>(
+  key: K,
+  value: unknown,
+  check: (value: unknown) => boolean,
+): Partial<Record<K, string>> =>
+  value != null && check(value)
+    ? ({ [key]: value } as Partial<Record<K, string>>)
+    : {};
 
 function need<T>(value: T | null): T {
   if (value === null) throw new Error();

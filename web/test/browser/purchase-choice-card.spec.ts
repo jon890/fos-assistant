@@ -189,42 +189,37 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-for (const width of [1280, 360]) {
-  test(`폭 ${width}px 에서 후보 목록은 사진, 배송비를 더한 합계, 지난 구매가와 비교 링크를 보이고 예산을 넘거나 바로 살 수 없는 후보는 고를 수 없다 @both`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openWith(page, [offer(choice())]);
-    const card = page.getByTestId("purchase-choice-card");
-    await expect(card).toContainText("후보를 골라 주세요");
-    const rows = card.getByTestId("purchase-choice-candidate");
-    await expect(rows).toHaveCount(4);
-    await expect(rows.nth(0)).toContainText("18,900원");
-    await expect(rows.nth(0)).toContainText("배송비 3,000원 포함");
-    await expect(rows.nth(0).getByTestId("purchase-choice-last")).toHaveText(
-      "지난 구매 17,000원 (2026.11.20)",
-    );
-    await expect(
-      rows.nth(0).getByRole("link", { name: "가격비교 보기" }),
-    ).toHaveAttribute("href", mug.compareUrl);
-    // 옵션이 여럿인 후보는 옵션을 보러 가고, 옵션이 없는 후보는 바로 그 상품을 고른다(스펙 DECISION38).
-    await expect(card.getByTestId("purchase-choice-pick")).toHaveText([
-      "옵션 보기",
-      "이 상품 고르기",
-    ]);
-    await expect(rows.nth(2)).toContainText("예산 20,000원을 넘어요");
-    await expect(rows.nth(3)).toContainText("바로 살 수 없어요");
-    await expect(
-      rows.nth(3).getByRole("link", { name: "가게D" }),
-    ).toBeVisible();
-    // 고르기 전에는 결제 단추가 없다.
-    await expect(card.getByTestId("purchase-choice-commit")).toHaveCount(0);
-    const overflow = await card.evaluate(
-      (element) => element.scrollWidth > element.clientWidth,
-    );
-    expect(overflow).toBe(false);
-  });
-}
+test(`후보 목록은 사진, 배송비를 더한 합계, 지난 구매가와 비교 링크를 보이고 예산을 넘거나 바로 살 수 없는 후보는 고를 수 없다 @both`, async ({
+  page,
+}) => {
+  await openWith(page, [offer(choice())]);
+  const card = page.getByTestId("purchase-choice-card");
+  await expect(card).toContainText("후보를 골라 주세요");
+  const rows = card.getByTestId("purchase-choice-candidate");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toContainText("18,900원");
+  await expect(rows.nth(0)).toContainText("배송비 3,000원 포함");
+  await expect(rows.nth(0).getByTestId("purchase-choice-last")).toHaveText(
+    "지난 구매 17,000원 (2026.11.20)",
+  );
+  await expect(
+    rows.nth(0).getByRole("link", { name: "가격비교 보기" }),
+  ).toHaveAttribute("href", mug.compareUrl);
+  // 옵션이 여럿인 후보는 옵션을 보러 가고, 옵션이 없는 후보는 바로 그 상품을 고른다(스펙 DECISION38).
+  await expect(card.getByTestId("purchase-choice-pick")).toHaveText([
+    "옵션 보기",
+    "이 상품 고르기",
+  ]);
+  await expect(rows.nth(2)).toContainText("예산 20,000원을 넘어요");
+  await expect(rows.nth(3)).toContainText("바로 살 수 없어요");
+  await expect(rows.nth(3).getByRole("link", { name: "가게D" })).toBeVisible();
+  // 고르기 전에는 결제 단추가 없다.
+  await expect(card.getByTestId("purchase-choice-commit")).toHaveCount(0);
+  const overflow = await card.evaluate(
+    (element) => element.scrollWidth > element.clientWidth,
+  );
+  expect(overflow).toBe(false);
+});
 
 test("옵션 보기를 누르면 옵션 사진과 추가 금액, 품절을 보이고 고른 옵션과 수량으로 조건 읽기를 청한다", async ({
   page,
@@ -304,84 +299,81 @@ test("옵션 보기를 누르면 옵션 사진과 추가 금액, 품절을 보�
   );
 });
 
-for (const width of [1280, 360]) {
-  test(`폭 ${width}px 에서 포인트 일부와 카드를 고르면 단추가 청구액을 적고 누르면 한 번만 맡긴다 @both`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openWith(page, [offer(ready())]);
-    const card = page.getByTestId("purchase-choice-card");
-    await expect(card).toContainText("결제 조건을 정해 주세요");
-    await expect(card.getByTestId("purchase-choice-terms")).toContainText("집");
-    await expect(card.getByTestId("purchase-choice-order-total")).toHaveText(
-      "18,900원",
-    );
-    // 추가 인증 없이 결제될 수 있음을 단추 바로 위에 알린다(스펙 REQ4).
-    await expect(card.getByTestId("purchase-choice-notice")).toContainText(
-      "추가 인증 없이 바로 결제될 수 있어요",
-    );
-    const commit = card.getByTestId("purchase-choice-commit");
-    await expect(commit).toHaveText("18,900원 구매 진행");
-    await expect(commit).toBeDisabled();
-    await expect(card.getByTestId("purchase-choice-blocked")).toHaveText(
-      "결제할 카드를 골라 주세요.",
-    );
+test(`포인트 일부와 카드를 고르면 단추가 청구액을 적고 누르면 한 번만 맡긴다 @both`, async ({
+  page,
+}) => {
+  await openWith(page, [offer(ready())]);
+  const card = page.getByTestId("purchase-choice-card");
+  await expect(card).toContainText("결제 조건을 정해 주세요");
+  await expect(card.getByTestId("purchase-choice-terms")).toContainText("집");
+  await expect(card.getByTestId("purchase-choice-order-total")).toHaveText(
+    "18,900원",
+  );
+  // 추가 인증 없이 결제될 수 있음을 단추 바로 위에 알린다(스펙 REQ4).
+  await expect(card.getByTestId("purchase-choice-notice")).toContainText(
+    "추가 인증 없이 바로 결제될 수 있어요",
+  );
+  const commit = card.getByTestId("purchase-choice-commit");
+  await expect(commit).toHaveText("18,900원 구매 진행");
+  await expect(commit).toBeDisabled();
+  await expect(card.getByTestId("purchase-choice-blocked")).toHaveText(
+    "결제할 카드를 골라 주세요.",
+  );
 
-    await card.getByTestId("purchase-choice-points").fill("2000");
-    await expect(card.getByTestId("purchase-choice-charge")).toHaveText(
-      "16,900원",
-    );
-    await card.getByLabel("합성카드 •••• 1234").check();
-    await expect(commit).toHaveText("16,900원 구매 진행");
-    await expect(commit).toBeEnabled();
+  await card.getByTestId("purchase-choice-points").fill("2000");
+  await expect(card.getByTestId("purchase-choice-charge")).toHaveText(
+    "16,900원",
+  );
+  await card.getByLabel("합성카드 •••• 1234").check();
+  await expect(commit).toHaveText("16,900원 구매 진행");
+  await expect(commit).toBeEnabled();
 
-    let hold: () => void = () => {};
-    const held = new Promise<void>((resolve) => {
-      hold = resolve;
-    });
-    const sent: unknown[] = [];
-    await page.route(
-      `**/api/product-offers/${OFFER_ID}/commit-choice`,
-      async (route) => {
-        sent.push(route.request().postDataJSON());
-        await held;
-        return route.fulfill({
-          json: offer(
-            ready({
-              stage: "CHOSEN",
-              revision: 5,
-              pointsKrw: 2000,
-              cardId: CARD_A,
-              chargeKrw: 16900,
-              canCommit: false,
-              canPreview: false,
-            }),
-            { status: "CHOSEN" },
-          ),
-        });
-      },
-    );
-    await commit.click();
-    // 응답 전 두 번째 누름은 보내지 않는다.
-    await commit.click({ force: true }).catch(() => {});
-    hold();
-    await expect(card).toContainText("16,900원 구매를 맡겼어요");
-    expect(sent).toEqual([
-      {
-        revision: 4,
-        candidateId: "mug",
-        optionIds: ["white"],
-        quantity: 1,
-        pointsKrw: 2000,
-        cardId: CARD_A,
-        intent: "BUY",
-      },
-    ]);
-    await expect(card.getByTestId("purchase-choice-commit")).toHaveCount(0);
+  let hold: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    hold = resolve;
   });
-}
+  const sent: unknown[] = [];
+  await page.route(
+    `**/api/product-offers/${OFFER_ID}/commit-choice`,
+    async (route) => {
+      sent.push(route.request().postDataJSON());
+      await held;
+      return route.fulfill({
+        json: offer(
+          ready({
+            stage: "CHOSEN",
+            revision: 5,
+            pointsKrw: 2000,
+            cardId: CARD_A,
+            chargeKrw: 16900,
+            canCommit: false,
+            canPreview: false,
+          }),
+          { status: "CHOSEN" },
+        ),
+      });
+    },
+  );
+  await commit.click();
+  // 응답 전 두 번째 누름은 보내지 않는다.
+  await commit.click({ force: true }).catch(() => {});
+  hold();
+  await expect(card).toContainText("16,900원 구매를 맡겼어요");
+  expect(sent).toEqual([
+    {
+      revision: 4,
+      candidateId: "mug",
+      optionIds: ["white"],
+      quantity: 1,
+      pointsKrw: 2000,
+      cardId: CARD_A,
+      intent: "BUY",
+    },
+  ]);
+  await expect(card.getByTestId("purchase-choice-commit")).toHaveCount(0);
+});
 
-test("포인트를 전액 쓰면 청구액은 0원이고 카드를 고르지 않고 맡긴다", async ({
+test("포인트를 전액 쓰면 청구액은 0원이고 카드를 고르지 않고 맡긴다 @both", async ({
   page,
 }) => {
   const rich = { ...conditions, balanceKrw: 50000, usableKrw: 50000 };
@@ -390,6 +382,9 @@ test("포인트를 전액 쓰면 청구액은 0원이고 카드를 고르지 않
   await card.getByTestId("purchase-choice-points-all").click();
   await expect(card.getByTestId("purchase-choice-points")).toHaveValue("18900");
   await expect(card.getByTestId("purchase-choice-charge")).toHaveText("0원");
+  await expect(card.getByTestId("purchase-choice-commit")).toHaveText(
+    "포인트 18,900원으로 구매 진행",
+  );
   await expect(card.getByTestId("purchase-choice-card-option")).toHaveCount(0);
   const sent = await answer(page, "commit-choice", () =>
     offer(
@@ -436,7 +431,7 @@ test("잔액을 읽지 못하면 포인트 없이 진행한다고 알리고 확�
   await expect(card.getByTestId("purchase-choice-commit")).toBeEnabled();
 });
 
-test("주문서까지만 맡겼으면 단추는 주문서 준비이고 포인트와 카드를 고르지 않는다", async ({
+test("주문서까지만 맡겼으면 단추는 주문서 준비이고 포인트와 카드를 고르지 않는다 @both", async ({
   page,
 }) => {
   await openWith(page, [offer(ready({ intent: "PREPARE" }))]);
@@ -451,7 +446,7 @@ test("주문서까지만 맡겼으면 단추는 주문서 준비이고 포인트
   await expect(card.getByTestId("purchase-choice-card-option")).toHaveCount(0);
 });
 
-test("인증 없이 바로 결제되는데 금액이 오르면 전후 금액을 보이고 확인을 받아 보낸다", async ({
+test("인증 없이 바로 결제되는데 금액이 오르면 전후 금액을 보이고 확인을 받아 보낸다 @both", async ({
   page,
 }) => {
   const change = {
@@ -477,6 +472,9 @@ test("인증 없이 바로 결제되는데 금액이 오르면 전후 금액을 
   await expect(card).toContainText("바뀐 금액을 확인해 주세요");
   await expect(card.getByTestId("purchase-choice-summary")).toContainText(
     "주문 합계 18,900원 → 19,400원, 카드 청구 18,900원 → 19,400원",
+  );
+  await expect(card.getByTestId("purchase-choice-price-accept")).toHaveText(
+    "19,400원으로 결제",
   );
   const sent = await answer(page, "confirm-price", () =>
     offer(ready({ stage: "CHOSEN", revision: 7, change, canCommit: false }), {
@@ -580,7 +578,7 @@ test("그만두면 카드 단추가 꺼진다", async ({ page }) => {
   await expect(card.getByTestId("purchase-choice-cancel")).toHaveCount(0);
 });
 
-test("개정이 지난 카드로 누르면 다시 읽고 다시 고르라고 알리며 자동으로 다시 보내지 않는다", async ({
+test("개정이 지난 카드로 누르면 다시 읽고 다시 고르라고 알리며 자동으로 다시 보내지 않는다 @both", async ({
   page,
 }) => {
   const state = await openWith(page, [offer(ready())]);
@@ -605,7 +603,7 @@ test("개정이 지난 카드로 누르면 다시 읽고 다시 고르라고 알
   await card.getByTestId("purchase-choice-commit").click();
   expect((await refused).status()).toBe(400);
   await expect(card.getByRole("alert")).toHaveText(
-    "카드 내용이 바뀌었어요. 지금 내용을 보고 다시 골라 주세요.",
+    "선택 내용이 바뀌었어요. 지금 내용을 보고 다시 골라 주세요.",
   );
   await expect.poll(() => state.reads).toBeGreaterThan(reads);
   expect(commits).toBe(1);
@@ -655,4 +653,101 @@ test("전환 전 이전 방식의 판매처 카드는 그대로 그리고 새 �
       .getByTestId("product-offer-card")
       .getByTestId("purchase-choice-commit"),
   ).toHaveCount(0);
+});
+
+test("후보가 하나여도 조건을 읽은 뒤 옵션 다시 고르기로 같은 후보의 옵션 단계를 다시 연다", async ({
+  page,
+}) => {
+  await openWith(page, [offer(ready({ candidates: [mug] }))]);
+  const card = page.getByTestId("purchase-choice-card");
+  await expect(card.getByTestId("purchase-choice-others")).toHaveCount(0);
+  const sent = await answer(page, "preview", () =>
+    offer(
+      choice({
+        stage: "OPTIONS",
+        revision: 5,
+        candidates: [mug],
+        candidateId: "mug",
+      }),
+    ),
+  );
+  await clickAndWaitForResponse(
+    page,
+    card.getByTestId("purchase-choice-repick-options"),
+    "POST",
+    /\/preview$/,
+  );
+  expect(sent).toEqual([
+    {
+      revision: 4,
+      candidateId: "mug",
+      optionIds: [],
+      quantity: 1,
+      pointsKrw: 0,
+    },
+  ]);
+  await expect(card.getByTestId("purchase-choice-option")).toHaveCount(3);
+  await expect(card.getByTestId("purchase-choice-repick-options")).toHaveCount(
+    0,
+  );
+});
+
+test("열어 둔 카드의 기한이 화면에서 지나면 카드를 다시 읽어 서버가 주는 다시 찾기를 보인다", async ({
+  page,
+}) => {
+  const soon = new Date(Date.now() + 3_000).toISOString();
+  const state = await openWith(page, [offer(ready({ expiresAt: soon }))]);
+  const card = page.getByTestId("purchase-choice-card");
+  await expect(card).toContainText("결제 조건을 정해 주세요");
+  const reads = state.reads;
+  state.offers = [
+    offer(
+      ready({
+        stage: "EXPIRED",
+        expiresAt: soon,
+        canRetry: true,
+        canCommit: false,
+        canPreview: false,
+      }),
+      { status: "EXPIRED" },
+    ),
+  ];
+  await expect(card).toContainText("시간이 지났어요", { timeout: 10_000 });
+  await expect.poll(() => state.reads).toBeGreaterThan(reads);
+  await expect(card.getByTestId("purchase-choice-retry")).toBeVisible();
+  await expect(card.getByTestId("purchase-choice-commit")).toHaveCount(0);
+});
+
+test("사람 확인 없이 금액이 바뀐 채 제출한 닫힌 카드도 전후 금액을 보인다", async ({
+  page,
+}) => {
+  // 인증 화면에서 사람이 확정하는 결제는 서버가 변경만 기록하고 제출해 카드를 닫는다(`CLOSED`, `actionId`).
+  const change = {
+    previousTotalKrw: 18900,
+    previousChargeKrw: 18900,
+    orderTotalKrw: 19400,
+    chargeKrw: 19400,
+  };
+  await openWith(page, [
+    offer(
+      ready({
+        stage: "CLOSED",
+        change,
+        orderTotalKrw: 19400,
+        chargeKrw: 19400,
+        canCommit: false,
+        canPreview: false,
+        canCancel: false,
+      }),
+      { status: "CHOSEN", actionId: "2b3c4d5e-0000-4000-8000-0000000000c3" },
+    ),
+  ]);
+  const card = page.getByTestId("purchase-choice-card");
+  await expect(card.getByTestId("purchase-choice-summary")).toContainText(
+    "19,400원 구매를 맡겼어요",
+  );
+  await expect(card.getByTestId("purchase-choice-summary")).toContainText(
+    "주문 합계 18,900원 → 19,400원, 카드 청구 18,900원 → 19,400원",
+  );
+  await expect(card.getByTestId("purchase-choice-price-accept")).toHaveCount(0);
 });

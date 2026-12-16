@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import {
@@ -88,6 +88,7 @@ export function PurchaseChoiceCard({
     (choice.stage !== "CLOSED" && Date.parse(choice.expiresAt) <= now);
   const stage = expired ? "EXPIRED" : choice.stage;
   const live = !expired && !sending;
+  useExpiryReload(expired && choice.stage !== "EXPIRED", onChanged);
   const candidate = choice.candidates.find(
     (row) => row.id === choice.candidateId,
   );
@@ -132,27 +133,14 @@ export function PurchaseChoiceCard({
         />
       }
     >
-      {stage === "CANDIDATES" || (value.showCandidates && choice.canPreview) ? (
-        <CandidateList
-          choice={choice}
-          selected={choice.candidateId}
-          disabled={!live || !choice.canPreview}
-          onPick={(row) => {
-            update({ showCandidates: false, options: {} });
-            preview(row.id, [], value.quantity);
-          }}
-        />
-      ) : candidate ? (
-        <ChosenCandidate
-          candidate={candidate}
-          optionIds={choice.optionIds}
-          onShowOthers={
-            choice.canPreview && live && choice.candidates.length > 1
-              ? () => update({ showCandidates: true })
-              : null
-          }
-        />
-      ) : null}
+      <CandidateSection
+        choice={choice}
+        stage={stage}
+        value={value}
+        live={live}
+        update={update}
+        preview={preview}
+      />
       {stage === "OPTIONS" && candidate ? (
         <OptionPicker
           candidate={candidate}
@@ -187,20 +175,25 @@ export function PurchaseChoiceCard({
           }
         />
       ) : null}
-      <ChosenSummary choice={choice} stage={stage} />
-      {stage === "PRICE" ? (
-        <PriceConfirm
-          disabled={!live || !choice.canConfirmPrice}
-          onDecide={(accept) =>
-            void send(() =>
-              confirmProductPrice(offer.offerId, {
-                revision: choice.revision,
-                accept,
-              }),
-            )
-          }
-        />
-      ) : null}
+      <ChosenSummary
+        choice={choice}
+        stage={stage}
+        submitted={offer.actionId !== null}
+        confirm={
+          stage === "PRICE"
+            ? {
+                disabled: !live || !choice.canConfirmPrice,
+                onDecide: (accept) =>
+                  void send(() =>
+                    confirmProductPrice(offer.offerId, {
+                      revision: choice.revision,
+                      accept,
+                    }),
+                  ),
+              }
+            : null
+        }
+      />
       {error ? (
         <p role="alert" className="text-xs text-destructive">
           {error}
@@ -208,6 +201,22 @@ export function PurchaseChoiceCard({
       ) : null}
     </ChatCardFrame>
   );
+}
+
+/**
+ * 화면 시각으로 선택 기한이 지났는데 서버가 아직 시간 지남을 주지 않은 카드는 한 번 다시 읽는다. 서버가 주는 「다시 찾기」 가능 여부를 받으려는 것이다
+ */
+function useExpiryReload(
+  stale: boolean,
+  onChanged: (next: ProductOffer | null) => void,
+) {
+  const reload = useRef(onChanged);
+  useEffect(() => {
+    reload.current = onChanged;
+  });
+  useEffect(() => {
+    if (stale) reload.current(null);
+  }, [stale]);
 }
 
 /**
@@ -238,12 +247,68 @@ function useChoiceSend(
       result.code === "PRODUCT_OFFER_INVALID_CHOICE" ||
       result.code === "PRODUCT_OFFER_NOT_OPEN"
     ) {
-      setError("카드 내용이 바뀌었어요. 지금 내용을 보고 다시 골라 주세요.");
+      setError("선택 내용이 바뀌었어요. 지금 내용을 보고 다시 골라 주세요.");
       return onChanged(null);
     }
     setError(result.message);
   }
   return { send, sending, error };
+}
+
+/** 후보 목록이나 고른 후보다. 고른 뒤에도 다른 후보 보기와 옵션 다시 고르기로 돌아갈 수 있다(스펙 REQ14) */
+function CandidateSection({
+  choice,
+  stage,
+  value,
+  live,
+  update,
+  preview,
+}: {
+  choice: LastChoice;
+  stage: LastChoice["stage"];
+  value: ChoiceDraft;
+  live: boolean;
+  update: (next: Partial<ChoiceDraft>) => void;
+  preview: (candidateId: string, optionIds: string[], quantity: number) => void;
+}) {
+  const candidate = choice.candidates.find(
+    (row) => row.id === choice.candidateId,
+  );
+  return stage === "CANDIDATES" ||
+    (value.showCandidates && choice.canPreview) ? (
+    <CandidateList
+      choice={choice}
+      selected={choice.candidateId}
+      disabled={!live || !choice.canPreview}
+      onPick={(row) => {
+        update({ showCandidates: false, options: {} });
+        preview(row.id, [], value.quantity);
+      }}
+    />
+  ) : candidate ? (
+    <ChosenCandidate
+      candidate={candidate}
+      optionIds={choice.optionIds}
+      quantity={choice.quantity}
+      onShowOthers={
+        choice.canPreview && live && choice.candidates.length > 1
+          ? () => update({ showCandidates: true })
+          : null
+      }
+      onRepickOptions={
+        // 후보가 하나여도 고른 옵션을 바꿀 수 있다. 같은 후보에 빈 옵션을 보내면 서버가 옵션 단계를 다시 연다.
+        choice.canPreview &&
+        live &&
+        stage !== "OPTIONS" &&
+        needsOptionStep(candidate)
+          ? () => {
+              update({ options: {} });
+              preview(candidate.id, [], choice.quantity);
+            }
+          : null
+      }
+    />
+  ) : null;
 }
 
 /** 저장한 값이 지금 개정의 것이면 그 값을, 아니면 서버 값으로 처음 값을 만든다 */
@@ -395,7 +460,7 @@ function CandidateList({
           >
             <OfferImage key={row.imageUrl} url={row.imageUrl ?? null} />
             <div className="min-w-0 flex-1 space-y-1">
-              <CandidateFacts candidate={row} />
+              <CandidateFacts candidate={row} quantity={choice.quantity} />
               {!row.available ? (
                 <p className="text-xs text-muted-foreground">
                   여기서는 바로 살 수 없어요. 링크에서 확인해 주세요.
@@ -424,8 +489,14 @@ function CandidateList({
   );
 }
 
-/** 후보 한 개의 이름, 판매처, 합계, 도착 예정, 지난 구매가와 비교 링크다 */
-function CandidateFacts({ candidate }: { candidate: ChoiceCandidate }) {
+/** 후보 한 개의 이름, 판매처, 요청 수량의 합계, 도착 예정, 지난 구매가와 비교 링크다 */
+function CandidateFacts({
+  candidate,
+  quantity,
+}: {
+  candidate: ChoiceCandidate;
+  quantity: number;
+}) {
   const shipping =
     candidate.shippingKrw === undefined
       ? "배송비는 주문서에서 확인돼요"
@@ -446,7 +517,8 @@ function CandidateFacts({ candidate }: { candidate: ChoiceCandidate }) {
         </a>
         {" · "}
         <span data-testid="purchase-choice-total">
-          {won(candidateTotal(candidate))}
+          {quantity > 1 ? `${quantity}개 ` : ""}
+          {won(candidateTotal(candidate, quantity))}
         </span>{" "}
         ({shipping})
       </p>
@@ -471,15 +543,19 @@ function CandidateFacts({ candidate }: { candidate: ChoiceCandidate }) {
   );
 }
 
-/** 고른 후보와 고른 옵션의 사진이다. 다른 후보를 다시 고를 수 있으면 목록을 펼치는 단추를 둔다 */
+/** 고른 후보와 고른 옵션의 사진이다. 다른 후보나 옵션을 다시 고를 수 있으면 그 단추를 둔다 */
 function ChosenCandidate({
   candidate,
   optionIds,
+  quantity,
   onShowOthers,
+  onRepickOptions,
 }: {
   candidate: ChoiceCandidate;
   optionIds: readonly string[];
+  quantity: number;
   onShowOthers: (() => void) | null;
+  onRepickOptions: (() => void) | null;
 }) {
   const chosen = candidate.options.filter((option) =>
     optionIds.includes(option.id),
@@ -494,7 +570,7 @@ function ChosenCandidate({
     >
       <OfferImage key={photo} url={photo} />
       <div className="min-w-0 flex-1 space-y-1">
-        <CandidateFacts candidate={candidate} />
+        <CandidateFacts candidate={candidate} quantity={quantity} />
         {chosen.length > 0 ? (
           <p className="text-xs" data-testid="purchase-choice-chosen-options">
             {chosen
@@ -511,6 +587,17 @@ function ChosenCandidate({
             onClick={onShowOthers}
           >
             다른 후보 보기
+          </Button>
+        ) : null}
+        {onRepickOptions ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            data-testid="purchase-choice-repick-options"
+            onClick={onRepickOptions}
+          >
+            옵션 다시 고르기
           </Button>
         ) : null}
       </div>
@@ -691,48 +778,63 @@ function CommitButton({
 function ChosenSummary({
   choice,
   stage,
+  submitted,
+  confirm,
 }: {
   choice: LastChoice;
   stage: LastChoice["stage"];
+  /** 비서가 제출을 기록해 카드가 닫혔다(`actionId`). 사람 확인 없이 지나간 금액 변경도 이때 보인다 */
+  submitted: boolean;
+  /** 인상 확인 단계의 단추다. 그 밖의 단계는 null 이다 */
+  confirm: { disabled: boolean; onDecide: (accept: boolean) => void } | null;
 }) {
   const lines: ReactNode[] = [];
-  if (stage === "CHOSEN")
+  const handed = stage === "CHOSEN" || (stage === "CLOSED" && submitted);
+  if (handed)
     lines.push(
       choice.intent === "BUY"
         ? `${won(choice.chargeKrw ?? 0)} 구매를 맡겼어요. 비서가 주문서를 채우고 결제 단추까지 눌러요.`
         : "주문서 준비를 맡겼어요. 결제하지 않아요.",
     );
-  if (stage === "DECLINED") lines.push("바뀐 금액으로는 결제하지 않았어요.");
+  if (stage === "DECLINED")
+    lines.push(
+      "바뀐 금액으로는 결제하지 않았어요. 이 구매를 끝내려면 그만두기를 눌러 주세요.",
+    );
   const change = choice.change;
-  if (
-    change &&
-    (stage === "CHOSEN" || stage === "PRICE" || stage === "DECLINED")
-  )
+  if (change && (handed || stage === "PRICE" || stage === "DECLINED"))
     lines.push(
       `주문 합계 ${won(change.previousTotalKrw)} → ${won(change.orderTotalKrw)}, 카드 청구 ${won(change.previousChargeKrw)} → ${won(change.chargeKrw)}`,
     );
-  if (lines.length === 0) return null;
+  if (lines.length === 0 && !confirm) return null;
   return (
-    <div className="space-y-1 text-xs" data-testid="purchase-choice-summary">
-      {lines.map((line, index) => (
-        <p key={index}>{line}</p>
-      ))}
-    </div>
+    <>
+      <div className="space-y-1 text-xs" data-testid="purchase-choice-summary">
+        {lines.map((line, index) => (
+          <p key={index}>{line}</p>
+        ))}
+      </div>
+      {confirm ? (
+        <PriceConfirm chargeKrw={change?.chargeKrw ?? null} {...confirm} />
+      ) : null}
+    </>
   );
 }
 
 /** 인증 없이 바로 결제되는데 금액이 올랐을 때 한 번 확인받는다(스펙 「금액과 조건 대조」) */
 function PriceConfirm({
+  chargeKrw,
   disabled,
   onDecide,
 }: {
+  chargeKrw: number | null;
   disabled: boolean;
   onDecide: (accept: boolean) => void;
 }) {
   return (
     <div className="space-y-1">
       <p className="text-xs">
-        인증 없이 바로 결제되는 주문이라 오른 금액으로 진행할지 확인해 주세요.
+        금액이 올랐어요. 인증 없이 바로 결제되는 주문이라 이 금액으로 결제할지
+        골라 주세요.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button
@@ -742,7 +844,9 @@ function PriceConfirm({
           data-testid="purchase-choice-price-accept"
           onClick={() => onDecide(true)}
         >
-          바뀐 금액으로 결제
+          {chargeKrw === null
+            ? "바뀐 금액으로 결제"
+            : `${won(chargeKrw)}으로 결제`}
         </Button>
         <Button
           type="button"
