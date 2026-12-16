@@ -900,7 +900,7 @@ test("웹 검사는 quality와 설치를 공유하되 변경 여부와 실제 �
       }
     }
   }
-  for (const command of ["pnpm test:node", "pnpm typecheck", "pnpm build"])
+  for (const command of ["pnpm test:node", "pnpm typecheck"])
     assert.ok(webStep.includes(command));
   const shared = quality
     .split(/^ {6}- /m)
@@ -946,6 +946,38 @@ test("웹 검사는 quality와 설치를 공유하되 변경 여부와 실제 �
       }
     }
   }
+});
+
+test("웹 빌드는 같은 입력의 캐시를 쓰고 캐시가 비면 각 검사에서 직접 빌드한다", () => {
+  const jobs = workflowJobs();
+  const changes = jobs.get("changes")!;
+  const quality = jobs.get("quality")!;
+  const browser = jobs.get("browser")!;
+  assert.match(
+    changes,
+    /git ls-tree -r -z HEAD -- .tool-versions contracts web/,
+  );
+  assert.match(browser, /^ {4}needs: \[changes, browser-backend\]$/m);
+  for (const work of [quality, browser]) {
+    assert.match(work, /uses: actions\/cache\/restore@/);
+    assert.match(
+      work,
+      /path: web\/\.next\/standalone\n +key: \$\{\{ needs\.changes\.outputs\.web-build-key \}\}/,
+    );
+  }
+  assert.match(
+    browser,
+    /BROWSER_REUSE_SHARD_BUILD: \$\{\{ steps\.web-build\.outputs\.cache-hit == 'true' && '1' \|\| '0' \}\}/,
+  );
+  assert.doesNotMatch(browser, /uses: actions\/cache\/save@/);
+  assert.match(
+    quality,
+    /if \[ "\$WEB_BUILD_CACHED" != true \]; then\n +node test\/browser\/web-server\.ts --build-only/,
+  );
+  assert.match(
+    quality,
+    /steps\.web-tests\.outcome == 'success' && steps\.web-build\.outputs\.cache-hit != 'true'\n +&& \(github\.event_name != 'pull_request' \|\| needs\.changes\.outputs\.browser == 'true'\)\n +uses: actions\/cache\/save@/,
+  );
 });
 
 test("필수 검사 이름은 job 이름과 required 의 matrix 를 합쳐 브랜치 보호 목록과 같고 한 번씩만 나온다", () => {
