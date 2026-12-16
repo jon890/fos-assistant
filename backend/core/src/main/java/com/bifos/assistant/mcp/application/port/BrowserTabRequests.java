@@ -18,6 +18,10 @@ public interface BrowserTabRequests {
     ScreenHandoff handOffScreen(CurrentUser user, Long originExecutionId, String tabId, String needWire, String guide, boolean userAsked);
 
 
+    /** 그 사용자의 그 탭에 열린 넘기기 카드가 있는가. 종류와 넘긴 쪽을 가리지 않는다. */
+    boolean handedOff(CurrentUser user, String tabId);
+
+
     /** 화면 넘기기의 결과다. */
     enum ScreenHandoff {
         /** 새 카드를 열었다. */

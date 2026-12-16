@@ -162,6 +162,13 @@ public class ControlPlaneApprovals {
     }
 
 
+    /** 그 사용자의 그 탭에 열린 넘기기 카드가 있는가. 종류와 넘긴 쪽을 가리지 않는다. */
+    @Transactional(readOnly = true)
+    public boolean handedOff(CurrentUser user, String tabId) {
+        return actions.existsOpenHandoffOnTab(user.id(), tabId);
+    }
+
+
     /**
      * 비서가 스스로 진행할 수 없는 화면(사람 확인, 그림 글자, 본인 인증, 모르는 화면, 사람이 넘기라 함)을 대화의 넘기기 카드로 넘긴다
      * (docs/features/browser/agent-browser/design.md 의 「사람에게 화면 넘기기」). 카드는 지금 넘기기 카드이고 "다 했어요" 가 그 실행을 이어 간다.

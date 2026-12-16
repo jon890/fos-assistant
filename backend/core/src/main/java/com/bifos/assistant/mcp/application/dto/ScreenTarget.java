@@ -10,7 +10,7 @@ public record ScreenTarget(String tab, Refusal refusal) {
 
     /** 넘기지 않는 까닭이다. */
     public enum Refusal {
-        /** 지금 화면이 없거나 요청한 탭이 지금 화면이 아니다 */
+        /** 지금 화면이 없거나, 요청한 탭이 지금 화면이 아니거나, 지금 화면을 읽어 확인하지 못했다 */
         NO_TAB,
         /** 결제 넘기기가 열려 있다 */
         PAYMENT_HELD,

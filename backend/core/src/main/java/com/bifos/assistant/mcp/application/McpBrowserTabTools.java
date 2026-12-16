@@ -185,22 +185,38 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (tab.isEmpty()) {
             return ScreenTarget.refused(ScreenTarget.Refusal.NO_TAB);
         }
-        if (paymentScreen(caller, tab.get())) {
-            return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_SCREEN);
+        if (requests.handedOff(caller.user(), tab.get())) {
+            // 이미 넘긴 탭이다. 사람이 쥐어 차례나 읽기가 막혀도 새 카드 없이 그 카드를 가리킨다
+            return new ScreenTarget(tab.get(), null);
         }
-        return new ScreenTarget(tab.get(), null);
+        ScreenTarget.Refusal refusal = checkScreen(caller, tab.get());
+        return refusal == null ? new ScreenTarget(tab.get(), null) : ScreenTarget.refused(refusal);
     }
 
 
-    /** 사람이 쥐지 않은 지금 화면을 읽어 주문서나 결제 인증 화면인지 본다. 읽지 못하면 아니라고 본다. 넘긴 뒤에는 서버가 넘기기 카드로 지킨다. */
-    private boolean paymentScreen(McpCaller caller, String tab) {
+    /**
+     * 일반 화면 도구처럼 차례를 청한 뒤 지금 화면을 읽어 주문서나 결제 인증 화면인지 본다. 차례가 아니면 넘기지 않는다. 다른 일의 화면을 자기 대화의 카드로
+     * 넘겨 그 일의 읽기와 조작까지 막지 않게 하려는 것이다. 결제 경계라 확인하지 못하면 막는 쪽으로 기운다. 준비 확인이 거절되거나 읽지 못하면 넘기지 않고
+     * 화면을 다시 읽으라고 한다. 이미 넘긴 탭은 부르는 쪽이 이 확인 전에 그 카드를 가리킨다.
+     */
+    private ScreenTarget.Refusal checkScreen(McpCaller caller, String tab) {
         try {
-            ScreenRead screen = tabs.withScreenAccess(caller.user().id(),
-                () -> ready(caller).isPresent() ? null : readPage(caller, tab, new LinkedHashMap<>(), false, null));
-            return screen != null && (screen.read().paymentScreen() || screen.read().authenticationRequired());
+            return tabs.withScreenAccess(caller.user().id(), () -> {
+                if (access.turn(caller).isPresent()) {
+                    return ScreenTarget.Refusal.OTHER_TURN;
+                }
+                if (ready(caller).isPresent()) {
+                    return ScreenTarget.Refusal.NO_TAB;
+                }
+                ScreenRead screen = readPage(caller, tab, new LinkedHashMap<>(), false, null);
+                if (screen == null) {
+                    return ScreenTarget.Refusal.NO_TAB;
+                }
+                return screen.read().paymentScreen() || screen.read().authenticationRequired() ? ScreenTarget.Refusal.PAYMENT_SCREEN : null;
+            });
         } catch (RuntimeException ex) {
             log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
-            return false;
+            return ScreenTarget.Refusal.NO_TAB;
         }
     }
 

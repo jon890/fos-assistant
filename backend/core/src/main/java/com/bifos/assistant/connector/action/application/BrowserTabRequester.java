@@ -20,6 +20,12 @@ class BrowserTabRequester implements BrowserTabRequests {
 
 
     @Override
+    public boolean handedOff(CurrentUser user, String tabId) {
+        return approvals.handedOff(user, tabId);
+    }
+
+
+    @Override
     public ScreenHandoff handOffScreen(CurrentUser user, Long originExecutionId, String tabId, String needWire, String guide, boolean userAsked) {
         HandoffNeed need = HandoffNeed.fromWire(needWire).filter(ControlPlaneApprovals.SCREEN_NEEDS::contains)
             .orElseThrow(() -> new IllegalArgumentException("screen handoff need is not valid"));

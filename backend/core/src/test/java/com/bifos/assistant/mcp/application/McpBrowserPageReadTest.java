@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import com.bifos.assistant.browser.domain.CrashedTabException;
@@ -202,6 +203,28 @@ class McpBrowserPageReadTest {
 
         assertThat(sites.site(31L, "call_1")).isEmpty();
         verify(ownedSites).refuseRead(eq(caller), any(PageRead.class), anyMap());
+    }
+
+
+    @Test
+    @DisplayName("사람에게 넘길 화면은 결제 경계라 확인하지 못하면 막는다: 읽기가 실패하거나 예외가 나면 다시 읽으라고 거절하고, 주문서나 결제 인증 화면이면 결제 넘기기로 보낸다")
+    void screenTargetFailsClosed() {
+        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
+
+        screenOn("A1", PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
+        assertThat(tools.screenTarget(caller, "current").refusal()).as("읽기 실패").isEqualTo(ScreenTarget.Refusal.NO_TAB);
+
+        when(tabs.read(eq(7L), any(), any())).thenThrow(new IllegalStateException("cdp"));
+        assertThat(tools.screenTarget(caller, "current").refusal()).as("읽기 예외").isEqualTo(ScreenTarget.Refusal.NO_TAB);
+
+        org.mockito.Mockito.reset(tabs);
+        when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
+        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, List.of(), false, "S1", true, "", false, true));
+        assertThat(tools.screenTarget(caller, "current").refusal()).as("결제 인증 화면").isEqualTo(ScreenTarget.Refusal.PAYMENT_SCREEN);
+
+        screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "확인", "", false, List.of(), false, "S1"));
+        assertThat(tools.screenTarget(caller, "current")).isEqualTo(new ScreenTarget("A1", null));
     }
 
 

@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import ch.qos.logback.classic.Level;
@@ -217,6 +219,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     ConnectorHandoffs handoffs;
+
+    @Autowired
+    BrowserTurns browserTurns;
 
     @Autowired
     HandoffButtons buttons;
@@ -1016,6 +1021,22 @@ class McpBrowserTabToolsTest {
             assertThat(open.tab()).isEqualTo("TAB1");
         });
         assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 일이 브라우저 차례를 쥐었으면 그 일의 화면을 자기 대화의 카드로 넘기지 않고 차례를 기다리라고 거절한다")
+    void screenHandoffNeedsTurn() throws Exception {
+        cdp.pageRead = page("https://mail.example.com/challenge", """
+            {"ref":"e1","kind":"button","label":"Verify you are human","free_click":true,"effect":"locked"}""");
+        turnOn(dad);
+        // 같은 사용자의 다른 대화 실행이 먼저 브라우저 차례를 쥐었다
+        AgentExecution other = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
+        assertThat(browserTurns.request(dad.id(), BrowserTurnKeys.of(other), conversation.id(), false).granted()).isTrue();
+        var handoff = json.createObjectNode().put("type", "human_check").put("tab", "current");
+
+        assertThat(text(call("browser_handoff", handoff))).contains("refused", "browser_turn_wait");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
 
 
