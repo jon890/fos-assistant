@@ -235,7 +235,7 @@ final class BaselineSnapshot {
     static List<String> fingerprint(Connection connection) throws SQLException {
         List<String> lines = new ArrayList<>();
         lines.addAll(query(connection, """
-            SELECT CONCAT_WS('|', 'table', table_name, table_type, engine, table_collation, table_comment)
+            SELECT CONCAT_WS('|', 'table', table_name, table_type, engine, row_format, table_collation, table_comment)
             FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name NOT LIKE ?
             ORDER BY table_name
             """, HISTORY_PATTERN));
@@ -248,7 +248,7 @@ final class BaselineSnapshot {
             """, HISTORY_PATTERN));
         lines.addAll(query(connection, """
             SELECT CONCAT_WS('|', 'index', table_name, index_name, non_unique, seq_in_index, IFNULL(column_name, '-'),
-                IFNULL(expression, '-'), IFNULL(sub_part, '-'), IFNULL(collation, '-'), index_type, is_visible)
+                IFNULL(expression, '-'), IFNULL(sub_part, '-'), IFNULL(collation, '-'), index_type, is_visible, index_comment)
             FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name NOT LIKE ?
             ORDER BY table_name, index_name, seq_in_index
             """, HISTORY_PATTERN));
