@@ -10,6 +10,8 @@ import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.application.dto.DelegationTurn;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
 import com.bifos.assistant.chat.turn.application.dto.DelegationLine;
+import com.bifos.assistant.chat.turn.application.dto.DelegationLineStatus;
+import com.bifos.assistant.chat.turn.application.port.DelegationSubtaskStates;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -43,6 +45,7 @@ public class DelegationLines {
     private final ResultDeliveryRecorder deliveries;
     private final AgentService agents;
     private final ChatMessageRepository messages;
+    private final DelegationSubtaskStates subtaskStates;
 
 
     /**
@@ -61,7 +64,8 @@ public class DelegationLines {
         List<AgentExecution> children = executions
             .findByParentExecutionIdInAndDelegationKeyIsNotNullOrderByIdAsc(answerExecutions);
         Map<Long, Agent> labels = agentsOf(children);
-        // 하위 작업이 멈췄다 다시 돌면 실행이 늘어난다. 하위 작업마다 첫 실행 자리에 한 줄만 두고 상태는 마지막 실행의 것이다
+        Map<Long, DelegationSubtaskStates.State> states = statesOf(children);
+        // 하위 작업이 멈췄다 다시 돌아도 첫 실행 자리에 한 줄만 두고, 지금 하위 작업 상태를 보여 준다.
         Map<String, AgentExecution> firsts = new LinkedHashMap<>();
         Map<String, AgentExecution> lasts = new HashMap<>();
         for (AgentExecution child : children) {
@@ -71,7 +75,7 @@ public class DelegationLines {
         }
         Map<Long, List<DelegationLine>> lines = new LinkedHashMap<>();
         firsts.forEach((key, first) -> lines.computeIfAbsent(first.parentExecutionId(), parent -> new ArrayList<>())
-            .add(lineOf(first.id(), lasts.get(key), labels)));
+            .add(lineOf(first.id(), lasts.get(key), labels, states)));
         return lines;
     }
 
@@ -187,7 +191,34 @@ public class DelegationLines {
     public Optional<DelegationLine> directDelegation(Long executionId) {
         return executions.findById(executionId)
             .filter(DelegationLines::isDirectDelegation)
-            .map(execution -> lineOf(firstRunOf(execution), execution, agentsOf(List.of(execution))));
+            .map(execution -> {
+                Long lineId = firstRunOf(execution);
+                Long statusExecutionId = execution.subtaskId() == null ? null : execution.id();
+                return new DelegationLine(lineId, execution.parentExecutionId(), DelegationLineStatus.of(execution.status()),
+                    AgentLabel.of(agentsOf(List.of(execution)).get(execution.agentId())), statusExecutionId);
+            });
+    }
+
+
+    /** 손자 실행이 마지막으로 끝나 하위 작업이 옮겨졌으면 그 하위 작업의 맡긴 줄도 다시 읽는다. */
+    public Optional<DelegationLine> finishedDelegation(Long executionId) {
+        return executions.findById(executionId).flatMap(execution -> {
+            if (isDirectDelegation(execution)) {
+                return Optional.of(delegationOf(firstRunOf(execution), execution));
+            }
+            if (execution.subtaskId() == null || execution.rootExecutionId() == null) {
+                return Optional.empty();
+            }
+            return executions.findFirstBySubtaskIdAndParentExecutionIdAndDelegationKeyIsNotNullOrderByIdAsc(
+                execution.subtaskId(), execution.rootExecutionId())
+                .filter(DelegationLines::isDirectDelegation)
+                .map(first -> delegationOf(first.id(), first));
+        });
+    }
+
+
+    private DelegationLine delegationOf(Long lineId, AgentExecution execution) {
+        return lineOf(lineId, execution, agentsOf(List.of(execution)), statesOf(List.of(execution)));
     }
 
 
@@ -220,16 +251,30 @@ public class DelegationLines {
 
 
     private static DelegationLine lineOf(AgentExecution execution, Map<Long, Agent> labels) {
-        return lineOf(execution.id(), execution, labels);
+        return new DelegationLine(execution.id(), execution.parentExecutionId(), execution.status(), AgentLabel.of(labels.get(execution.agentId())));
     }
 
 
-    /** 줄 번호는 {@code lineId} 이고 부모, 상태, 이름표는 {@code execution} 의 것이다. */
-    private static DelegationLine lineOf(Long lineId, AgentExecution execution, Map<Long, Agent> labels) {
-        return new DelegationLine(
-            lineId,
-            execution.parentExecutionId(),
-            execution.status(),
-            AgentLabel.of(labels.get(execution.agentId())));
+    /** 하위 작업의 상태는 대화마다 한 번에 읽는다. */
+    private Map<Long, DelegationSubtaskStates.State> statesOf(List<AgentExecution> children) {
+        Map<Long, List<AgentExecution>> byConversation = children.stream()
+            .filter(child -> child.subtaskId() != null && child.conversationId() != null)
+            .collect(Collectors.groupingBy(AgentExecution::conversationId));
+        Map<Long, DelegationSubtaskStates.State> states = new HashMap<>();
+        byConversation.forEach((conversationId, runs) -> states.putAll(subtaskStates.read(runs.getFirst().userId(), conversationId,
+            runs.stream().map(AgentExecution::subtaskId).collect(Collectors.toSet()))));
+        return states;
+    }
+
+
+    private static DelegationLine lineOf(Long lineId, AgentExecution execution, Map<Long, Agent> labels,
+        Map<Long, DelegationSubtaskStates.State> states) {
+        AgentLabel label = AgentLabel.of(labels.get(execution.agentId()));
+        DelegationSubtaskStates.State state = execution.subtaskId() == null ? null : states.get(execution.subtaskId());
+        if (state == null) {
+            return new DelegationLine(lineId, execution.parentExecutionId(), execution.status(), label);
+        }
+        Long statusExecutionId = state.executionId() == null ? execution.id() : state.executionId();
+        return new DelegationLine(lineId, execution.parentExecutionId(), state.status(), label, statusExecutionId);
     }
 }

@@ -44,6 +44,7 @@ import java.util.LinkedHashSet;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.core.Ordered;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -147,6 +148,7 @@ public class SubtaskScheduler {
 
     /** 위임 실행이 끝나면 하위 작업의 실행이었을 때 그 하위 작업을 옮기고, 자리가 비었으니 차례를 정한다. 예외는 다른 리스너를 막지 않게 로그만 남긴다. */
     @EventListener
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     public void onDelegationFinished(DelegationFinished event) {
         if (event.executionId() == null) {
             return;

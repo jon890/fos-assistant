@@ -8,6 +8,9 @@ import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.DelegationLines;
 import com.bifos.assistant.chat.turn.application.TurnResponseTimes;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
+import com.bifos.assistant.chat.turn.application.dto.DelegationLine;
+import java.util.Optional;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
@@ -34,29 +37,28 @@ public class DelegationLineNotifier {
 
     @EventListener
     public void onStarted(DelegationStarted event) {
-        publish(event.conversationId(), event.executionId());
+        publish(event.conversationId(), event.executionId(), lines::directDelegation);
         // 맡긴 일 카드가 처음 뜬 때는 그 일을 맡긴 turn 의 첫 표시 후보다(응답 시간 추이 스펙 DECISION29)
         responseTimes.cardShown(event.executionId());
     }
 
 
     /**
-     * 끝난 줄을 위임 결과 자동 turn 의 사건보다 먼저 보내려고 다음 turn 을 정하는 리스너보다 앞에 둔다. 실행 번호가 빈 사건(Hermes 내장 위임의
-     * 끝)은 맡긴 줄이 없어 보내지 않는다.
+     * 하위 작업이 사람 차례로 멈췄는지 저장한 뒤 줄을 읽고, 같은 종료 사건을 받은 다음 turn 리스너보다 먼저 보낸다.
      */
     @EventListener
-    @Order(Ordered.HIGHEST_PRECEDENCE)
+    @Order(Ordered.HIGHEST_PRECEDENCE + 1)
     public void onFinished(DelegationFinished event) {
-        publish(event.conversationId(), event.executionId());
+        publish(event.conversationId(), event.executionId(), lines::finishedDelegation);
     }
 
 
-    private void publish(Long conversationId, Long executionId) {
+    private void publish(Long conversationId, Long executionId, Function<Long, Optional<DelegationLine>> read) {
         if (conversationId == null || executionId == null) {
             return;
         }
         try {
-            lines.directDelegation(executionId)
+            read.apply(executionId)
                 .ifPresent(line -> conversations.findById(conversationId)
                     .map(Conversation::publicId)
                     .ifPresent(publicId -> hub.publish(conversationId, ChatEvent.delegation(publicId, line))));
