@@ -241,7 +241,8 @@ export function useLoginCard(
       setFailure(result.message);
       return;
     }
-    if (result.state.notice !== null) {
+    // 끝난 로그인만 넘기기를 마친다. 입력이나 추가 인증이 남은 카드(칸, 인증번호, 사람 할 일)나 안내가 붙은 카드는 화면을 닫고 그 카드를 보인다
+    if (result.state.notice !== null || result.state.step !== "DONE") {
       closeScreen();
       accept(result.state, false);
       return;

@@ -38,7 +38,7 @@ research-pickle 2단계에서 읽는다. 1단계 조사 메모(`.orch/previews/<
 | 영역별 기능 목록과 진행 상태 | `docs/features/README.md`, 영역마다 `docs/features/<영역>/README.md` |
 | 기능 하나의 지금 동작과 합의한 변경 | `docs/features/<영역>/<id>/README.md`, `spec.md` |
 | 연결할 수 있는 외부 서비스와 도구 | `connectors/*/assistant.json`, `connectors/README.md` |
-| 사이트별 작업 요령(한국 서비스) | `backend/src/main/resources/playbooks/` |
+| 사이트별 작업 요령(한국 서비스) | 공용 playbook(DB, 관리자 작업 지식 화면) |
 
 상대 기능마다 위에서 가장 가까운 우리 기능을 찾아 상태를 정한다.
 

@@ -3,6 +3,7 @@
  * Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
  */
 import type { ProductOffer } from "./product-offer.ts";
+import { liveStage } from "./last-choice.ts";
 
 /** 누가 골랐는지다. 사람(`USER`), 고르기를 맡은 담당(`DELEGATED`), 후보가 하나라 담당(`SINGLE`)이다. 키가 없는 옛 카드는 사람이다 */
 export type OfferPicker = "USER" | "DELEGATED" | "SINGLE";
@@ -18,11 +19,12 @@ export function offerExpired(offer: ProductOffer, now: number) {
 
 /**
  * 사람이 아직 볼 일이 남은 카드인가. 열린 카드(수명이 지난 것 포함)와 승인을 기다리거나 수명이 지난 구매 승인 카드다. 단계 보기는 이 카드를
- * 그 종류의 단계가 모두 끝났어도 지금 단계에 그린다
+ * 그 종류의 단계가 모두 끝났어도 지금 단계에 그린다. 마지막 선택 카드는 사람이 고르거나 조건을 읽는 중이거나 시간이 지난 단계다
  */
 export function offerLive(
-  offer: Pick<ProductOffer, "status" | "purchaseApproval">,
+  offer: Pick<ProductOffer, "status" | "purchaseApproval" | "lastChoice">,
 ) {
+  if (offer.lastChoice) return liveStage(offer.lastChoice);
   const approval = offer.purchaseApproval?.status;
   return (
     offer.status === "OPEN" ||
