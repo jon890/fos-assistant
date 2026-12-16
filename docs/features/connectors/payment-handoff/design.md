@@ -66,7 +66,7 @@
 | `connector.offer` | 주문서 준비값(`checkout_draft`). 준비값을 처음 만들 때 같은 범위에 새 승인을 기다리는 묶음이 있으면 그 묶음 번호를 적는다. 카드를 그만두면 그 번호로 묶음 닫기를 부른다 |
 | `connector.financial` | 실행 권한(ticket)과 claim. 다시 누르기 claim 과 확정 claim 을 받는다 |
 | `mcp` | 비서가 부르는 Control Plane 도구 둘(`payment_handoff`, `payment_orders_report`)의 정의와 인자 검사, 넘긴 동안의 화면 조작 거절. 포트로 `connector` 를 부른다 |
-| `browser` | 읽기 식의 키패드 표시(`page-read.js`), 화면 조작 실행기(`BrowserPageActs`). 확정 단추와 거절 단추 누르기가 이 실행기를 쓴다 |
+| `browser` | 읽기 식의 키패드 표시(`browser-image/service/page-read.ts`), 화면 조작 실행기(`BrowserPageActs`). 확정 단추와 거절 단추 누르기가 이 실행기를 쓴다 |
 | `followup` | 결제 할 일 줄과 끝냄, 그만둠. 결제 묶음을 모른다. 닫힘 사건만 낸다(PR2) |
 | `notification` | 다시 알림. 지금 조용한 시간, 묶음 끄기, 알림 목록 규칙 그대로다 |
 | 웹 | PR1 은 넘겨받은 화면의 열기와 접기 호출 하나. PR3 은 한 줄 글, 결제 할 일의 "지금 하기" |
@@ -324,7 +324,7 @@ stateDiagram-v2
 | 방어 | 넣는가 | 까닭 |
 | --- | --- | --- |
 | 결제 넘기기(`PAYMENT`, `PAYMENT_AUTH`, 까닭이 `payment` 인 `HUMAN_STEP`)의 묶음이 `HANDED` 인 동안, 그 묶음을 연 실행 트리의 화면 조작 도구(`browser_page_click`, `browser_page_act`, `browser_page_open`)를 탭과 상관없이 거절한다 | 넣는다 | 사이트를 구분하지 않는다. 모델이 본인 확인으로 판단해 넘긴 뒤에는 사람의 마침 신호나 열 때의 만료 판단까지 클릭이 생기지 않는다. 인증 창이 새 탭으로 떠도 막힌다. 읽기 도구(`browser_tabs`, `browser_page_read`, `browser_page_screenshot`)와 새 탭 열기(`browser_tab_open`)는 막지 않는다. `CHECKING` 뒤의 상태는 사람이 화면을 마쳤거나 화면이 만료된 뒤라 막지 않는다. 내역 읽기, 다시 열기, 팝업 정리가 같은 트리의 조작을 쓴다 |
-| 읽기 식(`page-read.js`)이 한 덩어리 안에서 이름이 숫자 한 글자이거나 빈 단추가 10개 이상 모인 것을 키패드로 보고, 그 단추에 `human_only`(`reason: secret`)를 붙인다 | 넣는다 | 모델이 넘기기 전에 누르려 해도 지금 사람 몫 요소 규칙이 실행 직전에 거절한다. 글자 규칙이라 넘치게 잡지만 키패드 밖에서 숫자 단추 열 개가 모이는 화면은 드물다 |
+| 읽기 식(`browser-image/service/page-read.ts`)이 한 덩어리 안에서 이름이 숫자 한 글자이거나 빈 단추가 10개 이상 모인 것을 키패드로 보고, 그 단추에 `human_only`(`reason: secret`)를 붙인다 | 넣는다 | 모델이 넘기기 전에 누르려 해도 지금 사람 몫 요소 규칙이 실행 직전에 거절한다. 글자 규칙이라 넘치게 잡지만 키패드 밖에서 숫자 단추 열 개가 모이는 화면은 드물다 |
 | 사이트별 키패드 선택자 목록 | 넣지 않는다 | 사이트별 분기 코드다. 그림으로 그린 키패드는 위 표시로 잡히지 않지만 첫째 방어와 모델 판단, 작업 지식이 지킨다 |
 
 거절은 `mcp` 의 화면 조작 도구가 실행 전에 포트(`PaymentHandoffGuard.open(executionRootId)`)로 묻는다. 거절 상태는 새 값 `payment_handoff_open` 이고 결과 글은 "사람이 결제 화면을 마칠 때까지 화면을 누르지 않는다" 다. 이 상태 값은 범용 브라우저 설계의 거절 상태 목록에 더한다(아래 "다른 기능의 규칙 변경").

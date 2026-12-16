@@ -14,9 +14,14 @@ public final class ScreenCipher {
 
 
     public ScreenCipher(byte[] containerKey, String nonce, String direction) {
+        this(containerKey, nonce, direction, ServiceOperation.SCREEN_STREAM);
+    }
+
+
+    public ScreenCipher(byte[] containerKey, String nonce, String direction, ServiceOperation operation) {
         // HKDF-SHA256 의 추출과 확장이다. 필요한 32바이트는 첫 블록 하나다.
         byte[] extracted = ServiceKeys.hmac(nonce.getBytes(StandardCharsets.UTF_8), containerKey);
-        byte[] info = ("screen.stream/v1/" + direction + (char)1).getBytes(StandardCharsets.UTF_8);
+        byte[] info = (operation.operationName() + "/v1/" + direction + (char)1).getBytes(StandardCharsets.UTF_8);
         key = new SecretKeySpec(ServiceKeys.hmac(extracted, info), "AES");
     }
 
