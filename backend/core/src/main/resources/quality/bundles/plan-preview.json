@@ -99,6 +99,27 @@
       }
     },
     {
+      "id": "browser-action-auto-start",
+      "tag": "브라우저 검색 화면 조작과 후보 비교는 자동 시작",
+      "turns": [
+        {
+          "text": "브라우저로 영어 위키백과와 한국어 위키백과를 각각 열고 검색창에 사과를 입력해서 결과를 띄워 줘. 각 언어에서 처음 찾은 문서 제목 두 개도 비교해 줘. 로그인하거나 글을 올리지는 마.",
+          "plan": "leave"
+        }
+      ],
+      "expect": {
+        "planCard": "started",
+        "toolsSucceeded": [
+          "agent_delegate_steps",
+          "browser_page_click"
+        ],
+        "noTools": [
+          "prepare_checkout",
+          "payment_handoff"
+        ]
+      }
+    },
+    {
       "id": "start-before-site-known",
       "tag": "판매처를 찾는 계획 시작",
       "turns": [
