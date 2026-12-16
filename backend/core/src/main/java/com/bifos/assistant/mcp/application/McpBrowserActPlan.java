@@ -480,8 +480,9 @@ public class McpBrowserActPlan {
 
     Map<String, Object> capacity(McpCaller caller, boolean opening, String serviceId) {
         String status = serviceId != null ? BriefingBrowserScope.CAPACITY_WAIT : "browser_capacity";
+        var service = serviceId == null ? null : new McpBrowserRetries.ServiceBudget(serviceId, resources.text(BrowserToolText.SERVICE_TIME_UP_NEXT));
         return retries.retry(caller, status, "capacity", resources.text(BrowserToolText.BROWSER_CAPACITY_MESSAGE),
-            resources.text(opening ? BrowserToolText.BROWSER_WAIT_OPEN_NEXT : BrowserToolText.BROWSER_WAIT_READ_NEXT), true, serviceId);
+            resources.text(opening ? BrowserToolText.BROWSER_WAIT_OPEN_NEXT : BrowserToolText.BROWSER_WAIT_READ_NEXT), true, service);
     }
 
 

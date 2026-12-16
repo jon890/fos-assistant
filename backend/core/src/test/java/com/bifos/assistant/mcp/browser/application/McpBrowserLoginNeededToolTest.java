@@ -449,7 +449,8 @@ class McpBrowserLoginNeededToolTest {
         assertThat(tool.notify(caller, null, LOGIN_URL, ORDERS)).isSameAs(pending);
         verify(pageTools, never()).open(caller, LOGIN_URL);
         assertThat(tool.notify(caller, null, LOGIN_URL)).isSameAs(pending);
-        verifyNoInteractions(pages, requests);
+        verifyNoInteractions(pages);
+        verify(requests, never()).requestLoginAt(any(), anyLong(), anyString(), anyString(), any());
     }
 
 

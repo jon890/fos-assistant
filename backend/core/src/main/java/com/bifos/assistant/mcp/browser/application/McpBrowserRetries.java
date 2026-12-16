@@ -39,6 +39,10 @@ public final class McpBrowserRetries {
     private record RetryKey(String reason, String serviceId) {}
 
 
+    /** 한 브리핑 서비스에서 상한을 썼을 때 다음 서비스로 넘어가는 데 쓰는 값이다. */
+    public record ServiceBudget(String id, String exhaustedNext) {}
+
+
     public Optional<Map<String, Object>> serviceStopped(McpCaller caller, String serviceId) {
         synchronized (budgets) {
             RetryBudget budget = budgets.get(caller.executionId());
@@ -109,21 +113,26 @@ public final class McpBrowserRetries {
     }
 
 
-    public Map<String, Object> retry(McpCaller caller, String status, String reason, String message, String next, boolean stopsBrowser, String serviceId) {
+    public Map<String, Object> retry(McpCaller caller, String status, String reason, String message, String next, boolean stopsBrowser, ServiceBudget service) {
         Long runId = caller.executionId();
         if (runId == null) {
             return stop(status, "retry_exhausted", message);
         }
-        RetryKey key = new RetryKey(reason, serviceId);
+        RetryKey key = new RetryKey(reason, service == null ? null : service.id());
         int remaining;
         synchronized (budgets) {
             RetryBudget budget = budgets.computeIfAbsent(runId, ignored -> new RetryBudget());
             int offered = budget.offered.getOrDefault(key, 0);
             if (offered >= RETRY_LIMIT) {
+                if (service != null) {
+                    Map<String, Object> result = McpToolService.jsonFailure(
+                        Map.of("status", status, "message", message, "reason", "retry_exhausted", "remaining_attempts", 0),
+                        ToolFailureText.alternative(status, service.exhaustedNext()));
+                    budget.stoppedServices.put(service.id(), result);
+                    return result;
+                }
                 Map<String, Object> result = stop(status, "retry_exhausted", message);
-                if (serviceId != null) {
-                    budget.stoppedServices.put(serviceId, result);
-                } else if (stopsBrowser) {
+                if (stopsBrowser) {
                     budget.browserStopped = result;
                 }
                 return result;
