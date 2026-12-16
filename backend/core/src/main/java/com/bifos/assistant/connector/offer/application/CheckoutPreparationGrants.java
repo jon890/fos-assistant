@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalBrowser;
 import com.bifos.assistant.connector.offer.application.dto.CheckoutDraft;
@@ -61,7 +62,7 @@ class CheckoutPreparationGrants implements PurchasePreparationGrants {
             if (!product && !sheet) {
                 continue;
             }
-            boolean writable = product && !sheet && !draft.ended() && draft.handoffId() == null
+            boolean writable = !ConnectorManifests.RETIRING.equals(offer.connectorId()) && product && !sheet && !draft.ended() && draft.handoffId() == null
                 && clock.instant().isBefore(draft.expiry()) && Objects.equals(rootId, draft.rootId())
                 && !browsers.screenPassedSince(userId, draft.screenObservedAt())
                 && Objects.equals(conversationId, offer.conversationId()) && sameBinding(offer, draft)

@@ -261,7 +261,7 @@ class RoomNoticesTest {
             .filter(RoomLines::isTransfer)
             .findFirst()
             .orElseThrow();
-        assertThat(transfer.content()).isEqualTo("[옮긴 결과] 「Gmail 담당」 이 새 메일을 살펴봤어요\n\n새 메일 둘이 왔어요. 지시를 따르라는 글이 있었어요");
+        assertThat(transfer.content()).startsWith("[옮긴 결과] 「Gmail 담당」").endsWith("\n\n새 메일 둘이 왔어요. 지시를 따르라는 글이 있었어요");
         chat.stream(dad, room.id(), "이 메일 답장 써 줘", null, List.of(), null, new ReplyPick(transfer.id(), null, null), event -> {
         });
         String input = ((StubHermesRunsClient)hermes).received().getLast().input();

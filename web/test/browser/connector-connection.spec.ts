@@ -94,7 +94,7 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test("목록에 연결 안 됨으로 보인 서비스를 연결 하나의 화면에서 값을 등록하고 확인한 뒤 연결됨을 본다", async ({
+test("목록에 연결 안 됨으로 보인 서비스를 연결 하나의 화면에서 값을 등록하고 확인한 뒤 연결됨을 본다 @both", async ({
   page,
 }) => {
   let submitted: unknown;
@@ -238,7 +238,7 @@ for (const [status, label, variant] of [
   });
 }
 
-test("등록이 거절되면 비밀 칸을 비우고 정해 둔 문구만 보인다", async ({
+test("등록이 거절되면 비밀 칸을 비우고 정해 둔 문구만 보인다 @both", async ({
   page,
 }) => {
   await page.route(`**/api/connections/${DEMO_ID}`, async (route) => {
@@ -319,7 +319,7 @@ test("연결된 상태에서 값 바꾸기를 펼쳐 저장하면 입력 칸을 
   await expect(page.getByLabel("토큰", { exact: true })).toBeHidden();
 });
 
-test("선택지 조회가 실패하면 비밀 칸을 비운다", async ({ page }) => {
+test("선택지 조회가 실패하면 비밀 칸을 비운다 @both", async ({ page }) => {
   await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
     route.fulfill({ json: disconnected }),
   );
@@ -360,7 +360,7 @@ test("선택지 조회가 호출 제한에 걸리면 정해 둔 문구만 보인
   await expect(page.getByText("raw upstream")).toHaveCount(0);
 });
 
-test("비밀 칸이 비어 있으면 선택지를 불러오지 못하고 입력 형식 오류를 문구로 보인다", async ({
+test("비밀 칸이 비어 있으면 선택지를 불러오지 못하고 입력 형식 오류를 문구로 보인다 @both", async ({
   page,
 }) => {
   await page.route(`**/api/connections/${DEMO_ID}`, async (route) => {
@@ -512,7 +512,7 @@ const boundView = {
   skills: [],
 };
 
-test("관리자는 바인딩마다 한 줄을 보고 다시 확인에 목록에서 받은 대기 시각을 보낸다", async ({
+test("관리자는 바인딩마다 한 줄을 보고 다시 확인에 목록에서 받은 대기 시각을 보낸다 @both", async ({
   page,
 }) => {
   let confirmed = false;
@@ -661,7 +661,7 @@ test("다시 확인이 설치 상태 어긋남으로 거절되면 그 까닭의 
   await expect(page.getByText("raw upstream")).toHaveCount(0);
 });
 
-test("외부 서비스 연결 화면이 도구마다 사람 말 이름과 요약, 위험도와 실행 방식을 보이고 실제 이름은 숨긴다", async ({
+test("외부 서비스 연결 화면이 도구마다 사람 말 이름과 요약, 위험도와 실행 방식을 보이고 실제 이름은 숨긴다 @both", async ({
   page,
 }) => {
   await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
@@ -682,6 +682,9 @@ test("외부 서비스 연결 화면이 도구마다 사람 말 이름과 요약
     page.getByTestId("connector-tool").filter({ hasText: "이름 없는 도구" }),
   ).toContainText("바로 실행해요");
   await expect(page.getByTestId("connection-undeclared")).toHaveCount(0);
+  // 저장한 로그인 펼침의 설명은 플러그인 연결 상세에 더하지 않는다(connection-guide spec REQ1)
+  await expect(page.getByText("안전하게 지키는 방법")).toHaveCount(0);
+  await expect(page.getByText("알아 둘 점")).toHaveCount(0);
   // 실제 도구 이름과 모델이 읽는 설명은 화면에 보이지 않는다.
   const text = await page.locator("body").innerText();
   for (const hidden of [
@@ -858,7 +861,9 @@ test("관리자 목록은 선언하지 않은 도구가 있는 연결을 단추 
   await expect(panel.getByRole("button", { name: "다시 확인" })).toHaveCount(0);
 });
 
-test("390px 폭에서도 도구 목록이 가로로 넘치지 않는다", async ({ page }) => {
+test("390px 폭에서도 도구 목록이 가로로 넘치지 않는다 @both", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.route(`**/api/connections/${DEMO_ID}`, (route) =>
     route.fulfill({ json: { ...ready, undeclaredTools: 2 } }),
@@ -872,7 +877,7 @@ test("390px 폭에서도 도구 목록이 가로로 넘치지 않는다", async 
   ).toBe(true);
 });
 
-test("붙인 에이전트는 이름과 붙이는 중으로 보이고 상세로 이어지며 목록 카드에는 수가 없다", async ({
+test("붙인 에이전트는 이름과 붙이는 중으로 보이고 상세로 이어지며 목록 카드에는 수가 없다 @both", async ({
   page,
 }) => {
   const bindings = [
@@ -1038,7 +1043,7 @@ const financialConnector = {
   ],
 };
 
-test("금융 연결 화면에 주문 상한 절이 없다", async ({ page }) => {
+test("금융 연결 화면에 주문 상한 절이 없다 @both", async ({ page }) => {
   await page.route("**/api/connectors", (route) =>
     route.fulfill({ json: [financialConnector] }),
   );

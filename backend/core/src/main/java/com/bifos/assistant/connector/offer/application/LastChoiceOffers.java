@@ -1,7 +1,6 @@
 package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
@@ -26,7 +25,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.function.Function;
@@ -36,7 +34,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
-/** 두 경로가 한 하위 작업에 만든 카드를 직렬화한다. 브라우저와 플러그인 호출은 이 트랜잭션 밖에서 끝낸다. */
+/** 기본 비서가 브라우저에서 확인한 후보를 하위 작업마다 한 카드에 담는다. */
 @Service
 @RequiredArgsConstructor
 public class LastChoiceOffers implements PurchaseCandidates {
@@ -49,7 +47,6 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private final AgentExecutionRepository executions;
     private final ProductOfferRepository offers;
     private final ChoiceCards cards;
-    private final CheckoutDrafts drafts;
     private final Clock clock;
     private final PlatformTransactionManager transactions;
 
@@ -61,13 +58,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
     @Override
     public String receive(AgentExecution caller, JsonNode input) {
-        return accept(() -> create(caller, null, ChoiceReports.candidates(input), ChoiceReports.optionalNumber(input, "budgetKrw"),
+        return accept(() -> create(caller, ChoiceReports.candidates(input), ChoiceReports.optionalNumber(input, "budgetKrw"),
             input.has("quantity") ? Math.toIntExact(ChoiceReports.number(input, "quantity")) : 1));
-    }
-
-
-    String plugin(AgentExecution caller, ConnectorBinding binding, JsonNode input) {
-        return accept(() -> create(caller, binding, ChoiceReports.plugin(input), null, input.path("defaults").path("quantity").asInt(1)));
     }
 
 
@@ -82,16 +74,15 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    private String create(AgentExecution caller, ConnectorBinding binding, List<Candidate> candidates, Long budget, int quantity) {
+    private String create(AgentExecution caller, List<Candidate> candidates, Long budget, int quantity) {
         require(caller != null && caller.subtaskId() != null);
         users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
         var task = lockTask(caller.userId(), caller.conversationId(), caller.subtaskId());
         require(current(caller, task) && origins.allows(caller.userId(), caller.id(), caller.conversationId()));
-        Long bindingId = binding == null ? null : binding.id();
         var existing = offers.findOfSubtask(task.id());
         if (!existing.isEmpty()) {
             var previous = existing.getLast();
-            require(previous.lastChoice() && Objects.equals(previous.bindingId(), bindingId));
+            require(previous.lastChoice() && previous.bindingId() == null);
             if (previous.status() != OfferStatus.RETRIED) {
                 require(previous.status() == OfferStatus.OPEN || previous.status() == OfferStatus.CHOSEN);
                 validate(previous, task);
@@ -99,13 +90,11 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             require(!previous.originExecutionId().equals(caller.id()));
         }
-        var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), binding == null ? null : binding.connection().id(),
-            binding == null ? null : binding.updatedAt().toString(), binding == null ? null : binding.connection().updatedAt().toString(),
+        var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
             task.purchaseScope().name(), budget, quantity, candidates);
         String key = Sha256.hex("purchase-choice:" + task.purchaseQuestionId() + ":" + task.id() + ":" + existing.size());
         ProductOffer created = ProductOffer.forChoice(caller.userId(), caller.conversationId(), caller.id(),
-            binding == null ? "browser" : binding.connection().connectorId(), bindingId, key, clock.instant().plus(Duration.ofMinutes(30)));
-        checkBinding(created, listing);
+            "browser", null, key, clock.instant().plus(Duration.ofMinutes(30)));
         var row = offers.saveAndFlush(created);
         cards.initialize(row, listing);
         return waiting(row);
@@ -245,19 +234,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var listing = cards.listing(row);
         require(task.id().equals(listing.subtaskId()) && task.workId().equals(listing.workId()) &&
             task.purchaseQuestionId().equals(listing.questionId()) && task.purchaseScope().name().equals(listing.scope()));
-        checkBinding(row, listing);
+        require(row.bindingId() == null && listing.connectionId() == null && "browser".equals(row.connectorId()));
         return listing;
-    }
-
-
-    private void checkBinding(ProductOffer row, Listing listing) {
-        if (row.bindingId() == null) {
-            require(listing.connectionId() == null);
-            return;
-        }
-        var binding = drafts.binding(row);
-        require(binding.connection().id().equals(listing.connectionId()) && binding.updatedAt().toString().equals(listing.bindingVersion())
-            && binding.connection().updatedAt().toString().equals(listing.connectionVersion()));
     }
 
 

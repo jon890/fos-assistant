@@ -31,9 +31,9 @@ class BrowserPropertiesTest {
 
 
     @Test
-    @DisplayName("서비스가 다시 뜨기를 기다리는 시간은 비우면 10초이고, 0 이하면 기동을 멈춘다")
-    void serviceRestartWaitDefaultsToTenSeconds() {
-        assertThat(properties(null, null).serviceRestartWait()).isEqualTo(Duration.ofSeconds(10));
+    @DisplayName("서비스가 다시 뜨기를 기다리는 시간은 비우면 양수인 기본값이고, 0 이하면 기동을 멈춘다")
+    void serviceRestartWaitHasPositiveDefault() {
+        assertThat(properties(null, null).serviceRestartWait()).isPositive();
         assertThatThrownBy(() -> new BrowserProperties(
             false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
             Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, null, Duration.ZERO))

@@ -31,7 +31,7 @@ async function send(page: Page, text: string) {
   await page.getByRole("button", { name: "보내기", exact: true }).click();
 }
 
-test("답을 만드는 동안 한 줄이 검색과 검색어에서 페이지 읽기로 바뀌고 펼치면 앞의 검색 줄이 있다", async ({
+test("답을 만드는 동안 한 줄이 검색과 검색어에서 페이지 읽기로 바뀌고 펼치면 앞의 검색 줄이 있다 @both", async ({
   page,
   hermes,
 }) => {
@@ -118,7 +118,7 @@ test("답을 만드는 동안 한 줄이 검색과 검색어에서 페이지 읽
   }
 });
 
-test("도는 동안 플러그인 도구는 「서비스 이름 · 도구 제목」 으로 보인다", async ({
+test("도는 동안 플러그인 도구는 「서비스 이름 · 도구 제목」 으로 보인다 @both", async ({
   page,
   hermes,
 }) => {
@@ -144,7 +144,7 @@ test("도는 동안 플러그인 도구는 「서비스 이름 · 도구 제목�
 test.describe("움직임을 줄이지 않은 기기", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  test("도는 줄의 글자가 움직인다", async ({ page, hermes }) => {
+  test("도는 줄의 글자가 움직인다 @both", async ({ page, hermes }) => {
     const input = "작업 과정 움직임 검사";
     await script(input, [
       { event: "tool.started", tool: "web_search", preview: "움직임" },
@@ -165,7 +165,7 @@ test.describe("움직임을 줄이지 않은 기기", () => {
   });
 });
 
-test("끝난 답의 접힌 줄은 쓴 종류를 셋까지 잇고 플러그인 도구는 서비스 이름과 도구 제목으로 보인다", async ({
+test("끝난 답의 접힌 줄은 쓴 종류를 셋까지 잇고 플러그인 도구는 서비스 이름과 도구 제목으로 보인다 @both", async ({
   page,
 }) => {
   const input = "작업 과정 종류 검사";
@@ -214,7 +214,7 @@ test("끝난 답의 접힌 줄은 쓴 종류를 셋까지 잇고 플러그인 �
   await expect(panel).not.toContainText("mcp__");
 });
 
-test("끝까지 하지 못한 답은 다시 열어도 접힌 줄이 「끝까지 하지 못했어요」 로 시작한다", async ({
+test("끝까지 하지 못한 답은 다시 열어도 접힌 줄이 「끝까지 하지 못했어요」 로 시작한다 @both", async ({
   page,
 }) => {
   const input = "작업 과정 실패 다시 열기 검사";

@@ -4,7 +4,7 @@ import { TEST_EMAIL } from "./settings.ts";
 import type { CatalogToolset } from "../../packages/admin/src/lib/toolset-catalog.ts";
 import type { AgentToolsView } from "../../packages/shared/src/lib/agent.ts";
 
-test("관리자가 활성 도구를 숨겨도 켜짐은 보존하고 관리자 화면에서 끌 수 있다", async ({
+test("관리자가 활성 도구를 숨겨도 켜짐은 보존하고 관리자 화면에서 끌 수 있다 @both", async ({
   page,
   context,
   isolatedMember,

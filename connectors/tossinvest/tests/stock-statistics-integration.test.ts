@@ -58,8 +58,7 @@ const manifest = JSON.parse(
 
 async function checkProduction(client: Client, fake: FakeToss) {
   const listed = (await client.listTools()).tools;
-  // READ 34개와 주문 준비 READ 하나, 브리핑 줄 READ 하나, 실행 FINANCIAL 넷이다.
-  expect(listed).toHaveLength(40);
+  expect(listed).toHaveLength(Object.keys(manifest.tools).length);
   expect(new Set(listed.map(({ name }) => name))).toEqual(
     new Set(Object.keys(manifest.tools)),
   );

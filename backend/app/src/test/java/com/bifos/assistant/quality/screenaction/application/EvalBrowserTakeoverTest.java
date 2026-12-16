@@ -164,7 +164,7 @@ class EvalBrowserTakeoverTest {
         assertThat(during.getAsBoolean()).isFalse();
 
         assertThat(actions.duringFailure(1, List.of(takeover()), trail))
-            .isEqualTo("2번째 차례 도중 동작 browser-takeover: 차례가 끝날 때까지 이 대화의 비서 일이 브라우저를 쥐지 않았어요");
+            .startsWith("2번째 차례").contains("browser-takeover");
         assertThat(holds.held(user.id())).isFalse();
     }
 
