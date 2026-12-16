@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
@@ -19,10 +20,11 @@ import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import java.time.Clock;
 import com.bifos.assistant.shared.error.FailureCause;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -228,7 +230,61 @@ public class BrowserLogins {
 
 
     /** {@link #fillAndApply(LoginEntry, Long, LoginValues)} 와 같다. {@code hold} 가 거짓이면 넣은 값을 저장 후보로 쥐지 않는다. 저장 값을 다시 넣을 때다. */
-    private LoginCardState fillAndApply(LoginEntry entry, Long userId, LoginValues values, boolean hold) {
+    private LoginCardState fillAndApply(LoginEntry entry, Long userId, LoginValues given, boolean holdGiven) {
+        Optional<Joined> joined = joinCredentials(entry, given);
+        LoginValues values = joined.map(found -> given.plus(found.values())).orElse(given);
+        boolean hold = holdGiven && joined.map(found -> !found.saved()).orElse(true);
+        try {
+            return fillAndApplyJoined(entry, userId, values, hold);
+        } finally {
+            joined.ifPresent(found -> found.values().wipe());
+        }
+    }
+
+
+    /** 그림 글자나 답과 함께 넣을 아이디, 비밀번호다. {@code saved} 면 저장소에서 꺼낸 값이라 저장 후보로 쥐지 않는다. */
+    private record Joined(LoginValues values, boolean saved) {
+    }
+
+
+    /**
+     * 그림 글자나 보안 질문의 답만 넣는 제출인데, 카드가 보인 판단이 같은 화면에서 앞서 넣은 아이디나 비밀번호 칸도 골랐으면 진행 기록이 쥔 그 값을 같은
+     * 제출에 함께 넣는다(스펙 DECISION122 의 확장). 비밀번호를 비운 보안문자 화면에서 답만 제출하면 사이트가 비밀번호 없음으로 돌려보내고, 그 뒤 다시 넣기는
+     * 답 없이 제출해 보안문자를 넘지 못한다. 판단이 고른 칸으로만 정하고 사이트 이름으로 나누지 않는다. 저장 값으로 넣은 진행은 저장소에서 꺼내 시도 상한에
+     * 센다. 간편 로그인이거나, 판단이 없거나, 쥔 값이 없으면 빈 값이다.
+     */
+    private Optional<Joined> joinCredentials(LoginEntry entry, LoginValues values) {
+        boolean answerOnly = (values.get("captcha").isPresent() || values.get("answer").isPresent()) && values.get("username").isEmpty()
+            && values.get("password").isEmpty();
+        LoginJudgment judgment = entry.shown == null ? null : entry.shown.judgment();
+        if (!answerOnly || judgment == null || !judgment.login() || entry.provider != null) {
+            return Optional.empty();
+        }
+        List<String> fields = new ArrayList<>();
+        if (judgment.username() != null && entry.lastFilled.contains("username")) {
+            fields.add("username");
+        }
+        if (judgment.password() != null && entry.lastFilled.contains("password")) {
+            fields.add("password");
+        }
+        if (fields.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<LoginValues> held = entry.heldValues(fields);
+        if (held.isPresent()) {
+            log.info("login joined held values with answer site={}", entry.site);
+            return Optional.of(new Joined(held.get(), false));
+        }
+        if (!entry.savedFilled) {
+            return Optional.empty();
+        }
+        Optional<LoginValues> saved = cards.savedRefill(entry, fields);
+        saved.ifPresent(found -> log.info("login joined saved values with answer site={}", entry.site));
+        return saved.map(found -> new Joined(found, true));
+    }
+
+
+    private LoginCardState fillAndApplyJoined(LoginEntry entry, Long userId, LoginValues values, boolean hold) {
         boolean credentials = values.get("username").isPresent() || values.get("password").isPresent();
         Set<String> filledBefore = entry.lastFilled;
         // 앞서 보인 판단은 넣을 칸을 찾는 데 쓰고 넣은 뒤에 잊는다

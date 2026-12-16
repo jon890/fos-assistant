@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,7 +22,9 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -266,7 +269,7 @@ class BrowserLoginsRejectedTest {
 
 
     @Test
-    @DisplayName("그림 답만 넣고 제출한 뒤 아이디와 비밀번호 칸이 다시 보이면 앞서 넣은 칸을 잊지 않아 RETURNED 로 보고 쥔 값으로 한 번만 다시 넣는다")
+    @DisplayName("그림 답을 넣을 때 판단이 같은 화면에서 앞서 넣은 비밀번호 칸도 골랐으면 쥔 비밀번호를 같은 제출에 함께 넣고, 그 뒤 칸이 다시 보이면 방금 넣은 비밀번호만 한 번 다시 넣는다")
     void captchaOnlySubmitKeepsFilledFieldsForRefill() {
         LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
 
@@ -278,14 +281,14 @@ class BrowserLoginsRejectedTest {
             entry.lock.unlock();
         }
 
-        assertThat(judgedFills).as("그림 답 제출 뒤 아이디와 비밀번호를 한 번 다시 넣는다")
-            .containsExactly(Set.of(), Set.of("username=" + USER, "password=" + SECRET));
+        assertThat(judgedFills).as("그림 답과 비밀번호를 한 제출로 넣고, 그 뒤 방금 넣은 비밀번호를 한 번 다시 넣는다")
+            .containsExactly(Set.of("password=" + SECRET), Set.of("password=" + SECRET));
         assertThat(card.step()).isEqualTo(LoginStep.RETURNED);
     }
 
 
     @Test
-    @DisplayName("저장한 값으로 넣은 진행은 쥔 값이 없어 저장소에서 같은 값을 한 번 더 꺼내 넣고 시도로 세며, 꺼낸 값을 저장 후보로 쥐지 않는다")
+    @DisplayName("저장한 값으로 넣은 진행은 쥔 값이 없어 그림 답과 함께 넣을 비밀번호와 다시 넣을 값을 저장소에서 꺼내 꺼낼 때마다 시도로 세며, 꺼낸 값을 저장 후보로 쥐지 않는다")
     void savedProgressRefillsFromStoreAndCountsAttempt() {
         LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
         entry.username = null;
@@ -293,7 +296,7 @@ class BrowserLoginsRejectedTest {
         entry.savedFilled = true;
         when(saved.available()).thenReturn(true);
         when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
-        when(saved.open(eq(OWNER), anyString(), eq(Set.of("username", "password"))))
+        when(saved.open(eq(OWNER), anyString(), anySet()))
             .thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8))));
 
         entry.lock.lock();
@@ -303,8 +306,9 @@ class BrowserLoginsRejectedTest {
             entry.lock.unlock();
         }
 
-        assertThat(judgedFills).containsExactly(Set.of(), Set.of("username=" + USER, "password=" + SECRET));
-        verify(saved).markAttempt(eq(OWNER), anyString());
+        assertThat(judgedFills).containsExactly(Set.of("password=" + SECRET), Set.of("password=" + SECRET));
+        verify(saved, times(2)).open(OWNER, entry.site, Set.of("password"));
+        verify(saved, times(2)).markAttempt(eq(OWNER), anyString());
         assertThat(entry.username).as("저장소에서 꺼낸 값은 끝날 때 다시 저장할 후보가 아니다").isNull();
         assertThat(entry.password).isNull();
     }
@@ -332,6 +336,24 @@ class BrowserLoginsRejectedTest {
         assertThat(card.step()).isEqualTo(LoginStep.RETURNED);
         verify(saved, never()).open(anyLong(), anyString(), anySet());
         verify(saved, never()).markAttempt(anyLong(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("그림 답을 넣을 때 판단이 같은 화면에서 아이디나 비밀번호 칸을 고르지 않았으면 쥔 값을 함께 넣지 않는다")
+    void captchaWithoutPickedCredentialsDoesNotJoin() {
+        LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
+        LoginScreenDigest shown = entry.shown.digest();
+        entry.shown = new JudgeSlot.Result(LoginJudgmentReader.read(REJECTED, shown).orElseThrow(), shown, now, shown);
+
+        entry.lock.lock();
+        try {
+            logins.fillAndApply(entry, OWNER, values("captcha", "AB12"));
+        } finally {
+            entry.lock.unlock();
+        }
+
+        assertThat(judgedFills.getFirst()).as("그림 답만 넣는다").isEmpty();
     }
 
 
