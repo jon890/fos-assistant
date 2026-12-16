@@ -79,7 +79,7 @@ public class StoppedWorkReads {
                 case CONNECTION -> siteNames.of(action) + " 연결";
                 case CAPTCHA -> "보안 확인";
                 case DEVICE_CHECK -> "기기 인증";
-                case BOT_CHECK -> "자동 접속 확인";
+                case BOT_CHECK -> "사람 확인";
                 case UNEXPECTED_PAGE -> "화면 확인";
                 case HUMAN_BROWSER -> "직접 쓰는 중";
                 case PAYMENT -> "결제";

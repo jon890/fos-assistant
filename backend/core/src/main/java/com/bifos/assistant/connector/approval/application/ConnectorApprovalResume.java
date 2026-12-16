@@ -73,21 +73,21 @@ public class ConnectorApprovalResume implements ApprovalResumes {
     // 이어 가지 못한 글은 승인이나 사람 손이 필요해 바로 알림으로 끝난다(docs/features/agent/tool-fallback/spec.md 의 REQ2, REQ3). RUNNING 은 실패가 아니다.
     static final String NONE = ToolFailureText.askUser("이 대화에 이어 갈 승인이 없다. 승인이 이미 끝났거나 이어 갈 수 있는 시간이 지났다."
         + " 사용자가 여전히 원하면 처음처럼 준비해 새 승인을 받는다.").text();
-    static final String NOT_YET = ToolFailureText.askUser("사용자가 아직 넘기기 카드의 「다 했어요」를 누르지 않았다. 입력창의 답으로는 이어 가지 않는다. 사용자에게 「내 브라우저」에서 마친 뒤 카드의 「다 했어요」를 눌러 달라고 하고, 누른 뒤 다시 부른다.").text();
-    static final String HELD = ToolFailureText.askUser("사용자가 「내 브라우저」를 직접 쓰고 있어 이어 가지 않았다. 사용자가 「돌려주기」를 누르고 넘기기 카드의 「다 했어요」를 누른 뒤 다시 부른다.").text();
+    static final String NOT_YET = ToolFailureText.askUser("사용자가 아직 넘기기 카드의 「다 했어요」를 누르지 않았다. 입력창의 답으로는 이어 가지 않는다. 사용자에게 카드의 「화면 열기」 로 마친 뒤 카드의 「다 했어요」를 눌러 달라고 하고, 누른 뒤 다시 부른다.").text();
+    static final String HELD = ToolFailureText.askUser("사용자가 브라우저 화면을 직접 쓰고 있어 이어 가지 않았다. 사용자가 「돌려주기」를 누르고 넘기기 카드의 「다 했어요」를 누른 뒤 다시 부른다.").text();
     /** 끝낸 줄의 결과를 뒤에 붙일 때 쓰는 앞글이다. 뒤에 붙는 복구 안내(ADR-092)는 끝 줄 규칙의 대상이 아니다(docs/features/agent/tool-fallback/design.md 의 DECISION2). */
     static final String ENDED_LEAD = "이어 가지 못하고 승인을 끝냈다. 다시 하려면 처음처럼 준비해 새 승인을 받는다.";
     static final String ENDED = ToolFailureText.askUser(ENDED_LEAD).text();
     static final String RUNNING = "이미 이어 가는 중이다. 새로 준비하지 말고 그 결과를 기다린다.";
     static final String RETRY = ToolFailureText.askUser("지금은 플러그인 상태를 확인하지 못해 이어 가지 않았다. 승인은 그대로다. 사용자에게 잠시 뒤 다시 하겠다고 알리고 새로 준비하지 않는다.").text();
-    static final String NOT_ANSWERED = ToolFailureText.askUser("멈춘 단계를 넘긴 카드에 사용자가 아직 답하지 않았다. 사용자가 「내 브라우저」 의 그 탭에서 풀고"
+    static final String NOT_ANSWERED = ToolFailureText.askUser("멈춘 단계를 넘긴 카드에 사용자가 아직 답하지 않았다. 사용자가 카드의 「화면 열기」 로 그 탭에서 풀고"
         + " 카드의 「다 했어요」 를 누르거나 이 대화에 답한 뒤 다시 부른다.").text();
-    static final String STUCK = ToolFailureText.askUser("멈춘 단계를 적어 「내 브라우저」 의 그 탭을 사용자에게 넘기는 카드를 띄웠다. 승인은 그대로다."
+    static final String STUCK = ToolFailureText.askUser("멈춘 단계를 적어 그 탭을 사용자에게 넘기는 카드를 띄웠다. 승인은 그대로다."
         + " 사용자에게 멈춘 단계를 알리고 다른 판매처로 다시 할지 묻는다. 묻기 전에 다른 판매처로 채우지 않는다. 사용자가 그 탭에서 풀었다고 하면"
         + " approval_resume 을 다시 부른다. 다른 판매처로 하자고 하면 end 를 참으로 불러 이 승인을 끝낸 뒤 새로 준비한다.").text();
     /** 비서를 기다리던 줄이 이어 갈 때 플러그인에 보내는 단계다. 플러그인이 주문서를 읽어 승인과 맞춰 본다. */
     static final String SHEET_STEP = "sheet";
-    static final String SENT = ToolFailureText.askUser("같은 승인으로 이어 가기를 보냈지만 결과를 읽지 못했다. 새로 준비하지 말고 사용자에게 승인 카드와 「내 브라우저」 를 확인해 달라고 한다.").text();
+    static final String SENT = ToolFailureText.askUser("같은 승인으로 이어 가기를 보냈지만 결과를 읽지 못했다. 새로 준비하지 말고 사용자에게 승인 카드와 넘기기 카드의 화면을 확인해 달라고 한다.").text();
 
     private final ConnectorFinancialApproval approval;
     private final ConnectorFinancialIntake intake;

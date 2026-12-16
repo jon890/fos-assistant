@@ -136,7 +136,7 @@ export function useConversationHandoffs({
 
   const { reset: resetWatch, fold: foldWatch } = watches;
   /**
-   * 카드의 「내 브라우저 열기」 다. 다른 카드의 화면은 접고, 펼친 카드를 다시 누르면 접는다. 펼칠 때 주소 바뀜의 기준을 비워 그때 화면을
+   * 카드의 「화면 열기」 다. 다른 카드의 화면은 접고, 펼친 카드를 다시 누르면 접는다. 펼칠 때 주소 바뀜의 기준을 비워 그때 화면을
    * 새 기준으로 삼는다(handoff-screen 스펙 DECISION31). 접히는 화면은 닫은 것으로 기억한다(payment-handoff 스펙 DECISION25)
    */
   const open = useCallback(
@@ -152,7 +152,7 @@ export function useConversationHandoffs({
     [conversationId, foldWatch, resetWatch, screen],
   );
 
-  /** 화면만 접고 넘기기는 열린 채 둔다. 닫은 것으로 기억하고 초점을 그 카드의 「내 브라우저 열기」 로 돌린다 */
+  /** 화면만 접고 넘기기는 열린 채 둔다. 닫은 것으로 기억하고 초점을 그 카드의 「화면 열기」 로 돌린다 */
   const closeScreen = useCallback(
     (handoffId: string) => {
       foldWatch(handoffId);

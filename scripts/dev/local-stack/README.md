@@ -20,6 +20,10 @@
 | --- | --- |
 | Hermes root 설정의 `model` 절 | 운영과 같은 `openai-codex` 와 기본 모델. 새 profile 이 이 절을 물려받는다. 없으면 실행마다 "not connected to any AI provider" 로 끝난다 |
 | 그룹 모델 단계표 | 비었을 때만 Instant, Medium, High 칸을 Codex 모델 하나와 추론 강도 low, medium, high 로 채우고 기본 칸을 Medium 으로 둔다. Codex 로그인 전이면 채우지 못했다고 알리고, 로그인 뒤 `up` 을 다시 돌리면 채운다 |
+| 브라우저 중계 서명 비밀 | Control Plane 이 뜨면 관리자 API 로 상태를 확인하고 비었을 때만 만든다. 이미 연결한 브라우저가 쓰는 값은 유지한다 |
+| 기본 도구 | 격리 실행 공간이 필요한 도구의 대기를 끝내고, 웹 검색처럼 그 공간이 필요 없는 대기 도구는 켠다. 이 로컬 스택에는 실행 공간 정책을 설치하지 않는다 |
+
+브라우저 중계 서명 비밀 준비가 실패하면 `up` 은 이유를 알리고 멈춘다. 이미 띄운 컨테이너는 계속 실행되며, 실패 원인을 해결한 뒤 `up` 을 다시 돌리면 나머지 준비도 이어진다.
 
 MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클라이언트 기본 비밀번호(`MYSQL_PWD`)는 주지 않는다. 주면 빈 볼륨의 첫 초기화에서 공식 이미지의 초기화 스크립트가 root 접속을 거절당해 사용자를 만들지 못한다. 그렇게 첫 초기화가 멈춘 볼륨은 `down` 뒤 볼륨 `fos-local-mysql` 을 지우고 다시 띄운다.
 
@@ -31,6 +35,7 @@ MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클�
 # cwd: 저장소 root
 node scripts/dev/local-stack.ts up                 # 모두 띄운다. 바뀐 것만 다시 만든다
 node scripts/dev/local-stack.ts up backend         # Control Plane 만 다시 만들어 띄운다(Gradle bootJar 뒤 컨테이너 교체)
+node scripts/dev/local-stack.ts up backend --no-deps # compose 로 Control Plane 만 띄운 뒤 MCP 연결을 확인한다
 node scripts/dev/local-stack.ts compose build web  # 같은 env 파일로 docker compose 를 그대로 부른다
 node scripts/dev/local-stack.ts status
 node scripts/dev/local-stack.ts logs hermes --follow   # mysql, docker-proxy, hermes, backend, web

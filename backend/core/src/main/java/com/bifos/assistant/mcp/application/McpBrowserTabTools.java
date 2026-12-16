@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.dto.ScreenTarget;
+import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
@@ -129,7 +131,15 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     private Map<String, Object> onScreen(McpCaller caller, String failed, Supplier<Map<String, Object>> action) {
         try {
-            return tabs.withScreenAccess(caller.user().id(), () -> ready(caller).orElseGet(action));
+            try {
+                return tabs.withScreenAccess(caller.user().id(), () -> ready(caller).orElseGet(action));
+            } catch (ApiException ex) {
+                // 로그인 카드가 끝나며 잠금을 놓는 사이에 겹쳤다. 화면 작업 잠금 밖에서 풀리기를 기다려 한 번 더 한다
+                if (ex.code() != ErrorCode.BROWSER_LOGIN_BUSY || !tabs.awaitLoginReleased(caller.user().id())) {
+                    throw ex;
+                }
+                return tabs.withScreenAccess(caller.user().id(), () -> ready(caller).orElseGet(action));
+            }
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 return actPlan.loginInProgress();
@@ -147,8 +157,53 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
+    /**
+     * 마지막 선택으로 맡긴 구매의 결제 인증 화면을 그 결제 묶음의 인증 넘기기로 넘긴다. 이 흐름은 주문서 넘기기를 받지 않지만, 보낸 결제 제출 뒤 늦게 뜨거나 다른
+     * 창에 뜬 인증은 사람이 마칠 길이 있어야 한다(사용자 결정 2026-12-15, 2026-12-16). 넘겼으면 그 탭이다.
+     */
+    public PaymentTabResult choiceVerification(McpCaller caller, String requested) {
+        if (!purchase.usesChoice(caller) || refuseWrite(caller).isPresent()) {
+            return paymentTabRefused("맡긴 구매의 결제 인증 화면이 아니다. 사람이 연 대화에서 화면을 다시 읽고 확인한다.");
+        }
+        if (actPlan.paymentHeld(caller).isPresent()) {
+            return paymentTabRefused("결제 화면을 이미 사람에게 넘겼다. 사람이 마칠 때까지 기다린다.");
+        }
+        return tabs.withScreenAccess(caller.user().id(), () -> {
+            if (ready(caller).isPresent()) {
+                return paymentTabRefused("결제 인증 화면을 확인하지 못했다. 화면을 다시 읽고 다시 부른다.");
+            }
+            String expected = "current".equals(requested) ? null : requested;
+            ScreenRead screen = readPage(caller, expected, new LinkedHashMap<>(), false, null);
+            if (screen == null || !purchase.handChoiceVerification(caller, screen)) {
+                return paymentTabRefused("보낸 결제 뒤의 결제 인증 화면이 아니라 넘기지 않았다. 결제와 무관한 본인 인증이면 browser_handoff 에 type identity 로 넘긴다.");
+            }
+            return new PaymentTabResult(screen.tabId(), null);
+        });
+    }
+
+
+    /**
+     * 화면 넘기기를 막는 읽기 전용 범위의 거절이다. 브리핑의 웹 서비스 읽기와 그 [이어 하기] 읽기는 사람에게 조작을 부탁하는 흐름으로 바꾸지 않는다. 간편인증 카드와
+     * 같은 판정이다. 막지 않으면 비어 있다.
+     */
+    public Optional<Map<String, Object>> screenHandoffScope(McpCaller caller) {
+        return access.readOnlyScope(caller, "화면을 사람에게 넘기지 않았다");
+    }
+
+
+    /** 그 실행이 마지막 선택으로 구매를 맡긴 흐름인가. */
+    public boolean usesChoice(McpCaller caller) {
+        return purchase.usesChoice(caller);
+    }
+
+
     /** 모델에 탭 번호를 노출하지 않고, 지금도 마지막으로 읽은 문서일 때만 사람에게 넘긴다. */
     public PaymentTabResult paymentTab(McpCaller caller, String requested) {
+        Optional<Map<String, Object>> readOnly = screenHandoffScope(caller);
+        if (readOnly.isPresent()) {
+            // 읽기만 하는 범위는 화면 넘기기와 같은 안내로 거절한다
+            return paymentTabRefused("브리핑의 웹 서비스를 읽기만 하는 일이라 화면을 사람에게 넘기지 않았다. 이 서비스는 그만 읽고 읽지 못했다고 알린다.");
+        }
         if (purchase.usesChoice(caller) || refuseWrite(caller).isPresent() || !purchase.attended(caller) || actPlan.paymentHeld(caller).isPresent()) {
             return paymentTabRefused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
         }
@@ -168,6 +223,63 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                     ? resources.text(BrowserToolText.PURCHASE_NOT_GRANTED_MESSAGE) + " " + resources.text(BrowserToolText.PURCHASE_NOT_GRANTED_NEXT)
                     : "방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
         });
+    }
+
+
+    /**
+     * 사람에게 넘길 지금 화면의 탭이거나 넘기지 않는 까닭이다. 브라우저에는 화면이 하나뿐이라 지금 화면의 탭을 쓴다. {@code current} 가 아니면 그 탭이 지금
+     * 화면일 때만 준다. 결제 넘기기가 열려 있거나, 다른 일이 차례를 쥐었거나, 지금 화면이 주문서나 결제 인증 화면이면 넘기지 않는다. 결제 화면은 결제 추적이 있는
+     * {@code type: payment} 로 넘겨야 하기 때문이다. 이미 넘겨 사람이 쥔 화면은 읽지 않고 같은 카드를 가리키게 탭만 준다.
+     */
+    public ScreenTarget screenTarget(McpCaller caller, String requested) {
+        if (actPlan.paymentHeld(caller).isPresent()) {
+            return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_HELD);
+        }
+        if (access.otherHoldsTurn(caller)) {
+            return ScreenTarget.refused(ScreenTarget.Refusal.OTHER_TURN);
+        }
+        Long userId = caller.user().id();
+        Optional<String> tab = tabs.current(userId).map(CdpTarget::id).filter(id -> "current".equals(requested) || id.equals(requested));
+        if (tab.isEmpty()) {
+            return ScreenTarget.refused(ScreenTarget.Refusal.NO_TAB);
+        }
+        if (requests.handedOff(caller.user(), tab.get())) {
+            // 이미 넘긴 탭이다. 사람이 쥐어 차례나 읽기가 막혀도 새 카드 없이 그 카드를 가리킨다
+            return new ScreenTarget(tab.get(), null);
+        }
+        ScreenTarget.Refusal refusal = checkScreen(caller, tab.get());
+        return refusal == null ? new ScreenTarget(tab.get(), null) : ScreenTarget.refused(refusal);
+    }
+
+
+    /**
+     * 일반 화면 도구처럼 차례를 청한 뒤 지금 화면을 읽어 주문서나 결제 인증 화면인지 본다. 인증 화면은 구매를 맡긴 탭일 때만 결제 인증으로 본다. 차례가 아니면 넘기지 않는다. 다른 일의 화면을 자기 대화의 카드로
+     * 넘겨 그 일의 읽기와 조작까지 막지 않게 하려는 것이다. 결제 경계라 확인하지 못하면 막는 쪽으로 기운다. 준비 확인이 거절되거나 읽지 못하면 넘기지 않고
+     * 화면을 다시 읽으라고 한다. 이미 넘긴 탭은 부르는 쪽이 이 확인 전에 그 카드를 가리킨다.
+     */
+    private ScreenTarget.Refusal checkScreen(McpCaller caller, String tab) {
+        try {
+            return tabs.withScreenAccess(caller.user().id(), () -> {
+                if (access.turn(caller).isPresent()) {
+                    return ScreenTarget.Refusal.OTHER_TURN;
+                }
+                if (ready(caller).isPresent()) {
+                    return ScreenTarget.Refusal.NO_TAB;
+                }
+                ScreenRead screen = readPage(caller, tab, new LinkedHashMap<>(), false, null);
+                if (screen == null) {
+                    return ScreenTarget.Refusal.NO_TAB;
+                }
+                if (screen.read().paymentScreen()) {
+                    return ScreenTarget.Refusal.PAYMENT_SCREEN;
+                }
+                // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 누르기 경로와 같은 판정으로 그 실행의 구매 상태가 결제 인증이라 할 때만 막는다
+                return purchase.paymentAuthentication(caller, screen) ? ScreenTarget.Refusal.PAYMENT_AUTH : null;
+            });
+        } catch (RuntimeException ex) {
+            log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+            return ScreenTarget.Refusal.NO_TAB;
+        }
     }
 
 
@@ -213,7 +325,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         body.put("site", read.site());
         if (read.paymentScreen()) {
             body.put("payment_handoff_required", true);
-            body.put("message", "결제 화면이다. 더 조작하지 말고 payment_handoff 에 tab 을 current 로 주어 사용자에게 넘긴다.");
+            body.put("message", "결제 화면이다. 더 조작하지 말고 browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다.");
         }
         // 약관으로 AI 접속을 금지한 사이트면 안내 규칙을 넣는다(login-keep 설계 「약관 안내」)
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
@@ -336,7 +448,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> steps, boolean handoff, boolean paymentHandoff,
+    private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> requested, boolean handoff, boolean paymentHandoff,
         boolean delegated, Order order) {
         Map<String, Object> failure = new LinkedHashMap<>();
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
@@ -351,8 +463,23 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         PageActScreen view = PageActScreen.seen(screen, sites.get());
         String tabId = screen.tabId();
         PageRead read = screen.read();
-        if (purchase.stale(caller, screen, McpBrowserActPlan.refs(steps))) {
-            return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
+        List<PageStep> steps;
+        boolean rebound;
+        if (!handoff && !paymentHandoff && !delegated && order == null && !read.paymentScreen() && !read.authenticationRequired()
+            && requested.size() == 1 && requested.getFirst().action() == PageStep.Action.CLICK
+            && !purchase.restrictFreeClick(caller, tabId, screen.documentUrl())) {
+            var click = purchase.clickRef(caller, screen, requested.getFirst().ref());
+            if (click.isEmpty()) {
+                return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
+            }
+            steps = List.of(PageStep.click(click.get().ref()));
+            rebound = click.get().rebound();
+        } else {
+            if (purchase.stale(caller, screen, McpBrowserActPlan.refs(requested))) {
+                return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
+            }
+            steps = requested;
+            rebound = false;
         }
         if (read.authenticationRequired() && purchase.available(caller, screen)) {
             return McpBrowserActPlan.verificationRequired(resources);
@@ -377,7 +504,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             // 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추만 받는다. 결제 뒤 팝업은 주문서 주소에 남는 일이 많아 구매 탭 허락보다 앞에서 본다
-            Optional<Map<String, Object>> popup = actPlan.paymentPopup(acts, caller, view, steps, handoff, actLog);
+            Optional<Map<String, Object>> popup = actPlan.paymentPopup(acts, caller, view, steps, handoff, rebound, actLog);
             if (popup.isPresent()) {
                 return popup.get();
             }
@@ -399,7 +526,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             List<PageStep> purchaseSteps = handoff ? steps.subList(0, steps.size() - 1) : steps;
-            Optional<PurchaseActOutcome> granted = purchase.usesChoice(caller) ? Optional.empty() : purchase.act(caller, view, purchaseSteps, handoff, actLog);
+            Optional<PurchaseActOutcome> granted = purchase.usesChoice(caller) ? Optional.empty()
+                : purchase.act(caller, view, purchaseSteps, handoff, actLog, rebound);
             if (granted.isPresent()) {
                 return actPlan.purchaseResult(requests, caller, tabId, granted.get());
             }
@@ -467,6 +595,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         PageRead read = screen.read();
         if (read.status() == PageReadStatus.OK && expectedTab != null && !expectedTab.equals(screen.tabId())) {
+            log.info("브라우저 화면 비교 거절 executionId={} stage=read fields=tab", caller.executionId());
             failure.putAll(actPlan.readFailure(PageReadStatus.PAGE_CHANGED));
             return null;
         }
@@ -673,7 +802,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (address != null) {
                 earlierLogins.siteUsed(caller.originExecution(), address);
             }
-            if (tabs.loginInProgress(caller.user().id())) {
+            if (tabs.loginInProgress(caller.user().id()) && !tabs.awaitLoginReleased(caller.user().id())) {
                 return Optional.of(actPlan.loginInProgress());
             }
             return access.turn(caller); // 쓸 수 있으면 사용자마다 한 건씩 쓰는 차례를 청한다(multi-task-card 「브라우저 차례(PR3)」)

@@ -29,10 +29,10 @@ const handoff = (
 test("정해 둔 글은 넘기기 종류마다 설계 표의 글이고 사이트 이름을 앞에 붙인다", () => {
   /** 넘겨받은 화면의 한 줄이 설계 「한 줄의 글」 표와 다르면 이 테스트가 깨진다. */
   const table: [HandoffNeed, string][] = [
-    ["CAPTCHA", "네이버 보안 확인을 풀어 주세요"],
-    ["DEVICE_CHECK", "네이버 기기 인증을 해 주세요"],
-    ["BOT_CHECK", "네이버 자동 접속 확인을 풀어 주세요"],
-    ["UNEXPECTED_PAGE", "네이버 화면을 확인해 주세요"],
+    ["CAPTCHA", "네이버에서 그림 글자를 넣어 주세요"],
+    ["DEVICE_CHECK", "네이버에서 본인 인증을 마쳐 주세요"],
+    ["BOT_CHECK", "네이버에서 사람 확인 칸을 눌러 주세요"],
+    ["UNEXPECTED_PAGE", "네이버에서 비서의 설명을 보고 필요한 것을 해 주세요"],
     ["PAYMENT", "네이버에서 결제해 주세요"],
     ["PAYMENT_AUTH", "네이버에서 결제 인증을 마쳐 주세요"],
     ["TAB_CHECK", "네이버에 열린 탭을 확인해 주세요"],
@@ -47,7 +47,7 @@ test("사이트 이름이 없으면 머리 없이 글만 보인다", () => {
   /** Control Plane 이 낸 넘기기(설계 DECISION6)에서 「null 에서」 같은 글이 나오면 깨진다. */
   assert.equal(stageText("HUMAN_STEP", null), "마지막 단계를 직접 해 주세요");
   assert.equal(stageText("PAYMENT", null), "결제해 주세요");
-  assert.equal(stageText("CAPTCHA", ""), "보안 확인을 풀어 주세요");
+  assert.equal(stageText("CAPTCHA", ""), "그림 글자를 넣어 주세요");
 });
 
 test("서버가 사이트 이름을 주지 않으면 플러그인 넘기기는 플러그인 이름을, 사람 몫 단추와 사람이 쥔 브라우저 넘기기는 이름 없이 쓴다", () => {
@@ -100,7 +100,7 @@ test("넘기기 종류의 짧은 이름은 설계 표의 이름이다", () => {
     ["SIMPLE_AUTH", "간편인증"],
     ["CAPTCHA", "보안 확인"],
     ["DEVICE_CHECK", "기기 인증"],
-    ["BOT_CHECK", "자동 접속 확인"],
+    ["BOT_CHECK", "사람 확인"],
     ["UNEXPECTED_PAGE", "화면 확인"],
     ["PAYMENT", "결제"],
     ["PAYMENT_AUTH", "결제 인증"],
@@ -150,7 +150,7 @@ test("넘긴 화면이 바뀌면 왼쪽 단추 이름을 넣은 글로 바뀌고
       changed: false,
       doneLabel: "다 했어요",
     }),
-    "네이버 보안 확인을 풀어 주세요",
+    "네이버에서 그림 글자를 넣어 주세요",
   );
 });
 

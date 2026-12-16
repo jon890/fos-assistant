@@ -14,6 +14,8 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
+import com.bifos.assistant.chat.turn.application.dto.DelegationLineStatus;
+import com.bifos.assistant.chat.turn.application.port.DelegationSubtaskStates;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.handoff.application.dto.DeliveryRef;
@@ -99,19 +101,11 @@ class WorkTaskCards {
         if (all.isEmpty()) {
             return new WorkCardsView(List.of(), null);
         }
-        Map<Long, AgentExecution> runById = runs.stream().collect(Collectors.toMap(AgentExecution::id, run -> run, (a, b) -> a));
-        Map<Long, List<TaskActionRow>> rowsBySubtask = new LinkedHashMap<>();
-        for (TaskActionRow row : rows) {
-            AgentExecution origin = runById.get(row.originExecutionId());
-            if (origin != null && origin.subtaskId() != null) {
-                rowsBySubtask.computeIfAbsent(origin.subtaskId(), id -> new ArrayList<>()).add(row);
-            }
-        }
-        // 하위 작업이 띄운 고르기 카드와 구매 승인 카드도 그 줄의 기다림이다(docs/features/agent/multi-task-card/design.md 의 「플러그인 카드 기다림과 단계 보기(2026-12-07)」)
-        Map<Long, OfferWaitLine> offersBySubtask = offerWaits.lines(all.stream().map(WorkSubtaskView::subtaskId).toList());
+        LineInputs inputs = lineInputs(all, runs, rows);
+        var rowsBySubtask = inputs.rows();
+        var offersBySubtask = inputs.offers();
+        var asksBySubtask = inputs.asks();
         Map<Long, ResultDelivery> byWork = deliveries.byWork(conversationId);
-        Map<Long, List<DelegatedAskView>> asksBySubtask = asks.views(runById.keySet(), all).stream()
-            .collect(Collectors.groupingBy(DelegatedAskView::subtaskId));
         Set<Long> agentIds = new LinkedHashSet<>(all.stream().map(WorkSubtaskView::agentId).toList());
         asksBySubtask.values().forEach(list -> list.forEach(ask -> agentIds.add(ask.agentId())));
         Map<Long, Agent> labels = agents.byIds(List.copyOf(agentIds));
@@ -143,10 +137,85 @@ class WorkTaskCards {
         }
         Map<Long, SubtaskStepTally> steps = progress.stepTallies(shown.stream().flatMap(List::stream).map(WorkSubtaskView::subtaskId).toList());
         for (List<WorkSubtaskView> work : shown) {
-            cards.add(card(userId, work, rowsBySubtask, offersBySubtask, asksBySubtask, runById, byWork.get(work.getFirst().workId()), labels, steps,
+            cards.add(card(userId, work, inputs, byWork.get(work.getFirst().workId()), labels, steps,
                 planned.get(work.getFirst().workId())));
         }
         return new WorkCardsView(cards, recheckAt);
+    }
+
+
+    /** 카드가 아직 보이지 않는 하위 작업도 같은 규칙으로 상태를 읽는다. */
+    Map<Long, DelegationSubtaskStates.State> delegationStates(Long userId, Long conversationId, Set<Long> subtaskIds,
+        List<AgentExecution> runs, List<TaskActionRow> rows) {
+        List<WorkSubtaskView> all = works.of(userId, conversationId);
+        List<WorkSubtaskView> requested = all.stream().filter(line -> subtaskIds.contains(line.subtaskId())).toList();
+        if (requested.isEmpty()) {
+            return Map.of();
+        }
+        LineInputs inputs = lineInputs(requested, runs, rows);
+        Map<Long, SubtaskStatus> previous = dependencyStatuses(all);
+        return requested.stream().collect(Collectors.toMap(WorkSubtaskView::subtaskId, line -> new DelegationSubtaskStates.State(delegationStatus(readLine(userId, line, previous, inputs).state()), line.currentExecutionId())));
+    }
+
+
+    private static DelegationLineStatus delegationStatus(SubtaskLineState state) {
+        return switch (state) {
+            case RUNNING, QUEUED, WAITING_PREVIOUS -> DelegationLineStatus.RUNNING;
+            case NEEDS_ACTION -> DelegationLineStatus.WAITING;
+            case BROWSER_WAIT -> DelegationLineStatus.BROWSER_WAIT;
+            case TIMED_OUT -> DelegationLineStatus.TIMED_OUT;
+            case SUCCEEDED -> DelegationLineStatus.SUCCEEDED;
+            case FAILED, SKIPPED -> DelegationLineStatus.FAILED;
+            case STOPPED -> DelegationLineStatus.CANCELLED;
+        };
+    }
+
+
+    private LineInputs lineInputs(List<WorkSubtaskView> lines, List<AgentExecution> runs, List<TaskActionRow> rows) {
+        Map<Long, AgentExecution> runById = runs.stream().collect(Collectors.toMap(AgentExecution::id, run -> run, (a, b) -> a));
+        Map<Long, List<TaskActionRow>> rowsBySubtask = new LinkedHashMap<>();
+        for (TaskActionRow row : rows) {
+            AgentExecution origin = runById.get(row.originExecutionId());
+            if (origin != null && origin.subtaskId() != null) {
+                rowsBySubtask.computeIfAbsent(origin.subtaskId(), id -> new ArrayList<>()).add(row);
+            }
+        }
+        Map<Long, OfferWaitLine> offers = offerWaits.lines(lines.stream().map(WorkSubtaskView::subtaskId).toList());
+        Map<Long, List<DelegatedAskView>> questions = asks.views(runById.keySet(), lines).stream()
+            .collect(Collectors.groupingBy(DelegatedAskView::subtaskId));
+        return new LineInputs(runById, rowsBySubtask, offers, questions);
+    }
+
+
+    private record LineInputs(Map<Long, AgentExecution> runs, Map<Long, List<TaskActionRow>> rows,
+        Map<Long, OfferWaitLine> offers, Map<Long, List<DelegatedAskView>> asks) {
+    }
+
+    private record LineRead(SubtaskLineState state, SubtaskWaitRead waiting) {
+    }
+
+
+    /** 로그인 그만두기로 그 줄만 그만둔 앞 줄은, 뒤 줄이 이어 갈 수 있도록 끝난 앞 작업으로 본다. */
+    private static Map<Long, SubtaskStatus> dependencyStatuses(List<WorkSubtaskView> lines) {
+        return lines.stream().collect(Collectors.toMap(WorkSubtaskView::subtaskId, WorkSubtaskView::statusForDependents));
+    }
+
+
+    private LineRead readLine(Long userId, WorkSubtaskView line, Map<Long, SubtaskStatus> statuses, LineInputs inputs) {
+        Long id = line.subtaskId();
+        List<SubtaskStatus> previous = line.dependsOn().stream().map(statuses::get).filter(Objects::nonNull).toList();
+        OfferWaitLine offers = inputs.offers().get(id);
+        AgentExecution current = inputs.runs().get(line.currentExecutionId());
+        SubtaskWaitRead waiting = line.status() == SubtaskStatus.PAUSED && current != null ? waits.read(id, current.startedAt()) : null;
+        boolean needsAction = (waiting != null ? waiting.state().human()
+            : inputs.rows().getOrDefault(id, List.of()).stream().anyMatch(TaskActionRow::needsAction))
+            || inputs.asks().getOrDefault(id, List.of()).stream().anyMatch(DelegatedAskView::open)
+            || offers != null && offers.human();
+        SubtaskLineState state = WorkCardState.line(line.status(), previous, needsAction, offers != null && offers.timedOut());
+        if (state == SubtaskLineState.BROWSER_WAIT && seats.gaveUp(userId, BrowserTurnKeys.subtask(id))) {
+            state = SubtaskLineState.TIMED_OUT;
+        }
+        return new LineRead(state, waiting);
     }
 
 
@@ -177,49 +246,28 @@ class WorkTaskCards {
     }
 
 
-    /** 브라우저 차례를 너무 오래 기다려 줄에서 뺀 브라우저 대기 줄은 시간 지남이다(browser-lock 스펙 REQ10). 그 줄을 {@code timedOut} 에 적는다. */
-    private SubtaskLineState browserTimedOut(Long userId, Long subtaskId, SubtaskLineState state, Set<Long> timedOut) {
-        if (state != SubtaskLineState.BROWSER_WAIT || !seats.gaveUp(userId, BrowserTurnKeys.subtask(subtaskId))) {
-            return state;
-        }
-        timedOut.add(subtaskId);
-        return SubtaskLineState.TIMED_OUT;
-    }
-
-
     private TaskCardView card(
         Long userId,
         List<WorkSubtaskView> work,
-        Map<Long, List<TaskActionRow>> rowsBySubtask,
-        Map<Long, OfferWaitLine> offersBySubtask,
-        Map<Long, List<DelegatedAskView>> asksBySubtask,
-        Map<Long, AgentExecution> runById,
+        LineInputs inputs,
         ResultDelivery delivery,
         Map<Long, Agent> labels,
         Map<Long, SubtaskStepTally> steps,
         WorkPlanView planView) {
         WorkSubtaskView first = work.getFirst();
-        // 로그인 그만두기로 그 줄만 그만둔 앞 줄은 끝난 앞 작업으로 보아 뒤 줄이 그만둠이 아니라 차례 대기로 보인다
-        Map<Long, SubtaskStatus> statuses = work.stream()
-            .collect(Collectors.toMap(WorkSubtaskView::subtaskId, WorkSubtaskView::statusForDependents));
+        var rowsBySubtask = inputs.rows();
+        var asksBySubtask = inputs.asks();
+        var offersBySubtask = inputs.offers();
+        var runById = inputs.runs();
+        Map<Long, SubtaskStatus> statuses = dependencyStatuses(work);
         Map<Long, SubtaskLineState> lineStates = new LinkedHashMap<>();
-        Set<Long> browserTimedOut = new LinkedHashSet<>();
         Map<Long, SubtaskWaitRead> waiting = new LinkedHashMap<>();
         for (WorkSubtaskView line : work) {
-            List<SubtaskStatus> previous = line.dependsOn().stream().map(statuses::get).filter(Objects::nonNull).toList();
-            // 열린 질문도 사람 손을 기다리는 것이라 멈춘 줄을 확인 필요로 보인다(docs/features/agent/delegated-ask/design.md 의 「카드 응답」)
-            OfferWaitLine offers = offersBySubtask.get(line.subtaskId());
-            var current = runById.get(line.currentExecutionId());
-            if (line.status() == SubtaskStatus.PAUSED && current != null) {
-                waiting.put(line.subtaskId(), waits.read(line.subtaskId(), current.startedAt()));
+            LineRead read = readLine(userId, line, statuses, inputs);
+            lineStates.put(line.subtaskId(), read.state());
+            if (read.waiting() != null) {
+                waiting.put(line.subtaskId(), read.waiting());
             }
-            boolean needsAction = (waiting.containsKey(line.subtaskId())
-                ? waiting.get(line.subtaskId()).state().human()
-                : rowsBySubtask.getOrDefault(line.subtaskId(), List.of()).stream().anyMatch(TaskActionRow::needsAction))
-                || asksBySubtask.getOrDefault(line.subtaskId(), List.of()).stream().anyMatch(DelegatedAskView::open)
-                || offers != null && offers.human();
-            lineStates.put(line.subtaskId(), browserTimedOut(userId, line.subtaskId(),
-                WorkCardState.line(line.status(), previous, needsAction, offers != null && offers.timedOut()), browserTimedOut));
         }
         boolean stopped = first.workStoppedAt() != null;
         boolean answered = first.workFinishedAt() != null && !stopped && !"LOGIN_EXPIRED".equals(first.workFinishReason())
@@ -229,7 +277,7 @@ class WorkTaskCards {
         boolean summarizing = answered && !receivedByAnswer
             && (delivery == null || delivery.status() == DeliveryStatus.DELIVERING);
         WorkPlanView.Plan plan = planView == null ? null : planView.plan();
-        TaskCardState state = plan != null ? TaskCardState.PLAN : TaskCardStates.withPayment(WorkCardState.card(lineStates.values(), stopped, summarizing,
+        TaskCardState state = plan != null && plan.state() != WorkPlanView.State.STARTED ? TaskCardState.PLAN : TaskCardStates.withPayment(WorkCardState.card(lineStates.values(), stopped, summarizing,
             work.stream().allMatch(line -> line.status().terminal()) && work.stream().anyMatch(line -> line.status() == SubtaskStatus.LOGIN_EXPIRED)),
             work.stream().flatMap(line -> rowsBySubtask.getOrDefault(line.subtaskId(), List.of()).stream()).toList(), paymentHooks);
         Map<Long, TaskCardProgress> lineProgress = withBrowserWaits(userId, lineStates, progressOf(work, lineStates, runById));
@@ -259,7 +307,8 @@ class WorkTaskCards {
                 offersBySubtask.containsKey(line.subtaskId()) ? offersBySubtask.get(line.subtaskId()).offerIds() : List.of(), lineAsks,
                 SubtaskReportView.from(line.report()), tally == null ? 0L : tally.steps(), tally == null ? null : tally.lastAt(),
                 line.loginExpiredSubtaskId(), line.status() == SubtaskStatus.LOGIN_EXPIRED ? SubtaskLineView.TIMED_OUT_LOGIN
-                    : browserTimedOut.contains(line.subtaskId()) ? SubtaskLineView.TIMED_OUT_BROWSER : null));
+                    : line.status() == SubtaskStatus.BROWSER_WAIT && lineStates.get(line.subtaskId()) == SubtaskLineState.TIMED_OUT
+                        ? SubtaskLineView.TIMED_OUT_BROWSER : null));
         }
         return new TaskCardView(
             null,

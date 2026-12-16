@@ -33,6 +33,7 @@ const STATE: LoginCardState = {
   working: null,
   siteMessage: null,
   saved: null,
+  humanMethod: null,
 };
 
 const ID = "0123456789abcdef";

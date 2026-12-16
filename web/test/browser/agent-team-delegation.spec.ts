@@ -172,6 +172,71 @@ test("답 아래 맡긴 줄이 진행 중으로 보이고 자식이 끝나면 �
   await expect(reloaded.getByTestId("delegation-status")).toHaveText("끝남");
 });
 
+test("사람 차례인 맡긴 줄의 확인 필요가 잘리지 않고 이어 실행이 끝나면 같은 줄에 끝남이 보인다 @both", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(
+    page,
+    "사람 차례 맡긴 줄 검사",
+  );
+  let parent = 0;
+  await routeMessages(page, conversationId, (turns) => {
+    parent = lastAnswerExecution(turns);
+    return turns.map((turn) =>
+      turn.role === "ASSISTANT" && turn.executionId === parent
+        ? {
+            ...turn,
+            delegations: [
+              {
+                ...delegation(parent, "WAITING"),
+                agent: {
+                  ...SHOPPER,
+                  name: "상품의 가격과 배송 일정을 조사하는 담당 비서",
+                },
+                statusExecutionId: CHILD_EXECUTION_ID,
+              },
+            ],
+          }
+        : turn,
+    );
+  });
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await routeEvents(
+    page,
+    conversationId,
+    [
+      {
+        type: "delegation",
+        conversationId,
+        executionId: CHILD_EXECUTION_ID,
+        get delegation() {
+          return {
+            ...delegation(parent, "SUCCEEDED"),
+            statusExecutionId: CHILD_EXECUTION_ID + 1,
+          };
+        },
+      },
+    ],
+    ready,
+  );
+
+  await page.goto(`/chat/${conversationId}`);
+  const line = page
+    .getByTestId("assistant-message")
+    .last()
+    .getByTestId("delegation-line");
+  const status = line.getByTestId("delegation-status");
+  await expect(status).toHaveText("확인 필요");
+  await expect(status).toBeInViewport({ ratio: 1 });
+
+  release();
+  await expect(line).toHaveCount(1);
+  await expect(status).toHaveText("끝남");
+});
+
 test("위임 결과를 전하는 자동 turn 은 알림 줄 없이 열리고 그 turn 이 맡기면 기다림 줄 아래에 진행 중 줄이 생긴다", async ({
   page,
 }) => {

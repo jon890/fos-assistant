@@ -246,7 +246,7 @@ class StoreTools {
           (input.handoff && input.steps.length > 1)
         )
           throw new ScreenFailure("page_changed");
-        // payment_handoff는 누를 요소 없이 방금 읽은 주문서 자체를 넘긴다.
+        // browser_handoff(type payment)는 누를 요소 없이 방금 읽은 주문서 자체를 넘긴다.
         if (input.handoff && input.steps.length === 0)
           return this.handOff(seen, read);
         const rows = screenRows(

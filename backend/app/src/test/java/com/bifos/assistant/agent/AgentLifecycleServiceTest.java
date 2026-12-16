@@ -153,7 +153,7 @@ class AgentLifecycleServiceTest {
 
 
     @Test
-    @DisplayName("사용자가 만든 에이전트는 커밋 뒤 운영 설정의 기본 도구를 주인의 실행 공간으로 켠다")
+    @DisplayName("새 에이전트는 내장 위임을 뺀 기본 도구와 Control Plane MCP를 켠다")
     void appliesDefaultToolsetsAfterCreate() {
         CurrentUser kid = member();
 
@@ -161,7 +161,7 @@ class AgentLifecycleServiceTest {
 
         verify(toolsets).writeApiServerInSandbox(
             created.hermesProfile(),
-            List.of("web", "skills", "todo", "vision", "clarify", "delegation", "terminal", "file", "code_execution",
+            List.of("web", "skills", "todo", "vision", "clarify", "terminal", "file", "code_execution",
                 "image_gen", "video_gen", "fos-assistant"),
             "u" + kid.id());
     }
@@ -180,7 +180,7 @@ class AgentLifecycleServiceTest {
         assertThat(agents.findByCode(created.code())).isPresent();
         verify(toolsets).writeApiServer(
             created.hermesProfile(),
-            List.of("web", "skills", "todo", "clarify", "delegation", "fos-assistant"),
+            List.of("web", "skills", "todo", "clarify", "fos-assistant"),
             "u" + kid.id());
     }
 

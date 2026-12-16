@@ -80,9 +80,8 @@ export function CheckoutSummaryView({ summary }: { summary: CheckoutSummary }) {
       <Notice variant="success" data-testid="approval-checkout-band">
         <p>
           <strong className="font-semibold">결제는 직접 해 주세요.</strong>{" "}
-          승인하면 「내 브라우저」 에서 주문서까지 채워요. 결제는 주문서 탭에서
-          직접 해 주세요. 주문서의 금액이 예상 합계보다 크면 넘기지 않고 알려
-          드려요.
+          승인하면 비서가 주문서까지 채워요. 결제는 주문서 탭에서 직접 해
+          주세요. 주문서의 금액이 예상 합계보다 크면 넘기지 않고 알려 드려요.
         </p>
       </Notice>
     </div>

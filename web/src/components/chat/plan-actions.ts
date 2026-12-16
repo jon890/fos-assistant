@@ -3,7 +3,7 @@ import { taskCardKey, type TaskCard } from "@/lib/task-card";
 import type { PlanCardActions } from "./plan-card";
 
 /**
- * 계획 카드의 「이대로 시작」 이다(plan-preview design 「시작하기」). 이기면 답의 카드로 바꾸고, 계획이 바뀌었거나 접혔으면 카드를 다시
+ * 계획 카드의 조건 보내기와 다시 시도다(plan-preview design 「시작하기」). 이기면 답의 카드로 바꾸고, 계획이 바뀌었거나 접혔으면 카드를 다시
  * 읽어 서버의 모양으로 맞춘다. 바쁨과 배포 중은 계획이 그대로라 카드 안에 까닭만 보인다.
  */
 export function planStartAction({

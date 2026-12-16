@@ -93,7 +93,7 @@ class EvalCards {
         var planned = plans.stream().filter(plan -> plan.state() == State.PLANNED).toList();
         String shape = !planned.isEmpty()
             ? (planned.stream().anyMatch(plan -> !plan.questions().isEmpty()) ? "questions" : "noQuestions")
-            : plans.isEmpty() ? "none" : "folded";
+            : plans.stream().anyMatch(plan -> plan.state() == State.STARTED) ? "started" : plans.isEmpty() ? "none" : "folded";
         return started ? shape + "+started" : shape;
     }
 

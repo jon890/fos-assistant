@@ -181,6 +181,10 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
 
     /** 새 주문서 넘기기가 생겼다. 새 요약이 있으면 지금 요약을 바꾼다. */
     public PaymentFlow handed(PaymentSheet next) {
+        // 넘기기는 결제를 기다리는 상태에서만 열린다. 끝났거나 이미 넘긴 묶음을 다시 넘김으로 되돌리지 않는다
+        if (!phase.waiting()) {
+            throw new IllegalStateException("not waiting: " + phase);
+        }
         return new PaymentFlow(kind, scope, orderSince, orderSheet, next == null ? sheet : next, attemptActionId, retried, PaymentPhase.HANDED, null, false, null, 0,
             false, false, followUpId, deferredOnce, choice);
     }

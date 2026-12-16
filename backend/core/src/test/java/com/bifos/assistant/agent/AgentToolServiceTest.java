@@ -110,6 +110,22 @@ class AgentToolServiceTest {
 
 
     @Test
+    @DisplayName("이전 도구 화면이 내장 위임을 포함해 저장해도 다시 켜지지 않고 Control Plane MCP 는 남는다")
+    void excludesNativeDelegationFromToolScreenSave() {
+        when(toolsets.readCatalog()).thenReturn(List.of(
+            new ToolsetCatalogEntry("web", "Web", "검색"),
+            new ToolsetCatalogEntry("delegation", "내장 위임", "자식 에이전트 실행")));
+        when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
+            .thenReturn(List.of("web", "delegation"), List.of("web", "fos-assistant"));
+
+        AgentToolsetsView result = service.write(owner, agent, List.of("web", "delegation"));
+
+        assertThat(result.toolsets()).extracting(AgentToolView::name).containsExactly("web");
+        verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("web", "fos-assistant"), "u1");
+    }
+
+
+    @Test
     @DisplayName("대시보드를 읽지 못하면 HERMES UNAVAILABLE을 그대로 돌린다")
     void passesHermesUnavailableThroughWhenDashboardUnreadable() {
         doThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "could not reach Hermes"))
