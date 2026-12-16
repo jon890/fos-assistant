@@ -550,10 +550,18 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return judged.refusal();
         }
         BrowserScopeRoot root = judged.root();
+        String serviceId = null;
         if (root != null) {
-            Optional<Map<String, Object>> outside = briefingScope.beforeOpen(root, url.strip());
-            if (outside.isPresent()) {
-                return outside.get();
+            synchronized (root) {
+                Optional<Map<String, Object>> outside = briefingScope.beforeOpen(root, url.strip());
+                if (outside.isPresent()) {
+                    return outside.get();
+                }
+                serviceId = briefingScope.current(root).orElseThrow().id();
+            }
+            Optional<Map<String, Object>> exhausted = actPlan.capacityStopped(caller, serviceId);
+            if (exhausted.isPresent()) {
+                return exhausted.get();
             }
         }
         Optional<Map<String, Object>> off = off(caller, url);
@@ -576,7 +584,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return actPlan.strained(caller, true);
         }
         if (started.failed().isPresent()) {
-            return startFailure(caller, started.failed().get(), true, root != null);
+            return startFailure(caller, started.failed().get(), true, serviceId);
         }
         try {
             var opened = tabs.navigate(caller.user().id(), url.strip(), scopedStart || access.canStart(caller), sites.get());
@@ -624,7 +632,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return actPlan.loginInProgress();
             }
             if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
-                return startFailure(caller, ex.code(), true, root != null);
+                return startFailure(caller, ex.code(), true, serviceId);
             }
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 return humanHeld(resources.text(BrowserToolText.DONE_NOT_OPENED));
@@ -707,16 +715,16 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (started.restarted()) {
             return Optional.of(actPlan.restarted());
         }
-        return started.failed().map(code -> startFailure(caller, code, false, false));
+        return started.failed().map(code -> startFailure(caller, code, false, null));
     }
 
 
-    private Map<String, Object> startFailure(McpCaller caller, ErrorCode code, boolean opening, boolean scoped) {
+    private Map<String, Object> startFailure(McpCaller caller, ErrorCode code, boolean opening, String serviceId) {
         if (code != ErrorCode.BROWSER_CAPACITY) {
             return unavailable();
         }
-        Map<String, Object> result = actPlan.capacity(caller, opening, scoped);
-        if (!scoped && Boolean.TRUE.equals(result.get("isError"))) {
+        Map<String, Object> result = actPlan.capacity(caller, opening, serviceId);
+        if (serviceId == null && Boolean.TRUE.equals(result.get("isError"))) {
             access.post(caller, Reason.BROWSER_CAPACITY);
         }
         return result;

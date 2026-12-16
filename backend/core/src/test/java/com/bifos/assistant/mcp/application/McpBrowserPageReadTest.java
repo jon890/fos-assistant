@@ -214,6 +214,21 @@ class McpBrowserPageReadTest {
     }
 
 
+    @Test
+    @DisplayName("일시 접속 오류에 쓸 재시도를 다 쓰면 같은 주소 열기를 서버에서 멈춘다")
+    void stopsOpeningAfterTemporaryConnectionBudgetIsSpent() {
+        String url = "https://shop.example.com/";
+        when(tabs.navigate(eq(7L), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException("navigation_retryable"));
+
+        assertThat(tools.open(caller, url)).containsEntry("isError", false);
+        var stopped = tools.open(caller, url);
+        assertThat(stopped).containsEntry("isError", true);
+        assertThat(text(stopped)).contains("retry_exhausted", "사용자에게 바로 알린다");
+        assertThat(tools.open(caller, url)).isEqualTo(stopped);
+        verify(tabs, times(2)).navigate(eq(7L), eq(url), anyBoolean(), any());
+    }
+
+
     @ParameterizedTest
     @CsvSource({"blocked_site, non_public_address", "site_refused, site_refused", "page_unreachable, page_unreachable"})
     @DisplayName("비공개 주소와 사이트의 거절 및 원인이 불명인 탐색 실패는 다시 열라고 안내하지 않는다")
