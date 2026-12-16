@@ -50,6 +50,7 @@ type Doc = {
   screen: { elements: ElementInfo[]; authFields?: number[] };
 };
 const worldName = "fos-login";
+const maxDocuments = 32;
 
 // 부모 문서에서 프레임의 실제 위치와 가림을 확인한다. 좌표 환산이 불분명한 변환은 거절한다.
 function owner(this: HTMLIFrameElement, point?: Point, focus?: boolean) {
@@ -190,21 +191,23 @@ export class LoginPage {
       });
     }
   }
-  async read(anchors?: number[]) {
+  async read(anchors?: number[], httpRead = false) {
     this.signal.throwIfAborted();
     const r = this.request;
     const docs: Doc[] = [];
     const visit = async (tree: FrameTree, parent?: Doc) => {
+      if (docs.length >= maxDocuments) return;
       const { id, parentId, loaderId, urlFragment } = tree.frame;
       const url = tree.frame.url + (urlFragment ?? "");
       check(parentId === parent?.document.id);
       if (!r.site) {
         allowSite(url, { ownedSites: [] });
-        if (!url.startsWith("https://"))
+        const parsed = new URL(url);
+        if ((!httpRead && parsed.protocol !== "https:") || parsed.username || parsed.password)
           throw new ScreenFailure("blocked_site");
       } else {
         try {
-          const host = allowed(url, r, docs[0]?.document.url);
+          const host = allowed(url, r, docs[0]?.document.url, httpRead);
           if (!parent) check(host === r.host);
         } catch (e) {
           if (parent) return;
@@ -212,7 +215,6 @@ export class LoginPage {
         }
       }
       if (parent && !(await this.owner(id, parent))) return;
-      check(docs.length < 32);
       const { executionContextId: context } = await this.session.send(
         "Page.createIsolatedWorld",
         { frameId: id, worldName },

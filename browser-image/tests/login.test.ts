@@ -376,10 +376,11 @@ test(
     );
     await other.setContent('<input autofocus oninput="window.received=true">');
     const log: unknown[] = [];
+    let dedicated = true;
     const windows = {
       exclusive: (_, work) => work(),
       snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
-      isLogin: (id: string) => id === tabId,
+      isLogin: (id: string) => dedicated && id === tabId,
       session: async (id: string) => (id === tabId ? { page, session } : null),
     };
     const server = createService({
@@ -474,6 +475,41 @@ test(
         username: "account",
         password: secret,
       });
+    await t.test("공개 HTTP는 작업 탭의 판단에만 읽고 로그인 창의 읽기는 거절한다", async () => {
+      html.set("/", form);
+      await page.goto("http://id.example.test/");
+      assert.equal((await read()).code, "blocked_site");
+      dedicated = false;
+      try {
+        const top = await call("read", { tabId, purpose: "work" }, "tool");
+        assert.equal(top.documents[0].url, page.url());
+        const result = await call("read", { ...base, tabId, purpose: "work" }, "tool");
+        assert.ok(result.frames[0].screen.elements.some((element) => element.type === "password"));
+      } finally {
+        dedicated = true;
+      }
+    });
+    await t.test("조각 주소에 멈춘 작업 탭은 같은 주소로 복귀해도 새 문서를 읽는다", async () => {
+      html.set("/", form);
+      const url = "https://id.example.test/#section";
+      await page.goto(url);
+      const before = await page.evaluate(() => performance.timeOrigin);
+      dedicated = false;
+      try {
+        const result = await call("resume", { ...base, tabId, purpose: "work", url, originalUrl: url });
+        assert.equal(result.documents?.[0].url, url);
+        assert.notEqual(result.documents[0].timeOrigin, before);
+      } finally {
+        dedicated = true;
+      }
+    });
+    await t.test("같은 사이트 문서가 상한보다 많아도 읽은 문서와 요소를 돌려준다", async () => {
+      html.set("/form", form);
+      const result = await load('<iframe src="/form"></iframe>'.repeat(33));
+      assert.equal(result.documents.length, 32);
+      assert.equal(result.frames.length, result.documents.length);
+      assert.ok(result.frames[1].screen.elements.some((element) => element.type === "password"));
+    });
     await t.test(
       "최상위와 같은 등록 도메인 안쪽 문서에서만 로그인하고 비밀번호는 지운다",
       async () => {

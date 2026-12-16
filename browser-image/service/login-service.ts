@@ -27,7 +27,7 @@ async function withSession<T>(
   }
 }
 
-async function navigate(page: LoginPage, url: string) {
+async function navigate(page: LoginPage, url: string, resume = false) {
   const { session, signal } = page;
   const previous = (await session.send("Page.getFrameTree")).frameTree.frame
     .loaderId;
@@ -36,12 +36,19 @@ async function navigate(page: LoginPage, url: string) {
   try {
     signal.throwIfAborted();
     const result = await session.send("Page.navigate", { url });
-    check(!result.errorText && result.loaderId && result.loaderId !== previous);
+    check(!result.errorText);
+    if (resume && !result.loaderId) {
+      const { frame } = (await session.send("Page.getFrameTree")).frameTree;
+      check(frame.loaderId === previous && frame.url + (frame.urlFragment ?? "") === url);
+      await session.send("Page.reload", { ignoreCache: true, loaderId: previous });
+    } else {
+      check(result.loaderId && result.loaderId !== previous);
+    }
     for (;;) {
       signal.throwIfAborted();
       const { frame } = (await session.send("Page.getFrameTree")).frameTree;
       if (frame.loaderId !== previous) {
-        check(frame.loaderId === result.loaderId);
+        check(!result.loaderId || frame.loaderId === result.loaderId);
         const { executionContextId } = await session.send(
           "Page.createIsolatedWorld",
           { frameId: frame.id, worldName: "fos-login" },
@@ -235,10 +242,10 @@ export class LoginService {
               .slice(0, currentIndex + 1)
               .some((e) => e.url === r.originalUrl),
           );
-          return navigate(page, r.originalUrl);
+          return navigate(page, r.originalUrl, true);
         }
         case "login.read":
-          return (await page.read()).result();
+          return (await page.read(undefined, r.purpose === "work")).result();
         case "login.picture":
           return page.picture();
         case "login.keep":

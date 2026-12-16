@@ -347,30 +347,11 @@ class LoginReads {
     }
 
 
-    private static String host(String url) {
-        return WebHosts.host(url).toLowerCase(Locale.ROOT).replaceAll("\\.+$", "");
-    }
-
-
     private static int rank(LoginScreenDigest.Element element) {
         if (List.of("input", "select", "textarea").contains(element.tag()) || element.checkbox()) {
             return 0;
         }
         return element.button() ? 1 : element.link() ? 2 : 3;
-    }
-
-
-    /** 요소들을 든 문서마다 비운다. 비울 문서가 없거나 사라졌으면 건너뛴다. */
-    static void clear(CdpConnection connection, LoginScreenDigest digest, Collection<LoginScreenDigest.Element> elements) {
-        Map<Optional<LoginScreenDigest.Doc>, List<Integer>> byDoc = elements.stream().collect(Collectors.groupingBy(digest::docOf,
-            LinkedHashMap::new, Collectors.mapping(LoginScreenDigest.Element::localN, Collectors.toList())));
-        byDoc.forEach((doc, ns) -> doc.ifPresent(found -> {
-            try {
-                BrowserLoginDriver.evaluate(connection, context(connection, found), clear(ns));
-            } catch (CompletionException | IllegalStateException ex) {
-                // 문서가 바뀌었으면 비울 칸도 없다
-            }
-        }));
     }
 
 
