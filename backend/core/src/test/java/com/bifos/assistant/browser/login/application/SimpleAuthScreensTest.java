@@ -29,7 +29,6 @@ import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,11 +36,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 
 /**
  * 간편인증 카드의 화면 일을 가짜 CDP 로 본다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」). 카드 요청 판정, 값을 넣는
@@ -65,7 +66,6 @@ class SimpleAuthScreensTest {
     private final FakeLoginLink service = new FakeLoginLink();
     private final List<String> typed = new ArrayList<>();
     private final List<String> chosen = new ArrayList<>();
-    private final List<String> cleared = new ArrayList<>();
     private List<LoginScreenDigest.Element> elements = List.of();
     /** 누를 때마다 차례로 바뀔 화면이다. */
     private final List<List<LoginScreenDigest.Element>> afterClicks = new ArrayList<>();
@@ -121,86 +121,87 @@ class SimpleAuthScreensTest {
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-05T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
-        BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, new BrowserLoginHold(), new BrowserUsage(),
-            new BrowserAgentTabs(cdp, Clock.systemUTC()), new BrowserWorkPages(),
-            new LoginReads(tabs, new BrowserUsage(), new BrowserLoginHold(), service, mock(BrowserScreenLink.class)), service);
-        // 인증 창 닫기는 브라우저 서비스의 닫기다. CDP 대역의 탭 표에서 뺀다
-        service.handler = (action, request) -> {
-            if (action != BrowserLoginLink.Action.CLOSE) {
-                return null;
-            }
-            String tab = String.valueOf(request.get("tabId"));
-            if (cdp.pages.removeIf(page -> page.id().equals(tab))) {
-                cdp.closed.add(tab);
-            }
-            return Map.of("closed", true);
-        };
-        screens = new SimpleAuthScreens(driver, (userId, tab, at) -> Optional.ofNullable(pressedEntries.get(at)));
-        screens.timing(Duration.ofMillis(5), Duration.ofMillis(100));
-        cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
-        cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
+        BrowserLoginHold hold = new BrowserLoginHold();
+        LoginReads reads = new LoginReads(tabs, new BrowserUsage(), hold, service, mock(BrowserScreenLink.class));
+        BrowserLoginDriver driver = new BrowserLoginDriver(tabs, hold, new BrowserUsage(),
+            new BrowserAgentTabs(cdp, Clock.systemUTC()), new BrowserWorkPages(), reads, service);
+        screens = new SimpleAuthScreens(driver, (userId, tab, at) -> Optional.ofNullable(pressedEntries.get(at)), reads, service);
         cdp.pages.add(new CdpTarget(TAB, "", PAGE));
-        cdp.onSend = this::answer;
+        service.handler = this::answer;
     }
 
 
-    /** 화면 요약, 선택지, 요소 찾기, 초점, 고르기, 비우기 식에 지금 요소로 답한다. */
-    private void answer() {
-        FakeCdp.Sent last = cdp.sent.getLast();
-        if (last.method().equals("Input.insertText")) {
-            typed.add(String.valueOf(last.params().get("text")));
+    private Object answer(BrowserLoginLink.Action action, Map<String, Object> request) {
+        return switch (action) {
+            case READ -> screen(request);
+            case AUTH -> authenticate(request);
+            case CLEAR -> Map.of("cleared", true);
+            case CLOSE -> {
+                if (cdp.pages.removeIf(page -> page.id().equals(TAB))) {
+                    cdp.closed.add(TAB);
+                }
+                yield Map.of("closed", true);
+            }
+            case TABS -> Map.of("tabs", cdp.pages.isEmpty() ? List.of() : List.of(Map.of("id", TAB, "url", url)));
+            default -> null;
+        };
+    }
+
+
+    private Object screen(Map<String, Object> request) {
+        if (cdp.pages.isEmpty() || ("auth".equals(request.get("purpose")) && !url.startsWith("https://" + request.get("host") + "/"))) {
+            throw new BrowserLoginLink.Refused("blocked_site");
         }
-        if (last.method().equals("Input.dispatchMouseEvent") && "mouseReleased".equals(last.params().get("type")) && !afterClicks.isEmpty()) {
-            elements = afterClicks.removeFirst();
-        }
-        if (!last.method().equals("Runtime.evaluate")) {
-            return;
-        }
-        String expression = String.valueOf(last.params().get("expression")).strip();
-        String command = expression.substring(expression.lastIndexOf("})(") + 3, expression.length() - 1);
-        Map<?, ?> parsed = "null".equals(command) ? Map.of() : JSON.readValue(command, HashMap.class);
-        Map<String, Object> state = new LinkedHashMap<>();
-        state.put("top", true);
-        state.put("timeOrigin", origin);
-        state.put("url", url);
-        state.put("ok", true);
-        state.put("focused", true);
-        state.put("x", 10);
-        state.put("y", 20);
-        state.put("texts", List.of());
         List<Map<String, Object>> rows = new ArrayList<>();
         for (LoginScreenDigest.Element element : elements) {
-            rows.add(Map.of("n", element.n(), "tag", element.tag(), "type", element.type(), "label", element.label(), "form", element.form(), "name", element.name()));
-        }
-        state.put("elements", rows);
-        if (parsed.containsKey("authRefs")) {
-            state.put("authFields", authFields != null ? authFields : elements.stream().filter(el -> el.form() == 0).map(LoginScreenDigest.Element::n).toList());
+            Map<String, Object> row = new LinkedHashMap<>(Map.of("n", element.n(), "tag", element.tag(), "type", element.type(),
+                "label", element.label(), "form", element.form(), "name", element.name(), "signature", signature(element),
+                "identity", String.format("00000000-0000-4000-8000-%012d", element.n())));
+            if (element.tag().equals("select")) {
+                row.put("options", List.of(CARRIER, "다른통신"));
+            }
+            rows.add(row);
         }
         List<Map<String, Object>> refs = new ArrayList<>();
-        if (parsed.get("refs") instanceof List<?> wanted) {
+        if (request.get("refs") instanceof List<?> wanted) {
             for (Object ref : wanted) {
                 int n = Integer.parseInt(String.valueOf(ref).substring(1)) - 1;
-                refs.add(Map.of("ref", ref, "n", n < elements.size() ? n : -1));
+                refs.add(Map.of("ref", ref, "n", n));
             }
         }
-        state.put("refs", refs);
-        Object op = parsed.get("op");
-        if ("options".equals(op)) {
-            Map<String, Object> options = new LinkedHashMap<>();
-            ((List<?>)parsed.get("ns")).forEach(n -> options.put(String.valueOf(n), List.of(CARRIER, "다른통신")));
-            state.put("options", options);
+        List<Integer> scope = authFields != null ? authFields : elements.stream().filter(el -> el.form() == 0).map(LoginScreenDigest.Element::n).toList();
+        Map<String, Object> form = Map.of("top", true, "url", url, "timeOrigin", origin, "fields", List.of());
+        return FakeLoginLink.read("F1", url, form, Map.of("top", true, "url", url, "timeOrigin", origin, "texts", List.of(), "elements", rows,
+            "authFields", scope, "refs", refs));
+    }
+
+
+    private Object authenticate(Map<String, Object> request) {
+        if (request.containsKey("entry") && !afterClicks.isEmpty()) {
+            elements = afterClicks.removeFirst();
         }
-        if ("locate".equals(op) || "focus".equals(op) || "choose".equals(op)) {
-            int n = ((Number)parsed.get("n")).intValue();
-            state.put("ok", n < elements.size() && elements.get(n).label().equals(parsed.get("label")));
+        List<?> fields = (List<?>)request.get("fields");
+        List<Object> picks = new ArrayList<>(fields);
+        picks.add(request.get("app"));
+        picks.add(request.get("submit"));
+        for (Object pick : picks) {
+            Object wanted = ((Map<?, ?>)pick).get("signature");
+            if (elements.stream().filter(element -> signature(element).equals(wanted)).count() != 1) {
+                throw new BrowserLoginLink.Refused("page_changed");
+            }
         }
-        if ("choose".equals(op)) {
-            chosen.add(String.valueOf(parsed.get("option")));
+        Map<?, ?> values = (Map<?, ?>)request.get("values");
+        for (Object field : fields) {
+            Map<?, ?> picked = (Map<?, ?>)field;
+            String value = new String((char[])values.get(picked.get("kind")));
+            (picked.containsKey("options") ? chosen : typed).add(value);
         }
-        if ("clear".equals(op)) {
-            cleared.add(String.valueOf(parsed.get("ns")));
-        }
-        cdp.responses.put("Runtime.evaluate", JSON.writeValueAsString(Map.of("result", Map.of("value", state))));
+        return Map.of("submitted", true, "timeOrigin", origin, "url", url);
+    }
+
+
+    private static String signature(LoginScreenDigest.Element element) {
+        return String.format("%064x", Integer.toUnsignedLong(Objects.hash(element.tag(), element.type(), element.label(), element.name())));
     }
 
 
@@ -241,7 +242,7 @@ class SimpleAuthScreensTest {
 
         assertThat(entry.url()).isEqualTo(PAGE);
         assertThat(entry.target().label()).isEqualTo("간편인증");
-        assertThat(entry.target().signature()).contains("button", "간편인증");
+        assertThat(entry.target().signature()).matches("[0-9a-f]{64}");
         assertThat(entry.toString()).doesNotContain("간편인증");
         assertThat(screens.entry(OWNER, TAB, "e3")).as("글자 칸").isEmpty();
         assertThat(screens.entry(OWNER, TAB, "e9")).as("없는 번호").isEmpty();
@@ -355,7 +356,7 @@ class SimpleAuthScreensTest {
         assertThat(requested).isPresent();
         assertThat(typed).containsExactly(NAME, PHONE, SECRET_BACK);
         assertThat(chosen).containsExactly(CARRIER);
-        assertThat(cdp.sent("Input.dispatchMouseEvent")).hasSize(4);
+        assertThat(service.requests(BrowserLoginLink.Action.AUTH)).hasSize(1);
     }
 
 
@@ -370,7 +371,7 @@ class SimpleAuthScreensTest {
 
         assertThat(requested).isPresent();
         assertThat(typed).isEmpty();
-        assertThat(cdp.sent("Input.dispatchMouseEvent")).hasSize(4);
+        assertThat(service.requests(BrowserLoginLink.Action.AUTH)).hasSize(1);
     }
 
 
@@ -405,7 +406,7 @@ class SimpleAuthScreensTest {
 
         assertThat(screens.request(OWNER, tab(), plan, "가짜톡", values())).isEmpty();
         assertThat(typed).isEmpty();
-        assertThat(cdp.sent("Input.dispatchMouseEvent")).isEmpty();
+        assertThat(service.requests(BrowserLoginLink.Action.AUTH)).hasSize(1);
     }
 
 
@@ -425,7 +426,7 @@ class SimpleAuthScreensTest {
 
         assertThat(requested).isPresent();
         assertThat(typed).containsExactly(NAME, PHONE, SECRET_BACK);
-        assertThat(cdp.sent("Input.dispatchMouseEvent")).hasSize(6);
+        assertThat(service.requests(BrowserLoginLink.Action.AUTH)).singleElement().satisfies(request -> assertThat(request).containsKey("entry"));
     }
 
 
@@ -433,7 +434,7 @@ class SimpleAuthScreensTest {
     @DisplayName("칸과 요청 단추가 사라지고 문서가 바뀌면 끝이고, 칸이 남았거나 문서가 그대로면 승인을 기다린다")
     void watchesForTheEnd() {
         SimpleAuthPlan plan = plan();
-        SimpleAuthRequested requested = new SimpleAuthRequested(origin, PAGE);
+        SimpleAuthRequested requested = new SimpleAuthRequested(origin, PAGE, "F1");
 
         assertThat(screens.watch(OWNER, tab(), plan, requested)).isEqualTo(SimpleAuthWatch.WAITING);
 
@@ -450,13 +451,37 @@ class SimpleAuthScreensTest {
 
 
     @Test
+    @DisplayName("끼워진 인증 화면에서 요청하면 그 프레임의 문서가 바뀔 때까지 승인을 기다린다")
+    void watchesRequestedFrame() {
+        SimpleAuthPlan plan = plan();
+        elements = List.of();
+        String frameUrl = "https://auth.example.com/embedded";
+        double[] frameOrigin = {1002};
+        var mapper = JsonMapper.builder().build();
+        service.handler = (action, request) -> {
+            var response = mapper.valueToTree(screen(request));
+            ((ArrayNode)response.path("documents")).add(mapper.valueToTree(Map.of("id", "F2", "parent", "F1", "url", frameUrl,
+                "timeOrigin", frameOrigin[0], "loader", "L2")));
+            ((ArrayNode)response.path("frames")).add(mapper.valueToTree(Map.of("frameId", "F2", "screen", Map.of("top", false, "url", frameUrl,
+                "timeOrigin", frameOrigin[0], "texts", List.of(), "elements", List.of()))));
+            return response;
+        };
+        SimpleAuthRequested requested = new SimpleAuthRequested(frameOrigin[0], frameUrl, "F2");
+
+        assertThat(screens.watch(OWNER, tab(), plan, requested)).isEqualTo(SimpleAuthWatch.WAITING);
+        frameOrigin[0]++;
+        assertThat(screens.watch(OWNER, tab(), plan, requested)).isEqualTo(SimpleAuthWatch.DONE);
+    }
+
+
+    @Test
     @DisplayName("비우고 닫기는 인증 탭의 글자 칸과 고를 칸을 모두 비운 뒤 탭을 닫는다")
     void clearsEveryFieldAndClosesTab() {
         elements = simpleAuthPage();
 
         assertThat(screens.clearAndClose(OWNER, tab())).isTrue();
 
-        assertThat(cleared).containsExactly("[2, 3, 4, 5]");
+        assertThat(service.requests(BrowserLoginLink.Action.CLEAR)).singleElement().satisfies(request -> assertThat(request).containsEntry("purpose", "auth"));
         assertThat(cdp.closed).containsExactly(TAB);
     }
 

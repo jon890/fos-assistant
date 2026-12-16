@@ -82,6 +82,11 @@ public class LoginSubmitWatch {
             return;
         }
         String type = event.path("type").asString("");
+        if ("dialog_closed".equals(type)) {
+            entry.dialogOpen = false;
+            onOpen.accept(false);
+            return;
+        }
         if ("choice".equals(type)) {
             entry.dialogOpen = true;
             onOpen.accept(true);

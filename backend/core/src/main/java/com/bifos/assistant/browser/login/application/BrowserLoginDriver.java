@@ -11,14 +11,9 @@ import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.shared.error.FailureCause;
-import java.util.concurrent.TimeoutException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.CompletableFuture;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
-import com.bifos.assistant.browser.login.domain.ConsentWords;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.dto.Judged;
@@ -31,7 +26,6 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -44,7 +38,6 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -128,7 +121,7 @@ public class BrowserLoginDriver {
                 if (kept.path("before").asBoolean(false)) {
                     return KeepPress.ALREADY;
                 }
-                return dialog || kept.path("after").asBoolean(false) ? KeepPress.PRESSED : KeepPress.NONE;
+                return kept.path("after").asBoolean(false) ? KeepPress.PRESSED : KeepPress.NONE;
             } catch (BrowserLoginLink.Refused refused) {
                 log.info("login keep refused code={}", refused.code());
                 return KeepPress.NONE;
@@ -333,7 +326,10 @@ public class BrowserLoginDriver {
             request.put("fields", picked);
             request.put("values", sent);
             try {
-                service.call(target, BrowserLoginLink.Action.FILL, request);
+                if (!loginHold.guarded(userId).contains(tab.tab())
+                    || !service.call(target, BrowserLoginLink.Action.FILL, request).path("submitted").asBoolean(false)) {
+                    return new Judged(step, form, progress);
+                }
             } catch (BrowserLoginLink.Refused refusal) {
                 log.warn("login fill skipped reason=service_{} site={}", refusal.code(), site);
                 return new Judged(step, form, progress);

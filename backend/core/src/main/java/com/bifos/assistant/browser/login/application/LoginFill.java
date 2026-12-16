@@ -203,6 +203,9 @@ public class LoginFill {
      * 거절이면 다시 고르지 않는 까닭으로 돌려준다. 응답을 잃으면 제출했는지 모르므로 다시 보내지 않고 결과 모름으로 끝낸다.
      */
     private Attempt put(Target target, LoginEntry entry, LoginTab tab, LoginValues values, LoginServiceScreen screen, JudgeSlot.Result source, Picks picks) {
+        if (entry.taken.getAsBoolean() || !"login".equals(reads.purpose(entry.userId, tab.tab(), BrowserScreenLink.LOGIN))) {
+            return new Attempt(null, new Blocked("login_tab_released", null, null, false));
+        }
         LoginScreenDigest digest = screen.digest();
         List<LoginElementPick> fields = new ArrayList<>();
         for (LoginScreenDigest.Element element : picks.fields().values()) {

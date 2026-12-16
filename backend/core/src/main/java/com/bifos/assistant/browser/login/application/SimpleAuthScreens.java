@@ -289,7 +289,8 @@ public class SimpleAuthScreens {
             if (!answer.path("submitted").asBoolean(false) || !answer.path("timeOrigin").isNumber() || !answer.path("url").isString()) {
                 return Optional.empty();
             }
-            return Optional.of(new SimpleAuthRequested(answer.path("timeOrigin").asDouble(), LoginScreenDigest.pathOnly(answer.path("url").asString())));
+            return Optional.of(new SimpleAuthRequested(answer.path("timeOrigin").asDouble(), LoginScreenDigest.pathOnly(answer.path("url").asString()),
+                anchor.get().frameId()));
         } catch (BrowserLoginLink.Refused refused) {
             log.info("simple auth request refused code={}", refused.code());
             return Optional.empty();
@@ -317,7 +318,9 @@ public class SimpleAuthScreens {
             }
             boolean left = plan.fields().stream().anyMatch(field -> pick(screen, field.target()).isPresent()) || pick(screen, plan.submit()).isPresent();
             LoginScreenDigest digest = screen.digest();
-            boolean moved = digest.timeOrigin() != requested.origin() || !digest.url().equals(requested.url());
+            boolean moved = screen.documents().valueStream().filter(doc -> requested.frameId().equals(doc.path("id").asString("")))
+                .noneMatch(doc -> doc.path("timeOrigin").asDouble() == requested.origin()
+                    && LoginScreenDigest.pathOnly(doc.path("url").asString("")).equals(requested.url()));
             return !left && moved && digest.https() ? SimpleAuthWatch.DONE : SimpleAuthWatch.WAITING;
         }).orElse(SimpleAuthWatch.GONE);
     }

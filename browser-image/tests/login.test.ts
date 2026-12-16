@@ -485,6 +485,10 @@ test(
         try {
           const top = await call("read", { tabId, purpose: "work" }, "tool");
           assert.equal(top.documents[0].url, page.url());
+          assert.equal(
+            (await call("read", { tabId, purpose: "work" }, "system")).code,
+            "blocked_site",
+          );
           const result = await call(
             "read",
             { ...base, tabId, purpose: "work" },

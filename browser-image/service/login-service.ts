@@ -135,7 +135,13 @@ export class LoginService {
       try {
         if (op === "login.fill" || op === "login.auth")
           values = new LoginBytes(request);
-        const result = await this.execute(op, request, signal, values);
+        const result = await this.execute(
+          op,
+          request,
+          signal,
+          parts.caller,
+          values,
+        );
         return sealLogin(key, parts, "response", result);
       } catch (e) {
         if (e instanceof ScreenFailure) throw new ScreenFailure(e.code);
@@ -152,6 +158,7 @@ export class LoginService {
     op: Operation,
     r: LoginRequest,
     signal: AbortSignal,
+    caller: string,
     values?: LoginBytes,
   ) {
     const w = this.windows;
@@ -255,7 +262,9 @@ export class LoginService {
           return (
             await page.read(
               undefined,
-              r.purpose === "work" && r.authRefs === undefined,
+              caller !== "system" &&
+                r.purpose === "work" &&
+                r.authRefs === undefined,
             )
           ).result();
         case "login.picture":
