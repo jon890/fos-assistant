@@ -1,6 +1,7 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.loginguide.application.port.PurchaseHandoffMode;
 import com.bifos.assistant.browser.loginguide.application.port.SiteGuides;
 import com.bifos.assistant.browser.loginguide.domain.SiteGuide;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
@@ -29,6 +30,7 @@ public class ConnectionSiteGuides implements SiteGuides {
     static final int MAX_SUMMARY = 1000;
 
     private final ServicePlaybooks playbooks;
+    private final PurchaseHandoffMode purchaseMode;
 
 
     /** 부른 쪽 트랜잭션에 참여하지 않는다. 읽다 난 예외가 그 트랜잭션을 rollback-only 로 만들지 않게 하려는 것이다. */
@@ -36,11 +38,12 @@ public class ConnectionSiteGuides implements SiteGuides {
     @Transactional(readOnly = true, propagation = Propagation.NOT_SUPPORTED)
     public Map<String, List<SiteGuide>> forSites(Set<String> sites) {
         List<Playbook> all = playbooks.all().stream().filter(playbook -> !playbook.common()).toList();
+        boolean lastChoice = purchaseMode.lastChoice();
         Map<String, List<SiteGuide>> guides = new LinkedHashMap<>();
         for (String site : sites) {
             guides.put(site, all.stream().filter(playbook -> playbook.domains().stream()
                 .anyMatch(host -> LoginSites.site(host).filter(site::equals).isPresent()))
-                .map(playbook -> new SiteGuide(playbook.title(), summary(playbook), PlaybookFormat.termsNotice(playbook).orElse(null)))
+                .map(playbook -> new SiteGuide(playbook.title(), summary(playbook), PlaybookFormat.termsNotice(playbook, lastChoice).orElse(null)))
                 .toList());
         }
         return guides;

@@ -33,20 +33,30 @@ public class PlaybookRoutes {
 
 
     public void withBrowser(Long userId, Long conversationId, String site, Runnable work) {
+        withBrowser(userId, conversationId, site, false, work);
+    }
+
+
+    public void withBrowser(Long userId, Long conversationId, String site, boolean lastChoice, Runnable work) {
         Scope scope = new Scope(userId, conversationId);
-        PlaybookSite snapshot = select(playbooks.find(site).orElseThrow(), true);
+        PlaybookSite snapshot = evaluationBook(site, lastChoice);
         if (snapshot.playbook().sections().isEmpty() || snapshot.playbook().common()
             || evaluations.putIfAbsent(scope, snapshot) != null) {
             throw new IllegalStateException("범용 구매 요령을 배정할 수 없습니다.");
         }
         try {
             work.run();
-            if (!versions(snapshot).equals(versions(select(playbooks.find(site).orElseThrow(), true)))) {
+            if (!versions(snapshot).equals(versions(evaluationBook(site, lastChoice)))) {
                 throw new IllegalStateException("평가 중 공용 요령이 바뀌었습니다.");
             }
         } finally {
             evaluations.remove(scope, snapshot);
         }
+    }
+
+
+    private PlaybookSite evaluationBook(String site, boolean lastChoice) {
+        return forIntake(select(playbooks.find(site).orElseThrow(), true), lastChoice);
     }
 
 
@@ -70,7 +80,7 @@ public class PlaybookRoutes {
             return withSections(source, book.sections().stream().filter(section -> !PlaybookFormat.SUMMARY.equals(section.key())).toList());
         }
         return withSections(source, book.sections().stream().filter(section -> section.key().startsWith("browser-")
-            || PlaybookFormat.TERMS.equals(section.key())).toList());
+            || PlaybookFormat.TERMS.equals(section.key()) || PlaybookFormat.CHOICE_TERMS.equals(section.key())).toList());
     }
 
 
