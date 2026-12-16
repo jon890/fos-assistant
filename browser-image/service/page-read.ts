@@ -580,7 +580,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       !row.disabled &&
       !row.readonly &&
       el.getAttribute("aria-disabled") !== "true" &&
-      (!reason || reason === "payment") &&
+      !reason &&
       (purchaseAssigned ||
         (!reserved.test(label) && !reserved.test(clip(el.innerText)))) &&
       !(kind === "editor" && SECRET_LABEL.test(label))
