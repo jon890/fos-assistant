@@ -626,7 +626,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if ("owned_site".equals(ex.code())) {
                 return ownedSites.refusalFor(caller, ex.connectorId());
             }
-            return actPlan.navigationFailure(caller, url.strip(), ex);
+            return actPlan.navigationFailure(caller, url.strip(), ex, root != null);
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 return actPlan.loginInProgress();

@@ -170,18 +170,21 @@ public class McpBrowserActPlan {
     }
 
 
-    Map<String, Object> navigationFailure(McpCaller caller, String url, BrowserNavigationException failure) {
+    Map<String, Object> navigationFailure(McpCaller caller, String url, BrowserNavigationException failure, boolean scoped) {
         Map<String, Object> result;
         switch (failure.code()) {
             case "navigation_retryable" -> result = retries.retry(caller, "page_unreachable", "temporary_connection",
                 resources.text(BrowserToolText.PAGE_UNREACHABLE_MESSAGE), resources.text(BrowserToolText.PAGE_UNREACHABLE_NEXT), false);
             case "page_unreachable" -> result = readFailure(PageReadStatus.PAGE_UNREACHABLE);
             case "blocked_site" -> result = readFailure(PageReadStatus.NON_PUBLIC_ADDRESS);
-            case "site_refused" -> result = McpBrowserRetries.stop("site_refused", "site_refused", resources.text(BrowserToolText.SITE_REFUSED_MESSAGE));
-            case "site_refused_screen" -> result = McpToolService.jsonFailure(
-                Map.of("status", "site_refused", "reason", "site_refused", "remaining_attempts", 0,
-                    "message", resources.text(BrowserToolText.SITE_REFUSED_SCREEN_MESSAGE)),
-                ToolFailureText.alternative("site_refused", resources.text(BrowserToolText.SITE_REFUSED_SCREEN_NEXT)));
+            case "site_refused", "site_refused_screen" -> {
+                boolean canRead = !scoped && "site_refused_screen".equals(failure.code());
+                ToolFailureText next = scoped ? ToolFailureText.alternative("site_refused", resources.text(BrowserToolText.SERVICE_TIME_UP_NEXT))
+                    : canRead ? ToolFailureText.alternative("site_refused", resources.text(BrowserToolText.SITE_REFUSED_SCREEN_NEXT))
+                        : ToolFailureText.askUser("site_refused");
+                result = McpToolService.jsonFailure(Map.of("status", "site_refused", "reason", "site_refused", "remaining_attempts", 0,
+                    "message", resources.text(canRead ? BrowserToolText.SITE_REFUSED_SCREEN_MESSAGE : BrowserToolText.SITE_REFUSED_MESSAGE)), next);
+            }
             default -> {
                 return unavailable();
             }
