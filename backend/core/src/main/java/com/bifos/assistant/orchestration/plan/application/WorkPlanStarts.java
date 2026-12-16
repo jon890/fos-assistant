@@ -55,18 +55,7 @@ public class WorkPlanStarts {
             if (!first.plannedAt().equals(plannedAt)) {
                 throw new ApiException(ErrorCode.PLAN_CHANGED, "계획이 바뀌었습니다. 바뀐 계획을 확인해 주세요.");
             }
-            String conditions = conditions(plan, choices);
-            if (plan.loginCheck()) {
-                reserveTurn.run();
-            }
-            Instant requestedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
-            requireAll(rows.requestPlanStart(workId, plannedAt, requestedAt.minus(WorkPlan.TTL), requestedAt), work.size());
-            replace(workId, plan.withStart(conditions, null));
-            if (plan.loginCheck()) {
-                return new Started(false, new LoginStart(workId, first.originExecutionId(), requestedAt));
-            }
-            requireAll(rows.queuePlan(workId, requestedAt, requestedAt.minus(WorkPlan.TTL), requestedAt), work.size());
-            return new Started(true, null);
+            return prepare(work, plan, conditions(plan, choices), reserveTurn);
         });
         if (started.queued()) {
             scheduler.schedule(user.id());
@@ -75,17 +64,74 @@ public class WorkPlanStarts {
     }
 
 
+    /** 방금 저장한 버전에 답할 조건이 없으면 시작한다. 같은 도구 호출을 다시 받아도 한 번만 시작 요청을 적는다. */
+    public AutomaticStart automatic(CurrentUser user, Long conversationId, Long workId, String createKey) {
+        Started started = store.locked(user.id(), now -> {
+            List<DelegatedSubtask> work = requireWork(user, conversationId, workId);
+            DelegatedSubtask first = work.getFirst();
+            if (first.status() != SubtaskStatus.PLANNED || first.startRequestedAt() != null) {
+                return new Started(first.status() != SubtaskStatus.PLANNED && first.status() != SubtaskStatus.UNSTARTED, null);
+            }
+            List<String> edits = first.editKeys();
+            if (edits.isEmpty() ? !Objects.equals(first.createKey(), createKey) : !edits.getFirst().equals(createKey)) {
+                return new Started(false, null);
+            }
+            WorkPlan plan = requireOpen(user, first, now);
+            if (!plan.questions().isEmpty()) {
+                return new Started(false, null);
+            }
+            return prepare(work, plan, conditions(plan, Map.of()), () -> {
+            });
+        });
+        if (started.queued()) {
+            scheduler.schedule(user.id());
+        }
+        return new AutomaticStart(started.queued(), started.login());
+    }
+
+
+    public record AutomaticStart(boolean queued, LoginStart login) {
+    }
+
+
+    /** 미뤄 둔 로그인 확인을 열기 전 같은 계획이 아직 열려 있는지 본다. */
+    public boolean awaitsLogin(CurrentUser user, Long conversationId, LoginStart start) {
+        return store.locked(user.id(), now -> {
+            DelegatedSubtask first = requireWork(user, conversationId, start.workId()).getFirst();
+            return first.status() == SubtaskStatus.PLANNED && start.requestedAt().equals(first.startRequestedAt())
+                && !WorkPlan.expired(first.plannedAt(), first.startRequestedAt(), now) && plans.openPlace(user, first);
+        });
+    }
+
+
+    private Started prepare(List<DelegatedSubtask> work, WorkPlan plan, String conditions, Runnable reserveTurn) {
+        DelegatedSubtask first = work.getFirst();
+        Long workId = first.workId();
+        if (plan.loginCheck()) {
+            reserveTurn.run();
+        }
+        Instant requestedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        requireAll(rows.requestPlanStart(workId, first.plannedAt(), requestedAt.minus(WorkPlan.TTL), requestedAt), work.size());
+        replace(workId, plan.withStart(conditions, null));
+        if (plan.loginCheck()) {
+            return new Started(false, new LoginStart(workId, first.originExecutionId(), requestedAt));
+        }
+        requireAll(rows.queuePlan(workId, requestedAt, requestedAt.minus(WorkPlan.TTL), requestedAt), work.size());
+        return new Started(true, null);
+    }
+
+
     /** 비서가 로그인 확인을 끝낸 계획을 대기 상태로 바꾼다. */
-    public SubtaskStatus afterLogin(CurrentUser user, Long conversationId, Long workId) {
+    public SubtaskStatus afterLogin(CurrentUser user, Long conversationId, Long workId, Long executionId) {
         StartedAfterLogin result = store.locked(user.id(), now -> {
             List<DelegatedSubtask> work = requireWork(user, conversationId, workId);
             DelegatedSubtask first = work.getFirst();
             if (first.plannedAt() != null && first.status() != SubtaskStatus.PLANNED && first.status() != SubtaskStatus.UNSTARTED) {
                 return new StartedAfterLogin(first.status(), false);
             }
-            requireOpen(user, first, now);
-            if (first.startRequestedAt() == null) {
-                throw new ApiException(ErrorCode.PLAN_CLOSED, "사용자에게 계획 카드의 이대로 시작 단추를 눌러 달라고 안내한다.");
+            WorkPlan plan = requireOpen(user, first, now);
+            if (!plan.loginCheck() || first.startRequestedAt() == null || executionId == null || !executionId.equals(plan.loginExecutionId())) {
+                throw new ApiException(ErrorCode.PLAN_CLOSED, "로그인 확인을 기다리는 계획만 시작할 수 있다.");
             }
             requireAll(rows.queuePlan(workId, first.startRequestedAt(), now.minus(WorkPlan.TTL), now), work.size());
             return new StartedAfterLogin(SubtaskStatus.WAITING, true);

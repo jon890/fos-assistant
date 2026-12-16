@@ -39,8 +39,7 @@ import org.springframework.stereotype.Service;
  * 비서가 {@code agent_delegate_steps} 의 {@code preview} 로 넘긴 계획을 시작하지 않는 일로 저장하거나, 같은 일 번호의 계획을 통째로 고친다
  * (docs/features/agent/plan-preview/design.md 의 「계획 만들기」, 「계획 고치기」).
  *
- * <p>단계는 하위 작업 줄이 되고 줄 상태는 {@code PLANNED} 다. 차례 정하기와 맡긴 답의 기다림을 부르지 않으므로 사람이 「이대로 시작」 을 누르기 전에는
- * 아무것도 돌지 않는다. 검사는 맡기기와 같은 {@link WorkStepOrder} 에 질문과 단계 설명의 상한({@link WorkPlan#problems})을 더한다. 하나라도 어기면
+ * <p>단계는 하위 작업 줄이 되고 줄 상태는 {@code PLANNED} 다. 저장한 뒤 조건이 맞으면 시작 서비스가 차례 정하기를 부른다. 이 서비스는 계획의 저장과 고치기를 맡는다. 검사는 맡기기와 같은 {@link WorkStepOrder} 에 질문과 단계 설명의 상한({@link WorkPlan#problems})을 더한다. 하나라도 어기면
  * 아무것도 저장하지 않고 고칠 방법을 담은 글로 거절한다. 단계의 순서는 {@code after} 를 따른 순서이고 그 i 번째 단계가 순번 i 줄이다. 그래서 앞 단계는 늘
  * 작은 순번이라 고칠 때 남는 줄이 지울 줄을 가리키지 않는다.
  */

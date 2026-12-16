@@ -19,6 +19,7 @@ import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.connector.plan.application.StartWorkPlans;
 import com.bifos.assistant.connector.plan.presentation.StartWorkPlanController;
 import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.mcp.plan.application.dto.PlanLoginRequested;
 import com.bifos.assistant.orchestration.application.dto.WorkCreated;
 import com.bifos.assistant.orchestration.domain.WorkPlan.Question;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
@@ -131,7 +132,7 @@ class WorkPlanStartTest extends SubtaskTestSupport {
                 assertThat(response.getStatus()).isEqualTo(200);
                 var card = json.readTree(response.getContentAsString(StandardCharsets.UTF_8));
                 assertThat(card.path("workId").asLong()).isEqualTo(id);
-                assertThat(card.path("plan").isNull() || card.path("plan").isMissingNode()).isTrue();
+                assertThat(card.path("plan").path("state").asString()).isEqualTo("STARTED");
                 assertThat(card.path("conditions").asString()).contains("예산 30만 원", "한국어");
             }
         }
@@ -235,6 +236,36 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("로그인이 필요한 새 계획은 답이 닫힐 때 서버가 확인을 시작하고 로그인 요청 없이 끝나면 다시 진행할 수 있다")
+    void automaticallyChecksLoginAfterOriginAnswer() throws Exception {
+        AgentExecution origin = originTurn();
+        Long conversationId = origin.conversationId();
+        String key = UUID.randomUUID().toString();
+        var draft = new PlanDraft(List.of(new PlanStep("a", "준비하기", "준비 한 단계", WORKER, "실행되면 안 된다", List.of())),
+            List.of(), List.of("한국어"), true, null, "준비 계획");
+        Long workId = drafts.save(dad, origin, key, draft).workId();
+        var handle = turns.open(dad.id(), conversationId);
+        try {
+            var login = starts.automatic(dad, conversationId, workId, key + ":0").login();
+            assertThat(login).isNotNull();
+            assertThat(starts.automatic(dad, conversationId, workId, key + ":0").login()).isNull();
+            cards.startAutomatically(new PlanLoginRequested(dad, conversationId, login));
+            assertThat(row(workId, 0).startRequestedAt()).isNotNull();
+            assertThat(statuses(workId)).containsOnly(SubtaskStatus.PLANNED);
+            assertThat(stub().received()).noneMatch(run -> run.input().contains("work_id=" + workId));
+            stub().willAnswer(command -> result(command.sessionId(), "completed", "지금 로그인 상태를 확인하지 못했어요."));
+        } finally {
+            turns.close(handle);
+        }
+
+        eventually(() -> !turns.markOf(conversationId).running() && row(workId, 0).startRequestedAt() == null,
+            "로그인 확인을 한 번 이어 가고 확인이 끝나면 다시 진행할 수 있다");
+        assertThat(stub().received()).filteredOn(run -> run.input().contains("work_id=" + workId)).hasSize(1);
+        assertThat(statuses(workId)).containsOnly(SubtaskStatus.PLANNED);
+    }
+
+
+    @Test
     @DisplayName("계획 시작 안내는 판매처가 정해지지 않았으면 판매처를 찾는 단계부터 실행하게 하고, 사이트가 정해졌는데 화면이 열리지 않을 때만 시작하지 않고 까닭을 알리게 한다")
     void startsPlanThatDiscoversTheSite() throws Exception {
         AgentExecution origin = originTurn();
@@ -246,7 +277,10 @@ class WorkPlanStartTest extends SubtaskTestSupport {
                     && command.input().contains("로그인 확인 없이 그 work_id 로 agent_plan_start")
                     && command.input().contains("사이트가 정해져 있는데 그 화면이 열리지 않거나(접속하지 못한 주소, 오류 화면) 로그인 상태를 확인하지 못하면")
                     && command.input().contains("사이트를 되묻거나 짐작해 열지 말고 로그인 확인 없이")) {
-                    starts.afterLogin(dad, origin.conversationId(), id);
+                    var loginExecution = executions.findAll().stream()
+                        .filter(run -> origin.conversationId().equals(run.conversationId()) && !origin.id().equals(run.id()))
+                        .findFirst().orElseThrow();
+                    starts.afterLogin(dad, origin.conversationId(), id, loginExecution.id());
                     return result(command.sessionId(), "completed", "판매처를 찾는 일부터 시작했어요.");
                 }
                 return result(command.sessionId(), "completed", "판매처가 확인되지 않아 로그인 상태를 확인하지 못했어요.");

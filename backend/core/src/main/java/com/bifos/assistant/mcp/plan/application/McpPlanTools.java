@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.plan.application;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.plan.application.dto.PlanLoginRequested;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.WorkDelegations;
 import com.bifos.assistant.orchestration.application.dto.SubtaskStopResult;
@@ -21,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -36,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class McpPlanTools {
 
     /** 계획을 보인 뒤 비서가 할 일이다. */
-    static final String PLANNED_NOTE = "계획 카드를 보였다. 사용자가 카드의 이대로 시작을 누르면 시작된다. 시작했다고 말하지 말고 계획을 짧게 안내하고 답을 마친다.";
+    static final String PLANNED_NOTE = "계획 카드를 보였다. 필요한 조건이 있으면 카드에서 답할 수 있다고만 짧게 안내하고 답을 마친다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WORK_ID = "work_id";
     private static final String DESCRIPTION = "description";
@@ -56,11 +58,11 @@ public class McpPlanTools {
         + "사용자가 맡은 에이전트가 직접 묻게 하라고 한 조건은 questions 에 넣지 않고 그 단계의 task 에 ask_user 로 물어 정하라고 적는다. 대화에서 읽은 조건은 known 에 쓴다. "
         + "로그인이 필요할 수 있고 시작 전에 확인할 사이트가 정해진 계획은 login_check 를 true 로 둔다. "
         + "사이트를 찾거나 고르는 일부터 해야 하면 login_check 를 false 로 둔다. 계획을 보이는 turn 에서는 로그인 상태를 보지 않는다. "
-        + "위의 맡기기 전 로그인 확인은 preview 없이 바로 맡길 때만이다. 계획을 보인 뒤에는 사용자가 카드의 「이대로 시작」 을 눌러야 시작한다. "
-        + "사용자가 말로 시작하라고 하면 시작하지 않고 카드의 「이대로 시작」 을 눌러 달라고 답한다. 계획을 고쳐 달라고 하면 preview 와 그 work_id 로 "
+        + "조건이 모두 있으면 서버가 바로 시작한다. 사용자가 계획만 보고 아직 시작하지 말라고 명시하면 plan_only 를 true 로 둔다. login_check 계획은 서버가 로그인 확인을 이어 간다. "
+        + "조건이 빠지면 카드에서 답하도록 안내한다. 시작 전 계획을 고쳐 달라고 하면 preview 와 그 work_id 로 "
         + "단계 목록 전체를 다시 준다. 시작하지 않은 계획은 preview 로만 고치고 preview 없는 work_id 와 replaces 를 쓰지 않는다. "
         + "원문을 넘길 때는 with_user_message 로 요청한다. 계획을 고쳐도 최초 요청의 원문을 쓴다. "
-        + "고친 글의 원문을 넘겨야 하면 work_id 없이 새 계획을 만든다. "
+        + "이미 시작했거나 로그인을 기다리는 일을 고쳐 달라고 하면 agent_stop 의 work_id 로 그 일을 멈춘 뒤 새 계획을 만든다. 이미 완료한 외부 조작은 되돌렸다고 말하지 않는다. 고친 글의 원문을 넘겨야 하면 work_id 없이 새 계획을 만든다. "
         + "그만두라고 하면 agent_stop 의 work_id 로 접는다.";
     /** {@code agent_delegate} 설명 끝에 붙이는 글이다. 그대로 두면 비서가 바로 맡겨 계획 카드를 건너뛴다(스펙 DECISION1). */
     static final String DELEGATE_PLAN = "사이트 화면을 조작하거나 돈이 드는 일은 사람과 대화하는 중이면 agent_delegate 대신 agent_delegate_steps 의 preview 로 계획을 먼저 보인다.";
@@ -75,11 +77,13 @@ public class McpPlanTools {
     private final WorkPlanStarts starts;
     private final WorkDelegations works;
     private final SubtaskScheduler scheduler;
+    private final ApplicationEventPublisher events;
 
 
     /** 계획을 만들거나 고친다. 기다리지 않고 일 번호와 단계 번호, 할 일을 돌려준다. */
-    public Map<String, Object> delegateSteps(McpCaller caller, PlanDraft draft) {
-        WorkCreated created = drafts.save(caller.user(), caller.originExecution(), McpWorkTools.keyOf(caller), draft);
+    public Map<String, Object> delegateSteps(McpCaller caller, PlanDraft draft, boolean planOnly) {
+        String createKey = McpWorkTools.keyOf(caller);
+        WorkCreated created = drafts.save(caller.user(), caller.originExecution(), createKey, draft);
         if (!created.accepted()) {
             String next = switch (created.refusal()) {
                 case AGENT_UNAVAILABLE, AGENT_DISABLED -> "agent_code 를 고치거나 비워 다시 부른다";
@@ -92,14 +96,24 @@ public class McpPlanTools {
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put(WORK_ID, created.workId());
-        body.put("status", "PLANNED");
+        var automatic = planOnly ? new WorkPlanStarts.AutomaticStart(false, null)
+            : starts.automatic(caller.user(), caller.originExecution().conversationId(), created.workId(), createKey + ":0");
+        String status = automatic.queued() ? "WAITING" : "PLANNED";
+        String note = automatic.queued() ? "계획을 보이고 실행 대기열에 넣었다. 계획을 짧게 안내하고 답을 마친다."
+            : planOnly ? "요청대로 실행하지 않고 계획만 보였다. 계획을 짧게 안내하고 답을 마친다." : PLANNED_NOTE;
+        if (automatic.login() != null) {
+            events.publishEvent(new PlanLoginRequested(caller.user(), caller.originExecution().conversationId(), automatic.login()));
+            status = "STARTING";
+            note = "계획을 보였다. 서버가 이 답 뒤에 로그인 확인을 이어 간다. 계획을 짧게 안내하고 답을 마친다.";
+        }
+        body.put("status", status);
         body.put("subtasks", created.subtaskIds().stream().map(id -> Map.of("subtask_id", id)).toList());
-        body.put("note", PLANNED_NOTE);
+        body.put("note", note);
         return McpToolService.success(JSON.writeValueAsString(body));
     }
 
 
-    /** 시작 단추를 누른 계획을 시작한다. 비서는 시작 전에 확인할 사이트가 있으면 로그인 상태를 먼저 본다. */
+    /** 서버가 시작을 요청한 계획을 시작한다. 비서는 시작 전에 확인할 사이트가 있으면 로그인 상태를 먼저 본다. */
     public Map<String, Object> start(McpCaller caller, Long workId) {
         AgentExecution origin = caller.originExecution();
         if (works.kindOf(origin) != WorkOrigin.WORK) {
@@ -107,7 +121,7 @@ public class McpPlanTools {
             return McpToolService.jsonFailure(failureBody("NOT_ALLOWED", message), ToolFailureText.askUser(message));
         }
         try {
-            var status = starts.afterLogin(caller.user(), origin.conversationId(), workId);
+            var status = starts.afterLogin(caller.user(), origin.conversationId(), workId, origin.treeRootId());
             return McpToolService.success(JSON.writeValueAsString(Map.of(WORK_ID, workId, "status", status.name())));
         } catch (ApiException ex) {
             return McpToolService.jsonFailure(failureBody(ex.code().name(), ex.getMessage()), ToolFailureText.askUser(ex.getMessage()));
@@ -161,7 +175,7 @@ public class McpPlanTools {
         }
         if (definitions.stream().anyMatch(tool -> McpWorkTools.DELEGATE_STEPS.equals(tool.get("name")))) {
             changed.add(Map.of("name", START, DESCRIPTION,
-                "사용자가 계획 카드의 이대로 시작을 누른 뒤, 시작 전에 확인할 사이트가 없거나 그 사이트의 로그인 확인을 마쳤을 때 호출한다. 계획의 work_id 를 준다.",
+                "서버가 계획의 로그인 확인을 이어 가라고 안내한 경우에만 호출한다. 확인할 사이트가 없거나 그 사이트의 로그인 확인을 마친 뒤 호출한다. 계획의 work_id 를 준다.",
                 INPUT_SCHEMA, Map.of(TYPE, "object", PROPERTIES, Map.of(WORK_ID, Map.of(TYPE, "integer")),
                     "required", List.of(WORK_ID), "additionalProperties", false)));
         }
@@ -187,6 +201,7 @@ public class McpPlanTools {
         Map<String, Object> added = new LinkedHashMap<>();
         added.put("steps", steps);
         added.put("preview", Map.of(TYPE, "boolean"));
+        added.put("plan_only", Map.of(TYPE, "boolean"));
         added.put("questions", Map.of(TYPE, ARRAY, "maxItems", WorkPlan.MAX_QUESTIONS, "items", question));
         added.put("known", Map.of(TYPE, ARRAY, "maxItems", WorkPlan.MAX_KNOWN,
             "items", Map.of(TYPE, STRING, MAX_LENGTH, WorkPlan.MAX_KNOWN_TEXT)));

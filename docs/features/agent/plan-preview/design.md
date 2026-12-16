@@ -4,7 +4,43 @@ covers: `docs/features/agent/plan-preview/spec.md`
 
 스펙은 [`spec.md`](spec.md)(확인 2026-12-06)다. 요구와 결정의 뜻은 스펙이 갖고, 이 문서는 그것을 어느 코드가 어떻게 맡는지를 정한다.
 
-계획 카드는 [큰 작업 카드 설계](../multi-task-card/design.md) 가 만든 일과 하위 작업 줄(`delegated_subtask`)을 그대로 쓴다. 계획은 아직 시작하지 않은 일이다. 비서가 `agent_delegate_steps` 를 계획만 보이기로 부르면 Control Plane 이 줄을 `PLANNED` 상태로 저장하고, 사람이 "이대로 시작" 을 누르면 같은 줄이 `WAITING` 이 되어 지금 차례 정하기로 들어간다. 그래서 시작한 뒤의 흐름(차례, 멈춤, 질문, 그만두기, 결과 답)은 바뀌지 않는다.
+계획 카드는 [큰 작업 카드 설계](../multi-task-card/design.md) 가 만든 일과 하위 작업 줄(`delegated_subtask`)을 그대로 쓴다. 비서가 `agent_delegate_steps` 를 `preview: true` 로 부르면 Control Plane 이 계획과 하위 작업을 저장한다. 조건이 갖춰진 계획의 줄은 `WAITING` 이 되어 차례 정하기로 들어간다. 그래서 시작한 뒤의 흐름(차례, 멈춤, 질문, 그만두기, 결과 답)은 바뀌지 않는다.
+
+
+## 자동 시작
+
+2026-12-16에 바뀐 시작 흐름이다. 아래의 단추로 시작하는 기존 경로는 조건 입력, 명시적으로 보류한 계획, 실패한 로그인 확인을 다시 시도할 때 쓴다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+    A["비서: 단계와 조건을 보냄"] -->|"preview, questions, known, login_check, plan_only"| B["서버: 계획 저장"]
+    B --> C{"서버: 필요한 조건을 받았나"}
+    C -->|"아직 답할 조건이 있음"| D["사용자: 조건 보내기"]
+    C -->|"조건이 갖춰짐"| E{"서버: 로그인 먼저 확인하는 계획인가"}
+    D -->|choices| E
+    B -->|"계획만 표시 요청"| P["서버: 계획을 보이고 기다림"]
+    E -->|"아니오"| F["서버: 하위 작업을 대기열에 넣음"]
+    E -->|"예"| G["비서: 로그인 상태 확인"]
+    G -->|"로그인 완료 · work_id"| F
+    G -->|"로그인 입력 필요"| H["사용자: 로그인 카드에서 확인"]
+    H --> G
+    G -->|"확인 실패"| I["서버: 계획을 시작 전 상태로 돌림"]
+    classDef server fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef model fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef human fill:#dcfce7,stroke:#16a34a,color:#14532d
+    class B,C,E,F,I,P server
+    class A,G model
+    class D,H human
+```
+
+- 서버는 저장한 계획의 요청 키를 확인하고 같은 사용자 잠금에서 시작 요청을 한 번만 기록한다. 조건 질문이 없으면 `known` 값을 조건으로 남겨 바로 대기열에 넣는다. 로그인 확인이 필요하면 계획이 붙은 답을 마친 뒤 기존 이어 가기 차례에서 확인한다.
+- 로그인 확인을 기다리는 동안 그만두거나 기한을 넘긴 계획은 이어 가기를 열지 않는다. 로그인 카드도 작업 시작도 없이 이어 가기가 끝나면 다시 시도할 수 있다.
+- 대기열에 넣은 뒤에도 카드에 `plan.state: STARTED` 로 단계와 설명을 남기고 같은 일의 진행을 아래에 보인다. 고치기는 답장을 쓴다. 이미 시작한 일의 수정은 비서가 그 일을 멈추고 새 계획을 만드는 방식으로 처리한다.
+- 기존 시작 API는 카드에서 조건을 보낼 때와 보류하거나 실패한 계획을 다시 진행할 때 쓴다. 결제와 외부 쓰기의 확인은 각 실행 경로가 맡는다.
 
 ## 요구사항 연결
 

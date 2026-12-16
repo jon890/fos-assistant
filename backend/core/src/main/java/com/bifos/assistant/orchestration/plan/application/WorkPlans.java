@@ -120,19 +120,16 @@ public class WorkPlans {
             DelegatedSubtask first = rows.getFirst();
             Optional<WorkPlan> plan = read(first);
             boolean started = first.status() != SubtaskStatus.PLANNED && first.status() != SubtaskStatus.UNSTARTED;
-            if (started) {
-                views.add(new WorkPlanView(workId, null, plan.map(WorkPlan::conditions).filter(text -> !text.isBlank()).orElse(null)));
-                return;
-            }
             List<WorkPlan.Step> summaries = plan.map(WorkPlan::steps).orElse(List.of());
             List<WorkPlanView.Step> steps = new ArrayList<>();
             for (DelegatedSubtask row : rows) {
                 String summary = row.seq() < summaries.size() ? summaries.get(row.seq()).summary() : null;
                 steps.add(new WorkPlanView.Step(row.id(), texts.name(row), summary));
             }
-            views.add(new WorkPlanView(workId, new WorkPlanView.Plan(stateOf(first, now), first.plannedAt(),
+            String conditions = started ? plan.map(WorkPlan::conditions).filter(text -> !text.isBlank()).orElse(null) : null;
+            views.add(new WorkPlanView(workId, new WorkPlanView.Plan(started ? State.STARTED : stateOf(first, now), first.plannedAt(),
                 WorkPlan.expiresAt(first.plannedAt(), first.startRequestedAt()), plan.map(WorkPlan::questions).orElse(List.of()),
-                plan.map(WorkPlan::known).orElse(List.of()), steps), null));
+                plan.map(WorkPlan::known).orElse(List.of()), steps), conditions));
         });
         return views;
     }
