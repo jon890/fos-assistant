@@ -107,7 +107,7 @@ public class AnswerSiteNotices {
         if (text.isBlank() && visited.isEmpty()) {
             return List.of();
         }
-        List<SiteTerms> all = playbooks.allTerms(purchases.usesChoiceOf(executionId));
+        List<SiteTerms> all = playbooks.allTerms(!unattended && purchases.usesChoiceOf(executionId));
         // 답에 안내 문장이 있으면 방문 범위와 상관없이 보인 것으로 적는다. 하위 작업 결과처럼 범위 밖 실행이 연 사이트의 안내도 답에 옮겨 오기 때문이다
         List<String> shown = all.stream().filter(terms -> text.contains(terms.notice())).map(SiteTerms::site).distinct().toList();
         if (!shown.isEmpty()) {

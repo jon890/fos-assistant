@@ -32,7 +32,8 @@ class AnswerSiteNoticesTest {
     private final SiteNotices notices = mock(SiteNotices.class);
     private final TaskKnowledgeTrail visits = mock(TaskKnowledgeTrail.class);
     private final ServicePlaybooks playbooks = mock(ServicePlaybooks.class);
-    private final AnswerSiteNotices answerNotices = new AnswerSiteNotices(keptRecords, notices, visits, playbooks, mock(PurchaseRequests.class));
+    private final PurchaseRequests purchases = mock(PurchaseRequests.class);
+    private final AnswerSiteNotices answerNotices = new AnswerSiteNotices(keptRecords, notices, visits, playbooks, purchases);
 
 
     @Test
@@ -64,10 +65,11 @@ class AnswerSiteNoticesTest {
 
 
     @Test
-    @DisplayName("사람이 없는 실행이 방문한 약관 사이트의 안내는 공용 playbook 을 한 번만 읽어 붙인다")
+    @DisplayName("사람이 없는 실행은 신규 접수 방식으로 저장돼도 공통 약관을 한 번만 읽어 붙인다")
     void readsPlaybooksOnceForShownAndVisitedTerms() {
         when(keptRecords.keptSites(anyCollection())).thenReturn(List.of());
         when(visits.visitedSites(EXECUTION)).thenReturn(Set.of("coupang", "naver"));
+        when(purchases.usesChoiceOf(EXECUTION)).thenReturn(true);
         when(playbooks.allTerms(false)).thenReturn(List.of(new SiteTerms("coupang", "coupang.com", COUPANG_TERMS)));
         when(notices.addTerms(eq(USER), eq(List.of("coupang.com")))).thenReturn(List.of("coupang.com"));
 
@@ -75,5 +77,6 @@ class AnswerSiteNoticesTest {
 
         assertThat(answer).isEqualTo("쿠팡 특가예요\n\n" + COUPANG_TERMS);
         verify(playbooks).allTerms(false);
+        verify(playbooks, never()).allTerms(true);
     }
 }
