@@ -36,13 +36,29 @@ export async function keep(
   const before = await page.command(el, "keep", { dialog });
   if (!consent) check(!consentWords.test(before.consent.replace(/\s/g, "")));
   if (before.checked) return { before: true, after: true };
-  await page.click(el, before);
-  if (dialog) return { before: false, after: null };
+  let response: Promise<unknown> | undefined;
+  let accepted = true;
+  const opened = ({ type }: { type: string }) => {
+    accepted = type === "alert";
+    if (type === "alert" || type === "confirm") {
+      response = page.session
+        .send("Page.handleJavaScriptDialog", { accept: accepted })
+        .catch(() => {});
+    }
+  };
+  await page.session.send("Page.enable");
+  page.session.on("Page.javascriptDialogOpening", opened);
+  try {
+    await page.click(el, before);
+    await response;
+  } finally {
+    page.session.off("Page.javascriptDialogOpening", opened);
+  }
+  if (dialog) return { before: false, after: accepted };
   await page.verify();
   const after = await page.command(page.find(el), "keep");
-  check(after.checked);
-  if (!consent) await page.command(el, "markKeep");
-  return { before: false, after: true };
+  if (!consent && after.checked) await page.command(el, "markKeep");
+  return { before: false, after: !!after.checked };
 }
 
 function checkLogin(page: LoginPage) {
@@ -138,13 +154,17 @@ function checkAuth(page: LoginPage) {
   }
 }
 
-async function refresh(page: LoginPage) {
+async function refresh(page: LoginPage, rebind = false) {
   const { app, fields, submit } = page.request;
   if (page.request.purpose === "auth") {
     await page.verify([app.n, ...fields.map((f) => f.n), submit!.n]);
     checkAuth(page);
   } else {
     await page.verify();
+    if (rebind) {
+      for (const field of fields) page.rebind(field);
+      if (submit) page.rebind(submit);
+    }
     checkLogin(page);
   }
 }
@@ -218,17 +238,23 @@ export async function fill(page: LoginPage, values: LoginBytes) {
   if (auth) await prepareAuth(page);
   else {
     await refresh(page);
-    if (r.keep) kept = await keep(page, r.keep);
+    if (r.keep) {
+      try {
+        kept = await keep(page, r.keep);
+      } catch (error) {
+        if (!(error instanceof ScreenFailure)) throw error;
+      }
+    }
   }
-  await refresh(page);
+  await refresh(page, true);
   const { context, document } = page.target;
   const written: string[] = [];
   await invoke(page.session, page.top.context, loginScreen, { op: "mark" });
   let submitted = false;
   try {
     for (const field of r.fields) {
-      await refresh(page);
-      const el = page.find(field);
+      await refresh(page, true);
+      let el = page.find(field);
       await page.point(el);
       written.push(el.identity);
       if (el.tag === "select") {
@@ -237,7 +263,8 @@ export async function fill(page: LoginPage, values: LoginBytes) {
         await page.command(el, "choose", { option });
       } else {
         check((await page.command(el, "focus")).focused);
-        await refresh(page);
+        await refresh(page, true);
+        el = page.find(field);
         await page.point(el, true);
         await page.command(el, "focused");
         page.signal.throwIfAborted();
@@ -246,12 +273,16 @@ export async function fill(page: LoginPage, values: LoginBytes) {
         });
       }
     }
-    await refresh(page);
-    if (r.keep)
-      kept = {
-        ...kept,
-        after: (await page.command(page.find(r.keep), "keep")).checked,
-      };
+    await refresh(page, true);
+    if (kept && r.keep) {
+      try {
+        page.rebind(r.keep);
+        kept.after = (await page.command(page.find(r.keep), "keep")).checked;
+      } catch (error) {
+        if (!(error instanceof ScreenFailure)) throw error;
+        kept.after = false;
+      }
+    }
     if (r.submit) await page.click(page.find(r.submit));
     else {
       check(!auth);

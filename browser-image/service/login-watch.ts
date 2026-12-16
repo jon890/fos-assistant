@@ -33,12 +33,13 @@ export function loginWatch(
   const { signal } = life;
   let timer = setTimeout(stop, deadline),
     opened = false;
-  let tab: string, subscription: string;
+  let tab: string, subscription: string, watchKey: string;
   const start = performance.now();
   function stop() {
     if (signal.aborted) return;
     clearTimeout(timer);
-    if (login.watching.get(tab)?.stop === stop) login.watching.delete(tab);
+    if (login.watching.get(watchKey)?.stop === stop)
+      login.watching.delete(watchKey);
     life.abort();
     ws.terminate();
     options.log.write({
@@ -82,6 +83,7 @@ export function loginWatch(
       );
       tab = m.tabId;
       subscription = m.subscription;
+      watchKey = tab + ":" + m.mode;
       void open(m).catch(stop);
     } catch {
       stop();
@@ -98,8 +100,8 @@ export function loginWatch(
             m.host,
         );
       signal.throwIfAborted();
-      login.watching.get(tab)?.stop();
-      login.watching.set(tab, { stop, mode: m.mode });
+      login.watching.get(watchKey)?.stop();
+      login.watching.set(watchKey, { tab, stop });
     });
     const page = await ScreenCdp.connect(
       "ws://127.0.0.1:" + port + "/devtools/page/" + tab,
@@ -145,9 +147,17 @@ export function loginWatch(
       };
       await page.send("Page.enable");
     } else if (m.mode === "card") {
+      let choice = false;
       page.event = (method, p) => {
+        if (method === "Page.javascriptDialogClosed" && choice) {
+          choice = false;
+          send({ type: "dialog_closed" });
+        }
         if (method !== "Page.javascriptDialogOpening") return;
-        if (p.type !== "alert") return send({ type: "choice" });
+        if (p.type !== "alert") {
+          choice = true;
+          return send({ type: "choice" });
+        }
         send({
           type: "alert",
           message: String(p.message).slice(0, STREAM.dialogChars),

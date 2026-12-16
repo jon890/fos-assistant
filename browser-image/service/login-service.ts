@@ -39,8 +39,14 @@ async function navigate(page: LoginPage, url: string, resume = false) {
     check(!result.errorText);
     if (resume && !result.loaderId) {
       const { frame } = (await session.send("Page.getFrameTree")).frameTree;
-      check(frame.loaderId === previous && frame.url + (frame.urlFragment ?? "") === url);
-      await session.send("Page.reload", { ignoreCache: true, loaderId: previous });
+      check(
+        frame.loaderId === previous &&
+          frame.url + (frame.urlFragment ?? "") === url,
+      );
+      await session.send("Page.reload", {
+        ignoreCache: true,
+        loaderId: previous,
+      });
     } else {
       check(result.loaderId && result.loaderId !== previous);
     }
@@ -102,7 +108,7 @@ async function cookies(
 
 export class LoginService {
   readonly windows: BrowserWindows;
-  readonly watching = new Map<string, { stop: () => void; mode: string }>();
+  readonly watching = new Map<string, { tab: string; stop: () => void }>();
   constructor(windows: BrowserWindows) {
     this.windows = windows;
   }
@@ -205,7 +211,8 @@ export class LoginService {
       if (tab || popups.length) check(w.isLogin(r.tabId));
       const stop = await w.closeOpened(r.tabId);
       try {
-        for (const [id, watch] of this.watching) if (belongs(id)) watch.stop();
+        for (const watch of this.watching.values())
+          if (belongs(watch.tab)) watch.stop();
         for (const popup of popups.reverse()) await w.closeTemporary(popup.id);
         if (tab) await w.closeTemporary(tab.id);
       } finally {
@@ -245,7 +252,12 @@ export class LoginService {
           return navigate(page, r.originalUrl, true);
         }
         case "login.read":
-          return (await page.read(undefined, r.purpose === "work")).result();
+          return (
+            await page.read(
+              undefined,
+              r.purpose === "work" && r.authRefs === undefined,
+            )
+          ).result();
         case "login.picture":
           return page.picture();
         case "login.keep":
@@ -266,8 +278,7 @@ export class LoginService {
         }
         case "login.fill":
         case "login.auth":
-          if (this.watching.get(tab.id)?.mode === "human")
-            this.watching.get(tab.id)?.stop();
+          this.watching.get(tab.id + ":human")?.stop();
           return fill(page, values!);
         default:
           invalid();

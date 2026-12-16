@@ -141,6 +141,7 @@ export class LoginPage {
   readonly signal: AbortSignal;
   readonly request: LoginRequest;
   docs: Doc[] = [];
+  private truncated = false;
   constructor(session: CDPSession, signal: AbortSignal, r: LoginRequest) {
     this.session = session;
     this.signal = signal;
@@ -193,17 +194,25 @@ export class LoginPage {
   }
   async read(anchors?: number[], httpRead = false) {
     this.signal.throwIfAborted();
+    this.truncated = false;
     const r = this.request;
     const docs: Doc[] = [];
     const visit = async (tree: FrameTree, parent?: Doc) => {
-      if (docs.length >= maxDocuments) return;
+      if (docs.length >= maxDocuments) {
+        this.truncated = true;
+        return;
+      }
       const { id, parentId, loaderId, urlFragment } = tree.frame;
       const url = tree.frame.url + (urlFragment ?? "");
       check(parentId === parent?.document.id);
       if (!r.site) {
         allowSite(url, { ownedSites: [] });
         const parsed = new URL(url);
-        if ((!httpRead && parsed.protocol !== "https:") || parsed.username || parsed.password)
+        if (
+          (!httpRead && parsed.protocol !== "https:") ||
+          parsed.username ||
+          parsed.password
+        )
           throw new ScreenFailure("blocked_site");
       } else {
         try {
@@ -223,7 +232,7 @@ export class LoginPage {
         op: "digest",
         url,
         top: !parent,
-        pin: true,
+        pin: new URL(url).protocol === "https:",
         formOnly: !r.site,
         refs: r.refs,
         authRefs: r.authRefs,
@@ -294,7 +303,8 @@ export class LoginPage {
     await this.read(anchors);
     const expected = this.request.documents;
     check(
-      this.docs.length === expected.length &&
+      !this.truncated &&
+        this.docs.length === expected.length &&
         this.docs.every(({ document: d }, i) => {
           const e = expected[i];
           return (
@@ -317,6 +327,15 @@ export class LoginPage {
         !el.disabled,
     );
     return el;
+  }
+  // 첫 확인 뒤 번호가 밀려도 같은 문서의 같은 노드와 서명만 계속 쓴다.
+  rebind(p: Picked) {
+    const el = this.target.screen.elements.find(
+      (e) =>
+        e.identity === p.identity && e.signature === p.signature && !e.disabled,
+    );
+    check(el);
+    p.n = el.n;
   }
   async command(el: ElementInfo, op: string, more = {}) {
     this.signal.throwIfAborted();

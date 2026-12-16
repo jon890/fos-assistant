@@ -263,7 +263,7 @@ test("로그인 부모를 먼저 닫아도 남은 팝업과 구독만 정리하�
   const service = new LoginService(windows);
   for (const id of ["login", "popup", "child", "other"])
     service.watching.set(id, {
-      mode: "provider",
+      tab: id,
       stop: () => service.watching.delete(id),
     });
   const close = (tabId: string) =>
@@ -475,41 +475,111 @@ test(
         username: "account",
         password: secret,
       });
-    await t.test("공개 HTTP는 작업 탭의 판단에만 읽고 로그인 창의 읽기는 거절한다", async () => {
-      html.set("/", form);
-      await page.goto("http://id.example.test/");
-      assert.equal((await read()).code, "blocked_site");
-      dedicated = false;
-      try {
-        const top = await call("read", { tabId, purpose: "work" }, "tool");
-        assert.equal(top.documents[0].url, page.url());
-        const result = await call("read", { ...base, tabId, purpose: "work" }, "tool");
-        assert.ok(result.frames[0].screen.elements.some((element) => element.type === "password"));
-      } finally {
-        dedicated = true;
-      }
-    });
-    await t.test("조각 주소에 멈춘 작업 탭은 같은 주소로 복귀해도 새 문서를 읽는다", async () => {
-      html.set("/", form);
-      const url = "https://id.example.test/#section";
-      await page.goto(url);
-      const before = await page.evaluate(() => performance.timeOrigin);
-      dedicated = false;
-      try {
-        const result = await call("resume", { ...base, tabId, purpose: "work", url, originalUrl: url });
-        assert.equal(result.documents?.[0].url, url);
-        assert.notEqual(result.documents[0].timeOrigin, before);
-      } finally {
-        dedicated = true;
-      }
-    });
-    await t.test("같은 사이트 문서가 상한보다 많아도 읽은 문서와 요소를 돌려준다", async () => {
-      html.set("/form", form);
-      const result = await load('<iframe src="/form"></iframe>'.repeat(33));
-      assert.equal(result.documents.length, 32);
-      assert.equal(result.frames.length, result.documents.length);
-      assert.ok(result.frames[1].screen.elements.some((element) => element.type === "password"));
-    });
+    await t.test(
+      "공개 HTTP는 작업 탭의 판단에만 읽고 로그인 창의 읽기는 거절한다",
+      async () => {
+        html.set("/", form);
+        await page.goto("http://id.example.test/");
+        assert.equal((await read()).code, "blocked_site");
+        dedicated = false;
+        try {
+          const top = await call("read", { tabId, purpose: "work" }, "tool");
+          assert.equal(top.documents[0].url, page.url());
+          const result = await call(
+            "read",
+            { ...base, tabId, purpose: "work" },
+            "tool",
+          );
+          assert.ok(
+            result.frames[0].screen.elements.some(
+              (element) => element.type === "password",
+            ),
+          );
+        } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "조각 주소에 멈춘 작업 탭은 같은 주소로 복귀해도 새 문서를 읽는다",
+      async () => {
+        html.set("/", form);
+        const url = "https://id.example.test/#section";
+        await page.goto(url);
+        const before = await page.evaluate(() => performance.timeOrigin);
+        dedicated = false;
+        try {
+          const result = await call("resume", {
+            ...base,
+            tabId,
+            purpose: "work",
+            url,
+            originalUrl: url,
+          });
+          assert.equal(result.documents?.[0].url, url);
+          assert.notEqual(result.documents[0].timeOrigin, before);
+        } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "같은 사이트 문서가 상한보다 많아도 읽은 문서와 요소를 돌려준다",
+      async () => {
+        html.set("/form", form);
+        const result = await load('<iframe src="/form"></iframe>'.repeat(33));
+        assert.equal(result.documents.length, 32);
+        assert.equal(result.frames.length, result.documents.length);
+        assert.ok(
+          result.frames[1].screen.elements.some(
+            (element) => element.type === "password",
+          ),
+        );
+      },
+    );
+    await t.test(
+      "아이디 입력으로 요소 번호가 밀려도 같은 비밀번호 칸과 제출 단추만 쓴다",
+      async () => {
+        const result = await load(
+          form.replace(
+            'autocomplete="username"',
+            `autocomplete="username" oninput="if (!window.shifted) {
+              window.shifted = true;
+              this.before(document.createElement('button'));
+            }"`,
+          ),
+        );
+        const request = credentials(result);
+        assert.equal((await call("fill", request)).submitted, true);
+        assert.equal(await page.evaluate(() => window.sent), true);
+      },
+    );
+    await t.test(
+      "유지 질문이 확인을 요구하면 취소하고 안내만 띄우면 확인으로 닫는다",
+      async () => {
+        const ignoreDialog = () => {};
+        page.on("dialog", ignoreDialog);
+        try {
+          for (const type of ["confirm", "alert"]) {
+            const result = await load(
+              `<button onclick="${type}('합성 유지 안내')">유지하기</button>`,
+            );
+            const frame = result.frames[0];
+            const kept = await call("keep", {
+              ...base,
+              tabId,
+              documents: result.documents,
+              frameId: frame.frameId,
+              target: frame.screen.elements[0],
+              dialog: true,
+            });
+            assert.equal(kept.after, type === "alert");
+          }
+        } finally {
+          page.off("dialog", ignoreDialog);
+        }
+      },
+    );
     await t.test(
       "최상위와 같은 등록 도메인 안쪽 문서에서만 로그인하고 비밀번호는 지운다",
       async () => {
