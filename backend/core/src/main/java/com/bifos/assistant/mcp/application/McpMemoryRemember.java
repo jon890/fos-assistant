@@ -50,6 +50,7 @@ public class McpMemoryRemember {
         + "신분번호, 계좌와 카드 번호, 비밀번호와 PIN 은 남기지 않는다. "
         + "「못」, 「안」, 「않」, 「없」, 「아니」 같은 부정은 content 에 그대로 살린다. "
         + "summary 에는 매 대화에 늘 보일 한 줄 요약을 200자까지 쓴다(예: 「아들 홍길동, 초등학생」). summary 를 빈 글로 주면 요약을 지운다. "
+        + "collection 에는 남길 영역의 key 를 준다. 지시문의 받는 기억 영역 가운데 주제에 맞는 것을 고르고(예: 건강 이야기는 health), 맞는 영역이 없으면 주지 않는다. 주지 않으면 기본 영역이다. "
         + "이미 기억한 사실이 바뀌었으면 지시문에 있는 번호를 memory_id 로 주어 그 항목을 고치고 summary 도 새 사실에 맞게 준다. "
         + "새로 남기려는데 비슷한 주제가 이미 있으면 status=similar_found 와 그 번호가 돌아온다. 같은 주제면 그 번호로 고치고, 다른 주제면 같은 호출을 다시 부른다. "
         + "부를 이름, 말투, 사는 곳과 시간대, 본인의 생일과 기념일, 지금의 직업과 회사는 남기지 않고 user_profile_update 로 쓴다. 그런 글이면 status=profile_field 가 돌아온다. "
@@ -182,12 +183,12 @@ public class McpMemoryRemember {
             return heldRefusal(refused);
         }
         log.info("memory remember userId={} executionId={} outcome={}", caller.user().id(), origin.id(), remembered.outcome());
-        return resultOf(remembered);
+        return resultOf(remembered, caller.organizing());
     }
 
 
     /** 결과마다의 글과 {@code isError} 다. */
-    private static Map<String, Object> resultOf(MemoryRememberResult remembered) {
+    private static Map<String, Object> resultOf(MemoryRememberResult remembered, boolean organizing) {
         return switch (remembered.outcome()) {
             case REMEMBERED -> success(
                 "기억했다. 사용자 화면에 「기억했어요」 와 되돌리기가 보인다. 답에서 무엇을 기억했는지 짧게 알린다. 새 기억의 번호는 "
@@ -197,7 +198,10 @@ public class McpMemoryRemember {
             case ALREADY_KNOWN -> success("이미 같은 내용을 기억하고 있다. 새로 남기지 않았다." + replacedText(remembered, "대신했다"));
             case SUPERSEDED_BEFORE -> failure(ToolFailureText.askUser(
                 "같은 내용의 기억이 있지만 다른 기억이 대신하고 있어 쓰이지 않는다. 새로 남기지 않았다." + replacedText(remembered, "대신했다")));
-            case COLLECTION_NOT_ALLOWED -> failure(ToolFailureText.alternative("이 에이전트가 쓸 수 없는 collection 이다.", "collection 없이 다시 부른다"));
+            // 하루 정리는 영역을 비우면 거절하므로 collection 없이 다시 부르라고 하지 않는다
+            case COLLECTION_NOT_ALLOWED -> failure(organizing
+                ? ToolFailureText.alternative("정리의 새 기억은 받는 기억 영역 가운데 하나를 collection 으로 주어야 한다.", "지시문의 받는 기억 영역 가운데 주제에 맞는 영역을 골라 다시 부른다")
+                : ToolFailureText.alternative("이 에이전트가 쓸 수 없는 collection 이다.", "지시문의 받는 기억 영역 가운데 골라 다시 부르거나 collection 없이 다시 부른다"));
             case UPDATE_TARGET_NOT_FOUND -> failure(ToolFailureText.alternative(
                 "고칠 기억을 찾지 못했다.", "memory_id 없이 새로 남기고, 고치지 못해 새로 남겼다고 답에 한 줄 알린다"));
             case SECRET_REFUSED -> success(McpToolService.SECRET_REFUSED);

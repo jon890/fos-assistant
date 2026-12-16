@@ -1,37 +1,12 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { pageExpression } from "../../../browser-image/service/page-read.ts";
 
 /**
  * 가짜 결제 화면의 숫자 키패드를 비서가 누르지 못하는지 본다(docs/features/connectors/payment-handoff/design.md 의
- * 「본인 확인 화면의 클릭 막기(REQ4, 스펙 DECISION24)」). 읽기 식(`page-read.js`)이 키패드를 사람만 할 요소로 읽고,
+ * 「본인 확인 화면의 클릭 막기(REQ4, 스펙 DECISION24)」). 이미지 읽기 식(`browser-image/service/page-read.ts`)이 키패드를 사람만 할 요소로 읽고,
  * 같은 식의 누르기 명령이 서버의 허락 표시가 있어도 키패드 단추를 누르지 않아, 화면이 센 키패드 클릭 수가 0으로 남는다.
  * 넘긴 동안 화면 조작 도구 자체를 거절하는 것은 Control Plane 테스트(PaymentFlowsTest)가 본다. 서버를 부르지 않는다.
  */
-const SOURCE = readFileSync(
-  join(
-    import.meta.dirname,
-    "../../../backend/core/src/main/resources/browser/page-read.js",
-  ),
-  "utf8",
-)
-  .replace(
-    "__FINANCIAL_DOMAINS__",
-    readFileSync(
-      new URL(
-        "../../../backend/core/src/main/resources/browser/financial-domains.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  )
-  .replace("__MAX_TEXT__", "20000")
-  .replace("__MAX_ELEMENTS__", "150")
-  .replace("__MAX_HUMAN_EXTRA__", "30")
-  .replace("__MAX_PAYMENT_EXTRA__", "10")
-  .replace("__MAX_REF__", "9999")
-  .replace("__MAX_OPTIONS__", "100")
-  .replace("__MAX_ALL_OPTIONS__", "400");
 
 // setContent만 쓰면 조작을 허용하지 않는 about:blank에 남는다. 외부 요청 없이 일반 웹 문서를 만든다.
 test.beforeEach(async ({ page }) => {
@@ -68,23 +43,20 @@ const PAYMENT_SCREEN = `
   </script>`;
 
 function read() {
-  return SOURCE.replace("__COMMAND__", "null");
+  return pageExpression();
 }
 
 function click(row: Row, allowHuman: boolean) {
-  return SOURCE.replace(
-    "__COMMAND__",
-    JSON.stringify({
-      ref: row.ref,
-      op: "click",
-      kind: row.kind,
-      label: row.label,
-      allow_human: allowHuman,
-    }),
-  );
+  return pageExpression({
+    ref: row.ref,
+    op: "click",
+    kind: row.kind,
+    label: row.label,
+    allow_human: allowHuman,
+  });
 }
 
-test("가짜 결제 화면의 섞인 숫자 키패드는 모두 사람만 할 비밀 요소로 읽힌다", async ({
+test("가짜 결제 화면의 섞인 숫자 키패드는 모두 사람만 할 비밀 요소로 읽힌다 @both", async ({
   page,
 }) => {
   await page.setContent(PAYMENT_SCREEN);
@@ -100,7 +72,7 @@ test("가짜 결제 화면의 섞인 숫자 키패드는 모두 사람만 할 �
   ).toBeUndefined();
 });
 
-test("누르기 명령이 허락 표시와 함께 와도 키패드 단추는 누르지 않아 화면이 센 키패드 클릭 수가 0이다", async ({
+test("누르기 명령이 허락 표시와 함께 와도 키패드 단추는 누르지 않아 화면이 센 키패드 클릭 수가 0이다 @both", async ({
   page,
 }) => {
   await page.setContent(PAYMENT_SCREEN);

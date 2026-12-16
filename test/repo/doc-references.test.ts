@@ -22,7 +22,6 @@ const PATH_FIXTURE_FILES = new Set([
   "test/repo/doc-code-references.test.ts",
   "scripts/ci/ci-paths.test.ts",
   "scripts/pr/pr-size.test.ts",
-  "scripts/pr/pr-risk-labels.test.ts",
   "scripts/checks/plugin-versions.test.ts",
   "connectors/package.test.ts",
   "web/test/unit/dev-docs-tree.ts",

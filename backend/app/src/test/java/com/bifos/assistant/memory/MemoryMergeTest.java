@@ -65,6 +65,7 @@ class MemoryMergeTest {
     private static final String AGENT_CODE = "memory-merge-test";
     private static final Instant NOW = Instant.parse("2026-12-07T03:00:00Z");
     private static final MemoryAccess ACCESS = MemoryAccess.of(Set.of("core", MemoryCollection.KNOWLEDGE.key()));
+    private static final MemoryAccess WIDE = MemoryAccess.of(Set.of("core", "health", MemoryCollection.KNOWLEDGE.key()));
     private static final AtomicLong EXECUTIONS = new AtomicLong(980_000L);
 
     @Autowired
@@ -195,7 +196,8 @@ class MemoryMergeTest {
         Map<Long, UndoableMerge> open = merges.undoableMergesOf(DAD, memoryService.readableBy(DAD));
 
         assertThat(open).containsOnlyKeys(merged.memoryId());
-        assertThat(open.get(merged.memoryId())).isEqualTo(new UndoableMerge(capture.id(), 2, capture.createdAt().plus(Duration.ofHours(24))));
+        assertThat(open.get(merged.memoryId())).isEqualTo(new UndoableMerge(capture.id(), 2, capture.createdAt().plus(Duration.ofHours(24)),
+            List.of(key(first), key(second)).stream().sorted().toList()));
         assertThat(open).doesNotContainKey(plain);
 
         messages.save(ChatMessage.fromUser(conversationId, DAD.id(), "다음 질문", NOW.plusSeconds(60)));
@@ -398,7 +400,7 @@ class MemoryMergeTest {
         Long old = knowledgeWrite("moving", "이사 준비", "다음 달 이사", List.of()).memoryId();
 
         KnowledgeResult result = knowledge.write(DAD, MemoryAccess.of(Set.of("core")), new KnowledgeWriteRequest(
-            "moving-plan", "이사 계획", "다음 달 15일 이사", null, EXECUTIONS.incrementAndGet(), conversationId, false, List.of(), null, List.of(old)), null);
+            "moving-plan", "이사 계획", "다음 달 15일 이사", null, EXECUTIONS.incrementAndGet(), conversationId, false, List.of(), null, List.of(old), "core"), null);
 
         assertThat(result.replaced()).isEmpty();
         assertThat(result.notReplaced()).containsExactly(old);
@@ -419,7 +421,7 @@ class MemoryMergeTest {
 
 
     @Test
-    @DisplayName("다른 collection 의 기억, 이미 대기 중인 기억, 받지 않는 collection 은 대신하지 못하고 그대로 둔다")
+    @DisplayName("받지 않는 collection 의 기억과 이미 대기 중인 기억은 대신하지 못하고 그대로 둔다")
     void skipsIrreplaceable() {
         Long core = remember("핵심 기억", "고양이를 키운다");
         Long health = remember("건강 기억", "무릎이 아프다");
@@ -432,6 +434,138 @@ class MemoryMergeTest {
         assertThat(merged.replaced()).containsExactly(core);
         assertThat(merged.notReplaced()).containsExactly(health, pending);
         assertThat(status(health)).isEqualTo(MemoryStatus.ACCEPTED);
+    }
+
+
+    @Test
+    @DisplayName("기본 영역 기억과 건강 영역 문서 둘을 건강 영역 새 문서 하나로 합치면 옛 셋이 지우기 대기가 되고 새 문서는 건강 영역에 있다")
+    void mergesAcrossAreas() {
+        Long exercise = remember("발목을 고려한 운동", "점프 운동은 피한다");
+        Long status = healthDoc("ankle-status", "왼쪽 발목 상태", "반깁스 중이다", List.of()).memoryId();
+        Long clinics = healthDoc("ankle-clinics", "발목 병원 후보 정리", "정형외과 두 곳", List.of()).memoryId();
+
+        KnowledgeResult merged = healthDoc("left-ankle", "왼쪽 발목", "반깁스 중이다. 점프 운동은 피한다. 정형외과 두 곳", List.of(exercise, status, clinics));
+
+        assertThat(merged.outcome()).isEqualTo(Outcome.CREATED);
+        assertThat(merged.replaced()).containsExactly(exercise, status, clinics);
+        assertThat(memories.findById(merged.memoryId()).orElseThrow().collection()).isEqualTo("health");
+        assertThat(List.of(exercise, status, clinics)).allSatisfy(id -> assertThat(status(id)).isEqualTo(MemoryStatus.FORGOTTEN));
+    }
+
+
+    @Test
+    @DisplayName("다른 영역 옛 문서의 key 를 넘겨받아 [[key]] 가 새 문서로 열리고, 되돌리면 옛 문서가 옛 영역과 key 로 돌아온다")
+    void handsOverKeyAcrossAreas() {
+        Long old = knowledge.write(DAD, WIDE, request("ankle", "발목 운동", "점프는 피한다", List.of(), "core"), null).memoryId();
+        Long linking = knowledgeWrite("plans", "계획", "[[ankle]] 를 본다", List.of()).memoryId();
+
+        KnowledgeResult merged = healthDoc("ankle", "왼쪽 발목", "점프는 피한다. 반깁스 중", List.of(old));
+
+        assertThat(memories.findById(merged.memoryId()).orElseThrow().documentKey()).isEqualTo("ankle");
+        assertThat(merged.assignedKey()).isNull();
+        assertThat(knowledge.appendixOf(DAD, WIDE, memories.findById(linking).orElseThrow())).contains("[[ankle]] 번호 " + merged.memoryId());
+
+        captureService.undo(DAD, mergeCapture(merged.memoryId()).id());
+
+        Memory back = memories.findById(old).orElseThrow();
+        assertThat(back.collection()).isEqualTo("core");
+        assertThat(back.documentKey()).isEqualTo("ankle");
+        assertThat(back.status()).isEqualTo(MemoryStatus.ACCEPTED);
+    }
+
+
+    @Test
+    @DisplayName("배포 전부터 다른 영역 문서도 쓰던 key 는 넘겨받지 않고 꼬리 key 를 받으며, 확정해도 [[key]] 를 바꾸지 않고 옛 key 목록에도 넣지 않는다")
+    void keepsOverlappingOldKey() {
+        Long first = knowledge.write(DAD, WIDE, request("ankle", "발목 운동", "점프는 피한다", List.of(), "core"), null).memoryId();
+        Long second = healthDoc("ankle-other", "발목 진료", "다음 주 화요일 진료", List.of()).memoryId();
+        jdbc.update("UPDATE memory SET document_key = 'ankle' WHERE id = ?", second);
+        Long linking = knowledgeWrite("plans", "계획", "[[ankle]] 를 본다", List.of()).memoryId();
+
+        KnowledgeResult merged = knowledge.write(DAD, WIDE, request("ankle", "운동 계획", "점프는 피한다. 걷기", List.of(first), "knowledge"), null);
+
+        assertThat(merged.outcome()).isEqualTo(Outcome.CREATED);
+        assertThat(merged.assignedKey()).startsWith("ankle-").isNotEqualTo("ankle");
+        assertThat(memories.findById(merged.memoryId()).orElseThrow().documentKey()).isEqualTo(merged.assignedKey());
+        Map<Long, UndoableMerge> open = merges.undoableMergesOf(DAD, memoryService.readableBy(DAD));
+        assertThat(open.get(merged.memoryId()).replacedKeys()).doesNotContain("ankle");
+        assertThat(knowledge.appendixOf(DAD, WIDE, memories.findById(linking).orElseThrow())).contains("[[ankle]] 번호 " + second);
+
+        messages.save(ChatMessage.fromUser(conversationId, DAD.id(), "다음 질문", NOW.plusSeconds(60)));
+        clock.set(NOW.plusSeconds(120));
+        forgetting.settleCaptured(DAD.id(), conversationId);
+
+        assertThat(memories.findById(first)).isEmpty();
+        assertThat(memories.findById(linking).orElseThrow().content()).isEqualTo("[[ankle]] 를 본다");
+    }
+
+
+    @Test
+    @DisplayName("되돌릴 수 있는 동안 넘겨받지 않은 옛 key 는 목록의 옛 key 와 memory_read 의 가리키는 문서로 합친 문서에 풀리고, 확정하면 본문의 연결이 새 key 로 바뀐다")
+    void resolvesOldKeyUntilSettled() {
+        Long old = remember("발목 운동", "점프는 피한다");
+        String oldKey = key(old);
+        Long linking = knowledgeWrite("plans", "계획", "[[" + oldKey + "]] 를 본다", List.of()).memoryId();
+
+        KnowledgeResult merged = healthDoc("left-ankle", "왼쪽 발목", "점프는 피한다. 반깁스 중", List.of(old));
+
+        Map<Long, UndoableMerge> open = merges.undoableMergesOf(DAD, memoryService.readableBy(DAD));
+        assertThat(open.get(merged.memoryId()).replacedKeys()).containsExactly(oldKey);
+        assertThat(knowledge.appendixOf(DAD, WIDE, memories.findById(linking).orElseThrow()))
+            .contains("[[" + oldKey + "]] 번호 " + merged.memoryId() + ": 왼쪽 발목");
+
+        messages.save(ChatMessage.fromUser(conversationId, DAD.id(), "다음 질문", NOW.plusSeconds(60)));
+        clock.set(NOW.plusSeconds(120));
+        forgetting.settleCaptured(DAD.id(), conversationId);
+
+        assertThat(memories.findById(linking).orElseThrow().content()).isEqualTo("[[left-ankle]] 를 본다");
+    }
+
+
+    @Test
+    @DisplayName("건강 영역의 옛 문서를 대신하려던 지식 문서 쓰기가 같은 key, 같은 글의 지식 제안을 받아들이는 길로 끝나면 옛 문서는 key 를 잃지 않고 그대로 쓰는 중이며 대신하지 못함으로 알린다")
+    void keepsOldKeyWhenProposalAccepted() {
+        Long old = healthDoc("ankle", "발목 메모", "점프는 피한다", List.of()).memoryId();
+        Long proposal = knowledgeWrite("ankle-proposal", "왼쪽 발목", "점프는 피한다. 반깁스 중", List.of()).memoryId();
+        jdbc.update("UPDATE memory SET status = 'PROPOSED', document_key = 'ankle' WHERE id = ?", proposal);
+
+        KnowledgeResult result = knowledge.write(DAD, WIDE, request("ankle", "왼쪽 발목", "점프는 피한다. 반깁스 중", List.of(old), "knowledge"), null);
+
+        assertThat(result.memoryId()).isEqualTo(proposal);
+        assertThat(result.notReplaced()).as("합치지 않은 옛 문서는 대신하지 못함으로 알린다").containsExactly(old);
+        Memory kept = memories.findById(old).orElseThrow();
+        assertThat(kept.documentKey()).isEqualTo("ankle");
+        assertThat(kept.status()).isEqualTo(MemoryStatus.ACCEPTED);
+    }
+
+
+    @Test
+    @DisplayName("되돌리기 대기 중에 A 를 다른 key 의 B 로, B 를 또 다른 key 의 C 로 합치면 [[A 의 key]] 는 key 가 남은 B 에서 멈추지 않고 C 로 풀린다")
+    void resolvesOldKeyThroughTwoMerges() {
+        Long first = knowledgeWrite("ankle-a", "발목 메모", "점프는 피한다", List.of()).memoryId();
+        Long linking = knowledgeWrite("week-plan", "이번 주", "[[ankle-a]] 를 본다", List.of()).memoryId();
+        Long middle = knowledgeWrite("ankle-b", "발목", "점프는 피한다. 반깁스 중", List.of(first)).memoryId();
+        KnowledgeResult last = healthDoc("ankle-c", "왼쪽 발목", "점프는 피한다. 반깁스 중. 다음 주 진료", List.of(middle));
+
+        assertThat(merges.resolveOldKey(DAD.id(), "ankle-a")).map(Memory::id).contains(last.memoryId());
+        assertThat(knowledge.appendixOf(DAD, WIDE, memories.findById(linking).orElseThrow()))
+            .contains("[[ankle-a]] 번호 " + last.memoryId() + ": 왼쪽 발목");
+    }
+
+
+    private KnowledgeResult healthDoc(String key, String title, String content, List<Long> replaces) {
+        return knowledge.write(DAD, WIDE, request(key, title, content, replaces, "health"), null);
+    }
+
+
+    private KnowledgeWriteRequest request(String key, String title, String content, List<Long> replaces, String collection) {
+        return new KnowledgeWriteRequest(
+            key, title, content, null, EXECUTIONS.incrementAndGet(), conversationId, false, List.of(), null, replaces, collection);
+    }
+
+
+    private String key(Long id) {
+        return memories.findById(id).orElseThrow().documentKey();
     }
 
 

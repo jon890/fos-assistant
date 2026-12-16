@@ -1,10 +1,14 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
+import static org.mockito.Mockito.verify;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import com.bifos.assistant.browser.application.dto.PageStep;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
@@ -14,6 +18,33 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class McpBrowserTabCallsTest {
+    @Test
+    @DisplayName("결제는 클릭 하나와 읽은 조건만 받고 인증 여부를 생략하면 즉시 결제로 판단하지 않는다")
+    void validatesSubmission() {
+        var raw = JsonMapper.builder().build().readTree("""
+            {"offerId":"00000000-0000-4000-8000-000000000010","revision":4,"product":"컵","store":"가게","options":[],
+            "quantity":1,"pointsKrw":18900,"orderTotalKrw":18900,"chargeKrw":0}
+            """);
+        var click = PageStep.click("e1");
+        assertThat(McpBrowserTabCalls.order(raw, List.of(click)).orElseThrow().humanConfirms()).isNull();
+        assertThat(McpBrowserTabCalls.order(raw, List.of(click, click))).isEmpty();
+        assertThat(McpBrowserTabCalls.order(raw, List.of(PageStep.type("e1", "1")))).isEmpty();
+        assertThat(McpBrowserTabCalls.order(raw.path("unknown"), List.of(click))).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("즉시 결제라는 판단을 보존하고 포인트 사용액은 내려간 주문 합계로 제한한다")
+    void readsImmediatePaymentWithReducedTotal() {
+        var raw = JsonMapper.builder().build().readTree("""
+            {"offerId":"00000000-0000-4000-8000-000000000010","revision":4,"product":"컵","store":"가게","options":[],
+            "quantity":1,"pointsKrw":18900,"orderTotalKrw":18400,"chargeKrw":0,"humanConfirms":false}
+            """);
+        var order = McpBrowserTabCalls.order(raw, List.of(PageStep.click("e1"))).orElseThrow();
+        assertThat(order.pointsKrw()).isEqualTo(18400);
+        assertThat(order.humanConfirms()).isFalse();
+    }
+
 
     @Test
     @DisplayName("안전 표의 모든 화면 도구에 실제 호출 처리가 있다")
@@ -58,6 +89,27 @@ class McpBrowserTabCallsTest {
         for (var key : List.of("x", "y", "tab_id", "session", "effect", "allowHuman", "url")) {
             assertThat(McpBrowserTabCalls.steps(json.valueToTree(List.of(Map.of("ref", "e1", "action", "click", key, "1"))))).isEmpty();
         }
+    }
+
+
+    @Test
+    @DisplayName("로그인 알림의 account 는 url 과 함께일 때만 받아 넘기고, url 없이 account 만 오거나 빈 주소면 인자 오류로 거절한다")
+    void loginNeededAccountNeedsUrl() {
+        var json = JsonMapper.builder().build();
+        var tool = mock(McpBrowserLoginNeededTool.class);
+        var calls = new McpBrowserTabCalls(null, null, null, tool, null, null, new McpBrowserTabDefinitions(), null);
+        var caller = mock(McpCaller.class);
+        when(tool.notify(caller, null, "https://member.example-shop.com/login", "https://www.example-shop.com/my/orders")).thenReturn(Map.of("isError", false));
+
+        var accepted = calls.loginNeeded(caller, json.valueToTree(1),
+            json.valueToTree(Map.of("url", "https://member.example-shop.com/login", "account", "https://www.example-shop.com/my/orders")));
+        var onlyAccount = calls.loginNeeded(caller, json.valueToTree(2), json.valueToTree(Map.of("account", "https://www.example-shop.com/my/orders")));
+        var blank = calls.loginNeeded(caller, json.valueToTree(3), json.valueToTree(Map.of("url", "https://member.example-shop.com/login", "account", " ")));
+
+        assertThat(accepted).doesNotContainKey("error");
+        verify(tool).notify(caller, null, "https://member.example-shop.com/login", "https://www.example-shop.com/my/orders");
+        assertThat(onlyAccount).containsKey("error");
+        assertThat(blank).containsKey("error");
     }
 
 

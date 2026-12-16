@@ -22,6 +22,19 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 class McpPaymentCallsTest {
+    @Test
+    @DisplayName("두 내역 중 한쪽의 읽기 표시가 빠지거나 전체 표시와 모순되면 보고를 넘기지 않는다")
+    void validatesReadSources() {
+        var tools = mock(McpPaymentTools.class);
+        var calls = new McpPaymentCalls(tools, mock(SyntheticBrowser.class));
+        var json = JsonMapper.builder().build();
+        var request = json.createObjectNode().put("lookupId", UUID.randomUUID().toString()).put("readable", true).put("ordersReadable", true);
+        request.putArray("orders");
+        calls.report(null, json.valueToTree(1), request);
+        calls.report(null, json.valueToTree(2), request.put("paymentsReadable", false));
+        verifyNoInteractions(tools);
+    }
+
 
     @Test
     @DisplayName("합성 평가에서는 현재 주문서만 격리 탭에 넘기고 다른 탭과 인증 넘기기를 거절하며 실제 결제 도구를 호출하지 않는다")

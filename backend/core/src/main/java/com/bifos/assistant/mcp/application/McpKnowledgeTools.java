@@ -7,6 +7,7 @@ import com.bifos.assistant.mcp.application.dto.CaptureOrigin;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.application.dto.KnowledgeArchiveRequest;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
@@ -30,8 +31,9 @@ import org.springframework.stereotype.Service;
  * 모델이 개인 지식 문서를 쓰고 보관하는 Control Plane MCP 도구 {@code knowledge_write}, {@code knowledge_archive} 의 정의와 처리다
  * (ADR-20261203 / personal-knowledge). 계약은 {@code docs/features/memory/memory/flow.md} 의 「지식 문서」 가 갖는다.
  *
- * <p>주인과 범위, collection 을 인자로 받지 않는다. 주인은 origin 실행의 사용자, 범위는 {@code USER}, collection 은 {@code knowledge} 다. 그래서 모델이
- * 지식 밖 문서나 그룹 지식을 쓰는 길이 없다. 출처와 상관없이 바로 쓰고, 출처 표시는 {@code memory_remember} 와 같은 {@link McpCaptureJudge} 로
+ * <p>주인과 범위를 인자로 받지 않는다. 주인은 origin 실행의 사용자, 범위는 {@code USER} 다. 그래서 모델이 그룹 문서를 쓰는 길이 없다. 새 문서의 collection 은
+ * 모델이 고르고 주지 않으면 {@code knowledge} 다. 그 실행이 받지 않는 collection 은 거절한다
+ * ({@code docs/features/memory/memory-topic-thread/design.md} 의 「모델이 영역을 고르는 길(PR1)」). 출처와 상관없이 바로 쓰고, 출처 표시는 {@code memory_remember} 와 같은 {@link McpCaptureJudge} 로
  * 정한다(ADR-20261204 / memory-auto-save). 옛 인자 {@code propose_only} 는 부르는 쪽이 받고 버린다.
  */
 @Service
@@ -48,7 +50,7 @@ public class McpKnowledgeTools {
     /** {@code replaces} 에 줄 수 있는 번호 수의 상한이다. {@code memory_remember} 와 같다. */
     public static final int REPLACES_MAX = 10;
 
-    private static final String WRITE_DESCRIPTION = "사용자의 개인 지식 문서를 남기거나 고친다. 사용자 승인 없이 바로 반영된다. "
+    private static final String WRITE_DESCRIPTION = "사용자의 개인 지식 문서와 영역별 이슈 문서를 남기거나 고친다. 사용자 승인 없이 바로 반영된다. "
         + "개인 지식은 목표, 마감, 반복하는 일, 진행 중인 일, 모든 일에 걸리는 작업 스타일(예: 「보고서는 표로 정리」)을 담는다. "
         + "새로 알게 된 작업 스타일은 memory_remember 보다 이 도구로 먼저 남긴다. 남기지 않을 것과 비밀값의 기준은 memory_remember 와 같다. "
         + "새 문서는 document_key(소문자, 숫자, - 로 된 짧은 이름. 예: moving-2027-01)와 title, content 를 준다. "
@@ -60,6 +62,9 @@ public class McpKnowledgeTools {
         + "예:\n1월 이사\n\n## 일정\n- 1월 15일에 이사한다. "
         + "content 에서 다른 지식 문서나 기억을 [[document_key]] 로 가리킬 수 있다. "
         + "이미 있는 지식 문서를 고치면 그 번호를 memory_id 로 주고 고친 전체 본문을 content 에 준다. 이때 document_key 는 주지 않는다. "
+        + "collection 에는 문서를 둘 영역의 key 를 준다. 지시문의 받는 기억 영역 가운데 주제에 맞는 것을 고르고, 주지 않으면 개인 지식(knowledge)이다. "
+        + "건강, 재무처럼 상태가 바뀌는 이슈는 그 영역에 이슈마다 문서 하나로 두고, 새 소식이 오면 새 문서를 만들지 않고 그 문서를 memory_id 로 고친다. "
+        + "사람이 화면에서 쓴 문서와 가져온 문서도 같은 방법으로 고친다. 고칠 때 collection 은 주지 않아도 된다. "
         + "같은 주제의 지식 문서 여럿을 하나로 합치려면 새 문서를 만들며 옛 문서 번호를 replaces 에 준다. 옛 문서는 지워지고 새 문서가 대신한다. "
         + "옛 문서의 document_key 를 그대로 쓰면 새 문서가 그 key 를 넘겨받는다. "
         + "새 문서를 만들려는데 비슷한 주제가 이미 있으면 status=similar_found 와 그 번호가 돌아온다. 같은 주제면 그 번호로 고치고, 다른 주제면 같은 호출을 다시 부른다. "
@@ -81,6 +86,7 @@ public class McpKnowledgeTools {
         writeProperties.put("content", Map.of("type", "string", "minLength", 1, "maxLength", CONTENT_MAX));
         writeProperties.put("summary", Map.of("type", "string", "maxLength", Memory.SUMMARY_MAX));
         writeProperties.put("memory_id", Map.of("type", "integer"));
+        writeProperties.put("collection", Map.of("type", "string"));
         writeProperties.put("replaces", Map.of(
             "type", "array", "items", Map.of("type", "integer"), "minItems", 1, "maxItems", REPLACES_MAX, "uniqueItems", true));
         return List.of(
@@ -97,9 +103,11 @@ public class McpKnowledgeTools {
      * 새 문서를 만들거나 {@code memoryId} 의 문서를 고친다. 인자 모양은 부르는 쪽이 봤다. 새 문서는 key 가 있고 고치기는 key 가 없다.
      *
      * @param replaces 새 문서가 합쳐 대신할 옛 문서 번호. 합치기가 아니면 빈 목록이다
+     * @param collection 새 문서를 둘 collection. 주지 않았으면 null 이고 개인 지식이다
      */
     public Map<String, Object> write(
-        McpCaller caller, String documentKey, String title, String content, String summary, Long memoryId, List<Long> replaces) {
+        McpCaller caller, String documentKey, String title, String content, String summary, Long memoryId, List<Long> replaces,
+        String collection) {
         AgentExecution origin = caller.originExecution();
         String strippedTitle = title.strip();
         String strippedContent = content.strip();
@@ -109,6 +117,9 @@ public class McpKnowledgeTools {
         String strippedSummary = summary == null ? null : summary.strip();
         if (strippedSummary != null && strippedSummary.codePointCount(0, strippedSummary.length()) > Memory.SUMMARY_MAX) {
             return failure(ToolFailureText.alternative("summary 는 200자까지다.", "길이에 맞게 고쳐 다시 부른다"));
+        }
+        if (collection != null && !MemoryPlacement.isCollectionKey(collection)) {
+            return failure(ToolFailureText.alternative("collection 은 소문자로 시작하는 key 다.", "받는 기억 영역 가운데 골라 다시 부른다"));
         }
         if (memoryId == null && MemoryTopics.reservedKey(documentKey)) {
             return failure(ToolFailureText.alternative("memory- 로 시작하는 document_key 는 기억 몫이다.", "다른 document_key 로 다시 부른다"));
@@ -129,7 +140,7 @@ public class McpKnowledgeTools {
         try {
             result = knowledge.write(caller.user(), caller.memoryAccess(memories::accessOf), new KnowledgeWriteRequest(
                 documentKey, strippedTitle, strippedContent, memoryId, origin.id(), origin.conversationId(), source.externalRead(),
-                source.marks(), strippedSummary, replaces), judge.organizeScopeOf(caller));
+                source.marks(), strippedSummary, replaces, collection), judge.organizeScopeOf(caller));
         } catch (MemoryHeldEditRefused refused) {
             return McpMemoryRemember.heldRefusal(refused);
         } catch (DataIntegrityViolationException ex) {
@@ -156,14 +167,20 @@ public class McpKnowledgeTools {
     private static Map<String, Object> resultOf(KnowledgeResult result) {
         return switch (result.outcome()) {
             case CREATED -> success("지식 문서를 남겼다. 번호는 " + result.memoryId() + " 이다. 사용자 화면에 「지식에 남겼어요」 와 되돌리기가 보인다. 답에서 짧게 알린다."
-                + replacedText(result));
+                + replacedText(result) + (result.assignedKey() == null ? ""
+                    : " 다른 영역의 문서도 그 document_key 를 써서 새 문서의 document_key 는 " + result.assignedKey() + " 이다. 이 문서를 가리킬 때 [["
+                        + result.assignedKey() + "]] 를 쓴다."));
             case UPDATED -> success("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다.");
             case UPDATED_HELD -> success("지식 문서를 고쳤다. 이전 값은 이력에 남았다. 답에서 무엇을 바꿨는지 짧게 알린다." + McpMemoryRemember.HELD_NOTICE);
             case ARCHIVED -> success("보관했다. 이제 어느 실행에도 들어가지 않는다. 사용자 화면에 「보관했어요」 와 되돌리기가 보인다. 답에서 보관했다고 알린다.");
             case ALREADY_KNOWN -> success("이미 같은 내용이 있다. 새로 남기지 않았다.");
             case ALREADY_ARCHIVED -> success("이미 보관한 것이다.");
-            case KEY_EXISTS -> failure(ToolFailureText.alternative(
-                "같은 document_key 의 지식 문서가 이미 있다(번호 " + result.memoryId() + ").", "그 번호를 memory_id 로 주어 고친다"));
+            case KEY_EXISTS -> result.memoryId() == null
+                ? failure(ToolFailureText.alternative("같은 document_key 의 문서가 이미 있다.", "다른 document_key 로 다시 부른다"))
+                : failure(ToolFailureText.alternative(
+                    "같은 document_key 의 문서가 이미 있다(번호 " + result.memoryId() + ").", "그 번호를 memory_id 로 주어 고치거나 다른 document_key 로 다시 부른다"));
+            case COLLECTION_NOT_ALLOWED -> failure(ToolFailureText.alternative(
+                "이 에이전트가 문서를 둘 수 없는 collection 이다.", "지시문의 받는 기억 영역 가운데 골라 다시 부른다"));
             case KEY_FORGOTTEN -> failure(ToolFailureText.alternative(
                 "같은 document_key 의 지식 문서를 사용자가 지웠고 아직 되돌릴 수 있다.", "다른 document_key 로 다시 부른다"));
             case TARGET_NOT_FOUND -> failure(ToolFailureText.alternative(
@@ -171,7 +188,7 @@ public class McpKnowledgeTools {
             case SECRET_REFUSED -> success(McpToolService.SECRET_REFUSED);
             case ENCRYPTION_UNAVAILABLE -> failure(ToolFailureText.askUser("지금은 지식 문서를 저장할 수 없다."));
             case NO_SOURCE -> failure(ToolFailureText.alternative(
-                "정리에서는 새 지식 문서를 만들지 않는다.", "같은 주제의 옛 문서나 남은 제안 번호를 replaces 에 주어 합치거나 옮긴다"));
+                "정리에서는 새 지식 문서를 만들지 않는다.", "같은 주제의 옛 문서나 남은 제안 번호를 replaces 에 주어 합치거나 옮긴다. 깨진 연결이 있는 문서만 그 memory_id 로 바로 고친다"));
             case DAILY_LIMIT -> failure(ToolFailureText.askUser("오늘 정리의 상한에 닿았다. 남은 합치기와 보관은 다음 날 이어서 한다."));
             case RESTORED_KEPT -> success("사람이 되살린 문서라 보관하지 않았다. 그대로 둔다.");
         };

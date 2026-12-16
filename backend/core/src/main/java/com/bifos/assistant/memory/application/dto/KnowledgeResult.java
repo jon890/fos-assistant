@@ -8,12 +8,18 @@ import java.util.List;
  * @param memoryId 만들거나 고치거나 이미 있던 문서의 번호. 저장하지 않은 결과면 null 이다
  * @param replaced 합쳐 지우기 대기로 둔 옛 문서 번호
  * @param notReplaced 요청한 번호 가운데 대신하지 못한 것
+ * @param assignedKey 서버가 요청과 다른 key 를 준 새 문서의 key. 대신할 옛 문서의 key 를 다른 영역의 문서도 쓰고 있을 때만 채운다. 아니면 null 이다
  */
-public record KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replaced, List<Long> notReplaced) {
+public record KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replaced, List<Long> notReplaced, String assignedKey) {
 
     public KnowledgeResult {
         replaced = replaced == null ? List.of() : List.copyOf(replaced);
         notReplaced = notReplaced == null ? List.of() : List.copyOf(notReplaced);
+    }
+
+
+    public KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replaced, List<Long> notReplaced) {
+        this(outcome, memoryId, replaced, notReplaced, null);
     }
 
 
@@ -38,8 +44,10 @@ public record KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replace
         ARCHIVED,
         /** 같은 내용이 이미 있다. */
         ALREADY_KNOWN,
-        /** 같은 key 의 받아들인 문서가 있다. 번호는 그 문서다. */
+        /** 같은 key 의 받아들인 문서가 있다. 번호는 그 문서다. 그 실행이 받지 않는 영역의 문서면 번호는 null 이다. */
         KEY_EXISTS,
+        /** 그 실행이 받지 않는 collection 이거나 문서를 둘 수 없는 collection 이다. */
+        COLLECTION_NOT_ALLOWED,
         /** 고치거나 보관할 문서를 찾지 못했다. */
         TARGET_NOT_FOUND,
         /** 이미 보관한 문서다. */
@@ -48,7 +56,7 @@ public record KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replace
         KEY_FORGOTTEN,
         /** 제목이나 본문에 비밀값이 있어 쓰지 않았다(ADR-20261204 / memory-auto-save). */
         SECRET_REFUSED,
-        /** 하루 정리 트리에서 합칠 옛 문서나 옮길 제안 없이 새로 만들거나 고치려 했다. */
+        /** 하루 정리 트리에서 합칠 옛 문서나 옮길 제안 없이 새로 만들거나, 깨진 연결이 없는 문서를 고치려 했다. */
         NO_SOURCE,
         /** 하루 정리의 그날 합치기와 보관이 하루 상한에 닿았다. */
         DAILY_LIMIT,

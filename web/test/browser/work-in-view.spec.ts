@@ -115,7 +115,7 @@ async function routeTasks(
   );
 }
 
-test("사람 차례가 된 일 카드는 그때의 마지막 메시지 아래로 옮겨 오고 원래 자리에 한 줄이 남으며, 새로 고쳐도 사람 차례가 끝나도 그 자리에 있다", async ({
+test("사람 차례가 된 일 카드는 그때의 마지막 메시지 아래로 옮겨 오고 원래 자리에 한 줄이 남으며, 새로 고쳐도 사람 차례가 끝나도 그 자리에 있다 @both", async ({
   page,
 }) => {
   const { conversationId, delegatedBy, lastMessageId, lastQuestion } =
@@ -186,7 +186,7 @@ test("사람 차례가 된 일 카드는 그때의 마지막 메시지 아래로
   await placedBelow();
 });
 
-test("사람 차례가 된 때의 마지막 메시지가 맡긴 답이면 이미 맨 아래라 카드를 옮기지 않는다", async ({
+test("사람 차례가 된 때의 마지막 메시지가 맡긴 답이면 이미 맨 아래라 카드를 옮기지 않는다 @both", async ({
   page,
 }) => {
   const created = await page.request.post("/api/chat", {
@@ -264,7 +264,7 @@ test("진행 중인 일 카드는 맡은 에이전트의 최근 동작 세 줄�
   await expect(recent).toHaveAttribute("data-open", "false");
 });
 
-test("위로 올려 대화 중간을 읽는 동안 위쪽 카드가 맨 아래로 옮겨 가도 읽던 메시지는 같은 자리에 있다", async ({
+test("위로 올려 대화 중간을 읽는 동안 위쪽 카드가 맨 아래로 옮겨 가도 읽던 메시지는 같은 자리에 있다 @both", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 520 });

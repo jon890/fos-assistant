@@ -44,6 +44,7 @@ export async function readScreen(
   rules: SiteRules,
   photo: boolean,
   signal: AbortSignal,
+  purchaseAssigned = false,
 ) {
   allowSite(beforeUrl, rules);
   const { frameTree } = await session.send("Page.getFrameTree");
@@ -62,7 +63,11 @@ export async function readScreen(
       throw new ScreenFailure("page_changed");
     return result.result.value;
   }
-  const value = (await evaluate(expression)) as PageValue;
+  const value = (await evaluate(
+    purchaseAssigned
+      ? pageExpression({ op: "read", purchaseAssigned })
+      : expression,
+  )) as PageValue;
   const documentUrl = value.url;
   if (documentUrl?.startsWith("chrome-error://"))
     throw new ScreenFailure("page_unreachable");

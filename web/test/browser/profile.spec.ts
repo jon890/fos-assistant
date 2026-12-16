@@ -34,7 +34,7 @@ async function saveSection(page: Page, label: string) {
   );
 }
 
-test("설정 폼의 입력칸, 선택 상자와 기본 단추는 높이가 같고 키보드 초점 선은 바깥으로 떨어진다", async ({
+test("설정 폼의 입력칸, 선택 상자와 기본 단추는 높이가 같고 키보드 초점 선은 바깥으로 떨어진다 @both", async ({
   page,
   context,
   isolatedMember,
@@ -148,7 +148,7 @@ test("상한을 넘는 부를 이름은 까닭을 보이며 거절되고 저장�
   );
 });
 
-test("기억에서 가져온 확인 전 칸은 표시와 확인 단추를 보이고 확인하면 표시가 사라진다", async ({
+test("기억에서 가져온 확인 전 칸은 표시와 확인 단추를 보이고 확인하면 표시가 사라진다 @both", async ({
   page,
 }) => {
   let state = "PENDING";

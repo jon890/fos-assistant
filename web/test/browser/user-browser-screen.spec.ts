@@ -54,7 +54,7 @@ async function drawnBox(screen: Locator) {
   });
 }
 
-test("그림 칸이 크기 상한보다 커도 프레임 비율과 클릭 좌표를 지킨다", async ({
+test("그림 칸이 크기 상한보다 커도 프레임 비율과 클릭 좌표를 지킨다 @both", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1023, height: 1080 });
@@ -135,7 +135,7 @@ test("그림 칸이 크기 상한보다 커도 프레임 비율과 클릭 좌표
   }
 });
 
-test("휠과 터치 드래그는 실제 CDP 페이지의 스크롤 위치를 바꾼다", async ({
+test("휠과 터치 드래그는 실제 CDP 페이지의 스크롤 위치를 바꾼다 @both", async ({
   page,
 }) => {
   const remote = await page.context().newPage();
@@ -178,7 +178,7 @@ test("휠과 터치 드래그는 실제 CDP 페이지의 스크롤 위치를 바
   await remote.close();
 });
 
-test("휠은 본문을 움직이지 않고 원격으로 가며 페이지 키도 원격으로 간다", async ({
+test("휠은 본문을 움직이지 않고 원격으로 가며 페이지 키도 원격으로 간다 @both", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -265,7 +265,7 @@ async function openScreen(page: Page, fake: Fake) {
   return screen;
 }
 
-test("화면을 열어 누르고 글자를 넣고 굴리면 입력이 가고, 시작 주소와 탭 입력 없이 지금 화면을 따라가며 닫힘을 알린다", async ({
+test("화면을 열어 누르고 글자를 넣고 굴리면 입력이 가고, 시작 주소와 탭 입력 없이 지금 화면을 따라가며 닫힘을 알린다 @both", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -331,7 +331,9 @@ test("화면을 열어 누르고 글자를 넣고 굴리면 입력이 가고, �
   await expect(page.getByText("오래 쓰지 않아 화면을 닫았어요.")).toBeVisible();
 });
 
-test("터치로 누르면 누르기로, 세로로 끌면 휠로 간다", async ({ page }) => {
+test("터치로 누르면 누르기로, 세로로 끌면 휠로 간다 @both", async ({
+  page,
+}) => {
   const fake = await fakeScreen(page);
   const screen = await openScreen(page, fake);
   const box = await drawnBox(screen);
@@ -373,7 +375,7 @@ test("터치로 누르면 누르기로, 세로로 끌면 휠로 간다", async (
   expect(ofType(fake.inputs, "mouse")).toHaveLength(2);
 });
 
-test("말없이 끊기면 다시 열고, 입력이 닫힌 화면에 닿으면 닫힘을 알린다", async ({
+test("말없이 끊기면 다시 열고, 입력이 닫힌 화면에 닿으면 닫힘을 알린다 @both", async ({
   page,
 }) => {
   // 다시 열기 전의 1초, 2초 대기는 가상 시계로 앞당긴다. 연결 수와 입력 거절, 안내는 그대로 본다.
@@ -407,7 +409,9 @@ test("말없이 끊기면 다시 열고, 입력이 닫힌 화면에 닿으면 �
   await expect(page.getByText("BROWSER_SCREEN_CLOSED")).toHaveCount(0);
 });
 
-test("화면을 열지 못하면 할 일만 알리고 다시 열 수 있다", async ({ page }) => {
+test("화면을 열지 못하면 할 일만 알리고 다시 열 수 있다 @both", async ({
+  page,
+}) => {
   const fake = await fakeScreen(page);
   const opener = await openCard(page);
   await fake.fail(502, {
@@ -425,7 +429,7 @@ test("화면을 열지 못하면 할 일만 알리고 다시 열 수 있다", as
 });
 
 // CDP 로 입력기를 흉내 내므로 chromium 에서만 돈다. 두 프로젝트 모두 chromium 이다.
-test("한글은 조합이 끝난 뒤 한 번 보내고, 빈 입력칸의 지우기는 Backspace 다", async ({
+test("한글은 조합이 끝난 뒤 한 번 보내고, 빈 입력칸의 지우기는 Backspace 다 @both", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -471,7 +475,7 @@ test("한글은 조합이 끝난 뒤 한 번 보내고, 빈 입력칸의 지우�
     .toEqual([{ type: "key", key: "Backspace" }]);
 });
 
-test("사이트의 확인 창을 보이고 고른 답을 보내며, 창이 닫히면 거둔다", async ({
+test("사이트의 확인 창을 보이고 고른 답을 보내며, 창이 닫히면 거둔다 @both", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
@@ -564,7 +568,7 @@ test.describe("휴대폰에서 붙여넣기와 두 손가락 확대", () => {
     );
   }
 
-  test("클립보드의 글은 「휴대폰에서 붙여넣기」 한 번에 글자 입력 하나로 간다", async ({
+  test("클립보드의 글은 「휴대폰에서 붙여넣기」 한 번에 글자 입력 하나로 간다 @both", async ({
     page,
   }, testInfo) => {
     phoneOnly(testInfo);
@@ -587,7 +591,7 @@ test.describe("휴대폰에서 붙여넣기와 두 손가락 확대", () => {
     ).toHaveCount(0);
   });
 
-  test("클립보드를 읽지 못하면 붙여 넣을 칸이 뜨고 「넣기」 로 같은 길로 보내며, 글이 다른 요청에 실리지 않는다", async ({
+  test("클립보드를 읽지 못하면 붙여 넣을 칸이 뜨고 「넣기」 로 같은 길로 보내며, 글이 다른 요청에 실리지 않는다 @both", async ({
     page,
   }, testInfo) => {
     phoneOnly(testInfo);
@@ -617,7 +621,7 @@ test.describe("휴대폰에서 붙여넣기와 두 손가락 확대", () => {
     expect(urls.filter((url) => url.includes("654321"))).toEqual([]);
   });
 
-  test("에이전트가 쓰는 화면에서는 붙여넣기 단추가 꺼지고, 두 손가락 확대는 되며 원격에 아무것도 가지 않는다", async ({
+  test("에이전트가 쓰는 화면에서는 붙여넣기 단추가 꺼지고, 두 손가락 확대는 되며 원격에 아무것도 가지 않는다 @both", async ({
     page,
   }, testInfo) => {
     const fake = await fakeScreen(page);
@@ -638,7 +642,7 @@ test.describe("휴대폰에서 붙여넣기와 두 손가락 확대", () => {
     expect(remoteInputs(fake)).toBe(before);
   });
 
-  test("두 손가락으로 벌리면 그림만 커지고, 커진 동안 끌기는 이동이며, 옮긴 뒤 누른 자리는 변환을 푼 원격 좌표로 간다", async ({
+  test("두 손가락으로 벌리면 그림만 커지고, 커진 동안 끌기는 이동이며, 옮긴 뒤 누른 자리는 변환을 푼 원격 좌표로 간다 @both", async ({
     page,
   }) => {
     const fake = await fakeScreen(page);

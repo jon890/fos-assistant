@@ -256,6 +256,8 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # 전체 검사 한 번이 러너를 한꺼번에 쓰지 않도록, 자리가 날 때 다음 shard 를 시작한다.
+      max-parallel: 8
       matrix:
         project: [mobile, desktop]
         shard: [1, 2, 3, 4, 5]
@@ -362,7 +364,7 @@ jobs:
           retention-days: 7
 
   # 서버를 부르지 않는 브라우저 spec 만 웹 빌드와 Control Plane 없이 돈다. 몇 분 걸리는 shard 와 달리 PR 에서 라벨 없이 돈다.
-  # 필수 검사가 아니지만 실패하면 merge-ready.mjs 가 머지를 막는다. 목록은 web/test/browser/playwright.pure.config.ts 가 갖는다.
+  # 필수 검사가 아니지만 실패하면 orch 머지 큐가 머지를 막는다. 목록은 web/test/browser/playwright.pure.config.ts 가 갖는다.
   browser-pure:
     name: browser-pure
     needs: changes

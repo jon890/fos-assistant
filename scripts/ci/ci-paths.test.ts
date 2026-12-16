@@ -210,6 +210,14 @@ test("모듈 코드는 그 모듈과 그것을 띄우는 job 을 돌린다", () 
     "browser",
   ]);
   assert.deepEqual(running(["web/test/browser/chat.spec.ts"]), ["browser"]);
+  assert.deepEqual(running(["web/test/browser/shard-files.ts"]), [
+    "web",
+    "browser",
+  ]);
+  assert.deepEqual(running(["web/test/browser/web-server.ts"]), [
+    "web",
+    "browser",
+  ]);
   assert.deepEqual(running(["test/e2e/run.ts"]), [
     "backend",
     "browser",
@@ -830,6 +838,14 @@ test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 �
   assert.match(publicSafe, /status=\$\?\n[\s\S]*exit "\$status"/);
 });
 
+test("브라우저 shard 는 한 번에 최대 8개까지 실행하고 하나가 실패해도 나머지는 계속 실행한다", () => {
+  const work = workflowJobs().get("browser")!;
+  const strategy = /^ {4}strategy:\n((?:^ {6}[^\n]*\n)+)/m.exec(work)?.[1];
+  assert.ok(strategy, "브라우저 job 에 strategy 설정이 없다");
+  assert.match(strategy, /^ {6}max-parallel: 8$/m);
+  assert.match(strategy, /^ {6}fail-fast: false$/m);
+});
+
 test("브라우저 폭별 shard 수와 필수 검사에서 조회하는 결과 수가 같다", () => {
   const work = workflowJobs().get("browser")!;
   assert.match(work, /project: \[mobile, desktop\]/);
@@ -940,7 +956,7 @@ test("필수 검사 이름은 job 이름과 required 의 matrix 를 합쳐 브�
       return /check: \[(.+)\]/.exec(body)![1].split(", ");
     return name ? [name] : [];
   });
-  // merge-hold 는 다른 workflow 가 낸다. 브랜치 보호의 필수 검사 목록을 바꾸면 이 목록도 바꾼다.
+  // 브랜치 보호의 필수 검사 목록을 바꾸면 이 목록도 바꾼다.
   for (const name of [
     "backend",
     "web",

@@ -233,12 +233,21 @@ class ProductPageReadersTest(PluginFixture):
                 self.assertEqual(metric["attempts"][-1], {"provider": "browser", "outcome": "redirect_blocked"})
                 self.assertEqual([call[1] for call in self.calls], [FIRECRAWL, JINA, BROWSER])
 
-    def test_unavailable_browser_and_old_control_plane_keep_the_previous_failure(self):
-        for response in [(200, {"outcome": "unavailable"}), (401, {}), (404, {})]:
-            self.responses[:] = [(429, {}), (503, {}), response]
-            result, metric = self.read(CTX)
-            self.assertEqual(result["error_type"], "product_page_jina_http_503")
-            self.assertEqual([attempt["provider"] for attempt in metric["attempts"]], ["firecrawl", "jina"])
+    def test_unavailable_browser_keeps_the_previous_failure(self):
+        """브라우저가 꺼져 있다고 답하면 앞 읽기의 실패를 그대로 남긴다."""
+        self.responses[:] = [(429, {}), (503, {}), (200, {"outcome": "unavailable"})]
+        result, metric = self.read(CTX)
+        self.assertEqual(result["error_type"], "product_page_jina_http_503")
+        self.assertEqual([attempt["provider"] for attempt in metric["attempts"]], ["firecrawl", "jina"])
+
+    def test_browser_auth_and_not_found_answers_are_browser_failures(self):
+        """브라우저 경로가 401 이나 404 로 답하면 브라우저 읽기의 실패로 남는다."""
+        for response in [(401, {}), (404, {})]:
+            with self.subTest(status=response[0]):
+                self.responses[:] = [(429, {}), (503, {}), response]
+                result, metric = self.read(CTX)
+                self.assertEqual(metric["attempts"][-1]["provider"], "browser")
+                self.assertTrue(result["error_type"].startswith("product_page_browser_"))
 
     def test_jina_success_or_origin_4xx_prevents_browser_fallback(self):
         for response in [self.jina(), self.jina(warning="Target URL returned error 403: forbidden")]:

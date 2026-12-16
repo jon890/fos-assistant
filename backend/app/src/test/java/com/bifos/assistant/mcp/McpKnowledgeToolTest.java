@@ -351,19 +351,22 @@ class McpKnowledgeToolTest {
 
 
     @Test
-    @DisplayName("도구 목록에 collection 이나 범위를 받는 지식 도구가 없고, 모르는 칸과 틀린 key 는 인자 오류다")
-    void schemaHasNoCollectionOrScope() throws Exception {
+    @DisplayName("지식 도구는 범위와 사용자를 받지 않고 knowledge_write 만 영역(collection)을 받으며, 모르는 칸과 틀린 key 와 글이 아닌 영역은 인자 오류다")
+    void schemaHasNoScope() throws Exception {
         JsonNode tools = body(send("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}")).path("result").path("tools");
         List<JsonNode> knowledge = StreamSupport.stream(tools.spliterator(), false)
             .filter(tool -> tool.path("name").asString().startsWith("knowledge_")).toList();
         assertThat(knowledge).extracting(tool -> tool.path("name").asString()).containsExactlyInAnyOrder("knowledge_write", "knowledge_archive");
         assertThat(knowledge).allSatisfy(tool -> assertThat(tool.path("inputSchema").path("properties").propertyNames())
-            .doesNotContain("collection", "scope", "user_id"));
+            .doesNotContain("scope", "user_id"));
+        assertThat(knowledge).filteredOn(tool -> tool.path("name").asString().equals("knowledge_write")).singleElement()
+            .satisfies(tool -> assertThat(tool.path("inputSchema").path("properties").propertyNames()).contains("collection"));
         // 문서를 쓰는 다른 도구는 memory_remember 뿐이고 그 도구는 knowledge 를 거절한다
         assertThat(StreamSupport.stream(tools.spliterator(), false).map(tool -> tool.path("name").asString()))
             .noneMatch(name -> name.startsWith("memory_document") || name.equals("document_write"));
 
-        assertThat(invalid(write("moving", "이사", "본문").put("collection", "core"))).isTrue();
+        assertThat(invalid(write("moving", "이사", "본문").put("collection", 3))).isTrue();
+        assertThat(invalid(write("moving", "이사", "본문").put("scope", "GROUP"))).isTrue();
         assertThat(invalid(write("Moving!", "이사", "본문"))).isTrue();
         assertThat(invalid(write("moving", "이사", "가".repeat(12_001)))).isTrue();
         assertThat(invalid(write("moving", "이사", "본문").put("memory_id", 1))).isTrue();

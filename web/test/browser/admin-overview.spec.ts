@@ -101,7 +101,7 @@ function ago(ms: number): string {
   return new Date(Date.now() - ms).toISOString();
 }
 
-test("요약은 그룹 전체의 7일 실패를 세고 남의 실행은 열지 못하며 이번 달 실행 수를 합친다", async ({
+test("요약은 그룹 전체의 7일 실패를 세고 남의 실행은 열지 못하며 이번 달 실행 수를 합친다 @both", async ({
   context,
   page,
 }, testInfo) => {

@@ -24,7 +24,8 @@ export type LoginNotice =
   | "save_skipped"
   | "reenter"
   | "relogging"
-  | "elsewhere";
+  | "elsewhere"
+  | "unfilled";
 
 const BUTTON_USE_NAMES = {
   RESEND: "다시 보내기",
@@ -198,6 +199,7 @@ const NOTICES: readonly LoginNotice[] = [
   "reenter",
   "relogging",
   "elsewhere",
+  "unfilled",
 ];
 
 /**
@@ -293,11 +295,10 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
   const approval = safeApproval(row.approval);
   const provider = safeProvider(row.provider);
   const parts = safeStepParts(row);
-  // 옛 서버는 새 칸이 없다. 없으면 null 로 본다
   const working = row.working ?? null;
   const siteMessage = row.siteMessage ?? null;
   const saved = row.saved ?? null;
-  // 옛 서버는 칸이 없다. 카드로 할 수 없는 단계만 큰 화면 단추로 둔다
+  // 브라우저 테스트의 대역 응답에는 칸이 없다. 카드로 할 수 없는 단계만 큰 화면 단추로 둔다
   const screen =
     row.screen ??
     (row.step === "UNKNOWN" || row.step === "NOT_LOGIN"
@@ -374,6 +375,9 @@ export function loginCardText(state: LoginCardState): string | null {
     return "다른 카드에서 로그인을 마치면 이어서 해요.";
   if (state.notice === "reenter")
     return "다음에 자동으로 로그인하도록 아이디와 비밀번호를 저장할까요?";
+  // 보낸 값을 사이트 화면에 넣지 못했다. 카드는 접지 않고 넣던 칸을 그대로 둔다
+  if (state.notice === "unfilled")
+    return "값을 넣지 못했어요. 화면에서 직접 해 주세요.";
   if (state.notice === "wrong" || state.step === "WRONG")
     return "아이디나 비밀번호가 맞지 않아요.";
   if (state.step === "DONE") {

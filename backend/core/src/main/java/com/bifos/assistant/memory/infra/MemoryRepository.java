@@ -37,8 +37,22 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
         @Param("ownerUserId") Long ownerUserId, @Param("collection") String collection, @Param("documentKey") String documentKey);
 
 
+    /** 엔티티를 먼저 읽지 않고 그 주인의 그 key 를 가진 개인 줄 번호를 모든 collection 에서 찾는다. 영역을 넘는 합치기의 key 넘겨받기가 잠가 다시 읽는다(rule-68). */
+    @Query("select m.id from Memory m where m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER"
+        + " and m.ownerUserId = :ownerUserId and m.documentKey = :documentKey order by m.id")
+    List<Long> findUserDocumentIdsByKey(@Param("ownerUserId") Long ownerUserId, @Param("documentKey") String documentKey);
+
+
     /** 그 주인의 그 key 를 가진 줄이다. key 는 collection 마다 유일하므로 여럿일 수 있다. {@code [[key]]} 풀이가 쓴다. */
     List<Memory> findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope scope, Long ownerUserId, String documentKey);
+
+
+    /**
+     * 그 주인의 그 key 를 가진 줄 가운데 그 collection 밖의 것이다. 영역을 넘는 key 검사가 쓴다. 같은 collection 의 줄은 뒤에서 잠가 읽으므로 잠그지 않고 먼저 올리지
+     * 않는다(rule-68).
+     */
+    List<Memory> findByScopeAndOwnerUserIdAndDocumentKeyAndCollectionNotOrderByIdAsc(
+        MemoryScope scope, Long ownerUserId, String documentKey, String collection);
 
 
     List<Memory> findByScopeAndOwnerUserIdAndEntryTypeOrderByCollectionAscDocumentKeyAsc(
@@ -129,6 +143,14 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
         + " and m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER"
         + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.PROPOSED order by m.id")
     List<Long> findPersonalProposalIdsIn(@Param("userId") Long userId, @Param("collection") String collection);
+
+
+    /** 그 사용자의 그 collection 에 그 시각까지 생긴 남은 개인 제안 번호다. 하루 정리의 마무리가 그 실행이 본 제안만 지운다. */
+    @Query("select m.id from Memory m where m.ownerUserId = :userId and m.collection = :collection"
+        + " and m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER"
+        + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.PROPOSED and m.createdAt <= :before order by m.id")
+    List<Long> findPersonalProposalIdsInBefore(
+        @Param("userId") Long userId, @Param("collection") String collection, @Param("before") Instant before);
 
 
     /** 그 사용자의 그 collection 에서 그 시각 뒤에 바뀐 받아들인 개인 줄이 있는가. 하루 정리가 그날 다시 볼지 정한다. */

@@ -56,6 +56,7 @@ class MemoryServiceGuardTest {
         revisionWriter,
         mock(MemoryRelevanceSearch.class),
         mock(MemoryMerges.class),
+        mock(MemoryCaptureLimit.class),
         mock(MemoryExecutionReads.class),
         mock(DecisionFeedbackRecorder.class),
         Clock.fixed(NOW, ZoneOffset.UTC));

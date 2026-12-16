@@ -950,6 +950,8 @@ components:
             $ref: '#/components/schemas/ProvenanceView'
         kind:
           $ref: '#/components/schemas/MemoryListKind'
+        entryType:
+          $ref: '#/components/schemas/MemoryEntryTypeView'
         state:
           $ref: '#/components/schemas/MemoryListState'
         key:
@@ -983,12 +985,18 @@ components:
           description: 참이면 그 기억이 실행에 들어가지 않는다. 기억 전체가 칸 내용이거나, 나눈 뒤 기억이 바뀌었거나, 나누지 못했거나, 가림을 풀지 못한 경우다. 이 기억은 늘 아는 것에서 빠진다
     MemoryListKind:
       type: string
-      description: TOPIC 은 개인 맥락 주제 문서와 남은 제안, GROUP 은 그룹 기억, DOCUMENT 는 주제 문서가 아닌 사람의 문서, ALWAYS 는 항상 싣는 항목이다
+      description: TOPIC 은 개인 맥락 주제 문서(기억, 작업 지식 밖의 개인 문서)와 남은 제안, GROUP 은 그룹 기억, DOCUMENT 는 주제 문서 범위 밖의 문서, ALWAYS 는 항상 싣는 항목이다
       enum:
       - TOPIC
       - GROUP
       - DOCUMENT
       - ALWAYS
+    MemoryEntryTypeView:
+      type: string
+      description: MEMORY 는 짧은 기억 항목, DOCUMENT 는 Markdown 문서다. 화면은 DOCUMENT 를 문서 편집기로 연다
+      enum:
+      - MEMORY
+      - DOCUMENT
     MemoryListState:
       type: string
       enum:
@@ -1009,6 +1017,11 @@ components:
         undoableUntil:
           type: string
           format: date-time
+        replacedKeys:
+          type: array
+          description: 되돌릴 수 있는 동안 이 문서로 풀리는 옛 문서의 key 다. 다른 문서 본문의 [[옛 key]] 링크를 이 문서로 연다. 그 사용자의 다른 주제 문서가 아직 쓰는 key 는 들지 않는다
+          items:
+            type: string
     RevisionView:
       type: object
       description: 버전 하나다. erased 가 참이면 제목, 요약, 본문이 null 이다

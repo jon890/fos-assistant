@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.domain;
 
 import com.google.common.net.InternetDomainName;
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.Locale;
 import java.util.Map;
 import java.net.URI;
@@ -43,8 +44,13 @@ public final class LoginSites {
 
     /** 등록 도메인과 이름표가 선언한 서비스 도메인, 그리고 각 하위 호스트의 쿠키만 일치한다. */
     public static boolean cookieDomain(String site, String host) {
+        return cookieDomains(site).stream().anyMatch(domain -> belongs(host, domain));
+    }
+
+
+    public static List<String> cookieDomains(String site) {
         Site label = NAMES.get(site);
-        return belongs(host, site) || (label != null && label.serviceDomains().stream().anyMatch(domain -> belongs(host, domain)));
+        return label == null ? List.of(site) : Stream.concat(Stream.of(site), label.serviceDomains().stream()).toList();
     }
 
 

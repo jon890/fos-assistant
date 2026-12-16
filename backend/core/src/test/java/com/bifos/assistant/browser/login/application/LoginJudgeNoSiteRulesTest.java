@@ -20,7 +20,10 @@ class LoginJudgeNoSiteRulesTest {
 
     /** 로그인 화면을 판단하고, 간편 로그인 단추를 고르고 따라가는 코드다. */
     private static final List<String> FILES = List.of(
+        "../browser-image/service/login-screen.ts",
+        "../browser-image/service/login-form.ts",
         "core/src/main/resources/browser/login-screen.js",
+        "core/src/main/resources/browser/login-form.js",
         "core/src/main/resources/browser/login-judge.txt",
         "core/src/main/java/com/bifos/assistant/browser/login/application/LoginJudge.java",
         "core/src/main/java/com/bifos/assistant/browser/login/domain/JudgeSlot.java",
@@ -67,7 +70,7 @@ class LoginJudgeNoSiteRulesTest {
     @Test
     @DisplayName("화면 요약 식에 승인 낱말 목록과 단추 글 모양 규칙이 없다")
     void noApprovalWordLists() throws IOException {
-        String script = Files.readString(Path.of("core/src/main/resources/browser/login-screen.js"));
+        String script = Files.readString(Path.of("../browser-image/service/login-screen.ts"));
 
         assertThat(script).doesNotContain("APPROVE", "SHAPES", "GENERAL", "RegExp(", "/i.test(");
     }

@@ -40,11 +40,11 @@
 `memory` 가 위 층의 값이 필요한 곳은 `memory` 에 port 를 두고 위 층이 구현한다. 출처 표시의 대화 링크(`ConversationRefs`, `chat` 이 구현)가 여기 든다. 지금 `UnaskedRootRuns` 를 `task` 가 구현하는 것과 같은 모양이다.
 기억 지우기는 `memory` 안에서 끝나므로 `mcp` 의 port `MemoryForgetRequests` 와 `connector.action` 의 구현을 지운다.
 
-**주제 문서의 범위.** 주제 문서는 `scope = USER`, `status = ACCEPTED` 이고 `entry_type` 이 `SOURCE` 가 아니며, `MEMORY` 이거나 `knowledge` 또는 `task-knowledge` collection 의 `DOCUMENT` 인 줄이다. 제안(`PROPOSED`), 거절(`REJECTED`), 지우기 대기(`FORGOTTEN`) 줄은 주제 문서가 아니다. 판정은 `MemoryQueries` 의 조건 하나에 둔다.
+**주제 문서의 범위.** 주제 문서는 `scope = USER`, `status = ACCEPTED` 이고 `entry_type` 이 `SOURCE` 가 아니며, `MEMORY` 이거나 작업 지식 밖의 `DOCUMENT` 인 줄이다. 사람이 화면에서 쓴 문서와 가져온 문서도 든다. 2026-12-15 에 [영역 아래 이슈 문서 설계](../memory-topic-thread/design.md) 의 "주제 문서 범위 넓히기(PR1)" 로 넓혔다. 제안(`PROPOSED`), 거절(`REJECTED`), 지우기 대기(`FORGOTTEN`) 줄은 주제 문서가 아니다. 판정은 `MemoryQueries` 의 조건 하나에 둔다.
 
 - 층은 collection 으로 정한다. `task-knowledge`(작업 지식 설계의 개인 작업 지식)는 작업 맥락 층이고 나머지는 개인 맥락 층이다. 작업 맥락 층은 요약 구역, 비슷한 주제 막기, 자동 보관, 하루 정리에 들지 않고, 목록과 화면은 작업 지식 설계의 "작업 지식" 갈래가 갖는다. 이 기능에서 작업 맥락 층에 닿는 것은 출처 표시, 출처별 지우기, "기억에서 지워", 비밀값 막기다
 - 상태는 새 컬럼으로 두지 않는다. `retrieval = ARCHIVE` 면 보관, 그 밖은 쓰는 중이다. 합친 옛 문서는 지우기 대기를 거쳐 지워지므로 "대체됨" 상태는 없다(스펙 DECISION27). 이 기능 전에 대체 칸(`superseded_by_memory_id`)이 찬 옛 줄은 하루 정리가 지운다
-- 그룹 기억, 사람이 화면에서 쓴 다른 collection 의 문서, `ALWAYS` 항목은 주제 문서가 아니고 지금 규칙대로 조립되며 목록에서 구분해 보인다(스펙 DECISION48)
+- 그룹 기억과 `ALWAYS` 항목은 주제 문서가 아니고 지금 규칙대로 조립되며 목록에서 구분해 보인다(스펙 DECISION48). 사람이 화면에서 쓴 개인 문서는 2026-12-15 부터 주제 문서다([영역 아래 이슈 문서 스펙](../memory-topic-thread/spec.md) 의 DECISION12)
 
 ## 인터페이스와 데이터
 
@@ -240,7 +240,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 - 새 문서를 저장한 같은 트랜잭션에서 옛 문서들을 위 "지우기 대기" 로 바꾸고, 기록(`CREATED`)의 `replaced_memory_ids` 에 그 번호를 둔다. 옛 문서의 출처 표시는 새 문서로 옮긴다
 - **key.** 합친 새 문서의 key 는 호출의 `document_key`(기억은 새로 낸 key)다. 그 key 가 옛 문서 가운데 하나의 key 면, 같은 트랜잭션에서 그 옛 문서의 key 를 먼저 비우고 새 문서가 넘겨받는다. 옛 문서가 확정되어 지워질 때, 그 사용자의 다른 주제 문서 본문에 있는 옛 key 의 `[[key]]` 를 새 문서의 key 로 고친다(버전을 남기고 출처 표시는 그대로). 새 key 면 지금 유일 제약을 그대로 받는다
 - **되돌리기.** 그 기록의 되돌리기는 위 "되돌리기 시간" 안에만 된다. 새 문서를 지우고(값이 든 버전은 남기지 않는다) 옛 문서들을 `ACCEPTED` 로 돌리며 넘겨받은 key 를 돌려준다. 시간이 지나면 옛 문서가 확정되어 지워지고 이력의 값도 빈 값이 된다
-- 기억과 지식 문서는 collection 이 다르므로(`memory_remember` 는 `knowledge` 를 쓰지 않고 `knowledge_write` 는 `knowledge` 만 쓴다) 둘 사이를 넘는 합치기는 없다
+- 개정(2026-12-16): 기억과 지식 문서의 collection 이 달라 둘 사이를 넘는 합치기가 없던 규칙을 바꿨다. 옛 문서와 새 문서의 collection 이 같아야 한다는 조건을 없앴다. 그 실행이 받는 collection 의 쓰는 중 주제 문서면 영역을 넘어 합치고, key 넘겨받기는 사용자의 모든 영역을 본다. 규칙은 [영역 아래 이슈 문서 설계](../memory-topic-thread/design.md) 의 "영역을 넘는 합치기(PR2)" 가 갖는다
 - 이 기능 전의 옛 대체 줄은 하루 정리의 코드 단계가 지운다(아래)
 
 ### 비슷한 주제 막기(PR2)
@@ -315,6 +315,8 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 **없애는 것.** 정비 후보 API(`/api/v1/memory/maintenance-candidates`), `/memory` 의 정비 후보 절과 "자동 보관 허락" 표시와 편집, `memory_remember` 의 `archivable` 인자(받으면 무시한다)를 지운다. `memory.archivable` 컬럼은 읽고 쓰기를 멈추고, 지우는 마이그레이션은 [ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md) 순서로 다음 PR 이 한다. `MAINTENANCE_CONFIRMED`, `MAINTENANCE_DENIED` 사건은 새로 생기지 않고 지금 사건은 보관 기간 정리가 지운다.
 
 ### 하루 정리 실행
+
+> 개정(2026-12-16): 하루 정리를 collection 마다 열지 않고 사용자마다 한 실행이 기본 비서가 받는 영역 전부를 본다. 기본 비서가 받지 않는 신원 영역만 그 영역 하나의 실행을 따로 연다. 전체 실행은 `target_collection` 을 비우고 새 컬럼 `target_collections`(JSON)에 연 때의 영역 집합을 둔다. 읽는 범위와 쓰기의 collection 판정, 성공 뒤 남은 제안 지우기, "한 번에 한 사용자의 한 collection 만 연다" 는 그 실행의 영역 집합 기준으로 바뀐다. 입력에 깨진 연결을 넣고 그 문서의 고치기를 출처 없이 받는다. 규칙은 [영역 아래 이슈 문서 설계](../memory-topic-thread/design.md) 의 "하루 정리(PR2)" 와 [ADR-20261214 / memory-organize-all-areas](../../../adr/ADR-20261214-memory-organize-all-areas.md) 가 갖는다. 아래는 그 전의 설계 기록이다.
 
 하루 정리는 살펴보기 실행기를 다시 쓰는 계기 `MEMORY_ORGANIZE`(15자, `proactive_check.trigger_type` 16자 안)이고 먼저 살펴보기가 아니다. 사람이 보고 있지 않고 답은 대화에 남지 않는다. 결정은 [ADR-20261204 / memory-job-runs](../../../adr/ADR-20261204-memory-job-runs.md) 가 갖는다.
 

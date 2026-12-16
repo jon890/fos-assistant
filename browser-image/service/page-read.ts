@@ -1,7 +1,7 @@
 import { limits, financialDomains } from "./read-values.ts";
 
 // 이동 검사와 격리된 화면 읽기가 같은 기준을 쓴다. 검색어와 로그인 뒤 돌아갈 주소는 검사하지 않는다.
-export function readableAddress(address: string) {
+export function readableAddress(address: string, purchaseAssigned = false) {
   const sensitive =
     /%|주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|checkout|payment|(?:^|[^a-z0-9가-힣])(?:결제|order[-_.\/]?(?:(?:draw[-_]?)?sheet|form|now|submit|confirm)|(?:purchase|place|submit|confirm)[-_.\/]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])/i;
   try {
@@ -15,10 +15,13 @@ export function readableAddress(address: string) {
       ["http:", "https:"].includes(url.protocol) &&
       !url.username &&
       !url.password &&
-      !sensitive.test(history ? url.hostname.slice(4) : url.hostname) &&
-      !sensitive.test(decodeURIComponent(url.pathname)) &&
-      !sensitive.test(decodeURIComponent(url.hash)) &&
-      !Array.from(url.searchParams.keys()).some((key) => sensitive.test(key))
+      (purchaseAssigned ||
+        (!sensitive.test(history ? url.hostname.slice(4) : url.hostname) &&
+          !sensitive.test(decodeURIComponent(url.pathname)) &&
+          !sensitive.test(decodeURIComponent(url.hash)) &&
+          !Array.from(url.searchParams.keys()).some((key) =>
+            sensitive.test(key),
+          )))
     );
   } catch {
     return false;
@@ -27,6 +30,7 @@ export function readableAddress(address: string) {
 
 // Chromium의 격리된 실행 공간에서 한 번 실행한다. 바깥 모듈의 값은 인자로 넘긴다.
 const readPage = (command, limits, financialDomains, readableAddress) => {
+  const purchaseAssigned = command?.purchaseAssigned === true;
   const MAX_TEXT = limits.MAX_TEXT;
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
   const MAX_HUMAN_EXTRA = limits.MAX_HUMAN_EXTRA;
@@ -40,10 +44,10 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   const SECRET_AUTOCOMPLETE =
     /current-password|new-password|one-time-code|cc-/i;
   // 이름으로 보는 비밀 칸이다. type 이 text, tel 인 인증번호·카드 칸도 잡는다
+  // 요소 수 상한 뒤에 구매 준비 단추의 자리를 남길 때만 보는 이름이다. 사람 몫은 정하지 않는다(사용자 결정 2026-12-15)
+  const PURCHASE_HINT = /구매|주문|buy|purchase|checkout/i;
   const SECRET_LABEL =
     /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
-  const PAYMENT_LABEL =
-    /결제|구매|주문|송금|이체|매수|매도|주식|매매|충전|checkout|\bpay\b|buy|purchase|\border\b|\bsell\b|\btrade\b/i;
   const visible = (el) => {
     // 닫힌 details 안의 요소도 Chromium 에서 크기가 남을 수 있다.
     const closed = el.closest("details:not([open])");
@@ -173,10 +177,9 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       financialSubmission(el, label)
     )
       return "financial_submit";
-    // 결제나 주문 단추처럼 보이는 링크도 사람에게 넘긴다.
-    return (kind === "button" || kind === "link") && PAYMENT_LABEL.test(label)
-      ? "payment"
-      : null;
+    // 결제, 구매, 주문 같은 낱말로는 사람 몫을 정하지 않는다. 돈이 나가는 단추인지는 모델이 판단해 넘기고, 결제 창 이동은 주소 판정과
+    // 결제 화면 판정이 막는다(사용자 결정 2026-12-15). 결제 화면의 확정 단추 표시는 아래 읽기 차례에서 붙인다
+    return null;
   };
   const selector =
     "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
@@ -206,14 +209,19 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       return false;
     if (el.form && (el.type === "submit" || el.type === "image")) return false;
     if (kind === "link") {
+      // 주문서와 결제 주소로 가는 링크는 이름과 상관없이 쓰기가 아닌 누르기로 보지 않는다
       return (
         !el.hasAttribute("aria-expanded") &&
         /^https?:$/.test(el.protocol || "") &&
-        withoutHash(el.href) !== withoutHash(location.href)
+        withoutHash(el.href) !== withoutHash(location.href) &&
+        readableAddress(el.href)
       );
     }
+    // 금융 사이트와 결제 화면의 펼치기 단추도 쓰기로 본다. 읽기만 하는 범위가 돈이 나가는 단추를 누르지 않게 하는 구조 경계다
     return (
       kind === "button" &&
+      !paymentScreen &&
+      !financialHost(location.hostname) &&
       (el.hasAttribute("aria-expanded") ||
         el.tagName.toLowerCase() === "summary")
     );
@@ -223,6 +231,8 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   // 꺼진 요소, 제출 단추)와 free_click 요소에는 붙이지 않는다. 서버가 읽기만 하는 범위에서 넓힌 누르기로 받을지 정한다
   const clickKindOf = (el, kind, row) => {
     if (row.free_click || (kind !== "button" && kind !== "link")) return "";
+    // 금융 사이트와 결제 화면에서는 읽으려고 누르는 요소를 두지 않는다. 읽기만 하는 범위가 돈이 나가는 단추를 누르지 않게 하는 구조 경계다
+    if (paymentScreen || financialHost(location.hostname)) return "";
     if (
       row.human_only ||
       row.disabled ||
@@ -357,9 +367,9 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
         clip(el.getAttribute("aria-label") || el.innerText),
       ),
   );
-  const paymentSubmit = Array.from(
-    document.querySelectorAll(keySelector + ",a[href],a[onclick]"),
-  ).some((el) => {
+  const submitSelector = keySelector + ",a[href],a[onclick]";
+  // 결제 화면의 확정 단추다. 이름이 정확히 맞는 단추만 본다
+  const submitLike = (el) => {
     if (!visible(el)) return false;
     const name = labelOf(el, kindOf(el)).replace(/\s/g, "");
     return (
@@ -374,18 +384,23 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
             el.getAttribute("href")?.trim() === "#" ||
             el.hasAttribute("onclick"))))
     );
-  });
+  };
+  const paymentSubmit = Array.from(
+    document.querySelectorAll(submitSelector),
+  ).some(submitLike);
   const paymentScreen =
-    paymentSubmit ||
-    (paymentArea &&
-      (hasSecret ||
-        keypad.size > 0 ||
-        Array.from(
-          document.querySelectorAll(
-            "input[type=radio], [role=radio], select, [autocomplete^='cc-']",
-          ),
-        ).some(visible)));
-  const locked = paymentScreen || !readableAddress(location.href);
+    !purchaseAssigned &&
+    (paymentSubmit ||
+      (paymentArea &&
+        (hasSecret ||
+          keypad.size > 0 ||
+          Array.from(
+            document.querySelectorAll(
+              "input[type=radio], [role=radio], select, [autocomplete^='cc-']",
+            ),
+          ).some(visible))));
+  const locked =
+    paymentScreen || !readableAddress(location.href, purchaseAssigned);
   // 스크립트로 처리하는 양식에는 웹 목적지가 없다. 실제로 이동할 때에는 서비스가 다시 검사한다.
   const protectedAction = (address) =>
     /^https?:/i.test(address) && !readableAddress(address);
@@ -512,11 +527,27 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       continue;
     }
     const label = labelOf(el, kind);
-    const reason = keypad.has(el) ? "secret" : reasonOf(el, kind, label);
+    // 결제 화면의 확정 단추에만 까닭 payment 를 붙인다. 값 이름은 앞 버전의 Control Plane 과 맞추려고 그대로 둔다
+    const reason = keypad.has(el)
+      ? "secret"
+      : reasonOf(el, kind, label) ||
+        (paymentScreen &&
+        (kind === "button" || kind === "link") &&
+        el.matches(submitSelector) &&
+        submitLike(el)
+          ? "payment"
+          : null);
     if (past) {
       more = true;
-      if (!reason) continue;
-      const financial = reason === "payment" || reason === "financial_submit";
+      // 구매를 맡긴 탭이 긴 목록 뒤의 구매하기, 바로구매를 누를 수 있게 결제 단추 몫에서 자리를 나눠 쓴다
+      const purchase =
+        !reason &&
+        !paymentScreen &&
+        (kind === "button" || kind === "link") &&
+        PURCHASE_HINT.test(label);
+      if (!reason && !purchase) continue;
+      const financial =
+        purchase || reason === "payment" || reason === "financial_submit";
       if (
         financial
           ? payments >= MAX_PAYMENT_EXTRA &&
@@ -543,15 +574,15 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       row.reason = reason;
     }
     if (
-      !paymentScreen &&
+      (purchaseAssigned ? !locked : !paymentScreen) &&
       !authentication &&
       !protectedTarget(el, true) &&
       !row.disabled &&
       !row.readonly &&
       el.getAttribute("aria-disabled") !== "true" &&
-      (!reason || reason === "payment") &&
-      !reserved.test(label) &&
-      !reserved.test(clip(el.innerText)) &&
+      !reason &&
+      (purchaseAssigned ||
+        (!reserved.test(label) && !reserved.test(clip(el.innerText)))) &&
       !(kind === "editor" && SECRET_LABEL.test(label))
     )
       row.delegatable = true;
@@ -587,7 +618,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     elements.push(row);
     nodes.push(el);
   }
-  if (command) {
+  if (command && command.op !== "read") {
     const index = elements.findIndex((row) => row.ref === command.ref);
     const row = elements[index];
     const el = nodes[index];
@@ -602,6 +633,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
           : "unknown"
         : "";
     // 결제 묶음 전용 요청도 비밀 양식과 키패드를 건드리지 않는다. 팝업 거절로 양식을 제출하지 않는다.
+    // 확정은 결제 화면 안에서 판단이 고른 단추다. 이름은 보지 않고 비밀 칸과 키패드, 다른 까닭의 사람 몫만 뺀다
     const confirm = command.effect === "payment-confirm";
     const paymentClick =
       (confirm || command.effect === "payment-dismiss") &&
@@ -615,7 +647,8 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       !el.matches("a[href]") &&
       command.payment.human === !!row.human_only &&
       (confirm
-        ? row.human_only && ["payment", "financial_submit"].includes(row.reason)
+        ? ["payment", "financial_submit"].includes(row.reason) ||
+          (paymentScreen && !row.human_only)
         : !row.human_only && (!el.form || el.type === "button")) &&
       !protectedTarget(el, confirm);
     const moved =

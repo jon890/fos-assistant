@@ -229,7 +229,7 @@ async function openRoomWithResult(page: Page, testInfo: TestInfo) {
   return page.getByTestId("result-message").first();
 }
 
-test("살펴보기 결과는 에이전트 이름표를 단 메시지로 출처 아이콘 줄과 링크를 보이고, 회색 접힌 줄이 아니다", async ({
+test("살펴보기 결과는 에이전트 이름표를 단 메시지로 출처 아이콘 줄과 링크를 보이고, 회색 접힌 줄이 아니다 @both", async ({
   page,
 }, testInfo) => {
   const result = await openRoomWithResult(page, testInfo);
@@ -388,7 +388,7 @@ const CARD_ANSWER = [
   "카드 뒤의 글",
 ].join("\n");
 
-test("승인 뒤 이어진 답은 이름표를 단 결과 메시지로 앞부분을 세 줄 높이까지 보이고, 카드로 시작하는 답은 앞부분과 카드를 바로 보이지 않는다", async ({
+test("승인 뒤 이어진 답은 이름표를 단 결과 메시지로 앞부분을 세 줄 높이까지 보이고, 카드로 시작하는 답은 앞부분과 카드를 바로 보이지 않는다 @both", async ({
   page,
 }, testInfo) => {
   await signInAsNewPerson(page, testInfo);
