@@ -187,16 +187,10 @@ async def _browser(page, context):
         return None
     endpoint = urljoin(guard, "product-page-browser")
     for hop in range(MAX_BROWSER_REDIRECTS + 1):
-        try:
-            # 브라우저의 HTTP 요청에는 주소 조각이 들어가지 않는다.
-            address = urlsplit(page)._replace(fragment="").geturl()
-            response = await _request_json(endpoint, address, headers={"Authorization": "Bearer " + token},
-                                           json_options={"_fos_ctx": context}, timeout=BROWSER_TIMEOUT)
-        except ReadFailure as failure:
-            if hop == 0 and failure.reason in {"http_401", "http_403", "http_404"}:
-                # 전환 배포 중 옛 Control Plane 은 이 경로를 인증하지 않는다.
-                return None
-            raise
+        # 브라우저의 HTTP 요청에는 주소 조각이 들어가지 않는다.
+        address = urlsplit(page)._replace(fragment="").geturl()
+        response = await _request_json(endpoint, address, headers={"Authorization": "Bearer " + token},
+                                       json_options={"_fos_ctx": context}, timeout=BROWSER_TIMEOUT)
         outcome = response.get("outcome")
         if outcome == "unavailable" and hop == 0:
             return None
