@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.domain.BrowserLoginLink.Action;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.WebHosts;
+import com.bifos.assistant.browser.login.application.dto.LoginTopRead;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -46,16 +47,6 @@ class LoginReads {
     private final BrowserScreenLink screens;
 
 
-    /** 최상위 문서의 판정과 그 탭의 주소다. {@code tabUrl} 은 조각까지 담은 주소라 서비스가 탭을 확인할 때 쓰는 값과 같다. */
-    record Top(LoginForm form, String tabUrl) {
-
-        /** 최상위 호스트다. 소문자이고 끝의 점은 뗀다. */
-        String host() {
-            return LoginReads.host(form.url());
-        }
-    }
-
-
     /**
      * 켜진 브라우저의 서비스에 일을 맡긴다. 그동안 브라우저를 쓰는 중으로 둔다. 꺼졌으면 빈 값이고, 일이 실패하면 던진다.
      *
@@ -82,7 +73,7 @@ class LoginReads {
 
 
     /** 최상위 판정만 읽는다. http 이거나 공개 웹 주소가 아닌 화면은 서비스가 거절해 던진다. */
-    Top top(Target target, String tab, String purpose, String caller) {
+    LoginTopRead top(Target target, String tab, String purpose, String caller) {
         return top(service.call(target, Action.READ, caller, Map.of("tabId", tab, "purpose", purpose)));
     }
 
@@ -114,13 +105,13 @@ class LoginReads {
 
 
     /** 서비스의 읽기 결과에서 최상위 판정과 탭 주소를 꺼낸다. */
-    static Top top(JsonNode result) {
+    static LoginTopRead top(JsonNode result) {
         JsonNode frames = result.path("frames");
         JsonNode documents = result.path("documents");
         if (!frames.isArray() || frames.isEmpty() || !documents.isArray() || documents.isEmpty() || !documents.get(0).path("url").isString()) {
             throw new IllegalStateException("login read answered an unexpected shape");
         }
-        return new Top(LoginFormScript.parseValue(frames.get(0).path("form")), documents.get(0).path("url").asString());
+        return new LoginTopRead(LoginFormScript.parseValue(frames.get(0).path("form")), documents.get(0).path("url").asString());
     }
 
 

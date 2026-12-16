@@ -27,6 +27,7 @@ import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.LoginTopRead;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
@@ -297,7 +298,7 @@ public class BrowserLoginDriver {
             return Optional.empty();
         }
         return onService(userId, target -> {
-            LoginReads.Top stuck = reads.top(target, stuckTab, WORK, BrowserScreenLink.LOGIN);
+            LoginTopRead stuck = reads.top(target, stuckTab, WORK, BrowserScreenLink.LOGIN);
             String url = stuck.tabUrl();
             String site = LoginReads.site(LoginReads.host(url));
             if (!https(url) || BrowserTabControl.nonPublicAddress(url)) {
@@ -451,7 +452,7 @@ public class BrowserLoginDriver {
     /** 그 탭을 새로 고치고 문서를 다 읽을 때까지 기다린다. 읽지 못하면 거짓이다. */
     public boolean reload(Long userId, String tab) {
         return onService(userId, target -> {
-            LoginReads.Top now = reads.top(target, tab, WORK, BrowserScreenLink.LOGIN);
+            LoginTopRead now = reads.top(target, tab, WORK, BrowserScreenLink.LOGIN);
             resume(target, tab, now.tabUrl(), now.tabUrl());
             return true;
         }).orElse(false);
@@ -593,7 +594,7 @@ public class BrowserLoginDriver {
 
 
     /** 판정을 한 번 읽는 길이다. CDP 연결과 브라우저 서비스가 같은 기다림을 쓴다. */
-    interface FormReader {
+    private interface FormReader {
 
         /** 지금 판정이다. 읽지 못하면 던진다. */
         LoginForm read();
