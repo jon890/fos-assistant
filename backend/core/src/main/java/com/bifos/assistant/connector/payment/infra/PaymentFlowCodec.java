@@ -25,6 +25,9 @@ public class PaymentFlowCodec {
         if (sealed.isPresent()) {
             first.sealPaymentFlow(sealed.get().content(), sealed.get().keyId(), waitSince);
         } else {
+            if (flow.choice() != null) {
+                throw new IllegalStateException("payment sealing unavailable");
+            }
             first.sealPaymentFlow(plain, null, waitSince);
         }
     }

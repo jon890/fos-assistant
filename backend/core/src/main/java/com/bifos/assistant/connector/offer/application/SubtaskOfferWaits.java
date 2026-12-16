@@ -221,7 +221,7 @@ public class SubtaskOfferWaits {
             return Wait.RETRIED;
         }
         if (offer.lastChoice()) {
-            if (status != OfferStatus.OPEN && status != OfferStatus.EXPIRED && !offer.awaitingCheckout()) {
+            if (status != OfferStatus.OPEN && status != OfferStatus.EXPIRED && status != OfferStatus.CHOSEN) {
                 return Wait.NONE;
             }
             try {
