@@ -18,8 +18,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -38,7 +38,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Slf4j
-@RequiredArgsConstructor
 public class AgentPendingToolsets {
 
     /** 한 번에 읽는 에이전트 번호 수다. 한 차례는 쪽을 넘기며 모두 본다. */
@@ -53,9 +52,28 @@ public class AgentPendingToolsets {
     private final SignInRevocation access;
     private final NotificationService notifications;
     private final TransactionTemplate transactions;
+    private final boolean sandboxDefaultsEnabled;
 
     /** 에이전트마다 이어진 실패 수다. 메모리에만 둔다. */
     private final Map<Long, Integer> failures = new ConcurrentHashMap<>();
+
+
+    public AgentPendingToolsets(
+        AgentRepository agents,
+        AgentDefaultToolsets defaults,
+        AppUserRepository users,
+        SignInRevocation access,
+        NotificationService notifications,
+        TransactionTemplate transactions,
+        @Value("${assistant.agents.pending-sandbox-defaults-enabled:true}") boolean sandboxDefaultsEnabled) {
+        this.agents = agents;
+        this.defaults = defaults;
+        this.users = users;
+        this.access = access;
+        this.notifications = notifications;
+        this.transactions = transactions;
+        this.sandboxDefaultsEnabled = sandboxDefaultsEnabled;
+    }
 
 
     /** 운영은 5분마다 돈다. 검사에서는 {@code -} 로 끄고 {@link #attemptAll} 을 직접 부른다. */
@@ -164,16 +182,20 @@ public class AgentPendingToolsets {
             agents.writePendingDefaultToolsets(agentId, null);
             return;
         }
-        PendingToolsetOutcome outcome = defaults.enablePending(agent, names);
+        // 실행 공간 정책을 설치하지 않는 로컬 스택에서는 기다리던 도구 중 실행 공간이 필요 없는 것만 켠다.
+        List<String> eligible = sandboxDefaultsEnabled ? names : AgentToolPolicy.withoutSandboxToolsets(names);
+        PendingToolsetOutcome outcome = eligible.isEmpty()
+            ? PendingToolsetOutcome.NOT_ALLOWED
+            : defaults.enablePending(agent, eligible);
         switch (outcome) {
             case ENABLED, NOT_ALLOWED -> {
                 log.info("기다리던 기본 도구를 끝냈다 agent={} outcome={} names={}", agent.code(), outcome, names);
                 agents.writePendingDefaultToolsets(agentId, null);
                 resolveNotices(agent);
             }
-            case SANDBOX_UNAVAILABLE -> notice(agent, names, Cause.SANDBOX);
+            case SANDBOX_UNAVAILABLE -> notice(agent, eligible, Cause.SANDBOX);
             case SKILL_REQUESTS_SECRETS -> skipShell(agent, names);
-            case PROFILE_CONFLICT -> giveUp(agent, names);
+            case PROFILE_CONFLICT -> giveUp(agent, eligible);
         }
     }
 
