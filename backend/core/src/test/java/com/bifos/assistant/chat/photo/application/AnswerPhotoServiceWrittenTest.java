@@ -1,7 +1,10 @@
 package com.bifos.assistant.chat.photo.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -38,5 +41,15 @@ class AnswerPhotoServiceWrittenTest {
         assertThat(AnswerPhotoService.written(ANSWER, "https://shop.example.com/a")).isFalse();
         assertThat(AnswerPhotoService.written(ANSWER, "https://evil.example.com/x.png")).isFalse();
         assertThat(AnswerPhotoService.written("사진 없는 답", "https://img.example.com/a.jpg")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("한글이 든 사진 주소는 UTF-8 퍼센트 인코딩으로 받고, https 가 아닌 주소는 받지 못한 사진으로 거절한다")
+    void encodesNonAsciiAddress() {
+        assertThat(AnswerPhotoService.httpsUri("https://img.example.com/상품/a.jpg").toASCIIString())
+            .isEqualTo("https://img.example.com/%EC%83%81%ED%92%88/a.jpg");
+        assertThatThrownBy(() -> AnswerPhotoService.httpsUri("http://img.example.com/a.jpg"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.ANSWER_PHOTO_UNAVAILABLE));
     }
 }

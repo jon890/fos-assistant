@@ -9,6 +9,7 @@ import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.net.PublicAddresses;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Clock;
@@ -68,12 +69,13 @@ public class AnswerPhotoService {
     }
 
 
-    private static URI httpsUri(String url) {
+    /** 답에 적힌 주소를 받을 주소로 바꾼다. 한글 같은 ASCII 밖 글자는 링크 사진 받기의 페이지 사진 주소와 같이 UTF-8 퍼센트 인코딩한다. */
+    static URI httpsUri(String url) {
         if (url.length() > MAX_URL_CHARS) {
             throw unavailable();
         }
         try {
-            URI uri = new URI(url);
+            URI uri = new URI(PublicAddresses.asciiEncoded(url));
             if (uri.getScheme() == null || !"https".equals(uri.getScheme().toLowerCase(Locale.ROOT)) || uri.getHost() == null) {
                 throw unavailable();
             }

@@ -25,9 +25,15 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -38,7 +44,10 @@ class PhotoKeeperTest {
 
     private final Map<String, String> dns = new HashMap<>();
     private final Map<String, byte[]> pages = new HashMap<>();
-    private final List<String> requested = new ArrayList<>();
+    private final List<String> requested = Collections.synchronizedList(new ArrayList<>());
+    private final AtomicInteger running = new AtomicInteger();
+    private final AtomicInteger mostRunning = new AtomicInteger();
+    private volatile long delayMillis;
     private final MovingClock clock = new MovingClock(Instant.parse("2026-12-16T00:00:00Z"));
 
 
@@ -95,8 +104,9 @@ class PhotoKeeperTest {
 
 
     @Test
-    @DisplayName("받지 못한 주소는 실패 기억 기간 동안 다시 받지 않고, 기간이 지나면 다시 받는다")
-    void remembersFailureForAWhile() {
+    @DisplayName("그림이 아닌 주소는 실패 기억 기간 동안 다시 받지 않고, 기간이 지나면 다시 받는다")
+    void remembersLastingFailureForAWhile() {
+        pages.put("img.example.com/later.png", response(Map.of("Content-Type", "text/html"), "<html></html>".getBytes(StandardCharsets.UTF_8)));
         PhotoKeeper keeper = keeper(properties(1024));
         assertUnavailable(keeper, "https://img.example.com/later.png");
         image("https://img.example.com/later.png", "image/png", PNG);
@@ -106,6 +116,40 @@ class PhotoKeeperTest {
 
         clock.advance(Duration.ofMinutes(10));
         assertThat(keeper.read(URI.create("https://img.example.com/later.png")).bytes()).isEqualTo(PNG);
+    }
+
+
+    @Test
+    @DisplayName("쇼핑몰이 답하지 않은 것처럼 열지 못한 주소는 실패로 기억하지 않고 다음 요청이 바로 다시 받는다")
+    void retriesTransientFailure() {
+        PhotoKeeper keeper = keeper(properties(1024));
+        assertUnavailable(keeper, "https://img.example.com/flaky.png");
+        image("https://img.example.com/flaky.png", "image/png", PNG);
+
+        assertThat(keeper.read(URI.create("https://img.example.com/flaky.png")).bytes()).isEqualTo(PNG);
+        assertThat(requested).containsExactly("img.example.com/flaky.png", "img.example.com/flaky.png");
+    }
+
+
+    @Test
+    @DisplayName("같은 사진을 동시에 여러 번 불러도 바깥에서는 한 번만 받는다")
+    void fetchesSameAddressOnce() throws Exception {
+        image("https://img.example.com/same.png", "image/png", PNG);
+        delayMillis = 200;
+        PhotoKeeper keeper = keeper(properties(1024));
+        ExecutorService pool = Executors.newFixedThreadPool(5);
+        try {
+            List<Future<byte[]>> results = new ArrayList<>();
+            for (int i = 0; i < 5; i++) {
+                results.add(pool.submit((Callable<byte[]>)() -> keeper.read(URI.create("https://img.example.com/same.png")).bytes()));
+            }
+            for (Future<byte[]> result : results) {
+                assertThat(result.get()).isEqualTo(PNG);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(requested).containsExactly("img.example.com/same.png");
     }
 
 
@@ -143,6 +187,31 @@ class PhotoKeeperTest {
     }
 
 
+    @Test
+    @DisplayName("한 카드의 사진을 한꺼번에 불러도 받기 실행기를 넘치게 하지 않고 차례를 기다려 모두 받는다")
+    void waitsForTurnInsteadOfFailing() throws Exception {
+        for (int i = 0; i < 8; i++) {
+            image("https://img.example.com/" + i + ".png", "image/png", PNG);
+        }
+        delayMillis = 100;
+        PhotoKeeper keeper = keeper(properties(1024));
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try {
+            List<Future<byte[]>> results = new ArrayList<>();
+            for (int i = 0; i < 8; i++) {
+                URI link = URI.create("https://img.example.com/" + i + ".png");
+                results.add(pool.submit((Callable<byte[]>)() -> keeper.read(link).bytes()));
+            }
+            for (Future<byte[]> result : results) {
+                assertThat(result.get()).isEqualTo(PNG);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(mostRunning.get()).isLessThanOrEqualTo(PhotoKeeper.MAX_FETCHES);
+    }
+
+
     private PhotoKeeper keeper(AnswerPhotoProperties properties) {
         LinkImageProperties link = new LinkImageProperties(null, null, Duration.ofSeconds(2), null, null, null, null,
             List.of(), List.of(), true);
@@ -165,6 +234,14 @@ class PhotoKeeperTest {
         URI source = request.source();
         String key = host + source.getRawPath();
         requested.add(key);
+        mostRunning.accumulateAndGet(running.incrementAndGet(), Math::max);
+        try {
+            Thread.sleep(delayMillis);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } finally {
+            running.decrementAndGet();
+        }
         byte[] raw = pages.get(key);
         if (raw == null) {
             throw new IOException("connection refused");

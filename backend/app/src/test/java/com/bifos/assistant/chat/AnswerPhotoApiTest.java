@@ -1,6 +1,8 @@
 package com.bifos.assistant.chat;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -13,7 +15,23 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.artifact.application.LinkImageService;
+import com.bifos.assistant.chat.artifact.config.LinkImageProperties;
+import com.bifos.assistant.chat.artifact.infra.LinkImageFetcher;
+import com.bifos.assistant.chat.conversation.application.AnswerTexts;
+import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.chat.photo.application.AnswerPhotoService;
+import com.bifos.assistant.chat.photo.application.PhotoKeeper;
+import com.bifos.assistant.chat.photo.config.AnswerPhotoProperties;
 import com.bifos.assistant.chat.photo.presentation.AnswerPhotoController;
+import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.net.PinnedSocketTransport;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.net.InetAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
@@ -59,6 +77,21 @@ class AnswerPhotoApiTest {
 
     @Autowired
     AnswerPhotoController controller;
+
+    @Autowired
+    ConversationAccess access;
+
+    @Autowired
+    AnswerTexts answers;
+
+    @Autowired
+    AnswerPhotoProperties properties;
+
+    @Autowired
+    CurrentUserProvider currentUser;
+
+    @Autowired
+    Clock clock;
 
     @Autowired
     TestPrimaryAgents primaries;
@@ -157,6 +190,42 @@ class AnswerPhotoApiTest {
         mvc.perform(get(path(answer)).param("url", PHOTO))
             .andExpect(status().isGone())
             .andExpect(jsonPath("$.code").value("ANSWER_PHOTO_EXPIRED"));
+    }
+
+
+    @Test
+    @DisplayName("받은 사진은 200 과 그 사진 형식, 형식 짐작 막기, 막힌 문서 정책, 개인 캐시 머리로 돌려준다")
+    void returnsKeptPhotoWithSafeHeaders() throws Exception {
+        byte[] png = {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3};
+        // 검사 설정은 모든 바깥 받기를 막으므로, 공개 IP 로 풀리고 사진을 돌려주는 가짜 받기로 같은 서비스를 만든다.
+        LinkImageFetcher fetcher = new LinkImageFetcher(
+            new LinkImageProperties(null, null, null, null, null, null, null, List.of(), List.of(), true),
+            host -> new InetAddress[] {InetAddress.getByName("93.184.216.34")},
+            (address, host, request, cancellation) -> PinnedSocketTransport.parseAnyStatus(
+                new Socket(), new ByteArrayInputStream(pngResponse(png)), request.maxHeaderBytes()));
+        PhotoKeeper keeper = new PhotoKeeper(new LinkImageService(fetcher), properties, clock);
+        MockMvc served = MockMvcBuilders.standaloneSetup(
+            new AnswerPhotoController(new AnswerPhotoService(access, answers, keeper, properties, clock), currentUser))
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
+        ChatMessage answer = messages.save(ChatMessage.fromAssistant(conversation.id(), ANSWER, null, Instant.now()));
+        signIn(owner);
+
+        served.perform(get(path(answer)).param("url", PHOTO))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Content-Type", "image/png"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+            .andExpect(header().string("Content-Security-Policy", "default-src 'none'; sandbox"))
+            .andExpect(header().string("Cache-Control", "max-age=3600, private"))
+            .andExpect(content().bytes(png));
+    }
+
+
+    private static byte[] pngResponse(byte[] png) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes(("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: " + png.length + "\r\n\r\n")
+            .getBytes(StandardCharsets.ISO_8859_1));
+        out.writeBytes(png);
+        return out.toByteArray();
     }
 
 
