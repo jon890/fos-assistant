@@ -281,6 +281,16 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
+    @DisplayName("단추의 번호와 이름이 그대로면 바로 옆 수량 글이 바뀌어도 원래 번호로 누른다")
+    void preservesExactClickWhenNearbyTextChanges() {
+        var caller = clickCaller(mock(AgentExecution.class));
+        judge.remember(caller, clickScreen(button("e1", "수량 1")));
+
+        assertThat(judge.clickRef(caller, clickScreen(button("e1", "수량 2")), "e1")).contains(new ObservedClick("e1", false));
+    }
+
+
+    @Test
     @DisplayName("누를 단추가 사라지거나 같은 이름의 단추가 늘어나면 거절한다")
     void refusesMissingOrAdditionalClick() {
         var caller = new McpCaller(new CurrentUser(7L, "test@example.com", "테스트", 1L, UserRole.MEMBER),

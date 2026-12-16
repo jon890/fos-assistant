@@ -716,9 +716,9 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     if (
       !row ||
       moved ||
-      (command.clickKey !== undefined &&
-        (row.click_key !== command.clickKey ||
-          command.url !== location.href)) ||
+      (command.url !== undefined &&
+        (command.url !== location.href || paymentScreen || authentication)) ||
+      (command.clickKey !== undefined && row.click_key !== command.clickKey) ||
       row.kind !== command.kind ||
       row.label !== command.label ||
       (command.effect === "delegated"

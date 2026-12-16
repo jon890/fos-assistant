@@ -194,7 +194,7 @@ async function perform(
   rules: SiteRules,
   timeout: number,
   payment?: ElementCommand["payment"],
-  url?: string,
+  click?: Pick<ElementCommand, "clickKey" | "url">,
 ): Promise<Outcome> {
   const command: ElementCommand = {
     ref: row.ref,
@@ -207,9 +207,7 @@ async function perform(
       : {}),
     seen,
     ...(payment ? { payment } : {}),
-    ...(step.target.clickMatch
-      ? { clickKey: step.target.clickMatch.key, url }
-      : {}),
+    ...click,
   };
   if (
     step.effect &&
@@ -350,12 +348,13 @@ export async function runAct(
       )
         throw new ScreenFailure("page_changed");
     }
-    const row = match
-      ? locateClick(rows, step.target, match)
+    const click = match && locateClick(rows, step.target, match);
+    if (typeof click === "string") changedClick(click);
+    const row = click
+      ? click.row
       : index === 0
         ? unchanged(rows, step.target)
         : locate(rows, step.target);
-    if (typeof row === "string") changedClick(row);
     // 일회 권한을 소비한 확정과 별도로 판단한 팝업 거절만 받는다. 예전 allowHuman 표시로는 열리지 않는다.
     // 확정은 결제 화면 안에서 판단이 고른 단추다. 사람 몫이면 결제 확정류만 받고 비밀 칸과 키패드는 받지 않는다
     const delegated = step.effect === "delegated";
@@ -449,7 +448,7 @@ export async function runAct(
         rules,
         timeout,
         payment ? { url, human: row.human } : undefined,
-        url,
+        click ? { clickKey: click.clickKey, url } : undefined,
       );
     } catch {
       outcome = "failed";

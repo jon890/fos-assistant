@@ -178,22 +178,27 @@ export function locate(now: ScreenRow[], target: Target): ScreenRow | null {
     : null;
 }
 
-/** 일반 클릭은 같은 이름이 늘지 않았고 주변 글까지 일치하는 단추가 하나일 때 그 단추를 쓴다. */
+/** 일반 클릭은 기존 번호를 먼저 대조한다. 번호가 밀렸으면 주변 글까지 일치하는 단추 하나를 찾는다. */
 export function locateClick(
   now: ScreenRow[],
   target: Target,
   match: NonNullable<Target["clickMatch"]>,
-): ScreenRow | "kind,label" | "name_count" | "click_key" | "human_only,state" {
+):
+  | { row: ScreenRow; clickKey?: string }
+  | "kind,label"
+  | "name_count"
+  | "click_key"
+  | "human_only,state" {
   const names = now.filter((row) => sameName(row, target));
   if (names.length === 0) return "kind,label";
   if (names.length > match.names) return "name_count";
   const exact = unchanged(now, target);
-  if (exact?.clickKey === match.key) return exact;
+  if (exact) return { row: exact };
   const found = names.filter((row) => row.clickKey === match.key);
   if (found.length !== 1) return "click_key";
   return found[0].human || found[0].state !== ""
     ? "human_only,state"
-    : found[0];
+    : { row: found[0], clickKey: match.key };
 }
 
 /** 요청의 대상 모양을 확인한다. 맞지 않으면 null 이다. */

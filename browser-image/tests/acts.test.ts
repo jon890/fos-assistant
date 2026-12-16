@@ -301,9 +301,23 @@ test("화면 요소가 늘어 번호가 밀려도 이름과 주변 글이 같은
   assert.deepEqual(screen.calls, ["click e2"]);
 });
 
+test("단추의 번호와 이름이 그대로면 주변 글이 바뀌어도 원래 번호로 누른다", async () => {
+  const screen = fakeScreen([
+    { ...sizeButton, ref: "e1", click_key: "수량 2" },
+  ]);
+  const click = screen.driver.click;
+  screen.driver.click = (command, timeout) => {
+    assert.equal(command.clickKey, undefined);
+    return click(command, timeout);
+  };
+
+  assert.equal((await run(screen.driver, request([sizeClick]))).done, 1);
+  assert.deepEqual(screen.calls, ["click e1"]);
+});
+
 test("일반 클릭의 대상이 사라지면 아무것도 누르지 않는다", async () => {
   const screen = fakeScreen([
-    { ...sizeButton, ref: "e1", click_key: "배송 안내" },
+    { ...sizeButton, ref: "e2", click_key: "배송 안내" },
   ]);
   await assert.rejects(run(screen.driver, request([sizeClick])), {
     code: "page_changed",
@@ -1296,7 +1310,7 @@ test("카드로 허락한 일반 입력도 다음 단계 전에 인증 화면이
 });
 
 test(
-  "격리 Chromium에서 번호가 바뀐 뒤에도 주변 글이 같은 단추를 누른다",
+  "격리 Chromium에서 같은 번호면 주변 글이 바뀌어도 누르고 번호가 밀리면 주변 글로 다시 찾는다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -1336,11 +1350,6 @@ test(
       const item = before.elements[0];
       assert.ok(item.click_key);
       assert.notEqual(item.click_key, before.elements[1].click_key);
-      await page
-        .locator("main")
-        .evaluate((node) =>
-          node.insertAdjacentHTML("afterbegin", "<button>새 소식</button>"),
-        );
       const act = parseAct({
         documentUrl: URL_NOW,
         document: before.document,
@@ -1355,15 +1364,30 @@ test(
         ],
       });
       assert.ok(act);
+      const section = page.locator("section").first();
+      const button = section.getByRole("button");
+      const click = driver.click;
+      driver.click = async (command, timeout) => {
+        await section.evaluate((node) => {
+          node.firstChild!.textContent = "상품 선택 수량 2 ";
+        });
+        return click(command, timeout);
+      };
+
       assert.equal((await run(driver, act)).done, 1);
-      assert.equal(
-        await page
-          .locator("section")
-          .first()
-          .getByRole("button")
-          .getAttribute("data-open"),
-        "yes",
-      );
+      assert.equal(await button.getAttribute("data-open"), "yes");
+      driver.click = click;
+      await section.evaluate((node) => {
+        node.firstChild!.textContent = "상품 선택 ";
+        node.querySelector("button")!.removeAttribute("data-open");
+      });
+      await page
+        .locator("main")
+        .evaluate((node) =>
+          node.insertAdjacentHTML("afterbegin", "<button>새 소식</button>"),
+        );
+      assert.equal((await run(driver, act)).done, 1);
+      assert.equal(await button.getAttribute("data-open"), "yes");
     } finally {
       await browser.close();
     }
