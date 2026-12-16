@@ -110,4 +110,24 @@ class LastChoiceTest {
         var lower = chosen.compare(new Price(18400, 16400), false);
         assertThat(lower.change()).isEqualTo(new LastChoice.Change(chosen.price(), new Price(18400, 16400), false, false));
     }
+
+
+    @Test
+    @DisplayName("선택 기한 막바지에 맡겨도 맡긴 때부터 30분 동안 금액 확인과 제출을 받고, 기한이 넉넉하면 앞당기지 않는다")
+    void chooseLeavesCheckoutWindow() {
+        // 기한 30분 가운데 29분에 맡긴다. 이전에는 1분 뒤 금액 확인과 제출이 기한 지남으로 거절됐다.
+        var late = NOW.plusSeconds(29 * 60);
+        var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", late);
+        assertThat(chosen.expiresAt()).isEqualTo(late.plus(LastChoice.CHECKOUT_WINDOW));
+        var raised = chosen.compare(new Price(19400, 17400), false);
+        var afterOldDeadline = NOW.plusSeconds(31 * 60);
+        assertThat(raised.confirm(true, afterOldDeadline).price()).isEqualTo(new Price(19400, 17400));
+        assertThatThrownBy(() -> raised.confirm(true, late.plus(LastChoice.CHECKOUT_WINDOW)))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        // 처음 기한이 맡긴 때부터 30분보다 늦으면 그대로 둔다.
+        var roomy = LastChoice.open(NOW.plusSeconds(3600)).preview(LISTING, item(0, null), NOW);
+        var roomyReady = roomy.report(LISTING, roomy.lookupId(), TERMS, NOW);
+        assertThat(roomyReady.choose(LISTING, item(0, CARD.id()), "BUY", NOW).expiresAt()).isEqualTo(NOW.plusSeconds(3600));
+    }
 }

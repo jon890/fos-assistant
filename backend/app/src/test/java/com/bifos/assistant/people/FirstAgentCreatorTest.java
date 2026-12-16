@@ -91,9 +91,9 @@ class FirstAgentCreatorTest {
 
 
     @Test
-    @DisplayName("첫 로그인이 커밋되면 그 사용자의 실행 공간 키로 기본 도구를 켠다")
+    @DisplayName("첫 로그인이 커밋되면 사용자 실행 공간에서 내장 위임을 뺀 기본 도구를 켠다")
     void appliesDefaultToolsetsWithOwnerSandboxKeyAfterCommit() throws InterruptedException {
-        when(toolsets.readEnabled(anyString(), eq(PROFILE))).thenReturn(List.of("delegation"));
+        when(toolsets.readEnabled(anyString(), eq(PROFILE))).thenReturn(List.of("fos-assistant", "fos-attachments"));
 
         provisioning.resolve(EMAIL, NAME);
         backgroundTasks.awaitIdle(Duration.ofSeconds(5));
@@ -102,8 +102,8 @@ class FirstAgentCreatorTest {
         verify(toolsets)
             .writeApiServerInSandbox(
                 PROFILE,
-                List.of("delegation", "web", "vision", "todo", "clarify", "skills", "terminal", "file", "code_execution",
-                    "image_gen", "video_gen", "fos-assistant"),
+                List.of("web", "vision", "todo", "clarify", "skills", "terminal", "file", "code_execution",
+                    "image_gen", "video_gen", "fos-assistant", "fos-attachments"),
                 "u" + userId);
     }
 
@@ -112,8 +112,9 @@ class FirstAgentCreatorTest {
     @DisplayName("새 사용자의 기본 비서는 「그림 만들기」 가 켜지면 더 기다리지 않는다")
     void newPrimaryAgentStopsWaitingOnceImageToolsetIsOn() throws InterruptedException {
         when(toolsets.readEnabled(anyString(), eq(PROFILE)))
-            .thenReturn(List.of("delegation"))
-            .thenReturn(List.of("delegation", "web", "terminal", "file", "code_execution", "image_gen"));
+            .thenReturn(List.of("fos-assistant", "fos-attachments"))
+            .thenReturn(List.of("web", "vision", "todo", "clarify", "skills", "terminal", "file", "code_execution",
+                "image_gen", "video_gen", "fos-assistant", "fos-attachments"));
 
         provisioning.resolve(EMAIL, NAME);
         backgroundTasks.awaitIdle(Duration.ofSeconds(5));
@@ -125,7 +126,7 @@ class FirstAgentCreatorTest {
     @Test
     @DisplayName("실행 공간이 없어 「그림 만들기」 가 빠진 새 기본 비서는 켜질 때까지 기다리는 목록에 남는다")
     void newPrimaryAgentKeepsWaitingWithoutSandbox() throws InterruptedException {
-        when(toolsets.readEnabled(anyString(), eq(PROFILE))).thenReturn(List.of("delegation"));
+        when(toolsets.readEnabled(anyString(), eq(PROFILE))).thenReturn(List.of("fos-assistant", "fos-attachments"));
         doThrow(new ApiException(ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "no sandbox"))
             .when(toolsets)
             .writeApiServerInSandbox(anyString(), anyList(), anyString());
@@ -133,7 +134,7 @@ class FirstAgentCreatorTest {
         provisioning.resolve(EMAIL, NAME);
         backgroundTasks.awaitIdle(Duration.ofSeconds(5));
 
-        verify(toolsets).writeApiServer(eq(PROFILE), eq(List.of("delegation", "web", "todo", "clarify", "skills", "fos-assistant")), anyString());
+        verify(toolsets).writeApiServer(eq(PROFILE), eq(List.of("web", "todo", "clarify", "skills", "fos-assistant", "fos-attachments")), anyString());
         assertThat(agents.findByCode(PROFILE).orElseThrow().pendingToolsets()).containsExactly("image_gen");
     }
 
