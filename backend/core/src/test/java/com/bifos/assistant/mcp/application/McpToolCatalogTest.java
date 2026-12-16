@@ -12,6 +12,7 @@ import com.bifos.assistant.mcp.application.port.AnsweredStuckCards;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
 import com.bifos.assistant.mcp.application.port.ConnectorAttachRequests;
 import com.bifos.assistant.mcp.application.port.ConnectorListing;
+import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeRead;
@@ -19,6 +20,7 @@ import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
 import com.bifos.assistant.mcp.worktree.application.McpWorkTreeTools;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
@@ -210,6 +212,9 @@ class McpToolCatalogTest {
             });
         }
         var leads = new HashSet<>(McpToolCatalog.ENGLISH_LEADS.keySet());
+        if (!AgentExecution.LAST_CHOICE_INTAKE) {
+            leads.removeAll(List.of(PurchaseCandidates.OFFER, PurchaseCandidates.REPORT));
+        }
         var browserNames = RESOURCES.leads().keySet();
         assertThat(leads).doesNotContainAnyElementsOf(browserNames);
         leads.addAll(browserNames);
