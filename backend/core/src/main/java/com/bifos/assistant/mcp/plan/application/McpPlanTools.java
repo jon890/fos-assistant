@@ -13,6 +13,7 @@ import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
+import com.bifos.assistant.orchestration.plan.application.dto.AutomaticPlanStart;
 import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.ToolFailureText;
@@ -96,7 +97,7 @@ public class McpPlanTools {
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put(WORK_ID, created.workId());
-        var automatic = planOnly ? new WorkPlanStarts.AutomaticStart(false, false, null)
+        var automatic = planOnly ? new AutomaticPlanStart(false, false, null)
             : starts.automatic(caller.user(), caller.originExecution().conversationId(), created.workId(), createKey + ":0");
         String status = automatic.queued() ? "WAITING" : "PLANNED";
         String note = automatic.queued() ? "계획을 보이고 실행 대기열에 넣었다. 계획을 짧게 안내하고 답을 마친다."

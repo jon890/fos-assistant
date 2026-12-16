@@ -7,6 +7,7 @@ import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
+import com.bifos.assistant.orchestration.plan.application.dto.AutomaticPlanStart;
 import com.bifos.assistant.orchestration.plan.application.dto.LoginStart;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -65,36 +66,32 @@ public class WorkPlanStarts {
 
 
     /** 방금 저장한 버전에 답할 조건이 없으면 시작한다. 같은 도구 호출을 다시 받아도 한 번만 시작 요청을 적는다. */
-    public AutomaticStart automatic(CurrentUser user, Long conversationId, Long workId, String createKey) {
-        AutomaticStart started = store.locked(user.id(), now -> {
+    public AutomaticPlanStart automatic(CurrentUser user, Long conversationId, Long workId, String createKey) {
+        AutomaticPlanStart started = store.locked(user.id(), now -> {
             List<DelegatedSubtask> work = requireWork(user, conversationId, workId);
             DelegatedSubtask first = work.getFirst();
             if (first.status() != SubtaskStatus.PLANNED) {
-                return new AutomaticStart(first.status() != SubtaskStatus.UNSTARTED, false, null);
+                return new AutomaticPlanStart(first.status() != SubtaskStatus.UNSTARTED, false, null);
             }
             if (first.startRequestedAt() != null) {
-                return new AutomaticStart(false, true, null);
+                return new AutomaticPlanStart(false, true, null);
             }
             List<String> edits = first.editKeys();
             if (edits.isEmpty() ? !Objects.equals(first.createKey(), createKey) : !edits.getFirst().equals(createKey)) {
-                return new AutomaticStart(false, false, null);
+                return new AutomaticPlanStart(false, false, null);
             }
             WorkPlan plan = requireOpen(user, first, now);
             if (!plan.questions().isEmpty()) {
-                return new AutomaticStart(false, false, null);
+                return new AutomaticPlanStart(false, false, null);
             }
             Started prepared = prepare(work, plan, conditions(plan, Map.of()), () -> {
             });
-            return new AutomaticStart(prepared.queued(), prepared.login() != null, prepared.login());
+            return new AutomaticPlanStart(prepared.queued(), prepared.login() != null, prepared.login());
         });
         if (started.queued()) {
             scheduler.schedule(user.id());
         }
         return started;
-    }
-
-
-    public record AutomaticStart(boolean queued, boolean checkingLogin, LoginStart login) {
     }
 
 
