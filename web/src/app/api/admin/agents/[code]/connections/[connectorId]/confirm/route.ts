@@ -43,7 +43,7 @@ export async function POST(
             body: { restartRequiredSince: since },
           },
         ),
-      "agentConnection",
+      "adminAgentConnection",
     ),
   );
 }

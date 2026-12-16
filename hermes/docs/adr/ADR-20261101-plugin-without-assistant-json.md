@@ -22,7 +22,7 @@
 | 판정 | Control Plane 은 그 서버의 등록 이름을 가진 호출을 모두 `WRITE`, `required` 로 읽고 상시 허락과 대화 허락을 닫는다. 결과는 언제나 승인 필요다. 다른 서버의 등록 이름은 지금처럼 `UNDECLARED` 로 거절한다 |
 | 살펴보기 | 읽기 경계의 살펴보기는 승인 줄 없이 거절하고, 쓰기를 허용한 살펴보기는 승인 줄로 보낸다. `schema: 1` 의 선언 없는 도구와 같다 |
 | 승인한 실행 | 대시보드의 `execute` 는 `schema: 2` 가 아니면 선언을 보지 않고 등록 이름이 맞는 도구 하나를 부른다. `schema: 3` 도 같다 |
-| 옛 Control Plane | `schema: 3` 항목은 `GET /api/connectors/catalog?include=standard` 로 청한 쪽에만 싣는다. 옛 Control Plane 은 `verify.tool` 이 없는 항목 하나로 카탈로그 전체를 읽지 못한다([rule-66](../../../docs/code-rules/rule-66.md)) |
+| 옛 Control Plane | 전환 배포 동안 `schema: 3` 항목은 `GET /api/connectors/catalog?include=standard` 로 청한 쪽에만 넣었다. 옛 Control Plane 은 `verify.tool` 이 없는 항목 하나로 카탈로그 전체를 읽지 못했기 때문이다([rule-66](../../../docs/code-rules/rule-66.md)). 2026-12-15 개정: 운영의 Control Plane 이 모두 청하게 되어 늘 넣는다 |
 | 덮어쓰기 | `assistant.json` 이 있으면 지금처럼 그 선언만 읽는다. `schema: 3` 의 추론과 섞지 않는다. 일부 도구만 선언하고 나머지를 「묻는다」 로 두는 일은 아래 「남은 단계」 의 4단계가 `default_tool_policy: ask` 로 정했다 |
 
 **MCP tool annotations 는 판정을 느슨하게 하지 않는다. `readOnlyHint: true` 인 도구도 첫 호출은 사람이 승인하고, 그 뒤 사용자가 그 도구에 상시 허락을 줄 수 있다(사용자 결정 2026-11-01).**

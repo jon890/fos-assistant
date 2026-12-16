@@ -236,13 +236,16 @@ test("지식 링크와 주소로 문서를 열고 보관한 문서를 되살린�
       title: targetTitle,
       content: "예산 본문",
     });
-    // 다른 영역의 사람 문서가 같은 key 를 써도 링크는 주제 문서로 간다.
-    await createDocument(page, {
-      collection: "identity",
-      documentKey: targetKey,
-      title: sameKeyTitle,
-      content: "다른 영역",
+    // key 는 한 사람의 모든 영역에서 하나라 다른 영역에 같은 key 의 문서를 만들지 못하고, 링크는 그 문서 하나로만 간다.
+    const sameKey = await page.request.post("/api/memory-documents", {
+      data: {
+        collection: "identity",
+        documentKey: targetKey,
+        title: sameKeyTitle,
+        content: "다른 영역",
+      },
     });
+    expect(sameKey.status()).toBe(409);
     const source = await createDocument(page, {
       collection: "knowledge",
       documentKey: `move-${suffix}`,

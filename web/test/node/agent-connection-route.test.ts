@@ -23,8 +23,10 @@ function view(change: Record<string, unknown> = {}) {
     bound: true,
     status: "PENDING",
     restartRequired: false,
+    applyFailed: false,
     toolCount: 2,
     skills: ["demo-runner"],
+    skippedSkills: [],
     ...change,
   };
 }
@@ -54,7 +56,12 @@ async function loadRoute(
     "@/lib/connection-start": connectionStart,
     "@/lib/connector-tool-text": { toolText },
     "@/lib/agent": { AGENT_CODE_PATTERN },
-    "@/lib/json-body": {},
+    "@/lib/json-body": {
+      readJsonBody: async (request: Request) => ({
+        ok: true,
+        body: (await request.json()) as Record<string, unknown>,
+      }),
+    },
   };
   async function load(relative: string) {
     const source = await readFile(new URL(relative, import.meta.url), "utf8");
@@ -109,10 +116,36 @@ test("붙이기 라우트는 빠진 스킬의 이름과 까닭을 그대로 옮�
   assert.deepEqual((await response.json()).skippedSkills, skippedSkills);
 });
 
-test("빠진 스킬 칸이 없는 옛 Control Plane 응답은 빈 목록이다", async () => {
-  const response = await bind(view());
+test("빠진 스킬 칸이 없는 응답은 계약과 달라 붙이기 실패로 응답한다", async () => {
+  const response = await bind(view({ skippedSkills: undefined }));
+  assert.equal(response.status, 502);
+});
+
+test("관리자 다시 확인은 빠진 스킬 칸이 없는 계약 응답을 받아 빈 목록으로 옮긴다", async () => {
+  const confirmRoute =
+    "../../src/app/api/admin/agents/[code]/connections/[connectorId]/confirm/route.ts";
+  const route = await loadRoute(confirmRoute, (method, path, params) => {
+    assert.equal(method, "post");
+    assert.equal(
+      path,
+      "/api/v1/admin/agents/{code}/connections/{connectorId}/confirm",
+    );
+    assert.deepEqual(params, { code: CODE, connectorId });
+    const { skippedSkills: _skipped, ...admin } = view();
+    return { ok: true, status: 200, data: admin };
+  });
+  const response = await route.POST(
+    new Request("http://localhost/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ restartRequiredSince: null }),
+    }),
+    itemContext,
+  );
   assert.equal(response.status, 200);
-  assert.deepEqual((await response.json()).skippedSkills, []);
+  const data = await response.json();
+  assert.equal(data.connectorId, connectorId);
+  assert.deepEqual(data.skippedSkills, []);
 });
 
 test("기본 비서에서 연결을 뗀 뒤 다시 읽으면 기본 비서 안내를 표시할 수 있다", async () => {
