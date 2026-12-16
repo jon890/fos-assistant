@@ -202,7 +202,8 @@ public class BrowserPageActs {
             if (since != null && !since.equals(browser.browser().screenSince())) {
                 return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
             }
-            PageActResult result = run(userId, browser, seen, since == null ? rules.get() : rules.get().assigned(tabId), approved, view.ownedSites());
+            PageActResult result = run(userId, browser, seen, since == null ? rules.get() : rules.get().assigned(tabId), approved, view.ownedSites(),
+                expectedUrl == null && purchaseScope == null);
             browsers.touch(userId);
             return result;
         }
@@ -210,7 +211,7 @@ public class BrowserPageActs {
 
 
     private PageActResult run(Long userId, RunningBrowser browser, ScreenRead seen, BrowserScreenLink.Rules rules, Approved approved,
-        List<OwnedSite> ownedSites) {
+        List<OwnedSite> ownedSites, boolean ordinary) {
         String tabId = seen.tabId();
         PageRead read = seen.read();
         List<PageStep> steps = approved.steps();
@@ -219,7 +220,7 @@ public class BrowserPageActs {
             return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
         }
         Predicate<String> checkout = approved.authority() == Authority.SHOPPING ? url -> false : checkoutGuard();
-        List<ActStep> sendable = sendable(read, approved).stream()
+        List<ActStep> sendable = sendable(read, approved, ordinary).stream()
             .map(step -> checked(seen, step, approved.authority(), checkout)).takeWhile(Objects::nonNull).toList();
         // 본문이 서비스의 상한을 넘으면 담기는 앞 단계까지만 보낸다. 남은 단계는 멈춘 것으로 알려 화면을 다시 읽고 하게 한다
         List<ActStep> sending = sendable.subList(0,
@@ -295,7 +296,7 @@ public class BrowserPageActs {
     }
 
 
-    private static List<ActStep> sendable(PageRead read, Approved approved) {
+    private static List<ActStep> sendable(PageRead read, Approved approved, boolean ordinary) {
         List<PageStep> steps = approved.steps();
         List<ActStep> out = new ArrayList<>();
         for (int i = 0; i < steps.size(); i++) {
@@ -326,7 +327,10 @@ public class BrowserPageActs {
                 continue;
             }
             out.add(switch (step.action()) {
-                case CLICK -> new ActStep(BrowserScreenLink.CLICK, target.get(), null, null, null, false, false);
+                case CLICK -> new ActStep(BrowserScreenLink.CLICK,
+                    ordinary && approved.authority() == Authority.TOOL && steps.size() == 1 && !approved.stop()
+                        ? read.clickTarget(target.get()) : target.get(),
+                    null, null, null, false, false);
                 case TYPE -> new ActStep(BrowserScreenLink.TYPE, target.get(), step.text(), null, null, false, false);
                 case SELECT -> new ActStep(BrowserScreenLink.SELECT, target.get(), null, step.option(), null, false, false);
             });
@@ -384,7 +388,9 @@ public class BrowserPageActs {
             case BrowserScreenLink.Refused<Acted> refused -> {
                 settle(lines, 0, NOTHING_DONE.contains(refused.code()) ? WorkLogResult.FAILED : WorkLogResult.UNKNOWN);
                 yield new PageActResult(switch (refused.code()) {
-                    case "page_changed", "owned_site", "page_unreachable" -> PageActStatus.SCREEN_CHANGED;
+                    case "page_changed" -> steps.size() == 1 && steps.getFirst().target().clickMatch() != null
+                        ? PageActStatus.PAGE_CHANGED : PageActStatus.SCREEN_CHANGED;
+                    case "owned_site", "page_unreachable" -> PageActStatus.SCREEN_CHANGED;
                     case "tab_in_use" -> PageActStatus.UNKNOWN_TAB;
                     case "blocked_site" -> PageActStatus.NON_PUBLIC_ADDRESS;
                     default -> throw BrowserScreenReplies.actFailure(refused);
@@ -543,7 +549,7 @@ public class BrowserPageActs {
                         return new PageClick(PageClick.Status.OWNED_SITE, WebHosts.host(href));
                     }
                 }
-                step = new ActStep(BrowserScreenLink.CLICK, target.get(), null, null, null, true, false, true);
+                step = new ActStep(BrowserScreenLink.CLICK, read.clickTarget(target.get()), null, null, null, true, false, true);
             } else if ("link".equals(target.get().kind())) {
                 // 링크는 누르지 않는다. 목적지도 읽기와 같은 판정(공개 웹 주소)을 다시 지난다
                 if (!(element.get().get(PageRead.HREF) instanceof String href) || BrowserTabControl.nonPublicAddress(href)) {
@@ -554,7 +560,7 @@ public class BrowserPageActs {
                 }
                 step = new ActStep(BrowserScreenLink.GOTO, target.get(), null, null, href, true, false);
             } else {
-                step = new ActStep(BrowserScreenLink.CLICK, target.get(), null, null, null, true, false);
+                step = new ActStep(BrowserScreenLink.CLICK, read.clickTarget(target.get()), null, null, null, true, false);
             }
             Optional<BrowserScreenLink.Rules> rules = tabs.rules(userId, browser, null, view.ownedSites());
             if (rules.isEmpty() || BrowserScreenReplies.inUse(rules.get(), seen.tabId())) {

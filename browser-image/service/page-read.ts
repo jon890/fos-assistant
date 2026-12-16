@@ -615,11 +615,68 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     const clickKind = clickKindOf(el, kind, row);
     if (clickKind && !scriptLink) row.click_kind = clickKind;
     row.effect = effectOf(el, row);
+    if (
+      kind === "button" &&
+      label &&
+      label.length < MAX_LABEL - 1 &&
+      !reason &&
+      !row.disabled &&
+      el.getAttribute("aria-disabled") !== "true" &&
+      !row.toggle &&
+      !el.form &&
+      !purchaseAssigned &&
+      !authentication &&
+      !paymentScreen &&
+      !financialHost(location.hostname)
+    ) {
+      // 바로 앞뒤의 글과 부모의 직접 텍스트만 쓴다. 상품 목록이나 페이지 본문의 갱신은 대상과 묶지 않는다.
+      const neighbor = (node) =>
+        clip(
+          node?.nodeType === Node.TEXT_NODE
+            ? node.textContent
+            : node?.nodeType === Node.ELEMENT_NODE && visible(node)
+              ? node.innerText
+              : "",
+        );
+      const parentText = Array.from(el.parentElement?.childNodes ?? [])
+        .filter((node) => node.nodeType === Node.TEXT_NODE)
+        .map((node) => node.textContent)
+        .join(" ");
+      const nearby = [
+        clip(parentText),
+        neighbor(el.previousSibling),
+        neighbor(el.nextSibling),
+      ];
+      if (!nearby.some(Boolean))
+        nearby.push(neighbor(el.parentElement?.previousElementSibling));
+      if (nearby.some(Boolean)) {
+        row.click_key = JSON.stringify([
+          clip(roleOf(el)) || kind,
+          el.tagName.toLowerCase(),
+          el.type ?? "",
+          nearby,
+          row.effect,
+        ]);
+      }
+    }
     elements.push(row);
     nodes.push(el);
   }
   if (command && command.op !== "read") {
-    const index = elements.findIndex((row) => row.ref === command.ref);
+    let index = elements.findIndex((row) => row.ref === command.ref);
+    const sameName = (row) =>
+      row?.kind === command.kind && row?.label === command.label;
+    const matchesClick = (row) =>
+      sameName(row) && row?.click_key === command.clickKey;
+    const requireClickKey =
+      command.clickKey !== undefined &&
+      (command.requireClickKey || !sameName(elements[index]));
+    if (requireClickKey && !matchesClick(elements[index])) {
+      const matches = elements
+        .map((row, i) => ({ row, i }))
+        .filter(({ row }) => matchesClick(row));
+      index = matches.length === 1 ? matches[0].i : -1;
+    }
     const row = elements[index];
     const el = nodes[index];
     const intent = command.op === "locate" ? command.intent : command.op;
@@ -662,6 +719,9 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     if (
       !row ||
       moved ||
+      (command.url !== undefined &&
+        (command.url !== location.href || paymentScreen || authentication)) ||
+      (requireClickKey && row.click_key !== command.clickKey) ||
       row.kind !== command.kind ||
       row.label !== command.label ||
       (command.effect === "delegated"

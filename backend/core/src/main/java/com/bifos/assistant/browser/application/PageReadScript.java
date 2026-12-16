@@ -169,6 +169,10 @@ final class PageReadScript {
                 element.put("delegatable", true);
             }
             states(row, kind, element, options);
+            String clickKey = row.path(PageRead.CLICK_KEY).asString("");
+            if ("button".equals(kind) && !clickKey.isEmpty() && clickKey.length() <= 8192) {
+                element.put(PageRead.CLICK_KEY, clickKey);
+            }
             elements.add(element);
         }
         String text = value.path("text").asString("");
