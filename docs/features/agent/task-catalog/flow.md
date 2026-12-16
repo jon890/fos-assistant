@@ -6,6 +6,10 @@
 
 기능의 핵심과 문서 자리는 [README](README.md) 가, 요구와 결정은 [스펙](spec.md), 구조와 데이터는 [설계](design.md) 가 갖는다.
 
+## 지금 흐름
+
+지금 코드의 흐름이다. 스펙의 "맡길 일 탭 없애기" 가 바꿀 흐름은 아래 [바꿀 흐름](#바꿀-흐름) 이 갖는다.
+
 ```mermaid
 ---
 config:
@@ -78,3 +82,64 @@ flowchart TD
 - "이어서 하기" 카드의 상세 창은 "이어 하기" 와 "숨기기" 다. "이어 하기" 는 브리핑의 [이어 하기] 와 같은 서버 판정을 쓴다. 다시 시켰으면 기본 대화로 옮기고 대기 줄의 글이 보이며, 대화에 살아 있는 카드가 있으면 기본 대화가 그 카드로 간다. 이미 풀린 일이면 창에 "이미 이어 가고 있어요" 같은 문구를 보인다
 - 제안 카드의 상세 창은 설명, "이렇게 할게요" 단계, "시작하기", "숨기기" 다. "시작하기" 는 시작을 먼저 적고 서버가 돌려준 목표 글과 단계를 템플릿과 같은 꼴로 기본 대화에서 보낸다. 시작한 제안은 탭에서 사라진다
 - "숨기기" 는 카드를 바로 빼고, 몇 초 동안 화면 아래 "숨겼어요" 와 "되돌리기" 를 보인다. 되돌리면 카드가 제자리로 돌아온다
+
+## 바꿀 흐름
+
+스펙의 "맡길 일 탭 없애기" 초안이다. 사용자 확인 전이고, 회색 점선 칸은 시안을 보고 정할 자리다(스펙 DECISION41, DECISION42).
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  old[옛 주소 /use-cases]:::web
+  notFound[찾을 수 없는 화면]:::web
+  todo[사용자가 할 일 화면을 연다]:::web
+  tabs[할 일 안 탭: 구성은 DECISION41]:::future
+  prepare[비서의 제안: 준비 요청을 한 번 보낸다]:::web
+  ready{그날 제안이 있는가}:::cp
+  run[제안 실행을 열고 화면은 상태를 다시 읽는다]:::hermes
+  morning[04:00 작업이 미리 그날 제안을 만든다]:::cp
+  resume[이어서 하기: 사람을 기다리며 멈춘 비서의 일을 읽는다]:::cp
+  place[템플릿 자리: DECISION42]:::future
+  conn[사용자가 연결 화면을 연다]:::web
+  list[연결 목록: 서비스마다 선언한 템플릿이 함께 온다]:::cp
+  example[서비스 카드의 예시를 누른다]:::web
+  connected{그 서비스를 연결했는가}:::rule
+  detail[상세 창을 연다]:::web
+  act{무엇을 누르는가}:::human
+  again[브리핑의 이어 하기와 같은 판정으로 다시 시킨다]:::cp
+  start[목표 글과 단계를 기본 대화에서 보낸다]:::web
+  connect[대화에서 ○○ 연결해 줘 를 보낸다]:::web
+  hide[카드를 빼고 되돌리기 안내를 보인다]:::web
+  chat[기본 대화로 옮긴다]:::web
+
+  old --> notFound
+  todo --> tabs
+  tabs --> resume --> detail
+  tabs --> prepare --> ready
+  morning --> ready
+  ready -- 예 --> detail
+  ready -- 아직 없다 --> run --> ready
+  place --> detail
+  conn --> list --> example --> connected
+  connected -- 예 --> detail
+  connected -- 아니오 --> detail
+  detail --> act
+  act -- 이어 하기 --> again --> chat
+  act -- 시작하기 --> start --> chat
+  act -- 연결하기 --> connect --> chat
+  act -- 숨기기 --> hide
+
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+  classDef plugin fill:#fce7f3,stroke:#be185d
+  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  classDef human fill:#f5f5f4,stroke:#44403c
+```
+
+판단 칸은 서버 규칙(남색)과 사람(회색)이다. 이 흐름에는 LLM 이 새로 판단하는 칸이 없다. 비서의 제안을 만드는 판단은 [스펙](spec.md) 의 "근거를 보이는 제안" 흐름 그대로다.
+연결한 서비스의 예시는 상세 창에 "시작하기", 연결하지 않은 서비스의 예시는 "연결하기" 를 보인다(스펙 REQ29).
