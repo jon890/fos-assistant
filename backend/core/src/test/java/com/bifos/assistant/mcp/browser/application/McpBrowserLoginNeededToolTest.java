@@ -84,10 +84,10 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("로그인 도구는 현재 화면을 쓰므로 탭을 받지 않고, 선택 문자열 message 와 url 만 받으며 message 설명이 40자와 금지 값을 알린다")
+    @DisplayName("로그인 도구는 현재 화면을 쓰므로 탭을 받지 않고, 선택 문자열 message, url, account 만 받으며 message 설명이 40자와 금지 값을 알린다")
     void onlyOptionalMessage() {
         var schema = JSON.valueToTree(tool.definition()).path("inputSchema");
-        assertThat(schema.path("properties").propertyNames()).containsExactly("message", "url");
+        assertThat(schema.path("properties").propertyNames()).containsExactly("message", "url", "account");
         assertThat(schema.path("properties").path("message").path("type").asString()).isEqualTo("string");
         assertThat(schema.path("properties").path("message").path("description").asString()).contains("40자", "카드 번호", "비밀번호", "옮기지");
         assertThat(schema.path("required").isMissingNode()).isTrue();
@@ -330,5 +330,54 @@ class McpBrowserLoginNeededToolTest {
 
     private static String text(Map<String, Object> result) {
         return String.valueOf(result.get("content"));
+    }
+
+
+    private static final String LOGIN_URL = "https://member.example-shop.com/login";
+    private static final String ORDERS = "https://www.example-shop.com/my/orders";
+
+
+    @Test
+    @DisplayName("account 를 주면 로그인 주소보다 먼저 그 계정 화면을 열고, 판단이 로그인 화면이 아니라고 보면(이미 로그인) 카드 없이 already_logged_in 을 돌려준다")
+    void accountAlreadyLoggedIn() {
+        when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.NOT_LOGIN, ORDERS, true, "example-shop.com"));
+
+        Map<String, Object> result = tool.notify(caller, null, LOGIN_URL, ORDERS);
+
+        assertThat(result.get("isError")).isEqualTo(false);
+        assertThat(text(result)).contains("already_logged_in", "browser_page_read", "example-shop.com").doesNotContain("login_required");
+        verify(pageTools).open(caller, ORDERS);
+        verify(pageTools, never()).open(caller, LOGIN_URL);
+        verify(requests, never()).requestLoginAt(any(), anyLong(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("account 로 연 계정 화면이 로그인 화면으로 옮겨 가면 로그인 주소를 다시 열지 않고 그 화면에서 저장한 로그인부터 확인하고 안 되면 카드를 띄운다")
+    void accountShowsLoginScreen() {
+        when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, LOGIN_URL, true, "example-shop.com"));
+        when(requests.requestLoginAt(OWNER, 31L, "T1", "example-shop.com", "로그인해 주세요")).thenReturn(BrowserLoginRequests.REQUESTED);
+
+        Map<String, Object> result = tool.notify(caller, "로그인해 주세요", LOGIN_URL, ORDERS);
+
+        assertThat(text(result)).contains("login_required");
+        verify(pageTools).open(caller, ORDERS);
+        verify(pageTools, never()).open(caller, LOGIN_URL);
+    }
+
+
+    @Test
+    @DisplayName("계정 화면 판단이 실패하면 지금처럼 로그인 주소를 열어 진행하고, 다른 등록 도메인이나 http 인 account 는 열지 않는다")
+    void accountFallsBackToLoginUrl() {
+        when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.FAILED, ORDERS, true, "example-shop.com"));
+        when(requests.requestLoginAt(OWNER, 31L, "T1", "example-shop.com", null)).thenReturn(BrowserLoginRequests.REQUESTED);
+
+        assertThat(text(tool.notify(caller, null, LOGIN_URL, ORDERS))).contains("login_required");
+        verify(pageTools).open(caller, LOGIN_URL);
+
+        tool.notify(caller, null, LOGIN_URL, "https://other.example.net/my/orders");
+        tool.notify(caller, null, LOGIN_URL, "http://www.example-shop.com/my/orders");
+        verify(pageTools, never()).open(caller, "https://other.example.net/my/orders");
+        verify(pageTools, never()).open(caller, "http://www.example-shop.com/my/orders");
     }
 }
