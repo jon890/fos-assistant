@@ -118,7 +118,7 @@ public class McpBrowserActPlan {
 
     public static Map<String, Object> paymentRequired() {
         return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "결제 화면은 직접 조작하지 않는다."),
-            ToolFailureText.alternative("payment_handoff_required", "payment_handoff 에 tab 을 current 로 주어 사용자에게 넘긴다."));
+            ToolFailureText.alternative("payment_handoff_required", "browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다."));
     }
 
 

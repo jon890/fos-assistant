@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import java.util.Set;
+import java.util.EnumSet;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -59,6 +62,11 @@ import tools.jackson.databind.json.JsonMapper;
 public class ControlPlaneApprovals {
     /** 동작이 예외로 끝난 줄의 {@code errorCode} 다. */
     static final String FAILED = "control_plane_failed";
+    /** 비서가 넘길 수 있는 화면 넘기기 종류다. */
+    public static final Set<HandoffNeed> SCREEN_NEEDS = EnumSet.of(HandoffNeed.BOT_CHECK, HandoffNeed.CAPTCHA, HandoffNeed.DEVICE_CHECK,
+        HandoffNeed.UNEXPECTED_PAGE);
+    /** 같은 실행과 탭, 같은 종류로 넘기는 횟수의 상한이다. 넘긴 뒤 같은 까닭으로 또 막히면 한 번 더 넘기고 그다음은 멈춘다. */
+    static final int SCREEN_HANDOFFS = 2;
     private static final String UNREADABLE = "요청 내용을 읽을 수 없어 실행하지 않았어요";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ConnectorActionRepository actions;
@@ -149,6 +157,49 @@ public class ControlPlaneApprovals {
             ControlPlaneActions.hermesTool(tool), tool, decision, true, dedupeKey, Sha256.hex(tabId), now);
         openings.open(action, ActionHandoff.open(HandoffNeed.HUMAN_STEP, tabId, now), HandoffNotice.of(ControlPlaneActions.TITLE));
         return true;
+    }
+
+
+    /**
+     * 비서가 스스로 진행할 수 없는 화면(사람 확인, 그림 글자, 본인 인증, 모르는 화면, 사람이 넘기라 함)을 대화의 넘기기 카드로 넘긴다
+     * (docs/features/browser/agent-browser/design.md 의 「사람에게 화면 넘기기」). 카드는 지금 넘기기 카드이고 "다 했어요" 가 그 실행을 이어 간다.
+     * 같은 실행과 탭, 같은 종류로 열린 카드가 있으면 그 카드를 쓰고, 닫힌 뒤 다시 막혔으면 한 번 더 넘긴다. 두 번 넘긴 뒤에는 넘기지 않는다(사용자 결정
+     * 2026-12-15 의 멈춤 조건).
+     *
+     * @param guide 카드의 넘겨받은 화면 한 줄에 보일 비서 글. 없으면 null
+     */
+    @Transactional
+    public BrowserTabRequests.ScreenHandoff handOffScreen(CurrentUser user, Long originExecutionId, String tabId, HandoffNeed need, String guide) {
+        var origin = executions.findById(originExecutionId)
+            .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
+        if (origin.conversationId() == null || !origin.userId().equals(user.id())) {
+            return BrowserTabRequests.ScreenHandoff.NO_CONVERSATION;
+        }
+        users.findByIdForUpdate(user.id()).orElseThrow(ConnectorActionDetails::notFound);
+        String dedupeKey = null;
+        for (int round = 0; round < SCREEN_HANDOFFS && dedupeKey == null; round++) {
+            String key = Sha256.hex("fos-screen-handoff:" + user.id() + ":" + originExecutionId + ":" + tabId + ":" + need.wire() + ":" + round);
+            var previous = actions.findByDedupeKey(key);
+            if (previous.isEmpty()) {
+                dedupeKey = key;
+            } else if (previous.get().handoff() != null && previous.get().handoff().closedAt() == null) {
+                return BrowserTabRequests.ScreenHandoff.ALREADY_OPEN;
+            }
+        }
+        if (dedupeKey == null) {
+            return BrowserTabRequests.ScreenHandoff.LIMIT;
+        }
+        Instant now = clock.instant();
+        String tool = ControlPlaneActions.BROWSER_PAGE_ACT;
+        var decision = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE);
+        var action = ConnectorAction.decided(user.id(), ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,
+            ControlPlaneActions.hermesTool(tool), tool, decision, true, dedupeKey, Sha256.hex(tabId), now);
+        action.handOff(ActionHandoff.open(need, tabId, now));
+        actions.saveAndFlush(action);
+        // 비서 글은 줄 번호로 봉인하므로 줄을 먼저 저장한 뒤 적는다. 같은 트랜잭션이라 끝날 때 함께 저장된다
+        bodies.guideHandoff(action, guide);
+        openings.announce(action, HandoffNotice.of(ControlPlaneActions.TITLE));
+        return BrowserTabRequests.ScreenHandoff.OPENED;
     }
 
 

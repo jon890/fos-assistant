@@ -990,6 +990,35 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("비서가 사람 확인 화면을 browser_handoff 로 넘기면 지금 탭의 자동 접속 확인 넘기기 카드가 비서 글과 함께 열리고, 다시 불러도 카드는 하나다")
+    void screenHandoffOpensBotCheckCard() throws Exception {
+        cdp.pageRead = page("https://mail.example.com/challenge", """
+            {"ref":"e1","kind":"button","label":"Verify you are human","free_click":true,"effect":"locked"}""");
+        readBeforeAction();
+        var handoff = json.createObjectNode().put("type", "human_check").put("tab", "current").put("message", "사람 확인을 풀어 주세요");
+
+        assertThat(text(call("browser_handoff", handoff))).contains("handed_off", "human_check");
+        assertThat(text(call("browser_handoff", handoff))).contains("handed_off");
+
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.BOT_CHECK);
+            assertThat(open.tab()).isEqualTo("TAB1");
+        });
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("옛 이름 payment_handoff 로 부르면 넘기지 않고 browser_handoff 를 쓰라고 거절한다")
+    void oldPaymentHandoffNameIsRefused() throws Exception {
+        var handoff = json.createObjectNode().put("tab", "current").put("stage", "ORDER_SHEET");
+
+        assertThat(text(call("payment_handoff", handoff))).contains("renamed", "browser_handoff");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("계획을 시작해도 동작을 확인하지 못한 구매하기는 사람에게 넘기고 브라우저에 보내지 않는다")
     void handsOffUnclearPlannedPurchase() throws Exception {
         startPurchasePlan();
@@ -1089,14 +1118,14 @@ class McpBrowserTabToolsTest {
             {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"},
             {"ref":"e2","kind":"button","label":"더 보기","free_click":true,"effect":"locked"}""")
             .replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
-        var handoff = json.createObjectNode().put("tab", "current").put("stage", "ORDER_SHEET");
+        var handoff = json.createObjectNode().put("type", "payment").put("tab", "current").put("stage", "ORDER_SHEET");
         handoff.putObject("order").put("product", "두유").put("quantity", 2).put("amountKrw", 12000);
-        assertThat(text(call("payment_handoff", handoff))).contains("refused");
+        assertThat(text(call("browser_handoff", handoff))).contains("refused");
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("payment_handoff_required");
         assertThat(text(call("browser_page_click", click("e2")))).contains("payment_handoff_required");
         assertThat(text(call("browser_page_act", act("e2", "click", null)))).contains("payment_handoff_required");
         assertThat(service.acts).hasSize(1);
-        assertThat(text(call("payment_handoff", handoff))).contains("사람에게 넘겼다");
+        assertThat(text(call("browser_handoff", handoff))).contains("사람에게 넘겼다");
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
             assertThat(open.tab()).isEqualTo("TAB1");

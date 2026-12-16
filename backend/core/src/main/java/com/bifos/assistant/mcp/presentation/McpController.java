@@ -170,6 +170,7 @@ public class McpController {
             Map.entry(McpReportTool.NAME, (caller, id, args) -> reportCalls.report(caller, id, args)),
             Map.entry(McpAskTool.NAME, (caller, id, args) -> askCalls.ask(caller, id, args)),
             Map.entry(McpPaymentTools.HANDOFF, (caller, id, args) -> paymentCalls.handoff(caller, id, args)),
+            Map.entry(McpPaymentTools.OLD_HANDOFF, (caller, id, args) -> paymentCalls.oldHandoff(id)),
             Map.entry(McpPaymentTools.REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),
             Map.entry(McpPlanTools.START, (caller, id, args) -> workCalls.startPlan(caller, id, args)),
             Map.entry(AGENT_STOP, (caller, id, args) -> workCalls.stop(caller, id, args)),

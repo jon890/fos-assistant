@@ -83,9 +83,9 @@ class McpCallerResolverTest {
         var evaluation = users.findById(USER_ID).orElseThrow();
         when(evaluation.evaluation()).thenReturn(true);
         assertThat(resolver.resolve(principal, read, McpCallSigner.context(TOKEN, read, root)).originExecution()).isSameAs(origin);
-        String handoff = "payment_handoff";
+        String handoff = "browser_handoff";
         assertThat(resolver.resolve(principal, handoff, McpCallSigner.context(TOKEN, handoff, root)).originExecution()).isSameAs(origin);
-        for (String name : List.of("payment_orders_report", "browser_page_open", "browser_screenshot", "approval_resume", "agent_delegate", "memory_read")) {
+        for (String name : List.of("payment_handoff", "payment_orders_report", "browser_page_open", "browser_screenshot", "approval_resume", "agent_delegate", "memory_read")) {
             assertThatThrownBy(() -> resolver.resolve(principal, name, McpCallSigner.context(TOKEN, name, root))).isInstanceOf(ApiException.class);
         }
     }

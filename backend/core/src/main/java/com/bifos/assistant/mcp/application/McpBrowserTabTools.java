@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
@@ -158,6 +159,16 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
+    /**
+     * 사람에게 넘길 지금 화면의 탭이다. 브라우저에는 화면이 하나뿐이라 지금 화면의 탭을 쓴다. {@code current} 가 아니면 그 탭이 지금 화면일 때만 준다. 결제 넘기기와
+     * 달리 화면을 다시 읽지 않는다. 이미 넘긴 탭은 비서가 읽을 수 없어도 같은 카드를 가리켜야 하기 때문이다. 브라우저가 꺼졌으면 빈 값이다.
+     */
+    public Optional<String> screenTab(McpCaller caller, String requested) {
+        // 이미 넘겨 사람이 쥔 화면에서도 같은 카드를 가리켜야 하므로 화면 도구의 준비 확인(사람 차지 거절)을 거치지 않는다. 꺼진 브라우저는 지금 탭이 없다
+        return tabs.current(caller.user().id()).map(CdpTarget::id).filter(id -> "current".equals(requested) || id.equals(requested));
+    }
+
+
     public Map<String, Object> read(McpCaller caller, String tabId) {
         earlierLogins.tabUsed(caller.originExecution(), tabId);
         return scoped(caller, true, root -> ready(caller).orElseGet(() -> readPage(caller, tabId, root)));
@@ -195,7 +206,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         body.put("site", read.site());
         if (read.paymentScreen()) {
             body.put("payment_handoff_required", true);
-            body.put("message", "결제 화면이다. 더 조작하지 말고 payment_handoff 에 tab 을 current 로 주어 사용자에게 넘긴다.");
+            body.put("message", "결제 화면이다. 더 조작하지 말고 browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다.");
         }
         // 약관으로 AI 접속을 금지한 사이트면 안내 규칙을 넣는다(login-keep 설계 「약관 안내」)
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
