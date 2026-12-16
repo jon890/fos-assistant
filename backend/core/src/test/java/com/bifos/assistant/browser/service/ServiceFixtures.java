@@ -19,6 +19,11 @@ public final class ServiceFixtures {
     private static final String DIRECTORY = "browser-image/tests/fixtures/service";
 
 
+    public static JsonNode login() {
+        return read("login.json");
+    }
+
+
     public static JsonNode stream() {
         return read("stream.json");
     }
