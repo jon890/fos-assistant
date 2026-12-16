@@ -24,11 +24,11 @@ public record MemoryAccess(boolean unrestricted, Set<String> collections, boolea
 
 
     /**
-     * 하루 정리 실행의 범위다. 그 실행의 collection 하나의 요청자 개인 기억만 받는다. 그 에이전트가 받지 않는 collection 이어도 그 실행에서만 읽는다
-     * (ADR-20261204 / memory-job-runs).
+     * 하루 정리 실행의 범위다. 그 실행의 collection 집합의 요청자 개인 기억만 받는다. 전체 실행은 기본 비서가 받는 개인 영역 전부, 그 밖의 실행은 영역 하나다
+     * (ADR-20261214 / memory-organize-all-areas). 비어 있으면 아무것도 받지 않는다.
      */
-    public static MemoryAccess organize(String collection) {
-        return new MemoryAccess(false, Set.of(collection), true);
+    public static MemoryAccess organize(Set<String> collections) {
+        return new MemoryAccess(false, collections, true);
     }
 
 

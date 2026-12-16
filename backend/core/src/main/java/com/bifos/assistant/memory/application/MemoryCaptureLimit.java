@@ -24,6 +24,7 @@ public class MemoryCaptureLimit {
     private final MemoryCaptureRepository captures;
     private final AppUserRepository users;
     private final MemoryMerges merges;
+    private final MemoryLinks links;
 
 
     /** 같은 기억이나 문서 key 가 동시에 생기지 않게 저장이 끝날 때까지 주인을 잠근다. */
@@ -34,21 +35,26 @@ public class MemoryCaptureLimit {
 
     /**
      * 하루 정리 쓰기 하나를 받을지 정한다. 주인을 잠근 뒤 본다. 새로 만드는 쓰기는 {@code replaces} 안에 지금 합칠 수 있는 옛 문서나 남은 제안이, 고치는 쓰기는 남은 제안이
-     * 하나 이상 있어야 한다. 이미 지운 제안이나 합칠 수 없는 번호만 주면 출처 없는 쓰기로 거절한다. 옛 주제 문서를 합치는
-     * 쓰기와 보관만 하루 상한에 센다.
+     * 하나 이상 있어야 한다. 이미 지운 제안이나 합칠 수 없는 번호만 주면 출처 없는 쓰기로 거절한다. 예외로 깨진 연결이 있는 문서의 고치기는 제안 없이 받는다(설계
+     * 「깨진 연결 고치기」). 옛 주제 문서를 합치는 쓰기, 연결 고치기, 보관만 하루 상한에 센다.
      *
      * @param memoryId 고칠 문서 번호. 새로 만들면 null 이다
      * @param archive 보관이면 참이다
      */
     public Gate organizeGate(CurrentUser user, OrganizeScope organize, Long memoryId, Collection<Long> replaces, boolean archive) {
         lockWrites(user);
-        OrganizeScope.Sources sources = merges.lockedSourcesAmong(user, organize.collection(), replaces);
-        List<Long> proposals = sources.proposals();
-        List<Long> olds = memoryId == null ? sources.olds() : List.of();
-        if (!archive && proposals.isEmpty() && olds.isEmpty()) {
+        // 범위를 모르는 정리 실행은 넓게 열지 않는다. 읽고 쓰는 영역이 없으므로 모든 쓰기를 거절한다
+        if (organize.collections().isEmpty()) {
             return new Gate(Refusal.NO_SOURCE, List.of());
         }
-        boolean counts = archive || !olds.isEmpty();
+        OrganizeScope.Sources sources = merges.lockedSourcesAmong(user, organize.collections(), replaces);
+        List<Long> proposals = sources.proposals();
+        List<Long> olds = memoryId == null ? sources.olds() : List.of();
+        boolean linkFix = !archive && memoryId != null && proposals.isEmpty() && links.fixable(user.id(), organize.collections(), memoryId);
+        if (!archive && proposals.isEmpty() && olds.isEmpty() && !linkFix) {
+            return new Gate(Refusal.NO_SOURCE, List.of());
+        }
+        boolean counts = archive || !olds.isEmpty() || linkFix;
         if (counts && organizeCount(organize) >= ORGANIZE_DAILY_MAX) {
             return new Gate(Refusal.DAILY_LIMIT, List.of());
         }
@@ -56,7 +62,10 @@ public class MemoryCaptureLimit {
     }
 
 
-    /** 그날(자정 뒤) 하루 정리 실행들이 남긴 합치기와 보관 기록 수다. 자정을 넘긴 실행의 자정 뒤 기록도 센다. 제안만 옮긴 기록({@code previous_status = PROPOSED})은 세지 않는다. */
+    /**
+     * 그날(자정 뒤) 하루 정리 실행들이 남긴 합치기, 연결 고치기, 보관 기록 수다. 자정을 넘긴 실행의 자정 뒤 기록도 센다. 제안만 옮긴 기록({@code previous_status = PROPOSED})은
+     * 세지 않는다. 하루 정리의 고치기는 제안을 옮기거나 깨진 연결을 고칠 때만 받으므로, 옮긴 제안이 없는 고치기 기록이 연결 고치기다.
+     */
     public long organizeCount(OrganizeScope organize) {
         if (organize.executionIds().isEmpty()) {
             return 0;
@@ -71,6 +80,8 @@ public class MemoryCaptureLimit {
     private static boolean counted(MemoryCapture capture) {
         return capture.kind() == MemoryCaptureKind.ARCHIVED
             || capture.kind() == MemoryCaptureKind.CREATED && !capture.replacedMemoryIds().isEmpty()
+                && capture.previousStatus() != MemoryStatus.PROPOSED
+            || capture.kind() == MemoryCaptureKind.UPDATED && capture.replacedMemoryIds().isEmpty()
                 && capture.previousStatus() != MemoryStatus.PROPOSED;
     }
 }
