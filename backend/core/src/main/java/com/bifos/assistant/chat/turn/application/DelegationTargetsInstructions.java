@@ -7,6 +7,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.PlanPreviewInstructions;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +55,8 @@ class DelegationTargetsInstructions {
     static final String PLAN_FIRST = "위 맡기는 기준은 계획 카드를 먼저 보일 일이 아닐 때만이다. 「맡기기 전 계획 카드」 구역에 드는 일은 바로 맡기지 않고 그 구역대로 계획을 먼저 보인다.";
     /** {@link #HEADER} 의 맡기기 전 로그인 확인 줄의 머리다. 지시문에 계획 카드 구역이 있으면 앞에 {@link #DIRECT_ONLY} 를 붙인다. */
     static final String LOGIN_FIRST_HEAD = "로그인해야 보이는 내 계정 화면(주문 내역, 결제 내역 같은)을 쓰는 일은";
+    static final String PURCHASE_SCOPE_FIRST = "신규 구매 요청은 후보 조회나 주문서 준비도 agent_delegate_steps 의 purchase_scope 로 먼저 맡긴다. "
+        + "외부 화면이나 주문 내역은 구매 범위를 등록한 뒤에 읽는다. 로그인 확인도 범위를 등록한 뒤에 한다.";
     /** 계획을 보이는 turn 에서는 로그인 상태를 보지 않는다(docs/features/agent/plan-preview/design.md 의 「비서의 지시」). */
     static final String DIRECT_ONLY = "계획 카드 없이 바로 맡길 때만이다. ";
     /** 지시문에 계획 카드 구역이 있을 때의 머리글이다. 바로 맡기기와 맡기기 전 로그인 확인을 계획 카드를 보이지 않는 일로 좁힌다. */
@@ -126,7 +129,12 @@ class DelegationTargetsInstructions {
             return null;
         }
         List<Agent> others = all.size() > MAX_TARGETS ? all.subList(0, MAX_TARGETS) : all;
-        StringBuilder text = new StringBuilder(planFirst ? PLAN_HEADER : HEADER).append('\n');
+        String header = planFirst ? PLAN_HEADER : HEADER;
+        if (AgentExecution.LAST_CHOICE_INTAKE) {
+            String loginHead = planFirst ? DIRECT_ONLY + LOGIN_FIRST_HEAD : LOGIN_FIRST_HEAD;
+            header = header.replace(loginHead, PURCHASE_SCOPE_FIRST + "\n" + (planFirst ? DIRECT_ONLY : "") + "그 밖에 " + LOGIN_FIRST_HEAD);
+        }
+        StringBuilder text = new StringBuilder(header).append('\n');
         for (Agent agent : others) {
             text.append('\n').append(line(agent, capabilities.getOrDefault(agent.id(), AgentCapabilities.NONE)));
         }

@@ -17,6 +17,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
@@ -76,7 +77,7 @@ class DelegationTargetsInstructionsTest {
 
 
     @Test
-    @DisplayName("이름을 말한 맡김도 합칠 부분이 있으면 같은 에이전트라도 나눠 맡기고, 내 계정 화면을 쓰는 일은 맡기기 전에 로그인 상태를 보라고 지시문에 넣는다")
+    @DisplayName("구매 범위는 화면을 읽기 전에 정하고 일반 맡김은 로그인 상태를 먼저 확인하라고 안내한다")
     void instructsStepsForMergedPartsAndLoginBeforeDelegating() {
         Agent assistant = agent(10L, "a0000000001", "비서", null);
         Agent helper = agent(11L, "a0000000002", "도우미", null);
@@ -95,6 +96,12 @@ class DelegationTargetsInstructionsTest {
                 "이름을 말하며 맡기라고 했어도 맡기기 전에 그 화면을 브라우저나 플러그인 도구로 한 번 읽어 로그인 상태를 본다",
                 "읽을 도구가 있는데 읽지 못해 로그인 상태를 확인하지 못했으면 맡기지 말고",
                 "사이트를 특정할 수 없거나 그 화면을 읽을 도구가 내게 없는 일", "맡을 에이전트가 플러그인 연결(API 키, 토큰)로 하는 일은 브라우저 로그인과 상관없으니 확인 없이 맡긴다");
+        if (AgentExecution.LAST_CHOICE_INTAKE) {
+            for (String text : List.of(section, instructions.section(DAD, assistant.id(), null, true))) {
+                assertThat(text).containsSubsequence(DelegationTargetsInstructions.PURCHASE_SCOPE_FIRST,
+                    "그 밖에 " + DelegationTargetsInstructions.LOGIN_FIRST_HEAD);
+            }
+        }
     }
 
 
