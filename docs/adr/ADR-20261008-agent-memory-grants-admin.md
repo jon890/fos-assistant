@@ -2,7 +2,7 @@
 
 - **status**: `accepted` collection 마다의 민감 허용과 `SENSITIVE_CHANGED` 기록은 [ADR-20261103 / memory-sensitivity-removal](ADR-20261103-memory-sensitivity-removal.md) 이 대체한다.
 - **개정(2026-12-03, 사용자 결정)**: `knowledge` collection 은 관리자가 붙이거나 떼지 않는다. 찾은 모든 에이전트가 늘 받는다. 결정은 [ADR-20261203 / personal-knowledge](ADR-20261203-personal-knowledge.md) 가 갖는다(아직 구현하지 않았다)
-- **개정(2026-12-14, 사용자 결정)**: 기본 비서는 그룹 영역 목록에서 신원을 뺀 영역을 늘 받고 관리자가 떼지 못한다. 신원은 지금처럼 관리자가 붙인다. 다른 에이전트는 이 결정 그대로다. 결정은 [영역 아래 이슈 문서 스펙](../features/memory/memory-topic-thread/spec.md) 의 DECISION2, DECISION16 이 갖는다. 그 기능의 PR1 이 구현했다
+- **개정(2026-12-14, 사용자 결정)**: 주인만 쓰는(`PRIVATE`) 기본 비서는 그룹 영역 목록에서 신원을 뺀 영역을 늘 받고 관리자가 떼지 못한다. 그룹에 연 기본 비서는 다른 에이전트처럼 관리자가 고른 영역만 받는다. 신원은 지금처럼 관리자가 붙인다. 다른 에이전트는 이 결정 그대로다. 결정은 [영역 아래 이슈 문서 스펙](../features/memory/memory-topic-thread/spec.md) 의 DECISION2, DECISION16 이 갖는다. 그 기능의 PR1 이 구현했다
 - Date: 2026-10-08
 - [ADR-053](../../backend/docs/adr/ADR-053-에이전트는-허용된-collection-의-memory-만-받는다.md) 의 「다음」 에 적은 관리 경로를 정한다. 판정 규칙은 바꾸지 않는다.
 - **대체된 부분**: 기록을 지우지 않는다는 것은 에이전트 행이 남아 있는 동안만이다. 지운 에이전트를 7일 뒤 정리할 때 함께 지운다([ADR-20261009 / agent-purge](../../backend/docs/adr/ADR-20261009-agent-purge.md)).

@@ -283,7 +283,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 경로와 응답 칸은 `AgentMemorySettingController` 와 `MemoryAdminDtos` 가 갖는다. `PUT` 의 본문은 받을 collection 전체이고, 빈 목록이면 모두 뗀다.
 그룹의 collection 목록은 `group_setting` 의 `MEMORY_COLLECTIONS` 줄이 갖고, 줄이 없는 그룹은 코드의 기본 목록을 쓴다. 이 목록을 바꾸는 화면은 아직 없다([data-schema](../../../../backend/docs/data-schema.md) 「group_setting」).
 목록 끝에는 개인 지식 collection `knowledge` 가 늘 한 번 붙는다. 찾은 에이전트는 줄과 상관없이 이 collection 을 받고, `PUT` 은 요청의 `knowledge` 를 무시해 줄과 기록을 남기지 않는다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). `knowledge` 에는 사람도 그룹 범위 항목과 일반 기억 항목을 만들지 못한다(`VALIDATION_FAILED`).
-기본 비서가 받는 신원 밖 영역도 `knowledge` 처럼 늘 받는다. 응답의 `fixed` 가 참인 칸(개인 지식과 기본 비서의 자동 영역)은 화면이 끌 수 없게 그리고, `PUT` 은 그 영역을 무시해 줄과 기록을 남기지 않는다.
+기본 비서가 받는 신원 밖 영역도 `knowledge` 처럼 늘 받는다. 주인만 쓰는(`PRIVATE`) 기본 비서에 한한다. 그룹에 연 기본 비서는 같은 그룹의 다른 사람도 써서, 일반 에이전트처럼 관리자가 고른 영역만 받는다. 응답의 `fixed` 가 참인 칸(개인 지식과 기본 비서의 자동 영역)은 화면이 끌 수 없게 그리고, `PUT` 은 그 영역을 무시해 줄과 기록을 남기지 않는다.
 수는 주인이 있으면 주인의 `USER` 항목과 그룹의 `GROUP` 항목을, 없으면 그룹 항목만 센다(`countedFor`).
 
 | 갈리는 지점 | 응답 |
