@@ -146,7 +146,7 @@ function planOf(page: Page): Locator {
   return page.getByTestId("plan-card");
 }
 
-test("계획 카드는 조건 정하기와 단계를 보이고, 조건을 다 골라야 시작되며, 시작하면 같은 자리에서 조건 줄이 있는 큰 작업 카드가 된다", async ({
+test("계획 카드는 조건 정하기와 단계를 보이고, 조건을 다 골라야 시작되며, 시작하면 같은 자리에서 조건 줄이 있는 큰 작업 카드가 된다 @both", async ({
   page,
 }, testInfo) => {
   const { conversationId, executionId } = await createConversation(

@@ -81,10 +81,10 @@ async function readVariables(
   }, names);
 }
 
-test("두 밝기 모드에서 새 색 토큰이 모두 값을 갖고 옛 이름은 남지 않는다", async ({
+test("두 밝기 모드에서 새 색 토큰이 모두 값을 갖고 옛 이름은 남지 않는다 @both", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   const values = await readVariables(page, [...TOKENS, ...RETIRED_TOKENS]);
 
   for (const theme of ["light", "dark"] as const) {
@@ -130,7 +130,7 @@ test("흐린 바탕은 muted, 흐린 글자는 muted-foreground 로 그린다", 
 test("두 밝기 모드에서 destructive 가 그 위 글자와 화면 바탕 모두와 대비 4.5 이상이다", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   const values = await readVariables(page, [
     "--destructive",
     "--destructive-foreground",
@@ -227,7 +227,7 @@ const CONTRAST_PAIRS: {
 test("두 밝기 모드에서 글자와 선이 제 바탕과 기준 대비를 넘는다", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   const values = await readVariables(page, TOKENS);
 
   for (const theme of ["light", "dark"] as const) {
@@ -268,12 +268,12 @@ async function readPageColors(page: Page, theme: Theme) {
   }, theme === "dark");
 }
 
-test("다섯 화면의 바탕과 주 단추가 그 밝기의 토큰 값이다", async ({
+test("다섯 화면의 바탕과 주 단추가 그 밝기의 토큰 값이다 @both", async ({
   page,
 }, testInfo) => {
   // 값을 박지 않고 토큰과 비교한다. 밝기를 바꾸면 화면과 토큰이 함께 바뀌어야 한다(docs/features/chat/warm-companion/spec.md REQ1).
   for (const path of [
-    "/new",
+    "/",
     "/settings",
     "/connections",
     "/use-cases",
@@ -302,7 +302,7 @@ test("다섯 화면의 바탕과 주 단추가 그 밝기의 토큰 값이다", 
     }
   }
 
-  await page.goto("/new");
+  await page.goto("/");
   await page.getByRole("textbox", { name: "메시지" }).fill("주색 확인");
   const send = page.getByRole("button", { name: "보내기" });
   await expect(send).toBeEnabled();
@@ -349,7 +349,7 @@ test("다섯 화면의 바탕과 주 단추가 그 밝기의 토큰 값이다", 
   }
 });
 
-test("밝음에서 탭 바와 옆 막대의 글자가 그 바탕과 대비 4.5 이상이다", async ({
+test("밝음에서 탭 바와 옆 막대의 글자가 그 바탕과 대비 4.5 이상이다 @both", async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem("theme", "light"));
@@ -384,7 +384,7 @@ test("밝음에서 탭 바와 옆 막대의 글자가 그 바탕과 대비 4.5 �
 test("두 밝기 모드에서 대화 입력창의 테두리는 input 색이다", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   const shell = page.getByTestId("composer-shell");
   await expect(shell).toBeVisible();
 
@@ -426,7 +426,7 @@ test("보내기 단추에 마우스를 올리면 바탕이 primary-strong 이다
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem("theme", "light"));
-  await page.goto("/new");
+  await page.goto("/");
   // 빈 입력이면 보내기가 잠겨 마우스 올림 모양이 그려지지 않는다.
   await page.getByRole("textbox", { name: "메시지" }).fill("마우스 올림 확인");
   const send = page.getByRole("button", { name: "보내기" });
@@ -467,7 +467,7 @@ test("보내기 단추에 마우스를 올리면 바탕이 primary-strong 이다
 test("두 밝기 모드에서 비활성 보내기 단추는 accent 바탕에 muted-foreground 글자이고 투명도를 쓰지 않는다", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   await expect(page.getByRole("textbox", { name: "메시지" })).toHaveValue("");
   const send = page.getByRole("button", { name: "보내기" });
   await expect(send).toBeDisabled();
@@ -520,7 +520,7 @@ test("어두움 모드의 outline 단추는 테두리가 border 색이고 바탕
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem("theme", "dark"));
-  await page.goto("/new");
+  await page.goto("/");
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   const attach = page.getByRole("button", { name: "사진 첨부" });
   await expect(attach).toHaveAttribute("data-variant", "outline");
@@ -590,10 +590,10 @@ function expectBorderToken(
   }
 }
 
-test("두 밝기 모드에서 탭 바와 옆 막대, 작업 과정 패널의 테두리는 border 색이다", async ({
+test("두 밝기 모드에서 탭 바와 옆 막대, 작업 과정 패널의 테두리는 border 색이다 @both", async ({
   page,
 }, testInfo) => {
-  await page.goto("/new");
+  await page.goto("/");
   await waitForStartComposer(page);
   await page.getByRole("textbox", { name: "메시지" }).fill("테두리 색 검사");
   await page.getByRole("button", { name: "보내기" }).click();
@@ -643,7 +643,7 @@ async function readSemanticColors(element: Locator, name: string) {
   }, name);
 }
 
-test("실행 기록의 성공 배지는 글자가 success 색이고 바탕이 success-soft 다", async ({
+test("실행 기록의 성공 배지는 글자가 success 색이고 바탕이 success-soft 다 @both", async ({
   page,
 }, testInfo) => {
   await page.addInitScript(() => localStorage.setItem("theme", "light"));
@@ -678,7 +678,7 @@ test("실패한 turn 의 알림 상자는 destructive 색이고 아이콘을 하
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem("theme", "light"));
-  await page.goto("/new");
+  await page.goto("/");
   // 시작 사건 뒤에 실패 사건을 넣어 그 turn 을 실패로 끝낸다.
   await page.route("**/api/chat/stream", async (route) => {
     const response = await route.fetch();

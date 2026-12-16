@@ -35,7 +35,7 @@ LINK_PREFIX = "link:"
 # 받기 경로가 링크 가리킴의 받은 주소를 돌려주는 응답 머리다. Control Plane 의 `ImageSourceController.LINK_HEADER` 와 같다.
 LINK_HEADER = "X-Image-Source-Link"
 # 그 링크를 비서가 그 대화에서 찾은 주소로 받았을 때 Control Plane 이 붙이는 머리다. `ImageSourceController.FOUND_HEADER` 와 같다.
-# 이 머리가 있는 링크만 그림 올리기의 `found_links` 로 보낸다. 옛 Control Plane 은 이 머리를 내지 않는다.
+# 이 머리가 있는 링크만 그림 올리기의 `found_links` 로 보낸다.
 FOUND_HEADER = "X-Image-Source-Found"
 # Hermes 의 openai-codex 이미지 plugin 이 받는 입력 장수(`_MAX_REFERENCE_IMAGES`)다. 넘는 것을 Hermes 는 말없이 버린다.
 # 이 저장소가 정한 값이 아니다. `hermes/tests/test_generated_image_contract.py` 가 Hermes 를 올릴 때 다시 본다.
@@ -93,7 +93,6 @@ FAILED = alternative("사진을 받지 못했다", NO_DRAW + "잠시 뒤 다시 
 # 링크를 쓰지 못했을 때 그 줄의 끝 줄 앞에 넣는다. 같은 인물의 다음 장면은 앞 그림만으로 다시 그린다(fos-assistant 스펙 generated-image DECISION52).
 LINK_NEXT_SCENE = ("같은 인물의 다음 장면을 그리던 중이고 앞 그림(generated:)은 쓸 수 있으면 이 링크를 빼고 앞 그림만 참고로 "
                    "image_generate 를 다시 부르고, 링크 사진을 쓰지 못했다고 답에 적는다. 그런 장면이 아니면 아래 줄을 따른다")
-OLD_SERVER = ask_user("이 서버는 아직 사진을 바탕으로 그림을 고칠 수 없다")
 NO_CONTEXT = alternative("이 호출에서는 사진을 받을 수 없다", "대화에서 직접 image_generate 를 부른다")
 HEAD = "fos-ctx: 바탕이나 참고로 가리킨 사진을 쓸 수 없어 그림을 만들지 않았다. 줄마다의 다음 방법이나 바로 알림을 따른다."
 
@@ -187,7 +186,6 @@ def _sweep(folder: pathlib.Path) -> None:
 
 def _fetch(url: str, token: str, ctx: dict, source: str, deadline: float):
     """가리킴 하나를 받는다. `(바이트, 형식, 문제, 받은 링크, 찾은 주소인가)` 이고 받았으면 문제가 None 이다.
-    404 면 문제가 `OLD_SERVER` 다.
 
     받은 링크는 링크 가리킴일 때 Control Plane 이 응답 머리로 돌려준 주소다. 그 밖에는 None 이다.
     찾은 주소인가는 그 링크에 `FOUND_HEADER` 가 `1` 로 붙었을 때만 참이다.
@@ -211,8 +209,6 @@ def _fetch(url: str, token: str, ctx: dict, source: str, deadline: float):
             status, answer = exc.code, exc.read(4096)
         finally:
             exc.close()
-        if status == 404:
-            return None, None, OLD_SERVER, None, False
         try:
             code = json.loads(answer.decode("utf-8")).get("code")
         except (ValueError, AttributeError):
@@ -307,9 +303,6 @@ def prepare(args, session_id: str, tool_call_id: str):
         # 쓰기가 실패해도 이미 쓴 사본을 남기지 않는다. 막는 글은 부르는 쪽이 만든다.
         _remove(written)
         raise
-    if problems is OLD_SERVER:
-        _remove(written)
-        return message([OLD_SERVER])
     if problems:
         _remove(written)
         return message(problems)
@@ -323,7 +316,7 @@ def prepare(args, session_id: str, tool_call_id: str):
 
 
 def _fetch_all(url, token, ctx, sources, folder, deadline, copies, written, links, found):
-    """가리킴을 차례로 받아 사본을 쓴다. 문제 목록을 돌려주고, 옛 Control Plane 이면 `OLD_SERVER` 를 돌려준다.
+    """가리킴을 차례로 받아 사본을 쓴다. 문제 목록을 돌려준다.
 
     링크 가리킴의 받은 주소는 `links` 에 쓴 순서대로 더하고, 그 가운데 찾은 주소는 `found` 에도 더한다.
     """
@@ -333,8 +326,6 @@ def _fetch_all(url, token, ctx, sources, folder, deadline, copies, written, link
         if key in copies:
             continue
         raw, content_type, problem, link, is_found = _fetch(url, token, ctx, key, deadline)
-        if problem == OLD_SERVER:
-            return OLD_SERVER
         if problem:
             problems.append(key + ": " + (with_next_scene(problem) if key.startswith(LINK_PREFIX) else problem))
             copies[key] = None

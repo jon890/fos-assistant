@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -247,7 +248,7 @@ class McpReportToolTest {
 
         assertThat(refused.path("code").asString()).isEqualTo("INVALID_REPORT");
         assertThat(refused.path("message").asString()).contains("applied, waiting, not_yet");
-        assertThat(json.readTree(unknown.body()).path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(json.readTree(unknown.body()))).isTrue();
         assertThat(subtasks.findById(line.id()).orElseThrow().reportText()).isNull();
     }
 

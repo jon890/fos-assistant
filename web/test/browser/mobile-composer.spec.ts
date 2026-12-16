@@ -21,11 +21,11 @@ function countSends(page: Page) {
 test.describe("터치 기기", () => {
   test.use({ hasTouch: true });
 
-  test("Enter 는 줄을 바꾸고 보내기 단추로만 보낸다", async ({
+  test("Enter 는 줄을 바꾸고 보내기 단추로만 보낸다 @both", async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "휴대폰 폭에서만 본다");
-    await page.goto("/new");
+    await page.goto("/");
     expect(
       await page.evaluate(() => matchMedia("(pointer: coarse)").matches),
     ).toBe(true);
@@ -44,10 +44,10 @@ test.describe("터치 기기", () => {
   });
 });
 
-test("마우스로 쓰는 화면에서는 Enter 가 보내고 Shift+Enter 가 줄을 바꾼다", async ({
+test("마우스로 쓰는 화면에서는 Enter 가 보내고 Shift+Enter 가 줄을 바꾼다 @both", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   expect(
     await page.evaluate(() => matchMedia("(pointer: coarse)").matches),
   ).toBe(false);
@@ -64,10 +64,10 @@ test("마우스로 쓰는 화면에서는 Enter 가 보내고 Shift+Enter 가 �
   await expect.poll(() => sent.count).toBe(1);
 });
 
-test("화면을 기기 끝까지 쓰고, 안전 영역이 없는 화면에서는 body 여백이 없다", async ({
+test("화면을 기기 끝까지 쓰고, 안전 영역이 없는 화면에서는 body 여백이 없다 @both", async ({
   page,
 }) => {
-  await page.goto("/new");
+  await page.goto("/");
   await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
     "content",
     /viewport-fit=cover/,

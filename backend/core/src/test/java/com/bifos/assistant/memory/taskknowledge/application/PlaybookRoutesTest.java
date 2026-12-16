@@ -68,6 +68,26 @@ class PlaybookRoutesTest {
     }
 
 
+    @Test
+    @DisplayName("연결 화면용 summary 절은 브라우저 요령이 있든 없든 비서가 읽는 절 목록에서 빠지고 나머지 절은 그대로 남는다")
+    void dropsSummaryFromAssistantReads() {
+        var files = Map.of("main", new PlaybookFile(1L, "main", "본문", 1, null));
+        var plain = new PlaybookSite(new Playbook("store", "판매처", List.of(), null, List.of(
+            new Playbook.Section("summary", "할 수 있는 일", "main", "상품을 찾아요"),
+            new Playbook.Section("old", "기존", "main", "기존"),
+            new Playbook.Section("terms", "약관", "main", "안내"))), files);
+        var browser = new PlaybookSite(new Playbook("store", "판매처", List.of(), null, List.of(
+            new Playbook.Section("summary", "할 수 있는 일", "main", "상품을 찾아요"),
+            new Playbook.Section("browser-find", "검색", "main", "검색"),
+            new Playbook.Section("terms", "약관", "main", "안내"))), files);
+
+        assertThat(PlaybookRoutes.ordinary(plain).playbook().sections()).extracting(Playbook.Section::key).containsExactly("old", "terms");
+        assertThat(PlaybookRoutes.select(plain, false).playbook().sections()).extracting(Playbook.Section::key).containsExactly("old", "terms");
+        assertThat(PlaybookRoutes.ordinary(browser).playbook().sections()).extracting(Playbook.Section::key).containsExactly("browser-find", "terms");
+        assertThat(PlaybookRoutes.select(browser, true).playbook().sections()).extracting(Playbook.Section::key).containsExactly("browser-find");
+    }
+
+
     private static PlaybookSite book(String body, int revision) {
         return new PlaybookSite(new Playbook("store", "판매처", List.of(), null, List.of(
             new Playbook.Section("old", "기존", "other", "기존"),

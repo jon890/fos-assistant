@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -139,7 +140,8 @@ class McpMemorySearchToolTest {
             .filteredOn(item -> item.ref().equals("memory:" + memory.id()))
             .extracting(item -> item.bodyMode())
             .containsExactly(ContextBodyMode.OMITTED);
-        assertThat(assembled.instructions()).isNull();
+        // 받는 기억 영역 목록만 남고 빠진 항목의 제목은 없다
+        assertThat(assembled.instructions()).startsWith("# 받는 기억 영역").doesNotContain(TITLE);
         sourceWriter.write(
             run.id(),
             assembled.bundle().items().stream()
@@ -277,8 +279,7 @@ class McpMemorySearchToolTest {
             arguments().put("query", QUERY).put("profile", PROFILE),
             arguments().put("query", QUERY).put("collection", "career"));
         for (ObjectNode value : invalid) {
-            assertThat(call("memory_search", value).path("error").path("code").asInt())
-                .isEqualTo(-32602);
+            assertThat(McpInvalidParams.is(call("memory_search", value))).isTrue();
         }
         Memory first = memories.create(user, MemoryScope.USER, TITLE, BODY, false);
         Memory second = memories.create(user, MemoryScope.USER, TITLE + " 둘", BODY, false);

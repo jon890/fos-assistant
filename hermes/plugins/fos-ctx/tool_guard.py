@@ -137,12 +137,6 @@ def tool_guard(tool_name: str, args, session_id: str, tool_call_id: str, remote_
     else:
         body["sig"] = sign_tool_guard(signing_key(token), tool_name, root, session_id, tool_call_id)
     status, answer = _post_json(url, body, token, POLICY_TIMEOUT)
-    if status == 404:
-        # 이 경로가 없는 옛 Control Plane 이다. 옛 Control Plane 은 사건 실행을 읽기 경계의 toolset 으로만 열어
-        # 판정 전과 같게 통과시킨다(rule-66). 다음 배포에서 이 예외를 뺀다. 옛 Control Plane 은 하루 정리를 열지 않는다.
-        if outward:
-            _remember_outward(session_id)
-        return None
     if status != 200 or not isinstance(answer, dict):
         logger.warning("fos-ctx: 도구 판정 질의가 쓸 수 있는 답을 주지 않았다: HTTP %d", status)
         return _block(GUARD_BLOCK_MESSAGE)

@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application.dto;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginSafety;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,6 +25,7 @@ public record SavedLoginList(boolean available, List<Item> items, List<Deleted> 
      * @param username 아이디. 풀지 못했거나 방식만 있는 줄, 간편인증 줄이면 빈 글이다
      * @param method 기록한 로그인 방식. 없으면 null 이다. 스위치가 꺼진 줄의 방식은 쓰지 않지만 보인다
      * @param identity 간편인증 줄에 보일 본인 정보. 로그인 줄이거나 풀지 못했으면 null 이다
+     * @param guide 펼쳤을 때 보일 설명. 목록을 다 합친 뒤 붙이므로 그 전에는 null 이다
      */
     public record Item(
         String site,
@@ -36,13 +38,55 @@ public record SavedLoginList(boolean available, List<Item> items, List<Deleted> 
         boolean enabled,
         List<History> history,
         LoginMethod method,
-        Identity identity) {
+        Identity identity,
+        Guide guide) {
 
-        /** 로그인 줄이다. */
+        /** 설명을 붙이기 전의 줄이다. */
+        public Item(String site, String siteName, SavedLoginKind kind, String username, Instant savedAt, Instant lastUsedAt, SavedLoginStatus status,
+            boolean enabled, List<History> history, LoginMethod method, Identity identity) {
+            this(site, siteName, kind, username, savedAt, lastUsedAt, status, enabled, history, method, identity, null);
+        }
+
+
+        /** 설명을 붙이기 전의 로그인 줄이다. */
         public Item(String site, String siteName, String username, Instant savedAt, Instant lastUsedAt, SavedLoginStatus status, boolean enabled,
             List<History> history, LoginMethod method) {
             this(site, siteName, SavedLoginKind.LOGIN, username, savedAt, lastUsedAt, status, enabled, history, method, null);
         }
+
+
+        public Item withGuide(Guide value) {
+            return new Item(site, siteName, kind, username, savedAt, lastUsedAt, status, enabled, history, method, identity, value);
+        }
+    }
+
+    /**
+     * 저장한 로그인 줄을 펼쳤을 때 보일 설명이다(docs/features/connectors/connection-guide/design.md 의 「계약」).
+     *
+     * @param abilities 할 수 있는 일. 비지 않는다
+     * @param notices 작업 지식 {@code terms} 절의 첫 줄. 없으면 빈 목록이다
+     * @param safety 안전하게 지키는 방법. 화면에 보일 차례다
+     */
+    public record Guide(List<Ability> abilities, List<String> notices, List<SafetyLine> safety) {
+
+        public Guide {
+            abilities = List.copyOf(abilities);
+            notices = List.copyOf(notices);
+            safety = List.copyOf(safety);
+        }
+    }
+
+    /**
+     * 할 수 있는 일 한 덩어리다.
+     *
+     * @param name 작업 지식 제목. 서버의 공통 글이면 null 이다
+     * @param text {@code name} 이 있으면 관리자가 쓴 Markdown, 없으면 서버의 공통 글이다
+     */
+    public record Ability(String name, String text) {
+    }
+
+    /** 안전 줄 하나다. 화면은 {@code text} 만 그리고 {@code id} 는 테스트와 순서 유지에 쓴다. */
+    public record SafetyLine(SavedLoginSafety id, String text) {
     }
 
     /**

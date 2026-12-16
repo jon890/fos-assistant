@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.simpleauth.application.SavedIdentities;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginList;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
+import com.bifos.assistant.browser.loginguide.application.SavedLoginGuides;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -31,10 +32,14 @@ public class SavedLoginController {
 
     private final SavedLogins savedLogins;
     private final SavedIdentities identities;
+    private final SavedLoginGuides guides;
     private final CurrentUserProvider currentUser;
 
 
-    /** 저장한 로그인 줄에 간편인증 줄({@code kind: SIMPLE_AUTH})을 더한 목록이다(chat-service-connection 설계 「PR8 본인 정보 저장」). */
+    /**
+     * 저장한 로그인 줄에 간편인증 줄({@code kind: SIMPLE_AUTH})을 더한 목록이다(chat-service-connection 설계 「PR8 본인 정보 저장」). 줄마다 펼쳤을 때 보일
+     * 설명({@code guide})이 있다(connection-guide 설계).
+     */
     @GetMapping
     public SavedLoginList list() {
         return listOf(currentUser.require().id());
@@ -42,7 +47,7 @@ public class SavedLoginController {
 
 
     private SavedLoginList listOf(Long userId) {
-        return identities.listed(userId, savedLogins.list(userId));
+        return guides.attach(userId, identities.listed(userId, savedLogins.list(userId)));
     }
 
 

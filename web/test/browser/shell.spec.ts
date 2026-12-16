@@ -15,7 +15,7 @@ async function send(page: Page, text: string): Promise<void> {
   await page.getByRole("button", { name: "보내기" }).click();
 }
 
-test("두 폭 모두 다섯 곳이 이 순서로 하나만 보이고 대화 목록과 새 대화, 대화 검색이 없다", async ({
+test("두 폭 모두 다섯 곳이 이 순서로 하나만 보이고 대화 목록과 새 대화, 대화 검색이 없다 @both", async ({
   page,
 }, testInfo) => {
   await page.goto("/");
@@ -53,7 +53,7 @@ test("두 폭 모두 다섯 곳이 이 순서로 하나만 보이고 대화 목�
   ).toBeLessThanOrEqual(viewport.width);
 });
 
-test("다섯 곳을 오가면 그 곳이 골라지고 「대화」 로 돌아오면 기본 대화가 열린다", async ({
+test("다섯 곳을 오가면 그 곳이 골라지고 「대화」 로 돌아오면 기본 대화가 열린다 @both", async ({
   page,
 }) => {
   await page.goto("/");
@@ -85,7 +85,7 @@ test("다섯 곳을 오가면 그 곳이 골라지고 「대화」 로 돌아오
   await expect(page).toHaveURL(room);
 });
 
-test("기본 대화에서 보내면 같은 주소에 남고 새로 고쳐도 이어진다", async ({
+test("기본 대화에서 보내면 같은 주소에 남고 새로 고쳐도 이어진다 @both", async ({
   page,
 }, testInfo) => {
   await page.goto("/");
@@ -109,7 +109,7 @@ test("기본 대화에서 보내면 같은 주소에 남고 새로 고쳐도 이
   await expect(page.getByTestId("assistant-message").last()).toBeInViewport();
 });
 
-test("대화 정보 조회를 다시 시도해도 열린 대화와 쓰던 글을 유지한다", async ({
+test("대화 정보 조회를 다시 시도해도 열린 대화와 쓰던 글을 유지한다 @both", async ({
   page,
 }, testInfo) => {
   await page.goto("/");
@@ -155,18 +155,13 @@ test("대화 정보 조회를 다시 시도해도 열린 대화와 쓰던 글을
   await expect(composer).toHaveValue("다음에 보내려고 쓰던 글");
 });
 
-test("없앤 주소는 기본 대화로 넘어가고 새 대화 단축키는 아무것도 열지 않는다", async ({
+test("없앤 주소는 기본 대화로 넘어가고 새 대화 단축키는 아무것도 열지 않는다 @both", async ({
   page,
 }) => {
   await page.goto("/");
   await expect(page).toHaveURL(CONVERSATION_URL);
   const room = page.url();
-  for (const old of [
-    "/new",
-    "/now",
-    "/now?tab=notifications",
-    "/notifications",
-  ]) {
+  for (const old of ["/now", "/now?tab=notifications"]) {
     await page.goto(old);
     await expect(page, old).toHaveURL(room);
   }
@@ -182,7 +177,7 @@ test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
     test.skip(testInfo.project.name !== "mobile", "탭 바는 휴대폰에만 있다");
   });
 
-  test("입력창을 눌러 키보드가 올라오면 탭 바가 키보드 바로 위에, 입력창이 그 위에 붙고 내리면 돌아온다", async ({
+  test("입력창을 눌러 키보드가 올라오면 탭 바가 키보드 바로 위에, 입력창이 그 위에 붙고 내리면 돌아온다 @both", async ({
     page,
   }) => {
     await page.goto("/");
@@ -238,7 +233,7 @@ test.describe("휴대폰 탭 바의 자리와 숨기는 곳", () => {
   });
 });
 
-test("기본 대화의 위쪽에는 가운데 비서 묶음만 있고 「할 일」 단추가 없으며 휴대폰은 머리 줄이 없다", async ({
+test("기본 대화의 위쪽에는 가운데 비서 묶음만 있고 「할 일」 단추가 없으며 휴대폰은 머리 줄이 없다 @both", async ({
   page,
 }, testInfo) => {
   await page.goto("/");

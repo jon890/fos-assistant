@@ -72,6 +72,8 @@ function main() {
       ...process.argv.slice(2),
       "--repeat-each=3",
       "--retries=0",
+      // 휴대폰 폭은 `@both` 를 단 테스트만 돈다. 바꾼 spec 에 그런 테스트가 없으면 이 폭에서 돌 것이 없다.
+      "--pass-with-no-tests",
       "--reporter=list,json",
     ],
     { stdio: "inherit" },

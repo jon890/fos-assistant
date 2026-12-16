@@ -195,7 +195,7 @@ test("대화를 연 채로 자동 turn 이 오면 알림 줄과 답이 보인다
   ).toHaveCount(0);
 });
 
-test("저장된 알림 줄은 버튼 없는 한 줄로 보이고 그 뒤 답은 다시 만들 수 없으며 가로로 넘치지 않는다", async ({
+test("저장된 알림 줄은 버튼 없는 한 줄로 보이고 그 뒤 답은 다시 만들 수 없으며 가로로 넘치지 않는다 @both", async ({
   page,
 }) => {
   const conversationId = await createConversation(page, "알림 줄 표시 검사");

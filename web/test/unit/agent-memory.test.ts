@@ -21,6 +21,7 @@ function collection(
     displayName: key,
     listed: true,
     granted: false,
+    fixed: false,
     entryCount: 0,
     ...overrides,
   };
@@ -56,14 +57,25 @@ test("고른 값이 아니라 초안으로 안내가 바뀐다", () => {
 
 test("받는 영역만 key 순서로 낸다", () => {
   assert.deepEqual(
-    grantsOf({
+    grantsOf(setting([]), {
       identity: { granted: true },
       career: { granted: true },
       core: { granted: false },
     }),
     [{ collection: "career" }, { collection: "identity" }],
   );
-  assert.deepEqual(grantsOf({}), []);
+  assert.deepEqual(grantsOf(setting([]), {}), []);
+});
+
+test("기본 비서의 자동 영역처럼 떼지 못하는 영역은 받아도 저장 요청에 넣지 않는다", () => {
+  const current = setting([
+    collection("knowledge", { granted: true, fixed: true }),
+    collection("health", { granted: true, fixed: true }),
+    collection("identity", { granted: true }),
+  ]);
+  assert.deepEqual(grantsOf(current, draftOf(current)), [
+    { collection: "identity" },
+  ]);
 });
 
 test("초안이 저장된 값과 같으면 바뀌지 않았다고 본다", () => {

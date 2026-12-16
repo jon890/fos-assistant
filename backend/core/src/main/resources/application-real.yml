@@ -28,6 +28,9 @@ assistant:
   quality:
     # 운영 묶음에 로컬 시나리오 묶음을 더한 자리다. local-stack.ts 가 기동 전에 채운다
     bundle-location: file:/data/quality-bundles/
+    self-judge:
+      # 사람 계정으로 돈 대화를 판정하는 본인 대화 판정 경로를 연다. 운영 기본값은 꺼짐이다
+      enabled: true
   browser:
     enabled: true
     proxy-url: http://fos-local-docker-proxy:2375

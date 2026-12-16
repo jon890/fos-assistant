@@ -111,11 +111,7 @@ public final class MemoryQueries {
             builder.isNull(root.get("supersededByMemoryId")),
             builder.notEqual(root.get("retrieval"), MemoryRetrieval.ARCHIVE),
             notTaskKnowledge(root, builder),
-            builder.or(
-                builder.equal(root.get("entryType"), MemoryEntryType.MEMORY),
-                builder.and(
-                    builder.equal(root.get("entryType"), MemoryEntryType.DOCUMENT),
-                    builder.equal(root.get("collection"), MemoryCollection.KNOWLEDGE.key()))));
+            root.get("entryType").in(MemoryEntryType.MEMORY, MemoryEntryType.DOCUMENT));
     }
 
 

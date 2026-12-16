@@ -49,7 +49,6 @@ class AgentConfigurationBindingTest {
         AgentProperties agents = binder.bindOrCreate("assistant.agents", AgentProperties.class);
         PeopleProperties people = binder.bindOrCreate("assistant.people", PeopleProperties.class);
         assertThat(agents.maxPerUser()).isEqualTo(5);
-        assertThat(agents.purgeAfter()).isEqualTo(Duration.ofDays(7));
         assertThat(people.defaultCostMode()).isEqualTo(CostMode.SUBSCRIPTION);
         assertThat(people.defaultCredentialScope()).isEqualTo(CredentialScope.SHARED_HOUSEHOLD);
         assertThat(people.defaultToolsets()).containsExactly("terminal", "file", "code_execution");

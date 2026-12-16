@@ -2,6 +2,7 @@
 
 - **status**: `accepted`
 - Date: 2026-12-03
+- **개정(2026-12-14, 사용자 결정)**: 모델 쓰기 도구는 `collection` 을 받아 그 실행이 받는 영역에 문서를 쓴다. `knowledge` 밖의 개인 문서도 고치고 합친다. 그룹 문서는 그대로 쓰지 못한다. 결정은 [영역 아래 이슈 문서 스펙](../features/memory/memory-topic-thread/spec.md) 의 DECISION3, DECISION12 가 갖는다. 영역을 고르는 쓰기와 `knowledge` 밖 개인 문서의 고치기는 그 기능의 PR1 이 구현했고, 영역을 넘는 합치기는 아직 구현하지 않았다
 - **decision-type**: `domain-policy`
 - **areas**: `memory`, `security`
 - **개정(2026-12-04, 사용자 결정)**: 짐작한 지식도 제안 없이 바로 쓰고, 고치기는 새 문서의 대체가 아니라 같은 문서를 고쳐 쓰며 옛 값은 이력으로 내려간다([ADR-20261204 / memory-auto-save](ADR-20261204-memory-auto-save.md)). 처음 채우기는 멈추고 하루 기억 정리가 대신한다([ADR-20261204 / memory-job-runs](ADR-20261204-memory-job-runs.md)). 작업 사실은 작업 지식으로 옮겨 남긴다(그 기능의 개인 자리가 배포된 뒤). 지식 문서는 제목만 넣지 않고 요약 한 줄(없으면 제목)로 요약 구역에 들고, 합친 옛 문서는 대체로 남기지 않고 지운다([ADR-20261204 / memory-topic-document](ADR-20261204-memory-topic-document.md)). 짐작한 지식의 바로 쓰기와 처음 채우기 멈춤은 기억 저장 기준 PR1a 가 구현했고, 나머지는 아직 구현하지 않았다

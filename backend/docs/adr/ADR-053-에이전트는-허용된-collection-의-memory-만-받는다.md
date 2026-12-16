@@ -4,6 +4,7 @@
 - **개정(2026-12-04)**: `task-knowledge` collection(작업 지식)은 어느 에이전트의 조립에도 들지 않고 Control Plane 의 작업 지식 도구로만 읽힌다. 결정은 [ADR-20261204 / task-knowledge](../../../docs/adr/ADR-20261204-task-knowledge.md) 가 갖는다. 아직 구현하지 않았다.
 - **개정(2026-12-03, 사용자 결정)**: `knowledge` collection 은 `agent_memory_collection` 의 줄과 상관없이 찾은 모든 에이전트가 받는다. 다른 collection 의 조건은 그대로다. 결정은 [ADR-20261203 / personal-knowledge](../../../docs/adr/ADR-20261203-personal-knowledge.md) 가 갖는다(아직 구현하지 않았다)
 - **개정(2026-12-04, 사용자 결정)**: Control Plane 이 하루 한 번 여는 기억 정리 실행은 그 에이전트가 받는 collection 대신 주인의 개인 기억 collection 을 하나씩 본다(collection 마다 따로 연다). 실행마다 새 Hermes session 을 쓰고 끝나면 지워 다른 에이전트 전용 기억이 그 에이전트의 다음 실행에 남지 않게 한다. 결정은 [ADR-20261204 / memory-job-runs](../../../docs/adr/ADR-20261204-memory-job-runs.md) 가 갖는다(아직 구현하지 않았다)
+- **개정(2026-12-14, 사용자 결정)**: 기본 비서는 `agent_memory_collection` 의 줄과 상관없이 그룹 영역 목록에서 신원을 뺀 영역을 늘 받고 관리자가 떼지 못한다. 신원과 다른 에이전트는 이 결정 그대로다. 결정은 [영역 아래 이슈 문서 스펙](../../../docs/features/memory/memory-topic-thread/spec.md) 의 DECISION2, DECISION16 이 갖는다(그 기능의 PR1 이 구현했다). 하루 기억 정리는 collection 마다가 아니라 사용자마다 한 실행이 기본 비서가 받는 영역 전부를 본다. 결정은 [ADR-20261214 / memory-organize-all-areas](../../../docs/adr/ADR-20261214-memory-organize-all-areas.md) 가 갖는다(아직 구현하지 않았다)
 - **결정**: 에이전트의 실행이 받는 Memory 는 세 조건을 모두 지난 항목이다.
   1. 범위. `USER` 는 주인, `GROUP` 은 같은 그룹
   2. 그 에이전트가 받는 collection. `agent_memory_collection` 에 줄이 있는 collection 만이다

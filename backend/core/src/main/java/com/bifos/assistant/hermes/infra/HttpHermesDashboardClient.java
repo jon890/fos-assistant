@@ -44,7 +44,7 @@ public class HttpHermesDashboardClient implements HermesDashboardClient {
 
 
     @Override
-    public void createProfile(String name) {
+    public void createProfile(String name, String mcpToken) {
         try {
             restClient
                 .post()
@@ -52,7 +52,7 @@ public class HttpHermesDashboardClient implements HermesDashboardClient {
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 // 번들 스킬을 심지 않는다. 스킬 설명은 매 대화의 입력에 실리므로 쓰는 스킬만 따로 붙인다.
-                .body(Map.of("name", name, "no_skills", true))
+                .body(Map.of("name", name, "no_skills", true, "mcp_token", mcpToken))
                 .retrieve()
                 .toBodilessEntity();
         } catch (RestClientException ex) {

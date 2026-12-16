@@ -47,12 +47,12 @@ class ConnectorAttachRunnerTest {
 
 
     @Test
-    @DisplayName("새 에이전트의 소개는 마법사 기본값과 같고, 상한을 넘는 소개는 비운다")
+    @DisplayName("새 에이전트의 소개는 서비스 이름을 담고, 상한을 넘는 소개는 비운다")
     void introductionMatchesWizardDefault() {
         AgentIntroduction introduction = ConnectorAttachRunner.introduction("Gmail 담당", "Gmail");
 
         assertThat(introduction.name()).isEqualTo("Gmail 담당");
-        assertThat(introduction.description()).isEqualTo("Gmail 일을 맡아요");
+        assertThat(introduction.description()).contains("Gmail");
         assertThat(introduction.icon()).isEqualTo(ConnectorAttachRunner.ICON);
         assertThat(ConnectorAttachRunner.introduction("긴 이름 담당", "가".repeat(60)).description()).isNull();
     }

@@ -148,17 +148,10 @@ public class AgentDefaultToolsets {
             return PendingToolsetOutcome.SKILL_REQUESTS_SECRETS;
         }
         List<String> enabled = toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile());
-        LinkedHashSet<String> desired = new LinkedHashSet<>(
-            desired(
-                enabled.stream().filter(AgentToolPolicy::isKnown).toList(),
-                names,
-                connectorBindings.connectorServers(agent.id())));
-        if (enabled.contains(AgentToolPolicy.ATTACHMENT_INSPECTION)) {
-            desired.add(AgentToolPolicy.ATTACHMENT_INSPECTION);
-        }
+        List<String> desired = desired(enabled, names, connectorBindings.connectorServers(agent.id()));
         try {
             // 이미 켜져 있어도 한 번은 다시 쓴다. 도구만 켜져 있고 이미지 서비스 설정이 없는 profile 에 설정을 넣으려는 것이다.
-            toolsets.writeApiServerInSandbox(agent.hermesProfile(), List.copyOf(desired), agent.sandboxOwner());
+            toolsets.writeApiServerInSandbox(agent.hermesProfile(), desired, agent.sandboxOwner());
         } catch (ApiException rejected) {
             if (rejected instanceof HermesRequestRejected conflict && conflict.profileConfigConflict()) {
                 return PendingToolsetOutcome.PROFILE_CONFLICT;
@@ -215,15 +208,7 @@ public class AgentDefaultToolsets {
         if (!AgentToolPolicy.hasSandboxToolset(enabled)) {
             return List.of();
         }
-        LinkedHashSet<String> desired = new LinkedHashSet<>(
-            desired(
-                enabled.stream().filter(AgentToolPolicy::isKnown).toList(),
-                List.of(),
-                connectorBindings.connectorServers(agent.id())));
-        if (enabled.contains(AgentToolPolicy.ATTACHMENT_INSPECTION)) {
-            desired.add(AgentToolPolicy.ATTACHMENT_INSPECTION);
-        }
-        return List.copyOf(desired);
+        return desired(enabled, List.of(), connectorBindings.connectorServers(agent.id()));
     }
 
 
@@ -255,15 +240,14 @@ public class AgentDefaultToolsets {
 
 
     private List<String> write(Agent agent, List<String> defaults) {
-        List<String> current = toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()).stream()
-            .filter(AgentToolPolicy::isKnown)
-            .toList();
+        List<String> enabled = toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile());
+        List<String> current = enabled.stream().filter(AgentToolPolicy::isKnown).toList();
         List<String> wanted = allowedFor(agent, defaults);
         if (current.containsAll(wanted)) {
             return List.of();
         }
         Set<String> connectorServers = connectorBindings.connectorServers(agent.id());
-        List<String> desired = desired(current, wanted, connectorServers);
+        List<String> desired = desired(enabled, wanted, connectorServers);
         if (!AgentToolPolicy.hasSandboxToolset(desired)) {
             toolsets.writeApiServer(agent.hermesProfile(), desired, agent.sandboxOwner());
             return desired;
@@ -285,7 +269,7 @@ public class AgentDefaultToolsets {
             return List.of();
         }
         // 지금 켜진 것은 그대로 둔다. 그 안에 셸 계열이 있으면 plugin 이 정책 밖 저장을 거절하므로 쓰지 않는다(ADR-20261120 / no-local-shell).
-        List<String> fallback = desired(current, fallbackWanted, connectorServers);
+        List<String> fallback = desired(enabled, fallbackWanted, connectorServers);
         if (AgentToolPolicy.hasSandboxToolset(fallback)) {
             log.warn(
                 "셸 계열이 이미 켜진 profile 이라 실행 공간 없이 기본 도구를 쓰지 않았다 agent={} profile={}",
@@ -337,12 +321,22 @@ public class AgentDefaultToolsets {
     }
 
 
-    /** 대시보드는 목록을 통째로 바꾸므로 지금 켜진 것과 Control Plane MCP, 붙은 커넥터 서버를 함께 보낸다(ADR-20261204 / connector-binding). */
-    private static List<String> desired(List<String> current, List<String> wanted, Set<String> connectorServers) {
-        LinkedHashSet<String> result = new LinkedHashSet<>(current);
+    /**
+     * 대시보드는 목록을 통째로 바꾸므로 지금 켜진 것과 Control Plane MCP, 붙은 커넥터 서버를 함께 보낸다(ADR-20261204 / connector-binding).
+     *
+     * <p>지금 켜진 원본 조회 도구도 남긴다. 그 toolset 은 profile plugin 이 등록해 목록에서 빠져도 Hermes 가 켜므로, 빼고 보내면 대시보드
+     * plugin 이 「요청 목록에 없는 도구가 열린다」 로 거절한다. 첫 로그인의 기본 도구 저장이 이것을 빠뜨려 새 profile 마다 한 번 거절됐다.
+     *
+     * @param enabled Hermes 가 지금 켰다고 답한 이름. 설정 항목이 아닌 이름은 원본 조회 도구만 남긴다
+     */
+    private static List<String> desired(List<String> enabled, List<String> wanted, Set<String> connectorServers) {
+        LinkedHashSet<String> result = new LinkedHashSet<>(enabled.stream().filter(AgentToolPolicy::isKnown).toList());
         result.addAll(wanted);
         result.add(AgentToolPolicy.CONTROL_PLANE_MCP);
         result.addAll(connectorServers);
+        if (enabled.contains(AgentToolPolicy.ATTACHMENT_INSPECTION)) {
+            result.add(AgentToolPolicy.ATTACHMENT_INSPECTION);
+        }
         return List.copyOf(result);
     }
 }

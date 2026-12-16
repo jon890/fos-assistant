@@ -4,7 +4,6 @@ import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.MemoryForgetOutcome;
 import com.bifos.assistant.memory.application.dto.MemoryRemainder;
 import com.bifos.assistant.memory.application.port.LaterUserMessages;
-import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -419,10 +418,9 @@ public class MemoryForgetting {
     }
 
 
-    /** 출처별 지우기의 대상이다. 쓰는 중이거나 보관한 요청자의 주제 문서(기억, 개인 지식 문서, 개인 작업 지식)이고 그 표시가 있다. */
+    /** 출처별 지우기의 대상이다. 쓰는 중이거나 보관한 요청자의 주제 문서(기억, 개인 문서, 개인 작업 지식)이고 그 표시가 있다. */
     private static boolean provenanceTopic(Memory memory, MemoryProvenance.Kind kind) {
-        boolean document = memory.entryType() == MemoryEntryType.DOCUMENT
-            && (MemoryCollection.KNOWLEDGE.key().equals(memory.collection()) || MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection()));
+        boolean document = memory.entryType() == MemoryEntryType.DOCUMENT;
         return memory.scope() == MemoryScope.USER
             && memory.status() == MemoryStatus.ACCEPTED
             && memory.supersededByMemoryId() == null
