@@ -38,7 +38,9 @@ public class ToolsetVisibilityService {
     @Transactional(readOnly = true)
     public Set<String> hiddenFor(Long groupId) {
         return settings.read(groupId, GroupSetting.TOOLSET)
-            .<Set<String>>map(value -> Set.copyOf(decode(value)))
+            .map(value -> Set.copyOf(decode(value).stream()
+                .filter(name -> !AgentToolPolicy.DELEGATION.equals(name))
+                .toList()))
             .orElseGet(Set::of);
     }
 
@@ -49,11 +51,14 @@ public class ToolsetVisibilityService {
         if (!user.isAdmin()) {
             throw new ApiException(ErrorCode.FORBIDDEN, "only admins can hide toolsets");
         }
-        if (names == null || names.stream().anyMatch(name -> name == null || !AgentToolPolicy.isKnown(name))) {
+        if (names == null || names.stream().anyMatch(
+            name -> name == null || (!AgentToolPolicy.isKnown(name) && !AgentToolPolicy.DELEGATION.equals(name)))) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "unknown hidden toolset");
         }
+        TreeSet<String> hidden = new TreeSet<>(names);
+        hidden.remove(AgentToolPolicy.DELEGATION);
         settings.readForUpdate(user.groupId(), GroupSetting.TOOLSET);
-        settings.write(user.groupId(), GroupSetting.TOOLSET, encode(new TreeSet<>(names)));
+        settings.write(user.groupId(), GroupSetting.TOOLSET, encode(hidden));
     }
 
 
