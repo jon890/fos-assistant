@@ -771,7 +771,5 @@ components:
       $ref: './browser.yaml#/components/schemas/BrowserScreenView'
     BrowserScreenDialog:
       $ref: './browser.yaml#/components/schemas/BrowserScreenDialog'
-    BrowserScreenHold:
-      $ref: './browser.yaml#/components/schemas/BrowserScreenHold'
     BrowserScreenClosed:
       $ref: './browser.yaml#/components/schemas/BrowserScreenClosed'
