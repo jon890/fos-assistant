@@ -127,7 +127,7 @@ class HandoffReloginsTest {
         assertThat(relogins.run(action, true, Instant.now())).isTrue();
         verify(notices).post(CONVERSATION, "Google 계정으로 네이버에 로그인했어요.");
 
-        Relogin stopped = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.SETTLED, null, null,
+        Relogin stopped = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, null, null,
             List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT), ReloginTry.siteValues(ReloginTry.Result.STOP)));
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(stopped);
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
@@ -168,7 +168,7 @@ class HandoffReloginsTest {
     void settledHandsTabToCard() {
         LoginTab tab = new LoginTab("LOGIN", "nid.naver.com", () -> {
         });
-        Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.SETTLED,
+        Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN,
             new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("password"), false), tab);
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(settled);
 
@@ -288,7 +288,7 @@ class HandoffReloginsTest {
     @Test
     @DisplayName("결과를 처리하다 예외가 나면 카드에 넘기지 못한 로그인 탭을 닫는다")
     void settleFailureDiscardsTab() {
-        Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.SETTLED, null,
+        Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, null,
             new LoginTab("LOGIN", "nid.naver.com", () -> {
             }));
         when(relogin.attempt(OWNER, "TAB1", 11L)).thenReturn(settled);

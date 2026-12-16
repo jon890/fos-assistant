@@ -51,7 +51,7 @@ class LoginJudgingRejectedTest {
         return new LoginJudging(elements, new LoginJudge(run -> {
             inputs.add(run.input());
             return Optional.of(answers[Math.min(at[0]++, answers.length - 1)]);
-        }), cards, JudgeDoubles.NOW, JudgeDoubles.noEndCheck(), JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(NOW, ZoneOffset.UTC));
+        }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
 

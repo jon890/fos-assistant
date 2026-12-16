@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpEvent;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
@@ -78,7 +79,7 @@ final class ProviderWatch implements AutoCloseable {
             frame.set(connection.send("Page.getFrameTree", Map.of()).join().path("frameTree").path("frame").path("id").asString(""));
             connection.send("Network.enable", Map.of()).join();
         } catch (RuntimeException ex) {
-            log.debug("provider login network watch failed kind={}", ex.getClass().getSimpleName());
+            log.debug("provider login network watch failed cause={}", FailureCause.trace(ex));
         }
     }
 

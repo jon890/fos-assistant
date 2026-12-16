@@ -256,6 +256,10 @@ function writeSecretEnvFiles(
     web: {
       ASSISTANT_JWT_SECRET: secrets["jwt-secret"],
       AUTH_SECRET: secrets["auth-secret"],
+      // 쿠키는 포트를 가리지 않아 슬롯끼리 localhost 의 로그인 쿠키를 덮는다. 기본 슬롯이 아닌 슬롯은 쿠키 이름을 슬롯마다 다르게 둔다
+      ...(SLOT.index === 0
+        ? {}
+        : { AUTH_COOKIE_PREFIX: `authjs-${SLOT.name}` }),
       AUTH_GOOGLE_ID: user.get("AUTH_GOOGLE_ID") ?? "",
       AUTH_GOOGLE_SECRET: user.get("AUTH_GOOGLE_SECRET") ?? "",
     },
@@ -676,6 +680,38 @@ function hermesRunning(): boolean {
   return result.status === 0 && result.stdout.trim() === "true";
 }
 
+/** 이 슬롯 Hermes 컨테이너의 상태 검사 결과(healthy, unhealthy, starting)다. 컨테이너가 없거나 검사가 없으면 빈 값이다. */
+function hermesHealth(): string {
+  const result = spawnSync(
+    "docker",
+    [
+      "inspect",
+      "-f",
+      "{{if .State.Health}}{{.State.Health.Status}}{{end}}",
+      `${CONTAINER_PREFIX}hermes`,
+    ],
+    { encoding: "utf-8" },
+  );
+  return result.status === 0 ? result.stdout.trim() : "";
+}
+
+/**
+ * 띄울 서비스에 Hermes 가 들고(서비스를 주지 않으면 모두다) 돌고 있는 Hermes 가 unhealthy 면 참이다. 그때는 먼저 멈춰 남은 gateway.sock 을
+ * 지운 뒤 띄운다. 돌고 있는 컨테이너 안에서 gateway 가 끝나면(메모리 부족에 따른 감시 종료 등) 소켓이 남아 다시 뜬 gateway 가
+ * "gateway session bootstrap control listener unavailable" 로 실패하고, 그 컨테이너를 다시 만들어도 같은 소켓 때문에 실패했다(2026-12-16 실측).
+ */
+export function hermesNeedsFreshStart(
+  running: boolean,
+  health: string,
+  services: string[],
+): boolean {
+  return (
+    running &&
+    health === "unhealthy" &&
+    (services.length === 0 || services.includes("hermes"))
+  );
+}
+
 /** 잠금을 잡은 프로세스가 아직 살아 있으면 참이다. */
 function alive(pid: number): boolean {
   try {
@@ -784,7 +820,14 @@ function prepare(services: string[] = []): Record<string, string> {
   checkout("providers", pins.providerRepo, pins.providerCommit);
   if (langfuseEnabled(PATHS.langfuse)) prepareLangfuse();
   const sourceCommit = sh("git", ["rev-parse", "HEAD"]);
-  const running = hermesRunning();
+  let running = hermesRunning();
+  if (hermesNeedsFreshStart(running, hermesHealth(), services)) {
+    log("Hermes 가 unhealthy 라 남은 gateway.sock 을 지우려고 먼저 멈춘다");
+    spawnSync("docker", ["stop", `${CONTAINER_PREFIX}hermes`], {
+      stdio: "ignore",
+    });
+    running = hermesRunning();
+  }
   if (removeStaleGatewaySocket(PATHS.hermesHome, running))
     log("Hermes 가 돌지 않는데 남아 있던 gateway.sock 을 지웠다");
   if (!running) clearGhostGatewaySocket(PATHS.hermesHome);
@@ -1289,6 +1332,10 @@ async function status(): Promise<number> {
     { signal: AbortSignal.timeout(5_000) },
   ).catch(() => null);
   console.log(`Control Plane: ${response?.ok ? "응답함" : "응답 없음"}`);
+  if (hermesHealth() === "unhealthy")
+    console.log(
+      "Hermes 가 unhealthy 다. 로그에 control listener unavailable 이 있으면 남은 gateway.sock 때문이다. up hermes 가 Hermes 를 멈추고 소켓을 지운 뒤 다시 띄운다",
+    );
   return response?.ok ? 0 : 1;
 }
 

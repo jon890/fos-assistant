@@ -67,9 +67,8 @@ class SavedLoginFillTest {
     private final LoginElements elements = mock(LoginElements.class);
     private final LoginJudging judging = mock(LoginJudging.class);
     private final LoginFill loginFill = mock(LoginFill.class);
-    private final LoginEndCheck endCheck = mock(LoginEndCheck.class);
     private final LoginKeepRecords keepRecords = mock(LoginKeepRecords.class);
-    private final SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, endCheck, keepRecords);
+    private final SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, keepRecords);
     private final LoginTab tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
     });
     private final LoginForm form = new LoginForm(LOGIN, 1, false,
@@ -128,7 +127,7 @@ class SavedLoginFillTest {
 
         Judged last = fill.fillAll(entry, 11L);
 
-        assertThat(last.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(last.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(filled).containsExactly("password=" + SECRET, "username=" + USER, "held=" + USER);
         assertThat(entry.submits).isEqualTo(1);
         assertThat(new String(entry.savedUsername, StandardCharsets.UTF_8)).isEqualTo(USER);
@@ -181,10 +180,10 @@ class SavedLoginFillTest {
     @Test
     @DisplayName("비서의 다시 로그인이 끝났어도 그사이 사람이 가져갔으면 작업 탭을 되돌리지 않는다")
     void takenAfterDoneSkipsResume() {
-        screens(screen(true, JudgeStage.CREDENTIALS, 3, 5));
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 5), screen(true, JudgeStage.DONE, null, null));
         doAnswer(call -> {
             entry.taken = () -> true;
-            return Optional.of(new Judged(LoginStep.DONE, null, SUBMITTED, true));
+            return Optional.of(new Judged(LoginStep.UNKNOWN, null, SUBMITTED, true));
         }).when(loginFill).fill(any(), any());
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
@@ -281,12 +280,11 @@ class SavedLoginFillTest {
 
 
     @Test
-    @DisplayName("제출 뒤 로그인 뒤 유지 질문이 나오면 유지 단추를 누르고 화면이 자리 잡은 뒤 다시 판단해, 끝이면 끝 확인을 거쳐 끝이다")
+    @DisplayName("제출 뒤 로그인 뒤 유지 질문이 나오면 유지 단추를 누르고 화면이 자리 잡은 뒤 다시 판단해, 판단이 끝이면 끝이다")
     void pressesKeepAskAfterSubmit() {
         JudgeSlot.Result ask = screen(true, JudgeStage.KEEP_ASK, null, null);
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), ask, screen(true, JudgeStage.DONE, null, null));
         when(judging.keep(any(), eq("LOGIN1"), eq(ask), eq(true))).thenReturn(KeepPress.PRESSED);
-        when(endCheck.confirm(any(), any())).thenReturn(true);
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
 
@@ -296,11 +294,10 @@ class SavedLoginFillTest {
 
 
     @Test
-    @DisplayName("누르지 못한 유지 질문은 로그인을 마친 화면으로 보고 끝 확인으로 간다")
+    @DisplayName("누르지 못한 유지 질문은 로그인을 마친 화면으로 보고 끝이다")
     void unpressedKeepAskIsEnd() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.KEEP_ASK, null, null));
         when(judging.keep(any(), any(), any(), eq(true))).thenReturn(KeepPress.NONE);
-        when(endCheck.confirm(any(), any())).thenReturn(true);
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
 
@@ -314,7 +311,7 @@ class SavedLoginFillTest {
         JudgeSlot.Result approval = screen(true, JudgeStage.APPROVAL, null, null);
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), approval);
 
-        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.HUMAN);
 
         verify(judging).keep(any(), eq("LOGIN1"), eq(approval), eq(false));
     }
@@ -324,7 +321,6 @@ class SavedLoginFillTest {
     @DisplayName("저장한 로그인을 넣어 끝나면 켠 사이트를 다시 로그인을 부른 실행에 한 번 적고 비우며, 끝나지 않은 로그인은 적지 않는다")
     void reportsKeptOnlyWhenDone() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.DONE, null, null));
-        when(endCheck.confirm(any(), any())).thenReturn(true);
         entry.originExecutionId = 11L;
         entry.keptSites.add("naver.com");
 
@@ -342,7 +338,7 @@ class SavedLoginFillTest {
         entry.originExecutionId = 11L;
         entry.keptSites.add("naver.com");
 
-        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.HUMAN);
 
         verify(keepRecords, never()).kept(anyLong(), any(), any());
         assertThat(entry.keptSites).containsExactly("naver.com");
@@ -350,33 +346,31 @@ class SavedLoginFillTest {
 
 
     @Test
-    @DisplayName("제출 뒤 판단이 끝이라고 보면 끝 확인을 거쳐 끝이면 끝이고, 확인하지 못하면 사람이 마쳤다고 누를 승인 기다림이다")
-    void doneGoesThroughEndCheck() {
+    @DisplayName("제출 뒤 판단이 끝이거나 로그인 화면이 아니라고 보면 끝 확인 없이 끝이고 작업 기록을 끝으로 채운다")
+    void doneIsDecidedByJudgmentOnly() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.DONE, null, null));
-        when(endCheck.confirm(any(), any())).thenReturn(true);
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
         verify(workLogs).finished(1L, WorkLogResult.DONE);
 
         screens.clear();
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(false, null, null, null));
-        when(endCheck.confirm(any(), any())).thenReturn(false);
         LoginEntry again = new LoginEntry(OWNER, Instant.parse("2026-12-06T00:00:00Z"));
         again.tab = tab;
         again.site = "naver.com";
         again.judgeOrigin = 11L;
-        assertThat(fill.fillAll(again, 11L).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(fill.fillAll(again, 11L).step()).isEqualTo(LoginStep.DONE);
     }
 
 
     @Test
-    @DisplayName("판단이 끝을 봐도 작업 탭에 로그인 화면이 남으면 끝이 아니라 승인 기다림이고 같은 로그인 탭을 카드가 이어받는다")
-    void doneWaitsForWorkTab() {
+    @DisplayName("판단이 끝이면 기억한 작업 주소로 돌아가기를 부르고, 돌아가지 못해도 끝을 뒤집지 않는다")
+    void doneReturnsToWorkPageWithoutRecheck() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.DONE, null, null));
-        when(endCheck.confirm(any(), any())).thenReturn(true);
         when(driver.resumeWork(OWNER, tab)).thenReturn(false);
 
-        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.SETTLED);
-        verify(workLogs).finished(1L, WorkLogResult.FAILED);
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+        verify(driver).resumeWork(OWNER, tab);
+        verify(workLogs).finished(1L, WorkLogResult.DONE);
     }
 
 
@@ -389,7 +383,6 @@ class SavedLoginFillTest {
         screens.clear();
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.UNKNOWN);
         verify(saved, never()).open(anyLong(), anyString(), anySet());
-        verify(endCheck, never()).confirm(any(), any());
     }
 
 
@@ -428,7 +421,7 @@ class SavedLoginFillTest {
         screens.clear();
         screens(screen(true, JudgeStage.APPROVAL, null, null));
 
-        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.HUMAN);
         assertThat(filled).containsExactly("password=" + SECRET, "username=" + USER, "held=" + USER);
         verify(judging, times(1)).now(entry, same);
     }
@@ -450,8 +443,7 @@ class SavedLoginFillTest {
     @Test
     @DisplayName("시도 상한에 이른 줄이라도 사람이 다시 요청한 로그인 화면에는 넣고, 상한에 세지 않으며 끝이면 USED 를 기록한다")
     void cardFillDoesNotCountAttempts() {
-        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4));
-        doReturn(Optional.of(new Judged(LoginStep.DONE, null, SUBMITTED, true))).when(loginFill).fill(any(), any());
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.DONE, null, null));
 
         Optional<Judged> result = fill.card(entry, form, LoginStep.CREDENTIALS);
 
@@ -464,11 +456,12 @@ class SavedLoginFillTest {
     @Test
     @DisplayName("카드의 꺼내기는 실행 없는 작업 기록을, 간편 로그인의 계정 로그인은 진행 기록의 실행 작업 기록을 남긴다")
     void workLogContextFollowsCaller() {
-        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4));
-        doReturn(Optional.of(new Judged(LoginStep.DONE, null, SUBMITTED, true))).when(loginFill).fill(any(), any());
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.DONE, null, null));
         entry.originExecutionId = 11L;
 
         fill.card(entry, form, LoginStep.CREDENTIALS);
+        screens.clear();
+        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.DONE, null, null));
         ProviderFill provider = fill.provider(entry, form, LoginStep.CREDENTIALS, false).orElseThrow();
 
         verify(workLogs).opening(OWNER, null, "naver.com");

@@ -204,7 +204,7 @@ class HandoffLoginsTest {
     void reachesApprovals() {
         ConnectorAction action = action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
         when(actions.findByPublicId(HANDOFF)).thenReturn(Optional.of(action));
-        LoginCardState state = new LoginCardState("naver.com", "네이버", LoginStep.SETTLED, List.of(), null, "TAB1");
+        LoginCardState state = new LoginCardState("naver.com", "네이버", LoginStep.HUMAN, List.of(), null, "TAB1");
         when(approvals.action(OWNER.id(), HANDOFF, "TAB1", "0123456789abcdef")).thenReturn(state);
         when(approvals.retry(OWNER.id(), HANDOFF, "TAB1")).thenReturn(state);
 

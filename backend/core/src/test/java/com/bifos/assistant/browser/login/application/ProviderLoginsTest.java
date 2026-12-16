@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -149,7 +150,7 @@ class ProviderLoginsTest {
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         BrowserOwnership humans = mock(BrowserOwnership.class);
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, loginHold, new BrowserUsage(),
-            new BrowserAgentTabs(cdp, Clock.systemUTC()));
+            new BrowserAgentTabs(cdp, Clock.systemUTC()), new BrowserWorkPages());
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(1));
         LoginElements elements = new LoginElements(driver, loginHold);
         SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
@@ -159,9 +160,9 @@ class ProviderLoginsTest {
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             judgeInputs.add(run.input());
             return Optional.ofNullable(judgeAnswer(judged));
-        }), cards, JudgeDoubles.NOW, JudgeDoubles.noEndCheck(), JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), judgeClock);
+        }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), judgeClock);
         LoginFill loginFill = new LoginFill(driver, judging);
-        SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, JudgeDoubles.noEndCheck(), mock(LoginKeepRecords.class));
+        SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, mock(LoginKeepRecords.class));
         steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, elements, fill, JudgeDoubles.accountPicks());
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
         logins = new BrowserLogins(driver, judging, loginFill, watcher, mock(LoginKeepRecords.class), cards, steps, Clock.systemUTC());
@@ -556,7 +557,7 @@ class ProviderLoginsTest {
         LoginCardState state = choose(LABEL);
 
         // 판정 식은 끝을 정하지 않고, 판단은 사이트로 돌아온 화면을 끝으로 본다. 승인 패널 없는 기다림이다
-        assertThat(state.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(state.approval()).isNull();
     }
 
@@ -619,7 +620,7 @@ class ProviderLoginsTest {
         choose(LABEL);
         LoginCardState waiting = card();
 
-        assertThat(waiting.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(waiting.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(judgeInputs).isNotEmpty().noneMatch(input -> input.contains(USER) || input.contains(SECRET));
     }
 
@@ -633,7 +634,7 @@ class ProviderLoginsTest {
         choose(LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
         LoginCardState waiting = CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
-        assertThat(waiting.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(waiting.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(logins.view(OWNER, KEY, "STUCK").approval()).isNotNull();
 
         onProviderPress = () -> openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
@@ -672,7 +673,7 @@ class ProviderLoginsTest {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
-        assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET))).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET))).step()).isEqualTo(LoginStep.HUMAN);
         CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
 
         assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY, null, null))
@@ -811,8 +812,8 @@ class ProviderLoginsTest {
         };
 
         LoginCardState submitted = CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
-        // 넣은 뒤 빈 화면의 판단은 실패라 끝을 확인하지 못한 승인 패널 없는 SETTLED 로 펼친다(설계 「PR11 접힌 줄과 서버 단계」)
-        assertThat(submitted.step()).isEqualTo(LoginStep.SETTLED);
+        // 넣은 뒤 빈 화면의 판단은 실패라 끝인지 모르므로 원격 화면을 권하는 UNKNOWN 으로 펼친다
+        assertThat(submitted.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(submitted.approval()).isNull();
         assertThat(cdp.closed).doesNotContain(POPUP);
 
@@ -822,7 +823,7 @@ class ProviderLoginsTest {
         judgeClock.advance(Duration.ofSeconds(1));
         LoginCardState waiting = logins.view(OWNER, KEY, "STUCK");
 
-        assertThat(waiting.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(waiting.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(waiting.approval()).isNotNull();
     }
 
@@ -1056,7 +1057,7 @@ class ProviderLoginsTest {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
-        assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET))).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET))).step()).isEqualTo(LoginStep.HUMAN);
         assertThat(logins.view(OWNER, KEY, "STUCK").approval()).isNotNull();
         // 다시 연 로그인 화면에는 그 단추가 사라지고 다른 단추만 남는다
         pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of("Continue with Zeta")));
