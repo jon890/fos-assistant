@@ -392,6 +392,8 @@ key 는 그 profile `.env` 의 MCP 토큰에서 나온다. terminal backend 가 
 | 플러그인 도구(이름 대응 파일의 서버가 낸 MCP 도구) | 1.22.0 부터다. 결과의 `error` 글(JSON, `<external-data>` 로 감쌌으면 그 안쪽)의 `code`, 없으면 `error.code`. 이름 대응의 그 서버 항목 `errors` 에 있는 코드일 때만 쓴다. 그 칸이 없는 옛 대응 파일이면 읽지 않는다 |
 | 그 밖의 MCP 도구와 Hermes 연결 도구(`connectors__`) | 읽지 않는다. 외부 서비스의 글이고 오류 종류는 Control Plane 이 가리지 않는다 |
 
+**Hermes 가 만든 정해진 프로토콜 오류 글은 도구와 상관없이 코드로 바꾼다.** 1.33.0 부터다. MCP 서버가 JSON-RPC 오류로 답하면 Hermes 는 결과를 `{"error": "MCP call failed: MCPError: Invalid params"}` 처럼 만든다. 이 글 전체가 정해 둔 모양과 같을 때만 `invalid_params` 로 보낸다. 다른 글이 붙으면 바꾸지 않는다. 옛 Control Plane 의 인자 오류가 이 길로 온다. 새 Control Plane 은 인자 오류를 `code` 가 `invalid_params` 인 `isError` 도구 결과로 주므로 위 표의 Control Plane 줄로 같은 코드가 남는다([MCP 흐름](../../../docs/features/platform/mcp/flow.md#인자-오류)).
+
 Hermes 의 에이전트 루프는 `transform_tool_result` 를 먼저 돌리고 `post_tool_call` 을 부른다. 상품 페이지 읽기의 실패 글은 fos-ctx 가 쓴 글이라 감싸지 않는다. 감싸면 Hermes 가 결과를 JSON 으로 읽지 못해 오류 글이 일반 실패 표시(`error`)로 바뀐다.
 
 | 칸 | 값 |

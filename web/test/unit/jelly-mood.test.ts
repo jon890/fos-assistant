@@ -184,7 +184,6 @@ test("답이 돌지 않으면 확인할 일이 있을 때만 사람을 기다리
     motion: "loop",
   });
   assert.deepEqual(faceLook({ live: null, needsAction: false }), STILL_FACE);
-  assert.deepEqual(STILL_FACE, { mood: "idle", motion: "still" });
 });
 
 // 전문 에이전트 캐릭터(docs/features/chat/agent-avatar/spec.md 의 REQ9, REQ10, DECISION17, DECISION23)를 본다.

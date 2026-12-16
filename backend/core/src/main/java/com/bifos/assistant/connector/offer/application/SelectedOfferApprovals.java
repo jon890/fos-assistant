@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
@@ -55,7 +56,7 @@ class SelectedOfferApprovals implements OfferApprovals {
                 userId, conversationId, OfferStatus.CHOSEN, now)
             : offers.findByPublicIdAndUserId(offerId, userId).filter(offer -> conversationId.equals(offer.conversationId())).stream().toList();
         return candidates.stream()
-            .filter(offer -> offer.status() == OfferStatus.CHOSEN)
+            .filter(offer -> !ConnectorManifests.RETIRING.equals(offer.connectorId()) && offer.status() == OfferStatus.CHOSEN)
             .filter(SelectedOfferApprovals::directApproval)
             .filter(offer -> Objects.equals(subtaskExecutions.findSubtaskId(offer.originExecutionId()), subtaskId))
             .findFirst()
@@ -67,7 +68,7 @@ class SelectedOfferApprovals implements OfferApprovals {
     @Override
     public boolean attach(Long userId, Selected selected, Long actionId, Instant now) {
         return offers.findByPublicIdAndUserIdForUpdate(selected.publicId(), userId)
-            .filter(offer -> !offer.lastChoice() && offer.awaitingCheckout() && offer.expiresAt().isAfter(now)
+            .filter(offer -> !ConnectorManifests.RETIRING.equals(offer.connectorId()) && !offer.lastChoice() && offer.awaitingCheckout() && offer.expiresAt().isAfter(now)
                 && Objects.equals(offer.conversationId(), selected.conversationId())
                 && Objects.equals(offer.choice(), selected.choice()))
             .map(offer -> {

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import java.util.Objects;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.task.infra.TaskRepository;
@@ -267,7 +268,7 @@ class McpMemoryRememberToolTest {
     void rejectsNonBooleanProposeOnly() throws Exception {
         ObjectNode arguments = remember("과일", "아빠는 배를 좋아한다", null).put("propose_only", "true");
 
-        assertThat(body(send(signed(arguments))).path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(body(send(signed(arguments))))).isTrue();
         assertThat(memoriesOfDad()).isEmpty();
     }
 
@@ -1247,7 +1248,7 @@ class McpMemoryRememberToolTest {
 
         JsonNode response = body(send(signed(arguments)));
 
-        assertThat(response.path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(response)).isTrue();
         assertThat(memoriesOfDad()).isEmpty();
     }
 

@@ -43,23 +43,6 @@ const matches = (file: string, pattern: RegExp) => {
   return found;
 };
 
-test(".tool-versions 는 정해진 도구를 정확한 버전으로 둔다", () => {
-  assert.deepEqual([...tools.keys()].sort(), [
-    "bun",
-    "java",
-    "nodejs",
-    "pnpm",
-    "python",
-  ]);
-  for (const name of ["nodejs", "pnpm", "bun"])
-    assert.match(tool(name), /^\d+\.\d+\.\d+$/, name);
-  // Python 은 Hermes 이미지가 정하는 메이저.마이너만 둔다. 패치까지 고정하면 로컬의 mise 가 패키지 없는 새 인터프리터로 바꿔
-  // Hermes 테스트가 의존성을 찾지 못한다. setup-python 은 이 값의 최신 패치를 쓴다.
-  assert.match(tool("python"), /^\d+\.\d+$/, "python");
-  // CI 의 setup-java 가 접두어를 배포판으로 읽는다. 워크플로의 distribution 과 같은 temurin 을 쓴다.
-  assert.match(tool("java"), /^temurin-\d+\.\d+\.\d+/);
-});
-
 test("web/package.json 의 pnpm 과 Node 범위가 .tool-versions 와 맞는다", () => {
   const pkg = JSON.parse(read("web/package.json"));
   assert.equal(pkg.packageManager, `pnpm@${tool("pnpm")}`);

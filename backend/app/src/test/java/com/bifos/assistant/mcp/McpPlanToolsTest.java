@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import java.util.Map;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
@@ -67,7 +68,7 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
 
         var response = call("agent_delegate_steps", plan(null, steps, questions(0)), root);
 
-        assertThat(json.readTree(response.body()).path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(json.readTree(response.body()))).isTrue();
         assertThat(subtasks.findAll()).isEmpty();
     }
 

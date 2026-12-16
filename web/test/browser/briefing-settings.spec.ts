@@ -129,7 +129,7 @@ test("설정 목록에 「아침 브리핑」 줄이 있다", async ({ page }) =
   await expect(page.getByRole("link", { name: "아침 브리핑" })).toBeVisible();
 });
 
-test("서비스 저장 응답이 역순으로 와도 두 스위치와 입력 중인 시각이 남는다", async ({
+test("서비스 저장 응답이 역순으로 와도 두 스위치와 입력 중인 시각이 남는다 @both", async ({
   page,
 }) => {
   const connectors = [
@@ -275,7 +275,7 @@ test("끈 서비스의 지침은 지워지지 않고 그 줄에 남아 보인다
   );
 });
 
-test("한도에 닿으면 남은 글자 수를, 넘으면 줄일 글자 수를 알리고 저장을 막는다", async ({
+test("한도에 닿으면 남은 글자 수를, 넘으면 줄일 글자 수를 알리고 저장을 막는다 @both", async ({
   page,
 }) => {
   await fakeBriefing(page, { ...DEFAULT, connectors: SERVICES });

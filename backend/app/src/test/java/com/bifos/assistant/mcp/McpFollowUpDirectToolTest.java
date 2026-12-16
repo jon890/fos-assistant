@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -379,10 +380,10 @@ class McpFollowUpDirectToolTest {
         assertThat(isError(result)).isTrue();
         assertThat(text(result)).contains("not_directed", "끝냈다고 말하지 않고");
         assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
-        assertThat(call(DONE, json.createObjectNode()).has("error")).isTrue();
-        assertThat(call(DONE, json.createObjectNode().put("follow_up", TITLE).put("user_id", 1)).has("error")).isTrue();
-        assertThat(call("follow_up_list", json.createObjectNode().put("status", "DONE")).has("error")).isTrue();
-        assertThat(call(PROPOSE, requested(TITLE).put("requested", "yes")).has("error")).isTrue();
+        assertThat(McpInvalidParams.is(call(DONE, json.createObjectNode()))).isTrue();
+        assertThat(McpInvalidParams.is(call(DONE, json.createObjectNode().put("follow_up", TITLE).put("user_id", 1)))).isTrue();
+        assertThat(McpInvalidParams.is(call("follow_up_list", json.createObjectNode().put("status", "DONE")))).isTrue();
+        assertThat(McpInvalidParams.is(call(PROPOSE, requested(TITLE).put("requested", "yes")))).isTrue();
     }
 
 

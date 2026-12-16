@@ -264,7 +264,7 @@ test("끝난 일 카드는 보고로 머리, 맨 앞, 바뀐 칸, 두 단추를 
   ]);
 });
 
-test("승인을 기다리는 일 카드는 그때까지의 보고 아래에 승인 카드가 있고 행동 단추가 없다", async ({
+test("승인을 기다리는 일 카드는 그때까지의 보고 아래에 승인 카드가 있고 행동 단추가 없다 @both", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createConversation(

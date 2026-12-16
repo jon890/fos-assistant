@@ -586,6 +586,10 @@ fun contractResponseModels(contract: File): List<String> {
 project(":core") {
     // 합성 판매처 이름과 사이트 키는 브라우저 이미지와 한 파일을 쓴다.
     tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
+        // 이전 주문의 내역을 확인하는 동안만 플러그인의 접수 종료 표시를 같이 배포한다.
+        from(rootProject.file("../connectors/naver-shopping/retiring.txt")) {
+            into("connector")
+        }
         from(rootProject.file("../browser-image/service/synthetic-stores.json")) {
             into("quality")
         }

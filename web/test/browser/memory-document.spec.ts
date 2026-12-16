@@ -110,7 +110,7 @@ test("그사이 바뀐 문서는 다시 열게 하고 쓰던 글을 남긴다", 
   }
 });
 
-test("긴 문서를 펼쳐도 좁은 화면에서 넘치지 않는다", async ({
+test("긴 문서를 펼쳐도 좁은 화면에서 넘치지 않는다 @both", async ({
   page,
 }, testInfo) => {
   const key = `wide-${testInfo.project.name}`;
@@ -133,7 +133,7 @@ test("긴 문서를 펼쳐도 좁은 화면에서 넘치지 않는다", async ({
   }
 });
 
-test("문서 줄에 출처 표시를 보이고 펼치면 열 수 있는 대화에만 링크를 단다", async ({
+test("문서 줄에 출처 표시를 보이고 펼치면 열 수 있는 대화에만 링크를 단다 @both", async ({
   page,
 }, testInfo) => {
   // 가장 좁은 폰 폭에서도 출처 문구가 줄을 넘지 않는지 본다. mobile 프로젝트 폭은 390 이다
@@ -221,7 +221,7 @@ test("문서 목록 응답은 본문을 싣지 않는다", async ({ page }, test
   }
 });
 
-test("지식 링크와 주소로 문서를 열고 보관한 문서를 되살린다", async ({
+test("지식 링크와 주소로 문서를 열고 보관한 문서를 되살린다 @both", async ({
   page,
 }, testInfo) => {
   const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;
@@ -302,7 +302,7 @@ test("지식 링크와 주소로 문서를 열고 보관한 문서를 되살린�
   }
 });
 
-test("지식 문서 본문은 제목과 목록과 굵은 글씨로 보이고 옛 줄바꿈은 남는다", async ({
+test("지식 문서 본문은 제목과 목록과 굵은 글씨로 보이고 옛 줄바꿈은 남는다 @both", async ({
   page,
 }, testInfo) => {
   const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}`;

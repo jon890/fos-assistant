@@ -36,7 +36,7 @@ async function signInAsNewPerson(page: Page, testInfo: TestInfo) {
   expect((await page.request.get("/api/me")).ok()).toBeTruthy();
 }
 
-test("로그인 뒤 이어 간 답은 내 메시지 없이 앞 답 바로 아래에 머리 줄 없이 붙는다", async ({
+test("로그인 뒤 이어 간 답은 내 메시지 없이 앞 답 바로 아래에 머리 줄 없이 붙는다 @both", async ({
   page,
 }, testInfo) => {
   await signInAsNewPerson(page, testInfo);
@@ -105,7 +105,7 @@ function eventStream(events: Record<string, unknown>[]): string {
  * 사건 스트림 연결마다 한 묶음씩 준다. 응답이 닫히면 화면은 다시 연결하며 도는 turn 을 묻고, 돌지 않는다는 답을 받으면
  * 그 turn 을 정리하고 이력을 다시 읽는다. 그래서 단계마다 연결 하나를 쓰고, 다음 연결은 시험이 앞 단계의 모양을 본 뒤에 푼다.
  */
-test("이어 가는 turn 은 기다리는 동안과 흐르는 동안에도 앞 답에 붙고 저장된 뒤에도 자리가 움직이지 않는다", async ({
+test("이어 가는 turn 은 기다리는 동안과 흐르는 동안에도 앞 답에 붙고 저장된 뒤에도 자리가 움직이지 않는다 @both", async ({
   page,
 }, testInfo) => {
   test.setTimeout(90_000);

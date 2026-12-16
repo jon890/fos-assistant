@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -278,8 +279,7 @@ class McpMemorySearchToolTest {
             arguments().put("query", QUERY).put("profile", PROFILE),
             arguments().put("query", QUERY).put("collection", "career"));
         for (ObjectNode value : invalid) {
-            assertThat(call("memory_search", value).path("error").path("code").asInt())
-                .isEqualTo(-32602);
+            assertThat(McpInvalidParams.is(call("memory_search", value))).isTrue();
         }
         Memory first = memories.create(user, MemoryScope.USER, TITLE, BODY, false);
         Memory second = memories.create(user, MemoryScope.USER, TITLE + " 둘", BODY, false);

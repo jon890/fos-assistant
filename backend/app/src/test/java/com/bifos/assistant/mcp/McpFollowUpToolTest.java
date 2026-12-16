@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -213,9 +214,8 @@ class McpFollowUpToolTest {
 
         for (ObjectNode arguments : malformed) {
             JsonNode response = body(send(signed(arguments)));
-            assertThat(response.path("error").path("code").asInt())
-                .as("인자 %s 의 응답: %s", arguments, response)
-                .isEqualTo(-32602);
+            assertThat(McpInvalidParams.is(response))
+                .as("인자 %s 의 응답: %s", arguments, response).isTrue();
         }
         assertThat(rows()).isEmpty();
     }

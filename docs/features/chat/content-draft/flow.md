@@ -590,7 +590,7 @@ args, time과 nonce는 서명하지 않으며 현재 tool_call_id 중복 검사�
 | MCP 결과 | 응답 형태 |
 | --- | --- |
 | 성공 | 안전한 ContentDraftView JSON을 ExternalData.wrap으로 감싼 기존 도구 result, isError=false |
-| 인자 모양·본문·예약 줄·크기의 VALIDATION_FAILED | HTTP 200의 JSON-RPC -32602와 기존 고정 INVALID_ARGUMENTS |
+| 인자 모양, 본문, 예약 줄, 크기의 VALIDATION_FAILED | HTTP 200의 [인자 오류](../../platform/mcp/flow.md#인자-오류) 도구 결과와 기존 고정 INVALID_ARGUMENTS |
 | CONTENT_DRAFT_CONFLICT·CONTENT_DRAFT_STALE | isError=true, text JSON의 code와 typed currentRevision 정수, `next` |
 | CONTENT_DRAFT_DUPLICATE_PHOTO | isError=true, text JSON의 code와 고정 안내 `message`, `next`. 안내는 예외 message가 아닌 상수다 |
 | CONTENT_DRAFT_GONE·CONTENT_DRAFT_UNAVAILABLE와 다른 domain 오류 | isError=true, text JSON의 code와 `next` |

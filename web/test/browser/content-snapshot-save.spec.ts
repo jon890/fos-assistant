@@ -180,7 +180,7 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("승인 전 원고는 버전과 넣는 사진, 넣지 않는 사진을 보이고 허락 단추 없이 승인한 뒤 끝나면 폴링을 멈춘다", async ({
+test("승인 전 원고는 버전과 넣는 사진, 넣지 않는 사진을 보이고 허락 단추 없이 승인한 뒤 끝나면 폴링을 멈춘다 @both", async ({
   page,
 }) => {
   await page.clock.install();
@@ -379,7 +379,7 @@ test("시작 지원이 없어 실행 없이 거절되면 저장할 수 없다는
   expect(counts.posts).toBe(1);
 });
 
-test("사용자가 거절하면 새 미리보기 안내 대신 거절했다는 안내를 보인다", async ({
+test("사용자가 거절하면 새 미리보기 안내 대신 거절했다는 안내를 보인다 @both", async ({
   page,
 }) => {
   const conversationId = await createConversation(page, "원고 거절");

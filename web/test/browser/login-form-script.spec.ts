@@ -32,7 +32,7 @@ function command(value: object) {
   return SOURCE.replace("__COMMAND__", JSON.stringify(value));
 }
 
-test("아이디와 비밀번호 화면은 종류만 돌려주고 값과 이름은 돌려주지 않는다", async ({
+test("아이디와 비밀번호 화면은 종류만 돌려주고 값과 이름은 돌려주지 않는다 @both", async ({
   page,
 }) => {
   await page.setContent(`
@@ -51,7 +51,7 @@ test("아이디와 비밀번호 화면은 종류만 돌려주고 값과 이름�
   expect(JSON.stringify(state)).not.toContain("아이디");
 });
 
-test("인증번호 칸은 code 이고 카드 번호 칸과 보안코드 칸은 code 가 아니다", async ({
+test("인증번호 칸은 code 이고 카드 번호 칸과 보안코드 칸은 code 가 아니다 @both", async ({
   page,
 }) => {
   await page.setContent(`
@@ -69,7 +69,7 @@ test("인증번호 칸은 code 이고 카드 번호 칸과 보안코드 칸은 c
   ]);
 });
 
-test("아이디 표시가 없으면 비밀번호 앞의 가장 가까운 글자 칸이 아이디이고, 새 비밀번호와 aria-invalid 를 알린다", async ({
+test("아이디 표시가 없으면 비밀번호 앞의 가장 가까운 글자 칸이 아이디이고, 새 비밀번호와 aria-invalid 를 알린다 @both", async ({
   page,
 }) => {
   await page.setContent(`
@@ -87,7 +87,7 @@ test("아이디 표시가 없으면 비밀번호 앞의 가장 가까운 글자 
   expect(state.newPassword).toBe(true);
 });
 
-test("숨은 칸과 읽기 전용 칸은 세지 않는다", async ({ page }) => {
+test("숨은 칸과 읽기 전용 칸은 세지 않는다 @both", async ({ page }) => {
   await page.setContent(`
     <input name="email" style="display:none"><input readonly name="id">
     <input type="email"><input type="password">`);
@@ -109,7 +109,7 @@ const KAKAO_LOGIN = `
     <button type="submit">로그인</button><button type="button">QR코드 로그인</button>
   </form></div>`;
 
-test("카카오 계정 로그인 화면은 아이디와 비밀번호 칸이고, 같은 문서에 그린 추가 인증은 칸이 없다", async ({
+test("카카오 계정 로그인 화면은 아이디와 비밀번호 칸이고, 같은 문서에 그린 추가 인증은 칸이 없다 @both", async ({
   page,
 }) => {
   await page.setContent(KAKAO_LOGIN);
@@ -131,7 +131,7 @@ test("카카오 계정 로그인 화면은 아이디와 비밀번호 칸이고, 
   expect(auth.timeOrigin).toBe(login.timeOrigin);
 });
 
-test("초점 명령은 종류가 같은 칸에만 초점을 주고 이미 있던 글을 고르며, 우리가 넣은 표시를 남긴다", async ({
+test("초점 명령은 종류가 같은 칸에만 초점을 주고 이미 있던 글을 고르며, 우리가 넣은 표시를 남긴다 @both", async ({
   page,
 }) => {
   await page.setContent(
@@ -150,7 +150,7 @@ test("초점 명령은 종류가 같은 칸에만 초점을 주고 이미 있던
   expect(await page.locator("input[type=email]").inputValue()).toBe("new");
 });
 
-test("제출 명령은 양식의 제출 단추 좌표를, 단추가 없으면 Enter 를 알린다", async ({
+test("제출 명령은 양식의 제출 단추 좌표를, 단추가 없으면 Enter 를 알린다 @both", async ({
   page,
 }) => {
   await page.setContent(`
@@ -173,7 +173,7 @@ test("제출 명령은 양식의 제출 단추 좌표를, 단추가 없으면 En
   });
 });
 
-test("비우기 명령은 그 종류의 칸만 비우고 입력 사건을 낸다", async ({
+test("비우기 명령은 그 종류의 칸만 비우고 입력 사건을 낸다 @both", async ({
   page,
 }) => {
   await page.setContent(
@@ -199,7 +199,7 @@ test("비우기 명령은 그 종류의 칸만 비우고 입력 사건을 낸다
   ).toBe(1);
 });
 
-test("제출 감지는 같은 이름의 격리 공간에서만 바인딩을 부르고, 화면을 옮겨도 다시 걸리며 로그인 양식만 값을 보낸다", async ({
+test("제출 감지는 같은 이름의 격리 공간에서만 바인딩을 부르고, 화면을 옮겨도 다시 걸리며 로그인 양식만 값을 보낸다 @both", async ({
   page,
 }) => {
   const pages: Record<string, string> = {
