@@ -102,8 +102,10 @@ public class McpBrowserClicks {
                 if (purchase.stale(caller, seen, List.of(ref))) {
                     return replies.readFailure(PageReadStatus.PAGE_CHANGED);
                 }
-                if (root == null && purchase.paymentAuthentication(caller, seen)) {
-                    return McpBrowserActPlan.verificationRequired(resources);
+                if (root == null && seen.read().authenticationRequired()) {
+                    // 인증 화면은 비서가 누르지 않는다. 결제 인증이면 결제 넘기기의 인증 단계로, 아니면 일반 본인 인증 넘기기로 보낸다(화면 넘기기와 같은 판정)
+                    return purchase.paymentAuthentication(caller, seen) ? McpBrowserActPlan.verificationRequired(resources)
+                        : McpBrowserActPlan.identityRequired();
                 }
                 if (seen.read().paymentScreen()) {
                     return McpBrowserActPlan.paymentRequired();

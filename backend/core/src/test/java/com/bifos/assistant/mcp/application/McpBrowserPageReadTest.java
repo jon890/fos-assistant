@@ -255,6 +255,19 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("인증 화면은 누르지 않고, 결제 인증이면 결제 넘기기의 인증 단계로, 아니면 일반 본인 인증 넘기기로 보내 화면 넘기기와 같은 다음 방법을 준다")
+    void clickOnAuthenticationScreenHandsOff() {
+        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/auth")));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "본인 인증", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "인증번호 받기")), false, "S1", true, "", false, true));
+
+        assertThat(text(tools.click(caller, "e1"))).contains("identity_handoff_required", "type 은 identity");
+        when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
+        assertThat(text(tools.click(caller, "e1"))).contains("payment_handoff_required", "VERIFY");
+    }
+
+
+    @Test
     @DisplayName("빈 화면에서는 사진과 묶음 조작, 누르기도 non_public_address 가 아니라 no_page_open 으로 주소를 열라고 안내한다")
     void guidesToOpenOnBlankScreenForEveryScreenTool() {
         screenOn("A1", PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));

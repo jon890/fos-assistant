@@ -117,6 +117,13 @@ public class McpBrowserActPlan {
     }
 
 
+    /** 결제와 무관한 본인 인증 화면이다. 누르지 않고 사람에게 넘긴다. */
+    public static Map<String, Object> identityRequired() {
+        return McpToolService.jsonFailure(Map.of("status", "identity_handoff_required", "message", "본인 인증 화면은 사용자가 직접 한다."),
+            ToolFailureText.alternative("identity_handoff_required", "browser_handoff 에 type 은 identity, tab 은 current 로 주어 사용자에게 넘긴다."));
+    }
+
+
     public static Map<String, Object> paymentRequired() {
         return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "결제 화면은 직접 조작하지 않는다."),
             ToolFailureText.alternative("payment_handoff_required", "browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다."));
