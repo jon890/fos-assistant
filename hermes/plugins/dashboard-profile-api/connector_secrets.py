@@ -3,7 +3,7 @@
 - export: 그 연결을 옛 정의로 붙인 profile 들의 `.env` 사본을 준다. 보관 파일과 OAuth 파일은 읽지 않는다. 풀 key 가 없고, 남은 파일은
   값을 내주는 데 쓰지 않는다(같은 설계의 「PR3c 구현 개정」, 스펙 DECISION18)
 - purge: Control Plane 이 값을 데이터베이스에 옮기고 대조한 뒤 부른다. 바인딩을 값 없는 중계 정의로 바꾸고, `.env` 의 칸 줄,
-  그 연결의 남은 보관 파일과 OAuth 파일 순서로 지운다. 파일은 이름으로만 지우고 읽지 않는다. 본문의 `oauth_moved` 는 받고 무시한다.
+  그 연결의 남은 보관 파일과 OAuth 파일 순서로 지운다. 파일은 이름으로만 지우고 읽지 않는다.
   원격 플러그인은 `values_url` 대신 profile 마다의 Control Plane 중계 주소 `relay_urls` 를 받아 원격 바인딩을 중계 정의로 바꾸고
   `.env` 사본을 지운다(같은 설계의 「PR3 원격 중계」)
 
@@ -39,9 +39,6 @@ PROFILES_MAX = 32
 # purge 는 로컬이면 값 받기 주소 `values_url`, 원격이면 profile 마다의 중계 주소 `relay_urls` 하나를 받는다.
 BODIES = {"export": ({"vault", "connector", "profiles"},),
           "purge": ({"vault", "connector", "values_url", "profiles"}, {"vault", "connector", "relay_urls", "profiles"})}
-# 본문에 있어도 되는 키다. Control Plane 이 refresh token 을 데이터베이스에 옮겼다는 옛 표시다(설계 「PR2 단추 연결」).
-# 받고 무시한다. 옮기기는 refresh token 이 암호문에 있는 단추 연결만 purge 하므로 남은 OAuth 파일은 늘 지운다.
-OPTIONAL = {"export": set(), "purge": {"oauth_moved"}}
 
 
 class PurgeBlocked(Exception):
@@ -147,10 +144,8 @@ def _purge(vault: str, connector: str, manifest: dict, values_url: str | None, p
 
 
 def _body_problem(action: str, body) -> str | None:
-    if body is None or not any(shape <= set(body) <= shape | OPTIONAL[action] for shape in BODIES[action]):
+    if body is None or not any(set(body) == shape for shape in BODIES[action]):
         return "%s 만 필요하다" % " 나 ".join(", ".join(sorted(shape)) for shape in BODIES[action])
-    if "oauth_moved" in body and body["oauth_moved"] is not True:
-        return "oauth_moved 는 true 만 받는다"
     profiles = body["profiles"]
     if (not isinstance(body["vault"], str) or not VAULT_ID_RE.match(body["vault"])
             or not isinstance(body["connector"], str) or not CONNECTOR_ID_RE.match(body["connector"])
