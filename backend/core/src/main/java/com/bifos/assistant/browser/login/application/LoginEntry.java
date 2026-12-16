@@ -53,6 +53,8 @@ final class LoginEntry {
     String site = "";
     LoginForm.Progress progress = LoginForm.Progress.FRESH;
     volatile LoginStep step;
+    /** 잠금을 쥔 카드 읽기가 마지막으로 돌려준 카드다. 다른 요청이 잠금을 쥔 동안의 읽기가 같은 단계면 이 카드를 돌려준다. */
+    volatile LoginCardState viewed;
     byte[] username;
     byte[] password;
     /**

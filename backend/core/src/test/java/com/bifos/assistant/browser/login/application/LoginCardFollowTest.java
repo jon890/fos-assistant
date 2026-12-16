@@ -357,7 +357,7 @@ class LoginCardFollowTest {
 
 
     @Test
-    @DisplayName("값을 받은 요청이 잠금을 쥐고 판단하는 동안의 카드 읽기는 BROWSER_LOGIN_BUSY 대신 칸 없는 판단 중(JUDGING)이다")
+    @DisplayName("값을 받은 요청이나 다른 요청이 잠금을 쥐고 판단하는 동안의 카드 읽기는 BROWSER_LOGIN_BUSY 대신 칸 없는 판단 중(JUDGING)이고, 사이트를 모르면 바쁨이다")
     void viewWhileSubmittingIsJudging() throws Exception {
         UUID key = UUID.randomUUID();
         logins.view(OWNER, key, STUCK, ORIGIN);
@@ -388,7 +388,10 @@ class LoginCardFollowTest {
             assertThat(viewed.step()).isEqualTo(LoginStep.JUDGING);
             assertThat(viewed.fields()).isEmpty();
             entry.submitting = false;
-            assertThatThrownBy(() -> logins.view(OWNER, key, STUCK, ORIGIN)).as("값을 받은 요청이 아닌 잠금은 그대로 바쁨이다")
+            assertThat(logins.view(OWNER, key, STUCK, ORIGIN).step()).as("값을 받은 요청이 아닌 잠금도 사람이 넣을 단계면 바쁨 대신 판단 중이다(카드를 만드는 사이)")
+                .isEqualTo(LoginStep.JUDGING);
+            entry.site = null;
+            assertThatThrownBy(() -> logins.view(OWNER, key, STUCK, ORIGIN)).as("사이트를 아직 모르면 그대로 바쁨이다")
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
         } finally {
             release.countDown();

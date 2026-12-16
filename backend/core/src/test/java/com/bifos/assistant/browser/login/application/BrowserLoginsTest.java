@@ -1260,6 +1260,43 @@ class BrowserLoginsTest {
 
 
     @Test
+    @DisplayName("다른 요청이 잠금을 쥔 동안 보안문자처럼 사람이 넣을 단계의 카드를 읽으면 BUSY 대신, 돌려준 카드가 없으면 판단 중을, 있으면 그 카드를 돌려준다")
+    void lockedReadOfInputStepReturnsLastCard() throws Exception {
+        UUID key = settledEntry();
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        entry.step = LoginStep.CAPTCHA;
+        entry.viewed = null;
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> request = pool.submit(() -> {
+                entry.lock.lock();
+                try {
+                    held.countDown();
+                    release.await(5, TimeUnit.SECONDS);
+                } finally {
+                    entry.lock.unlock();
+                }
+                return null;
+            });
+            assertThat(held.await(5, TimeUnit.SECONDS)).isTrue();
+
+            assertThat(logins.view(OWNER, key, STUCK, ORIGIN).step()).as("다시 로그인이 넘긴 기록의 카드를 만드는 사이의 첫 읽기다").isEqualTo(LoginStep.JUDGING);
+            LoginCardState captcha = new LoginCardState(entry.site, "네이버", LoginStep.CAPTCHA, List.of("captcha"), null, null);
+            entry.viewed = captcha;
+            assertThat(logins.view(OWNER, key, STUCK, ORIGIN)).as("칸 없이 다시 그리지 않고 마지막 카드를 그대로 돌려준다").isSameAs(captcha);
+
+            release.countDown();
+            request.get(5, TimeUnit.SECONDS);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+
+    @Test
     @DisplayName("점검이 오래된 수명을 읽어도 요청이 잠금을 쥐고 수명을 다시 시작하면 그 기록을 닫지 않는다")
     void expireRechecksUnderLock() throws Exception {
         UUID key = settledEntry();

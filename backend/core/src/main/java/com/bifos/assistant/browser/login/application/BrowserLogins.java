@@ -111,9 +111,10 @@ public class BrowserLogins {
         if (!entry.lock.tryLock()) {
             // 요청이 잠금을 쥔 동안의 읽기는 오류 대신 마지막으로 알던 단계를 돌려준다. 사람이 보낸 값을 판단하고 넣는 중이면 판단 중이다
             if (closed.containsKey(key)) {
-                throw busy();
+                throw busy(entry, "view_closed");
             }
-            return Optional.ofNullable(LoginCards.lastKnown(entry)).or(() -> LoginCards.submitting(entry)).orElseThrow(BrowserLogins::busy);
+            return Optional.ofNullable(LoginCards.lastKnown(entry)).or(() -> LoginCards.submitting(entry)).or(() -> LoginCards.preparing(entry))
+                .orElseThrow(() -> busy(entry, "view_locked"));
         }
         try {
             if (entry.ended || closed.containsKey(key)) {
@@ -132,7 +133,10 @@ public class BrowserLogins {
                 // 다시 넣어 달라는 동안은 화면을 다시 판정하지 않고 같은 칸을 돌려준다. 카드를 새로 그려도 칸이 남는다
                 return LoginCards.reenter(entry);
             }
-            return viewTab(entry, userId);
+            LoginCardState card = viewTab(entry, userId);
+            // 다른 요청이 잠금을 쥔 동안의 읽기가 돌려줄 마지막 카드다
+            entry.viewed = card;
+            return card;
         } finally {
             entry.lock.unlock();
         }
@@ -549,7 +553,7 @@ public class BrowserLogins {
             return new LoginCardState("", "", LoginStep.DONE, List.of(), null, null);
         }
         if (entry.pressedKind != null || !entry.lockSoon()) {
-            throw busy();
+            throw busy(entry, "done");
         }
         try {
             if (entry.ended || closed.containsKey(key)) {
@@ -778,7 +782,7 @@ public class BrowserLogins {
     LoginEntry lockedLoginEntry(Long userId, UUID key) {
         LoginEntry entry = entries.computeIfAbsent(key, ignored -> new LoginEntry(userId, clock.instant()));
         if (!Objects.equals(entry.userId, userId) || !entry.lockSoon()) {
-            throw busy();
+            throw busy(entry, "locked");
         }
         if (closed.containsKey(key) || entry.ended) {
             entries.remove(key, entry);
@@ -789,7 +793,7 @@ public class BrowserLogins {
         if (entry.pressedKind != null) {
             // 접힌 동안은 다른 누르기를 받지 않는다. 뒤 따라가기가 끝나면 카드가 펼쳐진다
             entry.lock.unlock();
-            throw busy();
+            throw busy(entry, "collapsed");
         }
         return entry;
     }
@@ -818,6 +822,13 @@ public class BrowserLogins {
 
     private static ApiException closed() {
         return new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this login card is closed");
+    }
+
+
+    /** 카드 요청이 겹쳐 거절할 때 어느 요청 길({@code where})에서 어느 단계였는지 남긴다. 값과 화면 글은 남기지 않는다. */
+    static ApiException busy(LoginEntry entry, String where) {
+        log.info("login card busy where={}, site={}, step={}, pressed={}", where, entry.site, entry.step, entry.pressedKind);
+        return busy();
     }
 
 

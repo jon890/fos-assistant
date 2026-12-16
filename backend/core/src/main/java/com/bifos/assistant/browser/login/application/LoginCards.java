@@ -434,7 +434,27 @@ public class LoginCards {
     static LoginCardState lastKnown(LoginEntry entry) {
         boolean known = entry.finished || entry.step == LoginStep.HUMAN || entry.step == LoginStep.DONE || entry.step == LoginStep.UNKNOWN
             || entry.step == LoginStep.NOT_LOGIN;
-        return entry.ended || !known ? null : state(entry, null);
+        if (entry.ended) {
+            return null;
+        }
+        if (known) {
+            return state(entry, null);
+        }
+        // 칸이나 그림 글자처럼 사람이 넣을 단계는 칸 없이 다시 그리지 않고, 잠금을 쥔 읽기가 마지막으로 돌려준 같은 단계의 카드를 그대로 돌려준다
+        LoginCardState viewed = entry.viewed;
+        return viewed != null && viewed.step() == entry.step ? viewed : null;
+    }
+
+
+    /**
+     * 다시 로그인이 넘긴 기록처럼 다른 요청이 잠금을 쥐고 카드를 처음 만드는 사이의 읽기다. 아직 돌려준 카드가 없으면 판단 중으로 보여 웹이 곧 다시 읽게 한다.
+     * 사이트를 아직 모르거나 닫힌 기록이면 빈 값이다.
+     */
+    static Optional<LoginCardState> preparing(LoginEntry entry) {
+        if (entry.ended || entry.site == null || entry.site.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.JUDGING, List.of(), null, null));
     }
 
 

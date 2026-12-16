@@ -325,7 +325,7 @@ public class LoginApprovals {
     /** 진행 기록의 잠금을 3초까지 기다려 잡는다. 카드가 닫힌 기록이면 놓고 거절한다. 잡으면 사람의 마지막 요청 때를 바꾼다. */
     private LoginEntry waitLocked(LoginEntry entry) {
         if (!entry.lockSoon()) {
-            throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "a card login is in progress");
+            throw BrowserLogins.busy(entry, "approval_locked");
         }
         if (entry.ended) {
             entry.lock.unlock();
@@ -334,7 +334,7 @@ public class LoginApprovals {
         if (entry.pressedKind != null) {
             // 접힌 동안은 다른 누르기를 받지 않는다(설계 「PR11 접힌 줄과 서버 단계」)
             entry.lock.unlock();
-            throw BrowserLogins.busy();
+            throw BrowserLogins.busy(entry, "approval_collapsed");
         }
         entry.touchedAt = clock.instant();
         return entry;
