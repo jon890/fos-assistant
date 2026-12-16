@@ -98,13 +98,23 @@ public interface BrowserScreenLink {
      * @param human 사람만 할 요소인가
      * @param state 켜고 끄는 요소의 켜짐 상태. {@code true}, {@code false}, 모르면 {@code "unknown"}, 켜고 끄는 요소가 아니면 빈 글이다
      * @param rows 종류와 이름이 같은 요소가 화면에 여럿일 때만 넣는 화면 전체의 요소 줄(번호, 종류, 이름, 사람 몫 여부). 아니면 null 이다
+     * @param clickMatch 일반 단일 클릭의 대상을 다시 찾을 근거다. 다른 조작에는 null 이다
      */
-    record ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows) {
+    record ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows, ClickMatch clickMatch) {
+
+        public ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows) {
+            this(ref, kind, label, human, state, rows, null);
+        }
+
 
         /** 번호가 밀렸어도 같은 대상인가. 종류, 이름, 사람 몫 여부, 켜짐 상태로 본다. */
         public boolean sameAs(ActTarget other) {
             return kind.equals(other.kind) && label.equals(other.label) && human == other.human && state.equals(other.state);
         }
+    }
+
+    /** 일반 단일 클릭을 같은 문서에서 다시 찾을 때 쓰는 식별 근거와 같은 이름의 단추 수다. */
+    record ClickMatch(String key, int names) {
     }
 
     /**

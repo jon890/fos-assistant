@@ -255,6 +255,67 @@ test("승인 뒤 대상이 바뀐 화면은 첫 단계 전이면 아무것도 �
   });
 });
 
+const sizeButton = {
+  kind: "button",
+  label: "펼치기",
+  effect: "blocked",
+  click_key: "상품 선택",
+};
+const sizeClick = {
+  action: "click",
+  target: target("e1", sizeButton.kind, sizeButton.label, {
+    clickMatch: { key: sizeButton.click_key, names: 1 },
+  }),
+  effect: "write",
+};
+
+test("화면 요소가 늘어 번호가 밀려도 이름과 주변 글이 같은 단추를 누른다", async () => {
+  const screen = fakeScreen([
+    { kind: "link", ref: "e1", label: "새 소식" },
+    { ...sizeButton, ref: "e2" },
+  ]);
+  assert.equal((await run(screen.driver, request([sizeClick]))).done, 1);
+  assert.deepEqual(screen.calls, ["click e2"]);
+});
+
+test("일반 클릭의 대상이 사라지면 아무것도 누르지 않는다", async () => {
+  const screen = fakeScreen([
+    { ...sizeButton, ref: "e1", click_key: "배송 안내" },
+  ]);
+  await assert.rejects(run(screen.driver, request([sizeClick])), {
+    code: "page_changed",
+  });
+  assert.deepEqual(screen.calls, []);
+});
+
+test("일반 클릭의 대상과 같은 이름의 단추가 늘어나면 아무것도 누르지 않는다", async () => {
+  const screen = fakeScreen([
+    { ...sizeButton, ref: "e1" },
+    { ...sizeButton, ref: "e2", click_key: "배송 안내" },
+  ]);
+  await assert.rejects(run(screen.driver, request([sizeClick])), {
+    code: "page_changed",
+  });
+  assert.deepEqual(screen.calls, []);
+});
+
+test("결제 화면과 승인한 클릭 요청에는 대상 다시 찾기를 적용하지 않는다", async () => {
+  const screen = fakeScreen([{ ...sizeButton, ref: "e2" }]);
+  Object.assign(screen.page, { payment_screen: true });
+  await assert.rejects(run(screen.driver, request([sizeClick])), {
+    code: "page_changed",
+  });
+  assert.deepEqual(screen.calls, []);
+  assert.equal(
+    parseAct({
+      documentUrl: URL_NOW,
+      document: DOCUMENT,
+      steps: [{ ...sizeClick, effect: "approved" }],
+    }),
+    null,
+  );
+});
+
 test("켜짐 상태가 승인 때와 다르거나 이름이 같은 요소의 줄이 달라졌으면 하지 않는다", async () => {
   const toggle = [
     { ref: "e1", kind: "input", label: "동의", toggle: true, checked: true },
@@ -1210,6 +1271,81 @@ test("카드로 허락한 일반 입력도 다음 단계 전에 인증 화면이
   assert.equal(result.stopped, "changed");
   assert.deepEqual(calls, ["focus e1", "insert 김하나"]);
 });
+
+test(
+  "격리 Chromium에서 번호가 바뀐 뒤에도 주변 글이 같은 단추를 누른다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium, selectors } = await import("playwright-core");
+    const engine = "fosrebind";
+    await selectors.register(
+      engine,
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({ offline: true });
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: "<main><section>상품 선택 <button onclick=\"this.dataset.open='yes'\">펼치기</button></section><section>배송 안내 <button>펼치기</button></section></main>",
+        }),
+      );
+      const page = await context.newPage();
+      await page.goto(URL_NOW);
+      const driver = playwrightDriver(
+        page,
+        await context.newCDPSession(page),
+        engine,
+      );
+      const before = (await driver.read()) as {
+        document: string;
+        elements: {
+          ref: string;
+          kind: string;
+          label: string;
+          click_key: string;
+        }[];
+      };
+      const item = before.elements[0];
+      assert.ok(item.click_key);
+      assert.notEqual(item.click_key, before.elements[1].click_key);
+      await page
+        .locator("main")
+        .evaluate((node) =>
+          node.insertAdjacentHTML("afterbegin", "<button>새 소식</button>"),
+        );
+      const act = parseAct({
+        documentUrl: URL_NOW,
+        document: before.document,
+        steps: [
+          {
+            action: "click",
+            target: target(item.ref, item.kind, item.label, {
+              clickMatch: { key: item.click_key, names: 2 },
+            }),
+            effect: "write",
+          },
+        ],
+      });
+      assert.ok(act);
+      assert.equal((await run(driver, act)).done, 1);
+      assert.equal(
+        await page
+          .locator("section")
+          .first()
+          .getByRole("button")
+          .getAttribute("data-open"),
+        "yes",
+      );
+    } finally {
+      await browser.close();
+    }
+  },
+);
 
 test(
   "격리 Chromium에서 승인한 글 초안과 체크 칸, 브리핑 탭은 조작하고 인증 화면은 거절한다",

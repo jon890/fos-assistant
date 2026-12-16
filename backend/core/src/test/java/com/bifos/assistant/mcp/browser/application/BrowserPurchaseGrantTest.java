@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
+import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.util.List;
@@ -122,9 +123,9 @@ class BrowserPurchaseGrantTest {
         var preparation = mock(PurchasePreparationGrants.class);
         var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES,
             mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
-        assertThat(gate.act(caller, VIEW, steps, false, log).orElseThrow().refused()).isTrue();
+        assertThat(gate.act(caller, VIEW, steps, false, log, false).orElseThrow().refused()).isTrue();
         when(preparation.allows(7L, caller.executionId(), 40L)).thenReturn(true);
-        var outcome = gate.act(caller, VIEW, steps, false, log).orElseThrow();
+        var outcome = gate.act(caller, VIEW, steps, false, log, false).orElseThrow();
 
         assertThat(outcome.refused()).isFalse();
         assertThat(outcome.body()).containsEntry("grant", "purchase").containsEntry("status", "done").containsEntry("done", 2);
@@ -247,6 +248,43 @@ class BrowserPurchaseGrantTest {
         var changed = new PageRead(PageReadStatus.OK, READ.site(), "", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "팝업 닫기", "effect", "blocked")), false, "S1");
         assertThat(judge.stale(caller, new ScreenRead("T1", changed, null), List.of("e1"))).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("앞 요소가 바뀌어 번호가 밀려도 역할과 주변 글이 같은 단추를 찾는다")
+    void findsRenumberedClick() {
+        var caller = new McpCaller(new CurrentUser(7L, "test@example.com", "테스트", 1L, UserRole.MEMBER),
+            mock(AgentExecution.class), new McpCallContext("root", "root", "call"));
+        judge.remember(caller, clickScreen(button("e1", "상품 선택"), button("e2", "배송 안내")));
+        var current = clickScreen(button("e2", "배송 안내"), button("e3", "상품 선택"));
+
+        assertThat(judge.clickRef(caller, current, "e1")).contains(new ObservedClick("e3", true));
+        assertThat(judge.stale(caller, current, List.of("e1"))).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("누를 단추가 사라지거나 같은 이름의 단추가 늘어나면 거절한다")
+    void refusesMissingOrAdditionalClick() {
+        var caller = new McpCaller(new CurrentUser(7L, "test@example.com", "테스트", 1L, UserRole.MEMBER),
+            mock(AgentExecution.class), new McpCallContext("root", "root", "call"));
+        judge.remember(caller, clickScreen(button("e1", "상품 선택")));
+
+        assertThat(judge.clickRef(caller, clickScreen(button("e2", "배송 안내")), "e1")).isEmpty();
+        assertThat(judge.clickRef(caller, clickScreen(button("e1", "상품 선택"), button("e2", "배송 안내")), "e1")).isEmpty();
+    }
+
+
+    @SafeVarargs
+    private static ScreenRead clickScreen(Map<String, Object>... buttons) {
+        return new ScreenRead("T1", new PageRead(PageReadStatus.OK, READ.site(), "", "", false,
+            List.of(buttons), false, "S1"), null);
+    }
+
+
+    private static Map<String, Object> button(String ref, String context) {
+        return Map.of("ref", ref, "kind", "button", "label", "펼치기", PageRead.CLICK_KEY, context);
     }
 
 

@@ -36,6 +36,8 @@ public record PageRead(
      * #modelElements()}, briefing-personalization 설계 「넓힌 누르기」).
      */
     public static final String CLICK_KIND = "click_kind";
+    /** 일반 클릭의 역할과 주변 글, 동작 근거다. 서버에서만 같은 대상을 대조한다. */
+    public static final String CLICK_KEY = "click_key";
 
     public PageRead {
         elements = List.copyOf(elements);
@@ -100,6 +102,7 @@ public record PageRead(
             copy.remove("effect");
             copy.remove(HREF);
             copy.remove(CLICK_KIND);
+            copy.remove(CLICK_KEY);
             return Collections.unmodifiableMap(copy);
         }).toList();
     }
@@ -162,6 +165,21 @@ public record PageRead(
             return new BrowserScreenLink.ActTarget(ref, String.valueOf(target.get("kind")), String.valueOf(target.get("label")),
                 target.containsKey("human_only"), state(target), several ? elements.stream().map(PageRead::row).toList() : null);
         });
+    }
+
+
+    /** 일반 단일 클릭에만 현재 읽은 대상의 식별 근거를 붙인다. 이름이 같은 단추 수가 늘면 다시 찾지 않는다. */
+    public BrowserScreenLink.ActTarget clickTarget(BrowserScreenLink.ActTarget target) {
+        if (paymentScreen || authenticationRequired || target.human() || !"button".equals(target.kind()) || !"".equals(target.state())) {
+            return target;
+        }
+        Map<String, Object> selected = element(target.ref()).orElseThrow();
+        if (!(selected.get(CLICK_KEY) instanceof String key)) {
+            return target;
+        }
+        int names = (int)elements.stream().filter(each -> sameName(each, selected)).count();
+        return new BrowserScreenLink.ActTarget(target.ref(), target.kind(), target.label(), target.human(), target.state(),
+            target.rows(), new BrowserScreenLink.ClickMatch(key, names));
     }
 
 
