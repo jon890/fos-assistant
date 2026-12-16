@@ -704,7 +704,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
     @BeforeEach
     void offerCatalog() throws Exception {
-        linkPurchaseQuestion(session);
+        linkPurchaseQuestion(session, false);
         offer = (ObjectNode)JSON.readTree(Files.readString(Path.of("../test/resources/offer-snapshot-v1.json"))).get("cases").get(0)
             .get("payload").deepCopy();
         ObjectNode first = (ObjectNode)offer.get("sellers").get(0);
@@ -1478,7 +1478,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
             .startedAt(clock.instant()).build());
         jdbc.update("update agent_execution set subtask_id = ?, delegation_key = ? where hermes_session_id = ?", otherSubtaskId,
             "delegation-" + other, other);
-        linkPurchaseQuestion(other);
+        linkPurchaseQuestion(other, false);
         attachExecution(otherSubtaskId, other);
         return other;
     }

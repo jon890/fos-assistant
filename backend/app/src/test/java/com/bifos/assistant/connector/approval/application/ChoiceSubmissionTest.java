@@ -117,7 +117,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             return null;
         }).when(judges).submit(any());
         doNothing().when(continuations).request(any(), any());
-        linkPurchaseQuestion(session);
+        linkPurchaseQuestion(session, true);
         subtaskId = inSubtask("RUNNING");
         caller = withChoice("BUY");
         id = null;
