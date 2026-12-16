@@ -133,19 +133,20 @@ class SubtaskReportsTest extends SubtaskTestSupport {
         views.recordReport(dad.id(), resumed.currentExecutionId(), summaryOnly("멈출 때 보고"));
         release("[R4]");
         release("[R5]");
-        eventually(() -> subtasks.findById(redone.id()).orElseThrow().status().terminal()
-            && subtasks.findById(resumed.id()).orElseThrow().status().terminal(), "두 줄이 끝난다");
-        jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED' WHERE id = ?", resumed.id());
-
+        // 끝 상태가 먼저 저장된다. 이전 결과가 전달되기 전에 줄을 바꾸면 결과 답이 그 줄을 건너뛸 수 있다.
+        eventually(() -> executions.findById(redone.currentExecutionId()).orElseThrow().resultDeliveredAt() != null
+            && executions.findById(resumed.currentExecutionId()).orElseThrow().resultDeliveredAt() != null,
+            "두 하위 작업의 이전 결과가 전달된다");
         transactions.executeWithoutResult(status -> {
-            subtasks.requeueAsNew(redone.id(), Instant.now());
-            subtasks.resumePaused(resumed.id(), Instant.now());
-        });
+            // 저장 결과만 읽고 되돌린다. 대기 상태가 커밋되면 스케줄러가 새 실행을 시작할 수 있다.
+            status.setRollbackOnly();
+            jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED' WHERE id = ?", resumed.id());
+            assertThat(subtasks.requeueAsNew(redone.id(), Instant.now())).isEqualTo(1);
+            assertThat(subtasks.resumePaused(resumed.id(), Instant.now())).isEqualTo(1);
 
-        assertThat(subtasks.findById(redone.id()).orElseThrow().reportText()).isNull();
-        assertThat(views.report(subtasks.findById(resumed.id()).orElseThrow()).orElseThrow().summary()).isEqualTo("멈출 때 보고");
-        // 다시 줄 선 두 줄은 이 검사가 돌리지 않는다. 뒷정리가 끝 상태를 기다리므로 그만둔 것으로 둔다.
-        jdbc.update("UPDATE delegated_subtask SET status = 'STOPPED' WHERE id IN (?, ?)", redone.id(), resumed.id());
+            assertThat(subtasks.findById(redone.id()).orElseThrow().reportText()).isNull();
+            assertThat(views.report(subtasks.findById(resumed.id()).orElseThrow()).orElseThrow().summary()).isEqualTo("멈출 때 보고");
+        });
     }
 
 
