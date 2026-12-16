@@ -105,6 +105,23 @@ class AgentMemoryCollectionServiceTest {
 
 
     @Test
+    @DisplayName("그룹에 연 기본 비서는 다른 사람도 쓰므로 고정 영역 없이 관리자가 붙인 줄과 개인 지식만 받는다")
+    void groupVisiblePrimaryAgentGetsNoFixedAreas() {
+        AppUser owner = owner(1L);
+        Agent primary = primaryAgentOf(owner);
+        primary.changeAccess(true, AgentVisibility.GROUP, owner.id());
+        agents.save(primary);
+
+        assertThat(service.fixedOf(primary)).containsExactly(AgentMemoryGrants.KNOWLEDGE);
+        assertThat(service.grantsOf(primary.id()).collections()).containsExactlyInAnyOrder("core", AgentMemoryGrants.KNOWLEDGE);
+
+        service.replace(primary.id(), Set.of("health"), Set.of("core", "career", "health", "identity"), ADMIN_ID);
+
+        assertThat(service.grantsOf(primary.id()).collections()).containsExactlyInAnyOrder("health", AgentMemoryGrants.KNOWLEDGE);
+    }
+
+
+    @Test
     @DisplayName("그룹에 나중에 더한 영역도 기본 비서가 따로 붙이지 않아도 다음 조회부터 받는다")
     void primaryAgentReceivesAreasAddedLater() {
         Long groupId = 7_000_000L + Math.abs(UUID.randomUUID().getLeastSignificantBits() % 1_000_000L);

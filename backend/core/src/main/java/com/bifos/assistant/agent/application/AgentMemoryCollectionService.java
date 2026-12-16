@@ -3,6 +3,7 @@ package com.bifos.assistant.agent.application;
 import com.bifos.assistant.agent.application.dto.AgentMemoryGrants;
 import com.bifos.assistant.agent.application.port.GroupMemoryCollections;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.AgentCreated;
 import com.bifos.assistant.agent.domain.AgentMemoryCollection;
 import com.bifos.assistant.agent.domain.AgentMemoryCollectionChange;
@@ -78,13 +79,15 @@ public class AgentMemoryCollectionService {
 
 
     /**
-     * 그 에이전트가 줄과 상관없이 늘 받는 collection 이다. 관리자가 떼지 못한다. 모든 에이전트는 개인 지식을, 주인의 기본 비서는 주인 그룹의 목록에서 신원을 뺀 전부를
-     * 더 받는다.
+     * 그 에이전트가 줄과 상관없이 늘 받는 collection 이다. 관리자가 떼지 못한다. 모든 에이전트는 개인 지식을, 주인만 쓰는({@code PRIVATE}) 기본 비서는 주인 그룹의
+     * 목록에서 신원을 뺀 전부를 더 받는다. 그룹에 연 기본 비서는 같은 그룹의 다른 사람도 써서 그 사람의 건강, 재무 같은 영역이 관리자 선택 없이 들어가므로 일반 에이전트처럼
+     * 관리자가 고른 영역만 받는다.
      */
     @Transactional(readOnly = true)
     public Set<String> fixedOf(Agent agent) {
         Set<String> fixed = new TreeSet<>(Set.of(AgentMemoryGrants.KNOWLEDGE));
-        if (agent.isDeleted() || !primaryAgents.ownersPrimaryIds(List.of(agent)).contains(agent.id())) {
+        if (agent.isDeleted() || agent.visibility() != AgentVisibility.PRIVATE
+            || !primaryAgents.ownersPrimaryIds(List.of(agent)).contains(agent.id())) {
             return fixed;
         }
         users.findById(agent.ownerUserId())
