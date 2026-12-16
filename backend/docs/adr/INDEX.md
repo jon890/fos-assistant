@@ -90,6 +90,7 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261207 / work-tree](ADR-20261207-work-tree.md) | 작업 트리는 저장하지 않고 새 최상위 패키지 worktree 가 읽을 때마다 지금 기록에서 조립한다 | Accepted |
 | [ADR-20261208 / task-suggestions](ADR-20261208-task-suggestions.md) | 맡길 일 탭의 비서 제안은 살펴보기 계기 하나의 읽기 실행이 만들어 그 줄의 봉인 칸에 두고, 숨김과 시작은 근거 해시의 판단 피드백 사건으로 둔다 | Accepted. 설정을 켜는 화면은 아직 구현하지 않았다 |
 | [ADR-20261209 / delegated-file-read](ADR-20261209-delegated-file-read.md) | 맡은 에이전트와 사람이 없는 실행도 내 파일을 읽게 하고 그 글이 밖으로 나가는 흐름은 막는 장치 없이 감수한다 | Accepted. 읽기 도구는 아직 구현하지 않았다 |
+| [ADR-20261216 / migration-baseline](ADR-20261216-migration-baseline.md) | 옛 마이그레이션을 기준 스냅샷 두 파일로 합치고 운영 Flyway 이력을 새로 시작한다 | Accepted. 옛 파일을 지우고 이력을 새로 시작하는 단계(PR-B)는 아직 하지 않았다 |
 
 ## 보관
 

@@ -156,11 +156,23 @@ H2 로 도는 검사를 모두 통과해도 운영 MySQL 에서 실패할 수 �
 적용된 파일을 고치지 않는 규칙은 루트 [`AGENTS.md`](../../AGENTS.md) 의 「용어」 절이 갖는다.
 검사는 `node scripts/checks/check-migration-versions.mjs [기준 ref]` 가 하고, 무엇을 어느 기준과 비교하는지는 그 스크립트와 CI 가 갖는다. 결정 근거는 [ADR-20261007 / numbering-scheme](../../docs/adr/ADR-20261007-numbering-scheme.md) 에 있다.
 
+### 기준 스냅샷
+
+옛 마이그레이션 전체를 기준 스냅샷 두 파일로 합치는 중이다. 결정과 운영 순서는 [ADR-20261216 / migration-baseline](adr/ADR-20261216-migration-baseline.md) 이 갖는다.
+
+- 스냅샷은 `backend/core/src/main/resources/db/baseline/` 의 두 파일이다. 스키마(DDL)가 앞 버전이고 공용 playbook 줄(DML)이 뒤 버전이며, 뒤 버전이 기준 버전이다.
+- 옛 파일을 지우기 전까지는 스냅샷이 Flyway 위치 밖에 있다. 운영과 새 설치, CI 는 지금처럼 옛 사슬을 돈다. `BaselineSnapshotMysqlTest` 가 옛 사슬과 스냅샷의 스키마와 줄이 같은지, 운영 이력을 새로 시작하는 순서가 도는지 실제 MySQL 에서 본다. `BaselineSnapshotH2Test` 가 H2 에서도 도는지 본다.
+- **새 마이그레이션의 버전은 기준 버전보다 커야 한다.** 그 이하의 새 파일은 새 설치에서 돌지 않아 운영과 갈린다. `check-migration-versions.mjs` 가 거절하고, 그 이하로 예약해 둔 번호는 다시 예약한다.
+- 옛 파일을 지우기 전까지 기준 버전보다 큰 마이그레이션은 SQL 로만 쓴다. 스냅샷 뒤의 경로를 흉내 내는 테스트가 SQL 만 옮기고, 버전 검사가 새 Java 마이그레이션을 거절한다.
+- 스냅샷은 직접 고치지 않는다. 옛 사슬을 고쳤거나 기준 버전을 올릴 때 다시 만드는 방법은 ADR 의 "스냅샷을 다시 만들기" 가 갖는다.
+- 운영 설정 `spring.flyway.baseline-on-migrate` 는 `false` 다. 이력 테이블이 없는데 테이블이 있는 DB 에서 옛 사슬을 처음부터 다시 돌리지 않고 기동을 멈추게 하는 되돌리기 안전장치다. 옛 파일을 지우는 PR 이 기준 버전과 함께 `true` 로 바꾼다.
+
 ### DDL 과 DML 을 한 파일에 섞지 않는다
 
 MySQL 의 DDL 은 되돌려지지 않는다.
 `ALTER TABLE` 뒤의 `INSERT` 가 실패하면 칸은 더해진 채 남고 Flyway 에는 실패한 줄이 남아, 이전 버전의 애플리케이션도 뜨지 못한다.
 칸과 표와 색인을 바꾸는 파일과 줄을 넣고 고치는 파일을 나눈다. `V56__subagent_usage_ledger.sql` 과 `V57__subagent_usage_backfill.sql` 이 본보기다.
+기준 스냅샷도 스키마 파일과 공용 playbook 파일을 나눈다.
 나누면 DML 이 실패해도 앞의 DDL 파일은 성공한 것으로 남아, 실패한 줄 하나만 고쳐 다시 올릴 수 있다.
 
 ### 모든 표의 정렬 규칙은 `utf8mb4_0900_ai_ci` 하나다
