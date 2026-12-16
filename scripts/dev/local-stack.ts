@@ -62,7 +62,12 @@ import {
   parseEnvFile,
   withoutSlotArgument,
 } from "./local-stack/config.ts";
-import { adminToken, call, ensureBrowserGateway } from "./local-stack/api.ts";
+import {
+  LocalApiError,
+  adminToken,
+  call,
+  ensureBrowserGateway,
+} from "./local-stack/api.ts";
 import {
   LANGFUSE_PLUGIN,
   catalogMismatch,
@@ -1128,6 +1133,11 @@ async function up(args: string[]): Promise<void> {
     try {
       if (await ensureBrowserGateway(adminToken()))
         log("브라우저 중계 서명 비밀을 만들었다");
+    } catch (error) {
+      if (!(error instanceof LocalApiError)) throw error;
+      throw new StackError(
+        `브라우저 중계 서명 비밀 준비 실패. ${error.message}`,
+      );
     } finally {
       release();
     }
