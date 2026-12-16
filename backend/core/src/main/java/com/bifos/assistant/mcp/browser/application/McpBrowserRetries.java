@@ -35,12 +35,12 @@ public final class McpBrowserRetries {
         private long retryAt;
     }
 
-
-    private record RetryKey(String reason, String serviceId) {}
-
+    private record RetryKey(String reason, String serviceId) {
+    }
 
     /** 한 브리핑 서비스에서 상한을 썼을 때 다음 서비스로 넘어가는 데 쓰는 값이다. */
-    public record ServiceBudget(String id, String exhaustedNext) {}
+    public record ServiceBudget(String id, String exhaustedNext) {
+    }
 
 
     public Optional<Map<String, Object>> serviceStopped(McpCaller caller, String serviceId) {

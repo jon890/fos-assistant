@@ -539,6 +539,22 @@ class McpBrowserPageReadTest {
     }
 
 
+    @Test
+    @DisplayName("자원 부족이 계속돼 상한을 쓰면 같은 실행에서 브라우저 도구를 다시 보내지 않는다")
+    void stopsBrowserAfterResourceBudgetIsSpent() {
+        when(startPolicy.canStart(execution)).thenReturn(true);
+        when(browsers.ensureReachable(user.id())).thenThrow(new BrowserStrainedException(BrowserStrain.Refusal.REVIVAL_LIMIT));
+
+        assertThat(tools.read(caller)).containsEntry("isError", false);
+        var stopped = tools.read(caller);
+        assertThat(stopped).containsEntry("isError", true);
+        assertThat(text(stopped)).contains("retry_exhausted");
+        assertThat(tools.open(caller, "https://shop.example.com/")).isEqualTo(stopped);
+        verify(browsers, times(2)).ensureReachable(7L);
+        verify(tabs, never()).navigate(any(), any(), anyBoolean(), any());
+    }
+
+
     @SuppressWarnings("unchecked")
     private static String text(Map<String, Object> result) {
         List<Map<String, Object>> content = (List<Map<String, Object>>)result.get("content");
