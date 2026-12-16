@@ -15,7 +15,7 @@ async function createAgent(page: Page, name: string): Promise<string> {
   return ((await created.json()) as { code: string }).code;
 }
 
-test("기본 비서의 답에는 이름표가 없고 다른 에이전트의 답에는 이름이 보인다", async ({
+test("기본 비서의 답에는 이름표가 없고 다른 에이전트의 답에는 이름이 보인다 @both", async ({
   page,
   context,
   isolatedMember,
@@ -81,7 +81,7 @@ test("기본 비서의 답에는 이름표가 없고 다른 에이전트의 답�
   }
 });
 
-test("대화와 에이전트 목록을 읽는 동안 머리 줄은 '등록된 에이전트가 없어요' 를 그리지 않는다", async ({
+test("대화와 에이전트 목록을 읽는 동안 머리 줄은 '등록된 에이전트가 없어요' 를 그리지 않는다 @both", async ({
   page,
   context,
   isolatedMember,

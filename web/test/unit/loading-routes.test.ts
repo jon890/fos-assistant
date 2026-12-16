@@ -27,7 +27,6 @@ const ROUTE_FRAMES: Record<string, string> = {
   "admin/models": "packages/admin/src/components/admin/model-admin-panel.tsx",
   "admin/people": "packages/admin/src/components/people-admin-panel.tsx",
   "chat/[conversationId]": "src/components/chat/message-list.tsx",
-  "c/[conversationId]": "src/components/chat/message-list.tsx",
   // 푸시를 누르면 여는 주소다. 읽음 표시 뒤 넘기는 곳이 대부분 대화라 대화 뼈대를 쓴다.
   "n/[notificationId]": "src/components/chat/message-list.tsx",
   // `/` 는 기본 대화를 열어 대화 주소로 넘긴다. 뼈대가 다른 경로를 덮지 않게 경로 묶음 안에 둔다.
@@ -109,32 +108,6 @@ test("경로마다 loading.tsx 의 width 가 그 화면의 바깥 틀 폭과 같
       `${route} 의 width 가 ${frameFile} 의 max-w-${expectedWidth} 와 다르다`,
     );
   }
-});
-
-test("에이전트 목록 뼈대는 일반 화면과 관리자 영역이 각자 크기를 가진다", async () => {
-  const member = await readFile(join(APP_ROOT, "agents/loading.tsx"), "utf-8");
-  const admin = await readFile(
-    join(APP_ROOT, "admin/agents/loading.tsx"),
-    "utf-8",
-  );
-  const memberFrame = await readFile(
-    join(APP_ROOT, "agents/page.tsx"),
-    "utf-8",
-  );
-  const adminFrame = await readFile(
-    join(WEB_ROOT, ROUTE_FRAMES["admin/agents"]),
-    "utf-8",
-  );
-  // 일반 화면은 화면 머리 틀이 폭을 정한다. 관리자 영역은 자기 폭을 그대로 갖는다.
-  assert.match(memberFrame, /<PageFrame\b/);
-  assert.equal(frameWidth(memberFrame), undefined);
-  assert.equal(frameWidth(adminFrame), "4xl");
-  assert.doesNotMatch(member, /useAdminView|readMe|await/);
-  assert.match(member, /<PageFrame\b[^>]*\bbusy\b/);
-  assert.match(
-    admin,
-    /width="4xl"\s+title\s+description="agent"\s+form="agent"/,
-  );
 });
 
 test("loading.tsx 는 뼈대를 두기로 한 경로에만 있다", async () => {

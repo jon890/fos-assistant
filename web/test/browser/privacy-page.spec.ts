@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
   await page.context().clearCookies();
 });
 
-test("로그인 없이 앱 이름과 다섯 안내 절을 읽고 가로로 넘치지 않는다", async ({
+test("로그인 없이 앱 이름과 다섯 안내 절을 읽고 가로로 넘치지 않는다 @both", async ({
   page,
 }) => {
   const response = await page.goto("/privacy");
@@ -66,7 +66,9 @@ test("로그인 없이 앱 이름과 다섯 안내 절을 읽고 가로로 넘�
   expect(overflow).toBe(false);
 });
 
-test("로그인 안내 링크와 돌아가기 링크를 키보드로 연다", async ({ page }) => {
+test("로그인 안내 링크와 돌아가기 링크를 키보드로 연다 @both", async ({
+  page,
+}) => {
   await page.goto("/signin");
   const login = page.getByRole("button", { name: "Google 계정으로 로그인" });
   const privacy = page.getByRole("link", { name: "데이터 보관 안내" });
@@ -90,7 +92,7 @@ test("로그인 안내 링크와 돌아가기 링크를 키보드로 연다", as
   await expect(login).toBeVisible();
 });
 
-test("Control Plane이 응답하지 않아도 안내를 열고 서버와 브라우저에서 API를 부르지 않는다", async ({
+test("Control Plane이 응답하지 않아도 안내를 열고 서버와 브라우저에서 API를 부르지 않는다 @both", async ({
   page,
 }) => {
   const controlPlaneRequests: string[] = [];

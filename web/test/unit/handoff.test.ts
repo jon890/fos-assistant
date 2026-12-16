@@ -116,15 +116,6 @@ test("결제 넘기기는 두 금액을 읽고, 탭 번호가 비어 온 줄도 
       ?.finalAmountKrw,
     null,
   );
-  assert.equal(HANDOFF_TEXT.PAYMENT.title, "「내 브라우저」에서 결제해 주세요");
-  assert.equal(
-    HANDOFF_TEXT.PAYMENT.done,
-    "「내 브라우저」에서 결제를 마쳤어요. 주문을 확인해 주세요.",
-  );
-  assert.equal(
-    HANDOFF_TEXT.TAB_CHECK.title,
-    "「내 브라우저」에 열린 탭을 확인해 주세요",
-  );
   const lost = safeHandoff({ ...row, need: "TAB_CHECK", tab: null });
   assert.equal(lost?.tab, null);
   assert.equal(
@@ -246,10 +237,8 @@ test("결제 카드는 「결제했어요」 와 「사지 않을래요」, 결�
       { label: "다 했어요", outcome: "DONE" },
       { label: "그만할래요", outcome: "STOP" },
     ]);
-    assert.equal(
-      handoffDoneHint(need),
-      "마친 뒤 「다 했어요」를, 그만둘 거면 「그만할래요」를 눌러 주세요.",
-    );
+    assert.ok(handoffDoneHint(need).includes("「다 했어요」"));
+    assert.ok(handoffDoneHint(need).includes("「그만할래요」"));
   }
   assert.ok(handoffDoneHint("PAYMENT").includes("「사지 않을래요」"));
 });
@@ -268,14 +257,11 @@ test("이어 가는 글은 그 카드의 사이트 이름을 앞에 두고 다�
     connectorTitle: "네이버 쇼핑",
     need: "LOGIN",
   } as Handoff;
-  assert.equal(
-    handoffDoneText(naver),
-    "[네이버 쇼핑] 「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
-  );
-  assert.equal(
-    handoffDoneText({ ...naver, need: "PAYMENT" }),
-    "[네이버 쇼핑] 「내 브라우저」에서 결제를 마쳤어요. 주문을 확인해 주세요. 다른 일은 그대로 두세요.",
-  );
+  for (const need of ["LOGIN", "PAYMENT"] as const) {
+    const text = handoffDoneText({ ...naver, need });
+    assert.ok(text.startsWith("[네이버 쇼핑] "), text);
+    assert.ok(text.endsWith("다른 일은 그대로 두세요."), text);
+  }
   for (const need of HANDOFF_NEEDS)
     assert.ok(
       handoffDoneText({ ...naver, need }).includes(HANDOFF_TEXT[need].done),

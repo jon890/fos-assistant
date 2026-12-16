@@ -11,7 +11,7 @@ const FILE = `${ROOT}?path=references%2Faccess.md`;
 const MAIN = `${ROOT}?path=PLAYBOOK.md`;
 const ENDPOINT = /^\/api\/admin\/task-knowledge\/playbooks\/naver-shopping$/;
 
-test("관리자가 공용 파일의 충돌을 확인한 뒤 저장하고 이전 원문을 되돌린다", async ({
+test("관리자가 공용 파일의 충돌을 확인한 뒤 저장하고 이전 원문을 되돌린다 @both", async ({
   page,
 }, testInfo) => {
   await page.goto("/admin/quality");
@@ -153,7 +153,7 @@ test("브라우저 공통 요령은 공용 파일 목록 맨 앞에 공통으로
   await expect(history.locator("summary")).toContainText("배포");
 });
 
-test("일반 사용자의 작업 지식과 이력에 공용 파일이 나오지 않고 관리자 경로도 거절된다", async ({
+test("일반 사용자의 작업 지식과 이력에 공용 파일이 나오지 않고 관리자 경로도 거절된다 @both", async ({
   page,
   context,
   isolatedMember,

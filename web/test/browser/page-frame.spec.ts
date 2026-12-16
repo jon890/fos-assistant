@@ -74,7 +74,7 @@ async function measure(page: Page, screen: (typeof SCREENS)[number]) {
   return { title, body, action };
 }
 
-test("같은 틀의 화면을 차례로 열면 제목의 왼쪽 끝과 본문의 폭이 모두 같고 주 단추가 같은 자리에 있다", async ({
+test("같은 틀의 화면을 차례로 열면 제목의 왼쪽 끝과 본문의 폭이 모두 같고 주 단추가 같은 자리에 있다 @both", async ({
   page,
 }) => {
   test.slow();
@@ -112,7 +112,7 @@ test("같은 틀의 화면을 차례로 열면 제목의 왼쪽 끝과 본문의
   }
 });
 
-test("360px 에서 제목과 주 단추가 겹치지 않고 화면이 가로로 넘치지 않는다", async ({
+test("360px 에서 제목과 주 단추가 겹치지 않고 화면이 가로로 넘치지 않는다 @both", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "좁은 폭만 본다");
@@ -133,7 +133,7 @@ test("360px 에서 제목과 주 단추가 겹치지 않고 화면이 가로로 
   }
 });
 
-test("상세 화면은 목록 화면과 같은 폭에 뒤로 가기와 제목이 같은 자리에 있다", async ({
+test("상세 화면은 목록 화면과 같은 폭에 뒤로 가기와 제목이 같은 자리에 있다 @both", async ({
   page,
 }) => {
   const created = await page.request.post("/api/tasks", {
@@ -244,7 +244,7 @@ const CLIENT_LISTS = [
 ] as const;
 
 for (const list of CLIENT_LISTS) {
-  test(`${list.url} 은 읽는 중, 불러오기 실패, 빈 목록에 같은 모양의 안내를 보인다`, async ({
+  test(`${list.url} 은 읽는 중, 불러오기 실패, 빈 목록에 같은 모양의 안내를 보인다 @both`, async ({
     page,
   }) => {
     let mode: "hold" | "fail" | "ok" = "hold";
@@ -312,7 +312,7 @@ for (const list of CLIENT_LISTS) {
   });
 }
 
-test("서버가 읽는 화면은 읽는 중에도 머리의 제목을 그대로 보인다", async ({
+test("서버가 읽는 화면은 읽는 중에도 머리의 제목을 그대로 보인다 @both", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -350,7 +350,7 @@ test("서버가 읽는 화면은 읽는 중에도 머리의 제목을 그대로 
   }
 });
 
-test("에이전트 목록은 이름과 소개가 길어도 360, 390, 1440 폭에서 가로로 넘치지 않는다", async ({
+test("에이전트 목록은 이름과 소개가 길어도 360, 390, 1440 폭에서 가로로 넘치지 않는다 @both", async ({
   page,
   context,
 }, testInfo) => {

@@ -35,30 +35,6 @@ final class ChoiceReports {
     }
 
 
-    /** 기존 플러그인의 판매처와 옵션 순서로 이 카드에서만 쓸 식별자를 붙인다. */
-    static List<Candidate> plugin(JsonNode source) {
-        List<Candidate> candidates = new ArrayList<>();
-        for (JsonNode seller : source.get("sellers")) {
-            List<Variant> variants = new ArrayList<>();
-            for (JsonNode group : seller.get("options")) {
-                for (JsonNode value : group.get("values")) {
-                    variants.add(new Variant("option-" + variants.size(), text(group, "name"), text(value, "label"), null,
-                        optionalNumber(value, "extra_krw"), value.path("sold_out").asBoolean(false)));
-                }
-            }
-            candidates.add(new Candidate("seller-" + candidates.size(), text(source, "title"), text(seller, "store"), text(seller, "url"),
-                text(source, "image_url"), text(source, "compare_url"), number(seller, "price_krw"), optionalNumber(seller.path("shipping"), "fee_krw"),
-                null, optionalNumber(source.path("last_purchase"), "amount_krw"), text(source.path("last_purchase"), "paid_at"),
-                !seller.get("options_unknown").booleanValue(), variants));
-        }
-        for (JsonNode other : source.get("others")) {
-            candidates.add(new Candidate("other-" + candidates.size(), text(source, "title"), text(other, "store"),
-                text(other, "url"), null, null, number(other, "price_krw"), null, null, null, null, false, List.of()));
-        }
-        return candidates;
-    }
-
-
     static Terms terms(JsonNode report) {
         fields(report, "offerId", "lookupId", "revision", "shippingKrw", "discountKrw", "destination", "pointsSupported", "balanceKrw", "usableKrw",
             "cardsSupported", "cards", "ready");

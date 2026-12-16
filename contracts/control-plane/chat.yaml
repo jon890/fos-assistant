@@ -301,32 +301,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/chat/conversations
-  /api/v1/chat/conversations/by-number/{number}:
-    get:
-      tags:
-      - chat
-      operationId: byNumber
-      parameters:
-      - name: number
-        in: path
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ConversationRefView'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: GET /api/v1/chat/conversations/by-number/{number}
   /api/v1/chat/conversations/room:
     get:
       tags:
@@ -3772,7 +3746,7 @@ components:
       - STOPPED
     SubtaskLineView:
       type: object
-      required: [subtaskId, name, agent, state, progress, handoffIds, approvalIds, offerIds, asks, report, stepCount]
+      required: [subtaskId, name, agent, state, progress, handoffIds, approvalIds, offerIds, asks, report, stepCount, lastStepAt]
       properties:
         subtaskId:
           type: integer
@@ -3824,6 +3798,11 @@ components:
           type: integer
           format: int64
           description: 이 하위 작업의 모든 실행(손자 포함)이 마친 도구 호출 수
+        lastStepAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 이 하위 작업의 모든 실행(손자 포함)이 마지막으로 도구 호출을 마친 시각. 화면의 진행 띠가 가장 최근에 움직인 일을 고를 때 쓴다. 마친 도구 호출이 없으면 null 이다
         loginExpiredSubtaskId:
           type: integer
           format: int64
@@ -5789,13 +5768,6 @@ components:
         agentName:
           type: string
           nullable: true
-    ConversationRefView:
-      type: object
-      required: [id]
-      properties:
-        id:
-          type: string
-          format: uuid
     VaultListView:
       type: object
       required: [items, nextCursor, usedBytes, quotaBytes, full]

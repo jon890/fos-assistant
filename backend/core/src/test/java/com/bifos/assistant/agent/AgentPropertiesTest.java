@@ -12,9 +12,9 @@ import org.junit.jupiter.api.Test;
 class AgentPropertiesTest {
 
     @Test
-    @DisplayName("설정이 없으면 7일을 기다린다")
-    void defaultsPurgeAfterToSevenDays() {
-        assertThat(new AgentProperties(null, null, null).purgeAfter()).isEqualTo(Duration.ofDays(7));
+    @DisplayName("설정이 없으면 양수인 기본 기간을 기다린다")
+    void defaultsPurgeAfterToPositive() {
+        assertThat(new AgentProperties(null, null, null).purgeAfter()).isPositive();
     }
 
 

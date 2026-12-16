@@ -104,7 +104,7 @@ test.describe("넓은 화면", () => {
   });
 });
 
-test("「대화로」 는 늘 기본 대화로 간다", async ({ page }) => {
+test("「대화로」 는 늘 기본 대화로 간다 @both", async ({ page }) => {
   await page.goto("/settings");
   const back = page.getByRole("link", { name: "대화로" });
   await expect(back).toHaveAttribute("href", "/");
@@ -113,7 +113,7 @@ test("「대화로」 는 늘 기본 대화로 간다", async ({ page }) => {
 });
 
 test.describe("360px 폭", () => {
-  test("/settings 는 묶음 목록만 보이고 줄을 누르면 화면이 열리며 뒤로 가기로 목록에 돌아온다", async ({
+  test("/settings 는 묶음 목록만 보이고 줄을 누르면 화면이 열리며 뒤로 가기로 목록에 돌아온다 @both", async ({
     page,
   }) => {
     await page.setViewportSize(NARROW);

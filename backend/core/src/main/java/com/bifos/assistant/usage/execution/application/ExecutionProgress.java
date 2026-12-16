@@ -2,6 +2,7 @@ package com.bifos.assistant.usage.execution.application;
 
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
+import com.bifos.assistant.usage.execution.application.dto.SubtaskStepTally;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.ExecutionLastToolRow;
 import com.bifos.assistant.usage.execution.infra.ExecutionProgressRepository;
@@ -150,17 +151,17 @@ public class ExecutionProgress {
 
 
     /**
-     * 하위 작업마다 그 모든 실행(손자 포함)이 마친 도구 호출 수다. 큰 작업 카드 줄의 조작 수가 쓴다(docs/features/agent/multi-task-card/spec.md 의
-     * DECISION58). 도구를 마치지 않은 하위 작업은 빠진다.
+     * 하위 작업마다 그 모든 실행(손자 포함)이 마친 도구 호출 수와 마지막으로 마친 시각이다. 큰 작업 카드 줄의 조작 수(docs/features/agent/multi-task-card/spec.md 의
+     * DECISION58)와 진행 띠의 가장 최근에 움직인 일(docs/features/agent/work-in-view/spec.md 의 REQ5)이 쓴다. 도구를 마치지 않은 하위 작업은 빠진다.
      */
     @Transactional(readOnly = true)
-    public Map<Long, Long> stepCounts(Collection<Long> subtaskIds) {
+    public Map<Long, SubtaskStepTally> stepTallies(Collection<Long> subtaskIds) {
         List<Long> ids = subtaskIds.stream().filter(Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) {
             return Map.of();
         }
         return progress.countCompletedTools(ids).stream()
-            .collect(Collectors.toMap(SubtaskStepCountRow::getSubtaskId, SubtaskStepCountRow::getSteps, Long::sum));
+            .collect(Collectors.toMap(SubtaskStepCountRow::getSubtaskId, row -> new SubtaskStepTally(row.getSteps(), row.getLastAt())));
     }
 
 

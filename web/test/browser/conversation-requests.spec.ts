@@ -2,11 +2,8 @@ import { randomUUID } from "node:crypto";
 import { expect, setSession, test } from "./fixtures.ts";
 import { seedNonRoomConversation } from "./helpers.ts";
 
-test("설정에 지난 대화 링크가 없고 옛 설정 주소는 설정으로 이동한다", async ({
-  page,
-}) => {
-  await page.goto("/settings/history");
-  await expect(page).toHaveURL(/\/settings\/?$/);
+test("설정에 지난 대화 링크가 없다", async ({ page }) => {
+  await page.goto("/settings");
   await expect(
     page.getByRole("link", { name: "지난 대화", exact: true }),
   ).toHaveCount(0);
@@ -37,7 +34,7 @@ test("기본 대화가 아닌 주소와 없는 주소는 기본 대화로 이동
   }
 });
 
-test("다른 사용자의 대화 주소는 기본 화면으로 이동한다", async ({
+test("다른 사용자의 대화 주소는 기본 화면으로 이동한다 @both", async ({
   page,
   context,
   isolatedMember,

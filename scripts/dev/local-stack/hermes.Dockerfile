@@ -3,6 +3,7 @@
 # - Claude Code CLI: Claude 구독 provider 플러그인이 모델을 부를 때 쓴다. 자동 갱신은 끈다
 # - managed 설정: 토큰이 없는 profile 의 Claude 요청을 거절한다(isolate_profile_logins)
 # - bun: 플러그인 MCP 서버(connectors/*)를 띄우는 실행 파일
+# - Langfuse SDK: Langfuse 를 켰을 때 쓰는 plugin 의 의존성(README 의 「Langfuse」)
 # 상류 이미지는 compose 의 hermes-base 서비스가 상류 저장소에서 빌드한다. 운영 이미지 구성은 운영 저장소가 갖는다.
 FROM oven/bun:1.4.5-slim AS bun
 
@@ -17,6 +18,9 @@ COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 RUN /opt/hermes/tools/uv-*/uv pip install --python /opt/hermes/.venv/bin/python \
       "PyYAML==6.0.3" "beautifulsoup4==4.15.0" "soupsieve==4.1.4" "numpy==2.5.5" "pandas==3.1.2" \
     && /opt/hermes/.venv/bin/python -c "import yaml, mcp, cryptography, bs4, numpy, pandas"
+# Langfuse plugin(카탈로그 plugin, local-stack/langfuse.ts 의 LANGFUSE_PLUGIN)이 쓰는 SDK 다. 켰을 때만 plugin 이 부른다
+RUN /opt/hermes/tools/uv-*/uv pip install --python /opt/hermes/.venv/bin/python "langfuse==4.15.2" \
+    && /opt/hermes/.venv/bin/python -c "import langfuse"
 # 설치 스크립트가 플랫폼 실행 파일을 놓는다. npm 이 기본으로 막으므로 이 패키지만 허락한다.
 # 상류 이미지의 npm prefix 는 PATH 밖이라 플러그인이 찾는 /usr/local/bin 에 링크를 둔다
 RUN npm install -g --allow-scripts=@anthropic-ai/claude-code "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \

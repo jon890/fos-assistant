@@ -16,7 +16,7 @@ async function script(
 }
 
 async function send(page: Page, text: string) {
-  await page.goto("/new");
+  await page.goto("/");
   await waitForStartComposer(page);
   await page.getByRole("textbox", { name: "메시지" }).fill(text);
   await page.getByRole("button", { name: "보내기", exact: true }).click();
@@ -112,7 +112,7 @@ test("중지 결과가 비어도 안내로 재분류한 prefix는 저장하지 �
   ).toEqual(["확인한 최종 답이에요."]);
 });
 
-test("안내의 HTML은 텍스트로 보이고 새로고침한 실행에는 임시 안내를 복원하지 않는다", async ({
+test("안내의 HTML은 텍스트로 보이고 새로고침한 실행에는 임시 안내를 복원하지 않는다 @both", async ({
   page,
   hermes,
 }) => {

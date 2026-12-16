@@ -326,7 +326,7 @@ async function settle(page: Page) {
   );
 }
 
-test("살펴보기 승인 알림으로 들어오면 점검 카드를 읽은 뒤 기본 대화에서 그 카드로 간다", async ({
+test("살펴보기 승인 알림으로 들어오면 점검 카드를 읽은 뒤 기본 대화에서 그 카드로 간다 @both", async ({
   page,
 }, testInfo) => {
   const roomId = await openRoom(page, testInfo);
@@ -359,7 +359,7 @@ test("살펴보기 승인 알림으로 들어오면 점검 카드를 읽은 뒤 
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 });
 
-test("살펴보기 넘기기 알림으로 들어오면 기본 대화의 카드로 간다", async ({
+test("살펴보기 넘기기 알림으로 들어오면 기본 대화의 카드로 간다 @both", async ({
   page,
 }, testInfo) => {
   const roomId = await openRoom(page, testInfo);

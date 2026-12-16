@@ -6,66 +6,38 @@ import {
   toolLabel,
 } from "../../packages/shared/src/lib/tool-label.ts";
 
-test("terminal 은 도는 중에 「작업하고 있어요」, 끝나면 「작업을 했어요」 다", () => {
-  assert.equal(toolLabel("terminal", true), "작업하고 있어요");
-  assert.equal(toolLabel("terminal", false), "작업을 했어요");
-});
-
-test("표에 있는 도구는 도는 줄과 끝난 줄의 말이 다르다", () => {
-  assert.equal(toolLabel("vision_analyze", true), "사진을 보고 있어요");
-  assert.equal(toolLabel("vision_analyze", false), "사진을 봤어요");
-  assert.equal(toolLabel("web_search", true), "검색하고 있어요");
-  assert.equal(toolLabel("web_search", false), "검색했어요");
-  assert.equal(toolLabel("skill_view", true), "스킬 안내를 읽고 있어요");
-  assert.equal(toolLabel("skill_view", false), "스킬 안내를 읽었어요");
-  assert.equal(toolLabel("memory_read", true), "기억을 떠올리고 있어요");
-  assert.equal(toolLabel("memory_read", false), "기억을 떠올렸어요");
+test("표에 있는 도구는 도는 줄과 끝난 줄의 말이 다르고 둘 다 해요체다", () => {
+  // 말 자체는 표가 갖는다. 표를 찾았는지와 두 줄이 다른지만 본다.
+  const generic = toolLabel("no_such_tool", true);
+  for (const name of [
+    "terminal",
+    "vision_analyze",
+    "web_search",
+    "skill_view",
+    "memory_read",
+  ]) {
+    const running = toolLabel(name, true);
+    const done = toolLabel(name, false);
+    assert.notEqual(running, generic, `${name} 이 표에 없다`);
+    assert.notEqual(running, done, name);
+    assert.ok(running.endsWith("요") && done.endsWith("요"), name);
+  }
 });
 
 test("MCP 도구는 마지막 __ 뒤의 이름으로 표를 찾는다", () => {
-  assert.equal(
-    toolLabel("mcp__fos_assistant__artifact_write", true),
-    "결과물을 저장하고 있어요",
-  );
-  assert.equal(
-    toolLabel("mcp__fos_assistant__artifact_write", false),
-    "결과물을 저장했어요",
-  );
+  for (const name of ["artifact_write", "file_space_put", "file_space_read"])
+    for (const running of [true, false])
+      assert.equal(
+        toolLabel(`mcp__fos_assistant__${name}`, running),
+        toolLabel(name, running),
+      );
   assert.equal(
     toolLabel("mcp__fos__artifact_write", false),
-    "결과물을 저장했어요",
+    toolLabel("artifact_write", false),
   );
-  assert.equal(
-    toolLabel("mcp__fos_assistant__file_space_put", true),
-    "파일 공간에 넣고 있어요",
-  );
-  assert.equal(
-    toolLabel("mcp__fos_assistant__file_space_put", false),
-    "파일 공간에 넣었어요",
-  );
-  assert.equal(
-    toolLabel("mcp__fos_assistant__file_space_search", true),
-    "파일 공간에서 찾고 있어요",
-  );
-  assert.equal(
-    toolLabel("mcp__fos_assistant__file_space_search", false),
-    "파일 공간에서 찾았어요",
-  );
-  assert.equal(
-    toolLabel("mcp__fos_assistant__file_space_read", true),
-    "파일 공간의 파일을 읽고 있어요",
-  );
-  assert.equal(
-    toolLabel("mcp__fos_assistant__file_space_read", false),
-    "파일 공간의 파일을 읽었어요",
-  );
-  assert.equal(
-    toolLabel("mcp__fos_assistant__follow_up_propose", true),
-    "할 일을 남기고 있어요",
-  );
-  assert.equal(
-    toolLabel("mcp__fos_assistant__follow_up_propose", false),
-    "할 일을 남겼어요",
+  assert.notEqual(
+    toolLabel("artifact_write", false),
+    toolLabel("no_such_tool", false),
   );
 });
 

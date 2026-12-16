@@ -128,19 +128,14 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
     }
 
 
-    /**
-     * 실행 칸의 단계 하나다. 모르는 동작이면 {@code null} 이다. {@code action} 이 {@code click}, {@code type}, {@code select} 다. 배포 때 떠 있던 카드의 옛 모양({@code type: true}
-     * 와 {@code text})도 읽는다.
-     */
+    /** 실행 칸의 단계 하나다. {@code action} 이 {@code click}, {@code type}, {@code select} 가 아니면 {@code null} 이다. */
     private static PageStep step(JsonNode row, String ref) {
-        String action = row.path("action").asString("");
-        if ("select".equals(action)) {
-            return PageStep.select(ref, row.path("option").asString(""));
-        }
-        if ("type".equals(action) || action.isEmpty() && row.path("type").asBoolean(false)) {
-            return PageStep.type(ref, row.path("text").asString(""));
-        }
-        return "click".equals(action) || action.isEmpty() ? PageStep.click(ref) : null;
+        return switch (row.path("action").asString("")) {
+            case "select" -> PageStep.select(ref, row.path("option").asString(""));
+            case "type" -> PageStep.type(ref, row.path("text").asString(""));
+            case "click" -> PageStep.click(ref);
+            default -> null;
+        };
     }
 
 

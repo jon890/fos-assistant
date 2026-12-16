@@ -100,6 +100,21 @@ class EvalApiTest {
 
 
     @Test
+    @DisplayName("본인 대화 판정은 설정이 꺼진 설치에서 없는 경로와 같은 404 다")
+    void selfJudgeIsHiddenWhenDisabled() throws Exception {
+        HttpResponse<String> hidden = api("POST", "/api/v1/admin/quality/self-judge", admin,
+            "{\"conversation\": \"" + UUID.randomUUID() + "\", \"expect\": {\"loginCard\": \"none\"}}");
+        // 계약에 없는 경로라 계약 검사 없이 보낸다
+        HttpResponse<String> unknown = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/admin/quality/no-such-path"))
+            .header("Authorization", "Bearer " + token(admin)).header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("{}")).build(), HttpResponse.BodyHandlers.ofString());
+
+        assertThat(hidden.statusCode()).isEqualTo(404);
+        assertThat(hidden.body()).isEqualTo(unknown.body());
+    }
+
+
+    @Test
     @DisplayName("묶음 목록은 서비스 개념 묶음을 문항 수와 상한과 함께 보인다")
     void listsBundles() throws Exception {
         JsonNode body = json.readTree(api("GET", "/api/v1/admin/quality/eval-bundles", admin, null).body());

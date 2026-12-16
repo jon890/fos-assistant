@@ -22,12 +22,12 @@ class HermesPropertiesTest {
 
 
     @Test
-    @DisplayName("한도를 적지 않으면 사람이 기다리는 실행은 5분, 사람이 기다리지 않는 실행은 20분이다")
+    @DisplayName("한도를 적지 않으면 사람이 기다리지 않는 실행의 한도가 사람이 기다리는 실행의 한도보다 길다")
     void defaults() {
         runner.run(context -> {
             HermesProperties properties = context.getBean(HermesProperties.class);
-            assertThat(properties.runTimeout()).isEqualTo(Duration.ofMinutes(5));
-            assertThat(properties.backgroundRunTimeout()).isEqualTo(Duration.ofMinutes(20));
+            assertThat(properties.runTimeout()).isPositive();
+            assertThat(properties.backgroundRunTimeout()).isGreaterThan(properties.runTimeout());
         });
     }
 

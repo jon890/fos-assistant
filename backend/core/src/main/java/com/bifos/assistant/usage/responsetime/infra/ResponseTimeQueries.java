@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.responsetime.infra;
 
+import com.bifos.assistant.shared.util.SqlInstants;
 import com.bifos.assistant.usage.responsetime.domain.ResponseTimeRecord;
 import java.time.Instant;
 import java.util.List;
