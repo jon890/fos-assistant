@@ -39,13 +39,13 @@ class McpBrowserTabDefinitionsTest {
 
 
     @Test
-    @DisplayName("직접 구매를 부탁받아 아직 맡김이 없으면 단추를 넘기지 않고 계획 카드에서 사용자가 시작하도록 안내한다")
+    @DisplayName("새 구매 요청은 구매 계획 카드에서 사용자가 시작하도록 안내한다")
     void explainsHowToStartPurchasePlan() {
         var resources = new McpBrowserTabDefinitions();
 
         assertThat(resources.text(BrowserToolText.NOTICE_PAGE))
-            .contains("구매를 부탁받았는데", "사람에게 넘기지 않는다", "agent_delegate_steps", "계획 카드", "사용자가 ‘이대로 시작’",
-                "purchase_available");
+            .contains("새 구매 요청은", "agent_delegate_steps", "구매 계획 카드", "사용자가 ‘이대로 시작’",
+                "purchase_available", "purchase_not_granted");
     }
 
 
