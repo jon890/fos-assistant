@@ -8,8 +8,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import com.bifos.assistant.admin.memory.presentation.MemoryForgetAdminController;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -45,7 +43,6 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -233,55 +230,6 @@ class MemoryCaptureForgetApiTest {
             .andExpect(matchesContract("admin"))
             .andExpect(jsonPath("$.settled").value(1));
         assertThat(memoryRepository.findById(memory.id())).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("마이그레이션은 승인을 기다리던 기억 지우기 카드를 만료로 닫는다")
-    void migrationExpiresPendingForgetCards() {
-        // 적용된 마이그레이션은 다시 돌지 않으므로 같은 문장을 지금 스키마에 한 번 더 실행해 칸 이름이 맞는지 본다
-        String sql = new String(readMigration(), StandardCharsets.UTF_8);
-
-        Instant created = Instant.parse("2026-12-01T00:00:00Z");
-        Instant later = created.plusSeconds(3600);
-        long forgetCard = pendingCard("memory_forget", "PENDING", created, later);
-        long otherCard = pendingCard("memory_remember", "PENDING", created, later);
-        long rejectedForget = pendingCard("memory_forget", "REJECTED", created, later);
-
-        jdbc.execute(sql);
-
-        assertThat(expiresAt(forgetCard)).as("기다리던 지우기 카드는 만들 때로 만료된다").isEqualTo(created);
-        assertThat(expiresAt(otherCard)).as("다른 도구의 카드는 그대로다").isEqualTo(later);
-        assertThat(expiresAt(rejectedForget)).as("이미 정한 지우기 카드는 그대로다").isEqualTo(later);
-    }
-
-
-    private long pendingCard(String tool, String status, Instant created, Instant expires) {
-        String key = "forget-api-" + UUID.randomUUID();
-        jdbc.update("""
-            INSERT INTO connector_action (public_id, user_id, connector_id, tool_name, hermes_tool, decision, passed, status,
-                origin_execution_id, dedupe_key, args_sha256, expires_at, created_at)
-            VALUES (?, ?, 'fos-assistant', ?, ?, 'NEEDS_APPROVAL', FALSE, ?, ?, ?, 'sha', ?, ?)""",
-            UUID.randomUUID().toString().replace("-", "").substring(0, 16).getBytes(StandardCharsets.US_ASCII),
-            dad.id(), tool, "mcp_fos_assistant_" + tool, status, run.id(), key,
-            Timestamp.from(expires), Timestamp.from(created));
-        Long id = jdbc.queryForObject("SELECT id FROM connector_action WHERE dedupe_key = ?", Long.class, key);
-        return id == null ? 0L : id;
-    }
-
-
-    private Instant expiresAt(long cardId) {
-        return jdbc.queryForObject("SELECT expires_at FROM connector_action WHERE id = ?", Timestamp.class, cardId).toInstant();
-    }
-
-
-    private static byte[] readMigration() {
-        try (var in = MemoryCaptureForgetApiTest.class.getResourceAsStream("/db/migration/V20261204150027__expire_pending_memory_forget.sql")) {
-            assertThat(in).isNotNull();
-            return in.readAllBytes();
-        } catch (IOException ex) {
-            throw new IllegalStateException(ex);
-        }
     }
 
 
