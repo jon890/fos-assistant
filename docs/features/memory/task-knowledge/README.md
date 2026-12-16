@@ -43,6 +43,8 @@ node scripts/dev/save-playbook.ts --site <사이트 key> --path <파일 상대 �
 node scripts/dev/save-playbook.ts --proposal <새 사이트 제안 번호> --dir <임시 폴더> --revision <제안 버전>
 ```
 
+절 key 가 `-choice` 로 끝나면 [마지막 선택](../../connectors/purchase-flow/design.md#구현-크기와-배포-순서)으로 받은 구매와 예매에만 준다. 같은 이름에서 `-choice` 를 뗀 절이 있으면 그 절을 대신한다(예: `browser-checkout-choice` 가 `browser-checkout` 을 대신한다). 이전 방식으로 받은 실행에는 `-choice` 절을 주지 않는다. 그래서 신규 접수 전환 전에도 새 안내를 미리 저장해 둘 수 있다. 공통 요령(`browser`)에도 같은 규칙을 쓴다. 판정은 `PlaybookRoutes.forIntake` 가 한다.
+
 저장한 뒤에는 관리자 화면에서 원문과 버전을 확인하고 [검증 전략](design.md#검증-전략)에 따라 해당 품질 묶음을 돌린다.
 
 ## 남은 운영 확인
