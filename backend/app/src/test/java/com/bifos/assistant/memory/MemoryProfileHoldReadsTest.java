@@ -203,7 +203,7 @@ class MemoryProfileHoldReadsTest {
     @Test
     @DisplayName("하루 정리 실행의 조립에는 가림이 있는 기억이 통째로 없고 가림이 없는 기억만 있다")
     void organizeAssemblyDropsHeld() {
-        AssembledContext context = assembler.assembleIn(user, MemoryAccess.organize("core"), null);
+        AssembledContext context = assembler.assembleIn(user, MemoryAccess.organize(Set.of("core")), null);
 
         assertThat(context.instructions()).contains("강아지 산책")
             .doesNotContain("지수").doesNotContain("매운").doesNotContain("고양이");
@@ -215,9 +215,9 @@ class MemoryProfileHoldReadsTest {
     void heldMemoryIsNotReplaceable() {
         inTransaction(() -> {
             for (Memory held : List.of(always, mixed, whole, stale, unsplit)) {
-                assertThat(merges.replaceable(user, CORE, repository.findById(held.id()).orElseThrow(), "core", null)).as(held.title()).isFalse();
+                assertThat(merges.replaceable(user, CORE, repository.findById(held.id()).orElseThrow(), null)).as(held.title()).isFalse();
             }
-            assertThat(merges.replaceable(user, CORE, repository.findById(plain.id()).orElseThrow(), "core", null)).isTrue();
+            assertThat(merges.replaceable(user, CORE, repository.findById(plain.id()).orElseThrow(), null)).isTrue();
             return null;
         });
     }

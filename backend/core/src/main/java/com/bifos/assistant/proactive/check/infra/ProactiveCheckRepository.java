@@ -61,6 +61,11 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
         Long userId, CheckTrigger trigger, String targetCollection, CheckStatus status);
 
 
+    /** 그 사용자의 그 계기에서 영역을 하나로 정하지 않은 줄의 그 상태 가운데 마지막이다. 전체 하루 정리 실행의 마지막 성공을 찾는다. */
+    Optional<ProactiveCheck> findFirstByUserIdAndTriggerAndTargetCollectionIsNullAndStatusOrderByIdDesc(
+        Long userId, CheckTrigger trigger, CheckStatus status);
+
+
     /** 그 루트 실행의 살펴보기가 그 계기 가운데 하나인가. 기억 작업 트리를 가린다. */
     boolean existsByRootExecutionIdAndTriggerIn(Long rootExecutionId, Collection<CheckTrigger> triggers);
 

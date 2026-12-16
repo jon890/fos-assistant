@@ -51,8 +51,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>옛 문서가 어느 합치기의 대기인지는 그 대기 버전의 바뀐 까닭 {@code merged:<새 번호>} 로 안다. 새 문서가 옛 문서의 key 를 넘겨받았으면 까닭 끝에
  * {@code :key} 를 붙여 되돌릴 때 돌려준다. 이 기능 전에 대체 칸({@code superseded_by_memory_id})으로 합친 옛 줄은 {@link #supersededChain} 이 찾는다.
  *
- * <p>대신할 수 있는 옛 문서는 요청자의 쓰는 중 주제 문서이고 새 문서와 같은 collection 이며 그 실행이 받는 collection 에 있고 새 문서 자신이 아니다. 그 밖의 번호는
- * 까닭을 가리지 않고 건너뛴다. 볼 수 없는 문서와 없는 문서를 같은 응답으로 답한다.
+ * <p>대신할 수 있는 옛 문서는 요청자의 쓰는 중 주제 문서이고 그 실행이 받는 collection 에 있고 새 문서 자신이 아니다. 새 문서와 collection 이 달라도 된다
+ * (영역을 넘는 합치기, {@code docs/features/memory/memory-topic-thread/design.md} 의 「영역을 넘는 합치기(PR2)」). 그 밖의 번호는 까닭을 가리지 않고 건너뛴다.
+ * 볼 수 없는 문서와 없는 문서를 같은 응답으로 답한다.
+ *
+ * <p>옛 key 는 합친 옛 문서의 key 다. 그 사용자의 다른 주제 문서가 아직 그 key 를 쓰면(배포 전부터 겹친 key) 옛 key 로 다루지 않는다. 그 판정은 칸에 남기지 않고
+ * 풀이, 확정, 목록 응답마다 그 시점의 문서로 다시 계산한다.
  */
 @Slf4j
 @Service
@@ -78,7 +82,7 @@ public class MemoryMerges {
 
 
     /** 그 줄을 새 문서가 대신할 수 있는가. 가림이 있는 기억은 대신하지 못한다(user-profile 설계 「합치기」). 새 문서를 넣기 전이면 {@code newId} 는 null 이다. */
-    public boolean replaceable(CurrentUser user, MemoryAccess access, Memory memory, String collection, Long newId) {
+    public boolean replaceable(CurrentUser user, MemoryAccess access, Memory memory, Long newId) {
         return memory.scope() == MemoryScope.USER
             && Objects.equals(memory.ownerUserId(), user.id())
             && (memory.entryType() == MemoryEntryType.MEMORY || memory.entryType() == MemoryEntryType.DOCUMENT)
@@ -86,47 +90,65 @@ public class MemoryMerges {
             && memory.supersededByMemoryId() == null
             && memory.readable()
             && MemoryTopics.personal(memory)
-            && Objects.equals(memory.collection(), collection)
             && access.allows(memory.collection())
             && !memory.id().equals(newId) && !executionReads.held(memory);
     }
 
 
-    /** 새 문서가 쓸 key 를 가진 옛 문서가 대신할 수 있는 번호 안에 있으면 그 key 를 비우고 번호를 낸다. 새 문서를 넣기 전에 부른다. 비우지 않으면 key 의 유일 제약에 걸린다. */
-    Optional<Long> releaseKey(CurrentUser user, MemoryAccess access, Collection<Long> ids, String key, String collection) {
+    /**
+     * 새 문서가 쓸 key 를 가진 옛 문서가 대신할 수 있는 번호 안에 있으면 그 key 를 비우고 번호를 번호 순으로 낸다. 옛 문서는 어느 collection 에 있어도 된다. 새 문서를 넣기
+     * 전에 부른다. 같은 collection 이면 비우지 않을 때 key 의 유일 제약에 걸리고, 다른 collection 이면 {@code [[key]]} 가 옛 문서로 풀린다.
+     */
+    List<Long> releaseKey(CurrentUser user, MemoryAccess access, Collection<Long> ids, String key) {
         if (key == null || ids.isEmpty()) {
-            return Optional.empty();
+            return List.of();
         }
-        return memories.findUserDocumentId(user.id(), collection, key)
-            .filter(ids::contains)
-            .flatMap(memories::findByIdForUpdate)
-            .filter(memory -> replaceable(user, access, memory, collection, null))
-            .map(memory -> {
+        List<Long> released = new ArrayList<>();
+        for (Long id : memories.findUserDocumentIdsByKey(user.id(), key)) {
+            if (!ids.contains(id)) {
+                continue;
+            }
+            memories.findByIdForUpdate(id).filter(memory -> replaceable(user, access, memory, null)).ifPresent(memory -> {
                 memory.assignTopicKey(null);
                 memories.saveAndFlush(memory);
-                return memory.id();
+                released.add(memory.id());
             });
+        }
+        return released.stream().sorted().toList();
+    }
+
+
+    /** 그 key 를 넘겨받을 수 있는 대신할 옛 문서가 번호 안에 있는가. key 를 비우지 않고 본다. 새 문서의 key 를 정하기 전에 부른다. */
+    boolean holdsKey(CurrentUser user, MemoryAccess access, Collection<Long> ids, String key) {
+        if (key == null || ids.isEmpty()) {
+            return false;
+        }
+        return memories.findUserDocumentIdsByKey(user.id(), key).stream()
+            .filter(ids::contains)
+            .map(memories::findByIdForUpdate)
+            .flatMap(Optional::stream)
+            .anyMatch(memory -> replaceable(user, access, memory, null));
     }
 
 
     /**
      * 옛 문서들을 지우기 대기로 바꾸고 그 출처 표시를 새 문서로 옮긴다. 새 문서를 넣은 같은 트랜잭션에서 부른다. 실제로 대기로 바꾼 번호를 번호 순으로 낸다.
      *
-     * @param keyHolder {@link #releaseKey} 로 key 를 넘겨준 옛 문서. 없으면 null 이다
+     * @param keyHolders {@link #releaseKey} 로 key 를 넘겨준 옛 문서. 없으면 빈 목록이다
      */
-    List<Long> merge(CurrentUser user, MemoryAccess access, Memory created, Collection<Long> ids, Long keyHolder) {
+    List<Long> merge(CurrentUser user, MemoryAccess access, Memory created, Collection<Long> ids, Collection<Long> keyHolders) {
         Instant at = now();
         List<Long> merged = new ArrayList<>();
         List<Mark> inherited = new ArrayList<>();
         for (Long id : ids.stream().distinct().sorted().toList()) {
             Optional<Memory> found = memories.findByIdForUpdate(id)
-                .filter(memory -> replaceable(user, access, memory, created.collection(), created.id()));
+                .filter(memory -> replaceable(user, access, memory, created.id()));
             if (found.isEmpty()) {
                 continue;
             }
             Memory old = found.get();
             inherited.addAll(old.provenance().marks());
-            String reason = REASON_PREFIX + created.id() + (id.equals(keyHolder) ? KEY_SUFFIX : "");
+            String reason = REASON_PREFIX + created.id() + (keyHolders.contains(id) ? KEY_SUFFIX : "");
             revisionWriter.toPending(user.id(), old, at, reason);
             merged.add(id);
         }
@@ -173,11 +195,13 @@ public class MemoryMerges {
             .forEach(capture -> latest.merge(capture.memoryId(), capture, (left, right) -> left.id() > right.id() ? left : right));
         Map<Long, UndoableMerge> found = new HashMap<>();
         latest.forEach((memoryId, capture) -> {
-            long count = memories.findAllById(capture.replacedMemoryIds()).stream()
+            List<Memory> olds = memories.findAllById(capture.replacedMemoryIds()).stream()
                 .filter(old -> mergedInto(old).filter(memoryId::equals).isPresent())
-                .count();
-            if (count > 0) {
-                found.put(memoryId, new UndoableMerge(capture.id(), (int)count, capture.createdAt().plus(UNDO_WINDOW)));
+                .toList();
+            if (!olds.isEmpty()) {
+                List<String> keys = olds.stream().map(Memory::documentKey).filter(Objects::nonNull).distinct().sorted()
+                    .filter(key -> !keyInUse(user.id(), key)).toList();
+                found.put(memoryId, new UndoableMerge(capture.id(), olds.size(), capture.createdAt().plus(UNDO_WINDOW), keys));
             }
         });
         return found;
@@ -313,8 +337,33 @@ public class MemoryMerges {
         if (newKey.isEmpty()) {
             return;
         }
-        oldKeys.stream().distinct().filter(key -> !key.equals(newKey.get()))
+        // 다른 주제 문서가 아직 쓰는 key 는 옛 key 가 아니다. 그 연결은 남은 문서로 풀리고, 서버가 뜻을 짐작해 바꾸지 않는다
+        oldKeys.stream().distinct().filter(key -> !key.equals(newKey.get()) && !keyInUse(old.ownerUserId(), key))
             .forEach(key -> relink(old.ownerUserId(), "[[" + key + "]]", "[[" + newKey.get() + "]]"));
+    }
+
+
+    /**
+     * 그 key 의 옛 문서가 되돌릴 수 있는 합치기 대기면 합친 문서를 낸다. 그 key 를 쓰는 주제 문서가 있으면 비어 있다. 그 문서가 먼저 풀린다. {@code [[key]]} 풀이가 쓰는 중
+     * 문서를 찾지 못했을 때 부른다.
+     */
+    public Optional<Memory> resolveOldKey(Long userId, String key) {
+        if (keyInUse(userId, key)) {
+            return Optional.empty();
+        }
+        return memories.findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope.USER, userId, key).stream()
+            .filter(row -> mergedInto(row).isPresent())
+            .map(this::relinkTargetOf)
+            .flatMap(Optional::stream)
+            .filter(MemoryTopics::personal)
+            .findFirst();
+    }
+
+
+    /** 그 사용자의 주제 문서 가운데 그 key 를 지금 쓰는 것이 있는가. 보관한 문서도 {@code [[key]]} 로 풀리므로 쓰는 것으로 본다. */
+    private boolean keyInUse(Long userId, String key) {
+        return memories.findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope.USER, userId, key).stream()
+            .anyMatch(MemoryTopics::personal);
     }
 
 
@@ -352,15 +401,15 @@ public class MemoryMerges {
      *
      * @return 남은 제안 번호와 지금 합칠 수 있는 옛 문서 번호. 각각 번호 순이다
      */
-    public OrganizeScope.Sources lockedSourcesAmong(CurrentUser user, String collection, Collection<Long> ids) {
-        MemoryAccess access = MemoryAccess.organize(collection);
+    public OrganizeScope.Sources lockedSourcesAmong(CurrentUser user, Set<String> collections, Collection<Long> ids) {
+        MemoryAccess access = MemoryAccess.organize(collections);
         List<Long> proposals = new ArrayList<>();
         List<Long> olds = new ArrayList<>();
         for (Long id : ids.stream().distinct().sorted().toList()) {
             memories.findByIdForUpdate(id).ifPresent(memory -> {
-                if (proposal(user, collection, memory)) {
+                if (proposal(user, collections, memory)) {
                     proposals.add(id);
-                } else if (replaceable(user, access, memory, collection, null)) {
+                } else if (replaceable(user, access, memory, null)) {
                     olds.add(id);
                 }
             });
@@ -369,22 +418,22 @@ public class MemoryMerges {
     }
 
 
-    /** 번호들 가운데 요청자의 그 collection 에 남은 제안(개인 범위의 {@code PROPOSED} 줄) 번호를 번호 순으로 낸다. 하루 정리 트리만 제안을 {@code replaces} 로 받는다. */
-    public List<Long> proposalsAmong(CurrentUser user, String collection, Collection<Long> ids) {
+    /** 번호들 가운데 요청자의 그 collection 들에 남은 제안(개인 범위의 {@code PROPOSED} 줄) 번호를 번호 순으로 낸다. 하루 정리 트리만 제안을 {@code replaces} 로 받는다. */
+    public List<Long> proposalsAmong(CurrentUser user, Set<String> collections, Collection<Long> ids) {
         if (ids.isEmpty()) {
             return List.of();
         }
         return memories.findAllById(ids).stream()
-            .filter(memory -> proposal(user, collection, memory))
+            .filter(memory -> proposal(user, collections, memory))
             .map(Memory::id)
             .sorted()
             .toList();
     }
 
 
-    private static boolean proposal(CurrentUser user, String collection, Memory memory) {
+    private static boolean proposal(CurrentUser user, Set<String> collections, Memory memory) {
         return memory.scope() == MemoryScope.USER && Objects.equals(memory.ownerUserId(), user.id())
-            && memory.status() == MemoryStatus.PROPOSED && Objects.equals(memory.collection(), collection);
+            && memory.status() == MemoryStatus.PROPOSED && collections.contains(memory.collection());
     }
 
 

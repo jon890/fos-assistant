@@ -92,17 +92,6 @@ public class ProactiveCheckGuard {
 
 
     /**
-     * 그 실행이 하루 정리 트리면 그 실행이 다루는 collection 을 낸다. 아니면 빈 값이다. 이 트리의 기억 도구와 조립은 그 에이전트가 받는 collection 대신 이 값
-     * 하나를 쓴다(ADR-20261204 / memory-job-runs).
-     */
-    public Optional<String> organizeCollectionOf(AgentExecution execution) {
-        return checkOf(execution)
-            .filter(check -> check.trigger() == CheckTrigger.MEMORY_ORGANIZE)
-            .map(ProactiveCheck::targetCollection);
-    }
-
-
-    /**
      * 그 사용자의 오늘(서비스 시간대) 하루 정리가 쓸 수 있는 루트 실행 번호다. 어제 시작해 자정을 넘겨 도는 실행도 넣는다. 하루 정리 트리는 맡기기를 받지 않아 루트 실행만
      * 기억을 쓴다. 하루 상한은 이 실행들이 {@link #organizeDayStart()} 뒤에 남긴 기록으로 센다(설계 DECISION23).
      */

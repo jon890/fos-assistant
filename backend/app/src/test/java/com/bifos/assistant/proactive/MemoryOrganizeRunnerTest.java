@@ -209,12 +209,14 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
         tick();
 
         ProactiveCheck check = onlyOrganizeCheck();
-        assertThat(check.targetCollection()).isEqualTo("core");
+        assertThat(check.targetCollection()).as("기본 비서가 받는 영역 전부를 보는 전체 실행이다").isNull();
+        assertThat(check.organizeCollections()).contains("core", "knowledge").doesNotContain("identity", "task-knowledge");
         assertThat(check.writesAllowed()).isFalse();
         assertThat(check.status()).isEqualTo(CheckStatus.SUCCEEDED);
         HermesRunCommand sent = stub().received().getLast();
         assertThat(sent.instructions()).contains("기억 정리", "replaces", "knowledge_archive");
-        assertThat(sent.input()).contains("정리할 기억 영역: core", "<external-data>", "번호 " + proposal.id() + ", 종류 새 문서", "이사 날짜");
+        assertThat(sent.input()).contains("<external-data>", "번호 " + proposal.id() + ", 영역 core, 종류 새 문서", "이사 날짜")
+            .containsPattern("정리할 기억 영역: [^\\n]*\\bcore\\b[^\\n]*\\bknowledge\\b");
 
         tick();
         tick();
@@ -392,6 +394,66 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
         ProactiveCheck check = onlyOrganizeCheck();
         assertThat(check.hermesRootSessionId()).isNotNull();
         assertThat(stub().deletedSessions()).extracting(StubHermesRunsClient.SessionLookup::sessionId).contains(check.hermesRootSessionId());
+    }
+
+
+    @Test
+    @DisplayName("기본 비서가 받지 않는 identity 영역에 쓰는 중인 기억이 있으면 전체 실행이 끝난 뒤 다음 차례에 identity 하나만 보는 실행을 따로 연다")
+    void opensSeparateIdentityRun() throws Exception {
+        fact("고양이", "고양이 둘을 키운다");
+        Memory identity = fact("말투", "존댓말로 짧게 답한다");
+        jdbc.update("UPDATE memory SET collection = 'identity' WHERE id = ?", identity.id());
+        answerWith("바꿀 것이 없다");
+
+        tick();
+        assertThat(onlyOrganizeCheck().organizesAllAreas()).as("한 차례에 실행 하나만 연다").isTrue();
+        tick();
+
+        List<ProactiveCheck> rows = organizeChecks();
+        assertThat(rows).hasSize(2);
+        assertThat(rows).filteredOn(ProactiveCheck::organizesAllAreas).singleElement()
+            .satisfies(all -> assertThat(all.organizeCollections()).contains("core").doesNotContain("identity"));
+        assertThat(rows).filteredOn(row -> "identity".equals(row.targetCollection())).singleElement()
+            .satisfies(only -> assertThat(only.organizeCollections()).containsExactly("identity"));
+        List<HermesRunCommand> sent = stub().received();
+        assertThat(sent.get(sent.size() - 2).instructions()).as("전체 실행의 기억 문맥").contains("고양이").doesNotContain("존댓말로 짧게");
+        assertThat(sent.getLast().instructions()).as("identity 실행의 기억 문맥").contains("말투").doesNotContain("고양이 둘을");
+    }
+
+
+    @Test
+    @DisplayName("정리가 시작된 뒤 새로 남은 제안은 그 정리가 성공해도 지우지 않는다")
+    void keepsProposalMadeDuringRun() throws Exception {
+        fact("고양이", "고양이 둘을 키운다");
+        Memory before = leftoverProposal("이사 날짜", "이사는 1월 15일");
+        List<Memory> during = new java.util.ArrayList<>();
+        stub().willAnswer(command -> {
+            clock.set(clock.instant().plusSeconds(5));
+            during.add(leftoverProposal("면접 날짜", "면접은 12월 10일"));
+            return HermesRunResult.of("run-" + UUID.randomUUID(), null, "completed", "1개를 정리했다", "model", "provider", TokenUsage.empty());
+        });
+
+        tick();
+        tick();
+
+        assertThat(onlyOrganizeCheck().status()).isEqualTo(CheckStatus.SUCCEEDED);
+        assertThat(memories.findById(before.id())).as("시작 전 제안은 지운다").isEmpty();
+        assertThat(memories.findById(during.getFirst().id())).as("시작 뒤 제안은 남긴다").isPresent();
+    }
+
+
+    @Test
+    @DisplayName("풀리지 않는 [[key]] 가 있는 문서는 하루 정리 입력의 깨진 연결에 번호, 제목, 그 key 로 나오고, 풀리는 연결은 나오지 않는다")
+    void listsBrokenLinksInInput() throws Exception {
+        memoryService.createDocument(user, "core", "ankle-rehab", "발목 재활", "재활 운동을 한다");
+        Memory broken = memoryService.createDocument(user, "core", "ankle", "발목 접질림", "재활은 [[ankle-rehab]] 과 [[ankle-plan]] 을 본다");
+        answerWith("바꿀 것이 없다");
+
+        tick();
+
+        String input = stub().received().getLast().input();
+        assertThat(input).contains("깨진 연결", "번호 " + broken.id() + ", 제목: 발목 접질림", "풀리지 않는 연결: [[ankle-plan]]")
+            .doesNotContain("풀리지 않는 연결: [[ankle-rehab]]");
     }
 
 

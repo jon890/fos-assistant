@@ -42,6 +42,7 @@ import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Delegate;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebOutcomes;
@@ -189,11 +190,21 @@ public class ProactiveCheckService {
     }
 
 
-    /** 하루 정리를 처음 채우기처럼 새 점검 자리에서 읽기 경계로 연다. collection 은 살펴보기 줄과 같은 트랜잭션에서 적는다(ADR-20261204 / memory-job-runs). */
-    public void startMemoryOrganize(CurrentUser user, String primaryCode, String collection, Consumer<ProactiveCheck> beforeRun) {
+    /**
+     * 하루 정리를 처음 채우기처럼 새 점검 자리에서 읽기 경계로 연다. 영역과 영역 집합은 살펴보기 줄과 같은 트랜잭션에서 적는다(ADR-20261214 /
+     * memory-organize-all-areas).
+     *
+     * @param collection 영역 하나만 보는 실행의 영역. 기본 비서가 받는 영역 전부를 보는 전체 실행은 null 이다
+     * @param collections 그 실행이 읽고 쓰는 영역 집합
+     */
+    public void startMemoryOrganize(
+        CurrentUser user, String primaryCode, String collection, Set<String> collections, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, primaryCode);
         requireReady(readiness.checkEvent());
-        Consumer<ProactiveCheck> recorded = check -> check.recordTargetCollection(collection);
+        Consumer<ProactiveCheck> recorded = check -> {
+            check.recordTargetCollection(collection);
+            check.recordTargetCollections(collections);
+        };
         open(user, agent, CheckTrigger.MEMORY_ORGANIZE, recorded.andThen(beforeRun), null, List.of(), BriefingContext.EMPTY,
             SuggestContext.EMPTY);
     }

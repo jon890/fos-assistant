@@ -84,8 +84,9 @@ public class KnowledgeDocuments {
 
 
     /**
-     * 하루 정리 트리의 쓰기다. {@code organize} 가 null 이면 보통 쓰기와 같다. 하루 정리면 그 실행의 collection 이 지식이고 새 문서도 지식이어야 하며, 하루 상한을
-     * 보며, 출처 없는 쓰기를 거절하고, {@code replaces} 의 남은 제안을 옮긴 뒤 지운다(설계 「하루 정리(PR2)」 의 쓰기).
+     * 하루 정리 트리의 쓰기다. {@code organize} 가 null 이면 보통 쓰기와 같다. 하루 정리면 새 문서의 collection 을 요청이 그 실행의 영역 집합 안에서 골라야 하고,
+     * 하루 상한을 보며, 출처 없는 쓰기를 거절하고, {@code replaces} 의 남은 제안을 옮긴 뒤 지운다({@code docs/features/memory/memory-topic-thread/design.md} 의
+     * 「하루 정리(PR2)」). 정리의 새 문서는 늘 합치기라 비운 collection 을 채우지 않고 거절한다.
      *
      * <p>새 문서의 collection 은 요청이 고른 것이다. 서버는 그 값을 바꾸지 않고, 그 실행이 받지 않거나 문서를 둘 수 없는 collection 이면 거절한다.
      *
@@ -96,19 +97,15 @@ public class KnowledgeDocuments {
         if (MemorySecrets.present(request.title(), request.content(), request.summary())) {
             return KnowledgeResult.of(Outcome.SECRET_REFUSED);
         }
-        String collection = request.collection() != null ? request.collection() : organize != null ? organize.collection() : COLLECTION;
-        if (request.memoryId() == null && (!MemoryTopics.topicCollection(collection) || !access.allows(collection))) {
+        String collection = request.collection() != null ? request.collection() : organize != null ? null : COLLECTION;
+        if (request.memoryId() == null && (collection == null || !MemoryTopics.topicCollection(collection) || !access.allows(collection))) {
             return KnowledgeResult.of(Outcome.COLLECTION_NOT_ALLOWED);
         }
         if (organize == null) {
             limit.lockWrites(user);
             return encrypted(() -> request.memoryId() == null ? create(user, access, collection, request, List.of()) : revise(user, access, request, List.of()));
         }
-        // 하루 정리는 아직 collection 마다 따로 돌고 문서는 개인 지식 실행만 쓴다. 영역을 넘는 정리는 설계 「하루 정리(PR2)」 가 연다
-        if (!COLLECTION.equals(organize.collection())) {
-            return KnowledgeResult.of(Outcome.TARGET_NOT_FOUND);
-        }
-        if (request.memoryId() == null && !collection.equals(organize.collection())) {
+        if (request.memoryId() == null && !organize.collections().contains(collection)) {
             return KnowledgeResult.of(Outcome.COLLECTION_NOT_ALLOWED);
         }
         OrganizeScope.Gate gate = limit.organizeGate(user, organize, request.memoryId(), request.replaces(), false);
@@ -207,14 +204,23 @@ public class KnowledgeDocuments {
      * 같은 key 의 줄은 번호만 찾고 처음 읽을 때 잠근다(rule-68).
      *
      * <p>key 는 사용자 안에서 하나다. 다른 collection 에 같은 key 의 쓰는 중 주제 문서가 있으면 만들지 않는다. 그 문서가 이 실행이 받지 않는 collection 에 있으면
-     * 번호를 알리지 않는다. 막지 않으면 {@code [[key]]} 가 번호 작은 쪽으로 풀려 엉뚱한 문서가 열린다.
+     * 번호를 알리지 않는다. 막지 않으면 {@code [[key]]} 가 번호 작은 쪽으로 풀려 엉뚱한 문서가 열린다. 이번에 합쳐 대신할 옛 문서는 그 검사에서 뺀다.
+     *
+     * <p>새 문서는 대신할 옛 문서의 key 를 어느 collection 에서든 넘겨받는다. 다른 collection 의 다른 쓰는 중 주제 문서도 그 key 를 쓰면(배포 전부터 겹친 key)
+     * 넘겨받지 않고 그 key 에 짧은 꼬리를 붙인 key 를 받는다({@code docs/features/memory/memory-topic-thread/design.md} 의 「영역을 넘는 합치기(PR2)」).
      */
     private KnowledgeResult create(CurrentUser user, MemoryAccess access, String collection, KnowledgeWriteRequest request, List<Long> proposals) {
-        Optional<Memory> elsewhere = activeTopicWithKeyElsewhere(user.id(), collection, request.documentKey());
-        if (elsewhere.isPresent()) {
+        String key = request.documentKey();
+        boolean inherits = merges.holdsKey(user, access, request.replaces(), key);
+        Optional<Memory> elsewhere = activeTopicWithKeyElsewhere(user, access, collection, key, request.replaces());
+        if (elsewhere.isPresent() && !inherits) {
             return new KnowledgeResult(Outcome.KEY_EXISTS, access.allows(elsewhere.get().collection()) ? elsewhere.get().id() : null);
         }
-        Optional<Memory> sameKey = memories.findUserDocumentId(user.id(), collection, request.documentKey()).flatMap(memories::findByIdForUpdate);
+        if (elsewhere.isPresent()) {
+            key = MemoryTopicKeys.withTail(key);
+            inherits = false;
+        }
+        Optional<Memory> sameKey = memories.findUserDocumentId(user.id(), collection, key).flatMap(memories::findByIdForUpdate);
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.FORGOTTEN) {
             // 대화에서 지운 같은 key 의 문서는 지우기를 먼저 확정하고 새로 쓴다. 남겨 두면 key 의 유일 제약에 걸린다.
             // 출처별 지우기의 대기는 24시간 되돌리기를 지키려고 확정하지 않고 다른 key 를 쓰게 한다
@@ -224,12 +230,13 @@ public class KnowledgeDocuments {
             memories.flush();
             sameKey = Optional.empty();
         }
-        // 같은 key 의 쓰는 중 문서를 합쳐 대신하면 새 문서가 그 key 를 넘겨받는다. 넣기 전에 옛 key 를 비워 유일 제약에 걸리지 않게 한다
-        Optional<Long> keyHolder = sameKey.filter(found -> found.status() == MemoryStatus.ACCEPTED)
-            .flatMap(found -> merges.releaseKey(user, access, request.replaces(), request.documentKey(), collection));
-        if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.ACCEPTED && keyHolder.isEmpty()) {
+        // 같은 collection 의 같은 key 문서는 이번에 합쳐 대신할 때만 key 를 넘겨준다
+        if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.ACCEPTED
+            && !(request.replaces().contains(sameKey.get().id()) && merges.replaceable(user, access, sameKey.get(), null))) {
             return new KnowledgeResult(Outcome.KEY_EXISTS, sameKey.get().id());
         }
+        // 대신할 옛 문서가 쓰던 key 는 새 문서가 넘겨받는다. 넣기 전에 옛 key 를 비워 유일 제약과 옛 문서로의 풀이를 막는다
+        List<Long> keyHolders = inherits ? merges.releaseKey(user, access, request.replaces(), key) : List.of();
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.PROPOSED) {
             // 풀지 못한 제안은 본문을 비교할 수 없고, 지운 뒤 새 문서의 암호화가 막히면 제안만 잃는다. 지우기 전에 멈춘다
             if (!sameKey.get().readable()) {
@@ -250,13 +257,13 @@ public class KnowledgeDocuments {
             memories.flush();
         }
         Memory created = Memory.remembered(user.id(), request.title(), request.content(), new MemoryPlacement(collection, MemoryRetrieval.SEARCH),
-            request.executionId(), null, clock.instant()).asDocument(request.documentKey())
+            request.executionId(), null, clock.instant()).asDocument(key)
             .fillSummary(request.summary() == null ? "" : request.summary(), null);
         created.provenance(created.provenance().with(request.provenance()));
         Memory saved = texts.insert(created);
         // 합친 옛 문서는 지우기 대기가 되고 새 문서가 그 출처 표시를 이어받는다(스펙 DECISION27, DECISION35). 하루 정리가 옮긴 제안은 대기 없이 지운다
         List<Long> replaced = new ArrayList<>(merges.merge(user, access, saved,
-            request.replaces().stream().filter(id -> !proposals.contains(id)).toList(), keyHolder.orElse(null)));
+            request.replaces().stream().filter(id -> !proposals.contains(id)).toList(), keyHolders));
         merges.eraseProposals(proposals, MemoryCaptureService.ORGANIZE_PROPOSAL);
         MemoryStatus previous = replaced.isEmpty() && !proposals.isEmpty() ? MemoryStatus.PROPOSED : null;
         replaced.addAll(proposals);
@@ -265,7 +272,7 @@ public class KnowledgeDocuments {
         log.info("knowledge captured userId={} memoryId={} executionId={} kind={} replaced={}", user.id(), saved.id(), request.executionId(),
             MemoryCaptureKind.CREATED, replaced);
         List<Long> notReplaced = request.replaces().stream().distinct().filter(id -> !replaced.contains(id)).toList();
-        return new KnowledgeResult(Outcome.CREATED, saved.id(), replaced, notReplaced);
+        return new KnowledgeResult(Outcome.CREATED, saved.id(), replaced, notReplaced, key.equals(request.documentKey()) ? null : key);
     }
 
 
@@ -326,9 +333,11 @@ public class KnowledgeDocuments {
         StringBuilder text = new StringBuilder("\n\n가리키는 문서:");
         for (String key : keys) {
             // 실행용 읽기를 지난다. 통째로 빠지는 기억은 「없음」, 가린 기억은 가림의 제목이다
+            // 쓰는 중 문서가 없으면 되돌릴 수 있는 합치기의 옛 key 로 보고 합친 문서로 푼다(스펙 DECISION23)
             Optional<Memory> target = memories.findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope.USER, user.id(), key).stream()
                 .filter(found -> MemoryTopics.personal(found) && found.readable() && memoryService.readableByTool(found, access))
                 .findFirst()
+                .or(() -> merges.resolveOldKey(user.id(), key).filter(found -> found.readable() && memoryService.readableByTool(found, access)))
                 .flatMap(found -> executionReads.forExecution(List.of(found), access.personalOnly()).stream().findFirst());
             text.append("\n- [[").append(key).append("]] ")
                 .append(target.map(found -> "번호 " + found.id() + ": " + found.title()).orElse("없음"));
@@ -381,10 +390,12 @@ public class KnowledgeDocuments {
     }
 
 
-    /** 그 사용자의 다른 collection 에 같은 key 를 가진 쓰는 중(보관 아님) 주제 문서다. 번호 작은 쪽을 낸다. */
-    private Optional<Memory> activeTopicWithKeyElsewhere(Long userId, String collection, String documentKey) {
-        return memories.findByScopeAndOwnerUserIdAndDocumentKeyAndCollectionNotOrderByIdAsc(MemoryScope.USER, userId, documentKey, collection).stream()
+    /** 그 사용자의 다른 collection 에 같은 key 를 가진 쓰는 중(보관 아님) 주제 문서다. 이번에 합쳐 대신할 옛 문서는 뺀다. 번호 작은 쪽을 낸다. */
+    private Optional<Memory> activeTopicWithKeyElsewhere(
+        CurrentUser user, MemoryAccess access, String collection, String documentKey, Collection<Long> replaces) {
+        return memories.findByScopeAndOwnerUserIdAndDocumentKeyAndCollectionNotOrderByIdAsc(MemoryScope.USER, user.id(), documentKey, collection).stream()
             .filter(found -> MemoryTopics.personal(found) && found.retrieval() != MemoryRetrieval.ARCHIVE)
+            .filter(found -> !(replaces.contains(found.id()) && merges.replaceable(user, access, found, null)))
             .findFirst();
     }
 
