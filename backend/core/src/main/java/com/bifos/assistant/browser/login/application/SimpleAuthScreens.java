@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.login.application.port.SimpleAuthOpeners;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -307,7 +308,7 @@ public class SimpleAuthScreens {
                 return true;
             });
         } catch (RuntimeException ex) {
-            log.debug("simple auth tab clear failed kind={}", ex.getClass().getSimpleName());
+            log.debug("simple auth tab clear failed cause={}", FailureCause.trace(ex));
         }
         return driver.close(userId, tab.tab(), Set.of());
     }
@@ -321,7 +322,7 @@ public class SimpleAuthScreens {
                 .filter(element -> element.tag().equals("select") || (element.tag().equals("input") && OTHER_TEXT_TYPES.contains(element.type()))).toList();
             LoginScreenScript.clear(connection, digest, inputs);
         } catch (IllegalStateException | CompletionException ex) {
-            log.debug("simple auth clear failed kind={}", ex.getClass().getSimpleName());
+            log.debug("simple auth clear failed cause={}", FailureCause.trace(ex));
         }
     }
 

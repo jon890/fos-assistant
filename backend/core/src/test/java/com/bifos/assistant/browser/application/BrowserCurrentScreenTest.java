@@ -84,24 +84,24 @@ class BrowserCurrentScreenTest {
 
 
     @Test
-    @DisplayName("창 맞추기와 죽은 창 정리, 임시 탭은 서비스 동작으로 가고 Control Plane 은 탭을 닫지 않는다")
+    @DisplayName("창 맞추기와 죽은 창 정리는 서비스 동작으로 가고 Control Plane 은 탭을 닫지 않는다")
     void windowWorkGoesToService() {
         screens.trim(browser, CDP, 2, Set.of("popup"), true);
         screens.crashed(running(), "base");
-        assertThat(screens.openTemporary(running())).isEqualTo("blank");
 
-        assertThat(service.calls).containsExactly("screen.trim", "screen.recover:base", "screen.temporary.open");
+        assertThat(service.calls).containsExactly("screen.trim", "screen.recover:base");
     }
 
 
     @Test
-    @DisplayName("서비스가 창을 맞추지 못해도 인계는 멈추지 않고 임시 탭을 열지 못하면 실패로 알린다")
+    @DisplayName("서비스가 창을 맞추지 못하거나 죽은 창을 정리하지 못해도 인계는 멈추지 않는다")
     void windowWorkFailureKinds() {
         service.unreachable = true;
 
         screens.trim(browser, CDP, 2, Set.of(), true);
         screens.crashed(running(), "base");
-        assertThatThrownBy(() -> screens.openTemporary(running())).isInstanceOf(IllegalStateException.class);
+
+        assertThat(service.calls).containsExactly("screen.trim", "screen.recover:base");
     }
 
 

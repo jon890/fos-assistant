@@ -92,19 +92,6 @@ public class BrowserCurrentScreen {
     }
 
 
-    /**
-     * 로그인 끝 확인이 쓸 임시 탭을 연다. 서비스가 이 탭을 지금 화면으로 세지 않는다. 닫는 것은 부른 쪽이다.
-     *
-     * @throws IllegalStateException 서비스가 탭을 열지 못했다
-     */
-    public String openTemporary(RunningBrowser running) {
-        if (service.openTemporary(target(running)) instanceof BrowserScreenLink.Done<String> done) {
-            return done.value();
-        }
-        throw new IllegalStateException("browser temporary tab failed");
-    }
-
-
     /** 브라우저가 종료되면 그 프로세스의 창 번호를 모두 잊는다. */
     public void forget(Long browserId) {
         browsers.remove(browserId);

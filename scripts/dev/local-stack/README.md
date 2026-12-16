@@ -20,6 +20,10 @@
 | --- | --- |
 | Hermes root 설정의 `model` 절 | 운영과 같은 `openai-codex` 와 기본 모델. 새 profile 이 이 절을 물려받는다. 없으면 실행마다 "not connected to any AI provider" 로 끝난다 |
 | 그룹 모델 단계표 | 비었을 때만 Instant, Medium, High 칸을 Codex 모델 하나와 추론 강도 low, medium, high 로 채우고 기본 칸을 Medium 으로 둔다. Codex 로그인 전이면 채우지 못했다고 알리고, 로그인 뒤 `up` 을 다시 돌리면 채운다 |
+| 브라우저 중계 서명 비밀 | Control Plane 이 뜨면 관리자 API 로 상태를 확인하고 비었을 때만 만든다. 이미 연결한 브라우저가 쓰는 값은 유지한다 |
+| 기본 도구 | 격리 실행 공간이 필요한 도구의 대기를 끝내고, 웹 검색처럼 그 공간이 필요 없는 대기 도구는 켠다. 이 로컬 스택에는 실행 공간 정책을 설치하지 않는다 |
+
+브라우저 중계 서명 비밀 준비가 실패하면 `up` 은 이유를 알리고 멈춘다. 이미 띄운 컨테이너는 계속 실행되며, 실패 원인을 해결한 뒤 `up` 을 다시 돌리면 나머지 준비도 이어진다.
 
 MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클라이언트 기본 비밀번호(`MYSQL_PWD`)는 주지 않는다. 주면 빈 볼륨의 첫 초기화에서 공식 이미지의 초기화 스크립트가 root 접속을 거절당해 사용자를 만들지 못한다. 그렇게 첫 초기화가 멈춘 볼륨은 `down` 뒤 볼륨 `fos-local-mysql` 을 지우고 다시 띄운다.
 
@@ -31,6 +35,7 @@ MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클�
 # cwd: 저장소 root
 node scripts/dev/local-stack.ts up                 # 모두 띄운다. 바뀐 것만 다시 만든다
 node scripts/dev/local-stack.ts up backend         # Control Plane 만 다시 만들어 띄운다(Gradle bootJar 뒤 컨테이너 교체)
+node scripts/dev/local-stack.ts up backend --no-deps # compose 로 Control Plane 만 띄운 뒤 MCP 연결을 확인한다
 node scripts/dev/local-stack.ts compose build web  # 같은 env 파일로 docker compose 를 그대로 부른다
 node scripts/dev/local-stack.ts status
 node scripts/dev/local-stack.ts logs hermes --follow   # mysql, docker-proxy, hermes, backend, web
@@ -81,6 +86,8 @@ node scripts/dev/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 - 이미지와 jar 빌드는 슬롯끼리 한 번에 하나만 한다. 둘이 함께 만들자 맥 부하가 100 까지 올라 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다. 잠금은 `~/.local/share/fos-assistant/local-stack-build.lock` 이고, 잡은 프로세스가 죽었으면 다음 빌드가 지우고 잡는다.
 - jar 는 슬롯의 데이터 자리에 내용 값 이름으로 두고, 새 jar 를 둘 때 지난 jar 를 지운다. 이 슬롯의 도는 backend 가 쓰는 jar 는 남긴다. 다른 워크트리가 띄운 backend 가 재시작할 때 그 jar 를 다시 열기 때문이다. `up hermes` 처럼 backend 를 바꾸지 않는 up 은 jar 를 만들지도 지우지도 않는다.
 - `up` 은 그 슬롯의 Hermes 컨테이너가 돌지 않으면 Hermes 집에 남은 `gateway.sock` 을 지운다. Hermes 가 비정상으로 끝나 이 항목이 남으면 다음 gateway 가 control listener 를 열지 못해 재시작을 거듭 실패한다. Docker Desktop 의 맥 폴더 마운트에서는 맥 쪽에서도 컨테이너 안에서도 파일이 없어 보이는데 bind 만 `EADDRINUSE` 로 실패하는 유령 항목이 남는다. 그래서 맥 쪽 파일을 지운 뒤, 같은 자리를 붙인 짧은 컨테이너 안에서 Hermes 와 같은 사용자로 그 경로에 `touch` 를 시도하고 `rm -f` 한다(2026-12-15 실측으로 풀린 방법).
+- 띄울 서비스에 Hermes 가 들고 돌고 있는 Hermes 가 unhealthy 면 `up` 은 Hermes 를 먼저 멈추고 위처럼 소켓을 지운 뒤 띄운다. 컨테이너 안에서 gateway 만 끝나면(메모리 부족에 따른 감시 종료 등) 소켓이 남아, 다시 뜬 gateway 가 `gateway session bootstrap control listener unavailable` 로 실패했다. 그 컨테이너를 다시 만들어도 같은 소켓 때문에 실패했다(2026-12-16 실측). `status` 는 Hermes 가 unhealthy 면 이 까닭을 함께 알린다.
+- 기본 슬롯이 아닌 슬롯의 web 은 로그인 쿠키 이름 앞머리(`AUTH_COOKIE_PREFIX`)를 슬롯 이름으로 받는다. 쿠키는 포트를 가리지 않아 슬롯끼리 localhost 의 쿠키를 덮고, 슬롯마다 비밀값이 달라 덮인 슬롯이 쿠키를 풀지 못했다(2026-12-16 실측). 기본 슬롯과 운영은 Auth.js 기본 이름을 그대로 쓴다.
 - `up` 은 compose 전에 이미 있는 에이전트 profile 마다 `plugins/fos-ctx` 를 지금 브랜치의 설치 묶음과 맞춘다. profile 은 만들 때만 plugin 을 받아, 다른 브랜치가 쓰던 슬롯을 다시 쓰면 옛 파일이 남고 플러그인의 정책 hook 확인이 거짓이 되어 제안이 열리지 않는다. 덮어쓴 profile 이 있는데 compose 가 Hermes 를 그대로 두었으면 Hermes 를 한 번 다시 띄운다. 기본 슬롯도 같다.
 - `up` 이 Hermes 를 띄웠거나 Control Plane 을 다시 만들었으면, 끝에 에이전트 profile 마다 `logs/agent.log` 에서 Control Plane MCP(`fos-assistant`)가 붙을 때까지 기다린다(단계마다 5분, Hermes 를 다시 띄우면 최대 약 10분). Hermes 는 Control Plane 보다 먼저 떠야 해서 처음 연결이 실패하면 다시 연결을 요청받을 때까지 쉬고 스스로 붙지 않는다. 그래서 쉬는 profile 이 보이면 Hermes 를 한 번 다시 띄우고, 그래도 안 붙거나 상한을 넘으면 그 profile 이름과 볼 곳을 알리고 멈춘다. 이 확인 때문에 `up hermes` 처럼 Hermes 만 다시 만드는 up 도 Control Plane 이 떠 있지 않으면 MCP 가 붙지 않아 실패로 끝난다. 그때는 `up` 으로 Control Plane 까지 띄운다. 2026-12-15 에 슬롯 평가 profile 이 이렇게 쉬어 회귀가 8분을 기다렸고, 기본 슬롯은 사람이 Hermes 를 다시 띄워야 했다.
 

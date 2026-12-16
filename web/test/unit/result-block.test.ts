@@ -47,6 +47,7 @@ test("설계 예시 블록을 읽는다", () => {
         emoji: "🧴",
         href: null,
         resume: null,
+        image: null,
       },
       {
         label: "올리브영 온라인몰",
@@ -55,6 +56,7 @@ test("설계 예시 블록을 읽는다", () => {
         emoji: null,
         href: null,
         resume: null,
+        image: null,
       },
       {
         label: "올리브영 역삼점",
@@ -63,6 +65,7 @@ test("설계 예시 블록을 읽는다", () => {
         emoji: null,
         href: null,
         resume: null,
+        image: null,
       },
     ],
   });
@@ -255,5 +258,27 @@ test("항목의 resume 속성은 r 뒤 숫자일 때만 읽는다", () => {
   assert.deepEqual(
     parsed.items.map((item) => item.resume),
     ["r1", null, null, null],
+  );
+});
+
+test("항목의 image 속성은 https 주소일 때만 사진 칸으로 읽고 글자를 바꾸지 않는다", () => {
+  const parsed = block('<result title="청소기 후보">', [
+    '<item image="https://img.example.com/a.jpg?w=1&amp;h=2" value="199,000원">청소기 A</item>',
+    '<item image=" https://img.example.com/b.jpg ">앞뒤 공백</item>',
+    '<item image="http://img.example.com/c.jpg">http 주소</item>',
+    '<item image="javascript:alert(1)">스크립트</item>',
+    `<item image="https://img.example.com/${"a".repeat(2000)}">너무 긴 주소</item>`,
+    "<item>사진 칸 없음</item>",
+  ]);
+  assert.deepEqual(
+    parsed.items.map((item) => item.image),
+    [
+      "https://img.example.com/a.jpg?w=1&h=2",
+      "https://img.example.com/b.jpg",
+      null,
+      null,
+      null,
+      null,
+    ],
   );
 });

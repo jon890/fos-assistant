@@ -3,7 +3,7 @@
 // 이 파일은 compose 앞뒤의 준비(비밀값, 원본, 묶음, jar)와 사용자 파일 칸 검사만 한다.
 // 띄우는 법과 필요한 칸은 scripts/dev/local-stack/README.md 가 갖는다. 운영 값은 쓰지 않는다.
 //
-//   node scripts/dev/local-stack.ts up [서비스...]   # 준비하고 compose 로 띄운다. 서비스를 주면 그것만 다시 만든다
+//   node scripts/dev/local-stack.ts up [서비스...] [--no-deps]  # 준비하고 compose 로 띄운다. --no-deps 는 지정한 서비스만 띄운다
 //   node scripts/dev/local-stack.ts down            # 컨테이너만 내린다. 로컬 데이터와 볼륨은 남는다
 //   node scripts/dev/local-stack.ts reset-db        # Control Plane DB 와 그것이 만든 profile 만 비우고 다시 띄운다. Codex 로그인은 남는다
 //   node scripts/dev/local-stack.ts status
@@ -62,7 +62,12 @@ import {
   parseEnvFile,
   withoutSlotArgument,
 } from "./local-stack/config.ts";
-import { adminToken, call } from "./local-stack/api.ts";
+import {
+  LocalApiError,
+  adminToken,
+  call,
+  ensureBrowserGateway,
+} from "./local-stack/api.ts";
 import {
   LANGFUSE_PLUGIN,
   catalogMismatch,
@@ -256,6 +261,10 @@ function writeSecretEnvFiles(
     web: {
       ASSISTANT_JWT_SECRET: secrets["jwt-secret"],
       AUTH_SECRET: secrets["auth-secret"],
+      // 쿠키는 포트를 가리지 않아 슬롯끼리 localhost 의 로그인 쿠키를 덮는다. 기본 슬롯이 아닌 슬롯은 쿠키 이름을 슬롯마다 다르게 둔다
+      ...(SLOT.index === 0
+        ? {}
+        : { AUTH_COOKIE_PREFIX: `authjs-${SLOT.name}` }),
       AUTH_GOOGLE_ID: user.get("AUTH_GOOGLE_ID") ?? "",
       AUTH_GOOGLE_SECRET: user.get("AUTH_GOOGLE_SECRET") ?? "",
     },
@@ -676,6 +685,38 @@ function hermesRunning(): boolean {
   return result.status === 0 && result.stdout.trim() === "true";
 }
 
+/** 이 슬롯 Hermes 컨테이너의 상태 검사 결과(healthy, unhealthy, starting)다. 컨테이너가 없거나 검사가 없으면 빈 값이다. */
+function hermesHealth(): string {
+  const result = spawnSync(
+    "docker",
+    [
+      "inspect",
+      "-f",
+      "{{if .State.Health}}{{.State.Health.Status}}{{end}}",
+      `${CONTAINER_PREFIX}hermes`,
+    ],
+    { encoding: "utf-8" },
+  );
+  return result.status === 0 ? result.stdout.trim() : "";
+}
+
+/**
+ * 띄울 서비스에 Hermes 가 들고(서비스를 주지 않으면 모두다) 돌고 있는 Hermes 가 unhealthy 면 참이다. 그때는 먼저 멈춰 남은 gateway.sock 을
+ * 지운 뒤 띄운다. 돌고 있는 컨테이너 안에서 gateway 가 끝나면(메모리 부족에 따른 감시 종료 등) 소켓이 남아 다시 뜬 gateway 가
+ * "gateway session bootstrap control listener unavailable" 로 실패하고, 그 컨테이너를 다시 만들어도 같은 소켓 때문에 실패했다(2026-12-16 실측).
+ */
+export function hermesNeedsFreshStart(
+  running: boolean,
+  health: string,
+  services: string[],
+): boolean {
+  return (
+    running &&
+    health === "unhealthy" &&
+    (services.length === 0 || services.includes("hermes"))
+  );
+}
+
 /** 잠금을 잡은 프로세스가 아직 살아 있으면 참이다. */
 function alive(pid: number): boolean {
   try {
@@ -742,6 +783,15 @@ export function withBuildLock<T>(
   work: () => T,
   lock: string = BUILD_LOCK,
 ): T {
+  const release = acquireLock(name, lock);
+  try {
+    return work();
+  } finally {
+    release();
+  }
+}
+
+function acquireLock(name: string, lock: string): () => void {
   const owner = join(lock, "pid");
   // 처음 쓰는 맥에는 잠금의 상위 폴더가 없다. 상위만 만들고 잠금 폴더는 배타적으로 만든다
   mkdirSync(dirname(lock), { recursive: true });
@@ -764,11 +814,7 @@ export function withBuildLock<T>(
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_000);
     }
   }
-  try {
-    return work();
-  } finally {
-    rmSync(lock, { recursive: true, force: true });
-  }
+  return () => rmSync(lock, { recursive: true, force: true });
 }
 
 // ---------- 띄우기 ----------
@@ -784,7 +830,14 @@ function prepare(services: string[] = []): Record<string, string> {
   checkout("providers", pins.providerRepo, pins.providerCommit);
   if (langfuseEnabled(PATHS.langfuse)) prepareLangfuse();
   const sourceCommit = sh("git", ["rev-parse", "HEAD"]);
-  const running = hermesRunning();
+  let running = hermesRunning();
+  if (hermesNeedsFreshStart(running, hermesHealth(), services)) {
+    log("Hermes 가 unhealthy 라 남은 gateway.sock 을 지우려고 먼저 멈춘다");
+    spawnSync("docker", ["stop", `${CONTAINER_PREFIX}hermes`], {
+      stdio: "ignore",
+    });
+    running = hermesRunning();
+  }
   if (removeStaleGatewaySocket(PATHS.hermesHome, running))
     log("Hermes 가 돌지 않는데 남아 있던 gateway.sock 을 지웠다");
   if (!running) clearGhostGatewaySocket(PATHS.hermesHome);
@@ -867,16 +920,6 @@ export function envText(values: Record<string, string>): string {
       )
       .join("\n") + "\n"
   );
-}
-
-/** 이 슬롯 서비스의 지금 컨테이너 id 다. 없으면 빈 문자열이다. */
-function containerIdOf(service: string): string {
-  const result = spawnSync(
-    "docker",
-    ["inspect", "-f", "{{.Id}}", `${CONTAINER_PREFIX}${service}`],
-    { encoding: "utf-8" },
-  );
-  return result.status === 0 ? result.stdout.trim() : "";
 }
 
 /**
@@ -1026,8 +1069,26 @@ function checkSlotMemory(): void {
     );
 }
 
-async function up(services: string[]): Promise<void> {
-  const backendBefore = containerIdOf("backend");
+export function parseUpArgs(args: string[]): {
+  services: string[];
+  noDeps: boolean;
+} {
+  const services = args.filter((arg) => arg !== "--no-deps");
+  const noDeps = services.length !== args.length;
+  if (noDeps && services.length === 0)
+    throw new StackError("--no-deps 를 쓸 때는 띄울 서비스를 지정한다");
+  for (const service of services)
+    if (!(SERVICES as readonly string[]).includes(service))
+      throw new StackError(
+        `up 에서 띄울 수 없는 서비스 또는 옵션이다: ${service}`,
+      );
+  return { services, noDeps };
+}
+
+async function up(args: string[]): Promise<void> {
+  const { services, noDeps } = parseUpArgs(args);
+  const backendName = `${CONTAINER_PREFIX}backend`;
+  const backendBefore = containerStartedAt(backendName);
   let hermesStartedBefore = "";
   let logOffsets = new Map<string, number>();
   let pluginSynced: string[] = [];
@@ -1072,6 +1133,7 @@ async function up(services: string[]): Promise<void> {
         "--wait",
         "--wait-timeout",
         "1200",
+        ...(noDeps ? ["--no-deps"] : []),
         ...services,
       ]),
     );
@@ -1103,8 +1165,26 @@ async function up(services: string[]): Promise<void> {
     restartHermes();
     hermesStarted = true;
   }
-  if (hermesStarted || containerIdOf("backend") !== backendBefore)
+  const backendStarted = containerStartedAt(backendName) !== backendBefore;
+  if (hermesStarted || backendStarted)
     await ensureMcpReady(logOffsets, hermesStarted);
+  if (services.length === 0 || services.includes("backend") || backendStarted) {
+    const release = acquireLock(
+      "브라우저 중계 서명 비밀 준비",
+      join(PATHS.run, "browser-gateway.lock"),
+    );
+    try {
+      if (await ensureBrowserGateway(adminToken()))
+        log("브라우저 중계 서명 비밀을 만들었다");
+    } catch (error) {
+      if (!(error instanceof LocalApiError)) throw error;
+      throw new StackError(
+        `브라우저 중계 서명 비밀 준비 실패. ${error.message}`,
+      );
+    } finally {
+      release();
+    }
+  }
   if (services.length === 0 || services.includes("backend"))
     await prepareModelTiers();
 }
@@ -1289,6 +1369,10 @@ async function status(): Promise<number> {
     { signal: AbortSignal.timeout(5_000) },
   ).catch(() => null);
   console.log(`Control Plane: ${response?.ok ? "응답함" : "응답 없음"}`);
+  if (hermesHealth() === "unhealthy")
+    console.log(
+      "Hermes 가 unhealthy 다. 로그에 control listener unavailable 이 있으면 남은 gateway.sock 때문이다. up hermes 가 Hermes 를 멈추고 소켓을 지운 뒤 다시 띄운다",
+    );
   return response?.ok ? 0 : 1;
 }
 
@@ -1560,7 +1644,7 @@ async function langfuse(action: string | undefined): Promise<number> {
   }
 }
 
-const USAGE = `사용법: node scripts/dev/local-stack.ts [--slot <이름>] <up [서비스...]|down|reset-db|status|logs <서비스> [--follow]|login codex|compose <인자...>|remove|langfuse up|down|status>
+const USAGE = `사용법: node scripts/dev/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps]|down|reset-db|status|logs <서비스> [--follow]|login codex|compose <인자...>|remove|langfuse up|down|status>
 슬롯: ${SLOT.name} (없으면 기본 슬롯. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)

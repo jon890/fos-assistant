@@ -238,6 +238,11 @@ function MessageBubbleRow({
           resumeMessageId={
             !streaming && typeof turn.id === "number" ? turn.id : undefined
           }
+          photoMessage={
+            !streaming && typeof turn.id === "number" && conversationId
+              ? { conversationId, messageId: turn.id }
+              : undefined
+          }
           onAnswer={
             streaming || !onAnswer
               ? undefined

@@ -59,6 +59,7 @@ import {
   fosMcpState,
   syncPolicyPluginProfiles,
   removeStaleGatewaySocket,
+  hermesNeedsFreshStart,
   slotCapacity,
   staleJars,
   upTouchesBackend,
@@ -522,6 +523,21 @@ test("Hermes 가 돌지 않을 때만 남은 gateway.sock 을 지운다", async 
   } finally {
     server.close();
   }
+});
+
+test("돌고 있는 Hermes 가 unhealthy 이고 띄울 서비스에 Hermes 가 들 때만 먼저 멈춰 남은 gateway.sock 을 지우게 한다", () => {
+  assert.equal(hermesNeedsFreshStart(true, "unhealthy", []), true);
+  assert.equal(
+    hermesNeedsFreshStart(true, "unhealthy", ["hermes", "backend"]),
+    true,
+  );
+  assert.equal(
+    hermesNeedsFreshStart(true, "unhealthy", ["backend", "web"]),
+    false,
+  );
+  assert.equal(hermesNeedsFreshStart(true, "healthy", []), false);
+  assert.equal(hermesNeedsFreshStart(true, "starting", ["hermes"]), false);
+  assert.equal(hermesNeedsFreshStart(false, "unhealthy", ["hermes"]), false);
 });
 
 test("빌드 잠금은 일을 마치면 풀리고, 죽은 프로세스가 남긴 잠금은 지우고 다시 잡는다", () => {

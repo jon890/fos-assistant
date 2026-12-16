@@ -52,6 +52,14 @@ public final class LoginValues {
     }
 
 
+    /** 이 값에 {@code more} 의 칸을 더한 값이다. 바이트는 복사하지 않고 함께 쓰고, 겹치는 칸은 이 값을 둔다. 유지 선택의 켜짐은 이 값의 것이다. */
+    public LoginValues plus(LoginValues more) {
+        Map<String, byte[]> joined = new HashMap<>(more.values);
+        joined.putAll(values);
+        return new LoginValues(joined, keep);
+    }
+
+
     /** 제출할 때 서버가 켜 둔 유지 선택이 켜져 있었는지다. 그런 선택이 없었으면 빈 값이다. */
     public Optional<Boolean> keep() {
         return Optional.ofNullable(keep);

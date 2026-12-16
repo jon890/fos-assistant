@@ -19,7 +19,25 @@ function requireEnv(name: string): string {
   return value;
 }
 
+/**
+ * 로그인 쿠키 이름의 앞머리다. 값이 없으면 Auth.js 기본 이름을 쓴다.
+ *
+ * <p>로컬 검증 스택은 슬롯마다 다른 비밀값으로 같은 localhost 에 뜨고, 쿠키는 포트를 가리지 않는다.
+ * 그래서 한 슬롯에서 로그인하면 다른 슬롯의 쿠키를 덮어 그 슬롯이 쿠키를 풀지 못했다(2026-12-16 실측).
+ * 로컬 스택만 기본 슬롯이 아닌 슬롯에 이 값을 준다. 운영은 주지 않는다.
+ */
+function slotCookies() {
+  const prefix = process.env.AUTH_COOKIE_PREFIX?.trim();
+  if (!prefix) return undefined;
+  return {
+    sessionToken: { name: `${prefix}.session-token` },
+    callbackUrl: { name: `${prefix}.callback-url` },
+    csrfToken: { name: `${prefix}.csrf-token` },
+  };
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
+  cookies: slotCookies(),
   providers: [
     Google({
       clientId: requireEnv("AUTH_GOOGLE_ID"),

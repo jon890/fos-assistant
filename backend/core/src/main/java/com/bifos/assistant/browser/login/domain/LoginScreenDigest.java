@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.domain;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.shared.util.Sha256;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -35,6 +36,8 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     public static final int FRAME_STEP = 1_000_000;
     /** 카드와 알림 줄에 보일 사이트 문구의 상한이다. */
     public static final int MAX_SITE_MESSAGE = 100;
+    /** 카드에 보일 보안 질문 글의 글자 상한이다. 웹의 응답 검사가 받는 길이와 같다. */
+    public static final int MAX_SCREEN_QUESTION = 200;
 
     public LoginScreenDigest {
         texts = List.copyOf(texts);
@@ -326,6 +329,31 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     }
 
 
+    /** 로그에 남길 주소다. scheme, 호스트, 경로만 두고 쿼리, 조각, 사용자 정보는 뺀다. 읽지 못하면 빈 값이다. */
+    public static String pathOnly(String url) {
+        try {
+            URI uri = URI.create(url == null ? "" : url);
+            return uri.getHost() == null ? "" : uri.getScheme() + "://" + uri.getHost() + (uri.getRawPath() == null ? "" : uri.getRawPath());
+        } catch (IllegalArgumentException ex) {
+            return "";
+        }
+    }
+
+
+    /**
+     * 로그에 남길 화면 모양이다. 글 없이 요소 종류의 개수만 센다(입력 칸, 그중 비밀번호 칸, 그림, 다른 출처 화면, 창 글). 판단이 칸을 놓쳤는지 로그로 알아보려는
+     * 것이다.
+     */
+    public String shape() {
+        long inputs = elements.stream().filter(element -> "input".equals(element.tag()) || "textarea".equals(element.tag())).count();
+        long passwords = elements.stream().filter(element -> "password".equals(element.type())).count();
+        long images = elements.stream().filter(element -> "img".equals(element.tag()) || "canvas".equals(element.tag())).count();
+        boolean dialog = texts.stream().anyMatch(Text::dialog);
+        return "inputs=" + inputs + "/passwords=" + passwords + "/images=" + images + "/frames=" + frames.size() + "/inner=" + inner.size()
+            + "/dialog=" + dialog;
+    }
+
+
     /**
      * 카드와 알림 줄에 보일 사이트 문구다(설계 「사이트 문구에서 넣은 값을 뺀다」). 줄바꿈을 지우고 100자에서 자른다. 쥔 값을 대소문자 구분 없이 찾아, 글에 들었으면
      * 넣은 값이 드러나지 않게 빈 값이다. 일부만 되풀이한 값은 찾지 못한다.
@@ -333,6 +361,16 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
      * @param values 그 진행 기록이 쥔 값(아이디, 비밀번호, 넣은 저장 아이디)
      */
     public static Optional<String> siteMessage(String text, List<String> values) {
+        return shownText(text, values, MAX_SITE_MESSAGE);
+    }
+
+
+    /**
+     * 카드에 보일 화면 글이다. {@link #siteMessage} 와 같이 줄바꿈을 지우고, 쥔 값이나 가린 표시가 든 글이면 빈 값이며, {@code max} 자에서 자른다.
+     *
+     * @param values 그 진행 기록이 쥔 값(아이디, 비밀번호, 넣은 저장 아이디)
+     */
+    public static Optional<String> shownText(String text, List<String> values, int max) {
         if (text == null) {
             return Optional.empty();
         }
@@ -343,11 +381,11 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
         if (held || line.isEmpty()) {
             return Optional.empty();
         }
-        if (line.length() <= MAX_SITE_MESSAGE) {
+        if (line.length() <= max) {
             return Optional.of(line);
         }
         // 두 글자로 된 문자(이모지 등)의 가운데에서 자르지 않는다
-        int end = Character.isLowSurrogate(line.charAt(MAX_SITE_MESSAGE)) ? MAX_SITE_MESSAGE - 1 : MAX_SITE_MESSAGE;
+        int end = Character.isLowSurrogate(line.charAt(max)) ? max - 1 : max;
         return Optional.of(line.substring(0, end));
     }
 

@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginCardTick.Kind;
 import com.bifos.assistant.browser.login.application.port.LoginCardSignals;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
@@ -56,14 +57,14 @@ public class LoginCardFollow {
                 signals.reopened(key, userId, state.step(), state.siteMessage(), state.siteName());
             }
         } catch (RuntimeException ex) {
-            log.warn("login card follow failed kind={}", ex.getClass().getSimpleName());
+            log.warn("login card follow failed cause={}", FailureCause.trace(ex));
             giveUp(userId, key);
         }
     }
 
 
     /**
-     * 따라가기가 예상 밖 예외로 멈췄다. 접힌 카드가 기록이 닫힐 때까지 바쁨으로 남지 않게 120초가 지난 때처럼 승인 패널 없는 {@code SETTLED} 로 펼친다. 알림은 보내지
+     * 따라가기가 예상 밖 예외로 멈췄다. 접힌 카드가 기록이 닫힐 때까지 바쁨으로 남지 않게 120초가 지난 때처럼 {@code UNKNOWN} 으로 펼친다. 알림은 보내지
      * 않는다. 웹이 다음 읽기에서 펼친 카드를 본다.
      */
     void giveUp(Long userId, UUID key) {
@@ -85,7 +86,7 @@ public class LoginCardFollow {
                 reopened(entry, logins.stall(entry));
             }
         } catch (RuntimeException ex) {
-            log.warn("login card follow could not reopen kind={}", ex.getClass().getSimpleName());
+            log.warn("login card follow could not reopen cause={}", FailureCause.trace(ex));
         } finally {
             entry.lock.unlock();
         }
@@ -111,7 +112,7 @@ public class LoginCardFollow {
                 return new LoginCardTick(Kind.DONE, LoginCards.state(entry, null));
             }
             if (entry.pressedAt != null && !logins.now().isBefore(entry.pressedAt.plus(LIMIT))) {
-                // 상한 안에 정해지지 않았다. 끝을 확인하지 못한 화면과 같게 승인 패널 없는 SETTLED 로 펼친다
+                // 상한 안에 정해지지 않았다. 끝인지 모르므로 원격 화면을 크게 권하는 UNKNOWN 으로 펼친다
                 log.info("login card follow timed out site={}", entry.site);
                 return reopened(entry, logins.stall(entry));
             }

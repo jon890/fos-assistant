@@ -13,6 +13,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
+import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -86,7 +87,7 @@ public class AccountPicks {
             log.info("login account picked site={}", entry.site);
             return true;
         } catch (RuntimeException ex) {
-            log.warn("login account pick failed site={} kind={}", entry.site, ex.getClass().getSimpleName());
+            log.warn("login account pick failed site={} cause={}", entry.site, FailureCause.trace(ex));
             return false;
         }
     }
@@ -159,7 +160,7 @@ public class AccountPicks {
         try {
             workLog = workLogs.opening(entry.userId, entry.originExecutionId, accountSite);
         } catch (RuntimeException ex) {
-            log.warn("login account opening was not logged site={} kind={}", accountSite, ex.getClass().getSimpleName());
+            log.warn("login account opening was not logged site={} cause={}", accountSite, FailureCause.trace(ex));
             return Optional.empty();
         }
         Optional<LoginScreenDigest.Element> found = Optional.empty();
@@ -203,7 +204,7 @@ public class AccountPicks {
             return cipher.mac(KeyOwner.user(userId), PURPOSE, chunk)
                 .map(bytes -> Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(bytes, MAC_BYTES)));
         } catch (IllegalStateException ex) {
-            log.warn("login account mac failed kind={}", ex.getClass().getSimpleName());
+            log.warn("login account mac failed cause={}", FailureCause.trace(ex));
             return Optional.empty();
         }
     }

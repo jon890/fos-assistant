@@ -199,7 +199,14 @@ class ChatWorkEnumContractTest {
     }
 
 
+    /**
+     * 응답에 나오지 않는 서버 안의 값이다. 로그인 호스트를 벗어났다는 판정 식 표시({@code LoginStep.LEFT})는 판단을 부를 차례일 뿐이고, {@link LoginCardState}
+     * 가 만들 때 {@code UNKNOWN} 으로 바꿔 카드에 나가지 않는다.
+     */
+    private static final List<Enum<?>> SERVER_ONLY = List.of(LoginStep.LEFT);
+
+
     private static List<String> names(Class<? extends Enum<?>> type) {
-        return Arrays.stream(type.getEnumConstants()).map(Enum::name).toList();
+        return Arrays.stream(type.getEnumConstants()).filter(value -> !SERVER_ONLY.contains(value)).map(Enum::name).toList();
     }
 }

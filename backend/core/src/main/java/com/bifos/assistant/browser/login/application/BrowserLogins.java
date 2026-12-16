@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
@@ -14,17 +15,22 @@ import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -42,12 +48,6 @@ public class BrowserLogins {
 
     /** 받은 값과 마지막 요청 뒤 로그인 탭을 두는 시간이다. */
     static final Duration LIFETIME = Duration.ofMinutes(10);
-    /**
-     * 작업 탭 확인이 거절된 뒤 같은 로그인 화면이면 카드 읽기와 판단이 작업 탭을 다시 열지 않는 동안이다. 카드 읽기가 되풀이될 때마다 작업 탭에서 사이트를
-     * 다시 열면 사이트가 자동 접근으로 막을 수 있다. 지나면 사람이 로그인 탭 밖(휴대폰 앱 등)에서 마쳤을 수 있어 한 번 더 본다. 사람이 누른 마침은 이 동안과
-     * 상관없이 한 번 본다.
-     */
-    static final Duration WORK_RECHECK = Duration.ofMinutes(1);
     private static final Set<String> ALL_FIELDS = Set.of("username", "password", "code");
     /** 제출에 한 번 쓰고 저장 후보에 넣지 않는 칸이다(설계 DECISION51). */
     private static final List<String> ONE_TIME = List.of("code", "answer", "captcha");
@@ -112,9 +112,10 @@ public class BrowserLogins {
         if (!entry.lock.tryLock()) {
             // 요청이 잠금을 쥔 동안의 읽기는 오류 대신 마지막으로 알던 단계를 돌려준다. 사람이 보낸 값을 판단하고 넣는 중이면 판단 중이다
             if (closed.containsKey(key)) {
-                throw busy();
+                throw busy(entry, "view_closed");
             }
-            return Optional.ofNullable(LoginCards.lastKnown(entry)).or(() -> LoginCards.submitting(entry)).orElseThrow(BrowserLogins::busy);
+            return Optional.ofNullable(LoginCards.lastKnown(entry)).or(() -> LoginCards.submitting(entry)).or(() -> LoginCards.preparing(entry))
+                .orElseThrow(() -> busy(entry, "view_locked"));
         }
         try {
             if (entry.ended || closed.containsKey(key)) {
@@ -133,7 +134,10 @@ public class BrowserLogins {
                 // 다시 넣어 달라는 동안은 화면을 다시 판정하지 않고 같은 칸을 돌려준다. 카드를 새로 그려도 칸이 남는다
                 return LoginCards.reenter(entry);
             }
-            return viewTab(entry, userId);
+            LoginCardState card = viewTab(entry, userId);
+            // 다른 요청이 잠금을 쥔 동안의 읽기가 돌려줄 마지막 카드다
+            entry.viewed = card;
+            return card;
         } finally {
             entry.lock.unlock();
         }
@@ -142,7 +146,6 @@ public class BrowserLogins {
 
     /** 로그인 탭을 판정하고 판단으로 카드를 채운다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
     LoginCardState viewTab(LoginEntry entry, Long userId) {
-        int checks = entry.workChecks;
         if (entry.dialogOpen) {
             // 닫지 않은 확인 창이 떠 있으면 탭의 스크립트가 멈춰 화면을 읽지 못한다. 사람이 원격 화면에서 답을 고른다
             entry.step = LoginStep.UNKNOWN;
@@ -158,7 +161,9 @@ public class BrowserLogins {
         boolean offer = entry.provider == null && entry.progress.submitted().isEmpty() && judged.form() != null;
         state = judging.card(entry, entry.working().tab(), offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(),
             entry.methodMissing) : state, false);
-        return unfilled(entry, judgedEnd(entry, state, judged.form(), checks));
+        LoginCardState card = judgedEnd(entry, state);
+        // 접힌 카드를 뒤 따라가기가 정할 때도 이 길이다. 제출 요청 안의 판단과 같이 한 번만 다시 넣는다
+        return unfilled(entry, card.step() == LoginStep.RETURNED ? refillOnce(entry, card) : card);
     }
 
 
@@ -180,21 +185,15 @@ public class BrowserLogins {
 
 
     /**
-     * 판단과 끝 확인이 끝이라고 본 카드는 작업 탭에서 로그인 화면이 사라졌는지 확인한 뒤에만 끝으로 돌려준다(설계 「PR8 로그인 끝」). 로그인 탭이 로그인
-     * 호스트를 떠난 것만으로 끝을 본 경우에도 실제 세션은 작업 탭이 확인한다. 확인하지 못하면 승인 기다림으로 두어 카드가 끝 안내를 보인 뒤 서버의 마침
-     * 확인에서 거절되는 모순을 만들지 않는다. 값 넣기, 단추 누르기, 다시 요청도 같은 확인을 거친다. {@code checks} 는 요청을 시작할 때의
-     * {@link LoginEntry#workChecks} 다. 그 요청 안에서 작업 탭 확인이 이미 거절됐으면 사이트 화면의 지문이 바뀌었어도 다시 열지 않는다. 진행 기록의
-     * 잠금을 쥔 쪽이 부른다.
+     * 판단이 끝이라고 본 카드면 받은 값의 저장을 확정하고 기억한 작업 주소로 돌아간다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 작업
+     * 탭을 다시 열어 판단을 뒤집지 않는다. 돌아간 뒤 비서의 다음 화면에 로그인이 다시 보이면 비서가 고리를 처음부터 다시 연다. 진행 기록의 잠금을 쥔 쪽이 부른다.
      */
-    LoginCardState judgedEnd(LoginEntry entry, LoginCardState state, LoginForm form, int checks) {
+    LoginCardState judgedEnd(LoginEntry entry, LoginCardState state) {
         if (state.step() != LoginStep.DONE || entry.finished || "reenter".equals(state.notice())) {
             return state;
         }
-        if (entry.workChecks != checks) {
-            entry.step = LoginStep.SETTLED;
-            return LoginCards.state(entry, form);
-        }
-        return finishWithWork(entry, false) ? LoginCards.state(entry, null) : LoginCards.state(entry, form);
+        finishWithWork(entry);
+        return LoginCards.state(entry, null);
     }
 
 
@@ -210,6 +209,8 @@ public class BrowserLogins {
             // 카드가 닫힌 뒤 늦게 온 요청이면 다시 만든 기록을 빼고 새 로그인 탭을 열지 않는다
             LoginEntry entry = lockedLoginEntry(userId, key);
             try {
+                // 카드 제출이 서버에 닿았는지 로그로 알 수 있게 칸 이름만 남긴다. 값은 남기지 않는다
+                log.info("login card submit site={}, step={}, fields={}", entry.site, entry.step, new TreeSet<>(values.fields()));
                 entry.submitting = true;
                 entry.touchedAt = clock.instant();
                 // 한 번 쓰는 값은 이 요청 안에서 시작한 판단의 요약에서만 가리고, 요청이 끝나면 놓는다(설계 DECISION51)
@@ -255,24 +256,104 @@ public class BrowserLogins {
 
     /** 받은 값을 넣고 제출한 뒤의 판정으로 단계를 정한다. 실제로 넣고 제출한 아이디와 비밀번호만 저장 후보로 둔다. */
     LoginCardState fillAndApply(LoginEntry entry, Long userId, LoginValues values) {
+        return fillAndApply(entry, userId, values, true);
+    }
+
+
+    /** {@link #fillAndApply(LoginEntry, Long, LoginValues)} 와 같다. {@code hold} 가 거짓이면 넣은 값을 저장 후보로 쥐지 않는다. 저장 값을 다시 넣을 때다. */
+    private LoginCardState fillAndApply(LoginEntry entry, Long userId, LoginValues given, boolean holdGiven) {
+        Optional<Joined> joined = joinCredentials(entry, given);
+        LoginValues values = joined.map(found -> given.plus(found.values())).orElse(given);
+        boolean hold = holdGiven && joined.map(found -> !found.saved()).orElse(true);
+        try {
+            return fillAndApplyJoined(entry, userId, values, hold);
+        } finally {
+            joined.ifPresent(found -> found.values().wipe());
+        }
+    }
+
+
+    /** 그림 글자나 답과 함께 넣을 아이디, 비밀번호다. {@code saved} 면 저장소에서 꺼낸 값이라 저장 후보로 쥐지 않는다. */
+    private record Joined(LoginValues values, boolean saved) {
+    }
+
+
+    /**
+     * 그림 글자나 보안 질문의 답만 넣는 제출인데, 카드가 보인 판단이 같은 화면에서 앞서 넣은 아이디나 비밀번호 칸도 골랐으면 진행 기록이 쥔 그 값을 같은
+     * 제출에 함께 넣는다(스펙 DECISION122 의 확장). 비밀번호를 비운 보안문자 화면에서 답만 제출하면 사이트가 비밀번호 없음으로 돌려보내고, 그 뒤 다시 넣기는
+     * 답 없이 제출해 보안문자를 넘지 못한다. 판단이 고른 칸으로만 정하고 사이트 이름으로 나누지 않는다. 저장 값으로 넣은 진행은 저장소에서 꺼내 시도 상한에
+     * 센다. 간편 로그인이거나, 판단이 없거나, 쥔 값이 없으면 빈 값이다.
+     */
+    private Optional<Joined> joinCredentials(LoginEntry entry, LoginValues values) {
+        boolean answerOnly = (values.get("captcha").isPresent() || values.get("answer").isPresent()) && values.get("username").isEmpty()
+            && values.get("password").isEmpty();
+        LoginJudgment judgment = entry.shown == null ? null : entry.shown.judgment();
+        if (!answerOnly || judgment == null || !judgment.login() || entry.provider != null) {
+            return Optional.empty();
+        }
+        List<String> fields = new ArrayList<>();
+        if (judgment.username() != null && entry.lastFilled.contains("username")) {
+            fields.add("username");
+        }
+        if (judgment.password() != null && entry.lastFilled.contains("password")) {
+            fields.add("password");
+        }
+        if (fields.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<LoginValues> held = entry.heldValues(fields);
+        if (held.isPresent()) {
+            log.info("login joined held values with answer site={}", entry.site);
+            return Optional.of(new Joined(held.get(), false));
+        }
+        if (!entry.savedFilled) {
+            return Optional.empty();
+        }
+        Optional<LoginValues> saved = cards.savedRefill(entry, fields);
+        saved.ifPresent(found -> log.info("login joined saved values with answer site={}", entry.site));
+        return saved.map(found -> new Joined(found, true));
+    }
+
+
+    private LoginCardState fillAndApplyJoined(LoginEntry entry, Long userId, LoginValues values, boolean hold) {
+        boolean credentials = values.get("username").isPresent() || values.get("password").isPresent();
+        Set<String> filledBefore = entry.lastFilled;
         // 앞서 보인 판단은 넣을 칸을 찾는 데 쓰고 넣은 뒤에 잊는다
         pressing(entry, false);
+        if (!credentials) {
+            // 그림 답이나 인증번호만 넣는 제출이다. 앞서 넣은 아이디, 비밀번호 칸을 잊으면 제출 뒤 같은 칸이 다시 보여도 다시 넣기를 알아보지 못한다
+            entry.lastFilled = filledBefore;
+        }
         Judged filled = loginFill.fill(entry, values).orElseGet(() -> driver.fill(userId, entry.working(), entry.progress, values));
         entry.shown = null;
         Judged judged = steps.afterFill(entry, filled);
+        String answerKind = values.get("captcha").isPresent() ? "captcha" : values.get("answer").isPresent() ? "answer" : null;
+        String submittedKind = answerKind != null ? answerKind : credentials ? "credentials" : values.get("code").isPresent() ? "code" : null;
+        if (submittedKind != null) {
+            // 사람이나 저장 값이 무엇을 냈는지 로그로 알 수 있게 남긴다. 값은 남기지 않는다. saved 는 저장 값을 꺼내 넣은 제출이다
+            log.info("login answer submitted site={}, kind={}, joined={}, saved={}, submitted={}", entry.site, submittedKind, answerKind != null && credentials,
+                !hold, judged.submitted());
+        }
         // 값을 넣지 못했으면 카드를 접지 않고 칸과 안내를 그대로 보인다(collapse). 까닭은 LoginFill 이 로그에 남긴다
         entry.unfilled = !judged.submitted();
         if (judged.submitted()) {
             // 실제로 칸에 넣고 제출한 값만 저장 후보로 삼는다. 새로 제출했으니 앞선 승인 화면은 잊는다
-            values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
-            values.get("password").ifPresent(entry::usePassword);
+            if (hold) {
+                values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
+                values.get("password").ifPresent(entry::usePassword);
+            }
             entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
+            if (answerKind != null) {
+                entry.answered = true;
+            }
             // 인증번호나 답만 넣은 제출은 세지 않는다. 세면 틀린 인증번호 뒤에 서버가 요청 단추를 다시 눌러 앞 번호가 무효가 된다
-            if (values.get("username").isPresent() || values.get("password").isPresent()) {
+            if (credentials) {
                 entry.submits++;
                 // 글 없이 돌아옴을 알아보는 데 쓰고, 새 값이라 앞서 확인 안 됨으로 저장한 표시는 이 값의 것이 아니다
                 entry.lastFilled = Stream.of("username", "password").filter(kind -> values.get(kind).isPresent()).collect(Collectors.toUnmodifiableSet());
-                entry.savedAs = null;
+                if (hold) {
+                    entry.savedAs = null;
+                }
             }
             entry.forgetApproval();
         }
@@ -326,9 +407,9 @@ public class BrowserLogins {
     }
 
 
-    /** 접은 누르기가 상한 안에 정해지지 않았다. 승인 패널 없는 {@code SETTLED} 로 두고 다음 누르기까지 그 단계를 돌려준다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
+    /** 접은 누르기가 상한 안에 정해지지 않았다. 끝인지 모르므로 원격 화면을 크게 권하는 {@code UNKNOWN} 으로 두고 다음 누르기까지 그 단계를 돌려준다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
     LoginCardState stall(LoginEntry entry) {
-        entry.step = LoginStep.SETTLED;
+        entry.step = LoginStep.UNKNOWN;
         entry.notice = null;
         entry.forgetApproval();
         entry.stalled = true;
@@ -350,17 +431,54 @@ public class BrowserLogins {
 
     /** 넣거나 누른 뒤의 판정으로 단계를 정하고, 끝났으면 저장한다. 끝나지 않았으면 바뀐 화면을 바로 판단한다. */
     LoginCardState applied(LoginEntry entry, Judged judged) {
-        int checks = entry.workChecks;
         entry.progress = judged.progress();
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
         entry.notice = judged.step() == LoginStep.WRONG ? "wrong" : null;
         if (judged.step() == LoginStep.DONE) {
-            finishWithWork(entry, false);
+            // 간편 로그인의 계정 단계 끝이다. 사이트 자체 로그인의 끝은 아래 판단이 정한다
+            finishWithWork(entry);
             return LoginCards.state(entry, judged.form());
         }
         entry.step = judged.step();
         LoginCardState state = LoginCards.state(entry, judged.form());
-        return entry.finished ? state : judgedEnd(entry, judging.card(entry, entry.working().tab(), state, true), judged.form(), checks);
+        if (entry.finished) {
+            return state;
+        }
+        LoginCardState card = judgedEnd(entry, judging.card(entry, entry.working().tab(), state, true));
+        return card.step() == LoginStep.RETURNED ? refillOnce(entry, card) : card;
+    }
+
+
+    /**
+     * 제출 뒤 판단이 넣은 칸이 다시 보이는 화면(값을 다시 넣어야 하는 화면)으로 본 카드다. 보안문자를 마친 뒤 비밀번호를 비우고 다시 로그인하라는 화면이
+     * 그 예다. 진행 기록이 쥔 값으로 그 자리에서 한 번만 다시 넣고 제출한다(스펙 DECISION122). 이미 한 번 했거나, 간편 로그인이거나, 쥔 값이 없으면 그
+     * 카드를 그대로 보인다. 사이트 이름으로 나누지 않고 판단의 단계로만 정한다.
+     */
+    private LoginCardState refillOnce(LoginEntry entry, LoginCardState card) {
+        if (entry.refilled || entry.provider != null) {
+            return card;
+        }
+        if (entry.answered) {
+            // 답을 낸 진행은 답 없이 다시 넣지 않는다. 사이트가 자동 접속으로 보고 막을 수 있다. 카드 폴링이 같은 카드로 이 길을 다시 타므로 한 번만 남긴다
+            entry.refilled = true;
+            log.info("login refill skipped after answer site={}", entry.site);
+            return card;
+        }
+        List<String> fields = Stream.of("username", "password").filter(entry.lastFilled::contains).toList();
+        Optional<LoginValues> held = entry.heldValues(fields);
+        // 저장 값으로 넣은 진행은 값을 쥐지 않는다. 저장소에서 한 번 더 꺼내고 시도 상한에 센다
+        boolean saved = held.isEmpty() && entry.savedFilled;
+        Optional<LoginValues> values = saved ? cards.savedRefill(entry, fields) : held;
+        if (values.isEmpty()) {
+            return card;
+        }
+        entry.refilled = true;
+        log.info("login refilled {} values once site={}", saved ? "saved" : "held", entry.site);
+        try {
+            return fillAndApply(entry, entry.userId, values.get(), !saved);
+        } finally {
+            values.get().wipe();
+        }
     }
 
 
@@ -371,14 +489,23 @@ public class BrowserLogins {
      * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}
      */
     public LoginCardState screen(Long userId, UUID key, String stuckTab) {
+        return screen(userId, key, stuckTab, null);
+    }
+
+
+    /** 판단을 그 넘기기를 낸 실행({@code origin})으로 돌리는 원격 화면 열기다. 「다 했어요」 뒤의 판단이 이 실행으로 돈다. */
+    public LoginCardState screen(Long userId, UUID key, String stuckTab, Long origin) {
         LoginEntry entry = lockedLoginEntry(userId, key);
         try {
+            entry.judgeOrigin = entry.judgeOrigin == null ? origin : entry.judgeOrigin;
             if (entry.finished) {
                 return LoginCards.state(entry, null);
             }
             // 원격 화면을 연 뒤에는 사람이 볼 확인 창을 서버가 닫지 않는다
             entry.stopDialogs();
-            // 사람이 화면에서 직접 하기로 했으니 넣지 못했다는 안내는 그만 보인다
+            // 사람이 화면에서 직접 하기로 했다. 카드에서 원격 화면으로 넘어간 때를 로그로 알 수 있게 남긴다
+            log.info("login screen taken by person site={}, step={}", entry.site, entry.step);
+            // 넣지 못했다는 안내는 그만 보인다
             entry.unfilled = false;
             // 원격 화면으로 직접 로그인하는 동안도 카드가 사람 차지로 남게 마지막 요청 시각을 갱신한다(browser-lock 설계 「주인 판정」)
             entry.touchedAt = clock.instant();
@@ -406,21 +533,24 @@ public class BrowserLogins {
      */
     private void keepBeforeScreen(LoginEntry entry) {
         JudgeSlot.Result shown = entry.shown;
-        if (shown == null || shown.judgment() == null || !SCREEN_KEEP_STAGES.contains(shown.judgment().stage()) || shown.judgment().keep() == null) {
+        // 로그인 화면이 아니라는 판단은 단계가 null 이다. Set.of 는 null 을 물으면 던진다
+        if (shown == null || shown.judgment() == null || !shown.judgment().login() || !SCREEN_KEEP_STAGES.contains(shown.judgment().stage())
+            || shown.judgment().keep() == null) {
             return;
         }
         try {
             KeepPress keep = driver.keepBeforeScreen(entry, shown);
             log.info("login keep before screen result={}", keep);
         } catch (RuntimeException ex) {
-            log.info("login keep before screen failed kind={}", ex.getClass().getSimpleName());
+            log.info("login keep before screen failed cause={}", FailureCause.trace(ex));
         }
     }
 
 
     /**
-     * 사람이 원격 화면에서 「다 했어요」 를 눌렀다. 제출 감지가 받은 값이 있고 로그인 탭에 로그인 칸이 남지 않았으면 끝난 것으로 보고 저장한다. 값을 받지
-     * 못했고 저장할 수 있으면 {@code reenter} 로 아이디와 비밀번호 칸을 다시 보이게 한다. 카드가 넣을 칸을 찾지 못한 화면에서 연 원격 화면이면 다시 묻지 않는다. 그 밖에는 저장 없이 끝을 돌려주고, 카드 닫기가 로그인 탭을 닫는다.
+     * 사람이 원격 화면에서 「다 했어요」 를 눌렀다. 로그인 탭을 판단해 끝일 때만 제출 감지가 받은 값을 저장하고 작업 주소로 돌아간다. 끝이 아니면 판단이 고른
+     * 카드(값 받기, 사람 할 일)를 다시 보이고 받은 값은 저장하지 않는다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝이지만 값을
+     * 받지 못했고 저장할 수 있으면 {@code reenter} 로 아이디와 비밀번호 칸을 다시 보이게 한다.
      *
      * @throws ApiException 같은 넘기기에 요청이 진행 중이면 {@code BROWSER_LOGIN_BUSY}
      */
@@ -430,7 +560,7 @@ public class BrowserLogins {
             return new LoginCardState("", "", LoginStep.DONE, List.of(), null, null);
         }
         if (entry.pressedKind != null || !entry.lockSoon()) {
-            throw busy();
+            throw busy(entry, "done");
         }
         try {
             if (entry.ended || closed.containsKey(key)) {
@@ -443,7 +573,25 @@ public class BrowserLogins {
             // 간편 로그인 팝업이 스스로 닫혔으면 사이트로 돌아온 화면으로 끝을 본다
             // 사이트가 로그인 뒤 유지 질문을 띄웠으면 사람이 화면을 돌려준 지금 서버가 유지 단추를 누른다(login-keep 스펙 REQ4)
             judging.keepAskAfterScreen(entry);
-            return cards.screenDone(entry, steps.settle(entry, driver.judge(userId, entry.working(), LoginForm.Progress.FRESH)), this::finish);
+            Judged judged = steps.settle(entry, driver.judge(userId, entry.working(), LoginForm.Progress.FRESH));
+            if (entry.provider != null && !entry.provider.sameSite) {
+                // 간편 로그인은 계정 단계가 사이트로 돌아왔는지로 본다
+                return cards.screenDone(entry, judged, this::finish);
+            }
+            Optional<JudgeStatus> status = judging.statusOn(entry, entry.working().tab());
+            if (status.isEmpty()) {
+                // 판단하지 못했다. 받은 값을 그대로 두고 다시 누르게 한다
+                throw new ApiException(ErrorCode.INTERNAL_ERROR, "login tab could not be judged");
+            }
+            if (status.get() == JudgeStatus.DONE) {
+                return cards.screenDone(entry, judged, this::finish);
+            }
+            // 끝이 아니다. 받은 값은 끝 판단 뒤에만 저장한다. 틀린 값이면 버리고, 남은 인증을 마친 뒤 다시 누를 수 있게 그 밖에는 둔다
+            if (status.get() == JudgeStatus.WRONG_VALUES) {
+                Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(LoginCredentials::wipe);
+            }
+            entry.step = judged.step();
+            return judging.card(entry, entry.working().tab(), LoginCards.state(entry, judged.form()), true);
         } finally {
             entry.lock.unlock();
         }
@@ -526,7 +674,7 @@ public class BrowserLogins {
                 try {
                     confirmed = confirmApproval(entry);
                 } catch (RuntimeException ex) {
-                    log.warn("card login approval confirm failed kind={}", ex.getClass().getSimpleName());
+                    log.warn("card login approval confirm failed cause={}", FailureCause.trace(ex));
                 }
             }
             if (!confirmed) {
@@ -566,59 +714,29 @@ public class BrowserLogins {
     }
 
 
+    /**
+     * 사람이 「다 했어요」 를 누르거나 끝냈다고 카드를 닫았다. 로그인 탭을 다시 판단해 끝이면 받은 값의 저장을 확정하고 작업 주소로 돌아간다. 간편 로그인은 계정
+     * 단계가 사이트로 돌아왔는지({@link ProviderSteps})로 본다. 시간이 지나 승인이 끊긴 화면이면 끝이 아니다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     */
     boolean confirmApproval(LoginEntry entry) {
-        return confirmApproval(entry, true);
-    }
-
-
-    /**
-     * 승인이 끝났는지 작업 탭으로 확인한다. {@code fresh} 면 사람이 누른 마침이라 앞선 거절과 상관없이 작업 탭을 한 번 본다. 같은 요청 안에서 이미 본
-     * 뒤면 거짓으로 두어 작업 탭을 두 번 열지 않는다.
-     */
-    boolean confirmApproval(LoginEntry entry, boolean fresh) {
-        return !entry.expiredBack
-            && (entry.provider == null || steps.settle(entry, driver.judge(entry.userId, entry.working(), entry.progress)).step() == LoginStep.DONE)
-            && finishWithWork(entry, fresh);
-    }
-
-
-    /**
-     * 작업 탭에 로그인 화면이 남았는지 본 뒤 끝낸다. {@code fresh} 가 아니면 같은 로그인 화면에서 {@link #WORK_RECHECK} 안에 거절된 확인을 되풀이하지
-     * 않는다.
-     */
-    private boolean finishWithWork(LoginEntry entry, boolean fresh) {
-        if (entry.provider != null) {
-            // 간편 로그인은 팝업이 돌아온 사이트 화면을 ProviderSteps 에서 확인한다.
-            entry.step = LoginStep.DONE;
-            finish(entry);
-            return true;
-        }
-        String screen = workCheckKey(entry);
-        Instant now = clock.instant();
-        if (!fresh && screen.equals(entry.refusedWork) && entry.refusedWorkAt != null && now.isBefore(entry.refusedWorkAt.plus(WORK_RECHECK))) {
-            // 같은 로그인 화면에서 작업 탭이 이미 로그인 화면이었다. 다시 열어도 같은 답이라 사이트를 또 열지 않는다
-            entry.step = LoginStep.SETTLED;
+        if (entry.expiredBack) {
             return false;
         }
-        entry.workChecks++;
-        if (!driver.resumeWork(entry.userId, entry.tab)) {
-            entry.refusedWork = screen;
-            entry.refusedWorkAt = now;
-            entry.step = LoginStep.SETTLED;
-            log.info("card login work tab still asks for login site={}", entry.site);
+        boolean ended = entry.provider != null ? steps.settle(entry, driver.judge(entry.userId, entry.working(), entry.progress)).step() == LoginStep.DONE
+            : judging.statusOn(entry, entry.working().tab()).filter(JudgeStatus.DONE::equals).isPresent();
+        if (!ended) {
+            log.info("card login not finished on human done site={}", entry.site);
             return false;
         }
-        entry.step = LoginStep.DONE;
-        finish(entry, false);
+        finishWithWork(entry);
         return true;
     }
 
 
-    /** 작업 탭 확인의 거절을 기억하는 열쇠다. 로그인 탭에 마지막으로 보인 화면의 지문과 누르기 차례라, 사람이 무엇을 하거나 화면이 바뀌면 달라진다. */
-    private static String workCheckKey(LoginEntry entry) {
-        JudgeSlot.Result shown = entry.shown;
-        String fingerprint = shown == null || shown.digest() == null ? "-" : shown.digest().fingerprint();
-        return fingerprint + "#" + entry.presses;
+    /** 끝을 본 로그인을 저장하고 로그인 탭을 닫은 뒤 기억한 작업 주소로 돌아간다. 진행 기록의 잠금을 쥔 쪽이 부른다. */
+    private void finishWithWork(LoginEntry entry) {
+        entry.step = LoginStep.DONE;
+        finish(entry, true);
     }
 
 
@@ -640,13 +758,13 @@ public class BrowserLogins {
     }
 
 
-    /** 원격 화면에서 끝낸 로그인은 저장한 뒤 기다리던 탭을 새로 고친다. */
+    /** 원격 화면에서 끝낸 로그인은 저장한 뒤 기억한 작업 주소로 돌아간다. */
     void finish(LoginEntry entry) {
         finish(entry, true);
     }
 
 
-    /** 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫는다. */
+    /** 로그인이 끝났다. 묻지 않고 저장한 뒤 값을 지우고 로그인 탭을 닫는다. {@code reloadStuck} 이면 멈춘 탭을 기억한 작업 주소로 돌린다. */
     private void finish(LoginEntry entry, boolean reloadStuck) {
         entry.finished = true;
         // 원격 화면에서 사람이 유지 선택을 켠 채 제출했으면 켠 사이트다. 꺼서 냈거나 켜 둔 선택이 없었으면 세지 않는다
@@ -671,7 +789,7 @@ public class BrowserLogins {
     LoginEntry lockedLoginEntry(Long userId, UUID key) {
         LoginEntry entry = entries.computeIfAbsent(key, ignored -> new LoginEntry(userId, clock.instant()));
         if (!Objects.equals(entry.userId, userId) || !entry.lockSoon()) {
-            throw busy();
+            throw busy(entry, "locked");
         }
         if (closed.containsKey(key) || entry.ended) {
             entries.remove(key, entry);
@@ -682,7 +800,7 @@ public class BrowserLogins {
         if (entry.pressedKind != null) {
             // 접힌 동안은 다른 누르기를 받지 않는다. 뒤 따라가기가 끝나면 카드가 펼쳐진다
             entry.lock.unlock();
-            throw busy();
+            throw busy(entry, "collapsed");
         }
         return entry;
     }
@@ -691,15 +809,17 @@ public class BrowserLogins {
     /** 판정으로 단계를 바꾼다. 승인 화면을 본 뒤 로그인 칸으로 돌아왔으면 시간 지남이다(설계 「PR6 승인 화면 읽기」). 승인 화면은 판단이 정한다. */
     LoginApproval settle(LoginEntry entry, Judged judged) {
         if (judged.step() == LoginStep.DONE && (entry.progress.submitted().isPresent() || entry.provider != null)) {
-            finishWithWork(entry, false);
+            // 간편 로그인의 계정 단계 끝이다. 판정 식은 사이트 자체 로그인의 끝을 정하지 않는다
+            finishWithWork(entry);
             return null;
         }
         // 로그인 칸이 남아 있는 동안만 시간 지남이다. 화면이 다시 바뀌면 그 화면으로 판정한다
         entry.expiredBack = entry.timedOutBack(judged.step());
-        if (!entry.expiredBack && (entry.step != LoginStep.SETTLED || judged.step() != LoginStep.UNKNOWN)) {
+        boolean shapeless = judged.step() == LoginStep.UNKNOWN || judged.step() == LoginStep.LEFT;
+        if (!entry.expiredBack && (entry.step != LoginStep.HUMAN || !shapeless)) {
             entry.step = judged.step();
         }
-        if (entry.step != LoginStep.SETTLED) {
+        if (entry.step != LoginStep.HUMAN) {
             entry.forgetApproval();
             return null;
         }
@@ -709,6 +829,13 @@ public class BrowserLogins {
 
     private static ApiException closed() {
         return new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "this login card is closed");
+    }
+
+
+    /** 카드 요청이 겹쳐 거절할 때 어느 요청 길({@code where})에서 어느 단계였는지 남긴다. 값과 화면 글은 남기지 않는다. */
+    static ApiException busy(LoginEntry entry, String where) {
+        log.info("login card busy where={}, site={}, step={}, pressed={}", where, entry.site, entry.step, entry.pressedKind);
+        return busy();
     }
 
 
