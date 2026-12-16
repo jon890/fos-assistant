@@ -41,6 +41,14 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
     List<Memory> findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope scope, Long ownerUserId, String documentKey);
 
 
+    /**
+     * 그 주인의 그 key 를 가진 줄 가운데 그 collection 밖의 것이다. 영역을 넘는 key 검사가 쓴다. 같은 collection 의 줄은 뒤에서 잠가 읽으므로 잠그지 않고 먼저 올리지
+     * 않는다(rule-68).
+     */
+    List<Memory> findByScopeAndOwnerUserIdAndDocumentKeyAndCollectionNotOrderByIdAsc(
+        MemoryScope scope, Long ownerUserId, String documentKey, String collection);
+
+
     List<Memory> findByScopeAndOwnerUserIdAndEntryTypeOrderByCollectionAscDocumentKeyAsc(
         MemoryScope scope, Long ownerUserId, MemoryEntryType entryType);
 
