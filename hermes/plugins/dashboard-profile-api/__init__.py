@@ -240,6 +240,7 @@ from .profiles import (
     _provision,
     _reload_profile_plugins,
     _remove_created,
+    _write_mcp_token,
 )
 
 from .routes import (

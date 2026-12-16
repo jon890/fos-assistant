@@ -379,7 +379,7 @@ public class ConnectorSecretMigration {
                     return false;
                 }
                 // refresh token 은 이미 암호문에 있다(단추 연결이면 seal 이 넣었다). 남은 OAuth 파일도 함께 지운다.
-                purged = dashboard.purge(connection.vault(), manifest.id(), url.get(), profiles, true);
+                purged = dashboard.purge(connection.vault(), manifest.id(), url.get(), profiles);
             }
             files[0]++;
             List<String> restart = uncertain ? profiles : purged.stream().filter(Purged::restartRequired).map(Purged::profile).toList();

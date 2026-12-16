@@ -50,9 +50,9 @@ final class MemoryItems {
     }
 
 
-    /** 요약 구역의 한 줄이다. 번호를 남겨 바뀐 사실을 {@code memory_id} 로 고치게 한다. */
+    /** 요약 구역의 한 줄이다. 번호를 남겨 바뀐 사실을 {@code memory_id} 로 고치게 하고, 영역 key 를 적어 같은 영역에 고쳐 쓰게 한다. */
     static String summaryLine(Memory memory) {
-        String head = "- [" + memory.id() + "] " + oneLine(memory.title());
+        String head = "- [" + memory.id() + "] (" + memory.collection() + ") " + oneLine(memory.title());
         return memory.summary().isEmpty() ? head : head + ": " + oneLine(memory.summary());
     }
 

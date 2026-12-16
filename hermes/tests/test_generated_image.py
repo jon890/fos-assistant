@@ -193,7 +193,7 @@ class PublishTest(GeneratedImageFixture):
     def test_upload_failure_becomes_pathless_error(self):
         """올리기가 실패하면 경로 없는 오류 글로 바꾼다. 그림 파일은 남긴다."""
         path = self.image()
-        for status in (403, 400, 500):
+        for status in (403, 400, 404, 500):
             self.upload_answer = (status, b'{"code": "X"}')
             replaced = self.transform(self.result(path))
             self.assertEqual(json.loads(replaced)["success"], False)
@@ -207,13 +207,6 @@ class PublishTest(GeneratedImageFixture):
         self.token = None
         self.assertEqual(json.loads(self.transform(self.result(path)))["success"], False)
         self.assertEqual(self.uploads, [])
-
-    def test_old_control_plane_keeps_result(self):
-        """올리기 경로가 없는 옛 Control Plane(404)이면 결과를 바꾸지 않는다(rule-66)."""
-        self.upload_answer = (404, b"{}")
-        path = self.image()
-        self.assertIsNone(self.transform(self.result(path)))
-        self.assertTrue(path.exists())
 
     def test_unexpected_error_becomes_pathless_error(self):
         """hook 안의 예외는 경로가 든 원래 결과로 넘어가지 않고 오류 글이 된다."""

@@ -11,6 +11,8 @@ export type SavedLoginList = ContractData<
 >;
 export type SavedLoginItem = SavedLoginList["items"][number];
 export type SavedLoginHistory = SavedLoginItem["history"][number];
+/** 줄을 펼쳤을 때 보일 설명이다. 계약은 `docs/features/connectors/connection-guide/design.md` 의 「계약」 이 갖는다. */
+export type SavedLoginGuide = SavedLoginItem["guide"];
 type SavedLoginMethod = NonNullable<SavedLoginItem["method"]>;
 
 /** 화면에 보일 최근 기록 수다. 나머지는 서버가 90일 동안 갖는다. */
@@ -31,6 +33,20 @@ function savedLoginUrl(site: string, kind: SavedLoginKind = "LOGIN"): string {
 /** 줄을 가리키는 열쇠다. 같은 사이트의 로그인 줄과 간편인증 줄을 나눈다. */
 export function savedLoginKey(item: { site: string; kind: SavedLoginKind }) {
   return `${item.kind}:${item.site}`;
+}
+
+/** `key` 줄의 설명만 바꾼 목록이다. 다른 줄과 칸은 그대로다. */
+export function withGuide(
+  list: SavedLoginList,
+  key: string,
+  guide: SavedLoginGuide,
+): SavedLoginList {
+  return {
+    ...list,
+    items: list.items.map((entry) =>
+      savedLoginKey(entry) === key ? { ...entry, guide } : entry,
+    ),
+  };
 }
 
 /** 줄의 이름이다. 간편인증 줄은 「○○ 간편인증」 이다. */

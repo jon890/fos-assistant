@@ -112,7 +112,7 @@ class ContextAssemblerQuestionTest {
             .contains("- [" + peanut.id() + "] 아이 간식 주의: " + peanut.content());
         assertThat(result.instructions()).doesNotContain(SEARCH_HEADER).doesNotContain(peanut.content());
         assertThat(section(result, INDEX_HEADER))
-            .containsSubsequence("- [" + peanut.id() + "] 아이 간식 주의", "- [" + other.id() + "] 장보기");
+            .containsSubsequence("- [" + peanut.id() + "] (core) 아이 간식 주의", "- [" + other.id() + "] (core) 장보기");
         ContextItem placed = itemOf(result, peanut, ContextSource.MEMORY_SEARCH).orElseThrow();
         assertThat(placed.bodyMode()).isEqualTo(ContextBodyMode.INLINE);
         assertThat(placed.trust()).isEqualTo(ContextTrust.USER_APPROVED);
@@ -201,8 +201,8 @@ class ContextAssemblerQuestionTest {
         assertThat(result.turnMemory()).isNull();
         assertThat(section(result, INDEX_HEADER))
             .contains(
-                "- [" + personal + "] 땅콩 들어간 음식 메모 (같은 이름의 그룹 문서 [" + shared + "] 가 있다)",
-                "- [" + shared + "] 땅콩 들어간 음식 메모 (같은 이름의 개인 문서 [" + personal + "] 가 있다)");
+                "- [" + personal + "] (core) 땅콩 들어간 음식 메모 (같은 이름의 그룹 문서 [" + shared + "] 가 있다)",
+                "- [" + shared + "] (core) 땅콩 들어간 음식 메모 (같은 이름의 개인 문서 [" + personal + "] 가 있다)");
         assertThat(result.bundle().items())
             .filteredOn(item -> item.source() == ContextSource.MEMORY_INDEX)
             .extracting(item -> item.selection().selector())

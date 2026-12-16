@@ -66,7 +66,7 @@ class JudgeProfilesTest {
     @Test
     @DisplayName("같은 이름의 profile 이 판정 조건을 지키지 않으면 판단 실패로 올린다")
     void notReadyProfileFails(@TempDir Path dir) {
-        dashboard.createProfile(NAME);
+        dashboard.createProfile(NAME, "agent-mcp-token");
 
         assertThat(judgeProfiles(dir).ensureReady()).isEmpty();
     }

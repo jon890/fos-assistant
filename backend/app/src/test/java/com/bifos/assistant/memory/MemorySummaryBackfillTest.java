@@ -105,7 +105,7 @@ class MemorySummaryBackfillTest {
         backfill.backfill();
 
         assertThat(assembler.assembleForOwner(ADMIN).instructions())
-            .contains("- [" + first.id() + "] 딸 이름: 홍지수", "- [" + second.id() + "] 음식 선호: 매운 음식을 못 먹는다");
+            .contains("- [" + first.id() + "] (core) 딸 이름: 홍지수", "- [" + second.id() + "] (core) 음식 선호: 매운 음식을 못 먹는다");
     }
 
 

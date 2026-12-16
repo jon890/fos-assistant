@@ -54,6 +54,8 @@
 <사이트 key>/
   PLAYBOOK.md          앞머리: site, title, domains(이 사이트로 볼 호스트 목록), connector(있으면 플러그인 id)
                        본문: 하는 일마다 "## <일 이름>" 절. 절 key 는 제목 뒤의 `{#task-key}`
+                       첫 절 "## 할 수 있는 일 {#summary}" 는 연결 화면에 보이는 요약이고 비서는 읽지 않는다(있으면)
+                       "## 약관 {#terms}" 의 첫 줄은 대화의 약관 안내와 연결 화면의 알아 둘 점이 쓴다(있으면)
   references/access.md     접근과 로그인
   references/flow.md       화면 흐름
   references/blocks.md     막히는 곳과 우회
@@ -63,6 +65,7 @@
 - 사이트 key 는 소문자 영문, 숫자, 하이픈이다. 기존 배포 파일의 사이트 key 와 절 key 는 각각 32자까지다. DB 에서 새 사이트를 만들 때는 등록 도메인에서 나온 64자 이하의 key 도 쓴다. 절 key 는 사이트 전체에서 하나뿐이다. 개인 정보와 계정 값을 두지 않는다. 관리자 원문 저장과 되돌리기에도 공용 내용 검사를 적용한다
 - backend 의 `src/main/resources` 라 이미지 빌드(`context: backend`)에 그대로 들어간다. 저장소 root 에 두면 이미지 빌드 범위 밖이라 운영에서만 빠진다
 - 배포 파일을 직접 읽는 동안에는 사이트 폴더 파일 내용의 SHA-256 앞 8자리가 버전이다. 기존 파서를 재사용해 초기화 입력과 DB 의 저장 후보를 검사한다. 파일을 고칠 때 사이트 key, 주소와 플러그인 메타데이터, 필수 파일 구성, 사이트 안의 절 key 중복을 대조한다. 잘못된 편집은 저장을 거절하고 고칠 위치를 화면에 보여 준다
+- `summary` 절은 저장한 로그인 목록의 설명에만 쓴다. `task_knowledge_read` 의 절 목록과 본문에서는 빠지므로 비서에게 가는 글이 바뀌지 않는다. 규칙은 [연결 설명 설계](../../connectors/connection-guide/design.md#작업-지식의-요약-절)가 갖는다
 - 네이버 쇼핑의 `domains` 는 쇼핑, 스마트스토어, 브랜드스토어, 네이버페이 결제 내역의 호스트다. 그래서 REQ7 의 네이버 결제 내역 일은 `naver-shopping` 사이트다
 - 네이버 쇼핑 스킬(`connectors/naver-shopping/skills/naver-shopping/SKILL.md`)은 도구 계약과 지킬 것만 남기고, "찾기와 비교", "사기" 의 길과 "막혔을 때" 의 우회는 playbook 으로 옮긴다. 스킬 첫 절이 일을 시작할 때 `task_knowledge_read` 를 부르라고 안내한다. 쇼핑 담당 profile 이 Control Plane MCP 도구를 받는지 PR2 계획에서 확인하고, 받지 못하면 그 profile 에 붙이는 일을 PR2 에 넣는다. 옮긴 뒤 안내를 잃어 기준선보다 나빠지지 않게 한다
 

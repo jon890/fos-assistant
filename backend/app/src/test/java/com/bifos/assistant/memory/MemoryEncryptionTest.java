@@ -526,12 +526,15 @@ class MemoryEncryptionTest {
 
 
     @Test
-    @DisplayName("그룹 기억과 문서는 빈 글 밖의 요약을 받지 않는다")
+    @DisplayName("그룹 기억과 작업 지식 문서는 빈 글 밖의 요약을 받지 않고, 사람이 쓴 개인 문서는 요약을 받는다")
     void onlyUserMemoryHasSummary() {
         Memory group = Memory.accepted(
             MemoryScope.GROUP, null, 1L, TITLE, FIRST, MemoryPlacement.core(MemoryRetrieval.SEARCH), 1L,
             Instant.parse("2026-11-20T00:00:00Z"));
-        Memory document = Memory.document(1L, "core", "doc", TITLE, FIRST, Instant.parse("2026-11-20T00:00:00Z"));
+        Memory document = Memory.document(1L, "task-knowledge", "doc", TITLE, FIRST, Instant.parse("2026-11-20T00:00:00Z"));
+        Memory personal = Memory.document(1L, "health", "ankle", TITLE, FIRST, Instant.parse("2026-11-20T00:00:00Z"));
+        personal.revise(personal.title(), SECOND, SUMMARY, null, MemoryRetrieval.SEARCH, null, Instant.now());
+        assertThat(personal.summary()).isEqualTo(SUMMARY);
 
         assertThatThrownBy(() -> group.revise(group.title(), SECOND, SUMMARY, null, MemoryRetrieval.SEARCH, null, Instant.now()))
             .isInstanceOf(IllegalArgumentException.class);

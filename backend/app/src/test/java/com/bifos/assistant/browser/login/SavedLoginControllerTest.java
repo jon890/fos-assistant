@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarge
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -29,7 +30,14 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.infra.BrowserSiteCookies;
 import com.bifos.assistant.browser.login.presentation.SavedLoginController;
+import com.bifos.assistant.browser.loginguide.application.SavedLoginGuides;
+import com.bifos.assistant.browser.loginguide.application.port.SiteGuides;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
+import com.bifos.assistant.memory.application.MemoryTexts;
+import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybookEdits;
+import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -40,6 +48,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -108,12 +117,29 @@ class SavedLoginControllerTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    SavedLoginGuides guides;
+
+    @Autowired
+    ServicePlaybookEdits edits;
+
+    @Autowired
+    MemoryTexts texts;
+
     private final List<Long> userIds = new ArrayList<>();
+    private final List<String> playbookSites = new ArrayList<>();
 
 
     @AfterEach
     void tearDown() {
+        for (String site : playbookSites) {
+            jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE document_key LIKE ?)", site + "%");
+            jdbc.update("DELETE FROM memory WHERE document_key LIKE ?", site + "%");
+        }
+        playbookSites.clear();
         for (Long id : userIds) {
+            jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE owner_user_id = ?)", id);
+            jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", id);
             jdbc.update("DELETE FROM browser_saved_login WHERE user_id = ?", id);
         }
         userIds.clear();
@@ -396,6 +422,139 @@ class SavedLoginControllerTest {
     }
 
 
+    @Test
+    @DisplayName("저장한 로그인 줄은 공용 작업 지식의 이름과 요약, 약관 첫 줄, 안전 줄을 guide 로 받고, 관리자가 요약을 고치면 다음 목록에 고친 글이 나온다")
+    void listsGuideFromPublicPlaybook() throws Exception {
+        CurrentUser owner = user(UserRole.MEMBER);
+        CurrentUser admin = user(UserRole.ADMIN);
+        String domain = syntheticDomain();
+        String site = publicPlaybook(admin, domain, "상품을 찾아 비교해요");
+        save(owner, domain, "login." + domain, "kid-id");
+        savedLogins.rememberProvider(owner.id(), "shop.example", "login.shop.example",
+            LoginMethod.provider("예시계정으로 로그인", "예시계정", domain, List.of()));
+        signIn(owner);
+        MockMvc mvc = mvc(savedLogins);
+
+        mvc.perform(get("/api/v1/browser/saved-logins"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[?(@.site == '" + domain + "')].guide.abilities[0].name").value("예시 상점"))
+            .andExpect(jsonPath("$.items[?(@.site == '" + domain + "')].guide.abilities[0].text").value("상품을 찾아 비교해요"))
+            .andExpect(jsonPath("$.items[?(@.site == '" + domain + "')].guide.abilities[1].text")
+                .value("다른 사이트에 " + domain + "로 로그인할 때도 이 계정을 써요"))
+            .andExpect(jsonPath("$.items[?(@.site == '" + domain + "')].guide.notices[0]").value("이 상점은 약관으로 AI 접속을 막아요"))
+            .andExpect(jsonPath("$.items[?(@.site == '" + domain + "')].guide.safety[*].id")
+                .value(contains("CREDENTIALS_SEALED", "PAYMENT", "COOKIES_IN_PROFILE", "PROVIDER_PERSON_STEPS")))
+            .andExpect(jsonPath("$.items[?(@.site == 'shop.example')].guide.abilities[0].name").value(contains(nullValue())))
+            .andExpect(jsonPath("$.items[?(@.site == 'shop.example')].guide.notices.length()").value(0))
+            .andExpect(jsonPath("$.items[?(@.site == 'shop.example')].guide.safety[*].id")
+                .value(contains("PAYMENT", "COOKIES_IN_PROFILE")))
+            .andExpect(matchesContract("browser"));
+
+        var main = edits.read(site, PlaybookFormat.MAIN).file();
+        edits.save(admin.id(), site, PlaybookFormat.MAIN, main.revision(), main.content().replace("상품을 찾아 비교해요", "고친 요약이에요"));
+
+        mvc.perform(get("/api/v1/browser/saved-logins"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[?(@.site == '" + domain + "')].guide.abilities[0].text").value("고친 요약이에요"));
+    }
+
+
+    @Test
+    @DisplayName("작업 지식을 읽지 못해도 목록, 스위치, 끊기는 200 이고 로그인 줄은 공통 글과 빈 알아 둘 점, 안전 줄을 그대로 받는다")
+    void fallsBackWhenGuidesFail() throws Exception {
+        CurrentUser owner = user(UserRole.MEMBER);
+        save(owner, "naver.com", "nid.naver.com", "kid-id");
+        save(owner, "shop.example", "login.shop.example", "shop-id");
+        signIn(owner);
+        SiteGuides broken = sites -> {
+            throw new IllegalArgumentException("잘못된 작업 지식 파일: 합성");
+        };
+        MockMvc mvc = mvc(savedLogins, new SavedLoginGuides(broken, () -> false, repository));
+
+        mvc.perform(get("/api/v1/browser/saved-logins"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].guide.abilities[0].name").value(nullValue()))
+            .andExpect(jsonPath("$.items[0].guide.abilities[0].text").value("내 브라우저로 이 사이트에서 찾고 읽는 일을 도와요"))
+            .andExpect(jsonPath("$.items[0].guide.notices.length()").value(0))
+            .andExpect(jsonPath("$.items[0].guide.safety.length()").value(3))
+            .andExpect(matchesContract("browser"));
+        mvc.perform(patch("/api/v1/browser/saved-logins/naver.com").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"enabled\":false}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].enabled").value(false))
+            .andExpect(jsonPath("$.items[0].guide.abilities[0].text").value("내 브라우저로 이 사이트에서 찾고 읽는 일을 도와요"))
+            .andExpect(matchesContract("browser"));
+        mvc.perform(delete("/api/v1/browser/saved-logins/shop.example"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items.length()").value(1))
+            .andExpect(jsonPath("$.deleted[0].site").value("shop.example"))
+            .andExpect(jsonPath("$.deleted[0].guide").doesNotExist())
+            .andExpect(matchesContract("browser"));
+    }
+
+
+    @Test
+    @DisplayName("공용 작업 지식이 없는 사이트는 그 사용자의 개인 요령에 summary 절이 있어도 공통 글을 받는다")
+    void ignoresPersonalTips() throws Exception {
+        CurrentUser owner = user(UserRole.MEMBER);
+        String domain = syntheticDomain();
+        String site = PlaybookFormat.siteKey(domain, List.of()).orElseThrow();
+        transactionsTemplate().executeWithoutResult(status -> texts.insert(Memory.document(owner.id(), MemoryCollection.TASK_KNOWLEDGE,
+            site + "--summary", "할 수 있는 일", "개인 요령의 요약", Instant.now())));
+        save(owner, domain, "login." + domain, "kid-id");
+        signIn(owner);
+
+        mvc(savedLogins).perform(get("/api/v1/browser/saved-logins"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].guide.abilities[0].text").value("내 브라우저로 이 사이트에서 찾고 읽는 일을 도와요"))
+            .andExpect(jsonPath("$.items[0].guide.abilities.length()").value(1));
+    }
+
+
+    @Test
+    @DisplayName("간편인증 줄은 간편인증 공통 글과 본인 정보 안전 줄 세 개를 받는다")
+    void listsIdentityGuide() throws Exception {
+        CurrentUser owner = user(UserRole.MEMBER);
+        identities(savedLogins).save(owner.id(), "example.com", "auth.example.com", identity());
+        signIn(owner);
+
+        mvc(savedLogins).perform(get("/api/v1/browser/saved-logins"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].kind").value("SIMPLE_AUTH"))
+            .andExpect(jsonPath("$.items[0].guide.abilities.length()").value(1))
+            .andExpect(jsonPath("$.items[0].guide.notices.length()").value(0))
+            .andExpect(jsonPath("$.items[0].guide.safety[*].id")
+                .value(contains("IDENTITY_SEALED", "IDENTITY_THIS_SITE", "AUTH_APP_BY_PERSON")))
+            .andExpect(matchesContract("browser"));
+    }
+
+
+    /** 공용 작업 지식이 없는 지어낸 등록 도메인이다. 테스트마다 달라 다른 테스트의 작업 지식과 섞이지 않는다. */
+    private static String syntheticDomain() {
+        return "guide" + UUID.randomUUID().toString().replace("-", "").substring(0, 10) + ".org";
+    }
+
+
+    /** 요약과 약관 절이 있는 합성 공용 작업 지식을 관리자 기능으로 만든다. 사이트 key 를 돌려준다. */
+    private String publicPlaybook(CurrentUser admin, String domain, String summary) {
+        String site = PlaybookFormat.siteKey(domain, List.of()).orElseThrow();
+        playbookSites.add(site);
+        edits.createDirectly(admin.id(), site, Map.of(
+            "PLAYBOOK.md", "---\nsite: " + site + "\ntitle: 예시 상점\ndomains: [" + domain + "]\n---\n## 할 수 있는 일 {#summary}\n" + summary
+                + "\n\n## 검색 {#search}\n검색 칸을 연다.\n\n## 약관 {#terms}\n이 상점은 약관으로 AI 접속을 막아요\n근거 줄\n",
+            "references/access.md", "## 접근 {#access}\n첫 화면을 연다.\n",
+            "references/flow.md", "## 흐름 {#flow}\n메뉴에서 고른다.\n",
+            "references/blocks.md", "## 막힘 {#blocks}\n새로 열어 확인한다.\n",
+            "references/handoff.md", "## 넘기기 {#handoff}\n확인이 필요하면 알린다.\n"));
+        return site;
+    }
+
+
+    private TransactionTemplate transactionsTemplate() {
+        return new TransactionTemplate(transactions);
+    }
+
+
     /** 지어낸 본인 정보다. 실제 사람과 상관없다. */
     private static SimpleAuthValues identity() {
         Map<String, byte[]> values = new LinkedHashMap<>();
@@ -429,7 +588,12 @@ class SavedLoginControllerTest {
 
 
     private MockMvc mvc(SavedLogins service) {
-        return MockMvcBuilders.standaloneSetup(new SavedLoginController(service, identities(service), new CurrentUserProvider()))
+        return mvc(service, guides);
+    }
+
+
+    private MockMvc mvc(SavedLogins service, SavedLoginGuides guideService) {
+        return MockMvcBuilders.standaloneSetup(new SavedLoginController(service, identities(service), guideService, new CurrentUserProvider()))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     }
