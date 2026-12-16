@@ -56,7 +56,7 @@ test("작업 보드 조회 도구 둘은 보기만 했다는 문장이다", () =
   );
 });
 
-test("넘기기 도구는 화면을 넘기는 말로 보이고, 지난 기록의 옛 이름도 그대로 보인다", () => {
+test("넘기기 도구는 화면을 넘기는 말로 보인다", () => {
   assert.equal(
     toolLabel("mcp__fos_assistant__browser_handoff", true),
     "화면을 넘기고 있어요",
@@ -230,16 +230,16 @@ test("agent_delegate 는 맡은 에이전트 이름을 알면 그 이름에게 �
 test("브라우저 도구는 사진 보기를 사람 말로 보이고 서버가 둔 사이트 이름을 줄에 보인다", () => {
   assert.equal(
     toolLabel("mcp__fos_assistant__browser_page_screenshot", false),
-    "내 브라우저의 화면을 사진으로 봤어요",
+    "브라우저 화면을 사진으로 봤어요",
   );
   assert.equal(isReadableDetail("mcp__fos_assistant__browser_page_read"), true);
   assert.equal(
     toolLabel("browser_page_open", false),
-    "내 브라우저에서 주소로 이동했어요",
+    "브라우저에서 주소로 이동했어요",
   );
   assert.equal(
     toolLabel("browser_tab_open", false),
-    "내 브라우저에 탭을 열었어요",
+    "브라우저에 탭을 열었어요",
   );
   assert.equal(isReadableDetail("browser_page_open"), true);
   assert.equal(isReadableDetail("browser_tab_open"), true);

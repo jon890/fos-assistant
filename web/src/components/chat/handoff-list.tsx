@@ -10,6 +10,7 @@ import {
 } from "@/lib/handoff-retry";
 import {
   HANDOFF_TEXT,
+  USER_ASKED_NOTE,
   handoffActions,
   handoffDoneHint,
   type Handoff,
@@ -61,8 +62,8 @@ export function HandoffCard({
       <ChatCardFrame
         label="화면 넘기기"
         testId="handoff-card"
-        title={text.title}
-        status={handoff.connectorTitle}
+        title={handoffTitle(handoff, text.title)}
+        status={handoffSiteName(handoff) ?? "브라우저 화면"}
         actions={
           <Button
             size="sm"
@@ -84,8 +85,8 @@ export function HandoffCard({
       <ChatCardFrame
         label="화면 넘기기"
         testId="handoff-card"
-        title={text.title}
-        status={handoff.connectorTitle}
+        title={handoffTitle(handoff, text.title)}
+        status={handoffSiteName(handoff) ?? "브라우저 화면"}
         actions={
           <>
             <Button
@@ -138,7 +139,7 @@ export function HandoffCard({
         <p className="text-muted-foreground">
           {handoffLead(handoff)} {handoffDoneHint(handoff.need)}
         </p>
-        {handoff.note ? (
+        {handoff.note && handoff.note !== USER_ASKED_NOTE ? (
           <p data-testid="handoff-note" className="break-words">
             <span className="text-muted-foreground">
               {paymentHandoff(handoff.need) ? "확인할 것" : "비서의 설명"}:{" "}
@@ -171,37 +172,59 @@ export function HandoffCard({
 }
 
 /**
- * 단계마다 카드 본문의 첫 문장이다. 무엇이 떴는지와 무엇을 하면 되는지를 말하고, 할 일은 「화면 열기」 로 시작한다(사용자 결정 2026-12-16).
+ * 카드 제목이다. 무엇이 떴는지를 말하고, 서버가 정한 사이트 이름을 알면 앞에 붙인다(사용자 결정 2026-12-16). 예: "무신사 화면에 사람 확인이 떴어요".
+ * 제목만으로 할 일을 말하는 사람 몫 단계와 직접 쓰기는 이름을 붙이지 않는다.
+ */
+function handoffTitle(handoff: Handoff, title: string): string {
+  const site = handoffSiteName(handoff);
+  if (
+    !site ||
+    handoff.need === "HUMAN_STEP" ||
+    handoff.need === "HUMAN_BROWSER"
+  )
+    return title;
+  if (
+    handoff.need === "BOT_CHECK" ||
+    handoff.need === "CAPTCHA" ||
+    handoff.need === "DEVICE_CHECK"
+  )
+    return `${site} 화면에 ${title}`;
+  return `${site} ${title}`;
+}
+
+/**
+ * 단계마다 카드 본문의 첫 문장이다. 제목이 말한 화면에서 무엇을 하면 되는지를 말하고, 할 일은 "화면 열기" 로 시작한다(사용자 결정 2026-12-16).
  * 결제와 탭 확인은 주문서 채우기의 결과 판정이 띄운다.
  */
 function handoffLead(handoff: Handoff): string {
-  // Control Plane 이 낸 넘기기는 플러그인 이름이 공용 이름이라 서버가 탭 주소로 정한 사이트 이름을 쓴다. 모르면 "지금"
-  const named = handoffSiteName(handoff);
-  const site = named ? `「${named}」` : "지금";
   switch (handoff.need) {
     case "LOGIN":
-      return `${site} 로그인 화면이 떴어요. 화면을 열어 로그인해 주세요.`;
+      return "화면을 열어 로그인해 주세요.";
     case "BOT_CHECK":
-      return `${site} 화면에 사람 확인(로봇이 아닌지 묻는 칸)이 떴어요. 화면을 열어 확인 칸을 눌러 주세요.`;
+      return "로봇이 아닌지 묻는 확인이에요. 화면을 열어 확인 칸을 눌러 주세요.";
     case "CAPTCHA":
-      return `${site} 화면에 그림 글자 확인이 떴어요. 화면을 열어 그림에 보이는 글자를 넣어 주세요.`;
+      return "화면을 열어 그림에 보이는 글자를 넣어 주세요.";
     case "DEVICE_CHECK":
-      return `${site} 화면에 본인 인증이 떴어요. 화면을 열어 인증을 마쳐 주세요.`;
+      return "화면을 열어 인증을 마쳐 주세요. 휴대폰 간편인증 화면이면 비서가 따로 묻는 카드로 받아요.";
     case "UNEXPECTED_PAGE":
-      return `비서가 ${site} 화면에서 더 진행하지 못했어요. 화면을 열어 비서의 설명을 보고 필요한 것을 해 주세요.`;
+      return handoff.note === USER_ASKED_NOTE
+        ? USER_ASKED_NOTE
+        : "비서가 이 화면에서 더 진행하지 못했어요. 화면을 열어 비서의 설명을 보고 필요한 것을 해 주세요.";
     case "HUMAN_BROWSER":
-      return "직접 쓰시는 동안 비서가 멈췄어요. 다 쓰시면 「돌려주기」 를 눌러 주세요.";
+      return "다 쓰시면 「돌려주기」 를 눌러 주세요.";
     // 사람이 직접 결제하는 지금 동작의 문구다. 신규 접수 전환(PR4) 뒤에는 비서가 결제 단추까지 누르고 결제 카드 대신 결제 인증 카드만 쓴다(사용자 결정 2026-12-16)
     case "PAYMENT":
-      return `${site} 주문서까지 채웠고 결제 단추는 누르지 않았어요. 화면을 열어 금액을 확인하고 직접 결제해 주세요.`;
+      return "주문서까지 채웠고 결제 단추는 누르지 않았어요. 화면을 열어 금액을 확인하고 직접 결제해 주세요.";
     case "PAYMENT_AUTH":
-      return `${site} 결제 단추를 누른 뒤 비밀번호나 휴대폰 인증 화면이 떴어요. 화면을 열어 인증을 직접 해 주세요. 비서는 인증 화면을 조작하지 않아요.`;
+      return "화면을 열어 비밀번호나 휴대폰 인증을 직접 해 주세요. 비서는 인증 화면을 조작하지 않아요.";
     case "TAB_CHECK":
-      return `${site} 주문서를 채운 결과를 확인하지 못해 다시 보내지 않았어요. 화면을 열어 열린 탭을 확인해 주세요.`;
+      return "다시 보내지 않았어요. 화면을 열어 열린 탭을 확인해 주세요.";
     case "HUMAN_STEP":
-      return "승인하신 조작은 마쳤고 마지막 단추는 누르지 않았어요. 화면을 열어 확인한 뒤 직접 눌러 주세요.";
-    default:
-      return `${named ? `${site}에서` : "이 화면에서"} 사람이 해야 하는 화면을 만나 멈췄어요. 화면을 열어 마쳐 주세요.`;
+      return "승인하신 조작은 마쳤어요. 화면을 열어 확인한 뒤 마지막 단추를 직접 눌러 주세요.";
+    default: {
+      const site = handoffSiteName(handoff);
+      return `${site ? `「${site}」에서` : "이 화면에서"} 사람이 해야 하는 화면을 만나 멈췄어요. 화면을 열어 마쳐 주세요.`;
+    }
   }
 }
 

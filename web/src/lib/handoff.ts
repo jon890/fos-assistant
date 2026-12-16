@@ -68,6 +68,12 @@ export type Handoff = {
 };
 
 /**
+ * 사용자가 넘기라고 해서 넘긴 카드의 한 줄(`note`)이다. 새 종류 없이 이 글로 그 카드를 알아본다. Control Plane 의
+ * `ControlPlaneApprovals.USER_ASKED_NOTE` 와 같아야 한다.
+ */
+export const USER_ASKED_NOTE = "말씀하신 대로 화면을 넘겼어요.";
+
+/**
  * 「돌려주기」 가 그 대화의 열린 넘기기가 있을 때 보내는 글이다. `HUMAN_BROWSER` 카드의 「다 했어요」 와 같다.
  * 동작은 `docs/features/browser/browser-cowork/design.md` 의 「PR3 사람 잠금」 이 갖는다.
  */
@@ -99,7 +105,7 @@ export const HANDOFF_TEXT: Record<
     done: "사람 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
   },
   UNEXPECTED_PAGE: {
-    title: "비서가 더 진행하지 못했어요",
+    title: "화면을 넘겼어요",
     done: "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.",
   },
   HUMAN_BROWSER: {

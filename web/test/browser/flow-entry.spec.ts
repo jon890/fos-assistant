@@ -186,7 +186,7 @@ test("결제 뒤 인증 카드는 인증을 사람에게 맡기고, 「인증을
   );
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("message-scroll").getByTestId("handoff-card");
-  await expect(card).toContainText("비밀번호나 휴대폰 인증 화면이 떴어요");
+  await expect(card).toContainText("비밀번호나 휴대폰 인증을 직접 해 주세요");
   await expect(
     card.getByRole("button", { name: "인증하지 않을래요" }),
   ).toBeVisible();

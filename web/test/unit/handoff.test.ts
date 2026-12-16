@@ -93,10 +93,7 @@ test("봇 탐지와 예상 밖 화면 줄도 카드로 읽고 정해 둔 제목�
   );
   assert.equal(safeHandoff({ ...row, need: "bot_check" }), null);
   assert.equal(HANDOFF_TEXT.BOT_CHECK.title, "사람 확인이 떴어요");
-  assert.equal(
-    HANDOFF_TEXT.UNEXPECTED_PAGE.title,
-    "비서가 더 진행하지 못했어요",
-  );
+  assert.equal(HANDOFF_TEXT.UNEXPECTED_PAGE.title, "화면을 넘겼어요");
 });
 
 test("결제 넘기기는 두 금액을 읽고, 탭 번호가 비어 온 줄도 카드로 읽는다", () => {

@@ -462,7 +462,7 @@ class ConnectorHandoffEndpointTest {
         assertThat(jdbc.queryForList("SELECT handoff_need FROM connector_action ORDER BY id", String.class))
             .containsExactly("BOT_CHECK", "UNEXPECTED_PAGE");
         assertThat(notifications.findAll(Sort.by("id"))).extracting(Notification::title)
-            .containsExactly("사람 확인이 떴어요", "비서가 더 진행하지 못했어요");
+            .containsExactly("사람 확인이 떴어요", "화면을 넘겼어요");
         assertThat(handoffs.open(user(), conversation.id())).extracting(HandoffView::need).containsExactly(HandoffNeed.BOT_CHECK);
         assertThat(handoffs.open(user(), other.id())).extracting(HandoffView::need).containsExactly(HandoffNeed.UNEXPECTED_PAGE);
     }

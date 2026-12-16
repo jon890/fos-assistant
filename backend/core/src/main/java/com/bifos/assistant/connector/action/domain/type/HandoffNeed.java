@@ -17,7 +17,7 @@ public enum HandoffNeed {
     /** 사이트가 사람인지 의심해 막은 화면이다. 보안문자 그림을 푸는 {@link #CAPTCHA} 와 나눈다. */
     BOT_CHECK("bot_check", "사람 확인이 떴어요", true),
     /** 플러그인이 기대한 자리나 칸을 찾지 못했거나 기대한 사이트가 아닌 화면이다. */
-    UNEXPECTED_PAGE("unexpected_page", "비서가 더 진행하지 못했어요", true),
+    UNEXPECTED_PAGE("unexpected_page", "화면을 넘겼어요", true),
     /**
      * 사람이 「직접 할게요」 로 브라우저를 쥐어 중계가 플러그인을 거절했다(ADR-20261116 / browser-lock). 탭을 만들기 전에 거절됐으면 탭이
      * 없다.

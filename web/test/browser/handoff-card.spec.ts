@@ -103,7 +103,7 @@ test("카드의 「화면 열기」 는 그 카드 자리에 넘겨받은 화면
   await expect(screen).toHaveCount(0);
   const card = page.getByTestId("handoff-card");
   await expect(card).toContainText(DEVICE_TITLE);
-  await expect(card).toContainText("「네이버 쇼핑」");
+  await expect(card).toContainText("네이버 쇼핑 화면에 본인 인증이 떴어요");
   await expect(card.getByRole("link")).toHaveCount(0);
 
   const opener = card.getByRole("button", { name: "화면 열기" });
@@ -558,11 +558,11 @@ test("카드가 둘일 때 한 카드의 「그만할래요」 는 그 카드만
   const messages = page.getByTestId("user-message");
   const sent = await messages.count();
 
-  const naver = cards.filter({ hasText: "「네이버 쇼핑」" });
+  const naver = cards.filter({ hasText: "네이버 쇼핑 화면에" });
   await naver.getByRole("button", { name: "그만할래요" }).click();
   await expect.poll(() => closed.length).toBe(1);
   await expect(naver).toHaveCount(0);
-  const other = cards.filter({ hasText: "「LinkedIn」" });
+  const other = cards.filter({ hasText: "LinkedIn 화면에" });
   await expect(other).toBeVisible();
 
   // 남은 카드를 마치면 그 글만 보낸다. 앞선 그만두기가 글을 보냈다면 메시지가 둘 늘어난다.

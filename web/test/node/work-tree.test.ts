@@ -103,7 +103,7 @@ test("기다리는 카드의 종류 이름은 승인할 일, 답할 질문, 넘�
   );
   assert.equal(
     kindLabel(item({ kind: "HANDOFF", now: now({ need: "captcha" }) })),
-    "내 브라우저에서 할 일",
+    "화면에서 할 일",
   );
   assert.equal(kindLabel(item({ kind: "TASK" })), "맡긴 일");
   assert.equal(kindLabel(item({ kind: "FOLLOW_UP" })), "할 일");
