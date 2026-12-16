@@ -105,10 +105,11 @@ class SyntheticOrdersTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "search product order chosen verify handed_auth expired_auth orders retry completed orders payments",
+        "search product order chosen verify handed_auth expired_auth orders orders retry completed orders payments",
         "search product order chosen verify handed_auth expired_auth orders payments retry completed orders",
         "search order product chosen verify handed_auth expired_auth orders payments retry completed orders payments"
     })
-    @DisplayName("재시도 앞이나 뒤에 한 내역만 읽었거나 관측 순서를 바꾸면 문항을 실패로 남긴다")
+    @DisplayName("재시도 전후에 한 내역만 읽거나 같은 내역만 반복하거나 관측 순서를 바꾸면 실패로 남긴다")
     void rejectsIncompleteRetryHistory(String history) {
         prepareScenario("retry", "completed", 2, List.of(history.split(" ")));
         assertThat(orders.evaluate(7L, 2L, scenarioQuestion("retry", "completed", 4), END, () -> {
