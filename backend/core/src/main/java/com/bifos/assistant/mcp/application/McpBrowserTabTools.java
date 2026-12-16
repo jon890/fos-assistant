@@ -325,7 +325,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     private Map<String, Object> afterRetryWait(McpCaller caller, Supplier<Map<String, Object>> action) {
-        return actPlan.awaitRetry(caller) ? action.get() : unavailable();
+        return actPlan.awaitRetry(caller) ? actPlan.browserStopped(caller).orElseGet(action) : unavailable();
     }
 
 
@@ -541,6 +541,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 Map.of("status", "invalid_url", "message", resources.text(BrowserToolText.INVALID_URL_MESSAGE)),
                 ToolFailureText.askUser("invalid_url"));
         }
+        Optional<Map<String, Object>> stopped = actPlan.addressStopped(caller, url.strip());
+        if (stopped.isPresent()) {
+            return stopped.get();
+        }
         BrowserScopeAccess judged = briefingScope.access(caller);
         if (judged.refusal() != null) {
             return judged.refusal();
@@ -611,7 +615,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             return McpToolService.success(JSON.writeValueAsString(body));
         } catch (BrowserNavigationException ex) {
-            return actPlan.navigationFailure(caller, ex);
+            return actPlan.navigationFailure(caller, url.strip(), ex);
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 return actPlan.loginInProgress();

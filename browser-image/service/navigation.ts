@@ -9,7 +9,7 @@ const TRANSIENT_NETWORK_ERRORS = new Set([
   "ERR_INTERNET_DISCONNECTED",
 ]);
 
-const REFUSAL_STATUS = new Set([401, 403, 407, 429, 451]);
+const REFUSAL_STATUS = new Set([403, 429, 451]);
 
 /** 최상위 문서에 닿았는지 확인한다. 일시 장애임을 알 수 있을 때만 재시도를 허용한다. */
 export async function navigateDocument(

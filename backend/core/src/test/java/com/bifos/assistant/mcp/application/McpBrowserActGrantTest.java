@@ -162,6 +162,7 @@ class McpBrowserActGrantTest {
         when(acts.click(eq(7L), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq("e1"), any(), eq(false))).thenThrow(crashed);
 
         String act = tools.act(caller, "T1", steps).toString();
+        when(execution.id()).thenReturn(32L);
         String click = tools.click(caller, "T1", "e1").toString();
 
         assertThat(act).contains("tab_crashed", "browser_page_open", "채우던 값은 저장되지 않고 사라졌다").doesNotContain("act_unavailable");

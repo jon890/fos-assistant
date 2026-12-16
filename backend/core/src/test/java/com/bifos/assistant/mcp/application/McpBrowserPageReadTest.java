@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -141,6 +142,8 @@ class McpBrowserPageReadTest {
         Map<String, Object> stopped = tools.read(caller);
         assertThat(stopped).containsEntry("isError", true);
         assertThat(text(stopped)).contains("retry_exhausted", "사용자에게 바로 알린다");
+        assertThat(tools.read(caller)).isEqualTo(stopped);
+        verify(browsers, times(2)).ensureReachable(7L);
         verify(tabs, never()).read(eq(7L), any(), any());
         verify(notices).post(31L, 12L, BrowserRefusalNotices.Reason.BROWSER_CAPACITY);
     }
@@ -223,6 +226,8 @@ class McpBrowserPageReadTest {
         assertThat(response).containsEntry("isError", true);
         assertThat(body.path("status").asString()).isEqualTo(expectedStatus);
         assertThat(body.path("next").asString()).isEqualTo(ToolFailureText.ASK_USER);
+        assertThat(tools.open(caller, url)).isEqualTo(response);
+        verify(tabs).navigate(eq(7L), eq(url), anyBoolean(), any());
     }
 
 
