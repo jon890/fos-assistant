@@ -63,6 +63,9 @@ public class McpBrowserTabCalls {
      */
     static final Set<String> NAMES = checkTreeNames();
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
+    /** 넘기는 까닭이다. {@code payment} 는 모델이 누르는 순간 돈이 나가는 단추로 판단한 것이다. 서버는 단추 이름으로 다시 판정하지 않는다. */
+    static final String HANDOFF_REASON = "handoff_reason";
+    private static final Set<String> HANDOFF_REASONS = Set.of("payment", "other");
     private final McpBrowserTabTools tools;
     private final McpServiceConnectTool connects;
     private final McpBrowserTurnWaitTool turnWait;
@@ -97,8 +100,9 @@ public class McpBrowserTabCalls {
 
 
     /**
-     * 인자는 선택 {@code message}(문자열)와 선택 {@code url}(문자열, 화면 열기와 같은 길이 상한)이다. null 은 빠진 것과 같다. 문자열이 아니거나, 빈
-     * 주소이거나, 다른 인자가 있으면 거절한다(in-chat-login 설계 「PR10 저장한 로그인 먼저」 의 도구 인자).
+     * 인자는 선택 {@code message}(문자열)와 선택 {@code url}, {@code account}(문자열, 화면 열기와 같은 길이 상한)이다. null 은 빠진 것과 같다. 문자열이
+     * 아니거나, 빈 주소이거나, {@code url} 없이 {@code account} 만 있거나, 다른 인자가 있으면 거절한다(in-chat-login 설계 「PR10 저장한 로그인 먼저」 의
+     * 도구 인자, 「로그인 알림 앞의 계정 화면 확인」).
      */
     Map<String, Object> loginNeeded(McpCaller caller, JsonNode id, JsonNode arguments) {
         if (arguments == null || arguments.isNull()) {
@@ -109,13 +113,20 @@ public class McpBrowserTabCalls {
         }
         JsonNode message = present(arguments.get(McpBrowserLoginNeededTool.MESSAGE));
         JsonNode url = present(arguments.get(McpBrowserLoginNeededTool.URL));
-        boolean onlyKnown = arguments.propertyNames().stream()
-            .allMatch(name -> McpBrowserLoginNeededTool.MESSAGE.equals(name) || McpBrowserLoginNeededTool.URL.equals(name));
-        if (!onlyKnown || message != null && !message.isString()
-            || url != null && (!url.isString() || url.asString().isBlank() || url.asString().length() > McpBrowserTabTools.MAX_URL)) {
+        JsonNode account = present(arguments.get(McpBrowserLoginNeededTool.ACCOUNT));
+        boolean onlyKnown = arguments.propertyNames().stream().allMatch(name -> McpBrowserLoginNeededTool.MESSAGE.equals(name)
+            || McpBrowserLoginNeededTool.URL.equals(name) || McpBrowserLoginNeededTool.ACCOUNT.equals(name));
+        if (!onlyKnown || message != null && !message.isString() || !validUrl(url) || !validUrl(account) || account != null && url == null) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
-        return response(id, loginNeeded.notify(caller, message == null ? null : message.asString(), url == null ? null : url.asString().strip()));
+        return response(id, loginNeeded.notify(caller, message == null ? null : message.asString(), url == null ? null : url.asString().strip(),
+            account == null ? null : account.asString().strip()));
+    }
+
+
+    /** 빠졌거나, 빈 글이 아닌 화면 열기 길이 상한 안의 문자열 주소인가. */
+    private static boolean validUrl(JsonNode value) {
+        return value == null || value.isString() && !value.asString().isBlank() && value.asString().length() <= McpBrowserTabTools.MAX_URL;
     }
 
 
@@ -182,17 +193,24 @@ public class McpBrowserTabCalls {
         }
         JsonNode arguments = rest.get();
         JsonNode handoff = arguments.get("handoff_required");
+        JsonNode reason = arguments.get(HANDOFF_REASON);
         JsonNode purchase = arguments.get("purchase");
         Optional<List<PageStep>> steps = steps(arguments.get("steps"));
         if (steps.isEmpty() || handoff != null && !handoff.isBoolean() || purchase != null && !purchase.isBoolean()
-            || arguments.size() != 1 + (handoff == null ? 0 : 1) + (purchase == null ? 0 : 1)) {
+            || reason != null && (!reason.isString() || !HANDOFF_REASONS.contains(reason.asString()))
+            || arguments.size() != 1 + (handoff == null ? 0 : 1) + (reason == null ? 0 : 1) + (purchase == null ? 0 : 1)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         boolean stop = handoff != null && handoff.asBoolean();
+        if (reason != null && !stop) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        // 모델이 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다
+        boolean payment = reason != null && "payment".equals(reason.asString());
         if (purchase != null && purchase.asBoolean() && !isolated(caller)) {
             return stop ? invalidParams(id, INVALID_ARGUMENTS) : response(id, tools.purchase(caller, steps.get()));
         }
-        return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop) : tools.act(caller, steps.get(), stop));
+        return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop) : tools.act(caller, steps.get(), stop, payment));
     }
 
 

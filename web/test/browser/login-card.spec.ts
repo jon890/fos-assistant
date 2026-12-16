@@ -739,6 +739,34 @@ test("틀린 비밀번호면 안내와 칸이 다시 보이고 비밀번호 칸�
   await expect(card.getByLabel("아이디")).toHaveValue("fos-test-user");
 });
 
+test("보낸 값을 사이트 화면에 넣지 못했으면 카드를 접지 않고 「값을 넣지 못했어요」 와 큰 「화면에서 직접 할게요」 를 보이며 아이디는 남긴다 @both", async ({
+  page,
+}) => {
+  const { card } = await cardWithLogin(page, STATE, [
+    { ...STATE, notice: "unfilled", screen: "primary" },
+  ]);
+
+  await enterLogin(
+    page,
+    card,
+    [
+      ["아이디", "fos-test-user"],
+      ["비밀번호", "fos-test-secret-Uf1"],
+    ],
+    "로그인",
+    false,
+  );
+
+  await expect(card).toContainText(
+    "값을 넣지 못했어요. 화면에서 직접 해 주세요.",
+  );
+  await expect(card.getByLabel("아이디")).toHaveValue("fos-test-user");
+  await expect(card.getByLabel("비밀번호")).toHaveValue("");
+  await expect(
+    card.getByRole("button", { name: "화면에서 직접 할게요" }),
+  ).toBeVisible();
+});
+
 test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카드를 닫고 이어 간다 @both", async ({
   page,
 }) => {

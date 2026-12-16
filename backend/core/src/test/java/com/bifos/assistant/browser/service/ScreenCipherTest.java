@@ -36,6 +36,15 @@ class ScreenCipherTest {
 
 
     @Test
+    @DisplayName("같은 컨테이너와 nonce여도 로그인 감지와 원격 화면의 사건은 서로 열 수 없다")
+    void separatesLoginWatchFromScreen() {
+        byte[] event = new ScreenCipher(key, nonce, "response", ServiceOperation.LOGIN_WATCH).seal(new byte[10]);
+        assertThatThrownBy(() -> new ScreenCipher(key, nonce, "response").open(event)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(new ScreenCipher(key, nonce, "response", ServiceOperation.LOGIN_WATCH).open(event)).hasSize(10);
+    }
+
+
+    @Test
     @DisplayName("바뀐 방향과 열쇠, 변조, 순번 건너뛰기와 재사용을 거절한다")
     void refusesInvalidSequenceOrTag() {
         ScreenCipher out = new ScreenCipher(key, nonce, "response");

@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
@@ -89,6 +90,19 @@ class LoginJudgeTest {
         judge(null).judge(ask, SCREEN);
 
         assertThat(runs.getFirst().input()).contains("\"rememberedProvider\":\"카카오로 로그인\"");
+    }
+
+
+    @Test
+    @DisplayName("앞 고르기가 막힌 까닭이 있으면 판단 맥락의 blockedBefore 로 넣고, 없으면 그 칸을 넣지 않는다")
+    void blockedReasonInContext() {
+        LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, null, List.of());
+
+        judge(null).judge(ask.withBlocked(Map.of("reason", "focus_failed_tag", "field", "password")), SCREEN);
+        judge(null).judge(ask, SCREEN);
+
+        assertThat(runs.getFirst().input()).contains("\"blockedBefore\":{").contains("\"reason\":\"focus_failed_tag\"").contains("\"field\":\"password\"");
+        assertThat(runs.getLast().input()).doesNotContain("blockedBefore");
     }
 
 

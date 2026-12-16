@@ -261,7 +261,7 @@ public class BrowserPageActs {
         if (checkout.test(seen.documentUrl()) || !(row.get("effect") instanceof String effect) || "locked".equals(effect)) {
             return null;
         }
-        if (effect.startsWith("purchase-") || authority == Authority.TOOL && BrowserEffects.shopping(effect, seen.read().elements())
+        if (effect.startsWith("purchase-") || authority == Authority.TOOL && BrowserEffects.shopping(effect, seen.read().paymentScreen(), seen.read().elements())
             || authority != Authority.PREPARATION && row.get(PageRead.HREF) instanceof String href
                 && (checkout.test(href) || !BrowserEffects.readable(href))) {
             return null;
