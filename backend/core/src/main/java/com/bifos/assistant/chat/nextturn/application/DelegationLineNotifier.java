@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationStarted;
+import com.bifos.assistant.chat.nextturn.application.dto.SubtaskDelegationSettled;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.DelegationLines;
 import com.bifos.assistant.chat.turn.application.TurnResponseTimes;
@@ -43,13 +44,16 @@ public class DelegationLineNotifier {
     }
 
 
-    /**
-     * 하위 작업이 사람 차례로 멈췄는지 저장한 뒤 줄을 읽고, 같은 종료 사건을 받은 다음 turn 리스너보다 먼저 보낸다.
-     */
     @EventListener
-    @Order(Ordered.HIGHEST_PRECEDENCE + 1)
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     public void onFinished(DelegationFinished event) {
-        publish(event.conversationId(), event.executionId(), lines::finishedDelegation);
+        publish(event.conversationId(), event.executionId(), lines::finishedStandaloneDelegation);
+    }
+
+
+    @EventListener
+    public void onSubtaskSettled(SubtaskDelegationSettled event) {
+        publish(event.conversationId(), event.executionId(), lines::settledSubtaskDelegation);
     }
 
 

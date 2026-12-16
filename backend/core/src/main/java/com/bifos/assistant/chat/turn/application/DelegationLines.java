@@ -200,13 +200,21 @@ public class DelegationLines {
     }
 
 
+    /** 하위 작업에 속하지 않은 위임은 실행이 끝나면 상태를 바로 읽는다. */
+    public Optional<DelegationLine> finishedStandaloneDelegation(Long executionId) {
+        return executions.findById(executionId)
+            .filter(execution -> execution.subtaskId() == null && isDirectDelegation(execution))
+            .map(execution -> lineOf(execution, agentsOf(List.of(execution))));
+    }
+
+
     /** 손자 실행이 마지막으로 끝나 하위 작업이 옮겨졌으면 그 하위 작업의 맡긴 줄도 다시 읽는다. */
-    public Optional<DelegationLine> finishedDelegation(Long executionId) {
-        return executions.findById(executionId).flatMap(execution -> {
+    public Optional<DelegationLine> settledSubtaskDelegation(Long executionId) {
+        return executions.findById(executionId).filter(execution -> execution.subtaskId() != null).flatMap(execution -> {
             if (isDirectDelegation(execution)) {
                 return Optional.of(delegationOf(firstRunOf(execution), execution));
             }
-            if (execution.subtaskId() == null || execution.rootExecutionId() == null) {
+            if (execution.rootExecutionId() == null) {
                 return Optional.empty();
             }
             return executions.findFirstBySubtaskIdAndParentExecutionIdAndDelegationKeyIsNotNullOrderByIdAsc(
