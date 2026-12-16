@@ -44,11 +44,9 @@ export async function keep(
   let accepted = true;
   const opened = ({ type }: { type: string }) => {
     accepted = type === "alert";
-    if (type === "alert" || type === "confirm") {
-      response = page.session
-        .send("Page.handleJavaScriptDialog", { accept: accepted })
-        .catch(() => {});
-    }
+    response = page.session
+      .send("Page.handleJavaScriptDialog", { accept: accepted })
+      .catch(() => {});
   };
   await page.session.send("Page.enable");
   page.session.on("Page.javascriptDialogOpening", opened);

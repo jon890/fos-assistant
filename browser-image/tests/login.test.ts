@@ -633,12 +633,12 @@ test(
       },
     );
     await t.test(
-      "유지 질문이 확인을 요구하면 취소하고 안내만 띄우면 확인으로 닫는다",
+      "유지 질문이 확인이나 입력을 요구하면 취소하고 안내만 띄우면 확인으로 닫는다",
       async () => {
         const ignoreDialog = () => {};
         page.on("dialog", ignoreDialog);
         try {
-          for (const type of ["confirm", "alert"]) {
+          for (const type of ["confirm", "prompt", "alert"]) {
             const result = await load(
               `<button onclick="${type}('합성 유지 안내')">유지하기</button>`,
             );
