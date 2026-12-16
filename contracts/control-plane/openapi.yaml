@@ -1,9 +1,8 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 29.3.0
+  version: 29.2.0
   description: |
-    29.3.0 은 로그인 카드 상태에 사람이 풀어야 하는 화면에 무엇이 떴는지를 쓴 칸 `seen` 을 더한다.
     29.2.0 은 맡긴 일 카드 줄 응답(SubtaskLineView)에 그 줄의 모든 실행이 마지막으로 도구 호출을 마친 시각 lastStepAt 을 더한다. 마친 호출이 없으면 null 이다.
     29.1.0 은 관리자가 로컬 설치에서 본인 대화를 평가 기대로 판정할 수 있다(`POST /api/v1/admin/quality/self-judge`). 운영 기본값은 꺼짐이다.
     29.0.0 은 옛 대화 주소를 넘겨 주던 대화 번호 조회 GET /api/v1/chat/conversations/by-number/{number} 와 그 응답 ConversationRefView 를 지운다.
