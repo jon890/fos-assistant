@@ -266,8 +266,17 @@ public class LoginJudge {
 
 
     private static String logText(String text, List<String> held) {
-        return LoginScreenDigest.shownText(text, held, Integer.MAX_VALUE).map(LoginJudge::logSafe).map(line -> line.length() <= BASIS_CHARS ? line
-            : line.substring(0, BASIS_CHARS)).orElse("");
+        return LoginScreenDigest.shownText(text, held, Integer.MAX_VALUE).map(LoginJudge::logSafe).map(LoginJudge::clip).orElse("");
+    }
+
+
+    private static String clip(String line) {
+        if (line.length() <= BASIS_CHARS) {
+            return line;
+        }
+        // 두 글자로 된 문자(이모지 등)의 가운데에서 자르지 않는다
+        int end = Character.isLowSurrogate(line.charAt(BASIS_CHARS)) ? BASIS_CHARS - 1 : BASIS_CHARS;
+        return line.substring(0, end);
     }
 
 
