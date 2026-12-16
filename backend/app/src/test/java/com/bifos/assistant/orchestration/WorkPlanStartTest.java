@@ -266,6 +266,29 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("재시작 정리는 실행에 연결되기 전에 잃어버린 자동 로그인 확인을 다시 진행할 수 있게 한다")
+    void recoversUnclaimedAutomaticLogin() {
+        AgentExecution origin = originTurn();
+        String key = UUID.randomUUID().toString();
+        var draft = new PlanDraft(List.of(new PlanStep("a", "준비하기", "준비 한 단계", WORKER, "조건을 비교한다", List.of())),
+            List.of(), List.of(), true, null, "준비 계획");
+        Long workId = drafts.save(dad, origin, key, draft).workId();
+        var pendingLogin = starts.automatic(dad, origin.conversationId(), workId, key + ":0").login();
+        assertThat(pendingLogin).isNotNull();
+
+        starts.resetUnclaimedAutomaticLogins();
+
+        assertThat(row(workId, 0).startRequestedAt()).isNull();
+        assertThat(statuses(workId)).containsOnly(SubtaskStatus.PLANNED);
+        var nextLogin = starts.automatic(dad, origin.conversationId(), workId, key + ":0").login();
+        assertThat(nextLogin).isNotNull();
+        starts.loginExecution(dad.id(), nextLogin, origin.id());
+        starts.resetUnclaimedAutomaticLogins();
+        assertThat(row(workId, 0).startRequestedAt()).isNotNull();
+    }
+
+
+    @Test
     @DisplayName("계획 시작 안내는 판매처가 정해지지 않았으면 판매처를 찾는 단계부터 실행하게 하고, 사이트가 정해졌는데 화면이 열리지 않을 때만 시작하지 않고 까닭을 알리게 한다")
     void startsPlanThatDiscoversTheSite() throws Exception {
         AgentExecution origin = originTurn();

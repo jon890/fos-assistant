@@ -22,6 +22,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 /** 시작 요청과 계획 줄의 전이를 사용자 잠금 안에서 일관되게 처리한다. */
@@ -177,12 +179,27 @@ public class WorkPlanStarts {
 
     /** 로그인 카드도 작업 시작도 없이 끝난 시작 요청을 되돌린다. */
     public void reset(Long userId, LoginStart start) {
+        reset(userId, start, false);
+    }
+
+
+    /** 프로세스에만 미뤄 두었던 자동 로그인 확인은 재시작 뒤 계획 카드에서 다시 진행할 수 있게 한다. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void resetUnclaimedAutomaticLogins() {
+        rows.findByStatusAndStartRequestedAtIsNotNull(SubtaskStatus.PLANNED).stream()
+            .filter(row -> row.id().equals(row.workId()))
+            .forEach(row -> reset(row.userId(), new LoginStart(row.workId(), row.originExecutionId(), row.startRequestedAt()), true));
+    }
+
+
+    private void reset(Long userId, LoginStart start, boolean unclaimedAutomaticOnly) {
         store.locked(userId, now -> {
-            loginPlan(userId, start).ifPresent(plan -> {
-                if (rows.resetPlanStart(start.workId(), start.requestedAt(), now) > 0) {
-                    replace(start.workId(), plan.withStart(null, null, null));
-                }
-            });
+            loginPlan(userId, start).filter(plan -> !unclaimedAutomaticOnly || !plan.humanStarted() && plan.loginExecutionId() == null)
+                .ifPresent(plan -> {
+                    if (rows.resetPlanStart(start.workId(), start.requestedAt(), now) > 0) {
+                        replace(start.workId(), plan.withStart(null, null, null));
+                    }
+                });
             return null;
         });
     }
