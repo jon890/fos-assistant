@@ -9,7 +9,7 @@ const PNG_1X1 = Buffer.from(
 );
 
 async function send(page: Page, text: string) {
-  await page.goto("/new");
+  await page.goto("/");
   await waitForStartComposer(page);
   await page.getByRole("textbox", { name: "메시지" }).fill(text);
   await page.getByRole("button", { name: "보내기" }).click();
@@ -26,7 +26,7 @@ async function openSavedPanel(page: Page) {
 }
 
 for (const cancelled of [false, true]) {
-  test(`완료 사건이 없는 자식은 ${cancelled ? "사용자가 중지했을 때만 중지됨" : "결과를 받지 못함"}으로 보인다`, async ({
+  test(`완료 사건이 없는 자식은 ${cancelled ? "사용자가 중지했을 때만 중지됨" : "결과를 받지 못함"}으로 보인다 @both`, async ({
     page,
   }) => {
     const goal = "이름 없이 자료를 찾는 하위 에이전트";
@@ -117,7 +117,7 @@ for (const cancelled of [false, true]) {
   });
 }
 
-test("끝난 답의 패널에서 실행 트리를 보고 단추와 Esc 로 닫는다", async ({
+test("끝난 답의 패널에서 실행 트리를 보고 단추와 Esc 로 닫는다 @both", async ({
   page,
 }, testInfo) => {
   await send(page, "패널 검사");
@@ -174,7 +174,7 @@ test("끝난 답의 패널에서 실행 트리를 보고 단추와 Esc 로 닫�
   await expect(page.getByRole("textbox", { name: "메시지" })).toBeVisible();
 });
 
-test("도는 중 패널은 사건을 보이고 끝나면 같은 자리에서 트리로 바뀐다", async ({
+test("도는 중 패널은 사건을 보이고 끝나면 같은 자리에서 트리로 바뀐다 @both", async ({
   page,
   hermes,
 }) => {
@@ -212,7 +212,7 @@ test("도는 중 패널은 사건을 보이고 끝나면 같은 자리에서 트
   }
 });
 
-test("패널이 트리를 읽지 못하면 다시 읽을 수 있다", async ({ page }) => {
+test("패널이 트리를 읽지 못하면 다시 읽을 수 있다 @both", async ({ page }) => {
   await send(page, "패널 재시도 검사");
   await page.route("**/api/usage/executions/*/tree", (route) =>
     route.fulfill({ status: 500, body: "{}" }),
@@ -224,7 +224,7 @@ test("패널이 트리를 읽지 못하면 다시 읽을 수 있다", async ({ p
   await expect(panel.getByTestId("execution-tree")).toBeVisible();
 });
 
-test("패널은 트리의 첫 읽기만 실패하면 누르지 않아도 다시 읽어 보인다", async ({
+test("패널은 트리의 첫 읽기만 실패하면 누르지 않아도 다시 읽어 보인다 @both", async ({
   page,
 }) => {
   await send(page, "패널 첫 읽기 실패 검사");
@@ -249,7 +249,7 @@ test("패널은 트리의 첫 읽기만 실패하면 누르지 않아도 다시 
   expect(calls).toBe(2);
 });
 
-test("중간 폭에서는 패널이 대화 위 오른쪽에 겹친다", async ({ page }) => {
+test("중간 폭에서는 패널이 대화 위 오른쪽에 겹친다 @both", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 800 });
   await send(page, "중간 폭 검사");
   const panel = await openSavedPanel(page);
@@ -272,7 +272,7 @@ test("중간 폭에서는 패널이 대화 위 오른쪽에 겹친다", async ({
   ).toBeLessThanOrEqual(0);
 });
 
-test("다른 답에서 열면 같은 패널이 그 답의 트리로 바뀐다", async ({
+test("다른 답에서 열면 같은 패널이 그 답의 트리로 바뀐다 @both", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -308,7 +308,9 @@ test("다른 답에서 열면 같은 패널이 그 답의 트리로 바뀐다", 
   await expect(panel.getByTestId("execution-tree")).toBeVisible();
 });
 
-test("패널을 열고 닫아도 입력창에 올린 사진이 남는다", async ({ page }) => {
+test("패널을 열고 닫아도 입력창에 올린 사진이 남는다 @both", async ({
+  page,
+}) => {
   await send(page, "사진 유지 검사");
   await expect(
     page.locator('[data-testid="activity-block"][data-mode="saved"]'),
@@ -350,7 +352,7 @@ async function openLivePanel(page: Page) {
   return panel;
 }
 
-test("좁은 폭에서 도는 중 패널을 Esc 로 닫으면 패널만 닫히고 답은 계속 흐른다", async ({
+test("좁은 폭에서 도는 중 패널을 Esc 로 닫으면 패널만 닫히고 답은 계속 흐른다 @both", async ({
   page,
   hermes,
 }, testInfo) => {
@@ -384,7 +386,7 @@ test("좁은 폭에서 도는 중 패널을 Esc 로 닫으면 패널만 닫히�
   }
 });
 
-test("넓은 폭에서 패널을 Esc 로 닫고 한 번 더 누르면 답이 멈춘다", async ({
+test("넓은 폭에서 패널을 Esc 로 닫고 한 번 더 누르면 답이 멈춘다 @both", async ({
   page,
   hermes,
 }, testInfo) => {
@@ -419,7 +421,7 @@ test("넓은 폭에서 패널을 Esc 로 닫고 한 번 더 누르면 답이 멈
   expect(stopRequests, "두 번째 Esc 가 실행 중지 요청을 한 횟수").toBe(1);
 });
 
-test("ADMIN 역할도 대화 화면에서는 도구 줄을 펼쳐도 원본 보기가 없다", async ({
+test("ADMIN 역할도 대화 화면에서는 도구 줄을 펼쳐도 원본 보기가 없다 @both", async ({
   page,
 }) => {
   const raw = '{"output":"terminal-raw-result"}';
@@ -518,7 +520,7 @@ test("ADMIN 역할도 대화 화면에서는 도구 줄을 펼쳐도 원본 보�
   ).toBeLessThanOrEqual(0);
 });
 
-test("지난 답의 맡기기 도구 줄은 Control Plane 이 정한 맡은 에이전트 이름으로 보이고, 이름을 모르면 「다른 에이전트」 다", async ({
+test("지난 답의 맡기기 도구 줄은 Control Plane 이 정한 맡은 에이전트 이름으로 보이고, 이름을 모르면 「다른 에이전트」 다 @both", async ({
   page,
 }) => {
   const delegate = "mcp__fos__agent_delegate";

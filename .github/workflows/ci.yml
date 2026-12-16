@@ -8,7 +8,7 @@ on:
   # PR 과 main push 는 빠른 검사만 돈다. 브라우저 shard 와 E2E 는 PR 에 「검사:전체」 라벨이 있을 때만 돈다.
   # main push 는 공개 정보, unit, quality(웹 빌드 포함)만 돈다. 전체 검사는 정기 실행과 수동 실행이 돈다.
   # 이미지 게시 workflow 와 운영 배포가 이 push 실행의 결과를 기다린다. 검사는 이 실행 하나만 돈다.
-  # main push 는 필수 검사 판정 job(required)을 돌리지 않는다. 브랜치 보호는 PR 에만 걸리고, 실행의 결론은 검사 job 이 정한다.
+  # main push 는 필수 검사 판정 job(required-*)을 돌리지 않는다. 브랜치 보호는 PR 에만 걸리고, 실행의 결론은 검사 job 이 정한다.
   push:
     branches: [main]
   workflow_dispatch:
@@ -49,6 +49,7 @@ jobs:
       quality: ${{ steps.paths.outputs.quality }}
       browser-pure: ${{ steps.paths.outputs.browser-pure }}
       js-quality: ${{ steps.paths.outputs.js-quality }}
+      gradle-quality: ${{ steps.paths.outputs.gradle-quality }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -136,10 +137,14 @@ jobs:
         with:
           distribution: temurin
           java-version-file: .tool-versions
+      # 원고 검사는 core, 금융과 실행 보호 검사는 connector와 chat에서 Python을 띄운다.
+      # MySQL 갈래도 금융과 실행 보호 테스트를 상속해 같은 플러그인을 띄운다.
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        if: matrix.module != 'app-rest'
         with:
           python-version-file: .tool-versions
       - name: 실제 plugin 왕복 시험의 Python 의존성
+        if: matrix.module != 'app-rest'
         run: python -m pip install 'mcp==2.0.0' 'PyYAML==6.0.3'
       # gradle/actions v6 의 기본 캐시(cache-provider: enhanced)는 비공개 라이선스 컴포넌트라 쓰면 Gradle 이용 약관에 동의한다.
       # 사용자 결정(2026-12-01)으로 받아들였다. 다른 job 의 setup-gradle 도 같은 커밋을 쓴다.
@@ -156,16 +161,18 @@ jobs:
         with:
           bun-version-file: .tool-versions
       - name: 원고 snapshot 합성 fixture 준비
+        if: matrix.module == 'core'
         run: |
           bun install --cwd connectors/naver-blog --frozen-lockfile
           bun run --cwd connectors/naver-blog build
       # 금융 producer 왕복 검사가 tossinvest 테스트 원본을 생성하고 금융 SDK를 bundle한다.
       - name: 금융 producer 왕복 fixture 의존성
         run: bun install --cwd connectors/tossinvest --frozen-lockfile
+      # --continue: 한 job 이 여러 모듈의 test 를 돌 때(core admin) 앞 모듈이 실패해도 뒤 모듈을 돌려 실패를 한 번에 보인다.
       - name: 백엔드 테스트
         if: matrix.suite == 'unit'
         working-directory: backend
-        run: ./gradlew ${{ matrix.tasks }}
+        run: ./gradlew --continue ${{ matrix.tasks }}
       # 링크 바꿔치기 경쟁(#359) 재현 테스트는 스레드 경쟁이라 결과가 확률적이고 시간이 든다. PR 마다 돌리지 않고
       # 정기 실행과 수동 실행에서만 짧게 돌려 핸들 경로가 유출 0 을 지키는지 본다. Linux 라 MOVE 와 EXCHANGE 모두 돈다.
       - name: 링크 경쟁 재현 테스트 (#359)
@@ -355,7 +362,7 @@ jobs:
           retention-days: 7
 
   # 서버를 부르지 않는 브라우저 spec 만 웹 빌드와 Control Plane 없이 돈다. 몇 분 걸리는 shard 와 달리 PR 에서 라벨 없이 돈다.
-  # 필수 검사가 아니지만 실패하면 merge-ready.mjs 가 머지를 막는다. 목록은 web/test/browser/playwright.pure.config.ts 가 갖는다.
+  # 필수 검사가 아니지만 실패하면 orch 머지 큐가 머지를 막는다. 목록은 web/test/browser/playwright.pure.config.ts 가 갖는다.
   browser-pure:
     name: browser-pure
     needs: changes
@@ -620,7 +627,7 @@ jobs:
 
   # 예전 hermes-tests 를 둘로 나눈 것이다. 두 job 이 서로 입력을 기다리지 않고 동시에 돈다.
   # 나눈 까닭과 측정은 ADR-20261012 / ci-path-filter 가 갖는다.
-  # 필수 검사 이름 `hermes` 는 required job 이 두 결과를 합쳐 낸다.
+  # 필수 검사 이름 `hermes` 는 required-hermes job 이 두 결과를 합쳐 낸다.
   hermes-connectors:
     name: hermes-connectors
     needs: changes
@@ -740,13 +747,14 @@ jobs:
           fetch-depth: 0
       - name: 문서 길이 알림
         run: node scripts/checks/check-doc-length.mjs
+      # 화면 소스만 고친 PR은 로컬 빠른 검사처럼 Java 준비와 검사만 뺀다. 판정이 없으면 모두 돌린다.
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        if: needs.changes.outputs.quality == 'true'
+        if: needs.changes.outputs.quality == 'true' && needs.changes.outputs.gradle-quality != 'false'
         with:
           distribution: temurin
           java-version-file: .tool-versions
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        if: needs.changes.outputs.quality == 'true'
+        if: needs.changes.outputs.quality == 'true' && needs.changes.outputs.gradle-quality != 'false'
         env:
           GRADLE_BUILD_ACTION_CACHE_KEY_JOB_EXECUTION: ${{ github.sha }}-${{ github.job }}
       - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
@@ -760,7 +768,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: node test/spotless-jdt.test.ts
-        if: needs.changes.outputs.quality == 'true'
+        if: needs.changes.outputs.quality == 'true' && needs.changes.outputs.gradle-quality != 'false'
       - run: cd web && pnpm install --frozen-lockfile
         id: install
         if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.js-quality == 'true'
@@ -776,7 +784,7 @@ jobs:
         if: needs.changes.outputs.quality == 'true'
         working-directory: web
         run: pnpm contracts:lint
-      - run: node scripts/checks/quality.ts check
+      - run: node scripts/checks/quality.ts check ${{ needs.changes.outputs.gradle-quality == 'false' && '--skip-backend' || '' }}
         if: needs.changes.outputs.quality == 'true'
       # quality와 웹 검사가 pnpm 설치와 캐시를 공유한다. 웹 단계의 결과를 web 판정에 전달한다.
       - name: 웹 테스트와 타입 검사, 빌드
@@ -813,9 +821,108 @@ jobs:
   # 판정 규칙과 이름 목록은 scripts/ci/ci-required.ts 가 갖는다. 예전 판정 job 과 달리 scripts/ci 만 받아 준비를 줄였다.
   # main push 에서는 돌지 않는다. 브랜치 보호가 읽지 않는 이름이고, 동시 job 한도에 밀려 job 6개가 1~3분씩 runner 를
   # 기다려 이 실행을 기다리는 이미지 게시가 그만큼 늦었다(2026-12-04 측정). 검사 job 이 실패하면 실행이 실패로 끝난다.
-  required:
+  # 판정 job 은 자기 이름의 검사 job 만 기다린다. 모든 검사 job 을 기다리면 가장 늦은 backend 검사 뒤 여섯이 한꺼번에
+  # runner 를 기다렸다(2026-12-14, 마지막 검사 뒤 판정이 끝나기까지 중앙값 5.3분). 이름마다 기다리는 job 은
+  # ci-required.ts 의 works 와 같고 scripts/ci/ci-paths.test.ts 가 맞춰 본다.
+  required-backend:
+    name: backend
+    needs: [changes, backend-tests]
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 변경 판정과 검사 결과로 필수 검사 판정
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/ci-required.ts backend
+
+  required-web:
+    name: web
+    needs: [changes, quality]
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 변경 판정과 검사 결과로 필수 검사 판정
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/ci-required.ts web
+
+  required-e2e:
+    name: e2e
+    needs: [changes, e2e-tests]
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 변경 판정과 검사 결과로 필수 검사 판정
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/ci-required.ts e2e
+
+  required-hermes:
+    name: hermes
+    needs: [changes, hermes-connectors, hermes-python]
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 변경 판정과 검사 결과로 필수 검사 판정
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/ci-required.ts hermes
+
+  required-browser:
     name: ${{ matrix.check }}
-    needs: [changes, backend-tests, quality, browser-backend, browser, e2e-tests, hermes-connectors, hermes-python]
+    needs: [changes, browser-backend, browser]
     if: always() && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -825,7 +932,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [backend, web, e2e, hermes, browser-mobile, browser-desktop]
+        check: [browser-mobile, browser-desktop]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

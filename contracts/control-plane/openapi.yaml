@@ -1,8 +1,15 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 27.0.0
+  version: 29.2.0
   description: |
+    29.2.0 은 맡긴 일 카드 줄 응답(SubtaskLineView)에 그 줄의 모든 실행이 마지막으로 도구 호출을 마친 시각 lastStepAt 을 더한다. 마친 호출이 없으면 null 이다.
+    29.1.0 은 관리자가 로컬 설치에서 본인 대화를 평가 기대로 판정할 수 있다(`POST /api/v1/admin/quality/self-judge`). 운영 기본값은 꺼짐이다.
+    29.0.0 은 옛 대화 주소를 넘겨 주던 대화 번호 조회 GET /api/v1/chat/conversations/by-number/{number} 와 그 응답 ConversationRefView 를 지운다.
+    28.0.0 은 관리자 모델 목록의 provider 마다 내던 옛 화면용 `reasoningCapable` 표를 뺀다. 화면은 `reasoning` 표를 읽는다.
+    27.3.0 은 맡긴 일 카드 응답(TaskCardView)에 카드가 마지막으로 사람 차례가 된 시각 movedAt 과 그때 대화의 마지막이던 메시지 번호 movedAfterMessageId 를 더하고, 줄의 작업 과정 읽기에 마지막 줄만 받는 선택 인자 last 를 더한다.
+    27.2.0 은 상품 카드에 구매 조건과 마지막 선택 상태를 더하고 미리 읽기, 마지막 선택, 인상 확인 경로를 제공한다.
+    27.1.0 은 관리자가 제안 없이 새 사이트의 공용 작업 지식 파일을 한 번에 등록할 수 있다.
     27.0.0 은 결제 할 일의 "지금 하기" `POST /api/v1/follow-ups/{id}/resume-payment` 와 할 일 응답의 `paymentResumable` 칸을 더하고, 맡긴 일 카드 상태에 결제를 나중에 하기로 내린 `DEFERRED` 를 더했다.
     26.1.0 은 넘겨받은 화면을 펼치고 접는 신호 `POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/view` 와, 결제 넘기기를 닫은 뒤 서버가 결제 화면을 확인하는 중임을 알리는 닫기 결과 `CHECKING` 을 더했다.
     26.0.0 은 대화에 사이트 변경 카드 조회와 선택 접수를 추가했다. 하위 작업 상태에 LOGIN_EXPIRED, 시간 지남 원인에 LOGIN을 추가하고 대화와 작업 보드에서 로그인 만료의 원인이 된 줄을 알려 준다.
@@ -124,8 +131,6 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1artifact-vault~1{id}~1files~1{path}'
   /api/v1/chat/conversations:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations'
-  /api/v1/chat/conversations/by-number/{number}:
-    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1by-number~1{number}'
   /api/v1/chat/conversations/room:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1room'
   /api/v1/chat/conversations/{conversationId}:
@@ -564,6 +569,8 @@ paths:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1scenario-runs~1{publicId}'
   /api/v1/admin/quality/scenarios:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1scenarios'
+  /api/v1/admin/quality/self-judge:
+    $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1self-judge'
   /api/v1/admin/quality/browser-guide:
     $ref: './admin.yaml#/paths/~1api~1v1~1admin~1quality~1browser-guide'
   /api/v1/admin/quality/task-outcomes:

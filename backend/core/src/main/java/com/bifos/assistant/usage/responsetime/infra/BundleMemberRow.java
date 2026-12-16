@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.responsetime.infra;
 
+import com.bifos.assistant.shared.util.SqlInstants;
 import java.time.Instant;
 
 /** 묶음에 든 실행 하나의 응답 시간 칸이다. 순번은 고른 범위(전체 단계 또는 한 단계)의 순번이다. */

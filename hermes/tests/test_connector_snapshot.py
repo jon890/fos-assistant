@@ -1,9 +1,8 @@
-"""합성 원고로 실제 Python 2.0.0·TS 1.32.2 SDK와 private HTTP 경계를 검사한다."""
+"""합성 원고로 실제 Python, TS MCP SDK와 private HTTP 경계를 검사한다."""
 
 import asyncio
 import copy
 import hashlib
-import importlib.metadata
 import json
 import os
 import pathlib
@@ -87,9 +86,6 @@ class ConnectorSnapshotTest(base.ConnectorGateCase):
         return asyncio.run(self.http(body, **kwargs))
 
     def test_real_sdk_compile_and_catalog_use_the_same_declaration(self):
-        self.assertEqual(importlib.metadata.version("mcp"), "2.0.0")
-        self.assertEqual(json.loads((CONNECTOR / "package.json").read_text())["dependencies"]
-                         ["@modelcontextprotocol/sdk"], "1.32.2")
         status, answer = self.call()
         self.assertEqual(status, 200, answer)
         self.assertEqual(answer["capabilities"], SNAPSHOT["capabilities"])

@@ -156,7 +156,7 @@ test("답을 통째로 집으면 칩에 그 답의 그림 두 장이 함께 보�
 test.describe("휴대폰", () => {
   test.use({ hasTouch: true, isMobile: true });
 
-  test("답을 길게 누르면 「답장」 과 「복사」 메뉴가 열리고 「답장」 이 칩을 만든다", async ({
+  test("답을 길게 누르면 「답장」 과 「복사」 메뉴가 열리고 「답장」 이 칩을 만든다 @both", async ({
     page,
   }, testInfo) => {
     test.skip(
@@ -284,7 +284,7 @@ async function longPress(
 test.describe("휴대폰 사진과 메뉴", () => {
   test.use({ hasTouch: true, isMobile: true });
 
-  test("내 메시지의 사진을 길게 누르면 메뉴가 하나만 열리고 그 사진 한 장이 집히며, 메뉴 밖을 누르면 닫힌다", async ({
+  test("내 메시지의 사진을 길게 누르면 메뉴가 하나만 열리고 그 사진 한 장이 집히며, 메뉴 밖을 누르면 닫힌다 @both", async ({
     page,
   }, testInfo) => {
     test.skip(
@@ -456,7 +456,7 @@ test("보내기를 누른 순간 집은 것이 그 메시지에 묶이고 칩이
   await expect(page.getByRole("button", { name: "보내기" })).toBeEnabled();
 });
 
-test("휴대폰 폭에서 띄어쓰기 없는 긴 낱말을 집은 상자와 긴 코드 블록이 있어도 대화 목록이 가로로 넘치지 않는다", async ({
+test("휴대폰 폭에서 띄어쓰기 없는 긴 낱말을 집은 상자와 긴 코드 블록이 있어도 대화 목록이 가로로 넘치지 않는다 @both", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "휴대폰 폭에서 본다");

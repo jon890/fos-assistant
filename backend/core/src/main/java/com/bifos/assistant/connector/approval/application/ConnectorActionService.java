@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
 import com.bifos.assistant.connector.approval.application.port.OfferApprovals;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -285,6 +286,9 @@ public class ConnectorActionService implements ConnectionApprovals {
      */
     public ConnectorActionView approve(CurrentUser user, UUID actionId, GrantPeriod grant, boolean conversationGrant) {
         var stored = actions.findByPublicId(actionId);
+        if (stored.filter(action -> ConnectorManifests.RETIRING.equals(action.connectorId())).isPresent()) {
+            throw ConnectorActionDetails.notFound();
+        }
         // Control Plane 동작의 줄(예약 작업 지우기 등)은 커넥터 실행이 아니다. 허락을 받지 않고 그 동작을 한 번 한다.
         if (stored.isPresent() && ControlPlaneActions.owns(stored.get())) {
             if (!user.id().equals(stored.get().userId())) {

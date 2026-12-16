@@ -62,7 +62,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** 선택한 상품을 준비하고 카드 개정을 닫는 일은 같은 카드 행에서 직렬화한다. */
 @Component
 @RequiredArgsConstructor
-class CheckoutDrafts {
+public class CheckoutDrafts {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ProductOfferRepository offers;
     private final ConnectorBindingRepository bindings;
@@ -87,12 +87,15 @@ class CheckoutDrafts {
 
 
     static boolean requested(ProductOffer offer) {
+        if (ConnectorManifests.RETIRING.equals(offer.connectorId())) {
+            return false;
+        }
         var flag = offer.choice() == null ? null : JSON.readTree(offer.choice()).path("final_purchase");
         return flag != null && flag.isBoolean() && flag.booleanValue();
     }
 
 
-    Optional<CheckoutDraft> read(ProductOffer offer) {
+    public Optional<CheckoutDraft> read(ProductOffer offer) {
         return open(cipher, offer);
     }
 
@@ -409,7 +412,7 @@ class CheckoutDrafts {
      *
      * @param retry 다시 찾기다. 열린 준비 넘기기의 번호를 남겨 사건 수신기가 그 넘기기를 닫게 한다
      */
-    void endForStop(ProductOffer offer, boolean retry) {
+    public void endForStop(ProductOffer offer, boolean retry) {
         if (offer.status() != OfferStatus.CHOSEN) {
             return;
         }
@@ -574,7 +577,7 @@ class CheckoutDrafts {
     }
 
 
-    ConnectorBinding binding(ProductOffer offer) {
+    public ConnectorBinding binding(ProductOffer offer) {
         return bindings.findById(offer.bindingId()).filter(binding -> binding.agent().enabled()
             && Objects.equals(offer.userId(), binding.connection().userId()) && Objects.equals(offer.userId(), binding.agent().ownerUserId())
             && offer.connectorId().equals(binding.connection().connectorId()) && binding.status() == BindingStatus.READY
@@ -583,7 +586,7 @@ class CheckoutDrafts {
     }
 
 
-    static boolean matches(CheckoutDraft draft, ConnectorBinding binding) {
+    public static boolean matches(CheckoutDraft draft, ConnectorBinding binding) {
         return draft.connectionId() == binding.connection().id() && draft.bindingUpdatedAt().equals(binding.updatedAt().toString())
             && draft.connectionUpdatedAt().equals(binding.connection().updatedAt().toString());
     }

@@ -356,7 +356,7 @@ profile 의 방식과 session 에 상관없이 걸리고, 판정에 묻기 전�
 | --- | --- |
 | 주소 | `FOS_CTX_POLICY_URL` 의 마지막 경로 조각을 `tool-guard` 로 바꾼 것(`/internal/hermes/tool-guard`). http(s) 가 아니거나 없으면 묻지 않고 막는다 |
 | 인증 | `Authorization: Bearer <그 profile 의 MCP 토큰>`. 토큰이 없으면 묻지 않고 막는다 |
-| 본문 | `{"v": 1, "root_session_id", "session_id", "tool_call_id", "hermes_tool", "sig"}`. 셸 계열 이름(`SHELL_TOOLS`: `terminal`, `process_manage`, `read_file`, `write_file`, `patch`, `search_files`, `execute_code`)은 `"v": 2` 이고 인자를 한 번 직렬화한 글 `args` 를 더한다(1.25.0 부터). 그 글이 UTF-8 64 KiB(`SHELL_ARGS_MAX_BYTES`)를 넘으면 글자 중간을 자르지 않은 앞부분만 `args` 에 넣고 전체 바이트 수 `args_bytes` 와 전체 SHA-256 `args_sha256` 을 더한다. 셸 밖 도구는 인자를 보내지 않는다 |
+| 본문 | `{"v": 1, "root_session_id", "session_id", "tool_call_id", "hermes_tool", "sig"}`. 셸 계열 이름(`SHELL_TOOLS`: `terminal`, `process_manage`, `read_file`, `write_file`, `patch`, `search_files`, `execute_code`)은 `"v": 2` 이고 인자를 한 번 직렬화한 글 `args` 를 더한다(1.25.0 부터). 그 글이 UTF-8 64 KiB(`SHELL_ARGS_MAX_BYTES`)를 넘으면 글자 중간을 자르지 않은 앞부분만 `args` 에 넣고 전체 바이트 수 `args_bytes` 와 전체 SHA-256 `args_sha256` 을 더한다. 셸 밖 도구는 인자를 보내지 않는다. Control Plane 은 작업 기록에 남기는 셸 이름(`terminal`, `process_manage`, `write_file`, `patch`, `execute_code`)의 v1 질의를 막는다 |
 | 서명할 글 | v1 은 `v1-tool-guard`, `hermes_tool`, 루트 session, session, `tool_call_id` 를 `\n` 하나로 이은 UTF-8. v2 는 첫 줄이 `v2-tool-guard` 이고 뒤에 보낸 `args` 글의 SHA-256, `args_bytes`, `args_sha256` 을 더한다. 자르지 않았으면 뒤 둘은 빈 글이다. key 는 `_fos_ctx` 와 같다 |
 | 인자의 쓰임 | 판정은 session 과 도구 이름으로만 한다. Control Plane 은 허용하는 셸 명령과 파일 쓰기의 작업 기록 원문으로만 쓴다(fos-assistant [ADR-20261203 / work-log](../../../docs/adr/ADR-20261203-work-log.md)). Control Plane 이 v2 를 받는 이미지가 배포된 뒤에 이 버전을 배포한다. 옛 Control Plane 은 v2 를 403 으로 거절해 셸이 모두 막힌다 |
 | 답 | 200 의 `{"decision": "allow"}` 면 통과, 200 의 `{"decision": "block", "message"}` 이고 글이 있으면 그 글로 막는다 |
@@ -391,6 +391,8 @@ key 는 그 profile `.env` 의 MCP 토큰에서 나온다. terminal backend 가 
 | Control Plane MCP 도구(`mcp__fos_assistant__`) | 결과의 `error` 가 JSON 객체 글이면 그 `code` 를 읽고, 해당 칸이 없으면 `status` 를 읽는다. 맡기기 실패는 `BUSY` 같은 코드를 주고, 브라우저 도구 실패는 `unavailable` 같은 상태를 줄 수 있다. 도구 판정처럼 이름 대응 파일을 먼저 보고, 그 파일의 플러그인 서버가 낸 도구이거나 파일을 읽지 못하면 읽지 않는다 |
 | 플러그인 도구(이름 대응 파일의 서버가 낸 MCP 도구) | 1.22.0 부터다. 결과의 `error` 글(JSON, `<external-data>` 로 감쌌으면 그 안쪽)의 `code`, 없으면 `error.code`. 이름 대응의 그 서버 항목 `errors` 에 있는 코드일 때만 쓴다. 그 칸이 없는 옛 대응 파일이면 읽지 않는다 |
 | 그 밖의 MCP 도구와 Hermes 연결 도구(`connectors__`) | 읽지 않는다. 외부 서비스의 글이고 오류 종류는 Control Plane 이 가리지 않는다 |
+
+**Hermes 가 만든 정해진 프로토콜 오류 글은 도구와 상관없이 코드로 바꾼다.** 1.33.0 부터다. MCP 서버가 JSON-RPC 오류로 답하면 Hermes 는 결과를 `{"error": "MCP call failed: MCPError: Invalid params"}` 처럼 만든다. 이 글 전체가 정해 둔 모양과 같을 때만 `invalid_params` 로 보낸다. 다른 글이 붙으면 바꾸지 않는다. 옛 Control Plane 의 인자 오류가 이 길로 온다. 새 Control Plane 은 인자 오류를 `code` 가 `invalid_params` 인 `isError` 도구 결과로 주므로 위 표의 Control Plane 줄로 같은 코드가 남는다([MCP 흐름](../../../docs/features/platform/mcp/flow.md#인자-오류)).
 
 Hermes 의 에이전트 루프는 `transform_tool_result` 를 먼저 돌리고 `post_tool_call` 을 부른다. 상품 페이지 읽기의 실패 글은 fos-ctx 가 쓴 글이라 감싸지 않는다. 감싸면 Hermes 가 결과를 JSON 으로 읽지 못해 오류 글이 일반 실패 표시(`error`)로 바뀐다.
 

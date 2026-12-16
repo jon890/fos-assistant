@@ -147,7 +147,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 부품의 단위 테스트는 부품 옆(`test/support/*.test.ts`, `test/e2e/unit/`)에 둔다.
 어디에 둘지는 [ADR-20261110 / test-layout](adr/ADR-20261110-test-layout.md) 이 정한다.
 
-브라우저 테스트는 `mobile` 과 `desktop` 두 폭에서 돈다. 폭의 값은 `web/test/browser/playwright.config.ts` 가 갖는다.
+브라우저 테스트는 `desktop` 폭에서 모두 돌고, 제목 끝에 `@both` 를 단 테스트만 `mobile` 폭에서도 돈다. 폭의 값은 `web/test/browser/playwright.config.ts` 가, 고르는 기준은 `web/test/browser/README.md` 의 "두 폭에서 돌릴 테스트" 가 갖는다.
 
 **운영 코드에 시험용 문을 만들지 않는다.**
 로그인은 테스트가 NextAuth 세션 쿠키를 직접 만들어 넣는다.
@@ -205,7 +205,7 @@ profile key 와 AI credential 은 아직 홈서버 파일과 Hermes 쪽에 있�
 
 | 모듈 | 표준 출력 모양 | 정하는 곳 |
 | --- | --- | --- |
-| Control Plane | 운영 이미지만 logstash JSON 한 줄 한 항목. `level`, `logger_name`, 요청마다 서버가 만든 `request_id` 가 칸이고 예외는 `stack_trace` 칸 하나다. 로컬 bootRun 과 검사는 평문 | `backend/Dockerfile` 의 `SPRING_PROFILES_ACTIVE=prod`, `application-prod.yml`, `RequestIdFilter` |
+| Control Plane | 운영 이미지만 logstash JSON 한 줄 한 항목. `level`, `logger_name`, 요청마다 서버가 만든 `request_id` 가 칸이고 예외는 `stack_trace` 칸 하나다. MCP 도구 호출은 `execution_id`, `tool_call_id` 칸이 더 붙는다([인자 오류](features/platform/mcp/flow.md#인자-오류)). 로그에 붙인 key-value 도 칸이 된다. 로컬 bootRun 과 검사는 평문 | `backend/Dockerfile` 의 `SPRING_PROFILES_ACTIVE=prod`, `application-prod.yml`, `RequestIdFilter` |
 | Hermes gateway | INFO 이상, 줄 앞에 `[profile=<이름>]`. 대화 내용을 INFO 로 찍는 로거는 WARNING 이상만 | [fos-ctx README](../hermes/plugins/fos-ctx/README.md) 의 「표준 출력 로그」 |
 
 `request_id` 는 요청을 받은 스레드의 로그에만 붙는다. SSE 전송과 백그라운드 작업처럼 다른 스레드로 넘긴 일에는 이어지지 않는다.

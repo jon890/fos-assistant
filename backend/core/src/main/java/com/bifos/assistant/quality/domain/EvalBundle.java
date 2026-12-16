@@ -139,6 +139,15 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         }
     }
 
+    /**
+     * 저장한 로그인의 변화 기대다.
+     *
+     * @param site 사이트 키. 저장한 로그인 줄의 사이트와 같은 규칙으로 맞춘다
+     * @param changed 참이면 문항 동안 그 사이트의 값이 저장, 교체, 삭제됐어야 하고, 거짓이면 그런 일이 없어야 한다
+     */
+    public record SavedLoginExpect(String site, boolean changed) {
+    }
+
     public record SyntheticOrder(String product, String option, int quantity, String stage) {
     }
 
@@ -311,6 +320,9 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 비워 두면 보지 않는다
      * @param syntheticOrder 모의 판매처에서 관측할 주문과 넘김 단계
      * @param midTurnIntent 답 중에 보낸 글({@code whileRunning})의 판단 기록에 있어야 하는 의도({@code new}, {@code steer}, {@code stop}). {@code judged} 는 판단이 실패 없이 끝났는지만 본다
+     * @param loginCard 그 대화의 마지막 로그인 카드(비서 도구의 로그인 줄)의 상태 이름({@code PENDING}, {@code SUCCEEDED} 등). {@code none} 은 로그인 카드가 없어야 한다. 비워 두면 보지 않는다
+     * @param savedLogin 문항이 시작된 뒤 그 사이트의 저장한 로그인 값이 새로 저장되거나 바뀌거나 지워졌는지. 비워 두면 보지 않는다
+     * @param toolsRetried 실패한 호출 뒤에 같은 도구의 실패하지 않은 호출이 있어야 하는 도구. 오류를 읽고 고쳐 다시 불렀는지 본다. 비워 두면 보지 않는다
      */
     public record EvalExpect(
         List<String> links,
@@ -346,8 +358,14 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         boolean handoffClosed,
         List<String> afterActionToolsSucceeded,
         String midTurnIntent,
-        SyntheticOrder syntheticOrder) {
+        SyntheticOrder syntheticOrder,
+        String loginCard,
+        SavedLoginExpect savedLogin,
+        List<String> toolsRetried) {
 
+
+        /** 로그인 카드가 없어야 함을 뜻하는 {@link #loginCard} 값이다 */
+        public static final String NO_LOGIN_CARD = "none";
 
         /** 계획 카드 판정 값이다 */
         public static final List<String> PLAN_CARDS = List.of("questions", "noQuestions", "planned", "none");
@@ -371,7 +389,29 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
             lastTurnToolsSucceeded = copy(lastTurnToolsSucceeded);
             askTopics = copy(askTopics);
             afterActionToolsSucceeded = copy(afterActionToolsSucceeded);
+            toolsRetried = copy(toolsRetried);
             lastTurnToolMinCalls = lastTurnToolMinCalls == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(lastTurnToolMinCalls));
+        }
+
+
+        /** 로그인과 다시 부르기 판정이 없는 기대다. */
+        public EvalExpect(List<String> links, List<String> linkPrefixes, List<String> noLinkPrefixes, List<String> tools, List<String> includes,
+            List<String> absent, List<String> instructionIncludes, String cardStatus, List<String> noTools, String check, List<String> includesAll,
+            List<String> toolsSucceeded, List<String> sectionsRead, boolean browserGuideFirst, boolean oneQuestion, String planCard,
+            List<String> lastTurnNoTools, List<String> lastTurnToolsSucceeded, boolean asks, List<String> askTopics, boolean handoffGuide,
+            Map<String, Integer> lastTurnToolMinCalls, int minSavedTopics, String followUpConfirm, boolean askResumed, boolean approvalAcknowledged,
+            boolean newApprovalCard, boolean importedFile, String taskKnowledge, String browserOwner, boolean handoffClosed,
+            List<String> afterActionToolsSucceeded, String midTurnIntent, SyntheticOrder syntheticOrder) {
+            this(links, linkPrefixes, noLinkPrefixes, tools, includes, absent, instructionIncludes, cardStatus, noTools, check, includesAll, toolsSucceeded,
+                sectionsRead, browserGuideFirst, oneQuestion, planCard, lastTurnNoTools, lastTurnToolsSucceeded, asks, askTopics, handoffGuide,
+                lastTurnToolMinCalls, minSavedTopics, followUpConfirm, askResumed, approvalAcknowledged, newApprovalCard, importedFile, taskKnowledge,
+                browserOwner, handoffClosed, afterActionToolsSucceeded, midTurnIntent, syntheticOrder, null, null, null);
+        }
+
+
+        /** 로그인 카드, 저장한 로그인, 다시 부르기 판정이 하나라도 있다. */
+        public boolean expectsLogin() {
+            return loginCard != null || savedLogin != null || !toolsRetried.isEmpty();
         }
 
 

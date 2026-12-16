@@ -90,7 +90,7 @@ async function routeHandoffs(
   );
 }
 
-test("맡긴 일은 답 아래 카드 하나로 보이고 「맡긴 일 N건」 을 눌러 고르면 그 카드로 간다", async ({
+test("맡긴 일은 답 아래 카드 하나로 보이고 「맡긴 일 N건」 을 눌러 고르면 그 카드로 간다 @both", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createConversation(
@@ -117,7 +117,7 @@ test("맡긴 일은 답 아래 카드 하나로 보이고 「맡긴 일 N건」 
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 });
 
-test("확인이 필요한 카드는 그 안에 넘기기 단추가 보이고, 위 막대 한 줄을 눌러 그 카드로 간다", async ({
+test("확인이 필요한 카드는 그 안에 넘기기 단추가 보이고, 위 막대 한 줄을 눌러 그 카드로 간다 @both", async ({
   page,
 }) => {
   await fakeScreen(page);
@@ -187,7 +187,7 @@ test("끝난 카드는 한 줄로 접혀 수에서 빠지고, 실패한 카드�
   ).toBeVisible();
 });
 
-test("결제를 나중에 하기로 내린 카드는 「나중에 하기로 했어요」 로 멈춘 채 남고 「맡긴 일 N건」 에서 빠진다", async ({
+test("결제를 나중에 하기로 내린 카드는 「나중에 하기로 했어요」 로 멈춘 채 남고 「맡긴 일 N건」 에서 빠진다 @both", async ({
   page,
 }) => {
   /** payment-handoff 스펙 REQ8, DECISION18 의 멈춘 카드 글이 빠지거나 카드가 사라지면 깨진다. */
@@ -349,7 +349,7 @@ test("카드가 달린 답이 대화 안에 보이지 않으면 그 카드가 �
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 });
 
-test("맡긴 일 카드에 묶이지 않은 넘기기는 띄운 답 바로 아래에, 답이 화면에 없는 맡긴 일 카드 가운데 끝난 것은 그리지 않는다", async ({
+test("맡긴 일 카드에 묶이지 않은 넘기기는 띄운 답 바로 아래에, 답이 화면에 없는 맡긴 일 카드 가운데 끝난 것은 그리지 않는다 @both", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createConversation(
@@ -416,7 +416,7 @@ function directApproval(actionId: string, rootExecutionId: number) {
   };
 }
 
-test("맡긴 일 카드가 없는 답이 띄운 승인은 그 답 바로 아래에 보이고, 위 막대 한 줄을 누르면 그 카드로 간다", async ({
+test("맡긴 일 카드가 없는 답이 띄운 승인은 그 답 바로 아래에 보이고, 위 막대 한 줄을 누르면 그 카드로 간다 @both", async ({
   page,
 }) => {
   // 운영 회귀(2026-12-03): 비서가 넘기기 없이 바로 부른 승인은 맡긴 일 카드가 없어 패널에만 그려져 대화에서 보이지 않았다.
@@ -530,7 +530,7 @@ test("승인을 띄운 답이 아직 받지 않은 앞 기록이면 승인은 �
   await expect(page.getByTestId("todo-panel")).toHaveCount(0);
 });
 
-test("휴대폰 폭에서 카드의 작은 단추는 보이는 크기는 그대로 두고 누르는 높이가 44px 이상이다", async ({
+test("휴대폰 폭에서 카드의 작은 단추는 보이는 크기는 그대로 두고 누르는 높이가 44px 이상이다 @both", async ({
   page,
 }, testInfo) => {
   const question = `누르기 쉬운 단추 ${Date.now()}`;
@@ -675,7 +675,7 @@ function menuOf(page: Page) {
     .getByRole("button", { name: "맡긴 일 메뉴" });
 }
 
-test("카드 머리는 작업 이름과 N분째를 보이고, 1분마다 다시 그리되 서버를 다시 부르지 않으며, 이름이 없으면 에이전트 이름이다", async ({
+test("카드 머리는 작업 이름과 N분째를 보이고, 1분마다 다시 그리되 서버를 다시 부르지 않으며, 이름이 없으면 에이전트 이름이다 @both", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createConversation(
@@ -781,7 +781,7 @@ test("「⋯」 의 그만두기는 진행 중과 확인 필요 카드에만 있
     .toContain(`/api/usage/executions/${executionId + 1000}/tree`);
 });
 
-test("그만두기는 확인 창을 거치고, 취소하면 부르지 않고 확인하면 한 번 불러 카드가 「그만뒀어요」 로 접힌다", async ({
+test("그만두기는 확인 창을 거치고, 취소하면 부르지 않고 확인하면 한 번 불러 카드가 「그만뒀어요」 로 접힌다 @both", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createConversation(

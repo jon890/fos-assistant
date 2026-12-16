@@ -87,7 +87,7 @@ async function openConversation(page: Page, card: Record<string, unknown>) {
   return { conversationId, state };
 }
 
-test("칸 카드는 만드는 방법을 보이고, 저장하면 등록 API 로만 값을 보낸 뒤 연결을 마쳤다는 글을 한 번 보낸다", async ({
+test("칸 카드는 만드는 방법을 보이고, 저장하면 등록 API 로만 값을 보낸 뒤 연결을 마쳤다는 글을 한 번 보낸다 @both", async ({
   page,
 }, testInfo) => {
   const { conversationId, state } = await openConversation(page, CARD);
@@ -112,6 +112,9 @@ test("칸 카드는 만드는 방법을 보이고, 저장하면 등록 API 로�
     await expect(card).toHaveAttribute("data-expanded", "true");
     // 연결 칸 카드도 로그인 카드, 요청 카드와 같은 카드 틀을 쓴다(서비스 연결 스펙 REQ11).
     await expect(card).toHaveAttribute("data-card-frame", "");
+    // 저장한 로그인 펼침의 두 절은 대화의 연결 카드에 더하지 않는다(connection-guide spec REQ10)
+    await expect(card.getByText("할 수 있는 일")).toHaveCount(0);
+    await expect(card.getByText("안전하게 지키는 방법")).toHaveCount(0);
     await expect(card.getByLabel("GitHub token")).toHaveAttribute(
       "type",
       "password",

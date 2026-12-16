@@ -281,10 +281,6 @@ export function checks(
       cmd("pnpm", ["--dir", web, "exec", "playwright", "install", "chromium"]),
     );
   step(
-    "bun-version",
-    cmd("node", [join(ROOT, "scripts/dev/check-bun-version.ts")]),
-  );
-  step(
     "tossinvest-install",
     cmd("bun", [
       "install",

@@ -386,10 +386,6 @@ public final class ChatDtos {
         }
     }
 
-    /** 옛 대화 번호로 찾은 대화의 공개 식별자다. 옛 링크를 새 주소로 넘길 때만 쓴다. */
-    public record ConversationRefView(UUID id) {
-    }
-
     public record RenameConversationRequest(@NotNull String title) {
     }
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import ch.qos.logback.classic.Level;
 import com.bifos.assistant.testsupport.LogCapture;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
@@ -200,20 +201,20 @@ class McpContentDraftToolTest {
 
 
     @Test
-    @DisplayName("최상위 null unknown requestId 교체와 revision coercion은 안전한 -32602이고 저장하지 않는다")
+    @DisplayName("최상위 null unknown requestId 교체와 revision coercion은 안전한 인자 오류 도구 결과이고 저장하지 않는다")
     void rejectsStrictArgumentShapesBeforeServiceWrites() throws Exception {
         for (String key : List.of("requestId", "draftId", "expectedRevision", "profile", "conversationId", "userId")) {
             var args = creating();
             args.putNull(key);
             var response = call(McpContentDraftTools.WRITE, args, root, "call_1");
-            assertThat(response.path("error").path("code").intValue()).isEqualTo(-32602);
+            assertThat(McpInvalidParams.is(response)).isTrue();
             assertThat(response.toString()).doesNotContain(MARKER);
         }
         for (JsonNode revision : List.of(json.readTree("\"1\""), json.readTree("1.0"), json.readTree("9007199254740991"))) {
             var args = json.createObjectNode().put("draftId", UUID.randomUUID().toString());
             args.set("expectedRevision", revision);
             args.set("draft", body(MARKER));
-            assertThat(call(McpContentDraftTools.WRITE, args, root, "call_1").path("error").path("code").intValue()).isEqualTo(-32602);
+            assertThat(McpInvalidParams.is(call(McpContentDraftTools.WRITE, args, root, "call_1"))).isTrue();
         }
         assertThat(drafts.count()).isZero();
         assertThat(requests.count()).isZero();

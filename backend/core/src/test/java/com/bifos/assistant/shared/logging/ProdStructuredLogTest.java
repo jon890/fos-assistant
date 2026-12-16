@@ -68,4 +68,37 @@ class ProdStructuredLogTest {
         assertThat(line.path("message").asString()).isEqualTo("실패했다");
         assertThat(line.path("stack_trace").asString()).contains("IllegalStateException: 깨졌다", "\tat ");
     }
+
+
+    @Test
+    @DisplayName("로그에 붙인 key-value 와 MDC 칸이 JSON 한 줄의 칸으로 나간다")
+    void writesKeyValuePairsAsFields() throws Exception {
+        var out = new ByteArrayOutputStream();
+        var context = new LoggerContext();
+        var mdc = new LogbackMDCAdapter();
+        context.setMDCAdapter(mdc);
+        var environment = new StandardEnvironment();
+        new YamlPropertySourceLoader().load("prod", new ClassPathResource("application-prod.yml"))
+            .forEach(environment.getPropertySources()::addFirst);
+        context.putObject(Environment.class.getName(), environment);
+        var encoder = new StructuredLogEncoder();
+        encoder.setContext(context);
+        encoder.setFormat(environment.getProperty("logging.structured.format.console"));
+        encoder.start();
+        var appender = new OutputStreamAppender<ILoggingEvent>();
+        appender.setContext(context);
+        appender.setEncoder(encoder);
+        appender.setOutputStream(out);
+        appender.start();
+        Logger logger = context.getLogger("com.bifos.assistant.Sample");
+        logger.addAppender(appender);
+
+        mdc.put("execution_id", "10100");
+        logger.atWarn().addKeyValue("argument_keys", "purpose,focus").log("거절했다");
+        appender.stop();
+
+        JsonNode line = JsonMapper.builder().build().readTree(out.toString(StandardCharsets.UTF_8).strip());
+        assertThat(line.path("execution_id").asString()).isEqualTo("10100");
+        assertThat(line.path("argument_keys").asString()).isEqualTo("purpose,focus");
+    }
 }

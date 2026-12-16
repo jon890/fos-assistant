@@ -94,6 +94,34 @@ public class BrowserTurnSeats {
     }
 
 
+    /** 일회성 조회를 마치고 차례를 맡겨 두지 않고 놓는다. 쓴 화면은 먼저 정리한 뒤 다음 차례를 준다. */
+    public void releaseLookup(Long userId, String key) {
+        boolean cleanup = turns.change(userId, line -> {
+            boolean used = line.holds(key) && line.holder.used;
+            if (line.holds(key)) {
+                line.holder = null;
+            }
+            line.reserved.remove(key);
+            line.reservedSince.remove(key);
+            line.resuming.remove(key);
+            line.waiting.remove(key);
+            line.parking.remove(key);
+            line.blocked.remove(key);
+            line.approvals.remove(key);
+            line.gaveUp.remove(key);
+            line.touch(key);
+            line.forget(key);
+            if (used) {
+                line.cleanupPending = true;
+            }
+            return used;
+        });
+        if (cleanup) {
+            turns.refresh(userId);
+        }
+    }
+
+
     /**
      * 그 열쇠를 막은 붙잡힌 자리다. 다른 일이 승인이나 질문, 넘기기 카드의 확인을 기다리며 화면을 붙잡았을 때만 있다. 줄을 바꾸지 않으므로 카드 응답을
      * 만들 때 읽는다(browser-single-screen 설계 「붙잡힌 동안의 기다림」 의 링크).

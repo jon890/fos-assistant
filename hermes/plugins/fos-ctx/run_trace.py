@@ -12,7 +12,8 @@ Hermes 는 profile 여럿을 한 프로세스에서 돌린다. 보내는 스레�
 결과는 오류 종류를 고를 때만 본다. Hermes 는 결과에서 판정한 실패의 종류를 모두 `tool_error` 로 넘기므로,
 등록 도구 결과의 맨 위 `error_type` 칸이나 Control Plane MCP 오류 글(JSON)의 `code`(없으면 `status`)가 정해 둔 모양이면
 그 값을 오류 종류로 보낸다. 플러그인 도구는 이름 대응 파일의 그 서버가 선언한 오류 코드(`errors`)일 때만 읽는다.
-다른 칸은 읽지 않는다.
+다른 칸은 읽지 않는다. Hermes 가 JSON-RPC 오류로 만든 정해진 글(`MCP call failed: MCPError: Invalid params`)은 도구와 상관없이
+정해 둔 코드(`invalid_params`)로 바꾼다.
 """
 from __future__ import annotations
 
@@ -58,6 +59,11 @@ GENERIC_ERROR_TYPE = "tool_error"
 _RESULT_ERROR_TYPE = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]{0,63}")
 # 결과 앞부분만 보고 오류 종류를 찾는다. 큰 성공 결과를 매번 JSON 으로 풀지 않는다.
 RESULT_SCAN_LIMIT = 65_536
+# Hermes 가 MCP 서버의 JSON-RPC 오류를 도구 결과 `{"error": "<글>"}` 로 바꾼 정해진 글과 그 오류 종류다(`tools/mcp_tool_errors.py` 의
+# `_mcp_call_failed_message`). 옛 Control Plane 은 인자 오류를 이 길로 돌려준다. 예외 이름은 MCP SDK 버전에 따라 `McpError` 이기도 하다.
+_PROTOCOL_ERROR_TYPES = (
+    (re.compile(r"MCP call failed: (?:MCPError|McpError): Invalid params"), "invalid_params"),
+)
 # 결과가 외부 서비스의 글인 도구 이름의 앞붙임이다. MCP 서버의 도구와 Hermes 연결 도구다. Control Plane MCP 만 예외다.
 EXTERNAL_TOOL_PREFIXES = (MCP_PREFIX, "connectors__")
 # 도구 설명을 읽는 Tool Search 다리 도구와 그 인자 이름이다(Hermes `tools/tool_search.py`).
@@ -189,6 +195,7 @@ def result_error_type(tool_name, status, error_type, result):
     결과의 맨 위 `error_type` 을 읽는다. Control Plane MCP 도구는 `error` 글(JSON)의 `code` 를 읽고, 해당 칸이 없으면
     `status` 를 읽는다. 플러그인 도구는 외부 서비스의 글이라 그 서버가 선언한 오류 코드와 같을 때만 쓴다.
     그 밖의 MCP 서버는 읽지 않는다.
+    Hermes 가 JSON-RPC 오류로 만든 정해진 글은 어느 도구든 정해 둔 코드로 바꾼다(`_PROTOCOL_ERROR_TYPES`).
     예외로 끝난 도구는 Hermes 가 예외 이름을 주므로 그대로 둔다.
     모양이 맞지 않는 값은 버린다.
     """
@@ -196,6 +203,9 @@ def result_error_type(tool_name, status, error_type, result):
         return error_type
     if not isinstance(tool_name, str) or not isinstance(result, str) or len(result) > RESULT_SCAN_LIMIT:
         return error_type
+    protocol = _protocol_error_type(result)
+    if protocol is not None:
+        return protocol
     if tool_name.startswith(MCP_PREFIX):
         declared = _declared_errors(tool_name)
         if declared is not None:
@@ -213,6 +223,18 @@ def result_error_type(tool_name, status, error_type, result):
     else:
         code = parsed.get("error_type")
     return code if isinstance(code, str) and _RESULT_ERROR_TYPE.fullmatch(code) else error_type
+
+
+def _protocol_error_type(result):
+    """결과가 Hermes 의 정해진 JSON-RPC 오류 글 하나뿐이면 그 오류 종류다. 아니면 None 이다. 글 전체가 맞아야 한다."""
+    parsed = _json_object(result)
+    message = parsed.get("error") if parsed is not None else None
+    if not isinstance(message, str):
+        return None
+    for pattern, code in _PROTOCOL_ERROR_TYPES:
+        if pattern.fullmatch(message):
+            return code
+    return None
 
 
 def _declared_errors(tool_name):
