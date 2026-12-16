@@ -122,6 +122,24 @@ class AgentMemoryCollectionServiceTest {
 
 
     @Test
+    @DisplayName("기본 비서를 그룹에 열었다가 다시 주인만 쓰게 하면 자동 영역을 다시 받는다")
+    void primaryAgentRegainsFixedAreasWhenPrivateAgain() {
+        AppUser owner = owner(1L);
+        Agent primary = primaryAgentOf(owner);
+        primary.changeAccess(true, AgentVisibility.GROUP, owner.id());
+        agents.save(primary);
+        assertThat(service.fixedOf(primary)).containsExactly(AgentMemoryGrants.KNOWLEDGE);
+
+        primary.changeAccess(true, AgentVisibility.PRIVATE, owner.id());
+        agents.save(primary);
+
+        assertThat(service.grantsOf(primary.id()).collections())
+            .containsExactlyInAnyOrder("core", "career", "learning", "health", "finance", "home", AgentMemoryGrants.KNOWLEDGE)
+            .doesNotContain(AgentMemoryGrants.IDENTITY);
+    }
+
+
+    @Test
     @DisplayName("그룹에 나중에 더한 영역도 기본 비서가 따로 붙이지 않아도 다음 조회부터 받는다")
     void primaryAgentReceivesAreasAddedLater() {
         Long groupId = 7_000_000L + Math.abs(UUID.randomUUID().getLeastSignificantBits() % 1_000_000L);
