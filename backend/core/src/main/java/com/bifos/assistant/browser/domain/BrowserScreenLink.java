@@ -58,7 +58,15 @@ public interface BrowserScreenLink {
      * @param loginTabIds 로그인 흐름이 지키는 창. 이 창이 연 창은 읽지 않는다
      */
     record Rules(List<OwnedSite> ownedSites, List<PluginTab> pluginTabs, Set<String> excludedTabIds, Set<String> relayTabIds,
-        Set<String> loginTabIds) {
+        Set<String> loginTabIds, String assignedTab) {
+        public Rules(List<OwnedSite> ownedSites, List<PluginTab> pluginTabs, Set<String> excludedTabIds, Set<String> relayTabIds, Set<String> loginTabIds) {
+            this(ownedSites, pluginTabs, excludedTabIds, relayTabIds, loginTabIds, null);
+        }
+
+
+        public Rules assigned(String tab) {
+            return new Rules(ownedSites, pluginTabs, excludedTabIds, relayTabIds, loginTabIds, tab);
+        }
     }
 
     /** 서비스가 본 창 하나다. */

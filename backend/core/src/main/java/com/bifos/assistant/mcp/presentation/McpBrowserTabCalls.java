@@ -19,6 +19,8 @@ import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.usage.execution.application.ToolPurposes;
 import java.util.ArrayList;
+import java.util.UUID;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -195,10 +197,12 @@ public class McpBrowserTabCalls {
         JsonNode handoff = arguments.get("handoff_required");
         JsonNode reason = arguments.get(HANDOFF_REASON);
         JsonNode purchase = arguments.get("purchase");
+        JsonNode submission = arguments.get("submission");
         Optional<List<PageStep>> steps = steps(arguments.get("steps"));
         if (steps.isEmpty() || handoff != null && !handoff.isBoolean() || purchase != null && !purchase.isBoolean()
             || reason != null && (!reason.isString() || !HANDOFF_REASONS.contains(reason.asString()))
-            || arguments.size() != 1 + (handoff == null ? 0 : 1) + (reason == null ? 0 : 1) + (purchase == null ? 0 : 1)) {
+            || arguments.size() != 1 + (handoff == null ? 0 : 1) + (reason == null ? 0 : 1) + (purchase == null ? 0 : 1)
+                + (submission == null ? 0 : 1)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         boolean stop = handoff != null && handoff.asBoolean();
@@ -207,10 +211,57 @@ public class McpBrowserTabCalls {
         }
         // 모델이 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다
         boolean payment = reason != null && "payment".equals(reason.asString());
+        if (submission != null) {
+            if (stop || purchase == null || !purchase.asBoolean() || isolated(caller)) {
+                return invalidParams(id, INVALID_ARGUMENTS);
+            }
+            return order(submission, steps.get()).map(observed -> response(id, tools.submit(caller, steps.get(), observed)))
+                .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+        }
         if (purchase != null && purchase.asBoolean() && !isolated(caller)) {
             return stop ? invalidParams(id, INVALID_ARGUMENTS) : response(id, tools.purchase(caller, steps.get()));
         }
         return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop) : tools.act(caller, steps.get(), stop, payment));
+    }
+
+
+    static Optional<Order> order(JsonNode raw, List<PageStep> steps) {
+        if (steps.size() != 1 || steps.getFirst().action() != PageStep.Action.CLICK || !raw.isObject()
+            || !Set.of("offerId", "revision", "product", "store", "options", "quantity", "pointsKrw", "card", "destination", "orderTotalKrw",
+                "chargeKrw", "humanConfirms").containsAll(raw.propertyNames())
+            || !raw.path("options").isArray()
+            || raw.has("humanConfirms") && !raw.path("humanConfirms").isBoolean()) {
+            return Optional.empty();
+        }
+        try {
+            List<String> options = new ArrayList<>();
+            for (var option : raw.path("options")) {
+                options.add(label(option));
+            }
+            return Optional.of(new Order(UUID.fromString(label(raw.path("offerId"))), number(raw, "revision"), label(raw.path("product")),
+                label(raw.path("store")), options, Math.toIntExact(number(raw, "quantity")), number(raw, "pointsKrw"),
+                raw.has("card") ? label(raw.get("card")) : null, raw.has("destination") ? label(raw.get("destination")) : null,
+                number(raw, "orderTotalKrw"), number(raw, "chargeKrw"), raw.has("humanConfirms") ? raw.path("humanConfirms").booleanValue() : null));
+        } catch (IllegalArgumentException | ArithmeticException ex) {
+            return Optional.empty();
+        }
+    }
+
+
+    private static String label(JsonNode value) {
+        if (!value.isString() || value.stringValue().isBlank() || value.stringValue().length() > 420) {
+            throw new IllegalArgumentException("invalid order label");
+        }
+        return value.stringValue();
+    }
+
+
+    private static long number(JsonNode raw, String key) {
+        var value = raw.path(key);
+        if (!value.isIntegralNumber() || !value.canConvertToLong()) {
+            throw new IllegalArgumentException("invalid order amount");
+        }
+        return value.longValue();
     }
 
 
