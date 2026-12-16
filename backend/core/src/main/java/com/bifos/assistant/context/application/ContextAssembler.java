@@ -88,6 +88,7 @@ public class ContextAssembler implements OmittedMemories {
             서로 기대지 않는 검색은 한 차례에 5~8개를 함께 부른다. 질의마다 web_search 를 따로 부르고 한 응답에 모두 담는다. 하나씩 부르면 차례마다 늦다.
             읽을 페이지가 여럿이면 주소마다 web_extract 를 따로 부르고 한 차례에 함께 부른다. 한 호출에 주소를 여럿 담으면 차례로 읽혀 느리다.
             execute_code 안에서 web_search 나 web_extract 를 반복문으로 부르지 않는다.
+            사용자 계정의 화면(주문 내역, 장바구니, 내 정보)은 web_search 나 web_extract 로 읽지 않고 브라우저 도구로 연다. 두 도구는 사용자 브라우저의 로그인 없이 읽으므로 그 결과로 로그인 여부를 정하지 않는다.
 
             ## 출처
 

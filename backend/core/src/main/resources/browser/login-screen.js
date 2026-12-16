@@ -205,9 +205,11 @@
     if (order.op === "locate" || order.op === "focus" || order.op === "box" || order.op === "choose") {
       const el = order.n >= PICTURES ? pics[order.n - PICTURES] : all[order.n];
       const own = el && attrs(el);
-      const same = el && performance.timeOrigin === order.origin && el.tagName.toLowerCase() === order.tag && labelOf(el).replace(/\d/g, "") === order.label.replace(/\d/g, "") &&
-        Object.keys(own).every((key) => order[key] === undefined || own[key] === order[key]) && shown(el);
-      if (!same) return { top: window === window.top, ok: false };
+      // 같은 요소가 아니면 어느 확인에서 갈렸는지 종류(why)만 돌려준다. 서버가 값 없이 로그에 남겨 넣지 못한 까닭을 찾는다
+      const changed = el && Object.keys(own).find((key) => order[key] !== undefined && own[key] !== order[key]);
+      const why = !el ? "missing" : performance.timeOrigin !== order.origin ? "origin" : el.tagName.toLowerCase() !== order.tag ? "tag"
+        : labelOf(el).replace(/\d/g, "") !== order.label.replace(/\d/g, "") ? "label" : changed ? "attr_" + changed : !shown(el) ? "hidden" : "";
+      if (why) return { top: window === window.top, ok: false, why };
       el.scrollIntoView({ block: "center", behavior: "instant" });
       if (order.op === "box") {
         const box = el.getBoundingClientRect();
@@ -234,12 +236,15 @@
         return { top: window === window.top, ok: true };
       }
       if (order.op === "focus") {
-        if (!(el instanceof HTMLInputElement) || el.readOnly) return { top: window === window.top, ok: false };
+        if (!(el instanceof HTMLInputElement) || el.readOnly) return { top: window === window.top, ok: false, why: "readonly" };
         document.documentElement.setAttribute("data-fos-login", "");
         el.focus();
         el.select();
-        // 끼워진 화면에서는 이 문서가 초점을 쥐었는지(focused)도 서버가 본다. 다른 화면이 초점을 쥐면 글자가 그 화면으로 가기 때문이다
-        return { top: window === window.top, ok: document.activeElement === el, focused: document.hasFocus() };
+        // 끼워진 화면에서는 이 문서가 초점을 쥐었는지(focused)도 서버가 본다. 다른 화면이 초점을 쥐면 글자가 그 화면으로 가기 때문이다.
+        // 초점이 다른 요소로 갔으면 그 요소의 태그만 알린다
+        const active = document.activeElement;
+        return { top: window === window.top, ok: active === el, focused: document.hasFocus(),
+          why: active === el ? "" : "active_" + (active ? active.tagName.toLowerCase() : "none") };
       }
       const box = el.getBoundingClientRect();
       const x = box.left + box.width / 2;
