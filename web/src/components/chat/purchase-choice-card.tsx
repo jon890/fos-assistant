@@ -274,6 +274,9 @@ function CandidateSection({
   const candidate = choice.candidates.find(
     (row) => row.id === choice.candidateId,
   );
+  // 맡긴 뒤(CHOSEN)와 인상 확인 중(PRICE)에는 다시 고르는 단추를 두지 않는다. 한 번 눌러 맡긴 구매가 바로 끝나지 않게 한다.
+  const reopenable =
+    choice.canPreview && live && (stage === "OPTIONS" || stage === "READY");
   return stage === "CANDIDATES" ||
     (value.showCandidates && choice.canPreview) ? (
     <CandidateList
@@ -291,16 +294,13 @@ function CandidateSection({
       optionIds={choice.optionIds}
       quantity={choice.quantity}
       onShowOthers={
-        choice.canPreview && live && choice.candidates.length > 1
+        reopenable && choice.candidates.length > 1
           ? () => update({ showCandidates: true })
           : null
       }
       onRepickOptions={
         // 후보가 하나여도 고른 옵션을 바꿀 수 있다. 같은 후보에 빈 옵션을 보내면 서버가 옵션 단계를 다시 연다.
-        choice.canPreview &&
-        live &&
-        stage !== "OPTIONS" &&
-        needsOptionStep(candidate)
+        reopenable && stage !== "OPTIONS" && needsOptionStep(candidate)
           ? () => {
               update({ options: {} });
               preview(candidate.id, [], choice.quantity);

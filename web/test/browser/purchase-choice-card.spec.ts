@@ -476,6 +476,9 @@ test("인증 없이 바로 결제되는데 금액이 오르면 전후 금액을 
   await expect(card.getByTestId("purchase-choice-price-accept")).toHaveText(
     "19,400원으로 결제",
   );
+  await expect(card.getByTestId("purchase-choice-repick-options")).toHaveCount(
+    0,
+  );
   const sent = await answer(page, "confirm-price", () =>
     offer(ready({ stage: "CHOSEN", revision: 7, change, canCommit: false }), {
       status: "CHOSEN",
@@ -512,6 +515,11 @@ test("금액 변경만 알린 맡긴 카드는 전후 금액을 보이고 확인
   await expect(card.getByTestId("purchase-choice-summary")).toContainText(
     "18,900원 → 18,400원",
   );
+  // 맡긴 뒤에는 한 번 눌러 맡긴 구매를 끝내는 다시 고르기 단추가 없다.
+  await expect(card.getByTestId("purchase-choice-repick-options")).toHaveCount(
+    0,
+  );
+  await expect(card.getByTestId("purchase-choice-others")).toHaveCount(0);
   await expect(card.getByTestId("purchase-choice-price-accept")).toHaveCount(0);
 });
 
@@ -695,7 +703,10 @@ test("후보가 하나여도 조건을 읽은 뒤 옵션 다시 고르기로 같
 test("열어 둔 카드의 기한이 화면에서 지나면 카드를 다시 읽어 서버가 주는 다시 찾기를 보인다", async ({
   page,
 }) => {
-  const soon = new Date(Date.now() + 3_000).toISOString();
+  // 화면 시계를 고정하고, 대역 목록을 바꾼 뒤에만 기한을 넘긴다(rule-60). 실제 시각에 기대지 않는다.
+  const start = new Date("2026-12-16T03:00:00Z");
+  await page.clock.install({ time: start });
+  const soon = new Date(start.getTime() + 60_000).toISOString();
   const state = await openWith(page, [offer(ready({ expiresAt: soon }))]);
   const card = page.getByTestId("purchase-choice-card");
   await expect(card).toContainText("결제 조건을 정해 주세요");
@@ -712,7 +723,8 @@ test("열어 둔 카드의 기한이 화면에서 지나면 카드를 다시 읽
       { status: "EXPIRED" },
     ),
   ];
-  await expect(card).toContainText("시간이 지났어요", { timeout: 10_000 });
+  await page.clock.fastForward(61_000);
+  await expect(card).toContainText("시간이 지났어요");
   await expect.poll(() => state.reads).toBeGreaterThan(reads);
   await expect(card.getByTestId("purchase-choice-retry")).toBeVisible();
   await expect(card.getByTestId("purchase-choice-commit")).toHaveCount(0);
