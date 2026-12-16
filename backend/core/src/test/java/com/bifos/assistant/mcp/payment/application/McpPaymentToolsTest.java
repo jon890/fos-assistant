@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.payment.application;
 
+import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.any;
@@ -106,7 +107,7 @@ class McpPaymentToolsTest {
     @DisplayName("사람이 지켜보는 실행이 진행할 수 없는 화면을 넘기면 지금 화면 탭을 그 type 의 넘기기 종류와 비서 글로 넘기고, 다 했어요를 기다리라고 돌려준다")
     void screenHandoffOpensCard() {
         McpCaller caller = caller(false, null);
-        when(browser.screenTarget(caller, "current")).thenReturn(new McpBrowserTabTools.ScreenTarget("TAB1", null));
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
         when(requests.handOffScreen(OWNER, 5L, "TAB1", "bot_check", "사람 확인을 풀어 주세요", false)).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
 
         Map<String, Object> result = tools.screen(caller, "human_check", "current", "사람 확인을 풀어 주세요");
@@ -131,10 +132,10 @@ class McpPaymentToolsTest {
         assertThat(tools.screen(caller(true, null), "captcha", "current", null).get("isError")).isEqualTo(true);
 
         McpCaller caller = caller(false, null);
-        when(browser.screenTarget(caller, "current")).thenReturn(new McpBrowserTabTools.ScreenTarget(null, McpBrowserTabTools.ScreenTarget.Refusal.NO_TAB));
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.NO_TAB));
         assertThat(tools.screen(caller, "captcha", "current", null).toString()).contains("다시 읽고");
 
-        when(browser.screenTarget(caller, "current")).thenReturn(new McpBrowserTabTools.ScreenTarget("TAB1", null));
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
         when(requests.handOffScreen(OWNER, 5L, "TAB1", "captcha", null, false)).thenReturn(BrowserTabRequests.ScreenHandoff.LIMIT);
         assertThat(tools.screen(caller, "captcha", "current", null).toString()).contains("두 번", "멈췄다");
     }
@@ -144,11 +145,11 @@ class McpPaymentToolsTest {
     @DisplayName("주문서나 결제 인증 화면, 열린 결제 넘기기, 다른 일의 브라우저 차례에서는 결제가 아닌 type 으로 넘기지 않고 까닭과 다음 방법을 돌려준다")
     void screenHandoffRespectsPaymentBoundary() {
         McpCaller caller = caller(false, null);
-        when(browser.screenTarget(caller, "current")).thenReturn(new McpBrowserTabTools.ScreenTarget(null, McpBrowserTabTools.ScreenTarget.Refusal.PAYMENT_SCREEN));
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_SCREEN));
         assertThat(tools.screen(caller, "human_check", "current", null).toString()).contains("type 을 payment", "ORDER_SHEET", "VERIFY");
-        when(browser.screenTarget(caller, "current")).thenReturn(new McpBrowserTabTools.ScreenTarget(null, McpBrowserTabTools.ScreenTarget.Refusal.PAYMENT_HELD));
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_HELD));
         assertThat(tools.screen(caller, "identity", "current", null).toString()).contains("결제 화면을 이미 사람에게 넘겼다");
-        when(browser.screenTarget(caller, "current")).thenReturn(new McpBrowserTabTools.ScreenTarget(null, McpBrowserTabTools.ScreenTarget.Refusal.OTHER_TURN));
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.OTHER_TURN));
         assertThat(tools.screen(caller, "unknown_screen", "current", null).toString()).contains("browser_turn_wait");
         verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), anyBoolean());
     }
@@ -158,7 +159,7 @@ class McpPaymentToolsTest {
     @DisplayName("사용자가 넘기라고 한 type 은 사용자 요청 표시를 달아 넘긴다")
     void userAskedIsMarked() {
         McpCaller caller = caller(false, null);
-        when(browser.screenTarget(caller, "current")).thenReturn(new McpBrowserTabTools.ScreenTarget("TAB1", null));
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
         when(requests.handOffScreen(OWNER, 5L, "TAB1", "unexpected_page", null, true)).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
         assertThat(tools.screen(caller, "user_asked", "current", null).get("isError")).isEqualTo(false);
         verify(requests).handOffScreen(OWNER, 5L, "TAB1", "unexpected_page", null, true);
