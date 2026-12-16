@@ -256,8 +256,10 @@ function writeSecretEnvFiles(
     web: {
       ASSISTANT_JWT_SECRET: secrets["jwt-secret"],
       AUTH_SECRET: secrets["auth-secret"],
+      // 쿠키는 포트를 가리지 않아 슬롯끼리 localhost 의 로그인 쿠키를 덮는다. 기본 슬롯이 아닌 슬롯은 쿠키 이름을 슬롯마다 다르게 둔다
       ...(SLOT.index === 0
         ? {}
+        : { AUTH_COOKIE_PREFIX: `authjs-${SLOT.name}` }),
       AUTH_GOOGLE_ID: user.get("AUTH_GOOGLE_ID") ?? "",
       AUTH_GOOGLE_SECRET: user.get("AUTH_GOOGLE_SECRET") ?? "",
     },
