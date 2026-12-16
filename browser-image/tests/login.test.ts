@@ -932,7 +932,7 @@ test(
               purpose: "auth",
               tabId,
               documents: result.documents,
-              frameId,
+              frameId: result.documents[0].id,
             })
           ).cleared,
         );

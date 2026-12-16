@@ -5,6 +5,10 @@ import { LoginBytes, type Picked } from "./login-request.ts";
 import { ScreenFailure } from "./sites.ts";
 
 const textTypes = ["", "text", "number", "tel"];
+export const authValueField = (el: ElementInfo) =>
+  el.tag === "select" ||
+  (el.tag === "input" &&
+    [...textTypes, "email", "search", "url", "password"].includes(el.type));
 const pressable = (el: ElementInfo) =>
   ["a", "button", "summary"].includes(el.tag) ||
   (el.tag === "input" &&
@@ -127,12 +131,7 @@ function checkAuth(page: LoginPage) {
   for (const n of scope) {
     const el = page.target.screen.elements.find((e) => e.n === n);
     check(el);
-    if (
-      el.tag === "textarea" ||
-      el.tag === "select" ||
-      (el.tag === "input" &&
-        [...textTypes, "email", "search", "url", "password"].includes(el.type))
-    )
+    if (el.tag === "textarea" || authValueField(el))
       check(fields.some((f) => f.n === n));
   }
   for (const f of fields) {

@@ -9,7 +9,13 @@ import {
   validateLogin,
 } from "./login-request.ts";
 import { check, invoke, LoginPage } from "./login-page.ts";
-import { clearDocument, fill, keep, press } from "./login-fill.ts";
+import {
+  authValueField,
+  clearDocument,
+  fill,
+  keep,
+  press,
+} from "./login-fill.ts";
 
 // HTTP 응답이 끝나도 CDP 명령은 남을 수 있다. 세션을 떼어 창 변경 대기열도 풀어 준다.
 async function withSession<T>(
@@ -275,14 +281,13 @@ export class LoginService {
           return press(page);
         case "login.clear": {
           await page.verify();
-          const ids = page.target.screen.elements
-            .filter(
-              (e) =>
-                e.type === "password" ||
-                (r.purpose === "auth" && (e.tag === "select" || e.basic)),
-            )
-            .map((e) => e.identity);
-          await clearDocument(page, page.target.context, ids);
+          const auth = r.purpose === "auth";
+          for (const doc of auth ? page.docs : [page.target]) {
+            const ids = doc.screen.elements
+              .filter(auth ? authValueField : (el) => el.type === "password")
+              .map((el) => el.identity);
+            await clearDocument(page, doc.context, ids);
+          }
           return { cleared: true };
         }
         case "login.fill":
