@@ -191,7 +191,8 @@ test("실측·공식 출처·기간과 한 메시지 답 지침을 포함한 검
     .map((line) => line.trim())
     .join("\n")
     .trim();
-  const date = "오늘은 2026년 11월 18일 수요일이다(한국 시간).";
+  const date =
+    "오늘은 2026년 11월 18일 수요일이다(한국 시간). 오늘 날짜와 요일을 묻거나 날짜를 셀 때는 이 줄을 그대로 쓰고, 날짜를 확인하려고 검색하지 않는다.";
   const instructions = [
     RESPONSE_GUIDE,
     RESULT_BLOCK_GUIDE,
