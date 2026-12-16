@@ -38,12 +38,12 @@ class OutwardGuardTest(GuardServerFixture):
             self.assertEqual(self.call("web_search"), {"action": "block", "message": "기억 정리에서는 못 쓴다"})
         self.assertEqual(len(self.requests), 2)
 
-    def test_old_control_plane_404_passes(self):
-        """404 는 이 경로가 없는 옛 Control Plane 이라 통과하고 그 session 은 다시 묻지 않는다."""
+    def test_not_found_blocks_and_asks_again(self):
+        """404 도 다른 실패처럼 막고, 허용을 기억하지 않아 다음 호출에 다시 묻는다."""
         self.answer = (404, b"{}")
-        self.assertIsNone(self.call("web_search"))
-        self.assertIsNone(self.call("web_search"))
-        self.assertEqual(len(self.requests), 1)
+        for _ in range(2):
+            self.assertEqual(self.call("web_search")["action"], "block")
+        self.assertEqual(len(self.requests), 2)
 
     def test_errors_and_missing_token_block(self):
         """5xx 나 연결 오류, 판정 주소 없음이면 막는다. 하루 정리 중 장애로 바깥에 나가는 길을 열지 않는다."""

@@ -34,18 +34,9 @@ export type ScreenOwner = {
   more?: number;
 };
 
-/** 옛 서버의 `hold` 사건이다. `owner` 사건이 오지 않으면 이것과 탭의 `agent` 로 그린다. */
-export type LegacyHold = { human: boolean; approved: boolean };
-
-/**
- * 띠를 고른다. `owner` 가 있으면 그것으로 정한다. 첫 `owner` 사건이 오기 전에는 옛 `hold` 로 사람이 쥐었는지만 본다.
- */
-export function holdBand(
-  owner: ScreenOwner | null,
-  hold: LegacyHold,
-): HoldBand | null {
-  if (owner) return ownerBand(owner);
-  return hold.human ? band("taken") : null;
+/** 띠를 고른다. 첫 `owner` 사건이 오기 전에는 띠가 없다. */
+export function holdBand(owner: ScreenOwner | null): HoldBand | null {
+  return owner ? ownerBand(owner) : null;
 }
 
 /** 띠가 있으면 원격 화면이 보기 전용인가. 사람만 입력한다(스펙 DECISION27). */

@@ -6,23 +6,27 @@ clone 없이 만든 profile 은 `config.yaml` 에 `model` 만 받는다.
 그래서 토큰으로 부른 `POST /api/profiles` 는 처리기가 성공한 뒤 같은 요청 안에서 아래를 한다.
 
 1. 새로 생긴 이름이 정확히 하나인지 본다
-2. 새 profile 의 `model` 블록만 남기고, 같은 디렉터리의 `default-config.yaml.template` 의
+2. 본문에 `mcp_token` 이 있으면 그 profile 의 `.env` 에 `MCP_FOS_ASSISTANT_API_KEY` 로 먼저 쓴다
+3. 새 profile 의 `model` 블록만 남기고, 같은 디렉터리의 `default-config.yaml.template` 의
    나머지 키를 쓴다. 틀의 `model` 은 자리표시자라 쓰지 않는다.
    틀에는 Control Plane MCP 등록과 켤 profile plugin 목록이 들어 있다
-3. `.no-bundled-skills` 표식을 쓴다
-4. 틀의 `plugins.enabled` 에 있는 plugin 을 `profile-plugins/<이름>/` 에서 그 profile 로 복사한다
-5. 쓴 파일을 다시 읽어 `_get_platform_tools(config, "api_server")` 로 계산하고,
+4. `.no-bundled-skills` 표식을 쓴다
+5. 틀의 `plugins.enabled` 에 있는 plugin 을 `profile-plugins/<이름>/` 에서 그 profile 로 복사한다
+6. 쓴 파일을 다시 읽어 `_get_platform_tools(config, "api_server")` 로 계산하고,
    `FORBIDDEN_TOOLSETS` 가 하나도 없는지 본다
-6. 관리 표식 `MANAGED_MARKER` 를 쓴다
-7. 공유 gateway 에 그 profile 의 plugin 을 다시 읽으라고 알린다. 실패해도 만들기는 성공이다
+7. 관리 표식 `MANAGED_MARKER` 를 쓴다
+8. 공유 gateway 에 그 profile 의 plugin 을 다시 읽으라고 알린다. 실패해도 만들기는 성공이다
 
-1~6 에서 하나라도 실패하면 새로 생긴 이름을 모두 지우고 500 을 돌려준다.
+1~7 에서 하나라도 실패하면 새로 생긴 이름을 모두 지우고 500 을 돌려준다.
 틀이 없거나, 복사할 plugin 이 없거나, 계산 함수를 읽어 오지 못하거나, 계산이 예외를 내는 경우가 모두 여기 해당한다.
 `_get_platform_tools` 는 밑줄로 시작하는 내부 함수라 Hermes 를 올릴 때 이름이 바뀔 수 있다.
 그때 넓게 열린 profile 이 남지 않고 만들기가 거절되게 하려는 것이다.
 
 MCP 토큰은 틀에 넣지 않는다. 틀은 `${MCP_FOS_ASSISTANT_API_KEY}` 참조만 두고,
-Control Plane 이 토큰을 발급해 `PUT /api/env` 로 넣는다.
+Control Plane 이 토큰을 발급해 만들기 본문의 `mcp_token` 으로 보낸다.
+**토큰은 MCP 등록보다 먼저 `.env` 에 있어야 한다.** 8 의 다시 읽기가 그 자리에서 MCP 에 붙는다.
+토큰 없이 붙으면 연결이 실패하고 Hermes 가 다시 붙기를 미뤄, 그 사이 첫 대화가 Control Plane 도구 없이 돈다
+(2026-12-14 로컬 실측 약 90초). 토큰 없이 만든 profile 은 옛 Control Plane 이 뒤에 `PUT /api/env` 로 넣는다.
 
 **만들기 전 목록을 읽지 못하면 처리기를 부르지 않는다.**
 전후 목록의 차이로 새 이름을 찾으므로, 앞의 목록이 비면 운영 profile 전부가 새 이름으로 보여
@@ -54,6 +58,9 @@ from .common import (
     PLUGIN_DIR,
     PROFILE_NAME_RE,
     SKILL_NAME_RE,
+    _atomic_private_write,
+    _env_line,
+    _env_line_key,
     _failure_kind,
     _json_object,
     _missing_profile,
@@ -79,7 +86,11 @@ PROFILE_PLUGIN_FILES = (
     "run_trace.py", "stdout_log.py", "model_calls.py", "__init__.py",
 )
 # POST /api/profiles 본문에 둘 수 있는 키다. clone_from 처럼 다른 profile 의 파일을 끌어오는 키를 막는다.
-PROFILE_CREATE_KEYS = frozenset({"name", "no_skills", "description", "kind"})
+PROFILE_CREATE_KEYS = frozenset({"name", "no_skills", "description", "kind", "mcp_token"})
+# 틀의 Control Plane MCP 등록이 헤더에서 읽는 이름이다. 만들기 본문의 `mcp_token` 을 이 이름으로 쓴다.
+MCP_TOKEN_ENV = "MCP_FOS_ASSISTANT_API_KEY"
+# Control Plane 이 발급하는 토큰의 모양이다. base64url 이고 `.env` 한 줄에 따옴표 없이 들어간다.
+MCP_TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{16,256}")
 # 만들기 본문의 kind 로 받는 값이다. 없으면 에이전트 profile 이다.
 PROFILE_KINDS = frozenset({"judge"})
 
@@ -125,8 +136,20 @@ def _profile_plugin_files(name: str) -> dict[str, bytes] | None:
     return {file_name: (source / file_name).read_bytes() for file_name in PROFILE_PLUGIN_FILES}
 
 
-def _apply_template(name: str) -> None:
-    """새 profile 에 설정 틀과 plugin 과 표식을 쓰고 API 경로 도구를 계산한다. 실패하면 예외를 낸다."""
+def _write_mcp_token(profile_dir: pathlib.Path, token: str) -> None:
+    """그 profile 의 `.env` 에 MCP 토큰 한 줄을 쓴다. 같은 이름의 줄은 바꾸고 다른 줄은 그대로 둔다. 파일은 600 이다."""
+    env_path = profile_dir / ".env"
+    lines = env_path.read_text(encoding="utf-8").splitlines(keepends=True) if env_path.exists() else []
+    kept = [line if line.endswith("\n") else line + "\n" for line in lines if _env_line_key(line) != MCP_TOKEN_ENV]
+    _atomic_private_write(env_path, "".join(kept + [_env_line(MCP_TOKEN_ENV, token)]).encode("utf-8"))
+    os.chmod(env_path, 0o600)
+
+
+def _apply_template(name: str, mcp_token: Optional[str] = None) -> None:
+    """새 profile 에 설정 틀과 plugin 과 표식을 쓰고 API 경로 도구를 계산한다. 실패하면 예외를 낸다.
+
+    `mcp_token` 이 있으면 틀보다 먼저 `.env` 에 쓴다. 틀이 MCP 등록을 넣는 순간부터 Hermes 가 붙을 수 있다.
+    """
     import yaml
     from hermes_cli import profiles as profiles_mod
     from hermes_cli.config import save_config
@@ -141,6 +164,8 @@ def _apply_template(name: str) -> None:
         raise ValueError("틀의 plugins.enabled 가 목록이 아니다")
 
     profile_dir = profiles_mod.get_profile_dir(name)
+    if mcp_token is not None:
+        _write_mcp_token(profile_dir, mcp_token)
     config_path = profile_dir / "config.yaml"
     current = {}
     if config_path.is_file():
@@ -217,15 +242,18 @@ def _remove_created(names) -> None:
             )
 
 
-def _provision(created, kind=None) -> bool:
-    """만든 profile 에 틀을 쓴다. 실패하면 만든 것을 모두 지우고 False 를 돌려준다. kind 가 "judge" 면 판정 틀을 쓴다."""
+def _provision(created, kind=None, mcp_token=None) -> bool:
+    """만든 profile 에 틀을 쓴다. 실패하면 만든 것을 모두 지우고 False 를 돌려준다. kind 가 "judge" 면 판정 틀을 쓴다.
+
+    `mcp_token` 은 에이전트 profile 의 `.env` 에 틀보다 먼저 쓴다. 판정 profile 에는 앞 검사가 받지 않는다.
+    """
     try:
         if len(created) != 1:
             raise ValueError("새로 생긴 profile 이 하나가 아니다: %d개" % len(created))
         if kind == "judge":
             _apply_judge_template(next(iter(created)))
         else:
-            _apply_template(next(iter(created)))
+            _apply_template(next(iter(created)), mcp_token)
     except Exception as error:
         logger.error("dashboard-profile-api: 새 profile 에 설정 틀을 쓰지 못했다: %s", _failure_kind(error))
         _remove_created(created)
@@ -240,9 +268,15 @@ async def _check_profile_create(request):
     if body is None:
         return _rejected("JSON 객체가 필요하다")
     if not set(body) <= PROFILE_CREATE_KEYS or not isinstance(body.get("name"), str):
-        return _rejected("name, no_skills, description, kind 만 받는다")
+        return _rejected("name, no_skills, description, kind, mcp_token 만 받는다")
     if "kind" in body and body["kind"] not in PROFILE_KINDS:
         return _rejected("kind 는 judge 만 받는다")
+    if "mcp_token" in body:
+        # 판정 profile 은 MCP 를 끈 틀이라 토큰을 둘 곳이 없다. 받으면 쓰이지 않는 비밀값이 남는다.
+        if "kind" in body:
+            return _rejected("판정 profile 은 mcp_token 을 받지 않는다")
+        if not isinstance(body["mcp_token"], str) or not MCP_TOKEN_RE.fullmatch(body["mcp_token"]):
+            return _rejected("mcp_token 형식이 올바르지 않다")
     if "no_skills" in body and not isinstance(body["no_skills"], bool):
         return _rejected("no_skills 는 true 나 false 다")
     if "description" in body and not isinstance(body["description"], str):

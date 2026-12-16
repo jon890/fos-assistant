@@ -34,7 +34,7 @@ def _with_product_page_known(config: dict) -> dict:
 def _with_product_page(allowed: list) -> list:
     """요청한 API 목록의 상품 페이지 toolset 을 `web` 에 맞춘 목록이다. `web` 이 있으면 더하고 없으면 뺀다.
 
-    새 이름을 모르는 이전 Control Plane 이 `web` 만 보내도 상품 페이지 도구가 함께 켜진다(전환 배포).
+    Control Plane 도 같은 규칙으로 보낸다. 여기서 한 번 더 맞춰 `web` 없이 상품 페이지 도구만 켜지지 않게 한다.
     """
     names = [name for name in allowed if name != PRODUCT_PAGE_TOOLSET]
     if WEB_TOOLSET in names:

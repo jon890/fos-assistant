@@ -207,7 +207,7 @@ class HttpHermesConnectorValuesTest {
                 MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE + "/api/connector-secrets/purge"))
             .andExpect(content().json("{\"vault\":\"c1\",\"connector\":\"demo-notes\",\"values_url\":\"https://cp.example.test/v\","
-                + "\"profiles\":[],\"oauth_moved\":true}", true))
+                + "\"profiles\":[]}", true))
             .andRespond(withSuccess("{\"ok\":true,\"profiles\":[]}", MediaType.APPLICATION_JSON));
 
         Exported exported = secrets.export("c1", DEMO, List.of("p1"));
@@ -215,8 +215,8 @@ class HttpHermesConnectorValuesTest {
         assertThat(exported.values()).isEqualTo(Map.of("token", SECRET));
         assertThat(exported.toString()).doesNotContain(SECRET);
         assertThat(secrets.export("c1", DEMO, List.of("p1"))).isEqualTo(new Exported(Source.UNREADABLE, null));
-        assertThat(secrets.purge("c1", DEMO, "https://cp.example.test/v", List.of("p1"), false)).containsExactly(new Purged("p1", true));
-        assertThatThrownBy(() -> secrets.purge("c1", DEMO, "https://cp.example.test/v", List.of("p1"), false))
+        assertThat(secrets.purge("c1", DEMO, "https://cp.example.test/v", List.of("p1"))).containsExactly(new Purged("p1", true));
+        assertThatThrownBy(() -> secrets.purge("c1", DEMO, "https://cp.example.test/v", List.of("p1")))
             .isInstanceOf(PurgeBlocked.class);
         // 단추 연결은 보관 파일이 없어도 OAuth 파일의 refresh token 을 준다. 모양이 틀리면 원문 없는 실패다.
         Exported oauth = secrets.export("c1", DEMO, List.of());
@@ -224,10 +224,10 @@ class HttpHermesConnectorValuesTest {
         assertThat(oauth.oauth()).isEqualTo(new ExportedOAuth("github", SECRET, List.of("repo")));
         assertThat(oauth.toString() + oauth.oauth()).doesNotContain(SECRET);
         assertThatThrownBy(() -> secrets.export("c1", DEMO, List.of())).isInstanceOf(DashboardCallFailed.class);
-        assertThat(secrets.purge("c1", DEMO, "https://cp.example.test/v", List.of(), true)).isEmpty();
+        assertThat(secrets.purge("c1", DEMO, "https://cp.example.test/v", List.of())).isEmpty();
         server.verify();
         server.reset();
-        // 원격 purge 는 profile 마다의 중계 주소를 보내고 값 받기 주소와 oauth_moved 를 보내지 않는다.
+        // 원격 purge 는 profile 마다의 중계 주소를 보내고 값 받기 주소를 보내지 않는다.
         server.expect(requestTo(BASE + "/api/connector-secrets/purge"))
             .andExpect(content().json("{\"vault\":\"c1\",\"connector\":\"demo-notes\",\"relay_urls\":{\"p1\":\"https://cp.example.test/r1\"},"
                 + "\"profiles\":[\"p1\"]}", true))
