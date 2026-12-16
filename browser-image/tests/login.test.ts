@@ -6,9 +6,11 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { BrowserWindows } from "../service/windows.ts";
 import test from "node:test";
 import { StreamCodec } from "../service/stream-codec.ts";
+import { connectBrowser, ScreenCdp } from "../service/stream-cdp.ts";
 import { chromium } from "playwright-core";
 import { LoginService } from "../service/login-service.ts";
 import { loginWatch } from "../service/login-watch.ts";
@@ -432,6 +434,7 @@ test(
   "같은 탭의 302 응답으로만 거친 제공자는 최상위 문서 요청 사건으로 전한다",
   { skip: !executablePath, timeout: 15000 },
   async (t) => {
+    const signal = AbortSignal.any([t.signal, AbortSignal.timeout(10000)]);
     const profile = mkdtempSync(join(tmpdir(), "login-provider-"));
     const chromiumProcess = spawn(
       executablePath!,
@@ -439,6 +442,10 @@ test(
         "--headless",
         "--no-sandbox",
         "--no-proxy-server",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--use-mock-keychain",
+        "--password-store=basic",
         "--remote-debugging-port=0",
         "--host-resolver-rules=MAP id.example.test 127.0.0.1, MAP account.example.net 127.0.0.1",
         "--user-data-dir=" + profile,
@@ -446,27 +453,48 @@ test(
       ],
       { stdio: ["ignore", "ignore", "pipe"] },
     );
-    const exited = once(chromiumProcess, "exit");
+    const exited = once(chromiumProcess, "exit").then(
+      () => true,
+      () => true,
+    );
+    const waitForExit = () =>
+      Promise.race([exited, delay(1000, false, { ref: false })]);
     t.after(async () => {
-      chromiumProcess.kill();
-      await exited;
-      rmSync(profile, { recursive: true, force: true });
+      try {
+        chromiumProcess.kill();
+        if (!(await waitForExit())) {
+          chromiumProcess.kill("SIGKILL");
+          assert.ok(await waitForExit(), "Chromium이 종료되지 않았다");
+        }
+      } finally {
+        chromiumProcess.stderr.destroy();
+        chromiumProcess.unref();
+        rmSync(profile, { recursive: true, force: true });
+      }
     });
     let endpoint = "";
     let output = "";
     for await (const [chunk] of on(chromiumProcess.stderr, "data", {
-      signal: AbortSignal.timeout(5000),
+      signal,
     })) {
       output += chunk.toString();
       endpoint = /DevTools listening on (ws:\/\/\S+)/.exec(output)?.[1] ?? "";
       if (endpoint) break;
     }
-    const browser = await chromium.connectOverCDP(endpoint);
+    chromiumProcess.stderr.resume();
+    const address = new URL(endpoint);
+    const port = Number(address.port);
+    const browser = await connectBrowser(port, signal);
     t.after(() => browser.close());
-    const page = browser.contexts()[0].pages()[0];
-    const session = await page.context().newCDPSession(page);
-    const tabId = (await session.send("Target.getTargetInfo")).targetInfo
-      .targetId;
+    const { targetInfos } = await browser.send("Target.getTargets");
+    const tab = targetInfos.find((target) => target.type === "page");
+    assert.ok(tab);
+    const tabId = tab.targetId;
+    const page = await ScreenCdp.connect(
+      `ws://${address.host}/devtools/page/${tabId}`,
+      signal,
+    );
+    t.after(() => page.close());
     const site = createServer((request, response) => {
       const port = site.address().port;
       if (request.url === "/start") {
@@ -481,21 +509,21 @@ test(
       response.end("완료");
     });
     site.listen(0, "127.0.0.1");
-    await once(site, "listening");
     t.after(() => site.close());
-    const start = `http://id.example.test:${site.address().port}`;
-    await page.goto(start);
+    await once(site, "listening", { signal });
+    const baseUrl = `http://id.example.test:${site.address().port}`;
+    const start = baseUrl + "/start";
+    const done = baseUrl + "/done";
     const windows = {
       exclusive: (_, work) => work(),
       isLogin: (id) => id === tabId,
-      snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
+      snapshot: async () => ({ tabs: [{ id: tabId, url: tab.url }] }),
     };
     const nonce = randomBytes(12).toString("base64url");
     const sender = new StreamCodec(key, nonce, "request", "login.watch");
     const receiver = new StreamCodec(key, nonce, "response", "login.watch");
     const messages: Record<string, unknown>[] = [];
-    const accepted = Promise.withResolvers<void>();
-    const committed = Promise.withResolvers<void>();
+    const events = new EventEmitter();
     const subscription = "redirect-test";
     const socket = Object.assign(new EventEmitter(), {
       bufferedAmount: 0,
@@ -503,9 +531,9 @@ test(
       send: (bytes, callback) => {
         const message = receiver.open(bytes);
         messages.push(message);
-        if (message.type === "accepted") accepted.resolve();
-        if (message.type === "navigated" && message.url === start + "/done")
-          committed.resolve();
+        if (message.type === "accepted") events.emit("accepted");
+        if (message.type === "navigated" && message.url === done)
+          events.emit("committed");
         callback();
       },
     });
@@ -514,13 +542,14 @@ test(
       {
         key,
         login: new LoginService(windows),
-        stream: { windows, port: Number(new URL(endpoint).port) },
+        stream: { windows, port },
         log: { write: () => {} },
       },
       nonce,
       5000,
     );
     t.after(() => socket.terminate());
+    const accepted = once(events, "accepted", { signal });
     socket.emit(
       "message",
       sender.seal({
@@ -532,10 +561,19 @@ test(
       }),
       true,
     );
-    await accepted.promise;
-    await page.goto(start + "/start");
-    await committed.promise;
-    assert.equal(page.url(), start + "/done");
+    await accepted.catch((cause) => {
+      throw new Error("제공자 구독을 시작하지 못했다", { cause });
+    });
+    await Promise.all([
+      page.send("Page.navigate", { url: start }).then((reply) => {
+        assert.equal(reply.errorText, undefined);
+      }),
+      once(events, "committed", { signal }).catch((cause) => {
+        throw new Error("제공자 경유 뒤 작업 주소로 돌아오지 않았다", {
+          cause,
+        });
+      }),
+    ]);
     assert.deepEqual(
       messages.find((message) => message.host === "account.example.net"),
       {
@@ -549,7 +587,7 @@ test(
       messages
         .filter((message) => message.type === "navigated")
         .map((message) => message.url),
-      [start + "/done"],
+      [done],
     );
   },
 );
