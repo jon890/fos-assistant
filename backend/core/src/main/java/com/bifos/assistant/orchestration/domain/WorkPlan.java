@@ -21,7 +21,7 @@ import java.util.Set;
  * @param purchasePreparation 주문서 준비 이상의 구매 단계가 있는가
  */
 public record WorkPlan(int v, List<Question> questions, List<String> known, List<Step> steps, boolean loginCheck, String conditions,
-    boolean withUserMessage, Long loginExecutionId, Boolean startedByHuman, boolean purchasePreparation) {
+    boolean withUserMessage, Long loginExecutionId, Boolean startedByHuman, Boolean purchasePreparation) {
 
 
     public static final int VERSION = 1;
@@ -40,6 +40,7 @@ public record WorkPlan(int v, List<Question> questions, List<String> known, List
         questions = questions == null ? List.of() : List.copyOf(questions);
         known = known == null ? List.of() : List.copyOf(known);
         steps = steps == null ? List.of() : List.copyOf(steps);
+        purchasePreparation = Boolean.TRUE.equals(purchasePreparation);
     }
 
 

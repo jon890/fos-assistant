@@ -82,6 +82,29 @@ class WorkPlanDraftsTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("저장해 둔 옛 계획은 구매와 시작 주체 칸이 없어도 조건과 단계를 읽는다")
+    void readsLegacyPlanWithoutPurchaseFields() {
+        AgentExecution origin = originTurn();
+        WorkCreated saved = save(origin, "legacy-plan", draft(null, List.of(step("look", "비교", List.of())), List.of()));
+        Long workId = saved.workId();
+        var legacy = row(workId, 0);
+        texts.replacePlan(legacy, """
+            {"v":1,"questions":[],"known":["예산 30만 원"],"steps":[{"summary":"후보 비교"}],
+             "loginCheck":false,"conditions":"예산 30만 원","withUserMessage":false,"loginExecutionId":null}
+            """);
+        subtasks.saveAndFlush(legacy);
+
+        assertThat(plans.read(row(workId, 0))).hasValueSatisfying(plan -> {
+            assertThat(plan.known()).containsExactly("예산 30만 원");
+            assertThat(plan.conditions()).isEqualTo("예산 30만 원");
+            assertThat(plan.steps().getFirst().summary()).isEqualTo("후보 비교");
+            assertThat(plan.purchasePreparation()).isFalse();
+            assertThat(plan.startedByHuman()).isNull();
+        });
+    }
+
+
+    @Test
     @DisplayName("셋으로 만든 계획은 줄 셋이 PLANNED 이고 차례 정하기와 훑기 뒤에도 실행이 없으며 4자리 셈에 들지 않는다")
     void savesPlanWithoutStarting() {
         AgentExecution origin = originTurn();
