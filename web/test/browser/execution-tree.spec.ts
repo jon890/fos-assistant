@@ -386,7 +386,7 @@ test("사건이 없는 실행을 열면 기록된 작업이 없어요고 보이�
   await expect(page.getByText("성공", { exact: true })).toBeVisible();
 });
 
-test("깊은 트리를 열어도 좁은 화면과 넓은 화면 모두 가로로 넘치지 않는다", async ({
+test("깊은 트리를 열어도 좁은 화면과 넓은 화면 모두 가로로 넘치지 않는다 @both", async ({
   page,
 }) => {
   await page.route("**/api/usage/executions/*/tree", async (route) => {
@@ -577,7 +577,7 @@ test("관리자는 붐벼서 실패한 실행의 상세에서 안내 문구와 �
   await expect(page.getByText("환산 금액", { exact: true })).toBeVisible();
 });
 
-test("관리자는 도구 결과의 원본을 줄에서 보지 않고 원본 보기를 눌러야 본다", async ({
+test("관리자는 도구 결과의 원본을 줄에서 보지 않고 원본 보기를 눌러야 본다 @both", async ({
   page,
 }) => {
   await page.route("**/api/usage/executions/*/tree", (route) =>
@@ -706,7 +706,7 @@ test.describe("MEMBER 역할 사용자의 실행 상세", () => {
     await expect(main.locator("dl")).not.toContainText("ms");
   });
 
-  test("자기 실행의 상세에 도구 결과의 원본을 펼치는 자리가 없다", async ({
+  test("자기 실행의 상세에 도구 결과의 원본을 펼치는 자리가 없다 @both", async ({
     page,
   }, testInfo) => {
     const agentCode = await createAgent(page);
@@ -728,7 +728,7 @@ test.describe("MEMBER 역할 사용자의 실행 상세", () => {
     await expect(page.getByTestId("activity-raw")).toHaveCount(0);
   });
 
-  test("도구 결과의 원본이 응답에 와도 줄에도 원본 보기에도 그리지 않는다", async ({
+  test("도구 결과의 원본이 응답에 와도 줄에도 원본 보기에도 그리지 않는다 @both", async ({
     page,
   }) => {
     await page.route("**/api/usage/executions/*/tree", (route) =>

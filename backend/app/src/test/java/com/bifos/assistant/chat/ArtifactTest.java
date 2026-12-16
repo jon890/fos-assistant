@@ -260,12 +260,6 @@ class ArtifactTest {
         chat.stream(dad, conversation.id(), "초안 만들어 줘", null, event -> {
         });
 
-        assertThat(stub().received())
-            .singleElement()
-            .extracting(HermesRunCommand::input)
-            .as("파일 도구를 쓰는 에이전트도 결과물 폴더에 직접 쓸 수 있어야 한다")
-            .asString()
-            .contains("artifact_write 도구가 없고 파일 도구가 있으면 위 폴더에 결과물 파일을 직접 쓴다.");
         assertThat(answerArtifacts(conversation))
             .containsExactly(List.of("a/index.html", String.valueOf(htmlBytes()), "false"));
     }

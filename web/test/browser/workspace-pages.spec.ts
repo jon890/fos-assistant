@@ -45,7 +45,7 @@ async function turn(page: Page, button: Locator) {
   );
 }
 
-test("실제 1,002건 목록의 끝에 도달하고 이전 목록과 경로 이동은 첫 페이지로 돌아온다", async ({
+test("실제 1,002건 목록의 끝에 도달하고 이전 목록과 경로 이동은 첫 페이지로 돌아온다 @both", async ({
   page,
   workspace,
 }) => {
@@ -78,7 +78,7 @@ test("실제 1,002건 목록의 끝에 도달하고 이전 목록과 경로 이�
   await expect(page.getByText("파일이 바뀌면 다시 읽어 주세요")).toBeVisible();
 });
 
-test("선택 파일의 주소와 미리보기는 다음 이전 빈 페이지에서도 유지된다", async ({
+test("선택 파일의 주소와 미리보기는 다음 이전 빈 페이지에서도 유지된다 @both", async ({
   page,
   workspace,
 }) => {
@@ -121,7 +121,7 @@ test("선택 파일의 주소와 미리보기는 다음 이전 빈 페이지에�
   ).toBeDisabled();
 });
 
-test("잘못된 cursor도 실제 서버가 400으로 거절하고 실패 뒤 페이지와 이력은 유지된다", async ({
+test("잘못된 cursor도 실제 서버가 400으로 거절하고 실패 뒤 페이지와 이력은 유지된다 @both", async ({
   page,
   workspace,
 }) => {
@@ -156,7 +156,7 @@ test("잘못된 cursor도 실제 서버가 400으로 거절하고 실패 뒤 페
   await expect(previous(page)).toBeDisabled();
 });
 
-test("빠른 중복 클릭과 늦은 이전 경로 응답이 현재 목록을 바꾸지 않는다", async ({
+test("빠른 중복 클릭과 늦은 이전 경로 응답이 현재 목록을 바꾸지 않는다 @both", async ({
   page,
   workspace,
 }) => {

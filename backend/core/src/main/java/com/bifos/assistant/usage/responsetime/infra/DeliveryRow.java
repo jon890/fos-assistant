@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.responsetime.infra;
 
+import com.bifos.assistant.shared.util.SqlInstants;
 import java.time.Instant;
 
 /** 대화의 결과 전달 묶음 한 줄이다. 항목은 {@code items_json} 안에 있다. */

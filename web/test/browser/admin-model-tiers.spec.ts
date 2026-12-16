@@ -577,7 +577,7 @@ test("다시 읽은 시각이 없으면 시각을 그리지 않는다", async ({
   await expect(page.getByTestId("model-catalog-refreshed-at")).toHaveCount(0);
 });
 
-test("MEMBER 역할은 그룹 모델 목록을 받지 못한다", async ({
+test("MEMBER 역할은 그룹 모델 목록을 받지 못한다 @both", async ({
   context,
   page,
 }) => {

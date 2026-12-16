@@ -15,7 +15,7 @@ Control Plane 이 이 경로들을 부르는 순서와 뜻은 부르는 쪽 문�
 | `DELETE /api/profiles/<이름>` | 관리 표식이 있는 profile 을 지운다 | 없음 | 200 | 401 관리 표식이 없는 profile. 404 없는 profile. 두 번째 호출의 404 는 「이미 지움」 으로 읽는다 |
 | `PUT /api/env` | 그 profile 의 `.env` 에 정해 둔 key 한 줄을 쓴다 | `{profile, key, value}`. key 는 `API_SERVER_KEY`, `API_SERVER_MODEL_NAME`, `MCP_FOS_ASSISTANT_API_KEY` 뿐. 운영자 env 이름은 쓰지 않고 성공으로 답한다 | 200. 운영자 env 이름은 `{profile, key, restart_required: false}` | 400 다른 key, 카탈로그 플러그인의 `fields[].env`(칸 값은 Control Plane 이 갖는다), `default`, 형식. 404 없는 profile |
 | `DELETE /api/env` | 관리 profile 의 플러그인 칸 key 만 지운다 | `{profile, key}` | `{profile, key, restart_required}` | |
-| `GET /api/connectors/catalog` | 운영 목록에 있고 검증을 통과한 플러그인의 manifest 를 낸다 | query `include=standard` 가 있으면 `schema: 3` 항목도 싣는다 | `[{id, schema, title, description, icon, link, readme_url, link_kind, tier, version?, changes?, changelog_url?, fields[], verify, mcp_server, transport, toolsets, attachments, single_binding, tools, skills, owner_browser, owner_browser_login_url, unknown_errors, use_cases?}]`. 아래 "카탈로그 응답" 이 칸을 갖는다 | |
+| `GET /api/connectors/catalog` | 운영 목록에 있고 검증을 통과한 플러그인의 manifest 를 낸다 | `schema: 3` 항목도 넣는다. query `include` 는 읽지 않는다 | `[{id, schema, title, description, icon, link, readme_url, link_kind, tier, version?, changes?, changelog_url?, fields[], verify, mcp_server, transport, toolsets, attachments, single_binding, tools, skills, owner_browser, owner_browser_login_url, unknown_errors, use_cases?}]`. 아래 "카탈로그 응답" 이 칸을 갖는다 | |
 | `POST /api/connectors/<id>/call` | Control Plane 이 본문에 넣은 값으로 그 플러그인의 선택지, 연결 확인, 브리핑 줄 도구를 한 번 부른다 | `{tool, values, oauth_token_url?}`. `oauth_token_url` 은 단추 연결을 선언한 플러그인의 `values` 와만 받고 그 통로 주소를 `token_env` 로 넣는다. 대기 중 확인이면 `exchange` 에 보낸 대기 표식 주소다. 없으면 통로 주소는 빈 값이다. 사용자 브라우저를 쓰는 플러그인이면 Control Plane 이 `owner_browser` 를 더한다. 보관 파일을 읽던 `{tool, vault}` 와 `oauth` 는 받지 않는다 | `{ok: true, result}` 또는 `{ok: false, error: <공통 어휘>}` | 400 본문 모양 |
 | `POST /api/connectors/<id>/execute` | Control Plane 이 승인한 호출을 그 profile 의 값과 받은 인자로 한 번 실행한다 | `{profile, hermes_tool, args}` 와 선택 `values`, `oauth_token_url`. 새 Control Plane 은 그 연결의 값을 `values` 로 넣고, 그때는 Hermes 쪽 파일을 읽지 않으며 금융 준비의 scope 값 다시 읽기도 하지 않는다. 중계 정의 바인딩은 `values` 가 없으면 실행하지 않는다(`unavailable`). 중계 주소는 본문으로 받지 않고 설치한 서버 정의에서 읽는다 | `{ok: true, result}` 또는 `{ok: false, error: <공통 어휘>}`. 도구를 찾아 부른 응답에는 부르기 직전 `tools/list` 의 `read_only`(그 도구의 `readOnlyHint` 가 참인가)를 더한다 | 504 실행됐는지 모른다 |
 | `POST /api/connectors/<id>/events` | 사건 감지를 선언한 플러그인의 조회 도구를 그 profile 의 값으로 불러 새 항목을 낸다 | `{profile, since}` 와 선택 `values`, `oauth_token_url`. `since` 는 0 이상의 정수 초다. 값의 자리는 `execute` 와 같다 | `{ok: true, items: [{id, received_at, labels}], truncated}` 또는 `{ok: false, error: <공통 어휘>}` | 404 사건 감지를 선언하지 않았거나 설치하지 않은 플러그인 |
@@ -162,7 +162,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 - 로컬 서버의 `env` 는 `${이름}` 이면 필수 칸, `${이름:-}` 이면 선택 칸이 된다. 다른 값이 하나라도 있으면 카탈로그에서 뺀다. 원격 서버는 헤더 값의 `${이름}` 마다 필수 칸이다
 - 칸은 모두 `secret: true` 이고 key 는 env 이름의 소문자, 표시 이름은 env 이름이다. env 이름은 원격 칸과 같은 규칙으로 Hermes 전역 이름을 거절한다
 - 운영 목록 항목에 `env` 가 있으면 뺀다. 확인 도구와 선택지 도구가 없어 `call` 이 부를 도구가 없다. `tools` 는 비고 `tools.exclude` 도 없다
-- 카탈로그 응답은 query `include=standard` 가 있을 때만 이 항목을 싣고, `verify` 는 null 이다
+- 카탈로그 응답은 이 항목을 늘 넣고, `verify` 는 null 이다
 
 **원격 MCP 플러그인은 자식 프로세스를 띄우지 않고 Streamable HTTP 로 붙는다.**
 

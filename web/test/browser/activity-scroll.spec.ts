@@ -4,13 +4,13 @@ import { LONG_ACTIVITY_PROBE } from "../../../test/e2e/fake-hermes.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
 async function send(page: Page, text: string) {
-  await page.goto("/new");
+  await page.goto("/");
   await waitForStartComposer(page);
   await page.getByRole("textbox", { name: "메시지" }).fill(text);
   await page.getByRole("button", { name: "보내기" }).click();
 }
 
-test("답을 기다릴 때 작업 과정 아래에 빈 스크롤 영역이 생기지 않는다", async ({
+test("답을 기다릴 때 작업 과정 아래에 빈 스크롤 영역이 생기지 않는다 @both", async ({
   page,
   hermes,
 }) => {
@@ -67,7 +67,7 @@ test("답을 기다릴 때 작업 과정 아래에 빈 스크롤 영역이 생�
   }
 });
 
-test("펼친 작업 과정 목록은 높이 안에서 스크롤하고 맨 아래에 있으면 따라가고 위로 올려 읽으면 따라가지 않는다", async ({
+test("펼친 작업 과정 목록은 높이 안에서 스크롤하고 맨 아래에 있으면 따라가고 위로 올려 읽으면 따라가지 않는다 @both", async ({
   page,
   hermes,
 }) => {

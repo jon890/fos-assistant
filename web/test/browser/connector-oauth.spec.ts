@@ -88,7 +88,7 @@ async function serve(
   );
 }
 
-test("앱이 설정되면 단추가 보이고 단추가 대신하는 칸은 직접 입력 아래 접혀 있으며, 단추는 단추 밖 칸만 보낸다", async ({
+test("앱이 설정되면 단추가 보이고 단추가 대신하는 칸은 직접 입력 아래 접혀 있으며, 단추는 단추 밖 칸만 보낸다 @both", async ({
   page,
 }) => {
   await serve(page, OAUTH, disconnected);
@@ -111,7 +111,7 @@ test("앱이 설정되면 단추가 보이고 단추가 대신하는 칸은 직�
   expect(started).toEqual({ values: { repo: "me/site" } });
 });
 
-test("직접 입력을 펼치면 지금처럼 모든 칸을 넣어 연결한다", async ({
+test("직접 입력을 펼치면 지금처럼 모든 칸을 넣어 연결한다 @both", async ({
   page,
 }) => {
   await serve(page, OAUTH, disconnected);
@@ -124,7 +124,7 @@ test("직접 입력을 펼치면 지금처럼 모든 칸을 넣어 연결한다"
   await expect(page.getByRole("button", { name: "연결하기" })).toBeEnabled();
 });
 
-test("앱이 설정되지 않으면 입력 칸만 보이고 관리자에게만 서버 비밀값 안내를 보인다", async ({
+test("앱이 설정되지 않으면 입력 칸만 보이고 관리자에게만 서버 비밀값 안내를 보인다 @both", async ({
   page,
   context,
   isolatedMember,
@@ -152,7 +152,7 @@ test("앱이 설정되지 않으면 입력 칸만 보이고 관리자에게만 �
   ).toHaveCount(0);
 });
 
-test("거절하고 돌아오면 연결 화면에 까닭과 다시 시도를 보이고 주소의 결과를 지운다", async ({
+test("거절하고 돌아오면 연결 화면에 까닭과 다시 시도를 보이고 주소의 결과를 지운다 @both", async ({
   page,
 }) => {
   await serve(page, OAUTH, disconnected);
@@ -185,7 +185,7 @@ test("거절하고 돌아오면 연결 화면에 까닭과 다시 시도를 보�
   });
 });
 
-test("연결하고 돌아오면 연결됨과 단추로 연결함, 저장소 바꾸기 링크를 보인다", async ({
+test("연결하고 돌아오면 연결됨과 단추로 연결함, 저장소 바꾸기 링크를 보인다 @both", async ({
   page,
 }) => {
   await serve(page, OAUTH, connected);
@@ -219,7 +219,7 @@ test("연결하고 돌아오면 연결됨과 단추로 연결함, 저장소 바�
   ).toHaveAttribute("href", INSTALL);
 });
 
-test("어느 플러그인인지 알 수 없는 결과는 돌아오는 화면에 까닭을 보인다", async ({
+test("어느 플러그인인지 알 수 없는 결과는 돌아오는 화면에 까닭을 보인다 @both", async ({
   page,
 }) => {
   await page.route("**/api/connections/oauth/complete", (route) =>
@@ -241,7 +241,7 @@ test("어느 플러그인인지 알 수 없는 결과는 돌아오는 화면에 
   ).toBeVisible();
 });
 
-test("다시 연결이 필요한 연결은 안내와 다시 연결 단추를 보인다", async ({
+test("다시 연결이 필요한 연결은 안내와 다시 연결 단추를 보인다 @both", async ({
   page,
 }) => {
   await serve(page, OAUTH, {
@@ -258,7 +258,7 @@ test("다시 연결이 필요한 연결은 안내와 다시 연결 단추를 보
   ).toBeVisible();
 });
 
-test("단추 연결을 해제하고 허락 취소가 실패하면 직접 거두는 안내와 설정 링크를 보인다", async ({
+test("단추 연결을 해제하고 허락 취소가 실패하면 직접 거두는 안내와 설정 링크를 보인다 @both", async ({
   page,
 }) => {
   await page.route("**/api/connectors", (route) =>
@@ -298,7 +298,7 @@ test("단추 연결을 해제하고 허락 취소가 실패하면 직접 거두�
   await expect(page.getByTestId("connection-status")).toHaveText("연결 안 됨");
 });
 
-test("같은 앱을 쓰는 다른 연결이 있어 허락 취소를 건너뛴 해제는 허락을 남겼다고 알리고 직접 거두는 안내를 보이지 않는다", async ({
+test("같은 앱을 쓰는 다른 연결이 있어 허락 취소를 건너뛴 해제는 허락을 남겼다고 알리고 직접 거두는 안내를 보이지 않는다 @both", async ({
   page,
 }) => {
   await page.route("**/api/connectors", (route) =>
@@ -334,7 +334,7 @@ test("같은 앱을 쓰는 다른 연결이 있어 허락 취소를 건너뛴 �
   await expect(page.getByTestId("connection-status")).toHaveText("연결 안 됨");
 });
 
-test("다시 연결은 저장된 저장소 칸을 다시 넣지 않아도 저장된 값으로 시작한다", async ({
+test("다시 연결은 저장된 저장소 칸을 다시 넣지 않아도 저장된 값으로 시작한다 @both", async ({
   page,
 }) => {
   await serve(page, OAUTH, connected);
@@ -352,7 +352,7 @@ test("다시 연결은 저장된 저장소 칸을 다시 넣지 않아도 저장
   expect(started).toEqual({ values: { repo: "me/site" } });
 });
 
-test("처음 연결을 거절하고 돌아오면 넣었던 저장소 칸이 되살아나 다시 시도가 같은 값으로 시작한다", async ({
+test("처음 연결을 거절하고 돌아오면 넣었던 저장소 칸이 되살아나 다시 시도가 같은 값으로 시작한다 @both", async ({
   page,
 }) => {
   await serve(page, OAUTH, disconnected);
@@ -408,7 +408,7 @@ const manualWithoutToken = {
   checkedAt: "2026-11-21T01:00:00Z",
 };
 
-test("단추가 대신하는 선택 칸을 비운 직접 입력 연결은 직접 입력함을 보이지 않는다", async ({
+test("단추가 대신하는 선택 칸을 비운 직접 입력 연결은 직접 입력함을 보이지 않는다 @both", async ({
   page,
 }) => {
   await serve(page, OAUTH, manualWithoutToken, false);
@@ -421,7 +421,7 @@ test("단추가 대신하는 선택 칸을 비운 직접 입력 연결은 직접
   ).toBeVisible();
 });
 
-test("선택 token 칸을 단추로 연결한 연결은 단추로 연결함을 보인다", async ({
+test("선택 token 칸을 단추로 연결한 연결은 단추로 연결함을 보인다 @both", async ({
   page,
 }) => {
   await serve(page, OAUTH, connected, false);
@@ -431,7 +431,7 @@ test("선택 token 칸을 단추로 연결한 연결은 단추로 연결함을 �
   );
 });
 
-test("단추가 대신하는 선택 칸을 넣은 직접 입력 연결은 칸 값 없이 직접 입력함을 보인다", async ({
+test("단추가 대신하는 선택 칸을 넣은 직접 입력 연결은 칸 값 없이 직접 입력함을 보인다 @both", async ({
   page,
 }) => {
   await serve(

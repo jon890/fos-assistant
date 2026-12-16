@@ -272,6 +272,34 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("일회성 주문 조회 뒤 차례를 맡겨 두지 않아 다른 대화가 바로 브라우저를 쓴다")
+    void releasesOneOffLookupWithoutReservingItsTurn() {
+        human.set(Optional.of(new HumanCharge(true, false, clock.instant(), null, null)));
+        assertThat(turns.request(USER, "retirement:1", 10L, false).reason()).isEqualTo(BrowserTurnReason.HUMAN);
+        assertThat(turns.known(USER, "retirement:1")).isTrue();
+
+        seats.releaseLookup(USER, "retirement:1");
+        assertThat(turns.known(USER, "retirement:1")).isFalse();
+        human.set(Optional.of(HumanCharge.NOBODY));
+        turns.refresh(USER);
+
+        assertThat(granted).noneMatch(event -> event.holderKey().equals("retirement:1"));
+        assertThat(turns.request(USER, "retirement:2", 20L, false).granted()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("끝난 일회성 조회는 다음 대화를 먼저 맡기지 않는다")
+    void releasesUsedLookupBeforeGrantingNextTurn() {
+        assertThat(turns.request(USER, "retirement:1", 10L, false).granted()).isTrue();
+
+        seats.releaseLookup(USER, "retirement:1");
+
+        assertThat(turns.request(USER, "retirement:2", 20L, false).granted()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("쥔 쪽이 끝나면 줄 맨 앞에 차례가 넘어가고 사건이 나며 막힘 기록은 그 열쇠가 쓸 때 지워진다")
     void releaseGrantsNext() {
         turns.request(USER, "subtask:1", null, true);

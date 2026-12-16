@@ -211,6 +211,10 @@ TOOL_DESCRIBE_NAMES_ARG = ("tools/tool_search.py", "dispatch_tool_describe", "na
 # Hermes 가 결과에서 판정한 실패에 붙이는 오류 종류다. fos-ctx 는 이 값일 때만 결과의 `error_type` 코드로 바꾼다.
 # 이름이 바뀌면 결과의 코드를 쓰지 않고 뭉갠 종류가 그대로 기록된다.
 TOOL_RESULT_ERROR_TYPE = ("model_tools.py", "_tool_result_observer_fields", "tool_error")
+# Hermes 가 MCP 서버의 JSON-RPC 오류로 만드는 도구 결과 글의 모양이다. fos-ctx 의 `run_trace._PROTOCOL_ERROR_TYPES` 가 이 글 전체를 보고
+# `MCPError: Invalid params` 를 `invalid_params` 로 바꾼다. 모양이 바뀌면 옛 Control Plane 의 인자 오류가 `tool_error` 로만 남는다.
+MCP_CALL_FAILED_TEXT = ("tools/mcp_tool_errors.py", "_mcp_call_failed_message",
+                        'f"MCP call failed: {type(root).__name__}: {_exc_str(root)}"')
 # fos-ctx 의 표준 출력 로그 정책(`stdout_log.py`)이 기대는 지점이다.
 # record factory 가 record 에 home 을 담아야 줄에 profile 이름을 붙인다. gateway 의 표준 출력 handler 는 root 의 StreamHandler 다.
 STDOUT_LOG_RECORD_HOME = ("hermes_logging.py", "_install_session_record_factory", "hermes_home")
@@ -512,3 +516,31 @@ MCP_RESULT_ENVELOPE = ("tools/mcp_tool_handlers.py", "_render_call_tool_result",
 MCP_RESULT_LIMIT = ("tools/budget_config.py", "DEFAULT_MCP_RESULT_SIZE_CHARS", 50_000, 'MCP_TOOL_PREFIX: str = "mcp_"',
                     "return min(self.mcp_result_size, self.default_result_size)")
 MCP_RESULT_SIZE_CHECK = ("tools/tool_result_storage.py", "maybe_persist_tool_result", "len(content) <= threshold")
+
+# 로컬 실제 검증 스택의 슬롯들이 Codex 로그인 파일 한 벌을 링크로 함께 쓰며 기대는 지점이다(scripts/dev/local-stack/README.md 「모델 계정」).
+# 로그인 잠금은 auth.json 경로의 접미사만 바꾼 이웃 파일이다. 그 이웃도 링크라 슬롯끼리 같은 파일을 잠근다.
+AUTH_STORE_LOCK = ("hermes_cli/auth.py", "_auth_store_lock", 'with_suffix(".lock")')
+# 원자적 저장은 링크를 따라 진짜 파일 자리에 쓰고 링크를 남긴다. 임시 파일도 진짜 파일 옆에 둔다.
+ATOMIC_PUBLISH_PATH = ("utils/files.py", "_publish_path")
+ATOMIC_WRITE = ("utils/files.py", "_atomic_write", ("mkstemp_beside", "atomic_replace"))
+
+# 로컬 실제 검증 스택이 backend 를 다시 만든 뒤 Hermes 의 MCP 연결이 쉬는 상태로 남았는지 기록으로 읽으며 기대는 문구다(scripts/dev/local-stack.ts 의 fosMcpState).
+# 쉬게 두는 기록은 "parking" 을 쓰고, 다시 붙은 기록은 "revived" 를 쓴다.
+MCP_PARK_LOGS = (
+    "tools/mcp_tool_server_run.py",
+    (
+        "failed initial connection after %d attempts, parking",
+        "failed after %d reconnection attempts, parking",
+    ),
+)
+MCP_REVIVE_LOG = ("tools/mcp_tool_health.py", "MCP server '%s': revived")
+# 붙은 기록과 연결 실패 기록이다. 연결해 붙은 줄은 서버 이름 뒤 괄호에 전송 방식(HTTP, stdio)이 온다.
+# 스키마 캐시로 붙은 줄은 다른 파일에서 괄호에 lazy 를 쓴다. fosMcpState 는 괄호 안을 가리지 않고 읽는다.
+MCP_CONNECT_LOGS = (
+    "tools/mcp_tool_discovery.py",
+    (
+        "MCP server '%s' (%s): registered %d tool(s)",
+        "Failed to connect to MCP server '%s'",
+    ),
+)
+MCP_LAZY_CONNECT_LOG = ("tools/mcp_tool_registration.py", "MCP server '%s' (lazy): registered %d tool(s)")

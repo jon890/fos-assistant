@@ -9,7 +9,7 @@ import {
   takeOverBrowser,
 } from "@/lib/browser-api";
 import { asksTakeOver, type HoldBand } from "@/lib/screen-hold";
-import type { ScreenHold, ScreenOwnerEvent } from "./use-screen-stream";
+import type { ScreenOwnerEvent } from "./use-screen-stream";
 
 const TAKEN: ScreenOwnerEvent = {
   owner: "HUMAN",
@@ -29,7 +29,6 @@ const NOBODY: ScreenOwnerEvent = {
  * 「다 했어요」 는 남은 부탁 카드가 있을 수 있어 다음 `owner` 사건이 띠를 바꾼다. 확인 띠는 에이전트가 쓰는 중이거나 보기 전용일 때만 켠다.
  */
 export function useScreenHold({
-  setHold,
   setOwner,
   ownerSeq,
   band,
@@ -37,7 +36,6 @@ export function useScreenHold({
   onGivenBack,
   setNotice,
 }: {
-  setHold(hold: ScreenHold): void;
   setOwner(owner: ScreenOwnerEvent): void;
   /** 받은 `owner` 사건 수. 요청을 보낸 뒤 새 사건이 왔으면 응답으로 띠를 덮지 않는다 */
   ownerSeq: RefObject<number>;
@@ -87,7 +85,6 @@ export function useScreenHold({
         "넘겨받지 못했어요. 잠시 뒤 다시 해 주세요.",
         (fresh) => {
           if (fresh) {
-            setHold({ human: true, approved: false });
             setOwner(TAKEN);
           }
         },
@@ -98,7 +95,6 @@ export function useScreenHold({
         "돌려주지 못했어요. 잠시 뒤 다시 해 주세요.",
         (fresh) => {
           if (fresh) {
-            setHold({ human: false, approved: false });
             setOwner(NOBODY);
           }
           onGivenBack?.();

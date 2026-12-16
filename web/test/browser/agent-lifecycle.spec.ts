@@ -82,7 +82,7 @@ test.afterEach(async ({ context, page }, testInfo) => {
   }
 });
 
-test("이름만 넣어 에이전트를 만들면 상세로 가고 그 에이전트와 대화가 끝난다", async ({
+test("이름만 넣어 에이전트를 만들면 상세로 가고 그 에이전트와 대화가 끝난다 @both", async ({
   page,
 }, testInfo) => {
   // 다른 검사가 남긴 그룹 공개 에이전트가 목록에 있을 수 있어 빈 상태 문구는 보지 않는다.
@@ -237,7 +237,7 @@ test("만들기의 오류 응답이 JSON 이 아니면 연결 문구가 아니�
   );
 });
 
-test("지우기에 권한이 없으면 backend 원문 대신 관리 권한 안내가 보인다", async ({
+test("지우기에 권한이 없으면 backend 원문 대신 관리 권한 안내가 보인다 @both", async ({
   page,
 }) => {
   const code = await createAgent(page);
@@ -265,7 +265,7 @@ test("지우기에 권한이 없으면 backend 원문 대신 관리 권한 안�
   );
 });
 
-test("공개 범위 변경이 입력 검증에 실패하면 backend 원문 대신 다시 시도 안내가 보인다", async ({
+test("공개 범위 변경이 입력 검증에 실패하면 backend 원문 대신 다시 시도 안내가 보인다 @both", async ({
   page,
 }) => {
   const code = await createAgent(page);
@@ -296,7 +296,7 @@ test("공개 범위 변경이 입력 검증에 실패하면 backend 원문 대�
   );
 });
 
-test("그룹 공개로 바꾸면 확인 창을 거쳐 다른 사용자의 목록에 보이고 만든 사람은 성격을 고칠 수 있다", async ({
+test("그룹 공개로 바꾸면 확인 창을 거쳐 다른 사용자의 목록에 보이고 만든 사람은 성격을 고칠 수 있다 @both", async ({
   context,
   page,
 }, testInfo) => {
@@ -408,7 +408,7 @@ test("지우기가 실패하면 창이 남고 실패 까닭이 보인다", async
   await expect(page).toHaveURL(new RegExp(`/agents/${code}$`));
 });
 
-test("다른 사용자의 상세에는 「공개와 삭제」 절이 없다", async ({
+test("다른 사용자의 상세에는 「공개와 삭제」 절이 없다 @both", async ({
   context,
   page,
 }, testInfo) => {

@@ -263,7 +263,7 @@ REQ9~REQ18 을 설계한다. 저장 구조는 바꾸지 않는다. 마이그레�
 ### 자동 보관 스위치
 
 `ArtifactAutoVaultSetting` 과 `GET`·`PUT /api/v1/artifact-vault/auto` 를 지운다. `ArtifactAutoVault.afterCompletedTurn` 은 설정을 보지 않고 대화 주인이 있으면 늘 차례에 둔다.
-`app_user.artifact_auto_vault` 컬럼은 지우지 않고 더 읽지 않는다. 컬럼을 지우는 마이그레이션은 되돌릴 수 없고 남겨도 쓰기에 걸리지 않는다(DB 기본값이 있다).
+`app_user.artifact_auto_vault` 컬럼은 처음에 남기고 읽지 않았다. 2026-12-15 사용자 결정으로 엔티티 매핑을 먼저 지워 배포한 뒤 컬럼을 지웠다. 매핑이 남은 버전으로 되돌리면 그 컬럼을 조회해 실패하므로 순서를 나눴다.
 꺼 두었던 동안의 결과물은 넣지 않는다(스펙 DECISION23). 차례는 turn 이 끝날 때만 만들어지므로 배포 뒤의 답부터 들어온다.
 
 ### PR2 의 실패와 일관성

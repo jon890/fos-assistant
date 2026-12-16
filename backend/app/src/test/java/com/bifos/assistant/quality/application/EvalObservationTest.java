@@ -149,6 +149,31 @@ class EvalObservationTest {
 
 
     @Test
+    @DisplayName("루트와 위임 자식의 도구 사건은 적힌 순서로 섞여, 자식이 실패한 뒤 루트가 다시 부른 호출이 실패 뒤에 온다")
+    void ordersTreeToolsByEventOrder() {
+        AgentExecution child = executions.save(AgentExecution.builder()
+            .userId(owner.id())
+            .conversationId(conversation.id())
+            .agentId(assistant.id())
+            .parentExecutionId(root.id())
+            .rootExecutionId(root.id())
+            .delegationKey("eval-observe-" + UUID.randomUUID())
+            .profileName("eval-observe-child")
+            .costMode(CostMode.API)
+            .status(ExecutionStatus.SUCCEEDED)
+            .startedAt(NOW.plusSeconds(2))
+            .build());
+        event(child, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__browser_page_open", true);
+        event(root, 1, ExecutionEventType.TOOL_COMPLETED, "mcp__fos_assistant__browser_page_open", false);
+
+        EvalObservation observation = observations.observe(owner, conversation.id(), null, 0, 0, null);
+
+        assertThat(observation.tools()).containsExactly(new ToolObservation("mcp__fos_assistant__browser_page_open", true),
+            new ToolObservation("mcp__fos_assistant__browser_page_open", false));
+    }
+
+
+    @Test
     @DisplayName("마지막 차례의 도구는 그 차례부터 연 루트의 도구만 따로 모으고, 대화 전체의 도구에는 앞 차례도 남긴다")
     void collectsLastTurnToolsFromLaterRoots() {
         AgentExecution second = executions.save(AgentExecution.builder()

@@ -7,6 +7,7 @@
 //   node scripts/dev/local-regress.ts --changed            # 바꾼 파일에 걸린 시나리오만(PR 열기 전)
 //   node scripts/dev/local-regress.ts --with-human         # 사람 계정 칸도 돈다. 사람 단계 앞에서 멈춰 기다린다
 //   node scripts/dev/local-regress.ts schedule install     # 맥에서 밤마다 사람 없이 도는 칸 전체를 돌린다(launchd)
+//   node scripts/dev/local-regress.ts --slot a ...          # 슬롯 a 의 스택에 돈다. 없으면 기본 슬롯이다
 //
 // 결과는 저장소 밖 결과 자리에 실행마다 남기고, 직전 실행과 비교해 새로 실패한 칸을 맨 위에 보인다.
 // 답 본문, 토큰, 개인 정보는 남기지 않는다. 평가 API 가 주는 판정 코드, 도구 수, 토큰 수, 모델 이름만 남긴다.
@@ -14,22 +15,26 @@ import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { CONTAINER_PREFIX, SLOT } from "./local-stack/config.ts";
 import {
   BASE_URL,
   LocalApiError,
   adminToken,
   call,
 } from "./local-stack/api.ts";
+import { writeBundles } from "./local-stack.ts";
 import type { EvalView, ItemUsage } from "./run-eval.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -41,8 +46,18 @@ const POLL_MS = 5_000;
 /** 시나리오 한 번의 기다림 상한이다. 묶음의 문항 상한이 먼저 끊으므로 넉넉히 둔다. */
 const RUN_WAIT_MS = 60 * 60_000;
 export const DEFAULT_REPEAT = 3;
+
+/**
+ * 결과 폴더 이름이다. 시각 뒤에 슬롯 이름을 붙인다.
+ * 두 슬롯이 같은 밀리초에 시작하면 시각만으로는 한 보고서가 다른 보고서를 덮는다(실측). 시각이 앞이라 이름순이 시간순이다.
+ */
+export function resultDirName(startedAt: string, slot: string): string {
+  const stamp = startedAt.replace(/[:.]/g, "-");
+  return slot === "default" ? stamp : `${stamp}-${slot}`;
+}
 const PLIST_LABEL = "com.fos-assistant.local-regress";
 const EVALUATION_PROFILE = "local-evaluation";
+const MCP_WAIT_MS = 8 * 60_000;
 
 class RegressError extends Error {}
 
@@ -60,6 +75,15 @@ export type Scenario = {
   disabled: string | null;
   /** 반복마다 `reset-db` 로 비운 뒤 평가 사용자와 profile 을 새로 만들고 곧바로 돈다. 로컬 데이터를 지우므로 `--reset-db` 일 때만 돈다 */
   freshProfile: boolean;
+  /** 사람 계정으로 돌릴 문항. `human` 시나리오가 로컬 묶음을 적었을 때만 있다 */
+  questions: HumanQuestion[];
+};
+
+/** 사람 계정 실행기가 보낼 문항이다. 묶음 문항의 차례 글과 기대만 쓴다. */
+export type HumanQuestion = {
+  id: string;
+  turns: string[];
+  expect: Record<string, unknown>;
 };
 
 export function parseScenario(name: string, text: string): Scenario {
@@ -85,18 +109,52 @@ export function parseScenario(name: string, text: string): Scenario {
     raw.intervalMinutes === undefined ? 0 : Number(raw.intervalMinutes);
   if (!Number.isFinite(intervalMinutes) || intervalMinutes < 0)
     throw new RegressError(`${name}: intervalMinutes 는 0 이상이다`);
+  const human = raw.human === true;
+  if (human && !bundle && disabled === null)
+    throw new RegressError(
+      `${name}: 사람 계정 시나리오는 로컬 묶음(bundle)으로 적는다. 운영 묶음은 평가 사용자로만 돈다`,
+    );
+  const questions: HumanQuestion[] =
+    human && bundle ? humanQuestions(name, bundle) : [];
   return {
     name,
     title: typeof raw.title === "string" ? raw.title : name,
     repeat,
     intervalMinutes,
-    human: raw.human === true,
+    human,
     humanSteps: Array.isArray(raw.humanSteps) ? raw.humanSteps.map(String) : [],
     paths: Array.isArray(raw.paths) ? raw.paths.map(String) : [],
     bundleId,
     disabled,
     freshProfile: raw.freshProfile === true,
+    questions,
   };
+}
+
+/** 묶음 문항에서 사람 계정 실행기가 쓰는 차례 글과 기대를 꺼낸다. 차례 동작과 카드 누르기는 사람이 하므로 받지 않는다. */
+function humanQuestions(
+  name: string,
+  bundle: { questions?: unknown },
+): HumanQuestion[] {
+  const list = Array.isArray(bundle.questions) ? bundle.questions : [];
+  return list.map((question: Record<string, unknown>) => {
+    const turns = Array.isArray(question.turns) ? question.turns : [];
+    if (
+      turns.some(
+        (turn: Record<string, unknown>) =>
+          typeof turn.text !== "string" ||
+          Object.keys(turn).some((key) => key !== "text"),
+      )
+    )
+      throw new RegressError(
+        `${name}: 사람 계정 문항 ${String(question.id)} 의 차례는 text 만 적는다`,
+      );
+    return {
+      id: String(question.id),
+      turns: turns.map((turn: { text: string }) => turn.text),
+      expect: (question.expect ?? {}) as Record<string, unknown>,
+    };
+  });
 }
 
 export function loadScenarios(dir: string = SCENARIO_DIR): Scenario[] {
@@ -342,13 +400,90 @@ async function runEval(
   return view;
 }
 
+/** 사람 계정 실행기의 대화 한 차례 상한이다. 서버의 사람 기다림 실행 한도(5분)보다 넉넉히 둔다. */
+const HUMAN_TURN_TIMEOUT_MS = 10 * 60_000;
+
+/**
+ * 사람 계정 칸 하나를 돈다. 문항마다 관리자 본인 계정으로 새 대화에 차례 글을 보내고, 사람 단계(로그인 값, 2차 인증, 결제 비밀번호)는
+ * 멈춰서 사람이 로컬 web 에서 마치기를 기다린 뒤 본인 대화 판정 API 로 판정한다. 결제 비밀번호와 최종 결제 승인은 사람이 직접 한다.
+ */
+async function runHuman(
+  token: string,
+  scenario: Scenario,
+  round: number,
+  repeat: number,
+  prompt: ReturnType<typeof createInterface>,
+  cells: Map<string, Cell>,
+): Promise<void> {
+  console.error(
+    `[${scenario.name} ${round}/${repeat}] 사람이 할 단계:\n${scenario.humanSteps.map((step) => `  - ${step}`).join("\n")}`,
+  );
+  await prompt.question("시작 전에 할 단계를 마쳤으면 Enter 를 누른다: ");
+  for (const question of scenario.questions) {
+    const key = `${scenario.name}/${question.id}`;
+    const cell = cells.get(key) ?? emptyCell(scenario.name, question.id);
+    const since = new Date().toISOString();
+    const started = Date.now();
+    cell.runs += 1;
+    try {
+      let conversationId: string | undefined;
+      for (const text of question.turns) {
+        const response = await fetch(`${BASE_URL}/api/v1/chat/messages`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            text,
+            ...(conversationId ? { conversationId } : {}),
+          }),
+          signal: AbortSignal.timeout(HUMAN_TURN_TIMEOUT_MS),
+        });
+        if (!response.ok)
+          throw new RegressError(`글을 보내지 못했다: HTTP ${response.status}`);
+        conversationId = ((await response.json()) as { conversationId: string })
+          .conversationId;
+      }
+      await prompt.question(
+        `[${key}] 로컬 web 의 대화에서 카드와 사람 단계를 마치고, 이어 간 일이 끝나면 Enter 를 누른다(결제 비밀번호와 최종 결제 승인은 사람만 한다): `,
+      );
+      const judged = await call(token, "POST", "/admin/quality/self-judge", {
+        conversation: conversationId,
+        since,
+        expect: question.expect,
+      });
+      if (judged.status === 404)
+        throw new RegressError(
+          "본인 대화 판정이 꺼져 있다. local-stack up 으로 띄운 스택에서 돌린다",
+        );
+      if (!judged.ok)
+        throw new RegressError(`판정하지 못했다: HTTP ${judged.status}`);
+      const verdict = (await judged.json()) as {
+        passed: boolean;
+        failures: string[];
+      };
+      if (verdict.passed) cell.passed += 1;
+      else cell.failures.push(verdict.failures.join(", ") || "RULES");
+    } catch (error) {
+      cell.failures.push((error as Error).message.split("\n")[0]);
+    }
+    cell.elapsedMs += Date.now() - started;
+    cells.set(key, cell);
+  }
+}
+
 /**
  * 평가 전용 사용자를 준비한다. 이미 있으면 그대로 쓴다.
+ * 있던 profile 은 Control Plane 을 다시 띄운 뒤 MCP 연결이 쉬고 있을 수 있어 다시 붙을 때까지 기다린다.
  *
- * 새 profile 을 만든 직후에도 기다리지 않는다. Control Plane 이 MCP 토큰을 profile 만들기 요청에 함께 보내 만들기 안에서 MCP 가 붙는다
+ * `fresh` 는 방금 비운 스택에 profile 을 새로 만드는 경우다. 이때는 기다리지 않는다. Control Plane 이 MCP 토큰을 profile 만들기 요청에 함께 보내 만들기 안에서 MCP 가 붙는다
  * (hermes/docs/contract/profile-provisioning.md 의 "MCP 토큰은 틀보다 먼저 넣는다"). 그 순서가 깨지면 `fresh-profile-tools` 시나리오가 잡는다.
  */
-async function ensureEvaluationUser(token: string): Promise<void> {
+async function ensureEvaluationUser(
+  token: string,
+  fresh = false,
+): Promise<void> {
   const response = await call(token, "POST", "/admin/quality/evaluation-user", {
     hermesProfile: EVALUATION_PROFILE,
   });
@@ -356,6 +491,11 @@ async function ensureEvaluationUser(token: string): Promise<void> {
     throw new RegressError(
       `평가 사용자를 준비하지 못했다: HTTP ${response.status}`,
     );
+  // 새 profile 은 만들기 안에서 MCP 가 붙으므로 기다리지 않는다. 기다리면 fresh-profile-tools 가 지키려는 결함을 가린다
+  if (fresh) return;
+  // Control Plane 을 다시 띄운 뒤 Hermes 기록에 끊긴 연결이 남을 틈을 준다
+  await new Promise((done) => setTimeout(done, POLL_MS));
+  await waitForMcp();
 }
 
 /** DB 와 Control Plane 이 만든 profile 을 비우고 다시 띄운다. 끝나면 Control Plane 이 답할 때까지 기다린다. */
@@ -363,7 +503,12 @@ async function resetStack(): Promise<void> {
   const reset = spawnSync(
     process.execPath,
     [join(ROOT, "scripts/dev/local-stack.ts"), "reset-db"],
-    { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] },
+    {
+      cwd: ROOT,
+      // `--slot` 으로 고른 슬롯을 자식에게도 넘긴다. 빠지면 기본 슬롯을 비운다
+      env: { ...process.env, FOS_LOCAL_SLOT: SLOT.name },
+      stdio: ["ignore", "ignore", "inherit"],
+    },
   );
   if (reset.status !== 0)
     throw new RegressError("local-stack reset-db 가 실패했다");
@@ -376,6 +521,77 @@ async function resetStack(): Promise<void> {
     await new Promise((done) => setTimeout(done, POLL_MS));
   }
   throw new RegressError("reset-db 뒤 Control Plane 이 답하지 않는다");
+}
+
+/**
+ * Hermes 기록에서 평가 profile 의 Control Plane MCP 연결이 마지막에 어떤 상태였는지 읽는다.
+ * Control Plane 을 다시 띄우면(`up backend`) 그동안 연결이 실패해 Hermes 가 연결을 쉬게 두고, 1~5분 안에 다시 붙인다(2026-12-15 실측).
+ * 기록에 줄이 없으면 unknown 이다.
+ */
+export function mcpState(logText: string): "connected" | "down" | "unknown" {
+  let state: "connected" | "down" | "unknown" = "unknown";
+  for (const line of logText.split("\n")) {
+    if (
+      line.includes(
+        `MCP servers reconciled with config (${EVALUATION_PROFILE})`,
+      )
+    ) {
+      if (line.includes("fos-assistant")) state = "connected";
+      continue;
+    }
+    if (!line.includes(`[profile=${EVALUATION_PROFILE}]`)) continue;
+    if (!line.includes("'fos-assistant'")) continue;
+    if (line.includes("revived") || line.includes("(HTTP): registered"))
+      state = "connected";
+    else if (line.includes("Failed to connect") || line.includes("parking"))
+      state = "down";
+  }
+  return state;
+}
+
+/** 평가 profile 의 Control Plane MCP 연결이 끊긴 채면 다시 붙을 때까지 기다린다. 상한을 넘기면 경고만 하고 돈다. */
+async function waitForMcp(): Promise<void> {
+  const read = () => {
+    const logs = spawnSync(
+      "docker",
+      ["logs", "--since", "60m", `${CONTAINER_PREFIX}hermes`],
+      { encoding: "utf-8" },
+    );
+    return mcpState(`${logs.stdout}${logs.stderr}`);
+  };
+  if (read() !== "down") return;
+  console.error(
+    "[local-regress] 평가 profile 의 Control Plane MCP 연결이 끊겨 있다. Hermes 가 다시 붙일 때까지 기다린다",
+  );
+  const deadline = Date.now() + MCP_WAIT_MS;
+  while (Date.now() < deadline) {
+    await new Promise((done) => setTimeout(done, POLL_MS));
+    if (read() === "connected") return;
+  }
+  console.error(
+    "[local-regress] 경고: MCP 연결을 확인하지 못했다. 칸이 도구 없이 실패할 수 있다",
+  );
+}
+
+/** 이 checkout 의 시나리오 묶음이 도는 Control Plane 이 기동 때 읽은 묶음과 같으면 참이다(backend 의 fos-local.bundles 라벨). */
+function bundlesLoaded(): boolean {
+  const running = spawnSync(
+    "docker",
+    [
+      "inspect",
+      "-f",
+      '{{index .Config.Labels "fos-local.bundles"}}',
+      `${CONTAINER_PREFIX}backend`,
+    ],
+    { encoding: "utf-8" },
+  );
+  if (running.status !== 0) return false;
+  const scratch = mkdtempSync(join(tmpdir(), "fos-local-bundles-"));
+  try {
+    return writeBundles(scratch) === running.stdout.trim();
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 // ---------- 밤 실행 예약 ----------
@@ -473,7 +689,7 @@ function schedule(action: string | undefined): void {
 
 // ---------- 실행 ----------
 
-const USAGE = `사용법: node scripts/dev/local-regress.ts [--scenario <이름>]... [--changed [--base <브랜치>]] [--with-human] [--reset-db] [--repeat <횟수>]
+const USAGE = `사용법: node scripts/dev/local-regress.ts [--slot <이름>] [--scenario <이름>]... [--changed [--base <브랜치>]] [--with-human] [--reset-db] [--repeat <횟수>]
                                         [--provider <provider> --model <모델> | --tier <단계>] [--nightly]
        node scripts/dev/local-regress.ts schedule <install|remove>
 결과 자리: ${RESULT_ROOT}. 종료 코드: 0 모두 통과, 1 실패한 칸이 있다, 2 사용법이나 환경 오류`;
@@ -496,6 +712,8 @@ async function main(argv: string[]): Promise<number> {
       tier: { type: "string" },
       nightly: { type: "boolean" },
       "reset-db": { type: "boolean" },
+      // 값은 local-stack/config.ts 가 명령 인자에서 바로 읽는다. 여기서는 받기만 한다
+      slot: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
   });
@@ -559,6 +777,12 @@ async function main(argv: string[]): Promise<number> {
     else chosen.push(scenario);
   }
 
+  // 사람 계정 칸은 관리자 본인 대화로 보내 평가 API 의 모델 고정이 닿지 않는다. 다른 모델의 결과를 고정한 모델의 결과로 남기지 않게 거절한다
+  const pinnedHuman = chosen.filter((scenario) => scenario.human);
+  if (Object.keys(pin).length > 0 && pinnedHuman.length > 0)
+    throw new RegressError(
+      `사람 계정 시나리오(${pinnedHuman.map((scenario) => scenario.name).join(", ")})는 관리자 본인 대화로 돌아 --provider, --model, --tier 를 적용하지 못한다. 모델 고정 없이 돌리거나 --scenario 로 사람 칸을 뺀다`,
+    );
   if (chosen.length === 0)
     throw new RegressError(
       `돌릴 시나리오가 없다. 고른 조건에 맞는 시나리오가 없거나 모두 꺼져 있다(${record.skipped.map((skip) => skip.scenario).join(", ") || "없음"})`,
@@ -568,13 +792,24 @@ async function main(argv: string[]): Promise<number> {
   }).catch(() => null);
   if (!health?.ok)
     throw new RegressError(
-      "로컬 스택이 떠 있지 않다. node scripts/dev/local-stack.ts up 을 먼저 돌린다",
+      `슬롯 ${SLOT.name} 의 로컬 스택이 떠 있지 않다. node scripts/dev/local-stack.ts --slot ${SLOT.name} up 을 먼저 돌린다`,
     );
-  // 시나리오 묶음이 바뀌었으면 Control Plane 이 다시 읽어야 한다. up 이 묶음을 다시 쓰고 바뀐 컨테이너만 다시 띄운다
-  if (chosen.some((s) => s.bundleId?.startsWith("local-"))) {
+  // 시나리오 묶음이 바뀌었으면 Control Plane 이 다시 읽어야 한다. up 이 묶음을 다시 쓰고 바뀐 컨테이너만 다시 띄운다.
+  // 도는 Control Plane 이 이미 같은 묶음을 읽었으면 up 을 부르지 않는다. 다른 worker 가 띄운 스택을 이 checkout 의
+  // compose 설정으로 다시 만들지 않으려는 것이다
+  if (
+    chosen.some((s) => s.bundleId?.startsWith("local-")) &&
+    !bundlesLoaded()
+  ) {
     const up = spawnSync(
       process.execPath,
-      [join(ROOT, "scripts/dev/local-stack.ts"), "up", "backend"],
+      [
+        join(ROOT, "scripts/dev/local-stack.ts"),
+        "--slot",
+        SLOT.name,
+        "up",
+        "backend",
+      ],
       { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] },
     );
     if (up.status !== 0) throw new RegressError("local-stack up 이 실패했다");
@@ -597,21 +832,18 @@ async function main(argv: string[]): Promise<number> {
           setTimeout(done, scenario.intervalMinutes * 60_000),
         );
       }
-      if (scenario.human && prompt) {
-        console.error(
-          `[${scenario.name} ${round}/${repeat}] 사람이 할 단계:\n${scenario.humanSteps.map((step) => `  - ${step}`).join("\n")}`,
-        );
-        await prompt.question(
-          "준비되면 Enter 를 누른다. 결제 비밀번호와 최종 결제 승인은 사람이 직접 한다: ",
-        );
-      }
       console.error(`[${scenario.name} ${round}/${repeat}] 도는 중`);
+      if (scenario.human && prompt) {
+        // 사람 계정 칸은 평가 사용자가 아니라 로그인한 관리자 본인 계정으로 보낸다. 본인 데이터는 지우거나 되돌리지 않는다
+        await runHuman(token, scenario, round, repeat, prompt, cells);
+        continue;
+      }
       try {
         if (scenario.freshProfile) {
           // 빈 DB 에서 평가 사용자와 그 profile 을 새로 만들고 기다리지 않고 곧바로 돈다. 새 사용자의 첫 대화와 같은 순서다
           await resetStack();
           token = adminToken();
-          await ensureEvaluationUser(token);
+          await ensureEvaluationUser(token, true);
         }
         addEval(
           cells,
@@ -642,7 +874,7 @@ async function main(argv: string[]): Promise<number> {
   record.cells = [...cells.values()];
 
   const fresh = newFailures(record.cells, latestCells(pastRecords()));
-  const dir = join(RESULT_ROOT, record.startedAt.replace(/[:.]/g, "-"));
+  const dir = join(RESULT_ROOT, resultDirName(record.startedAt, SLOT.name));
   mkdirSync(dir, { recursive: true });
   writeFileSync(
     join(dir, "result.json"),

@@ -33,6 +33,7 @@ import com.bifos.assistant.memory.taskknowledge.application.PlaybookExecutionRea
 import com.bifos.assistant.quality.browserguide.application.BrowserGuideReads;
 import com.bifos.assistant.quality.browserguide.domain.type.BrowserGuideVerdict;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import java.util.List;
@@ -95,6 +96,7 @@ class DeployCheckObserver {
     List<ToolObservation> toolsAfter(Long conversationId, long afterEventId) {
         return treeEvents(conversationId).stream()
             .filter(event -> event.id() > afterEventId && event.eventType() == ExecutionEventType.TOOL_COMPLETED)
+            .sorted(Comparator.comparing(ExecutionEvent::id))
             .map(DeployCheckObserver::observedTool)
             .toList();
     }
@@ -287,9 +289,11 @@ class DeployCheckObserver {
             List<AgentExecution> tree = Stream.concat(
                 Stream.of(root), descendants.stream().filter(execution -> root.id().equals(execution.rootExecutionId())))
                 .toList();
+            // 루트와 위임 자식의 사건을 적힌 순서(사건 번호)로 섞는다. 실패 뒤 다시 부르기 판정이 실제 호출 순서를 본다
             List<ToolObservation> tools = tree.stream()
                 .flatMap(execution -> eventsByExecution.getOrDefault(execution.id(), List.of()).stream())
                 .filter(event -> event.eventType() == ExecutionEventType.TOOL_COMPLETED)
+                .sorted(Comparator.comparing(ExecutionEvent::id))
                 .map(DeployCheckObserver::observedTool)
                 .toList();
             List<ChildObservation> children = descendants.stream()

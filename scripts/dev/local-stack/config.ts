@@ -1,8 +1,18 @@
 // 로컬 실제 검증 스택의 이름, 포트, 자리, 사용자 파일 검사다. 실행하는 쪽은 scripts/dev/local-stack.ts 다.
 // 여기 적은 이름과 포트는 이 맥에서만 쓰는 로컬 값이고 운영 값과 관계없다. 컨테이너 구성은 compose.yml 이 갖는다.
-import { statSync } from "node:fs";
+import {
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** compose 의 서비스 이름과 컨테이너 이름이다. `logs` 가 받는 대상이다. */
 export const SERVICES = [
@@ -12,25 +22,205 @@ export const SERVICES = [
   "backend",
   "web",
 ] as const;
-export const CONTAINER_PREFIX = "fos-local-";
 /** Control Plane 이 브라우저 컨테이너에 붙이는 라벨이다(DockerProxyBrowserRuntime). `down` 이 이 라벨과 망으로 찾는다. */
 export const BROWSER_LABEL = "fos-browser";
-export const NETWORK = "fos-local";
 
-/** 맥에서 여는 포트다. 127.0.0.1 에만 연다. 환경 변수로 바꿀 수 있다. */
-export const WEB_PORT = Number(process.env.FOS_LOCAL_WEB_PORT ?? "47300");
-export const BACKEND_PORT = Number(
-  process.env.FOS_LOCAL_BACKEND_PORT ?? "47380",
+/** 기본 슬롯이 아닌 슬롯을 몇 개까지 나눠 줄지다. 포트와 망 주소가 이 범위 안에서 겹치지 않는다. */
+export const MAX_SLOTS = 20;
+const SLOT_NAME = /^[a-z][a-z0-9-]{0,19}$/;
+const SHARE_ROOT = join(homedir(), ".local/share/fos-assistant");
+/** 기본 슬롯의 데이터 자리다. 다른 슬롯의 Hermes 가 여기 있는 Codex 로그인을 함께 쓴다. */
+export const DEFAULT_DATA_ROOT =
+  process.env.FOS_LOCAL_STACK_HOME ?? join(SHARE_ROOT, "local-stack");
+/**
+ * Codex 로그인 파일(auth.json, auth.lock)만 두는 공용 폴더다. 기본 슬롯 Hermes 집 아래 codex-auth 다.
+ * 각 슬롯 Hermes 집의 같은 이름 파일은 상대 링크 codex-auth/<이름> 이다. 기본 슬롯은 Hermes 집을 통째로 붙이므로
+ * 이 폴더 마운트가 없는 옛 compose 로 다시 만들어도 링크가 풀린다. 다른 슬롯은 이 폴더만 자기 Hermes 집의 같은 자리에 붙인다.
+ */
+export const CODEX_AUTH_ROOT =
+  process.env.FOS_LOCAL_CODEX_AUTH ??
+  join(DEFAULT_DATA_ROOT, "hermes-home", "codex-auth");
+/** 슬롯끼리 이미지와 jar 빌드를 한 번에 하나만 하게 하는 잠금 폴더다. */
+export const BUILD_LOCK = join(SHARE_ROOT, "local-stack-build.lock");
+/** 새 슬롯의 메모리 검사부터 compose up 까지를 슬롯끼리 한 번에 하나만 하게 하는 잠금 폴더다. */
+export const SLOT_START_LOCK = join(SHARE_ROOT, "local-stack-start.lock");
+/** 기본 슬롯이 아닌 슬롯의 데이터 자리와 번호 표가 있는 곳이다. */
+export const SLOTS_ROOT = join(SHARE_ROOT, "local-stack-slots");
+
+/**
+ * 스택 한 벌의 이름, 망, 포트, 데이터 자리다. 슬롯마다 compose 프로젝트가 달라 여러 벌을 함께 띄울 수 있다.
+ * 기본 슬롯은 슬롯이 생기기 전 이름과 포트 그대로다. 망 안의 서비스 이름(fos-local-backend 등)은 슬롯마다
+ * 망 별칭으로 같게 두어 Control Plane real profile 과 Hermes plugin 묶음의 주소를 바꾸지 않는다.
+ */
+export type Slot = {
+  name: string;
+  /** 0 은 기본 슬롯이다. 포트와 망 주소를 이 번호로 정한다. */
+  index: number;
+  project: string;
+  containerPrefix: string;
+  network: string;
+  subnet: string;
+  /** Control Plane 의 고정 주소다. 브라우저 컨테이너가 이 주소에서 온 연결만 받는다. */
+  backendAddress: string;
+  mysqlVolume: string;
+  webPort: number;
+  backendPort: number;
+  dataRoot: string;
+};
+
+/** 번호로 슬롯 값을 만든다. 포트는 web 47300+번호, Control Plane 47380+번호라 MAX_SLOTS 안에서 겹치지 않는다. */
+export function slotValues(name: string, index: number): Slot {
+  if (index === 0) {
+    return {
+      name: "default",
+      index,
+      project: "fos-local",
+      containerPrefix: "fos-local-",
+      network: "fos-local",
+      subnet: "10.247.73.0/24",
+      backendAddress: "10.247.73.10",
+      mysqlVolume: "fos-local-mysql",
+      // 환경 변수로 포트를 바꾸는 것은 기본 슬롯만 받는다. 모든 슬롯에 같은 값이 가면 포트가 겹친다
+      webPort: Number(process.env.FOS_LOCAL_WEB_PORT ?? "47300"),
+      backendPort: Number(process.env.FOS_LOCAL_BACKEND_PORT ?? "47380"),
+      dataRoot: DEFAULT_DATA_ROOT,
+    };
+  }
+  const third = 73 + index;
+  return {
+    name,
+    index,
+    project: `fos-local-${name}`,
+    containerPrefix: `fos-local-${name}-`,
+    network: `fos-local-${name}`,
+    subnet: `10.247.${third}.0/24`,
+    backendAddress: `10.247.${third}.10`,
+    mysqlVolume: `fos-local-${name}-mysql`,
+    webPort: 47300 + index,
+    backendPort: 47380 + index,
+    dataRoot: join(SLOTS_ROOT, name),
+  };
+}
+
+/**
+ * 슬롯 이름의 번호를 찾고, 없으면 비어 있는 가장 작은 번호를 잡는다. 번호 표는 `.claims/<번호>` 파일 하나가 한 칸이고
+ * 내용이 슬롯 이름이다. 칸을 hard link 로 만들어(이미 있으면 실패한다) 두 worker 가 같은 번호를 동시에 잡지 못한다.
+ * 같은 이름을 두 프로세스가 동시에 잡으면 서로 다른 번호를 하나씩 만들 수 있다. 그래서 잡은 뒤 다시 읽어 그 이름의
+ * 가장 작은 번호를 쓰고 자기가 만든 큰 번호는 지운다. 둘 다 쓴 뒤에 읽으므로 둘 다 같은 번호에 닿는다.
+ */
+export function claimSlotIndex(
+  name: string,
+  root: string = SLOTS_ROOT,
+): number {
+  const claims = join(root, ".claims");
+  mkdirSync(claims, { recursive: true });
+  const existing = claimedIndexes(claims, name);
+  if (existing.length > 0) return existing[0];
+  for (let index = 1; index <= MAX_SLOTS; index++) {
+    // 내용을 다 쓴 임시 파일을 그 번호 이름으로 hard link 한다. 다른 프로세스가 내용이 빈 칸을 읽는 틈이 없다
+    const draft = join(claims, `.draft-${process.pid}-${index}`);
+    writeFileSync(draft, name);
+    try {
+      linkSync(draft, join(claims, String(index)));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      continue;
+    } finally {
+      rmSync(draft, { force: true });
+    }
+    const lowest = claimedIndexes(claims, name)[0];
+    if (lowest !== index) rmSync(join(claims, String(index)), { force: true });
+    return lowest;
+  }
+  throw new Error(
+    `슬롯 ${MAX_SLOTS}개가 모두 쓰이고 있다. 안 쓰는 슬롯을 local-stack.ts --slot <이름> remove 로 지운다`,
+  );
+}
+
+/** 그 이름이 잡은 번호를 작은 것부터 돌려준다. 읽는 사이 지워진 칸은 건너뛴다. */
+function claimedIndexes(claims: string, name: string): number[] {
+  const found: number[] = [];
+  for (const entry of readdirSync(claims)) {
+    let owner: string;
+    try {
+      owner = readFileSync(join(claims, entry), "utf-8").trim();
+    } catch {
+      continue;
+    }
+    if (owner === name && /^\d+$/.test(entry)) found.push(Number(entry));
+  }
+  return found.sort((a, b) => a - b);
+}
+
+/** 슬롯 이름을 슬롯 값으로 바꾼다. 이름이 없거나 default 면 기본 슬롯이다. */
+export function resolveSlot(name: string | undefined): Slot {
+  if (name === undefined || name === "" || name === "default")
+    return slotValues("default", 0);
+  if (!SLOT_NAME.test(name))
+    throw new Error(
+      `슬롯 이름 ${JSON.stringify(name)} 은 소문자로 시작하는 소문자, 숫자, - 20자 이하여야 한다`,
+    );
+  return slotValues(name, claimSlotIndex(name));
+}
+
+/** 명령줄의 `--slot <이름>` 또는 `--slot=<이름>` 값이다. 없으면 환경 변수 FOS_LOCAL_SLOT 이다. */
+export function slotArgument(argv: string[]): string | undefined {
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--slot") return argv[i + 1];
+    if (argv[i].startsWith("--slot=")) return argv[i].slice("--slot=".length);
+  }
+  return process.env.FOS_LOCAL_SLOT;
+}
+
+/** `--slot` 과 그 값을 뺀 인자다. 나머지 인자를 그대로 compose 나 parseArgs 에 넘길 때 쓴다. */
+export function withoutSlotArgument(argv: string[]): string[] {
+  const rest: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--slot") i++;
+    else if (!argv[i].startsWith("--slot=")) rest.push(argv[i]);
+  }
+  return rest;
+}
+
+/**
+ * 이 프로세스가 다루는 슬롯이다. local-stack.ts 와 local-regress.ts 가 같은 `--slot` 을 받아 같은 스택을 본다.
+ * 명령 인자에서 바로 읽어 두 입구와 그 사이의 자식 프로세스가 같은 값을 쓰게 한다.
+ */
+export const SLOT = resolveSlot(slotArgument(process.argv.slice(2)));
+export const CONTAINER_PREFIX = SLOT.containerPrefix;
+export const NETWORK = SLOT.network;
+
+/** 맥에서 여는 포트다. 127.0.0.1 에만 연다. */
+export const WEB_PORT = SLOT.webPort;
+export const BACKEND_PORT = SLOT.backendPort;
+
+/**
+ * 메인 체크아웃의 root 다. 워크트리에서 불러도 같은 자리다(git common dir 의 부모).
+ * git 이 없거나 저장소 밖이면 이 파일 기준의 저장소 root 를 쓴다.
+ */
+function mainCheckoutRoot(): string {
+  const here = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+  const common = spawnSync(
+    "git",
+    ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    { cwd: here, encoding: "utf-8" },
+  );
+  return common.status === 0 ? dirname(common.stdout.trim()) : here;
+}
+
+/** Langfuse 화면 포트다. 켰을 때만 127.0.0.1 에 연다. 띄우는 쪽은 langfuse.ts 다. Langfuse 는 기본 슬롯만 쓴다. */
+export const LANGFUSE_PORT = Number(
+  process.env.FOS_LOCAL_LANGFUSE_PORT ?? "47330",
 );
 
-/** 사용자가 채우는 파일이다. 스택은 칸이 있는지만 보고 값을 출력하지 않는다. */
+/**
+ * 사용자가 채우는 파일이다. 메인 체크아웃 root 의 `.env.local`(.gitignore 에 있다)이고 모든 워크트리와 슬롯이 함께 읽는다.
+ * 스택은 칸이 있는지만 보고 값을 출력하지 않는다. FOS_LOCAL_ENV 로 바꾼다.
+ */
 export const USER_ENV_FILE =
-  process.env.FOS_LOCAL_ENV ??
-  join(homedir(), ".config/fos-assistant/local.env");
-/** 로컬 데이터와 만든 비밀값, 내려받은 원본을 두는 자리다. 저장소 밖이다. */
-export const DATA_ROOT =
-  process.env.FOS_LOCAL_STACK_HOME ??
-  join(homedir(), ".local/share/fos-assistant/local-stack");
+  process.env.FOS_LOCAL_ENV ?? join(mainCheckoutRoot(), ".env.local");
+/** 로컬 데이터와 만든 비밀값, 내려받은 원본을 두는 자리다. 저장소 밖이고 슬롯마다 따로다. */
+export const DATA_ROOT = SLOT.dataRoot;
 
 /**
  * 사용자 파일의 필수 칸과 뜻이다. 빠지면 이 목록을 보여 주고 멈춘다.
@@ -121,5 +311,6 @@ export function dataPaths(root: string = DATA_ROOT) {
     profileKeys: join(root, "profile-keys"),
     connectors: join(root, "connectors"),
     bundles: join(root, "quality-bundles"),
+    langfuse: join(root, "langfuse"),
   };
 }

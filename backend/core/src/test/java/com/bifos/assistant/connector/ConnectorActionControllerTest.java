@@ -75,7 +75,10 @@ class ConnectorActionControllerTest {
         Instant.parse("2026-10-02T00:00:00Z"),
         true,
         true,
-        Map.of("text", "내용"));
+        Map.of("text", "내용"),
+        false,
+        null,
+        null);
 
     private final ConnectorActionService service = mock(ConnectorActionService.class);
     private final ConversationAccess conversations = mock(ConversationAccess.class);
@@ -122,7 +125,7 @@ class ConnectorActionControllerTest {
     @DisplayName("위험도와 상태가 비어 있는 줄은 두 JSON 칸을 null로 남긴다")
     void keepsNullRiskAndStatus() {
         var action = new ConnectorActionView(ACTION, "demo-notes", null, "메모", null, null, null, null, null,
-            PENDING.createdAt(), null, false, false);
+            PENDING.createdAt(), null, false, false, Map.of(), false, null, null);
         var json = JsonMapper.builder().build().valueToTree(ConnectorActionDtos.actionView(action));
         assertThat(json.path("risk").isNull()).isTrue();
         assertThat(json.path("status").isNull()).isTrue();
@@ -185,7 +188,7 @@ class ConnectorActionControllerTest {
         UUID financialAction = UUID.fromString("019a0000-0000-7000-8000-000000000004");
         var financialView = new ConnectorActionView(financialAction, "tossinvest", "create_order", "주문 넣기", ToolRisk.FINANCIAL,
             ActionStatus.PENDING, "{}", null, null, Instant.parse("2026-10-01T00:00:00Z"), Instant.parse("2026-10-02T00:00:00Z"),
-            false, false, Map.of());
+            false, false, Map.of(), false, null, null);
         var summary = new FinancialActionSummary(true, "7", "CREATE", "ABC", "NASDAQ", "USD", "BUY", null, "25", null, "MARKET",
             "DAY", null, List.of(new Normalization("timeInForce", null, "DAY")));
         when(conversations.requireOwnId(MEMBER, CONVERSATION)).thenReturn(42L);
@@ -321,7 +324,7 @@ class ConnectorActionControllerTest {
         UUID foreign = UUID.fromString("019a0000-0000-7000-8000-000000000003");
         Instant at = Instant.parse("2026-12-01T00:00:00Z");
         var unknown = new ConnectorActionView(ACTION, "demo-notes", "write_note", "메모 쓰기", ToolRisk.WRITE, ActionStatus.UNKNOWN,
-            "{}", null, null, Instant.parse("2026-10-01T00:00:00Z"), null, false, false, Map.of(), false, at);
+            "{}", null, null, Instant.parse("2026-10-01T00:00:00Z"), null, false, false, Map.of(), false, at, null);
         when(service.acknowledge(MEMBER, ACTION)).thenReturn(unknown);
         when(service.acknowledge(MEMBER, foreign))
             .thenThrow(new ApiException(ErrorCode.CONNECTOR_ACTION_NOT_FOUND, "no such action"));

@@ -105,11 +105,11 @@ function history(conversationId: string) {
   });
 }
 
-test("긴 대화에서 답을 받는 동안 이미 그린 메시지 줄을 다시 그리지 않는다", async ({
+test("긴 대화에서 답을 받는 동안 이미 그린 메시지 줄을 다시 그리지 않는다 @both", async ({
   page,
 }) => {
   test.setTimeout(MEASURE ? 240_000 : 90_000);
-  await page.goto("/new");
+  await page.goto("/");
   const composer = page.getByRole("textbox", { name: "메시지" });
   await composer.fill("첫 질문");
   await page.getByRole("button", { name: "보내기", exact: true }).click();
