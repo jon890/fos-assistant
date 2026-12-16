@@ -26,6 +26,33 @@ public interface BrowserLoginLink {
     }
 
 
+    /**
+     * 서명을 확인한 서비스의 거절이다. {@code code} 는 서비스가 정한 원인 code(예: {@code blocked_site}, {@code page_changed})이고 화면 글과 값은 담지
+     * 않는다. 닿지 못한 실패는 이 예외가 아니다.
+     */
+    final class Refused extends IllegalStateException {
+
+        private final String code;
+
+
+        public Refused(String code) {
+            super("login operation refused code=" + code);
+            this.code = code;
+        }
+
+
+        public String code() {
+            return code;
+        }
+    }
+
+
+    /**
+     * 정한 동작 하나를 서명하고 봉인해 보낸다.
+     *
+     * @throws Refused 서비스가 서명한 거절로 답했다
+     * @throws IllegalStateException 닿지 못했거나 응답을 확인하지 못했다
+     */
     JsonNode call(Target target, Action action, String caller, Map<String, ?> request);
 
 

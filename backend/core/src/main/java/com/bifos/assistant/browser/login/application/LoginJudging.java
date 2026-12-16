@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
-import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
 import com.bifos.assistant.browser.login.domain.JudgeKeys;
@@ -392,8 +391,7 @@ public class LoginJudging {
         }
         KeepPress keep;
         try {
-            keep = driver.onTab(entry.userId, tab, connection -> driver.keep(connection, entry, result,
-                LoginScreenScript.read(connection, LoginScreenScript.DIGEST, BrowserTabControl::nonPublicAddress), dialog)).orElse(KeepPress.NONE);
+            keep = driver.keep(entry, result, dialog);
         } catch (RuntimeException ex) {
             log.info("login keep failed cause={}", FailureCause.trace(ex));
             return KeepPress.NONE;

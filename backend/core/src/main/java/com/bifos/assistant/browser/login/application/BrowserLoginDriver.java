@@ -10,7 +10,6 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
-import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
@@ -20,13 +19,13 @@ import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.ConsentWords;
-import com.bifos.assistant.browser.domain.CdpEvent;
-import com.bifos.assistant.browser.domain.CdpConnector;
-import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
+import com.bifos.assistant.browser.login.application.dto.LoginElementPick;
+import com.bifos.assistant.browser.login.application.dto.LoginServiceScreen;
 import com.bifos.assistant.browser.login.application.dto.LoginTopRead;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -34,7 +33,10 @@ import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -63,13 +65,10 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class BrowserLoginDriver {
 
-    private static final String WORLD = "fos-login-form";
     /** 로그인 흐름이 읽거나 되돌리는 작업 탭의 용도다. 브라우저 서비스가 전용 로그인 창과 구분한다. */
     private static final String WORK = "work";
 
     private final BrowserTabControl tabs;
-    private final CdpTargets targets;
-    private final CdpConnector connector;
     private final BrowserLoginHold loginHold;
     private final BrowserUsage usage;
     private final BrowserAgentTabs agentTabs;
@@ -78,12 +77,8 @@ public class BrowserLoginDriver {
     private final BrowserLoginLink service;
     /** 닫지 않은 브라우저 확인 창이 떠 있는 로그인 탭이다. 화면 안정 기다림이 그 탭을 더 읽지 않는다. 로그인 탭의 확인 창 받기가 적는다. */
     private final Set<String> dialogTabs = ConcurrentHashMap.newKeySet();
-    /** {@link #onTab} 이 연 연결의 탭이다. 기다림이 그 탭에 확인 창이 떠 있는지 본다. */
-    private final Map<CdpConnection, String> connectionTabs = new ConcurrentHashMap<>();
     /** 기다리는 시간이다. 테스트가 줄인다. */
     private volatile Timing timing = Timing.DEFAULT;
-    /** 유지 누르기가 마우스 호출의 응답이나 창 열림을 기다리는 상한이다(login-keep 설계 「누르기 응답 기다림」). 테스트가 줄인다. */
-    private volatile Duration keepWait = Duration.ofSeconds(2);
 
 
     /** 판정 간격, 바뀐 화면이 이어져야 하는 시간(제출 뒤 로그인 칸이 사라진 화면은 {@code settled}), 제출 뒤나 탭을 연 뒤 기다리는 상한이다. */
@@ -98,12 +93,6 @@ public class BrowserLoginDriver {
     }
 
 
-    /** 유지 누르기의 기다림 상한을 바꾼다. 테스트가 쓴다. */
-    void keepWait(Duration wait) {
-        this.keepWait = wait;
-    }
-
-
     /** 판단의 유지 요소와 그 문서다. */
     private record KeepTarget(LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
     }
@@ -111,65 +100,51 @@ public class BrowserLoginDriver {
 
     /**
      * 판단이 고른 유지 선택이나 유지 질문 단추를 경계를 모두 지날 때만 누른다(login-keep 설계 「켜고 누르는 경계」, 「유지 누르기의 확인 창」 의 서버 길).
-     * {@code connection} 은 값을 넣는 탭({@link LoginEntry#working()})의 연결이어야 한다. 흐름 조건(그 단계에서 누를 때인지)은 부르는 쪽이 본다.
-     * 한 문서의 한 요소는 한 번만 누른다. 다시 오면 켜짐만 읽는다. 누른 뒤 뜬 {@code alert} 은 닫고 {@code confirm}, {@code prompt} 는 취소한다. 창의
-     * 글은 읽지도 적지도 않는다. 유지 질문 단추는 다시 읽을 켜짐이 없으므로, 누른 뒤 창을 취소했으면 사이트가 유지를 받지 않은 것으로 보고 켜지 않은 것으로 센다.
-     * 읽기나 누르기가 실패하면 던진다. 부르는 쪽이 켜지 않은 것으로 본다.
+     * 값을 넣는 탭({@link LoginEntry#working()})을 브라우저 서비스로 읽고 {@code login.keep} 을 보낸다. 흐름 조건(그 단계에서 누를 때인지)은 부르는 쪽이 본다.
+     * 한 문서의 한 요소는 한 번만 누른다. 서비스가 누르기 직전 요소와 동의 문구를 다시 보고, 이미 켜져 있으면 누르지 않으며, 켠 선택에는 원격 화면의 제출 감지가
+     * 읽을 표시를 남긴다. 누르는 동안은 진행 기록에 누르는 중 표시를 둔다. 카드 흐름의 창 받기가 그 사이 뜬 창을 사이트 거부 글로 적지 않게 하려는 것이다.
+     * 서비스가 거절하거나 읽기가 실패하면 켜지 않은 것이다.
      *
-     * @param dialog 유지 질문({@code keep_ask}) 단추면 참이다. 동의 낱말 확인에 그 대화 상자의 글 전체를 함께 본다
+     * @param dialog 유지 질문({@code keep_ask}) 단추면 참이다. 서비스가 그 대화 상자의 글 전체로 동의 낱말을 함께 본다
      */
-    KeepPress keep(CdpConnection connection, LoginEntry entry, JudgeSlot.Result judged, LoginScreenDigest digest, boolean dialog) {
-        Optional<KeepTarget> target = keepTarget(entry, judged, digest, dialog);
-        if (target.isEmpty()) {
-            return KeepPress.NONE;
-        }
-        LoginScreenDigest.Doc doc = target.get().doc();
-        LoginScreenDigest.Element element = target.get().element();
-        LoginScreenScript.Kept kept = LoginScreenScript.keep(connection, doc, element, dialog);
-        if (!kept.ok() || ConsentWords.mentions(kept.consent())) {
-            return KeepPress.NONE;
-        }
-        if (!dialog && kept.checked()) {
-            return KeepPress.ALREADY;
-        }
-        if (!entry.keepTried.add(doc.timeOrigin() + ":" + element.n())) {
-            return KeepPress.TRIED;
-        }
-        Pressed pressed = press(connection, entry, kept.x(), kept.y());
-        if (pressed == Pressed.MISSED) {
-            return KeepPress.NONE;
-        }
-        if (dialog) {
-            return pressed == Pressed.CLICKED ? KeepPress.PRESSED : KeepPress.NONE;
-        }
-        LoginScreenScript.Kept after = LoginScreenScript.keep(connection, doc, element, false);
-        return after.ok() && after.checked() ? KeepPress.PRESSED : KeepPress.NONE;
-    }
-
-
-    /**
-     * 원격 화면을 넘기기 전에 카드가 보인 판단의 유지 선택을 로그인 탭에서 켜고, 켠 요소에 표시({@code data-fos-keep})를 남긴다(login-keep 설계 「원격 화면」).
-     * 켜기는 서버 길과 같다. 누른 뒤 뜬 {@code alert} 은 닫고 {@code confirm}, {@code prompt} 는 취소한 뒤 켜짐을 다시 읽는다. 창이 뜬 뒤 붙은 연결은 그 창을
-     * 받지 못해 원격 화면의 사람에게 보이지 않기 때문이다(설계 DECISION14). 표시를 남기지 못하면 제출 감지가 켜짐을 받지 못하므로 켜지 않은 것으로 본다.
-     * 읽기나 누르기가 실패하면 던진다.
-     */
-    KeepPress keepBeforeScreen(LoginEntry entry, JudgeSlot.Result shown) {
-        return onTab(entry.userId, entry.working().tab(), connection -> {
-            LoginScreenDigest digest = LoginScreenScript.read(connection, LoginScreenScript.DIGEST, BrowserTabControl::nonPublicAddress);
-            KeepPress keep = keep(connection, entry, shown, digest, false);
-            if (keep != KeepPress.PRESSED) {
-                return keep;
+    KeepPress keep(LoginEntry entry, JudgeSlot.Result judged, boolean dialog) {
+        String tab = entry.working().tab();
+        return onService(entry.userId, target -> {
+            LoginServiceScreen screen = reads.read(target, tab, reads.purpose(entry.userId, tab, BrowserScreenLink.LOGIN), List.of(),
+                BrowserScreenLink.LOGIN);
+            Optional<KeepTarget> found = keepTarget(entry, judged, screen.digest(), dialog);
+            Optional<LoginElementPick> pick = found.flatMap(each -> screen.pick(each.element().n()));
+            if (pick.isEmpty()) {
+                return KeepPress.NONE;
             }
-            return keepTarget(entry, shown, digest, false).filter(target -> LoginScreenScript.markKeep(connection, target.doc(), target.element()))
-                .map(target -> KeepPress.PRESSED).orElse(KeepPress.NONE);
+            if (!entry.keepTried.add(screen.digest().timeOrigin() + ":" + found.get().element().n())) {
+                return KeepPress.TRIED;
+            }
+            entry.keeping = true;
+            try {
+                JsonNode kept = service.call(target, BrowserLoginLink.Action.KEEP, Map.of("tabId", tab, "purpose", "login", "site", entry.workingSite(),
+                    "host", screen.digest().host(), "documents", screen.documents(), "frameId", pick.get().frameId(), "target", pick.get().request(),
+                    "dialog", dialog));
+                if (kept.path("before").asBoolean(false)) {
+                    return KeepPress.ALREADY;
+                }
+                return dialog || kept.path("after").asBoolean(false) ? KeepPress.PRESSED : KeepPress.NONE;
+            } catch (BrowserLoginLink.Refused refused) {
+                log.info("login keep refused code={}", refused.code());
+                return KeepPress.NONE;
+            } finally {
+                entry.keeping = false;
+            }
         }).orElse(KeepPress.NONE);
     }
 
 
-    /** 판단이 고른 유지 선택이 지금 켜져 있는가. 제출 직전에 다시 읽는다. 찾지 못하면 거짓이고, 읽기가 실패하면 던진다. */
-    boolean keptNow(CdpConnection connection, LoginEntry entry, JudgeSlot.Result judged, LoginScreenDigest digest) {
-        return keepTarget(entry, judged, digest, false).map(target -> LoginScreenScript.keep(connection, target.doc(), target.element(), false))
-            .filter(kept -> kept.ok() && kept.checked() && !ConsentWords.mentions(kept.consent())).isPresent();
+    /**
+     * 원격 화면을 넘기기 전에 카드가 보인 판단의 유지 선택을 로그인 탭에서 켠다(login-keep 설계 「원격 화면」). 켜기는 서버 길과 같고, 서비스가 켠 요소에 표시
+     * ({@code data-fos-keep})를 남긴다. 창이 뜬 뒤 붙은 연결은 그 창을 받지 못해 원격 화면의 사람에게 보이지 않기 때문이다(설계 DECISION14).
+     */
+    KeepPress keepBeforeScreen(LoginEntry entry, JudgeSlot.Result shown) {
+        return keep(entry, shown, false);
     }
 
 
@@ -195,84 +170,6 @@ public class BrowserLoginDriver {
             return Optional.empty();
         }
         return digest.docOf(element).map(doc -> new KeepTarget(doc, element));
-    }
-
-
-    /**
-     * 그 좌표를 누른다. 같은 탭에 창 받기 연결을 따로 붙이고 진행 기록에 누르는 중 표시를 둔 뒤 누르고, 마우스 호출의 응답이나 창 열림 사건 중 먼저 오는 쪽까지
-     * {@link #keepWait} 안에서 기다린다. 창이 뜨면 {@code alert} 은 확인, 나머지는 취소로 닫는다. 창도 응답도 없이 시간이 다 되면 누르지 못한 것으로 본다.
-     * 공유 연결이라 시간이 다 되어도 {@code connection} 은 닫지 않는다. 창을 닫았으면 그 닫힘 사건까지 기다린 뒤 누르는 중 표시를 내린다. 카드 흐름의 창
-     * 받기가 늦게 받은 그 창을 사이트 거부 글로 적지 않게 하려는 것이다.
-     */
-    private Pressed press(CdpConnection connection, LoginEntry entry, double x, double y) {
-        Optional<RunningBrowser> running = tabs.running(entry.userId);
-        if (running.isEmpty()) {
-            return Pressed.MISSED;
-        }
-        CompletableFuture<Boolean> opened = new CompletableFuture<>();
-        CompletableFuture<Boolean> closed = new CompletableFuture<>();
-        AtomicReference<CdpConnection> held = new AtomicReference<>();
-        long wait = keepWait.toMillis();
-        entry.keeping = true;
-        try (CdpConnection dialogs = connector.connect(running.get().cdp(), entry.working().tab(), event -> keepDialog(event, held.get(), opened, closed),
-            () -> {
-            })) {
-            held.set(dialogs);
-            dialogs.send("Page.enable", Map.of()).join();
-            CompletableFuture<JsonNode> mouse = connection.send("Input.dispatchMouseEvent", Map.of("type", "mousePressed", "x", x, "y", y, "button", "left",
-                "clickCount", 1)).thenCompose(
-                    ignored -> connection.send("Input.dispatchMouseEvent", Map.of("type", "mouseReleased", "x", x, "y", y, "button",
-                        "left", "clickCount", 1)));
-            try {
-                CompletableFuture.anyOf(mouse, opened).get(wait, TimeUnit.MILLISECONDS);
-            } catch (TimeoutException ex) {
-                log.info("login keep press timed out");
-                return Pressed.MISSED;
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("login keep interrupted", ex);
-            } catch (ExecutionException ex) {
-                throw new CompletionException(ex.getCause());
-            }
-            if (opened.isDone()) {
-                // 창을 닫으면 마우스 응답이 풀린다. 닫힘 사건과 그 응답을 제한 안에서 기다린다
-                closed.completeOnTimeout(false, wait, TimeUnit.MILLISECONDS).join();
-                mouse.handle((ignored, failure) -> null).completeOnTimeout(null, wait, TimeUnit.MILLISECONDS).join();
-                return opened.join() ? Pressed.CLICKED : Pressed.CANCELED;
-            }
-            return Pressed.CLICKED;
-        } finally {
-            entry.keeping = false;
-        }
-    }
-
-
-    /** 한 번 누른 결과다. 누르지 못했거나, 눌렀거나, 누른 뒤 뜬 창을 취소했다. */
-    private enum Pressed {
-        MISSED,
-        CLICKED,
-        CANCELED
-    }
-
-
-    /**
-     * 유지 누르기 동안 그 탭의 확인 창 사건을 받는다. 사건 스레드에서 돌므로 CDP 응답을 기다리지 않는다. 창 글은 읽지 않는다. {@code opened} 는 확인으로 닫은
-     * {@code alert} 이면 참, 취소로 닫은 창이면 거짓으로 끝난다.
-     */
-    static void keepDialog(CdpEvent event, CdpConnection connection, CompletableFuture<Boolean> opened, CompletableFuture<Boolean> closed) {
-        if ("Page.javascriptDialogClosed".equals(event.method())) {
-            closed.complete(true);
-            return;
-        }
-        if (!"Page.javascriptDialogOpening".equals(event.method())) {
-            return;
-        }
-        boolean alert = "alert".equals(event.params().path("type").asString(""));
-        if (connection != null) {
-            connection.send("Page.handleJavaScriptDialog", Map.of("accept", alert));
-        }
-        log.info("login keep dialog closed kind={}", alert ? "alert" : "other");
-        opened.complete(alert);
     }
 
 
@@ -392,11 +289,13 @@ public class BrowserLoginDriver {
 
 
     private Judged fillHeld(Long userId, LoginTab tab, LoginForm.Progress before, LoginValues values) {
-        return onTab(userId, tab.tab(), connection -> {
-            long context = isolatedContext(connection);
-            LoginForm form = LoginFormScript.parse(evaluate(connection, context, LoginFormScript.EXPRESSION));
+        return onService(userId, target -> {
+            LoginServiceScreen screen = reads.read(target, tab.tab(), reads.purpose(userId, tab.tab(), BrowserScreenLink.LOGIN), List.of(),
+                BrowserScreenLink.LOGIN);
+            LoginForm form = screen.form();
             // 값은 로그인 탭 사이트(등록 도메인) 아래 화면에 넣고, 넣은 화면의 호스트를 제출 뒤 판정의 기준으로 삼는다(설계 「PR9 값을 넣는 범위」)
-            boolean inSite = LoginSites.belongs(form.host(), LoginSites.site(tab.loginHost()).orElse(tab.loginHost()));
+            String site = LoginSites.site(tab.loginHost()).orElse(tab.loginHost());
+            boolean inSite = LoginSites.belongs(form.host(), site);
             String host = inSite ? form.host() : tab.loginHost();
             LoginForm.Progress progress = progress(userId, host, before.submitted(), before.submittedOrigin(), before.filled());
             LoginStep step = form.step(progress);
@@ -406,36 +305,112 @@ public class BrowserLoginDriver {
                     : !form.https() ? Optional.of("not_https")
                         : !inSite ? Optional.of("other_site")
                             : BrowserTabControl.nonPublicAddress(form.url()) ? Optional.of("non_public")
-                                : form.count("password") > 1 ? Optional.of("field_refused_password_count" + form.count("password")) : Optional.empty();
+                                : form.count("password") > 1 ? Optional.of("field_refused_password_count" + form.count("password"))
+                                    : fields.stream().anyMatch(field -> basic(screen, field).isEmpty()) ? Optional.of("field_unpinned") : Optional.empty();
             if (refused.isPresent()) {
                 // 값, 주소, 화면 글 없이 까닭의 종류만 남긴다. 판단으로 넣는 길(LoginFill)과 같은 형식이다
-                log.warn("login fill skipped reason={} site={}", refused.get(), LoginSites.site(tab.loginHost()).orElse(tab.loginHost()));
+                log.warn("login fill skipped reason={} site={}", refused.get(), site);
                 return new Judged(step, form, progress);
             }
+            Map<String, Object> request = new HashMap<>();
+            request.put("tabId", tab.tab());
+            request.put("purpose", "login");
+            request.put("site", site);
+            request.put("host", form.host());
+            request.put("documents", screen.documents());
+            request.put("frameId", screen.documents().path(0).path("id").asString(""));
+            request.put("mode", "basic");
+            request.put("submitted", before.submitted().isPresent());
+            request.put("submit", basicSubmit(screen, fields.getLast()).map(LoginElementPick::request).orElse(null));
+            List<Map<String, Object>> picked = new ArrayList<>();
+            Map<String, char[]> sent = new LinkedHashMap<>();
+            for (String field : fields) {
+                Map<String, Object> each = new HashMap<>(basic(screen, field).orElseThrow().request());
+                each.put("kind", field);
+                picked.add(each);
+                sent.put(field, LoginFill.chars(values.get(field).orElseThrow()));
+            }
+            request.put("fields", picked);
+            request.put("values", sent);
             try {
-                for (String field : fields) {
-                    int n = form.first(field).orElseThrow().n();
-                    if (!ok(evaluate(connection, context, LoginFormScript.focus(n, field)))) {
-                        clear(connection, Set.copyOf(fields));
-                        return new Judged(LoginStep.UNKNOWN, form, progress);
-                    }
-                    byte[] value = values.get(field).orElseThrow();
-                    connection.send("Input.insertText", Map.of("text", new String(value, StandardCharsets.UTF_8))).join();
-                }
-                submit(connection, context, form.first(fields.get(fields.size() - 1)).orElseThrow().n());
+                service.call(target, BrowserLoginLink.Action.FILL, request);
+            } catch (BrowserLoginLink.Refused refusal) {
+                log.warn("login fill skipped reason=service_{} site={}", refusal.code(), site);
+                return new Judged(step, form, progress);
             } catch (RuntimeException ex) {
-                // 넣는 도중 실패하면 이미 넣은 칸을 비운다
-                clear(connection, Set.copyOf(fields));
-                throw ex;
+                // 제출했는지 모른다. 다시 보내지 않고 결과 모름으로 판단에 넘긴다
+                log.warn("login fill answer lost site={} cause={}", site, FailureCause.trace(ex));
+                return new Judged(LoginStep.UNKNOWN, null, progress, true);
+            } finally {
+                sent.values().forEach(chars -> Arrays.fill(chars, '\0'));
             }
             LoginStep submitted = step == LoginStep.WRONG ? LoginStep.CREDENTIALS : step;
             LoginForm.Progress after = progress(userId, host, Optional.of(submitted), form.timeOrigin(), new LinkedHashSet<>(fields));
-            Judged judged = await(connection, after, form.timeOrigin());
+            Judged judged = await(reader(userId, target, tab.tab()), tab.tab(), after, form.timeOrigin(), Double.NaN);
             if (judged.step() != LoginStep.LEFT && judged.form() != null && judged.form().timeOrigin() == form.timeOrigin()) {
-                clear(connection, after.filled());
+                clear(userId, target, tab.tab(), site);
             }
             return new Judged(judged.step(), judged.form(), judged.progress(), true);
         }).orElseGet(() -> new Judged(LoginStep.UNKNOWN, null, before));
+    }
+
+
+    /** 최상위 판정의 그 종류 칸을 서비스가 다시 찾을 값이다. */
+    private static Optional<LoginElementPick> basic(LoginServiceScreen screen, String kind) {
+        return Optional.ofNullable(screen.basics().get(kind)).flatMap(screen::pick);
+    }
+
+
+    /** 마지막 칸과 같은 양식의 제출 단추다. 없으면 빈 값이고 서비스가 마지막 칸에서 Enter 를 보낸다. */
+    private static Optional<LoginElementPick> basicSubmit(LoginServiceScreen screen, String lastKind) {
+        Optional<LoginScreenDigest.Element> last = Optional.ofNullable(screen.basics().get(lastKind)).flatMap(screen.digest()::element);
+        return last.filter(field -> field.form() >= 0).flatMap(field -> screen.digest().elements().stream()
+            .filter(element -> element.frame() == 0 && element.button() && "submit".equals(element.type()) && !element.disabled()
+                && element.form() == field.form())
+            .findFirst()).flatMap(element -> screen.pick(element.n()));
+    }
+
+
+    /** 제출 뒤 같은 문서에 남은 비밀번호 칸을 비운다. 실패해도 던지지 않는다. */
+    private void clear(Long userId, Target target, String tab, String site) {
+        try {
+            LoginServiceScreen now = reads.read(target, tab, reads.purpose(userId, tab, BrowserScreenLink.LOGIN), List.of(), BrowserScreenLink.LOGIN);
+            service.call(target, BrowserLoginLink.Action.CLEAR, Map.of("tabId", tab, "purpose", "login", "site", site, "host", now.digest().host(),
+                "documents", now.documents(), "frameId", now.documents().path(0).path("id").asString("")));
+        } catch (RuntimeException ex) {
+            log.debug("login form clear failed cause={}", FailureCause.trace(ex));
+        }
+    }
+
+
+    /**
+     * 전용 로그인 창과 그 창이 연 팝업의 번호와 주소다({@code login.tabs}). 브라우저가 꺼졌으면 빈 목록이다.
+     *
+     * @throws IllegalStateException 서비스가 거절했거나 닿지 못했다
+     */
+    List<CdpTarget> loginPages(Long userId, String tab) {
+        return loginTabs(userId, tab).stream().map(each -> new CdpTarget(each.path("id").asString(""), "", each.path("url").asString(""))).toList();
+    }
+
+
+    /** 전용 로그인 창이 연 탭마다 그 탭을 연 탭이다. 브라우저가 꺼졌으면 빈 표다. 실패하면 던진다. */
+    Map<String, String> loginOpeners(Long userId, String tab) {
+        Map<String, String> openers = new HashMap<>();
+        for (JsonNode each : loginTabs(userId, tab)) {
+            if (each.path("parent").isString()) {
+                openers.put(each.path("id").asString(""), each.path("parent").asString());
+            }
+        }
+        return openers;
+    }
+
+
+    private List<JsonNode> loginTabs(Long userId, String tab) {
+        return reads.with(userId, target -> {
+            List<JsonNode> rows = new ArrayList<>();
+            service.call(target, BrowserLoginLink.Action.TABS, Map.of("tabId", tab, "purpose", "login")).path("tabs").forEach(rows::add);
+            return rows;
+        }).orElse(List.of());
     }
 
 
@@ -570,29 +545,6 @@ public class BrowserLoginDriver {
     }
 
 
-    /** 새 판정이 이어질 때까지 기다린다. 제출 문서의 단계가 그대로면 더 기다리고, 시간이 다 되면 {@link LoginStep#UNKNOWN} 이다. */
-    Judged await(CdpConnection connection, LoginForm.Progress progress, double origin) {
-        return await(connection, progress, origin, Double.NaN);
-    }
-
-
-    Judged await(CdpConnection connection, LoginForm.Progress progress, double origin, double staleOrigin) {
-        FormReader reader = new FormReader() {
-            @Override
-            public LoginForm read() {
-                return BrowserLoginDriver.read(connection);
-            }
-
-
-            @Override
-            public boolean open() {
-                return connection.open();
-            }
-        };
-        return await(reader, connectionTabs.get(connection), progress, origin, staleOrigin);
-    }
-
-
     /** 판정을 한 번 읽는 길이다. CDP 연결과 브라우저 서비스가 같은 기다림을 쓴다. */
     private interface FormReader {
 
@@ -633,6 +585,12 @@ public class BrowserLoginDriver {
                 }
             }
         };
+    }
+
+
+    /** 브라우저 서비스로 그 탭의 판정이 이어질 때까지 기다린다. 값을 넣고 제출한 뒤 쓴다. */
+    Judged awaitOn(Long userId, Target target, String tab, LoginForm.Progress progress, double origin) {
+        return await(reader(userId, target, tab), tab, progress, origin, Double.NaN);
     }
 
 
@@ -683,97 +641,14 @@ public class BrowserLoginDriver {
     }
 
 
-    /** 그 칸 양식의 제출 단추 가운데를 누르고, 단추가 없으면 Enter 를 보낸다. */
-    private static void submit(CdpConnection connection, long context, int n) {
-        JsonNode answer = LoginFormScript.value(evaluate(connection, context, LoginFormScript.submit(n)));
-        if (!answer.path("ok").asBoolean(false)) {
-            throw new IllegalStateException("login submit target missing");
-        }
-        if (answer.path("enter").asBoolean(false)) {
-            for (String type : List.of("keyDown", "keyUp")) {
-                connection.send("Input.dispatchKeyEvent", Map.of("type", type, "key", "Enter", "code", "Enter", "windowsVirtualKeyCode", 13,
-                    "nativeVirtualKeyCode", 13, "text", "\r")).join();
-            }
-            return;
-        }
-        double x = answer.path("x").asDouble();
-        double y = answer.path("y").asDouble();
-        for (String type : List.of("mousePressed", "mouseReleased")) {
-            connection.send("Input.dispatchMouseEvent", Map.of("type", type, "x", x, "y", y, "button", "left", "clickCount", 1)).join();
-        }
-    }
-
-
-    private static void clear(CdpConnection connection, Set<String> kinds) {
-        try {
-            evaluate(connection, isolatedContext(connection), LoginFormScript.clear(kinds));
-        } catch (IllegalStateException | CompletionException ex) {
-            log.debug("login form clear failed cause={}", FailureCause.trace(ex));
-        }
-    }
-
-
-    static LoginForm read(CdpConnection connection) {
-        return LoginFormScript.parse(evaluate(connection, isolatedContext(connection), LoginFormScript.EXPRESSION));
-    }
-
-
-    /** 그 탭에 붙어 일을 한다. 브라우저가 꺼졌거나 탭이 없으면 빈 값이다. */
-    <T> Optional<T> onTab(Long userId, String tab, Function<CdpConnection, T> work) {
-        Optional<RunningBrowser> running = tabs.running(userId);
-        if (running.isEmpty()) {
-            return Optional.empty();
-        }
-        // 탭 목록 읽기와 사용 표시도 같은 catch 안에 둔다. 머신이 바빠 목록 읽기가 시간을 넘기면 뒤 따라가기가 죽지 않고 다음 차례에 다시 본다
-        try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
-            if (targets.list(running.get().cdp()).stream().noneMatch(page -> page.id().equals(tab))) {
-                return Optional.empty();
-            }
-            try (CdpConnection connection = connector.connect(running.get().cdp(), tab, event -> {
-            }, () -> {
-            })) {
-                connectionTabs.put(connection, tab);
-                try {
-                    return Optional.ofNullable(work.apply(connection));
-                } finally {
-                    connectionTabs.remove(connection);
-                }
-            }
-        } catch (CompletionException | IllegalStateException ex) {
-            log.warn("login tab work failed cause={}", FailureCause.trace(ex));
-            return Optional.empty();
-        }
-    }
-
-
     /** 그 사용자 브라우저의 서비스에 일을 맡긴다. 브라우저가 꺼졌거나 일이 실패하면 빈 값이다. 화면 글과 주소는 로그에 넣지 않는다. */
-    private <T> Optional<T> onService(Long userId, Function<Target, T> work) {
+    <T> Optional<T> onService(Long userId, Function<Target, T> work) {
         try {
             return reads.with(userId, work);
         } catch (RuntimeException ex) {
             log.warn("login tab work failed cause={}", FailureCause.trace(ex));
             return Optional.empty();
         }
-    }
-
-
-    static long isolatedContext(CdpConnection connection) {
-        String frame = connection.send("Page.getFrameTree", Map.of()).join().path("frameTree").path("frame").path("id").asString("");
-        long context = connection.send("Page.createIsolatedWorld", Map.of("frameId", frame, "worldName", WORLD)).join().path("executionContextId").asLong(0);
-        if (frame.isEmpty() || context == 0) {
-            throw new IllegalStateException("login form context missing");
-        }
-        return context;
-    }
-
-
-    static JsonNode evaluate(CdpConnection connection, long context, String expression) {
-        return connection.send("Runtime.evaluate", Map.of("expression", expression, "returnByValue", true, "contextId", context)).join();
-    }
-
-
-    private static boolean ok(JsonNode result) {
-        return LoginFormScript.value(result).path("ok").asBoolean(false);
     }
 
 

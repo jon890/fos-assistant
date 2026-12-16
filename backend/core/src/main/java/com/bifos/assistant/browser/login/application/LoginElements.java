@@ -4,7 +4,10 @@ import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
-import com.bifos.assistant.browser.domain.CdpConnection;
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
+import com.bifos.assistant.browser.login.application.dto.LoginElementPick;
+import com.bifos.assistant.browser.login.application.dto.LoginServiceScreen;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -12,7 +15,6 @@ import com.bifos.assistant.shared.error.FailureCause;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,6 +34,7 @@ public class LoginElements {
 
     private final BrowserLoginDriver driver;
     private final LoginReads reads;
+    private final BrowserLoginLink service;
     private final BrowserLoginHold loginHold;
 
 
@@ -83,38 +86,45 @@ public class LoginElements {
 
 
     /**
-     * 그 문서({@code doc})의 요소를 누른다. 로그인 잠금이 지키는 탭이 아니거나, 문서가 바뀌었거나, 요소가 가려졌으면 누르지 않고 거짓이다. 같은 등록 도메인의
-     * 끼워진 화면 요소는 그 화면 위치를 더한 좌표를 누른다.
+     * 그 문서({@code doc})의 요소를 누른다({@code login.press}). 로그인 잠금이 지키는 탭이 아니거나, 지금 화면에서 같은 문서의 같은 요소를 찾지 못했으면
+     * 누르지 않고 거짓이다. 서비스가 보이고 가리지 않은 같은 요소만 누르고, 끼워진 화면 요소는 그 화면 위치를 더한 좌표를 누른다.
      */
     public boolean press(Long userId, LoginTab tab, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
         if (!loginHold.guarded(userId).contains(tab.tab())) {
             return false;
         }
         try (BrowserUsageHandle ignored = driver.agentHold(userId, tab.tab())) {
-            return driver.onTab(userId, tab.tab(), connection -> click(connection, doc, element)).orElse(false);
+            return driver.onService(userId, target -> {
+                LoginServiceScreen screen = screen(userId, target, tab.tab());
+                boolean same = screen.digest().element(element.n()).filter(element::equals).flatMap(screen.digest()::docOf).filter(doc::equals).isPresent();
+                return same && click(target, tab.tab(), screen, element);
+            }).orElse(false);
         }
     }
 
 
     /**
-     * 그 문서({@code origin})의 그림 요소를 잘라 PNG data URL 로 돌려준다. 그림 글자 보안문자를 카드 응답에만 보낼 때 쓴다. 문서가 바뀌었거나, 그림이
-     * 아니거나, 화면 넓이의 절반 이상이면 빈 값이다. 그림은 진행 기록과 로그에 두지 않는다(설계 DECISION52).
+     * 그 문서({@code origin})의 그림 요소를 잘라 PNG data URL 로 돌려준다({@code login.picture}). 그림 글자 보안문자를 카드 응답에만 보낼 때 쓴다. 문서가
+     * 바뀌었거나, 그림이 아니거나, 화면 넓이의 절반 이상이면 빈 값이다. 그림은 진행 기록과 로그에 두지 않는다(설계 DECISION52).
      */
     public Optional<String> capture(Long userId, String tab, double origin, LoginScreenDigest.Element element) {
         // 그림 자르기는 최상위 좌표만 다룬다. 끼워진 화면의 그림은 요약에 담지 않는다
         if (element.frame() != 0) {
             return Optional.empty();
         }
-        return driver.onTab(userId, tab, connection -> {
-            LoginScreenScript.Box box = LoginScreenScript.box(
-                BrowserLoginDriver.evaluate(connection, BrowserLoginDriver.isolatedContext(connection), LoginScreenScript.box(origin, element)));
-            if (!box.small()) {
+        return driver.onService(userId, target -> {
+            LoginServiceScreen screen = screen(userId, target, tab);
+            Optional<LoginElementPick> pick = screen.digest().timeOrigin() == origin
+                ? screen.digest().element(element.n()).filter(element::equals).flatMap(found -> screen.pick(found.n())) : Optional.empty();
+            if (pick.isEmpty()) {
                 return null;
             }
-            Map<String, Object> clip = Map.of("x", box.x(), "y", box.y(), "width", box.width(), "height", box.height(), "scale", 1);
-            String data = connection.send("Page.captureScreenshot", Map.of("format", "png", "clip", clip, "captureBeyondViewport", false)).join()
-                .path("data").asString("");
-            return data.isEmpty() || data.length() > MAX_PICTURE ? null : "data:image/png;base64," + data;
+            try {
+                String data = service.call(target, BrowserLoginLink.Action.PICTURE, request(tab, screen, pick.get())).path("picture").asString("");
+                return data.startsWith("data:image/png;base64,") && data.length() <= MAX_PICTURE + 22 ? data : null;
+            } catch (BrowserLoginLink.Refused refused) {
+                return null;
+            }
         });
     }
 
@@ -129,14 +139,13 @@ public class LoginElements {
         if (!loginHold.guarded(userId).contains(tab.tab())) {
             return false;
         }
-        Predicate<String> blocked = BrowserTabControl::nonPublicAddress;
         try (BrowserUsageHandle ignored = driver.agentHold(userId, tab.tab())) {
-            return driver.onTab(userId, tab.tab(), connection -> {
-                LoginScreenDigest digest = LoginScreenScript.read(connection, LoginScreenScript.DIGEST, blocked);
-                if (!LoginSites.belongs(digest.host(), site)) {
+            return driver.onService(userId, target -> {
+                LoginServiceScreen screen = screen(userId, target, tab.tab());
+                if (!LoginSites.belongs(screen.digest().host(), site)) {
                     return false;
                 }
-                return button(digest, name, label).flatMap(element -> digest.docOf(element).map(doc -> click(connection, doc, element))).orElse(false);
+                return button(screen.digest(), name, label).map(element -> click(target, tab.tab(), screen, element)).orElse(false);
             }).orElse(false);
         }
     }
@@ -164,14 +173,30 @@ public class LoginElements {
     }
 
 
-    private static boolean click(CdpConnection connection, LoginScreenDigest.Doc doc, LoginScreenDigest.Element element) {
-        LoginScreenScript.Located located = LoginScreenScript.locate(connection, doc, element);
-        if (!located.ok()) {
+    private LoginServiceScreen screen(Long userId, Target target, String tab) {
+        return reads.read(target, tab, reads.purpose(userId, tab, BrowserScreenLink.LOGIN), List.of(), BrowserScreenLink.LOGIN);
+    }
+
+
+    /** 그 요소를 누른다. 서비스가 거절하면 거짓이다. */
+    private boolean click(Target target, String tab, LoginServiceScreen screen, LoginScreenDigest.Element element) {
+        Optional<LoginElementPick> pick = screen.pick(element.n());
+        if (pick.isEmpty()) {
             return false;
         }
-        for (String type : List.of("mousePressed", "mouseReleased")) {
-            connection.send("Input.dispatchMouseEvent", Map.of("type", type, "x", located.x(), "y", located.y(), "button", "left", "clickCount", 1)).join();
+        try {
+            return service.call(target, BrowserLoginLink.Action.PRESS, request(tab, screen, pick.get())).path("pressed").asBoolean(false);
+        } catch (BrowserLoginLink.Refused refused) {
+            log.info("login press refused code={}", refused.code());
+            return false;
         }
-        return true;
+    }
+
+
+    /** 그 요소를 가리키는 요청이다. 읽은 문서 목록과 요소가 든 문서를 붙인다. */
+    private static Map<String, Object> request(String tab, LoginServiceScreen screen, LoginElementPick pick) {
+        String host = screen.digest().host();
+        return Map.of("tabId", tab, "purpose", "login", "site", LoginReads.site(host), "host", host, "documents", screen.documents(), "frameId",
+            pick.frameId(), "target", pick.request());
     }
 }

@@ -6,10 +6,9 @@ import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.WebHosts;
-import com.bifos.assistant.browser.domain.CdpConnection;
-import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
-import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -44,14 +43,13 @@ import org.springframework.stereotype.Service;
 public class ProviderSteps {
 
     private final BrowserTabControl tabs;
-    private final CdpTargets targets;
-    private final CdpConnector connector;
     private final BrowserLoginHold loginHold;
     private final BrowserUsage usage;
     private final BrowserLoginDriver driver;
     private final LoginElements elements;
     private final SavedLoginFill fill;
     private final AccountPicks picks;
+    private final BrowserLoginLink service;
     /** 기다리는 시간이다. 테스트가 줄인다. */
     private volatile Timing timing = Timing.DEFAULT;
 
@@ -87,13 +85,9 @@ public class ProviderSteps {
             return Optional.empty();
         }
         RunningBrowser browser = running.get();
-        Set<String> existing = targets.list(browser.cdp()).stream().map(CdpTarget::id).collect(Collectors.toSet());
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id());
-            ProviderWatch watch = new ProviderWatch(entry.tab.tab(), entry.site, existing, System::nanoTime);
-            CdpConnection events = connector.connectBrowser(browser.cdp(), watch::target, () -> {
-            })) {
-            events.send("Target.setDiscoverTargets", Map.of("discover", true)).join();
-            watch.listen(connector, browser.cdp(), entry.tab.tab());
+            ProviderWatch watch = ProviderWatch.open(service, new Target(browser.browser().containerId(), browser.cdp()), entry.tab.tab(), entry.site,
+                System::nanoTime)) {
             // 비서의 다시 로그인이면 간편 로그인 단추를 누르기 전에 사람이 가져갔는지 다시 본다. 카드에서 사람이 고른 누르기는 늘 지나간다
             if (entry.taken.getAsBoolean()) {
                 return Optional.empty();
@@ -120,7 +114,7 @@ public class ProviderSteps {
             return judged;
         }
         Optional<RunningBrowser> running = tabs.running(entry.userId);
-        if (running.isEmpty() || (judged.step() == LoginStep.UNKNOWN && !accountEnded(entry.provider, targets.list(running.get().cdp())))) {
+        if (running.isEmpty() || (judged.step() == LoginStep.UNKNOWN && !accountEnded(entry.provider, driver.loginPages(entry.userId, entry.tab.tab())))) {
             // 계정 화면이 아직 바뀌는 중이다. 제출한 진행을 그대로 돌려줘 뒤이은 승인 화면을 알아보게 한다
             return judged;
         }
@@ -140,7 +134,7 @@ public class ProviderSteps {
         }
         Judged judged = accountRule(given);
         Optional<RunningBrowser> running = tabs.running(entry.userId);
-        if (running.isPresent() && accountEnded(entry.provider, targets.list(running.get().cdp()))) {
+        if (running.isPresent() && accountEnded(entry.provider, driver.loginPages(entry.userId, entry.tab.tab()))) {
             return awaitEnd(entry, running.get(), deadline(timing.ended().plus(timing.stable())));
         }
         return judged.step() == LoginStep.DONE && !entry.provider.sameSite ? new Judged(LoginStep.UNKNOWN, judged.form(), judged.progress(), judged.submitted()) : judged;
@@ -181,7 +175,7 @@ public class ProviderSteps {
             return;
         }
         try {
-            connector.openers(running.get().cdp()).forEach((tab, opener) -> {
+            driver.loginOpeners(entry.userId, entry.tab.tab()).forEach((tab, opener) -> {
                 if (opener.equals(entry.tab.tab()) && !entry.provider.popups.containsKey(tab)) {
                     entry.provider.popups.put(tab, loginHold.guard(entry.userId, tab));
                 }
@@ -221,14 +215,16 @@ public class ProviderSteps {
         End end = new End();
         while (System.nanoTime() < deadline) {
             sleep(timing.poll());
-            List<CdpTarget> pages = targets.list(browser.cdp());
+            List<CdpTarget> pages = driver.loginPages(entry.userId, entry.tab.tab());
             Set<String> alive = pages.stream().map(CdpTarget::id).collect(Collectors.toSet());
             for (String popup : watch.created()) {
                 if (alive.contains(popup) && !stage.popups.containsKey(popup)) {
                     stage.popups.put(popup, loginHold.guard(entry.userId, popup));
-                    watch.listen(connector, browser.cdp(), popup);
                 }
             }
+            // 팝업의 최상위가 사이트와 다른 등록 도메인으로 갔으면 계정 단계를 거친 것이다
+            watch.accountStep(pages.stream().anyMatch(page -> stage.popups.containsKey(page.id()) && !site(page.url()).isEmpty()
+                && !site(page.url()).equals(entry.site)));
             stage.accountStep |= watch.accountStep();
             long now = System.nanoTime();
             for (CdpTarget page : pages) {
@@ -345,7 +341,7 @@ public class ProviderSteps {
         End end = new End();
         while (System.nanoTime() < deadline) {
             sleep(timing.poll());
-            List<CdpTarget> pages = targets.list(browser.cdp());
+            List<CdpTarget> pages = driver.loginPages(entry.userId, entry.tab.tab());
             if (accountEnded(entry.provider, pages) && end.reached(entry, pages)) {
                 return new Judged(LoginStep.DONE, null, entry.progress);
             }
