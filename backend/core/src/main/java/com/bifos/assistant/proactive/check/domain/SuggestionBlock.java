@@ -20,10 +20,13 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 비서 제안 실행의 마지막 답 끝 {@code <task-suggestions>} 블록을 읽고 카드마다 검사한다. 칸과 상한은 docs/features/agent/task-catalog/design.md 의 「제안 결과
- * 받기(PR3)」 표가 갖는다.
+ * 받기(PR3)」 표와 「근거를 보이는 제안(PR5, PR6)」 의 결과 블록 표가 갖는다.
  *
- * <p>블록이 없거나 JSON 배열이 아니면 읽지 못한 까닭을 돌려준다. 틀린 카드는 버리고 까닭 분류의 수만 남긴다. 카드 글은 개인 맥락을 담을 수 있어 까닭에 넣지 않는다. 근거가
- * 실제로 있는지는 보지 않는다. 근거는 숨김과 시작을 맞추는 열쇠로만 쓴다.
+ * <p>블록 안은 {@code {"cards": [...], "skipped": [...]}} 객체다. 배열이면 {@code cards} 만 있는 객체로 읽는다. 블록이 없거나 둘 다 아니면 읽지 못한 까닭을
+ * 돌려준다. 틀린 카드는 버리고 까닭 분류의 수만 남긴다. 카드 글은 개인 맥락을 담을 수 있어 까닭에 넣지 않는다.
+ *
+ * <p>근거가 실제로 있는지와 읽은 곳 기록({@code readIds}, {@code readFrom}, {@code skipped})이 맞는지는 보지 않는다(스펙 DECISION30). 근거는 숨김과 시작을
+ * 맞추는 열쇠로만 쓰고, 읽은 곳 기록은 글이 아닌 원소만 빼고 저장 크기만 자른다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SuggestionBlock {
@@ -42,6 +45,10 @@ public final class SuggestionBlock {
     static final int STEPS_MIN = 2;
     static final int STEPS_MAX = 4;
     static final int BASIS_MAX = 120;
+    static final int READ_IDS_MAX = 5;
+    static final int SKIPPED_MAX = 10;
+    static final int READ_ID_MAX = 60;
+    static final int READ_FROM_MAX = 80;
     /** 이만큼 이어진 숫자는 계좌, 카드, 주문 번호일 수 있어 버린다. 숫자 사이의 쉼표는 세지 않는다. */
     static final int LONG_NUMBER = 7;
 
@@ -55,11 +62,22 @@ public final class SuggestionBlock {
     private static final Pattern PHONE = Pattern.compile("(?<!\\d)0\\d{1,2}[-.\\s)]?\\d{3,4}[-.\\s]?\\d{4}(?!\\d)");
 
 
-    /** 검사를 통과한 카드 하나다. 글은 앞뒤 빈칸을 뗐고 근거는 소문자로 바꿨다. */
-    public record Card(String title, String description, String goal, List<String> steps, String category, String basis) {
+    /**
+     * 검사를 통과한 카드 하나다. 글은 앞뒤 빈칸을 뗐고 근거는 소문자로 바꿨다.
+     *
+     * @param description 서버가 세 칸을 붙여 만든 설명
+     * @param evidence 근거 사실 한 줄
+     * @param why 필요한 까닭 한 줄
+     * @param offer 알려 주면 할 일 한 줄
+     * @param readIds 비서가 적은 읽은 기록. 대조하지 않고 꼴도 보지 않는다
+     * @param readFrom 비서가 적은 읽은 곳 한 줄. 없으면 null
+     */
+    public record Card(String title, String description, String evidence, String why, String offer, String goal, List<String> steps,
+        String category, String basis, List<String> readIds, String readFrom) {
 
         public Card {
             steps = List.copyOf(steps);
+            readIds = List.copyOf(readIds);
         }
     }
 
@@ -69,17 +87,19 @@ public final class SuggestionBlock {
      * @param invalid 블록을 읽지 못한 까닭. 읽었으면 null
      * @param cards 받은 순서대로 검사를 통과한 카드
      * @param dropped 버린 카드의 까닭 분류와 수
+     * @param skipped 비서가 건너뛰었다고 적은 기록. 대조하지 않고 꼴도 보지 않는다
      */
-    public record Read(CheckInvalidReason invalid, List<Card> cards, Map<String, Integer> dropped) {
+    public record Read(CheckInvalidReason invalid, List<Card> cards, Map<String, Integer> dropped, List<String> skipped) {
 
         public Read {
             cards = List.copyOf(cards);
             dropped = Map.copyOf(dropped);
+            skipped = List.copyOf(skipped);
         }
 
 
         static Read invalid(CheckInvalidReason reason) {
-            return new Read(reason, List.of(), Map.of());
+            return new Read(reason, List.of(), Map.of(), List.of());
         }
     }
 
@@ -99,15 +119,17 @@ public final class SuggestionBlock {
         if (open < 0) {
             return Read.invalid(CheckInvalidReason.NO_BLOCK);
         }
-        JsonNode root = arrayOf(text.substring(open + OPEN_TAG.length(), close));
-        if (root == null) {
+        JsonNode root = jsonOf(text.substring(open + OPEN_TAG.length(), close));
+        JsonNode list = root == null ? null : root.isArray() ? root : root.isObject() ? root.get("cards") : null;
+        if (list == null || !list.isArray()) {
             return Read.invalid(CheckInvalidReason.NOT_JSON);
         }
+        List<String> skipped = root.isObject() ? strings(root.get("skipped"), SKIPPED_MAX) : List.of();
         List<Card> cards = new ArrayList<>();
         Map<String, Integer> dropped = new TreeMap<>();
         Set<String> bases = new HashSet<>();
         int seen = 0;
-        for (JsonNode node : root) {
+        for (JsonNode node : list) {
             if (seen++ >= RECEIVED_MAX) {
                 break;
             }
@@ -121,7 +143,7 @@ public final class SuggestionBlock {
                 dropped.merge((String)checked, 1, Integer::sum);
             }
         }
-        return new Read(null, cards, dropped);
+        return new Read(null, cards, dropped, skipped);
     }
 
 
@@ -140,7 +162,13 @@ public final class SuggestionBlock {
         if (!within(title, TITLE_MAX)) {
             return "TITLE";
         }
-        String description = line(node.get("description"));
+        String evidence = line(node.get("evidence"));
+        String why = line(node.get("why"));
+        String offer = line(node.get("offer"));
+        if (isEmpty(evidence) || isEmpty(why) || isEmpty(offer)) {
+            return "THREE_PARTS";
+        }
+        String description = String.join(" ", sentence(evidence), sentence(why), sentence(offer));
         if (!within(description, DESCRIPTION_MAX)) {
             return "DESCRIPTION";
         }
@@ -157,13 +185,51 @@ public final class SuggestionBlock {
         if (basis == null || basis.codePointCount(0, basis.length()) > BASIS_MAX || !BASIS.matcher(basis).matches()) {
             return "BASIS";
         }
-        String all = String.join("\n", title, description, goal, String.join("\n", steps));
+        String all = String.join("\n", title, evidence, why, offer, goal, String.join("\n", steps));
         if (sensitive(all)) {
             return "SENSITIVE";
         }
         String category = text(node.get("category"));
         category = category == null ? OTHER : category.strip().toLowerCase(Locale.ROOT);
-        return new Card(title, description, goal, steps, categories.contains(category) ? category : OTHER, basis);
+        String readFrom = line(node.get("readFrom"));
+        return new Card(title, description, evidence, why, offer, goal, steps, categories.contains(category) ? category : OTHER, basis,
+            strings(node.get("readIds"), READ_IDS_MAX), isEmpty(readFrom) ? null : cut(readFrom, READ_FROM_MAX));
+    }
+
+
+    /** 끝이 마침표, 물음표, 느낌표가 아니면 마침표를 붙인다. */
+    private static String sentence(String part) {
+        char last = part.charAt(part.length() - 1);
+        return last == '.' || last == '?' || last == '!' ? part : part + ".";
+    }
+
+
+    /** 글 배열의 글 원소만 앞에서 그 수까지, 하나에 {@link #READ_ID_MAX} 자로 잘라 둔다. 배열이 아니면 빈 목록이다. 꼴은 보지 않는다. */
+    private static List<String> strings(JsonNode node, int max) {
+        if (node == null || !node.isArray()) {
+            return List.of();
+        }
+        List<String> values = new ArrayList<>();
+        for (JsonNode item : node) {
+            String value = line(item);
+            if (value != null) {
+                values.add(cut(value, READ_ID_MAX));
+                if (values.size() == max) {
+                    break;
+                }
+            }
+        }
+        return values;
+    }
+
+
+    private static String cut(String value, int max) {
+        return value.codePointCount(0, value.length()) <= max ? value : value.substring(0, value.offsetByCodePoints(0, max));
+    }
+
+
+    private static boolean isEmpty(String value) {
+        return value == null || value.isEmpty();
     }
 
 
@@ -216,8 +282,8 @@ public final class SuggestionBlock {
     }
 
 
-    /** 블록 사이의 글이 JSON 배열 하나이면 그 배열이다. 감싼 코드 펜스는 뗀다. 아니면 null 이다. */
-    private static JsonNode arrayOf(String inner) {
+    /** 블록 사이의 글이 JSON 값 하나이면 그 값이다. 감싼 코드 펜스는 뗀다. 아니면 null 이다. */
+    private static JsonNode jsonOf(String inner) {
         String body = inner.strip();
         if (body.startsWith("```")) {
             int firstLine = body.indexOf('\n');
@@ -225,8 +291,7 @@ public final class SuggestionBlock {
             body = firstLine < 0 || fence <= firstLine ? "" : body.substring(firstLine + 1, fence).strip();
         }
         try {
-            JsonNode node = JSON.readTree(body);
-            return node != null && node.isArray() ? node : null;
+            return JSON.readTree(body);
         } catch (JacksonException ex) {
             return null;
         }

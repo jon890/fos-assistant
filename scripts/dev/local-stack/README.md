@@ -50,6 +50,9 @@ node scripts/dev/local-stack.ts reset-db           # Control Plane DB 와 그것
 로컬 데이터(Hermes 집, 첨부, 브라우저 프로필, 만든 비밀값, 받은 원본)는 `~/.local/share/fos-assistant/local-stack/` 에 남는다. `down` 뒤 `up` 해도 로그인, 연결, 대화가 그대로다.
 테스트 데이터만 비우려면 `reset-db` 를 쓴다. DB 를 지웠다 만들고, Control Plane 이 만든 Hermes profile(관리 표식이 있는 것)과 profile 키를 지운 뒤 다시 띄운다. Hermes root 의 Codex 로그인과 root 설정, 브라우저 프로필은 남긴다. DB 만 비우고 profile 을 남기면 첫 관리자 만들기가 "profile already exists" 로 실패한다.
 Codex 로그인까지 처음부터 다시 하려면 `down` 뒤 그 폴더의 `hermes-home/`, `profile-keys/` 와 볼륨 `fos-local-mysql` 을 지운다. 첫 관리자는 빈 DB 에서만 들어간다.
+
+옛 마이그레이션을 기준 스냅샷으로 합친 뒤의 main 은 옛 Flyway 이력이 남은 로컬 DB 로 뜨지 않는다. 이력에 있는 옛 버전의 파일이 없어 Flyway 검증이 멈춘다. 그런 DB 는 `reset-db` 로 비우고 띄운다([ADR-20261216 / migration-baseline](../../../backend/docs/adr/ADR-20261216-migration-baseline.md)).
+
 Control Plane 은 real profile(`backend/core/src/main/resources/application-real.yml`)로 뜬다. 로컬 망 안의 주소와 컨테이너 안 경로는 그 파일이, 비밀값과 맥의 경로, 이미지 태그는 compose 의 환경 변수가 갖는다.
 
 ## 슬롯
@@ -98,6 +101,21 @@ node scripts/dev/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 VM 한도가 7.7GiB 면 동시에 띄울 슬롯은 기본 슬롯을 포함해 2개까지다. 세 슬롯을 띄워 둘에서 대화를 돌리자 VM 의 남은 메모리가 270MiB 까지 떨어지고 Hermes 가 응답을 멈췄다.
 그래서 `up` 은 아직 뜨지 않은 슬롯을 띄우기 전에 떠 있는 슬롯 수와 VM 메모리를 보고, 슬롯 하나에 3GiB 씩 잡아 넘으면 멈춘다. 이 검사부터 컨테이너가 뜰 때까지는 슬롯끼리 한 번에 하나만 한다(잠금 `~/.local/share/fos-assistant/local-stack-start.lock`). 두 worker 가 새 슬롯을 함께 띄워도 뒤의 것은 앞의 슬롯을 세고 검사한다. 꼭 띄워야 하면 `FOS_LOCAL_IGNORE_MEMORY=1` 을 준다.
 슬롯을 더 띄우려면 Docker 설정에서 VM 메모리를 올린다. 맥 32GB 에서 VM 을 20GiB 로 두면 6개다.
+
+컨테이너마다 메모리 상한(`mem_limit`)을 둔다. 한 컨테이너가 넘치면 VM 전체가 모자라 다른 슬롯의 Hermes 와 Control Plane 까지 멈추지 않고, 넘친 그 컨테이너만 멈추게 하려는 것이다.
+상한은 2026-12-16 에 두 슬롯을 띄워 잰 최고 사용량(cgroup `memory.peak`)에 여유를 더해 정했다.
+
+| 서비스 | 잰 최고 사용량 | 상한 |
+| --- | --- | --- |
+| backend | 1.26~1.32GiB(뜬 뒤 30분 안팎) | 1792MiB. 힙은 그 60%(약 1GiB)다 |
+| hermes | 0.40~0.87GiB(3시간, 대화 포함) | 1280MiB |
+| mysql | 0.51~0.72GiB | 896MiB |
+| web | 0.08~0.17GiB | 384MiB |
+| docker-proxy | 0.1GiB 안팎 | 192MiB |
+
+상한이 없을 때 backend 는 `-XX:MaxRAMPercentage=70` 이 VM 메모리를 기준으로 잡혀 힙 최대가 슬롯마다 5.4GiB 였다. 두 슬롯이면 힙만으로 VM 을 넘을 수 있었다.
+2026-12-16 에 두 슬롯과 브라우저 컨테이너, 무거운 검사가 함께 돌 때 VM 의 남은 메모리가 322MiB 까지 떨어졌다. 두 슬롯의 Hermes 가 다시 시작됐고, 기본 슬롯의 backend 도 다시 시작됐다.
+브라우저 컨테이너는 Control Plane 설정 `assistant.browser.memory-mb`(기본 2048MiB)가 상한을 준다. 같은 VM 에 다른 저장소의 컨테이너가 떠 있으면 그만큼 덜 남는다.
 
 ## Langfuse
 
@@ -196,3 +214,26 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 | `note` | 판정이 아직 보지 못하는 것처럼 사람에게 남길 말. 실행기는 읽지 않는다 |
 
 칸은 묶음의 문항 하나다. 기대(도구 호출, 카드 상태, 답 판정)는 문항의 `expect` 에 적는다.
+
+## 비서 제안 돌려 보기
+
+맡길 일 탭의 비서 제안은 대화 차례가 아니라서 시나리오 실행기가 돌리지 못한다. 작업자가 준비 요청과 상태 읽기로 직접 돌린다. 판정 기준은 [맡길 일 목록 설계](../../../docs/features/agent/task-catalog/design.md) 의 "근거를 보이는 제안" 이 갖는다.
+
+real profile 은 제안을 끈다. 아래 셸 값으로 backend 만 다시 띄워 켜고, 끝나면 값 없이 `up backend` 를 다시 돌려 끈다.
+
+| 셸 값 | 뜻 | 값이 없을 때 |
+| --- | --- | --- |
+| `FOS_LOCAL_TASK_SUGGEST` | `true` 면 제안을 만든다 | `false` |
+| `FOS_LOCAL_TASK_SUGGEST_DAY_START` | 제안 하루가 바뀌는 시각(`HH:MM`). 그날 줄이 있으면 준비 요청이 다시 열지 않으므로, 반복마다 지금 바로 전 분으로 주고 다시 띄워 새 하루를 만든다 | `04:00` |
+| `FOS_LOCAL_CHAT_PURGE_CRON` | 대화 정리 주기. `-` 면 돌지 않아 제안 실행의 답과 도구 사건이 남는다 | 운영과 같은 매분 |
+
+```bash
+# cwd: 저장소 root. 하루 시작은 지금 바로 전 분으로 준다
+FOS_LOCAL_TASK_SUGGEST=true FOS_LOCAL_TASK_SUGGEST_DAY_START=14:05 FOS_LOCAL_CHAT_PURGE_CRON=- node scripts/dev/local-stack.ts up backend
+node scripts/dev/local-stack.ts up backend   # 끝나면 끈다
+```
+
+- 켜 둔 동안에는 하루 시작부터 3시간 동안 2분마다 도는 아침 작업이 로컬의 대상 사용자 모두에게 제안 실행을 열어 그 계정의 모델 토큰을 쓴다. 평가 전용 사용자는 대상이 아니다. 다른 작업자와 스택을 함께 쓰면 켜기 전에 알린다.
+- 판정 재료는 상태 응답의 카드, backend 로그의 "비서 제안을 받았다" 줄(카드 순번, 번호 꼴의 `readIds`, `skipped`), 그 실행의 Hermes 대화 기록이다. 로컬 스택은 로컬 KEK 로 봉인하므로 봉인 칸은 DB 에서 바로 읽지 못한다. `readFrom` 과 블록 원문, 맡긴 실행이 돌려준 결과는 정리를 끈 동안 Hermes 데이터 자리의 그 profile 대화 기록(`state.db`)에서 본다.
+- `NONE` 만으로는 빈 결과로 보지 않는다. 그날 줄이 끝남이고 결과가 `NOTHING_NEW` 이며 로그 줄이 있을 때만 빈 결과다.
+- 카드 글과 메일 내용은 PR 본문에 옮기지 않는다.

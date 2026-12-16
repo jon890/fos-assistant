@@ -173,7 +173,7 @@ public class SuggestionCards {
             SuggestedCard card = todayCard(user.id(), id)
                 .orElseThrow(() -> new ApiException(ErrorCode.TASK_SUGGESTION_NOT_FOUND, "task suggestion not found"));
             bases.start(user.id(), id);
-            return new SuggestionStart(card.goal(), card.steps());
+            return new SuggestionStart(card.goal(), card.steps(), card.evidence());
         });
     }
 

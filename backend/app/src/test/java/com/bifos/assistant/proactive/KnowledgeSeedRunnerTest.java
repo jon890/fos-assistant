@@ -38,20 +38,17 @@ import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.application.TurnSlot;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
-import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.List;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 
 /**
  * 개인 지식 처음 채우기(docs/features/proactive/personal-knowledge/design.md 의 「처음 채우기(PR1)」, 스펙 REQ7)를 대역 Hermes 로 돌린다. 대역 Hermes 는
@@ -112,19 +109,6 @@ class KnowledgeSeedRunnerTest extends ProactiveTestSupport {
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", user.id());
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", user.id());
         jdbc.update("DELETE FROM follow_up WHERE user_id = ?", user.id());
-    }
-
-
-    @Test
-    @DisplayName("배포 마이그레이션은 평가 전용 사용자를 뺀 사용자마다 기다리는 줄 하나를 넣는다")
-    void migrationSkipsEvaluationUsers() throws Exception {
-        CurrentUser evaluation = newUser();
-        jdbc.update("UPDATE app_user SET evaluation = TRUE WHERE id = ?", evaluation.id());
-
-        jdbc.update(migrationSql());
-
-        assertThat(stateOf(user)).isEqualTo("PENDING");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM knowledge_seed WHERE user_id = ?", Long.class, evaluation.id())).isZero();
     }
 
 
@@ -377,16 +361,6 @@ class KnowledgeSeedRunnerTest extends ProactiveTestSupport {
 
     private String stateOf(CurrentUser target) {
         return jdbc.queryForObject("SELECT state FROM knowledge_seed WHERE user_id = ?", String.class, target.id());
-    }
-
-
-    private static String migrationSql() throws Exception {
-        return new ClassPathResource("db/migration/V20261201234855__knowledge_seed_users.sql")
-            .getContentAsString(StandardCharsets.UTF_8)
-            .lines()
-            .filter(line -> !line.startsWith("--"))
-            .collect(Collectors.joining("\n"))
-            .replace(";", "");
     }
 
 

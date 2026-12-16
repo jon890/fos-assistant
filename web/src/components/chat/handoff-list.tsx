@@ -54,13 +54,17 @@ export function HandoffCard({
   onDone?: (action: HandoffAction) => void;
   onStop?: () => void;
 }) {
-  const text = HANDOFF_TEXT[handoff.need];
+  const title = needsVerification(handoff)
+    ? "「내 브라우저」에서 추가 인증을 진행해 주세요"
+    : uncertainPaymentStage(handoff)
+      ? "「내 브라우저」에서 현재 화면을 확인해 주세요"
+      : HANDOFF_TEXT[handoff.need].title;
   if (onStop)
     return (
       <ChatCardFrame
         label="화면 넘기기"
         testId="handoff-card"
-        title={text.title}
+        title={title}
         status={handoff.connectorTitle}
         actions={
           <Button
@@ -83,7 +87,7 @@ export function HandoffCard({
       <ChatCardFrame
         label="화면 넘기기"
         testId="handoff-card"
-        title={text.title}
+        title={title}
         status={handoff.connectorTitle}
         actions={
           <>
@@ -169,13 +173,34 @@ export function HandoffCard({
   );
 }
 
+/** 승인 카드 없는 결제에서 서버가 인증 단계에만 붙이는 안내다. 주문서도 금액이 비어 있을 수 있다. */
+function uncertainPaymentStage(handoff: Handoff): boolean {
+  return (
+    handoff.need === "PAYMENT" &&
+    handoff.finalAmountKrw === null &&
+    !needsVerification(handoff)
+  );
+}
+
+/** 승인 카드 없는 결제에서 서버가 인증 단계에만 붙이는 안내다. */
+function needsVerification(handoff: Handoff): boolean {
+  return (
+    handoff.need === "PAYMENT" &&
+    handoff.note === "추가 인증은 직접 진행해 주세요."
+  );
+}
+
 /** 단계마다 카드 본문의 첫 문장이다. 결제와 탭 확인은 주문서 채우기의 결과 판정이 띄운다. */
 function handoffLead(handoff: Handoff): string {
   switch (handoff.need) {
     case "PAYMENT":
+      if (needsVerification(handoff))
+        return `「${handoff.connectorTitle}」 인증 화면에서 멈췄어요. 인증은 「내 브라우저」에서 직접 해 주세요. 비서는 인증 화면을 조작하지 않아요.`;
+      if (uncertainPaymentStage(handoff))
+        return `「${handoff.connectorTitle}」 현재 화면을 확인해 주세요. 결제하기 전에 주문서의 내용을 확인해 주세요.`;
       return `「${handoff.connectorTitle}」 주문서까지 채웠고 결제 단추는 누르지 않았어요. 결제는 「내 브라우저」에서 직접 해 주세요.`;
     case "PAYMENT_AUTH":
-      return `「${handoff.connectorTitle}」 결제 단추를 누른 뒤 비밀번호나 휴대폰 인증 화면이 떴어요. 인증은 「내 브라우저」에서 직접 해 주세요. 비서는 인증 화면을 조작하지 않아요.`;
+      return `「${handoff.connectorTitle}」 인증 화면에서 멈췄어요. 인증은 「내 브라우저」에서 직접 해 주세요. 비서는 인증 화면을 조작하지 않아요.`;
     case "TAB_CHECK":
       return `「${handoff.connectorTitle}」 주문서를 채운 결과를 확인하지 못해 다시 보내지 않았어요. 「내 브라우저」에 열린 탭을 확인해 주세요.`;
     case "HUMAN_STEP":

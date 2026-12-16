@@ -97,7 +97,7 @@ public class McpCaptureJudge {
         AgentExecution origin = caller.originExecution();
         Instant now = clock.instant();
         List<Mark> marks = new ArrayList<>(List.of(new Mark(Kind.CLEANUP, origin.conversationId(), origin.id(), now)));
-        List<Long> proposals = merges.proposalsAmong(caller.user(), caller.organizeCollection(), replaces);
+        List<Long> proposals = merges.proposalsAmong(caller.user(), caller.organizeCollections(), replaces);
         for (MemoryCapture proposal : merges.proposalCapturesOf(proposals)) {
             if (proposal.externalRead()) {
                 marks.add(new Mark(Kind.EXTERNAL, proposal.conversationId(), proposal.executionId(), now));
@@ -110,12 +110,12 @@ public class McpCaptureJudge {
     }
 
 
-    /** 하루 정리 트리의 쓰기 범위다. 그 실행의 collection 과 그 사용자의 오늘 하루 정리 실행이다. 하루 정리 트리가 아니면 null 이다. */
+    /** 하루 정리 트리의 쓰기 범위다. 그 실행의 collection 집합과 그 사용자의 오늘 하루 정리 실행이다. 하루 정리 트리가 아니면 null 이다. */
     public OrganizeScope organizeScopeOf(McpCaller caller) {
         if (!caller.organizing()) {
             return null;
         }
-        return new OrganizeScope(caller.organizeCollection(), checkGuard.organizeRootsToday(caller.user().id()), checkGuard.organizeDayStart());
+        return new OrganizeScope(caller.organizeCollections(), checkGuard.organizeRootsToday(caller.user().id()), checkGuard.organizeDayStart());
     }
 
 
