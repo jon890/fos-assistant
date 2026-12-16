@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.application.port.LoginWorkLogContexts;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.worklog.application.WorkLogResults;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
@@ -52,7 +53,7 @@ public class SavedLoginWorkLogs {
         try {
             results.settle(workLogId, result);
         } catch (RuntimeException ex) {
-            log.warn("저장한 로그인 작업 기록의 결과를 채우지 못했다 reason={}", ex.getClass().getSimpleName());
+            log.warn("저장한 로그인 작업 기록의 결과를 채우지 못했다 cause={}", FailureCause.trace(ex));
         }
     }
 
@@ -65,7 +66,7 @@ public class SavedLoginWorkLogs {
             results.settle(id, WorkLogResult.DONE);
             return true;
         } catch (RuntimeException ex) {
-            log.warn("저장한 로그인 목록의 작업 기록을 남기지 못해 아이디를 가렸다 reason={}", ex.getClass().getSimpleName());
+            log.warn("저장한 로그인 목록의 작업 기록을 남기지 못해 아이디를 가렸다 cause={}", FailureCause.trace(ex));
             return false;
         }
     }

@@ -4,6 +4,7 @@ import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -54,6 +55,7 @@ public class McpBrowserClicks {
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BriefingBrowserScope briefingScope;
     private final McpBrowserTabDefinitions resources;
+    private final BrowserWorkPages workPages;
 
 
     /**
@@ -118,6 +120,8 @@ public class McpBrowserClicks {
                 if (login.isPresent()) {
                     return login.get();
                 }
+                // 누르기 직전의 화면을 작업 주소로 기억한다. 누른 뒤 로그인 화면으로 넘어가도 로그인이 끝나면 이 화면으로 돌아간다
+                workPages.visit(caller.user().id(), target, seen.documentUrl());
             }
             Predicate<String> blocked = LoginScreenGuard.authorizeMarking(oauth).or(ownedSites.owns(caller))
                 .or(url -> purchase.restrictFreeClick(caller, target, url));

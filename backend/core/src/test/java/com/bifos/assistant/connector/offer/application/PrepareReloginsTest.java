@@ -82,7 +82,7 @@ class PrepareReloginsTest {
     @Test
     @DisplayName("저장한 로그인이 2차 인증 단계에서 멈추면 그 로그인 탭을 사용자 로그인 카드가 이어받는다")
     void handsSecondFactorTabToCard() {
-        Relogin needsCode = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.SETTLED, null,
+        Relogin needsCode = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, null,
             new LoginTab("LOGIN", "nid.naver.com", () -> {
             }));
         ConnectorAction card = mock(ConnectorAction.class);
@@ -99,7 +99,7 @@ class PrepareReloginsTest {
     @Test
     @DisplayName("저장한 로그인이 없거나 시도가 실패해 이어받을 카드가 없으면 남은 로그인 탭을 닫고 사용자에게 로그인을 넘기는 지금 길을 둔다")
     void discardsWhenNoCard() {
-        Relogin needsCode = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.SETTLED, null,
+        Relogin needsCode = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, null,
             new LoginTab("LOGIN", "nid.naver.com", () -> {
             }));
         when(relogin.attempt(7L, "TAB1", 11L)).thenReturn(Relogin.skipped("naver.com"));

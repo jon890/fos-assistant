@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
@@ -114,6 +115,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final McpBrowserTabDefinitions resources;
     private final McpBrowserActPlan actPlan;
     private final BrowserSiteTerms siteTerms;
+    private final BrowserWorkPages workPages;
 
 
     /**
@@ -589,6 +591,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (opened.isEmpty()) {
                 return actPlan.readFailure(PageReadStatus.BROWSER_STOPPED);
             }
+            // 비서가 열려던 주소를 작업 주소로 기억한다. 로그인 화면으로 넘어가도 로그인이 끝나면 이 주소로 돌아간다
+            workPages.visit(caller.user().id(), opened.get().id(), url.strip());
             String arrived = opened.get().url();
             try {
                 BrowserTabControl.requireWebAddress(arrived);
