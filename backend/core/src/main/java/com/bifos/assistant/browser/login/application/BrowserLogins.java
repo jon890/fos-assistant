@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -208,6 +209,8 @@ public class BrowserLogins {
             // 카드가 닫힌 뒤 늦게 온 요청이면 다시 만든 기록을 빼고 새 로그인 탭을 열지 않는다
             LoginEntry entry = lockedLoginEntry(userId, key);
             try {
+                // 카드 제출이 서버에 닿았는지 로그로 알 수 있게 칸 이름만 남긴다. 값은 남기지 않는다
+                log.info("login card submit site={}, step={}, fields={}", entry.site, entry.step, new TreeSet<>(values.fields()));
                 entry.submitting = true;
                 entry.touchedAt = clock.instant();
                 // 한 번 쓰는 값은 이 요청 안에서 시작한 판단의 요약에서만 가리고, 요청이 끝나면 놓는다(설계 DECISION51)
@@ -325,9 +328,11 @@ public class BrowserLogins {
         entry.shown = null;
         Judged judged = steps.afterFill(entry, filled);
         String answerKind = values.get("captcha").isPresent() ? "captcha" : values.get("answer").isPresent() ? "answer" : null;
-        if (answerKind != null) {
-            // 사람이 답을 냈는지 로그로 알 수 있게 남긴다. 값은 남기지 않는다
-            log.info("login answer submitted site={}, kind={}, joined={}, submitted={}", entry.site, answerKind, credentials, judged.submitted());
+        String submittedKind = answerKind != null ? answerKind : credentials ? "credentials" : values.get("code").isPresent() ? "code" : null;
+        if (submittedKind != null) {
+            // 사람이나 저장 값이 무엇을 냈는지 로그로 알 수 있게 남긴다. 값은 남기지 않는다. saved 는 저장 값을 꺼내 넣은 제출이다
+            log.info("login answer submitted site={}, kind={}, joined={}, saved={}, submitted={}", entry.site, submittedKind, answerKind != null && credentials,
+                !hold, judged.submitted());
         }
         // 값을 넣지 못했으면 카드를 접지 않고 칸과 안내를 그대로 보인다(collapse). 까닭은 LoginFill 이 로그에 남긴다
         entry.unfilled = !judged.submitted();
@@ -498,7 +503,9 @@ public class BrowserLogins {
             }
             // 원격 화면을 연 뒤에는 사람이 볼 확인 창을 서버가 닫지 않는다
             entry.stopDialogs();
-            // 사람이 화면에서 직접 하기로 했으니 넣지 못했다는 안내는 그만 보인다
+            // 사람이 화면에서 직접 하기로 했다. 카드에서 원격 화면으로 넘어간 때를 로그로 알 수 있게 남긴다
+            log.info("login screen taken by person site={}, step={}", entry.site, entry.step);
+            // 넣지 못했다는 안내는 그만 보인다
             entry.unfilled = false;
             // 원격 화면으로 직접 로그인하는 동안도 카드가 사람 차지로 남게 마지막 요청 시각을 갱신한다(browser-lock 설계 「주인 판정」)
             entry.touchedAt = clock.instant();

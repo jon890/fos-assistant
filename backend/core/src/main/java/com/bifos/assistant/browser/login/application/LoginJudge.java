@@ -46,6 +46,8 @@ public class LoginJudge {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String OPEN = "<external-data>";
     private static final String CLOSE = "</external-data>";
+    /** 판단 근거 로그에 남기는 글의 최대 글자 수다. */
+    private static final int BASIS_CHARS = 80;
 
     private final LoginJudgeRuns runs;
 
@@ -118,6 +120,8 @@ public class LoginJudge {
         if (failure == null) {
             log.info("로그인 판단: site={}, question={}, stage={}, fields={}, screen={}, ms={}", ask.site(), ask.question(),
                 judged.map(LoginJudge::stageName).orElse(""), judged.map(LoginJudge::fieldKinds).orElse(""), shown.shape(), ms);
+            judged.ifPresent(judgment -> basis(judgment, shown, ask.held()).ifPresent(basis -> log.info("로그인 판단 근거: site={}, stage={}, {}", ask.site(),
+                stageName(judgment), basis)));
         } else {
             log.warn("로그인 판단 실패: site={}, question={}, ms={}, failure={}", ask.site(), ask.question(), ms, failure);
         }
@@ -239,6 +243,28 @@ public class LoginJudge {
             return 2;
         }
         return element.image() ? 4 : 3;
+    }
+
+
+    /**
+     * 값이 틀렸다는 판단이나 안내창이 뜬 화면의 판단에 붙일 근거다. 판단이 고른 오류 글, 모델이 본 안내창 글, 판단의 안내 한 줄을 앞 80자까지 남긴다.
+     * 비밀번호가 틀렸는지 사이트가 막았는지 로그로 알아보려는 것이다. 요약은 이미 쥔 값을 가렸고, 쥔 값이나 가린 표시가 든 글은 남기지 않는다. 둘 다 아니면
+     * 빈 값이다.
+     */
+    static Optional<String> basis(LoginJudgment judgment, LoginScreenDigest shown, List<String> held) {
+        boolean wrong = judgment.stage() == JudgeStage.WRONG || judgment.stage() == JudgeStage.REJECTED;
+        Optional<LoginScreenDigest.Text> dialog = shown.firstDialog();
+        if (!wrong && dialog.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of("dialog=\"" + logText(dialog.map(LoginScreenDigest.Text::text).orElse(null), held) + "\", error=\""
+            + logText(shown.text(judgment.error()).map(LoginScreenDigest.Text::text).orElse(null), held) + "\", message=\"" + logText(judgment.message(), held)
+            + "\"");
+    }
+
+
+    private static String logText(String text, List<String> held) {
+        return LoginScreenDigest.shownText(text, held, BASIS_CHARS).orElse("");
     }
 
 
