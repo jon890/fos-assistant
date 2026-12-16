@@ -40,10 +40,19 @@ function compareVersions(left, right) {
   return 0;
 }
 
-/** 기준 스냅샷 파일 가운데 가장 높은 버전이다. 운영 이력을 새로 시작할 때의 기준 버전과 같다. 폴더가 없으면 null 이다. */
+/** 스냅샷 파일 이름 표시다. 옛 파일을 지우는 PR 이 스냅샷을 db/migration 으로 옮겨도 같은 이름으로 기준 버전을 찾는다. */
+const baselineName = /^V[^_]+__baseline_[a-z_]+\.sql$/;
+
+/**
+ * 기준 스냅샷 파일 가운데 가장 높은 버전이다. 운영 이력을 새로 시작할 때의 기준 버전과 같다.
+ * 옛 파일이 있는 동안은 db/baseline 에, 지운 뒤에는 db/migration 에 있다. 어디에도 없으면 null 이다.
+ */
 function baselineVersion() {
-  if (!existsSync(resolve(baselineDirectory))) return null;
-  const versions = readdirSync(resolve(baselineDirectory))
+  const names = [baselineDirectory, directory]
+    .filter((dir) => existsSync(resolve(dir)))
+    .flatMap((dir) => readdirSync(resolve(dir)))
+    .filter((name) => baselineName.test(name));
+  const versions = names
     .map(versionParts)
     .filter(Boolean)
     .sort(compareVersions);
@@ -95,7 +104,8 @@ try {
       else versions.set(key, file);
     }
     if (existing.has(relativeName)) continue;
-    rejectBelowBaseline(file, parts);
+    // db/baseline 에서 옮겨 온 스냅샷 자신은 기준 버전 이하여도 새 마이그레이션이 아니다.
+    if (!baselineName.test(name)) rejectBelowBaseline(file, parts);
     const match = /^V([1-9]\d{13})__.+\.sql$/.exec(name);
     if (!match) {
       errors.push(
@@ -123,12 +133,25 @@ try {
     }
   }
   // Java 마이그레이션은 형식 검사를 하지 않지만 기준 버전 아래로 들어오면 새 설치에서 돌지 않는 것은 같다.
+  // 옛 파일이 남아 스냅샷이 db/baseline 에 있는 동안은 기준보다 큰 Java 도 거절한다. 스냅샷 뒤 경로를 흉내 내는 테스트가 SQL 만 옮긴다.
+  const interim = existsSync(resolve(baselineDirectory));
   if (existsSync(resolve(javaDirectory))) {
     const existingJava = new Set(listed(base, javaDirectory));
     for (const name of readdirSync(resolve(javaDirectory))) {
       const file = `${javaDirectory}/${name}`;
       if (!name.endsWith(".java") || existingJava.has(file)) continue;
       rejectBelowBaseline(file, versionParts(name));
+      const parts = versionParts(name);
+      if (
+        interim &&
+        baseline &&
+        parts &&
+        compareVersions(parts, baseline) > 0
+      ) {
+        errors.push(
+          `옛 마이그레이션을 지우기 전에는 기준 스냅샷 뒤의 마이그레이션을 SQL 로만 쓴다: ${file}`,
+        );
+      }
     }
   }
   if (errors.length) throw new Error(errors.join("\n"));

@@ -49,24 +49,33 @@ function check(added: string[], existing = ["V80__old.sql"], sql?: string) {
 }
 
 /** 기준 스냅샷 폴더와 Java 마이그레이션 폴더를 함께 둔 임시 저장소에서 검사한다. */
-function checkBaseline(added: { sql?: string[]; java?: string[] }) {
+function checkBaseline(
+  added: { sql?: string[]; java?: string[] },
+  moved: false | "before" | "after" = false,
+) {
   const root = mkdtempSync(join(tmpdir(), "migration-baseline-"));
   try {
     const migrations = join(root, directory);
-    const baseline = join(root, "backend/core/src/main/resources/db/baseline");
+    // 옛 파일을 지운 뒤에는 스냅샷이 db/migration 으로 옮겨진다.
+    const baseline = moved
+      ? migrations
+      : join(root, "backend/core/src/main/resources/db/baseline");
     const java = join(root, "backend/core/src/main/java/db/migration");
     for (const dir of [migrations, baseline, java])
       mkdirSync(dir, { recursive: true });
+    const snapshot = () => {
+      writeFileSync(
+        join(baseline, "V20261001000001__baseline_schema.sql"),
+        "SELECT 1;\n",
+      );
+      writeFileSync(
+        join(baseline, "V20261001000002__baseline_playbooks.sql"),
+        "SELECT 1;\n",
+      );
+    };
     writeFileSync(join(migrations, "V80__old.sql"), "SELECT 1;\n");
     writeFileSync(join(java, "V81__Old.java"), "class V81__Old {}\n");
-    writeFileSync(
-      join(baseline, "V20261001000001__baseline_schema.sql"),
-      "SELECT 1;\n",
-    );
-    writeFileSync(
-      join(baseline, "V20261001000002__baseline_playbooks.sql"),
-      "SELECT 1;\n",
-    );
+    if (moved !== "after") snapshot();
     const git = (...args: string[]) =>
       execFileSync("git", args, { cwd: root, stdio: "pipe" });
     git("init", "--quiet");
@@ -81,6 +90,8 @@ function checkBaseline(added: { sql?: string[]; java?: string[] }) {
       "-m",
       "base",
     );
+    // 옛 파일을 지우는 PR 처럼 스냅샷을 이번 변경에서 db/migration 으로 옮긴다.
+    if (moved === "after") snapshot();
     for (const file of added.sql ?? [])
       writeFileSync(join(migrations, file), "SELECT 1;\n");
     for (const file of added.java ?? [])
@@ -94,12 +105,26 @@ function checkBaseline(added: { sql?: string[]; java?: string[] }) {
   }
 }
 
-test("기준 스냅샷 버전보다 큰 새 SQL 과 Java 는 허용하고 기존 옛 파일은 그대로 둔다", () => {
-  const result = checkBaseline({
-    sql: ["V20261001000003__after.sql"],
-    java: ["V20261001000004__After.java"],
-  });
+test("기준 스냅샷 버전보다 큰 새 SQL 은 허용하고 기존 옛 파일은 그대로 둔다", () => {
+  const result = checkBaseline({ sql: ["V20261001000003__after.sql"] });
   assert.equal(result.status, 0, result.stderr);
+});
+
+test("옛 파일을 지우기 전에는 기준 스냅샷 뒤의 Java 마이그레이션을 거절하고 지운 뒤에는 허용한다", () => {
+  const java = { java: ["V20261001000004__After.java"] };
+  const interim = checkBaseline(java);
+  assert.equal(interim.status, 1);
+  assert.match(interim.stderr, /SQL 로만 쓴다/);
+  assert.equal(checkBaseline(java, "before").status, 0);
+});
+
+test("스냅샷을 db/migration 으로 옮기는 변경은 통과하고 옮긴 뒤에도 기준 버전 이하의 새 파일을 거절한다", () => {
+  assert.equal(checkBaseline({}, "after").status, 0);
+  for (const moved of ["before", "after"] as const) {
+    const result = checkBaseline({ sql: ["V20261001000000__late.sql"] }, moved);
+    assert.equal(result.status, 1, moved);
+    assert.match(result.stderr, /기준 스냅샷 버전 20261001000002 이하/);
+  }
 });
 
 test("기준 스냅샷 버전 이하의 새 SQL 과 Java 는 번호를 다시 예약하라고 거절한다", () => {
