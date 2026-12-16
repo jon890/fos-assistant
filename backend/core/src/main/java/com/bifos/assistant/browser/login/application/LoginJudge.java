@@ -171,6 +171,9 @@ public class LoginJudge {
         context.put("providerSite", ask.providerSite());
         context.put("previousStep", ask.previous() == null ? null : ask.previous().name().toLowerCase(Locale.ROOT));
         context.put("submitted", ask.submitted());
+        if (ask.blocked() != null) {
+            context.put("blockedBefore", ask.blocked());
+        }
         if (ask.remembered() != null) {
             context.put("rememberedProvider", ask.remembered());
         }
