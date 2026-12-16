@@ -183,7 +183,7 @@ public class McpBrowserLoginNeededTool {
             }
         }
         Map<String, Object> opened = pageTools.open(caller, url);
-        if (Boolean.TRUE.equals(opened.get("isError"))) {
+        if (!openedPage(opened)) {
             return opened;
         }
         Optional<String> tab = tabs.current(caller.user().id()).map(page -> page.id());
@@ -211,6 +211,15 @@ public class McpBrowserLoginNeededTool {
 
 
     /** {@code https} 주소인가. 세로줄, 중괄호, 캐럿(^)처럼 URI 로 읽지 못하는 글자가 든 주소는 아니다. */
+    private static boolean openedPage(Map<String, Object> result) {
+        if (Boolean.TRUE.equals(result.get("isError"))) {
+            return false;
+        }
+        String text = JSON.valueToTree(result.get("content")).path(0).path("text").asString("{}");
+        return "ok".equals(JSON.readTree(text).path("status").asString());
+    }
+
+
     private static boolean https(String address) {
         try {
             return "https".equalsIgnoreCase(URI.create(address).getScheme());
@@ -240,9 +249,9 @@ public class McpBrowserLoginNeededTool {
             return Optional.empty();
         }
         Map<String, Object> opened = pageTools.open(caller, account);
-        if (Boolean.TRUE.equals(opened.get("isError"))) {
+        if (!openedPage(opened)) {
             log.info("browser login account check skipped reason=open_failed site={}", site);
-            return Optional.empty();
+            return Optional.of(opened);
         }
         Optional<String> tab = tabs.current(caller.user().id()).map(page -> page.id());
         if (tab.isEmpty()) {
