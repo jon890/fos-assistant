@@ -29,12 +29,9 @@ platforms:
 # Plane MCP 서버까지 모두 막혀, 에이전트가 memory 목록은 보면서 항목 본문은 읽지 못한다. 원하는
 # 서버 하나만 적으면 그 경계를 지키면서 memory_read 도 동작한다. 이 키를 아예 지우는 것은 같지
 # 않다. 그러면 플랫폼의 기본 toolset 까지 profile 에 넘어간다.
-# delegation 은 에이전트가 하위 에이전트에게 일을 넘기도록 적는다. 자식은 memory 를 뺀 이 목록을
-# 물려받으므로 부모에게 없는 도구를 얻지 못한다. orchestrator 로 띄운 자식만 delegation 을
-# 유지하고, 얼마나 깊이 내려가는지는 delegation.max_spawn_depth 가 정한다.
+# 새 profile 에서 다른 에이전트에게 일을 맡길 때는 Control Plane MCP 의 agent_delegate 를 쓴다.
 platform_toolsets:
   api_server:
-    - delegation
     - fos-assistant
     - fos-attachments
 
