@@ -182,6 +182,11 @@ final class LoginEntry {
     Set<String> lastFilled = Set.of();
     /** 제출 뒤 같은 칸이 다시 보여 서버가 쥔 값으로 한 번 다시 넣었는가. 한 진행에 한 번만 한다(되풀이 막기, 스펙 DECISION122) */
     boolean refilled;
+    /**
+     * 이 진행에서 보안문자나 보안 질문의 답을 넣고 제출했는가. 답을 낸 뒤 넣은 칸이 다시 보여도 쥔 값을 답 없이 다시 넣지 않는다. 사이트가 답 없는 다시 넣기를
+     * 자동 접속으로 보고 막을 수 있어서다(스펙 DECISION122 의 좁힘)
+     */
+    boolean answered;
     /** 이 진행에서 저장한 값으로 아이디나 비밀번호를 넣고 제출했는가. 저장 값은 넣은 뒤 지워 쥐지 않으므로, 다시 넣을 때 저장소에서 한 번 더 꺼낸다(스펙 DECISION122) */
     boolean savedFilled;
     /** 사이트 거부 카드에서 다시 해 보기로 넣을 값이 없어 칸을 다시 보일 때, 칸 위에 그대로 둘 사이트 문구다(스펙 DECISION117). 다음 누르기에 비운다. */
@@ -252,8 +257,9 @@ final class LoginEntry {
      * 모두 다시 골랐을 때다(설계 「PR11 사이트 거부의 판단」). 화면 글은 보지 않는다.
      */
     boolean returned(LoginJudgment judgment) {
+        // 보안문자가 함께 보이면 쥔 값만 다시 넣어서는 넘지 못한다. 그 답을 묻는 카드로 간다
         if (lastFilled.isEmpty() || progress.submitted().isEmpty() || judgment == null || !judgment.login()
-            || judgment.stage() != JudgeStage.CREDENTIALS) {
+            || judgment.stage() != JudgeStage.CREDENTIALS || judgment.captcha() != null) {
             return false;
         }
         Set<String> shown = new HashSet<>();
@@ -544,6 +550,22 @@ final class LoginEntry {
 
 
     /** 진행 기록이 든 카드 값 가운데 고른 칸의 복사본이다. 칸 하나라도 값이 없으면 비어 있다. 부르는 쪽이 넣은 뒤 지운다. */
+    /**
+     * 판단이 고른 아이디, 비밀번호 칸을 이 진행이 앞서 넣었고 그 값을 다시 넣을 수 있는가. 받은 값을 쥐고 있거나 저장 값으로 넣은 진행이면 참이다. 저장 값은 넣을 때
+     * 저장소에서 꺼내 시도 상한에 센다. 간편 로그인 진행이나 고른 칸이 없으면 거짓이다.
+     */
+    boolean canJoin(List<String> fields) {
+        if (fields.isEmpty() || provider != null || !lastFilled.containsAll(fields)) {
+            return false;
+        }
+        boolean held = fields.stream().allMatch(kind -> {
+            byte[] value = "username".equals(kind) ? username : "password".equals(kind) ? password : null;
+            return value != null && value.length > 0;
+        });
+        return held || savedFilled;
+    }
+
+
     Optional<LoginValues> heldValues(List<String> fields) {
         Map<String, byte[]> values = new HashMap<>();
         for (String kind : fields) {

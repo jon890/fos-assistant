@@ -303,6 +303,9 @@ public class BrowserLogins {
                 values.get("password").ifPresent(entry::usePassword);
             }
             entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
+            if (values.get("captcha").isPresent() || values.get("answer").isPresent()) {
+                entry.answered = true;
+            }
             // 인증번호나 답만 넣은 제출은 세지 않는다. 세면 틀린 인증번호 뒤에 서버가 요청 단추를 다시 눌러 앞 번호가 무효가 된다
             if (credentials) {
                 entry.submits++;
@@ -412,6 +415,11 @@ public class BrowserLogins {
      */
     private LoginCardState refillOnce(LoginEntry entry, LoginCardState card) {
         if (entry.refilled || entry.provider != null) {
+            return card;
+        }
+        if (entry.answered) {
+            // 답을 낸 진행은 답 없이 다시 넣지 않는다. 사이트가 자동 접속으로 보고 막을 수 있다
+            log.info("login refill skipped after answer site={}", entry.site);
             return card;
         }
         List<String> fields = Stream.of("username", "password").filter(entry.lastFilled::contains).toList();

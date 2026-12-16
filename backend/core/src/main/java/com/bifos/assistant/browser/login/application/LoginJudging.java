@@ -437,6 +437,11 @@ public class LoginJudging {
             return step(entry, formState, LoginStep.RETURNED, List.of(), null, null).withSite(message, entry.savedAs);
         }
         boolean wrong = judgment.stage() == JudgeStage.WRONG;
+        if (!wrong && judgment.captcha() != null && entry.canJoin(fields) && onWorkingTab(entry, entry.shownTab)) {
+            // 앞서 넣은 아이디, 비밀번호 칸이 보안문자와 함께 다시 보인다. 쥔 값은 답을 넣을 때 같은 제출로 함께 넣으므로 카드는 답만 묻는다
+            return captcha(entry, entry.shownTab, result, step(entry, formState, LoginStep.CAPTCHA, List.of("captcha"), null, null)
+                .withSite(siteMessage(entry, result, judgment.message()), entry.savedAs), formState);
+        }
         // 그림 글자는 값을 넣을 탭의 그림이어야 한다. 멈춘 탭의 그림은 새로 연 로그인 탭의 그림과 달라 칸만 보이고, 제출 뒤 로그인 탭에서 다시 묻는다
         if (judgment.captcha() != null && !fields.isEmpty() && onWorkingTab(entry, entry.shownTab)) {
             fields.add("captcha");

@@ -269,7 +269,7 @@ class BrowserLoginsRejectedTest {
 
 
     @Test
-    @DisplayName("그림 답을 넣을 때 판단이 같은 화면에서 앞서 넣은 비밀번호 칸도 골랐으면 쥔 비밀번호를 같은 제출에 함께 넣고, 그 뒤 칸이 다시 보이면 방금 넣은 비밀번호만 한 번 다시 넣는다")
+    @DisplayName("그림 답을 넣을 때 판단이 같은 화면에서 앞서 넣은 비밀번호 칸도 골랐으면 쥔 비밀번호를 같은 제출에 함께 넣고, 답을 낸 뒤라 칸이 다시 보여도 답 없이 다시 넣지 않고 RETURNED 카드다")
     void captchaOnlySubmitKeepsFilledFieldsForRefill() {
         LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
 
@@ -281,14 +281,14 @@ class BrowserLoginsRejectedTest {
             entry.lock.unlock();
         }
 
-        assertThat(judgedFills).as("그림 답과 비밀번호를 한 제출로 넣고, 그 뒤 방금 넣은 비밀번호를 한 번 다시 넣는다")
-            .containsExactly(Set.of("password=" + SECRET), Set.of("password=" + SECRET));
+        assertThat(judgedFills).as("그림 답과 비밀번호를 한 제출로 넣고, 답을 낸 진행은 답 없이 다시 넣지 않는다")
+            .containsExactly(Set.of("password=" + SECRET));
         assertThat(card.step()).isEqualTo(LoginStep.RETURNED);
     }
 
 
     @Test
-    @DisplayName("저장한 값으로 넣은 진행은 쥔 값이 없어 그림 답과 함께 넣을 비밀번호와 다시 넣을 값을 저장소에서 꺼내 꺼낼 때마다 시도로 세며, 꺼낸 값을 저장 후보로 쥐지 않는다")
+    @DisplayName("저장한 값으로 넣은 진행은 쥔 값이 없어 그림 답과 함께 넣을 비밀번호를 저장소에서 꺼내 시도로 세며, 꺼낸 값을 저장 후보로 쥐지 않는다")
     void savedProgressRefillsFromStoreAndCountsAttempt() {
         LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
         entry.username = null;
@@ -306,9 +306,9 @@ class BrowserLoginsRejectedTest {
             entry.lock.unlock();
         }
 
-        assertThat(judgedFills).containsExactly(Set.of("password=" + SECRET), Set.of("password=" + SECRET));
-        verify(saved, times(2)).open(OWNER, entry.site, Set.of("password"));
-        verify(saved, times(2)).markAttempt(eq(OWNER), anyString());
+        assertThat(judgedFills).containsExactly(Set.of("password=" + SECRET));
+        verify(saved, times(1)).open(OWNER, entry.site, Set.of("password"));
+        verify(saved, times(1)).markAttempt(eq(OWNER), anyString());
         assertThat(entry.username).as("저장소에서 꺼낸 값은 끝날 때 다시 저장할 후보가 아니다").isNull();
         assertThat(entry.password).isNull();
     }
@@ -336,6 +336,68 @@ class BrowserLoginsRejectedTest {
         assertThat(card.step()).isEqualTo(LoginStep.RETURNED);
         verify(saved, never()).open(anyLong(), anyString(), anySet());
         verify(saved, never()).markAttempt(anyLong(), anyString());
+    }
+
+
+    /** 아이디, 비밀번호 칸과 보안문자 그림(3), 답 칸(4)이 함께 있는 로그인 화면 요약이다. */
+    private static LoginScreenDigest captchaScreen(double origin) {
+        return new LoginScreenDigest(LOGIN, "로그인", origin, List.of(new LoginScreenDigest.Text(0, "로그인", -1, 0, false)),
+            List.of(new LoginScreenDigest.Element(1, "input", "text", "", "아이디"), new LoginScreenDigest.Element(2, "input", "password", "", "비밀번호"),
+                new LoginScreenDigest.Element(3, "img", "", "", "captcha.png"), new LoginScreenDigest.Element(4, "input", "text", "", "글자")),
+            List.of());
+    }
+
+
+    private LoginCardState answer(LoginEntry entry, String captcha) {
+        entry.lock.lock();
+        try {
+            return logins.fillAndApply(entry, OWNER, values("captcha", captcha));
+        } finally {
+            entry.lock.unlock();
+        }
+    }
+
+
+    @Test
+    @DisplayName("보안문자 화면에서 판단이 답 칸만 골라 답만 넣었고 다음 화면이 아이디, 비밀번호와 보안문자를 함께 보이면, 쥔 값을 답 없이 다시 넣지 않고 카드는 보안문자만 묻고 답을 넣을 때 쥔 아이디, 비밀번호를 같은 제출로 넣는다")
+    void captchaWithCredentialsAfterAnswerAsksOnlyAnswerAndJoins() {
+        when(elements.capture(eq(OWNER), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+        UUID key = UUID.randomUUID();
+        LoginCardState asked = submitted(key, captchaScreen(5), "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 3, \"field\": 4}}");
+        assertThat(asked.step()).isEqualTo(LoginStep.CAPTCHA);
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"captcha\": {\"image\": 3, \"field\": 4}}");
+        int before = judgedFills.size();
+
+        LoginCardState again = answer(entry, "AB12");
+
+        assertThat(judgedFills.subList(before, judgedFills.size())).as("판단이 답 칸만 골랐으면 답만 넣고 쥔 값을 따로 다시 넣지 않는다").containsExactly(Set.of());
+        assertThat(again.step()).isEqualTo(LoginStep.CAPTCHA);
+        assertThat(again.fields()).as("쥔 아이디, 비밀번호는 묻지 않는다").containsExactly("captcha");
+        assertThat(again.captcha()).isNotNull();
+
+        judge.answer.set(REJECTED);
+        answer(entry, "CD34");
+
+        assertThat(judgedFills.getLast()).as("답과 쥔 아이디, 비밀번호를 한 제출로 넣는다").isEqualTo(Set.of("username=" + USER, "password=" + SECRET));
+    }
+
+
+    @Test
+    @DisplayName("아이디, 비밀번호와 보안문자가 함께 보인 화면이라도 이 진행이 쥔 값이 없으면 세 칸을 모두 묻는다")
+    void captchaWithCredentialsWithoutHeldValuesAsksAll() {
+        when(elements.capture(eq(OWNER), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+        UUID key = UUID.randomUUID();
+        submitted(key, captchaScreen(5), "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 3, \"field\": 4}}");
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        entry.username = null;
+        entry.password = null;
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"captcha\": {\"image\": 3, \"field\": 4}}");
+
+        LoginCardState again = answer(entry, "AB12");
+
+        assertThat(again.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(again.fields()).containsExactly("username", "password", "captcha");
     }
 
 
