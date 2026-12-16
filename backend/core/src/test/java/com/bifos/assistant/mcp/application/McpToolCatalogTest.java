@@ -42,6 +42,22 @@ class McpToolCatalogTest {
     }
 
 
+    @Test
+    @DisplayName("마지막 선택 제출 안내를 붙여도 일반 대화의 결제 넘기기 안내가 남는다")
+    void preservesPaymentHandoffGuidanceWhenAddingSubmissionContract() {
+        var act = new McpBrowserTabDefinitions().all().stream()
+            .filter(tool -> McpBrowserTabTools.ACT.equals(tool.get("name")))
+            .findFirst()
+            .orElseThrow();
+
+        assertThat(McpToolCatalog.submissionContract(act, true).get("description"))
+            .as("일반 대화의 결제 경계와 맡긴 주문의 제출 계약을 함께 설명한다")
+            .isInstanceOf(String.class)
+            .asString()
+            .contains("handoff_reason", "판단이 어려워도 그렇게 넘긴다", "submission", "humanConfirms=false");
+    }
+
+
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
 

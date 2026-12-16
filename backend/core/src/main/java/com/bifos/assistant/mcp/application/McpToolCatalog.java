@@ -313,7 +313,8 @@ public class McpToolCatalog {
         schema.put("properties", properties);
         var next = new LinkedHashMap<>(tool);
         next.put("inputSchema", schema);
-        next.put("description", "맡긴 구매의 제출은 purchase=true와 클릭 하나, 방금 읽은 submission으로만 한다. "
+        next.put("description", tool.get("description") + " "
+            + "맡긴 구매의 제출은 purchase=true와 클릭 하나, 방금 읽은 submission으로만 한다. "
             + "마지막 선택과 주문서를 비교하고 명백히 다른 상품이나 옵션이면 제출하지 말고 사람에게 다시 묻는다. 상품명은 product, 카드 표시는 card다. "
             + "화면에서 인증 없는 즉시 결제로 판단할 때만 humanConfirms=false로 보낸다. 인증에서 확정하면 true, 모르면 생략한다. 인증 화면을 직접 조작하지 않는다.");
         return next;
