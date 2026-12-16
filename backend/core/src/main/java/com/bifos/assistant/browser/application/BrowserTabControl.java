@@ -384,6 +384,19 @@ public class BrowserTabControl {
     }
 
 
+    /** 요청한 탭이 부모 탭에서 직접 열린 자식인지 확인한다. 연결을 읽지 못하면 허락하지 않는다. */
+    public boolean directlyOpenedBy(Long userId, String tabId, String parentTabId) {
+        return running(userId).map(browser -> {
+            try {
+                return parentTabId.equals(connector.openers(browser.cdp()).get(tabId));
+            } catch (RuntimeException ex) {
+                log.debug("browser opener lookup failed kind={}", ex.getClass().getSimpleName());
+                return false;
+            }
+        }).orElse(false);
+    }
+
+
     /**
      * 로그인 잠금이 있는 동안 연 탭을 따라 올라가 지키는 로그인 탭에 닿는 탭이다. 간편 로그인 팝업을 지킬 탭에 넣기 전의 짧은 사이에도 에이전트 도구가 보지
      * 못하게 한다(in-chat-login 설계 「PR7 고른 단추와 새 탭, 팝업」). 연 탭을 읽지 못하면 지키는 탭 밖의 탭을 모두 가린다.
