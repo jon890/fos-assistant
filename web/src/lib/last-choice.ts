@@ -1,0 +1,436 @@
+import type { components } from "./contracts/generated/control-plane.ts";
+
+/**
+ * 맡긴 구매의 마지막 선택 카드다(docs/features/connectors/purchase-flow/design.md 의 「선택과 미리 읽기」, 「화면과 서버의 계약」).
+ * 서버가 봉인한 후보, 미리 읽은 조건, 합계와 청구액만 그린다. 화면은 후보와 옵션 번호, 수량, 포인트 사용액, 카드 번호만 보내고
+ * 서버가 같은 개정의 값으로 다시 확인한다. Node 테스트가 읽는 런타임 모듈이라 상대 import 를 쓴다(rule-59).
+ */
+
+type S = components["schemas"];
+export type LastChoice = S["LastChoiceView"];
+export type ChoiceCandidate = S["OfferCandidate"];
+export type ChoiceVariant = S["OfferVariant"];
+export type ChoiceStage = S["ChoiceStage"];
+export type ChoiceIntent = S["ChoiceIntent"];
+
+export const CHOICE_STAGES = [
+  "CANDIDATES",
+  "OPTIONS",
+  "READING",
+  "READY",
+  "CHOSEN",
+  "PRICE",
+  "DECLINED",
+  "EXPIRED",
+  "CLOSED",
+] as const satisfies readonly ChoiceStage[];
+const INTENTS = ["PREPARE", "BUY"] as const satisfies readonly ChoiceIntent[];
+
+/** 사람이 고르거나 확인할 차례인 단계다. 확인할 일로 센다. 시간이 지난 단계는 세지 않는다(스펙 REQ15) */
+const PERSON_STAGES: readonly ChoiceStage[] = [
+  "CANDIDATES",
+  "OPTIONS",
+  "READY",
+  "PRICE",
+];
+/** 카드가 아직 끝나지 않아 단계 안에 펼쳐 둘 단계다. 시간이 지난 단계는 「다시 찾기」 가 남아 펼친다 */
+const LIVE_STAGES: readonly ChoiceStage[] = [
+  ...PERSON_STAGES,
+  "READING",
+  "EXPIRED",
+];
+
+const QUANTITY_MAX = 99;
+const AMOUNT_BOUND = 1_000_000_000;
+const CANDIDATES_MAX = 20;
+const VARIANTS_MAX = 100;
+const CARDS_MAX = 20;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export function personStage(choice: Pick<LastChoice, "stage">): boolean {
+  return PERSON_STAGES.includes(choice.stage);
+}
+
+export function liveStage(choice: Pick<LastChoice, "stage">): boolean {
+  return LIVE_STAGES.includes(choice.stage);
+}
+
+/** 후보의 옵션을 묶음 이름별로 나눈다. 차례는 처음 나온 차례다 */
+export function variantGroups(candidate: ChoiceCandidate) {
+  const groups = new Map<string, ChoiceVariant[]>();
+  for (const option of candidate.options)
+    groups.set(option.group, [...(groups.get(option.group) ?? []), option]);
+  return [...groups].map(([name, values]) => ({ name, values }));
+}
+
+/** 묶음마다 값이 둘 이상이면 옵션 단계에서 사람이 사진을 보고 고른다. 하나뿐이거나 없으면 후보 카드에서 바로 조건을 읽는다(스펙 REQ11) */
+export function needsOptionStep(candidate: ChoiceCandidate): boolean {
+  return variantGroups(candidate).some((group) => group.values.length > 1);
+}
+
+/** 배송비를 더한 후보 한 개의 합계다. 배송비를 모르면 상품 가격만이다 */
+export function candidateTotal(candidate: ChoiceCandidate): number {
+  return candidate.priceKrw + (candidate.shippingKrw ?? 0);
+}
+
+/** 배송비를 더해 예산을 넘는 후보다. 고를 수 없다(스펙 REQ3) */
+export function overBudget(
+  choice: Pick<LastChoice, "budgetKrw">,
+  candidate: ChoiceCandidate,
+): boolean {
+  return (
+    choice.budgetKrw !== undefined &&
+    candidateTotal(candidate) > choice.budgetKrw
+  );
+}
+
+/**
+ * 이번 구성에서 쓸 수 있는 포인트 상한이다. 잔액이나 허용액을 읽지 못했으면 0 이다. 서버의 `Terms.limit` 와 같은 식이다
+ */
+export function pointsLimit(
+  choice: Pick<LastChoice, "conditions" | "orderTotalKrw">,
+): number {
+  const terms = choice.conditions;
+  if (
+    !terms?.pointsSupported ||
+    terms.balanceKrw === undefined ||
+    terms.usableKrw === undefined ||
+    choice.orderTotalKrw === undefined
+  )
+    return 0;
+  return Math.min(choice.orderTotalKrw, terms.balanceKrw, terms.usableKrw);
+}
+
+/** 마지막 카드에서 고르는 값이다. 개정이 바뀌면 버리고 서버 값으로 돌아간다 */
+export type ChoicePick = { pointsKrw: number; cardId: string | null };
+
+/** 포인트를 뺀 카드 청구액이다 */
+export function chargeOf(
+  choice: Pick<LastChoice, "orderTotalKrw">,
+  pick: ChoicePick,
+): number | null {
+  return choice.orderTotalKrw === undefined
+    ? null
+    : choice.orderTotalKrw - pick.pointsKrw;
+}
+
+/**
+ * 마지막 단추를 누를 수 있는가. 서버의 `LastChoice.choose` 와 같은 조건을 화면에서 먼저 본다. 서버가 다시 확인한다.
+ * 준비만 맡겼으면 포인트와 카드를 보내지 않는다. 구매는 청구액이 0원이면 카드 없이, 아니면 확인한 카드 하나로 진행한다.
+ */
+export function commitBlocked(
+  choice: LastChoice,
+  pick: ChoicePick,
+): string | null {
+  if (!choice.canCommit) return blockedReason(choice);
+  if (choice.intent === "PREPARE") return null;
+  const limit = pointsLimit(choice);
+  if (
+    !Number.isSafeInteger(pick.pointsKrw) ||
+    pick.pointsKrw < 0 ||
+    pick.pointsKrw > limit
+  )
+    return `포인트는 0원부터 ${won(limit)}까지 쓸 수 있어요.`;
+  const charge = chargeOf(choice, pick);
+  if (charge === 0) return null;
+  const cards = choice.conditions?.cards ?? [];
+  if (!cards.some((card) => card.id === pick.cardId))
+    return "결제할 카드를 골라 주세요.";
+  return null;
+}
+
+/** 서버가 단추를 끈 까닭이다. 화면이 아는 값으로만 고른다 */
+function blockedReason(choice: LastChoice): string | null {
+  if (choice.stage !== "READY") return null;
+  const terms = choice.conditions;
+  if (!terms?.ready) return "결제 조건을 다 읽지 못했어요.";
+  if (
+    choice.budgetKrw !== undefined &&
+    choice.orderTotalKrw !== undefined &&
+    choice.orderTotalKrw > choice.budgetKrw
+  )
+    return `예산 ${won(choice.budgetKrw)}을 넘어 고를 수 없어요.`;
+  if (
+    choice.intent === "BUY" &&
+    terms.cards.length === 0 &&
+    choice.orderTotalKrw !== pointsLimit(choice)
+  )
+    return "결제할 카드를 읽지 못했어요.";
+  return null;
+}
+
+/** 서버가 준 처음 값이다. 고른 카드가 없고 확인한 카드가 하나뿐이면 그 카드를 고른다 */
+export function initialPick(choice: LastChoice): ChoicePick {
+  const cards = choice.conditions?.cards ?? [];
+  return {
+    pointsKrw: Math.min(choice.pointsKrw, pointsLimit(choice)),
+    cardId: choice.cardId ?? (cards.length === 1 ? cards[0].id : null),
+  };
+}
+
+/** 마지막 단추의 글이다. 금액과 동작을 함께 적는다(스펙 REQ4, REQ8) */
+export function commitLabel(choice: LastChoice, pick: ChoicePick): string {
+  if (choice.intent === "PREPARE") return "주문서 준비";
+  const charge = chargeOf(choice, pick);
+  return charge === null ? "구매 진행" : `${won(charge)} 구매 진행`;
+}
+
+export function won(value: number): string {
+  return `${new Intl.NumberFormat("ko-KR").format(value)}원`;
+}
+
+/** 미리 읽기 본문이다. 모양이 틀리면 `null` 이다. 서버 라우트가 계약 칸만 옮긴다 */
+export function safePreviewBody(value: unknown) {
+  const body = object(value);
+  if (!body) return null;
+  const selection = safeSelection(body);
+  return selection && { ...selection };
+}
+
+/** 마지막 선택 본문이다. 모양이 틀리면 `null` 이다 */
+export function safeCommitBody(value: unknown) {
+  const body = object(value);
+  if (!body || !INTENTS.includes(body.intent as ChoiceIntent)) return null;
+  const selection = safeSelection(body);
+  return selection && { ...selection, intent: body.intent as ChoiceIntent };
+}
+
+/** 금액 인상 확인 본문이다. 모양이 틀리면 `null` 이다 */
+export function safeConfirmBody(value: unknown) {
+  const body = object(value);
+  if (!body || !revision(body.revision) || typeof body.accept !== "boolean")
+    return null;
+  return { revision: body.revision as number, accept: body.accept };
+}
+
+function safeSelection(body: Record<string, unknown>) {
+  if (
+    !revision(body.revision) ||
+    !text(body.candidateId, 200) ||
+    !Array.isArray(body.optionIds) ||
+    body.optionIds.length > VARIANTS_MAX ||
+    !body.optionIds.every((id) => text(id, 200)) ||
+    !quantity(body.quantity) ||
+    !amount(body.pointsKrw) ||
+    (body.cardId !== undefined && !uuid(body.cardId))
+  )
+    return null;
+  return {
+    revision: body.revision as number,
+    candidateId: body.candidateId as string,
+    optionIds: [...(body.optionIds as string[])],
+    quantity: body.quantity as number,
+    pointsKrw: body.pointsKrw as number,
+    ...(body.cardId === undefined ? {} : { cardId: body.cardId as string }),
+  };
+}
+
+/** Control Plane 이 준 마지막 선택에서 계약 칸만 옮긴다. 모양이 틀리면 던진다 */
+export function safeLastChoice(value: unknown): LastChoice {
+  const item = need(object(value));
+  if (!CHOICE_STAGES.includes(item.stage as ChoiceStage)) throw new Error();
+  if (!INTENTS.includes(item.intent as ChoiceIntent)) throw new Error();
+  if (!text(item.expiresAt, 64)) throw new Error();
+  const expiresAt = item.expiresAt as string;
+  if (Number.isNaN(Date.parse(expiresAt))) throw new Error();
+  const flags = [
+    "loading",
+    "canPreview",
+    "canCommit",
+    "canConfirmPrice",
+    "canCancel",
+    "canRetry",
+  ] as const;
+  for (const flag of flags)
+    if (typeof item[flag] !== "boolean") throw new Error();
+  if (!revision(item.revision) || !quantity(item.quantity)) throw new Error();
+  if (!amount(item.pointsKrw)) throw new Error();
+  const optionIds = list(item.optionIds, VARIANTS_MAX).map((id) =>
+    need(text(id, 200) ? (id as string) : null),
+  );
+  return {
+    stage: item.stage as ChoiceStage,
+    revision: item.revision as number,
+    expiresAt,
+    intent: item.intent as ChoiceIntent,
+    candidates: list(item.candidates, CANDIDATES_MAX).map(safeCandidate),
+    quantity: item.quantity as number,
+    ...num("budgetKrw", item.budgetKrw),
+    ...str("candidateId", item.candidateId, line(200)),
+    optionIds,
+    loading: item.loading as boolean,
+    ...(item.conditions == null
+      ? {}
+      : { conditions: safeConditions(item.conditions) }),
+    pointsKrw: item.pointsKrw as number,
+    ...str("cardId", item.cardId, uuid),
+    ...num("orderTotalKrw", item.orderTotalKrw),
+    ...num("chargeKrw", item.chargeKrw),
+    ...(item.change == null ? {} : { change: safeChange(item.change) }),
+    canPreview: item.canPreview as boolean,
+    canCommit: item.canCommit as boolean,
+    canConfirmPrice: item.canConfirmPrice as boolean,
+    canCancel: item.canCancel as boolean,
+    canRetry: item.canRetry as boolean,
+  };
+}
+
+function safeCandidate(value: unknown): ChoiceCandidate {
+  const item = need(object(value));
+  if (typeof item.available !== "boolean") throw new Error();
+  return {
+    id: need(text(item.id, 200) ? (item.id as string) : null),
+    title: need(text(item.title, 200) ? (item.title as string) : null),
+    store: need(text(item.store, 200) ? (item.store as string) : null),
+    url: need(https(item.url) ? (item.url as string) : null),
+    ...str("imageUrl", item.imageUrl, https),
+    ...str("compareUrl", item.compareUrl, https),
+    priceKrw: need(amount(item.priceKrw) ? (item.priceKrw as number) : null),
+    ...num("shippingKrw", item.shippingKrw),
+    ...str("arrival", item.arrival, line(200)),
+    ...num("lastPriceKrw", item.lastPriceKrw),
+    ...str("lastPaidAt", item.lastPaidAt, line(40)),
+    available: item.available,
+    options: list(item.options, VARIANTS_MAX).map(safeVariant),
+  };
+}
+
+function safeVariant(value: unknown): ChoiceVariant {
+  const item = need(object(value));
+  if (typeof item.soldOut !== "boolean") throw new Error();
+  return {
+    id: need(text(item.id, 200) ? (item.id as string) : null),
+    group: need(text(item.group, 200) ? (item.group as string) : null),
+    label: need(text(item.label, 200) ? (item.label as string) : null),
+    ...str("imageUrl", item.imageUrl, https),
+    ...num("extraKrw", item.extraKrw, signedAmount),
+    soldOut: item.soldOut,
+  };
+}
+
+function safeConditions(value: unknown): S["ChoiceConditions"] {
+  const item = need(object(value));
+  for (const flag of ["pointsSupported", "cardsSupported", "ready"] as const)
+    if (typeof item[flag] !== "boolean") throw new Error();
+  if (!amount(item.shippingKrw) || !amount(item.discountKrw)) throw new Error();
+  return {
+    shippingKrw: item.shippingKrw as number,
+    discountKrw: item.discountKrw as number,
+    ...str("destination", item.destination, line(200)),
+    pointsSupported: item.pointsSupported as boolean,
+    ...num("balanceKrw", item.balanceKrw),
+    ...num("usableKrw", item.usableKrw),
+    cardsSupported: item.cardsSupported as boolean,
+    cards: list(item.cards, CARDS_MAX).map((card) => {
+      const row = need(object(card));
+      return {
+        id: need(uuid(row.id) ? (row.id as string) : null),
+        label: need(text(row.label, 100) ? (row.label as string) : null),
+      };
+    }),
+    ready: item.ready as boolean,
+  };
+}
+
+function safeChange(value: unknown): S["ChoicePriceChange"] {
+  const item = need(object(value));
+  const keys = [
+    "previousTotalKrw",
+    "previousChargeKrw",
+    "orderTotalKrw",
+    "chargeKrw",
+  ] as const;
+  for (const key of keys) if (!amount(item[key])) throw new Error();
+  return {
+    previousTotalKrw: item.previousTotalKrw as number,
+    previousChargeKrw: item.previousChargeKrw as number,
+    orderTotalKrw: item.orderTotalKrw as number,
+    chargeKrw: item.chargeKrw as number,
+  };
+}
+
+/** 값이 없으면 칸을 빼고, 있으면 검사를 지난 값만 둔다. 틀리면 던진다 */
+function optional<K extends string, T>(
+  key: K,
+  value: unknown,
+  check: (value: unknown) => boolean,
+): Partial<Record<K, T>> {
+  if (value == null) return {};
+  if (!check(value)) throw new Error();
+  return { [key]: value } as Partial<Record<K, T>>;
+}
+
+const num = <K extends string>(
+  key: K,
+  value: unknown,
+  check: (value: unknown) => boolean = amount,
+) => optional<K, number>(key, value, check);
+const str = <K extends string>(
+  key: K,
+  value: unknown,
+  check: (value: unknown) => boolean,
+) => optional<K, string>(key, value, check);
+const line = (max: number) => (value: unknown) => text(value, max);
+
+function need<T>(value: T | null): T {
+  if (value === null) throw new Error();
+  return value;
+}
+
+function object(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function list(value: unknown, max: number): unknown[] {
+  if (!Array.isArray(value) || value.length > max) throw new Error();
+  return value;
+}
+
+/** 공백이 아닌 한 줄 글이다 */
+function text(value: unknown, max: number): boolean {
+  return (
+    typeof value === "string" &&
+    value.trim().length > 0 &&
+    [...value].length <= max &&
+    !/[\u0000-\u001f\u007f-\u009f]/.test(value)
+  );
+}
+
+function amount(value: unknown): boolean {
+  return (
+    Number.isSafeInteger(value) &&
+    (value as number) >= 0 &&
+    (value as number) < AMOUNT_BOUND
+  );
+}
+
+/** 옵션 추가 금액은 할인 옵션이면 음수일 수 있다 */
+function signedAmount(value: unknown): boolean {
+  return (
+    Number.isSafeInteger(value) && Math.abs(value as number) < AMOUNT_BOUND
+  );
+}
+
+function revision(value: unknown): boolean {
+  return Number.isSafeInteger(value) && (value as number) >= 1;
+}
+
+function quantity(value: unknown): boolean {
+  return (
+    Number.isInteger(value) &&
+    (value as number) >= 1 &&
+    (value as number) <= QUANTITY_MAX
+  );
+}
+
+function uuid(value: unknown): boolean {
+  return typeof value === "string" && UUID_PATTERN.test(value);
+}
+
+/** 링크와 사진은 https 주소만 그린다 */
+function https(value: unknown): boolean {
+  return typeof value === "string" && /^https:\/\/\S{1,2040}$/.test(value);
+}

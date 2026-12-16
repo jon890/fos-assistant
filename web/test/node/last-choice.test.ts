@@ -1,0 +1,272 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  commitBlocked,
+  commitLabel,
+  initialPick,
+  liveStage,
+  needsOptionStep,
+  overBudget,
+  personStage,
+  pointsLimit,
+  safeCommitBody,
+  safeConfirmBody,
+  safeLastChoice,
+  safePreviewBody,
+  type LastChoice,
+} from "../../src/lib/last-choice.ts";
+import { safeProductOffer } from "../../src/lib/product-offer.ts";
+import { offerLive } from "../../src/lib/offer-state.ts";
+
+const OFFER = "0f0e0d0c-0b0a-4908-8706-050403020100";
+const CARD = "1a2b3c4d-0000-4000-8000-000000000009";
+const CARD2 = "1a2b3c4d-0000-4000-8000-00000000000a";
+
+function view(overrides: Record<string, unknown> = {}) {
+  return {
+    stage: "READY",
+    revision: 3,
+    expiresAt: "2099-01-01T00:00:00Z",
+    intent: "BUY",
+    candidates: [
+      {
+        id: "c1",
+        title: "합성 머그컵",
+        store: "가게A",
+        url: "https://shop.example/a/1",
+        priceKrw: 15900,
+        shippingKrw: 3000,
+        available: true,
+        options: [
+          {
+            id: "o1",
+            group: "색상",
+            label: "흰색",
+            soldOut: false,
+            extraKrw: 0,
+          },
+          { id: "o2", group: "색상", label: "검정", soldOut: true },
+        ],
+      },
+    ],
+    quantity: 1,
+    budgetKrw: 20000,
+    candidateId: "c1",
+    optionIds: ["o1"],
+    loading: false,
+    conditions: {
+      shippingKrw: 3000,
+      discountKrw: 0,
+      destination: "집",
+      pointsSupported: true,
+      balanceKrw: 5000,
+      usableKrw: 2000,
+      cardsSupported: true,
+      cards: [
+        { id: CARD, label: "합성카드 •••• 1234" },
+        { id: CARD2, label: "다른카드 •••• 5678" },
+      ],
+      ready: true,
+    },
+    pointsKrw: 0,
+    orderTotalKrw: 18900,
+    chargeKrw: 18900,
+    canPreview: true,
+    canCommit: true,
+    canConfirmPrice: false,
+    canCancel: true,
+    canRetry: false,
+    ...overrides,
+  };
+}
+
+const parsed = (overrides: Record<string, unknown> = {}) =>
+  safeLastChoice(view(overrides));
+
+test("마지막 선택 카드는 계약 칸만 옮기고 모양이 틀리면 버린다", () => {
+  const choice = parsed();
+  assert.equal(choice.stage, "READY");
+  assert.equal(choice.conditions?.cards.length, 2);
+  assert.throws(() => parsed({ stage: "PAID" }));
+  assert.throws(() => parsed({ intent: "ORDER" }));
+  assert.throws(() => parsed({ revision: 0 }));
+  assert.throws(() =>
+    parsed({
+      candidates: [{ ...view().candidates[0], url: "http://shop.example" }],
+    }),
+  );
+  assert.throws(() =>
+    parsed({
+      conditions: {
+        ...view().conditions,
+        cards: [{ id: "not-a-uuid", label: "x" }],
+      },
+    }),
+  );
+});
+
+test("새 형식 카드는 제목만 든 원문과 마지막 선택으로 읽고 이전 판매처 카드는 그대로 읽는다", () => {
+  const offer = safeProductOffer({
+    offerId: OFFER,
+    status: "OPEN",
+    expiresAt: "2099-01-01T00:00:00Z",
+    rootExecutionId: 7,
+    snapshot: { title: "합성 머그컵" },
+    choice: null,
+    actionId: null,
+    purchaseApproval: null,
+    lastChoice: view({ stage: "CANDIDATES" }),
+  });
+  assert.equal(offer.snapshot.title, "합성 머그컵");
+  assert.deepEqual(offer.snapshot.sellers, []);
+  assert.equal(offer.lastChoice?.stage, "CANDIDATES");
+  assert.equal(offer.purchaseApproval, null);
+  // 마지막 선택이 없는 카드는 판매처 원문이 없으면 이전처럼 버린다
+  assert.throws(() =>
+    safeProductOffer({ ...offer, lastChoice: null, snapshot: { title: "x" } }),
+  );
+});
+
+test("사람이 고르거나 확인할 단계만 확인할 일로 세고 시간이 지난 선택은 세지 않는다", () => {
+  for (const stage of ["CANDIDATES", "OPTIONS", "READY", "PRICE"])
+    assert.equal(personStage({ stage } as LastChoice), true, stage);
+  for (const stage of ["READING", "CHOSEN", "DECLINED", "EXPIRED", "CLOSED"])
+    assert.equal(personStage({ stage } as LastChoice), false, stage);
+  assert.equal(liveStage({ stage: "EXPIRED" } as LastChoice), true);
+  assert.equal(liveStage({ stage: "CHOSEN" } as LastChoice), false);
+  assert.equal(
+    offerLive({
+      status: "CHOSEN",
+      purchaseApproval: null,
+      lastChoice: parsed({ stage: "PRICE" }),
+    }),
+    true,
+  );
+});
+
+test("옵션 묶음에 값이 둘 이상일 때만 옵션 단계를 거치고 배송비를 더해 예산을 넘는 후보는 고를 수 없다", () => {
+  const choice = parsed();
+  const candidate = choice.candidates[0];
+  assert.equal(needsOptionStep(candidate), true);
+  assert.equal(
+    needsOptionStep({ ...candidate, options: [candidate.options[0]] }),
+    false,
+  );
+  assert.equal(overBudget(choice, candidate), false);
+  assert.equal(overBudget(choice, { ...candidate, shippingKrw: 4200 }), true);
+  assert.equal(overBudget(parsed({ budgetKrw: null }), candidate), false);
+});
+
+test("포인트 상한은 합계, 잔액, 허용액 가운데 가장 작은 값이고 잔액을 모르면 0원이다", () => {
+  assert.equal(pointsLimit(parsed()), 2000);
+  const known = view().conditions;
+  assert.equal(
+    pointsLimit(parsed({ conditions: { ...known, usableKrw: 99999 } })),
+    5000,
+  );
+  assert.equal(
+    pointsLimit(
+      parsed({
+        conditions: { ...known, balanceKrw: 99999, usableKrw: 99999 },
+      }),
+    ),
+    18900,
+  );
+  assert.equal(
+    pointsLimit(parsed({ conditions: { ...known, balanceKrw: null } })),
+    0,
+  );
+});
+
+test("포인트 2,000원을 쓰면 18,900원 중 16,900원 구매 진행이고 카드를 골라야 누를 수 있다", () => {
+  const choice = parsed();
+  assert.equal(
+    commitLabel(choice, { pointsKrw: 2000, cardId: CARD }),
+    "16,900원 구매 진행",
+  );
+  assert.equal(
+    commitBlocked(choice, { pointsKrw: 2000, cardId: null }),
+    "결제할 카드를 골라 주세요.",
+  );
+  assert.equal(commitBlocked(choice, { pointsKrw: 2000, cardId: CARD }), null);
+  assert.match(
+    commitBlocked(choice, { pointsKrw: 2001, cardId: CARD }) ?? "",
+    /2,000원까지/,
+  );
+});
+
+test("포인트로 전액을 내면 청구액은 0원이고 카드 없이 누를 수 있다", () => {
+  const conditions = {
+    ...view().conditions,
+    balanceKrw: 50000,
+    usableKrw: 50000,
+  };
+  const choice = parsed({ conditions });
+  assert.equal(
+    commitLabel(choice, { pointsKrw: 18900, cardId: null }),
+    "0원 구매 진행",
+  );
+  assert.equal(commitBlocked(choice, { pointsKrw: 18900, cardId: null }), null);
+});
+
+test("준비만 맡겼으면 단추는 주문서 준비이고 포인트와 카드를 보지 않는다", () => {
+  const choice = parsed({ intent: "PREPARE" });
+  assert.equal(
+    commitLabel(choice, { pointsKrw: 0, cardId: null }),
+    "주문서 준비",
+  );
+  assert.equal(commitBlocked(choice, { pointsKrw: 0, cardId: null }), null);
+});
+
+test("서버가 단추를 끈 카드는 예산 초과와 읽지 못한 조건을 까닭으로 알린다", () => {
+  assert.match(
+    commitBlocked(parsed({ canCommit: false, orderTotalKrw: 21000 }), {
+      pointsKrw: 0,
+      cardId: CARD,
+    }) ?? "",
+    /예산 20,000원/,
+  );
+  assert.equal(
+    commitBlocked(
+      parsed({
+        canCommit: false,
+        conditions: { ...view().conditions, ready: false },
+      }),
+      { pointsKrw: 0, cardId: CARD },
+    ),
+    "결제 조건을 다 읽지 못했어요.",
+  );
+});
+
+test("확인한 카드가 하나뿐이면 그 카드를 미리 고르고 둘 이상이면 고르지 않는다", () => {
+  assert.equal(initialPick(parsed()).cardId, null);
+  const one = { ...view().conditions, cards: [view().conditions.cards[0]] };
+  assert.equal(initialPick(parsed({ conditions: one })).cardId, CARD);
+  assert.equal(initialPick(parsed({ cardId: CARD2 })).cardId, CARD2);
+});
+
+test("서버 라우트는 계약 칸만 옮기고 금액이나 틀린 값을 받지 않는다", () => {
+  const body = {
+    revision: 3,
+    candidateId: "c1",
+    optionIds: ["o1"],
+    quantity: 2,
+    pointsKrw: 2000,
+    cardId: CARD,
+  };
+  assert.deepEqual(safePreviewBody({ ...body, chargeKrw: 1 }), body);
+  assert.equal(safePreviewBody({ ...body, quantity: 100 }), null);
+  assert.equal(safePreviewBody({ ...body, cardId: "x" }), null);
+  assert.equal(safePreviewBody({ ...body, pointsKrw: -1 }), null);
+  assert.deepEqual(safeCommitBody({ ...body, intent: "BUY" }), {
+    ...body,
+    intent: "BUY",
+  });
+  assert.equal(safeCommitBody(body), null);
+  assert.equal(safeCommitBody({ ...body, intent: "PAY" }), null);
+  assert.deepEqual(safeConfirmBody({ revision: 4, accept: false, x: 1 }), {
+    revision: 4,
+    accept: false,
+  });
+  assert.equal(safeConfirmBody({ revision: 4, accept: "yes" }), null);
+});
