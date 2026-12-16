@@ -411,6 +411,23 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("일반 단일 클릭의 대상을 서비스가 찾지 못하면 page_changed로 돌려준다")
+    void reportsUnmatchedSingleClick() {
+        String buttons = """
+            [{"ref":"e1","kind":"button","label":"사이즈 펼치기","effect":"blocked","click_key":"상품 옵션"}]
+            """;
+        show(buttons);
+        List<PageStep> steps = List.of(PageStep.click("e1"));
+        service.actAnswer = new BrowserScreenLink.Refused<>("page_changed", "", "", "");
+
+        assertThat(acts.act(OWNER, unread(), screen(buttons, steps), steps, false, LOG))
+            .isEqualTo(new PageActResult(PageActStatus.PAGE_CHANGED, 0, "T1"));
+        assertThat(service.acts.getLast().steps().getFirst().target().clickMatch())
+            .isEqualTo(new BrowserScreenLink.ClickMatch("상품 옵션", 1));
+    }
+
+
+    @Test
     @DisplayName("서비스가 아무것도 하지 않고 서명해 거절하면 모든 줄을 실패로 채워 확인 중으로 남는 줄이 없다")
     void settlesEveryLineOnSignedRefusal() {
         List<PageStep> steps = List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2"));

@@ -2064,6 +2064,46 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/chat/conversations/{conversationId}/messages/page
+  /api/v1/chat/conversations/{conversationId}/messages/{messageId}/photo:
+    get:
+      tags:
+      - chat
+      operationId: answerPhoto
+      description: 비서 답의 결과 항목 사진 칸(item image)에 적힌 주소의 사진을 서버가 받아 전한다. 그 답에 적힌 주소만 받는다. 휴대폰이 쇼핑몰에 직접 닿지 않게 한다
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: url
+        in: query
+        required: true
+        description: 답의 사진 칸에 적힌 https 주소. 화면이 읽은 글자 그대로 보낸다
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 사진 본문이다. Content-Type 은 받은 사진의 형식이다
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        4XX:
+          description: 요청이 거절됐다. 404 는 그 답에 없는 주소, 410 은 보이는 기간이 지난 답, 422 는 사진을 받지 못한 것이다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/messages/{messageId}/photo
   /api/v1/chat/conversations/{conversationId}/model-tier:
     put:
       tags:
@@ -5073,6 +5113,10 @@ components:
           type: array
           items:
             type: string
+    DelegationLineStatus:
+      type: string
+      description: 하위 작업을 맡긴 답의 줄은 하위 작업 상태를, 그 밖의 맡긴 줄은 실행 상태를 나타낸다
+      enum: [RUNNING, WAITING, BROWSER_WAIT, TIMED_OUT, SUCCEEDED, FAILED, CANCELLED]
     DelegationLine:
       type: object
       required: [executionId, parentExecutionId, status, agent]
@@ -5085,12 +5129,11 @@ components:
           nullable: true
           format: int64
         status:
-          type: string
-          enum:
-          - RUNNING
-          - SUCCEEDED
-          - FAILED
-          - CANCELLED
+          $ref: '#/components/schemas/DelegationLineStatus'
+        statusExecutionId:
+          type: integer
+          format: int64
+          description: 하위 작업 줄의 상태를 읽을 때 마지막으로 확인한 실행 번호다. 줄 번호는 첫 실행 번호를 유지한다
         agent:
           $ref: common.yaml#/components/schemas/AgentLabelView
     DeliveryView:

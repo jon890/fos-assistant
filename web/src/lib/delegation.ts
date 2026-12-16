@@ -16,6 +16,9 @@ export type DelegationLine = components["schemas"]["DelegationLine"];
 
 const STATUS_LABEL: Record<DelegationLine["status"], string> = {
   RUNNING: "진행 중",
+  WAITING: "확인 필요",
+  BROWSER_WAIT: "브라우저 대기",
+  TIMED_OUT: "시간 지남",
   SUCCEEDED: "끝남",
   FAILED: "실패",
   CANCELLED: "멈춤",
@@ -61,8 +64,8 @@ export function requestedByText(label: AgentLabel): string {
 }
 
 /**
- * 이력의 맡긴 줄과 사건으로 받은 줄을 합친다. 같은 실행이면 끝난 상태를 고른다. 끝난 상태는 다시 바뀌지 않으므로 늦게 온
- * 진행 중이 끝난 상태를 덮지 않는다. 실행 번호순이다.
+ * 이력의 맡긴 줄과 사건으로 받은 줄을 합친다. 하위 작업을 다시 실행했으면 더 최근 실행의 상태를 같은 줄에 둔다.
+ * 같은 실행 안에서는 늦게 온 진행 중이 멈추거나 끝난 줄을 덮지 않는다. 줄 번호순이다.
  */
 export function mergeDelegations(
   saved: DelegationLine[] | undefined,
@@ -76,21 +79,40 @@ export function mergeDelegations(
   for (const line of live) {
     if (line.parentExecutionId !== parentExecutionId) continue;
     const known = merged.get(line.executionId);
-    if (!known || known.status === "RUNNING")
-      merged.set(line.executionId, line);
+    if (acceptStatus(known, line, false)) merged.set(line.executionId, line);
   }
   return [...merged.values()].sort((a, b) => a.executionId - b.executionId);
 }
 
-/** 사건으로 받은 줄을 실행 번호로 넣는다. 이미 끝난 줄을 진행 중으로 되돌리지 않는다 */
+/** 사건으로 받은 상태를 맡긴 줄에 넣는다. */
 export function receiveDelegation(
   previous: DelegationLine[],
   next: DelegationLine,
 ): DelegationLine[] {
   const known = previous.find((line) => line.executionId === next.executionId);
-  if (known && known.status !== "RUNNING") return previous;
+  if (!acceptStatus(known, next, true)) return previous;
   return [
     ...previous.filter((line) => line.executionId !== next.executionId),
     next,
   ];
+}
+
+function ended(status: DelegationLine["status"]): boolean {
+  return (
+    status === "SUCCEEDED" || status === "FAILED" || status === "CANCELLED"
+  );
+}
+
+function acceptStatus(
+  known: DelegationLine | undefined,
+  next: DelegationLine,
+  fromEvents: boolean,
+): boolean {
+  if (!known) return true;
+  const knownRun = known.statusExecutionId ?? known.executionId;
+  const nextRun = next.statusExecutionId ?? next.executionId;
+  if (knownRun !== nextRun) return nextRun > knownRun;
+  if (ended(known.status)) return false;
+  if (known.status === "RUNNING" || ended(next.status)) return true;
+  return fromEvents && next.status !== "RUNNING";
 }

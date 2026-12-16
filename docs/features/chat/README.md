@@ -24,6 +24,7 @@
 | [답이 도는 중 보낸 글의 의도 판단과 반영](mid-turn-message/README.md) | 구현됨 | [스펙](mid-turn-message/spec.md), [설계](mid-turn-message/design.md) |
 | [휴대폰의 기본 대화와 맡긴 일 카드](mobile-default-chat/README.md) | 구현됨 | [스펙](mobile-default-chat/spec.md), [설계](mobile-default-chat/design.md) |
 | [지난 선택 카드 열어 두기](open-ask-cards/README.md) | 구현됨 | [스펙](open-ask-cards/spec.md), [설계](open-ask-cards/design.md) |
+| [결과 항목 사진](result-photo/README.md) | 구현됨 | [스펙](result-photo/spec.md) |
 | [기본 대화 하나와 아래 탭 바](single-chat-ui/README.md) | 구현됨 | [스펙](single-chat-ui/spec.md), [설계](single-chat-ui/design.md) |
 | [할 일 화면과 옆 패널 없애기](todo-screen/README.md) | 구현됨 | [스펙](todo-screen/spec.md), [설계](todo-screen/design.md) |
 | [따뜻한 동반자 화면](warm-companion/README.md) | 구현됨 | [스펙](warm-companion/spec.md), [설계](warm-companion/design.md) |

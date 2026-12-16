@@ -14,6 +14,7 @@ import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,7 +34,8 @@ class McpTaskKnowledgeReadTest {
         var knowledge = mock(TaskKnowledge.class);
         var routes = new PlaybookRoutes(books);
         var bindings = mock(AgentConnectorBindings.class);
-        var reader = new McpTaskKnowledgeRead(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class), routes, bindings);
+        var reader = new McpTaskKnowledgeRead(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class), routes, bindings,
+            mock(PurchaseRequests.class));
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
         var execution = mock(AgentExecution.class);
@@ -62,5 +64,44 @@ class McpTaskKnowledgeReadTest {
             assertThat(reader.read(caller, old)).containsEntry("isError", true);
             assertThat(reader.read(caller, search).toString()).contains("브라우저 본문").doesNotContain("플러그인 본문");
         });
+    }
+
+
+    @Test
+    @DisplayName("마지막 선택으로 받은 구매만 새 결제 절을 읽고, 이전 방식의 실행은 공통 요령과 사이트 요령 모두 이전 넘기기 절을 읽는다")
+    void choiceSectionsOnlyForLastChoiceIntake() {
+        var books = mock(ServicePlaybooks.class);
+        var knowledge = mock(TaskKnowledge.class);
+        var purchases = mock(PurchaseRequests.class);
+        var reader = new McpTaskKnowledgeRead(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class),
+            new PlaybookRoutes(books), mock(AgentConnectorBindings.class), purchases);
+        var user = mock(CurrentUser.class);
+        when(user.id()).thenReturn(7L);
+        var execution = mock(AgentExecution.class);
+        when(execution.conversationId()).thenReturn(3L);
+        var caller = new McpCaller(user, execution, new McpCallContext("root", "session", "call"));
+        var main = PlaybookFormat.MAIN;
+        var files = Map.of(main, new PlaybookFile(1L, main, "", 2, null));
+        when(books.find("store")).thenReturn(Optional.of(new PlaybookSite(new Playbook("store", "쇼핑", List.of(), null, List.of(
+            new Playbook.Section("browser-checkout", "주문서 넘기기", main, "주문서에서 사람에게 넘긴다"),
+            new Playbook.Section("browser-checkout-choice", "주문서 채우고 제출", main, "마지막 선택대로 결제 단추를 누른다"))), files)));
+        when(books.find(PlaybookFormat.COMMON)).thenReturn(Optional.of(new PlaybookSite(new Playbook(PlaybookFormat.COMMON, "공통", List.of(), null, List.of(
+            new Playbook.Section("payment", "결제 넘기기", main, "ORDER_SHEET 로 넘긴다"),
+            new Playbook.Section("payment-choice", "맡긴 구매의 결제", main, "인증 화면만 넘긴다"))), files)));
+        when(knowledge.resolveSite(user, books, "store")).thenReturn(Optional.of("store"));
+        when(knowledge.resolveSite(user, books, PlaybookFormat.COMMON)).thenReturn(Optional.of(PlaybookFormat.COMMON));
+        var json = JsonMapper.builder().build();
+        var index = json.valueToTree(Map.of("site", "store"));
+        var common = json.valueToTree(Map.of("site", PlaybookFormat.COMMON));
+        var choice = json.valueToTree(Map.of("site", "store", "section", "browser-checkout-choice"));
+
+        assertThat(reader.read(caller, index).toString()).contains("주문서 넘기기").doesNotContain("주문서 채우고 제출");
+        assertThat(reader.read(caller, choice).toString()).doesNotContain("결제 단추를 누른다");
+        assertThat(reader.read(caller, common).toString()).contains("ORDER_SHEET 로 넘긴다").doesNotContain("인증 화면만 넘긴다");
+
+        when(purchases.usesChoice(execution)).thenReturn(true);
+        assertThat(reader.read(caller, index).toString()).contains("주문서 채우고 제출").doesNotContain("주문서 넘기기");
+        assertThat(reader.read(caller, choice).toString()).contains("결제 단추를 누른다");
+        assertThat(reader.read(caller, common).toString()).contains("인증 화면만 넘긴다").doesNotContain("ORDER_SHEET 로 넘긴다");
     }
 }
