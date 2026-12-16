@@ -146,7 +146,7 @@ public class ProductOffer extends CreatedAtEntity {
     }
 
 
-    /** 후보 다음에 별도 옵션 단계를 처음 펼칠 때와 마지막 선택을 받아 준비와 제출 시간을 남길 때 새 기한을 쓴다. */
+    /** 후보 다음에 별도 옵션 단계를 처음 펼칠 때만 새 기한을 쓴다. */
     public void choiceDeadline(Instant deadline) {
         requireOpen();
         if (!lastChoice) {

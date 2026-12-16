@@ -163,8 +163,6 @@ public class LastChoiceOffers implements PurchaseCandidates {
     void choose(CurrentUser user, UUID id, long revision, Selection selection, String intent) {
         update(user, id, revision, OfferStatus.OPEN, state -> {
             var result = state.choice().choose(state.listing(), selection, intent, state.now());
-            // 카드 행의 기한도 같이 늘린다. 제출 전 잠금(lock)이 카드 행과 봉인한 선택의 기한을 모두 본다.
-            state.row().choiceDeadline(result.expiresAt());
             state.row().choose(null);
             return result;
         });
@@ -213,7 +211,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
         require(row.lastChoice() && (expected == null ? row.status() == OfferStatus.OPEN || row.status() == OfferStatus.CHOSEN : row.status() == expected));
         Listing listing = validate(row, task);
         var choice = cards.read(row);
-        require(row.actionId() == null ? now.isBefore(row.expiresAt()) : choice.reopening() && row.status() == OfferStatus.CHOSEN);
+        // 열린 카드는 선택 단계의 기한(행)을 본다. 고른 카드는 맡긴 때부터 늘어난 봉인한 선택의 기한만 본다(아래 줄).
+        // 행 기한은 늘리지 않아 다시 고른 카드가 원래 선택 기한을 물려받는다.
+        require(row.actionId() == null ? row.status() != OfferStatus.OPEN || now.isBefore(row.expiresAt())
+            : choice.reopening() && row.status() == OfferStatus.CHOSEN);
         require(revision == choice.revision() && now.isBefore(choice.expiresAt()));
         return new Locked(row, task, listing, choice, now);
     }
@@ -381,6 +382,14 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var latest = rows.getLast();
         return latest.lastChoice() && latest.actionId() == null && rows.stream().anyMatch(row -> rootId.equals(row.actionId()))
             ? Optional.of(latest) : Optional.empty();
+    }
+
+
+    /** 다시 받은 카드가 아직 살아 있는가. 열린 카드는 선택 기한을, 고른 카드는 봉인한 선택의 기한을 본다. */
+    @Transactional(readOnly = true)
+    public boolean freshSelectionLive(Long subtaskId, Long rootId, Instant now) {
+        return freshSelection(subtaskId, rootId)
+            .filter(row -> row.openAt(now) || row.awaitingCheckout() && now.isBefore(cards.read(row).expiresAt())).isPresent();
     }
 
 

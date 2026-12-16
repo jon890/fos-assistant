@@ -427,7 +427,35 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(waits.of(subtaskId, Instant.EPOCH).human()).isTrue();
         assertThat(offers.confirmPrice(user, id, 5, true).lastChoice().chargeKrw()).isEqualTo(19900);
         assertThatThrownBy(() -> offers.confirmPrice(user, id, 5, true)).isInstanceOf(ApiException.class);
+        // 맡긴 때부터 30분이 지나면 늘어난 기한도 끝나 금액 대조를 받지 않는다.
+        clock.set(chosen.lastChoice().expiresAt());
+        assertThatThrownBy(() -> lastChoices.compare(caller, id, 6, new LastChoice.Price(19900, 19900), false))
+            .isInstanceOf(RuntimeException.class);
         assertThat(approvalRows()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("맡긴 뒤 다시 골라도 새 카드는 처음 선택 기한을 물려받아, 맡기기와 다시 고르기를 되풀이해 카드 수명을 늘리지 못한다")
+    void reselectKeepsSelectionDeadline() {
+        clock.set(clock.instant());
+        var start = clock.instant();
+        var caller = withChoice("BUY");
+        UUID id = openChoice(caller);
+        candidates.report(caller, preview(id, 1));
+        var card = onlyCard().lastChoice().conditions().cards().getFirst();
+        clock.set(start.plus(Duration.ofMinutes(29)));
+        var chosen = offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, card.id()), ChoiceIntent.BUY);
+        assertThat(chosen.lastChoice().expiresAt()).isEqualTo(start.plus(Duration.ofMinutes(59)));
+
+        clock.set(start.plus(Duration.ofSeconds(29 * 60 + 30)));
+        var again = offers.preview(user, id, chosen.lastChoice().revision(), CUP);
+        assertThat(again.offerId()).isNotEqualTo(id);
+        assertThat(again.expiresAt()).isEqualTo(start.plus(Duration.ofMinutes(30)));
+
+        // 처음 선택 기한이 지나면 맡긴 카드에서도 다시 고르기를 열지 않고, 새 카드도 더 고를 수 없다.
+        clock.set(start.plus(Duration.ofMinutes(31)));
+        assertThatThrownBy(() -> offers.preview(user, again.offerId(), again.lastChoice().revision(), CUP)).isInstanceOf(ApiException.class);
     }
 
 
