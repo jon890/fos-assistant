@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
@@ -206,7 +207,7 @@ public class BrowserTabControl {
             return switch (reply) {
                 case BrowserScreenLink.Unreachable<BrowserScreenLink.Navigated> unreachable -> throw new IllegalStateException("browser service unreachable");
                 case BrowserScreenLink.Refused<BrowserScreenLink.Navigated> refused -> throw "tab_crashed".equals(refused.code())
-                    ? new CrashedTabException(refused.tabId()) : new IllegalStateException("page navigation failed code=" + refused.code());
+                    ? new CrashedTabException(refused.tabId()) : new BrowserNavigationException(refused.code());
                 case BrowserScreenLink.Done<BrowserScreenLink.Navigated> done -> {
                     browsers.touch(userId);
                     yield new CdpTarget(done.value().tabId(), "", done.value().arrivedUrl());

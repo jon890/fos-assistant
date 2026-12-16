@@ -62,7 +62,8 @@ flowchart TD
 | `blocked_site`, `owned_site` | 403 | 있음 |
 | `tab_in_use`, `page_changed`, `tab_crashed`, `secret_visible` | 409 | 있음 |
 | `too_large` | 413 | 있음 |
-| `page_unreachable` | 502 | 있음 |
+| `page_unreachable`, `navigation_retryable` | 502 | 있음 |
+| `site_refused` | 403 | 있음 |
 
 ## Control Plane 쪽
 

@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
+import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import java.util.function.Supplier;
 import static org.mockito.Mockito.reset;
@@ -60,6 +61,9 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 화면 읽기 도구가 읽은 결과의 칸과 실패를 모델에 어떻게 돌려주는지 본다(docs/features/browser/agent-browser/design.md 의 「PR2 페이지 읽기」). */
 class McpBrowserPageReadTest {
@@ -123,13 +127,20 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("동시 수가 차면 실패 결과와 대화 안내를 함께 낸다")
+    @DisplayName("브라우저를 켤 자리가 없으면 재시도를 먼저 안내하고 상한을 다 쓰면 대화에 알린다")
     void reportsCapacity() {
         when(execution.conversationId()).thenReturn(12L);
         when(startPolicy.canStart(execution)).thenReturn(true);
         when(browsers.ensureReachable(user.id())).thenThrow(new ApiException(ErrorCode.BROWSER_CAPACITY, "capacity"));
 
-        assertThat(text(tools.read(caller, "A1"))).contains("browser_capacity");
+        Map<String, Object> pending = tools.read(caller);
+        assertThat(pending).containsEntry("isError", false);
+        assertThat(text(pending)).contains("browser_capacity", "browser_page_read");
+        verifyNoMoreInteractions(notices);
+
+        Map<String, Object> stopped = tools.read(caller);
+        assertThat(stopped).containsEntry("isError", true);
+        assertThat(text(stopped)).contains("retry_exhausted", "사용자에게 바로 알린다");
         verify(tabs, never()).read(eq(7L), any(), any());
         verify(notices).post(31L, 12L, BrowserRefusalNotices.Reason.BROWSER_CAPACITY);
     }
@@ -174,6 +185,44 @@ class McpBrowserPageReadTest {
 
         assertThat(opened.get("isError")).as(text(opened)).isEqualTo(false);
         assertThat(text(opened)).contains("browser_restarted", "다시 켰다").doesNotContain("tab_id");
+    }
+
+
+    @Test
+    @DisplayName("일시 접속 실패 뒤 남은 횟수와 다시 열 안내를 받고 호출하면 화면을 연다")
+    void opensAfterTemporaryConnectionFailure() {
+        String url = "https://shop.example.com/";
+        when(tabs.navigate(eq(7L), eq(url), anyBoolean(), any()))
+            .thenThrow(new BrowserNavigationException("navigation_retryable"))
+            .thenReturn(Optional.of(new CdpTarget("N1", "", url)));
+
+        var pending = tools.open(caller, url);
+        var body = JsonMapper.builder().build().readTree(text(pending));
+        assertThat(pending).containsEntry("isError", false);
+        assertThat(body.path("status").asString()).isEqualTo("page_unreachable");
+        assertThat(body.path("reason").asString()).isEqualTo("temporary_connection");
+        assertThat(body.path("remaining_attempts").asInt()).isPositive();
+        assertThat(body.path("retry_after_seconds").asInt()).isPositive();
+        assertThat(body.path("next").asString()).contains("browser_page_open");
+
+        var opened = tools.open(caller, url);
+        assertThat(opened).containsEntry("isError", false);
+        assertThat(text(opened)).contains("\"status\":\"ok\"");
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"blocked_site, non_public_address", "site_refused, site_refused", "page_unreachable, page_unreachable"})
+    @DisplayName("비공개 주소와 사이트의 거절 및 원인이 불명인 탐색 실패는 다시 열라고 안내하지 않는다")
+    void stopsWithoutAnAllowedRetry(String code, String expectedStatus) {
+        String url = "https://shop.example.com/";
+        when(tabs.navigate(eq(7L), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException(code));
+
+        var response = tools.open(caller, url);
+        var body = JsonMapper.builder().build().readTree(text(response));
+        assertThat(response).containsEntry("isError", true);
+        assertThat(body.path("status").asString()).isEqualTo(expectedStatus);
+        assertThat(body.path("next").asString()).isEqualTo(ToolFailureText.ASK_USER);
     }
 
 
@@ -389,7 +438,7 @@ class McpBrowserPageReadTest {
 
         verify(tabs).crashed(7L, "A1");
 
-        assertThat(failed.get("isError")).isEqualTo(true);
+        assertThat(failed.get("isError")).isEqualTo(false);
         assertThat(text(failed)).contains("tab_crashed", "화면", "browser_page_open").doesNotContain("탭", "unavailable");
     }
 
@@ -408,15 +457,27 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("응답하지 않는 브라우저의 되살리기를 자원 부족으로 멈춘 동안 화면 읽기는 browser_strained 로 잠시 쓸 수 없다고 알린다")
-    void reportsStrainedBrowser() {
+    @DisplayName("자원이 부족하면 기다릴 상한을 안내하고 브라우저가 응답하기 시작하면 화면을 읽는다")
+    void readsAfterResourceShortage() {
         when(startPolicy.canStart(execution)).thenReturn(true);
-        when(browsers.ensureReachable(user.id())).thenThrow(new BrowserStrainedException(BrowserStrain.Refusal.REVIVAL_LIMIT));
+        when(browsers.ensureReachable(user.id())).thenThrow(new BrowserStrainedException(BrowserStrain.Refusal.REVIVAL_LIMIT))
+            .thenReturn(new ReachableBrowser(ENDPOINT, false));
 
-        Map<String, Object> read = tools.read(caller, "A1");
+        Map<String, Object> read = tools.read(caller);
 
-        assertThat(text(read)).contains("browser_strained");
+        assertThat(read).containsEntry("isError", false);
+        var body = JsonMapper.builder().build().readTree(text(read));
+        assertThat(body.path("status").asString()).isEqualTo("browser_strained");
+        assertThat(body.path("reason").asString()).isEqualTo("resource_shortage");
+        assertThat(body.path("remaining_attempts").asInt()).isPositive();
+        assertThat(body.path("retry_after_seconds").asInt()).isPositive();
+        assertThat(body.path("next").asString()).contains("잠시 기다렸다가", "browser_page_read");
         verify(tabs, never()).read(eq(7L), any(), any());
+
+        screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "상품", "", false, List.of(), false, "S1"));
+        var recovered = tools.read(caller);
+        assertThat(recovered).containsEntry("isError", false);
+        assertThat(text(recovered)).contains("\"status\":\"ok\"", "상품");
     }
 
 

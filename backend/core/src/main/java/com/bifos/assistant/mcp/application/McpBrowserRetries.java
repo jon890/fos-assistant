@@ -1,0 +1,77 @@
+package com.bifos.assistant.mcp.application;
+
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.shared.util.ToolFailureText;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 브라우저 도구가 같은 까닭으로 기다렸다 다시 하라고 안내하는 횟수를 실행별로 센다. */
+final class McpBrowserRetries {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 한 실행에서 같은 까닭으로 다시 시도하게 하는 횟수다. */
+    private static final int RETRY_LIMIT = 1;
+    private static final Duration RETRY_DELAY = Duration.ofSeconds(2);
+    private static final int TRACKED_RUNS = 1024;
+    private final Map<Long, RetryBudget> budgets = new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, RetryBudget> eldest) {
+            return size() > TRACKED_RUNS;
+        }
+    };
+
+
+    private static final class RetryBudget {
+        private final Map<String, Integer> offered = new LinkedHashMap<>();
+        private long retryAt;
+    }
+
+
+    /** 기다림 응답을 받은 다음 호출을 실제 브라우저에 보내기 전에 남은 시간만 기다린다. */
+    boolean awaitRetry(McpCaller caller) {
+        long remaining;
+        synchronized (budgets) {
+            RetryBudget budget = budgets.get(caller.executionId());
+            remaining = budget == null ? 0 : budget.retryAt - System.nanoTime();
+        }
+        try {
+            if (remaining > 0) {
+                Thread.sleep(Duration.ofNanos(remaining));
+            }
+            return true;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+
+    Map<String, Object> retry(McpCaller caller, String status, String reason, String message, String next) {
+        Long runId = caller.executionId();
+        if (runId == null) {
+            return stop(status, "retry_exhausted", message);
+        }
+        int remaining;
+        synchronized (budgets) {
+            RetryBudget budget = budgets.computeIfAbsent(runId, ignored -> new RetryBudget());
+            int offered = budget.offered.getOrDefault(reason, 0);
+            if (offered >= RETRY_LIMIT) {
+                return stop(status, "retry_exhausted", message);
+            }
+            remaining = RETRY_LIMIT - offered;
+            budget.offered.put(reason, offered + 1);
+            budget.retryAt = System.nanoTime() + RETRY_DELAY.toNanos();
+        }
+        // 기다리는 상태는 MCP 오류가 아니다. Hermes 가 같은 서버의 다른 도구까지 잠그지 않게 한다.
+        return McpToolService.success(JSON.writeValueAsString(Map.of("status", status, "message", message, "reason", reason,
+            "remaining_attempts", remaining, "retry_after_seconds", RETRY_DELAY.toSeconds(),
+            "next", ToolFailureText.alternative(status, next).endLine())));
+    }
+
+
+    static Map<String, Object> stop(String status, String reason, String message) {
+        return McpToolService.jsonFailure(Map.of("status", status, "message", message, "reason", reason, "remaining_attempts", 0),
+            ToolFailureText.askUser(status));
+    }
+}
