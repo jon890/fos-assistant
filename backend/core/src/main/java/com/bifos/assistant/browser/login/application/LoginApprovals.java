@@ -13,10 +13,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -41,7 +38,7 @@ public class LoginApprovals {
      * 카드 단추를 누를 수 있는 단계다. 승인 기다림, 2단계 인증, 그림 글자(로그인 칸과 함께인 그림 글자 포함), 정보 제공 동의, 계정 고르기다. 누르는 단추는
      * 카드에 올린 번호뿐이다.
      */
-    private static final Set<LoginStep> PRESSABLE_STEPS = Set.of(LoginStep.SETTLED, LoginStep.CODE, LoginStep.CAPTCHA, LoginStep.CREDENTIALS,
+    private static final Set<LoginStep> PRESSABLE_STEPS = Set.of(LoginStep.HUMAN, LoginStep.CODE, LoginStep.CAPTCHA, LoginStep.CREDENTIALS,
         LoginStep.WRONG, LoginStep.CONSENT, LoginStep.ACCOUNT);
     /** 같은 진행 기록의 다시 요청 사이의 최소 간격이다. 두 번 누른 것으로 승인 요청이 두 번 가지 않게 한다. */
     static final Duration RETRY_GAP = Duration.ofSeconds(10);
@@ -109,7 +106,7 @@ public class LoginApprovals {
                 return logins.collapse(entry, before, LoginCardMarks.CREDENTIALS, again(entry));
             }
             // 승인 화면을 본 기록만 다시 요청한다. 로그인을 마치고 같은 주소에 머무는 화면은 처음부터 다시 하지 않는다
-            if (entry.finished || entry.tab == null || entry.step != LoginStep.SETTLED || !(entry.approvalSeen || entry.expiredBack)
+            if (entry.finished || entry.tab == null || entry.step != LoginStep.HUMAN || !(entry.approvalSeen || entry.expiredBack)
                 || (entry.retriedAt != null && entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
                 return LoginCards.state(entry, null);
             }
@@ -177,7 +174,7 @@ public class LoginApprovals {
      */
     private LoginCardState refill(LoginEntry entry, Judged judged) {
         List<String> fields = judged.form().cardFields(judged.step());
-        Optional<LoginValues> values = held(entry, fields);
+        Optional<LoginValues> values = entry.heldValues(fields);
         if (values.isEmpty()) {
             return apply(entry, judged);
         }
@@ -190,7 +187,7 @@ public class LoginApprovals {
             judging.nowOn(entry, entry.working().tab());
             state = logins.viewTab(entry, entry.userId);
         }
-        Optional<LoginValues> password = held(entry, List.of("password"));
+        Optional<LoginValues> password = entry.heldValues(List.of("password"));
         if (!entry.finished && password.isPresent() && state.fields().equals(List.of("password"))) {
             return fillHeld(entry, password.get());
         }
@@ -206,21 +203,6 @@ public class LoginApprovals {
         } finally {
             values.wipe();
         }
-    }
-
-
-    /** 진행 기록이 든 카드 값 가운데 고른 칸의 복사본이다. 칸 하나라도 값이 없으면 비어 있다. 부르는 쪽이 넣은 뒤 지운다. */
-    private static Optional<LoginValues> held(LoginEntry entry, List<String> fields) {
-        Map<String, byte[]> values = new HashMap<>();
-        for (String kind : fields) {
-            byte[] value = "username".equals(kind) ? entry.username : "password".equals(kind) ? entry.password : null;
-            if (value == null || value.length == 0) {
-                values.values().forEach(copy -> Arrays.fill(copy, (byte)0));
-                return Optional.empty();
-            }
-            values.put(kind, value.clone());
-        }
-        return values.isEmpty() ? Optional.empty() : Optional.of(new LoginValues(values));
     }
 
 
@@ -280,14 +262,13 @@ public class LoginApprovals {
     /** 사람이 고른 단추를 누르고 단계가 바뀔 때까지 기다린다. 누르기 직전 확인이 어긋나면 누르지 않고 다시 읽은 상태를 돌려준다. */
     private LoginCardState pressAndSettle(LoginEntry entry, LoginEntry.Pick pick) {
         LoginTab tab = entry.working();
-        int checks = entry.workChecks;
         logins.pressing(entry);
         if (!elements.press(entry.userId, tab, pick.doc(), pick.element())) {
             log.info("card approval press skipped site={}", entry.site);
             // 화면이 바뀌어 누르지 않았다. 숨은 요소가 끼어 번호만 밀리면 지문이 같아 옛 번호의 판단이 다시 나오므로, 그 판단을 지우고 1초를 기다리지 않고 지금 화면을 바로 판단한다
             forgetShown(entry);
-            // 휴대폰 승인으로 로그인 탭이 사이트로 넘어간 뒤 남은 단추를 누른 경우다. 판단이 끝을 봐도 작업 탭 확인을 거쳐야 끝이다
-            return logins.judgedEnd(entry, judging.card(entry, tab.tab(), LoginCards.state(entry, null), true), null, checks);
+            // 휴대폰 승인으로 로그인 탭이 사이트로 넘어간 뒤 남은 단추를 누른 경우다. 판단이 끝을 보면 끝이다
+            return logins.judgedEnd(entry, judging.card(entry, tab.tab(), LoginCards.state(entry, null), true));
         }
         log.info("card approval pressed site={}", entry.site);
         if (!pick.account().isEmpty() && entry.provider != null) {
@@ -331,22 +312,20 @@ public class LoginApprovals {
 
 
     /**
-     * 누르거나 다시 넣은 뒤의 판정으로 단계를 정하고 바뀐 화면을 바로 판단한다. 카드 상태 읽기와 같은 규칙이라, 판단이 끝을 보면 작업 탭에 로그인 화면이
-     * 남았는지 확인한 뒤에만 끝으로 돌려준다.
+     * 누르거나 다시 넣은 뒤의 판정으로 단계를 정하고 바뀐 화면을 바로 판단한다. 카드 상태 읽기와 같은 규칙이라 판단이 끝을 보면 끝이다.
      */
     private LoginCardState apply(LoginEntry entry, Judged judged) {
-        int checks = entry.workChecks;
         entry.progress = judged.progress();
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
         LoginCardState state = LoginCards.state(entry, judged.form(), logins.settle(entry, judged));
-        return entry.finished ? state : logins.judgedEnd(entry, judging.card(entry, entry.working().tab(), state, true), judged.form(), checks);
+        return entry.finished ? state : logins.judgedEnd(entry, judging.card(entry, entry.working().tab(), state, true));
     }
 
 
     /** 진행 기록의 잠금을 3초까지 기다려 잡는다. 카드가 닫힌 기록이면 놓고 거절한다. 잡으면 사람의 마지막 요청 때를 바꾼다. */
     private LoginEntry waitLocked(LoginEntry entry) {
         if (!entry.lockSoon()) {
-            throw new ApiException(ErrorCode.BROWSER_LOGIN_BUSY, "a card login is in progress");
+            throw BrowserLogins.busy(entry, "approval_locked");
         }
         if (entry.ended) {
             entry.lock.unlock();
@@ -355,7 +334,7 @@ public class LoginApprovals {
         if (entry.pressedKind != null) {
             // 접힌 동안은 다른 누르기를 받지 않는다(설계 「PR11 접힌 줄과 서버 단계」)
             entry.lock.unlock();
-            throw BrowserLogins.busy();
+            throw BrowserLogins.busy(entry, "approval_collapsed");
         }
         entry.touchedAt = clock.instant();
         return entry;

@@ -838,17 +838,21 @@ test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 �
   assert.match(publicSafe, /status=\$\?\n[\s\S]*exit "\$status"/);
 });
 
-test("브라우저 shard 는 한 번에 최대 8개까지 실행하고 하나가 실패해도 나머지는 계속 실행한다", () => {
+test("브라우저 shard 는 폭마다 정한 갈래만 병렬로 실행하고 하나가 실패해도 나머지는 계속 실행한다", () => {
   const work = workflowJobs().get("browser")!;
   const strategy = /^ {4}strategy:\n((?:^ {6}[^\n]*\n)+)/m.exec(work)?.[1];
   assert.ok(strategy, "브라우저 job 에 strategy 설정이 없다");
-  assert.match(strategy, /^ {6}max-parallel: 8$/m);
+  const projects = REQUIRED.filter((entry) => entry.shards).length;
+  assert.match(
+    strategy,
+    new RegExp(`^ {6}max-parallel: ${SHARDS * projects}$`, "m"),
+  );
   assert.match(strategy, /^ {6}fail-fast: false$/m);
 });
 
 test("브라우저 폭별 shard 수와 필수 검사에서 조회하는 결과 수가 같다", () => {
   const work = workflowJobs().get("browser")!;
-  assert.match(work, /project: \[mobile, desktop\]/);
+  assert.match(work, /project: \[desktop, mobile\]/);
   assert.match(
     work,
     new RegExp(
@@ -900,7 +904,7 @@ test("웹 검사는 quality와 설치를 공유하되 변경 여부와 실제 �
       }
     }
   }
-  for (const command of ["pnpm test:node", "pnpm typecheck", "pnpm build"])
+  for (const command of ["pnpm test:node", "pnpm typecheck"])
     assert.ok(webStep.includes(command));
   const shared = quality
     .split(/^ {6}- /m)
@@ -946,6 +950,38 @@ test("웹 검사는 quality와 설치를 공유하되 변경 여부와 실제 �
       }
     }
   }
+});
+
+test("웹 빌드는 같은 입력의 캐시를 쓰고 캐시가 비면 각 검사에서 직접 빌드한다", () => {
+  const jobs = workflowJobs();
+  const changes = jobs.get("changes")!;
+  const quality = jobs.get("quality")!;
+  const browser = jobs.get("browser")!;
+  assert.match(
+    changes,
+    /git ls-tree -r -z HEAD -- .tool-versions contracts web/,
+  );
+  assert.match(browser, /^ {4}needs: \[changes, browser-backend\]$/m);
+  for (const work of [quality, browser]) {
+    assert.match(work, /uses: actions\/cache\/restore@/);
+    assert.match(
+      work,
+      /path: web\/\.next\/standalone\n +key: \$\{\{ needs\.changes\.outputs\.web-build-key \}\}/,
+    );
+  }
+  assert.match(
+    browser,
+    /BROWSER_REUSE_SHARD_BUILD: \$\{\{ steps\.web-build\.outputs\.cache-hit == 'true' && '1' \|\| '0' \}\}/,
+  );
+  assert.doesNotMatch(browser, /uses: actions\/cache\/save@/);
+  assert.match(
+    quality,
+    /if \[ "\$WEB_BUILD_CACHED" != true \]; then\n +node test\/browser\/web-server\.ts --build-only/,
+  );
+  assert.match(
+    quality,
+    /steps\.web-tests\.outcome == 'success' && steps\.web-build\.outputs\.cache-hit != 'true'\n +&& github\.event_name == 'schedule'\n +uses: actions\/cache\/save@/,
+  );
 });
 
 test("필수 검사 이름은 job 이름과 required 의 matrix 를 합쳐 브랜치 보호 목록과 같고 한 번씩만 나온다", () => {

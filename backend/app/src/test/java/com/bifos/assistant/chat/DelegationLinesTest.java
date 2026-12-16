@@ -29,6 +29,7 @@ import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.DelegationLine;
+import com.bifos.assistant.chat.turn.application.dto.DelegationLineStatus;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
@@ -267,7 +268,7 @@ class DelegationLinesTest {
 
 
     @Test
-    @DisplayName("다시 돈 하위 작업 실행의 맡김 줄 사건은 그 하위 작업의 첫 실행 번호로 가 화면에 줄이 늘지 않는다")
+    @DisplayName("다시 돈 하위 작업의 시작 사건은 첫 실행 번호의 줄에 이번 실행 번호와 진행 중 상태를 싣는다")
     void rerunSubtaskEventUsesFirstLine() {
         List<ChatEvent> received = new CopyOnWriteArrayList<>();
         cleanups.add(hub.subscribe(conversation.id(), received::add));
@@ -281,7 +282,7 @@ class DelegationLinesTest {
             .filteredOn(event -> "delegation".equals(event.type()))
             .singleElement()
             .satisfies(event -> assertThat(event.delegation())
-                .isEqualTo(new DelegationLine(blocked.id(), root.id(), ExecutionStatus.RUNNING, label(shopper))));
+                .isEqualTo(new DelegationLine(blocked.id(), root.id(), DelegationLineStatus.RUNNING, label(shopper), resumed.id())));
     }
 
 
@@ -340,8 +341,8 @@ class DelegationLinesTest {
         assertThat(results.get(notice.id()))
             .extracting(DelegationLine::executionId, DelegationLine::status, line -> line.agent().name())
             .containsExactly(
-                tuple(done.id(), ExecutionStatus.SUCCEEDED, "쇼핑 담당"),
-                tuple(failed.id(), ExecutionStatus.FAILED, "비서"));
+                tuple(done.id(), DelegationLineStatus.SUCCEEDED, "쇼핑 담당"),
+                tuple(failed.id(), DelegationLineStatus.FAILED, "비서"));
     }
 
 

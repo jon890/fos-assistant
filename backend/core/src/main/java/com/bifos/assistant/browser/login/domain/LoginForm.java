@@ -69,8 +69,9 @@ public record LoginForm(String url, double timeOrigin, boolean newPassword, List
 
 
     /**
-     * 판정 표대로 단계를 정한다. 사이트마다 아는 코드는 없다(설계 DECISION2). 제출 뒤 같은 호스트에서 로그인 칸이 사라진 화면은 새 문서이거나, 같은
-     * 문서라도 글자 칸이 하나도 없으면 {@code SETTLED} 다. 카카오 계정처럼 제출 뒤 추가 인증을 같은 문서 안에서 그리는 사이트가 있다(설계 DECISION3).
+     * 판정 표대로 칸의 모양을 정한다. 사이트마다 아는 코드는 없다(설계 DECISION2). 이 값은 값을 넣을 칸을 찾고 화면이 바뀌기를 기다리는 데만 쓴다. 로그인이
+     * 끝났는지는 정하지 않는다. 로그인 호스트를 벗어난 화면은 {@code LEFT} 로 판단을 부를 차례만 알리고, 끝은 판단이 정한다(docs/features/browser/
+     * in-chat-login/flow.md 의 「로그인 고리」).
      */
     public LoginStep step(Progress progress) {
         String loginHost = progress.loginHost() == null ? host() : progress.loginHost();
@@ -95,10 +96,7 @@ public record LoginForm(String url, double timeOrigin, boolean newPassword, List
             return LoginStep.USERNAME;
         }
         if (codes == 0 && !sameHost) {
-            return LoginStep.DONE;
-        }
-        if (codes == 0 && usernames == 0 && progress.submitted().isPresent() && (timeOrigin != progress.submittedOrigin() || others == 0)) {
-            return LoginStep.SETTLED;
+            return LoginStep.LEFT;
         }
         return LoginStep.UNKNOWN;
     }

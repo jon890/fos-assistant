@@ -23,7 +23,7 @@ class ReloginNoticesTest {
 
     private static Relogin result(boolean done, ReloginTry... tries) {
         return new Relogin(done ? ReloginOutcome.DONE : ReloginOutcome.FAILED, done ? null : SavedLoginReason.NEEDS_HUMAN, false, "linkedin.com",
-            done ? LoginStep.DONE : LoginStep.SETTLED, null, null, List.of(tries));
+            done ? LoginStep.DONE : LoginStep.HUMAN, null, null, List.of(tries));
     }
 
 

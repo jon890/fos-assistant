@@ -153,11 +153,11 @@ class LoginApprovalsTest {
     /** 아이디와 비밀번호를 넣어 휴대폰 승인을 기다리고, 그 화면을 판단한 기록을 만든다. 처음 본 화면은 1초 뒤에 판단해 두 번 읽는다. 카드 상태를 돌려준다. */
     private LoginCardState settled(UUID key, LoginScreenDigest digest, String answer) {
         when(driver.fill(eq(OWNER), eq(tab), any(), any()))
-            .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted(), true));
+            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), submitted(), true));
         CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, new LoginValues(Map.of("username", "fos-test-user".getBytes(StandardCharsets.UTF_8), "password",
             "fos-test-secret-Lp2".getBytes(StandardCharsets.UTF_8)))));
         when(driver.judge(eq(OWNER), eq(tab), any()))
-            .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted()));
+            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), submitted()));
         screenShows(digest, answer);
         logins.view(OWNER, key, STUCK, ORIGIN);
         now = now.plusSeconds(1);
@@ -207,7 +207,7 @@ class LoginApprovalsTest {
         verify(elements, never()).press(anyLong(), any(), any(), any());
 
         when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 7), ALLOW)).thenReturn(true);
-        when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/consent", 7), submitted()));
+        when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/consent", 7), submitted()));
         CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, "0123456789abcdef"));
         verify(elements, never()).press(anyLong(), any(), any(), any());
 
@@ -233,7 +233,7 @@ class LoginApprovalsTest {
             .containsExactly(List.of("홍길동", "a@example.com"), List.of("홍길동", "b@example.com"));
         verify(elements, never()).press(anyLong(), any(), any(), any());
         when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 8), SECOND_ACCOUNT)).thenReturn(true);
-        when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/choose", 8), submitted()));
+        when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/choose", 8), submitted()));
 
         CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, card.accounts().get(1).id()));
 
@@ -289,12 +289,12 @@ class LoginApprovalsTest {
 
 
     @Test
-    @DisplayName("승인 화면을 본 적 없는 SETTLED 기록(로그인을 마치고 같은 주소에 머무는 화면)은 다시 요청을 받지 않는다")
+    @DisplayName("승인 화면을 본 적 없는 사람 할 일 기록(퍼즐처럼 화면에서만 하는 일)은 다시 요청을 받지 않는다")
     void retryNeedsApprovalScreen() {
         UUID key = UUID.randomUUID();
-        settled(key, approvalDigest(5), "{\"login\": true, \"stage\": \"done\"}");
+        settled(key, approvalDigest(5), "{\"login\": true, \"stage\": \"human\", \"message\": \"화면의 퍼즐을 풀어 주세요\"}");
 
-        assertThat(approvals.retry(OWNER, key, STUCK).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(approvals.retry(OWNER, key, STUCK).step()).isEqualTo(LoginStep.HUMAN);
 
         verify(driver, never()).reopen(anyLong(), any());
         verify(fill, never()).card(any(), any(), any());
@@ -309,7 +309,7 @@ class LoginApprovalsTest {
         LoginCardState state = settled(key, approvalDigest(5, OTHER, RESEND), approvalAnswer(OTHER));
 
         assertThat(state.approval().actions()).extracting(LoginApproval.Action::label).containsExactly(OTHER.label());
-        assertThat(CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, "0123456789abcdef")).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, "0123456789abcdef")).step()).isEqualTo(LoginStep.HUMAN);
         verify(elements, never()).press(anyLong(), any(), any(), eq(RESEND));
     }
 
@@ -320,7 +320,7 @@ class LoginApprovalsTest {
         UUID key = UUID.randomUUID();
         settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
 
-        assertThat(CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, "0123456789abcdef")).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, "0123456789abcdef")).step()).isEqualTo(LoginStep.HUMAN);
         assertThat(approvals.action(OWNER, UUID.randomUUID(), STUCK, "0123456789abcdef").tab()).as("기록이 없으면 멈춘 탭을 판정한다").isEqualTo(STUCK);
         assertThat(approvals.action(8L, key, STUCK, "0123456789abcdef").tab()).as("남의 기록은 보지 않는다").isEqualTo(STUCK);
 
@@ -344,7 +344,7 @@ class LoginApprovalsTest {
 
         LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, id));
 
-        assertThat(state.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(state.approval().actions()).extracting(LoginApproval.Action::label).containsExactly("다시 보내기");
         verify(driver, never()).settle(anyLong(), any(), any());
     }
@@ -363,7 +363,7 @@ class LoginApprovalsTest {
         LoginCardState state = CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, id));
         when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), shifted)).thenReturn(true);
         when(driver.settle(eq(OWNER), eq(tab), any()))
-            .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted()));
+            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), submitted()));
         CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, state.approval().actions().getFirst().id()));
 
         // 처음 화면, 누르지 못한 뒤, 누른 뒤의 화면을 한 번씩 판단한다
@@ -379,9 +379,9 @@ class LoginApprovalsTest {
         settled(key, approvalDigest(5, OTHER, RESEND), approvalAnswer(OTHER, RESEND));
         when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), RESEND)).thenReturn(true);
         when(driver.settle(eq(OWNER), eq(tab), any()))
-            .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted()));
+            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), submitted()));
 
-        assertThat(approvals.retry(OWNER, key, STUCK).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(approvals.retry(OWNER, key, STUCK).step()).isEqualTo(LoginStep.HUMAN);
         now = now.plusSeconds(9);
         approvals.retry(OWNER, key, STUCK);
 
@@ -400,11 +400,11 @@ class LoginApprovalsTest {
         assertThat(logins.view(OWNER, key, STUCK, ORIGIN).approval().remaining()).isZero();
         when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), RESEND)).thenReturn(true);
         when(driver.settle(eq(OWNER), eq(tab), any()))
-            .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted()));
+            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), submitted()));
 
         LoginCardState again = approvals.retry(OWNER, key, STUCK);
 
-        assertThat(again.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(again.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(again.approval().remaining()).isEqualTo(299);
         assertThat(judge.runs).hasSize(2);
     }
@@ -417,7 +417,7 @@ class LoginApprovalsTest {
         settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
         LoginForm login = form(LOGIN, 10, "username", "password");
         when(driver.judge(eq(OWNER), eq(tab), any()))
-            .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), LoginForm.Progress.FRESH))
+            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), LoginForm.Progress.FRESH))
             .thenReturn(new Judged(LoginStep.CREDENTIALS, login, LoginForm.Progress.FRESH));
         when(driver.reopen(OWNER, tab)).thenReturn(true);
         when(fill.card(any(), eq(login), eq(LoginStep.CREDENTIALS))).thenReturn(Optional.empty());
@@ -444,12 +444,12 @@ class LoginApprovalsTest {
         assertThat(logins.view(OWNER, key, STUCK).approval()).isEqualTo(LoginApproval.expiredOnly());
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, login, LoginForm.Progress.FRESH));
         when(fill.card(any(), eq(login), eq(LoginStep.CREDENTIALS)))
-            .thenReturn(Optional.of(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 11), submitted(), true)));
+            .thenReturn(Optional.of(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 11), submitted(), true)));
         screenShows(approvalDigest(11), approvalAnswer());
 
         LoginCardState again = approvals.retry(OWNER, key, STUCK);
 
-        assertThat(again.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(again.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(again.approval()).as("저장값을 넣은 흐름도 넣은 아이디를 가려 판단하므로 승인 화면의 안내가 보인다").isNotNull();
         verify(driver, never()).reopen(anyLong(), any());
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
@@ -483,7 +483,7 @@ class LoginApprovalsTest {
 
         LoginCardState state = approvals.retry(OWNER, key, STUCK);
 
-        assertThat(state.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
         verify(fill, never()).card(any(), any(), any());
     }
 
@@ -528,7 +528,7 @@ class LoginApprovalsTest {
         settled(key, approvalDigest(5, OTHER, RESEND), approvalAnswer(OTHER, RESEND));
         when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 5), RESEND)).thenReturn(true);
         when(driver.settle(eq(OWNER), eq(tab), any()))
-            .thenReturn(new Judged(LoginStep.SETTLED, form("https://nid.naver.com/approve", 5), submitted()));
+            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 5), submitted()));
 
         now = now.plusSeconds(5 * 60);
         approvals.retry(OWNER, key, STUCK);

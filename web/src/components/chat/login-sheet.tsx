@@ -12,7 +12,7 @@ import type { ServiceMark } from "@/lib/service-marks";
 import { BRAND_BUTTON } from "./login-card-parts";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
 import { submitLabel } from "./login-form";
-import { isOneTimeOnly, StepHead } from "./login-steps";
+import { isOneTimeOnly, StepHead, stepQuestion } from "./login-steps";
 import { ServiceIcon } from "./service-icon";
 import type { useLoginCard } from "./use-login-card";
 
@@ -100,13 +100,19 @@ export function LoginSheet({
         ) : null}
         {fields.map((field) => (
           <div key={field} className="space-y-1.5">
-            <StepHead login={login} field={field} />
-            <Label
-              htmlFor={`${handoffId}-${field}-sheet`}
-              className="text-sm font-semibold text-foreground-soft"
-            >
-              {FIELD_LABEL[field]}
-            </Label>
+            <StepHead
+              login={login}
+              field={field}
+              inputId={`${handoffId}-${field}-sheet`}
+            />
+            {stepQuestion(login, field) ? null : (
+              <Label
+                htmlFor={`${handoffId}-${field}-sheet`}
+                className="text-sm font-semibold text-foreground-soft"
+              >
+                {FIELD_LABEL[field]}
+              </Label>
+            )}
             <FieldInput
               id={`${handoffId}-${field}-sheet`}
               field={field}

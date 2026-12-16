@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.login.domain.JudgeSlot;
-import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -25,12 +24,12 @@ public class CardLoginFinish {
 
 
     /**
-     * 사람이 「로그인을 마쳤어요」 를 눌렀다. 카드가 보던 화면을 다시 판정해 정말 로그인됐을 때만 지나가고, 아니면 카드와 로그인 탭을 그대로 둔 채
-     * {@code BROWSER_LOGIN_NOT_DONE} 이다(설계 「마침 단추의 화면 확인」).
+     * 사람이 사람 할 일 카드에서 「다 했어요」 를 눌렀다. 카드가 보던 화면을 다시 판단해 끝일 때만 지나가고, 아니면 카드와 로그인 탭을 그대로 둔 채
+     * {@code BROWSER_LOGIN_NOT_DONE} 이다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝이면 받은 값의 저장을 확정하고 기억한 작업
+     * 주소로 돌아간다. 작업 탭을 다시 열어 판단을 뒤집지 않는다.
      *
-     * <p>카드가 보던 화면은 로그인 탭이 있으면 그 탭이고, 없으면 비서가 보던 멈춘 탭이다. 그 화면의 판단이 아직 휴대폰 승인을 기다리는 화면이면 닫지 않는다.
-     * 그대로 닫으면 로그인 탭이 승인 결과를 받기 전에 닫혀 다음 단계가 다시 로그인을 요구한다. 휴대폰 승인을 본 적이 없고 이미 판단한 카드는 판단을
-     * 다시 부르지 않는다. 그 뒤에는 지금처럼 작업 탭에 로그인 화면이 남았는지 본다. Control Plane 이 다시 떠 진행 기록이 없으면 카드를 읽을 때처럼 새로 만든다.
+     * <p>카드가 보던 화면은 로그인 탭이 있으면 그 탭이고, 없으면 비서가 보던 멈춘 탭이다. 멈춘 탭에서는 판단이 아직 사람 할 일(승인 기다림)로 볼 때만 닫지
+     * 않는다. Control Plane 이 다시 떠 진행 기록이 없으면 카드를 읽을 때처럼 새로 만든다.
      *
      * @param stuckTab 넘기기가 남긴 탭. 없으면 null
      * @param origin 그 넘기기를 낸 실행. 판단을 그 실행으로 돌린다. 없으면 판단하지 않는다
@@ -41,8 +40,6 @@ public class CardLoginFinish {
             log.info("card login finish refused reason=following");
             throw BrowserLogins.busy();
         }
-        // 진행 기록이 없으면 아래 카드 읽기가 새로 만든다. 새 기록의 확인 횟수는 0 이다
-        int checksBefore = logins.entry(userId, key).map(found -> found.workChecks).orElse(0);
         if (stuckTab != null && origin != null) {
             try {
                 // 진행 기록이 없으면 만들고, 그사이 끝난 로그인은 여기서 끝으로 바뀐다
@@ -63,25 +60,19 @@ public class CardLoginFinish {
             if (entry.ended || entry.finished || entry.reenter || entry.unsaved) {
                 return;
             }
-            String watched = entry.tab == null ? stuckTab : entry.working().tab();
-            if (watched != null && (entry.approvalSeen || entry.shown == null) && waitsForApproval(entry, watched)) {
-                throw notDone(entry, "approval screen");
+            if (entry.tab == null) {
+                if (stuckTab != null && (entry.approvalSeen || entry.shown == null || entry.step == LoginStep.HUMAN)
+                    && judging.statusOn(entry, stuckTab).filter(JudgeStatus.HUMAN::equals).isPresent()) {
+                    throw notDone(entry, "human step");
+                }
+                return;
             }
-            // 바로 앞 카드 읽기가 이 요청에서 작업 탭을 보고 거절했으면 다시 열지 않는다. 아니면 사람이 누른 마침이라 한 번 본다
-            boolean checkedNow = entry.workChecks != checksBefore;
-            if (entry.pendingApproval() && !logins.confirmApproval(entry, !checkedNow)) {
-                throw notDone(entry, entry.expiredBack ? "approval expired" : "work tab");
+            if (entry.pendingApproval() && !logins.confirmApproval(entry)) {
+                throw notDone(entry, entry.expiredBack ? "approval expired" : "not done");
             }
         } finally {
             entry.lock.unlock();
         }
-    }
-
-
-    /** 그 탭의 지금 화면을 판단이 휴대폰 승인을 기다리는 화면으로 보는가. 판단하지 못하면 거짓이고 부르는 쪽이 다음 확인으로 넘어간다. */
-    private boolean waitsForApproval(LoginEntry entry, String tab) {
-        return judging.nowOn(entry, tab).map(JudgeSlot.Result::judgment)
-            .filter(judgment -> judgment != null && judgment.login() && judgment.stage() == JudgeStage.APPROVAL).isPresent();
     }
 
 

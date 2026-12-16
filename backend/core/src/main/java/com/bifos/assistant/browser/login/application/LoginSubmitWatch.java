@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.domain.CdpEvent;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
@@ -68,7 +69,7 @@ public class LoginSubmitWatch {
             connection.send("Runtime.evaluate", Map.of("expression", LoginFormScript.WATCH, "returnByValue", true, "contextId", context)).join();
             return connection::close;
         } catch (RuntimeException ex) {
-            log.warn("login submit watch failed kind={}", ex.getClass().getSimpleName());
+            log.warn("login submit watch failed cause={}", FailureCause.trace(ex));
             if (connection != null) {
                 connection.close();
             }
@@ -103,7 +104,7 @@ public class LoginSubmitWatch {
                 opened.close();
             };
         } catch (RuntimeException ex) {
-            log.warn("login dialog watch failed kind={}", ex.getClass().getSimpleName());
+            log.warn("login dialog watch failed cause={}", FailureCause.trace(ex));
             if (connection != null) {
                 connection.close();
             }
@@ -174,7 +175,7 @@ public class LoginSubmitWatch {
         try {
             onSubmit.accept(LoginValues.read(payload).withKeep(keep));
         } catch (RuntimeException ex) {
-            log.debug("login submit payload ignored kind={}", ex.getClass().getSimpleName());
+            log.debug("login submit payload ignored cause={}", FailureCause.trace(ex));
         } finally {
             Arrays.fill(payload, (byte)0);
         }

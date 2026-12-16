@@ -234,7 +234,7 @@ class CheckoutReloginsTest {
     @Test
     @DisplayName("휴대폰 승인을 기다리면 이어 가지 않고 카드가 로그인 탭을 이어받으며 미룬 알림을 낸다")
     void settledHandsTabToCard() throws InterruptedException {
-        Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.SETTLED, null,
+        Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, null,
             loginTab());
         when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(settled);
 
