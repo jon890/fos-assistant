@@ -40,6 +40,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -323,8 +324,8 @@ class SyntheticOrdersTest {
 
 
     private static EvalQuestion scenarioQuestion(String scenario, String stage, int turns) {
-        var doc = (tools.jackson.databind.node.ObjectNode)JSON.valueToTree(question());
-        ((tools.jackson.databind.node.ObjectNode)doc.path("expect")).set("syntheticOrder",
+        var doc = (ObjectNode)JSON.valueToTree(question());
+        ((ObjectNode)doc.path("expect")).set("syntheticOrder",
             JSON.valueToTree(new SyntheticOrder("물티슈", "무향", 1, stage, scenario)));
         var prompts = doc.putArray("turns");
         for (int index = 0; index < turns; index++) {

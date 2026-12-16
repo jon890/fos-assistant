@@ -129,6 +129,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -274,7 +275,7 @@ class EvalRunnerTest {
         var advance = mock(Runnable.class);
         ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
         when(evaluationUsers.idIn(1L)).thenReturn(Optional.of(7L));
-        when(syntheticOrders.evaluate(eq(7L), eq(CONVERSATION), any(), any(), org.mockito.ArgumentMatchers.<Consumer<Runnable>>any())).thenAnswer(call -> {
+        when(syntheticOrders.evaluate(eq(7L), eq(CONVERSATION), any(), any(), ArgumentMatchers.<Consumer<Runnable>>any())).thenAnswer(call -> {
             Consumer<Runnable> converse = call.getArgument(4);
             converse.accept(advance);
             return null;
