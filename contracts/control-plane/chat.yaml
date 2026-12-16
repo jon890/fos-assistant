@@ -4530,7 +4530,7 @@ components:
             type: string
     LoginChoice:
       type: object
-      required: [id, name, label]
+      required: [id, name, label, site]
       properties:
         id:
           type: string
@@ -4538,6 +4538,10 @@ components:
           type: string
         label:
           type: string
+        site:
+          type: string
+          nullable: true
+          description: 판단이 정한 간편 로그인 제공자의 등록 도메인. 화면이 이 도메인으로 로고를 찾는다. 정하지 못했으면 null 이다
     LoginCodeRequest:
       type: object
       required: [id, label, resend]
