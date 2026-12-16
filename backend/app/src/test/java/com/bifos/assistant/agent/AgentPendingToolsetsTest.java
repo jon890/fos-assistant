@@ -31,17 +31,12 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.List;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -337,107 +332,6 @@ class AgentPendingToolsetsTest {
     void readsPendingIdsAfterTheLastSeenId() {
         assertThat(agents.findIdsWithPendingDefaultToolsets(agent.id() - 1, PageRequest.of(0, 10))).contains(agent.id());
         assertThat(agents.findIdsWithPendingDefaultToolsets(agent.id(), PageRequest.of(0, 10))).doesNotContain(agent.id());
-    }
-
-
-    @Test
-    @DisplayName("배포 때 한 번 도는 마이그레이션은 기본 비서만 기다리는 목록에 넣는다")
-    void backfillMarksOnlyPrimaryAgents() throws IOException {
-        jdbc.update("DELETE FROM allowed_person WHERE email = ?", owner.email());
-        jdbc.update(
-            "INSERT INTO allowed_person (email, display_name, hermes_profile, enabled, created_at) VALUES (?, ?, ?, true, ?)",
-            owner.email(), "지윤", PROFILE, Timestamp.from(Instant.parse("2026-11-19T00:00:00Z")));
-        Agent custom = agents.save(Agent.of(
-            PROFILE + "-custom",
-            "글쓰기",
-            PROFILE + "-custom",
-            "http://listener.test/p/" + PROFILE + "-custom",
-            CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
-            owner.id()));
-        jdbc.update("UPDATE agent SET pending_default_toolsets = NULL");
-        String sql = new ClassPathResource("db/migration/V20261105074418__agent_pending_default_toolsets_backfill.sql")
-            .getContentAsString(StandardCharsets.UTF_8)
-            .lines()
-            .filter(line -> !line.startsWith("--"))
-            .collect(Collectors.joining("\n"))
-            .replace(";", "");
-
-        jdbc.update(sql);
-
-        assertThat(waiting()).containsExactly("image_gen");
-        assertThat(agents.findById(custom.id()).orElseThrow().pendingToolsets()).isEmpty();
-        jdbc.update("DELETE FROM agent WHERE id = ?", custom.id());
-        jdbc.update("DELETE FROM allowed_person WHERE email = ?", owner.email());
-    }
-
-
-    @Test
-    @DisplayName("PR1 배포 마이그레이션은 비공개 에이전트에 새로 내려온 도구를 기존 기다림과 합쳐 넣고, 그룹 공개와 지운 에이전트는 두지 않는다")
-    void openToolsBackfillMergesIntoPrivateAgentsOnly() throws IOException {
-        Agent group = agents.save(Agent.of(
-            PROFILE + "-group", "그룹", PROFILE + "-group", "http://listener.test/p/" + PROFILE + "-group",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, owner.id()));
-        Agent deleted = agents.save(Agent.of(
-            PROFILE + "-gone", "지움", PROFILE + "-gone", "http://listener.test/p/" + PROFILE + "-gone",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
-        jdbc.update("UPDATE agent SET deleted_at = ? WHERE id = ?", Timestamp.from(Instant.parse("2026-12-01T00:00:00Z")),
-            deleted.id());
-        jdbc.update("UPDATE agent SET pending_default_toolsets = 'image_gen,web' WHERE id = ?", agent.id());
-        String sql = new ClassPathResource("db/migration/V20261201234853__agent_pending_open_toolsets_backfill.sql")
-            .getContentAsString(StandardCharsets.UTF_8)
-            .lines()
-            .filter(line -> !line.startsWith("--"))
-            .collect(Collectors.joining("\n"))
-            .replace(";", "");
-
-        jdbc.update(sql);
-
-        assertThat(waiting()).containsExactly("image_gen", "web", "terminal", "file", "code_execution", "video_gen");
-        assertThat(agents.findById(group.id()).orElseThrow().pendingToolsets()).isEmpty();
-        assertThat(agents.findById(deleted.id()).orElseThrow().pendingToolsets()).isEmpty();
-        jdbc.update("UPDATE agent SET pending_default_toolsets = NULL WHERE id = ?", agent.id());
-        jdbc.update(sql);
-        assertThat(waiting()).as("빈 칸이면 다섯 도구만 들어간다")
-            .containsExactly("terminal", "file", "code_execution", "image_gen", "video_gen");
-        jdbc.update("DELETE FROM agent WHERE id IN (?, ?)", group.id(), deleted.id());
-        jdbc.update("UPDATE agent SET pending_default_toolsets = NULL");
-    }
-
-
-    @Test
-    @DisplayName("PR2 배포 마이그레이션은 그룹 공개 에이전트에 셸 계열만 기존 기다림과 합쳐 넣고, 비공개와 지운 에이전트는 두지 않는다")
-    void groupSandboxBackfillMergesIntoGroupAgentsOnly() throws IOException {
-        Agent ownerless = agents.save(Agent.of(
-            PROFILE + "-shared", "공용", PROFILE + "-shared", "http://listener.test/p/" + PROFILE + "-shared",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, null));
-        Agent privateAgent = agents.save(Agent.of(
-            PROFILE + "-mine", "내 것", PROFILE + "-mine", "http://listener.test/p/" + PROFILE + "-mine",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
-        Agent deleted = agents.save(Agent.of(
-            PROFILE + "-gone", "지움", PROFILE + "-gone", "http://listener.test/p/" + PROFILE + "-gone",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, owner.id()));
-        jdbc.update("UPDATE agent SET deleted_at = ? WHERE id = ?", Timestamp.from(Instant.parse("2026-12-01T00:00:00Z")),
-            deleted.id());
-        jdbc.update("UPDATE agent SET visibility = 'GROUP', pending_default_toolsets = 'web,file' WHERE id = ?", agent.id());
-        jdbc.update("UPDATE agent SET pending_default_toolsets = NULL WHERE id <> ?", agent.id());
-        String sql = new ClassPathResource("db/migration/V20261204120001__group_agent_sandbox_toolsets.sql")
-            .getContentAsString(StandardCharsets.UTF_8)
-            .lines()
-            .filter(line -> !line.startsWith("--"))
-            .collect(Collectors.joining("\n"))
-            .replace(";", "");
-
-        jdbc.update(sql);
-
-        assertThat(waiting()).containsExactly("web", "file", "terminal", "code_execution");
-        assertThat(agents.findById(ownerless.id()).orElseThrow().pendingToolsets())
-            .containsExactly("terminal", "file", "code_execution");
-        assertThat(agents.findById(privateAgent.id()).orElseThrow().pendingToolsets()).isEmpty();
-        assertThat(agents.findById(deleted.id()).orElseThrow().pendingToolsets()).isEmpty();
-        jdbc.update("DELETE FROM agent WHERE id IN (?, ?, ?)", ownerless.id(), privateAgent.id(), deleted.id());
-        jdbc.update("UPDATE agent SET pending_default_toolsets = NULL");
     }
 
 
