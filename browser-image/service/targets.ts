@@ -27,6 +27,7 @@ export type NameRow = [string, string, string, boolean];
 /** Control Plane 이 단계에 적어 보낸 대상이다. rows 는 종류와 이름이 같은 요소가 여럿일 때만 온다. */
 export interface Target extends TargetRow {
   rows?: NameRow[];
+  clickMatch?: { key: string; names: number };
 }
 
 /** 지금 화면의 요소 하나다. 대상 줄에 서비스가 단계를 해도 되는지 볼 칸을 더했다. */
@@ -39,6 +40,7 @@ export interface ScreenRow extends TargetRow {
   wide: boolean;
   /** 링크의 지금 목적지다. 링크가 아니면 빈 글이다. */
   href: string;
+  clickKey?: string;
 }
 
 /** Control Plane 의 PageReadScript.clip 과 같다. 서로게이트 쌍을 자르지 않고 짝 없는 서로게이트는 U+FFFD 로 바꾼다. */
@@ -102,6 +104,7 @@ export function screenRows(
         : "",
       reason,
       href,
+      ...(typeof row.click_key === "string" ? { clickKey: row.click_key } : {}),
       free:
         !human &&
         row.free_click === true &&
@@ -175,6 +178,29 @@ export function locate(now: ScreenRow[], target: Target): ScreenRow | null {
     : null;
 }
 
+/** 일반 클릭은 기존 번호를 먼저 대조한다. 번호가 밀렸으면 주변 글까지 일치하는 단추 하나를 찾는다. */
+export function locateClick(
+  now: ScreenRow[],
+  target: Target,
+  match: NonNullable<Target["clickMatch"]>,
+):
+  | { row: ScreenRow; requireClickKey: boolean }
+  | "kind,label"
+  | "name_count"
+  | "click_key"
+  | "human_only,state" {
+  const names = now.filter((row) => sameName(row, target));
+  if (names.length === 0) return "kind,label";
+  if (names.length > match.names) return "name_count";
+  const exact = unchanged(now, target);
+  if (exact) return { row: exact, requireClickKey: false };
+  const found = names.filter((row) => row.clickKey === match.key);
+  if (found.length !== 1) return "click_key";
+  return found[0].human || found[0].state !== ""
+    ? "human_only,state"
+    : { row: found[0], requireClickKey: true };
+}
+
 /** 요청의 대상 모양을 확인한다. 맞지 않으면 null 이다. */
 export function parseTarget(input: unknown): Target | null {
   const target = (input ?? {}) as Record<string, unknown>;
@@ -196,6 +222,22 @@ export function parseTarget(input: unknown): Target | null {
     human: target.human,
     state,
   };
+  if (target.clickMatch !== undefined) {
+    const match = target.clickMatch as Partial<
+      NonNullable<Target["clickMatch"]>
+    > | null;
+    if (
+      !match ||
+      typeof match.key !== "string" ||
+      match.key.length === 0 ||
+      match.key.length > 8192 ||
+      typeof match.names !== "number" ||
+      !Number.isSafeInteger(match.names) ||
+      match.names < 1
+    )
+      return null;
+    parsed.clickMatch = { key: match.key, names: match.names };
+  }
   if (target.rows === undefined) return parsed;
   if (
     !Array.isArray(target.rows) ||

@@ -33,7 +33,7 @@ class AgentPendingSkipShellTest {
     private final NotificationService notifications = mock(NotificationService.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
     private final AgentPendingToolsets pending = new AgentPendingToolsets(
-        agents, defaults, users, mock(SignInRevocation.class), notifications, transactions);
+        agents, defaults, users, mock(SignInRevocation.class), notifications, transactions, true);
     private final Agent agent = mock(Agent.class);
 
 
@@ -75,5 +75,35 @@ class AgentPendingSkipShellTest {
 
         verify(agents).writePendingDefaultToolsets(7L, null);
         verifyNoInteractions(notifications);
+    }
+
+
+    @Test
+    @DisplayName("실행 공간을 두지 않는 스택은 기존 대기 목록에서 웹 검색만 켜고 실행 공간 도구를 계속 기다리지 않는다")
+    void enablesSafePendingToolsWithoutWaitingForSandbox() {
+        AgentPendingToolsets localPending = new AgentPendingToolsets(
+            agents, defaults, users, mock(SignInRevocation.class), notifications, transactions, false);
+        when(agent.pendingToolsets()).thenReturn(List.of("web", "image_gen", "terminal"));
+        when(defaults.enablePending(agent, List.of("web"))).thenReturn(PendingToolsetOutcome.ENABLED);
+
+        localPending.attempt(7L);
+
+        verify(defaults).enablePending(agent, List.of("web"));
+        verify(agents).writePendingDefaultToolsets(7L, null);
+        verifyNoInteractions(notifications);
+    }
+
+
+    @Test
+    @DisplayName("실행 공간을 두지 않는 스택에서 첫 비서가 그림 만들기만 기다리면 Hermes 호출과 실패 알림 없이 대기를 끝낸다")
+    void settlesSandboxOnlyDefaultsWithoutSendingARequest() {
+        AgentPendingToolsets localPending = new AgentPendingToolsets(
+            agents, defaults, users, mock(SignInRevocation.class), notifications, transactions, false);
+        when(agent.pendingToolsets()).thenReturn(List.of("image_gen", "video_gen"));
+
+        localPending.attempt(7L);
+
+        verify(agents).writePendingDefaultToolsets(7L, null);
+        verifyNoInteractions(defaults, notifications);
     }
 }
