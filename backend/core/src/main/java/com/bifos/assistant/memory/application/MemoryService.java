@@ -119,8 +119,9 @@ public class MemoryService {
             .isPresent()) {
             throw documentExists();
         }
-        boolean takenElsewhere = memories.findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope.USER, user.id(), documentKey).stream()
-            .anyMatch(found -> !collection.equals(found.collection()) && MemoryTopics.personal(found) && found.retrieval() != MemoryRetrieval.ARCHIVE);
+        boolean takenElsewhere = memories.findByScopeAndOwnerUserIdAndDocumentKeyAndCollectionNotOrderByIdAsc(MemoryScope.USER, user.id(), documentKey, collection)
+            .stream()
+            .anyMatch(found -> MemoryTopics.personal(found) && found.retrieval() != MemoryRetrieval.ARCHIVE);
         if (takenElsewhere && MemoryTopics.topicCollection(collection)) {
             throw documentExists();
         }

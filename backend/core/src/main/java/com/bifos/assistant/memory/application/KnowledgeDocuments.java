@@ -383,8 +383,8 @@ public class KnowledgeDocuments {
 
     /** 그 사용자의 다른 collection 에 같은 key 를 가진 쓰는 중(보관 아님) 주제 문서다. 번호 작은 쪽을 낸다. */
     private Optional<Memory> activeTopicWithKeyElsewhere(Long userId, String collection, String documentKey) {
-        return memories.findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope.USER, userId, documentKey).stream()
-            .filter(found -> !collection.equals(found.collection()) && MemoryTopics.personal(found) && found.retrieval() != MemoryRetrieval.ARCHIVE)
+        return memories.findByScopeAndOwnerUserIdAndDocumentKeyAndCollectionNotOrderByIdAsc(MemoryScope.USER, userId, documentKey, collection).stream()
+            .filter(found -> MemoryTopics.personal(found) && found.retrieval() != MemoryRetrieval.ARCHIVE)
             .findFirst();
     }
 
