@@ -70,6 +70,12 @@ public record WorkPlan(int v, List<Question> questions, List<String> known, List
     }
 
 
+    /** 이전 자료는 시작 단추가 구매 준비를 맡겼다. 새 자료는 구매로 표시한 계획에서 사람이 시작해야 한다. */
+    public boolean allowsLegacyPurchasePreparation() {
+        return startedByHuman == null || Boolean.TRUE.equals(startedByHuman) && purchasePreparation;
+    }
+
+
     /**
      * 저장할 수 없는 곳이다. 비서가 고쳐 다시 부르도록 칸 이름과 상한을 적는다(설계 「계획 만들기」).
      *

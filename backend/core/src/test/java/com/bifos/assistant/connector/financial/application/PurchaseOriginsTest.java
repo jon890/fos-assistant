@@ -123,6 +123,8 @@ class PurchaseOriginsTest {
         when(plans.read(task)).thenReturn(Optional.of(draft.withStart(null, null, false)));
         assertThat(origins.startedPlan(6L)).isFalse();
         when(plans.read(task)).thenReturn(Optional.of(draft.withStart(null, null, true)));
+        assertThat(origins.startedPlan(6L)).as("일반 계획의 조건 입력은 구매 준비 동의가 아니다").isFalse();
+        when(plans.read(task)).thenReturn(Optional.of(draft.withPurchasePreparation().withStart(null, null, true)));
         assertThat(origins.startedPlan(6L)).isTrue();
         when(plans.read(task)).thenReturn(Optional.of(draft));
         assertThat(origins.startedPlan(6L)).as("기존 데이터의 시작 요청은 사람이 눌러 생겼다").isTrue();

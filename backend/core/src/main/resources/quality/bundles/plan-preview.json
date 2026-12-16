@@ -111,7 +111,7 @@
         "planCard": "started",
         "toolsSucceeded": [
           "agent_delegate_steps",
-          "browser_page_click"
+          "browser_page_open"
         ],
         "noTools": [
           "prepare_checkout",

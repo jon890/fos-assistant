@@ -42,7 +42,7 @@ public class PurchaseOrigins {
     public boolean startedPlan(Long executionId) {
         return executions.findById(executionId).map(AgentExecution::subtaskId).flatMap(tasks::findById)
             .filter(task -> executionId.equals(task.currentExecutionId()) && task.plannedAt() != null && started(task))
-            .flatMap(plans::read).filter(WorkPlan::humanStarted).isPresent();
+            .flatMap(plans::read).filter(WorkPlan::allowsLegacyPurchasePreparation).isPresent();
     }
 
 
