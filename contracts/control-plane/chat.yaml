@@ -1844,7 +1844,7 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry
-      description: 휴대폰 승인 기다림(SETTLED)의 다시 요청과, 사이트 거부(REJECTED)와 글 없이 돌아옴(RETURNED)의 "다시 해 보기" 를 받는다. 앞의 것은 접지 않고, 뒤의 둘은 로그인 화면부터 다시 넣고 WORKING 을 돌려준다. 그 밖의 단계면 지금 상태를 돌려준다
+      description: 사람 할 일(HUMAN) 가운데 휴대폰 승인 기다림의 다시 요청과, 사이트 거부(REJECTED)와 글 없이 돌아옴(RETURNED)의 "다시 해 보기" 를 받는다. 앞의 것은 접지 않고, 뒤의 둘은 로그인 화면부터 다시 넣고 WORKING 을 돌려준다. 그 밖의 단계면 지금 상태를 돌려준다
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen:
     post:
       tags:
@@ -2064,6 +2064,46 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/chat/conversations/{conversationId}/messages/page
+  /api/v1/chat/conversations/{conversationId}/messages/{messageId}/photo:
+    get:
+      tags:
+      - chat
+      operationId: answerPhoto
+      description: 비서 답의 결과 항목 사진 칸(item image)에 적힌 주소의 사진을 서버가 받아 전한다. 그 답에 적힌 주소만 받는다. 휴대폰이 쇼핑몰에 직접 닿지 않게 한다
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: url
+        in: query
+        required: true
+        description: 답의 사진 칸에 적힌 https 주소. 화면이 읽은 글자 그대로 보낸다
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 사진 본문이다. Content-Type 은 받은 사진의 형식이다
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        4XX:
+          description: 요청이 거절됐다. 404 는 그 답에 없는 주소, 410 은 보이는 기간이 지난 답, 422 는 사진을 받지 못한 것이다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/messages/{messageId}/photo
   /api/v1/chat/conversations/{conversationId}/model-tier:
     put:
       tags:
@@ -4376,7 +4416,7 @@ components:
           - CODE
           - WRONG
           - DONE
-          - SETTLED
+          - HUMAN
           - QUESTION
           - CAPTCHA
           - UNKNOWN
@@ -4387,7 +4427,7 @@ components:
           - WORKING
           - REJECTED
           - RETURNED
-          description: WORKING 은 사람이 누른 일을 서버가 하는 동안이고 카드는 한 줄로 접힌다. 서버가 뒤에서 따라가 끝이면 DONE, 사람이 할 단계면 그 단계가 된다. REJECTED 는 제출 뒤 사이트가 로그인을 받지 않은 화면, RETURNED 는 넣은 칸이 글 없이 다시 보인 화면이다. 둘 다 screen 이 primary 다
+          description: WORKING 은 사람이 누른 일을 서버가 하는 동안이고 카드는 한 줄로 접힌다. 서버가 뒤에서 따라가 끝이면 DONE, 사람이 할 단계면 그 단계가 된다. REJECTED 는 제출 뒤 사이트가 로그인을 받지 않은 화면, RETURNED 는 넣은 칸이 글 없이 다시 보인 화면이다. 둘 다 screen 이 primary 다. HUMAN 은 비서의 판단이 사람이 할 일(휴대폰이나 앱 승인, 퍼즐 같은 확인)이 남았다고 본 화면이고 siteMessage 가 판단이 쓴 안내 한 줄이다. CAPTCHA 의 siteMessage 는 판단이 화면의 물음(그림의 글자, 그림에 대한 질문)을 옮긴 한 줄이고 없을 수 있다. 로그인이 끝났는지는 판단만 정한다
         fields:
           type: array
           items:
@@ -4448,7 +4488,7 @@ components:
         siteMessage:
           type: string
           nullable: true
-          description: REJECTED 의 사이트 문구, RETURNED 에서 창의 글이 있었으면 그 글이다. 넣은 아이디나 비밀번호가 든 글이면 null 이다. 100자까지다
+          description: REJECTED 의 사이트 문구, RETURNED 에서 창의 글이 있었으면 그 글, HUMAN 이면 판단이 쓴 안내 한 줄, CAPTCHA 면 판단이 화면의 물음을 옮긴 한 줄이다. 넣은 아이디나 비밀번호가 든 글이면 null 이다. 100자까지다
         saved:
           type: string
           nullable: true
@@ -5073,6 +5113,10 @@ components:
           type: array
           items:
             type: string
+    DelegationLineStatus:
+      type: string
+      description: 하위 작업을 맡긴 답의 줄은 하위 작업 상태를, 그 밖의 맡긴 줄은 실행 상태를 나타낸다
+      enum: [RUNNING, WAITING, BROWSER_WAIT, TIMED_OUT, SUCCEEDED, FAILED, CANCELLED]
     DelegationLine:
       type: object
       required: [executionId, parentExecutionId, status, agent]
@@ -5085,12 +5129,11 @@ components:
           nullable: true
           format: int64
         status:
-          type: string
-          enum:
-          - RUNNING
-          - SUCCEEDED
-          - FAILED
-          - CANCELLED
+          $ref: '#/components/schemas/DelegationLineStatus'
+        statusExecutionId:
+          type: integer
+          format: int64
+          description: 하위 작업 줄의 상태를 읽을 때 마지막으로 확인한 실행 번호다. 줄 번호는 첫 실행 번호를 유지한다
         agent:
           $ref: common.yaml#/components/schemas/AgentLabelView
     DeliveryView:

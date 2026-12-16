@@ -8,10 +8,13 @@ import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -44,6 +48,9 @@ public class LoginJudge {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String OPEN = "<external-data>";
     private static final String CLOSE = "</external-data>";
+    /** 판단 근거 로그에 남기는 글의 최대 글자 수다. */
+    private static final int BASIS_CHARS = 80;
+    private static final Pattern DIGITS = Pattern.compile("\\d{2,}");
 
     private final LoginJudgeRuns runs;
 
@@ -97,33 +104,6 @@ public class LoginJudge {
     }
 
 
-    /**
-     * 같은 호스트에 머무는 로그인의 끝 확인이다(설계 「PR8 로그인 끝」, DECISION40). 로그인 탭 화면과 다른 탭에서 다시 연 처음 주소 화면을 함께 보내고, 답의
-     * 번호는 처음 주소 화면으로 확인한다. 두 화면 모두 쥔 값을 가린다.
-     *
-     * @return 확인을 지난 처음 주소 화면의 판단. 실패하면 빈 값이다
-     */
-    public Optional<LoginJudgment> judgeEnd(LoginJudgeAsk ask, LoginScreenDigest login, LoginScreenDigest start) {
-        if (ask.originExecutionId() == null) {
-            return Optional.empty();
-        }
-        LoginScreenDigest maskedLogin = login.masked(ask.held());
-        LoginScreenDigest maskedStart = start.masked(ask.held());
-        int count = Math.max(maskedLogin.texts().size(), maskedStart.texts().size());
-        while (count > 0 && size(endInput(ask, maskedLogin.firstTexts(count), maskedStart.firstTexts(count))) > MAX_INPUT) {
-            count = Math.max(0, count - 10);
-        }
-        LoginScreenDigest fittedLogin = maskedLogin.firstTexts(count);
-        LoginScreenDigest fittedStart = maskedStart.firstTexts(count);
-        String input = endInput(ask, fittedLogin, fittedStart);
-        if (size(input) > MAX_INPUT) {
-            log.warn("로그인 판단 실패: kind=end, site={}, ms=0, failure=too_large", ask.site());
-            return Optional.empty();
-        }
-        return call(ask, input, fittedStart);
-    }
-
-
     private Optional<LoginJudgment> call(LoginJudgeAsk ask, String input, LoginScreenDigest shown) {
         long started = System.nanoTime();
         Optional<LoginJudgment> judged;
@@ -135,13 +115,16 @@ public class LoginJudge {
                 failure = answer.isEmpty() ? "run" : "answer";
             }
         } catch (RuntimeException ex) {
-            // 예외 본문에 화면 글이 섞일 수 있어 종류만 남긴다.
+            // 라이브러리 예외 본문에 화면 글이 섞일 수 있어 우리 고정 문구와 던진 자리만 남긴다
             judged = Optional.empty();
-            failure = ex.getClass().getSimpleName();
+            failure = FailureCause.trace(ex);
         }
         long ms = (System.nanoTime() - started) / 1_000_000;
         if (failure == null) {
-            log.info("로그인 판단: site={}, question={}, stage={}, ms={}", ask.site(), ask.question(), judged.map(LoginJudge::stageName).orElse(""), ms);
+            log.info("로그인 판단: site={}, question={}, stage={}, fields={}, screen={}, ms={}", ask.site(), ask.question(),
+                judged.map(LoginJudge::stageName).orElse(""), judged.map(LoginJudge::fieldKinds).orElse(""), shown.shape(), ms);
+            judged.ifPresent(judgment -> basis(judgment, shown, ask.held()).ifPresent(basis -> log.info("로그인 판단 근거: site={}, stage={}, {}", ask.site(),
+                stageName(judgment), basis)));
         } else {
             log.warn("로그인 판단 실패: site={}, question={}, ms={}, failure={}", ask.site(), ask.question(), ms, failure);
         }
@@ -152,15 +135,6 @@ public class LoginJudge {
     /** 판단 실행에 보낼 입력이다. 물음과 맥락 뒤에 감싼 요약을 둔다. */
     static String input(LoginJudgeAsk ask, LoginScreenDigest digest) {
         return context(ask) + "\n" + OPEN + "\n" + wrap(screen(digest)) + "\n" + CLOSE;
-    }
-
-
-    /** 끝 확인에 보낼 입력이다. 로그인 탭 화면과 처음 주소 화면을 한 감싸기 안에 둔다. */
-    static String endInput(LoginJudgeAsk ask, LoginScreenDigest login, LoginScreenDigest start) {
-        Map<String, Object> screens = new LinkedHashMap<>();
-        screens.put("loginTab", screen(login));
-        screens.put("startPage", screen(start));
-        return context(ask) + "\n" + OPEN + "\n" + wrap(screens) + "\n" + CLOSE;
     }
 
 
@@ -275,8 +249,77 @@ public class LoginJudge {
     }
 
 
+    /**
+     * 값이 틀렸다는 판단({@code wrong}, {@code rejected})에 붙일 근거다. 판단이 고른 오류 글, 모델이 본 첫 안내창 글, 판단의 안내 한 줄을 앞 80자까지 남긴다.
+     * 비밀번호가 틀렸는지 사이트가 막았는지 로그로 알아보려는 것이다. 요약은 이미 쥔 값을 가렸고, 쥔 값이나 가린 표시가 든 글은 남기지 않으며, 숫자가 이어진
+     * 토막과 {@code *} 가 든 토막은 지운다({@link #logSafe}). 다른 단계면 빈 값이다.
+     */
+    static Optional<String> basis(LoginJudgment judgment, LoginScreenDigest shown, List<String> held) {
+        if (judgment.stage() != JudgeStage.WRONG && judgment.stage() != JudgeStage.REJECTED) {
+            return Optional.empty();
+        }
+        Optional<LoginScreenDigest.Text> dialog = shown.firstDialog();
+        return Optional.of("dialog=\"" + logText(dialog.map(LoginScreenDigest.Text::text).orElse(null), held) + "\", error=\""
+            + logText(shown.text(judgment.error()).map(LoginScreenDigest.Text::text).orElse(null), held) + "\", message=\"" + logText(judgment.message(), held)
+            + "\"");
+    }
+
+
+    private static String logText(String text, List<String> held) {
+        return LoginScreenDigest.shownText(text, held, Integer.MAX_VALUE).map(LoginJudge::logSafe).map(LoginJudge::clip).orElse("");
+    }
+
+
+    private static String clip(String line) {
+        if (line.length() <= BASIS_CHARS) {
+            return line;
+        }
+        // 두 글자로 된 문자(이모지 등)의 가운데에서 자르지 않는다
+        int end = Character.isLowSurrogate(line.charAt(BASIS_CHARS)) ? BASIS_CHARS - 1 : BASIS_CHARS;
+        return line.substring(0, end);
+    }
+
+
+    /**
+     * INFO 로그에 남길 사이트 글이다. 숫자가 둘 이상 이어진 토막(전화번호, 인증번호, 시각)과 {@code *} 가 든 토막(부분 가린 아이디, 전화번호)을 지운다. 새 기기
+     * 알림 같은 안내창에 든 개인 정보가 로그에 남지 않게 하려는 것이다.
+     */
+    static String logSafe(String text) {
+        if (text == null) {
+            return "";
+        }
+        return Arrays.stream(text.strip().split("\\s+")).filter(token -> !DIGITS.matcher(token).find() && !token.contains("*"))
+            .collect(Collectors.joining(" "));
+    }
+
+
     private static String stageName(LoginJudgment judgment) {
         return judgment.login() ? judgment.stage().name() : "NOT_LOGIN";
+    }
+
+
+    /** 판단이 고른 칸과 단추의 종류 이름이다. 화면 모양을 로그로 확인하려고 남긴다. 번호, 글, 값은 넣지 않는다. */
+    static String fieldKinds(LoginJudgment judgment) {
+        List<String> kinds = new ArrayList<>();
+        if (judgment.username() != null) {
+            kinds.add("username");
+        }
+        if (judgment.password() != null) {
+            kinds.add("password");
+        }
+        if (judgment.code() != null) {
+            kinds.add("code");
+        }
+        if (judgment.answer() != null) {
+            kinds.add("answer");
+        }
+        if (judgment.captcha() != null) {
+            kinds.add("captcha");
+        }
+        if (judgment.submit() != null) {
+            kinds.add("submit");
+        }
+        return String.join("+", kinds);
     }
 
 

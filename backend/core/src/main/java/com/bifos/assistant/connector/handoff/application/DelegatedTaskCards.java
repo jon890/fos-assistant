@@ -9,6 +9,7 @@ import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
+import com.bifos.assistant.chat.turn.application.port.DelegationSubtaskStates;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.DeliveryRef;
@@ -60,7 +61,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @RequiredArgsConstructor
-public class DelegatedTaskCards {
+public class DelegatedTaskCards implements DelegationSubtaskStates {
     private final ConnectorHandoffRepository actions;
     private final TaskExecutionRepository executions;
     private final ResultDeliveryRecorder deliveries;
@@ -73,6 +74,16 @@ public class DelegatedTaskCards {
     private final WorkTaskCards workCards;
     private final CardPlaceMessages placeMessages;
     private final ObjectProvider<PaymentFlowHooks> paymentHooks;
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, State> read(Long userId, Long conversationId, Set<Long> subtaskIds) {
+        List<AgentExecution> runs = delegatedRuns(userId, conversationId).stream()
+            .filter(run -> run.subtaskId() != null && subtaskIds.contains(run.subtaskId()))
+            .toList();
+        return workCards.delegationStates(userId, conversationId, subtaskIds, runs, actions.findTaskRows(userId, conversationId));
+    }
 
 
     /** 주인의 대화에 있는 맡긴 일 카드다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
@@ -160,7 +171,7 @@ public class DelegatedTaskCards {
     private Read read(CurrentUser user, Long conversationId) {
         Map<Long, AgentExecution> known = new HashMap<>();
         List<AgentExecution> runs = new ArrayList<>();
-        executions.findByUserIdAndConversationIdAndDelegationKeyIsNotNullOrderByIdAsc(user.id(), conversationId)
+        delegatedRuns(user.id(), conversationId)
             .forEach(execution -> {
                 if (execution.subtaskId() == null) {
                     known.put(execution.id(), execution);
@@ -174,6 +185,11 @@ public class DelegatedTaskCards {
         actions.findTaskRows(user.id(), conversationId).forEach(row -> (runIds.contains(row.originExecutionId()) ? runRows : rows).add(row));
         WorkCardsView works = workCards.build(user.id(), conversationId, runs, runRows, clock.instant(), delegation.current().cardAfter());
         return new Read(readTasks(user, conversationId, known, rows), works, runs, runRows);
+    }
+
+
+    private List<AgentExecution> delegatedRuns(Long userId, Long conversationId) {
+        return executions.findByUserIdAndConversationIdAndDelegationKeyIsNotNullOrderByIdAsc(userId, conversationId);
     }
 
 

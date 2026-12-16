@@ -98,7 +98,7 @@ class AgentRunnerConnectorContextTest {
     private final ModelCategoryAvailability categories = mock(ModelCategoryAvailability.class);
     private final ProactiveCheckRepository proactiveChecks = mock(ProactiveCheckRepository.class);
     private final AgentExecutionRepository executionRepository = mock(AgentExecutionRepository.class);
-    private static final String DATE_LINE = "오늘은 2026년 10월 1일 목요일이다(한국 시간).";
+    private static final String DATE_LINE = "오늘은 2026년 10월 1일 목요일이다(한국 시간). " + TurnDate.NO_SEARCH;
     private static final Instant REQUEST_RECEIVED_AT = Instant.parse("2026-10-01T00:00:00Z");
     private final CurrentUser user = new CurrentUser(1L, "runner@example.com", "가", 1L, UserRole.MEMBER);
     private final AgentExecution started = mock(AgentExecution.class);
