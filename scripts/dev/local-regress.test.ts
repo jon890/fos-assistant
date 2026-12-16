@@ -2,12 +2,18 @@ import assert from "node:assert/strict";
 import {
   chmodSync,
   existsSync,
+  rmSync,
+  lstatSync,
+  readlinkSync,
+  readFileSync,
   mkdirSync,
+  symlinkSync,
   mkdtempSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer } from "node:net";
 import test from "node:test";
 
 import {
@@ -19,20 +25,44 @@ import {
   parseScenario,
   plist,
   render,
+  resultDirName,
   touches,
   type Cell,
 } from "./local-regress.ts";
 import {
+  claimSlotIndex,
   loosePermissions,
   GOOGLE_FIELDS,
   googleOffWarning,
   missingFields,
   missingMessage,
   parseEnvFile,
+  resolveSlot,
+  slotArgument,
+  slotValues,
+  withoutSlotArgument,
+  MAX_SLOTS,
+  BUILD_LOCK,
+  SLOT_START_LOCK,
 } from "./local-stack/config.ts";
-import { allowed, allowedCreate } from "./local-stack/docker-proxy.ts";
+import {
+  allowed,
+  allowedCreate,
+  containerId,
+  scopedListUrl,
+  withBackendAddress,
+} from "./local-stack/docker-proxy.ts";
 import {
   envText,
+  linkSharedCodexAuth,
+  ensureMcpReady,
+  fosMcpState,
+  syncPolicyPluginProfiles,
+  removeStaleGatewaySocket,
+  slotCapacity,
+  staleJars,
+  upTouchesBackend,
+  withBuildLock,
   removeManagedProfiles,
   withPluginLoadTimeout,
   withRootModel,
@@ -316,6 +346,234 @@ test("밤 실행 예약은 저장소 자리에서 --nightly 로 돌고 도구를
   );
 });
 
+test("기본 슬롯은 슬롯이 생기기 전 이름과 포트 그대로이고, 다른 슬롯은 번호로 포트와 망을 겹치지 않게 받는다", () => {
+  const base = resolveSlot(undefined);
+  assert.equal(base.project, "fos-local");
+  assert.equal(base.containerPrefix, "fos-local-");
+  assert.equal(base.mysqlVolume, "fos-local-mysql");
+  assert.equal(base.backendAddress, "10.247.73.10");
+  assert.equal(resolveSlot("default").index, 0);
+  const ports = new Set([base.webPort, base.backendPort]);
+  const subnets = new Set([base.subnet]);
+  for (let index = 1; index <= MAX_SLOTS; index++) {
+    const slot = slotValues(`s${index}`, index);
+    ports.add(slot.webPort).add(slot.backendPort);
+    subnets.add(slot.subnet);
+    assert.equal(slot.containerPrefix, `fos-local-s${index}-`);
+  }
+  assert.equal(ports.size, 2 * (MAX_SLOTS + 1));
+  assert.equal(subnets.size, MAX_SLOTS + 1);
+  assert.throws(() => resolveSlot("Bad_Name"), /슬롯 이름/);
+});
+
+test("슬롯 번호는 이름마다 한 번 잡고 다시 부르면 같은 번호를 돌려주며, 다른 이름은 다음 빈 번호를 받는다", () => {
+  const root = mkdtempSync(join(tmpdir(), "slots-"));
+  assert.equal(claimSlotIndex("a", root), 1);
+  assert.equal(claimSlotIndex("b", root), 2);
+  assert.equal(claimSlotIndex("a", root), 1);
+  writeFileSync(join(root, ".claims", "3"), "c");
+  assert.equal(claimSlotIndex("d", root), 4);
+});
+
+test("--slot 값은 두 꼴을 모두 읽고, 나머지 인자에서는 빼서 compose 와 parseArgs 에 넘긴다", () => {
+  assert.equal(slotArgument(["up", "--slot", "a", "backend"]), "a");
+  assert.equal(slotArgument(["--slot=b", "status"]), "b");
+  assert.deepEqual(withoutSlotArgument(["up", "--slot", "a", "backend"]), [
+    "up",
+    "backend",
+  ]);
+  assert.deepEqual(withoutSlotArgument(["--slot=b", "status"]), ["status"]);
+});
+
+test("브라우저 중계는 목록을 자기 망으로 좁히고, 만들 때 자기 슬롯의 Control Plane 주소를 넣는다", () => {
+  const url = scopedListUrl(
+    `/containers/json?all=1&filters=${encodeURIComponent(JSON.stringify({ label: ["fos-browser"] }))}`,
+    "fos-local-a",
+  );
+  const filters = JSON.parse(
+    new URL(url, "http://x").searchParams.get("filters")!,
+  );
+  assert.deepEqual(filters, {
+    label: ["fos-browser"],
+    network: ["fos-local-a"],
+  });
+  const body = JSON.parse(
+    withBackendAddress(
+      JSON.stringify({ Image: "x", Env: ["BROWSER_BACKEND_ADDRESS=1.1.1.1"] }),
+      "10.247.74.10",
+    ),
+  );
+  assert.deepEqual(body.Env, ["BROWSER_BACKEND_ADDRESS=10.247.74.10"]);
+  assert.equal(withBackendAddress('{"Image":"x"}', ""), '{"Image":"x"}');
+  assert.equal(containerId("/containers/abc/start"), "abc");
+  assert.equal(containerId("/containers/abc?force=1"), "abc");
+  assert.equal(containerId("/containers/json?all=1"), null);
+  assert.equal(containerId("/containers/create"), null);
+});
+
+test("profile 의 agent.log 에서 Control Plane MCP 가 붙었는지, 쉬는지, 기록이 없는지를 마지막 줄로 읽는다", () => {
+  // 고정 Hermes 의 실제 문구다(agent.log 는 줄 앞에 profile 이름이 없다)
+  const initial =
+    "2026-12-15 10:15:42,266 WARNING tools.mcp_tool: MCP server 'fos-assistant' failed initial connection after 3 attempts, parking until a reconnect is requested (state: connecting → parked): ConnectError";
+  const failed =
+    "2026-12-15 10:15:42,269 WARNING tools.mcp_tool: Failed to connect to MCP server 'fos-assistant': [Errno -2] Name or service not known";
+  const reconnect =
+    "WARNING tools.mcp_tool: MCP server 'fos-assistant' failed after 5 reconnection attempts, parking; will self-probe after 300s";
+  const revived =
+    "WARNING tools.mcp_tool: MCP server 'fos-assistant': revived — session healthy again after parking (state: parked → connected)";
+  const registered =
+    "INFO tools.mcp_tool: MCP server 'fos-assistant' (HTTP): registered 54 tool(s): mcp__fos_assistant__memory_read";
+  const zero =
+    "INFO tools.mcp_tool: MCP server 'fos-assistant' (HTTP): registered 0 tool(s)";
+  // 다른 서버(career)만 붙은 줄은 Control Plane 이 붙었다는 뜻이 아니다
+  const other =
+    "INFO tools.mcp_tool: MCP server 'career' (stdio): registered 5 tool(s)";
+  assert.equal(fosMcpState(""), "unknown");
+  assert.equal(fosMcpState(other), "unknown");
+  assert.equal(fosMcpState([other, initial, failed].join("\n")), "down");
+  assert.equal(fosMcpState(reconnect), "down");
+  assert.equal(fosMcpState([initial, revived].join("\n")), "connected");
+  assert.equal(fosMcpState([initial, registered].join("\n")), "connected");
+  assert.equal(fosMcpState(zero), "down");
+  assert.equal(
+    fosMcpState(
+      "INFO MCP server 'fos-assistant' (lazy): registered 54 tool(s) from schema cache",
+    ),
+    "connected",
+  );
+  assert.equal(fosMcpState([registered, reconnect].join("\n")), "down");
+});
+
+test("기본 슬롯은 Hermes 를 다시 만드는 up 때만 자기 Codex 로그인을 공용 폴더로 옮기고 링크로 바꾼다", () => {
+  const home = mkdtempSync(join(tmpdir(), "hermes-home-"));
+  const shared = join(mkdtempSync(join(tmpdir(), "codex-auth-")), "codex-auth");
+  writeFileSync(join(home, "auth.json"), "{}");
+  writeFileSync(join(home, "auth.lock"), "");
+  linkSharedCodexAuth(home, 0, shared, false);
+  assert.ok(lstatSync(join(home, "auth.json")).isFile());
+  assert.ok(!existsSync(join(shared, "auth.json")));
+  linkSharedCodexAuth(home, 0, shared, true);
+  assert.equal(readlinkSync(join(home, "auth.json")), "codex-auth/auth.json");
+  assert.equal(readlinkSync(join(home, "auth.lock")), "codex-auth/auth.lock");
+  assert.ok(lstatSync(join(shared, "auth.json")).isFile());
+  assert.match(
+    linkSharedCodexAuth(home, 0, shared, true),
+    /공용 폴더의 것을 쓴다/,
+  );
+});
+
+test("옛 절대 경로 링크는 상대 링크로 바꾸고, 기본 슬롯 Hermes 집 안의 공용 폴더로 링크가 실제로 풀린다", () => {
+  // 공용 폴더가 기본 슬롯 Hermes 집 안에 있어 집만 붙이는 옛 compose 로 떠도 링크가 같은 파일을 가리킨다
+  const home = mkdtempSync(join(tmpdir(), "hermes-home-"));
+  const shared = join(home, "codex-auth");
+  mkdirSync(shared);
+  writeFileSync(join(shared, "auth.json"), '{"ok":true}');
+  symlinkSync("/opt/shared-codex/auth.json", join(home, "auth.json"));
+  assert.match(linkSharedCodexAuth(home, 0, shared, true), /링크를 두었다/);
+  assert.equal(readlinkSync(join(home, "auth.json")), "codex-auth/auth.json");
+  assert.equal(readlinkSync(join(home, "auth.lock")), "codex-auth/auth.lock");
+  assert.equal(readFileSync(join(home, "auth.json"), "utf-8"), '{"ok":true}');
+});
+
+test("다른 슬롯은 공용 폴더에 로그인이 없으면 멈추고, 있으면 링크만 두며 이 슬롯만의 진짜 파일은 건드리지 않는다", () => {
+  const shared = mkdtempSync(join(tmpdir(), "codex-auth-"));
+  const home = mkdtempSync(join(tmpdir(), "hermes-home-"));
+  assert.throws(
+    () => linkSharedCodexAuth(home, 1, shared, true),
+    /로그인이 없다/,
+  );
+  writeFileSync(join(shared, "auth.json"), "{}");
+  linkSharedCodexAuth(home, 1, shared, true);
+  assert.equal(readlinkSync(join(home, "auth.json")), "codex-auth/auth.json");
+  const own = mkdtempSync(join(tmpdir(), "hermes-own-"));
+  writeFileSync(join(own, "auth.json"), "{}");
+  linkSharedCodexAuth(own, 1, shared, true);
+  assert.ok(lstatSync(join(own, "auth.json")).isFile());
+});
+
+test("Hermes 가 돌지 않을 때만 남은 gateway.sock 을 지운다", async () => {
+  const home = mkdtempSync(join(tmpdir(), "hermes-sock-"));
+  const sock = join(home, "gateway.sock");
+  const server = createServer();
+  await new Promise<void>((done) => server.listen(sock, done));
+  try {
+    assert.equal(removeStaleGatewaySocket(home, true), false);
+    assert.ok(existsSync(sock));
+    assert.equal(removeStaleGatewaySocket(home, false), true);
+    assert.ok(!existsSync(sock));
+    assert.equal(removeStaleGatewaySocket(home, false), false);
+  } finally {
+    server.close();
+  }
+});
+
+test("빌드 잠금은 일을 마치면 풀리고, 죽은 프로세스가 남긴 잠금은 지우고 다시 잡는다", () => {
+  const lock = join(mkdtempSync(join(tmpdir(), "build-lock-")), "lock");
+  assert.equal(
+    withBuildLock("x", () => existsSync(lock), lock),
+    true,
+  );
+  assert.ok(!existsSync(lock));
+  mkdirSync(lock);
+  writeFileSync(join(lock, "pid"), "999999");
+  assert.equal(
+    withBuildLock("x", () => 7, lock),
+    7,
+  );
+  assert.ok(!existsSync(lock));
+});
+
+test("Hermes 만 다시 만드는 up 은 jar 를 만들지도 지우지도 않고, jar 를 지울 때도 도는 backend 의 jar 는 남긴다", () => {
+  assert.equal(upTouchesBackend(["hermes"]), false);
+  assert.equal(upTouchesBackend(["mysql", "hermes"]), false);
+  assert.equal(upTouchesBackend([]), true);
+  assert.equal(upTouchesBackend(["backend"]), true);
+  assert.equal(upTouchesBackend(["web"]), true);
+  // 다른 워크트리가 띄운 backend 가 app-old.jar 를 쓰고 있으면 새 jar 를 두어도 그 파일은 지우지 않는다
+  assert.deepEqual(
+    staleJars(
+      [
+        "app-old.jar",
+        "app-older.jar",
+        "app-new.jar",
+        "app-new.jar.tmp",
+        "notes.txt",
+      ],
+      ["/data/backend/app-new.jar", "/app/app-old.jar"],
+    ),
+    ["app-older.jar"],
+  );
+  assert.deepEqual(staleJars(["app-a.jar"], ["/x/app-b.jar", undefined]), [
+    "app-a.jar",
+  ]);
+  // jar 를 지우는 폴더는 슬롯 데이터 자리 안이다. 슬롯끼리 자리가 겹치거나 한쪽이 다른 쪽 안에 들지 않는다
+  const roots = [
+    slotValues("default", 0),
+    ...Array.from({ length: MAX_SLOTS }, (_, i) =>
+      slotValues(`s${i + 1}`, i + 1),
+    ),
+  ].map((slot) => slot.dataRoot + "/");
+  for (const a of roots)
+    for (const b of roots)
+      if (a !== b) assert.ok(!b.startsWith(a), `${b} 가 ${a} 안에 있다`);
+});
+
+test("Docker VM 메모리로 함께 돌릴 슬롯 수를 정하고, 7.7GiB VM 에서는 두 슬롯까지만 띄운다", () => {
+  assert.equal(slotCapacity(8_319_000_000), 2);
+  assert.equal(slotCapacity(20 * 1024 ** 3), 6);
+  assert.equal(slotCapacity(1024 ** 3), 1);
+});
+
+test("두 슬롯이 같은 시각에 시작해도 결과 폴더가 겹치지 않고, 이름순이 시간순으로 남는다", () => {
+  const at = "2026-12-15T08:20:21.933Z";
+  assert.equal(resultDirName(at, "default"), "2026-12-15T08-20-21-933Z");
+  assert.notEqual(resultDirName(at, "a"), resultDirName(at, "b"));
+  assert.ok(
+    resultDirName(at, "a") <
+      resultDirName("2026-12-15T08:20:22.000Z", "default"),
+  );
+});
+
 test("사람 계정 시나리오는 로컬 묶음의 차례 글과 기대만 꺼내고, 운영 묶음이나 글 밖의 차례 칸은 거절한다", () => {
   const scenario = parseScenario(
     "login",
@@ -376,4 +634,327 @@ test("Hermes 기록으로 평가 profile 의 MCP 연결이 끊겼는지와 다�
   assert.equal(mcpState([failed, revived].join("\n")), "connected");
   assert.equal(mcpState([failed, reconciled].join("\n")), "connected");
   assert.equal(mcpState([reconciled, failed].join("\n")), "down");
+});
+
+test("같은 슬롯 이름을 여러 프로세스가 동시에 잡아도 모두 같은 번호를 받고 그 이름의 칸은 하나만 남는다", async () => {
+  const { spawn } = await import("node:child_process");
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const config = new URL("./local-stack/config.ts", import.meta.url).href;
+  for (let round = 0; round < 5; round++) {
+    const root = mkdtempSync(join(tmpdir(), "slots-race-"));
+    const script = `const { claimSlotIndex } = await import(${JSON.stringify(config)}); console.log(claimSlotIndex("same", ${JSON.stringify(root)}));`;
+    const results = await Promise.all(
+      Array.from(
+        { length: 6 },
+        () =>
+          new Promise<string>((done, fail) => {
+            const child = spawn(process.execPath, [
+              "--input-type=module",
+              "-e",
+              script,
+            ]);
+            let out = "";
+            child.stdout.on("data", (chunk) => (out += chunk));
+            child.on("error", fail);
+            child.on("close", (code) =>
+              code === 0
+                ? done(out.trim())
+                : fail(new Error(`종료 코드 ${code}`)),
+            );
+          }),
+      ),
+    );
+    assert.equal(
+      new Set(results).size,
+      1,
+      `같은 이름에 서로 다른 번호: ${results.join(", ")}`,
+    );
+    const claims = join(root, ".claims");
+    const owned = readdirSync(claims).filter(
+      (entry) => readFileSync(join(claims, entry), "utf-8") === "same",
+    );
+    assert.deepEqual(owned, [results[0]]);
+  }
+});
+
+test("새 슬롯 기동 잠금은 빌드 잠금과 다른 자리라, 기동 잠금 안에서 빌드 잠금을 잡아도 멈추지 않는다", () => {
+  assert.notEqual(SLOT_START_LOCK, BUILD_LOCK);
+  const root = mkdtempSync(join(tmpdir(), "locks-"));
+  const start = join(root, "start.lock");
+  const build = join(root, "build.lock");
+  assert.equal(
+    withBuildLock(
+      "slot-start",
+      () => withBuildLock("build", () => 7, build),
+      start,
+    ),
+    7,
+  );
+  assert.ok(!existsSync(start) && !existsSync(build));
+});
+
+test("잠금의 상위 폴더가 아직 없는 처음 쓰는 맥에서도 잠금을 잡는다", () => {
+  const lock = join(
+    mkdtempSync(join(tmpdir(), "locks-")),
+    "share",
+    "fos",
+    "start.lock",
+  );
+  assert.equal(
+    withBuildLock("slot-start", () => 1, lock),
+    1,
+  );
+  assert.ok(!existsSync(lock));
+});
+
+test("잠금 폴더에 소유자 파일이 없으면 기다리다가, 그사이 잠금이 풀리면 잡고 오래 버려진 잠금은 지우고 잡는다", async () => {
+  const { utimesSync } = await import("node:fs");
+  const root = mkdtempSync(join(tmpdir(), "locks-"));
+  // 소유자가 쓰기 전에 죽어 폴더만 남은 지 오래된 잠금
+  const abandoned = join(root, "abandoned.lock");
+  mkdirSync(abandoned);
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(abandoned, old, old);
+  assert.equal(
+    withBuildLock("build", () => 1, abandoned),
+    1,
+  );
+  // 소유자 파일이 없는 새 잠금은 잡던 프로세스가 쓰는 중일 수 있어 바로 지우지 않고 기다린다. 풀리면 잡는다
+  const fresh = join(root, "fresh.lock");
+  const { spawnSync } = await import("node:child_process");
+  const config = new URL("./local-stack.ts", import.meta.url).href;
+  mkdirSync(fresh);
+  const child = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `const { withBuildLock } = await import(${JSON.stringify(config)}); console.log(withBuildLock("build", () => "잡았다", ${JSON.stringify(fresh)}));`,
+    ],
+    { encoding: "utf-8", timeout: 3_000 },
+  );
+  assert.notEqual(
+    child.stdout.trim(),
+    "잡았다",
+    "소유자 파일이 없는 새 잠금을 바로 지우고 잡았다",
+  );
+  // 다른 까닭(가져오기 실패)으로 끝난 것이 아니라 기다리다 시간 한도에 걸려 끊긴 것이어야 한다
+  assert.equal(
+    (child.error as NodeJS.ErrnoException | undefined)?.code,
+    "ETIMEDOUT",
+    child.stderr,
+  );
+  rmSync(fresh, { recursive: true, force: true });
+  assert.equal(
+    withBuildLock("build", () => 2, fresh),
+    2,
+  );
+});
+
+test("죽은 소유자가 남긴 잠금을 여러 프로세스가 함께 회수해도 일은 한 번에 하나씩만 돈다", async () => {
+  const { spawn } = await import("node:child_process");
+  const { readFileSync } = await import("node:fs");
+  const stack = new URL("./local-stack.ts", import.meta.url).href;
+  for (let round = 0; round < 3; round++) {
+    const root = mkdtempSync(join(tmpdir(), "locks-race-"));
+    const lock = join(root, "build.lock");
+    const trace = join(root, "trace");
+    writeFileSync(trace, "");
+    mkdirSync(lock);
+    // 살아 있지 않은 pid 로 버려진 잠금을 만든다
+    writeFileSync(join(lock, "pid"), "4194000");
+    const script = `
+      const { appendFileSync } = await import("node:fs");
+      const { withBuildLock } = await import(${JSON.stringify(stack)});
+      withBuildLock("build", () => {
+        appendFileSync(${JSON.stringify(trace)}, "start " + process.pid + "\\n");
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
+        appendFileSync(${JSON.stringify(trace)}, "end " + process.pid + "\\n");
+      }, ${JSON.stringify(lock)});`;
+    await Promise.all(
+      Array.from(
+        { length: 5 },
+        () =>
+          new Promise<void>((done, fail) => {
+            const child = spawn(process.execPath, [
+              "--input-type=module",
+              "-e",
+              script,
+            ]);
+            child.on("error", fail);
+            child.on("close", (code) =>
+              code === 0 ? done() : fail(new Error(`종료 코드 ${code}`)),
+            );
+          }),
+      ),
+    );
+    const lines = readFileSync(trace, "utf-8").trim().split("\n");
+    assert.equal(lines.length, 10);
+    for (let i = 0; i < lines.length; i += 2) {
+      const [kind, pid] = lines[i].split(" ");
+      assert.equal(kind, "start", `두 일이 겹쳤다: ${lines.join(" / ")}`);
+      assert.equal(
+        lines[i + 1],
+        `end ${pid}`,
+        `두 일이 겹쳤다: ${lines.join(" / ")}`,
+      );
+    }
+  }
+});
+
+test("up 끝의 MCP 확인은 쉬는 profile 이 있으면 Hermes 를 한 번만 다시 띄우고, 그래도 안 붙거나 기록이 없으면 멈춘다", async () => {
+  const { appendFileSync } = await import("node:fs");
+  const parked =
+    "WARNING tools.mcp_tool: MCP server 'fos-assistant' failed initial connection after 3 attempts, parking until a reconnect is requested\n";
+  const registered =
+    "INFO tools.mcp_tool: MCP server 'fos-assistant' (HTTP): registered 54 tool(s)\n";
+  const profile = () => {
+    const dir = join(
+      mkdtempSync(join(tmpdir(), "hermes-home-")),
+      "profiles",
+      "ua-1",
+      "logs",
+    );
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, "agent.log");
+    writeFileSync(file, "이전 기록\n");
+    return file;
+  };
+  const offsetsOf = (file: string) =>
+    new Map([[file, readFileSync(file).length]]);
+  const fast = { sleep: async () => {} };
+
+  // 쉬다가 다시 띄운 뒤 붙으면 통과하고 재시작은 한 번이다
+  let file = profile();
+  let offsets = offsetsOf(file);
+  appendFileSync(file, parked);
+  let restarts = 0;
+  await ensureMcpReady(offsets, true, {
+    ...fast,
+    currentOffsets: () => offsetsOf(file),
+    restart: () => {
+      restarts++;
+      appendFileSync(file, registered);
+    },
+  });
+  assert.equal(restarts, 1);
+
+  // 다시 띄워도 또 쉬면 profile 이름을 알리며 멈추고 두 번째 재시작은 하지 않는다
+  file = profile();
+  offsets = offsetsOf(file);
+  appendFileSync(file, parked);
+  restarts = 0;
+  await assert.rejects(
+    ensureMcpReady(offsets, true, {
+      ...fast,
+      currentOffsets: () => offsetsOf(file),
+      restart: () => {
+        restarts++;
+        appendFileSync(file, parked);
+      },
+    }),
+    /다시 띄워도 ua-1 의 Control Plane MCP 가 붙지 않았다/,
+  );
+  assert.equal(restarts, 1);
+
+  // Hermes 를 새로 띄웠는데 상한 안에 기록이 없으면 멈춘다
+  file = profile();
+  let clock = 0;
+  await assert.rejects(
+    ensureMcpReady(offsetsOf(file), true, {
+      currentOffsets: () => offsetsOf(file),
+      restart: () => assert.fail("기록이 없을 때는 다시 띄우지 않는다"),
+      now: () => clock,
+      sleep: async () => {
+        clock += 60_000;
+      },
+      limitMs: 5 * 60_000,
+    }),
+    /ua-1 의 Control Plane MCP 연결 기록이 5분 안에 보이지 않았다/,
+  );
+
+  // Control Plane 만 다시 만든 up 은 쉬는 기록이 없으면 붙은 것으로 보고 바로 끝난다
+  file = profile();
+  await ensureMcpReady(offsetsOf(file), false, {
+    ...fast,
+    currentOffsets: () => offsetsOf(file),
+    restart: () => assert.fail("쉬는 기록이 없으면 다시 띄우지 않는다"),
+  });
+});
+
+test("앞 브랜치가 남긴 profile 의 fos-ctx 는 지금 묶음으로 덮어쓰고, 같거나 관리하지 않는 profile 은 그대로 둔다", () => {
+  const root = mkdtempSync(join(tmpdir(), "fos-plugin-sync-"));
+  const bundle = join(root, "bundle");
+  const source = join(bundle, "profile-plugins/fos-ctx");
+  mkdirSync(join(source, "__pycache__"), { recursive: true });
+  writeFileSync(join(source, "__init__.py"), "new");
+  writeFileSync(join(source, "hooks.py"), "hooks");
+  writeFileSync(join(source, "__pycache__/x.pyc"), "cache");
+  const profiles = join(root, "profiles");
+  const profile = (
+    name: string,
+    files: Record<string, string>,
+    managed = true,
+  ) => {
+    const dir = join(profiles, name, "plugins/fos-ctx");
+    mkdirSync(dir, { recursive: true });
+    if (managed)
+      writeFileSync(join(profiles, name, ".fos-assistant-managed"), "");
+    for (const [file, text] of Object.entries(files))
+      writeFileSync(join(dir, file), text);
+  };
+  profile("stale", { "__init__.py": "old", "hooks.py": "hooks" });
+  profile("extra", {
+    "__init__.py": "new",
+    "hooks.py": "hooks",
+    "gone.py": "x",
+  });
+  profile("same", { "__init__.py": "new", "hooks.py": "hooks" });
+  profile("unmanaged", { "__init__.py": "old" }, false);
+  mkdirSync(join(profiles, "judge"), { recursive: true });
+  writeFileSync(join(profiles, "judge", ".fos-assistant-managed"), "");
+  try {
+    assert.deepEqual(syncPolicyPluginProfiles(bundle, profiles), [
+      "extra",
+      "stale",
+    ]);
+    const plugin = (name: string, file: string) =>
+      join(profiles, name, "plugins/fos-ctx", file);
+    assert.equal(readFileSync(plugin("stale", "__init__.py"), "utf-8"), "new");
+    assert.equal(existsSync(plugin("extra", "gone.py")), false);
+    assert.equal(existsSync(plugin("stale", "__pycache__")), false);
+    assert.equal(lstatSync(plugin("stale", "hooks.py")).mode & 0o777, 0o644);
+    assert.equal(
+      readFileSync(plugin("unmanaged", "__init__.py"), "utf-8"),
+      "old",
+    );
+    assert.equal(existsSync(join(profiles, "judge/plugins")), false);
+    assert.deepEqual(
+      syncPolicyPluginProfiles(bundle, profiles),
+      [],
+      "맞춘 뒤 다시 부르면 바꾸지 않는다",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("profile 의 fos-ctx 파일이 링크면 내용이 같아도 덮어쓴다", () => {
+  const root = mkdtempSync(join(tmpdir(), "fos-plugin-link-"));
+  const source = join(root, "bundle/profile-plugins/fos-ctx");
+  mkdirSync(source, { recursive: true });
+  writeFileSync(join(source, "__init__.py"), "new");
+  const dir = join(root, "profiles/ua-1/plugins/fos-ctx");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(root, "profiles/ua-1/.fos-assistant-managed"), "");
+  symlinkSync(join(source, "__init__.py"), join(dir, "__init__.py"));
+  try {
+    assert.deepEqual(
+      syncPolicyPluginProfiles(join(root, "bundle"), join(root, "profiles")),
+      ["ua-1"],
+    );
+    assert.equal(lstatSync(join(dir, "__init__.py")).isSymbolicLink(), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

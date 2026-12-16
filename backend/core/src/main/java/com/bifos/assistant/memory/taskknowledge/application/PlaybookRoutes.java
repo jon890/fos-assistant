@@ -52,24 +52,36 @@ public class PlaybookRoutes {
     }
 
 
-    /** 브라우저 요령을 배포한 사이트에서는 절 목록과 직접 읽기가 같은 요령을 쓴다. */
+    /**
+     * 브라우저 요령을 배포한 사이트에서는 절 목록과 직접 읽기가 같은 요령을 쓴다. 브라우저 요령이 없는 사이트는 연결 화면용 {@code summary} 절만 빼고 그대로
+     * 준다. 비서에게 가는 글이 요약 절로 바뀌지 않게 하려는 것이다.
+     */
     public static PlaybookSite ordinary(PlaybookSite source) {
         var book = source.playbook();
-        if (book.common() || book.sections().stream().noneMatch(section -> section.key().startsWith("browser-"))) {
+        if (book.common()) {
             return source;
         }
-        var sections = book.sections().stream().filter(section -> section.key().startsWith("browser-")
-            || PlaybookFormat.TERMS.equals(section.key())).toList();
-        return new PlaybookSite(new Playbook(book.site(), book.title(), book.domains(), book.connector(), sections), source.files());
+        if (book.sections().stream().noneMatch(section -> section.key().startsWith("browser-"))) {
+            return withSections(source, book.sections().stream().filter(section -> !PlaybookFormat.SUMMARY.equals(section.key())).toList());
+        }
+        return withSections(source, book.sections().stream().filter(section -> section.key().startsWith("browser-")
+            || PlaybookFormat.TERMS.equals(section.key())).toList());
     }
 
 
+    /** 브라우저 절만이나 브라우저가 아닌 절만 남긴다. 어느 쪽이든 연결 화면용 {@code summary} 절은 비서에게 주지 않는다. */
     public static PlaybookSite select(PlaybookSite source, boolean browser) {
         Playbook book = source.playbook();
         if (book.common()) {
             return source;
         }
-        var sections = book.sections().stream().filter(section -> section.key().startsWith("browser-") == browser).toList();
+        return withSections(source, book.sections().stream().filter(section -> section.key().startsWith("browser-") == browser)
+            .filter(section -> !PlaybookFormat.SUMMARY.equals(section.key())).toList());
+    }
+
+
+    private static PlaybookSite withSections(PlaybookSite source, List<Playbook.Section> sections) {
+        Playbook book = source.playbook();
         return new PlaybookSite(new Playbook(book.site(), book.title(), book.domains(), book.connector(), sections), source.files());
     }
 }

@@ -387,13 +387,14 @@ test("시작 사례는 제목과 글만 옮기고, 비었거나 없으면 null �
   );
 });
 
-test("붙은 에이전트 줄은 빠진 스킬을 옮기고 옛 응답은 빈 목록으로 읽는다", async () => {
+test("붙은 에이전트 줄은 빠진 스킬의 계약 칸만 옮긴다", async () => {
   const binding = {
     agentCode: "a-made",
     agentName: "담당",
     status: "READY",
     restartRequired: false,
     applyFailed: false,
+    skippedSkills: [],
   };
   const response = await getCatalog([
     summary({

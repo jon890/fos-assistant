@@ -23,9 +23,8 @@ export function safeStartFields(item: Record<string, unknown>): {
   };
 }
 
-/** 설치하지 못한 에이전트용 스킬 목록이다. 없으면 빈 목록이다. */
+/** 설치하지 못한 에이전트용 스킬 목록이다. */
 export function safeSkippedSkills(value: unknown): SkippedSkill[] {
-  if (value === null || value === undefined) return [];
   if (!Array.isArray(value)) throw new Error();
   return value.map((entry) => {
     const { name, reasons } = (entry ?? {}) as Record<string, unknown>;
