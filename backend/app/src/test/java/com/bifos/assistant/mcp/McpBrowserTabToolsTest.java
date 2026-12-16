@@ -1092,7 +1092,7 @@ class McpBrowserTabToolsTest {
         jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", conversation.id());
         var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "발목 밴드 주문서까지 준비해 줘", Instant.now()));
         jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
-        var plan = WorkPlan.of(List.of(), List.of("크림 한 세트"), List.of(new WorkPlan.Step("주문서 준비")), true);
+        var plan = WorkPlan.of(List.of(), List.of("크림 한 세트"), List.of(new WorkPlan.Step("주문서 준비")), true).withPurchasePreparation();
         var task = store.locked(dad.id(), now -> store.insertRows(null, 0, dad.id(), conversation.id(), run.id(), null,
             UUID.randomUUID().toString(), List.of(new NewSubtask("주문서 준비", run.agentId(), "주문서를 열고 넘긴다", List.of())),
             "발목 밴드 구매", now, json.writeValueAsString(plan)).getFirst());
