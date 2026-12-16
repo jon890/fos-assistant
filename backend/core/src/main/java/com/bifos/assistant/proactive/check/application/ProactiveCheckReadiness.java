@@ -76,8 +76,8 @@ public class ProactiveCheckReadiness {
 
     /**
      * 살펴보기 에이전트에 켜 둘 수 있는 toolset 인가. Control Plane 이 아는 toolset 전부와 Control Plane MCP 를 받고
-     * {@link #ALWAYS_BLOCKED_TOOLSETS} 만 막는다. 모르는 이름(다른 MCP 서버)은 무엇을 하는지 판정하지 못해 막는다. 붙은 커넥터 서버는
-     * 이 판정 앞에서 따로 받는다.
+     * {@link #ALWAYS_BLOCKED_TOOLSETS} 만 막는다. 이전 설정에 남은 내장 위임도 시작은 허용하고 실행 중에 호출을 막는다.
+     * 모르는 이름(다른 MCP 서버)은 무엇을 하는지 판정하지 못해 막는다. 붙은 커넥터 서버는 이 판정 앞에서 따로 받는다.
      */
     private static boolean allowed(String name) {
         // 사용자 설정에 노출하지 않는 원본 조회는 현재 실행의 대화만 읽으므로 자동 추가 뒤에도 살펴보기를 막지 않는다.
@@ -91,6 +91,8 @@ public class ProactiveCheckReadiness {
         if (ALWAYS_BLOCKED_TOOLSETS.contains(name)) {
             return false;
         }
-        return AgentToolPolicy.CONTROL_PLANE_MCP.equals(name) || AgentToolPolicy.isKnown(name);
+        return AgentToolPolicy.CONTROL_PLANE_MCP.equals(name)
+            || AgentToolPolicy.DELEGATION.equals(name)
+            || AgentToolPolicy.isKnown(name);
     }
 }

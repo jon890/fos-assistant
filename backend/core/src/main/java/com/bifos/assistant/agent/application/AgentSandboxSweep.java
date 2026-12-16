@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 기동할 때 실행 공간 도구가 켜진 에이전트를 지금 목록 그대로 다시 저장한다(ADR-20261120 / no-local-shell).
+ * 기동할 때 내장 위임을 빼고 실행 공간 도구가 켜진 에이전트를 다시 저장한다(ADR-20261120 / no-local-shell).
  *
  * <p>plugin 이 정책 밖 profile 의 셸 저장을 막아도 이미 local 로 켜진 셸은 다음 저장까지 남는다. Control Plane 은 어느 profile 이
  * local 인지 모르므로 실행 공간 도구가 켜진 에이전트를 모두 다시 저장한다. 정책에 있으면 docker 로 바뀌고, plugin 이 정책 밖이라고

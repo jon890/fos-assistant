@@ -91,6 +91,26 @@ class ToolsetVisibilityTest {
 
 
     @Test
+    @DisplayName("기존 숨김 설정에 내장 위임이 남아 있어도 숨김 목록을 읽고 다른 도구를 저장할 수 있다")
+    void dropsRetiredDelegationFromHiddenToolsets() {
+        GroupSettingId id = new GroupSettingId(GROUP_ID, GroupSetting.TOOLSET);
+        transactions.executeWithoutResult(status -> settings.save(GroupSetting.of(
+            GROUP_ID,
+            GroupSetting.TOOLSET,
+            "{\"version\":1,\"hidden\":[\"delegation\",\"web\"]}",
+            Instant.parse("2026-12-16T00:00:00Z"))));
+
+        assertThat(visibility.hiddenFor(GROUP_ID)).containsExactly("web");
+
+        visibility.save(admin, List.of("delegation", "web", "spotify"));
+
+        assertThat(settings.findById(id).orElseThrow().settingValue())
+            .isEqualTo("{\"version\":1,\"hidden\":[\"spotify\",\"web\"]}");
+        verifyNoInteractions(toolsets);
+    }
+
+
+    @Test
     @DisplayName("모르는 버전이거나 형식이 깨진 값은 숨김이 없는 것으로 보지 않고 오류로 올린다")
     void failsLoudlyOnUnreadableStoredValue() {
         transactions.executeWithoutResult(status -> settings.save(GroupSetting.of(

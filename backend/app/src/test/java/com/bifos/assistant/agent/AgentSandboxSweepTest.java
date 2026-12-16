@@ -120,6 +120,24 @@ class AgentSandboxSweepTest {
 
 
     @Test
+    @DisplayName("기동 점검은 실행 공간 도구의 사용 여부와 관계없이 내장 위임을 빼고 MCP와 다른 도구를 남긴다")
+    void removesNativeDelegationFromExistingProfiles() {
+        when(toolsets.readEnabled(anyString(), eq(LISTED)))
+            .thenReturn(List.of("web", "terminal", "delegation", "fos-attachments"));
+        when(toolsets.readEnabled(anyString(), eq(SHELL_OFF)))
+            .thenReturn(List.of("web", "delegation", "demo-mcp"), List.of("web", "demo-mcp", "fos-assistant"));
+
+        sweep.sweepAll();
+        sweep.sweepAll();
+
+        verify(toolsets, times(2)).writeApiServerInSandbox(
+            LISTED, List.of("web", "terminal", "fos-assistant", "fos-attachments"), "u" + owner.id());
+        verify(toolsets).writeApiServer(SHELL_OFF, List.of("web", "demo-mcp", "fos-assistant"), "u" + owner.id());
+        verify(toolsets, never()).writeApiServerInSandbox(eq(SHELL_OFF), anyList(), anyString());
+    }
+
+
+    @Test
     @DisplayName("셸을 끌 때 붙은 플러그인 서버 이름과 Control Plane MCP 는 남긴다")
     void keepsBoundConnectorServersWhenRemovingShell() {
         when(connectorBindings.connectorServers(unlisted.id())).thenReturn(Set.of("naver-blog"));
