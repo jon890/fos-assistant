@@ -115,7 +115,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 배포로 바뀐 기본값이 어느 그룹의 고친 글과 글자까지 같아지면 그 절은 기본값 상태가 된다(스펙 DECISION17). 개발자가 관리자의 글을 그대로 기본값으로 가져간 경우다.
 읽을 때만 기본값으로 보이면 다음 배포에서 기본값이 또 바뀔 때 옛 글이 다시 고친 글로 돌아오므로, 줄에 남긴다. 기동 때 한 번 모든 `INSTRUCTION.` 줄을 보고, `body` 가 지금 기본값과 같은 절에 기본값 표시 버전을 더한다. 그 버전의 `savedBy` 는 null 이고 `reason` 은 `DEFAULT_CAUGHT_UP` 이다. 화면은 "배포로 기본값과 같아짐" 으로 보인다.
 쓰기는 관리자 쓰기와 같은 잠금과 `revision` 을 쓴다. 그 사이 화면을 연 관리자의 저장은 409 를 받고 다시 읽는다. 실패하면 경고 로그만 남기고 기동은 멈추지 않는다. 그 절은 다음 기동까지 지금 글(기본값과 같은 글)로 돈다.
-`setting_value` 는 지금 `TEXT`(65,535바이트)라 20 버전이 들어가지 않는다. 2026-12-04 의 "답변 형식" 기본값이 UTF-8 로 약 6KB 이고 스펙 REQ3 의 세 배 글이면 버전 하나가 약 18KB 다. PR1 의 마이그레이션이 `MEDIUMTEXT` 로 넓힌다. `MODIFY COLUMN` 은 다시 적지 않은 속성을 지우므로 `NOT NULL` 과 지금 COMMENT(`V20261031171503__group_setting_finish.sql`)를 그대로 다시 적는다. 다른 설정 종류는 값이 바뀌지 않는다.
+`setting_value` 는 지금 `TEXT`(65,535바이트)라 20 버전이 들어가지 않는다. 2026-12-04 의 "답변 형식" 기본값이 UTF-8 로 약 6KB 이고 스펙 REQ3 의 세 배 글이면 버전 하나가 약 18KB 다. PR1 의 마이그레이션이 `MEDIUMTEXT` 로 넓힌다. `MODIFY COLUMN` 은 다시 적지 않은 속성을 지우므로 `NOT NULL` 과 지금 COMMENT(`V20261031171503__group_setting_finish.sql`)를 그대로 다시 적는다. 다른 설정 종류는 값이 바뀌지 않는다. 이 마이그레이션은 기준 스냅샷으로 합쳐 지워 git 이력에만 있다([ADR-20261216 / migration-baseline](../../../../backend/docs/adr/ADR-20261216-migration-baseline.md)).
 
 #### 쓰기 규칙
 

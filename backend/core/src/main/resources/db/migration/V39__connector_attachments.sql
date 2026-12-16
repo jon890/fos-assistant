@@ -1,1 +1,0 @@
-ALTER TABLE agent ADD COLUMN connector_attachments BOOLEAN NOT NULL DEFAULT FALSE;
