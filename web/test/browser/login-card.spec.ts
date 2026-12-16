@@ -1167,6 +1167,44 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
 
+test("원격 화면에서 「다 했어요」 를 눌렀는데 아직 아이디와 비밀번호가 남았다는 카드가 오면 넘기기를 마치지 않고 화면을 닫아 그 칸을 보인다 @both", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  const { card, closes } = await cardWithLogin(
+    page,
+    { ...STATE, step: "UNKNOWN", fields: [] },
+    [],
+  );
+  await page.route(`**/handoffs/${ID}/login/screen`, (route) =>
+    route.fulfill({
+      json: { ...STATE, step: "UNKNOWN", fields: [], tab: "LOGIN9" },
+    }),
+  );
+  await page.route(`**/handoffs/${ID}/login/done`, (route) =>
+    route.fulfill({ json: { ...STATE, tab: "LOGIN9" } }),
+  );
+
+  await card.getByRole("button", { name: "화면에서 직접 할게요" }).click();
+  const screen = card.getByTestId("login-card-screen");
+  await expect(screen).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+  await fake.push([
+    ["frame", { data: FRAME, width: 400, height: 600 }],
+    [
+      "screen",
+      { title: "로그인", url: "https://example.com/login", attached: false },
+    ],
+  ]);
+  await screen.getByRole("button", { name: "다 했어요" }).click();
+
+  await expect(screen).toHaveCount(0);
+  await expect(card.getByLabel("아이디")).toBeVisible();
+  await expect(card.getByLabel("비밀번호")).toBeVisible();
+  await expect(page.getByTestId("login-card")).toHaveCount(1);
+  expect(closes).toEqual([]);
+});
+
 test("카드 단추를 누르면 그 번호를 서버에 보내며 응답 전에 한 줄로 접고, 돌아온 인증번호 단계의 칸을 보인다 @both", async ({
   page,
 }) => {
