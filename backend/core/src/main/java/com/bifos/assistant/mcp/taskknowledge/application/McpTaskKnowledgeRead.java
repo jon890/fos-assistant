@@ -17,6 +17,7 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.shared.util.ToolFailureText;
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -47,6 +48,7 @@ public class McpTaskKnowledgeRead {
     private final BrowserToolSites details;
     private final PlaybookRoutes routes;
     private final AgentConnectorBindings bindings;
+    private final PurchaseRequests purchases;
 
 
     public Map<String, Object> definition() {
@@ -71,12 +73,14 @@ public class McpTaskKnowledgeRead {
         if (assigned.isEmpty() && RunSession.synthetic(caller.originExecution().hermesSessionId())) {
             return McpToolService.failure(ToolFailureText.askUser("합성 평가 세션이 끝났습니다."));
         }
+        boolean lastChoice = purchases.usesChoice(caller.originExecution());
         if (assigned.isPresent()) {
             if (arguments.has("topic")) {
                 return result(Map.of("items", List.of()));
             }
             String requested = arguments.path("site").asString().strip();
-            PlaybookSite selected = PlaybookFormat.common(requested) ? playbooks.find(PlaybookFormat.COMMON).orElseThrow() : assigned.get();
+            PlaybookSite selected = PlaybookRoutes.forIntake(
+                PlaybookFormat.common(requested) ? playbooks.find(PlaybookFormat.COMMON).orElseThrow() : assigned.get(), lastChoice);
             String section = arguments.path("section").asString("").strip();
             if (!selected.playbook().common() && !section.isEmpty()
                 && selected.playbook().sections().stream().noneMatch(entry -> entry.key().equals(section))) {
@@ -101,7 +105,7 @@ public class McpTaskKnowledgeRead {
         personal.stream().filter(item -> site.get().equals(TaskKnowledge.siteOf(item)))
             .filter(item -> key.isEmpty() || key.equals(TaskKnowledge.sectionOf(item)))
             .forEach(item -> items.add(personalItem(caller, item)));
-        playbooks.find(site.get()).map(source -> ordinary(caller, source)).ifPresent(playbook -> items.add(playbook.playbook().common()
+        playbooks.find(site.get()).map(source -> PlaybookRoutes.forIntake(ordinary(caller, source), lastChoice)).ifPresent(playbook -> items.add(playbook.playbook().common()
             ? commonItem(caller, playbook)
             : sharedItem(caller, playbook, key)));
         return items.isEmpty() ? sites(personal) : result(Map.of("items", items));

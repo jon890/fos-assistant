@@ -42,6 +42,14 @@ class McpPaymentToolsTest {
 
 
     @Test
+    @DisplayName("결제 넘기기 설명은 신규 접수 전환 뒤에만 맡긴 구매에서 인증 화면만 넘긴다고 안내하고 전환 전에는 주문서 넘기기만 안내한다")
+    void handoffDescriptionFollowsIntake() {
+        assertThat(McpPaymentTools.handoffDefinition(false).get("description").toString()).contains("ORDER_SHEET").doesNotContain("마지막 선택");
+        assertThat(McpPaymentTools.handoffDefinition(true).get("description").toString()).contains("마지막 선택", "purchase 제출", "VERIFY");
+    }
+
+
+    @Test
     @DisplayName("도구가 주문서 표시를 읽지 못해도 사람에게 결제 화면을 넘긴다")
     void handsOffWhenScreenMarkersAreMissing() {
         McpCaller caller = caller(false, null);
