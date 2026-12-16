@@ -83,7 +83,8 @@ TEMPLATE_PATH = PLUGIN_DIR / "default-config.yaml.template"
 # 틀의 plugins.enabled 에 있는 profile plugin 의 원본이다. `hermes/bundle.sh` 가 함께 복사한다.
 PROFILE_PLUGIN_DIR = PLUGIN_DIR / "profile-plugins"
 
-# gateway 가 새 profile 을 받기 전에 닿은 다시 읽기를 다시 묻는 시간과 간격이다. 실측한 틈은 몇 초 안쪽이다.
+# gateway 가 새 profile 을 받기 전에 닿은 다시 읽기를 다시 묻는 시간과 간격이다.
+# 틈은 로컬에서 한 번 관측했을 뿐이라 10초로 넉넉한지는 확인하지 못했다. 넘기면 경고 로그만 남는다.
 RELOAD_RETRY_SECONDS = 10.0
 RELOAD_RETRY_INTERVAL = 0.5
 RELOAD_NOT_SERVED = "home is not served by this gateway"

@@ -153,6 +153,12 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
             control.reload_gateway_plugins = original
         self.assertEqual(self.reloads, [("/opt/data", str(self.root / "alice"))] * 3)
 
+    def test_reload_retry_text_matches_hermes_contract(self):
+        """다시 묻는 기준 글이 Hermes 소스 계약에 적은 거절 글과 같다. 소스 계약 테스트가 그 글을 Hermes 에서 확인한다."""
+        import hermes_contract
+        profiles = sys.modules[self.plugin.__name__ + ".profiles"]
+        self.assertEqual(profiles.RELOAD_NOT_SERVED, hermes_contract.RELOAD_NOT_SERVED[2])
+
     def test_create_stops_asking_reload_after_retry_window(self):
         """gateway 가 끝내 새 profile 을 받지 않아도 정한 시간 뒤에는 묻기를 멈추고 만들기는 성공한다."""
         control = sys.modules["gateway.control_socket"]
