@@ -109,10 +109,11 @@ public class MemoryService {
         if (documentKey == null || !DOCUMENT_KEY.matcher(documentKey).matches() || MemoryTopics.reservedKey(documentKey)) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a document key is invalid");
         }
+        // 잠금을 어떤 조회보다 먼저 잡는다. REPEATABLE READ 는 첫 조회에서 스냅샷을 정해, 잠금 전에 읽으면 잠금을 기다리는 사이 커밋된 문서를 아래 key 검사가 보지 못한다
+        limit.lockWrites(user);
         if (collectionsFor(user).stream().noneMatch(candidate -> candidate.key().equals(collection))) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "a collection is not available");
         }
-        limit.lockWrites(user);
         if (memories.findByScopeAndOwnerUserIdAndCollectionAndDocumentKey(
             MemoryScope.USER, user.id(), collection, documentKey)
             .isPresent()) {
