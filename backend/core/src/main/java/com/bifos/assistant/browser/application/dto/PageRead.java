@@ -75,7 +75,10 @@ public record PageRead(
     }
 
 
-    /** 읽기 식과 서버가 모두 허용한 경우에만 일반 조작의 사람 몫 표시를 걷는다. */
+    /**
+     * 읽기 식과 서버가 모두 허용한 경우에만 일반 조작의 사람 몫 표시를 걷는다. 지금 읽기 식은 이름으로 결제 표시를 붙이지 않고 결제 화면의 위임 가능 표시도 없어,
+     * 결제 예외는 구매하기 단추에 결제 표시를 붙이던 앞 버전의 브라우저 이미지와 함께 돌 때만 쓰인다.
+     */
     public static boolean delegatable(Map<String, Object> row) {
         return Boolean.TRUE.equals(row.get("delegatable")) && !Boolean.TRUE.equals(row.get("disabled"))
             && (!Boolean.TRUE.equals(row.get("human_only")) || "payment".equals(row.get("reason")));
@@ -108,11 +111,17 @@ public record PageRead(
     }
 
 
-    /** 승인 조건과 일회 권한을 대조한 뒤에도 결제 확정류로 분류한 단추만 누른다. */
+    /**
+     * 승인 조건과 일회 권한을 대조한 뒤에도 누를 결제 확정 단추인가. 결제 화면 안에서 판단이 고른 단추면 이름과 상관없이 받는다. 사람 몫 요소는 결제 확정류
+     * ({@code payment}, {@code financial_submit})만 받고 비밀 칸과 키패드({@code secret})는 받지 않는다(사용자 결정 2026-12-15).
+     */
     public boolean paymentConfirmation(String ref) {
-        return element(ref).filter(row -> "button".equals(row.get("kind")) && Boolean.TRUE.equals(row.get("human_only"))
+        return element(ref).filter(row -> "button".equals(row.get("kind"))
             && !Boolean.TRUE.equals(row.get("disabled")) && !Boolean.TRUE.equals(row.get("toggle"))
-            && List.of("payment", "financial_submit").contains(row.getOrDefault("reason", ""))).isPresent();
+            && (Boolean.TRUE.equals(row.get("human_only"))
+                ? List.of("payment", "financial_submit").contains(row.getOrDefault("reason", ""))
+                : paymentScreen))
+            .isPresent();
     }
 
 

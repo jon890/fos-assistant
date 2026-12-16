@@ -34,7 +34,7 @@ test("셸이나 파일 도구가 없는 에이전트는 파일 고르기를 막�
   page,
 }) => {
   await agentTools(page, false);
-  await page.goto("/new");
+  await page.goto("/");
 
   await page
     .getByTestId("composer-shell")
@@ -66,7 +66,7 @@ test("문서를 고르면 파일 이름 칩으로 붙고, 보낸 메시지에는
   page,
 }) => {
   await agentTools(page, true);
-  await page.goto("/new");
+  await page.goto("/");
 
   await page
     .getByTestId("composer-shell")
@@ -111,7 +111,7 @@ test("메뉴의 「파일」 로 CSV 를 고르면 서버가 받아 형식 칩�
   page,
 }) => {
   await agentTools(page, true);
-  await page.goto("/new");
+  await page.goto("/");
 
   await page
     .getByTestId("composer-shell")
@@ -141,7 +141,7 @@ test("4,000자까지는 입력에 남기고 넘으면 글을 확인하고 지울
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await agentTools(page, true);
-  await page.goto("/new");
+  await page.goto("/");
   const input = page.getByRole("textbox", { name: "메시지" });
   const short = "가".repeat(4_000);
   await paste(page, short);
@@ -167,7 +167,7 @@ test("붙여넣은 글 첨부만 보내도 대화에 파일과 비서의 답이 
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await agentTools(page, true);
-  await page.goto("/new");
+  await page.goto("/");
   const long = "기억할 글\n".repeat(2_000);
   await paste(page, long);
   await expect(page.getByTestId("attachment-document")).toContainText(
@@ -188,7 +188,7 @@ test("문서를 읽지 못하면 붙여넣은 글을 그대로 두고 8,000자�
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await agentTools(page, false);
-  await page.goto("/new");
+  await page.goto("/");
   await page.getByRole("button", { name: "사진 첨부" }).click();
   await expect(page.getByTestId("attach-document")).toHaveAttribute(
     "data-disabled",

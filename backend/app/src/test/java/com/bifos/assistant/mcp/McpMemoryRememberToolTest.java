@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import java.util.Objects;
 import com.bifos.assistant.task.infra.TaskRunRepository;
 import com.bifos.assistant.task.infra.TaskRepository;
@@ -267,7 +268,7 @@ class McpMemoryRememberToolTest {
     void rejectsNonBooleanProposeOnly() throws Exception {
         ObjectNode arguments = remember("과일", "아빠는 배를 좋아한다", null).put("propose_only", "true");
 
-        assertThat(body(send(signed(arguments))).path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(body(send(signed(arguments))))).isTrue();
         assertThat(memoriesOfDad()).isEmpty();
     }
 
@@ -388,7 +389,7 @@ class McpMemoryRememberToolTest {
         Memory saved = onlyMemory();
         assertThat(saved.summary()).isEqualTo("다른 사람 홍길동");
         assertThat(assembler.assemble(currentDad(), dadRun.agentId()).instructions())
-            .contains("- [" + saved.id() + "] 다른 사람: 다른 사람 홍길동");
+            .contains("- [" + saved.id() + "] (core) 다른 사람: 다른 사람 홍길동");
     }
 
 
@@ -621,7 +622,7 @@ class McpMemoryRememberToolTest {
             .extracting(MemoryCapture::externalRead)
             .containsExactly(false);
         assertThat(assembler.assemble(currentDad(), dadRun.agentId()).instructions())
-            .contains("- [" + saved.id() + "] 자전거 이름: 자전거 이름 파랑돌");
+            .contains("- [" + saved.id() + "] (core) 자전거 이름: 자전거 이름 파랑돌");
     }
 
 
@@ -1247,7 +1248,7 @@ class McpMemoryRememberToolTest {
 
         JsonNode response = body(send(signed(arguments)));
 
-        assertThat(response.path("error").path("code").asInt()).isEqualTo(-32602);
+        assertThat(McpInvalidParams.is(response)).isTrue();
         assertThat(memoriesOfDad()).isEmpty();
     }
 

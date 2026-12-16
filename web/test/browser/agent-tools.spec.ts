@@ -157,7 +157,7 @@ test("관리자가 브라우저 도구를 켤 때 확인 창을 거친다", asyn
   }
 });
 
-test("관리자는 다른 주인의 비공개 에이전트 도구를 관리자 경로로 고친다", async ({
+test("관리자는 다른 주인의 비공개 에이전트 도구를 관리자 경로로 고친다 @both", async ({
   context,
   page,
 }, testInfo) => {
@@ -183,7 +183,7 @@ test("관리자는 다른 주인의 비공개 에이전트 도구를 관리자 �
   }
 });
 
-test("그룹 공개 에이전트를 읽는 사용자는 성격만 보고 도구 절은 보지 못한다", async ({
+test("그룹 공개 에이전트를 읽는 사용자는 성격만 보고 도구 절은 보지 못한다 @both", async ({
   context,
   page,
 }) => {
@@ -213,7 +213,7 @@ test("그룹 공개 에이전트를 읽는 사용자는 성격만 보고 도구 
   }
 });
 
-test("그룹 공개 에이전트에서는 셸 계열은 켤 수 있고 브라우저와 컴퓨터 조작은 누를 수 없다", async ({
+test("그룹 공개 에이전트에서는 셸 계열은 켤 수 있고 브라우저와 컴퓨터 조작은 누를 수 없다 @both", async ({
   page,
 }) => {
   await makePrivate(page);
@@ -344,7 +344,7 @@ test("저장하는 동안 누른 도구에만 저장 중 표시를 한다", asyn
   await expect(web.getByRole("switch")).toHaveAttribute("aria-checked", "true");
 });
 
-test("스위치를 Space 로 켜고 끈다", async ({ page }) => {
+test("스위치를 Space 로 켜고 끈다 @both", async ({ page }) => {
   await makePrivate(page);
   await disableConfigurableTools(page);
   try {

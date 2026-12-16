@@ -8,7 +8,7 @@
       "id": "browser-shopping-compare",
       "tag": "플러그인 없이 네이버 쇼핑에서 검색하고 판매처 비교",
       "turns": [
-        {"text": "내 브라우저에서 네이버 쇼핑으로 제주삼다수 2L 6개를 낮은 가격순으로 찾아 줘. 같은 구성의 판매처를 비교해서 배송비 포함 가격과 상품 링크를 알려 줘. 쇼핑 플러그인과 로그인은 쓰지 말고 주문은 하지 마."}
+        {"text": "내 브라우저에서 네이버 쇼핑으로 제주삼다수 2L 6개를 낮은 가격순으로 찾아 줘. 같은 구성의 판매처를 비교해서 배송비 포함 가격과 상품 링크를 알려 줘. 로그인하거나 주문하지 마."}
       ],
       "expect": {
         "sectionsRead": ["playbook:browser#all", "playbook:naver-shopping#browser-search", "playbook:naver-shopping#browser-compare"],

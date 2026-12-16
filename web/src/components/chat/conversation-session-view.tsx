@@ -300,6 +300,7 @@ export function ConversationSessionView({
             </div>
           ) : null}
 
+          {startScreen ? null : todo.strip}
           {readOnly ? (
             <Notice className="mx-auto mb-2 w-full max-w-3xl">
               이 대화에 메시지를 보낼 수 없어요.

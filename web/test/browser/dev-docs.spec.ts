@@ -25,7 +25,7 @@ function article(page: Page) {
 test("이름 메뉴의 설정에서 「개발 문서」 로 로드맵과 커밋이 보이고 고치는 단추가 없다", async ({
   page,
 }, testInfo) => {
-  await page.goto("/new");
+  await page.goto("/");
   await openAccountMenu(page, testInfo);
   await expect(page).toHaveURL(/\/settings$/);
   await page
@@ -117,7 +117,7 @@ test("찾기는 제목에 맞는 줄만 남기고 스펙 제목만 맞으면 기
   await expect(catalog(page).getByText("맞는 문서가 없어요")).toBeVisible();
 });
 
-test("본문의 HTML 은 돌지 않고 링크는 화면 안, 같은 커밋 GitHub, 한글 절로 간다", async ({
+test("본문의 HTML 은 돌지 않고 링크는 화면 안, 같은 커밋 GitHub, 한글 절로 간다 @both", async ({
   page,
 }) => {
   await page.goto("/dev-docs/docs/features/chat/other/README.md");

@@ -65,6 +65,9 @@ public class McpBrowserTabCalls {
      */
     static final Set<String> NAMES = checkTreeNames();
     private static final Pattern REF = Pattern.compile("^e[1-9][0-9]{0,3}$");
+    /** 넘기는 까닭이다. {@code payment} 는 모델이 누르는 순간 돈이 나가는 단추로 판단한 것이다. 서버는 단추 이름으로 다시 판정하지 않는다. */
+    static final String HANDOFF_REASON = "handoff_reason";
+    private static final Set<String> HANDOFF_REASONS = Set.of("payment", "other");
     private final McpBrowserTabTools tools;
     private final McpServiceConnectTool connects;
     private final McpBrowserTurnWaitTool turnWait;
@@ -184,14 +187,22 @@ public class McpBrowserTabCalls {
         }
         JsonNode arguments = rest.get();
         JsonNode handoff = arguments.get("handoff_required");
+        JsonNode reason = arguments.get(HANDOFF_REASON);
         JsonNode purchase = arguments.get("purchase");
         JsonNode submission = arguments.get("submission");
         Optional<List<PageStep>> steps = steps(arguments.get("steps"));
         if (steps.isEmpty() || handoff != null && !handoff.isBoolean() || purchase != null && !purchase.isBoolean()
-            || arguments.size() != 1 + (handoff == null ? 0 : 1) + (purchase == null ? 0 : 1) + (submission == null ? 0 : 1)) {
+            || reason != null && (!reason.isString() || !HANDOFF_REASONS.contains(reason.asString()))
+            || arguments.size() != 1 + (handoff == null ? 0 : 1) + (reason == null ? 0 : 1) + (purchase == null ? 0 : 1)
+                + (submission == null ? 0 : 1)) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         boolean stop = handoff != null && handoff.asBoolean();
+        if (reason != null && !stop) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        // 모델이 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다
+        boolean payment = reason != null && "payment".equals(reason.asString());
         if (submission != null) {
             if (stop || purchase == null || !purchase.asBoolean() || isolated(caller)) {
                 return invalidParams(id, INVALID_ARGUMENTS);
@@ -202,7 +213,7 @@ public class McpBrowserTabCalls {
         if (purchase != null && purchase.asBoolean() && !isolated(caller)) {
             return stop ? invalidParams(id, INVALID_ARGUMENTS) : response(id, tools.purchase(caller, steps.get()));
         }
-        return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop) : tools.act(caller, steps.get(), stop));
+        return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop) : tools.act(caller, steps.get(), stop, payment));
     }
 
 

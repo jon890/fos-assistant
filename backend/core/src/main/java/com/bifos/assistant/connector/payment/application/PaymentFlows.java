@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
@@ -353,6 +354,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         String reply = new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(userId).orElseThrow();
             Optional<PaymentRoot> target = roots(userId, conversationId).stream()
+                .filter(found -> !ConnectorManifests.RETIRING.equals(found.first().connectorId()))
                 .filter(found -> found.flow().scope().equals(scope))
                 .filter(found -> lookupId == null
                     ? found.flow().phase() == PaymentPhase.UNKNOWN && found.flow().kind() != PaymentKind.ORDER_SHEET

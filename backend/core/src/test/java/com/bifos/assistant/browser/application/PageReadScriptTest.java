@@ -169,6 +169,23 @@ class PageReadScriptTest {
 
 
     @Test
+    @DisplayName("상한 뒤의 구매 준비 단추는 사람 몫이 아니어도 결제 단추 몫의 자리에 남고, 위임 가능 표시가 없는 일반 단추는 버린다")
+    void keepsPurchasePreparationPastLimit() {
+        StringBuilder rows = new StringBuilder();
+        for (int i = 1; i <= PageReadScript.MAX_ELEMENTS; i++) {
+            rows.append(row(i, "link", "메뉴 " + i, null));
+        }
+        rows.append("{\"ref\":\"e600\",\"kind\":\"button\",\"label\":\"리뷰 등록\"},");
+        rows.append("{\"ref\":\"e601\",\"kind\":\"button\",\"label\":\"바로구매\",\"effect\":\"blocked\",\"delegatable\":true}");
+        PageRead read = read("{\"result\":{\"value\":{\"url\":\"https://a.example.com/\",\"elements_truncated\":true,\"elements\":[" + rows + "]}}}");
+
+        assertThat(read.element("e600")).isEmpty();
+        assertThat(read.element("e601")).hasValueSatisfying(element -> assertThat(element).containsEntry("delegatable", true)
+            .doesNotContainKey("human_only"));
+    }
+
+
+    @Test
     @DisplayName("요소 번호는 정한 끝 번호까지 받고 그 뒤는 버린다")
     void acceptsRefsUpToLimit() {
         PageRead read = read("{\"result\":{\"value\":{\"url\":\"https://a.example.com/\",\"elements\":[" + row(PageReadScript.MAX_REF, "link", "끝", null)

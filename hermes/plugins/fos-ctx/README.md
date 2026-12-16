@@ -247,8 +247,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 | 서명할 글 | `v1-generated-image`, 루트 session, session, `tool_call_id`, 그림 바이트의 SHA-256, 제목의 SHA-256, 지시문의 SHA-256 을 `\n` 하나로 이은 UTF-8. `source_links` 가 있으면 주소를 `\n` 으로 이은 글의 SHA-256 을 여덟째 줄로 더한다. 없으면 일곱 줄 그대로다. `found_links` 가 있으면 같은 방법으로 아홉째 줄을 더한다. 해시는 소문자 16진수이고 제목이 없으면 빈 글의 해시다. key 는 `_fos_ctx` 와 같다 |
 | 보내지 않는 것 | `tool_call_id` 나 session 이 빈 호출, `MAX_BYTES`(20MiB)를 넘는 그림. 올리지 못한 결과로 바꾼다 |
 | 답 | 200 의 `{"title"}` 이면 그 제목으로 성공 결과를 만든다 |
-| 404 | 이 경로가 없는 옛 Control Plane 이다. 결과를 바꾸지 않는다(rule-66). Control Plane 은 이 경로에서 404 를 내지 않는다 |
-| 그 밖의 답 | 올리지 못한 결과로 바꾼다. 그림 파일은 남긴다 |
+| 그 밖의 답(404 포함) | 올리지 못한 결과로 바꾼다. 그림 파일은 남긴다 |
 | 제한 시간 | `UPLOAD_TIMEOUT`(15초). 한 번만 부른다. Hermes 의 callback 제한(기본 30초)보다 짧다 |
 
 확인 값: 위 「도구 판정」 의 key, 루트 `fos-root-1`, session `fos-session-1`, 호출 `call_1`, 그림 바이트 `image-bytes`, 제목 `수채화 고양이`, 지시문 `창가에 앉은 고양이` 의 서명은 `d5c850a5926fcf396a1e87367d88573994150da200a6ce78a4270388394d69ee` 다. backend 의 `GeneratedImageEndpointTest` 도 같은 값을 쓴다.
@@ -263,7 +262,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 - 가리킴을 하나씩 받아 Hermes 홈의 `cache/fos-image-sources/` 에 무작위 이름으로 쓰고, 두 인자를 그 경로로 바꾼 `modify` 를 돌려준다. 제목 줄 떼기와 한 `modify` 로 묶는다. 같은 가리킴은 한 번만 받는다
 - 하나라도 받지 못하면 받은 사본을 지우고, 가리킴마다 까닭을 한 줄씩 적은 글로 막는다. 글은 「그림을 만들지 않았다」 로 시작하고 줄마다 다음 방법이나 바로 알림이 붙는다
 - 링크 가리킴을 받으면 응답 머리 `X-Image-Source-Link` 의 받은 주소를 사본과 같은 호출 키로 기억한다. 머리가 없으면 받지 못한 것으로 본다
-- 응답 머리 `X-Image-Source-Found: 1` 이 함께 있으면 그 주소를 찾은 주소로도 기억한다. 옛 Control Plane 은 이 머리를 내지 않는다
+- 응답 머리 `X-Image-Source-Found: 1` 이 함께 있으면 그 주소를 찾은 주소로도 기억한다
 - `transform_tool_result` 는 기억한 링크를 먼저 읽어 그림 올리기의 `source_links` 와 `found_links` 로 넘기고, 그 호출의 사본과 링크를 지운다. 결과 hook 이 돌지 못한 사본은 다음 받기 때 1시간이 지난 것부터 지운다
 - 두 인자가 모두 비면 묻지 않는다. 가리킴 없는 그림 만들기는 이전과 같다
 
@@ -279,8 +278,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 | 422 `IMAGE_SOURCE_LINK_TOO_LARGE` | 사진이 너무 크다. 다음 방법: 찾을 수 있는 대상이면 결과의 다른 사진(다른 판매처의 같은 상품)으로 link: 를 바꿔 다시 부른다. 실존 인물의 얼굴, 로고, 캐릭터 자체면 찾지 않는다. 그림 한 장에 다른 사진 3장까지다. 사용자가 보낸 링크였으면 그 대상을 찾아 시도한다. 쓸 사진이 더 없으면 설명만으로 비슷하게 그려 넣지 말고, 사진을 찾지 못한 것과 사용자가 사진을 올리거나 링크를 보내면 된다는 것을 먼저 알린다 |
 | 502 `IMAGE_SOURCE_LINK_FAILED` | 링크를 열지 못했다. 쇼핑몰이 막았을 수 있다. 다음 방법: 찾을 수 있는 대상이면 결과의 다른 사진(다른 판매처의 같은 상품)으로 link: 를 바꿔 다시 부른다. 실존 인물의 얼굴, 로고, 캐릭터 자체면 찾지 않는다. 그림 한 장에 다른 사진 3장까지다. 사용자가 보낸 링크였으면 그 대상을 찾아 시도한다. 쓸 사진이 더 없으면 설명만으로 비슷하게 그려 넣지 말고, 사진을 찾지 못한 것과 사용자가 사진을 올리거나 링크를 보내면 된다는 것을 먼저 알린다 |
 | 410 `IMAGE_SOURCE_GONE` | 지웠거나 보관 기간이 지났다. 사용자에게 바로 알린다. 만든 그림(`generated:`)이면 다음 방법: 다음 장면에서 그 그림을 빼고 인물 줄만으로 다시 부른다 |
-| 404 | 이 경로가 없는 옛 Control Plane 이다. 막는다. 경로를 받던 동작으로 돌아가지 않는다. Control Plane 은 이 경로에서 404 를 내지 않는다 |
-| 그 밖의 답, 제한 시간 | 받지 못했다고 막는다. 다음 방법: 설명만으로 비슷하게 그려 넣지 말고 잠시 뒤 다시 해 달라고 알린다 |
+| 그 밖의 답(404 포함), 제한 시간 | 받지 못했다고 막는다. 다음 방법: 설명만으로 비슷하게 그려 넣지 말고 잠시 뒤 다시 해 달라고 알린다 |
 | 제한 시간 | 한 호출의 모든 가리킴을 합쳐 `FETCH_BUDGET`(15초) |
 | 맥락이 없다 | `tool_call_id` 나 session 이 빈 호출(코드 실행 안의 호출)은 막는다 |
 
@@ -344,7 +342,7 @@ profile 의 방식과 session 에 상관없이 걸리고, 판정에 묻기 전�
 
 **묻지 않는 도구.** 플러그인 도구(플러그인 정책이 판정), Control Plane MCP 도구(서명), 첨부 원본 도구, `skill_manage`(늘 막음), 그리고 안전 목록 `SAFE_TOOLS` 다. 안전 목록은 `web_search`, `web_extract`, `vision_analyze`, `skills_list`, `skill_view`, `todo_list`, `tool_search`, `tool_describe` 이고, `vision_analyze` 는 `image_url` 이 HTTP(S) 나 이미지 data URL 일 때만 든다. 그 밖은 내장 도구, 붙지 않은 MCP 서버의 도구, 다른 plugin 의 도구를 가리지 않고 묻는다.
 
-**바깥에 닿는 안전 목록 도구는 session 마다 한 번 묻는다(1.29.0 부터).** `web_search`, `web_extract`, 원격 이미지의 `vision_analyze`(`OUTWARD_TOOLS`)는 그 session 에서 처음 부를 때 같은 질의로 묻고, `allow` 를 받으면 그 session 동안 기억해 다시 묻지 않는다. 막는 답, 오류, 토큰과 주소 없음은 막고 기억하지 않는다. 404 는 아래처럼 통과하고 기억한다. 이 질의는 도구 호출 번호 앞에 `outward:`(`OUTWARD_CALL_PREFIX`)를 붙여 서명한다. 같은 이름이라도 안전 목록 밖의 호출(로컬 이미지를 읽는 `vision_analyze`)은 접두사 없이 보통 판정을 받는다. Control Plane 은 접두사가 있는 질의만 다른 판정보다 앞에서 따로 답해 하루 기억 정리 실행(그 실행을 풀지 못했으면 그 profile 에서 하루 정리가 도는 동안)만 막는다. 하루 정리 실행은 다른 에이전트 전용 기억을 읽으므로 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않으려는 것이다(fos-assistant [기억 저장 기준 설계](../../../docs/features/memory/memory-capture-rules/design.md) 의 "하루 정리 실행").
+**바깥에 닿는 안전 목록 도구는 session 마다 한 번 묻는다(1.29.0 부터).** `web_search`, `web_extract`, 원격 이미지의 `vision_analyze`(`OUTWARD_TOOLS`)는 그 session 에서 처음 부를 때 같은 질의로 묻고, `allow` 를 받으면 그 session 동안 기억해 다시 묻지 않는다. 막는 답, 오류(404 포함), 토큰과 주소 없음은 막고 기억하지 않는다. 이 질의는 도구 호출 번호 앞에 `outward:`(`OUTWARD_CALL_PREFIX`)를 붙여 서명한다. 같은 이름이라도 안전 목록 밖의 호출(로컬 이미지를 읽는 `vision_analyze`)은 접두사 없이 보통 판정을 받는다. Control Plane 은 접두사가 있는 질의만 다른 판정보다 앞에서 따로 답해 하루 기억 정리 실행(그 실행을 풀지 못했으면 그 profile 에서 하루 정리가 도는 동안)만 막는다. 하루 정리 실행은 다른 에이전트 전용 기억을 읽으므로 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않으려는 것이다(fos-assistant [기억 저장 기준 설계](../../../docs/features/memory/memory-capture-rules/design.md) 의 "하루 정리 실행").
 
 **코드 실행 안의 호출도 session 으로 권한을 확인한다.** `hermes/tests/test_tool_guard_contract.py` 가 두 호출 지점(`execute_code` 의 RPC, 상주 kernel)의 식별 칸을 고정한다. 안전 목록 밖 호출에 session 이 없으면 막는다.
 
@@ -360,7 +358,7 @@ profile 의 방식과 session 에 상관없이 걸리고, 판정에 묻기 전�
 | 서명할 글 | v1 은 `v1-tool-guard`, `hermes_tool`, 루트 session, session, `tool_call_id` 를 `\n` 하나로 이은 UTF-8. v2 는 첫 줄이 `v2-tool-guard` 이고 뒤에 보낸 `args` 글의 SHA-256, `args_bytes`, `args_sha256` 을 더한다. 자르지 않았으면 뒤 둘은 빈 글이다. key 는 `_fos_ctx` 와 같다 |
 | 인자의 쓰임 | 판정은 session 과 도구 이름으로만 한다. Control Plane 은 허용하는 셸 명령과 파일 쓰기의 작업 기록 원문으로만 쓴다(fos-assistant [ADR-20261203 / work-log](../../../docs/adr/ADR-20261203-work-log.md)). Control Plane 이 v2 를 받는 이미지가 배포된 뒤에 이 버전을 배포한다. 옛 Control Plane 은 v2 를 403 으로 거절해 셸이 모두 막힌다 |
 | 답 | 200 의 `{"decision": "allow"}` 면 통과, 200 의 `{"decision": "block", "message"}` 이고 글이 있으면 그 글로 막는다 |
-| 그 밖의 답 | 정해 둔 글(`GUARD_BLOCK_MESSAGE`)로 막는다. 404 만 그 경로가 없는 옛 Control Plane 이라 통과한다. 다음 배포에서 뺀다 |
+| 그 밖의 답(404 포함) | 정해 둔 글(`GUARD_BLOCK_MESSAGE`)로 막는다 |
 | 제한 시간 | `POLICY_TIMEOUT`. 한 번만 부른다 |
 | 예외 | 어떤 예외든 잡아 정해 둔 글로 막는다. 토큰, 서명, 응답 본문은 로그에 남기지 않는다 |
 
@@ -391,6 +389,8 @@ key 는 그 profile `.env` 의 MCP 토큰에서 나온다. terminal backend 가 
 | Control Plane MCP 도구(`mcp__fos_assistant__`) | 결과의 `error` 가 JSON 객체 글이면 그 `code` 를 읽고, 해당 칸이 없으면 `status` 를 읽는다. 맡기기 실패는 `BUSY` 같은 코드를 주고, 브라우저 도구 실패는 `unavailable` 같은 상태를 줄 수 있다. 도구 판정처럼 이름 대응 파일을 먼저 보고, 그 파일의 플러그인 서버가 낸 도구이거나 파일을 읽지 못하면 읽지 않는다 |
 | 플러그인 도구(이름 대응 파일의 서버가 낸 MCP 도구) | 1.22.0 부터다. 결과의 `error` 글(JSON, `<external-data>` 로 감쌌으면 그 안쪽)의 `code`, 없으면 `error.code`. 이름 대응의 그 서버 항목 `errors` 에 있는 코드일 때만 쓴다. 그 칸이 없는 옛 대응 파일이면 읽지 않는다 |
 | 그 밖의 MCP 도구와 Hermes 연결 도구(`connectors__`) | 읽지 않는다. 외부 서비스의 글이고 오류 종류는 Control Plane 이 가리지 않는다 |
+
+**Hermes 가 만든 정해진 프로토콜 오류 글은 도구와 상관없이 코드로 바꾼다.** 1.33.0 부터다. MCP 서버가 JSON-RPC 오류로 답하면 Hermes 는 결과를 `{"error": "MCP call failed: MCPError: Invalid params"}` 처럼 만든다. 이 글 전체가 정해 둔 모양과 같을 때만 `invalid_params` 로 보낸다. 다른 글이 붙으면 바꾸지 않는다. 옛 Control Plane 의 인자 오류가 이 길로 온다. 새 Control Plane 은 인자 오류를 `code` 가 `invalid_params` 인 `isError` 도구 결과로 주므로 위 표의 Control Plane 줄로 같은 코드가 남는다([MCP 흐름](../../../docs/features/platform/mcp/flow.md#인자-오류)).
 
 Hermes 의 에이전트 루프는 `transform_tool_result` 를 먼저 돌리고 `post_tool_call` 을 부른다. 상품 페이지 읽기의 실패 글은 fos-ctx 가 쓴 글이라 감싸지 않는다. 감싸면 Hermes 가 결과를 JSON 으로 읽지 못해 오류 글이 일반 실패 표시(`error`)로 바뀐다.
 

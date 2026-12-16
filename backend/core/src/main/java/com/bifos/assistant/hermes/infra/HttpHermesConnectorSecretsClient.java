@@ -87,13 +87,8 @@ public class HttpHermesConnectorSecretsClient implements HermesConnectorSecretsC
 
 
     @Override
-    public List<Purged> purge(String vault, String connectorId, String valuesUrl, List<String> profiles, boolean oauthMoved) {
-        Map<String, Object> request = new LinkedHashMap<>(
-            Map.of("vault", vault, "connector", connectorId, "values_url", valuesUrl, "profiles", profiles));
-        if (oauthMoved) {
-            request.put("oauth_moved", true);
-        }
-        return purged(request);
+    public List<Purged> purge(String vault, String connectorId, String valuesUrl, List<String> profiles) {
+        return purged(Map.of("vault", vault, "connector", connectorId, "values_url", valuesUrl, "profiles", profiles));
     }
 
 

@@ -1097,6 +1097,7 @@ components:
       - history
       - method
       - identity
+      - guide
       properties:
         site:
           type: string
@@ -1104,6 +1105,8 @@ components:
           type: string
         kind:
           $ref: '#/components/schemas/SavedLoginKind'
+        guide:
+          $ref: '#/components/schemas/SavedLoginGuide'
         identity:
           $ref: '#/components/schemas/SavedIdentity'
         username:
@@ -1126,6 +1129,61 @@ components:
             $ref: '#/components/schemas/History'
         method:
           $ref: '#/components/schemas/LoginMethod'
+    SavedLoginGuide:
+      type: object
+      description: 연결 화면이 저장한 로그인 줄을 펼쳤을 때 보일 설명이다. 서버가 줄의 종류와 저장값, 공용 작업 지식으로 고른다
+      required:
+      - abilities
+      - notices
+      - safety
+      properties:
+        abilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/SavedLoginAbility'
+        notices:
+          type: array
+          description: 작업 지식 terms 절의 첫 줄. 없으면 빈 목록이다
+          items:
+            type: string
+        safety:
+          type: array
+          items:
+            $ref: '#/components/schemas/SavedLoginSafetyLine'
+    SavedLoginAbility:
+      type: object
+      required:
+      - name
+      - text
+      properties:
+        name:
+          type: string
+          nullable: true
+          description: 작업 지식 이름. 공통 글이면 null 이다
+        text:
+          type: string
+          description: name 이 있으면 관리자가 쓴 Markdown, 없으면 서버의 공통 글이다
+    SavedLoginSafetyLine:
+      type: object
+      required:
+      - id
+      - text
+      properties:
+        id:
+          $ref: '#/components/schemas/SavedLoginSafetyId'
+        text:
+          type: string
+    SavedLoginSafetyId:
+      type: string
+      description: 안전 줄의 종류다. 화면은 text 만 그리고 id 는 테스트와 순서 유지에 쓴다
+      enum:
+      - CREDENTIALS_SEALED
+      - PAYMENT
+      - COOKIES_IN_PROFILE
+      - PROVIDER_PERSON_STEPS
+      - IDENTITY_SEALED
+      - IDENTITY_THIS_SITE
+      - AUTH_APP_BY_PERSON
     SavedLoginKind:
       type: string
       description: LOGIN 은 아이디와 비밀번호나 로그인 방식, SIMPLE_AUTH 는 간편인증 본인 정보다

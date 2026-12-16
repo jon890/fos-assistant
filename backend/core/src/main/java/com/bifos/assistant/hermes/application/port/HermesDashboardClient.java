@@ -22,8 +22,15 @@ public interface HermesDashboardClient {
      * 하나로 두 profile 이 열린다.
      *
      * <p>번들 스킬도 심지 않는다. 그 profile 이 쓰는 스킬은 따로 붙인다.
+     *
+     * <p>MCP 토큰을 같은 요청에 보낸다. 대시보드 plugin 이 설정 틀의 MCP 등록보다 먼저 {@code .env} 에 넣어, 만들기 직후 gateway 가
+     * MCP 에 붙을 때 토큰이 있다. 뒤에 {@code PUT /api/env} 로 넣으면 첫 연결이 토큰 없이 실패하고 Hermes 가 다시 붙기를 미뤄, 그
+     * 사이 첫 대화가 Control Plane 도구 없이 돈다({@code hermes/docs/contract/profile-provisioning.md} 의 「MCP 토큰은 틀보다
+     * 먼저 넣는다」).
+     *
+     * @param mcpToken 그 profile 에 묶어 발급한 MCP 토큰 원문
      */
-    void createProfile(String name);
+    void createProfile(String name, String mcpToken);
 
 
     /**

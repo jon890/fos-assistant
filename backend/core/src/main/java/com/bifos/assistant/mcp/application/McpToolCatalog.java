@@ -38,7 +38,7 @@ public class McpToolCatalog {
         Map.entry("memory_search", "Search saved memories and knowledge documents by title and body text."),
         Map.entry("memory_remember", "Remember a lasting fact or preference about the user as a memory."),
         Map.entry("memory_forget", "Forget (delete) a memory the user explicitly asked to remove."),
-        Map.entry("knowledge_write", "Write, update, or merge a personal knowledge document of the user."),
+        Map.entry("knowledge_write", "Write, update, or merge a personal document of the user in a chosen memory area."),
         Map.entry("knowledge_archive", "Archive a knowledge document or memory so it can be restored later."),
         Map.entry("user_profile_read", "Read the user profile fields such as name, tone, place, and birthdays."),
         Map.entry("user_profile_update", "Update user profile fields when the user states a change about themselves."),

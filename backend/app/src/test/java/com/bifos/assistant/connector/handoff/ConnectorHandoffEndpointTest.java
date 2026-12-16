@@ -127,7 +127,7 @@ import tools.jackson.databind.node.ObjectNode;
 class ConnectorHandoffEndpointTest {
     private static final String PATH = "/internal/hermes/connector-handoff";
     private static final String PROFILE = "connector-handoff-test";
-    private static final String TOOL = "mcp__naver_shopping__search_products";
+    private static final String TOOL = "mcp__sample_shopping__search_products";
     private static final String CODE = "NAVER_SHOPPING_LOGIN_REQUIRED";
     private static final Instant NOW = Instant.parse("2026-11-10T00:00:00Z");
     /** 비서의 마무리 답이다. 문구는 모델이 정하므로 검사는 저장과 화면 흐름만 본다. */
@@ -308,7 +308,7 @@ class ConnectorHandoffEndpointTest {
         clock.set(NOW);
         ConnectorCatalogTimes.expire();
         when(connector.readCatalog()).thenReturn(List.of(new ConnectorManifest(
-            "naver-shopping", "네이버 쇼핑", "", List.of(), "check_shopping_login", "naver-shopping", 2,
+            "sample-shopping", "예시 쇼핑", "", List.of(), "check_shopping_login", "sample-shopping", 2,
             List.of(new ConnectorTool("check_shopping_login", "READ", "none", null, null),
                 new ConnectorTool("search_products", "READ", "required", null, null))),
             new ConnectorManifest(
@@ -399,7 +399,7 @@ class ConnectorHandoffEndpointTest {
         assertThat(notifications.findAll()).singleElement().satisfies(notification -> {
             assertThat(notification.kind().name()).isEqualTo("HANDOFF_REQUESTED");
             assertThat(notification.title()).isEqualTo("「내 브라우저」에서 로그인해 주세요");
-            assertThat(notification.body()).isEqualTo("「네이버 쇼핑」");
+            assertThat(notification.body()).isEqualTo("「예시 쇼핑」");
             assertThat(notification.targetType()).isEqualTo(NotificationTargetType.CONVERSATION);
             assertThat(notification.targetPublicId()).isEqualTo(conversation.publicId());
             assertThat(notification.sourcePublicId()).isEqualTo(actionId);
@@ -410,7 +410,7 @@ class ConnectorHandoffEndpointTest {
             assertThat(card.need()).isEqualTo(HandoffNeed.LOGIN);
             assertThat(card.originExecutionId()).isEqualTo(1L);
             assertThat(card.tab()).isEqualTo("TAB1");
-            assertThat(card.connectorTitle()).isEqualTo("네이버 쇼핑");
+            assertThat(card.connectorTitle()).isEqualTo("예시 쇼핑");
         });
         assertThat(handoffs.open(user(), other.id())).isEmpty();
     }
@@ -424,8 +424,8 @@ class ConnectorHandoffEndpointTest {
         ProactiveCheck check = ProactiveCheck.started(owner.id(), agent.id(), conversation.id(), CheckTrigger.TASK_SUGGEST, false, NOW);
         check.attachRoot(root.id(), null);
         checks.save(check);
-        insertAction("root-60", "call-60", true, conversation.id(), "naver-shopping", root.id());
-        insertAction("root-61", "call-61", true, conversation.id(), "naver-shopping", child.id());
+        insertAction("root-60", "call-60", true, conversation.id(), "sample-shopping", root.id());
+        insertAction("root-61", "call-61", true, conversation.id(), "sample-shopping", child.id());
 
         HttpResponse<String> fromRoot = post(McpCallSigner.handoffBody(token, TOOL, "root-60", "root-60", "call-60", CODE, "login", "TAB1"));
         HttpResponse<String> fromChild = post(McpCallSigner.handoffBody(token, TOOL, "root-61", "root-61", "call-61", CODE, "login", "TAB2"));
@@ -439,7 +439,7 @@ class ConnectorHandoffEndpointTest {
 
         // 판정이 막는 것인지 본다. 같은 트리를 단추 살펴보기로 바꾸면 같은 꼴의 호출이 지금처럼 카드가 된다
         jdbc.update("UPDATE proactive_check SET trigger_type = 'MANUAL' WHERE id = ?", check.id());
-        insertAction("root-62", "call-62", true, conversation.id(), "naver-shopping", child.id());
+        insertAction("root-62", "call-62", true, conversation.id(), "sample-shopping", child.id());
         assertThat(post(McpCallSigner.handoffBody(token, TOOL, "root-62", "root-62", "call-62", CODE, "login", "TAB3")).body())
             .isEqualTo("{\"login_card\":true}");
         assertThat(handoffs.open(user(), conversation.id())).extracting(HandoffView::need).containsExactly(HandoffNeed.LOGIN);
@@ -574,7 +574,7 @@ class ConnectorHandoffEndpointTest {
     @Test
     @DisplayName("연결 카드 API 는 로그인 넘기기와 남의 대화에는 없는 대화와 같은 오류다")
     void connectionCardOnlyForOwnConnectionHandoff() throws Exception {
-        UUID login = handoffOf("root-31", "call-31", "TAB1", "naver-shopping");
+        UUID login = handoffOf("root-31", "call-31", "TAB1", "sample-shopping");
         AppUser stranger = users.save(AppUser.of("handoff-stranger@example.com", "남", 1L, UserRole.MEMBER));
         asOwner();
 
@@ -595,7 +595,7 @@ class ConnectorHandoffEndpointTest {
         HttpResponse<String> missing = post(McpCallSigner.handoffBody(token, TOOL, "root-9", "root-9", "call-9", CODE, "login", "TAB1"));
         HttpResponse<String> denied = post(McpCallSigner.handoffBody(token, TOOL, "root-2", "root-2", "call-2", CODE, "login", "TAB1"));
         HttpResponse<String> otherTool = post(McpCallSigner.handoffBody(
-            token, "mcp__naver_shopping__get_product_detail", "root-3", "root-3", "call-3", CODE, "login", "TAB1"));
+            token, "mcp__sample_shopping__get_product_detail", "root-3", "root-3", "call-3", CODE, "login", "TAB1"));
         ObjectNode forged = McpCallSigner.handoffBody(token, TOOL, "root-3", "root-3", "call-3", CODE, "login", "TAB1");
         forged.put("tab", "TAB9");
         HttpResponse<String> badSig = post(forged);
@@ -720,7 +720,7 @@ class ConnectorHandoffEndpointTest {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
         connected();
         doReturn(false).when(tabs).gone(anyLong(), anyString(), any());
-        UUID first = handoffOf("root-15", "call-15", "TAB1", "naver-shopping");
+        UUID first = handoffOf("root-15", "call-15", "TAB1", "sample-shopping");
         UUID second = handoffOf("root-16", "call-16", "TAB2", "naver-blog");
         asOwner();
 
@@ -751,7 +751,7 @@ class ConnectorHandoffEndpointTest {
     @DisplayName("카드가 둘일 때 한 카드의 「그만할래요」 는 그 카드만 닫고, 그 사이트 이름과 다른 일은 두라는 안내로 비서의 마무리 답을 한 번 받으며 사용자 메시지와 알림 줄은 남기지 않는다")
     void stopClosesOnlyThatCardAndRepliesOnce() throws Exception {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
-        UUID stopped = handoffOf("root-25", "call-25", "TAB1", "naver-shopping");
+        UUID stopped = handoffOf("root-25", "call-25", "TAB1", "sample-shopping");
         UUID kept = handoffOf("root-26", "call-26", "TAB2", "naver-blog");
         asOwner();
         Map<UUID, String> sites = handoffs.open(user(), conversation.id()).stream()
@@ -788,7 +788,7 @@ class ConnectorHandoffEndpointTest {
     @DisplayName("마무리 답을 쓰지 못하면 그 사이트의 일만 그만뒀다는 알림 줄을 대신 남긴다")
     void failedClosingReplyLeavesStoppedNotice() throws Exception {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
-        UUID stopped = handoffOf("root-27", "call-27", "TAB1", "naver-shopping");
+        UUID stopped = handoffOf("root-27", "call-27", "TAB1", "sample-shopping");
         asOwner();
         String site = handoffs.open(user(), conversation.id()).getFirst().connectorTitle();
         hermes.willFail(new ApiException(ErrorCode.HERMES_RUN_FAILED, "down"));
@@ -808,7 +808,7 @@ class ConnectorHandoffEndpointTest {
     void unansweredQuestionLeavesStoppedNotice() throws Exception {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
         messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "카카오에서 예약해 줘", NOW));
-        UUID stopped = handoffOf("root-29", "call-29", "TAB1", "naver-shopping");
+        UUID stopped = handoffOf("root-29", "call-29", "TAB1", "sample-shopping");
         asOwner();
         String site = handoffs.open(user(), conversation.id()).getFirst().connectorTitle();
 
@@ -825,7 +825,7 @@ class ConnectorHandoffEndpointTest {
     @DisplayName("대화에 도는 turn 이 있어 마무리 답을 열지 못하면 Hermes 를 부르지 않고 알림 줄만 남긴다")
     void busyConversationLeavesStoppedNotice() throws Exception {
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), "기본 대화", agent.id(), NOW));
-        UUID stopped = handoffOf("root-28", "call-28", "TAB1", "naver-shopping");
+        UUID stopped = handoffOf("root-28", "call-28", "TAB1", "sample-shopping");
         asOwner();
         String site = handoffs.open(user(), conversation.id()).getFirst().connectorTitle();
         TurnHandle running = turns.open(owner.id(), conversation.id());
@@ -845,14 +845,14 @@ class ConnectorHandoffEndpointTest {
     @DisplayName("남긴 탭이 없어졌거나 연결이 끊겼으면 카드를 닫고 이어 가지 않으며 대화에 알림 줄을 남긴다")
     void doneWithoutTabOrConnectionIsUnavailable() throws Exception {
         doReturn(true).when(tabs).gone(anyLong(), anyString(), any());
-        UUID noConnection = handoffOf("root-17", "call-17", "TAB1", "naver-shopping");
+        UUID noConnection = handoffOf("root-17", "call-17", "TAB1", "sample-shopping");
         asOwner();
 
         assertThat(controller.close(conversation.publicId(), noConnection, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
             .isEqualTo(HandoffCloseResult.UNAVAILABLE);
 
         connected();
-        UUID noTab = handoffOf("root-18", "call-18", "TAB1", "naver-shopping");
+        UUID noTab = handoffOf("root-18", "call-18", "TAB1", "sample-shopping");
         assertThat(controller.close(conversation.publicId(), noTab, new HandoffCloseRequest(HandoffCloseOutcome.DONE)).result())
             .isEqualTo(HandoffCloseResult.UNAVAILABLE);
 
@@ -1010,7 +1010,7 @@ class ConnectorHandoffEndpointTest {
         assertThat(views).filteredOn(view -> "TAB1".equals(view.tab())).singleElement().satisfies(plugin -> {
             assertThat(plugin.guide()).isNull();
             assertThat(plugin.siteName()).isNull();
-            assertThat(plugin.connectorTitle()).isEqualTo("네이버 쇼핑");
+            assertThat(plugin.connectorTitle()).isEqualTo("예시 쇼핑");
         });
         assertThat(views).filteredOn(view -> view.handoffId().equals(connect)).singleElement()
             .satisfies(view -> assertThat(view.siteName()).isEqualTo(LoginSites.name("timetreeapp.com")));
@@ -1086,7 +1086,7 @@ class ConnectorHandoffEndpointTest {
 
     private void connected() {
         jdbc.update("INSERT INTO connector_connection (user_id, connector_id, status, fields, created_at, updated_at, undeclared_tools,"
-            + " vault_stored) VALUES (?, 'naver-shopping', 'READY', '{}', ?, ?, 0, 0)", owner.id(), Timestamp.from(NOW),
+            + " vault_stored) VALUES (?, 'sample-shopping', 'READY', '{}', ?, ?, 0, 0)", owner.id(), Timestamp.from(NOW),
             Timestamp.from(NOW));
     }
 
@@ -1122,7 +1122,7 @@ class ConnectorHandoffEndpointTest {
 
     /** 판정 경로가 남기는 모양의 허용 줄이다. 최상위 run 이라 루트와 session 이 같다. 줄마다 시계를 1초 옮겨 판정 시각이 앞선 넘기기보다 늦다. */
     private void insertAction(String root, String call, boolean passed, Long conversationId) {
-        insertAction(root, call, passed, conversationId, "naver-shopping");
+        insertAction(root, call, passed, conversationId, "sample-shopping");
     }
 
 
@@ -1181,7 +1181,7 @@ class ConnectorHandoffEndpointTest {
     private void cleanup() {
         jdbc.update("DELETE FROM connector_action");
         jdbc.update("DELETE FROM proactive_check WHERE user_id IN (SELECT id FROM app_user WHERE email = 'handoff-owner@example.com')");
-        jdbc.update("DELETE FROM connector_connection WHERE connector_id IN ('naver-shopping', 'demo-token')");
+        jdbc.update("DELETE FROM connector_connection WHERE connector_id IN ('sample-shopping', 'demo-token')");
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title IN ('쇼핑 대화', '다른 대화'))");
         jdbc.update("DELETE FROM user_browser");
         jdbc.update("DELETE FROM browser_saved_login");

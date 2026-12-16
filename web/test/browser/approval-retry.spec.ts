@@ -28,7 +28,7 @@ type RetryServer =
 
 /** 기본 대화에 질문 하나를 보내 답을 저장하고, 그 대화 번호와 답의 실행 번호, 메시지 번호를 돌려준다 */
 async function roomWithAnswer(page: Page) {
-  await page.goto("/new");
+  await page.goto("/");
   await page
     .getByRole("textbox", { name: "메시지" })
     .fill(`실행하지 못한 승인 ${Date.now()}`);
@@ -207,7 +207,7 @@ async function routeRetry(
   return state;
 }
 
-test("대화 카드의 다시 시도는 서버의 다시 시도 API 를 그 대화로 한 번 부르고, 서버가 넣은 다시 시도 글과 그 답이 보이며 카드가 닫힌다", async ({
+test("대화 카드의 다시 시도는 서버의 다시 시도 API 를 그 대화로 한 번 부르고, 서버가 넣은 다시 시도 글과 그 답이 보이며 카드가 닫힌다 @both", async ({
   page,
 }) => {
   const room = await roomWithAnswer(page);
@@ -248,7 +248,7 @@ test("대화 카드의 다시 시도는 서버의 다시 시도 API 를 그 대�
   ).toHaveAttribute("data-highlight", "true");
 });
 
-test("정책이 막은 승인 카드는 다시 시도 없이 닫기만 있고 닫으면 흐름에서 빠진다", async ({
+test("정책이 막은 승인 카드는 다시 시도 없이 닫기만 있고 닫으면 흐름에서 빠진다 @both", async ({
   page,
 }) => {
   const room = await roomWithAnswer(page);
@@ -344,7 +344,7 @@ test("다시 시도 요청이 실제 서버까지 가서 그 승인을 찾지 �
   await expect(page.getByTestId("user-message")).toHaveCount(1);
 });
 
-test("그 일이 아직 돌고 있어 서버가 다시 시도를 막은 승인은 대화 카드에 닫기만 있다", async ({
+test("그 일이 아직 돌고 있어 서버가 다시 시도를 막은 승인은 대화 카드에 닫기만 있다 @both", async ({
   page,
 }) => {
   const room = await roomWithAnswer(page);

@@ -104,7 +104,7 @@ export function useConversationTasks(
       setLoaded({
         conversationId,
         cards: result.data.cards,
-        // 대역이나 옛 서버의 응답에는 이 칸이 없을 수 있다.
+        // 브라우저 테스트의 대역 응답에는 이 칸이 없을 수 있다.
         elsewhere: result.data.elsewhere ?? [],
         failedDeliveries: result.data.failedDeliveries ?? [],
       });

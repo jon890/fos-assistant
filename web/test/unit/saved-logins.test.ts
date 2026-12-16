@@ -6,6 +6,7 @@ import {
   savedLoginKey,
   savedLoginStatusView,
   savedLoginTitle,
+  withGuide,
   type SavedLoginItem,
 } from "../../src/lib/saved-logins.ts";
 
@@ -171,4 +172,22 @@ test("간편인증 줄은 「○○ 간편인증」 이름과 로그인 줄과 �
     "간편인증 요청에 썼어요 2번",
   );
   assert.equal(savedLoginHistoryText(used), "다시 로그인에 썼어요 2번");
+});
+
+test("펼친 줄의 설명만 바꾸고 같은 사이트의 간편인증 줄과 다른 칸은 그대로 둔다", () => {
+  const guide = { abilities: [], notices: [], safety: [] };
+  const fresh = {
+    abilities: [{ name: null, text: "새 글" }],
+    notices: [],
+    safety: [],
+  };
+  const login = item({ kind: "LOGIN", guide, enabled: false });
+  const auth = item({ kind: "SIMPLE_AUTH", guide });
+  const next = withGuide(
+    { available: true, items: [login, auth], deleted: [] },
+    savedLoginKey(login),
+    fresh,
+  );
+  assert.deepEqual(next.items[0], { ...login, guide: fresh });
+  assert.equal(next.items[1], auth);
 });

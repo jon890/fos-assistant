@@ -31,10 +31,19 @@ const SENSITIVE_ACTION =
   "agent_delegate_steps 로 구매 계획 카드를 만들고 사용자가 ‘이대로 시작’을 누르면 주문 준비를 진행한다. " +
   "사람이 구매를 맡겼고 purchase_available 이 참이면 주문 준비에 browser_page_act 의 purchase 를 true 로 준다. " +
   "주문서의 결제 단추 앞에서는 화면을 다시 읽고 payment_handoff 에 tab 을 current 로 주어 넘긴다. 결제 단추는 누르지 않는다. " +
-  "증권 주문 단추이거나 효과가 불분명하면 browser_page_act 의 마지막 단계에 두고 " +
-  "handoff_required 를 true 로 보낸다. 로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고, 비밀번호·인증번호·카드번호를 직접 입력하지 않는다. 추가 인증은 payment_handoff 의 VERIFY 로 넘긴다. 저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다. " +
+  "누르는 순간 돈이 나가는 단추이거나 돈이 나가는지 불분명하면 browser_page_act 의 마지막 단계에 두고 " +
+  "handoff_required 를 true, handoff_reason 을 payment 로 보낸다. 주문 내역, 배송 조회처럼 보기만 하는 링크는 그대로 누른다. 로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고, 비밀번호·인증번호·카드번호를 직접 입력하지 않는다. 추가 인증은 payment_handoff 의 VERIFY 로 넘긴다. 저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다. " +
   "넘기기 카드는 사용자가 그 단추를 직접 누르게 하는 것이고 승인 카드가 아니다. 누르기 전에 사용자의 확인을 받아야 하면 대화로 묻고, 답을 받은 뒤 직접 누른다. " +
   "쓰기를 마치면 화면이나 조회로 결과를 확인하고 확인한 사실을 한 번만 알린다. 확인하지 못했으면 그렇게 알린다.";
+
+/**
+ * 돈이 나가는 단추를 모델이 판단하는 기준이다. 서버는 단추 이름으로 사람 몫을 정하지 않고, 결제 창 이동은 주소 판정과 결제 화면 판정이 막는다
+ * (사용자 결정 2026-12-15). 사이트 이름은 넣지 않는다.
+ */
+const PAYMENT_JUDGMENT =
+  "구매를 맡기지 않은 탭에서 원클릭 구매, 간편결제, 충전, 송금, 매수, 매도처럼 누르는 순간 돈이 나가는 단추는 누르지 않는다. " +
+  "그 단추를 마지막 click 단계로 두고 handoff_required 를 true, handoff_reason 을 payment 로 보내 넘긴다. 돈이 나가는지 판단이 어려워도 그렇게 넘긴다. " +
+  "주문 내역, 배송 조회처럼 보기만 하는 링크와 단추는 이름에 주문, 결제, 구매가 있어도 그대로 누른다.";
 
 /** 사람 몫 단추를 눌러 달라는 요청을 글 안내로 끝내지 않고 넘기기 카드로 넘기게 한다. 단추는 누르지 않는다. */
 const HUMAN_STEP =
@@ -60,9 +69,6 @@ const SIMPLE_AUTH_MESSAGE =
   "browser_simple_auth_request 를 부른다. 탭이나 앱 단추를 더 누르지 말고 이미 읽은 화면의 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 " +
   "적는다. 간편인증 화면을 여는 탭이나 단추는 entry 에 적는다. 로그인 방식을 고르는 화면처럼 본인 정보 칸이 아직 없으면 간편인증 항목을 entry 에만 적어 " +
   "부른다. 서버가 화면에서 직접 하는 카드를 띄운다.";
-
-/** 맡긴 일이 다시 부르거나 잠시 뒤 다시 할 수 있는 실패의 다음 행동이다. */
-const RETRY_LATER = "잠시 뒤 한 번 더 부르고, 또 실패하면 사용자에게 알린다";
 
 /** 브리핑의 웹 서비스 하나를 다 읽지 못하고 넘어갈 때의 다음 행동이다. */
 const NEXT_SERVICE = "이 서비스는 그만 읽고 다음 서비스로 가거나 답을 쓴다";
@@ -168,8 +174,9 @@ export const tools: readonly AgentTool[] = [
     lead: "Act on a browser page with a batch of click, type, and select steps.",
     description:
       "browser_page_read 의 elements 의 ref 로, 그 화면에서 할 누르기(click), 글자 넣기(type), 고르기 칸의 선택지 고르기(select, option 에 " +
-      "options 의 이름 하나)를 차례대로 묶어 바로 실행한다. 비밀번호·인증·카드 칸에는 넣지 않는다. 주문서 밖에서 증권 주문 단추이거나 그런 단추인지 판단이 어려우면 " +
-      "마지막 click 단계로 지정하고 handoff_required 를 true 로 보낸다. 그 단추 앞에서 멈춰 넘기기 카드를 띄운다. " +
+      "options 의 이름 하나)를 차례대로 묶어 바로 실행한다. 비밀번호·인증·카드 칸에는 넣지 않는다. " +
+      PAYMENT_JUDGMENT +
+      " 그 단추 앞에서 멈춰 넘기기 카드를 띄운다. " +
       "handoff_required 는 승인을 받는 길이 아니다. 저장 단추처럼 누르기 전에 확인받을 단추는 대화로 묻고 답을 받은 뒤 넘기지 않고 누른다. " +
       "쓰기를 마치면 browser_page_read 나 조회로 결과를 확인한다. 확인한 사실과 함께 한 번만 알린다. 확인할 수 없으면 그렇게 알린다. " +
       "text 의 \\n 은 편집기와 여러 줄 칸에서 문단 나눔이 되고, " +
@@ -185,6 +192,12 @@ export const tools: readonly AgentTool[] = [
             "사람이 맡긴 주문을 준비할 때만 true. handoff_required 와 함께 쓰지 않는다.",
         },
         handoff_required: { type: "boolean" },
+        handoff_reason: {
+          type: "string",
+          enum: ["payment", "other"],
+          description:
+            "handoff_required 가 true 일 때만 준다. 누르는 순간 돈이 나가는 단추라서 넘기면 payment, 그 밖의 까닭이면 other.",
+        },
         purpose: PURPOSE_SCHEMA,
         steps: {
           type: "array",
@@ -272,8 +285,9 @@ export const texts: Readonly<Record<string, string>> = {
 
   // 브라우저 상태와 실행 조건
   "unavailable.message":
-    "지금 「내 브라우저」 에 닿지 못했다. 했다고 말하지 않고 잠시 뒤 다시 해 보겠다고 알린다.",
-  "unavailable.next": RETRY_LATER,
+    "지금 「내 브라우저」 에 닿지 못했다. 했다고 말하지 않는다.",
+  "unavailable.next":
+    "사용자에게 넘기거나 직접 해 달라고 하기 전에 browser_page_read 로 화면을 다시 보고 같은 조작을 한 번 더 한다. 또 실패하면 사용자에게 알린다",
   "login_in_progress.message": "로그인이 진행 중이다. 끝난 뒤 다시 한다.",
   "read_only_run.message":
     "이 실행은 화면을 조작할 수 없다. 필요한 조작은 제안으로 남긴다.",

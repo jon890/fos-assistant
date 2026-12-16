@@ -80,7 +80,7 @@ memory_search가 합쳐진 기준에서는 그 정의, 서명, 살펴보기 허�
 도구 개수나 마지막 도구를 과거 값으로 고정하지 않는다.
 서명 규격과 native 자식 등록, Memory 도구의 인자, 권한, 본문 반환 규격은 바꾸지 않는다.
 McpController 한정 JSON 파싱 실패는 다른 도구에도 -32700/id=null을 반환하되 기존 인증 필터의 401/403은 유지한다.
-파싱 실패와 유효 JSON의 인자 오류 -32602를 구분하고 입력 원문, 예외 cause를 로그에 남기지 않는다.
+파싱 실패와 유효 JSON의 인자 오류를 구분하고 입력 원문, 예외 cause를 로그에 남기지 않는다. 인자 오류의 응답 모양은 아래 [인자 오류](#인자-오류)가 갖는다.
 
 ## 요구
 
@@ -91,6 +91,32 @@ McpController 한정 JSON 파싱 실패는 다른 도구에도 -32700/id=null을
 
 결정은 [ADR-032](../../../../backend/docs/adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) 와 [ADR-037](../../../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md) 에 있다.
 Hermes 쪽에서 서명하고 session 을 등록하는 계약은 [`hermes/plugins/fos-ctx/README.md`](../../../../hermes/plugins/fos-ctx/README.md) 가 갖는다.
+
+## 인자 오류
+
+도구 handler 가 인자를 거절하면(모르는 키, 모양, 길이, 경로와 확장자, 커서) Control Plane 은 JSON-RPC 오류가 아니라 `isError` 도구 결과로 답한다.
+Hermes 는 JSON-RPC `error.data` 를 버리고 `MCP call failed: MCPError: Invalid params` 만 모델에 넘겨, 모델이 고칠 방법을 받지 못하기 때문이다.
+handler 사이에서는 지금처럼 `McpRpc.invalidParams` 의 `-32602` 모양으로 오가고, `McpController` 가 답하기 직전에 한 곳에서 바꾼다.
+`tools/call` 의 `name` 이 글이 아니거나 `arguments` 가 객체가 아닌 요청도 같은 결과다. 없는 도구(`-32601`)와 파싱 실패(`-32700`)는 JSON-RPC 오류 그대로다.
+
+결과의 글은 JSON 하나다.
+
+| 칸 | 값 |
+| --- | --- |
+| `code` | 늘 `invalid_params`. fos-ctx 실행 기록이 이 값을 오류 종류로 보낸다 |
+| `reason` | 영문 거절 사유 코드. 따로 정하지 않은 거절은 `invalid_arguments`, 결과물 쓰기는 `bad_path` 같은 종류, 기억 검색의 순위가 바뀐 커서는 `search_restart` |
+| `message` | 무엇이 틀렸는지 한 줄 |
+| `next` | "다음 방법: …" 이나 "사용자에게 바로 알린다." 끝 줄([도구 실패 스펙](../../agent/tool-fallback/spec.md)의 REQ3) |
+
+Hermes 는 이 결과를 `{"error": "<글>"}` 로 바꿔 모델에 주고, 같은 서버 연결의 연속 실패 횟수에 도구 반환 오류로 센다([도구 hook 계약](../../../../hermes/docs/contract/tool-hooks.md)).
+
+**거절마다 서버 로그에 WARN 한 줄을 남긴다.** 칸은 `tool_name`, `argument_keys`(받은 인자의 키 이름을 쉼표로 이은 것), `reject_reason` 이고, 실행 번호 `execution_id` 와 도구 호출 번호 `tool_call_id` 는 MDC 칸으로 붙는다.
+인자 값, 대화 본문, 사용자 번호, 대화 번호는 남기지 않는다. 키 이름은 `[A-Za-z_][A-Za-z0-9_]` 64자까지만 그대로 두고 나머지는 `?` 로, 20개를 넘는 키는 `+N` 으로 센다. 모델이 지어낸 키에 자유 글을 넣어도 로그로 가지 않는다.
+실행 기록(`execution_event`)으로는 인자를 보내지 않는 규칙([실행 추적 스펙](../../agent/run-trace/spec.md)의 REQ6)과 따로, 이 로그는 서버 표준 출력에만 남는다.
+
+**MCP 요청을 처리하는 동안 로그의 MDC 에 `execution_id` 와 `tool_call_id` 를 둔다.** 요청자를 정한 직후 넣고 요청이 끝날 때 `RequestIdFilter` 가 요청 전 모습으로 되돌린다. 그 요청의 예외 로그도 같은 칸을 갖는다. 도구 호출 번호는 `[A-Za-z0-9_.:-]` 128자까지만 넣는다.
+
+옛 Control Plane 이 `-32602` 로 답한 인자 오류는 fos-ctx 가 Hermes 의 정해진 글을 보고 같은 `invalid_params` 로 기록한다([fos-ctx README](../../../../hermes/plugins/fos-ctx/README.md#도구-기록을-보낸다)).
 
 ## 두 방향의 인증
 
@@ -191,7 +217,7 @@ fos-ctx 는 Hermes 의 `image_generate` 가 만든 그림을 `POST /internal/her
 비서가 웹 검색과 페이지 읽기로 찾은 주소는 `POST /internal/hermes/found-links` 로 알린다([ADR-20261121 / found-link-image-source](../../../adr/ADR-20261121-found-link-image-source.md)). 인증은 같은 profile 토큰이고 본문은 같은 README 의 "찾은 주소를 알린다" 가 갖는다.
 도구마다 걸린 시간과 실패한 도구의 오류는 `POST /internal/hermes/run-trace` 로 보낸다([실행 추적 설계](../../agent/run-trace/design.md)). 인증은 같은 profile 토큰이고 본문은 같은 README 의 "도구 기록을 보낸다" 가 갖는다.
 `EventToolGuard` 는 위 요청자 판정과 같은 자료(자식 등록, 루트 session 에서 도는 실행)로 트리를 풀되, 풀지 못한 session 을 늘 거절하지 않는다. 점검 대화의 session 이거나 그 profile 에서 사건 살펴보기가 도는 동안만 막는다. 보통 대화와 Hermes 의 다른 플랫폼 대화를 깨지 않으려는 것이다. 순서는 [사건 감지 설계](../../proactive/proactive/design.md) 의 "사건 실행의 도구 판정" 이 갖는다.
-판정 중 예외는 200 의 `block` 이고 서명이 틀리면 `403 TOOL_GUARD_REJECTED` 다. 이 경로는 404 를 내지 않는다. fos-ctx 가 404 를 이 경로가 없는 옛 Control Plane 으로 읽고 통과시키기 때문이다.
+판정 중 예외는 200 의 `block` 이고 서명이 틀리면 `403 TOOL_GUARD_REJECTED` 다. fos-ctx 는 404 도 다른 실패처럼 막는다.
 
 ### Control Plane MCP
 

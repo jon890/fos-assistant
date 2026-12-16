@@ -324,13 +324,20 @@ export async function runAct(
     const row =
       index === 0 ? unchanged(rows, step.target) : locate(rows, step.target);
     // 일회 권한을 소비한 확정과 별도로 판단한 팝업 거절만 받는다. 예전 allowHuman 표시로는 열리지 않는다.
+    // 확정은 결제 화면 안에서 판단이 고른 단추다. 사람 몫이면 결제 확정류만 받고 비밀 칸과 키패드는 받지 않는다
     const delegated = step.effect === "delegated";
     const confirm = step.effect === "payment-confirm";
     const payment = confirm || step.effect === "payment-dismiss";
+    const paymentScreen =
+      (value as { payment_screen?: unknown }).payment_screen === true;
     if (
       !row ||
-      (row.human !== confirm && !(delegated && row.reason === "payment")) ||
-      (confirm && !["payment", "financial_submit"].includes(row.reason)) ||
+      (confirm
+        ? !(
+            ["payment", "financial_submit"].includes(row.reason) ||
+            (paymentScreen && !row.human)
+          )
+        : row.human) ||
       step.allowHuman ||
       (step.free &&
         !row.free &&

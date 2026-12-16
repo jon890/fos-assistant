@@ -269,7 +269,7 @@ test("같은 출처에서 연 화면 GET 은 Origin 없이도 Control Plane 으�
   assert.deepEqual(routes.calls, ["/api/v1/browser/screen"]);
 });
 
-test("돌려주기는 배포 전에 열어 둔 옛 웹의 빈 본문과 카드 번호가 든 본문을 모두 넘기고, JSON 이 아닌 본문만 400 이다", async () => {
+test("돌려주기는 카드 번호가 든 본문만 넘기고, 빈 본문과 JSON 이 아닌 본문은 400 이다", async () => {
   const routes = await loadRoutes();
   const giveBack = (body?: string) =>
     routes.giveBack.POST(
@@ -280,7 +280,7 @@ test("돌려주기는 배포 전에 열어 둔 옛 웹의 빈 본문과 카드 �
       }),
     );
 
-  assert.equal((await giveBack()).status, 204);
+  assert.equal((await giveBack()).status, 400);
   assert.equal(
     (
       await giveBack(
@@ -290,8 +290,5 @@ test("돌려주기는 배포 전에 열어 둔 옛 웹의 빈 본문과 카드 �
     204,
   );
   assert.equal((await giveBack("돌려줘")).status, 400);
-  assert.deepEqual(routes.calls, [
-    "/api/v1/browser/give-back",
-    "/api/v1/browser/give-back",
-  ]);
+  assert.deepEqual(routes.calls, ["/api/v1/browser/give-back"]);
 });

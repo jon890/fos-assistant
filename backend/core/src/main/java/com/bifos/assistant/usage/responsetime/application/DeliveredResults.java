@@ -4,7 +4,7 @@ import com.bifos.assistant.usage.responsetime.domain.ResultState;
 import com.bifos.assistant.usage.responsetime.infra.DeliveryRow;
 import com.bifos.assistant.usage.responsetime.infra.ResponseTimeQueries;
 import com.bifos.assistant.usage.responsetime.infra.ResultRow;
-import com.bifos.assistant.usage.responsetime.infra.SqlInstants;
+import com.bifos.assistant.shared.util.SqlInstants;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;

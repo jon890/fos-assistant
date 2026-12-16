@@ -29,7 +29,7 @@ test("관리자 사용량 요약에 먼저 알리기 지표 절이 보인다", a
   ).toBeVisible();
 });
 
-test("화면 폭에 맞춰 실행 기록을 카드나 표로 보인다", async ({
+test("화면 폭에 맞춰 실행 기록을 카드나 표로 보인다 @both", async ({
   page,
 }, testInfo) => {
   const response = await page.request.post("/api/chat", {
@@ -56,7 +56,7 @@ test("화면 폭에 맞춰 실행 기록을 카드나 표로 보인다", async (
   await expect(list).not.toContainText("openai-codex");
 });
 
-test("이번 달 합계와 가격을 찾지 못한 실행을 구분한다", async ({
+test("이번 달 합계와 가격을 찾지 못한 실행을 구분한다 @both", async ({
   page,
 }, testInfo) => {
   const response = await page.request.post("/api/chat", {
@@ -133,7 +133,7 @@ test("금액을 확인하지 못한 도우미 수를 요약에 보인다", async
   }).toPass({ timeout: 30_000 });
 });
 
-test("돌고 있는 실행은 시간과 금액 없이 보이고 완료 뒤에 끝난다", async ({
+test("돌고 있는 실행은 시간과 금액 없이 보이고 완료 뒤에 끝난다 @both", async ({
   page,
   hermes,
 }, testInfo) => {
@@ -164,7 +164,7 @@ test("돌고 있는 실행은 시간과 금액 없이 보이고 완료 뒤에 �
   expect((await chat).ok()).toBeTruthy();
 });
 
-test("고아 실행은 중간에 끊겼다고 보인다", async ({ page }, testInfo) => {
+test("고아 실행은 중간에 끊겼다고 보인다 @both", async ({ page }, testInfo) => {
   const response = await page.request.post("/api/chat", {
     data: { text: "고아 실행 검사", agentCode: "browser" },
   });
@@ -207,7 +207,7 @@ for (const [tab, emptyText] of [
   });
 }
 
-test("막힌 모델로 실행하면 모델을 쓸 수 없다는 응답을 받는다", async ({
+test("막힌 모델로 실행하면 모델을 쓸 수 없다는 응답을 받는다 @both", async ({
   page,
   context,
   hermes,
@@ -266,7 +266,7 @@ test("막힌 모델로 실행하면 모델을 쓸 수 없다는 응답을 받는
  *
  * <p>같은 문구로 보이면 한도를 올려야 하는지 이 화면으로 판단할 수 없다.
  */
-test("붐벼서 거절된 실행은 다른 실패와 다르게 보인다", async ({
+test("붐벼서 거절된 실행은 다른 실패와 다르게 보인다 @both", async ({
   page,
   hermes,
 }, testInfo) => {
@@ -294,7 +294,7 @@ test("붐벼서 거절된 실행은 다른 실패와 다르게 보인다", async
  *
  * <p>다른 검사가 남긴 실행이 목록에 섞여 있으므로 응답의 실행 번호로 이 검사의 줄을 특정한다.
  */
-test("실행 기록에 요청한 effort와 보완된 profile 기본 강도가 보인다", async ({
+test("실행 기록에 요청한 effort와 보완된 profile 기본 강도가 보인다 @both", async ({
   page,
 }, testInfo) => {
   test.setTimeout(60_000);
@@ -430,7 +430,7 @@ test("관리자 영역의 사용량에는 모든 탭이 보이고 주소의 tab 
   expect(prefetchedTabs).toEqual([]);
 });
 
-test("모델이 스킬을 읽은 대화는 스킬 탭에 보이고 누르면 그 대화로 가며 실행 기록 줄에 스킬 이름이 붙는다", async ({
+test("모델이 스킬을 읽은 대화는 스킬 탭에 보이고 누르면 그 대화로 가며 실행 기록 줄에 스킬 이름이 붙는다 @both", async ({
   page,
 }, testInfo) => {
   const skillRow = () =>
@@ -602,7 +602,7 @@ test.describe("MEMBER 역할 사용자의 작업 과정", () => {
     ).toHaveCount(0);
   });
 
-  test("대화의 작업 과정과 실행 상세에 내부 값이 없다", async ({
+  test("대화의 작업 과정과 실행 상세에 내부 값이 없다 @both", async ({
     page,
   }, testInfo) => {
     const created = await page.request.post("/api/agents", {
@@ -627,7 +627,7 @@ test.describe("MEMBER 역할 사용자의 작업 과정", () => {
       route.fulfill({ json: terminalTreeFixture() }),
     );
     // 대화에서 보내야 도구 사건이 실린 실행이 생긴다.
-    await page.goto("/new");
+    await page.goto("/");
     await page
       .getByRole("textbox", { name: "메시지" })
       .fill("사용량 가림 검사");

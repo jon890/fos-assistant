@@ -170,7 +170,7 @@ for (const existing of [false, true]) {
         id = (await created.json()).conversationId;
       }
       await page.clock.install();
-      await page.goto(id ? `/chat/${id}` : "/new");
+      await page.goto(id ? `/chat/${id}` : "/");
       await injectLoss(page, mode);
       if (mode !== "before") await hermes.holdNextRun();
       const text = `연결 손실 ${existing}-${mode}`;
@@ -299,7 +299,7 @@ test("같은 화면 사건에서 두 번 보내도 송신을 한 번만 하고 �
   isolatedMember,
 }) => {
   await setSession(context, isolatedMember);
-  await page.goto("/new");
+  await page.goto("/");
   const counts = { creates: 0, stream: 0, fallback: 0 };
   let requestedId: string | null = null;
   page.on("request", (request) => {
@@ -338,7 +338,7 @@ for (const status of [404, 405, 415, 501, 502]) {
     }) => {
       await setSession(context, isolatedMember);
       await page.clock.install();
-      await page.goto("/new");
+      await page.goto("/");
       await injectLoss(page, accepted ? "accepted" : "before", status);
       if (accepted) await hermes.holdNextRun();
       await page

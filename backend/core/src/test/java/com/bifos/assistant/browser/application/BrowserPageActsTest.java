@@ -807,6 +807,32 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("결제 화면에서는 이름이 정확히 맞지 않는 결제 단추도 확정 전용 경로로 누르고, 키패드와 결제 화면 밖 단추는 거절한다")
+    void confirmsJudgedButtonOnPaymentScreen() {
+        allowPurchaseTab();
+        when(checkoutPages.blocked()).thenReturn(url -> true);
+        String elements = """
+            [{"ref":"e1","kind":"button","label":"동의하고 결제하기","effect":"locked"},
+            {"ref":"e2","kind":"button","label":"7","effect":"locked","human_only":true,"reason":"secret"},
+            {"ref":"e3","kind":"button","label":"이용 약관","effect":"locked","disabled":true}]""";
+        cdp.responses.put("Runtime.evaluate", read(elements).replace("\"title\"", "\"payment_screen\":true,\"title\""));
+        ScreenRead seen = tabs.read(OWNER, PURCHASE_SCOPE, List.of());
+        assertThat(seen.read().paymentConfirmation("e1")).isTrue();
+        assertThat(acts.confirmPayment(OWNER, seen, "e2", seen.read().screen(List.of("e2")), LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.confirmPayment(OWNER, seen, "e3", seen.read().screen(List.of("e3")), LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.confirmPayment(OWNER, seen, "e1", seen.read().screen(List.of("e1")), LOG, PURCHASE_SCOPE).done()).isOne();
+        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(ActStep::effect).containsExactly("payment-confirm"));
+
+        // 같은 단추라도 결제 화면이 아니면 확정으로 받지 않는다
+        show(elements);
+        ScreenRead plain = tabs.read(OWNER, PURCHASE_SCOPE, List.of());
+        assertThat(plain.read().paymentConfirmation("e1")).isFalse();
+        assertThat(acts.confirmPayment(OWNER, plain, "e1", plain.read().screen(List.of("e1")), LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(service.acts).hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("결제 뒤 거절로 확인한 팝업 단추만 넘긴 탭에서 누르고, 같은 화면의 사람 몫과 입력 칸은 건드리지 않는다")
     void dismissesOnlyVerifiedPopupButton() {
         allowPurchaseTab();
@@ -930,30 +956,50 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("사람 대화의 전용 조작만 옵션 창과 주문서 링크를 열고 결제는 누르지 않는다")
+    @DisplayName("상품 화면의 옵션과 수량, 구매 단추는 이름으로 막지 않고 주문서 링크는 구매 전용 조작만 연다")
     void opensOrderInAttendedChat() {
+        // 읽기 식은 구매하기, 바로구매 같은 이름으로 사람 몫을 정하지 않는다(사용자 결정 2026-12-15)
         String elements = """
-            [{"ref":"e1","kind":"button","label":"구매하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true},
-             {"ref":"e2","kind":"link","label":"바로구매","href":"https://booking.example.com/checkout","human_only":true,"reason":"payment","effect":"blocked","delegatable":true},
-             {"ref":"e3","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked"},
+            [{"ref":"e1","kind":"button","label":"구매하기","effect":"blocked","delegatable":true},
+             {"ref":"e2","kind":"link","label":"바로구매","href":"https://booking.example.com/checkout","click_kind":"undecided","effect":"blocked","delegatable":true},
              {"ref":"e4","kind":"select","label":"색상","options":["라벤더"],"effect":"option:test","delegatable":true},
              {"ref":"e5","kind":"input","input_type":"number","label":"수량","effect":"quantity:test","delegatable":true}]""";
         show(elements);
         ScreenRead seen = tabs.read(OWNER, null, List.of());
         var view = PageActScreen.seen(seen, List.of());
-        assertThat(seen.read().modelElements().get(1)).doesNotContainKeys("free_click", "effect", "href");
+        assertThat(seen.read().modelElements().get(1)).doesNotContainKeys("free_click", "effect", "href", "human_only");
+        for (var step : List.of(PageStep.select("e4", "라벤더"), PageStep.type("e5", "2"))) {
+            var steps = List.of(step);
+            assertThat(acts.act(OWNER, view, screen(elements, steps), steps, false, LOG).done()).as("결제 화면이 아니면 옵션과 수량을 바꾼다").isOne();
+            assertThat(acts.shop(OWNER, view, screen(elements, steps), steps, LOG).done()).isOne();
+        }
+        var buy = List.of(PageStep.click("e1"));
+        // 스크립트 단추가 결제 주소로 가는 이동은 브라우저 서비스의 문서 요청 감시가 막는다
+        assertThat(acts.act(OWNER, view, screen(elements, buy), buy, false, LOG).done()).isOne();
+        assertThat(acts.shop(OWNER, view, screen(elements, buy), buy, LOG).done()).isOne();
+        var link = List.of(PageStep.click("e2"));
+        assertThat(acts.act(OWNER, view, screen(elements, link), link, false, LOG).done()).as("주문서 주소 링크").isZero();
+        assertThat(acts.actApproved(OWNER, view, screen(elements, link), link, false, LOG).done()).isZero();
+        assertThat(acts.shop(OWNER, view, screen(elements, link), link, LOG).done()).isOne();
+        assertThat(service.acts).extracting(act -> act.steps().getFirst().action())
+            .containsExactly("select", "select", "type", "type", "click", "click", "click");
+    }
+
+
+    @Test
+    @DisplayName("결제 화면에서는 일반 도구가 옵션과 수량을 바꾸지 않는다")
+    void keepsOptionsOnPaymentScreen() {
+        String elements = """
+            [{"ref":"e4","kind":"select","label":"색상","options":["라벤더"],"effect":"option:test"},
+             {"ref":"e5","kind":"input","input_type":"number","label":"수량","effect":"quantity:test"}]""";
+        cdp.responses.put("Runtime.evaluate", read(elements).replace("\"title\"", "\"payment_screen\":true,\"title\""));
+        var view = PageActScreen.seen(tabs.read(OWNER, null, List.of()), List.of());
+        assertThat(view.seen().read().paymentScreen()).isTrue();
         for (var step : List.of(PageStep.select("e4", "라벤더"), PageStep.type("e5", "2"))) {
             var steps = List.of(step);
             assertThat(acts.act(OWNER, view, screen(elements, steps), steps, false, LOG).done()).isZero();
-            assertThat(acts.shop(OWNER, view, screen(elements, steps), steps, LOG).done()).isOne();
         }
-        for (String ref : List.of("e1", "e3", "e2")) {
-            var steps = List.of(PageStep.click(ref));
-            assertThat(acts.act(OWNER, view, screen(elements, steps), steps, false, LOG).done()).isZero();
-            assertThat(acts.actApproved(OWNER, view, screen(elements, steps), steps, false, LOG).done()).isZero();
-            assertThat(acts.shop(OWNER, view, screen(elements, steps), steps, LOG).done()).isEqualTo("e3".equals(ref) ? 0 : 1);
-        }
-        assertThat(service.acts).extracting(act -> act.steps().getFirst().action()).containsExactly("select", "type", "click", "click");
+        assertThat(service.acts).isEmpty();
     }
 
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -351,9 +352,9 @@ class McpConnectorAttachToolTest {
         assertThat(isError(missing)).isTrue();
         assertThat(text(missing)).contains("not_found", "\"link\":\"/connections\"");
         assertThat(actions.findAll()).isEmpty();
-        assertThat(send(json.createObjectNode()).has("error")).isTrue();
-        assertThat(send(json.createObjectNode().put("connector", 7)).has("error")).isTrue();
-        assertThat(send(json.createObjectNode().put("connector", DEMO).put("agent", "other")).has("error")).isTrue();
+        assertThat(McpInvalidParams.is(send(json.createObjectNode()))).isTrue();
+        assertThat(McpInvalidParams.is(send(json.createObjectNode().put("connector", 7)))).isTrue();
+        assertThat(McpInvalidParams.is(send(json.createObjectNode().put("connector", DEMO).put("agent", "other")))).isTrue();
     }
 
 

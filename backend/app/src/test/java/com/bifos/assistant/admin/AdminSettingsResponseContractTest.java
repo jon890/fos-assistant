@@ -108,7 +108,7 @@ class AdminSettingsResponseContractTest {
         var agentMemory = mock(AgentMemorySettingService.class);
         var contextMemory = mock(MemoryContextSettings.class);
         var setting = new AgentMemorySetting(AgentMemoryCountScope.GROUP, null,
-            List.of(new AgentMemorySettingCollection("daily", "일상", true, true, 1)), List.of());
+            List.of(new AgentMemorySettingCollection("daily", "일상", true, true, false, 1)), List.of());
         when(agentMemory.settingOf(ADMIN, "dad")).thenReturn(setting);
         when(agentMemory.replace(eq(ADMIN), eq("dad"), anyList())).thenReturn(setting);
         var budget = new MemoryContextBudget(1000, 6000);

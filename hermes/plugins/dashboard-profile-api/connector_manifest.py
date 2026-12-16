@@ -9,7 +9,7 @@ from .connector_appearance import _tool_arg_labels
 from .connector_snapshot_manifest import _snapshot_manifest
 from .connector_remote import _catalog_remote, _is_remote, _remote_server, _remote_server_matches
 from .connector_launch import _is_launcher, _launcher_current, _launcher_inner
-from .connector_standard import STANDARD_SCHEMA, _standard_declaration
+from .connector_standard import _standard_declaration
 from .connector_oauth_providers import _catalog_oauth, _normalize_oauth
 
 # 옛 기능 모듈의 import 계약을 유지하려고 이동한 이름도 다시 내보낸다.
@@ -350,15 +350,13 @@ def _entry_mode(entry) -> str | None:
     return entry.get("mode") if isinstance(entry, dict) else None
 
 
-def _connector_catalog_response(include_standard: bool = False):
+def _connector_catalog_response():
     """검증을 통과한 플러그인의 카탈로그다. 운영자 env 의 이름과 값, 오류 대응 표, 스킬 본문은 담지 않는다.
 
-    `assistant.json` 이 없는 표준 플러그인(`schema: 3`, `verify: null`)은 `include_standard` 가 참일 때만 싣는다.
-    옛 Control Plane 은 `verify.tool` 이 없는 항목 하나로 카탈로그 전체를 읽지 못하므로, schema 3 을 아는 쪽이 query 로 청한다
-    (rule-66).
+    `assistant.json` 이 없는 표준 플러그인(`schema: 3`, `verify: null`)도 싣는다.
 
     `skills` 는 붙인 에이전트에 설치할 수 있는 스킬의 이름이다(에이전트용 스킬 포함, `_catalog_agent_skills`). 이름 순이다.
-    `owner_browser` 는 사용자 브라우저를 쓰는 플러그인인지이고, `owner_browser_login_url` 은 로그인 안내 주소나 null 이다. `owned_sites` 는 있을 때만 싣는다(rule-66).
+    `owner_browser` 는 사용자 브라우저를 쓰는 플러그인인지이고, `owner_browser_login_url` 은 로그인 안내 주소나 null 이다. `owned_sites` 는 있을 때만 싣는다.
     """
     from starlette.responses import JSONResponse
 
@@ -375,14 +373,12 @@ def _connector_catalog_response(include_standard: bool = False):
                                                            if contract.get("upstream")]) else {}),
           "unknown_errors": {code: (manifest["error_contracts"].get(code) or {}).get("retry_key")
                              for code, word in sorted(manifest["errors"].items()) if word == OUTCOME_UNKNOWN},
-          # `ask` 일 때만 싣는다. 이 칸을 모르는 옛 Control Plane 은 선언하지 않은 도구를 지금처럼 거절한다(rule-66).
-          # 단추로 연결할 수 있는 플러그인만 싣는다. 이 칸을 모르는 옛 Control Plane 은 단추를 내지 않는다(rule-66).
+          # `oauth` 는 단추로 연결할 수 있는 플러그인만, `default_tool_policy` 는 `ask` 일 때만 싣는다.
           **({"oauth": _catalog_oauth(manifest["oauth"])} if manifest.get("oauth") is not None else {}),
           **({"default_tool_policy": "ask"} if manifest["default_tool_policy"] == "ask" else {}),
-          # 사례와 시작 사례가 있을 때만 넣는다. 이 칸을 모르는 옛 Control Plane 은 읽지 않는다(rule-66).
+          # 브리핑, 사례, 시작 사례, 정기 작업은 있을 때만 넣는다.
           **({"briefing": manifest["briefing"]} if manifest.get("briefing") else {}),
           **{key: manifest[key] for key in ("use_cases", "start_use_case") if manifest.get(key)},
-          # 정기 작업도 있을 때만 넣는다. 옛 Control Plane 은 읽지 않는다(rule-66).
           **({"scheduled_tasks": manifest["scheduled_tasks"]} if manifest.get("scheduled_tasks") else {}),
           **{key: manifest[key] for key in RELEASE_FIELDS if manifest.get(key) is not None},
           **({"snapshot": manifest["snapshot"]} if manifest.get("snapshot") is not None else {}),
@@ -394,7 +390,6 @@ def _connector_catalog_response(include_standard: bool = False):
                                                        "arg_labels": manifest["tool_arg_labels"].get(name, {})}.items()
                            if value is not None}
                     for name, policy in manifest["tools"].items()}}
-         for manifest in _with_catalog_owned_sites(_connector_catalog().values())
-         if include_standard or manifest["schema"] != STANDARD_SCHEMA],
+         for manifest in _with_catalog_owned_sites(_connector_catalog().values())],
         status_code=200,
     )

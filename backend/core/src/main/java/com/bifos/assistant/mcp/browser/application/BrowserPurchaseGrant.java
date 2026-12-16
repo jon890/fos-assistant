@@ -282,7 +282,7 @@ public class BrowserPurchaseGrant {
         BrowserTabScope scope = caller.browserTabScope();
         Optional<Grant> grant = grants.find(userId, scope, tabId);
         if (handoff && !steps.isEmpty() && steps.stream().allMatch(step -> read.element(step.ref())
-            .filter(row -> row.get("effect") instanceof String effect && BrowserEffects.shopping(effect, read.elements())).isPresent())) {
+            .filter(row -> row.get("effect") instanceof String effect && BrowserEffects.shopping(effect, read.paymentScreen(), read.elements())).isPresent())) {
             return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_split_handoff")));
         }
         boolean activePreparation = preparation.active(userId);

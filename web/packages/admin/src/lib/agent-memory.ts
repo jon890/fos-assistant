@@ -21,11 +21,19 @@ export function draftOf(setting: AgentMemorySetting): AgentMemoryDraft {
   );
 }
 
-/** 저장 요청에 보낼 값이다. 받는 영역만 key 순서로 낸다. */
-export function grantsOf(draft: AgentMemoryDraft): { collection: string }[] {
+/** 저장 요청에 보낼 값이다. 받는 영역만 key 순서로 낸다. 떼지 못하는 영역(`fixed`)은 서버가 무시하므로 보내지 않는다. */
+export function grantsOf(
+  setting: AgentMemorySetting,
+  draft: AgentMemoryDraft,
+): { collection: string }[] {
+  const fixed = new Set(
+    setting.collections
+      .filter((collection) => collection.fixed)
+      .map((collection) => collection.key),
+  );
   return Object.keys(draft)
     .sort()
-    .filter((key) => key !== "knowledge" && draft[key].granted)
+    .filter((key) => !fixed.has(key) && draft[key].granted)
     .map((key) => ({ collection: key }));
 }
 

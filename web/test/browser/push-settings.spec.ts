@@ -323,7 +323,7 @@ test("이 기기에서 그만 받으면 서버 목록에서 빼고 구독을 끊
   expect((await recorded(page)).unsubscribed).toBe(1);
 });
 
-test("서버의 공개 키가 바뀌었다고 거절되면 다시 구독해 한 번 더 등록한다", async ({
+test("서버의 공개 키가 바뀌었다고 거절되면 다시 구독해 한 번 더 등록한다 @both", async ({
   page,
 }) => {
   await fakeBrowser(page);
@@ -450,7 +450,7 @@ test.describe("로그아웃", () => {
       endpointHash: hashOf(ENDPOINT),
     };
     const calls = await routePush(page, { devices: [mine] });
-    await page.goto("/new");
+    await page.goto("/");
     await openAccountMenu(page, testInfo);
     await page.getByRole("button", { name: "로그아웃" }).click();
     await expect(page).toHaveURL(/\/signin$/);
@@ -472,7 +472,7 @@ test.describe("로그아웃", () => {
       reached = true;
       await new Promise(() => {});
     });
-    await page.goto("/new");
+    await page.goto("/");
     await openAccountMenu(page, testInfo);
     const started = Date.now();
     await page.getByRole("button", { name: "로그아웃" }).click();

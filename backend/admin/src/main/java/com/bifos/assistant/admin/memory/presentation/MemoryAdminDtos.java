@@ -48,12 +48,13 @@ public final class MemoryAdminDtos {
         }
     }
 
-    /** 설정 화면의 collection 한 줄이다. 항목의 제목과 번호는 담지 않고 수만 담는다. */
+    /** 설정 화면의 collection 한 줄이다. 항목의 제목과 번호는 담지 않고 수만 담는다. {@code fixed} 는 관리자가 떼지 못하는 영역이다. */
     public record AgentMemoryCollectionView(
         String key,
         String displayName,
         boolean listed,
         boolean granted,
+        boolean fixed,
         long entryCount) {
         static AgentMemoryCollectionView from(AgentMemorySettingCollection collection) {
             return new AgentMemoryCollectionView(
@@ -61,6 +62,7 @@ public final class MemoryAdminDtos {
                 collection.displayName(),
                 collection.listed(),
                 collection.granted(),
+                collection.fixed(),
                 collection.entryCount());
         }
     }

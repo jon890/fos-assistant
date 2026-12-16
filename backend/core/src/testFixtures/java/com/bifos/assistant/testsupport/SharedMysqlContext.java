@@ -23,6 +23,8 @@ public class SharedMysqlContext implements ApplicationContextInitializer<Configu
             // 잠금 검사가 읽기 시점을 따지므로 MySQL 기본값인 REPEATABLE READ 를 풀 설정에도 명시한다
             "spring.datasource.hikari.transaction-isolation=TRANSACTION_REPEATABLE_READ",
             "spring.flyway.enabled=true",
-            "spring.jpa.hibernate.ddl-auto=validate").applyTo(context);
+            "spring.jpa.hibernate.ddl-auto=validate",
+            // H2 검사는 저장소를 늦게 만들어 깨진 @Query 를 기동에서 보지 못한다. 여기서는 모든 저장소를 기동 때 만들어 검증한다
+            "spring.data.jpa.repositories.bootstrap-mode=default").applyTo(context);
     }
 }
