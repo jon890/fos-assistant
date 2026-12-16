@@ -49,7 +49,7 @@ class ConnectorHandoffRequestTest {
         assertThat(HandoffNeed.fromWire("simple_auth")).isEmpty();
         assertThat(HandoffNeed.SIMPLE_AUTH.title()).isNotBlank();
         assertThat(HandoffNeed.values()).filteredOn(need -> need != HandoffNeed.CONNECTION && need != HandoffNeed.SIMPLE_AUTH)
-            .allSatisfy(need -> assertThat(need.title()).startsWith("「내 브라우저」"));
+            .allSatisfy(need -> assertThat(need.title()).isNotBlank().doesNotContain("내 브라우저"));
         assertThat(HandoffNeed.CONNECTION.title()).isNotBlank();
     }
 

@@ -5,16 +5,19 @@ import { handoffActions, type Handoff, type HandoffNeed } from "./handoff.ts";
  * 「한 줄의 글」 과 「진입점마다 단추」 가 갖는다. 스펙 REQ11, DECISION35 가 바뀌면 이 파일과 그 단위 테스트만 고친다.
  */
 
-/** 넘기기 종류마다 정해 둔 글이다. 사이트 이름이 있으면 앞에 붙인다. 카드 제목에서 「내 브라우저」 머리말을 뺀 문장이다. */
+/** 넘기기 종류마다 정해 둔 글이다. 사이트 이름이 있으면 앞에 붙인다. 카드처럼 화면에서 할 일을 말한다. */
 const STAGE_TEXT: Record<
   HandoffNeed,
   { text: string; join: "" | "에서" | "에" | " " }
 > = {
   LOGIN: { text: "로그인해 주세요", join: "에서" },
-  CAPTCHA: { text: "보안 확인을 풀어 주세요", join: " " },
-  DEVICE_CHECK: { text: "기기 인증을 해 주세요", join: " " },
-  BOT_CHECK: { text: "자동 접속 확인을 풀어 주세요", join: " " },
-  UNEXPECTED_PAGE: { text: "화면을 확인해 주세요", join: " " },
+  CAPTCHA: { text: "그림 글자를 넣어 주세요", join: "에서" },
+  DEVICE_CHECK: { text: "본인 인증을 마쳐 주세요", join: "에서" },
+  BOT_CHECK: { text: "사람 확인 칸을 눌러 주세요", join: "에서" },
+  UNEXPECTED_PAGE: {
+    text: "비서의 설명을 보고 필요한 것을 해 주세요",
+    join: "에서",
+  },
   HUMAN_BROWSER: {
     text: "직접 쓰는 동안 비서가 멈췄어요. 마치면 돌려주세요",
     join: "",
@@ -27,7 +30,7 @@ const STAGE_TEXT: Record<
   HUMAN_STEP: { text: "마지막 단계를 직접 해 주세요", join: "에서" },
 };
 
-/** 정해 둔 글이다. 예: 「<사이트> 보안 확인을 풀어 주세요」, 「<사이트>에서 결제해 주세요」. 이름이 없으면 글만 쓴다. */
+/** 정해 둔 글이다. 예: 「<사이트>에서 사람 확인 칸을 눌러 주세요」, 「<사이트>에서 결제해 주세요」. 이름이 없으면 글만 쓴다. */
 export function stageText(need: HandoffNeed, siteName: string | null): string {
   const { text, join } = STAGE_TEXT[need];
   if (!siteName || join === "") return text;
@@ -52,7 +55,7 @@ const STAGE_KIND: Record<HandoffNeed, string> = {
   LOGIN: "로그인",
   CAPTCHA: "보안 확인",
   DEVICE_CHECK: "기기 인증",
-  BOT_CHECK: "자동 접속 확인",
+  BOT_CHECK: "사람 확인",
   UNEXPECTED_PAGE: "화면 확인",
   HUMAN_BROWSER: "직접 쓰기",
   CONNECTION: "서비스 연결",

@@ -4,6 +4,8 @@ import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
 import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
 import static com.bifos.assistant.mcp.presentation.McpRpc.response;
 
+import com.bifos.assistant.shared.util.ToolFailureText;
+import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
@@ -27,7 +29,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class McpPaymentCalls {
 
-    private static final Set<String> HANDOFF_FIELDS = Set.of("tab", "stage", "order");
+    private static final Set<String> HANDOFF_FIELDS = Set.of("type", "tab", "message", "stage", "order");
     private static final Set<String> ORDER_FIELDS = Set.of("siteName", "product", "options", "quantity", "amountKrw");
     private static final Set<String> REPORT_FIELDS = Set.of("lookupId", "readable", "orders", "ordersReadable", "paymentsReadable");
     private static final Set<String> LINE_FIELDS = Set.of("product", "amountKrw", "quantity", "orderedAt", "orderedOn", "source", "status", "orderKey", "options", "amountKind");
@@ -38,8 +40,15 @@ public class McpPaymentCalls {
 
 
     Map<String, Object> handoff(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (!HANDOFF_FIELDS.containsAll(arguments.propertyNames()) || !McpRpc.text(arguments, "tab")
-            || arguments.get("tab").asString().length() > McpPaymentTools.TEXT_MAX || !McpRpc.text(arguments, "stage")
+        if (!HANDOFF_FIELDS.containsAll(arguments.propertyNames()) || !McpRpc.text(arguments, "type") || !McpRpc.text(arguments, "tab")
+            || arguments.get("tab").asString().length() > McpPaymentTools.TEXT_MAX) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        String type = arguments.get("type").asString();
+        if (McpPaymentTools.SCREEN_TYPES.containsKey(type)) {
+            return screen(caller, id, arguments, type);
+        }
+        if (!McpPaymentTools.PAYMENT.equals(type) || arguments.has("message") || !McpRpc.text(arguments, "stage")
             || !STAGES.contains(arguments.get("stage").asString())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
@@ -57,6 +66,26 @@ public class McpPaymentCalls {
             return response(id, synthetic.invoke(caller, List.of(), true));
         }
         return response(id, tools.handoff(caller, tab, stage, order.get().orElse(null)));
+    }
+
+
+    /** 결제가 아닌 화면 넘기기다. 결제 칸(stage, order)은 받지 않고, message 는 비었거나 길이 상한 안의 글이다. */
+    private Map<String, Object> screen(McpCaller caller, JsonNode id, JsonNode arguments, String type) {
+        JsonNode message = arguments.get("message");
+        boolean messageOk = message == null || message.isNull() || message.isString() && message.asString().length() <= McpPaymentTools.TEXT_MAX;
+        if (arguments.has("stage") || arguments.has("order") || !messageOk || RunSession.synthetic(caller.originExecution().hermesSessionId())) {
+            return invalidParams(id, INVALID_ARGUMENTS);
+        }
+        String text = message == null || message.isNull() || message.asString().isBlank() ? null : message.asString().strip();
+        return response(id, tools.screen(caller, type, arguments.get("tab").asString(), text));
+    }
+
+
+    /** 옛 결제 넘기기 이름으로 부른 호출이다. 도구를 하나로 합쳤으니 새 이름을 쓰라고 거절한다. */
+    Map<String, Object> oldHandoff(JsonNode id) {
+        return response(id, McpToolService.jsonFailure(Map.of("status", "renamed", "message",
+            "payment_handoff 는 browser_handoff 로 바뀌었다. browser_handoff 에 type 을 payment 로, stage 와 order 를 그대로 주어 다시 부른다."),
+            ToolFailureText.alternative("renamed", "browser_handoff 에 type payment 로 다시 부른다")));
     }
 
 

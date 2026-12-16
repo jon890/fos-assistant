@@ -52,18 +52,18 @@ public class BrowserGiveBackResumer {
 
     /** 웹 {@code handoff.ts} 의 {@code HANDOFF_TEXT} 와 같은 「다 했어요」 글이다. 서버가 넣으므로 같은 글을 갖는다. */
     private static final Map<HandoffNeed, String> DONE = Map.ofEntries(
-        Map.entry(HandoffNeed.LOGIN, "「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
-        Map.entry(HandoffNeed.SIMPLE_AUTH, "「내 브라우저」에서 간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요."),
-        Map.entry(HandoffNeed.CAPTCHA, "「내 브라우저」에서 보안 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
-        Map.entry(HandoffNeed.DEVICE_CHECK, "「내 브라우저」에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
-        Map.entry(HandoffNeed.BOT_CHECK, "「내 브라우저」에서 자동 접속 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
-        Map.entry(HandoffNeed.UNEXPECTED_PAGE, "「내 브라우저」에서 화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요."),
-        Map.entry(HandoffNeed.HUMAN_BROWSER, "「내 브라우저」를 돌려줬어요. 멈춘 단계부터 이어서 해 주세요."),
+        Map.entry(HandoffNeed.LOGIN, "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
+        Map.entry(HandoffNeed.SIMPLE_AUTH, "간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요."),
+        Map.entry(HandoffNeed.CAPTCHA, "그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
+        Map.entry(HandoffNeed.DEVICE_CHECK, "본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
+        Map.entry(HandoffNeed.BOT_CHECK, "사람 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
+        Map.entry(HandoffNeed.UNEXPECTED_PAGE, "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요."),
+        Map.entry(HandoffNeed.HUMAN_BROWSER, "화면을 돌려줬어요. 멈춘 단계부터 이어서 해 주세요."),
         Map.entry(HandoffNeed.CONNECTION, "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요."),
-        Map.entry(HandoffNeed.PAYMENT, "「내 브라우저」에서 결제를 마쳤어요. 주문을 확인해 주세요."),
-        Map.entry(HandoffNeed.PAYMENT_AUTH, "「내 브라우저」에서 결제 인증을 마쳤어요. 주문을 확인해 주세요."),
-        Map.entry(HandoffNeed.TAB_CHECK, "「내 브라우저」에서 탭을 확인했어요."),
-        Map.entry(HandoffNeed.HUMAN_STEP, "「내 브라우저」에서 마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요."));
+        Map.entry(HandoffNeed.PAYMENT, "결제를 마쳤어요. 주문을 확인해 주세요."),
+        Map.entry(HandoffNeed.PAYMENT_AUTH, "결제 인증을 마쳤어요. 주문을 확인해 주세요."),
+        Map.entry(HandoffNeed.TAB_CHECK, "탭을 확인했어요."),
+        Map.entry(HandoffNeed.HUMAN_STEP, "마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요."));
     /** 웹 {@code HANDOFF_OTHERS_KEPT} 와 같은 끝 말이다. 대화에 멈춘 일이 여럿이어도 그 사이트의 일만 이어 가게 한다. */
     private static final String OTHERS_KEPT = "다른 일은 그대로 두세요.";
 

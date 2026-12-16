@@ -31,9 +31,9 @@ const SENSITIVE_ACTION =
   "이전 구매 맡김 일의 조작 결과가 purchase_not_granted 이면 사람에게 넘기지 않는다. " +
   "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. " +
   "사람이 구매를 맡겼고 purchase_available 이 참이면 주문 준비에 browser_page_act 의 purchase 를 true 로 준다. " +
-  "주문서의 결제 단추 앞에서는 화면을 다시 읽고 payment_handoff 에 tab 을 current 로 주어 넘긴다. 결제 단추는 누르지 않는다. " +
+  "주문서의 결제 단추 앞에서는 화면을 다시 읽고 browser_handoff 에 type 을 payment, tab 을 current 로 주어 넘긴다. 결제 단추는 누르지 않는다. " +
   "누르는 순간 돈이 나가는 단추이거나 돈이 나가는지 불분명하면 browser_page_act 의 마지막 단계에 두고 " +
-  "handoff_required 를 true, handoff_reason 을 payment 로 보낸다. 주문 내역, 배송 조회처럼 보기만 하는 링크는 그대로 누른다. 로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고, 비밀번호·인증번호·카드번호를 직접 입력하지 않는다. 추가 인증은 payment_handoff 의 VERIFY 로 넘긴다. 저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다. " +
+  "handoff_required 를 true, handoff_reason 을 payment 로 보낸다. 주문 내역, 배송 조회처럼 보기만 하는 링크는 그대로 누른다. 로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고, 비밀번호·인증번호·카드번호를 직접 입력하지 않는다. 추가 인증은 browser_handoff 의 type payment 와 stage VERIFY 로 넘긴다. 사람 확인, 그림 글자, 본인 인증처럼 스스로 진행할 수 없는 화면이면 글로 안내하거나 다른 길을 권하지 말고 browser_handoff 로 지금 화면을 넘긴다. 저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다. " +
   "넘기기 카드는 사용자가 그 단추를 직접 누르게 하는 것이고 승인 카드가 아니다. 누르기 전에 사용자의 확인을 받아야 하면 대화로 묻고, 답을 받은 뒤 직접 누른다. " +
   "쓰기를 마치면 화면이나 조회로 결과를 확인하고 확인한 사실을 한 번만 알린다. 확인하지 못했으면 그렇게 알린다.";
 
@@ -290,7 +290,8 @@ export const texts: Readonly<Record<string, string>> = {
     "지금 「내 브라우저」 에 닿지 못했다. 했다고 말하지 않는다.",
   "unavailable.next":
     "사용자에게 넘기거나 직접 해 달라고 하기 전에 browser_page_read 로 화면을 다시 보고 같은 조작을 한 번 더 한다. 또 실패하면 사용자에게 알린다",
-  "login_in_progress.message": "로그인이 진행 중이다. 끝난 뒤 다시 한다.",
+  "login_in_progress.message":
+    "로그인 카드의 로그인이 아직 끝나지 않았다. 서버가 기다렸지만 끝나지 않았다. 실패가 아니다.",
   "read_only_run.message":
     "이 실행은 화면을 조작할 수 없다. 필요한 조작은 제안으로 남긴다.",
   "no_conversation.message":
@@ -380,13 +381,13 @@ export const texts: Readonly<Record<string, string>> = {
 
   // 구매 탭 허락
   "purchase.action.message":
-    "사람이 구매를 맡겼을 때만 browser_page_act 에 purchase 를 true 로 주고 상품 선택부터 주문서 이동까지 진행한다. 로그인 화면은 browser_login_needed 로 저장한 로그인을 먼저 쓴다. 비밀번호와 인증번호를 직접 넣지 않는다. 이미 넘겼으면 멈춘다. 결제 확정 단추는 누르지 않고 payment_handoff 로 넘긴다.",
+    "사람이 구매를 맡겼을 때만 browser_page_act 에 purchase 를 true 로 주고 상품 선택부터 주문서 이동까지 진행한다. 로그인 화면은 browser_login_needed 로 저장한 로그인을 먼저 쓴다. 비밀번호와 인증번호를 직접 넣지 않는다. 이미 넘겼으면 멈춘다. 결제 확정 단추는 누르지 않고 browser_handoff 에 type payment 로 넘긴다.",
   "purchase.not_granted.message":
     "이 일에는 구매 맡김이 없어 조작하지 않았다. 사람에게 넘기지 않는다.",
   "purchase.not_granted.next":
     "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 기존 구매 방식으로 시작한 요청은 사람이 카드의 이대로 시작을 누른 뒤 주문 준비를 진행한다.",
   "purchase.verify.message":
-    "추가 인증이 필요하다. 조작하지 말고 payment_handoff 에 tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.",
+    "추가 인증이 필요하다. 조작하지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.",
   "purchase.checkout_page.message":
     "주문서에서는 아무것도 누르지 않는다. 주문서에 닿았으면 approval_resume 을 부른다.",
   "purchase.unverified.message":

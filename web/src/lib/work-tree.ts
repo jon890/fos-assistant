@@ -85,7 +85,7 @@ export const POLICY_DENIED = "policy_denied";
 function handoffKind(need: string | null): string {
   if (need === "login" || need === "simple_auth") return "로그인할 일";
   if (need === "connection") return "연결할 일";
-  return "내 브라우저에서 할 일";
+  return "화면에서 할 일";
 }
 
 /** 카드 머리의 종류 이름이다. 진행 중 승인과 실행하지 못한 승인은 사람이 이미 승인한 일이라 「승인한 일」 이다 */
@@ -124,7 +124,7 @@ function waitText(wait: WorkTreeWait, need: string | null): string {
       if (need === "login" || need === "simple_auth")
         return "로그인을 기다려요";
       if (need === "connection") return "연결을 기다려요";
-      return "내 브라우저에서 할 일을 기다려요";
+      return "화면에서 할 일을 기다려요";
     case "FOLLOW_UP":
       return "챙길 차례예요";
   }
@@ -152,7 +152,7 @@ export function nowText(item: WorkTreeItem): string {
 
 const APPROVAL_STATE_TEXT: Record<string, string> = {
   PENDING: "승인을 기다려요",
-  WAITING: "내 브라우저에서 할 일을 기다려요",
+  WAITING: "화면에서 할 일을 기다려요",
   UNKNOWN: "결과를 모르겠어요",
   EXECUTING: "실행하고 있어요",
   SUCCEEDED: "했어요",

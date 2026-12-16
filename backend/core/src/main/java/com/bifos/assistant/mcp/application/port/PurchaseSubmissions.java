@@ -31,4 +31,17 @@ public interface PurchaseSubmissions {
 
 
     void sent(AgentExecution caller, Claim claim, String verificationTab);
+
+
+    /** 그 실행의 범위에서 보낸 결제 제출이 결과를 기다리는가(주문 내역 확인 중 등). 늦게 뜬 결제 인증 화면을 결제로 볼지 정한다. */
+    boolean awaitingResult(AgentExecution caller);
+
+
+    /**
+     * 보낸 결제 제출 뒤 늦게 뜨거나 다른 창에 뜬 결제 인증 화면을 그 결제 묶음의 인증 넘기기로 사람에게 넘긴다(사용자 결정 2026-12-15, 2026-12-16 "결제 비밀번호,
+     * 키패드, 인증번호만 사람에게 넘긴다").
+     *
+     * @return 넘겼으면 참. 결과를 기다리는 제출이 없으면 거짓이다
+     */
+    boolean handVerification(AgentExecution caller, String tab);
 }

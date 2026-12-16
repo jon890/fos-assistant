@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.application.dto.PageRead;
@@ -120,9 +121,16 @@ public class McpBrowserActPlan {
     }
 
 
+    /** 결제와 무관한 본인 인증 화면이다. 누르지 않고 사람에게 넘긴다. */
+    public static Map<String, Object> identityRequired() {
+        return McpToolService.jsonFailure(Map.of("status", "identity_handoff_required", "message", "본인 인증 화면은 사용자가 직접 한다."),
+            ToolFailureText.alternative("identity_handoff_required", "browser_handoff 에 type 은 identity, tab 은 current 로 주어 사용자에게 넘긴다."));
+    }
+
+
     public static Map<String, Object> paymentRequired() {
         return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "결제 화면은 직접 조작하지 않는다."),
-            ToolFailureText.alternative("payment_handoff_required", "payment_handoff 에 tab 을 current 로 주어 사용자에게 넘긴다."));
+            ToolFailureText.alternative("payment_handoff_required", "browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다."));
     }
 
 
@@ -171,9 +179,12 @@ public class McpBrowserActPlan {
         if (url != null && !url.isBlank() && BLANK_SCREENS.stream().noneMatch(url::startsWith)) {
             return Optional.empty();
         }
-        return Optional.of(McpToolService.jsonFailure(
-            Map.of("status", "no_page_open", "message", resources.text(BrowserToolText.NO_PAGE_OPEN_MESSAGE)),
-            ToolFailureText.alternative("no_page_open", resources.text(BrowserToolText.NO_PAGE_OPEN_NEXT))));
+        // 고장이 아니라 아직 연 주소가 없는 상태라 실패로 돌려주지 않는다. 화면 활동 목록이 "실패" 로 보이지 않는다(2026-12-16 실측)
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", "no_page_open");
+        body.put("message", resources.text(BrowserToolText.NO_PAGE_OPEN_MESSAGE));
+        body.put("next", ToolFailureText.alternative("no_page_open", resources.text(BrowserToolText.NO_PAGE_OPEN_NEXT)).endLine());
+        return Optional.of(McpToolService.success(JSON.writeValueAsString(body)));
     }
 
 
@@ -430,10 +441,21 @@ public class McpBrowserActPlan {
     }
 
 
+    /**
+     * 로그인 카드의 로그인이 상한({@link BrowserLoginHold#SETTLE})까지 끝나지 않았다. 실패가 아니라
+     * 기다리면 풀리는 상태라 다시 부르게 하고, 또 같으면 지금 상태를 그대로 알리게 한다(사용자 결정 2026-12-16).
+     */
     Map<String, Object> loginInProgress() {
-        return McpToolService.jsonFailure(Map.of("status", "login_in_progress", "message", resources.text(BrowserToolText.LOGIN_IN_PROGRESS_MESSAGE)),
-            ToolFailureText.askUser("login_in_progress"));
+        return McpToolService.jsonFailure(Map.of("status", "login_in_progress", "retry_after_seconds",
+            BrowserLoginHold.SETTLE.toSeconds(), "message",
+            resources.text(BrowserToolText.LOGIN_IN_PROGRESS_MESSAGE)),
+            ToolFailureText.alternative("login_in_progress", LOGIN_RETRY));
     }
+
+
+    /** 로그인 진행 중 거절의 다음 방법이다. */
+    static final String LOGIN_RETRY = "같은 도구를 한 번 더 부른다. 서버가 로그인이 끝나기를 기다렸다가 한다. 또 같으면 사용자에게 "
+        + "\"로그인 카드의 로그인이 끝나기를 기다리고 있어요\" 처럼 지금 상태를 알리고 그 카드를 마쳐 달라고 한다. 실패했다거나 잘 모르겠다고 말하지 않는다";
 
 
     Map<String, Object> readOnly() {

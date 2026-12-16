@@ -79,7 +79,7 @@ class BrowserGiveBackFlowTest {
 
     private static final String PROFILE = "give-back-test";
     private static final String TITLE = "돌려주기 대화";
-    private static final String GIVEN_BACK = "「내 브라우저」를 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.";
+    private static final String GIVEN_BACK = "화면을 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.";
 
     @Autowired
     BrowserHandovers handovers;

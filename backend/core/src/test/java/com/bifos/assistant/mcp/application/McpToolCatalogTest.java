@@ -109,7 +109,7 @@ class McpToolCatalogTest {
         var first = catalog.tools();
         assertThat(first).extracting(tool -> tool.get("name"))
             .doesNotHaveDuplicates()
-            .contains("agent_delegate", "agent_status", "payment_handoff", McpTaskTools.CREATE, McpFileSpaceRead.NAME);
+            .contains("agent_delegate", "agent_status", "browser_handoff", McpTaskTools.CREATE, McpFileSpaceRead.NAME);
         assertThat(first).contains(list, record, memory);
         // 설정에서 채우는 값만 본다. 나머지 설명 문장은 고칠 때마다 낡는다.
         assertThat(description(first, McpTaskTools.CREATE)).contains("Asia/Seoul");

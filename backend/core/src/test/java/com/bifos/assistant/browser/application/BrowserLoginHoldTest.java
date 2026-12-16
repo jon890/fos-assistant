@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import java.time.Duration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
@@ -17,6 +18,28 @@ class BrowserLoginHoldTest {
 
     private static final Long OWNER = 7L;
     private static final Long BROWSER = 11L;
+
+
+    @Test
+    @DisplayName("잠금이 없으면 바로, 기다리는 사이 놓이면 그때 참이고, 상한까지 쥐고 있으면 거짓이다")
+    void awaitsRelease() throws Exception {
+        BrowserLoginHold hold = new BrowserLoginHold();
+        assertThat(hold.awaitReleased(OWNER, Duration.ZERO)).isTrue();
+
+        BrowserUsageHandle held = hold.hold(OWNER, BROWSER);
+        assertThat(hold.awaitReleased(OWNER, Duration.ofMillis(150))).as("상한까지 쥐고 있다").isFalse();
+
+        Thread release = Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(150);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            held.close();
+        });
+        assertThat(hold.awaitReleased(OWNER, Duration.ofSeconds(5))).isTrue();
+        release.join();
+    }
 
 
     @Test
