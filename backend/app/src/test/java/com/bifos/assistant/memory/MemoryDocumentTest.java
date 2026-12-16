@@ -25,6 +25,7 @@ import com.bifos.assistant.memory.presentation.MemoryDtos.CreateDocumentRequest;
 import com.bifos.assistant.shared.contract.memory.DocumentSummaryView;
 import com.bifos.assistant.shared.contract.memory.DocumentView;
 import com.bifos.assistant.memory.presentation.MemoryDtos.PlaceDocumentRequest;
+import com.bifos.assistant.shared.contract.memory.MemoryEntryTypeView;
 import com.bifos.assistant.shared.contract.memory.MemoryListKind;
 import com.bifos.assistant.shared.contract.memory.ProvenanceKind;
 import com.bifos.assistant.shared.contract.memory.ProvenanceView;
@@ -248,19 +249,31 @@ class MemoryDocumentTest {
         DocumentSummaryView restored = controller.restore(document.id(), new PlaceDocumentRequest(archived.revision()));
         assertThat(restored.archived()).isFalse();
         assertThat(restored.revision()).isEqualTo(archived.revision() + 1);
-        DocumentView ordinary = createDocument();
+        DocumentView ordinary = controller.create(new CreateDocumentRequest("identity", "identity-profile", "지원서 공통 프로필", MARK));
         assertCode(() -> controller.archive(ordinary.id(), new PlaceDocumentRequest(ordinary.revision())), ErrorCode.MEMORY_NOT_FOUND);
     }
 
 
     @Test
-    @DisplayName("사람의 문서는 한 목록에 DOCUMENT 종류로 나온다")
-    void documentIsListedAsDocumentKind() {
+    @DisplayName("사람이 화면에서 쓴 개인 문서는 한 목록에 주제 문서(TOPIC) 종류와 문서(DOCUMENT) 항목 종류로 나온다")
+    void documentIsListedAsTopicDocument() {
         Long id = createDocument().id();
         MemoryController memoryController = new MemoryController(memories, context, sources, currentUser, knowledge, provenanceLinks, null, null, merges, executionReads);
 
         assertThat(memoryController.readable()).filteredOn(view -> view.id().equals(id)).singleElement()
-            .satisfies(view -> assertThat(view.kind()).isEqualTo(MemoryListKind.DOCUMENT));
+            .satisfies(view -> {
+                assertThat(view.kind()).isEqualTo(MemoryListKind.TOPIC);
+                assertThat(view.entryType()).isEqualTo(MemoryEntryTypeView.DOCUMENT);
+            });
+    }
+
+
+    @Test
+    @DisplayName("다른 영역에 같은 key 의 쓰는 중 개인 문서가 있으면 화면에서 새 문서를 만들지 못한다")
+    void refusesSameKeyInOtherCollection() {
+        createDocument();
+
+        assertCode(() -> controller.create(new CreateDocumentRequest("health", NAME, "다른 영역의 같은 이름", "본문")), ErrorCode.MEMORY_DOCUMENT_EXISTS);
     }
 
 

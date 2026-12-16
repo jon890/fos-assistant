@@ -14,12 +14,12 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * 지식 문서 도구의 인자 모양을 확인하고 {@link McpKnowledgeTools} 로 넘긴다. 스키마를 벗어난 인자는 다른 도구처럼 JSON-RPC 인자 오류다. 모르는 칸(예:
- * {@code collection}, {@code scope})도 인자 오류라 모델이 지식 밖 문서를 고르는 길이 없다.
+ * {@code scope})도 인자 오류라 모델이 그룹 문서를 고르는 길이 없다. {@code collection} 은 글이면 받고, 그 실행이 받는 영역인지는 도구가 본다.
  */
 @Component
 @RequiredArgsConstructor
 public class McpKnowledgeCalls {
-    private static final Set<String> WRITE_FIELDS = Set.of("document_key", "title", "content", "summary", "memory_id", "propose_only", "replaces");
+    private static final Set<String> WRITE_FIELDS = Set.of("document_key", "title", "content", "summary", "memory_id", "propose_only", "replaces", "collection");
     private static final Set<String> ARCHIVE_FIELDS = Set.of("memory_id", "propose_only");
     private final McpKnowledgeTools tools;
 
@@ -35,6 +35,7 @@ public class McpKnowledgeCalls {
             || (key != null && (!key.isString() || !McpKnowledgeTools.DOCUMENT_KEY.matcher(key.stringValue()).matches()))
             || (memoryId != null && !integer(memoryId))
             || !summary(arguments)
+            || !optionalText(arguments, "collection")
             || !flag(arguments)
             || !McpDtos.MemoryRememberArguments.validReplaces(arguments, caller.organizing())) {
             return invalidParams(id, INVALID_ARGUMENTS);
@@ -47,7 +48,8 @@ public class McpKnowledgeCalls {
             arguments.get("content").stringValue(),
             summary == null ? null : summary.stringValue(),
             memoryId == null ? null : memoryId.longValue(),
-            McpDtos.MemoryRememberArguments.replaces(arguments.get("replaces"))));
+            McpDtos.MemoryRememberArguments.replaces(arguments.get("replaces")),
+            arguments.has("collection") ? arguments.get("collection").stringValue() : null));
     }
 
 
@@ -74,7 +76,12 @@ public class McpKnowledgeCalls {
 
     /** 요약은 없거나 글이다. 빈 글은 요약을 지운다. 길이는 도구가 본다. */
     private static boolean summary(JsonNode arguments) {
-        JsonNode node = arguments.get("summary");
+        return optionalText(arguments, "summary");
+    }
+
+
+    private static boolean optionalText(JsonNode arguments, String field) {
+        JsonNode node = arguments.get(field);
         return node == null || node.isString();
     }
 

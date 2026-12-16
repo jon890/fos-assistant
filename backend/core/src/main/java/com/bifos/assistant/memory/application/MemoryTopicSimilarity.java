@@ -5,6 +5,7 @@ import com.bifos.assistant.memory.application.dto.RelevanceCandidate;
 import com.bifos.assistant.memory.application.dto.RelevanceScore;
 import com.bifos.assistant.memory.application.dto.SimilarTopic;
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
@@ -89,7 +90,7 @@ public class MemoryTopicSimilarity {
         return relevance.score(query, queryVector, scored).ranked().stream()
             .map(RelevanceScore::memoryId)
             .map(byId::get)
-            .map(memory -> new SimilarTopic(memory.id(), memory.title(), memory.collection()))
+            .map(memory -> new SimilarTopic(memory.id(), memory.title(), memory.collection(), memory.entryType() == MemoryEntryType.DOCUMENT))
             .toList();
     }
 

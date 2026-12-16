@@ -25,14 +25,26 @@ public final class MemoryTopics {
 
 
     /**
-     * 개인 맥락 층의 주제 문서인가. 요청자의 받아들인 기억 항목이거나 개인 지식 문서이고, 대체되지 않았다. 보관한 문서도 든다. 제안, 거절, 지우기 대기, 그룹 기억,
-     * 사람의 다른 문서, 작업 지식은 아니다.
+     * 개인 맥락 층의 주제 문서인가. 요청자의 받아들인 기억 항목이거나 작업 지식 밖의 개인 문서이고, 대체되지 않았다. 사람이 화면에서 쓴 문서와 가져온 문서도 든다
+     * ({@code docs/features/memory/memory-topic-thread/design.md} 의 「주제 문서 범위 넓히기(PR1)」). 보관한 문서도 든다. 제안, 거절, 지우기 대기, 그룹 기억,
+     * 출처 원문, 작업 지식은 아니다.
      */
     public static boolean personal(Memory memory) {
         return memory.scope() == MemoryScope.USER
             && memory.status() == MemoryStatus.ACCEPTED
             && memory.supersededByMemoryId() == null
-            && (memory.entryType() == MemoryEntryType.MEMORY && !MemoryCollection.TASK_KNOWLEDGE.equals(memory.collection())
-                || memory.entryType() == MemoryEntryType.DOCUMENT && MemoryCollection.KNOWLEDGE.key().equals(memory.collection()));
+            && topicEntry(memory.entryType(), memory.collection());
+    }
+
+
+    /** 그 종류와 collection 의 개인 줄이 주제 문서가 될 수 있는가. 기억 항목과 문서이고 작업 지식 밖이다. 요약을 받는 범위도 이것이다. */
+    public static boolean topicEntry(MemoryEntryType entryType, String collection) {
+        return (entryType == MemoryEntryType.MEMORY || entryType == MemoryEntryType.DOCUMENT) && topicCollection(collection);
+    }
+
+
+    /** 주제 문서를 둘 수 있는 collection 인가. 작업 지식만 아니다. */
+    public static boolean topicCollection(String collection) {
+        return !MemoryCollection.TASK_KNOWLEDGE.equals(collection);
     }
 }

@@ -170,13 +170,6 @@ export function langfuseEnabled(home: string): boolean {
   return existsSync(langfusePaths(home).enabled);
 }
 
-/** agent.log 의 덧붙은 부분에서 MCP 등록 줄의 도구 수를 모두 꺼낸다. */
-export function mcpRegisteredCounts(log: string): number[] {
-  return [...log.matchAll(/MCP: registered (\d+) tool\(s\)/g)].map((m) =>
-    Number(m[1]),
-  );
-}
-
 /** 파일의 지금 길이다. 없으면 0 이다. 다시 띄운 뒤 덧붙은 부분만 읽으려고 쓴다. */
 export function fileLength(file: string): number {
   return existsSync(file) ? readFileSync(file).length : 0;
