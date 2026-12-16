@@ -9,7 +9,7 @@
 //
 //   /hermes-bundle/            hermes/bundle.sh --keep-placeholder 의 결과. MCP 주소는 홈서버가 채운다
 //   /migrations/sql/           backend/core/src/main/resources/db/migration 의 파일 그대로
-//   /migrations/java/          backend/core/src/main/java/db/migration 의 파일 그대로
+//   /migrations/java/          backend/core/src/main/java/db/migration 의 파일 그대로. 폴더가 없으면 빈 자리로 둔다
 //   /schema/data-schema.md     backend/docs/data-schema.md
 //   /release.json              commit, backend_digest, web_digest, gateway_inputs, browser_image_inputs,
 //                              connector_runtime, hermes_version, provider_plugin_commit, hermes_toolsets
@@ -326,12 +326,16 @@ export function releaseJson(release: Release): string {
   )}\n`;
 }
 
-/** migration 디렉터리의 파일을 이름과 내용 그대로 옮긴다. 하위 디렉터리는 운영의 판정이 받지 않아 실패한다. */
+/**
+ * migration 디렉터리의 파일을 이름과 내용 그대로 옮긴다. 하위 디렉터리는 운영의 판정이 받지 않아 실패한다.
+ * 옛 Java 마이그레이션은 기준 스냅샷으로 합쳐 Java 폴더가 없을 수 있다. 그때도 묶음 안 자리는 빈 폴더로 둔다.
+ */
 export function copyMigrations(root: string, out: string) {
   for (const [kind, source] of Object.entries(MIGRATION_SOURCES)) {
     const from = join(root, source);
     const to = join(out, "migrations", kind);
     mkdirSync(to, { recursive: true });
+    if (kind === "java" && !existsSync(from)) continue;
     const names = readdirSync(from).sort();
     if (names.length === 0) throw new Error(`${source} 가 비었다`);
     for (const name of names) {
