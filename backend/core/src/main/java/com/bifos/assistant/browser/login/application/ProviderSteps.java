@@ -18,6 +18,7 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -112,7 +113,8 @@ public class ProviderSteps {
      * 계정 로그인 탭에 값을 넣은 뒤의 판정을 끝까지 본다. 계정 로그인 탭이 계정 로그인 호스트를 떠났거나(끝 또는 다른 화면) 닫혔으면(알 수 없음) 사이트로
      * 돌아왔는지 기다린다. 그 밖의 단계(인증번호, 틀림, 휴대폰 승인)는 그대로다.
      */
-    Judged afterFill(LoginEntry entry, Judged judged) {
+    Judged afterFill(LoginEntry entry, Judged given) {
+        Judged judged = entry.provider == null ? given : accountRule(given);
         boolean sameSiteDone = entry.provider != null && entry.provider.sameSite && judged.step() == LoginStep.DONE;
         if (entry.provider == null || sameSiteDone || (judged.step() != LoginStep.DONE && judged.step() != LoginStep.UNKNOWN)) {
             return judged;
@@ -132,10 +134,11 @@ public class ProviderSteps {
      * 카드가 읽은 계정 로그인 탭의 판정을 간편 로그인의 끝 규칙으로 바꾼다. 계정 단계가 끝났으면(팝업이 닫혔거나 계정 사이트를 떠났으면) 사이트로 돌아왔는지
      * 잠깐 본다. 끝나지 않았는데 계정 로그인 호스트를 떠나 끝으로 읽힌 판정(같은 계정 사이트의 다른 인증 호스트)은 끝이 아니라 알 수 없음으로 돌려준다.
      */
-    Judged settle(LoginEntry entry, Judged judged) {
+    Judged settle(LoginEntry entry, Judged given) {
         if (entry.provider == null || entry.provider.account == null) {
-            return judged;
+            return given;
         }
+        Judged judged = accountRule(given);
         Optional<RunningBrowser> running = tabs.running(entry.userId);
         if (running.isPresent() && accountEnded(entry.provider, targets.list(running.get().cdp()))) {
             return awaitEnd(entry, running.get(), deadline(timing.ended().plus(timing.stable())));
@@ -156,7 +159,7 @@ public class ProviderSteps {
             try {
                 gone = driver.close(entry.userId, popup.getKey(), clear);
             } catch (RuntimeException ex) {
-                log.warn("provider popup close failed kind={}", ex.getClass().getSimpleName());
+                log.warn("provider popup close failed cause={}", FailureCause.trace(ex));
                 gone = false;
             }
             if (gone) {
@@ -186,7 +189,7 @@ public class ProviderSteps {
         } catch (RuntimeException ex) {
             // 늦은 팝업이 있는지 모르면 닫힌 것으로 보지 않고 다음 점검에서 다시 찾는다
             entry.provider.lateUnchecked = true;
-            log.warn("provider late popup lookup failed kind={}", ex.getClass().getSimpleName());
+            log.warn("provider late popup lookup failed cause={}", FailureCause.trace(ex));
         }
     }
 
@@ -251,7 +254,7 @@ public class ProviderSteps {
                     stage.accountSite = entry.site;
                     stage.sameSite = true;
                     entry.progress = driver.progress(entry.userId, stage.account.loginHost(), Optional.empty(), 0, Set.of());
-                    return driver.judge(entry.userId, stage.account, entry.progress);
+                    return accountRule(driver.judge(entry.userId, stage.account, entry.progress));
                 }
             }
             if (stage.accountStep && end.reached(entry, pages)) {
@@ -274,12 +277,21 @@ public class ProviderSteps {
         if (!driver.reopen(entry.userId, stage.account)) {
             return new Judged(LoginStep.UNKNOWN, null, entry.progress);
         }
-        Judged judged = driver.judge(entry.userId, stage.account, entry.progress);
+        Judged judged = accountRule(driver.judge(entry.userId, stage.account, entry.progress));
         log.info("provider login account tab site={} step={}", accountSite, judged.step());
         if (!fields(judged)) {
             return judged.step() == LoginStep.DONE ? judged : pickAccount(entry, judged, count);
         }
         return fillAccount(entry, judged, count);
+    }
+
+
+    /**
+     * 판정 식이 로그인 호스트를 벗어났다고 본 계정 로그인 탭({@code LEFT})을 계정 단계의 끝({@code DONE})으로 읽는다. 간편 로그인의 팝업이 계정 사이트를 떠난
+     * 것을 보는 규칙이라 이 클래스에만 남긴다. 사이트 자체 로그인의 끝은 판단이 정한다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」).
+     */
+    static Judged accountRule(Judged judged) {
+        return judged.step() == LoginStep.LEFT ? new Judged(LoginStep.DONE, judged.form(), judged.progress(), judged.submitted()) : judged;
     }
 
 
@@ -302,7 +314,7 @@ public class ProviderSteps {
             case ACCOUNT -> new Judged(LoginStep.ACCOUNT, judged.form(), entry.progress);
             case OTHER -> judged;
             case PRESSED -> {
-                Judged after = driver.settle(entry.userId, account, entry.progress);
+                Judged after = accountRule(driver.settle(entry.userId, account, entry.progress));
                 yield fields(after) ? fillAccount(entry, after, count) : afterFill(entry, after);
             }
         };

@@ -13,6 +13,7 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -90,7 +91,7 @@ public class ProviderRelogin {
         try {
             pressed = steps.press(entry, chosen, options, true);
         } catch (RuntimeException ex) {
-            log.warn("provider relogin press failed site={} kind={}", entry.site, ex.getClass().getSimpleName());
+            log.warn("provider relogin press failed site={} cause={}", entry.site, FailureCause.trace(ex));
             logins.discard(entry);
             fill.record(userId, entry.site, SavedLoginEvent.FAILED, SavedLoginReason.TIMEOUT);
             return stopped(new Relogin(ReloginOutcome.FAILED, SavedLoginReason.TIMEOUT, false, entry.site, LoginStep.UNKNOWN, null, null), chosen);

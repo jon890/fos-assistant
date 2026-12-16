@@ -208,9 +208,9 @@ class LoginCardRepeatTest {
         UUID key = UUID.randomUUID();
         LoginTab tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
         LoginForm.Progress submitted = new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
-        logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.SETTLED, submitted, tab));
+        logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, submitted, tab));
         when(driver.judge(eq(OWNER), eq(tab), any()))
-            .thenReturn(new Judged(LoginStep.SETTLED, form(APPROVE, 5), submitted));
+            .thenReturn(new Judged(LoginStep.HUMAN, form(APPROVE, 5), submitted));
         when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(approvalScreen(APPROVE, 170)));
         judge.answer.set(APPROVAL_ANSWER);
         assertThat(viewed(key).approval()).isNotNull();
@@ -230,7 +230,7 @@ class LoginCardRepeatTest {
     void stuckApprovalCardFinishesWhenTheTabLeavesTheLoginScreen() {
         UUID key = UUID.randomUUID();
         stuckWaitsForApproval(170);
-        assertThat(viewed(key).step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(viewed(key).step()).isEqualTo(LoginStep.HUMAN);
 
         stuckShowsOrders();
         LoginCardState done = viewed(key);
@@ -297,7 +297,7 @@ class LoginCardRepeatTest {
         UUID key = UUID.randomUUID();
         LoginTab tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);
         LoginForm.Progress submitted = new LoginForm.Progress("nid.naver.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
-        logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.SETTLED, submitted, tab));
+        logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "naver.com", LoginStep.HUMAN, submitted, tab));
 
         Thread holder = holdLock(key, 300);
         LoginCardState screen = logins.screen(OWNER, key, STUCK);

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 
@@ -116,7 +117,7 @@ class SimpleAuthScreensTest {
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, new BrowserLoginHold(), new BrowserUsage(),
-            new BrowserAgentTabs(cdp, Clock.systemUTC()));
+            new BrowserAgentTabs(cdp, Clock.systemUTC()), new BrowserWorkPages());
         screens = new SimpleAuthScreens(driver, (userId, tab, at) -> Optional.ofNullable(pressedEntries.get(at)));
         screens.timing(Duration.ofMillis(5), Duration.ofMillis(100));
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");

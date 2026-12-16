@@ -34,6 +34,8 @@ public final class LoginJudgmentReader {
     static final int MAX_PROVIDERS = 5;
     static final int MAX_ACCOUNTS = 8;
     static final int MAX_SECONDS = 1800;
+    /** 판단이 쓴 방식과 안내 한 줄의 글자 수 상한이다. */
+    static final int MAX_LINE = 120;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Set<String> TEXT_INPUTS = Set.of("", "text", "email", "tel");
     private static final Set<String> CODE_INPUTS = Set.of("", "text", "number", "tel");
@@ -119,7 +121,20 @@ public final class LoginJudgmentReader {
             buttons(root.path("buttons"), screen), screen.optionalElement(root.path("resend"), Use.PRESS),
             screen.optionalText(root.path("error")), shown, screen.elements(root.path("accounts"), Use.PRESS, MAX_ACCOUNTS), flag(root.path("blocked")),
             screen.optionalText(root.path("question")), screen.optionalElement(root.path("answer"), Use.CODE), picture,
-            screen.keep(root.path("keep"), stage));
+            screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")));
+    }
+
+
+    /** 판단이 쓴 자유 글 한 줄이다. 글이 아니거나 비었으면 null 이고, 줄바꿈은 빈칸으로 바꾸며 {@value #MAX_LINE}자에서 자른다. */
+    static String line(JsonNode value) {
+        if (!value.isString()) {
+            return null;
+        }
+        String text = value.asString().replaceAll("\\s+", " ").strip();
+        if (text.isEmpty()) {
+            return null;
+        }
+        return text.codePointCount(0, text.length()) <= MAX_LINE ? text : text.substring(0, text.offsetByCodePoints(0, MAX_LINE)).strip();
     }
 
 

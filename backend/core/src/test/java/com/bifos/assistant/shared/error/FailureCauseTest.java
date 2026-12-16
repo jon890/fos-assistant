@@ -69,4 +69,48 @@ class FailureCauseTest {
     private static SocketTimeoutException timeoutHere() {
         return new SocketTimeoutException("connect timed out");
     }
+
+
+    @Test
+    @DisplayName("우리 코드가 고정 문구로 던진 상태 예외는 메시지를 붙이고, 던진 자리부터 앱 프레임 여러 칸을 잇는다")
+    void traceKeepsOwnMessageAndAppFrames() {
+        IllegalStateException failure = throwOwn();
+
+        String trace = FailureCause.trace(failure);
+
+        assertThat(trace).startsWith("IllegalStateException(\"login submit target missing\") at FailureCauseTest.throwOwn(FailureCauseTest.java:")
+            .contains(" < FailureCauseTest.traceKeepsOwnMessageAndAppFrames(FailureCauseTest.java:");
+    }
+
+
+    @Test
+    @DisplayName("라이브러리가 만든 예외와 하위 클래스, 원인 사슬의 메시지는 종류만 남긴다")
+    void traceDropsLibraryAndSubclassMessages() {
+        var library = new IllegalStateException("page text " + SECRET);
+        library.setStackTrace(new StackTraceElement[] {new StackTraceElement("org.example.Cdp", "send", "Cdp.java", 10)});
+        var subclass = new IllegalStateException("own " + SECRET, library) {
+        };
+        var outer = new IllegalArgumentException("own arg", new IOException(SECRET, subclass));
+
+        String trace = FailureCause.trace(outer);
+
+        assertThat(trace).startsWith("IllegalArgumentException(\"own arg\") <- IOException <- ").contains(" <- IllegalStateException at ")
+            .doesNotContain("secret-token").doesNotContain("page text");
+    }
+
+
+    @Test
+    @DisplayName("우리 메시지도 줄바꿈은 빈칸으로 바꾸고 상한에서 자른다")
+    void traceCutsLongOwnMessage() {
+        var failure = new IllegalStateException("a\nb" + "x".repeat(300));
+
+        String trace = FailureCause.trace(failure);
+
+        assertThat(trace).startsWith("IllegalStateException(\"a b").doesNotContain("\n").contains("x".repeat(157) + "\")").doesNotContain("x".repeat(158));
+    }
+
+
+    private static IllegalStateException throwOwn() {
+        return new IllegalStateException("login submit target missing");
+    }
 }
