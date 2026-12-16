@@ -269,7 +269,7 @@ class BrowserLoginsRejectedTest {
 
 
     @Test
-    @DisplayName("그림 답을 넣을 때 판단이 같은 화면에서 앞서 넣은 비밀번호 칸도 골랐으면 쥔 비밀번호를 같은 제출에 함께 넣고, 답을 낸 뒤라 칸이 다시 보여도 답 없이 다시 넣지 않고 RETURNED 카드다")
+    @DisplayName("그림 답을 넣을 때 판단이 같은 화면에서 앞서 넣은 비밀번호 칸도 골랐으면 쥔 비밀번호를 같은 제출에 함께 넣고, 답을 낸 뒤라 칸이 다시 보여도 답 없이 다시 넣지 않고 판단이 고른 칸을 사람에게 묻는다")
     void captchaOnlySubmitKeepsFilledFieldsForRefill() {
         LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
 
@@ -283,7 +283,8 @@ class BrowserLoginsRejectedTest {
 
         assertThat(judgedFills).as("그림 답과 비밀번호를 한 제출로 넣고, 답을 낸 진행은 답 없이 다시 넣지 않는다")
             .containsExactly(Set.of("password=" + SECRET));
-        assertThat(card.step()).isEqualTo(LoginStep.RETURNED);
+        assertThat(card.step()).as("칸 없이 단추만 있는 돌아옴 카드가 아니라 다시 칠 칸의 카드다").isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(card.fields()).containsExactly("username", "password");
     }
 
 
@@ -315,7 +316,7 @@ class BrowserLoginsRejectedTest {
 
 
     @Test
-    @DisplayName("저장한 값으로 넣은 진행이라도 그 줄의 최근 1시간 시도가 상한(3번)이면 다시 꺼내지 않고 RETURNED 카드를 보인다")
+    @DisplayName("저장한 값으로 넣은 진행이라도 그 줄의 최근 1시간 시도가 상한(3번)이면 다시 꺼내지 않고, 답을 낸 진행이라 판단이 고른 칸을 사람에게 묻는다")
     void savedRefillStopsAtAttemptLimit() {
         LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
         entry.username = null;
@@ -333,7 +334,7 @@ class BrowserLoginsRejectedTest {
         }
 
         assertThat(judgedFills).containsExactly(Set.of());
-        assertThat(card.step()).isEqualTo(LoginStep.RETURNED);
+        assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
         verify(saved, never()).open(anyLong(), anyString(), anySet());
         verify(saved, never()).markAttempt(anyLong(), anyString());
     }

@@ -296,6 +296,11 @@ public class BrowserLogins {
         Judged filled = loginFill.fill(entry, values).orElseGet(() -> driver.fill(userId, entry.working(), entry.progress, values));
         entry.shown = null;
         Judged judged = steps.afterFill(entry, filled);
+        String answerKind = values.get("captcha").isPresent() ? "captcha" : values.get("answer").isPresent() ? "answer" : null;
+        if (answerKind != null) {
+            // 사람이 답을 냈는지 로그로 알 수 있게 남긴다. 값은 남기지 않는다
+            log.info("login answer submitted site={}, kind={}, joined={}, submitted={}", entry.site, answerKind, credentials, judged.submitted());
+        }
         if (judged.submitted()) {
             // 실제로 칸에 넣고 제출한 값만 저장 후보로 삼는다. 새로 제출했으니 앞선 승인 화면은 잊는다
             if (hold) {
@@ -303,7 +308,7 @@ public class BrowserLogins {
                 values.get("password").ifPresent(entry::usePassword);
             }
             entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
-            if (values.get("captcha").isPresent() || values.get("answer").isPresent()) {
+            if (answerKind != null) {
                 entry.answered = true;
             }
             // 인증번호나 답만 넣은 제출은 세지 않는다. 세면 틀린 인증번호 뒤에 서버가 요청 단추를 다시 눌러 앞 번호가 무효가 된다
@@ -418,7 +423,8 @@ public class BrowserLogins {
             return card;
         }
         if (entry.answered) {
-            // 답을 낸 진행은 답 없이 다시 넣지 않는다. 사이트가 자동 접속으로 보고 막을 수 있다
+            // 답을 낸 진행은 답 없이 다시 넣지 않는다. 사이트가 자동 접속으로 보고 막을 수 있다. 카드 폴링이 같은 카드로 이 길을 다시 타므로 한 번만 남긴다
+            entry.refilled = true;
             log.info("login refill skipped after answer site={}", entry.site);
             return card;
         }

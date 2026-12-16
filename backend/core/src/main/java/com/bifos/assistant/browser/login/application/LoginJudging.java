@@ -431,7 +431,8 @@ public class LoginJudging {
         if (fields.isEmpty() && providers.isEmpty()) {
             return unknown(entry, formState);
         }
-        if (entry.returned(judgment)) {
+        // 답을 낸 진행은 서버가 다시 넣지 않으므로(DECISION122 좁힘) 돌아옴 카드 대신 판단이 고른 칸을 보여 사람이 다시 친다(코디네이터 결정 2026-12-16)
+        if (entry.returned(judgment) && !entry.answered) {
             // 넣고 제출한 칸이 글 없이 다시 보인다. 창 글이 있었으면 그 글을 보여 안내 없이 칸 입력으로 돌아가지 않게 한다(스펙 DECISION107)
             String message = siteMessage(entry, result, result.masked().firstDialog().map(LoginScreenDigest.Text::text).orElse(null));
             return step(entry, formState, LoginStep.RETURNED, List.of(), null, null).withSite(message, entry.savedAs);
