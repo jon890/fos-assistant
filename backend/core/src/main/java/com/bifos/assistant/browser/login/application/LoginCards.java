@@ -404,6 +404,18 @@ public class LoginCards {
     }
 
 
+    /**
+     * 사람이 보낸 값을 받은 요청이 잠금을 쥐고 판단하거나 넣는 동안 잠금 없이 읽은 카드다. 판단 중이라 웹이 1초마다 다시 읽고, 넣던 값은 웹이 그대로 둔다.
+     * 그 요청이 아니거나 사이트를 아직 모르면 빈 값이다.
+     */
+    static Optional<LoginCardState> submitting(LoginEntry entry) {
+        if (!entry.submitting || entry.ended || entry.site == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.JUDGING, List.of(), null, null));
+    }
+
+
     static LoginCardState state(LoginEntry entry, LoginForm form) {
         return state(entry, form, entry.expiredBack ? LoginApproval.expiredOnly() : null);
     }
