@@ -12,6 +12,7 @@ import com.bifos.assistant.orchestration.plan.application.dto.LoginStart;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -56,7 +57,7 @@ public class WorkPlanStarts {
             if (!first.plannedAt().equals(plannedAt)) {
                 throw new ApiException(ErrorCode.PLAN_CHANGED, "계획이 바뀌었습니다. 바뀐 계획을 확인해 주세요.");
             }
-            return prepare(work, plan, conditions(plan, choices), reserveTurn);
+            return prepare(work, plan, conditions(plan, choices), reserveTurn, true);
         });
         if (started.queued()) {
             scheduler.schedule(user.id());
@@ -71,22 +72,30 @@ public class WorkPlanStarts {
             List<DelegatedSubtask> work = requireWork(user, conversationId, workId);
             DelegatedSubtask first = work.getFirst();
             if (first.status() != SubtaskStatus.PLANNED) {
-                return new AutomaticPlanStart(first.status() != SubtaskStatus.UNSTARTED, false, null);
+                return new AutomaticPlanStart(first.status() != SubtaskStatus.UNSTARTED, false, null, false);
             }
             if (first.startRequestedAt() != null) {
-                return new AutomaticPlanStart(false, true, null);
+                return new AutomaticPlanStart(false, true, null, false);
             }
             List<String> edits = first.editKeys();
             if (edits.isEmpty() ? !Objects.equals(first.createKey(), createKey) : !edits.getFirst().equals(createKey)) {
-                return new AutomaticPlanStart(false, false, null);
+                return new AutomaticPlanStart(false, false, null, false);
             }
-            WorkPlan plan = requireOpen(user, first, now);
-            if (!plan.questions().isEmpty()) {
-                return new AutomaticPlanStart(false, false, null);
+            var saved = plans.read(first);
+            if (saved.isEmpty()) {
+                return new AutomaticPlanStart(false, false, null, false);
+            }
+            WorkPlan plan = saved.get();
+            if (!AgentExecution.LAST_CHOICE_INTAKE && plan.purchasePreparation()) {
+                return new AutomaticPlanStart(false, false, null, true);
+            }
+            if (!plan.questions().isEmpty() || first.plannedAt() == null
+                || WorkPlan.expired(first.plannedAt(), null, now) || !plans.openPlace(user, first)) {
+                return new AutomaticPlanStart(false, false, null, false);
             }
             Started prepared = prepare(work, plan, conditions(plan, Map.of()), () -> {
-            });
-            return new AutomaticPlanStart(prepared.queued(), prepared.login() != null, prepared.login());
+            }, false);
+            return new AutomaticPlanStart(prepared.queued(), prepared.login() != null, prepared.login(), false);
         });
         if (started.queued()) {
             scheduler.schedule(user.id());
@@ -105,7 +114,7 @@ public class WorkPlanStarts {
     }
 
 
-    private Started prepare(List<DelegatedSubtask> work, WorkPlan plan, String conditions, Runnable reserveTurn) {
+    private Started prepare(List<DelegatedSubtask> work, WorkPlan plan, String conditions, Runnable reserveTurn, boolean human) {
         DelegatedSubtask first = work.getFirst();
         Long workId = first.workId();
         if (plan.loginCheck()) {
@@ -113,7 +122,7 @@ public class WorkPlanStarts {
         }
         Instant requestedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         requireAll(rows.requestPlanStart(workId, first.plannedAt(), requestedAt.minus(WorkPlan.TTL), requestedAt), work.size());
-        replace(workId, plan.withStart(conditions, null));
+        replace(workId, plan.withStart(conditions, null, human));
         if (plan.loginCheck()) {
             return new Started(false, new LoginStart(workId, first.originExecutionId(), requestedAt));
         }
@@ -160,7 +169,7 @@ public class WorkPlanStarts {
     /** 다시 이어 가는 turn 이 만든 로그인 카드를 같은 시작 요청과 연결한다. */
     public void loginExecution(Long userId, LoginStart start, Long executionId) {
         store.locked(userId, now -> {
-            loginPlan(userId, start).ifPresent(plan -> replace(start.workId(), plan.withStart(plan.conditions(), executionId)));
+            loginPlan(userId, start).ifPresent(plan -> replace(start.workId(), plan.withStart(plan.conditions(), executionId, plan.startedByHuman())));
             return null;
         });
     }
@@ -171,7 +180,7 @@ public class WorkPlanStarts {
         store.locked(userId, now -> {
             loginPlan(userId, start).ifPresent(plan -> {
                 if (rows.resetPlanStart(start.workId(), start.requestedAt(), now) > 0) {
-                    replace(start.workId(), plan.withStart(null, null));
+                    replace(start.workId(), plan.withStart(null, null, null));
                 }
             });
             return null;

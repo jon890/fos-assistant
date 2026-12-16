@@ -4031,6 +4031,9 @@ components:
           description: 비서가 대화에서 읽은 조건 글
           items:
             type: string
+        purchaseApprovalRequired:
+          type: boolean
+          description: 마지막 상품 선택 방식이 꺼진 환경에서 구매 준비를 시작하기 전에 사람이 확인해야 한다
         steps:
           type: array
           description: 줄 순서대로의 단계. 시작하면 같은 이름과 순서의 하위 작업 줄이 된다

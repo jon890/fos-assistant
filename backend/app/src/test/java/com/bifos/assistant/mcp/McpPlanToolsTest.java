@@ -60,6 +60,25 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
 
 
     @Test
+    @DisplayName("기존 구매 방식에서 주문서 준비 단계가 들어간 계획은 조건이 갖춰져도 사람이 시작할 때까지 기다린다")
+    void waitsForHumanBeforePreparingPurchase() throws Exception {
+        String root = McpCallSigner.newRoot();
+        var origin = turn(root);
+        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
+        var steps = json.createArrayNode().add(step("shop", "컵 주문서 준비").put("purchase_scope", "PREPARE"));
+
+        JsonNode planned = result(call("agent_delegate_steps", plan(null, steps, questions(0)), root));
+
+        assertThat(planned.path("status").asString()).isEqualTo("PLANNED");
+        assertThat(planned.path("note").asString()).contains("사용자가 카드의 이대로 시작");
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(planned.path("work_id").asLong())).singleElement().satisfies(row -> {
+            assertThat(row.startRequestedAt()).isNull();
+            assertThat(row.status()).isEqualTo(SubtaskStatus.PLANNED);
+        });
+    }
+
+
+    @Test
     @DisplayName("계획 미리보기에서 알 수 없는 구매 범위는 일을 저장하기 전에 입력 오류로 거절한다")
     void invalidPurchaseScope() throws Exception {
         String root = McpCallSigner.newRoot();
@@ -150,7 +169,8 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
     @DisplayName("조건이 갖춰진 계획은 조건과 단계 번호를 보존하고 시작 요청 없이 차례에 들어간다")
     void startsPlanWithoutUserApproval() throws Exception {
         String root = McpCallSigner.newRoot();
-        turn(root);
+        var origin = turn(root);
+        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
 
         JsonNode result = result(call("agent_delegate_steps", plan(null, threeSteps(), questions(0)), root));
 

@@ -7,6 +7,8 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.WorkPlan;
+import com.bifos.assistant.orchestration.plan.application.WorkPlans;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -15,6 +17,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,7 +35,8 @@ class PurchaseOriginsTest {
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final DelegatedSubtaskRepository tasks = mock(DelegatedSubtaskRepository.class);
     private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
-    private final PurchaseOrigins origins = new PurchaseOrigins(executions, users, agents, conversations, messages, tasks, checks);
+    private final WorkPlans plans = mock(WorkPlans.class);
+    private final PurchaseOrigins origins = new PurchaseOrigins(executions, users, agents, conversations, messages, tasks, checks, plans);
     private final AppUser user = mock(AppUser.class);
     private AgentExecution root;
 
@@ -95,7 +99,7 @@ class PurchaseOriginsTest {
 
 
     @Test
-    @DisplayName("시작을 요청한 계획의 현재 하위 작업만 구매를 준비할 수 있다")
+    @DisplayName("사람이 시작한 계획의 현재 하위 작업만 구매를 준비하고 자동 시작한 계획은 거절한다")
     void requiresActivePlanAndCurrentAttempt() {
         var child = run(6L);
         when(child.parentExecutionId()).thenReturn(1L);
@@ -114,7 +118,14 @@ class PurchaseOriginsTest {
         assertThat(origins.allows(2L, 6L, 3L)).isFalse();
         when(task.startRequestedAt()).thenReturn(Instant.EPOCH.plusSeconds(1));
         assertThat(origins.allows(2L, 6L, 3L)).isTrue();
+        assertThat(origins.startedPlan(6L)).isFalse();
+        WorkPlan draft = WorkPlan.of(List.of(), List.of(), List.of(), false);
+        when(plans.read(task)).thenReturn(Optional.of(draft.withStart(null, null, false)));
+        assertThat(origins.startedPlan(6L)).isFalse();
+        when(plans.read(task)).thenReturn(Optional.of(draft.withStart(null, null, true)));
         assertThat(origins.startedPlan(6L)).isTrue();
+        when(plans.read(task)).thenReturn(Optional.of(draft));
+        assertThat(origins.startedPlan(6L)).as("기존 데이터의 시작 요청은 사람이 눌러 생겼다").isTrue();
         when(task.currentExecutionId()).thenReturn(8L);
         assertThat(origins.startedPlan(6L)).isFalse();
         assertThat(origins.allows(2L, 6L, 3L)).isFalse();

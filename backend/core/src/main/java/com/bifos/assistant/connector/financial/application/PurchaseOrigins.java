@@ -7,6 +7,8 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.domain.WorkPlan;
+import com.bifos.assistant.orchestration.plan.application.WorkPlans;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -28,6 +30,7 @@ public class PurchaseOrigins {
     private final ChatMessageRepository messages;
     private final DelegatedSubtaskRepository tasks;
     private final ProactiveCheckGuard checks;
+    private final WorkPlans plans;
 
 
     public boolean allows(Long userId, Long executionId, Long conversationId) {
@@ -39,7 +42,7 @@ public class PurchaseOrigins {
     public boolean startedPlan(Long executionId) {
         return executions.findById(executionId).map(AgentExecution::subtaskId).flatMap(tasks::findById)
             .filter(task -> executionId.equals(task.currentExecutionId()) && task.plannedAt() != null && started(task))
-            .isPresent();
+            .flatMap(plans::read).filter(WorkPlan::humanStarted).isPresent();
     }
 
 

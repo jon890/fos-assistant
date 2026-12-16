@@ -39,12 +39,12 @@ class McpBrowserTabDefinitionsTest {
 
 
     @Test
-    @DisplayName("새 구매 요청의 계획은 조건이 갖춰지면 서버가 진행하도록 안내한다")
+    @DisplayName("기존 구매 방식의 새 구매 계획은 사람이 시작하도록 안내한다")
     void explainsHowToStartPurchasePlan() {
         var resources = new McpBrowserTabDefinitions();
 
         assertThat(resources.text(BrowserToolText.NOTICE_PAGE))
-            .contains("새 구매 요청은", "agent_delegate_steps", "구매 계획 카드", "조건을 갖추면 서버가 진행한다",
+            .contains("새 구매 요청은", "agent_delegate_steps", "구매 계획 카드", "사람이 카드의 이대로 시작을 누른 뒤",
                 "purchase_available", "purchase_not_granted");
     }
 

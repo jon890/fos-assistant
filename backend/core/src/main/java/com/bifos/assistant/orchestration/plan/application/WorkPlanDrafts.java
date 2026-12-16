@@ -15,6 +15,7 @@ import com.bifos.assistant.orchestration.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.application.dto.WorkStepOrder;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.WorkPlan;
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
@@ -94,6 +95,9 @@ public class WorkPlanDrafts {
             news = subtasksOf(user, origin, ordered);
         } catch (ApiException ex) {
             return refusedAgent(ex);
+        }
+        if (ordered.stream().anyMatch(step -> step.purchaseScope() == PurchaseScope.PREPARE || step.purchaseScope() == PurchaseScope.BUY)) {
+            plan = plan.withPurchasePreparation();
         }
         WorkPlan requested = draft.withUserMessage() ? plan.withOriginalMessage() : plan;
         return draft.workId() == null

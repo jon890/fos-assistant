@@ -34,7 +34,11 @@ public record WorkPlanView(Long workId, Plan plan, String conditions) {
      * @param steps 줄 순서대로의 단계. 조건 질문은 줄이 아니라 {@code questions} 다
      */
     public record Plan(State state, Instant plannedAt, Instant expiresAt, List<WorkPlan.Question> questions, List<String> known,
-        List<Step> steps) {
+        List<Step> steps, boolean purchaseApprovalRequired) {
+
+        public Plan(State state, Instant plannedAt, Instant expiresAt, List<WorkPlan.Question> questions, List<String> known, List<Step> steps) {
+            this(state, plannedAt, expiresAt, questions, known, steps, false);
+        }
 
         public Plan {
             questions = List.copyOf(questions);

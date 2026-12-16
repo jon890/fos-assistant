@@ -59,7 +59,7 @@ public class McpPlanTools {
         + "사용자가 맡은 에이전트가 직접 묻게 하라고 한 조건은 questions 에 넣지 않고 그 단계의 task 에 ask_user 로 물어 정하라고 적는다. 대화에서 읽은 조건은 known 에 쓴다. "
         + "로그인이 필요할 수 있고 시작 전에 확인할 사이트가 정해진 계획은 login_check 를 true 로 둔다. "
         + "사이트를 찾거나 고르는 일부터 해야 하면 login_check 를 false 로 둔다. 계획을 보이는 turn 에서는 로그인 상태를 보지 않는다. "
-        + "조건이 모두 있으면 서버가 바로 시작한다. 사용자가 계획만 보고 아직 시작하지 말라고 명시하면 plan_only 를 true 로 둔다. login_check 계획은 서버가 로그인 확인을 이어 간다. "
+        + "조건이 모두 있으면 서버가 바로 시작한다. 구매 단계는 purchase_scope 로 표시한다. 가격 조회는 LOOKUP, 주문서 준비는 PREPARE, 사용자가 구매를 요청하면 BUY 다. 마지막 상품 선택 방식이 꺼져 있으면 주문서 준비 이상의 단계는 사용자가 카드에서 시작한다. 사용자가 계획만 보고 아직 시작하지 말라고 명시하면 plan_only 를 true 로 둔다. login_check 계획은 서버가 로그인 확인을 이어 간다. "
         + "조건이 빠지면 카드에서 답하도록 안내한다. 시작 전 계획을 고쳐 달라고 하면 preview 와 그 work_id 로 "
         + "단계 목록 전체를 다시 준다. 시작하지 않은 계획은 preview 로만 고치고 preview 없는 work_id 와 replaces 를 쓰지 않는다. "
         + "원문을 넘길 때는 with_user_message 로 요청한다. 계획을 고쳐도 최초 요청의 원문을 쓴다. "
@@ -97,11 +97,14 @@ public class McpPlanTools {
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put(WORK_ID, created.workId());
-        var automatic = planOnly ? new AutomaticPlanStart(false, false, null)
+        var automatic = planOnly ? new AutomaticPlanStart(false, false, null, false)
             : starts.automatic(caller.user(), caller.originExecution().conversationId(), created.workId(), createKey + ":0");
         String status = automatic.queued() ? "WAITING" : "PLANNED";
         String note = automatic.queued() ? "계획을 보이고 실행 대기열에 넣었다. 계획을 짧게 안내하고 답을 마친다."
             : planOnly ? "요청대로 실행하지 않고 계획만 보였다. 계획을 짧게 안내하고 답을 마친다." : PLANNED_NOTE;
+        if (automatic.purchaseApprovalRequired()) {
+            note = "구매 계획을 보였다. 사용자가 카드의 이대로 시작을 누르면 주문 준비를 진행한다.";
+        }
         if (automatic.login() != null) {
             events.publishEvent(new PlanLoginRequested(caller.user(), caller.originExecution().conversationId(), automatic.login()));
         }
@@ -192,7 +195,8 @@ public class McpPlanTools {
         Map<String, Object> steps = new LinkedHashMap<>((Map<String, Object>)((Map<String, Object>)schema.get(PROPERTIES)).get("steps"));
         @SuppressWarnings("unchecked")
         Map<String, Object> step = withProperties(new LinkedHashMap<>((Map<String, Object>)steps.get("items")),
-            Map.of("summary", Map.of(TYPE, STRING, MAX_LENGTH, WorkPlan.MAX_SUMMARY)));
+            Map.of("summary", Map.of(TYPE, STRING, MAX_LENGTH, WorkPlan.MAX_SUMMARY),
+                "purchase_scope", Map.of(TYPE, STRING, "enum", List.of("LOOKUP", "PREPARE", "BUY"))));
         step.put("required", List.of("key", "name", "task"));
         steps.put("items", step);
         Map<String, Object> question = Map.of(TYPE, "object", PROPERTIES, Map.of(

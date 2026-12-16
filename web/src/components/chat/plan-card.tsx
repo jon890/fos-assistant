@@ -200,7 +200,13 @@ export function PlanCardView({
         blocked={blocked}
         busy={busy}
         ready={ready && Boolean(actions.onStartPlan)}
-        questionStep={questionStep}
+        startLabel={
+          plan.purchaseApprovalRequired
+            ? "이대로 시작"
+            : questionStep
+              ? "조건 보내기"
+              : "진행하기"
+        }
       />
     </section>
   );
@@ -213,7 +219,7 @@ function PlanButtons({
   blocked,
   busy,
   ready,
-  questionStep,
+  startLabel,
 }: {
   onEdit?: () => void;
   onStop?: () => Promise<void>;
@@ -221,7 +227,7 @@ function PlanButtons({
   blocked: boolean;
   busy: boolean;
   ready: boolean;
-  questionStep: boolean;
+  startLabel: string;
 }) {
   if (!onEdit && !onStop && !onStart) return null;
   return (
@@ -258,7 +264,7 @@ function PlanButtons({
           disabled={blocked || !ready}
           onClick={() => void onStart()}
         >
-          {questionStep ? "조건 보내기" : "진행하기"}
+          {startLabel}
         </Button>
       ) : null}
     </div>

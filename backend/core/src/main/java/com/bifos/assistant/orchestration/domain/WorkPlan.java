@@ -17,9 +17,11 @@ import java.util.Set;
  * @param steps 줄 순번({@code seq})마다 단계 한 줄 설명
  * @param loginCheck 시작하기 전에 비서가 로그인 상태를 볼지
  * @param conditions 시작할 때 확정한 조건 줄의 글. 시작 전에는 null
+ * @param startedByHuman 시작 단추나 조건 보내기를 사람이 눌렀으면 참, 자동으로 시작했으면 거짓. 종전 데이터 또는 시작 전에는 null
+ * @param purchasePreparation 주문서 준비 이상의 구매 단계가 있는가
  */
 public record WorkPlan(int v, List<Question> questions, List<String> known, List<Step> steps, boolean loginCheck, String conditions,
-    boolean withUserMessage, Long loginExecutionId) {
+    boolean withUserMessage, Long loginExecutionId, Boolean startedByHuman, boolean purchasePreparation) {
 
 
     public static final int VERSION = 1;
@@ -43,17 +45,28 @@ public record WorkPlan(int v, List<Question> questions, List<String> known, List
 
     /** 시작하기 전의 계획이다. */
     public static WorkPlan of(List<Question> questions, List<String> known, List<Step> steps, boolean loginCheck) {
-        return new WorkPlan(VERSION, questions, known, steps, loginCheck, null, false, null);
+        return new WorkPlan(VERSION, questions, known, steps, loginCheck, null, false, null, null, false);
     }
 
 
-    public WorkPlan withStart(String confirmedConditions, Long executionId) {
-        return new WorkPlan(v, questions, known, steps, loginCheck, confirmedConditions, withUserMessage, executionId);
+    public WorkPlan withStart(String confirmedConditions, Long executionId, Boolean human) {
+        return new WorkPlan(v, questions, known, steps, loginCheck, confirmedConditions, withUserMessage, executionId, human, purchasePreparation);
     }
 
 
     public WorkPlan withOriginalMessage() {
-        return new WorkPlan(v, questions, known, steps, loginCheck, conditions, true, loginExecutionId);
+        return new WorkPlan(v, questions, known, steps, loginCheck, conditions, true, loginExecutionId, startedByHuman, purchasePreparation);
+    }
+
+
+    public WorkPlan withPurchasePreparation() {
+        return new WorkPlan(v, questions, known, steps, loginCheck, conditions, withUserMessage, loginExecutionId, startedByHuman, true);
+    }
+
+
+    /** 자동 시작이 생기기 전 저장된 계획에는 표지가 없다. 그 시기의 시작 요청은 사람이 만들었다. */
+    public boolean humanStarted() {
+        return !Boolean.FALSE.equals(startedByHuman);
     }
 
 
