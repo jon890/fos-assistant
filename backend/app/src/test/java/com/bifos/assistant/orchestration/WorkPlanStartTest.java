@@ -16,6 +16,7 @@ import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
+import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.plan.application.StartWorkPlans;
 import com.bifos.assistant.connector.plan.presentation.StartWorkPlanController;
 import com.bifos.assistant.orchestration.application.WorkViews;
@@ -23,8 +24,10 @@ import com.bifos.assistant.mcp.plan.application.dto.PlanLoginRequested;
 import com.bifos.assistant.orchestration.application.dto.WorkCreated;
 import com.bifos.assistant.orchestration.domain.WorkPlan.Question;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
+import com.bifos.assistant.orchestration.plan.application.WorkPlans;
 import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
 import com.bifos.assistant.orchestration.plan.application.dto.PlanStep;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -73,6 +76,15 @@ class WorkPlanStartTest extends SubtaskTestSupport {
     WorkPlanStarts starts;
 
     @Autowired
+    WorkPlans plans;
+
+    @Autowired
+    SubtaskTexts texts;
+
+    @Autowired
+    PurchaseOrigins purchases;
+
+    @Autowired
     StartWorkPlans cards;
 
     @Autowired
@@ -106,6 +118,33 @@ class WorkPlanStartTest extends SubtaskTestSupport {
     void foldRemainingPlans() {
         jdbc.update("UPDATE delegated_subtask SET status = 'UNSTARTED', work_finished_at = CURRENT_TIMESTAMP WHERE status = 'PLANNED'");
         clock.reset();
+    }
+
+
+    @Test
+    @DisplayName("배포 전에 저장한 구매 표시 없는 계획도 사람이 시작하면 기존 구매 준비를 이어 간다")
+    void startsSavedLegacyPlanWithPurchasePreparation() throws Exception {
+        AgentExecution origin = originTurn();
+        String mark = held("[LEGACY-PLAN]");
+        Long id = draft(origin, null, mark, false, false);
+        var before = row(id, 0);
+        texts.replacePlan(before, """
+            {"v":1,"questions":[],"known":[],"steps":[{"summary":"주문서 준비"}],
+             "loginCheck":false,"conditions":null,"withUserMessage":false,"loginExecutionId":null}
+            """);
+        subtasks.saveAndFlush(before);
+
+        assertThat(starts.automatic(dad, origin.conversationId(), id, before.createKey()).queued()).isFalse();
+        assertThat(plans.views(dad.id(), origin.conversationId())).singleElement()
+            .satisfies(view -> assertThat(view.plan().purchaseApprovalRequired()).isTrue());
+        assertThat(start(origin, id, before.plannedAt(), Map.of()).getStatus()).isEqualTo(200);
+        eventually(() -> submitted(mark), "사람이 시작한 하위 작업이 실행된다");
+        var started = row(id, 0);
+        assertThat(plans.read(started)).hasValueSatisfying(plan -> {
+            assertThat(plan.startedByHuman()).isTrue();
+            assertThat(plan.purchasePreparation()).isNull();
+        });
+        assertThat(purchases.startedPlan(started.currentExecutionId())).isTrue();
     }
 
 

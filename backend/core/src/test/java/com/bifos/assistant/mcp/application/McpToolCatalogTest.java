@@ -242,7 +242,9 @@ class McpToolCatalogTest {
         Map<String, Object> plannedSteps = schema(planned, "agent_delegate_steps");
         assertThat((Map<String, Object>)plannedSteps.get("properties")).containsKeys("preview", "questions", "known", "login_check");
         assertThat((List<String>)stepItems(plannedSteps).get("required")).doesNotContain("agent_code");
-        assertThat((Map<String, Object>)stepItems(plannedSteps).get("properties")).containsKey("summary");
+        var plannedStepFields = (Map<String, Object>)stepItems(plannedSteps).get("properties");
+        assertThat(plannedStepFields).containsKeys("summary", "purchase_scope");
+        assertThat(((Map<String, Object>)plannedStepFields.get("purchase_scope")).get("enum")).isEqualTo(List.of("LOOKUP", "PREPARE", "BUY"));
         assertThat((Map<String, Object>)schema(planned, "agent_stop").get("properties")).containsKey("work_id");
         assertThat(description(planned, "agent_delegate_steps")).contains("계획 카드", "서버가 바로 시작");
         assertThat(description(planned, "agent_delegate_steps")).as("매 실행 목록에 들어가는 첫 문장이 계획 카드를 말한다")

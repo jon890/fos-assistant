@@ -4,6 +4,7 @@ import com.bifos.assistant.testsupport.McpInvalidParams;
 import java.util.Map;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
+import com.bifos.assistant.orchestration.plan.application.WorkPlans;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -41,19 +42,27 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
     @Autowired
     ChatMessageRepository messages;
 
+    @Autowired
+    WorkPlans plans;
+
 
     @Test
-    @DisplayName("계획 미리보기에서 일반 단계의 구매 범위를 생략해도 되고 구매 단계에만 처음 맡긴 범위를 기록한다")
+    @DisplayName("마지막 선택 방식으로 시작한 실행은 구매 계획도 자동 시작하고 구매 단계에만 처음 맡긴 범위를 기록한다")
     void optionalPurchaseScope() throws Exception {
         String root = McpCallSigner.newRoot();
         var run = turn(root);
+        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", run.conversationId());
         var question = messages.saveAndFlush(ChatMessage.fromUser(run.conversationId(), user.id(), "컵 주문서를 준비해 줘", Instant.now()));
         jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), run.id());
         var steps = json.createArrayNode().add(step("find", "컵 찾기"))
             .add(step("shop", "컵 찾기").put("purchase_scope", "PREPARE"));
 
-        long id = result(call("agent_delegate_steps", plan(null, steps, questions(0)), root)).path("work_id").asLong();
+        JsonNode plan = result(call("agent_delegate_steps", plan(null, steps, questions(0)), root));
+        long id = plan.path("work_id").asLong();
 
+        assertThat(plan.path("status").asString()).isEqualTo("WAITING");
+        assertThat(plans.views(user.id(), run.conversationId())).singleElement()
+            .satisfies(view -> assertThat(view.plan().purchaseApprovalRequired()).isFalse());
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(id)).extracting(DelegatedSubtask::purchaseScope)
             .containsExactly(null, PurchaseScope.PREPARE);
     }
@@ -65,12 +74,15 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
         String root = McpCallSigner.newRoot();
         var origin = turn(root);
         jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
+        jdbc.update("UPDATE agent_execution SET last_choice = FALSE WHERE id = ?", origin.id());
         var steps = json.createArrayNode().add(step("shop", "컵 주문서 준비").put("purchase_scope", "PREPARE"));
 
         JsonNode planned = result(call("agent_delegate_steps", plan(null, steps, questions(0)), root));
 
         assertThat(planned.path("status").asString()).isEqualTo("PLANNED");
         assertThat(planned.path("note").asString()).contains("사용자가 카드의 이대로 시작");
+        assertThat(plans.views(user.id(), origin.conversationId())).singleElement()
+            .satisfies(view -> assertThat(view.plan().purchaseApprovalRequired()).isTrue());
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(planned.path("work_id").asLong())).singleElement().satisfies(row -> {
             assertThat(row.startRequestedAt()).isNull();
             assertThat(row.status()).isEqualTo(SubtaskStatus.PLANNED);

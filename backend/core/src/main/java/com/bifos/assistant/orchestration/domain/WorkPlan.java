@@ -18,7 +18,7 @@ import java.util.Set;
  * @param loginCheck 시작하기 전에 비서가 로그인 상태를 볼지
  * @param conditions 시작할 때 확정한 조건 줄의 글. 시작 전에는 null
  * @param startedByHuman 시작 단추나 조건 보내기를 사람이 눌렀으면 참, 자동으로 시작했으면 거짓. 종전 데이터 또는 시작 전에는 null
- * @param purchasePreparation 주문서 준비 이상의 구매 단계가 있는가
+ * @param purchasePreparation 주문서 준비 이상의 구매 단계가 있는가. 자동 시작 도입 전 저장된 계획에는 null
  */
 public record WorkPlan(int v, List<Question> questions, List<String> known, List<Step> steps, boolean loginCheck, String conditions,
     boolean withUserMessage, Long loginExecutionId, Boolean startedByHuman, Boolean purchasePreparation) {
@@ -40,7 +40,6 @@ public record WorkPlan(int v, List<Question> questions, List<String> known, List
         questions = questions == null ? List.of() : List.copyOf(questions);
         known = known == null ? List.of() : List.copyOf(known);
         steps = steps == null ? List.of() : List.copyOf(steps);
-        purchasePreparation = Boolean.TRUE.equals(purchasePreparation);
     }
 
 
@@ -73,7 +72,7 @@ public record WorkPlan(int v, List<Question> questions, List<String> known, List
 
     /** 이전 자료는 시작 단추가 구매 준비를 맡겼다. 새 자료는 구매로 표시한 계획에서 사람이 시작해야 한다. */
     public boolean allowsLegacyPurchasePreparation() {
-        return startedByHuman == null || Boolean.TRUE.equals(startedByHuman) && purchasePreparation;
+        return purchasePreparation == null ? humanStarted() : purchasePreparation && Boolean.TRUE.equals(startedByHuman);
     }
 
 

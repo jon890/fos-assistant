@@ -12,7 +12,6 @@ import com.bifos.assistant.orchestration.plan.application.dto.LoginStart;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -88,8 +87,8 @@ public class WorkPlanStarts {
                 return new AutomaticPlanStart(false, false, null, false);
             }
             WorkPlan plan = saved.get();
-            if (!AgentExecution.LAST_CHOICE_INTAKE && plan.purchasePreparation()) {
-                return new AutomaticPlanStart(false, false, null, true);
+            if (plans.requiresManualStart(first, plan)) {
+                return new AutomaticPlanStart(false, false, null, Boolean.TRUE.equals(plan.purchasePreparation()));
             }
             if (!plan.questions().isEmpty() || first.plannedAt() == null
                 || WorkPlan.expired(first.plannedAt(), null, now) || !plans.openPlace(user, first)) {

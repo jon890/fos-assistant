@@ -98,7 +98,7 @@ class WorkPlanDraftsTest extends SubtaskTestSupport {
             assertThat(plan.known()).containsExactly("예산 30만 원");
             assertThat(plan.conditions()).isEqualTo("예산 30만 원");
             assertThat(plan.steps().getFirst().summary()).isEqualTo("후보 비교");
-            assertThat(plan.purchasePreparation()).isFalse();
+            assertThat(plan.purchasePreparation()).isNull();
             assertThat(plan.startedByHuman()).isNull();
         });
     }

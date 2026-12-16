@@ -59,7 +59,7 @@ public class McpPlanTools {
         + "사용자가 맡은 에이전트가 직접 묻게 하라고 한 조건은 questions 에 넣지 않고 그 단계의 task 에 ask_user 로 물어 정하라고 적는다. 대화에서 읽은 조건은 known 에 쓴다. "
         + "로그인이 필요할 수 있고 시작 전에 확인할 사이트가 정해진 계획은 login_check 를 true 로 둔다. "
         + "사이트를 찾거나 고르는 일부터 해야 하면 login_check 를 false 로 둔다. 계획을 보이는 turn 에서는 로그인 상태를 보지 않는다. "
-        + "조건이 모두 있으면 서버가 바로 시작한다. 구매 단계는 purchase_scope 로 표시한다. 가격 조회는 LOOKUP, 주문서 준비는 PREPARE, 사용자가 구매를 요청하면 BUY 다. 마지막 상품 선택 방식이 꺼져 있으면 주문서 준비 이상의 단계는 사용자가 카드에서 시작한다. 사용자가 계획만 보고 아직 시작하지 말라고 명시하면 plan_only 를 true 로 둔다. login_check 계획은 서버가 로그인 확인을 이어 간다. "
+        + "조건이 모두 있으면 서버가 바로 시작한다. 구매 단계는 purchase_scope 로 표시한다. 가격 조회는 LOOKUP, 주문서 준비는 PREPARE, 사용자가 구매를 요청하면 BUY 다. 기존 방식으로 시작한 구매 요청의 주문서 준비와 구매는 사용자가 카드에서 시작한다. 사용자가 계획만 보고 아직 시작하지 말라고 명시하면 plan_only 를 true 로 둔다. login_check 계획은 서버가 로그인 확인을 이어 간다. "
         + "조건이 빠지면 카드에서 답하도록 안내한다. 시작 전 계획을 고쳐 달라고 하면 preview 와 그 work_id 로 "
         + "단계 목록 전체를 다시 준다. 시작하지 않은 계획은 preview 로만 고치고 preview 없는 work_id 와 replaces 를 쓰지 않는다. "
         + "원문을 넘길 때는 with_user_message 로 요청한다. 계획을 고쳐도 최초 요청의 원문을 쓴다. "
@@ -196,7 +196,8 @@ public class McpPlanTools {
         @SuppressWarnings("unchecked")
         Map<String, Object> step = withProperties(new LinkedHashMap<>((Map<String, Object>)steps.get("items")),
             Map.of("summary", Map.of(TYPE, STRING, MAX_LENGTH, WorkPlan.MAX_SUMMARY),
-                "purchase_scope", Map.of(TYPE, STRING, "enum", List.of("LOOKUP", "PREPARE", "BUY"))));
+                "purchase_scope", Map.of(TYPE, STRING, "enum", List.of("LOOKUP", "PREPARE", "BUY"), "description",
+                    "사용자 요청이 가격 조회나 비교면 LOOKUP, 주문서 준비면 PREPARE, 구매면 BUY 를 해당 단계에 지정한다. 기존 구매 방식의 PREPARE 와 BUY 계획은 사람이 시작한다.")));
         step.put("required", List.of("key", "name", "task"));
         steps.put("items", step);
         Map<String, Object> question = Map.of(TYPE, "object", PROPERTIES, Map.of(

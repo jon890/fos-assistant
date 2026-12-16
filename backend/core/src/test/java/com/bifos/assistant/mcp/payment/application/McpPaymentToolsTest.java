@@ -104,7 +104,7 @@ class McpPaymentToolsTest {
     void refusesWithoutPurchaseGrantUsingPlanNotice() {
         McpCaller caller = caller(false, null);
         String refusal = "이 일에는 구매 맡김이 없어 조작하지 않았다. 사람에게 넘기지 않는다. "
-            + "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 마지막 상품 선택 방식이 꺼져 있으면 사람이 카드의 이대로 시작을 누른 뒤 주문 준비를 진행한다.";
+            + "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 기존 구매 방식으로 시작한 요청은 사람이 카드의 이대로 시작을 누른 뒤 주문 준비를 진행한다.";
         when(browser.paymentTab(caller, "current")).thenReturn(new PaymentTabResult(null, refusal));
 
         Map<String, Object> result = tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null);
