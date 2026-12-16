@@ -212,6 +212,12 @@ public enum ErrorCode {
     IMAGE_SOURCE_LINK_TOO_LARGE(HttpStatus.UNPROCESSABLE_ENTITY),
     /** 링크를 열지 못했다. 연결 실패, 200 이 아닌 답, 제한 시간, 동시 받기 초과다. 쇼핑몰이 자동 요청을 막았을 수 있다. */
     IMAGE_SOURCE_LINK_FAILED(HttpStatus.BAD_GATEWAY),
+    /** 그 대화에 없는 답이거나, 그 답의 결과 항목 사진 칸에 없는 주소다. 남의 답과 없는 답을 가르지 않는다. */
+    ANSWER_PHOTO_UNKNOWN(HttpStatus.NOT_FOUND),
+    /** 답을 저장한 뒤 사진을 보이는 기간이 지났다. */
+    ANSWER_PHOTO_EXPIRED(HttpStatus.GONE),
+    /** 답 사진을 받지 못했다. 공개 웹 주소가 아니거나, 그림이 아니거나, 크기 상한을 넘거나, 쇼핑몰이 답하지 않았다. */
+    ANSWER_PHOTO_UNAVAILABLE(HttpStatus.UNPROCESSABLE_ENTITY),
     /**
      * MCP 호출의 {@code _fos_ctx} 를 믿을 수 없거나, 그것이 가리키는 origin 실행을 하나로 정하지 못했다.
      *
