@@ -43,6 +43,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -119,6 +120,7 @@ class McpMemoryOrganizeWriteTest {
     private String root;
     private Conversation conversation;
     private AgentExecution run;
+    private ProactiveCheck check;
 
 
     @BeforeEach
@@ -130,10 +132,10 @@ class McpMemoryOrganizeWriteTest {
         conversation = conversations.save(Conversation.startedForCheckRun(dad.id(), "하루 정리", agent.id(), Instant.now()));
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
-        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.MEMORY_ORGANIZE, false, clock.instant());
+        check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.MEMORY_ORGANIZE, false, clock.instant());
         check.recordTargetCollection("core");
         check.attachRoot(run.id(), null);
-        checks.save(check);
+        check = checks.save(check);
     }
 
 
@@ -164,13 +166,13 @@ class McpMemoryOrganizeWriteTest {
         assertThat(text(found)).contains("\"id\":" + core.id()).doesNotContain("\"id\":" + health.id(), "\"id\":" + group.id(), "\"id\":" + doc.id());
         assertThat(call("memory_read", json.createObjectNode().put("id", health.id())).path("isError").asBoolean()).isTrue();
         assertThat(call("memory_read", json.createObjectNode().put("id", group.id())).path("isError").asBoolean()).isTrue();
-        String context = Objects.toString(assembler.assembleIn(currentDad(), MemoryAccess.organize("core"), null).instructions(), "");
+        String context = Objects.toString(assembler.assembleIn(currentDad(), MemoryAccess.organize(Set.of("core")), null).instructions(), "");
         assertThat(context).contains("고양이 기억").doesNotContain("고양이 병원 기억", "정리 그룹 기억", "고양이 돌봄");
     }
 
 
     @Test
-    @DisplayName("출처 없는 새 쓰기와 제안 없는 고치기는 거절하고, 지식 collection 이 아닌 정리는 knowledge_write 를 쓰지 못한다")
+    @DisplayName("출처 없는 새 쓰기와 제안 없는 고치기는 거절하고, 영역을 비운 정리의 knowledge_write 는 거절한다")
     void refusesWritesWithoutSource() throws Exception {
         Memory old = fact("운동 기억", "수영을 한다");
 
@@ -354,6 +356,76 @@ class McpMemoryOrganizeWriteTest {
     }
 
 
+    @Test
+    @DisplayName("주인만 쓰는 기본 비서의 하루 정리는 영역 집합 전체를 읽고, 두 영역에 걸친 같은 이슈를 고른 영역 하나로 합치며, 영역을 비우거나 집합 밖 영역을 고른 새 문서는 거절한다")
+    void mergesAcrossAreasOfOneRun() throws Exception {
+        organizeAreas(List.of("core", "health"));
+        Memory core = memoryService.createDocument(currentDad(), "core", "ankle", "발목 접질림", "지난주 계단에서 왼쪽 발목을 접질렸다");
+        Memory health = memoryService.createDocument(currentDad(), "health", "ankle-rehab", "발목 재활", "발목 재활 운동을 하루 두 번 한다");
+
+        JsonNode found = call("memory_search", json.createObjectNode().put("query", "발목"));
+        JsonNode noArea = call("knowledge_write", json.createObjectNode().put("document_key", "ankle-all").put("title", "발목").put("content", "발목")
+            .set("replaces", ids(core.id(), health.id())));
+        JsonNode outside = call("knowledge_write", json.createObjectNode().put("document_key", "ankle-all").put("title", "발목").put("content", "발목")
+            .put("collection", "finance").set("replaces", ids(core.id(), health.id())));
+        JsonNode merged = call("knowledge_write", json.createObjectNode().put("document_key", "ankle-rehab").put("title", "발목 부상과 재활")
+            .put("content", "왼쪽 발목을 접질려 재활 운동을 하루 두 번 한다").put("collection", "health").set("replaces", ids(core.id(), health.id())));
+
+        assertThat(text(found)).contains("\"id\":" + core.id(), "\"id\":" + health.id());
+        assertThat(text(noArea)).contains("지시문의 받는 기억 영역 가운데 골라");
+        assertThat(outside.path("isError").asBoolean()).as(text(outside)).isTrue();
+        assertThat(merged.path("isError").asBoolean()).as(text(merged)).isFalse();
+        Memory result = newestTitled("발목 부상과 재활");
+        assertThat(result.collection()).isEqualTo("health");
+        assertThat(result.documentKey()).isEqualTo("ankle-rehab");
+        assertThat(status(core.id())).isEqualTo(MemoryStatus.FORGOTTEN);
+        assertThat(status(health.id())).isEqualTo(MemoryStatus.FORGOTTEN);
+    }
+
+
+    @Test
+    @DisplayName("영역 칸이 모두 빈 하루 정리 실행은 어느 영역에도 쓰지 못한다")
+    void emptyScopeRefusesWrites() throws Exception {
+        organizeAreas(null);
+        Memory first = fact("아침 커피", "아침에는 라떼");
+        Memory second = fact("오후 차", "오후에는 녹차");
+
+        JsonNode result = call("memory_remember", remember("음료 취향", "라떼와 녹차").set("replaces", ids(first.id(), second.id())));
+
+        assertThat(result.path("isError").asBoolean()).as(text(result)).isTrue();
+        assertThat(status(first.id())).isEqualTo(MemoryStatus.ACCEPTED);
+    }
+
+
+    @Test
+    @DisplayName("깨진 연결이 있는 문서는 출처 없이 memory_id 로 고쳐지고 하루 상한에 세며, 깨진 연결이 없는 문서의 고치기는 출처 없는 쓰기로 거절한다. 정리의 memory_read 는 그 문서를 가리킬 [[key]] 를 알린다")
+    void fixesBrokenLinkWithinLimit() throws Exception {
+        organizeAreas(List.of("core", "health"));
+        memoryService.createDocument(currentDad(), "health", "ankle-rehab", "발목 재활", "재활 운동을 한다");
+        Memory broken = memoryService.createDocument(currentDad(), "core", "ankle", "발목 접질림", "재활은 [[ankle-rehab-plan]] 을 본다");
+        Memory brokenToo = memoryService.createDocument(currentDad(), "core", "knee", "무릎", "무릎은 [[knee-plan]] 을 본다");
+        Memory sound = memoryService.createDocument(currentDad(), "core", "wrist", "손목", "손목은 [[ankle-rehab]] 처럼 쉰다");
+        for (int i = 0; i < MemoryCaptureLimit.ORGANIZE_DAILY_MAX - 1; i++) {
+            Memory archived = fact("보관한 " + i, "보관 본문 " + i);
+            captures.save(MemoryCapture.of(archived.id(), dad.id(), conversation.id(), run.id(), MemoryCaptureKind.ARCHIVED, 1, null, false));
+        }
+
+        JsonNode refused = call("knowledge_write", json.createObjectNode().put("memory_id", sound.id()).put("title", "손목").put("content", "손목은 쉰다"));
+        JsonNode fixed = call("knowledge_write", json.createObjectNode().put("memory_id", broken.id()).put("title", "발목 접질림")
+            .put("content", "재활은 [[ankle-rehab]] 을 본다"));
+        JsonNode limited = call("knowledge_write", json.createObjectNode().put("memory_id", brokenToo.id()).put("title", "무릎")
+            .put("content", "무릎은 쉰다"));
+
+        assertThat(text(call("memory_read", json.createObjectNode().put("id", sound.id())))).as("정리의 읽기는 이 문서를 가리킬 연결을 알린다")
+            .contains("이 문서를 가리키는 연결: [[wrist]]");
+        assertThat(text(refused)).contains("정리에서는 새 지식 문서를 만들지 않는다");
+        assertThat(fixed.path("isError").asBoolean()).as(text(fixed)).isFalse();
+        assertThat(memories.findById(broken.id()).orElseThrow().content()).isEqualTo("재활은 [[ankle-rehab]] 을 본다");
+        assertThat(text(limited)).contains("오늘 정리의 상한에 닿았다");
+        assertThat(memories.findById(brokenToo.id()).orElseThrow().content()).isEqualTo("무릎은 [[knee-plan]] 을 본다");
+    }
+
+
     private Memory fact(String title, String content) {
         return memoryService.create(currentDad(), MemoryScope.USER, title, content, false);
     }
@@ -367,6 +439,16 @@ class McpMemoryOrganizeWriteTest {
     }
 
 
+    /** 이 실행을 주인만 쓰는 기본 비서의 정리로 바꾼다. {@code areas} 가 null 이면 두 영역 칸이 모두 빈 실행이다. */
+    private void organizeAreas(List<String> areas) {
+        check.recordTargetCollection(null);
+        if (areas != null) {
+            check.recordTargetCollections(areas);
+        }
+        check = checks.save(check);
+    }
+
+
     private ArrayNode ids(Long... values) {
         ArrayNode array = json.createArrayNode();
         for (Long value : values) {
@@ -377,7 +459,7 @@ class McpMemoryOrganizeWriteTest {
 
 
     private ObjectNode remember(String title, String content) {
-        return json.createObjectNode().put("title", title).put("content", content);
+        return json.createObjectNode().put("title", title).put("content", content).put("collection", "core");
     }
 
 
