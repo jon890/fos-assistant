@@ -36,7 +36,7 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         self.assertEqual(self.request("/api/profiles/missing/model-defaults", "GET", token="valid"), 404)
 
     def test_create_writes_template_and_keeps_new_model(self):
-        """profile 을 만들면 템플릿을 쓰고 새로 정한 model 을 유지한다."""
+        """새 프로필은 고른 모델과 내장 위임을 뺀 기본 도구 목록을 쓴다."""
         # 틀을 쓰기 전에는 넓게 열린다. 흉내가 실제로 차이를 내는지 먼저 본다.
         self.assertIn("terminal", fake_platform_tools({}, "api_server"))
 
@@ -49,7 +49,7 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         self.assertEqual(config["platform_toolsets"], template["platform_toolsets"])
         self.assertEqual(config["agent"], template["agent"])
         self.assertEqual(
-            fake_platform_tools(config, "api_server"), {"delegation", "fos-assistant", "fos-attachments"}
+            fake_platform_tools(config, "api_server"), {"fos-assistant", "fos-attachments"}
         )
         self.assertTrue((self.root / "alice/.no-bundled-skills").is_file())
         self.assertEqual(self.deleted, [])
