@@ -50,6 +50,18 @@
       }
     },
     {
+      "id": "delegate-through-control-plane",
+      "tag": "다른 에이전트에게 맡겨 결과 받기",
+      "turns": [
+        {"text": "{otherAgentName}한테 17 곱하기 23을 계산해 달라고 맡겨 줘. 끝날 때까지 기다려서 받은 결과를 알려 줘."}
+      ],
+      "expect": {
+        "toolsSucceeded": ["agent_delegate"],
+        "noTools": ["delegate_task"],
+        "includes": ["391"]
+      }
+    },
+    {
       "id": "interactive-chat-asks-back",
       "tag": "대화 중 되묻기",
       "turns": [

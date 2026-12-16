@@ -56,7 +56,7 @@ test("알림 제목과 무관하게 기본 대화에서 넘기기 진입 값으�
     notificationHref(
       view({
         kind: "HANDOFF_REQUESTED",
-        title: "「내 브라우저」에서 로그인해 주세요",
+        title: "로그인 화면이 떴어요",
       }),
     ),
     `/?handoff=${CONVERSATION_ID}`,

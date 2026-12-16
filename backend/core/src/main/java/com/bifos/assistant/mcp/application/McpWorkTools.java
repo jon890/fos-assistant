@@ -445,7 +445,9 @@ public class McpWorkTools {
             "after", Map.of("type", "array", "items", Map.of("anyOf", List.of(Map.of("type", "string"), Map.of("type", "integer")))),
             "replaces", Map.of("type", "integer")));
         if (AgentExecution.LAST_CHOICE_INTAKE) {
-            fields.put("purchase_scope", Map.of("type", "string", "enum", List.of("LOOKUP", "PREPARE", "BUY")));
+            fields.put("purchase_scope", Map.of("type", "string", "enum", List.of("LOOKUP", "PREPARE", "BUY"),
+                "description", "사용자 말로 정한 구매 범위다. 찾기와 비교만이면 LOOKUP, 주문서까지만이면 PREPARE, 사 달라고 했으면 BUY 다. "
+                    + "외부 화면을 읽기 전에 이 단계로 맡겨 범위를 먼저 정한다. 범위를 넓히려면 사용자에게 다시 묻는다."));
         }
         return Map.of("type", "object", "properties", fields, "required", List.of("key", "name", "agent_code", "task"));
     }

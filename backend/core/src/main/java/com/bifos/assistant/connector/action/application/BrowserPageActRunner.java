@@ -101,7 +101,7 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
             case DONE -> ControlPlaneActionOutcome.done("조작 " + total + "개를 했어요");
             case HANDED_OFF -> ControlPlaneActionOutcome.handedOff((total > 0 ? "조작 " + total + "개를 했어요. " : "")
                 + "마지막 단추는 직접 눌러 주세요", tab);
-            case SCREEN_CHANGED -> ControlPlaneActionOutcome.failed("화면이 승인하실 때와 달라져 아무것도 하지 않았어요. 다시 부탁해 주시면 지금 화면으로 다시 여쭐게요",
+            case SCREEN_CHANGED, PAGE_CHANGED -> ControlPlaneActionOutcome.failed("화면이 승인하실 때와 달라져 아무것도 하지 않았어요. 다시 부탁해 주시면 지금 화면으로 다시 여쭐게요",
                 "screen_changed");
             case STOPPED -> ControlPlaneActionOutcome.done("조작 " + result.done() + "개를 한 뒤 화면이 바뀌어 남은 " + (total - result.done())
                 + "개는 멈췄어요. 이어서 하려면 다시 부탁해 주세요");

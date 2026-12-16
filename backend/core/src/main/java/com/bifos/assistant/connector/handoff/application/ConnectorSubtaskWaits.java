@@ -69,20 +69,20 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     /** 막힌 주문서 준비 넘기기를 「다시 하기」 로 닫았을 때의 글이다(docs/features/connectors/purchase-flow/design.md 의 「막힌 넘기기의 다시 하기」). */
     static final String RETRY = "사용자가 같은 판매처와 같은 값으로 주문서 준비를 처음부터 다시 해 달라고 했다. 열린 탭을 닫고 같은 카드 번호로 approval_resume 을 "
         + "다시 부른다.";
-    private static final String HANDOFF_DONE = "사용자가 「내 브라우저」에서 넘겨받은 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
+    private static final String HANDOFF_DONE = "사용자가 넘겨받은 화면의 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
 
     /** 「다 했어요」 가 보내던 글이다. 웹 {@code handoff.ts} 의 {@code HANDOFF_TEXT} 와 같다. 다시 로그인으로 닫은 로그인 넘기기도 같은 글이다. */
     private static final Map<HandoffNeed, String> DONE_TEXT = new EnumMap<>(Map.of(
-        HandoffNeed.LOGIN, "「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-        HandoffNeed.CAPTCHA, "「내 브라우저」에서 보안 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-        HandoffNeed.DEVICE_CHECK, "「내 브라우저」에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-        HandoffNeed.BOT_CHECK, "「내 브라우저」에서 자동 접속 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-        HandoffNeed.UNEXPECTED_PAGE, "「내 브라우저」에서 화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.",
-        HandoffNeed.HUMAN_BROWSER, "「내 브라우저」를 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.",
+        HandoffNeed.LOGIN, "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+        HandoffNeed.CAPTCHA, "그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+        HandoffNeed.DEVICE_CHECK, "본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+        HandoffNeed.BOT_CHECK, "사람 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+        HandoffNeed.UNEXPECTED_PAGE, "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.",
+        HandoffNeed.HUMAN_BROWSER, "화면을 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.",
         HandoffNeed.CONNECTION, "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-        HandoffNeed.HUMAN_STEP, "「내 브라우저」에서 마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요.",
-        HandoffNeed.PAYMENT, "「내 브라우저」에서 결제를 마쳤어요. 주문을 확인해 주세요.",
-        HandoffNeed.TAB_CHECK, "「내 브라우저」에서 탭을 확인했어요."));
+        HandoffNeed.HUMAN_STEP, "마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요.",
+        HandoffNeed.PAYMENT, "결제를 마쳤어요. 주문을 확인해 주세요.",
+        HandoffNeed.TAB_CHECK, "탭을 확인했어요."));
 
     private static final Set<ActionStatus> EXECUTED_STATUSES = Set.of(ActionStatus.SUCCEEDED, ActionStatus.FAILED, ActionStatus.UNKNOWN);
 

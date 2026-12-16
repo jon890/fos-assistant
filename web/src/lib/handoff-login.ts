@@ -87,7 +87,7 @@ export type LoginCardState = {
   provider: LoginProvider | null;
   /** 그 사이트에 기억한 간편 로그인이다. 있으면 선택지 없이 카드마다 한 번 고른다(설계 「PR7 로그인 방식 저장」 의 기억한 방식의 카드). */
   method: LoginChoice | null;
-  /** `primary` 면 카드로 할 수 없는 화면이라 「화면에서 직접 할게요」 가 큰 주 단추다(설계 「PR8 단계와 카드」). */
+  /** `primary` 면 카드로 할 수 없는 화면이라 「화면 열기」 가 큰 주 단추다(설계 「PR8 단계와 카드」). */
   screen: "primary" | "secondary";
   /** 2단계 인증 화면의 인증번호 요청 단추다. 카드에서 누르면 `action` 으로 그 번호를 보낸다. */
   codeRequests: LoginCodeRequest[];
@@ -104,6 +104,8 @@ export type LoginCardState = {
   siteMessage: string | null;
   /** 카드 값을 확인 안 된 채 저장했으면 `unverified` 다. */
   saved: "unverified" | null;
+  /** 사람 할 일(`HUMAN`)의 방식을 판단이 쓴 글이다(예: 휴대폰 앱 승인). 그 밖이거나 옛 서버면 `null` 이다. */
+  humanMethod: string | null;
 };
 
 /** 접힌 줄에 보일 누른 종류다. 계약은 설계 「PR11 접힌 줄과 서버 단계」 가 갖는다. */
@@ -298,6 +300,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
   const working = row.working ?? null;
   const siteMessage = row.siteMessage ?? null;
   const saved = row.saved ?? null;
+  const humanMethod = row.humanMethod ?? null;
   // 브라우저 테스트의 대역 응답에는 칸이 없다. 카드로 할 수 없는 단계만 큰 화면 단추로 둔다
   const screen =
     row.screen ??
@@ -320,6 +323,9 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
       (typeof siteMessage !== "string" ||
         siteMessage.length > SITE_MESSAGE_LENGTH)) ||
     (saved !== null && saved !== "unverified") ||
+    (humanMethod !== null &&
+      (typeof humanMethod !== "string" ||
+        humanMethod.length > SITE_MESSAGE_LENGTH)) ||
     (tab !== null &&
       (typeof tab !== "string" || !HANDOFF_TAB_PATTERN.test(tab)))
   )
@@ -338,6 +344,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     working: working as LoginWorking | null,
     siteMessage: siteMessage as string | null,
     saved: saved as "unverified" | null,
+    humanMethod: humanMethod as string | null,
   };
 }
 

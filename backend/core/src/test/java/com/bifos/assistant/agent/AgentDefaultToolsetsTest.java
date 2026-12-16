@@ -63,11 +63,11 @@ class AgentDefaultToolsetsTest {
 
 
     @Test
-    @DisplayName("실행 공간이 있으면 지금 도구에 기본 도구를 더해 local 금지 쓰기로 쓴다")
+    @DisplayName("실행 공간이 있으면 내장 위임을 빼고 기본 도구를 더해 실행 공간 쓰기로 쓴다")
     void writesDefaultsInSandboxWhenRegistered() {
         List<String> written = service.apply(agent, DEFAULTS);
 
-        List<String> expected = List.of("delegation", "web", "terminal", "file", "code_execution", "fos-assistant");
+        List<String> expected = List.of("web", "terminal", "file", "code_execution", "fos-assistant");
         assertThat(written).isEqualTo(expected);
         verify(toolsets).writeApiServerInSandbox(agent.hermesProfile(), expected, "u1");
         verify(toolsets, never()).writeApiServer(anyString(), anyList(), anyString());
@@ -83,7 +83,7 @@ class AgentDefaultToolsetsTest {
 
         List<String> written = service.apply(agent, DEFAULTS);
 
-        assertThat(written).containsExactly("delegation", "web", "fos-assistant");
+        assertThat(written).containsExactly("web", "fos-assistant");
         verify(toolsets).writeApiServer(agent.hermesProfile(), written, "u1");
     }
 
@@ -105,9 +105,9 @@ class AgentDefaultToolsetsTest {
 
         verify(toolsets).writeApiServerInSandbox(
             agent.hermesProfile(),
-            List.of("delegation", "web", "terminal", "file", "code_execution", "fos-assistant", "fos-attachments"),
+            List.of("web", "terminal", "file", "code_execution", "fos-assistant", "fos-attachments"),
             "u1");
-        assertThat(written).containsExactly("delegation", "web", "fos-assistant", "fos-attachments");
+        assertThat(written).containsExactly("web", "fos-assistant", "fos-attachments");
         verify(toolsets).writeApiServer(agent.hermesProfile(), written, "u1");
     }
 
@@ -144,7 +144,7 @@ class AgentDefaultToolsetsTest {
     void writesWithoutSandboxRequirementWhenNoShellToolset() {
         service.apply(agent, List.of("web"));
 
-        verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("delegation", "web", "fos-assistant"), "u1");
+        verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("web", "fos-assistant"), "u1");
         verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
     }
 
@@ -195,7 +195,7 @@ class AgentDefaultToolsetsTest {
 
         verify(toolsets).writeApiServerInSandbox(
             group.hermesProfile(),
-            List.of("delegation", "web", "terminal", "file", "code_execution", "fos-assistant"),
+            List.of("web", "terminal", "file", "code_execution", "fos-assistant"),
             "a9");
         verify(toolsets, never()).writeApiServer(anyString(), anyList(), anyString());
     }
@@ -208,7 +208,7 @@ class AgentDefaultToolsetsTest {
 
         service.apply(agent, DEFAULTS);
 
-        verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("delegation", "web", "fos-assistant"), "u1");
+        verify(toolsets).writeApiServer(agent.hermesProfile(), List.of("web", "fos-assistant"), "u1");
         verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
     }
 
@@ -228,7 +228,22 @@ class AgentDefaultToolsetsTest {
         assertThat(service.enablePending(agent, List.of("image_gen", "video_gen")))
             .isEqualTo(PendingToolsetOutcome.ENABLED);
         verify(toolsets).writeApiServerInSandbox(
-            agent.hermesProfile(), List.of("delegation", "image_gen", "video_gen", "fos-assistant"), "u1");
+            agent.hermesProfile(), List.of("image_gen", "video_gen", "fos-assistant"), "u1");
+    }
+
+
+    @Test
+    @DisplayName("실행 공간이 필요 없는 대기 도구는 Control Plane 도구와 켜진 원본 조회 도구를 남겨 저장한다")
+    void enablesSafePendingToolsWithInternalToolsets() {
+        when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
+            .thenReturn(List.of("delegation", "fos-assistant", "fos-attachments"))
+            .thenReturn(List.of("web", "fos-assistant", "fos-attachments"));
+
+        assertThat(service.enablePending(agent, List.of("web"))).isEqualTo(PendingToolsetOutcome.ENABLED);
+
+        verify(toolsets).writeApiServer(
+            agent.hermesProfile(), List.of("web", "fos-assistant", "fos-attachments"), "u1");
+        verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
     }
 
 
@@ -240,7 +255,7 @@ class AgentDefaultToolsetsTest {
         service.apply(agent, List.of("web"));
 
         verify(toolsets)
-            .writeApiServer(agent.hermesProfile(), List.of("delegation", "web", "fos-assistant", "gmail"), "u1");
+            .writeApiServer(agent.hermesProfile(), List.of("web", "fos-assistant", "gmail"), "u1");
     }
 
 
@@ -254,7 +269,7 @@ class AgentDefaultToolsetsTest {
         service.apply(agent, List.of("web", "terminal", "image_gen"));
 
         verify(toolsets).writeApiServerInSandbox(
-            group.hermesProfile(), List.of("delegation", "web", "terminal", "fos-assistant"), "a9");
+            group.hermesProfile(), List.of("web", "terminal", "fos-assistant"), "a9");
         verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), eq("u1"));
     }
 

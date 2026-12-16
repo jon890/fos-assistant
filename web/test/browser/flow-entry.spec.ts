@@ -137,7 +137,7 @@ test("대화 흐름의 넘기기 카드 「다 했어요」 는 사이트 이름
   await done.click();
 
   await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
-    "[네이버 쇼핑] 「내 브라우저」에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
+    "[네이버 쇼핑] 본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
   );
 });
 
@@ -186,7 +186,7 @@ test("결제 뒤 인증 카드는 인증을 사람에게 맡기고, 「인증을
   );
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("message-scroll").getByTestId("handoff-card");
-  await expect(card).toContainText("인증 화면에서 멈췄어요");
+  await expect(card).toContainText("비밀번호나 휴대폰 인증을 직접 해 주세요");
   await expect(
     card.getByRole("button", { name: "인증하지 않을래요" }),
   ).toBeVisible();

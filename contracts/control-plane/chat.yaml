@@ -4009,7 +4009,7 @@ components:
       type: object
       required: [state, plannedAt, expiresAt, questions, known, steps]
       nullable: true
-      description: 시작하지 않은 계획 카드(state 가 PLAN)의 계획이다. 그 밖의 카드는 null 이다. 단계마다 줄 하나이고 조건 질문은 줄이 아니다
+      description: 계획으로 만든 일의 단계와 조건이다. 시작한 일의 계획 상태는 STARTED 이다. 단계마다 줄 하나이고 조건 질문은 줄이 아니다
       properties:
         state:
           $ref: '#/components/schemas/WorkPlanState'
@@ -4031,6 +4031,9 @@ components:
           description: 비서가 대화에서 읽은 조건 글
           items:
             type: string
+        purchaseApprovalRequired:
+          type: boolean
+          description: 기존 구매 방식의 주문서 준비 계획이나 자동 시작 도입 전에 저장한 계획을 사람이 시작해야 한다
         steps:
           type: array
           description: 줄 순서대로의 단계. 시작하면 같은 이름과 순서의 하위 작업 줄이 된다
@@ -4038,10 +4041,11 @@ components:
             $ref: '#/components/schemas/WorkPlanStep'
     WorkPlanState:
       type: string
-      description: PLANNED 시작 전, STARTING 이대로 시작을 눌러 비서가 로그인을 먼저 보는 중, EXPIRED 기한이 지났는데 아직 접지 않음, UNSTARTED 시작하지 않고 접음
+      description: PLANNED 조건이나 재시도를 기다리는 중, STARTING 비서가 로그인을 먼저 보는 중, STARTED 실행 대기열에 들어간 뒤, EXPIRED 기한이 지났는데 아직 접지 않음, UNSTARTED 시작하지 않고 접음
       enum:
       - PLANNED
       - STARTING
+      - STARTED
       - EXPIRED
       - UNSTARTED
     WorkPlanQuestion:
@@ -4402,7 +4406,7 @@ components:
       - secondary
     LoginCardState:
       type: object
-      required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved]
+      required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved, humanMethod]
       properties:
         site:
           type: string
@@ -4494,6 +4498,11 @@ components:
           nullable: true
           description: 이 카드가 받은 값을 확인 안 됨으로 저장했으면 unverified 다. 아니면 null 이다
           enum: [unverified, null]
+        humanMethod:
+          type: string
+          nullable: true
+          maxLength: 100
+          description: HUMAN 이면 판단이 쓴 사람 할 일의 방식이다(예 "휴대폰 앱 승인", "끌어 맞추는 퍼즐"). 넣은 값으로 가린 글이고 100자까지다. 카드 제목이 무엇이 떴는지로 쓴다. 그 밖에는 null 이다
     LoginConsent:
       type: object
       required: [items, allow]
@@ -5113,6 +5122,10 @@ components:
           type: array
           items:
             type: string
+    DelegationLineStatus:
+      type: string
+      description: 하위 작업을 맡긴 답의 줄은 하위 작업 상태를, 그 밖의 맡긴 줄은 실행 상태를 나타낸다
+      enum: [RUNNING, WAITING, BROWSER_WAIT, TIMED_OUT, SUCCEEDED, FAILED, CANCELLED]
     DelegationLine:
       type: object
       required: [executionId, parentExecutionId, status, agent]
@@ -5125,12 +5138,11 @@ components:
           nullable: true
           format: int64
         status:
-          type: string
-          enum:
-          - RUNNING
-          - SUCCEEDED
-          - FAILED
-          - CANCELLED
+          $ref: '#/components/schemas/DelegationLineStatus'
+        statusExecutionId:
+          type: integer
+          format: int64
+          description: 하위 작업 줄의 상태를 읽을 때 마지막으로 확인한 실행 번호다. 줄 번호는 첫 실행 번호를 유지한다
         agent:
           $ref: common.yaml#/components/schemas/AgentLabelView
     DeliveryView:

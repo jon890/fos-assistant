@@ -110,6 +110,9 @@ public class BrowserServiceLogins implements BrowserLoginLink {
             if (reply instanceof ServiceReply.Ok ok) {
                 return ok.result();
             }
+            if (reply instanceof ServiceReply.Failed failed) {
+                throw new BrowserLoginLink.Refused(failed.code());
+            }
             throw new IllegalStateException("login operation failed");
         } finally {
             Arrays.fill(bytes, (byte)0);

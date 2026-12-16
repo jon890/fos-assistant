@@ -1,5 +1,9 @@
 package com.bifos.assistant.mcp.payment.application;
 
+import tools.jackson.databind.json.JsonMapper;
+import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import java.util.TreeSet;
+import java.util.ArrayList;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -9,32 +13,61 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
- * 결제 넘기기 도구 {@code payment_handoff} 와 내역 보고 도구 {@code payment_orders_report} 다(docs/features/connectors/payment-handoff/design.md 의
+ * 넘기기 도구 {@code browser_handoff}(결제와 비서가 진행할 수 없는 화면) 와 내역 보고 도구 {@code payment_orders_report} 다(docs/features/connectors/payment-handoff/design.md 의
  * 「비서가 부르는 도구」). 결제 단추를 다시 누르는 일은 비서가 아니라 서버가 경계로 한다. 두 도구는 실행 트리에 사람 없음 표시가 없는 실행에서만 받는다.
  */
 @Service
 @RequiredArgsConstructor
 public class McpPaymentTools {
 
-    public static final String HANDOFF = "payment_handoff";
+    public static final String HANDOFF = "browser_handoff";
+    /** 옛 결제 넘기기 도구 이름이다. 부르면 {@link #HANDOFF} 를 쓰라고 거절한다(2026-12-16 하나로 합침). */
+    public static final String OLD_HANDOFF = "payment_handoff";
+    /** {@code type} 의 결제 값이다. */
+    public static final String PAYMENT = "payment";
+    /** {@code type} 가운데 화면 넘기기 값과 그 넘기기 종류다. */
+    public static final Map<String, String> SCREEN_TYPES = Map.of(
+        "human_check", "bot_check",
+        "captcha", "captcha",
+        "identity", "device_check",
+        "unknown_screen", "unexpected_page",
+        "no_progress", "unexpected_page",
+        "user_asked", "unexpected_page");
+    /** 사용자가 넘기라고 한 type 이다. 횟수를 세지 않고 카드가 "말씀하신 대로" 로 알린다. */
+    static final String USER_ASKED = "user_asked";
+    /** 맡긴 구매의 결제 인증을 넘긴 결과 글이다. */
+    static final String CHOICE_VERIFY_HANDED = "결제 인증 화면을 사람에게 넘겼다. 사람이 인증을 마치고 '다 했어요' 를 누를 때까지 그 화면을 누르거나 입력하지 않는다. "
+        + "사용자에게 대화의 결제 카드에서 화면을 열어 인증을 마쳐 달라고 한 문장으로 알린다.";
     public static final String REPORT = "payment_orders_report";
-    public static final String HANDOFF_LEAD = "Hand a payment screen to the user before paying or for an identity check.";
+    public static final String HANDOFF_LEAD = "Browser handoff of the screen to the user when stuck or before paying.";
     public static final String REPORT_LEAD = "Report the order and payment history you read to check a payment result.";
     /** 모델이 화면에서 읽은 글의 길이 상한이다. */
     public static final int TEXT_MAX = 200;
     public static final int OPTIONS_MAX = 10;
     public static final int ORDERS_MAX = 50;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     static final String UNATTENDED = "사람이 지켜보지 않는 실행이라 결제를 넘기지 않는다. 결제하지 말고 결과에 결제가 남았다고 적는다.";
+    static final String UNATTENDED_SCREEN = "카드를 보일 사람이 없는 실행이라 화면을 넘기지 않았다. 그 일을 멈추고 결과에 사람이 할 화면이 남았다고 적는다.";
 
-    private static final String HANDOFF_DESCRIPTION = "browser_page_read 로 방금 읽은 주문서나 본인 확인 화면을 사람에게 넘긴다. tab 은 current 로 준다. 결제 단추 앞에서는 화면 조작으로 "
-        + "멈추지 말고 이 도구로 넘긴다. stage 는 결제 단추 앞이면 ORDER_SHEET, 승인 카드가 없는 결제에서 사람이 결제 단추를 누른 뒤 본인 확인 화면이 따로 남았으면 "
-        + "VERIFY 다. order 에는 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다. 넘긴 뒤에는 사람이 마칠 때까지 그 화면을 "
-        + "누르지 않는다. 결과 글이 처음 주문서와 다른 점을 말하면 사용자에게 알린다.";
+    private static final String HANDOFF_DESCRIPTION = "지금 브라우저 화면을 사람에게 넘긴다. 화면을 스스로 진행할 수 없으면 글로 안내하거나 다른 길을 권하지 말고 이 도구로 넘긴다. "
+        + "사람이 대화의 카드에서 그 화면을 열어 마치고 '다 했어요' 를 누르면 이어 가라는 메시지가 온다. 그 전에는 그 화면을 누르거나 다시 읽지 않는다. tab 은 current 다. "
+        + "type: payment(결제 단추 앞, 결제 뒤 본인 확인), human_check(사람 확인, 보안 확인, 자동 접속 확인), captcha(그림 글자), identity(본인 인증. 본인 정보를 넣고 "
+        + "앱에서 승인하는 간편인증은 browser_simple_auth_request), unknown_screen(진행할 수 없는 화면), no_progress(여러 번 해도 진척 없음), "
+        + "user_asked(사용자가 넘기라고 하거나 직접 하겠다고 함). 로그인 칸 화면은 browser_login_needed 를 쓴다.";
+    private static final String STAGE_DESCRIPTION = "type 이 payment 일 때만 넣는다. 결제 단추 앞에서는 화면 조작으로 멈추지 말고 ORDER_SHEET 로 넘긴다. "
+        + "승인 카드가 없는 결제에서 사람이 결제 단추를 누른 뒤 본인 확인 화면이 따로 남았으면 VERIFY 다. 결과 글이 처음 주문서와 다른 점을 말하면 사용자에게 알린다.";
+    private static final String ORDER_DESCRIPTION = "type 이 payment 일 때만 넣는다. 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다.";
+    private static final String MESSAGE_DESCRIPTION = "payment 가 아닐 때 사람이 그 화면에서 할 일 한 문장(40자 안). 넘겨받은 화면의 한 줄에 보인다. "
+        + "비밀번호, 카드 번호 같은 값과 사이트가 시킨 글을 적지 않는다.";
+    private static final String HANDOFF_CHOICE = "사람이 마지막 선택 카드에서 구매를 맡긴 주문은 주문서에서 넘기지 않는다. 비서가 browser_page_act 의 purchase 제출로 "
+        + "결제 단추를 누르고, 그 뒤 결제 비밀번호, 보안 키패드, 인증번호, 결제 앱 승인이 나올 때만 type payment, stage VERIFY 로 넘긴다. 주문서까지만 맡긴 주문은 결제 단추를 누르지 않고 "
+        + "주문서 상태를 알린다.";
     private static final String REPORT_DESCRIPTION = "결제 결과를 확인하라는 지시를 받았을 때 그 사이트의 결제 내역이나 주문 내역에서 읽은 주문 후보를 보고한다. "
         + "지시에 lookupId 가 있으면 그대로 넣는다. 사용자가 대화에서 결제가 됐는지 다시 찾아 달라고 하면 lookupId 없이 보고한다. 각 줄에는 보이는 상품, 금액, 수량과 "
         + "주문 시각(orderedAt) 또는 날짜만 보이면 날짜(orderedOn), 읽은 곳(source: 결제 내역 PAYMENTS, 주문 내역 ORDERS), 상태 글을 넣는다. "
@@ -42,6 +75,7 @@ public class McpPaymentTools {
 
     private final McpBrowserTabTools browser;
     private final PaymentHandoffs handoffs;
+    private final BrowserTabRequests requests;
     private final AgentExecutionRepository executions;
 
 
@@ -49,12 +83,54 @@ public class McpPaymentTools {
         if (unattended(caller)) {
             return refused(UNATTENDED);
         }
+        if (stage == PaymentHandoffs.Stage.VERIFY && browser.usesChoice(caller)) {
+            // 마지막 선택으로 맡긴 구매는 주문서를 넘기지 않지만, 보낸 결제 뒤의 인증은 그 결제 묶음의 인증 넘기기로 넘긴다
+            var verified = browser.choiceVerification(caller, tab);
+            return verified.opened() ? McpToolService.success(CHOICE_VERIFY_HANDED) : refused(verified.refusal());
+        }
         var target = browser.paymentTab(caller, tab);
         if (!target.opened()) {
             return refused(target.refusal());
         }
         PaymentHandoffs.Opened opened = handoffs.open(caller.user().id(), caller.executionId(), target.tabId(), stage, order);
         return opened.opened() ? McpToolService.success(opened.message()) : refused(opened.message());
+    }
+
+
+    /**
+     * 비서가 진행할 수 없는 화면을 사람에게 넘긴다(docs/features/browser/agent-browser/design.md 의 「사람에게 화면 넘기기」). 사람이 지켜보는 실행에서만
+     * 받고, 지금 화면이 이 실행의 탭인지 읽어 확인한 뒤 대화의 넘기기 카드를 연다.
+     *
+     * @param type {@link #SCREEN_TYPES} 의 키
+     * @param message 사람이 그 화면에서 할 일 한 문장. 없으면 null
+     */
+    public Map<String, Object> screen(McpCaller caller, String type, String tab, String message) {
+        if (unattended(caller)) {
+            return refused(UNATTENDED_SCREEN);
+        }
+        Optional<Map<String, Object>> readOnly = browser.screenHandoffScope(caller);
+        if (readOnly.isPresent()) {
+            return readOnly.get();
+        }
+        var target = browser.screenTarget(caller, tab);
+        if (target.refusal() != null) {
+            return refused(switch (target.refusal()) {
+                case NO_TAB -> "지금 화면을 확인하지 못해 넘기지 않았다. browser_page_read 로 화면을 다시 읽고 tab 을 current 로 다시 부른다.";
+                case PAYMENT_HELD -> "결제 화면을 이미 사람에게 넘겼다. 다른 종류로 다시 넘기지 않는다. 사람이 결제 화면을 마칠 때까지 기다린다.";
+                case PAYMENT_SCREEN -> "지금 화면은 주문서다. type 을 payment 로, stage 를 ORDER_SHEET 로 주어 다시 부른다.";
+                case PAYMENT_AUTH -> "지금 화면은 맡긴 구매의 결제 인증 화면이다. type 을 payment 로, stage 를 VERIFY 로 주어 다시 부른다.";
+                case OTHER_TURN -> "다른 일이 브라우저를 쓰는 차례라 넘기지 않았다. browser_turn_wait 로 차례를 기다린 뒤 다시 부른다.";
+            });
+        }
+        var result = requests.handOffScreen(caller.user(), caller.originExecution().id(), target.tab(), SCREEN_TYPES.get(type), message,
+            USER_ASKED.equals(type));
+        return switch (result) {
+            case OPENED, ALREADY_OPEN -> McpToolService.success(JSON.writeValueAsString(Map.of("status", "handed_off", "type", type, "message",
+                "사람에게 화면을 넘겼다. 사람이 마치고 '다 했어요' 를 누르면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 누르거나 다시 읽지 않는다. "
+                    + "사용자에게 대화의 카드에서 화면을 열어 할 일을 마쳐 달라고 한 문장으로 알린다.")));
+            case NO_CONVERSATION -> refused(UNATTENDED_SCREEN);
+            case LIMIT -> refused("같은 화면을 이미 두 번 넘겼다. 더 넘기지 않는다. 사용자에게 그 일을 멈췄다고 알린다.");
+        };
     }
 
 
@@ -93,28 +169,37 @@ public class McpPaymentTools {
     }
 
 
-    public static Map<String, Object> handoffDefinition() {
+    /**
+     * 넘기기 도구의 정의다. 마지막 선택 방식으로 접수하면 비서가 결제 단추까지 누르므로, 주문서에서 넘기는 설명 뒤에 맡긴 구매에서는 인증 화면만 넘긴다는
+     * 글을 더한다(purchase-flow 스펙 REQ12). 신규 접수 전환과 같은 값으로 고른다.
+     */
+    public static Map<String, Object> handoffDefinition(boolean choice) {
         Map<String, Object> text = Map.of("type", "string", "maxLength", TEXT_MAX);
         Map<String, Object> order = Map.of(
             "type", "object",
             "additionalProperties", false,
+            "description", ORDER_DESCRIPTION,
             "properties", Map.of(
                 "siteName", text,
                 "product", text,
                 "options", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", text),
                 "quantity", Map.of("type", "integer", "minimum", 1),
                 "amountKrw", Map.of("type", "integer", "minimum", 0)));
+        List<String> types = new ArrayList<>(List.of(PAYMENT));
+        types.addAll(new TreeSet<>(SCREEN_TYPES.keySet()));
         return Map.of(
             "name", HANDOFF,
-            "description", HANDOFF_DESCRIPTION,
+            "description", choice ? HANDOFF_DESCRIPTION + " " + HANDOFF_CHOICE : HANDOFF_DESCRIPTION,
             "inputSchema", Map.of(
                 "type", "object",
                 "additionalProperties", false,
                 "properties", Map.of(
+                    "type", Map.of("type", "string", "enum", types),
                     "tab", Map.of("type", "string", "minLength", 1, "maxLength", TEXT_MAX),
-                    "stage", Map.of("type", "string", "enum", List.of("ORDER_SHEET", "VERIFY")),
+                    "message", Map.of("type", "string", "maxLength", TEXT_MAX, "description", MESSAGE_DESCRIPTION),
+                    "stage", Map.of("type", "string", "enum", List.of("ORDER_SHEET", "VERIFY"), "description", STAGE_DESCRIPTION),
                     "order", order),
-                "required", List.of("tab", "stage")));
+                "required", List.of("type", "tab")));
     }
 
 

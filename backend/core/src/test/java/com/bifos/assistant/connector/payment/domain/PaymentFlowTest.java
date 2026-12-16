@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.payment.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.List;
@@ -33,6 +34,20 @@ class PaymentFlowTest {
         String raw = PaymentFlow.authentication(SCOPE, NOW, 11L).write().replaceFirst("\\{", "{\"resumed\":true,");
 
         assertThat(PaymentFlow.read(raw).attemptActionId()).isEqualTo(11L);
+    }
+
+
+    @Test
+    @DisplayName("사람에게 넘김은 결제를 기다리는 상태(새 승인 카드 기다림, 내역 확인)에서만 바뀌고, 이미 넘긴 묶음과 끝난 묶음에서는 예외를 던진다")
+    void handedOnlyWhileWaiting() {
+        var handed = PaymentFlow.authentication(SCOPE, NOW, 11L);
+        assertThat(handed.phase()).isEqualTo(PaymentPhase.HANDED);
+        assertThatThrownBy(() -> handed.handed(null)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> handed.withPhase(PaymentPhase.DONE).handed(null)).isInstanceOf(IllegalStateException.class);
+
+        assertThat(handed.reapproving().handed(null).phase()).isEqualTo(PaymentPhase.HANDED);
+        var lookup = new PaymentFlow.Lookup(UUID.randomUUID(), Set.of(PaymentOrderReport.Source.PAYMENTS), PaymentEntry.OPEN, NOW, true);
+        assertThat(handed.lookingUp(lookup).handed(null).phase()).isEqualTo(PaymentPhase.HANDED);
     }
 
 

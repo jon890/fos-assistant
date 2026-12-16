@@ -38,7 +38,7 @@ import org.springframework.context.ApplicationEventPublisher;
 @OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation.max-running-subtasks=1"})
 class SubtaskPauseResumeTest extends SubtaskTestSupport {
 
-    private static final String LOGIN_DONE = "「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
+    private static final String LOGIN_DONE = "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
 
     @Autowired
     HandoffButtons buttons;
