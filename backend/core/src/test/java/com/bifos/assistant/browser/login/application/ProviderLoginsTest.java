@@ -408,8 +408,8 @@ class ProviderLoginsTest {
 
 
     private void documentRequest(String tab, String frame, String url) {
-        if ("F1".equals(frame)) {
-            providerEvents.accept(JSON.valueToTree(Map.of("type", "navigated", "url", url)));
+        if (LOGIN_TAB.equals(tab) && "F1".equals(frame)) {
+            providerEvents.accept(JSON.valueToTree(Map.of("type", "document_request", "host", URI.create(url).getHost())));
         }
     }
 
@@ -556,7 +556,7 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("같은 탭이 다른 등록 도메인을 거쳐 곧바로 사이트로 돌아오면 값을 넣지 않고 끝난다")
+    @DisplayName("최상위 요청이 제공자 주소로 갔다가 문서를 열지 않고 사이트로 돌아와도 값을 넣지 않고 끝난다")
     void sameTabThroughAccountDomain() {
         onProviderPress = () -> {
             documentRequest(LOGIN_TAB, "F1", "https://accounts.momo-id.net/authorize?state=x");

@@ -7,6 +7,7 @@ import { loginForm } from "./login-form.ts";
 import { check } from "./login-page.ts";
 import { allowed, tabId } from "./login-request.ts";
 import { STREAM } from "./protocol.ts";
+import { siteHost } from "./sites.ts";
 
 // 그림 연결의 교체와 무관한 한 탭의 구독이다. 연결을 잃으면 등록을 해제하고 놓친 사건은 다시 만들지 않는다.
 export function loginWatch(
@@ -141,11 +142,26 @@ export function loginWatch(
         discover: true,
         filter: [{ type: "page" }],
       });
-      page.event = (method, p) => {
-        if (method === "Page.frameNavigated" && !p.frame.parentId)
-          send({ type: "navigated", url: p.frame.url });
-      };
       await page.send("Page.enable");
+      const { frameTree } = await page.send("Page.getFrameTree");
+      let topFrame = frameTree.frame.id;
+      page.event = (method, p) => {
+        if (method === "Page.frameNavigated" && !p.frame.parentId) {
+          topFrame = p.frame.id;
+          send({ type: "navigated", url: p.frame.url });
+        }
+        // HTTP 리다이렉트에서 문서가 열리지 않아도 중간 제공자 호스트는 알린다.
+        if (
+          method === "Network.requestWillBeSent" &&
+          p.type === "Document" &&
+          p.frameId === topFrame &&
+          /^https?:\/\//.test(p.request.url)
+        ) {
+          const host = siteHost(p.request.url);
+          if (host) send({ type: "document_request", host });
+        }
+      };
+      await page.send("Network.enable", { maxPostDataSize: 0 });
     } else if (m.mode === "card") {
       let choice = false;
       page.event = (method, p) => {

@@ -69,8 +69,8 @@ final class ProviderWatch implements AutoCloseable {
                     accountStep = true;
                 }
             }
-            case "navigated" -> {
-                String host = WebHosts.host(event.path("url").asString(""));
+            case "navigated", "document_request" -> {
+                String host = "document_request".equals(type) ? event.path("host").asString("") : WebHosts.host(event.path("url").asString(""));
                 if (host != null && !host.isBlank() && !LoginSites.belongs(host, site)) {
                     accountStep = true;
                 }
