@@ -152,14 +152,15 @@ class LoginPagesTest {
 
 
     @Test
-    @DisplayName("알림 도구처럼 https 만 받으면 http 화면은 판단 없이 NOT_HTTPS 이고, 조작 거절처럼 받지 않으면 http 화면도 판단한다")
-    void httpsOnlySkipsJudge() {
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("http://old.example.com/login", "로그인")));
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\"}");
+    @DisplayName("알림 도구처럼 https 만 받으면 http 화면은 판단 없이 NOT_HTTPS 이고, 조작 거절처럼 받지 않으면 브라우저 서비스가 읽지 않은 http 화면이라 판단 없이 UNREADABLE 이다")
+    void httpScreenIsNotJudged() {
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(new LoginScreenDigest("http://old.example.com/login", "", 0, List.of(),
+            List.of(), List.of())));
+        judge.answer.set("{\"login\": false}");
 
         assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_HTTPS);
-        assertThat(judge.runs).isEmpty();
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.LOGIN);
+        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false)).isEqualTo(LoginScreenCheck.UNREADABLE);
+        assertThat(judge.runs).as("주소만 남은 요약은 판단에 보내지 않는다").isEmpty();
     }
 
 

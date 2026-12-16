@@ -229,6 +229,70 @@ test("로그인과 표지 확인, 임시 탭의 명령이 멈추면 요청 중�
   }
 });
 
+test("리다이렉트로 로그인 주소만 방문 기록에 남아도 현재 기록의 최초 탐색 주소로 돌아간다", async () => {
+  const work = "https://id.example.test/work";
+  const login = "https://id.example.test/login";
+  const tab = { id: "A", url: login };
+  let frame = { id: "F1", url: login, loaderId: "L1" };
+  const visited: string[] = [];
+  const session = {
+    send: async (method, args) => {
+      switch (method) {
+        case "Page.getNavigationHistory":
+          return {
+            currentIndex: 0,
+            entries: [{ url: login, userTypedURL: work }],
+          };
+        case "Page.getFrameTree":
+          return { frameTree: { frame } };
+        case "Page.navigate":
+          visited.push(args.url);
+          frame = { ...frame, url: args.url, loaderId: "L2" };
+          return { loaderId: frame.loaderId };
+        case "Page.createIsolatedWorld":
+          return { executionContextId: 1 };
+        case "Runtime.callFunctionOn":
+          return {
+            result: {
+              value: args.arguments.length
+                ? { form: { timeOrigin: 1 }, screen: { elements: [] } }
+                : true,
+            },
+          };
+        default:
+          return {};
+      }
+    },
+  };
+  const windows = {
+    exclusive: (_, run) => run(),
+    snapshot: async () => ({ tabs: [tab] }),
+    isLogin: () => false,
+    session: async () => ({ session }),
+  };
+  const service = new LoginService(windows);
+  const resume = (originalUrl: string) =>
+    service.run(
+      "login.resume",
+      key,
+      sealedRequest("login.resume", {
+        ...base,
+        purpose: "work",
+        tabId: tab.id,
+        url: login,
+        originalUrl,
+      }),
+      new AbortController().signal,
+    );
+
+  await assert.rejects(resume("https://id.example.test/unvisited"), {
+    message: "page_changed",
+  });
+  assert.deepEqual(visited, []);
+  await resume(work);
+  assert.deepEqual(visited, [work]);
+});
+
 test("로그인 부모를 먼저 닫아도 남은 팝업과 구독만 정리하고 일반 창의 자식은 건드리지 않는다", async (t) => {
   const pages = new Map([
     ["popup", "login"],

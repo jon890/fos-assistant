@@ -51,7 +51,8 @@ public class LeftLoginTabSweep {
             Set<Long> users = new LinkedHashSet<>(handoffs.findUsersWithOpen(HandoffNeed.LOGIN));
             users.addAll(handoffs.findUsersWithOpen(HandoffNeed.SIMPLE_AUTH));
             for (Long userId : users) {
-                int closed = driver.closeLeftLoginTabs(userId);
+                Set<String> paymentTabs = handoffs.findOpenTabs(userId, List.of(HandoffNeed.PAYMENT, HandoffNeed.PAYMENT_AUTH));
+                int closed = driver.closeLeftLoginTabs(userId, paymentTabs);
                 if (closed > 0) {
                     log.info("closed left login tabs userId={} count={}", userId, closed);
                 }

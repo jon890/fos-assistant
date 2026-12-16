@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
@@ -181,6 +182,15 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
             where a.handoff.need = :need and a.handoff.closedAt is null
             """)
     List<Long> findUsersWithOpen(@Param("need") HandoffNeed need);
+
+
+    /** 열린 결제 카드에 연결된 탭이다. 기동 점검이 사람이 쓰는 창을 닫지 않도록 한다. */
+    @Query("""
+            select distinct a.handoff.tab from ConnectorAction a
+            where a.userId = :userId and a.handoff.need in :needs
+              and a.handoff.closedAt is null and a.handoff.tab is not null
+            """)
+    Set<String> findOpenTabs(@Param("userId") Long userId, @Param("needs") Collection<HandoffNeed> needs);
 
 
     /** 대화에서 그 시각 전에 적혀 아직 닫히지 않은 그 단계의 넘기기다. 기동 뒤 점검이 알림이 빠진 넘기기를 고른다. */
