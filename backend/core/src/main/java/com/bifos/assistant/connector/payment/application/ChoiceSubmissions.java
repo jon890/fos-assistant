@@ -24,7 +24,9 @@ import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -41,6 +43,11 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     private final HandoffOpenings openings;
     private final ConnectorActionBodies bodies;
     private final Clock clock;
+    /**
+     * 결제를 보낸 뒤 결과를 확인하는 상태다. 이때만 늦게 뜬 인증을 그 결제의 인증으로 본다. 새 승인 카드를 기다리거나({@code REAPPROVING}) 다시 보내거나 다시 여는
+     * 동안의 인증은 예전 시도의 화면이라 넘기지 않는다. 넘기면 새 승인 카드가 묶음 없는 승인이 되어 두 번째 결제가 추적 없이 나갈 수 있다.
+     */
+    static final Set<PaymentPhase> AFTER_SENT = EnumSet.of(PaymentPhase.CHECKING, PaymentPhase.WRAPPING, PaymentPhase.LOOKUP);
 
 
     @Override
@@ -105,7 +112,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
         var scope = new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());
         return offers.previousPayment(caller).flatMap(flows::peek)
             .filter(root -> root.first().userId().equals(caller.userId()) && root.flow().scope().equals(scope))
-            .map(root -> root.flow().phase().waiting()).orElse(false);
+            .map(root -> AFTER_SENT.contains(root.flow().phase())).orElse(false);
     }
 
 
@@ -114,7 +121,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions {
     public boolean handVerification(AgentExecution caller, String tab) {
         var scope = new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId());
         var locked = offers.previousPayment(caller).flatMap(flows::lockWithUser)
-            .filter(root -> root.first().userId().equals(caller.userId()) && root.flow().scope().equals(scope) && root.flow().phase().waiting())
+            .filter(root -> root.first().userId().equals(caller.userId()) && root.flow().scope().equals(scope) && AFTER_SENT.contains(root.flow().phase()))
             .orElse(null);
         if (locked == null) {
             return false;

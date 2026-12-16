@@ -59,17 +59,18 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 그 인증 화면이 결제 인증인가. 인증 칸은 결제와 무관한 본인 확인에도 뜨므로 접수 방식이 아니라 그 실행의 구매 상태로 본다. 맡긴 탭이나 그 탭이 직접 연 탭이거나,
-     * 그 실행의 범위에서 보낸 결제 제출이 결과를 기다리면(결제 대행 창이 다시 연 창에 늦게 뜬 인증 포함) 결제 인증이다.
+     * 그 인증 화면이 결제 인증인가. 인증 칸은 결제와 무관한 본인 확인에도 뜨므로 접수 방식이 아니라 그 실행의 구매 상태로 본다. 예전 흐름은 맡긴 탭이나 그 탭이 직접 연 탭이면, 마지막 선택
+     * 흐름은 그 실행의 범위에서 보낸 결제 제출이 결과를 확인하는 중이면(결제 대행 창이 다시 연 창에 늦게 뜬 인증 포함) 결제 인증이다.
      */
     public boolean paymentAuthentication(McpCaller caller, ScreenRead screen) {
         if (!screen.read().authenticationRequired()) {
             return false;
         }
-        if (available(caller, screen) || paymentHandoffAccess(caller, screen) == PaymentHandoffAccess.ALLOWED) {
-            return true;
+        if (usesChoice(caller)) {
+            // 마지막 선택 흐름은 결제를 보낸 뒤 결과를 확인하는 동안의 인증만 결제 인증이다. 보내기 전 맡긴 탭의 인증(결제 전 성인 인증 등)은 일반 넘기기다
+            return attended(caller) && submissions.awaitingResult(caller.originExecution());
         }
-        return usesChoice(caller) && attended(caller) && submissions.awaitingResult(caller.originExecution());
+        return available(caller, screen) || paymentHandoffAccess(caller, screen) == PaymentHandoffAccess.ALLOWED;
     }
 
 
