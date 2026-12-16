@@ -154,10 +154,12 @@ public class McpBrowserLoginNeededTool {
     private Map<String, Object> notifyAt(McpCaller caller, String url, String message, BrowserScopeRoot briefingRoot, String account) {
         try {
             BrowserTabControl.requireWebAddress(url);
+            URI.create(url);
         } catch (IllegalArgumentException ex) {
+            // URI 로 읽지 못하는 글자가 든 주소도 공개 웹 주소로 열 수 없다
             return failure("invalid_url", "공개 웹 주소가 아니라 로그인 카드를 띄우지 않았다. " + ASK_USER);
         }
-        if (!"https".equalsIgnoreCase(URI.create(url).getScheme())) {
+        if (!https(url)) {
             return failure("not_https", "https 가 아닌 주소라 로그인 카드를 띄우지 않았다. " + ASK_USER);
         }
         Optional<Map<String, Object>> oauth = LoginScreenGuard.oauth(url, resources);
@@ -203,6 +205,16 @@ public class McpBrowserLoginNeededTool {
     }
 
 
+    /** {@code https} 주소인가. 세로줄, 중괄호, 캐럿(^)처럼 URI 로 읽지 못하는 글자가 든 주소는 아니다. */
+    private static boolean https(String address) {
+        try {
+            return "https".equalsIgnoreCase(URI.create(address).getScheme());
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+
     /**
      * 로그인 주소를 열기 전에 그 일의 계정 화면을 사용자 브라우저의 로그인 상태로 연다(in-chat-login 설계 「로그인 알림 앞의 계정 화면 확인」, 사용자 결정 2026-12-16).
      * 로그인 판단이 로그인 화면이 아니라고 보면(계정 내용이 보임) 카드 없이 {@code already_logged_in} 이고 탭은 그 계정 화면에 둔다. 로그인 화면이면 그 화면에서
@@ -217,7 +229,7 @@ public class McpBrowserLoginNeededTool {
             return Optional.empty();
         }
         String host = WebHosts.host(account);
-        if (!"https".equalsIgnoreCase(URI.create(account).getScheme()) || !site.equals(LoginSites.site(host).orElse(host))
+        if (!https(account) || !site.equals(LoginSites.site(host).orElse(host))
             || LoginScreenGuard.oauth(account, resources).isPresent()) {
             log.info("browser login account check skipped reason=outside site={}", site);
             return Optional.empty();
@@ -235,6 +247,11 @@ public class McpBrowserLoginNeededTool {
         toolSites.record(caller.executionId(), caller.context().toolCallId(), site);
         LoginScreenCheck screen = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tab.get(), true);
         log.info("browser login account check site={} verdict={}", site, screen.verdict());
+        if (!site.equals(screen.site())) {
+            // 계정 화면이 다른 등록 도메인으로 옮겨 갔다. 그 화면으로 이 사이트의 로그인 여부를 말하지 않고 로그인 주소로 간다
+            log.info("browser login account check skipped reason=other_site site={}", site);
+            return Optional.empty();
+        }
         if (screen.verdict() == ScreenVerdict.NOT_LOGIN) {
             return Optional.of(McpToolService.success(JSON.writeValueAsString(Map.of("status", ALREADY_LOGGED_IN, "site", site, "message",
                 "계정 화면이 로그인된 상태로 열려 카드를 띄우지 않았다. browser_page_read 로 지금 화면을 읽고 맡은 일을 이어 간다." + ONCE))));

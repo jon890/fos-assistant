@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -379,5 +381,78 @@ class McpBrowserLoginNeededToolTest {
         tool.notify(caller, null, LOGIN_URL, "http://www.example-shop.com/my/orders");
         verify(pageTools, never()).open(caller, "https://other.example.net/my/orders");
         verify(pageTools, never()).open(caller, "http://www.example-shop.com/my/orders");
+    }
+
+
+    @Test
+    @DisplayName("같은 실행과 사이트로 이미 띄운 카드가 있으면 account 를 주어도 계정 화면을 열지 않고 그 카드를 가리킨다")
+    void accountSkippedWhenCardExists() {
+        when(requests.existingAt(OWNER, 31L, "example-shop.com")).thenReturn(Optional.of(BrowserLoginRequests.REQUESTED));
+
+        assertThat(text(tool.notify(caller, null, LOGIN_URL, ORDERS))).contains("login_required");
+        verify(pageTools, never()).open(any(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("브리핑 루트는 사람에게 카드를 띄우지 않는 길이라 account 를 무시하고 지금처럼 로그인 주소만 연다")
+    void briefingIgnoresAccount() {
+        BrowserScopeRoot root = mock(BrowserScopeRoot.class);
+        when(root.briefing()).thenReturn(true);
+        BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
+        when(scope.access(any())).thenReturn(new BrowserScopeAccess(null, root));
+        McpBrowserLoginNeededTool briefing = new McpBrowserLoginNeededTool(control, access, tabs, pages, requests, toolSites, pageTools, scope, RESOURCES);
+        when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, LOGIN_URL, true, "example-shop.com"));
+
+        briefing.notify(caller, null, LOGIN_URL, ORDERS);
+
+        verify(pageTools).open(caller, LOGIN_URL);
+        verify(pageTools, never()).open(caller, ORDERS);
+    }
+
+
+    @Test
+    @DisplayName("계정 화면이 로그인 화면이었는데 저장한 로그인 확인 중 이미 로그인으로 나오면 카드 없이 already_logged_in 이다")
+    void accountLoginScreenTurnsOutLoggedIn() {
+        when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, LOGIN_URL, true, "example-shop.com"));
+        when(requests.requestLoginAt(OWNER, 31L, "T1", "example-shop.com", null)).thenReturn(BrowserLoginRequests.NOT_LOGIN);
+
+        assertThat(text(tool.notify(caller, null, LOGIN_URL, ORDERS))).contains("already_logged_in").doesNotContain("login_required");
+        verify(pageTools, never()).open(caller, LOGIN_URL);
+    }
+
+
+    @Test
+    @DisplayName("계정 화면을 열지 못했거나 javascript: 나 URI 로 읽지 못하는 주소면 계정 화면 확인 없이 로그인 주소로 되돌린다")
+    void accountOpenFailureFallsBack() {
+        when(requests.requestLoginAt(OWNER, 31L, "T1", "example-shop.com", null)).thenReturn(BrowserLoginRequests.REQUESTED);
+        when(pageTools.open(caller, ORDERS)).thenReturn(McpToolService.jsonFailure(Map.of("status", "blocked"), ToolFailureText.askUser("blocked")));
+
+        assertThat(text(tool.notify(caller, null, LOGIN_URL, ORDERS))).contains("login_required");
+        assertThat(text(tool.notify(caller, null, LOGIN_URL, "javascript:alert(1)"))).contains("login_required");
+        assertThat(text(tool.notify(caller, null, LOGIN_URL, "https://www.example-shop.com/my/orders?q=a|b"))).contains("login_required");
+
+        verify(pageTools, times(3)).open(caller, LOGIN_URL);
+        verify(pageTools, never()).open(caller, "javascript:alert(1)");
+        verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("계정 화면이 다른 등록 도메인으로 옮겨 간 뒤 로그인 화면이 아니라고 나오면 이미 로그인으로 보지 않고 로그인 주소로 되돌린다")
+    void accountMovedToOtherSiteFallsBack() {
+        when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.NOT_LOGIN, "https://sso.other.example/", true, "other.example"));
+        when(requests.requestLoginAt(OWNER, 31L, "T1", "example-shop.com", null)).thenReturn(BrowserLoginRequests.REQUESTED);
+
+        assertThat(text(tool.notify(caller, null, LOGIN_URL, ORDERS))).contains("login_required").doesNotContain("already_logged_in");
+        verify(pageTools).open(caller, LOGIN_URL);
+    }
+
+
+    @Test
+    @DisplayName("로그인 주소가 URI 로 읽지 못하는 글자를 담으면 사용 불가가 아니라 invalid_url 로 알린다")
+    void unreadableLoginUrlIsInvalid() {
+        assertThat(text(tool.notify(caller, null, "https://member.example-shop.com/login?x=a|b", ORDERS))).contains("invalid_url");
+        verify(pageTools, never()).open(any(), anyString());
     }
 }
