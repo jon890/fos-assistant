@@ -4497,7 +4497,8 @@ components:
         humanMethod:
           type: string
           nullable: true
-          description: HUMAN 이면 판단이 쓴 사람 할 일의 방식이다(예 "휴대폰 앱 승인", "끌어 맞추는 퍼즐"). 넣은 값으로 가린 글이고 카드 제목이 무엇이 떴는지로 쓴다. 그 밖에는 null 이다
+          maxLength: 100
+          description: HUMAN 이면 판단이 쓴 사람 할 일의 방식이다(예 "휴대폰 앱 승인", "끌어 맞추는 퍼즐"). 넣은 값으로 가린 글이고 100자까지다. 카드 제목이 무엇이 떴는지로 쓴다. 그 밖에는 null 이다
     LoginConsent:
       type: object
       required: [items, allow]
