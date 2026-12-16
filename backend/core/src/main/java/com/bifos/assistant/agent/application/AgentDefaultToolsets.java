@@ -203,9 +203,10 @@ public class AgentDefaultToolsets {
         }
         if (!mayRemoveShell) {
             log.warn(
-                "실행 공간 정책에 없는 profile 이지만 이미 점검한 에이전트라 셸을 끄지 않았다. 정책을 확인한다 agent={} profile={}",
+                "실행 공간 정책에 없는 profile 이지만 이미 점검한 에이전트라 도구 목록을 유지했다 agent={} profile={} delegationEnabled={}",
                 agent.code(),
-                agent.hermesProfile());
+                agent.hermesProfile(),
+                enabled.contains(AgentToolPolicy.DELEGATION));
             return SandboxReapplyOutcome.UNLISTED_KEPT;
         }
         return removeShell(agent, desired, "실행 공간 정책에 없는 profile 이라");
