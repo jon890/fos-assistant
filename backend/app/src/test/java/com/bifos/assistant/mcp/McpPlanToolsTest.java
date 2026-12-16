@@ -4,6 +4,7 @@ import com.bifos.assistant.testsupport.McpInvalidParams;
 import java.util.Map;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
+import com.bifos.assistant.orchestration.plan.application.WorkPlans;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -41,21 +42,51 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
     @Autowired
     ChatMessageRepository messages;
 
+    @Autowired
+    WorkPlans plans;
+
 
     @Test
-    @DisplayName("계획 미리보기에서 일반 단계의 구매 범위를 생략해도 되고 구매 단계에만 처음 맡긴 범위를 기록한다")
+    @DisplayName("마지막 선택 방식으로 시작한 실행은 구매 계획도 자동 시작하고 구매 단계에만 처음 맡긴 범위를 기록한다")
     void optionalPurchaseScope() throws Exception {
         String root = McpCallSigner.newRoot();
         var run = turn(root);
+        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", run.conversationId());
         var question = messages.saveAndFlush(ChatMessage.fromUser(run.conversationId(), user.id(), "컵 주문서를 준비해 줘", Instant.now()));
         jdbc.update("UPDATE agent_execution SET last_choice = TRUE, question_message_id = ? WHERE id = ?", question.id(), run.id());
         var steps = json.createArrayNode().add(step("find", "컵 찾기"))
             .add(step("shop", "컵 찾기").put("purchase_scope", "PREPARE"));
 
-        long id = result(call("agent_delegate_steps", plan(null, steps, questions(0)), root)).path("work_id").asLong();
+        JsonNode plan = result(call("agent_delegate_steps", plan(null, steps, questions(0)), root));
+        long id = plan.path("work_id").asLong();
 
+        assertThat(plan.path("status").asString()).isEqualTo("WAITING");
+        assertThat(plans.views(user.id(), run.conversationId())).singleElement()
+            .satisfies(view -> assertThat(view.plan().purchaseApprovalRequired()).isFalse());
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(id)).extracting(DelegatedSubtask::purchaseScope)
             .containsExactly(null, PurchaseScope.PREPARE);
+    }
+
+
+    @Test
+    @DisplayName("기존 구매 방식에서 주문서 준비 단계가 들어간 계획은 조건이 갖춰져도 사람이 시작할 때까지 기다린다")
+    void waitsForHumanBeforePreparingPurchase() throws Exception {
+        String root = McpCallSigner.newRoot();
+        var origin = turn(root);
+        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
+        jdbc.update("UPDATE agent_execution SET last_choice = FALSE WHERE id = ?", origin.id());
+        var steps = json.createArrayNode().add(step("shop", "컵 주문서 준비").put("purchase_scope", "PREPARE"));
+
+        JsonNode planned = result(call("agent_delegate_steps", plan(null, steps, questions(0)), root));
+
+        assertThat(planned.path("status").asString()).isEqualTo("PLANNED");
+        assertThat(planned.path("note").asString()).contains("사용자가 카드의 이대로 시작");
+        assertThat(plans.views(user.id(), origin.conversationId())).singleElement()
+            .satisfies(view -> assertThat(view.plan().purchaseApprovalRequired()).isTrue());
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(planned.path("work_id").asLong())).singleElement().satisfies(row -> {
+            assertThat(row.startRequestedAt()).isNull();
+            assertThat(row.status()).isEqualTo(SubtaskStatus.PLANNED);
+        });
     }
 
 
@@ -108,7 +139,7 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
         Conversation otherConversation = conversations.save(Conversation.startedBy(other.id(), "남의 계획",
             agents.findByCode(TARGET_CODE).orElseThrow().id(), Instant.now()));
         McpCallSigner.running(executions, other.id(), otherConversation.id(), SHARED, otherRoot);
-        long otherPlan = result(call("agent_delegate_steps", plan(null, threeSteps(), questions(0)), otherRoot)).path("work_id").asLong();
+        long otherPlan = result(call("agent_delegate_steps", plan(null, threeSteps(), questions(0)).put("plan_only", true), otherRoot)).path("work_id").asLong();
         String root = McpCallSigner.newRoot();
         turn(root);
 
@@ -132,7 +163,7 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
 
         long workId = planned.path("work_id").asLong();
         assertThat(planned.path("status").asString()).isEqualTo("PLANNED");
-        assertThat(planned.path("note").asString()).contains("이대로 시작");
+        assertThat(planned.path("note").asString()).contains("카드에서 답할 수");
         assertThat(planned.path("subtasks")).hasSize(3);
         List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
         assertThat(rows).extracting(DelegatedSubtask::status).containsOnly(SubtaskStatus.PLANNED);
@@ -143,6 +174,24 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
         JsonNode status = result(call("agent_status", json.createObjectNode(), root));
         assertThat(status.path("works")).singleElement()
             .satisfies(work -> assertThat(work.path("subtasks").get(0).path("status").asString()).isEqualTo("PLANNED"));
+    }
+
+
+    @Test
+    @DisplayName("조건이 갖춰진 계획은 조건과 단계 번호를 보존하고 시작 요청 없이 차례에 들어간다")
+    void startsPlanWithoutUserApproval() throws Exception {
+        String root = McpCallSigner.newRoot();
+        var origin = turn(root);
+        jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
+
+        JsonNode result = result(call("agent_delegate_steps", plan(null, threeSteps(), questions(0)), root));
+
+        assertThat(result.path("status").asString()).isEqualTo("WAITING");
+        long workId = result.path("work_id").asLong();
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).hasSize(3).allSatisfy(row -> {
+            assertThat(row.startRequestedAt()).isNotNull();
+            assertThat(row.status()).isNotIn(SubtaskStatus.PLANNED, SubtaskStatus.UNSTARTED);
+        });
     }
 
 
@@ -189,12 +238,12 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
 
 
     @Test
-    @DisplayName("agent_plan_start 는 단추를 누르기 전에는 거절하고 누른 뒤에는 두 번 불러도 한 번만 시작한다")
+    @DisplayName("agent_plan_start 는 로그인 확인을 요청하기 전에는 거절하고 요청 뒤에는 두 번 불러도 한 번만 시작한다")
     void startsOnlyAfterUserRequest() throws Exception {
         String root = McpCallSigner.newRoot();
         AgentExecution origin = turn(root);
         jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
-        var planned = plan(null, threeSteps(), questions(0)).put("login_check", true);
+        var planned = plan(null, threeSteps(), questions(0)).put("login_check", true).put("plan_only", true);
         long workId = result(call("agent_delegate_steps", planned, root)).path("work_id").asLong();
         var request = json.createObjectNode().put("work_id", workId);
 
@@ -204,8 +253,10 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
 
         var owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         var plannedAt = subtasks.findById(workId).orElseThrow().plannedAt();
-        starts.request(owner, origin.conversationId(), workId, plannedAt, Map.of(), () -> {
-        });
+        var login = starts.request(owner, origin.conversationId(), workId, plannedAt, Map.of(), () -> {
+        }).orElseThrow();
+        assertThat(refusal(call("agent_plan_start", request, root)).path("code").asString()).isEqualTo("PLAN_CLOSED");
+        starts.loginExecution(owner.id(), login, origin.treeRootId());
         assertThat(result(call("agent_plan_start", request, root)).path("work_id").asLong()).isEqualTo(workId);
         assertThat(result(call("agent_plan_start", request, root)).path("work_id").asLong()).isEqualTo(workId);
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).noneMatch(row -> row.status() == SubtaskStatus.PLANNED);
@@ -217,7 +268,7 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
     void stopWorkFoldsPlan() throws Exception {
         String root = McpCallSigner.newRoot();
         turn(root);
-        long workId = result(call("agent_delegate_steps", plan(null, threeSteps(), questions(0)), root)).path("work_id").asLong();
+        long workId = result(call("agent_delegate_steps", plan(null, threeSteps(), questions(0)).put("plan_only", true), root)).path("work_id").asLong();
 
         JsonNode stopped = result(call("agent_stop", json.createObjectNode().put("work_id", workId), root));
         JsonNode missing = refusal(call("agent_stop", json.createObjectNode().put("work_id", workId + 100_000), root));

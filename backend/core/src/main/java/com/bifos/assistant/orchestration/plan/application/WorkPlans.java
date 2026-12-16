@@ -13,6 +13,8 @@ import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
 import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView.State;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -49,6 +51,8 @@ public class WorkPlans {
     private final ConversationRepository conversations;
     private final ConversationEntry entry;
     private final ChatMessageRepository messages;
+    private final AgentExecutionRepository executions;
+    private final PurchaseRequests purchases;
     private final JsonMapper mapper;
     private final Clock clock;
 
@@ -69,6 +73,16 @@ public class WorkPlans {
                 return Optional.empty();
             }
         });
+    }
+
+
+    /** 자동 시작 도입 전에 저장한 계획과 기존 구매 방식의 주문서 준비는 사람이 시작한다. */
+    boolean requiresManualStart(DelegatedSubtask first, WorkPlan plan) {
+        if (plan.purchasePreparation() == null) {
+            return true;
+        }
+        return plan.purchasePreparation() && (first.originExecutionId() == null
+            || !purchases.usesChoice(executions.findById(first.originExecutionId()).orElse(null)));
     }
 
 
@@ -120,19 +134,17 @@ public class WorkPlans {
             DelegatedSubtask first = rows.getFirst();
             Optional<WorkPlan> plan = read(first);
             boolean started = first.status() != SubtaskStatus.PLANNED && first.status() != SubtaskStatus.UNSTARTED;
-            if (started) {
-                views.add(new WorkPlanView(workId, null, plan.map(WorkPlan::conditions).filter(text -> !text.isBlank()).orElse(null)));
-                return;
-            }
             List<WorkPlan.Step> summaries = plan.map(WorkPlan::steps).orElse(List.of());
             List<WorkPlanView.Step> steps = new ArrayList<>();
             for (DelegatedSubtask row : rows) {
                 String summary = row.seq() < summaries.size() ? summaries.get(row.seq()).summary() : null;
                 steps.add(new WorkPlanView.Step(row.id(), texts.name(row), summary));
             }
-            views.add(new WorkPlanView(workId, new WorkPlanView.Plan(stateOf(first, now), first.plannedAt(),
+            String conditions = started ? plan.map(WorkPlan::conditions).filter(text -> !text.isBlank()).orElse(null) : null;
+            views.add(new WorkPlanView(workId, new WorkPlanView.Plan(started ? State.STARTED : stateOf(first, now), first.plannedAt(),
                 WorkPlan.expiresAt(first.plannedAt(), first.startRequestedAt()), plan.map(WorkPlan::questions).orElse(List.of()),
-                plan.map(WorkPlan::known).orElse(List.of()), steps), null));
+                plan.map(WorkPlan::known).orElse(List.of()), steps,
+                plan.map(saved -> requiresManualStart(first, saved)).orElse(false)), conditions));
         });
         return views;
     }
