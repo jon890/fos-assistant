@@ -45,12 +45,19 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class McpBrowserLoginNeededTool {
     public static final String NAME = "browser_login_needed";
+    /** 계정 화면을 열어 보니 이미 로그인돼 카드를 띄우지 않았을 때 결과의 {@code status} 다. */
+    public static final String ALREADY_LOGGED_IN = "already_logged_in";
     /** 카드를 띄웠을 때 결과의 {@code status} 다. */
     public static final String LOGIN_REQUIRED = "login_required";
     /** 사람이 무엇을 하면 되는지 비서가 쓰는 선택 인자다(docs/features/browser/handoff-screen/design.md 의 「서버의 비서 글(3번)」 1). */
     public static final String MESSAGE = "message";
     /** 화면을 보기 전에 알릴 때 그 사이트의 로그인 주소다(in-chat-login 설계 「PR10 저장한 로그인 먼저」 의 도구 인자). 선택 인자다. */
     public static final String URL = "url";
+    /**
+     * 로그인이 필요한 그 일의 계정 화면 주소(주문 내역, 내 정보)다. 선택 인자이고 {@link #URL} 과 함께만 받는다. 있으면 로그인 주소보다 먼저 사용자 브라우저의 로그인
+     * 상태로 열어 이미 로그인됐는지 본다(in-chat-login 설계 「로그인 알림 앞의 계정 화면 확인」).
+     */
+    public static final String ACCOUNT = "account";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WAIT = "사용자가 카드에서 로그인을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다. "
         + "로그인 칸, 2단계 인증, 동의, 오류 글처럼 화면에서 본 근거를 한 문장 덧붙여 카드에서 로그인해 달라고 알린다.";
@@ -74,6 +81,12 @@ public class McpBrowserLoginNeededTool {
      * 전의 알림이다. 그 주소를 이 실행의 탭에 열고 저장한 로그인부터 확인한다({@link #notifyAt}). 없으면 null 이다.
      */
     public Map<String, Object> notify(McpCaller caller, String message, String url) {
+        return notify(caller, message, url, null);
+    }
+
+
+    /** {@link #notify(McpCaller, String, String)} 와 같고, {@code account} 가 있으면 로그인 주소를 열기 전에 그 계정 화면으로 이미 로그인됐는지 본다. */
+    public Map<String, Object> notify(McpCaller caller, String message, String url, String account) {
         // 범위가 없는 트리(맡긴 브리핑 실행, 사건 살펴보기)는 브라우저 도구를 모두 거절한다
         BrowserScopeAccess judged = scope.access(caller);
         if (judged.refusal() != null) {
@@ -95,7 +108,7 @@ public class McpBrowserLoginNeededTool {
         }
         try {
             if (url != null) {
-                return notifyAt(caller, url, message, briefing ? root : null);
+                return notifyAt(caller, url, message, briefing ? root : null, account);
             }
             if (root != null) {
                 // 범위가 있는 루트는 이번에 연 화면에서만 알린다
@@ -140,13 +153,15 @@ public class McpBrowserLoginNeededTool {
      * 카드를 가리킨다. 그 밖에는 화면 열기 도구와 같은 길로 이 실행의 탭에 열고, 저장한 로그인으로 로그인하거나 카드를 띄운다. 쿠키로 이미 로그인된 화면이면
      * {@code not_login} 이다. 사이트 이름과 로그인 주소 목록은 서버에 없다.
      */
-    private Map<String, Object> notifyAt(McpCaller caller, String url, String message, BrowserScopeRoot briefingRoot) {
+    private Map<String, Object> notifyAt(McpCaller caller, String url, String message, BrowserScopeRoot briefingRoot, String account) {
         try {
             BrowserTabControl.requireWebAddress(url);
+            URI.create(url);
         } catch (IllegalArgumentException ex) {
+            // URI 로 읽지 못하는 글자가 든 주소도 공개 웹 주소로 열 수 없다
             return failure("invalid_url", "공개 웹 주소가 아니라 로그인 카드를 띄우지 않았다. " + ASK_USER);
         }
-        if (!"https".equalsIgnoreCase(URI.create(url).getScheme())) {
+        if (!https(url)) {
             return failure("not_https", "https 가 아닌 주소라 로그인 카드를 띄우지 않았다. " + ASK_USER);
         }
         Optional<Map<String, Object>> oauth = LoginScreenGuard.oauth(url, resources);
@@ -159,8 +174,14 @@ public class McpBrowserLoginNeededTool {
         if (existing.isPresent()) {
             return answer(existing.get(), site);
         }
-        // 로그인 주소를 여는 것은 비서의 일이 아니다. 열기 전에 일하던 주소를 작업 주소로 남긴다
+        // 로그인 주소를 여는 것은 비서의 일이 아니다. 계정 화면 확인과 로그인 주소 열기 전에 일하던 주소를 작업 주소로 남긴다
         Optional<String> working = tabs.current(caller.user().id()).flatMap(page -> workPages.last(caller.user().id(), page.id()));
+        if (account != null && briefingRoot == null) {
+            Optional<Map<String, Object>> checked = checkAccount(caller, account, site, message);
+            if (checked.isPresent()) {
+                return checked.get();
+            }
+        }
         Map<String, Object> opened = pageTools.open(caller, url);
         if (Boolean.TRUE.equals(opened.get("isError"))) {
             return opened;
@@ -186,6 +207,76 @@ public class McpBrowserLoginNeededTool {
                 "이미 로그인된 화면이라 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽고 맡은 일을 이어 간다." + ONCE)));
         }
         return answer(status, site, ONCE);
+    }
+
+
+    /** {@code https} 주소인가. 세로줄, 중괄호, 캐럿(^)처럼 URI 로 읽지 못하는 글자가 든 주소는 아니다. */
+    private static boolean https(String address) {
+        try {
+            return "https".equalsIgnoreCase(URI.create(address).getScheme());
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
+
+    /**
+     * 로그인 주소를 열기 전에 그 일의 계정 화면을 사용자 브라우저의 로그인 상태로 연다(in-chat-login 설계 「로그인 알림 앞의 계정 화면 확인」, 사용자 결정 2026-12-16).
+     * 로그인 판단이 로그인 화면이 아니라고 보면(계정 내용이 보임) 카드 없이 {@code already_logged_in} 이고 탭은 그 계정 화면에 둔다. 로그인 화면이면 그 화면에서
+     * 저장한 로그인부터 확인하고 안 되면 카드를 띄운다. 주소가 경계 밖이거나 열지 못했거나 판단이 실패하면 빈 값이고, 부르는 쪽이 지금처럼 로그인 주소로 연다.
+     * 사이트 이름과 계정 화면 주소 목록은 서버에 없다. 판단만 본다.
+     */
+    private Optional<Map<String, Object>> checkAccount(McpCaller caller, String account, String site, String message) {
+        try {
+            BrowserTabControl.requireWebAddress(account);
+        } catch (IllegalArgumentException ex) {
+            log.info("browser login account check skipped reason=invalid_url");
+            return Optional.empty();
+        }
+        String host = WebHosts.host(account);
+        if (!https(account) || !site.equals(LoginSites.site(host).orElse(host))
+            || LoginScreenGuard.oauth(account, resources).isPresent()) {
+            log.info("browser login account check skipped reason=outside site={}", site);
+            return Optional.empty();
+        }
+        Map<String, Object> opened = pageTools.open(caller, account);
+        if (Boolean.TRUE.equals(opened.get("isError"))) {
+            log.info("browser login account check skipped reason=open_failed site={}", site);
+            return Optional.empty();
+        }
+        Optional<String> tab = tabs.current(caller.user().id()).map(page -> page.id());
+        if (tab.isEmpty()) {
+            return Optional.empty();
+        }
+        pages.settle(caller.user().id(), tab.get());
+        toolSites.record(caller.executionId(), caller.context().toolCallId(), site);
+        LoginScreenCheck screen = pages.screen(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), tab.get(), true);
+        log.info("browser login account check site={} verdict={}", site, screen.verdict());
+        if (!site.equals(screen.site())) {
+            // 계정 화면이 다른 등록 도메인으로 옮겨 갔다. 그 화면으로 이 사이트의 로그인 여부를 말하지 않고 로그인 주소로 간다
+            log.info("browser login account check skipped reason=other_site site={}", site);
+            return Optional.empty();
+        }
+        if (screen.verdict() == ScreenVerdict.NOT_LOGIN) {
+            return Optional.of(McpToolService.success(JSON.writeValueAsString(Map.of("status", ALREADY_LOGGED_IN, "site", site, "message",
+                "계정 화면이 로그인된 상태로 열려 카드를 띄우지 않았다. browser_page_read 로 지금 화면을 읽고 맡은 일을 이어 간다." + ONCE))));
+        }
+        if (screen.verdict() != ScreenVerdict.LOGIN) {
+            return Optional.empty();
+        }
+        // 계정 화면이 로그인 화면으로 옮겨 갔다. 로그인 주소를 다시 열지 않고 그 화면에서 저장한 로그인부터 확인한다
+        String status = requestAt(caller, tab.get(), site, message);
+        if (status.isEmpty()) {
+            status = requestAt(caller, tab.get(), site, message);
+        }
+        if (status.isEmpty()) {
+            return Optional.empty();
+        }
+        if (BrowserLoginRequests.NOT_LOGIN.equals(status)) {
+            return Optional.of(McpToolService.success(JSON.writeValueAsString(Map.of("status", ALREADY_LOGGED_IN, "site", site, "message",
+                "이미 로그인돼 카드를 띄우지 않았다. browser_page_read 로 지금 화면을 읽고 맡은 일을 이어 간다." + ONCE))));
+        }
+        return Optional.of(answer(status, site, ONCE));
     }
 
 
@@ -366,10 +457,15 @@ public class McpBrowserLoginNeededTool {
         properties.put(URL, Map.of("type", "string", "maxLength", McpBrowserTabTools.MAX_URL, "description",
             "맡은 일이 그 사이트에 로그인한 계정의 화면(주문 내역, 결제 내역, 내 정보, 글쓰기)을 써야 하면, 그 사이트 화면을 열기 전에 그 사이트의 https 로그인 주소를 "
                 + "넣어 부른다. 작업 지식의 접근 절에 적힌 로그인 주소를 쓰고, 없으면 사이트 화면에서 찾은 로그인 주소를 쓴다. 이미 읽은 로그인 화면을 알릴 때는 넣지 않는다."));
+        properties.put(ACCOUNT, Map.of("type", "string", "maxLength", McpBrowserTabTools.MAX_URL, "description",
+            "url 과 함께 쓰는 선택 인자다. 맡은 일에 필요한 그 사이트의 계정 화면 https 주소(주문 내역, 장바구니, 내 정보)를 넣는다. 서버가 로그인 주소보다 먼저 "
+                + "사용자 브라우저의 로그인 상태로 이 화면을 열어, 이미 로그인돼 있으면 카드 없이 already_logged_in 을 돌려준다."));
         schema.put("properties", properties);
         return Map.of("name", NAME, "description",
             "로그인이 필요한 일을 맡으면 그 사이트 화면을 열기 전에 url 에 그 사이트의 로그인 주소를 넣어 부른다. 서버가 저장한 로그인부터 확인해 로그인하거나, "
                 + "없으면 대화에 아이디와 비밀번호를 받는 로그인 카드를 띄운다. 쿠키로 이미 로그인돼 있으면 not_login 이고 그 화면을 다시 읽어 이어 간다. "
+                + "그 일의 계정 화면 주소를 알면 account 에 함께 넣는다. 이미 로그인돼 있으면 already_logged_in 이고 탭이 그 계정 화면에 있으니 읽어 이어 간다. "
+                + "web_search 나 web_extract 로 읽은 결과는 사용자 로그인 없이 읽은 것이라 그것만 보고 이 도구를 부르지 않는다. "
                 + "「내 브라우저」 에서 읽은 화면이 로그인을 요구하면(로그인 칸이 있는 화면, 간편 로그인 단추만 있는 화면 포함) url 없이 지금 화면에서 부른다. "
                 + "간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않고 이 도구로 알린다. 서버가 그 화면을 다시 보고 로그인 화면이면 저장한 로그인으로 다시 로그인하거나 "
                 + "대화에 로그인 카드를 띄운다(login_required). 다시 로그인했으면(relogged, refreshed) 지금 화면을 다시 읽고 이어 간다. "

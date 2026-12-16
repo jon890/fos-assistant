@@ -1,5 +1,8 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
+import static org.mockito.Mockito.verify;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -58,6 +61,27 @@ class McpBrowserTabCallsTest {
         for (var key : List.of("x", "y", "tab_id", "session", "effect", "allowHuman", "url")) {
             assertThat(McpBrowserTabCalls.steps(json.valueToTree(List.of(Map.of("ref", "e1", "action", "click", key, "1"))))).isEmpty();
         }
+    }
+
+
+    @Test
+    @DisplayName("로그인 알림의 account 는 url 과 함께일 때만 받아 넘기고, url 없이 account 만 오거나 빈 주소면 인자 오류로 거절한다")
+    void loginNeededAccountNeedsUrl() {
+        var json = JsonMapper.builder().build();
+        var tool = mock(McpBrowserLoginNeededTool.class);
+        var calls = new McpBrowserTabCalls(null, null, null, tool, null, null, new McpBrowserTabDefinitions(), null);
+        var caller = mock(McpCaller.class);
+        when(tool.notify(caller, null, "https://member.example-shop.com/login", "https://www.example-shop.com/my/orders")).thenReturn(Map.of("isError", false));
+
+        var accepted = calls.loginNeeded(caller, json.valueToTree(1),
+            json.valueToTree(Map.of("url", "https://member.example-shop.com/login", "account", "https://www.example-shop.com/my/orders")));
+        var onlyAccount = calls.loginNeeded(caller, json.valueToTree(2), json.valueToTree(Map.of("account", "https://www.example-shop.com/my/orders")));
+        var blank = calls.loginNeeded(caller, json.valueToTree(3), json.valueToTree(Map.of("url", "https://member.example-shop.com/login", "account", " ")));
+
+        assertThat(accepted).doesNotContainKey("error");
+        verify(tool).notify(caller, null, "https://member.example-shop.com/login", "https://www.example-shop.com/my/orders");
+        assertThat(onlyAccount).containsKey("error");
+        assertThat(blank).containsKey("error");
     }
 
 
