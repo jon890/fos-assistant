@@ -650,9 +650,9 @@ test("추가 인증 단계에서는 주문서를 채웠다고 알리지 않고 �
   ]);
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("handoff-card");
-  await expect(card).toContainText("추가 인증을 진행해 주세요");
-  await expect(card).toContainText("인증 화면에서 멈췄어요");
-  await expect(card).not.toContainText("「내 브라우저」에서 결제해 주세요");
+  await expect(card).toContainText("결제 인증 화면이 떴어요");
+  await expect(card).toContainText("비밀번호나 휴대폰 인증을 직접 해 주세요");
+  await expect(card).not.toContainText("결제 차례예요");
   await expect(card).toContainText("추가 인증은 직접 진행해 주세요");
   await expect(card).not.toContainText("주문서까지 채웠고");
 });
@@ -671,7 +671,7 @@ test("주문서 화면 표시를 확인하지 못하면 현재 화면을 확인�
   ]);
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("handoff-card");
-  await expect(card).toContainText("현재 화면을 확인해 주세요");
+  await expect(card).toContainText("결제 전 화면이에요");
   await expect(card).toContainText("주문서의 내용을 확인해 주세요");
   await expect(card).not.toContainText("주문서까지 채웠고");
   await expect(card).not.toContainText("추가 인증");
