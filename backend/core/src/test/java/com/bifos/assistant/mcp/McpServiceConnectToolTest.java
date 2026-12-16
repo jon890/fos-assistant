@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
+import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
@@ -213,6 +214,20 @@ class McpServiceConnectToolTest {
         var result = tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", true));
 
         assertThat(text(result)).contains("site_change_pending", "choice-id", "다시 요청하지 않는다").doesNotContain("T1");
+    }
+
+
+    @Test
+    @DisplayName("사이트가 연결 열기를 거절하면 연결 카드나 재접속을 안내하지 않는다")
+    void stopsOnSiteRefusal() {
+        when(requests.connect(OWNER, 31L, "https://timetreeapp.com/", true, true))
+            .thenThrow(new BrowserNavigationException("site_refused_screen"));
+
+        var result = tool.connect(caller, new ServiceConnectRequest("https://timetreeapp.com/", true));
+
+        assertThat(result).containsEntry("isError", true);
+        assertThat(text(result)).contains("site_refused", ToolFailureText.ASK_USER).doesNotContain("잠시 뒤 한 번 더");
+        verifyNoInteractions(runFrames);
     }
 
 

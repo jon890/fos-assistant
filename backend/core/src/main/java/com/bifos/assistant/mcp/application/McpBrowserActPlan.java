@@ -177,6 +177,10 @@ public class McpBrowserActPlan {
             case "page_unreachable" -> result = readFailure(PageReadStatus.PAGE_UNREACHABLE);
             case "blocked_site" -> result = readFailure(PageReadStatus.NON_PUBLIC_ADDRESS);
             case "site_refused" -> result = McpBrowserRetries.stop("site_refused", "site_refused", resources.text(BrowserToolText.SITE_REFUSED_MESSAGE));
+            case "site_refused_screen" -> result = McpToolService.jsonFailure(
+                Map.of("status", "site_refused", "reason", "site_refused", "remaining_attempts", 0,
+                    "message", resources.text(BrowserToolText.SITE_REFUSED_SCREEN_MESSAGE)),
+                ToolFailureText.alternative("site_refused", resources.text(BrowserToolText.SITE_REFUSED_SCREEN_NEXT)));
             default -> {
                 return unavailable();
             }

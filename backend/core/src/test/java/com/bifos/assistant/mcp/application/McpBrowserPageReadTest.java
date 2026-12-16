@@ -257,6 +257,19 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("사이트 거절 화면은 다시 열지 않고 이미 열린 화면을 읽어 사람 확인이 필요한지 판정하게 한다")
+    void readsRefusalScreenWithoutOpeningAgain() {
+        String url = "https://shop.example.com/";
+        when(tabs.navigate(eq(7L), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException("site_refused_screen"));
+
+        var refusal = tools.open(caller, url);
+        assertThat(text(refusal)).contains("site_refused", "browser_page_read", "browser_handoff").doesNotContain("browser_page_open");
+        assertThat(tools.open(caller, url)).isEqualTo(refusal);
+        verify(tabs).navigate(eq(7L), eq(url), anyBoolean(), any());
+    }
+
+
+    @Test
     @DisplayName("다시 켜도 켜지 못하면 화면 읽기는 unavailable 로 끝난다")
     void reportsUnavailableWhenRestartFails() {
         when(startPolicy.canStart(execution)).thenReturn(true);

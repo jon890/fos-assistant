@@ -4,6 +4,7 @@ import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
@@ -15,6 +16,7 @@ import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
+import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -132,6 +134,13 @@ public class McpServiceConnectTool {
         Map<String, Object> body;
         try {
             body = requests.connect(caller.user(), caller.originExecution().id(), request.url(), request.then(), access.canStart(caller));
+        } catch (BrowserNavigationException ex) {
+            if ("site_refused".equals(ex.code()) || "site_refused_screen".equals(ex.code())) {
+                return McpToolService.jsonFailure(
+                    Map.of("status", "site_refused", "message", resources.text(BrowserToolText.SITE_REFUSED_MESSAGE)),
+                    ToolFailureText.askUser("site_refused"));
+            }
+            return unavailable();
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
                 access.post(caller, Reason.BROWSER_CAPACITY);

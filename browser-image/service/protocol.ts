@@ -104,6 +104,7 @@ export const ERROR_CODES = {
   page_unreachable: 502,
   navigation_retryable: 502,
   site_refused: 403,
+  site_refused_screen: 403,
   tab_crashed: 409,
   secret_visible: 409,
   too_large: 413,

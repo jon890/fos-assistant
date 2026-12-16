@@ -277,6 +277,10 @@ export const texts: Readonly<Record<string, string>> = {
     "잠시 기다렸다가 browser_page_open 으로 같은 주소를 다시 열고 새 화면을 읽는다",
   "site_refused.message":
     "사이트가 접속을 거절했다. 그 주소에서 멈추고 다른 도구로도 다시 접속하지 않는다.",
+  "site_refused.screen.message":
+    "사이트가 접근 거절이나 호출 제한을 응답했다. 같은 주소를 다시 열지 않는다.",
+  "site_refused.screen.next":
+    "browser_page_read 로 이미 열린 화면을 한 번 읽는다. 사람이 해야 하는 보안 확인이면 browser_handoff 로 넘기고, 사이트의 거절이면 멈추고 알린다",
   "secret_visible.message":
     "인증번호·카드 칸에 값이 보이거나, 비밀 칸을 검사하지 못한 화면이 끼워져 있어 사진을 찍지 않았다.",
   "too_large.message":

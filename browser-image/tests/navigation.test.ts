@@ -21,16 +21,26 @@ test("연결이 거부되면 브라우저가 확인한 일시 접속 오류를 �
   );
 });
 
-test("접근 차단이나 요청 제한을 응답한 사이트는 접속을 거절한 것으로 돌려준다", async () => {
+test("접근 거절이나 호출 제한을 응답한 화면은 읽을 수 있는 거절로 구분한다", async () => {
   for (const status of [403, 429]) {
     const page = { goto: async () => ({ status: () => status }) as Response };
     await assert.rejects(
       navigateDocument(page, URL, 1000, new AbortController().signal),
       {
-        code: "site_refused",
+        code: "site_refused_screen",
       },
     );
   }
+});
+
+test("법적 제한으로 접근할 수 없는 응답에서는 화면을 읽으라고 안내하지 않는다", async () => {
+  const page = { goto: async () => ({ status: () => 451 }) as Response };
+  await assert.rejects(
+    navigateDocument(page, URL, 1000, new AbortController().signal),
+    {
+      code: "site_refused",
+    },
+  );
 });
 
 test("인증서 오류와 응답 여부를 모르는 시간 초과는 재시도 가능한 접속 오류로 분류하지 않는다", async () => {

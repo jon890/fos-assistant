@@ -27,6 +27,8 @@ public enum BrowserToolText {
     PAGE_UNREACHABLE_MESSAGE("page_unreachable.message"),
     PAGE_UNREACHABLE_NEXT("page_unreachable.next"),
     SITE_REFUSED_MESSAGE("site_refused.message"),
+    SITE_REFUSED_SCREEN_MESSAGE("site_refused.screen.message"),
+    SITE_REFUSED_SCREEN_NEXT("site_refused.screen.next"),
     SECRET_VISIBLE_MESSAGE("secret_visible.message"),
     TOO_LARGE_MESSAGE("too_large.message"),
     READ_FAILURE_NEXT("read_failure.next"),

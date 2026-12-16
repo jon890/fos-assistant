@@ -9,7 +9,7 @@ const TRANSIENT_NETWORK_ERRORS = new Set([
   "ERR_INTERNET_DISCONNECTED",
 ]);
 
-const REFUSAL_STATUS = new Set([403, 429, 451]);
+const READABLE_REFUSAL_STATUS = new Set([403, 429]);
 
 /** 최상위 문서에 닿았는지 확인한다. 일시 장애임을 알 수 있을 때만 재시도를 허용한다. */
 export async function navigateDocument(
@@ -31,6 +31,8 @@ export async function navigateDocument(
         throw new ScreenFailure("navigation_retryable");
       throw new ScreenFailure("page_unreachable");
     });
-  if (response && REFUSAL_STATUS.has(response.status()))
-    throw new ScreenFailure("site_refused");
+  const status = response?.status();
+  if (status === 451) throw new ScreenFailure("site_refused");
+  if (status !== undefined && READABLE_REFUSAL_STATUS.has(status))
+    throw new ScreenFailure("site_refused_screen");
 }
