@@ -295,7 +295,7 @@ public class SyntheticOrders implements SyntheticBrowser {
                 Map<String, Object> body = new HashMap<>(Map.of("session", entry.id, "steps", commands, "handoff", handoff));
                 body.putAll(choice);
                 JsonNode result = call(entry.target, ServiceOperation.EVALUATION_TOOL, body, left.compareTo(CALL_LIMIT) < 0 ? left : CALL_LIMIT);
-                Set<String> expected = choice.containsKey("submission") ? Set.of("completed", "verify", "price_changed", "history_pending")
+                Set<String> expected = choice.containsKey("submission") ? Set.of("completed", "verification_required", "price_changed", "history_pending")
                     : handoff || choice.containsKey("verify") ? Set.of("handed_off") : Set.of(steps.isEmpty() ? "ok" : "done");
                 if (!expected.contains(result.path("status").asString(""))) {
                     entry.failed = true;

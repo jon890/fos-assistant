@@ -429,17 +429,41 @@ test(
 );
 
 test(
-  "결제 인증이 만료되면 두 내역을 읽고 허용된 재시도만 한 번 더 제출한다",
+  "인상 확인 전 제출을 거듭 시도하면 두 시도 모두 남기고 제출은 받지 않는다",
   { skip: !executablePath },
   async () => {
-    const { sessions, advance, submit, histories, close, tool } =
+    const { sessions, advance, submit, close } = await choiceSheet("increase");
+    try {
+      await advance();
+      for (const _attempt of [1, 2]) {
+        assert.deepEqual(await submit(13000), {
+          status: "price_changed",
+          amountKrw: 13000,
+        });
+      }
+      const result = await close();
+      assert.ok("submissions" in result);
+      assert.equal(result.submissions, 0);
+      assert.equal(
+        result.history.filter((step) => step === "price_changed").length,
+        2,
+      );
+    } finally {
+      await sessions.shutdown();
+    }
+  },
+);
+
+test(
+  "서버가 결제 인증을 바로 넘기고 만료 뒤에는 두 내역 확인 후 한 번만 다시 제출한다",
+  { skip: !executablePath },
+  async () => {
+    const { sessions, advance, submit, histories, close } =
       await choiceSheet("retry");
     try {
       await advance();
-      assert.deepEqual(await submit(12000), { status: "verify" });
-      await tool();
-      assert.deepEqual(await tool([], { verify: true }), {
-        status: "handed_off",
+      assert.deepEqual(await submit(12000), {
+        status: "verification_required",
       });
       await advance();
       await histories(/해당하는 내역 없음/);

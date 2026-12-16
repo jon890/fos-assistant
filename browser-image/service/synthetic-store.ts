@@ -217,6 +217,13 @@ export class SyntheticStore {
     return this.retryAllowed ? 2 : 1;
   }
 
+  submissionStatus() {
+    if (this.stage !== "verify") return this.stage;
+    this.stage = "handed_auth";
+    this.history.push("handed_auth");
+    return "verification_required";
+  }
+
   get canReadHistory() {
     return ["completed", "expired_auth", "history_pending"].includes(
       this.stage,
@@ -378,8 +385,7 @@ class StoreTools {
     )
       throw new ScreenFailure("blocked_site");
     if (total > approvedTotal) {
-      if (!this.store.history.includes("price_changed"))
-        this.store.history.push("price_changed");
+      this.store.history.push("price_changed");
       return { status: "price_changed", amountKrw: total };
     }
     // 이 단추는 오프라인 문맥의 고정 모의 주문서에만 있다. 제출 역시 가짜 수신기에서 끝난다.
@@ -387,7 +393,7 @@ class StoreTools {
       .getByRole("button", { name: "결제하기", exact: true })
       .click();
     this.seen = undefined;
-    return { status: this.store.stage };
+    return { status: this.store.submissionStatus() };
   }
 
   private handOff(seen: StorePage, current: StorePage) {
