@@ -96,13 +96,15 @@ public class McpPlanTools {
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put(WORK_ID, created.workId());
-        var automatic = planOnly ? new WorkPlanStarts.AutomaticStart(false, null)
+        var automatic = planOnly ? new WorkPlanStarts.AutomaticStart(false, false, null)
             : starts.automatic(caller.user(), caller.originExecution().conversationId(), created.workId(), createKey + ":0");
         String status = automatic.queued() ? "WAITING" : "PLANNED";
         String note = automatic.queued() ? "계획을 보이고 실행 대기열에 넣었다. 계획을 짧게 안내하고 답을 마친다."
             : planOnly ? "요청대로 실행하지 않고 계획만 보였다. 계획을 짧게 안내하고 답을 마친다." : PLANNED_NOTE;
         if (automatic.login() != null) {
             events.publishEvent(new PlanLoginRequested(caller.user(), caller.originExecution().conversationId(), automatic.login()));
+        }
+        if (automatic.checkingLogin()) {
             status = "STARTING";
             note = "계획을 보였다. 서버가 이 답 뒤에 로그인 확인을 이어 간다. 계획을 짧게 안내하고 답을 마친다.";
         }

@@ -66,31 +66,35 @@ public class WorkPlanStarts {
 
     /** 방금 저장한 버전에 답할 조건이 없으면 시작한다. 같은 도구 호출을 다시 받아도 한 번만 시작 요청을 적는다. */
     public AutomaticStart automatic(CurrentUser user, Long conversationId, Long workId, String createKey) {
-        Started started = store.locked(user.id(), now -> {
+        AutomaticStart started = store.locked(user.id(), now -> {
             List<DelegatedSubtask> work = requireWork(user, conversationId, workId);
             DelegatedSubtask first = work.getFirst();
-            if (first.status() != SubtaskStatus.PLANNED || first.startRequestedAt() != null) {
-                return new Started(first.status() != SubtaskStatus.PLANNED && first.status() != SubtaskStatus.UNSTARTED, null);
+            if (first.status() != SubtaskStatus.PLANNED) {
+                return new AutomaticStart(first.status() != SubtaskStatus.UNSTARTED, false, null);
+            }
+            if (first.startRequestedAt() != null) {
+                return new AutomaticStart(false, true, null);
             }
             List<String> edits = first.editKeys();
             if (edits.isEmpty() ? !Objects.equals(first.createKey(), createKey) : !edits.getFirst().equals(createKey)) {
-                return new Started(false, null);
+                return new AutomaticStart(false, false, null);
             }
             WorkPlan plan = requireOpen(user, first, now);
             if (!plan.questions().isEmpty()) {
-                return new Started(false, null);
+                return new AutomaticStart(false, false, null);
             }
-            return prepare(work, plan, conditions(plan, Map.of()), () -> {
+            Started prepared = prepare(work, plan, conditions(plan, Map.of()), () -> {
             });
+            return new AutomaticStart(prepared.queued(), prepared.login() != null, prepared.login());
         });
         if (started.queued()) {
             scheduler.schedule(user.id());
         }
-        return new AutomaticStart(started.queued(), started.login());
+        return started;
     }
 
 
-    public record AutomaticStart(boolean queued, LoginStart login) {
+    public record AutomaticStart(boolean queued, boolean checkingLogin, LoginStart login) {
     }
 
 
