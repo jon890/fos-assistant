@@ -2,6 +2,7 @@ package com.bifos.assistant.shared.error;
 
 import com.bifos.assistant.shared.contract.common.ErrorResponse;
 
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpMethod;
@@ -25,11 +26,11 @@ public class GlobalExceptionHandler {
     /**
      * 형식을 JSON 으로 정해 SSE 만 받는 요청도 오류 본문을 받는다.
      *
-     * <p>수준과 원인 요약은 {@link ApiExceptionLog} 가 정한다. 5xx 는 ERROR, 4xx 는 INFO 다.
+     * <p>수준과 원인 요약은 {@link ApiExceptionLog} 가 정한다. 5xx 는 ERROR, 4xx 는 INFO 다. 어느 요청이 거절됐는지 알 수 있게 쿼리를 뺀 경로를 함께 남긴다.
      */
     @ExceptionHandler(ApiException.class)
-    public ResponseEntity<ErrorResponse> handleApi(ApiException ex) {
-        ApiExceptionLog.log(log, "api error", ex);
+    public ResponseEntity<ErrorResponse> handleApi(ApiException ex, HttpServletRequest request) {
+        ApiExceptionLog.log(log, "api error path=" + request.getRequestURI(), ex);
         return ResponseEntity.status(ex.code().status())
             .contentType(MediaType.APPLICATION_JSON)
             .body(new ErrorResponse(ex.code().name(), ex.getMessage(), ex.missingToolsets(), ex.responseReason(), ex.responseReference(),

@@ -9,6 +9,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.servlet.NoHandlerFoundException;
@@ -26,7 +27,7 @@ class GlobalExceptionHandlerLogTest {
             new ResourceAccessException("I/O error token=abc", new SocketTimeoutException("timed out")));
 
         try (var logs = CapturedLogs.of(GlobalExceptionHandler.class)) {
-            var response = handler.handleApi(failure);
+            var response = handler.handleApi(failure, new MockHttpServletRequest("GET", "/api/v1/sample"));
 
             assertThat(response.getStatusCode().value()).isEqualTo(502);
             assertThat(response.getBody().code()).isEqualTo("HERMES_UNAVAILABLE");
@@ -42,16 +43,18 @@ class GlobalExceptionHandlerLogTest {
 
 
     @Test
-    @DisplayName("4xx 는 그 상태로 답하고 INFO 로만 남긴다")
+    @DisplayName("4xx 는 그 상태로 답하고 INFO 로만 남기며, 어느 요청인지 쿼리를 뺀 경로를 함께 남긴다")
     void clientErrorIsInfo() {
         var failure = new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "conversation not found");
+        var request = new MockHttpServletRequest("GET", "/api/v1/sample");
+        request.setQueryString("token=hidden");
 
         try (var logs = CapturedLogs.of(GlobalExceptionHandler.class)) {
-            var response = handler.handleApi(failure);
+            var response = handler.handleApi(failure, request);
 
             assertThat(response.getStatusCode().value()).isEqualTo(404);
             assertThat(logs.messages(Level.INFO)).singleElement()
-                .satisfies(line -> assertThat(line).contains("code=CONVERSATION_NOT_FOUND"));
+                .satisfies(line -> assertThat(line).contains("code=CONVERSATION_NOT_FOUND").contains("path=/api/v1/sample").doesNotContain("hidden"));
             assertThat(logs.events()).noneMatch(event -> event.getLevel().isGreaterOrEqual(Level.WARN));
         }
     }
