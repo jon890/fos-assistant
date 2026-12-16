@@ -28,6 +28,7 @@ import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
+import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -606,13 +607,13 @@ class BrowserLoginDriverTest {
         LoginTab tab = open();
         driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
 
-        assertThat(driver.closeLeftLoginTabs(OWNER)).isZero();
+        assertThat(driver.closeLeftLoginTabs(OWNER, Set.of())).isZero();
 
         // 다시 뜬 Control Plane 은 잠금을 모른다
         BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
-        assertThat(restarted.closeLeftLoginTabs(OWNER)).isEqualTo(1);
+        assertThat(restarted.closeLeftLoginTabs(OWNER, Set.of())).isEqualTo(1);
         assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
-        assertThat(restarted.closeLeftLoginTabs(99L)).isZero();
+        assertThat(restarted.closeLeftLoginTabs(99L, Set.of())).isZero();
     }
 
 
@@ -623,9 +624,45 @@ class BrowserLoginDriverTest {
 
         BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
 
-        assertThat(restarted.closeLeftLoginTabs(OWNER)).isEqualTo(1);
+        assertThat(restarted.closeLeftLoginTabs(OWNER, Set.of())).isEqualTo(1);
         assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
         assertThat(cdp.closed).containsExactly("LOGIN1");
+    }
+
+
+    @Test
+    @DisplayName("기동 점검이 탭 목록을 모으는 중 새 로그인 잠금이 잡히면 기존 전용 창도 닫지 않는다")
+    void sweepSkipsWhenLoginStartsDuringListing() {
+        open();
+        BrowserLoginHold restartedHold = new BrowserLoginHold();
+        BrowserLoginDriver restarted = driver(runningTabs(), restartedHold, new BrowserWorkPages());
+        List<BrowserUsageHandle> handles = new ArrayList<>();
+        service.handler = (action, request) -> {
+            if (action == Action.MARKED) {
+                handles.add(restartedHold.hold(OWNER, 11L));
+            }
+            return serve(action, request);
+        };
+
+        try {
+            assertThat(restarted.closeLeftLoginTabs(OWNER, Set.of())).isZero();
+            assertThat(service.requests(Action.CLOSE)).isEmpty();
+        } finally {
+            handles.forEach(BrowserUsageHandle::close);
+        }
+    }
+
+
+    @Test
+    @DisplayName("열린 결제 카드의 팝업과 그 팝업을 연 전용 창은 기동 점검이 닫지 않는다")
+    void sweepKeepsPaymentPopupAndParent() {
+        LoginTab tab = open();
+        BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
+        service.handler = (action, request) -> action == Action.TABS && tab.tab().equals(request.get("tabId"))
+            ? Map.of("tabs", List.of(Map.of("id", tab.tab()), Map.of("id", "PAYMENT"))) : serve(action, request);
+
+        assertThat(restarted.closeLeftLoginTabs(OWNER, Set.of("PAYMENT"))).isZero();
+        assertThat(service.requests(Action.CLOSE)).noneMatch(request -> tab.tab().equals(request.get("tabId")));
     }
 
 
