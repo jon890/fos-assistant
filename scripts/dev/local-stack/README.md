@@ -53,6 +53,9 @@ node scripts/dev/local-stack.ts reset-db           # Control Plane DB 와 그것
 로컬 데이터(Hermes 집, 첨부, 브라우저 프로필, 만든 비밀값, 받은 원본)는 `~/.local/share/fos-assistant/local-stack/` 에 남는다. `down` 뒤 `up` 해도 로그인, 연결, 대화가 그대로다.
 테스트 데이터만 비우려면 `reset-db` 를 쓴다. DB 를 지웠다 만들고, Control Plane 이 만든 Hermes profile(관리 표식이 있는 것)과 profile 키를 지운 뒤 다시 띄운다. Hermes root 의 Codex 로그인과 root 설정, 브라우저 프로필은 남긴다. DB 만 비우고 profile 을 남기면 첫 관리자 만들기가 "profile already exists" 로 실패한다.
 Codex 로그인까지 처음부터 다시 하려면 `down` 뒤 그 폴더의 `hermes-home/`, `profile-keys/` 와 볼륨 `fos-local-mysql` 을 지운다. 첫 관리자는 빈 DB 에서만 들어간다.
+
+옛 마이그레이션을 기준 스냅샷으로 합친 뒤의 main 은 옛 Flyway 이력이 남은 로컬 DB 로 뜨지 않는다. 이력에 있는 옛 버전의 파일이 없어 Flyway 검증이 멈춘다. 그런 DB 는 `reset-db` 로 비우고 띄운다([ADR-20261216 / migration-baseline](../../../backend/docs/adr/ADR-20261216-migration-baseline.md)).
+
 Control Plane 은 real profile(`backend/core/src/main/resources/application-real.yml`)로 뜬다. 로컬 망 안의 주소와 컨테이너 안 경로는 그 파일이, 비밀값과 맥의 경로, 이미지 태그는 compose 의 환경 변수가 갖는다.
 
 ## 슬롯

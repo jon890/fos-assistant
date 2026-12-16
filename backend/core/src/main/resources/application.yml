@@ -18,9 +18,10 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
-    # 이력 테이블이 없는데 테이블이 있는 DB 에는 기준 줄을 만들지 않고 기동을 멈춘다. 운영 이력을 새로 시작할 때 이 이미지로 되돌려도
-    # 옛 마이그레이션을 처음부터 다시 돌리지 않게 하는 안전장치다(backend/docs/adr/ADR-20261216-migration-baseline.md)
-    baseline-on-migrate: false
+    # 이력 테이블이 없는데 테이블이 있는 DB(이력 테이블을 옮긴 운영 DB)에는 이 버전의 기준 줄을 만들고 그보다 큰 마이그레이션만 돌린다.
+    # 빈 DB 는 이 값과 상관없이 기준 스냅샷부터 모두 돌린다. 값은 운영에 적용된 가장 높은 버전이다(backend/docs/adr/ADR-20261216-migration-baseline.md)
+    baseline-on-migrate: true
+    baseline-version: "20261215081548"
     out-of-order: true
   servlet:
     multipart:
