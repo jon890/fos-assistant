@@ -52,11 +52,14 @@ class TaskSuggestionControllerTest {
 
 
     @Test
-    @DisplayName("상태 읽기는 state 와 카드의 번호, 제목, 설명, 목표 글, 단계, 범주를 주고 근거 글은 주지 않는다")
+    @DisplayName("상태 읽기는 state 와 카드의 번호, 제목, 설명, 근거 한 줄, 목표 글, 단계, 범주를 주고 근거 글과 읽은 곳 기록은 주지 않는다. 버전 1 카드에는 근거 한 줄 칸이 없다")
     void stateShape() throws Exception {
         doReturn(new SuggestionsView(SuggestionsView.State.READY, List.of(
-            new SuggestedCard(ID, "서류 정리해 드릴게요", "마감이 다가온다", "서류를 정리해 줘", List.of("확인", "정리"), "life", "knowledge:tax"))))
-                .when(cards).state(user);
+            new SuggestedCard(ID, "서류 정리해 드릴게요", "마감이 다가와요. 서류가 필요해요. 정리할게요.", "마감이 다가와요", "서류가 필요해요", "정리할게요",
+                "서류를 정리해 줘", List.of("확인", "정리"), "life", "knowledge:tax", List.of("memory:7"), "지식 문서"),
+            new SuggestedCard("1".repeat(32), "옛 카드", "마감이 다가온다", null, null, null, "서류를 정리해 줘", List.of("확인", "정리"), "life",
+                "knowledge:old", List.of(), null))))
+                    .when(cards).state(user);
 
         String body = mvc.perform(get("/api/v1/task-catalog/suggestions")).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
 
@@ -67,17 +70,21 @@ class TaskSuggestionControllerTest {
         assertThat(card.path("steps")).hasSize(2);
         assertThat(card.path("category").asString()).isEqualTo("life");
         assertThat(card.has("basis")).as("근거 글은 응답에 없다").isFalse();
+        assertThat(card.path("evidence").asString()).isEqualTo("마감이 다가와요");
+        assertThat(card.has("why") || card.has("offer") || card.has("readIds") || card.has("readFrom")).as("세 칸 가운데 근거만, 읽은 곳 기록은 없다").isFalse();
+        assertThat(view.path("cards").get(1).has("evidence")).as("버전 1 카드에는 근거 칸이 없다").isFalse();
     }
 
 
     @Test
-    @DisplayName("시작은 목표 글과 단계를 주고, 번호 꼴이 아니면 400 이고 서비스를 부르지 않는다")
+    @DisplayName("시작은 목표 글과 단계, 근거 한 줄을 주고, 번호 꼴이 아니면 400 이고 서비스를 부르지 않는다")
     void startAndBadId() throws Exception {
-        doReturn(new SuggestionStart("서류를 정리해 줘", List.of("확인", "정리"))).when(cards).start(user, ID);
+        doReturn(new SuggestionStart("서류를 정리해 줘", List.of("확인", "정리"), "마감이 다가와요")).when(cards).start(user, ID);
 
         String body = mvc.perform(post("/api/v1/task-catalog/suggestions/" + ID + "/start")).andReturn().getResponse()
             .getContentAsString(StandardCharsets.UTF_8);
         assertThat(json.readTree(body).path("goal").asString()).isEqualTo("서류를 정리해 줘");
+        assertThat(json.readTree(body).path("evidence").asString()).isEqualTo("마감이 다가와요");
 
         SuggestionCards untouched = mock(SuggestionCards.class);
         MockMvc strict = MockMvcBuilders.standaloneSetup(new TaskSuggestionController(currentUser, untouched))

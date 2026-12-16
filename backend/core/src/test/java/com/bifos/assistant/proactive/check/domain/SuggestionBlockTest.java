@@ -7,7 +7,10 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 비서 제안 결과 블록의 읽기와 카드 검사 표(docs/features/agent/task-catalog/design.md 의 「제안 결과 받기(PR3)」, 스펙 REQ11, REQ13)를 본다. 값은 합성이다. */
+/**
+ * 비서 제안 결과 블록의 읽기와 카드 검사 표(docs/features/agent/task-catalog/design.md 의 「제안 결과 받기(PR3)」 와 「근거를 보이는 제안(PR5, PR6)」, 스펙 REQ11,
+ * REQ13, REQ19, REQ20, REQ22)를 본다. 값은 합성이다.
+ */
 class SuggestionBlockTest {
 
     private static final Set<String> CATEGORIES = Set.of("life", "mail", "other");
@@ -35,6 +38,8 @@ class SuggestionBlockTest {
         assertThat(SuggestionBlock.read("  ", CATEGORIES).invalid()).isEqualTo(CheckInvalidReason.EMPTY_ANSWER);
         assertThat(SuggestionBlock.read("고를 것이 없다", CATEGORIES).invalid()).isEqualTo(CheckInvalidReason.NO_BLOCK);
         assertThat(SuggestionBlock.read("<task-suggestions>{\"a\":1}</task-suggestions>", CATEGORIES).invalid()).isEqualTo(CheckInvalidReason.NOT_JSON);
+        assertThat(SuggestionBlock.read("<task-suggestions>{\"cards\":{}}</task-suggestions>", CATEGORIES).invalid()).isEqualTo(CheckInvalidReason.NOT_JSON);
+        assertThat(SuggestionBlock.read("<task-suggestions>\"글\"</task-suggestions>", CATEGORIES).invalid()).isEqualTo(CheckInvalidReason.NOT_JSON);
         assertThat(SuggestionBlock.read("<task-suggestions>[ 깨짐</task-suggestions>", CATEGORIES).invalid()).isEqualTo(CheckInvalidReason.NOT_JSON);
     }
 
@@ -100,13 +105,113 @@ class SuggestionBlockTest {
     }
 
 
+    @Test
+    @DisplayName("객체 꼴 블록은 카드와 건너뛴 기록을 함께 읽고, 설명은 세 칸을 빈칸 하나로 붙이며 끝 부호가 없는 칸에만 마침표를 붙인다")
+    void readsObjectBlockAndJoinsThreeParts() {
+        String card = threeParts("교환 기한 챙겨 드릴게요", "가상몰에서 산 이어폰의 교환 기한이 금요일이에요", "기한이 지나면 교환을 못 해요!",
+            "문제가 있나요?", "order:k1@2026-12-19");
+        String answer = "<task-suggestions>{\"cards\": [" + card + "], \"skipped\": [\"execution:42\"]}</task-suggestions>";
+
+        SuggestionBlock.Read read = SuggestionBlock.read(answer, CATEGORIES);
+
+        assertThat(read.skipped()).containsExactly("execution:42");
+        assertThat(read.cards()).singleElement().satisfies(read1 -> {
+            assertThat(read1.description()).isEqualTo("가상몰에서 산 이어폰의 교환 기한이 금요일이에요. 기한이 지나면 교환을 못 해요! 문제가 있나요?");
+            assertThat(read1.evidence()).isEqualTo("가상몰에서 산 이어폰의 교환 기한이 금요일이에요");
+            assertThat(read1.why()).isEqualTo("기한이 지나면 교환을 못 해요!");
+            assertThat(read1.offer()).isEqualTo("문제가 있나요?");
+        });
+    }
+
+
+    @Test
+    @DisplayName("세 칸 가운데 하나가 비거나 없으면 THREE_PARTS 로 버리고, 옛 배열 꼴의 description 한 칸 카드도 THREE_PARTS 다. 배열 꼴의 새 칸 카드는 읽는다")
+    void dropsCardsWithoutThreeParts() {
+        String oldCard = "{\"title\": \"옛 꼴 카드\", \"description\": \"마감이 다가온다\", \"goal\": \"서류를 정리해 줘\","
+            + " \"steps\": [\"하나\", \"둘\"], \"category\": \"life\", \"basis\": \"knowledge:old\"}";
+        String cards = String.join(",",
+            oldCard,
+            threeParts("근거가 빈 카드", " ", "까닭", "할 일", "knowledge:a"),
+            card("새 칸 카드", "life", "knowledge:b"));
+
+        SuggestionBlock.Read read = SuggestionBlock.read(answer(cards), CATEGORIES);
+
+        assertThat(read.cards()).extracting(SuggestionBlock.Card::title).containsExactly("새 칸 카드");
+        assertThat(read.dropped()).containsEntry("THREE_PARTS", 2);
+        assertThat(read.skipped()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("세 칸 하나하나에는 상한이 없고, 붙인 설명이 160자 안이면 받고 넘으면 DESCRIPTION 으로 버린다")
+    void limitsJoinedDescriptionOnly() {
+        String longEvidence = "가".repeat(120);
+        String fits = threeParts("긴 근거 카드", longEvidence, "나".repeat(18), "다".repeat(17), "knowledge:fits");
+        String over = threeParts("넘는 카드", longEvidence, "나".repeat(19), "다".repeat(17), "knowledge:over");
+
+        SuggestionBlock.Read read = SuggestionBlock.read(answer(fits + "," + over), CATEGORIES);
+
+        assertThat(read.cards()).extracting(SuggestionBlock.Card::title).containsExactly("긴 근거 카드");
+        assertThat(read.cards().getFirst().description().codePointCount(0, read.cards().getFirst().description().length())).isEqualTo(160);
+        assertThat(read.dropped()).containsEntry("DESCRIPTION", 1);
+    }
+
+
+    @Test
+    @DisplayName("세 칸에 금액, 긴 숫자, 메일 주소 꼴이 들면 SENSITIVE 로 버리고, 물건 이름과 사이트 이름은 받는다")
+    void checksThreePartsForSensitiveText() {
+        String cards = String.join(",",
+            threeParts("금액 카드", "가상몰 주문이 12,000원이에요", "까닭", "할 일", "order:a"),
+            threeParts("번호 카드", "근거", "주문 1234567 이 늦어요", "할 일", "order:b"),
+            threeParts("메일 카드", "근거", "까닭", "someone@example.com 에 답할게요", "mail:c"),
+            threeParts("물건 카드", "가상몰에서 산 무선 이어폰의 교환 기한이 금요일이에요", "까닭", "할 일", "order:d"));
+
+        SuggestionBlock.Read read = SuggestionBlock.read(answer(cards), CATEGORIES);
+
+        assertThat(read.cards()).extracting(SuggestionBlock.Card::title).containsExactly("물건 카드");
+        assertThat(read.dropped()).containsEntry("SENSITIVE", 3);
+    }
+
+
+    @Test
+    @DisplayName("readIds 와 skipped 는 꼴이 달라도 그대로 남고 글이 아닌 원소만 빠지며 앞 몇 개와 60자로 잘린다. readFrom 은 없어도 카드가 남고 80자로 잘린다")
+    void keepsReadRecordsWithoutChecking() {
+        String withReads = card("읽은 기록 카드", "life", "knowledge:r").replace("}",
+            ", \"readIds\": [\"execution:41\", 7, \"아무 글\", null, \"" + "x".repeat(70) + "\", \"memory:1\", \"memory:2\", \"memory:3\"],"
+                + " \"readFrom\": \"" + "가".repeat(90) + "\"}");
+        String noReads = card("기록 없는 카드", "life", "knowledge:n");
+        StringBuilder skipped = new StringBuilder("[1, \"자유 글\"");
+        for (int i = 0; i < 12; i++) {
+            skipped.append(", \"execution:").append(i).append('"');
+        }
+        String answer = "<task-suggestions>{\"cards\": [" + withReads + "," + noReads + "], \"skipped\": " + skipped + "]}</task-suggestions>";
+
+        SuggestionBlock.Read read = SuggestionBlock.read(answer, CATEGORIES);
+
+        assertThat(read.cards()).hasSize(2);
+        SuggestionBlock.Card first = read.cards().getFirst();
+        assertThat(first.readIds()).containsExactly("execution:41", "아무 글", "x".repeat(60), "memory:1", "memory:2");
+        assertThat(first.readFrom()).isEqualTo("가".repeat(80));
+        assertThat(read.cards().get(1).readIds()).isEmpty();
+        assertThat(read.cards().get(1).readFrom()).isNull();
+        assertThat(read.skipped()).hasSize(10).startsWith("자유 글", "execution:0");
+    }
+
+
     private static String answer(String cards) {
         return "고른 제안이다.\n<task-suggestions>\n[" + cards + "]\n</task-suggestions>";
     }
 
 
     private static String card(String title, String category, String basis) {
-        return "{\"title\": \"" + title + "\", \"description\": \"마감이 다가와 서류를 모아야 한다\", \"goal\": \"메일로 온 안내를 보고 서류를 정리해 줘\","
+        return "{\"title\": \"" + title + "\", \"evidence\": \"연말정산 서류 마감이 다가와요\", \"why\": \"서류를 모아야 해요\", \"offer\": \"알려 주면 정리할게요\","
+            + " \"goal\": \"메일로 온 안내를 보고 서류를 정리해 줘\","
             + " \"steps\": [\"서류 목록 확인\", \"빠진 서류 정리\"], \"category\": \"" + category + "\", \"basis\": \"" + basis + "\"}";
+    }
+
+
+    private static String threeParts(String title, String evidence, String why, String offer, String basis) {
+        return "{\"title\": \"" + title + "\", \"evidence\": \"" + evidence + "\", \"why\": \"" + why + "\", \"offer\": \"" + offer + "\","
+            + " \"goal\": \"안내를 보고 정리해 줘\", \"steps\": [\"하나\", \"둘\"], \"category\": \"life\", \"basis\": \"" + basis + "\"}";
     }
 }

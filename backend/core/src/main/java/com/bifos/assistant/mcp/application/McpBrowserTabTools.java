@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
@@ -34,6 +35,8 @@ import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
+import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
+import com.bifos.assistant.mcp.browser.application.dto.PaymentHandoffAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
@@ -112,6 +115,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final McpBrowserTabDefinitions resources;
     private final McpBrowserActPlan actPlan;
     private final BrowserSiteTerms siteTerms;
+    private final BrowserWorkPages workPages;
 
 
     /**
@@ -144,18 +148,31 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /** 모델에 탭 번호를 노출하지 않고, 지금도 마지막으로 읽은 문서일 때만 사람에게 넘긴다. */
-    public Optional<String> paymentTab(McpCaller caller, String requested) {
+    public PaymentTabResult paymentTab(McpCaller caller, String requested) {
         if (purchase.usesChoice(caller) || refuseWrite(caller).isPresent() || !purchase.attended(caller) || actPlan.paymentHeld(caller).isPresent()) {
-            return Optional.empty();
+            return paymentTabRefused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
         }
         return tabs.withScreenAccess(caller.user().id(), () -> {
             if (ready(caller).isPresent()) {
-                return Optional.empty();
+                return paymentTabRefused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
             }
             String expected = "current".equals(requested) ? null : requested;
             ScreenRead screen = readPage(caller, expected, new LinkedHashMap<>(), false, null);
-            return screen == null || purchase.stale(caller, screen, List.of()) ? Optional.empty() : Optional.of(screen.tabId());
+            if (screen == null || purchase.stale(caller, screen, List.of())) {
+                return paymentTabRefused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
+            }
+            var access = purchase.paymentHandoffAccess(caller, screen);
+            return access == PaymentHandoffAccess.ALLOWED
+                ? new PaymentTabResult(screen.tabId(), null)
+                : paymentTabRefused(access == PaymentHandoffAccess.PURCHASE_NOT_GRANTED
+                    ? resources.text(BrowserToolText.PURCHASE_NOT_GRANTED_MESSAGE) + " " + resources.text(BrowserToolText.PURCHASE_NOT_GRANTED_NEXT)
+                    : "방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
         });
+    }
+
+
+    private static PaymentTabResult paymentTabRefused(String refusal) {
+        return new PaymentTabResult(null, refusal);
     }
 
 
@@ -557,6 +574,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (opened.isEmpty()) {
                 return actPlan.readFailure(PageReadStatus.BROWSER_STOPPED);
             }
+            // 비서가 열려던 주소를 작업 주소로 기억한다. 로그인 화면으로 넘어가도 로그인이 끝나면 이 주소로 돌아간다
+            workPages.visit(caller.user().id(), opened.get().id(), url.strip());
             String arrived = opened.get().url();
             try {
                 BrowserTabControl.requireWebAddress(arrived);

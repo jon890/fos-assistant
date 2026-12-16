@@ -10,7 +10,7 @@ export const FIELD_LABEL: Record<LoginField, string> = {
   password: "비밀번호",
   code: "인증번호",
   answer: "답",
-  captcha: "그림의 글자",
+  captcha: "답",
 };
 
 const FIELD_INPUT: Record<
@@ -20,8 +20,8 @@ const FIELD_INPUT: Record<
   username: { autoComplete: "username", placeholder: "아이디나 이메일" },
   password: { autoComplete: "current-password", placeholder: "비밀번호" },
   code: { autoComplete: "one-time-code", inputMode: "numeric" },
-  answer: { autoComplete: "off" },
-  captcha: { autoComplete: "off" },
+  answer: { autoComplete: "off", placeholder: "답" },
+  captcha: { autoComplete: "off", placeholder: "답" },
 };
 
 /** 칸 하나다. 비밀번호와 보안 질문의 답은 「보기」 가 있는 가린 칸, 인증번호는 큰 칸 하나다(스펙 DECISION95). */

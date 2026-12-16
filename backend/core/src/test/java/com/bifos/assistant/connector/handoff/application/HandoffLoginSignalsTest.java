@@ -144,7 +144,7 @@ class HandoffLoginSignalsTest {
         assertThat(HandoffLogins.noticeLine(LoginStep.REJECTED, "쿠팡", null)).contains("쿠팡 사이트가 로그인을 받지 않았어요. 화면에서 직접 로그인해 주세요");
         assertThat(HandoffLogins.noticeLine(LoginStep.RETURNED, "쿠팡", null))
             .contains("쿠팡 로그인이 되지 않았어요(사이트가 까닭을 보이지 않았어요). 카드에서 다시 해 보거나 화면에서 직접 로그인해 주세요");
-        assertThat(HandoffLogins.noticeLine(LoginStep.SETTLED, "쿠팡", null)).isEmpty();
+        assertThat(HandoffLogins.noticeLine(LoginStep.HUMAN, "쿠팡", null)).isEmpty();
     }
 
 

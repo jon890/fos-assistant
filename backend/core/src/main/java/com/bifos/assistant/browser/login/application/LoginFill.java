@@ -14,6 +14,7 @@ import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -244,7 +245,7 @@ public class LoginFill {
         // 제출 뒤 판정은 값을 넣은 문서의 호스트를 로그인 호스트로 본다. 같은 등록 도메인의 다른 호스트에서 넣었으면 그 호스트에 남은 화면을 끝으로 읽지 않는다
         LoginForm.Progress after = driver.progress(entry.userId, digest.host(), Optional.of(submitted), form.timeOrigin(), picks.fields().keySet());
         Judged judged = driver.await(connection, after, form.timeOrigin());
-        if (judged.step() != LoginStep.DONE && judged.form() != null && judged.form().timeOrigin() == form.timeOrigin()) {
+        if (judged.step() != LoginStep.LEFT && judged.form() != null && judged.form().timeOrigin() == form.timeOrigin()) {
             clearAfterSubmit(connection, entry.userId, digest, picks);
         }
         return new Attempt(new Judged(judged.step(), judged.form(), judged.progress(), true), null);
@@ -262,7 +263,7 @@ public class LoginFill {
         try {
             return driver.keep(connection, entry, source, digest, false);
         } catch (RuntimeException ex) {
-            log.info("login keep failed kind={}", ex.getClass().getSimpleName());
+            log.info("login keep failed cause={}", FailureCause.trace(ex));
             return KeepPress.NONE;
         }
     }
@@ -281,7 +282,7 @@ public class LoginFill {
                 entry.keptSites.add(entry.workingSite());
             }
         } catch (RuntimeException ex) {
-            log.info("login keep reread failed kind={}", ex.getClass().getSimpleName());
+            log.info("login keep reread failed cause={}", FailureCause.trace(ex));
         }
     }
 

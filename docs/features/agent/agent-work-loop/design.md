@@ -24,7 +24,7 @@
 | 모듈 | 책임과 지금 경로 |
 | --- | --- |
 | `connector.handoff`, `connector.action` | `HandoffLogins`, `HandoffButtons`, `ConnectorHandoffRepository`가 로그인 카드의 주인, 기한과 닫힘, 새 로그인과 사이트 선택의 대상 확인을 맡는다. `HandoffLoginTurns`의 앞 카드 정리와 로그인 요청의 카드 재사용도 같은 판정을 거친다. 결제 승인 유효성은 기존 승인 경로에 묻는다 |
-| `browser.login`, `browser.lock` | `BrowserLogins`와 `LoginEndCheck`가 확인한 로그인 결과, `BrowserTurns`와 `BrowserHumanCharge`가 가진 차례와 사람 차지를 읽기 포트로 제공한다. 탭을 닫고 잠금을 풀 때는 기존 로그인 탭 정리 경로를 쓴다 |
+| `browser.login`, `browser.lock` | `BrowserLogins`가 판단으로 확인한 로그인 결과, `BrowserTurns`와 `BrowserHumanCharge`가 가진 차례와 사람 차지를 읽기 포트로 제공한다. 탭을 닫고 잠금을 풀 때는 기존 로그인 탭 정리 경로를 쓴다 |
 | `orchestration` | `SubtaskScheduler`, `Subtasks`가 `delegated_subtask`의 현재 시도, 의존 관계와 끝을 소유한다. `WorkFinisher`와 `WorkResultSource`가 저장된 마무리 원인으로 결과 답 여부를 판정한다 |
 | `connector.handoff`, `worktree` | `ConnectorSubtaskWaits`가 유효한 기다림을 공급하고 `WorkTaskCards`와 `WorkCardState`가 줄과 카드의 공통 상태를 계산한다. `WorkTreeItems`는 이 응답으로 보드의 위치와 단계 링크를 고른다 |
 | `mcp.browser`, 웹 | MCP는 인증된 실행으로 현황을 읽고 기존 로그인 진입점으로 요청한다. 웹은 서버가 준 선택, 닫힘, 일 상태를 그린다. Hermes core와 브라우저 이미지 서비스의 권한은 그대로다 |

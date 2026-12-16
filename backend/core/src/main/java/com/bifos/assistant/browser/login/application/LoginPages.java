@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -98,7 +99,7 @@ public class LoginPages {
             }
             return LoginScreenCheck.UNREADABLE;
         } catch (RuntimeException ex) {
-            log.debug("login screen read failed kind={}", ex.getClass().getSimpleName());
+            log.debug("login screen read failed cause={}", FailureCause.trace(ex));
             return LoginScreenCheck.UNREADABLE;
         }
         if (read.isEmpty()) {
@@ -144,7 +145,7 @@ public class LoginPages {
                 }
             }
         } catch (RuntimeException ex) {
-            log.warn("login screen judge failed kind={}", ex.getClass().getSimpleName());
+            log.warn("login screen judge failed cause={}", FailureCause.trace(ex));
             verdict = ScreenVerdict.FAILED;
         } finally {
             mine.complete(verdict);
@@ -214,7 +215,7 @@ public class LoginPages {
             return reading.get().filter(form -> form != null && !form.url().isEmpty())
                 .map(form -> new LoginPage(form.url(), form.host()));
         } catch (RuntimeException ex) {
-            log.debug("login page read failed kind={}", ex.getClass().getSimpleName());
+            log.debug("login page read failed cause={}", FailureCause.trace(ex));
             return Optional.empty();
         }
     }

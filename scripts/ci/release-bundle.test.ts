@@ -282,11 +282,13 @@ test("브라우저 이미지 입력은 browser-image 아래가 바뀔 때만 달
   assert.notEqual(browserImageInputs(dir, changed), value);
 });
 
-test("migration 은 sql/ 와 java/ 에 원본 파일 이름과 내용 그대로 들어간다", (t) => {
+test("migration 은 sql/ 와 java/ 에 원본 파일 이름과 내용 그대로 들어가고 Java 폴더가 없으면 빈 자리로 둔다", (t) => {
   const out = temp(t);
   copyMigrations(ROOT, out);
   for (const [kind, source] of Object.entries(MIGRATION_SOURCES)) {
-    const names = readdirSync(join(ROOT, source)).sort();
+    const names = existsSync(join(ROOT, source))
+      ? readdirSync(join(ROOT, source)).sort()
+      : [];
     assert.deepEqual(
       readdirSync(join(out, "migrations", kind)).sort(),
       names,

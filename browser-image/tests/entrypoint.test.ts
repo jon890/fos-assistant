@@ -29,8 +29,11 @@ import {
   SERVICE_FAILED,
   SERVICE_HEAP_MB,
   WINDOW_SIZE,
+  chromiumCommand,
   clearSingletons,
   holdProfile,
+  KOREAN_LANGUAGES,
+  preferKorean,
   main,
   readServiceKey,
   stopChildren,
@@ -53,6 +56,64 @@ function captureStderr(t: TestContext): string[] {
   t.mock.method(console, "error", (line: string) => lines.push(line));
   return lines;
 }
+
+test("Chromium 을 한국어 화면과 한국어 Accept-Language 로 띄운다. 영어면 사이트가 보안문자 물음을 영어로 낸다", () => {
+  const args = chromiumCommand("/profile", 9222);
+  assert.ok(args.includes("--lang=ko-KR"));
+  assert.ok(args.includes("--accept-lang=ko-KR,ko"));
+  assert.equal(args.at(-1), "about:blank");
+});
+
+test("이미 있는 프로필의 언어 목록이 Chromium 기본값이면 한국어를 앞에 두고 다른 설정은 그대로 둔다", (t) => {
+  const profile = tempDir(t);
+  mkdirSync(join(profile, "Default"));
+  const file = join(profile, "Default", "Preferences");
+  writeFileSync(
+    file,
+    JSON.stringify({ intl: { selected_languages: "en-US,en" }, other: 1 }),
+  );
+  preferKorean(profile);
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf-8")), {
+    intl: {
+      selected_languages: KOREAN_LANGUAGES,
+      accept_languages: KOREAN_LANGUAGES,
+    },
+    other: 1,
+  });
+});
+
+test("사람이 고른 언어 목록과 프로필 없는 새 자리는 건드리지 않는다", (t) => {
+  const profile = tempDir(t);
+  preferKorean(profile);
+  assert.equal(existsSync(join(profile, "Default", "Preferences")), false);
+  mkdirSync(join(profile, "Default"));
+  const file = join(profile, "Default", "Preferences");
+  writeFileSync(
+    file,
+    JSON.stringify({ intl: { selected_languages: "ja,en" } }),
+  );
+  preferKorean(profile);
+  assert.equal(
+    JSON.parse(readFileSync(file, "utf-8")).intl.selected_languages,
+    "ja,en",
+  );
+});
+
+test("언어 목록 파일이 링크면 따라가지 않고 그대로 둔다", (t) => {
+  const profile = tempDir(t);
+  mkdirSync(join(profile, "Default"));
+  const target = join(profile, "elsewhere.json");
+  writeFileSync(
+    target,
+    JSON.stringify({ intl: { selected_languages: "en-US,en" } }),
+  );
+  symlinkSync(target, join(profile, "Default", "Preferences"));
+  preferKorean(profile);
+  assert.equal(
+    JSON.parse(readFileSync(target, "utf-8")).intl.selected_languages,
+    "en-US,en",
+  );
+});
 
 test("다른 호스트 이름의 잠금 링크를 지우고 링크가 가리키는 파일과 다른 프로필 파일은 남긴다", (t) => {
   const directory = tempDir(t);

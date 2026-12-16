@@ -173,7 +173,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     private boolean click(Order order, boolean auth, Runnable afterClick, PageActStatus result) {
         var tabs = mock(BrowserTabControl.class);
         var acts = mock(BrowserPageActs.class);
-        var gate = new BrowserPurchaseGrant(null, grants, tabs, acts, new McpBrowserTabDefinitions(), submissions);
+        var gate = new BrowserPurchaseGrant(null, grants, tabs, acts, new McpBrowserTabDefinitions(), null, submissions);
         var actor = new McpCaller(user, caller, new McpCallContext(session, session, "call-1"));
         var read = new PageRead(PageReadStatus.OK, "example.org", "주문서", "", false,
             List.of(Map.of("ref", "e1", "kind", "button", "label", "결제하기", "delegatable", true)), false, "doc");

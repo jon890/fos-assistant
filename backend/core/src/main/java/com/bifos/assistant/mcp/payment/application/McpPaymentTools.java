@@ -50,10 +50,10 @@ public class McpPaymentTools {
             return refused(UNATTENDED);
         }
         var target = browser.paymentTab(caller, tab);
-        if (target.isEmpty()) {
-            return refused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
+        if (!target.opened()) {
+            return refused(target.refusal());
         }
-        PaymentHandoffs.Opened opened = handoffs.open(caller.user().id(), caller.executionId(), target.get(), stage, order);
+        PaymentHandoffs.Opened opened = handoffs.open(caller.user().id(), caller.executionId(), target.tabId(), stage, order);
         return opened.opened() ? McpToolService.success(opened.message()) : refused(opened.message());
     }
 

@@ -179,7 +179,7 @@ export function useLoginCard(
     setLoadTry((count) => count + 1);
   }, []);
 
-  const settled = state?.step === "SETTLED";
+  const settled = state?.step === "HUMAN";
   // 다른 카드의 로그인을 기다리는 동안도 다시 로그인 중처럼 사람이 할 것 없이 끝나기를 되풀이해 읽는다
   const relogging =
     state?.notice === "relogging" || state?.notice === "elsewhere";
@@ -241,7 +241,8 @@ export function useLoginCard(
       setFailure(result.message);
       return;
     }
-    if (result.state.notice !== null) {
+    // 끝난 로그인만 넘기기를 마친다. 입력이나 추가 인증이 남은 카드(칸, 인증번호, 사람 할 일)나 안내가 붙은 카드는 화면을 닫고 그 카드를 보인다
+    if (result.state.notice !== null || result.state.step !== "DONE") {
       closeScreen();
       accept(result.state, false);
       return;
@@ -324,14 +325,14 @@ function useApprovalClock(state: LoginCardState | null) {
   // 사람이 보낸 요청(넣기, 단추, 다시 요청)의 응답은 새 승인 기다림이라 남은 시간을 못 찾으면 앞의 끝 시각을 버린다
   const update = useCallback((next: LoginCardState, fresh: boolean) => {
     const remaining = next.approval?.remaining ?? null;
-    if (!next.approval || next.step !== "SETTLED") setDeadline(null);
+    if (!next.approval || next.step !== "HUMAN") setDeadline(null);
     else if (remaining !== null) {
       const at = Date.now();
       setNow(at);
       setDeadline(at + remaining * 1000);
     } else if (fresh) setDeadline(null);
   }, []);
-  const approval = state?.step === "SETTLED" ? (state.approval ?? null) : null;
+  const approval = state?.step === "HUMAN" ? (state.approval ?? null) : null;
   useEffect(() => {
     if (deadline === null || !approval) return;
     const timer = window.setInterval(() => setNow(Date.now()), TICK_MS);

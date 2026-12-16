@@ -88,6 +88,8 @@ public enum BrowserToolText {
     PURCHASE_OPTION_MESSAGE("purchase.option.message", "step"),
     PURCHASE_QUANTITY_MESSAGE("purchase.quantity.message", "step"),
     PURCHASE_NOT_LOGGED_MESSAGE("purchase.not_logged.message"),
+    PURCHASE_NOT_GRANTED_MESSAGE("purchase.not_granted.message"),
+    PURCHASE_NOT_GRANTED_NEXT("purchase.not_granted.next"),
     PURCHASE_VERIFY_MESSAGE("purchase.verify.message"),
     PURCHASE_ACTION_MESSAGE("purchase.action.message"),
     PURCHASE_DONE_MESSAGE("purchase.done.message"),

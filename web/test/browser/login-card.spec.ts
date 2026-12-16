@@ -377,7 +377,7 @@ async function cardWithLogin(
   // 사람이 할 것이 정해진 단계로 열리면 카드가 저절로 펼쳐진다
   const waiting =
     "step" in first &&
-    ["SETTLED", "CODE", "QUESTION", "CAPTCHA", "CONSENT", "ACCOUNT"].includes(
+    ["HUMAN", "CODE", "QUESTION", "CAPTCHA", "CONSENT", "ACCOUNT"].includes(
       first.step as string,
     );
   if (waiting) {
@@ -619,7 +619,7 @@ test("끝난 카드의 저절로 마침이 거절되면 다시 저절로 보내�
 
   await page.clock.runFor(2_000);
   await expect(card).toContainText(
-    "아직 로그인이 안 됐어요. 휴대폰에서 승인을 마친 뒤 다시 눌러 주세요.",
+    "아직 로그인이 안 됐어요. 카드의 안내대로 남은 단계를 마친 뒤 다시 눌러 주세요.",
   );
   await expect(card).toContainText("로그인을 아직 마치지 못했어요");
   await expect(card).not.toContainText("로그인했어요");
@@ -640,7 +640,7 @@ test("승인이 끝나지 않았는데 「로그인을 마쳤어요」 를 누�
   page,
 }) => {
   const { card, closes } = await cardWithLogin(page, SETTLED, []);
-  await expect(card).toContainText("휴대폰에서 승인해 주세요");
+  await expect(card).toContainText("화면에서 남은 로그인 단계를 마쳐 주세요");
   let ready = false;
   await page.route(`**/handoffs/${ID}/close`, (route) =>
     ready
@@ -654,7 +654,7 @@ test("승인이 끝나지 않았는데 「로그인을 마쳤어요」 를 누�
   const done = card.getByRole("button", { name: "로그인을 마쳤어요" });
   await done.click();
   await expect(card).toContainText(
-    "아직 로그인이 안 됐어요. 휴대폰에서 승인을 마친 뒤 다시 눌러 주세요.",
+    "아직 로그인이 안 됐어요. 카드의 안내대로 남은 단계를 마친 뒤 다시 눌러 주세요.",
   );
   await expect(done).toBeVisible();
   expect(closes).toEqual([]);
@@ -700,11 +700,11 @@ test("마침이 거절된 뒤 서버가 다시 끝을 알리면 지난 거절 �
     .getByTestId("assistant-message")
     .last()
     .getByTestId("login-card");
-  await expect(card).toContainText("휴대폰에서 승인해 주세요");
+  await expect(card).toContainText("화면에서 남은 로그인 단계를 마쳐 주세요");
 
   await card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
   await expect(card).toContainText(
-    "아직 로그인이 안 됐어요. 휴대폰에서 승인을 마친 뒤 다시 눌러 주세요.",
+    "아직 로그인이 안 됐어요. 카드의 안내대로 남은 단계를 마친 뒤 다시 눌러 주세요.",
   );
 
   // 휴대폰 승인을 마쳐 서버가 작업 탭을 확인한 끝을 알린다
@@ -771,7 +771,7 @@ test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카�
   page,
 }) => {
   const settled = await cardWithLogin(page, STATE, [
-    { ...STATE, step: "SETTLED", fields: [] },
+    { ...STATE, step: "HUMAN", fields: [] },
   ]);
   await enterLogin(
     page,
@@ -784,7 +784,9 @@ test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카�
     false,
   );
 
-  await expect(settled.card).toContainText("휴대폰에서 승인해 주세요");
+  await expect(settled.card).toContainText(
+    "화면에서 남은 로그인 단계를 마쳐 주세요",
+  );
   await settled.card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
   await expect(page.getByTestId("login-card")).toHaveCount(0);
   expect(settled.closes).toEqual([{ outcome: "DONE" }]);
@@ -919,7 +921,7 @@ test("넘겨받은 화면의 「그만할래요」 는 서버를 부르지 않�
   expect(dones).toEqual([]);
 });
 
-const SETTLED = { ...STATE, step: "SETTLED", fields: [] };
+const SETTLED = { ...STATE, step: "HUMAN", fields: [] };
 const APPROVAL = {
   guide: ["카카오톡 메시지를 확인해 주세요. <b>굵게</b> **별표**"],
   remaining: 299,
@@ -939,7 +941,7 @@ test("5분 뒤 작업 탭이 아직 열리지 않았으면 승인 카드를 두�
   await page.clock.install();
   await fakeScreen(page);
   const { card, closes } = await cardWithLogin(page, SETTLED, []);
-  await expect(card).toContainText("휴대폰에서 승인해 주세요");
+  await expect(card).toContainText("화면에서 남은 로그인 단계를 마쳐 주세요");
   let ready = false;
   await page.route(`**/handoffs/${ID}/close`, (route) =>
     ready
@@ -1165,6 +1167,44 @@ test("원격 화면으로 로그인했는데 값을 받지 못했으면 다시 �
   expect(closes).toEqual([{ outcome: "DONE" }]);
 });
 
+test("원격 화면에서 「다 했어요」 를 눌렀는데 아직 아이디와 비밀번호가 남았다는 카드가 오면 넘기기를 마치지 않고 화면을 닫아 그 칸을 보인다 @both", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  const { card, closes } = await cardWithLogin(
+    page,
+    { ...STATE, step: "UNKNOWN", fields: [] },
+    [],
+  );
+  await page.route(`**/handoffs/${ID}/login/screen`, (route) =>
+    route.fulfill({
+      json: { ...STATE, step: "UNKNOWN", fields: [], tab: "LOGIN9" },
+    }),
+  );
+  await page.route(`**/handoffs/${ID}/login/done`, (route) =>
+    route.fulfill({ json: { ...STATE, tab: "LOGIN9" } }),
+  );
+
+  await card.getByRole("button", { name: "화면에서 직접 할게요" }).click();
+  const screen = card.getByTestId("login-card-screen");
+  await expect(screen).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+  await fake.push([
+    ["frame", { data: FRAME, width: 400, height: 600 }],
+    [
+      "screen",
+      { title: "로그인", url: "https://example.com/login", attached: false },
+    ],
+  ]);
+  await screen.getByRole("button", { name: "다 했어요" }).click();
+
+  await expect(screen).toHaveCount(0);
+  await expect(card.getByLabel("아이디")).toBeVisible();
+  await expect(card.getByLabel("비밀번호")).toBeVisible();
+  await expect(page.getByTestId("login-card")).toHaveCount(1);
+  expect(closes).toEqual([]);
+});
+
 test("카드 단추를 누르면 그 번호를 서버에 보내며 응답 전에 한 줄로 접고, 돌아온 인증번호 단계의 칸을 보인다 @both", async ({
   page,
 }) => {
@@ -1248,6 +1288,7 @@ test("보안 질문은 질문 글과 가린 답 칸을, 그림 글자는 그림�
 }) => {
   await page.clock.install();
   const question = "가장 기억에 남는 선생님 이름은?";
+  const asked = "영수증의 총 금액은 얼마인가요?";
   const { card, posts } = await cardWithLogin(
     page,
     { ...STATE, step: "QUESTION", fields: ["answer"], question },
@@ -1257,6 +1298,7 @@ test("보안 질문은 질문 글과 가린 답 칸을, 그림 글자는 그림�
         step: "CAPTCHA",
         fields: ["captcha"],
         captcha: { image: CAPTCHA_PNG, refresh: "cccccccccccccccc" },
+        siteMessage: asked,
       },
       { ...STATE, step: "DONE", fields: [], notice: "saved", tab: null },
     ],
@@ -1270,25 +1312,83 @@ test("보안 질문은 질문 글과 가린 답 칸을, 그림 글자는 그림�
         step: "CAPTCHA",
         fields: ["captcha"],
         captcha: { image: CAPTCHA_PNG, refresh: "dddddddddddddddd" },
+        siteMessage: asked,
       },
     });
   });
 
   await expect(card.getByTestId("login-card-question")).toHaveText(question);
   await expect(card).toContainText("화면의 질문에 답해 주세요");
-  await expect(card.getByLabel("답")).toHaveAttribute("type", "password");
-  await enterLogin(page, card, [["답", "김선생"]], "확인");
+  // 답 칸의 이름은 화면의 질문 글이다
+  await expect(card.getByLabel(question)).toHaveAttribute("type", "password");
+  await enterLogin(page, card, [[question, "김선생"]], "확인");
 
   const picture = card.getByTestId("login-card-captcha");
   await expect(picture).toHaveAttribute("src", CAPTCHA_PNG);
-  await expect(card).toContainText("그림의 글자를 넣어 주세요");
+  await expect(card.getByTestId("login-card-question")).toHaveText(asked);
   await card.getByRole("button", { name: "다른 그림" }).click();
   await expect.poll(() => actions).toEqual([{ action: "cccccccccccccccc" }]);
-  await enterLogin(page, card, [["그림의 글자", "XK3P9"]], "확인");
+  await enterLogin(page, card, [[asked, "XK3P9"]], "확인");
 
   await expect
     .poll(() => posts)
     .toEqual([{ answer: "김선생" }, { captcha: "XK3P9" }]);
+});
+
+test("그림 보안문자 카드는 판단이 옮긴 화면의 물음을 띠가 아니라 그림 아래 답 칸 바로 위 Q 줄에 한 번만 보이고, 그 물음이 답 칸의 이름이며 그림을 카드 폭으로 그린다 @both", async ({
+  page,
+}) => {
+  const asked = "가장 비싼 물건의 개당 가격을 넣어 주세요";
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...STATE,
+      step: "CAPTCHA",
+      fields: ["captcha"],
+      captcha: { image: CAPTCHA_PNG, refresh: null },
+      siteMessage: asked,
+    },
+    [],
+  );
+
+  const line = card.getByTestId("login-card-question");
+  await expect(line).toHaveText(asked);
+  // 물음은 띠에 함께 두지 않는다. 카드에 한 번만 보인다
+  await expect(card.getByText(asked)).toHaveCount(1);
+  await expect(card).not.toContainText("로그인을 받지 않았어요");
+  const picture = card.getByTestId("login-card-captcha");
+  await expect(picture).toBeVisible();
+  const input = card.getByLabel(asked);
+  await expect(input).toBeVisible();
+  const box = await picture.boundingBox();
+  const cardBox = await card.boundingBox();
+  const lineBox = await line.boundingBox();
+  const inputBox = await input.boundingBox();
+  // 그림은 카드 폭의 대부분을 쓴다. 옛 카드는 높이 56px 띠에 줄여 그려 물음이 잘렸다
+  expect(box!.width).toBeGreaterThan(cardBox!.width * 0.6);
+  // 그림 → Q 줄 → 답 칸 순서다
+  expect(lineBox!.y).toBeGreaterThan(box!.y + box!.height);
+  expect(inputBox!.y).toBeGreaterThan(lineBox!.y + lineBox!.height - 1);
+});
+
+test("그림 보안문자 카드에 판단이 옮긴 물음이 없으면 Q 줄에 기본 안내를 보이고 그 줄이 답 칸의 이름이다", async ({
+  page,
+}) => {
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...STATE,
+      step: "CAPTCHA",
+      fields: ["captcha"],
+      captcha: { image: CAPTCHA_PNG, refresh: null },
+    },
+    [],
+  );
+
+  const line = card.getByTestId("login-card-question");
+  await expect(line).not.toBeEmpty();
+  const text = (await line.textContent()) ?? "";
+  await expect(card.getByLabel(text)).toBeVisible();
 });
 
 test("시간이 지난 카드의 「다시 요청」 은 서버에 한 번 보내고 돌아온 새 승인 화면의 남은 시간을 보인다 @both", async ({
@@ -1755,7 +1855,7 @@ test("제출 중에 응답이 끝나 카드 자리가 바뀌어도 새 카드가
   release();
 
   const next = page.getByTestId("login-card");
-  await expect(next).toContainText("휴대폰에서 승인해 주세요");
+  await expect(next).toContainText("화면에서 남은 로그인 단계를 마쳐 주세요");
   await expect(
     next.getByRole("button", { name: "로그인을 마쳤어요" }),
   ).toBeVisible();
@@ -1815,7 +1915,7 @@ test("새 카드의 처음 읽기가 제출 응답보다 늦게 와도 제출 �
   release();
 
   const next = page.getByTestId("login-card");
-  await expect(next).toContainText("휴대폰에서 승인해 주세요");
+  await expect(next).toContainText("화면에서 남은 로그인 단계를 마쳐 주세요");
   await expect(
     next.getByRole("button", { name: "로그인을 마쳤어요" }),
   ).toBeVisible();
@@ -1843,7 +1943,7 @@ test("처음 읽기가 겹침이면 다시 읽고, 계속 실패하면 오류와
   await expect(again.getByRole("button", { name: "다시 읽기" })).toBeVisible();
   fail = false;
   await again.getByRole("button", { name: "다시 읽기" }).click();
-  await expect(again).toContainText("휴대폰에서 승인해 주세요");
+  await expect(again).toContainText("화면에서 남은 로그인 단계를 마쳐 주세요");
   void card;
 });
 

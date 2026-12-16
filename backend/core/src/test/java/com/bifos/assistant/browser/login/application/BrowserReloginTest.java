@@ -252,10 +252,10 @@ class BrowserReloginTest {
         assertThat(wrong.reason()).isEqualTo(SavedLoginReason.WRONG_PASSWORD);
         assertThat(wrong.tab()).isSameAs(tab);
 
-        fillReturns(LoginStep.SETTLED);
+        fillReturns(LoginStep.HUMAN);
         Relogin settled = relogin.attempt(OWNER, STUCK, 12L);
         assertThat(settled.reason()).isEqualTo(SavedLoginReason.NEEDS_HUMAN);
-        assertThat(settled.step()).isEqualTo(LoginStep.SETTLED);
+        assertThat(settled.step()).isEqualTo(LoginStep.HUMAN);
 
         fillReturns(LoginStep.CODE);
         assertThat(relogin.attempt(OWNER, STUCK, 13L).step()).isEqualTo(LoginStep.CODE);
@@ -632,7 +632,7 @@ class BrowserReloginTest {
         siteRow(0, LoginMethod.site());
         rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site(), Instant.parse("2026-12-02T00:00:00Z"), 0));
         stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
-        for (LoginStep step : List.of(LoginStep.SETTLED, LoginStep.CODE, LoginStep.UNKNOWN)) {
+        for (LoginStep step : List.of(LoginStep.HUMAN, LoginStep.CODE, LoginStep.UNKNOWN)) {
             fillReturns(step);
 
             Relogin result = relogin.attempt(OWNER, STUCK, (long)step.ordinal() + 20);
@@ -667,7 +667,7 @@ class BrowserReloginTest {
         rows.clear();
         rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site(), null, 0));
         stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
-        providerReturns(ReloginTry.Result.STOP, LoginStep.SETTLED);
+        providerReturns(ReloginTry.Result.STOP, LoginStep.HUMAN);
 
         for (long origin = 31; origin <= 34; origin++) {
             relogin.attempt(OWNER, STUCK, origin);
@@ -773,7 +773,7 @@ class BrowserReloginTest {
         rows.clear();
         rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site(), null, 0));
         stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
-        providerReturns(ReloginTry.Result.STOP, LoginStep.SETTLED);
+        providerReturns(ReloginTry.Result.STOP, LoginStep.HUMAN);
         relogin.attempt(OWNER, STUCK, 41L);
         relogin.attempt(OWNER, STUCK, 42L);
         // 간편 로그인으로 끝나 방식만 있는 사이트 줄이 생겼다

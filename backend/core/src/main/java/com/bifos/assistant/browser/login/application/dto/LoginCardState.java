@@ -17,7 +17,7 @@ import java.util.List;
  * 는 계정 고르기 화면의 계정 항목이고 사람이 고르면 그 번호로 {@code action} 입구를 부른다(설계 「PR9 동의와 계정 고르기」). 화면 글과 그림은 이 응답에만 나간다.
  * {@code working} 은 {@code WORKING} 일 때 사람이 누른 종류({@code credentials}, {@code code}, {@code answer}, {@code provider}, {@code consent},
  * {@code account}, {@code request})다. {@code siteMessage} 는 {@code REJECTED} 의 사이트 문구나 {@code RETURNED} 의 창 글이고 넣은 값으로 가린 요약에서
- * 꺼낸다. {@code saved} 는 이 진행 기록이 받은 값을 확인 안 됨으로 저장했으면 {@code unverified} 다(설계 「PR11 접힌 줄과 서버 단계」 의 카드 상태의 새 칸).
+ * 꺼낸다. {@code HUMAN} 과 {@code CAPTCHA} 면 판단이 쓴 안내 한 줄(그림 보안문자면 화면의 물음을 옮긴 글)을 넣은 값으로 가린 것이다. {@code saved} 는 이 진행 기록이 받은 값을 확인 안 됨으로 저장했으면 {@code unverified} 다(설계 「PR11 접힌 줄과 서버 단계」 의 카드 상태의 새 칸).
  */
 public record LoginCardState(
     String site, String siteName, LoginStep step, List<String> fields, String notice, String tab, LoginApproval approval, List<Choice> providers,
@@ -29,6 +29,10 @@ public record LoginCardState(
     public static final String SECONDARY = "secondary";
 
     public LoginCardState {
+        // 로그인 호스트를 벗어났다는 판정 식 표시는 판단을 부를 차례일 뿐 카드 단계가 아니다. 판단을 받지 못했으면 원격 화면을 권한다
+        if (step == LoginStep.LEFT) {
+            step = LoginStep.UNKNOWN;
+        }
         fields = List.copyOf(fields);
         providers = List.copyOf(providers);
         codeRequests = List.copyOf(codeRequests);

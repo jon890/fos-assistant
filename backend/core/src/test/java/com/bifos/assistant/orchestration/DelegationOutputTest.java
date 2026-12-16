@@ -2,7 +2,6 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.chat.nextturn.application.port.DelegationOutputClip;
 import com.bifos.assistant.orchestration.application.DelegationOutput;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -14,9 +13,19 @@ class DelegationOutputTest {
 
     private static final String NOTICE = "\n\n[답이 5자를 넘어 뒷부분을 잘랐다]";
 
-    private final DelegationOutputClip clip = new DelegationOutput(LiveProperties.fixed(
+    private final DelegationOutput clip = new DelegationOutput(LiveProperties.fixed(
         DelegationProperties.class,
         new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 5, Duration.ofSeconds(20), Duration.ZERO)));
+
+
+    @Test
+    @DisplayName("구매 거절 사유는 해당 하위 작업의 결과 앞에 한 번만 남긴다")
+    void carriesPurchaseRefusalToParent() {
+        clip.purchaseNotGranted(7L);
+        assertThat(clip.withPurchaseResult(8L, "다른 답")).isEqualTo("다른 답");
+        assertThat(clip.withPurchaseResult(7L, "상품을 찾았다")).startsWith("이 일에는 구매 맡김이 없어 주문 준비를 하지 못했다.").endsWith("상품을 찾았다");
+        assertThat(clip.withPurchaseResult(7L, "다음 답")).isEqualTo("다음 답");
+    }
 
 
     @Test

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
@@ -39,15 +40,21 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 맡길 일 탭의 비서 제안(docs/features/agent/task-catalog/design.md 의 「제안의 하루와 상태(PR3)」, 「제안 실행(PR3)」, 「제안 결과 받기(PR3)」, 「숨기기와 시작
- * 기록(PR3)」, 스펙 REQ9, REQ10, REQ11, REQ14, REQ15, REQ17)을 대역 Hermes 로 돌린다. 테스트 시각의 기준은 2026-11-02 09:00(서울)이다. 모든 값은 합성이다.
+ * 기록(PR3)」, 「근거를 보이는 제안(PR5, PR6)」, 스펙 REQ9, REQ10, REQ11, REQ14, REQ15, REQ17, REQ20, REQ23)을 대역 Hermes 로 돌린다. 테스트 시각의 기준은 2026-11-02 09:00(서울)이다. 모든 값은 합성이다.
  */
 @BackendIntegrationTest
 @LongProactiveCheckTimeouts
 @OverrideProperties("assistant.task-catalog.suggestions.enabled=true")
+@ExtendWith(OutputCaptureExtension.class)
 class TaskSuggestRunTest extends ProactiveTestSupport {
 
     private static final String TAX = "연말정산 서류 정리해 드릴게요";
@@ -70,6 +77,9 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
 
     @Autowired
     RoomConversations rooms;
+
+    @Autowired
+    TextCipher cipher;
 
     private CurrentUser user;
     private Agent primary;
@@ -165,6 +175,7 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         SuggestionStart started = cards.start(user, car);
         assertThat(started.goal()).isEqualTo("메일로 온 안내를 보고 서류를 정리해 줘");
         assertThat(started.steps()).containsExactly("조건 정하기", "비교하기");
+        assertThat(started.evidence()).isEqualTo("안내 메일의 마감이 이번 주예요");
         assertThat(cards.state(user).cards()).extracting(SuggestedCard::id).containsExactly(tax);
         assertThatThrownBy(() -> cards.start(user, "0".repeat(32)))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.TASK_SUGGESTION_NOT_FOUND));
@@ -177,6 +188,62 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
         awaitIdle();
         assertThat(cards.state(user).cards()).as("시작한 근거는 받을 때 빠진다").extracting(SuggestedCard::id).containsExactly(tax);
         assertThat(stub().received().getLast().input()).contains("자동차 보험 갱신", "사용자가 시작함");
+    }
+
+
+    @Test
+    @DisplayName("봉인 칸을 풀면 버전 2 에 세 칸과 읽은 곳 기록이 있고, 로그 줄에는 카드 순번과 번호 꼴의 기록만 있으며 카드 글과 readFrom 과 글이 든 원소는 없다")
+    void storesVersionTwoAndLogsOnlyNumbers(CapturedOutput output) throws Exception {
+        String readCard = card(TAX, "life", "knowledge:year-end-tax@2027-01-15")
+            .replace("\"readIds\": [\"memory:7\"]", "\"readIds\": [\"memory:7\", \"execution:41\", \"지식 문서 연말정산 준비\"]");
+        answers("고른 제안이다.\n<task-suggestions>\n{\"cards\": [" + readCard + "," + card(CAR, "money", "mail:m-17")
+            + "], \"skipped\": [\"execution:42\", \"로그인 필요한 쇼핑몰\"]}\n</task-suggestions>");
+        cards.prepare(user);
+        awaitIdle();
+
+        ProactiveCheck check = onlyRow();
+        JsonNode stored = JsonMapper.builder().build().readTree(plainResult(check));
+        assertThat(stored.path("version").asInt()).isEqualTo(2);
+        assertThat(stored.path("skipped").toString()).isEqualTo("[\"execution:42\",\"로그인 필요한 쇼핑몰\"]");
+        JsonNode first = stored.path("cards").get(0);
+        assertThat(first.path("evidence").asString()).isEqualTo("안내 메일의 마감이 이번 주예요");
+        assertThat(first.path("why").asString()).isEqualTo("늦으면 다시 받아야 해요");
+        assertThat(first.path("offer").asString()).isEqualTo("알려 주면 정리할게요");
+        assertThat(first.path("description").asString()).isEqualTo("안내 메일의 마감이 이번 주예요. 늦으면 다시 받아야 해요. 알려 주면 정리할게요.");
+        assertThat(first.path("readIds").toString()).isEqualTo("[\"memory:7\",\"execution:41\",\"지식 문서 연말정산 준비\"]");
+        assertThat(first.path("readFrom").asString()).isEqualTo("메일함의 안내 메일");
+
+        List<String> logged = output.getAll().lines().filter(line -> line.contains("비서 제안을 받았다") && line.contains("checkId=" + check.id() + " "))
+            .toList();
+        assertThat(logged).singleElement().satisfies(line -> {
+            assertThat(line).contains("reads=0:[memory:7,execution:41,+1];1:[memory:7]", "skipped=[execution:42,+1]");
+            assertThat(line).doesNotContain("연말정산", "자동차", "안내 메일", "메일함", "쇼핑몰");
+        });
+    }
+
+
+    @Test
+    @DisplayName("버전 1 로 저장한 줄을 읽으면 근거 칸 없이 지금처럼 보이고, 시작해도 근거 한 줄이 없다")
+    void readsVersionOneRows() throws Exception {
+        answers(suggestions(card(TAX, "life", "knowledge:year-end-tax@2027-01-15")));
+        cards.prepare(user);
+        awaitIdle();
+        ProactiveCheck check = onlyRow();
+        String id = cards.state(user).cards().getFirst().id();
+        jdbc.update("UPDATE proactive_check SET result_text = ?, result_key_id = NULL WHERE id = ?",
+            "{\"version\":1,\"cards\":[{\"id\":\"" + id + "\",\"title\":\"" + TAX + "\",\"description\":\"마감이 다가와 준비가 필요하다\","
+                + "\"goal\":\"서류를 정리해 줘\",\"steps\":[\"확인\",\"정리\"],\"category\":\"life\",\"basis\":\"knowledge:year-end-tax@2027-01-15\"}]}",
+            check.id());
+
+        assertThat(cards.state(user).cards()).singleElement().satisfies(card -> {
+            assertThat(card.description()).isEqualTo("마감이 다가와 준비가 필요하다");
+            assertThat(card.evidence()).isNull();
+            assertThat(card.readIds()).isEmpty();
+        });
+        assertThat(cards.start(user, id).evidence()).isNull();
+
+        jdbc.update("UPDATE proactive_check SET result_text = ? WHERE id = ?", "{\"version\":9,\"cards\":[]}", check.id());
+        assertThat(cards.state(user).cards()).as("모르는 버전은 빈 목록이다").isEmpty();
     }
 
 
@@ -312,13 +379,24 @@ class TaskSuggestRunTest extends ProactiveTestSupport {
 
 
     private static String suggestions(String... cards) {
-        return "고른 제안이다.\n<task-suggestions>\n[" + String.join(",", cards) + "]\n</task-suggestions>";
+        return "고른 제안이다.\n<task-suggestions>\n{\"cards\": [" + String.join(",", cards) + "], \"skipped\": []}\n</task-suggestions>";
     }
 
 
     private static String card(String title, String category, String basis) {
-        return "{\"title\": \"" + title + "\", \"description\": \"마감이 다가와 준비가 필요하다\", \"goal\": \"메일로 온 안내를 보고 서류를 정리해 줘\","
-            + " \"steps\": [\"조건 정하기\", \"비교하기\"], \"category\": \"" + category + "\", \"basis\": \"" + basis + "\"}";
+        return "{\"title\": \"" + title + "\", \"evidence\": \"안내 메일의 마감이 이번 주예요\", \"why\": \"늦으면 다시 받아야 해요\","
+            + " \"offer\": \"알려 주면 정리할게요\", \"goal\": \"메일로 온 안내를 보고 서류를 정리해 줘\","
+            + " \"steps\": [\"조건 정하기\", \"비교하기\"], \"category\": \"" + category + "\", \"basis\": \"" + basis + "\","
+            + " \"readIds\": [\"memory:7\"], \"readFrom\": \"메일함의 안내 메일\"}";
+    }
+
+
+    /** 그 줄의 봉인 칸을 푼 글이다. KEK 가 없는 설치면 평문 그대로다. */
+    private String plainResult(ProactiveCheck check) {
+        return check.resultKeyId() == null
+            ? check.resultText()
+            : cipher.open(check.resultKeyId(), check.userId(), "proactive_check:" + check.id() + ":result:user:" + check.userId(), check.resultText())
+                .orElseThrow();
     }
 
 

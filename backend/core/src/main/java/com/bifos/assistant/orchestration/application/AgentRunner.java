@@ -255,14 +255,15 @@ public class AgentRunner {
             return new AgentRun(failed, ChildResult.failed(failed.id(), code), null);
         }
 
+        String output = delegationOutput.withPurchaseResult(execution.id(), result.output());
         AgentExecution completed = childRunEvents.end(
             recording,
             () -> delegationKey == null
                 ? executions.complete(execution, target, result, choice)
-                : executions.complete(execution, target, result, choice, delegationOutput.clip(result.output())),
+                : executions.complete(execution, target, result, choice, delegationOutput.clip(output)),
             ExecutionEventType.RUN_COMPLETED,
             null);
-        return new AgentRun(completed, ChildResult.succeeded(completed.id(), result.output()), result.sessionId());
+        return new AgentRun(completed, ChildResult.succeeded(completed.id(), output), result.sessionId());
     }
 
 

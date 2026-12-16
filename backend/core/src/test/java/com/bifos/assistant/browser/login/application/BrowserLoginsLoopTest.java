@@ -1,0 +1,220 @@
+package com.bifos.assistant.browser.login.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import com.bifos.assistant.browser.login.application.dto.Judged;
+import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.dto.Relogin;
+import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
+import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 로그인 고리(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」)에서 끝은 판단만 정하는지 본다. 판단이 끝이라고 보면 작업 탭을 다시 열어 판단을
+ * 뒤집지 않고 기억한 작업 주소로 돌아가고, 사람 할 일이면 판단의 안내 한 줄을 보이며, 사람이 마쳤다고 하면 로그인 탭을 다시 판단한다. 운영에서 작업 탭
+ * 확인이 늘 실패해 카드가 휴대폰 승인 문구에 머물던 결함의 회귀 테스트다.
+ */
+@DisplayName("로그인 고리의 끝 판단")
+class BrowserLoginsLoopTest {
+
+    private static final Long OWNER = 7L;
+    private static final String START = "https://login.example.com/login";
+    private static final String WORK = "https://shop.example.com/item/1";
+
+    private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+    private final LoginElements elements = mock(LoginElements.class);
+    private final AtomicReference<String> answer = new AtomicReference<>();
+    private BrowserLogins logins;
+    private CardLoginFinish finish;
+
+
+    @BeforeEach
+    void setUp() {
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenReturn(Instant.parse("2026-12-14T00:00:00Z"));
+        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
+        LoginCards cards = BrowserLoginsTest.cards(driver, mock(SavedLogins.class), new LoginWaits(driver, clock));
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.ofNullable(answer.get())), cards, JudgeDoubles.NOW,
+            JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
+        logins = new BrowserLogins(driver, judging, new LoginFill(driver, judging), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class), cards,
+            BrowserLoginsTest.passthroughSteps(), clock);
+        finish = new CardLoginFinish(logins, judging, new LoginWaits(mock(BrowserLoginDriver.class), clock));
+        when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);
+        screen(1);
+    }
+
+
+    /** 로그인 탭에 보일 화면이다. {@code origin} 을 바꾸면 다른 문서라 판단을 새로 부른다. */
+    private void screen(double origin) {
+        when(elements.digest(OWNER, "T1")).thenReturn(Optional.of(new LoginScreenDigest(START, "로그인", origin, List.of(),
+            List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")), List.of())));
+    }
+
+
+    /** 값을 넣고 제출한 뒤의 로그인 탭 진행 기록이다. 작업 주소를 기억한 로그인 탭이다. */
+    private static LoginEntry submittedEntry() {
+        LoginEntry entry = new LoginEntry(OWNER, Instant.parse("2026-12-14T00:00:00Z"));
+        entry.judgeOrigin = 11L;
+        entry.site = "example.com";
+        entry.tab = new LoginTab("T1", "login.example.com", () -> {
+        }, START, "STUCK", WORK);
+        entry.progress = new LoginForm.Progress("login.example.com", Optional.of(LoginStep.CREDENTIALS), 1, Set.of("username", "password"), false);
+        entry.submits = 1;
+        return entry;
+    }
+
+
+    /** 저장값 다시 로그인이 사람 할 일에서 멈춰 카드가 이어받은 진행 기록을 그 넘기기에 등록한다. */
+    private LoginEntry adopted(UUID key) {
+        LoginEntry entry = submittedEntry();
+        logins.adopt(key, OWNER, new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "example.com", LoginStep.HUMAN,
+            entry.progress, entry.tab, List.of()));
+        LoginEntry registered = logins.entry(OWNER, key).orElseThrow();
+        registered.judgeOrigin = 11L;
+        registered.submits = 1;
+        return registered;
+    }
+
+
+    /** 제출 뒤 판정 식이 칸 모양을 정하지 못한 화면이다. 끝인지는 판단이 정한다. */
+    private static Judged moved(LoginEntry entry, LoginStep step) {
+        return new Judged(step, new LoginForm(START, 2, false, List.of()), entry.progress, true);
+    }
+
+
+    @Test
+    @DisplayName("제출 뒤 판단이 끝이라고 보면 작업 탭을 다시 판정하지 않고 끝내며 기억한 작업 주소로 돌아가기를 한 번 부른다")
+    void judgedDoneFinishesWithoutWorkTabCheck() {
+        answer.set("{\"login\": false}");
+        // 작업 주소를 열지 못해도 끝을 뒤집지 않는다. 비서가 다음 화면에서 로그인을 다시 보면 고리를 처음부터 연다
+        when(driver.resumeWork(anyLong(), any())).thenReturn(false);
+        LoginEntry entry = submittedEntry();
+
+        LoginCardState state = logins.applied(entry, moved(entry, LoginStep.UNKNOWN));
+
+        assertThat(state.step()).isEqualTo(LoginStep.DONE);
+        assertThat(entry.finished).isTrue();
+        verify(driver, times(1)).resumeWork(OWNER, entry.tab);
+    }
+
+
+    @Test
+    @DisplayName("로그인 탭이 로그인 호스트를 벗어나도 판단이 아이디와 비밀번호 화면이라고 보면 끝이 아니고 값 받기 카드다")
+    void leavingLoginHostIsNotDoneByItself() {
+        answer.set("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
+        LoginEntry entry = submittedEntry();
+
+        LoginCardState state = logins.applied(entry, moved(entry, LoginStep.LEFT));
+
+        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(entry.finished).isFalse();
+        verify(driver, never()).resumeWork(anyLong(), any());
+    }
+
+
+    @Test
+    @DisplayName("판단이 휴대폰 승인을 기다린다고 보면 사람 할 일 카드에 판단의 안내 한 줄을 보이고 고정 문구를 쓰지 않는다")
+    void humanStepShowsModelMessage() {
+        answer.set("{\"login\": true, \"stage\": \"approval\", \"method\": \"휴대폰 앱 승인\", \"message\": \"예시 앱에서 로그인 요청을 승인해 주세요\"}");
+        LoginEntry entry = submittedEntry();
+
+        LoginCardState state = logins.applied(entry, moved(entry, LoginStep.UNKNOWN));
+
+        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(state.siteMessage()).isEqualTo("예시 앱에서 로그인 요청을 승인해 주세요");
+        assertThat(entry.finished).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("판단의 안내 한 줄에 넣은 아이디가 들어 있으면 그 줄을 보이지 않는다")
+    void humanMessageWithHeldValueIsDropped() {
+        answer.set("{\"login\": true, \"stage\": \"human\", \"method\": \"퍼즐\", \"message\": \"kimuser 계정의 퍼즐을 풀어 주세요\"}");
+        LoginEntry entry = submittedEntry();
+        entry.username = "kimuser".getBytes(StandardCharsets.UTF_8);
+
+        LoginCardState state = logins.applied(entry, moved(entry, LoginStep.UNKNOWN));
+
+        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(state.siteMessage()).isNull();
+        assertThat(state.screen()).as("화면에서만 할 수 있는 일이라 원격 화면 단추를 크게 보인다").isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    @Test
+    @DisplayName("사람 할 일 카드의 「다 했어요」 는 판단이 아직 사람 할 일이면 거절하고, 화면이 바뀌어 판단이 끝이라고 보면 끝낸다")
+    void humanDoneRejudgesLoginTab() {
+        UUID key = UUID.randomUUID();
+        LoginEntry entry = adopted(key);
+        answer.set("{\"login\": true, \"stage\": \"approval\", \"message\": \"앱에서 승인해 주세요\"}");
+
+        assertThatThrownBy(() -> finish.confirmApproval(OWNER, key, null, null)).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
+        assertThat(entry.finished).isFalse();
+        verify(driver, never()).resumeWork(anyLong(), any());
+
+        // 휴대폰에서 승인해 로그인 탭이 서비스 화면으로 넘어갔다
+        screen(2);
+        answer.set("{\"login\": false}");
+        finish.confirmApproval(OWNER, key, null, null);
+
+        assertThat(entry.finished).isTrue();
+        verify(driver, times(1)).resumeWork(OWNER, entry.tab);
+    }
+
+
+    @Test
+    @DisplayName("판단이 실패하면 끝인지 모르므로 사람 할 일이 아니라 원격 화면을 크게 권하는 카드다")
+    void failedJudgeIsUnknown() {
+        answer.set(null);
+        LoginEntry entry = submittedEntry();
+        entry.presses = 1;
+
+        LoginCardState state = logins.applied(entry, moved(entry, LoginStep.UNKNOWN));
+
+        assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+    }
+
+
+    @Test
+    @DisplayName("직전 판단이 로그인 화면이 아니라고 본 카드에서 원격 화면을 열어도 예외 없이 연다")
+    void screenOpensAfterNotLoginJudgment() {
+        UUID key = UUID.randomUUID();
+        LoginEntry entry = adopted(key);
+        entry.shown = new JudgeSlot.Result(LoginJudgment.notLogin(), new LoginScreenDigest(START, "로그인", 1, List.of(), List.of(), List.of()),
+            Instant.parse("2026-12-14T00:00:00Z"));
+
+        assertThatCode(() -> logins.screen(OWNER, key, "STUCK")).doesNotThrowAnyException();
+    }
+}

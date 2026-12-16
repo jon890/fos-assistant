@@ -330,7 +330,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | `agent_id` | 만들 때의 기본 비서. 발화 때 다시 기본 비서를 찾는다 |
 | `notify` | `NEVER`. 브리핑 푸시는 아래 `MORNING_BRIEFING` 이 따로 만든다 |
 
-사용자당 하나는 생성 열 `briefing_owner_user_id`(`kind = BRIEFING` 일 때만 주인 번호)와 그 유일 색인으로 지킨다. 매일 깨우기의 `check_owner_user_id` 와 같은 방식이다. 생성 열과 유일 색인은 MySQL 과 H2 의 문법이 달라 매일 깨우기의 생성 열을 만든 Java 마이그레이션(`V77__ProactiveScheduleTask`)처럼 Java 마이그레이션 하나(`V20261105074450__BriefingTask`)로 만든다. 칸 설명은 그 마이그레이션이 MySQL 의 칸 정의 `COMMENT` 와 H2 의 `COMMENT ON COLUMN` 으로 단다. 이미 적용된 컬럼 주석 파일은 고치지 않는다.
+사용자당 하나는 생성 열 `briefing_owner_user_id`(`kind = BRIEFING` 일 때만 주인 번호)와 그 유일 색인으로 지킨다. 매일 깨우기의 `check_owner_user_id` 와 같은 방식이다. 생성 열과 유일 색인은 MySQL 과 H2 의 문법이 달라 매일 깨우기의 생성 열을 만든 Java 마이그레이션(`V77__ProactiveScheduleTask`)처럼 Java 마이그레이션 하나(`V20261105074450__BriefingTask`)로 만든다. 칸 설명은 그 마이그레이션이 MySQL 의 칸 정의 `COMMENT` 와 H2 의 `COMMENT ON COLUMN` 으로 단다. 이미 적용된 컬럼 주석 파일은 고치지 않는다. 이 마이그레이션은 기준 스냅샷으로 합쳐 지워 git 이력에만 있다([ADR-20261216 / migration-baseline](../../../../backend/docs/adr/ADR-20261216-migration-baseline.md)).
 작업 수 상한과 일반 작업 목록, 사용자의 하루 발화 상한(`assistant.task.max-runs-per-day`)에서 뺀다(spec DECISION39).
 
 `BriefingSchedules.ensure(user)` 가 줄이 없을 때만 켜짐 07:00 줄을 만든다. 부르는 곳은 둘이다.
