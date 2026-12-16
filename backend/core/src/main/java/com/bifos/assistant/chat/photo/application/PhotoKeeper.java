@@ -106,10 +106,9 @@ public class PhotoKeeper {
             ApiException rejected = ex.code() == ErrorCode.ANSWER_PHOTO_UNAVAILABLE ? ex : unavailable(ex);
             mine.completeExceptionally(rejected);
             throw rejected;
-        } catch (RuntimeException ex) {
-            mine.completeExceptionally(ex);
-            throw ex;
         } finally {
+            // Error 처럼 위에서 잡지 않은 것으로 끝나도 같은 주소를 기다리는 요청을 깨운다. 이미 끝났으면 아무것도 바꾸지 않는다.
+            mine.completeExceptionally(unavailable(null));
             synchronized (this) {
                 inflight.remove(key);
             }
