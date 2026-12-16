@@ -86,8 +86,8 @@ public class PlaybookRoutes {
 
 
     /**
-     * 마지막 선택 방식의 절을 접수 방식에 맞춘다. key 가 {@code -choice} 로 끝나는 절은 마지막 선택으로 받은 구매에만 주고, 같은 이름의 이전 절을 대신한다.
-     * 이전 방식으로 받은 실행에는 {@code -choice} 절을 주지 않는다. 신규 접수 전환 전에 새 안내가 일반 실행에 섞이지 않게 하려는 것이다
+     * 마지막 선택 방식의 절을 접수 방식에 맞춘다. key 가 {@code -choice} 로 끝나는 절은 마지막 선택 방식으로 접수한 질문의 실행 트리 전체에 주고, 같은 이름의
+     * 이전 절을 대신한다. 이전 방식으로 접수한 실행에는 {@code -choice} 절을 주지 않는다. 개인 요령에는 쓰지 않는다. 신규 접수 전환 전에 새 안내가 일반 실행에 섞이지 않게 하려는 것이다
      * ({@code docs/features/connectors/purchase-flow/design.md} 의 「구현 크기와 배포 순서」). 공통 요령에도 같은 규칙을 쓴다.
      */
     public static PlaybookSite forIntake(PlaybookSite source, boolean lastChoice) {

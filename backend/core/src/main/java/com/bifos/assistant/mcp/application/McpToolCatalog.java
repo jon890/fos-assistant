@@ -168,7 +168,7 @@ public class McpToolCatalog {
             McpWorkTools.definitions(delegation),
             AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.<Map<String, Object>>of(),
             List.of(McpReportTool.definition(), McpAskTool.definition()),
-            List.of(McpPaymentTools.handoffDefinition(), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE)),
+            List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE)),
             List.<Map<String, Object>>of(
                 Map.of(
                     "name",
@@ -281,6 +281,7 @@ public class McpToolCatalog {
             "properties", Map.of("issuer", text, "lastFour", Map.of("type", "string", "pattern", "^[0-9]{4}$")));
         return List.of(
             Map.of("name", PurchaseCandidates.OFFER, "description", "사람이 직접 고를 구매 후보와 옵션을 제시한다. 이 도구는 주문하지 않는다. "
+                + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
                 + "후보가 하나이거나 직접 링크여도, 고르기를 맡겼어도 부른다. 비서가 후보를 확정하지 않는다. "
                 + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
                 + "옵션은 묶음(group)마다 값 하나씩 옵션별 사진(imageUrl)과 추가 금액, 품절을 넣는다. 다른 색상의 사진을 대신 쓰지 않는다. "
