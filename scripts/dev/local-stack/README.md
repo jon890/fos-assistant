@@ -99,6 +99,21 @@ VM 한도가 7.7GiB 면 동시에 띄울 슬롯은 기본 슬롯을 포함해 2�
 그래서 `up` 은 아직 뜨지 않은 슬롯을 띄우기 전에 떠 있는 슬롯 수와 VM 메모리를 보고, 슬롯 하나에 3GiB 씩 잡아 넘으면 멈춘다. 이 검사부터 컨테이너가 뜰 때까지는 슬롯끼리 한 번에 하나만 한다(잠금 `~/.local/share/fos-assistant/local-stack-start.lock`). 두 worker 가 새 슬롯을 함께 띄워도 뒤의 것은 앞의 슬롯을 세고 검사한다. 꼭 띄워야 하면 `FOS_LOCAL_IGNORE_MEMORY=1` 을 준다.
 슬롯을 더 띄우려면 Docker 설정에서 VM 메모리를 올린다. 맥 32GB 에서 VM 을 20GiB 로 두면 6개다.
 
+컨테이너마다 메모리 상한(`mem_limit`)을 둔다. 한 컨테이너가 넘치면 VM 전체가 모자라 다른 슬롯의 Hermes 와 Control Plane 까지 멈추지 않고, 넘친 그 컨테이너만 멈추게 하려는 것이다.
+상한은 2026-12-16 에 두 슬롯을 띄워 잰 최고 사용량(cgroup `memory.peak`)에 여유를 더해 정했다.
+
+| 서비스 | 잰 최고 사용량 | 상한 |
+| --- | --- | --- |
+| backend | 1.26~1.32GiB(뜬 뒤 30분 안팎) | 1792MiB. 힙은 그 60%(약 1GiB)다 |
+| hermes | 0.40~0.87GiB(3시간, 대화 포함) | 1280MiB |
+| mysql | 0.51~0.72GiB | 896MiB |
+| web | 0.08~0.17GiB | 384MiB |
+| docker-proxy | 0.1GiB 안팎 | 192MiB |
+
+상한이 없을 때 backend 는 `-XX:MaxRAMPercentage=70` 이 VM 메모리를 기준으로 잡혀 힙 최대가 슬롯마다 5.4GiB 였다. 두 슬롯이면 힙만으로 VM 을 넘을 수 있었다.
+2026-12-16 에 두 슬롯과 브라우저 컨테이너, 무거운 검사가 함께 돌 때 VM 의 남은 메모리가 322MiB 까지 떨어졌다. 두 슬롯의 Hermes 가 다시 시작됐고, 기본 슬롯의 backend 도 다시 시작됐다.
+브라우저 컨테이너는 Control Plane 설정 `assistant.browser.memory-mb`(기본 2048MiB)가 상한을 준다. 같은 VM 에 다른 저장소의 컨테이너가 떠 있으면 그만큼 덜 남는다.
+
 ## Langfuse
 
 모델 호출마다 보낸 지시문, 입력과 출력 토큰, 걸린 시간을 보려고 자체 호스팅 Langfuse 를 붙일 수 있다. 기본은 꺼져 있다. Langfuse 는 기본 슬롯의 망과 이름에 붙으므로 기본 슬롯만 쓴다. 다른 슬롯에서 `langfuse` 를 부르면 멈춘다.
