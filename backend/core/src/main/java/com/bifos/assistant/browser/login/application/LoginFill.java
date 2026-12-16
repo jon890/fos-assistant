@@ -14,6 +14,7 @@ import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -140,7 +141,7 @@ public class LoginFill {
         try {
             return driver.keep(connection, entry, source, digest, false);
         } catch (RuntimeException ex) {
-            log.info("login keep failed kind={}", ex.getClass().getSimpleName());
+            log.info("login keep failed cause={}", FailureCause.trace(ex));
             return KeepPress.NONE;
         }
     }
@@ -159,7 +160,7 @@ public class LoginFill {
                 entry.keptSites.add(entry.workingSite());
             }
         } catch (RuntimeException ex) {
-            log.info("login keep reread failed kind={}", ex.getClass().getSimpleName());
+            log.info("login keep reread failed cause={}", FailureCause.trace(ex));
         }
     }
 

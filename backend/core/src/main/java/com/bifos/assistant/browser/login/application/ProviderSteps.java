@@ -18,6 +18,7 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -158,7 +159,7 @@ public class ProviderSteps {
             try {
                 gone = driver.close(entry.userId, popup.getKey(), clear);
             } catch (RuntimeException ex) {
-                log.warn("provider popup close failed kind={}", ex.getClass().getSimpleName());
+                log.warn("provider popup close failed cause={}", FailureCause.trace(ex));
                 gone = false;
             }
             if (gone) {
@@ -188,7 +189,7 @@ public class ProviderSteps {
         } catch (RuntimeException ex) {
             // 늦은 팝업이 있는지 모르면 닫힌 것으로 보지 않고 다음 점검에서 다시 찾는다
             entry.provider.lateUnchecked = true;
-            log.warn("provider late popup lookup failed kind={}", ex.getClass().getSimpleName());
+            log.warn("provider late popup lookup failed cause={}", FailureCause.trace(ex));
         }
     }
 

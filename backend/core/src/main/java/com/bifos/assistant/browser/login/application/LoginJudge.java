@@ -8,10 +8,12 @@ import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -108,13 +110,14 @@ public class LoginJudge {
                 failure = answer.isEmpty() ? "run" : "answer";
             }
         } catch (RuntimeException ex) {
-            // 예외 본문에 화면 글이 섞일 수 있어 종류만 남긴다.
+            // 라이브러리 예외 본문에 화면 글이 섞일 수 있어 우리 고정 문구와 던진 자리만 남긴다
             judged = Optional.empty();
-            failure = ex.getClass().getSimpleName();
+            failure = FailureCause.trace(ex);
         }
         long ms = (System.nanoTime() - started) / 1_000_000;
         if (failure == null) {
-            log.info("로그인 판단: site={}, question={}, stage={}, ms={}", ask.site(), ask.question(), judged.map(LoginJudge::stageName).orElse(""), ms);
+            log.info("로그인 판단: site={}, question={}, stage={}, fields={}, ms={}", ask.site(), ask.question(), judged.map(LoginJudge::stageName).orElse(""),
+                judged.map(LoginJudge::fieldKinds).orElse(""), ms);
         } else {
             log.warn("로그인 판단 실패: site={}, question={}, ms={}, failure={}", ask.site(), ask.question(), ms, failure);
         }
@@ -238,6 +241,31 @@ public class LoginJudge {
 
     private static String stageName(LoginJudgment judgment) {
         return judgment.login() ? judgment.stage().name() : "NOT_LOGIN";
+    }
+
+
+    /** 판단이 고른 칸과 단추의 종류 이름이다. 화면 모양을 로그로 확인하려고 남긴다. 번호, 글, 값은 넣지 않는다. */
+    static String fieldKinds(LoginJudgment judgment) {
+        List<String> kinds = new ArrayList<>();
+        if (judgment.username() != null) {
+            kinds.add("username");
+        }
+        if (judgment.password() != null) {
+            kinds.add("password");
+        }
+        if (judgment.code() != null) {
+            kinds.add("code");
+        }
+        if (judgment.answer() != null) {
+            kinds.add("answer");
+        }
+        if (judgment.captcha() != null) {
+            kinds.add("captcha");
+        }
+        if (judgment.submit() != null) {
+            kinds.add("submit");
+        }
+        return String.join("+", kinds);
     }
 
 

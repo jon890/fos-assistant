@@ -28,6 +28,7 @@ import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -417,9 +418,9 @@ public class SavedLogins implements BrowserStartupCookies {
             try {
                 browserService.getObject().stop(userId);
             } catch (RuntimeException stopFailure) {
-                log.warn("쿠키 삭제를 기다리는 브라우저를 끄지 못했다 userId={} kind={}", userId, stopFailure.getClass().getSimpleName());
+                log.warn("쿠키 삭제를 기다리는 브라우저를 끄지 못했다 userId={} cause={}", userId, FailureCause.trace(stopFailure));
             }
-            log.warn("저장한 로그인 쿠키 삭제가 대기 중이다 userId={} kind={}", userId, ex.getClass().getSimpleName());
+            log.warn("저장한 로그인 쿠키 삭제가 대기 중이다 userId={} cause={}", userId, FailureCause.trace(ex));
             throw new ApiException(ErrorCode.INTERNAL_ERROR, "쿠키를 지금 지우지 못했어요. 잠시 뒤 다시 해 주세요.");
         }
     }

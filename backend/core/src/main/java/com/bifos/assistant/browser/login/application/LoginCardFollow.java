@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginCardTick.Kind;
 import com.bifos.assistant.browser.login.application.port.LoginCardSignals;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
@@ -56,7 +57,7 @@ public class LoginCardFollow {
                 signals.reopened(key, userId, state.step(), state.siteMessage(), state.siteName());
             }
         } catch (RuntimeException ex) {
-            log.warn("login card follow failed kind={}", ex.getClass().getSimpleName());
+            log.warn("login card follow failed cause={}", FailureCause.trace(ex));
             giveUp(userId, key);
         }
     }
@@ -85,7 +86,7 @@ public class LoginCardFollow {
                 reopened(entry, logins.stall(entry));
             }
         } catch (RuntimeException ex) {
-            log.warn("login card follow could not reopen kind={}", ex.getClass().getSimpleName());
+            log.warn("login card follow could not reopen cause={}", FailureCause.trace(ex));
         } finally {
             entry.lock.unlock();
         }

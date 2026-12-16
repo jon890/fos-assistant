@@ -20,6 +20,7 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -431,7 +432,7 @@ public class BrowserLogins {
             KeepPress keep = driver.keepBeforeScreen(entry, shown);
             log.info("login keep before screen result={}", keep);
         } catch (RuntimeException ex) {
-            log.info("login keep before screen failed kind={}", ex.getClass().getSimpleName());
+            log.info("login keep before screen failed cause={}", FailureCause.trace(ex));
         }
     }
 
@@ -563,7 +564,7 @@ public class BrowserLogins {
                 try {
                     confirmed = confirmApproval(entry);
                 } catch (RuntimeException ex) {
-                    log.warn("card login approval confirm failed kind={}", ex.getClass().getSimpleName());
+                    log.warn("card login approval confirm failed cause={}", FailureCause.trace(ex));
                 }
             }
             if (!confirmed) {

@@ -18,6 +18,7 @@ import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -188,7 +189,7 @@ public class LoginJudging {
                 }
             });
         } catch (RuntimeException ex) {
-            log.warn("로그인 판단을 띄우지 못했다: failure={}", ex.getClass().getSimpleName());
+            log.warn("로그인 판단을 띄우지 못했다: cause={}", FailureCause.trace(ex));
             slot.end(print, new JudgeSlot.Result(null, digest, clock.instant()));
         }
     }
@@ -323,7 +324,7 @@ public class LoginJudging {
                 driver.settle(entry.userId, tab);
             }
         } catch (RuntimeException ex) {
-            log.info("login keep ask after screen skipped kind={}", ex.getClass().getSimpleName());
+            log.info("login keep ask after screen skipped cause={}", FailureCause.trace(ex));
         }
     }
 
@@ -337,7 +338,7 @@ public class LoginJudging {
             keep = driver.onTab(entry.userId, tab, connection -> driver.keep(connection, entry, result,
                 LoginScreenScript.read(connection, LoginScreenScript.DIGEST, BrowserTabControl::nonPublicAddress), dialog)).orElse(KeepPress.NONE);
         } catch (RuntimeException ex) {
-            log.info("login keep failed kind={}", ex.getClass().getSimpleName());
+            log.info("login keep failed cause={}", FailureCause.trace(ex));
             return KeepPress.NONE;
         }
         if (keep == KeepPress.PRESSED) {

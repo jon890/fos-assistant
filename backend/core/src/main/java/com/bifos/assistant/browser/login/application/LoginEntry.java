@@ -13,6 +13,7 @@ import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.shared.util.Sha256;
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -513,7 +514,7 @@ final class LoginEntry {
         try {
             records.kept(userId, origin, sites);
         } catch (RuntimeException ex) {
-            log.warn("login keep record failed sites={} kind={}", sites.size(), ex.getClass().getSimpleName());
+            log.warn("login keep record failed sites={} cause={}", sites.size(), FailureCause.trace(ex));
         }
     }
 

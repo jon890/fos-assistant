@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpConnection;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutionException;
@@ -305,7 +306,7 @@ public class BrowserLoginDriver {
                 String work = workPages.last(userId, stuckTab).filter(page -> !page.equals(url.get())).orElse(null);
                 return Optional.of(new LoginTab(created, form.host(), releasing(hold, guard), url.get(), stuckTab, work));
             } catch (RuntimeException ex) {
-                log.warn("login tab open failed kind={}", ex.getClass().getSimpleName());
+                log.warn("login tab open failed cause={}", FailureCause.trace(ex));
                 closeQuietly(browser, created);
                 releasing(hold, guard).close();
                 return Optional.empty();
@@ -349,7 +350,7 @@ public class BrowserLoginDriver {
             load(running.get(), tab.tab(), tab.startUrl());
             return true;
         } catch (RuntimeException ex) {
-            log.warn("login tab reopen failed kind={}", ex.getClass().getSimpleName());
+            log.warn("login tab reopen failed cause={}", FailureCause.trace(ex));
             return false;
         }
     }
@@ -460,14 +461,14 @@ public class BrowserLoginDriver {
                 })) {
                     clear(connection, clear);
                 } catch (RuntimeException ex) {
-                    log.debug("login tab clear failed kind={}", ex.getClass().getSimpleName());
+                    log.debug("login tab clear failed cause={}", FailureCause.trace(ex));
                 }
             }
             closeQuietly(running.get(), tab);
             try {
                 return targets.list(running.get().cdp()).stream().noneMatch(page -> page.id().equals(tab));
             } catch (RuntimeException ex) {
-                log.warn("login tab close check failed kind={}", ex.getClass().getSimpleName());
+                log.warn("login tab close check failed cause={}", FailureCause.trace(ex));
                 return false;
             }
         }
@@ -496,7 +497,7 @@ public class BrowserLoginDriver {
             }
             return closed;
         } catch (RuntimeException ex) {
-            log.warn("left login tab sweep failed kind={}", ex.getClass().getSimpleName());
+            log.warn("left login tab sweep failed cause={}", FailureCause.trace(ex));
             return 0;
         }
     }
@@ -508,7 +509,7 @@ public class BrowserLoginDriver {
         })) {
             return LoginFormScript.marked(evaluate(connection, isolatedContext(connection), LoginFormScript.EXPRESSION));
         } catch (RuntimeException ex) {
-            log.debug("left login tab check failed kind={}", ex.getClass().getSimpleName());
+            log.debug("left login tab check failed cause={}", FailureCause.trace(ex));
             return false;
         }
     }
@@ -609,7 +610,7 @@ public class BrowserLoginDriver {
         try {
             evaluate(connection, isolatedContext(connection), LoginFormScript.clear(kinds));
         } catch (IllegalStateException | CompletionException ex) {
-            log.debug("login form clear failed kind={}", ex.getClass().getSimpleName());
+            log.debug("login form clear failed cause={}", FailureCause.trace(ex));
         }
     }
 
@@ -625,6 +626,7 @@ public class BrowserLoginDriver {
         if (running.isEmpty()) {
             return Optional.empty();
         }
+        // 탭 목록 읽기와 사용 표시도 같은 catch 안에 둔다. 머신이 바빠 목록 읽기가 시간을 넘기면 뒤 따라가기가 죽지 않고 다음 차례에 다시 본다
         try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
             if (targets.list(running.get().cdp()).stream().noneMatch(page -> page.id().equals(tab))) {
                 return Optional.empty();
@@ -638,10 +640,10 @@ public class BrowserLoginDriver {
                 } finally {
                     connectionTabs.remove(connection);
                 }
-            } catch (CompletionException | IllegalStateException ex) {
-                log.warn("login tab work failed kind={}", ex.getClass().getSimpleName());
-                return Optional.empty();
             }
+        } catch (CompletionException | IllegalStateException ex) {
+            log.warn("login tab work failed cause={}", FailureCause.trace(ex));
+            return Optional.empty();
         }
     }
 
@@ -683,7 +685,7 @@ public class BrowserLoginDriver {
         try {
             targets.close(browser.cdp(), tab);
         } catch (RuntimeException ex) {
-            log.warn("login tab close failed kind={}", ex.getClass().getSimpleName());
+            log.warn("login tab close failed cause={}", FailureCause.trace(ex));
         }
     }
 
@@ -721,7 +723,7 @@ public class BrowserLoginDriver {
                 }
             } catch (CompletionException ex) {
                 // 새 문서로 바뀌는 중이다. 다음 차례에 다시 본다
-                log.debug("reload state read failed kind={}", ex.getClass().getSimpleName());
+                log.debug("reload state read failed cause={}", FailureCause.trace(ex));
             }
         }
         return false;

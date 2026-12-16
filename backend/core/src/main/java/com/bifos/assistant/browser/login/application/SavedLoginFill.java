@@ -19,6 +19,7 @@ import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
+import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -405,7 +406,7 @@ public class SavedLoginFill {
         try {
             workLog[0] = workLogs.opening(userId, executionId, site);
         } catch (RuntimeException ex) {
-            log.warn("saved login opening was not logged site={} kind={}", site, ex.getClass().getSimpleName());
+            log.warn("saved login opening was not logged site={} cause={}", site, FailureCause.trace(ex));
             throw new OpeningNotLogged(ex);
         }
     }
@@ -418,7 +419,7 @@ public class SavedLoginFill {
                 // 저장값을 넣고 제출해 끝났으니 그 값의 로그인이 확인됐다
                 savedLogins.recordValuesUsed(userId, site);
             } catch (RuntimeException ex) {
-                log.warn("saved login record failed site={} kind={}", site, ex.getClass().getSimpleName());
+                log.warn("saved login record failed site={} cause={}", site, FailureCause.trace(ex));
             }
             return null;
         }
@@ -441,7 +442,7 @@ public class SavedLoginFill {
         try {
             savedLogins.markRecheck(userId, site);
         } catch (RuntimeException ex) {
-            log.warn("saved login recheck failed site={} kind={}", site, ex.getClass().getSimpleName());
+            log.warn("saved login recheck failed site={} cause={}", site, FailureCause.trace(ex));
         }
     }
 
@@ -459,7 +460,7 @@ public class SavedLoginFill {
         try {
             savedLogins.record(userId, site, kind, reason);
         } catch (RuntimeException ex) {
-            log.warn("saved login record failed site={} kind={}", site, ex.getClass().getSimpleName());
+            log.warn("saved login record failed site={} cause={}", site, FailureCause.trace(ex));
         }
     }
 }

@@ -19,6 +19,7 @@ import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.shared.util.Sha256;
 import java.util.HashMap;
 import java.util.List;
@@ -249,7 +250,7 @@ public class LoginCards {
                 outcome = savedLogins.save(entry.userId, entry.workingSite(), entry.working().loginHost(),
                     new LoginCredentials(entry.username.clone(), entry.password.clone()), SavedLoginStatus.UNVERIFIED);
             } catch (RuntimeException ex) {
-                log.warn("card login rejected save failed site={} kind={}", entry.site, ex.getClass().getSimpleName());
+                log.warn("card login rejected save failed site={} cause={}", entry.site, FailureCause.trace(ex));
                 outcome = SaveOutcome.UNAVAILABLE;
             }
         }
@@ -273,7 +274,7 @@ public class LoginCards {
                 new LoginCredentials(entry.heldUsername.clone(), entry.heldPassword.clone()), SavedLoginStatus.UNVERIFIED);
             log.info("card login held values saved unverified site={} outcome={}", entry.site, outcome);
         } catch (RuntimeException ex) {
-            log.warn("card login unverified save failed site={} kind={}", entry.site, ex.getClass().getSimpleName());
+            log.warn("card login unverified save failed site={} cause={}", entry.site, FailureCause.trace(ex));
         }
     }
 
@@ -305,7 +306,7 @@ public class LoginCards {
                 entry.passwordFromHeld ? SavedLoginStatus.UNVERIFIED : SavedLoginStatus.READY);
         } catch (RuntimeException ex) {
             // 저장이 실패해도 로그인 탭과 잠금은 놓는다
-            log.warn("card login save failed site={} kind={}", entry.site, ex.getClass().getSimpleName());
+            log.warn("card login save failed site={} cause={}", entry.site, FailureCause.trace(ex));
             return SaveOutcome.UNAVAILABLE;
         }
     }
