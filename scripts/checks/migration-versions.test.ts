@@ -48,6 +48,72 @@ function check(added: string[], existing = ["V80__old.sql"], sql?: string) {
   }
 }
 
+/** 기준 스냅샷 폴더와 Java 마이그레이션 폴더를 함께 둔 임시 저장소에서 검사한다. */
+function checkBaseline(added: { sql?: string[]; java?: string[] }) {
+  const root = mkdtempSync(join(tmpdir(), "migration-baseline-"));
+  try {
+    const migrations = join(root, directory);
+    const baseline = join(root, "backend/core/src/main/resources/db/baseline");
+    const java = join(root, "backend/core/src/main/java/db/migration");
+    for (const dir of [migrations, baseline, java])
+      mkdirSync(dir, { recursive: true });
+    writeFileSync(join(migrations, "V80__old.sql"), "SELECT 1;\n");
+    writeFileSync(join(java, "V81__Old.java"), "class V81__Old {}\n");
+    writeFileSync(
+      join(baseline, "V20261001000001__baseline_schema.sql"),
+      "SELECT 1;\n",
+    );
+    writeFileSync(
+      join(baseline, "V20261001000002__baseline_playbooks.sql"),
+      "SELECT 1;\n",
+    );
+    const git = (...args: string[]) =>
+      execFileSync("git", args, { cwd: root, stdio: "pipe" });
+    git("init", "--quiet");
+    git("add", ".");
+    git(
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "--quiet",
+      "-m",
+      "base",
+    );
+    for (const file of added.sql ?? [])
+      writeFileSync(join(migrations, file), "SELECT 1;\n");
+    for (const file of added.java ?? [])
+      writeFileSync(join(java, file), "class Probe {}\n");
+    return spawnSync(process.execPath, [script, "HEAD"], {
+      cwd: root,
+      encoding: "utf8",
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("기준 스냅샷 버전보다 큰 새 SQL 과 Java 는 허용하고 기존 옛 파일은 그대로 둔다", () => {
+  const result = checkBaseline({
+    sql: ["V20261001000003__after.sql"],
+    java: ["V20261001000004__After.java"],
+  });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("기준 스냅샷 버전 이하의 새 SQL 과 Java 는 번호를 다시 예약하라고 거절한다", () => {
+  for (const added of [
+    { sql: ["V20261001000002__same.sql"] },
+    { sql: ["V20261001000000__late.sql"] },
+    { java: ["V20261001000001__Late.java"] },
+  ]) {
+    const result = checkBaseline(added);
+    assert.equal(result.status, 1, JSON.stringify(added));
+    assert.match(result.stderr, /기준 스냅샷 버전 20261001000002 이하/);
+  }
+});
+
 test("기존 숫자 버전과 이미 머지된 시각 버전은 그대로 허용한다", () => {
   assert.equal(
     check(
