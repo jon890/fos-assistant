@@ -14,8 +14,12 @@ public record ScreenTarget(String tab, Refusal refusal) {
         NO_TAB,
         /** 결제 넘기기가 열려 있다 */
         PAYMENT_HELD,
-        /** 지금 화면이 주문서나 결제 인증 화면이다 */
+        /** 지금 화면이 주문서다 */
         PAYMENT_SCREEN,
+        /** 구매를 맡긴 탭의 결제 인증 화면이다. 결제 넘기기의 인증 단계로 넘긴다 */
+        PAYMENT_AUTH,
+        /** 마지막 선택으로 맡긴 구매의 결제 인증 화면이다. 서버가 결제 인증 카드를 띄우므로 기다린다 */
+        PAYMENT_AUTH_WAIT,
         /** 다른 일이 브라우저 차례를 쥐었다 */
         OTHER_TURN
     }

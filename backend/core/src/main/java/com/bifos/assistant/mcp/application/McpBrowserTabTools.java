@@ -225,10 +225,20 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 if (screen == null) {
                     return ScreenTarget.Refusal.NO_TAB;
                 }
-                // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 구매를 맡긴 탭(과 그 탭이 연 자식 탭)의 인증만 결제 인증으로 막는다
-                boolean paymentAuth = screen.read().authenticationRequired()
-                    && purchase.paymentHandoffAccess(caller, screen) == PaymentHandoffAccess.ALLOWED;
-                return screen.read().paymentScreen() || paymentAuth ? ScreenTarget.Refusal.PAYMENT_SCREEN : null;
+                if (screen.read().paymentScreen()) {
+                    return ScreenTarget.Refusal.PAYMENT_SCREEN;
+                }
+                if (!screen.read().authenticationRequired()) {
+                    return null;
+                }
+                // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 구매를 맡긴 실행의 인증만 결제 인증으로 막는다. 누르기 경로와 같은 판정(맡긴 탭)에 더해,
+                // 마지막 선택으로 맡긴 새 구매 흐름은 결제 대행 창이 다시 연 창에도 인증이 뜨므로 그 실행이면 탭을 가리지 않는다
+                boolean choice = purchase.usesChoice(caller);
+                if (choice) {
+                    return ScreenTarget.Refusal.PAYMENT_AUTH_WAIT;
+                }
+                return purchase.available(caller, screen) || purchase.paymentHandoffAccess(caller, screen) == PaymentHandoffAccess.ALLOWED
+                    ? ScreenTarget.Refusal.PAYMENT_AUTH : null;
             });
         } catch (RuntimeException ex) {
             log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());

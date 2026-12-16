@@ -186,7 +186,11 @@ class McpPaymentToolsTest {
     void screenHandoffRespectsPaymentBoundary() {
         McpCaller caller = caller(false, null);
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_SCREEN));
-        assertThat(tools.screen(caller, "human_check", "current", null).toString()).contains("type 을 payment", "ORDER_SHEET", "VERIFY");
+        assertThat(tools.screen(caller, "human_check", "current", null).toString()).contains("type 을 payment", "ORDER_SHEET");
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_AUTH));
+        assertThat(tools.screen(caller, "identity", "current", null).toString()).contains("type 을 payment", "VERIFY");
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_AUTH_WAIT));
+        assertThat(tools.screen(caller, "identity", "current", null).toString()).contains("결제 인증 카드를 띄운다", "기다린다").doesNotContain("VERIFY");
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_HELD));
         assertThat(tools.screen(caller, "identity", "current", null).toString()).contains("결제 화면을 이미 사람에게 넘겼다");
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.OTHER_TURN));

@@ -230,6 +230,15 @@ class McpBrowserPageReadTest {
 
         screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "확인", "", false, List.of(), false, "S1"));
         assertThat(tools.screenTarget(caller, "current")).isEqualTo(new ScreenTarget("A1", null));
+
+        PageRead auth = new PageRead(PageReadStatus.OK, "pay.example.com", "결제 인증", "", false, List.of(), false, "S1", true, "", false, true);
+        screenOn("A1", auth);
+        when(purchase.available(any(), any())).thenReturn(true);
+        assertThat(tools.screenTarget(caller, "current").refusal()).as("구매를 맡긴 탭의 인증").isEqualTo(ScreenTarget.Refusal.PAYMENT_AUTH);
+        when(purchase.available(any(), any())).thenReturn(false);
+        when(purchase.usesChoice(any())).thenReturn(true);
+        assertThat(tools.screenTarget(caller, "current").refusal()).as("마지막 선택으로 맡긴 구매에서 결제 대행 창이 다시 연 창의 인증")
+            .isEqualTo(ScreenTarget.Refusal.PAYMENT_AUTH_WAIT);
     }
 
 
@@ -489,9 +498,11 @@ class McpBrowserPageReadTest {
     }
 
 
+    private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
+
+
     private McpBrowserTabTools tools() {
         BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES);
-        BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
