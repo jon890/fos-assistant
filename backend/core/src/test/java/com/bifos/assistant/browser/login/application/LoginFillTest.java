@@ -99,6 +99,8 @@ class LoginFillTest {
     /** 초점 명령 횟수와, 실패로 답할 차례(1부터)다. 0 이면 실패하지 않는다. */
     private int focusCalls;
     private int failFocusAt;
+    /** 실패한 초점 뒤에 바뀔 화면이다. null 이면 그대로다. */
+    private List<LoginScreenDigest.Element> afterFocusFail;
     /** 첫 글자를 넣은 뒤 바뀔 화면이다. null 이면 그대로다. */
     private List<LoginScreenDigest.Element> afterType;
     /** 초점 명령이 그 번호의 요소 태그를 보는가. */
@@ -255,6 +257,10 @@ class LoginFillTest {
         if ("focus".equals(parsed.get("op")) && ++focusCalls == failFocusAt) {
             state.put("ok", false);
             state.put("why", "active_div");
+            if (afterFocusFail != null) {
+                // 초점이 실패한 뒤 비우기 전에 사이트가 요소를 또 끼웠다
+                this.elements = afterFocusFail;
+            }
         }
         if ("focus".equals(parsed.get("op")) && focusMiss != null && focusMisses-- > 0) {
             state.put("ok", false);
@@ -1051,5 +1057,26 @@ class LoginFillTest {
 
         assertThat(judged.submitted()).isTrue();
         assertThat(judged.progress().submittedOrigin()).as("제출 결과는 새 문서의 시작 시각을 기준으로 기다린다").isEqualTo(ORIGIN + 500);
+    }
+
+
+    @Test
+    @DisplayName("세 번째 칸 초점이 실패한 뒤 비우기 전에 사이트가 요소를 또 끼워도, 비우기 직전에 화면을 다시 읽어 넣은 아이디와 비밀번호 칸을 지금 번호로 비운다")
+    void rereadsBeforeClearingAfterLateShift() {
+        checkFocusTag = true;
+        LoginScreenDigest.Element image = new LoginScreenDigest.Element(100_000, "img", "", "", "c.png");
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), input(2, "text", "글자"), button(3, "submit", "로그인", 0), image);
+        afterTypes.add(List.of(button(0, "button", "지우기 1", 0), input(1, "text", "아이디"), input(2, "password", "비밀번호"), input(3, "text", "글자"),
+            button(4, "submit", "로그인", 0), image));
+        afterTypes.add(List.of(button(0, "button", "지우기 1", 0), button(1, "button", "지우기 2", 0), input(2, "text", "아이디"), input(3, "password", "비밀번호"),
+            input(4, "text", "글자"), button(5, "submit", "로그인", 0), image));
+        afterFocusFail = List.of(button(0, "button", "지우기 1", 0), button(1, "button", "지우기 2", 0), button(2, "button", "안내", -1),
+            input(3, "text", "아이디"), input(4, "password", "비밀번호"), input(5, "text", "글자"), button(6, "submit", "로그인", 0), image);
+        failFocusAt = 3;
+
+        assertThat(fill.fill(shown(WITH_CAPTCHA), withCaptcha()).orElseThrow().submitted()).isFalse();
+
+        assertThat(cdp.sent("Runtime.evaluate")).filteredOn(sent -> String.valueOf(sent.params().get("expression")).contains("\"op\":\"clear\""))
+            .first().satisfies(sent -> assertThat(String.valueOf(sent.params().get("expression"))).contains("\"ns\":[3,4]"));
     }
 }

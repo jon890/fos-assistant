@@ -222,7 +222,7 @@ public class LoginFill {
                 first = false;
                 Optional<String> miss = LoginScreenScript.focusMiss(connection, fieldContext, doc, target);
                 if (miss.isPresent()) {
-                    LoginScreenScript.clear(connection, latest, filled);
+                    clearTyped(connection, latest, filled);
                     return new Attempt(null, new Blocked("focus_failed_" + miss.get() + " keep=" + keep, field.getKey(), target.n(), true));
                 }
                 filled.add(target);
@@ -235,7 +235,7 @@ public class LoginFill {
             submit(connection, now, now == digest ? picks : remap(digest, now, picks));
         } catch (RuntimeException ex) {
             // 넣는 도중 실패하면 이미 넣은 칸을 비운다
-            LoginScreenScript.clear(connection, latest, filled);
+            clearTyped(connection, latest, filled);
             throw ex;
         }
         // 아이디나 비밀번호를 넣었으면 계정 제출이고, 한 번 쓰는 값만 넣었으면 2단계 인증 제출이다
@@ -357,6 +357,31 @@ public class LoginFill {
     /** 이번 누르기에서 받은 값이다. 다시 판단할 때 화면 요약에서 가린다(스펙 REQ7). 사이트가 넣은 아이디를 칸 밖 글로 다시 보일 수 있기 때문이다. */
     private static List<String> typedValues(LoginValues values) {
         return values.fields().stream().map(values::get).flatMap(Optional::stream).map(bytes -> new String(bytes, StandardCharsets.UTF_8)).toList();
+    }
+
+
+    /**
+     * 넣다 멈춘 뒤 이미 넣은 칸을 비운다. 비우기 직전에 화면을 다시 읽어 넣은 칸을 그 요약의 번호로 옮긴다. 마지막으로 찾은 뒤에도 사이트가 요소를 끼웠을 수
+     * 있기 때문이다. 비밀번호를 넣었으면 지금 보이는 비밀번호 칸도 함께 비운다. 다시 읽지 못하면 직전 요약의 번호로 비운다.
+     *
+     * @param latest 넣은 칸({@code filled})의 번호가 가리키는 요약
+     */
+    private static void clearTyped(CdpConnection connection, LoginScreenDigest latest, List<LoginScreenDigest.Element> filled) {
+        if (filled.isEmpty()) {
+            return;
+        }
+        Optional<LoginScreenDigest> reread = reread(connection);
+        if (reread.isEmpty()) {
+            LoginScreenScript.clear(connection, latest, filled);
+            return;
+        }
+        LoginScreenDigest now = reread.get();
+        Map<Integer, LoginScreenDigest.Element> targets = new LinkedHashMap<>();
+        filled.forEach(element -> find(latest, now, element.n()).ifPresent(found -> targets.put(found.n(), found)));
+        if (filled.stream().anyMatch(LoginScreenDigest.Element::password)) {
+            now.elements().stream().filter(LoginScreenDigest.Element::password).forEach(element -> targets.put(element.n(), element));
+        }
+        LoginScreenScript.clear(connection, now, targets.values());
     }
 
 
