@@ -87,7 +87,7 @@ export type LoginCardState = {
   provider: LoginProvider | null;
   /** 그 사이트에 기억한 간편 로그인이다. 있으면 선택지 없이 카드마다 한 번 고른다(설계 「PR7 로그인 방식 저장」 의 기억한 방식의 카드). */
   method: LoginChoice | null;
-  /** `primary` 면 카드로 할 수 없는 화면이라 「화면에서 직접 할게요」 가 큰 주 단추다(설계 「PR8 단계와 카드」). */
+  /** `primary` 면 카드로 할 수 없는 화면이라 「화면 열기」 가 큰 주 단추다(설계 「PR8 단계와 카드」). */
   screen: "primary" | "secondary";
   /** 2단계 인증 화면의 인증번호 요청 단추다. 카드에서 누르면 `action` 으로 그 번호를 보낸다. */
   codeRequests: LoginCodeRequest[];
@@ -104,6 +104,8 @@ export type LoginCardState = {
   siteMessage: string | null;
   /** 카드 값을 확인 안 된 채 저장했으면 `unverified` 다. */
   saved: "unverified" | null;
+  /** 사람이 풀어야 하는 화면(`UNKNOWN`)에 무엇이 떴는지 판단 모델이 쓴 20자 안의 말이다. 모르면 `null` 이다. */
+  seen: string | null;
 };
 
 /** 접힌 줄에 보일 누른 종류다. 계약은 설계 「PR11 접힌 줄과 서버 단계」 가 갖는다. */
@@ -298,6 +300,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
   const working = row.working ?? null;
   const siteMessage = row.siteMessage ?? null;
   const saved = row.saved ?? null;
+  const seen = row.seen ?? null;
   // 브라우저 테스트의 대역 응답에는 칸이 없다. 카드로 할 수 없는 단계만 큰 화면 단추로 둔다
   const screen =
     row.screen ??
@@ -320,6 +323,8 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
       (typeof siteMessage !== "string" ||
         siteMessage.length > SITE_MESSAGE_LENGTH)) ||
     (saved !== null && saved !== "unverified") ||
+    (seen !== null &&
+      (typeof seen !== "string" || seen.length > SEEN_LENGTH)) ||
     (tab !== null &&
       (typeof tab !== "string" || !HANDOFF_TAB_PATTERN.test(tab)))
   )
@@ -338,7 +343,28 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     working: working as LoginWorking | null,
     siteMessage: siteMessage as string | null,
     saved: saved as "unverified" | null,
+    seen: seen as string | null,
   };
+}
+
+/** 무엇이 떴는지 쓴 말의 글자 상한이다. Control Plane 의 상한과 같다. */
+export const SEEN_LENGTH = 20;
+
+/**
+ * 사람이 풀어야 하는 화면 카드의 글이다. 무엇이 떴는지와 무엇을 하면 되는지를 말한다(사용자 결정 2026-12-16).
+ * 예: "무신사 화면에 사람 확인(로봇이 아닌지 묻는 칸)이 떴어요. 화면을 열어 직접 풀어 주세요."
+ */
+export function humanScreenText(siteName: string, seen: string | null): string {
+  const what = seen ?? "사람이 직접 풀어야 하는 확인";
+  return `${siteName} 화면에 ${what}${subjectParticle(what)} 떴어요. 화면을 열어 직접 풀어 주세요.`;
+}
+
+/** 주어 조사다. 끝 괄호 안의 덧말은 빼고 그 앞 글자의 받침으로 "이" 나 "가" 를 고른다. 한글이 아니면 "이" 다. */
+function subjectParticle(word: string): string {
+  const head = word.replace(/\s*\([^()]*\)\s*$/, "");
+  const last = head.charCodeAt(head.length - 1);
+  if (last < 0xac00 || last > 0xd7a3) return "이";
+  return (last - 0xac00) % 28 === 0 ? "가" : "이";
 }
 
 /**
@@ -417,6 +443,8 @@ export function loginCardText(state: LoginCardState): string | null {
       : "로그인되지 않았어요(사이트가 까닭을 보이지 않았어요).";
   if (state.step === "SETTLED")
     return "휴대폰에서 승인해 주세요. 끝났으면 「로그인을 마쳤어요」를 눌러 주세요.";
+  if (state.step === "UNKNOWN" && state.seen)
+    return humanScreenText(state.siteName, state.seen);
   return null;
 }
 

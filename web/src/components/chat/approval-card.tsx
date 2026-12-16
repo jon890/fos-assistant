@@ -288,8 +288,8 @@ export function ApprovalCard({
       ) : null}
       {action.status === "WAITING" ? (
         <Notice variant="info" role="status">
-          「내 브라우저」에서 멈췄어요. 로그인 같은 화면을 마치고 알려 주시면 이
-          승인으로 이어서 해요.
+          사람이 할 화면(로그인 같은)에서 멈췄어요. 넘기기 카드의 화면에서
+          마치고 알려 주시면 이 승인으로 이어서 해요.
         </Notice>
       ) : null}
       {awaitingAcknowledge(action) ? (

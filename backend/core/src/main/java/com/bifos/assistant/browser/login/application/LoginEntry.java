@@ -40,7 +40,7 @@ final class LoginEntry {
     private static final SecureRandom RANDOM = new SecureRandom();
     /**
      * 사람의 요청이 잠금을 기다리는 상한이다. 웹이 2초마다 카드를 읽고, 요소가 많은 큰 화면에서는 그 읽기가 잠금을 꽤 쥔다. 바로 거절하면 「로그인을 마쳤어요」 와
-     * 「화면에서 직접 할게요」 가 늘 카드 로그인 진행 중으로 거절될 수 있어 잠깐 기다린다.
+     * 「화면 열기」 가 늘 카드 로그인 진행 중으로 거절될 수 있어 잠깐 기다린다.
      */
     static final Duration LOCK_WAIT = Duration.ofSeconds(3);
     final ReentrantLock lock = new ReentrantLock();

@@ -137,7 +137,7 @@ test("대화 흐름의 넘기기 카드 「다 했어요」 는 사이트 이름
   await done.click();
 
   await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
-    "[네이버 쇼핑] 「내 브라우저」에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
+    "[네이버 쇼핑] 본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
   );
 });
 

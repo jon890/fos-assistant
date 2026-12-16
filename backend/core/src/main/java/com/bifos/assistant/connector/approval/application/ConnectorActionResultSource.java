@@ -55,7 +55,7 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
      * 승인한 실행이 사람 화면에서 멈춰 기다리는 줄의 안내다(browser-cowork spec REQ8, DECISION27). 이어 가기 도구 이름은
      * {@code McpApprovalResumeTool.NAME} 과 같다.
      */
-    static final String WAITING_INPUT = "사람이 해야 하는 화면(로그인 등)에서 멈췄고 승인은 끝나지 않았다. 사용자에게 「내 브라우저」 에서 그 화면을"
+    static final String WAITING_INPUT = "사람이 해야 하는 화면(로그인 등)에서 멈췄고 승인은 끝나지 않았다. 사용자에게 넘기기 카드의 화면에서 그 단계를"
         + " 마친 뒤 알려 달라고 안내한다. 사용자가 그 뒤 이 대화에 메시지를 보내면 새로 준비하지 말고 approval_resume 도구를 한 번 부른다."
         + " 사용자가 그만두거나 다른 것을 원하면 부르지 않는다. 처음 멈춘 때부터 30분이 지나면 이어 갈 수 없다.";
 
@@ -220,8 +220,8 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
         return switch (result.status()) {
             case SUCCEEDED -> "승인한 「" + result.title() + "」 실행이 끝났어요";
             case FAILED -> "승인한 「" + result.title() + "」 실행이 실패했어요";
-            case WAITING -> agentGuide(result) ? "승인한 「" + result.title() + "」 을 비서가 「내 브라우저」 에서 이어서 하고 있어요"
-                : "승인한 「" + result.title() + "」 실행이 「내 브라우저」 에서 멈췄어요. 마치면 이어서 해요";
+            case WAITING -> agentGuide(result) ? "승인한 「" + result.title() + "」 을 비서가 이어서 하고 있어요"
+                : "승인한 「" + result.title() + "」 실행이 사람이 할 화면에서 멈췄어요. 마치면 이어서 해요";
             default -> "승인한 「" + result.title() + "」 실행 결과를 알 수 없어요. 그 서비스에서 확인해 주세요";
         };
     }

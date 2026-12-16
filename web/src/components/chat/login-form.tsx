@@ -24,7 +24,7 @@ import type { useLoginCard } from "./use-login-card";
 export type FormText = { text: string; tone: "error" | "info" } | null;
 
 /**
- * 단계에 맞는 칸과 단추다. 칸과 간편 로그인 단추를 함께 보이고(스펙 DECISION64), 원격 화면은 맨 아래 작은 「화면에서 직접 할게요」 로 연다.
+ * 단계에 맞는 칸과 단추다. 칸과 간편 로그인 단추를 함께 보이고(스펙 DECISION64), 원격 화면은 맨 아래 작은 「화면 열기」 로 연다.
  * 카드로 할 수 없는 화면(서버의 `screen` 이 `primary`)이면 그 단추가 큰 주 단추가 된다. 화면을 읽는 동안(`JUDGING`)은 도는 표시를 보인다.
  * 제공자의 정보 제공 동의와 계정 고르기는 그 카드를 그린다(`login-consent.tsx`).
  * 로그인 화면이 아니라고 본 화면(`NOT_LOGIN`)은 사람이 이미 마쳤을 수 있어 「로그인을 마쳤어요」 도 둔다. 원격 화면은 저절로 열지 않는다. 모양은
@@ -231,7 +231,7 @@ function FormNotice({ text }: { text: FormText }) {
 }
 
 /**
- * 카드 맨 아래다. 카드로 할 수 없는 화면이면 큰 「화면에서 직접 할게요」 를 주 단추로 두고, 아니면 작은 글 단추로 둔다. 다시 넣어 달라는
+ * 카드 맨 아래다. 카드로 할 수 없는 화면이면 큰 「화면 열기」 를 주 단추로 두고, 아니면 작은 글 단추로 둔다. 다시 넣어 달라는
  * 단계에는 「저장 안 함」 만 둔다.
  */
 function FormFoot({
@@ -253,7 +253,7 @@ function FormFoot({
     <>
       {cannot ? (
         <Button type="button" className={BRAND_BUTTON} onClick={onScreen}>
-          화면에서 직접 할게요
+          화면 열기
         </Button>
       ) : null}
       <div className="flex items-center justify-between gap-2">
@@ -265,7 +265,7 @@ function FormFoot({
             {cannot ? (
               <span />
             ) : (
-              <FootLink onClick={onScreen}>화면에서 직접 할게요</FootLink>
+              <FootLink onClick={onScreen}>화면 열기</FootLink>
             )}
             <FootLink onClick={onStop}>{stopLabel}</FootLink>
           </>

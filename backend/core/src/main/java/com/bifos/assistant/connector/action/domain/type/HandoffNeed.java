@@ -11,18 +11,18 @@ import java.util.Optional;
  * ({@code docs/adr/ADR-20261113-purchase-checkout.md}). 플러그인 알림으로는 받지 않는다.
  */
 public enum HandoffNeed {
-    LOGIN("login", "「내 브라우저」에서 로그인해 주세요", true),
-    CAPTCHA("captcha", "「내 브라우저」에서 보안 확인을 풀어 주세요", true),
-    DEVICE_CHECK("device_check", "「내 브라우저」에서 기기 인증을 해 주세요", true),
+    LOGIN("login", "로그인 화면이 떴어요", true),
+    CAPTCHA("captcha", "그림 글자 확인이 떴어요", true),
+    DEVICE_CHECK("device_check", "본인 인증이 떴어요", true),
     /** 사이트가 사람인지 의심해 막은 화면이다. 보안문자 그림을 푸는 {@link #CAPTCHA} 와 나눈다. */
-    BOT_CHECK("bot_check", "「내 브라우저」에서 자동 접속 확인을 풀어 주세요", true),
+    BOT_CHECK("bot_check", "사람 확인이 떴어요", true),
     /** 플러그인이 기대한 자리나 칸을 찾지 못했거나 기대한 사이트가 아닌 화면이다. */
-    UNEXPECTED_PAGE("unexpected_page", "「내 브라우저」에서 화면을 확인해 주세요", true),
+    UNEXPECTED_PAGE("unexpected_page", "비서가 더 진행하지 못했어요", true),
     /**
      * 사람이 「직접 할게요」 로 브라우저를 쥐어 중계가 플러그인을 거절했다(ADR-20261116 / browser-lock). 탭을 만들기 전에 거절됐으면 탭이
      * 없다.
      */
-    HUMAN_BROWSER("human_browser", "「내 브라우저」를 직접 쓰는 동안 멈췄어요", true),
+    HUMAN_BROWSER("human_browser", "직접 쓰시는 동안 비서가 멈췄어요", true),
     /**
      * 플러그인 연결 칸(token 같은 비밀값)이 비었거나 서비스가 그 값을 거절해 멈췄다. 탭이 없다. 대화의 연결 카드가 지금 연결 저장 경로로 받는다
      * (docs/features/browser/in-chat-login/design.md 의 「PR5 연결 칸을 대화에서 받기」).
@@ -34,16 +34,16 @@ public enum HandoffNeed {
      */
     SIMPLE_AUTH("simple_auth", "간편인증이 필요해요", false),
     /** 주문서까지 채웠고 최종 금액이 승인한 예상 합계 안이다. 결제는 사람이 한다(ADR-20261113 / purchase-checkout). */
-    PAYMENT("payment", "「내 브라우저」에서 결제해 주세요", false),
+    PAYMENT("payment", "결제 차례예요", false),
     /** 결제를 제출한 뒤 인증만 사람이 한다. */
-    PAYMENT_AUTH("payment_auth", "「내 브라우저」에서 결제 인증을 마쳐 주세요", false),
+    PAYMENT_AUTH("payment_auth", "결제 인증 화면이 떴어요", false),
     /** 주문서를 채운 결과를 모른다. 다시 보내지 않고 사람이 열린 탭을 본다(spec DECISION33). 탭이 없을 수 있다. */
-    TAB_CHECK("tab_check", "「내 브라우저」에 열린 탭을 확인해 주세요", false),
+    TAB_CHECK("tab_check", "주문서 결과를 확인하지 못했어요", false),
     /**
      * 에이전트의 화면 조작이 결제·게시·전송·삭제처럼 사람만 할 단추 앞에서 멈췄다. Control Plane 의 화면 조작 승인 줄에 직접 적는다
      * (docs/features/browser/agent-browser/design.md 의 「PR3 사람 몫 자동 멈춤」).
      */
-    HUMAN_STEP("human_step", "「내 브라우저」에서 마지막 단계를 직접 해 주세요", false);
+    HUMAN_STEP("human_step", "마지막 단추 앞에서 멈췄어요", false);
 
 
     private final String wire;

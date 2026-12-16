@@ -113,6 +113,12 @@ public class LoginWaits {
     }
 
 
+    /** 지금 시각이다. 로그인 카드가 받은 표시의 수명을 잴 때 쓴다. */
+    Instant now() {
+        return clock.instant();
+    }
+
+
     private void prune() {
         Instant cutoff = clock.instant().minus(BrowserLogins.LIFETIME);
         waits.values().forEach(tabs -> tabs.values().removeIf(waiting -> waiting.at().isBefore(cutoff)));

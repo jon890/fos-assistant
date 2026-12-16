@@ -18,7 +18,7 @@
 {"login": true, "stage": "credentials", "username": 3, "password": 4, "submit": 7,
  "providers": [{"n": 9, "site": "example.com"}], "code": null, "codeRequests": [],
  "guide": [], "remainingSeconds": null, "expired": false, "buttons": [], "resend": null, "error": null,
- "consent": null, "accounts": [], "blocked": false, "question": null, "answer": null, "captcha": null, "keep": 5}
+ "consent": null, "accounts": [], "blocked": false, "question": null, "answer": null, "captcha": null, "keep": 5, "seen": null}
 ```
 
 - `login`: 로그인이나 로그인 중 인증을 하는 화면이면 true, 아니면 false. false 면 다른 칸은 보지 않는다.
@@ -53,6 +53,7 @@
 - `accounts`: 계정 고르기 화면의 계정 항목 단추. 8개까지.
 - `blocked`: 로그인이 막혔다는 화면이면 true.
 - `question`: 보안 질문 글 덩어리 번호. `answer`: 그 답을 넣는 칸.
+- `seen`: `stage` 가 `human` 이면 사람이 풀어야 할 화면에 무엇이 떴는지를 20자 안의 명사구로 쓴다(예: `사람 확인(로봇이 아닌지 묻는 칸)`, `퍼즐 맞추기 확인`, `접근 제한 화면`). 사용자가 카드에서 "<사이트> 화면에 <seen>이 떴어요" 로 읽는다. 화면의 글이나 값, 숫자, 주소를 옮기지 않는다. 다른 단계면 null.
 - `keep`: 로그인 상태를 유지하는 선택의 번호. 고를 것이 없으면 null.
   - `credentials`, `wrong`, `rejected` 면 그 로그인 화면의 "로그인 상태 유지", "자동 로그인", "Keep me signed in" 같은 체크 상자나 스위치.
   - `code`, `approval` 이면 "이 기기에서 다시 묻지 않기", "이 브라우저 기억하기" 같은 기기 기억 체크 상자나 스위치.

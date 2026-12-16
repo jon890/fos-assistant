@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { handoffSiteName } from "@/lib/handoff-stage";
 import {
   HANDOFF_RETRY,
   RETRY_EXPIRED,
@@ -21,7 +22,7 @@ import { ChatCardFrame } from "./chat-card-frame";
 /**
  * 화면 넘기기 카드 하나다. 플러그인이 사람이 해야 하는 화면에서 멈추면 생기고, 대화 흐름(그 답 아래, 답이 화면에 없으면 대화 맨 아래)에 그린다.
  *
- * <p>「내 브라우저 열기」 는 남긴 탭의 원격 화면(`screen`)을 이 카드 아래에 펼친다. 좁은 화면은 전체 화면으로 덮는다. 「다 했어요」 와 「그만할래요」 는 그 카드만 닫고 정해 둔 글을 다음
+ * <p>「화면 열기」 는 남긴 탭의 원격 화면(`screen`)을 이 카드 아래에 펼친다. 좁은 화면은 전체 화면으로 덮는다. 「다 했어요」 와 「그만할래요」 는 그 카드만 닫고 정해 둔 글을 다음
  * 메시지로 보낸다. 결제 카드는 「결제했어요」 와 「사지 않을래요」 둘이다(`handoffActions`).
  * 다른 질문을 보내도 카드는 남는다. 같은 플러그인의 다음 호출이 넘기기 없이 끝나면 서버가 닫는다. 읽기와 상태는 `useConversationHandoffs` 가 갖는다.
  *
@@ -95,7 +96,7 @@ export function HandoffCard({
               aria-expanded={screen !== null}
               onClick={() => onOpen?.()}
             >
-              내 브라우저 열기
+              화면 열기
             </Button>
             {handoffActions(handoff.need).map((action) => (
               <Button
@@ -169,19 +170,38 @@ export function HandoffCard({
   );
 }
 
-/** 단계마다 카드 본문의 첫 문장이다. 결제와 탭 확인은 주문서 채우기의 결과 판정이 띄운다. */
+/**
+ * 단계마다 카드 본문의 첫 문장이다. 무엇이 떴는지와 무엇을 하면 되는지를 말하고, 할 일은 「화면 열기」 로 시작한다(사용자 결정 2026-12-16).
+ * 결제와 탭 확인은 주문서 채우기의 결과 판정이 띄운다.
+ */
 function handoffLead(handoff: Handoff): string {
+  // Control Plane 이 낸 넘기기는 플러그인 이름이 공용 이름이라 서버가 탭 주소로 정한 사이트 이름을 쓴다. 모르면 "지금"
+  const named = handoffSiteName(handoff);
+  const site = named ? `「${named}」` : "지금";
   switch (handoff.need) {
+    case "LOGIN":
+      return `${site} 로그인 화면이 떴어요. 화면을 열어 로그인해 주세요.`;
+    case "BOT_CHECK":
+      return `${site} 화면에 사람 확인(로봇이 아닌지 묻는 칸)이 떴어요. 화면을 열어 확인 칸을 눌러 주세요.`;
+    case "CAPTCHA":
+      return `${site} 화면에 그림 글자 확인이 떴어요. 화면을 열어 그림에 보이는 글자를 넣어 주세요.`;
+    case "DEVICE_CHECK":
+      return `${site} 화면에 본인 인증이 떴어요. 화면을 열어 인증을 마쳐 주세요.`;
+    case "UNEXPECTED_PAGE":
+      return `비서가 ${site} 화면에서 더 진행하지 못했어요. 화면을 열어 비서의 설명을 보고 필요한 것을 해 주세요.`;
+    case "HUMAN_BROWSER":
+      return "직접 쓰시는 동안 비서가 멈췄어요. 다 쓰시면 「돌려주기」 를 눌러 주세요.";
+    // 결제 승인 카드가 들어오면 비서가 결제 단추를 누르므로 이 문구를 바꾼다(사용자 결정 2026-12-15)
     case "PAYMENT":
-      return `「${handoff.connectorTitle}」 주문서까지 채웠고 결제 단추는 누르지 않았어요. 결제는 「내 브라우저」에서 직접 해 주세요.`;
+      return `${site} 주문서까지 채웠고 결제 단추는 누르지 않았어요. 화면을 열어 금액을 확인하고 직접 결제해 주세요.`;
     case "PAYMENT_AUTH":
-      return `「${handoff.connectorTitle}」 결제 단추를 누른 뒤 비밀번호나 휴대폰 인증 화면이 떴어요. 인증은 「내 브라우저」에서 직접 해 주세요. 비서는 인증 화면을 조작하지 않아요.`;
+      return `${site} 결제 단추를 누른 뒤 비밀번호나 휴대폰 인증 화면이 떴어요. 화면을 열어 인증을 직접 해 주세요. 비서는 인증 화면을 조작하지 않아요.`;
     case "TAB_CHECK":
-      return `「${handoff.connectorTitle}」 주문서를 채운 결과를 확인하지 못해 다시 보내지 않았어요. 「내 브라우저」에 열린 탭을 확인해 주세요.`;
+      return `${site} 주문서를 채운 결과를 확인하지 못해 다시 보내지 않았어요. 화면을 열어 열린 탭을 확인해 주세요.`;
     case "HUMAN_STEP":
-      return "승인하신 조작을 마치고 마지막 단추는 누르지 않았어요. 「내 브라우저」에서 확인한 뒤 직접 눌러 주세요.";
+      return "승인하신 조작은 마쳤고 마지막 단추는 누르지 않았어요. 화면을 열어 확인한 뒤 직접 눌러 주세요.";
     default:
-      return `「${handoff.connectorTitle}」에서 사람이 해야 하는 화면을 만나 멈췄어요. 그 탭을 「내 브라우저」에 열어 두었어요.`;
+      return `${named ? `${site}에서` : "이 화면에서"} 사람이 해야 하는 화면을 만나 멈췄어요. 화면을 열어 마쳐 주세요.`;
   }
 }
 

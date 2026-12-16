@@ -92,13 +92,10 @@ test("봇 탐지와 예상 밖 화면 줄도 카드로 읽고 정해 둔 제목�
     "UNEXPECTED_PAGE",
   );
   assert.equal(safeHandoff({ ...row, need: "bot_check" }), null);
-  assert.equal(
-    HANDOFF_TEXT.BOT_CHECK.title,
-    "「내 브라우저」에서 자동 접속 확인을 풀어 주세요",
-  );
+  assert.equal(HANDOFF_TEXT.BOT_CHECK.title, "사람 확인이 떴어요");
   assert.equal(
     HANDOFF_TEXT.UNEXPECTED_PAGE.title,
-    "「내 브라우저」에서 화면을 확인해 주세요",
+    "비서가 더 진행하지 못했어요",
   );
 });
 
@@ -126,9 +123,8 @@ test("결제 넘기기는 두 금액을 읽고, 탭 번호가 비어 온 줄도 
 
 test("단계마다 카드 제목과 「다 했어요」 글이 있고 사람 화면의 글은 이어 가 달라는 말로 끝난다", () => {
   for (const need of HANDOFF_NEEDS) {
-    // 연결 카드와 간편인증 카드는 「내 브라우저」 를 쓰지 않는다
-    if (need !== "CONNECTION" && need !== "SIMPLE_AUTH")
-      assert.ok(HANDOFF_TEXT[need].title.startsWith("「내 브라우저」"));
+    // 카드는 갈 곳(「내 브라우저」)이 아니라 무엇이 떴는지를 말한다(사용자 결정 2026-12-16)
+    assert.ok(!HANDOFF_TEXT[need].title.includes("내 브라우저"));
     if (
       need === "PAYMENT" ||
       need === "PAYMENT_AUTH" ||
@@ -304,10 +300,7 @@ test("사람이 브라우저를 쓰는 중 넘기기는 탭 없이도 카드로 
 });
 
 test("화면 조작이 멈춘 카드의 「다 했어요」 는 사람이 마지막 단추를 눌렀다고 알려 다시 누르지 않게 한다", () => {
-  assert.equal(
-    HANDOFF_TEXT.HUMAN_STEP.title,
-    "「내 브라우저」에서 마지막 단계를 직접 해 주세요",
-  );
+  assert.equal(HANDOFF_TEXT.HUMAN_STEP.title, "마지막 단추 앞에서 멈췄어요");
   assert.ok(HANDOFF_TEXT.HUMAN_STEP.done.includes("직접 눌렀어요"));
   assert.ok(safeHandoff({ ...row, need: "HUMAN_STEP" }));
 });

@@ -4355,7 +4355,7 @@ components:
       - secondary
     LoginCardState:
       type: object
-      required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved]
+      required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved, seen]
       properties:
         site:
           type: string
@@ -4447,6 +4447,11 @@ components:
           nullable: true
           description: 이 카드가 받은 값을 확인 안 됨으로 저장했으면 unverified 다. 아니면 null 이다
           enum: [unverified, null]
+        seen:
+          type: string
+          nullable: true
+          maxLength: 20
+          description: UNKNOWN 이 사람이 풀어야 하는 화면이면 무엇이 떴는지를 판단 모델이 쓴 20자 안의 말이다(예 "사람 확인(로봇이 아닌지 묻는 칸)"). 카드가 "<사이트> 화면에 <말>이 떴어요" 로 쓴다. 숫자와 주소 글자는 들지 않는다. 모르면 null 이다
     LoginConsent:
       type: object
       required: [items, allow]

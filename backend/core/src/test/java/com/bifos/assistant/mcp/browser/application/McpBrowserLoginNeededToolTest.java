@@ -174,7 +174,7 @@ class McpBrowserLoginNeededToolTest {
         when(requests.existing(OWNER, 31L, "T1")).thenReturn(Optional.of(BrowserLoginRequests.CLOSED));
         Map<String, Object> closed = tool.notify(caller, null, null);
         assertThat(closed.get("isError")).isEqualTo(true);
-        assertThat(text(closed)).contains("이미 닫혔다", "내 브라우저");
+        assertThat(text(closed)).contains("이미 닫혔다", "로그인이 필요해 멈췄다").doesNotContain("내 브라우저");
 
         verifyNoInteractions(pages);
         verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any());

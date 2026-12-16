@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   approvalActionText,
+  humanScreenText,
   LOGIN_STEPS,
   loginCardText,
   loginErrorMessage,
@@ -33,6 +34,7 @@ const STATE: LoginCardState = {
   working: null,
   siteMessage: null,
   saved: null,
+  seen: null,
 };
 
 const ID = "0123456789abcdef";
@@ -231,10 +233,10 @@ test("승인 단추는 쓰임이 있으면 그 한국어 이름을, 없으면 80
 });
 
 test("접힌 줄(WORKING), 사이트 거부(REJECTED), 글 없이 돌아옴(RETURNED)과 새 칸을 받고, 옛 서버가 칸을 주지 않으면 null 이며 계약 밖 값이면 카드 상태를 버린다", () => {
-  const { working, siteMessage, saved, ...old } = STATE;
+  const { working, siteMessage, saved, seen, ...old } = STATE;
   assert.deepEqual(
-    [working, siteMessage, saved],
-    [null, null, null],
+    [working, siteMessage, saved, seen],
+    [null, null, null, null],
     "고정 상태는 새 칸이 비어 있다",
   );
   assert.deepEqual(safeLoginCardState(old), STATE, "옛 서버 응답");
@@ -565,4 +567,38 @@ test("동의 카드와 계정 고르기 카드는 사람이 할 일을 해요체
     loginCardText({ ...STATE, step: "ACCOUNT", fields: [] }),
     "화면에서 직접 계정을 골라 주세요.",
   );
+});
+
+test("사람이 풀어야 하는 화면 카드는 무엇이 떴는지와 할 일을 말하고, 괄호 앞 낱말로 조사를 고르며, 모르면 정해 둔 말을 쓴다", () => {
+  assert.equal(
+    humanScreenText("무신사", "사람 확인(로봇이 아닌지 묻는 칸)"),
+    "무신사 화면에 사람 확인(로봇이 아닌지 묻는 칸)이 떴어요. 화면을 열어 직접 풀어 주세요.",
+  );
+  assert.equal(
+    humanScreenText("무신사", "퍼즐 맞추기"),
+    "무신사 화면에 퍼즐 맞추기가 떴어요. 화면을 열어 직접 풀어 주세요.",
+  );
+  assert.equal(
+    humanScreenText("무신사", null),
+    "무신사 화면에 사람이 직접 풀어야 하는 확인이 떴어요. 화면을 열어 직접 풀어 주세요.",
+  );
+  const human = {
+    ...STATE,
+    step: "UNKNOWN",
+    fields: [],
+    screen: "primary",
+    seen: "접근 제한 화면",
+  } as const;
+  assert.deepEqual(safeLoginCardState(human), human);
+  assert.equal(
+    loginCardText(human),
+    "네이버 화면에 접근 제한 화면이 떴어요. 화면을 열어 직접 풀어 주세요.",
+  );
+  assert.equal(
+    loginCardText({ ...human, seen: null }),
+    null,
+    "모르면 지금처럼 글 없이 큰 화면 단추만 둔다",
+  );
+  assert.equal(safeLoginCardState({ ...human, seen: "가".repeat(21) }), null);
+  assert.equal(safeLoginCardState({ ...human, seen: 3 }), null);
 });

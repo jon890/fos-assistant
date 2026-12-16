@@ -32,11 +32,12 @@ import java.util.List;
  * @param keep 유지 선택(docs/features/browser/login-keep/design.md 의 「판단 결과」). 로그인 칸 단계({@code credentials}, {@code wrong},
  * {@code rejected})면 로그인 상태 유지 체크 상자나 스위치, 인증 단계({@code code}, {@code approval})면 기기 기억 체크 상자, {@code keep_ask} 면 유지
  * 단추다. 없거나 모양이 단계와 맞지 않으면 null 이다
+ * @param seen {@code human} 단계에서 사람이 풀어야 할 화면에 무엇이 떴는지를 쓴 20자 안의 말. 카드가 그대로 보인다. 없거나 맞지 않으면 null 이다
  */
 public record LoginJudgment(
     boolean login, JudgeStage stage, Integer username, Integer password, Integer submit, List<Provider> providers, Integer code,
     List<Integer> codeRequests, List<Integer> guide, Integer remainingSeconds, boolean expired, List<Button> buttons, Integer resend,
-    Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha, Integer keep) {
+    Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha, Integer keep, String seen) {
 
     public LoginJudgment {
         providers = List.copyOf(providers);
@@ -44,6 +45,16 @@ public record LoginJudgment(
         guide = List.copyOf(guide);
         buttons = List.copyOf(buttons);
         accounts = List.copyOf(accounts);
+    }
+
+
+    /** 무엇이 떴는지 쓴 말이 없는 판단이다. */
+    public LoginJudgment(
+        boolean login, JudgeStage stage, Integer username, Integer password, Integer submit, List<Provider> providers, Integer code,
+        List<Integer> codeRequests, List<Integer> guide, Integer remainingSeconds, boolean expired, List<Button> buttons, Integer resend,
+        Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha, Integer keep) {
+        this(login, stage, username, password, submit, providers, code, codeRequests, guide, remainingSeconds, expired, buttons, resend, error, consent,
+            accounts, blocked, question, answer, captcha, keep, null);
     }
 
 

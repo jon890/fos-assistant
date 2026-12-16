@@ -98,6 +98,7 @@ public class LoginJudging {
         }
         entry.shown = found.get();
         entry.shownTab = tab;
+        cards.judged(entry.userId, tab, found.get().judgment());
         return state(entry, tab, found.get(), formState);
     }
 
@@ -301,6 +302,8 @@ public class LoginJudging {
             case CONSENT -> consent(entry, tab, result, formState);
             case ACCOUNT -> account(entry, tab, result, formState);
             case REJECTED -> rejected(entry, result, formState);
+            // 사람이 풀어야 하는 화면이다. 판단이 나온 그때 카드를 바꾸고, 무엇이 떴는지를 알린다(사용자 결정 2026-12-16)
+            case HUMAN -> unknown(entry, formState).withSeen(judgment.seen());
             default -> unknown(entry, formState);
         };
     }
@@ -571,7 +574,7 @@ public class LoginJudging {
     /**
      * 제공자의 정보 제공 동의 화면의 카드다(설계 「PR9 동의와 계정 고르기」). 항목 글과 허용 단추 번호를 보이고, 허용 단추는 사람이 "동의하고 계속" 을 누를 때
      * {@code action} 입구로만 누른다. 서버가 저절로 누르는 길은 없다. 값을 넣을 탭이 아니거나 누를 수 있는 허용 단추가 없으면 카드로 할 수 없는 화면이다.
-     * 웹이 동의 카드를 그리기 전까지 "화면에서 직접 할게요" 를 크게 보이도록 화면 단추는 {@code primary} 다.
+     * 웹이 동의 카드를 그리기 전까지 "화면 열기" 를 크게 보이도록 화면 단추는 {@code primary} 다.
      */
     private LoginCardState consent(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
         LoginJudgment.Consent consent = result.judgment().consent();

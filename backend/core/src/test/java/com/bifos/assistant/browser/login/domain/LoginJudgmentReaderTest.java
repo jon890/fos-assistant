@@ -69,6 +69,20 @@ class LoginJudgmentReaderTest {
 
 
     @Test
+    @DisplayName("사람이 풀어야 하는 화면(human)이면 무엇이 떴는지 쓴 20자 안의 말을 받고, 넘거나 숫자, 주소 글자가 들거나 다른 단계면 그 말만 버린다")
+    void readsSeenOnlyForHumanStage() {
+        assertThat(read("{\"login\": true, \"stage\": \"human\", \"seen\": \" 사람 확인(로봇이 아닌지 묻는 칸) \"}").orElseThrow().seen())
+            .isEqualTo("사람 확인(로봇이 아닌지 묻는 칸)");
+        for (String seen : List.of("\"가나다라마바사아자차카타파하가나다라마바사\"", "\"인증번호 123456\"", "\"https://evil.example\"", "\"<b>확인</b>\"", "3")) {
+            LoginJudgment judged = read("{\"login\": true, \"stage\": \"human\", \"seen\": " + seen + "}").orElseThrow();
+            assertThat(judged.stage()).as(seen).isEqualTo(JudgeStage.HUMAN);
+            assertThat(judged.seen()).as(seen).isNull();
+        }
+        assertThat(read("{\"login\": true, \"stage\": \"credentials\", \"seen\": \"사람 확인\"}").orElseThrow().seen()).isNull();
+    }
+
+
+    @Test
     @DisplayName("JSON 앞뒤에 글이 붙어도 그 객체만 읽고, 로그인 화면이 아니면 다른 칸을 보지 않는다")
     void readsNotLoginWithSurroundingText() {
         LoginJudgment judged = read("답:\n```json\n{\"login\": false, \"stage\": \"아무거나\", \"password\": 99}\n```").orElseThrow();

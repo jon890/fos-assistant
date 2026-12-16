@@ -398,7 +398,7 @@ class ConnectorHandoffEndpointTest {
         // 제목과 본문은 암호문으로 저장되므로 저장소로 읽어 푼 글을 본다(ADR-20261008 / data-encryption).
         assertThat(notifications.findAll()).singleElement().satisfies(notification -> {
             assertThat(notification.kind().name()).isEqualTo("HANDOFF_REQUESTED");
-            assertThat(notification.title()).isEqualTo("「내 브라우저」에서 로그인해 주세요");
+            assertThat(notification.title()).isEqualTo("로그인 화면이 떴어요");
             assertThat(notification.body()).isEqualTo("「예시 쇼핑」");
             assertThat(notification.targetType()).isEqualTo(NotificationTargetType.CONVERSATION);
             assertThat(notification.targetPublicId()).isEqualTo(conversation.publicId());
@@ -462,7 +462,7 @@ class ConnectorHandoffEndpointTest {
         assertThat(jdbc.queryForList("SELECT handoff_need FROM connector_action ORDER BY id", String.class))
             .containsExactly("BOT_CHECK", "UNEXPECTED_PAGE");
         assertThat(notifications.findAll(Sort.by("id"))).extracting(Notification::title)
-            .containsExactly("「내 브라우저」에서 자동 접속 확인을 풀어 주세요", "「내 브라우저」에서 화면을 확인해 주세요");
+            .containsExactly("사람 확인이 떴어요", "비서가 더 진행하지 못했어요");
         assertThat(handoffs.open(user(), conversation.id())).extracting(HandoffView::need).containsExactly(HandoffNeed.BOT_CHECK);
         assertThat(handoffs.open(user(), other.id())).extracting(HandoffView::need).containsExactly(HandoffNeed.UNEXPECTED_PAGE);
     }
@@ -901,7 +901,7 @@ class ConnectorHandoffEndpointTest {
             .isEqualTo(HandoffCloseResult.STOPPED);
         backgroundTasks.awaitIdle(Duration.ofSeconds(10));
         assertThat(hermes.received()).extracting(HermesRunCommand::input).satisfiesExactly(
-            input -> assertThat(input).contains("[" + LoginSites.name("timetreeapp.com") + "] 「내 브라우저」에서 로그인을 마쳤어요."),
+            input -> assertThat(input).contains("[" + LoginSites.name("timetreeapp.com") + "] 로그인을 마쳤어요."),
             input -> assertThat(input).contains("[" + LoginSites.name("naver.com") + "] 사용자가 카드에서 이 일을 그만뒀어요."));
     }
 
@@ -946,7 +946,7 @@ class ConnectorHandoffEndpointTest {
             .extracting(ChatEvent::continuesMessageId).isEqualTo(before.id());
 
         assertThat(hermes.received()).singleElement().satisfies(command -> {
-            assertThat(command.input()).contains("[" + LoginSites.name("naver.com") + "] 「내 브라우저」에서 로그인을 마쳤어요.");
+            assertThat(command.input()).contains("[" + LoginSites.name("naver.com") + "] 로그인을 마쳤어요.");
             assertThat(command.sessionId()).as("카드를 띄운 turn 과 같은 session").isEqualTo("session-before-login");
         });
         List<ChatMessage> lines = messages.findByConversationIdOrderByIdAsc(conversation.id());

@@ -51,7 +51,7 @@ const noop = () => {};
 
 /**
  * 답 아래의 로그인 카드다. 카드의 칸에 넣은 값은 Control Plane 이 사이트 로그인 칸에 넣어 제출하고, 2단계 인증은 같은 카드의 다음 칸으로
- * 받는다. 칸을 알아보지 못하는 화면이면 큰 「화면에서 직접 할게요」 를 보이고, 원격 화면은 사람이 누를 때만 그 자리에 연다(스펙 DECISION64). 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 가 갖는다.
+ * 받는다. 칸을 알아보지 못하는 화면이면 큰 「화면 열기」 를 보이고, 원격 화면은 사람이 누를 때만 그 자리에 연다(스펙 DECISION64). 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 가 갖는다.
  *
  * <p>보던 중 새로 생기거나 다시 요청된 카드(`jump`, 번호와 넘긴 시각의 열쇠라 다시 요청할 때마다 바뀐다)와 알림으로 들어온 카드(`jumpFromNotice`)는 저절로 펼친다. 대화를 열 때 이미 있던 카드는 접어 두고
  * 「로그인하기」 로 펼친다(스펙 DECISION41, 설계 「PR1 카드의 자리(웹)」).
@@ -204,7 +204,7 @@ export function LoginCard({
           sub={loginCardText(state)}
         />
         <div className="flex items-center justify-between gap-2">
-          <FootLink onClick={login.openScreen}>화면에서 직접 할게요</FootLink>
+          <FootLink onClick={login.openScreen}>화면 열기</FootLink>
           <FootLink onClick={stopCard}>{stop.label}</FootLink>
         </div>
       </ChatCardFrame>
@@ -223,7 +223,7 @@ export function LoginCard({
         />
         <div className="flex items-center justify-between gap-2">
           <FootLink disabled className={DISABLED_LINK}>
-            화면에서 직접 할게요
+            화면 열기
           </FootLink>
           <FootLink onClick={stopCard}>{stop.label}</FootLink>
         </div>

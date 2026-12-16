@@ -20,6 +20,7 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,6 +60,17 @@ public class LoginCards {
 
 
     /**
+     * 판단이 사람이 풀어야 하는 화면({@code human})으로 나온 탭과 그때 무엇이 떴는지다. 같은 탭에 새 로그인 카드가 서면 아이디 칸 대신 이 화면을 먼저
+     * 알린다(사용자 결정 2026-12-16). 다른 판단이 나오거나 {@link BrowserLogins#LIFETIME} 이 지나면 빠지고 재시작에서 없어진다.
+     */
+    private final Map<String, HumanTab> humanTabs = new ConcurrentHashMap<>();
+
+
+    private record HumanTab(Long userId, String seen, Instant at) {
+    }
+
+
+    /**
      * 비서가 로그인 주소로 알렸고 저장한 로그인이 없어 판단 없이 적은 넘기기다. 첫 제출 전까지 카드는 화면을 판단하지 않고 아이디와 비밀번호 칸을
      * 보인다(설계 「PR10 저장한 로그인 먼저」, 스펙 DECISION101).
      *
@@ -69,8 +81,29 @@ public class LoginCards {
     }
 
 
+    /** 그 탭의 판단을 적는다. 사람이 풀어야 하는 화면이면 무엇이 떴는지와 함께 두고, 아니면 앞 표시를 뺀다. */
+    void judged(Long userId, String tab, LoginJudgment judgment) {
+        if (tab == null) {
+            return;
+        }
+        if (judgment != null && judgment.login() && judgment.stage() == JudgeStage.HUMAN) {
+            Instant now = waits.now();
+            humanTabs.values().removeIf(mark -> mark.at().isBefore(now.minus(BrowserLogins.LIFETIME)));
+            humanTabs.put(tab, new HumanTab(userId, judgment.seen(), now));
+        } else if (judgment != null) {
+            humanTabs.remove(tab);
+        }
+    }
+
+
+    /** 사람이 풀어야 하는 화면 카드다. 무엇이 떴는지 알면 카드가 그 말로 알린다. */
+    static LoginCardState human(String site, String tab, String seen) {
+        return new LoginCardState(site, LoginSites.name(site), LoginStep.UNKNOWN, List.of(), null, tab).withScreen(LoginCardState.PRIMARY).withSeen(seen);
+    }
+
+
     /**
-     * "판단 전" 넘기기의 기본 칸 카드다. 로그인 탭을 열기 전(첫 제출 전)이면 판단을 부르지 않고 아이디와 비밀번호 칸, 작은 "화면에서 직접 할게요" 를
+     * "판단 전" 넘기기의 기본 칸 카드다. 로그인 탭을 열기 전(첫 제출 전)이면 판단을 부르지 않고 아이디와 비밀번호 칸, 작은 "화면 열기" 를
      * 돌려준다. 그 밖에는 빈 값이고 지금처럼 판단한다.
      *
      * @param entry 그 넘기기의 진행 기록. 없으면 {@code null}
@@ -79,6 +112,11 @@ public class LoginCards {
         Unjudged waiting = unjudged.get(key);
         if (waiting == null || !Objects.equals(waiting.userId(), userId) || closed || entry != null && (entry.tab != null || entry.finished)) {
             return Optional.empty();
+        }
+        HumanTab human = stuckTab == null ? null : humanTabs.get(stuckTab);
+        if (human != null && Objects.equals(human.userId(), userId) && !human.at().isBefore(waits.now().minus(BrowserLogins.LIFETIME))) {
+            // 같은 탭이 이미 사람이 풀어야 하는 화면으로 판단됐다. 아이디 칸을 먼저 받지 않고 무엇이 떴는지 알린다
+            return Optional.of(human(waiting.site(), stuckTab, human.seen()));
         }
         return Optional.of(new LoginCardState(waiting.site(), LoginSites.name(waiting.site()), LoginStep.CREDENTIALS, List.of("username", "password"),
             null, stuckTab).withScreen(LoginCardState.SECONDARY));
@@ -104,7 +142,7 @@ public class LoginCards {
      *
      * <ul>
      * <li>로그인 화면이 아님(쿠키로 이미 로그인됨): 카드를 끝으로 접고 받은 값을 저장한다(스펙 DECISION103)</li>
-     * <li>사람이 풀어야 하는 화면(접근 제한, 봇 확인)이나 판단 실패: 큰 "화면에서 직접 할게요" 의 {@code UNKNOWN}</li>
+     * <li>사람이 풀어야 하는 화면(접근 제한, 봇 확인)이나 판단 실패: 큰 "화면 열기" 의 {@code UNKNOWN}</li>
      * <li>아이디와 비밀번호 칸: 받은 값을 넣고 제출한다</li>
      * <li>아이디만 먼저 받는 화면: 아이디를 넣고, 다음 화면에 비밀번호 칸이 보이면 비밀번호를 넣는다</li>
      * <li>그 밖(간편 로그인 단추만 있거나 칸이 맞지 않는 화면, 인증 단계): 값을 넣지 않고 그 화면의 카드다</li>
@@ -130,6 +168,8 @@ public class LoginCards {
         String tab = entry.working().tab();
         Optional<JudgeSlot.Result> judged = judging.nowOn(entry, tab);
         LoginJudgment judgment = judged.map(JudgeSlot.Result::judgment).orElse(null);
+        judged(userId, tab, judgment);
+        judged(userId, stuckTab, judgment);
         if (judgment == null || judgment.login() && judgment.stage() == JudgeStage.HUMAN) {
             if (judgment != null) {
                 // 받은 값을 연 화면이 접근 제한이나 봇 확인이다. 그 값으로 로그인한 적이 없어 확인 안 됨으로 저장한다(스펙 DECISION121).
@@ -137,7 +177,7 @@ public class LoginCards {
                 saveHeldUnverified(entry);
             }
             entry.step = LoginStep.UNKNOWN;
-            return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, tab);
+            return human(entry.site, tab, judgment == null ? null : judgment.seen());
         }
         entry.shown = judged.get();
         entry.shownTab = tab;
