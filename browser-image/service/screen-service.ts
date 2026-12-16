@@ -5,7 +5,7 @@ import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { readScreen } from "./screenshot.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
-import { navigateDocument } from "./navigation.ts";
+import { guardedNavigationFailure, navigateDocument } from "./navigation.ts";
 import { MAX_DEADLINE_MS, type Operation } from "./protocol.ts";
 import {
   STEP_MARGIN_MS,
@@ -287,10 +287,8 @@ export class ScreenService {
             error instanceof ScreenFailure &&
             error.code === "navigation_retryable"
           ) {
-            if ((await guard?.stop())?.cut)
-              throw new ScreenFailure("blocked_site");
-            // 첫 주소가 이미 응답한 이동은 다시 시작하면 한 번만 쓰는 링크를 되풀이할 수 있다.
-            if (redirected) throw new ScreenFailure("page_unreachable");
+            const cut = (await guard?.stop())?.cut ?? 0;
+            throw guardedNavigationFailure(cut, redirected, error);
           }
           throw error;
         } finally {

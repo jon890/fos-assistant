@@ -1,10 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { errors, type Response } from "playwright-core";
-import { navigateDocument } from "../service/navigation.ts";
+import {
+  guardedNavigationFailure,
+  navigateDocument,
+} from "../service/navigation.ts";
 import { DeadlineExceeded } from "../service/operations.ts";
+import { ScreenFailure } from "../service/sites.ts";
 
 const URL = "https://example.com/";
+
+test("이동을 감시하다 차단했거나 이전 주소가 응답한 뒤 실패했으면 재시도를 허용하지 않는다", () => {
+  const failure = new ScreenFailure("navigation_retryable");
+  assert.equal(
+    guardedNavigationFailure(1, false, failure).code,
+    "blocked_site",
+  );
+  assert.equal(
+    guardedNavigationFailure(0, true, failure).code,
+    "page_unreachable",
+  );
+  assert.equal(guardedNavigationFailure(0, false, failure), failure);
+});
 
 test("연결이 거부되면 브라우저가 확인한 일시 접속 오류를 돌려준다", async () => {
   const page = {

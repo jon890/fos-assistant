@@ -11,6 +11,16 @@ const TRANSIENT_NETWORK_ERRORS = new Set([
 
 const READABLE_REFUSAL_STATUS = new Set([403, 429]);
 
+/** 연결 오류가 나기 전에 요청을 막았거나 첫 주소에서 이미 응답을 받았을 때는 다시 열지 않는다. */
+export function guardedNavigationFailure(
+  cut: number,
+  redirected: boolean,
+  error: ScreenFailure,
+): ScreenFailure {
+  if (cut > 0) return new ScreenFailure("blocked_site");
+  return redirected ? new ScreenFailure("page_unreachable") : error;
+}
+
 /** 최상위 문서에 닿았는지 확인한다. 일시 장애임을 알 수 있을 때만 재시도를 허용한다. */
 export async function navigateDocument(
   page: Pick<Page, "goto">,
