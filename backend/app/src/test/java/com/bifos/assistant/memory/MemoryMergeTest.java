@@ -523,7 +523,7 @@ class MemoryMergeTest {
 
 
     @Test
-    @DisplayName("건강 영역의 옛 문서를 대신하려던 지식 문서 쓰기가 같은 key, 같은 글의 지식 제안을 받아들이는 길로 끝나면 옛 문서는 key 를 잃지 않고 그대로 쓰는 중이다")
+    @DisplayName("건강 영역의 옛 문서를 대신하려던 지식 문서 쓰기가 같은 key, 같은 글의 지식 제안을 받아들이는 길로 끝나면 옛 문서는 key 를 잃지 않고 그대로 쓰는 중이며 대신하지 못함으로 알린다")
     void keepsOldKeyWhenProposalAccepted() {
         Long old = healthDoc("ankle", "발목 메모", "점프는 피한다", List.of()).memoryId();
         Long proposal = knowledgeWrite("ankle-proposal", "왼쪽 발목", "점프는 피한다. 반깁스 중", List.of()).memoryId();
@@ -532,6 +532,7 @@ class MemoryMergeTest {
         KnowledgeResult result = knowledge.write(DAD, WIDE, request("ankle", "왼쪽 발목", "점프는 피한다. 반깁스 중", List.of(old), "knowledge"), null);
 
         assertThat(result.memoryId()).isEqualTo(proposal);
+        assertThat(result.notReplaced()).as("합치지 않은 옛 문서는 대신하지 못함으로 알린다").containsExactly(old);
         Memory kept = memories.findById(old).orElseThrow();
         assertThat(kept.documentKey()).isEqualTo("ankle");
         assertThat(kept.status()).isEqualTo(MemoryStatus.ACCEPTED);

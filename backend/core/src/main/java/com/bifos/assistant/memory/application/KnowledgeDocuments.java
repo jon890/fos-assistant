@@ -283,7 +283,8 @@ public class KnowledgeDocuments {
         accepted.provenance(accepted.provenance().with(request.provenance()));
         captures.save(MemoryCapture.of(accepted.id(), user.id(), request.conversationId(), request.executionId(), MemoryCaptureKind.CREATED,
             accepted.revision(), MemoryStatus.PROPOSED, request.externalRead()));
-        return new KnowledgeResult(Outcome.CREATED, accepted.id());
+        // 새 문서를 만들지 않았으므로 이번 호출의 replaces 는 모두 대신하지 못한 것으로 알린다. 옛 문서는 key 와 함께 그대로 남는다
+        return new KnowledgeResult(Outcome.CREATED, accepted.id(), List.of(), request.replaces().stream().distinct().toList());
     }
 
 
