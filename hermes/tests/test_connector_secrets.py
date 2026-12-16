@@ -149,8 +149,8 @@ class ConnectorSecretsTest(SecretsFixture):
         (self.root / "alice/.env").write_text("DEMO_SCOPE=a\n", encoding="utf-8")
         self.assertEqual(self.export(profiles=("alice",)), (200, {"source": "unreadable"}))
 
-    def test_purge_removes_oauth_files_with_or_without_oauth_moved(self):
-        """purge 는 `oauth_moved` 와 상관없이 남은 OAuth 파일과 대기 OAuth 파일을 이름으로 지운다. 받은 표시는 무시한다."""
+    def test_purge_removes_oauth_files_and_rejects_oauth_moved(self):
+        """purge 는 남은 OAuth 파일과 대기 OAuth 파일을 이름으로 지운다. 옛 `oauth_moved` 표시가 든 본문은 400 이다."""
         self.declare_oauth(self.root.parent / "demo-connector")
         self.assertEqual(self.bind(DEMO, "c1").status_code, 200)
         (self.vault_dir / "c1.json").unlink()
@@ -161,12 +161,10 @@ class ConnectorSecretsTest(SecretsFixture):
         # 정의는 이미 중계 정의라 OAuth 파일만 지운 purge 는 재시작을 알리지 않는다.
         self.assertEqual(body["profiles"], [{"profile": "alice", "restart_required": False}])
         self.write_oauth()
-        status, body = self.call(PURGE, vault="c1", connector=DEMO, values_url=VALUES_URL, profiles=["alice"],
-                                 oauth_moved=True)
-        self.assertEqual((status, body["profiles"]), (200, [{"profile": "alice", "restart_required": False}]))
-        self.assertEqual(sorted(path.name for path in self.vault_dir.glob("c1*")), [])
-        self.assertEqual(self.call(PURGE, vault="c1", connector=DEMO, values_url=VALUES_URL, profiles=[],
-                                   oauth_moved=False)[0], 400)
+        status, _ = self.call(PURGE, vault="c1", connector=DEMO, values_url=VALUES_URL, profiles=["alice"],
+                              oauth_moved=True)
+        self.assertEqual(status, 400)
+        self.assertNotEqual(sorted(path.name for path in self.vault_dir.glob("c1*")), [])
 
     def test_purge_switches_to_relay_and_removes_hermes_side_values(self):
         """purge 는 정의를 중계 정의로 바꾸고 `.env` 칸 줄, 보관 파일, 대기 보관 파일을 지운다. 다시 보내면 바뀌는 것이 없다."""
@@ -274,7 +272,7 @@ class RemoteSecretsTest(SecretsFixture):
     def test_remote_purge_switches_to_relay_and_removes_the_copy(self):
         """원격 purge 는 정의를 중계 정의로 바꾸고 `.env` 사본과 남은 보관 파일을 지운다. 다시 보내면 바뀌는 것이 없다."""
         with self.logs() as logs:
-            status, body = self.remote_purge(oauth_moved=True)
+            status, body = self.remote_purge()
         self.assertEqual((status, body), (200, {"ok": True, "profiles": [{"profile": "alice", "restart_required": True}]}))
         self.assertEqual(self.remote_definition(), {"url": RELAY_URL, "headers": {}, "strict_redirect_headers": True,
                                                     "enabled": True, "tools": {"exclude": ["purge"]}})
