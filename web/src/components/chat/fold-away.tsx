@@ -35,7 +35,8 @@ export function FoldAway({
       className="collapsible"
       data-open={!leaving}
       data-testid="fold-away"
-      data-leaving={leaving ? "true" : undefined}
+      // 전역 `[data-leaving]` 은 흐리기 transition 으로 높이 transition 을 덮어써 바로 접히게 한다. 접힘 전용 속성을 쓴다
+      data-folding={leaving ? "true" : undefined}
       aria-hidden={leaving ? true : undefined}
       inert={leaving}
     >
