@@ -1017,6 +1017,11 @@ components:
         undoableUntil:
           type: string
           format: date-time
+        replacedKeys:
+          type: array
+          description: 되돌릴 수 있는 동안 이 문서로 풀리는 옛 문서의 key 다. 다른 문서 본문의 [[옛 key]] 링크를 이 문서로 연다. 그 사용자의 다른 주제 문서가 아직 쓰는 key 는 들지 않는다
+          items:
+            type: string
     RevisionView:
       type: object
       description: 버전 하나다. erased 가 참이면 제목, 요약, 본문이 null 이다

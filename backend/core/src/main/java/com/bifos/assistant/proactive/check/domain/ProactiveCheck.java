@@ -15,7 +15,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -118,9 +120,17 @@ public class ProactiveCheck {
     @Column(name = "skipped_reason", length = 32)
     private CheckSkippedReason skippedReason;
 
-    /** 하루 정리 실행이 읽고 쓰는 collection 이다. 다른 계기는 null 이다(ADR-20261204 / memory-job-runs). */
+    /**
+     * 영역 하나만 보는 하루 정리 실행의 collection 이다. 기본 비서가 받는 영역 전부를 보는 전체 실행과 다른 계기는 null 이다(ADR-20261214 /
+     * memory-organize-all-areas).
+     */
     @Column(name = "target_collection", length = 64)
     private String targetCollection;
+
+    /** 하루 정리 실행을 열 때 정한 그 실행의 collection 집합이다. 연 뒤 바꾸지 않는다. 배포 전 줄과 다른 계기는 null 이다. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "target_collections", columnDefinition = "JSON")
+    private List<String> targetCollections;
 
     /**
      * 비서 제안 실행(계기 {@code TASK_SUGGEST})이 받은 카드 목록이다. 사용자 데이터 key 로 봉인한 글이고 KEK 가 없는 설치는 평문이다. 엔티티 저장이 덮지 않게 읽기만 하고 저장소의
@@ -165,9 +175,36 @@ public class ProactiveCheck {
     }
 
 
-    /** 하루 정리 실행의 collection 을 적는다. 줄을 저장한 같은 트랜잭션에서 부른다. */
+    /** 영역 하나만 보는 하루 정리 실행의 collection 을 적는다. 줄을 저장한 같은 트랜잭션에서 부른다. */
     public void recordTargetCollection(String collection) {
         targetCollection = collection;
+    }
+
+
+    /** 하루 정리 실행의 collection 집합을 적는다. 줄을 저장한 같은 트랜잭션에서 한 번 부르고 그 뒤에는 바꾸지 않는다. */
+    public void recordTargetCollections(Collection<String> collections) {
+        targetCollections = collections.stream().distinct().sorted().toList();
+    }
+
+
+    /**
+     * 하루 정리 실행이 읽고 쓰는 collection 집합이다. 하루 정리인지는 계기로 정한다. {@code target_collections} 를 읽고, 비어 있으면(배포 전 줄) {@code target_collection}
+     * 하나로 읽는다. 둘 다 비어 있으면 빈 집합이라 그 실행의 기억 쓰기는 모두 거절된다. 하루 정리가 아니면 null 이다.
+     */
+    public Set<String> organizeCollections() {
+        if (trigger != CheckTrigger.MEMORY_ORGANIZE) {
+            return null;
+        }
+        if (targetCollections != null && !targetCollections.isEmpty()) {
+            return Set.copyOf(targetCollections);
+        }
+        return targetCollection == null ? Set.of() : Set.of(targetCollection);
+    }
+
+
+    /** 기본 비서가 받는 영역 전부를 보는 전체 하루 정리 실행인가. 영역 하나만 보는 실행과 배포 전 줄은 아니다. */
+    public boolean organizesAllAreas() {
+        return trigger == CheckTrigger.MEMORY_ORGANIZE && targetCollection == null && targetCollections != null;
     }
 
 
