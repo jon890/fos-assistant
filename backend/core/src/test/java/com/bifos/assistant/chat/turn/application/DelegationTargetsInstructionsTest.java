@@ -187,7 +187,7 @@ class DelegationTargetsInstructionsTest {
 
 
     @Test
-    @DisplayName("지시문에 계획 카드 구역이 있으면 바로 맡기는 기준과 맡기기 전 로그인 확인을 계획 카드를 보이지 않는 일로 좁히고, 없으면 지금 글 그대로다")
+    @DisplayName("계획 카드 구역이 있는 실행에서만 일반 맡기기와 로그인 확인을 바로 맡기는 일로 좁힌다")
     void narrowsDirectDelegationWhenPlanSectionIsPresent() {
         Agent assistant = agent(10L, "a0000000001", "비서", null);
         Agent shopping = agent(11L, "a0000000002", "쇼핑 담당", "쇼핑 일을 맡아요");
@@ -197,13 +197,15 @@ class DelegationTargetsInstructionsTest {
         AssembledContext planned = instructions.appendTo(new AssembledContext("공통 지침\n\n# 맡기기 전 계획 카드\n\n규칙", 5), DAD, assistant.id());
         AssembledContext plain = instructions.appendTo(new AssembledContext("공통 지침", 5), DAD, assistant.id());
 
+        String loginRule = (AgentExecution.LAST_CHOICE_INTAKE ? "그 밖에 " : "") + DelegationTargetsInstructions.LOGIN_FIRST_HEAD;
         assertThat(planned.instructions())
             .contains(
                 "따로 보면 되는 독립된 일은 일마다 따로 agent_delegate 로 맡긴다.\n위 맡기는 기준은 계획 카드를 먼저 보일 일이 아닐 때만이다.",
                 "「맡기기 전 계획 카드」 구역에 드는 일은 바로 맡기지 않고 그 구역대로 계획을 먼저 보인다.",
-                "\n계획 카드 없이 바로 맡길 때만이다. 로그인해야 보이는 내 계정 화면(주문 내역, 결제 내역 같은)을 쓰는 일은");
-        assertThat(plain.instructions()).as("예약 작업이나 아침 브리핑처럼 계획 카드 구역이 없는 실행은 지금 글 그대로다")
-            .startsWith("공통 지침\n\n" + DelegationTargetsInstructions.HEADER)
+                "\n" + DelegationTargetsInstructions.DIRECT_ONLY + loginRule);
+        assertThat(plain.instructions()).as("계획 카드 구역이 없는 실행도 일반 로그인 확인을 안내한다")
+            .startsWith("공통 지침\n\n# 맡길 수 있는 에이전트")
+            .contains("\n" + loginRule)
             .doesNotContain("계획 카드");
     }
 }
