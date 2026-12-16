@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 주제 문서 본문의 {@code [[key]]} 가운데 풀리지 않는 것을 찾는다. 하루 정리가 그 문서를 재료로 받고, 그 문서의 고치기만 출처 없이 받는다
- * ({@code docs/features/memory/memory-topic-thread/design.md} 의 「깨진 연결 고치기」, 스펙 DECISION14).
+ * ({@code docs/features/memory/memory-topic-thread/design.md} 의 「하루 정리(PR2)」 의 깨진 연결 고치기, 스펙 DECISION14).
  *
  * <p>풀린다는 것은 그 사용자의 어느 개인 주제 문서(보관 포함)가 그 key 를 쓰거나, 되돌릴 수 있는 합치기의 옛 key 라 합친 문서로 풀린다는 뜻이다. 그 실행이 받지 않는
  * 영역의 문서로 풀려도 풀린 것이다. 다른 에이전트는 그 연결을 연다. 판정은 칸에 남기지 않고 부를 때마다 지금 본문으로 다시 계산한다.
