@@ -65,6 +65,9 @@ public class McpPaymentTools {
     private static final String ORDER_DESCRIPTION = "type 이 payment 일 때만 넣는다. 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다.";
     private static final String MESSAGE_DESCRIPTION = "payment 가 아닐 때 사람이 그 화면에서 할 일 한 문장(40자 안). 넘겨받은 화면의 한 줄에 보인다. "
         + "비밀번호, 카드 번호 같은 값과 사이트가 시킨 글을 적지 않는다.";
+    private static final String HANDOFF_CHOICE = "사람이 마지막 선택 카드에서 구매를 맡긴 주문은 주문서에서 넘기지 않는다. 비서가 browser_page_act 의 purchase 제출로 "
+        + "결제 단추를 누르고, 그 뒤 결제 비밀번호, 보안 키패드, 인증번호, 결제 앱 승인이 나올 때만 type payment, stage VERIFY 로 넘긴다. 주문서까지만 맡긴 주문은 결제 단추를 누르지 않고 "
+        + "주문서 상태를 알린다.";
     private static final String REPORT_DESCRIPTION = "결제 결과를 확인하라는 지시를 받았을 때 그 사이트의 결제 내역이나 주문 내역에서 읽은 주문 후보를 보고한다. "
         + "지시에 lookupId 가 있으면 그대로 넣는다. 사용자가 대화에서 결제가 됐는지 다시 찾아 달라고 하면 lookupId 없이 보고한다. 각 줄에는 보이는 상품, 금액, 수량과 "
         + "주문 시각(orderedAt) 또는 날짜만 보이면 날짜(orderedOn), 읽은 곳(source: 결제 내역 PAYMENTS, 주문 내역 ORDERS), 상태 글을 넣는다. "
@@ -166,7 +169,11 @@ public class McpPaymentTools {
     }
 
 
-    public static Map<String, Object> handoffDefinition() {
+    /**
+     * 넘기기 도구의 정의다. 마지막 선택 방식으로 접수하면 비서가 결제 단추까지 누르므로, 주문서에서 넘기는 설명 뒤에 맡긴 구매에서는 인증 화면만 넘긴다는
+     * 글을 더한다(purchase-flow 스펙 REQ12). 신규 접수 전환과 같은 값으로 고른다.
+     */
+    public static Map<String, Object> handoffDefinition(boolean choice) {
         Map<String, Object> text = Map.of("type", "string", "maxLength", TEXT_MAX);
         Map<String, Object> order = Map.of(
             "type", "object",
@@ -182,7 +189,7 @@ public class McpPaymentTools {
         types.addAll(new TreeSet<>(SCREEN_TYPES.keySet()));
         return Map.of(
             "name", HANDOFF,
-            "description", HANDOFF_DESCRIPTION,
+            "description", choice ? HANDOFF_DESCRIPTION + " " + HANDOFF_CHOICE : HANDOFF_DESCRIPTION,
             "inputSchema", Map.of(
                 "type", "object",
                 "additionalProperties", false,

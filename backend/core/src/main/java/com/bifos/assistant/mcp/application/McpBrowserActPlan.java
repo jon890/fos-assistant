@@ -87,15 +87,19 @@ public class McpBrowserActPlan {
      * 거절 다음, 구매 탭 허락 앞에서 부른다. 넘긴 탭이면 누르거나 거절하고 구매 탭 허락으로 내려가지 않는다.
      */
     Optional<Map<String, Object>> paymentPopup(BrowserPageActs acts, McpCaller caller, PageActScreen view, List<PageStep> steps, boolean handoff,
-        PageActLog actLog) {
+        boolean rebound, PageActLog actLog) {
         PaymentPopupGrant grant = popupGrant == null ? null : popupGrant.getIfAvailable();
         if (grant == null || view.seen() == null) {
             return Optional.empty();
         }
         PageRead read = view.seen().read();
-        PaymentPopupGrant.Decision decision = grant.decide(caller.user().id(), caller.originExecution().conversationId(), view.seen().tabId(), read, handoff ? List.of() : steps);
+        PaymentPopupGrant.Decision decision = grant.decide(caller.user().id(), caller.originExecution().conversationId(), view.seen().tabId(), read,
+            handoff || rebound ? List.of() : steps);
         if (decision == PaymentPopupGrant.Decision.NONE) {
             return Optional.empty();
+        }
+        if (rebound) {
+            return Optional.of(readFailure(PageReadStatus.PAGE_CHANGED));
         }
         if (decision == PaymentPopupGrant.Decision.REFUSE) {
             return Optional.of(McpToolService.jsonFailure(
@@ -299,6 +303,9 @@ public class McpBrowserActPlan {
         String status = result.status().name().toLowerCase(Locale.ROOT);
         if (result.status() == PageActStatus.HANDED_OFF) {
             return handOff(requests, caller, request.tabId(), result.done(), request.stopPayment());
+        }
+        if (result.status() == PageActStatus.PAGE_CHANGED) {
+            return readFailure(PageReadStatus.PAGE_CHANGED);
         }
         Map<String, Object> body = Map.of("status", status, "done", result.done(), "site", request.site(), "message",
             resources.text(BrowserToolText.ACT_RESULT_MESSAGE));

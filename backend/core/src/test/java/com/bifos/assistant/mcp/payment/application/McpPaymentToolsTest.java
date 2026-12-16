@@ -48,6 +48,14 @@ class McpPaymentToolsTest {
 
 
     @Test
+    @DisplayName("결제 넘기기 설명은 접수 전환 전에는 결제 단추 앞을 안내하고 전환 뒤에는 맡긴 구매의 인증 화면을 안내한다")
+    void handoffDescriptionFollowsIntake() {
+        assertThat(McpPaymentTools.handoffDefinition(false).get("description").toString()).contains("결제 단추 앞").doesNotContain("마지막 선택");
+        assertThat(McpPaymentTools.handoffDefinition(true).get("description").toString()).contains("마지막 선택", "purchase 제출", "VERIFY");
+    }
+
+
+    @Test
     @DisplayName("도구가 주문서 표시를 읽지 못해도 사람에게 결제 화면을 넘긴다")
     void handsOffWhenScreenMarkersAreMissing() {
         McpCaller caller = caller(false, null);
@@ -239,7 +247,7 @@ class McpPaymentToolsTest {
     @Test
     @DisplayName("넘기기 도구 정의는 이름이 handoff 이고 type 과 tab 이 필수이며, 결제의 긴 규칙은 stage 와 order 칸 설명에만 둔다")
     void handoffDefinition() {
-        Map<String, Object> definition = McpPaymentTools.handoffDefinition();
+        Map<String, Object> definition = McpPaymentTools.handoffDefinition(false);
         @SuppressWarnings("unchecked")
         Map<String, Object> schema = (Map<String, Object>)definition.get("inputSchema");
 

@@ -448,7 +448,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> steps, boolean handoff, boolean paymentHandoff,
+    private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> requested, boolean handoff, boolean paymentHandoff,
         boolean delegated, Order order) {
         Map<String, Object> failure = new LinkedHashMap<>();
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
@@ -463,8 +463,23 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         PageActScreen view = PageActScreen.seen(screen, sites.get());
         String tabId = screen.tabId();
         PageRead read = screen.read();
-        if (purchase.stale(caller, screen, McpBrowserActPlan.refs(steps))) {
-            return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
+        List<PageStep> steps;
+        boolean rebound;
+        if (!handoff && !paymentHandoff && !delegated && order == null && !read.paymentScreen() && !read.authenticationRequired()
+            && requested.size() == 1 && requested.getFirst().action() == PageStep.Action.CLICK
+            && !purchase.restrictFreeClick(caller, tabId, screen.documentUrl())) {
+            var click = purchase.clickRef(caller, screen, requested.getFirst().ref());
+            if (click.isEmpty()) {
+                return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
+            }
+            steps = List.of(PageStep.click(click.get().ref()));
+            rebound = click.get().rebound();
+        } else {
+            if (purchase.stale(caller, screen, McpBrowserActPlan.refs(requested))) {
+                return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
+            }
+            steps = requested;
+            rebound = false;
         }
         if (read.authenticationRequired() && purchase.available(caller, screen)) {
             return McpBrowserActPlan.verificationRequired(resources);
@@ -489,7 +504,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             // 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추만 받는다. 결제 뒤 팝업은 주문서 주소에 남는 일이 많아 구매 탭 허락보다 앞에서 본다
-            Optional<Map<String, Object>> popup = actPlan.paymentPopup(acts, caller, view, steps, handoff, actLog);
+            Optional<Map<String, Object>> popup = actPlan.paymentPopup(acts, caller, view, steps, handoff, rebound, actLog);
             if (popup.isPresent()) {
                 return popup.get();
             }
@@ -511,7 +526,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             List<PageStep> purchaseSteps = handoff ? steps.subList(0, steps.size() - 1) : steps;
-            Optional<PurchaseActOutcome> granted = purchase.usesChoice(caller) ? Optional.empty() : purchase.act(caller, view, purchaseSteps, handoff, actLog);
+            Optional<PurchaseActOutcome> granted = purchase.usesChoice(caller) ? Optional.empty()
+                : purchase.act(caller, view, purchaseSteps, handoff, actLog, rebound);
             if (granted.isPresent()) {
                 return actPlan.purchaseResult(requests, caller, tabId, granted.get());
             }
@@ -579,6 +595,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         PageRead read = screen.read();
         if (read.status() == PageReadStatus.OK && expectedTab != null && !expectedTab.equals(screen.tabId())) {
+            log.info("브라우저 화면 비교 거절 executionId={} stage=read fields=tab", caller.executionId());
             failure.putAll(actPlan.readFailure(PageReadStatus.PAGE_CHANGED));
             return null;
         }

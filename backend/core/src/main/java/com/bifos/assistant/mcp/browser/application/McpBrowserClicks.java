@@ -76,6 +76,7 @@ public class McpBrowserClicks {
         AtomicBoolean oauth = new AtomicBoolean();
         AtomicBoolean outside = new AtomicBoolean();
         try {
+            String clickRef = ref;
             // 누르기는 구매를 이어 가는 탭에 하지 않는다. 그 탭을 지킬 창으로 두고 읽는다
             ScreenRead seen = tabs.read(caller.user().id(), null, sites.get());
             if (seen.connectorId() != null) {
@@ -99,7 +100,14 @@ public class McpBrowserClicks {
                 }
             }
             if (seen.read().status() == PageReadStatus.OK && (expectedTab == null || expectedTab.equals(seen.tabId()))) {
-                if (purchase.stale(caller, seen, List.of(ref))) {
+                if (!seen.read().paymentScreen() && !seen.read().authenticationRequired()
+                    && !purchase.restrictFreeClick(caller, target, seen.documentUrl())) {
+                    var found = purchase.clickRef(caller, seen, ref);
+                    if (found.isEmpty()) {
+                        return replies.readFailure(PageReadStatus.PAGE_CHANGED);
+                    }
+                    clickRef = found.get().ref();
+                } else if (purchase.stale(caller, seen, List.of(ref))) {
                     return replies.readFailure(PageReadStatus.PAGE_CHANGED);
                 }
                 // 인증 화면은 비서가 누르지 않는다. 결제 인증이면 결제 넘기기의 인증 단계로 먼저 보낸다
@@ -110,7 +118,7 @@ public class McpBrowserClicks {
                     return McpBrowserActPlan.paymentRequired();
                 }
                 // 로그인 중 2단계 인증번호 화면은 로그인 판단이 로그인 화면으로 보고 대화의 로그인 카드로 받는다(로그인 값은 카드에서 받는다)
-                Optional<Map<String, Object>> login = loginGuard.refusal(caller, target, List.of(ref));
+                Optional<Map<String, Object>> login = loginGuard.refusal(caller, target, List.of(clickRef));
                 if (login.isPresent()) {
                     return login.get();
                 }
@@ -123,7 +131,7 @@ public class McpBrowserClicks {
             }
             Predicate<String> blocked = LoginScreenGuard.authorizeMarking(oauth).or(ownedSites.owns(caller))
                 .or(url -> purchase.restrictFreeClick(caller, target, url));
-            click = acts.click(caller.user().id(), new PageActScreen(expectedTab, seen, sites.get()), ref,
+            click = acts.click(caller.user().id(), new PageActScreen(expectedTab, seen, sites.get()), clickRef,
                 root == null ? blocked : blocked.or(briefingScope.outsideMarking(root, outside)), root != null);
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
