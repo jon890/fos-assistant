@@ -67,6 +67,21 @@ class BrowserServiceScreensTest {
 
 
     @Test
+    @DisplayName("맡긴 주문서를 읽고 조작할 때만 서버가 고른 탭에 구매 신호를 보낸다")
+    void sendsPurchaseAssignmentToSelectedTab() {
+        var target = new ActTarget("e1", "button", "결제", true, "", null);
+        var act = new Act("act-1", "A", "https://screen.example/", "1", List.of(
+            new ActStep(BrowserScreenLink.CLICK, target, null, null, null, false, false, false, "delegated")));
+        screens.read(TARGET, RULES);
+        screens.act(TARGET, act, RULES);
+        screens.read(TARGET, RULES.assigned("A"));
+        screens.act(TARGET, act, RULES.assigned("A"));
+        assertThat(service.bodies()).extracting(body -> body.path("purchaseAssigned").asBoolean(false)).containsExactly(false, false, true, true);
+        assertThat(service.bodies().get(2).path("tabId").asString()).isEqualTo("A");
+    }
+
+
+    @Test
     @DisplayName("읽기는 요청 한 번에 판정 목록을 모두 담아 보내고 읽기 식의 원값과 주소를 돌려준다")
     void readSendsRulesOnce() {
         BrowserScreenLink.Reply<Screen> reply = screens.read(TARGET, RULES);

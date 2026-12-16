@@ -10,7 +10,31 @@ import java.util.UUID;
 
 /** 마지막 선택의 봉인 원문이다. 조회 번호는 한 개정에서 한 번만 쓰며 사람의 선택을 대신하지 않는다. */
 public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened, Selection selection, UUID lookupId, Terms terms,
-    Price price, String intent, Change change, Instant resumeAt) {
+    Price price, String intent, Change change, Instant resumeAt, Tab tab, boolean reopening) {
+    public LastChoice reopen(Instant now, Instant deadline) {
+        require("BUY".equals(intent) && now.isBefore(deadline));
+        return new LastChoice(revision + 1, deadline, optionsOpened, selection, null, terms, price, intent, null, now, null, true);
+    }
+
+
+    public LastChoice consumed() {
+        return new LastChoice(revision, expiresAt, optionsOpened, selection, null, terms, price, intent, change, null, tab, false);
+    }
+
+
+    public LastChoice prepareAgain(Instant now, boolean retry) {
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, price, intent, change, now, tab, retry);
+    }
+
+
+    public record Tab(Instant since, String first, String current, String document, boolean moving) {
+    }
+
+
+    public LastChoice withTab(Tab next) {
+        return new LastChoice(revision, expiresAt, optionsOpened, selection, lookupId, terms, price, intent, change, resumeAt, next, reopening);
+    }
+
 
     public record Listing(Long questionId, Long workId, Long subtaskId, Long connectionId, String bindingVersion,
         String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates) {
@@ -83,6 +107,11 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
+        public long pointsFor(long total) {
+            return Math.min(pointsKrw, total);
+        }
+
+
         boolean sameItem(Selection other) {
             return candidateId.equals(other.candidateId) && optionIds.equals(other.optionIds) && quantity == other.quantity;
         }
@@ -127,7 +156,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     public static LastChoice open(Instant expiry) {
-        return new LastChoice(1, expiry, false, null, null, null, null, null, null, null);
+        return new LastChoice(1, expiry, false, null, null, null, null, null, null, null, null, false);
     }
 
 
@@ -138,7 +167,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             require(candidate.available() && item.pointsKrw() == 0 && item.cardId() == null);
             if (candidate.options().stream().map(Variant::group).distinct().count() < candidate.options().size()) {
                 Instant deadline = optionsOpened ? expiresAt : now.plus(Duration.ofMinutes(30));
-                return new LastChoice(revision + 1, deadline, true, item, null, null, null, null, null, null);
+                return new LastChoice(revision + 1, deadline, true, item, null, null, null, null, null, null, null, false);
             }
             item = new Selection(item.candidateId(), candidate.options().stream().map(Variant::id).toList(), item.quantity(), 0, null);
         }
@@ -148,7 +177,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             require(terms != null && selection.sameItem(item) && item.pointsKrw() <= terms.limit(price.orderTotalKrw())
                 && (cardId == null || terms.cards().stream().anyMatch(card -> card.id().equals(cardId))));
         }
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, item, UUID.randomUUID(), null, null, null, null, now);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, item, UUID.randomUUID(), null, null, null, null, now, selection != null && selection.sameItem(item) ? tab : null, false);
     }
 
 
@@ -159,7 +188,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         require(total >= 0);
         long points = selection.pointsKrw() <= read.limit(total) ? selection.pointsKrw() : 0;
         Selection current = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), points, null);
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, read, new Price(total, total - points), null, null, null);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, read, new Price(total, total - points), null, null, null, tab, false);
     }
 
 
@@ -179,26 +208,25 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         } else {
             require(charge == 0 ? item.cardId() == null : terms.cards().stream().anyMatch(card -> card.id().equals(item.cardId())));
         }
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, item, null, terms, new Price(total, charge), requested, null, now);
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, item, null, terms, new Price(total, charge), requested, null, now, tab, false);
     }
 
 
     /** 수락한 값만 다음 비교의 기준으로 삼는다. 가격을 보고하는 쪽은 사람의 입력 API와 분리한다. */
-    public LastChoice compare(Price observed, boolean humanConfirms) {
+    public LastChoice compare(Price observed, Boolean humanConfirms) {
         require("BUY".equals(intent) && (change == null || !change.pending() && !change.declined()));
-        require(observed.orderTotalKrw() - observed.chargeKrw() == selection.pointsKrw());
         if (price.equals(observed)) {
             return this;
         }
-        boolean pending = !humanConfirms && (observed.orderTotalKrw() > price.orderTotalKrw() || observed.chargeKrw() > price.chargeKrw());
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, pending ? price : observed, intent, new Change(price, observed, pending, false), null);
+        boolean pending = Boolean.FALSE.equals(humanConfirms) && (observed.orderTotalKrw() > price.orderTotalKrw() || observed.chargeKrw() > price.chargeKrw());
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, pending ? price : observed, intent, new Change(price, observed, pending, false), null, tab, reopening);
     }
 
 
     public LastChoice confirm(boolean accept, Instant now) {
         require(change != null && change.pending() && now.isBefore(expiresAt));
         return new LastChoice(revision + 1, expiresAt, optionsOpened, selection, null, terms, accept ? change.after() : price, intent,
-            new Change(change.before(), change.after(), false, !accept), accept ? now : null);
+            new Change(change.before(), change.after(), false, !accept), accept ? now : null, tab, reopening);
     }
 
 

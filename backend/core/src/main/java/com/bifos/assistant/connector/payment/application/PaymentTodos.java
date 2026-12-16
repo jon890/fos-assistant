@@ -88,7 +88,7 @@ public class PaymentTodos implements PaymentTodoStates {
                     throw conflict();
                 }
                 Instant now = clock.instant();
-                Set<PaymentOrderReport.Source> sources = flow.kind() == PaymentKind.AUTH
+                Set<PaymentOrderReport.Source> sources = flow.kind() != PaymentKind.ORDER_SHEET
                     ? EnumSet.of(PaymentOrderReport.Source.PAYMENTS, PaymentOrderReport.Source.ORDERS)
                     : EnumSet.of(PaymentOrderReport.Source.ORDERS);
                 // 같은 승인으로 다시 누르지 않으므로 다시 누르기 창은 늘 닫힌 것으로 둔다
@@ -177,6 +177,7 @@ public class PaymentTodos implements PaymentTodoStates {
 
     /** 할 일이 끝냄이면 {@code TODO_DONE}, 그만둠이면 {@code STOPPED} 로 묶음을 끝내고 할 일과의 연결을 지운다. */
     private void end(PaymentRoot locked, boolean done, Instant now) {
+        flows.revokeRetry(locked);
         PaymentPhase end = done ? PaymentPhase.TODO_DONE : PaymentPhase.STOPPED;
         flows.seal(locked.first(), locked.flow().withPhase(end).withFollowUp(null), now);
         log.info("결제 할 일이 닫혀 묶음을 끝냄 userId={} rootId={} phase={}", locked.first().userId(), locked.first().id(), end);

@@ -23,6 +23,14 @@ import org.junit.jupiter.api.Test;
 
 /** 결제 넘기기 도구와 내역 보고 도구가 사람이 지켜보지 않는 실행을 거절하고, 그 밖은 결제 묶음 포트의 결과를 그대로 돌려주는지 고정한다(설계 「비서가 부르는 도구」). */
 class McpPaymentToolsTest {
+    @Test
+    @DisplayName("주문과 결제의 조회 성공 여부와 주문 구별 표식, 옵션, 금액 종류를 함께 받는다")
+    void definesChoiceReport() {
+        assertThat(McpPaymentTools.reportDefinition(false).toString()).doesNotContain("ordersReadable", "amountKind");
+        assertThat(McpPaymentTools.reportDefinition(true).toString()).contains("ordersReadable", "paymentsReadable", "orderKey", "options", "amountKind");
+    }
+
+
     private static final CurrentUser OWNER = new CurrentUser(7L, "a@example.com", "아빠", 1L, UserRole.MEMBER);
     private static final PaymentHandoffs.Order ORDER = new PaymentHandoffs.Order("가게", "두유", List.of("빨강"), 2, 18900L);
 
