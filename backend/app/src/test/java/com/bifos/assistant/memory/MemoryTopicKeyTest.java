@@ -14,7 +14,6 @@ import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
-import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -22,7 +21,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -31,7 +29,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -161,23 +158,5 @@ class MemoryTopicKeyTest {
 
         assertThat(knowledge.appendixOf(DAD, ACCESS, memory(fact))).contains("[[moving]] 번호");
         assertThat(knowledge.appendixOf(DAD, MemoryAccess.of(Set.of("core")), memory(fact))).contains("[[moving]] 없음");
-    }
-
-
-    @Test
-    @DisplayName("key 마이그레이션은 key 없는 개인 기억에 memory-<번호> 를 넣고 같은 key 가 이미 있는 줄은 건너뛴다")
-    void migrationSkipsTakenKeys() throws Exception {
-        Long plain = remember("첫 사실", "첫 번째 사실이다");
-        Long clash = remember("둘째 사실", "두 번째 사실이다");
-        jdbc.update("update memory set document_key = null where id in (?, ?)", plain, clash);
-        Memory holder = memories.createDocument(DAD, "core", "holder", "자리", "자리 문서");
-        jdbc.update("update memory set document_key = ? where id = ?", "memory-" + clash, holder.id());
-
-        String sql = new ClassPathResource("db/migration/V20261206142726__memory_topic_keys.sql").getContentAsString(StandardCharsets.UTF_8);
-        jdbc.execute(sql);
-
-        assertThat(memory(plain).documentKey()).isEqualTo("memory-" + plain);
-        assertThat(memory(clash).documentKey()).isNull();
-        assertThat(memory(clash).status()).isEqualTo(MemoryStatus.ACCEPTED);
     }
 }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.shared.error.FailureCause;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
@@ -32,7 +33,7 @@ final class LoginTabCleanup {
         try {
             gone = driver.close(entry.userId, entry.tab.tab(), clear);
         } catch (RuntimeException ex) {
-            log.warn("card login tab close failed kind={}", ex.getClass().getSimpleName());
+            log.warn("card login tab close failed cause={}", FailureCause.trace(ex));
         }
         // 닫지 못했거나 찾지 못한 간편 로그인 팝업이 남았으면 다음 점검에서 함께 다시 닫는다
         if (gone && (entry.provider == null || (entry.provider.popups.isEmpty() && !entry.provider.lateUnchecked))) {

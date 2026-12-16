@@ -15,14 +15,19 @@ import tools.jackson.databind.JsonNode;
 /** 외부에서 읽은 후보와 조건 중 카드에 필요한 칸만 받는다. 카드 식별자는 보고를 받을 때 다시 만든다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ChoiceReports {
+    /** 화면(`web/src/lib/last-choice.ts`)과 후보 도구 정의(`McpToolCatalog`)가 같은 한도를 쓴다. 넘으면 카드를 만들지 않는다. */
+    static final int CANDIDATES_MAX = 20;
+    static final int OPTIONS_MAX = 100;
+    static final int CARDS_MAX = 20;
+
 
     static List<Candidate> candidates(JsonNode source) {
         fields(source, "candidates", "budgetKrw", "quantity");
         List<Candidate> candidates = new ArrayList<>();
-        for (JsonNode candidate : array(source, "candidates")) {
+        for (JsonNode candidate : array(source, "candidates", CANDIDATES_MAX)) {
             fields(candidate, "id", "title", "store", "url", "imageUrl", "compareUrl", "priceKrw", "shippingKrw", "arrival", "lastPriceKrw", "lastPaidAt", "available", "options");
             List<Variant> variants = new ArrayList<>();
-            for (JsonNode option : array(candidate, "options")) {
+            for (JsonNode option : array(candidate, "options", OPTIONS_MAX)) {
                 fields(option, "id", "group", "label", "imageUrl", "extraKrw", "soldOut");
                 variants.add(new Variant(text(option, "id"), text(option, "group"), text(option, "label"), text(option, "imageUrl"),
                     optionalNumber(option, "extraKrw"), flag(option, "soldOut")));
@@ -39,7 +44,7 @@ final class ChoiceReports {
         fields(report, "offerId", "lookupId", "revision", "shippingKrw", "discountKrw", "destination", "pointsSupported", "balanceKrw", "usableKrw",
             "cardsSupported", "cards", "ready");
         List<Card> cards = new ArrayList<>();
-        for (JsonNode card : array(report, "cards")) {
+        for (JsonNode card : array(report, "cards", CARDS_MAX)) {
             fields(card, "issuer", "lastFour");
             cards.add(new Card(UUID.randomUUID(), text(card, "issuer"), text(card, "lastFour")));
         }
@@ -76,8 +81,8 @@ final class ChoiceReports {
     }
 
 
-    private static JsonNode array(JsonNode body, String key) {
-        require(body.path(key).isArray());
+    private static JsonNode array(JsonNode body, String key, int max) {
+        require(body.path(key).isArray() && body.get(key).size() <= max);
         return body.get(key);
     }
 

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.DriverManager;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
@@ -22,7 +23,8 @@ class JpaAuditingMigrationTest {
                 try (var columns = connection.getMetaData().getColumns(null, null, table, "UPDATED_AT")) {
                     assertThat(columns.next()).as(table).isTrue();
                     assertThat(columns.getString("IS_NULLABLE")).isEqualTo("YES");
-                    assertThat(columns.getString("COLUMN_DEF")).isNull();
+                    // 기준 스냅샷은 MySQL 의 SHOW CREATE TABLE 대로 DEFAULT NULL 을 적고, H2 는 그 기본값을 "NULL" 로 돌려준다.
+                    assertThat(Objects.requireNonNullElse(columns.getString("COLUMN_DEF"), "NULL")).isEqualTo("NULL");
                 }
             }
         }

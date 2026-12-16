@@ -4,7 +4,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.login.application.dto.EndCheckVerdict;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.crypto.domain.KeyOwner;
@@ -49,7 +48,7 @@ final class JudgeDoubles {
 
 
     LoginJudging judging(LoginElements elements, LoginCards cards, Clock clock) {
-        return new LoginJudging(elements, new LoginJudge(port), cards, NOW, noEndCheck(), JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
+        return new LoginJudging(elements, new LoginJudge(port), cards, NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
     }
 
 
@@ -81,14 +80,5 @@ final class JudgeDoubles {
     /** 계정 고르기 기억을 실제 HMAC 대역으로 만드는 부품이다. */
     static AccountPicks accountPicks() {
         return new AccountPicks(userMacs(), mock(SavedLogins.class), mock(SavedLoginWorkLogs.class), mock(LoginElements.class));
-    }
-
-
-    /** 끝 확인이 늘 끝을 보지 못하는 대역이다. 끝 확인을 보지 않는 테스트가 쓴다. */
-    static LoginEndCheck noEndCheck() {
-        LoginEndCheck check = mock(LoginEndCheck.class);
-        when(check.card(any(), any())).thenReturn(EndCheckVerdict.NOT_DONE);
-        when(check.confirm(any(), any())).thenReturn(false);
-        return check;
     }
 }

@@ -161,7 +161,7 @@ class BrowserLoginRequesterTest {
         order.verify(conversations).post(CONVERSATION, "LinkedIn 아이디로 로그인하지 못해 Google로 다시 해 볼게요.");
         order.verify(conversations).post(CONVERSATION, "Google 계정으로 LinkedIn에 로그인했어요.");
 
-        Relogin stopped = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "linkedin.com", LoginStep.SETTLED, null, null,
+        Relogin stopped = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "linkedin.com", LoginStep.HUMAN, null, null,
             List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT), new ReloginTry("kakao.com", "카카오", ReloginTry.Result.STOP)));
         when(relogin.attempt(OWNER.id(), "TAB2", ORIGIN)).thenReturn(stopped);
         requester.requestLogin(OWNER, ORIGIN, "TAB2", null);
@@ -173,7 +173,7 @@ class BrowserLoginRequesterTest {
     @Test
     @DisplayName("다시 로그인이 끝나지 않으면 로그인 넘기기 줄을 적고 카드가 남은 로그인 탭을 이어받는다")
     void failedWritesRowAndAdoptsTab() {
-        Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "linkedin.com", LoginStep.SETTLED, null,
+        Relogin settled = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "linkedin.com", LoginStep.HUMAN, null,
             new LoginTab("LOGIN", "www.linkedin.com", () -> {
             }));
         when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(settled);

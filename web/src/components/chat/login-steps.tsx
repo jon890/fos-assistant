@@ -23,24 +23,51 @@ export function isOneTimeOnly(fields: LoginField[]): boolean {
   return fields.length > 0 && fields.every((field) => ONE_TIME.includes(field));
 }
 
-/** 칸 위에 함께 보이는 것이다. 보안 질문의 답 칸 위에는 질문 글을, 그림 글자 칸 위에는 그림과 "다른 그림" 을 보인다. */
+/** 그림 확인에 화면의 물음이 없을 때 Q 줄에 쓰는 말이다. */
+const CAPTCHA_FALLBACK = "그림에 보이는 글자를 넣어 주세요";
+
+/**
+ * 그 칸이 답하는 물음이다. 보안 질문의 답 칸은 화면의 질문 글, 그림 글자 칸은 판단이 옮긴 화면의 물음(없으면 기본 말)이다. 물음이 있는 칸은
+ * 칸 이름 대신 Q 줄이 칸의 이름이다.
+ */
+export function stepQuestion(login: Login, field: LoginField): string | null {
+  const state = login.state;
+  if (field === "answer") return state?.question ?? null;
+  if (field === "captcha" && state?.captcha)
+    return state.siteMessage ?? CAPTCHA_FALLBACK;
+  return null;
+}
+
+/**
+ * 칸 위에 함께 보이는 것이다(시안 A3). 그림 글자 칸 위에는 그림, 오른쪽의 "다른 그림", 가는 구분선, Q 줄 순서로, 보안 질문의 답 칸 위에는 Q
+ * 줄만 보인다. Q 줄은 그 칸의 이름표라 칸의 접근성 이름이 물음이다.
+ */
 export function StepHead({
   login,
   field,
+  inputId,
 }: {
   login: Login;
   field: LoginField;
+  inputId: string;
 }) {
-  const { question, captcha } = login.state ?? {};
-  if (field === "answer" && question)
-    return <LoginQuestion question={question} />;
-  if (field !== "captcha" || !captcha) return null;
+  const question = stepQuestion(login, field);
+  if (!question) return null;
+  const captcha = field === "captcha" ? login.state?.captcha : null;
   return (
-    <LoginCaptchaPicture
-      captcha={captcha}
-      busy={login.sending}
-      onRefresh={login.pressApproval}
-    />
+    <div className="space-y-3">
+      {captcha ? (
+        <>
+          <LoginCaptchaPicture
+            captcha={captcha}
+            busy={login.sending}
+            onRefresh={login.pressApproval}
+          />
+          <hr className="border-border" />
+        </>
+      ) : null}
+      <LoginQuestion question={question} inputId={inputId} />
+    </div>
   );
 }
 
@@ -74,15 +101,28 @@ export function StepFoot({
   );
 }
 
-/** 보안 질문의 질문 글이다. */
-function LoginQuestion({ question }: { question: string }) {
+/** 칸이 답할 물음 줄이다. 앞의 Q 는 서비스 색 한 글자이고, 물음은 기본 글자색 굵은 큰 글씨로 줄을 바꿔 다 보인다. */
+function LoginQuestion({
+  question,
+  inputId,
+}: {
+  question: string;
+  inputId: string;
+}) {
   return (
-    <p
-      data-testid="login-card-question"
-      className="rounded-xl bg-muted px-3 py-2.5 text-base font-semibold break-words"
-    >
-      {question}
-    </p>
+    <div className="flex items-baseline gap-2.5 text-[17px] leading-snug font-bold text-foreground">
+      <span aria-hidden="true" className="font-extrabold text-(--mark)">
+        Q
+      </span>
+      {/* 이름표에는 물음만 둔다. 칸의 접근성 이름이 물음 그대로다 */}
+      <label
+        htmlFor={inputId}
+        data-testid="login-card-question"
+        className="min-w-0 break-words"
+      >
+        {question}
+      </label>
+    </div>
   );
 }
 
@@ -100,25 +140,28 @@ function LoginCaptchaPicture({
 }) {
   const refresh = captcha.refresh;
   return (
-    <div className="flex items-center gap-2">
+    <div className="space-y-2">
+      {/* 그림과 그 안의 물음이 한 번에 보이게 카드 폭에 맞춰 원래 비율로 그린다. 안쪽 스크롤을 두지 않는다 */}
       {/* eslint-disable-next-line @next/next/no-img-element -- 서버가 잘라 보낸 data URL 그림이라 이미지 최적화를 거치지 않는다 */}
       <img
         data-testid="login-card-captcha"
         src={captcha.image}
-        alt="화면의 그림 글자"
-        className="h-14 max-w-full min-w-0 flex-1 rounded-lg border border-border bg-white object-contain"
+        alt="화면의 보안문자 그림"
+        className="block h-auto max-h-[60vh] w-full rounded-lg border border-border bg-white object-contain"
       />
       {refresh ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="h-14 shrink-0 rounded-lg px-3"
-          disabled={busy}
-          onClick={() => onRefresh(refresh)}
-        >
-          <RefreshCw aria-hidden="true" className="size-4" />
-          다른 그림
-        </Button>
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-10 rounded-lg px-3"
+            disabled={busy}
+            onClick={() => onRefresh(refresh)}
+          >
+            <RefreshCw aria-hidden="true" className="size-4" />
+            다른 그림
+          </Button>
+        </div>
       ) : null}
     </div>
   );

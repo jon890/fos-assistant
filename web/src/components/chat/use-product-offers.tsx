@@ -5,7 +5,9 @@ import type { ProductOffer } from "@/lib/product-offer";
 import { readProductOffers, retryProductOffer } from "@/lib/product-offer-api";
 import type { PurchasePick } from "@/lib/purchase-approval";
 import type { TaskCard } from "@/lib/task-card";
+import { personStage } from "@/lib/last-choice";
 import { ProductOfferCard, type Choice } from "./product-offer-card";
+import { PurchaseChoiceCard, type ChoiceDraft } from "./purchase-choice-card";
 
 type Loaded = { conversationId: string; offers: ProductOffer[] };
 
@@ -48,6 +50,8 @@ export function useProductOffers({
   >({});
   // 옵션과 수량의 고른 값이다. 카드가 단계 안과 줄 아래, 답 아래 사이를 옮겨 다시 그려져도 남게 여기서 갖는다(rule-69).
   const [choices, setChoices] = useState<Record<string, Choice>>({});
+  // 마지막 선택 카드에서 고르는 중인 옵션, 수량, 포인트와 카드다. 같은 까닭으로 여기서 갖는다(rule-69).
+  const [drafts, setDrafts] = useState<Record<string, ChoiceDraft>>({});
   const [firstRevisions, setFirstRevisions] = useState<Record<string, number>>(
     {},
   );
@@ -112,18 +116,33 @@ export function useProductOffers({
 
   const card = (offer: ProductOffer) => (
     <div key={offer.offerId} data-product-offer={offer.offerId}>
-      <ProductOfferCard
-        offer={offer}
-        inLine={inLines.has(offer.offerId) && !expiredLogins.has(offer.offerId)}
-        lineTimedOut={timedOut.has(offer.offerId)}
-        onChanged={changed}
-        approvalPick={approvalPick(offer)}
-        offerChoice={{
-          value: choices[offer.offerId] ?? null,
-          onChange: (next) =>
-            setChoices((current) => ({ ...current, [offer.offerId]: next })),
-        }}
-      />
+      {offer.lastChoice ? (
+        <PurchaseChoiceCard
+          offer={offer}
+          choice={offer.lastChoice}
+          onChanged={changed}
+          draft={{
+            value: drafts[offer.offerId] ?? null,
+            onChange: (next) =>
+              setDrafts((current) => ({ ...current, [offer.offerId]: next })),
+          }}
+        />
+      ) : (
+        <ProductOfferCard
+          offer={offer}
+          inLine={
+            inLines.has(offer.offerId) && !expiredLogins.has(offer.offerId)
+          }
+          lineTimedOut={timedOut.has(offer.offerId)}
+          onChanged={changed}
+          approvalPick={approvalPick(offer)}
+          offerChoice={{
+            value: choices[offer.offerId] ?? null,
+            onChange: (next) =>
+              setChoices((current) => ({ ...current, [offer.offerId]: next })),
+          }}
+        />
+      )}
     </div>
   );
   const answerOf = (offer: ProductOffer) =>
@@ -132,10 +151,12 @@ export function useProductOffers({
     shownAnswers.has(offer.rootExecutionId)
       ? offer.rootExecutionId
       : null;
-  // 승인을 기다리는 주문서는 사람이 할 일이다. 띄운 답이 화면에 없어도 대화 맨 아래에 그리고 확인할 일로 센다.
+  // 승인을 기다리는 주문서와 사람이 고르거나 바뀐 금액을 확인할 마지막 선택은 사람이 할 일이다. 띄운 답이 화면에 없어도 대화 맨 아래에 그리고 확인할 일로 센다.
   // 수명이 지났는지는 서버가 읽을 때 정한다. 카드 안의 단추는 카드가 서버 시각으로 끈다.
   const awaiting = (offer: ProductOffer) =>
-    offer.purchaseApproval?.status === "READY";
+    offer.lastChoice
+      ? personStage(offer.lastChoice)
+      : offer.purchaseApproval?.status === "READY";
   const looseOffer = (offer: ProductOffer) =>
     outside(offer) &&
     answerOf(offer) === null &&
@@ -183,7 +204,7 @@ export function useProductOffers({
       )
       .map(
         (offer) =>
-          `${offer.offerId}:${offer.status}:${answerOf(offer)}:${offer.purchaseApproval?.revision ?? ""}${offer.purchaseApproval?.status ?? ""}`,
+          `${offer.offerId}:${offer.status}:${answerOf(offer)}:${offer.purchaseApproval?.revision ?? ""}${offer.purchaseApproval?.status ?? ""}:${offer.lastChoice?.revision ?? ""}${offer.lastChoice?.stage ?? ""}`,
       )
       .join(","),
   };
