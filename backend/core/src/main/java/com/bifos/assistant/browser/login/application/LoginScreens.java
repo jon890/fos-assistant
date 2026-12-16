@@ -27,7 +27,7 @@ import org.springframework.stereotype.Service;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class LoginElements {
+public class LoginScreens {
 
     /** 잘라 낸 그림의 base64 글자 상한이다. 넘으면 그림이 아닌 큰 영역으로 보고 보내지 않는다. */
     static final int MAX_PICTURE = 200_000;
@@ -57,8 +57,7 @@ public class LoginElements {
      * 조작 도구가 노리는 요소({@code refs}, 읽기 식의 요소 번호)를 꼭 담은 화면 요약이다. 보이는 요소가 많아 고를 때 그 요소가 빠지지 않는다(설계 「PR9 비서
      * 도구 거절」). 비서 도구가 부르므로 {@link BrowserScreenLink#TOOL} 로 읽는다. 사람이 쥔 동안 비서 도구는 차례 줄이 먼저 막는다(browser-lock 설계 「주인 판정」).
      *
-     * <p>브라우저 서비스는 http 와 공개 웹이 아닌 화면을 읽지 않는다. 그런 탭이면 글과 요소 없이 쿼리를 뗀 주소만 담은 요약을 돌려준다. 부르는 쪽이 주소로
-     * 공개 웹이 아닌 화면과 http 화면을 가려 판단에 보내지 않는다. 읽지 못하면 빈 값이다.
+     * <p>공개 웹이 아닌 탭이거나 앞 이미지가 HTTP 읽기를 거절하면 글과 요소 없이 쿼리를 뗀 주소만 담은 요약을 돌려준다. 부르는 쪽이 판정 가능 여부를 정한다. 읽지 못하면 빈 값이다.
      */
     public Optional<LoginScreenDigest> digest(Long userId, String tab, List<String> refs) {
         Optional<LoginScreenDigest> read = read(userId, tab, refs, BrowserScreenLink.TOOL);

@@ -48,7 +48,7 @@ public class LoginJudging {
     /** 넣기 직전에 판단을 기다리는 상한이다. 판단 실행의 상한(20초)보다 조금 길다. */
     private static final Duration WAIT = Duration.ofSeconds(25);
 
-    private final LoginElements elements;
+    private final LoginScreens elements;
     private final LoginJudge judge;
     private final LoginCards cards;
     private final BackgroundTasks tasks;

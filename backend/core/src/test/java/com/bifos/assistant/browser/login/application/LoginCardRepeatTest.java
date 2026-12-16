@@ -62,7 +62,7 @@ class LoginCardRepeatTest {
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);
-    private final LoginElements elements = mock(LoginElements.class);
+    private final LoginScreens elements = mock(LoginScreens.class);
     private final JudgeDoubles judge = new JudgeDoubles();
     private final AtomicInteger released = new AtomicInteger();
     private Instant now = Instant.parse("2026-12-10T00:00:00Z");

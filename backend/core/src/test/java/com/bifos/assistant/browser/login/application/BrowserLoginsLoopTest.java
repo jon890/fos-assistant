@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -52,7 +53,7 @@ class BrowserLoginsLoopTest {
     private static final String WORK = "https://shop.example.com/item/1";
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-    private final LoginElements elements = mock(LoginElements.class);
+    private final LoginScreens elements = mock(LoginScreens.class);
     private final AtomicReference<String> answer = new AtomicReference<>();
     private BrowserLogins logins;
     private CardLoginFinish finish;
@@ -66,7 +67,7 @@ class BrowserLoginsLoopTest {
         LoginCards cards = BrowserLoginsTest.cards(driver, mock(SavedLogins.class), new LoginWaits(driver, clock));
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.ofNullable(answer.get())), cards, JudgeDoubles.NOW,
             JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
-        logins = new BrowserLogins(driver, judging, new LoginFill(driver, judging), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class), cards,
+        logins = new BrowserLogins(driver, judging, new LoginFill(driver, judging, mock(LoginReads.class), mock(BrowserLoginLink.class)), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class), cards,
             BrowserLoginsTest.passthroughSteps(), clock);
         finish = new CardLoginFinish(logins, judging, new LoginWaits(mock(BrowserLoginDriver.class), clock));
         when(driver.close(anyLong(), anyString(), anySet())).thenReturn(true);

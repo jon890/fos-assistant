@@ -46,7 +46,7 @@ public class ProviderSteps {
     private final BrowserLoginHold loginHold;
     private final BrowserUsage usage;
     private final BrowserLoginDriver driver;
-    private final LoginElements elements;
+    private final LoginScreens elements;
     private final SavedLoginFill fill;
     private final AccountPicks picks;
     private final BrowserLoginLink service;
@@ -80,7 +80,7 @@ public class ProviderSteps {
         Optional<RunningBrowser> running = tabs.running(userId);
         Optional<LoginForm> before = driver.inspect(userId, entry.tab.tab());
         Optional<LoginScreenDigest.Element> button = elements.digest(userId, entry.tab.tab())
-            .flatMap(digest -> LoginElements.button(digest, chosen.name(), chosen.label()));
+            .flatMap(digest -> LoginScreens.button(digest, chosen.name(), chosen.label()));
         if (running.isEmpty() || before.isEmpty() || button.isEmpty()) {
             return Optional.empty();
         }

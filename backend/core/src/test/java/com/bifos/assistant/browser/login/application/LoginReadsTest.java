@@ -40,7 +40,7 @@ class LoginReadsTest {
     private final BrowserScreenLink screens = mock(BrowserScreenLink.class);
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
     private LoginReads reads;
-    private LoginElements elements;
+    private LoginScreens elements;
 
 
     @BeforeEach
@@ -50,7 +50,7 @@ class LoginReadsTest {
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, URI.create("http://192.0.2.10:9999"))));
         reads = new LoginReads(tabs, new BrowserUsage(), loginHold, service, screens);
-        elements = new LoginElements(mock(BrowserLoginDriver.class), reads, loginHold);
+        elements = new LoginScreens(mock(BrowserLoginDriver.class), reads, service, loginHold);
     }
 
 
@@ -99,10 +99,10 @@ class LoginReadsTest {
         assertThat(digest.url()).isEqualTo(URL);
         assertThat(digest.inner()).extracting(LoginScreenDigest.Inner::index).containsExactly(1, 2, 3, 4, 5);
         assertThat(digest.inner().getFirst()).isEqualTo(new LoginScreenDigest.Inner(1, "F1", "https://auth.shop.example.com/frame1", 2001.0));
-        assertThat(digest.elements()).filteredOn(element -> element.frame() == 2).hasSize(LoginScreenScript.INNER_ELEMENTS)
+        assertThat(digest.elements()).filteredOn(element -> element.frame() == 2).hasSize(LoginReads.INNER_ELEMENTS)
             .allSatisfy(element -> assertThat(element.n()).isEqualTo(2 * LoginScreenDigest.FRAME_STEP + element.localN()))
             .noneMatch(LoginScreenDigest.Element::image);
-        assertThat(digest.texts()).filteredOn(text -> text.frame() == 3).hasSize(LoginScreenScript.INNER_TEXTS);
+        assertThat(digest.texts()).filteredOn(text -> text.frame() == 3).hasSize(LoginReads.INNER_TEXTS);
         assertThat(digest.texts()).extracting(LoginScreenDigest.Text::n).doesNotHaveDuplicates();
         assertThat(LoginReads.top(result).form().fields()).hasSize(1);
         assertThat(LoginReads.top(result).tabUrl()).isEqualTo(URL);

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -67,7 +68,7 @@ class BrowserLoginsRejectedTest {
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);
-    private final LoginElements elements = mock(LoginElements.class);
+    private final LoginScreens elements = mock(LoginScreens.class);
     private final SavedLoginFill fill = mock(SavedLoginFill.class);
     private final BrowserRelogin relogin = mock(BrowserRelogin.class);
     private final ProviderSteps steps = BrowserLoginsTest.passthroughSteps();
@@ -133,7 +134,7 @@ class BrowserLoginsRejectedTest {
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
         LoginJudging judging = judge.judging(elements, cards, clock);
-        LoginFill loginFill = new LoginFill(driver, judging) {
+        LoginFill loginFill = new LoginFill(driver, judging, mock(LoginReads.class), mock(BrowserLoginLink.class)) {
             @Override
             Optional<Judged> fill(LoginEntry entry, LoginValues values) {
                 if (entry.shown == null) {

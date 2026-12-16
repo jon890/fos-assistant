@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -51,7 +52,7 @@ class LoginJudgingTest {
     @Test
     @DisplayName("판단을 뒤에서 띄우지 못하면 그 화면을 판단 실패로 끝내 진행 중으로 남기지 않고 큰 화면 단추 카드를 보인다")
     void launchFailureEndsTheSlot() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(SCREEN));
         BackgroundTasks refused = new BackgroundTasks() {
             @Override
@@ -82,7 +83,7 @@ class LoginJudgingTest {
     @Test
     @DisplayName("한 진행 기록의 판단이 상한(20번)에 닿으면 새 화면은 판단하지 않고 큰 화면 단추의 UNKNOWN 카드다")
     void callLimitShowsUnknown() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         LoginCards cards = mock(LoginCards.class);
         // 선택지 붙이기는 이 검사의 대상이 아니라 받은 카드를 그대로 돌려준다
         when(cards.offer(anyLong(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
@@ -124,7 +125,7 @@ class LoginJudgingTest {
 
 
     /** 판단 답을 그대로 돌려주는 판단과 받은 카드를 그대로 돌려주는 카드 붙이기로 만든 판단 연결이다. */
-    private static LoginJudging judging(LoginElements elements, String answer) {
+    private static LoginJudging judging(LoginScreens elements, String answer) {
         LoginCards cards = mock(LoginCards.class);
         when(cards.offer(anyLong(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
         return new LoginJudging(elements, new LoginJudge(run -> Optional.of(answer)), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(),
@@ -141,7 +142,7 @@ class LoginJudgingTest {
 
 
     /** 그 판단 답과 운전기로 유지 화면을 판단하는 판단 연결이다. */
-    private static LoginJudging keepJudging(LoginElements elements, String answer, BrowserLoginDriver driver) {
+    private static LoginJudging keepJudging(LoginScreens elements, String answer, BrowserLoginDriver driver) {
         LoginCards cards = mock(LoginCards.class);
         when(cards.offer(anyLong(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(keepScreen()));
@@ -161,19 +162,19 @@ class LoginJudgingTest {
     @DisplayName("제출 뒤 승인 화면은 카드를 보이기 전에 기기 기억을 켜고, 서버가 켰으면 켠 사이트에 더한다. 제출 전 승인 화면은 켜지 않는다")
     void approvalTurnsOnRemember() {
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-        when(driver.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(KeepPress.PRESSED));
+        when(driver.keep(any(), any(), anyBoolean())).thenReturn(KeepPress.PRESSED);
         String answer = "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"keep\": 1}";
         LoginEntry entry = keepEntry(true);
 
-        LoginCardState card = keepJudging(mock(LoginElements.class), answer, driver).card(entry, "T1", form(), true);
+        LoginCardState card = keepJudging(mock(LoginScreens.class), answer, driver).card(entry, "T1", form(), true);
 
         assertThat(card.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(entry.keptSites).containsExactly("example.com");
 
         BrowserLoginDriver unused = mock(BrowserLoginDriver.class);
         LoginEntry before = keepEntry(false);
-        keepJudging(mock(LoginElements.class), answer, unused).card(before, "T1", form(), true);
-        verify(unused, never()).onTab(anyLong(), anyString(), any());
+        keepJudging(mock(LoginScreens.class), answer, unused).card(before, "T1", form(), true);
+        verify(unused, never()).keep(any(), any(), anyBoolean());
         assertThat(before.keptSites).isEmpty();
     }
 
@@ -182,10 +183,10 @@ class LoginJudgingTest {
     @DisplayName("이미 켜져 있던 기기 기억은 켠 사이트에 더하지 않는다")
     void alreadyOnRememberIsNotKept() {
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-        when(driver.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(KeepPress.ALREADY));
+        when(driver.keep(any(), any(), anyBoolean())).thenReturn(KeepPress.ALREADY);
         LoginEntry entry = keepEntry(true);
 
-        keepJudging(mock(LoginElements.class), "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"keep\": 1}", driver)
+        keepJudging(mock(LoginScreens.class), "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"keep\": 1}", driver)
             .card(entry, "T1", form(), true);
 
         assertThat(entry.keptSites).isEmpty();
@@ -196,11 +197,11 @@ class LoginJudgingTest {
     @DisplayName("유지 질문 단추를 누르면 누르기 차례를 올려 새 화면을 판단하는 동안 판단 중이고, 켠 사이트에 더한다")
     void keepAskIsPressedAndJudgedAgain() {
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-        when(driver.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(KeepPress.PRESSED),
-            Optional.of(KeepPress.TRIED));
+        when(driver.keep(any(), any(), anyBoolean())).thenReturn(KeepPress.PRESSED,
+            KeepPress.TRIED);
         LoginEntry entry = keepEntry(true);
 
-        LoginCardState card = keepJudging(mock(LoginElements.class), "{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2}", driver)
+        LoginCardState card = keepJudging(mock(LoginScreens.class), "{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2}", driver)
             .card(entry, "T1", form(), true);
 
         assertThat(card.step()).isEqualTo(LoginStep.JUDGING);
@@ -214,16 +215,16 @@ class LoginJudgingTest {
     void unpressedKeepAskGoesToEnd() {
         String answer = "{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2}";
         BrowserLoginDriver refused = mock(BrowserLoginDriver.class);
-        when(refused.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(KeepPress.NONE));
+        when(refused.keep(any(), any(), anyBoolean())).thenReturn(KeepPress.NONE);
         LoginEntry entry = keepEntry(true);
-        assertThat(keepJudging(mock(LoginElements.class), answer, refused).card(entry, "T1", form(), true).step()).isEqualTo(LoginStep.DONE);
+        assertThat(keepJudging(mock(LoginScreens.class), answer, refused).card(entry, "T1", form(), true).step()).isEqualTo(LoginStep.DONE);
         assertThat(entry.keptSites).isEmpty();
 
         BrowserLoginDriver tried = mock(BrowserLoginDriver.class);
-        when(tried.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(KeepPress.TRIED));
+        when(tried.keep(any(), any(), anyBoolean())).thenReturn(KeepPress.TRIED);
         LoginEntry pressed = keepEntry(true);
         pressed.keepAskAt = Instant.parse("2026-12-05T23:59:00Z");
-        assertThat(keepJudging(mock(LoginElements.class), answer, tried).card(pressed, "T1", form(), true).step()).isEqualTo(LoginStep.DONE);
+        assertThat(keepJudging(mock(LoginScreens.class), answer, tried).card(pressed, "T1", form(), true).step()).isEqualTo(LoginStep.DONE);
     }
 
 
@@ -238,11 +239,11 @@ class LoginJudgingTest {
         ask.watch = () -> {
         };
 
-        keepJudging(mock(LoginElements.class), "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"keep\": 1}", driver)
+        keepJudging(mock(LoginScreens.class), "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"keep\": 1}", driver)
             .card(approval, "T1", form(), true);
-        keepJudging(mock(LoginElements.class), "{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2}", driver).card(ask, "T1", form(), true);
+        keepJudging(mock(LoginScreens.class), "{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2}", driver).card(ask, "T1", form(), true);
 
-        verify(driver, never()).onTab(anyLong(), anyString(), any());
+        verify(driver, never()).keep(any(), any(), anyBoolean());
         assertThat(approval.keptSites).isEmpty();
         assertThat(ask.keptSites).isEmpty();
     }
@@ -252,20 +253,20 @@ class LoginJudgingTest {
     @DisplayName("「다 했어요」 뒤 유지 질문이면 우리가 제출하지 않았어도 유지 단추를 누르고 화면을 기다리며, 유지 질문이 아니면 누르지 않는다")
     void keepAskAfterScreenPressesOnlyKeepAsk() {
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-        when(driver.onTab(anyLong(), anyString(), any())).thenReturn(Optional.of(KeepPress.PRESSED));
+        when(driver.keep(any(), any(), anyBoolean())).thenReturn(KeepPress.PRESSED);
         LoginEntry entry = keepEntry(false);
         entry.watch = () -> {
         };
 
-        keepJudging(mock(LoginElements.class), "{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2}", driver).keepAskAfterScreen(entry);
+        keepJudging(mock(LoginScreens.class), "{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2}", driver).keepAskAfterScreen(entry);
 
         assertThat(entry.keptSites).containsExactly("example.com");
         verify(driver).settle(7L, "T1");
 
         BrowserLoginDriver unused = mock(BrowserLoginDriver.class);
         LoginEntry done = keepEntry(false);
-        keepJudging(mock(LoginElements.class), "{\"login\": true, \"stage\": \"done\"}", unused).keepAskAfterScreen(done);
-        verify(unused, never()).onTab(anyLong(), anyString(), any());
+        keepJudging(mock(LoginScreens.class), "{\"login\": true, \"stage\": \"done\"}", unused).keepAskAfterScreen(done);
+        verify(unused, never()).keep(any(), any(), anyBoolean());
         assertThat(done.keptSites).isEmpty();
     }
 
@@ -291,7 +292,7 @@ class LoginJudgingTest {
     @Test
     @DisplayName("제출 뒤 같은 등록 도메인의 2단계 인증 화면에 요청 단추가 하나면 서버가 한 번만 누르고 그 단추를 다시 보내기로 남긴다")
     void pressesTheOnlyCodeRequestOnce() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
         when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
         LoginJudging judging = judging(elements, "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2]}");
@@ -325,13 +326,13 @@ class LoginJudgingTest {
     @DisplayName("끼워진 화면의 요청 단추는 같은 화면에 글자 칸이 있을 때만 그 화면 문서로 누르고, 칸이 다른 문서(최상위)에만 있으면 누르지 않는다")
     void codeRequestNeedsFieldInSameDocument() {
         String answer = "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [1000002]}";
-        LoginElements apart = mock(LoginElements.class);
+        LoginScreens apart = mock(LoginScreens.class);
         when(apart.digest(7L, "T1")).thenReturn(Optional.of(frameCodeScreen(false)));
         when(apart.press(anyLong(), any(), any(), any())).thenReturn(true);
         judging(apart, answer).card(entry(true), "T1", form(), true);
         verify(apart, never()).press(anyLong(), any(), any(), any());
 
-        LoginElements together = mock(LoginElements.class);
+        LoginScreens together = mock(LoginScreens.class);
         when(together.digest(7L, "T1")).thenReturn(Optional.of(frameCodeScreen(true)));
         when(together.press(anyLong(), any(), any(), any())).thenReturn(true);
         judging(together, "{\"login\": true, \"stage\": \"code\", \"code\": 1000001, \"codeRequests\": [1000002]}")
@@ -344,7 +345,7 @@ class LoginJudgingTest {
     @DisplayName("누른 뒤 새 문서가 열려도 다시 제출하기 전에는 누르지 않고, 다른 등록 도메인의 화면에서도 누르지 않는다")
     void noRepeatOrForeignCodeRequest() {
         String answer = "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2]}";
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
         LoginJudging judging = judging(elements, answer);
         LoginEntry entry = entry(true);
@@ -356,7 +357,7 @@ class LoginJudgingTest {
         verify(elements, times(1)).press(anyLong(), any(), any(), any());
         assertThat(next.codeRequests()).singleElement().satisfies(request -> assertThat(request.resend()).isTrue());
 
-        LoginElements foreign = mock(LoginElements.class);
+        LoginScreens foreign = mock(LoginScreens.class);
         when(foreign.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true, "https://verify.other.net/code", 5)));
         judging(foreign, answer).card(entry(true), "T1", form(), true);
         verify(foreign, never()).press(anyLong(), any(), any(), any());
@@ -366,7 +367,7 @@ class LoginJudgingTest {
     @Test
     @DisplayName("제출 뒤 판단이 끝이라고 보면 끝 확인 없이 끝이고, 아무것도 넣지 않은 화면의 끝은 비서가 잘못 알린 로그인 화면 아님이다")
     void doneIsDecidedByJudgmentOnly() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(SCREEN));
         LoginCards cards = mock(LoginCards.class);
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.of("{\"login\": true, \"stage\": \"done\"}")), cards,
@@ -386,7 +387,7 @@ class LoginJudgingTest {
         LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/pw", "비밀번호", 5,
             List.of(new LoginScreenDigest.Text(0, "fos-test-saved 계정의 비밀번호")), List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")),
             List.of());
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
         List<String> inputs = new ArrayList<>();
         LoginCards cards = mock(LoginCards.class);
@@ -408,7 +409,7 @@ class LoginJudgingTest {
         LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/q", "확인", 5,
             List.of(new LoginScreenDigest.Text(0, "입력한 인증번호 482913 은 사용할 수 없어요")), List.of(new LoginScreenDigest.Element(1, "input", "text", "", "인증번호")),
             List.of());
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
         List<Runnable> later = new ArrayList<>();
         BackgroundTasks deferred = new BackgroundTasks() {
@@ -447,7 +448,7 @@ class LoginJudgingTest {
         LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/q", "확인", 5,
             List.of(new LoginScreenDigest.Text(0, "입력한 답 seoul-elementary 가 맞지 않아요")), List.of(new LoginScreenDigest.Element(1, "input", "text", "", "답")),
             List.of());
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
         List<String> inputs = new ArrayList<>();
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
@@ -473,7 +474,7 @@ class LoginJudgingTest {
             List.of());
         String answer = "{\"login\": true, \"stage\": \"credentials\", \"username\": 4, \"password\": 5, "
             + "\"captcha\": {\"image\": 100000, \"field\": 2, \"refresh\": 3}}";
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
         when(elements.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
 
@@ -492,7 +493,7 @@ class LoginJudgingTest {
     @Test
     @DisplayName("요청 단추가 둘 이상이면 누르지 않고 카드에 단추를 보여 사람이 고르게 한다")
     void showsSeveralCodeRequests() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
         LoginJudging judging = judging(elements, "{\"login\": true, \"stage\": \"code\", \"code\": 1, \"codeRequests\": [2, 3]}");
         LoginEntry entry = entry(true);
@@ -510,12 +511,12 @@ class LoginJudgingTest {
     @DisplayName("제출하기 전이거나 글자 칸이 없는 화면에서는 판단이 요청 단추를 골라도 누르지 않는다")
     void refusesCodeRequestWithoutSubmitOrField() {
         String answer = "{\"login\": true, \"stage\": \"code\", \"codeRequests\": [2]}";
-        LoginElements before = mock(LoginElements.class);
+        LoginScreens before = mock(LoginScreens.class);
         when(before.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
         judging(before, answer).card(entry(false), "T1", form(), true);
         verify(before, never()).press(anyLong(), any(), any(), any());
 
-        LoginElements noField = mock(LoginElements.class);
+        LoginScreens noField = mock(LoginScreens.class);
         when(noField.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(false)));
         LoginCardState card = judging(noField, answer).card(entry(true), "T1", form(), true);
         verify(noField, never()).press(anyLong(), any(), any(), any());
@@ -528,7 +529,7 @@ class LoginJudgingTest {
     void questionCard() {
         LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/q", "확인", 5,
             List.of(new LoginScreenDigest.Text(0, "처음 다닌 학교는?")), List.of(new LoginScreenDigest.Element(1, "input", "text", "", "답")), List.of());
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
 
         LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"question\", \"question\": 0, \"answer\": 1}").card(entry(true), "T1",
@@ -555,7 +556,7 @@ class LoginJudgingTest {
     @Test
     @DisplayName("그림 글자는 서버가 자른 그림과 글자 칸, 다른 그림 단추의 카드이고, 판단 입력에는 그림이 없다")
     void captchaCard() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(captchaScreen()));
         when(elements.capture(eq(7L), eq("T1"), eq(5.0), argThat(element -> element.n() == 1))).thenReturn(Optional.of("data:image/png;base64,AAAA"));
         List<String> inputs = new ArrayList<>();
@@ -579,7 +580,7 @@ class LoginJudgingTest {
     @Test
     @DisplayName("그림에 대한 질문형 보안문자는 판단이 옮긴 물음 한 줄을 카드의 사이트 문구로 보인다")
     void captchaCardCarriesAskedLine() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(captchaScreen()));
         when(elements.capture(eq(7L), eq("T1"), eq(5.0), argThat(element -> element.n() == 1))).thenReturn(Optional.of("data:image/png;base64,AAAA"));
         String answer = "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 1, \"field\": 2, \"refresh\": null},"
@@ -600,7 +601,7 @@ class LoginJudgingTest {
         LoginScreenDigest screen = new LoginScreenDigest("https://login.example.com/check", "보안 확인", 5,
             List.of(new LoginScreenDigest.Text(0, echoed), new LoginScreenDigest.Text(1, "질".repeat(300))),
             List.of(new LoginScreenDigest.Element(1, "img", "", "", "captcha.png"), new LoginScreenDigest.Element(2, "input", "text", "", "정답")), List.of());
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen));
         when(elements.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
 
@@ -632,12 +633,12 @@ class LoginJudgingTest {
     @DisplayName("그림을 자르지 못하거나(화면 절반 이상) 멈춘 탭의 그림이면 그림 글자 카드 대신 큰 화면 단추 카드다")
     void captchaWithoutPictureIsUnknown() {
         String answer = "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 1, \"field\": 2}}";
-        LoginElements big = mock(LoginElements.class);
+        LoginScreens big = mock(LoginScreens.class);
         when(big.digest(7L, "T1")).thenReturn(Optional.of(captchaScreen()));
         when(big.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.empty());
         assertThat(judging(big, answer).card(entry(true), "T1", form(), true).step()).isEqualTo(LoginStep.UNKNOWN);
 
-        LoginElements stuck = mock(LoginElements.class);
+        LoginScreens stuck = mock(LoginScreens.class);
         when(stuck.digest(7L, "STUCK")).thenReturn(Optional.of(captchaScreen()));
         when(stuck.capture(anyLong(), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
         LoginEntry noTab = new LoginEntry(7L, Instant.parse("2026-12-06T00:00:00Z"));
@@ -667,7 +668,7 @@ class LoginJudgingTest {
     @Test
     @DisplayName("동의 안내가 함께 있는 계정 고르기는 항목 목록과 안내 글을 보이고 허용 단추는 항목에서 빼며, 서버는 아무것도 누르지 않는다")
     void accountCardWithConsentNotice() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(accountScreen()));
         LoginJudging judging = judging(elements, "{\"login\": true, \"stage\": \"account\", \"accounts\": [1, 2, 3], "
             + "\"consent\": {\"items\": [5], \"allow\": 3}}");
@@ -687,7 +688,7 @@ class LoginJudgingTest {
     @Test
     @DisplayName("멈춘 탭에서 본 동의와 계정 고르기 화면은 누를 곳이 없어 큰 화면 단추의 UNKNOWN 카드다")
     void consentOnStuckTabIsUnknown() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "STUCK")).thenReturn(Optional.of(accountScreen()));
         LoginEntry entry = entry(false);
         LoginCardState form = new LoginCardState("example.com", "example.com", LoginStep.HUMAN, List.of(), null, "STUCK");
@@ -705,7 +706,7 @@ class LoginJudgingTest {
     @Test
     @DisplayName("동의 화면에 누를 수 있는 허용 단추가 없으면 카드로 할 수 없는 화면이다")
     void consentWithoutAllowIsUnknown() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(accountScreen()));
 
         LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"consent\", \"consent\": {\"items\": [5]}}")
@@ -718,7 +719,7 @@ class LoginJudgingTest {
     @Test
     @DisplayName("로그인한 적 있는 조합의 계정 고르기에서 서버가 기억한 계정 항목을 누르면 목록 대신 바뀐 화면을 기다리는 JUDGING 카드이고, 그 판단을 지운다")
     void serverPickShowsJudging() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         LoginScreenDigest digest = new LoginScreenDigest("https://accounts.idp-example.com/choose", "계정 선택", 9,
             List.of(new LoginScreenDigest.Text(0, "홍길동", 1), new LoginScreenDigest.Text(1, "a@example.com", 1), new LoginScreenDigest.Text(2, "김철수", 2)),
             List.of(new LoginScreenDigest.Element(1, "div", "", "link", "홍길동"), new LoginScreenDigest.Element(2, "div", "", "link", "김철수")), List.of());
@@ -765,7 +766,7 @@ class LoginJudgingTest {
     @DisplayName("막힌 까닭으로 다시 판단하는 것도 진행 기록의 판단 상한에 세어, 상한에 닿았으면 판단을 부르지 않고 빈 값이다")
     void againCountsTowardLimit() {
         int[] calls = {0};
-        LoginJudging judging = new LoginJudging(mock(LoginElements.class), new LoginJudge(run -> {
+        LoginJudging judging = new LoginJudging(mock(LoginScreens.class), new LoginJudge(run -> {
             calls[0]++;
             return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
         }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
@@ -786,7 +787,7 @@ class LoginJudgingTest {
     @DisplayName("다시 판단은 뒤에서 도는 다른 판단과 겹쳐 돌지 않고, 그 판단이 끝난 뒤에 부른다")
     void againWaitsForRunningJudgment() throws Exception {
         List<String> order = Collections.synchronizedList(new ArrayList<>());
-        LoginJudging judging = new LoginJudging(mock(LoginElements.class), new LoginJudge(run -> {
+        LoginJudging judging = new LoginJudging(mock(LoginScreens.class), new LoginJudge(run -> {
             order.add("again");
             return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
         }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
@@ -816,7 +817,7 @@ class LoginJudgingTest {
     @DisplayName("다시 판단의 화면 요약은 진행 기록이 아직 쥐지 않은 이번 누르기의 아이디도 가려, 사이트가 넣은 아이디를 칸 밖 글로 다시 보여도 모델로 보내지 않는다")
     void againMasksTypedValues() {
         List<String> inputs = new ArrayList<>();
-        LoginJudging judging = new LoginJudging(mock(LoginElements.class), new LoginJudge(run -> {
+        LoginJudging judging = new LoginJudging(mock(LoginScreens.class), new LoginJudge(run -> {
             inputs.add(run.input());
             return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
         }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
