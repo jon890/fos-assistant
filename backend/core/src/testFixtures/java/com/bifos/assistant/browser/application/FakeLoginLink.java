@@ -42,6 +42,8 @@ public final class FakeLoginLink implements BrowserLoginLink {
         Object answer;
         try {
             answer = handler.apply(action, copy);
+        } catch (Refused ex) {
+            throw ex;
         } catch (RuntimeException ex) {
             throw new IllegalStateException("login operation failed");
         }

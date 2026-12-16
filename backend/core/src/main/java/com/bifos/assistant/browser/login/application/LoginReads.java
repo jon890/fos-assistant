@@ -104,6 +104,20 @@ class LoginReads {
     }
 
 
+    /**
+     * 서비스가 아는 탭 번호 전부다. 다시 뜬 뒤 남은 로그인 창을 찾을 때만 쓴다.
+     *
+     * @throws IllegalStateException 서비스가 거절했거나 닿지 못했다
+     */
+    List<String> tabIds(Target target) {
+        return switch (screens.tabs(target, List.of())) {
+            case BrowserScreenLink.Done<BrowserScreenLink.Tabs> done -> done.value().tabs().stream().map(BrowserScreenLink.Tab::id).toList();
+            case BrowserScreenLink.Refused<BrowserScreenLink.Tabs> refused -> throw new IllegalStateException("browser service refused code=" + refused.code());
+            case BrowserScreenLink.Unreachable<BrowserScreenLink.Tabs> unreachable -> throw new IllegalStateException("browser service unreachable");
+        };
+    }
+
+
     /** 서비스의 읽기 결과에서 최상위 판정과 탭 주소를 꺼낸다. */
     static LoginTopRead top(JsonNode result) {
         JsonNode frames = result.path("frames");
