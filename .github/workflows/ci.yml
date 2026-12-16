@@ -268,7 +268,8 @@ jobs:
       # 전체 검사 한 번이 러너를 한꺼번에 쓰지 않도록, 자리가 날 때 다음 shard 를 시작한다.
       max-parallel: 8
       matrix:
-        project: [mobile, desktop]
+        # 오래 걸리는 데스크톱을 먼저 줄에 넣어 다음 차례에 모바일이 남도록 한다.
+        project: [desktop, mobile]
         shard: [1, 2, 3, 4, 5]
     defaults:
       run:

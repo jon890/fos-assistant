@@ -848,7 +848,7 @@ test("브라우저 shard 는 한 번에 최대 8개까지 실행하고 하나가
 
 test("브라우저 폭별 shard 수와 필수 검사에서 조회하는 결과 수가 같다", () => {
   const work = workflowJobs().get("browser")!;
-  assert.match(work, /project: \[mobile, desktop\]/);
+  assert.match(work, /project: \[desktop, mobile\]/);
   assert.match(
     work,
     new RegExp(
