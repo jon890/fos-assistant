@@ -261,11 +261,15 @@ test("로그인 부모를 먼저 닫아도 남은 팝업과 구독만 정리하�
   const signal = new AbortController().signal;
   await windows.temporary("dedicated", signal);
   const service = new LoginService(windows);
-  for (const id of ["login", "popup", "child", "other"])
-    service.watching.set(id, {
-      tab: id,
-      stop: () => service.watching.delete(id),
-    });
+  for (const id of ["login", "popup", "child", "other"]) {
+    for (const mode of ["provider", "card"]) {
+      const watch = id + ":" + mode;
+      service.watching.set(watch, {
+        tab: id,
+        stop: () => service.watching.delete(watch),
+      });
+    }
+  }
   const close = (tabId: string) =>
     service.run(
       "login.close",
@@ -275,12 +279,18 @@ test("로그인 부모를 먼저 닫아도 남은 팝업과 구독만 정리하�
     );
   await close("login");
   assert.deepEqual([...pages.keys()], ["other"]);
-  assert.deepEqual([...service.watching.keys()], ["other"]);
+  assert.deepEqual(
+    [...service.watching.keys()],
+    ["other:provider", "other:card"],
+  );
   await close("login");
   assert.equal(windows.isLogin("login"), false);
   await assert.rejects(close("work"), { message: "page_changed" });
   assert.deepEqual([...pages.keys()], ["other"]);
-  assert.deepEqual([...service.watching.keys()], ["other"]);
+  assert.deepEqual(
+    [...service.watching.keys()],
+    ["other:provider", "other:card"],
+  );
 });
 
 test("쿠키 삭제는 서명한 시스템 요청의 도메인 경계와 파티션을 지키고 실패해도 빈 탭을 닫는다", async () => {
