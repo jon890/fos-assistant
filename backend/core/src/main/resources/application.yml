@@ -112,6 +112,17 @@ assistant:
     model-options-ttl: 10m
     # 지운 대화의 본문을 실제로 지우는 시각. 실패한 대화는 다음 차례에 다시 본다
     purge-cron: "20 * * * * *"
+    # 비서 답의 결과 항목 사진(docs/features/chat/result-photo/spec.md). 메모리에만 두고 디스크와 DB 에 남기지 않는다
+    answer-photo:
+      # 답을 저장한 뒤 사진을 보이는 기간
+      show-for: 7d
+      # 받은 사진을 메모리에 두는 기간과 전체 상한. 보이는 기간 안이면 지운 뒤 다시 받는다
+      keep-for: 24h
+      max-kept-bytes: 67108864
+      max-photo-bytes: 5242880
+      # 받지 못한 주소를 다시 받지 않고 기억하는 기간
+      failure-for: 10m
+      cleanup-cron: "0 */10 * * * *"
   hermes:
     # 끝난 실행의 사건 보관분을 다시 읽어 끝 사건을 얻는 읽기 상한이다. Hermes v0.23.2 의 실행 조회가 error 와
     # pending_steer 를 주지 않아 쓴다(docs/features/platform/hermes-upgrade/design.md 의 「결과 칸 채우기」)
