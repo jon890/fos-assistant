@@ -148,6 +148,35 @@ for (const source of loginScreenSources) {
     expect(await page.inputValue("input")).toBe("");
   });
 
+  test(`[${source.name}] 칸에 초점을 줄 때 사이트가 초점을 다른 요소로 옮기면 실패와 초점이 간 요소의 태그만 알리고 값은 알리지 않는다 @both`, async ({
+    page,
+  }) => {
+    await page.setContent(
+      `<form><input aria-label="아이디" value="fos-test-secret-F1"><button type="button" id="other">닫기</button></form>
+      <script>document.querySelector("input").addEventListener("focus", () => document.getElementById("other").focus());</script>`,
+    );
+    const digest = (await source.evaluate(
+      page,
+      command({ op: "digest" }),
+    )) as Digest;
+    const field = digest.elements.find((element) => element.tag === "input")!;
+
+    const focused = (await source.evaluate(
+      page,
+      command({
+        op: "focus",
+        origin: digest.timeOrigin,
+        n: field.n,
+        tag: "input",
+        label: "아이디",
+      }),
+    )) as { ok: boolean; why: string };
+
+    expect(focused.ok).toBe(false);
+    expect(focused.why).toBe("active_button");
+    expect(JSON.stringify(focused)).not.toContain("fos-test-secret");
+  });
+
   test(`[${source.name}] 이름표 없는 칸 앞에 숨은 요소가 끼어 번호가 밀리면, 같은 번호의 다른 칸에 초점을 주지 않는다 @both`, async ({
     page,
   }) => {

@@ -5,8 +5,13 @@ import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -27,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -34,9 +40,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -59,6 +69,8 @@ class LoginFillTest {
     private final FakeCdp cdp = new FakeCdp();
     private final LoginJudging judging = mock(LoginJudging.class);
     private final List<String> typed = new ArrayList<>();
+    private final Logger logger = (Logger)LoggerFactory.getLogger(LoginFill.class);
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
     private List<LoginScreenDigest.Element> elements = List.of();
     /** 단추를 눌렀을 때 바뀔 화면이다. null 이면 그대로다. */
     private List<LoginScreenDigest.Element> afterClick;
@@ -80,6 +92,23 @@ class LoginFillTest {
     private int failKeepRead = -1;
     /** 이 차례(0부터)의 유지 읽기는 꺼짐으로 답한다. 제출 직전에 사람이나 사이트가 끈 경우다. */
     private int offKeepRead = -1;
+    /** 가짜 최상위 문서의 시작 시각이다. 바꾸면 문서가 바뀐 것이다. */
+    private double origin = ORIGIN;
+    /** 글자를 넣을 때마다 차례로 바뀔 화면들이다. */
+    private final ArrayDeque<List<LoginScreenDigest.Element>> afterTypes = new ArrayDeque<>();
+    /** 초점 명령 횟수와, 실패로 답할 차례(1부터)다. 0 이면 실패하지 않는다. */
+    private int focusCalls;
+    private int failFocusAt;
+    /** 실패한 초점 뒤에 바뀔 화면이다. null 이면 그대로다. */
+    private List<LoginScreenDigest.Element> afterFocusFail;
+    /** 첫 글자를 넣은 뒤 바뀔 화면이다. null 이면 그대로다. */
+    private List<LoginScreenDigest.Element> afterType;
+    /** 초점 명령이 그 번호의 요소 태그를 보는가. */
+    private boolean checkFocusTag;
+    /** 초점 명령이 실패로 답하는 남은 횟수다. */
+    private int focusMisses = Integer.MAX_VALUE;
+    /** 초점 명령이 실패로 답할 때의 까닭 종류다. null 이면 초점을 준다. */
+    private String focusMiss;
     /** 마지막으로 받은 화면 명령이다. */
     private String lastOp = "";
 
@@ -118,6 +147,20 @@ class LoginFillTest {
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
         cdp.pages.add(new CdpTarget("LOGIN1", "", LOGIN));
         cdp.onSend = this::answer;
+        logs.start();
+        logger.addAppender(logs);
+    }
+
+
+    @AfterEach
+    void tearDown() {
+        logger.detachAppender(logs);
+    }
+
+
+    /** 값을 넣지 않고 돌아간 까닭 로그 줄이다. */
+    private List<String> skipped() {
+        return logs.list.stream().map(ILoggingEvent::getFormattedMessage).filter(line -> line.startsWith("login fill skipped")).toList();
     }
 
 
@@ -158,6 +201,12 @@ class LoginFillTest {
         }
         if (last.method().equals("Input.insertText")) {
             typed.add(String.valueOf(last.params().get("text")));
+            if (afterType != null) {
+                elements = afterType;
+                afterType = null;
+            } else if (!afterTypes.isEmpty()) {
+                elements = afterTypes.removeFirst();
+            }
         }
         if (last.method().equals("Input.dispatchMouseEvent") && "mouseReleased".equals(last.params().get("type")) && "keep".equals(lastOp)) {
             keepOn = true;
@@ -178,7 +227,7 @@ class LoginFillTest {
         List<LoginScreenDigest.Element> elements = inner == null ? this.elements : inner.elements();
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("top", inner == null);
-        state.put("timeOrigin", inner == null ? ORIGIN : INNER_ORIGIN);
+        state.put("timeOrigin", inner == null ? origin : INNER_ORIGIN);
         state.put("url", inner == null ? url : inner.url());
         state.put("focused", inner == null || innerFocused);
         state.put("ok", true);
@@ -196,6 +245,27 @@ class LoginFillTest {
         state.put("elements", rows);
         state.put("fields", fields);
         state.put("newPassword", false);
+        if ("focus".equals(parsed.get("op")) && checkFocusTag) {
+            // 실제 화면 식처럼 그 번호의 요소 태그가 다르면 초점을 주지 않는다
+            int n = ((Number)parsed.get("n")).intValue();
+            boolean same = n < elements.size() && elements.get(n).tag().equals(parsed.get("tag"));
+            state.put("ok", same);
+            if (!same) {
+                state.put("why", "tag");
+            }
+        }
+        if ("focus".equals(parsed.get("op")) && ++focusCalls == failFocusAt) {
+            state.put("ok", false);
+            state.put("why", "active_div");
+            if (afterFocusFail != null) {
+                // 초점이 실패한 뒤 비우기 전에 사이트가 요소를 또 끼웠다
+                this.elements = afterFocusFail;
+            }
+        }
+        if ("focus".equals(parsed.get("op")) && focusMiss != null && focusMisses-- > 0) {
+            state.put("ok", false);
+            state.put("why", focusMiss);
+        }
         if ("locate".equals(parsed.get("op"))) {
             state.put("ok", ((Number)parsed.get("n")).intValue() < elements.size());
         }
@@ -743,5 +813,270 @@ class LoginFillTest {
 
         assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isFalse();
         assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단한 뒤 로그인 화면 주소가 바뀌어(쿼리만 달라도) 칸을 찾지 못하면 넣지 않고, 값과 주소 없이 url_changed 까닭을 WARN 한 줄로 남긴다")
+    void urlChangeIsLoggedWithoutValues() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        LoginEntry entry = shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}");
+        url = LOGIN + "?entryToken=fos-test-token";
+
+        Judged judged = fill.fill(entry, values()).orElseThrow();
+
+        assertThat(judged.submitted()).isFalse();
+        assertThat(typed).isEmpty();
+        assertThat(skipped()).containsExactly("login fill skipped reason=url_changed+judge_failed round=1 site=example.com",
+            "login fill skipped reason=judge_failed round=2 site=example.com");
+        assertThat(logs.list).allSatisfy(event -> assertThat(event.getFormattedMessage()).doesNotContain(USER, SECRET, "entryToken", LOGIN));
+    }
+
+
+    @Test
+    @DisplayName("넣기 전 경계가 거절하면(비밀번호 칸 둘, https 아님) 넣지 않고 거절한 경계의 종류를 WARN 으로 남긴다")
+    void refusalIsLogged() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), input(2, "password", "비밀번호 확인"), button(3, "submit", "로그인", 0));
+        fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 3}"), values());
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        url = "http://accounts.example.com/login";
+        fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}"), values());
+
+        assertThat(skipped()).containsExactly("login fill skipped reason=field_refused_username field=username round=1 site=example.com",
+            "login fill skipped reason=not_https round=1 site=example.com");
+        assertThat(typed).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("값을 넣고 제출한 흐름은 건너뛴 까닭 로그를 남기지 않는다")
+    void filledLeavesNoSkipLog() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+
+        Judged judged = fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}"), values())
+            .orElseThrow();
+
+        assertThat(judged.submitted()).isTrue();
+        assertThat(skipped()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("칸에 초점을 주지 못하면(초점이 다른 요소로 감) 넣지 않고 화면 식이 알린 까닭과 칸 종류를 WARN 으로 남기며, 단계는 지금 화면대로 둔다")
+    void focusFailureIsLoggedWithDetail() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        focusMiss = "active_div";
+
+        Judged judged = fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}"), values())
+            .orElseThrow();
+
+        assertThat(judged.submitted()).isFalse();
+        assertThat(judged.step()).isNotEqualTo(LoginStep.UNKNOWN);
+        assertThat(typed).isEmpty();
+        assertThat(skipped()).containsExactly("login fill skipped reason=focus_failed_active_div keep=NONE field=username round=1 site=example.com",
+            "login fill skipped reason=judge_failed round=2 site=example.com");
+    }
+
+
+    @Test
+    @DisplayName("아이디를 넣자 사이트가 칸 앞에 지우기 단추를 끼워 번호가 밀려도 비밀번호 칸과 제출 단추를 지금 화면에서 다시 찾아 넣고 제출한다")
+    void refindsFieldsShiftedByTyping() {
+        checkFocusTag = true;
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        afterType = List.of(input(0, "text", "아이디"), button(1, "button", "지우기", 0), input(2, "password", "비밀번호"), button(3, "submit", "로그인", 0));
+
+        Judged judged = fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}"), values())
+            .orElseThrow();
+
+        assertThat(judged.submitted()).isTrue();
+        assertThat(typed).containsExactly(USER, SECRET);
+        assertThat(skipped()).isEmpty();
+    }
+
+
+    /** 다시 판단하면 이 답을 내는 대역이다. 다시 읽은 요약으로 판단한 결과다. */
+    private void judgesAgain(String... answers) {
+        AtomicInteger calls = new AtomicInteger();
+        when(judging.again(any(), any(), any(), any())).thenAnswer(call -> {
+            LoginScreenDigest read = call.getArgument(1);
+            String answer = answers[Math.min(calls.getAndIncrement(), answers.length - 1)];
+            return Optional.of(new JudgeSlot.Result(LoginJudgmentReader.read(answer, read).orElse(null), read, Instant.now()));
+        });
+    }
+
+
+    private static final String CREDENTIALS = "{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}";
+
+
+    @Test
+    @DisplayName("첫 고르기의 칸에 초점을 주지 못하면 막힌 까닭과 새 화면으로 다시 판단해 고른 칸에 두 번째에 넣고, 판단에는 값을 보내지 않는다")
+    void secondPickFills() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        focusMiss = "active_div";
+        focusMisses = 1;
+        judgesAgain(CREDENTIALS);
+
+        Judged judged = fill.fill(shown(CREDENTIALS), values()).orElseThrow();
+
+        assertThat(judged.submitted()).isTrue();
+        assertThat(typed).containsExactly(USER, SECRET);
+        assertThat(skipped()).containsExactly("login fill skipped reason=focus_failed_active_div keep=NONE field=username round=1 site=example.com");
+        ArgumentCaptor<Map<String, Object>> blocked = ArgumentCaptor.captor();
+        verify(judging).again(any(), any(), blocked.capture(), any());
+        assertThat(blocked.getValue()).containsEntry("reason", "focus_failed_active_div").containsEntry("field", "username").containsEntry("picked", 0)
+            .containsEntry("passwordFields", 1L);
+        assertThat(blocked.getValue().toString()).doesNotContain(USER, SECRET);
+    }
+
+
+    @Test
+    @DisplayName("다시 골라도 세 번 모두 막히면 넣지 않고 지금 화면의 단계로 돌아가 카드가 화면 보기를 안내하게 한다")
+    void threeBlockedRoundsGiveUp() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        focusMiss = "active_div";
+        judgesAgain(CREDENTIALS);
+
+        Judged judged = fill.fill(shown(CREDENTIALS), values()).orElseThrow();
+
+        assertThat(judged.submitted()).isFalse();
+        assertThat(typed).isEmpty();
+        assertThat(skipped()).hasSize(LoginFill.ROUNDS).last().asString().contains("round=" + LoginFill.ROUNDS);
+        verify(judging, times(LoginFill.ROUNDS - 1)).again(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("비밀번호 칸이 둘인 화면처럼 화면 전체가 원인인 거절은 다시 골라도 또 막히므로 판단을 다시 부르지 않는다")
+    void screenWideRefusalDoesNotRetry() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), input(2, "password", "비밀번호 확인"), button(3, "submit", "로그인", 0));
+
+        fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 3}"), values());
+
+        verify(judging, times(0)).again(any(), any(), any(), any());
+        assertThat(skipped()).containsExactly("login fill skipped reason=field_refused_username field=username round=1 site=example.com");
+    }
+
+
+    @Test
+    @DisplayName("다시 판단할 때 이번 누르기의 아이디와 비밀번호를 가릴 값으로 넘긴다")
+    void againReceivesTypedValues() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        focusMiss = "active_div";
+        focusMisses = 1;
+        judgesAgain(CREDENTIALS);
+
+        fill.fill(shown(CREDENTIALS), values());
+
+        ArgumentCaptor<List<String>> typedValues = ArgumentCaptor.captor();
+        verify(judging).again(any(), any(), any(), typedValues.capture());
+        assertThat(typedValues.getValue()).containsExactlyInAnyOrder(USER, SECRET);
+    }
+
+
+    @Test
+    @DisplayName("비밀번호 칸 초점이 실패하면 넣기 전 번호가 아니라 실제로 넣은 아이디 칸(밀린 번호)을 비운다")
+    void clearsActuallyTypedElement() {
+        checkFocusTag = true;
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        // 아이디를 넣자 앞에 안내 단추가 끼어 아이디 칸이 1번이 되고, 비밀번호 칸은 숨어 다시 찾지 못한다
+        afterType = List.of(button(0, "button", "안내", -1), input(1, "text", "아이디"), button(2, "submit", "로그인", 0));
+        focusMiss = null;
+
+        fill.fill(shown(CREDENTIALS), values());
+
+        assertThat(cdp.sent("Runtime.evaluate")).filteredOn(sent -> String.valueOf(sent.params().get("expression")).contains("\"op\":\"clear\""))
+            .first().satisfies(sent -> assertThat(String.valueOf(sent.params().get("expression"))).contains("\"ns\":[1]"));
+    }
+
+
+    /** 아이디, 비밀번호, 그림 글자를 함께 넣는 판단 답과 값이다. */
+    private static final String WITH_CAPTCHA = "{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 3, "
+        + "\"captcha\": {\"image\": 100000, \"field\": 2}}";
+
+
+    private static LoginValues withCaptcha() {
+        Map<String, byte[]> sent = new LinkedHashMap<>();
+        sent.put("username", USER.getBytes(StandardCharsets.UTF_8));
+        sent.put("password", SECRET.getBytes(StandardCharsets.UTF_8));
+        sent.put("captcha", "AB12".getBytes(StandardCharsets.UTF_8));
+        return new LoginValues(sent);
+    }
+
+
+    @Test
+    @DisplayName("세 칸을 넣는 동안 칸을 넣을 때마다 번호가 밀리고 세 번째 칸 초점이 실패하면, 실제로 넣은 아이디와 비밀번호 칸을 마지막 화면의 번호로 비운다")
+    void clearsTwoShiftedFieldsWhenThirdFails() {
+        checkFocusTag = true;
+        LoginScreenDigest.Element image = new LoginScreenDigest.Element(100_000, "img", "", "", "c.png");
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), input(2, "text", "글자"), button(3, "submit", "로그인", 0), image);
+        afterTypes.add(List.of(button(0, "button", "지우기 1", 0), input(1, "text", "아이디"), input(2, "password", "비밀번호"), input(3, "text", "글자"),
+            button(4, "submit", "로그인", 0), image));
+        afterTypes.add(List.of(button(0, "button", "지우기 1", 0), button(1, "button", "지우기 2", 0), input(2, "text", "아이디"), input(3, "password", "비밀번호"),
+            input(4, "text", "글자"), button(5, "submit", "로그인", 0), image));
+        failFocusAt = 3;
+
+        assertThat(fill.fill(shown(WITH_CAPTCHA), withCaptcha()).orElseThrow().submitted()).isFalse();
+
+        assertThat(typed).containsExactly(USER, SECRET);
+        assertThat(cdp.sent("Runtime.evaluate")).filteredOn(sent -> String.valueOf(sent.params().get("expression")).contains("\"op\":\"clear\""))
+            .first().satisfies(sent -> assertThat(String.valueOf(sent.params().get("expression"))).contains("\"ns\":[2,3]"));
+    }
+
+
+    @Test
+    @DisplayName("그림 글자 칸의 거절은 아이디, 비밀번호와 함께 넣을 때는 고른 요소 탓이라 다시 고르고, 그림 글자만 넣는데 제출 전이거나 비밀번호 칸이 보이면 다시 고르지 않는다")
+    void captchaPickableFollowsFieldBoundary() {
+        LoginEntry entry = shown(CREDENTIALS);
+        LoginScreenDigest withPassword = entry.shown.digest();
+
+        assertThat(LoginFill.pickable(entry, withPassword, true, "captcha")).isTrue();
+        assertThat(LoginFill.pickable(entry, withPassword, false, "captcha")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("다시 고르는 사이 로그인 문서가 바뀌면(문서 시작 시각이 다름) 판정 식을 새 문서에서 다시 읽고 넣는다")
+    void documentChangeDuringRetryRereadsForm() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        focusMiss = "active_div";
+        focusMisses = 1;
+        when(judging.again(any(), any(), any(), any())).thenAnswer(call -> {
+            LoginScreenDigest read = call.getArgument(1);
+            return Optional.of(new JudgeSlot.Result(LoginJudgmentReader.read(CREDENTIALS, read).orElse(null), read, Instant.now()));
+        });
+        LoginEntry entry = shown(CREDENTIALS);
+        // 첫 초점이 실패한 뒤 사이트가 문서를 새로 그렸다
+        cdp.onSend = () -> {
+            if (focusMisses <= 0 && origin == ORIGIN) {
+                origin = ORIGIN + 500;
+            }
+            answer();
+        };
+
+        Judged judged = fill.fill(entry, values()).orElseThrow();
+
+        assertThat(judged.submitted()).isTrue();
+        assertThat(judged.progress().submittedOrigin()).as("제출 결과는 새 문서의 시작 시각을 기준으로 기다린다").isEqualTo(ORIGIN + 500);
+    }
+
+
+    @Test
+    @DisplayName("세 번째 칸 초점이 실패한 뒤 비우기 전에 사이트가 요소를 또 끼워도, 비우기 직전에 화면을 다시 읽어 넣은 아이디와 비밀번호 칸을 지금 번호로 비운다")
+    void rereadsBeforeClearingAfterLateShift() {
+        checkFocusTag = true;
+        LoginScreenDigest.Element image = new LoginScreenDigest.Element(100_000, "img", "", "", "c.png");
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), input(2, "text", "글자"), button(3, "submit", "로그인", 0), image);
+        afterTypes.add(List.of(button(0, "button", "지우기 1", 0), input(1, "text", "아이디"), input(2, "password", "비밀번호"), input(3, "text", "글자"),
+            button(4, "submit", "로그인", 0), image));
+        afterTypes.add(List.of(button(0, "button", "지우기 1", 0), button(1, "button", "지우기 2", 0), input(2, "text", "아이디"), input(3, "password", "비밀번호"),
+            input(4, "text", "글자"), button(5, "submit", "로그인", 0), image));
+        afterFocusFail = List.of(button(0, "button", "지우기 1", 0), button(1, "button", "지우기 2", 0), button(2, "button", "안내", -1),
+            input(3, "text", "아이디"), input(4, "password", "비밀번호"), input(5, "text", "글자"), button(6, "submit", "로그인", 0), image);
+        failFocusAt = 3;
+
+        assertThat(fill.fill(shown(WITH_CAPTCHA), withCaptcha()).orElseThrow().submitted()).isFalse();
+
+        assertThat(cdp.sent("Runtime.evaluate")).filteredOn(sent -> String.valueOf(sent.params().get("expression")).contains("\"op\":\"clear\""))
+            .first().satisfies(sent -> assertThat(String.valueOf(sent.params().get("expression"))).contains("\"ns\":[3,4]"));
     }
 }

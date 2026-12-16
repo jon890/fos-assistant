@@ -443,10 +443,16 @@ export const loginScreen = (command) => {
         el.focus();
         el.select();
         // 끼워진 화면에서는 이 문서가 초점을 쥐었는지(focused)도 서버가 본다. 다른 화면이 초점을 쥐면 글자가 그 화면으로 가기 때문이다
+        // 초점이 다른 요소로 갔으면 칸의 값 대신 그 요소의 태그만 알린다
+        const active = document.activeElement;
         return {
           top: window === window.top,
-          ok: document.activeElement === el,
+          ok: active === el,
           focused: document.hasFocus(),
+          why:
+            active === el
+              ? ""
+              : `active_${active ? active.tagName.toLowerCase() : "none"}`,
         };
       }
       const box = el.getBoundingClientRect();
