@@ -32,6 +32,11 @@ class Fixture(ProfileApiRouteTest):
 
     def prepare(self, callback, token):
         self.setUp()
+        # 실제 Hermes 는 이벤트 루프 하나에서 모든 요청을 받는다. 요청마다 asyncio.run 으로 루프를 새로 만들면
+        # 동시에 들어온 요청이 PROFILE_WRITE_LOCK 을 서로 다른 루프에서 기다려 RuntimeError 로 끝나거나 깨어나지 못한다.
+        self.loop = asyncio.new_event_loop()
+        threading.Thread(target=self.loop.run_forever, daemon=True).start()
+        self.addCleanup(self.loop.call_soon_threadsafe, self.loop.stop)
         self.connector, _ = self.bind_fixture()
         os.environ["FOS_ASSISTANT_CONNECTOR_COMMAND"] = sys.executable
         declared = json.loads((self.connector / "connector.json").read_text())
@@ -106,6 +111,14 @@ class Fixture(ProfileApiRouteTest):
                 content = hashlib.sha256(path.read_bytes()).hexdigest()
                 summary.update(("F %s %o %s\n" % (relative, path.stat().st_mode, content)).encode())
         return summary.hexdigest()
+
+    def request(self, path, method, token=None, cookie=False, body=None, query_profiles=(), query=None,
+                full_response=False, *, skills_payload=None):
+        """HTTP 처리 스레드에서 받은 요청을 prepare 가 띄운 루프 하나에서 처리한다."""
+        future = asyncio.run_coroutine_threadsafe(self.send(
+            path, method, token, cookie, body, query_profiles, query, skills_payload=skills_payload), self.loop)
+        response = future.result()
+        return response if full_response else response.status_code
 
     def reset(self):
         """앞 검사가 바꾼 파일과 관측값을 준비 직후로 되돌리고, 파일이 처음과 같은지 답한다."""

@@ -15,7 +15,8 @@ clone 없이 만든 profile 은 `config.yaml` 에 `model` 만 받는다.
 6. 쓴 파일을 다시 읽어 `_get_platform_tools(config, "api_server")` 로 계산하고,
    `FORBIDDEN_TOOLSETS` 가 하나도 없는지 본다
 7. 관리 표식 `MANAGED_MARKER` 를 쓴다
-8. 공유 gateway 에 그 profile 의 plugin 을 다시 읽으라고 알린다. 실패해도 만들기는 성공이다
+8. 공유 gateway 에 그 profile 의 plugin 을 다시 읽으라고 알린다. 실패해도 만들기는 성공이다.
+   gateway 가 새 profile 을 아직 받지 않았다고 답하면 잠깐 쉬고 다시 알린다(아래 "다시 읽기를 다시 묻는다")
 
 1~7 에서 하나라도 실패하면 새로 생긴 이름을 모두 지우고 500 을 돌려준다.
 틀이 없거나, 복사할 plugin 이 없거나, 계산 함수를 읽어 오지 못하거나, 계산이 예외를 내는 경우가 모두 여기 해당한다.
@@ -27,6 +28,11 @@ Control Plane 이 토큰을 발급해 만들기 본문의 `mcp_token` 으로 보
 **토큰은 MCP 등록보다 먼저 `.env` 에 있어야 한다.** 8 의 다시 읽기가 그 자리에서 MCP 에 붙는다.
 토큰 없이 붙으면 연결이 실패하고 Hermes 가 다시 붙기를 미뤄, 그 사이 첫 대화가 Control Plane 도구 없이 돈다
 (2026-12-14 로컬 실측 약 90초). 토큰 없이 만든 profile 은 옛 Control Plane 이 뒤에 `PUT /api/env` 로 넣는다.
+
+**다시 읽기를 다시 묻는다.** gateway 는 새 profile 디렉터리를 보자마자 plugin 을 한 번 찾고(5 의 복사 전이라 `fos-ctx` 가 빠진다),
+그 profile 을 받은 목록에 넣는 것은 조금 뒤다. 8 이 그 사이에 닿으면 gateway 가 "home is not served by this gateway" 로
+다시 읽기를 거절하고, `fos-ctx` 없이 찾은 목록이 남아 첫 대화의 Control Plane 도구 호출이 `_fos_ctx` 서명 없이 나가 모두 거절된다
+(2026-12-16 로컬 실측, 새 profile 6번 중 1번). 그래서 그 답이면 `RELOAD_RETRY_SECONDS` 동안 `RELOAD_RETRY_INTERVAL` 마다 다시 묻는다.
 
 **만들기 전 목록을 읽지 못하면 처리기를 부르지 않는다.**
 전후 목록의 차이로 새 이름을 찾으므로, 앞의 목록이 비면 운영 profile 전부가 새 이름으로 보여
@@ -52,6 +58,7 @@ import os
 import pathlib
 import re
 import shutil
+import time
 from typing import Optional
 from .common import (
     MANAGED_MARKER,
@@ -75,6 +82,12 @@ from .judge_profile import _apply_judge_template
 TEMPLATE_PATH = PLUGIN_DIR / "default-config.yaml.template"
 # 틀의 plugins.enabled 에 있는 profile plugin 의 원본이다. `hermes/bundle.sh` 가 함께 복사한다.
 PROFILE_PLUGIN_DIR = PLUGIN_DIR / "profile-plugins"
+
+# gateway 가 새 profile 을 받기 전에 닿은 다시 읽기를 다시 묻는 시간과 간격이다.
+# 틈은 로컬에서 한 번 관측했을 뿐이라 10초로 넉넉한지는 확인하지 못했다. 넘기면 경고 로그만 남는다.
+RELOAD_RETRY_SECONDS = 10.0
+RELOAD_RETRY_INTERVAL = 0.5
+RELOAD_NOT_SERVED = "home is not served by this gateway"
 
 # 틀을 쓴 뒤 API 경로에 하나라도 남으면 만든 것을 지운다.
 FORBIDDEN_TOOLSETS = frozenset({"memory", "terminal", "file", "code_execution", "browser"})
@@ -204,15 +217,22 @@ def _reload_profile_plugins(name: str) -> None:
     Hermes 는 profile plugin 을 그 profile 의 첫 hook 호출 때 읽는다.
     처리기가 만든 직후 gateway 가 profile 을 받으면서 plugin 을 한 번 찾으므로,
     그 뒤에 넣은 plugin 이 빠진 목록이 남지 않게 다시 찾게 한다.
+    gateway 가 그 profile 을 아직 받지 않았다고 답하면 받을 때까지 잠깐 다시 묻는다(모듈 설명의 "다시 읽기를 다시 묻는다").
     """
     try:
         from gateway.control_socket import reload_gateway_plugins
         from hermes_cli.profiles import get_profile_dir
         from hermes_constants import get_default_hermes_root
 
-        answer = reload_gateway_plugins(
-            pathlib.Path(get_default_hermes_root()), profile_home=get_profile_dir(name)
-        )
+        root = pathlib.Path(get_default_hermes_root())
+        home = get_profile_dir(name)
+        deadline = time.monotonic() + RELOAD_RETRY_SECONDS
+        while True:
+            answer = reload_gateway_plugins(root, profile_home=home)
+            not_served = bool(answer) and not answer.get("reloaded") and answer.get("error") == RELOAD_NOT_SERVED
+            if not not_served or time.monotonic() >= deadline:
+                break
+            time.sleep(RELOAD_RETRY_INTERVAL)
     except Exception as error:
         logger.error("dashboard-profile-api: %s 의 plugin 을 다시 읽게 하지 못했다: %s", name, _failure_kind(error))
         return
