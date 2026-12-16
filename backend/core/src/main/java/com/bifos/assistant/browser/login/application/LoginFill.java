@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -158,7 +159,13 @@ public class LoginFill {
                 return current;
             }
             digest = reread.get();
-            Optional<JudgeSlot.Result> again = judging.again(entry, digest, blocked.context(digest));
+            if (digest.timeOrigin() != form.timeOrigin()) {
+                // 다시 고르는 사이 문서가 바뀌었다. 제출 결과 기다림과 제출 뒤 비우기가 새 문서를 보도록 판정 식도 다시 읽는다
+                context = BrowserLoginDriver.isolatedContext(connection);
+                form = LoginFormScript.parse(BrowserLoginDriver.evaluate(connection, context, LoginFormScript.EXPRESSION));
+                current = new Judged(form.step(progress), form, progress);
+            }
+            Optional<JudgeSlot.Result> again = judging.again(entry, digest, blocked.context(digest), typedValues(values));
             if (again.isEmpty()) {
                 skipped(entry, "judge_failed round=" + (round + 1));
                 return current;
@@ -183,9 +190,12 @@ public class LoginFill {
     private Attempt put(CdpConnection connection, long context, LoginEntry entry, LoginValues values, LoginScreenDigest digest, LoginForm form,
         JudgeSlot.Result source, Picks picks) {
         KeepPress keep = keepBefore(connection, entry, source, digest);
-        List<LoginScreenDigest.Element> filled = List.copyOf(picks.fields().values());
+        List<LoginScreenDigest.Element> chosen = List.copyOf(picks.fields().values());
+        // 실제로 초점을 주고 글자를 넣은 요소와 그 요소를 찾은 요약이다. 넣다 멈추면 이 요소만 비운다. 번호가 밀린 뒤 넣기 전 번호로 비우면 다른 칸을 비운다
+        List<LoginScreenDigest.Element> filled = new ArrayList<>();
+        LoginScreenDigest latest = digest;
         // 경계가 고른 칸이 모두 한 문서에 있는 것을 봤다. 끼워진 화면이면 그 화면의 실행 공간에서 초점을 준다
-        LoginScreenDigest.Doc doc = digest.docOf(filled.getFirst()).orElseThrow();
+        LoginScreenDigest.Doc doc = digest.docOf(chosen.getFirst()).orElseThrow();
         try {
             // 끼워진 화면 칸이면 먼저 최상위에도 넣은 표시를 남긴다. 다시 뜬 Control Plane 이 남은 로그인 탭을 최상위 표시로 찾아 닫는다
             if (!doc.top() && !LoginScreenScript.ok(BrowserLoginDriver.evaluate(connection, context, LoginScreenScript.MARK))) {
@@ -195,13 +205,25 @@ public class LoginFill {
             boolean first = true;
             for (Map.Entry<String, LoginScreenDigest.Element> field : picks.fields().entrySet()) {
                 // 앞 칸에 글자를 넣으면 사이트가 지우기 단추 같은 요소를 앞에 끼워 번호가 밀릴 수 있다. 두 번째 칸부터는 지금 화면에서 다시 찾는다
-                LoginScreenDigest.Element target = first ? field.getValue() : moved(connection, digest, field.getValue());
+                LoginScreenDigest.Element target = field.getValue();
+                if (!first) {
+                    Optional<LoginScreenDigest> now = reread(connection);
+                    Optional<LoginScreenDigest.Element> moved = now.flatMap(read -> find(digest, read, field.getValue().n()));
+                    if (moved.isPresent()) {
+                        target = moved.get();
+                        // 앞서 넣은 칸도 새 요약의 번호로 옮겨 둔다. 비울 때 같은 요약의 번호를 쓰게 하려는 것이다
+                        LoginScreenDigest read = now.get();
+                        filled.replaceAll(element -> find(digest, read, element.n()).orElse(element));
+                        latest = read;
+                    }
+                }
                 first = false;
                 Optional<String> miss = LoginScreenScript.focusMiss(connection, fieldContext, doc, target);
                 if (miss.isPresent()) {
-                    LoginScreenScript.clear(connection, digest, filled);
+                    LoginScreenScript.clear(connection, latest, filled);
                     return new Attempt(null, new Blocked("focus_failed_" + miss.get() + " keep=" + keep, field.getKey(), target.n(), true));
                 }
+                filled.add(target);
                 byte[] value = values.get(field.getKey()).orElseThrow();
                 connection.send("Input.insertText", Map.of("text", new String(value, StandardCharsets.UTF_8))).join();
             }
@@ -211,7 +233,7 @@ public class LoginFill {
             submit(connection, now, now == digest ? picks : remap(digest, now, picks));
         } catch (RuntimeException ex) {
             // 넣는 도중 실패하면 이미 넣은 칸을 비운다
-            LoginScreenScript.clear(connection, digest, filled);
+            LoginScreenScript.clear(connection, latest, filled);
             throw ex;
         }
         // 아이디나 비밀번호를 넣었으면 계정 제출이고, 한 번 쓰는 값만 넣었으면 2단계 인증 제출이다
@@ -330,6 +352,12 @@ public class LoginFill {
     }
 
 
+    /** 이번 누르기에서 받은 값이다. 다시 판단할 때 화면 요약에서 가린다(스펙 REQ7). 사이트가 넣은 아이디를 칸 밖 글로 다시 보일 수 있기 때문이다. */
+    private static List<String> typedValues(LoginValues values) {
+        return values.fields().stream().map(values::get).flatMap(Optional::stream).map(bytes -> new String(bytes, StandardCharsets.UTF_8)).toList();
+    }
+
+
     /** 지금 화면 요약을 다시 읽는다. 읽지 못하면 빈 값이다. */
     private static Optional<LoginScreenDigest> reread(CdpConnection connection) {
         try {
@@ -337,12 +365,6 @@ public class LoginFill {
         } catch (RuntimeException ex) {
             return Optional.empty();
         }
-    }
-
-
-    /** 넣기 전에 읽은 요약의 요소를 지금 화면에서 다시 찾는다. 다시 읽지 못했거나 찾지 못하면 앞 요소 그대로이고, 초점 식이 같은 요소인지 다시 본다. */
-    private static LoginScreenDigest.Element moved(CdpConnection connection, LoginScreenDigest before, LoginScreenDigest.Element element) {
-        return reread(connection).flatMap(now -> find(before, now, element.n())).orElse(element);
     }
 
 
@@ -402,7 +424,19 @@ public class LoginFill {
         }
         return picks.fields().entrySet().stream().filter(field -> !fieldAllowed(entry, digest, picks, field)).findFirst()
             .map(field -> new Blocked("field_refused_" + field.getKey() + (field.getKey().equals("password") ? "_count" + digest.passwords() : ""),
-                field.getKey(), field.getValue().n(), true));
+                field.getKey(), field.getValue().n(), pickable(entry, digest, field.getKey())));
+    }
+
+
+    /**
+     * 그 칸의 거절이 고른 요소 탓이라 다시 고르면 풀릴 수 있는가. 비밀번호 칸 수나 제출 여부처럼 화면 전체가 원인이면 다시 골라도 또 막히므로 거짓이다.
+     */
+    private static boolean pickable(LoginEntry entry, LoginScreenDigest digest, String field) {
+        return switch (field) {
+            case "password" -> digest.passwords() == 1;
+            case "username" -> digest.passwords() <= 1;
+            default -> entry.progress.submitted().isPresent() && digest.passwords() == 0;
+        };
     }
 
 

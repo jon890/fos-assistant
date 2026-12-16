@@ -823,7 +823,7 @@ class LoginFillTest {
         fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 2}"), values());
 
         assertThat(skipped()).containsExactly("login fill skipped reason=field_refused_username field=username round=1 site=example.com",
-            "login fill skipped reason=judge_failed round=2 site=example.com", "login fill skipped reason=not_https round=1 site=example.com");
+            "login fill skipped reason=not_https round=1 site=example.com");
         assertThat(typed).isEmpty();
     }
 
@@ -877,7 +877,7 @@ class LoginFillTest {
     /** 다시 판단하면 이 답을 내는 대역이다. 다시 읽은 요약으로 판단한 결과다. */
     private void judgesAgain(String... answers) {
         AtomicInteger calls = new AtomicInteger();
-        when(judging.again(any(), any(), any())).thenAnswer(call -> {
+        when(judging.again(any(), any(), any(), any())).thenAnswer(call -> {
             LoginScreenDigest read = call.getArgument(1);
             String answer = answers[Math.min(calls.getAndIncrement(), answers.length - 1)];
             return Optional.of(new JudgeSlot.Result(LoginJudgmentReader.read(answer, read).orElse(null), read, Instant.now()));
@@ -902,7 +902,7 @@ class LoginFillTest {
         assertThat(typed).containsExactly(USER, SECRET);
         assertThat(skipped()).containsExactly("login fill skipped reason=focus_failed_active_div keep=NONE field=username round=1 site=example.com");
         ArgumentCaptor<Map<String, Object>> blocked = ArgumentCaptor.captor();
-        verify(judging).again(any(), any(), blocked.capture());
+        verify(judging).again(any(), any(), blocked.capture(), any());
         assertThat(blocked.getValue()).containsEntry("reason", "focus_failed_active_div").containsEntry("field", "username").containsEntry("picked", 0)
             .containsEntry("passwordFields", 1L);
         assertThat(blocked.getValue().toString()).doesNotContain(USER, SECRET);
@@ -921,6 +921,50 @@ class LoginFillTest {
         assertThat(judged.submitted()).isFalse();
         assertThat(typed).isEmpty();
         assertThat(skipped()).hasSize(LoginFill.ROUNDS).last().asString().contains("round=" + LoginFill.ROUNDS);
-        verify(judging, times(LoginFill.ROUNDS - 1)).again(any(), any(), any());
+        verify(judging, times(LoginFill.ROUNDS - 1)).again(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("비밀번호 칸이 둘인 화면처럼 화면 전체가 원인인 거절은 다시 골라도 또 막히므로 판단을 다시 부르지 않는다")
+    void screenWideRefusalDoesNotRetry() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), input(2, "password", "비밀번호 확인"), button(3, "submit", "로그인", 0));
+
+        fill.fill(shown("{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 3}"), values());
+
+        verify(judging, times(0)).again(any(), any(), any(), any());
+        assertThat(skipped()).containsExactly("login fill skipped reason=field_refused_username field=username round=1 site=example.com");
+    }
+
+
+    @Test
+    @DisplayName("다시 판단할 때 이번 누르기의 아이디와 비밀번호를 가릴 값으로 넘긴다")
+    void againReceivesTypedValues() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        focusMiss = "active_div";
+        focusMisses = 1;
+        judgesAgain(CREDENTIALS);
+
+        fill.fill(shown(CREDENTIALS), values());
+
+        ArgumentCaptor<List<String>> typedValues = ArgumentCaptor.captor();
+        verify(judging).again(any(), any(), any(), typedValues.capture());
+        assertThat(typedValues.getValue()).containsExactlyInAnyOrder(USER, SECRET);
+    }
+
+
+    @Test
+    @DisplayName("비밀번호 칸 초점이 실패하면 넣기 전 번호가 아니라 실제로 넣은 아이디 칸(밀린 번호)을 비운다")
+    void clearsActuallyTypedElement() {
+        checkFocusTag = true;
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        // 아이디를 넣자 앞에 안내 단추가 끼어 아이디 칸이 1번이 되고, 비밀번호 칸은 숨어 다시 찾지 못한다
+        afterType = List.of(button(0, "button", "안내", -1), input(1, "text", "아이디"), button(2, "submit", "로그인", 0));
+        focusMiss = null;
+
+        fill.fill(shown(CREDENTIALS), values());
+
+        assertThat(cdp.sent("Runtime.evaluate")).filteredOn(sent -> String.valueOf(sent.params().get("expression")).contains("\"op\":\"clear\""))
+            .first().satisfies(sent -> assertThat(String.valueOf(sent.params().get("expression"))).contains("\"ns\":[1]"));
     }
 }

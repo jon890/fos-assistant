@@ -143,19 +143,45 @@ public class LoginJudging {
 
 
     /**
-     * 판단이 고른 칸에 값을 넣지 못해 그 까닭을 맥락으로 더해 지금 화면을 다시 판단한다. 판단 자리에 남기지 않고 결과만 돌려준다. 같은 화면의 앞 판단을
-     * 덮지 않으려는 것이다. 값을 넣기 전의 다시 고르기라 제출 횟수는 늘지 않는다.
+     * 판단이 고른 칸에 값을 넣지 못해 그 까닭을 맥락으로 더해 지금 화면을 다시 판단한다. 다른 판단과 같은 판단 자리에서 호출 수를 세어 진행 기록의 상한(설계
+     * DECISION36)을 넘지 않고, 도는 판단이 있으면 끝나기를 기다린다. 결과는 막힌 까닭을 붙인 따로 된 열쇠에 두어 같은 화면의 앞 판단을 덮지 않는다. 값을 넣기
+     * 전의 다시 고르기라 제출 횟수는 늘지 않는다.
      *
      * @param blocked 앞 고르기가 막힌 까닭. 값과 화면 글이 없는 짧은 칸만 담는다
-     * @return 판단 결과. 판단을 부를 실행을 모르거나 판단이 실패하면 빈 값이다
+     * @param typed 이번 누르기에서 받은 값. 진행 기록이 아직 쥐지 않았으므로 화면 요약에서 함께 가린다
+     * @return 판단 결과. 판단을 부를 실행을 모르거나, 호출 상한이거나, 판단이 실패하면 빈 값이다
      */
-    Optional<JudgeSlot.Result> again(LoginEntry entry, LoginScreenDigest read, Map<String, Object> blocked) {
+    Optional<JudgeSlot.Result> again(LoginEntry entry, LoginScreenDigest read, Map<String, Object> blocked, List<String> typed) {
         if (!judgeable(entry)) {
             return Optional.empty();
         }
         LoginScreenDigest digest = entry.withDialog(read);
-        LoginJudgeAsk ask = ask(entry).withBlocked(blocked);
-        return judge.judge(ask, digest).map(judged -> new JudgeSlot.Result(judged, digest, clock.instant(), digest.masked(ask.held())));
+        String print = JudgeKeys.of(digest, entry.presses) + "#again:" + blocked;
+        try {
+            JudgeSlot.Start start = entry.judges.begin(print, clock.instant(), false);
+            if (start == JudgeSlot.Start.RUNNING) {
+                entry.judges.await(print, WAIT);
+                start = entry.judges.begin(print, clock.instant(), false);
+            }
+            if (start != JudgeSlot.Start.STARTED) {
+                return start == JudgeSlot.Start.DONE ? entry.judges.result(print).filter(result -> result.judgment() != null) : Optional.empty();
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        }
+        List<String> held = new ArrayList<>(held(entry));
+        held.addAll(typed);
+        LoginJudgeAsk base = ask(entry);
+        LoginJudgeAsk ask = new LoginJudgeAsk(base.userId(), base.originExecutionId(), base.child(), base.question(), base.site(), base.providerSite(),
+            base.previous(), base.submitted(), base.remembered(), held, blocked);
+        Optional<LoginJudgment> judged = Optional.empty();
+        try {
+            judged = judge.judge(ask, digest);
+        } finally {
+            entry.judges.end(print, new JudgeSlot.Result(judged.orElse(null), digest, clock.instant(), digest.masked(ask.held())));
+        }
+        return entry.judges.result(print).filter(result -> result.judgment() != null);
     }
 
 
