@@ -280,11 +280,18 @@ public class McpToolCatalog {
         var card = Map.of("type", "object", "additionalProperties", false, "required", List.of("issuer", "lastFour"),
             "properties", Map.of("issuer", text, "lastFour", Map.of("type", "string", "pattern", "^[0-9]{4}$")));
         return List.of(
-            Map.of("name", PurchaseCandidates.OFFER, "description", "사람이 직접 고를 구매 후보와 옵션을 제시한다. 이 도구는 주문하지 않는다.",
+            Map.of("name", PurchaseCandidates.OFFER, "description", "사람이 직접 고를 구매 후보와 옵션을 제시한다. 이 도구는 주문하지 않는다. "
+                + "후보가 하나이거나 직접 링크여도, 고르기를 맡겼어도 부른다. 비서가 후보를 확정하지 않는다. "
+                + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
+                + "옵션은 묶음(group)마다 값 하나씩 옵션별 사진(imageUrl)과 추가 금액, 품절을 넣는다. 다른 색상의 사진을 대신 쓰지 않는다. "
+                + "예산과 요청 수량은 budgetKrw 와 quantity 로 넘긴다. 부른 뒤에는 사람이 고를 때까지 주문서를 열거나 구매하지 않는다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("candidates"), "additionalProperties", false,
                     "properties", Map.of("candidates", Map.of("type", "array", "maxItems", CANDIDATES_MAX, "items", candidate),
                         "quantity", number, "budgetKrw", number))),
-            Map.of("name", PurchaseCandidates.REPORT, "description", "결제 없이 읽은 조건을 보고한다. 등록 카드는 발급사와 끝 네 자리만 보낸다.",
+            Map.of("name", PurchaseCandidates.REPORT, "description", "결제 없이 읽은 조건을 보고한다. 등록 카드는 발급사와 끝 네 자리만 보낸다. "
+                + "받은 offerId, revision, lookupId 를 그대로 넣고 그 구성의 배송비, 할인, 기본 배송지 이름, 포인트 잔액과 사용 가능액, 등록 카드를 읽는다. "
+                + "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다. 읽지 못한 값은 비우고 "
+                + "잔액만 모르면 balanceKrw 를 비운다. 필요한 값을 모두 읽었을 때만 ready=true 로 둔다. 포인트를 실제로 쓰거나 주문하지 않는다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("offerId", "revision", "lookupId", "shippingKrw", "discountKrw",
                     "pointsSupported", "cardsSupported", "cards", "ready"),
                     "properties", Map.ofEntries(Map.entry("offerId", text), Map.entry("revision", number),
