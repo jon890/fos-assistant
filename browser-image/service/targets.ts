@@ -184,7 +184,7 @@ export function locateClick(
   target: Target,
   match: NonNullable<Target["clickMatch"]>,
 ):
-  | { row: ScreenRow; clickKey?: string }
+  | { row: ScreenRow; requireClickKey: boolean }
   | "kind,label"
   | "name_count"
   | "click_key"
@@ -193,12 +193,12 @@ export function locateClick(
   if (names.length === 0) return "kind,label";
   if (names.length > match.names) return "name_count";
   const exact = unchanged(now, target);
-  if (exact) return { row: exact };
+  if (exact) return { row: exact, requireClickKey: false };
   const found = names.filter((row) => row.clickKey === match.key);
   if (found.length !== 1) return "click_key";
   return found[0].human || found[0].state !== ""
     ? "human_only,state"
-    : { row: found[0], clickKey: match.key };
+    : { row: found[0], requireClickKey: true };
 }
 
 /** 요청의 대상 모양을 확인한다. 맞지 않으면 null 이다. */

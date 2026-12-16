@@ -307,7 +307,7 @@ test("단추의 번호와 이름이 그대로면 주변 글이 바뀌어도 원�
   ]);
   const click = screen.driver.click;
   screen.driver.click = (command, timeout) => {
-    assert.equal(command.clickKey, undefined);
+    assert.equal(command.requireClickKey, false);
     return click(command, timeout);
   };
 
@@ -1358,6 +1358,12 @@ test(
             action: "click",
             target: target(item.ref, item.kind, item.label, {
               clickMatch: { key: item.click_key, names: 2 },
+              rows: before.elements.map(({ ref, kind, label }) => [
+                ref,
+                kind,
+                label,
+                false,
+              ]),
             }),
             effect: "write",
           },

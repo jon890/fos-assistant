@@ -664,11 +664,14 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   }
   if (command && command.op !== "read") {
     let index = elements.findIndex((row) => row.ref === command.ref);
+    const sameName = (row) =>
+      row?.kind === command.kind && row?.label === command.label;
     const matchesClick = (row) =>
-      row?.kind === command.kind &&
-      row?.label === command.label &&
-      row?.click_key === command.clickKey;
-    if (command.clickKey !== undefined && !matchesClick(elements[index])) {
+      sameName(row) && row?.click_key === command.clickKey;
+    const requireClickKey =
+      command.clickKey !== undefined &&
+      (command.requireClickKey || !sameName(elements[index]));
+    if (requireClickKey && !matchesClick(elements[index])) {
       const matches = elements
         .map((row, i) => ({ row, i }))
         .filter(({ row }) => matchesClick(row));
@@ -718,7 +721,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       moved ||
       (command.url !== undefined &&
         (command.url !== location.href || paymentScreen || authentication)) ||
-      (command.clickKey !== undefined && row.click_key !== command.clickKey) ||
+      (requireClickKey && row.click_key !== command.clickKey) ||
       row.kind !== command.kind ||
       row.label !== command.label ||
       (command.effect === "delegated"

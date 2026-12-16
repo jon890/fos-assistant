@@ -74,6 +74,7 @@ export interface ElementCommand {
   effect?: string;
   payment?: { url: string; human: boolean };
   clickKey?: string;
+  requireClickKey?: boolean;
   url?: string;
   /** 단계 직전에 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수다. 요소를 다시 집을 때마다 그대로인지 본다. */
   seen: { document: string; state: TargetState; same: number };
@@ -194,7 +195,7 @@ async function perform(
   rules: SiteRules,
   timeout: number,
   payment?: ElementCommand["payment"],
-  click?: Pick<ElementCommand, "clickKey" | "url">,
+  click?: Pick<ElementCommand, "clickKey" | "requireClickKey" | "url">,
 ): Promise<Outcome> {
   const command: ElementCommand = {
     ref: row.ref,
@@ -448,7 +449,9 @@ export async function runAct(
         rules,
         timeout,
         payment ? { url, human: row.human } : undefined,
-        click ? { clickKey: click.clickKey, url } : undefined,
+        click && match
+          ? { clickKey: match.key, requireClickKey: click.requireClickKey, url }
+          : undefined,
       );
     } catch {
       outcome = "failed";
