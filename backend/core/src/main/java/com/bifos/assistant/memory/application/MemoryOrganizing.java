@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.application;
 
+import com.bifos.assistant.memory.application.dto.BrokenLink;
 import com.bifos.assistant.memory.application.dto.KnowledgeProposal;
 import com.bifos.assistant.memory.application.dto.OrganizeChanges;
 import com.bifos.assistant.memory.application.dto.OrganizeProposal;
@@ -26,6 +27,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -58,6 +60,8 @@ public class MemoryOrganizing {
     private final MemoryMerges merges;
     private final KnowledgeDocuments knowledge;
     private final MemoryExecutionReads executionReads;
+    private final MemoryService memoryService;
+    private final MemoryLinks links;
     private final Clock clock;
 
 
@@ -68,6 +72,18 @@ public class MemoryOrganizing {
             .filter(collection -> !MemoryCollection.TASK_KNOWLEDGE.equals(collection))
             .sorted()
             .toList();
+    }
+
+
+    /**
+     * 전체 하루 정리 실행의 영역 집합이다. 그 사용자의 기본 비서가 받는 영역에서 작업 지식을 뺀 것이다. 기본 비서가 받지 않는 신원 영역은 들지 않는다
+     * (ADR-20261214 / memory-organize-all-areas).
+     */
+    @Transactional(readOnly = true)
+    public Set<String> allAreasOf(Long primaryAgentId) {
+        return memoryService.accessOf(primaryAgentId).collections().stream()
+            .filter(collection -> !MemoryCollection.TASK_KNOWLEDGE.equals(collection))
+            .collect(Collectors.toUnmodifiableSet());
     }
 
 
@@ -104,6 +120,13 @@ public class MemoryOrganizing {
             .sorted((left, right) -> Long.compare(left.id(), right.id()))
             .map(this::proposalOf)
             .toList();
+    }
+
+
+    /** 그 영역들의 쓰는 중 개인 주제 문서 가운데 풀리지 않는 {@code [[key]]} 가 있는 것이다. 하루 정리 입력의 재료다(설계 「깨진 연결 고치기」). */
+    @Transactional(readOnly = true)
+    public List<BrokenLink> brokenLinksOf(Long userId, Set<String> collections) {
+        return links.brokenIn(userId, collections);
     }
 
 
@@ -176,11 +199,19 @@ public class MemoryOrganizing {
     }
 
 
-    /** 성공한 정리가 보고 남긴 제안을 지운다. 그 실행이 옮기지 않은 제안은 새 기준에서 버린 것이다(스펙 DECISION42). 풀지 못해 모델에 주지 못한 제안은 남긴다. 지운 수를 낸다. */
+    /**
+     * 성공한 정리가 보고 남긴 제안을 지운다. 그 실행이 옮기지 않은 제안은 새 기준에서 버린 것이다(스펙 DECISION42). 그 실행의 영역 집합의 영역마다, 그 실행이 시작한 시각
+     * 까지 생긴 제안만 지운다. 실행 중이나 뒤에 생긴 제안과, 실행 뒤 붙인 영역의 제안은 그 실행이 보지 않았다. 풀지 못해 모델에 주지 못한 제안은 남긴다. 다시 불러도 결과가
+     * 같다. 지운 수를 낸다.
+     */
     @Transactional
-    public int deleteProposals(Long userId, String collection) {
-        // 번호만 읽고 상태는 eraseProposals 가 잠근 뒤 본다. 엔티티를 먼저 읽으면 그 사이 받아들인 줄을 옛 상태로 보고 지운다(rule-68)
-        return merges.eraseProposals(memories.findPersonalProposalIdsIn(userId, collection), DROPPED);
+    public int deleteProposals(Long userId, Collection<String> collections, Instant startedAt) {
+        int erased = 0;
+        for (String collection : collections) {
+            // 번호만 읽고 상태는 eraseProposals 가 잠근 뒤 본다. 엔티티를 먼저 읽으면 그 사이 받아들인 줄을 옛 상태로 보고 지운다(rule-68)
+            erased += merges.eraseProposals(memories.findPersonalProposalIdsInBefore(userId, collection, startedAt), DROPPED);
+        }
+        return erased;
     }
 
 

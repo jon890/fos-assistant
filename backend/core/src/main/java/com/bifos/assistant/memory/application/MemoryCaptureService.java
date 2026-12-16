@@ -101,9 +101,9 @@ public class MemoryCaptureService {
         if (request.memoryId() != null) {
             return update(user, access, request, proposals);
         }
-        String collection = organize != null ? organize.collection()
-            : request.collection() == null ? Memory.DEFAULT_COLLECTION : request.collection();
-        if (!access.collections().contains(collection)) {
+        // 하루 정리의 새 기억은 늘 합치기라, 영역을 비우면 기본 영역으로 채우지 않고 거절한다. 채우면 옛 영역에서 말없이 옮겨진다
+        String collection = request.collection() == null && organize == null ? Memory.DEFAULT_COLLECTION : request.collection();
+        if (collection == null || !access.collections().contains(collection)) {
             return MemoryRememberResult.of(MemoryRememberOutcome.COLLECTION_NOT_ALLOWED);
         }
         try {
@@ -149,7 +149,7 @@ public class MemoryCaptureService {
         Memory saved = texts.insert(created);
         // 합친 옛 기억은 지우기 대기가 되고 새 기억이 그 출처 표시를 이어받는다(스펙 DECISION27, DECISION35). 하루 정리가 옮긴 제안은 대기 없이 지운다
         List<Long> replaced = new ArrayList<>(merges.merge(user, access, saved,
-            request.replaces().stream().filter(id -> !proposals.contains(id)).toList(), null));
+            request.replaces().stream().filter(id -> !proposals.contains(id)).toList(), List.of()));
         merges.eraseProposals(proposals, ORGANIZE_PROPOSAL);
         MemoryStatus previous = replaced.isEmpty() && !proposals.isEmpty() ? MemoryStatus.PROPOSED : null;
         replaced.addAll(proposals);
