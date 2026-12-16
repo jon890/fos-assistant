@@ -408,7 +408,7 @@ class McpBrowserTabToolsTest {
         assertThat(screenTools).extracting(tool -> tool.path("name").asString())
             .containsExactlyElementsOf(expected.stream().map(tool -> tool.path("name").asString()).toList());
         for (int index = 0; index < expected.size(); index++) {
-            ObjectNode actual = screenTools.get(index).deepCopy();
+            ObjectNode actual = ((ObjectNode)screenTools.get(index)).deepCopy();
             JsonNode base = expected.get(index);
             if (AgentExecution.LAST_CHOICE_INTAKE && "browser_page_act".equals(actual.path("name").asString())) {
                 var properties = (ObjectNode)actual.path("inputSchema").path("properties");
