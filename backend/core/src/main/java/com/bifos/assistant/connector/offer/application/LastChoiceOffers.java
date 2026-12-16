@@ -10,6 +10,8 @@ import com.bifos.assistant.connector.offer.domain.ProductOffer;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
@@ -26,11 +28,15 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
@@ -88,7 +94,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 validate(previous, task);
                 return waiting(previous);
             }
-            require(!previous.originExecutionId().equals(caller.id()));
+            require(previous.actionId() != null || !previous.originExecutionId().equals(caller.id()));
         }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
             task.purchaseScope().name(), budget, quantity, candidates);
@@ -133,6 +139,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 var state = lock(user.id(), id, revision, null);
                 var row = state.row();
                 var choice = state.choice();
+                require(row.actionId() == null);
                 if (row.awaitingCheckout()) {
                     // 선택을 바꾸면 이전 카드의 권한과 조회를 함께 끝낸다. 새 카드의 조건을 읽지 못하면 전체를 되돌린다.
                     require(row.closeForStop());
@@ -201,9 +208,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var task = lockTask(userId, origin.conversationId(), origin.subtaskId());
         var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElseThrow(CheckoutDrafts::unavailable);
         Instant now = clock.instant();
-        require(row.lastChoice() && (expected == null ? row.status() == OfferStatus.OPEN || row.awaitingCheckout() : row.status() == expected) && row.actionId() == null && now.isBefore(row.expiresAt()));
+        require(row.lastChoice() && (expected == null ? row.status() == OfferStatus.OPEN || row.status() == OfferStatus.CHOSEN : row.status() == expected));
         Listing listing = validate(row, task);
         var choice = cards.read(row);
+        require(row.actionId() == null ? now.isBefore(row.expiresAt()) : choice.reopening() && row.status() == OfferStatus.CHOSEN);
         require(revision == choice.revision() && now.isBefore(choice.expiresAt()));
         return new Locked(row, task, listing, choice, now);
     }
@@ -243,6 +251,143 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (!allowed) {
             throw CheckoutDrafts.unavailable();
         }
+    }
+
+
+    /** 실제로 배정된 화면을 처음 읽을 때만 탭을 정한다. 이전 조작의 이동 결과가 없으면 현재 탭으로 추측하지 않는다. */
+    Optional<Bound> bind(AgentExecution caller, String tab, Instant since, String document, boolean initial) {
+        if (caller.subtaskId() == null || tab == null || document == null || document.isBlank() || !usesChoice(caller)) {
+            return Optional.empty();
+        }
+        return new TransactionTemplate(transactions).execute(status -> {
+            users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
+            var rows = offers.findOfSubtask(caller.subtaskId());
+            if (rows.isEmpty()) {
+                return Optional.empty();
+            }
+            var row = rows.getLast();
+            if (!row.lastChoice() || row.bindingId() != null || row.status() != OfferStatus.CHOSEN) {
+                return Optional.empty();
+            }
+            var choice = cards.read(row);
+            if (row.actionId() != null && !choice.reopening() || !"BUY".equals(choice.intent()) || !clock.instant().isBefore(choice.expiresAt())
+                || choice.change() != null && (choice.change().pending() || choice.change().declined())) {
+                return Optional.empty();
+            }
+            var state = lock(caller.userId(), row.publicId(), choice.revision(), row.status());
+            require(current(caller, state.task()));
+            if (state.task().purchaseScope() != PurchaseScope.BUY) {
+                return Optional.empty();
+            }
+            var previous = choice.tab();
+            if (previous == null && !initial || previous != null && (previous.moving() || !previous.since().equals(since) || !previous.current().equals(tab))) {
+                return Optional.empty();
+            }
+            var next = new LastChoice.Tab(since, previous == null ? tab : previous.first(), tab, document, false);
+            if (!next.equals(previous)) {
+                cards.save(row, choice.withTab(next));
+            }
+            return Optional.of(new Bound(row.publicId(), choice.revision(), tab, since, document));
+        });
+    }
+
+
+    void move(AgentExecution caller, Bound bound, String next) {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var state = lock(caller.userId(), bound.offerId(), bound.revision(), null);
+            require(current(caller, state.task()) && state.row().bindingId() == null);
+            var tab = state.choice().tab();
+            require(tab != null && tab.moving() == (next != null) && tab.since().equals(bound.since())
+                && tab.current().equals(bound.tab()) && Objects.equals(tab.document(), bound.document()));
+            cards.save(state.row(), state.choice().withTab(new LastChoice.Tab(tab.since(), tab.first(),
+                next == null ? tab.current() : next, next == null ? tab.document() : null, next == null)));
+        });
+    }
+
+
+    /** 상위 결제 기능이 여는 한 트랜잭션에서 카드와 금액을 검사하고 시도 기록까지 연결한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ProductOffer> submitting(AgentExecution caller, Bound bound, Order order) {
+        require(bound.offerId().equals(order.offerId()) && bound.revision() == order.revision());
+        var state = lock(caller.userId(), bound.offerId(), bound.revision(), OfferStatus.CHOSEN);
+        require(current(caller, state.task()) && state.row().bindingId() == null && state.task().purchaseScope() == PurchaseScope.BUY);
+        var choice = state.choice();
+        var tab = choice.tab();
+        require(tab != null && !tab.moving() && tab.since().equals(bound.since()) && tab.current().equals(bound.tab())
+            && bound.document().equals(tab.document()));
+        var compared = choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()), order.humanConfirms());
+        if (compared != choice) {
+            cards.save(state.row(), compared);
+            if (compared.change().pending()) {
+                return Optional.empty();
+            }
+        }
+        if (compared.reopening()) {
+            cards.save(state.row(), compared.consumed());
+        }
+        return Optional.of(state.row());
+    }
+
+
+    /** 화면이 바뀌어 누르지 않았으면 같은 탭에서 새 개정으로 주문서를 다시 읽는다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void prepareAgain(Long userId, UUID id, Long rootId, Instant now, boolean retry) {
+        var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElseThrow(CheckoutDrafts::unavailable);
+        require(row.lastChoice() && rootId.equals(row.actionId()) && row.status() == OfferStatus.CHOSEN);
+        var choice = cards.read(row);
+        if (!retry) {
+            row.reopenAfterPaymentChanged(rootId);
+        }
+        cards.save(row, choice.prepareAgain(now, retry));
+    }
+
+
+    /** 사용자와 결제 묶음을 잠근 쪽에서만 다시 연다. 만료된 카드의 선택 자체를 재사용하지 않는다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recover(Long userId, UUID id, Long rootId, Instant now, Instant deadline) {
+        var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElseThrow(CheckoutDrafts::unavailable);
+        require(row.lastChoice() && rootId.equals(row.actionId())
+            && (row.status() == OfferStatus.CHOSEN || deadline == null && row.status() == OfferStatus.RETRIED));
+        if (deadline == null) {
+            if (row.status() == OfferStatus.CHOSEN) {
+                row.retry("{}");
+            }
+        } else {
+            cards.save(row, cards.read(row).reopen(now, deadline));
+        }
+    }
+
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void revokeRetry(Long userId, UUID id, Long rootId) {
+        var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElseThrow(CheckoutDrafts::unavailable);
+        require(rootId.equals(row.actionId()));
+        var choice = cards.read(row);
+        if (choice.reopening()) {
+            cards.save(row, choice.consumed());
+        }
+    }
+
+
+    /** 이전에 제출한 카드가 아니라 이번에 다시 받은 카드만 찾는다. */
+    @Transactional(readOnly = true)
+    public Optional<ProductOffer> freshSelection(Long subtaskId, Long rootId) {
+        var rows = offers.findOfSubtask(subtaskId);
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        var latest = rows.getLast();
+        return latest.lastChoice() && latest.actionId() == null && rows.stream().anyMatch(row -> rootId.equals(row.actionId()))
+            ? Optional.of(latest) : Optional.empty();
+    }
+
+
+    /** 새로 고른 카드도 같은 하위 작업에서 이미 전송한 결제 묶음에 이어 붙인다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Long> previousPayment(AgentExecution caller) {
+        return offers.findOfSubtask(caller.subtaskId()).stream()
+            .filter(row -> row.lastChoice() && caller.userId().equals(row.userId()) && row.actionId() != null)
+            .map(ProductOffer::actionId).reduce((first, last) -> last);
     }
 
 

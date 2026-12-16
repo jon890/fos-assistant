@@ -74,9 +74,14 @@ class ChoiceCards {
             selected == null ? List.of() : selected.optionIds(), open && choice.lookupId() != null,
             terms == null ? null : new ChoiceConditions(terms.shippingKrw(), terms.discountKrw(), terms.destination(), terms.pointsSupported(),
                 terms.balanceKrw(), terms.usableKrw(), terms.cardsSupported(), terms.cards().stream().map(card -> new PurchaseCardChoice(card.id(), card.label())).toList(), terms.ready()),
-            selected == null ? 0L : selected.pointsKrw(), selected == null ? null : selected.cardId(), price == null ? null : price.orderTotalKrw(), price == null ? null : price.chargeKrw(),
+            selected == null ? 0L : points(selected, price), selected == null ? null : selected.cardId(), price == null ? null : price.orderTotalKrw(), price == null ? null : price.chargeKrw(),
             change == null ? null : new ChoicePriceChange(change.before().orderTotalKrw(), change.before().chargeKrw(), change.after().orderTotalKrw(), change.after().chargeKrw()),
             open || row.awaitingCheckout() && now.isBefore(choice.expiresAt()), open && choice.selectable(listing), confirm, stage != ChoiceStage.CLOSED && row.actionId() == null, stage == ChoiceStage.EXPIRED && row.actionId() == null);
+    }
+
+
+    private static long points(LastChoice.Selection item, LastChoice.Price price) {
+        return price == null ? item.pointsKrw() : item.pointsFor(price.orderTotalKrw());
     }
 
 
@@ -84,7 +89,7 @@ class ChoiceCards {
         if (row.status() == OfferStatus.EXPIRED) {
             return ChoiceStage.EXPIRED;
         }
-        if (row.status() != OfferStatus.OPEN && !row.awaitingCheckout()) {
+        if (row.status() != OfferStatus.OPEN && !row.awaitingCheckout() && !choice.reopening()) {
             return ChoiceStage.CLOSED;
         }
         if (!now.isBefore(choice.expiresAt())) {
@@ -114,7 +119,7 @@ class ChoiceCards {
         var candidate = listing(row).candidate(item.candidateId());
         var data = JSON.createObjectNode();
         data.put("offerId", row.publicId().toString()).put("revision", choice.revision()).put("quantity", item.quantity())
-            .put("title", candidate.title()).put("store", candidate.store()).put("url", candidate.url()).put("pointsKrw", item.pointsKrw());
+            .put("title", candidate.title()).put("store", candidate.store()).put("url", candidate.url()).put("pointsKrw", points(item, choice.price()));
         data.set("options", JSON.valueToTree(candidate.options().stream().filter(o -> item.optionIds().contains(o.id())).map(o -> o.group() + " " + o.label()).toList()));
         String instruction;
         if (choice.lookupId() != null) {
@@ -123,7 +128,14 @@ class ChoiceCards {
         } else {
             data.put("intent", choice.intent()).put("orderTotalKrw", choice.price().orderTotalKrw()).put("chargeKrw", choice.price().chargeKrw());
             choice.terms().cards().stream().filter(card -> card.id().equals(item.cardId())).findFirst().ifPresent(card -> data.put("card", card.label()));
-            instruction = "사람이 마지막 선택을 마쳤다. 같은 주문서만 준비한다. 주문하거나 결제를 제출하지 않는다.";
+            data.put("destination", choice.terms().destination());
+            instruction = row.bindingId() == null && "BUY".equals(choice.intent())
+                ? "사람이 마지막 선택을 마쳤다. 상품과 판매처, 옵션, 수량, 배송지, 카드와 포인트를 주문서와 비교한다. "
+                    + "표기가 달라도 같은 주문이면 진행한다. 명백히 다른 상품이나 옵션이면 제출하지 말고 사람에게 다시 묻는다. "
+                    + "선택한 조건에 맞추고 포인트는 새 합계까지만 쓴다. 금액이 바뀌면 알린다. "
+                    + "browser_page_act에 purchase=true와 방금 읽은 submission을 넣어 한 번만 누른다. "
+                    + "화면에서 인증 없는 즉시 결제로 판단할 때만 humanConfirms=false로 보낸다. 인증에서 확정하면 true, 모르면 생략한다. 일반 준비 동작으로는 결제를 제출하지 않는다."
+                : "사람이 마지막 선택을 마쳤다. 같은 주문서만 준비한다. 주문하거나 결제를 제출하지 않는다.";
         }
         return instruction + "\n" + ExternalData.wrap(JSON.writeValueAsString(data));
     }

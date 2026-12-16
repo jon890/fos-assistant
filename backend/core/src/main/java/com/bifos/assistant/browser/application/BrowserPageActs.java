@@ -37,6 +37,7 @@ import com.bifos.assistant.worklog.application.dto.WorkLogEntry;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.util.ArrayList;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -128,6 +129,11 @@ public class BrowserPageActs {
     }
 
 
+    public PageActResult assigned(Long userId, PageActScreen view, String screen, List<PageStep> steps, PageActLog log, Instant since) {
+        return act(userId, view, new Approved(screen, steps, false, Authority.SHOPPING, log, List.of()), view.seen().documentUrl(), null, since);
+    }
+
+
     /** 결제 묶음이 승인 조건을 대조하고 일회 확정 권한을 소비한 뒤 그 탭의 단추 하나만 누른다. */
     public PageActResult confirmPayment(Long userId, ScreenRead seen, String ref, String screen, PageActLog actLog, BrowserTabScope scope) {
         var command = new Approved(screen, List.of(PageStep.click(ref)), false, Authority.PAYMENT_CONFIRM, actLog, List.of());
@@ -151,6 +157,11 @@ public class BrowserPageActs {
 
 
     private PageActResult act(Long userId, PageActScreen view, Approved approved, String expectedUrl, BrowserTabScope purchaseScope) {
+        return act(userId, view, approved, expectedUrl, purchaseScope, null);
+    }
+
+
+    private PageActResult act(Long userId, PageActScreen view, Approved approved, String expectedUrl, BrowserTabScope purchaseScope, Instant since) {
         Objects.requireNonNull(approved.actLog(), "page act log");
         requireNotHeld(userId);
         Optional<RunningBrowser> running = tabs.running(userId);
@@ -188,7 +199,10 @@ public class BrowserPageActs {
                     return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
                 }
             }
-            PageActResult result = run(userId, browser, seen, rules.get(), approved, view.ownedSites());
+            if (since != null && !since.equals(browser.browser().screenSince())) {
+                return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
+            }
+            PageActResult result = run(userId, browser, seen, since == null ? rules.get() : rules.get().assigned(tabId), approved, view.ownedSites());
             browsers.touch(userId);
             return result;
         }
@@ -381,10 +395,18 @@ public class BrowserPageActs {
                 int verified = BrowserScreenReplies.verified(acted, seen, steps, ownedSites, url -> false);
                 // 확인을 지난 단계까지만 한 것으로 센다. 그 뒤는 서비스가 했다고 답했어도 실패로 남긴다
                 int count = Math.min(acted.done(), verified);
+                // 구매 탭에서는 동작 직전 기록이 하나라도 있으면 클릭 실패와 응답 불일치를 미전송으로 단정할 수 없다.
+                boolean uncertain = rules.assignedTab() != null && count == 0
+                    && (!acted.steps().isEmpty() || acted.done() > 0 || BrowserScreenLink.FAILED.equals(acted.stopped()));
                 for (int i = 0; i < lines.size(); i++) {
                     boolean halted = i == count && verified >= acted.steps().size()
                         && (BrowserScreenLink.CLEARED.equals(acted.stopped()) || BrowserScreenLink.FAILED.equals(acted.stopped()));
-                    settle(lines.get(i), i < count ? WorkLogResult.DONE : halted ? WorkLogResult.UNKNOWN : WorkLogResult.FAILED);
+                    boolean unknown = halted || uncertain && i == 0;
+                    settle(lines.get(i), i < count ? WorkLogResult.DONE : unknown ? WorkLogResult.UNKNOWN : WorkLogResult.FAILED);
+                }
+                if (uncertain) {
+                    boolean taken = sent.taken() || BrowserScreenLink.TAKEN.equals(acted.stopped());
+                    yield new PageActResult(taken ? PageActStatus.TAKEN_OVER : PageActStatus.STOPPED, 0, tabId);
                 }
                 if (verified < acted.steps().size()) {
                     log.warn("browser page act reply did not match the request done={} verified={}", acted.done(), verified);

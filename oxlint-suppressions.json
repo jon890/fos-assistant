@@ -4,11 +4,6 @@
       "count": 1
     }
   },
-  "backend/core/src/main/resources/browser/page-read.js": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "browser-image/scripts/probe.ts": {
     "typescript/no-explicit-any": {
       "count": 5

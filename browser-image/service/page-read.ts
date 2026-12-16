@@ -1,7 +1,7 @@
 import { limits, financialDomains } from "./read-values.ts";
 
 // 이동 검사와 격리된 화면 읽기가 같은 기준을 쓴다. 검색어와 로그인 뒤 돌아갈 주소는 검사하지 않는다.
-export function readableAddress(address: string) {
+export function readableAddress(address: string, purchaseAssigned = false) {
   const sensitive =
     /%|주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|checkout|payment|(?:^|[^a-z0-9가-힣])(?:결제|order[-_.\/]?(?:(?:draw[-_]?)?sheet|form|now|submit|confirm)|(?:purchase|place|submit|confirm)[-_.\/]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])/i;
   try {
@@ -15,10 +15,13 @@ export function readableAddress(address: string) {
       ["http:", "https:"].includes(url.protocol) &&
       !url.username &&
       !url.password &&
-      !sensitive.test(history ? url.hostname.slice(4) : url.hostname) &&
-      !sensitive.test(decodeURIComponent(url.pathname)) &&
-      !sensitive.test(decodeURIComponent(url.hash)) &&
-      !Array.from(url.searchParams.keys()).some((key) => sensitive.test(key))
+      (purchaseAssigned ||
+        (!sensitive.test(history ? url.hostname.slice(4) : url.hostname) &&
+          !sensitive.test(decodeURIComponent(url.pathname)) &&
+          !sensitive.test(decodeURIComponent(url.hash)) &&
+          !Array.from(url.searchParams.keys()).some((key) =>
+            sensitive.test(key),
+          )))
     );
   } catch {
     return false;
@@ -27,6 +30,7 @@ export function readableAddress(address: string) {
 
 // Chromium의 격리된 실행 공간에서 한 번 실행한다. 바깥 모듈의 값은 인자로 넘긴다.
 const readPage = (command, limits, financialDomains, readableAddress) => {
+  const purchaseAssigned = command?.purchaseAssigned === true;
   const MAX_TEXT = limits.MAX_TEXT;
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
   const MAX_HUMAN_EXTRA = limits.MAX_HUMAN_EXTRA;
@@ -385,16 +389,18 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     document.querySelectorAll(submitSelector),
   ).some(submitLike);
   const paymentScreen =
-    paymentSubmit ||
-    (paymentArea &&
-      (hasSecret ||
-        keypad.size > 0 ||
-        Array.from(
-          document.querySelectorAll(
-            "input[type=radio], [role=radio], select, [autocomplete^='cc-']",
-          ),
-        ).some(visible)));
-  const locked = paymentScreen || !readableAddress(location.href);
+    !purchaseAssigned &&
+    (paymentSubmit ||
+      (paymentArea &&
+        (hasSecret ||
+          keypad.size > 0 ||
+          Array.from(
+            document.querySelectorAll(
+              "input[type=radio], [role=radio], select, [autocomplete^='cc-']",
+            ),
+          ).some(visible))));
+  const locked =
+    paymentScreen || !readableAddress(location.href, purchaseAssigned);
   // 스크립트로 처리하는 양식에는 웹 목적지가 없다. 실제로 이동할 때에는 서비스가 다시 검사한다.
   const protectedAction = (address) =>
     /^https?:/i.test(address) && !readableAddress(address);
@@ -568,15 +574,15 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       row.reason = reason;
     }
     if (
-      !paymentScreen &&
+      (purchaseAssigned ? !locked : !paymentScreen) &&
       !authentication &&
       !protectedTarget(el, true) &&
       !row.disabled &&
       !row.readonly &&
       el.getAttribute("aria-disabled") !== "true" &&
       !reason &&
-      !reserved.test(label) &&
-      !reserved.test(clip(el.innerText)) &&
+      (purchaseAssigned ||
+        (!reserved.test(label) && !reserved.test(clip(el.innerText)))) &&
       !(kind === "editor" && SECRET_LABEL.test(label))
     )
       row.delegatable = true;
@@ -612,7 +618,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     elements.push(row);
     nodes.push(el);
   }
-  if (command) {
+  if (command && command.op !== "read") {
     const index = elements.findIndex((row) => row.ref === command.ref);
     const row = elements[index];
     const el = nodes[index];

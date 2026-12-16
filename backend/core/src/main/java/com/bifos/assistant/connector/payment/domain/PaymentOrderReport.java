@@ -9,7 +9,11 @@ import java.util.List;
  *
  * @param readable 읽을 내역을 모두 읽었는가. 하나라도 읽지 못했으면 거짓이다
  */
-public record PaymentOrderReport(boolean readable, List<Line> orders) {
+public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable) {
+    public PaymentOrderReport(boolean readable, List<Line> orders) {
+        this(readable, orders, null, null);
+    }
+
 
     public PaymentOrderReport {
         orders = orders == null ? List.of() : List.copyOf(orders);
@@ -28,6 +32,14 @@ public record PaymentOrderReport(boolean readable, List<Line> orders) {
      * @param quantity 보이지 않으면 null
      * @param amountKrw 보이지 않으면 null
      */
-    public record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status) {
+    public record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status, String orderKey, List<String> options, String amountKind) {
+        public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status) {
+            this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, null, null, null);
+        }
+
+
+        public Line {
+            options = options == null ? null : List.copyOf(options);
+        }
     }
 }

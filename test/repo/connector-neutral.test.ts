@@ -25,8 +25,6 @@ const ROOT = join(import.meta.dirname, "../..");
  * 기준 스냅샷의 공용 playbook 은 아래 playbooks/ 원문을 옛 시드가 넣은 그대로 옮긴 데이터다(backend/docs/adr/ADR-20261216-migration-baseline.md).
  */
 const EXCLUDED = new Set([
-  // 브라우저가 제출과 확인을 사람에게 넘기는 호스트 목록이다.
-  "backend/core/src/main/resources/browser/financial-domains.json",
   "backend/core/src/main/java/com/bifos/assistant/browser/login/domain/LoginSites.java",
   "web/src/lib/service-marks.ts",
   "backend/core/src/main/java/com/bifos/assistant/notification/config/PushProperties.java",
