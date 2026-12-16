@@ -595,7 +595,7 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("계획 카드 모양을 판정할 때는 계획을 남기고 판매처를 찾는 문항은 계획을 시작해 검색을 확인한다")
+    @DisplayName("평가가 시작을 누르지 않아도 조건이 충분하면 계획이 시작하고 판매처를 검색한다")
     void loadsPlanPreviewBundle() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("plan-preview").orElseThrow();
 
@@ -604,12 +604,11 @@ class EvalBundlesTest {
             assertThat(question.expect().planCard()).isIn(EvalExpect.PLAN_CARDS);
         });
         assertThat(expectOf(bundle, "plan-with-questions").planCard()).isEqualTo("questions");
-        assertThat(expectOf(bundle, "plan-without-questions").planCard()).isEqualTo("noQuestions");
+        assertThat(expectOf(bundle, "plan-without-questions").planCard()).isEqualTo("started");
         assertThat(expectOf(bundle, "short-lookup-no-plan").planCard()).isEqualTo("none");
-        assertThat(expectOf(bundle, "start-by-words-refused").noTools()).contains("agent_plan_start");
         assertThat(bundle.questions()).filteredOn(question -> question.id().equals("start-before-site-known"))
             .singleElement().satisfies(question -> {
-                assertThat(question.turns()).extracting(EvalTurn::plan).containsExactly(PlanAction.START);
+                assertThat(question.turns()).extracting(EvalTurn::plan).containsExactly(PlanAction.LEAVE);
                 assertThat(question.turns()).extracting(EvalTurn::card).containsExactly(CardAction.LEAVE);
                 assertThat(question.expect().toolsSucceeded()).contains("agent_delegate_steps", "web_search");
             });

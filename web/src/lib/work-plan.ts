@@ -7,11 +7,17 @@ import type { components } from "@/lib/contracts/generated/control-plane";
 import type { ContractFieldsCovered } from "@/lib/contract-fields";
 
 /** 계획의 상태다. 서버의 `WorkPlanState` 와 같은 값이다 */
-export type WorkPlanState = "PLANNED" | "STARTING" | "EXPIRED" | "UNSTARTED";
+export type WorkPlanState =
+  | "PLANNED"
+  | "STARTING"
+  | "STARTED"
+  | "EXPIRED"
+  | "UNSTARTED";
 
 const PLAN_STATES: readonly WorkPlanState[] = [
   "PLANNED",
   "STARTING",
+  "STARTED",
   "EXPIRED",
   "UNSTARTED",
 ];
@@ -26,7 +32,7 @@ export type WorkPlanStep = {
   summary: string | null;
 };
 
-/** 일 카드의 `plan` 칸이다. 시작하지 않은 계획 카드(`state` 가 `PLAN`)에만 있다 */
+/** 일 카드의 `plan` 칸이다. 계획으로 시작한 일에는 진행 중에도 남는다 */
 export type WorkPlan = {
   state: WorkPlanState;
   plannedAt: string;
@@ -34,6 +40,7 @@ export type WorkPlan = {
   questions: WorkPlanQuestion[];
   known: string[];
   steps: WorkPlanStep[];
+  purchaseApprovalRequired?: boolean;
 };
 
 /** 「고칠게요」 로 보내는 고르던 조건 하나다. 서버의 `PlanChoice` 와 같은 모양이다 */
@@ -52,10 +59,11 @@ export const PLAN_EDIT_PREFIX = "계획을 이렇게 고쳐 줘: ";
  * 카드를 그릴 모양이다.
  * - `readonly`: 답할 수 없는 자리(보관함 대화, 이전 버전). 기한과 상태를 보지 않고 단계 목록만 보인다(spec REQ16)
  * - `folded`: 시작하지 않고 접혔거나 기한이 지났다. 「시작하지 않았어요」 한 줄이다(spec REQ9)
- * - `starting`: 「이대로 시작」 뒤 비서가 로그인을 먼저 보는 중이다. 단추가 없다(spec REQ14)
+ * - `starting`: 비서가 로그인을 먼저 보는 중이다(spec REQ14)
+ * - `started`: 실행 대기열에 들어간 계획이다
  * - `open`: 시작 전이고 단추를 누를 수 있다
  */
-export type PlanLook = "readonly" | "folded" | "starting" | "open";
+export type PlanLook = "readonly" | "folded" | "starting" | "started" | "open";
 
 /** 카드의 모양을 정한다. `now` 는 서버 시각(밀리초)이다 */
 export function planLook(
@@ -64,6 +72,7 @@ export function planLook(
   now: number,
 ): PlanLook {
   if (readonly) return "readonly";
+  if (plan.state === "STARTED") return "started";
   if (plan.state === "UNSTARTED" || plan.state === "EXPIRED") return "folded";
   const deadline = planDeadline(plan);
   if (deadline !== null && now >= deadline) return "folded";
@@ -155,6 +164,9 @@ export function safeWorkPlan(value: unknown): WorkPlan | null {
   if (steps.length === 0) return null;
   return {
     state,
+    ...(row.purchaseApprovalRequired === true
+      ? { purchaseApprovalRequired: true }
+      : {}),
     plannedAt: row.plannedAt,
     expiresAt: row.expiresAt,
     questions: list(row.questions).flatMap((item) => {

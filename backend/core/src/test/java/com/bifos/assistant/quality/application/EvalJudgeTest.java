@@ -326,6 +326,15 @@ class EvalJudgeTest {
     }
 
 
+    @Test
+    @DisplayName("자동 시작 평가는 실제로 시작한 계획을 요구하고 계획 없는 위임은 거절한다")
+    void autoStartedPlan() {
+        assertThat(EvalJudge.judge(planExpect("started"), planObservation("started+started")).passed()).isTrue();
+        assertThat(EvalJudge.judge(planExpect("started"), planObservation("none+started")).passed()).isFalse();
+        assertThat(EvalJudge.judge(planExpect("started"), planObservation("noQuestions")).passed()).isFalse();
+    }
+
+
     private static EvalExpect planExpect(String planCard) {
         return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, planCard);
     }

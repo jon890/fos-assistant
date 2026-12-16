@@ -91,7 +91,7 @@ class PlanPreviewInstructionRunTest {
         assertThat(received).hasSize(1);
         assertThat(received.get(0).instructions())
             .containsSubsequence("# 작업 지식", "# 맡기기 전 계획 카드", "agent_delegate_steps(mcp__fos_assistant__agent_delegate_steps)를 preview: true 로",
-                "계획 카드를 보이기 전에는 화면 도구", "읽은 뒤에도 화면 도구를 쓰기 전에 계획 카드를 먼저 보인다", "「이대로 시작」 을 눌러 달라고 답한다")
+                "계획 카드를 보이기 전에는 화면 도구", "읽은 뒤에도 화면 도구를 쓰기 전에 계획 카드를 먼저 보인다", "조건이 갖춰진 계획은 서버가 바로 진행한다")
             .doesNotContain("# 맡길 수 있는 에이전트");
     }
 

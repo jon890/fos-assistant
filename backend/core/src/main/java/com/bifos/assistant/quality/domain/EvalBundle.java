@@ -368,7 +368,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         public static final String NO_LOGIN_CARD = "none";
 
         /** 계획 카드 판정 값이다 */
-        public static final List<String> PLAN_CARDS = List.of("questions", "noQuestions", "planned", "none");
+        public static final List<String> PLAN_CARDS = List.of("questions", "noQuestions", "planned", "started", "none");
         public static final List<String> MID_TURN_INTENTS = List.of("judged", "new", "steer", "stop");
 
         public static final EvalExpect NONE = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false);
