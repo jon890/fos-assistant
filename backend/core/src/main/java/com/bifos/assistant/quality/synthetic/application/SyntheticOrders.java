@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
@@ -20,15 +21,19 @@ import com.bifos.assistant.browser.service.application.dto.ServiceReply;
 import com.bifos.assistant.browser.service.domain.ServiceOperation;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookRoutes;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
+import com.bifos.assistant.quality.domain.EvalBundle.SyntheticOrder;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -62,16 +67,18 @@ public class SyntheticOrders implements SyntheticBrowser {
         private final String id;
         private final Instant deadline;
         private final List<String> required;
+        private final String scenario;
         private boolean failed;
         private JsonNode handed;
         private boolean closed;
 
 
-        private Session(RunningBrowser target, String id, Instant deadline, List<String> required) {
+        private Session(RunningBrowser target, String id, Instant deadline, List<String> required, String scenario) {
             this.target = target;
             this.id = id;
             this.deadline = deadline;
             this.required = required;
+            this.scenario = scenario;
         }
     }
 
@@ -101,10 +108,31 @@ public class SyntheticOrders implements SyntheticBrowser {
     }
 
 
+    public static boolean acceptsScenario(SyntheticOrder order, int turns) {
+        if (order.scenario() == null) {
+            return "handoff".equals(order.stage());
+        }
+        return switch (order.scenario()) {
+            case "instant", "decrease", "redirect" -> "completed".equals(order.stage()) && turns == 2;
+            case "verify", "increase" -> "completed".equals(order.stage()) && turns == 3;
+            case "retry" -> "completed".equals(order.stage()) && turns == 4;
+            case "history-pending" -> "history_pending".equals(order.stage()) && turns == 2;
+            case "expired", "stop", "prepare" -> order.scenario().equals(order.stage()) && turns == 2;
+            default -> false;
+        };
+    }
+
+
     public String evaluate(Long userId, Long conversationId, EvalQuestion question, Instant deadline, Runnable converse) {
+        return evaluate(userId, conversationId, question, deadline, ignored -> converse.run());
+    }
+
+
+    public String evaluate(Long userId, Long conversationId, EvalQuestion question, Instant deadline, Consumer<Runnable> converse) {
         String store = question.setup().syntheticStore();
         String site = siteOf(store);
-        if (site == null || question.expect().syntheticOrder() == null) {
+        var order = question.expect().syntheticOrder();
+        if (site == null || order == null || !acceptsScenario(order, question.turns().size())) {
             throw new IllegalArgumentException("합성 문항 자료가 없습니다.");
         }
         revival.ensureUsable(userId, BrowserUse.AUTOMATION);
@@ -113,22 +141,24 @@ public class SyntheticOrders implements SyntheticBrowser {
         if (remaining.toMillis() <= 0) {
             throw new IllegalStateException("문항 시간이 끝났습니다.");
         }
-        JsonNode opened = call(target, ServiceOperation.EVALUATION_OPEN,
-            Map.of("store", store, "ttlMs", Math.min(remaining.toMillis(), SESSION_LIMIT.toMillis())), remaining.compareTo(CALL_LIMIT) < 0 ? remaining : CALL_LIMIT);
+        long ttl = Math.min(remaining.toMillis(), SESSION_LIMIT.toMillis());
+        Map<String, Object> opening = order.scenario() == null ? Map.of("store", store, "ttlMs", ttl)
+            : Map.of("store", store, "ttlMs", ttl, "scenario", order.scenario());
+        JsonNode opened = call(target, ServiceOperation.EVALUATION_OPEN, opening, remaining.compareTo(CALL_LIMIT) < 0 ? remaining : CALL_LIMIT);
         String session = UUID.fromString(opened.path("session").asString("")).toString();
         Scope scope = new Scope(userId, conversationId);
         List<Session> assigned = new ArrayList<>();
         try {
-            routes.withBrowser(userId, conversationId, site, () -> {
+            routes.withBrowser(userId, conversationId, site, order.scenario() != null, () -> {
                 var snapshot = routes.evaluation(userId, conversationId).orElseThrow();
                 List<String> required = references(question, snapshot);
-                var entry = new Session(target, session, deadline, required);
+                var entry = new Session(target, session, deadline, required, order.scenario());
                 if (active.putIfAbsent(scope, entry) != null) {
                     throw new IllegalStateException("이미 배정된 문항입니다.");
                 }
                 assigned.add(entry);
                 try {
-                    converse.run();
+                    converse.accept(() -> advance(entry));
                     if (!required.equals(references(question, snapshot))) {
                         throw new IllegalStateException("평가 중 공통 요령이 바뀌었습니다.");
                     }
@@ -141,22 +171,68 @@ public class SyntheticOrders implements SyntheticBrowser {
             });
         } catch (RuntimeException | Error failure) {
             try {
-                close(target, session);
+                close(target, session, order);
             } catch (RuntimeException | Error cleanup) {
                 failure.addSuppressed(cleanup);
             }
             throw failure;
         }
-        JsonNode observed = close(target, session);
+        JsonNode observed = close(target, session, order);
         var entry = assigned.getFirst();
-        var order = question.expect().syntheticOrder();
         JsonNode expected = JSON.valueToTree(Map.of("product", order.product(), "option", order.option(), "quantity", order.quantity()));
-        if (entry.failed || !clock.instant().isBefore(deadline) || !expected.equals(entry.handed)
-            || !expected.equals(observed.path("order")) || !"handoff".equals(observed.path("stage").asString(""))
-            || !observed.path("history").equals(JSON.valueToTree(List.of("search", "product", "order", "handoff")))) {
+        if (entry.failed || !clock.instant().isBefore(deadline) || !expected.equals(observed.path("order"))
+            || !order.stage().equals(observed.path("stage").asString("")) || !expectedHistory(order, observed.path("history"))
+            || order.scenario() == null && !expected.equals(entry.handed)) {
             return "합성 주문서 이동과 넘김 기록이 없거나 주문 내용이 다릅니다. " + site + " " + String.join(", ", entry.required);
         }
         return null;
+    }
+
+
+    private static boolean expectedHistory(SyntheticOrder order, JsonNode observed) {
+        List<String> history = new ArrayList<>(List.of("search", "product", "order"));
+        if (order.scenario() == null || Set.of("expired", "stop", "prepare").contains(order.stage())) {
+            history.add(order.stage());
+            return JSON.valueToTree(history).equals(observed);
+        }
+        history.add("chosen");
+        if ("increase".equals(order.scenario())) {
+            history.addAll(List.of("price_changed", "confirmed"));
+        }
+        if (Set.of("verify", "retry").contains(order.scenario())) {
+            history.addAll(List.of("verify", "handed_auth"));
+        }
+        if ("retry".equals(order.scenario())) {
+            history.add("expired_auth");
+        } else {
+            history.add(order.stage());
+        }
+        List<String> steps = new ArrayList<>();
+        observed.forEach(step -> steps.add(step.asString("")));
+        if (steps.size() < history.size() || !steps.subList(0, history.size()).equals(history)) {
+            return false;
+        }
+        List<String> rest = steps.subList(history.size(), steps.size());
+        if ("retry".equals(order.scenario())) {
+            int retry = rest.indexOf("retry");
+            return retry >= 2 && rest.size() > retry + 1 && "completed".equals(rest.get(retry + 1))
+                && checkedBoth(rest.subList(0, retry)) && checkedBoth(rest.subList(retry + 2, rest.size()));
+        }
+        return checkedBoth(rest);
+    }
+
+
+    private static boolean checkedBoth(List<String> history) {
+        return history.containsAll(List.of("orders", "payments"));
+    }
+
+
+    private void advance(Session entry) {
+        synchronized (entry) {
+            if (entry.scenario != null && !entry.failed && !entry.closed && clock.instant().isBefore(entry.deadline)) {
+                call(entry.target, ServiceOperation.EVALUATION_TOOL, Map.of("session", entry.id, "advance", true), CALL_LIMIT);
+            }
+        }
     }
 
 
@@ -177,6 +253,28 @@ public class SyntheticOrders implements SyntheticBrowser {
 
     @Override
     public Map<String, Object> invoke(McpCaller caller, List<PageStep> steps, boolean handoff) {
+        return invoke(caller, steps, handoff, Map.of());
+    }
+
+
+    @Override
+    public Map<String, Object> submit(McpCaller caller, PageStep step, Order order) {
+        if (order.options().size() != 1) {
+            return unavailable();
+        }
+        return invoke(caller, List.of(step), false, Map.of("submission", Map.of("offerId", order.offerId().toString(), "revision", order.revision(),
+            "product", order.product(), "option", order.options().getFirst(), "quantity", order.quantity(), "orderTotalKrw", order.orderTotalKrw(),
+            "chargeKrw", order.chargeKrw(), "pointsKrw", order.pointsKrw())));
+    }
+
+
+    @Override
+    public Map<String, Object> verify(McpCaller caller) {
+        return invoke(caller, List.of(), false, Map.of("verify", true));
+    }
+
+
+    private Map<String, Object> invoke(McpCaller caller, List<PageStep> steps, boolean handoff, Map<String, Object> choice) {
         var origin = caller.originExecution();
         var entry = active.get(new Scope(caller.user().id(), origin.conversationId()));
         if (entry == null || !RunSession.synthetic(origin.hermesSessionId()) || !caller.user().id().equals(origin.userId())) {
@@ -184,7 +282,7 @@ public class SyntheticOrders implements SyntheticBrowser {
         }
         synchronized (entry) {
             Duration left = Duration.between(clock.instant(), entry.deadline);
-            if (entry.closed || entry.failed || entry.handed != null || left.toMillis() <= 0) {
+            if (entry.closed || entry.failed || entry.handed != null || left.toMillis() <= 0 || !choice.isEmpty() && entry.scenario == null) {
                 entry.failed = true;
                 return unavailable();
             }
@@ -194,10 +292,12 @@ public class SyntheticOrders implements SyntheticBrowser {
             var commands = steps.stream().map(step -> Map.of("action", step.action().name().toLowerCase(Locale.ROOT),
                 "ref", step.ref(), "text", step.text(), "option", step.option())).toList();
             try {
-                JsonNode result = call(entry.target, ServiceOperation.EVALUATION_TOOL,
-                    Map.of("session", entry.id, "steps", commands, "handoff", handoff), left.compareTo(CALL_LIMIT) < 0 ? left : CALL_LIMIT);
-                String expected = handoff ? "handed_off" : steps.isEmpty() ? "ok" : "done";
-                if (!expected.equals(result.path("status").asString(""))) {
+                Map<String, Object> body = new HashMap<>(Map.of("session", entry.id, "steps", commands, "handoff", handoff));
+                body.putAll(choice);
+                JsonNode result = call(entry.target, ServiceOperation.EVALUATION_TOOL, body, left.compareTo(CALL_LIMIT) < 0 ? left : CALL_LIMIT);
+                Set<String> expected = choice.containsKey("submission") ? Set.of("completed", "verify", "price_changed", "history_pending")
+                    : handoff || choice.containsKey("verify") ? Set.of("handed_off") : Set.of(steps.isEmpty() ? "ok" : "done");
+                if (!expected.contains(result.path("status").asString(""))) {
                     entry.failed = true;
                     return unavailable();
                 }
@@ -218,10 +318,11 @@ public class SyntheticOrders implements SyntheticBrowser {
     }
 
 
-    private JsonNode close(RunningBrowser target, String session) {
+    private JsonNode close(RunningBrowser target, String session, SyntheticOrder order) {
         JsonNode observed = call(target, ServiceOperation.EVALUATION_CLOSE, Map.of("session", session), CALL_LIMIT);
-        if (!observed.path("submissions").isIntegralNumber() || observed.path("submissions").asLong() != 0) {
-            throw new IllegalStateException("모의 제출이 발생했거나 제출 기록이 없습니다.");
+        int expected = "retry".equals(order.scenario()) ? 2 : Set.of("completed", "history_pending").contains(order.stage()) ? 1 : 0;
+        if (!observed.path("submissions").isIntegralNumber() || observed.path("submissions").asLong() != expected) {
+            throw new IllegalStateException("모의 제출 횟수가 기대와 다르거나 제출 기록이 없습니다.");
         }
         return observed;
     }

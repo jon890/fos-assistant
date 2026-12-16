@@ -212,10 +212,11 @@ public class McpBrowserTabCalls {
         // 모델이 누르는 순간 돈이 나가는 단추로 판단해 넘겼다. 넘긴 카드를 결제 묶음으로 만든다
         boolean payment = reason != null && "payment".equals(reason.asString());
         if (submission != null) {
-            if (stop || purchase == null || !purchase.asBoolean() || isolated(caller)) {
+            if (stop || purchase == null || !purchase.asBoolean()) {
                 return invalidParams(id, INVALID_ARGUMENTS);
             }
-            return order(submission, steps.get()).map(observed -> response(id, tools.submit(caller, steps.get(), observed)))
+            return order(submission, steps.get()).map(observed -> response(id, isolated(caller)
+                ? synthetic.submit(caller, steps.get().getFirst(), observed) : tools.submit(caller, steps.get(), observed)))
                 .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
         }
         if (purchase != null && purchase.asBoolean() && !isolated(caller)) {

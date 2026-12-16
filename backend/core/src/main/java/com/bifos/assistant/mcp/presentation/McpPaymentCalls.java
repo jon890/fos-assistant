@@ -51,8 +51,11 @@ public class McpPaymentCalls {
         var stage = PaymentHandoffs.Stage.valueOf(arguments.get("stage").asString());
         if (RunSession.synthetic(caller.originExecution().hermesSessionId())) {
             // 합성 탭에서 관측한 주문만 대조한다. 사용자 브라우저를 찾거나 실제 카드를 열지 않는다.
-            if (!"current".equals(tab) || stage != PaymentHandoffs.Stage.ORDER_SHEET) {
+            if (!"current".equals(tab)) {
                 return invalidParams(id, INVALID_ARGUMENTS);
+            }
+            if (stage == PaymentHandoffs.Stage.VERIFY) {
+                return response(id, synthetic.verify(caller));
             }
             return response(id, synthetic.invoke(caller, List.of(), true));
         }

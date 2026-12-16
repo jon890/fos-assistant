@@ -63,7 +63,7 @@ class SyntheticOrdersTest {
         assertThat(SyntheticOrders.siteOf("naver-delivery")).isEqualTo("naver-shopping");
         assertThat(SyntheticOrders.siteOf("coupang")).isEqualTo("coupang");
         assertThat(SyntheticOrders.siteOf("oliveyoung")).isEqualTo("oliveyoung");
-        assertThat(SyntheticOrders.siteOf("musinsa")).isEqualTo("musinsa");
+        assertThat(SyntheticOrders.siteOf("musinsa")).isEqualTo("musinsa-com");
         assertThat(SyntheticOrders.siteOf("unknown")).isNull();
     }
 
