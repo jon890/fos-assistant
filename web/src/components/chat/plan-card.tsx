@@ -183,53 +183,85 @@ export function PlanCardView({
           {notice}
         </p>
       ) : null}
-      {canEdit || canStop ? (
-        <div className="mt-2 flex flex-wrap justify-end gap-2">
-          {canEdit ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className={touchTarget}
-              disabled={blocked || !actions.onEditPlan}
-              onClick={() =>
+      <PlanButtons
+        onEdit={
+          canEdit && actions.onEditPlan
+            ? () =>
                 actions.onEditPlan?.(card, () =>
                   planChoiceList(
                     latest.current.questions,
                     latest.current.choices,
                   ),
                 )
-              }
-            >
-              고칠게요
-            </Button>
-          ) : null}
-          {canStop ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className={touchTarget}
-              disabled={busy}
-              onClick={() => void stop()}
-            >
-              그만두기
-            </Button>
-          ) : null}
-          {open ? (
-            <Button
-              type="button"
-              size="sm"
-              className={touchTarget}
-              disabled={blocked || !ready || !actions.onStartPlan}
-              onClick={() => void start()}
-            >
-              {questionStep ? "조건 보내기" : "진행하기"}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+            : undefined
+        }
+        onStop={canStop ? stop : undefined}
+        onStart={open ? start : undefined}
+        blocked={blocked}
+        busy={busy}
+        ready={ready && Boolean(actions.onStartPlan)}
+        questionStep={questionStep}
+      />
     </section>
+  );
+}
+
+function PlanButtons({
+  onEdit,
+  onStop,
+  onStart,
+  blocked,
+  busy,
+  ready,
+  questionStep,
+}: {
+  onEdit?: () => void;
+  onStop?: () => Promise<void>;
+  onStart?: () => Promise<void>;
+  blocked: boolean;
+  busy: boolean;
+  ready: boolean;
+  questionStep: boolean;
+}) {
+  if (!onEdit && !onStop && !onStart) return null;
+  return (
+    <div className="mt-2 flex flex-wrap justify-end gap-2">
+      {onEdit ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className={touchTarget}
+          disabled={blocked}
+          onClick={onEdit}
+        >
+          고칠게요
+        </Button>
+      ) : null}
+      {onStop ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className={touchTarget}
+          disabled={busy}
+          onClick={() => void onStop()}
+        >
+          그만두기
+        </Button>
+      ) : null}
+      {onStart ? (
+        <Button
+          type="button"
+          size="sm"
+          className={touchTarget}
+          disabled={blocked || !ready}
+          onClick={() => void onStart()}
+        >
+          {questionStep ? "조건 보내기" : "진행하기"}
+        </Button>
+      ) : null}
+    </div>
   );
 }
 
