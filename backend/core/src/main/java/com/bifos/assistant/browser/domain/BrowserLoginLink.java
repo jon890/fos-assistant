@@ -25,7 +25,6 @@ public interface BrowserLoginLink {
         MARKED
     }
 
-
     /**
      * 서명을 확인한 서비스의 거절이다. {@code code} 는 서비스가 정한 원인 code(예: {@code blocked_site}, {@code page_changed})이고 화면 글과 값은 담지
      * 않는다. 닿지 못한 실패는 이 예외가 아니다.
