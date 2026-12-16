@@ -17,7 +17,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class WriteClickNamesTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"삭제", "일정 저장", "댓글 보내기", "참석", "초대 수락", "확인", "Save changes", "DELETE", "Sign out"})
+    @ValueSource(strings = {"삭제", "일정 저장", "댓글 보내기", "참석", "초대 수락", "확인", "Save changes", "DELETE", "Sign out", "매수", "매도", "송금하기",
+        "계좌 이체", "포인트 충전", "Sell", "Transfer", "Top up"})
     @DisplayName("쓰기 낱말을 담은 단추 이름은 대소문자와 앞뒤 글에 상관없이 쓰기로 본다")
     void writeWordsAreWrites(String label) {
         assertThat(WriteClickNames.write(label)).isTrue();
