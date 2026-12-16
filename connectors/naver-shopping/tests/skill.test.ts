@@ -4,16 +4,10 @@ import { readFileSync } from "node:fs";
 /**
  * 쇼핑 담당의 탐색량은 모델이 정한다(purchase-flow 스펙 REQ10, DECISION13). 스킬과 도구 설명에 검색 횟수나 상세 읽기 개수의
  * 숫자 한도를 다시 넣지 않게 지킨다. 도구가 한 번에 읽는 양(결제 15건, 검색어 100자)은 도구의 성질이라 이 검사가 보지 않는다.
+ * 공용 playbook 본문은 DB 가 원본이고 관리자 기능으로 고치므로 이 검사가 보지 않는다(backend/docs/adr/ADR-20261216-migration-baseline.md).
  */
 const SKILL = readFileSync(
   new URL("../skills/naver-shopping/SKILL.md", import.meta.url),
-  "utf8",
-);
-const PLAYBOOK = readFileSync(
-  new URL(
-    "../../../backend/core/src/main/resources/playbooks/naver-shopping-seed-20261206142728/PLAYBOOK.md",
-    import.meta.url,
-  ),
   "utf8",
 );
 const MANIFEST = JSON.parse(
@@ -32,23 +26,13 @@ const LIMIT_PATTERNS = [
 test("스킬과 도구 설명에 검색과 상세 읽기의 숫자 한도가 없다", () => {
   const texts = [
     SKILL,
-    PLAYBOOK,
     ...Object.values(MANIFEST.tools).map((tool) => tool.description),
   ];
   for (const pattern of LIMIT_PATTERNS)
     for (const body of texts) expect(body).not.toMatch(pattern);
 });
 
-test("자주 산 상품은 지난 구매 내역을 먼저 찾고, 못 찾으면 알린 뒤 상품 찾기로 이어 간다", () => {
-  expect(PLAYBOOK).toContain("`find_shopping_purchases`");
-  expect(PLAYBOOK).toContain("`amount_krw`");
-});
-
 test("스킬이 상품 탐색을 시작하기 전에 작업 지식 읽기를 안내한다", () => {
   expect(SKILL).toContain("`task_knowledge_read`");
   expect(SKILL).toContain("`site: naver-shopping`");
-});
-
-test("그만 찾은 때와 까닭을 답에 쓰게 한다", () => {
-  expect(PLAYBOOK).toContain("그만 찾은 까닭");
 });
