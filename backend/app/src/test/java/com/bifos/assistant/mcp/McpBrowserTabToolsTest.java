@@ -509,6 +509,26 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("로그인 중 2단계 인증번호 화면을 누르려 하면 본인 인증 넘기기가 아니라 로그인 카드로 가라고 안내하고, 로그인 화면이 아닌 인증 화면만 본인 인증 넘기기로 안내한다")
+    void loginCodeScreenGoesToLoginCard() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = FREE.replace("\"elements\":", "\"authentication_required\":true,\"elements\":");
+        judgeRuns.answer("{\"login\": true, \"stage\": \"code\"}");
+        readBeforeAction();
+
+        String clicked = text(call("browser_page_click", click("e2")));
+        assertThat(clicked).contains("login_screen", "browser_login_needed").doesNotContain("identity_handoff_required");
+
+        // 로그인 판단은 화면마다 한 번이라 다른 화면(로그인과 무관한 본인 확인)으로 바꾼다
+        cdp.pageRead = cdp.pageRead.replace("https://mail.example.com/inbox", "https://mail.example.com/settings/verify");
+        judgeRuns.answer(NOT_LOGIN);
+        readBeforeAction();
+        assertThat(text(call("browser_page_click", click("e2")))).contains("identity_handoff_required", "type 은 identity");
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("판단이 로그인 화면이라 하면 누르기와 글자 넣기를 login_screen 으로 거절하고 알림 도구로 가라고 하며, CDP 에 조작 명령이 가지 않는다")
     void refusesActionsOnLoginScreen() throws Exception {
         turnOn(dad);

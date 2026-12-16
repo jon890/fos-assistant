@@ -199,6 +199,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     /** 모델에 탭 번호를 노출하지 않고, 지금도 마지막으로 읽은 문서일 때만 사람에게 넘긴다. */
     public PaymentTabResult paymentTab(McpCaller caller, String requested) {
+        Optional<Map<String, Object>> readOnly = screenHandoffScope(caller);
+        if (readOnly.isPresent()) {
+            // 읽기만 하는 범위는 화면 넘기기와 같은 안내로 거절한다
+            return paymentTabRefused("브리핑의 웹 서비스를 읽기만 하는 일이라 화면을 사람에게 넘기지 않았다. 이 서비스는 그만 읽고 읽지 못했다고 알린다.");
+        }
         if (purchase.usesChoice(caller) || refuseWrite(caller).isPresent() || !purchase.attended(caller) || actPlan.paymentHeld(caller).isPresent()) {
             return paymentTabRefused("방금 읽은 결제 화면을 확인하지 못했다. 사람이 연 대화에서 화면을 다시 읽고 같은 주문서인지 확인한다.");
         }
