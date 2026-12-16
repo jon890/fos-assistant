@@ -277,7 +277,7 @@ class WorkTaskCards {
         boolean summarizing = answered && !receivedByAnswer
             && (delivery == null || delivery.status() == DeliveryStatus.DELIVERING);
         WorkPlanView.Plan plan = planView == null ? null : planView.plan();
-        TaskCardState state = plan != null ? TaskCardState.PLAN : TaskCardStates.withPayment(WorkCardState.card(lineStates.values(), stopped, summarizing,
+        TaskCardState state = plan != null && plan.state() != WorkPlanView.State.STARTED ? TaskCardState.PLAN : TaskCardStates.withPayment(WorkCardState.card(lineStates.values(), stopped, summarizing,
             work.stream().allMatch(line -> line.status().terminal()) && work.stream().anyMatch(line -> line.status() == SubtaskStatus.LOGIN_EXPIRED)),
             work.stream().flatMap(line -> rowsBySubtask.getOrDefault(line.subtaskId(), List.of()).stream()).toList(), paymentHooks);
         Map<Long, TaskCardProgress> lineProgress = withBrowserWaits(userId, lineStates, progressOf(work, lineStates, runById));

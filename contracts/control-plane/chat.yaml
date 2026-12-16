@@ -4009,7 +4009,7 @@ components:
       type: object
       required: [state, plannedAt, expiresAt, questions, known, steps]
       nullable: true
-      description: 시작하지 않은 계획 카드(state 가 PLAN)의 계획이다. 그 밖의 카드는 null 이다. 단계마다 줄 하나이고 조건 질문은 줄이 아니다
+      description: 계획으로 만든 일의 단계와 조건이다. 시작한 일의 계획 상태는 STARTED 이다. 단계마다 줄 하나이고 조건 질문은 줄이 아니다
       properties:
         state:
           $ref: '#/components/schemas/WorkPlanState'
@@ -4031,6 +4031,9 @@ components:
           description: 비서가 대화에서 읽은 조건 글
           items:
             type: string
+        purchaseApprovalRequired:
+          type: boolean
+          description: 기존 구매 방식의 주문서 준비 계획이나 자동 시작 도입 전에 저장한 계획을 사람이 시작해야 한다
         steps:
           type: array
           description: 줄 순서대로의 단계. 시작하면 같은 이름과 순서의 하위 작업 줄이 된다
@@ -4038,10 +4041,11 @@ components:
             $ref: '#/components/schemas/WorkPlanStep'
     WorkPlanState:
       type: string
-      description: PLANNED 시작 전, STARTING 이대로 시작을 눌러 비서가 로그인을 먼저 보는 중, EXPIRED 기한이 지났는데 아직 접지 않음, UNSTARTED 시작하지 않고 접음
+      description: PLANNED 조건이나 재시도를 기다리는 중, STARTING 비서가 로그인을 먼저 보는 중, STARTED 실행 대기열에 들어간 뒤, EXPIRED 기한이 지났는데 아직 접지 않음, UNSTARTED 시작하지 않고 접음
       enum:
       - PLANNED
       - STARTING
+      - STARTED
       - EXPIRED
       - UNSTARTED
     WorkPlanQuestion:

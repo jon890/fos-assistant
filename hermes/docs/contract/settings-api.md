@@ -165,10 +165,11 @@ browser, code_execution, cronjob, delegation, file, image_gen, memory,
 session_search, skills, terminal, todo, vision, web
 ```
 
-새 에이전트는 profile 틀과 Control Plane 기본 목록에서 내장 위임 묶음 `delegation` 을 빼므로
-모델 요청에 `delegate_task` 정의가 들어가지 않는다. 다른 에이전트에게 일을 맡길 때는
-`fos-assistant` MCP 의 `agent_delegate` 를 쓴다. 기존 profile 에 저장된 허용 목록에는
-별도의 설정 변경이 필요하다. 내장 위임의 결과와 사용량을 받는 경로는 [위임 계약](delegation.md) 에 있다.
+2026-12-16 개정. 내장 위임 묶음 `delegation` 은 새 에이전트의 profile 틀과 Control Plane 기본 목록에서 빠진다.
+기존 에이전트의 API 도구 목록에서도 Control Plane 기동 점검이나 다음 도구 저장 때 빠진다.
+저장에 성공하면 다음 API 실행부터 모델 요청에 `delegate_task` 정의가 들어가지 않는다.
+다른 에이전트에게 일을 맡길 때는 `fos-assistant` MCP 의 `agent_delegate` 를 쓴다.
+내장 위임의 결과와 사용량을 받는 경로는 [위임 계약](delegation.md) 에 있다.
 
 managed scope 의 `apply_managed_overlay` 는 설정 leaf 마다 사용자 값보다 우선한다.
 목록은 통째로 바뀌고 managed scope 는 프로세스에 하나다.

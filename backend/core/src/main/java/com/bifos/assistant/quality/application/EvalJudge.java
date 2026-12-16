@@ -243,6 +243,7 @@ final class EvalJudge {
         String shape = started ? observed.substring(0, observed.length() - "+started".length()) : observed;
         return switch (expected) {
             case "none" -> shape.equals("none");
+            case "started" -> observed.equals("started+started");
             case "planned" -> !started && (shape.equals("questions") || shape.equals("noQuestions"));
             default -> !started && shape.equals(expected);
         };

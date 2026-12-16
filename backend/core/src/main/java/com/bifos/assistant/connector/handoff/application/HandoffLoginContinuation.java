@@ -152,6 +152,21 @@ public class HandoffLoginContinuation implements HeldContinuations {
     }
 
 
+    /** 계획을 만든 답이 닫히면 그 답에 이어서 로그인 상태를 확인한다. */
+    public void startPlanWhenIdle(CurrentUser user, Long conversationId, LoginStart plan, String text) {
+        Runnable reset = () -> plans.reset(user.id(), plan);
+        try {
+            if (!resumeWhenIdle(new LoginContinuationRequest(user, conversationId, plan.originExecutionId(), text,
+                () -> plans.awaitsLogin(user, conversationId, plan), plan), reset)) {
+                reset.run();
+            }
+        } catch (RuntimeException ex) {
+            reset.run();
+            throw ex;
+        }
+    }
+
+
     boolean continueAfterGiveBack(CurrentUser user, Long conversationId, Long originExecutionId, String text) {
         return resumeWhenIdle(new LoginContinuationRequest(user, conversationId, originExecutionId, text, () -> true), () -> {
         });
@@ -267,9 +282,10 @@ public class HandoffLoginContinuation implements HeldContinuations {
         try (admission) {
             // 카드 로그인이 잠금을 놓은 뒤에 비서를 깨운다. 먼저 깨우면 첫 화면 도구가 로그인 진행 중으로 거절된다
             loginTurns.awaitLoginSettled(userId);
-            plan = loginTurns.planForCard(userId, conversationId, continuation.originExecutionId()).orElse(null);
+            plan = continuation.initialPlan() != null ? continuation.initialPlan()
+                : loginTurns.planForCard(userId, conversationId, continuation.originExecutionId()).orElse(null);
             LoginStart resumedPlan = plan;
-            String text = resumedPlan == null ? continuation.text() : continuation.text() + " 계획 카드(work_id=" + resumedPlan.workId()
+            String text = resumedPlan == null || continuation.initialPlan() != null ? continuation.text() : continuation.text() + " 계획 카드(work_id=" + resumedPlan.workId()
                 + ")의 로그인 확인을 마쳤으면 같은 번호로 agent_plan_start 를 부른다.";
             chat.runContinuation(continuation.user(), conversationId, handle, text, continuation.originExecutionId(),
                 event -> {
