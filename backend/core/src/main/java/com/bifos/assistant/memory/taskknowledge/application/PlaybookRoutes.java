@@ -6,6 +6,8 @@ import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -14,6 +16,9 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class PlaybookRoutes {
+    /** 마지막 선택 방식의 절 key 끝이다 */
+    public static final String CHOICE = "-choice";
+
     private final ServicePlaybooks playbooks;
     private final Map<Scope, PlaybookSite> evaluations = new ConcurrentHashMap<>();
 
@@ -77,6 +82,28 @@ public class PlaybookRoutes {
         }
         return withSections(source, book.sections().stream().filter(section -> section.key().startsWith("browser-") == browser)
             .filter(section -> !PlaybookFormat.SUMMARY.equals(section.key())).toList());
+    }
+
+
+    /**
+     * 마지막 선택 방식의 절을 접수 방식에 맞춘다. key 가 {@code -choice} 로 끝나는 절은 마지막 선택으로 받은 구매에만 주고, 같은 이름의 이전 절을 대신한다.
+     * 이전 방식으로 받은 실행에는 {@code -choice} 절을 주지 않는다. 신규 접수 전환 전에 새 안내가 일반 실행에 섞이지 않게 하려는 것이다
+     * ({@code docs/features/connectors/purchase-flow/design.md} 의 「구현 크기와 배포 순서」). 공통 요령에도 같은 규칙을 쓴다.
+     */
+    public static PlaybookSite forIntake(PlaybookSite source, boolean lastChoice) {
+        List<Playbook.Section> sections = source.playbook().sections();
+        if (!lastChoice) {
+            return withSections(source, sections.stream().filter(section -> !choice(section.key())).toList());
+        }
+        Set<String> replaced = sections.stream().map(Playbook.Section::key).filter(PlaybookRoutes::choice)
+            .map(key -> key.substring(0, key.length() - CHOICE.length())).collect(Collectors.toSet());
+        return withSections(source, sections.stream().filter(section -> !replaced.contains(section.key())).toList());
+    }
+
+
+    /** 마지막 선택 방식에만 주는 절이다 */
+    public static boolean choice(String key) {
+        return key.endsWith(CHOICE) && key.length() > CHOICE.length();
     }
 
 
