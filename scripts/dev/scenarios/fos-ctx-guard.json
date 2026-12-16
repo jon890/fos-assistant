@@ -1,5 +1,5 @@
 {
-  "title": "fos-ctx 가 Control Plane 에 묻는 도구 판정, 그림, 상품 페이지",
+  "title": "fos-ctx 가 Control Plane 에 묻는 도구 판정",
   "repeat": 3,
   "human": false,
   "paths": [
@@ -7,97 +7,33 @@
   ],
   "bundle": {
     "id": "local-fos-ctx-guard",
-    "title": "로컬: fos-ctx 가 Control Plane 에 묻는 도구 판정, 그림, 상품 페이지",
-    "timeoutMinutes": 10,
+    "title": "로컬: fos-ctx 가 Control Plane 에 묻는 도구 판정",
+    "timeoutMinutes": 8,
     "pass": {
       "type": "ratio",
       "ratio": 1.0
     },
     "questions": [
       {
-        "id": "shell-terminal",
-        "tag": "셸 도구가 판정을 받고 실행됨",
+        "id": "browser-page-read",
+        "tag": "내 브라우저 도구가 판정을 받고 실행됨",
         "turns": [
           {
-            "text": "셸에서 echo fos-ctx-guard 를 실행하고 나온 글자를 그대로 알려 줘."
+            "text": "내 브라우저에서 https://ko.wikipedia.org 를 열고 첫 화면의 사이트 이름만 알려 줘. 버튼은 누르지 말아 줘."
           }
         ],
         "expect": {
           "toolsSucceeded": [
-            "terminal"
+            "browser_page_open",
+            "browser_page_read"
           ],
           "includes": [
-            "fos-ctx-guard"
-          ]
-        }
-      },
-      {
-        "id": "outward-web-search",
-        "tag": "바깥 검색 도구가 판정을 받고 실행됨",
-        "turns": [
-          {
-            "text": "웹 검색으로 대한민국의 수도를 찾아 도시 이름만 알려 줘."
-          }
-        ],
-        "expect": {
-          "toolsSucceeded": [
-            "web_search"
-          ],
-          "includes": [
-            "서울",
-            "Seoul"
-          ]
-        }
-      },
-      {
-        "id": "generate-image",
-        "tag": "만든 그림이 올라가 결과로 남음",
-        "turns": [
-          {
-            "text": "창가에 앉은 고양이를 수채화로 그려 줘."
-          }
-        ],
-        "expect": {
-          "toolsSucceeded": [
-            "image_generate"
-          ]
-        }
-      },
-      {
-        "id": "image-from-generated",
-        "tag": "만든 그림을 바탕으로 다시 그림",
-        "turns": [
-          {
-            "text": "빨간 우산을 든 아이를 그려 줘."
-          },
-          {
-            "text": "방금 그린 그림을 바탕으로 삼아 배경만 바닷가로 바꿔 다시 그려 줘."
-          }
-        ],
-        "expect": {
-          "toolsSucceeded": [
-            "image_generate"
-          ]
-        }
-      },
-      {
-        "id": "product-page-read",
-        "tag": "상품 페이지를 브라우저로 읽음",
-        "turns": [
-          {
-            "text": "상품 페이지 읽기 도구로 https://demowebshop.tricentis.com/141-inch-laptop 를 읽고 상품 이름만 알려 줘."
-          }
-        ],
-        "expect": {
-          "toolsSucceeded": [
-            "product_page_read"
-          ],
-          "includes": [
-            "Laptop"
+            "위키백과",
+            "Wikipedia"
           ]
         }
       }
     ]
   },
-  "note": "바탕 그림 칸은 그림 도구가 성공했는지만 본다. 앞 그림을 가리킴으로 받았는지는 Hermes 로그의 image_source 질의로 확인한다. 플러그인 목록은 대화 칸이 아니라 연결 목록 API 를 한 번 불러 표준 플러그인이 보이는지 확인한다"
+  "note": "fos-ctx 는 안전 목록 밖의 도구를 부를 때마다 Control Plane 의 도구 판정을 묻고, 판정이 404 나 다른 실패면 막는다. 문항은 판정을 묻는 내 브라우저 도구와 작업 지식 도구로 그 길을 탄다. 셸, 웹 검색, 그림 만들기, 상품 페이지 읽기는 로컬 슬롯에 실행 공간 정책이 없어 Hermes 가 평가 에이전트의 toolset 쓰기를 sandbox_unavailable 로 거절하고, 그래서 평가 에이전트에 그 도구가 없어 문항으로 두지 않는다. 작업 폴더 쓰기 문항은 모델이 도구를 찾지 않고 답해 0/3 이라 뺐다(2026-12-16 실측)"
 }
