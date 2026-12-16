@@ -106,7 +106,7 @@ class UserBrowserScreenControllerTest {
 
 
     @Test
-    @DisplayName("화면 스트림은 지금 화면, 잠금, 프레임, 확인 창과 닫힘을 계약대로 보내고 옛 tabs 사건은 보내지 않으며 입력은 204 다")
+    @DisplayName("화면 스트림은 지금 화면, 주인, 프레임, 확인 창과 닫힘을 계약대로 보내고 옛 tabs 와 hold 사건은 보내지 않으며 입력은 204 다")
     void opensScreenAndAcceptsInput() throws Exception {
         MockMvc mvc = mvc(true);
         mvc.perform(post("/api/v1/browser")).andExpect(status().isOk());
@@ -134,8 +134,8 @@ class UserBrowserScreenControllerTest {
         }
         screens.close();
         assertThat(opened.getResponse().getContentAsString())
-            .contains("event:screen", "event:hold", "event:owner", "event:frame", "event:dialog", "event:closed")
-            .doesNotContain("event:tabs");
+            .contains("event:screen", "event:owner", "event:frame", "event:dialog", "event:closed")
+            .doesNotContain("event:tabs", "event:hold");
         matchesContract("browser").match(opened);
         assertThat(remote.inputs("navigate").getFirst().path("url").asString()).isEqualTo("https://example.com/login");
         assertThat(remote.inputs("text").getFirst().path("text").asString()).isEqualTo("안녕");
