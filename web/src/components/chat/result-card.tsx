@@ -10,6 +10,7 @@ import {
 } from "@/lib/result-block";
 import { cn } from "@/lib/utils";
 import { ResumeControls } from "./briefing-resume";
+import { ResultItemPhoto, type PhotoMessage } from "./result-item-photo";
 
 /**
  * 답 안의 정리된 결과 블록을 카드로 그린다. 모양은 `resultLayout` 이 값이 있는 항목 수로 고른다(warm-companion 설계 "결과 블록(PR3)").
@@ -17,14 +18,18 @@ import { ResumeControls } from "./briefing-resume";
  * 합계와 값은 에이전트가 쓴 글자 그대로다. 차이 알약은 늘고 줄음을 좋고 나쁨으로 칠하지 않고 중립색의 화살표와 글자로 보인다.
  * 카드는 마크다운 조각 밖에 대화 폭으로 놓인다.
  * 줄 목록의 항목에 `resume` 이 있고 저장된 답이면 [이어 하기] 단추를 그린다(resume-yesterday 설계 「화면(PR2)」).
+ * 항목에 사진 칸이 있고 저장된 답이면 이모지 자리에 상품 사진을 그린다(result-photo 스펙).
  */
 export function ResultCard({
   block,
   resumeMessageId,
+  photoMessage,
 }: {
   block: ResultBlock;
   /** 기본 대화의 저장된 답 번호다. 흐르는 답이나 다른 답이면 없다 */
   resumeMessageId?: number;
+  /** 사진을 받을 저장된 답이다. 없으면 사진 칸이 있어도 이모지를 그린다 */
+  photoMessage?: PhotoMessage;
 }) {
   const layout = resultLayout(block);
   return (
@@ -35,11 +40,15 @@ export function ResultCard({
       className="my-3 flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card"
     >
       {layout === "lines" ? (
-        <LinesBody block={block} resumeMessageId={resumeMessageId} />
+        <LinesBody
+          block={block}
+          resumeMessageId={resumeMessageId}
+          photoMessage={photoMessage}
+        />
       ) : layout === "receipt" ? (
-        <ReceiptBody block={block} />
+        <ReceiptBody block={block} photoMessage={photoMessage} />
       ) : (
-        <FoldedBody block={block} />
+        <FoldedBody block={block} photoMessage={photoMessage} />
       )}
     </section>
   );
@@ -87,11 +96,17 @@ function DeltaPill({ delta, since }: { delta: string; since: string | null }) {
   );
 }
 
-function ReceiptBody({ block }: { block: ResultBlock }) {
+function ReceiptBody({
+  block,
+  photoMessage,
+}: {
+  block: ResultBlock;
+  photoMessage?: PhotoMessage;
+}) {
   return (
     <>
       <Summary block={block} />
-      <ItemRows items={block.items} />
+      <ItemRows items={block.items} photoMessage={photoMessage} />
       {block.total !== null ? (
         <p className="flex items-baseline justify-between gap-3 border-t border-border pt-2.5 text-sm font-semibold">
           <span>합계</span>
@@ -102,7 +117,13 @@ function ReceiptBody({ block }: { block: ResultBlock }) {
   );
 }
 
-function FoldedBody({ block }: { block: ResultBlock }) {
+function FoldedBody({
+  block,
+  photoMessage,
+}: {
+  block: ResultBlock;
+  photoMessage?: PhotoMessage;
+}) {
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
   return (
@@ -128,7 +149,7 @@ function FoldedBody({ block }: { block: ResultBlock }) {
       {/* 높이가 움직이도록 접힌 동안에도 그려 둔다. 접힌 내용에는 초점과 화면 읽기가 닿지 않게 한다. */}
       <div className="collapsible" data-open={expanded}>
         <div id={listId} aria-hidden={!expanded} inert={!expanded}>
-          <ItemRows items={block.items} />
+          <ItemRows items={block.items} photoMessage={photoMessage} />
         </div>
       </div>
     </>
@@ -136,7 +157,13 @@ function FoldedBody({ block }: { block: ResultBlock }) {
 }
 
 /** 점선 아래 항목 줄이다. 값이 없는 항목은 값 칸이 빈 줄이다 */
-function ItemRows({ items }: { items: ResultItem[] }) {
+function ItemRows({
+  items,
+  photoMessage,
+}: {
+  items: ResultItem[];
+  photoMessage?: PhotoMessage;
+}) {
   return (
     <ul className="flex flex-col gap-2.5 border-t border-dashed border-border pt-3">
       {items.map((item, index) => (
@@ -145,7 +172,7 @@ function ItemRows({ items }: { items: ResultItem[] }) {
           data-testid="result-item"
           className="flex min-w-0 items-center gap-3"
         >
-          {item.emoji !== null ? <EmojiDot emoji={item.emoji} small /> : null}
+          <ItemMark item={item} photoMessage={photoMessage} small />
           <div className="flex min-w-0 flex-1 flex-col">
             <ItemName item={item} className="text-sm font-medium" />
             {item.note !== null ? (
@@ -166,9 +193,11 @@ function ItemRows({ items }: { items: ResultItem[] }) {
 function LinesBody({
   block,
   resumeMessageId,
+  photoMessage,
 }: {
   block: ResultBlock;
   resumeMessageId?: number;
+  photoMessage?: PhotoMessage;
 }) {
   return (
     <>
@@ -180,7 +209,7 @@ function LinesBody({
             data-testid="result-item"
             className="flex min-w-0 flex-wrap items-start gap-3"
           >
-            {item.emoji !== null ? <EmojiDot emoji={item.emoji} /> : null}
+            <ItemMark item={item} photoMessage={photoMessage} />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <ItemName item={item} className="text-sm font-semibold" />
               {item.note !== null ? (
@@ -192,7 +221,7 @@ function LinesBody({
             <ResumeControls
               messageId={resumeMessageId}
               itemId={item.resume}
-              indented={item.emoji !== null}
+              indented={item.emoji !== null || item.image !== null}
             />
           </li>
         ))}
@@ -225,6 +254,32 @@ function ItemName({
     >
       {item.label}
     </a>
+  );
+}
+
+/**
+ * 항목 앞의 표시다. 사진 칸이 있고 저장된 답이면 상품 사진, 받지 못하면 이모지 동그라미, 이모지도 없으면 그리지 않는다.
+ */
+function ItemMark({
+  item,
+  photoMessage,
+  small = false,
+}: {
+  item: ResultItem;
+  photoMessage?: PhotoMessage;
+  small?: boolean;
+}) {
+  const emoji =
+    item.emoji !== null ? <EmojiDot emoji={item.emoji} small={small} /> : null;
+  if (item.image === null || photoMessage === undefined) return emoji;
+  return (
+    <ResultItemPhoto
+      key={item.image}
+      url={item.image}
+      message={photoMessage}
+      fallback={emoji}
+      small={small}
+    />
   );
 }
 

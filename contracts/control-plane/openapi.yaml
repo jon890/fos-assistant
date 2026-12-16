@@ -211,6 +211,8 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1memory-captures'
   /api/v1/chat/conversations/{conversationId}/messages/page:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1messages~1page'
+  /api/v1/chat/conversations/{conversationId}/messages/{messageId}/photo:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1messages~1{messageId}~1photo'
   /api/v1/chat/conversations/{conversationId}/model-tier:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1model-tier'
   /api/v1/chat/conversations/{conversationId}/pending:

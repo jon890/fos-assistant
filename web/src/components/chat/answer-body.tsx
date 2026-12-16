@@ -11,6 +11,7 @@ import {
   type MarkdownDensity,
 } from "@fos/shared/components/chat/markdown.tsx";
 import { ResultCard } from "./result-card";
+import type { PhotoMessage } from "./result-item-photo";
 import type { AnswerReveal, RevealFade, RevealSnapshot } from "./answer-reveal";
 import type { TailFade } from "@fos/shared/components/chat/reveal-fade.ts";
 import { useAskExpired } from "./use-ask-expired";
@@ -36,6 +37,7 @@ export function AnswerBody({
   bubbles = false,
   onAnswer,
   resumeMessageId,
+  photoMessage,
 }: {
   /** 저장된 글이거나, 흐르는 답이면 지금까지 받은 글이다 */
   content: string;
@@ -54,6 +56,8 @@ export function AnswerBody({
   onAnswer?(text: string): void;
   /** 저장된 답의 번호다. 결과 카드의 멈춘 일 줄이 [이어 하기] 를 부를 때 쓴다. 흐르는 답이면 주지 않는다 */
   resumeMessageId?: number;
+  /** 결과 카드의 상품 사진을 받을 저장된 답이다. 흐르는 답이면 주지 않는다 */
+  photoMessage?: PhotoMessage;
 }) {
   const revealed = useSyncExternalStore(
     reveal ? reveal.subscribe : noSubscription,
@@ -89,6 +93,7 @@ export function AnswerBody({
             key={index}
             block={segment.result}
             resumeMessageId={resumeMessageId}
+            photoMessage={photoMessage}
           />
         ) : (
           <AskSegment
