@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive;
 
+import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -108,6 +109,8 @@ class BriefingWebRunTest extends EventWatchTestSupport {
 
     @Autowired
     BrowserToolAccess toolAccess;
+    @Autowired
+    McpPaymentTools paymentTools;
 
     @Autowired
     NotificationRepository notifications;
@@ -384,7 +387,7 @@ class BriefingWebRunTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("읽기 turn 이 띄운 로그인 카드를 마친 뒤 이어 가는 turn 도 같은 웹 서비스 하나만 범위라, 다른 사이트 열기와 글 넣기가 거절된다")
+    @DisplayName("읽기 turn 이 띄운 로그인 카드를 마친 뒤 이어 가는 turn 도 같은 웹 서비스 하나만 범위라, 다른 사이트 열기와 글 넣기, 화면 넘기기가 거절된다")
     void turnContinuedAfterLoginCardKeepsOneServiceScope() throws InterruptedException {
         webSettings.add(owner, null, CALENDAR, "오늘과 내일 일정");
         webSettings.add(owner, null, "https://news.example.org/today", "머리기사 세 개");
@@ -404,6 +407,8 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         assertThat(String.valueOf(scope.beforeOpen(access.root(), "https://news.example.org/today").orElseThrow())).contains("outside_service");
         assertThat(String.valueOf(scope.beforeOpen(access.root(), "https://www.example.net/").orElseThrow())).contains("outside_service");
         assertThat(String.valueOf(toolAccess.readOnlyScope(caller(next.id()), "넘기지 않았다").orElseThrow())).contains("read_only");
+        // 읽기만 하는 이어 가기는 화면 넘기기로 사람에게 조작을 부탁하지 않는다
+        assertThat(String.valueOf(paymentTools.screen(caller(next.id()), "identity", "current", null))).contains("read_only");
 
         // 보통 turn 에서 이어 가는 turn 은 범위가 없다
         AgentExecution plain = continuedRun(read);

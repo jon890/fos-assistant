@@ -213,6 +213,19 @@ class McpPaymentToolsTest {
 
 
     @Test
+    @DisplayName("브리핑의 웹 서비스 읽기처럼 읽기만 하는 범위에서는 화면을 사람에게 넘기지 않고 그 거절을 돌려준다")
+    void screenHandoffRefusesReadOnlyScope() {
+        McpCaller caller = caller(false, null);
+        Map<String, Object> readOnly = Map.of("isError", true, "content", List.of(Map.of("type", "text", "text", "{\"status\":\"read_only\"}")));
+        when(browser.screenHandoffScope(caller)).thenReturn(Optional.of(readOnly));
+
+        assertThat(tools.screen(caller, "identity", "current", null)).isSameAs(readOnly);
+        verify(browser, never()).screenTarget(any(), any());
+        verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), anyBoolean());
+    }
+
+
+    @Test
     @DisplayName("사용자가 넘기라고 한 type 은 사용자 요청 표시를 달아 넘긴다")
     void userAskedIsMarked() {
         McpCaller caller = caller(false, null);

@@ -182,6 +182,15 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
+    /**
+     * 화면 넘기기를 막는 읽기 전용 범위의 거절이다. 브리핑의 웹 서비스 읽기와 그 [이어 하기] 읽기는 사람에게 조작을 부탁하는 흐름으로 바꾸지 않는다. 간편인증 카드와
+     * 같은 판정이다. 막지 않으면 비어 있다.
+     */
+    public Optional<Map<String, Object>> screenHandoffScope(McpCaller caller) {
+        return access.readOnlyScope(caller, "화면을 사람에게 넘기지 않았다");
+    }
+
+
     /** 그 실행이 마지막 선택으로 구매를 맡긴 흐름인가. */
     public boolean usesChoice(McpCaller caller) {
         return purchase.usesChoice(caller);

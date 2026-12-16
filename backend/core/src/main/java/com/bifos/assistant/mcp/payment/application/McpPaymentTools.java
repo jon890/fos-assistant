@@ -13,6 +13,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -103,6 +104,10 @@ public class McpPaymentTools {
     public Map<String, Object> screen(McpCaller caller, String type, String tab, String message) {
         if (unattended(caller)) {
             return refused(UNATTENDED_SCREEN);
+        }
+        Optional<Map<String, Object>> readOnly = browser.screenHandoffScope(caller);
+        if (readOnly.isPresent()) {
+            return readOnly.get();
         }
         var target = browser.screenTarget(caller, tab);
         if (target.refusal() != null) {
