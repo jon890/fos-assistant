@@ -303,22 +303,31 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
-    @DisplayName("구매 탭에 일반 경로에서 다시 찾은 클릭이 들어오면 실행하지 않는다")
+    @DisplayName("클릭할 권한이 있는 구매 탭에서도 다시 찾은 클릭만 거절한다")
     void refusesReboundClickWithPurchaseGrant() {
         var grants = mock(PurchaseTabGrants.class);
         var tabs = mock(BrowserTabControl.class);
         var acts = mock(BrowserPageActs.class);
-        var gate = new BrowserPurchaseGrant(grants, mock(PurchasePreparationGrants.class), tabs, acts, RESOURCES,
+        var preparation = mock(PurchasePreparationGrants.class);
+        var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES,
             mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
         var caller = clickCaller(mock(AgentExecution.class));
         var scope = caller.browserTabScope();
+        var steps = List.of(PageStep.click("e1"));
+        var log = mock(PageActLog.class);
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
         when(grants.find(7L, scope, "T1")).thenReturn(Optional.of(GRANT));
         when(tabs.list(7L, scope)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "상품", PRODUCT))));
 
-        var result = gate.act(caller, VIEW, List.of(PageStep.click("e1")), false, mock(PageActLog.class), true).orElseThrow();
+        var result = gate.act(caller, VIEW, steps, false, log, true).orElseThrow();
         assertThat(result.refused()).isTrue();
         assertThat(result.body()).containsEntry("status", "purchase_page_changed");
         verifyNoInteractions(acts);
+
+        String screen = READ.screen(List.of("e1"));
+        when(acts.act(7L, VIEW, screen, steps, false, false, PRODUCT, log, scope)).thenReturn(new PageActResult(PageActStatus.DONE, 1));
+        assertThat(gate.act(caller, VIEW, steps, false, log, false).orElseThrow().body()).containsEntry("status", "done");
+        verify(acts).act(7L, VIEW, screen, steps, false, false, PRODUCT, log, scope);
     }
 
 
