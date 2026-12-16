@@ -84,7 +84,7 @@ public class McpPaymentCalls {
     /** 옛 결제 넘기기 이름으로 부른 호출이다. 도구를 하나로 합쳤으니 새 이름을 쓰라고 거절한다. */
     Map<String, Object> oldHandoff(JsonNode id) {
         return response(id, McpToolService.jsonFailure(Map.of("status", "renamed", "message",
-            "payment_handoff 는 handoff 로 바뀌었다. browser_handoff 에 type 을 payment 로, stage 와 order 를 그대로 주어 다시 부른다."),
+            "payment_handoff 는 browser_handoff 로 바뀌었다. browser_handoff 에 type 을 payment 로, stage 와 order 를 그대로 주어 다시 부른다."),
             ToolFailureText.alternative("renamed", "browser_handoff 에 type payment 로 다시 부른다")));
     }
 

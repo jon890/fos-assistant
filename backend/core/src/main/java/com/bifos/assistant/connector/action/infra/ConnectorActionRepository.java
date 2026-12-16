@@ -564,6 +564,14 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         @Param("userId") Long userId, @Param("connectorId") String connectorId, @Param("toolName") String toolName);
 
 
+    /** 그 사용자의 그 탭에 열린 넘기기가 있는가. 종류와 넘긴 쪽(플러그인, Control Plane)을 가리지 않는다. 사람에게 화면을 넘기기 전에 본다. */
+    @Query("""
+            select count(a) > 0 from ConnectorAction a
+            where a.userId = :userId and a.handoff.tab = :tab and a.handoff.need is not null and a.handoff.closedAt is null
+            """)
+    boolean existsOpenHandoffOnTab(@Param("userId") Long userId, @Param("tab") String tab);
+
+
     /** 열린 연결 카드의 인자 해시를 새 인자의 것으로 바꾼다. 봉인한 인자를 저장한 뒤 부른다(chat-service-connection 설계 「PR2 연결 도구」 의 4). */
     @Modifying(flushAutomatically = true)
     @Query("update ConnectorAction a set a.argsSha256 = :argsSha256 where a.id = :id")

@@ -38,6 +38,8 @@ public class McpPaymentTools {
         "unknown_screen", "unexpected_page",
         "no_progress", "unexpected_page",
         "user_asked", "unexpected_page");
+    /** 사용자가 넘기라고 한 type 이다. 횟수를 세지 않고 카드가 "말씀하신 대로" 로 알린다. */
+    static final String USER_ASKED = "user_asked";
     public static final String REPORT = "payment_orders_report";
     public static final String HANDOFF_LEAD = "Browser handoff of the screen to the user when stuck or before paying.";
     public static final String REPORT_LEAD = "Report the order and payment history you read to check a payment result.";
@@ -51,9 +53,9 @@ public class McpPaymentTools {
 
     private static final String HANDOFF_DESCRIPTION = "지금 브라우저 화면을 사람에게 넘긴다. 화면을 스스로 진행할 수 없으면 글로 안내하거나 다른 길을 권하지 말고 이 도구로 넘긴다. "
         + "사람이 대화의 카드에서 그 화면을 열어 마치고 '다 했어요' 를 누르면 이어 가라는 메시지가 온다. 그 전에는 그 화면을 누르거나 다시 읽지 않는다. tab 은 current 다. "
-        + "type: payment(결제 단추 앞, 결제 뒤 본인 확인), human_check(사람 확인, 자동 접속 확인), captcha(그림 글자), identity(본인 인증. 본인 정보를 넣고 "
+        + "type: payment(결제 단추 앞, 결제 뒤 본인 확인), human_check(사람 확인, 보안 확인, 자동 접속 확인), captcha(그림 글자), identity(본인 인증. 본인 정보를 넣고 "
         + "앱에서 승인하는 간편인증은 browser_simple_auth_request), unknown_screen(진행할 수 없는 화면), no_progress(여러 번 해도 진척 없음), "
-        + "user_asked(사용자가 넘기라고 함). 로그인 칸 화면은 browser_login_needed 를 쓴다.";
+        + "user_asked(사용자가 넘기라고 하거나 직접 하겠다고 함). 로그인 칸 화면은 browser_login_needed 를 쓴다.";
     private static final String STAGE_DESCRIPTION = "type 이 payment 일 때만 넣는다. 결제 단추 앞에서는 화면 조작으로 멈추지 말고 ORDER_SHEET 로 넘긴다. "
         + "승인 카드가 없는 결제에서 사람이 결제 단추를 누른 뒤 본인 확인 화면이 따로 남았으면 VERIFY 다. 결과 글이 처음 주문서와 다른 점을 말하면 사용자에게 알린다.";
     private static final String ORDER_DESCRIPTION = "type 이 payment 일 때만 넣는다. 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다.";
@@ -94,11 +96,17 @@ public class McpPaymentTools {
         if (unattended(caller)) {
             return refused(UNATTENDED_SCREEN);
         }
-        var target = browser.screenTab(caller, tab);
-        if (target.isEmpty()) {
-            return refused("지금 화면을 확인하지 못해 넘기지 않았다. browser_page_read 로 화면을 다시 읽고 tab 을 current 로 다시 부른다.");
+        var target = browser.screenTarget(caller, tab);
+        if (target.refusal() != null) {
+            return refused(switch (target.refusal()) {
+                case NO_TAB -> "지금 화면을 확인하지 못해 넘기지 않았다. browser_page_read 로 화면을 다시 읽고 tab 을 current 로 다시 부른다.";
+                case PAYMENT_HELD -> "결제 화면을 이미 사람에게 넘겼다. 다른 종류로 다시 넘기지 않는다. 사람이 결제 화면을 마칠 때까지 기다린다.";
+                case PAYMENT_SCREEN -> "지금 화면은 주문서나 결제 인증 화면이다. type 을 payment 로, stage 를 ORDER_SHEET(주문서)나 VERIFY(결제 뒤 본인 확인)로 주어 다시 부른다.";
+                case OTHER_TURN -> "다른 일이 브라우저를 쓰는 차례라 넘기지 않았다. browser_turn_wait 로 차례를 기다린 뒤 다시 부른다.";
+            });
         }
-        var result = requests.handOffScreen(caller.user(), caller.originExecution().id(), target.get(), SCREEN_TYPES.get(type), message);
+        var result = requests.handOffScreen(caller.user(), caller.originExecution().id(), target.tab(), SCREEN_TYPES.get(type), message,
+            USER_ASKED.equals(type));
         return switch (result) {
             case OPENED, ALREADY_OPEN -> McpToolService.success(JSON.writeValueAsString(Map.of("status", "handed_off", "type", type, "message",
                 "사람에게 화면을 넘겼다. 사람이 마치고 '다 했어요' 를 누르면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 누르거나 다시 읽지 않는다. "

@@ -67,6 +67,8 @@ public class ControlPlaneApprovals {
         HandoffNeed.UNEXPECTED_PAGE);
     /** 같은 실행과 탭, 같은 종류로 넘기는 횟수의 상한이다. 넘긴 뒤 같은 까닭으로 또 막히면 한 번 더 넘기고 그다음은 멈춘다. */
     static final int SCREEN_HANDOFFS = 2;
+    /** 사용자가 넘기라고 해서 넘긴 카드의 한 줄이다. 웹의 {@code USER_ASKED_NOTE} 와 같아야 한다. */
+    public static final String USER_ASKED_NOTE = "말씀하신 대로 화면을 넘겼어요.";
     private static final String UNREADABLE = "요청 내용을 읽을 수 없어 실행하지 않았어요";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final ConnectorActionRepository actions;
@@ -169,21 +171,27 @@ public class ControlPlaneApprovals {
      * @param guide 카드의 넘겨받은 화면 한 줄에 보일 비서 글. 없으면 null
      */
     @Transactional
-    public BrowserTabRequests.ScreenHandoff handOffScreen(CurrentUser user, Long originExecutionId, String tabId, HandoffNeed need, String guide) {
+    public BrowserTabRequests.ScreenHandoff handOffScreen(CurrentUser user, Long originExecutionId, String tabId, HandoffNeed need, String guide,
+        boolean userAsked) {
         var origin = executions.findById(originExecutionId)
             .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
         if (origin.conversationId() == null || !origin.userId().equals(user.id())) {
             return BrowserTabRequests.ScreenHandoff.NO_CONVERSATION;
         }
         users.findByIdForUpdate(user.id()).orElseThrow(ConnectorActionDetails::notFound);
+        if (actions.existsOpenHandoffOnTab(user.id(), tabId)) {
+            // 같은 탭을 이미 사람에게 넘겼다. 종류가 달라도 사람이 보는 카드는 하나라 그 카드를 쓴다
+            return BrowserTabRequests.ScreenHandoff.ALREADY_OPEN;
+        }
         String dedupeKey = null;
+        if (userAsked) {
+            // 사용자가 넘기라고 한 것은 횟수를 세지 않는다. 열린 카드가 없으면 늘 새로 연다
+            dedupeKey = Sha256.hex("fos-screen-handoff:" + user.id() + ":" + originExecutionId + ":" + tabId + ":user_asked:" + clock.instant());
+        }
         for (int round = 0; round < SCREEN_HANDOFFS && dedupeKey == null; round++) {
             String key = Sha256.hex("fos-screen-handoff:" + user.id() + ":" + originExecutionId + ":" + tabId + ":" + need.wire() + ":" + round);
-            var previous = actions.findByDedupeKey(key);
-            if (previous.isEmpty()) {
+            if (actions.findByDedupeKey(key).isEmpty()) {
                 dedupeKey = key;
-            } else if (previous.get().handoff() != null && previous.get().handoff().closedAt() == null) {
-                return BrowserTabRequests.ScreenHandoff.ALREADY_OPEN;
             }
         }
         if (dedupeKey == null) {
@@ -198,6 +206,10 @@ public class ControlPlaneApprovals {
         actions.saveAndFlush(action);
         // 비서 글은 줄 번호로 봉인하므로 줄을 먼저 저장한 뒤 적는다. 같은 트랜잭션이라 끝날 때 함께 저장된다
         bodies.guideHandoff(action, guide);
+        if (userAsked) {
+            // 새 종류를 만들지 않고 카드의 한 줄로 사용자가 넘기라고 한 것을 알린다. 웹이 이 글로 카드 문구를 고른다(web 의 USER_ASKED_NOTE)
+            bodies.noteHandoff(action, USER_ASKED_NOTE);
+        }
         openings.announce(action, HandoffNotice.of(ControlPlaneActions.TITLE));
         return BrowserTabRequests.ScreenHandoff.OPENED;
     }

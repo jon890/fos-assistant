@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -1007,11 +1008,47 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_handoff", handoff))).contains("handed_off", "human_check");
         assertThat(text(call("browser_handoff", handoff))).contains("handed_off");
 
+        var identity = json.createObjectNode().put("type", "identity").put("tab", "current");
+        assertThat(text(call("browser_handoff", identity))).as("같은 탭의 열린 카드는 종류가 달라도 그 카드를 쓴다").contains("handed_off");
+
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.BOT_CHECK);
             assertThat(open.tab()).isEqualTo("TAB1");
         });
         assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("주문서 화면을 결제가 아닌 type 으로 넘기면 결제 추적 없이 넘기지 않고 type payment 로 넘기라고 거절한다")
+    void screenHandoffRefusesPaymentScreen() throws Exception {
+        cdp.pageRead = page("https://mail.example.com/checkout", """
+            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"}""")
+            .replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
+        readBeforeAction();
+        var handoff = json.createObjectNode().put("type", "human_check").put("tab", "current");
+
+        assertThat(text(call("browser_handoff", handoff))).contains("refused", "type 을 payment");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사용자가 넘기라고 한 화면은 횟수를 세지 않아 카드를 닫은 뒤에도 다시 넘기고, 카드 한 줄에 사용자 요청 표시를 단다")
+    void userAskedHandoffIsNotCapped() throws Exception {
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"보내기","free_click":true,"effect":"locked"}""");
+        readBeforeAction();
+        var asked = json.createObjectNode().put("type", "user_asked").put("tab", "current");
+        for (int round = 0; round < 3; round++) {
+            assertThat(text(call("browser_handoff", asked))).as("round " + round).contains("handed_off");
+            var open = handoffs.open(current(dad), conversation.id());
+            assertThat(open).singleElement().satisfies(card -> {
+                assertThat(card.need()).isEqualTo(HandoffNeed.UNEXPECTED_PAGE);
+                assertThat(card.note()).isEqualTo(ControlPlaneApprovals.USER_ASKED_NOTE);
+            });
+            handoffs.close(actions.findByPublicId(open.getFirst().handoffId()).orElseThrow(), false, HandoffOutcome.DONE);
+        }
     }
 
 

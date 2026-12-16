@@ -168,12 +168,66 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /**
-     * 사람에게 넘길 지금 화면의 탭이다. 브라우저에는 화면이 하나뿐이라 지금 화면의 탭을 쓴다. {@code current} 가 아니면 그 탭이 지금 화면일 때만 준다. 결제 넘기기와
-     * 달리 화면을 다시 읽지 않는다. 이미 넘긴 탭은 비서가 읽을 수 없어도 같은 카드를 가리켜야 하기 때문이다. 브라우저가 꺼졌으면 빈 값이다.
+     * 사람에게 넘길 지금 화면의 탭이거나 넘기지 않는 까닭이다. 브라우저에는 화면이 하나뿐이라 지금 화면의 탭을 쓴다. {@code current} 가 아니면 그 탭이 지금
+     * 화면일 때만 준다. 결제 넘기기가 열려 있거나, 다른 일이 차례를 쥐었거나, 지금 화면이 주문서나 결제 인증 화면이면 넘기지 않는다. 결제 화면은 결제 추적이 있는
+     * {@code type: payment} 로 넘겨야 하기 때문이다. 이미 넘겨 사람이 쥔 화면은 읽지 않고 같은 카드를 가리키게 탭만 준다.
      */
-    public Optional<String> screenTab(McpCaller caller, String requested) {
-        // 이미 넘겨 사람이 쥔 화면에서도 같은 카드를 가리켜야 하므로 화면 도구의 준비 확인(사람 차지 거절)을 거치지 않는다. 꺼진 브라우저는 지금 탭이 없다
-        return tabs.current(caller.user().id()).map(CdpTarget::id).filter(id -> "current".equals(requested) || id.equals(requested));
+    public ScreenTarget screenTarget(McpCaller caller, String requested) {
+        if (actPlan.paymentHeld(caller).isPresent()) {
+            return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_HELD);
+        }
+        if (access.otherHoldsTurn(caller)) {
+            return ScreenTarget.refused(ScreenTarget.Refusal.OTHER_TURN);
+        }
+        Long userId = caller.user().id();
+        Optional<String> tab = tabs.current(userId).map(CdpTarget::id).filter(id -> "current".equals(requested) || id.equals(requested));
+        if (tab.isEmpty()) {
+            return ScreenTarget.refused(ScreenTarget.Refusal.NO_TAB);
+        }
+        if (paymentScreen(caller, tab.get())) {
+            return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_SCREEN);
+        }
+        return new ScreenTarget(tab.get(), null);
+    }
+
+
+    /** 사람이 쥐지 않은 지금 화면을 읽어 주문서나 결제 인증 화면인지 본다. 읽지 못하면 아니라고 본다. 넘긴 뒤에는 서버가 넘기기 카드로 지킨다. */
+    private boolean paymentScreen(McpCaller caller, String tab) {
+        try {
+            ScreenRead screen = tabs.withScreenAccess(caller.user().id(),
+                () -> ready(caller).isPresent() ? null : readPage(caller, tab, new LinkedHashMap<>(), false, null));
+            return screen != null && (screen.read().paymentScreen() || screen.read().authenticationRequired());
+        } catch (RuntimeException ex) {
+            log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+
+    /**
+     * 사람에게 넘길 탭이나 넘기지 않는 까닭이다.
+     *
+     * @param tab 넘길 탭. 넘기지 않으면 null
+     * @param refusal 넘기지 않는 까닭. 넘기면 null
+     */
+    public record ScreenTarget(String tab, Refusal refusal) {
+
+        /** 넘기지 않는 까닭이다. */
+        public enum Refusal {
+            /** 지금 화면이 없거나 요청한 탭이 지금 화면이 아니다 */
+            NO_TAB,
+            /** 결제 넘기기가 열려 있다 */
+            PAYMENT_HELD,
+            /** 지금 화면이 주문서나 결제 인증 화면이다 */
+            PAYMENT_SCREEN,
+            /** 다른 일이 브라우저 차례를 쥐었다 */
+            OTHER_TURN
+        }
+
+
+        static ScreenTarget refused(Refusal refusal) {
+            return new ScreenTarget(null, refusal);
+        }
     }
 
 
