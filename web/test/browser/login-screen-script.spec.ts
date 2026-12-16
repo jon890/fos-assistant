@@ -148,6 +148,31 @@ for (const source of loginScreenSources) {
     expect(await page.inputValue("input")).toBe("");
   });
 
+  test(`[${source.name}] 아이콘 단추는 옆의 이름을 title보다 먼저 쓰고 그 이름으로 좌표를 찾는다 @both`, async ({
+    page,
+  }) => {
+    await page.setContent(
+      '<div><button title="열기"><span style="display:block;width:20px;height:20px"></span></button><p>선택할 앱</p></div>',
+    );
+    const digest = (await source.evaluate(
+      page,
+      command({ op: "digest" }),
+    )) as Digest;
+    const button = digest.elements.find((element) => element.tag === "button")!;
+    expect(button.label).toBe("선택할 앱");
+    const located = (await source.evaluate(
+      page,
+      command({
+        op: "locate",
+        origin: digest.timeOrigin,
+        n: button.n,
+        tag: "button",
+        label: button.label,
+      }),
+    )) as { ok: boolean };
+    expect(located.ok).toBe(true);
+  });
+
   test(`[${source.name}] 칸에 초점을 줄 때 사이트가 초점을 다른 요소로 옮기면 실패와 초점이 간 요소의 태그만 알리고 값은 알리지 않는다 @both`, async ({
     page,
   }) => {
