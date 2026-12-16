@@ -271,7 +271,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 | collection | 그 에이전트가 받는 collection 인가(`agent_memory_collection` 의 줄, 개인 지식, 기본 비서의 자동 영역) |
 
 - 줄이 하나도 없는 에이전트, 찾지 못한 에이전트, 에이전트가 없는 실행은 아무것도 받지 않는다
-- 주인의 기본 비서는 줄과 상관없이 주인 그룹의 collection 목록에서 신원(`identity`)을 뺀 전부를 받는다. 줄을 넣지 않고 읽을 때 계산하므로(`AgentMemoryCollectionService.fixedOf`) 이미 있는 기본 비서도, 나중에 목록에 생긴 영역도 같다. 신원은 관리자가 붙인 줄이 있을 때만 받는다. 다른 에이전트는 지금처럼 줄로 판정한다([영역 아래 이슈 문서 스펙](../memory-topic-thread/spec.md) 의 DECISION2, DECISION16)
+- 주인만 쓰는(`PRIVATE`) 주인의 기본 비서는 줄과 상관없이 주인 그룹의 collection 목록에서 신원(`identity`)을 뺀 전부를 받는다. 줄을 넣지 않고 읽을 때 계산하므로(`AgentMemoryCollectionService.fixedOf`) 이미 있는 기본 비서도, 나중에 목록에 생긴 영역도 같다. 신원은 관리자가 붙인 줄이 있을 때만 받는다. 그룹에 연 기본 비서와 다른 에이전트는 지금처럼 줄로 판정한다([영역 아래 이슈 문서 스펙](../memory-topic-thread/spec.md) 의 DECISION2, DECISION16)
 - 조립한 기억 글 맨 앞에 그 실행이 받는 영역 목록(`# 받는 기억 영역`, 줄마다 `- key: 이름`)을 둔다. 그룹이 고칠 수 있는 기억 절과 따로 두고 기억 예산에 세지 않는다
 - 새 에이전트에는 `AgentCreated` 사건으로 `core` 한 줄을 넣는다. 에이전트를 만드는 경로가 셋이라 경로마다 넣지 않고 이 사건 하나로 넣는다
 - 위임받은 에이전트는 자기 허용으로 판정한다. 부르는 쪽의 허용을 물려받지 않는다
