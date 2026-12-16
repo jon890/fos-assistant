@@ -429,6 +429,19 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("브라우저 서비스가 제공자 창 감지를 받지 못하면 간편 로그인 단추를 누르지 않는다")
+    void doesNotPressWithoutProviderWatch() {
+        doAnswer(call -> {
+            throw new IllegalStateException("subscription failed");
+        }).when(service).watch(any(), anyString(), eq("provider"), any(), any(), any());
+
+        choose(LABEL);
+
+        assertThat(service.requests(Action.PRESS)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("멈춘 탭의 카드는 판단이 고른 간편 로그인 단추를 그 등록 도메인 이름으로 보이고, 자기 아이디 저장값이 있으면 보이지 않는다")
     void freshCardOffersProviders() {
         LoginCardState state = card();

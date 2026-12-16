@@ -29,8 +29,8 @@ final class ProviderWatch implements AutoCloseable {
     /** 로그인 창이 연 탭과 생긴 때다. */
     private final Map<String, Long> created = new ConcurrentHashMap<>();
     private volatile boolean accountStep;
-    private volatile Runnable stop = () -> {
-    };
+    private volatile boolean lost;
+    private Runnable stop;
 
 
     ProviderWatch(String site, LongSupplier nanos) {
@@ -40,17 +40,21 @@ final class ProviderWatch implements AutoCloseable {
 
 
     /**
-     * 그 로그인 창의 감지를 연다. 서비스가 구독을 받지 못하면 사건 없이 돌려준다. 그때는 탭 목록을 읽는 따라가기만으로 계정 단계를 찾는다.
+     * 그 로그인 창의 감지를 연다. 단추를 누르는 쪽은 서비스가 구독을 받았고 연결이 살아 있는지 먼저 본다.
      */
     static ProviderWatch open(BrowserLoginLink service, Target target, String loginTab, String site, LongSupplier nanos) {
         ProviderWatch watch = new ProviderWatch(site, nanos);
         try {
-            watch.stop = service.watch(target, loginTab, "provider", null, watch::event, () -> {
-            });
+            watch.stop = service.watch(target, loginTab, "provider", null, watch::event, () -> watch.lost = true);
         } catch (RuntimeException ex) {
             log.warn("provider login watch failed cause={}", FailureCause.trace(ex));
         }
         return watch;
+    }
+
+
+    boolean ready() {
+        return stop != null && !lost;
     }
 
 
@@ -97,6 +101,8 @@ final class ProviderWatch implements AutoCloseable {
 
     @Override
     public void close() {
-        stop.run();
+        if (stop != null) {
+            stop.run();
+        }
     }
 }
