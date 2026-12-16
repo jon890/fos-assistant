@@ -233,12 +233,8 @@ class McpBrowserPageReadTest {
 
         PageRead auth = new PageRead(PageReadStatus.OK, "pay.example.com", "결제 인증", "", false, List.of(), false, "S1", true, "", false, true);
         screenOn("A1", auth);
-        when(purchase.available(any(), any())).thenReturn(true);
-        assertThat(tools.screenTarget(caller, "current").refusal()).as("구매를 맡긴 탭의 인증").isEqualTo(ScreenTarget.Refusal.PAYMENT_AUTH);
-        when(purchase.available(any(), any())).thenReturn(false);
-        when(purchase.usesChoice(any())).thenReturn(true);
-        assertThat(tools.screenTarget(caller, "current").refusal()).as("마지막 선택으로 맡긴 구매에서 결제 대행 창이 다시 연 창의 인증")
-            .isEqualTo(ScreenTarget.Refusal.PAYMENT_AUTH_WAIT);
+        when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
+        assertThat(tools.screenTarget(caller, "current").refusal()).as("구매 상태로 본 결제 인증").isEqualTo(ScreenTarget.Refusal.PAYMENT_AUTH);
     }
 
 

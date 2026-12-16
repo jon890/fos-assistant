@@ -189,13 +189,26 @@ class McpPaymentToolsTest {
         assertThat(tools.screen(caller, "human_check", "current", null).toString()).contains("type 을 payment", "ORDER_SHEET");
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_AUTH));
         assertThat(tools.screen(caller, "identity", "current", null).toString()).contains("type 을 payment", "VERIFY");
-        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_AUTH_WAIT));
-        assertThat(tools.screen(caller, "identity", "current", null).toString()).contains("결제 인증 카드를 띄운다", "기다린다").doesNotContain("VERIFY");
+
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_HELD));
         assertThat(tools.screen(caller, "identity", "current", null).toString()).contains("결제 화면을 이미 사람에게 넘겼다");
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.OTHER_TURN));
         assertThat(tools.screen(caller, "unknown_screen", "current", null).toString()).contains("browser_turn_wait");
         verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("마지막 선택으로 맡긴 구매에서 type payment VERIFY 는 주문서 넘기기 대신 보낸 결제 뒤 인증 넘기기로 받고, 아니면 까닭을 돌려준다")
+    void choiceVerificationHandoff() {
+        McpCaller caller = caller(false, null);
+        when(browser.usesChoice(caller)).thenReturn(true);
+        when(browser.choiceVerification(caller, "current")).thenReturn(new PaymentTabResult("TAB1", null));
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString()).contains("결제 인증 화면을 사람에게 넘겼다");
+        when(browser.choiceVerification(caller, "current")).thenReturn(new PaymentTabResult(null, "보낸 결제 뒤의 결제 인증 화면이 아니라 넘기지 않았다."));
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString()).contains("refused", "넘기지 않았다");
+        verify(browser, never()).paymentTab(any(), any());
+        verify(handoffs, never()).open(any(), any(), any(), any(), any());
     }
 
 

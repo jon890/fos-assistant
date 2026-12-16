@@ -40,6 +40,9 @@ public class McpPaymentTools {
         "user_asked", "unexpected_page");
     /** 사용자가 넘기라고 한 type 이다. 횟수를 세지 않고 카드가 "말씀하신 대로" 로 알린다. */
     static final String USER_ASKED = "user_asked";
+    /** 맡긴 구매의 결제 인증을 넘긴 결과 글이다. */
+    static final String CHOICE_VERIFY_HANDED = "결제 인증 화면을 사람에게 넘겼다. 사람이 인증을 마치고 '다 했어요' 를 누를 때까지 그 화면을 누르거나 입력하지 않는다. "
+        + "사용자에게 대화의 결제 카드에서 화면을 열어 인증을 마쳐 달라고 한 문장으로 알린다.";
     public static final String REPORT = "payment_orders_report";
     public static final String HANDOFF_LEAD = "Browser handoff of the screen to the user when stuck or before paying.";
     public static final String REPORT_LEAD = "Report the order and payment history you read to check a payment result.";
@@ -76,6 +79,11 @@ public class McpPaymentTools {
         if (unattended(caller)) {
             return refused(UNATTENDED);
         }
+        if (stage == PaymentHandoffs.Stage.VERIFY && browser.usesChoice(caller)) {
+            // 마지막 선택으로 맡긴 구매는 주문서를 넘기지 않지만, 보낸 결제 뒤의 인증은 그 결제 묶음의 인증 넘기기로 넘긴다
+            var verified = browser.choiceVerification(caller, tab);
+            return verified.opened() ? McpToolService.success(CHOICE_VERIFY_HANDED) : refused(verified.refusal());
+        }
         var target = browser.paymentTab(caller, tab);
         if (!target.opened()) {
             return refused(target.refusal());
@@ -102,9 +110,7 @@ public class McpPaymentTools {
                 case NO_TAB -> "지금 화면을 확인하지 못해 넘기지 않았다. browser_page_read 로 화면을 다시 읽고 tab 을 current 로 다시 부른다.";
                 case PAYMENT_HELD -> "결제 화면을 이미 사람에게 넘겼다. 다른 종류로 다시 넘기지 않는다. 사람이 결제 화면을 마칠 때까지 기다린다.";
                 case PAYMENT_SCREEN -> "지금 화면은 주문서다. type 을 payment 로, stage 를 ORDER_SHEET 로 주어 다시 부른다.";
-                case PAYMENT_AUTH -> "지금 화면은 구매를 맡긴 탭의 결제 인증 화면이다. type 을 payment 로, stage 를 VERIFY 로 주어 다시 부른다.";
-                case PAYMENT_AUTH_WAIT -> "지금 화면은 맡긴 구매의 결제 인증 화면이다. 서버가 결제 인증 카드를 띄운다. 화면을 조작하거나 다른 종류로 넘기지 말고, "
-                    + "사용자에게 그 카드에서 결제 인증을 마쳐 달라고 알린 뒤 기다린다.";
+                case PAYMENT_AUTH -> "지금 화면은 맡긴 구매의 결제 인증 화면이다. type 을 payment 로, stage 를 VERIFY 로 주어 다시 부른다.";
                 case OTHER_TURN -> "다른 일이 브라우저를 쓰는 차례라 넘기지 않았다. browser_turn_wait 로 차례를 기다린 뒤 다시 부른다.";
             });
         }

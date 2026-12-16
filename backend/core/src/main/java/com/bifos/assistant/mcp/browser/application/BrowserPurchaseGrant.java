@@ -58,6 +58,27 @@ public class BrowserPurchaseGrant {
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
 
 
+    /**
+     * 그 인증 화면이 결제 인증인가. 인증 칸은 결제와 무관한 본인 확인에도 뜨므로 접수 방식이 아니라 그 실행의 구매 상태로 본다. 맡긴 탭이나 그 탭이 직접 연 탭이거나,
+     * 그 실행의 범위에서 보낸 결제 제출이 결과를 기다리면(결제 대행 창이 다시 연 창에 늦게 뜬 인증 포함) 결제 인증이다.
+     */
+    public boolean paymentAuthentication(McpCaller caller, ScreenRead screen) {
+        if (!screen.read().authenticationRequired()) {
+            return false;
+        }
+        if (available(caller, screen) || paymentHandoffAccess(caller, screen) == PaymentHandoffAccess.ALLOWED) {
+            return true;
+        }
+        return usesChoice(caller) && attended(caller) && submissions.awaitingResult(caller.originExecution());
+    }
+
+
+    /** 마지막 선택으로 맡긴 구매에서 보낸 결제 제출 뒤의 결제 인증 화면을 그 결제 묶음의 인증 넘기기로 넘긴다. 넘겼으면 참이다. */
+    public boolean handChoiceVerification(McpCaller caller, ScreenRead screen) {
+        return usesChoice(caller) && paymentAuthentication(caller, screen) && submissions.handVerification(caller.originExecution(), screen.tabId());
+    }
+
+
     public boolean usesChoice(McpCaller caller) {
         return preparation.usesChoice(caller.originExecution());
     }

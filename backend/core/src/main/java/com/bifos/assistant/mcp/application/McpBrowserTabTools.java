@@ -157,6 +157,37 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
+    /**
+     * 마지막 선택으로 맡긴 구매의 결제 인증 화면을 그 결제 묶음의 인증 넘기기로 넘긴다. 이 흐름은 주문서 넘기기를 받지 않지만, 보낸 결제 제출 뒤 늦게 뜨거나 다른
+     * 창에 뜬 인증은 사람이 마칠 길이 있어야 한다(사용자 결정 2026-12-15, 2026-12-16). 넘겼으면 그 탭이다.
+     */
+    public PaymentTabResult choiceVerification(McpCaller caller, String requested) {
+        if (!purchase.usesChoice(caller) || refuseWrite(caller).isPresent()) {
+            return paymentTabRefused("맡긴 구매의 결제 인증 화면이 아니다. 사람이 연 대화에서 화면을 다시 읽고 확인한다.");
+        }
+        if (actPlan.paymentHeld(caller).isPresent()) {
+            return paymentTabRefused("결제 화면을 이미 사람에게 넘겼다. 사람이 마칠 때까지 기다린다.");
+        }
+        return tabs.withScreenAccess(caller.user().id(), () -> {
+            if (ready(caller).isPresent()) {
+                return paymentTabRefused("결제 인증 화면을 확인하지 못했다. 화면을 다시 읽고 다시 부른다.");
+            }
+            String expected = "current".equals(requested) ? null : requested;
+            ScreenRead screen = readPage(caller, expected, new LinkedHashMap<>(), false, null);
+            if (screen == null || !purchase.handChoiceVerification(caller, screen)) {
+                return paymentTabRefused("보낸 결제 뒤의 결제 인증 화면이 아니라 넘기지 않았다. 결제와 무관한 본인 인증이면 browser_handoff 에 type identity 로 넘긴다.");
+            }
+            return new PaymentTabResult(screen.tabId(), null);
+        });
+    }
+
+
+    /** 그 실행이 마지막 선택으로 구매를 맡긴 흐름인가. */
+    public boolean usesChoice(McpCaller caller) {
+        return purchase.usesChoice(caller);
+    }
+
+
     /** 모델에 탭 번호를 노출하지 않고, 지금도 마지막으로 읽은 문서일 때만 사람에게 넘긴다. */
     public PaymentTabResult paymentTab(McpCaller caller, String requested) {
         if (purchase.usesChoice(caller) || refuseWrite(caller).isPresent() || !purchase.attended(caller) || actPlan.paymentHeld(caller).isPresent()) {
@@ -228,17 +259,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 if (screen.read().paymentScreen()) {
                     return ScreenTarget.Refusal.PAYMENT_SCREEN;
                 }
-                if (!screen.read().authenticationRequired()) {
-                    return null;
-                }
-                // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 구매를 맡긴 실행의 인증만 결제 인증으로 막는다. 누르기 경로와 같은 판정(맡긴 탭)에 더해,
-                // 마지막 선택으로 맡긴 새 구매 흐름은 결제 대행 창이 다시 연 창에도 인증이 뜨므로 그 실행이면 탭을 가리지 않는다
-                boolean choice = purchase.usesChoice(caller);
-                if (choice) {
-                    return ScreenTarget.Refusal.PAYMENT_AUTH_WAIT;
-                }
-                return purchase.available(caller, screen) || purchase.paymentHandoffAccess(caller, screen) == PaymentHandoffAccess.ALLOWED
-                    ? ScreenTarget.Refusal.PAYMENT_AUTH : null;
+                // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 누르기 경로와 같은 판정으로 그 실행의 구매 상태가 결제 인증이라 할 때만 막는다
+                return purchase.paymentAuthentication(caller, screen) ? ScreenTarget.Refusal.PAYMENT_AUTH : null;
             });
         } catch (RuntimeException ex) {
             log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());

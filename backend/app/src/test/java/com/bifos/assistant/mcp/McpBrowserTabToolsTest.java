@@ -1117,6 +1117,30 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("다 했어요 뒤 이어 가는 새 실행이 같은 화면을 다시 넘겨도 같은 대화, 탭, 종류로 횟수를 이어 세어 세 번째는 멈추라고 거절한다")
+    void screenHandoffLimitSpansContinuations() throws Exception {
+        cdp.pageRead = page("https://mail.example.com/challenge", """
+            {"ref":"e1","kind":"button","label":"Verify you are human","free_click":true,"effect":"locked"}""");
+        var handoff = json.createObjectNode().put("type", "human_check").put("tab", "current");
+        for (int round = 0; round < 2; round++) {
+            // 이어 가기마다 새 루트 실행이 부른다
+            root = McpCallSigner.newRoot();
+            run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
+            readBeforeAction();
+            assertThat(text(call("browser_handoff", handoff))).as("round " + round).contains("handed_off");
+            var open = handoffs.open(current(dad), conversation.id());
+            handoffs.close(actions.findByPublicId(open.getFirst().handoffId()).orElseThrow(), false, HandoffOutcome.DONE);
+        }
+        root = McpCallSigner.newRoot();
+        run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
+        readBeforeAction();
+
+        assertThat(text(call("browser_handoff", handoff))).contains("refused", "두 번");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("사용자가 넘기라고 한 화면은 횟수를 세지 않아 카드를 닫은 뒤에도 다시 넘기고, 카드 한 줄에 사용자 요청 표시를 단다")
     void userAskedHandoffIsNotCapped() throws Exception {
         cdp.pageRead = page("https://mail.example.com/inbox", """

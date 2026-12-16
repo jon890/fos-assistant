@@ -31,6 +31,7 @@ import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,6 +68,10 @@ public class ControlPlaneApprovals {
         HandoffNeed.UNEXPECTED_PAGE);
     /** 같은 실행과 탭, 같은 종류로 넘기는 횟수의 상한이다. 넘긴 뒤 같은 까닭으로 또 막히면 한 번 더 넘기고 그다음은 멈춘다. */
     static final int SCREEN_HANDOFFS = 2;
+    /** 같은 화면을 넘긴 횟수를 세는 시간이다. 이어 가기로 실행이 바뀌어도 이 시간 안의 같은 대화, 탭, 종류는 한 일로 센다. */
+    static final Duration SCREEN_WINDOW = Duration.ofMinutes(30);
+    /** 사용자가 넘기라고 한 넘기기 줄의 인자 해시 머리다. 횟수 세기에서 빠지게 한다. */
+    private static final String USER_ASKED_ARGS = "user_asked:";
     /** 사용자가 넘기라고 해서 넘긴 카드의 한 줄이다. 웹의 {@code USER_ASKED_NOTE} 와 같아야 한다. */
     public static final String USER_ASKED_NOTE = "말씀하신 대로 화면을 넘겼어요.";
     private static final String UNREADABLE = "요청 내용을 읽을 수 없어 실행하지 않았어요";
@@ -190,25 +195,19 @@ public class ControlPlaneApprovals {
             // 같은 탭을 이미 사람에게 넘겼다. 종류가 달라도 사람이 보는 카드는 하나라 그 카드를 쓴다
             return BrowserTabRequests.ScreenHandoff.ALREADY_OPEN;
         }
-        String dedupeKey = null;
-        if (userAsked) {
-            // 사용자가 넘기라고 한 것은 횟수를 세지 않는다. 열린 카드가 없으면 늘 새로 연다
-            dedupeKey = Sha256.hex("fos-screen-handoff:" + user.id() + ":" + originExecutionId + ":" + tabId + ":user_asked:" + clock.instant());
-        }
-        for (int round = 0; round < SCREEN_HANDOFFS && dedupeKey == null; round++) {
-            String key = Sha256.hex("fos-screen-handoff:" + user.id() + ":" + originExecutionId + ":" + tabId + ":" + need.wire() + ":" + round);
-            if (actions.findByDedupeKey(key).isEmpty()) {
-                dedupeKey = key;
-            }
-        }
-        if (dedupeKey == null) {
+        Instant now = clock.instant();
+        // "다 했어요" 뒤 이어 가기는 새 실행이라 실행 번호로 세면 매번 첫 번째가 된다. 같은 대화, 탭, 종류로 최근에 넘긴 카드를 센다.
+        // 사용자가 넘기라고 한 것은 세지 않고, 그 줄은 인자 해시를 달리 적어 세는 데서 빠진다
+        String argsHash = Sha256.hex(userAsked ? USER_ASKED_ARGS + tabId : tabId);
+        if (!userAsked && actions.countScreenHandoffs(user.id(), origin.conversationId(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_PAGE_ACT,
+            tabId, need, Sha256.hex(tabId), now.minus(SCREEN_WINDOW)) >= SCREEN_HANDOFFS) {
             return BrowserTabRequests.ScreenHandoff.LIMIT;
         }
-        Instant now = clock.instant();
+        String dedupeKey = Sha256.hex("fos-screen-handoff:" + user.id() + ":" + originExecutionId + ":" + tabId + ":" + need.wire() + ":" + now);
         String tool = ControlPlaneActions.BROWSER_PAGE_ACT;
         var decision = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE);
         var action = ConnectorAction.decided(user.id(), ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin,
-            ControlPlaneActions.hermesTool(tool), tool, decision, true, dedupeKey, Sha256.hex(tabId), now);
+            ControlPlaneActions.hermesTool(tool), tool, decision, true, dedupeKey, argsHash, now);
         action.handOff(ActionHandoff.open(need, tabId, now));
         actions.saveAndFlush(action);
         // 비서 글은 줄 번호로 봉인하므로 줄을 먼저 저장한 뒤 적는다. 같은 트랜잭션이라 끝날 때 함께 저장된다

@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -196,6 +197,30 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", true, "", true, auth);
         return !gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
             next -> new ScreenRead(next, after, null)).refused();
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매의 결제를 보내기 전에는 다른 창의 본인 인증을 결제 인증으로 보지 않고, 보낸 뒤 결과를 기다리는 동안 다른 창에 늦게 뜬 인증은 결제 인증으로 보아 같은 결제 묶음의 인증 넘기기로 넘긴다")
+    void lateVerificationAfterSubmit() {
+        var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,
+            submissions);
+        var actor = new McpCaller(user, caller, new McpCallContext(session, session, "call-2"));
+        var authRead = new PageRead(PageReadStatus.OK, "card.example", "카드 인증", "", false, List.of(), false, "doc-auth", true, "", false, true);
+        var auth = new ScreenRead("GRAND", authRead, null, "https://card.example/auth", "1");
+        assertThat(gate.paymentAuthentication(actor, auth)).as("보낸 결제가 없으면 구매와 무관한 본인 인증이다").isFalse();
+
+        choose(2000);
+        assertThat(click(order("컵", 2000, 18900, false), false)).isTrue();
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+
+        assertThat(gate.paymentAuthentication(actor, auth)).as("결과를 기다리는 결제 뒤의 인증").isTrue();
+        assertThat(gate.handChoiceVerification(actor, auth)).isTrue();
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.HANDED);
+        var verify = handoff();
+        assertThat(verify.handoff().need()).isEqualTo(HandoffNeed.PAYMENT);
+        assertThat(verify.handoff().tab()).isEqualTo("GRAND");
+        assertThat(clicks).hasValue(1);
     }
 
 

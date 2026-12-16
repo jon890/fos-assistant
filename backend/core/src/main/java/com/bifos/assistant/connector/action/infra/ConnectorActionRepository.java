@@ -564,6 +564,17 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         @Param("userId") Long userId, @Param("connectorId") String connectorId, @Param("toolName") String toolName);
 
 
+    /** 그 대화와 탭에 그 종류로 {@code since} 뒤에 연 Control Plane 넘기기 줄의 수다. 인자 해시가 같은 줄만 센다. 비서가 같은 화면을 넘긴 횟수 상한에 쓴다. */
+    @Query("""
+            select count(a) from ConnectorAction a
+            where a.userId = :userId and a.conversationId = :conversationId and a.connectorId = :connectorId and a.toolName = :toolName
+              and a.handoff.tab = :tab and a.handoff.need = :need and a.argsSha256 = :argsSha256 and a.createdAt >= :since
+            """)
+    long countScreenHandoffs(@Param("userId") Long userId, @Param("conversationId") Long conversationId, @Param("connectorId") String connectorId,
+        @Param("toolName") String toolName, @Param("tab") String tab, @Param("need") HandoffNeed need, @Param("argsSha256") String argsSha256,
+        @Param("since") Instant since);
+
+
     /** 그 사용자의 그 탭에 열린 넘기기가 있는가. 종류와 넘긴 쪽(플러그인, Control Plane)을 가리지 않는다. 사람에게 화면을 넘기기 전에 본다. */
     @Query("""
             select count(a) > 0 from ConnectorAction a
