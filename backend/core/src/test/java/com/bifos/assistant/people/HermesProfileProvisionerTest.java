@@ -98,22 +98,42 @@ class HermesProfileProvisionerTest {
 
 
     /**
-     * profile 이 만들어지면 MCP 등록이 이미 붙어 있다. 토큰 없는 연결 실패가 쌓이면 Hermes 가 다시 붙는
-     * 간격을 늘리므로 토큰을 가장 먼저 넣는다.
+     * 만들기 요청 안에서 gateway 가 MCP 에 붙는다. 그때 토큰이 없으면 연결이 실패하고 Hermes 가 다시 붙기를 미뤄 첫 대화가 도구 없이
+     * 돈다. 그래서 토큰을 만들기 전에 발급해 만들기 요청에 함께 보내고, 뒤의 env 쓰기에는 넣지 않는다.
      */
     @Test
-    @DisplayName("profile 에 묶인 MCP 토큰을 발급해 가장 먼저 env 에 넣는다")
-    void issuesProfileBoundMcpTokenAndPutsItFirstInEnv(@TempDir Path dir) {
+    @DisplayName("MCP 토큰을 만들기 전에 발급해 만들기 요청에 함께 보낸다")
+    void issuesMcpTokenBeforeCreateAndSendsItWithCreate(@TempDir Path dir) {
+        // 발급이 불린 시점에 profile 이 아직 만들어지지 않았는지를 그 자리에서 기록한다.
+        List<String> createdWhenIssued = new ArrayList<>();
+        when(tokens.issue(anyString(), anyString())).thenAnswer(call -> {
+            createdWhenIssued.addAll(dashboard.createdProfiles());
+            return new IssuedToken(new AgentTokenView(1L, PROFILE, "label", Instant.EPOCH, null, null), RAW_TOKEN);
+        });
+
         provisionerAt(dir).provision(PROFILE);
 
         verify(tokens).issue(eq(PROFILE), anyString());
+        assertThat(createdWhenIssued).as("토큰을 발급할 때 이미 만든 profile").isEmpty();
+        assertThat(dashboard.env(PROFILE).get("MCP_FOS_ASSISTANT_API_KEY")).isEqualTo(RAW_TOKEN);
         assertThat(dashboard.envWrites())
             .extracting(EnvWrite::profile, EnvWrite::key)
             .containsExactly(
-                tuple(PROFILE, "MCP_FOS_ASSISTANT_API_KEY"),
                 tuple(PROFILE, "API_SERVER_MODEL_NAME"),
                 tuple(PROFILE, "API_SERVER_KEY"));
-        assertThat(dashboard.env(PROFILE).get("MCP_FOS_ASSISTANT_API_KEY")).isEqualTo(RAW_TOKEN);
+        verify(tokens, never()).revokeAllFor(anyString());
+    }
+
+
+    /** 이름이 이미 쓰이면 그 이름의 profile 이 쓰는 토큰은 살아 있어야 한다. 방금 발급한 토큰만 거둔다. */
+    @Test
+    @DisplayName("만들지 못하면 방금 발급한 토큰만 폐기한다")
+    void revokesOnlyIssuedTokenWhenCreateFails(@TempDir Path dir) {
+        dashboard.failOnCreate(() -> new ApiException(ErrorCode.HERMES_PROFILE_EXISTS, "already taken"));
+
+        assertThatThrownBy(() -> provisionerAt(dir).provision(PROFILE)).isInstanceOf(ApiException.class);
+
+        verify(tokens).revokeIssued(1L);
         verify(tokens, never()).revokeAllFor(anyString());
     }
 

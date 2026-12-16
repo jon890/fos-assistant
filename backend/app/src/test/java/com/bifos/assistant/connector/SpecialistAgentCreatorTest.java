@@ -266,7 +266,7 @@ class SpecialistAgentCreatorTest {
         assertCode(() -> creator.create(owner, SINGLE, INTRODUCTION, false), ErrorCode.CONNECTOR_SINGLE_BINDING);
 
         assertThat(agents.countByOwnerUserIdAndDeletedAtIsNull(owner.id())).isEqualTo(1);
-        verify(dashboard, never()).createProfile(anyString());
+        verify(dashboard, never()).createProfile(anyString(), anyString());
     }
 
 
