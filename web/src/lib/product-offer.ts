@@ -1,9 +1,9 @@
-import type { components } from "@/lib/contracts/generated/control-plane";
 import { PICKERS, type OfferPicker } from "./offer-state.ts";
 import {
   safePurchaseApproval,
   type PurchaseApproval,
 } from "./purchase-approval.ts";
+import { safeLastChoice, type LastChoice } from "./last-choice.ts";
 
 export {
   offerExpired,
@@ -80,7 +80,11 @@ export type ProductOffer = {
   actionId: string | null;
   /** 주문서를 읽은 뒤의 최종 구매 승인 카드다. 없으면 `null` 이다 */
   purchaseApproval: PurchaseApproval | null;
-  lastChoice?: components["schemas"]["LastChoiceView"];
+  /**
+   * 맡긴 구매의 마지막 선택 카드다(`last-choice.ts`). 있으면 `snapshot` 은 제목만 든 빈 원문이고 `choice` 와 `purchaseApproval` 은
+   * 없다. 없으면 이전 방식의 판매처 고르기 카드다
+   */
+  lastChoice?: LastChoice;
 };
 
 /** 묶음 이름마다 고른 값 글이다. */
@@ -207,12 +211,25 @@ export function safeProductOffer(value: unknown): ProductOffer {
   const expiresAt = need(text(item.expiresAt, 64));
   if (Number.isNaN(Date.parse(expiresAt))) throw new Error();
   const root = item.rootExecutionId;
+  const rootExecutionId =
+    typeof root === "number" && Number.isSafeInteger(root) ? root : null;
+  if (item.lastChoice != null)
+    return {
+      offerId,
+      status: item.status as OfferStatus,
+      expiresAt,
+      rootExecutionId,
+      snapshot: titleOnly(item.snapshot),
+      choice: null,
+      actionId,
+      purchaseApproval: null,
+      lastChoice: safeLastChoice(item.lastChoice),
+    };
   return {
     offerId,
     status: item.status as OfferStatus,
     expiresAt,
-    rootExecutionId:
-      typeof root === "number" && Number.isSafeInteger(root) ? root : null,
+    rootExecutionId,
     snapshot: safeSnapshot(item.snapshot),
     // 고르기 전에 시간이 지난 카드의 다시 찾기는 choice 에 누른 시각(`retried_at`)만 적는다. 고른 값이 아니므로 고르지 않은 카드로 읽는다.
     choice:
@@ -268,6 +285,19 @@ function safeSnapshot(value: unknown): OfferSnapshot {
       ),
       quantity: need(quantity(defaults.quantity)),
     },
+  };
+}
+
+/** 마지막 선택 카드의 원문은 제목뿐이다. 후보는 `lastChoice` 에 있다 */
+function titleOnly(value: unknown): OfferSnapshot {
+  return {
+    title: need(text(need(object(value)).title, 200)),
+    image_url: null,
+    last_purchase: null,
+    compare_url: null,
+    sellers: [],
+    others: [],
+    defaults: null,
   };
 }
 

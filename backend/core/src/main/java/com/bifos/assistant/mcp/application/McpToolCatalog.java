@@ -28,6 +28,10 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class McpToolCatalog {
+    /** 후보 도구의 개수 한도다. 서버 검증(`ChoiceReports`)과 화면(`web/src/lib/last-choice.ts`)이 같은 값을 쓴다. */
+    private static final int CANDIDATES_MAX = 20;
+    private static final int OPTIONS_MAX = 100;
+    private static final int CARDS_MAX = 20;
     /**
      * 도구 설명 첫 문장에 붙이는 영어 요지다. Hermes 의 도구 검색은 영어 낱말만 색인하고 매 실행 목록에는 설명의 첫 문장만 들어가서,
      * 무엇을 하는지와 언제 부르는지를 영어 한 문장으로 한국어 설명 앞에 둔다. 서비스 이름과 사이트 이름은 넣지 않는다.
@@ -272,13 +276,13 @@ public class McpToolCatalog {
             "properties", Map.ofEntries(Map.entry("id", text), Map.entry("title", text), Map.entry("store", text), Map.entry("url", text),
                 Map.entry("priceKrw", number), Map.entry("available", flag), Map.entry("imageUrl", text), Map.entry("compareUrl", text),
                 Map.entry("shippingKrw", number), Map.entry("arrival", text), Map.entry("lastPriceKrw", number), Map.entry("lastPaidAt", text),
-                Map.entry("options", Map.of("type", "array", "items", option))));
+                Map.entry("options", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", option))));
         var card = Map.of("type", "object", "additionalProperties", false, "required", List.of("issuer", "lastFour"),
             "properties", Map.of("issuer", text, "lastFour", Map.of("type", "string", "pattern", "^[0-9]{4}$")));
         return List.of(
             Map.of("name", PurchaseCandidates.OFFER, "description", "사람이 직접 고를 구매 후보와 옵션을 제시한다. 이 도구는 주문하지 않는다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("candidates"), "additionalProperties", false,
-                    "properties", Map.of("candidates", Map.of("type", "array", "items", candidate),
+                    "properties", Map.of("candidates", Map.of("type", "array", "maxItems", CANDIDATES_MAX, "items", candidate),
                         "quantity", number, "budgetKrw", number))),
             Map.of("name", PurchaseCandidates.REPORT, "description", "결제 없이 읽은 조건을 보고한다. 등록 카드는 발급사와 끝 네 자리만 보낸다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("offerId", "revision", "lookupId", "shippingKrw", "discountKrw",
@@ -288,7 +292,7 @@ public class McpToolCatalog {
                         Map.entry("discountKrw", number), Map.entry("destination", text),
                         Map.entry("pointsSupported", flag), Map.entry("balanceKrw", number),
                         Map.entry("usableKrw", number), Map.entry("cardsSupported", flag),
-                        Map.entry("cards", Map.of("type", "array", "items", card)),
+                        Map.entry("cards", Map.of("type", "array", "maxItems", CARDS_MAX, "items", card)),
                         Map.entry("ready", flag)),
                     "additionalProperties", false)));
     }
