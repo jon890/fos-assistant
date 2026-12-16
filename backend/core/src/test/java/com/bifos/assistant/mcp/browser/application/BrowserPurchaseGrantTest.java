@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.application.dto.ScreenRead;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -14,6 +15,7 @@ import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
 import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -23,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -286,6 +289,65 @@ class BrowserPurchaseGrantTest {
 
         assertThat(judge.clickRef(caller, clickScreen(button("e2", "배송 안내")), "e1")).isEmpty();
         assertThat(judge.clickRef(caller, clickScreen(button("e1", "상품 선택"), button("e2", "배송 안내")), "e1")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("구매 탭에 일반 경로에서 다시 찾은 클릭이 들어오면 실행하지 않는다")
+    void refusesReboundClickWithPurchaseGrant() {
+        var grants = mock(PurchaseTabGrants.class);
+        var tabs = mock(BrowserTabControl.class);
+        var acts = mock(BrowserPageActs.class);
+        var gate = new BrowserPurchaseGrant(grants, mock(PurchasePreparationGrants.class), tabs, acts, RESOURCES,
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+        var caller = clickCaller(mock(AgentExecution.class));
+        var scope = caller.browserTabScope();
+        when(grants.find(7L, scope, "T1")).thenReturn(Optional.of(GRANT));
+        when(tabs.list(7L, scope)).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "상품", PRODUCT))));
+
+        var result = gate.act(caller, VIEW, List.of(PageStep.click("e1")), false, mock(PageActLog.class), true).orElseThrow();
+        assertThat(result.refused()).isTrue();
+        assertThat(result.body()).containsEntry("status", "purchase_page_changed");
+        verifyNoInteractions(acts);
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매 탭에서는 같은 단추라도 번호가 밀리면 엄격하게 거절한다")
+    void usesExactClickInBoundPurchaseTab() {
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var tabs = mock(BrowserTabControl.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, null, RESOURCES,
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        when(tabs.screenSince(7L)).thenReturn(Optional.of(Instant.EPOCH));
+        when(preparation.bind(execution, "T1", Instant.EPOCH, "S1", false)).thenReturn(Optional.of(mock(Bound.class)));
+        var seen = clickScreen(button("e1", "상품 선택"));
+        gate.remember(caller, seen);
+
+        assertThat(gate.clickRef(caller, seen, "e1")).contains(new ObservedClick("e1", false));
+        assertThat(gate.clickRef(caller, clickScreen(button("e2", "상품 선택")), "e1")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("결제 화면에서는 같은 단추라도 번호가 밀리면 다시 찾지 않는다")
+    void doesNotRebindOnPaymentScreen() {
+        var caller = clickCaller(mock(AgentExecution.class));
+        judge.remember(caller, clickScreen(button("e1", "상품 선택")));
+        var payment = new PageRead(READ.status(), READ.site(), "", "", false, List.of(button("e2", "상품 선택")),
+            false, READ.document(), false, "", true);
+
+        assertThat(judge.clickRef(caller, new ScreenRead("T1", payment, null), "e1")).isEmpty();
+    }
+
+
+    private static McpCaller clickCaller(AgentExecution execution) {
+        return new McpCaller(new CurrentUser(7L, "test@example.com", "테스트", 1L, UserRole.MEMBER),
+            execution, new McpCallContext("root", "root", "call"));
     }
 
 

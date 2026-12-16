@@ -11,7 +11,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.domain.CdpFailure;
@@ -46,6 +49,7 @@ import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
+import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
@@ -66,6 +70,7 @@ class McpBrowserActGrantTest {
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
     private final BrowserTabRequests requests = mock(BrowserTabRequests.class);
     private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
+    private final LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
     private final CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final AgentExecution execution = mock(AgentExecution.class);
     private final McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
@@ -92,7 +97,6 @@ class McpBrowserActGrantTest {
         BrowserToolSites toolSites = new BrowserToolSites();
         BrowserRunFrames frames = mock(BrowserRunFrames.class);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
-        LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
         BrowserToolAccess access = new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
             mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES);
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
@@ -164,6 +168,35 @@ class McpBrowserActGrantTest {
 
         assertThat(tools.act(caller, "T1", steps).get("isError")).isEqualTo(false);
         verify(acts).act(eq(7L), any(PageActScreen.class), any(), eq(current), eq(false), eq(log));
+    }
+
+
+    @Test
+    @DisplayName("구매 제한 탭의 클릭과 단일 조작은 현재 번호로 다시 찾지 않고 엄격하게 대조한다")
+    void restrictedTabUsesStrictObservation() {
+        when(purchase.restrictFreeClick(eq(caller), eq("T1"), any())).thenReturn(true);
+        when(purchase.stale(eq(caller), any(), eq(List.of("e1")))).thenReturn(true);
+
+        assertThat(tools.act(caller, "T1", steps).toString()).contains("page_changed");
+        assertThat(tools.click(caller, "T1", "e1").toString()).contains("page_changed");
+        verify(purchase, never()).clickRef(any(), any(), any());
+        verifyNoInteractions(acts);
+    }
+
+
+    @Test
+    @DisplayName("누르기 도구는 다시 찾은 번호로 로그인 화면을 확인한 뒤 그 단추를 누른다")
+    void clickUsesCurrentRefForLoginAndClick() {
+        screenOn("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "", "", false,
+            List.of(Map.of("ref", "e3", "kind", "button", "label", "사이즈 펼치기")), false, "S1"));
+        when(purchase.clickRef(eq(caller), any(), eq("e1"))).thenReturn(Optional.of(new ObservedClick("e3", true)));
+        when(acts.click(eq(7L), any(PageActScreen.class), eq("e3"), any(), eq(false)))
+            .thenReturn(new PageClick(PageClick.Status.CLICKED, "shop.example.test"));
+
+        assertThat(tools.click(caller, "T1", "e1").get("isError")).isEqualTo(false);
+        var ordered = inOrder(loginGuard, acts);
+        ordered.verify(loginGuard).refusal(caller, "T1", List.of("e3"));
+        ordered.verify(acts).click(eq(7L), any(PageActScreen.class), eq("e3"), any(), eq(false));
     }
 
 
