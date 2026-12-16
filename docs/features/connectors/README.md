@@ -1,6 +1,6 @@
 # 플러그인과 연결
 
-<!-- scripts/docs/move-features.ts 가 만든다. 고치지 말고 기능 README 를 고친 뒤 그 스크립트를 돌린다. -->
+<!-- scripts/docs/area-index.ts 가 만든다. 고치지 말고 기능 README 를 고친 뒤 그 스크립트를 돌린다. -->
 
 상태 칸은 기능 README 맨 위 `상태:` 줄을 옮긴 것이다. 값의 뜻은 [ADR-20261201 / feature-areas](../../adr/ADR-20261201-feature-areas.md) 가 갖는다.
 
@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | [커리어 근거 문서](career-evidence/README.md) | 일부 구현 | [스펙](career-evidence/spec.md), [설계](career-evidence/design.md) |
 | [대화로 하는 서비스 연결과 브라우저 카드](chat-service-connection/README.md) | 구현됨 | [스펙](chat-service-connection/spec.md), [설계](chat-service-connection/design.md) |
-| [연결마다 할 수 있는 일과 안전 장치 설명](connection-guide/README.md) | 설계까지 | [스펙](connection-guide/spec.md), [설계](connection-guide/design.md) |
+| [연결마다 할 수 있는 일과 안전 장치 설명](connection-guide/README.md) | 구현됨 | [스펙](connection-guide/spec.md), [설계](connection-guide/design.md) |
 | [플러그인 연결](connector/README.md) | 구현됨 | [스펙](connector/spec.md), [설계](connector/design.md) |
 | [플러그인 계정 연결 단추](connector-oauth/README.md) | 구현됨 | [스펙](connector-oauth/spec.md), [설계](connector-oauth/design.md) |
 | [플러그인 도구 정책과 승인](connector-policy/README.md) | 구현됨 | [스펙](connector-policy/spec.md) |

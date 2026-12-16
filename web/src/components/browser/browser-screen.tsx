@@ -53,11 +53,10 @@ export function BrowserScreen({
   const stream = useScreenStream({ onOpen, onScreen, areaRef });
   const { frame, closed, notice, setNotice, send, reopen, dialog } = stream;
   // 사람이 쥐지 않으면 보기 전용이다(browser-lock 스펙 REQ1). 서버도 입력을 버리므로 여기서 막는 것은 보이는 모양이다.
-  const band = closed === null ? holdBand(stream.owner, stream.hold) : null;
+  const band = closed === null ? holdBand(stream.owner) : null;
   const viewOnly = blocksInput(band);
   const inputOff = closed !== null || viewOnly;
   const holds = useScreenHold({
-    setHold: stream.setHold,
     setOwner: stream.setOwner,
     ownerSeq: stream.ownerSeq,
     band,

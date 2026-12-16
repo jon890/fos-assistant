@@ -232,8 +232,6 @@ paths:
                     $ref: '#/components/schemas/BrowserScreenView'
                   dialog:
                     $ref: '#/components/schemas/BrowserScreenDialog'
-                  hold:
-                    $ref: '#/components/schemas/BrowserScreenHold'
                   owner:
                     $ref: '#/components/schemas/BrowserOwnerView'
                   closed:
@@ -562,17 +560,6 @@ components:
           type: string
         message:
           type: string
-    BrowserScreenHold:
-      type: object
-      description: 옛 웹을 위한 주인 사건이다. 새 웹은 owner 사건을 쓴다. 한 배포 동안 남기고 다음 브라우저 PR 이 지운다
-      required:
-      - human
-      - approved
-      properties:
-        human:
-          type: boolean
-        approved:
-          type: boolean
     BrowserScreenClosed:
       type: object
       required:

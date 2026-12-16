@@ -25,6 +25,7 @@ import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
@@ -101,6 +102,14 @@ class KnowledgeDocumentsTest {
 
     private KnowledgeResult write(String key, String title, String content, Long memoryId) {
         return knowledge.write(DAD, new KnowledgeWriteRequest(key, title, content, memoryId, EXECUTIONS.incrementAndGet(), 77L, false, List.of()));
+    }
+
+
+    /** 건강 영역까지 받는 에이전트처럼 영역을 골라 쓴다. */
+    private KnowledgeResult writeIn(String collection, String key, String title, String content, Long memoryId, String summary) {
+        return knowledge.write(DAD, MemoryAccess.of(Set.of("core", "health", MemoryCollection.KNOWLEDGE.key())),
+            new KnowledgeWriteRequest(key, title, content, memoryId, EXECUTIONS.incrementAndGet(), 77L, false, List.of(), summary, List.of(), collection),
+            null);
     }
 
 
@@ -249,7 +258,7 @@ class KnowledgeDocumentsTest {
 
 
     @Test
-    @DisplayName("남의 문서, 일반 기억 항목, 다른 collection 문서는 고치거나 보관할 대상이 아니다")
+    @DisplayName("남의 문서, 일반 기억 항목, 받지 않는 영역의 문서는 고치거나 보관할 대상이 아니다")
     void targetsOnlyOwnKnowledgeDocuments() {
         Long kids = knowledge.write(KID, new KnowledgeWriteRequest("exam", "기말 시험", "다음 주 시험", null, 1L, 78L, false, List.of())).memoryId();
         Long plain = memories.create(DAD, MemoryScope.USER, "일반 기억", "본문", false).id();
@@ -259,6 +268,60 @@ class KnowledgeDocumentsTest {
         assertThat(write(null, "고침", "고친 본문", plain).outcome()).isEqualTo(Outcome.TARGET_NOT_FOUND);
         assertThat(write(null, "고침", "고친 본문", other).outcome()).isEqualTo(Outcome.TARGET_NOT_FOUND);
         assertThat(archive(kids).outcome()).isEqualTo(Outcome.TARGET_NOT_FOUND);
+    }
+
+
+    @Test
+    @DisplayName("모델이 고른 받는 영역에 이슈 문서를 만들고 요약과 함께 다음 조립의 요약 구역에 그 영역 key 로 든다")
+    void writesIssueDocumentInChosenArea() {
+        KnowledgeResult created = writeIn("health", "ankle-sprain", "발목 염좌", "왼쪽 발목 인대가 늘어나 반깁스를 했다", null, "반깁스 중, 다음 주 재진");
+
+        assertThat(created.outcome()).isEqualTo(Outcome.CREATED);
+        Memory stored = memory(created.memoryId());
+        assertThat(stored.collection()).isEqualTo("health");
+        assertThat(stored.entryType()).isEqualTo(MemoryEntryType.DOCUMENT);
+        assertThat(stored.summary()).isEqualTo("반깁스 중, 다음 주 재진");
+    }
+
+
+    @Test
+    @DisplayName("받지 않는 영역과 작업 지식 영역에는 새 문서를 만들지 않고 영역을 다시 고르라고 답한다")
+    void refusesAreasNotReceived() {
+        assertThat(writeIn("finance", "budget", "예산", "이번 달 예산", null, null).outcome()).isEqualTo(Outcome.COLLECTION_NOT_ALLOWED);
+        assertThat(writeIn("task-knowledge", "site-tip", "요령", "본문", null, null).outcome()).isEqualTo(Outcome.COLLECTION_NOT_ALLOWED);
+        assertThat(repository.findAll()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사람이 화면에서 만든 받는 영역의 문서를 memory_id 로 고치면 같은 문서의 본문과 요약이 바뀐다")
+    void updatesScreenDocumentByMemoryId() {
+        Long screen = memories.createDocument(DAD, "health", "knee", "무릎 통증", "계단에서 아프다").id();
+
+        KnowledgeResult updated = writeIn(null, null, "무릎 통증", "계단에서 아프고 병원 예약을 했다", screen, "병원 예약함");
+
+        assertThat(updated.outcome()).isEqualTo(Outcome.UPDATED);
+        assertThat(updated.memoryId()).isEqualTo(screen);
+        assertThat(memory(screen).content()).contains("병원 예약");
+        assertThat(memory(screen).summary()).isEqualTo("병원 예약함");
+        assertThat(memory(screen).collection()).isEqualTo("health");
+    }
+
+
+    @Test
+    @DisplayName("같은 사용자의 다른 영역에 같은 key 의 문서가 있으면 만들지 않고, 받는 영역이면 그 번호를, 받지 않는 영역이면 번호 없이 알린다")
+    void refusesSameKeyInOtherArea() {
+        Long known = writeIn("core", "ankle", "발목", "본문", null, null).memoryId();
+        Long hidden = memories.createDocument(DAD, "finance", "insurance", "보험", "본문").id();
+
+        KnowledgeResult visible = writeIn("health", "ankle", "발목 염좌", "본문", null, null);
+        KnowledgeResult unseen = writeIn("health", "insurance", "보험 청구", "본문", null, null);
+
+        assertThat(visible.outcome()).isEqualTo(Outcome.KEY_EXISTS);
+        assertThat(visible.memoryId()).isEqualTo(known);
+        assertThat(unseen.outcome()).isEqualTo(Outcome.KEY_EXISTS);
+        assertThat(unseen.memoryId()).isNull();
+        assertThat(repository.findAll()).extracting(Memory::id).containsExactlyInAnyOrder(known, hidden);
     }
 
 

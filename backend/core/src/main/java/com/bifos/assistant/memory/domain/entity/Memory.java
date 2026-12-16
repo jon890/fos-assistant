@@ -2,6 +2,7 @@ package com.bifos.assistant.memory.domain.entity;
 
 import com.bifos.assistant.shared.domain.CreatedAtEntity;
 import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.MemoryPlacement;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.MemoryProvenanceConverter;
@@ -297,10 +298,10 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     }
 
 
-    /** 요약은 개인 범위의 사실과 개인 지식 문서만 가진다. 그룹 기억, 다른 문서, 출처 원문은 빈 글만 받는다. null 은 빈 글이다. */
+    /** 요약은 개인 범위의 주제 문서(사실과 작업 지식 밖의 문서)만 가진다. 그룹 기억, 작업 지식, 출처 원문은 빈 글만 받는다. null 은 빈 글이다. */
     private String requireSummary(String summary) {
         String value = summary == null ? "" : summary;
-        boolean summarized = entryType == MemoryEntryType.MEMORY || entryType == MemoryEntryType.DOCUMENT && MemoryCollection.KNOWLEDGE.key().equals(collection);
+        boolean summarized = MemoryTopics.topicEntry(entryType, collection);
         if (!value.isEmpty() && (scope != MemoryScope.USER || !summarized)) {
             throw new IllegalArgumentException("only a user memory has a summary");
         }

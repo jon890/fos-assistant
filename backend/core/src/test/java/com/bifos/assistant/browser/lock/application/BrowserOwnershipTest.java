@@ -29,7 +29,6 @@ import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -129,13 +128,12 @@ class BrowserOwnershipTest {
 
 
     @Test
-    @DisplayName("가져오기를 막는 승인한 실행이 돌면 주인이 승인한 실행이고, hold 사건의 approved 가 참이다")
+    @DisplayName("가져오기를 막는 승인한 실행이 돌면 주인이 승인한 실행이다")
     void approvedRunOwns() {
         approvedRun.set(true);
         turns.request(USER, "turn:1", 3L, false);
 
         assertThat(ownership.refreshed(USER)).isEqualTo(BrowserOwner.APPROVED);
-        assertThat(BrowserOwnership.view(BrowserOwner.APPROVED)).isEqualTo(Map.of("human", false, "approved", true));
     }
 
 
@@ -152,7 +150,6 @@ class BrowserOwnershipTest {
 
         assertThat(ownership.owner(USER)).isEqualTo(BrowserOwner.HUMAN);
         assertThat(ownership.human(USER)).isTrue();
-        assertThat(BrowserOwnership.view(BrowserOwner.HUMAN)).isEqualTo(Map.of("human", true, "approved", false));
     }
 
 

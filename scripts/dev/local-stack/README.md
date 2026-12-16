@@ -8,7 +8,7 @@
 
 맥에 Docker(Desktop 등 compose 가 되는 런타임), Java 와 Node(버전은 `.tool-versions`), Git 이 있어야 한다. Control Plane jar 는 저장소의 Gradle wrapper 가 만든다.
 
-1. `~/.config/fos-assistant/local.env` 를 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
+1. 메인 체크아웃 root 에 `.env.local` 을 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
 2. 저장소 root 에서 `node scripts/dev/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.
 3. Codex 계정을 연결한다(아래 "모델 계정"). 연결한 뒤 `up` 을 한 번 더 돌린다.
 4. 회귀를 돌린다(아래 "시나리오 돌리기"). Google 로그인 없이 돈다. 화면을 쓰려면 Google 칸을 채우고 `http://localhost:47300` 에 `ASSISTANT_FIRST_ADMIN_EMAIL` 의 계정으로 들어간다.
@@ -43,8 +43,8 @@ node scripts/dev/local-stack.ts reset-db           # Control Plane DB 와 그것
 | mysql | `mysql:8.4`. 데이터는 볼륨 `fos-local-mysql` | 열지 않는다 |
 | hermes | `hermes/tests/hermes_contract.py` 의 상류 버전 이미지에 [`hermes.Dockerfile`](hermes.Dockerfile) 이 Claude Code CLI, Python 패키지, managed 설정, bun 을 더한다. `hermes/bundle.sh` 묶음, 고정 commit 의 provider 플러그인, `connectors/Dockerfile` 의 플러그인 묶음을 붙인다 | 열지 않는다 |
 | docker-proxy | [`docker-proxy.ts`](docker-proxy.ts). Control Plane 이 사용자 브라우저(`browser-image/Dockerfile`)를 띄우는 중계 | 열지 않는다 |
-| backend | 맥에서 `./gradlew :app:bootJar` 로 만든 jar 를 Java 컨테이너로 띄운다. 브라우저 컨테이너의 망 주소로 붙어야 해서 같은 망에 둔다 | loopback 의 47380 포트(`FOS_LOCAL_BACKEND_PORT` 로 바꾼다) |
-| web | `web/Dockerfile` | `http://localhost:47300`(`FOS_LOCAL_WEB_PORT` 로 바꾼다) |
+| backend | 맥에서 `./gradlew :app:bootJar` 로 만든 jar 를 Java 컨테이너로 띄운다. 브라우저 컨테이너의 망 주소로 붙어야 해서 같은 망에 둔다 | loopback 의 47380 포트(기본 슬롯만 `FOS_LOCAL_BACKEND_PORT` 로 바꾼다) |
+| web | `web/Dockerfile` | `http://localhost:47300`(기본 슬롯만 `FOS_LOCAL_WEB_PORT` 로 바꾼다) |
 
 화면만 고칠 때는 web 컨테이너 대신 `web/` 에서 `pnpm dev` 를 띄워도 된다. Control Plane 주소는 위 backend 포트다.
 로컬 데이터(Hermes 집, 첨부, 브라우저 프로필, 만든 비밀값, 받은 원본)는 `~/.local/share/fos-assistant/local-stack/` 에 남는다. `down` 뒤 `up` 해도 로그인, 연결, 대화가 그대로다.
@@ -52,9 +52,85 @@ node scripts/dev/local-stack.ts reset-db           # Control Plane DB 와 그것
 Codex 로그인까지 처음부터 다시 하려면 `down` 뒤 그 폴더의 `hermes-home/`, `profile-keys/` 와 볼륨 `fos-local-mysql` 을 지운다. 첫 관리자는 빈 DB 에서만 들어간다.
 Control Plane 은 real profile(`backend/core/src/main/resources/application-real.yml`)로 뜬다. 로컬 망 안의 주소와 컨테이너 안 경로는 그 파일이, 비밀값과 맥의 경로, 이미지 태그는 compose 의 환경 변수가 갖는다.
 
+## 슬롯
+
+스택 한 벌이 슬롯 하나다. 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯을 다루고, 없으면 기본 슬롯이다. worker 마다 슬롯을 따로 띄우면 Control Plane jar 를 바꾸는 작업이 스택 하나를 줄 서서 쓰지 않는다.
+
+```bash
+node scripts/dev/local-stack.ts --slot a up
+node scripts/dev/local-regress.ts --slot a --scenario chat-today-date --repeat 3
+node scripts/dev/local-stack.ts --slot a down
+node scripts/dev/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MySQL 볼륨, 데이터 자리, 번호를 지운다
+```
+
+| 칸 | 기본 슬롯 | 다른 슬롯(번호 n) |
+| --- | --- | --- |
+| 번호 | 0 | 처음 쓸 때 비어 있는 가장 작은 번호(1~20)를 잡는다. 번호 표는 `~/.local/share/fos-assistant/local-stack-slots/.claims/` |
+| compose 프로젝트, 컨테이너 앞머리 | `fos-local`, `fos-local-` | `fos-local-<이름>`, `fos-local-<이름>-` |
+| 망, MySQL 볼륨 | `fos-local`, `fos-local-mysql` | `fos-local-<이름>`, `fos-local-<이름>-mysql` |
+| web, Control Plane 포트 | 47300, 47380 | 47300+n, 47380+n |
+| 데이터 자리 | `~/.local/share/fos-assistant/local-stack/` | `~/.local/share/fos-assistant/local-stack-slots/<이름>/` |
+
+- 망 안에서 서로 부르는 이름(`fos-local-backend`, `fos-local-hermes` 등)은 슬롯마다 망 별칭으로 같다. Control Plane real profile 과 Hermes plugin 묶음은 슬롯을 모른다.
+- 이미지(Hermes, web, 브라우저, 플러그인 묶음)는 모든 슬롯이 함께 쓴다. 브라우저 이미지는 기본 슬롯의 Control Plane 주소로 만들고, 다른 슬롯은 docker-proxy 가 브라우저 컨테이너를 만들 때 그 슬롯의 주소를 환경 변수로 넣는다. docker-proxy 는 목록과 개별 조작을 자기 망의 컨테이너로 좁혀 다른 슬롯의 브라우저를 고아로 보고 지우지 않는다.
+- Google 로그인은 기본 슬롯에서만 된다. OAuth 리디렉션 주소가 기본 슬롯의 web 포트에만 등록돼 있다. 다른 슬롯은 Google 칸을 비우고 띄우며, 회귀 실행기처럼 로컬 관리자 JWT 로 돈다. 사람이 화면을 봐야 할 때만 기본 슬롯을 쓴다.
+- Codex 로그인은 공용 폴더의 한 벌을 모든 슬롯이 함께 쓴다(아래 "모델 계정").
+- 이미지와 jar 빌드는 슬롯끼리 한 번에 하나만 한다. 둘이 함께 만들자 맥 부하가 100 까지 올라 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다. 잠금은 `~/.local/share/fos-assistant/local-stack-build.lock` 이고, 잡은 프로세스가 죽었으면 다음 빌드가 지우고 잡는다.
+- jar 는 슬롯의 데이터 자리에 내용 값 이름으로 두고, 새 jar 를 둘 때 지난 jar 를 지운다. 이 슬롯의 도는 backend 가 쓰는 jar 는 남긴다. 다른 워크트리가 띄운 backend 가 재시작할 때 그 jar 를 다시 열기 때문이다. `up hermes` 처럼 backend 를 바꾸지 않는 up 은 jar 를 만들지도 지우지도 않는다.
+- `up` 은 그 슬롯의 Hermes 컨테이너가 돌지 않으면 Hermes 집에 남은 `gateway.sock` 을 지운다. Hermes 가 비정상으로 끝나 이 항목이 남으면 다음 gateway 가 control listener 를 열지 못해 재시작을 거듭 실패한다. Docker Desktop 의 맥 폴더 마운트에서는 맥 쪽에서도 컨테이너 안에서도 파일이 없어 보이는데 bind 만 `EADDRINUSE` 로 실패하는 유령 항목이 남는다. 그래서 맥 쪽 파일을 지운 뒤, 같은 자리를 붙인 짧은 컨테이너 안에서 Hermes 와 같은 사용자로 그 경로에 `touch` 를 시도하고 `rm -f` 한다(2026-12-15 실측으로 풀린 방법).
+- `up` 은 compose 전에 이미 있는 에이전트 profile 마다 `plugins/fos-ctx` 를 지금 브랜치의 설치 묶음과 맞춘다. profile 은 만들 때만 plugin 을 받아, 다른 브랜치가 쓰던 슬롯을 다시 쓰면 옛 파일이 남고 플러그인의 정책 hook 확인이 거짓이 되어 제안이 열리지 않는다. 덮어쓴 profile 이 있는데 compose 가 Hermes 를 그대로 두었으면 Hermes 를 한 번 다시 띄운다. 기본 슬롯도 같다.
+- `up` 이 Hermes 를 띄웠거나 Control Plane 을 다시 만들었으면, 끝에 에이전트 profile 마다 `logs/agent.log` 에서 Control Plane MCP(`fos-assistant`)가 붙을 때까지 기다린다(단계마다 5분, Hermes 를 다시 띄우면 최대 약 10분). Hermes 는 Control Plane 보다 먼저 떠야 해서 처음 연결이 실패하면 다시 연결을 요청받을 때까지 쉬고 스스로 붙지 않는다. 그래서 쉬는 profile 이 보이면 Hermes 를 한 번 다시 띄우고, 그래도 안 붙거나 상한을 넘으면 그 profile 이름과 볼 곳을 알리고 멈춘다. 이 확인 때문에 `up hermes` 처럼 Hermes 만 다시 만드는 up 도 Control Plane 이 떠 있지 않으면 MCP 가 붙지 않아 실패로 끝난다. 그때는 `up` 으로 Control Plane 까지 띄운다. 2026-12-15 에 슬롯 평가 profile 이 이렇게 쉬어 회귀가 8분을 기다렸고, 기본 슬롯은 사람이 Hermes 를 다시 띄워야 했다.
+
+메모리 32GB 맥에서 한 슬롯이 쓰는 메모리와 함께 띄울 수 있는 슬롯 수는 "슬롯 메모리 실측" 이 갖는다.
+
+### 슬롯 메모리 실측
+
+2026-12-15 메모리 32GB 맥에서 잰 값이다. 컨테이너는 맥 메모리가 아니라 Docker VM 의 메모리 한도 안에서 돈다. 이 맥의 VM 한도는 7.7GiB 였다.
+
+| 서비스 | 한 슬롯이 쓴 메모리 |
+| --- | --- |
+| backend | 0.9~1.2GiB |
+| hermes | 0.4~0.7GiB(대기), 대화를 돌리면 0.8GiB 안팎 |
+| mysql | 0.1~0.5GiB |
+| web, docker-proxy | 0.1GiB 안팎 |
+| 합계 | 대기 2.2GiB 안팎, 대화를 돌리면 2.5GiB 안팎. 브라우저 칸을 돌리면 브라우저 컨테이너 하나마다 더 든다 |
+
+VM 한도가 7.7GiB 면 동시에 띄울 슬롯은 기본 슬롯을 포함해 2개까지다. 세 슬롯을 띄워 둘에서 대화를 돌리자 VM 의 남은 메모리가 270MiB 까지 떨어지고 Hermes 가 응답을 멈췄다.
+그래서 `up` 은 아직 뜨지 않은 슬롯을 띄우기 전에 떠 있는 슬롯 수와 VM 메모리를 보고, 슬롯 하나에 3GiB 씩 잡아 넘으면 멈춘다. 이 검사부터 컨테이너가 뜰 때까지는 슬롯끼리 한 번에 하나만 한다(잠금 `~/.local/share/fos-assistant/local-stack-start.lock`). 두 worker 가 새 슬롯을 함께 띄워도 뒤의 것은 앞의 슬롯을 세고 검사한다. 꼭 띄워야 하면 `FOS_LOCAL_IGNORE_MEMORY=1` 을 준다.
+슬롯을 더 띄우려면 Docker 설정에서 VM 메모리를 올린다. 맥 32GB 에서 VM 을 20GiB 로 두면 6개다.
+
+## Langfuse
+
+모델 호출마다 보낸 지시문, 입력과 출력 토큰, 걸린 시간을 보려고 자체 호스팅 Langfuse 를 붙일 수 있다. 기본은 꺼져 있다. Langfuse 는 기본 슬롯의 망과 이름에 붙으므로 기본 슬롯만 쓴다. 다른 슬롯에서 `langfuse` 를 부르면 멈춘다.
+
+```bash
+# cwd: 저장소 root
+node scripts/dev/local-stack.ts langfuse up      # Langfuse 를 띄우고 Hermes 에 plugin 을 켠다. 켜짐은 다음 up 에도 이어진다
+node scripts/dev/local-stack.ts langfuse status  # 켜짐과 컨테이너별 메모리
+node scripts/dev/local-stack.ts langfuse down    # Hermes 의 plugin 을 끄고 Langfuse 를 내린다. 기록은 남는다
+```
+
+- 화면은 `http://localhost:47330` 이다(`FOS_LOCAL_LANGFUSE_PORT` 로 바꾼다). 로그인 주소와 비밀번호는 데이터 자리의 `langfuse/login.txt` 를 열어 본다. 스크립트는 출력하지 않는다.
+- 구성은 [`langfuse.yml`](langfuse.yml) 이 갖는다. 공식 docker compose 에서 화면, worker, Postgres, ClickHouse, Redis, MinIO 만 남겼다.
+- 켜면 Hermes 이미지에 든 Langfuse SDK 와 Hermes 카탈로그의 Langfuse plugin 을 쓴다. 고정한 plugin 원본과 SDK 버전은 [`langfuse.ts`](langfuse.ts) 가 갖는다.
+  - 키는 [`langfuse-hermes.yml`](langfuse-hermes.yml) 이 Hermes 의 관리자 고정 env 로 붙여 모든 profile 이 같은 프로젝트로 보낸다.
+  - 이미 있는 에이전트 profile 은 `local-stack.ts` 가, 새로 만들 profile 은 고친 설치 묶음의 설정 틀이 plugin 을 켠다. 판정 전용 profile 은 켜지 않는다.
+  - 켜고 끄면 Hermes 를 다시 만든다. 다시 띄운 뒤에는 위 "슬롯" 의 MCP 확인이 profile 마다 Control Plane 도구가 붙었는지 본다.
+- plugin 은 지시문(system, developer)과 대화 메시지, 도구 호출, 토큰(캐시 읽기와 추론 토큰 포함), 시간을 남긴다. 모델에 보낸 도구 정의(도구 설명)는 남기지 않는다. 지시문 크기는 각 호출의 metadata 의 `system_prompt_chars` 로 본다.
+- Codex 처럼 지시문을 developer 메시지로도 보내는 provider 는 화면에 System 이 두 번 보인다. plugin 이 지시문을 앞에 한 번 더 붙여 보이는 것이고, 모델에 두 번 보내는 것은 아니다.
+
+데이터는 맥 밖으로 나가지 않는다.
+
+- 기록과 비밀값은 데이터 자리의 `langfuse/` 아래에만 둔다. 화면만 127.0.0.1 에 연다.
+- worker 와 저장소 컨테이너는 바깥 연결이 없는 내부 망에만 둔다. 화면 컨테이너만 Hermes 가 기록을 보내도록 로컬 스택 망에도 붙는다.
+- 바깥으로 나가는 전송 설정을 모두 끈다. Langfuse 사용 통계(`TELEMETRY_ENABLED`), Next.js 사용 통계(`NEXT_TELEMETRY_DISABLED`), 이미지에 든 Datadog 추적기(`DD_TRACE_ENABLED` 등), 오류 보고(`SENTRY_DSN`), 화면 사용 분석(`NEXT_PUBLIC_POSTHOG_KEY`)이다. 띄운 컨테이너에서 이 이름들이 꺼짐이나 빈 값인 것을 확인했다(2026-12-15).
+- Hermes 의 plugin 은 `langfuse.ts` 가 정한 로컬 주소로만 보낸다.
+
+메모리는 6개 컨테이너 합계 약 2.5GiB 다(2026-12-15 실측, 대화 몇 번 뒤). ClickHouse 와 화면이 각각 1GiB 안팎이다. 쓰지 않을 때는 `langfuse down` 으로 내린다.
+
 ## 사용자 파일
 
-`~/.config/fos-assistant/local.env` 에 사람이 값을 넣는다. 스크립트는 칸이 있는지만 보고 값을 출력하지 않는다. `ASSISTANT_FIRST_ADMIN_EMAIL` 이 비었으면 칸 이름만 알리고 멈춘다.
+메인 체크아웃 root 의 `.env.local` 에 사람이 값을 넣는다. `.gitignore` 에 있어 커밋되지 않는다. 워크트리에서 돌려도 메인 체크아웃의 파일을 읽는다(`FOS_LOCAL_ENV` 로 바꾼다). 스크립트는 칸이 있는지만 보고 값을 출력하지 않는다. `ASSISTANT_FIRST_ADMIN_EMAIL` 이 비었으면 칸 이름만 알리고 멈춘다.
 Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼졌다고 경고한다. 회귀 실행은 로컬 비밀값으로 관리자 토큰을 만들어 로그인 없이 돈다.
 파일을 그룹이나 다른 사람이 읽을 수 있으면(mode 600 이 아니면) 멈춘다.
 
@@ -68,7 +144,9 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
 운영과 같은 길로 넣는다. Hermes 컨테이너 환경에 모델 자격 증명(`ANTHROPIC_*`, `CLAUDE_*`)을 두지 않고, 다른 곳의 로그인 파일을 복사하거나 붙이지 않는다.
 운영 저장소에만 있는 조정(운영 이미지의 기능 목록, 부팅 패치, 운영 전용 plugin)은 넣지 않았다. 그 차이로 운영과 다르게 도는 것이 보이면 운영 저장소에 확인한다.
 
-- Codex(가족 공용): Hermes root 의 공용 provider `openai-codex` 에 기기 코드로 로그인한다. 아래 명령이 보여 주는 주소와 코드를 브라우저에 넣는다. 같은 OpenAI 계정으로 다른 곳에도 로그인해 두었으면 한도를 함께 쓰고, 앞선 로그인이 끊길 수 있다.
+- Codex(가족 공용): Hermes root 의 공용 provider `openai-codex` 에 기기 코드로 한 번 로그인한다. 로그인 파일(`auth.json`)과 잠금 파일(`auth.lock`)은 기본 슬롯 Hermes 집 아래 공용 폴더 `codex-auth/` 에 한 벌만 있고, 모든 슬롯 Hermes 집의 같은 이름 파일은 `codex-auth/` 를 가리키는 상대 링크다. 다른 슬롯의 compose 는 그 폴더만 자기 Hermes 집의 같은 자리에 붙인다. 기본 슬롯은 Hermes 집을 통째로 붙이므로 이 마운트가 없는 옛 브랜치의 compose 로 Hermes 를 다시 만들어도 링크가 풀린다. 파일을 복사하면 한쪽이 갱신 토큰을 바꿀 때 다른 쪽이 끊긴다. 링크로 한 파일을 쓰면 Hermes 가 링크를 따라 원래 자리에 저장하고, 같은 `auth.lock` 의 잠금으로 컨테이너끼리 갱신이 줄을 선다(2026-12-15 실측: 한 컨테이너가 잠근 동안 다른 컨테이너는 기다렸다가 잡았고, 저장 뒤에도 링크가 남았다).
+  - 기본 슬롯은 Hermes 를 다시 만드는 `up`(서비스를 주지 않거나 hermes 를 준 `up`) 때 자기 `auth.json` 을 공용 폴더로 옮기고 링크로 바꾼다. 복사하지 않는다.
+  - 다른 슬롯은 새로 로그인하지 않는다. 공용 폴더에 로그인이 없으면 멈추고 기본 슬롯을 한 번 `up` 하라고 알린다.
 
   ```bash
   node scripts/dev/local-stack.ts login codex
@@ -86,6 +164,7 @@ node scripts/dev/local-regress.ts                         # 사람 없이 도는
 node scripts/dev/local-regress.ts --scenario chat-today-date --repeat 1
 node scripts/dev/local-regress.ts --changed               # origin/main 대비 바꾼 파일에 걸린 시나리오만. PR 열기 전에 돌린다
 node scripts/dev/local-regress.ts --with-human            # 사람 단계가 있는 시나리오도 돈다. 사람 단계 앞에서 멈춘다
+node scripts/dev/local-regress.ts --reset-db --scenario fresh-profile-tools   # 반복마다 reset-db 로 비우고 새 profile 로 곧바로 돈다
 node scripts/dev/local-regress.ts --provider openai-codex --model <모델 id>   # 모델을 고정한다. 사람 계정 칸과 함께 주면 거절한다
 node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 없이 도는 시나리오 전체를 돌린다(launchd)
 ```
@@ -95,7 +174,7 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 결과는 `~/.local/share/fos-assistant/regress/<시각>/` 에 `result.json` 과 `report.md` 로 남는다. 칸마다 가장 최근 결과와 비교해 새로 실패한 칸을 맨 위에 보이고, 칸마다 모델, 모델 호출 수, 도구 호출 수, 입력과 출력 토큰, 걸린 시간을 적는다. 답 본문과 토큰은 남기지 않는다.
 밤 실행에서 새 실패가 나오거나 실행 자체가 돌지 못하면(스택이 꺼짐, `up` 실패) 원래 checkout 의 `.orch/local-regress/` 에 알림 파일을 쓴다.
 밤 실행 예약은 원래 checkout 에서만 한다. 워크트리에서 예약하면 그 워크트리를 지운 뒤 예약이 멈추므로 거절한다. 예약 파일에는 지금 셸에서 찾은 node, docker, java, git 의 PATH 를 넣는다.
-평가 사용자의 profile 을 새로 만든 실행(첫 실행이나 `reset-db` 뒤)은 Hermes 가 그 profile 의 MCP 연결을 다시 맞출 때까지(실측 1~2분) 기다린 뒤 돈다. 새 profile 은 Control Plane MCP 키가 들어가기 전에 Hermes 가 plugin 을 다시 읽어 MCP 연결이 빠진 채 남고, 그 사이에 돌면 첫 칸이 도구 없이 끝난다.
+평가 사용자의 profile 을 새로 만든 실행(첫 실행이나 `reset-db` 뒤)도 기다리지 않고 곧바로 돈다. Control Plane 이 MCP 토큰을 profile 만들기 요청에 함께 보내 만들기 안에서 MCP 가 붙는다. 그 순서는 `fresh-profile-tools` 시나리오가 지킨다.
 고른 시나리오가 없으면 종료 코드 2 로 끝나고, 돌았는데 판정한 문항이 하나도 없는 시나리오는 실패 칸으로 남긴다.
 
 ### 시나리오 파일
@@ -108,6 +187,7 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 | `repeat` | 반복 횟수. 없으면 3. LLM 판단이 드는 칸은 3 이상이다 |
 | `intervalMinutes` | 반복 사이에 기다리는 분. 실제 사이트를 거듭 열어 계정이 잠기지 않게 한다. 로그인 칸은 1시간에 3번 안에 들게 둔다 |
 | `human` | 사람 단계가 있으면 참. `--with-human` 일 때만 돈다 |
+| `freshProfile` | 참이면 반복마다 `reset-db` 로 DB 와 Control Plane 이 만든 profile 을 비우고, 평가 사용자와 profile 을 새로 만든 직후 돈다. 로컬 데이터를 지우므로 `--reset-db` 일 때만 돈다 |
 | `humanSteps` | 사람이 할 단계(로그인 값 입력, 2차 인증, 결제 비밀번호). 실행기가 반복마다 이 목록을 보이고 멈춰 기다린다. 사람 계정 시나리오는 `bundle` 로 적고 차례는 `text` 만 쓴다 |
 | `paths` | `--changed` 가 이 시나리오를 고르는 경로 앞머리 |
 | `bundle` | 품질 묶음 형식 그대로의 묶음. id 는 `local-` 로 시작한다. `up` 이 운영 묶음과 함께 Control Plane 에 넣는다 |

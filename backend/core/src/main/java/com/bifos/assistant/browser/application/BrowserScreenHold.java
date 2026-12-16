@@ -3,14 +3,13 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
-import java.util.Map;
 import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 화면 하나가 보는 브라우저의 주인이다. 사람 입력을 막을지와 {@code owner} 사건, 옛 웹을 위한 {@code hold} 사건을 주인으로 정한다(docs/features/browser/browser-lock/design.md 의 「원격 화면의 입력」 과 「PR2 화면과 API」). 사건은 바뀌었을 때만 보낸다.
+ * 화면 하나가 보는 브라우저의 주인이다. 사람 입력을 막을지와 {@code owner} 사건을 주인으로 정한다(docs/features/browser/browser-lock/design.md 의 「원격 화면의 입력」 과 「PR2 화면과 API」). 사건은 바뀌었을 때만 보낸다.
  *
  * <p>{@code owner} 사건의 일 이름은 DB 를 읽으므로 주인, 쥔 열쇠, 사람 차지의 종류가 바뀔 때만 다시 읽는다. 부탁받은 차례는 카드를 마치면 다음 카드로
  * 바뀌므로 탭 확인마다 다시 읽는다.
@@ -21,7 +20,6 @@ final class BrowserScreenHold {
 
     private final BrowserOwnership owners;
     private final Long userId;
-    private Map<String, Object> last;
     /** 마지막으로 보낸 {@code owner} 사건과 그때 쥔 열쇠다. */
     private BrowserOwnerView lastOwner;
     private String lastHolder;
@@ -49,7 +47,7 @@ final class BrowserScreenHold {
     }
 
 
-    /** 주인을 다시 읽고 앞서 보낸 것과 다르면 {@code hold} 와 {@code owner} 사건을 전송 대기열에 넣는다. */
+    /** 주인을 다시 읽고 앞서 보낸 것과 다르면 {@code owner} 사건을 전송 대기열에 넣는다. */
     synchronized void send(BrowserScreenOutput output, boolean answering) {
         BrowserOwner owner;
         try {
@@ -63,11 +61,6 @@ final class BrowserScreenHold {
         boolean finishing = answering && owner.blocksHuman();
         if (finishing) {
             owner = BrowserOwner.HUMAN;
-        }
-        Map<String, Object> view = BrowserOwnership.view(owner);
-        if (!Objects.equals(view, last)) {
-            last = view;
-            output.offer("hold", view);
         }
         sendOwner(output, owner, finishing);
     }

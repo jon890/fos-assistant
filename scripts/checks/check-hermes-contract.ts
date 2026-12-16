@@ -34,6 +34,10 @@ const CONTRACT_TESTS = [
   "test_claude_subscription_routing_contract.py",
   // 내 파일 읽기 도구가 결과 크기를 맞추며 기대는 MCP 결과 감싸기와 크기 기준이다(docs/features/agent/file-space-read/design.md 「한 번에 읽는 양」).
   "test_mcp_result_size_contract.py",
+  // 로컬 검증 스택의 슬롯들이 Codex 로그인 파일을 링크로 함께 쓰며 기대는 잠금 자리와 링크를 지키는 저장이다(scripts/dev/local-stack/README.md 「모델 계정」).
+  "test_shared_auth_link_contract.py",
+  // 로컬 검증 스택이 backend 를 다시 만든 뒤 쉬는 MCP 를 Hermes 기록으로 알아보며 기대는 문구다(scripts/dev/local-stack.ts 의 fosMcpState).
+  "test_mcp_park_log_contract.py",
 ];
 
 class Exit extends Error {
