@@ -20,6 +20,8 @@ import lombok.NoArgsConstructor;
 public final class AgentToolPolicy {
 
     public static final String MEMORY = "memory";
+    /** 기존 API 도구 목록에 남아 있을 수 있는 Hermes 내장 위임 toolset 이다. */
+    public static final String DELEGATION = "delegation";
     /**
      * 올린 스킬을 모델이 읽는 toolset 이다. 올린 스킬이 있는 동안은 끄지 못한다(ADR-034).
      */
@@ -63,7 +65,7 @@ public final class AgentToolPolicy {
      * 주인이 켜고 끄는 toolset 이다. 실행 공간 안에서 돌거나 다른 사용자의 데이터에 닿지 않는다(ADR-20261203 / open-tool-tiers).
      */
     private static final Set<String> OWNER_TOOLSETS = Set.of(
-        WEB, VISION, "todo", "clarify", SKILLS, "delegation", TERMINAL, FILE, CODE_EXECUTION, IMAGE_GEN, VIDEO_GEN);
+        WEB, VISION, "todo", "clarify", SKILLS, TERMINAL, FILE, CODE_EXECUTION, IMAGE_GEN, VIDEO_GEN);
     /**
      * 격리 장치가 없어 다른 사용자의 데이터나 운영자 계정에 닿아 관리자만 켜는 toolset 이다.
      */
@@ -148,6 +150,7 @@ public final class AgentToolPolicy {
      *
      * <p>그 에이전트에 붙은 커넥터의 MCP 서버 이름은 목록 끝에 늘 더한다(ADR-20261204 / connector-binding). 대시보드는 그 이름이 빠진 목록을 거절한다.
      * 요청에 그 이름이 들어와도 모르는 이름으로 거절하지 않는다. 화면이 읽은 목록을 그대로 돌려보낼 수 있다.
+     * 이전 화면이나 숨김 설정이 남긴 내장 위임 이름은 저장할 목록에서 뺀다.
      *
      * @param connectorServers 그 에이전트에 붙은 커넥터의 MCP 서버 이름
      */
@@ -162,7 +165,7 @@ public final class AgentToolPolicy {
         }
         LinkedHashSet<String> requestedSet = new LinkedHashSet<>();
         for (String name : requested) {
-            if (name != null && (connectorServers.contains(name) || PRODUCT_PAGE.equals(name))) {
+            if (name != null && (connectorServers.contains(name) || PRODUCT_PAGE.equals(name) || DELEGATION.equals(name))) {
                 continue;
             }
             if (name == null
@@ -205,6 +208,7 @@ public final class AgentToolPolicy {
             result.add(ATTACHMENT_INSPECTION);
         }
         result.addAll(connectorServers);
+        result.remove(DELEGATION);
         return List.copyOf(result);
     }
 
