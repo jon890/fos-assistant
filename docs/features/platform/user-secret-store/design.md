@@ -33,7 +33,7 @@
 - 중계 주소는 http(s) 이고 경로의 끝이 `/internal/connector-relay/r<바인딩 번호>.<패딩 없는 base64url HMAC>` 이다. 그 앞 경로 조각은 8개까지 받는다. Control Plane 이 값 받기 주소처럼 `gateway-base-url` 에서 끝의 `/internal/browser-gateway` 만 떼어 만들기 때문이다. 대시보드는 이 모양으로 중계 정의를 알아본다. 소유 기록에 표시를 따로 두지 않는다
 - 칸이 없는 원격 플러그인은 중계로 바꾸지 않는다. 지킬 값이 없고, 칸 없는 플러그인에는 값 표식을 주지 않는다("값 표식" 의 발급 조건). 그 정의는 보관 파일과 상관없어 PR3c 가 옛 경로를 지워도 끊기지 않는다. 대시보드는 그런 플러그인의 `relay_url` 설치와 원격 purge 를 400 으로 거절한다
 - 카탈로그의 원격 항목은 `remote: {url, headers: [{name, prefix, field}]}` 를 낸다. `field` 는 칸 `key` 다. Control Plane 이 값을 칸 key 로 갖고 있어 env 이름을 거치지 않는다. 원격 주소와 헤더 틀을 받는 경계는 [ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md)가 정한다
-- 원격 바인딩 설치는 `bind: {vault, relay_url}`, 원격 purge 는 `{vault, connector, relay_urls: {profile: 주소}, profiles}` 다. 중계 표식이 바인딩마다 달라 profile 마다 주소를 받는다. 원격 purge 의 `oauth_moved` 는 받고 무시한다
+- 원격 바인딩 설치는 `bind: {vault, relay_url}`, 원격 purge 는 `{vault, connector, relay_urls: {profile: 주소}, profiles}` 다. 중계 표식이 바인딩마다 달라 profile 마다 주소를 받는다. 원격 purge 도 옛 `oauth_moved` 가 든 본문은 400 이다
 - PR3a 뒤 export 는 원격 사본 정의 바인딩의 `.env` 사본을 `env` 로 준다. 지금 운영 중인 PR2 Control Plane 도 같은 답을 받아, 보관 파일도 암호문도 없이 사본만 남은 원격 연결을 감싸 쓰고 `READY` 로 돌린다(스펙 DECISION19, DECISION20)
 - 그렇게 옮겨진 원격 연결은 암호문이 생기고 `vault_stored` 가 거짓이라 옮기기 후보 조회(`ConnectorConnectionRepository.findMigrationCandidates`)에서 빠진다. 그래도 `.env` 사본은 남는다. PR3b 의 원격 옮기기 다시 열기는 해제하지 않은 원격 연결을 모두 다시 열어야 한다. 그래야 PR3c 앞의 "남은 대상 0" 이 원격 사본까지 센 값이 된다. 다시 여는 조건은 아래 "PR3b 구현 개정" 이 정한다
 
