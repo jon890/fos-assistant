@@ -424,16 +424,16 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("계정 화면 열기 실패는 그대로 전달하고 유효하지 않은 계정 주소는 로그인 주소로 되돌린다")
+    @DisplayName("계정 화면 열기가 실패했거나 주소가 유효하지 않으면 로그인 주소로 이어 간다")
     void accountOpenFailureFallsBack() {
         when(requests.requestLoginAt(OWNER, 31L, "T1", "example-shop.com", null)).thenReturn(BrowserLoginRequests.REQUESTED);
         when(pageTools.open(caller, ORDERS)).thenReturn(McpToolService.jsonFailure(Map.of("status", "blocked"), ToolFailureText.askUser("blocked")));
 
-        assertThat(text(tool.notify(caller, null, LOGIN_URL, ORDERS))).contains("blocked").doesNotContain("login_required");
+        assertThat(text(tool.notify(caller, null, LOGIN_URL, ORDERS))).contains("login_required");
         assertThat(text(tool.notify(caller, null, LOGIN_URL, "javascript:alert(1)"))).contains("login_required");
         assertThat(text(tool.notify(caller, null, LOGIN_URL, "https://www.example-shop.com/my/orders?q=a|b"))).contains("login_required");
 
-        verify(pageTools, times(2)).open(caller, LOGIN_URL);
+        verify(pageTools, times(3)).open(caller, LOGIN_URL);
         verify(pageTools, never()).open(caller, "javascript:alert(1)");
         verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean());
     }

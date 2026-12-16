@@ -249,8 +249,11 @@ public class McpBrowserLoginNeededTool {
             return Optional.empty();
         }
         Map<String, Object> opened = pageTools.open(caller, account);
-        if (!openedPage(opened)) {
+        if (Boolean.TRUE.equals(opened.get("isError"))) {
             log.info("browser login account check skipped reason=open_failed site={}", site);
+            return Optional.empty();
+        }
+        if (!openedPage(opened)) {
             return Optional.of(opened);
         }
         Optional<String> tab = tabs.current(caller.user().id()).map(page -> page.id());
