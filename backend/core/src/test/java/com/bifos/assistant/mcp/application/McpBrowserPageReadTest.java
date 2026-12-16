@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import com.bifos.assistant.browser.domain.CrashedTabException;
@@ -466,6 +467,6 @@ class McpBrowserPageReadTest {
         LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             earlierLogins, loginGuard, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms);
+            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, new BrowserWorkPages());
     }
 }

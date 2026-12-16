@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.domain;
 
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import java.util.List;
 
 /**
@@ -32,11 +33,14 @@ import java.util.List;
  * @param keep 유지 선택(docs/features/browser/login-keep/design.md 의 「판단 결과」). 로그인 칸 단계({@code credentials}, {@code wrong},
  * {@code rejected})면 로그인 상태 유지 체크 상자나 스위치, 인증 단계({@code code}, {@code approval})면 기기 기억 체크 상자, {@code keep_ask} 면 유지
  * 단추다. 없거나 모양이 단계와 맞지 않으면 null 이다
+ * @param method 사람이 할 일의 방식을 판단이 쓴 자유 글(예: 휴대폰 앱 승인, 퍼즐). 서버는 분기에 쓰지 않고 기록에만 쓴다. 없으면 null 이다
+ * @param message 사람에게 보일 안내 한 줄. 판단이 쓴 글이고 넣은 값으로 가린 뒤 카드에 보인다. 없으면 null 이다
  */
 public record LoginJudgment(
     boolean login, JudgeStage stage, Integer username, Integer password, Integer submit, List<Provider> providers, Integer code,
     List<Integer> codeRequests, List<Integer> guide, Integer remainingSeconds, boolean expired, List<Button> buttons, Integer resend,
-    Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha, Integer keep) {
+    Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha, Integer keep,
+    String method, String message) {
 
     public LoginJudgment {
         providers = List.copyOf(providers);
@@ -44,6 +48,36 @@ public record LoginJudgment(
         guide = List.copyOf(guide);
         buttons = List.copyOf(buttons);
         accounts = List.copyOf(accounts);
+    }
+
+
+    /** 방식과 안내 한 줄이 없는 판단이다. */
+    public LoginJudgment(
+        boolean login, JudgeStage stage, Integer username, Integer password, Integer submit, List<Provider> providers, Integer code,
+        List<Integer> codeRequests, List<Integer> guide, Integer remainingSeconds, boolean expired, List<Button> buttons, Integer resend,
+        Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha, Integer keep) {
+        this(login, stage, username, password, submit, providers, code, codeRequests, guide, remainingSeconds, expired, buttons, resend, error, consent,
+            accounts, blocked, question, answer, captcha, keep, null, null);
+    }
+
+
+    /**
+     * 서버가 다음 칸을 고르는 상태다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 로그인 화면이 아니라는 답은 이 흐름에서 값을 넣었거나
+     * 사람이 화면에서 무언가 했으면 끝이고, 아니면 비서가 잘못 알린 화면이다. 유지 질문({@code keep_ask})은 로그인을 마친 뒤의 화면이라 끝이다.
+     *
+     * @param judgment 확인을 지난 판단
+     * @param acted 이 흐름에서 값을 넣고 제출했거나 사람이 원격 화면이나 카드로 무언가 했는가
+     */
+    public static JudgeStatus statusOf(LoginJudgment judgment, boolean acted) {
+        if (!judgment.login() || judgment.stage() == null) {
+            return acted ? JudgeStatus.DONE : JudgeStatus.NOT_LOGIN;
+        }
+        return switch (judgment.stage()) {
+            case DONE, KEEP_ASK -> acted ? JudgeStatus.DONE : JudgeStatus.NOT_LOGIN;
+            case WRONG, REJECTED -> JudgeStatus.WRONG_VALUES;
+            case APPROVAL, HUMAN -> JudgeStatus.HUMAN;
+            case CREDENTIALS, CODE, QUESTION, CAPTCHA, CONSENT, ACCOUNT -> JudgeStatus.NEEDS_VALUES;
+        };
     }
 
 
