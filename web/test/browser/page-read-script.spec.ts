@@ -1,36 +1,11 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { pageExpression } from "../../../browser-image/service/page-read.ts";
 
 /**
- * Control Plane 이 「내 브라우저」 탭에서 돌리는 읽기 식(`backend/core/src/main/resources/browser/page-read.js`)을 실제 Chrome 에서 돌린다.
+ * 이미지의 「내 브라우저」 읽기 식(`browser-image/service/page-read.ts`)을 실제 Chrome 에서 돌린다.
  * 사람만 할 요소의 판정과, 요소 하나를 다루는 명령이 승인 때와 다른 요소를 건드리지 않는지 본다
  * (docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 서버를 부르지 않는다.
  */
-const SOURCE = readFileSync(
-  join(
-    import.meta.dirname,
-    "../../../backend/core/src/main/resources/browser/page-read.js",
-  ),
-  "utf8",
-)
-  .replace(
-    "__FINANCIAL_DOMAINS__",
-    readFileSync(
-      new URL(
-        "../../../backend/core/src/main/resources/browser/financial-domains.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  )
-  .replace("__MAX_TEXT__", "20000")
-  .replace("__MAX_ELEMENTS__", "150")
-  .replace("__MAX_HUMAN_EXTRA__", "30")
-  .replace("__MAX_PAYMENT_EXTRA__", "10")
-  .replace("__MAX_REF__", "9999")
-  .replace("__MAX_OPTIONS__", "100")
-  .replace("__MAX_ALL_OPTIONS__", "400");
 
 const FORM = `
   <label for="name">이름</label><input id="name" type="text">
@@ -59,14 +34,11 @@ type Row = {
 };
 
 function read() {
-  return SOURCE.replace("__COMMAND__", "null");
+  return pageExpression();
 }
 
 function command(ref: string, op: string, kind: string, label: string) {
-  return SOURCE.replace(
-    "__COMMAND__",
-    JSON.stringify({ ref, op, kind, label }),
-  );
+  return pageExpression({ ref, op, kind, label });
 }
 
 test("인증번호 칸은 사람만 할 요소이고, 이름에 결제가 든 링크는 결제 화면이 아니면 보통 링크이며, 편집기는 편집기 요소다 @both", async ({
@@ -232,16 +204,13 @@ test("목록의 금융 호스트와 그 하위 도메인에서 확인 및 양식
           (row) => row.label === "확인" && row.kind === kind,
         )!;
         for (const allowHuman of [false, true]) {
-          const submit = SOURCE.replace(
-            "__COMMAND__",
-            JSON.stringify({
-              ref: confirmation.ref,
-              op: "click",
-              kind,
-              label: "확인",
-              allow_human: allowHuman,
-            }),
-          );
+          const submit = pageExpression({
+            ref: confirmation.ref,
+            op: "click",
+            kind,
+            label: "확인",
+            allow_human: allowHuman,
+          });
           expect(await page.evaluate(submit)).toMatchObject({ ok: false });
         }
       }
@@ -587,10 +556,7 @@ test("펼치기 명령은 free_click 이 그대로일 때만 누른다 @both", a
       );
   });
   const free = (ref: string, kind: string, label: string) =>
-    SOURCE.replace(
-      "__COMMAND__",
-      JSON.stringify({ ref, op: "click", kind, label, free: true }),
-    );
+    pageExpression({ ref, op: "click", kind, label, free: true });
 
   expect(await page.evaluate(free("e1", "button", "더 보기"))).toMatchObject({
     ok: true,
@@ -699,17 +665,14 @@ test("넓힌 누르기 명령은 넓힌 누르기 종류가 그대로인 요소�
         );
   });
   const free = (ref: string, label: string, wide: boolean) =>
-    SOURCE.replace(
-      "__COMMAND__",
-      JSON.stringify({
-        ref,
-        op: "click",
-        kind: "button",
-        label,
-        free: true,
-        wide,
-      }),
-    );
+    pageExpression({
+      ref,
+      op: "click",
+      kind: "button",
+      label,
+      free: true,
+      wide,
+    });
 
   expect(await page.evaluate(free("e1", "다음 달", false))).toMatchObject({
     ok: false,
@@ -747,16 +710,13 @@ test("문단 나눔 명령은 Enter 로 보내는 편집기에서도 보내지 �
   });
   const run = (op: string, extra: Record<string, string> = {}) =>
     page.evaluate(
-      SOURCE.replace(
-        "__COMMAND__",
-        JSON.stringify({
-          ref: "e1",
-          op,
-          kind: "editor",
-          label: "메시지",
-          ...extra,
-        }),
-      ),
+      pageExpression({
+        ref: "e1",
+        op,
+        kind: "editor",
+        label: "메시지",
+        ...extra,
+      }),
     );
 
   expect(await run("focus")).toMatchObject({ ok: true });
@@ -802,16 +762,13 @@ test("고르기 명령은 이름이 같은 선택지 하나를 고르고 input, 
   });
   const choose = (option: string) =>
     page.evaluate(
-      SOURCE.replace(
-        "__COMMAND__",
-        JSON.stringify({
-          ref: "e1",
-          op: "select",
-          kind: "select",
-          label: "시작 연도",
-          option,
-        }),
-      ),
+      pageExpression({
+        ref: "e1",
+        op: "select",
+        kind: "select",
+        label: "시작 연도",
+        option,
+      }),
     );
 
   expect(await choose("2023")).toMatchObject({ ok: false });
@@ -850,16 +807,13 @@ test("문단 나눔을 보내기로 다뤄 글을 비우는 편집기는 나눈 
   });
   const run = (op: string, extra: Record<string, string> = {}) =>
     page.evaluate(
-      SOURCE.replace(
-        "__COMMAND__",
-        JSON.stringify({
-          ref: "e1",
-          op,
-          kind: "editor",
-          label: "메시지",
-          ...extra,
-        }),
-      ),
+      pageExpression({
+        ref: "e1",
+        op,
+        kind: "editor",
+        label: "메시지",
+        ...extra,
+      }),
     );
 
   expect(await run("focus")).toMatchObject({ ok: true });

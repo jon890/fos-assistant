@@ -32,6 +32,9 @@ public interface PaymentHandoffs {
     String report(Long userId, Long originExecutionId, UUID lookupId, boolean readable, List<Line> orders);
 
 
+    String report(Long userId, Long originExecutionId, UUID lookupId, boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable);
+
+
     /** 넘기는 화면이다. */
     enum Stage {
         /** 결제 단추 앞 주문서다. */
@@ -49,7 +52,15 @@ public interface PaymentHandoffs {
     }
 
     /** 내역 한 줄이다. {@code source} 는 {@code PAYMENTS} 나 {@code ORDERS} 다. */
-    record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status) {
+    record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind) {
+        public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status) {
+            this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, null, null, null);
+        }
+
+
+        public Line {
+            options = options == null ? null : List.copyOf(options);
+        }
     }
 
     /**

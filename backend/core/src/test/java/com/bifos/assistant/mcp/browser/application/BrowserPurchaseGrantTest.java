@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.application.dto.ScreenRead;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
@@ -41,7 +42,8 @@ import java.util.Optional;
 /** 구매 탭 허락이 지키는 조건만 보는지 본다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). */
 class BrowserPurchaseGrantTest {
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
-    private final BrowserPurchaseGrant judge = new BrowserPurchaseGrant(null, null, null, null, RESOURCES, mock(DelegationOutput.class));
+    private final BrowserPurchaseGrant judge = new BrowserPurchaseGrant(null, mock(PurchasePreparationGrants.class), null, null, RESOURCES,
+        mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
 
     private static final String PRODUCT = "https://shop.example.test/products/123";
     private static final Grant GRANT = new Grant(PRODUCT, List.of("검정"), 2, List.of("https://orders.example.test/"), List.of("장바구니"));
@@ -118,7 +120,8 @@ class BrowserPurchaseGrantTest {
         List<PageStep> steps = List.of(PageStep.select("e2", "검정"), PageStep.type("e3", "2"));
 
         var preparation = mock(PurchasePreparationGrants.class);
-        var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class));
+        var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES,
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
         assertThat(gate.act(caller, VIEW, steps, false, log).orElseThrow().refused()).isTrue();
         when(preparation.allows(7L, caller.executionId(), 40L)).thenReturn(true);
         var outcome = gate.act(caller, VIEW, steps, false, log).orElseThrow();
@@ -137,7 +140,7 @@ class BrowserPurchaseGrantTest {
         var acts = mock(BrowserPageActs.class);
         var tabs = mock(BrowserTabControl.class);
         var outputs = mock(DelegationOutput.class);
-        var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES, outputs);
+        var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES, outputs, mock(PurchaseSubmissions.class));
         var execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(31L);
         when(execution.subtaskId()).thenReturn(88L);
@@ -161,6 +164,9 @@ class BrowserPurchaseGrantTest {
         assertThat(gate.delegated(caller, view, steps, log).body()).containsEntry("status", "purchase_not_granted");
         verify(outputs).purchaseNotGranted(31L);
         when(preparation.startedPlan(31L)).thenReturn(true);
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        assertThat(gate.delegated(caller, view, steps, log).refused()).as("새 접수는 계획 시작으로 탭을 맡기지 않는다").isTrue();
+        when(preparation.usesChoice(execution)).thenReturn(false);
         when(acts.shop(eq(7L), eq(view), anyString(), eq(steps), eq(log), eq(null))).thenReturn(new PageActResult(PageActStatus.DONE, 3, "T1", "CHILD"));
         assertThat(gate.delegated(caller, view, steps, log).refused()).isFalse();
         assertThat(gate.delegated(caller, view, List.of(PageStep.click("e4")), log).refused()).isTrue();
@@ -181,7 +187,8 @@ class BrowserPurchaseGrantTest {
         var preparation = mock(PurchasePreparationGrants.class);
         var tabs = mock(BrowserTabControl.class);
         var acts = mock(BrowserPageActs.class);
-        var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class));
+        var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES,
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
         var execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(31L);
         when(execution.conversationId()).thenReturn(40L);

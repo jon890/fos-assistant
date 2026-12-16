@@ -100,14 +100,20 @@ public class PaymentHandoffService implements PaymentHandoffs {
 
     @Override
     public String report(Long userId, Long originExecutionId, UUID lookupId, boolean readable, List<Line> orders) {
+        return report(userId, originExecutionId, lookupId, readable, orders, null, null);
+    }
+
+
+    @Override
+    public String report(Long userId, Long originExecutionId, UUID lookupId, boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable) {
         AgentExecution origin = executions.findById(originExecutionId).orElse(null);
         if (origin == null || !Objects.equals(origin.userId(), userId)) {
             return PaymentFlows.REPORT_IGNORED;
         }
         List<PaymentOrderReport.Line> lines = orders.stream()
             .map(line -> new PaymentOrderReport.Line(line.product(), line.amountKrw(), line.quantity(), line.orderedAt(), line.orderedOn(),
-                PaymentOrderReport.Source.valueOf(line.source()), line.status()))
+                PaymentOrderReport.Source.valueOf(line.source()), line.status(), line.orderKey(), line.options(), line.amountKind()))
             .toList();
-        return flows.report(userId, origin.conversationId(), originExecutionId, lookupId, new PaymentOrderReport(readable, lines));
+        return flows.report(userId, origin.conversationId(), originExecutionId, lookupId, new PaymentOrderReport(readable, lines, ordersReadable, paymentsReadable));
     }
 }

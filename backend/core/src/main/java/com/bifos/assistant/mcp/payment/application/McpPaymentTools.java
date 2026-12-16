@@ -66,6 +66,15 @@ public class McpPaymentTools {
     }
 
 
+    public Map<String, Object> report(McpCaller caller, UUID lookupId, boolean readable, List<PaymentHandoffs.Line> orders,
+        boolean ordersReadable, boolean paymentsReadable) {
+        if (unattended(caller)) {
+            return refused(UNATTENDED);
+        }
+        return McpToolService.success(handoffs.report(caller.user().id(), caller.executionId(), lookupId, readable, orders, ordersReadable, paymentsReadable));
+    }
+
+
     /** 예약 작업이나 브리핑처럼 사람이 지켜보지 않는 트리의 호출인가. 루트 실행의 표시도 본다. */
     private boolean unattended(McpCaller caller) {
         if (caller.originExecution().unattended()) {
@@ -109,30 +118,37 @@ public class McpPaymentTools {
     }
 
 
-    public static Map<String, Object> reportDefinition() {
+    public static Map<String, Object> reportDefinition(boolean choice) {
         Map<String, Object> text = Map.of("type", "string", "maxLength", TEXT_MAX);
-        Map<String, Object> line = Map.of(
-            "type", "object",
-            "additionalProperties", false,
-            "properties", Map.of(
-                "product", text,
-                "amountKrw", Map.of("type", "integer", "minimum", 0),
-                "quantity", Map.of("type", "integer", "minimum", 1),
-                "orderedAt", Map.of("type", "string", "format", "date-time"),
-                "orderedOn", Map.of("type", "string", "format", "date"),
-                "source", Map.of("type", "string", "enum", List.of("PAYMENTS", "ORDERS")),
-                "status", text),
-            "required", List.of("source"));
+        var fields = new LinkedHashMap<String, Object>(Map.of(
+            "product", text,
+            "amountKrw", Map.of("type", "integer", "minimum", 0),
+            "quantity", Map.of("type", "integer", "minimum", 1),
+            "orderedAt", Map.of("type", "string", "format", "date-time"),
+            "orderedOn", Map.of("type", "string", "format", "date"),
+            "source", Map.of("type", "string", "enum", List.of("PAYMENTS", "ORDERS")),
+            "status", text));
+        if (choice) {
+            fields.put("orderKey", text);
+            fields.put("options", Map.of("type", "array", "items", text, "maxItems", OPTIONS_MAX));
+            fields.put("amountKind", Map.of("type", "string", "enum", List.of("ORDER_TOTAL", "CHARGE")));
+        }
+        var line = Map.of("type", "object", "additionalProperties", false, "properties", fields, "required", List.of("source"));
+        var report = new LinkedHashMap<String, Object>();
+        report.put("lookupId", Map.of("type", "string", "format", "uuid"));
+        report.put("readable", Map.of("type", "boolean"));
+        report.put("orders", Map.of("type", "array", "maxItems", ORDERS_MAX, "items", line));
+        if (choice) {
+            report.put("ordersReadable", Map.of("type", "boolean"));
+            report.put("paymentsReadable", Map.of("type", "boolean"));
+        }
         return Map.of(
             "name", REPORT,
             "description", REPORT_DESCRIPTION,
             "inputSchema", Map.of(
                 "type", "object",
                 "additionalProperties", false,
-                "properties", Map.of(
-                    "lookupId", Map.of("type", "string", "format", "uuid"),
-                    "readable", Map.of("type", "boolean"),
-                    "orders", Map.of("type", "array", "maxItems", ORDERS_MAX, "items", line)),
+                "properties", report,
                 "required", List.of("readable", "orders")));
     }
 }
