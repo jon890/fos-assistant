@@ -72,7 +72,7 @@ jobs:
         run: |
           set -o pipefail
           input=$(git ls-tree -r -z HEAD -- .tool-versions contracts web | sha256sum)
-          echo "key=ci-web-standalone-v1-${RUNNER_OS}-${RUNNER_ARCH}-${input%% *}" >> "$GITHUB_OUTPUT"
+          echo "key=ci-web-standalone-v2-${RUNNER_OS}-${RUNNER_ARCH}-${input%% *}" >> "$GITHUB_OUTPUT"
       - name: 공개 정보 검사
         env:
           DENYLIST_PATTERNS: ${{ secrets.PUBLIC_REPO_DENYLIST }}
@@ -837,11 +837,11 @@ jobs:
           if [ "$WEB_BUILD_CACHED" != true ]; then
             node test/browser/web-server.ts --build-only
           fi
-      # 모든 브라우저 shard 는 읽기만 한다. 일반 PR 에서는 읽기만 해 PR 별 캐시가 저장소 한도를 채우지 않게 한다.
+      # 정기 실행에서만 저장해 push 와 PR 마다 Chromium 등 다른 캐시를 밀어내는 일을 줄인다.
       - name: 웹 standalone 빌드 저장
         if: >-
           steps.web-tests.outcome == 'success' && steps.web-build.outputs.cache-hit != 'true'
-          && (github.event_name != 'pull_request' || needs.changes.outputs.browser == 'true')
+          && github.event_name == 'schedule'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         continue-on-error: true
         with:

@@ -976,7 +976,7 @@ test("웹 빌드는 같은 입력의 캐시를 쓰고 캐시가 비면 각 검�
   );
   assert.match(
     quality,
-    /steps\.web-tests\.outcome == 'success' && steps\.web-build\.outputs\.cache-hit != 'true'\n +&& \(github\.event_name != 'pull_request' \|\| needs\.changes\.outputs\.browser == 'true'\)\n +uses: actions\/cache\/save@/,
+    /steps\.web-tests\.outcome == 'success' && steps\.web-build\.outputs\.cache-hit != 'true'\n +&& github\.event_name == 'schedule'\n +uses: actions\/cache\/save@/,
   );
 });
 
