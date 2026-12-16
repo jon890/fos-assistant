@@ -98,6 +98,7 @@ plugin 이 `default-config.yaml.template` 을 쓰고 `_get_platform_tools` 로 �
 
 틀에는 Control Plane MCP 등록(토큰은 `${MCP_FOS_ASSISTANT_API_KEY}` 참조)과 `plugins.enabled: [fos-ctx]` 가 들어 있다.
 만든 뒤 plugin 이 공유 gateway 에 그 profile 의 plugin 을 다시 읽게 해 첫 실행부터 hook 이 돈다.
+gateway 가 그 profile 을 아직 받지 않았다고 답하면 10초 동안 0.5초마다 다시 묻는다([profile 만들기 계약](../../docs/contract/profile-provisioning.md) 의 "다시 읽기는 gateway 가 그 profile 을 받은 뒤에야 듣는다").
 MCP 도구는 만든 뒤 1~2분 안에 붙는다. 이유는 운영 저장소의 Hermes 운영 문서가 갖는다.
 
 **틀은 묶음을 만들 때 plugin 옆에 복사된다.** 저장소에는 `profile-template/config.yaml.template` 한 벌만 둔다.

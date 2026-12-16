@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.conversation.application;
 
+import com.bifos.assistant.chat.conversation.application.dto.SavedAnswer;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import java.util.ArrayList;
@@ -8,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -48,6 +50,16 @@ public class AnswerTexts {
             .filter(message -> message.content() != null && message.content().contains(text))
             .forEach(message -> found.add(message.executionId()));
         return found;
+    }
+
+
+    /** 그 대화의 비서 답 하나다. 그 대화에 없는 번호이거나 비서 답이 아니면 비어 있다. 답 사진을 보일 때 쓴다. */
+    @Transactional(readOnly = true)
+    public Optional<SavedAnswer> answer(Long conversationId, Long messageId) {
+        return messages.findByConversationIdAndIdIn(conversationId, List.of(messageId)).stream()
+            .filter(message -> message.role() == MessageRole.ASSISTANT)
+            .findFirst()
+            .map(message -> new SavedAnswer(message.content(), message.createdAt()));
     }
 
 

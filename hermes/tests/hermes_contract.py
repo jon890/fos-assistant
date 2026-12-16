@@ -121,6 +121,10 @@ SYMBOLS = {
     ("agent.image_routing", "_lookup_supports_vision"): Call(positional=3, returns="Optional[bool]"),
 }
 
+# 새 profile 을 아직 받지 않은 gateway 가 `reload-plugins` 를 거절하는 답의 `error` 글이다. 대시보드 plugin 이 이 글을 보고 다시 묻는다
+# (hermes/docs/contract/profile-provisioning.md 「다시 읽기는 gateway 가 그 profile 을 받은 뒤에야 듣는다」). 글이 바뀌면 다시 묻지 않게 된다.
+RELOAD_NOT_SERVED = ("gateway/run_plugin_rewire.py", "reload_plugins_verb", "home is not served by this gateway")
+
 # fos-ctx 원본 도구가 기대는 native 이미지 반환 경로다. 함수 본문을 분리 실행하는 검사가 판 변경을 거른다.
 NATIVE_ATTACHMENT_REGISTRATION = ("hermes_cli/plugins_context.py", "register_tool",
                                    Call(keywords=("name", "toolset", "schema", "handler")))

@@ -6,6 +6,9 @@ import {
   RESULT_LINK_NAME,
   RESULT_LINK_PROBE,
   RESULT_LINK_URL,
+  RESULT_PHOTO_BROKEN_URL,
+  RESULT_PHOTO_PROBE,
+  RESULT_PHOTO_URL,
   RESULT_RECEIPT_PROBE,
 } from "../../../test/e2e/fake-hermes.ts";
 import { contrast, readDrawnPair } from "./color.ts";
@@ -135,6 +138,64 @@ test("아침 브리핑 줄의 긴 주소는 잘리지 않고 항목 이름이 �
   await expect(plain.getByRole("link")).toHaveCount(0);
   await expect(plain).toContainText("스크립트 주소");
   await expect(answer).not.toContainText(`](${RESULT_LINK_URL})`);
+});
+
+/** 가로세로 1px 의 투명 PNG 다. 서버가 받아 둔 사진 대신 돌려준다 */
+const PIXEL_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64",
+);
+
+test("상품 후보 답의 사진 칸은 서버 경로로 받은 사진으로 보이고, 받지 못하면 이모지로 보인다 @both", async ({
+  page,
+}, testInfo) => {
+  // 서버의 사진 받기는 Control Plane 테스트가 본다. 여기서는 화면이 서버 경로만 부르고, 성공과 실패를 어떻게 그리는지 본다.
+  // 첫 사진은 받은 것처럼 돌려주고, 둘째 사진은 실제 Control Plane 에 보낸다. 검사 설정이 모든 바깥 받기를 막아 422 가 온다.
+  const photoRequests: string[] = [];
+  const directRequests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).hostname === "img.example.com")
+      directRequests.push(request.url());
+  });
+  await page.route("**/messages/*/photo?*", async (route) => {
+    const url = new URL(route.request().url()).searchParams.get("url") ?? "";
+    photoRequests.push(url);
+    if (url === RESULT_PHOTO_URL) {
+      await route.fulfill({ contentType: "image/png", body: PIXEL_PNG });
+      return;
+    }
+    await route.continue();
+  });
+
+  const card = await ask(page, RESULT_PHOTO_PROBE);
+  const items = card.getByTestId("result-item");
+  await expect(items).toHaveCount(3);
+
+  await expect(items.nth(0).getByTestId("result-item-photo")).toBeVisible();
+  await expect
+    .poll(() =>
+      items
+        .nth(0)
+        .getByTestId("result-item-photo")
+        .evaluate((image: HTMLImageElement) => image.naturalWidth),
+    )
+    .toBe(1);
+  await expect(items.nth(0)).not.toContainText("🧹");
+
+  await expect(items.nth(1).getByTestId("result-item-photo")).toHaveCount(0);
+  await expect(items.nth(1)).toContainText("🧹");
+
+  await expect(items.nth(2).getByTestId("result-item-photo")).toHaveCount(0);
+  await expect(items.nth(2)).toContainText("청소기 C");
+
+  expect(photoRequests.sort()).toEqual(
+    [RESULT_PHOTO_BROKEN_URL, RESULT_PHOTO_URL].sort(),
+  );
+  expect(
+    directRequests,
+    "휴대폰이 쇼핑몰 사진 주소에 직접 닿지 않는다",
+  ).toEqual([]);
+  await shoot(page, card, testInfo, "photo");
 });
 
 /** 두 밝기에서 글자가 그려진 바탕과 4.5:1 이상이다(스펙 REQ2). 색 값을 박지 않고 그려진 색으로 계산한다. */
