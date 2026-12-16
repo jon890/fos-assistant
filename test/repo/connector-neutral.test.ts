@@ -22,15 +22,13 @@ const ROOT = join(import.meta.dirname, "../..");
  * (docs/features/browser/in-chat-login/design.md 의 설계 DECISION14). 로그인 카드의 서비스 색과 아이콘 글자 표도 같은 까닭의 화면 장식이고
  * 판단에 쓰지 않는다(같은 설계의 DECISION50).
  * 주문 상한 제거 평가의 서비스 이름은 대화에서 해당 기능을 가리키는 문항 데이터다.
- * 기준 스냅샷의 공용 playbook 은 아래 playbooks/ 원문을 옛 시드가 넣은 그대로 옮긴 데이터다(backend/docs/adr/ADR-20261216-migration-baseline.md).
+ * 기준 스냅샷의 공용 playbook 은 옛 시드가 넣은 원문을 그대로 옮긴 데이터다(backend/docs/adr/ADR-20261216-migration-baseline.md).
  */
 const EXCLUDED = new Set([
   "backend/core/src/main/java/com/bifos/assistant/browser/login/domain/LoginSites.java",
   "web/src/lib/service-marks.ts",
   "backend/core/src/main/java/com/bifos/assistant/notification/config/PushProperties.java",
-  "backend/core/src/main/resources/db/migration/V36__accountbook_connection.sql",
-  "backend/core/src/main/resources/db/migration/V38__connector_connection.sql",
-  "backend/core/src/main/resources/db/baseline/V20261215081548__baseline_playbooks.sql",
+  "backend/core/src/main/resources/db/migration/V20261215081548__baseline_playbooks.sql",
   "backend/core/src/main/resources/quality/bundles/tossinvest-conditional-order.json",
   "backend/core/src/main/resources/quality/bundles/task-knowledge.json",
   "backend/core/src/main/resources/quality/bundles/purchase-flow.json",

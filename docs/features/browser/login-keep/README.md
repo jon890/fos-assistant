@@ -17,7 +17,7 @@ covers: `docs/features/browser/login-keep/spec.md`
 - 답 끝 안내 줄: `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/AnswerSiteNotices.java`
 - 사이트마다 한 번의 기록: `backend/core/src/main/java/com/bifos/assistant/user/application/SiteNotices.java`
 - 브라우저 도구 결과의 약관 안내: `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/BrowserSiteTerms.java`
-- 쿠팡 약관 절: `backend/core/src/main/resources/playbooks/coupang-terms-20261206142820/PLAYBOOK.md`
+- 쿠팡 약관 절: 기준 스냅샷의 공용 playbook 파일 `backend/core/src/main/resources/db/migration/V20261215081548__baseline_playbooks.sql`
 
 ## 남은 것
 

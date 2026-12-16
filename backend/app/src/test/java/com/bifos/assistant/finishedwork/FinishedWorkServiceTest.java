@@ -29,8 +29,6 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -43,7 +41,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -450,35 +447,6 @@ class FinishedWorkServiceTest {
 
 
     @Test
-    @DisplayName("옛 줄 마이그레이션 뒤 옛 실행하지 못한 승인은 대기에도 완료에도 없고, 옛 결과 모름은 실행 시각에 확인한 결과 모름으로 나온다")
-    void oldRowsMigration() throws IOException {
-        Instant t = Instant.parse("2026-11-30T00:00:00Z");
-        AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
-        UUID oldUnknown = fixture.action(answer, "gmail", "send_mail", "WRITE", "UNKNOWN", t.plusSeconds(10), t.plusSeconds(20));
-        UUID oldRefusal = fixture.action(answer, "notion", "write_page", "WRITE", "REJECTED", t.plusSeconds(30), null);
-        fixture.refuse(oldRefusal, "not_executable", null);
-        UUID newUnknown = fixture.action(answer, "calendar", "add_event", "WRITE", "UNKNOWN", NOW.minusSeconds(60), NOW.minusSeconds(30));
-        String sql = new ClassPathResource("db/migration/V20261206142750__connector_action_acknowledge_old_refusals.sql")
-            .getContentAsString(StandardCharsets.UTF_8)
-            .lines()
-            .filter(line -> !line.startsWith("--"))
-            .collect(Collectors.joining("\n"));
-
-        for (String statement : sql.split(";")) {
-            if (!statement.isBlank()) {
-                jdbc.update(statement);
-            }
-        }
-
-        assertThat(acknowledgedAt(oldUnknown)).isEqualTo(t.plusSeconds(20));
-        assertThat(acknowledgedAt(oldRefusal)).isEqualTo(t.plusSeconds(30));
-        assertThat(acknowledgedAt(newUnknown)).isNull();
-        assertThat(service.list(owner, null).items()).extracting(FinishedItem::key, FinishedItem::state)
-            .containsExactly(tuple("approval:" + oldUnknown, FinishedStateView.UNKNOWN));
-    }
-
-
-    @Test
     @DisplayName("끝난 맡긴 일 줄은 결과를 전한 답에 묶인 HTML 결과물과 넣은 파일을 files 로 갖고, 지운 결과물은 지운 표시로 남으며 다른 답의 파일은 없다")
     void taskFilesFromResultAnswer() {
         Instant t = FROM.plusSeconds(86400);
@@ -515,12 +483,6 @@ class FinishedWorkServiceTest {
         fixture.answer(room, later, "그 뒤 답", t.plusSeconds(39));
 
         assertThat(answers.firstAnswerIdsAfter(room.id(), List.of(notice.id()))).containsExactly(Map.entry(notice.id(), first.id()));
-    }
-
-
-    private Instant acknowledgedAt(UUID actionId) {
-        return jdbc.queryForObject("SELECT acknowledged_at FROM connector_action WHERE public_id = ?",
-            (rs, row) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), FinishedWorkFixture.bytes(actionId));
     }
 
 
