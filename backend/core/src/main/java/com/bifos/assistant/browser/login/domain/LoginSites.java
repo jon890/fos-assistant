@@ -14,7 +14,8 @@ import lombok.NoArgsConstructor;
  * 로그인 사이트의 이름표다(docs/features/browser/in-chat-login/design.md 의 「PR1 사이트와 이름」, 스펙 DECISION40).
  *
  * <p>사이트는 로그인 화면의 등록 도메인이다. 이름표가 있으면 그 이름을, 없으면 사이트를 그대로 부른다. 모델이 쓴 글로 정하지 않도록 이
- * 상수 표 하나에만 둔다. 플러그인 이름이 아니라 사이트 이름이다.
+ * 상수 표 하나에만 둔다. 플러그인 이름이 아니라 사이트 이름이다. 간편 로그인 제공자도 같은 표의 이름을 쓴다. 화면은 이름이 아니라 카드가 준 도메인으로
+ * 로고를 찾는다({@code web/src/lib/service-marks.ts}).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class LoginSites {
@@ -26,7 +27,9 @@ public final class LoginSites {
         "linkedin.com", new Site("LinkedIn"),
         "google.com", new Site("Google"),
         "kakao.com", new Site("카카오"),
-        "coupang.com", new Site("쿠팡"));
+        "coupang.com", new Site("쿠팡"),
+        "apple.com", new Site("Apple"),
+        "facebook.com", new Site("Facebook"));
 
 
     private record Site(String name, List<String> serviceDomains) {
@@ -39,6 +42,19 @@ public final class LoginSites {
     /** 사이트를 부르는 이름이다. 이름표가 없으면 사이트 그대로다. */
     public static String name(String site) {
         return Optional.ofNullable(NAMES.get(site)).map(Site::name).orElse(site);
+    }
+
+
+    /** 이름표의 이름으로 사이트를 찾는다. 제공자 도메인 없이 저장된 옛 간편 로그인 기록에 도메인을 붙일 때 쓴다. 대소문자를 가리지 않는다. */
+    public static Optional<String> siteOfName(String name) {
+        if (name == null || name.isBlank()) {
+            return Optional.empty();
+        }
+        String wanted = name.strip().toLowerCase(Locale.ROOT);
+        return NAMES.entrySet().stream()
+            .filter(entry -> entry.getValue().name().toLowerCase(Locale.ROOT).equals(wanted))
+            .map(Map.Entry::getKey)
+            .findFirst();
     }
 
 

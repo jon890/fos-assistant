@@ -363,12 +363,14 @@ test("칸 API 아래 동작은 원격 화면, 마치기, 승인 카드 단추, �
 
 test("간편 로그인 선택지와 계정 사이트는 계약 안의 모양만 받고, 빠지면 빈 선택지와 null 이다", () => {
   // 이름은 판단이 고른 제공자 사이트의 이름표라 단추 글 안에 없어도 받는다
+  // 제공자 도메인(site)은 서버가 정했으면 그 값, 옛 응답처럼 빠졌으면 null 로 읽는다
   const providers = [
-    { id: ID, name: "모모", label: "모모로 로그인" },
+    { id: ID, name: "모모", label: "모모로 로그인", site: "momo.example" },
     {
       id: "fedcba9876543210",
       name: "zeta-id.net",
       label: "Continue with Zeta",
+      site: null,
     },
   ];
   const provider = {
@@ -387,6 +389,7 @@ test("간편 로그인 선택지와 계정 사이트는 계약 안의 모양만 
     { providers: [{ id: ID, name: "", label: "로그인" }] },
     { providers: [{ name: "모모", label: "모모로 로그인" }] },
     { providers: [{ id: "MOMO", name: "모모", label: "모모로 로그인" }] },
+    { providers: [{ id: ID, name: "모모", label: "모모로 로그인", site: 3 }] },
     {
       providers: [
         { id: ID, name: "모모", label: `모모로 로그인${"x".repeat(40)}` },
@@ -415,8 +418,12 @@ test("기억한 간편 로그인은 선택지와 같은 모양만 받고, 빠지
   const method = { id: ID, name: "모모", label: "모모로 로그인" };
   assert.deepEqual(safeLoginCardState({ ...STATE, method }), {
     ...STATE,
-    method,
+    method: { ...method, site: null },
   });
+  assert.deepEqual(
+    safeLoginCardState({ ...STATE, method: { ...method, site: "apple.com" } }),
+    { ...STATE, method: { ...method, site: "apple.com" } },
+  );
   const { method: _method, ...old } = STATE;
   assert.deepEqual(safeLoginCardState(old), STATE);
   for (const broken of [

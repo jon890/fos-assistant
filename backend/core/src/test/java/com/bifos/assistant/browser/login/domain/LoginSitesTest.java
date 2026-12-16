@@ -16,4 +16,16 @@ class LoginSitesTest {
         assertThat(LoginSites.name("kakao.com")).isEqualTo("카카오");
         assertThat(LoginSites.name("example.org")).isEqualTo("example.org");
     }
+
+
+    @Test
+    @DisplayName("간편 로그인 제공자 Apple 과 Facebook 도 이름표가 있고, 이름표의 이름으로 사이트를 대소문자 없이 찾는다")
+    void findsProviderSiteByName() {
+        assertThat(LoginSites.name("apple.com")).isEqualTo("Apple");
+        assertThat(LoginSites.name("facebook.com")).isEqualTo("Facebook");
+        assertThat(LoginSites.siteOfName("apple")).contains("apple.com");
+        assertThat(LoginSites.siteOfName(" 카카오 ")).contains("kakao.com");
+        assertThat(LoginSites.siteOfName("모르는 곳")).isEmpty();
+        assertThat(LoginSites.siteOfName(null)).isEmpty();
+    }
 }

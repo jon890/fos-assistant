@@ -27,6 +27,8 @@ export type LoginChoice = {
   id: string;
   name: string;
   label: string;
+  /** 제공자의 등록 도메인이다. 카드가 이 도메인으로 로고를 찾는다. 서버가 정하지 못했으면 `null` 이다 */
+  site: string | null;
 };
 
 /** 2단계 인증의 인증번호 요청 단추다. 서버가 이미 누른 단추는 `resend` 가 참이라 "다시 보내기" 로 보인다. */
@@ -90,12 +92,13 @@ function isAccount(value: unknown): value is LoginAccount {
 /** 간편 로그인 선택지 하나가 계약 안인가. 이름은 판단이 고른 제공자 사이트의 이름표라 단추 글 안에 없어도 된다. */
 function isLoginChoice(value: unknown): value is LoginChoice {
   if (typeof value !== "object" || value === null) return false;
-  const { id, name, label } = value as Record<string, unknown>;
+  const { id, name, label, site } = value as Record<string, unknown>;
   return (
     typeof id === "string" &&
     CHOICE_ID_PATTERN.test(id) &&
     isText(name, CHOICE_LENGTH) &&
-    isText(label, CHOICE_LENGTH)
+    isText(label, CHOICE_LENGTH) &&
+    (site === undefined || site === null || isText(site, 253))
   );
 }
 
@@ -128,10 +131,11 @@ function safeCaptcha(value: unknown): LoginCaptcha | null | undefined {
   return { image, refresh: refresh as string | null };
 }
 
-const choice = ({ id, name, label }: LoginChoice): LoginChoice => ({
+const choice = ({ id, name, label, site }: LoginChoice): LoginChoice => ({
   id,
   name,
   label,
+  site: site ?? null,
 });
 
 /** 카드 상태 가운데 간편 로그인 선택지와 2단계 인증, 보안 질문, 그림 글자, 동의와 계정 고르기의 칸이다. */
