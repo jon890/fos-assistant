@@ -1,0 +1,7 @@
+# Langfuse 를 켰을 때만 compose.yml 위에 더하는 파일이다. local-stack.ts 가 켜짐 표식을 보고 -f 로 붙인다.
+# Langfuse 키와 주소를 Hermes 의 관리자 고정 env(/etc/hermes/.env)로 준다.
+# 공유 listener 는 profile 마다 비밀값 범위를 따로 두는데, 이 파일의 값은 모든 profile 의 범위에 들어간다.
+services:
+  hermes:
+    volumes:
+      - ${FOS_LOCAL_STACK_HOME}/langfuse/hermes.env:/etc/hermes/.env:ro

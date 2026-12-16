@@ -682,6 +682,9 @@ test("외부 서비스 연결 화면이 도구마다 사람 말 이름과 요약
     page.getByTestId("connector-tool").filter({ hasText: "이름 없는 도구" }),
   ).toContainText("바로 실행해요");
   await expect(page.getByTestId("connection-undeclared")).toHaveCount(0);
+  // 저장한 로그인 펼침의 설명은 플러그인 연결 상세에 더하지 않는다(connection-guide spec REQ1)
+  await expect(page.getByText("안전하게 지키는 방법")).toHaveCount(0);
+  await expect(page.getByText("알아 둘 점")).toHaveCount(0);
   // 실제 도구 이름과 모델이 읽는 설명은 화면에 보이지 않는다.
   const text = await page.locator("body").innerText();
   for (const hidden of [

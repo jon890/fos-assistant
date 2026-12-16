@@ -398,7 +398,7 @@ class MemoryMergeTest {
         Long old = knowledgeWrite("moving", "이사 준비", "다음 달 이사", List.of()).memoryId();
 
         KnowledgeResult result = knowledge.write(DAD, MemoryAccess.of(Set.of("core")), new KnowledgeWriteRequest(
-            "moving-plan", "이사 계획", "다음 달 15일 이사", null, EXECUTIONS.incrementAndGet(), conversationId, false, List.of(), null, List.of(old)), null);
+            "moving-plan", "이사 계획", "다음 달 15일 이사", null, EXECUTIONS.incrementAndGet(), conversationId, false, List.of(), null, List.of(old), "core"), null);
 
         assertThat(result.replaced()).isEmpty();
         assertThat(result.notReplaced()).containsExactly(old);

@@ -15,15 +15,15 @@ import {
 } from "./memory-filter";
 import { MemoryForm } from "./memory-form";
 import { MemoryItem } from "./memory-item";
-import type { TopicLink } from "./memory-text";
 import { ProvenanceForget, type Forgotten } from "./provenance-forget";
+import { topicLinks } from "./topic-links";
 import { useMemoryFocus } from "./use-memory-focus";
 
 export type Memory = components["schemas"]["MemoryView"];
 
-/** 문서 줄이다. 주제 문서가 아닌 사람의 문서와 개인 지식 문서가 여기 든다. 고치기에 문서 편집기를 쓴다. */
+/** 문서 줄이다. 사람이 쓴 문서, 가져온 문서, 개인 지식 문서처럼 Markdown 문서인 항목이 여기 든다. 고치기에 문서 편집기를 쓴다. */
 function isDocument(memory: Memory): boolean {
-  return memory.kind === "DOCUMENT" || memory.collection === "knowledge";
+  return memory.entryType === "DOCUMENT";
 }
 
 /** 바뀐 시각이 최근인 것부터 둔다. 시각이 없으면 나중에 만든 것부터 둔다. */
@@ -32,20 +32,6 @@ function byRecent(left: Memory, right: Memory): number {
   const b = right.updatedAt ?? right.createdAt ?? "";
   if (a !== b) return a < b ? 1 : -1;
   return right.id - left.id;
-}
-
-/**
- * 본문의 `[[key]]` 가 가리킬 수 있는 주제 문서다. 같은 주인의 것만 받고, 주제 문서가 아닌 사람의 문서는 뺀다.
- * 그 문서는 다른 영역에서 같은 key 를 쓸 수 있어 주제 문서의 링크를 덮어쓰면 엉뚱한 문서로 간다(서버 `MemoryTopics.personal` 과 같다).
- */
-function topicLinks(own: readonly Memory[]): Map<string, TopicLink> {
-  return new Map(
-    own.flatMap((memory) =>
-      memory.key && memory.kind !== "DOCUMENT"
-        ? [[memory.key, { id: memory.id, title: memory.title }] as const]
-        : [],
-    ),
-  );
 }
 
 /** 출처별 지우기 단추를 보일 종류다. 주인의 줄에 그 표시가 하나라도 있어야 한다. */

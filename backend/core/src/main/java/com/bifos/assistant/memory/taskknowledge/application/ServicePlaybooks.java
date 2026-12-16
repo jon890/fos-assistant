@@ -103,8 +103,7 @@ public class ServicePlaybooks {
 
     private static Optional<SiteTerms> terms(String siteKey, List<Playbook> playbooks) {
         return playbooks.stream().filter(playbook -> playbook.site().equals(siteKey) && !playbook.common() && !playbook.domains().isEmpty())
-            .findFirst().flatMap(playbook -> playbook.sections().stream().filter(section -> PlaybookFormat.TERMS.equals(section.key())).findFirst()
-                .flatMap(section -> section.body().lines().map(String::strip).filter(line -> !line.isEmpty()).findFirst())
+            .findFirst().flatMap(playbook -> PlaybookFormat.termsNotice(playbook)
                 .flatMap(notice -> LoginSites.site(playbook.domains().getFirst()).map(site -> new SiteTerms(siteKey, site, notice))));
     }
 

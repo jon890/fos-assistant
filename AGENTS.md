@@ -21,7 +21,7 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 | [Hermes 계약 목록](hermes/docs/contract/INDEX.md) | Hermes API, profile, 도구의 실제 동작을 확인할 때 |
 | [`connectors/AGENTS.md`](connectors/AGENTS.md) | 플러그인과 그 선언 `assistant.json`, 배포 묶음을 고칠 때 |
 
-새 주제는 새 파일 대신 기능 README 의 절로 더한다. 기능 하나는 영역 폴더 아래 기능 폴더 `docs/features/<영역>/<id>/` 하나이고, 핵심과 볼 곳은 `README.md`, Mermaid 그림 중심의 흐름은 `flow.md`, 스펙은 `spec.md`, 설계는 `design.md`, 계획은 `tasks/<계획>/` 에 둔다. README 맨 위 `상태:` 줄이 진행 상태이고 영역 목록은 `node scripts/docs/move-features.ts` 가 만든다.
+새 주제는 새 파일 대신 기능 README 의 절로 더한다. 기능 하나는 영역 폴더 아래 기능 폴더 `docs/features/<영역>/<id>/` 하나이고, 핵심과 볼 곳은 `README.md`, Mermaid 그림 중심의 흐름은 `flow.md`, 스펙은 `spec.md`, 설계는 `design.md`, 계획은 `tasks/<계획>/` 에 둔다. README 맨 위 `상태:` 줄이 진행 상태이고 영역 목록은 `node scripts/docs/area-index.ts` 가 만든다.
 기능 README, 스펙, 설계가 각각 무엇을 갖는지는 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md)가, 영역과 기능 폴더의 자리는 [ADR-20261201 / feature-areas](docs/adr/ADR-20261201-feature-areas.md)가, README 와 `flow.md` 의 나눔과 `docs/flows/` 는 [ADR-20261206 / flow-docs](docs/adr/ADR-20261206-flow-docs.md)가, 그 밖의 문서 자리와 예외는 [ADR-20261009 / feature-docs](docs/adr/ADR-20261009-feature-docs.md)와 [ADR-20261009 / docs-per-module](docs/adr/ADR-20261009-docs-per-module.md)가 갖는다. `test/repo/doc-files.test.ts`가 지킨다.
 
 ## 용어
@@ -182,7 +182,7 @@ PR 은 처음부터 Ready 로 연다(`--draft` 를 쓰지 않는다). main 에 �
 구현을 층별 PR 로 나누면 각 PR 이 그 단계의 계획과 구현을 함께 담는다.
 
 Ready 로 열면 PR CI 가 시작된다. 독립 verify 를 받는 PR 은 CI 와 Codex 리뷰를 독립 verify 와 동시에 진행하고, 그 밖의 PR 은 CI 가 통과하면 검증을 받는다. main 은 충돌이 났거나 머지 큐나 코디네이터가 요청할 때만 합친다. 머지 직전 최신화는 큐가 한다. 별도 리뷰 에이전트는 띄우지 않는다.
-독립 verify(대화를 모르는 하위 에이전트)는 기능 루프를 쓴 PR(확인받은 스펙이 있는 PR)과 위험 라벨이 하나라도 붙은 PR 만 받는다. 작성자는 PR 을 열기 전에 변경 파일을 `node scripts/pr/pr-risk-labels.ts` 에 인자나 표준 입력으로 넘겨 나온 위험 라벨을 붙인다. 라벨은 계약이나 권한처럼 되돌리기 어려운 것이 바뀔 수 있다는 표시이고 머지 규칙을 바꾸지 않는다. 경로 규칙과 근거, 버린 대안은 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md) 의 4절이 갖는다(사용자 결정 2026-11-02, 2026-11-03, 2026-11-30, 2026-12-02). 순서는 아래와 같다(사용자 결정 2026-12-14).
+독립 verify(대화를 모르는 하위 에이전트)는 기능 루프를 쓴 PR(확인받은 스펙이 있는 PR)과 위험 라벨이 하나라도 붙은 PR 만 받는다. PR 을 여는 작성자가 diff 를 읽고 기준표로 라벨을 고르고, 고른 까닭을 PR 본문에 한 줄씩 적는다. 코디네이터가 독립 verify 를 띄울 때 다시 본다. 애매하면 붙인다. 라벨은 계약이나 권한처럼 되돌리기 어려운 것이 바뀔 수 있다는 표시이고 머지 규칙을 바꾸지 않는다. 라벨마다 붙이는 기준표와 근거, 버린 대안은 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md) 의 4절이 갖는다(사용자 결정 2026-11-02, 2026-11-03, 2026-11-30, 2026-12-02, 2026-12-15). 순서는 아래와 같다(사용자 결정 2026-12-14).
 1. 작성자는 구현과 개발 테스트, `check-local.ts --fast` 를 마치고 브랜치를 push 하자마자 Ready PR 을 연다. 본문에 `머지 보류: 독립 verify 대기` 줄을 넣는다.
 2. 코디네이터가 그 브랜치 head 에 독립 verify 를 띄운다.
 3. 작성자는 지적을 고쳐 push 한다. P0, P1 또는 결제, 보안, 권한 경계에 해당하는 P2 를 고쳤을 때만 바뀐 범위의 독립 재검증을 요청한다. 그 밖의 P2 와 P3 은 작성자가 같은 세션에서 확인하고 본문에 `같은 세션 확인` 과 반영 내용을 적는다.
@@ -190,7 +190,7 @@ Ready 로 열면 PR CI 가 시작된다. 독립 verify 를 받는 PR 은 CI 와 
 
 그 밖의 PR 은 구현한 세션이 verify 절차(인수 조건 대조, 검사 재실행, diff 읽기)를 스스로 하고 PR 본문에 「같은 세션 검증」 이라고 적는다.
 인수 조건이 없는 PR(저장소 규칙만 바꾸는 PR 등)은 사람이나 코디네이터가 머지 전에 diff 를 읽는다.
-`머지 보류:` 줄은 독립 verify 외에 다른 사유로 머지를 보류할 때도 쓴다(예: `머지 보류: PR2 배포 대기`, 운영 복구 대기). 이 줄이 있으면 머지되지 않는다(동작은 `scripts/pr/merge-hold.mjs` 머리말이 갖는다). 까닭이 풀리면 줄을 넣은 사람이 지운다.
+`머지 보류:` 줄은 독립 verify 외에 다른 사유로 머지를 보류할 때도 쓴다(예: `머지 보류: PR2 배포 대기`, 운영 복구 대기). 이 줄이 있으면 orch 머지 큐가 머지하지 않는다. 까닭이 풀리면 줄을 넣은 사람이 지운다.
 Codex 는 스스로 리뷰를 시작하지 않는다. Ready 로 열면 상주 루프가 곧 `@codex review` 를 요청하고 Codex 가 CI 와 함께 리뷰한다. 루프 밖에서 연 PR 은 작성자가 그 댓글을 한 번 단다. 순서와 근거는 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md) 가 갖는다.
 **리뷰는 등급과 상관없이 모든 지적에 답하고 한 번에 반영한다.** 지적은 최대한 받아들여 고치고, 답한 스레드는 resolve 한다.
 - P0, P1, P2 는 머지 전에 고친다. 범위가 너무 커 다른 이슈나 PR 로 나누려면 회신 전에 사람이나 코디네이터의 확인을 받고, 그 링크를 스레드에 회신한다.
@@ -199,8 +199,7 @@ Codex 는 스스로 리뷰를 시작하지 않는다. Ready 로 열면 상주 �
 
 PR 을 연 뒤 Codex 리뷰 반영이나 main 합치기로 코드가 바뀌면 verify 전체를 다시 돌리지 않는다. 바뀐 범위의 개발 테스트와 CI 를 다시 통과시키고, 독립 재검증은 위 기준을 따른다.
 
-머지 직전에 필수 검사가 통과해야 한다. 그 판정과 main 을 다시 합칠지는 `node scripts/pr/merge-ready.mjs <PR>` 가 정한다(조건은 그 머리말이 갖는다).
-필수가 아닌 `claude-review` 만 실패한 `UNSTABLE` 은 머지할 수 있다. 스크립트가 출력한 `head:` 의 해시로 고정해 `--match-head-commit` 으로 머지하고, 이력을 한 줄로 합치지 않는다.
+머지 직전에 필수 검사가 통과해야 한다. 그 판정과 main 을 다시 합칠지는 orch 머지 큐가 한다(규칙은 orch 스킬과 로컬 orch 설정이 갖는다, 사용자 결정 2026-12-15).
 GitHub Actions 장애로 CI 가 돌지 못하면 머지 전에 인자 없이 `node scripts/dev/check-local.ts` 를 돌려 전체 통과를 확인한다.
 
 ## Code Review Rules

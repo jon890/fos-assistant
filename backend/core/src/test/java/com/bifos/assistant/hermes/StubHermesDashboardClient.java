@@ -45,7 +45,14 @@ public class StubHermesDashboardClient implements HermesDashboardClient {
 
 
     @Override
-    public void createProfile(String name) {
+    public void createProfile(String name, String mcpToken) {
+        createBare(name);
+        // 대시보드 plugin 처럼 만들기 요청의 토큰을 .env 에 넣는다. 다른 env 쓰기와 달리 envWrites 에는 남지 않는다.
+        env.get(name).put("MCP_FOS_ASSISTANT_API_KEY", mcpToken);
+    }
+
+
+    private void createBare(String name) {
         if (createFailure != null) {
             throw createFailure.get();
         }
@@ -56,7 +63,7 @@ public class StubHermesDashboardClient implements HermesDashboardClient {
 
     @Override
     public void createJudgeProfile(String name) {
-        createProfile(name);
+        createBare(name);
         judgeProfiles.add(name);
     }
 

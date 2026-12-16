@@ -6,8 +6,6 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.lock.application.port.BrowserOwnerLabels;
 import com.bifos.assistant.browser.login.application.ReloginGate;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -123,18 +121,6 @@ public class BrowserOwnership {
             log.debug("browser owner label read failed kind={}", ex.getClass().getSimpleName());
             return Optional.empty();
         }
-    }
-
-
-    /**
-     * 화면의 {@code hold} 사건 본문이다. {@code human} 은 주인이 사람(가져오기와 넘기기 카드 모두), {@code approved} 는 주인이 가져오기를 막는 승인한
-     * 실행이다(설계 DECISION16).
-     */
-    public static Map<String, Object> view(BrowserOwner owner) {
-        Map<String, Object> view = new LinkedHashMap<>();
-        view.put("human", owner == BrowserOwner.HUMAN);
-        view.put("approved", owner == BrowserOwner.APPROVED);
-        return view;
     }
 
 

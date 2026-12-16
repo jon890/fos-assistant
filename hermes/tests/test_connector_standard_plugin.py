@@ -71,9 +71,9 @@ class StandardPluginCase(base.ConnectorGateCase):
 
 
 class StandardPluginCatalogTest(StandardPluginCase):
-    def test_old_control_plane_does_not_see_standard_plugins(self):
-        """query 없이 읽는 옛 Control Plane 에는 싣지 않는다. 옛 Control Plane 은 `verify.tool` 없는 항목 하나로 카탈로그를 버린다."""
-        self.assertEqual(self.catalog(), [])
+    def test_catalog_lists_standard_plugins_without_query(self):
+        """query 가 없어도 표준 플러그인을 싣고, Control Plane 이 보내는 `include=standard` 도 같은 답이다."""
+        self.assertEqual({entry["id"] for entry in self.catalog()}, {LOCAL, REMOTE})
         self.assertEqual(set(self.standard_catalog()), {LOCAL, REMOTE})
 
     def test_local_plugin_reaches_the_catalog_with_inferred_fields_and_no_tool_policy(self):
@@ -182,7 +182,7 @@ class PortablePluginCatalogTest(StandardPluginCase):
                          "strict_redirect_headers": True, "enabled": True})
         self.assertNotIn("unused", json.dumps(entry))
         self.assertNotIn("plugin-file.invalid", json.dumps(manifest["server"]))
-        self.assertEqual(self.catalog(), [])
+        self.assertEqual([item["id"] for item in self.catalog()], ["portable-notes"])
 
     def test_custom_header_and_no_auth(self):
         for auth, headers in (({"type": "api_key", "headerScheme": "custom_header", "headerName": "X-Api-Key"},
