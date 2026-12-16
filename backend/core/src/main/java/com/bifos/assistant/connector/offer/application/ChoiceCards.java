@@ -76,7 +76,7 @@ class ChoiceCards {
                 terms.balanceKrw(), terms.usableKrw(), terms.cardsSupported(), terms.cards().stream().map(card -> new PurchaseCardChoice(card.id(), card.label())).toList(), terms.ready()),
             selected == null ? 0L : points(selected, price), selected == null ? null : selected.cardId(), price == null ? null : price.orderTotalKrw(), price == null ? null : price.chargeKrw(),
             change == null ? null : new ChoicePriceChange(change.before().orderTotalKrw(), change.before().chargeKrw(), change.after().orderTotalKrw(), change.after().chargeKrw()),
-            open || row.awaitingCheckout() && now.isBefore(choice.expiresAt()), open && choice.selectable(listing), confirm, stage != ChoiceStage.CLOSED && row.actionId() == null, stage == ChoiceStage.EXPIRED && row.actionId() == null);
+            open || row.awaitingCheckout() && now.isBefore(row.expiresAt()) && now.isBefore(choice.expiresAt()), open && choice.selectable(listing), confirm, stage != ChoiceStage.CLOSED && row.actionId() == null, stage == ChoiceStage.EXPIRED && row.actionId() == null);
     }
 
 

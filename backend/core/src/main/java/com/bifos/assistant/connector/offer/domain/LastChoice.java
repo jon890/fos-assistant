@@ -11,6 +11,11 @@ import java.util.UUID;
 /** 마지막 선택의 봉인 원문이다. 조회 번호는 한 개정에서 한 번만 쓰며 사람의 선택을 대신하지 않는다. */
 public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened, Selection selection, UUID lookupId, Terms terms,
     Price price, String intent, Change change, Instant resumeAt, Tab tab, boolean reopening) {
+
+
+    /** 마지막 선택을 받은 뒤 주문서를 채우고 제출하기까지 남겨 두는 시간이다. 선택 단계의 기한이 이보다 먼저 끝나면 이 시간으로 늘린다. */
+    public static final Duration CHECKOUT_WINDOW = Duration.ofMinutes(30);
+
     public LastChoice reopen(Instant now, Instant deadline) {
         require("BUY".equals(intent) && now.isBefore(deadline));
         return new LastChoice(revision + 1, deadline, optionsOpened, selection, null, terms, price, intent, null, now, null, true);
@@ -129,6 +134,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
     }
 
+
     public record Terms(long shippingKrw, long discountKrw, String destination, boolean pointsSupported, Long balanceKrw,
         Long usableKrw, boolean cardsSupported, List<Card> cards, boolean ready) {
         public Terms {
@@ -208,7 +214,14 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         } else {
             require(charge == 0 ? item.cardId() == null : terms.cards().stream().anyMatch(card -> card.id().equals(item.cardId())));
         }
-        return new LastChoice(revision + 1, expiresAt, optionsOpened, item, null, terms, new Price(total, charge), requested, null, now, tab, false);
+        // 선택 기한 막바지에 맡겨도 주문서 작성과 금액 확인, 제출 전에 기한이 지나지 않게 맡긴 때부터 다시 센다. 앞당기지는 않는다.
+        Instant deadline = later(expiresAt, now.plus(CHECKOUT_WINDOW));
+        return new LastChoice(revision + 1, deadline, optionsOpened, item, null, terms, new Price(total, charge), requested, null, now, tab, false);
+    }
+
+
+    private static Instant later(Instant first, Instant second) {
+        return first.isAfter(second) ? first : second;
     }
 
 

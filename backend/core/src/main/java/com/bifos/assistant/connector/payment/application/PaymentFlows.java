@@ -434,8 +434,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     boolean awaitingChoice(PaymentRoot locked, Instant now) {
         var flow = locked.flow();
-        return flow.kind() == PaymentKind.LAST_CHOICE && choices.freshSelection(flow.scope().subtaskId(), locked.first().id())
-            .filter(row -> row.openAt(now) || row.awaitingCheckout() && now.isBefore(row.expiresAt())).isPresent();
+        return flow.kind() == PaymentKind.LAST_CHOICE && choices.freshSelectionLive(flow.scope().subtaskId(), locked.first().id(), now);
     }
 
 
