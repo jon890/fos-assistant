@@ -306,6 +306,12 @@ export const RESULT_LINK_URL = `https://example.com/news/${"weekly-".repeat(20)}
 export const RESULT_LINK_NAME = "주간 분배금 공시";
 export const RESULT_LINK_ATTR = "https://example.com/blog/sandbox-settlement";
 
+/** 상품 후보 결과 카드에 사진 칸이 있는 답을 받는 글이다(result-photo 스펙). 첫 항목은 사진을 받고 둘째는 받지 못한다. */
+export const RESULT_PHOTO_PROBE = "상품 사진 카드 검사";
+export const RESULT_PHOTO_URL =
+  "https://img.example.com/vacuum-a.jpg?w=200&h=200";
+export const RESULT_PHOTO_BROKEN_URL = "https://img.example.com/vacuum-b.jpg";
+
 const RESULT_PROBE_OUTPUTS: Record<string, string[]> = {
   [RESULT_RECEIPT_PROBE]: [
     "이번 달 올리브영에서 47,800원 썼어요.",
@@ -327,6 +333,15 @@ const RESULT_PROBE_OUTPUTS: Record<string, string[]> = {
     '<item note="11월 18일" value="9,800원">채소 가게</item>',
     '<item note="11월 23일" value="27,400원">온라인 장보기</item>',
     '<item note="11월 28일" value="18,300원">동네 마트</item>',
+    "</result>",
+  ],
+  [RESULT_PHOTO_PROBE]: [
+    "무선 청소기 후보 세 가지를 찾았어요.",
+    "",
+    '<result title="무선 청소기 후보">',
+    '<item emoji="🧹" image="https://img.example.com/vacuum-a.jpg?w=200&amp;h=200" note="가볍고 흡입력이 좋아요" value="199,000원">청소기 A</item>',
+    '<item emoji="🧹" image="https://img.example.com/vacuum-b.jpg" note="먼지통이 커요" value="149,000원">청소기 B</item>',
+    '<item note="사진을 찾지 못했어요" value="129,000원">청소기 C</item>',
     "</result>",
   ],
   [RESULT_LINES_PROBE]: [

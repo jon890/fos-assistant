@@ -382,6 +382,9 @@ export {
   RESULT_LINK_URL,
   RESULT_LINK_NAME,
   RESULT_LINK_ATTR,
+  RESULT_PHOTO_PROBE,
+  RESULT_PHOTO_URL,
+  RESULT_PHOTO_BROKEN_URL,
   FAKE_STARTER_PROMPTS,
 } from "./fake-hermes/scenario-fixtures.ts";
 export {
