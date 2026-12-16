@@ -5117,6 +5117,10 @@ components:
           type: array
           items:
             type: string
+    DelegationLineStatus:
+      type: string
+      description: 하위 작업을 맡긴 답의 줄은 하위 작업 상태를, 그 밖의 맡긴 줄은 실행 상태를 나타낸다
+      enum: [RUNNING, WAITING, BROWSER_WAIT, TIMED_OUT, SUCCEEDED, FAILED, CANCELLED]
     DelegationLine:
       type: object
       required: [executionId, parentExecutionId, status, agent]
@@ -5129,12 +5133,11 @@ components:
           nullable: true
           format: int64
         status:
-          type: string
-          enum:
-          - RUNNING
-          - SUCCEEDED
-          - FAILED
-          - CANCELLED
+          $ref: '#/components/schemas/DelegationLineStatus'
+        statusExecutionId:
+          type: integer
+          format: int64
+          description: 하위 작업 줄의 상태를 읽을 때 마지막으로 확인한 실행 번호다. 줄 번호는 첫 실행 번호를 유지한다
         agent:
           $ref: common.yaml#/components/schemas/AgentLabelView
     DeliveryView:
