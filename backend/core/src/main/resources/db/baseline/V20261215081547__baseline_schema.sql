@@ -991,6 +991,7 @@ CREATE TABLE `proactive_check` (
   `target_collection` varchar(64) DEFAULT NULL COMMENT '하루 정리 실행이 읽고 쓰는 collection key. MEMORY_ORGANIZE 계기만 채운다',
   `result_text` text COMMENT '비서 제안의 카드 목록 JSON. 사용자 데이터 key 로 봉인한다. TASK_SUGGEST 계기만 채운다',
   `result_key_id` bigint DEFAULT NULL COMMENT 'result_text 를 봉인한 user_data_key 번호. KEK 가 없는 설치의 평문 줄은 비어 있다',
+  `target_collections` json DEFAULT NULL COMMENT '하루 정리 실행의 collection 집합(JSON 배열). 배포 전 줄과 다른 계기는 NULL',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_proactive_check_root_execution` (`root_execution_id`),
   KEY `idx_proactive_check_user_agent_started` (`user_id`,`agent_id`,`started_at`),
