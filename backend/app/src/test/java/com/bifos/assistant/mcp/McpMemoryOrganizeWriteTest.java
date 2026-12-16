@@ -398,7 +398,7 @@ class McpMemoryOrganizeWriteTest {
 
 
     @Test
-    @DisplayName("깨진 연결이 있는 문서는 출처 없이 memory_id 로 고쳐지고 하루 상한에 세며, 깨진 연결이 없는 문서의 고치기는 출처 없는 쓰기로 거절한다")
+    @DisplayName("깨진 연결이 있는 문서는 출처 없이 memory_id 로 고쳐지고 하루 상한에 세며, 깨진 연결이 없는 문서의 고치기는 출처 없는 쓰기로 거절한다. 정리의 memory_read 는 그 문서를 가리킬 [[key]] 를 알린다")
     void fixesBrokenLinkWithinLimit() throws Exception {
         organizeAreas(List.of("core", "health"));
         memoryService.createDocument(currentDad(), "health", "ankle-rehab", "발목 재활", "재활 운동을 한다");
@@ -416,6 +416,8 @@ class McpMemoryOrganizeWriteTest {
         JsonNode limited = call("knowledge_write", json.createObjectNode().put("memory_id", brokenToo.id()).put("title", "무릎")
             .put("content", "무릎은 쉰다"));
 
+        assertThat(text(call("memory_read", json.createObjectNode().put("id", sound.id())))).as("정리의 읽기는 이 문서를 가리킬 연결을 알린다")
+            .contains("이 문서를 가리키는 연결: [[wrist]]");
         assertThat(text(refused)).contains("정리에서는 새 지식 문서를 만들지 않는다");
         assertThat(fixed.path("isError").asBoolean()).as(text(fixed)).isFalse();
         assertThat(memories.findById(broken.id()).orElseThrow().content()).isEqualTo("재활은 [[ankle-rehab]] 을 본다");

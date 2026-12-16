@@ -155,7 +155,8 @@ public class McpToolService {
             MemoryAccess access = caller.memoryAccess(memories::accessOf);
             Memory memory = memories.bodyFor(user, access, id);
             // 지식 문서면 본문의 [[key]] 를 번호로 푼 줄을 덧붙인다
-            String content = memories.contentOf(memory) + knowledge.appendixOf(user, access, memory);
+            String content = memories.contentOf(memory) + knowledge.appendixOf(user, access, memory)
+                + (caller.organizing() ? knowledge.selfLinkOf(memory) : "");
             log.info("memory read userId={} memoryId={} executionId={}", user.id(), id, caller.executionId());
             // 본문을 낸 호출만 도구 호출 id 와 함께 남긴다. 작업 과정의 「기억을 떠올렸어요」 줄이 이 줄로 제목을 붙인다
             ContextSourceRef read = new ContextSourceRef("MEMORY_READ", "memory:" + id, "INLINE", "UNKNOWN");

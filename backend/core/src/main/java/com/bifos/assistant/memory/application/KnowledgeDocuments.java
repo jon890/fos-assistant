@@ -318,6 +318,15 @@ public class KnowledgeDocuments {
      * 개인 맥락 주제 문서면 본문 뒤에 붙일 「가리키는 문서」 줄을 낸다. key 마다 그 접근 범위의 {@code memory_read} 로 읽히는 요청자의 개인 맥락 주제 문서(기억과 지식
      * 문서)면 번호와 제목을, 아니면 「없음」 을 적는다. 이름이 바뀌어도 key 는 그대로라 연결이 유지된다. 주제 문서가 아니거나 링크가 없으면 빈 글이다.
      */
+    /**
+     * 하루 정리의 {@code memory_read} 본문 뒤에 붙일, 다른 문서 본문에서 이 문서를 가리킬 때 쓸 {@code [[key]]} 줄이다. 깨진 연결을 맞는 문서의 key 로 고치려면 모델이
+     * 그 key 를 알아야 한다(설계 「하루 정리(PR2)」). 개인 맥락 주제 문서가 아니거나 key 가 없으면 빈 글이다.
+     */
+    public String selfLinkOf(Memory document) {
+        return MemoryTopics.personal(document) && document.documentKey() != null ? "\n\n이 문서를 가리키는 연결: [[" + document.documentKey() + "]]" : "";
+    }
+
+
     public String appendixOf(CurrentUser user, MemoryAccess access, Memory document) {
         if (!MemoryTopics.personal(document)) {
             return "";
