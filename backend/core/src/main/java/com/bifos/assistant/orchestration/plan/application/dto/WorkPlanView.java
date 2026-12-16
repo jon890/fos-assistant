@@ -40,6 +40,7 @@ public record WorkPlanView(Long workId, Plan plan, String conditions) {
             this(state, plannedAt, expiresAt, questions, known, steps, false);
         }
 
+
         public Plan {
             questions = List.copyOf(questions);
             known = List.copyOf(known);

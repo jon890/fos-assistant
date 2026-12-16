@@ -24,7 +24,6 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     List<DelegatedSubtask> findByStatusAndStartRequestedAtIsNotNull(SubtaskStatus status);
 
 
-
     @Query("""
         select s from DelegatedSubtask s where s.userId = :userId and s.status = PAUSED
         and s.loginWaitHandoffId = :handoffId and s.loginWaitExecutionId = :executionId
