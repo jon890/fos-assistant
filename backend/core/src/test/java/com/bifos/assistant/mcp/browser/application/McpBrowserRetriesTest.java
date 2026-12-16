@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserRetryService;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,6 @@ class McpBrowserRetriesTest {
 
     private static Map<String, Object> waitForCapacity(McpBrowserRetries retries, McpCaller caller, String serviceId) {
         return retries.retry(caller, "capacity_wait", "capacity", "기동 자리가 없다", "자리를 기다린다", true,
-            new McpBrowserRetries.ServiceBudget(serviceId, "다음 서비스를 읽는다"));
+            new BrowserRetryService(serviceId, "다음 서비스를 읽는다"));
     }
 }

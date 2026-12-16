@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.browser.application;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserRetryService;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -36,10 +37,6 @@ public final class McpBrowserRetries {
     }
 
     private record RetryKey(String reason, String serviceId) {
-    }
-
-    /** 한 브리핑 서비스에서 상한을 썼을 때 다음 서비스로 넘어가는 데 쓰는 값이다. */
-    public record ServiceBudget(String id, String exhaustedNext) {
     }
 
 
@@ -113,7 +110,7 @@ public final class McpBrowserRetries {
     }
 
 
-    public Map<String, Object> retry(McpCaller caller, String status, String reason, String message, String next, boolean stopsBrowser, ServiceBudget service) {
+    public Map<String, Object> retry(McpCaller caller, String status, String reason, String message, String next, boolean stopsBrowser, BrowserRetryService service) {
         Long runId = caller.executionId();
         if (runId == null) {
             return stop(status, "retry_exhausted", message);

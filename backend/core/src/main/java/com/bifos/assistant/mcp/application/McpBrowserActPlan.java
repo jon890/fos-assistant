@@ -10,6 +10,7 @@ import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserRetryService;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffGuard;
 import com.bifos.assistant.mcp.payment.application.port.PaymentPopupGrant;
@@ -480,7 +481,7 @@ public class McpBrowserActPlan {
 
     Map<String, Object> capacity(McpCaller caller, boolean opening, String serviceId) {
         String status = serviceId != null ? BriefingBrowserScope.CAPACITY_WAIT : "browser_capacity";
-        var service = serviceId == null ? null : new McpBrowserRetries.ServiceBudget(serviceId, resources.text(BrowserToolText.SERVICE_TIME_UP_NEXT));
+        var service = serviceId == null ? null : new BrowserRetryService(serviceId, resources.text(BrowserToolText.SERVICE_TIME_UP_NEXT));
         return retries.retry(caller, status, "capacity", resources.text(BrowserToolText.BROWSER_CAPACITY_MESSAGE),
             resources.text(opening ? BrowserToolText.BROWSER_WAIT_OPEN_NEXT : BrowserToolText.BROWSER_WAIT_READ_NEXT), true, service);
     }
