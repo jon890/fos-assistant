@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +50,7 @@ public class LoginJudge {
     private static final String CLOSE = "</external-data>";
     /** 판단 근거 로그에 남기는 글의 최대 글자 수다. */
     private static final int BASIS_CHARS = 80;
+    private static final Pattern DIGITS = Pattern.compile("\\d{2,}");
 
     private final LoginJudgeRuns runs;
 
@@ -247,16 +250,15 @@ public class LoginJudge {
 
 
     /**
-     * 값이 틀렸다는 판단이나 안내창이 뜬 화면의 판단에 붙일 근거다. 판단이 고른 오류 글, 모델이 본 안내창 글, 판단의 안내 한 줄을 앞 80자까지 남긴다.
-     * 비밀번호가 틀렸는지 사이트가 막았는지 로그로 알아보려는 것이다. 요약은 이미 쥔 값을 가렸고, 쥔 값이나 가린 표시가 든 글은 남기지 않는다. 둘 다 아니면
-     * 빈 값이다.
+     * 값이 틀렸다는 판단({@code wrong}, {@code rejected})에 붙일 근거다. 판단이 고른 오류 글, 모델이 본 첫 안내창 글, 판단의 안내 한 줄을 앞 80자까지 남긴다.
+     * 비밀번호가 틀렸는지 사이트가 막았는지 로그로 알아보려는 것이다. 요약은 이미 쥔 값을 가렸고, 쥔 값이나 가린 표시가 든 글은 남기지 않으며, 숫자가 이어진
+     * 토막과 {@code *} 가 든 토막은 지운다({@link #logSafe}). 다른 단계면 빈 값이다.
      */
     static Optional<String> basis(LoginJudgment judgment, LoginScreenDigest shown, List<String> held) {
-        boolean wrong = judgment.stage() == JudgeStage.WRONG || judgment.stage() == JudgeStage.REJECTED;
-        Optional<LoginScreenDigest.Text> dialog = shown.firstDialog();
-        if (!wrong && dialog.isEmpty()) {
+        if (judgment.stage() != JudgeStage.WRONG && judgment.stage() != JudgeStage.REJECTED) {
             return Optional.empty();
         }
+        Optional<LoginScreenDigest.Text> dialog = shown.firstDialog();
         return Optional.of("dialog=\"" + logText(dialog.map(LoginScreenDigest.Text::text).orElse(null), held) + "\", error=\""
             + logText(shown.text(judgment.error()).map(LoginScreenDigest.Text::text).orElse(null), held) + "\", message=\"" + logText(judgment.message(), held)
             + "\"");
@@ -264,7 +266,21 @@ public class LoginJudge {
 
 
     private static String logText(String text, List<String> held) {
-        return LoginScreenDigest.shownText(text, held, BASIS_CHARS).orElse("");
+        return LoginScreenDigest.shownText(text, held, Integer.MAX_VALUE).map(LoginJudge::logSafe).map(line -> line.length() <= BASIS_CHARS ? line
+            : line.substring(0, BASIS_CHARS)).orElse("");
+    }
+
+
+    /**
+     * INFO 로그에 남길 사이트 글이다. 숫자가 둘 이상 이어진 토막(전화번호, 인증번호, 시각)과 {@code *} 가 든 토막(부분 가린 아이디, 전화번호)을 지운다. 새 기기
+     * 알림 같은 안내창에 든 개인 정보가 로그에 남지 않게 하려는 것이다.
+     */
+    static String logSafe(String text) {
+        if (text == null) {
+            return "";
+        }
+        return Arrays.stream(text.strip().split("\\s+")).filter(token -> !DIGITS.matcher(token).find() && !token.contains("*"))
+            .collect(Collectors.joining(" "));
     }
 
 

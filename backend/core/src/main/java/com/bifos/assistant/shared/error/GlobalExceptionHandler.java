@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -26,11 +27,12 @@ public class GlobalExceptionHandler {
     /**
      * 형식을 JSON 으로 정해 SSE 만 받는 요청도 오류 본문을 받는다.
      *
-     * <p>수준과 원인 요약은 {@link ApiExceptionLog} 가 정한다. 5xx 는 ERROR, 4xx 는 INFO 다. 어느 요청이 거절됐는지 알 수 있게 쿼리를 뺀 경로를 함께 남긴다.
+     * <p>수준과 원인 요약은 {@link ApiExceptionLog} 가 정한다. 5xx 는 ERROR, 4xx 는 INFO 다. 어느 요청이 거절됐는지 알 수 있게 맞은 경로 틀(예: {@code /api/v1/chat/conversations/{conversationId}})을 함께 남긴다. 경로 안의 대화, 넘기기 id 를 로그에 남기지 않으려는 것이다. 틀이 없으면(맞은 처리기가 없는 요청) 빈 값이다.
      */
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ErrorResponse> handleApi(ApiException ex, HttpServletRequest request) {
-        ApiExceptionLog.log(log, "api error path=" + request.getRequestURI(), ex);
+        Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        ApiExceptionLog.log(log, "api error path=" + (pattern == null ? "" : pattern), ex);
         return ResponseEntity.status(ex.code().status())
             .contentType(MediaType.APPLICATION_JSON)
             .body(new ErrorResponse(ex.code().name(), ex.getMessage(), ex.missingToolsets(), ex.responseReason(), ex.responseReference(),

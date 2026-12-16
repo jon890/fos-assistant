@@ -30,15 +30,15 @@ class LoginJudgeBasisTest {
 
 
     @Test
-    @DisplayName("안내창이 뜬 화면의 판단은 단계가 틀림이 아니어도 모델이 본 안내창 글을 80자까지 남긴다")
+    @DisplayName("값이 틀렸다는 판단은 모델이 본 안내창 글을 80자까지 남긴다")
     void dialogKeepsFirstDialogClipped() {
         String longText = "가".repeat(120);
         LoginScreenDigest shown = new LoginScreenDigest(List.of(new LoginScreenDigest.Text(0, longText, -1, 0, true)), List.of());
 
-        String basis = LoginJudge.basis(judgment(JudgeStage.CAPTCHA, null, null), shown, List.of()).orElseThrow();
+        String basis = LoginJudge.basis(judgment(JudgeStage.WRONG, null, null), shown, List.of()).orElseThrow();
 
         String dialog = basis.substring("dialog=\"".length(), basis.indexOf("\", error="));
-        assertThat(dialog).startsWith("가").hasSizeLessThanOrEqualTo(81);
+        assertThat(dialog).startsWith("가").hasSize(80);
     }
 
 
@@ -55,10 +55,20 @@ class LoginJudgeBasisTest {
 
 
     @Test
-    @DisplayName("틀림도 아니고 안내창도 없는 판단은 근거 줄을 남기지 않아 보통 단계의 로그가 늘지 않는다")
-    void plainStageHasNoBasis() {
-        LoginScreenDigest shown = new LoginScreenDigest(List.of(new LoginScreenDigest.Text(0, "로그인")), List.of());
+    @DisplayName("틀림이 아닌 판단은 안내창이 떠도 근거 줄을 남기지 않아, 새 기기 알림 같은 안내창 글이 로그에 남지 않는다")
+    void otherStageHasNoBasisEvenWithDialog() {
+        LoginScreenDigest shown = new LoginScreenDigest(List.of(new LoginScreenDigest.Text(0, "새 기기에서 로그인했어요", -1, 0, true)), List.of());
 
+        assertThat(LoginJudge.basis(judgment(JudgeStage.CAPTCHA, null, null), shown, List.of())).isEmpty();
         assertThat(LoginJudge.basis(judgment(JudgeStage.CREDENTIALS, null, null), shown, List.of())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("로그에 남길 사이트 글에서 숫자가 이어진 토막과 가림 표시(*)가 든 토막을 지워 전화번호나 부분 가린 아이디가 남지 않는다")
+    void logSafeDropsDigitAndMaskedTokens() {
+        assertThat(LoginJudge.logSafe("ab**** 계정에 010-1234-5678 로 인증번호 482913 을 보냈어요")).isEqualTo("계정에 로 인증번호 을 보냈어요");
+        assertThat(LoginJudge.logSafe("비밀번호를 3번 잘못 입력했어요")).isEqualTo("비밀번호를 3번 잘못 입력했어요");
+        assertThat(LoginJudge.logSafe(null)).isEmpty();
     }
 }

@@ -1260,7 +1260,7 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("다른 요청이 잠금을 쥔 동안 보안문자처럼 사람이 넣을 단계의 카드를 읽으면 BUSY 대신, 돌려준 카드가 없으면 판단 중을, 있으면 그 카드를 돌려준다")
+    @DisplayName("다른 요청이 잠금을 쥔 동안 보안문자처럼 사람이 넣을 단계의 카드를 읽으면 BUSY 대신, 돌려준 카드가 없거나 제출을 처리하는 중이면 판단 중을, 아니면 마지막 카드를 돌려준다")
     void lockedReadOfInputStepReturnsLastCard() throws Exception {
         UUID key = settledEntry();
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
@@ -1286,6 +1286,10 @@ class BrowserLoginsTest {
             LoginCardState captcha = new LoginCardState(entry.site, "네이버", LoginStep.CAPTCHA, List.of("captcha"), null, null);
             entry.viewed = captcha;
             assertThat(logins.view(OWNER, key, STUCK, ORIGIN)).as("칸 없이 다시 그리지 않고 마지막 카드를 그대로 돌려준다").isSameAs(captcha);
+            entry.submitting = true;
+            assertThat(logins.view(OWNER, key, STUCK, ORIGIN).step()).as("제출을 처리하는 동안은 마지막 칸 카드보다 판단 중을 먼저 보여 같은 값을 다시 넣게 하지 않는다")
+                .isEqualTo(LoginStep.JUDGING);
+            entry.submitting = false;
 
             release.countDown();
             request.get(5, TimeUnit.SECONDS);

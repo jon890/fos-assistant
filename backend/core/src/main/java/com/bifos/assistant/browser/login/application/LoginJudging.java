@@ -298,11 +298,11 @@ public class LoginJudging {
     private LoginCardState state(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
         LoginCardState card = judgedState(entry, tab, result, formState);
         if (card.step() == LoginStep.REJECTED || card.step() == LoginStep.UNKNOWN) {
-            // 받지 않았거나 모르는 화면의 까닭을 남긴다. 주소는 호스트와 경로만, 문구는 카드에 보이는 넣은 값으로 가린 글만 남긴다
+            // 받지 않았거나 모르는 화면의 까닭을 남긴다. 주소는 호스트와 경로만, 문구는 카드에 보이는 넣은 값으로 가린 글에서 숫자열과 가림 표시 토막을 지워 남긴다
             LoginJudgment judgment = result.judgment();
             log.info("login card {} site={}, stage={}, url={}, message={}", card.step(), entry.site,
                 judgment == null ? "" : judgment.login() ? judgment.stage() : "not_login", LoginScreenDigest.pathOnly(result.digest().url()),
-                card.siteMessage() == null ? "" : card.siteMessage());
+                LoginJudge.logSafe(card.siteMessage()));
         }
         return card;
     }
@@ -482,7 +482,7 @@ public class LoginJudging {
             return step(entry, formState, LoginStep.RETURNED, List.of(), null, null).withSite(message, entry.savedAs);
         }
         boolean wrong = judgment.stage() == JudgeStage.WRONG;
-        if (!wrong && judgment.captcha() != null && entry.canJoin(fields) && onWorkingTab(entry, entry.shownTab)) {
+        if (!wrong && judgment.captcha() != null && entry.canJoin(fields, () -> cards.savedRefillable(entry)) && onWorkingTab(entry, entry.shownTab)) {
             // 앞서 넣은 아이디, 비밀번호 칸이 보안문자와 함께 다시 보인다. 쥔 값은 답을 넣을 때 같은 제출로 함께 넣으므로 카드는 답만 묻는다
             return captcha(entry, entry.shownTab, result, step(entry, formState, LoginStep.CAPTCHA, List.of("captcha"), null, null)
                 .withSite(siteMessage(entry, result, judgment.message()), entry.savedAs), formState);

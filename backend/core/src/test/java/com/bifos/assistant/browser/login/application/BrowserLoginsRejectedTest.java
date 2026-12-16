@@ -403,6 +403,28 @@ class BrowserLoginsRejectedTest {
 
 
     @Test
+    @DisplayName("저장 값으로 넣은 진행이라도 최근 1시간 시도가 상한(3번)이면 보안문자만 묻지 않고 아이디, 비밀번호, 답을 함께 묻는다. 답만 받으면 저장 값을 꺼내지 못해 같은 카드가 되풀이된다")
+    void captchaWithCredentialsAtSavedLimitAsksAll() {
+        when(elements.capture(eq(OWNER), anyString(), anyDouble(), any())).thenReturn(Optional.of("data:image/png;base64,AAAA"));
+        UUID key = UUID.randomUUID();
+        submitted(key, captchaScreen(5), "{\"login\": true, \"stage\": \"captcha\", \"captcha\": {\"image\": 3, \"field\": 4}}");
+        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
+        entry.username = null;
+        entry.password = null;
+        entry.savedFilled = true;
+        when(saved.available()).thenReturn(true);
+        when(saved.target(eq(OWNER), anyString())).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", BrowserRelogin.MAX_ATTEMPTS, null)));
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\", \"username\": 1, \"password\": 2, \"captcha\": {\"image\": 3, \"field\": 4}}");
+
+        LoginCardState again = answer(entry, "AB12");
+
+        assertThat(again.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(again.fields()).containsExactly("username", "password", "captcha");
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+    }
+
+
+    @Test
     @DisplayName("그림 답을 넣을 때 판단이 같은 화면에서 아이디나 비밀번호 칸을 고르지 않았으면 쥔 값을 함께 넣지 않는다")
     void captchaWithoutPickedCredentialsDoesNotJoin() {
         LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());

@@ -561,10 +561,10 @@ final class LoginEntry {
 
     /** 진행 기록이 든 카드 값 가운데 고른 칸의 복사본이다. 칸 하나라도 값이 없으면 비어 있다. 부르는 쪽이 넣은 뒤 지운다. */
     /**
-     * 판단이 고른 아이디, 비밀번호 칸을 이 진행이 앞서 넣었고 그 값을 다시 넣을 수 있는가. 받은 값을 쥐고 있거나 저장 값으로 넣은 진행이면 참이다. 저장 값은 넣을 때
+     * 판단이 고른 아이디, 비밀번호 칸을 이 진행이 앞서 넣었고 그 값을 다시 넣을 수 있는가. 받은 값을 쥐고 있거나, 저장 값으로 넣은 진행이고 {@code savedRefillable} 이 참(저장 값이 있고 시도 상한 아래)이면 참이다. 저장 값은 넣을 때
      * 저장소에서 꺼내 시도 상한에 센다. 간편 로그인 진행이나 고른 칸이 없으면 거짓이다.
      */
-    boolean canJoin(List<String> fields) {
+    boolean canJoin(List<String> fields, BooleanSupplier savedRefillable) {
         if (fields.isEmpty() || provider != null || !lastFilled.containsAll(fields)) {
             return false;
         }
@@ -572,7 +572,8 @@ final class LoginEntry {
             byte[] value = "username".equals(kind) ? username : "password".equals(kind) ? password : null;
             return value != null && value.length > 0;
         });
-        return held || savedFilled;
+        // 저장 값으로 넣은 진행도 상한(1시간 3번)에 닿았으면 다시 꺼내지 못한다. 그때 답만 받으면 같은 카드가 되풀이된다
+        return held || savedFilled && savedRefillable.getAsBoolean();
     }
 
 

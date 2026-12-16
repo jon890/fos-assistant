@@ -181,12 +181,7 @@ public class LoginCards {
      * 꺼내지 않고, 꺼낼 때 시도로 센다. 받은 쪽이 넣은 뒤 바로 지운다.
      */
     Optional<LoginValues> savedRefill(LoginEntry entry, List<String> fields) {
-        if (!savedLogins.available() || fields.isEmpty()) {
-            return Optional.empty();
-        }
-        boolean usable = savedLogins.target(entry.userId, entry.site).filter(target -> target.hasValues() && target.recentAttempts() < BrowserRelogin.MAX_ATTEMPTS)
-            .isPresent();
-        if (!usable) {
+        if (fields.isEmpty() || !savedRefillable(entry)) {
             return Optional.empty();
         }
         Optional<LoginCredentials> opened = savedLogins.open(entry.userId, entry.site, Set.copyOf(fields));
@@ -201,6 +196,13 @@ public class LoginCards {
         } finally {
             opened.get().wipe();
         }
+    }
+
+
+    /** 그 사이트의 저장 값을 지금 다시 꺼내 넣을 수 있는가. 저장 값이 있고 최근 1시간의 시도가 상한 아래일 때다. 시도를 세지 않는다. */
+    boolean savedRefillable(LoginEntry entry) {
+        return savedLogins.available() && savedLogins.target(entry.userId, entry.site)
+            .filter(target -> target.hasValues() && target.recentAttempts() < BrowserRelogin.MAX_ATTEMPTS).isPresent();
     }
 
 
@@ -439,6 +441,10 @@ public class LoginCards {
         }
         if (known) {
             return state(entry, null);
+        }
+        if (entry.submitting) {
+            // 제출을 처리하는 동안은 마지막 칸 카드 대신 판단 중({@link #submitting})을 보여, 낸 값을 같은 칸에 다시 넣게 하지 않는다
+            return null;
         }
         // 칸이나 그림 글자처럼 사람이 넣을 단계는 칸 없이 다시 그리지 않고, 잠금을 쥔 읽기가 마지막으로 돌려준 같은 단계의 카드를 그대로 돌려준다
         LoginCardState viewed = entry.viewed;
