@@ -181,7 +181,7 @@ plugin 로딩은 기동 때 이뤄져 plugin 변경에는 대시보드 재시작
 표식은 다음 번들 동기화를 막을 뿐 이미 심은 스킬을 지우지 않는다.
 처음부터 심지 않으려면 생성 본문에 `no_skills: true` 를 준다.
 `skills` toolset 을 닫으면 이미 있는 스킬 색인은 입력에 들어가지 않는다.
-토큰으로 부른 생성은 본문에 `name`, `no_skills`, `description` 만 받고 `clone_from` 을 거절한다.
+토큰으로 부른 생성은 본문에 `name`, `no_skills`, `description`, `kind`, `mcp_token` 만 받고 `clone_from` 을 거절한다.
 그래서 아래 "`clone_from` 은 원본의 `API_SERVER_KEY` 까지 복사한다" 의 문제가 이 경로로는 생기지 않는다.
 
 다른 방식은 아래 까닭으로 쓰지 않는다.
