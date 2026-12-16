@@ -110,6 +110,20 @@ class BaselineSnapshotTest {
 
 
     @Test
+    @DisplayName("새 설치의 네이버 쇼핑 공용 playbook 은 지난 구매 내역을 먼저 찾게 하고, 그만 찾은 까닭을 답에 쓰게 한다")
+    void installsShoppingPlaybookRules() {
+        deployed().load().migrate();
+
+        // 옛 시드 원문을 보던 naver-shopping 스킬 테스트의 요구다. 원문 파일은 지웠고 새 설치의 본문은 스냅샷이 넣는다.
+        String playbook = jdbc.queryForObject("""
+            SELECT content FROM memory WHERE scope = 'SERVICE' AND collection = 'task-knowledge'
+              AND document_key = 'naver-shopping--file--main'
+            """, String.class);
+        assertThat(playbook).contains("`find_shopping_purchases`", "`amount_krw`", "그만 찾은 까닭");
+    }
+
+
+    @Test
     @DisplayName("기준 버전까지 올라간 운영 DB 의 이력 테이블을 옮기고 기동하면 기준 줄을 만들고 기준보다 큰 마이그레이션만 돌린다")
     void restartsProductionHistory() {
         // 운영 흉내: 기준 버전까지 적용된 DB 다. 옛 사슬의 결과는 스냅샷과 같다는 것을 옛 파일을 지우기 전에 CI 가 확인했다.
