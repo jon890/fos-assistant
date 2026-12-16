@@ -95,4 +95,22 @@ class PlaybookRoutesTest {
                 "main", new PlaybookFile(1L, "main", body, revision, null),
                 "other", new PlaybookFile(2L, "other", "기존", 1, null)));
     }
+
+
+    @Test
+    @DisplayName("마지막 선택 절은 마지막 선택으로 받은 구매에만 주고 같은 이름의 이전 절을 대신하며, 이전 방식의 실행에는 새 절을 주지 않는다")
+    void choiceSectionsFollowIntake() {
+        var files = Map.of("main", new PlaybookFile(1L, "main", "본문", 1, null));
+        var site = new PlaybookSite(new Playbook("store", "판매처", List.of(), null, List.of(
+            new Playbook.Section("browser-search", "검색", "main", "검색"),
+            new Playbook.Section("browser-checkout", "주문서 넘기기", "main", "ORDER_SHEET 로 넘긴다"),
+            new Playbook.Section("browser-checkout-choice", "주문서 채우고 제출", "main", "마지막 선택대로 제출한다"),
+            new Playbook.Section("choice", "이름만 같은 절", "main", "그대로"))), files);
+
+        assertThat(PlaybookRoutes.forIntake(site, false).playbook().sections()).extracting(Playbook.Section::key)
+            .containsExactly("browser-search", "browser-checkout", "choice");
+        assertThat(PlaybookRoutes.forIntake(site, true).playbook().sections()).extracting(Playbook.Section::key)
+            .containsExactly("browser-search", "browser-checkout-choice", "choice");
+        assertThat(PlaybookRoutes.choice("-choice")).isFalse();
+    }
 }
