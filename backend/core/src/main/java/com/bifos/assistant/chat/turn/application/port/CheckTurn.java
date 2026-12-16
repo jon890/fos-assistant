@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.turn.application.port;
 
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 먼저 살펴보기 turn 하나에서 살펴보기만의 일을 맡는 port 다(ADR-080).
@@ -56,8 +57,8 @@ public interface CheckTurn {
     boolean holdPendingOnStop();
 
 
-    /** 하루 정리 실행이면 그 실행이 다루는 collection 이다. 조립이 이 collection 하나의 개인 기억만 넣는다. 다른 살펴보기는 null 이다. */
-    default String memoryCollection() {
+    /** 하루 정리 실행이면 그 실행이 다루는 collection 집합이다. 조립이 이 집합의 개인 기억만 넣는다. 다른 살펴보기는 null 이다. */
+    default Set<String> memoryCollections() {
         return null;
     }
 

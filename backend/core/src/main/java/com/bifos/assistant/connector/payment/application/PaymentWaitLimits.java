@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.payment.application;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks.EndReason;
 import com.bifos.assistant.connector.payment.config.PaymentHandoffProperties;
+import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
@@ -70,7 +71,15 @@ public class PaymentWaitLimits {
         PaymentFlow flow = locked.flow();
         switch (flow.phase()) {
             case LOOKUP, WRAPPING, REOPENING -> close(locked, now);
+            case RESUBMITTING -> {
+                if (flow.choice() != null) {
+                    PaymentFlows.afterCommit(flows.startLookup(locked, PaymentEntry.FINISH, now));
+                }
+            }
             case REAPPROVING -> {
+                if (flows.awaitingChoice(locked, now)) {
+                    return false;
+                }
                 if (flow.reapprovalCard()) {
                     // 카드가 붙은 묶음의 기다림 시각은 카드 만료 시각이다. 승인 줄 상태로 끝을 정한다(설계 DECISION30)
                     flows.reapprovalEnded(rootId, EndReason.FINAL);

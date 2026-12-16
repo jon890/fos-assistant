@@ -33,6 +33,31 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class McpToolCatalogTest {
+    @Test
+    @DisplayName("접수 전환 뒤의 화면 조작에만 결제 조건을 추가하고 기존 도구는 그대로 둔다")
+    void submissionOnlyAfterSwitch() {
+        var act = new McpBrowserTabDefinitions().all().stream().filter(t -> McpBrowserTabTools.ACT.equals(t.get("name"))).findFirst().orElseThrow();
+        assertThat(McpToolCatalog.submissionContract(act, true).toString()).contains("submission", "orderTotalKrw", "humanConfirms=false", "모르면 생략", "다른 상품이나 옵션", "다시 묻는다");
+        assertThat(McpToolCatalog.submissionContract(act, false).toString()).doesNotContain("submission");
+    }
+
+
+    @Test
+    @DisplayName("마지막 선택 제출 안내를 붙여도 일반 대화의 결제 넘기기 안내가 남는다")
+    void preservesPaymentHandoffGuidanceWhenAddingSubmissionContract() {
+        var act = new McpBrowserTabDefinitions().all().stream()
+            .filter(tool -> McpBrowserTabTools.ACT.equals(tool.get("name")))
+            .findFirst()
+            .orElseThrow();
+
+        assertThat(McpToolCatalog.submissionContract(act, true).get("description"))
+            .as("일반 대화의 결제 경계와 맡긴 주문의 제출 계약을 함께 설명한다")
+            .isInstanceOf(String.class)
+            .asString()
+            .contains("handoff_reason", "판단이 어려워도 그렇게 넘긴다", "submission", "humanConfirms=false");
+    }
+
+
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
 

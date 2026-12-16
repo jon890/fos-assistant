@@ -29,7 +29,12 @@ public final class ServiceSignature {
     /** 요청 서명이다. 시각과 마감은 밀리초의 십진수 글이다. */
     public static String request(
         byte[] authKey, String method, String path, String caller, String time, String deadline, String nonce, byte[] body) {
-        return sign(authKey, String.join("\n", VERSION, method, path, caller, time, deadline, nonce, sha256Hex(body)));
+        return sign(authKey, requestText(method, path, caller, time, deadline, nonce, sha256Hex(body)));
+    }
+
+
+    static String requestText(String method, String path, String caller, String time, String deadline, String nonce, String last) {
+        return String.join("\n", VERSION, method, path, caller, time, deadline, nonce, last);
     }
 
 

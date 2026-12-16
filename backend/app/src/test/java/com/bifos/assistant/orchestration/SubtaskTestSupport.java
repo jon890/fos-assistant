@@ -56,6 +56,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 abstract class SubtaskTestSupport {
 
     static final Duration WAIT_LIMIT = Duration.ofSeconds(15);
+    /** 백그라운드 결과 전달은 CI에서 작업 완료보다 늦게 끝날 수 있다. */
+    private static final Duration RESULT_DELIVERY_WAIT_LIMIT = Duration.ofSeconds(60);
     static final String WORKER = "subtask-worker";
     static final String CHIEF = "subtask-chief";
     /** 일의 결과 답 입력의 머리다({@code WorkResultSource}). */
@@ -155,7 +157,8 @@ abstract class SubtaskTestSupport {
             () -> subtasks.findFinishedWithUndeliveredRuns(Instant.EPOCH).isEmpty()
                 && jdbc.queryForObject("SELECT COUNT(*) FROM result_delivery WHERE status = 'DELIVERING'", Long.class) == 0
                 && executions.findAll().stream().noneMatch(e -> e.status().name().equals("RUNNING")),
-            "마무리한 일의 결과 전달이 끝난다");
+            "마무리한 일의 결과 전달이 끝난다",
+            RESULT_DELIVERY_WAIT_LIMIT);
         jdbc.update("DELETE FROM connector_action");
     }
 
@@ -238,10 +241,15 @@ abstract class SubtaskTestSupport {
 
 
     static void eventually(BooleanSupplier condition, String what) {
-        long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
+        eventually(condition, what, WAIT_LIMIT);
+    }
+
+
+    private static void eventually(BooleanSupplier condition, String what, Duration limit) {
+        long deadline = System.nanoTime() + limit.toNanos();
         while (!condition.getAsBoolean()) {
             if (System.nanoTime() > deadline) {
-                throw new AssertionError(WAIT_LIMIT + " 안에 이루어지지 않았다: " + what);
+                throw new AssertionError(limit + " 안에 이루어지지 않았다: " + what);
             }
             try {
                 Thread.sleep(20);
