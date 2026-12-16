@@ -146,7 +146,6 @@ public class HttpHermesToolsetClient implements HermesToolsetClient {
                 .retrieve()
                 .toBodilessEntity();
         } catch (RestClientException ex) {
-            log.warn("Hermes API 실행 toolset을 쓰지 못했다 profile={}", profileName, ex);
             Optional<HermesRequestRejected> sandboxRejection = HermesCallFailure.sandboxRejection(ex);
             if (sandboxRejection.isPresent()) {
                 throw sandboxRejection.get();
@@ -155,6 +154,7 @@ public class HttpHermesToolsetClient implements HermesToolsetClient {
             if (configConflict.isPresent()) {
                 throw configConflict.get();
             }
+            log.warn("Hermes API 실행 toolset을 쓰지 못했다 profile={}", profileName, ex);
             throw HermesCallFailure.of(ex, "could not write Hermes toolsets");
         }
     }

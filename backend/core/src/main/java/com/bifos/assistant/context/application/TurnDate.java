@@ -17,16 +17,23 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class TurnDate {
+    /** 날짜 줄 끝에 붙는, 날짜를 검색하지 말라는 문장이다. */
+    public static final String NO_SEARCH = "오늘 날짜와 요일을 묻거나 날짜를 셀 때는 이 줄을 그대로 쓰고, 날짜를 확인하려고 검색하지 않는다.";
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy년 M월 d일 EEEE", Locale.KOREAN);
 
     private final Clock clock;
     private final ServiceTimeProperties serviceTime;
 
 
-    /** 지금의 한국 날짜와 요일을 적은 한 줄이다. */
+    /**
+     * 지금의 한국 날짜와 요일을 적은 한 줄이다.
+     *
+     * <p>날짜만 적으면 모델이 공통 검색 지침의 「오늘·이번 주 질문은 날짜 범위를 넣어 검색」 을 날짜 질문에도 적용해 매번 날짜를 검색했다(2026-12-16
+     * 로컬 실측 33번 모두). 검색 결과의 날짜가 이 줄과 다르면 답이 흔들리므로, 날짜와 요일은 이 줄로 답하고 검색하지 않는다고 함께 적는다.
+     */
     public String line() {
         ZonedDateTime now = clock.instant().atZone(serviceTime.zone());
-        return "오늘은 " + DATE.format(now) + "이다(한국 시간).";
+        return "오늘은 " + DATE.format(now) + "이다(한국 시간). " + NO_SEARCH;
     }
 
 

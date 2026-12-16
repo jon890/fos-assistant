@@ -12,11 +12,13 @@ import org.junit.jupiter.api.Test;
 class TurnDateTest {
 
     @Test
-    @DisplayName("그 시각의 한국 날짜와 요일을 한 줄로 적는다")
+    @DisplayName("그 시각의 한국 날짜와 요일을 적고, 날짜를 검색하지 말고 이 줄로 답하라고 붙인다")
     void writesSeoulDateAndWeekday() {
         Clock clock = Clock.fixed(Instant.parse("2026-11-18T03:00:00Z"), ZoneOffset.UTC);
 
-        assertThat(new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line()).isEqualTo("오늘은 2026년 11월 18일 수요일이다(한국 시간).");
+        assertThat(new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line()).isEqualTo("오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
+        // 상수를 비교에 그대로 쓰므로, 문장이 검색하지 말라는 뜻을 잃지 않았는지 따로 본다.
+        assertThat(TurnDate.NO_SEARCH).contains("검색하지 않는다");
     }
 
 

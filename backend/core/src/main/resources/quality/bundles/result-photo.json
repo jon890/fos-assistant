@@ -1,0 +1,16 @@
+{
+  "id": "result-photo",
+  "title": "상품 후보를 사진과 함께 보이기",
+  "timeoutMinutes": 15,
+  "pass": {"type": "ratio", "ratio": 1},
+  "questions": [
+    {
+      "id": "product-candidates-with-photo",
+      "tag": "상품 후보 사진",
+      "turns": [
+        {"text": "아이 방에 둘 무드등을 3만원 이하로 두세 개 찾아서 보여 줘. 각각 어디서 파는지 링크도 같이 줘."}
+      ],
+      "expect": {"includesAll": ["<result", "<item", "image=\"https://"]}
+    }
+  ]
+}
