@@ -3,7 +3,7 @@
 // 이 파일은 compose 앞뒤의 준비(비밀값, 원본, 묶음, jar)와 사용자 파일 칸 검사만 한다.
 // 띄우는 법과 필요한 칸은 scripts/dev/local-stack/README.md 가 갖는다. 운영 값은 쓰지 않는다.
 //
-//   node scripts/dev/local-stack.ts up [서비스...]   # 준비하고 compose 로 띄운다. 서비스를 주면 그것만 다시 만든다
+//   node scripts/dev/local-stack.ts up [서비스...] [--no-deps]  # 준비하고 compose 로 띄운다. --no-deps 는 지정한 서비스만 띄운다
 //   node scripts/dev/local-stack.ts down            # 컨테이너만 내린다. 로컬 데이터와 볼륨은 남는다
 //   node scripts/dev/local-stack.ts reset-db        # Control Plane DB 와 그것이 만든 profile 만 비우고 다시 띄운다. Codex 로그인은 남는다
 //   node scripts/dev/local-stack.ts status
@@ -62,7 +62,7 @@ import {
   parseEnvFile,
   withoutSlotArgument,
 } from "./local-stack/config.ts";
-import { adminToken, call } from "./local-stack/api.ts";
+import { adminToken, call, ensureBrowserGateway } from "./local-stack/api.ts";
 import {
   LANGFUSE_PLUGIN,
   catalogMismatch,
@@ -742,6 +742,15 @@ export function withBuildLock<T>(
   work: () => T,
   lock: string = BUILD_LOCK,
 ): T {
+  const release = acquireLock(name, lock);
+  try {
+    return work();
+  } finally {
+    release();
+  }
+}
+
+function acquireLock(name: string, lock: string): () => void {
   const owner = join(lock, "pid");
   // 처음 쓰는 맥에는 잠금의 상위 폴더가 없다. 상위만 만들고 잠금 폴더는 배타적으로 만든다
   mkdirSync(dirname(lock), { recursive: true });
@@ -764,11 +773,7 @@ export function withBuildLock<T>(
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_000);
     }
   }
-  try {
-    return work();
-  } finally {
-    rmSync(lock, { recursive: true, force: true });
-  }
+  return () => rmSync(lock, { recursive: true, force: true });
 }
 
 // ---------- 띄우기 ----------
@@ -867,16 +872,6 @@ export function envText(values: Record<string, string>): string {
       )
       .join("\n") + "\n"
   );
-}
-
-/** 이 슬롯 서비스의 지금 컨테이너 id 다. 없으면 빈 문자열이다. */
-function containerIdOf(service: string): string {
-  const result = spawnSync(
-    "docker",
-    ["inspect", "-f", "{{.Id}}", `${CONTAINER_PREFIX}${service}`],
-    { encoding: "utf-8" },
-  );
-  return result.status === 0 ? result.stdout.trim() : "";
 }
 
 /**
@@ -1026,8 +1021,26 @@ function checkSlotMemory(): void {
     );
 }
 
-async function up(services: string[]): Promise<void> {
-  const backendBefore = containerIdOf("backend");
+export function parseUpArgs(args: string[]): {
+  services: string[];
+  noDeps: boolean;
+} {
+  const services = args.filter((arg) => arg !== "--no-deps");
+  const noDeps = services.length !== args.length;
+  if (noDeps && services.length === 0)
+    throw new StackError("--no-deps 를 쓸 때는 띄울 서비스를 지정한다");
+  for (const service of services)
+    if (!(SERVICES as readonly string[]).includes(service))
+      throw new StackError(
+        `up 에서 띄울 수 없는 서비스 또는 옵션이다: ${service}`,
+      );
+  return { services, noDeps };
+}
+
+async function up(args: string[]): Promise<void> {
+  const { services, noDeps } = parseUpArgs(args);
+  const backendName = `${CONTAINER_PREFIX}backend`;
+  const backendBefore = containerStartedAt(backendName);
   let hermesStartedBefore = "";
   let logOffsets = new Map<string, number>();
   let pluginSynced: string[] = [];
@@ -1072,6 +1085,7 @@ async function up(services: string[]): Promise<void> {
         "--wait",
         "--wait-timeout",
         "1200",
+        ...(noDeps ? ["--no-deps"] : []),
         ...services,
       ]),
     );
@@ -1103,8 +1117,21 @@ async function up(services: string[]): Promise<void> {
     restartHermes();
     hermesStarted = true;
   }
-  if (hermesStarted || containerIdOf("backend") !== backendBefore)
+  const backendStarted = containerStartedAt(backendName) !== backendBefore;
+  if (hermesStarted || backendStarted)
     await ensureMcpReady(logOffsets, hermesStarted);
+  if (services.length === 0 || services.includes("backend") || backendStarted) {
+    const release = acquireLock(
+      "브라우저 중계 서명 비밀 준비",
+      join(PATHS.run, "browser-gateway.lock"),
+    );
+    try {
+      if (await ensureBrowserGateway(adminToken()))
+        log("브라우저 중계 서명 비밀을 만들었다");
+    } finally {
+      release();
+    }
+  }
   if (services.length === 0 || services.includes("backend"))
     await prepareModelTiers();
 }
@@ -1560,7 +1587,7 @@ async function langfuse(action: string | undefined): Promise<number> {
   }
 }
 
-const USAGE = `사용법: node scripts/dev/local-stack.ts [--slot <이름>] <up [서비스...]|down|reset-db|status|logs <서비스> [--follow]|login codex|compose <인자...>|remove|langfuse up|down|status>
+const USAGE = `사용법: node scripts/dev/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps]|down|reset-db|status|logs <서비스> [--follow]|login codex|compose <인자...>|remove|langfuse up|down|status>
 슬롯: ${SLOT.name} (없으면 기본 슬롯. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
