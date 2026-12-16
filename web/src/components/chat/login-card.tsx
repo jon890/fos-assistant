@@ -380,9 +380,10 @@ function bandText(
   // 단계 안내 문구에서 끝 마침표만 뺀다
   const sub = (state && loginCardText(state)?.replace(/\.$/, "")) ?? "";
   // 사람 할 일은 판단이 쓴 안내 한 줄을 작은 줄로 쓴다. 승인, 퍼즐 같은 방식을 단계 이름으로 정해 쓰지 않는다
+  // 제목은 무엇이 떴는지를 말한다(사용자 결정 2026-12-16). 방식을 모르면 사람 확인으로 쓴다
   if (step === "HUMAN")
     return {
-      title: `${name} 로그인`,
+      title: `${name} 화면에 ${state?.humanMethod ?? "사람 확인"}${subjectParticle(state?.humanMethod ?? "사람 확인")} 떴어요`,
       sub:
         state?.siteMessage?.replace(/\.$/, "") ??
         "화면에서 남은 로그인 단계를 마쳐 주세요",
@@ -574,4 +575,12 @@ function LoadFailure({
       </Button>
     </div>
   );
+}
+
+/** 주어 조사다. 끝 괄호 안의 덧말은 빼고 그 앞 글자의 받침으로 "이" 나 "가" 를 고른다. 한글이 아니면 "이" 다. */
+function subjectParticle(word: string): string {
+  const head = word.replace(/\s*\([^()]*\)\s*$/, "");
+  const last = head.charCodeAt(head.length - 1);
+  if (last < 0xac00 || last > 0xd7a3) return "이";
+  return (last - 0xac00) % 28 === 0 ? "가" : "이";
 }

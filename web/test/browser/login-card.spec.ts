@@ -761,11 +761,11 @@ test("보낸 값을 사이트 화면에 넣지 못했으면 카드를 접지 않
   await expect(card.getByRole("button", { name: "화면 열기" })).toBeVisible();
 });
 
-test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카드를 닫고 이어 간다 @both", async ({
+test("휴대폰 승인을 기다리면 제목이 무엇이 떴는지 말하고, 「로그인을 마쳤어요」 로 카드를 닫고 이어 간다 @both", async ({
   page,
 }) => {
   const settled = await cardWithLogin(page, STATE, [
-    { ...STATE, step: "HUMAN", fields: [] },
+    { ...STATE, step: "HUMAN", fields: [], humanMethod: "휴대폰 앱 승인" },
   ]);
   await enterLogin(
     page,
@@ -780,6 +780,10 @@ test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카�
 
   await expect(settled.card).toContainText(
     "화면에서 남은 로그인 단계를 마쳐 주세요",
+  );
+  // 제목은 판단이 쓴 방식으로 무엇이 떴는지 말한다
+  await expect(settled.card).toContainText(
+    "네이버 화면에 휴대폰 앱 승인이 떴어요",
   );
   await settled.card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
   await expect(page.getByTestId("login-card")).toHaveCount(0);

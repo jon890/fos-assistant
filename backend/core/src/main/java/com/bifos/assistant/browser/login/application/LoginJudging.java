@@ -351,7 +351,8 @@ public class LoginJudging {
             approval = entry.approval(tab, result, clock.instant());
         }
         String message = siteMessage(entry, result, judgment.message());
-        LoginCardState state = step(entry, formState, LoginStep.HUMAN, List.of(), null, approval).withSite(message, entry.savedAs);
+        LoginCardState state = step(entry, formState, LoginStep.HUMAN, List.of(), null, approval).withSite(message, entry.savedAs)
+            .withHumanMethod(LoginScreenDigest.siteMessage(judgment.method(), held(entry)).orElse(null));
         return approval == null ? state.withScreen(LoginCardState.PRIMARY) : state;
     }
 

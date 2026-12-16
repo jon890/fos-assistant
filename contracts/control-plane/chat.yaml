@@ -4402,7 +4402,7 @@ components:
       - secondary
     LoginCardState:
       type: object
-      required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved]
+      required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved, humanMethod]
       properties:
         site:
           type: string
@@ -4494,6 +4494,10 @@ components:
           nullable: true
           description: 이 카드가 받은 값을 확인 안 됨으로 저장했으면 unverified 다. 아니면 null 이다
           enum: [unverified, null]
+        humanMethod:
+          type: string
+          nullable: true
+          description: HUMAN 이면 판단이 쓴 사람 할 일의 방식이다(예 "휴대폰 앱 승인", "끌어 맞추는 퍼즐"). 넣은 값으로 가린 글이고 카드 제목이 무엇이 떴는지로 쓴다. 그 밖에는 null 이다
     LoginConsent:
       type: object
       required: [items, allow]

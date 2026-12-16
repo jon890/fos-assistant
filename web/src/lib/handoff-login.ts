@@ -104,6 +104,8 @@ export type LoginCardState = {
   siteMessage: string | null;
   /** 카드 값을 확인 안 된 채 저장했으면 `unverified` 다. */
   saved: "unverified" | null;
+  /** 사람 할 일(`HUMAN`)의 방식을 판단이 쓴 글이다(예: 휴대폰 앱 승인). 그 밖이거나 옛 서버면 `null` 이다. */
+  humanMethod: string | null;
 };
 
 /** 접힌 줄에 보일 누른 종류다. 계약은 설계 「PR11 접힌 줄과 서버 단계」 가 갖는다. */
@@ -298,6 +300,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
   const working = row.working ?? null;
   const siteMessage = row.siteMessage ?? null;
   const saved = row.saved ?? null;
+  const humanMethod = row.humanMethod ?? null;
   // 브라우저 테스트의 대역 응답에는 칸이 없다. 카드로 할 수 없는 단계만 큰 화면 단추로 둔다
   const screen =
     row.screen ??
@@ -320,6 +323,9 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
       (typeof siteMessage !== "string" ||
         siteMessage.length > SITE_MESSAGE_LENGTH)) ||
     (saved !== null && saved !== "unverified") ||
+    (humanMethod !== null &&
+      (typeof humanMethod !== "string" ||
+        humanMethod.length > SITE_MESSAGE_LENGTH)) ||
     (tab !== null &&
       (typeof tab !== "string" || !HANDOFF_TAB_PATTERN.test(tab)))
   )
@@ -338,6 +344,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     working: working as LoginWorking | null,
     siteMessage: siteMessage as string | null,
     saved: saved as "unverified" | null,
+    humanMethod: humanMethod as string | null,
   };
 }
 

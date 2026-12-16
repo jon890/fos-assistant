@@ -68,7 +68,7 @@ public class LoginCards {
     private final Map<String, HumanTab> humanTabs = new ConcurrentHashMap<>();
 
 
-    private record HumanTab(Long userId, String message, Instant at) {
+    private record HumanTab(Long userId, String message, String method, Instant at) {
     }
 
 
@@ -91,8 +91,9 @@ public class LoginCards {
         if (judgment != null && judgment.login() && judgment.stage() == JudgeStage.HUMAN) {
             Instant now = waits.now();
             humanTabs.values().removeIf(mark -> mark.at().isBefore(now.minus(BrowserLogins.LIFETIME)));
-            // 카드에 보일 글이라 사이트 문구처럼 줄을 펴고 길이를 자른다. 아직 받은 값이 없어 가릴 값은 없다
-            humanTabs.put(tab, new HumanTab(userId, LoginScreenDigest.siteMessage(judgment.message(), List.of()).orElse(null), now));
+            // 카드에 보일 글이라 사이트 문구처럼 줄을 펴고 길이를 자른다. 판단은 이미 넣은 값을 가린 요약으로 했다
+            humanTabs.put(tab, new HumanTab(userId, LoginScreenDigest.siteMessage(judgment.message(), List.of()).orElse(null),
+                LoginScreenDigest.siteMessage(judgment.method(), List.of()).orElse(null), now));
         } else if (judgment != null) {
             humanTabs.remove(tab);
         }
@@ -100,9 +101,9 @@ public class LoginCards {
 
 
     /** 사람이 풀어야 하는 화면 카드다. 판단이 쓴 안내 한 줄이 있으면 카드가 그 글로 무엇을 하면 되는지 알린다. */
-    static LoginCardState human(String site, String tab, String message) {
+    static LoginCardState human(String site, String tab, String message, String method) {
         return new LoginCardState(site, LoginSites.name(site), LoginStep.HUMAN, List.of(), null, tab, null, List.of(), null, null, LoginCardState.PRIMARY)
-            .withSite(message, null);
+            .withSite(message, null).withHumanMethod(method);
     }
 
 
@@ -120,7 +121,7 @@ public class LoginCards {
         HumanTab human = stuckTab == null ? null : humanTabs.get(stuckTab);
         if (human != null && Objects.equals(human.userId(), userId) && !human.at().isBefore(waits.now().minus(BrowserLogins.LIFETIME))) {
             // 같은 탭이 이미 사람이 풀어야 하는 화면으로 판단됐다. 아이디 칸을 먼저 받지 않고 무엇이 떴는지 알린다
-            return Optional.of(human(waiting.site(), stuckTab, human.message()));
+            return Optional.of(human(waiting.site(), stuckTab, human.message(), human.method()));
         }
         return Optional.of(new LoginCardState(waiting.site(), LoginSites.name(waiting.site()), LoginStep.CREDENTIALS, List.of("username", "password"),
             null, stuckTab).withScreen(LoginCardState.SECONDARY));
@@ -187,7 +188,8 @@ public class LoginCards {
             entry.step = LoginStep.HUMAN;
             String message = LoginJudging.siteMessage(entry, judged.get(), judgment.message());
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.HUMAN, List.of(), null, tab, null, List.of(), null, null,
-                LoginCardState.PRIMARY).withSite(message, entry.savedAs);
+                LoginCardState.PRIMARY).withSite(message, entry.savedAs)
+                    .withHumanMethod(LoginScreenDigest.siteMessage(judgment.method(), LoginJudging.held(entry)).orElse(null));
         }
         entry.shown = judged.get();
         entry.shownTab = tab;
