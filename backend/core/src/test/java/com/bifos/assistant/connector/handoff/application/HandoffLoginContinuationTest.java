@@ -89,7 +89,7 @@ class HandoffLoginContinuationTest {
 
 
     @Test
-    @DisplayName("실행 자리를 잡고 카드를 한 번 닫은 뒤 같은 대화에서 그 사이트 이름을 붙인 글로 카드가 있던 답을 이어 간다")
+    @DisplayName("실행 자리를 잡고 카드를 한 번 닫은 뒤 카드 로그인 잠금이 풀리기를 기다려 같은 대화에서 그 사이트 이름을 붙인 글로 카드가 있던 답을 이어 간다")
     void resumesConversationAfterClosingCard() {
         when(close.getAsBoolean()).thenReturn(true);
         when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of("turn:5"));
@@ -104,8 +104,11 @@ class HandoffLoginContinuationTest {
         task.getValue().run();
         ArgumentCaptor<Consumer<ChatEvent>> relay = ArgumentCaptor.captor();
         verify(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle),
-            eq("[네이버 쇼핑] 「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요."), eq(ORIGIN_ID), relay.capture());
+            eq("[네이버 쇼핑] 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요."), eq(ORIGIN_ID), relay.capture());
         verify(turns).close(handle);
+        var woke = inOrder(loginTurns, chat);
+        woke.verify(loginTurns).awaitLoginSettled(OWNER.id());
+        woke.verify(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), anyString(), eq(ORIGIN_ID), any());
         // 이어 가는 turn 의 루트 실행이 생기면 카드를 띄운 turn 의 브라우저 차례 자리를 물려받고, 사건은 대화로 그대로 보낸다
         ChatEvent started = ChatEvent.started(null, 42L, null);
         relay.getValue().accept(started);

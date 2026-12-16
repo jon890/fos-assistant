@@ -8,7 +8,7 @@ import { advanceClockUntil } from "./helpers.ts";
 
 /**
  * 원격 화면의 입력 변환과 연결 수명이다(docs/features/browser/user-browser/flow.md 의 「로그인 화면」). 「내 브라우저」 화면을 없앤 뒤로는
- * 넘기기 카드의 「내 브라우저 열기」 로 연 화면에서 본다(handoff-screen 스펙 REQ9). 얇은 줄과 잠금 상태는 `handoff-card.spec.ts`,
+ * 넘기기 카드의 「화면 열기」 로 연 화면에서 본다(handoff-screen 스펙 REQ9). 얇은 줄과 잠금 상태는 `handoff-card.spec.ts`,
  * `browser-card.spec.ts` 가 본다.
  */
 
@@ -246,7 +246,7 @@ async function openCard(page: Page) {
   await page.goto(`/chat/${conversationId}`);
   return page
     .getByTestId("handoff-card")
-    .getByRole("button", { name: "내 브라우저 열기" });
+    .getByRole("button", { name: "화면 열기" });
 }
 
 /** 넘기기 카드의 화면을 펼치고 첫 프레임과 지금 화면을 밀어 넣은 뒤 그 그림을 돌려준다. */

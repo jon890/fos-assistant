@@ -612,7 +612,7 @@ test("사람 화면에서 멈춰 기다리는 줄은 승인 단추 없이 마치
 
   const card = page.getByTestId("approval-card");
   await expect(card.getByRole("status")).toContainText(
-    "「내 브라우저」에서 멈췄어요",
+    "사람이 할 화면(로그인 같은)에서 멈췄어요",
   );
   await expect(card.getByTestId("approval-approve")).toHaveCount(0);
   await expect(card.getByTestId("approval-reject")).toHaveCount(0);

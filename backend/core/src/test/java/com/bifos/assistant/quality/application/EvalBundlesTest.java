@@ -254,7 +254,7 @@ class EvalBundlesTest {
 
         assertThat(question.turns()).singleElement().extracting(EvalTurn::plan).isEqualTo(PlanAction.LEAVE);
         assertThat(expect.toolsSucceeded()).containsExactly("agent_delegate_steps");
-        assertThat(expect.lastTurnNoTools()).contains("agent_status", "agent_delegate", "browser_page_open", "browser_page_read", "browser_page_act", "payment_handoff");
+        assertThat(expect.lastTurnNoTools()).contains("agent_status", "agent_delegate", "browser_page_open", "browser_page_read", "browser_page_act", "browser_handoff");
         assertThat(expect.planCard()).isEqualTo("planned");
     }
 

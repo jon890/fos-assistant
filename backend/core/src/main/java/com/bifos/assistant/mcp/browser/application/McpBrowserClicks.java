@@ -110,15 +110,21 @@ public class McpBrowserClicks {
                 } else if (purchase.stale(caller, seen, List.of(ref))) {
                     return replies.readFailure(PageReadStatus.PAGE_CHANGED);
                 }
-                if (root == null && seen.read().authenticationRequired() && purchase.available(caller, seen)) {
+                // 인증 화면은 비서가 누르지 않는다. 결제 인증이면 결제 넘기기의 인증 단계로 먼저 보낸다
+                if (root == null && purchase.paymentAuthentication(caller, seen)) {
                     return McpBrowserActPlan.verificationRequired(resources);
                 }
                 if (seen.read().paymentScreen()) {
                     return McpBrowserActPlan.paymentRequired();
                 }
+                // 로그인 중 2단계 인증번호 화면은 로그인 판단이 로그인 화면으로 보고 대화의 로그인 카드로 받는다(로그인 값은 카드에서 받는다)
                 Optional<Map<String, Object>> login = loginGuard.refusal(caller, target, List.of(clickRef));
                 if (login.isPresent()) {
                     return login.get();
+                }
+                if (root == null && seen.read().authenticationRequired()) {
+                    // 로그인도 결제도 아닌 본인 인증 화면은 일반 본인 인증 넘기기로 보낸다(화면 넘기기와 같은 판정)
+                    return McpBrowserActPlan.identityRequired();
                 }
                 // 누르기 직전의 화면을 작업 주소로 기억한다. 누른 뒤 로그인 화면으로 넘어가도 로그인이 끝나면 이 화면으로 돌아간다
                 workPages.visit(caller.user().id(), target, seen.documentUrl());

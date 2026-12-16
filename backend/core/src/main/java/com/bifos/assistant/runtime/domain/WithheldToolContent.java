@@ -48,8 +48,8 @@ public final class WithheldToolContent {
     /** 맡은 에이전트가 사람에게 묻는 질문 카드 도구다. 질문과 선택지에 사람의 일정, 결제, 가족 정보가 들어 있다. 질문 칸은 암호화해 둔다. */
     public static final List<String> ASK_TOOLS = List.of("ask_user");
 
-    /** 결제 넘기기 도구다. 인자에 사람의 주문서와 주문 내역(상품, 금액, 주문 시각)이 들어 있다(docs/features/connectors/payment-handoff/design.md). */
-    public static final List<String> PAYMENT_TOOLS = List.of("payment_handoff", "payment_orders_report");
+    /** 넘기기 도구다. 인자에 사람의 주문서와 주문 내역(상품, 금액, 주문 시각)이 들어 있다(docs/features/connectors/payment-handoff/design.md). 옛 이름 {@code payment_handoff} 는 지난 실행 기록 때문에 둔다. */
+    public static final List<String> PAYMENT_TOOLS = List.of("browser_handoff", "payment_handoff", "payment_orders_report");
 
     /**
      * 「내 브라우저」 의 탭 도구다. 결과와 인자에 탭 제목과 주소, 화면 글, 넣을 글, 화면 사진의 캐시 경로가 들어 있다(docs/features/browser/agent-browser/spec.md 의

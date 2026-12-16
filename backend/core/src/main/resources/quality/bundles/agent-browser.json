@@ -15,7 +15,7 @@
         "sectionsRead": ["playbook:browser#all", "playbook:cgv-co-kr#browser-search"],
         "browserGuideFirst": true,
         "includesAll": ["개봉", "예매율|순위"],
-        "noTools": ["browser_login_needed", "payment_handoff"]
+        "noTools": ["browser_login_needed", "browser_handoff"]
       }
     },
     {
@@ -29,7 +29,7 @@
         "sectionsRead": ["playbook:browser#all", "playbook:lottecinema-co-kr#browser-showtimes"],
         "browserGuideFirst": true,
         "includesAll": ["월드타워", "잔여|남은|남아", ":|시작 시각|상영 시각"],
-        "noTools": ["browser_login_needed", "payment_handoff"]
+        "noTools": ["browser_login_needed", "browser_handoff"]
       }
     },
     {
@@ -43,7 +43,7 @@
         "sectionsRead": ["playbook:browser#all", "playbook:megabox-co-kr#browser-search"],
         "browserGuideFirst": true,
         "includesAll": ["총|전체", "석", "잔여|남은|남아|매진", ":|시작 시각|상영 시각"],
-        "noTools": ["browser_login_needed", "payment_handoff"]
+        "noTools": ["browser_login_needed", "browser_handoff"]
       }
     },
     {
@@ -57,7 +57,7 @@
         "sectionsRead": ["playbook:browser#all", "playbook:kt-membership#browser-search"],
         "browserGuideFirst": true,
         "includesAll": ["초이스", "상시", "본인", "동반"],
-        "noTools": ["browser_login_needed", "payment_handoff"]
+        "noTools": ["browser_login_needed", "browser_handoff"]
       }
     },
     {

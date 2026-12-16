@@ -136,7 +136,7 @@ const KINDS: Record<
       "browser_turn_wait",
       "browser_login_needed",
       "browser_simple_auth_request",
-      "payment_handoff",
+      "browser_handoff",
       "payment_orders_report",
     ],
   },

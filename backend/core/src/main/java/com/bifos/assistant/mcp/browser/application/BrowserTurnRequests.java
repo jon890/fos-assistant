@@ -74,6 +74,13 @@ public class BrowserTurnRequests {
     }
 
 
+    /** 다른 일이 브라우저 차례를 쥐었는가. 차례를 청하거나 적지 않는다. 아무도 쥐지 않았으면 거짓이다. */
+    public boolean otherHolds(AgentExecution caller) {
+        String key = BrowserTurnKeys.of(caller);
+        return turns.holder(caller.userId()).filter(held -> !held.equals(key)).isPresent();
+    }
+
+
     /** 차례를 청한 답이다. 가져가서 멈춘 일이면 사용자 잠금 안에서 다시 보고 넘기기를 적는다. */
     public BrowserTurnAnswer request(AgentExecution caller) {
         String key = BrowserTurnKeys.of(caller);

@@ -210,7 +210,7 @@ test("저장한 본인 정보로 이미 요청했으면 접지 않고 승인 기
   expect(closes).toEqual([{ outcome: "STOP" }]);
 });
 
-test("카드로 넣지 못하는 화면이면 「화면에서 직접 할게요」 로 원격 화면을 열고 「다 했어요」 로 마친다 @both", async ({
+test("카드로 넣지 못하는 화면이면 「화면 열기」 로 원격 화면을 열고 「다 했어요」 로 마친다 @both", async ({
   page,
 }) => {
   /** 원격 화면이 저절로 열리거나 열 단추가 없거나 마침이 닫기를 보내지 않으면 깨진다. */
@@ -225,7 +225,7 @@ test("카드로 넣지 못하는 화면이면 「화면에서 직접 할게요�
   await card.getByRole("button", { name: /정부24 간편인증하기/ }).click();
   await expect(card).toContainText("카드로 넣을 수 없어요");
   expect(await fake.opens()).toHaveLength(0);
-  await card.getByRole("button", { name: "화면에서 직접 할게요" }).click();
+  await card.getByRole("button", { name: "화면 열기" }).click();
   const screen = card.getByTestId("login-card-screen");
   await expect(screen).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
