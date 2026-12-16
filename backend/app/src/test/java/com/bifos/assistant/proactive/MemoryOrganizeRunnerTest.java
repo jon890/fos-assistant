@@ -46,6 +46,7 @@ import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.user.domain.AppUser;
 import java.sql.Timestamp;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -426,7 +427,7 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
     void keepsProposalMadeDuringRun() throws Exception {
         fact("고양이", "고양이 둘을 키운다");
         Memory before = leftoverProposal("이사 날짜", "이사는 1월 15일");
-        List<Memory> during = new java.util.ArrayList<>();
+        List<Memory> during = new ArrayList<>();
         stub().willAnswer(command -> {
             clock.set(clock.instant().plusSeconds(5));
             during.add(leftoverProposal("면접 날짜", "면접은 12월 10일"));
