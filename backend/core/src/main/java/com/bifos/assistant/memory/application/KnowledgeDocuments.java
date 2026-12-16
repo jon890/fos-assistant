@@ -235,8 +235,6 @@ public class KnowledgeDocuments {
             && !(request.replaces().contains(sameKey.get().id()) && merges.replaceable(user, access, sameKey.get(), null))) {
             return new KnowledgeResult(Outcome.KEY_EXISTS, sameKey.get().id());
         }
-        // 대신할 옛 문서가 쓰던 key 는 새 문서가 넘겨받는다. 넣기 전에 옛 key 를 비워 유일 제약과 옛 문서로의 풀이를 막는다
-        List<Long> keyHolders = inherits ? merges.releaseKey(user, access, request.replaces(), key) : List.of();
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.PROPOSED) {
             // 풀지 못한 제안은 본문을 비교할 수 없고, 지운 뒤 새 문서의 암호화가 막히면 제안만 잃는다. 지우기 전에 멈춘다
             if (!sameKey.get().readable()) {
@@ -256,6 +254,9 @@ public class KnowledgeDocuments {
             memoryService.delete(user, sameKey.get().id());
             memories.flush();
         }
+        // 대신할 옛 문서가 쓰던 key 는 새 문서가 넘겨받는다. 넣기 바로 전에 옛 key 를 비워 유일 제약과 옛 문서로의 풀이를 막는다.
+        // 같은 key 의 제안 처리가 일찍 끝나는 길(받아들이기, 거절) 뒤에 두어, 합치지 않은 옛 문서가 key 만 잃지 않게 한다
+        List<Long> keyHolders = inherits ? merges.releaseKey(user, access, request.replaces(), key) : List.of();
         Memory created = Memory.remembered(user.id(), request.title(), request.content(), new MemoryPlacement(collection, MemoryRetrieval.SEARCH),
             request.executionId(), null, clock.instant()).asDocument(key)
             .fillSummary(request.summary() == null ? "" : request.summary(), null);

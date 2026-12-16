@@ -523,6 +523,22 @@ class MemoryMergeTest {
 
 
     @Test
+    @DisplayName("건강 영역의 옛 문서를 대신하려던 지식 문서 쓰기가 같은 key, 같은 글의 지식 제안을 받아들이는 길로 끝나면 옛 문서는 key 를 잃지 않고 그대로 쓰는 중이다")
+    void keepsOldKeyWhenProposalAccepted() {
+        Long old = healthDoc("ankle", "발목 메모", "점프는 피한다", List.of()).memoryId();
+        Long proposal = knowledgeWrite("ankle-proposal", "왼쪽 발목", "점프는 피한다. 반깁스 중", List.of()).memoryId();
+        jdbc.update("UPDATE memory SET status = 'PROPOSED', document_key = 'ankle' WHERE id = ?", proposal);
+
+        KnowledgeResult result = knowledge.write(DAD, WIDE, request("ankle", "왼쪽 발목", "점프는 피한다. 반깁스 중", List.of(old), "knowledge"), null);
+
+        assertThat(result.memoryId()).isEqualTo(proposal);
+        Memory kept = memories.findById(old).orElseThrow();
+        assertThat(kept.documentKey()).isEqualTo("ankle");
+        assertThat(kept.status()).isEqualTo(MemoryStatus.ACCEPTED);
+    }
+
+
+    @Test
     @DisplayName("되돌리기 대기 중에 A 를 다른 key 의 B 로, B 를 또 다른 key 의 C 로 합치면 [[A 의 key]] 는 key 가 남은 B 에서 멈추지 않고 C 로 풀린다")
     void resolvesOldKeyThroughTwoMerges() {
         Long first = knowledgeWrite("ankle-a", "발목 메모", "점프는 피한다", List.of()).memoryId();
