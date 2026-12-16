@@ -132,7 +132,8 @@ export const tools: readonly AgentTool[] = [
       "사용자가 주소를 줬거나 볼 공개 페이지의 주소를 알면 지금 화면을 먼저 읽지 않고 이 도구로 그 주소를 연 뒤 browser_page_read 로 읽는다. " +
       "승인 카드 없이 바로 열고, 사용자에게 대신 열어 달라고 하지 않는다. " +
       "브라우저에는 화면이 하나뿐이다. 다른 주소로 가면 지금 화면이 바뀐다. 탭 목록과 탭 정리는 없다. http, https 의 공개 웹 주소만 받는다. " +
-      "로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고 결제와 추가 인증은 사람에게 넘긴다.",
+      "로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고 결제와 추가 인증은 사람에게 넘긴다. " +
+      "사용자 계정의 화면(주문 내역, 장바구니, 내 정보)은 web_search 나 web_extract 가 아니라 이 도구로 연다. 그 도구는 사용자 브라우저의 로그인 없이 읽으므로, 그 결과로 로그인 여부를 정하지 않는다.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
