@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.domain.WebHosts;
@@ -77,6 +78,7 @@ public class HandoffLoginTurns implements EarlierLoginCards {
     private final Clock clock;
     private final LiveProperties<WorkLoopSettings> settings;
     private final BrowserHumanCharge humanCharge;
+    private final BrowserLoginHold loginHold;
 
 
     /** 제출 성공을 확인하면 화면이 닫히거나 서버가 재시작돼도 만료보다 먼저 처리한다. */
@@ -198,6 +200,17 @@ public class HandoffLoginTurns implements EarlierLoginCards {
             if (!judged) {
                 continuedRoots.unknown(executionId);
             }
+        }
+    }
+
+
+    /**
+     * 그 사용자의 로그인 잠금이 풀리기를 상한까지 기다린다. 로그인 카드가 끝난 뒤의 이어 가기가 잠금이 풀리기 전에 비서를 깨워 화면 도구가 "로그인 진행 중" 으로
+     * 거절되던 것을 막는다(2026-12-16 실측). 상한이 지나도 이어 간다. 그때 도구는 다시 기다린다.
+     */
+    void awaitLoginSettled(Long userId) {
+        if (loginHold.held(userId) && !loginHold.awaitReleased(userId, BrowserLoginHold.SETTLE)) {
+            log.info("로그인 잠금이 풀리기 전에 이어 간다 userId={}", userId);
         }
     }
 

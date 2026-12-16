@@ -51,7 +51,7 @@ public class ConnectorBrowserOwnerLabels implements BrowserOwnerLabels {
         Map.entry(HandoffNeed.SIMPLE_AUTH, "간편인증"),
         Map.entry(HandoffNeed.CAPTCHA, "보안 확인"),
         Map.entry(HandoffNeed.DEVICE_CHECK, "기기 인증"),
-        Map.entry(HandoffNeed.BOT_CHECK, "자동 접속 확인"),
+        Map.entry(HandoffNeed.BOT_CHECK, "사람 확인"),
         Map.entry(HandoffNeed.UNEXPECTED_PAGE, "화면 확인"),
         Map.entry(HandoffNeed.PAYMENT, "결제"),
         Map.entry(HandoffNeed.PAYMENT_AUTH, "결제 인증"),

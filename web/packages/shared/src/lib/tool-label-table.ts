@@ -272,29 +272,29 @@ export const LABELS: Record<string, Label> = {
     done: "붙이기 승인을 요청했어요",
   },
   browser_tabs: {
-    running: "내 브라우저의 탭을 보고 있어요",
-    done: "내 브라우저의 탭을 봤어요",
+    running: "브라우저 탭을 보고 있어요",
+    done: "브라우저 탭을 봤어요",
   },
   browser_page_read: {
-    running: "내 브라우저의 화면을 읽고 있어요",
-    done: "내 브라우저의 화면을 읽었어요",
+    running: "브라우저 화면을 읽고 있어요",
+    done: "브라우저 화면을 읽었어요",
   },
   browser_page_screenshot: {
-    running: "내 브라우저의 화면을 사진으로 보고 있어요",
-    done: "내 브라우저의 화면을 사진으로 봤어요",
+    running: "브라우저 화면을 사진으로 보고 있어요",
+    done: "브라우저 화면을 사진으로 봤어요",
   },
   // 닫기, 열기, 쓰기가 아닌 누르기는 승인 없이 바로 한다(profile-browser-sync 「두 번째 PR 쓰기 판정과 승인 없는 동작」).
   browser_tab_close: {
-    running: "내 브라우저의 탭을 닫고 있어요",
-    done: "내 브라우저의 탭을 닫았어요",
+    running: "브라우저 탭을 닫고 있어요",
+    done: "브라우저 탭을 닫았어요",
   },
   browser_page_open: {
-    running: "내 브라우저에서 주소로 이동하고 있어요",
-    done: "내 브라우저에서 주소로 이동했어요",
+    running: "브라우저에서 주소로 이동하고 있어요",
+    done: "브라우저에서 주소로 이동했어요",
   },
   browser_tab_open: {
-    running: "내 브라우저에 탭을 열고 있어요",
-    done: "내 브라우저에 탭을 열었어요",
+    running: "브라우저에 탭을 열고 있어요",
+    done: "브라우저에 탭을 열었어요",
   },
   service_connect: {
     running: "서비스 연결 화면을 열고 있어요",
@@ -315,18 +315,19 @@ export const LABELS: Record<string, Label> = {
     running: "간편인증 화면을 확인하고 있어요",
     done: "간편인증 카드를 요청했어요",
   },
-  // 결제 화면을 사람에게 넘기고, 결제 결과 확인에 읽은 주문 내역을 서버에 알린다(payment-handoff 「비서가 부르는 도구」).
-  payment_handoff: {
-    running: "결제 화면을 넘기고 있어요",
-    done: "결제 화면을 넘겼어요",
+  // 비서가 진행할 수 없는 화면이나 결제 화면을 사람에게 넘긴다(agent-browser 「사람에게 화면 넘기기」). 옛 이름 payment_handoff 는 서버가 받지 않아 이름표를 두지 않는다
+  browser_handoff: {
+    running: "화면을 넘기고 있어요",
+    done: "화면을 넘겼어요",
   },
+  // 결제 결과 확인에 읽은 주문 내역을 서버에 알린다(payment-handoff 「비서가 부르는 도구」).
   payment_orders_report: {
     running: "주문 내역을 확인하고 있어요",
     done: "주문 내역을 확인했어요",
   },
   browser_page_click: {
-    running: "내 브라우저의 화면에서 누르고 있어요",
-    done: "내 브라우저의 화면에서 눌렀어요",
+    running: "브라우저 화면에서 누르고 있어요",
+    done: "브라우저 화면에서 눌렀어요",
   },
   // 화면 조작은 승인 카드만 만든다. 한 것처럼 읽히지 않게 쓴다.
   browser_page_act: {

@@ -51,7 +51,7 @@ public class McpBrowserSimpleAuthRequestTool {
     private static final int MAX_APPS = 12;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String WAIT = "사용자가 카드에서 간편인증을 마치면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 다시 읽거나 조작하지 않는다. 끝났다고 말하지 않는다.";
-    private static final String ASK_USER = "사용자에게 「내 브라우저」 에서 간편인증을 해 달라고 알린다.";
+    private static final String ASK_USER = "대화가 있으면 browser_handoff 에 type identity 로 지금 화면을 넘기고, 없으면 간편인증이 필요해 멈췄다고 짧게 알린다.";
 
     private final BrowserAgentControl control;
     private final BrowserToolAccess access;
@@ -238,7 +238,7 @@ public class McpBrowserSimpleAuthRequestTool {
 
     private static Map<String, Object> unavailable() {
         return McpToolService.jsonFailure(Map.of("status", "unavailable", "message", "지금 화면을 보지 못했다. 카드를 띄우지 않았다."),
-            ToolFailureText.alternative("unavailable", "잠시 뒤 한 번 더 부르고, 또 실패하면 사용자에게 「내 브라우저」 에서 간편인증을 해 달라고 알린다"));
+            ToolFailureText.alternative("unavailable", "잠시 뒤 한 번 더 부르고, 또 실패하면 browser_handoff 에 type identity 로 지금 화면을 넘긴다"));
     }
 
 
@@ -274,7 +274,7 @@ public class McpBrowserSimpleAuthRequestTool {
                 + "browser_page_read 로 읽은 뒤 이 도구를 부른다. 로그인 화면에서는 화면 조작 도구가 거절되므로 간편인증 탭이나 인증 앱 단추를 직접 누르지 않고, "
                 + "간편인증 화면을 여는 탭이나 단추는 entry 에 적는다. 로그인 방식을 고르는 화면처럼 본인 정보 칸이 아직 없으면 entry 만 적어 부른다. "
                 + "서버가 그 항목을 한 번 대신 누르면(entry_opened) 화면을 다시 읽고 이 도구를 다시 부른다. "
-                + "「내 브라우저」 에서 읽은 화면이 이름, 생년월일, 휴대폰 번호 같은 본인 정보를 넣고 인증 앱에서 승인하는 간편인증 화면이면, 칸에 쓰거나 단추를 누르지 않고 "
+                + "브라우저에서 읽은 화면이 이름, 생년월일, 휴대폰 번호 같은 본인 정보를 넣고 인증 앱에서 승인하는 간편인증 화면이면, 칸에 쓰거나 단추를 누르지 않고 "
                 + "이 도구로 알린다. browser_page_read 가 준 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 적는다. 서버가 그 화면을 다시 읽어 "
                 + "대화에 간편인증 카드를 띄우고(simple_auth_requested), 사람이 카드에 넣은 값을 서버가 화면에 넣어 요청한다. 저장한 본인 정보가 있으면 서버가 요청까지 "
                 + "하고 approval_requested 를 준다. 카드로 받지 못하는 화면이면 화면에서 직접 하는 카드를 띄운다(remote_screen). 본인 정보 값을 사용자에게 묻거나 "

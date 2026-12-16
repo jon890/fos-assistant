@@ -5,6 +5,7 @@ import com.google.common.collect.MapMaker;
 import com.google.common.util.concurrent.Striped;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.lang.ref.Reference;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -134,6 +135,38 @@ public class BrowserLoginHold {
             log.warn("login hold release listener failed userId={} kind={}", userId, ex.getClass().getSimpleName());
         }
     }
+
+
+    /**
+     * 로그인 카드가 끝나고 잠금을 놓기까지 기다리는 상한이다. 카드가 끝난 직후 비서의 화면 도구가 몇 초 차이로 잠금에 걸리던 것을 막는다(2026-12-16 실측,
+     * 끝난 판단 4초 뒤의 읽기가 거절됨).
+     */
+    public static final Duration SETTLE = Duration.ofSeconds(20);
+
+
+    /**
+     * 그 사용자의 로그인 잠금이 풀리기를 상한까지 기다린다. 화면 작업 잠금을 쥔 채 부르지 않는다(로그인 시작이 그 잠금을 기다린다).
+     *
+     * @return 풀렸으면 참, 상한까지 쥐고 있거나 기다리는 스레드가 끊기면 거짓
+     */
+    public boolean awaitReleased(Long userId, Duration max) {
+        long deadline = System.nanoTime() + max.toNanos();
+        while (held(userId)) {
+            if (System.nanoTime() >= deadline) {
+                return false;
+            }
+            try {
+                Thread.sleep(POLL);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return true;
+    }
+
+
+    private static final Duration POLL = Duration.ofMillis(100);
 
 
     /** Control Plane 이 그 사용자의 브라우저에서 로그인 칸에 넣는 중인가. */

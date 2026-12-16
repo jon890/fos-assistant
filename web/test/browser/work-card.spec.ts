@@ -363,14 +363,14 @@ test("확인 필요 줄 둘은 「확인할 일 2건」 이고, 넘기기와 승
     row(inline, "쿠팡 조회").getByTestId("work-subtask-state"),
   ).toHaveText("확인이 필요해요");
   await expect(
-    row(inline, "쿠팡 조회").getByRole("button", { name: "내 브라우저 열기" }),
+    row(inline, "쿠팡 조회").getByRole("button", { name: "화면 열기" }),
   ).toBeVisible();
   await expect(
     row(inline, "가계부에 넣기").getByTestId("approval-card"),
   ).toHaveCount(1);
   await expect(
     row(inline, "올리브영 조회").getByRole("button", {
-      name: "내 브라우저 열기",
+      name: "화면 열기",
     }),
   ).toHaveCount(0);
   // 카드 안의 승인과 넘기기는 대화 맨 아래에 다시 그리지 않는다.
@@ -645,9 +645,9 @@ test("카드 머리의 그만두기는 일 그만두기 경로를 부르고 카�
     "그만뒀어요",
     "그만뒀어요",
   ]);
-  await expect(
-    inline.getByRole("button", { name: "내 브라우저 열기" }),
-  ).toHaveCount(0);
+  await expect(inline.getByRole("button", { name: "화면 열기" })).toHaveCount(
+    0,
+  );
   await row(inline, "올리브영 조회")
     .getByRole("button", { name: "올리브영 조회" })
     .click();
@@ -866,7 +866,7 @@ test("보고가 있는 줄은 아이콘과 결과 한 줄을 보이고, 펼치�
   await expect(
     coupang.getByRole("button", { name: "쿠팡 조회", exact: true }),
   ).toHaveAttribute("aria-expanded", "true");
-  const handoff = coupang.getByRole("button", { name: "내 브라우저 열기" });
+  const handoff = coupang.getByRole("button", { name: "화면 열기" });
   await expect(handoff).toBeVisible();
   const reportBox = await coupang.getByTestId("work-report").boundingBox();
   const handoffBox = await handoff.boundingBox();

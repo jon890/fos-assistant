@@ -168,7 +168,7 @@ public class BrowserLogins {
 
 
     /**
-     * 사람이 보낸 값을 넣지 못한 뒤의 카드면 {@code unfilled} 안내를 달고 "화면에서 직접 할게요" 를 큰 단추로 둔다. 다음 넣기까지 칸을 보이는 카드 읽기마다
+     * 사람이 보낸 값을 넣지 못한 뒤의 카드면 {@code unfilled} 안내를 달고 "화면 열기" 를 큰 단추로 둔다. 다음 넣기까지 칸을 보이는 카드 읽기마다
      * 단다. 끝났거나 칸이 없는 단계(승인 기다림, 동의)로 바뀌면 안내를 지운다. 판단 중과 알 수 없음이면 다음 읽기까지 둔다.
      */
     static LoginCardState unfilled(LoginEntry entry, LoginCardState state) {

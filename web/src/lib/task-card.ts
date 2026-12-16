@@ -103,7 +103,7 @@ export type TaskCard = {
   asks?: DelegatedAsk[];
   /** 끝난 일 카드의 끝남인 줄 보고에 반영하지 않은 칸이 남았다. 머리가 「일부 끝남」 이다 */
   partial: boolean;
-  /** 시작하지 않은 계획 카드(`state` 가 `PLAN`)의 계획이다. 그 밖의 카드는 null 이다(plan-preview design 「카드 응답」) */
+  /** 계획으로 만든 일의 단계와 조건이다(plan-preview design 「카드 응답」) */
   plan: WorkPlan | null;
   /** 계획으로 시작한 일의 「조건:」 줄 글이다. 비서가 쓴 글과 사용자가 고른 값이라 평문으로만 그린다. 없으면 null 이다 */
   conditions: string | null;
@@ -360,7 +360,7 @@ export function safeTaskCard(value: unknown): TaskCard | null {
   )
     return null;
   // 계획 카드는 계획이 있어야 그린다. 계획을 읽지 못한 카드는 단추 없는 빈 카드가 되지 않게 버린다.
-  const plan = state === "PLAN" ? safeWorkPlan(row.plan) : null;
+  const plan = safeWorkPlan(row.plan);
   if (state === "PLAN" && plan === null) return null;
   const agent =
     row.agent && typeof row.agent === "object"

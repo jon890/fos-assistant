@@ -15,7 +15,7 @@ import tools.jackson.databind.node.ObjectNode;
 public record PaymentHandoffResult(long finalAmountKrw, long expectedTotalKrw) {
     public static final String STATUS = "PAYMENT_HANDOFF";
     static final String MESSAGE = "주문서까지 채웠고 결제 단추는 누르지 않았다. 결제 화면을 사용자에게 넘겼다. "
-        + "사용자에게 「내 브라우저」에서 최종 결제 금액을 확인하고 결제해 달라고 알린다. 같은 주문서를 다시 준비하지 않는다.";
+        + "사용자에게 결제 카드의 「화면 열기」 로 최종 결제 금액을 확인하고 결제해 달라고 알린다. 같은 주문서를 다시 준비하지 않는다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
 

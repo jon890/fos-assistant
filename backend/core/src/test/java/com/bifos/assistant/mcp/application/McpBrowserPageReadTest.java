@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
@@ -140,7 +141,9 @@ class McpBrowserPageReadTest {
     void checksEarlierCardBeforeLoginHold() {
         String url = "https://shop.example.com/";
         when(tabs.loginInProgress(7L)).thenReturn(true);
-        assertThat(text(tools.open(caller, url))).contains("login_in_progress");
+        assertThat(text(tools.open(caller, url))).as("기다려도 풀리지 않으면 다시 부르라는 다음 방법이다")
+            .contains("login_in_progress", "retry_after_seconds", "다음 방법: 같은 도구를 한 번 더 부른다").doesNotContain("사용자에게 바로 알린다");
+        verify(tabs).awaitLoginReleased(7L);
         var order = inOrder(earlierLogins, tabs);
         order.verify(earlierLogins).siteUsed(execution, url);
         order.verify(tabs).loginInProgress(7L);
@@ -205,6 +208,37 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("사람에게 넘길 화면은 결제 경계라 확인하지 못하면 막는다: 읽기가 실패하거나 예외가 나면 다시 읽으라고 거절하고, 주문서면 결제 넘기기로 보내며, 구매를 맡기지 않은 탭의 인증 칸은 일반 넘기기로 둔다")
+    void screenTargetFailsClosed() {
+        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
+
+        screenOn("A1", PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
+        assertThat(tools.screenTarget(caller, "current").refusal()).as("읽기 실패").isEqualTo(ScreenTarget.Refusal.NO_TAB);
+
+        when(tabs.read(eq(7L), any(), any())).thenThrow(new IllegalStateException("cdp"));
+        assertThat(tools.screenTarget(caller, "current").refusal()).as("읽기 예외").isEqualTo(ScreenTarget.Refusal.NO_TAB);
+
+        reset(tabs);
+        when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
+        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, List.of(), false, "S1", true, "", true, false));
+        assertThat(tools.screenTarget(caller, "current").refusal()).as("주문서 화면").isEqualTo(ScreenTarget.Refusal.PAYMENT_SCREEN);
+
+        screenOn("A1", new PageRead(PageReadStatus.OK, "bank.example.com", "본인 확인", "", false, List.of(), false, "S1", true, "", false, true));
+        assertThat(tools.screenTarget(caller, "current")).as("구매를 맡기지 않은 탭의 인증 칸은 결제 인증이 아니라 일반 넘기기다")
+            .isEqualTo(new ScreenTarget("A1", null));
+
+        screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "확인", "", false, List.of(), false, "S1"));
+        assertThat(tools.screenTarget(caller, "current")).isEqualTo(new ScreenTarget("A1", null));
+
+        PageRead auth = new PageRead(PageReadStatus.OK, "pay.example.com", "결제 인증", "", false, List.of(), false, "S1", true, "", false, true);
+        screenOn("A1", auth);
+        when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
+        assertThat(tools.screenTarget(caller, "current").refusal()).as("구매 상태로 본 결제 인증").isEqualTo(ScreenTarget.Refusal.PAYMENT_AUTH);
+    }
+
+
+    @Test
     @DisplayName("아직 아무 주소도 열지 않은 빈 화면을 읽으면 사용자에게 알리고 멈추라고 하지 않고 no_page_open 으로 주소를 열라고 안내한다")
     void guidesToOpenOnBlankScreen() {
         screenOn("A1", PageRead.failed(PageReadStatus.NON_PUBLIC_ADDRESS));
@@ -213,10 +247,23 @@ class McpBrowserPageReadTest {
 
             Map<String, Object> result = tools.read(caller);
 
-            assertThat(result.get("isError")).isEqualTo(true);
+            assertThat(result.get("isError")).as("고장이 아니라 화면 활동이 실패로 보이지 않는다").isEqualTo(false);
             assertThat(text(result)).contains("no_page_open", ToolFailureText.NEXT_PREFIX + "browser_page_open").doesNotContain("non_public_address",
                 ToolFailureText.ASK_USER);
         }
+    }
+
+
+    @Test
+    @DisplayName("인증 화면은 누르지 않고, 결제 인증이면 결제 넘기기의 인증 단계로, 아니면 일반 본인 인증 넘기기로 보내 화면 넘기기와 같은 다음 방법을 준다")
+    void clickOnAuthenticationScreenHandsOff() {
+        when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/auth")));
+        screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "본인 인증", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "인증번호 받기")), false, "S1", true, "", false, true));
+
+        assertThat(text(tools.click(caller, "e1"))).contains("identity_handoff_required", "type 은 identity");
+        when(purchase.paymentAuthentication(any(), any())).thenReturn(true);
+        assertThat(text(tools.click(caller, "e1"))).contains("payment_handoff_required", "VERIFY");
     }
 
 
@@ -231,7 +278,7 @@ class McpBrowserPageReadTest {
             tools.act(caller, List.of(new PageStep("e1", PageStep.Action.CLICK, null, null)), false), tools.click(caller, "e1"));
 
         assertThat(results).allSatisfy(result -> {
-            assertThat(result.get("isError")).isEqualTo(true);
+            assertThat(result.get("isError")).as("고장이 아니라 화면 활동이 실패로 보이지 않는다").isEqualTo(false);
             assertThat(text(result)).contains("no_page_open", ToolFailureText.NEXT_PREFIX + "browser_page_open").doesNotContain("non_public_address",
                 ToolFailureText.ASK_USER);
         });
@@ -460,9 +507,11 @@ class McpBrowserPageReadTest {
     }
 
 
+    private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
+
+
     private McpBrowserTabTools tools() {
         BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES);
-        BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
