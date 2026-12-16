@@ -168,9 +168,12 @@ public class McpBrowserActPlan {
         if (url != null && !url.isBlank() && BLANK_SCREENS.stream().noneMatch(url::startsWith)) {
             return Optional.empty();
         }
-        return Optional.of(McpToolService.jsonFailure(
-            Map.of("status", "no_page_open", "message", resources.text(BrowserToolText.NO_PAGE_OPEN_MESSAGE)),
-            ToolFailureText.alternative("no_page_open", resources.text(BrowserToolText.NO_PAGE_OPEN_NEXT))));
+        // 고장이 아니라 아직 연 주소가 없는 상태라 실패로 돌려주지 않는다. 화면 활동 목록이 "실패" 로 보이지 않는다(2026-12-16 실측)
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", "no_page_open");
+        body.put("message", resources.text(BrowserToolText.NO_PAGE_OPEN_MESSAGE));
+        body.put("next", ToolFailureText.alternative("no_page_open", resources.text(BrowserToolText.NO_PAGE_OPEN_NEXT)).endLine());
+        return Optional.of(McpToolService.success(JSON.writeValueAsString(body)));
     }
 
 

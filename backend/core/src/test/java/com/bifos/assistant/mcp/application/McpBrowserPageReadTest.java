@@ -214,7 +214,7 @@ class McpBrowserPageReadTest {
 
             Map<String, Object> result = tools.read(caller);
 
-            assertThat(result.get("isError")).isEqualTo(true);
+            assertThat(result.get("isError")).as("고장이 아니라 화면 활동이 실패로 보이지 않는다").isEqualTo(false);
             assertThat(text(result)).contains("no_page_open", ToolFailureText.NEXT_PREFIX + "browser_page_open").doesNotContain("non_public_address",
                 ToolFailureText.ASK_USER);
         }
@@ -232,7 +232,7 @@ class McpBrowserPageReadTest {
             tools.act(caller, List.of(new PageStep("e1", PageStep.Action.CLICK, null, null)), false), tools.click(caller, "e1"));
 
         assertThat(results).allSatisfy(result -> {
-            assertThat(result.get("isError")).isEqualTo(true);
+            assertThat(result.get("isError")).as("고장이 아니라 화면 활동이 실패로 보이지 않는다").isEqualTo(false);
             assertThat(text(result)).contains("no_page_open", ToolFailureText.NEXT_PREFIX + "browser_page_open").doesNotContain("non_public_address",
                 ToolFailureText.ASK_USER);
         });
