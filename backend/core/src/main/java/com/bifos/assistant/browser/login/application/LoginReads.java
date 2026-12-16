@@ -31,11 +31,11 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 로그인 흐름과 작업 탭 판정이 브라우저 서비스로 화면을 읽고 로그인 창을 여닫는 길이다(docs/features/browser/browser-service/design.md 의 「6단계 로그인
+ * 로그인 흐름과 작업 탭 판정이 브라우저 서비스로 화면을 읽는 길이다(docs/features/browser/browser-service/design.md 의 「6단계 로그인
  * 값 넣기」). 판정 식과 화면 요약은 서비스의 {@code login.read} 한 번으로 받고 지금의 {@link LoginForm}, {@link LoginScreenDigest} 모양으로 옮긴다.
  *
  * <p>최상위 호스트를 모르면 판정만 먼저 읽고, 그 호스트의 등록 도메인을 붙여 같은 등록 도메인의 끼워진 화면까지 읽는다. 끼워진 화면을 고르는 상한과 차례는
- * CDP 로 읽던 때와 같다({@link #addInner}). 값을 넣는 길이 아직 CDP 로 같은 탭을 다시 읽으므로 두 길의 요소 번호가 같아야 한다.
+ * CDP 로 읽던 때와 같다({@link #addInner}). 값 넣기와 누르기는 읽을 때 서비스가 준 문서 번호와 요소 서명을 쓴다.
  * 화면 글과 주소는 실패 사유와 로그에 넣지 않는다.
  */
 @Component
@@ -323,10 +323,7 @@ class LoginReads {
     }
 
 
-    /**
-     * 끼워진 화면 하나를 요약에 더한다. 화면 번호는 지금까지 더한 화면 수의 다음이다. CDP 로 읽은 요약과 브라우저 서비스가 읽은 요약이 같은 번호와 같은 요소를
-     * 갖게 두 길이 함께 쓴다.
-     */
+    /** 끼워진 화면 하나를 요약에 더한다. 화면 번호는 지금까지 더한 화면 수의 다음이다. */
     static void addInner(List<LoginScreenDigest.Inner> inner, String frameId, LoginScreenDigest read, List<LoginScreenDigest.Text> texts,
         List<LoginScreenDigest.Element> elements) {
         int index = inner.size() + 1;
