@@ -146,7 +146,7 @@ public class MemoryOrganizeRunner {
      * @param collection 영역 하나만 보는 실행의 영역. 전체 실행은 null 이다
      * @param collections 그 실행이 읽고 쓰는 영역 집합
      */
-    record OrganizeRun(String collection, Set<String> collections) {
+    private record OrganizeRun(String collection, Set<String> collections) {
     }
 
 
