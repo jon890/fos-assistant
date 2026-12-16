@@ -15,6 +15,9 @@ public record AgentMemoryGrants(Set<String> collections) {
      */
     public static final String KNOWLEDGE = "knowledge";
 
+    /** 신원 collection 이다. 기본 비서도 관리자가 붙였을 때만 받는다(docs/features/memory/memory-topic-thread/spec.md 의 DECISION16). */
+    public static final String IDENTITY = "identity";
+
 
     public AgentMemoryGrants {
         collections = Set.copyOf(collections);

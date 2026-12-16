@@ -28,6 +28,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -87,6 +88,7 @@ public class ContextAssembler implements OmittedMemories {
             서로 기대지 않는 검색은 한 차례에 5~8개를 함께 부른다. 질의마다 web_search 를 따로 부르고 한 응답에 모두 담는다. 하나씩 부르면 차례마다 늦다.
             읽을 페이지가 여럿이면 주소마다 web_extract 를 따로 부르고 한 차례에 함께 부른다. 한 호출에 주소를 여럿 담으면 차례로 읽혀 느리다.
             execute_code 안에서 web_search 나 web_extract 를 반복문으로 부르지 않는다.
+            사용자 계정의 화면(주문 내역, 장바구니, 내 정보)은 web_search 나 web_extract 로 읽지 않고 브라우저 도구로 연다. 두 도구는 사용자 브라우저의 로그인 없이 읽으므로 그 결과로 로그인 여부를 정하지 않는다.
 
             ## 출처
 
@@ -112,6 +114,16 @@ public class ContextAssembler implements OmittedMemories {
             일 맡기기, 이직과 경력, 돈과 지출, 여행과 일정처럼 이 사람의 사정이 답을 바꾸는 질문이면 답하기 전에 관련 줄의 상세를 읽는다.
             여행, 행사, 구매 계획과 세금 답은 일반론보다 아래 사실(사는 곳, 가족과 아이 나이, 맞벌이 여부, 소득)을 먼저 반영하고, 반영한 사실을 답에 한 줄로 밝힌다. 아래에 없는 사실은 지어내지 않는다.
             요약이 없는 줄은 주제만 적었다. 그 상세(지원 현황, 예약 같은 진행 중인 일)가 필요하면 memory_read 로 읽는다.
+            """.stripTrailing();
+
+    /**
+     * 받는 기억 영역 목록의 머리 줄과 안내 글이다. 그룹이 고칠 수 있는 기억 절과 따로 둔다. 목록은 실행마다 그 에이전트가 받는 영역으로 만든다
+     * ({@code docs/features/memory/memory-topic-thread/design.md} 의 「모델이 영역을 고르는 길(PR1)」).
+     */
+    static final String AREAS_HEADER = """
+            # 받는 기억 영역
+
+            이 실행이 읽고 남길 수 있는 기억 영역이다. 아래 줄의 괄호 안 key 가 그 기억이 있는 영역이다. 새로 남길 때는 주제에 맞는 영역의 key 를 collection 으로 준다.
             """.stripTrailing();
 
     private static final String INDEX_HEADER = """
@@ -223,7 +235,43 @@ public class ContextAssembler implements OmittedMemories {
             .toList();
         builder.limit(maxChars);
         appendIndex(builder, indexOrder, search, summaries.overBudget(), sameNameDocuments(indexOrder), now);
-        return withSelections(withTurnMemory(builder.build(), search));
+        return withAreas(withSelections(withTurnMemory(builder.build(), search)), areasOf(user, access));
+    }
+
+
+    /** 받는 영역 목록 글이다. 영역마다 {@code - key: 이름} 한 줄이고 그룹 목록 순서다. 목록에 없는 key 는 key 만 적는다. 거르지 않는 범위와 빈 범위는 빈 글이다. */
+    private String areasOf(CurrentUser user, MemoryAccess access) {
+        if (access.unrestricted() || access.collections().isEmpty()) {
+            return "";
+        }
+        Map<String, String> names = new LinkedHashMap<>();
+        memories.collectionsFor(user).forEach(collection -> names.put(collection.key(), collection.displayName()));
+        List<String> lines = new ArrayList<>();
+        names.forEach((key, name) -> {
+            if (access.collections().contains(key)) {
+                lines.add("- " + key + ": " + name);
+            }
+        });
+        access.collections().stream().filter(key -> !names.containsKey(key)).sorted().forEach(key -> lines.add("- " + key));
+        return AREAS_HEADER + "\n" + String.join("\n", lines);
+    }
+
+
+    /** 받는 영역 목록을 기억 글 맨 앞에 둔다. 지침 예산 밖이라 고르는 규칙과 빠진 항목은 바뀌지 않는다. */
+    private static AssembledContext withAreas(AssembledContext context, String areas) {
+        if (areas.isEmpty()) {
+            return context;
+        }
+        String instructions = context.instructions() == null || context.instructions().isBlank()
+            ? areas
+            : areas + ContextBudgetWriter.SEPARATOR + context.instructions();
+        return new AssembledContext(instructions, context.chars() + instructions.length() - lengthOf(context.instructions()),
+            context.omittedMemoryIds(), context.bundle(), context.turnMemory());
+    }
+
+
+    private static long lengthOf(String text) {
+        return text == null ? 0 : text.length();
     }
 
 
@@ -430,14 +478,17 @@ public class ContextAssembler implements OmittedMemories {
             } else if (scored != null) {
                 item = item.withSelection(scored);
             }
-            builder.append(memory.id(), INDEX_HEADER, indexLine(memory.id(), item.title(), others), item);
+            builder.append(memory.id(), INDEX_HEADER, indexLine(memory.id(), memory.collection(), item.title(), others), item);
         });
     }
 
 
-    /** 색인 한 줄이다. 제목의 줄바꿈은 공백 하나로 바꾼다. 같은 이름의 문서가 다른 범위에 있으면 그 번호를 줄 끝에 적는다. */
-    private static String indexLine(Long memoryId, String title, List<Memory> sameNames) {
-        StringBuilder line = new StringBuilder("- [" + memoryId + "] " + MemoryItems.oneLine(title));
+    /**
+     * 색인 한 줄이다. 번호 뒤에 영역 key 를 적어 모델이 그 문서의 영역을 알게 한다. 제목의 줄바꿈은 공백 하나로 바꾼다. 같은 이름의 문서가 다른 범위에 있으면 그 번호를 줄
+     * 끝에 적는다.
+     */
+    private static String indexLine(Long memoryId, String collection, String title, List<Memory> sameNames) {
+        StringBuilder line = new StringBuilder("- [" + memoryId + "] (" + collection + ") " + MemoryItems.oneLine(title));
         for (Memory other : sameNames) {
             String kind = other.scope() == MemoryScope.GROUP ? "그룹" : "개인";
             line.append(" (같은 이름의 ")
@@ -490,7 +541,7 @@ public class ContextAssembler implements OmittedMemories {
         Set<String> headers = new HashSet<>();
         memories.stream().sorted(Comparator.comparing(Memory::id)).forEach(memory -> {
             List<Memory> others = sameNames.getOrDefault(memory.id(), List.of());
-            String line = indexLine(memory.id(), memory.title(), others);
+            String line = indexLine(memory.id(), memory.collection(), memory.title(), others);
             ContextBudgetWriter.appendTo(rendered, headers, INDEX_HEADER, line);
         });
         return rendered.length() + ContextBudgetWriter.SEPARATOR.length();

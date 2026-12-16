@@ -368,6 +368,12 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
     /** 읽기와 사진, 조작에 붙이는 판정 목록을 본문에 넣는다. */
     private static void judged(Map<String, Object> body, Rules rules) {
+        if (rules.assignedTab() != null) {
+            body.put("purchaseAssigned", true);
+            if (body.putIfAbsent("tabId", rules.assignedTab()) != null && !rules.assignedTab().equals(body.get("tabId"))) {
+                throw new IllegalArgumentException("assigned tab changed");
+            }
+        }
         body.put("ownedSites", rules.ownedSites());
         body.put("pluginTabs", plugins(rules.pluginTabs()));
         body.put("excludedTabIds", List.copyOf(rules.excludedTabIds()));

@@ -151,7 +151,7 @@ class McpMemorySimilarTest {
 
         String result = text(call("memory_remember", remember("판교 이사", "다음 달 판교로 이사한다")));
 
-        assertThat(result).startsWith("status=similar_found").contains("번호 " + moving).contains("(지식 문서, knowledge_write 로 고친다)");
+        assertThat(result).startsWith("status=similar_found").contains("번호 " + moving).contains("(문서 knowledge, knowledge_write 로 고친다)");
     }
 
 

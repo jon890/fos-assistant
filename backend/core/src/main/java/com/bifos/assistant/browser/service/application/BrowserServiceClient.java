@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.service.domain.ServiceKeys;
 import com.bifos.assistant.browser.service.domain.ServiceOperation;
 import com.bifos.assistant.browser.service.domain.ServiceSignature;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.browser.service.domain.LoginCipher;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.security.SecureRandom;
@@ -88,18 +89,18 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
      */
     public ServiceReply call(
         ServiceOperation operation, String containerId, URI cdp, Duration deadline, boolean awaitRestart, String caller, byte[] body) {
-        byte[] authKey = ServiceKeys.authKey(ServiceKeys.containerKey(secret.secret(), containerId));
-        ServiceReply first = once(operation, authKey, cdp, deadline, deadline.plus(TRANSPORT_MARGIN), caller, body);
+        byte[] key = ServiceKeys.containerKey(secret.secret(), containerId);
+        ServiceReply first = once(operation, key, cdp, deadline, deadline.plus(TRANSPORT_MARGIN), caller, body);
         if (!(first instanceof ServiceReply.Unreachable) || !awaitRestart || !operation.retryable()) {
             return first;
         }
         Instant until = clock.instant().plus(properties.current().serviceRestartWait());
         while (clock.instant().isBefore(until)) {
             pause.accept(POLL_INTERVAL);
-            ServiceReply ready = once(ServiceOperation.READY, authKey, cdp, READY_DEADLINE, READY_DEADLINE.plus(TRANSPORT_MARGIN), CALLER, NO_BODY);
+            ServiceReply ready = once(ServiceOperation.READY, key, cdp, READY_DEADLINE, READY_DEADLINE.plus(TRANSPORT_MARGIN), CALLER, NO_BODY);
             if (!(ready instanceof ServiceReply.Unreachable)) {
                 return operation == ServiceOperation.READY ? ready
-                    : once(operation, authKey, cdp, deadline, deadline.plus(TRANSPORT_MARGIN), caller, body);
+                    : once(operation, key, cdp, deadline, deadline.plus(TRANSPORT_MARGIN), caller, body);
             }
         }
         return ServiceReply.UNREACHABLE;
@@ -108,39 +109,51 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
 
     @Override
     public Channel connect(BrowserScreenLink.Target target, Consumer<JsonNode> receive, Runnable lost) {
+        return connect(ServiceOperation.SCREEN_STREAM, BrowserScreenLink.SCREEN, target, receive, lost);
+    }
+
+
+    Channel connect(ServiceOperation operation, String caller, BrowserScreenLink.Target target, Consumer<JsonNode> receive, Runnable lost) {
         byte[] key = ServiceKeys.containerKey(secret.secret(), target.containerId());
         Duration deadline = Duration.ofSeconds(5);
-        ServiceRequest request = signed(ServiceOperation.SCREEN_STREAM, ServiceKeys.authKey(key), target.cdp(), deadline,
-            deadline, BrowserScreenLink.SCREEN, NO_BODY);
+        ServiceRequest request = signed(operation, key, target.cdp(), deadline,
+            deadline, caller, NO_BODY);
         return transport.connect(request, key, receive, lost);
     }
 
 
     private ServiceReply once(
-        ServiceOperation operation, byte[] authKey, URI cdp, Duration deadline, Duration timeout, String caller, byte[] body) {
-        ServiceRequest request = signed(operation, authKey, cdp, deadline, timeout, caller, body);
+        ServiceOperation operation, byte[] key, URI cdp, Duration deadline, Duration timeout, String caller, byte[] body) {
+        ServiceRequest request = signed(operation, key, cdp, deadline, timeout, caller, body);
         String nonce = request.headers().get(ServiceSignature.NONCE);
         Optional<ServiceResponse> sent = transport.send(request);
         if (sent.isEmpty()) {
             return ServiceReply.UNREACHABLE;
         }
         ServiceResponse response = sent.get();
-        String expected = ServiceSignature.response(authKey, nonce, response.status(), response.body());
+        String expected = ServiceSignature.response(ServiceKeys.authKey(key), nonce, response.status(), response.body());
         if (!ServiceSignature.matches(expected, response.signature())) {
             log.debug("browser service reply unsigned op={} status={}", operation.operationName(), response.status());
             return ServiceReply.UNREACHABLE;
         }
-        return read(response.body());
+        if (operation.sealedBody() && response.status() != 200) {
+            return new ServiceReply.Failed("login_failed", JSON.createObjectNode());
+        }
+        return read(response.body(), operation.sealedBody() ? new LoginCipher(key, request.method(), request.uri().getPath(), caller,
+            request.headers().get(ServiceSignature.TIME), request.headers().get(ServiceSignature.DEADLINE), nonce) : null);
     }
 
 
-    private ServiceRequest signed(ServiceOperation operation, byte[] authKey, URI cdp, Duration deadline, Duration timeout,
+    private ServiceRequest signed(ServiceOperation operation, byte[] key, URI cdp, Duration deadline, Duration timeout,
         String caller, byte[] body) {
         String time = Long.toString(clock.millis());
         String deadlineMillis = Long.toString(deadline.toMillis());
         String nonce = nonce();
+        if (operation.sealedBody()) {
+            body = new LoginCipher(key, operation.method(), operation.path(), caller, time, deadlineMillis, nonce).request(body);
+        }
         String signature = ServiceSignature.request(
-            authKey, operation.method(), operation.path(), caller, time, deadlineMillis, nonce, body);
+            ServiceKeys.authKey(key), operation.method(), operation.path(), caller, time, deadlineMillis, nonce, body);
         Map<String, String> headers = Map.of(
             ServiceSignature.TIME, time,
             ServiceSignature.NONCE, nonce,
@@ -151,14 +164,22 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
     }
 
 
-    private static ServiceReply read(byte[] body) {
+    private static ServiceReply read(byte[] body, LoginCipher cipher) {
         try {
             JsonNode root = JSON.readTree(body);
             if (root.path("ok").asBoolean(false)) {
-                return new ServiceReply.Ok(root.path("result"));
+                JsonNode result = root.path("result");
+                if (cipher != null) {
+                    result = cipher.response(result);
+                    if (!result.isObject()) {
+                        return ServiceReply.UNREACHABLE;
+                    }
+                }
+                return new ServiceReply.Ok(result);
             }
-            return new ServiceReply.Failed(root.path("code").asString(""), root);
-        } catch (JacksonException ex) {
+            return cipher == null ? new ServiceReply.Failed(root.path("code").asString(""), root)
+                : new ServiceReply.Failed("login_failed", JSON.createObjectNode());
+        } catch (JacksonException | IllegalArgumentException ex) {
             return ServiceReply.UNREACHABLE;
         }
     }
@@ -167,7 +188,7 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
     private static URI address(URI cdp, ServiceOperation operation) {
         int relay = cdp.getPort() < 0 ? DEFAULT_PORT : cdp.getPort();
         try {
-            return new URI(operation == ServiceOperation.SCREEN_STREAM ? "ws" : "http", null, cdp.getHost(), relay + PORT_OFFSET, operation.path(), null, null);
+            return new URI(operation == ServiceOperation.SCREEN_STREAM || operation == ServiceOperation.LOGIN_WATCH ? "ws" : "http", null, cdp.getHost(), relay + PORT_OFFSET, operation.path(), null, null);
         } catch (URISyntaxException ex) {
             throw new IllegalStateException("browser service address is not valid", ex);
         }

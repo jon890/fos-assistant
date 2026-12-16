@@ -8,6 +8,7 @@ import { readEventStream } from "../../../web/src/lib/stream.ts";
 
 type MemoryView = {
   id: number;
+  collection: string;
   title: string;
   content: string;
   scope: string;
@@ -263,7 +264,9 @@ export const memoryScenario: Scenario = {
       "상한을 넘는 항목 때문에 다른 항목까지 빠졌다",
     );
     expect(
-      withLongMemory.includes(`[${indexedOnly.id}] ${indexedOnly.title}`),
+      withLongMemory.includes(
+        `[${indexedOnly.id}] (${indexedOnly.collection}) ${indexedOnly.title}`,
+      ),
       "상한을 넘는 항목 때문에 색인이 통째로 빠졌다",
     );
     const omittedList = expectStatus(
@@ -384,11 +387,11 @@ export const memoryScenario: Scenario = {
         "여행, 행사, 구매 계획과 세금 답은 일반론보다 아래 사실(사는 곳, 가족과 아이 나이, 맞벌이 여부, 소득)을 먼저 반영하고, 반영한 사실을 답에 한 줄로 밝힌다. 아래에 없는 사실은 지어내지 않는다.",
         "요약이 없는 줄은 주제만 적었다. 그 상세(지원 현황, 예약 같은 진행 중인 일)가 필요하면 memory_read 로 읽는다.",
       ].join("\n"),
-      `- [${userIndexed.id}] ${userIndexed.title}`,
-      `- [${userFact.id}] ${userFact.title}: ${userFact.content}`,
+      `- [${userIndexed.id}] (${userIndexed.collection}) ${userIndexed.title}`,
+      `- [${userFact.id}] (${userFact.collection}) ${userFact.title}: ${userFact.content}`,
       "# 더 물어볼 수 있는 것",
       "아래는 제목만 적은 것이다. 필요하면 memory_read 도구로 본문을 읽는다.",
-      `- [${groupIndexed.id}] ${groupIndexed.title}`,
+      `- [${groupIndexed.id}] (${groupIndexed.collection}) ${groupIndexed.title}`,
     ].join("\n\n");
     const shaped = context.hermes.lastSubmittedInstructions();
     expect(
@@ -469,15 +472,27 @@ export const memoryScenario: Scenario = {
           ).json<MemoryView>(),
         );
       }
+      // 기본 비서는 신원 밖의 영역을 늘 받아 관리자가 떼지 못한다. 뗄 수 있는 신원 영역에 검색할 항목을 두고 그 영역을 켰다가 끈다
+      expectStatus(
+        await call(context, settingsPath, {
+          method: "PUT",
+          token: context.tokens.dad,
+          body: {
+            collections: [...previousGrants, { collection: "identity" }],
+          },
+        }),
+        200,
+        "검색할 항목의 신원 영역 허용",
+      );
       const target = expectStatus(
-        await call(context, "/memories", {
+        await call(context, "/memory-documents", {
           method: "POST",
           token: context.tokens.dad,
           body: {
-            scope: "USER",
+            collection: "identity",
+            documentKey: "missing-search-marker",
             title: "누락 검색 표식".padEnd(200, "라"),
             content: "검색 후 읽을 합성 본문 " + "다".repeat(240),
-            alwaysInject: false,
           },
         }),
         200,

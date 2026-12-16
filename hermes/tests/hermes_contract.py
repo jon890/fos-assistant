@@ -524,7 +524,7 @@ AUTH_STORE_LOCK = ("hermes_cli/auth.py", "_auth_store_lock", 'with_suffix(".lock
 ATOMIC_PUBLISH_PATH = ("utils/files.py", "_publish_path")
 ATOMIC_WRITE = ("utils/files.py", "_atomic_write", ("mkstemp_beside", "atomic_replace"))
 
-# 로컬 실제 검증 스택이 backend 를 다시 만든 뒤 Hermes 의 MCP 연결이 쉬는 상태로 남았는지 기록으로 읽으며 기대는 문구다(scripts/dev/local-stack.ts 의 mcpParked).
+# 로컬 실제 검증 스택이 backend 를 다시 만든 뒤 Hermes 의 MCP 연결이 쉬는 상태로 남았는지 기록으로 읽으며 기대는 문구다(scripts/dev/local-stack.ts 의 fosMcpState).
 # 쉬게 두는 기록은 "parking" 을 쓰고, 다시 붙은 기록은 "revived" 를 쓴다.
 MCP_PARK_LOGS = (
     "tools/mcp_tool_server_run.py",
@@ -534,3 +534,13 @@ MCP_PARK_LOGS = (
     ),
 )
 MCP_REVIVE_LOG = ("tools/mcp_tool_health.py", "MCP server '%s': revived")
+# 붙은 기록과 연결 실패 기록이다. 연결해 붙은 줄은 서버 이름 뒤 괄호에 전송 방식(HTTP, stdio)이 온다.
+# 스키마 캐시로 붙은 줄은 다른 파일에서 괄호에 lazy 를 쓴다. fosMcpState 는 괄호 안을 가리지 않고 읽는다.
+MCP_CONNECT_LOGS = (
+    "tools/mcp_tool_discovery.py",
+    (
+        "MCP server '%s' (%s): registered %d tool(s)",
+        "Failed to connect to MCP server '%s'",
+    ),
+)
+MCP_LAZY_CONNECT_LOG = ("tools/mcp_tool_registration.py", "MCP server '%s' (lazy): registered %d tool(s)")

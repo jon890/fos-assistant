@@ -420,10 +420,10 @@ class RejectTest(ImageSourceFixture):
         self.answers = {"attachment:11": (500, "INTERNAL_ERROR")}
         self.assertBlocked(self.call("attachment:11"), "attachment:11: 사진을 받지 못했다")
 
-    def test_old_control_plane_blocks(self):
-        """받기 경로가 없는 옛 Control Plane(404)이면 막는다. 경로를 받던 동작으로 돌아가지 않는다."""
+    def test_not_found_answer_asks_to_retry(self):
+        """404 로 답해도 다른 실패처럼 받지 못했다고 막고 사본을 남기지 않는다."""
         self.answers = {"attachment:12": (404, "NOT_FOUND")}
-        self.assertBlocked(self.call("attachment:11", ["attachment:12"]), "아직 사진을 바탕으로 그림을 고칠 수 없다")
+        self.assertBlocked(self.call("attachment:11", ["attachment:12"]), "attachment:12: 사진을 받지 못했다")
         self.assertEqual(self.copied(), [])
 
     def test_call_without_tool_call_id_is_blocked(self):

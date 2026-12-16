@@ -339,8 +339,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 #### 결과물 자동 보관 컬럼
 
-`artifact_auto_vault` 는 BOOLEAN NULL DEFAULT TRUE 다(2026-11-01 사용자 결정). 칸을 더할 때 이미 있는 사용자도 켜짐으로 채웠고 새 사용자도 켜짐으로 들어온다.
-**지금은 읽지도 쓰지도 않는다.** 「결과물 자동 보관」 스위치를 없애 자동 보관이 늘 돈다([파일 공간 스펙](../../docs/features/agent/workspace/spec.md) REQ16). 칸을 지우는 마이그레이션은 되돌릴 수 없어 칸을 남겼다([설계](../../docs/features/agent/workspace/design.md) DECISION11). 엔티티는 검사의 스키마가 같은 칸을 갖도록 넣기와 고치기에서 뺀 매핑만 둔다.
+`artifact_auto_vault` 는 지웠다(2026-12-15 사용자 결정). "결과물 자동 보관" 스위치를 없애 자동 보관이 늘 돌고([파일 공간 스펙](../../docs/features/agent/workspace/spec.md) REQ16), 엔티티 매핑을 먼저 지워 배포한 뒤 컬럼을 지웠다([설계](../../docs/features/agent/workspace/design.md) DECISION11).
 
 #### 평가 전용 사용자 컬럼
 

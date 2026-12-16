@@ -78,7 +78,8 @@ node scripts/dev/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MyS
 - 이미지와 jar 빌드는 슬롯끼리 한 번에 하나만 한다. 둘이 함께 만들자 맥 부하가 100 까지 올라 다른 슬롯의 Hermes 가 생존 확인에 답하지 못하고 내려갔다. 잠금은 `~/.local/share/fos-assistant/local-stack-build.lock` 이고, 잡은 프로세스가 죽었으면 다음 빌드가 지우고 잡는다.
 - jar 는 슬롯의 데이터 자리에 내용 값 이름으로 두고, 새 jar 를 둘 때 지난 jar 를 지운다. 이 슬롯의 도는 backend 가 쓰는 jar 는 남긴다. 다른 워크트리가 띄운 backend 가 재시작할 때 그 jar 를 다시 열기 때문이다. `up hermes` 처럼 backend 를 바꾸지 않는 up 은 jar 를 만들지도 지우지도 않는다.
 - `up` 은 그 슬롯의 Hermes 컨테이너가 돌지 않으면 Hermes 집에 남은 `gateway.sock` 을 지운다. Hermes 가 비정상으로 끝나 이 항목이 남으면 다음 gateway 가 control listener 를 열지 못해 재시작을 거듭 실패한다. Docker Desktop 의 맥 폴더 마운트에서는 맥 쪽에서도 컨테이너 안에서도 파일이 없어 보이는데 bind 만 `EADDRINUSE` 로 실패하는 유령 항목이 남는다. 그래서 맥 쪽 파일을 지운 뒤, 같은 자리를 붙인 짧은 컨테이너 안에서 Hermes 와 같은 사용자로 그 경로에 `touch` 를 시도하고 `rm -f` 한다(2026-12-15 실측으로 풀린 방법).
-- `up` 은 Control Plane 만 다시 만든 뒤 Hermes 기록에 `fos-assistant` MCP 연결이 쉬는 상태(parked)로 들어간 줄이 있으면 Hermes 를 다시 띄운다. 그대로 두면 Hermes 가 300초 뒤에야 스스로 다시 붙고, 그 사이 실행은 도구 없이 끝난다. Control Plane 이 Hermes 가 뜬 뒤에 떠야 해서 compose 의존 순서를 뒤집는 쪽은 고르지 않았다.
+- `up` 은 compose 전에 이미 있는 에이전트 profile 마다 `plugins/fos-ctx` 를 지금 브랜치의 설치 묶음과 맞춘다. profile 은 만들 때만 plugin 을 받아, 다른 브랜치가 쓰던 슬롯을 다시 쓰면 옛 파일이 남고 플러그인의 정책 hook 확인이 거짓이 되어 제안이 열리지 않는다. 덮어쓴 profile 이 있는데 compose 가 Hermes 를 그대로 두었으면 Hermes 를 한 번 다시 띄운다. 기본 슬롯도 같다.
+- `up` 이 Hermes 를 띄웠거나 Control Plane 을 다시 만들었으면, 끝에 에이전트 profile 마다 `logs/agent.log` 에서 Control Plane MCP(`fos-assistant`)가 붙을 때까지 기다린다(단계마다 5분, Hermes 를 다시 띄우면 최대 약 10분). Hermes 는 Control Plane 보다 먼저 떠야 해서 처음 연결이 실패하면 다시 연결을 요청받을 때까지 쉬고 스스로 붙지 않는다. 그래서 쉬는 profile 이 보이면 Hermes 를 한 번 다시 띄우고, 그래도 안 붙거나 상한을 넘으면 그 profile 이름과 볼 곳을 알리고 멈춘다. 이 확인 때문에 `up hermes` 처럼 Hermes 만 다시 만드는 up 도 Control Plane 이 떠 있지 않으면 MCP 가 붙지 않아 실패로 끝난다. 그때는 `up` 으로 Control Plane 까지 띄운다. 2026-12-15 에 슬롯 평가 profile 이 이렇게 쉬어 회귀가 8분을 기다렸고, 기본 슬롯은 사람이 Hermes 를 다시 띄워야 했다.
 
 메모리 32GB 맥에서 한 슬롯이 쓰는 메모리와 함께 띄울 수 있는 슬롯 수는 "슬롯 메모리 실측" 이 갖는다.
 
@@ -114,7 +115,7 @@ node scripts/dev/local-stack.ts langfuse down    # Hermes 의 plugin 을 끄고 
 - 켜면 Hermes 이미지에 든 Langfuse SDK 와 Hermes 카탈로그의 Langfuse plugin 을 쓴다. 고정한 plugin 원본과 SDK 버전은 [`langfuse.ts`](langfuse.ts) 가 갖는다.
   - 키는 [`langfuse-hermes.yml`](langfuse-hermes.yml) 이 Hermes 의 관리자 고정 env 로 붙여 모든 profile 이 같은 프로젝트로 보낸다.
   - 이미 있는 에이전트 profile 은 `local-stack.ts` 가, 새로 만들 profile 은 고친 설치 묶음의 설정 틀이 plugin 을 켠다. 판정 전용 profile 은 켜지 않는다.
-  - 켜고 끄면 Hermes 를 다시 만든다. 다시 띄운 뒤 에이전트 profile 마다 `MCP: registered N tool(s)` 가 0 이 아닌지 보고 알린다.
+  - 켜고 끄면 Hermes 를 다시 만든다. 다시 띄운 뒤에는 위 "슬롯" 의 MCP 확인이 profile 마다 Control Plane 도구가 붙었는지 본다.
 - plugin 은 지시문(system, developer)과 대화 메시지, 도구 호출, 토큰(캐시 읽기와 추론 토큰 포함), 시간을 남긴다. 모델에 보낸 도구 정의(도구 설명)는 남기지 않는다. 지시문 크기는 각 호출의 metadata 의 `system_prompt_chars` 로 본다.
 - Codex 처럼 지시문을 developer 메시지로도 보내는 provider 는 화면에 System 이 두 번 보인다. plugin 이 지시문을 앞에 한 번 더 붙여 보이는 것이고, 모델에 두 번 보내는 것은 아니다.
 
@@ -163,6 +164,7 @@ node scripts/dev/local-regress.ts                         # 사람 없이 도는
 node scripts/dev/local-regress.ts --scenario chat-today-date --repeat 1
 node scripts/dev/local-regress.ts --changed               # origin/main 대비 바꾼 파일에 걸린 시나리오만. PR 열기 전에 돌린다
 node scripts/dev/local-regress.ts --with-human            # 사람 단계가 있는 시나리오도 돈다. 사람 단계 앞에서 멈춘다
+node scripts/dev/local-regress.ts --reset-db --scenario fresh-profile-tools   # 반복마다 reset-db 로 비우고 새 profile 로 곧바로 돈다
 node scripts/dev/local-regress.ts --provider openai-codex --model <모델 id>   # 모델을 고정한다. 사람 계정 칸과 함께 주면 거절한다
 node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 없이 도는 시나리오 전체를 돌린다(launchd)
 ```
@@ -172,7 +174,7 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 결과는 `~/.local/share/fos-assistant/regress/<시각>/` 에 `result.json` 과 `report.md` 로 남는다. 칸마다 가장 최근 결과와 비교해 새로 실패한 칸을 맨 위에 보이고, 칸마다 모델, 모델 호출 수, 도구 호출 수, 입력과 출력 토큰, 걸린 시간을 적는다. 답 본문과 토큰은 남기지 않는다.
 밤 실행에서 새 실패가 나오거나 실행 자체가 돌지 못하면(스택이 꺼짐, `up` 실패) 원래 checkout 의 `.orch/local-regress/` 에 알림 파일을 쓴다.
 밤 실행 예약은 원래 checkout 에서만 한다. 워크트리에서 예약하면 그 워크트리를 지운 뒤 예약이 멈추므로 거절한다. 예약 파일에는 지금 셸에서 찾은 node, docker, java, git 의 PATH 를 넣는다.
-평가 사용자의 profile 을 새로 만든 실행(첫 실행이나 `reset-db` 뒤)은 Hermes 가 그 profile 의 MCP 연결을 다시 맞출 때까지(실측 1~2분) 기다린 뒤 돈다. 새 profile 은 Control Plane MCP 키가 들어가기 전에 Hermes 가 plugin 을 다시 읽어 MCP 연결이 빠진 채 남고, 그 사이에 돌면 첫 칸이 도구 없이 끝난다.
+평가 사용자의 profile 을 새로 만든 실행(첫 실행이나 `reset-db` 뒤)도 기다리지 않고 곧바로 돈다. Control Plane 이 MCP 토큰을 profile 만들기 요청에 함께 보내 만들기 안에서 MCP 가 붙는다. 그 순서는 `fresh-profile-tools` 시나리오가 지킨다.
 고른 시나리오가 없으면 종료 코드 2 로 끝나고, 돌았는데 판정한 문항이 하나도 없는 시나리오는 실패 칸으로 남긴다.
 
 ### 시나리오 파일
@@ -185,6 +187,7 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 | `repeat` | 반복 횟수. 없으면 3. LLM 판단이 드는 칸은 3 이상이다 |
 | `intervalMinutes` | 반복 사이에 기다리는 분. 실제 사이트를 거듭 열어 계정이 잠기지 않게 한다. 로그인 칸은 1시간에 3번 안에 들게 둔다 |
 | `human` | 사람 단계가 있으면 참. `--with-human` 일 때만 돈다 |
+| `freshProfile` | 참이면 반복마다 `reset-db` 로 DB 와 Control Plane 이 만든 profile 을 비우고, 평가 사용자와 profile 을 새로 만든 직후 돈다. 로컬 데이터를 지우므로 `--reset-db` 일 때만 돈다 |
 | `humanSteps` | 사람이 할 단계(로그인 값 입력, 2차 인증, 결제 비밀번호). 실행기가 반복마다 이 목록을 보이고 멈춰 기다린다. 사람 계정 시나리오는 `bundle` 로 적고 차례는 `text` 만 쓴다 |
 | `paths` | `--changed` 가 이 시나리오를 고르는 경로 앞머리 |
 | `bundle` | 품질 묶음 형식 그대로의 묶음. id 는 `local-` 로 시작한다. `up` 이 운영 묶음과 함께 Control Plane 에 넣는다 |

@@ -274,11 +274,9 @@ export function SkillEditor({ code, initial }: Props) {
       ) {
         return "이미 같은 이름의 스킬이 있어요.";
       }
-      // 옛 응답에는 한도가 없다. 서버가 최종으로 거절하므로 숫자가 아니면 개수는 보지 않는다.
       if (
-        typeof list.uploadLimit === "number" &&
         list.skills.filter((skill) => skill.source === "UPLOADED").length >=
-          list.uploadLimit
+        list.uploadLimit
       ) {
         return `스킬은 에이전트마다 최대 ${list.uploadLimit}개까지 만들 수 있어요.`;
       }

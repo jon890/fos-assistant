@@ -72,7 +72,13 @@ public class PaymentStartupSweep {
                     close(locked, now);
                 }
             }
-            case WRAPPING, RESUBMITTING -> close(locked, now);
+            case WRAPPING, RESUBMITTING -> {
+                if (flow.phase() == PaymentPhase.RESUBMITTING && flow.choice() != null) {
+                    PaymentFlows.afterCommit(flows.startLookup(locked, PaymentEntry.FINISH, now));
+                } else {
+                    close(locked, now);
+                }
+            }
             case DEFERRED -> {
                 // 커밋과 할 일 닫힘 처리 사이에 서버가 내려갔으면 할 일은 닫혔는데 묶음이 남는다
                 return todos.settleMissedClose(locked, now);

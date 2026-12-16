@@ -88,6 +88,30 @@ class AgentDefaultToolsetsTest {
     }
 
 
+    /**
+     * 새 profile 의 틀은 원본 조회 도구를 켠다. profile plugin 이 등록한 toolset 이라 목록에서 빠져도 Hermes 가 켜므로, 빼고 보내면 대시보드
+     * plugin 이 「요청 목록에 없는 도구가 열린다」 로 거절한다. 로컬 실측에서 새 profile 의 첫 기본 도구 저장이 이렇게 한 번 거절됐다.
+     */
+    @Test
+    @DisplayName("첫 기본 도구 저장은 실행 공간이 있든 없든 켜진 원본 조회 도구를 목록에 남긴다")
+    void keepsEnabledAttachmentInspectionInDefaultWrites() {
+        when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
+            .thenReturn(List.of("delegation", "fos-assistant", "fos-attachments"));
+        doThrow(new ApiException(ErrorCode.AGENT_SANDBOX_UNAVAILABLE, "no sandbox"))
+            .when(toolsets)
+            .writeApiServerInSandbox(anyString(), anyList(), anyString());
+
+        List<String> written = service.apply(agent, DEFAULTS);
+
+        verify(toolsets).writeApiServerInSandbox(
+            agent.hermesProfile(),
+            List.of("delegation", "web", "terminal", "file", "code_execution", "fos-assistant", "fos-attachments"),
+            "u1");
+        assertThat(written).containsExactly("delegation", "web", "fos-assistant", "fos-attachments");
+        verify(toolsets).writeApiServer(agent.hermesProfile(), written, "u1");
+    }
+
+
     @Test
     @DisplayName("셸 계열이 이미 켜진 profile 은 실행 공간이 없을 때 다시 쓰지 않는다")
     void skipsFallbackWhenShellAlreadyEnabledWithoutSandbox() {

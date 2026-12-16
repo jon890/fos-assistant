@@ -55,7 +55,9 @@ import {
 import {
   envText,
   linkSharedCodexAuth,
-  mcpParked,
+  ensureMcpReady,
+  fosMcpState,
+  syncPolicyPluginProfiles,
   removeStaleGatewaySocket,
   slotCapacity,
   staleJars,
@@ -248,6 +250,23 @@ test("시나리오 파일은 반복 기본값이 3이고 로컬 묶음 id 는 lo
   );
 });
 
+test("freshProfile 은 참일 때만 켜지고 없으면 꺼져 반복마다 DB 를 비우지 않는다", () => {
+  assert.equal(
+    parseScenario("f", JSON.stringify({ useBundle: "x", freshProfile: true }))
+      .freshProfile,
+    true,
+  );
+  assert.equal(
+    parseScenario("g", JSON.stringify({ useBundle: "x", freshProfile: "yes" }))
+      .freshProfile,
+    false,
+  );
+  assert.equal(
+    parseScenario("h", JSON.stringify({ useBundle: "x" })).freshProfile,
+    false,
+  );
+});
+
 test("저장소의 시나리오 파일을 모두 읽을 수 있다", () => {
   const scenarios = loadScenarios();
   assert.ok(scenarios.length > 0);
@@ -409,28 +428,37 @@ test("브라우저 중계는 목록을 자기 망으로 좁히고, 만들 때 �
   assert.equal(containerId("/containers/create"), null);
 });
 
-test("Hermes 기록에 fos-assistant MCP 가 쉬는 상태로 들어간 줄이 있을 때만 다시 붙여야 한다고 본다", () => {
-  assert.ok(
-    mcpParked(
-      "x\n[profile=a] WARNING MCP server 'fos-assistant' failed initial connect (state: connecting → parked): ConnectError\n",
-    ),
-  );
-  assert.ok(
-    !mcpParked("MCP server 'fos-assistant' (HTTP): registered 54 tool(s)"),
-  );
-  assert.ok(!mcpParked("MCP server 'other' (state: connected → parked)"));
-  // 고정 Hermes 의 실제 문구다. 처음 연결 실패와 재연결 실패 모두 "parking" 을 쓴다
+test("profile 의 agent.log 에서 Control Plane MCP 가 붙었는지, 쉬는지, 기록이 없는지를 마지막 줄로 읽는다", () => {
+  // 고정 Hermes 의 실제 문구다(agent.log 는 줄 앞에 profile 이름이 없다)
   const initial =
-    "[profile=local-admin] WARNING tools.mcp_tool: MCP server 'fos-assistant' failed initial connection after 3 attempts, parking until a reconnect is requested";
+    "2026-12-15 10:15:42,266 WARNING tools.mcp_tool: MCP server 'fos-assistant' failed initial connection after 3 attempts, parking until a reconnect is requested (state: connecting → parked): ConnectError";
+  const failed =
+    "2026-12-15 10:15:42,269 WARNING tools.mcp_tool: Failed to connect to MCP server 'fos-assistant': [Errno -2] Name or service not known";
   const reconnect =
-    "[profile=ua-1] WARNING tools.mcp_tool: MCP server 'fos-assistant' failed after 5 reconnection attempts, parking; will self-probe after 300s";
+    "WARNING tools.mcp_tool: MCP server 'fos-assistant' failed after 5 reconnection attempts, parking; will self-probe after 300s";
   const revived =
-    "[profile=ua-1] WARNING tools.mcp_tool: MCP server 'fos-assistant': revived — session healthy again after parking (state: parked → connected)";
-  assert.ok(mcpParked(initial));
-  assert.ok(mcpParked(reconnect));
-  assert.ok(!mcpParked([reconnect, revived].join("\n")));
-  // 한 profile 이 다시 붙어도 다른 profile 이 쉬고 있으면 다시 붙여야 한다
-  assert.ok(mcpParked([initial, reconnect, revived].join("\n")));
+    "WARNING tools.mcp_tool: MCP server 'fos-assistant': revived — session healthy again after parking (state: parked → connected)";
+  const registered =
+    "INFO tools.mcp_tool: MCP server 'fos-assistant' (HTTP): registered 54 tool(s): mcp__fos_assistant__memory_read";
+  const zero =
+    "INFO tools.mcp_tool: MCP server 'fos-assistant' (HTTP): registered 0 tool(s)";
+  // 다른 서버(career)만 붙은 줄은 Control Plane 이 붙었다는 뜻이 아니다
+  const other =
+    "INFO tools.mcp_tool: MCP server 'career' (stdio): registered 5 tool(s)";
+  assert.equal(fosMcpState(""), "unknown");
+  assert.equal(fosMcpState(other), "unknown");
+  assert.equal(fosMcpState([other, initial, failed].join("\n")), "down");
+  assert.equal(fosMcpState(reconnect), "down");
+  assert.equal(fosMcpState([initial, revived].join("\n")), "connected");
+  assert.equal(fosMcpState([initial, registered].join("\n")), "connected");
+  assert.equal(fosMcpState(zero), "down");
+  assert.equal(
+    fosMcpState(
+      "INFO MCP server 'fos-assistant' (lazy): registered 54 tool(s) from schema cache",
+    ),
+    "connected",
+  );
+  assert.equal(fosMcpState([registered, reconnect].join("\n")), "down");
 });
 
 test("기본 슬롯은 Hermes 를 다시 만드는 up 때만 자기 Codex 로그인을 공용 폴더로 옮기고 링크로 바꾼다", () => {
@@ -788,5 +816,162 @@ test("죽은 소유자가 남긴 잠금을 여러 프로세스가 함께 회수�
         `두 일이 겹쳤다: ${lines.join(" / ")}`,
       );
     }
+  }
+});
+
+test("up 끝의 MCP 확인은 쉬는 profile 이 있으면 Hermes 를 한 번만 다시 띄우고, 그래도 안 붙거나 기록이 없으면 멈춘다", async () => {
+  const { appendFileSync } = await import("node:fs");
+  const parked =
+    "WARNING tools.mcp_tool: MCP server 'fos-assistant' failed initial connection after 3 attempts, parking until a reconnect is requested\n";
+  const registered =
+    "INFO tools.mcp_tool: MCP server 'fos-assistant' (HTTP): registered 54 tool(s)\n";
+  const profile = () => {
+    const dir = join(
+      mkdtempSync(join(tmpdir(), "hermes-home-")),
+      "profiles",
+      "ua-1",
+      "logs",
+    );
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, "agent.log");
+    writeFileSync(file, "이전 기록\n");
+    return file;
+  };
+  const offsetsOf = (file: string) =>
+    new Map([[file, readFileSync(file).length]]);
+  const fast = { sleep: async () => {} };
+
+  // 쉬다가 다시 띄운 뒤 붙으면 통과하고 재시작은 한 번이다
+  let file = profile();
+  let offsets = offsetsOf(file);
+  appendFileSync(file, parked);
+  let restarts = 0;
+  await ensureMcpReady(offsets, true, {
+    ...fast,
+    currentOffsets: () => offsetsOf(file),
+    restart: () => {
+      restarts++;
+      appendFileSync(file, registered);
+    },
+  });
+  assert.equal(restarts, 1);
+
+  // 다시 띄워도 또 쉬면 profile 이름을 알리며 멈추고 두 번째 재시작은 하지 않는다
+  file = profile();
+  offsets = offsetsOf(file);
+  appendFileSync(file, parked);
+  restarts = 0;
+  await assert.rejects(
+    ensureMcpReady(offsets, true, {
+      ...fast,
+      currentOffsets: () => offsetsOf(file),
+      restart: () => {
+        restarts++;
+        appendFileSync(file, parked);
+      },
+    }),
+    /다시 띄워도 ua-1 의 Control Plane MCP 가 붙지 않았다/,
+  );
+  assert.equal(restarts, 1);
+
+  // Hermes 를 새로 띄웠는데 상한 안에 기록이 없으면 멈춘다
+  file = profile();
+  let clock = 0;
+  await assert.rejects(
+    ensureMcpReady(offsetsOf(file), true, {
+      currentOffsets: () => offsetsOf(file),
+      restart: () => assert.fail("기록이 없을 때는 다시 띄우지 않는다"),
+      now: () => clock,
+      sleep: async () => {
+        clock += 60_000;
+      },
+      limitMs: 5 * 60_000,
+    }),
+    /ua-1 의 Control Plane MCP 연결 기록이 5분 안에 보이지 않았다/,
+  );
+
+  // Control Plane 만 다시 만든 up 은 쉬는 기록이 없으면 붙은 것으로 보고 바로 끝난다
+  file = profile();
+  await ensureMcpReady(offsetsOf(file), false, {
+    ...fast,
+    currentOffsets: () => offsetsOf(file),
+    restart: () => assert.fail("쉬는 기록이 없으면 다시 띄우지 않는다"),
+  });
+});
+
+test("앞 브랜치가 남긴 profile 의 fos-ctx 는 지금 묶음으로 덮어쓰고, 같거나 관리하지 않는 profile 은 그대로 둔다", () => {
+  const root = mkdtempSync(join(tmpdir(), "fos-plugin-sync-"));
+  const bundle = join(root, "bundle");
+  const source = join(bundle, "profile-plugins/fos-ctx");
+  mkdirSync(join(source, "__pycache__"), { recursive: true });
+  writeFileSync(join(source, "__init__.py"), "new");
+  writeFileSync(join(source, "hooks.py"), "hooks");
+  writeFileSync(join(source, "__pycache__/x.pyc"), "cache");
+  const profiles = join(root, "profiles");
+  const profile = (
+    name: string,
+    files: Record<string, string>,
+    managed = true,
+  ) => {
+    const dir = join(profiles, name, "plugins/fos-ctx");
+    mkdirSync(dir, { recursive: true });
+    if (managed)
+      writeFileSync(join(profiles, name, ".fos-assistant-managed"), "");
+    for (const [file, text] of Object.entries(files))
+      writeFileSync(join(dir, file), text);
+  };
+  profile("stale", { "__init__.py": "old", "hooks.py": "hooks" });
+  profile("extra", {
+    "__init__.py": "new",
+    "hooks.py": "hooks",
+    "gone.py": "x",
+  });
+  profile("same", { "__init__.py": "new", "hooks.py": "hooks" });
+  profile("unmanaged", { "__init__.py": "old" }, false);
+  mkdirSync(join(profiles, "judge"), { recursive: true });
+  writeFileSync(join(profiles, "judge", ".fos-assistant-managed"), "");
+  try {
+    assert.deepEqual(syncPolicyPluginProfiles(bundle, profiles), [
+      "extra",
+      "stale",
+    ]);
+    const plugin = (name: string, file: string) =>
+      join(profiles, name, "plugins/fos-ctx", file);
+    assert.equal(readFileSync(plugin("stale", "__init__.py"), "utf-8"), "new");
+    assert.equal(existsSync(plugin("extra", "gone.py")), false);
+    assert.equal(existsSync(plugin("stale", "__pycache__")), false);
+    assert.equal(lstatSync(plugin("stale", "hooks.py")).mode & 0o777, 0o644);
+    assert.equal(
+      readFileSync(plugin("unmanaged", "__init__.py"), "utf-8"),
+      "old",
+    );
+    assert.equal(existsSync(join(profiles, "judge/plugins")), false);
+    assert.deepEqual(
+      syncPolicyPluginProfiles(bundle, profiles),
+      [],
+      "맞춘 뒤 다시 부르면 바꾸지 않는다",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("profile 의 fos-ctx 파일이 링크면 내용이 같아도 덮어쓴다", () => {
+  const root = mkdtempSync(join(tmpdir(), "fos-plugin-link-"));
+  const source = join(root, "bundle/profile-plugins/fos-ctx");
+  mkdirSync(source, { recursive: true });
+  writeFileSync(join(source, "__init__.py"), "new");
+  const dir = join(root, "profiles/ua-1/plugins/fos-ctx");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(root, "profiles/ua-1/.fos-assistant-managed"), "");
+  symlinkSync(join(source, "__init__.py"), join(dir, "__init__.py"));
+  try {
+    assert.deepEqual(
+      syncPolicyPluginProfiles(join(root, "bundle"), join(root, "profiles")),
+      ["ua-1"],
+    );
+    assert.equal(lstatSync(join(dir, "__init__.py")).isSymbolicLink(), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

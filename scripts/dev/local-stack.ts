@@ -74,7 +74,6 @@ import {
   langfuseEnabled,
   langfusePaths,
   loginText,
-  mcpRegisteredCounts,
   sdkMismatch,
   withLangfuseEnabled,
   withLangfuseInTemplate,
@@ -881,44 +880,107 @@ function containerIdOf(service: string): string {
 }
 
 /**
- * Hermes 기록에서 Control Plane MCP 연결이 쉬는 상태(parked)로 남은 profile 이 있으면 참이다.
- * profile 마다 마지막 줄의 상태를 본다. 쉬게 두는 줄은 "parking" 을 쓰고(처음 연결 실패는 "→ parked" 가 없을 수도 있다),
- * 다시 붙은 줄("revived ... parked → connected")과 도구 등록 줄은 쉼이 풀린 것이다. 로그 형식은 hermes/tests/test_mcp_park_log_contract.py 가 지킨다.
+ * 에이전트 profile 하나의 agent.log 에서 Control Plane MCP(fos-assistant) 연결의 마지막 상태를 읽는다.
+ * 쉬게 두는 줄은 "parking" 을 쓰고, 다시 붙은 줄은 "revived", 붙은 줄은 "(<전송>): registered N tool(s)" 다.
+ * 0개로 붙은 줄과 연결 실패 줄은 붙지 않은 것이다. 기록에 그 서버 줄이 없으면 unknown 이다.
+ * 로그 문구는 hermes/tests/test_mcp_park_log_contract.py 가 고정 Hermes 소스에서 지킨다.
  */
-export function mcpParked(hermesLog: string): boolean {
-  const parked = new Map<string, boolean>();
-  for (const line of hermesLog.split("\n")) {
+export function fosMcpState(log: string): "connected" | "down" | "unknown" {
+  let state: "connected" | "down" | "unknown" = "unknown";
+  for (const line of log.split("\n")) {
     if (!line.includes("'fos-assistant'")) continue;
-    const profile = /\[profile=([^\]]+)\]/.exec(line)?.[1] ?? "";
-    if (line.includes("revived") || line.includes("(HTTP): registered"))
-      parked.set(profile, false);
-    else if (line.includes("parking") || line.includes("→ parked"))
-      parked.set(profile, true);
+    const registered = /\([^)]*\): registered (\d+) tool/.exec(line);
+    if (registered) state = Number(registered[1]) > 0 ? "connected" : "down";
+    else if (line.includes("revived")) state = "connected";
+    else if (
+      line.includes("parking") ||
+      line.includes("→ parked") ||
+      line.includes("Failed to connect to MCP server 'fos-assistant'")
+    )
+      state = "down";
   }
-  return [...parked.values()].some(Boolean);
+  return state;
 }
 
-/**
- * Control Plane 만 다시 만들면 그동안 Hermes 의 fos-assistant MCP 연결이 이름 풀이에 실패해 쉬는 상태가 되고,
- * Hermes 는 300초 뒤에야 스스로 다시 붙는다(2026-12-15 실측). 밖에서 다시 붙이라고 부를 길이 Hermes 에 없어
- * 그 줄이 보이면 Hermes 를 다시 띄운다. Control Plane 이 Hermes 가 뜬 뒤에 떠야 하므로 compose 의존 순서는 뒤집지 못한다.
- */
-function reviveParkedMcp(since: number): void {
-  const logs = spawnSync(
-    "docker",
-    ["logs", "--since", String(since), `${CONTAINER_PREFIX}hermes`],
-    { encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
-  );
-  if (!mcpParked(`${logs.stdout}${logs.stderr}`)) return;
-  log(
-    "Control Plane 을 다시 만드는 동안 Hermes 의 MCP 연결이 쉬는 상태가 됐다. Hermes 를 다시 띄운다",
-  );
+/** up 끝에 Control Plane MCP 가 붙기를 기다리는 단계마다의 상한이다. Hermes 를 한 번 다시 띄우면 그때부터 다시 재므로 최대 약 10분이다. */
+const MCP_READY_MS = 5 * 60_000;
+
+function restartHermes(): void {
   longRun("restart-hermes", "docker", composeArgs(["restart", "hermes"]));
   longRun(
     "wait-hermes",
     "docker",
     composeArgs(["up", "-d", "--wait", "--wait-timeout", "1200", "hermes"]),
   );
+}
+
+/**
+ * up 이 Hermes 를 띄웠거나 Control Plane 을 다시 만들었으면 에이전트 profile 마다 Control Plane MCP 도구가 붙을 때까지 기다린다.
+ * Hermes 는 Control Plane 보다 먼저 떠야 해서(Control Plane 이 Hermes healthy 를 기다린다) 처음 연결이 실패하면
+ * "다시 연결을 요청할 때까지" 쉬고 스스로 붙지 않는다. 밖에서 다시 붙이라고 부를 길이 Hermes 에 없다.
+ * 2026-12-15 에 슬롯 a 의 평가 profile 이 이렇게 쉬어 회귀가 8분을 기다렸고, 기본 슬롯은 사람이 Hermes 를 다시 띄워야 했다.
+ * 그래서 쉬는 profile 이 보이면 Control Plane 이 뜬 지금 Hermes 를 한 번 다시 띄우고 다시 본다. 그래도 안 붙거나 상한을 넘으면 멈춘다.
+ * Hermes 를 다시 띄우지 않은 up(Control Plane 만 다시 만듦)은 연결이 끊기지 않았으면 기록이 없을 수 있어 unknown 을 붙은 것으로 본다.
+ */
+export async function ensureMcpReady(
+  offsets: Map<string, number>,
+  hermesStarted: boolean,
+  deps: {
+    restart: () => void;
+    currentOffsets: () => Map<string, number>;
+    sleep?: (ms: number) => Promise<void>;
+    now?: () => number;
+    limitMs?: number;
+  } = { restart: restartHermes, currentOffsets: agentLogOffsets },
+): Promise<void> {
+  if (offsets.size === 0) return;
+  const now = deps.now ?? Date.now;
+  const sleep =
+    deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const limitMs = deps.limitMs ?? MCP_READY_MS;
+  let since = new Map(offsets);
+  let restarted = false;
+  let deadline = now() + limitMs;
+  const profileOf = (file: string) => file.split("/").at(-3) ?? file;
+  for (;;) {
+    const states = [...since].map(([file, offset]) => {
+      const added = existsSync(file)
+        ? readFileSync(file).subarray(offset).toString("utf-8")
+        : "";
+      return { file, state: fosMcpState(added) };
+    });
+    const down = states.filter((s) => s.state === "down").map((s) => s.file);
+    const unknown = states
+      .filter((s) => s.state === "unknown")
+      .map((s) => s.file);
+    const waitUnknown = hermesStarted || restarted;
+    if (down.length === 0 && (unknown.length === 0 || !waitUnknown)) {
+      log(
+        `MCP 확인: 에이전트 profile ${states.length}개에 Control Plane 도구가 붙었다`,
+      );
+      return;
+    }
+    if (down.length > 0) {
+      const names = down.map(profileOf).join(", ");
+      if (restarted)
+        throw new StackError(
+          `Hermes 를 다시 띄워도 ${names} 의 Control Plane MCP 가 붙지 않았다. Control Plane 이 healthy 인지 status 로 보고, logs hermes 와 그 profile 의 logs/agent.log 를 본다`,
+        );
+      log(
+        `${names} 의 Control Plane MCP 가 쉬는 상태다(Control Plane 이 뜨기 전에 연결을 시도했다). Hermes 를 한 번 다시 띄운다`,
+      );
+      since = deps.currentOffsets();
+      deps.restart();
+      restarted = true;
+      deadline = now() + limitMs;
+      continue;
+    }
+    if (now() > deadline)
+      throw new StackError(
+        `${unknown.map(profileOf).join(", ")} 의 Control Plane MCP 연결 기록이 ${limitMs / 60_000}분 안에 보이지 않았다. logs hermes 와 그 profile 의 logs/agent.log 를 본다`,
+      );
+    await sleep(5_000);
+  }
 }
 
 /** 슬롯 하나가 대화를 돌릴 때 쓰는 메모리의 실측 상한이다(backend, Hermes, MySQL 합계 2.5GiB 에 여유를 둔다). */
@@ -965,11 +1027,10 @@ function checkSlotMemory(): void {
 }
 
 async function up(services: string[]): Promise<void> {
-  const hermesBefore = containerIdOf("hermes");
   const backendBefore = containerIdOf("backend");
-  const startedAt = Math.floor(Date.now() / 1000);
   let hermesStartedBefore = "";
   let logOffsets = new Map<string, number>();
+  let pluginSynced: string[] = [];
   const start = () => {
     const values = prepare(services);
     // hermes 와 web 이미지는 태그에 내용 값이 들어 있다. 태그가 없을 때만 빌드한다
@@ -992,6 +1053,14 @@ async function up(services: string[]): Promise<void> {
     const hermesImage = `fos-local-hermes:${values.HERMES_TAG}-${values.HERMES_DOCKERFILE_TAG}`;
     if (langfuseEnabled(PATHS.langfuse)) startLangfuse(hermesImage);
     syncLangfuseProfiles();
+    pluginSynced = syncPolicyPluginProfiles(
+      join(PATHS.hermesHome, "plugins/dashboard-profile-api"),
+      join(PATHS.hermesHome, "profiles"),
+    );
+    if (pluginSynced.length > 0)
+      log(
+        `fos-ctx plugin 을 지금 설치 묶음과 맞췄다: ${pluginSynced.join(", ")}`,
+      );
     hermesStartedBefore = containerStartedAt(`${CONTAINER_PREFIX}hermes`);
     logOffsets = agentLogOffsets();
     longRun(
@@ -1019,12 +1088,6 @@ async function up(services: string[]): Promise<void> {
       },
       SLOT_START_LOCK,
     );
-  if (
-    hermesBefore !== "" &&
-    containerIdOf("hermes") === hermesBefore &&
-    containerIdOf("backend") !== backendBefore
-  )
-    reviveParkedMcp(startedAt);
   log(
     `슬롯 ${SLOT.name} 이 떴다. web: http://localhost:${WEB_PORT}, Control Plane: http://127.0.0.1:${BACKEND_PORT}`,
   );
@@ -1032,8 +1095,16 @@ async function up(services: string[]): Promise<void> {
     log(
       `Langfuse: http://localhost:${LANGFUSE_PORT} (로그인 정보: ${LANGFUSE.login})`,
     );
-  if (containerStartedAt(`${CONTAINER_PREFIX}hermes`) !== hermesStartedBefore)
-    await checkMcpAfterHermesRestart(logOffsets);
+  let hermesStarted =
+    containerStartedAt(`${CONTAINER_PREFIX}hermes`) !== hermesStartedBefore;
+  // 묶음이 같아 compose 가 Hermes 를 그대로 두었으면 덮어쓴 plugin 을 읽게 한 번 다시 띄운다
+  if (pluginSynced.length > 0 && !hermesStarted) {
+    logOffsets = agentLogOffsets();
+    restartHermes();
+    hermesStarted = true;
+  }
+  if (hermesStarted || containerIdOf("backend") !== backendBefore)
+    await ensureMcpReady(logOffsets, hermesStarted);
   if (services.length === 0 || services.includes("backend"))
     await prepareModelTiers();
 }
@@ -1361,6 +1432,70 @@ function syncLangfuseProfiles(): void {
     log(`Langfuse plugin 을 ${on ? "켰다" : "껐다"}: ${changed.join(", ")}`);
 }
 
+/** `__pycache__` 를 뺀 그 폴더 아래 파일의 상대 경로다. 링크도 넣어 링크가 있으면 다르다고 보게 한다. */
+function pluginEntries(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter(
+      (e) =>
+        (e.isFile() || e.isSymbolicLink()) &&
+        !e.parentPath.includes("__pycache__"),
+    )
+    .map((e) => join(e.parentPath, e.name).slice(dir.length + 1))
+    .sort();
+}
+
+function samePluginTree(source: string, target: string): boolean {
+  if (!existsSync(target) || lstatSync(target).isSymbolicLink()) return false;
+  const names = pluginEntries(source);
+  const installed = pluginEntries(target);
+  if (names.join("\n") !== installed.join("\n")) return false;
+  return names.every((name) => {
+    const file = join(target, name);
+    return (
+      !lstatSync(file).isSymbolicLink() &&
+      readFileSync(file).equals(readFileSync(join(source, name)))
+    );
+  });
+}
+
+/**
+ * 이미 있는 에이전트 profile 의 fos-ctx plugin 을 지금 설치 묶음의 것과 맞추고, 덮어쓴 profile 이름을 돌려준다.
+ * profile 을 만들 때만 묶음의 plugin 을 복사하므로, 앞 브랜치가 만든 profile 을 다시 쓰면 옛 파일이 남는다.
+ * 그러면 대시보드 plugin 의 정책 hook 확인이 파일 불일치(`plugin_files`)로 거짓이 되어 플러그인 도구가 막힌다.
+ * Hermes 는 plugin 을 뜰 때 읽으므로, 덮어쓴 뒤 Hermes 를 다시 띄워야 반영된다.
+ */
+export function syncPolicyPluginProfiles(
+  bundleDir: string,
+  profilesDir: string,
+): string[] {
+  const source = join(bundleDir, "profile-plugins/fos-ctx");
+  if (!existsSync(source) || !existsSync(profilesDir)) return [];
+  const changed: string[] = [];
+  for (const name of readdirSync(profilesDir).sort()) {
+    const dir = join(profilesDir, name);
+    const target = join(dir, "plugins/fos-ctx");
+    if (!existsSync(join(dir, MANAGED_MARKER)) || !existsSync(target)) continue;
+    if (samePluginTree(source, target)) continue;
+    rmSync(target, { recursive: true, force: true });
+    cpSync(source, target, {
+      recursive: true,
+      filter: (src) => !src.includes("__pycache__"),
+    });
+    // 묶음의 만들기 처리기와 같은 권한이다
+    for (const entry of readdirSync(target, {
+      recursive: true,
+      withFileTypes: true,
+    }))
+      chmodSync(
+        join(entry.parentPath, entry.name),
+        entry.isDirectory() ? 0o755 : 0o644,
+      );
+    chmodSync(target, 0o755);
+    changed.push(name);
+  }
+  return changed;
+}
+
 function containerStartedAt(name: string): string {
   const result = spawnSync(
     "docker",
@@ -1381,40 +1516,6 @@ function agentLogOffsets(): Map<string, number> {
     offsets.set(file, fileLength(file));
   }
   return offsets;
-}
-
-/**
- * Hermes 를 다시 띄웠으면 에이전트 profile 마다 Control Plane MCP 도구가 다시 붙었는지 본다.
- * Hermes 가 Control Plane 보다 먼저 뜨면 도구가 0개로 붙은 채 남는다(실측). 0개면 고칠 길을 알린다.
- */
-async function checkMcpAfterHermesRestart(
-  offsets: Map<string, number>,
-): Promise<void> {
-  if (offsets.size === 0) return;
-  const deadline = Date.now() + 5 * 60_000;
-  const pending = new Map(offsets);
-  while (pending.size > 0 && Date.now() < deadline) {
-    for (const [file, offset] of pending) {
-      const added = existsSync(file)
-        ? readFileSync(file).subarray(offset).toString("utf-8")
-        : "";
-      const counts = mcpRegisteredCounts(added);
-      if (counts.length === 0) continue;
-      const profile = file.split("/").at(-3);
-      const last = counts.at(-1)!;
-      if (last > 0) log(`MCP 확인: ${profile} 에 도구 ${last}개가 붙었다`);
-      else
-        log(
-          `경고: ${profile} 에 MCP 도구가 0개로 붙었다. Control Plane 이 healthy 인지 본 뒤 node scripts/dev/local-stack.ts compose restart hermes 로 다시 띄운다`,
-        );
-      pending.delete(file);
-    }
-    if (pending.size > 0) await new Promise((r) => setTimeout(r, 5_000));
-  }
-  for (const file of pending.keys())
-    log(
-      `경고: ${file.split("/").at(-3)} 의 MCP 등록 줄이 5분 안에 보이지 않았다. 첫 대화 때 붙는지 agent.log 를 본다`,
-    );
 }
 
 /** `langfuse up|down|status` 다. 켜짐은 표식 파일로 남아 다음 up 에도 이어진다. */
