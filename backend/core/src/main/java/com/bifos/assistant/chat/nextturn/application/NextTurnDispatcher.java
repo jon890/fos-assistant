@@ -40,6 +40,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 
@@ -123,8 +124,12 @@ public class NextTurnDispatcher {
     }
 
 
-    /** 위임이 끝났으면 다음 turn 을 정한다. 실행 번호가 빈 사건(Hermes 내장 위임의 끝)도 대화 번호만 보고 같게 다룬다. */
+    /**
+     * 위임이 끝났으면 다음 turn 을 정한다. 이 사건에서 다음 turn 을 정한 뒤 하위 작업을 마무리해야, 도구 응답을 기다리는 일이 먼저 결과를 받아 간다.
+     * 실행 번호가 빈 사건(Hermes 내장 위임의 끝)도 대화 번호만 보고 같게 다룬다.
+     */
     @EventListener
+    @Order(Ordered.LOWEST_PRECEDENCE - 1)
     public void onDelegationFinished(DelegationFinished event) {
         if (event.conversationId() != null) {
             tryNext(event.conversationId());

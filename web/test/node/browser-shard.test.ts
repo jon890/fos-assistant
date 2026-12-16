@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { SHARDS } from "../../../scripts/ci/ci-required.ts";
 import { shardFiles } from "../browser/shard-files.ts";
 
 function tempDir(t: { after: (fn: () => void) => void }) {
@@ -62,12 +63,12 @@ test("휴대폰 폭 shard 는 @both 테스트가 있는 파일만 넣고 태그 
 test("실제 spec 을 나눈 묶음을 합치면 나누지 않은 목록과 같고 겹치지 않는다", () => {
   const dir = join(import.meta.dirname, "../browser");
   const specs = readdirSync(dir).filter((name) => name.endsWith(".spec.ts"));
+  const shards = Array.from(
+    { length: SHARDS },
+    (_, index) => `${index + 1}/${SHARDS}`,
+  );
   for (const bothWidthsOnly of [false, true]) {
-    const groups = split(
-      dir,
-      ["1/5", "2/5", "3/5", "4/5", "5/5"],
-      bothWidthsOnly,
-    );
+    const groups = split(dir, shards, bothWidthsOnly);
     const merged = groups.flat().sort();
     assert.equal(new Set(merged).size, merged.length, "겹친 파일이 있다");
     for (const group of groups) assert.ok(group.length > 0, "빈 shard 가 있다");

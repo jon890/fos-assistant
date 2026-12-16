@@ -269,12 +269,12 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      # 전체 검사 한 번이 러너를 한꺼번에 쓰지 않도록, 자리가 날 때 다음 shard 를 시작한다.
-      max-parallel: 8
+      # 전체 검사 한 번이 두 폭의 shard 수만큼만 러너를 쓴다.
+      max-parallel: 6
       matrix:
-        # 오래 걸리는 데스크톱을 먼저 줄에 넣어 다음 차례에 모바일이 남도록 한다.
+        # 오래 걸리는 데스크톱 shard 를 먼저 만든다.
         project: [desktop, mobile]
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3]
     defaults:
       run:
         working-directory: web
@@ -335,7 +335,7 @@ jobs:
         env:
           BROWSER_REUSE_SHARD_BUILD: ${{ steps.web-build.outputs.cache-hit == 'true' && '1' || '0' }}
           # 전체 실행은 파일별 예상 시간으로 나눈다. 아래 변경 파일 반복은 Playwright가 따로 나눈다.
-          BROWSER_SHARD: ${{ matrix.shard }}/5
+          BROWSER_SHARD: ${{ matrix.shard }}/3
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ matrix.project }}-${{ matrix.shard }}.json
           PLAYWRIGHT_JUNIT_OUTPUT_NAME: ${{ runner.temp }}/test-times-browser-${{ matrix.project }}-${{ matrix.shard }}.xml
         run: pnpm test:browser --project=${{ matrix.project }} --reporter=list,json,junit
@@ -348,7 +348,7 @@ jobs:
           BROWSER_REUSE_SHARD_BUILD: "1"
           BROWSER_STABILITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ matrix.project }}-${{ matrix.shard }}.json
-        run: node scripts/ci/browser-stability.mjs --project=${{ matrix.project }} --shard=${{ matrix.shard }}/5
+        run: node scripts/ci/browser-stability.mjs --project=${{ matrix.project }} --shard=${{ matrix.shard }}/3
       - name: 브라우저 JSON 결과
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

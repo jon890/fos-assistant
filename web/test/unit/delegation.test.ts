@@ -26,12 +26,28 @@ function line(
   return { executionId, parentExecutionId, status, agent: SHOPPER };
 }
 
-test("맡긴 줄의 상태는 진행 중, 끝남, 실패, 멈춤으로 보인다", () => {
+test("맡긴 줄은 확인 필요와 브라우저 대기, 시간 지남을 각각 알린다", () => {
   assert.deepEqual(
-    (["RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"] as const).map(
-      delegationStatusLabel,
-    ),
-    ["진행 중", "끝남", "실패", "멈춤"],
+    (
+      [
+        "RUNNING",
+        "WAITING",
+        "BROWSER_WAIT",
+        "TIMED_OUT",
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELLED",
+      ] as const
+    ).map(delegationStatusLabel),
+    [
+      "진행 중",
+      "확인 필요",
+      "브라우저 대기",
+      "시간 지남",
+      "끝남",
+      "실패",
+      "멈춤",
+    ],
   );
 });
 
@@ -90,4 +106,25 @@ test("사건을 받을 때 끝난 줄은 다시 진행 중으로 돌아가지 �
   assert.deepEqual(receiveDelegation(started, line(2, "CANCELLED")), [
     line(2, "CANCELLED"),
   ]);
+});
+
+test("답 아래 같은 줄이 확인 필요에서 이어 실행과 끝남으로 바뀐다", () => {
+  const waiting = { ...line(2, "WAITING"), statusExecutionId: 2 };
+  const resumed = { ...line(2, "RUNNING"), statusExecutionId: 5 };
+  const done = { ...line(2, "SUCCEEDED"), statusExecutionId: 5 };
+  assert.deepEqual(mergeDelegations([waiting], [resumed], 10), [resumed]);
+  assert.deepEqual(receiveDelegation([waiting], resumed), [resumed]);
+  assert.deepEqual(receiveDelegation([resumed], done), [done]);
+  assert.deepEqual(mergeDelegations([waiting], [done], 10), [done]);
+});
+
+test("늦게 온 이전 실행의 확인 필요와 같은 실행의 시작이 최근 상태를 덮지 않는다", () => {
+  const waiting = { ...line(2, "WAITING"), statusExecutionId: 2 };
+  const resumed = { ...line(2, "RUNNING"), statusExecutionId: 5 };
+  assert.deepEqual(mergeDelegations([resumed], [waiting], 10), [resumed]);
+  assert.deepEqual(receiveDelegation([resumed], waiting), [resumed]);
+  assert.deepEqual(
+    receiveDelegation([waiting], { ...waiting, status: "RUNNING" }),
+    [waiting],
+  );
 });

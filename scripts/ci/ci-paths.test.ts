@@ -879,11 +879,15 @@ test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 �
   assert.match(publicSafe, /status=\$\?\n[\s\S]*exit "\$status"/);
 });
 
-test("브라우저 shard 는 한 번에 최대 8개까지 실행하고 하나가 실패해도 나머지는 계속 실행한다", () => {
+test("브라우저 shard 는 폭마다 정한 갈래만 병렬로 실행하고 하나가 실패해도 나머지는 계속 실행한다", () => {
   const work = workflowJobs().get("browser")!;
   const strategy = /^ {4}strategy:\n((?:^ {6}[^\n]*\n)+)/m.exec(work)?.[1];
   assert.ok(strategy, "브라우저 job 에 strategy 설정이 없다");
-  assert.match(strategy, /^ {6}max-parallel: 8$/m);
+  const projects = REQUIRED.filter((entry) => entry.shards).length;
+  assert.match(
+    strategy,
+    new RegExp(`^ {6}max-parallel: ${SHARDS * projects}$`, "m"),
+  );
   assert.match(strategy, /^ {6}fail-fast: false$/m);
 });
 
