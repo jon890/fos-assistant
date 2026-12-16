@@ -211,9 +211,11 @@ public class LoginFill {
                     Optional<LoginScreenDigest.Element> moved = now.flatMap(read -> find(digest, read, field.getValue().n()));
                     if (moved.isPresent()) {
                         target = moved.get();
-                        // 앞서 넣은 칸도 새 요약의 번호로 옮겨 둔다. 비울 때 같은 요약의 번호를 쓰게 하려는 것이다
+                        // 앞서 넣은 칸도 새 요약의 번호로 옮겨 둔다. 그 칸은 직전 요약(latest)의 번호라 그 요약을 기준으로 옮긴다.
+                        // 처음 요약을 기준으로 옮기면 세 번째 칸부터 다른 요소를 비워 넣은 값이 칸에 남을 수 있다
                         LoginScreenDigest read = now.get();
-                        filled.replaceAll(element -> find(digest, read, element.n()).orElse(element));
+                        LoginScreenDigest base = latest;
+                        filled.replaceAll(element -> find(base, read, element.n()).orElse(element));
                         latest = read;
                     }
                 }
@@ -424,19 +426,27 @@ public class LoginFill {
         }
         return picks.fields().entrySet().stream().filter(field -> !fieldAllowed(entry, digest, picks, field)).findFirst()
             .map(field -> new Blocked("field_refused_" + field.getKey() + (field.getKey().equals("password") ? "_count" + digest.passwords() : ""),
-                field.getKey(), field.getValue().n(), pickable(entry, digest, field.getKey())));
+                field.getKey(), field.getValue().n(), pickable(entry, digest, picks.fields().containsKey("password") || picks.fields().containsKey("username"), field.getKey())));
     }
 
 
     /**
      * 그 칸의 거절이 고른 요소 탓이라 다시 고르면 풀릴 수 있는가. 비밀번호 칸 수나 제출 여부처럼 화면 전체가 원인이면 다시 골라도 또 막히므로 거짓이다.
      */
-    private static boolean pickable(LoginEntry entry, LoginScreenDigest digest, String field) {
+    static boolean pickable(LoginEntry entry, LoginScreenDigest digest, boolean withAccount, String field) {
         return switch (field) {
             case "password" -> digest.passwords() == 1;
             case "username" -> digest.passwords() <= 1;
-            default -> entry.progress.submitted().isPresent() && digest.passwords() == 0;
+            // 아이디, 비밀번호와 함께 넣는 그림 글자는 그 칸의 종류만 보므로 고른 요소 탓이다({@link #fieldAllowed} 와 같은 나눔)
+            case "captcha" -> withAccount || oneTimeScreen(entry, digest);
+            default -> oneTimeScreen(entry, digest);
         };
+    }
+
+
+    /** 한 번 쓰는 값을 넣을 수 있는 화면인가. 우리가 제출한 뒤이고 보이는 비밀번호 칸이 없다. 아니면 다시 골라도 막힌다. */
+    private static boolean oneTimeScreen(LoginEntry entry, LoginScreenDigest digest) {
+        return entry.progress.submitted().isPresent() && digest.passwords() == 0;
     }
 
 

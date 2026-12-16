@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -91,6 +92,13 @@ class LoginFillTest {
     private int failKeepRead = -1;
     /** 이 차례(0부터)의 유지 읽기는 꺼짐으로 답한다. 제출 직전에 사람이나 사이트가 끈 경우다. */
     private int offKeepRead = -1;
+    /** 가짜 최상위 문서의 시작 시각이다. 바꾸면 문서가 바뀐 것이다. */
+    private double origin = ORIGIN;
+    /** 글자를 넣을 때마다 차례로 바뀔 화면들이다. */
+    private final ArrayDeque<List<LoginScreenDigest.Element>> afterTypes = new ArrayDeque<>();
+    /** 초점 명령 횟수와, 실패로 답할 차례(1부터)다. 0 이면 실패하지 않는다. */
+    private int focusCalls;
+    private int failFocusAt;
     /** 첫 글자를 넣은 뒤 바뀔 화면이다. null 이면 그대로다. */
     private List<LoginScreenDigest.Element> afterType;
     /** 초점 명령이 그 번호의 요소 태그를 보는가. */
@@ -194,6 +202,8 @@ class LoginFillTest {
             if (afterType != null) {
                 elements = afterType;
                 afterType = null;
+            } else if (!afterTypes.isEmpty()) {
+                elements = afterTypes.removeFirst();
             }
         }
         if (last.method().equals("Input.dispatchMouseEvent") && "mouseReleased".equals(last.params().get("type")) && "keep".equals(lastOp)) {
@@ -215,7 +225,7 @@ class LoginFillTest {
         List<LoginScreenDigest.Element> elements = inner == null ? this.elements : inner.elements();
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("top", inner == null);
-        state.put("timeOrigin", inner == null ? ORIGIN : INNER_ORIGIN);
+        state.put("timeOrigin", inner == null ? origin : INNER_ORIGIN);
         state.put("url", inner == null ? url : inner.url());
         state.put("focused", inner == null || innerFocused);
         state.put("ok", true);
@@ -241,6 +251,10 @@ class LoginFillTest {
             if (!same) {
                 state.put("why", "tag");
             }
+        }
+        if ("focus".equals(parsed.get("op")) && ++focusCalls == failFocusAt) {
+            state.put("ok", false);
+            state.put("why", "active_div");
         }
         if ("focus".equals(parsed.get("op")) && focusMiss != null && focusMisses-- > 0) {
             state.put("ok", false);
@@ -966,5 +980,76 @@ class LoginFillTest {
 
         assertThat(cdp.sent("Runtime.evaluate")).filteredOn(sent -> String.valueOf(sent.params().get("expression")).contains("\"op\":\"clear\""))
             .first().satisfies(sent -> assertThat(String.valueOf(sent.params().get("expression"))).contains("\"ns\":[1]"));
+    }
+
+
+    /** 아이디, 비밀번호, 그림 글자를 함께 넣는 판단 답과 값이다. */
+    private static final String WITH_CAPTCHA = "{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 3, "
+        + "\"captcha\": {\"image\": 100000, \"field\": 2}}";
+
+
+    private static LoginValues withCaptcha() {
+        Map<String, byte[]> sent = new LinkedHashMap<>();
+        sent.put("username", USER.getBytes(StandardCharsets.UTF_8));
+        sent.put("password", SECRET.getBytes(StandardCharsets.UTF_8));
+        sent.put("captcha", "AB12".getBytes(StandardCharsets.UTF_8));
+        return new LoginValues(sent);
+    }
+
+
+    @Test
+    @DisplayName("세 칸을 넣는 동안 칸을 넣을 때마다 번호가 밀리고 세 번째 칸 초점이 실패하면, 실제로 넣은 아이디와 비밀번호 칸을 마지막 화면의 번호로 비운다")
+    void clearsTwoShiftedFieldsWhenThirdFails() {
+        checkFocusTag = true;
+        LoginScreenDigest.Element image = new LoginScreenDigest.Element(100_000, "img", "", "", "c.png");
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), input(2, "text", "글자"), button(3, "submit", "로그인", 0), image);
+        afterTypes.add(List.of(button(0, "button", "지우기 1", 0), input(1, "text", "아이디"), input(2, "password", "비밀번호"), input(3, "text", "글자"),
+            button(4, "submit", "로그인", 0), image));
+        afterTypes.add(List.of(button(0, "button", "지우기 1", 0), button(1, "button", "지우기 2", 0), input(2, "text", "아이디"), input(3, "password", "비밀번호"),
+            input(4, "text", "글자"), button(5, "submit", "로그인", 0), image));
+        failFocusAt = 3;
+
+        assertThat(fill.fill(shown(WITH_CAPTCHA), withCaptcha()).orElseThrow().submitted()).isFalse();
+
+        assertThat(typed).containsExactly(USER, SECRET);
+        assertThat(cdp.sent("Runtime.evaluate")).filteredOn(sent -> String.valueOf(sent.params().get("expression")).contains("\"op\":\"clear\""))
+            .first().satisfies(sent -> assertThat(String.valueOf(sent.params().get("expression"))).contains("\"ns\":[2,3]"));
+    }
+
+
+    @Test
+    @DisplayName("그림 글자 칸의 거절은 아이디, 비밀번호와 함께 넣을 때는 고른 요소 탓이라 다시 고르고, 그림 글자만 넣는데 제출 전이거나 비밀번호 칸이 보이면 다시 고르지 않는다")
+    void captchaPickableFollowsFieldBoundary() {
+        LoginEntry entry = shown(CREDENTIALS);
+        LoginScreenDigest withPassword = entry.shown.digest();
+
+        assertThat(LoginFill.pickable(entry, withPassword, true, "captcha")).isTrue();
+        assertThat(LoginFill.pickable(entry, withPassword, false, "captcha")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("다시 고르는 사이 로그인 문서가 바뀌면(문서 시작 시각이 다름) 판정 식을 새 문서에서 다시 읽고 넣는다")
+    void documentChangeDuringRetryRereadsForm() {
+        elements = List.of(input(0, "text", "아이디"), input(1, "password", "비밀번호"), button(2, "submit", "로그인", 0));
+        focusMiss = "active_div";
+        focusMisses = 1;
+        when(judging.again(any(), any(), any(), any())).thenAnswer(call -> {
+            LoginScreenDigest read = call.getArgument(1);
+            return Optional.of(new JudgeSlot.Result(LoginJudgmentReader.read(CREDENTIALS, read).orElse(null), read, Instant.now()));
+        });
+        LoginEntry entry = shown(CREDENTIALS);
+        // 첫 초점이 실패한 뒤 사이트가 문서를 새로 그렸다
+        cdp.onSend = () -> {
+            if (focusMisses <= 0 && origin == ORIGIN) {
+                origin = ORIGIN + 500;
+            }
+            answer();
+        };
+
+        Judged judged = fill.fill(entry, values()).orElseThrow();
+
+        assertThat(judged.submitted()).isTrue();
+        assertThat(judged.progress().submittedOrigin()).as("제출 결과는 새 문서의 시작 시각을 기준으로 기다린다").isEqualTo(ORIGIN + 500);
     }
 }
