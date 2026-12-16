@@ -7,6 +7,9 @@ import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.util.concurrent.TimeoutException;
@@ -19,7 +22,6 @@ import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.ConsentWords;
 import com.bifos.assistant.browser.domain.CdpEvent;
 import com.bifos.assistant.browser.domain.CdpConnector;
-import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.CdpTargets;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.dto.Judged;
@@ -31,17 +33,18 @@ import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -60,6 +63,8 @@ import tools.jackson.databind.JsonNode;
 public class BrowserLoginDriver {
 
     private static final String WORLD = "fos-login-form";
+    /** 로그인 흐름이 읽거나 되돌리는 작업 탭의 용도다. 브라우저 서비스가 전용 로그인 창과 구분한다. */
+    private static final String WORK = "work";
 
     private final BrowserTabControl tabs;
     private final CdpTargets targets;
@@ -68,6 +73,8 @@ public class BrowserLoginDriver {
     private final BrowserUsage usage;
     private final BrowserAgentTabs agentTabs;
     private final BrowserWorkPages workPages;
+    private final LoginReads reads;
+    private final BrowserLoginLink service;
     /** 닫지 않은 브라우저 확인 창이 떠 있는 로그인 탭이다. 화면 안정 기다림이 그 탭을 더 읽지 않는다. 로그인 탭의 확인 창 받기가 적는다. */
     private final Set<String> dialogTabs = ConcurrentHashMap.newKeySet();
     /** {@link #onTab} 이 연 연결의 탭이다. 기다림이 그 탭에 확인 창이 떠 있는지 본다. */
@@ -270,48 +277,81 @@ public class BrowserLoginDriver {
 
     /** 그 탭을 판정 식으로 읽기만 한다. 읽지 못하면 빈 값이다. */
     public Optional<LoginForm> inspect(Long userId, String tab) {
-        return onTab(userId, tab, BrowserLoginDriver::read);
+        return onService(userId, target -> reads.top(target, tab, reads.purpose(userId, tab, BrowserScreenLink.LOGIN), BrowserScreenLink.LOGIN).form());
     }
 
 
     /** 판정이 1초 이어진 화면을 읽는다. 시간이 다 되면 마지막에 읽은 화면, 브라우저나 탭이 없으면 빈 값이다. */
     public Optional<LoginForm> settle(Long userId, String tab) {
-        return onTab(userId, tab, connection -> await(connection, LoginForm.Progress.FRESH, Double.NaN).form());
+        return onService(userId, target -> await(reader(userId, target, tab), tab, LoginForm.Progress.FRESH, Double.NaN, Double.NaN).form());
     }
 
 
-    /** 로그인 잠금 아래 멈춘 탭의 HTTPS 공개 주소를 새 탭으로 연다. 공개 웹 주소가 아니면 빈 값이다. */
+    /**
+     * 로그인 잠금 아래 멈춘 탭의 HTTPS 공개 주소를 새 전용 로그인 창으로 연다(browser-service 설계 「6단계 로그인 값 넣기」 의 {@code login.open}). 공개 웹 주소가
+     * 아니면 빈 값이다. 창을 연 응답을 잃으면 같은 열기 표지로 그 창을 찾아 닫는다.
+     */
     public Optional<LoginTab> open(Long userId, String stuckTab) {
         RunningBrowser browser = tabs.running(userId).orElse(null);
         if (browser == null) {
             return Optional.empty();
         }
-        try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
-            Optional<String> url = targets.list(browser.cdp()).stream().filter(page -> page.id().equals(stuckTab)).map(CdpTarget::url).findFirst()
-                .filter(each -> https(each) && !BrowserTabControl.nonPublicAddress(each));
-            if (url.isEmpty()) {
-                return Optional.empty();
+        return onService(userId, target -> {
+            LoginReads.Top stuck = reads.top(target, stuckTab, WORK, BrowserScreenLink.LOGIN);
+            String url = stuck.tabUrl();
+            String site = LoginReads.site(LoginReads.host(url));
+            if (!https(url) || BrowserTabControl.nonPublicAddress(url)) {
+                return null;
             }
-            String sourceHost = WebHosts.host(url.get());
+            String sourceHost = WebHosts.host(url);
             AtomicReference<String> loginHost = new AtomicReference<>();
             BrowserUsageHandle hold = loginHold.hold(userId, browser.browser().id(),
-                site -> loginHost.get() == null || LoginSites.cookieDomain(site, loginHost.get()) || LoginSites.cookieDomain(site, sourceHost));
+                each -> loginHost.get() == null || LoginSites.cookieDomain(each, loginHost.get()) || LoginSites.cookieDomain(each, sourceHost));
             String created = null;
             BrowserUsageHandle guard = null;
             try {
-                created = targets.create(browser.cdp(), "about:blank").id();
+                created = create(target, Map.of("tabId", stuckTab, "purpose", WORK, "site", site, "host", LoginReads.host(url), "url", url));
                 guard = loginHold.guard(userId, created);
-                LoginForm form = load(browser, created, url.get());
+                LoginForm form = load(userId, target, created, url);
                 loginHost.set(form.host());
                 // 로그인을 시작하는 지금 작업 주소를 정해 둔다. 멈춘 탭의 로그인 주소와 같으면 작업 주소가 아니다
-                String work = workPages.last(userId, stuckTab).filter(page -> !page.equals(url.get())).orElse(null);
-                return Optional.of(new LoginTab(created, form.host(), releasing(hold, guard), url.get(), stuckTab, work));
+                String work = workPages.last(userId, stuckTab).filter(page -> !page.equals(url)).orElse(null);
+                return new LoginTab(created, form.host(), releasing(hold, guard), url, stuckTab, work);
             } catch (RuntimeException ex) {
                 log.warn("login tab open failed cause={}", FailureCause.trace(ex));
-                closeQuietly(browser, created);
+                if (created != null) {
+                    closeOn(target, created);
+                }
                 releasing(hold, guard).close();
-                return Optional.empty();
+                return null;
             }
+        });
+    }
+
+
+    /**
+     * 전용 빈 창을 만들어 번호를 받는다. 응답을 잃으면 같은 열기 표지로 그 창을 찾아 닫고 던진다. 열기는 다시 보내지 않는다(설계 「종료, 호환과 배포」).
+     */
+    private String create(Target target, Map<String, String> request) {
+        String opening = UUID.randomUUID().toString();
+        Map<String, Object> open = new HashMap<>(request);
+        open.put("opening", opening);
+        try {
+            String created = service.call(target, BrowserLoginLink.Action.OPEN, open).path("tabId").asString("");
+            if (created.isEmpty()) {
+                throw new IllegalStateException("login tab open answered no tab");
+            }
+            return created;
+        } catch (RuntimeException ex) {
+            try {
+                String lost = service.call(target, BrowserLoginLink.Action.TABS, Map.of("opening", opening)).path("tabId").asString("");
+                if (!lost.isEmpty()) {
+                    closeOn(target, lost);
+                }
+            } catch (RuntimeException lookup) {
+                log.warn("login tab open lookup failed cause={}", FailureCause.trace(lookup));
+            }
+            throw ex;
         }
     }
 
@@ -336,24 +376,17 @@ public class BrowserLoginDriver {
 
     /** 카드 단추를 누른 뒤 판정이 바뀌어 그대로 이어질 때까지(상한 안에서) 기다린다. 읽지 못하면 {@link LoginStep#UNKNOWN} 이다. */
     Judged settle(Long userId, LoginTab tab, LoginForm.Progress progress) {
-        return onTab(userId, tab.tab(), connection -> await(connection, progress, Double.NaN))
+        return onService(userId, target -> await(reader(userId, target, tab.tab()), tab.tab(), progress, Double.NaN, Double.NaN))
             .orElseGet(() -> new Judged(LoginStep.UNKNOWN, null, progress));
     }
 
 
     /** 로그인 탭을 처음 주소로 캐시와 서비스 워커 없이 다시 연다. 처음 주소를 모르거나 열지 못하면 거짓이다. */
     boolean reopen(Long userId, LoginTab tab) {
-        Optional<RunningBrowser> running = tabs.running(userId);
-        if (tab.startUrl() == null || running.isEmpty()) {
+        if (tab.startUrl() == null) {
             return false;
         }
-        try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
-            load(running.get(), tab.tab(), tab.startUrl());
-            return true;
-        } catch (RuntimeException ex) {
-            log.warn("login tab reopen failed cause={}", FailureCause.trace(ex));
-            return false;
-        }
+        return onService(userId, target -> load(userId, target, tab.tab(), tab.startUrl()) != null).orElse(false);
     }
 
 
@@ -415,15 +448,13 @@ public class BrowserLoginDriver {
     }
 
 
-    private boolean dialogOpen(CdpConnection connection) {
-        String tab = connectionTabs.get(connection);
-        return tab != null && dialogTabs.contains(tab);
-    }
-
-
     /** 그 탭을 새로 고치고 문서를 다 읽을 때까지 기다린다. 읽지 못하면 거짓이다. */
     public boolean reload(Long userId, String tab) {
-        return onTab(userId, tab, connection -> reloadDocument(connection, timing.poll(), timing.limit())).orElse(false);
+        return onService(userId, target -> {
+            LoginReads.Top now = reads.top(target, tab, WORK, BrowserScreenLink.LOGIN);
+            resume(target, tab, now.tabUrl(), now.tabUrl());
+            return true;
+        }).orElse(false);
     }
 
 
@@ -435,8 +466,18 @@ public class BrowserLoginDriver {
         if (tab.stuckTab() == null || tab.startUrl() == null) {
             return true;
         }
-        return onTab(userId, tab.stuckTab(), connection -> resumeOn(connection, tab, BrowserTabControl::nonPublicAddress))
-            .orElse(false);
+        return onService(userId, target -> {
+            // 사람이 그 탭을 다른 화면으로 옮겼으면 입력을 지우지 않게 둔다
+            if (!tab.startUrl().equals(reads.top(target, tab.stuckTab(), WORK, BrowserScreenLink.LOGIN).form().url())) {
+                return true;
+            }
+            String url = tab.workUrl() != null ? tab.workUrl() : tab.startUrl();
+            if (!https(url) || BrowserTabControl.nonPublicAddress(url)) {
+                return false;
+            }
+            resume(target, tab.stuckTab(), tab.startUrl(), url);
+            return true;
+        }).orElse(false);
     }
 
 
@@ -458,93 +499,73 @@ public class BrowserLoginDriver {
      * {@link LoginTab#release()} 로 놓는다.
      */
     public boolean close(Long userId, String tab, Set<String> clear) {
-        Optional<RunningBrowser> running = tabs.running(userId);
-        if (running.isEmpty()) {
+        if (tabs.running(userId).isEmpty()) {
             return true;
         }
-        try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
-            if (!clear.isEmpty()) {
-                try (CdpConnection connection = connector.connect(running.get().cdp(), tab, event -> {
-                }, () -> {
-                })) {
-                    clear(connection, clear);
-                } catch (RuntimeException ex) {
-                    log.debug("login tab clear failed cause={}", FailureCause.trace(ex));
-                }
-            }
-            closeQuietly(running.get(), tab);
-            try {
-                return targets.list(running.get().cdp()).stream().noneMatch(page -> page.id().equals(tab));
-            } catch (RuntimeException ex) {
-                log.warn("login tab close check failed cause={}", FailureCause.trace(ex));
-                return false;
-            }
-        }
+        return onService(userId, target -> closeOn(target, tab)).orElse(false);
     }
 
 
     /**
-     * Control Plane 이 다시 뜬 뒤 지킬 진행 기록 없이 남은 로그인 탭을 닫는다(설계 「실패와 일관성」). 판정 식으로 우리가 칸에 넣은 표시가 남은 탭만
-     * 닫고, 지금 로그인 잠금이 지키는 탭은 건너뛴다. 던지지 않는다.
+     * Control Plane 이 다시 뜬 뒤 지킬 진행 기록 없이 남은 로그인 탭을 닫는다(설계 「실패와 일관성」). 브라우저 서비스가 우리가 칸에 넣은 표시가 남은 창 번호만
+     * 알려 주고({@code login.marked}), 지금 로그인 잠금이 지키는 탭은 건너뛴다. 던지지 않는다.
      *
      * @return 닫은 탭 수
      */
     public int closeLeftLoginTabs(Long userId) {
-        Optional<RunningBrowser> running = tabs.running(userId);
-        if (running.isEmpty()) {
-            return 0;
-        }
-        try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
-            Set<String> guarded = loginHold.guarded(userId);
+        Set<String> guarded = loginHold.guarded(userId);
+        return onService(userId, target -> {
             int closed = 0;
-            for (CdpTarget page : targets.list(running.get().cdp())) {
-                if (!guarded.contains(page.id()) && marked(running.get(), page.id())) {
-                    closeQuietly(running.get(), page.id());
+            for (JsonNode marked : service.call(target, BrowserLoginLink.Action.MARKED, Map.of()).path("marked")) {
+                String tab = marked.asString("");
+                if (!tab.isEmpty() && !guarded.contains(tab) && closeOn(target, tab)) {
                     closed++;
                 }
             }
             return closed;
-        } catch (RuntimeException ex) {
-            log.warn("left login tab sweep failed cause={}", FailureCause.trace(ex));
-            return 0;
-        }
+        }).orElse(0);
     }
 
 
-    private boolean marked(RunningBrowser browser, String tab) {
-        try (CdpConnection connection = connector.connect(browser.cdp(), tab, event -> {
-        }, () -> {
-        })) {
-            return LoginFormScript.marked(evaluate(connection, isolatedContext(connection), LoginFormScript.EXPRESSION));
+    /** 전용 로그인 창과 그 창이 연 팝업을 닫고 사라졌는지 돌려준다. 넣은 값은 창과 함께 버려진다. 던지지 않는다. */
+    private boolean closeOn(Target target, String tab) {
+        try {
+            return service.call(target, BrowserLoginLink.Action.CLOSE, Map.of("tabId", tab, "purpose", "login")).path("closed").asBoolean(false);
         } catch (RuntimeException ex) {
-            log.debug("left login tab check failed cause={}", FailureCause.trace(ex));
+            log.warn("login tab close failed cause={}", FailureCause.trace(ex));
             return false;
         }
     }
 
 
     /**
-     * 빈 탭에서 캐시와 서비스 워커를 끄고 그 주소로 옮긴 뒤, 판정이 1초 그대로일 때까지 기다린다. 연 문서에 우리 로그인 탭이라는 표시를 남긴다. 값을 넣기 전에
-     * Control Plane 이 다시 떠도 기동 뒤 정리가 이 탭을 찾아 닫게 하려는 것이다. 표시를 남기지 못해도 연다.
+     * 전용 로그인 창에서 그 주소를 캐시와 서비스 워커 없이 연 뒤 판정이 1초 그대로일 때까지 기다린다. 열기 요청이 실패해도 창이 이미 옮겨 갔을 수 있어 기다림이
+     * 화면을 본다. 기다린 화면이 {@code https} 공개 주소가 아니면 던진다.
      */
-    private LoginForm load(RunningBrowser browser, String tab, String url) {
-        try (CdpConnection connection = connector.connect(browser.cdp(), tab, event -> {
-        }, () -> {
-        })) {
-            connection.send("Network.setCacheDisabled", Map.of("cacheDisabled", true)).join();
-            connection.send("Network.setBypassServiceWorker", Map.of("bypass", true)).join();
-            connection.send("Page.navigate", Map.of("url", url)).join();
-            Judged judged = await(connection, LoginForm.Progress.FRESH, Double.NaN);
-            if (judged.form() == null || !https(judged.form().url())) {
-                throw new IllegalStateException("login tab did not load");
-            }
-            try {
-                evaluate(connection, isolatedContext(connection), LoginScreenScript.MARK);
-            } catch (RuntimeException ex) {
-                log.info("login tab mark failed kind={}", ex.getClass().getSimpleName());
-            }
-            return judged.form();
+    private LoginForm load(Long userId, Target target, String tab, String url) {
+        String host = LoginReads.host(url);
+        try {
+            service.call(target, BrowserLoginLink.Action.REOPEN, Map.of("tabId", tab, "purpose", "login", "site",
+                LoginReads.site(host), "host", host, "url", url));
+        } catch (RuntimeException ex) {
+            log.info("login tab reopen answered no screen cause={}", FailureCause.trace(ex));
         }
+        Judged judged = await(reader(userId, target, tab), tab, LoginForm.Progress.FRESH, Double.NaN, Double.NaN);
+        if (judged.form() == null || !https(judged.form().url())) {
+            throw new IllegalStateException("login tab did not load");
+        }
+        return judged.form();
+    }
+
+
+    /**
+     * 작업 탭이 {@code url} 에 그대로 있을 때 현재 탐색 기록의 {@code originalUrl} 로 돌린다({@code login.resume}). 같은 주소면 새로 고침이다. 탭이 옮겨 갔으면
+     * 서비스가 읽기만 한다. 실패하면 던진다.
+     */
+    private void resume(Target target, String tab, String url, String originalUrl) {
+        String host = LoginReads.host(url);
+        service.call(target, BrowserLoginLink.Action.RESUME, Map.of("tabId", tab, "purpose", WORK, "site",
+            LoginReads.site(host), "host", host, "url", url, "originalUrl", originalUrl));
     }
 
 
@@ -555,6 +576,66 @@ public class BrowserLoginDriver {
 
 
     Judged await(CdpConnection connection, LoginForm.Progress progress, double origin, double staleOrigin) {
+        FormReader reader = new FormReader() {
+            @Override
+            public LoginForm read() {
+                return BrowserLoginDriver.read(connection);
+            }
+
+
+            @Override
+            public boolean open() {
+                return connection.open();
+            }
+        };
+        return await(reader, connectionTabs.get(connection), progress, origin, staleOrigin);
+    }
+
+
+    /** 판정을 한 번 읽는 길이다. CDP 연결과 브라우저 서비스가 같은 기다림을 쓴다. */
+    interface FormReader {
+
+        /** 지금 판정이다. 읽지 못하면 던진다. */
+        LoginForm read();
+
+
+        /** 탭이 아직 있는가. 거짓이면 더 기다리지 않는다. */
+        boolean open();
+    }
+
+
+    /** 브라우저 서비스로 그 탭의 판정을 읽는 길이다. 읽지 못했을 때만 탭이 아직 있는지 묻는다. */
+    private FormReader reader(Long userId, Target target, String tab) {
+        String purpose = reads.purpose(userId, tab, BrowserScreenLink.LOGIN);
+        return new FormReader() {
+            @Override
+            public LoginForm read() {
+                return reads.top(target, tab, purpose, BrowserScreenLink.LOGIN).form();
+            }
+
+
+            @Override
+            public boolean open() {
+                try {
+                    if (WORK.equals(purpose)) {
+                        return reads.tabUrl(target, tab).isPresent();
+                    }
+                    for (JsonNode each : service.call(target, BrowserLoginLink.Action.TABS, Map.of("tabId", tab, "purpose", purpose)).path("tabs")) {
+                        if (tab.equals(each.path("id").asString(""))) {
+                            return true;
+                        }
+                    }
+                    return false;
+                } catch (RuntimeException ex) {
+                    // 있는지 모르면 닫힌 것으로 보지 않고 다음 차례에 다시 읽는다
+                    return true;
+                }
+            }
+        };
+    }
+
+
+    private Judged await(FormReader reader, String tab, LoginForm.Progress progress, double origin, double staleOrigin) {
         Timing time = timing;
         long deadline = System.nanoTime() + time.limit().toNanos();
         Judged last = null;
@@ -563,17 +644,17 @@ public class BrowserLoginDriver {
         long since = 0;
         while (System.nanoTime() < deadline) {
             sleep(time.poll());
-            if (dialogOpen(connection)) {
+            if (tab != null && dialogTabs.contains(tab)) {
                 // 닫지 않은 확인 창이 떠 있으면 탭의 스크립트가 멈춰 화면을 읽지 못한다. 기다리지 않고 사람이 할 화면으로 돌려준다
                 return new Judged(LoginStep.UNKNOWN, null, progress);
             }
             LoginForm form;
             try {
-                form = read(connection);
-            } catch (IllegalStateException | CompletionException ex) {
-                // 문서가 바뀌는 중이면 격리 공간이 사라진다. 다음 차례에 다시 읽는다. 탭이 닫혀 연결이 끊겼으면(간편 로그인 팝업) 더 기다리지 않는다
+                form = reader.read();
+            } catch (RuntimeException ex) {
+                // 문서가 바뀌는 중이면 읽지 못한다. 다음 차례에 다시 읽는다. 탭이 닫혔으면(간편 로그인 팝업) 더 기다리지 않는다
                 last = null;
-                if (!connection.open()) {
+                if (!reader.open()) {
                     break;
                 }
                 continue;
@@ -664,6 +745,17 @@ public class BrowserLoginDriver {
     }
 
 
+    /** 그 사용자 브라우저의 서비스에 일을 맡긴다. 브라우저가 꺼졌거나 일이 실패하면 빈 값이다. 화면 글과 주소는 로그에 넣지 않는다. */
+    private <T> Optional<T> onService(Long userId, Function<Target, T> work) {
+        try {
+            return reads.with(userId, work);
+        } catch (RuntimeException ex) {
+            log.warn("login tab work failed cause={}", FailureCause.trace(ex));
+            return Optional.empty();
+        }
+    }
+
+
     static long isolatedContext(CdpConnection connection) {
         String frame = connection.send("Page.getFrameTree", Map.of()).join().path("frameTree").path("frame").path("id").asString("");
         long context = connection.send("Page.createIsolatedWorld", Map.of("frameId", frame, "worldName", WORLD)).join().path("executionContextId").asLong(0);
@@ -694,32 +786,6 @@ public class BrowserLoginDriver {
     }
 
 
-    private void closeQuietly(RunningBrowser browser, String tab) {
-        if (tab == null) {
-            return;
-        }
-        try {
-            targets.close(browser.cdp(), tab);
-        } catch (RuntimeException ex) {
-            // 다른 정리가 먼저 닫은 탭을 다시 닫으면 CDP 가 실패로 답한다. 이미 없는 탭이면 닫힌 것이라 경고하지 않는다
-            if (gone(browser, tab)) {
-                log.debug("login tab already closed");
-                return;
-            }
-            log.warn("login tab close failed cause={}", FailureCause.trace(ex));
-        }
-    }
-
-
-    private boolean gone(RunningBrowser browser, String tab) {
-        try {
-            return targets.list(browser.cdp()).stream().noneMatch(page -> page.id().equals(tab));
-        } catch (RuntimeException ex) {
-            return false;
-        }
-    }
-
-
     private static BrowserUsageHandle releasing(BrowserUsageHandle hold, BrowserUsageHandle guard) {
         return () -> {
             if (guard != null) {
@@ -737,45 +803,5 @@ public class BrowserLoginDriver {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("login wait interrupted", ex);
         }
-    }
-
-
-    /** 카드에서 로그인한 뒤 멈춘 작업 탭을 새로 고친다. 로그인 탭에는 손대지 않는다. */
-    private static boolean reloadDocument(CdpConnection connection, Duration poll, Duration limit) {
-        connection.send("Page.reload", Map.of()).join();
-        long deadline = System.nanoTime() + limit.toNanos();
-        while (System.nanoTime() < deadline) {
-            sleep(poll);
-            try {
-                JsonNode state = connection.send("Runtime.evaluate", Map.of("expression", "document.readyState", "returnByValue", true)).join();
-                if ("complete".equals(state.path("result").path("value").asString(""))) {
-                    return true;
-                }
-            } catch (CompletionException ex) {
-                // 새 문서로 바뀌는 중이다. 다음 차례에 다시 본다
-                log.debug("reload state read failed cause={}", FailureCause.trace(ex));
-            }
-        }
-        return false;
-    }
-
-
-    /**
-     * 멈춘 작업 탭을 기억한 작업 주소로 연다. 로그인 탭에는 손대지 않는다. 사람이 그 탭을 다른 화면으로 옮겼으면 입력을 지우지 않게 두고, 작업 주소를 모르면
-     * 로그인 탭을 연 주소를 다시 연다. 공개 웹 주소의 {@code https} 만 연다.
-     */
-    private static boolean resumeOn(CdpConnection connection, LoginTab tab, Predicate<String> blocked) {
-        LoginForm before = read(connection);
-        if (!tab.startUrl().equals(before.url())) {
-            return true;
-        }
-        String url = tab.workUrl() != null ? tab.workUrl() : before.url();
-        if (!https(url) || blocked.test(url)) {
-            return false;
-        }
-        connection.send("Network.setCacheDisabled", Map.of("cacheDisabled", true)).join();
-        connection.send("Network.setBypassServiceWorker", Map.of("bypass", true)).join();
-        JsonNode navigation = connection.send("Page.navigate", Map.of("url", url)).join();
-        return !navigation.has("errorText");
     }
 }
