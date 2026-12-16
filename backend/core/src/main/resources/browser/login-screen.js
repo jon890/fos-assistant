@@ -146,6 +146,12 @@
       (visible(el) || (checkboxInput(el) && !el.disabled && Boolean(labelBox(el))));
     // data:, blob: 주소는 그림 자체라 이름으로 쓰지 않는다(그림을 모델에 보내지 않는다)
     const fileName = (src) => (["data:", "blob:"].some((scheme) => (src || "").toLowerCase().startsWith(scheme)) ? "" : decodeURIComponent((src || "").split(/[?#]/)[0].split("/").pop() || ""));
+    // 서비스 화면 요약과 같이 아이콘만 있는 단추와 이름 문단 한 쌍에서 옆 글을 우선한다.
+    const caption = (el) => {
+      if (!el.matches("button, a, [role=button], [role=radio], input[type=radio]") || !el.parentElement) return "";
+      const labels = el.parentElement.querySelectorAll(":scope > p");
+      return labels.length === 1 && visible(labels[0]) && el.parentElement.querySelectorAll(ELEMENTS).length === 1 ? labels[0].innerText : "";
+    };
     const labelOf = (el) => {
       const byId = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
       const image = el.querySelector && el.querySelector("img");
@@ -153,7 +159,7 @@
       const text = ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName) ? typed : picture(el) ? "" : el.innerText;
       return clean(
         el.getAttribute("aria-label") || (byId && byId.innerText) || (el.closest("label") && el.closest("label").innerText) ||
-          el.getAttribute("placeholder") || text || el.getAttribute("title") || el.getAttribute("alt") ||
+          el.getAttribute("placeholder") || clean(text) || caption(el) || el.getAttribute("title") || el.getAttribute("alt") ||
           (el.tagName === "IMG" && fileName(el.getAttribute("src"))) ||
           (image && (image.getAttribute("alt") || fileName(image.getAttribute("src")))) || "",
       ).slice(0, 80).trim();

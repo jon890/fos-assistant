@@ -114,6 +114,10 @@ public class LoginPages {
         if (httpsOnly && !digest.https()) {
             return new LoginScreenCheck(ScreenVerdict.NOT_HTTPS, digest.url(), false, site);
         }
+        if (!digest.https()) {
+            // 브라우저 서비스는 http 화면을 읽지 않아 주소만 남은 요약이다. 판단에 보내지 않고 확인하지 못한 화면으로 답해 경계가 조작을 거절하게 한다
+            return LoginScreenCheck.UNREADABLE;
+        }
         ScreenVerdict verdict = verdict(userId, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), tab, digest, site);
         return new LoginScreenCheck(verdict, digest.url(), digest.https(), site);
     }
