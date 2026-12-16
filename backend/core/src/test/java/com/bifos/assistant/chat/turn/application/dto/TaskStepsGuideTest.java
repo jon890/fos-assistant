@@ -18,6 +18,13 @@ class TaskStepsGuideTest {
 
 
     @Test
+    @DisplayName("단계 안내는 비서 제안으로 시작한 글의 머리 글을 담는다")
+    void guideReadsSuggestionHead() {
+        assertThat(TaskStepsGuide.GUIDE).contains(TaskStepsGuide.SUGGESTION_HEAD);
+    }
+
+
+    @Test
     @DisplayName("안내는 지시 뒤에 빈 줄을 두고 붙고, 지시가 비었으면 안내만 남는다")
     void appendsAfterInstructions() {
         assertThat(TaskStepsGuide.appendTo("공통")).isEqualTo("공통\n\n" + TaskStepsGuide.GUIDE);

@@ -24,6 +24,8 @@ services:
     <<: *restart
     image: mysql:8.4
     container_name: ${FOS_LOCAL_PREFIX}mysql
+    # 메모리 상한은 README 의 "슬롯 메모리 실측" 이 근거다. 한 컨테이너가 넘치면 VM 전체가 아니라 그 컨테이너만 멈추게 한다
+    mem_limit: 896m
     networks: { fos-local: { aliases: [fos-local-mysql] } }
     env_file: ${FOS_LOCAL_STACK_HOME}/run/mysql.env
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
@@ -38,6 +40,7 @@ services:
     <<: *restart
     image: node:26.15.0-trixie-slim
     container_name: ${FOS_LOCAL_PREFIX}docker-proxy
+    mem_limit: 192m
     networks: { fos-local: { aliases: [fos-local-docker-proxy] } }
     command: ["node", "/proxy/docker-proxy.ts"]
     environment:
@@ -63,6 +66,7 @@ services:
     <<: *restart
     image: fos-local-hermes:${HERMES_TAG}-${HERMES_DOCKERFILE_TAG}
     container_name: ${FOS_LOCAL_PREFIX}hermes
+    mem_limit: 1280m
     networks: { fos-local: { aliases: [fos-local-hermes] } }
     build:
       context: .
@@ -145,7 +149,9 @@ services:
     image: eclipse-temurin:25-jre
     container_name: ${FOS_LOCAL_PREFIX}backend
     user: "100:101"
-    command: ["java", "-XX:MaxRAMPercentage=70", "-jar", "/app/app-${BACKEND_SOURCE_TAG}.jar"]
+    # 힙은 컨테이너 상한의 60%(약 1GiB)다. 상한이 없으면 VM 메모리의 비율로 잡혀 슬롯마다 5GiB 넘게 커질 수 있다
+    mem_limit: 1792m
+    command: ["java", "-XX:MaxRAMPercentage=60", "-jar", "/app/app-${BACKEND_SOURCE_TAG}.jar"]
     networks:
       fos-local:
         ipv4_address: ${BACKEND_ADDRESS}
@@ -161,6 +167,10 @@ services:
       SPRING_PROFILES_ACTIVE: real
       ASSISTANT_BROWSER_IMAGE: ${BROWSER_IMAGE}
       ASSISTANT_BROWSER_PROFILE_HOST_ROOT: ${FOS_LOCAL_STACK_HOME}/browser-profiles
+      # 비서 제안을 돌려 볼 때만 셸에서 켠다(README 의 "비서 제안 돌려 보기"). 기본은 real profile 과 application.yml 의 값과 같다
+      ASSISTANT_TASKCATALOG_SUGGESTIONS_ENABLED: ${FOS_LOCAL_TASK_SUGGEST:-false}
+      ASSISTANT_TASKCATALOG_SUGGESTIONS_DAYSTART: ${FOS_LOCAL_TASK_SUGGEST_DAY_START:-04:00}
+      ASSISTANT_CHAT_PURGECRON: ${FOS_LOCAL_CHAT_PURGE_CRON:-20 * * * * *}
       # 브라우저 컨테이너를 붙일 망은 슬롯마다 이름이 달라 real profile 대신 여기서 준다
       ASSISTANT_BROWSER_NETWORK: ${FOS_LOCAL_NETWORK}
     labels:
@@ -186,6 +196,7 @@ services:
     <<: *restart
     image: fos-local-web:${WEB_TAG}
     container_name: ${FOS_LOCAL_PREFIX}web
+    mem_limit: 384m
     networks: { fos-local: { aliases: [fos-local-web] } }
     build:
       context: ../../../web

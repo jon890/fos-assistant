@@ -3,6 +3,8 @@ package com.bifos.assistant.proactive.check.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
+import com.bifos.assistant.proactive.check.domain.SuggestionBlock;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -20,5 +22,29 @@ class ProactiveCheckInstructionsTest {
         assertThat(rules).contains("이름과 note 에 마크다운을 넣지 않는다");
         assertThat(rules).contains("확인한 글의 주소는 그 항목의 href 에 둔다");
         assertThat(rules).doesNotContain("사용자에게 권하는 한 줄로 남긴다");
+    }
+
+
+    @Test
+    @DisplayName("제안 지시의 예시 블록은 서버 해석으로 읽혀 카드가 남는다. 예시가 옛 꼴이면 모델이 따라 써 모든 카드가 버려진다")
+    void suggestExampleBlockParses() {
+        String rules = ProactiveCheckInstructions.TASK_SUGGEST_RULES;
+
+        SuggestionBlock.Read read = SuggestionBlock.read(rules, Set.of("life"));
+
+        assertThat(read.invalid()).isNull();
+        assertThat(read.dropped()).isEmpty();
+        assertThat(read.cards()).singleElement().satisfies(card -> {
+            assertThat(card.evidence()).isNotBlank();
+            assertThat(card.readIds()).isNotEmpty();
+        });
+        assertThat(read.skipped()).isNotEmpty();
+    }
+
+
+    @Test
+    @DisplayName("제안 지시는 세 칸과 읽은 곳 기록, 건너뛴 기록의 칸 이름을 모두 담는다")
+    void suggestRulesCarryGrounding() {
+        assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES).contains("evidence", "why", "offer", "readIds", "readFrom", "skipped");
     }
 }
