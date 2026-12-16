@@ -252,6 +252,19 @@ public class LoginJudging {
      * 「로그인 고리」). 간편 로그인은 계정 단계의 끝을 {@link ProviderSteps} 가 보므로, 판단의 끝을 사람이 마쳤다고 할 때까지 사람 할 일로 둔다.
      */
     private LoginCardState state(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
+        LoginCardState card = judgedState(entry, tab, result, formState);
+        if (card.step() == LoginStep.REJECTED || card.step() == LoginStep.UNKNOWN) {
+            // 받지 않았거나 모르는 화면의 까닭을 남긴다. 주소는 호스트와 경로만, 문구는 카드에 보이는 넣은 값으로 가린 글만 남긴다
+            LoginJudgment judgment = result.judgment();
+            log.info("login card {} site={}, stage={}, url={}, message={}", card.step(), entry.site,
+                judgment == null ? "" : judgment.login() ? judgment.stage() : "not_login", LoginScreenDigest.pathOnly(result.digest().url()),
+                card.siteMessage() == null ? "" : card.siteMessage());
+        }
+        return card;
+    }
+
+
+    private LoginCardState judgedState(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
         LoginJudgment judgment = result.judgment();
         if (judgment == null) {
             return failed(entry, formState);

@@ -116,8 +116,8 @@ public class LoginJudge {
         }
         long ms = (System.nanoTime() - started) / 1_000_000;
         if (failure == null) {
-            log.info("로그인 판단: site={}, question={}, stage={}, fields={}, ms={}", ask.site(), ask.question(), judged.map(LoginJudge::stageName).orElse(""),
-                judged.map(LoginJudge::fieldKinds).orElse(""), ms);
+            log.info("로그인 판단: site={}, question={}, stage={}, fields={}, screen={}, ms={}", ask.site(), ask.question(),
+                judged.map(LoginJudge::stageName).orElse(""), judged.map(LoginJudge::fieldKinds).orElse(""), shown.shape(), ms);
         } else {
             log.warn("로그인 판단 실패: site={}, question={}, ms={}, failure={}", ask.site(), ask.question(), ms, failure);
         }
