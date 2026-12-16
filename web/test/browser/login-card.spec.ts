@@ -792,6 +792,49 @@ test("휴대폰 승인을 기다리면 「로그인을 마쳤어요」 로 카�
   expect(settled.closes).toEqual([{ outcome: "DONE" }]);
 });
 
+test("마친 로그인 카드는 갑자기 사라지지 않고 높이를 줄이며 접힌 뒤 빠진다 @both", async ({
+  page,
+}) => {
+  const settled = await cardWithLogin(page, STATE, [
+    { ...STATE, step: "HUMAN", fields: [] },
+  ]);
+  await enterLogin(
+    page,
+    settled.card,
+    [
+      ["아이디", "fos-test-user"],
+      ["비밀번호", "fos-test-secret-Wb1"],
+    ],
+    "로그인",
+    false,
+  );
+  await expect(settled.card).toContainText(
+    "화면에서 남은 로그인 단계를 마쳐 주세요",
+  );
+  // 접히는 시간이 짧아 누른 뒤 따라 읽으면 놓칠 수 있다. 누르기 전에 화면이 접힘 표시를 단 순간을 기록해 둔다
+  await page.evaluate(() => {
+    const seen = window as unknown as { foldSeen?: boolean };
+    new MutationObserver(() => {
+      if (document.querySelector('[data-testid="fold-away"][data-leaving]'))
+        seen.foldSeen = true;
+    }).observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-leaving"],
+    });
+  });
+
+  await settled.card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
+  await expect(page.getByTestId("login-card")).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { foldSeen?: boolean }).foldSeen === true,
+    ),
+    "카드가 빠지기 전에 접히는 단계를 거친다",
+  ).toBe(true);
+  expect(settled.closes).toEqual([{ outcome: "DONE" }]);
+});
+
 test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저절로 열지 않고, 큰 「화면에서 직접 할게요」 를 누르면 지금 화면을 그 자리에 연다 @both", async ({
   page,
 }) => {
