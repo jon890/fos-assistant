@@ -215,7 +215,7 @@ class BrowserScreenSessionTest {
         assertThat(remote.inputs("reload")).isEmpty();
         current.pluginWindow(1L, "P", () -> true, () -> false);
         await(() -> sink.data("owner").size() == 2 && !remote.messages("tabs").isEmpty());
-        assertThat(sink.data("hold")).hasSize(2);
+        assertThat(sink.data("hold")).isEmpty();
         assertThat(remote.messages("tabs").getFirst().path("pluginTabs").get(0).path("id").asString()).isEqualTo("P");
     }
 

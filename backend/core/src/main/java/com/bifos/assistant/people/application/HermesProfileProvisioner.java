@@ -31,9 +31,6 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
     /** 그 profile 의 gateway 가 요청마다 검사하는 값이다. */
     private static final String API_KEY_ENV = "API_SERVER_KEY";
 
-    /** 대시보드 plugin 이 profile 을 만들 때 등록한 MCP 서버가 Control Plane 에 붙을 때 쓰는 토큰이다. */
-    private static final String MCP_TOKEN_ENV = "MCP_FOS_ASSISTANT_API_KEY";
-
     private final HermesDashboardClient dashboard;
     private final HermesProfileKeyStore keyStore;
     private final ProfileKeyFactory keys;
@@ -44,20 +41,26 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
      * profile 을 만들고 그 profile 의 key 를 {@code .env} 와 key 디렉터리에 함께 쓴다.
      *
      * <p>{@code .env} 에 넣는 것은 {@code MCP_FOS_ASSISTANT_API_KEY}, {@code API_SERVER_MODEL_NAME},
-     * {@code API_SERVER_KEY} 셋뿐이다. listener 설정을 함께 적으면 공유 listener 를 쓰는 구성에서
+     * {@code API_SERVER_KEY} 셋뿐이다. MCP 토큰은 만들기 요청에 실어 대시보드 plugin 이 넣고, 나머지 둘은 뒤에 넣는다. listener 설정을 함께 적으면 공유 listener 를 쓰는 구성에서
      * gateway 가 뜰 때 그 profile 을 건너뛰고, 그 사람이 처음 대화할 때에야 드러난다. 근거는
      * {@code hermes/docs/contract/profile-provisioning.md} 의 「공유 listener 를 쓰는 profile 에는 listener 설정을 넣지
      * 않는다」가 갖는다.
      *
-     * <p>MCP 토큰은 profile 을 만든 직후 가장 먼저 넣는다. profile 이 만들어지면 MCP 등록이 이미 붙어
-     * 있어, 토큰 없이 연결에 실패하는 일이 쌓이면 Hermes 가 다시 붙는 간격을 늘린다.
+     * <p>MCP 토큰은 profile 을 만들기 전에 발급해 만들기 요청에 함께 보낸다. 만들기 요청 안에서 gateway 가 plugin 과 MCP 를
+     * 다시 읽어 곧바로 붙는데, 그때 토큰이 없으면 연결이 실패하고 Hermes 가 다시 붙기를 미룬다(2026-12-14 로컬 실측 약 90초).
+     * 그 사이 첫 대화는 Control Plane 도구 없이 돈다. 발급은 따로 커밋하므로 붙는 순간 토큰이 유효하다.
      */
     @Override
     public void provision(String profileName) {
-        dashboard.createProfile(profileName);
+        IssuedToken token = tokens.issue(profileName, "profile " + profileName);
         try {
-            IssuedToken token = tokens.issue(profileName, "profile " + profileName);
-            dashboard.putEnv(profileName, MCP_TOKEN_ENV, token.rawToken());
+            dashboard.createProfile(profileName, token.rawToken());
+        } catch (RuntimeException failure) {
+            // 만들지 못했으면 그 토큰만 거둔다. 이름이 이미 쓰이는 경우 그 profile 의 토큰은 건드리지 않는다.
+            revokeIssued(profileName, token);
+            throw failure;
+        }
+        try {
             String key = keys.next();
             dashboard.putEnv(profileName, MODEL_NAME_ENV, profileName);
             dashboard.putEnv(profileName, API_KEY_ENV, key);
@@ -108,6 +111,16 @@ public class HermesProfileProvisioner implements ProfileProvisioning {
             ErrorCode.HERMES_PROVISION_FAILED,
             "could not provision the Hermes profile; the half-made profile was removed",
             failure);
+    }
+
+
+    private void revokeIssued(String profileName, IssuedToken token) {
+        try {
+            tokens.revokeIssued(token.token().id());
+        } catch (RuntimeException revokeFailure) {
+            log.error("profile 을 만들지 못해 발급한 MCP 토큰을 폐기하려 했으나 그것도 실패했다. 쓰이지 않을 토큰이 남는다 profile={}",
+                profileName, revokeFailure);
+        }
     }
 
 

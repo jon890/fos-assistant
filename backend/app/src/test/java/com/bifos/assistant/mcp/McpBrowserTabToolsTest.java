@@ -776,6 +776,41 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("이름으로 사람 몫이 아닌 원클릭 구매 단추를 모델이 돈이 나가는 단추로 판단해 넘기면 누르지 않고 결제 묶음이 된다")
+    void modelJudgedPaymentHandOffJoinsPaymentFlow() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://shop.example.com/product", """
+            {"ref":"e2","kind":"button","label":"원클릭 구매","effect":"blocked"}""");
+        readBeforeAction();
+        ObjectNode arguments = act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "payment");
+
+        JsonNode requested = call("browser_page_act", arguments);
+
+        assertThat(text(requested)).contains("handed_off");
+        assertThat(service.acts).isEmpty();
+        ConnectorAction card = actions.findAll().getFirst();
+        assertThat(actions.findById(card.id()).orElseThrow().paymentRootId()).as("모델이 준 판단으로 결제 묶음의 첫 줄이 된다").isEqualTo(card.id());
+    }
+
+
+    @Test
+    @DisplayName("넘기는 까닭은 handoff_required 와 함께만 받고, 정한 값이 아니면 인자 오류다")
+    void handoffReasonNeedsHandoff() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = page("https://shop.example.com/product", """
+            {"ref":"e2","kind":"button","label":"원클릭 구매","effect":"blocked"}""");
+        readBeforeAction();
+        for (ObjectNode arguments : List.of(act("e2", "click", null).put("handoff_reason", "payment"),
+            act("e2", "click", null).put("handoff_required", true).put("handoff_reason", "money"),
+            act("e2", "click", null).put("handoff_required", true).put("handoff_reason", 1))) {
+            assertThat(text(call("browser_page_act", arguments))).as(arguments.toString()).contains("invalid_params");
+        }
+        assertThat(service.acts).isEmpty();
+        assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("읽기는 로그인 화면이어도 그대로 결과를 주고, 비서가 browser_login_needed 로 안내 글과 함께 알리면 판단을 거쳐 로그인 카드와 알림을 하나 내고 넘기기 응답에 그 글을 주며, 다시 알려도 같은 카드이고 카드가 그 탭을 지키며 「다 했어요」 로 이어 간다")
     void loginNeededRaisesLoginCard() throws Exception {
         turnOn(dad);
@@ -843,7 +878,7 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("상품 옵션과 사람 몫인 구매 단추를 함께 보내면 조작하지 않고 두 요청으로 나누도록 안내한다")
+    @DisplayName("결제 화면이 아닌 상품 화면에서는 옵션을 고른 뒤 모델이 넘긴 구매 단추 앞에서 멈춘다")
     void separatesOptionAndHumanHandoff() throws Exception {
         turnOn(dad);
         var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "옵션을 골라 줘", Instant.now()));
@@ -857,9 +892,10 @@ class McpBrowserTabToolsTest {
         steps.addObject().put("ref", "e1").put("action", "select").put("option", "검정");
         steps.addObject().put("ref", "e2").put("action", "click");
 
-        assertThat(text(call("browser_page_act", arguments))).contains("purchase_split_handoff", "나눠 요청", "단추 하나만");
-        assertThat(service.acts).isEmpty();
-        assertThat(actions.findAll()).isEmpty();
+        // 옵션과 수량은 결제 화면에서만 막는다(사용자 결정 2026-12-15). 구매 단추는 누르지 않고 넘긴다
+        assertThat(text(call("browser_page_act", arguments))).contains("handed_off", "\"done\":1");
+        assertThat(service.acts).flatExtracting(sent -> sent.steps()).extracting(step -> step.action()).containsExactly("select");
+        assertThat(handoffs.open(current(dad), conversation.id())).hasSize(1);
     }
 
 
@@ -1257,7 +1293,8 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("browser_page_act", "\"human_only\":true");
         assertThat(browserTools.definitions()).filteredOn(tool -> McpBrowserTabTools.ACT.equals(tool.get("name"))).singleElement()
             .satisfies(tool -> assertThat(String.valueOf(tool.get("description"))).contains("handoff_required", "결과를 확인",
-                "그런 단추인지 판단이 어려우면", "handoff_required 는 승인을 받는 길이 아니다"));
+                "돈이 나가는지 판단이 어려워도", "handoff_reason 을 payment", "주문 내역, 배송 조회처럼 보기만 하는",
+                "handoff_required 는 승인을 받는 길이 아니다"));
     }
 
 

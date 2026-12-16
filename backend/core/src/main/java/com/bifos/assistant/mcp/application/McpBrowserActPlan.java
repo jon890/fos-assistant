@@ -246,6 +246,15 @@ public class McpBrowserActPlan {
      * 요소로 만든다. 멈출 단추는 누르지 않으므로 넣지 않는다.
      */
     static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps, boolean handoff) {
+        return request(read, tabId, steps, handoff, false);
+    }
+
+
+    /**
+     * @param paymentHandoff 모델이 마지막 단추를 누르는 순간 돈이 나가는 단추로 판단해 넘겼다({@code handoff_reason} 이 {@code payment}). 단추 이름으로는
+     * 정하지 않는다(사용자 결정 2026-12-15)
+     */
+    static BrowserActRequest request(PageRead read, String tabId, List<PageStep> steps, boolean handoff, boolean paymentHandoff) {
         List<BrowserActRequest.Step> rows = new ArrayList<>();
         String stop = null;
         boolean payment = false;
@@ -255,7 +264,8 @@ public class McpBrowserActPlan {
             String label = String.valueOf(element.getOrDefault("label", ""));
             if (Boolean.TRUE.equals(element.get("human_only")) || handoff && i == steps.size() - 1) {
                 stop = label;
-                payment = "payment".equals(element.get("reason"));
+                // 결제 화면의 확정 단추이거나, 모델이 돈이 나가는 단추로 판단해 넘겼다
+                payment = "payment".equals(element.get("reason")) || paymentHandoff && i == steps.size() - 1;
             } else {
                 // 켜고 끄는 요소의 누르기는 카드에 「끄기」, 「켜기」 로 보인다(design DECISION14)
                 // 라디오 단추는 끄기·켜기가 아니라 고르기라 켜짐 상태를 넘기지 않는다

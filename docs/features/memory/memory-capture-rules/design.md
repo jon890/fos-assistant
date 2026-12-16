@@ -40,11 +40,11 @@
 `memory` 가 위 층의 값이 필요한 곳은 `memory` 에 port 를 두고 위 층이 구현한다. 출처 표시의 대화 링크(`ConversationRefs`, `chat` 이 구현)가 여기 든다. 지금 `UnaskedRootRuns` 를 `task` 가 구현하는 것과 같은 모양이다.
 기억 지우기는 `memory` 안에서 끝나므로 `mcp` 의 port `MemoryForgetRequests` 와 `connector.action` 의 구현을 지운다.
 
-**주제 문서의 범위.** 주제 문서는 `scope = USER`, `status = ACCEPTED` 이고 `entry_type` 이 `SOURCE` 가 아니며, `MEMORY` 이거나 `knowledge` 또는 `task-knowledge` collection 의 `DOCUMENT` 인 줄이다. 제안(`PROPOSED`), 거절(`REJECTED`), 지우기 대기(`FORGOTTEN`) 줄은 주제 문서가 아니다. 판정은 `MemoryQueries` 의 조건 하나에 둔다.
+**주제 문서의 범위.** 주제 문서는 `scope = USER`, `status = ACCEPTED` 이고 `entry_type` 이 `SOURCE` 가 아니며, `MEMORY` 이거나 작업 지식 밖의 `DOCUMENT` 인 줄이다. 사람이 화면에서 쓴 문서와 가져온 문서도 든다. 2026-12-15 에 [영역 아래 이슈 문서 설계](../memory-topic-thread/design.md) 의 "주제 문서 범위 넓히기(PR1)" 로 넓혔다. 제안(`PROPOSED`), 거절(`REJECTED`), 지우기 대기(`FORGOTTEN`) 줄은 주제 문서가 아니다. 판정은 `MemoryQueries` 의 조건 하나에 둔다.
 
 - 층은 collection 으로 정한다. `task-knowledge`(작업 지식 설계의 개인 작업 지식)는 작업 맥락 층이고 나머지는 개인 맥락 층이다. 작업 맥락 층은 요약 구역, 비슷한 주제 막기, 자동 보관, 하루 정리에 들지 않고, 목록과 화면은 작업 지식 설계의 "작업 지식" 갈래가 갖는다. 이 기능에서 작업 맥락 층에 닿는 것은 출처 표시, 출처별 지우기, "기억에서 지워", 비밀값 막기다
 - 상태는 새 컬럼으로 두지 않는다. `retrieval = ARCHIVE` 면 보관, 그 밖은 쓰는 중이다. 합친 옛 문서는 지우기 대기를 거쳐 지워지므로 "대체됨" 상태는 없다(스펙 DECISION27). 이 기능 전에 대체 칸(`superseded_by_memory_id`)이 찬 옛 줄은 하루 정리가 지운다
-- 그룹 기억, 사람이 화면에서 쓴 다른 collection 의 문서, `ALWAYS` 항목은 주제 문서가 아니고 지금 규칙대로 조립되며 목록에서 구분해 보인다(스펙 DECISION48)
+- 그룹 기억과 `ALWAYS` 항목은 주제 문서가 아니고 지금 규칙대로 조립되며 목록에서 구분해 보인다(스펙 DECISION48). 사람이 화면에서 쓴 개인 문서는 2026-12-15 부터 주제 문서다([영역 아래 이슈 문서 스펙](../memory-topic-thread/spec.md) 의 DECISION12)
 
 ## 인터페이스와 데이터
 

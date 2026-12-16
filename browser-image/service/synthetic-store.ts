@@ -231,19 +231,9 @@ class StoreTools {
                 effect: _effect,
                 href: _href,
                 click_kind: _clickKind,
-                delegatable,
+                delegatable: _delegatable,
                 ...row
-              }) => {
-                if (
-                  this.store.stage === "product" &&
-                  delegatable &&
-                  row.reason === "payment"
-                ) {
-                  delete row.human_only;
-                  delete row.reason;
-                }
-                return row;
-              },
+              }) => row,
             ),
           };
         }

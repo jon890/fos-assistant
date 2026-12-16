@@ -291,8 +291,8 @@ def _install_gate() -> bool:
         if after is None:
             return _rejected("profile 을 만들었지만 목록을 읽지 못했다. 사람이 확인한다", 500)
         # 틀 쓰기는 오래 걸려 이벤트 루프 밖에서 한다. kind 는 앞 검사가 judge 만 남겼고, Starlette 가 본문을 들고 있어 다시 읽는다.
-        kind = ((await _json_object(request)) or {}).get("kind")
-        if not await asyncio.to_thread(_provision, after - before, kind):
+        created_body = (await _json_object(request)) or {}
+        if not await asyncio.to_thread(_provision, after - before, created_body.get("kind"), created_body.get("mcp_token")):
             return _rejected("새 profile 에 안전한 설정 틀을 쓰지 못해 지웠다", 500)
         return response
 
@@ -350,9 +350,7 @@ def _install_gate() -> bool:
             if not _service_token(request):
                 return _rejected("Control Plane 토큰이 필요하다", 401)
             if path == CATALOG_PATH:
-                query = getattr(request, "query_params", None)
-                include = query.getlist("include") if query is not None else []
-                return _connector_catalog_response(include_standard="standard" in include)
+                return _connector_catalog_response()
             if call is not None:
                 # profile 쓰기 잠금 밖에서 돈다. 안에서 돌면 도구를 기다리는 동안 모든 profile 요청이 멈춘다.
                 return await _connector_call_request(request, call.group(1))

@@ -4,8 +4,9 @@ import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import java.util.List;
 
 /**
- * 모델이 지식 문서 하나를 쓰거나 고치려는 요청이다(ADR-20261203 / personal-knowledge). 주인과 범위, collection 은 받지 않는다. 주인은 요청자이고 범위는
- * {@code USER}, collection 은 {@code knowledge} 다. 값 검사는 부르는 쪽이 마쳤다. 출처와 상관없이 바로 쓴다(ADR-20261204 / memory-auto-save).
+ * 모델이 개인 문서 하나를 쓰거나 고치려는 요청이다(ADR-20261203 / personal-knowledge). 주인과 범위는 받지 않는다. 주인은 요청자이고 범위는 {@code USER} 다.
+ * 새 문서의 collection 은 모델이 고르고, 주지 않으면 {@code knowledge} 다({@code docs/features/memory/memory-topic-thread/design.md} 의 「모델이 영역을 고르는 길(PR1)」).
+ * 값 검사는 부르는 쪽이 마쳤다. 출처와 상관없이 바로 쓴다(ADR-20261204 / memory-auto-save).
  *
  * @param documentKey 새 문서의 key. 고치기면 쓰지 않는다
  * @param memoryId 고칠 문서 번호. 새 문서면 null 이다
@@ -13,6 +14,7 @@ import java.util.List;
  * @param provenance 쓰거나 고친 문서에 더할 출처 표시. 없으면 빈 목록이다
  * @param summary 매 실행의 요약 구역에 들 한 줄 요약. null 이면 새 문서는 빈 글, 고치기는 지금 요약을 둔다
  * @param replaces 새 문서가 합쳐 대신할 옛 주제 문서 번호. 합치기가 아니면 빈 목록이다
+ * @param collection 새 문서를 둘 collection. null 이면 {@code knowledge} 다. 고치기는 그 문서의 collection 을 그대로 둔다
  */
 public record KnowledgeWriteRequest(
     String documentKey,
@@ -24,11 +26,20 @@ public record KnowledgeWriteRequest(
     boolean externalRead,
     List<Mark> provenance,
     String summary,
-    List<Long> replaces) {
+    List<Long> replaces,
+    String collection) {
 
     public KnowledgeWriteRequest {
         provenance = provenance == null ? List.of() : List.copyOf(provenance);
         replaces = replaces == null ? List.of() : List.copyOf(replaces);
+    }
+
+
+    /** collection 을 고르지 않는 요청이다. 새 문서는 {@code knowledge} 에 둔다. */
+    public KnowledgeWriteRequest(
+        String documentKey, String title, String content, Long memoryId, Long executionId, Long conversationId, boolean externalRead,
+        List<Mark> provenance, String summary, List<Long> replaces) {
+        this(documentKey, title, content, memoryId, executionId, conversationId, externalRead, provenance, summary, replaces, null);
     }
 
 

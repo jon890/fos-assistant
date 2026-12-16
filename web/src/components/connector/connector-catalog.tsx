@@ -23,7 +23,11 @@ import {
   type ConnectionFilter,
 } from "@/lib/connection-filter";
 import { PAGE_HEADS } from "@/lib/page-head";
-import { fetchSavedLogins, type SavedLoginList } from "@/lib/saved-logins";
+import {
+  fetchSavedLogins,
+  withGuide,
+  type SavedLoginList,
+} from "@/lib/saved-logins";
 import { sendInChat } from "@/lib/use-cases";
 import { cn } from "@/lib/utils";
 
@@ -252,6 +256,11 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
             showItems={savedLoginsShown(filter)}
             showDeleted={deletedLoginsShown(filter)}
             onList={setSaved}
+            onGuide={(key, guide) =>
+              setSaved((current) =>
+                current ? withGuide(current, key, guide) : current,
+              )
+            }
             onReload={loadSaved}
           />
         ) : null}

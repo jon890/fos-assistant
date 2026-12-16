@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
+import { SavedLoginGuide } from "@/components/connector/saved-login-guide";
 import { SavedLoginMethod } from "@/components/connector/saved-login-method";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,11 +18,13 @@ import {
   savedLoginStatusView,
   setSavedLoginEnabled,
   setSavedLoginMethod,
+  type SavedLoginGuide as Guide,
   type SavedLoginItem,
   type SavedLoginKind,
   type SavedLoginList,
 } from "@/lib/saved-logins";
 import { cn } from "@/lib/utils";
+import { useGuideRefresh } from "./use-guide-refresh";
 import {
   EnabledSwitch,
   IdentityRows,
@@ -52,27 +55,34 @@ export function SavedLoginSection({
   showItems,
   showDeleted,
   onList,
+  onGuide,
   onReload,
 }: {
   list: SavedLoginList;
   showItems: boolean;
   showDeleted: boolean;
   onList(next: SavedLoginList): void;
+  /** 펼친 줄의 설명만 바꾼다. 다른 줄과 스위치 값은 건드리지 않는다 */
+  onGuide(key: string, guide: Guide): void;
   /** 서버가 일을 반쯤 하고 실패했을 때 목록을 다시 읽는다 */
   onReload(): void;
 }) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<ConfirmDisconnect | null>(null);
+  const guides = useGuideRefresh(onGuide);
 
   /** 스위치와 끊기는 바뀐 목록을 돌려준다. */
   async function change(row: RowRef, request: () => Promise<Response>) {
     // 응답이 목록 전체를 바꾸므로 한 번에 하나만 보낸다. 늦게 온 응답이 다른 사이트의 바뀐 값을 되돌리지 않게 한다
     if (pending !== null) return;
+    guides.invalidate();
     setPending(savedLoginKey(row));
     setError(null);
     try {
       const response = await request();
+      // 변경이 처리되는 동안 시작한 설명 조회도 바뀌기 전 목록을 읽었을 수 있어 끝날 때 한 번 더 올린다
+      guides.invalidate();
       if (response.ok) onList((await response.json()) as SavedLoginList);
       else {
         setError(await describeFailure(response, { BROWSER_LOGIN_BUSY: BUSY }));
@@ -115,6 +125,7 @@ export function SavedLoginSection({
                 item={item}
                 pending={pending}
                 onToggle={toggle}
+                onExpand={() => void guides.refresh(item)}
                 onDisconnect={() =>
                   setConfirming({
                     site: item.site,
@@ -186,12 +197,14 @@ function SavedLoginRow({
   item,
   pending,
   onToggle,
+  onExpand,
   onDisconnect,
   onMethod,
 }: {
   item: SavedLoginItem;
   pending: string | null;
   onToggle(row: RowRef, enabled: boolean): void;
+  onExpand(): void;
   onDisconnect(): void;
   onMethod(site: string, method: string | null): void;
 }) {
@@ -213,7 +226,10 @@ function SavedLoginRow({
           type="button"
           aria-expanded={open}
           aria-controls={detailsId}
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => {
+            if (!open) onExpand();
+            setOpen(!open);
+          }}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <SiteName site={item.site} siteName={item.siteName} title={title}>
@@ -239,6 +255,7 @@ function SavedLoginRow({
       </div>
       {open ? (
         <div id={detailsId} className="space-y-2">
+          {item.guide ? <SavedLoginGuide guide={item.guide} /> : null}
           {simpleAuth ? null : (
             <SavedLoginMethod
               item={item}

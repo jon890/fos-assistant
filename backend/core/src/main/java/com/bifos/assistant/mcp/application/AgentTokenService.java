@@ -67,6 +67,20 @@ public class AgentTokenService {
 
 
     /**
+     * 방금 발급한 토큰 하나를 폐기한다. 이미 폐기했거나 없으면 아무것도 하지 않는다.
+     *
+     * <p>profile 을 만들지 못했을 때 그 토큰만 거둔다. 같은 이름의 profile 이 이미 있으면 그 profile 의 토큰은 살아 있어야 하므로
+     * {@link #revokeAllFor} 를 쓰지 않는다. 부르는 쪽 트랜잭션이 되돌려져도 폐기가 남도록 곧바로 커밋한다.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void revokeIssued(Long id) {
+        tokens.findById(id)
+            .filter(token -> token.revokedAt() == null)
+            .ifPresent(token -> token.revoke(clock.instant()));
+    }
+
+
+    /**
      * 그 profile 에 묶인 폐기 안 된 토큰을 모두 폐기한다. 없으면 아무것도 하지 않는다.
      *
      * <p>부르는 쪽 트랜잭션과 떼어 곧바로 커밋한다. profile 을 거두다 바깥 트랜잭션이 되돌려져도 폐기는

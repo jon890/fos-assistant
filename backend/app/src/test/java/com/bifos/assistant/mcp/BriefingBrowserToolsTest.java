@@ -326,6 +326,25 @@ class BriefingBrowserToolsTest {
 
 
     @Test
+    @DisplayName("브리핑 넓힌 누르기는 매수, 포인트 충전 단추를 거절하고 CDP 에 조작 명령이 가지 않는다")
+    void refusesMoneyButtonsInScope() throws Exception {
+        briefing(CheckTrigger.BRIEFING);
+        // 읽기 식은 이름으로 사람 몫을 정하지 않아 이 단추들은 정할 수 없는 단추(undecided)로 온다(사용자 결정 2026-12-15)
+        cdp.pageRead = CALENDAR.replace("\"label\":\"다음 달\"", "\"label\":\"매수\"").replace("\"label\":\"주간\"", "\"label\":\"포인트 충전\"");
+        assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
+        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
+
+        for (String ref : List.of("e2", "e3")) {
+            JsonNode clicked = call("browser_page_click", click(ref));
+            assertThat(isError(clicked)).as(text(clicked)).isTrue();
+            assertThat(text(clicked)).contains("write_required");
+        }
+        assertThat(service.acts).isEmpty();
+        assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("탭처럼 보이는 링크도 목적지가 넣은 웹 서비스의 사이트 밖이면 누르지 않고, 사이트 안으로 가는 탭 링크는 누른다")
     void refusesTabLikeLinkLeavingService() throws Exception {
         briefing(CheckTrigger.BRIEFING);

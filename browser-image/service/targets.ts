@@ -74,8 +74,8 @@ export function screenRows(
     if (!KINDS.includes(kind) || !REF.test(ref)) continue;
     const reason = typeof row.reason === "string" ? row.reason : "";
     if (out.length >= limits.MAX_ELEMENTS) {
-      const purchase =
-        typeof row.effect === "string" && row.effect.startsWith("purchase-");
+      // 상한 뒤의 구매 준비 단추(위임 가능하고 사람 몫이 아닌 단추)는 결제 단추와 같은 몫이다. Control Plane 과 같다
+      const purchase = row.delegatable === true && row.human_only !== true;
       if (!purchase && row.human_only !== true) continue;
       if (
         (purchase || reason === "payment") &&

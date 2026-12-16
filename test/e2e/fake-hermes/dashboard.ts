@@ -171,6 +171,7 @@ export function createProfileRoutes(state: FakeHermesState) {
       const body = JSON.parse((await readBody(request)) || "{}") as {
         name?: string;
         kind?: string;
+        mcp_token?: string;
       };
       const name = body.name ?? "";
       if (name.length === 0) {
@@ -181,7 +182,13 @@ export function createProfileRoutes(state: FakeHermesState) {
         send(response, 409, { error: "profile already exists" });
         return true;
       }
-      state.profiles.set(name, {});
+      // 실제 plugin 처럼 만들기 본문의 MCP 토큰을 틀보다 먼저 그 profile 의 `.env` 에 쓴다(profile-provisioning 계약)
+      state.profiles.set(
+        name,
+        body.mcp_token === undefined
+          ? {}
+          : { MCP_FOS_ASSISTANT_API_KEY: body.mcp_token },
+      );
       if (body.kind === "judge") {
         // 판정 틀은 API 도구가 없다
         state.judgeProfiles.add(name);

@@ -20,11 +20,14 @@
 
 | 모듈 | 맡는 것 |
 | --- | --- |
-| `browser.login` | 목록 응답에 `guide` 를 붙인다. 줄의 종류를 정하고 공통 글과 안전 줄을 고른다. 작업 지식은 포트로만 묻는다 |
-| `memory.taskknowledge` | 포트의 구현. 등록 도메인 목록을 받아 그 도메인의 공용 작업 지식마다 이름, `summary` 절 본문, `terms` 절 첫 줄을 돌려준다 |
+| `browser.loginguide` | 목록 응답에 `guide` 를 붙인다. 줄의 종류를 정하고 공통 글과 안전 줄을 고른다. 작업 지식과 구매 전환 값은 포트로만 묻는다 |
+| `browser.login` | 목록과 응답 레코드(`SavedLoginList` 의 `Guide`), 안전 줄 종류(`SavedLoginSafety`)를 갖는다 |
+| `memory.taskknowledge` | 작업 지식 포트의 구현. 등록 도메인 목록을 받아 그 도메인의 공용 작업 지식마다 이름, `summary` 절 본문, `terms` 절 첫 줄을 돌려준다 |
+| `connector.offer` | 구매 전환 값 포트의 구현(`PurchaseIntakeMode`) |
 | `web` | 저장한 로그인 펼침에 세 절을 그린다. 문장을 만들지 않고 받은 글을 그린다 |
 
-`memory.taskknowledge` 는 이미 `browser.login.domain.LoginSites` 를 쓴다. 그래서 `browser.login` 이 `memory.taskknowledge` 를 직접 부르면 서로 기대는 꼴이 된다. [로그인 유지 설계](../../browser/login-keep/design.md)처럼 `browser.login.application.port` 에 포트를 두고 바깥 모듈이 구현한다.
+`memory.taskknowledge` 는 이미 `browser.login.domain.LoginSites` 를 쓴다. 그래서 `browser` 가 `memory.taskknowledge` 를 직접 부르면 서로 기대는 꼴이 된다. [로그인 유지 설계](../../browser/login-keep/design.md)처럼 `browser` 쪽에 포트를 두고 바깥 모듈이 구현한다.
+서비스와 포트는 `browser.login.application` 이 아니라 하위 패키지 `browser.loginguide.application` 과 그 `port` 에 둔다. `browser.login.application` 바로 아래 클래스가 이미 상한(30개, `PackageLayoutRules.APPLICATION_SIZE_LIMIT`)이기 때문이다(2026-12-15 구현).
 
 **사이트별 코드는 없다.** 사이트 글은 작업 지식의 `summary` 와 `terms` 절이 갖고, 사이트와 작업 지식은 작업 지식 앞머리의 `domains` 로만 맞춘다. 코드가 갖는 문장은 연결 종류마다의 공통 글과 안전 줄뿐이고, 사이트 이름 조건이나 도메인 목록은 두지 않는다([`docs/code-architecture.md`](../../../code-architecture.md) 의 "모델 판단을 구조로 정하는 범위").
 
@@ -81,18 +84,18 @@ flowchart TD
 ### 포트
 
 ```java
-// browser.login.application.port
+// browser.loginguide.application.port
 public interface SiteGuides {
     /** 등록 도메인마다 그 도메인의 공용 작업 지식 안내다. 없는 도메인은 빈 목록이다. 읽지 못하면 예외를 던진다. */
     Map<String, List<SiteGuide>> forSites(Set<String> sites);
-
-    /** name 은 작업 지식 제목, summary 와 notice 는 없으면 null 이다. */
-    record SiteGuide(String name, String summary, String notice) {}
 }
+
+// browser.loginguide.domain. name 은 작업 지식 제목, summary 와 notice 는 없으면 null 이다.
+public record SiteGuide(String name, String summary, String notice) {}
 ```
 
 구현은 `memory.taskknowledge.application` 에 두고 `ServicePlaybooks.all()` 을 한 번 불러 위 대응으로 나눈다. 구현은 `ServicePlaybooks.allTerms` 처럼 `Propagation.NOT_SUPPORTED` 로 둔다. 부른 쪽이 트랜잭션 안에 있어도 읽기 예외가 그 트랜잭션을 rollback-only 로 만들어 500 이 되지 않게 하려는 것이다.
-`guide` 는 `SavedLoginController.listOf` 가 `SavedLogins.list` 와 `SavedIdentities.listed` 로 로그인 줄과 간편인증 줄을 합친 뒤에 붙인다. 붙이는 서비스는 `browser.login.application` 에 둔다. 간편 로그인 계정 역할은 합친 목록의 로그인 방식으로 정하고, 저장값 유무는 그 사용자의 `browser_saved_login` 줄로 본다. `notice` 는 지금 `ServicePlaybooks.terms` 와 같이 `terms` 절의 비어 있지 않은 첫 줄이다. 그 부분은 함께 쓰는 함수로 빼서 두 길이 같은 글을 쓴다.
+`guide` 는 `SavedLoginController.listOf` 가 `SavedLogins.list` 와 `SavedIdentities.listed` 로 로그인 줄과 간편인증 줄을 합친 뒤에 붙인다. 붙이는 서비스는 `browser.loginguide.application.SavedLoginGuides` 다. 간편 로그인 계정 역할은 합친 목록의 로그인 방식으로 정하고, 저장값 유무는 그 사용자의 `browser_saved_login` 줄로 본다. `notice` 는 지금 `ServicePlaybooks.terms` 와 같이 `terms` 절의 비어 있지 않은 첫 줄이다. 그 부분은 함께 쓰는 함수로 빼서 두 길이 같은 글을 쓴다.
 `summary` 는 절 본문 그대로다. 1000자를 넘으면 넘는 첫 줄부터 자르고 경고 로그를 남긴다. 첫 줄부터 1000자를 넘어 남는 글이 없으면 요약이 없는 것으로 본다. 관리자 저장을 거절하지 않는 것은 지금 저장 규칙을 바꾸지 않으려는 것이다.
 
 ### 계약
@@ -154,7 +157,7 @@ SavedLoginSafetyLine:
 | id | 보이는 줄 | 글 | 근거 |
 | --- | --- | --- | --- |
 | `CREDENTIALS_SEALED` | 로그인 줄 가운데 아이디와 비밀번호가 저장된 줄 | 아이디와 비밀번호는 암호화해 보관하고, 비서에게는 그 값을 보여 주지도 건네지도 않아요 | [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 결정 표("감싸기", "넣는 곳": 모델, Hermes, 플러그인에 값을 건네지 않는다). `SavedLogins` 와 `SavedLoginFill` 이 칸에 넣는다. 스펙이 말한 "플러그인" 은 플러그인을 없앤 뒤에도 맞도록 "비서" 로 묶었다. 저장한 비밀번호를 넣는 주체를 브라우저 컨테이너 안 서비스로 옮기는 개정([ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md))이 구현돼도 비서가 값을 받지 않는 사실은 같아 이 글은 맞다 |
-| `PAYMENT` | 모든 로그인 줄 | 지금: 구매는 비서가 주문서까지 준비하고 그 탭을 넘겨 직접 결제해요. 결제, 송금, 충전, 증권 주문 단추는 비서가 누르지 않고 탭을 넘겨 직접 눌러요 | 구매 흐름 설계의 [구현 크기와 배포 순서](../purchase-flow/design.md#구현-크기와-배포-순서)(전환 전에는 주문서에서 `ORDER_SHEET` 로 넘긴다, `AgentExecution.LAST_CHOICE_INTAKE` 가 거짓), [브라우저 조작 흐름](../../browser/agent-browser/flow.md#사람-몫-자동-멈춤)의 "사람 몫 자동 멈춤"(결제와 증권 주문 단추는 넘기기 카드로 넘기고 서버도 단추 이름으로 판정한다. 판정은 `page-read.js` 의 `PAYMENT_LABEL`), [ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md). 그 밖의 쓰기는 카드 없이 실행하므로 "승인을 받아요" 라고 쓰지 않는다. DECISION5 |
+| `PAYMENT` | 모든 로그인 줄 | 지금: 구매는 비서가 주문서까지 준비하고 그 탭을 넘겨 직접 결제해요. 결제, 송금, 충전, 증권 주문 단추는 비서가 누르지 않고 탭을 넘겨 직접 눌러요 | 구매 흐름 설계의 [구현 크기와 배포 순서](../purchase-flow/design.md#구현-크기와-배포-순서)(전환 전에는 주문서에서 `ORDER_SHEET` 로 넘긴다, `AgentExecution.LAST_CHOICE_INTAKE` 가 거짓), [브라우저 조작 흐름](../../browser/agent-browser/flow.md#사람-몫-자동-멈춤)의 "사람 몫 자동 멈춤"(누르는 순간 돈이 나가는 단추는 모델이 판단해 넘기기 카드로 넘긴다. 서버는 단추 이름으로 판정하지 않고 결제 화면과 결제 주소로 막는다), [ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md). 그 밖의 쓰기는 카드 없이 실행하므로 "승인을 받아요" 라고 쓰지 않는다. DECISION5 |
 | `PAYMENT`(전환 뒤) | 모든 로그인 줄 | 마지막 선택에서 구매를 맡긴 주문만 비서가 결제 단추까지 눌러요. 결제 비밀번호, 보안 키패드, 결제 앱 승인은 탭을 넘겨 직접 해요 | [ADR-20261214 / purchase-last-choice](../../../adr/ADR-20261214-purchase-last-choice.md). 아래 "결제 줄을 바꾸는 때" 를 따른다 |
 | `COOKIES_IN_PROFILE` | 모든 로그인 줄 | 로그인 상태는 나만 쓰는 브라우저에 남아요 | [사용자별 실행 경계](../../../code-architecture.md#사용자별-실행-경계)의 `내 브라우저` 중계 줄(사용자마다 브라우저 컨테이너와 프로필 디렉터리가 따로다) |
 | `PROVIDER_PERSON_STEPS` | 간편 로그인 계정 역할의 로그인 줄 | 간편 로그인 중 휴대폰 승인, 인증번호, 보안문자, 정보 제공 동의가 나오면 직접 해요 | [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 2026-12-04 개정(그런 화면이 나오면 다른 방식으로 넘어가지 않고 사람에게 넘긴다) |
@@ -165,12 +168,12 @@ SavedLoginSafetyLine:
 - 차례는 표의 차례다. 아이디와 비밀번호 없이 간편 로그인 방식만 저장한 로그인 줄에는 `CREDENTIALS_SEALED` 를 보이지 않는다. 그 줄에는 사실이 아니기 때문이다
 - 줄의 저장값 유무는 서버가 `BrowserSavedLogin.hasValues` 로 본다. 목록의 `username` 은 기록을 보이는 조건에 따라 비어 있을 수 있어 쓰지 않는다
 - 간편 로그인 계정 역할인 줄의 "할 수 있는 일" 은 맞는 작업 지식의 요약 뒤에 계정 글을 더한 것이다. 맞는 요약이 없으면 사이트 공통 글을 빼고 계정 글만 둔다(DECISION4)
-- 간편 로그인 계정 역할은 같은 사용자의 다른 로그인 줄 가운데 로그인 방식이 `PROVIDER` 이고 방식의 `site`(제공자 등록 도메인)가 이 줄의 `site` 인 것이 하나라도 있고, 이 줄이 다시 로그인에 쓰일 수 있을 때다. 쓰일 수 있다는 것은 저장값을 꺼내는 `SavedLogins.open` 의 조건과 같은 `hasValues() && enabled() && status().usable()` 이다. 방식만 고르는 `SavedLogins.target` 의 조건은 값 없는 줄도 통과시켜 쓰지 않는다. 값 없이 방식만 저장한 제공자 줄이나 스위치를 끈 줄에 계정 글과 `PROVIDER_PERSON_STEPS` 를 보이면 거짓 약속이 되기 때문이다. 단위 테스트의 합성 줄에 값 없는 제공자 줄과 꺼진 제공자 줄을 넣는다. 사이트 목록이 아니라 사용자 데이터로 정한다. 제공자를 모르는 옛 기록(`site` 가 없는 방식)은 세지 않는다. 저장한 제공자 줄은 다른 줄이 아직 그 제공자를 기록하지 않았어도 간편 로그인에 쓰일 수 있다([ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 2026-12-04 개정). 그 줄은 처음 쓰이기 전까지 계정 글과 `PROVIDER_PERSON_STEPS` 가 빠진다. 사실과 다른 약속이 아니라 덜 알리는 쪽이라 받아들인다. 미리 알리려면 모든 로그인 줄을 계정 역할로 봐야 해서 계정이 아닌 사이트에도 맞지 않는 글이 붙는다
+- 간편 로그인 계정 역할은 같은 사용자의 다른 로그인 줄 가운데 스위치가 켜져 있고 로그인 방식이 `PROVIDER` 이고 방식의 `site`(제공자 등록 도메인)가 이 줄의 `site` 인 것이 하나라도 있고, 이 줄이 다시 로그인에 쓰일 수 있을 때다. 쓰일 수 있다는 것은 저장값을 꺼내는 `SavedLogins.open` 의 조건과 같은 `hasValues() && enabled() && status().usable()` 이다. 방식만 고르는 `SavedLogins.target` 의 조건은 값 없는 줄도 통과시켜 쓰지 않는다. 값 없이 방식만 저장한 제공자 줄이나 스위치를 끈 줄에 계정 글과 `PROVIDER_PERSON_STEPS` 를 보이면 거짓 약속이 되기 때문이다. 단위 테스트의 합성 줄에 값 없는 제공자 줄과 꺼진 제공자 줄을 넣는다. 사이트 목록이 아니라 사용자 데이터로 정한다. 제공자를 모르는 옛 기록(`site` 가 없는 방식)은 세지 않는다. 저장한 제공자 줄은 다른 줄이 아직 그 제공자를 기록하지 않았어도 간편 로그인에 쓰일 수 있다([ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 2026-12-04 개정). 그 줄은 처음 쓰이기 전까지 계정 글과 `PROVIDER_PERSON_STEPS` 가 빠진다. 사실과 다른 약속이 아니라 덜 알리는 쪽이라 받아들인다. 미리 알리려면 모든 로그인 줄을 계정 역할로 봐야 해서 계정이 아닌 사이트에도 맞지 않는 글이 붙는다
 - 사람이 연 대화에서만 구매하고 예약 작업에서는 하지 않는다는 사실, "끊기" 가 지우는 범위처럼 스펙 표에 없는 사실은 줄로 만들지 않는다(스펙 REQ3)
 
 ### 결제 줄을 바꾸는 때
 
-`PAYMENT` 의 글은 일반 대화의 구매가 [신규 접수 전환](../purchase-flow/design.md#구현-크기와-배포-순서)을 마쳤는지로 고른다. 새 상수를 두지 않고 전환 여부를 이미 가진 `AgentExecution.LAST_CHOICE_INTAKE` 를 읽어 고른다. 상수가 둘이면 전환 PR 이 하나만 뒤집어 화면이 거짓 글을 보일 수 있다. `browser.login` 이 `usage.execution` 을 직접 읽지 못하면 포트로 읽는다. 그러면 아래 줄 더하기 없이 전환 PR 이 그 값을 뒤집을 때 글이 함께 바뀐다.
+`PAYMENT` 의 글은 일반 대화의 구매가 [신규 접수 전환](../purchase-flow/design.md#구현-크기와-배포-순서)을 마쳤는지로 고른다. 새 상수를 두지 않고 전환 여부를 이미 가진 `AgentExecution.LAST_CHOICE_INTAKE` 를 읽어 고른다. 상수가 둘이면 전환 PR 이 하나만 뒤집어 화면이 거짓 글을 보일 수 있다. `browser` 는 층 순서에서 `usage` 보다 아래라 직접 읽지 못한다. 그래서 포트 `PurchaseHandoffMode` 로 읽고 `connector.offer.application.PurchaseIntakeMode` 가 구현한다(`usage.execution.application` 도 클래스 상한이다). 그러면 아래 줄 더하기 없이 전환 PR 이 그 값을 뒤집을 때 글이 함께 바뀐다.
 
 - 두 글을 모두 코드에 두고 그 값으로 고른다. 어느 PR 이 먼저 머지돼도 글이 지금 동작과 같다
 - 전환 PR 이 그 값 대신 다른 신호로 전환하게 바뀌면, 그 PR 이 이 선택도 함께 옮긴다. 이 기능의 backend PR 이 구매 흐름 설계의 신규 접수 전환 절에 그 한 줄을 더한다
