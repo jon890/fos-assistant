@@ -353,10 +353,23 @@ public class MemoryMerges {
         }
         return memories.findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope.USER, userId, key).stream()
             .filter(row -> mergedInto(row).isPresent())
-            .map(this::relinkTargetOf)
+            .map(this::liveTargetOf)
             .flatMap(Optional::stream)
-            .filter(MemoryTopics::personal)
             .findFirst();
+    }
+
+
+    /**
+     * 대기 줄이 합쳐 들어간 문서를 지금 쓰는 중인 문서까지 따라간다. A 를 B 로, B 를 다른 key 의 C 로 합쳤으면 key 가 남은 B 에서 멈추지 않고 C 를 낸다.
+     * 확정 때 본문을 고치는 {@link #relinkTargetOf} 는 B 의 key 로 옮겨 B 의 확정이 다시 옮기게 두지만, 풀이는 지금 읽을 문서가 필요하다.
+     */
+    private Optional<Memory> liveTargetOf(Memory pending) {
+        Set<Long> seen = new HashSet<>(Set.of(pending.id()));
+        Optional<Memory> target = mergedInto(pending).flatMap(memories::findById);
+        while (target.isPresent() && !MemoryTopics.personal(target.get()) && mergedInto(target.get()).isPresent() && seen.add(target.get().id())) {
+            target = mergedInto(target.get()).flatMap(memories::findById);
+        }
+        return target.filter(MemoryTopics::personal);
     }
 
 

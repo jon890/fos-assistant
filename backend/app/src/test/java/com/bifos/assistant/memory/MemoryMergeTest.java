@@ -522,6 +522,20 @@ class MemoryMergeTest {
     }
 
 
+    @Test
+    @DisplayName("되돌리기 대기 중에 A 를 다른 key 의 B 로, B 를 또 다른 key 의 C 로 합치면 [[A 의 key]] 는 key 가 남은 B 에서 멈추지 않고 C 로 풀린다")
+    void resolvesOldKeyThroughTwoMerges() {
+        Long first = knowledgeWrite("ankle-a", "발목 메모", "점프는 피한다", List.of()).memoryId();
+        Long linking = knowledgeWrite("week-plan", "이번 주", "[[ankle-a]] 를 본다", List.of()).memoryId();
+        Long middle = knowledgeWrite("ankle-b", "발목", "점프는 피한다. 반깁스 중", List.of(first)).memoryId();
+        KnowledgeResult last = healthDoc("ankle-c", "왼쪽 발목", "점프는 피한다. 반깁스 중. 다음 주 진료", List.of(middle));
+
+        assertThat(merges.resolveOldKey(DAD.id(), "ankle-a")).map(Memory::id).contains(last.memoryId());
+        assertThat(knowledge.appendixOf(DAD, WIDE, memories.findById(linking).orElseThrow()))
+            .contains("[[ankle-a]] 번호 " + last.memoryId() + ": 왼쪽 발목");
+    }
+
+
     private KnowledgeResult healthDoc(String key, String title, String content, List<Long> replaces) {
         return knowledge.write(DAD, WIDE, request(key, title, content, replaces, "health"), null);
     }

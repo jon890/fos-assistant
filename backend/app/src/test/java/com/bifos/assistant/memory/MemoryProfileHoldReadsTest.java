@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.InstructionScope;
+import com.bifos.assistant.memory.application.MemoryLinks;
 import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.MemoryRevisionWriter;
 import com.bifos.assistant.memory.application.MemoryService;
@@ -90,6 +91,9 @@ class MemoryProfileHoldReadsTest {
 
     @Autowired
     MemoryMerges merges;
+
+    @Autowired
+    MemoryLinks links;
 
     @Autowired
     MemoryRevisionWriter revisionWriter;
@@ -289,6 +293,23 @@ class MemoryProfileHoldReadsTest {
 
         assertThat(context.instructions()).contains("- 부를 이름: 지수").contains("김치를 좋아해").doesNotContain("철수");
         assertThat(context.turnMemory()).contains("주말마다 등산을 간다").doesNotContain("철수");
+    }
+
+
+    @Test
+    @DisplayName("프로필로 옮기는 중인(가림이 있는) 기억은 깨진 연결이 있어도 하루 정리의 깨진 연결 재료에 없고 출처 없는 고치기도 받지 않는다")
+    void heldMemoryIsNotBrokenLinkSource() {
+        Memory[] made = inTransaction(() -> {
+            Memory held = create("호칭과 운동", "철수라고 불러. 운동은 [[missing-plan]] 을 본다", false);
+            holds.write(held, MemoryProfileHold.split(held.revision(),
+                List.of(new Segment("name", "철수라고 불러."), new Segment(null, " 운동은 [[missing-plan]] 을 본다")), "운동", null));
+            Memory open = create("독서", "읽을 책은 [[missing-books]] 에 있다", false);
+            return new Memory[] {held, open};
+        });
+
+        assertThat(links.brokenIn(user.id(), Set.of("core"))).extracting(link -> link.memoryId()).containsExactly(made[1].id());
+        assertThat(links.fixable(user.id(), Set.of("core"), made[0].id())).isFalse();
+        assertThat(links.fixable(user.id(), Set.of("core"), made[1].id())).isTrue();
     }
 
 
