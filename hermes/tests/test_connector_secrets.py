@@ -337,7 +337,7 @@ class RemoteSecretsTest(SecretsFixture):
         self.assertTrue((self.vault_dir / "c3.json").exists())
 
     def test_remote_purge_shapes(self):
-        """본문과 플러그인 방식이 맞지 않거나 중계 주소가 틀리면 400 이다. 아무것도 쓰지 않는다."""
+        """본문과 플러그인 방식이 맞지 않거나 중계 주소가 틀리거나 옛 `oauth_moved` 가 있으면 400 이다. 아무것도 쓰지 않는다."""
         before = self.tree("alice")
         for status, _ in (
                 self.call(PURGE, vault="c3", connector=REMOTE, values_url=VALUES_URL, profiles=["alice"]),
@@ -347,6 +347,7 @@ class RemoteSecretsTest(SecretsFixture):
                 self.remote_purge({"alice": RELAY_URL, "bob": RELAY_URL}, profiles=("alice", "bob")),
                 self.remote_purge({"alice": "http://127.0.0.1:9/internal/connector-values"}),
                 self.remote_purge({"alice": RELAY_URL + "#x"}),
+                self.remote_purge(oauth_moved=True),
                 self.call(PURGE, vault="c3", connector=REMOTE, relay_urls={"alice": RELAY_URL}, values_url=VALUES_URL,
                           profiles=["alice"])):
             self.assertEqual(status, 400)
