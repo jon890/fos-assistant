@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
 import com.bifos.assistant.connector.handoff.application.port.PaymentSubtaskInputs;
 import com.bifos.assistant.connector.payment.application.port.PaymentOrderLookup;
@@ -20,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 /**
  * 결제 묶음의 일을 이어 간다(docs/features/connectors/payment-handoff/design.md 의 「두 경계」 의 이어 가기). 맡긴 일이면 그 하위 작업을 다시 실행하고, 없으면
@@ -34,12 +36,14 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     private final ConnectorActionRepository actions;
     private final PaymentFlowCodec codec;
+    private final LastChoiceOffers choices;
     private final AppUserRepository users;
     private final HandoffLoginContinuation conversations;
     private final SubtaskScheduler subtasks;
 
 
     @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void request(Long rootId, Set<PaymentOrderReport.Source> sources) {
         resume(rootId);
     }
@@ -109,6 +113,10 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             // 할 일로 내린 묶음은 할 일이 닫히거나 "지금 하기" 를 누를 때까지 하위 작업을 끝내지 않고 붙잡는다(설계 「다시 알림 시계와 할 일로 내리기(REQ7, REQ8, PR2)」)
             if (flow.phase() == PaymentPhase.CHECKING || flow.phase() == PaymentPhase.RESUBMITTING || flow.phase() == PaymentPhase.DEFERRED) {
                 busy = true;
+            } else if (flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING
+                && choices.freshSelection(subtaskId, first.id()).isPresent()) {
+                // 새 카드가 붙으면 해당 카드의 사람 대기와 재개 입력을 따른다.
+                continue;
             } else if (input == null) {
                 input = instruction(flow);
             }
@@ -119,6 +127,15 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     /** 묶음 상태에 맞는 이어 갈 글이다. 비서가 할 일이 없는 상태면 null 이다. */
     static String instruction(PaymentFlow flow) {
+        if (flow.kind() == PaymentKind.LAST_CHOICE) {
+            if (flow.phase() == PaymentPhase.REOPENING) {
+                // 재시도 조건과 인상 확인은 상품 카드의 재개 입력에서 읽는다.
+                return null;
+            }
+            if (flow.phase() == PaymentPhase.REAPPROVING) {
+                return "[구매 다시 선택] 두 내역에 이 주문이 없어 지금 가격과 조건을 다시 조회한다. purchase_candidates로 새 카드를 열고 사람의 선택을 기다린다. 이전 선택으로 결제하지 않는다.";
+            }
+        }
         return switch (flow.phase()) {
             case LOOKUP -> flow.lookup() == null ? null : lookupText(flow);
             case WRAPPING -> "[결제 정리] 사용자가 결제를 마쳤다. 넘겼던 결제 화면에 팝업이 있으면 닫기나 거절 쪽 단추로 닫고 주문 완료 화면까지 간다. "
@@ -134,6 +151,12 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
 
     private static String lookupText(PaymentFlow flow) {
+        if (flow.kind() == PaymentKind.LAST_CHOICE) {
+            return "[주문 확인] " + flow.orderSince() + "부터 결제와 주문 두 내역을 확인한다. 새 주문이나 결제는 하지 않는다. "
+                + "payment_orders_report에 lookupId=" + flow.lookup().lookupId() + ", ordersReadable, paymentsReadable과 둘 다 읽었는지 readable을 적는다. "
+                + "각 줄에 source, orderKey(주문 구별 표식), product, options(없으면 빈 배열), quantity, orderedAt, status(주문이 성립한 줄만 CONFIRMED, 취소·대기·불확실하면 보이는 상태), "
+                + "amountKrw와 amountKind(주문 합계 ORDER_TOTAL, 청구액 CHARGE)를 보이는 대로 적는다. 읽지 못한 내역은 빈 내역으로 보고하지 않는다.";
+        }
         String where = flow.kind() == PaymentKind.AUTH ? "결제 내역과 주문 내역" : "주문 내역";
         return "[결제 확인] 결제 결과를 확인해야 한다. 사람이 화면을 마쳤거나 넘기기가 만료된 뒤에만 browser_page_open 으로 그 사이트의 " + where + "을 읽는다. "
             + "읽은 주문 후보를 payment_orders_report 로 lookupId=" + flow.lookup().lookupId() + " 와 함께 보고한다. "

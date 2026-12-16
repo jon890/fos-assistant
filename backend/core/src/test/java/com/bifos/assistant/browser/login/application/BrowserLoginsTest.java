@@ -493,7 +493,7 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("같은 넘기기에 요청이 겹치면 뒤의 것은 BROWSER_LOGIN_BUSY 이고 운전기는 한 번 돈다")
+    @DisplayName("같은 넘기기에 요청이 겹치면 뒤의 제출은 BROWSER_LOGIN_BUSY, 카드 읽기는 판단 중이고 운전기는 한 번 돈다")
     void concurrentRequestIsBusy() throws Exception {
         UUID key = UUID.randomUUID();
         CountDownLatch filling = new CountDownLatch(1);
@@ -511,8 +511,7 @@ class BrowserLoginsTest {
             LoginValues late = values("username", USER, "password", SECRET);
             assertThatThrownBy(() -> CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, late)))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
-            assertThatThrownBy(() -> logins.view(OWNER, key, STUCK))
-                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+            assertThat(logins.view(OWNER, key, STUCK).step()).as("값을 넣는 중의 카드 읽기는 바쁨 대신 판단 중이다").isEqualTo(LoginStep.JUDGING);
             assertThat(late.get("password")).as("거절한 값도 지운다").get().satisfies(bytes -> assertThat(bytes).containsOnly((byte)0));
             release.countDown();
             assertThat(first.get(5, TimeUnit.SECONDS).step()).isEqualTo(LoginStep.WRONG);

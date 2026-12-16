@@ -15,11 +15,12 @@ public enum PaymentPhase {
     DONE,
     UNKNOWN,
     TODO_DONE,
+    NOT_SENT,
     STOPPED;
 
 
     private static final Set<PaymentPhase> WAITING = Set.of(CHECKING, WRAPPING, LOOKUP, RESUBMITTING, REOPENING, REAPPROVING);
-    private static final Set<PaymentPhase> ENDED = Set.of(DONE, UNKNOWN, TODO_DONE, STOPPED);
+    private static final Set<PaymentPhase> ENDED = Set.of(DONE, UNKNOWN, TODO_DONE, NOT_SENT, STOPPED);
 
 
     /** 서버나 비서, 새 승인 카드를 기다리는 상태인가. 기다림 시각을 적는 상태는 이것보다 넓다({@link #timed()}). */

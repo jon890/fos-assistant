@@ -1384,7 +1384,11 @@ test(
               documentUrl: raw.url,
             })
           ).done;
-        return { step, perform };
+        const row = (label: string) =>
+          raw.elements.find((each) => each.label === label) as
+            | (Element & { human_only?: boolean })
+            | undefined;
+        return { step, perform, row };
       };
       const { step, perform } = await read();
       assert.equal(
@@ -1414,6 +1418,24 @@ test(
         1,
       );
       assert.equal(await page.getByText(mail).getAttribute("data-open"), "yes");
+
+      // 이름에 주문이 든 보기용 링크도 사람 몫이 아니라 비서가 그대로 연다(사용자 결정 2026-12-15)
+      await page.setContent(
+        `<a href="${new URL("/order/list", URL_NOW).href}">주문 내역 모아보기</a>`,
+      );
+      const orders = await read();
+      assert.equal(orders.row("주문 내역 모아보기")?.human_only, undefined);
+      assert.equal(
+        await orders.perform(
+          orders.step("주문 내역 모아보기", "goto", {
+            free: true,
+            href: new URL("/order/list", URL_NOW).href,
+          }),
+        ),
+        1,
+      );
+      await page.waitForLoadState("domcontentloaded");
+      assert.equal(new URL(page.url()).pathname, "/order/list");
 
       for (const title of [
         "주문 내역",
@@ -1517,15 +1539,9 @@ test(
       for (const label of ["구매하기", "구매하기구매하기", "다음 단계"]) {
         await page.setContent(`<button onclick="document.querySelector('select').hidden=false">${label}</button>
           <select hidden><option>라벤더</option></select>`);
+        // 이름에 구매가 들어도 사람 몫이 아니다. 돈이 나가는 단추인지는 모델이 판단한다(사용자 결정 2026-12-15)
         const options = await read();
-        if (label.startsWith("구매")) {
-          assert.equal(
-            await options.perform(
-              options.step(label, "click", { effect: "approved" }),
-            ),
-            0,
-          );
-        }
+        assert.equal(options.row(label)?.human_only, undefined);
         const open = options.step(label, "click", { effect: "delegated" });
         assert.equal(await options.perform(open), 1);
         assert.equal(await page.locator("select").isVisible(), true);
@@ -1693,7 +1709,7 @@ test(
         0,
       );
       assert.equal(await perform(step("혜택 포기하기")), 0);
-      assert.equal(await perform(step("가입하기", "payment-confirm")), 0);
+      // 결제 화면 안에서는 이름과 상관없이 판단이 고른 단추를 확정으로 받는다. 어느 단추인지는 Control Plane 의 판단과 일회 권한이 정한다
       assert.equal(await perform(step("결제 확정", "payment-dismiss")), 0);
       assert.equal(await perform(step("7", "payment-confirm")), 0);
       assert.equal(await perform(step("7", "payment-dismiss")), 0);
@@ -1704,6 +1720,92 @@ test(
         await page.locator("output").textContent(),
         "혜택 포기하기|결제 확정|",
       );
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
+  "격리 Chromium의 결제 화면에서 이름이 정확히 맞지 않는 결제 단추도 확정 명령으로 누르고, 결제 화면이 아니면 확정 명령을 거절한다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium, selectors } = await import("playwright-core");
+    const engine = "fospaymentagree";
+    await selectors.register(
+      engine,
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({
+        offline: true,
+        serviceWorkers: "block",
+      });
+      const page = await context.newPage();
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: "<!doctype html><title>주문</title>",
+        }),
+      );
+      await page.goto("https://shop.example.org/order/step2");
+      const driver = playwrightDriver(
+        page,
+        await context.newCDPSession(page),
+        engine,
+      );
+      const attempt = async (html: string) => {
+        await page.setContent("<!doctype html>" + html);
+        const raw = (await driver.read()) as {
+          url: string;
+          document: string;
+          payment_screen: boolean;
+          elements: Element[];
+        };
+        const rows = screenRows(raw, publicUrl);
+        const idx = raw.elements.findIndex(
+          (row) => row.label === "동의하고 결제하기",
+        );
+        assert.notEqual(idx, -1);
+        const done = (
+          await run(driver, {
+            ...request([
+              {
+                action: "click",
+                target: targetRow(rows[idx]),
+                effect: "payment-confirm",
+              },
+            ]),
+            document: raw.document,
+            documentUrl: raw.url,
+          })
+        ).done;
+        return { done, screen: raw.payment_screen };
+      };
+      const clicked = `<output></output><script>
+        document.addEventListener("click", e => document.querySelector("output").textContent += e.target.textContent + "|");
+      </script>`;
+      // 결제 수단을 고르는 주문서다. 확정 단추 이름은 정확 일치 목록에 없다
+      const sheet = await attempt(`<h2>결제 수단</h2>
+        <label><input type="radio" name="pay" checked>카드</label>
+        <button type="button">동의하고 결제하기</button>${clicked}`);
+      assert.equal(sheet.screen, true);
+      assert.equal(sheet.done, 1);
+      assert.equal(
+        await page.locator("output").textContent(),
+        "동의하고 결제하기|",
+      );
+      // 결제 화면이 아닌 상품 화면에서는 같은 이름의 단추라도 확정 명령으로 누르지 않는다
+      const product = await attempt(
+        `<h1>상품</h1><button type="button">동의하고 결제하기</button>${clicked}`,
+      );
+      assert.equal(product.screen, false);
+      assert.equal(product.done, 0);
+      assert.equal(await page.locator("output").textContent(), "");
     } finally {
       await browser.close();
     }
@@ -2320,8 +2422,10 @@ test(
         await page.setContent(
           `<button onclick="location.href='${destination}'">구매하기</button>`,
         );
-        assert.equal((await (await action("구매하기", "approved"))()).done, 0);
+        // 이름으로는 사람 몫을 정하지 않는다. 구매를 맡기지 않은 일반 조작으로 눌러도 결제 주소로 가는 문서 요청을 감시가 막아 상품 화면에 남는다
+        await (await action("구매하기", "write"))().catch(() => undefined);
         assert.equal(page.url(), product);
+        assert.ok(!sent.includes("GET " + destination), destination);
         assert.equal((await (await action("구매하기", "delegated"))()).done, 1);
         assert.equal(sent.at(-1), "GET " + destination);
         assert.equal(page.url(), destination);
@@ -2489,6 +2593,67 @@ test("화면 서비스는 같은 탭과 문서의 제출 하나와 연결된 GET
   assert.equal(events.listenerCount("Runtime.bindingCalled"), 0);
   assert.equal(events.listenerCount("Fetch.requestPaused"), 0);
 });
+
+test(
+  "맡긴 주문서에서만 문구가 다른 결제 단추를 누르고 인증과 비밀 양식은 다시 검사한다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.route("**/*", (route) =>
+        route.fulfill({ body: "<html></html>" }),
+      );
+      await page.goto("https://checkout.example.org/payment");
+      const read = async (purchaseAssigned: boolean) =>
+        (await page.evaluate(
+          pageExpression({ op: "read", purchaseAssigned }),
+        )) as {
+          elements: {
+            ref: string;
+            label: string;
+            kind: string;
+            delegatable?: boolean;
+          }[];
+        };
+      for (const label of ["18,900원 결제하기", "주문 확정"]) {
+        await page.setContent(
+          `<button onclick="document.title+='1'">${label}</button>`,
+        );
+        assert.ok(!(await read(false)).elements[0].delegatable);
+        const row = (await read(true)).elements[0];
+        assert.equal(row.delegatable, true);
+        const command = {
+          op: "click",
+          ref: row.ref,
+          kind: row.kind,
+          label: row.label,
+          effect: "delegated",
+          purchaseAssigned: true,
+        };
+        await page.evaluate(pageExpression(command));
+        assert.equal(await page.title(), "1");
+        await page.setContent(
+          `<form><input type="password"><button>${label}</button></form>`,
+        );
+        assert.ok((await read(true)).elements.every((row) => !row.delegatable));
+        await page.setContent(
+          `<h2>앱에서 승인해 주세요</h2><button>${label}</button>`,
+        );
+        assert.equal(
+          ((await page.evaluate(pageExpression(command))) as { ok: boolean })
+            .ok,
+          false,
+        );
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+);
 
 test(
   "구매를 맡겨도 로그인 비밀번호와 결제 비밀번호, 카드번호, 키패드, 추가 인증은 직접 조작하지 않는다",

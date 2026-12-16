@@ -1,36 +1,11 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { pageExpression } from "../../../browser-image/service/page-read.ts";
 
 /**
- * Control Plane 이 「내 브라우저」 탭에서 돌리는 읽기 식(`backend/core/src/main/resources/browser/page-read.js`)을 실제 Chrome 에서 돌린다.
+ * 이미지의 「내 브라우저」 읽기 식(`browser-image/service/page-read.ts`)을 실제 Chrome 에서 돌린다.
  * 사람만 할 요소의 판정과, 요소 하나를 다루는 명령이 승인 때와 다른 요소를 건드리지 않는지 본다
  * (docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 서버를 부르지 않는다.
  */
-const SOURCE = readFileSync(
-  join(
-    import.meta.dirname,
-    "../../../backend/core/src/main/resources/browser/page-read.js",
-  ),
-  "utf8",
-)
-  .replace(
-    "__FINANCIAL_DOMAINS__",
-    readFileSync(
-      new URL(
-        "../../../backend/core/src/main/resources/browser/financial-domains.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  )
-  .replace("__MAX_TEXT__", "20000")
-  .replace("__MAX_ELEMENTS__", "150")
-  .replace("__MAX_HUMAN_EXTRA__", "30")
-  .replace("__MAX_PAYMENT_EXTRA__", "10")
-  .replace("__MAX_REF__", "9999")
-  .replace("__MAX_OPTIONS__", "100")
-  .replace("__MAX_ALL_OPTIONS__", "400");
 
 const FORM = `
   <label for="name">이름</label><input id="name" type="text">
@@ -55,20 +30,18 @@ type Row = {
   label: string;
   human_only?: boolean;
   reason?: string;
+  delegatable?: boolean;
 };
 
 function read() {
-  return SOURCE.replace("__COMMAND__", "null");
+  return pageExpression();
 }
 
 function command(ref: string, op: string, kind: string, label: string) {
-  return SOURCE.replace(
-    "__COMMAND__",
-    JSON.stringify({ ref, op, kind, label }),
-  );
+  return pageExpression({ ref, op, kind, label });
 }
 
-test("인증번호 칸과 결제 링크는 사람만 할 요소이고 편집기는 편집기 요소다 @both", async ({
+test("인증번호 칸은 사람만 할 요소이고, 이름에 결제가 든 링크는 결제 화면이 아니면 보통 링크이며, 편집기는 편집기 요소다 @both", async ({
   page,
 }) => {
   await page.setContent(FORM);
@@ -79,11 +52,9 @@ test("인증번호 칸과 결제 링크는 사람만 할 요소이고 편집기�
     human_only: true,
     reason: "secret",
   });
-  expect(byLabel.get("결제하기")).toMatchObject({
-    kind: "link",
-    human_only: true,
-    reason: "payment",
-  });
+  // 이름의 낱말로 사람 몫을 정하지 않는다(사용자 결정 2026-12-15)
+  expect(byLabel.get("결제하기")).toMatchObject({ kind: "link" });
+  expect(byLabel.get("결제하기")?.human_only).toBeUndefined();
   expect(byLabel.get("본문")).toMatchObject({ kind: "editor" });
   expect(byLabel.get("이름")?.human_only).toBeUndefined();
   expect((byLabel.get("결제하기") as Row & { href?: string }).href).toMatch(
@@ -110,7 +81,7 @@ test("숫자 한 글자 단추와 빈 단추가 한 덩어리에 10개 이상 �
   expect(rest.every((row) => row.human_only === undefined)).toBe(true);
 });
 
-test("요소가 상한을 넘어도 뒤쪽의 구매 단추는 보이는 차례의 번호로 남고, 일반 요소는 빠지며 명령은 앞쪽 요소를 그대로 누른다 @both", async ({
+test("요소가 상한을 넘어도 뒤쪽의 구매 준비 링크는 사람 몫이 아닌 위임 가능 요소로 남고, 일반 요소는 빠지며 명령은 앞쪽 요소를 그대로 누른다 @both", async ({
   page,
 }) => {
   const menu = Array.from(
@@ -138,19 +109,20 @@ test("요소가 상한을 넘어도 뒤쪽의 구매 단추는 보이는 차례�
   expect(value.elements_truncated).toBe(true);
   expect(value.elements).toHaveLength(151);
   expect(value.elements[149]).toMatchObject({ ref: "e150", label: "메뉴 150" });
+  // 구매를 맡긴 탭이 누를 수 있게 결제 단추 몫의 자리에 남긴다. 사람 몫은 아니다(사용자 결정 2026-12-15)
   expect(value.elements[150]).toMatchObject({
     ref: "e202",
     kind: "link",
     label: "구매하기",
-    human_only: true,
-    reason: "payment",
+    delegatable: true,
   });
+  expect(value.elements[150].human_only).toBeUndefined();
   expect(
     value.elements.find((row) => row.label === "장바구니"),
   ).toBeUndefined();
   expect(
     await page.evaluate(command("e202", "click", "link", "구매하기")),
-  ).toMatchObject({ ok: false });
+  ).toMatchObject({ ok: true });
   expect(
     await page.evaluate(command("e201", "click", "button", "장바구니")),
   ).toMatchObject({ ok: false });
@@ -161,10 +133,10 @@ test("요소가 상한을 넘어도 뒤쪽의 구매 단추는 보이는 차례�
     await page.evaluate(
       () => (window as unknown as { clicked: string[] }).clicked,
     ),
-  ).toEqual(["메뉴 3"]);
+  ).toEqual(["구매하기", "메뉴 3"]);
 });
 
-test("상한 뒤에 등록 단추가 많아도 양식 단추를 포함한 구매 단추 몫은 남고, 단추와 링크가 아닌 요소는 보지 않는다 @both", async ({
+test("상한 뒤에 등록 단추가 많아도 결제 화면의 확정 단추 몫은 남고, 이름에 구매가 든 링크와 링크가 아닌 요소는 보지 않는다 @both", async ({
   page,
 }) => {
   const menu = Array.from(
@@ -176,17 +148,14 @@ test("상한 뒤에 등록 단추가 많아도 양식 단추를 포함한 구매
     () => `<button type="button">리뷰 등록</button>`,
   ).join("");
   await page.setContent(
-    `${menu}<input type="password" aria-label="비밀번호">${reviews}<a href="#buy">구매하기</a><form><button>바로 구매</button></form>`,
+    `${menu}<input type="password" aria-label="비밀번호">${reviews}<a href="#buy">구매하기</a><form><button>결제하기</button></form>`,
   );
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
   expect(rows.filter((row) => row.label === "리뷰 등록")).toHaveLength(0);
-  expect(rows.find((row) => row.label === "구매하기")).toMatchObject({
-    ref: "e192",
-    reason: "payment",
-  });
-  // 양식을 제출하는 구매 단추도 결제 단추 몫으로 남는다
-  expect(rows.find((row) => row.label === "바로 구매")).toMatchObject({
+  expect(rows.find((row) => row.label === "구매하기")).toBeUndefined();
+  // 양식을 제출하는 확정 단추가 있으면 결제 화면이고, 그 단추는 결제 확정 몫으로 남는다
+  expect(rows.find((row) => row.label === "결제하기")).toMatchObject({
     ref: "e193",
     human_only: true,
     reason: "payment",
@@ -235,16 +204,13 @@ test("목록의 금융 호스트와 그 하위 도메인에서 확인 및 양식
           (row) => row.label === "확인" && row.kind === kind,
         )!;
         for (const allowHuman of [false, true]) {
-          const submit = SOURCE.replace(
-            "__COMMAND__",
-            JSON.stringify({
-              ref: confirmation.ref,
-              op: "click",
-              kind,
-              label: "확인",
-              allow_human: allowHuman,
-            }),
-          );
+          const submit = pageExpression({
+            ref: confirmation.ref,
+            op: "click",
+            kind,
+            label: "확인",
+            allow_human: allowHuman,
+          });
           expect(await page.evaluate(submit)).toMatchObject({ ok: false });
         }
       }
@@ -266,7 +232,7 @@ test("결제 문구가 없는 제출 단추는 일반 쓰기 요소다 @both", a
   ).toBeUndefined();
 });
 
-test("탈퇴와 해지와 계정 설정은 조작할 수 있고 매수와 매도는 사람에게 넘긴다 @both", async ({
+test("탈퇴, 해지, 계정 설정, 매수, 매도 단추는 이름으로 사람 몫이 되지 않는다 @both", async ({
   page,
 }) => {
   await page.setContent(
@@ -274,14 +240,8 @@ test("탈퇴와 해지와 계정 설정은 조작할 수 있고 매수와 매도
   );
   const rows = ((await page.evaluate(read())) as { elements: Row[] }).elements;
 
-  expect(rows.filter((row) => row.human_only).map((row) => row.label)).toEqual([
-    "매수",
-    "매도",
-    "Sell",
-    "Submit Order",
-    "Trade",
-    "주식 매매",
-  ]);
+  // 돈이 나가는 단추인지는 모델이 판단해 넘긴다(사용자 결정 2026-12-15)
+  expect(rows.filter((row) => row.human_only)).toEqual([]);
 });
 
 test("웹 주소가 없는 빈 탭에서는 같은 이름의 단추라도 누르지 않는다 @both", async ({
@@ -294,7 +254,7 @@ test("웹 주소가 없는 빈 탭에서는 같은 이름의 단추라도 누르
   ).toMatchObject({ ok: false });
 });
 
-test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 꺼진 단추는 건드리지 않는다 @both", async ({
+test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 꺼진 단추는 건드리지 않으며, 이름에 결제가 든 보통 링크는 누른다 @both", async ({
   page,
 }) => {
   await page.setContent(FORM);
@@ -315,8 +275,13 @@ test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 �
     await page.evaluate(command(ref("다음"), "click", "button", "다른 이름")),
   ).toMatchObject({ ok: false });
   expect(
-    await page.evaluate(command(ref("결제하기"), "click", "link", "결제하기")),
+    await page.evaluate(
+      command(ref("인증번호 6자리"), "focus", "input", "인증번호 6자리"),
+    ),
   ).toMatchObject({ ok: false });
+  expect(
+    await page.evaluate(command(ref("결제하기"), "click", "link", "결제하기")),
+  ).toMatchObject({ ok: true });
   expect(
     await page.evaluate(command(ref("제출"), "click", "button", "제출")),
   ).toMatchObject({ ok: false });
@@ -327,7 +292,7 @@ test("명령은 이름이 같은 요소만 누르고, 사람만 할 요소와 �
     await page.evaluate(
       () => (window as unknown as { clicked: string[] }).clicked,
     ),
-  ).toEqual(["다음"]);
+  ).toEqual(["결제하기", "다음"]);
 });
 
 test("글자 넣기 명령은 그 칸에 초점을 옮기고, 넣은 글은 화면의 요소 목록을 바꾸지 않는다 @both", async ({
@@ -591,10 +556,7 @@ test("펼치기 명령은 free_click 이 그대로일 때만 누른다 @both", a
       );
   });
   const free = (ref: string, kind: string, label: string) =>
-    SOURCE.replace(
-      "__COMMAND__",
-      JSON.stringify({ ref, op: "click", kind, label, free: true }),
-    );
+    pageExpression({ ref, op: "click", kind, label, free: true });
 
   expect(await page.evaluate(free("e1", "button", "더 보기"))).toMatchObject({
     ok: true,
@@ -649,6 +611,43 @@ test("읽으려고 누를 수 있는 요소에는 넓힌 누르기 종류가 붙
   });
 });
 
+test("금융 사이트와 결제 화면에서는 읽기만 하는 범위가 누를 수 있는 넓힌 누르기 종류와 펼치기 표시를 붙이지 않는다 @both", async ({
+  page,
+}) => {
+  const kindsOf = async () =>
+    (
+      (await page.evaluate(read())) as {
+        elements: (Row & { click_kind?: string; free_click?: boolean })[];
+      }
+    ).elements
+      .filter((row) => row.click_kind || row.free_click)
+      .map((row) => row.label);
+  const buttons = `<button type="button">다음 달</button><button type="button">매수</button><button type="button">포인트 충전</button><button type="button" aria-expanded="false">충전하기</button>`;
+  // 일반 사이트에서는 이름과 상관없이 정할 수 없는 단추다. 읽기만 하는 범위는 서버의 쓰기 이름 목록이 다시 본다
+  await page.setContent(buttons);
+  expect(await kindsOf()).toEqual([
+    "다음 달",
+    "매수",
+    "포인트 충전",
+    "충전하기",
+  ]);
+  // 결제 화면이면 붙이지 않는다
+  await page.setContent(
+    `<h2>결제 수단</h2><label><input type="radio" checked>카드</label>${buttons}`,
+  );
+  expect(await kindsOf()).toEqual([]);
+  // 금융 사이트 목록의 호스트에서도 붙이지 않는다
+  const url = "https://trade.tossinvest.com/";
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: "<!doctype html>" + buttons,
+    }),
+  );
+  await page.goto(url);
+  expect(await kindsOf()).toEqual([]);
+});
+
 test("넓힌 누르기 명령은 넓힌 누르기 종류가 그대로인 요소만 누르고, 넓히지 않은 명령은 지금처럼 거절한다 @both", async ({
   page,
 }) => {
@@ -666,17 +665,14 @@ test("넓힌 누르기 명령은 넓힌 누르기 종류가 그대로인 요소�
         );
   });
   const free = (ref: string, label: string, wide: boolean) =>
-    SOURCE.replace(
-      "__COMMAND__",
-      JSON.stringify({
-        ref,
-        op: "click",
-        kind: "button",
-        label,
-        free: true,
-        wide,
-      }),
-    );
+    pageExpression({
+      ref,
+      op: "click",
+      kind: "button",
+      label,
+      free: true,
+      wide,
+    });
 
   expect(await page.evaluate(free("e1", "다음 달", false))).toMatchObject({
     ok: false,
@@ -714,16 +710,13 @@ test("문단 나눔 명령은 Enter 로 보내는 편집기에서도 보내지 �
   });
   const run = (op: string, extra: Record<string, string> = {}) =>
     page.evaluate(
-      SOURCE.replace(
-        "__COMMAND__",
-        JSON.stringify({
-          ref: "e1",
-          op,
-          kind: "editor",
-          label: "메시지",
-          ...extra,
-        }),
-      ),
+      pageExpression({
+        ref: "e1",
+        op,
+        kind: "editor",
+        label: "메시지",
+        ...extra,
+      }),
     );
 
   expect(await run("focus")).toMatchObject({ ok: true });
@@ -769,16 +762,13 @@ test("고르기 명령은 이름이 같은 선택지 하나를 고르고 input, 
   });
   const choose = (option: string) =>
     page.evaluate(
-      SOURCE.replace(
-        "__COMMAND__",
-        JSON.stringify({
-          ref: "e1",
-          op: "select",
-          kind: "select",
-          label: "시작 연도",
-          option,
-        }),
-      ),
+      pageExpression({
+        ref: "e1",
+        op: "select",
+        kind: "select",
+        label: "시작 연도",
+        option,
+      }),
     );
 
   expect(await choose("2023")).toMatchObject({ ok: false });
@@ -817,16 +807,13 @@ test("문단 나눔을 보내기로 다뤄 글을 비우는 편집기는 나눈 
   });
   const run = (op: string, extra: Record<string, string> = {}) =>
     page.evaluate(
-      SOURCE.replace(
-        "__COMMAND__",
-        JSON.stringify({
-          ref: "e1",
-          op,
-          kind: "editor",
-          label: "메시지",
-          ...extra,
-        }),
-      ),
+      pageExpression({
+        ref: "e1",
+        op,
+        kind: "editor",
+        label: "메시지",
+        ...extra,
+      }),
     );
 
   expect(await run("focus")).toMatchObject({ ok: true });

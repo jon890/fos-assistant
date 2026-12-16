@@ -29,8 +29,8 @@ public class McpPaymentCalls {
 
     private static final Set<String> HANDOFF_FIELDS = Set.of("tab", "stage", "order");
     private static final Set<String> ORDER_FIELDS = Set.of("siteName", "product", "options", "quantity", "amountKrw");
-    private static final Set<String> REPORT_FIELDS = Set.of("lookupId", "readable", "orders");
-    private static final Set<String> LINE_FIELDS = Set.of("product", "amountKrw", "quantity", "orderedAt", "orderedOn", "source", "status");
+    private static final Set<String> REPORT_FIELDS = Set.of("lookupId", "readable", "orders", "ordersReadable", "paymentsReadable");
+    private static final Set<String> LINE_FIELDS = Set.of("product", "amountKrw", "quantity", "orderedAt", "orderedOn", "source", "status", "orderKey", "options", "amountKind");
     private static final Set<String> STAGES = Set.of("ORDER_SHEET", "VERIFY");
     private static final Set<String> SOURCES = Set.of("PAYMENTS", "ORDERS");
     private final McpPaymentTools tools;
@@ -84,6 +84,15 @@ public class McpPaymentCalls {
             }
             lines.add(line.get());
         }
+        if (arguments.has("ordersReadable") || arguments.has("paymentsReadable")) {
+            var readOrders = arguments.path("ordersReadable");
+            var readPayments = arguments.path("paymentsReadable");
+            if (lookupId.isEmpty() || !readOrders.isBoolean() || !readPayments.isBoolean()
+                || readable.booleanValue() != (readOrders.booleanValue() && readPayments.booleanValue())) {
+                return invalidParams(id, INVALID_ARGUMENTS);
+            }
+            return response(id, tools.report(caller, lookupId.get(), readable.booleanValue(), lines, readOrders.booleanValue(), readPayments.booleanValue()));
+        }
         return response(id, tools.report(caller, lookupId.orElse(null), readable.booleanValue(), lines));
     }
 
@@ -122,11 +131,28 @@ public class McpPaymentCalls {
             return Optional.empty();
         }
         try {
+            if (!shortText(item, "orderKey") || item.has("amountKind") && !Set.of("ORDER_TOTAL", "CHARGE").contains(item.path("amountKind").asString(""))) {
+                return Optional.empty();
+            }
+            List<String> options = null;
+            if (item.has("options")) {
+                var raw = item.path("options");
+                if (!raw.isArray() || raw.size() > McpPaymentTools.OPTIONS_MAX) {
+                    return Optional.empty();
+                }
+                options = new ArrayList<>();
+                for (var option : raw) {
+                    if (!option.isString() || option.stringValue().isBlank() || option.stringValue().length() > McpPaymentTools.TEXT_MAX) {
+                        return Optional.empty();
+                    }
+                    options.add(option.stringValue());
+                }
+            }
             String at = textOrNull(item, "orderedAt");
             String on = textOrNull(item, "orderedOn");
             return Optional.of(new PaymentHandoffs.Line(textOrNull(item, "product"), longOrNull(item, "amountKrw"), intOrNull(item, "quantity"),
                 at == null ? null : Instant.parse(at), on == null ? null : LocalDate.parse(on), item.get("source").asString(),
-                textOrNull(item, "status")));
+                textOrNull(item, "status"), textOrNull(item, "orderKey"), options, textOrNull(item, "amountKind")));
         } catch (DateTimeParseException ex) {
             return Optional.empty();
         }

@@ -40,7 +40,7 @@ import java.util.Optional;
 /** 구매 탭 허락이 지키는 조건만 보는지 본다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). */
 class BrowserPurchaseGrantTest {
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
-    private final BrowserPurchaseGrant judge = new BrowserPurchaseGrant(null, null, null, null, RESOURCES);
+    private final BrowserPurchaseGrant judge = new BrowserPurchaseGrant(null, mock(PurchasePreparationGrants.class), null, null, RESOURCES, null);
 
     private static final String PRODUCT = "https://shop.example.test/products/123";
     private static final Grant GRANT = new Grant(PRODUCT, List.of("검정"), 2, List.of("https://orders.example.test/"), List.of("장바구니"));
@@ -117,7 +117,7 @@ class BrowserPurchaseGrantTest {
         List<PageStep> steps = List.of(PageStep.select("e2", "검정"), PageStep.type("e3", "2"));
 
         var preparation = mock(PurchasePreparationGrants.class);
-        var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES);
+        var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES, null);
         assertThat(gate.act(caller, VIEW, steps, false, log).orElseThrow().refused()).isTrue();
         when(preparation.allows(7L, caller.executionId(), 40L)).thenReturn(true);
         var outcome = gate.act(caller, VIEW, steps, false, log).orElseThrow();
@@ -134,7 +134,7 @@ class BrowserPurchaseGrantTest {
         var grants = mock(PurchaseTabGrants.class);
         var preparation = mock(PurchasePreparationGrants.class);
         var acts = mock(BrowserPageActs.class);
-        var gate = new BrowserPurchaseGrant(grants, preparation, mock(BrowserTabControl.class), acts, RESOURCES);
+        var gate = new BrowserPurchaseGrant(grants, preparation, mock(BrowserTabControl.class), acts, RESOURCES, null);
         var execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(31L);
         when(execution.subtaskId()).thenReturn(88L);
@@ -153,6 +153,9 @@ class BrowserPurchaseGrantTest {
         when(preparation.allows(7L, 31L, 40L)).thenReturn(true);
         assertThat(gate.delegated(caller, view, steps, log).refused()).isTrue();
         when(preparation.startedPlan(31L)).thenReturn(true);
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        assertThat(gate.delegated(caller, view, steps, log).refused()).as("새 접수는 계획 시작으로 탭을 맡기지 않는다").isTrue();
+        when(preparation.usesChoice(execution)).thenReturn(false);
         when(acts.shop(eq(7L), eq(view), anyString(), eq(steps), eq(log), eq(null))).thenReturn(new PageActResult(PageActStatus.DONE, 3, "T1", "CHILD"));
         assertThat(gate.delegated(caller, view, steps, log).refused()).isFalse();
         assertThat(gate.delegated(caller, view, List.of(PageStep.click("e4")), log).refused()).isTrue();
@@ -173,7 +176,7 @@ class BrowserPurchaseGrantTest {
         var preparation = mock(PurchasePreparationGrants.class);
         var tabs = mock(BrowserTabControl.class);
         var acts = mock(BrowserPageActs.class);
-        var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES);
+        var gate = new BrowserPurchaseGrant(grants, preparation, tabs, acts, RESOURCES, null);
         var execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(31L);
         when(execution.conversationId()).thenReturn(40L);
@@ -181,7 +184,7 @@ class BrowserPurchaseGrantTest {
         var caller = new McpCaller(new CurrentUser(7L, "test@example.com", "테스트", 1L, UserRole.MEMBER),
             execution, new McpCallContext("root", "root", "call"));
         var read = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(
-            Map.of("ref", "e1", "kind", "button", "label", "바로구매", "delegatable", true, "human_only", true, "reason", "payment")), false, "S1");
+            Map.of("ref", "e1", "kind", "button", "label", "바로구매", "delegatable", true)), false, "S1");
         var seen = new ScreenRead("T1", read, null, PRODUCT, "1");
         var view = PageActScreen.seen(seen, List.of());
         var steps = List.of(PageStep.click("e1"));

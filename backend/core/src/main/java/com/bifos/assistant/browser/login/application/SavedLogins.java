@@ -28,7 +28,7 @@ import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import java.net.URI;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -426,9 +426,9 @@ public class SavedLogins implements BrowserStartupCookies {
 
 
     @Override
-    public void clearPending(Long userId, URI endpoint) {
+    public void clearPending(Long userId, Target target) {
         for (BrowserSavedLogin row : repository.findByUserIdAndCookieClearPendingTrue(userId)) {
-            cookies.clear(endpoint, row.site());
+            cookies.clear(target, row.site());
             markCookiesCleared(row);
         }
     }
