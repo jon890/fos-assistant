@@ -307,6 +307,16 @@ class HermesSourceTest(unittest.TestCase):
             self.trees[path] = _parse(path)
         return self.trees[path]
 
+    def test_reload_plugins_refusal_text_for_unserved_profile(self):
+        """gateway 가 받지 않은 profile 의 plugin 다시 읽기를 거절하는 글이 대시보드 plugin 이 다시 묻는 기준 글과 같은지 본다."""
+        file, function, text = contract.RELOAD_NOT_SERVED
+        verb = next(node for node in ast.walk(self.tree(self.root / file))
+                    if isinstance(node, ast.FunctionDef) and node.name == function)
+        errors = {value.value for node in ast.walk(verb) if isinstance(node, ast.Dict)
+                  for key, value in zip(node.keys, node.values)
+                  if isinstance(key, ast.Constant) and key.value == "error" and isinstance(value, ast.Constant)}
+        self.assertIn(text, errors, "reload-plugins 의 받지 않은 profile 거절 글이 바뀌었다. 대시보드 plugin 의 다시 묻기를 고친다")
+
     def test_read_file_preview_keeps_file_name_and_line_range(self):
         """read_file 시작 기록이 경로 대신 파일 이름과 줄 범위 표시만 남기는지 기준 버전의 실제 함수로 본다."""
         file, name, helpers = contract.READ_FILE_PREVIEW
