@@ -22,7 +22,7 @@
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | `ContextAssembler` 의 공통 답변 지침에 「최신 정보와 출처」 절을 더한다. 실행 종류가 「대화」 인 실행에만 넣는다(아래 「실행 종류」). 절은 「`web_search` 도구가 있으면」 으로 시작하는 한 벌의 글이다(DECISION1) |
-| REQ2 | 실행 종류가 「대화」 인 실행의 turn 전용 지시(`ChatTurnLifecycle` 의 `AskFormat.appendTo` 자리, `AgentRunner` 의 `appendInstruction` 자리)에 그 turn 을 시작한 날의 날짜와 요일 한 줄을 더한다. `Clock` 과 `Asia/Seoul` 로 만든다. 실행 기록의 지문은 두 곳 모두 이 자리 앞에서 뜨므로 바뀌지 않는다. 예약과 살펴보기 실행에는 넣지 않는다 |
+| REQ2 | 실행 종류가 "대화" 인 실행의 turn 전용 지시(`ChatTurnLifecycle` 의 `AskFormat.appendTo` 자리, `AgentRunner` 의 `appendInstruction` 자리)에 그 turn 을 시작한 날의 날짜와 요일 한 줄을 더한다. 줄 끝에 날짜를 묻거나 셀 때는 이 줄을 그대로 쓰고 날짜를 확인하려고 검색하지 않는다는 문장을 붙인다. `Clock` 과 `Asia/Seoul` 로 만든다. 실행 기록의 지문은 두 곳 모두 이 자리 앞에서 뜨므로 바뀌지 않는다. 예약과 살펴보기 실행에는 넣지 않는다 |
 | REQ3 | 같은 절이 문장 옆 링크와 답 끝의 「출처」 목록, 주소를 지어내지 않기를 시킨다. 화면은 바꾸지 않는다. 답 아래 원문 열람 목록(`SourceReadSummaries`)도 그대로다 |
 | REQ4 | 같은 절이 「검색이 실패했거나 `web_search` 도구가 없으면 답 첫머리에 확인하지 못했다는 것과 기준 시점을 밝힌다」 를 시킨다 |
 | REQ5 | 코드는 검색 서비스를 고르지 않는다. 이 PR 은 profile 틀(`hermes/profile-template/config.yaml.template`)에 `web` 절의 자리와 두 값의 뜻을 주석으로만 둔다. 값은 평가 뒤 후속 PR 이 넣는다(아래 「PR1 의 순서」). 본문 읽기 실패는 운영에서 오류 글을 확인해 `web.extract_backend` 로 고친다 |
