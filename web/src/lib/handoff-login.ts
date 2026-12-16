@@ -104,8 +104,6 @@ export type LoginCardState = {
   siteMessage: string | null;
   /** 카드 값을 확인 안 된 채 저장했으면 `unverified` 다. */
   saved: "unverified" | null;
-  /** 사람이 풀어야 하는 화면(`UNKNOWN`)에 무엇이 떴는지 판단 모델이 쓴 20자 안의 말이다. 모르면 `null` 이다. */
-  seen: string | null;
 };
 
 /** 접힌 줄에 보일 누른 종류다. 계약은 설계 「PR11 접힌 줄과 서버 단계」 가 갖는다. */
@@ -125,7 +123,7 @@ const STEPS = [
   "CAPTCHA",
   "WRONG",
   "DONE",
-  "SETTLED",
+  "HUMAN",
   "UNKNOWN",
   "JUDGING",
   "NOT_LOGIN",
@@ -300,7 +298,6 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
   const working = row.working ?? null;
   const siteMessage = row.siteMessage ?? null;
   const saved = row.saved ?? null;
-  const seen = row.seen ?? null;
   // 브라우저 테스트의 대역 응답에는 칸이 없다. 카드로 할 수 없는 단계만 큰 화면 단추로 둔다
   const screen =
     row.screen ??
@@ -323,8 +320,6 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
       (typeof siteMessage !== "string" ||
         siteMessage.length > SITE_MESSAGE_LENGTH)) ||
     (saved !== null && saved !== "unverified") ||
-    (seen !== null &&
-      (typeof seen !== "string" || seen.length > SEEN_LENGTH)) ||
     (tab !== null &&
       (typeof tab !== "string" || !HANDOFF_TAB_PATTERN.test(tab)))
   )
@@ -343,28 +338,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     working: working as LoginWorking | null,
     siteMessage: siteMessage as string | null,
     saved: saved as "unverified" | null,
-    seen: seen as string | null,
   };
-}
-
-/** 무엇이 떴는지 쓴 말의 글자 상한이다. Control Plane 의 상한과 같다. */
-export const SEEN_LENGTH = 20;
-
-/**
- * 사람이 풀어야 하는 화면 카드의 글이다. 무엇이 떴는지와 무엇을 하면 되는지를 말한다(사용자 결정 2026-12-16).
- * 예: "무신사 화면에 사람 확인(로봇이 아닌지 묻는 칸)이 떴어요. 화면을 열어 직접 풀어 주세요."
- */
-export function humanScreenText(siteName: string, seen: string | null): string {
-  const what = seen ?? "사람이 직접 풀어야 하는 확인";
-  return `${siteName} 화면에 ${what}${subjectParticle(what)} 떴어요. 화면을 열어 직접 풀어 주세요.`;
-}
-
-/** 주어 조사다. 끝 괄호 안의 덧말은 빼고 그 앞 글자의 받침으로 "이" 나 "가" 를 고른다. 한글이 아니면 "이" 다. */
-function subjectParticle(word: string): string {
-  const head = word.replace(/\s*\([^()]*\)\s*$/, "");
-  const last = head.charCodeAt(head.length - 1);
-  if (last < 0xac00 || last > 0xd7a3) return "이";
-  return (last - 0xac00) % 28 === 0 ? "가" : "이";
 }
 
 /**
@@ -421,7 +395,7 @@ export function loginCardText(state: LoginCardState): string | null {
       : "문자로 받은 인증번호를 넣어 주세요.";
   }
   if (state.step === "QUESTION") return "화면의 질문에 답해 주세요.";
-  if (state.step === "CAPTCHA") return "그림의 글자를 넣어 주세요.";
+  if (state.step === "CAPTCHA") return "그림을 보고 질문에 답해 주세요.";
   if (state.step === "JUDGING") return "로그인 화면을 읽고 있어요.";
   if (state.step === "CONSENT")
     return state.consent?.allow
@@ -441,11 +415,19 @@ export function loginCardText(state: LoginCardState): string | null {
     return state.siteMessage
       ? `로그인되지 않았어요: ${state.siteMessage}`
       : "로그인되지 않았어요(사이트가 까닭을 보이지 않았어요).";
-  if (state.step === "SETTLED")
-    return "휴대폰에서 승인해 주세요. 끝났으면 「로그인을 마쳤어요」를 눌러 주세요.";
-  if (state.step === "UNKNOWN" && state.seen)
-    return humanScreenText(state.siteName, state.seen);
+  if (state.step === "HUMAN") return humanText(state.siteMessage);
   return null;
+}
+
+/**
+ * 사람 할 일 카드의 안내다. 비서의 판단이 쓴 안내 한 줄을 그대로 보이고, 없으면 화면에서 남은 단계를 마쳐 달라고 한다. 휴대폰 승인처럼 한 가지 방식으로
+ * 정해 쓰지 않는다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」).
+ */
+function humanText(message: string | null): string {
+  const guide = message
+    ? message.replace(/[.。]?$/, ".")
+    : "화면에서 남은 로그인 단계를 마쳐 주세요.";
+  return `${guide} 끝났으면 「로그인을 마쳤어요」를 눌러 주세요.`;
 }
 
 export type LoginCallResult =

@@ -17,19 +17,22 @@ import java.util.List;
  * 는 계정 고르기 화면의 계정 항목이고 사람이 고르면 그 번호로 {@code action} 입구를 부른다(설계 「PR9 동의와 계정 고르기」). 화면 글과 그림은 이 응답에만 나간다.
  * {@code working} 은 {@code WORKING} 일 때 사람이 누른 종류({@code credentials}, {@code code}, {@code answer}, {@code provider}, {@code consent},
  * {@code account}, {@code request})다. {@code siteMessage} 는 {@code REJECTED} 의 사이트 문구나 {@code RETURNED} 의 창 글이고 넣은 값으로 가린 요약에서
- * 꺼낸다. {@code saved} 는 이 진행 기록이 받은 값을 확인 안 됨으로 저장했으면 {@code unverified} 다(설계 「PR11 접힌 줄과 서버 단계」 의 카드 상태의 새 칸).
- * {@code seen} 은 사람이 풀어야 하는 화면({@code UNKNOWN})에 무엇이 떴는지를 판단 모델이 쓴 20자 안의 말이다. 없으면 null 이다.
+ * 꺼낸다. {@code HUMAN} 과 {@code CAPTCHA} 면 판단이 쓴 안내 한 줄(그림 보안문자면 화면의 물음을 옮긴 글)을 넣은 값으로 가린 것이다. {@code saved} 는 이 진행 기록이 받은 값을 확인 안 됨으로 저장했으면 {@code unverified} 다(설계 「PR11 접힌 줄과 서버 단계」 의 카드 상태의 새 칸).
  */
 public record LoginCardState(
     String site, String siteName, LoginStep step, List<String> fields, String notice, String tab, LoginApproval approval, List<Choice> providers,
     Provider provider, Choice method, String screen, List<CodeRequest> codeRequests, String question, Captcha captcha, Consent consent,
-    List<Account> accounts, String working, String siteMessage, String saved, String seen) {
+    List<Account> accounts, String working, String siteMessage, String saved) {
 
 
     public static final String PRIMARY = "primary";
     public static final String SECONDARY = "secondary";
 
     public LoginCardState {
+        // 로그인 호스트를 벗어났다는 판정 식 표시는 판단을 부를 차례일 뿐 카드 단계가 아니다. 판단을 받지 못했으면 원격 화면을 권한다
+        if (step == LoginStep.LEFT) {
+            step = LoginStep.UNKNOWN;
+        }
         fields = List.copyOf(fields);
         providers = List.copyOf(providers);
         codeRequests = List.copyOf(codeRequests);
@@ -47,14 +50,14 @@ public record LoginCardState(
         Provider provider, Choice method, String screen, List<CodeRequest> codeRequests, String question, Captcha captcha, Consent consent,
         List<Account> accounts) {
         this(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts,
-            null, null, null, null);
+            null, null, null);
     }
 
 
     /** 탭 번호를 비운 카드다. 응답은 이 값으로 낸다. 웹은 탭 번호 없이 지금 화면을 연다(docs/features/browser/browser-single-screen/design.md 의 「원격 화면」). */
     public LoginCardState withoutTab() {
         return new LoginCardState(site, siteName, step, fields, notice, null, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, seen);
+            consent, accounts, working, siteMessage, saved);
     }
 
 
@@ -97,63 +100,56 @@ public record LoginCardState(
     /** 간편 로그인 선택지를 더한 카드다. */
     public LoginCardState withProviders(List<Choice> found) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, found, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, seen);
+            consent, accounts, working, siteMessage, saved);
     }
 
 
     /** 기억한 간편 로그인을 더한 카드다. 선택지는 비운다. */
     public LoginCardState withMethod(Choice remembered) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, List.of(), provider, remembered, screen, codeRequests, question,
-            captcha, consent, accounts, working, siteMessage, saved, seen);
+            captcha, consent, accounts, working, siteMessage, saved);
     }
 
 
     /** 화면 단추의 무게를 바꾼 카드다. */
     public LoginCardState withScreen(String weight) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, weight, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, seen);
+            consent, accounts, working, siteMessage, saved);
     }
 
 
     /** 인증번호 요청 단추, 보안 질문 글, 그림 글자를 더한 카드다. */
     public LoginCardState withSteps(List<CodeRequest> requests, String asked, Captcha picture) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, requests, asked, picture,
-            consent, accounts, working, siteMessage, saved, seen);
+            consent, accounts, working, siteMessage, saved);
     }
 
 
     /** 동의 안내와 계정 항목을 더한 카드다. */
     public LoginCardState withConsent(Consent shown, List<Account> items) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            shown, items, working, siteMessage, saved, seen);
+            shown, items, working, siteMessage, saved);
     }
 
 
     /** 사람이 누른 일을 서버가 하는 동안의 접힌 카드다. 칸과 단추가 없다. */
     public LoginCardState asWorking(String kind) {
         return new LoginCardState(site, siteName, LoginStep.WORKING, List.of(), null, tab, null, List.of(), provider, null, SECONDARY, List.of(), null,
-            null, null, List.of(), kind, null, null, null);
+            null, null, List.of(), kind, null, null);
     }
 
 
     /** 안내를 바꾼 카드다. */
     public LoginCardState withNotice(String text) {
         return new LoginCardState(site, siteName, step, fields, text, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, seen);
-    }
-
-
-    /** 사람이 풀어야 하는 화면에 무엇이 떴는지를 더한 카드다. 판단 모델이 쓴 20자 안의 말이고 화면 값은 들지 않는다. */
-    public LoginCardState withSeen(String what) {
-        return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, what);
+            consent, accounts, working, siteMessage, saved);
     }
 
 
     /** 사이트 문구와 저장 표시를 더한 카드다. */
     public LoginCardState withSite(String message, String savedAs) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, message, savedAs, seen);
+            consent, accounts, working, message, savedAs);
     }
 
 

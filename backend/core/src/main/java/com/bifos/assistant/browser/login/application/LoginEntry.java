@@ -13,6 +13,7 @@ import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.shared.util.Sha256;
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -52,6 +53,8 @@ final class LoginEntry {
     String site = "";
     LoginForm.Progress progress = LoginForm.Progress.FRESH;
     volatile LoginStep step;
+    /** 잠금을 쥔 카드 읽기가 마지막으로 돌려준 카드다. 다른 요청이 잠금을 쥔 동안의 읽기가 같은 단계면 이 카드를 돌려준다. */
+    volatile LoginCardState viewed;
     byte[] username;
     byte[] password;
     /**
@@ -118,11 +121,6 @@ final class LoginEntry {
     final JudgeSlot judges = new JudgeSlot();
     /** 카드에 마지막으로 보인 판단과 그 요약이다. 값 넣기와 단추 누르기가 이 판단이 고른 요소를 쓴다. 없으면 null 이다. */
     JudgeSlot.Result shown;
-    /** 작업 탭 확인이 마지막으로 거절된 로그인 화면의 열쇠와 그 때다. 같은 화면이면 잠시 작업 탭을 다시 열지 않는다. 거절이 없었으면 null 이다. */
-    String refusedWork;
-    Instant refusedWorkAt;
-    /** 작업 탭을 열어 확인한 횟수다. 한 요청의 앞뒤를 비교해 그 요청 안에서 이미 작업 탭을 봤는지 안다. */
-    int workChecks;
     /** {@link #shown} 을 읽은 탭이다. */
     String shownTab;
     /** 판단을 돌릴 실행이다. 그 로그인 넘기기를 낸 실행이고, 모르면 판단하지 않는다. */
@@ -177,7 +175,7 @@ final class LoginEntry {
     LoginCardState folded;
     /** 접은 누르기를 받은 때다. 뒤 따라가기의 120초 상한을 센다. */
     volatile Instant pressedAt;
-    /** 누른 뒤 120초 안에 정해지지 않아 승인 패널 없는 {@code SETTLED} 로 펼쳤다. 다음 누르기까지 카드 읽기가 그 단계를 그대로 돌려준다. */
+    /** 누른 뒤 120초 안에 정해지지 않아 {@code UNKNOWN} 으로 펼쳤다. 다음 누르기까지 카드 읽기가 그 단계를 그대로 돌려준다. */
     volatile boolean stalled;
     /**
      * 사람이 보낸 값을 사이트에 넣지 못했다(판단이 고른 칸을 지금 화면에서 찾지 못했거나 넣기 전 경계가 거절했다). 카드를 접지 않고 {@code unfilled} 안내를
@@ -191,6 +189,15 @@ final class LoginEntry {
      * 것이다(설계 「PR11 사이트 거부의 판단」 의 글 없이 돌아옴). 다음 누르기에 비운다.
      */
     Set<String> lastFilled = Set.of();
+    /** 제출 뒤 같은 칸이 다시 보여 서버가 쥔 값으로 한 번 다시 넣었는가. 한 진행에 한 번만 한다(되풀이 막기, 스펙 DECISION122) */
+    boolean refilled;
+    /**
+     * 이 진행에서 보안문자나 보안 질문의 답을 넣고 제출했는가. 답을 낸 뒤 넣은 칸이 다시 보여도 쥔 값을 답 없이 다시 넣지 않는다. 사이트가 답 없는 다시 넣기를
+     * 자동 접속으로 보고 막을 수 있어서다(스펙 DECISION122 의 좁힘)
+     */
+    boolean answered;
+    /** 이 진행에서 저장한 값으로 아이디나 비밀번호를 넣고 제출했는가. 저장 값은 넣은 뒤 지워 쥐지 않으므로, 다시 넣을 때 저장소에서 한 번 더 꺼낸다(스펙 DECISION122) */
+    boolean savedFilled;
     /** 사이트 거부 카드에서 다시 해 보기로 넣을 값이 없어 칸을 다시 보일 때, 칸 위에 그대로 둘 사이트 문구다(스펙 DECISION117). 다음 누르기에 비운다. */
     String retryMessage;
     /** 누르기 동안 로그인 탭의 브라우저 확인 창을 받는 연결을 멈춘다. 받지 않으면 null 이다. */
@@ -260,8 +267,9 @@ final class LoginEntry {
      * 모두 다시 골랐을 때다(설계 「PR11 사이트 거부의 판단」). 화면 글은 보지 않는다.
      */
     boolean returned(LoginJudgment judgment) {
+        // 보안문자가 함께 보이면 쥔 값만 다시 넣어서는 넘지 못한다. 그 답을 묻는 카드로 간다
         if (lastFilled.isEmpty() || progress.submitted().isEmpty() || judgment == null || !judgment.login()
-            || judgment.stage() != JudgeStage.CREDENTIALS) {
+            || judgment.stage() != JudgeStage.CREDENTIALS || judgment.captcha() != null) {
             return false;
         }
         Set<String> shown = new HashSet<>();
@@ -333,8 +341,9 @@ final class LoginEntry {
     }
 
 
+    /** 사람 할 일이 남은 카드다. 사람이 마쳤다고 하면 로그인 탭을 다시 판단한다. */
     boolean pendingApproval() {
-        return tab != null && step == LoginStep.SETTLED && !finished && !reenter && !unsaved;
+        return tab != null && step == LoginStep.HUMAN && !finished && !reenter && !unsaved;
     }
 
 
@@ -347,7 +356,7 @@ final class LoginEntry {
 
     /** 승인 화면을 본 뒤 제출 없이 로그인 칸이 다시 보이는가. 승인 시간이 지나 로그인 화면으로 돌려보낸 사이트다(설계 「PR6 승인 화면 읽기」). */
     boolean timedOutBack(LoginStep judged) {
-        return approvalSeen && step == LoginStep.SETTLED && Set.of(LoginStep.CREDENTIALS, LoginStep.USERNAME, LoginStep.WRONG).contains(judged);
+        return approvalSeen && step == LoginStep.HUMAN && Set.of(LoginStep.CREDENTIALS, LoginStep.USERNAME, LoginStep.WRONG).contains(judged);
     }
 
 
@@ -521,7 +530,7 @@ final class LoginEntry {
         try {
             records.kept(userId, origin, sites);
         } catch (RuntimeException ex) {
-            log.warn("login keep record failed sites={} kind={}", sites.size(), ex.getClass().getSimpleName());
+            log.warn("login keep record failed sites={} cause={}", sites.size(), FailureCause.trace(ex));
         }
     }
 
@@ -547,6 +556,38 @@ final class LoginEntry {
         } finally {
             values.wipe();
         }
+    }
+
+
+    /** 진행 기록이 든 카드 값 가운데 고른 칸의 복사본이다. 칸 하나라도 값이 없으면 비어 있다. 부르는 쪽이 넣은 뒤 지운다. */
+    /**
+     * 판단이 고른 아이디, 비밀번호 칸을 이 진행이 앞서 넣었고 그 값을 다시 넣을 수 있는가. 받은 값을 쥐고 있거나, 저장 값으로 넣은 진행이고 {@code savedRefillable} 이 참(저장 값이 있고 시도 상한 아래)이면 참이다. 저장 값은 넣을 때
+     * 저장소에서 꺼내 시도 상한에 센다. 간편 로그인 진행이나 고른 칸이 없으면 거짓이다.
+     */
+    boolean canJoin(List<String> fields, BooleanSupplier savedRefillable) {
+        if (fields.isEmpty() || provider != null || !lastFilled.containsAll(fields)) {
+            return false;
+        }
+        boolean held = fields.stream().allMatch(kind -> {
+            byte[] value = "username".equals(kind) ? username : "password".equals(kind) ? password : null;
+            return value != null && value.length > 0;
+        });
+        // 저장 값으로 넣은 진행도 상한(1시간 3번)에 닿았으면 다시 꺼내지 못한다. 그때 답만 받으면 같은 카드가 되풀이된다
+        return held || savedFilled && savedRefillable.getAsBoolean();
+    }
+
+
+    Optional<LoginValues> heldValues(List<String> fields) {
+        Map<String, byte[]> values = new HashMap<>();
+        for (String kind : fields) {
+            byte[] value = "username".equals(kind) ? username : "password".equals(kind) ? password : null;
+            if (value == null || value.length == 0) {
+                values.values().forEach(copy -> Arrays.fill(copy, (byte)0));
+                return Optional.empty();
+            }
+            values.put(kind, value.clone());
+        }
+        return values.isEmpty() ? Optional.empty() : Optional.of(new LoginValues(values));
     }
 
 

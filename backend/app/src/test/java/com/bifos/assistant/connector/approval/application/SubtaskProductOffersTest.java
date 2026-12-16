@@ -460,6 +460,20 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("후보가 스무 개를 넘으면 화면이 그리지 못하므로 카드를 만들지 않고 형식을 다시 보내게 한다")
+    void tooManyCandidatesAreRefused() {
+        var listing = JSON.createObjectNode();
+        var list = listing.putArray("candidates");
+        for (int i = 0; i < 21; i++) {
+            list.addObject().put("id", "cup" + i).put("title", "컵").put("store", "가게").put("url", "https://example.com/cup" + i)
+                .put("priceKrw", 18900).put("available", true).putArray("options");
+        }
+        assertThat(candidates.receive(withChoice("BUY"), listing)).contains("형식을 확인");
+        assertThat(candidates.receive(withChoice("BUY"), cupListing())).contains("사람이 고를 카드");
+    }
+
+
+    @Test
     @DisplayName("조회만 맡긴 일에는 카드를 만들지 않고 이전 형식 카드에 새 선택 API를 허용하지 않는다")
     void legacyAndReadOnlyCannotOpenChoice() {
         showCard(UUID.randomUUID().toString());

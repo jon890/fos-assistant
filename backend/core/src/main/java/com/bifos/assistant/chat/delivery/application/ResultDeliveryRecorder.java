@@ -37,8 +37,8 @@ import tools.jackson.databind.json.JsonMapper;
  * (ADR-20261202 / table-drop-steps). 묶음과 시도의 상태는 늘 한 update 에서 바꾼다.
  *
  * <p>{@code items_json} 의 모양은 버전 1 의 {@code {"version":1,"items":[{"source":..,"resultKey":..}]}} 이고 항목은 넣은
- * 순서다. 옛 항목 표에서 옮긴 마이그레이션 {@code V20261102074312__ResultDeliveryItemsAttemptBackfill} 도 같은 모양을
- * 썼다.
+ * 순서다. 옛 항목 표에서 옮긴 마이그레이션도 같은 모양을 썼다. 그 마이그레이션은 기준 스냅샷으로 합쳐 지워 git 이력에만 있다
+ * (backend/docs/adr/ADR-20261216-migration-baseline.md).
  */
 @Slf4j
 @Service

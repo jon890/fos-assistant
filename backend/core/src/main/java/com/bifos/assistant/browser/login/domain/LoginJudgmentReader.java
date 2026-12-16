@@ -29,13 +29,13 @@ public final class LoginJudgmentReader {
     /** 받는 답의 글자 수 상한이다. 넘으면 판단 실패다. */
     static final int MAX_ANSWER = 8_000;
     static final int MAX_GUIDE = 3;
-    /** 카드에 보일 "무엇이 떴나" 말의 최대 글자 수다. */
-    static final int MAX_SEEN = 20;
     static final int MAX_BUTTONS = 4;
     static final int MAX_CODE_REQUESTS = 3;
     static final int MAX_PROVIDERS = 5;
     static final int MAX_ACCOUNTS = 8;
     static final int MAX_SECONDS = 1800;
+    /** 판단이 쓴 방식과 안내 한 줄의 글자 수 상한이다. */
+    static final int MAX_LINE = 120;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Set<String> TEXT_INPUTS = Set.of("", "text", "email", "tel");
     private static final Set<String> CODE_INPUTS = Set.of("", "text", "number", "tel");
@@ -121,21 +121,20 @@ public final class LoginJudgmentReader {
             buttons(root.path("buttons"), screen), screen.optionalElement(root.path("resend"), Use.PRESS),
             screen.optionalText(root.path("error")), shown, screen.elements(root.path("accounts"), Use.PRESS, MAX_ACCOUNTS), flag(root.path("blocked")),
             screen.optionalText(root.path("question")), screen.optionalElement(root.path("answer"), Use.CODE), picture,
-            screen.keep(root.path("keep"), stage), stage == JudgeStage.HUMAN ? seen(root.path("seen")) : null);
+            screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")));
     }
 
 
-    /**
-     * 사람이 풀어야 하는 화면에 무엇이 떴는지 판단 모델이 쓴 말이다. 카드가 "<사이트> 화면에 <말>이 떴어요" 로 쓴다. 글자가 아니거나, 줄바꿈을 빼고 20자를
-     * 넘거나, 숫자나 꺾쇠, 주소 글자가 들면 쓰지 않는다. 화면 값(아이디, 번호)과 끼워 넣은 글이 카드에 나가지 않게 하려는 것이다. 틀려도 판단 전체는 버리지 않는다.
-     */
-    static String seen(JsonNode value) {
-        if (!value.isTextual()) {
+    /** 판단이 쓴 자유 글 한 줄이다. 글이 아니거나 비었으면 null 이고, 줄바꿈은 빈칸으로 바꾸며 {@value #MAX_LINE}자에서 자른다. */
+    static String line(JsonNode value) {
+        if (!value.isString()) {
             return null;
         }
-        String line = value.asText().replaceAll("\\s+", " ").strip();
-        boolean plain = !line.isEmpty() && line.length() <= MAX_SEEN && line.chars().noneMatch(c -> Character.isDigit(c) || "<>{}[]/\\@:=`\"".indexOf(c) >= 0);
-        return plain ? line : null;
+        String text = value.asString().replaceAll("\\s+", " ").strip();
+        if (text.isEmpty()) {
+            return null;
+        }
+        return text.codePointCount(0, text.length()) <= MAX_LINE ? text : text.substring(0, text.offsetByCodePoints(0, MAX_LINE)).strip();
     }
 
 

@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.application.dto.LoginFollowing;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -73,7 +74,7 @@ public class LoginWaits {
             driver.inspect(userId, tab).map(LoginForm::url).filter(Objects::nonNull).ifPresent(url -> waits
                 .computeIfAbsent(key(userId, site), ignored -> new ConcurrentHashMap<>()).put(tab, new Waiting(url, clock.instant())));
         } catch (RuntimeException ex) {
-            log.warn("login wait record failed kind={}", ex.getClass().getSimpleName());
+            log.warn("login wait record failed cause={}", FailureCause.trace(ex));
         }
     }
 
@@ -108,7 +109,7 @@ public class LoginWaits {
                 driver.reload(userId, tab);
             }
         } catch (RuntimeException ex) {
-            log.warn("card login stuck tab reload failed kind={}", ex.getClass().getSimpleName());
+            log.warn("card login stuck tab reload failed cause={}", FailureCause.trace(ex));
         }
     }
 

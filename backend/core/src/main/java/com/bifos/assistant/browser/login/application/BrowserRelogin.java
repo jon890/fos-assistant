@@ -21,6 +21,7 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -96,7 +97,7 @@ public class BrowserRelogin {
             ReloginOrder.Row siteRow = siteRow(userId, site);
             return siteRow == null || siteRow.enabled();
         } catch (RuntimeException ex) {
-            log.warn("saved login lookup failed kind={}", ex.getClass().getSimpleName());
+            log.warn("saved login lookup failed cause={}", FailureCause.trace(ex));
             return false;
         }
     }
@@ -111,7 +112,7 @@ public class BrowserRelogin {
             ReloginOrder.Row siteRow = siteRow(userId, site);
             return siteRow != null && (siteRow.valuesUsable() || siteRow.method() != null);
         } catch (RuntimeException ex) {
-            log.warn("saved login lookup failed kind={}", ex.getClass().getSimpleName());
+            log.warn("saved login lookup failed cause={}", FailureCause.trace(ex));
             return false;
         }
     }
@@ -126,7 +127,7 @@ public class BrowserRelogin {
         try {
             return attemptChecked(userId, tab, originExecutionId, true, true, false);
         } catch (RuntimeException ex) {
-            log.warn("relogin failed before trying kind={}", ex.getClass().getSimpleName());
+            log.warn("relogin failed before trying cause={}", FailureCause.trace(ex));
             return Relogin.skipped("");
         }
     }
@@ -153,7 +154,7 @@ public class BrowserRelogin {
         try {
             return attemptChecked(userId, tab, originExecutionId, inRun, false, false);
         } catch (RuntimeException ex) {
-            log.warn("relogin failed before trying kind={}", ex.getClass().getSimpleName());
+            log.warn("relogin failed before trying cause={}", FailureCause.trace(ex));
             return Relogin.skipped("");
         }
     }
@@ -168,7 +169,7 @@ public class BrowserRelogin {
         try {
             return attemptChecked(userId, tab, originExecutionId, true, false, true);
         } catch (RuntimeException ex) {
-            log.warn("relogin failed before trying kind={}", ex.getClass().getSimpleName());
+            log.warn("relogin failed before trying cause={}", FailureCause.trace(ex));
             return Relogin.skipped("");
         }
     }
@@ -386,7 +387,7 @@ public class BrowserRelogin {
         try {
             last = fill.fillAll(entry, origin);
         } catch (RuntimeException ex) {
-            log.warn("relogin fill failed site={} kind={}", site, ex.getClass().getSimpleName());
+            log.warn("relogin fill failed site={} cause={}", site, FailureCause.trace(ex));
             logins.discard(entry);
             record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.TIMEOUT);
             return new Relogin(ReloginOutcome.FAILED, SavedLoginReason.TIMEOUT, false, site, LoginStep.UNKNOWN, null, null);
@@ -423,7 +424,7 @@ public class BrowserRelogin {
                 savedLogins.setMethod(userId, site, "SITE");
             }
         } catch (RuntimeException ex) {
-            log.warn("relogin site method record failed site={} kind={}", site, ex.getClass().getSimpleName());
+            log.warn("relogin site method record failed site={} cause={}", site, FailureCause.trace(ex));
         }
     }
 
@@ -485,7 +486,7 @@ public class BrowserRelogin {
         try {
             driver.reload(userId, tab);
         } catch (RuntimeException ex) {
-            log.warn("relogin reload failed kind={}", ex.getClass().getSimpleName());
+            log.warn("relogin reload failed cause={}", FailureCause.trace(ex));
         }
     }
 

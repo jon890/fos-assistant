@@ -26,6 +26,10 @@ public final class FailureCause {
     private static final String APP_PACKAGE = "com.bifos.assistant.";
     /** 사슬을 이만큼만 따라간다. 순환하거나 아주 깊은 사슬도 한 줄로 끝낸다. */
     private static final int MAX_DEPTH = 8;
+    /** {@link #trace} 가 붙이는 앱 프레임 수다. 던진 자리와 그 자리를 부른 길 몇 칸이면 어디서 났는지 안다. */
+    private static final int TRACE_FRAMES = 5;
+    /** {@link #trace} 가 옮기는 우리 메시지의 길이 상한이다. */
+    private static final int MAX_MESSAGE = 160;
 
 
     /** {@code failure} 와 그 원인 사슬을 바깥부터 {@code <-} 로 잇고, 찾으면 첫 앱 프레임을 붙인다. */
@@ -46,6 +50,67 @@ public final class FailureCause {
             summary.append(" at ").append(frameOf(frame));
         }
         return summary.toString();
+    }
+
+
+    /**
+     * {@link #summarize} 처럼 사슬을 잇되, 어디서 났는지 알 수 있게 더 남긴다. 우리 코드가 고정 문구로 던진
+     * {@link IllegalStateException} 과 {@link IllegalArgumentException} 은 그 메시지를 따옴표로 붙이고, 가장 안쪽 원인의 앱 프레임을
+     * {@value #TRACE_FRAMES} 개까지 {@code <} 로 잇는다.
+     *
+     * <p>메시지는 그 예외의 클래스가 정확히 그 둘이고 던진 자리(스택 맨 위)가 우리 패키지일 때만 옮긴다. 라이브러리(CDP, HTTP 클라이언트)가
+     * 만든 예외나 하위 클래스의 메시지는 화면 글과 값이 섞일 수 있어 종류만 둔다. 우리 코드는 이 두 예외의 메시지에 비밀값과 화면 글을 넣지 않는다.
+     *
+     * <p>예: {@code IllegalStateException("login submit target missing") at BrowserLoginDriver.submit(BrowserLoginDriver.java:591) <
+     * BrowserLoginDriver.lambda$fillHeld$3(BrowserLoginDriver.java:382)}.
+     */
+    public static String trace(Throwable failure) {
+        if (failure == null) {
+            return "none";
+        }
+        List<Throwable> chain = chainOf(failure);
+        StringBuilder summary = new StringBuilder();
+        for (Throwable link : chain) {
+            if (!summary.isEmpty()) {
+                summary.append(" <- ");
+            }
+            summary.append(describe(link)).append(ownMessage(link));
+        }
+        List<StackTraceElement> frames = appFrames(chain);
+        for (int i = 0; i < frames.size(); i++) {
+            summary.append(i == 0 ? " at " : " < ").append(frameOf(frames.get(i)));
+        }
+        return summary.toString();
+    }
+
+
+    private static String ownMessage(Throwable link) {
+        Class<?> type = link.getClass();
+        StackTraceElement[] stack = link.getStackTrace();
+        String message = link.getMessage();
+        if ((type != IllegalStateException.class && type != IllegalArgumentException.class) || stack.length == 0
+            || !stack[0].getClassName().startsWith(APP_PACKAGE) || message == null || message.isBlank()) {
+            return "";
+        }
+        String shown = message.length() > MAX_MESSAGE ? message.substring(0, MAX_MESSAGE) : message;
+        return "(\"" + shown.replace('\n', ' ').replace('\r', ' ') + "\")";
+    }
+
+
+    /** 가장 안쪽 원인부터 바깥으로 보며 앱 프레임이 있는 첫 예외의 앱 프레임을 위에서부터 {@value #TRACE_FRAMES} 개까지 고른다. */
+    private static List<StackTraceElement> appFrames(List<Throwable> chain) {
+        for (int i = chain.size() - 1; i >= 0; i--) {
+            List<StackTraceElement> frames = new ArrayList<>();
+            for (StackTraceElement frame : chain.get(i).getStackTrace()) {
+                if (frame.getClassName().startsWith(APP_PACKAGE) && frames.size() < TRACE_FRAMES) {
+                    frames.add(frame);
+                }
+            }
+            if (!frames.isEmpty()) {
+                return frames;
+            }
+        }
+        return List.of();
     }
 
 

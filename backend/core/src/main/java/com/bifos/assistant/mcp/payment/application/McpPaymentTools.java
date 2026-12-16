@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.payment.application;
 
-import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import java.util.TreeSet;

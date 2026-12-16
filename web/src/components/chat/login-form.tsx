@@ -17,7 +17,7 @@ import {
   ProviderHead,
   RememberedMethod,
 } from "./login-provider-parts";
-import { isOneTimeOnly, StepFoot, StepHead } from "./login-steps";
+import { isOneTimeOnly, StepFoot, StepHead, stepQuestion } from "./login-steps";
 import type { useLoginCard } from "./use-login-card";
 
 /** 단계 안내 글이다. 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
@@ -96,13 +96,19 @@ export function LoginForm({
       {provider ? <ProviderHead provider={provider} /> : null}
       {fields.map((field) => (
         <div key={field} className="space-y-1.5">
-          <StepHead login={login} field={field} />
-          <Label
-            htmlFor={`${handoffId}-${field}`}
-            className="text-sm font-semibold text-foreground-soft"
-          >
-            {FIELD_LABEL[field]}
-          </Label>
+          <StepHead
+            login={login}
+            field={field}
+            inputId={`${handoffId}-${field}`}
+          />
+          {stepQuestion(login, field) ? null : (
+            <Label
+              htmlFor={`${handoffId}-${field}`}
+              className="text-sm font-semibold text-foreground-soft"
+            >
+              {FIELD_LABEL[field]}
+            </Label>
+          )}
           <FieldInput
             id={`${handoffId}-${field}`}
             field={field}

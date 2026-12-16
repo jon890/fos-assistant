@@ -101,7 +101,7 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null, null, RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
-            new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES),
+            new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
             new McpTaskKnowledgeRead(null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null), RESOURCES);
@@ -281,7 +281,7 @@ class McpToolCatalogTest {
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
             new McpServiceConnectTool(null, null, null, null, null, null, null, RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
-            new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES),
+            new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
             new McpTaskKnowledgeRead(null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null), RESOURCES);

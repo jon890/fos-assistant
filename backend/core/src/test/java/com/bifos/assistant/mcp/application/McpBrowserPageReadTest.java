@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
+import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import com.bifos.assistant.browser.domain.CrashedTabException;
@@ -217,7 +218,7 @@ class McpBrowserPageReadTest {
         when(tabs.read(eq(7L), any(), any())).thenThrow(new IllegalStateException("cdp"));
         assertThat(tools.screenTarget(caller, "current").refusal()).as("읽기 예외").isEqualTo(ScreenTarget.Refusal.NO_TAB);
 
-        org.mockito.Mockito.reset(tabs);
+        reset(tabs);
         when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
         when(tabs.current(7L)).thenReturn(Optional.of(new CdpTarget("A1", "", "https://shop.example.com/")));
         screenOn("A1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, List.of(), false, "S1", true, "", true, false));
@@ -495,6 +496,6 @@ class McpBrowserPageReadTest {
         LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             earlierLogins, loginGuard, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms);
+            new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, new BrowserWorkPages());
     }
 }

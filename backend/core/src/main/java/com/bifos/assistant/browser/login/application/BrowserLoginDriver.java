@@ -4,9 +4,11 @@ import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
+import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.CdpConnection;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutionException;
@@ -65,6 +67,7 @@ public class BrowserLoginDriver {
     private final BrowserLoginHold loginHold;
     private final BrowserUsage usage;
     private final BrowserAgentTabs agentTabs;
+    private final BrowserWorkPages workPages;
     /** 닫지 않은 브라우저 확인 창이 떠 있는 로그인 탭이다. 화면 안정 기다림이 그 탭을 더 읽지 않는다. 로그인 탭의 확인 창 받기가 적는다. */
     private final Set<String> dialogTabs = ConcurrentHashMap.newKeySet();
     /** {@link #onTab} 이 연 연결의 탭이다. 기다림이 그 탭에 확인 창이 떠 있는지 본다. */
@@ -75,7 +78,7 @@ public class BrowserLoginDriver {
     private volatile Duration keepWait = Duration.ofSeconds(2);
 
 
-    /** 판정 간격, 바뀐 화면이 이어져야 하는 시간({@code SETTLED} 은 따로), 제출 뒤나 탭을 연 뒤 기다리는 상한이다. */
+    /** 판정 간격, 바뀐 화면이 이어져야 하는 시간(제출 뒤 로그인 칸이 사라진 화면은 {@code settled}), 제출 뒤나 탭을 연 뒤 기다리는 상한이다. */
     private record Timing(Duration poll, Duration stable, Duration settled, Duration limit) {
         static final Timing DEFAULT = new Timing(Duration.ofMillis(500), Duration.ofSeconds(1), Duration.ofSeconds(3), Duration.ofSeconds(15));
     }
@@ -300,9 +303,11 @@ public class BrowserLoginDriver {
                 guard = loginHold.guard(userId, created);
                 LoginForm form = load(browser, created, url.get());
                 loginHost.set(form.host());
-                return Optional.of(new LoginTab(created, form.host(), releasing(hold, guard), url.get(), stuckTab));
+                // 로그인을 시작하는 지금 작업 주소를 정해 둔다. 멈춘 탭의 로그인 주소와 같으면 작업 주소가 아니다
+                String work = workPages.last(userId, stuckTab).filter(page -> !page.equals(url.get())).orElse(null);
+                return Optional.of(new LoginTab(created, form.host(), releasing(hold, guard), url.get(), stuckTab, work));
             } catch (RuntimeException ex) {
-                log.warn("login tab open failed kind={}", ex.getClass().getSimpleName());
+                log.warn("login tab open failed cause={}", FailureCause.trace(ex));
                 closeQuietly(browser, created);
                 releasing(hold, guard).close();
                 return Optional.empty();
@@ -346,7 +351,7 @@ public class BrowserLoginDriver {
             load(running.get(), tab.tab(), tab.startUrl());
             return true;
         } catch (RuntimeException ex) {
-            log.warn("login tab reopen failed kind={}", ex.getClass().getSimpleName());
+            log.warn("login tab reopen failed cause={}", FailureCause.trace(ex));
             return false;
         }
     }
@@ -392,7 +397,7 @@ public class BrowserLoginDriver {
             LoginStep submitted = step == LoginStep.WRONG ? LoginStep.CREDENTIALS : step;
             LoginForm.Progress after = progress(userId, host, Optional.of(submitted), form.timeOrigin(), new LinkedHashSet<>(fields));
             Judged judged = await(connection, after, form.timeOrigin());
-            if (judged.step() != LoginStep.DONE && judged.form() != null && judged.form().timeOrigin() == form.timeOrigin()) {
+            if (judged.step() != LoginStep.LEFT && judged.form() != null && judged.form().timeOrigin() == form.timeOrigin()) {
                 clear(connection, after.filled());
             }
             return new Judged(judged.step(), judged.form(), judged.progress(), true);
@@ -422,7 +427,10 @@ public class BrowserLoginDriver {
     }
 
 
-    /** 로그인 잠금을 놓기 전에 작업 탭을 열어 로그인 화면이 남아 있는지 본다. */
+    /**
+     * 로그인이 끝난 뒤 멈춘 탭을 로그인을 시작할 때 기억한 작업 주소로 돌린다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 돌아간 화면을
+     * 다시 판정해 끝을 뒤집지 않는다. 그 화면에 로그인이 다시 보이면 비서가 고리를 처음부터 다시 연다. 열지 못하면 거짓이다.
+     */
     boolean resumeWork(Long userId, LoginTab tab) {
         if (tab.stuckTab() == null || tab.startUrl() == null) {
             return true;
@@ -461,14 +469,14 @@ public class BrowserLoginDriver {
                 })) {
                     clear(connection, clear);
                 } catch (RuntimeException ex) {
-                    log.debug("login tab clear failed kind={}", ex.getClass().getSimpleName());
+                    log.debug("login tab clear failed cause={}", FailureCause.trace(ex));
                 }
             }
             closeQuietly(running.get(), tab);
             try {
                 return targets.list(running.get().cdp()).stream().noneMatch(page -> page.id().equals(tab));
             } catch (RuntimeException ex) {
-                log.warn("login tab close check failed kind={}", ex.getClass().getSimpleName());
+                log.warn("login tab close check failed cause={}", FailureCause.trace(ex));
                 return false;
             }
         }
@@ -497,7 +505,7 @@ public class BrowserLoginDriver {
             }
             return closed;
         } catch (RuntimeException ex) {
-            log.warn("left login tab sweep failed kind={}", ex.getClass().getSimpleName());
+            log.warn("left login tab sweep failed cause={}", FailureCause.trace(ex));
             return 0;
         }
     }
@@ -509,7 +517,7 @@ public class BrowserLoginDriver {
         })) {
             return LoginFormScript.marked(evaluate(connection, isolatedContext(connection), LoginFormScript.EXPRESSION));
         } catch (RuntimeException ex) {
-            log.debug("left login tab check failed kind={}", ex.getClass().getSimpleName());
+            log.debug("left login tab check failed cause={}", FailureCause.trace(ex));
             return false;
         }
     }
@@ -582,7 +590,9 @@ public class BrowserLoginDriver {
                 since = System.nanoTime();
                 continue;
             }
-            Duration needed = step == LoginStep.SETTLED ? time.settled() : time.stable();
+            // 제출 뒤 로그인 칸이 사라진 화면은 사이트가 다음 문서로 옮겨 가는 중일 수 있다. 판단에 넘기기 전에 더 오래 그대로인지 본다
+            boolean moving = progress.submitted().isPresent() && (step == LoginStep.UNKNOWN || step == LoginStep.LEFT);
+            Duration needed = moving ? time.settled() : time.stable();
             if (System.nanoTime() - since >= needed.toNanos()) {
                 return new Judged(step, form, progress);
             }
@@ -616,7 +626,7 @@ public class BrowserLoginDriver {
         try {
             evaluate(connection, isolatedContext(connection), LoginFormScript.clear(kinds));
         } catch (IllegalStateException | CompletionException ex) {
-            log.debug("login form clear failed kind={}", ex.getClass().getSimpleName());
+            log.debug("login form clear failed cause={}", FailureCause.trace(ex));
         }
     }
 
@@ -632,6 +642,7 @@ public class BrowserLoginDriver {
         if (running.isEmpty()) {
             return Optional.empty();
         }
+        // 탭 목록 읽기와 사용 표시도 같은 catch 안에 둔다. 머신이 바빠 목록 읽기가 시간을 넘기면 뒤 따라가기가 죽지 않고 다음 차례에 다시 본다
         try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
             if (targets.list(running.get().cdp()).stream().noneMatch(page -> page.id().equals(tab))) {
                 return Optional.empty();
@@ -645,10 +656,10 @@ public class BrowserLoginDriver {
                 } finally {
                     connectionTabs.remove(connection);
                 }
-            } catch (CompletionException | IllegalStateException ex) {
-                log.warn("login tab work failed kind={}", ex.getClass().getSimpleName());
-                return Optional.empty();
             }
+        } catch (CompletionException | IllegalStateException ex) {
+            log.warn("login tab work failed cause={}", FailureCause.trace(ex));
+            return Optional.empty();
         }
     }
 
@@ -695,7 +706,7 @@ public class BrowserLoginDriver {
                 log.debug("login tab already closed");
                 return;
             }
-            log.warn("login tab close failed kind={}", ex.getClass().getSimpleName());
+            log.warn("login tab close failed cause={}", FailureCause.trace(ex));
         }
     }
 
@@ -742,57 +753,29 @@ public class BrowserLoginDriver {
                 }
             } catch (CompletionException ex) {
                 // 새 문서로 바뀌는 중이다. 다음 차례에 다시 본다
-                log.debug("reload state read failed kind={}", ex.getClass().getSimpleName());
+                log.debug("reload state read failed cause={}", FailureCause.trace(ex));
             }
         }
         return false;
     }
 
 
-    /** 카드에서 로그인한 뒤 멈춘 작업 탭을 다시 연다. 로그인 탭에는 손대지 않는다. */
-    private boolean resumeOn(CdpConnection connection, LoginTab tab, Predicate<String> blocked) {
+    /**
+     * 멈춘 작업 탭을 기억한 작업 주소로 연다. 로그인 탭에는 손대지 않는다. 사람이 그 탭을 다른 화면으로 옮겼으면 입력을 지우지 않게 두고, 작업 주소를 모르면
+     * 로그인 탭을 연 주소를 다시 연다. 공개 웹 주소의 {@code https} 만 연다.
+     */
+    private static boolean resumeOn(CdpConnection connection, LoginTab tab, Predicate<String> blocked) {
         LoginForm before = read(connection);
         if (!tab.startUrl().equals(before.url())) {
-            // 사람이 다른 화면으로 옮겼으면 입력을 지우지 않는다.
-            return workPage(before) && !blocked.test(before.url());
+            return true;
         }
-        String url = originalWorkUrl(connection, before).orElse(before.url());
+        String url = tab.workUrl() != null ? tab.workUrl() : before.url();
         if (!https(url) || blocked.test(url)) {
             return false;
         }
         connection.send("Network.setCacheDisabled", Map.of("cacheDisabled", true)).join();
         connection.send("Network.setBypassServiceWorker", Map.of("bypass", true)).join();
         JsonNode navigation = connection.send("Page.navigate", Map.of("url", url)).join();
-        if (navigation.has("errorText")) {
-            return false;
-        }
-        LoginForm after = await(connection, LoginForm.Progress.FRESH, Double.NaN, before.timeOrigin()).form();
-        boolean restoring = !url.equals(before.url());
-        return after != null && workPage(after) && !blocked.test(after.url())
-            && (!restoring || (sameSite(before.host(), after.host()) && !after.url().equals(before.url())));
-    }
-
-
-    /** 로그인 리디렉션 전 주소는 같은 사이트의 현재 탐색 기록에서만 꺼낸다. 주소의 쿼리를 해석하지 않는다. */
-    private static Optional<String> originalWorkUrl(CdpConnection connection, LoginForm before) {
-        JsonNode history = connection.send("Page.getNavigationHistory", Map.of()).join();
-        int index = history.path("currentIndex").asInt(-1);
-        JsonNode entry = history.path("entries").path(index);
-        if (!before.url().equals(entry.path("url").asString(""))) {
-            return Optional.empty();
-        }
-        return Optional.of(entry.path("userTypedURL").asString(""))
-            .filter(BrowserLoginDriver::https).filter(url -> sameSite(before.host(), WebHosts.host(url)));
-    }
-
-
-    private static boolean sameSite(String firstHost, String nextHost) {
-        Optional<String> site = LoginSites.site(firstHost);
-        return site.isPresent() && site.equals(LoginSites.site(nextHost));
-    }
-
-
-    private static boolean workPage(LoginForm form) {
-        return https(form.url()) && !form.newPassword() && form.count("password") == 0 && form.count("code") == 0;
+        return !navigation.has("errorText");
     }
 }

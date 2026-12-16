@@ -220,16 +220,17 @@ class BrowserLoginsUnjudgedTest {
 
 
     @Test
-    @DisplayName("첫 제출 뒤 접근 제한이나 봇 확인 화면(human)이면 큰 화면 단추의 UNKNOWN 이고 그때 받은 값을 확인 안 됨으로 저장하며, 원격 화면으로 칸 값을 읽지 못하고 마쳐도 확인 안 됨 그대로다")
+    @DisplayName("첫 제출 뒤 접근 제한이나 봇 확인 화면(human)이면 판단의 안내와 큰 화면 단추의 사람 할 일 카드이고 그때 받은 값을 확인 안 됨으로 저장하며, 원격 화면으로 칸 값을 읽지 못하고 마쳐도 확인 안 됨 그대로다")
     void humanAfterFirstSubmitAsksForScreenAndSavesOnDone() {
         UUID key = UUID.randomUUID();
         logins.unjudged(key, OWNER, "coupang.com");
         loginTabShows("Access Denied");
-        judge.answer.set("{\"login\": true, \"stage\": \"human\"}");
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"message\": \"화면에서 접근 확인을 마쳐 주세요\"}");
 
         LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, values(), ORIGIN));
 
-        assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(state.siteMessage()).isEqualTo("화면에서 접근 확인을 마쳐 주세요");
         assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
         assertThat(state.tab()).isEqualTo("LOGIN1");
         assertThat(filled).isEmpty();
@@ -240,6 +241,9 @@ class BrowserLoginsUnjudgedTest {
         });
         logins.screen(OWNER, key, STUCK);
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.coupang.com/"), LoginForm.Progress.FRESH));
+        // 사람이 원격 화면에서 확인을 마쳐 서비스 화면이 됐다
+        loginTabShows("마이쿠팡");
+        judge.answer.set("{\"login\": false}");
         LoginCardState done = logins.done(OWNER, key);
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
@@ -250,25 +254,25 @@ class BrowserLoginsUnjudgedTest {
 
 
     @Test
-    @DisplayName("같은 탭이 이미 사람 확인 화면으로 판단됐으면 새 판단 전 카드는 아이디 칸 대신 판단이 쓴 '무엇이 떴나' 와 큰 화면 단추를 판단 없이 바로 보인다")
+    @DisplayName("같은 탭이 이미 사람 확인 화면으로 판단됐으면 새 판단 전 카드는 아이디 칸 대신 판단이 쓴 안내 한 줄과 큰 화면 단추를 판단 없이 바로 보인다")
     void knownHumanTabSkipsCredentialFields() {
         UUID first = UUID.randomUUID();
         logins.unjudged(first, OWNER, "coupang.com");
         loginTabShows("Access Denied");
-        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"seen\": \"사람 확인(로봇이 아닌지 묻는 칸)\"}");
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"message\": \"로봇이 아닌지 묻는 확인 칸을 눌러 주세요\"}");
         LoginCardState judged = CardFollows.unfold(logins, OWNER, first, logins.submit(OWNER, first, STUCK, values(), ORIGIN));
-        assertThat(judged.step()).isEqualTo(LoginStep.UNKNOWN);
-        assertThat(judged.seen()).as("판단이 사람 확인으로 나온 그때 카드가 무엇이 떴는지 알린다").isEqualTo("사람 확인(로봇이 아닌지 묻는 칸)");
+        assertThat(judged.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(judged.siteMessage()).as("판단이 사람 확인으로 나온 그때 카드가 판단의 안내로 할 일을 알린다").isEqualTo("로봇이 아닌지 묻는 확인 칸을 눌러 주세요");
         int runs = judge.runs.size();
 
         UUID again = UUID.randomUUID();
         logins.unjudged(again, OWNER, "coupang.com");
         LoginCardState state = logins.view(OWNER, again, STUCK, ORIGIN);
 
-        assertThat(state.step()).isEqualTo(LoginStep.UNKNOWN);
+        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(state.fields()).as("아이디 칸을 먼저 받지 않는다").isEmpty();
         assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
-        assertThat(state.seen()).isEqualTo("사람 확인(로봇이 아닌지 묻는 칸)");
+        assertThat(state.siteMessage()).isEqualTo("로봇이 아닌지 묻는 확인 칸을 눌러 주세요");
         assertThat(judge.runs).as("다시 판단하지 않는다").hasSize(runs);
         UUID other = UUID.randomUUID();
         logins.unjudged(other, 8L, "coupang.com");
@@ -300,6 +304,9 @@ class BrowserLoginsUnjudgedTest {
         });
         logins.screen(OWNER, key, STUCK);
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.coupang.com/"), LoginForm.Progress.FRESH));
+        // 사람이 원격 화면에서 인증번호를 넣어 서비스 화면이 됐다
+        loginTabShows("마이쿠팡");
+        judge.answer.set("{\"login\": false}");
         LoginCardState done = logins.done(OWNER, key);
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
@@ -412,7 +419,7 @@ class BrowserLoginsUnjudgedTest {
                 return Thread.ofVirtual().unstarted(task);
             }
         };
-        LoginJudging judging = new LoginJudging(elements, new LoginJudge(slow), cards, threads, JudgeDoubles.noEndCheck(), JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(slow), cards, threads, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
         logins = new BrowserLogins(driver, judging, fill, watcher, mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(), clock);
         UUID key = UUID.randomUUID();
         logins.unjudged(key, OWNER, "coupang.com");

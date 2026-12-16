@@ -18,8 +18,11 @@ import {
   fstatSync,
   lstatSync,
   openSync,
+  readFileSync,
   readSync,
+  renameSync,
   unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { constants as osConstants } from "node:os";
 import { join } from "node:path";
@@ -147,6 +150,49 @@ export function holdProfile(profile: string): number | null {
   throw new Error(
     `profile lock helper failed: status=${result.status} ${result.error?.message ?? ""}`.trim(),
   );
+}
+
+/** Chromium 이 처음 프로필을 만들 때 적는 언어 목록이다. 사람이 고른 적 없는 목록이다. */
+const CHROMIUM_DEFAULT_LANGUAGES = "en-US,en";
+export const KOREAN_LANGUAGES = "ko-KR,ko,en-US,en";
+
+/**
+ * 프로필 잠금을 쥔 뒤, Chromium 을 띄우기 전에 부른다. 이미 만들어진 프로필은 `--accept-lang` 대신 저장된 언어 목록을 쓰므로, 그 목록이 Chromium
+ * 기본값이면 한국어를 앞에 둔다. 사람이 고른 목록과 링크, 읽지 못하는 파일은 건드리지 않는다. 실패해도 던지지 않는다.
+ */
+export function preferKorean(profile: string): void {
+  const file = join(profile, "Default", "Preferences");
+  try {
+    if (!lstatSync(file).isFile()) return;
+    const prefs = JSON.parse(readFileSync(file, "utf-8")) as {
+      intl?: Record<string, unknown>;
+    };
+    if (typeof prefs !== "object" || prefs === null) return;
+    // 버전에 따라 요청 머리의 언어를 selected_languages 나 accept_languages 에서 읽어 둘 다 맞춘다
+    const keys = ["selected_languages", "accept_languages"] as const;
+    if (
+      keys.some(
+        (key) =>
+          ![undefined, CHROMIUM_DEFAULT_LANGUAGES].includes(
+            prefs.intl?.[key] as string,
+          ),
+      )
+    )
+      return;
+    prefs.intl = {
+      ...prefs.intl,
+      selected_languages: KOREAN_LANGUAGES,
+      accept_languages: KOREAN_LANGUAGES,
+    };
+    writeFileSync(`${file}.fos-tmp`, JSON.stringify(prefs), { flag: "w" });
+    renameSync(`${file}.fos-tmp`, file);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return;
+    console.error(
+      `language preference skipped: ${code ?? (error as Error).name}`,
+    );
+  }
 }
 
 /** 프로필 잠금을 쥔 뒤에만 부른다. 앞 컨테이너가 남긴 Chrome 잠금을 링크를 따라가지 않고 지운다. */
@@ -306,6 +352,9 @@ export function chromiumCommand(profile: string, port: number): string[] {
     "--disable-sync",
     "--disable-component-update",
     "--password-store=basic",
+    // 가족이 쓰는 브라우저라 사이트가 한국어 화면과 보안문자 물음을 보이게 한다. 이미지의 기본 언어(영어)면 네이버가 영어 물음을 냈다(2026-12-15 로컬 실측)
+    "--lang=ko-KR",
+    "--accept-lang=ko-KR,ko",
     "about:blank",
   ];
 }
@@ -549,6 +598,7 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
     return PROFILE_BUSY;
   }
   clearSingletons(profile);
+  preferKorean(profile);
   // 열쇠 파일은 Chromium 이 뜨기 전에 지운다. 그 뒤 열쇠는 이 프로세스와 서비스의 메모리에만 있다
   const serviceKey = readServiceKey(profile);
   // 옮기기 전 Python 의 int() 처럼 빈 값과 숫자가 아닌 값은 거절한다. Number("") 는 0 이라 따로 본다

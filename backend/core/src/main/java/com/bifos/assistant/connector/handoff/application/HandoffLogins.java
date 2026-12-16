@@ -164,7 +164,7 @@ public class HandoffLogins implements LoginCardSignals {
         }
         try {
             touch(action);
-            return logins.screen(user.id(), handoffId, tab);
+            return logins.screen(user.id(), handoffId, tab, action.originExecutionId());
         } finally {
             gate.leaveCard(user.id());
         }

@@ -2,7 +2,6 @@ package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.login.application.dto.EndCheckVerdict;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
 import com.bifos.assistant.browser.login.domain.JudgeKeys;
@@ -16,8 +15,10 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -34,9 +35,9 @@ import org.springframework.stereotype.Service;
  * 로그인 카드의 상태를 판단 결과로 채운다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 「PR8 단계와 카드」).
  *
  * <p>카드를 읽을 때 지금 화면의 지문에 판단이 없으면 뒤에서 판단을 시작하고 {@code JUDGING} 을 돌려준다. 같은 문서에서 앞서 보인 판단이 있으면 새 판단이 끝날
- * 때까지 그 카드를 그대로 돌려 입력하던 칸이 사라지지 않게 한다(rule-69). 판단 실패와 호출 상한은 {@code UNKNOWN} 과 큰 화면 단추다. 로그인 호스트를 떠난
- * 끝({@code DONE})은 판정 식이 정하고, 같은 호스트에서 판단이 끝이라고 보면 {@link LoginEndCheck} 를 거친다. 판단을 부를 실행을 모르거나 화면 요약을 읽지 못하면 판정 식 카드를 그대로
- * 둔다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+ * 때까지 그 카드를 그대로 돌려 입력하던 칸이 사라지지 않게 한다(rule-69). 판단 실패와 호출 상한은 {@code UNKNOWN} 과 큰 화면 단추다. 다음 칸은
+ * 판단의 상태({@link JudgeStatus})로만 고른다. 로그인이 끝났는지도 판단만 정하고, 주소나 입력 칸 수로 다시 판정하지 않는다(docs/features/browser/
+ * in-chat-login/flow.md 의 「로그인 고리」). 판단을 부를 실행을 모르거나 화면 요약을 읽지 못하면 판정 식 카드를 그대로 둔다. 진행 기록의 잠금을 쥔 쪽이 부른다.
  */
 @Slf4j
 @Service
@@ -52,7 +53,6 @@ public class LoginJudging {
     private final LoginJudge judge;
     private final LoginCards cards;
     private final BackgroundTasks tasks;
-    private final LoginEndCheck endCheck;
     private final AccountPicks picks;
     private final BrowserLoginDriver driver;
     private final Clock clock;
@@ -98,6 +98,7 @@ public class LoginJudging {
         }
         entry.shown = found.get();
         entry.shownTab = tab;
+        // 사람이 풀어야 하는 화면이면 같은 탭에 새 카드가 설 때 아이디 칸 대신 이 화면을 먼저 알린다(사용자 결정 2026-12-16)
         cards.judged(entry.userId, tab, found.get().judgment());
         return state(entry, tab, found.get(), formState);
     }
@@ -234,15 +235,30 @@ public class LoginJudging {
                 }
             });
         } catch (RuntimeException ex) {
-            log.warn("로그인 판단을 띄우지 못했다: failure={}", ex.getClass().getSimpleName());
+            log.warn("로그인 판단을 띄우지 못했다: cause={}", FailureCause.trace(ex));
             slot.end(print, new JudgeSlot.Result(null, digest, clock.instant()));
         }
     }
 
 
-    /** 판단의 물음과 맥락이다. 물음은 제출했는지로 정한다. */
+    /** 판단의 물음과 맥락이다. 물음은 이 흐름에서 값을 넣었거나 사람이 무언가 했는지로 정한다. */
     private static LoginJudgeAsk ask(LoginEntry entry) {
-        return ask(entry, entry.progress.submitted().isPresent() ? JudgeQuestion.AFTER_SUBMIT : JudgeQuestion.FIRST);
+        return ask(entry, acted(entry) ? JudgeQuestion.AFTER_SUBMIT : JudgeQuestion.FIRST);
+    }
+
+
+    /** 이 흐름에서 값을 넣고 제출했거나, 서버나 사람이 화면에서 무언가 눌렀거나, 사람이 원격 화면을 열었는가. 판단이 로그인 화면이 아니라고 보면 끝인지 정한다. */
+    static boolean acted(LoginEntry entry) {
+        return entry.progress.submitted().isPresent() || entry.presses > 0 || entry.watch != null;
+    }
+
+
+    /**
+     * 그 탭의 지금 화면을 판단해 상태를 돌려준다. 사람이 카드나 원격 화면에서 「다 했어요」 를 누른 뒤 고리의 판단 칸을 다시 돈다. 판단하지 못하면 빈 값이다.
+     * 진행 기록의 잠금을 쥔 쪽이 부른다.
+     */
+    Optional<JudgeStatus> statusOn(LoginEntry entry, String tab) {
+        return nowOn(entry, tab).map(JudgeSlot.Result::judgment).map(judgment -> LoginJudgment.statusOf(judgment, acted(entry)));
     }
 
 
@@ -277,35 +293,66 @@ public class LoginJudging {
     }
 
 
-    /** 판단 하나로 카드를 만든다. 판단의 단계와 카드 단계의 대응은 설계 「PR8 판단 호출」 의 단계 표다. */
+    /**
+     * 판단 하나로 카드를 만든다. 다음 칸은 판단의 상태로 고르고, 값을 받는 칸의 모양만 판단의 단계로 정한다(docs/features/browser/in-chat-login/flow.md 의
+     * 「로그인 고리」). 간편 로그인은 계정 단계의 끝을 {@link ProviderSteps} 가 보므로, 판단의 끝을 사람이 마쳤다고 할 때까지 사람 할 일로 둔다.
+     */
     private LoginCardState state(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
+        LoginCardState card = judgedState(entry, tab, result, formState);
+        if (card.step() == LoginStep.REJECTED || card.step() == LoginStep.UNKNOWN) {
+            // 받지 않았거나 모르는 화면의 까닭을 남긴다. 주소는 호스트와 경로만, 문구는 카드에 보이는 넣은 값으로 가린 글에서 숫자열과 가림 표시 토막을 지워 남긴다
+            LoginJudgment judgment = result.judgment();
+            log.info("login card {} site={}, stage={}, url={}, message={}", card.step(), entry.site,
+                judgment == null ? "" : judgment.login() ? judgment.stage() : "not_login", LoginScreenDigest.pathOnly(result.digest().url()),
+                LoginJudge.logSafe(card.siteMessage()));
+        }
+        return card;
+    }
+
+
+    private LoginCardState judgedState(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
         LoginJudgment judgment = result.judgment();
         if (judgment == null) {
             return failed(entry, formState);
         }
-        if (!judgment.login() && !endCheckable(entry, tab)) {
-            return step(entry, formState, LoginStep.NOT_LOGIN, List.of(), null, null).withScreen(LoginCardState.PRIMARY);
+        JudgeStatus status = LoginJudgment.statusOf(judgment, acted(entry));
+        if (status == JudgeStatus.DONE && entry.provider != null) {
+            status = judgment.login() ? JudgeStatus.HUMAN : JudgeStatus.NOT_LOGIN;
         }
-        if (!judgment.login() || judgment.stage() == JudgeStage.DONE) {
-            return done(entry, tab, result, formState);
-        }
-        return switch (judgment.stage()) {
-            case CREDENTIALS, WRONG -> credentials(entry, judgment, result, formState);
-            case CODE -> code(entry, tab, result, formState);
-            case QUESTION -> question(entry, result, formState);
-            case CAPTCHA -> captcha(entry, tab, result, step(entry, formState, LoginStep.CAPTCHA, List.of("captcha"), null, null), formState);
-            case APPROVAL -> {
-                keep(entry, tab, result, false);
-                yield step(entry, formState, LoginStep.SETTLED, List.of(), null, entry.approval(tab, result, clock.instant()));
-            }
-            case KEEP_ASK -> keepAsk(entry, tab, result, formState);
-            case CONSENT -> consent(entry, tab, result, formState);
-            case ACCOUNT -> account(entry, tab, result, formState);
-            case REJECTED -> rejected(entry, result, formState);
-            // 사람이 풀어야 하는 화면이다. 판단이 나온 그때 카드를 바꾸고, 무엇이 떴는지를 알린다(사용자 결정 2026-12-16)
-            case HUMAN -> unknown(entry, formState).withSeen(judgment.seen());
-            default -> unknown(entry, formState);
+        return switch (status) {
+            case NOT_LOGIN -> step(entry, formState, LoginStep.NOT_LOGIN, List.of(), null, null).withScreen(LoginCardState.PRIMARY);
+            case DONE -> judgment.login() && judgment.stage() == JudgeStage.KEEP_ASK ? keepAsk(entry, tab, result, formState) : done(entry, formState);
+            case HUMAN -> human(entry, tab, result, formState);
+            case NEEDS_VALUES, WRONG_VALUES -> switch (judgment.stage()) {
+                case CREDENTIALS, WRONG -> credentials(entry, judgment, result, formState);
+                case CODE -> code(entry, tab, result, formState);
+                case QUESTION -> question(entry, result, formState);
+                // 그림 보안문자는 판단이 옮긴 물음 한 줄을 카드 머리에 보인다. 글자 그림인지 그림에 대한 질문인지는 그 글이 알린다
+                case CAPTCHA -> captcha(entry, tab, result, step(entry, formState, LoginStep.CAPTCHA, List.of("captcha"), null, null)
+                    .withSite(siteMessage(entry, result, result.judgment().message()), entry.savedAs), formState);
+                case CONSENT -> consent(entry, tab, result, formState);
+                case ACCOUNT -> account(entry, tab, result, formState);
+                case REJECTED -> rejected(entry, result, formState);
+                default -> unknown(entry, formState);
+            };
         };
+    }
+
+
+    /**
+     * 사람이 할 일이 남은 화면의 카드다. 판단이 쓴 안내 한 줄을 넣은 값으로 가려 보이고, 원격 화면 단추를 둔다. 승인을 기다리는 화면이면 기기 기억을 켜고 승인
+     * 패널(남은 시간, 다시 요청)을 더한다. 끌어 맞추는 퍼즐처럼 화면에서만 할 수 있는 일이면 원격 화면 단추를 크게 보인다.
+     */
+    private LoginCardState human(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
+        LoginJudgment judgment = result.judgment();
+        LoginApproval approval = null;
+        if (judgment.login() && judgment.stage() == JudgeStage.APPROVAL) {
+            keep(entry, tab, result, false);
+            approval = entry.approval(tab, result, clock.instant());
+        }
+        String message = siteMessage(entry, result, judgment.message());
+        LoginCardState state = step(entry, formState, LoginStep.HUMAN, List.of(), null, approval).withSite(message, entry.savedAs);
+        return approval == null ? state.withScreen(LoginCardState.PRIMARY) : state;
     }
 
 
@@ -336,7 +383,7 @@ public class LoginJudging {
                 driver.settle(entry.userId, tab);
             }
         } catch (RuntimeException ex) {
-            log.info("login keep ask after screen skipped kind={}", ex.getClass().getSimpleName());
+            log.info("login keep ask after screen skipped cause={}", FailureCause.trace(ex));
         }
     }
 
@@ -350,7 +397,7 @@ public class LoginJudging {
             keep = driver.onTab(entry.userId, tab, connection -> driver.keep(connection, entry, result,
                 LoginScreenScript.read(connection, LoginScreenScript.DIGEST, BrowserTabControl::nonPublicAddress), dialog)).orElse(KeepPress.NONE);
         } catch (RuntimeException ex) {
-            log.info("login keep failed kind={}", ex.getClass().getSimpleName());
+            log.info("login keep failed cause={}", FailureCause.trace(ex));
             return KeepPress.NONE;
         }
         if (keep == KeepPress.PRESSED) {
@@ -379,7 +426,7 @@ public class LoginJudging {
             return new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null, List.of(),
                 formState.provider(), null, LoginCardState.SECONDARY);
         }
-        return done(entry, tab, result, formState);
+        return done(entry, formState);
     }
 
 
@@ -412,25 +459,9 @@ public class LoginJudging {
     }
 
 
-    /**
-     * 판단이 끝이라고 본 화면의 카드다(설계 「PR8 로그인 끝」). 우리가 제출한 뒤 로그인 탭이면 끝 확인을 거쳐 끝이면 {@code DONE} 이고 부르는 쪽이 저장한다.
-     * 끝 확인이 도는 동안은 {@code JUDGING} 이다. 제출 전이거나 간편 로그인의 계정 단계이거나 끝을 확인하지 못하면 지금처럼 승인 패널 없는 {@code SETTLED}
-     * 로 사람이 "로그인을 마쳤어요" 를 누른다.
-     */
-    private LoginCardState done(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
-        EndCheckVerdict verdict = endCheckable(entry, tab) ? endCheck.card(entry, result) : EndCheckVerdict.NOT_DONE;
-        return switch (verdict) {
-            case DONE -> step(entry, formState, LoginStep.DONE, List.of(), null, null);
-            case PENDING -> new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null,
-                List.of(), formState.provider(), null, LoginCardState.SECONDARY);
-            case NOT_DONE -> step(entry, formState, LoginStep.SETTLED, List.of(), null, null);
-        };
-    }
-
-
-    /** 끝 확인을 할 수 있는 화면인가. 간편 로그인이 아닌 흐름에서 우리가 값을 제출한 뒤의 로그인 탭이다. */
-    private static boolean endCheckable(LoginEntry entry, String tab) {
-        return entry.provider == null && entry.tab != null && entry.tab.tab().equals(tab) && entry.progress.submitted().isPresent();
+    /** 판단이 끝이라고 본 화면의 카드다. 끝 확인을 다시 하지 않는다. 부르는 쪽이 받은 값의 저장을 확정하고 기억한 작업 주소로 돌아간다. */
+    private static LoginCardState done(LoginEntry entry, LoginCardState formState) {
+        return step(entry, formState, LoginStep.DONE, List.of(), null, null);
     }
 
 
@@ -446,12 +477,18 @@ public class LoginJudging {
         if (fields.isEmpty() && providers.isEmpty()) {
             return unknown(entry, formState);
         }
-        if (entry.returned(judgment)) {
+        // 답을 낸 진행은 서버가 다시 넣지 않으므로(DECISION122 좁힘) 돌아옴 카드 대신 판단이 고른 칸을 보여 사람이 다시 친다(코디네이터 결정 2026-12-16)
+        if (entry.returned(judgment) && !entry.answered) {
             // 넣고 제출한 칸이 글 없이 다시 보인다. 창 글이 있었으면 그 글을 보여 안내 없이 칸 입력으로 돌아가지 않게 한다(스펙 DECISION107)
             String message = siteMessage(entry, result, result.masked().firstDialog().map(LoginScreenDigest.Text::text).orElse(null));
             return step(entry, formState, LoginStep.RETURNED, List.of(), null, null).withSite(message, entry.savedAs);
         }
         boolean wrong = judgment.stage() == JudgeStage.WRONG;
+        if (!wrong && judgment.captcha() != null && entry.canJoin(fields, () -> cards.savedRefillable(entry)) && onWorkingTab(entry, entry.shownTab)) {
+            // 앞서 넣은 아이디, 비밀번호 칸이 보안문자와 함께 다시 보인다. 쥔 값은 답을 넣을 때 같은 제출로 함께 넣으므로 카드는 답만 묻는다
+            return captcha(entry, entry.shownTab, result, step(entry, formState, LoginStep.CAPTCHA, List.of("captcha"), null, null)
+                .withSite(siteMessage(entry, result, judgment.message()), entry.savedAs), formState);
+        }
         // 그림 글자는 값을 넣을 탭의 그림이어야 한다. 멈춘 탭의 그림은 새로 연 로그인 탭의 그림과 달라 칸만 보이고, 제출 뒤 로그인 탭에서 다시 묻는다
         if (judgment.captcha() != null && !fields.isEmpty() && onWorkingTab(entry, entry.shownTab)) {
             fields.add("captcha");
@@ -540,8 +577,9 @@ public class LoginJudging {
     /** 보안 질문의 카드다. 질문 글과 답 칸이 없으면 카드로 할 수 없는 화면이다. */
     private LoginCardState question(LoginEntry entry, JudgeSlot.Result result, LoginCardState formState) {
         LoginJudgment judgment = result.judgment();
-        Optional<String> asked = result.digest().texts().stream().filter(text -> judgment.question() != null && text.n() == judgment.question())
-            .map(LoginScreenDigest.Text::text).findFirst();
+        // 질문 글은 쥔 값으로 가린 요약에서 꺼내고, 넣은 값이 든 글이면 내지 않는다. 사이트가 아이디를 되풀이한 글이 카드 응답으로 나가지 않게 한다(스펙 REQ7)
+        Optional<String> asked = judgment.question() == null ? Optional.empty()
+            : result.masked().text(judgment.question()).flatMap(text -> LoginScreenDigest.shownText(text.text(), held(entry), LoginScreenDigest.MAX_SCREEN_QUESTION));
         if (asked.isEmpty() || judgment.answer() == null) {
             return unknown(entry, formState);
         }
@@ -634,15 +672,9 @@ public class LoginJudging {
     }
 
 
-    /**
-     * 판단이 실패했거나 호출 상한인 화면의 카드다. 누른 뒤의 화면이면 끝을 확인하지 못한 화면과 같게 승인 패널 없는 {@code SETTLED} 로 "로그인을 마쳤어요" 와
-     * 큰 화면 단추를 보이고, 처음 화면이면 {@code UNKNOWN} 이다(설계 「PR11 접힌 줄과 서버 단계」, 스펙 DECISION115).
-     */
+    /** 판단이 실패했거나 호출 상한인 화면의 카드다. 끝인지 모르므로 큰 화면 단추로 사람이 화면에서 확인하게 한다. */
     private static LoginCardState failed(LoginEntry entry, LoginCardState formState) {
-        if (entry.presses == 0) {
-            return unknown(entry, formState);
-        }
-        return step(entry, formState, LoginStep.SETTLED, List.of(), null, null).withScreen(LoginCardState.PRIMARY);
+        return unknown(entry, formState);
     }
 
 

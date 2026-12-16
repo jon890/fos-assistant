@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   approvalActionText,
-  humanScreenText,
   LOGIN_STEPS,
   loginCardText,
   loginErrorMessage,
@@ -34,7 +33,6 @@ const STATE: LoginCardState = {
   working: null,
   siteMessage: null,
   saved: null,
-  seen: null,
 };
 
 const ID = "0123456789abcdef";
@@ -91,7 +89,7 @@ test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받�
 });
 
 test("승인 칸은 안내 3개, 남은 초 0~1800, 단추 4개와 정한 모양의 번호만 받고, 없으면 null 이다", () => {
-  const settled = { ...STATE, step: "SETTLED", fields: [], approval: APPROVAL };
+  const settled = { ...STATE, step: "HUMAN", fields: [], approval: APPROVAL };
   assert.deepEqual(safeLoginCardState(settled)?.approval, APPROVAL);
   const { approval: _omitted, ...withoutApproval } = STATE;
   assert.equal(safeLoginCardState(withoutApproval)?.approval, null);
@@ -211,7 +209,7 @@ test("승인 단추는 쓰임이 있으면 그 한국어 이름을, 없으면 80
   const long = "등록한 휴대폰으로 인증 요청을 다시 보내고 앱에서 확인하기";
   const settled = {
     ...STATE,
-    step: "SETTLED",
+    step: "HUMAN",
     fields: [],
     approval: {
       ...APPROVAL,
@@ -233,10 +231,10 @@ test("승인 단추는 쓰임이 있으면 그 한국어 이름을, 없으면 80
 });
 
 test("접힌 줄(WORKING), 사이트 거부(REJECTED), 글 없이 돌아옴(RETURNED)과 새 칸을 받고, 옛 서버가 칸을 주지 않으면 null 이며 계약 밖 값이면 카드 상태를 버린다", () => {
-  const { working, siteMessage, saved, seen, ...old } = STATE;
+  const { working, siteMessage, saved, ...old } = STATE;
   assert.deepEqual(
-    [working, siteMessage, saved, seen],
-    [null, null, null, null],
+    [working, siteMessage, saved],
+    [null, null, null],
     "고정 상태는 새 칸이 비어 있다",
   );
   assert.deepEqual(safeLoginCardState(old), STATE, "옛 서버 응답");
@@ -318,8 +316,8 @@ test("카드 안내는 단계와 직전 결과로 정해 둔 문구다", () => {
     "문자로 받은 인증번호를 넣어 주세요.",
   );
   assert.match(
-    loginCardText({ ...STATE, step: "SETTLED", fields: [] }) ?? "",
-    /휴대폰에서 승인해 주세요/,
+    loginCardText({ ...STATE, step: "HUMAN", fields: [] }) ?? "",
+    /화면에서 남은 로그인 단계를 마쳐 주세요/,
   );
   assert.match(
     loginCardText({ ...STATE, step: "DONE", notice: "saved" }) ?? "",
@@ -524,9 +522,16 @@ test("보안 질문, 그림 글자, 2단계 인증의 안내는 단계와 칸으
     loginCardText({ ...STATE, step: "QUESTION", fields: ["answer"] }),
     "화면의 질문에 답해 주세요.",
   );
-  assert.equal(
-    loginCardText({ ...STATE, step: "CAPTCHA", fields: ["captcha"] }),
-    "그림의 글자를 넣어 주세요.",
+  // 그림 확인의 안내는 있고 보안 질문의 안내와 다르다. 문구 원문은 고정하지 않는다
+  const captchaText = loginCardText({
+    ...STATE,
+    step: "CAPTCHA",
+    fields: ["captcha"],
+  });
+  assert.ok(captchaText);
+  assert.notEqual(
+    captchaText,
+    loginCardText({ ...STATE, step: "QUESTION", fields: ["answer"] }),
   );
   assert.equal(
     loginCardText({ ...STATE, step: "CODE", fields: ["code"] }),
@@ -569,36 +574,16 @@ test("동의 카드와 계정 고르기 카드는 사람이 할 일을 해요체
   );
 });
 
-test("사람이 풀어야 하는 화면 카드는 무엇이 떴는지와 할 일을 말하고, 괄호 앞 낱말로 조사를 고르며, 모르면 정해 둔 말을 쓴다", () => {
-  assert.equal(
-    humanScreenText("무신사", "사람 확인(로봇이 아닌지 묻는 칸)"),
-    "무신사 화면에 사람 확인(로봇이 아닌지 묻는 칸)이 떴어요. 화면을 열어 직접 풀어 주세요.",
-  );
-  assert.equal(
-    humanScreenText("무신사", "퍼즐 맞추기"),
-    "무신사 화면에 퍼즐 맞추기가 떴어요. 화면을 열어 직접 풀어 주세요.",
-  );
-  assert.equal(
-    humanScreenText("무신사", null),
-    "무신사 화면에 사람이 직접 풀어야 하는 확인이 떴어요. 화면을 열어 직접 풀어 주세요.",
-  );
-  const human = {
+test("사람 할 일 카드는 판단이 쓴 안내 한 줄을 보이고 휴대폰 승인 같은 고정 문구를 쓰지 않는다", () => {
+  const text = loginCardText({
     ...STATE,
-    step: "UNKNOWN",
+    step: "HUMAN",
     fields: [],
-    screen: "primary",
-    seen: "접근 제한 화면",
-  } as const;
-  assert.deepEqual(safeLoginCardState(human), human);
+    siteMessage: "예시 앱에서 로그인 요청을 승인해 주세요",
+  });
   assert.equal(
-    loginCardText(human),
-    "네이버 화면에 접근 제한 화면이 떴어요. 화면을 열어 직접 풀어 주세요.",
+    text,
+    "예시 앱에서 로그인 요청을 승인해 주세요. 끝났으면 「로그인을 마쳤어요」를 눌러 주세요.",
   );
-  assert.equal(
-    loginCardText({ ...human, seen: null }),
-    null,
-    "모르면 지금처럼 글 없이 큰 화면 단추만 둔다",
-  );
-  assert.equal(safeLoginCardState({ ...human, seen: "가".repeat(21) }), null);
-  assert.equal(safeLoginCardState({ ...human, seen: 3 }), null);
+  assert.doesNotMatch(text ?? "", /휴대폰/);
 });
