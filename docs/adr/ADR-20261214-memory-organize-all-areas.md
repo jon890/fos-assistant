@@ -4,8 +4,8 @@
 - Date: 2026-12-14
 - **decision-type**: `architecture`
 - **areas**: `memory`, `security`
-- **현재 규칙의 원본**: [영역 아래 이슈 문서 설계](../features/memory/memory-topic-thread/design.md) 의 "하루 정리". 구현한 뒤에는 [기억](../features/memory/memory/flow.md) 의 "하루 정리"
-- [ADR-20261204 / memory-job-runs](ADR-20261204-memory-job-runs.md) 의 "collection 마다 따로 열고 한 실행은 그 collection 만 읽고 쓴다" 를 대체한다. 그 ADR 의 나머지(기본 비서 profile, 기억 도구만, 버리는 session, 출처 있는 쓰기, 코드가 하는 비밀값 치우기)는 그대로다. 아직 구현하지 않았다.
+- **현재 규칙의 원본**: [영역 아래 이슈 문서 설계](../features/memory/memory-topic-thread/design.md) 의 "하루 정리", [기억](../features/memory/memory/flow.md) 의 "하루 정리"
+- [ADR-20261204 / memory-job-runs](ADR-20261204-memory-job-runs.md) 의 "collection 마다 따로 열고 한 실행은 그 collection 만 읽고 쓴다" 를 대체한다. 그 ADR 의 나머지(기본 비서 profile, 기억 도구만, 버리는 session, 출처 있는 쓰기, 코드가 하는 비밀값 치우기)는 그대로다.
 
 ### 결정
 
