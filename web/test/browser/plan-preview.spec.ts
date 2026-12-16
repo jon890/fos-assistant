@@ -146,7 +146,7 @@ function planOf(page: Page): Locator {
   return page.getByTestId("plan-card");
 }
 
-test("계획 카드는 조건 정하기와 단계를 보이고, 조건을 다 골라야 시작되며, 시작하면 같은 자리에서 조건 줄이 있는 큰 작업 카드가 된다 @both", async ({
+test("계획 카드는 조건 정하기와 단계를 보이고, 조건을 다 골라야 보낼 수 있으며, 시작하면 같은 자리에서 조건 줄이 있는 큰 작업 카드가 된다 @both", async ({
   page,
 }, testInfo) => {
   const { conversationId, executionId } = await createConversation(
@@ -191,7 +191,7 @@ test("계획 카드는 조건 정하기와 단계를 보이고, 조건을 다 �
   await expect(plan.getByTestId("plan-question")).toHaveCount(2);
   // 시작 전 계획은 위 막대의 맡긴 일과 확인할 일로 세지 않는다(DECISION16)
   await expect(page.getByTestId("task-progress")).toHaveCount(0);
-  const start = plan.getByRole("button", { name: "이대로 시작" });
+  const start = plan.getByRole("button", { name: "조건 보내기" });
   await expect(start).toBeDisabled();
   // 360px 폭에서도 칩과 단추가 화면 밖으로 넘치지 않는다
   expect(
@@ -248,22 +248,33 @@ test("계획 카드는 조건 정하기와 단계를 보이고, 조건을 다 �
   await page.screenshot({ path: testInfo.outputPath("plan-card-started.png") });
 });
 
-test("조건이 다 있는 계획은 조건 단계 없이 단계만 보이고 이대로 시작을 바로 누를 수 있다", async ({
+test("조건을 갖춘 새 계획은 시작 단추 없이 이미 시작한 단계와 고칠게요를 보인다 @both", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createConversation(
     page,
     `조건 다 있는 계획 ${Date.now()}`,
   );
+  const original = planCard(executionId, { state: "STARTED", questions: [] });
   await routeTasks(page, conversationId, () => [
-    planCard(executionId, { questions: [] }),
+    {
+      ...startedCard(executionId, "다음 주 토요일, 가족 넷"),
+      plan: original.plan,
+    },
   ]);
   await page.goto(`/chat/${conversationId}`);
 
   const plan = planOf(page);
+  await expect(plan.getByTestId("plan-card-state")).toHaveText("시작했어요");
   await expect(plan.getByTestId("plan-step")).toHaveCount(2);
   await expect(plan.getByTestId("plan-question")).toHaveCount(0);
-  await expect(plan.getByRole("button", { name: "이대로 시작" })).toBeEnabled();
+  await expect(plan.getByRole("button", { name: "고칠게요" })).toBeEnabled();
+  await expect(
+    plan.getByRole("button", { name: /시작|진행하기|조건 보내기/ }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "맡긴 일 메뉴" }),
+  ).toBeVisible();
 });
 
 test("고르던 조건 값은 화면에만 있어 새로 고치면 고르지 않은 상태다", async ({
@@ -319,7 +330,7 @@ test("시작 API 가 계획이 바뀌었다고 거절하면 카드 안에 까닭
   await page.goto(`/chat/${conversationId}`);
   await expect(planOf(page)).toBeVisible();
   const before = reads;
-  await planOf(page).getByRole("button", { name: "이대로 시작" }).click();
+  await planOf(page).getByRole("button", { name: "진행하기" }).click();
   await expect(planOf(page).getByTestId("plan-card-notice")).toHaveText(
     "계획이 바뀌었어요. 바뀐 계획을 보고 다시 눌러 주세요.",
   );
@@ -421,7 +432,7 @@ test("화면을 열어 둔 채 기한이 오면 새로 고치지 않아도 접�
   await expect(planOf(page)).toHaveAttribute("data-plan-look", "folded");
 });
 
-test("계획이 붙은 답이 아직 흐르는 동안에는 이대로 시작과 고칠게요를 누를 수 없다", async ({
+test("계획이 붙은 답이 아직 흐르는 동안에는 진행하기와 고칠게요를 누를 수 없다", async ({
   page,
 }) => {
   const { conversationId } = await createConversation(
@@ -453,13 +464,13 @@ test("계획이 붙은 답이 아직 흐르는 동안에는 이대로 시작과 
 
   const plan = page.getByTestId("pending-assistant").getByTestId("plan-card");
   await expect(plan.getByTestId("plan-card-state")).toHaveText("시작 전");
-  await expect(
-    plan.getByRole("button", { name: "이대로 시작" }),
-  ).toBeDisabled();
+  await expect(plan.getByRole("button", { name: "진행하기" })).toBeDisabled();
   await expect(plan.getByRole("button", { name: "고칠게요" })).toBeDisabled();
 });
 
-test("시작 중인 계획은 상태가 시작 중이고 단추가 없다", async ({ page }) => {
+test("로그인 확인 중인 계획에는 시작 단추 없이 고칠게요와 그만두기가 있다 @both", async ({
+  page,
+}) => {
   const { conversationId, executionId } = await createConversation(
     page,
     `시작 중 계획 ${Date.now()}`,
@@ -470,7 +481,11 @@ test("시작 중인 계획은 상태가 시작 중이고 단추가 없다", asyn
   await page.goto(`/chat/${conversationId}`);
   const plan = planOf(page);
   await expect(plan.getByTestId("plan-card-state")).toHaveText("시작 중");
-  await expect(plan.getByRole("button")).toHaveCount(0);
+  await expect(plan.getByRole("button", { name: "고칠게요" })).toBeEnabled();
+  await expect(plan.getByRole("button", { name: "그만두기" })).toBeEnabled();
+  await expect(
+    plan.getByRole("button", { name: /시작|진행하기|조건 보내기/ }),
+  ).toHaveCount(0);
 });
 
 test("이어 쓸 수 없는 대화의 계획 카드는 기한이 지나도 단계만 읽기 전용으로 보인다", async ({

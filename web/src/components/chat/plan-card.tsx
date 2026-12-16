@@ -4,7 +4,7 @@ import { ListChecks } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
-import { taskCardKey, type TaskCard } from "@/lib/task-card";
+import { taskActive, taskCardKey, type TaskCard } from "@/lib/task-card";
 import {
   choiceOf,
   currentChoices,
@@ -21,6 +21,7 @@ import {
 } from "@/lib/work-plan";
 import { serverNow } from "@/lib/server-clock";
 import { useAskExpired } from "./use-ask-expired";
+import type { TaskStopOutcome } from "./task-card-menu";
 import { touchTarget } from "./touch-target";
 
 /**
@@ -29,20 +30,21 @@ import { touchTarget } from "./touch-target";
  */
 export type PlanPlace = "open" | "streaming" | "readonly";
 
-/** 「이대로 시작」 의 결과다. 실패면 카드 안에 보일 한 줄이다 */
+/** 조건 보내기나 다시 시도의 결과다. 실패면 카드 안에 보일 한 줄이다 */
 export type PlanStartOutcome = { ok: true } | { ok: false; message: string };
 
 /** 계획 카드의 단추가 부르는 일이다. 대화 안의 카드가 쓴다 */
 export type PlanCardActions = {
   /** 그 계획 카드가 놓인 자리다. 없으면 읽기 전용이다 */
   planPlace?: (card: TaskCard) => PlanPlace;
-  /** 「이대로 시작」 이다. 질문 `key` 마다 고른 값을 보낸다 */
+  /** 조건 보내기나 다시 시도다. 질문 `key` 마다 고른 값을 보낸다 */
   onStartPlan?: (
     card: TaskCard,
     choices: Record<string, string>,
   ) => Promise<PlanStartOutcome>;
   /** 「고칠게요」 다. 입력창을 채우고 그 계획이 붙은 답을 답장 대상으로 정한다. 보낼 때 고르던 조건을 읽는 함수를 함께 넘긴다 */
   onEditPlan?: (card: TaskCard, choices: () => PlanChoice[]) => void;
+  onStop?: (card: TaskCard) => Promise<TaskStopOutcome>;
 };
 
 /**
@@ -66,7 +68,9 @@ export function PlanCardView({
   const place = actions.planPlace?.(card) ?? "readonly";
   const readonly = place === "readonly";
   // 화면을 열어 둔 채 기한이 오면 새로 고치지 않아도 접는다. 읽기 전용 자리는 기한을 보지 않는다(spec REQ9, REQ16).
-  const expired = useAskExpired(readonly ? null : planDeadline(plan));
+  const expired = useAskExpired(
+    readonly || plan.state === "STARTED" ? null : planDeadline(plan),
+  );
   const look = planLook(
     plan,
     readonly,
@@ -83,11 +87,15 @@ export function PlanCardView({
   }, [plan.questions, choices]);
   const name = card.workTitle ?? card.title ?? "이렇게 할게요";
   const open = look === "open";
-  const blocked = !open || place === "streaming" || busy;
+  const blocked = place === "streaming" || busy;
+  const canStop = !readonly && (open || look === "starting") && actions.onStop;
+  const canEdit =
+    open || look === "starting" || (look === "started" && taskActive(card));
   const ready = planReady(plan.questions, choices);
 
   async function start() {
-    if (inFlight.current || blocked || !ready || !actions.onStartPlan) return;
+    if (inFlight.current || !open || blocked || !ready || !actions.onStartPlan)
+      return;
     inFlight.current = true;
     setBusy(true);
     setNotice(null);
@@ -96,6 +104,20 @@ export function PlanCardView({
         card,
         currentChoices(plan.questions, choices),
       );
+      if (!outcome.ok) setNotice(outcome.message);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function stop() {
+    if (inFlight.current || !canStop) return;
+    inFlight.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const outcome = await canStop(card);
       if (!outcome.ok) setNotice(outcome.message);
     } finally {
       inFlight.current = false;
@@ -116,7 +138,8 @@ export function PlanCardView({
       </section>
     );
 
-  const questionStep = plan.questions.length > 0 && !readonly;
+  const questionStep =
+    plan.questions.length > 0 && (open || look === "starting");
   return (
     <section
       aria-label="이렇게 할게요"
@@ -160,34 +183,50 @@ export function PlanCardView({
           {notice}
         </p>
       ) : null}
-      {open ? (
+      {canEdit || canStop ? (
         <div className="mt-2 flex flex-wrap justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className={touchTarget}
-            disabled={blocked || !actions.onEditPlan}
-            onClick={() =>
-              actions.onEditPlan?.(card, () =>
-                planChoiceList(
-                  latest.current.questions,
-                  latest.current.choices,
-                ),
-              )
-            }
-          >
-            고칠게요
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            className={touchTarget}
-            disabled={blocked || !ready || !actions.onStartPlan}
-            onClick={() => void start()}
-          >
-            이대로 시작
-          </Button>
+          {canEdit ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className={touchTarget}
+              disabled={blocked || !actions.onEditPlan}
+              onClick={() =>
+                actions.onEditPlan?.(card, () =>
+                  planChoiceList(
+                    latest.current.questions,
+                    latest.current.choices,
+                  ),
+                )
+              }
+            >
+              고칠게요
+            </Button>
+          ) : null}
+          {canStop ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className={touchTarget}
+              disabled={busy}
+              onClick={() => void stop()}
+            >
+              그만두기
+            </Button>
+          ) : null}
+          {open ? (
+            <Button
+              type="button"
+              size="sm"
+              className={touchTarget}
+              disabled={blocked || !ready || !actions.onStartPlan}
+              onClick={() => void start()}
+            >
+              {questionStep ? "조건 보내기" : "진행하기"}
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </section>
@@ -214,7 +253,11 @@ function PlanHead({ state }: { state: PlanLook | null }) {
             data-testid="plan-card-state"
             className="shrink-0 text-muted-foreground"
           >
-            {state === "starting" ? "시작 중" : "시작 전"}
+            {state === "starting"
+              ? "시작 중"
+              : state === "started"
+                ? "시작했어요"
+                : "시작 전"}
           </span>
         </>
       )}
