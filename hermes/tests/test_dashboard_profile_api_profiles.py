@@ -132,6 +132,64 @@ class ProfileApiProfilesTest(support.ProfileApiRouteTest):
         self.assertEqual(self.create(), 200)
         self.assertTrue((self.root / "alice/.fos-assistant-managed").is_file())
 
+    def test_create_asks_reload_again_until_gateway_serves_new_profile(self):
+        """gateway 가 새 profile 을 아직 받지 않았다고 답하면 다시 물어, 받은 뒤의 다시 읽기로 fos-ctx 가 붙는다."""
+        control = sys.modules["gateway.control_socket"]
+        original = control.reload_gateway_plugins
+        answers = [{"reloaded": False, "error": "home is not served by this gateway"}] * 2
+
+        def not_served_then_reload(home, profile_home=None):
+            if answers:
+                self.reloads.append((str(home), str(profile_home)))
+                return answers.pop(0)
+            return original(home, profile_home=profile_home)
+
+        self.addCleanup(set_plugin, self.plugin, "RELOAD_RETRY_INTERVAL", getattr(sys.modules[self.plugin.__name__ + ".profiles"], "RELOAD_RETRY_INTERVAL"))
+        set_plugin(self.plugin, "RELOAD_RETRY_INTERVAL", 0)
+        control.reload_gateway_plugins = not_served_then_reload
+        try:
+            self.assertEqual(self.create(), 200)
+        finally:
+            control.reload_gateway_plugins = original
+        self.assertEqual(self.reloads, [("/opt/data", str(self.root / "alice"))] * 3)
+
+    def test_create_stops_asking_reload_after_retry_window(self):
+        """gateway 가 끝내 새 profile 을 받지 않아도 정한 시간 뒤에는 묻기를 멈추고 만들기는 성공한다."""
+        control = sys.modules["gateway.control_socket"]
+        original = control.reload_gateway_plugins
+
+        def never_served(home, profile_home=None):
+            self.reloads.append((str(home), str(profile_home)))
+            return {"reloaded": False, "error": "home is not served by this gateway"}
+
+        self.addCleanup(set_plugin, self.plugin, "RELOAD_RETRY_SECONDS", getattr(sys.modules[self.plugin.__name__ + ".profiles"], "RELOAD_RETRY_SECONDS"))
+        set_plugin(self.plugin, "RELOAD_RETRY_SECONDS", 0)
+        control.reload_gateway_plugins = never_served
+        try:
+            self.assertEqual(self.create(), 200)
+        finally:
+            control.reload_gateway_plugins = original
+        self.assertEqual(len(self.reloads), 1)
+        self.assertTrue((self.root / "alice/.fos-assistant-managed").is_file())
+
+    def test_create_does_not_ask_reload_again_for_other_refusals(self):
+        """받지 않았다는 답 밖의 거절은 다시 묻지 않는다. 다시 물어도 결과가 같다."""
+        control = sys.modules["gateway.control_socket"]
+        original = control.reload_gateway_plugins
+
+        def other_refusal(home, profile_home=None):
+            self.reloads.append((str(home), str(profile_home)))
+            return {"reloaded": False, "error": "unknown verb"}
+
+        self.addCleanup(set_plugin, self.plugin, "RELOAD_RETRY_INTERVAL", getattr(sys.modules[self.plugin.__name__ + ".profiles"], "RELOAD_RETRY_INTERVAL"))
+        set_plugin(self.plugin, "RELOAD_RETRY_INTERVAL", 0)
+        control.reload_gateway_plugins = other_refusal
+        try:
+            self.assertEqual(self.create(), 200)
+        finally:
+            control.reload_gateway_plugins = original
+        self.assertEqual(len(self.reloads), 1)
+
     def test_create_removes_profile_when_profile_plugin_is_missing(self):
         """profile 용 plugin 이 없으면 만든 profile 을 지운다."""
         set_plugin(self.plugin, "PROFILE_PLUGIN_DIR", self.root / "missing-plugins")
