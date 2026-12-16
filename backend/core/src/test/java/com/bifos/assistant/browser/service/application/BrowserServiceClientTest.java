@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.service.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.service.FakeServiceEndpoint;
@@ -14,7 +15,16 @@ import com.bifos.assistant.browser.service.domain.ServiceSignature;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.InMemoryServerSecrets;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import com.bifos.assistant.browser.domain.BrowserLoginLink.Action;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import java.time.Clock;
+import com.bifos.assistant.browser.domain.BrowserRemoteScreen;
+import java.util.function.Consumer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.json.JsonMapper;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -157,6 +167,96 @@ class BrowserServiceClientTest {
 
         assertThat(client().call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false)).isInstanceOf(ServiceReply.Unreachable.class);
         assertThat(sent).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("로그인 값과 인증번호가 전송문과 오류에 남지 않고 응답을 잃어도 제출과 쿠키 삭제를 반복하지 않는다")
+    void sealsLoginAndNeverResubmits() {
+        BrowserServiceLogins logins = new BrowserServiceLogins(client());
+        Target target = new Target(CONTAINER, CDP);
+        Map<String, String> values = Map.of("password", "synthetic-password-only", "code", "synthetic-otp-only");
+        unreachable = 10;
+        for (Action action : List.of(Action.FILL, Action.AUTH)) {
+            assertThatThrownBy(() -> logins.call(target, action, Map.of("values", values)))
+                .isInstanceOf(IllegalStateException.class).hasMessage("login operation failed");
+        }
+        assertThatThrownBy(() -> logins.clearCookies(target, List.of("example.com"))).isInstanceOf(IllegalStateException.class);
+        assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/login.fill", "/v1/login.auth", "/v1/cookies.clear");
+        assertThat(sent).extracting(request -> request.headers().get(ServiceSignature.CALLER)).containsExactly("login", "login", "system");
+        for (ServiceRequest request : sent) {
+            assertThat(new String(request.body(), StandardCharsets.UTF_8)).contains("ciphertext", "tag")
+                .doesNotContain("synthetic-password-only", "synthetic-otp-only", "example.com", "values");
+        }
+    }
+
+
+    @Test
+    @DisplayName("로그인 화면 읽기가 끊기면 준비 확인 뒤 새 서명과 다른 암호문으로 한 번만 다시 읽는다")
+    void retriesReadWithFreshSeal() {
+        BrowserServiceClient client = new BrowserServiceClient(secret, request -> {
+            sent.add(request);
+            return request.uri().getPath().equals("/v1/ready") ? Optional.of(service.answer(request)) : Optional.empty();
+        }, properties(), clock);
+        client.pause = clock::advance;
+        assertThatThrownBy(() -> new BrowserServiceLogins(client).call(new Target(CONTAINER, CDP), Action.READ, Map.of("tabId", "A")))
+            .isInstanceOf(IllegalStateException.class);
+        assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/login.read", "/v1/ready", "/v1/login.read");
+        assertThat(sent.getFirst().body()).isNotEqualTo(sent.getLast().body());
+        assertThat(sent.getFirst().headers().get(ServiceSignature.NONCE)).isNotEqualTo(sent.getLast().headers().get(ServiceSignature.NONCE));
+    }
+
+
+    @Test
+    @DisplayName("로그인 감지는 탭과 구독 번호가 맞는 수락을 기다리고 닫은 뒤의 사건은 버린다")
+    void acceptsWatchForBoundTabOnly() {
+        List<Consumer<JsonNode>> incoming = new ArrayList<>();
+        List<JsonNode> events = new ArrayList<>();
+        List<String> closed = new ArrayList<>();
+        BrowserServiceTransport stream = new BrowserServiceTransport() {
+            @Override
+            public Optional<ServiceResponse> send(ServiceRequest request) {
+                throw new AssertionError();
+            }
+
+
+            @Override
+            public BrowserRemoteScreen.Channel connect(ServiceRequest request, byte[] key, Consumer<JsonNode> receive, Runnable lost) {
+                assertThat(request.uri().getScheme()).isEqualTo("ws");
+                assertThat(request.uri().getPath()).isEqualTo("/v1/login.watch");
+                assertThat(request.headers().get(ServiceSignature.CALLER)).isEqualTo("login");
+                return new BrowserRemoteScreen.Channel() {
+                    @Override
+                    public void send(Map<String, ?> message) {
+                        var accepted = JsonMapper.builder().build().createObjectNode().put("tabId", "A")
+                            .put("subscription", message.get("subscription").toString()).put("type", "accepted");
+                        receive.accept(accepted);
+                        incoming.add(receive);
+                        receive.accept(accepted.deepCopy().put("type", "alert"));
+                    }
+
+
+                    @Override
+                    public void close(String reason) {
+                        closed.add(reason);
+                    }
+                };
+            }
+        };
+        var serviceLink = new BrowserServiceLogins(new BrowserServiceClient(secret, stream, properties(), clock));
+        Runnable stop = serviceLink.watch(new Target(CONTAINER, CDP), "A", "card", null, events::add, () -> {
+        });
+        assertThat(events).hasSize(1);
+        var event = events.getFirst();
+        assertThatThrownBy(() -> incoming.getFirst().accept(((ObjectNode)event).deepCopy().put("tabId", "B")))
+            .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> incoming.getFirst().accept(((ObjectNode)event).deepCopy().put("subscription", "other")))
+            .isInstanceOf(IllegalStateException.class);
+        stop.run();
+        stop.run();
+        incoming.getFirst().accept(event);
+        assertThat(events).hasSize(1);
+        assertThat(closed).hasSize(1);
     }
 
 

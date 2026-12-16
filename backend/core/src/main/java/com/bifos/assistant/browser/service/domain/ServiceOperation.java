@@ -47,6 +47,22 @@ public enum ServiceOperation {
     SCREEN_STOP("screen.stop", "POST", true),
     /** 렌더러가 죽은 탭을 정리한다. */
     SCREEN_RECOVER("screen.recover", "POST", false),
+    LOGIN_OPEN("login.open", "POST", false),
+    LOGIN_REOPEN("login.reopen", "POST", false),
+    LOGIN_READ("login.read", "POST", true),
+    LOGIN_PICTURE("login.picture", "POST", true),
+    LOGIN_PRESS("login.press", "POST", false),
+    LOGIN_KEEP("login.keep", "POST", false),
+    LOGIN_FILL("login.fill", "POST", false),
+    LOGIN_AUTH("login.auth", "POST", false),
+    LOGIN_WATCH("login.watch", "GET", false),
+    LOGIN_TABS("login.tabs", "POST", true),
+    LOGIN_CHECK("login.check", "POST", false),
+    LOGIN_RESUME("login.resume", "POST", false),
+    LOGIN_CLEAR("login.clear", "POST", false),
+    LOGIN_CLOSE("login.close", "POST", false),
+    LOGIN_MARKED("login.marked", "POST", true),
+    COOKIES_CLEAR("cookies.clear", "POST", false),
     /** 로그인 끝 확인이 쓸 임시 탭을 연다. */
     SCREEN_TEMPORARY_OPEN("screen.temporary.open", "POST", false);
 
@@ -55,6 +71,11 @@ public enum ServiceOperation {
     private final String method;
     /** 닿지 못했을 때 다시 보내도 되는가. */
     private final boolean retryable;
+
+
+    public boolean sealedBody() {
+        return method.equals("POST") && (operationName.startsWith("login.") || this == COOKIES_CLEAR);
+    }
 
 
     /** 요청 경로다. 서명에도 이 글이 들어간다. */

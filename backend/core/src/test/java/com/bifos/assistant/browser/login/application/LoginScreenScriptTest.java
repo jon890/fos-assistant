@@ -5,8 +5,8 @@ import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -114,16 +114,20 @@ class LoginScreenScriptTest {
 
 
     @Test
-    @DisplayName("요약 식이 요소 번호를 셀 때 쓰는 선택자와 보이는 조건이 읽기 식(page-read.js)과 같다")
+    @DisplayName("요약 식이 요소 번호를 셀 때 쓰는 선택자와 보이는 조건이 읽기 식(page-read.ts)과 같다")
     void refCountingMatchesPageRead() throws Exception {
-        String pageRead = resource("/browser/page-read.js");
-        String loginScreen = resource("/browser/login-screen.js");
+        String pageRead = Files.readString(Path.of("../browser-image/service/page-read.ts"));
+        String loginScreen = Files.readString(Path.of("../browser-image/service/login-screen.ts"));
+        String legacyLoginScreen = Files.readString(Path.of("core/src/main/resources/browser/login-screen.js"));
         Matcher read = Pattern.compile("const\\s+selector\\s*=\\s*(\"[^\"]+\")\\s*;").matcher(pageRead);
         Matcher login = Pattern.compile("const\\s+REF_SELECTOR\\s*=\\s*(\"[^\"]+\")\\s*;").matcher(loginScreen);
+        Matcher legacyLogin = Pattern.compile("const\\s+REF_SELECTOR\\s*=\\s*(\"[^\"]+\")\\s*;").matcher(legacyLoginScreen);
 
         assertThat(read.find()).isTrue();
         assertThat(login.find()).isTrue();
+        assertThat(legacyLogin.find()).isTrue();
         assertThat(login.group(1)).isEqualTo(read.group(1));
+        assertThat(legacyLogin.group(1)).isEqualTo(read.group(1));
         String visible = """
                 const box = el.getBoundingClientRect();
                 if (box.width <= 0 || box.height <= 0) return false;
@@ -132,10 +136,12 @@ class LoginScreenScriptTest {
             """.lines().map(String::strip).reduce("", String::concat);
         assertThat(squeeze(pageRead)).contains(visible);
         assertThat(squeeze(loginScreen)).contains(visible);
+        assertThat(squeeze(legacyLoginScreen)).contains(visible);
         Pattern nestedEditor = Pattern.compile(
             "if\\s*\\(\\s*el\\.isContentEditable\\s*&&\\s*el\\.parentElement\\s*&&\\s*el\\.parentElement\\.isContentEditable\\s*\\)\\s*continue;");
         assertThat(nestedEditor.matcher(pageRead).find()).as("읽기 식은 안쪽 편집기 조각을 건너뛴다").isTrue();
         assertThat(nestedEditor.matcher(loginScreen).find()).as("요약 식은 안쪽 편집기 조각을 건너뛴다").isTrue();
+        assertThat(nestedEditor.matcher(legacyLoginScreen).find()).as("기존 요약 식은 안쪽 편집기 조각을 건너뛴다").isTrue();
     }
 
 
@@ -179,13 +185,6 @@ class LoginScreenScriptTest {
         LoginScreenScript.Kept kept = LoginScreenScript.kept(answer("{\"top\":true,\"ok\":true,\"checked\":true,\"consent\":\"마케팅 정보 수신 동의\"}"), true);
 
         assertThat(kept.toString()).doesNotContain("마케팅").contains("checked=true");
-    }
-
-
-    private static String resource(String name) throws Exception {
-        try (InputStream in = LoginScreenScriptTest.class.getResourceAsStream(name)) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
     }
 
 
