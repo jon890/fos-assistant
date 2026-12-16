@@ -708,7 +708,7 @@ export function withoutOpenWork(instructions: string): string {
 
 /** 대화 실행의 turn 전용 지시 끝에 붙는 오늘 날짜 줄이다. `TurnDate.line` 의 모양과 같아야 한다. */
 const TURN_DATE_LINE =
-  /(?:^|\n+)오늘은 \d{4}년 \d{1,2}월 \d{1,2}일 \S요일이다\(한국 시간\)\. 오늘 날짜와 요일을 묻거나 날짜를 셀 때는 이 줄을 그대로 쓰고, 날짜를 확인하려고 검색하지 않는다\.$/;
+  /(?:^|\n+)오늘은 \d{4}년 \d{1,2}월 \d{1,2}일 \S요일이다\(한국 시간\)\.[^\n]*$/;
 
 /** 오늘 날짜 줄을 뺀다. 날마다 바뀌는 글이 되돌린 답에 섞여 저장된 답을 비교하는 검사가 깨지지 않게 한다. */
 export function withoutTurnDate(instructions: string): string {
