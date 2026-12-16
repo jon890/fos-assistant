@@ -615,6 +615,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             return McpToolService.success(JSON.writeValueAsString(body));
         } catch (BrowserNavigationException ex) {
+            if ("owned_site".equals(ex.code())) {
+                return ownedSites.refusalFor(caller, ex.connectorId());
+            }
             return actPlan.navigationFailure(caller, url.strip(), ex);
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {

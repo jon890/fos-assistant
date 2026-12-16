@@ -207,7 +207,7 @@ public class BrowserTabControl {
             return switch (reply) {
                 case BrowserScreenLink.Unreachable<BrowserScreenLink.Navigated> unreachable -> throw new IllegalStateException("browser service unreachable");
                 case BrowserScreenLink.Refused<BrowserScreenLink.Navigated> refused -> throw "tab_crashed".equals(refused.code())
-                    ? new CrashedTabException(refused.tabId()) : new BrowserNavigationException(refused.code());
+                    ? new CrashedTabException(refused.tabId()) : new BrowserNavigationException(refused.code(), refused.connectorId());
                 case BrowserScreenLink.Done<BrowserScreenLink.Navigated> done -> {
                     browsers.touch(userId);
                     yield new CdpTarget(done.value().tabId(), "", done.value().arrivedUrl());

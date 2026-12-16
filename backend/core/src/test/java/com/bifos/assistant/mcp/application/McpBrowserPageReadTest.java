@@ -232,6 +232,31 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("브라우저 서비스가 시간 초과로 열지 못하면 주소를 잠그지 않고 화면을 확인할 방법을 안내한다")
+    void serviceTimeoutDoesNotStopAddress() {
+        String url = "https://shop.example.com/";
+        when(tabs.navigate(eq(7L), eq(url), anyBoolean(), any()))
+            .thenThrow(new BrowserNavigationException("timeout"))
+            .thenReturn(Optional.of(new CdpTarget("N1", "", url)));
+
+        assertThat(text(tools.open(caller, url))).contains("unavailable", "browser_page_read");
+        assertThat(text(tools.open(caller, url))).contains("\"status\":\"ok\"");
+    }
+
+
+    @Test
+    @DisplayName("이동 뒤 플러그인이 맡는 사이트로 판정되면 그 플러그인으로 연결하는 안내를 돌려준다")
+    void ownedSiteRefusalKeepsConnector() {
+        String url = "https://shop.example.com/";
+        var refusal = Map.<String, Object>of("isError", true);
+        when(tabs.navigate(eq(7L), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException("owned_site", "shop-plugin"));
+        when(ownedSites.refusalFor(caller, "shop-plugin")).thenReturn(refusal);
+
+        assertThat(tools.open(caller, url)).isSameAs(refusal);
+    }
+
+
+    @Test
     @DisplayName("다시 켜도 켜지 못하면 화면 읽기는 unavailable 로 끝난다")
     void reportsUnavailableWhenRestartFails() {
         when(startPolicy.canStart(execution)).thenReturn(true);

@@ -170,14 +170,17 @@ public class McpBrowserActPlan {
 
 
     Map<String, Object> navigationFailure(McpCaller caller, String url, BrowserNavigationException failure) {
-        Map<String, Object> result = switch (failure.code()) {
-            case "navigation_retryable" -> retries.retry(caller, "page_unreachable", "temporary_connection",
+        Map<String, Object> result;
+        switch (failure.code()) {
+            case "navigation_retryable" -> result = retries.retry(caller, "page_unreachable", "temporary_connection",
                 resources.text(BrowserToolText.PAGE_UNREACHABLE_MESSAGE), resources.text(BrowserToolText.PAGE_UNREACHABLE_NEXT), false);
-            case "page_unreachable" -> readFailure(PageReadStatus.PAGE_UNREACHABLE);
-            case "blocked_site" -> readFailure(PageReadStatus.NON_PUBLIC_ADDRESS);
-            case "site_refused" -> McpBrowserRetries.stop("site_refused", "site_refused", resources.text(BrowserToolText.SITE_REFUSED_MESSAGE));
-            default -> readFailure(PageReadStatus.PAGE_UNREACHABLE);
-        };
+            case "page_unreachable" -> result = readFailure(PageReadStatus.PAGE_UNREACHABLE);
+            case "blocked_site" -> result = readFailure(PageReadStatus.NON_PUBLIC_ADDRESS);
+            case "site_refused" -> result = McpBrowserRetries.stop("site_refused", "site_refused", resources.text(BrowserToolText.SITE_REFUSED_MESSAGE));
+            default -> {
+                return unavailable();
+            }
+        }
         if (Boolean.TRUE.equals(result.get("isError"))) {
             retries.stopAddress(caller, url, result);
         }
