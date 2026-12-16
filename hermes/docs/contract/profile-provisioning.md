@@ -272,4 +272,11 @@ Hermes 대시보드 앞에는 우리 대시보드 plugin 이 있다. plugin 은 
 뒤에 넣은 토큰으로 다시 읽기를 한 번 더 불러도 대기 중인 서버는 건너뛰므로 순서로 막는다.
 발급은 Control Plane 이 따로 커밋해 붙는 순간 토큰이 유효하다.
 
+#### 다시 읽기는 gateway 가 그 profile 을 받은 뒤에야 듣는다
+
+공유 gateway 는 새 profile 디렉터리를 보면 곧바로 plugin 을 한 번 찾고, 그 profile 을 받은 목록에 넣는 것은 조금 뒤다.
+그 사이에 온 `reload-plugins` 는 `{"reloaded": false, "error": "home is not served by this gateway"}` 로 거절된다(`gateway/run_plugin_rewire.py`).
+먼저 찾은 목록은 틀이 `fos-ctx` 를 복사하기 전의 것이라, 거절된 채로 두면 첫 대화의 Control Plane 도구 호출이 `_fos_ctx` 서명 없이 나가 모두 거절된다.
+2026-12-16 로컬 실측에서 새 profile 6번 중 1번 이렇게 됐다. 그래서 대시보드 plugin 은 이 답을 받으면 잠깐 쉬고 다시 묻는다.
+
 **`skills.external_dirs` 에 없는 디렉터리를 넣으면 Hermes 는 오류 없이 건너뛴다.** 올린 스킬이 조용히 모두 사라지므로 plugin 이 게시 전에 디렉터리가 있는지 본다.

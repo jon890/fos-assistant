@@ -16,4 +16,14 @@ class ResultBlockInstructionsSectionTest {
             .contains("항목의 href 에 http 나 https 로만 쓴다(2000자까지)")
             .contains("주소를 자르지 않고 링크 없이 이름만 보인다");
     }
+
+
+    @Test
+    @DisplayName("상품 후보도 결과 블록으로 두고, 확인한 대표 사진 주소만 image 에 https 로 쓰고 못 찾으면 빼라고 한다")
+    void tellsTheModelToPutProductPhotosInImage() {
+        assertThat(ResultBlockInstructions.SECTION)
+            .contains("상품을 찾아 후보를 보여 주는 답도 결론 문장 뒤에 결과 블록을 두고")
+            .contains("상품 항목의 image 에는 그 상품 화면이나 검색 결과에서 읽은 그 상품의 대표 사진 주소를 https 로 쓴다")
+            .contains("사진 주소를 확인하지 못했으면 image 를 빼고");
+    }
 }

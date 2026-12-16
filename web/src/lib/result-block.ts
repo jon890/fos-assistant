@@ -21,6 +21,11 @@ export type ResultItem = {
   href: string | null;
   /** 멈춘 일 줄의 항목 번호(`r` 뒤 숫자). 모양이 다르거나 없으면 null 이다 */
   resume: string | null;
+  /**
+   * 모델이 고른 상품 사진의 https 주소다(result-photo 스펙). 없거나 https 가 아니거나 상한을 넘으면 null 이다.
+   * 화면은 이 주소를 직접 열지 않고 서버 경로로 받는다. 서버가 같은 글자를 답에서 다시 찾으므로 자르거나 바꾸지 않는다.
+   */
+  image: string | null;
 };
 export type ResultBlock = {
   title: string;
@@ -95,6 +100,7 @@ export function parseResult(raw: string): ResultBlock | null {
       emoji: emojiOf(itemAttributes.emoji),
       href: split.href,
       resume: RESUME.test(resume) ? resume : null,
+      image: httpsImage(itemAttributes.image),
     });
   }
   if (items.length === 0 || items.length > MAX_ITEMS) return null;
@@ -158,6 +164,14 @@ function httpUrl(value: string | undefined): string | null {
   const scheme = trimmed.slice(0, schemeAt).toLowerCase();
   if (scheme !== "http" && scheme !== "https") return null;
   return HTTP_REST.test(trimmed.slice(schemeAt + 3)) ? trimmed : null;
+}
+
+/** 사진 주소는 https 만 받는다. 서버 `AnswerPhotoService` 가 답의 같은 칸을 trim 한 글자와 비교한다 */
+function httpsImage(value: string | undefined): string | null {
+  const url = httpUrl(value);
+  return url !== null && url.slice(0, 8).toLowerCase() === "https://"
+    ? url
+    : null;
 }
 
 /** 자바스크립트 trim 이 빼는 공백이 안에 있으면 주소가 아니다. 서버 {@code AnswerBlocks.jsSpace} 와 같다 */
