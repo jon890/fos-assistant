@@ -1341,7 +1341,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
     private void linkParentQuestion(Long execution) {
         Long question = jdbc.queryForObject("select question_message_id from agent_execution where hermes_session_id = ?", Long.class, session);
-        jdbc.update("update agent_execution set subtask_id = ?, question_message_id = ? where id = ?", subtaskId, question, execution);
+        jdbc.update("update agent_execution set subtask_id = ?, question_message_id = ?, last_choice = false where id = ?", subtaskId, question, execution);
     }
 
 

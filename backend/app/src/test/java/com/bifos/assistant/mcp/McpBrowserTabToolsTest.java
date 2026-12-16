@@ -388,7 +388,7 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("브라우저를 켜거나 서비스에 요청하지 않아도 같은 순서와 정의로 화면 도구가 보인다")
+    @DisplayName("브라우저를 켜지 않아도 화면 도구 순서를 지키고 새 접수에만 제출 인자를 더한다")
     void listsScreenToolsWithoutBrowserRequests() throws Exception {
         List<JsonNode> expected = browserToolResource().path("tools").valueStream().map(tool -> {
             var schema = (ObjectNode)tool.path("inputSchema").deepCopy();
@@ -404,7 +404,22 @@ class McpBrowserTabToolsTest {
 
         JsonNode listed = send(request).path("result").path("tools");
 
-        assertThat(listed).filteredOn(tool -> names.contains(tool.path("name").asString())).containsExactlyElementsOf(expected);
+        var screenTools = listed.valueStream().filter(tool -> names.contains(tool.path("name").asString())).toList();
+        assertThat(screenTools).extracting(tool -> tool.path("name").asString())
+            .containsExactlyElementsOf(expected.stream().map(tool -> tool.path("name").asString()).toList());
+        for (int index = 0; index < expected.size(); index++) {
+            ObjectNode actual = screenTools.get(index).deepCopy();
+            JsonNode base = expected.get(index);
+            if (AgentExecution.LAST_CHOICE_INTAKE && "browser_page_act".equals(actual.path("name").asString())) {
+                var properties = (ObjectNode)actual.path("inputSchema").path("properties");
+                assertThat(properties.remove("submission").path("required").valueStream().map(JsonNode::asString))
+                    .contains("offerId", "revision", "chargeKrw");
+                String description = base.path("description").asString();
+                assertThat(actual.path("description").asString()).startsWith(description).contains("맡긴 구매의 제출");
+                actual.put("description", description);
+            }
+            assertThat(actual).isEqualTo(base);
+        }
         assertThat(service.calls).isEmpty();
         assertThat(browsers.get(dad.id())).isEmpty();
     }
