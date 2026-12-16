@@ -29,6 +29,7 @@ import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
 import com.bifos.assistant.memory.presentation.MemoryController;
+import com.bifos.assistant.shared.contract.memory.MemoryEntryTypeView;
 import com.bifos.assistant.shared.contract.memory.MemoryListKind;
 import com.bifos.assistant.shared.contract.memory.MemoryListState;
 import com.bifos.assistant.shared.contract.memory.MemoryView;
@@ -124,7 +125,7 @@ class MemoryTopicListTest {
 
 
     @Test
-    @DisplayName("한 목록이 기억, 지식 문서, 그룹 기억, 사람의 문서, 항상 싣는 항목을 종류, 상태, key, 요약과 함께 낸다")
+    @DisplayName("한 목록이 기억, 지식 문서, 그룹 기억, 사람의 문서, 항상 싣는 항목을 종류, 항목 종류, 상태, key, 요약과 함께 내고 사람의 개인 문서도 주제 문서다")
     void listsAllKindsInOneList() {
         Long fact = remember("음식", "매운 음식을 못 먹는다", "매운 것 못 먹음");
         Long plan = knowledge.write(DAD, new KnowledgeWriteRequest("moving", "이사 준비", "다음 달 15일까지 이사", null,
@@ -135,7 +136,11 @@ class MemoryTopicListTest {
 
         assertThat(List.of(fact, plan, group, always, document))
             .extracting(id -> viewOf(id).kind())
-            .containsExactly(MemoryListKind.TOPIC, MemoryListKind.TOPIC, MemoryListKind.GROUP, MemoryListKind.ALWAYS, MemoryListKind.DOCUMENT);
+            .containsExactly(MemoryListKind.TOPIC, MemoryListKind.TOPIC, MemoryListKind.GROUP, MemoryListKind.ALWAYS, MemoryListKind.TOPIC);
+        assertThat(List.of(fact, plan, group, always, document))
+            .extracting(id -> viewOf(id).entryType())
+            .containsExactly(MemoryEntryTypeView.MEMORY, MemoryEntryTypeView.DOCUMENT, MemoryEntryTypeView.MEMORY, MemoryEntryTypeView.MEMORY,
+                MemoryEntryTypeView.DOCUMENT);
         MemoryView factView = viewOf(fact);
         assertThat(factView.state()).isEqualTo(MemoryListState.ACTIVE);
         assertThat(factView.key()).isEqualTo("memory-" + fact);
@@ -195,7 +200,7 @@ class MemoryTopicListTest {
 
         assertThat(restored.state()).isEqualTo(MemoryListState.ACTIVE);
         assertThat(repository.findById(fact).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
-        assertThat(assembler.assembleForOwner(DAD).instructions()).contains("- [" + fact + "] 운동: 저녁 걷기");
+        assertThat(assembler.assembleForOwner(DAD).instructions()).contains("- [" + fact + "] (core) 운동: 저녁 걷기");
     }
 
 

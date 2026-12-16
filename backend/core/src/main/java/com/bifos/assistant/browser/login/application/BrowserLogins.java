@@ -50,6 +50,8 @@ public class BrowserLogins {
     private static final Set<String> ALL_FIELDS = Set.of("username", "password", "code");
     /** 제출에 한 번 쓰고 저장 후보에 넣지 않는 칸이다(설계 DECISION51). */
     private static final List<String> ONE_TIME = List.of("code", "answer", "captcha");
+    /** 사람이 보낸 값을 사이트에 넣지 못한 카드의 안내다. 웹이 "값을 넣지 못했어요" 를 보인다. */
+    static final String UNFILLED = "unfilled";
     /** 원격 화면을 넘기기 전에 유지 선택을 켜는 판단 단계다. 사이트가 카드 제출을 받지 않아 원격 화면으로 가는 흔한 경우가 거절과 틀림이다. */
     private static final Set<JudgeStage> SCREEN_KEEP_STAGES = Set.of(JudgeStage.CREDENTIALS, JudgeStage.WRONG, JudgeStage.REJECTED);
 
@@ -107,8 +109,11 @@ public class BrowserLogins {
             return LoginCards.state(entry, null).asWorking(pressed);
         }
         if (!entry.lock.tryLock()) {
-            // 요청이 잠금을 쥔 동안의 읽기는 오류 대신 마지막으로 알던 단계를 돌려준다
-            return Optional.ofNullable(closed.containsKey(key) ? null : LoginCards.lastKnown(entry)).orElseThrow(BrowserLogins::busy);
+            // 요청이 잠금을 쥔 동안의 읽기는 오류 대신 마지막으로 알던 단계를 돌려준다. 사람이 보낸 값을 판단하고 넣는 중이면 판단 중이다
+            if (closed.containsKey(key)) {
+                throw busy();
+            }
+            return Optional.ofNullable(LoginCards.lastKnown(entry)).or(() -> LoginCards.submitting(entry)).orElseThrow(BrowserLogins::busy);
         }
         try {
             if (entry.ended || closed.containsKey(key)) {
@@ -153,7 +158,24 @@ public class BrowserLogins {
             entry.methodMissing) : state, false);
         LoginCardState card = judgedEnd(entry, state);
         // 접힌 카드를 뒤 따라가기가 정할 때도 이 길이다. 제출 요청 안의 판단과 같이 한 번만 다시 넣는다
-        return card.step() == LoginStep.RETURNED ? refillOnce(entry, card) : card;
+        return unfilled(entry, card.step() == LoginStep.RETURNED ? refillOnce(entry, card) : card);
+    }
+
+
+    /**
+     * 사람이 보낸 값을 넣지 못한 뒤의 카드면 {@code unfilled} 안내를 달고 "화면에서 직접 할게요" 를 큰 단추로 둔다. 다음 넣기까지 칸을 보이는 카드 읽기마다
+     * 단다. 끝났거나 칸이 없는 단계(승인 기다림, 동의)로 바뀌면 안내를 지운다. 판단 중과 알 수 없음이면 다음 읽기까지 둔다.
+     */
+    static LoginCardState unfilled(LoginEntry entry, LoginCardState state) {
+        if (!entry.unfilled) {
+            return state;
+        }
+        if (entry.finished || state.step() == LoginStep.DONE || (state.fields().isEmpty() && state.step() != LoginStep.JUDGING
+            && state.step() != LoginStep.UNKNOWN)) {
+            entry.unfilled = false;
+            return state;
+        }
+        return state.withNotice(UNFILLED).withScreen(LoginCardState.PRIMARY);
     }
 
 
@@ -182,6 +204,7 @@ public class BrowserLogins {
             // 카드가 닫힌 뒤 늦게 온 요청이면 다시 만든 기록을 빼고 새 로그인 탭을 열지 않는다
             LoginEntry entry = lockedLoginEntry(userId, key);
             try {
+                entry.submitting = true;
                 entry.touchedAt = clock.instant();
                 // 한 번 쓰는 값은 이 요청 안에서 시작한 판단의 요약에서만 가리고, 요청이 끝나면 놓는다(설계 DECISION51)
                 entry.oneTime = ONE_TIME.stream().map(values::get).flatMap(Optional::stream).toList();
@@ -196,6 +219,7 @@ public class BrowserLogins {
                 return collapse(entry, before, pressedKind(values), submitLocked(entry, userId, stuckTab, values));
             } finally {
                 entry.oneTime = List.of();
+                entry.submitting = false;
                 entry.lock.unlock();
             }
         } finally {
@@ -301,6 +325,8 @@ public class BrowserLogins {
             // 사람이 답을 냈는지 로그로 알 수 있게 남긴다. 값은 남기지 않는다
             log.info("login answer submitted site={}, kind={}, joined={}, submitted={}", entry.site, answerKind, credentials, judged.submitted());
         }
+        // 값을 넣지 못했으면 카드를 접지 않고 칸과 안내를 그대로 보인다(collapse). 까닭은 LoginFill 이 로그에 남긴다
+        entry.unfilled = !judged.submitted();
         if (judged.submitted()) {
             // 실제로 칸에 넣고 제출한 값만 저장 후보로 삼는다. 새로 제출했으니 앞선 승인 화면은 잊는다
             if (hold) {
@@ -322,7 +348,7 @@ public class BrowserLogins {
             }
             entry.forgetApproval();
         }
-        return applied(entry, judged);
+        return unfilled(entry, applied(entry, judged));
     }
 
 
@@ -351,10 +377,11 @@ public class BrowserLogins {
     /**
      * 누르기 요청이 끝난 카드다. 이 요청에서 값을 넣거나 눌러 누르기 차례가 올랐고 로그인이 끝나지 않았으면 기록에 누른 종류를 적고 {@code WORKING} 으로
      * 접는다(설계 「PR11 접힌 줄과 서버 단계」). 부르는 쪽이 뒤 따라가기를 시작한다. 값을 넣지 못하고 끝났거나 접지 않는 누르기({@code kind} 가 null)면 받은
-     * 상태 그대로이고 확인 창 받기를 멈춘다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     * 상태 그대로이고 확인 창 받기를 멈춘다. 누르기 차례가 올랐어도 받은 값을 사이트에 넣지 못했으면({@link LoginEntry#unfilled}) 접지 않는다. 진행 기록의
+     * 잠금을 쥔 쪽이 부른다.
      */
     LoginCardState collapse(LoginEntry entry, int before, String kind, LoginCardState state) {
-        if (kind == null || entry.finished || entry.ended || entry.presses == before || state.step() == LoginStep.DONE) {
+        if (kind == null || entry.finished || entry.ended || entry.presses == before || entry.unfilled || state.step() == LoginStep.DONE) {
             entry.stopDialogs();
             return state;
         }
@@ -467,6 +494,8 @@ public class BrowserLogins {
             }
             // 원격 화면을 연 뒤에는 사람이 볼 확인 창을 서버가 닫지 않는다
             entry.stopDialogs();
+            // 사람이 화면에서 직접 하기로 했으니 넣지 못했다는 안내는 그만 보인다
+            entry.unfilled = false;
             // 원격 화면으로 직접 로그인하는 동안도 카드가 사람 차지로 남게 마지막 요청 시각을 갱신한다(browser-lock 설계 「주인 판정」)
             entry.touchedAt = clock.instant();
             // 기본 칸 카드에서 화면을 열었으면 그 뒤로는 지금처럼 판단한다

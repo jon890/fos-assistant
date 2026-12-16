@@ -1,6 +1,10 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.application.BrowserWorkPages;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -65,6 +69,7 @@ import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mockito;
@@ -312,6 +317,7 @@ class BrowserLoginDriverTest {
                     page.focused = (Integer)parsed.get("n");
                     page.marked = true;
                 }
+                case "mark" -> page.marked = true;
                 case "submit" -> {
                     state.put("enter", false);
                     state.put("x", 10);
@@ -453,6 +459,37 @@ class BrowserLoginDriverTest {
         assertThat(restarted.closeLeftLoginTabs(OWNER)).isEqualTo(1);
         assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
         assertThat(restarted.closeLeftLoginTabs(99L)).isZero();
+    }
+
+
+    @Test
+    @DisplayName("값을 넣기 전에 다시 뜬 Control Plane 도 로그인 탭을 열 때 남긴 표시로 그 탭을 찾아 닫는다")
+    void sweepClosesUnfilledLoginTab() {
+        open();
+
+        BrowserLoginDriver restarted = new BrowserLoginDriver(runningTabs(), cdp, cdp, new BrowserLoginHold(), new BrowserUsage(), agentTabs, new BrowserWorkPages());
+
+        assertThat(restarted.closeLeftLoginTabs(OWNER)).isEqualTo(1);
+        assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
+    }
+
+
+    @Test
+    @DisplayName("다른 정리가 먼저 닫은 로그인 탭을 다시 닫으면 닫힌 것으로 보고 닫기 실패 경고를 남기지 않는다")
+    void closingGoneTabIsQuiet() {
+        LoginTab tab = open();
+        assertThat(driver.close(OWNER, tab.tab(), Set.of())).isTrue();
+        Logger logger = (Logger)LoggerFactory.getLogger(BrowserLoginDriver.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            assertThat(driver.close(OWNER, tab.tab(), Set.of())).isTrue();
+        } finally {
+            logger.detachAppender(logs);
+        }
+
+        assertThat(logs.list).noneMatch(event -> event.getLevel() == Level.WARN);
     }
 
 

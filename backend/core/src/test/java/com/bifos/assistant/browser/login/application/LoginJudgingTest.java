@@ -29,7 +29,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -747,5 +749,86 @@ class LoginJudgingTest {
         assertThat(entry.presses).as("서버가 누른 뒤의 화면은 오른 누르기 차례의 키로 새로 판단한다").isEqualTo(1);
         assertThat(stage.chosenAccount).isEqualTo(remembered);
         assertThat(entry.actions).isEmpty();
+    }
+
+
+    /** 다시 판단을 부를 수 있는 진행 기록이다. */
+    private static LoginEntry againEntry() {
+        LoginEntry entry = new LoginEntry(7L, Instant.parse("2026-12-06T00:00:00Z"));
+        entry.judgeOrigin = 11L;
+        entry.site = "example.com";
+        return entry;
+    }
+
+
+    @Test
+    @DisplayName("막힌 까닭으로 다시 판단하는 것도 진행 기록의 판단 상한에 세어, 상한에 닿았으면 판단을 부르지 않고 빈 값이다")
+    void againCountsTowardLimit() {
+        int[] calls = {0};
+        LoginJudging judging = new LoginJudging(mock(LoginElements.class), new LoginJudge(run -> {
+            calls[0]++;
+            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
+        }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
+            Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
+        LoginEntry entry = againEntry();
+        for (int i = 0; i < JudgeSlot.MAX_CALLS - 1; i++) {
+            entry.judges.begin("used-" + i, Instant.parse("2026-12-06T00:00:00Z"), false);
+            entry.judges.end("used-" + i, new JudgeSlot.Result(null, screen(0), Instant.parse("2026-12-06T00:00:00Z")));
+        }
+
+        assertThat(judging.again(entry, screen(1), Map.of("reason", "focus_failed_tag"), List.of())).isPresent();
+        assertThat(judging.again(entry, screen(2), Map.of("reason", "focus_failed_tag"), List.of())).as("상한에 닿았다").isEmpty();
+        assertThat(calls[0]).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("다시 판단은 뒤에서 도는 다른 판단과 겹쳐 돌지 않고, 그 판단이 끝난 뒤에 부른다")
+    void againWaitsForRunningJudgment() throws Exception {
+        List<String> order = Collections.synchronizedList(new ArrayList<>());
+        LoginJudging judging = new LoginJudging(mock(LoginElements.class), new LoginJudge(run -> {
+            order.add("again");
+            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
+        }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
+            Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
+        LoginEntry entry = againEntry();
+        assertThat(entry.judges.begin("background", Instant.parse("2026-12-06T00:00:00Z"), false)).isEqualTo(JudgeSlot.Start.STARTED);
+        Thread background = new Thread(() -> {
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            order.add("background-end");
+            entry.judges.end("background", new JudgeSlot.Result(null, screen(0), Instant.parse("2026-12-06T00:00:00Z")));
+        });
+        background.start();
+
+        Optional<JudgeSlot.Result> result = judging.again(entry, screen(1), Map.of("reason", "focus_failed_tag"), List.of());
+        background.join();
+
+        assertThat(result).isPresent();
+        assertThat(order).containsExactly("background-end", "again");
+    }
+
+
+    @Test
+    @DisplayName("다시 판단의 화면 요약은 진행 기록이 아직 쥐지 않은 이번 누르기의 아이디도 가려, 사이트가 넣은 아이디를 칸 밖 글로 다시 보여도 모델로 보내지 않는다")
+    void againMasksTypedValues() {
+        List<String> inputs = new ArrayList<>();
+        LoginJudging judging = new LoginJudging(mock(LoginElements.class), new LoginJudge(run -> {
+            inputs.add(run.input());
+            return Optional.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 1}");
+        }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
+            Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
+        // 아이디를 넣자 사이트가 그 아이디로 만든 이메일 추천 글을 칸 밖에 보인 화면이다
+        LoginScreenDigest suggested = new LoginScreenDigest("https://login.example.com/login", "로그인", 1,
+            List.of(new LoginScreenDigest.Text(0, "fos-test-typed-user@example.com")), List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")),
+            List.of());
+
+        judging.again(againEntry(), suggested, Map.of("reason", "focus_failed_tag"), List.of("fos-test-typed-user"));
+
+        assertThat(inputs).hasSize(1);
+        assertThat(inputs.getFirst()).doesNotContain("fos-test-typed-user").contains("blockedBefore");
     }
 }

@@ -5,7 +5,6 @@ import com.bifos.assistant.memory.application.MemoryTopicSimilarity;
 import com.bifos.assistant.memory.application.dto.SimilarTopic;
 import com.bifos.assistant.memory.application.QueryEmbedder;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
-import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.userprofile.application.UserProfileService;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
@@ -112,10 +111,10 @@ public class McpSimilarTopics {
     }
 
 
-    /** 그 문서를 고치는 도구다. 지식 문서는 knowledge_write, 기억은 memory_remember 만 고친다. */
+    /** 그 문서를 고치는 도구다. 문서는 knowledge_write, 기억은 memory_remember 만 고친다. 영역 key 를 함께 적는다. */
     private static String kindOf(SimilarTopic topic) {
-        return MemoryCollection.KNOWLEDGE.key().equals(topic.collection())
-            ? "지식 문서, knowledge_write 로 고친다"
+        return topic.document()
+            ? "문서 " + topic.collection() + ", knowledge_write 로 고친다"
             : "기억 " + topic.collection() + ", memory_remember 로 고친다";
     }
 }

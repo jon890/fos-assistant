@@ -181,7 +181,7 @@ class BrowserPurchaseGrantTest {
         var caller = new McpCaller(new CurrentUser(7L, "test@example.com", "테스트", 1L, UserRole.MEMBER),
             execution, new McpCallContext("root", "root", "call"));
         var read = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(
-            Map.of("ref", "e1", "kind", "button", "label", "바로구매", "delegatable", true, "human_only", true, "reason", "payment")), false, "S1");
+            Map.of("ref", "e1", "kind", "button", "label", "바로구매", "delegatable", true)), false, "S1");
         var seen = new ScreenRead("T1", read, null, PRODUCT, "1");
         var view = PageActScreen.seen(seen, List.of());
         var steps = List.of(PageStep.click("e1"));

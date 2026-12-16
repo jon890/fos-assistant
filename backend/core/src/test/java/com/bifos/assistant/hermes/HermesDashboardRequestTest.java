@@ -96,9 +96,9 @@ class HermesDashboardRequestTest {
 
 
     @Test
-    @DisplayName("profile 을 만들 때 본뜰 profile 을 주지 않고 번들 스킬을 심지 않는다")
+    @DisplayName("profile 을 만들 때 본뜰 profile 을 주지 않고 번들 스킬을 심지 않고 MCP 토큰을 함께 보낸다")
     void createsProfileWithoutCloneSourceAndBundledSkills() {
-        client.createProfile("kid");
+        client.createProfile("kid", "issued-mcp-token");
 
         assertThat(calls).singleElement().satisfies(call -> {
             assertThat(call.method()).isEqualTo("POST");
@@ -106,7 +106,7 @@ class HermesDashboardRequestTest {
             assertThat(call.authorization()).isEqualTo("Bearer " + TOKEN);
             // 칸 순서는 정해져 있지 않으므로 문자열이 아니라 JSON 으로 읽어 비교한다.
             assertThat(new ObjectMapper().readValue(call.body(), Map.class))
-                .isEqualTo(Map.of("name", "kid", "no_skills", true));
+                .isEqualTo(Map.of("name", "kid", "no_skills", true, "mcp_token", "issued-mcp-token"));
         });
     }
 
@@ -217,7 +217,7 @@ class HermesDashboardRequestTest {
     @Test
     @DisplayName("주소 끝에 빗금이 붙어 있어도 경로가 겹치지 않는다")
     void pathsDoNotOverlapEvenIfUrlEndsWithSlash() {
-        clientFor(baseUrl() + "/").createProfile("kid");
+        clientFor(baseUrl() + "/").createProfile("kid", "issued-mcp-token");
 
         assertThat(calls)
             .singleElement()
@@ -230,7 +230,7 @@ class HermesDashboardRequestTest {
     void reportsNameAlreadyInUse() {
         respondWith(409, "{\"error\":\"profile already exists\"}");
 
-        assertThatThrownBy(() -> client.createProfile("kid"))
+        assertThatThrownBy(() -> client.createProfile("kid", "issued-mcp-token"))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.HERMES_PROFILE_EXISTS);
@@ -242,7 +242,7 @@ class HermesDashboardRequestTest {
     void otherFailuresRemainAsUnreachable() {
         respondWith(500, "{\"error\":\"boom\"}");
 
-        assertThatThrownBy(() -> client.createProfile("kid"))
+        assertThatThrownBy(() -> client.createProfile("kid", "issued-mcp-token"))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.HERMES_UNAVAILABLE);

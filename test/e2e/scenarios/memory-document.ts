@@ -16,7 +16,7 @@ type DocumentView = {
   content: string;
 };
 
-type MemoryView = { id: number; kind: string };
+type MemoryView = { id: number; kind: string; entryType: string };
 
 type PersonView = { id: number; email: string };
 
@@ -82,7 +82,8 @@ export const memoryDocumentScenario: Scenario = {
       `겹친 문서의 오류 코드가 다르다: ${duplicate.body}`,
     );
 
-    step("문서는 Memory 한 목록에 DOCUMENT 종류로 나온다");
+    // 작업 지식 밖의 개인 문서는 주제 문서라 kind 가 TOPIC 이고, 문서인지는 entryType 이 말한다
+    step("문서는 Memory 한 목록에 DOCUMENT 항목이자 주제 문서로 나온다");
     const memories = expectStatus(
       await call(context, "/memories", { token: aunt }),
       200,
@@ -90,8 +91,10 @@ export const memoryDocumentScenario: Scenario = {
     ).json<MemoryView[]>();
     const listed = memories.filter((memory) => memory.id === created.id);
     expect(
-      listed.length === 1 && listed[0]?.kind === "DOCUMENT",
-      `문서가 Memory 한 목록에 DOCUMENT 종류로 한 번 나오지 않는다: ${JSON.stringify(listed)}`,
+      listed.length === 1 &&
+        listed[0]?.entryType === "DOCUMENT" &&
+        listed[0]?.kind === "TOPIC",
+      `문서가 Memory 한 목록에 DOCUMENT 항목이자 주제 문서로 한 번 나오지 않는다: ${JSON.stringify(listed)}`,
     );
 
     step("다른 사용자는 읽지 못한다");

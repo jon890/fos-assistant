@@ -140,7 +140,8 @@ class McpMemorySearchToolTest {
             .filteredOn(item -> item.ref().equals("memory:" + memory.id()))
             .extracting(item -> item.bodyMode())
             .containsExactly(ContextBodyMode.OMITTED);
-        assertThat(assembled.instructions()).isNull();
+        // 받는 기억 영역 목록만 남고 빠진 항목의 제목은 없다
+        assertThat(assembled.instructions()).startsWith("# 받는 기억 영역").doesNotContain(TITLE);
         sourceWriter.write(
             run.id(),
             assembled.bundle().items().stream()

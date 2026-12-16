@@ -139,6 +139,13 @@ public record LoginCardState(
     }
 
 
+    /** 안내를 바꾼 카드다. */
+    public LoginCardState withNotice(String text) {
+        return new LoginCardState(site, siteName, step, fields, text, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
+            consent, accounts, working, siteMessage, saved);
+    }
+
+
     /** 사이트 문구와 저장 표시를 더한 카드다. */
     public LoginCardState withSite(String message, String savedAs) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
@@ -153,10 +160,10 @@ public record LoginCardState(
     public record Choice(String id, String name, String label) {
     }
 
+
     /** 인증번호 요청 단추 하나다. {@code resend} 면 서버가 이미 누른 단추라 카드는 "다시 보내기" 로 보인다. */
     public record CodeRequest(String id, String label, boolean resend) {
     }
-
 
     /** 그림 글자 보안문자다. {@code image} 는 PNG data URL, {@code refresh} 는 "다른 그림" 단추의 번호이고 없으면 null 이다. */
     public record Captcha(String image, String refresh) {

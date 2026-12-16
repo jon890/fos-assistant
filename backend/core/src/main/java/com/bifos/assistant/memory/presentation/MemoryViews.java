@@ -6,6 +6,7 @@ import com.bifos.assistant.memory.application.dto.MemorySource;
 import com.bifos.assistant.memory.application.dto.ProvenanceLink;
 import com.bifos.assistant.memory.application.dto.UndoableMerge;
 import com.bifos.assistant.memory.domain.MemoryCollection;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.MemoryProvenance;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
@@ -19,6 +20,7 @@ import com.bifos.assistant.shared.contract.memory.DocumentSummaryView;
 import com.bifos.assistant.shared.contract.memory.DocumentView;
 import com.bifos.assistant.shared.contract.memory.ForgetByProvenanceView;
 import com.bifos.assistant.shared.contract.memory.ForgetProvenanceKind;
+import com.bifos.assistant.shared.contract.memory.MemoryEntryTypeView;
 import com.bifos.assistant.shared.contract.memory.MemoryListKind;
 import com.bifos.assistant.shared.contract.memory.MemoryListState;
 import com.bifos.assistant.shared.contract.memory.MemoryScopeView;
@@ -91,6 +93,7 @@ public final class MemoryViews {
             proposal == null ? null : proposal.targetId(),
             provenance(provenance),
             kindOf(memory),
+            memory.entryType() == MemoryEntryType.DOCUMENT ? MemoryEntryTypeView.DOCUMENT : MemoryEntryTypeView.MEMORY,
             memory.retrieval() == MemoryRetrieval.ARCHIVE ? MemoryListState.ARCHIVED : MemoryListState.ACTIVE,
             memory.documentKey(),
             memory.readable() ? memory.summary() : "",
@@ -210,7 +213,7 @@ public final class MemoryViews {
     }
 
 
-    /** 그룹 기억, 항상 싣는 항목, 주제 문서가 아닌 사람의 문서, 나머지(개인 맥락 주제 문서와 남은 제안) 순으로 정한다. */
+    /** 그룹 기억, 항상 싣는 항목, 주제 문서 범위 밖의 문서, 나머지(개인 맥락 주제 문서와 남은 제안) 순으로 정한다. */
     private static MemoryListKind kindOf(Memory memory) {
         if (memory.scope() == MemoryScope.GROUP) {
             return MemoryListKind.GROUP;
@@ -218,7 +221,7 @@ public final class MemoryViews {
         if (memory.retrieval() == MemoryRetrieval.ALWAYS) {
             return MemoryListKind.ALWAYS;
         }
-        if (memory.entryType() == MemoryEntryType.DOCUMENT && !MemoryCollection.KNOWLEDGE.key().equals(memory.collection())) {
+        if (memory.entryType() == MemoryEntryType.DOCUMENT && !MemoryTopics.topicCollection(memory.collection())) {
             return MemoryListKind.DOCUMENT;
         }
         return MemoryListKind.TOPIC;
