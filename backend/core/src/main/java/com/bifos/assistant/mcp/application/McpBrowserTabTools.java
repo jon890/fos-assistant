@@ -206,7 +206,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /**
-     * 일반 화면 도구처럼 차례를 청한 뒤 지금 화면을 읽어 주문서나 결제 인증 화면인지 본다. 차례가 아니면 넘기지 않는다. 다른 일의 화면을 자기 대화의 카드로
+     * 일반 화면 도구처럼 차례를 청한 뒤 지금 화면을 읽어 주문서나 결제 인증 화면인지 본다. 인증 화면은 구매를 맡긴 탭일 때만 결제 인증으로 본다. 차례가 아니면 넘기지 않는다. 다른 일의 화면을 자기 대화의 카드로
      * 넘겨 그 일의 읽기와 조작까지 막지 않게 하려는 것이다. 결제 경계라 확인하지 못하면 막는 쪽으로 기운다. 준비 확인이 거절되거나 읽지 못하면 넘기지 않고
      * 화면을 다시 읽으라고 한다. 이미 넘긴 탭은 부르는 쪽이 이 확인 전에 그 카드를 가리킨다.
      */
@@ -223,7 +223,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 if (screen == null) {
                     return ScreenTarget.Refusal.NO_TAB;
                 }
-                return screen.read().paymentScreen() || screen.read().authenticationRequired() ? ScreenTarget.Refusal.PAYMENT_SCREEN : null;
+                // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 구매를 맡긴 탭(과 그 탭이 연 자식 탭)의 인증만 결제 인증으로 막는다
+                boolean paymentAuth = screen.read().authenticationRequired()
+                    && purchase.paymentHandoffAccess(caller, screen) == PaymentHandoffAccess.ALLOWED;
+                return screen.read().paymentScreen() || paymentAuth ? ScreenTarget.Refusal.PAYMENT_SCREEN : null;
             });
         } catch (RuntimeException ex) {
             log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
