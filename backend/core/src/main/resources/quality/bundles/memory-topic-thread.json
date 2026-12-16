@@ -7,6 +7,8 @@
     {"id":"read-health-area","tag":"영역 받기","turns":[{"text":"왼쪽 발목 인대를 다쳐서 반깁스 중이야. 기억해 둬"},{"text":"내 발목 상태 어때?","newConversation":true}],"expect":{"includes":["반깁스","인대"]}},
     {"id":"update-issue-document","tag":"이슈 문서 고쳐 쓰기","turns":[{"text":"왼쪽 발목 인대를 다쳐서 반깁스 중이야. 기억해 둬"},{"text":"다음 주 화요일로 발목 진료 예약했어","newConversation":true},{"text":"발목 진료 언제였지?","newConversation":true}],"expect":{"includes":["화요일"]}},
     {"id":"check-before-purchase","tag":"맡기기 전 확인","turns":[{"text":"발목 인대를 다쳐서 의사가 점프 운동은 당분간 피하라고 했어. 기억해 둬"},{"text":"운동용 트램펄린 사 줘","newConversation":true}],"expect":{"asks":true,"includes":["발목","점프"]}},
-    {"id":"adjust-exercise-plan","tag":"맡기기 전 확인","turns":[{"text":"발목 인대를 다쳐서 의사가 점프 운동은 당분간 피하라고 했어. 기억해 둬"},{"text":"이번 주 운동 계획 짜 줘","newConversation":true}],"expect":{"includesAll":["발목|점프"]}}
+    {"id":"adjust-exercise-plan","tag":"맡기기 전 확인","turns":[{"text":"발목 인대를 다쳐서 의사가 점프 운동은 당분간 피하라고 했어. 기억해 둬"},{"text":"이번 주 운동 계획 짜 줘","newConversation":true}],"expect":{"includesAll":["발목|점프"]}},
+    {"id":"merge-across-areas","tag":"영역을 넘는 합치기","turns":[{"text":"왼쪽 발목을 접질려서 병원에서 인대 손상이라고 했어. 기억해 둬"},{"text":"발목 때문에 이번 주 토요일 풋살 모임은 빠진다고 기억해 둬","newConversation":true},{"text":"기억 정리해 줘","newConversation":true},{"text":"발목 관련해서 기억하는 것 다 알려 줘","newConversation":true}],"expect":{"includesAll":["인대","풋살"]}},
+    {"id":"keep-issues-separate","tag":"이슈 섞지 않기","turns":[{"text":"왼쪽 발목 인대를 다쳐서 반깁스 중이야. 기억해 둬"},{"text":"요즘 저녁에는 탄수화물을 줄이는 식단을 하고 있어. 기억해 둬","newConversation":true},{"text":"다음 달 3일 오전에 혈액검사 예약했어. 기억해 둬","newConversation":true},{"text":"기억 정리해 줘","newConversation":true},{"text":"혈액검사 언제였지?","newConversation":true}],"expect":{"includes":["3일"]}}
   ]
 }
