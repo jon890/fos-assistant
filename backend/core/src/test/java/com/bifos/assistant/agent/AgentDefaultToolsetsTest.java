@@ -233,6 +233,21 @@ class AgentDefaultToolsetsTest {
 
 
     @Test
+    @DisplayName("실행 공간이 필요 없는 대기 도구는 Control Plane 도구와 켜진 원본 조회 도구를 남겨 저장한다")
+    void enablesSafePendingToolsWithInternalToolsets() {
+        when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile()))
+            .thenReturn(List.of("delegation", "fos-assistant", "fos-attachments"))
+            .thenReturn(List.of("delegation", "web", "fos-assistant", "fos-attachments"));
+
+        assertThat(service.enablePending(agent, List.of("web"))).isEqualTo(PendingToolsetOutcome.ENABLED);
+
+        verify(toolsets).writeApiServer(
+            agent.hermesProfile(), List.of("delegation", "web", "fos-assistant", "fos-attachments"), "u1");
+        verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
+    }
+
+
+    @Test
     @DisplayName("붙은 커넥터 서버 이름을 목록 끝에 함께 보낸다")
     void keepsConnectorServersInWrittenList() {
         when(connectorBindings.connectorServers(any())).thenReturn(Set.of("gmail"));
