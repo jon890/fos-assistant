@@ -124,7 +124,7 @@ public class AgentDefaultToolsets {
     /**
      * 기다리던 기본 도구를 지금 켜진 도구에 더해 실행 공간 안에서만 켠다(ADR-20261119 / image-gen-defaults).
      *
-     * <p>{@link #apply} 와 달리 실행 공간이 없을 때 다른 도구만 켜는 쓰기를 하지 않고, 이미 켜져 있어도 쓴다. 나머지 기본 도구는 첫 로그인 때 이미 정했고,
+     * <p>목록에 실행 공간 도구가 있으면 격리된 쓰기만 하고, 이미 켜져 있어도 쓴다. 나머지 기본 도구는 첫 로그인 때 이미 정했고,
      * 여기서는 기다리는 이름만 본다. 지금 켜진 원본 조회 도구는 사람의 저장처럼 남긴다.
      *
      * <p>그룹 공개 에이전트와 주인 없는 에이전트는 그룹 공개에서 켤 수 있는 이름(셸 계열)만 에이전트 전용 공간에 켜고, 사진 계열은
@@ -151,7 +151,11 @@ public class AgentDefaultToolsets {
         List<String> desired = desired(enabled, names, connectorBindings.connectorServers(agent.id()));
         try {
             // 이미 켜져 있어도 한 번은 다시 쓴다. 도구만 켜져 있고 이미지 서비스 설정이 없는 profile 에 설정을 넣으려는 것이다.
-            toolsets.writeApiServerInSandbox(agent.hermesProfile(), desired, agent.sandboxOwner());
+            if (AgentToolPolicy.hasSandboxToolset(desired)) {
+                toolsets.writeApiServerInSandbox(agent.hermesProfile(), desired, agent.sandboxOwner());
+            } else {
+                toolsets.writeApiServer(agent.hermesProfile(), desired, agent.sandboxOwner());
+            }
         } catch (ApiException rejected) {
             if (rejected instanceof HermesRequestRejected conflict && conflict.profileConfigConflict()) {
                 return PendingToolsetOutcome.PROFILE_CONFLICT;
