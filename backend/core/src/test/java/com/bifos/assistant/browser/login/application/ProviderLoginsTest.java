@@ -21,6 +21,9 @@ import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.FakeCdp;
+import com.bifos.assistant.browser.application.FakeLoginLink;
+import com.bifos.assistant.browser.domain.BrowserLoginLink.Action;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -91,6 +94,8 @@ class ProviderLoginsTest {
     /** 원격 화면의 제출 감지가 받은 값을 넘길 곳이다. */
     private volatile Consumer<LoginValues> captured;
     private final Map<String, Page> pages = new ConcurrentHashMap<>();
+    /** 브라우저 서비스의 로그인 동작 대역이다. */
+    private final FakeLoginLink service = new FakeLoginLink();
     private final AtomicInteger origins = new AtomicInteger(1000);
     private final List<String> typed = new ArrayList<>();
     private final List<String> savedSites = new ArrayList<>();
@@ -149,10 +154,15 @@ class ProviderLoginsTest {
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         BrowserOwnership humans = mock(BrowserOwnership.class);
+        service.handler = this::serve;
+        BrowserScreenLink screens = mock(BrowserScreenLink.class);
+        when(screens.tabs(any(), any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
+            cdp.pages.stream().map(page -> new BrowserScreenLink.Tab(page.id(), page.url())).toList())));
+        LoginReads reads = new LoginReads(tabs, new BrowserUsage(), loginHold, service, screens);
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, loginHold, new BrowserUsage(),
-            new BrowserAgentTabs(cdp, Clock.systemUTC()), new BrowserWorkPages());
+            new BrowserAgentTabs(cdp, Clock.systemUTC()), new BrowserWorkPages(), reads, service);
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(1));
-        LoginElements elements = new LoginElements(driver, loginHold);
+        LoginElements elements = new LoginElements(driver, reads, loginHold);
         SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         LoginCards cards = new LoginCards(driver, saved, new LoginWaits(driver, Clock.systemUTC()));
@@ -340,6 +350,60 @@ class ProviderLoginsTest {
     }
 
 
+    /** 브라우저 서비스가 받는 로그인 동작을 화면 표로 흉내 낸다. 창을 열고 닫는 것은 CDP 대역의 탭 표를 함께 바꾼다. */
+    private Object serve(Action action, Map<String, Object> request) {
+        String tab = String.valueOf(request.get("tabId"));
+        return switch (action) {
+            case READ -> served(tab, request.containsKey("site"));
+            case OPEN -> Map.of("tabId", cdp.create(CDP, "about:blank").id());
+            case REOPEN -> {
+                Page now = pages.get(tab);
+                Page from = now == null || now.url.startsWith("about:") ? pages.get("STUCK") : now;
+                String url = String.valueOf(request.get("url"));
+                pages.put(tab, new Page(url, origins.incrementAndGet(), from.kinds, from.providers));
+                replaceTarget(tab, url);
+                yield served(tab, true);
+            }
+            case CLOSE -> {
+                if (cdp.unclosable.contains(tab)) {
+                    yield Map.of("closed", false);
+                }
+                if (cdp.pages.removeIf(page -> page.id().equals(tab))) {
+                    cdp.closed.add(tab);
+                }
+                pages.remove(tab);
+                yield Map.of("closed", true);
+            }
+            case TABS -> Map.of("tabs", cdp.pages.stream().filter(page -> page.id().equals(tab)).map(page -> Map.of("id", page.id())).toList());
+            case MARKED -> Map.of("marked", List.of());
+            default -> null;
+        };
+    }
+
+
+    /** 판정만, 또는 판정과 화면 요약을 함께 읽는다. 판단 대역이 볼 화면과 누르기 차례를 흔들지 않게 마지막 식 이름은 그대로 둔다. */
+    private Map<String, Object> served(String tab, boolean screen) {
+        Page page = pages.get(tab);
+        if (page == null || !page.url.startsWith("https://")) {
+            return null;
+        }
+        String op = lastOp;
+        try {
+            Map<String, Object> form = value(evaluate(page, "})(null)"));
+            Map<String, Object> digest = screen ? value(evaluate(page, "})({\"op\":\"digest\"})")) : Map.of("elements", List.of());
+            return FakeLoginLink.read("F-" + tab, page.url, form, digest);
+        } finally {
+            lastOp = op;
+        }
+    }
+
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> value(String evaluated) {
+        return (Map<String, Object>)((Map<String, Object>)JSON.readValue(evaluated, HashMap.class).get("result")).get("value");
+    }
+
+
     private void replaceTarget(String id, String url) {
         cdp.pages.replaceAll(target -> target.id().equals(id) ? new CdpTarget(id, "", url) : target);
     }
@@ -432,8 +496,7 @@ class ProviderLoginsTest {
         assertThat(loginHold.held(OWNER, "momo-id.net")).isTrue();
         assertThat(loginHold.held(OWNER, "other.example")).isFalse();
         // 넣기 전에 캐시와 서비스 워커를 끄고 팝업을 다시 연다
-        assertThat(cdp.sent).filteredOn(sent -> sent.targetId().equals(POPUP)).extracting(FakeCdp.Sent::method)
-            .contains("Network.setBypassServiceWorker", "Page.navigate");
+        assertThat(service.requests(Action.REOPEN)).extracting(request -> request.get("tabId")).contains(POPUP);
 
         onFormSubmit = () -> {
             closePopup(POPUP);

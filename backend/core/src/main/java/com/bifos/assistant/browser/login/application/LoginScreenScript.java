@@ -259,8 +259,13 @@ final class LoginScreenScript {
 
     /** {@code top} 이면 최상위 문서의 답만, 아니면 끼워진 화면의 답만 받는다. */
     private static LoginScreenDigest parse(JsonNode result, boolean top) {
-        JsonNode value = LoginFormScript.value(result);
-        if (value.path("top").asBoolean(!top) != top || !value.path("timeOrigin").isNumber() || !value.path("url").isString()
+        return parseValue(LoginFormScript.value(result), top);
+    }
+
+
+    /** 요약 식이 돌려준 값을 읽는다. 브라우저 서비스의 {@code login.read} 가 돌려준 문서별 {@code screen} 도 같은 모양이다. */
+    static LoginScreenDigest parseValue(JsonNode value, boolean top) {
+        if (!value.isObject() || value.path("top").asBoolean(!top) != top || !value.path("timeOrigin").isNumber() || !value.path("url").isString()
             || !value.path("texts").isArray() || !value.path("elements").isArray()) {
             throw new IllegalStateException("login screen script answered an unexpected shape");
         }
@@ -390,20 +395,30 @@ final class LoginScreenScript {
                 if (!read.https() || !read.host().equals(host(url))) {
                     continue;
                 }
-                int index = inner.size() + 1;
-                inner.add(new LoginScreenDigest.Inner(index, frameId, read.url(), read.timeOrigin()));
-                // 그림은 자르기가 최상위 좌표만 다뤄 담지 않는다. 많으면 글자 칸, 단추, 링크 차례로 남기고 문서 차례로 둔다
-                read.elements().stream().filter(element -> !element.image() && element.n() >= 0 && element.n() < PICTURES)
-                    .sorted(Comparator.comparingInt(LoginScreenScript::rank)).limit(INNER_ELEMENTS)
-                    .sorted(Comparator.comparingInt(LoginScreenDigest.Element::n)).map(element -> element.in(index)).forEach(walk.elements()::add);
-                // 끼워진 화면 안의 틀림 글과 안내도 판단이 보게 글 덩어리를 더한다. 번호는 요약 전체의 차례다
-                read.texts().stream().limit(INNER_TEXTS).forEach(text -> walk.texts().add(text.in(index,
-                    walk.texts().stream().mapToInt(LoginScreenDigest.Text::n).max().orElse(-1) + 1)));
+                addInner(inner, frameId, read, walk.texts(), walk.elements());
                 walk(walk, child, context);
             } catch (CompletionException | IllegalStateException ex) {
                 // 읽는 사이 사라진 화면이다. 그 화면과 그 아래는 빼고 이어 간다
             }
         }
+    }
+
+
+    /**
+     * 끼워진 화면 하나를 요약에 더한다. 화면 번호는 지금까지 더한 화면 수의 다음이다. CDP 로 읽은 요약과 브라우저 서비스가 읽은 요약이 같은 번호와 같은 요소를
+     * 갖게 두 길이 함께 쓴다.
+     */
+    static void addInner(List<LoginScreenDigest.Inner> inner, String frameId, LoginScreenDigest read, List<LoginScreenDigest.Text> texts,
+        List<LoginScreenDigest.Element> elements) {
+        int index = inner.size() + 1;
+        inner.add(new LoginScreenDigest.Inner(index, frameId, read.url(), read.timeOrigin()));
+        // 그림은 자르기가 최상위 좌표만 다뤄 담지 않는다. 많으면 글자 칸, 단추, 링크 차례로 남기고 문서 차례로 둔다
+        read.elements().stream().filter(element -> !element.image() && element.n() >= 0 && element.n() < PICTURES)
+            .sorted(Comparator.comparingInt(LoginScreenScript::rank)).limit(INNER_ELEMENTS)
+            .sorted(Comparator.comparingInt(LoginScreenDigest.Element::n)).map(element -> element.in(index)).forEach(elements::add);
+        // 끼워진 화면 안의 틀림 글과 안내도 판단이 보게 글 덩어리를 더한다. 번호는 요약 전체의 차례다
+        read.texts().stream().limit(INNER_TEXTS).forEach(text -> texts.add(text.in(index,
+            texts.stream().mapToInt(LoginScreenDigest.Text::n).max().orElse(-1) + 1)));
     }
 
 

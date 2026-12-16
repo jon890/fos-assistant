@@ -897,6 +897,8 @@ class McpBrowserTabToolsTest {
         assertThat(text(nullMessage)).contains("not_login");
 
         cdp.pageRead = page("http://old.example.com/login", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"아이디\"}");
+        // 브라우저 서비스는 http 화면을 읽지 않고, 탭 목록의 주소로 https 가 아닌 화면인지 안다
+        cdp.pages.replaceAll(page -> new CdpTarget(page.id(), page.title(), "http://old.example.com/login"));
         judgeRuns.answer(LOGIN);
         assertThat(text(call("browser_login_needed", json.createObjectNode()))).contains("not_https");
         assertThat(McpInvalidParams.is(call("browser_login_needed", tabId("NOPE")))).isTrue();

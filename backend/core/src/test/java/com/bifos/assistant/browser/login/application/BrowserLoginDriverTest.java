@@ -19,8 +19,16 @@ import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.FakeCdp;
+import com.bifos.assistant.browser.application.FakeLoginLink;
+import com.bifos.assistant.browser.domain.BrowserLoginLink.Action;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
+import java.util.Collections;
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.domain.WebHosts;
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
+import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -92,6 +100,19 @@ class BrowserLoginDriverTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final FakeCdp cdp = new FakeCdp();
+    /** 브라우저 서비스의 로그인 동작 대역이다. 같은 화면 표를 CDP 대역과 함께 본다. */
+    private final FakeLoginLink service = new FakeLoginLink();
+    /** 서비스가 탭을 옮긴 주소다. {@code 탭 주소} 꼴이다. */
+    private final List<String> navigations = new ArrayList<>();
+    private final AtomicInteger opened = new AtomicInteger();
+    /** 서비스가 연 전용 로그인 창이다. */
+    private final Set<String> dedicated = ConcurrentHashMap.newKeySet();
+    /** 탭마다 지나온 주소다. 서비스가 작업 주소로 돌아갈 때 탐색 기록에 있는지 본다. */
+    private final Map<String, List<String>> history = new ConcurrentHashMap<>();
+    /** 열기 표지마다 연 창이다. */
+    private final Map<String, String> openings = new ConcurrentHashMap<>();
+    /** 참이면 창을 연 뒤 응답을 잃는다. */
+    private volatile boolean loseOpen;
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
     private final Map<String, Page> pages = new ConcurrentHashMap<>();
     /** 제출하면 그 탭의 화면을 바꾸는 규칙이다. */
@@ -150,7 +171,8 @@ class BrowserLoginDriverTest {
     void setUp() {
         BrowserTabControl tabs = runningTabs();
         agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
-        driver = new BrowserLoginDriver(tabs, cdp, cdp, loginHold, new BrowserUsage(), agentTabs, workPages);
+        driver = driver(tabs, loginHold, workPages);
+        service.handler = this::serve;
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(2));
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
         cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
@@ -159,8 +181,117 @@ class BrowserLoginDriverTest {
     }
 
 
+    private BrowserLoginDriver driver(BrowserTabControl tabs, BrowserLoginHold hold, BrowserWorkPages work) {
+        BrowserScreenLink screens = mock(BrowserScreenLink.class);
+        when(screens.tabs(any(), any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
+            cdp.pages.stream().map(page -> new BrowserScreenLink.Tab(page.id(), page.url())).toList())));
+        LoginReads reads = new LoginReads(tabs, new BrowserUsage(), hold, service, screens);
+        return new BrowserLoginDriver(tabs, cdp, cdp, hold, new BrowserUsage(), agentTabs, work, reads, service);
+    }
+
+
+    /**
+     * 브라우저 서비스가 받는 로그인 동작을 화면 표로 흉내 낸다. 서비스처럼 http 와 공개 웹이 아닌 화면은 읽지 않고, 전용 창인지와 용도가 다르면 거절하며, 다시
+     * 열기와 닫기는 전용 창에만, 작업 주소로 돌아가기는 탐색 기록에 있는 같은 사이트 주소로만 한다. 탭 목록의 답은 서비스와 같은 모양이다.
+     */
+    private Object serve(Action action, Map<String, Object> request) {
+        String tab = String.valueOf(request.get("tabId"));
+        return switch (action) {
+            case READ -> dedicated.contains(tab) == "login".equals(request.get("purpose")) ? served(tab) : refuse();
+            case OPEN -> {
+                Page stuck = pages.get(tab);
+                if (stuck == null || dedicated.contains(tab) || !stuck.url.equals(request.get("url"))) {
+                    yield refuse();
+                }
+                String created = "LOGIN" + opened.incrementAndGet();
+                cdp.pages.add(new CdpTarget(created, "", "about:blank"));
+                dedicated.add(created);
+                openings.put(String.valueOf(request.get("opening")), created);
+                yield loseOpen ? refuse() : Map.of("tabId", created);
+            }
+            case REOPEN -> {
+                if (!dedicated.contains(tab)) {
+                    yield refuse();
+                }
+                String url = String.valueOf(request.get("url"));
+                navigate(tab, url);
+                yield served(tab);
+            }
+            case RESUME -> {
+                Page now = pages.get(tab);
+                String original = String.valueOf(request.get("originalUrl"));
+                String site = String.valueOf(request.get("site"));
+                if (dedicated.contains(tab) || !LoginSites.belongs(WebHosts.host(original), site)) {
+                    yield refuse();
+                }
+                if (now != null && now.url.equals(request.get("url"))) {
+                    if (!history.getOrDefault(tab, List.of()).contains(original)) {
+                        yield refuse();
+                    }
+                    navigate(tab, original);
+                }
+                yield served(tab);
+            }
+            case CLOSE -> {
+                if (cdp.pages.stream().anyMatch(page -> page.id().equals(tab)) && !dedicated.contains(tab)) {
+                    yield refuse();
+                }
+                pages.remove(tab);
+                dedicated.remove(tab);
+                if (cdp.pages.removeIf(page -> page.id().equals(tab))) {
+                    cdp.closed.add(tab);
+                }
+                yield Map.of("closed", true);
+            }
+            case MARKED -> Map.of("marked", pages.entrySet().stream()
+                .filter(each -> each.getValue().marked && each.getValue().url.startsWith("https://")).map(Map.Entry::getKey).toList());
+            case TABS -> {
+                if (request.containsKey("opening")) {
+                    yield Collections.singletonMap("tabId", openings.get(String.valueOf(request.get("opening"))));
+                }
+                yield Map.of("tabId", tab, "tabs", cdp.pages.stream().filter(page -> page.id().equals(tab))
+                    .map(page -> Collections.<String, Object>unmodifiableMap(new HashMap<>(Map.of("id", page.id(), "url", page.url())))).toList());
+            }
+            default -> refuse();
+        };
+    }
+
+
+    private static Object refuse() {
+        throw new BrowserLoginLink.Refused("page_changed");
+    }
+
+
+    private void navigate(String tab, String url) {
+        navigations.add(tab + " " + url);
+        history.computeIfAbsent(tab, ignored -> new ArrayList<>()).add(url);
+        pages.put(tab, onNavigate.apply(url));
+    }
+
+
+    /** 비서가 그 주소에서 일했다. 작업 주소의 기억과 멈춘 탭의 탐색 기록에 함께 남는다. */
+    private void worked(String url) {
+        workPages.visit(OWNER, "STUCK", url);
+        history.computeIfAbsent("STUCK", ignored -> new ArrayList<>()).add(url);
+    }
+
+
+    private Map<String, Object> served(String tab) {
+        Page page = pages.get(tab);
+        if (page == null || !BrowserLoginDriver.https(page.url) || BrowserTabControl.nonPublicAddress(page.url)) {
+            return null;
+        }
+        Map<String, Object> form = JSON.readValue(evaluate(page, "})(null)"), HashMap.class);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> value = (Map<String, Object>)((Map<String, Object>)form.get("result")).get("value");
+        return FakeLoginLink.read("F-" + tab, page.url, value, Map.of("top", true, "url", page.url, "timeOrigin", page.origin, "texts", List.of(),
+            "elements", List.of()));
+    }
+
+
     private void stuck(String url, String... kinds) {
         cdp.pages.add(new CdpTarget("STUCK", "", url));
+        history.computeIfAbsent("STUCK", ignored -> new ArrayList<>()).add(url);
         pages.put("STUCK", page(url, kinds));
     }
 
@@ -196,7 +327,7 @@ class BrowserLoginDriverTest {
         onSubmit = page -> page(LOGIN);
         onNavigate = url -> approved.get() && workUrl.equals(url) ? page(workUrl) : page(LOGIN, "username", "password");
         // 비서가 주문 화면에서 일하다 로그인 화면으로 넘어갔다
-        workPages.visit(OWNER, "STUCK", workUrl);
+        worked(workUrl);
         TestClock clock = new TestClock();
         clock.set(Instant.parse("2026-12-06T00:00:00Z"));
         Duration hold = Duration.ofMinutes(5);
@@ -260,23 +391,46 @@ class BrowserLoginDriverTest {
 
         assertThat(loginTab.workUrl()).isNull();
         assertThat(driver.resumeWork(OWNER, loginTab)).isTrue();
-        assertThat(cdp.sent).filteredOn(sent -> sent.targetId().equals("STUCK") && sent.method().equals("Page.navigate"))
-            .extracting(sent -> sent.params().get("url")).containsExactly(LOGIN);
+        assertThat(navigations).filteredOn(each -> each.startsWith("STUCK ")).containsExactly("STUCK " + LOGIN);
     }
 
 
     @ParameterizedTest
     @CsvSource({"https://www.naver.com/orders", "https://orders.example.com/orders", LOGIN})
-    @DisplayName("로그인이 끝나면 기억한 작업 주소로 돌아가고, 돌아간 화면이 어디든 다시 판정해 끝을 뒤집지 않는다")
+    @DisplayName("로그인이 끝나면 기억한 같은 사이트의 작업 주소로 돌아가고, 돌아간 화면이 어디든 다시 판정해 끝을 뒤집지 않는다")
     void returnsToRememberedWorkUrl(String destination) {
-        String workUrl = "https://shopping.example.com/item/1";
-        workPages.visit(OWNER, "STUCK", workUrl);
+        String workUrl = "https://shopping.naver.com/item/1";
+        worked(workUrl);
         onNavigate = url -> workUrl.equals(url) ? page(destination) : page(LOGIN, "username", "password");
         LoginTab loginTab = open();
 
         assertThat(driver.resumeWork(OWNER, loginTab)).isTrue();
-        assertThat(cdp.sent).filteredOn(sent -> sent.targetId().equals("STUCK") && sent.method().equals("Page.navigate"))
-            .extracting(sent -> sent.params().get("url")).containsExactly(workUrl);
+        assertThat(navigations).filteredOn(each -> each.startsWith("STUCK ")).containsExactly("STUCK " + workUrl);
+    }
+
+
+    @Test
+    @DisplayName("기억한 작업 주소가 로그인과 다른 등록 도메인이면 서비스가 돌아가지 않아 작업 복귀는 실패이고 멈춘 탭은 그대로다")
+    void otherSiteWorkUrlIsNotResumed() {
+        worked("https://shopping.example.com/item/1");
+        LoginTab loginTab = open();
+
+        assertThat(driver.resumeWork(OWNER, loginTab)).isFalse();
+        assertThat(navigations).noneMatch(each -> each.startsWith("STUCK "));
+    }
+
+
+    @Test
+    @DisplayName("창을 연 응답을 잃으면 같은 열기 표지로 그 창을 찾아 닫고, 로그인 잠금을 풀고 열기 실패로 끝낸다")
+    void lostOpenAnswerClosesOpenedTab() {
+        loseOpen = true;
+
+        assertThat(driver.open(OWNER, "STUCK")).isEmpty();
+
+        assertThat(service.requests(Action.TABS)).singleElement().satisfies(lookup -> assertThat(lookup).containsKey("opening"));
+        assertThat(cdp.closed).containsExactly("LOGIN1");
+        assertThat(loginHold.held(OWNER)).isFalse();
+        assertThat(loginHold.guarded(OWNER)).isEmpty();
     }
 
 
@@ -365,7 +519,8 @@ class BrowserLoginDriverTest {
         assertThat(loginHold.held(OWNER)).isTrue();
         assertThat(loginHold.guarded(OWNER)).containsExactly(tab.tab());
         assertThat(tab.loginHost()).isEqualTo("nid.naver.com");
-        assertThat(cdp.sent).anyMatch(sent -> sent.method().equals("Network.setBypassServiceWorker") && sent.targetId().equals(tab.tab()));
+        assertThat(service.requests(Action.OPEN)).singleElement().satisfies(open -> assertThat(open).containsEntry("tabId", "STUCK").containsKey("opening"));
+        assertThat(navigations).containsExactly(tab.tab() + " " + LOGIN);
 
         Judged judged = driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
 
@@ -452,25 +607,62 @@ class BrowserLoginDriverTest {
         LoginTab tab = open();
         driver.fill(OWNER, tab, LoginForm.Progress.FRESH, values("username", USER, "password", SECRET));
 
-        assertThat(driver.closeLeftLoginTabs(OWNER)).isZero();
+        assertThat(driver.closeLeftLoginTabs(OWNER, Set.of())).isZero();
 
         // 다시 뜬 Control Plane 은 잠금을 모른다
-        BrowserLoginDriver restarted = new BrowserLoginDriver(runningTabs(), cdp, cdp, new BrowserLoginHold(), new BrowserUsage(), agentTabs, new BrowserWorkPages());
-        assertThat(restarted.closeLeftLoginTabs(OWNER)).isEqualTo(1);
+        BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
+        assertThat(restarted.closeLeftLoginTabs(OWNER, Set.of())).isEqualTo(1);
         assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
-        assertThat(restarted.closeLeftLoginTabs(99L)).isZero();
+        assertThat(restarted.closeLeftLoginTabs(99L, Set.of())).isZero();
     }
 
 
     @Test
-    @DisplayName("값을 넣기 전에 다시 뜬 Control Plane 도 로그인 탭을 열 때 남긴 표시로 그 탭을 찾아 닫는다")
+    @DisplayName("값을 넣기 전에 다시 뜬 Control Plane 도 지키지 않는 탭마다 닫기를 보내 남은 전용 로그인 창만 닫고, 서비스가 거절한 보통 탭은 둔다")
     void sweepClosesUnfilledLoginTab() {
         open();
 
-        BrowserLoginDriver restarted = new BrowserLoginDriver(runningTabs(), cdp, cdp, new BrowserLoginHold(), new BrowserUsage(), agentTabs, new BrowserWorkPages());
+        BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
 
-        assertThat(restarted.closeLeftLoginTabs(OWNER)).isEqualTo(1);
+        assertThat(restarted.closeLeftLoginTabs(OWNER, Set.of())).isEqualTo(1);
         assertThat(cdp.pages).extracting(CdpTarget::id).containsExactly("STUCK");
+        assertThat(cdp.closed).containsExactly("LOGIN1");
+    }
+
+
+    @Test
+    @DisplayName("기동 점검이 탭 목록을 모으는 중 새 로그인 잠금이 잡히면 기존 전용 창도 닫지 않는다")
+    void sweepSkipsWhenLoginStartsDuringListing() {
+        open();
+        BrowserLoginHold restartedHold = new BrowserLoginHold();
+        BrowserLoginDriver restarted = driver(runningTabs(), restartedHold, new BrowserWorkPages());
+        List<BrowserUsageHandle> handles = new ArrayList<>();
+        service.handler = (action, request) -> {
+            if (action == Action.MARKED) {
+                handles.add(restartedHold.hold(OWNER, 11L));
+            }
+            return serve(action, request);
+        };
+
+        try {
+            assertThat(restarted.closeLeftLoginTabs(OWNER, Set.of())).isZero();
+            assertThat(service.requests(Action.CLOSE)).isEmpty();
+        } finally {
+            handles.forEach(BrowserUsageHandle::close);
+        }
+    }
+
+
+    @Test
+    @DisplayName("열린 결제 카드의 팝업과 그 팝업을 연 전용 창은 기동 점검이 닫지 않는다")
+    void sweepKeepsPaymentPopupAndParent() {
+        LoginTab tab = open();
+        BrowserLoginDriver restarted = driver(runningTabs(), new BrowserLoginHold(), new BrowserWorkPages());
+        service.handler = (action, request) -> action == Action.TABS && tab.tab().equals(request.get("tabId"))
+            ? Map.of("tabs", List.of(Map.of("id", tab.tab()), Map.of("id", "PAYMENT"))) : serve(action, request);
+
+        assertThat(restarted.closeLeftLoginTabs(OWNER, Set.of("PAYMENT"))).isZero();
+        assertThat(service.requests(Action.CLOSE)).noneMatch(request -> tab.tab().equals(request.get("tabId")));
     }
 
 
@@ -669,8 +861,11 @@ class BrowserLoginDriverTest {
             UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-13T00:00:00Z"));
             ReflectionTestUtils.setField(browser, "id", 11L);
             when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
-            keepDriver = new BrowserLoginDriver(tabs, keepCdp, keepCdp, new BrowserLoginHold(), new BrowserUsage(),
-                new BrowserAgentTabs(keepCdp, Clock.systemUTC()), new BrowserWorkPages());
+            BrowserLoginHold hold = new BrowserLoginHold();
+            FakeLoginLink keepService = new FakeLoginLink();
+            keepDriver = new BrowserLoginDriver(tabs, keepCdp, keepCdp, hold, new BrowserUsage(),
+                new BrowserAgentTabs(keepCdp, Clock.systemUTC()), new BrowserWorkPages(),
+                new LoginReads(tabs, new BrowserUsage(), hold, keepService, mock(BrowserScreenLink.class)), keepService);
             keepDriver.keepWait(Duration.ofMillis(100));
             keepCdp.pages.add(new CdpTarget("LOGIN1", "", "https://accounts.example.com/login"));
             // 창 받기 연결이 창을 닫으면 마우스 응답이 풀리고 닫힘 사건이 온다

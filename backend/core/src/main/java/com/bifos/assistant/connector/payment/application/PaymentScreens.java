@@ -298,7 +298,7 @@ public class PaymentScreens {
 
     private Optional<LoginScreenDigest> read(Long userId, String tab) {
         try {
-            return elements.digest(userId, tab);
+            return elements.systemDigest(userId, tab);
         } catch (RuntimeException ex) {
             return Optional.empty();
         }

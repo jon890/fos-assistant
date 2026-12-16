@@ -230,10 +230,14 @@ export class LoginService {
           const { entries, currentIndex } = await session.send(
             "Page.getNavigationHistory",
           );
+          // 리다이렉트는 한 기록에 최종 주소와 처음 탐색한 주소를 남긴다.
+          const current = entries[currentIndex];
           check(
             entries
               .slice(0, currentIndex + 1)
-              .some((e) => e.url === r.originalUrl),
+              .some((e) => e.url === r.originalUrl) ||
+              (current?.url === r.url &&
+                current.userTypedURL === r.originalUrl),
           );
           return navigate(page, r.originalUrl);
         }

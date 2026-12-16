@@ -3,15 +3,18 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.CdpConnection;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
@@ -19,6 +22,7 @@ import org.springframework.stereotype.Service;
  * 「PR8 단계와 카드」). 누르는 것은 로그인 잠금이 지키는 탭에서, 같은 문서의 같은 번호와 이름표인 요소가 그 가운데 좌표의 맨 위 요소일 때뿐이다.
  * 누르는 동안은 로그인 탭을 에이전트가 쥔 탭으로 두어 원격 화면의 사람 입력을 버린다. 화면 글을 로그와 예외 메시지에 넣지 않는다. 트랜잭션 밖에서 부른다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class LoginElements {
@@ -27,23 +31,54 @@ public class LoginElements {
     static final int MAX_PICTURE = 200_000;
 
     private final BrowserLoginDriver driver;
+    private final LoginReads reads;
     private final BrowserLoginHold loginHold;
 
 
-    /** 그 탭의 화면 요약이다. 읽지 못하면 빈 값이다. 카드에서 사람이 부른 것이라 사람 차지 동안에도 읽는다. */
+    /** 로그인 흐름이 그 탭의 화면 요약을 읽는다. 읽지 못하면 빈 값이다. 카드에서 사람이 부른 것이라 사람 차지 동안에도 읽는다. */
     public Optional<LoginScreenDigest> digest(Long userId, String tab) {
-        return digest(userId, tab, List.of());
+        return read(userId, tab, List.of(), BrowserScreenLink.LOGIN);
+    }
+
+
+    /**
+     * 결제와 주문서 판정이 작업 탭의 화면 요약을 읽는다. 브라우저 서비스가 실제 호출 목적을 동작 기록에 남기도록 {@link BrowserScreenLink#SYSTEM} 으로 읽는다.
+     * 읽지 못하면 빈 값이다.
+     */
+    public Optional<LoginScreenDigest> systemDigest(Long userId, String tab) {
+        return read(userId, tab, List.of(), BrowserScreenLink.SYSTEM);
     }
 
 
     /**
      * 조작 도구가 노리는 요소({@code refs}, 읽기 식의 요소 번호)를 꼭 담은 화면 요약이다. 보이는 요소가 많아 고를 때 그 요소가 빠지지 않는다(설계 「PR9 비서
-     * 도구 거절」). 읽지 못하면 빈 값이다. 사람이 쥔 동안 비서 도구는 차례 줄이 먼저 막는다(browser-lock 설계 「주인 판정」).
+     * 도구 거절」). 비서 도구가 부르므로 {@link BrowserScreenLink#TOOL} 로 읽는다. 사람이 쥔 동안 비서 도구는 차례 줄이 먼저 막는다(browser-lock 설계 「주인 판정」).
+     *
+     * <p>브라우저 서비스는 http 와 공개 웹이 아닌 화면을 읽지 않는다. 그런 탭이면 글과 요소 없이 쿼리를 뗀 주소만 담은 요약을 돌려준다. 부르는 쪽이 주소로
+     * 공개 웹이 아닌 화면과 http 화면을 가려 판단에 보내지 않는다. 읽지 못하면 빈 값이다.
      */
     public Optional<LoginScreenDigest> digest(Long userId, String tab, List<String> refs) {
-        String expression = LoginScreenScript.digest(refs);
-        Predicate<String> blocked = BrowserTabControl::nonPublicAddress;
-        return driver.onTab(userId, tab, connection -> LoginScreenScript.read(connection, expression, blocked));
+        Optional<LoginScreenDigest> read = read(userId, tab, refs, BrowserScreenLink.TOOL);
+        if (read.isPresent()) {
+            return read;
+        }
+        try {
+            return reads.with(userId, target -> reads.tabUrl(target, tab).filter(url -> !BrowserLoginDriver.https(url) || BrowserTabControl.nonPublicAddress(url))
+                .map(url -> new LoginScreenDigest(LoginScreenDigest.pathOnly(url), "", 0, List.of(), List.of(), List.of())).orElse(null));
+        } catch (RuntimeException ex) {
+            log.debug("login screen tab lookup failed cause={}", FailureCause.trace(ex));
+            return Optional.empty();
+        }
+    }
+
+
+    private Optional<LoginScreenDigest> read(Long userId, String tab, List<String> refs, String caller) {
+        try {
+            return reads.with(userId, target -> reads.screen(target, tab, reads.purpose(userId, tab, caller), refs, caller));
+        } catch (RuntimeException ex) {
+            log.debug("login screen read failed cause={}", FailureCause.trace(ex));
+            return Optional.empty();
+        }
     }
 
 

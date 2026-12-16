@@ -13,6 +13,9 @@ import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.FakeCdp;
+import com.bifos.assistant.browser.application.FakeLoginLink;
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -58,6 +61,8 @@ class SimpleAuthScreensTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final FakeCdp cdp = new FakeCdp();
+
+    private final FakeLoginLink service = new FakeLoginLink();
     private final List<String> typed = new ArrayList<>();
     private final List<String> chosen = new ArrayList<>();
     private final List<String> cleared = new ArrayList<>();
@@ -117,7 +122,19 @@ class SimpleAuthScreensTest {
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, new BrowserLoginHold(), new BrowserUsage(),
-            new BrowserAgentTabs(cdp, Clock.systemUTC()), new BrowserWorkPages());
+            new BrowserAgentTabs(cdp, Clock.systemUTC()), new BrowserWorkPages(),
+            new LoginReads(tabs, new BrowserUsage(), new BrowserLoginHold(), service, mock(BrowserScreenLink.class)), service);
+        // 인증 창 닫기는 브라우저 서비스의 닫기다. CDP 대역의 탭 표에서 뺀다
+        service.handler = (action, request) -> {
+            if (action != BrowserLoginLink.Action.CLOSE) {
+                return null;
+            }
+            String tab = String.valueOf(request.get("tabId"));
+            if (cdp.pages.removeIf(page -> page.id().equals(tab))) {
+                cdp.closed.add(tab);
+            }
+            return Map.of("closed", true);
+        };
         screens = new SimpleAuthScreens(driver, (userId, tab, at) -> Optional.ofNullable(pressedEntries.get(at)));
         screens.timing(Duration.ofMillis(5), Duration.ofMillis(100));
         cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
