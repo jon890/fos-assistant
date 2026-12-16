@@ -155,6 +155,10 @@ public class SimpleAuthScreens {
         if (!pressable(submit) || (entry != null && (!pressable(entry) || entry.frame() != 0))) {
             return SimpleAuthVerdict.of(SimpleAuthVerdict.Kind.INVALID, site);
         }
+        SimpleAuthPlan.Target opening = opener.apply(digest.url()).orElse(entry == null ? null : target(screen, entry));
+        if (opening != null && frame != 0) {
+            return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.REMOTE, null, site, "split_frames");
+        }
         Optional<SimpleAuthVerdict> refused = refusedFields(request, digest, found, screen.authFields(), site, frame);
         if (refused.isPresent()) {
             return refused.get();
@@ -169,8 +173,7 @@ public class SimpleAuthScreens {
             }
             fields.add(new SimpleAuthPlan.Field(field.kind(), target(screen, element), element.tag().equals("select") ? choices : List.of()));
         }
-        SimpleAuthPlan plan = new SimpleAuthPlan(digest.host(), apps, fields, target(screen, submit),
-            opener.apply(digest.url()).orElse(entry == null ? null : target(screen, entry)));
+        SimpleAuthPlan plan = new SimpleAuthPlan(digest.host(), apps, fields, target(screen, submit), opening);
         return new SimpleAuthVerdict(SimpleAuthVerdict.Kind.CARD, plan, site, null);
     }
 

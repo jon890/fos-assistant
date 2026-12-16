@@ -737,6 +737,7 @@ class ProviderLoginsTest {
         assertThat(loginHold.held(OWNER)).isTrue();
 
         loginTabReturns();
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(400), Duration.ofMillis(80), Duration.ofMillis(1500));
         finish.confirmApproval(OWNER, KEY, null, null);
 
         assertThat(finish.loggedIn(OWNER, KEY)).isTrue();

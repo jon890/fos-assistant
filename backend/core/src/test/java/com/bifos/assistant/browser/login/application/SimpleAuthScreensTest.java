@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 간편인증 카드의 화면 일을 가짜 CDP 로 본다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」). 카드 요청 판정, 값을 넣는
@@ -230,6 +231,34 @@ class SimpleAuthScreensTest {
         assertThat(verdict.plan().fields()).extracting(SimpleAuthPlan.Field::kind).containsExactly("name", "phone", "rrn_back", "carrier");
         assertThat(verdict.plan().fields().get(3).options()).containsExactly(CARRIER, "다른통신");
         assertThat(verdict.plan().submit().label()).isEqualTo("인증 요청");
+    }
+
+
+    @Test
+    @DisplayName("최상위의 여는 단추를 다시 눌러야 하는 끼워진 인증 화면은 원격 화면으로 넘긴다")
+    void usesRemoteWhenEmbeddedAppNeedsTopOpener() {
+        elements = simpleAuthPage();
+        String frameUrl = "https://auth.example.com/embedded";
+        var mapper = JsonMapper.builder().build();
+        service.handler = (action, request) -> {
+            var response = mapper.valueToTree(screen(request));
+            var frames = (ArrayNode)response.path("frames");
+            var top = (ObjectNode)frames.get(0).path("screen");
+            var inner = top.deepCopy().put("top", false).put("url", frameUrl);
+            for (String key : List.of("elements", "refs", "authFields")) {
+                top.putArray(key);
+            }
+            frames.addObject().put("frameId", "F2").set("screen", inner);
+            ((ArrayNode)response.path("documents")).addObject().put("id", "F2").put("parent", "F1").put("url", frameUrl)
+                .put("timeOrigin", origin).put("loader", "L2");
+            return response;
+        };
+
+        assertThat(screens.judge(OWNER, TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
+
+        pressedEntries.put(PAGE, new SimpleAuthPlan.Target(signature(button(9, "간편인증 열기")), "간편인증 열기"));
+        assertThat(screens.judge(OWNER, TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
+        assertThat(service.calls).allMatch(call -> call.action() == BrowserLoginLink.Action.READ);
     }
 
 

@@ -115,6 +115,7 @@ async function cookies(
 export class LoginService {
   readonly windows: BrowserWindows;
   readonly watching = new Map<string, { tab: string; stop: () => void }>();
+  readonly keeping = new Set<string>();
   constructor(windows: BrowserWindows) {
     this.windows = windows;
   }
@@ -176,7 +177,12 @@ export class LoginService {
         return await withSession(active, signal, (session) =>
           op === "cookies.clear"
             ? cookies(session, r.domains, signal)
-            : navigate(new LoginPage(session, signal, r), r.url),
+            : navigate(
+                new LoginPage(session, signal, r, this.keeping, () =>
+                  active.drop(),
+                ),
+                r.url,
+              ),
         );
       } finally {
         await w.closeTemporary(tab.id);
@@ -246,7 +252,9 @@ export class LoginService {
     const active = await w.session(tab.id, signal);
     check(active);
     return withSession(active, signal, async (session) => {
-      const page = new LoginPage(session, signal, r);
+      const page = new LoginPage(session, signal, r, this.keeping, () =>
+        active.drop(),
+      );
       switch (op) {
         case "login.reopen":
           check(dedicated);

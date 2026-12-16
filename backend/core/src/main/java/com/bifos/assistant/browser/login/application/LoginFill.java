@@ -240,7 +240,6 @@ public class LoginFill {
         request.put("fields", picked);
         request.put("values", sent);
         JsonNode answer;
-        entry.keeping = keep.isPresent();
         try {
             answer = service.call(target, BrowserLoginLink.Action.FILL, request);
         } catch (BrowserLoginLink.Refused refused) {
@@ -251,7 +250,6 @@ public class LoginFill {
             log.warn("login fill answer lost site={} cause={}", entry.workingSite(), FailureCause.trace(ex));
             return new Attempt(new Judged(LoginStep.UNKNOWN, null, entry.progress, true), null);
         } finally {
-            entry.keeping = false;
             sent.values().forEach(chars -> Arrays.fill(chars, '\0'));
         }
         if (!answer.path("submitted").asBoolean(false)) {

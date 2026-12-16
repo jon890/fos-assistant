@@ -170,6 +170,7 @@ export function loginWatch(
           send({ type: "dialog_closed" });
         }
         if (method !== "Page.javascriptDialogOpening") return;
+        if (login.keeping.has(tab)) return;
         if (p.type !== "alert") {
           choice = true;
           return send({ type: "choice" });

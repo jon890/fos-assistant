@@ -140,12 +140,22 @@ export class LoginPage {
   readonly session: CDPSession;
   readonly signal: AbortSignal;
   readonly request: LoginRequest;
+  readonly keeping: Set<string>;
+  readonly drop: () => Promise<void>;
   docs: Doc[] = [];
   private truncated = false;
-  constructor(session: CDPSession, signal: AbortSignal, r: LoginRequest) {
+  constructor(
+    session: CDPSession,
+    signal: AbortSignal,
+    r: LoginRequest,
+    keeping: Set<string>,
+    drop: () => Promise<void>,
+  ) {
     this.session = session;
     this.signal = signal;
     this.request = r;
+    this.keeping = keeping;
+    this.drop = drop;
   }
   get top() {
     return this.docs[0];

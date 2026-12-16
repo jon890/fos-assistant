@@ -49,12 +49,22 @@ export async function keep(
       .catch(() => {});
   };
   await page.session.send("Page.enable");
+  const deadline = AbortSignal.timeout(2500);
+  const stop = () => void page.drop().catch(() => {});
+  page.keeping.add(page.request.tabId);
   page.session.on("Page.javascriptDialogOpening", opened);
+  deadline.addEventListener("abort", stop, { once: true });
   try {
     await page.click(el, before);
     await response;
+    if (deadline.aborted) throw new ScreenFailure("timeout");
+  } catch (error) {
+    if (deadline.aborted) throw new ScreenFailure("timeout");
+    throw error;
   } finally {
+    deadline.removeEventListener("abort", stop);
     page.session.off("Page.javascriptDialogOpening", opened);
+    page.keeping.delete(page.request.tabId);
   }
   if (dialog) return { before: false, after: accepted };
   await page.verify();
@@ -166,7 +176,7 @@ async function refresh(page: LoginPage, rebind = false) {
   }
 }
 
-// 앱을 누른 뒤에만 새로 그려진 요소를 서명으로 다시 고른다. 첫 입력부터는 문서와 노드까지 고정한다.
+// 여는 항목과 앱을 누른 뒤 새로 그려진 요소를 서명으로 다시 고른다. 첫 입력부터는 문서와 노드까지 고정한다.
 async function prepareAuth(page: LoginPage) {
   const r = page.request;
   await page.verify();
@@ -182,36 +192,45 @@ async function prepareAuth(page: LoginPage) {
     check(pressable(el));
     await page.click(el);
   };
+  const waitFor = async (find: () => unknown) => {
+    const until = performance.now() + 3000;
+    for (;;) {
+      await page.verify();
+      try {
+        await find();
+        return;
+      } catch (error) {
+        if (
+          !(error instanceof ScreenFailure) ||
+          error.code !== "page_changed" ||
+          performance.now() >= until
+        )
+          throw error;
+        await pause(50, undefined, { signal: page.signal });
+      }
+    }
+  };
   if (
     r.entry &&
     !page.target.screen.elements.some((el) => el.signature === r.app.signature)
   ) {
     await select(r.entry);
-    await page.verify();
-    Object.assign(r.app, resolve(r.app));
+    await waitFor(() => Object.assign(r.app, resolve(r.app)));
   }
   await select(r.app);
-  const until = performance.now() + 3000;
-  for (;;) {
-    await page.verify();
-    try {
-      for (const p of [
-        r.app,
-        ...r.fields,
-        r.submit!,
-        ...(r.consent ? [r.consent] : []),
-      ]) {
-        const el = resolve(p);
-        p.identity = el.identity;
-        p.n = el.n;
-      }
-      await refresh(page);
-      break;
-    } catch (e) {
-      if (!(e instanceof ScreenFailure) || performance.now() >= until) throw e;
-      await pause(50, undefined, { signal: page.signal });
+  await waitFor(async () => {
+    for (const p of [
+      r.app,
+      ...r.fields,
+      r.submit!,
+      ...(r.consent ? [r.consent] : []),
+    ]) {
+      const el = resolve(p);
+      p.identity = el.identity;
+      p.n = el.n;
     }
-  }
+    await refresh(page);
+  });
   if (r.consent) await keep(page, r.consent, false, true);
 }
 
@@ -239,7 +258,8 @@ export async function fill(page: LoginPage, values: LoginBytes) {
       try {
         kept = await keep(page, r.keep);
       } catch (error) {
-        if (!(error instanceof ScreenFailure)) throw error;
+        if (!(error instanceof ScreenFailure) || error.code !== "page_changed")
+          throw error;
       }
     }
   }
@@ -307,11 +327,7 @@ export async function fill(page: LoginPage, values: LoginBytes) {
   } finally {
     values.wipe();
     // 실패하면 같은 격리 공간의 같은 노드만 비운다. 이동한 뒤 같은 번호를 받은 다른 칸은 건드리지 않는다.
-    const ids = !submitted
-      ? written
-      : auth
-        ? []
-        : r.fields.filter((f) => f.kind === "password").map((f) => f.identity);
-    await clearDocument(page, context, ids).catch(() => {});
+    // 제출 뒤에는 사이트의 비동기 제출 처리가 값을 읽을 수 있게 결과 판정이 끝날 때까지 둔다.
+    if (!submitted) await clearDocument(page, context, written).catch(() => {});
   }
 }

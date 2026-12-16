@@ -234,6 +234,82 @@ class LoginFillTest {
 
 
     @Test
+    @DisplayName("표시한 판단이 없거나 실패했거나 로그인이 아니면 판단으로 값을 보내지 않는다")
+    void rejectsNonLoginOrFailedJudgment() {
+        LoginEntry notLogin = shown("{\"login\":false}");
+        LoginEntry failed = shown("잘못된 판단 결과");
+        LoginEntry unseen = shown(CREDENTIALS);
+        unseen.shown = null;
+
+        assertThat(notLogin.shown.judgment().login()).isFalse();
+        assertThat(failed.shown.judgment()).isNull();
+        assertThat(fill.fill(notLogin, values()).orElseThrow().submitted()).isFalse();
+        assertThat(fill.fill(failed, values()).orElseThrow().submitted()).isFalse();
+        assertThat(fill.fill(unseen, values())).isEmpty();
+        assertThat(service.calls).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("인증번호와 답과 그림 글자는 앞 단계 제출 전이나 비밀번호 칸이 남아 있으면 보내거나 다시 고르지 않는다")
+    void refusesOneTimeValuesOutsideSubmittedScreen() {
+        Map<String, String> replies = Map.of(
+            "code", "{\"login\":true,\"stage\":\"code\",\"code\":0}",
+            "answer", "{\"login\":true,\"stage\":\"question\",\"answer\":0}",
+            "captcha", "{\"login\":true,\"stage\":\"captcha\",\"captcha\":{\"image\":100000,\"field\":0}}");
+        LoginScreenDigest.Element field = input(0, "text", "값");
+        LoginScreenDigest.Element image = new LoginScreenDigest.Element(100_000, "img", "", "", "captcha.png");
+        replies.forEach((kind, answer) -> {
+            LoginValues one = new LoginValues(Map.of(kind, "synthetic-value".getBytes(StandardCharsets.UTF_8)));
+            elements = List.of(field, image);
+            LoginEntry fresh = shown(answer);
+            assertThat(fresh.shown.judgment()).isNotNull();
+            assertThat(fill.fill(fresh, one).orElseThrow().submitted()).as(kind).isFalse();
+            assertThat(LoginFill.pickable(fresh, fresh.shown.digest(), false, kind)).isFalse();
+
+            elements = List.of(field, image, input(1, "password", "비밀번호"));
+            LoginEntry submitted = shown(answer);
+            submitted.progress = new LoginForm.Progress("accounts.example.com", Optional.of(LoginStep.CREDENTIALS), ORIGIN, Set.of("password"), false);
+            assertThat(fill.fill(submitted, one).orElseThrow().submitted()).as(kind).isFalse();
+            assertThat(LoginFill.pickable(submitted, submitted.shown.digest(), false, kind)).isFalse();
+        });
+        assertThat(service.calls).isEmpty();
+        verify(judging, never()).again(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("로그인 주소가 바뀌면 앞 주소의 판단을 그대로 써서 값을 보내지 않는다")
+    void doesNotFillAfterUrlChanged() {
+        LoginEntry entry = shown(CREDENTIALS);
+        url = LOGIN + "?step=other";
+
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isFalse();
+        assertThat(service.calls).isEmpty();
+        verify(judging).now(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("유지 선택과 함께 값을 넣어도 제출할 때 뜬 오류 안내는 기록한다")
+    void keepsSubmitAlertWhenRequestIncludesRememberChoice() {
+        elements = new ArrayList<>(credentials());
+        elements.add(input(3, "checkbox", "로그인 유지"));
+        LoginEntry entry = shown("{\"login\":true,\"stage\":\"credentials\",\"username\":0,\"password\":1,\"submit\":2,\"keep\":3}");
+        service.handler = (action, request) -> {
+            assertThat(request).containsKey("keep");
+            LoginSubmitWatch.dialog(JSON.valueToTree(Map.of("type", "alert", "message", "아이디 또는 비밀번호가 일치하지 않습니다")),
+                entry, ignored -> {
+                });
+            return Map.of("submitted", true);
+        };
+
+        assertThat(fill.fill(entry, values()).orElseThrow().submitted()).isTrue();
+        assertThat(entry.dialogText).isEqualTo("아이디 또는 비밀번호가 일치하지 않습니다");
+    }
+
+
+    @Test
     @DisplayName("서비스가 이번에 켰다고 답한 유지 선택만 기록하고 같은 문서에서 다시 요청하지 않는다")
     void recordsKeepOnce() {
         elements = new ArrayList<>(credentials());
