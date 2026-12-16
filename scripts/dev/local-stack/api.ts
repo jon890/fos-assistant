@@ -3,6 +3,7 @@
 import { createHmac } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import {
   BACKEND_PORT,
@@ -55,4 +56,60 @@ export async function call(
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
   });
+}
+
+/** 관리 API 로 아직 없는 중계 서명 비밀만 만든다. 응답의 값과 본문은 로그에 남기지 않는다. */
+export async function ensureBrowserGateway(
+  token: string,
+  request = call,
+  wait = sleep,
+): Promise<boolean> {
+  const readStatus = () =>
+    request(token, "GET", "/admin/secrets").catch(() => {
+      throw new LocalApiError("서버 비밀값 상태 조회 요청에 응답이 없다");
+    });
+  let response = await readStatus();
+  // HTTP 상태 확인이 기동 작업보다 먼저 끝날 수 있다. 첫 관리자가 등록될 때까지 상태 조회만 다시 한다.
+  for (
+    let attempt = 0;
+    attempt < 15 && (response.status === 401 || response.status === 403);
+    attempt += 1
+  ) {
+    await response.body?.cancel();
+    await wait(2_000);
+    response = await readStatus();
+  }
+  if (!response.ok)
+    throw new LocalApiError(
+      `서버 비밀값 상태를 읽지 못했다 (HTTP ${response.status})`,
+    );
+  const status = (await response.json().catch(() => null)) as {
+    storeAvailable?: boolean;
+    browserGateway?: { set?: boolean };
+  } | null;
+  if (status?.browserGateway?.set === true) return false;
+  if (status?.storeAvailable !== true || status.browserGateway?.set !== false)
+    throw new LocalApiError(
+      "브라우저 중계 서명 비밀을 만들 수 있는 상태가 아니다",
+    );
+
+  const created = await request(
+    token,
+    "POST",
+    "/admin/secrets/browser-gateway/regenerate",
+  ).catch(() => {
+    throw new LocalApiError("브라우저 중계 서명 비밀 생성 요청에 응답이 없다");
+  });
+  if (!created.ok)
+    throw new LocalApiError(
+      `브라우저 중계 서명 비밀을 만들지 못했다 (HTTP ${created.status})`,
+    );
+  const result = (await created.json().catch(() => null)) as {
+    browserGateway?: { set?: boolean };
+  } | null;
+  if (result?.browserGateway?.set !== true)
+    throw new LocalApiError(
+      "브라우저 중계 서명 비밀이 생성됐는지 확인하지 못했다",
+    );
+  return true;
 }

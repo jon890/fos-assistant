@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
+import com.bifos.assistant.chat.nextturn.application.dto.SubtaskDelegationSettled;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.dto.TurnClosed;
 import com.bifos.assistant.orchestration.application.dto.NewSubtask;
@@ -44,6 +45,7 @@ import java.util.LinkedHashSet;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -76,6 +78,7 @@ public class SubtaskScheduler {
     private final BrowserTurns browserTurns;
     private final Clock clock;
     private final DeferredAskNotices deferredAskNotices;
+    private final ApplicationEventPublisher events;
     private final AtomicBoolean sweeping = new AtomicBoolean();
     /**
      * 사람의 고침으로 다시 줄 섰지만 옛 넘기기와 승인을 아직 정리하지 않아 시작하지 않을 줄과 붙잡은 요청 수다. 고침이 겹치면 마지막 요청이 풀 때까지
@@ -156,11 +159,13 @@ public class SubtaskScheduler {
             if (execution == null) {
                 return;
             }
-            if (execution.subtaskId() != null && store.settleRunning(execution.userId(), execution.subtaskId(), null)) {
-                // Hermes 가 바빠 되돌린 줄은 다음 실행 끝이나 훑기가 시작한다. 바로 부르면 바쁜 동안 같은 시작을 되풀이한다.
-                return;
-            }
             if (execution.subtaskId() != null) {
+                boolean busy = store.settleRunning(execution.userId(), execution.subtaskId(), null);
+                events.publishEvent(new SubtaskDelegationSettled(event.conversationId(), execution.id()));
+                if (busy) {
+                    // Hermes 가 바빠 되돌린 줄은 다음 실행 끝이나 훑기가 시작한다.
+                    return;
+                }
                 // 끝났거나 사람 손을 기다리는 하위 작업은 브라우저 차례를 놓는다. 로그인을 기다리면 쥔다(설계 「브라우저 차례(PR3)」)
                 browserTurns.refresh(execution.userId());
             }
