@@ -162,6 +162,19 @@ function writeSecretFile(file: string, content: string): void {
   chmodSync(file, 0o600);
 }
 
+/** 대시보드 인증 제공자가 받는 비밀값을 보존하고, 문자 종류가 부족한 옛 값을 교체한다. */
+export function ensureDashboardToken(file: string): string {
+  const existing = existsSync(file) ? readFileSync(file, "utf-8").trim() : "";
+  if (new Set(existing).size >= 16) return existing;
+
+  let token: string;
+  do {
+    token = randomBytes(32).toString("base64url");
+  } while (new Set(token).size < 16);
+  writeSecretFile(file, token);
+  return token;
+}
+
 /** Langfuse 를 켰으면 Hermes 에 키를 주는 덧붙임 파일도 붙인다. 켜짐이 바뀌면 compose 가 Hermes 를 다시 만든다. */
 function composeArgs(args: string[]): string[] {
   const files = ["-f", COMPOSE_FILE];
@@ -212,7 +225,6 @@ function localSecrets(): Record<string, string> {
   const names = [
     "jwt-secret",
     "auth-secret",
-    "dashboard-token",
     "listener-key",
     "mysql-password",
     "mysql-root-password",
@@ -224,6 +236,11 @@ function localSecrets(): Record<string, string> {
       writeSecretFile(file, randomBytes(32).toString("hex"));
     values[name] = readFileSync(file, "utf-8").trim();
   }
+  values["dashboard-token"] = withBuildLock(
+    "로컬 대시보드 토큰 준비",
+    () => ensureDashboardToken(join(PATHS.secrets, "dashboard-token")),
+    join(PATHS.run, "dashboard-token.lock"),
+  );
   const kek = join(PATHS.secrets, "kek.keys");
   if (!existsSync(kek))
     writeSecretFile(kek, `local-kek-1:${randomBytes(32).toString("base64")}\n`);
