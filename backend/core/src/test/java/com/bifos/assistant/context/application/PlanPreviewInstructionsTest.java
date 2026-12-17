@@ -46,6 +46,17 @@ class PlanPreviewInstructionsTest {
 
 
     @Test
+    @DisplayName("목록에서 빠진 플러그인은 연결을 권하지 않고 제공 중인 미연결 플러그인에만 연결을 안내한다")
+    void recommendsConnectingOnlyAvailablePlugins() {
+        AssembledContext result = instructions(true).appendTo(new AssembledContext("공통 지침", 5), InstructionScope.CONVERSATION);
+
+        assertThat(result.instructions()).contains(
+            "connector_list 에서 제공 중인데 연결되지 않은 플러그인으로 확인한 경우에만",
+            "목록에서 빠졌거나 종료돼 쓸 수 없는 플러그인은 쓸 수 없다고 답하고 연결을 권하지 않는다");
+    }
+
+
+    @Test
     @DisplayName("사용자가 맡은 에이전트가 직접 묻게 하라고 한 조건은 계획의 질문으로 옮기지 말고 그 단계의 일 글에 ask_user 로 물으라고 적으라는 규칙을 넣는다")
     void keepsDelegatedAskOutOfPlanQuestions() {
         AssembledContext result = instructions(true).appendTo(new AssembledContext("공통 지침", 5), InstructionScope.CONVERSATION);
