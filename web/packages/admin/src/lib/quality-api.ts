@@ -60,6 +60,8 @@ export const REASON_LABELS: Record<string, string> = {
 export const MISSING_LABELS: Record<string, string> = {
   USER: "평가 사용자가 없어요",
   PRIMARY_AGENT: "기본 비서가 없어요",
+  CAREER_SPECIALIST:
+    "커리어 담당 연결이 준비되지 않았어요. 실행 공간 정책과 연결 상태를 확인하고 다시 준비하세요",
   DELEGATE_AGENT: "위임 대상 에이전트가 없어요",
   MEMORY: "미리 넣는 기억이 없어요",
   POLICY_REGISTRATION_REQUIRED:
