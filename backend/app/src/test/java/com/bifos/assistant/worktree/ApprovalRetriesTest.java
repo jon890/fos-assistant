@@ -302,7 +302,7 @@ class ApprovalRetriesTest {
         TransactionTemplate separate = new TransactionTemplate(transactionManager);
         separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         // 작업 트리가 대화를 읽어 이 트랜잭션에 올려 둔 뒤, 대화 줄을 잠그기 전에 다른 요청이 대화를 지우고 커밋한 상황이다
-        WorkTreeService deletingAfterRead = new WorkTreeService(null, null, null, null, null, null, null, null, null) {
+        WorkTreeService deletingAfterRead = new WorkTreeService(null, null, null, null, null, null, null, null, null, null) {
             @Override
             public WorkTreeView of(CurrentUser user) {
                 WorkTreeView view = workTree.of(user);

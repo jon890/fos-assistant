@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -29,6 +30,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.application.BriefingResume;
+import com.bifos.assistant.task.application.BriefingStops;
 import com.bifos.assistant.task.application.dto.ResumeAnswer;
 import com.bifos.assistant.task.application.dto.ResumeOutcome;
 import com.bifos.assistant.taskcatalog.application.ResumeCards;
@@ -128,6 +130,9 @@ class TaskCatalogResumeTest {
 
     @Autowired
     WorkTreeService workTree;
+
+    @Autowired
+    BriefingStops briefingStops;
 
     private FinishedWorkFixture fixture;
     private CurrentUser owner;
@@ -438,6 +443,22 @@ class TaskCatalogResumeTest {
         assertThat(resumeKeys()).contains(key);
         assertThat(cards.resume(owner, key).outcome()).isEqualTo(ResumeOutcome.RESUMED);
         awaitIdle();
+    }
+
+
+    @Test
+    @DisplayName("보드가 이어 하기 열쇠를 구하다 그 안의 읽기 트랜잭션이 실패해도 보드는 오류 없이 오고 열쇠만 비며, 다음 보드에서는 열쇠가 다시 있다")
+    void boardSurvivesResumeKeyFailure() {
+        UUID handoff = login();
+        doAnswer(invocation -> transactions.execute(status -> {
+            throw new IllegalStateException("멈춘 일 읽기 실패");
+        })).when(briefingStops).collectOpen(any(), any(), any(), any(), anyBoolean());
+
+        List<WorkTreeItem> waiting = workTree.board(owner).waiting();
+
+        assertThat(waiting).isNotEmpty().allSatisfy(item -> assertThat(item.resumeKey()).isNull());
+        Mockito.reset(briefingStops);
+        assertThat(resumeKeys()).contains("action:" + handoff);
     }
 
 

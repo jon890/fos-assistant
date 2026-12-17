@@ -38,7 +38,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 한 사용자의 대기와 진행 중 작업을 지금 기록(맡긴 일 카드, 기다리는 승인 줄과 넘기기, 열린 할 일, 기본 대화의 답하지 않은 선택 카드)에서 만든다. 저장하지 않고 읽기만
@@ -68,6 +70,7 @@ public class WorkTreeService {
      * 생긴다. 그래서 보드를 읽을 때 꺼낸다. 구현이 없는 검사 문맥에서는 비어 있고 열쇠는 모두 null 이다.
      */
     private final ObjectProvider<ResumableStops> resumable;
+    private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
 
@@ -94,10 +97,14 @@ public class WorkTreeService {
      * 「할 일」 보드의 대기와 진행 중 작업이다. {@link #of(CurrentUser)} 에 대기 항목마다 이어 하기 대표 멈춤 열쇠({@code resumeKey})를 더한다
      * (docs/features/agent/task-catalog/design.md 의 「보드 대기 카드의 이어 하기(PR7)」). 실행하지 못한 승인이 있는 항목과 할 일은 늘 null 이다. 열쇠를
      * 구하다 실패하면 모두 null 로 두고 보드는 그대로 돌려준다.
+     *
+     * <p>보드 조립만 읽기 트랜잭션에서 하고 포트는 그 밖에서 부른다. 포트 안의 읽기가 바깥 트랜잭션에 참여하면, 그 읽기가 실패할 때 바깥이 롤백 전용으로 남아 예외를
+     * 잡아도 커밋에서 보드 응답이 깨진다.
      */
-    @Transactional(readOnly = true)
     public WorkTreeView board(CurrentUser user) {
-        Assembled assembled = assemble(user, Set.of());
+        var read = new TransactionTemplate(transactionManager);
+        read.setReadOnly(true);
+        Assembled assembled = Objects.requireNonNull(read.execute(status -> assemble(user, Set.of())));
         Map<String, Set<String>> keysByItem = new LinkedHashMap<>();
         Instant earliest = null;
         for (WorkTreeItem item : assembled.view().waiting()) {
