@@ -342,7 +342,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     const hasAmount = /(?:[₩￦]\d|\d[\d,.]*(?:[만천]?원|KRW))/i.test(name);
     // "어린이 체험" 처럼 낱말 가운데의 글자는 이체가 아니다. 공백을 지우기 전 원문에서 낱말 시작만 본다.
     const transferWord =
-      /(?<=^|\s|계좌|해외|\d|\d[만천]?원|KRW)(?:이체|송금)(?!\s*(?:내역|조회|결과|한도|안내|수수료))/i.test(
+      /(?<=^|[\s[(【]|계좌|해외|즉시|예약|간편|자동|타행|당행|\d|\d[만천]?원|KRW)(?:이체|송금)(?!\s*(?:내역|조회|결과|한도|안내|수수료))/i.test(
         heading,
       );
     // 물음표만으로는 잠그지 않는다. 은행 FAQ 의 "이체 수수료는 얼마인가요?" 는 묻는 글이다.
