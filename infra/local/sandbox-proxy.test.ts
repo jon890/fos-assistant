@@ -5,6 +5,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -152,6 +153,51 @@ test("Hermes 가 추가한 스킬과 캐시 폴더는 같은 프로필에 한해
     sandboxCreate(
       request("test", "/opt/data/profiles/test:/root/.hermes:ro"),
       policy,
+    ),
+    undefined,
+  );
+});
+
+test("게시된 같은 프로필의 스킬 버전만 external_skills에 읽기 전용으로 붙인다", (t) => {
+  const root = mkdtempSync(
+    join(realpathSync(tmpdir()), "sandbox-external-skills-"),
+  );
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const version = "v1700000000000-abcd";
+  const source = join(root, "skills/test", version);
+  mkdirSync(source, { recursive: true });
+  writeFileSync(join(source, ".published"), "");
+  const policy = { root, image: "sandbox:test", network: "slot-sandbox" };
+  const create = (
+    profile: string,
+    bind = `${source}:/root/.hermes/external_skills/0:ro`,
+  ) =>
+    sandboxCreate(
+      {
+        Image: policy.image,
+        Labels: { "hermes-agent": "1", "fos-sandbox-profile": profile },
+        HostConfig: { NetworkMode: policy.network, Binds: [bind] },
+      },
+      policy,
+    );
+
+  const allowed = create("test");
+  assert.deepEqual((allowed?.HostConfig as { Binds: string[] }).Binds, [
+    `${source}:/root/.hermes/external_skills/0:ro`,
+  ]);
+  assert.equal(create("other"), undefined);
+  assert.equal(
+    create("test", `${source}:/root/.hermes/external_skills/0:rw`),
+    undefined,
+  );
+  assert.equal(
+    create("test", `${source}:/root/.hermes/external_skills/current:ro`),
+    undefined,
+  );
+  assert.equal(
+    create(
+      "test",
+      `${source.replace(version, "unpublished")}:/root/.hermes/external_skills/0:ro`,
     ),
     undefined,
   );

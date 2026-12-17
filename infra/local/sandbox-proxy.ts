@@ -1,6 +1,7 @@
 // Hermes Docker CLI 에 필요한 경로만 전용 소켓으로 연다.
 import { chmodSync, lstatSync, realpathSync, rmSync } from "node:fs";
 import { createServer, request, type IncomingMessage } from "node:http";
+import { join } from "node:path";
 import type { Duplex } from "node:stream";
 
 const ENGINE = "/var/run/docker.sock";
@@ -208,6 +209,14 @@ function hostBind(
     ? target.slice("/root/.hermes/".length)
     : "";
   const legacy = PROFILE_MOUNTS.get(profileMount);
+  const skillVersion = child.match(/^([\w.-]+)\/(v[0-9]{13}-[a-z0-9]{4})$/);
+  const externalSkill =
+    kind === "skills" &&
+    typeof profile === "string" &&
+    /^[\w.-]+$/.test(profile) &&
+    skillVersion?.[1] === profile &&
+    /^external_skills\/[0-9]+$/.test(profileMount) &&
+    mode === "ro";
   const allowed =
     (kind === "workspaces" &&
       /^(?:a|u)\d+$/.test(child) &&
@@ -225,6 +234,7 @@ function hostBind(
       /^[\w.-]+$/.test(child) &&
       target === `/data/skills/${child}` &&
       mode === "ro") ||
+    externalSkill ||
     (kind === "connectors" &&
       /^[\w.-]+$/.test(child) &&
       target === `/data/connectors/${child}` &&
@@ -242,8 +252,11 @@ function hostBind(
       mode === "ro");
   if (!allowed) return;
   try {
-    if (realpathSync(source) === source && lstatSync(source).isDirectory())
+    if (realpathSync(source) === source && lstatSync(source).isDirectory()) {
+      if (externalSkill && !lstatSync(join(source, ".published")).isFile())
+        return;
       return source === requested ? bind : `${source}:${target}:${mode}`;
+    }
   } catch {
     return;
   }
