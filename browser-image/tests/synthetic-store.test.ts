@@ -520,6 +520,7 @@ test(
   async () => {
     for (const attempted of [
       { handoff: true },
+      { verify: true },
       { tabId: "other" },
       { url: "https://other.invalid" },
       { steps: [{ ref: "e1", action: "submit" }] },
