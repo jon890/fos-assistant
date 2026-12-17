@@ -22,6 +22,8 @@ plugin은 서비스 이름을 모르고 connector만 서비스별 동작을 갖�
 
 브라우저에서 제출을 사람에게 넘기는 [금융 호스트 목록](../../browser-image/service/financial-domains.json)도 예외다. 사이트 이름은 이 데이터에 두고 판정 코드에서는 목록만 읽는다.
 
+제거한 플러그인 번호는 예전 카탈로그, 연결과 승인에서 실행을 다시 열지 않도록 `connector/removed.txt`에만 둔다.
+
 ## 이 저장소의 사례
 
 [connector-neutral.test.ts](../../test/repo/connector-neutral.test.ts)에서 확인한다.
