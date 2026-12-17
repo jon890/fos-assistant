@@ -34,7 +34,9 @@ class PurchaseRequestsTest extends SubtaskTestSupport {
     @Test
     @DisplayName("전환 전 일반 질문과 외부 화면을 먼저 읽은 새 질문에는 뒤늦게 구매 권한을 주지 않는다")
     void beforeRead() {
-        var legacy = originTurn();
+        var original = originTurn();
+        jdbc.update("UPDATE agent_execution SET last_choice = FALSE WHERE id = ?", original.id());
+        var legacy = executions.findById(original.id()).orElseThrow();
         assertThat(requests.usesChoice(legacy)).isFalse();
         assertThat(plan(legacy, null, PurchaseScope.BUY).purchaseScope()).isNull();
         var next = choice();
