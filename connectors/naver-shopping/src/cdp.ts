@@ -1,6 +1,6 @@
 import { ToolError } from "./errors.ts";
 
-// 네이버 블로그 플러그인의 cdp.ts 와 같은 모양이다. 플러그인마다 배포 단위와 오류 코드가 달라 나누지 않는다.
+// 플러그인마다 배포 단위와 오류 코드가 달라 이 모듈에서 브라우저에 연결한다.
 
 /** Bun 의 fetch 와 WebSocket 이 읽는 프록시 env. CDP 주소는 사설 주소라 프록시를 거치면 닿지 않는다. */
 export const PROXY_ENVIRONMENT_KEYS = [

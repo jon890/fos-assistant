@@ -2,7 +2,6 @@ import { CareerError, configuredValue } from "../errors.ts";
 
 // fos-assistant 중계 뒤의 「내 브라우저」 에 붙는 작은 CDP 클라이언트다.
 // 중계는 Chrome 디버깅 엔드포인트처럼 부른다. HTTP `json/*` 와 페이지 WebSocket 이다.
-// naver-blog 플러그인과 같은 계약이다. 이 코드는 옛 저장소에서 따로 썼던 것을 옮겼다.
 
 /** Bun 의 fetch 와 WebSocket 이 읽는 프록시 변수다. 중계 주소는 내부 주소라 프록시가 닿지 못한다. */
 const PROXY_ENVIRONMENT_KEYS = [
@@ -22,7 +21,7 @@ const HUMAN_HELD_STATUS = 423;
 export const HUMAN_HELD_CLOSE = 4423;
 
 /**
- * naver-blog 플러그인처럼 프록시 변수를 지운 채 `start` 를 실행하고 되돌려 놓는다.
+ * 프록시 변수를 지운 채 `start` 를 실행하고 되돌려 놓는다.
  * Bun 1.3.14 에서 측정해 보니 프로세스 시작 때 정한 프록시는 그대로 쓰여서, 실행 중에 변수가 바뀔 때만 효과가 있다.
  * fos-assistant 의 MCP 환경은 프록시를 정하지 않는다. 되돌려 놓으므로 어느 쪽이든
  * 다른 요청과 GitHub 요청에는 영향이 없다.
