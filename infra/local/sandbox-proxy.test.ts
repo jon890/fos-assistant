@@ -19,32 +19,46 @@ import {
 } from "./sandbox-proxy.ts";
 
 test("Docker CLI 의 exec 시작처럼 본문이 붙은 HTTP 전환 요청에서 본문을 읽고 head 를 터널 바이트로 남긴다", async (t) => {
-  const seen = new Promise<{ body: string; pending: number }>((resolve, reject) => {
-    const server = createServer();
-    t.after(() => server.close());
-    server.on("upgrade", (incoming, socket, head) => {
-      readUpgradeBody(incoming, head, Number(incoming.headers["content-length"]))
-        .then(({ body, pending }) => {
-          socket.destroy();
-          resolve({ body: body.toString(), pending: pending.length });
-        })
-        .catch(reject);
-    });
-    server.listen(0, () => {
-      const address = server.address();
-      if (!address || typeof address === "string") return reject(new Error("포트가 없다"));
-      const sent = request({
-        port: address.port,
-        method: "POST",
-        path: "/v1.45/exec/" + "a".repeat(64) + "/start",
-        headers: { connection: "Upgrade", upgrade: "tcp", "content-type": "application/json" },
+  const seen = new Promise<{ body: string; pending: number }>(
+    (resolve, reject) => {
+      const server = createServer();
+      t.after(() => server.close());
+      server.on("upgrade", (incoming, socket, head) => {
+        readUpgradeBody(
+          incoming,
+          head,
+          Number(incoming.headers["content-length"]),
+        )
+          .then(({ body, pending }) => {
+            socket.destroy();
+            resolve({ body: body.toString(), pending: pending.length });
+          })
+          .catch(reject);
       });
-      sent.on("error", () => {});
-      sent.end('{"Detach":false,"Tty":false}');
-    });
-  });
+      server.listen(0, () => {
+        const address = server.address();
+        if (!address || typeof address === "string")
+          return reject(new Error("포트가 없다"));
+        const sent = request({
+          port: address.port,
+          method: "POST",
+          path: "/v1.45/exec/" + "a".repeat(64) + "/start",
+          headers: {
+            connection: "Upgrade",
+            upgrade: "tcp",
+            "content-type": "application/json",
+          },
+        });
+        sent.on("error", () => {});
+        sent.end('{"Detach":false,"Tty":false}');
+      });
+    },
+  );
 
-  assert.deepEqual(await seen, { body: '{"Detach":false,"Tty":false}', pending: 0 });
+  assert.deepEqual(await seen, {
+    body: '{"Detach":false,"Tty":false}',
+    pending: 0,
+  });
 });
 
 test("본문이 없는 upgrade 요청은 head 전체를 터널 바이트로 보낸다", async () => {
