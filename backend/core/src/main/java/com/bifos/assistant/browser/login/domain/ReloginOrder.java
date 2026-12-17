@@ -85,7 +85,7 @@ public final class ReloginOrder {
      * 판단이 정한 등록 도메인의 이름표가 기억한 이름과 같은 단추다(설계 DECISION41).
      */
     public static boolean remembers(LoginMethod known, LoginMethod.Option button) {
-        if (known == null || known.kind() != LoginMethod.Kind.PROVIDER) {
+        if (known == null || known.kind() != LoginMethod.Kind.PROVIDER || !known.userSelected()) {
             return false;
         }
         if (known.providerSite() != null && button.site() != null) {

@@ -372,7 +372,7 @@ class BrowserReloginTest {
     @Test
     @DisplayName("기억한 간편 로그인 방식이 있으면 판단을 넘겨 같은 제공자의 단추를 누르게 하고, 제공자 등록 도메인 없는 옛 방식은 그 글을 판단 맥락에 준다")
     void rememberedMethodGoesToProviders() {
-        siteRow(0, LoginMethod.provider("카카오로 로그인", "카카오", List.of()));
+        siteRow(0, LoginMethod.provider("카카오로 로그인", "카카오", List.of()).confirmedByUser());
         stuckJudged(withProviders(new String[] {"카카오로 로그인", "kakao.com"}));
         when(providers.attempt(any(), eq(STUCK), any(), any())).thenReturn(Relogin.skipped("naver.com"));
 
@@ -638,7 +638,7 @@ class BrowserReloginTest {
     @Test
     @DisplayName("최근 시도가 2번인 사이트 줄에서는 방식이 여럿이어도 한 번만 해 보고 상한 걸림을 기록한다")
     void hourlyLimitIsCheckedBeforeEachWay() {
-        rows.put("naver.com", new ReloginOrder.Row(true, true, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()), 2));
+        rows.put("naver.com", new ReloginOrder.Row(true, true, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()).confirmedByUser(), 2));
         rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site(), 0));
         stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
         providerReturns(ReloginTry.Result.NEXT, LoginStep.WRONG);
@@ -677,7 +677,7 @@ class BrowserReloginTest {
     @Test
     @DisplayName("방식 사이에 사람이 브라우저를 가져가면 남은 방식을 하지 않고, 그때까지의 시도가 남은 결과를 돌려준다")
     void personTakesBetweenWays() {
-        rows.put("naver.com", new ReloginOrder.Row(true, true, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()), 0));
+        rows.put("naver.com", new ReloginOrder.Row(true, true, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()).confirmedByUser(), 0));
         rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site(), 0));
         stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
         providerReturns(ReloginTry.Result.NEXT, LoginStep.WRONG);
@@ -742,7 +742,7 @@ class BrowserReloginTest {
     @Test
     @DisplayName("기억한 간편 로그인이 실패하고 사이트 자체 아이디로 끝나면 사이트 줄의 방식을 사이트 아이디로 바꾼다")
     void siteValuesDoneReplacesRememberedProvider() {
-        rows.put("naver.com", new ReloginOrder.Row(true, true, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()), 0));
+        rows.put("naver.com", new ReloginOrder.Row(true, true, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()).confirmedByUser(), 0));
         stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
         providerReturns(ReloginTry.Result.NEXT, LoginStep.WRONG);
         fillReturns(LoginStep.DONE);
@@ -764,7 +764,7 @@ class BrowserReloginTest {
         assertThat(relogin.countRetry(OWNER, "naver.com")).isTrue();
         assertThat(relogin.countRetry(OWNER, "naver.com")).isTrue();
         // 간편 로그인으로 끝나 방식만 있는 사이트 줄이 생겼다
-        rows.put("naver.com", new ReloginOrder.Row(true, false, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()), 0));
+        rows.put("naver.com", new ReloginOrder.Row(true, false, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()).confirmedByUser(), 0));
 
         relogin.attempt(OWNER, STUCK, 43L);
         relogin.attempt(OWNER, STUCK, 44L);

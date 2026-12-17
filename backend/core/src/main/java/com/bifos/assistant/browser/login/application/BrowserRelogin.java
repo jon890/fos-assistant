@@ -247,7 +247,7 @@ public class BrowserRelogin {
         base.taken = () -> owners.taken(userId);
         base.progress = driver.progress(userId, form.host(), Optional.empty(), 0, Set.of());
         LoginMethod known = siteRow == null ? null : siteRow.method();
-        if (known != null && known.kind() == LoginMethod.Kind.PROVIDER && known.providerSite() == null) {
+        if (known != null && known.kind() == LoginMethod.Kind.PROVIDER && known.userSelected() && known.providerSite() == null) {
             // 제공자 등록 도메인 없이 기억한 옛 방식이다. 판단이 같은 제공자 단추를 찾게 그 글을 맥락으로 준다(설계 DECISION41)
             base.remembered = known.label();
         }
@@ -274,7 +274,7 @@ public class BrowserRelogin {
         }
         List<LoginMethod.Option> buttons = LoginJudging.offered(base, judged.get()).stream().map(OfferedProvider::option).toList();
         List<LoginMethod.Option> remembered = buttons.stream().filter(button -> ReloginOrder.remembers(known, button)).toList();
-        if (known != null && known.kind() == LoginMethod.Kind.PROVIDER && remembered.isEmpty()) {
+        if (known != null && known.kind() == LoginMethod.Kind.PROVIDER && known.userSelected() && remembered.isEmpty()) {
             // 기억한 방식의 단추가 이 화면에 없다. 다른 방식이 있으면 그것으로 하고, 없으면 카드가 선택지를 보인다
             savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
         }

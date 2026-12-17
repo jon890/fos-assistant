@@ -36,7 +36,7 @@ class ReloginOrderTest {
     @Test
     @DisplayName("기억한 제공자를 먼저 시도하고 사이트 자체 아이디를 다음에 시도하며 다른 제공자는 빠진다")
     void rememberedFirstThenSite() {
-        ReloginOrder.Row site = new ReloginOrder.Row(true, true, LoginMethod.provider("카카오로 계속", "카카오", "kakao.com", List.of()), 0);
+        ReloginOrder.Row site = new ReloginOrder.Row(true, true, LoginMethod.provider("카카오로 계속", "카카오", "kakao.com", List.of()).confirmedByUser(), 0);
         Map<String, ReloginOrder.Row> rows = Map.of("google.com", values(), "kakao.com", values(), "apple.com", values());
 
         List<ReloginOrder.Way> ways = ReloginOrder.order(site, true, List.of(GOOGLE, KAKAO, APPLE), rows, NONE);
@@ -53,6 +53,16 @@ class ReloginOrderTest {
 
 
     @Test
+    @DisplayName("사이트에 제공자 방식이 있어도 사용자가 골랐다는 표시가 없으면 그 제공자를 자동으로 고르지 않는다")
+    void unconfirmedProviderIsNotAutomatic() {
+        LoginMethod old = LoginMethod.provider(GOOGLE.label(), GOOGLE.name(), GOOGLE.site(), List.of());
+        ReloginOrder.Row site = new ReloginOrder.Row(true, false, old, 0);
+
+        assertThat(ReloginOrder.order(site, true, List.of(GOOGLE), Map.of("google.com", values()), NONE)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("사이트 줄의 스위치가 꺼졌으면 빈 목록이다")
     void siteSwitchOff() {
         ReloginOrder.Row off = new ReloginOrder.Row(false, true, LoginMethod.site(), 0);
@@ -64,7 +74,7 @@ class ReloginOrderTest {
     @Test
     @DisplayName("기억한 제공자라도 공개 웹 주소가 아니면 후보에서 빠진다")
     void blockedRememberedProvider() {
-        ReloginOrder.Row site = new ReloginOrder.Row(true, false, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()), 0);
+        ReloginOrder.Row site = new ReloginOrder.Row(true, false, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()).confirmedByUser(), 0);
 
         assertThat(ReloginOrder.order(site, true, List.of(GOOGLE), Map.of("google.com", values()), "google.com"::equals)).isEmpty();
     }
@@ -73,7 +83,7 @@ class ReloginOrderTest {
     @Test
     @DisplayName("기억한 방식의 제공자는 그 줄이 다시 확인 필요이거나 줄이 없어도 남고(제공자 세션), 스위치가 꺼졌으면 빠진다")
     void rememberedProviderKeepsWithoutValues() {
-        ReloginOrder.Row site = new ReloginOrder.Row(true, false, LoginMethod.provider("카카오로 계속", "카카오", "kakao.com", List.of()), 0);
+        ReloginOrder.Row site = new ReloginOrder.Row(true, false, LoginMethod.provider("카카오로 계속", "카카오", "kakao.com", List.of()).confirmedByUser(), 0);
         ReloginOrder.Row recheck = new ReloginOrder.Row(true, false, LoginMethod.site(), 0);
 
         assertThat(names(ReloginOrder.order(site, true, List.of(KAKAO), Map.of("kakao.com", recheck), NONE))).containsExactly("kakao.com");
@@ -88,7 +98,7 @@ class ReloginOrderTest {
     void siteValuesNeedFieldsAndOldMethodMatchesByName() {
         assertThat(ReloginOrder.order(values(), false, List.of(), Map.of(), NONE)).isEmpty();
 
-        ReloginOrder.Row old = new ReloginOrder.Row(true, false, LoginMethod.provider("카카오 로그인", "카카오", List.of()), 0);
+        ReloginOrder.Row old = new ReloginOrder.Row(true, false, LoginMethod.provider("카카오 로그인", "카카오", List.of()).confirmedByUser(), 0);
         assertThat(names(ReloginOrder.order(old, true, List.of(KAKAO), Map.of(), NONE))).containsExactly("kakao.com");
     }
 
@@ -98,7 +108,7 @@ class ReloginOrderTest {
     void providerSiteIsNormalized() {
         LoginMethod.Option upper = new LoginMethod.Option("Google", "Google로 계속", "Google.com.");
 
-        ReloginOrder.Row site = new ReloginOrder.Row(true, false, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()), 0);
+        ReloginOrder.Row site = new ReloginOrder.Row(true, false, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()).confirmedByUser(), 0);
         ReloginOrder.Row off = new ReloginOrder.Row(false, true, LoginMethod.site(), 0);
 
         assertThat(ReloginOrder.order(site, true, List.of(upper), Map.of("google.com", values()), NONE)).hasSize(1);

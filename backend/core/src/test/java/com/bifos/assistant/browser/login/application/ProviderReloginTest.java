@@ -66,7 +66,7 @@ class ProviderReloginTest {
         entry.site = "linkedin.com";
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(loginTab));
         when(driver.progress(any(), anyString(), any(), anyDouble(), anySet())).thenReturn(LoginForm.Progress.FRESH);
-        LoginMethod remembered = LoginMethod.provider(GOOGLE.label(), GOOGLE.name(), GOOGLE.site(), List.of());
+        LoginMethod remembered = LoginMethod.provider(GOOGLE.label(), GOOGLE.name(), GOOGLE.site(), List.of()).confirmedByUser();
         when(saved.rows(eq(OWNER), any())).thenReturn(Map.of("linkedin.com", new ReloginOrder.Row(true, false, remembered, 0)));
     }
 
@@ -80,7 +80,7 @@ class ProviderReloginTest {
     private void pressed(LoginStep step, boolean blocked) {
         doAnswer(call -> {
             LoginEntry seen = call.getArgument(0);
-            seen.provider = new ProviderStage(GOOGLE, List.of(GOOGLE), 1);
+            seen.provider = new ProviderStage(GOOGLE, List.of(GOOGLE), 1, false);
             seen.provider.account = new LoginTab("POPUP", "accounts.google.com", () -> {
             });
             LoginJudgment judgment = mock(LoginJudgment.class);
@@ -88,7 +88,7 @@ class ProviderReloginTest {
             seen.shown = new JudgeSlot.Result(judgment, mock(LoginScreenDigest.class), Instant.parse("2026-12-08T00:00:00Z"));
             seen.shownTab = "POPUP";
             return Optional.of(new Judged(step, null, LoginForm.Progress.FRESH));
-        }).when(steps).press(any(), eq(GOOGLE), any(), anyBoolean());
+        }).when(steps).press(any(), eq(GOOGLE), any(), anyBoolean(), anyBoolean());
     }
 
 
@@ -102,7 +102,7 @@ class ProviderReloginTest {
 
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.BLOCKED);
         assertThat(result.tries()).singleElement().extracting(ReloginTry::result).isEqualTo(ReloginTry.Result.STOP);
-        verify(steps, never()).press(any(), any(), any(), anyBoolean());
+        verify(steps, never()).press(any(), any(), any(), anyBoolean(), anyBoolean());
         verify(logins).discard(entry);
     }
 
@@ -115,7 +115,7 @@ class ProviderReloginTest {
         Relogin result = attempt();
 
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.SKIPPED);
-        verify(steps, never()).press(any(), any(), any(), anyBoolean());
+        verify(steps, never()).press(any(), any(), any(), anyBoolean(), anyBoolean());
     }
 
 
@@ -128,7 +128,7 @@ class ProviderReloginTest {
 
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         assertThat(result.tries()).isEmpty();
-        verify(steps, never()).press(any(), any(), any(), anyBoolean());
+        verify(steps, never()).press(any(), any(), any(), anyBoolean(), anyBoolean());
         verify(logins).discard(entry);
     }
 
@@ -136,7 +136,7 @@ class ProviderReloginTest {
     @Test
     @DisplayName("그 방식의 단추를 찾지 못하면 다음 방식으로 넘어가고 method_missing 을 남긴다")
     void missingButtonGoesNext() {
-        when(steps.press(any(), eq(GOOGLE), any(), anyBoolean())).thenReturn(Optional.empty());
+        when(steps.press(any(), eq(GOOGLE), any(), anyBoolean(), anyBoolean())).thenReturn(Optional.empty());
 
         Relogin result = attempt();
 
@@ -194,7 +194,7 @@ class ProviderReloginTest {
         pressed(LoginStep.CREDENTIALS, true);
         doAnswer(call -> {
             LoginEntry seen = call.getArgument(0);
-            seen.provider = new ProviderStage(GOOGLE, List.of(GOOGLE), 1);
+            seen.provider = new ProviderStage(GOOGLE, List.of(GOOGLE), 1, false);
             seen.provider.account = new LoginTab("POPUP", "accounts.google.com", () -> {
             });
             LoginJudgment judgment = mock(LoginJudgment.class);
@@ -202,7 +202,7 @@ class ProviderReloginTest {
             seen.shown = new JudgeSlot.Result(judgment, mock(LoginScreenDigest.class), Instant.parse("2026-12-08T00:00:00Z"));
             seen.shownTab = STUCK;
             return Optional.of(new Judged(LoginStep.CREDENTIALS, null, LoginForm.Progress.FRESH));
-        }).when(steps).press(any(), eq(GOOGLE), any(), anyBoolean());
+        }).when(steps).press(any(), eq(GOOGLE), any(), anyBoolean(), anyBoolean());
 
         assertThat(attempt().next()).isFalse();
     }

@@ -129,7 +129,7 @@ class SavedLoginCookieClearTest {
         browserService.create(other);
         saved.save(owner, SITE, "id." + SITE, new LoginCredentials(
             "synthetic-id".getBytes(StandardCharsets.UTF_8), "synthetic-password".getBytes(StandardCharsets.UTF_8)));
-        saved.rememberProvider(other, SITE, "id." + SITE, LoginMethod.provider("간편 로그인", "간편 로그인", List.of()));
+        saved.rememberProvider(other, SITE, "id." + SITE, LoginMethod.provider("간편 로그인", "간편 로그인", List.of()).confirmedByUser());
     }
 
 

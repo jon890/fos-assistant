@@ -529,7 +529,7 @@ class ProviderLoginsTest {
         verify(saved).markAttempt(OWNER, "momo-id.net");
         verify(saved).recordValuesUsed(OWNER, "momo-id.net");
         verify(saved).rememberProvider(eq(OWNER), eq("example.com"), eq("www.shop.example.com"),
-            argThat(method -> method.kind() == LoginMethod.Kind.PROVIDER && "momo-id.net".equals(method.providerSite())));
+            argThat(method -> method.userSelected() && "momo-id.net".equals(method.providerSite())));
         verify(saved, never()).record(anyLong(), anyString(), eq(SavedLoginEvent.BLOCKED), any());
         verify(saved, never()).record(eq(OWNER), eq("example.com"), any(), any());
         assertThat(savedSites).isEmpty();
@@ -926,14 +926,14 @@ class ProviderLoginsTest {
 
         verify(saved).rememberProvider(OWNER, "example.com", "www.shop.example.com",
             LoginMethod.provider(LABEL, "momo-id.net", "momo-id.net", List.of(new LoginMethod.Option("momo-id.net", LABEL, "momo-id.net"),
-                new LoginMethod.Option("zeta-id.net", "Continue with Zeta", "zeta-id.net"))));
+                new LoginMethod.Option("zeta-id.net", "Continue with Zeta", "zeta-id.net"))).confirmedByUser());
     }
 
 
     @Test
     @DisplayName("기억한 방식의 단추 글이 바뀌어도 판단이 같은 제공자 등록 도메인이라 한 단추를 지금 화면의 글로 누른다")
     void rememberedMethodFollowsSiteWhenLabelChanges() {
-        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider("모모로 계속", "모모", "momo-id.net", List.of())));
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider("모모로 계속", "모모", "momo-id.net", List.of()).confirmedByUser()));
         onProviderPress = () -> {
             documentRequest(LOGIN_TAB, "F1", "https://accounts.momo-id.net/authorize?state=x");
             loginTabReturns();
@@ -945,14 +945,14 @@ class ProviderLoginsTest {
         assertThat(pressed.step()).isEqualTo(LoginStep.DONE);
         assertThat(service.requests(Action.PRESS)).isNotEmpty();
         verify(saved).rememberProvider(eq(OWNER), eq("example.com"), eq("www.shop.example.com"),
-            argThat(method -> "momo-id.net".equals(method.providerSite()) && LABEL.equals(method.label())));
+            argThat(method -> !method.userSelected() && "momo-id.net".equals(method.providerSite()) && LABEL.equals(method.label())));
     }
 
 
     @Test
     @DisplayName("방식을 기억한 사이트의 카드는 선택지 없이 그 방식을 돌려주고, 사이트 아이디 방식이면 둘 다 없다")
     void rememberedMethodCard() {
-        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of())));
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of()).confirmedByUser()));
 
         LoginCardState state = card();
 
@@ -961,7 +961,7 @@ class ProviderLoginsTest {
         assertThat(state.providers()).isEmpty();
         assertThat(state.fields()).containsExactly("username", "password");
 
-        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "카카오", List.of())));
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "카카오", List.of()).confirmedByUser()));
         assertThat(logins.view(OWNER, KEY, "STUCK").method().site()).as("도메인 없이 저장된 옛 기록도 이름표의 이름으로 도메인을 찾는다")
             .isEqualTo("kakao.com");
 
@@ -975,7 +975,7 @@ class ProviderLoginsTest {
     @Test
     @DisplayName("기억한 글의 단추가 화면에 없으면 누르지 않고 선택지를 다시 보이고, 뒤이은 카드 읽기도 기억한 방식 대신 선택지를 보인다")
     void rememberedButtonMissingShowsOptionsAgain() {
-        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider("없는로 로그인", "없는", List.of())));
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider("없는로 로그인", "없는", List.of()).confirmedByUser()));
         LoginCardState remembered = card();
         assertThat(remembered.method()).isNotNull();
 
@@ -1104,7 +1104,7 @@ class ProviderLoginsTest {
     @DisplayName("기억한 방식의 다시 로그인도 사이트 줄의 시도 상한(1시간 3번)에 이르면 누르지 않고 상한 기록만 남긴다")
     void reloginByMethodRespectsRateLimit() {
         when(saved.available()).thenReturn(true);
-        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(LABEL, "모모", List.of()), 3));
+        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(LABEL, "모모", List.of()).confirmedByUser(), 3));
 
         Relogin result = relogin.attempt(OWNER, "STUCK", 46L);
 
@@ -1119,7 +1119,7 @@ class ProviderLoginsTest {
     @Test
     @DisplayName("기억한 방식으로 다시 요청했는데 다시 연 화면에 같은 글의 단추가 없으면 기억한 방식 대신 선택지를 보인다")
     void retryWithoutSameButtonShowsOptions() {
-        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of())));
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of()).confirmedByUser()));
         when(saved.available()).thenReturn(true);
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
@@ -1139,6 +1139,6 @@ class ProviderLoginsTest {
     /** 사이트 줄에 그 글의 간편 로그인 방식만 기억해 둔다. */
     private void remembered(String label) {
         when(saved.available()).thenReturn(true);
-        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(label, label.split("로 ")[0], List.of()), 0));
+        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(label, label.split("로 ")[0], List.of()).confirmedByUser(), 0));
     }
 }

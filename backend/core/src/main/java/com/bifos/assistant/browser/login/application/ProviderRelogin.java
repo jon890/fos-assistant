@@ -89,7 +89,7 @@ public class ProviderRelogin {
         Long userId = entry.userId;
         Optional<Judged> pressed;
         try {
-            pressed = steps.press(entry, chosen, options, true);
+            pressed = steps.press(entry, chosen, options, true, false);
         } catch (RuntimeException ex) {
             log.warn("provider relogin press failed site={} cause={}", entry.site, FailureCause.trace(ex));
             logins.discard(entry);

@@ -68,7 +68,7 @@ class SavedLoginsTest {
     private static final String USERNAME = "synthetic-id-" + UUID.randomUUID();
     private static final String NAVER_LABEL = "네이버로 로그인";
     private static final LoginMethod KAKAO = LoginMethod.provider("카카오로 로그인", "카카오",
-        List.of(new LoginMethod.Option("카카오", "카카오로 로그인"), new LoginMethod.Option("네이버", NAVER_LABEL)));
+        List.of(new LoginMethod.Option("카카오", "카카오로 로그인"), new LoginMethod.Option("네이버", NAVER_LABEL))).confirmedByUser();
 
     @Autowired
     SavedLogins savedLogins;
@@ -543,7 +543,7 @@ class SavedLoginsTest {
         SavedLoginList list = savedLogins.list(owner);
         assertThat(list.items()).singleElement().satisfies(item -> {
             assertThat(item.username()).isEmpty();
-            assertThat(item.method()).isEqualTo(KAKAO);
+            assertThat(item.method()).isEqualTo(KAKAO.forList());
         });
         assertThat(list.deleted()).isEmpty();
 
@@ -564,6 +564,28 @@ class SavedLoginsTest {
         jdbc.update("UPDATE browser_saved_login SET history = ? WHERE user_id = ?", SavedLoginHistory.empty().toJson(), owner);
         savedLogins.sweep();
         assertThat(repository.findByUserIdAndSite(owner, "oliveyoung.co.kr")).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("옛 제공자 방식은 목록에 남지만 카드의 자동 방식에 쓰이지 않고, 사용자가 고른 뒤에만 쓸 수 있다")
+    void legacyProviderRequiresUserChoice() {
+        Long owner = user();
+        String site = "oliveyoung.co.kr";
+        String host = "www.oliveyoung.co.kr";
+        LoginMethod legacy = LoginMethod.provider(KAKAO.label(), KAKAO.name(), KAKAO.options());
+        savedLogins.rememberProvider(owner, site, host, KAKAO);
+        jdbc.update("UPDATE browser_saved_login SET login_method = ? WHERE user_id = ? AND site = ?", legacy.toJson(), owner, site);
+
+        assertThat(savedLogins.method(owner, site)).isEmpty();
+        assertThat(savedLogins.anyReady(owner)).isFalse();
+        assertThat(savedLogins.list(owner).items()).singleElement().satisfies(item -> assertThat(item.method()).isEqualTo(legacy));
+        savedLogins.rememberProvider(owner, site, host, legacy);
+        assertThat(savedLogins.method(owner, site)).isEmpty();
+
+        savedLogins.rememberProvider(owner, site, host, legacy.confirmedByUser());
+        assertThat(savedLogins.method(owner, site)).contains(KAKAO);
+        assertThat(savedLogins.anyReady(owner)).isTrue();
     }
 
 
@@ -599,7 +621,7 @@ class SavedLoginsTest {
         assertThat(savedLogins.target(owner, "oliveyoung.co.kr")).isEmpty();
         assertThat(savedLogins.list(owner).items()).singleElement().satisfies(item -> {
             assertThat(item.enabled()).isFalse();
-            assertThat(item.method()).isEqualTo(KAKAO);
+            assertThat(item.method()).isEqualTo(KAKAO.forList());
         });
 
         // 줄 없이 스위치만 꺼 둔 사이트(지운 줄)도 기록하지 않는다
