@@ -9,7 +9,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PassThrough } from "node:stream";
+import { IncomingMessage, createServer, request } from "node:http";
+import { Socket } from "node:net";
 import { test } from "node:test";
 import {
   readUpgradeBody,
@@ -17,27 +18,41 @@ import {
   scopedSandboxListUrl,
 } from "./sandbox-proxy.ts";
 
-test("upgrade head에 담긴 HTTP 본문 뒤의 터널 바이트를 보존한다", async () => {
-  const client = new PassThrough();
-  const result = await readUpgradeBody(client, Buffer.from("{}PING"), 2);
+test("Docker CLI 의 exec 시작처럼 본문이 붙은 HTTP 전환 요청에서 본문을 읽고 head 를 터널 바이트로 남긴다", async (t) => {
+  const seen = new Promise<{ body: string; pending: number }>((resolve, reject) => {
+    const server = createServer();
+    t.after(() => server.close());
+    server.on("upgrade", (incoming, socket, head) => {
+      readUpgradeBody(incoming, head, Number(incoming.headers["content-length"]))
+        .then(({ body, pending }) => {
+          socket.destroy();
+          resolve({ body: body.toString(), pending: pending.length });
+        })
+        .catch(reject);
+    });
+    server.listen(0, () => {
+      const address = server.address();
+      if (!address || typeof address === "string") return reject(new Error("포트가 없다"));
+      const sent = request({
+        port: address.port,
+        method: "POST",
+        path: "/v1.45/exec/" + "a".repeat(64) + "/start",
+        headers: { connection: "Upgrade", upgrade: "tcp", "content-type": "application/json" },
+      });
+      sent.on("error", () => {});
+      sent.end('{"Detach":false,"Tty":false}');
+    });
+  });
 
-  assert.equal(result.body.toString(), "{}");
-  assert.equal(result.pending.toString(), "PING");
-});
-
-test("upgrade socket에서 나머지 HTTP 본문을 읽고 뒤의 터널 바이트를 보존한다", async () => {
-  const client = new PassThrough();
-  const resultPromise = readUpgradeBody(client, Buffer.from("{"), 2);
-  client.write(Buffer.from("}PING"));
-  const result = await resultPromise;
-
-  assert.equal(result.body.toString(), "{}");
-  assert.equal(result.pending.toString(), "PING");
+  assert.deepEqual(await seen, { body: '{"Detach":false,"Tty":false}', pending: 0 });
 });
 
 test("본문이 없는 upgrade 요청은 head 전체를 터널 바이트로 보낸다", async () => {
-  const client = new PassThrough();
-  const result = await readUpgradeBody(client, Buffer.from("PING"), 0);
+  const result = await readUpgradeBody(
+    new IncomingMessage(new Socket()),
+    Buffer.from("PING"),
+    0,
+  );
 
   assert.equal(result.body.length, 0);
   assert.equal(result.pending.toString(), "PING");
