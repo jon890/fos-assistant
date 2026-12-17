@@ -679,13 +679,10 @@ test("CI 는 최초 이벤트의 라벨 대신 각 시도에서 조회한 라벨
   assert.doesNotMatch(changes, /github\.event\.pull_request\.labels/);
 });
 
-const fullRequest = readFileSync(
-  ".github/workflows/ci-full-request.yml",
-  "utf8",
-);
+const prRequest = readFileSync(".github/workflows/ci-pr-requests.yml", "utf8");
 
-test("다른 라벨은 재실행 요청 작업을 건너뛰고, 포크는 base 워크플로로만 요청한다", () => {
-  const condition = /^ {4}if: >-\n((?: {6}[^\n]+\n)+)/m.exec(fullRequest)?.[1];
+test("전체 검사 라벨과 새 커밋만 관리 작업을 시작하고, 포크는 기준 브랜치의 워크플로를 쓴다", () => {
+  const condition = /^ {4}if: >-\n((?: {6}[^\n]+\n)+)/m.exec(prRequest)?.[1];
   assert.ok(condition);
   const canRequest = new Function("github", `return (${condition});`);
   for (const [event, fork, label, expected] of [
@@ -695,12 +692,17 @@ test("다른 라벨은 재실행 요청 작업을 건너뛰고, 포크는 base �
     ["pull_request_target", false, FULL_LABEL, false],
     ["pull_request", false, "다른 라벨", false],
     ["pull_request_target", true, "다른 라벨", false],
+    ["pull_request", false, undefined, true],
+    ["pull_request_target", true, undefined, true],
+    ["pull_request", true, undefined, false],
+    ["pull_request_target", false, undefined, false],
   ] as const)
     assert.equal(
       canRequest({
         event_name: event,
         event: {
-          label: { name: label },
+          action: label ? "labeled" : "synchronize",
+          label: label && { name: label },
           pull_request: {
             base: { repo: { id: 1 } },
             head: { repo: { id: fork ? 2 : 1 } },
@@ -711,13 +713,18 @@ test("다른 라벨은 재실행 요청 작업을 건너뛰고, 포크는 base �
       `${event}, ${fork}, ${label}`,
     );
   assert.doesNotMatch(
-    fullRequest,
+    prRequest,
     /actions\/checkout|(?:contents|checks|pull-requests): write/,
   );
 });
 
-async function simulateFullRequest({ full = false, stale = false } = {}) {
-  const script = fullRequest.split("          script: |\n")[1];
+async function simulatePrRequest({
+  full = false,
+  stale = false,
+  synchronize = false,
+  returnedToPrevious = false,
+} = {}) {
+  const script = prRequest.split("          script: |\n")[1];
   const runScript = new Function(
     "github",
     "context",
@@ -726,6 +733,7 @@ async function simulateFullRequest({ full = false, stale = false } = {}) {
     `return (async () => {${script}})();`,
   );
   const head = { sha: "current", repo: { id: 3 } };
+  const before = "previous";
   const repo = { owner: "owner", repo: "repo" };
   const run = {
     id: 42,
@@ -733,8 +741,10 @@ async function simulateFullRequest({ full = false, stale = false } = {}) {
     status: "in_progress",
     display_title: "PR #7: 변경",
     head_repository: head.repo,
+    head_sha: synchronize ? before : head.sha,
   };
   const reruns: unknown[] = [];
+  const cancellations: unknown[] = [];
   let waits = 0;
   const github = {
     async request(route: string, input: Record<string, unknown>) {
@@ -742,7 +752,7 @@ async function simulateFullRequest({ full = false, stale = false } = {}) {
         return {
           data: {
             state: "open",
-            head,
+            head: returnedToPrevious ? { ...head, sha: before } : head,
             labels: stale && waits ? [] : [{ name: FULL_LABEL }],
           },
         };
@@ -751,13 +761,16 @@ async function simulateFullRequest({ full = false, stale = false } = {}) {
           ...repo,
           workflow_id: "ci.yml",
           event: "pull_request",
-          head_sha: head.sha,
+          head_sha: run.head_sha,
         });
         return {
           data: {
             workflow_runs: [
               { ...run, id: 99, display_title: "PR #70: 다른 변경" },
+              { ...run, id: 98, head_sha: "다른 커밋" },
+              { ...run, id: 97, head_repository: { id: 4 } },
               run,
+              ...(synchronize ? [{ ...run, id: 96, status: "completed" }] : []),
             ],
           },
         };
@@ -778,13 +791,23 @@ async function simulateFullRequest({ full = false, stale = false } = {}) {
             ],
           },
         };
-      assert.match(route, /^POST .*\/rerun$/);
-      reruns.push(input);
+      if (route.endsWith("/cancel")) cancellations.push(input);
+      else {
+        assert.match(route, /^POST .*\/rerun$/);
+        reruns.push(input);
+      }
     },
   };
   await runScript(
     github,
-    { repo, payload: { pull_request: { head, number: 7 } } },
+    {
+      repo,
+      payload: {
+        action: synchronize ? "synchronize" : "labeled",
+        before,
+        pull_request: { head, number: 7 },
+      },
+    },
     { notice() {}, setFailed: assert.fail },
     (resume: () => void) => {
       waits += 1;
@@ -792,18 +815,33 @@ async function simulateFullRequest({ full = false, stale = false } = {}) {
       resume();
     },
   );
-  return { waits, reruns };
+  return { waits, reruns, cancellations };
 }
 
 test("빠른 CI 가 끝나면 다른 PR 의 실행을 건드리지 않고 현재 실행을 다시 시도한다", async () => {
-  const { waits, reruns } = await simulateFullRequest();
+  const { waits, reruns } = await simulatePrRequest();
   assert.equal(waits, 1);
   assert.deepEqual(reruns, [{ owner: "owner", repo: "repo", run_id: 42 }]);
 });
 
 test("전체 검사를 이미 선택했거나 기다리는 사이 라벨을 떼면 재실행하지 않는다", async () => {
-  assert.deepEqual((await simulateFullRequest({ full: true })).reruns, []);
-  assert.deepEqual((await simulateFullRequest({ stale: true })).reruns, []);
+  assert.deepEqual((await simulatePrRequest({ full: true })).reruns, []);
+  assert.deepEqual((await simulatePrRequest({ stale: true })).reruns, []);
+});
+
+test("새 커밋은 같은 PR 의 직전 커밋에서 진행 중인 CI 만 취소한다", async () => {
+  const { cancellations, reruns } = await simulatePrRequest({
+    synchronize: true,
+  });
+  assert.deepEqual(cancellations, [
+    { owner: "owner", repo: "repo", run_id: 42 },
+  ]);
+  assert.deepEqual(reruns, []);
+  assert.deepEqual(
+    (await simulatePrRequest({ synchronize: true, returnedToPrevious: true }))
+      .cancellations,
+    [],
+  );
 });
 
 // ci.yml 을 job 단위 본문으로 나눈다. 들여쓰기 두 칸의 `<id>:` 줄이 job 의 시작이다.

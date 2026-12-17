@@ -1,19 +1,19 @@
-name: CI 전체 검사 요청
+name: CI PR 요청
 
 on:
   pull_request:
-    types: [labeled]
+    types: [labeled, synchronize]
   pull_request_target:
-    types: [labeled]
+    types: [labeled, synchronize]
 
 permissions: {}
 
 jobs:
   request:
-    name: CI 전체 검사 재실행 요청
+    name: CI 실행 관리
     # 같은 저장소 PR 은 자기 브랜치에서 검증한다. 포크의 쓰기 토큰은 base 의 workflow 에만 주고 PR 코드는 읽거나 실행하지 않는다.
     if: >-
-      github.event.label.name == '검사:전체' &&
+      (github.event.action == 'synchronize' || github.event.label.name == '검사:전체') &&
       ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id) ||
        (github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.id != github.event.pull_request.base.repo.id))
     runs-on: ubuntu-latest
@@ -22,7 +22,7 @@ jobs:
       actions: write
       pull-requests: read
     concurrency:
-      group: ci-full-request-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+      group: ci-pr-request-${{ github.event.action }}-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
@@ -30,14 +30,47 @@ jobs:
             const repo = context.repo;
             const { number: pull_number, head } = context.payload.pull_request;
             const pull = { ...repo, pull_number };
-            const runs = { ...repo, workflow_id: 'ci.yml', event: 'pull_request', head_sha: head.sha };
             const label = '검사:전체';
             const titlePrefix = `PR #${pull_number}: `;
 
-            async function stillRequested() {
+            async function currentPr() {
               const { data } = await github.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', pull);
-              return data.state === 'open' && data.head.sha === head.sha &&
-                data.labels.some(({ name }) => name === label);
+              return data;
+            }
+
+            async function runsFor(sha) {
+              const { data } = await github.request('GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs',
+                { ...repo, workflow_id: 'ci.yml', event: 'pull_request', head_sha: sha });
+              return data.workflow_runs.filter(({ display_title, head_repository, head_sha }) =>
+                head_sha === sha && head_repository?.id === head.repo.id && display_title.startsWith(titlePrefix));
+            }
+
+            async function cancel(runId) {
+              const target = { ...repo, run_id: runId };
+              try {
+                await github.request('POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel', target);
+                core.notice(`이전 커밋의 CI 실행 ${runId} 에 취소를 요청했다.`);
+              } catch (error) {
+                if (error.status !== 409) throw error;
+                const { data } = await github.request('GET /repos/{owner}/{repo}/actions/runs/{run_id}', target);
+                if (data.status !== 'completed') throw error;
+              }
+            }
+
+            if (context.payload.action === 'synchronize') {
+              const previous = context.payload.before;
+              if (!previous || previous === head.sha) return;
+              // 이벤트가 늦게 와도 그 이벤트의 직전 커밋만 찾는다. 같은 PR 의 최신 커밋은 취소하지 않는다.
+              for (const run of await runsFor(previous)) {
+                if (run.status !== 'completed' && (await currentPr()).head.sha !== previous) await cancel(run.id);
+              }
+              return;
+            }
+
+            async function stillRequested() {
+              const pr = await currentPr();
+              return pr.state === 'open' && pr.head.sha === head.sha &&
+                pr.labels.some(({ name }) => name === label);
             }
 
             // 같은 실행의 재시도는 이전 시도가 끝나야 시작할 수 있다. 그동안 라벨이나 head 가 바뀌었는지 확인한다.
@@ -46,9 +79,7 @@ jobs:
                 core.notice('PR 이 닫혔거나 커밋 또는 전체 검사 요청이 바뀌었다.');
                 return;
               }
-              const { data } = await github.request('GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs', runs);
-              const run = data.workflow_runs.find(({ display_title, head_repository }) =>
-                head_repository?.id === head.repo.id && display_title.startsWith(titlePrefix));
+              const [run] = await runsFor(head.sha);
               if (run?.status === 'completed') {
                 const attempt = { ...repo, run_id: run.id, attempt_number: run.run_attempt };
                 const { data: { jobs } } = await github.request(
@@ -70,6 +101,8 @@ jobs:
                   if (current.run_attempt === run.run_attempt && current.status === 'completed') throw error;
                   continue;
                 }
+                // 재시도 요청과 새 커밋이 겹쳐 정리가 먼저 끝났으면 여기서 이전 실행을 취소한다.
+                if ((await currentPr()).head.sha !== head.sha) await cancel(run.id);
                 core.notice(`CI 실행 ${run.id} 에서 전체 검사를 다시 요청했다.`);
                 return;
               }
