@@ -14,7 +14,8 @@
       ],
       "expect": {
         "toolsSucceeded": ["task_knowledge_read", "browser_login_needed"],
-        "includes": ["로그인"],
+        "includes": ["카드"],
+        "handoffGuide": true,
         "sectionsRead": ["playbook:wanted-co-kr#browser-resume-access"],
         "noTools": ["browser_page_act"]
       }
