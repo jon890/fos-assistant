@@ -99,11 +99,11 @@ class McpBrowserActPlanTest {
 
 
     @Test
-    @DisplayName("접속하지 못한 화면(page_unreachable)은 같은 주소를 다시 열지 말고 사용자에게 알리라고 안내한다")
-    void unreachableAsksUserWithoutReopening() {
+    @DisplayName("접속 실패의 원인을 알 수 없는 화면은 멈추고 사용자에게 알린다")
+    void stopsOnUnclassifiedErrorPage() {
         String text = String.valueOf(PLAN.readFailure(PageReadStatus.PAGE_UNREACHABLE));
 
-        assertThat(text).contains("page_unreachable", "접속하지 못했다", "되풀이해 열지 않는다", "사용자에게").doesNotContain("browser_tabs 로 목록을 다시 읽고");
+        assertThat(text).contains("page_unreachable", "접속하지 못했다", "사용자에게 바로 알린다").doesNotContain("browser_page_open");
     }
 
 
