@@ -81,7 +81,6 @@ They are:
 - **GitHub**: it searches and reads the issues of your repositories, and creates issues, comments and changes labels through the GitHub API instead of driving a browser. It does not create a second open issue with the same title, never closes or deletes issues, and never changes code.
 - **Gmail**: it searches and reads your mail and filters without asking, and creates drafts, sends, replies, manages labels and changes filters only after you approve. It moves mail to the trash and restores it only after you approve each time, and never deletes mail permanently or marks it as spam.
 - **Naver Blog**: it uses the Naver account you signed in to in your browser and, after you approve, saves a post with your chat photos as a Naver Blog draft. It never publishes.
-- **Naver Shopping**: it uses the Naver account you signed in to in your browser to search products, read product details and find your past purchases, and fills the Naver order sheet for one product you approve. It never presses the payment button; you pay yourself, and it then checks that the order went through.
 - **Toss Securities**: it reads your own holdings, quotes, buying power, order history and conditional orders, along with sectors, rankings and market indicators. It places or cancels only the regular and conditional orders you approve, one at a time, and never modifies orders. One connection attaches to a single agent that has an execution space.
 
 A plugin for a service that only one household or organization uses, such as the household account book attached today, stays in its own repository.
@@ -226,7 +225,7 @@ One family actually uses it, and that is the only deployment so far.
 
 - The public API and the database schema can still change without notice.
 - Some decisions are recorded but not implemented yet. The [ADR index](docs/adr/INDEX.md) marks them.
-- What is being worked on now and next is in the 「로드맵」 section of [`docs/prd.md`](docs/prd.md): improving the Naver Shopping purchase agent, answer quality (fresh search with sources, research progress, quality evaluation), the ACP implementation of the runtime boundary, and next, watching and taking over the browser while a task runs.
+- What is being worked on now and next is in the 「로드맵」 section of [`docs/prd.md`](docs/prd.md): shopping through the assistant browser, answer quality (fresh search with sources, research progress, quality evaluation), the ACP implementation of the runtime boundary, and next, watching and taking over the browser while a task runs.
 - There is no step-by-step self-hosting guide yet.
 
 ## Getting started

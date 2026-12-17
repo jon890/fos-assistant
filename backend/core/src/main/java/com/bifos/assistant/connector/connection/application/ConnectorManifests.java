@@ -2,10 +2,6 @@ package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import org.springframework.core.io.ClassPathResource;
 import java.util.List;
 import java.util.Optional;
 import lombok.AccessLevel;
@@ -21,21 +17,8 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ConnectorManifests {
-    /** 대시보드가 예전 목록을 보내도 접수와 재설치는 열리지 않는다. */
-    public static final String RETIRING = retiringId();
-
-
-    private static String retiringId() {
-        try {
-            String id = new ClassPathResource("connector/retiring.txt").getContentAsString(StandardCharsets.UTF_8).strip();
-            if (id.isBlank()) {
-                throw new IllegalStateException("접수를 종료할 플러그인 이름이 없습니다.");
-            }
-            return id;
-        } catch (IOException ex) {
-            throw new UncheckedIOException(ex);
-        }
-    }
+    /** 오래된 카탈로그, 승인과 카드가 제거한 플러그인을 다시 실행하지 못하게 한다. */
+    public static final String REMOVED = "naver-shopping";
 
 
     /**
@@ -67,7 +50,7 @@ public final class ConnectorManifests {
      * 도구 정책이 하한보다 느슨한 커넥터는 받지 않는다.
      */
     static boolean accepted(ConnectorManifest manifest) {
-        if (RETIRING.equals(manifest.id())) {
+        if (REMOVED.equals(manifest.id())) {
             return false;
         }
         if (!ConnectorToolPolicies.valid(manifest)) {

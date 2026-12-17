@@ -230,7 +230,7 @@ public class ConnectorPolicyService {
             .value();
         String argsSha256 = Sha256.hex(argsJson);
         Optional<ConnectorAction> recorded = actions.findByDedupeKey(dedupeKey);
-        if (recorded.filter(row -> ConnectorManifests.RETIRING.equals(row.connectorId())).isPresent()) {
+        if (recorded.filter(row -> ConnectorManifests.REMOVED.equals(row.connectorId())).isPresent()) {
             return retired();
         }
         if (recorded.isPresent() && !ConnectorFinancialIntake.owns(recorded.get())) {
@@ -279,7 +279,7 @@ public class ConnectorPolicyService {
         if (!binding.agent().hermesProfile().equals(profileName)) {
             return blockedWithoutRecord("바인딩의 에이전트 profile 이 토큰의 profile 과 다르다");
         }
-        if (ConnectorManifests.RETIRING.equals(connection.connectorId())) {
+        if (ConnectorManifests.REMOVED.equals(connection.connectorId())) {
             return retired();
         }
         ConnectionStatus usable = usableStatus(connection, binding);

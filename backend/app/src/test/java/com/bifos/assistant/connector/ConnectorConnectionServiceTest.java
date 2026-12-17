@@ -655,6 +655,29 @@ class ConnectorConnectionServiceTest {
 
 
     @Test
+    @DisplayName("확인 대기 쇼핑 연결은 옛 카탈로그가 도착해도 쓸 수 없는 항목으로 보이고 재연결할 수 없다")
+    void removedShoppingConnectionStaysUnavailable() {
+        CurrentUser user = user(UserRole.MEMBER, 1L);
+        String id = "naver-shopping";
+        var connection = connections.saveAndFlush(ConnectorConnection.pending(user.id(), id, NOW));
+        when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST));
+
+        assertThat(service.catalog(user)).filteredOn(row -> id.equals(row.id())).singleElement().satisfies(row -> {
+            assertThat(row.myStatus()).isEqualTo(ConnectionStatus.PENDING);
+            assertThat(row.available()).isFalse();
+            assertThat(row.tools()).isEmpty();
+        });
+        var staleShopping = new ConnectorManifest(id, "네이버 쇼핑", "", List.of(), "check_login", id, 1, List.of());
+        when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST, staleShopping));
+
+        assertThat(service.catalog(user)).filteredOn(row -> id.equals(row.id())).singleElement().satisfies(row ->
+            assertThat(row.available()).isFalse());
+        assertCode(() -> service.register(user, id, Map.of()), ErrorCode.CONNECTOR_NOT_FOUND);
+        assertThat(connections.findById(connection.id())).isPresent();
+    }
+
+
+    @Test
     @DisplayName("카탈로그 항목은 사용자 브라우저를 쓰는 플러그인인지 싣는다")
     void catalogCarriesOwnerBrowser() {
         CurrentUser user = user(UserRole.MEMBER, 1L);

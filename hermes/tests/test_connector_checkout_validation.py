@@ -62,8 +62,19 @@ class ConnectorCheckoutValidationTest(ConnectorGateCase):
     def test_final_payment_tools_are_control_plane_only(self):
         from copy import deepcopy
 
-        declared = json.loads((REPO / "connectors/naver-shopping/assistant.json").read_text())
-        policies = {name: dict(spec, approval=spec.get("approval", "none")) for name, spec in declared["tools"].items()}
+        declared = {"schema": 2, "execution_guard": {
+            "protocol": "approval-claim-v2", "prepare_tool": "prepare_checkout",
+            "purchase_prepare_tool": "prepare_purchase", "scope_fields": [],
+            "operations": {"fill_checkout": "CREATE", "execute_payment": "CREATE"},
+            "kinds": {"fill_checkout": "CHECKOUT", "execute_payment": "PAYMENT"},
+            "navigation": {"checkout_pages": ["https://example.test/order/"], "avoid_labels": []},
+        }}
+        policies = {
+            "prepare_checkout": {"risk": "READ", "approval": "none"},
+            "fill_checkout": {"risk": "PURCHASE", "approval": "always"},
+            "prepare_purchase": {"risk": "READ", "approval": "none", "attended_only": True, "control_plane_only": True},
+            "execute_payment": {"risk": "PURCHASE", "approval": "always", "control_plane_only": True},
+        }
         manifest = {"fields": [], "server": {"env": {}}, "tools": policies}
         self.assertEqual(self.guard._guard_manifest(manifest, declared)["execution_guard"]["purchase_prepare_tool"],
                          "prepare_purchase")

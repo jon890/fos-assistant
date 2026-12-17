@@ -2,6 +2,10 @@ package com.bifos.assistant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.memory.taskknowledge.application.PlaybookRoutes;
+import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
+import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
+import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import java.sql.ResultSet;
 import java.util.Arrays;
@@ -110,16 +114,11 @@ class BaselineSnapshotTest {
 
 
     @Test
-    @DisplayName("새 설치의 네이버 쇼핑 공용 playbook 은 지난 구매 내역을 먼저 찾게 하고, 그만 찾은 까닭을 답에 쓰게 한다")
+    @DisplayName("새 설치에서 네이버 쇼핑 검색과 구매 내역은 범용 브라우저 요령으로 읽는다")
     void installsShoppingPlaybookRules() {
         deployed().load().migrate();
 
-        // 옛 시드 원문을 보던 naver-shopping 스킬 테스트의 요구다. 원문 파일은 지웠고 새 설치의 본문은 스냅샷이 넣는다.
-        String playbook = jdbc.queryForObject("""
-            SELECT content FROM memory WHERE scope = 'SERVICE' AND collection = 'task-knowledge'
-              AND document_key = 'naver-shopping--file--main'
-            """, String.class);
-        assertThat(playbook).contains("`find_shopping_purchases`", "`amount_krw`", "그만 찾은 까닭");
+        assertBrowserShoppingPlaybook();
     }
 
 
@@ -143,6 +142,7 @@ class BaselineSnapshotTest {
             .allMatch(info -> info.getState() == MigrationState.BELOW_BASELINE || info.getState() == MigrationState.BASELINE_IGNORED);
         // 다음 기동은 아무것도 돌리지 않는다.
         assertThat(deployed().load().migrate().migrationsExecuted).isZero();
+        assertBrowserShoppingPlaybook();
     }
 
 
@@ -174,6 +174,25 @@ class BaselineSnapshotTest {
             ORDER BY table_name
             """, String.class).stream()
             .filter(table -> jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class) > 0).toList();
+    }
+
+
+    private void assertBrowserShoppingPlaybook() {
+        var site = "naver-shopping";
+        Map<String, String> contents = new LinkedHashMap<>();
+        Map<String, PlaybookFile> files = new LinkedHashMap<>();
+        jdbc.query("""
+            SELECT id, document_key, content, revision FROM memory
+            WHERE scope = 'SERVICE' AND collection = 'task-knowledge' AND document_key LIKE 'naver-shopping--file--%'
+            """, (ResultSet row) -> {
+                String file = PlaybookFormat.pathOf(row.getString("document_key"));
+                String text = row.getString("content");
+                contents.put(file, text);
+                files.put(file, new PlaybookFile(row.getLong("id"), file, text, row.getInt("revision"), null));
+            });
+        var selected = PlaybookRoutes.ordinary(new PlaybookSite(PlaybookFormat.parse(site, contents), files));
+        assertThat(selected.playbook().sections()).extracting(Playbook.Section::key)
+            .contains("browser-search", "browser-product", "browser-history").doesNotContain("past-purchases");
     }
 
 

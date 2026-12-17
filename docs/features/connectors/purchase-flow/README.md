@@ -100,6 +100,6 @@ Docker 가 필요한 테스트와 운영 평가는 돌리지 않았다.
 처음 볼 곳은 이렇다.
 
 - 상품 고르기 카드 서버: Control Plane 의 카드 줄 `product_offer` 와 대화 카드 API. 카드 도구 선언은 플러그인의 `execution_guard.offer_tool`
-- 쇼핑 플러그인의 도구와 주문서 확인: [네이버 쇼핑 플러그인](../naver-shopping/README.md)
+- 기본 비서의 브라우저 검색과 주문 확인은 [기본 비서가 맡는 쇼핑 주문](../shopping-order-by-model/README.md)에서 본다.
 - 구매 탭 허락: [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "구매 탭 허락"
 - 맡긴 일 카드: [큰 작업 카드](../../agent/multi-task-card/README.md)

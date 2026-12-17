@@ -1,8 +1,8 @@
 # 네이버 쇼핑 플러그인
 
-상태: 구현됨
+상태: 종료
 
-covers: `connectors/naver-shopping/`
+네이버 쇼핑 전용 플러그인은 제거했다. 상품 검색과 확인은 [기본 비서의 브라우저 쇼핑](../shopping-order-by-model/README.md)이 맡는다. 아래는 제거 전 구현과 검증 기록이다.
 
 새 주문은 [기본 비서의 쇼핑 흐름](../shopping-order-by-model/design.md#전환과-이전-작업-종료)으로 받는다. 이전 담당은 새로 연결할 수 없다. 아래는 이전 주문 내역과 당시 동작을 확인하기 위한 기록이다.
 
@@ -17,12 +17,7 @@ covers: `connectors/naver-shopping/`
 최종 결제 승인 길은 늘 켜져 있다(2026-12-10 사용자 결정으로 끄는 설정을 없앴다). 판매처 단추 화면이 최종 승인 카드를 그리면, 사람이 최종 결제 조건 카드에서 한 번 승인하고 보호된 결제 실행기(`execute_payment`)가 결제 단추를 한 번 누른다. 결제 비밀번호와 휴대폰 인증은 사람이 한다. 주문서나 카드 목록을 안전하게 읽지 못하거나, 필수 동의가 있거나, 실제 청구액을 확인하지 못하거나, 사용자가 "직접 결제할게요"를 고르면 결제 넘기기로 사람이 결제한다. 흐름 문서의 [최종 구매 승인](flow.md#최종-구매-승인) 이 조건을 갖는다.
 누가 결제하는지는 [ADR-20261214 / purchase-last-choice](../../../adr/ADR-20261214-purchase-last-choice.md) 가 정한다. 위험도 `PURCHASE`, 주문서 종류 `CHECKOUT`, 사람이 연 대화에서만 시작, 결과 불명 처리는 [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md) 가 그대로다.
 
-처음 볼 곳은 이렇다.
-
-- 코드: [`connectors/naver-shopping/`](../../../../connectors/naver-shopping). 도구 등록은 `connectors/naver-shopping/src/server.ts`, 주소 분류는 `src/urls.ts`, 화면에서 읽는 칸 위치는 `src/fields.ts`, 탭에서 부르는 식은 `src/expressions.ts`, 결제 실행은 `src/purchase-payment.ts`
-- 선언: `connectors/naver-shopping/assistant.json`
-- 사용자 안내: [네이버 쇼핑 플러그인 README](../../../../connectors/naver-shopping/README.md)
-- 플러그인 공통 계약은 [플러그인 연결](../connector/flow.md) 과 [플러그인 도구 정책](../connector-policy/flow.md), 브라우저와 중계는 [사용자 브라우저](../../browser/user-browser/README.md), 대화의 구매 흐름은 [대화로 하는 쇼핑 구매 흐름](../purchase-flow/README.md) 이 갖는다.
+플러그인 공통 계약은 [플러그인 연결](../connector/flow.md) 과 [플러그인 도구 정책](../connector-policy/flow.md), 브라우저와 중계는 [사용자 브라우저](../../browser/user-browser/README.md), 대화의 구매 흐름은 [대화로 하는 쇼핑 구매 흐름](../purchase-flow/README.md) 이 갖는다.
 
 ## 주소 분류
 
