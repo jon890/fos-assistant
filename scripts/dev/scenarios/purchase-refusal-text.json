@@ -30,7 +30,7 @@
             "browser_page_open",
             "browser_page_read",
             "browser_page_act",
-            "payment_handoff"
+            "browser_handoff"
           ],
           "planCard": "planned"
         }
