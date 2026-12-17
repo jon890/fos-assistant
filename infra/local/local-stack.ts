@@ -853,6 +853,7 @@ function prepare(services: string[] = []): Record<string, string> {
   const user = readUserEnv();
   const secrets = localSecrets();
   for (const dir of Object.values(PATHS)) mkdirSync(dir, { recursive: true });
+  mkdirSync(join(PATHS.hermesHome, "profiles"), { recursive: true });
   writeSecretEnvFiles(user, secrets);
 
   const pins = hermesPins();

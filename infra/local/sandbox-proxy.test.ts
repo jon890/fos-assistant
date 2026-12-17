@@ -86,3 +86,22 @@ test("실행 공간은 고른 이미지와 슬롯 망으로만 만들고 주인 
     undefined,
   );
 });
+
+test("Hermes 가 추가한 스킬 폴더는 같은 프로필에 한해 호스트 경로로 바꿔 읽기 전용으로 붙인다", (t) => {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "sandbox-skills-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const skills = join(root, "hermes-home/profiles/test/skills");
+  mkdirSync(skills, { recursive: true });
+  const policy = { root, image: "sandbox:test", network: "slot-sandbox" };
+  const request = (profile: string, bind: string) => ({
+    Image: policy.image,
+    Labels: { "hermes-agent": "1", "fos-sandbox-profile": profile },
+    HostConfig: { NetworkMode: policy.network, Binds: [bind] },
+  });
+  const fromHermes = "/opt/data/profiles/test/skills:/root/.hermes/skills:ro";
+  const result = sandboxCreate(request("test", fromHermes), policy);
+  assert.deepEqual((result?.HostConfig as { Binds: string[] }).Binds, [
+    `${skills}:/root/.hermes/skills:ro`,
+  ]);
+  assert.equal(sandboxCreate(request("other", fromHermes), policy), undefined);
+});

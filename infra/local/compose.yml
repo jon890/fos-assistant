@@ -67,6 +67,7 @@ services:
       - ${FOS_LOCAL_STACK_HOME}/skills:${FOS_LOCAL_STACK_HOME}/skills:ro
       - ${FOS_LOCAL_STACK_HOME}/connectors:${FOS_LOCAL_STACK_HOME}/connectors:ro
       - ${FOS_LOCAL_STACK_HOME}/connector-output:${FOS_LOCAL_STACK_HOME}/connector-output:ro
+      - ${FOS_LOCAL_STACK_HOME}/hermes-home/profiles:${FOS_LOCAL_STACK_HOME}/hermes-home/profiles:ro
     healthcheck:
       test: ["CMD", "node", "-e", "require('node:http').get({socketPath:'/sandbox-proxy/docker.sock',path:'/_ping'},r=>{r.resume();if(r.statusCode!==200)process.exitCode=1})"]
       interval: 2s

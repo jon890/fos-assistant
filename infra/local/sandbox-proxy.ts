@@ -109,13 +109,13 @@ async function read(
   return Buffer.concat(chunks);
 }
 
-function validBind(bind: unknown, root: string): boolean {
+function validBind(bind: unknown, root: string, profile: unknown): boolean {
   if (typeof bind !== "string") return false;
   const [source, target, mode = "rw", ...extra] = bind.split(":");
   if (extra.length || !source.startsWith(`${root}/`)) return false;
   const relative = source.slice(root.length + 1);
   const match = relative.match(
-    /^(workspaces|sandbox-homes|attachments|skills|connectors|connector-output)\/(.+)$/,
+    /^(workspaces|sandbox-homes|attachments|skills|connectors|connector-output|hermes-home)\/(.+)$/,
   );
   if (!match) return false;
   const [, kind, child] = match;
@@ -143,6 +143,12 @@ function validBind(bind: unknown, root: string): boolean {
     (kind === "connector-output" &&
       /^users\/[a-f0-9]{64}\/[\w.-]+$/.test(child) &&
       target === source &&
+      mode === "ro") ||
+    (kind === "hermes-home" &&
+      typeof profile === "string" &&
+      /^[\w.-]+$/.test(profile) &&
+      child === `profiles/${profile}/skills` &&
+      target === "/root/.hermes/skills" &&
       mode === "ro");
   if (!allowed) return false;
   try {
@@ -187,12 +193,18 @@ export function sandboxCreate(
   )
     return;
   const labels = object(value.Labels) ? value.Labels : {};
+  const profile = labels["fos-sandbox-profile"];
   const binds = host.Binds ?? [];
-  if (
-    !Array.isArray(binds) ||
-    !binds.every((bind) => validBind(bind, policy.root))
-  )
-    return;
+  if (!Array.isArray(binds)) return;
+  // Hermes 가 추가하는 스킬 원본은 컨테이너 안 경로다. 같은 profile 의 폴더만 호스트 경로로 바꾼다.
+  const hostBinds = binds.map((bind: unknown) =>
+    typeof profile === "string" &&
+    /^[\w.-]+$/.test(profile) &&
+    bind === `/opt/data/profiles/${profile}/skills:/root/.hermes/skills:ro`
+      ? `${policy.root}/hermes-home/profiles/${profile}/skills:/root/.hermes/skills:ro`
+      : bind,
+  );
+  if (!hostBinds.every((bind) => validBind(bind, policy.root, profile))) return;
 
   const probe =
     host.AutoRemove === true &&
@@ -203,7 +215,7 @@ export function sandboxCreate(
     !probe &&
     (host.NetworkMode !== policy.network ||
       labels["hermes-agent"] !== "1" ||
-      typeof labels["fos-sandbox-profile"] !== "string")
+      typeof profile !== "string")
   )
     return;
   return {
@@ -217,6 +229,7 @@ export function sandboxCreate(
         Object.entries(host).filter(([key]) => HOST_FIELDS.has(key)),
       ),
       NetworkMode: policy.network,
+      Binds: hostBinds,
       SecurityOpt: ["no-new-privileges"],
       CapDrop: ["ALL"],
     },
