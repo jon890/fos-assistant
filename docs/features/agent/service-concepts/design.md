@@ -88,7 +88,7 @@
 
 문항은 평가 묶음 "서비스 개념"(`backend/core/src/main/resources/quality/bundles/service-concepts.json`)이다. 문항마다 개념(`tag`), 보낼 차례(`turns`), 기대를 적는다. 기대는 답의 링크(경로와 질의 문자열이 똑같은 `links`, 앞부분이 맞는 `linkPrefixes`, 없어야 할 앞부분 `noLinkPrefixes`), 실행이 끝나야 할 도구(`tools`), 끝난 사건에 없어야 할 도구(`noTools`), 하나 이상 있어야 할 낱말(`includes`), 없어야 할 낱말(`absent`)이다. 판정은 `EvalJudge` 이고 돌리는 길은 관리자 "품질" 화면의 "지금 돌리기" 나 `scripts/dev/run-eval.ts --bundle service-concepts` 다.
 
-배포 뒤 서비스 개념 묶음에서 두 날씨 문항을 확인한다. `schedule-weather` 는 서울 날씨 예약에 `task_create` 와 `/tasks/` 링크가 있는지 본다. `schedule-weather-clarify` 는 평가 사용자의 기억에 날씨 지역이 없는 상태에서 지역을 되묻고 `task_create` 가 실행되지 않았는지 본다.
+배포 뒤 서비스 개념 묶음에서 두 날씨 문항을 확인한다. `schedule-weather` 는 서울 날씨 예약에 `task_create` 와 `/tasks/` 링크가 있는지 본다. `schedule-weather-clarify` 는 평가 사용자의 기억에 있는 거주지와 다른 새 출장지의 날씨를 요청한다. 출장지가 어디인지 되묻고 `task_create` 가 실행되지 않았는지 본다.
 
 문항은 개념마다 둘 이상이고 개인 사정이 없는 일반 문장이다.
 
