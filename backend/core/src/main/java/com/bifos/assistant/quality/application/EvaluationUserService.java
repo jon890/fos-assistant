@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorBindingServ
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.domain.SpecialistIntroductions;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.memory.application.MemoryService;
@@ -152,6 +153,8 @@ public class EvaluationUserService {
                 connections.register(evaluation, WRITE_TOOL_CONNECTOR, Map.of());
             }
             bindings.bind(evaluation, primary.code(), WRITE_TOOL_CONNECTOR);
+            catalog.find(WRITE_TOOL_CONNECTOR).filter(manifest -> !manifest.singleBinding())
+                .ifPresent(manifest -> ensureSpecialist(evaluation, primary, manifest.title()));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.CONNECTOR_NOT_FOUND) {
                 log.info("평가 사용자에게 붙일 쓰기 도구 플러그인이 카탈로그에 없다 connector={}", WRITE_TOOL_CONNECTOR);
@@ -161,6 +164,22 @@ public class EvaluationUserService {
         } catch (RuntimeException ex) {
             log.warn("평가 사용자에게 쓰기 도구 플러그인을 붙이지 못했다 connector={} profile={}", WRITE_TOOL_CONNECTOR, primary.hermesProfile(), ex);
         }
+    }
+
+
+    /**
+     * 기본 비서는 브리핑 확인에 쓰므로 연결을 유지하고, 위임 문항에서 찾을 담당을 따로 준비한다. 동시에 다시 준비해도 담당을 하나만 만든다.
+     * 새 담당의 기본 도구도 실행 공간 정책을 확인하는 대기 목록으로만 켠다. 붙이기에 실패한 담당은 다음 준비 때 다시 쓴다.
+     */
+    private synchronized void ensureSpecialist(CurrentUser evaluation, Agent primary, String title) {
+        String name = SpecialistIntroductions.name(title);
+        Agent specialist = owned(evaluation).stream()
+            .filter(agent -> !primary.id().equals(agent.id()) && agent.visibility() == AgentVisibility.PRIVATE && name.equals(agent.name()))
+            .findFirst()
+            .orElseGet(() -> agentLifecycle.create(evaluation, SpecialistIntroductions.introduction(name, title), AgentVisibility.PRIVATE));
+        pendingToolsets.add(specialist.id(), peopleProperties.defaultToolsets());
+        pendingToolsets.attempt(specialist.id());
+        bindings.bind(evaluation, specialist.code(), WRITE_TOOL_CONNECTOR);
     }
 
 
