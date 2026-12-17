@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 로컬 실제 검증 스택에서 시나리오를 실제 모델로 돌리고, 칸마다 통과 횟수와 비용을 남긴다.
-// 시나리오는 scripts/dev/scenarios/<기능>.json 하나가 기능 하나다. 형식과 쓰는 법은 scripts/dev/local-stack/README.md 가 갖는다.
+// 시나리오는 scripts/dev/scenarios/<기능>.json 하나가 기능 하나다. 형식과 쓰는 법은 infra/local/README.md 가 갖는다.
 //
 //   node scripts/dev/local-regress.ts                      # 사람 없이 도는 시나리오 전체
 //   node scripts/dev/local-regress.ts --scenario chat-today-date --repeat 1
@@ -27,14 +27,14 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { CONTAINER_PREFIX, SLOT } from "./local-stack/config.ts";
+import { CONTAINER_PREFIX, SLOT } from "../../infra/local/config.ts";
 import {
   BASE_URL,
   LocalApiError,
   adminToken,
   call,
-} from "./local-stack/api.ts";
-import { writeBundles } from "./local-stack.ts";
+} from "../../infra/local/api.ts";
+import { writeBundles } from "../../infra/local/local-stack.ts";
 import type { EvalView, ItemUsage } from "./run-eval.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -502,7 +502,7 @@ async function ensureEvaluationUser(
 async function resetStack(): Promise<void> {
   const reset = spawnSync(
     process.execPath,
-    [join(ROOT, "scripts/dev/local-stack.ts"), "reset-db"],
+    [join(ROOT, "infra/local/local-stack.ts"), "reset-db"],
     {
       cwd: ROOT,
       // `--slot` 으로 고른 슬롯을 자식에게도 넘긴다. 빠지면 기본 슬롯을 비운다
@@ -712,7 +712,7 @@ async function main(argv: string[]): Promise<number> {
       tier: { type: "string" },
       nightly: { type: "boolean" },
       "reset-db": { type: "boolean" },
-      // 값은 local-stack/config.ts 가 명령 인자에서 바로 읽는다. 여기서는 받기만 한다
+      // 값은 infra/local/config.ts 가 명령 인자에서 바로 읽는다. 여기서는 받기만 한다
       slot: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
@@ -792,7 +792,7 @@ async function main(argv: string[]): Promise<number> {
   }).catch(() => null);
   if (!health?.ok)
     throw new RegressError(
-      `슬롯 ${SLOT.name} 의 로컬 스택이 떠 있지 않다. node scripts/dev/local-stack.ts --slot ${SLOT.name} up 을 먼저 돌린다`,
+      `슬롯 ${SLOT.name} 의 로컬 스택이 떠 있지 않다. node infra/local/local-stack.ts --slot ${SLOT.name} up 을 먼저 돌린다`,
     );
   // 시나리오 묶음이 바뀌었으면 Control Plane 이 다시 읽어야 한다. up 이 묶음을 다시 쓰고 바뀐 컨테이너만 다시 띄운다.
   // 도는 Control Plane 이 이미 같은 묶음을 읽었으면 up 을 부르지 않는다. 다른 worker 가 띄운 스택을 이 checkout 의
@@ -804,7 +804,7 @@ async function main(argv: string[]): Promise<number> {
     const up = spawnSync(
       process.execPath,
       [
-        join(ROOT, "scripts/dev/local-stack.ts"),
+        join(ROOT, "infra/local/local-stack.ts"),
         "--slot",
         SLOT.name,
         "up",

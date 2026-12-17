@@ -50,6 +50,7 @@ type Doc = {
   screen: { elements: ElementInfo[]; authFields?: number[] };
 };
 const worldName = "fos-login";
+const maxDocuments = 32;
 
 // 부모 문서에서 프레임의 실제 위치와 가림을 확인한다. 좌표 환산이 불분명한 변환은 거절한다.
 function owner(this: HTMLIFrameElement, point?: Point, focus?: boolean) {
@@ -139,11 +140,22 @@ export class LoginPage {
   readonly session: CDPSession;
   readonly signal: AbortSignal;
   readonly request: LoginRequest;
+  readonly keeping: Set<string>;
+  readonly drop: () => Promise<void>;
   docs: Doc[] = [];
-  constructor(session: CDPSession, signal: AbortSignal, r: LoginRequest) {
+  private truncated = false;
+  constructor(
+    session: CDPSession,
+    signal: AbortSignal,
+    r: LoginRequest,
+    keeping: Set<string>,
+    drop: () => Promise<void>,
+  ) {
     this.session = session;
     this.signal = signal;
     this.request = r;
+    this.keeping = keeping;
+    this.drop = drop;
   }
   get top() {
     return this.docs[0];
@@ -190,21 +202,31 @@ export class LoginPage {
       });
     }
   }
-  async read(anchors?: number[]) {
+  async read(anchors?: number[], httpRead = false) {
     this.signal.throwIfAborted();
+    this.truncated = false;
     const r = this.request;
     const docs: Doc[] = [];
     const visit = async (tree: FrameTree, parent?: Doc) => {
+      if (docs.length >= maxDocuments) {
+        this.truncated = true;
+        return;
+      }
       const { id, parentId, loaderId, urlFragment } = tree.frame;
       const url = tree.frame.url + (urlFragment ?? "");
       check(parentId === parent?.document.id);
       if (!r.site) {
         allowSite(url, { ownedSites: [] });
-        if (!url.startsWith("https://"))
+        const parsed = new URL(url);
+        if (
+          (!httpRead && parsed.protocol !== "https:") ||
+          parsed.username ||
+          parsed.password
+        )
           throw new ScreenFailure("blocked_site");
       } else {
         try {
-          const host = allowed(url, r, docs[0]?.document.url);
+          const host = allowed(url, r, docs[0]?.document.url, httpRead);
           if (!parent) check(host === r.host);
         } catch (e) {
           if (parent) return;
@@ -212,7 +234,6 @@ export class LoginPage {
         }
       }
       if (parent && !(await this.owner(id, parent))) return;
-      check(docs.length < 32);
       const { executionContextId: context } = await this.session.send(
         "Page.createIsolatedWorld",
         { frameId: id, worldName },
@@ -221,7 +242,7 @@ export class LoginPage {
         op: "digest",
         url,
         top: !parent,
-        pin: true,
+        pin: new URL(url).protocol === "https:",
         formOnly: !r.site,
         refs: r.refs,
         authRefs: r.authRefs,
@@ -292,7 +313,8 @@ export class LoginPage {
     await this.read(anchors);
     const expected = this.request.documents;
     check(
-      this.docs.length === expected.length &&
+      !this.truncated &&
+        this.docs.length === expected.length &&
         this.docs.every(({ document: d }, i) => {
           const e = expected[i];
           return (
@@ -315,6 +337,15 @@ export class LoginPage {
         !el.disabled,
     );
     return el;
+  }
+  // 첫 확인 뒤 번호가 밀려도 같은 문서의 같은 노드와 서명만 계속 쓴다.
+  rebind(p: Picked) {
+    const el = this.target.screen.elements.find(
+      (e) =>
+        e.identity === p.identity && e.signature === p.signature && !e.disabled,
+    );
+    check(el);
+    p.n = el.n;
   }
   async command(el: ElementInfo, op: string, more = {}) {
     this.signal.throwIfAborted();

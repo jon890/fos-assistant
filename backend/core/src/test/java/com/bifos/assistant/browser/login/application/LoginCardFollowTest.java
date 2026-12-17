@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -62,13 +63,14 @@ class LoginCardFollowTest {
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);
-    private final LoginElements elements = mock(LoginElements.class);
+    private final LoginScreens elements = mock(LoginScreens.class);
     private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
     private final List<String> dialogWatch = new ArrayList<>();
     private final JudgeDoubles judge = new JudgeDoubles();
     private final List<String> savedValues = new ArrayList<>();
     private Instant now = Instant.parse("2026-12-12T00:00:00Z");
     private BrowserLogins logins;
+    private LoginFill fill;
     private LoginCardFollow follow;
     private LoginTab tab;
 
@@ -110,7 +112,8 @@ class LoginCardFollowTest {
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         LoginCards cards = BrowserLoginsTest.cards(driver, saved, new LoginWaits(driver, clock));
         LoginJudging judging = judge.judging(elements, cards, clock);
-        logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), watcher, mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(),
+        fill = spy(judge.fill(driver, judging));
+        logins = new BrowserLogins(driver, judging, fill, watcher, mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(),
             clock);
         follow = new LoginCardFollow(logins, JudgeDoubles.NOW);
         tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
@@ -275,8 +278,7 @@ class LoginCardFollowTest {
 
         LoginValues code = values("code", "123456");
         // 판단이 고른 칸에 넣는 길(LoginFill)은 운전기의 탭 작업으로 넣는다. 넣고 제출한 판정을 돌려주게 한다
-        doReturn(Optional.of(new Judged(LoginStep.CODE, form(LOGIN, 5, "code"), submitted(LoginStep.CODE), true))).when(driver)
-            .onTab(eq(OWNER), eq("LOGIN1"), any());
+        doReturn(Optional.of(new Judged(LoginStep.CODE, form(LOGIN, 5, "code"), submitted(LoginStep.CODE), true))).when(fill).fill(any(), eq(code));
         LoginCardState pressed = logins.submit(OWNER, key, STUCK, code, ORIGIN);
 
         assertThat(first.step()).isEqualTo(LoginStep.CODE);
@@ -409,7 +411,7 @@ class LoginCardFollowTest {
             Judged result = new Judged(step, screen, submitted(LoginStep.CREDENTIALS), true);
             when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenReturn(result);
             // 판단이 고른 칸에 넣는 길도 같은 문서에 넣고 제출한 판정을 돌려준다
-            doReturn(Optional.of(result)).when(driver).onTab(eq(OWNER), eq("LOGIN1"), any());
+            doReturn(Optional.of(result)).when(fill).fill(any(), any());
 
             for (int round = 0; round < 2; round++) {
                 LoginCardState state = logins.submit(OWNER, key, STUCK, values("username", USER, "password", SECRET));

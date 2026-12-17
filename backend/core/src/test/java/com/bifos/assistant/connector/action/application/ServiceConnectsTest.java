@@ -144,6 +144,19 @@ class ServiceConnectsTest {
 
 
     @Test
+    @DisplayName("공개 HTTP 화면이 로그인 화면으로 판정돼도 로그인 카드를 열지 않고 지원하지 않는 주소로 답한다")
+    void httpLoginPageDoesNotOpenCard() {
+        String http = URL.replace("https://", "http://");
+        when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage(http, "timetreeapp.com")));
+        when(pages.screen(7L, 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, http, false, "timetreeapp.com"));
+
+        assertThat(connects.connect(OWNER, 31L, URL, false, true)).containsEntry("status", ServiceConnectRequests.INVALID_URL)
+            .containsEntry("tab_id", "T1");
+        verify(requester, never()).requestConnect(any(), any(), anyString(), anyString(), anyBoolean());
+    }
+
+
+    @Test
     @DisplayName("옮겨 간 주소를 플러그인이 맡으면 탭을 닫고 그 플러그인의 연결 카드이고, 공개 웹이 아닌 주소면 invalid_url 이며, 판정하지 못하면 닫고 unavailable 이다")
     void movedAddressIsCheckedAgain() {
         when(pages.settle(7L, "T1")).thenReturn(Optional.of(new LoginPage("https://mail.google.com/", "mail.google.com")));

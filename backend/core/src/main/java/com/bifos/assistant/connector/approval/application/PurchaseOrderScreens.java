@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.browser.login.application.LoginElements;
+import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -49,7 +49,7 @@ public class PurchaseOrderScreens {
         - `quantity`: 화면에 보인 주문 수량. 보이지 않으면 null.
         """;
 
-    private final LoginElements elements;
+    private final LoginScreens elements;
     private final LoginJudgeRuns runs;
     private final PurchaseOrderTitles titles;
 

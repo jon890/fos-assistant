@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { EventEmitter, once } from "node:events";
+import { EventEmitter, on, once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { BrowserWindows } from "../service/windows.ts";
 import test from "node:test";
 import { StreamCodec } from "../service/stream-codec.ts";
+import { connectBrowser, ScreenCdp } from "../service/stream-cdp.ts";
 import { chromium } from "playwright-core";
 import { LoginService } from "../service/login-service.ts";
+import { loginWatch } from "../service/login-watch.ts";
 import { createService } from "../service/server.ts";
 import {
   authKey,
@@ -325,11 +330,15 @@ test("로그인 부모를 먼저 닫아도 남은 팝업과 구독만 정리하�
   const signal = new AbortController().signal;
   await windows.temporary("dedicated", signal);
   const service = new LoginService(windows);
-  for (const id of ["login", "popup", "child", "other"])
-    service.watching.set(id, {
-      mode: "provider",
-      stop: () => service.watching.delete(id),
-    });
+  for (const id of ["login", "popup", "child", "other"]) {
+    for (const mode of ["provider", "card"]) {
+      const watch = id + ":" + mode;
+      service.watching.set(watch, {
+        tab: id,
+        stop: () => service.watching.delete(watch),
+      });
+    }
+  }
   const close = (tabId: string) =>
     service.run(
       "login.close",
@@ -339,12 +348,18 @@ test("로그인 부모를 먼저 닫아도 남은 팝업과 구독만 정리하�
     );
   await close("login");
   assert.deepEqual([...pages.keys()], ["other"]);
-  assert.deepEqual([...service.watching.keys()], ["other"]);
+  assert.deepEqual(
+    [...service.watching.keys()],
+    ["other:provider", "other:card"],
+  );
   await close("login");
   assert.equal(windows.isLogin("login"), false);
   await assert.rejects(close("work"), { message: "page_changed" });
   assert.deepEqual([...pages.keys()], ["other"]);
-  assert.deepEqual([...service.watching.keys()], ["other"]);
+  assert.deepEqual(
+    [...service.watching.keys()],
+    ["other:provider", "other:card"],
+  );
 });
 
 test("쿠키 삭제는 서명한 시스템 요청의 도메인 경계와 파티션을 지키고 실패해도 빈 탭을 닫는다", async () => {
@@ -416,6 +431,168 @@ test("쿠키 삭제는 서명한 시스템 요청의 도메인 경계와 파티�
 });
 
 test(
+  "같은 탭의 302 응답으로만 거친 제공자는 최상위 문서 요청 사건으로 전한다",
+  { skip: !executablePath, timeout: 15000 },
+  async (t) => {
+    const signal = AbortSignal.any([t.signal, AbortSignal.timeout(10000)]);
+    const profile = mkdtempSync(join(tmpdir(), "login-provider-"));
+    const chromiumProcess = spawn(
+      executablePath!,
+      [
+        "--headless",
+        "--no-sandbox",
+        "--no-proxy-server",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--use-mock-keychain",
+        "--password-store=basic",
+        "--remote-debugging-port=0",
+        "--host-resolver-rules=MAP id.example.test 127.0.0.1, MAP account.example.net 127.0.0.1",
+        "--user-data-dir=" + profile,
+        "about:blank",
+      ],
+      { stdio: ["ignore", "ignore", "pipe"] },
+    );
+    const exited = once(chromiumProcess, "exit").then(
+      () => true,
+      () => true,
+    );
+    const waitForExit = () =>
+      Promise.race([exited, delay(1000, false, { ref: false })]);
+    t.after(async () => {
+      try {
+        chromiumProcess.kill();
+        if (!(await waitForExit())) {
+          chromiumProcess.kill("SIGKILL");
+          assert.ok(await waitForExit(), "Chromium이 종료되지 않았다");
+        }
+      } finally {
+        chromiumProcess.stderr.destroy();
+        chromiumProcess.unref();
+        rmSync(profile, { recursive: true, force: true });
+      }
+    });
+    let endpoint = "";
+    let output = "";
+    for await (const [chunk] of on(chromiumProcess.stderr, "data", {
+      signal,
+    })) {
+      output += chunk.toString();
+      endpoint = /DevTools listening on (ws:\/\/\S+)/.exec(output)?.[1] ?? "";
+      if (endpoint) break;
+    }
+    chromiumProcess.stderr.resume();
+    const address = new URL(endpoint);
+    const port = Number(address.port);
+    const browser = await connectBrowser(port, signal);
+    t.after(() => browser.close());
+    const { targetInfos } = await browser.send("Target.getTargets");
+    const tab = targetInfos.find((target) => target.type === "page");
+    assert.ok(tab);
+    const tabId = tab.targetId;
+    const page = await ScreenCdp.connect(
+      `ws://${address.host}/devtools/page/${tabId}`,
+      signal,
+    );
+    t.after(() => page.close());
+    const site = createServer((request, response) => {
+      const port = site.address().port;
+      if (request.url === "/start") {
+        response.writeHead(302, {
+          Location: `http://account.example.net:${port}/account`,
+        });
+      } else if (request.url === "/account") {
+        response.writeHead(302, {
+          Location: `http://id.example.test:${port}/done`,
+        });
+      }
+      response.end("완료");
+    });
+    site.listen(0, "127.0.0.1");
+    t.after(() => site.close());
+    await once(site, "listening", { signal });
+    const baseUrl = `http://id.example.test:${site.address().port}`;
+    const start = baseUrl + "/start";
+    const done = baseUrl + "/done";
+    const windows = {
+      exclusive: (_, work) => work(),
+      isLogin: (id) => id === tabId,
+      snapshot: async () => ({ tabs: [{ id: tabId, url: tab.url }] }),
+    };
+    const nonce = randomBytes(12).toString("base64url");
+    const sender = new StreamCodec(key, nonce, "request", "login.watch");
+    const receiver = new StreamCodec(key, nonce, "response", "login.watch");
+    const messages: Record<string, unknown>[] = [];
+    const events = new EventEmitter();
+    const subscription = "redirect-test";
+    const socket = Object.assign(new EventEmitter(), {
+      bufferedAmount: 0,
+      terminate: () => socket.emit("close"),
+      send: (bytes, callback) => {
+        const message = receiver.open(bytes);
+        messages.push(message);
+        if (message.type === "accepted") events.emit("accepted");
+        if (message.type === "navigated" && message.url === done)
+          events.emit("committed");
+        callback();
+      },
+    });
+    loginWatch(
+      socket,
+      {
+        key,
+        login: new LoginService(windows),
+        stream: { windows, port },
+        log: { write: () => {} },
+      },
+      nonce,
+      5000,
+    );
+    t.after(() => socket.terminate());
+    const accepted = once(events, "accepted", { signal });
+    socket.emit(
+      "message",
+      sender.seal({
+        type: "open",
+        tabId,
+        subscription,
+        mode: "provider",
+        deadlineMs: 5000,
+      }),
+      true,
+    );
+    await accepted.catch((cause) => {
+      throw new Error("제공자 구독을 시작하지 못했다", { cause });
+    });
+    await Promise.all([
+      page.send("Page.navigate", { url: start }).then((reply) => {
+        assert.equal(reply.errorText, undefined);
+      }),
+      once(events, "committed", { signal }).catch((cause) => {
+        throw new Error("제공자 경유 뒤 작업 주소로 돌아오지 않았다", {
+          cause,
+        });
+      }),
+    ]);
+    assert.deepEqual(
+      messages.find((message) => message.host === "account.example.net"),
+      {
+        tabId,
+        subscription,
+        type: "document_request",
+        host: "account.example.net",
+      },
+    );
+    assert.deepEqual(
+      messages
+        .filter((message) => message.type === "navigated")
+        .map((message) => message.url),
+      [done],
+    );
+  },
+);
+
+test(
   "합성 HTTPS 사이트에서 서명한 요청과 결과, 창과 입력 경계를 검사한다",
   { skip: !executablePath },
   async (t) => {
@@ -440,17 +617,19 @@ test(
     );
     await other.setContent('<input autofocus oninput="window.received=true">');
     const log: unknown[] = [];
+    let dedicated = true;
     const windows = {
       exclusive: (_, work) => work(),
       snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
-      isLogin: (id: string) => id === tabId,
+      isLogin: (id: string) => dedicated && id === tabId,
       session: async (id: string) => (id === tabId ? { page, session } : null),
     };
+    const login = new LoginService(windows);
     const server = createService({
       key,
       allowed: "127.0.0.1",
       cdp: {},
-      login: new LoginService(windows),
+      login,
       log: { write: (e) => log.push(e) },
       rejects: { rejected: (e) => log.push(e) },
     });
@@ -539,14 +718,130 @@ test(
         password: secret,
       });
     await t.test(
-      "최상위와 같은 등록 도메인 안쪽 문서에서만 로그인하고 비밀번호는 지운다",
+      "공개 HTTP는 작업 탭의 판단에만 읽고 로그인 창의 읽기는 거절한다",
+      async () => {
+        html.set("/", form);
+        await page.goto("http://id.example.test/");
+        assert.equal((await read()).code, "blocked_site");
+        dedicated = false;
+        try {
+          const top = await call("read", { tabId, purpose: "work" }, "tool");
+          assert.equal(top.documents[0].url, page.url());
+          assert.equal(
+            (await call("read", { tabId, purpose: "work" }, "system")).code,
+            "blocked_site",
+          );
+          const result = await call(
+            "read",
+            { ...base, tabId, purpose: "work" },
+            "tool",
+          );
+          assert.ok(
+            result.frames[0].screen.elements.some(
+              (element) => element.type === "password",
+            ),
+          );
+        } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "조각 주소에 멈춘 작업 탭은 같은 주소로 복귀해도 새 문서를 읽는다",
+      async () => {
+        html.set("/", form);
+        const url = "https://id.example.test/#section";
+        await page.goto(url);
+        const before = await page.evaluate(() => performance.timeOrigin);
+        dedicated = false;
+        try {
+          const result = await call("resume", {
+            ...base,
+            tabId,
+            purpose: "work",
+            url,
+            originalUrl: url,
+          });
+          assert.equal(result.documents?.[0].url, url);
+          assert.notEqual(result.documents[0].timeOrigin, before);
+        } finally {
+          dedicated = true;
+        }
+      },
+    );
+    await t.test(
+      "같은 사이트 문서가 상한보다 많아도 읽은 문서와 요소를 돌려준다",
+      async () => {
+        html.set("/form", form);
+        const result = await load('<iframe src="/form"></iframe>'.repeat(33));
+        assert.equal(result.documents.length, 32);
+        assert.equal(result.frames.length, result.documents.length);
+        assert.ok(
+          result.frames[1].screen.elements.some(
+            (element) => element.type === "password",
+          ),
+        );
+      },
+    );
+    await t.test(
+      "아이디 입력으로 요소 번호가 밀려도 같은 비밀번호 칸과 제출 단추만 쓴다",
+      async () => {
+        const result = await load(
+          form.replace(
+            'autocomplete="username"',
+            `autocomplete="username" oninput="if (!window.shifted) {
+              window.shifted = true;
+              this.before(document.createElement('button'));
+            }"`,
+          ),
+        );
+        const request = credentials(result);
+        assert.equal((await call("fill", request)).submitted, true);
+        assert.equal(await page.evaluate(() => window.sent), true);
+      },
+    );
+    await t.test(
+      "유지 질문이 확인이나 입력을 요구하면 취소하고 안내만 띄우면 확인으로 닫는다",
+      async () => {
+        const keptDialogs: boolean[] = [];
+        const ignoreDialog = () => keptDialogs.push(login.keeping.has(tabId));
+        page.on("dialog", ignoreDialog);
+        try {
+          for (const type of ["confirm", "prompt", "alert"]) {
+            const result = await load(
+              `<button onclick="${type}('합성 유지 안내')">유지하기</button>`,
+            );
+            const frame = result.frames[0];
+            const kept = await call("keep", {
+              ...base,
+              tabId,
+              documents: result.documents,
+              frameId: frame.frameId,
+              target: frame.screen.elements[0],
+              dialog: true,
+            });
+            assert.equal(kept.after, type === "alert");
+            assert.equal(login.keeping.has(tabId), false);
+          }
+          assert.deepEqual(keptDialogs, [true, true, true]);
+        } finally {
+          page.off("dialog", ignoreDialog);
+        }
+      },
+    );
+    await t.test(
+      "같은 등록 도메인의 최상위와 안쪽 문서에서 비동기 제출이 값을 읽은 뒤 비밀번호를 지운다",
       async () => {
         for (const inner of [false, true]) {
-          html.set("/form", form);
+          const delayed = form.replace(
+            "window.sent=true",
+            "setTimeout(() => window.sent=!!document.querySelector('[type=password]').value, 50)",
+          );
+          html.set("/form", delayed);
           const result = await load(
             inner
               ? '<iframe src="https://account.example.test/form"></iframe>'
-              : form,
+              : delayed,
           );
           const r = credentials(result);
           if (!inner) r.mode = "basic";
@@ -554,7 +849,22 @@ test(
           const filled = await call("fill", r);
           assert.equal(filled.submitted, true, filled.code);
           const frame = page.frames().at(-1)!;
-          assert.ok(await frame.evaluate(() => window.sent));
+          await frame.waitForFunction(() => window.sent);
+          assert.equal(
+            await frame.locator("[type=password]").inputValue(),
+            secret,
+          );
+          assert.equal(
+            (
+              await call("clear", {
+                ...base,
+                tabId,
+                documents: r.documents,
+                frameId: r.frameId,
+              })
+            ).cleared,
+            true,
+          );
           assert.equal(await frame.locator("[type=password]").inputValue(), "");
           assert.equal(await other.evaluate(() => !!window.received), false);
           assert.ok(
@@ -688,6 +998,68 @@ test(
         ),
       );
     };
+    await t.test(
+      "간편인증을 여는 항목을 한 번 누르고 비동기로 나타난 앱을 골라 요청한다",
+      async () => {
+        const button =
+          '<button type="button" id="entry">간편인증 열기</button>';
+        const open = await load(button + authForm, "auth");
+        const options = open.frames[0].screen.elements;
+        const reopened = await load(
+          button + '<div id="pending"></div>',
+          "auth",
+        );
+        await page.locator("#entry").evaluate((entry, form) => {
+          entry.addEventListener("click", () => {
+            window.opened = (window.opened ?? 0) + 1;
+            setTimeout(
+              () => (document.querySelector("#pending").innerHTML = form),
+              150,
+            );
+          });
+        }, authForm);
+        const unseen = (element, slot) => ({
+          n: 100000 + slot,
+          identity: "00000000-0000-4000-8000-00000000000" + slot,
+          signature: element.signature,
+        });
+        const response = await call("auth", {
+          ...base,
+          purpose: "auth",
+          tabId,
+          documents: reopened.documents,
+          frameId: reopened.frames[0].frameId,
+          entry: reopened.frames[0].screen.elements[0],
+          app: unseen(
+            options.find((option) => option.label === "PASS"),
+            0,
+          ),
+          submit: unseen(
+            options.find((option) => option.label === "인증 요청"),
+            1,
+          ),
+          fields: [
+            {
+              ...unseen(
+                options.find((option) => option.name === "name"),
+                2,
+              ),
+              kind: "name",
+            },
+          ],
+          values: { name: samples[2] },
+        });
+        assert.equal(response.submitted, true, response.code);
+        assert.deepEqual(
+          await page.evaluate(() => [
+            window.opened,
+            window.chosen,
+            window.sent,
+          ]),
+          [1, true, true],
+        );
+      },
+    );
     await t.test(
       "간편인증을 준비한 뒤 HTTP로 이동하면 앱 선택과 입력을 모두 거절한다",
       async () => {
@@ -886,7 +1258,7 @@ test(
               purpose: "auth",
               tabId,
               documents: result.documents,
-              frameId,
+              frameId: result.documents[0].id,
             })
           ).cleared,
         );

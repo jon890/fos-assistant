@@ -191,7 +191,12 @@ export function checks(
       () =>
         cmd(
           "node",
-          ["--test", "test/**/*.test.ts", "scripts/**/*.test.ts"],
+          [
+            "--test",
+            "test/**/*.test.ts",
+            "scripts/**/*.test.ts",
+            "infra/local/**/*.test.ts",
+          ],
           ROOT,
         )(out),
       () =>

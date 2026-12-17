@@ -521,14 +521,14 @@ MCP_RESULT_LIMIT = ("tools/budget_config.py", "DEFAULT_MCP_RESULT_SIZE_CHARS", 5
                     "return min(self.mcp_result_size, self.default_result_size)")
 MCP_RESULT_SIZE_CHECK = ("tools/tool_result_storage.py", "maybe_persist_tool_result", "len(content) <= threshold")
 
-# 로컬 실제 검증 스택의 슬롯들이 Codex 로그인 파일 한 벌을 링크로 함께 쓰며 기대는 지점이다(scripts/dev/local-stack/README.md 「모델 계정」).
+# 로컬 실제 검증 스택의 슬롯들이 Codex 로그인 파일 한 벌을 링크로 함께 쓰며 기대는 지점이다(infra/local/README.md 「모델 계정」).
 # 로그인 잠금은 auth.json 경로의 접미사만 바꾼 이웃 파일이다. 그 이웃도 링크라 슬롯끼리 같은 파일을 잠근다.
 AUTH_STORE_LOCK = ("hermes_cli/auth.py", "_auth_store_lock", 'with_suffix(".lock")')
 # 원자적 저장은 링크를 따라 진짜 파일 자리에 쓰고 링크를 남긴다. 임시 파일도 진짜 파일 옆에 둔다.
 ATOMIC_PUBLISH_PATH = ("utils/files.py", "_publish_path")
 ATOMIC_WRITE = ("utils/files.py", "_atomic_write", ("mkstemp_beside", "atomic_replace"))
 
-# 로컬 실제 검증 스택이 backend 를 다시 만든 뒤 Hermes 의 MCP 연결이 쉬는 상태로 남았는지 기록으로 읽으며 기대는 문구다(scripts/dev/local-stack.ts 의 fosMcpState).
+# 로컬 실제 검증 스택이 backend 를 다시 만든 뒤 Hermes 의 MCP 연결이 쉬는 상태로 남았는지 기록으로 읽으며 기대는 문구다(infra/local/local-stack.ts 의 fosMcpState).
 # 쉬게 두는 기록은 "parking" 을 쓰고, 다시 붙은 기록은 "revived" 를 쓴다.
 MCP_PARK_LOGS = (
     "tools/mcp_tool_server_run.py",

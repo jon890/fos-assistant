@@ -43,7 +43,7 @@
    `scripts/pr/pr-size.mjs` 는 경로의 `test/` 와 `.test.` 이름을 테스트로 세므로 운영 크기에 들어가지 않는다.
    이 도구들이 옛 `test/` 를 보지 않던 것과 같은 상태를 지킨다.
 5. **CI 와 로컬 검사는 새 자리를 그대로 부른다.**
-   - 루트 단위 검사: `node --test 'test/**/*.test.ts' 'scripts/**/*.test.ts'`
+   - 루트 단위 검사: `node --test 'test/**/*.test.ts' 'scripts/**/*.test.ts' 'infra/local/**/*.test.ts'`
    - web 검사: `pnpm test:node` 가 `web/test/node` 와 `web/test/unit` 을 돌린다.
    - 경로 필터는 `web/test/node`·`web/test/unit` 을 web 검사의, `web/test/browser`·`web/test/screenshots` 를 브라우저 검사의 입력으로 본다. `test/repo` 와 스크립트 옆 테스트는 입력이 아니다.
 
