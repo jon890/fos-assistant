@@ -38,7 +38,7 @@
 | [Hermes 계약 목록](../../hermes/docs/contract/INDEX.md)과 같은 폴더의 주제별 문서 | upstream Hermes 의 동작을 기록한다. `hermes/tests/hermes_contract.py` 와 대조하며, 새 항목은 해당 주제의 절에 추가한다 |
 | 코드 옆 README(`hermes/README.md`, plugin 의 README, `hermes/connectors/` 의 README 등) | 그 디렉터리를 고치는 PR 의 diff 에 함께 보인다 |
 | `docs/self-hosting.md` | 정리 전이다. 구현 전인 계획서가 이 파일의 환경 변수 표를 고친다. 그 계획이 끝나면 README 와 설정 파일 주석으로 옮긴다 |
-| `README.md`, `README.ko.md`, `AGENTS.md` | 문서가 아니라 입구와 규칙이다 |
+| `README.md`, `README.en.md`, `AGENTS.md` | 문서가 아니라 입구와 규칙이다 |
 
 세 검사가 이 결정을 지킨다.
 
