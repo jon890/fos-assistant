@@ -85,7 +85,7 @@ flowchart TD
 
 ## 바꿀 흐름
 
-스펙의 "맡길 일 탭 없애기" 초안이다. 사용자 확인 전이고, 회색 점선 칸은 아직 정하지 않은 자리다(스펙 DECISION50).
+스펙의 "맡길 일 탭 없애기" 가 바꿀 흐름이다.
 
 ```mermaid
 ---
@@ -96,12 +96,12 @@ flowchart TD
   old[옛 주소 /use-cases]:::web
   notFound[찾을 수 없는 화면]:::web
   todo[사용자가 할 일 화면을 연다]:::web
-  board[첫 탭: 보드의 대기, 진행 중, 완료]:::web
+  board[진행 상황 탭: 보드의 대기, 진행 중, 완료]:::web
   waiting[대기 열: 사람을 기다리며 멈춘 비서의 일 카드]:::cp
-  range[이어 하기 단추가 붙는 범위: DECISION50]:::future
+  range[기간과 상관없이 멈춘 비서의 일 카드마다 이어 하기 단추]:::web
   pressResume{이어 하기를 누르는가}:::human
   again[브리핑의 이어 하기와 같은 판정으로 다시 시킨다]:::cp
-  second[둘째 탭: 분류 칩, 비서의 제안, 템플릿]:::web
+  second[추천 탭: 분류 칩, 비서의 제안, 템플릿]:::web
   prepare[비서의 제안: 준비 요청을 한 번 보낸다]:::web
   ready{그날 제안이 있는가}:::rule
   run[제안 실행을 열고 화면은 상태를 다시 읽는다]:::hermes
