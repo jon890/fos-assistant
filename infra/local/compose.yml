@@ -126,6 +126,8 @@ services:
       FOS_ASSISTANT_CONNECTOR_AGENT_ROOT: /data/connectors
       FOS_ASSISTANT_CONNECTOR_COMMAND: /usr/local/bin/bun
       FOS_ASSISTANT_SANDBOX: ${SANDBOX_POLICY}
+      # Hermes 파일 도구가 Hermes 상태와 사용자 작업 공간에만 쓸 수 있게 한다
+      HERMES_WRITE_SAFE_ROOT: /opt/data:/workspace
       TERMINAL_SANDBOX_DIR: ${FOS_LOCAL_STACK_HOME}/sandbox-homes
       DOCKER_HOST: unix:///sandbox-proxy/docker.sock
     labels:
@@ -204,6 +206,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: real
       ASSISTANT_AGENTS_PENDINGSANDBOXDEFAULTSENABLED: "true"
+      ASSISTANT_SANDBOX_WORKSPACE_ROOT: ${FOS_LOCAL_STACK_HOME}/workspaces
       ASSISTANT_BROWSER_IMAGE: ${BROWSER_IMAGE}
       ASSISTANT_BROWSER_PROFILE_HOST_ROOT: ${FOS_LOCAL_STACK_HOME}/browser-profiles
       # 비서 제안을 돌려 볼 때만 셸에서 켠다(README 의 "비서 제안 돌려 보기"). 기본은 real profile 과 application.yml 의 값과 같다
@@ -220,6 +223,7 @@ services:
       - ${FOS_LOCAL_STACK_HOME}/secrets:/data/secrets:ro
       - ${FOS_LOCAL_STACK_HOME}/attachments:/data/attachments
       - ${FOS_LOCAL_STACK_HOME}/artifacts:/data/artifacts
+      - ${FOS_LOCAL_STACK_HOME}/workspaces:${FOS_LOCAL_STACK_HOME}/workspaces:ro
       - ${FOS_LOCAL_STACK_HOME}/skills:/data/skills
       - ${FOS_LOCAL_STACK_HOME}/browser-profiles:/data/browser-profiles
       - ${FOS_LOCAL_STACK_HOME}/profile-keys:/data/profile-keys
