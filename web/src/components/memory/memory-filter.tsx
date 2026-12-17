@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "cn";
+import { ChevronDown } from "lucide-react";
 import { isAgentMemory } from "@/lib/memory-source";
 import type { Memory } from "./memory-list";
 
@@ -35,8 +35,8 @@ export function matchesFilter(memory: Memory, filter: MemoryFilter): boolean {
   return true;
 }
 
-/** 받아들인 기억을 범위나 남긴 쪽으로 거르는 단추 묶음이다. */
-export function MemoryFilterBar({
+/** 받아들인 기억을 범위나 남긴 쪽으로 거른다. */
+export function MemoryFilterSelect({
   value,
   onChange,
 }: {
@@ -44,27 +44,28 @@ export function MemoryFilterBar({
   onChange(next: MemoryFilter): void;
 }) {
   return (
-    <div
-      role="group"
-      aria-label="기억 거르기"
-      className="mb-3 flex flex-wrap gap-2"
-    >
-      {MEMORY_FILTERS.map((option) => (
-        <button
-          key={option.key}
-          type="button"
-          aria-pressed={value === option.key}
-          onClick={() => onChange(option.key)}
-          className={cn(
-            "rounded-full border px-3 py-1 text-sm transition-colors duration-fast ease-out outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-            value === option.key
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-border text-muted-foreground hover:bg-accent",
-          )}
-        >
-          {option.label}
-        </button>
-      ))}
+    <div className="relative min-w-0">
+      <select
+        aria-label="기억 거르기"
+        className="focus-visible:control-focus h-11 w-full appearance-none truncate rounded-md border border-input bg-card pl-3 pr-8 text-base text-card-foreground md:text-sm"
+        value={value}
+        onChange={(event) => {
+          const option = MEMORY_FILTERS.find(
+            ({ key }) => key === event.target.value,
+          );
+          if (option) onChange(option.key);
+        }}
+      >
+        {MEMORY_FILTERS.map(({ key, label }) => (
+          <option key={key} value={key}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown
+        aria-hidden
+        className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+      />
     </div>
   );
 }

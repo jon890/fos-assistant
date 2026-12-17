@@ -16,7 +16,7 @@ const SCREENS = [
   { url: "/files", title: "파일 공간", action: true, settings: true },
   { url: "/dev-docs", title: "개발 문서", action: false, settings: true },
   { url: "/tasks", title: "예약 작업", action: true, settings: true },
-  { url: "/memory", title: "기억", action: false, settings: true },
+  { url: "/memory", title: "기억", action: true, settings: true },
 ] as const;
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -50,10 +50,13 @@ async function measure(page: Page, screen: (typeof SCREENS)[number]) {
       exact: true,
     }),
   ).toBeVisible();
-  await expect(
-    frame(page).locator('[data-slot="page-description"]'),
-    `${screen.title} 에 한 줄 설명이 없다`,
-  ).toBeVisible();
+  // 기억 화면은 승인한 시안의 제목과 옮겨 오기 단추만 둔다.
+  if (screen.url !== "/memory") {
+    await expect(
+      frame(page).locator('[data-slot="page-description"]'),
+      `${screen.title} 에 한 줄 설명이 없다`,
+    ).toBeVisible();
+  }
   const title = await boxOf(page, "h1");
   const body = await boxOf(page, '[data-slot="page-body"]');
   const actionSlot = frame(page).locator('[data-slot="page-action"]');

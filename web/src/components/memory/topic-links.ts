@@ -1,10 +1,11 @@
-import type { TopicLink } from "./memory-text";
+import type { TopicTarget } from "@/lib/topic-links";
 
 /** 링크를 고를 때 보는 기억 줄의 칸이다. */
 type TopicCandidate = {
   id: number;
   key?: string | null;
   kind?: string;
+  merge?: { replacedKeys?: readonly string[] } | null;
   title: string;
 };
 
@@ -15,13 +16,20 @@ type TopicCandidate = {
  */
 export function topicLinks(
   own: readonly TopicCandidate[],
-): Map<string, TopicLink> {
-  const links = new Map<string, TopicLink>();
-  for (const memory of own) {
-    if (!memory.key || memory.kind === "DOCUMENT") continue;
-    const known = links.get(memory.key);
-    if (!known || memory.id < known.id)
-      links.set(memory.key, { id: memory.id, title: memory.title });
+): Map<string, TopicTarget> {
+  const links = new Map<string, TopicTarget>();
+  const candidates = own
+    .filter((memory) => memory.kind !== "DOCUMENT")
+    .sort((left, right) => left.id - right.id);
+
+  for (const { id, key, title } of candidates) {
+    if (key && !links.has(key)) links.set(key, { id, title });
+  }
+  // 서버가 준 옛 key 는 현재 key 를 모두 확인한 뒤에 푼다.
+  for (const { id, title, merge } of candidates) {
+    for (const key of merge?.replacedKeys ?? []) {
+      if (!links.has(key)) links.set(key, { id, title, replaced: true });
+    }
   }
   return links;
 }

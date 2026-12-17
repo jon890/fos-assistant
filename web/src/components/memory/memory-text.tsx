@@ -1,7 +1,5 @@
 import Link from "next/link";
-
-/** 본문의 `[[key]]` 를 찾아 가리키는 주제 문서다. 같은 주인의 주제 문서만 담는다. */
-export type TopicLink = { id: number; title: string };
+import { topicHref, type TopicTarget } from "@/lib/topic-links";
 
 /**
  * 지식 문서가 아닌 본문이다. 평문으로 두고, 목록에서 찾은 key 에만 그 줄로 가는 내부 주소를 붙인다.
@@ -13,7 +11,7 @@ export function MemoryText({
   topics,
 }: {
   content: string;
-  topics: ReadonlyMap<string, TopicLink>;
+  topics: ReadonlyMap<string, TopicTarget>;
 }) {
   return (
     <p className="whitespace-pre-wrap break-words text-sm">
@@ -25,7 +23,7 @@ export function MemoryText({
           return target ? (
             <Link
               key={index}
-              href={`/memory?memory=${target.id}`}
+              href={topicHref(target)}
               prefetch={false}
               className="text-primary underline"
             >
