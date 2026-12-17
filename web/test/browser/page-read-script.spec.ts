@@ -201,43 +201,72 @@ test("금융 사이트의 공개 화면과 일반 제출은 허용하고 실제 
   ).toMatchObject({ ok: false });
 });
 
-test("금액이 붙은 이체와 비밀번호 없는 이체 확인 창의 마지막 단추는 누르지 않는다 @both", async ({
+test("결제와 이체는 화면을 잠그고 빠른 메뉴는 단추만 보호하며 일반 전송과 조회는 허용한다 @both", async ({
   page,
 }) => {
-  for (const [heading, label] of [
-    ["이체", "이체하기"],
-    ["송금", "송금하기"],
-    ["이체", "50,000원 이체"],
-    ["송금", "50,000원 보내기"],
-    ["송금 내용 확인", "보내기"],
-    ["최종 이체 확인", "확인"],
-    ["송금 확인", "예"],
-    ["이체하시겠습니까?", "확인"],
-    ["홍길동님에게 50,000원을 보낼까요?", "보내기"],
-    ["송금할까요?", "확인"],
-    ["이체", "5만원 이체"],
-    ["송금", "5천원 송금하기"],
-    ["이체", "이체 50,000원"],
+  for (const [heading, label, expected] of [
+    ["이체", "이체하기", "화면 잠금"],
+    ["송금", "송금하기", "화면 잠금"],
+    ["이체", "50,000원 이체", "화면 잠금"],
+    ["송금", "50,000원 보내기", "화면 잠금"],
+    ["송금 내용 확인", "보내기", "화면 잠금"],
+    ["최종 이체 확인", "확인", "화면 잠금"],
+    ["송금 확인", "예", "화면 잠금"],
+    ["이체하시겠습니까?", "확인", "화면 잠금"],
+    ["홍길동님에게 50,000원을 보낼까요?", "보내기", "화면 잠금"],
+    ["송금할까요?", "확인", "화면 잠금"],
+    ["이체", "5만원 이체", "화면 잠금"],
+    ["송금", "5천원 송금하기", "화면 잠금"],
+    ["이체", "이체 50,000원", "화면 잠금"],
+    ["서비스", "50,000원 이체", "화면 잠금"],
+    ["서비스", "5만원 이체", "화면 잠금"],
+    ["서비스", "이체 50,000원", "화면 잠금"],
+    ["서비스", "결제 확정", "화면 잠금"],
+    ["홍길동님께 50,000원을 보낼까요?", "보내기", "화면 잠금"],
+    ["50,000원을 보내시겠습니까?", "확인", "화면 잠금"],
+    ["홍길동님에게 보낼까요?", "확인", "화면 잠금"],
+    ["홍길동에게 보낼까요?", "예", "화면 잠금"],
+    ["50,000원을 이체할까요?", "확인", "화면 잠금"],
+    ["홍길동님께 송금하시겠습니까?", "확인", "화면 잠금"],
+    ["송금하시겠습니까?", "확인", "화면 잠금"],
+    ["이체 확인", "계좌이체", "화면 잠금"],
+    ["서비스", "이체", "단추만 보호"],
+    ["서비스", "송금", "단추만 보호"],
+    ["서비스", "계좌이체", "단추만 보호"],
+    ["서비스", "이체하기", "단추만 보호"],
+    ["서비스", "송금하기", "단추만 보호"],
+    ["메일을 보낼까요?", "보내기", "허용"],
+    ["메일을 보낼까요?", "확인", "허용"],
+    ["메시지를 보내시겠습니까?", "확인", "허용"],
+    ["메시지를 보내시겠습니까?", "보내기", "허용"],
+    ["이체 내역", "확인", "허용"],
+    ["이체 내역을 조회하시겠습니까?", "확인", "허용"],
+    ["서비스", "보내기", "허용"],
+    ["서비스", "확인", "허용"],
   ]) {
-    await page.setContent(
-      `<div role="dialog" aria-label="${heading}"><button onclick="this.dataset.clicked = 'yes'">${label}</button></div>`,
-    );
-    const transfer = (await page.evaluate(read())) as {
-      payment_screen: boolean;
-      elements: Row[];
-    };
-    expect(
-      transfer.payment_screen,
-      `이체 확인 문맥: ${heading}, 단추: ${label}`,
-    ).toBe(true);
-    const target = transfer.elements.find((row) => row.label === label)!;
-    expect(target).toMatchObject({ human_only: true, reason: "payment" });
-    expect(
-      await page.evaluate(command(target.ref, "click", "button", label)),
-    ).toMatchObject({ ok: false });
-    await expect(
-      page.getByRole("button", { name: label, exact: true }),
-    ).not.toHaveAttribute("data-clicked");
+    await test.step(`${heading} / ${label} → ${expected}`, async () => {
+      await page.setContent(
+        `<div role="dialog" aria-label="${heading}"><button onclick="this.dataset.clicked = 'yes'">${label}</button></div>`,
+      );
+      const screen = (await page.evaluate(read())) as {
+        payment_screen: boolean;
+        elements: Row[];
+      };
+      expect(screen.payment_screen).toBe(expected === "화면 잠금");
+      const target = screen.elements.find((row) => row.label === label)!;
+      const allowed = expected === "허용";
+      if (allowed) expect(target.human_only).toBeUndefined();
+      else
+        expect(target).toMatchObject({ human_only: true, reason: "payment" });
+      expect(
+        await page.evaluate(command(target.ref, "click", "button", label)),
+      ).toMatchObject({ ok: allowed });
+      expect(
+        await page
+          .getByRole("button", { name: label, exact: true })
+          .getAttribute("data-clicked"),
+      ).toBe(allowed ? "yes" : null);
+    });
   }
 });
 

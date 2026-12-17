@@ -331,11 +331,22 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   )
     .filter(visible)
     .map((el) => clip(el.getAttribute("aria-label") || el.innerText));
-  const transferArea = headings.some((name) =>
-    /^(?:(?:최종)?(?:계좌)?(?:이체|송금)(?:하기|확인|확정|내용확인|정보확인|금액확인)?|.*(?:이체|송금|보내|보낼).*(?:하시겠습니까|할까요|보낼까요|보내시겠습니까|하시겠어요)\??|.*(?:님에게|으로)\s*[\d,.]+\s*(?:원|만원|천원).*(?:보낼까요|보내시겠습니까)\??)$/i.test(
-      name.replace(/\s/g, ""),
-    ),
-  );
+  const transferArea = headings.some((heading) => {
+    const name = heading.replace(/\s/g, "").replace(/\?$/, "");
+    if (
+      /^(?:최종)?(?:계좌)?(?:이체|송금)(?:하기|확인|확정|내용확인|정보확인|금액확인)?$/.test(
+        name,
+      )
+    )
+      return true;
+    if (/(?:이체|송금)(?:를|을)?(?:할까요|하시겠습니까|하시겠어요)$/.test(name))
+      return true;
+    // 보내기만 묻는 창은 메일이나 메시지일 수 있어 금액이나 받는 사람을 함께 본다.
+    return (
+      /(?:보낼까요|보내시겠습니까)$/.test(name) &&
+      /(?:님께|에게|[₩￦]\d|\d[\d,.]*(?:[만천]?원|KRW))/i.test(name)
+    );
+  });
   const paymentArea = headings.some((name) =>
     /^(주문서|주문\s*결제|결제\s*(수단|방법|정보|금액)|최종\s*결제|payment\s*(method|details)|checkout)/i.test(
       name,
@@ -353,7 +364,6 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       /^(?:(?:계좌)?(?:이체|송금)(?:하기|확정|확인)?|confirmtransfer)$/i.test(
         action,
       ) ||
-      /^(?:이체|송금)(?:하기|확정|확인)?$/i.test(action) ||
       (action !== name && action === "보내기") ||
       (transferArea && /^(?:보내기|확인|확인하기|예|confirm)$/i.test(action));
     const payment =
@@ -367,31 +377,25 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         transferArea ||
         (el.form && el.type === "submit") ||
         (el.matches(keySelector) &&
-          !el.hasAttribute("aria-expanded") &&
-          action !== "이체" &&
-          action !== "송금") ||
+          (action !== name || !el.hasAttribute("aria-expanded"))) ||
         (el.tagName === "A" &&
           (el.protocol === "javascript:" ||
             el.getAttribute("href")?.trim() === "#" ||
             el.hasAttribute("onclick"))))
     );
   };
+  // 이체 창 밖에서 금액이 없는 빠른 메뉴만 단추 하나로 보호한다.
   const transferMenu = (el) =>
-    /^(?:이체|송금)$/.test(labelOf(el, kindOf(el)).replace(/\s/g, ""));
+    !transferArea &&
+    /^(?:계좌)?(?:이체|송금)(?:하기)?$/.test(
+      labelOf(el, kindOf(el)).replace(/\s/g, ""),
+    );
   const paymentSubmit = Array.from(
     document.querySelectorAll(submitSelector),
   ).some((el) => submitLike(el) && !transferMenu(el));
   const transferAction = (el) => submitLike(el) || transferMenu(el);
   const paymentScreen =
     paymentSubmit ||
-    (transferArea &&
-      Array.from(document.querySelectorAll(submitSelector)).some((el) => {
-        const action = labelOf(el, kindOf(el))
-          .replace(/\s/g, "")
-          .replace(/^(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))/i, "")
-          .replace(/(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))$/i, "");
-        return /^(?:보내기|확인|확인하기|예|confirm)$/i.test(action);
-      })) ||
     (!purchaseAssigned &&
       paymentArea &&
       (hasSecret ||
