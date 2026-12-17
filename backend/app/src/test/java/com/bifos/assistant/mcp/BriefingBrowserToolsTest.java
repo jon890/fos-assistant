@@ -286,6 +286,21 @@ class BriefingBrowserToolsTest {
 
 
     @Test
+    @DisplayName("브리핑에서 사이트가 접근을 거절하면 거절 화면을 읽거나 사람에게 넘기지 않고 다음 서비스를 안내한다")
+    void skipsRefusalScreenDuringBriefing() throws Exception {
+        briefing(CheckTrigger.BRIEFING);
+        service.navigateAnswer = new BrowserScreenLink.Refused<>("site_refused_screen", "", "", "");
+
+        JsonNode refused = call("browser_page_open", url(MAIL));
+
+        assertThat(isError(refused)).isTrue();
+        assertThat(text(refused)).contains("site_refused", "다음 서비스").doesNotContain("browser_page_read", "browser_handoff");
+        assertThat(text(call("browser_page_open", url(MAIL)))).isEqualTo(text(refused));
+        assertThat(service.navigated).containsExactly(MAIL);
+    }
+
+
+    @Test
     @DisplayName("연 화면이 다른 도메인으로 넘어갔는데 로그인 화면이 아니면 읽은 내용을 버리고 outside_service 로 거절한다")
     void refusesReadingAfterMovingToAnotherDomain() throws Exception {
         briefing(CheckTrigger.BRIEFING);

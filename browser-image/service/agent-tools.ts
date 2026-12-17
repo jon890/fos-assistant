@@ -272,8 +272,15 @@ export const texts: Readonly<Record<string, string>> = {
     "지금 그 화면에 접근할 수 없다. 다른 작업이 사용 중일 수 있다.",
   "non_public_address.message": "공개 웹이 아닌 주소라 열지 않았어요.",
   "page_changed.message": "읽는 사이 화면이 바뀌었다. 읽은 것을 버렸다.",
-  "page_unreachable.message":
-    "그 주소에 접속하지 못했다. 브라우저가 오류 화면을 띄웠다. 같은 주소를 되풀이해 열지 않는다.",
+  "page_unreachable.message": "그 주소에 접속하지 못했다.",
+  "page_unreachable.next":
+    "잠시 기다렸다가 browser_page_open 으로 같은 주소를 다시 열고 새 화면을 읽는다",
+  "site_refused.message":
+    "사이트가 접속을 거절했다. 그 주소에서 멈추고 다른 도구로도 다시 접속하지 않는다.",
+  "site_refused.screen.message":
+    "사이트가 접근 거절이나 호출 제한을 응답했다. 같은 주소를 다시 열지 않는다.",
+  "site_refused.screen.next":
+    "browser_page_read 로 이미 열린 화면을 한 번 읽는다. 사람이 해야 하는 보안 확인이면 browser_handoff 에 type human_check 로 지금 화면을 넘기고, 사이트의 거절이면 멈추고 알린다",
   "secret_visible.message":
     "인증번호·카드 칸에 값이 보이거나, 비밀 칸을 검사하지 못한 화면이 끼워져 있어 사진을 찍지 않았다.",
   "too_large.message":
@@ -289,7 +296,7 @@ export const texts: Readonly<Record<string, string>> = {
   "unavailable.message":
     "지금 「내 브라우저」 에 닿지 못했다. 했다고 말하지 않는다.",
   "unavailable.next":
-    "사용자에게 넘기거나 직접 해 달라고 하기 전에 browser_page_read 로 화면을 다시 보고 같은 조작을 한 번 더 한다. 또 실패하면 사용자에게 알린다",
+    "browser_page_read 로 현재 화면을 확인한다. 쓰기가 반영됐는지 불명확하면 읽기로 먼저 확인하고, 기존 승인 조건에 따라 이어 간다",
   "login_in_progress.message":
     "로그인 카드의 로그인이 아직 끝나지 않았다. 서버가 기다렸지만 끝나지 않았다. 실패가 아니다.",
   "read_only_run.message":
@@ -297,10 +304,13 @@ export const texts: Readonly<Record<string, string>> = {
   "no_conversation.message":
     "조작 결과를 알릴 대화가 없는 실행이라 화면을 조작하지 않았다.",
   "browser_capacity.message":
-    "브라우저를 켤 수 없어요. 잠시 뒤 다시 부탁해 주세요",
+    "브라우저를 켤 자리가 없다. 처음 요청한 동작은 하지 않았다.",
   "browser_strained.message":
-    "「내 브라우저」 의 자원이 부족해 잠시 쓸 수 없다. 아무것도 하지 않았다. " +
-    "다른 주소를 열거나 같은 호출을 되풀이하지 않는다. 사용자에게 잠시 뒤 다시 하겠다고 알린다.",
+    "「내 브라우저」 의 자원이 부족해 잠시 쓸 수 없다. 처음 요청한 동작은 하지 않았다.",
+  "browser_wait.open.next":
+    "잠시 기다렸다가 browser_page_open 으로 같은 주소를 다시 열고 새 화면을 읽는다",
+  "browser_wait.read.next":
+    "잠시 기다렸다가 browser_page_read 로 브라우저와 지금 화면을 확인한 뒤 이어 간다",
   "browser_restarted.message":
     RESTARTED_NOTICE + " 그 화면에서 하려던 일은 하지 않았다.",
   "browser_restarted.next":
@@ -315,7 +325,7 @@ export const texts: Readonly<Record<string, string>> = {
   "lost.filling": "그 화면에 채우던 값은 저장되지 않고 사라졌다",
   "lost.unsaved": "그 화면에 저장하지 않은 값이 있었다면 사라졌다",
   "tab_crashed.next":
-    "browser_page_open 으로 같은 주소를 다시 연다. 다시 멈추면 사용자에게 알린다",
+    "잠시 기다렸다가 browser_page_open 으로 같은 주소를 다시 열고 browser_page_read 로 확인한다. 조작 결과를 모르면 읽기로 반영 여부부터 확인한다",
   "feature_off.message":
     "이 서버에서 「내 브라우저」 기능이 꺼져 있다. 브라우저를 다룰 수 없다고 알린다.",
   "admin_off.message":
@@ -486,6 +496,4 @@ export const texts: Readonly<Record<string, string>> = {
   "briefing.login_check_failed.message":
     "웹 서비스의 사이트 밖 화면인데 로그인 화면인지 확인하지 못해 다루지 않았다.",
   "briefing.login_check_failed.next": NEXT_SERVICE,
-  "capacity_wait.message": "브라우저를 켤 자리가 아직 없다.",
-  "capacity_wait.next": "같은 주소로 browser_page_open 을 다시 부른다",
 };

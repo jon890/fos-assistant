@@ -3,7 +3,7 @@ package com.bifos.assistant.shared.util;
 /**
  * 모델에게 돌려주는 도구 실패 글이다. 글은 끝 줄 하나로 끝난다(docs/features/agent/tool-fallback/spec.md 의 REQ3).
  *
- * <p>모델이 해 볼 다른 길이 있으면 {@link #alternative} 로 「다음 방법: …」 을, 사용자가 정하거나 손을 써야 하는 실패면 {@link #askUser} 로
+ * <p>모델이 해 볼 다른 길이 있거나 서버가 안전한 재시도를 허용하면 {@link #alternative} 로 「다음 방법: …」 을, 지금 실행에서 멈추고 알려야 하면 {@link #askUser} 로
  * 「사용자에게 바로 알린다.」 를 붙인다. 실패 결과를 만드는 함수가 이 값만 받게 해서 끝 줄 없는 실패 글이 컴파일되지 않게 한다. fos-ctx 의
  * {@code next_step.py} 가 같은 두 끝 줄을 쓴다.
  */
@@ -21,7 +21,7 @@ public final class ToolFailureText {
     }
 
 
-    /** 모델이 해 볼 다른 길이 있는 실패다. 다른 길이 없으면 {@code next} 에 해 본 것을 알리고 묻는다고 쓴다. */
+    /** 다른 방법 또는 상한이 확인된 안전한 재시도를 {@code next} 에 적는다. */
     public static ToolFailureText alternative(String failure, String next) {
         if (next == null || next.isBlank()) {
             throw new IllegalArgumentException("다음 방법이 비었다");
@@ -30,7 +30,7 @@ public final class ToolFailureText {
     }
 
 
-    /** 다른 방법을 찾지 않고 바로 사용자에게 알릴 실패다. */
+    /** 사람 단계, 안전상 거절, 진척 없음, 상한 소진처럼 여기서 멈추고 알릴 실패다. */
     public static ToolFailureText askUser(String failure) {
         return new ToolFailureText(failure.stripTrailing() + "\n" + ASK_USER);
     }

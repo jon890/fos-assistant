@@ -39,14 +39,14 @@ class ToolFailureInstructionsTest {
 
     @ParameterizedTest
     @EnumSource(InstructionScope.class)
-    @DisplayName("다음 방법부터 해 보고 두 번까지 다른 방법을 쓰며 같은 인자로 다시 부르지 않는다")
+    @DisplayName("다음 방법부터 해 보고 서버가 안전한 재시도 상한을 주면 같은 인자로도 다시 부른다")
     void triesAlternativesBeforeAsking(InstructionScope scope) {
         assertThat(instructions(scope))
             .contains("실패 글에 「다음 방법:」 이 있으면 그것부터 해 본다.")
             .contains("두 번까지 해 본 뒤에만 사용자에게 묻는다.")
-            .contains("같은 도구를 같은 인자로 다시 부르지 않는다.")
-            .contains("「잠시 뒤 다시」 류의 실패도 같다.")
-            .contains("mcp__fos_assistant__ 로 시작하는 도구가 연달아 두 번 실패했으면 세 번째는 그 밖의 도구로만 해 본다.");
+            .contains("서버가 까닭, 남은 상한, 다음 행동을 담아", "같은 인자로 다시 부를 수 있다")
+            .contains("상한 안내가 없는 실패는 같은 도구를 같은 인자로 되풀이하지 않는다.")
+            .contains("연달아 두 번 오류로 끝났으면", "정상 응답은 연속 오류에 넣지 않는다");
     }
 
 
@@ -66,6 +66,7 @@ class ToolFailureInstructionsTest {
         assertThat(instructions(scope))
             .contains("승인 대기", "로그인·보안문자·기기 인증", "사용자가 거절한 것", "실행 여부를 알 수 없는 것", "결제", "다시 연결해야 하는 플러그인")
             .contains("다른 도구로 같은 대상을 다시 노리지 않는다.")
+            .contains("사이트의 명시 거절", "같은 화면 지문과 같은 까닭이 두 번", "같은 쓰기를 보내기 전에 읽기로 확인")
             .contains("막히지 않은 다른 대상으로 같은 일을 하는 것은 된다.");
     }
 

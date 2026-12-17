@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
+import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
@@ -429,9 +430,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
         }
         if (BrowserScreenTools.RULES.get(name).requiresWrite()) {
-            return refuseWrite(caller).orElseGet(action);
+            return refuseWrite(caller).orElseGet(() -> afterRetryWait(caller, action));
         }
-        return action.get();
+        return afterRetryWait(caller, action);
+    }
+
+
+    private Map<String, Object> afterRetryWait(McpCaller caller, Supplier<Map<String, Object>> action) {
+        return actPlan.awaitRetry(caller) ? actPlan.browserStopped(caller).orElseGet(action) : unavailable();
     }
 
 
@@ -539,7 +545,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             boolean repeated = access.cdpFailed(caller, ex);
             if (CdpFailure.crashed(ex)) {
                 tabs.crashed(caller.user().id(), ex instanceof CrashedTabException crashed ? crashed.tabId() : tabId);
-                return actPlan.crashed(resources.text(BrowserToolText.DONE_ACT_UNFINISHED), true, repeated);
+                return actPlan.crashed(caller, resources.text(BrowserToolText.DONE_ACT_UNFINISHED), true, repeated);
             }
             return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", resources.text(BrowserToolText.ACT_UNAVAILABLE_MESSAGE)),
                 ToolFailureText.alternative("act_unavailable", resources.text(BrowserToolText.ACT_UNAVAILABLE_NEXT)));
@@ -664,15 +670,27 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 Map.of("status", "invalid_url", "message", resources.text(BrowserToolText.INVALID_URL_MESSAGE)),
                 ToolFailureText.askUser("invalid_url"));
         }
+        Optional<Map<String, Object>> stopped = actPlan.addressStopped(caller, url.strip());
+        if (stopped.isPresent()) {
+            return stopped.get();
+        }
         BrowserScopeAccess judged = briefingScope.access(caller);
         if (judged.refusal() != null) {
             return judged.refusal();
         }
         BrowserScopeRoot root = judged.root();
+        String serviceId = null;
         if (root != null) {
-            Optional<Map<String, Object>> outside = briefingScope.beforeOpen(root, url.strip());
-            if (outside.isPresent()) {
-                return outside.get();
+            synchronized (root) {
+                Optional<Map<String, Object>> outside = briefingScope.beforeOpen(root, url.strip());
+                if (outside.isPresent()) {
+                    return outside.get();
+                }
+                serviceId = briefingScope.current(root).orElseThrow().id();
+            }
+            Optional<Map<String, Object>> exhausted = actPlan.capacityStopped(caller, serviceId);
+            if (exhausted.isPresent()) {
+                return exhausted.get();
             }
         }
         Optional<Map<String, Object>> off = off(caller, url);
@@ -692,11 +710,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         boolean scopedStart = root != null && root.briefing();
         BrowserStart started = startWaiting(caller, root, scopedStart);
         if (started.strained()) {
-            return actPlan.strained();
+            return actPlan.strained(caller, true);
         }
         if (started.failed().isPresent()) {
-            return root != null && started.failed().get() == ErrorCode.BROWSER_CAPACITY ? briefingScope.capacityWait()
-                : actPlan.startFailure(started.failed().get());
+            return startFailure(caller, started.failed().get(), true, serviceId);
         }
         try {
             var opened = tabs.navigate(caller.user().id(), url.strip(), scopedStart || access.canStart(caller), sites.get());
@@ -734,16 +751,17 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 body.put("browser_restarted", resources.text(BrowserToolText.NOTICE_RESTARTED));
             }
             return McpToolService.success(JSON.writeValueAsString(body));
+        } catch (BrowserNavigationException ex) {
+            if ("owned_site".equals(ex.code())) {
+                return ownedSites.refusalFor(caller, ex.connectorId());
+            }
+            return actPlan.navigationFailure(caller, url.strip(), ex, root != null);
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 return actPlan.loginInProgress();
             }
             if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
-                if (root != null) {
-                    return briefingScope.capacityWait();
-                }
-                access.post(caller, Reason.BROWSER_CAPACITY);
-                return actPlan.capacity();
+                return startFailure(caller, ex.code(), true, serviceId);
             }
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 return humanHeld(resources.text(BrowserToolText.DONE_NOT_OPENED));
@@ -754,6 +772,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             log.warn("browser tab open tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
             if (ex instanceof CrashedTabException crashed) {
                 tabs.crashed(caller.user().id(), crashed.tabId());
+                return cdpFailure(caller, ex, resources.text(BrowserToolText.DONE_NOT_OPENED));
             }
             return unavailable();
         }
@@ -820,19 +839,31 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private Optional<Map<String, Object>> start(McpCaller caller) {
         BrowserStart started = access.start(caller);
         if (started.strained()) {
-            return Optional.of(actPlan.strained());
+            return Optional.of(actPlan.strained(caller, false));
         }
         if (started.restarted()) {
             return Optional.of(actPlan.restarted());
         }
-        return started.failed().map(actPlan::startFailure);
+        return started.failed().map(code -> startFailure(caller, code, false, null));
+    }
+
+
+    private Map<String, Object> startFailure(McpCaller caller, ErrorCode code, boolean opening, String serviceId) {
+        if (code != ErrorCode.BROWSER_CAPACITY) {
+            return unavailable();
+        }
+        Map<String, Object> result = actPlan.capacity(caller, opening, serviceId);
+        if (serviceId == null && Boolean.TRUE.equals(result.get("isError"))) {
+            access.post(caller, Reason.BROWSER_CAPACITY);
+        }
+        return result;
     }
 
 
     /** CDP 실패를 자원 부족 신호로 센 뒤 도구 결과로 바꾼다. 탭 종료가 연달아 났으면 멈추라고 안내한다. */
     @Override
     public Map<String, Object> cdpFailure(McpCaller caller, RuntimeException ex, String done) {
-        return actPlan.cdpFailure(ex, done, access.cdpFailed(caller, ex));
+        return actPlan.cdpFailure(caller, ex, done, access.cdpFailed(caller, ex));
     }
 
 

@@ -25,6 +25,10 @@ public enum BrowserToolText {
     NON_PUBLIC_ADDRESS_MESSAGE("non_public_address.message"),
     PAGE_CHANGED_MESSAGE("page_changed.message"),
     PAGE_UNREACHABLE_MESSAGE("page_unreachable.message"),
+    PAGE_UNREACHABLE_NEXT("page_unreachable.next"),
+    SITE_REFUSED_MESSAGE("site_refused.message"),
+    SITE_REFUSED_SCREEN_MESSAGE("site_refused.screen.message"),
+    SITE_REFUSED_SCREEN_NEXT("site_refused.screen.next"),
     SECRET_VISIBLE_MESSAGE("secret_visible.message"),
     TOO_LARGE_MESSAGE("too_large.message"),
     READ_FAILURE_NEXT("read_failure.next"),
@@ -43,6 +47,8 @@ public enum BrowserToolText {
     PAYMENT_POPUP_DONE_MESSAGE("payment_popup.done.message"),
     BROWSER_CAPACITY_MESSAGE("browser_capacity.message"),
     BROWSER_STRAINED_MESSAGE("browser_strained.message"),
+    BROWSER_WAIT_OPEN_NEXT("browser_wait.open.next"),
+    BROWSER_WAIT_READ_NEXT("browser_wait.read.next"),
     BROWSER_RESTARTED_MESSAGE("browser_restarted.message"),
     BROWSER_RESTARTED_NEXT("browser_restarted.next"),
     HUMAN_HELD_MESSAGE("human_held.message", "done"),
@@ -127,9 +133,7 @@ public enum BrowserToolText {
     OUTSIDE_SERVICE_LINK_MESSAGE("outside_service.link.message"),
     OUTSIDE_SERVICE_NEXT("outside_service.next"),
     BRIEFING_LOGIN_CHECK_FAILED_MESSAGE("briefing.login_check_failed.message"),
-    BRIEFING_LOGIN_CHECK_FAILED_NEXT("briefing.login_check_failed.next"),
-    CAPACITY_WAIT_MESSAGE("capacity_wait.message"),
-    CAPACITY_WAIT_NEXT("capacity_wait.next");
+    BRIEFING_LOGIN_CHECK_FAILED_NEXT("briefing.login_check_failed.next");
 
 
     private final String id;

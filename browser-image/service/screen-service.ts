@@ -5,6 +5,7 @@ import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { readScreen } from "./screenshot.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
+import { guardedNavigationFailure, navigateDocument } from "./navigation.ts";
 import { MAX_DEADLINE_MS, type Operation } from "./protocol.ts";
 import {
   STEP_MARGIN_MS,
@@ -256,13 +257,15 @@ export class ScreenService {
           throw new ScreenFailure("tab_crashed", { tabId: tab.id });
         const selected = await windows.session(tab.id, signal);
         if (!selected) throw new ScreenFailure("page_changed");
+        let redirected = false;
         const guard =
           caller !== "tool"
             ? null
             : await fetchGuard(
                 selected.session,
                 () => windows.closeOpened(tab.id),
-                ({ url, body: post }) => {
+                ({ url, body: post, top, redirectedRequestId }) => {
+                  if (top && redirectedRequestId) redirected = true;
                   if (post !== undefined || !readableAddress(url)) return false;
                   allowSite(url, rules(body));
                   return true;
@@ -270,16 +273,24 @@ export class ScreenService {
               );
         try {
           // 문서가 바뀐 때까지만 기다린다. 옮기기 전 Page.navigate 뒤에 본 것과 같은 때다
-          await selected.page.goto(body.url, {
-            waitUntil: "commit",
-            timeout: Math.max(
+          await navigateDocument(
+            selected.page,
+            body.url,
+            Math.max(
               1,
               Math.min(STEP_TIMEOUT_MS, remaining() - STEP_MARGIN_MS),
             ),
-          });
-        } catch {
-          if (signal.aborted) throw new DeadlineExceeded();
-          throw new ScreenFailure("page_unreachable");
+            signal,
+          );
+        } catch (error) {
+          if (
+            error instanceof ScreenFailure &&
+            error.code === "navigation_retryable"
+          ) {
+            const cut = (await guard?.stop())?.cut ?? 0;
+            throw guardedNavigationFailure(cut, redirected, error);
+          }
+          throw error;
         } finally {
           await guard?.stop();
         }
