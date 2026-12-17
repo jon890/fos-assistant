@@ -172,7 +172,7 @@ export function LoginLine({
   );
 }
 
-/** 카드 맨 아래의 작은 글 단추다. 「화면에서 직접 할게요」 와 「그만할래요」 에 쓴다. */
+/** 카드 맨 아래의 작은 글 단추다. 「화면 열기」 와 「그만할래요」 에 쓴다. */
 export function FootLink({ className, ...props }: ComponentProps<"button">) {
   return (
     <button

@@ -268,12 +268,6 @@ public class SyntheticOrders implements SyntheticBrowser {
     }
 
 
-    @Override
-    public Map<String, Object> verify(McpCaller caller) {
-        return invoke(caller, List.of(), false, Map.of("verify", true));
-    }
-
-
     private Map<String, Object> invoke(McpCaller caller, List<PageStep> steps, boolean handoff, Map<String, Object> choice) {
         var origin = caller.originExecution();
         var entry = active.get(new Scope(caller.user().id(), origin.conversationId()));
@@ -296,7 +290,7 @@ public class SyntheticOrders implements SyntheticBrowser {
                 body.putAll(choice);
                 JsonNode result = call(entry.target, ServiceOperation.EVALUATION_TOOL, body, left.compareTo(CALL_LIMIT) < 0 ? left : CALL_LIMIT);
                 Set<String> expected = choice.containsKey("submission") ? Set.of("completed", "verification_required", "price_changed", "history_pending")
-                    : handoff || choice.containsKey("verify") ? Set.of("handed_off") : Set.of(steps.isEmpty() ? "ok" : "done");
+                    : handoff ? Set.of("handed_off") : Set.of(steps.isEmpty() ? "ok" : "done");
                 if (!expected.contains(result.path("status").asString(""))) {
                     entry.failed = true;
                     return unavailable();

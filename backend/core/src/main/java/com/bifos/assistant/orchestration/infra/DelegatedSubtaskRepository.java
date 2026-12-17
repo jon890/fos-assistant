@@ -21,6 +21,8 @@ import org.springframework.data.repository.query.Param;
  * 않으므로 부르는 쪽이 준 시각을 적는다(rule-1).
  */
 public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubtask, Long> {
+    List<DelegatedSubtask> findByStatusAndStartRequestedAtIsNotNull(SubtaskStatus status);
+
 
     @Query("""
         select s from DelegatedSubtask s where s.userId = :userId and s.status = PAUSED

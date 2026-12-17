@@ -1,5 +1,10 @@
 package com.bifos.assistant.mcp.payment.application;
 
+import com.bifos.assistant.mcp.application.dto.ScreenTarget;
+import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -38,13 +43,14 @@ class McpPaymentToolsTest {
     private final PaymentHandoffs handoffs = mock(PaymentHandoffs.class);
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final McpBrowserTabTools browser = mock(McpBrowserTabTools.class);
-    private final McpPaymentTools tools = new McpPaymentTools(browser, handoffs, executions);
+    private final BrowserTabRequests requests = mock(BrowserTabRequests.class);
+    private final McpPaymentTools tools = new McpPaymentTools(browser, handoffs, requests, executions);
 
 
     @Test
-    @DisplayName("결제 넘기기 설명은 신규 접수 전환 뒤에만 맡긴 구매에서 인증 화면만 넘긴다고 안내하고 전환 전에는 주문서 넘기기만 안내한다")
+    @DisplayName("결제 넘기기 설명은 접수 전환 전에는 결제 단추 앞을 안내하고 전환 뒤에는 맡긴 구매의 인증 화면을 안내한다")
     void handoffDescriptionFollowsIntake() {
-        assertThat(McpPaymentTools.handoffDefinition(false).get("description").toString()).contains("ORDER_SHEET").doesNotContain("마지막 선택");
+        assertThat(McpPaymentTools.handoffDefinition(false).get("description").toString()).contains("결제 단추 앞").doesNotContain("마지막 선택");
         assertThat(McpPaymentTools.handoffDefinition(true).get("description").toString()).contains("마지막 선택", "purchase 제출", "VERIFY");
     }
 
@@ -104,7 +110,7 @@ class McpPaymentToolsTest {
     void refusesWithoutPurchaseGrantUsingPlanNotice() {
         McpCaller caller = caller(false, null);
         String refusal = "이 일에는 구매 맡김이 없어 조작하지 않았다. 사람에게 넘기지 않는다. "
-            + "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 사용자가 ‘이대로 시작’을 누르면 주문 준비를 진행한다.";
+            + "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 기존 구매 방식으로 시작한 요청은 사람이 카드의 이대로 시작을 누른 뒤 주문 준비를 진행한다.";
         when(browser.paymentTab(caller, "current")).thenReturn(new PaymentTabResult(null, refusal));
 
         Map<String, Object> result = tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null);
@@ -142,6 +148,113 @@ class McpPaymentToolsTest {
 
         assertThat(String.valueOf(result)).contains("결제 완료로 닫았다.");
         verify(handoffs).report(7L, 5L, lookupId, true, List.of(line));
+    }
+
+
+    @Test
+    @DisplayName("사람이 지켜보는 실행이 진행할 수 없는 화면을 넘기면 지금 화면 탭을 그 type 의 넘기기 종류와 비서 글로 넘기고, 다 했어요를 기다리라고 돌려준다")
+    void screenHandoffOpensCard() {
+        McpCaller caller = caller(false, null);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
+        when(requests.handOffScreen(OWNER, 5L, "TAB1", "bot_check", "사람 확인을 풀어 주세요", false)).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
+
+        Map<String, Object> result = tools.screen(caller, "human_check", "current", "사람 확인을 풀어 주세요");
+
+        assertThat(result.get("isError")).isEqualTo(false);
+        assertThat(result.toString()).contains("handed_off", "human_check", "다 했어요");
+    }
+
+
+    @Test
+    @DisplayName("type 마다 지금 넘기기 종류로 옮긴다: 그림 글자는 captcha, 본인 인증은 device_check, 모르는 화면과 진척 없음과 사용자 요청은 unexpected_page")
+    void screenTypesMapToNeeds() {
+        assertThat(McpPaymentTools.SCREEN_TYPES).containsEntry("captcha", "captcha").containsEntry("identity", "device_check")
+            .containsEntry("unknown_screen", "unexpected_page").containsEntry("no_progress", "unexpected_page").containsEntry("user_asked", "unexpected_page")
+            .doesNotContainKey(McpPaymentTools.PAYMENT);
+    }
+
+
+    @Test
+    @DisplayName("사람이 지켜보지 않는 실행, 화면을 확인하지 못한 호출, 같은 화면을 이미 두 번 넘긴 호출은 넘기지 않고 거절한다")
+    void screenHandoffRefusals() {
+        assertThat(tools.screen(caller(true, null), "captcha", "current", null).get("isError")).isEqualTo(true);
+
+        McpCaller caller = caller(false, null);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.NO_TAB));
+        assertThat(tools.screen(caller, "captcha", "current", null).toString()).contains("다시 읽고");
+
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
+        when(requests.handOffScreen(OWNER, 5L, "TAB1", "captcha", null, false)).thenReturn(BrowserTabRequests.ScreenHandoff.LIMIT);
+        assertThat(tools.screen(caller, "captcha", "current", null).toString()).contains("두 번", "멈췄다");
+    }
+
+
+    @Test
+    @DisplayName("주문서나 결제 인증 화면, 열린 결제 넘기기, 다른 일의 브라우저 차례에서는 결제가 아닌 type 으로 넘기지 않고 까닭과 다음 방법을 돌려준다")
+    void screenHandoffRespectsPaymentBoundary() {
+        McpCaller caller = caller(false, null);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_SCREEN));
+        assertThat(tools.screen(caller, "human_check", "current", null).toString()).contains("type 을 payment", "ORDER_SHEET");
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_AUTH));
+        assertThat(tools.screen(caller, "identity", "current", null).toString()).contains("type 을 payment", "VERIFY");
+
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_HELD));
+        assertThat(tools.screen(caller, "identity", "current", null).toString()).contains("결제 화면을 이미 사람에게 넘겼다");
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.OTHER_TURN));
+        assertThat(tools.screen(caller, "unknown_screen", "current", null).toString()).contains("browser_turn_wait");
+        verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("마지막 선택으로 맡긴 구매에서 type payment VERIFY 는 주문서 넘기기 대신 보낸 결제 뒤 인증 넘기기로 받고, 아니면 까닭을 돌려준다")
+    void choiceVerificationHandoff() {
+        McpCaller caller = caller(false, null);
+        when(browser.usesChoice(caller)).thenReturn(true);
+        when(browser.choiceVerification(caller, "current")).thenReturn(new PaymentTabResult("TAB1", null));
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString()).contains("결제 인증 화면을 사람에게 넘겼다");
+        when(browser.choiceVerification(caller, "current")).thenReturn(new PaymentTabResult(null, "보낸 결제 뒤의 결제 인증 화면이 아니라 넘기지 않았다."));
+        assertThat(tools.handoff(caller, "current", PaymentHandoffs.Stage.VERIFY, null).toString()).contains("refused", "넘기지 않았다");
+        verify(browser, never()).paymentTab(any(), any());
+        verify(handoffs, never()).open(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("브리핑의 웹 서비스 읽기처럼 읽기만 하는 범위에서는 화면을 사람에게 넘기지 않고 그 거절을 돌려준다")
+    void screenHandoffRefusesReadOnlyScope() {
+        McpCaller caller = caller(false, null);
+        Map<String, Object> readOnly = Map.of("isError", true, "content", List.of(Map.of("type", "text", "text", "{\"status\":\"read_only\"}")));
+        when(browser.screenHandoffScope(caller)).thenReturn(Optional.of(readOnly));
+
+        assertThat(tools.screen(caller, "identity", "current", null)).isSameAs(readOnly);
+        verify(browser, never()).screenTarget(any(), any());
+        verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("사용자가 넘기라고 한 type 은 사용자 요청 표시를 달아 넘긴다")
+    void userAskedIsMarked() {
+        McpCaller caller = caller(false, null);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
+        when(requests.handOffScreen(OWNER, 5L, "TAB1", "unexpected_page", null, true)).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
+        assertThat(tools.screen(caller, "user_asked", "current", null).get("isError")).isEqualTo(false);
+        verify(requests).handOffScreen(OWNER, 5L, "TAB1", "unexpected_page", null, true);
+    }
+
+
+    @Test
+    @DisplayName("넘기기 도구 정의는 이름이 handoff 이고 type 과 tab 이 필수이며, 결제의 긴 규칙은 stage 와 order 칸 설명에만 둔다")
+    void handoffDefinition() {
+        Map<String, Object> definition = McpPaymentTools.handoffDefinition(false);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> schema = (Map<String, Object>)definition.get("inputSchema");
+
+        assertThat(definition.get("name")).isEqualTo("browser_handoff");
+        assertThat(schema.get("required")).isEqualTo(List.of("type", "tab"));
+        assertThat(definition.get("description").toString()).contains("human_check", "user_asked", "browser_login_needed").doesNotContain("ORDER_SHEET");
+        assertThat(schema.get("properties").toString()).contains("ORDER_SHEET", "VERIFY");
     }
 
 

@@ -37,7 +37,7 @@ class McpPaymentCallsTest {
 
 
     @Test
-    @DisplayName("합성 평가는 현재 격리 탭의 주문서나 인증만 넘기고 실제 결제 도구를 호출하지 않는다")
+    @DisplayName("격리 평가는 결제 유형의 현재 주문서만 넘기고 수동 인증과 다른 탭은 거절한다")
     void isolatesCurrentOrderHandoff() {
         var tools = mock(McpPaymentTools.class);
         var synthetic = mock(SyntheticBrowser.class);
@@ -48,18 +48,44 @@ class McpPaymentCallsTest {
         var caller = new McpCaller(mock(CurrentUser.class), run, new McpCallContext(root, root, "one"));
         var json = JsonMapper.builder().build();
         var id = json.valueToTree(1);
-        var args = json.createObjectNode().put("tab", "current").put("stage", "ORDER_SHEET");
+        var args = json.createObjectNode().put("type", "payment").put("tab", "current").put("stage", "ORDER_SHEET");
         args.putObject("order").put("product", "모델이 적은 상품");
         var observed = Map.<String, Object>of("status", "handed_off");
         when(synthetic.invoke(caller, List.of(), true)).thenReturn(observed);
-        when(synthetic.verify(caller)).thenReturn(observed);
 
         assertThat(calls.handoff(caller, id, args)).containsEntry("result", observed);
         assertThat(calls.handoff(caller, id, args.put("tab", "other"))).containsKey("error");
-        assertThat(calls.handoff(caller, id, args.put("tab", "current").put("stage", "VERIFY"))).containsEntry("result", observed);
+        assertThat(calls.handoff(caller, id, args.put("tab", "current").put("stage", "VERIFY"))).containsKey("error");
+        assertThat(calls.handoff(caller, id, args.put("stage", "ORDER_SHEET").put("type", "human_check"))).containsKey("error");
+        args.remove("type");
+        assertThat(calls.handoff(caller, id, args)).containsKey("error");
         verify(synthetic).invoke(caller, List.of(), true);
-        verify(synthetic).verify(caller);
         verifyNoMoreInteractions(synthetic);
         verifyNoInteractions(tools);
+    }
+
+
+    @Test
+    @DisplayName("결제가 아닌 type 은 결제 칸 없이 tab 과 비서 글만 받아 화면 넘기기로 보내고, 결제 칸을 섞거나 모르는 type 이면 인자 오류다. 옛 이름은 새 이름을 쓰라고 거절한다")
+    void screenTypesAndOldName() {
+        var tools = mock(McpPaymentTools.class);
+        var calls = new McpPaymentCalls(tools, mock(SyntheticBrowser.class));
+        var run = mock(AgentExecution.class);
+        when(run.hermesSessionId()).thenReturn("hermes-session");
+        var caller = new McpCaller(mock(CurrentUser.class), run, new McpCallContext("root", "session", "one"));
+        var json = JsonMapper.builder().build();
+        var id = json.valueToTree(1);
+        when(tools.screen(caller, "human_check", "current", "사람 확인을 풀어 주세요")).thenReturn(Map.of("isError", false));
+
+        var accepted = calls.handoff(caller, id, json.createObjectNode().put("type", "human_check").put("tab", "current").put("message", " 사람 확인을 풀어 주세요 "));
+        var withStage = calls.handoff(caller, id, json.createObjectNode().put("type", "captcha").put("tab", "current").put("stage", "VERIFY"));
+        var unknown = calls.handoff(caller, id, json.createObjectNode().put("type", "anything").put("tab", "current"));
+        var old = calls.oldHandoff(id);
+
+        assertThat(accepted).doesNotContainKey("error");
+        verify(tools).screen(caller, "human_check", "current", "사람 확인을 풀어 주세요");
+        assertThat(withStage).containsKey("error");
+        assertThat(unknown).containsKey("error");
+        assertThat(old.toString()).contains("browser_handoff", "renamed");
     }
 }

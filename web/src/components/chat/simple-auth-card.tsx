@@ -47,7 +47,7 @@ const DISABLED_LINK =
 /**
  * 답 아래의 간편인증 카드다. 사람이 인증 앱을 고르고 그 화면이 묻는 본인 정보를 넣어 「인증 요청」 을 누르면, Control Plane 이 사이트 칸에 넣고
  * 인증을 요청한다. 카드는 휴대폰 승인을 기다리며 2초마다 읽고, 끝나면 닫혀 맡긴 일을 이어 간다. 저장한 본인 정보가 있으면 빠진 칸과 앱만 묻는다.
- * 주민등록번호 뒷자리는 비밀번호 칸처럼 가리고 보기 단추도 두지 않는다. 카드로 넣지 못하는 화면이면 「화면에서 직접 할게요」 로 원격 화면을 연다.
+ * 주민등록번호 뒷자리는 비밀번호 칸처럼 가리고 보기 단추도 두지 않는다. 카드로 넣지 못하는 화면이면 「화면 열기」 로 원격 화면을 연다.
  * 동작은 `docs/features/connectors/chat-service-connection/design.md` 의 「PR8 간편인증 카드」 가 갖는다.
  */
 export function SimpleAuthCard({
@@ -272,7 +272,7 @@ function ScreenOnly({ onOpen }: { onOpen: () => void }) {
         이 화면은 카드로 넣을 수 없어요. 화면에서 직접 인증해 주세요.
       </p>
       <Button type="button" className={BRAND_BUTTON} onClick={onOpen}>
-        화면에서 직접 할게요
+        화면 열기
       </Button>
     </>
   );

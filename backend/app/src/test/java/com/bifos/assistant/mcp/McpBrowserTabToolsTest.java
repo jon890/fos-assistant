@@ -1,5 +1,8 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -218,6 +221,9 @@ class McpBrowserTabToolsTest {
     ConnectorHandoffs handoffs;
 
     @Autowired
+    BrowserTurns browserTurns;
+
+    @Autowired
     HandoffButtons buttons;
 
     @Autowired
@@ -358,17 +364,24 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("로그인 중에는 화면 도구가 모두 login_in_progress 를 돌려주고 화면에 접근하지 않는다")
-    void declinesScreenToolsDuringLogin() throws Exception {
+    @DisplayName("로그인 카드가 끝나며 잠금을 곧 놓으면 화면 도구는 login_in_progress 로 거절하지 않고 풀리기를 기다렸다가 이어 간다(2026-12-16 실측의 경합)")
+    void waitsForLoginHoldThenContinues() throws Exception {
         turnOn(dad);
-        try (var ignored = loginHold.hold(dad.id(), tabControl.running(dad.id()).orElseThrow().browser().id())) {
-            service.calls.clear();
-            assertThat(text(call("browser_page_open", url("https://shop.example.com/")))).contains("login_in_progress");
-            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("login_in_progress");
-            assertThat(text(call("browser_page_screenshot", json.createObjectNode()))).contains("login_in_progress");
-            assertThat(text(call("browser_page_click", click("e1")))).contains("login_in_progress");
-            assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("login_in_progress");
-            assertThat(service.calls).isEmpty();
+        var held = loginHold.hold(dad.id(), tabControl.running(dad.id()).orElseThrow().browser().id());
+        Thread release = Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(300);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            held.close();
+        });
+        try {
+            assertThat(text(call("browser_page_read", json.createObjectNode()))).doesNotContain("login_in_progress");
+            assertThat(loginHold.held(dad.id())).isFalse();
+        } finally {
+            release.join();
+            held.close();
         }
     }
 
@@ -507,6 +520,26 @@ class McpBrowserTabToolsTest {
         assertThat(actions.findAll()).isEmpty();
         // 도구 줄은 원래 인자와 결과를 버리고 MCP 도구가 적은 사이트 이름만 남긴다(BrowserToolSites)
         assertThat(WithheldToolContent.browser(McpBrowserTabTools.CLICK)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("로그인 중 2단계 인증번호 화면을 누르려 하면 본인 인증 넘기기가 아니라 로그인 카드로 가라고 안내하고, 로그인 화면이 아닌 인증 화면만 본인 인증 넘기기로 안내한다")
+    void loginCodeScreenGoesToLoginCard() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = FREE.replace("\"elements\":", "\"authentication_required\":true,\"elements\":");
+        judgeRuns.answer("{\"login\": true, \"stage\": \"code\"}");
+        readBeforeAction();
+
+        String clicked = text(call("browser_page_click", click("e2")));
+        assertThat(clicked).contains("login_screen", "browser_login_needed").doesNotContain("identity_handoff_required");
+
+        // 로그인 판단은 화면마다 한 번이라 다른 화면(로그인과 무관한 본인 확인)으로 바꾼다
+        cdp.pageRead = cdp.pageRead.replace("https://mail.example.com/inbox", "https://mail.example.com/settings/verify");
+        judgeRuns.answer(NOT_LOGIN);
+        readBeforeAction();
+        assertThat(text(call("browser_page_click", click("e2")))).contains("identity_handoff_required", "type 은 identity");
+        assertThat(service.acts).isEmpty();
     }
 
 
@@ -879,6 +912,8 @@ class McpBrowserTabToolsTest {
         assertThat(text(nullMessage)).contains("not_login");
 
         cdp.pageRead = page("http://old.example.com/login", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"아이디\"}");
+        // 브라우저 서비스는 http 화면을 읽지 않고, 탭 목록의 주소로 https 가 아닌 화면인지 안다
+        cdp.pages.replaceAll(page -> new CdpTarget(page.id(), page.title(), "http://old.example.com/login"));
         judgeRuns.answer(LOGIN);
         assertThat(text(call("browser_login_needed", json.createObjectNode()))).contains("not_https");
         assertThat(McpInvalidParams.is(call("browser_login_needed", tabId("NOPE")))).isTrue();
@@ -964,7 +999,7 @@ class McpBrowserTabToolsTest {
             .contains("purchase_not_granted", "구매 맡김이 없어", "사람에게 넘기지 않는다", "기존 일을 고쳐 이어 가지 말고", "agent_delegate_steps", "새 구매 계획 카드")
             .doesNotContain("VERIFY", "추가 인증", "payment_handoff_required", "purchase_page_changed");
         for (String stage : List.of("VERIFY", "ORDER_SHEET")) {
-            assertThat(text(call("payment_handoff", json.createObjectNode().put("tab", "current").put("stage", stage))))
+            assertThat(text(call("browser_handoff", json.createObjectNode().put("type", "payment").put("tab", "current").put("stage", stage))))
                 .contains("refused", "구매 맡김이 없어", "새 구매 계획 카드")
                 .doesNotContain("결제 화면을 확인하지 못했다");
         }
@@ -1035,14 +1070,14 @@ class McpBrowserTabToolsTest {
         service.current = "OTHER";
         cdp.pageRead = authentication;
         call("browser_page_read", json.createObjectNode());
-        assertThat(text(call("payment_handoff", json.createObjectNode().put("tab", "current").put("stage", "VERIFY"))))
+        assertThat(text(call("browser_handoff", json.createObjectNode().put("type", "payment").put("tab", "current").put("stage", "VERIFY"))))
             .contains("refused", "결제 화면을 확인하지 못했다");
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
 
         service.current = "POPUP";
         cdp.pageRead = authentication;
         call("browser_page_read", json.createObjectNode());
-        assertThat(text(call("payment_handoff", json.createObjectNode().put("tab", "current").put("stage", "VERIFY"))))
+        assertThat(text(call("browser_handoff", json.createObjectNode().put("type", "payment").put("tab", "current").put("stage", "VERIFY"))))
             .contains("결제 화면을 사람에게 넘겼다");
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
@@ -1063,6 +1098,111 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_act", act("e1", "click", null)))).contains("payment_handoff_required", "VERIFY");
         assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true)))).contains("payment_handoff_required", "VERIFY");
         assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("비서가 사람 확인 화면을 browser_handoff 로 넘기면 지금 탭의 사람 확인 넘기기 카드가 비서 글과 함께 열리고, 다시 불러도 카드는 하나다")
+    void screenHandoffOpensBotCheckCard() throws Exception {
+        cdp.pageRead = page("https://mail.example.com/challenge", """
+            {"ref":"e1","kind":"button","label":"Verify you are human","free_click":true,"effect":"locked"}""");
+        readBeforeAction();
+        var handoff = json.createObjectNode().put("type", "human_check").put("tab", "current").put("message", "사람 확인을 풀어 주세요");
+
+        assertThat(text(call("browser_handoff", handoff))).contains("handed_off", "human_check");
+        assertThat(text(call("browser_handoff", handoff))).contains("handed_off");
+
+        var identity = json.createObjectNode().put("type", "identity").put("tab", "current");
+        assertThat(text(call("browser_handoff", identity))).as("같은 탭의 열린 카드는 종류가 달라도 그 카드를 쓴다").contains("handed_off");
+
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.BOT_CHECK);
+            assertThat(open.tab()).isEqualTo("TAB1");
+        });
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 일이 브라우저 차례를 쥐었으면 그 일의 화면을 자기 대화의 카드로 넘기지 않고 차례를 기다리라고 거절한다")
+    void screenHandoffNeedsTurn() throws Exception {
+        cdp.pageRead = page("https://mail.example.com/challenge", """
+            {"ref":"e1","kind":"button","label":"Verify you are human","free_click":true,"effect":"locked"}""");
+        turnOn(dad);
+        // 같은 사용자의 다른 대화 실행이 먼저 브라우저 차례를 쥐었다
+        AgentExecution other = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
+        assertThat(browserTurns.request(dad.id(), BrowserTurnKeys.of(other), conversation.id(), false).granted()).isTrue();
+        var handoff = json.createObjectNode().put("type", "human_check").put("tab", "current");
+
+        assertThat(text(call("browser_handoff", handoff))).contains("refused", "browser_turn_wait");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("주문서 화면을 결제가 아닌 type 으로 넘기면 결제 추적 없이 넘기지 않고 type payment 로 넘기라고 거절한다")
+    void screenHandoffRefusesPaymentScreen() throws Exception {
+        cdp.pageRead = page("https://mail.example.com/checkout", """
+            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"}""")
+            .replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
+        readBeforeAction();
+        var handoff = json.createObjectNode().put("type", "human_check").put("tab", "current");
+
+        assertThat(text(call("browser_handoff", handoff))).contains("refused", "type 을 payment");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다 했어요 뒤 이어 가는 새 실행이 같은 화면을 다시 넘겨도 같은 대화, 탭, 종류로 횟수를 이어 세어 세 번째는 멈추라고 거절한다")
+    void screenHandoffLimitSpansContinuations() throws Exception {
+        cdp.pageRead = page("https://mail.example.com/challenge", """
+            {"ref":"e1","kind":"button","label":"Verify you are human","free_click":true,"effect":"locked"}""");
+        var handoff = json.createObjectNode().put("type", "human_check").put("tab", "current");
+        for (int round = 0; round < 2; round++) {
+            // 이어 가기마다 새 루트 실행이 부른다
+            root = McpCallSigner.newRoot();
+            run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
+            readBeforeAction();
+            assertThat(text(call("browser_handoff", handoff))).as("round " + round).contains("handed_off");
+            var open = handoffs.open(current(dad), conversation.id());
+            handoffs.close(actions.findByPublicId(open.getFirst().handoffId()).orElseThrow(), false, HandoffOutcome.DONE);
+        }
+        root = McpCallSigner.newRoot();
+        run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
+        readBeforeAction();
+
+        assertThat(text(call("browser_handoff", handoff))).contains("refused", "두 번");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사용자가 넘기라고 한 화면은 횟수를 세지 않아 카드를 닫은 뒤에도 다시 넘기고, 카드 한 줄에 사용자 요청 표시를 단다")
+    void userAskedHandoffIsNotCapped() throws Exception {
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"보내기","free_click":true,"effect":"locked"}""");
+        readBeforeAction();
+        var asked = json.createObjectNode().put("type", "user_asked").put("tab", "current");
+        for (int round = 0; round < 3; round++) {
+            assertThat(text(call("browser_handoff", asked))).as("round " + round).contains("handed_off");
+            var open = handoffs.open(current(dad), conversation.id());
+            assertThat(open).singleElement().satisfies(card -> {
+                assertThat(card.need()).isEqualTo(HandoffNeed.UNEXPECTED_PAGE);
+                assertThat(card.note()).isEqualTo(ControlPlaneApprovals.USER_ASKED_NOTE);
+            });
+            handoffs.close(actions.findByPublicId(open.getFirst().handoffId()).orElseThrow(), false, HandoffOutcome.DONE);
+        }
+    }
+
+
+    @Test
+    @DisplayName("옛 이름 payment_handoff 로 부르면 넘기지 않고 browser_handoff 를 쓰라고 거절한다")
+    void oldPaymentHandoffNameIsRefused() throws Exception {
+        var handoff = json.createObjectNode().put("tab", "current").put("stage", "ORDER_SHEET");
+
+        assertThat(text(call("payment_handoff", handoff))).contains("renamed", "browser_handoff");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
 
 
@@ -1107,7 +1247,7 @@ class McpBrowserTabToolsTest {
         jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", conversation.id());
         var question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "발목 밴드 주문서까지 준비해 줘", Instant.now()));
         jdbc.update("UPDATE agent_execution SET question_message_id = ?, last_choice = FALSE WHERE id = ?", question.id(), run.id());
-        var plan = WorkPlan.of(List.of(), List.of("크림 한 세트"), List.of(new WorkPlan.Step("주문서 준비")), true);
+        var plan = WorkPlan.of(List.of(), List.of("크림 한 세트"), List.of(new WorkPlan.Step("주문서 준비")), true).withPurchasePreparation();
         var task = store.locked(dad.id(), now -> store.insertRows(null, 0, dad.id(), conversation.id(), run.id(), null,
             UUID.randomUUID().toString(), List.of(new NewSubtask("주문서 준비", run.agentId(), "주문서를 열고 넘긴다", List.of())),
             "발목 밴드 구매", now, json.writeValueAsString(plan)).getFirst());
@@ -1166,16 +1306,16 @@ class McpBrowserTabToolsTest {
             {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"locked"},
             {"ref":"e2","kind":"button","label":"더 보기","free_click":true,"effect":"locked"}""")
             .replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
-        var handoff = json.createObjectNode().put("tab", "current").put("stage", "ORDER_SHEET");
+        var handoff = json.createObjectNode().put("type", "payment").put("tab", "current").put("stage", "ORDER_SHEET");
         handoff.putObject("order").put("product", "두유").put("quantity", 2).put("amountKrw", 12000);
-        assertThat(text(call("payment_handoff", handoff))).contains("refused");
+        assertThat(text(call("browser_handoff", handoff))).contains("refused");
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("payment_handoff_required");
         assertThat(text(call("browser_page_click", click("e2")))).contains("payment_handoff_required");
         assertThat(text(call("browser_page_act", act("e2", "click", null)))).contains("payment_handoff_required");
         assertThat(service.acts).hasSize(1);
         cdp.pageRead = page("https://mail.example.com/session", """
             {"ref":"e1","kind":"button","label":"주문하기","human_only":true,"reason":"payment","effect":"locked"}""");
-        assertThat(text(call("payment_handoff", handoff))).contains("사람에게 넘겼다");
+        assertThat(text(call("browser_handoff", handoff))).contains("사람에게 넘겼다");
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.PAYMENT);
             assertThat(open.tab()).isEqualTo("TAB1");

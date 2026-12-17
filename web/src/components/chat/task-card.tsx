@@ -93,18 +93,18 @@ export type TaskCardProps = {
  * (multi-task-card spec DECISION12). 한 부품 안에서 가르면 줄이 늘어 모양이 바뀔 때 hook 순서가 바뀌어 부품을 나눈다.
  */
 export function TaskCardView(props: TaskCardProps) {
-  // 시작하지 않은 계획은 계획 카드다. 시작하면 같은 열쇠의 큰 작업 카드로 바뀐다(plan-preview spec DECISION5).
-  if (props.card.state === "PLAN" && props.card.plan !== null)
-    return (
-      <PlanCardView
-        card={props.card}
-        plan={props.card.plan}
-        actions={props.actions}
-      />
-    );
-  return isMultiWork(props.card) ? (
-    <WorkCardView {...props} />
-  ) : (
-    <SingleTaskCardView {...props} />
+  const { card, actions } = props;
+  const plan = card.plan ? (
+    <PlanCardView card={card} plan={card.plan} actions={actions} />
+  ) : null;
+  return (
+    <>
+      {plan}
+      {card.state === "PLAN" ? null : isMultiWork(card) ? (
+        <WorkCardView {...props} />
+      ) : (
+        <SingleTaskCardView {...props} />
+      )}
+    </>
   );
 }

@@ -1,0 +1,160 @@
+package com.bifos.assistant.browser.login.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.application.BrowserLoginHold;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.BrowserUsage;
+import com.bifos.assistant.browser.application.FakeLoginLink;
+import com.bifos.assistant.browser.application.dto.RunningBrowser;
+import com.bifos.assistant.browser.domain.BrowserLoginLink.Action;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
+import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import java.net.URI;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@DisplayName("브라우저 서비스로 로그인 화면 읽기")
+class LoginReadsTest {
+
+    private static final Long OWNER = 7L;
+    private static final String URL = "https://login.shop.example.com/signin";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final FakeLoginLink service = new FakeLoginLink();
+    private final BrowserScreenLink screens = mock(BrowserScreenLink.class);
+    private final BrowserLoginHold loginHold = new BrowserLoginHold();
+    private LoginReads reads;
+    private LoginElements elements;
+
+
+    @BeforeEach
+    void setUp() {
+        BrowserTabControl tabs = mock(BrowserTabControl.class);
+        UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-16T00:00:00Z"));
+        ReflectionTestUtils.setField(browser, "id", 11L);
+        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, URI.create("http://192.0.2.10:9999"))));
+        reads = new LoginReads(tabs, new BrowserUsage(), loginHold, service, screens);
+        elements = new LoginElements(mock(BrowserLoginDriver.class), reads, loginHold);
+    }
+
+
+    private static Map<String, Object> form(String url) {
+        return Map.of("top", true, "url", url, "timeOrigin", 1000.5, "newPassword", false, "marked", false,
+            "fields", List.of(Map.of("n", 0, "kind", "username", "empty", true, "invalid", false)));
+    }
+
+
+    private static Map<String, Object> screen(boolean top, String url, double origin, List<Map<String, Object>> elements, int texts) {
+        Map<String, Object> screen = new LinkedHashMap<>();
+        screen.put("top", top);
+        screen.put("url", url);
+        screen.put("title", "");
+        screen.put("timeOrigin", origin);
+        screen.put("texts", IntStream.range(0, texts).mapToObj(n -> Map.of("n", n, "text", "글" + n, "within", -1)).toList());
+        screen.put("elements", elements);
+        screen.put("frames", List.of());
+        return screen;
+    }
+
+
+    private static Map<String, Object> input(int n) {
+        return Map.of("n", n, "tag", "input", "type", "text", "label", "아이디" + n);
+    }
+
+
+    @Test
+    @DisplayName("첫 문서는 최상위 판정과 요약이 되고, 끼워진 화면은 CDP 로 읽던 때처럼 5개까지 화면 번호를 붙여 그림 없이 요소 60개, 글 40개까지 더한다")
+    void convertsFramesLikeCdpWalk() {
+        List<Map<String, Object>> documents = new ArrayList<>();
+        List<Map<String, Object>> frames = new ArrayList<>();
+        documents.add(Map.of("id", "TOP", "url", URL, "timeOrigin", 1000.5, "loader", "L0"));
+        frames.add(Map.of("frameId", "TOP", "form", form(URL), "screen", screen(true, URL, 1000.5, List.of(input(0)), 1)));
+        for (int i = 1; i <= 6; i++) {
+            String inner = "https://auth.shop.example.com/frame" + i;
+            List<Map<String, Object>> rows = new ArrayList<>(IntStream.range(0, 70).mapToObj(LoginReadsTest::input).toList());
+            rows.add(Map.of("n", 70, "tag", "img", "type", "", "label", "그림"));
+            documents.add(Map.of("id", "F" + i, "parent", "TOP", "url", inner, "timeOrigin", 2000.0 + i, "loader", "L" + i));
+            frames.add(Map.of("frameId", "F" + i, "form", form(inner), "screen", screen(false, inner, 2000.0 + i, rows, 50)));
+        }
+        JsonNode result = JSON.valueToTree(Map.of("documents", documents, "frames", frames));
+
+        LoginScreenDigest digest = LoginReads.digest(result);
+
+        assertThat(digest.url()).isEqualTo(URL);
+        assertThat(digest.inner()).extracting(LoginScreenDigest.Inner::index).containsExactly(1, 2, 3, 4, 5);
+        assertThat(digest.inner().getFirst()).isEqualTo(new LoginScreenDigest.Inner(1, "F1", "https://auth.shop.example.com/frame1", 2001.0));
+        assertThat(digest.elements()).filteredOn(element -> element.frame() == 2).hasSize(LoginScreenScript.INNER_ELEMENTS)
+            .allSatisfy(element -> assertThat(element.n()).isEqualTo(2 * LoginScreenDigest.FRAME_STEP + element.localN()))
+            .noneMatch(LoginScreenDigest.Element::image);
+        assertThat(digest.texts()).filteredOn(text -> text.frame() == 3).hasSize(LoginScreenScript.INNER_TEXTS);
+        assertThat(digest.texts()).extracting(LoginScreenDigest.Text::n).doesNotHaveDuplicates();
+        assertThat(LoginReads.top(result).form().fields()).hasSize(1);
+        assertThat(LoginReads.top(result).tabUrl()).isEqualTo(URL);
+    }
+
+
+    @Test
+    @DisplayName("요약은 판정만 먼저 읽어 최상위 호스트를 알고, 그 등록 도메인과 호스트, 읽기 식의 요소 번호를 붙여 같은 탭을 다시 읽는다")
+    void readsTopThenSite() {
+        service.handler = (action, request) -> FakeLoginLink.read("TOP", URL, form(URL), screen(true, URL, 1000.5, List.of(input(0)), 0));
+
+        Optional<LoginScreenDigest> digest = elements.digest(OWNER, "T1", List.of("e3", "e3", "e9"));
+
+        assertThat(digest).isPresent();
+        assertThat(service.requests(Action.READ)).containsExactly(Map.of("tabId", "T1", "purpose", "work"),
+            Map.of("tabId", "T1", "purpose", "work", "site", "example.com", "host", "login.shop.example.com", "refs", List.of("e3", "e9")));
+        assertThat(service.calls).extracting(FakeLoginLink.Call::caller).containsOnly(BrowserScreenLink.TOOL);
+    }
+
+
+    @Test
+    @DisplayName("로그인 흐름은 잠금이 지키는 탭만 로그인 용도로 읽고, 결제와 주문서 판정은 늘 작업 탭을 system 으로 읽는다")
+    void purposeFollowsGuardAndCaller() {
+        service.handler = (action, request) -> FakeLoginLink.read("TOP", URL, form(URL), screen(true, URL, 1000.5, List.of(), 0));
+        loginHold.guard(OWNER, "LOGIN1");
+
+        elements.digest(OWNER, "LOGIN1");
+        elements.digest(OWNER, "STUCK");
+        elements.systemDigest(OWNER, "LOGIN1");
+
+        assertThat(service.calls).extracting(call -> call.caller() + ":" + call.request().get("tabId") + ":" + call.request().get("purpose"))
+            .containsExactly("login:LOGIN1:login", "login:LOGIN1:login", "login:STUCK:work", "login:STUCK:work", "system:LOGIN1:work",
+                "system:LOGIN1:work");
+    }
+
+
+    @Test
+    @DisplayName("비서 도구가 읽는 http 나 공개 웹이 아닌 화면은 서비스가 거절해도 글 없이 쿼리를 뗀 주소만 담은 요약으로 돌려주고, 탭이 없으면 빈 값이다")
+    void refusedToolReadKeepsAddressOnly() {
+        when(screens.tabs(any(), any())).thenReturn(new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs("T1", List.of(
+            new BrowserScreenLink.Tab("T1", "http://login.shop.example.com/signin?next=secret"), new BrowserScreenLink.Tab("T2", "https://192.168.0.7/admin"),
+            new BrowserScreenLink.Tab("T3", URL)))));
+
+        assertThat(elements.digest(OWNER, "T1", List.of())).get().satisfies(digest -> {
+            assertThat(digest.url()).isEqualTo("http://login.shop.example.com/signin");
+            assertThat(digest.https()).isFalse();
+            assertThat(digest.elements()).isEmpty();
+            assertThat(digest.texts()).isEmpty();
+        });
+        assertThat(elements.digest(OWNER, "T2", List.of())).get().satisfies(digest -> assertThat(BrowserTabControl.nonPublicAddress(digest.url())).isTrue());
+        assertThat(elements.digest(OWNER, "T3", List.of())).as("https 공개 화면을 읽지 못했으면 판정하지 않는다").isEmpty();
+        assertThat(elements.digest(OWNER, "GONE", List.of())).isEmpty();
+        assertThat(elements.digest(OWNER, "T1")).as("로그인 흐름의 읽기는 주소만으로 대신하지 않는다").isEmpty();
+    }
+}

@@ -248,6 +248,14 @@ public class IntegrationTestDoubles {
     }
 
 
+    /** 메모리의 탭 창구의 읽기 답으로 화면을 읽는 브라우저 서비스의 로그인 동작이다. */
+    @Bean
+    @Primary
+    FakeCdpLoginLink fakeCdpLoginLink(FakeCdpTargets cdp) {
+        return new FakeCdpLoginLink(cdp);
+    }
+
+
     /** 메모리의 탭 창구에서 지금 화면을 골라 읽는 브라우저 서비스의 화면 동작이다. */
     @Bean
     @Primary

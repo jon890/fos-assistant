@@ -182,7 +182,7 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "planned_at", updatable = false)
     private Instant plannedAt;
 
-    /** 사람이 계획 카드의 「이대로 시작」 을 누른 시각이다. 로그인을 먼저 볼 계획은 시작하기 전까지 「시작 중」 이다. */
+    /** 서버가 계획의 시작 요청을 적은 시각이다. 로그인을 먼저 볼 계획은 시작하기 전까지 「시작 중」 이다. */
     @Column(name = "start_requested_at", updatable = false)
     private Instant startRequestedAt;
 

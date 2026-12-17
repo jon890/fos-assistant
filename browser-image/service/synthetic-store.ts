@@ -418,10 +418,7 @@ class StoreTools {
       this.store.stage === "handoff" ||
       this.store.stage === "handed_auth" ||
       Object.keys(input).some(
-        (key) =>
-          !["session", "steps", "handoff", "submission", "verify"].includes(
-            key,
-          ),
+        (key) => !["session", "steps", "handoff", "submission"].includes(key),
       ) ||
       !Array.isArray(input.steps) ||
       typeof input.handoff !== "boolean"
@@ -434,20 +431,6 @@ class StoreTools {
         const driver = playwrightDriver(this.page, session, engine);
         signal.throwIfAborted();
         const read = (await driver.read()) as StorePage;
-        if (input.verify === true) {
-          if (
-            input.steps.length ||
-            input.handoff ||
-            input.submission ||
-            this.store.stage !== "verify" ||
-            this.seen?.url !== read.url ||
-            this.seen?.document !== read.document
-          )
-            throw new ScreenFailure("blocked_site");
-          this.store.stage = "handed_auth";
-          this.store.history.push("handed_auth");
-          return { status: "handed_off" };
-        }
         if (!input.steps.length && !input.handoff) {
           if (input.submission != null) throw new ScreenFailure("blocked_site");
           this.seen = read;
@@ -495,7 +478,7 @@ class StoreTools {
           (input.handoff && input.steps.length > 1)
         )
           throw new ScreenFailure("page_changed");
-        // payment_handoff는 누를 요소 없이 방금 읽은 주문서 자체를 넘긴다.
+        // browser_handoff(type payment)는 누를 요소 없이 방금 읽은 주문서 자체를 넘긴다.
         if (input.handoff && input.steps.length === 0)
           return this.handOff(seen, read);
         const rows = screenRows(
