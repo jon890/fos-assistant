@@ -323,25 +323,36 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   ) {
     protectKeypad(overlay);
   }
-  // 상품의 구매 창과 실제 제출을 구분한다. 주소가 바뀌지 않는 주문서도 매 조작 직전에 다시 본다.
-  const paymentArea = Array.from(
+  // 주소가 바뀌지 않는 주문서와 이체 확인 창도 매 조작 직전에 다시 본다.
+  const headings = Array.from(
     document.querySelectorAll(
-      "h1,h2,h3,legend,[role=heading],[role=group][aria-label],fieldset[aria-label]",
+      "h1,h2,h3,legend,[role=heading],[role=group][aria-label],fieldset[aria-label],[role=dialog][aria-label],[role=alertdialog][aria-label],dialog[aria-label]",
     ),
-  ).some(
-    (el) =>
-      visible(el) &&
-      /^(주문서|주문\s*결제|결제\s*(수단|방법|정보|금액)|최종\s*결제|payment\s*(method|details)|checkout)/i.test(
-        clip(el.getAttribute("aria-label") || el.innerText),
-      ),
+  )
+    .filter(visible)
+    .map((el) => clip(el.getAttribute("aria-label") || el.innerText));
+  const transferArea = headings.some((name) =>
+    /^(?:최종)?(?:계좌)?(?:이체|송금)(?:하기|확인|확정|내용확인|정보확인|금액확인)?$/i.test(
+      name.replace(/\s/g, ""),
+    ),
+  );
+  const paymentArea = headings.some((name) =>
+    /^(주문서|주문\s*결제|결제\s*(수단|방법|정보|금액)|최종\s*결제|payment\s*(method|details)|checkout)/i.test(
+      name,
+    ),
   );
   const submitSelector = keySelector + ",a[href],a[onclick]";
   // 결제나 이체 화면의 확정 단추다. 이름과 단추의 구조를 함께 본다
   const submitLike = (el) => {
     if (!visible(el)) return false;
     const name = labelOf(el, kindOf(el)).replace(/\s/g, "");
+    const action = name.replace(/^(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW))/i, "");
     const transfer =
-      /^(?:이체확정|이체확인|송금확정|송금확인|confirmtransfer)$/i.test(name);
+      /^(?:(?:계좌)?(?:이체|송금)(?:하기|확정|확인)?|confirmtransfer)$/i.test(
+        action,
+      ) ||
+      (action !== name && action === "보내기") ||
+      (transferArea && /^(?:보내기|확인|확인하기|예|confirm)$/i.test(action));
     const payment =
       !purchaseAssigned &&
       /^(?:[\d,.]+원)?(?:결제하기|결제확정|주문확정|주문제출|결제|paynow|placeorder|confirmpayment)$/i.test(
@@ -350,6 +361,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     return (
       (transfer || payment) &&
       (paymentArea ||
+        transferArea ||
         (el.form && el.type === "submit") ||
         (el.matches(keySelector) && !el.hasAttribute("aria-expanded")) ||
         (el.tagName === "A" &&

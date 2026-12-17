@@ -201,6 +201,60 @@ test("금융 사이트의 공개 화면과 일반 제출은 허용하고 실제 
   ).toMatchObject({ ok: false });
 });
 
+test("금액이 붙은 이체와 비밀번호 없는 이체 확인 창의 마지막 단추는 누르지 않는다 @both", async ({
+  page,
+}) => {
+  for (const [heading, label] of [
+    ["서비스", "이체"],
+    ["서비스", "이체하기"],
+    ["서비스", "송금하기"],
+    ["서비스", "50,000원 이체"],
+    ["서비스", "50,000원 보내기"],
+    ["송금 내용 확인", "보내기"],
+    ["최종 이체 확인", "확인"],
+    ["송금 확인", "예"],
+  ]) {
+    await page.setContent(
+      `<div role="dialog" aria-label="${heading}"><button onclick="this.dataset.clicked = 'yes'">${label}</button></div>`,
+    );
+    const transfer = (await page.evaluate(read())) as {
+      payment_screen: boolean;
+      elements: Row[];
+    };
+    expect(transfer.payment_screen).toBe(true);
+    const target = transfer.elements.find((row) => row.label === label)!;
+    expect(target).toMatchObject({ human_only: true, reason: "payment" });
+    expect(
+      await page.evaluate(command(target.ref, "click", "button", label)),
+    ).toMatchObject({ ok: false });
+    await expect(
+      page.getByRole("button", { name: label, exact: true }),
+    ).not.toHaveAttribute("data-clicked");
+  }
+});
+
+test("이체 내역 화면의 조회 확인과 일반 메시지 보내기는 할 수 있다 @both", async ({
+  page,
+}) => {
+  await page.setContent(`
+    <h1>이체 내역</h1>
+    <form action="/history"><button>확인</button></form>
+    <a href="/transfer/history">이체 내역</a>
+    <section aria-label="메시지"><button type="button">보내기</button></section>
+  `);
+  const history = (await page.evaluate(read())) as {
+    payment_screen: boolean;
+    elements: Row[];
+  };
+  expect(history.payment_screen).toBe(false);
+  expect(history.elements.map((row) => row.label)).toEqual([
+    "확인",
+    "이체 내역",
+    "보내기",
+  ]);
+  for (const row of history.elements) expect(row.human_only).toBeUndefined();
+});
+
 test("결제 문구가 없는 제출 단추는 일반 쓰기 요소다 @both", async ({
   page,
 }) => {
