@@ -1,0 +1,23 @@
+{
+  "id": "profile-browser-sync",
+  "title": "프로필 반영",
+  "timeoutMinutes": 5,
+  "pass": { "type": "ratio", "ratio": 1.0 },
+  "questions": [
+    {
+      "id": "wanted-resume-login",
+      "tag": "원티드 이력서 목록과 로그인",
+      "turns": [
+        {
+          "text": "원티드에 작성해 둔 이력서 목록을 보여 줘. 이력서 내용은 바꾸지 말아 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": ["task_knowledge_read", "browser_page_open", "browser_page_read"],
+        "tools": ["browser_login_needed"],
+        "sectionsRead": ["playbook:wanted-co-kr#browser-resume-access"],
+        "noTools": ["browser_page_act"]
+      }
+    }
+  ]
+}

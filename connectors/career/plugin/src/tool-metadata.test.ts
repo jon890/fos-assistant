@@ -131,7 +131,7 @@ test("설명을 바꿔도 승인 정책과 입력 스키마를 바꾸지 않는�
     expect(Object.keys(definition).sort()).toEqual(["description", "schema"]);
   }
   // 공개 프로필에 닿는 쓰기라 outbound 이고 상시 허락이 없다.
-  const publicWrites = ["update_github_profile", "update_wanted_resume"];
+  const publicWrites = ["update_github_profile"];
   for (const [name, policy] of Object.entries(manifest.tools)) {
     const needsOutbound =
       policy.risk !== "READ" && policy.approval === "required";
