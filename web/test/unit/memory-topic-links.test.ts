@@ -24,3 +24,25 @@ test("주제 문서가 아닌 사람의 문서와 key 가 없는 기억은 링�
     [["left-ankle", { id: 5, title: "건강 영역의 발목" }]],
   );
 });
+
+test("합친 문서의 옛 key 를 풀고 현재 key 가 겹치면 현재 문서를 연다", () => {
+  const links = topicLinks([
+    {
+      id: 1,
+      key: "supplies",
+      kind: "TOPIC",
+      title: "보관한 준비물",
+    },
+    { id: 2, key: "current", kind: "TOPIC", title: "지금 쓰는 목록" },
+    {
+      id: 4,
+      key: "new",
+      kind: "TOPIC",
+      title: "합친 목록",
+      merge: { replacedKeys: ["supplies", "current", "with-no-row"] },
+    },
+  ]);
+  assert.equal(links.get("supplies")?.id, 1);
+  assert.equal(links.get("current")?.id, 2);
+  assert.equal(links.get("with-no-row")?.id, 4);
+});
