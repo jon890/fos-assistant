@@ -49,6 +49,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -119,7 +120,13 @@ public class BriefingStops {
         read.setReadOnly(true);
         Scan scan = new Scan(owner, now.minus(window));
         List<Picked> picked = read.execute(status -> scan.pickOpen(filter));
-        logVerdicts("맡길 일", owner, scan);
+        if (filter.boardKeys().isEmpty()) {
+            logVerdicts("맡길 일", owner, scan);
+        } else {
+            // 보드와 이어 하기는 보드를 읽을 때마다 부르므로 후보마다 줄을 남기지 않고 결과별 수 한 줄로 줄인다(task-catalog 설계 PR7 응답 시간)
+            log.info("보드 이어 하기 멈춘 일 후보 userId={} asked={} results={}", owner.id(), filter.boardKeys().size(),
+                scan.verdicts.stream().collect(Collectors.groupingBy(Verdict::result, TreeMap::new, Collectors.counting())));
+        }
         return stops(Objects.requireNonNull(picked), places);
     }
 
