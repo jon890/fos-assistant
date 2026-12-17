@@ -317,6 +317,40 @@ class ToolGuardEndpointTest {
 
 
     @Test
+    @DisplayName("매일 깨우기 turn 과 그 turn 이 맡긴 하위 작업 실행의 셸, 파일, 코드 실행은 allow 이다")
+    void scheduledCheckTreeAllowsShellTools() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        Conversation check = checkConversation(root);
+        AgentExecution turn = running(root, check.id(), null);
+        checkRow(check.id(), CheckTrigger.SCHEDULED, turn.id());
+        String subtaskRoot = "fos-" + UUID.randomUUID();
+        running(subtaskRoot, check.id(), turn.id());
+
+        assertAllowed(ask("terminal", root, root));
+        assertAllowed(ask("write_file", root, root));
+        assertAllowed(ask("execute_code", root, root));
+        assertAllowed(ask("terminal", subtaskRoot, subtaskRoot));
+        assertAllowed(ask("write_file", subtaskRoot, subtaskRoot));
+    }
+
+
+    @Test
+    @DisplayName("사건 살펴보기가 맡긴 하위 작업 실행도 셸 계열은 allow 이고 화면 조작은 block 이다")
+    void eventCheckSubtaskAllowsOnlyShellTools() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        Conversation check = checkConversation(root);
+        AgentExecution turn = running(root, check.id(), null);
+        checkRow(check.id(), CheckTrigger.EVENT, turn.id());
+        String subtaskRoot = "fos-" + UUID.randomUUID();
+        running(subtaskRoot, check.id(), turn.id());
+
+        assertAllowed(ask("terminal", subtaskRoot, subtaskRoot));
+        assertAllowed(ask("write_file", subtaskRoot, subtaskRoot));
+        assertBlocked(ask("browser_click", subtaskRoot, subtaskRoot), "새 사건 살펴보기");
+    }
+
+
+    @Test
     @DisplayName("사람이 없는 실행과 그 실행이 맡긴 자식의 그림 만들기는 block 이고 다른 도구는 allow 이다")
     void imageGenerationIsBlockedInUnattendedTree() throws Exception {
         String root = "fos-" + UUID.randomUUID();
