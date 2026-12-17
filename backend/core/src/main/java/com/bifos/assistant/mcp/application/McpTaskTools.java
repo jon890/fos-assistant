@@ -107,13 +107,13 @@ public class McpTaskTools {
                     "notify", Map.of("type", "string", "enum", NOTIFY)),
                 List.of("task")),
             definition(SET_STATE,
-                "사용자가 예약 작업을 멈추거나(paused) 다시 켜 달라고(active) 하면 바로 한다. 다시 켜면 다음 시각부터 돈다. " + FAILURE_RULE,
+                "사용자가 예약 작업의 일시 정지(paused)나 재개(active)를 요청하면 바로 한다. 앞으로 필요 없다는 말에는 task_delete 로 승인을 요청한다. 다시 켜면 다음 시각부터 돈다. " + FAILURE_RULE,
                 Map.of(
                     "task", Map.of("type", "string", "description", TASK_ARG),
                     "state", Map.of("type", "string", "enum", STATES)),
                 List.of("task", "state")),
             definition(DELETE,
-                "사용자가 예약 작업을 지워 달라고 하면 지우기 승인 카드를 띄운다. 이 도구는 지우지 않는다. 사용자가 카드에서 승인해야 지워지므로 "
+                "사용자가 예약 작업을 지워 달라거나 앞으로 필요 없다고 하면 삭제 승인 카드를 띄운다. 사용자가 카드에서 승인해야 지워지므로 "
                     + "지웠다고 말하지 않고 승인 카드에서 승인하면 지워진다고 알린다. " + FAILURE_RULE,
                 Map.of("task", Map.of("type", "string", "description", TASK_ARG)),
                 List.of("task")));
