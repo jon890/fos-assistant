@@ -60,9 +60,10 @@ public class ProviderLogins {
             List<OfferedProvider> shown = LoginJudging.offered(entry, entry.shown);
             List<LoginMethod.Option> options = shown.stream().map(OfferedProvider::option).toList();
             Optional<LoginMethod.Option> chosen = shown.stream().filter(each -> each.choice().id().equals(choiceId)).findFirst()
-                .map(OfferedProvider::option).or(() -> remembered(userId, entry, shown, choiceId));
+                .map(OfferedProvider::option);
             int before = entry.presses;
-            Optional<Judged> pressed = chosen.flatMap(option -> steps.press(entry, option, options, true));
+            Optional<Judged> pressed = chosen.or(() -> remembered(userId, entry, shown, choiceId))
+                .flatMap(option -> steps.press(entry, option, options, true, chosen.isPresent()));
             if (pressed.isPresent()) {
                 log.info("card provider login step site={} step={}", entry.site, pressed.get().step());
                 return logins.collapse(entry, before, LoginCardMarks.PROVIDER, logins.applied(entry, pressed.get()));

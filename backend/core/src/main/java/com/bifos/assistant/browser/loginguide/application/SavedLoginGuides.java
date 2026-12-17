@@ -52,9 +52,13 @@ public class SavedLoginGuides {
     public SavedLoginList attach(Long userId, SavedLoginList list) {
         Set<String> loginSites = list.items().stream().filter(item -> item.kind() == SavedLoginKind.LOGIN)
             .map(SavedLoginList.Item::site).collect(Collectors.toSet());
-        Set<String> withValues = loginSites.isEmpty() ? Set.of() : repository.findByUserIdOrderBySiteAsc(userId).stream()
+        List<BrowserSavedLogin> rows = loginSites.isEmpty() ? List.of() : repository.findByUserIdOrderBySiteAsc(userId);
+        Set<String> withValues = rows.stream()
             .filter(BrowserSavedLogin::hasValues).map(BrowserSavedLogin::site).collect(Collectors.toSet());
-        return attach(list, withValues, guides(loginSites), purchaseMode.lastChoice());
+        Set<String> confirmedSites = rows.stream().filter(row -> row.kind() == SavedLoginKind.LOGIN)
+            .filter(row -> LoginMethod.parse(row.loginMethod()).filter(LoginMethod::userSelected).isPresent())
+            .map(BrowserSavedLogin::site).collect(Collectors.toSet());
+        return attach(list, withValues, confirmedSites, guides(loginSites), purchaseMode.lastChoice());
     }
 
 
@@ -75,13 +79,15 @@ public class SavedLoginGuides {
      * 목록의 {@code items} 줄마다 설명을 붙인다. 지운 줄에는 붙이지 않는다.
      *
      * @param withValues 아이디와 비밀번호가 저장된 로그인 줄의 사이트
+     * @param confirmedSites 사용자가 제공자를 골랐다고 확인된 로그인 줄의 사이트
      * @param guides 로그인 줄의 사이트마다 공용 작업 지식 안내. 읽지 못했으면 빈 표를 준다
      * @param lastChoice 구매의 신규 접수가 마지막 선택으로 바뀌었는가
      */
-    static SavedLoginList attach(SavedLoginList list, Set<String> withValues, Map<String, List<SiteGuide>> guides, boolean lastChoice) {
+    static SavedLoginList attach(SavedLoginList list, Set<String> withValues, Set<String> confirmedSites, Map<String, List<SiteGuide>> guides,
+        boolean lastChoice) {
         List<Item> items = list.items().stream().map(item -> item.withGuide(item.kind() == SavedLoginKind.SIMPLE_AUTH
             ? identity(item, lastChoice)
-            : login(item, list.items(), withValues.contains(item.site()), guides.getOrDefault(item.site(), List.of()), lastChoice)))
+            : login(item, list.items(), withValues.contains(item.site()), confirmedSites, guides.getOrDefault(item.site(), List.of()), lastChoice)))
             .toList();
         return new SavedLoginList(list.available(), items, list.deleted());
     }
@@ -93,8 +99,8 @@ public class SavedLoginGuides {
     }
 
 
-    private static Guide login(Item item, List<Item> all, boolean hasValues, List<SiteGuide> guides, boolean lastChoice) {
-        boolean provider = providerAccount(item, all, hasValues);
+    private static Guide login(Item item, List<Item> all, boolean hasValues, Set<String> confirmedSites, List<SiteGuide> guides, boolean lastChoice) {
+        boolean provider = providerAccount(item, all, hasValues, confirmedSites);
         List<Ability> abilities = new ArrayList<>(guides.stream().filter(guide -> guide.summary() != null)
             .map(guide -> new Ability(guide.name(), guide.summary())).toList());
         if (abilities.isEmpty() && !provider) {
@@ -118,14 +124,14 @@ public class SavedLoginGuides {
 
 
     /**
-     * 간편 로그인 계정 역할인가. 스위치가 켜진 같은 사용자의 다른 로그인 줄이 이 사이트를 제공자로 기록했고, 이 줄이 다시 로그인에 쓰일 수 있을 때다. 쓰일 수 있다는 것은 저장값을
-     * 꺼내는 {@code SavedLogins.open} 의 조건과 같다. 제공자를 모르는 옛 기록은 세지 않는다.
+     * 간편 로그인 계정 역할인가. 스위치가 켜진 다른 로그인 줄에서 사용자가 이 사이트를 제공자로 골랐고, 이 줄이 다시 로그인에 쓰일 수 있을 때다. 쓰일 수 있다는
+     * 것은 저장값을 꺼내는 {@code SavedLogins.open} 의 조건과 같다.
      */
-    static boolean providerAccount(Item item, List<Item> all, boolean hasValues) {
+    static boolean providerAccount(Item item, List<Item> all, boolean hasValues, Set<String> confirmedSites) {
         if (!hasValues || !item.enabled() || !item.status().usable()) {
             return false;
         }
-        return all.stream().filter(other -> other != item && other.kind() == SavedLoginKind.LOGIN && other.enabled()
+        return all.stream().filter(other -> other.kind() == SavedLoginKind.LOGIN && other.enabled() && confirmedSites.contains(other.site())
             && !other.site().equals(item.site()))
             .map(Item::method).filter(Objects::nonNull)
             .anyMatch(method -> method.kind() == LoginMethod.Kind.PROVIDER && method.providerSite() != null

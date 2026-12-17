@@ -23,7 +23,7 @@ type Required = {
   name: string;
   // needs.changes.outputs 의 판정 값 이름
   flag: string;
-  // 결과를 합칠 검사 job. 앞에서부터 success 가 아닌 첫 결과를 쓰고, 모두 success 면 success 다.
+  // 함께 실행하거나 함께 건너뛰는 검사 job.
   works: string[];
   // works 의 job 결과 대신 쓰는 값. web 은 quality job 안의 웹 단계 결과로 판정한다.
   result?: (needs: Needs) => string | undefined;
@@ -34,9 +34,23 @@ type Required = {
 };
 
 export const SHARDS = 3;
+export const BACKEND_JOBS = [
+  "backend-unit-core",
+  "backend-unit-connector",
+  "backend-unit-chat",
+  "backend-unit-rest",
+  "backend-mysql-1",
+  "backend-mysql-2",
+];
+export const BROWSER_SHARDS = ["desktop", "mobile"].flatMap((project) =>
+  Array.from(
+    { length: SHARDS },
+    (_, index) => `browser-${project}-shard-${index + 1}`,
+  ),
+);
 
 export const REQUIRED: Required[] = [
-  { name: "backend", flag: "backend", works: ["backend-tests"] },
+  { name: "backend", flag: "backend", works: BACKEND_JOBS },
   {
     name: "web",
     flag: "web",
@@ -53,23 +67,26 @@ export const REQUIRED: Required[] = [
   {
     name: "browser-mobile",
     flag: "browser",
-    works: ["browser-backend", "browser"],
+    works: ["browser-backend", ...BROWSER_SHARDS],
     shards: "mobile",
   },
   {
     name: "browser-desktop",
     flag: "browser",
-    works: ["browser-backend", "browser"],
+    works: ["browser-backend", ...BROWSER_SHARDS],
     shards: "desktop",
   },
 ];
 
-/** works 의 결과를 하나로 합친다. 모두 success 여야 success 다. */
+/** 모두 성공했거나 모두 생략됐을 때에만 그 결과를 쓴다. */
 export function combined(needs: Needs, works: string[]): string | undefined {
   const results = works.map((work) => needs[work]?.result);
-  // 결과가 없는 job(undefined)도 success 가 아니다. find 는 undefined 를 찾아도 「없음」 과 구분하지 못해 index 로 고른다.
-  const index = results.findIndex((result) => result !== "success");
-  return index === -1 ? "success" : results[index];
+  if (results.every((result) => result === "success")) return "success";
+  if (results.every((result) => result === "skipped")) return "skipped";
+  const index = results.findIndex(
+    (result) => result !== "success" && result !== "skipped",
+  );
+  return index === -1 ? "mixed" : results[index];
 }
 
 /** shard 조회 없이 필수 검사 이름마다 통과를 정한다. shard 를 봐야 하는 이름은 shardCheck 가 마저 본다. */
