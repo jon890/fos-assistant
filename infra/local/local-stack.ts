@@ -166,15 +166,28 @@ function writeSecretFile(file: string, content: string): void {
   chmodSync(file, 0o600);
 }
 
-/** 대시보드 인증 제공자가 받는 비밀값을 보존하고, 문자 종류가 부족한 옛 값을 교체한다. */
+/** Hermes dashboard_auth 의 assess_secret_strength 기준이다. */
+function acceptedDashboardToken(token: string): boolean {
+  const counts = new Map<string, number>();
+  const characters = [...token];
+  for (const character of characters)
+    counts.set(character, (counts.get(character) ?? 0) + 1);
+  if (characters.length < 43 || counts.size < 16) return false;
+  let bits = 0;
+  for (const count of counts.values())
+    bits -= count * Math.log2(count / characters.length);
+  return bits >= 128;
+}
+
+/** Hermes 대시보드가 받는 비밀값을 보존하고 기준에 못 미치는 옛 값을 교체한다. */
 export function ensureDashboardToken(file: string): string {
   const existing = existsSync(file) ? readFileSync(file, "utf-8").trim() : "";
-  if (new Set(existing).size >= 16) return existing;
+  if (acceptedDashboardToken(existing)) return existing;
 
   let token: string;
   do {
     token = randomBytes(32).toString("base64url");
-  } while (new Set(token).size < 16);
+  } while (!acceptedDashboardToken(token));
   writeSecretFile(file, token);
   return token;
 }

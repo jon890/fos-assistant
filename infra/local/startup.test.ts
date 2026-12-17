@@ -31,6 +31,19 @@ test("문자 종류가 부족한 대시보드 토큰은 교체하고 다음 기�
   assert.equal(ensureDashboardToken(file), token);
 });
 
+test("문자 종류가 충분해도 나머지 인증 기준에 못 미치면 교체하고 유효한 옛 토큰은 유지한다", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "local-dashboard-strength-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "dashboard-token");
+  for (const weak of ["0123456789abcdef", "0".repeat(49) + "123456789abcdef"]) {
+    writeFileSync(file, weak);
+    assert.notEqual(ensureDashboardToken(file), weak);
+  }
+  const legacy = "0123456789abcdef".repeat(4);
+  writeFileSync(file, legacy);
+  assert.equal(ensureDashboardToken(file), legacy);
+});
+
 test("기존 슬롯이 관리하는 Hermes 에이전트에서 빠진 셸 기본 도구만 복구한다", async () => {
   const local = {
     code: "test",
