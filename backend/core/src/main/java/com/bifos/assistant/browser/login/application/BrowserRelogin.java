@@ -85,13 +85,12 @@ public class BrowserRelogin {
 
 
     /**
-     * 그 사이트에 해 볼 저장한 로그인이 있는가(in-chat-login 설계 「PR10 저장한 로그인 먼저」, 스펙 REQ36). 그 사이트 줄의 저장값이나 기억한 방식, 그 사용자의
-     * 다른 사이트 줄(간편 로그인 제공자일 수 있다) 가운데 쓸 수 있는 것이 있으면 참이다. 그 사이트 줄의 스위치를 껐으면 거짓이다. {@link #attempt} 가 판단 전에
-     * 건너뛰는 조건과 같다. DB 만 본다. 던지지 않는다.
+     * 비서가 연 로그인 주소를 판단할 수 있는가(in-chat-login 설계 「PR10 저장한 로그인 먼저」, 스펙 REQ36). 저장한 로그인이 없어도 화면에 따라
+     * 카드에 간편 로그인 선택지를 보인다. 저장 기능이나 그 사이트의 스위치를 껐으면 거짓이다. DB 만 본다. 던지지 않는다.
      */
     public boolean worthTrying(Long userId, String site) {
         try {
-            if (!savedLogins.available() || !savedLogins.anyReady(userId)) {
+            if (!savedLogins.available()) {
                 return false;
             }
             ReloginOrder.Row siteRow = siteRow(userId, site);
@@ -188,8 +187,8 @@ public class BrowserRelogin {
         LoginForm form = read.get();
         String site = LoginSites.site(form.host()).orElse(form.host());
         ReloginOrder.Row siteRow = siteRow(userId, site);
-        // 그 사이트의 스위치를 껐으면 바로 로그인하지 않는다. 사이트 줄이 없으면 화면의 제공자 가운데 저장한 것이 있을 수 있어 판단까지 간다
-        if ((siteRow != null && !siteRow.enabled()) || !savedLogins.anyReady(userId)) {
+        // 로그인 주소로 들어온 경우에는 직접 고를 제공자 단추가 있는지도 판단한다
+        if ((siteRow != null && !siteRow.enabled()) || (!atLoginUrl && siteRow == null)) {
             return Relogin.skipped(site);
         }
         CompletableFuture<Relogin> mine = new CompletableFuture<>();
@@ -274,14 +273,18 @@ public class BrowserRelogin {
             return Relogin.skipped(site);
         }
         List<LoginMethod.Option> buttons = LoginJudging.offered(base, judged.get()).stream().map(OfferedProvider::option).toList();
-        if (known != null && known.kind() == LoginMethod.Kind.PROVIDER && buttons.stream().noneMatch(button -> ReloginOrder.remembers(known, button))) {
+        List<LoginMethod.Option> remembered = buttons.stream().filter(button -> ReloginOrder.remembers(known, button)).toList();
+        if (known != null && known.kind() == LoginMethod.Kind.PROVIDER && remembered.isEmpty()) {
             // 기억한 방식의 단추가 이 화면에 없다. 다른 방식이 있으면 그것으로 하고, 없으면 카드가 선택지를 보인다
             savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
         }
-        List<String> providerSites = buttons.stream().map(LoginMethod.Option::site).filter(each -> each != null).toList();
-        List<ReloginOrder.Way> ways = ReloginOrder.order(siteRow, judgment.username() != null || judgment.password() != null, buttons,
+        List<String> providerSites = remembered.stream().map(LoginMethod.Option::site).filter(each -> each != null).toList();
+        List<ReloginOrder.Way> ways = ReloginOrder.order(siteRow, judgment.username() != null || judgment.password() != null, remembered,
             savedLogins.rows(userId, providerSites), provider -> blocked.test("https://" + provider + "/"));
         if (ways.isEmpty()) {
+            if (atLoginUrl && !buttons.isEmpty()) {
+                return new Relogin(ReloginOutcome.PROVIDER_CHOICE, null, false, site, LoginStep.CREDENTIALS, null, null);
+            }
             return Relogin.skipped(site);
         }
         Runnable started = () -> {

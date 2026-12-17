@@ -26,10 +26,10 @@ import org.springframework.stereotype.Service;
  * 「PR9 저장한 방식으로 바로 로그인」, 스펙 REQ21, REQ26).
  *
  * <p>{@link BrowserRelogin} 이 자리를 잡고 시도 상한과 경계를 보고 멈춘 탭을 판단한 뒤 방식 차례대로 부른다. Control Plane 이 새로 연 로그인 탭의 최상위가
- * 그 사이트(등록 도메인)일 때만 그 제공자의 단추를 누르고, 카드의 간편 로그인과 같은 길({@link ProviderSteps#press})로 계정 사이트의 저장값을 넣는다. 처음
- * 쓰는 사이트와 제공자 조합이어도 사이트 화면의 제공자 단추는 누르고, 제공자 쪽의 계정 고르기와 동의 화면의 단추는 누르지 않는다(스펙 REQ30). 시도와 결과는
- * 사이트 줄이 있으면 사이트 줄에 남기고, 계정 사이트 줄의 시도와 결과는 {@link ProviderSteps} 가 남긴다. 사이트 줄은 {@code RECHECK} 가 되지 않는다. 끝나면
- * 사이트 줄에 방식을 기록한다(줄이 없으면 방식만 있는 줄을 만든다). 결과에는 다음 방식으로 넘어갈지를 시도 하나로 단다. 단추 글과 주소는 로그에 넣지 않는다.
+ * 그 사이트(등록 도메인)이고 사용자가 그 사이트에서 고른 방식이 그대로일 때만 제공자 단추를 누른다. 카드의 간편 로그인과 같은 길({@link ProviderSteps#press})로
+ * 계정 사이트의 저장값을 넣는다. 시도와 결과는 사이트 줄에 남기고, 계정 사이트 줄의 시도와 결과는 {@link ProviderSteps} 가 남긴다. 사이트 줄은
+ * {@code RECHECK} 가 되지 않는다. 끝나면
+ * 사이트 줄의 방식을 갱신한다. 결과에는 다음 방식으로 넘어갈지를 시도 하나로 단다. 단추 글과 주소는 로그에 넣지 않는다.
  * 트랜잭션 밖에서 부른다.
  */
 @Slf4j
@@ -67,10 +67,10 @@ public class ProviderRelogin {
         }
         entry.tab = opened.get();
         ReloginOrder.Row siteRow = savedLogins.rows(userId, List.of(site)).get(LoginSites.key(site));
-        if (siteRow != null && !siteRow.enabled()) {
-            // 로그인 탭이 잠금을 잡기 전에 사용자가 그 사이트의 스위치를 껐다
+        if (siteRow == null || !siteRow.enabled() || !ReloginOrder.remembers(siteRow.method(), chosen)) {
+            // 로그인 탭이 잠금을 잡기 전에 사용자가 사이트의 스위치나 방식을 바꿨을 수 있다
             logins.discard(entry);
-            return stopped(Relogin.skipped(site), chosen);
+            return Relogin.skipped(site);
         }
         if (!LoginSites.belongs(entry.tab.loginHost(), site)) {
             // 새 로그인 탭의 최상위가 그 사이트(등록 도메인) 밖이다. 제공자 단추를 누르지 않는다(스펙 REQ30)
@@ -107,7 +107,7 @@ public class ProviderRelogin {
         entry.step = judged.step();
         entry.progress = judged.progress();
         if (judged.step() == LoginStep.DONE) {
-            // 고른 단추와 판단이 찾은 제공자 등록 도메인을 사이트 줄의 방식으로 남긴다. 줄이 없으면 방식만 있는 줄을 만든다(설계 「PR7 로그인 방식 저장」)
+            // 실제로 쓴 단추와 제공자 등록 도메인으로 사이트 줄의 방식을 갱신한다
             savedLogins.rememberProvider(userId, entry.site, entry.tab.loginHost(), entry.provider.method(entry.submits > 0));
             fill.reportKept(entry);
             logins.discard(entry);

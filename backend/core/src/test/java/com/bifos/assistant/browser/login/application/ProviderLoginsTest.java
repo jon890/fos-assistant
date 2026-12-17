@@ -501,9 +501,10 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("계정 사이트 저장값은 그 줄의 로그인 호스트일 때만 넣고 계정 줄에 시도와 사용을 남긴다. 막음 기록은 남기지 않는다")
+    @DisplayName("제공자 저장값만 있으면 카드에 사이트 칸과 제공자 선택지를 보이고, 사용자가 고른 뒤 저장값을 써서 사이트의 방식으로 기억한다")
     void savedAccountValuesFillOnlyTheirHost() {
         when(saved.available()).thenReturn(true);
+        rows.put("momo-id.net", new ReloginOrder.Row(true, true, LoginMethod.site(), 0));
         when(saved.target(OWNER, "momo-id.net")).thenReturn(Optional.of(new SavedLoginTarget("accounts.momo-id.net", 0, null)));
         when(saved.open(eq(OWNER), eq("momo-id.net"), anySet())).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
             SECRET.getBytes(StandardCharsets.UTF_8))));
@@ -513,12 +514,22 @@ class ProviderLoginsTest {
             loginTabReturns();
         };
 
+        Relogin automatic = relogin.attemptAtLoginUrl(OWNER, "STUCK", 41L);
+        assertThat(automatic.outcome()).isEqualTo(ReloginOutcome.PROVIDER_CHOICE);
+        assertThat(automatic.tries()).isEmpty();
+        assertThat(providerPresses()).isZero();
+        LoginCardState offered = card();
+        assertThat(offered.fields()).containsExactly("username", "password");
+        assertThat(offered.providers()).extracting(LoginCardState.Choice::label).contains(LABEL);
+
         LoginCardState state = choose(LABEL);
 
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET);
         verify(saved).markAttempt(OWNER, "momo-id.net");
         verify(saved).recordValuesUsed(OWNER, "momo-id.net");
+        verify(saved).rememberProvider(eq(OWNER), eq("example.com"), eq("www.shop.example.com"),
+            argThat(method -> method.kind() == LoginMethod.Kind.PROVIDER && "momo-id.net".equals(method.providerSite())));
         verify(saved, never()).record(anyLong(), anyString(), eq(SavedLoginEvent.BLOCKED), any());
         verify(saved, never()).record(eq(OWNER), eq("example.com"), any(), any());
         assertThat(savedSites).isEmpty();
@@ -1093,7 +1104,7 @@ class ProviderLoginsTest {
     @DisplayName("기억한 방식의 다시 로그인도 사이트 줄의 시도 상한(1시간 3번)에 이르면 누르지 않고 상한 기록만 남긴다")
     void reloginByMethodRespectsRateLimit() {
         when(saved.available()).thenReturn(true);
-        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(LABEL, "모모", List.of()), null, 3));
+        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(LABEL, "모모", List.of()), 3));
 
         Relogin result = relogin.attempt(OWNER, "STUCK", 46L);
 
@@ -1128,6 +1139,6 @@ class ProviderLoginsTest {
     /** 사이트 줄에 그 글의 간편 로그인 방식만 기억해 둔다. */
     private void remembered(String label) {
         when(saved.available()).thenReturn(true);
-        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(label, label.split("로 ")[0], List.of()), null, 0));
+        rows.put("example.com", new ReloginOrder.Row(true, false, LoginMethod.provider(label, label.split("로 ")[0], List.of()), 0));
     }
 }

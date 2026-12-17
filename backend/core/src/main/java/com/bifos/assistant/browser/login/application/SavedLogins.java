@@ -171,7 +171,7 @@ public class SavedLogins implements BrowserStartupCookies {
         return sites.stream().map(LoginSites::key).distinct().flatMap(site -> repository.findByUserIdAndSite(userId, site).stream())
             .collect(Collectors.toMap(BrowserSavedLogin::site, row -> new ReloginOrder.Row(row.enabled(),
                 ready(row) && row.hasValues() && row.readHistory().recentAttempts(now) < BrowserRelogin.MAX_ATTEMPTS,
-                LoginMethod.parse(row.loginMethod()).orElse(row.hasValues() ? LoginMethod.site() : null), row.lastUsedAt(),
+                LoginMethod.parse(row.loginMethod()).orElse(row.hasValues() ? LoginMethod.site() : null),
                 row.readHistory().recentAttempts(now))));
     }
 
