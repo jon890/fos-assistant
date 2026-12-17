@@ -630,7 +630,8 @@ class ChatServiceTest {
 
         ChatTurn turn = chat.send(dad, null, "안녕", "dad");
         ChatTurn scheduled = chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업",
-            "오늘 할 일을 정리해 줘", null, event -> { });
+            "오늘 할 일을 정리해 줘", null, event -> {
+            });
 
         assertThat(turn.executionId()).isNotEqualTo(scheduled.executionId());
         assertThat(stub().received()).hasSize(2);
