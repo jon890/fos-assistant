@@ -1,8 +1,16 @@
 "use client";
 
+import { Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 
 const MEMORY_EXPORT_PROMPT = `저에 대해 알고 있는 정보를 아래 항목별로 빠짐없이 정리해 주세요.
 
@@ -61,41 +69,56 @@ export function MemoryImportGuide() {
   }
 
   return (
-    <details className="mb-4 rounded-md border border-border">
-      <summary className="cursor-pointer rounded-md px-3 py-2 text-sm font-semibold">
-        다른 서비스에서 옮겨 오기
-      </summary>
-      <div className="space-y-3 px-3 pb-3 text-sm">
-        <ol className="list-decimal space-y-1 pl-5">
-          <li>아래 프롬프트를 복사해 ChatGPT 같은 서비스에 보내 주세요.</li>
-          <li>
-            {`나온 답을 이 비서와의 대화에 붙여 넣고, 끝에 "기억해 줘"라고 보내 주세요.`}
-          </li>
-          <li>
-            비서가 주제별로 나눠 기억해요. 부를 이름, 사는 지역, 기념일, 직업
-            같은 정보는 내 프로필에 넣어요.
-          </li>
-        </ol>
-        <p className="whitespace-pre-wrap break-words rounded-md bg-muted p-3">
-          {MEMORY_EXPORT_PROMPT}
-        </p>
+    <Dialog>
+      <DialogTrigger asChild>
         <Button
-          type="button"
           variant="outline"
-          size="xs"
-          onClick={() => void copyPrompt()}
+          size="sm"
+          aria-label="다른 서비스에서 옮겨 오기"
         >
-          복사
+          <Download aria-hidden className="size-4" />
+          옮겨 오기
         </Button>
-        {notice ? (
-          <Notice
-            variant={notice === "copied" ? "success" : "error"}
-            role="status"
+      </DialogTrigger>
+      <DialogContent
+        className="max-h-[85dvh] overflow-y-auto sm:max-w-lg"
+        aria-describedby={undefined}
+      >
+        <DialogHeader>
+          <DialogTitle>다른 서비스에서 옮겨 오기</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>아래 프롬프트를 복사해 ChatGPT 같은 서비스에 보내 주세요.</li>
+            <li>
+              {`나온 답을 이 비서와의 대화에 붙여 넣고, 끝에 "기억해 줘"라고 보내 주세요.`}
+            </li>
+            <li>
+              비서가 주제별로 나눠 기억해요. 부를 이름, 사는 지역, 기념일, 직업
+              같은 정보는 내 프로필에 넣어요.
+            </li>
+          </ol>
+          <p className="whitespace-pre-wrap break-words rounded-md bg-muted p-3">
+            {MEMORY_EXPORT_PROMPT}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => void copyPrompt()}
           >
-            {COPY_NOTICE_TEXT[notice]}
-          </Notice>
-        ) : null}
-      </div>
-    </details>
+            복사
+          </Button>
+          {notice ? (
+            <Notice
+              variant={notice === "copied" ? "success" : "error"}
+              role="status"
+            >
+              {COPY_NOTICE_TEXT[notice]}
+            </Notice>
+          ) : null}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

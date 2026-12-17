@@ -1,5 +1,9 @@
 /** 본문의 `[[key]]` 가 가리키는 주제 문서다. */
-export type TopicTarget = { id: number; title: string };
+export type TopicTarget = { id: number; title: string; replaced?: true };
+
+export function topicHref(target: TopicTarget) {
+  return `/memory?memory=${target.id}${target.replaced ? "&merged=1" : ""}`;
+}
 
 type MdNode = {
   type: string;
@@ -55,7 +59,7 @@ function splitWiki(
       target
         ? {
             type: "link",
-            url: `/memory?memory=${target.id}`,
+            url: topicHref(target),
             children: [{ type: "text", value: target.title }],
           }
         : { type: "text", value: `${key} (없는 문서)` },

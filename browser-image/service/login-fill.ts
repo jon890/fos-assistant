@@ -3,6 +3,7 @@ import { check, invoke, LoginPage, type ElementInfo } from "./login-page.ts";
 import { loginScreen } from "./login-screen.ts";
 import { LoginBytes, type Picked } from "./login-request.ts";
 import { ScreenFailure } from "./sites.ts";
+import { typeText } from "./text-input.ts";
 
 const textTypes = ["", "text", "number", "tel"];
 export const authValueField = (el: ElementInfo) =>
@@ -283,11 +284,15 @@ export async function fill(page: LoginPage, values: LoginBytes) {
         await refresh(page, true);
         el = page.find(field);
         await page.point(el, true);
-        await page.command(el, "focused");
-        page.signal.throwIfAborted();
-        await page.session.send("Input.insertText", {
-          text: values.take(field.kind),
-        });
+        const target = el;
+        await typeText(
+          (method, params) => page.session.send(method, params),
+          values.take(field.kind),
+          async () => {
+            await page.command(target, "focused");
+            page.signal.throwIfAborted();
+          },
+        );
       }
     }
     await refresh(page, true);

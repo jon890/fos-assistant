@@ -36,7 +36,7 @@ LABEL org.opencontainers.image.revision=${SOURCE_COMMIT}
 # libc6 은 베이스 digest 에 든 판보다 새 보안 수정판을 빌드에서 받으려고 적는다. 새 digest 에 수정판이 들어오면 digest 를 올리는 다음 갱신 때 함께 정리한다.
 # libstdc++6 은 아래에서 복사하는 node 실행 파일이 기대는 라이브러리다. chromium 도 깔지만 그 의존에 기대지 않으려고 적는다.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends chromium fonts-noto-cjk libc6 libstdc++6 xvfb \
+    && apt-get install -y --no-install-recommends chromium fonts-noto-cjk libc6 libstdc++6 tzdata xvfb \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g "$BROWSER_GID" browser \
     && useradd -u "$BROWSER_UID" -g browser -m browser \
@@ -46,6 +46,7 @@ ENV BROWSER_PROFILE_DIR=${BROWSER_PROFILE_DIR}
 ENV BROWSER_CDP_PORT=${BROWSER_CDP_PORT}
 ENV BROWSER_BACKEND_ADDRESS=${BROWSER_BACKEND_ADDRESS}
 ENV SOURCE_COMMIT=${SOURCE_COMMIT}
+ENV TZ=Asia/Seoul
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY entrypoint.ts /usr/local/bin/browser-entrypoint.ts
 COPY cdp-relay.ts /usr/local/bin/cdp-relay.ts

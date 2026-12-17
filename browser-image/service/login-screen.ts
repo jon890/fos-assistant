@@ -368,7 +368,13 @@ export const loginScreen = (command) => {
       order.op === "box" ||
       order.op === "choose"
     ) {
-      const el = order.n >= PICTURES ? pics[order.n - PICTURES] : all[order.n];
+      // 글자 입력으로 앞 요소의 번호가 밀려도 같은 노드에 초점이 남았는지 본다.
+      const el =
+        order.op === "focused" && order.identity
+          ? document.activeElement
+          : order.n >= PICTURES
+            ? pics[order.n - PICTURES]
+            : all[order.n];
       const own = el && attrs(el);
       const same =
         el &&
@@ -388,6 +394,7 @@ export const loginScreen = (command) => {
           ok:
             document.hasFocus() &&
             document.activeElement === el &&
+            !el.matches(":disabled,input[readonly]") &&
             document.elementFromPoint(
               box.left + box.width / 2,
               box.top + box.height / 2,

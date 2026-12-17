@@ -6,7 +6,7 @@ import { Markdown } from "@fos/shared/components/chat/markdown.tsx";
 import { remarkTopicLinks, type TopicTarget } from "@/lib/topic-links";
 
 /** 지식 문서의 `[[key]]` 만 이 화면 안에서 연다. 그 밖 주소는 대화 답과 같이 새 창이다. */
-const TOPIC_HREF = /^\/memory\?memory=\d+$/;
+const TOPIC_HREF = /^\/memory\?memory=\d+(?:&merged=1)?$/;
 
 const components: Partial<Components> = {
   a: ({ href, children }) => {

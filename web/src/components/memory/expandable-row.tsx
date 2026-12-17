@@ -19,6 +19,7 @@ export function ExpandableRow({
   tone = "plain",
   anchorId,
   marks,
+  preview,
   children,
 }: {
   title: string;
@@ -35,6 +36,12 @@ export function ExpandableRow({
   anchorId?: string;
   /** 제목 줄 아래, 펼치기 단추 밖에 그리는 표시다. 단추 안에 둘 수 없는 링크가 여기 온다. */
   marks?: React.ReactNode;
+  preview?: {
+    icon: React.ReactNode;
+    label: React.ReactNode;
+    summary?: string;
+    time?: React.ReactNode;
+  };
   children: React.ReactNode;
 }) {
   const id = useId();
@@ -45,7 +52,8 @@ export function ExpandableRow({
       data-leaving={leaving || undefined}
       data-open={open || undefined}
       className={cn(
-        "list-none scroll-mt-4 overflow-hidden rounded-md border border-border",
+        "list-none scroll-mt-4 overflow-hidden border-border",
+        preview ? "border-b last:border-b-0" : "rounded-md border",
         entering && "animate-message-assistant",
       )}
     >
@@ -62,12 +70,20 @@ export function ExpandableRow({
           className={cn(
             "flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-fast ease-out outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50",
             tone === "review" && "bg-accent",
+            preview &&
+              "items-center gap-2.5 px-3 py-3.5 @min-[761px]:gap-4 @min-[761px]:px-5 @min-[761px]:py-4",
+            preview && open && "bg-accent/45",
           )}
         >
+          {preview?.icon}
           <span className="min-w-0 flex-1">
+            {preview?.label}
             <span
               id={`${id}-title`}
-              className="line-clamp-2 break-words font-semibold"
+              className={cn(
+                "break-words font-semibold",
+                preview ? "block truncate" : "line-clamp-2",
+              )}
             >
               {title}
             </span>
@@ -81,13 +97,26 @@ export function ExpandableRow({
                   : "text-muted-foreground",
               )}
             >
+              {preview?.summary ? (
+                <span
+                  className={cn(
+                    "w-full text-sm",
+                    open ? "break-words" : "truncate",
+                  )}
+                  data-testid="memory-summary"
+                >
+                  {preview.summary}
+                </span>
+              ) : null}
               {meta}
             </span>
           </span>
+          {preview?.time}
           <ChevronDown
             aria-hidden
             className={cn(
-              "mt-1 size-4 shrink-0 text-muted-foreground transition-transform duration-fast ease-out",
+              "size-4 shrink-0 text-muted-foreground transition-transform duration-fast ease-out",
+              !preview && "mt-1",
               open && "rotate-180",
             )}
           />
@@ -95,7 +124,13 @@ export function ExpandableRow({
       </h3>
       {marks}
       {open ? (
-        <div id={panelId} className="border-t border-border px-4 py-3">
+        <div
+          id={panelId}
+          className={cn(
+            "border-t border-border px-4 py-3",
+            preview && "@min-[761px]:pr-8 @min-[761px]:pl-20",
+          )}
+        >
           {children}
         </div>
       ) : null}

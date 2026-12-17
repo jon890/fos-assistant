@@ -5,6 +5,7 @@ import {
   type ScreenEvent,
 } from "./protocol.ts";
 import type { Command } from "./stream-cdp.ts";
+import { pressCharacter } from "./text-input.ts";
 
 type Size = { width: number; height: number };
 type Result = Extract<ScreenEvent, { type: "ack" }>["result"];
@@ -125,7 +126,9 @@ export class TabInputs {
         break;
       }
       case "text":
-        await send("Input.insertText", { text: input.text });
+        // 여러 글자가 한 번에 오면 붙여넣기나 입력기의 확정 글로 보고 한 번에 넣는다.
+        await (pressCharacter(send, input.text) ??
+          send("Input.insertText", { text: input.text }));
         break;
       case "scroll":
         await send("Runtime.evaluate", {

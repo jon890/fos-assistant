@@ -282,7 +282,7 @@ ADR 은 그 결정을 지키는 코드와 한 PR 에 넣는다. 이 설계 PR �
 | --- | --- |
 | PR3a | [플러그인 도구 정책](../connector-policy/flow.md) 의 `ConnectorFinancialGate` 문단과 보존 표, [토스증권 플러그인](../tossinvest-connector/README.md) 과 [흐름 문서](../tossinvest-connector/flow.md) 의 상한 행과 "주문 상한" 절, 첫 실제 호출 절차와 되돌리기의 상한 문장, [`mcp.md`](../../platform/mcp/README.md) 의 상한 도구 행, `backend/docs/data-schema.md` 의 상한 컬럼, fos-ctx README, 토스 스킬, 플러그인 README 의 상한 문장 |
 | PR3b | 토스증권 플러그인 문서 「오류」 의 원문 문장과 새 코드, [`prd.md`](../../../prd.md) 의 고액 확인 문장, 토스 스킬의 거절 이유와 동의 흐름 |
-| PR4 | 기능 파일 [`tossinvest-conditional-order.md`](README.md), 토스증권 플러그인 문서의 조건주문 문장과 의도 키 표기, `prd.md` 의 「조건주문 쓰기는 아직 열지 않았다」, 플러그인 README, 루트 `README.md` 와 `README.ko.md` |
+| PR4 | 기능 파일 [`tossinvest-conditional-order.md`](README.md), 토스증권 플러그인 문서의 조건주문 문장과 의도 키 표기, `prd.md` 의 「조건주문 쓰기는 아직 열지 않았다」, 플러그인 README, 루트 `README.md` 와 `README.en.md` |
 
 ### 문서별 반영 범위
 
