@@ -333,9 +333,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         body.put("page_text", read.text());
         body.put("page_text_truncated", read.textTruncated());
         purchase.remember(caller, screen);
-        boolean available = root == null && !access.writeBlocked(caller)
-            && actPlan.paymentHeld(caller).isEmpty() && purchase.available(caller, screen);
-        if (root == null && purchase.paymentAuthentication(caller, screen)) {
+        boolean canUsePurchase = root == null && !access.writeBlocked(caller) && actPlan.paymentHeld(caller).isEmpty();
+        boolean available = canUsePurchase && purchase.available(caller, screen);
+        if (canUsePurchase && purchase.paymentAuthentication(caller, screen)) {
             body.put("payment_handoff_required", true);
             body.put("message", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE));
             available = false;

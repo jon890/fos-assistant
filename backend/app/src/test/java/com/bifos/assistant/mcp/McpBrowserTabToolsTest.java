@@ -61,8 +61,13 @@ import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.connector.offer.application.ProductOffers;
+import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
+import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
+import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
+import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.people.domain.AllowedPerson;
 import com.bifos.assistant.people.infra.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -70,6 +75,7 @@ import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
@@ -228,6 +234,18 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     SwitchableLoginJudgeRuns judgeRuns;
+
+    @Autowired
+    SessionOwnerResolver owners;
+
+    @Autowired
+    PurchaseCandidates candidates;
+
+    @Autowired
+    ProductOffers offers;
+
+    @Autowired
+    SubtaskWaits waits;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -1102,6 +1120,47 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("고른 상품의 맡긴 탭에 결제 전 본인 인증이 뜨면 읽기와 조작 모두 본인 인증 넘기기로 안내하고 누르지 않는다")
+    void refusesIdentityScreenBeforeChoicePayment() throws Exception {
+        startPurchasePlan();
+        var caller = owners.resolve(PROFILE, root, root);
+        choosePurchaseInCurrentTask(caller);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"성인 인증","free_click":true,"effect":"expand:test"}""")
+            .replace("\"elements\":", "\"authentication_required\":true,\"elements\":");
+
+        assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("identity_handoff_required", "type 은 identity");
+        assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true))))
+            .contains("identity_handoff_required", "type 은 identity");
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    private void choosePurchaseInCurrentTask(AgentExecution caller) {
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE, purchase_registered = TRUE WHERE id = ?", run.id());
+        Long question = executions.findById(run.id()).orElseThrow().questionMessageId();
+        jdbc.update("UPDATE delegated_subtask SET purchase_question_id = ?, purchase_scope = 'BUY' WHERE id = ?", question, caller.subtaskId());
+        assertThat(candidates.receive(caller, json.readTree("""
+            {"candidates":[{"id":"cup","title":"컵","store":"가게","url":"https://example.com/cup","priceKrw":18900,"available":true,"options":[]}]}
+            """))).contains("사람이 고를 카드");
+        CurrentUser user = current(dad);
+        var offer = offers.list(user, conversation.id()).getFirst();
+        var selection = new LastChoice.Selection("cup", List.of(), 1, 0, null);
+        var preview = offers.preview(user, offer.offerId(), offer.lastChoice().revision(), selection);
+        var input = waits.of(caller.subtaskId(), Instant.EPOCH).inputs().getFirst();
+        var lookup = json.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
+        var report = json.createObjectNode().put("offerId", offer.offerId().toString()).put("lookupId", lookup.path("lookupId").asString())
+            .put("revision", preview.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0).put("destination", "집")
+            .put("pointsSupported", false).put("cardsSupported", true).put("ready", true);
+        report.putArray("cards").add(json.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        var card = offers.list(user, conversation.id()).getFirst().lastChoice();
+        var withCard = new LastChoice.Selection("cup", List.of(), 1, 0, card.conditions().cards().getFirst().id());
+        offers.commitChoice(user, offer.offerId(), card.revision(), withCard, ChoiceIntent.BUY);
+    }
+
+
+    @Test
     @DisplayName("비서가 사람 확인 화면을 browser_handoff 로 넘기면 지금 탭의 사람 확인 넘기기 카드가 비서 글과 함께 열리고, 다시 불러도 카드는 하나다")
     void screenHandoffOpensBotCheckCard() throws Exception {
         cdp.pageRead = page("https://mail.example.com/challenge", """
@@ -1610,6 +1669,7 @@ class McpBrowserTabToolsTest {
     private void clean() {
         actions.deleteAll();
         jdbc.update("DELETE FROM user_browser");
+        jdbc.update("DELETE FROM product_offer WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
         jdbc.update("DELETE FROM delegated_subtask WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
         jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE_OF_CHAT);
