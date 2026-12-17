@@ -92,14 +92,14 @@ test("목록에서 기억을 눌러 열고 고치고 지운다 @both", async ({
 
     const row = memoryRow(page, title);
     await expect(row).toBeVisible();
-    await expect(row.getByText("나에 대해")).toBeVisible();
-    await expect(row.getByTestId("memory-source")).toHaveText("직접 남김");
-    // 펼치기 전에는 본문이 보이지 않는다.
-    await expect(
-      page.getByText("국수는 맵지 않게 먹는다", { exact: true }),
-    ).toHaveCount(0);
+    await expect(row.getByRole("button", { name: title })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
 
     await openRow(page, title);
+    await expect(row.getByText("나에 대해", { exact: true })).toBeVisible();
+    await expect(row.getByTestId("memory-source")).toHaveText("직접 남김");
     await expect(
       row.getByText("국수는 맵지 않게 먹는다", { exact: true }),
     ).toBeVisible();
@@ -130,7 +130,9 @@ test("목록에서 기억을 눌러 열고 고치고 지운다 @both", async ({
   }
 });
 
-test("한 번에 한 줄만 펼친다", async ({ page }) => {
+test("카드를 누르면 제자리에서 열리고 앞서 펼친 카드는 접힌다 @both", async ({
+  page,
+}) => {
   await showStubMemories(page, () => [
     stub(930, "첫째 기억"),
     stub(931, "둘째 기억"),
@@ -161,8 +163,8 @@ test("MEMBER 역할은 그룹 기억을 열어도 고치기와 지우기를 보�
     expect((await me.json()).role).toBe("MEMBER");
     await page.goto("/memory");
     const row = memoryRow(page, title);
-    await expect(row.getByText("그룹", { exact: true })).toBeVisible();
     await openRow(page, title);
+    await expect(row.getByText("그룹", { exact: true })).toBeVisible();
     await expect(row.getByText("그룹만 아는 내용")).toBeVisible();
     await expect(row.getByRole("button", { name: "고치기" })).toHaveCount(0);
     await expect(row.getByRole("button", { name: "지우기" })).toHaveCount(0);
@@ -187,26 +189,32 @@ test("에이전트가 남긴 기억에 남긴 에이전트를 보이고 따로 �
     }),
     stub(943, "직접 남긴 기억", { scope: "GROUP" }),
   ]);
+  await openRow(page, "보이는 에이전트 기억");
   await expect(
     memoryRow(page, "보이는 에이전트 기억").getByTestId("memory-source"),
   ).toHaveText("가족 비서가 남김");
+  await openRow(page, "모르는 에이전트 기억");
   await expect(
     memoryRow(page, "모르는 에이전트 기억").getByTestId("memory-source"),
   ).toHaveText("에이전트가 남김");
+  await openRow(page, "지운 에이전트 기억");
   await expect(
     memoryRow(page, "지운 에이전트 기억").getByTestId("memory-source"),
   ).toHaveText("지운 에이전트가 남김");
+  await openRow(page, "직접 남긴 기억");
   await expect(
     memoryRow(page, "직접 남긴 기억").getByTestId("memory-source"),
   ).toHaveText("직접 남김");
 
   await page
-    .getByRole("button", { name: "에이전트가 남김", exact: true })
-    .click();
+    .getByRole("combobox", { name: "기억 거르기" })
+    .selectOption("AGENT");
   await expect(memoryRow(page, "보이는 에이전트 기억")).toBeVisible();
   await expect(memoryRow(page, "직접 남긴 기억")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "그룹", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "기억 거르기" })
+    .selectOption("GROUP");
   await expect(memoryRow(page, "직접 남긴 기억")).toBeVisible();
   await expect(memoryRow(page, "보이는 에이전트 기억")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
@@ -736,4 +744,134 @@ test("프로필로 옮기는 중인 기억은 표시를 달고 누르면 내 프
   await expect(
     page.getByRole("heading", { name: "내 프로필", level: 1 }),
   ).toBeVisible();
+});
+
+/** 넓은 화면의 영역 목록과 모바일의 하단 선택 창에서 같은 영역을 고른다. */
+async function areaOptions(page: Page) {
+  const trigger = page.getByRole("button", { name: /^영역 선택,/ });
+  if (await trigger.isVisible()) {
+    await trigger.click();
+    return page.getByRole("dialog", { name: "영역 선택" });
+  }
+  return page.getByRole("complementary", { name: "영역" });
+}
+
+test("영역을 고르면 주소에 남고 제목과 본문 검색으로 목록을 좁힌다 @both", async ({
+  page,
+}) => {
+  await showStubMemories(page, () => [
+    stub(1010, "유약 견본", {
+      collection: "craft",
+      content: "가마의 온도를 기록한다.",
+      summary: "도자기 시험 기록",
+    }),
+    stub(1011, "종이 책갈피", { collection: "craft" }),
+    stub(1012, "전시 순서", {
+      collection: "gallery",
+      content: "가마의 온도를 기록한다.",
+    }),
+    stub(1013, "보관한 공예", { collection: "craft", state: "ARCHIVED" }),
+  ]);
+  const options = await areaOptions(page);
+  await expect(
+    options.getByRole("button", { name: "모든 영역 3" }),
+  ).toBeVisible();
+  await options.getByRole("button", { name: "craft 2" }).click();
+  await expect(page).toHaveURL(/\?area=craft$/);
+  await expect(memoryRow(page, "전시 순서")).toHaveCount(0);
+  await expect(memoryRow(page, "유약 견본")).toContainText("도자기 시험 기록");
+  const search = page.getByRole("searchbox", { name: "제목이나 본문 검색" });
+  await search.fill("가마의 온도");
+  await expect(memoryRow(page, "유약 견본")).toBeVisible();
+  await expect(memoryRow(page, "종이 책갈피")).toHaveCount(0);
+  await expect(memoryRow(page, "전시 순서")).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/memory$/);
+  await expect(memoryRow(page, "전시 순서")).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(/\?area=craft$/);
+  await expect(memoryRow(page, "전시 순서")).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+});
+
+test("종류를 바꿔 선택한 영역이 비면 영역과 주소를 유지한다 @both", async ({
+  page,
+}) => {
+  await showStubMemories(page, () => [
+    stub(1020, "종이 공예", { collection: "craft" }),
+    stub(1021, "함께 기른 화분", { collection: "garden", scope: "GROUP" }),
+  ]);
+  await (
+    await areaOptions(page)
+  )
+    .getByRole("button", { name: "craft 1" })
+    .click();
+  await page
+    .getByRole("combobox", { name: "기억 거르기" })
+    .selectOption("GROUP");
+  await expect(page).toHaveURL(/\?area=craft$/);
+  await expect(
+    page.getByText("craft 영역에 표시할 기억이 없어요."),
+  ).toBeVisible();
+  const options = await areaOptions(page);
+  await expect(
+    options.getByRole("button", { name: "craft 0" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(options.getByRole("button", { name: "garden 1" })).toBeVisible();
+  if (await options.getByRole("button", { name: "닫기" }).isVisible()) {
+    await expect(
+      options.getByRole("button", { name: "craft 0" }),
+    ).toBeFocused();
+    await options.getByRole("button", { name: "닫기" }).click();
+  }
+  await page.getByRole("button", { name: "전체로 보기" }).click();
+  await expect(page).toHaveURL(/\?area=craft$/);
+  await expect(memoryRow(page, "종이 공예")).toBeVisible();
+});
+
+test("옛 연결을 누르면 조건을 풀고 모든 영역에서 합친 문서를 펼친다 @both", async ({
+  page,
+}) => {
+  await showStubMemories(page, () => [
+    stub(1030, "공예 계획", {
+      collection: "craft",
+      content: "재료는 [[old-supply-list]]에 정리했어요.",
+      proposedByExecutionId: 11,
+    }),
+    stub(1031, "전시 준비물", {
+      collection: "gallery",
+      key: "supply-list",
+      kind: "TOPIC",
+      content: "종이 상자와 끈",
+      merge: { captureId: 5100, count: 2, replacedKeys: ["old-supply-list"] },
+    }),
+  ]);
+  await (
+    await areaOptions(page)
+  )
+    .getByRole("button", { name: "craft 1" })
+    .click();
+  const kind = page.getByRole("combobox", { name: "기억 거르기" });
+  await kind.selectOption("AGENT");
+  const search = page.getByRole("searchbox", { name: "제목이나 본문 검색" });
+  await search.fill("재료");
+  await openRow(page, "공예 계획");
+
+  await memoryRow(page, "공예 계획")
+    .getByRole("link", { name: "전시 준비물" })
+    .click();
+  await expect(page).toHaveURL(/\?memory=1031$/);
+  await expect(kind).toHaveValue("ALL");
+  await expect(search).toHaveValue("");
+  const target = memoryRow(page, "전시 준비물");
+  await expect(
+    target.getByRole("button", { name: "전시 준비물" }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    target.getByText("종이 상자와 끈", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    (await areaOptions(page)).getByRole("button", { name: "모든 영역 2" }),
+  ).toHaveAttribute("aria-pressed", "true");
 });

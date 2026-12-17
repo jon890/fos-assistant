@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { formatFullTime } from "@/lib/format";
 import { MemoryHistory } from "./memory-history";
 import type { Memory } from "./memory-list";
+import { MemorySource } from "./memory-meta";
 import { MemoryMerge } from "./memory-merge";
 import { ProvenanceList } from "./memory-provenance";
 import { KnowledgeMarkdown } from "./knowledge-markdown";
@@ -36,25 +37,13 @@ export function MemoryDetails({
         <p className="text-sm text-muted-foreground">
           이 기억은 지금 읽지 못해요.
         </p>
+      ) : memory.collection === "knowledge" ? (
+        <KnowledgeMarkdown content={memory.content} topics={topics} />
       ) : (
-        <>
-          {/* 짧은 본문은 요약과 같아 겹쳐 보이지 않게 한다. */}
-          {memory.summary && memory.summary !== memory.content ? (
-            <p
-              className="mb-2 break-words text-sm text-muted-foreground"
-              data-testid="memory-summary"
-            >
-              {memory.summary}
-            </p>
-          ) : null}
-          {memory.collection === "knowledge" ? (
-            <KnowledgeMarkdown content={memory.content} topics={topics} />
-          ) : (
-            <MemoryText content={memory.content} topics={topics} />
-          )}
-        </>
+        <MemoryText content={memory.content} topics={topics} />
       )}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <MemorySource memory={memory} />
         {archived ? (
           <Badge variant="outline">보관해서 답에 넣지 않음</Badge>
         ) : (

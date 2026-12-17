@@ -1,0 +1,146 @@
+import type { ReactNode } from "react";
+import { Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  MemoryAreaSheet,
+  MemoryAreaSidebar,
+  type MemoryArea,
+} from "./memory-areas";
+import {
+  MEMORY_FILTERS,
+  MemoryFilterSelect,
+  type MemoryFilter,
+} from "./memory-filter";
+import { MemoryIllustration } from "./memory-illustration";
+
+export function MemoryResults({
+  picker,
+  areaName,
+  query,
+  onQueryChange,
+  filter,
+  onFilterChange,
+  activeRows,
+  archivedRows,
+}: {
+  picker: {
+    areas: MemoryArea[];
+    selected: string;
+    onSelect(key: string): void;
+  };
+  areaName: string;
+  query: string;
+  onQueryChange(query: string): void;
+  filter: MemoryFilter;
+  onFilterChange(filter: MemoryFilter): void;
+  activeRows: ReactNode[];
+  archivedRows: ReactNode[];
+}) {
+  const area = picker.selected;
+  const needle = query.trim();
+  const current = MEMORY_FILTERS.find((option) => option.key === filter)!;
+  return (
+    <div className="@container">
+      <div className="grid items-start gap-7 @min-[761px]:grid-cols-[11.5rem_minmax(0,1fr)]">
+        <MemoryAreaSidebar {...picker} />
+        <div className="min-w-0">
+          <section aria-labelledby="memory-accepted-heading">
+            <div className="mb-5 grid grid-cols-2 gap-2 @min-[761px]:grid-cols-[minmax(0,1fr)_10rem]">
+              <label className="relative col-span-2 min-w-0 @min-[761px]:col-span-1">
+                <span className="sr-only">제목이나 본문 검색</span>
+                <Search
+                  aria-hidden
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  type="search"
+                  value={query}
+                  onChange={(event) => onQueryChange(event.target.value)}
+                  placeholder="제목이나 본문 검색"
+                  className="h-11 bg-card pl-9"
+                />
+              </label>
+              <MemoryAreaSheet {...picker} label={areaName} />
+              <MemoryFilterSelect value={filter} onChange={onFilterChange} />
+            </div>
+            <div className="mb-3 flex items-baseline gap-2">
+              <h2
+                id="memory-accepted-heading"
+                className="min-w-0 truncate text-lg font-semibold"
+              >
+                {needle ? "검색 결과" : area ? areaName : "알고 있는 것"}
+              </h2>
+              <span
+                aria-live="polite"
+                className="shrink-0 text-sm text-muted-foreground tabular-nums"
+              >
+                {activeRows.length}개
+              </span>
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                최근 수정순
+              </span>
+            </div>
+            {activeRows.length > 0 ? (
+              <ul
+                className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-card"
+                aria-label="기억 목록"
+              >
+                {activeRows}
+              </ul>
+            ) : (
+              <div className="flex flex-col items-center rounded-xl border border-border bg-card px-4 py-9 text-center text-card-foreground">
+                <MemoryIllustration className="mb-2 w-24" />
+                <p className="font-semibold">
+                  {needle
+                    ? "검색 결과가 없어요."
+                    : area
+                      ? `${areaName} 영역에 표시할 기억이 없어요.`
+                      : current.empty}
+                </p>
+                {needle || filter !== "ALL" || area ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="mt-4"
+                    onClick={() => {
+                      if (needle) onQueryChange("");
+                      else if (filter !== "ALL") onFilterChange("ALL");
+                      else picker.onSelect("");
+                    }}
+                  >
+                    {needle
+                      ? "검색어 지우기"
+                      : filter !== "ALL"
+                        ? "전체로 보기"
+                        : "모든 영역 보기"}
+                  </Button>
+                ) : null}
+              </div>
+            )}
+          </section>
+          {archivedRows.length > 0 ? (
+            <section className="mt-8" aria-labelledby="memory-archived-heading">
+              <h2
+                id="memory-archived-heading"
+                className="mb-1 text-lg font-semibold"
+              >
+                보관한 것
+              </h2>
+              <p className="mb-3 text-sm text-muted-foreground">
+                답을 만들 때 넣지 않아요. 되살리면 다시 넣어요.
+              </p>
+              <ul
+                className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground"
+                aria-label="보관한 목록"
+              >
+                {archivedRows}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
