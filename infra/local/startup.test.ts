@@ -1,8 +1,33 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-import { parseUpArgs } from "../local-stack.ts";
+import { parseUpArgs } from "./local-stack.ts";
 import { ensureBrowserGateway } from "./api.ts";
+
+test("기존 진입점은 새 진입점과 같은 도움말과 종료 코드를 돌려준다", () => {
+  const inputs = [
+    new URL("./local-stack.ts", import.meta.url),
+    new URL("../../scripts/dev/local-stack.ts", import.meta.url),
+  ];
+  for (const [arg, expected] of [
+    ["help", 0],
+    ["unknown-command", 2],
+  ] as const) {
+    const [current, previous] = inputs.map((input) =>
+      spawnSync(process.execPath, [fileURLToPath(input), arg], {
+        encoding: "utf8",
+      }),
+    );
+    assert.ifError(current.error);
+    assert.ifError(previous.error);
+    assert.equal(current.status, expected);
+    assert.equal(previous.status, current.status);
+    assert.equal(previous.stdout, current.stdout);
+    assert.equal(previous.stderr, current.stderr);
+  }
+});
 
 test("빈 DB 에서 브라우저 중계 서명 비밀을 만들고 다음 up 에서는 있는 값을 유지한다", async () => {
   const routes: string[] = [];

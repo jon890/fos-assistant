@@ -1,5 +1,5 @@
-# 로컬 실제 검증 스택이 켜는 profile 이다(scripts/dev/local-stack/compose.yml 의 SPRING_PROFILES_ACTIVE).
-# 로컬 MySQL, 실제 Hermes, 실제 모델, 실제 Chromium 으로 돈다. 띄우는 법은 scripts/dev/local-stack/README.md 가 갖는다.
+# 로컬 실제 검증 스택이 켜는 profile 이다(infra/local/compose.yml 의 SPRING_PROFILES_ACTIVE).
+# 로컬 MySQL, 실제 Hermes, 실제 모델, 실제 Chromium 으로 돈다. 띄우는 법은 infra/local/README.md 가 갖는다.
 # 여기 적은 주소와 이름은 그 compose 망 안에서만 쓰는 로컬 값이고 운영 값과 관계없다.
 # 비밀값(DB 비밀번호, JWT 비밀값, 대시보드 토큰)과 첫 관리자 주소, 맥의 경로, 이미지 태그처럼 띄울 때마다 정해지는 값은
 # 넣지 않는다. local-stack.ts 가 환경 변수로 준다.

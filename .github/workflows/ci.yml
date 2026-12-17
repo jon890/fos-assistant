@@ -567,7 +567,7 @@ jobs:
         run: >-
           node --test --test-reporter=spec --test-reporter-destination=stdout
           --test-reporter=./scripts/ci/node-test-times-reporter.ts --test-reporter-destination="$RUNNER_TEMP/test-times-unit.xml"
-          'test/**/*.test.ts' 'scripts/**/*.test.ts'
+          'test/**/*.test.ts' 'scripts/**/*.test.ts' 'infra/local/**/*.test.ts'
       - name: 테스트 시간 기록
         if: ${{ !cancelled() }}
         continue-on-error: true
