@@ -456,12 +456,13 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("멈춘 탭의 카드는 판단이 고른 간편 로그인 단추를 그 등록 도메인 이름으로 보이고, 자기 아이디 저장값이 있으면 보이지 않는다")
+    @DisplayName("멈춘 탭의 카드는 판단이 고른 간편 로그인 단추를 그 등록 도메인 이름으로 보이고 화면이 로고를 찾을 도메인을 함께 주며, 자기 아이디 저장값이 있으면 보이지 않는다")
     void freshCardOffersProviders() {
         LoginCardState state = card();
 
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(state.providers()).extracting(LoginCardState.Choice::name).containsExactly("momo-id.net", "zeta-id.net");
+        assertThat(state.providers()).extracting(LoginCardState.Choice::site).containsExactly("momo-id.net", "zeta-id.net");
 
         when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.site()));
         assertThat(logins.view(OWNER, KEY, "STUCK").providers()).isEmpty();
@@ -958,8 +959,13 @@ class ProviderLoginsTest {
         LoginCardState state = card();
 
         assertThat(state.method()).extracting(LoginCardState.Choice::name, LoginCardState.Choice::label).containsExactly("모모", LABEL);
+        assertThat(state.method().site()).as("이름표에 없는 이름의 옛 기록은 도메인을 정하지 못한다").isNull();
         assertThat(state.providers()).isEmpty();
         assertThat(state.fields()).containsExactly("username", "password");
+
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "카카오", List.of())));
+        assertThat(logins.view(OWNER, KEY, "STUCK").method().site()).as("도메인 없이 저장된 옛 기록도 이름표의 이름으로 도메인을 찾는다")
+            .isEqualTo("kakao.com");
 
         when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.site()));
         LoginCardState site = logins.view(OWNER, KEY, "STUCK");
