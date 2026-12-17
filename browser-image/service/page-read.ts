@@ -340,18 +340,25 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     )
       return true;
     const hasAmount = /(?:[₩￦]\d|\d[\d,.]*(?:[만천]?원|KRW))/i.test(name);
+    // "어린이 체험" 처럼 낱말 가운데의 글자는 이체가 아니다. 공백을 지우기 전 원문에서 낱말 시작만 본다.
+    const transferWord =
+      /(?<=^|\s|계좌|해외|\d|\d[만천]?원|KRW)(?:이체|송금)(?!\s*(?:내역|조회|결과|한도|안내|수수료))/i.test(
+        heading,
+      );
+    // 물음표만으로는 잠그지 않는다. 은행 FAQ 의 "이체 수수료는 얼마인가요?" 는 묻는 글이다.
     if (
-      /(?:이체|송금)(?!내역|조회|결과|한도|안내)/.test(name) &&
-      (hasAmount ||
-        heading.endsWith("?") ||
-        /(?:까요|습니까|래요|하시겠어요)$/.test(name))
+      transferWord &&
+      (hasAmount || /(?:까요|습니까|래요|하시겠어요|진행|실행)$/.test(name))
     )
       return true;
     // 금액이 없으면 받는 사람과 동사 사이에 메일이나 메시지 같은 목적어가 없어야 한다.
-    const send = /(?:보낼까요|보내시겠습니까)$/;
+    const send = /(?:보낼까요|보내시겠습니까|보내시겠어요)$/;
+    const recipient = name.match(/(?:님께|님에게|에게)(.*)$/);
+    const moneyWord =
+      recipient && /^(?:돈을|금액을|이금액을|[₩￦\d])/.test(recipient[1]);
     return (
       send.test(name) &&
-      (hasAmount || /(?:님께|에게)$/.test(name.replace(send, "")))
+      (hasAmount || moneyWord || /(?:님께|에게)$/.test(name.replace(send, "")))
     );
   });
   const paymentArea = headings.some((name) =>
