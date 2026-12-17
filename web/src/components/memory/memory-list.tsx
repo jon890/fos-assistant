@@ -1,20 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { fetchMemories } from "@/lib/memory-api";
 import type { MemoryCollectionOption } from "@/lib/memory-document";
 import { MEMORY_MANUAL_CREATE } from "@/lib/memory-features";
 import type { ForgetProvenanceKind } from "@/lib/memory-list-api";
 import type { components } from "@/lib/contracts/generated/control-plane";
 import { DocumentForm } from "./document-form";
-import {
-  MEMORY_FILTERS,
-  MemoryFilterBar,
-  matchesFilter,
-  type MemoryFilter,
-} from "./memory-filter";
+import { matchesFilter, type MemoryFilter } from "./memory-filter";
 import { MemoryForm } from "./memory-form";
+import { setMemoryAreaAddress } from "./memory-area-address";
 import { MemoryItem } from "./memory-item";
+import { MemoryResults } from "./memory-results";
 import { ProvenanceForget, type Forgotten } from "./provenance-forget";
 import { topicLinks } from "./topic-links";
 import { useMemoryFocus } from "./use-memory-focus";
@@ -50,7 +48,6 @@ function forgetKinds(own: readonly Memory[]): ForgetProvenanceKind[] {
  */
 export function MemoryList({
   initialMemories,
-  focusMemoryId,
   isAdmin,
   currentUserId,
   readAt,
@@ -58,8 +55,6 @@ export function MemoryList({
   initialForgotten = null,
 }: {
   initialMemories: readonly Memory[];
-  /** 주소의 `memory` 값이다. 그 줄을 펼치고 스크롤한다. */
-  focusMemoryId?: number;
   isAdmin: boolean;
   currentUserId?: number;
   /** 서버가 목록을 읽은 시각이다. 서버와 브라우저가 같은 상대 시각을 그리도록 지금 시각 대신 쓴다 */
@@ -71,6 +66,12 @@ export function MemoryList({
 }) {
   const [memories, setMemories] = useState(initialMemories);
   const [filter, setFilter] = useState<MemoryFilter>("ALL");
+  const [query, setQuery] = useState("");
+  const params = useSearchParams();
+  const focus = params.get("memory");
+  const focusMemoryId =
+    focus && /^\d+$/.test(focus) ? Number(focus) : undefined;
+  const area = params.get("area") ?? "";
   /** 펼친 줄이다. 한 번에 하나만 펼친다. */
   const [openId, setOpenId] = useState<number | null>(null);
   /** 화면을 처음 그릴 때 있던 줄들이다. 여기 없는 줄만 새 줄로 보고 등장 움직임을 준다 */
@@ -78,11 +79,14 @@ export function MemoryList({
     () => new Set(initialMemories.map((memory) => memory.id)),
   );
   const accepted = memories.filter((memory) => memory.status === "ACCEPTED");
-  const missingFocus = useMemoryFocus(
-    focusMemoryId,
-    accepted.some((row) => row.id === focusMemoryId),
-    { setOpenId, setFilter },
-  );
+  const focusedMemory = accepted.find((row) => row.id === focusMemoryId);
+  const missingFocus = useMemoryFocus(focusMemoryId, Boolean(focusedMemory), {
+    open(id) {
+      setOpenId(id);
+      setFilter("ALL");
+      setQuery("");
+    },
+  });
 
   async function reload() {
     const response = await fetchMemories();
@@ -102,8 +106,57 @@ export function MemoryList({
     .filter((memory) => matchesFilter(memory, filter))
     .sort(byRecent);
   const active = shown.filter((memory) => memory.state !== "ARCHIVED");
-  const archived = shown.filter((memory) => memory.state === "ARCHIVED");
-  const current = MEMORY_FILTERS.find((option) => option.key === filter)!;
+  const counts = new Map<string, number>();
+  for (const { collection } of active) {
+    if (collection) counts.set(collection, (counts.get(collection) ?? 0) + 1);
+  }
+  // 아직 모르는 영역이거나 종류 조건으로 비어도 지금 고른 영역은 보인다.
+  for (const key of counts.keys()) {
+    if (!names.has(key)) names.set(key, key);
+  }
+  if (area && !names.has(area)) names.set(area, area);
+  const areaName = names.get(area) ?? "모든 영역";
+  const areas = [
+    { key: "", label: "모든 영역", count: active.length },
+    ...Array.from(names, ([key, label]) => ({
+      key,
+      label,
+      count: counts.get(key) ?? 0,
+    })).filter(({ key, count }) => key === area || count > 0),
+  ];
+  const needle = query.trim().toLocaleLowerCase();
+  const results = shown.filter(
+    (memory) =>
+      (!area || memory.collection === area) &&
+      (!needle ||
+        [memory.title, memory.summary, memory.content].some((text) =>
+          text?.toLocaleLowerCase().includes(needle),
+        )),
+  );
+
+  function selectArea(key: string) {
+    if (key === area) return;
+    setMemoryAreaAddress(key);
+    setOpenId(null);
+  }
+
+  function changeFilter(next: MemoryFilter) {
+    setFilter(next);
+    setOpenId(null);
+  }
+
+  function changeQuery(next: string) {
+    setQuery(next);
+    setOpenId(null);
+  }
+
+  function toggle(id: number) {
+    // 다른 줄을 직접 열면 같은 연결을 다시 눌러도 그 번호를 새로 따라간다.
+    if (focus && id !== openId) {
+      setMemoryAreaAddress(area, true);
+    }
+    setOpenId(openId === id ? null : id);
+  }
 
   function row(memory: Memory) {
     const document = isDocument(memory);
@@ -123,17 +176,15 @@ export function MemoryList({
           memory.kind !== "GROUP"
         }
         collectionName={
-          document
-            ? (names.get(memory.collection ?? "") ?? memory.collection)
+          memory.collection
+            ? (names.get(memory.collection) ?? memory.collection)
             : undefined
         }
         topics={topics}
         open={openId === memory.id}
         readAt={readAt}
         entering={!initialIds.has(memory.id)}
-        onToggle={() =>
-          setOpenId((current) => (current === memory.id ? null : memory.id))
-        }
+        onToggle={() => toggle(memory.id)}
         onChanged={reload}
       />
     );
@@ -157,35 +208,25 @@ export function MemoryList({
         initialForgotten={initialForgotten}
         onChanged={reload}
       />
-      <section aria-labelledby="memory-accepted-heading">
-        <h2 id="memory-accepted-heading" className="mb-3 text-lg font-semibold">
-          알고 있는 것
-        </h2>
-        <MemoryFilterBar value={filter} onChange={setFilter} />
-        {active.length > 0 ? (
-          <ul className="grid gap-2" aria-label="기억 목록">
-            {active.map(row)}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">{current.empty}</p>
-        )}
-      </section>
-      {archived.length > 0 ? (
-        <section className="mt-8" aria-labelledby="memory-archived-heading">
-          <h2
-            id="memory-archived-heading"
-            className="mb-1 text-lg font-semibold"
-          >
-            보관한 것
-          </h2>
-          <p className="mb-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-            답을 만들 때 넣지 않아요. 되살리면 다시 넣어요.
-          </p>
-          <ul className="grid gap-2" aria-label="보관한 목록">
-            {archived.map(row)}
-          </ul>
-        </section>
-      ) : null}
+      <MemoryResults
+        picker={{ areas, selected: area, onSelect: selectArea }}
+        areaName={areaName}
+        query={query}
+        onQueryChange={changeQuery}
+        filter={filter}
+        onFilterChange={changeFilter}
+        activeRows={results
+          .filter((memory) => memory.state !== "ARCHIVED")
+          .map(row)}
+        archivedRows={results
+          .filter((memory) => memory.state === "ARCHIVED")
+          .map(row)}
+        openedMerge={
+          params.get("merged") === "1" &&
+          Boolean(focusedMemory?.merge) &&
+          focusMemoryId === openId
+        }
+      />
     </>
   );
 }

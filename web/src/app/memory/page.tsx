@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { MemoryImportGuide } from "@/components/memory/memory-import-guide";
+import { MemoryIllustration } from "@/components/memory/memory-illustration";
 import { MemoryList } from "@/components/memory/memory-list";
 import { PageFrame } from "@/components/ui/page-frame";
 import { LoadFailure } from "@/components/ui/page-state";
@@ -15,13 +16,12 @@ export default async function MemoryPage({
   searchParams,
 }: {
   searchParams: Promise<{
-    memory?: string | string[];
     knowledge?: string | string[];
   }>;
 }) {
   const session = await auth();
   if (!session?.user?.email) redirect("/signin");
-  const { memory, knowledge } = await searchParams;
+  const { knowledge } = await searchParams;
   if (typeof knowledge === "string") {
     const tips = await callContract("get", "/api/v1/task-knowledge");
     return (
@@ -47,11 +47,9 @@ export default async function MemoryPage({
   ]);
   if (!result.ok)
     return (
-      <PageFrame {...PAGE_HEADS.memory}>
-        <MemoryNavigation personal />
-        <MemoryImportGuide />
+      <PersonalMemoryFrame>
         <LoadFailure message={result.message} />
-      </PageFrame>
+      </PersonalMemoryFrame>
     );
   const readAt = new Date().toISOString();
   // 영역 이름, 되돌릴 출처별 지우기를 읽지 못해도 한 목록은 그대로 그린다(docs/features/memory/memory/flow.md 의 「기억 화면」).
@@ -64,16 +62,9 @@ export default async function MemoryPage({
       warnControlPlane({ stage: "status", path, status: read.status });
   }
   return (
-    <PageFrame {...PAGE_HEADS.memory}>
-      <MemoryNavigation personal />
-      <MemoryImportGuide />
+    <PersonalMemoryFrame>
       <MemoryList
         initialMemories={result.data}
-        focusMemoryId={
-          typeof memory === "string" && /^\d+$/.test(memory)
-            ? Number(memory)
-            : undefined
-        }
         isAdmin={me?.role === "ADMIN"}
         currentUserId={me?.id}
         readAt={readAt}
@@ -87,13 +78,35 @@ export default async function MemoryPage({
             : null
         }
       />
-    </PageFrame>
+    </PersonalMemoryFrame>
+  );
+}
+
+function PersonalMemoryFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="[&_[data-slot=page-head]]:items-center [&_[data-slot=page-head]>div:first-child]:basis-auto">
+      <PageFrame
+        title={
+          <span className="flex items-center gap-2 text-2xl sm:gap-3 sm:text-3xl">
+            <MemoryIllustration className="w-12 sm:w-20" />
+            기억
+          </span>
+        }
+        action={<MemoryImportGuide />}
+      >
+        <MemoryNavigation personal />
+        {children}
+      </PageFrame>
+    </div>
   );
 }
 
 function MemoryNavigation({ personal }: { personal: boolean }) {
   return (
-    <nav aria-label="기억 분류" className="mb-4 flex flex-wrap gap-2">
+    <nav
+      aria-label="기억 분류"
+      className="mb-5 flex flex-wrap gap-x-6 border-b border-border"
+    >
       {[
         { current: personal, href: "/memory", label: "나에 대한 것" },
         { current: !personal, href: "/memory?knowledge", label: "작업 지식" },
@@ -105,8 +118,8 @@ function MemoryNavigation({ personal }: { personal: boolean }) {
           aria-current={current ? "page" : undefined}
           className={
             current
-              ? "rounded-md bg-accent px-3 py-2 text-sm font-semibold text-foreground"
-              : "rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent"
+              ? "focus-visible:control-focus -mb-px border-b-2 border-primary px-1 py-2 text-sm font-semibold text-primary"
+              : "focus-visible:control-focus -mb-px border-b-2 border-transparent px-1 py-2 text-sm text-muted-foreground hover:text-foreground"
           }
         >
           {label}

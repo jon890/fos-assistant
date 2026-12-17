@@ -1,6 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { FileText } from "lucide-react";
+import { cn } from "cn";
+import { formatRelative } from "@/lib/format";
+import { memoryAreaColor } from "./memory-areas";
 import { Button } from "@/components/ui/button";
 import { useExit } from "@/components/ui/use-exit";
 import { deleteMemory } from "@/lib/memory-api";
@@ -12,7 +16,7 @@ import { MemoryEditForm } from "./memory-edit-form";
 import { MemoryMeta } from "./memory-meta";
 import { ProfileMovingMarks } from "./profile-moving";
 import { MemoryDetails } from "./memory-details";
-import type { TopicLink } from "./memory-text";
+import type { TopicTarget } from "@/lib/topic-links";
 import type { Memory } from "./memory-list";
 
 /** 목록을 다시 읽은 뒤 기다림을 푼다. 다시 읽기가 실패하면 안내를 보인다. */
@@ -67,9 +71,9 @@ export function MemoryItem({
   canEdit: boolean;
   /** 주인의 개인 맥락 주제 문서다. 보관과 되살리기를 보인다. */
   canArchive: boolean;
-  /** 문서 줄의 영역 이름이다. */
+  /** 문서와 기억 줄의 영역 이름이다. */
   collectionName?: string;
-  topics: ReadonlyMap<string, TopicLink>;
+  topics: ReadonlyMap<string, TopicTarget>;
   open: boolean;
   readAt: string;
   /** 화면을 연 뒤에 생긴 줄이다. 등장 움직임을 준다 */
@@ -130,18 +134,50 @@ export function MemoryItem({
 
   // 풀지 못한 기억은 본문이 오지 않는다. 빈 칸으로 덮어쓰지 않게 고치기를 보이지 않는다.
   const editable = canEdit && !memory.unreadable;
+  const changedAt = memory.updatedAt ?? memory.createdAt;
+  const areaColor = memoryAreaColor(memory.collection ?? "");
   return (
     <ExpandableRow
       title={memory.title}
       anchorId={`memory-${memory.id}`}
       marks={<ProfileMovingMarks moving={memory.profileMoving} />}
-      meta={
-        <MemoryMeta
-          memory={memory}
-          readAt={readAt}
-          collectionName={collectionName}
-        />
-      }
+      meta={<MemoryMeta memory={memory} />}
+      preview={{
+        icon: (
+          <span
+            aria-hidden
+            className={cn(
+              "grid size-10 shrink-0 place-items-center rounded-lg @min-[761px]:size-11",
+              areaColor.surface,
+              areaColor.ink,
+            )}
+          >
+            <FileText className="size-5" />
+          </span>
+        ),
+        label: collectionName ? (
+          <span
+            className={cn(
+              "block truncate text-xs font-semibold",
+              areaColor.ink,
+            )}
+          >
+            {collectionName}
+          </span>
+        ) : null,
+        summary:
+          memory.unreadable || (open && memory.summary === memory.content)
+            ? undefined
+            : memory.summary || undefined,
+        time: changedAt ? (
+          <time
+            dateTime={changedAt}
+            className="hidden shrink-0 text-xs text-muted-foreground @min-[761px]:block"
+          >
+            {formatRelative(changedAt, new Date(readAt))}
+          </time>
+        ) : null,
+      }}
       open={open}
       onToggle={() => {
         setEditing(false);

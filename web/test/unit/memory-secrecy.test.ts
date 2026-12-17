@@ -43,8 +43,17 @@ test("문서 본문을 다루는 파일은 콘솔에 아무것도 남기지 않�
 
 test("문서 본문을 브라우저 저장소와 쿠키에 두지 않는다", () => {
   for (const file of SECRET_SOURCES) {
+    const source = readFileSync(file, "utf-8");
+    // 영역 주소 전용 함수는 이력 데이터에 null 만 넘긴다.
+    const checked =
+      file === join(WEB_SRC, "components/memory/memory-area-address.ts")
+        ? source.replace(
+            /window\.history\.(?:push|replace)State\(null, "", href\)/g,
+            "",
+          )
+        : source;
     assert.doesNotMatch(
-      readFileSync(file, "utf-8"),
+      checked,
       /localStorage|sessionStorage|indexedDB|document\.cookie|history\.(push|replace)State/,
       file,
     );
