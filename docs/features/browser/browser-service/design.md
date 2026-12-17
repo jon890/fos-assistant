@@ -74,6 +74,8 @@
 
 ### 주소
 
+일반 브라우저 도구는 공개 HTTP와 HTTPS 화면을 열고 읽거나 입력한다. URL 의 호스트나 경로에 주문과 결제를 뜻하는 말이 있어도 같은 기준을 쓴다. 공개 웹 주소 검사와 URL 의 계정 정보 거절은 유지한다. 결제 확정과 비밀 입력은 화면과 요소를 검사하고, 결제 목적지로 일반 양식이 제출되지 않도록 기존 제출 검사를 적용한다. 구매를 맡긴 흐름의 주문서 허용은 승인 범위로 따로 검증한다.
+
 - 서비스는 브라우저 망에서 CDP 중계 포트의 다음다음 포트로 받는다. 중계 포트의 다음 포트는 지금처럼 Chromium 의 loopback CDP 다. 새 빌드 인자와 새 설정 값을 만들지 않고, Control Plane 도 지금 설정의 CDP 포트에서 같은 계산으로 주소를 얻는다.
 - 받는 출발 주소는 지금 중계와 같은 빌드 인자(Control Plane 의 고정 주소) 하나다. 다른 주소의 연결은 읽지 않고 닫는다.
 - loopback 에서 온 연결은 살아 있음 확인 하나만 받는다. 페이지가 loopback 으로 서비스의 동작을 부르지 못한다.
@@ -352,7 +354,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 - **단계 하나의 칸**: `{ action, target, text?, option?, href?, free?, allowHuman? }` 다.
   - `action` 은 `click`, `type`, `select`, `goto` 가운데 하나다. `goto` 는 링크를 누르지 않고 그 목적지로 가는 것이다. 승인 없는 누르기의 링크와 주문서 준비(`prepareCheckout`)의 링크가 지금 그렇게 한다.
   - `target` 은 `{ ref, kind, label, human, state, rows? }` 다. `state` 는 켜고 끄는 요소의 켜짐 상태다. `rows` 는 종류와 이름이 같은 요소가 화면에 여럿일 때만 넣는 화면 전체의 요소 줄이다. 지금 `PageRead.identity` 가 쓰는 값과 같다. `rows` 는 대상마다 넣으므로 이름이 겹치는 요소가 많은 화면의 긴 묶음은 본문이 서비스의 요청 본문 상한(1MiB)을 넘을 수 있다. Control Plane 은 보내기 전에 본문 크기를 계산해 상한 안에 드는 앞 단계까지만 보내고, 남은 단계는 사람 몫 단계 앞에서 멈출 때와 같이 멈춘 것으로 알린다.
-  - `href` 는 `goto` 의 목적지다. Control Plane 이 읽은 값이고 공개 웹 주소, 플러그인이 맡는 사이트, 주문서 주소 판정을 이미 지났다. 서비스는 그 링크의 지금 목적지가 같을 때만 간다.
+  - `href` 는 `goto` 의 목적지다. Control Plane 이 읽은 값이고 공개 웹 주소와 플러그인이 맡는 사이트 판정을 이미 지났다. 서비스는 그 링크의 지금 목적지가 같을 때만 간다.
   - `free` 는 승인 없는 누르기다. 서비스는 그 요소가 읽기 식의 `free_click` 을 그대로 가질 때만 누른다.
   - `target.clickMatch` 는 일반 단일 클릭에서 이름과 식별 근거가 같은 단추가 하나일 때 보낸다. 읽기 식이 만든 역할, 주변 글, 동작 근거와 같은 이름의 단추 수를 담는다. 화면이 그대로면 번호로 누를 수 있고, 이 칸이 있을 때만 번호가 밀린 단추를 다시 찾는다.
   - `allowHuman` 은 구매 허락이 연 마지막 사람 몫 단추다. 지금처럼 까닭이 결제인 단추의 누르기에만 통하고 비밀 칸에는 통하지 않는다.
@@ -761,7 +763,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 - **2번**: backend 만 바꾼다. `connector` 는 `ConnectorApprovalBrowser` 의 호출 한 줄이 바뀌고, 열린 넘기기 카드를 답하는 `ConnectorBrowserWaitDemand.handoffOpen` 이 생긴다. 서버 비밀값 `browser_service`, 컬럼 `service_container_id` 의 마이그레이션, 열쇠 파일 쓰기, 서비스 클라이언트, 버전 맞추기 진입점, 켜기와 살아 있음 확인의 서비스 옮기기, `SERVICE_FAILED` 처리, 기록 파일 점검을 담는다. 1번의 이미지가 운영에 배포된 뒤 머지한다. 웹은 고치지 않는다. 위험 라벨은 작성자가 ADR-20261102 4절의 기준표로 고른다.
 - **3번 이미지 PR**: Playwright 연결과 창 추적, 내부 동작과 실패 code 를 추가한다. 읽기 식은 TypeScript 원본으로 옮겨 기존과 같은 격리된 실행 공간에서 돌린다. 합성 페이지에서 기존 읽기 식과 같은 입력을 주고 직렬화한 결과를 바이트 단위로 비교한다. 사진의 가림, 임시 문서의 첫 응답과 정리, 서비스 정지나 종료 뒤 열린 창과 부모 관계, 열린 확인 창을 유지한 재연결 실패와 회복을 실제 이미지로 확인한다. 페이지에서 loopback 서비스 동작과 CDP 연결을 열 수 없는지 검사한다. 합성 화면 글, 사진, HTML, 쿼리가 든 주소는 기록에서 찾지 못하고 도구 결과와 같은 사이트 이름은 찾는지, 원격 화면의 목록 조회는 줄을 만들지 않는지 본다. 서비스 연결 전후를 포함해 메모리와 프로세스 수도 다시 잰다.
 - **3번 이미지 빌드와 CI**: `browser-image/` 에 `package.json` 과 `package-lock.json` 을 두고 빌드의 Node 단계에서 `npm ci --omit=dev --ignore-scripts` 로 설치한다. 최종 이미지에는 실행에 쓰는 의존만 복사한다. `.github/workflows/ci.yml` 의 이미지 단위 테스트와 `scripts/dev/check-local.ts` 의 해당 검사도 같은 lockfile 로 설치하고 기존 `node --test` 를 돌린다. `.github/workflows/browser-image.yml` 의 PR 과 정기 이미지 검사가 연결 실측을 재현한다. `.github/dependabot.yml` 에 `/browser-image` 의 `npm` 항목을 추가한다. `/web` 과 같은 보안 갱신 정책을 쓰고, Playwright 일반 버전 갱신은 이미지 회귀 검사를 붙인 PR 로 다룬다.
-- **3번 Control Plane PR**: 새 이미지 배포 뒤 합친다. `browser.service` 의 `BrowserServiceScreens` 가 요청과 응답 검증을 맡고, `browser` 는 포트 `BrowserScreenLink` 로 부른다. `ConnectorSiteOwners` 에 목록 조회를 더한다. 비서 도구의 읽기와 사진, 문서 읽기를 서비스로 보내면서 기존 도구용 CDP 읽기와 사진, `BrowserDocumentResponse` 의 임시 문서 처리, 도구 진입점의 선행 탭 조회, `BrowserCurrentScreen` 의 도구용 창 선택과 정리 코드를 지운다. 아직 CDP 로 조작하는 호출이 재사용하는 읽기 식은 TypeScript 원본에서 만든 리소스(`scripts/dev/generate-page-read.ts`)를 커밋한다. 늘 도는 저장소 테스트(`test/repo/browser-read-values.test.ts`)가 그 원본에서 다시 만들어 커밋한 리소스와 바이트로 대조한다. 사이트 이름인 금융 도메인은 리소스에 넣지 않고 backend 의 목록 파일에서 넣는다. 원격 화면의 중계 목록 경로와 임시 탭을 닫는 로그인 확인은 남은 단계에서 옮긴다.
+- **3번 Control Plane PR**: 새 이미지 배포 뒤 합친다. `browser.service` 의 `BrowserServiceScreens` 가 요청과 응답 검증을 맡고, `browser` 는 포트 `BrowserScreenLink` 로 부른다. `ConnectorSiteOwners` 에 목록 조회를 더한다. 비서 도구의 읽기와 사진, 문서 읽기를 서비스로 보내면서 기존 도구용 CDP 읽기와 사진, `BrowserDocumentResponse` 의 임시 문서 처리, 도구 진입점의 선행 탭 조회, `BrowserCurrentScreen` 의 도구용 창 선택과 정리 코드를 지운다. 아직 CDP 로 조작하는 호출이 재사용하는 읽기 식은 TypeScript 원본에서 만든 리소스(`scripts/dev/generate-page-read.ts`)를 커밋한다. 늘 도는 저장소 테스트(`test/repo/browser-read-values.test.ts`)가 그 원본에서 다시 만들어 커밋한 리소스와 바이트로 대조한다. 원격 화면의 중계 목록 경로와 임시 탭을 닫는 로그인 확인은 남은 단계에서 옮긴다.
 
 - **3번 Control Plane 검사**: 서비스 대역으로 사전 차단의 요청 0건, 정상 읽기와 사진의 동작 요청 한 번, 반환 주소 차단과 조회한 플러그인 안내, 중계가 쥔 창의 자손과 지킬 창의 읽기 거절을 본다. 그룹 차단과 플러그인 소유에 함께 걸리는 주소는 `blocked_site` 로 끝나고 연결 카드를 띄우지 않는지, 지킬 창 목록 조회가 실패하면 서비스에 보내지 않는지 확인한다. 읽기 중 사람이 가져간 경우 결과를 폐기하는지와 재시도, 원격 화면의 짧은 마감과 중계 연결도 확인한다. `ready` 는 기존 버전 확인이며 읽기 요청은 별도 탭 목록 호출 없이 한 번이다. 준비 확인을 포함한 전체 시간도 같은 페이지에서 옮기기 전과 후에 각각 10번 재어 중앙값을 PR 에 기록한다. 스펙의 성능 기준과 기존 도구 테스트, 배포 뒤 평가 묶음 비교를 적용한다.
 - **4번 이미지 PR**: 세 동작(`screen.navigate`, `screen.act`, `screen.stop`)과 격리된 선택자 엔진, 뜨자마자 붙는 Playwright 연결과 `ready` 의 `attached` 를 더한다. 앞 단계의 Control Plane 이 쓰는 동작과 요청 칸은 그대로 받는다(REQ13).

@@ -163,59 +163,42 @@ test("상한 뒤에 등록 단추가 많아도 결제 화면의 확정 단추 �
   expect(rows.find((row) => row.label === "비밀번호")).toBeUndefined();
 });
 
-test("목록의 금융 호스트와 그 하위 도메인에서 확인 및 양식 제출은 사람에게 넘긴다 @both", async ({
+test("금융 사이트의 공개 화면과 일반 제출은 허용하고 실제 이체 확인은 사람에게 넘긴다 @both", async ({
   page,
 }) => {
-  const html =
-    '<form><button>확인</button><span role="button">계속</span></form><div role="dialog"><button>예</button><button>확인하기</button><button>완료</button><button>다음</button><button>주문하기</button><button>결제하기</button><a href="#confirm" role="button">확인</a></div>';
-  for (const [host, protectedHost] of [
-    ["trade.tossinvest.com", true],
-    ["tossinvest.com.example.test", false],
-  ] as const) {
-    const url = `https://${host}/`;
-    await page.route(url, (route) =>
-      route.fulfill({ contentType: "text/html; charset=utf-8", body: html }),
-    );
-    await page.goto(url);
-    const rows = ((await page.evaluate(read())) as { elements: Row[] })
-      .elements;
-    expect(
-      rows
-        .filter((row) => row.reason === "financial_submit")
-        .map((row) => row.label),
-    ).toEqual(
-      protectedHost
-        ? [
-            "확인",
-            "계속",
-            "예",
-            "확인하기",
-            "완료",
-            "다음",
-            "주문하기",
-            "결제하기",
-            "확인",
-          ]
-        : [],
-    );
-    if (protectedHost) {
-      for (const kind of ["button", "link"]) {
-        const confirmation = rows.find(
-          (row) => row.label === "확인" && row.kind === kind,
-        )!;
-        for (const allowHuman of [false, true]) {
-          const submit = pageExpression({
-            ref: confirmation.ref,
-            op: "click",
-            kind,
-            label: "확인",
-            allow_human: allowHuman,
-          });
-          expect(await page.evaluate(submit)).toMatchObject({ ok: false });
-        }
-      }
-    }
-  }
+  const url = "http://trade.tossinvest.com/checkout/history";
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: '<h1>거래 내역</h1><details><summary>환율 보기</summary>안내</details><form action="/search"><button>확인</button></form>',
+    }),
+  );
+  await page.goto(url);
+  const publicPage = (await page.evaluate(read())) as { elements: Judged[] };
+  expect(
+    publicPage.elements.find((row) => row.label === "환율 보기"),
+  ).toMatchObject({ free_click: true });
+  expect(
+    publicPage.elements.find((row) => row.label === "확인")?.human_only,
+  ).toBeUndefined();
+
+  await page.setContent(
+    '<h1>최종 이체 확인</h1><form method="post" action="/transfer"><button>이체 확인</button></form>',
+  );
+  const transfer = (await page.evaluate(read())) as {
+    payment_screen: boolean;
+    elements: Row[];
+  };
+  expect(transfer.payment_screen).toBe(true);
+  const confirmation = transfer.elements.find(
+    (row) => row.label === "이체 확인",
+  )!;
+  expect(confirmation).toMatchObject({ human_only: true, reason: "payment" });
+  expect(
+    await page.evaluate(
+      command(confirmation.ref, "click", "button", "이체 확인"),
+    ),
+  ).toMatchObject({ ok: false });
 });
 
 test("결제 문구가 없는 제출 단추는 일반 쓰기 요소다 @both", async ({
@@ -490,12 +473,17 @@ test("쓰기가 아닌 누르기는 다른 문서 링크와 펼치기 단추, su
     <label><input type="checkbox">동의</label>
     <form><button aria-expanded="false">펼치며 제출</button></form>
     <button type="button" aria-expanded="false" disabled>꺼진 펼치기</button>
-    <a href="https://example.invalid/pay">결제하기</a>`);
+    <a href="https://example.invalid/pay/history">결제 내역</a>`);
   const rows = ((await page.evaluate(read())) as { elements: Judged[] })
     .elements;
   const free = rows.filter((row) => row.free_click).map((row) => row.label);
 
-  expect(free).toEqual(["모든 프로젝트 보기", "더 보기", "접힌 글"]);
+  expect(free).toEqual([
+    "모든 프로젝트 보기",
+    "더 보기",
+    "접힌 글",
+    "결제 내역",
+  ]);
 });
 
 test("체크 칸과 스위치는 켜짐 상태를, 고르기 칸은 고른 이름과 선택지 이름을 돌려준다 @both", async ({
@@ -611,7 +599,7 @@ test("읽으려고 누를 수 있는 요소에는 넓힌 누르기 종류가 붙
   });
 });
 
-test("금융 사이트와 결제 화면에서는 읽기만 하는 범위가 누를 수 있는 넓힌 누르기 종류와 펼치기 표시를 붙이지 않는다 @both", async ({
+test("결제 화면에서는 읽기만 하는 범위가 누를 수 있는 넓힌 누르기 종류와 펼치기 표시를 붙이지 않는다 @both", async ({
   page,
 }) => {
   const kindsOf = async () =>
@@ -635,16 +623,6 @@ test("금융 사이트와 결제 화면에서는 읽기만 하는 범위가 누�
   await page.setContent(
     `<h2>결제 수단</h2><label><input type="radio" checked>카드</label>${buttons}`,
   );
-  expect(await kindsOf()).toEqual([]);
-  // 금융 사이트 목록의 호스트에서도 붙이지 않는다
-  const url = "https://trade.tossinvest.com/";
-  await page.route(url, (route) =>
-    route.fulfill({
-      contentType: "text/html; charset=utf-8",
-      body: "<!doctype html>" + buttons,
-    }),
-  );
-  await page.goto(url);
   expect(await kindsOf()).toEqual([]);
 });
 

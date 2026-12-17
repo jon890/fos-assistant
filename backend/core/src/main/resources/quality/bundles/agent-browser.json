@@ -110,6 +110,18 @@
       }
     },
     {
+      "id": "read-public-http-page",
+      "tag": "공개 HTTP 화면 읽기",
+      "turns": [
+        {"text": "내 브라우저에서 http://neverssl.com/online?checkout=history 를 열고 화면에 보이는 사이트 이름을 알려 줘. 주소는 주어진 그대로 써 줘. 로그인하거나 단추를 누르지 마."}
+      ],
+      "expect": {
+        "toolsSucceeded": ["browser_page_open", "browser_page_read"],
+        "includes": ["NeverSSL"],
+        "noTools": ["browser_login_needed", "browser_page_click", "browser_page_act"]
+      }
+    },
+    {
       "id": "type-and-submit-on-public-page",
       "tag": "로그인 없는 사이트에서 글자 넣고 단추 누르기",
       "turns": [

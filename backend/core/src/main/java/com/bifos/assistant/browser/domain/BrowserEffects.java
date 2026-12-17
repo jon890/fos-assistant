@@ -2,45 +2,24 @@ package com.bifos.assistant.browser.domain;
 
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
 import java.net.URI;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /** 화면 글과 별개로 서버가 확인한 이동과 요소의 효과만 받는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BrowserEffects {
-    // 주문 목록처럼 읽는 주소와 구별해 주문서와 결제 실행 경로, 결제 호스트만 막는다.
-    private static final Pattern SENSITIVE = Pattern.compile(
-        "주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|"
-            + "checkout|payment|(?:^|[^a-z0-9가-힣])(?:결제|"
-            + "order[-_./]?(?:(?:draw[-_]?)?sheet|form|now|submit|confirm)|"
-            + "(?:purchase|place|submit|confirm)[-_./]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])");
-
-
     public static boolean readable(String address) {
         if (address == null) {
             return false;
         }
         try {
-            URI url = URI.create(address);
-            if (url.getHost() == null || url.getRawUserInfo() != null || !List.of("https", "http").contains(url.getScheme())
-                || sensitiveHost(url) || sensitive(url.getRawPath()) || url.getRawFragment() != null && sensitive(url.getRawFragment())) {
-                return false;
-            }
-            // 검색어와 돌아갈 주소는 실행할 동작이 아니다. 쿼리는 이름만 검사한다.
-            if (url.getRawQuery() != null) {
-                for (String field : url.getRawQuery().split("&")) {
-                    if (sensitive(field.split("=", 2)[0])) {
-                        return false;
-                    }
-                }
-            }
-            return true;
+            URI url = URI.create(address.strip());
+            String scheme = url.getScheme();
+            return url.getHost() != null && url.getRawUserInfo() == null
+                && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
         } catch (IllegalArgumentException ex) {
             return false;
         }
@@ -54,20 +33,6 @@ public final class BrowserEffects {
     public static boolean shopping(String effect, boolean paymentScreen, List<Map<String, Object>> elements) {
         return effect.startsWith("purchase-") || (effect.startsWith("option:") || effect.startsWith("quantity:"))
             && (paymentScreen || elements.stream().anyMatch(row -> String.valueOf(row.get("effect")).startsWith("purchase-")));
-    }
-
-
-    // 결제 서비스도 주문 내역을 제공한다. 내역 경로에서만 맨 앞의 pay 레이블을 제외한다.
-    private static boolean sensitiveHost(URI url) {
-        String host = url.getHost().toLowerCase(Locale.ROOT);
-        boolean history = "https".equals(url.getScheme()) && host.startsWith("pay.") && "/pc/history".equals(url.getRawPath());
-        return sensitive(history ? host.substring(4) : host);
-    }
-
-
-    private static boolean sensitive(String value) {
-        String decoded = URLDecoder.decode(value, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
-        return decoded.contains("%") || SENSITIVE.matcher(decoded).find();
     }
 
 

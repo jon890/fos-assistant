@@ -14,42 +14,15 @@ class BrowserEffectsTest {
 
 
     @Test
-    @DisplayName("붙여 쓴 주문과 결제 경로, 결제 전용 호스트도 일반 읽기로 열지 않는다")
-    void blocksCheckoutNamesAndHosts() {
-        for (String page : List.of("주문하기", "결제하기", "주문서작성", "orderSheet", "purchaseOrder", "placeOrder", "payconfirm", "buyNow",
-            "paymentForm", "order_form", "checkoutPage", "Checkout.html")) {
-            assertThat(BrowserEffects.readable(SHOP + page)).as(page).isFalse();
-        }
-        assertThat(BrowserEffects.readable("https://checkout.example.com/")).isFalse();
-        assertThat(BrowserEffects.readable("https://pay.example.com/")).isFalse();
-        assertThat(BrowserEffects.readable("https://border.example.com/")).isTrue();
-    }
-
-
-    @Test
-    @DisplayName("앞뒤에 다른 말이나 구분자가 붙은 주문서와 결제 실행 주소도 링크 이동과 화면 조작을 막는다")
-    void blocksCheckoutVariants() {
+    @DisplayName("HTTP와 주문서 모양의 내역 주소는 링크로 열고 계정 정보가 든 URL은 거절한다")
+    void allowsHistoryLinksOverHttpAndRejectsUserInfo() {
+        String history = "http://pay.example.org/checkout/history?payment=1";
         ActTarget link = new ActTarget("e1", "link", "계속", false, "", null);
-        for (String url : List.of(
-            "https://shop.example.org/onestepcheckout/",
-            "https://shop.example.org/onepagecheckout",
-            "https://shop.example.org/checkoutv2",
-            "https://shop.example.org/paymentmethods",
-            "https://shop.example.org/order_draw_sheet",
-            "https://shop.example.org/order-draw-sheet",
-            "https://shop.example.org/checkouts/cn/xyz",
-            "https://shop.example.org/12345/checkouts/abc",
-            "https://shop.example.org/payments/new",
-            "https://pay.naver.com/pc/history?pay=1",
-            "https://pay.naver.com/pc/history/submit",
-            "https://pay.checkout.example.com/pc/history",
-            "https://paypal.com/checkoutnow",
-            "https://buy.11st.co.kr/order/OrderDrawSheet.tmall")) {
-            assertThat(BrowserEffects.readable(url)).as(url).isFalse();
-            assertThat(BrowserEffects.allows(SHOP, new ActStep("goto", link, null, null, url, true, false, false, "link:test"))).as(url).isFalse();
-            assertThat(BrowserEffects.allows(url, click("approved"))).as(url).isFalse();
-            assertThat(BrowserEffects.allows(url, click("write"))).as(url).isFalse();
-        }
+        assertThat(BrowserEffects.readable(history)).isTrue();
+        assertThat(BrowserEffects.allows(SHOP, new ActStep("goto", link, null, null, history, true, false, false, "link:test"))).isTrue();
+        assertThat(BrowserEffects.allows(history, click("write"))).isTrue();
+        assertThat(BrowserEffects.readable("https://user@example.org/checkout")).isFalse();
+        assertThat(BrowserEffects.readable("http://user:password@example.org/checkout")).isFalse();
     }
 
 
@@ -80,28 +53,12 @@ class BrowserEffectsTest {
 
 
     @Test
-    @DisplayName("상품 경로의 낱말 일부와 검색어, 로그인 뒤 돌아갈 주소는 읽고 제출 경로와 쿼리 키는 거절한다")
-    void checksOnlyActionNames() {
-        for (String page : List.of("주문내역", "포인트몰", "인증샷-후기", "wiki/Border", "endpoints.html", "usb-c-charger", "?query=쿠폰", "?next=%2Forder", "buying",
-            "order", "address", "purchase", "coupon", "shipping", "confirm", "submit", "verify", "item?confirm=true", "#/order")) {
-            assertThat(BrowserEffects.readable(SHOP + page)).as(page).isTrue();
-        }
-        for (String page : List.of("order/submit", "item?submit_order=true", "item?%70ay=1", "%2573ubmit", "#/order/sheet")) {
-            assertThat(BrowserEffects.readable(SHOP + page)).as(page).isFalse();
-        }
-    }
-
-
-    @Test
-    @DisplayName("검색으로 표시한 스크립트 단추와 폼 전송, 주문서와 결제 화면의 조작은 거절한다")
+    @DisplayName("일반 검색은 허용하고 검증되지 않은 제출 효과는 거절한다")
     void onlyVerifiedSearch() {
         ActStep search = click("search:form");
         assertThat(BrowserEffects.allows(SHOP, search)).isTrue();
         assertThat(BrowserEffects.allows(SHOP, click(null))).isFalse();
         assertThat(BrowserEffects.allows(SHOP, click("submit:form"))).isFalse();
-        for (String page : List.of("order/confirm", "checkout/coupon", "payment", "pay", "order/%73ubmit", "주문서", "결제")) {
-            assertThat(BrowserEffects.allows(SHOP + page, search)).isFalse();
-        }
     }
 
 

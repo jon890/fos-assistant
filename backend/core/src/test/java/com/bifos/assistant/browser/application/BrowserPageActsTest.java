@@ -991,7 +991,6 @@ class BrowserPageActsTest {
             assertThat(acts.shop(OWNER, view, screen(elements, steps), steps, LOG).done()).isOne();
         }
         var buy = List.of(PageStep.click("e1"));
-        // 스크립트 단추가 결제 주소로 가는 이동은 브라우저 서비스의 문서 요청 감시가 막는다
         assertThat(acts.act(OWNER, view, screen(elements, buy), buy, false, LOG).done()).isOne();
         assertThat(acts.shop(OWNER, view, screen(elements, buy), buy, LOG).done()).isOne();
         var link = List.of(PageStep.click("e2"));
@@ -1073,18 +1072,22 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("일반 쓰기로 주문서에 이동하거나 읽기 전용 클릭으로 쓰기 단추를 누를 수 없다")
-    void refusesCheckoutAndReadOnlyWrites() {
+    @DisplayName("주문서 모양의 내역 링크로 이동할 수 있고 읽기 클릭으로 쓰기 단추를 누르지는 않는다")
+    void allowsCheckoutHistoryLinkAndRefusesReadOnlyWrites() {
+        String history = "http://shop.example.com/checkout/history";
         String form = """
-            [{"ref":"e1","kind":"button","label":"검색","free_click":true,"effect":"blocked"},
-             {"ref":"e2","kind":"link","label":"계속","free_click":true,"effect":"link:form","href":"https://shop.example.com/checkout"}]""";
+            [{"ref":"e1","kind":"button","label":"저장","free_click":true,"effect":"blocked"},
+             {"ref":"e2","kind":"link","label":"내역","free_click":true,"effect":"link:read","href":"%s"}]""".formatted(history);
         show(form);
-        var steps = List.of(PageStep.click("e2"));
-        assertThat(acts.act(OWNER, unread(), screen(form, steps), steps, false, LOG).done()).isZero();
+
         assertThat(click("e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(click("e2").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(service.acts).isEmpty();
-        assertThat(logged).isEmpty();
+        var steps = List.of(PageStep.click("e2"));
+        assertThat(acts.act(OWNER, unread(), screen(form, steps), steps, false, LOG).done()).isOne();
+        assertThat(service.acts).singleElement().satisfies(act ->
+            assertThat(act.steps()).singleElement().satisfies(step -> {
+                assertThat(step.action()).isEqualTo("goto");
+                assertThat(step.href()).isEqualTo(history);
+            }));
     }
 
 

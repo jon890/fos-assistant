@@ -373,10 +373,7 @@ export async function runAct(
     if (
       !row ||
       (confirm
-        ? !(
-            ["payment", "financial_submit"].includes(row.reason) ||
-            (paymentScreen && !row.human)
-          )
+        ? !(row.reason === "payment" || (paymentScreen && !row.human))
         : row.human) ||
       step.allowHuman ||
       (step.free &&
