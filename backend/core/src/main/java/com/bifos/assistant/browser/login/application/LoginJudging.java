@@ -214,7 +214,7 @@ public class LoginJudging {
                 .filter(label -> !label.isEmpty() && label.length() <= LoginMethod.MAX_TEXT
                     && found.stream().noneMatch(each -> each.choice().label().equals(label)))
                 .ifPresent(label -> found.add(new OfferedProvider(new LoginCardState.Choice(entry.elementId("provider", entry.shownTab, digest.timeOrigin(),
-                    provider.n(), label), LoginSites.name(provider.site()), label), provider.site())));
+                    provider.n(), label), LoginSites.name(provider.site()), label, provider.site()), provider.site())));
         }
         return found;
     }

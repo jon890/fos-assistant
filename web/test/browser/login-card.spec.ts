@@ -790,6 +790,68 @@ test("휴대폰 승인을 기다리면 제목이 무엇이 떴는지 말하고, 
   expect(settled.closes).toEqual([{ outcome: "DONE" }]);
 });
 
+test("마친 로그인 카드는 갑자기 사라지지 않고 높이를 줄이며 접힌 뒤 빠진다 @both", async ({
+  page,
+}) => {
+  // 검사는 움직임 줄이기로 돌아 접힘이 바로 끝난다. 이 테스트만 움직임을 켜 실제 높이 변화를 본다
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const settled = await cardWithLogin(page, STATE, [
+    { ...STATE, step: "HUMAN", fields: [] },
+  ]);
+  await enterLogin(
+    page,
+    settled.card,
+    [
+      ["아이디", "fos-test-user"],
+      ["비밀번호", "fos-test-secret-Wb1"],
+    ],
+    "로그인",
+    false,
+  );
+  await expect(settled.card).toContainText(
+    "화면에서 남은 로그인 단계를 마쳐 주세요",
+  );
+  // 접히는 시간이 짧아 누른 뒤 따라 읽으면 놓칠 수 있다. 누르기 전에 화면이 접힘을 시작한 순간부터 빠질 때까지 높이를 프레임마다 적어 둔다
+  await page.evaluate(() => {
+    const store = window as unknown as { foldHeights?: number[] };
+    store.foldHeights = [];
+    const observer = new MutationObserver(() => {
+      const box = document.querySelector<HTMLElement>(
+        '[data-testid="fold-away"][data-folding]',
+      );
+      if (!box) return;
+      observer.disconnect();
+      const sample = () => {
+        if (!box.isConnected) return;
+        store.foldHeights!.push(box.getBoundingClientRect().height);
+        requestAnimationFrame(sample);
+      };
+      sample();
+    });
+    observer.observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-folding"],
+    });
+  });
+
+  await settled.card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
+  await expect(page.getByTestId("login-card")).toHaveCount(0);
+  const heights = await page.evaluate(
+    () => (window as unknown as { foldHeights: number[] }).foldHeights,
+  );
+  const first = heights[0] ?? 0;
+  expect(
+    first,
+    `접힘을 시작할 때 카드 높이가 있다: ${heights.join(", ")}`,
+  ).toBeGreaterThan(0);
+  expect(
+    heights.some((height) => height > 1 && height < first - 1),
+    `높이가 한 번에 0 이 되지 않고 중간 높이를 거친다: ${heights.join(", ")}`,
+  ).toBe(true);
+  expect(settled.closes).toEqual([{ outcome: "DONE" }]);
+});
+
 test("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저절로 열지 않고, 큰 「화면 열기」 를 누르면 지금 화면을 그 자리에 연다 @both", async ({
   page,
 }) => {

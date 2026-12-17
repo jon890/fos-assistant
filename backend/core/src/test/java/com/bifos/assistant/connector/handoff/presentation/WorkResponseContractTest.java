@@ -186,8 +186,8 @@ class WorkResponseContractTest {
     void loginCardsMatchContract() throws Exception {
         var full = new LoginCardState("shop.example", "쇼핑몰", LoginStep.CAPTCHA, List.of("username"), "안내", "TAB1",
             new LoginApproval(List.of("앱에서 승인"), 30, false, List.of(new LoginApproval.Action("a1a1a1a1", "다시 보내기", true, null), new LoginApproval.Action("b2b2b2b2", "다른 방법", false, "OTHER_METHOD"))),
-            List.of(new LoginCardState.Choice("c1c1c1c1", "naver", "네이버로 로그인")), new LoginCardState.Provider("naver.com", "네이버", "naver"),
-            new LoginCardState.Choice("c1c1c1c1", "naver", "네이버로 로그인"), LoginCardState.SECONDARY,
+            List.of(new LoginCardState.Choice("c1c1c1c1", "naver", "네이버로 로그인", "naver.com")), new LoginCardState.Provider("naver.com", "네이버", "naver"),
+            new LoginCardState.Choice("c1c1c1c1", "naver", "네이버로 로그인", "naver.com"), LoginCardState.SECONDARY,
             List.of(new LoginCardState.CodeRequest("r1", "인증번호 받기", false)), "보안 질문", new LoginCardState.Captcha("data:image/png;base64,AA", null));
         var bare = new LoginCardState("shop.example", "쇼핑몰", LoginStep.DONE, List.of(), null, null);
         when(logins.view(USER, 10L, HANDOFF)).thenReturn(full, bare);

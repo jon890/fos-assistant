@@ -46,7 +46,10 @@ export function OptionButton({
       disabled={disabled}
       onClick={onClick}
     >
-      <ServiceIcon mark={serviceMark(null, option.name)} className="size-7" />
+      <ServiceIcon
+        mark={serviceMark(option.site, option.name)}
+        className="size-7"
+      />
       {withRo(option.name)} 계속
     </Button>
   );
@@ -65,7 +68,10 @@ export function RememberedMethod({
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-3 rounded-xl bg-muted px-3 py-3">
-        <ServiceIcon mark={serviceMark(null, option.name)} className="size-9" />
+        <ServiceIcon
+          mark={serviceMark(option.site, option.name)}
+          className="size-9"
+        />
         <p
           data-testid="login-card-method"
           className="flex-1 text-base font-semibold"

@@ -1,8 +1,9 @@
 /**
  * 로그인 카드가 그리는 서비스 표시(색과 글자 아이콘)다. 모양은 `docs/features/browser/in-chat-login/design.md` 의 「로그인 카드 모양(시안 B)」 이 갖는다.
  *
- * <p>표시는 화면 장식이라 로그인 판단에 쓰지 않는다. 사이트마다 코드를 나누지 않고 아래 표 하나에만 둔다. 표에 없는 사이트는 테마의 기본 색과 이름의 첫
- * 글자로 그린다. 로고 파일은 넣지 않는다(스펙 DECISION96).
+ * <p>표시는 화면 장식이라 로그인 판단에 쓰지 않는다. 사이트마다 코드를 나누지 않고 아래 표 하나에만 둔다. 표는 등록 도메인으로만 찾는다.
+ * 사이트와 간편 로그인 제공자의 이름과 도메인은 서버의 이름표(`LoginSites`)가 하나로 갖고, 카드 상태가 제공자마다 도메인을 준다.
+ * 표에 없는 사이트는 테마의 기본 색과 이름의 첫 글자로 그린다. 로고 파일은 넣지 않는다(스펙 DECISION96).
  */
 
 /** 그릴 표시 하나다. 색은 CSS 색 값이다. 표에 없는 사이트는 테마 토큰(`var(--primary)`)이다. */
@@ -26,10 +27,8 @@ export type ServiceMark = {
 };
 
 type Entry = {
-  /** 등록 도메인이다. 카드의 `site` 와 같은 모양이다 */
+  /** 등록 도메인이다. 카드의 `site` 와 제공자의 `site` 와 같은 모양이다 */
   site: string;
-  /** 간편 로그인 단추에서 뗀 이름으로 찾을 때 쓰는 이름이다. 대소문자를 가리지 않는다 */
-  names: string[];
   color: string;
   fg: string;
   letter: string;
@@ -40,34 +39,33 @@ type Entry = {
 
 const WHITE = "#ffffff";
 
-/** 표의 한 줄이다. 순서는 사이트, 아이콘 글자, 서비스 색, 그 위 글자 색, 찾을 이름이다. */
+/** 표의 한 줄이다. 순서는 사이트, 아이콘 글자, 서비스 색, 그 위 글자 색이다. */
 function row(
   site: string,
   letter: string,
   color: string,
   fg: string,
-  names: string[],
   more: Pick<Entry, "letterColor" | "ring"> = {},
 ): Entry {
-  return { site, letter, color, fg, names, ...more };
+  return { site, letter, color, fg, ...more };
 }
 
 // 서비스의 브랜드 색은 테마와 상관없이 같아야 알아본다. 테마 토큰으로 바꿀 수 없어 이 표에만 hex 로 둔다(rule-56 의 예외).
 const ENTRIES: readonly Entry[] = [
-  row("naver.com", "N", "#03C75A", WHITE, ["네이버", "naver"], {
+  row("naver.com", "N", "#03C75A", WHITE, {
     ring: "#03A94D",
   }),
-  row("kakao.com", "K", "#FEE500", "#191600", ["카카오", "카카오톡", "kakao"], {
+  row("kakao.com", "K", "#FEE500", "#191600", {
     ring: "#C9B400",
   }),
-  row("google.com", "G", WHITE, "#1f1f1f", ["Google", "구글"], {
+  row("google.com", "G", WHITE, "#1f1f1f", {
     letterColor: "#4285F4",
   }),
-  row("linkedin.com", "in", "#0A66C2", WHITE, ["LinkedIn", "링크드인"]),
-  row("wanted.jobs", "W", "#3366FF", WHITE, ["원티드", "Wanted"]),
-  row("apple.com", "A", "#000000", WHITE, ["Apple", "애플"]),
-  row("facebook.com", "f", "#1877F2", WHITE, ["Facebook", "페이스북"]),
-  row("coupang.com", "C", "#E33B2E", WHITE, ["쿠팡", "Coupang"]),
+  row("linkedin.com", "in", "#0A66C2", WHITE),
+  row("wanted.jobs", "W", "#3366FF", WHITE),
+  row("apple.com", "A", "#000000", WHITE),
+  row("facebook.com", "f", "#1877F2", WHITE),
+  row("coupang.com", "C", "#E33B2E", WHITE),
 ];
 
 /** 이름의 첫 글자다. 로마자는 대문자로 바꾼다. 이름이 비었으면 물음표다. */
@@ -89,22 +87,14 @@ export const NEUTRAL_MARK: ServiceMark = {
 };
 
 /**
- * 사이트(등록 도메인)나 이름으로 표시를 찾는다. 사이트가 있으면 사이트로만 찾는다. 이름은 페이지 글에서 오므로 표에 없는 사이트가 이름만으로 정해 둔
- * 서비스의 색을 얻지 못하게, 이름 찾기는 사이트가 없을 때만 한다. 둘 다 없으면 테마 색과 이름의 첫 글자다. `name` 은 사이트 이름표나 간편 로그인
- * 이름이다.
+ * 사이트(등록 도메인)로 표시를 찾는다. 사이트가 없거나 표에 없으면 테마 색과 이름의 첫 글자다. 이름은 페이지 글에서 올 수 있어 이름으로는 찾지
+ * 않는다. 표에 없는 사이트가 이름만으로 정해 둔 서비스의 색을 얻지 못하게 한다. `name` 은 사이트 이름표나 간편 로그인 이름이다.
  */
 export function serviceMark(
   site: string | null | undefined,
   name: string,
 ): ServiceMark {
-  const key = name.trim().toLocaleLowerCase("en-US");
-  const entry = site
-    ? ENTRIES.find((row) => row.site === site)
-    : ENTRIES.find(
-        (row) =>
-          key &&
-          row.names.some((alias) => alias.toLocaleLowerCase("en-US") === key),
-      );
+  const entry = site ? ENTRIES.find((row) => row.site === site) : undefined;
   if (!entry)
     return {
       color: "var(--primary)",
