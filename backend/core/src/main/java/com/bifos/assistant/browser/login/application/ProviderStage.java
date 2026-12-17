@@ -24,6 +24,8 @@ final class ProviderStage {
     final List<LoginMethod.Option> options;
     /** 누르기 직전 로그인 탭 문서의 {@code timeOrigin} 이다. 사이트로 돌아온 새 문서를 알아본다. */
     final double pressOrigin;
+    /** 사용자가 카드에 보인 제공자 선택지를 이번 흐름에서 직접 골랐는가. */
+    final boolean userSelected;
     /** 로그인 탭이 연 팝업과 새 탭, 그 지킴이다. 끝나거나 카드가 닫히면 칸을 비우고 닫는다. */
     final Map<String, BrowserUsageHandle> popups = new LinkedHashMap<>();
     /** 계정 로그인 탭이다. 같은 탭이 계정 사이트로 옮겨 갔으면 로그인 탭과 같은 번호다. 찾기 전에는 null 이다. */
@@ -45,12 +47,13 @@ final class ProviderStage {
     final Set<String> accountTried = new HashSet<>();
 
 
-    ProviderStage(LoginMethod.Option chosen, List<LoginMethod.Option> options, double pressOrigin) {
+    ProviderStage(LoginMethod.Option chosen, List<LoginMethod.Option> options, double pressOrigin, boolean userSelected) {
         this.label = chosen.label();
         this.name = chosen.name();
         this.site = chosen.site();
         this.options = List.copyOf(options);
         this.pressOrigin = pressOrigin;
+        this.userSelected = userSelected;
     }
 
 
@@ -62,6 +65,9 @@ final class ProviderStage {
      */
     LoginMethod method(boolean typed) {
         LoginMethod method = LoginMethod.provider(label, name, site, options).withAccount(chosenAccount);
+        if (userSelected) {
+            method = method.confirmedByUser();
+        }
         return typed && chosenAccount.isEmpty() ? method.replacingAccount() : method;
     }
 

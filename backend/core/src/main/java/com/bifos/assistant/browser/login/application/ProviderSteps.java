@@ -74,8 +74,9 @@ public class ProviderSteps {
      * @param chosen 고른 단추의 제공자 이름표와 글
      * @param options 고를 때 화면에 있던 간편 로그인 단추들. 끝나면 방식과 함께 기록한다
      * @param count 저장값을 넣을 때 계정 사이트 줄의 시도로 세는가. 사람이 「다시 요청」 으로 다시 누를 때는 세지 않는다(스펙 DECISION58)
+     * @param userSelected 사용자가 이 흐름에서 카드의 제공자 선택지를 골랐는가
      */
-    Optional<Judged> press(LoginEntry entry, LoginMethod.Option chosen, List<LoginMethod.Option> options, boolean count) {
+    Optional<Judged> press(LoginEntry entry, LoginMethod.Option chosen, List<LoginMethod.Option> options, boolean count, boolean userSelected) {
         Long userId = entry.userId;
         Optional<RunningBrowser> running = tabs.running(userId);
         Optional<LoginForm> before = driver.inspect(userId, entry.tab.tab());
@@ -96,7 +97,7 @@ public class ProviderSteps {
             if (!elements.pressLabel(userId, entry.tab, entry.site, chosen.name(), chosen.label())) {
                 return Optional.empty();
             }
-            entry.provider = new ProviderStage(chosen, options, before.get().timeOrigin());
+            entry.provider = new ProviderStage(chosen, options, before.get().timeOrigin(), userSelected);
             log.info("provider login pressed site={}", entry.site);
             return Optional.of(follow(entry, browser, watch, count));
         }
@@ -203,7 +204,7 @@ public class ProviderSteps {
         }
         entry.provider = null;
         entry.progress = driver.progress(entry.userId, entry.tab.loginHost(), Optional.empty(), 0, Set.of());
-        return press(entry, new LoginMethod.Option(stage.name, stage.label, stage.site), stage.options, false);
+        return press(entry, new LoginMethod.Option(stage.name, stage.label, stage.site), stage.options, false, stage.userSelected);
     }
 
 
