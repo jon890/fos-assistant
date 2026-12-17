@@ -21,7 +21,7 @@
 | Hermes root 설정의 `model` 절 | 운영과 같은 `openai-codex` 와 기본 모델. 새 profile 이 이 절을 물려받는다. 없으면 실행마다 "not connected to any AI provider" 로 끝난다 |
 | 그룹 모델 단계표 | 비었을 때만 Instant, Medium, High 칸을 Codex 모델 하나와 추론 강도 low, medium, high 로 채우고 기본 칸을 Medium 으로 둔다. Codex 로그인 전이면 채우지 못했다고 알리고, 로그인 뒤 `up` 을 다시 돌리면 채운다 |
 | 브라우저 중계 서명 비밀 | Control Plane 이 뜨면 관리자 API 로 상태를 확인하고 비었을 때만 만든다. 이미 연결한 브라우저가 쓰는 값은 유지한다 |
-| 기본 도구 | 격리 실행 공간이 필요한 도구의 대기를 끝내고, 웹 검색처럼 그 공간이 필요 없는 대기 도구는 켠다. 이 로컬 스택에는 실행 공간 정책을 설치하지 않는다 |
+| 기본 도구 | 실행 공간 정책을 설치하고 Control Plane 의 기본 도구 재시도를 켠다. 기동 점검은 이미 켜진 실행 공간 도구를 현재 정책으로 다시 저장한다. 슬롯의 첫 전체 `up` 은 기존 로컬 에이전트에서 빠진 셸 기본 도구도 한 번 복구한다 |
 
 브라우저 중계 서명 비밀 준비가 실패하면 `up` 은 이유를 알리고 멈춘다. 이미 띄운 컨테이너는 계속 실행되며, 실패 원인을 해결한 뒤 `up` 을 다시 돌리면 나머지 준비도 이어진다.
 
@@ -49,7 +49,7 @@ node infra/local/local-stack.ts reset-db           # Control Plane DB 와 그것
 | --- | --- | --- |
 | mysql | `mysql:8.4`. 데이터는 볼륨 `fos-local-mysql` | 열지 않는다 |
 | hermes | `hermes/tests/hermes_contract.py` 의 상류 버전 이미지에 [`hermes.Dockerfile`](hermes.Dockerfile) 이 Claude Code CLI, Python 패키지, managed 설정, bun 을 더한다. `hermes/bundle.sh` 묶음, 고정 commit 의 provider 플러그인, `connectors/Dockerfile` 의 플러그인 묶음을 붙인다 | 열지 않는다 |
-| docker-proxy | [`docker-proxy.ts`](docker-proxy.ts). Control Plane 이 사용자 브라우저(`browser-image/Dockerfile`)를 띄우는 중계 | 열지 않는다 |
+| docker-proxy | [`docker-proxy.ts`](docker-proxy.ts). 사용자 브라우저와 Hermes 실행 공간의 Docker 중계 | 열지 않는다 |
 | backend | 맥에서 `./gradlew :app:bootJar` 로 만든 jar 를 Java 컨테이너로 띄운다. 브라우저 컨테이너의 망 주소로 붙어야 해서 같은 망에 둔다 | loopback 의 47380 포트(기본 슬롯만 `FOS_LOCAL_BACKEND_PORT` 로 바꾼다) |
 | web | `web/Dockerfile` | `http://localhost:47300`(기본 슬롯만 `FOS_LOCAL_WEB_PORT` 로 바꾼다) |
 
@@ -61,6 +61,16 @@ Codex 로그인까지 처음부터 다시 하려면 `down` 뒤 그 폴더의 `he
 옛 마이그레이션을 기준 스냅샷으로 합친 뒤의 main 은 옛 Flyway 이력이 남은 로컬 DB 로 뜨지 않는다. 이력에 있는 옛 버전의 파일이 없어 Flyway 검증이 멈춘다. 그런 DB 는 `reset-db` 로 비우고 띄운다([ADR-20261216 / migration-baseline](../../backend/docs/adr/ADR-20261216-migration-baseline.md)).
 
 Control Plane 은 real profile(`backend/core/src/main/resources/application-real.yml`)로 뜬다. 로컬 망 안의 주소와 컨테이너 안 경로는 그 파일이, 비밀값과 맥의 경로, 이미지 태그는 compose 의 환경 변수가 갖는다.
+
+## 셸 실행 공간
+
+`up` 은 [Hermes 실행 공간 정책](../../hermes/README.md#셸-실행-공간)을 슬롯마다 설치한다. Hermes 는 셸, 파일, Python 코드 실행을 슬롯 전용 Docker 망에서 돌린다. 사용자 전용 에이전트는 주인의 작업 폴더를 쓰고, 그룹 공개 에이전트와 주인 없는 에이전트는 에이전트 전용 폴더를 쓴다. 원문 첨부는 해당 실행 공간에 읽기 전용으로 붙는다.
+
+Hermes 는 전용 Unix 소켓으로 [Docker 중계](sandbox-proxy.ts)를 부른다. 중계는 지정한 이미지와 망, 작업 폴더와 읽기 전용 마운트만 전달한다. `down` 은 슬롯의 실행 공간 컨테이너와 전용 망을 내리고 작업 파일은 남긴다.
+
+확인할 때는 기본 비서와 일을 맡긴 하위 에이전트의 켜진 도구에서 `terminal`, `file`, `code_execution` 을 확인한다. 대화로 셸을 시켜 작업 폴더에 작은 파일을 만들고 내용을 다시 읽는다. 첨부를 맡긴 경우 하위 에이전트가 그 원문을 작업 폴더로 복사해 읽는지 본다.
+
+기존 에이전트의 셸 기본 도구 복구 결과는 `up` 로그에서 확인한다. 슬롯이 관리하는 Hermes profile 만 대상으로 삼고, 올린 스킬이 비밀값을 요청하면 Control Plane 의 셸 제한을 따른다. 중간에 실패하면 다음 전체 `up` 에서 아직 빠진 도구만 다시 복구한다.
 
 ## 슬롯
 
