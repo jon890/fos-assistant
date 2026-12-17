@@ -973,7 +973,7 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("상품 화면의 옵션과 수량, 구매 단추는 이름으로 막지 않고 주문서 링크는 구매 전용 조작만 연다")
+    @DisplayName("상품 옵션과 구매 단추는 조작할 수 있고 판매처가 지정한 주문서 링크는 구매 전용 조작으로 연다")
     void opensOrderInAttendedChat() {
         // 읽기 식은 구매하기, 바로구매 같은 이름으로 사람 몫을 정하지 않는다(사용자 결정 2026-12-15)
         String elements = """
@@ -993,8 +993,9 @@ class BrowserPageActsTest {
         var buy = List.of(PageStep.click("e1"));
         assertThat(acts.act(OWNER, view, screen(elements, buy), buy, false, LOG).done()).isOne();
         assertThat(acts.shop(OWNER, view, screen(elements, buy), buy, LOG).done()).isOne();
+        when(checkoutPages.blocked()).thenReturn("https://booking.example.com/checkout"::equals);
         var link = List.of(PageStep.click("e2"));
-        assertThat(acts.act(OWNER, view, screen(elements, link), link, false, LOG).done()).as("주문서 주소 링크").isZero();
+        assertThat(acts.act(OWNER, view, screen(elements, link), link, false, LOG).done()).as("판매처가 지정한 주문서 링크").isZero();
         assertThat(acts.actApproved(OWNER, view, screen(elements, link), link, false, LOG).done()).isZero();
         assertThat(acts.shop(OWNER, view, screen(elements, link), link, LOG).done()).isOne();
         assertThat(service.acts).extracting(act -> act.steps().getFirst().action())
