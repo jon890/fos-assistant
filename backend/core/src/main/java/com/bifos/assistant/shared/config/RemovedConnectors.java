@@ -22,8 +22,12 @@ public final class RemovedConnectors {
 
     private static Set<String> load() {
         try {
-            return new ClassPathResource("connector/removed.txt").getContentAsString(StandardCharsets.UTF_8)
+            var ids = new ClassPathResource("connector/removed.txt").getContentAsString(StandardCharsets.UTF_8)
                 .lines().map(String::strip).filter(line -> !line.isEmpty()).collect(Collectors.toUnmodifiableSet());
+            if (ids.isEmpty()) {
+                throw new IllegalStateException("재실행을 막을 플러그인 이름이 없습니다.");
+            }
+            return ids;
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }

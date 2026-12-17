@@ -58,9 +58,9 @@ function featureProblemOf(name: string): string | undefined {
     const readme = join(REPO_ROOT, FEATURES_DIR, area, match[2], "README.md");
     if (
       !existsSync(readme) ||
-      statusOf(readFileSync(readme, "utf8")) !== "제거됨"
+      statusOf(readFileSync(readme, "utf8")) !== "종료"
     ) {
-      return "플러그인별 기능 폴더는 같은 이름의 connectors/<id>/ 또는 제거됨 상태의 README 가 있어야 한다";
+      return "플러그인별 기능 폴더는 같은 이름의 connectors/<id>/ 또는 종료 상태의 README 가 있어야 한다";
     }
   }
   return undefined;
