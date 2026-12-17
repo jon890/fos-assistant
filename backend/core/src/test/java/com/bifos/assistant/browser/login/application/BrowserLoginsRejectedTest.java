@@ -514,7 +514,7 @@ class BrowserLoginsRejectedTest {
         UUID key = UUID.randomUUID();
         submitted(key, screen(5, SITE_TEXT, false), REJECTED);
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
-        entry.provider = new ProviderStage(new LoginMethod.Option("네이버", "네이버로 로그인", "naver.com"), List.of(), 1);
+        entry.provider = new ProviderStage(new LoginMethod.Option("네이버", "네이버로 로그인", "naver.com"), List.of(), 1, false);
         filled.clear();
         when(steps.again(entry)).thenReturn(Optional.of(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 12, "username", "password"), LoginForm.Progress.FRESH)));
 

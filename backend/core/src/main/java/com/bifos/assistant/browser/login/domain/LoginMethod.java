@@ -21,19 +21,21 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>{@code account} 는 그 제공자의 계정 고르기에서 고른 계정 항목 안 글 덩어리(앞 3개)마다의 HMAC 이다. 주인의 데이터 key 에서 이 쓰임만의 key 를 뽑아
  * 만들고 원문은 두지 않는다. 다음 계정 고르기에서 이 값을 모두 품은 항목이 하나뿐이면 서버가 고른다(설계 「PR9 동의와 계정 고르기」, DECISION47). 목록
- * 응답에는 내보내지 않는다({@link #withoutAccount}). {@code replacesAccount} 는 칸에 넣지 않는 기록 때의 표시다. 참이면 이번 로그인이 아이디와 비밀번호로
- * 계정을 새로 정해 같은 제공자의 지난 기억을 남기지 않는다({@link #keepingAccountOf}).
+ * 응답에는 내보내지 않는다({@link #forList}). {@code replacesAccount} 는 칸에 넣지 않는 기록 때의 표시다. 참이면 이번 로그인이 아이디와 비밀번호로
+ * 계정을 새로 정해 같은 제공자의 지난 기억을 남기지 않는다({@link #keepingAccountOf}). {@code picked} 는 사용자가 이 사이트에서 제공자를 고른
+ * 기록이다. 옛 기록에서 이 값이 빠져 있으면 자동으로 쓰지 않는다.
  */
 public record LoginMethod(
     Kind kind, String label, String name, @JsonProperty("site") String providerSite, List<Option> options,
-    @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> account, @JsonIgnore boolean replacesAccount) {
+    @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> account, @JsonIgnore boolean replacesAccount,
+    @JsonProperty("picked") @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean userSelected) {
 
 
     /** 단추 글과 이름의 글자 상한이다. 화면 읽기 식의 상한과 같다. */
     public static final int MAX_TEXT = 40;
     /** 고를 거리의 상한이다. 화면 읽기 식이 돌려주는 단추 수와 같다. */
     public static final int MAX_OPTIONS = 5;
-    /** 칸({@code browser_saved_login.login_method})의 글자 상한이다. 넘으면 기억한 계정을 빼고 둔다. */
+    /** 칸({@code browser_saved_login.login_method})의 글자 상한이다. 넘으면 기억한 계정과 뒤쪽 선택지를 뺀다. */
     static final int MAX_JSON = 1000;
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -73,17 +75,18 @@ public record LoginMethod(
     }
 
 
-    /** 칸의 JSON 에서 읽는다. 기록 때의 표시는 칸에 없어 늘 거짓이다. */
+    /** 칸의 JSON 에서 읽는다. {@code picked} 가 없는 옛 기록은 사용자가 골랐는지 확인할 수 없다. */
     @JsonCreator
     static LoginMethod read(@JsonProperty("kind") Kind kind, @JsonProperty("label") String label, @JsonProperty("name") String name,
-        @JsonProperty("site") String providerSite, @JsonProperty("options") List<Option> options, @JsonProperty("account") List<String> account) {
-        return new LoginMethod(kind, label, name, providerSite, options, account);
+        @JsonProperty("site") String providerSite, @JsonProperty("options") List<Option> options, @JsonProperty("account") List<String> account,
+        @JsonProperty("picked") Boolean userSelected) {
+        return new LoginMethod(kind, label, name, providerSite, options, account, false, Boolean.TRUE.equals(userSelected));
     }
 
 
     /** 기록 때의 표시가 없는 방식이다. */
     public LoginMethod(Kind kind, String label, String name, String providerSite, List<Option> options, List<String> account) {
-        this(kind, label, name, providerSite, options, account, false);
+        this(kind, label, name, providerSite, options, account, false, false);
     }
 
 
@@ -115,13 +118,13 @@ public record LoginMethod(
     public Optional<LoginMethod> choose(String chosen) {
         return options.stream().filter(option -> option.label().equals(chosen)).findFirst()
             .map(option -> new LoginMethod(Kind.PROVIDER, option.label(), option.name(), option.site(), options,
-                kind == Kind.PROVIDER && sameProvider(option.site(), option.label()) ? account : List.of()));
+                kind == Kind.PROVIDER && sameProvider(option.site(), option.label()) ? account : List.of(), false, true));
     }
 
 
     /** 기억한 계정을 바꾼 방식이다. */
     public LoginMethod withAccount(List<String> remembered) {
-        return new LoginMethod(kind, label, name, providerSite, options, remembered, replacesAccount);
+        return new LoginMethod(kind, label, name, providerSite, options, remembered, replacesAccount, userSelected);
     }
 
 
@@ -130,13 +133,19 @@ public record LoginMethod(
      * 있으면 그것이 새 기억이라 이 표시와 상관없다.
      */
     public LoginMethod replacingAccount() {
-        return new LoginMethod(kind, label, name, providerSite, options, account, true);
+        return new LoginMethod(kind, label, name, providerSite, options, account, true, userSelected);
     }
 
 
-    /** 기억한 계정을 뺀 방식이다. 목록 응답에 쓴다. */
-    public LoginMethod withoutAccount() {
-        return withAccount(List.of());
+    /** 사용자가 고른 것으로 확인한 방식이다. */
+    public LoginMethod confirmedByUser() {
+        return new LoginMethod(kind, label, name, providerSite, options, account, replacesAccount, true);
+    }
+
+
+    /** 기억한 계정과 선택 확인 표시를 빼고 목록에 보일 방식이다. */
+    public LoginMethod forList() {
+        return new LoginMethod(kind, label, name, providerSite, options, List.of(), false, false);
     }
 
 
@@ -174,9 +183,16 @@ public record LoginMethod(
     }
 
 
-    /** 칸에 넣을 JSON 이다. 칸의 글자 상한을 넘으면 기억한 계정을 뺀다. */
+    /** 칸에 넣을 JSON 이다. 칸의 글자 상한을 넘으면 기억한 계정부터 빼고 뒤쪽 선택지를 덜어 낸다. */
     public String toJson() {
         String json = JSON.writeValueAsString(this);
-        return json.length() > MAX_JSON && !account.isEmpty() ? withoutAccount().toJson() : json;
+        if (json.length() <= MAX_JSON) {
+            return json;
+        }
+        if (!account.isEmpty()) {
+            return withAccount(List.of()).toJson();
+        }
+        return options.isEmpty() ? json
+            : new LoginMethod(kind, label, name, providerSite, options.subList(0, options.size() - 1), account, replacesAccount, userSelected).toJson();
     }
 }

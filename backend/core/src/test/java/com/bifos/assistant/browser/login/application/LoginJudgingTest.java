@@ -734,7 +734,7 @@ class LoginJudgingTest {
             cards, JudgeDoubles.NOW, picks, mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
         LoginEntry entry = entry(true);
         entry.site = "shop-example.com";
-        ProviderStage stage = new ProviderStage(new LoginMethod.Option("IdP", "IdP 로 계속", "idp-example.com"), List.of(), 1);
+        ProviderStage stage = new ProviderStage(new LoginMethod.Option("IdP", "IdP 로 계속", "idp-example.com"), List.of(), 1, false);
         stage.account = new LoginTab("ACC1", "accounts.idp-example.com", null);
         stage.accountSite = "idp-example.com";
         entry.provider = stage;

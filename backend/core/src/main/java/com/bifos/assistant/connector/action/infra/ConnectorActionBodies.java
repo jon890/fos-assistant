@@ -51,13 +51,6 @@ public class ConnectorActionBodies implements ConnectorActionBodyOpener {
     }
 
 
-    public void confirmUnknownPaid(ConnectorAction action, Instant now) {
-        var sealed = seal(action, "result_text", "{\"status\":\"PURCHASE_CONFIRMED\"}");
-        action.confirmUnknownPaid(sealed.content(), sealed.keyId(), now);
-        action.attachOpener(this);
-    }
-
-
     public void fail(ConnectorAction action, String errorCode, String plain, Instant now) {
         var sealed = plain == null ? new SealedText(null, null) : seal(action, "result_text", plain);
         action.fail(errorCode, sealed.content(), sealed.keyId(), now);
