@@ -154,11 +154,12 @@ export function holdProfile(profile: string): number | null {
 
 /** Chromium 이 처음 프로필을 만들 때 적는 언어 목록이다. 사람이 고른 적 없는 목록이다. */
 const CHROMIUM_DEFAULT_LANGUAGES = "en-US,en";
+const PREVIOUS_KOREAN_LANGUAGES = "ko-KR,ko";
 export const KOREAN_LANGUAGES = "ko-KR,ko,en-US,en";
 
 /**
  * 프로필 잠금을 쥔 뒤, Chromium 을 띄우기 전에 부른다. 이미 만들어진 프로필은 `--accept-lang` 대신 저장된 언어 목록을 쓰므로, 그 목록이 Chromium
- * 기본값이면 한국어를 앞에 둔다. 사람이 고른 목록과 링크, 읽지 못하는 파일은 건드리지 않는다. 실패해도 던지지 않는다.
+ * 기본값이나 이전 이미지의 기본 목록이면 한국어 뒤에 영어를 둔다. 사람이 고른 목록, 링크, 읽지 못하는 파일은 건드리지 않는다.
  */
 export function preferKorean(profile: string): void {
   const file = join(profile, "Default", "Preferences");
@@ -170,13 +171,15 @@ export function preferKorean(profile: string): void {
     if (typeof prefs !== "object" || prefs === null) return;
     // 버전에 따라 요청 머리의 언어를 selected_languages 나 accept_languages 에서 읽어 둘 다 맞춘다
     const keys = ["selected_languages", "accept_languages"] as const;
+    const imageDefaults = [
+      undefined,
+      CHROMIUM_DEFAULT_LANGUAGES,
+      PREVIOUS_KOREAN_LANGUAGES,
+      KOREAN_LANGUAGES,
+    ];
     if (
-      keys.some(
-        (key) =>
-          ![undefined, CHROMIUM_DEFAULT_LANGUAGES].includes(
-            prefs.intl?.[key] as string,
-          ),
-      )
+      keys.every((key) => prefs.intl?.[key] === KOREAN_LANGUAGES) ||
+      keys.some((key) => !imageDefaults.includes(prefs.intl?.[key] as string))
     )
       return;
     prefs.intl = {
@@ -354,7 +357,7 @@ export function chromiumCommand(profile: string, port: number): string[] {
     "--password-store=basic",
     // 가족이 쓰는 브라우저라 사이트가 한국어 화면과 보안문자 물음을 보이게 한다. 이미지의 기본 언어(영어)면 네이버가 영어 물음을 냈다(2026-12-15 로컬 실측)
     "--lang=ko-KR",
-    "--accept-lang=ko-KR,ko",
+    `--accept-lang=${KOREAN_LANGUAGES}`,
     "about:blank",
   ];
 }

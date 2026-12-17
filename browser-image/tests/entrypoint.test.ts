@@ -57,10 +57,10 @@ function captureStderr(t: TestContext): string[] {
   return lines;
 }
 
-test("Chromium 을 한국어 화면과 한국어 Accept-Language 로 띄운다. 영어면 사이트가 보안문자 물음을 영어로 낸다", () => {
+test("Chromium을 한국어 화면으로 띄우고 요청 언어는 한국어 뒤에 영어를 둔다", () => {
   const args = chromiumCommand("/profile", 9222);
   assert.ok(args.includes("--lang=ko-KR"));
-  assert.ok(args.includes("--accept-lang=ko-KR,ko"));
+  assert.ok(args.includes("--accept-lang=ko-KR,ko,en-US,en"));
   assert.equal(args.at(-1), "about:blank");
 });
 
@@ -97,6 +97,26 @@ test("사람이 고른 언어 목록과 프로필 없는 새 자리는 건드리
     JSON.parse(readFileSync(file, "utf-8")).intl.selected_languages,
     "ja,en",
   );
+});
+
+test("이전 이미지가 만든 한국어 프로필에도 영어를 뒤에 붙인다", (t) => {
+  const profile = tempDir(t);
+  mkdirSync(join(profile, "Default"));
+  const file = join(profile, "Default", "Preferences");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      intl: {
+        selected_languages: "ko-KR,ko",
+        accept_languages: "ko-KR,ko,en-US,en",
+      },
+    }),
+  );
+  preferKorean(profile);
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf-8")).intl, {
+    selected_languages: KOREAN_LANGUAGES,
+    accept_languages: KOREAN_LANGUAGES,
+  });
 });
 
 test("언어 목록 파일이 링크면 따라가지 않고 그대로 둔다", (t) => {
