@@ -149,6 +149,47 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("이전 구매 방식의 주문서 준비 계획은 질문이 없어도 자동으로 시작하지 않고 시작 단추를 보여 준다")
+    void keepsStartButtonForLegacyPurchasePlan() {
+        AgentExecution origin = originTurn();
+        jdbc.update("UPDATE agent_execution SET last_choice = FALSE WHERE id = ?", origin.id());
+        Long id = purchasePlan(origin, "주문서를 준비한다");
+        var before = row(id, 0);
+
+        var automatic = starts.automatic(dad, origin.conversationId(), id, before.createKey());
+
+        assertThat(automatic.queued()).isFalse();
+        assertThat(automatic.purchaseApprovalRequired()).isTrue();
+        assertThat(row(id, 0).startRequestedAt()).isNull();
+        assertThat(plans.views(dad.id(), origin.conversationId())).singleElement()
+            .satisfies(view -> assertThat(view.plan().purchaseApprovalRequired()).isTrue());
+    }
+
+
+    @Test
+    @DisplayName("새 구매 방식에서 자동으로 시작한 구매 계획에는 이전 방식의 주문서 준비 권한이 생기지 않는다")
+    void deniesLegacyPurchasePreparationAfterAutomaticStart() {
+        AgentExecution origin = originTurn();
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE WHERE id = ?", origin.id());
+        String work = held("[AUTOMATIC-PURCHASE]");
+        Long id = purchasePlan(origin, work);
+
+        try {
+            assertThat(starts.automatic(dad, origin.conversationId(), id, row(id, 0).createKey()).queued()).isTrue();
+            eventually(() -> submitted(work), "자동으로 시작한 하위 작업이 실행된다");
+            var started = row(id, 0);
+            assertThat(plans.read(started)).hasValueSatisfying(plan -> {
+                assertThat(plan.startedByHuman()).isFalse();
+                assertThat(plan.purchasePreparation()).isTrue();
+            });
+            assertThat(purchases.startedPlan(started.currentExecutionId())).isFalse();
+        } finally {
+            release(work);
+        }
+    }
+
+
+    @Test
     @DisplayName("두 기기가 동시에 시작해도 같은 일 카드가 오고 확인한 조건으로 하위 작업 한 벌만 실행된다")
     void startsOnceWithConfirmedConditions() throws Exception {
         AgentExecution origin = originTurn();
@@ -548,6 +589,19 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         var denied = start(origin, id, plannedAt, Map.of("budget", "20만 원"));
         assertThat(denied.getStatus()).isEqualTo(404);
         assertThat(row(id, 0).startRequestedAt()).isNull();
+    }
+
+
+    private Long purchasePlan(AgentExecution origin, String work) {
+        var draft = new PlanDraft(List.of(new PlanStep("a", "주문서 준비", "주문서 준비", WORKER, work, List.of())),
+            List.of(), List.of(), false, null, "구매 계획");
+        var saved = drafts.save(dad, origin, UUID.randomUUID().toString(), draft);
+        assertThat(saved.accepted()).as("%s", saved).isTrue();
+        var first = row(saved.workId(), 0);
+        var plan = plans.read(first).orElseThrow().withPurchasePreparation();
+        texts.replacePlan(first, json.writeValueAsString(plan));
+        subtasks.saveAndFlush(first);
+        return saved.workId();
     }
 
 
