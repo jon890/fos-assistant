@@ -521,8 +521,8 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
 
     def test_single_word_tool_name_is_reported(self):
         def rename(value):
-            value["tools"]["read"] = value["tools"].pop("read_draft")
-        self.assert_reported(self.broken_copy(self.edit_declaration(rename), CONNECTORS / "naver-blog"), "snake_case")
+            value["tools"]["read"] = value["tools"].pop("get_message")
+        self.assert_reported(self.broken_copy(self.edit_declaration(rename)), "snake_case")
 
     def test_same_tool_name_in_two_connectors_is_reported(self):
         tmp = tempfile.TemporaryDirectory()
