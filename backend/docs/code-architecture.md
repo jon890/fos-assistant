@@ -272,7 +272,7 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 | --- | --- | --- | --- |
 | `AgentConnectorBindings` | `hasBindings`, `connectorServers`, `connectorToolPrefixes`. 저장한 바인딩만 읽고 대시보드를 부르지 않는다 | `ConnectorBindingLookup` | 공개 범위 변경과 관리자 수정(비공개 유지), 도구 저장과 스킬 게시(붙은 서버 이름을 함께 보낸다), 실행 기록의 도구 내용 가림, 먼저 살펴보기의 시작 전 점검과 지시 |
 | `AgentConnectorDetacher` | `detachAll`. 그 에이전트의 바인딩을 모두 뗀다 | `ConnectorBindingService` | 에이전트 지우기 |
-| `AgentConnectorNames` | `readyConnectorNames`. 연결과 바인딩이 모두 `READY` 인 플러그인의 이름이다. 카탈로그 캐시가 비었으면 대시보드를 부르고, 읽지 못하면 이름을 비운다 | `ConnectorNameLookup` | 에이전트 목록과 `agent_list` 의 할 수 있는 일(`AgentCapabilitiesReader`) |
+| `AgentConnectorNames` | `readyConnectors`. 연결과 바인딩이 모두 `READY` 인 플러그인의 이름과 기본 소개다. 카탈로그 캐시가 비었으면 대시보드를 부르고, 읽지 못하면 이름을 비운다 | `ConnectorNameLookup` | 에이전트 목록과 `agent_list` 의 할 수 있는 일(`AgentCapabilitiesReader`) |
 | `AgentPurgeParticipant` | 지운 에이전트를 정리할 때 바인딩을 지우고, 연결과 승인 줄의 `agent_id` 를 비운다 | `ConnectorAgentPurge` | 지운 에이전트 정리 |
 
 `connector` 는 플러그인 도구 호출의 판정과 그 기록도 소유한다([ADR-049](adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md)).

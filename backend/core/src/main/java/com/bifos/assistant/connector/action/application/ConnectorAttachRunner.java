@@ -3,9 +3,7 @@ package com.bifos.assistant.connector.action.application;
 import com.bifos.assistant.connector.action.application.dto.ControlPlaneActionOutcome;
 import com.bifos.assistant.connector.action.application.port.ControlPlaneActionRunner;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
-import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.connector.connection.application.SpecialistAgentCreator;
-import com.bifos.assistant.connector.connection.domain.SpecialistIntroductions;
 import com.bifos.assistant.connector.connection.application.dto.SpecialistAgent;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
@@ -27,8 +25,6 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 class ConnectorAttachRunner implements ControlPlaneActionRunner {
-    /** 새 전문 에이전트의 아이콘이다. 웹의 {@code specialistDraft} 와 같다. */
-    static final String ICON = SpecialistIntroductions.ICON;
     /** 셸이 필요한 플러그인이라 새 에이전트에 셸 도구를 켰을 때 결과 줄 끝에 붙인다. */
     static final String SHELL_ENABLED = "이 에이전트에 명령 실행, 파일, 코드 실행 도구를 켰어요. 에이전트 도구 화면에서 끌 수 있어요";
     /** 바인딩 서비스가 승인 서비스를 쓰고 승인 서비스가 실행기를 쓴다. 생성 순환을 피하려고 부를 때 꺼낸다. */
@@ -58,7 +54,7 @@ class ConnectorAttachRunner implements ControlPlaneActionRunner {
         String target = "「" + agentName + "」 를 만들어 「" + connector + "」 를";
         SpecialistAgent created;
         try {
-            created = creators.getObject().create(user, connectorId, introduction(agentName, connector), false);
+            created = creators.getObject().createWithDefaultIntroduction(user, connectorId, agentName);
         } catch (ApiException ex) {
             return ControlPlaneActionOutcome.failed(refusal(target, ex.code()));
         }
@@ -74,12 +70,6 @@ class ConnectorAttachRunner implements ControlPlaneActionRunner {
         return ControlPlaneActionOutcome.done(
             target + (view.status() == BindingStatus.READY ? " 붙였어요. 바로 쓸 수 있어요" : " 붙였어요. 몇 분 안에 쓸 수 있어요")
                 + shell);
-    }
-
-
-    /** 연결 뒤 「전문 에이전트 만들기」 의 기본값과 같은 소개다. 소개 상한을 넘으면 서비스 이름을 줄인다. */
-    static AgentIntroduction introduction(String agentName, String connector) {
-        return SpecialistIntroductions.introduction(agentName, connector);
     }
 
 

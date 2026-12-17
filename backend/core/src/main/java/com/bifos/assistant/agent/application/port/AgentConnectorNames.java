@@ -15,9 +15,14 @@ import java.util.Set;
 public interface AgentConnectorNames {
 
     /**
-     * 연결과 바인딩이 모두 준비된({@code READY}) 플러그인의 이름이다. 에이전트 번호마다 이름순이고, 없는 에이전트는 빠진다.
+     * 연결과 바인딩이 모두 준비된({@code READY}) 플러그인이다. 없는 에이전트는 빠진다.
      */
-    Map<Long, List<String>> readyConnectorNames(Collection<Long> agentIds);
+    Map<Long, List<ReadyConnector>> readyConnectors(Collection<Long> agentIds);
+
+
+    /** 에이전트가 쓰는 서비스 이름과 예전·현재의 기본 소개다. */
+    record ReadyConnector(String title, String legacyDescription, String defaultDescription) {
+    }
 
 
     /**

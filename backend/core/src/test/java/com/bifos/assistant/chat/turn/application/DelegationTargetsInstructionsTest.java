@@ -142,6 +142,16 @@ class DelegationTargetsInstructionsTest {
 
 
     @Test
+    @DisplayName("예전 기본 소개 대신 플러그인 설명이 위임 대상 안내에 들어간다")
+    void writesUpdatedDefaultDescription() {
+        assertThat(DelegationTargetsInstructions.line(
+            agent(1L, "a1", "메모 담당", "메모 일을 맡아요"),
+            new AgentCapabilities(List.of("메모"), List.of(), false, "문서와 회의 기록을 정리해요")))
+                .isEqualTo("- [a1] 메모 담당: 문서와 회의 기록을 정리해요 (서비스: 메모)");
+    }
+
+
+    @Test
     @DisplayName("맡길 다른 에이전트가 없으면 지시문을 바꾸지 않는다")
     void keepsInstructionsWhenNoOtherAgent() {
         Agent assistant = agent(10L, "a0000000001", "비서", null);

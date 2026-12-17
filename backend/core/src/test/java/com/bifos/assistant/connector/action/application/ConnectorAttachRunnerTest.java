@@ -1,13 +1,10 @@
 package com.bifos.assistant.connector.action.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.connector.action.application.dto.ControlPlaneActionOutcome;
 import com.bifos.assistant.connector.connection.application.SpecialistAgentCreator;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
@@ -47,18 +44,6 @@ class ConnectorAttachRunnerTest {
 
 
     @Test
-    @DisplayName("새 에이전트의 소개는 서비스 이름을 담고, 상한을 넘는 소개는 비운다")
-    void introductionMatchesWizardDefault() {
-        AgentIntroduction introduction = ConnectorAttachRunner.introduction("Gmail 담당", "Gmail");
-
-        assertThat(introduction.name()).isEqualTo("Gmail 담당");
-        assertThat(introduction.description()).contains("Gmail");
-        assertThat(introduction.icon()).isEqualTo(ConnectorAttachRunner.ICON);
-        assertThat(ConnectorAttachRunner.introduction("긴 이름 담당", "가".repeat(60)).description()).isNull();
-    }
-
-
-    @Test
     @DisplayName("만들면서 셸을 켰을 때만 결과 줄 끝에 켠 도구를 알린다")
     void reportsShellOnlyWhenEnabled() {
         for (boolean shell : List.of(true, false)) {
@@ -68,7 +53,7 @@ class ConnectorAttachRunnerTest {
             when(creators.getObject()).thenReturn(creator);
             AgentConnectionView view = new AgentConnectionView(
                 "notes", "검사용 메모", ConnectionStatus.READY, true, BindingStatus.READY, false, false, 1, List.of(), List.of());
-            when(creator.create(eq(DAD), eq("notes"), any(), eq(false)))
+            when(creator.createWithDefaultIntroduction(DAD, "notes", "메모 담당"))
                 .thenReturn(new SpecialistAgent("made", "메모 담당", view, List.of(), shell));
 
             ControlPlaneActionOutcome outcome = new ConnectorAttachRunner(creators).run(

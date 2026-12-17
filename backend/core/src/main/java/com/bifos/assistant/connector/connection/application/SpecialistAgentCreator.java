@@ -87,7 +87,7 @@ public class SpecialistAgentCreator {
             }
             ConnectorManifest manifest = ConnectorManifests.find(connector, connectorId).orElseThrow(ConnectorErrors::notFound);
             String name = SpecialistIntroductions.name(manifest.title());
-            SpecialistAgent made = create(user, connectorId, SpecialistIntroductions.introduction(name, manifest.title()), false);
+            SpecialistAgent made = create(user, connectorId, defaultIntroduction(name, manifest), false, manifest);
             return AutoSpecialistResult.attached(made.agentCode(), made.agentName());
         } catch (ApiException failure) {
             log.warn("연결 뒤 전문 에이전트를 만들지 못했다 connector={} code={}", connectorId, failure.code());
@@ -101,6 +101,18 @@ public class SpecialistAgentCreator {
     }
 
 
+    /** 승인한 이름에 플러그인 설명을 기본 소개로 붙인다. */
+    public SpecialistAgent createWithDefaultIntroduction(CurrentUser user, String connectorId, String name) {
+        ConnectorManifest manifest = ConnectorManifests.find(connector, connectorId).orElseThrow(ConnectorErrors::notFound);
+        return create(user, connectorId, defaultIntroduction(name, manifest), false, manifest);
+    }
+
+
+    private static AgentIntroduction defaultIntroduction(String name, ConnectorManifest manifest) {
+        return AgentIntroduction.of(name, SpecialistIntroductions.description(manifest.title(), manifest.description()), SpecialistIntroductions.ICON, null);
+    }
+
+
     /**
      * 만들고 붙인다. 아무것도 만들기 전에 거절할 것(목록 밖 플러그인, 준비 안 된 연결, 떼기 없는 {@code single_binding})을 먼저 본다.
      *
@@ -108,6 +120,11 @@ public class SpecialistAgentCreator {
      */
     public SpecialistAgent create(CurrentUser user, String connectorId, AgentIntroduction introduction, boolean detach) {
         ConnectorManifest manifest = ConnectorManifests.find(connector, connectorId).orElseThrow(ConnectorErrors::notFound);
+        return create(user, connectorId, introduction, detach, manifest);
+    }
+
+
+    private SpecialistAgent create(CurrentUser user, String connectorId, AgentIntroduction introduction, boolean detach, ConnectorManifest manifest) {
         List<BoundAgentSummary> others = boundAgents(user, connectorId);
         if (manifest.singleBinding() && !others.isEmpty() && !detach) {
             throw new ApiException(ErrorCode.CONNECTOR_SINGLE_BINDING, "this connection is attached to another agent");

@@ -57,7 +57,7 @@ PR1 의 책임이다.
 | `agent.application.AgentLifecycleService` | `changeIntroduction(user, code, introduction)`. 공개 범위 바꾸기와 같이 트랜잭션 밖에서 번호를 찾고 안에서 `findByIdForUpdate` 로 행을 잠가 다시 읽은 뒤, 지우기와 같은 판정(`ADMIN` 이거나 읽을 수 있고, `ADMIN` 이거나 주인)을 한다. `Agent` 는 `@DynamicUpdate` 가 없어 저장할 때 모든 칸을 쓰므로, 잠그지 않으면 그 사이 바뀐 공개 범위·사용 여부·주인·`deleted_at` 을 옛 값으로 덮는다 |
 | `admin.agent.presentation.AgentAdminDtos` | `AdminAgentView` 에 소개, 아이콘, 색을 더한다. 관리자 영역 상세가 남의 비공개 에이전트의 값을 읽는 자리다. 쓰기는 일반 경로를 쓴다 |
 | `agent.application.AgentCapabilitiesReader` | 에이전트 목록의 할 수 있는 일을 한 번에 모은다. 두 port 를 부른다 |
-| `agent.application.port.AgentConnectorNames` (새 port) | `readyConnectorNames(Collection<Long> agentIds)`. `connector` 가 연결과 바인딩이 모두 READY 인 줄을 한 번에 읽고 플러그인 이름을 카탈로그 캐시로 찾는다. 대시보드를 부를 수 있어 「대시보드를 부르지 않는다」 가 약속인 `AgentConnectorBindings` 와 나눈다 |
+| `agent.application.port.AgentConnectorNames` (새 port) | `readyConnectors(Collection<Long> agentIds)`. `connector` 가 연결과 바인딩이 모두 READY 인 줄을 한 번에 읽고 플러그인 이름과 기본 소개를 카탈로그 캐시로 찾는다. 대시보드를 부를 수 있어 「대시보드를 부르지 않는다」 가 약속인 `AgentConnectorBindings` 와 나눈다 |
 | `agent.application.port.ProfileSkillFiles` | `uploadedNames(String profile)` 을 더한다. 지금 버전과 표식 없이 남은 더 새 버전의 이름을 합친다(`NewSkillRules.uploadedNames` 와 같은 기준). `SkillStore` 에 번들 본문을 읽지 않고 디렉터리 이름만 읽는 메서드를 더한다 |
 | `agent.presentation.AgentController`, `AgentDtos` | 새 PATCH 경로와 `AgentView` 의 새 칸 |
 | `mcp.application.McpToolService` | `agent_list` 가 `AgentCapabilitiesReader` 로 같은 값을 싣는다. `McpToolCatalog` 의 설명을 고친다 |
@@ -128,8 +128,10 @@ DML 은 이미 있는 첫 에이전트를 바꾼다. 아래 조건을 모두 만
 
 `AgentCapabilitiesReader.read(List<Agent>)` 가 목록 하나에 한 번 돈다.
 
-1. 플러그인: `readyConnectorNames(agentIds)` 가 바인딩과 연결을 한 번 읽고, 플러그인마다 카탈로그 이름을 찾는다. 카탈로그를 읽지 못하면(캐시가 실패를 기억하는 동안 던지는 예외 포함) 그 목록의 플러그인을 모두 빼고 경고 로그를 남긴다. manifest 가 없는 플러그인만 뺀다. 목록 화면과 `agent_list` 가 카탈로그 장애로 실패하지 않게 하려는 것이다
+1. 플러그인: `readyConnectors(agentIds)` 가 바인딩과 연결을 한 번 읽고 카탈로그 이름과 기본 소개를 찾는다. 카탈로그를 읽지 못하면 그 목록의 플러그인을 모두 빼고 경고 로그를 남긴다. 카탈로그에 없어진 플러그인도 뺀다
 2. 스킬: 에이전트마다 `uploadedNames(profile)`. 파일을 읽지 못하면 그 에이전트의 스킬을 비우고 경고 로그를 남긴다
+
+위임 지시와 `agent_list` 는 준비된 연결이 하나인 비공개 전문 에이전트의 소개가 예전 기본값과 같을 때 플러그인 설명을 쓴다. 기본 비서와 사용자가 고친 소개는 저장된 글을 쓴다. 기존 저장값은 읽기만 하므로 이 변경이 사용자 수정과 겹쳐도 덮어쓰지 않는다.
 
 카탈로그 캐시는 지금 판정 경로가 쓰는 `ConnectorCatalogCache` 를 그대로 쓴다. 보관 시간이 지난 첫 읽기는 대시보드 응답을 기다리고, 대시보드가 답하지 않으면 캐시의 실패 기억 덕에 그 뒤 읽기는 곧바로 빈 이름으로 답한다. 「화면 경로는 쓰지 않는다」 는 그 클래스 주석과 [`code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 표 줄을 「연결 화면은 쓰지 않는다. 에이전트 목록의 플러그인 이름만 쓴다」 로 고친다. 연결 화면이 운영자의 목록 변경을 바로 보여야 한다는 까닭은 그대로이고, 이름은 60초 늦어도 위험이 없다.
 
