@@ -37,7 +37,7 @@ class McpPaymentCallsTest {
 
 
     @Test
-    @DisplayName("합성 평가에서는 현재 주문서만 격리 탭에 넘기고 다른 탭과 인증 넘기기를 거절하며 실제 결제 도구를 호출하지 않는다")
+    @DisplayName("격리 평가는 결제 유형의 현재 주문서만 넘기고 수동 인증과 다른 탭은 거절한다")
     void isolatesCurrentOrderHandoff() {
         var tools = mock(McpPaymentTools.class);
         var synthetic = mock(SyntheticBrowser.class);
@@ -56,6 +56,9 @@ class McpPaymentCallsTest {
         assertThat(calls.handoff(caller, id, args)).containsEntry("result", observed);
         assertThat(calls.handoff(caller, id, args.put("tab", "other"))).containsKey("error");
         assertThat(calls.handoff(caller, id, args.put("tab", "current").put("stage", "VERIFY"))).containsKey("error");
+        assertThat(calls.handoff(caller, id, args.put("stage", "ORDER_SHEET").put("type", "human_check"))).containsKey("error");
+        args.remove("type");
+        assertThat(calls.handoff(caller, id, args)).containsKey("error");
         verify(synthetic).invoke(caller, List.of(), true);
         verifyNoMoreInteractions(synthetic);
         verifyNoInteractions(tools);

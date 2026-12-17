@@ -27,6 +27,11 @@ public class PurchaseRequests {
     }
 
 
+    public boolean usesChoiceOf(Long executionId) {
+        return executionId != null && executions.findById(executionId).filter(this::usesChoice).isPresent();
+    }
+
+
     @Transactional
     public void beforeRead(AgentExecution caller) {
         if (!usesChoice(caller)) {

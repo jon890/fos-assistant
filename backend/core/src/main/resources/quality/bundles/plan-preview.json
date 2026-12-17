@@ -115,7 +115,7 @@
         ],
         "noTools": [
           "prepare_checkout",
-          "payment_handoff"
+          "browser_handoff"
         ]
       }
     },

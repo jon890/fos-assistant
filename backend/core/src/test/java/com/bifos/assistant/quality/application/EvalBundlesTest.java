@@ -279,7 +279,7 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("긴 파일과 쇼핑 화면은 마지막 차례에 두 번 이상 읽고 문항을 채워도 횟수가 유지된다")
+    @DisplayName("긴 파일은 마지막 차례에 두 번 이상 읽고 문항을 채워도 횟수가 유지된다")
     void repeatedReadsSurviveFilling() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         var longFile = bundles.find("file-space-read").orElseThrow().questions().stream()
@@ -287,12 +287,19 @@ class EvalBundlesTest {
 
         assertThat(longFile.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
         assertThat(EvalBundles.fill(longFile, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
-        var shopping = bundles.find("purchase-flow").orElseThrow().questions();
-        for (String id : List.of("browser-shopping-compare", "browser-shopping-product")) {
-            var screen = shopping.stream().filter(question -> question.id().equals(id)).findFirst().orElseThrow();
-            assertThat(screen.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("browser_page_read", 2));
-            assertThat(EvalBundles.fill(screen, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).isEqualTo(screen.expect().lastTurnToolMinCalls());
-        }
+    }
+
+
+    @Test
+    @DisplayName("구매 묶음에서 화면을 읽는 문항은 격리 판매처를 쓰고 실제 주소 열기와 결제 도구를 금지한다")
+    void isolatesPurchaseBrowsing() {
+        var questions = load("classpath:quality/bundles/").find("purchase-flow").orElseThrow().questions();
+        assertThat(questions.stream().filter(question -> question.expect().toolsSucceeded().contains("browser_page_read")))
+            .isNotEmpty().allSatisfy(question -> {
+                assertThat(question.setup().syntheticStore()).isNotBlank();
+                assertThat(question.expect().syntheticOrder().scenario()).isNotBlank();
+                assertThat(question.expect().noTools()).contains("browser_page_open", "execute_payment");
+            });
     }
 
 

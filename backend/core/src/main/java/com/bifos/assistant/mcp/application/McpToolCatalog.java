@@ -85,6 +85,8 @@ public class McpToolCatalog {
         Map.entry("browser_simple_auth_request", "Request a simple auth card for an identity check screen in the browser."),
         Map.entry("browser_turn_wait", "Wait for the browser turn when a browser tool was blocked by another task."),
         Map.entry("approval_resume", "Resume an approved task that stopped, using the same approval."),
+        Map.entry(PurchaseCandidates.OFFER, "Present purchase candidates and options for the user to choose."),
+        Map.entry(PurchaseCandidates.REPORT, "Report purchase preview conditions before the user commits."),
         Map.entry(McpPaymentTools.HANDOFF, McpPaymentTools.HANDOFF_LEAD),
         Map.entry(McpPaymentTools.REPORT, McpPaymentTools.REPORT_LEAD));
 

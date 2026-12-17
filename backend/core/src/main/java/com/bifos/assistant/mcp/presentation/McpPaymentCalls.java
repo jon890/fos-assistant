@@ -59,7 +59,7 @@ public class McpPaymentCalls {
         String tab = arguments.get("tab").asString();
         var stage = PaymentHandoffs.Stage.valueOf(arguments.get("stage").asString());
         if (RunSession.synthetic(caller.originExecution().hermesSessionId())) {
-            // 합성 탭에서 관측한 주문만 대조한다. 사용자 브라우저를 찾거나 실제 카드를 열지 않는다.
+            // 격리 문항의 인증 넘기기는 제출 응답에서 시작한다. 주문서 전용 문항만 이 호출을 받는다.
             if (!"current".equals(tab) || stage != PaymentHandoffs.Stage.ORDER_SHEET) {
                 return invalidParams(id, INVALID_ARGUMENTS);
             }

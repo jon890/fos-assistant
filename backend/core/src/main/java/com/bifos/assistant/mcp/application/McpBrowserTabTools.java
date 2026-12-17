@@ -334,12 +334,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         body.put("page_text", read.text());
         body.put("page_text_truncated", read.textTruncated());
         purchase.remember(caller, screen);
-        boolean available = root == null && !access.writeBlocked(caller)
-            && actPlan.paymentHeld(caller).isEmpty() && purchase.available(caller, screen);
-        if (available && read.authenticationRequired()) {
+        boolean canUsePurchase = root == null && !access.writeBlocked(caller) && actPlan.paymentHeld(caller).isEmpty();
+        boolean available = canUsePurchase && purchase.available(caller, screen);
+        if (canUsePurchase && purchase.paymentAuthentication(caller, screen)) {
             body.put("payment_handoff_required", true);
             body.put("message", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE));
             available = false;
+        } else if (available && read.authenticationRequired() && !read.paymentScreen()) {
+            return McpBrowserActPlan.identityRequired();
         } else if (read.paymentScreen()) {
             available = false;
         } else if (available) {
@@ -487,7 +489,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             steps = requested;
             rebound = false;
         }
-        if (read.authenticationRequired() && purchase.available(caller, screen)) {
+        if (purchase.paymentAuthentication(caller, screen)) {
             return McpBrowserActPlan.verificationRequired(resources);
         }
         Optional<Map<String, Object>> invalid = delegated ? actPlan.refusal(read, steps, handoff, true) : actPlan.refusal(read, steps, handoff);
@@ -500,6 +502,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             Optional<Map<String, Object>> login = actPlan.oauthLink(read, steps).or(() -> loginGuard.refusal(caller, tabId, McpBrowserActPlan.refs(steps)));
             if (login.isPresent()) {
                 return login.get();
+            }
+            if (read.authenticationRequired() && !read.paymentScreen() && purchase.available(caller, screen)) {
+                return McpBrowserActPlan.identityRequired();
             }
             // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)
             String callKey = Sha256.hex(caller.context().sessionId() + "\n" + caller.context().toolCallId());

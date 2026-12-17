@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.calls;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -121,12 +122,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -170,6 +173,7 @@ class EvalRunnerTest {
     private final FollowUpConfirmCards confirmCards = mock(FollowUpConfirmCards.class);
     private final FollowUpService followUps = mock(FollowUpService.class);
     private final EvalOutsideActions outside = mock(EvalOutsideActions.class);
+    private final SyntheticOrders syntheticOrders = mock(SyntheticOrders.class);
     private EvalRunner runner;
     private ConnectorAction card;
 
@@ -188,7 +192,7 @@ class EvalRunnerTest {
                 outside, mock(ApprovalRetries.class)),
             new EvalSlots(evaluationUsers, connections, mock(HermesConnectorClient.class), mock(MidTurnSwitch.class)), connection, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), pins, usageReader,
-            new EvalPrimaryName(evaluationUsers, runs), mock(SyntheticOrders.class));
+            new EvalPrimaryName(evaluationUsers, runs), syntheticOrders);
         // 판정은 문항마다 계획 카드의 모양을 읽는다. 카드를 따로 정하지 않은 문항은 카드가 없는 대화다.
         when(taskCards.cards(any(), any())).thenReturn(new TaskCardsView(List.of(), null, List.of(), List.of()));
         AppUser evaluation = AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
@@ -261,6 +265,40 @@ class EvalRunnerTest {
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
         verify(driver, never()).send(any(), any(), any(), anyList(), any(), any());
         verify(driver, never()).send(any(), any(), any(), anyList(), any(), any(), any());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("격리 문항은 답이 끝난 차례 사이에만 사람 응답을 흉내 내고 시간 초과 뒤에는 멈춘다")
+    void advancesBetweenSyntheticTurns(boolean timedOut) {
+        var advance = mock(Runnable.class);
+        ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
+        when(evaluationUsers.idIn(1L)).thenReturn(Optional.of(7L));
+        when(syntheticOrders.evaluate(eq(7L), eq(CONVERSATION), any(), any(), ArgumentMatchers.<Consumer<Runnable>>any())).thenAnswer(call -> {
+            Consumer<Runnable> converse = call.getArgument(4);
+            converse.accept(advance);
+            return null;
+        });
+        if (timedOut) {
+            when(driver.send(any(), eq(CONVERSATION), eq("인증"), anyList(), any(), any())).thenReturn(TurnOutcome.TIMED_OUT);
+        }
+        var turns = List.of(new EvalTurn("주문서", null, null), new EvalTurn("인증", null, null), new EvalTurn("내역", null, null));
+        var question = new EvalQuestion("q", "평가", turns, null, false, null, null, new EvalBundle.EvalSetup(null, null, "naver-store"));
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "평가", null, null, List.of(question))), null);
+
+        InOrder order = inOrder(driver, advance);
+        order.verify(driver).send(any(), eq(CONVERSATION), eq("주문서"), anyList(), any(), any());
+        order.verify(advance, calls(1)).run();
+        order.verify(driver).send(any(), eq(CONVERSATION), eq("인증"), anyList(), any(), any());
+        if (!timedOut) {
+            order.verify(advance).run();
+            order.verify(driver).send(any(), eq(CONVERSATION), eq("내역"), anyList(), any(), any());
+        } else {
+            verify(driver, never()).send(any(), eq(CONVERSATION), eq("내역"), anyList(), any(), any());
+        }
+        verify(advance, times(timedOut ? 1 : 2)).run();
     }
 
 

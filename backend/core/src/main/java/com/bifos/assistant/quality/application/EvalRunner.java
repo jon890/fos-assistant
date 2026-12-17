@@ -344,8 +344,12 @@ class EvalRunner {
             if (evaluation.id() == null || evaluationUsers.idIn(evaluation.groupId()).filter(evaluation.id()::equals).isEmpty()) {
                 throw new IllegalStateException("평가 전용 사용자가 아닙니다.");
             }
-            attempt.questionFailure = syntheticOrders.evaluate(evaluation.id(), opened.current(), question, deadline, () -> {
-                for (var turn : question.turns()) {
+            attempt.questionFailure = syntheticOrders.evaluate(evaluation.id(), opened.current(), question, deadline, advance -> {
+                for (int index = 0; index < question.turns().size(); index++) {
+                    if (index > 0) {
+                        advance.run();
+                    }
+                    var turn = question.turns().get(index);
                     attempt.outcome = driver.send(evaluation, opened.current(), turn.text(), List.of(), null, deadline);
                     if (attempt.outcome != TurnOutcome.DONE) {
                         return;

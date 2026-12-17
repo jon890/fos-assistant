@@ -434,6 +434,11 @@ public class McpWorkTools {
         + "로그인이 필요하다고 알린다. 사이트를 특정할 수 없거나 그 화면을 읽을 도구가 내게 없는 일, 맡을 에이전트가 플러그인 연결(API 키, 토큰)로 하는 일은 "
         + "브라우저 로그인과 상관없으니 확인 없이 맡긴다. 사이트마다의 확인 순서는 작업 지식을 따른다. ";
 
+    static final String PURCHASE_BEFORE_READ = "신규 구매를 맡길 때는 일반 로그인 선확인보다 이 규칙이 먼저다. 로그인 여부를 확인하려고 먼저 외부 화면이나 내역을 읽지 않는다. "
+        + "후보 조회나 주문서 준비, 구매 요청은 단계가 하나여도 agent_delegate_steps 의 purchase_scope 를 사용해 먼저 맡긴다. "
+        + "계획으로 맡기는 경우에는 계획에 purchase_scope 를 먼저 적고 서버의 로그인 확인 안내를 따른다. 바로 맡기면 담당 에이전트가 맡은 뒤 로그인을 확인한다. "
+        + "금액과 조건은 사용자가 마지막 선택 카드에서 승인한다. 그 밖의 일은 아래 로그인 확인을 따른다. ";
+
 
     /** {@code agent_delegate_steps} 의 단계 하나의 모양이다. */
     private static Map<String, Object> stepSchema() {
@@ -459,7 +464,8 @@ public class McpWorkTools {
             + "나눌 부분이 없는 일 하나를 맡길 때 쓴다. 따로 할 부분들의 결과를 합쳐야 끝나는 일은 맡길 에이전트가 하나여도 agent_delegate_steps 로 "
             + "한 번에 나눠 맡기고, 따로 보면 되는 독립된 일은 일마다 따로 맡긴다. "
             + "구매를 맡길 때 결제 금액처럼 승인 전에 확인할 수 없는 값은 준비를 시작하는 조건으로 붙이지 않는다. "
-            + "사용자가 정한 예산은 카드와 주문서를 확인할 때 알려 주고, 최종 가격 판단과 결제는 사용자가 한다. "
+            + "사용자가 정한 예산은 카드와 주문서를 확인할 때 알려 준다. "
+            + (AgentExecution.LAST_CHOICE_INTAKE ? PURCHASE_BEFORE_READ : "최종 가격 판단과 결제는 사용자가 한다. ")
             + LOGIN_FIRST + McpAskTool.CARD_MEMORY_FOR_DELEGATE
             + "task 에 확인받는 방법(승인 카드, 넘기기 카드)을 정해 적지 않는다. 언제 무엇으로 확인받을지는 맡은 에이전트의 스킬과 도구가 정한다. "
             + "맡은 에이전트가 일 카드에 질문을 올리면 note 를 따르고 그 질문을 되풀이하지 않는다. 답은 카드에서 그 에이전트로 바로 간다. "
@@ -494,7 +500,7 @@ public class McpWorkTools {
             + "사용자가 한 단계를 다른 조건으로 다시 해 달라고 하면 그 단계의 replaces 에 subtask_id 를 넣고 새 task 로 부른다. 끝난 단계도 같은 자리에서 다시 하고, "
             + "그 뒤에 이어지던 단계도 새 결과로 다시 한다. 이미 끝난 일은 work_id 없이 새 일로 맡긴다. after 에는 같은 일의 subtask_id 도 넣을 수 있다. 실행하지 못한 승인이 있는 하위 작업을 다시 해 달라고 하면, 그 일이 아직 열려 있을 때만 replaces 로 다시 한다. 일이 끝났으면 같은 에이전트에게 그 하위 작업 하나를 agent_delegate 로 새 일로 맡긴다. "
             + "with_user_message 는 agent_delegate 와 같다. 새 일을 맡길 때는 카드 맨 위에 보일 일 이름을 title 에 준다(예: 이번 주 장보기 준비). "
-            + LOGIN_FIRST + McpAskTool.CARD_MEMORY_FOR_DELEGATE
+            + (AgentExecution.LAST_CHOICE_INTAKE ? PURCHASE_BEFORE_READ : "") + LOGIN_FIRST + McpAskTool.CARD_MEMORY_FOR_DELEGATE
             + (waitSeconds <= 0
                 ? "끝날 때까지 기다리지 않고 번호를 바로 돌려받는다. 결과는 일 전체가 끝나면 이 대화의 다음 차례에 하나로 전달된다."
                 : "대화에서는 최대 " + waitSeconds + "초까지 일 전체의 결과를 기다려 subtasks 의 output 으로 함께 돌려준다. "

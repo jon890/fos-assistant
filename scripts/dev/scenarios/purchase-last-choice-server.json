@@ -32,7 +32,7 @@
             "prepare_checkout",
             "fill_checkout",
             "execute_payment",
-            "payment_handoff"
+            "browser_handoff"
           ]
         }
       }

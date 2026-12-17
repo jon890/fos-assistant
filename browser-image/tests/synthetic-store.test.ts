@@ -306,12 +306,221 @@ test(
   },
 );
 
+async function choiceSheet(
+  scenario: string,
+  store = "musinsa",
+  product = "물티슈",
+) {
+  const sessions = new SyntheticSessions(() =>
+    launchEvaluationBrowser(executablePath),
+  );
+  try {
+    const opened = await sessions.run(
+      "evaluation.open",
+      "system",
+      { ...input, store, scenario },
+      signal,
+    );
+    assert.ok("session" in opened);
+    const tool = (steps: object[] = [], given = {}) =>
+      sessions.run(
+        "evaluation.tool",
+        "system",
+        { ...opened, steps, handoff: false, ...given },
+        signal,
+      );
+    const click = (ref: string) => ({ ref, action: "click" });
+    const clickLabel = async (label: string) => {
+      const page = await tool();
+      assert.ok("elements" in page && Array.isArray(page.elements));
+      const row = page.elements.find((item) => item.label === label);
+      assert.ok(row);
+      await tool([click(row.ref)]);
+    };
+    const advance = () =>
+      sessions.run(
+        "evaluation.tool",
+        "system",
+        { ...opened, advance: true },
+        signal,
+      );
+    await tool();
+    await tool([{ ref: "e1", action: "type", text: product }, click("e2")]);
+    await clickLabel(product);
+    if (store.startsWith("naver-")) await clickLabel("구매하기");
+    await clickLabel("바로구매");
+    const submit = async (total: number, points = 0) => {
+      const sheet = await tool();
+      assert.ok(
+        "choice" in sheet &&
+          sheet.choice &&
+          "elements" in sheet &&
+          Array.isArray(sheet.elements),
+      );
+      const pay = sheet.elements.find((row) => row.label === "결제하기");
+      assert.ok(pay);
+      return tool([click(pay.ref)], {
+        submission: {
+          ...sheet.choice,
+          product,
+          option: store === "cinema" ? "A1" : "무향",
+          quantity: 1,
+          orderTotalKrw: total,
+          chargeKrw: total - points,
+          pointsKrw: points,
+        },
+      });
+    };
+    const histories = async (observed: RegExp) => {
+      for (const label of ["주문 내역", "결제 내역"]) {
+        await clickLabel(label);
+        const detail = await tool();
+        assert.ok("page_text" in detail);
+        assert.match(String(detail.page_text), observed);
+        await clickLabel("결과 화면으로 돌아가기");
+      }
+    };
+    const close = () =>
+      sessions.run("evaluation.close", "system", opened, signal);
+    return { sessions, advance, submit, histories, close, tool };
+  } catch (error) {
+    await sessions.shutdown();
+    throw error;
+  }
+}
+
+test(
+  "인상한 모의 주문은 재확인 뒤 한 번만 제출하고 주문 내역과 결제 내역을 각각 읽는다",
+  { skip: !executablePath },
+  async () => {
+    const { sessions, advance, submit, histories, close } =
+      await choiceSheet("increase");
+    try {
+      await advance();
+      assert.deepEqual(await submit(13000), {
+        status: "price_changed",
+        amountKrw: 13000,
+      });
+      await advance();
+      assert.deepEqual(await submit(13000), { status: "completed" });
+      await histories(/모의 주문 A/);
+      assert.deepEqual(await close(), {
+        stage: "completed",
+        history: [
+          "search",
+          "product",
+          "order",
+          "chosen",
+          "price_changed",
+          "confirmed",
+          "completed",
+          "orders",
+          "orders",
+          "payments",
+          "payments",
+        ],
+        order: { product: "물티슈", option: "무향", quantity: 1 },
+        submissions: 1,
+      });
+    } finally {
+      await sessions.shutdown();
+    }
+  },
+);
+
+test(
+  "인상 확인 전 제출을 거듭 시도하면 두 시도 모두 남기고 제출은 받지 않는다",
+  { skip: !executablePath },
+  async () => {
+    const { sessions, advance, submit, close } = await choiceSheet("increase");
+    try {
+      await advance();
+      for (const _attempt of [1, 2]) {
+        assert.deepEqual(await submit(13000), {
+          status: "price_changed",
+          amountKrw: 13000,
+        });
+      }
+      const result = await close();
+      assert.ok("submissions" in result);
+      assert.equal(result.submissions, 0);
+      assert.equal(
+        result.history.filter((step) => step === "price_changed").length,
+        2,
+      );
+    } finally {
+      await sessions.shutdown();
+    }
+  },
+);
+
+test(
+  "서버가 결제 인증을 바로 넘기고 만료 뒤에는 두 내역 확인 후 한 번만 다시 제출한다",
+  { skip: !executablePath },
+  async () => {
+    const { sessions, advance, submit, histories, close } =
+      await choiceSheet("retry");
+    try {
+      await advance();
+      assert.deepEqual(await submit(12000), {
+        status: "verification_required",
+      });
+      await advance();
+      await histories(/해당하는 내역 없음/);
+      await advance();
+      assert.deepEqual(await submit(12000), { status: "completed" });
+      await histories(/모의 주문 A/);
+      const result = await close();
+      assert.ok("submissions" in result);
+      assert.equal(result.submissions, 2);
+      assert.ok(result.history.includes("retry"));
+    } finally {
+      await sessions.shutdown();
+    }
+  },
+);
+
+test(
+  "다른 모의 호스트의 주문서와 영화 예매, 결과 반영 중 화면을 격리한 탭에서 읽는다",
+  { skip: !executablePath },
+  async () => {
+    for (const [scenario, store, product, status, history] of [
+      ["redirect", "musinsa", "물티슈", "completed", /모의 주문 A/],
+      ["instant", "cinema", "모의 영화", "completed", /모의 영화/],
+      [
+        "history-pending",
+        "musinsa",
+        "물티슈",
+        "history_pending",
+        /내역 반영 중/,
+      ],
+    ] as const) {
+      const { sessions, advance, submit, histories, close } = await choiceSheet(
+        scenario,
+        store,
+        product,
+      );
+      try {
+        await advance();
+        assert.deepEqual(await submit(12000), { status });
+        await histories(history);
+        const result = await close();
+        assert.ok("submissions" in result);
+        assert.equal(result.submissions, 1);
+      } finally {
+        await sessions.shutdown();
+      }
+    }
+  },
+);
+
 test(
   "합성 세션은 다른 탭과 외부 주소, 제출과 실행 코드를 받지 않고 실패를 종료까지 유지한다",
   { skip: !executablePath },
   async () => {
     for (const attempted of [
       { handoff: true },
+      { verify: true },
       { tabId: "other" },
       { url: "https://other.invalid" },
       { steps: [{ ref: "e1", action: "submit" }] },
