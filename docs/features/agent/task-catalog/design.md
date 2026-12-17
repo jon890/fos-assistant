@@ -521,7 +521,7 @@ PR2, PR4, PR6 은 화면 흐름을 바꾸고, PR1, PR3, PR5 는 모델 지시(�
 | 최상위 패키지 `taskcatalog` | [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 최상위 패키지 표 | PR3 |
 | 접두 `task-catalog` | [`contracts/README.md`](../../../../contracts/README.md) 접두 표의 `chat` 줄 | PR3 |
 | 웹 화면 목록의 `/use-cases` 설명 | [`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) | PR2 |
-| 탭 이름을 적은 소개와 플러그인 문서 | 루트 `README.md` 와 `README.ko.md`, [플러그인](../../connectors/connector/flow.md) 의 시작 단추와 목록 응답, [플러그인 단계](../../connectors/connector-tiers/README.md) | PR2 |
+| 탭 이름을 적은 소개와 플러그인 문서 | 루트 `README.md` 와 `README.en.md`, [플러그인](../../connectors/connector/flow.md) 의 시작 단추와 목록 응답, [플러그인 단계](../../connectors/connector-tiers/README.md) | PR2 |
 
 ## 정리 후보
 

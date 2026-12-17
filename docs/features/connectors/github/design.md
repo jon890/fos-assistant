@@ -275,7 +275,7 @@ PR1 은 `oauth` 선언을 가진 새 플러그인이라 위험 라벨을 ADR-202
 | `connectors/github/README.md` | PR1, PR2 | 사용자 안내. 할 수 있는 일, 연결하는 방법, 도구 목록, 문제가 생겼을 때 |
 | [연결 단추 설계](../connector-oauth/design.md) | PR1 | "취소 범위" 표의 GitHub 줄에 같은 App 을 쓰는 연결의 건너뛰기를 적는다 |
 | [플러그인 연결 흐름](../connector/flow.md) | PR1 | 해제의 취소 설명에 같은 조건을 적는다 |
-| 루트 `README.md`, `README.ko.md` | PR1 | 플러그인 소개 한 줄 |
+| 루트 `README.md`, `README.en.md` | PR1 | 플러그인 소개 한 줄 |
 
 ## 결정
 
