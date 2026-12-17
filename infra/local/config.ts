@@ -198,8 +198,14 @@ export const BACKEND_PORT = SLOT.backendPort;
  * 메인 체크아웃의 root 다. 워크트리에서 불러도 같은 자리다(git common dir 의 부모).
  * git 이 없거나 저장소 밖이면 이 파일 기준의 저장소 root 를 쓴다.
  */
+/** 이 파일이 든 체크아웃의 root 다. git 이 없을 때 메인 체크아웃 root 대신 쓴다. */
+export const SOURCE_ROOT = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../..",
+);
+
 function mainCheckoutRoot(): string {
-  const here = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+  const here = SOURCE_ROOT;
   const common = spawnSync(
     "git",
     ["rev-parse", "--path-format=absolute", "--git-common-dir"],
