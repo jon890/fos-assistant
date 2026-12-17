@@ -247,7 +247,7 @@ Hermes 쪽(fos-ctx, profile 틀)과 Hermes core 는 바꾸지 않는다. 사이�
 ### 브라우저 켜기와 자리 기다림(PR3)
 
 - `BrowserStartPolicy.canStart` 는 살펴보기 트리에서 거짓이다. 범위가 있는 루트의 `browser_page_open` 이면 `BrowserToolAccess` 가 켜도 된다고 본다(스펙 DECISION32). 맡긴 실행과 다른 살펴보기는 지금 그대로 켜지 않는다
-- 켜기가 동시 실행 상한(`BROWSER_CAPACITY`)이면 범위의 루트는 `browser_turn_wait` 처럼 20초까지 자리를 기다린 뒤 다시 켜 보고, 그래도 차 있으면 `capacity_wait` 로 같은 호출을 다시 하라고 답한다. 서비스의 시간 상한이 이 기다림도 센다
+- 켜기가 동시 실행 상한(`BROWSER_CAPACITY`)이면 범위의 루트는 20초까지 자리를 기다리며 다시 켜 본다. 그래도 차 있으면 `capacity_wait` 에 남은 횟수와 다음 행동을 담아 상한 안에서 같은 호출을 하라고 답한다. 서비스의 시간 상한은 이 기다림도 센다. 다시 호출할 수 있는 횟수는 브리핑의 서비스별로 세므로 한 서비스의 상한을 써도 다른 서비스를 읽을 수 있다
 - 사람이나 다른 일이 브라우저를 쥐었으면 지금 차례 규칙(`not_your_turn`, `browser_turn_wait`)이다. 사람의 화면을 가져오지 않는다(스펙 DECISION25)
 - 사용자가 에이전트의 브라우저 조작을 껐거나, 관리자가 막았거나, 이 서버에서 기능이 꺼졌으면(`BrowserAgentControl.status`) `BriefingTargets` 가 발화 때 보고 웹 서비스 구역을 넣지 않는다. 그 웹 서비스들은 결과 "꺼짐" 으로 답 고치기에 넘어가 까닭 줄이 붙는다(스펙 DECISION32). 발화 뒤에 껐으면 도구가 지금처럼 거절하고 그 서비스는 "읽지 못함" 이다
 

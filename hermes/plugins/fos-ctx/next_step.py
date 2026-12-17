@@ -12,14 +12,14 @@ ASK_USER = "사용자에게 바로 알린다."
 
 
 def alternative(message: str, next_step: str) -> str:
-    """모델이 해 볼 다른 길이 있는 실패다. 다른 길이 없으면 next_step 에 해 본 것을 알리고 묻는다고 쓴다."""
+    """다른 방법 또는 상한이 확인된 안전한 재시도를 next_step 에 적는다."""
     if not next_step or not next_step.strip():
         raise ValueError("다음 방법이 비었다")
     return message.rstrip() + "\n" + NEXT_PREFIX + next_step
 
 
 def ask_user(message: str) -> str:
-    """다른 방법을 찾지 않고 바로 사용자에게 알릴 실패다."""
+    """사람 단계, 안전상 거절, 진척 없음, 상한 소진처럼 여기서 멈추고 알릴 실패다."""
     return message.rstrip() + "\n" + ASK_USER
 
 
