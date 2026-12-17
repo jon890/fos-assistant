@@ -1,7 +1,6 @@
 package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorConnectionRef;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
@@ -42,21 +41,6 @@ public class ConnectorBindingLookup implements AgentConnectorBindings {
     private final ConnectorBindingRepository bindings;
     private final ConnectorConnectionRepository connections;
     private final ConnectorCatalogCache catalog;
-
-
-    /** PR9에서 전용 담당과 함께 제거한다. 기본 비서와 수동으로 설치한 profile은 관리 대상이 아니다. */
-    @Override
-    public boolean dedicatedTo(Long userId, Long agentId, String connectorId) {
-        var attached = bindings.findByAgentId(agentId);
-        if (attached.size() != 1) {
-            return false;
-        }
-        var binding = attached.getFirst();
-        var agent = binding.agent();
-        var connection = binding.connection();
-        return agent.profileManaged() && agent.visibility() == AgentVisibility.PRIVATE && !agent.isDeleted()
-            && userId.equals(agent.ownerUserId()) && userId.equals(connection.userId()) && connectorId.equals(connection.connectorId());
-    }
 
 
     @Override

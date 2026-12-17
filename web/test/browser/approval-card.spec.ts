@@ -146,22 +146,24 @@ test("실제 Python 카탈로그의 메일 인자 이름과 선언 밖 충돌 �
   await expect.poll(() => submitted).toEqual({});
 });
 
-test("네이버 본문 이름과 가림 안내는 표시만 바꾸며 승인 금지는 유지한다 @both", async ({
+test("메일 본문 이름과 가림 안내는 표시만 바꾸며 승인 금지는 유지한다 @both", async ({
   page,
 }) => {
-  const argLabels = PRODUCED_CATALOG[1].tools.save_draft.arg_labels;
+  const argLabels = PRODUCED_CATALOG.find(
+    (entry: { id: string }) => entry.id === "gmail",
+  ).tools.send_message.arg_labels;
   await openWith(
     page,
-    "블로그 인자 표시 이름",
+    "메일 본문 가림",
     action({
       argLabels,
       grantAllowed: false,
       hiddenArgs: true,
       argsJson: JSON.stringify({
-        title: "합성 제목",
+        subject: "합성 제목",
         body: "[가림]",
         "[가림]": "[가림]",
-        tags: [],
+        bcc: [],
       }),
     }),
   );
@@ -171,7 +173,7 @@ test("네이버 본문 이름과 가림 안내는 표시만 바꾸며 승인 금
     "가려진 칸(본문, [가림])",
   );
   await expect(card.getByTestId("approval-args-empty")).toHaveText(
-    "비어 있는 항목: 태그",
+    "비어 있는 항목: 숨은 참조",
   );
   await expect(card.getByTestId("approval-approve")).toHaveCount(0);
   await expect(card.getByTestId("approval-reject")).toBeVisible();

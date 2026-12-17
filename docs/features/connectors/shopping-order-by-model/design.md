@@ -131,9 +131,7 @@
 
 ### 관리자 편집 뒤 반복 확인
 
-`McpTaskKnowledgeRead`로 공통 요령과 해당 사이트 절을 읽고 `PlaybookExecutionReads`로 버전을 확인한다. `PlaybookRoutes.select`가 구분하는 `browser-` 절을 기본 비서와 격리 평가에 제공한다. 기존 담당과 범용 도구의 절이 섞이거나 플러그인을 해제해 요령이 사라지지 않는지 본다.
-
-전환 중에는 원래 실행의 담당이 요청자 소유이고 Control Plane이 만든 비공개 profile에 해당 사이트의 플러그인 하나만 연결돼 있을 때 기존 절을 준다. 기본 비서와 그 밖의 호출에는 `browser-` 절과 약관을 준다. PR9에서 전용 담당을 제거할 때 이 분기도 지운다.
+`McpTaskKnowledgeRead`로 공통 요령과 해당 사이트 절을 읽고 `PlaybookExecutionReads`로 버전을 확인한다. 브라우저 요령이 등록된 사이트에서는 대화와 격리 평가에서 `browser-` 절을 읽는다. 일반 대화에는 약관 절도 제공한다. 네이버 쇼핑 연결이 확인 대기로 남아도 대화에서 같은 범용 요령을 읽으며, 연결 화면에는 사용 불가로 표시한다.
 
 [품질 묶음](../../admin/agent-quality/design.md#묶음-파일)의 `setup.syntheticStore`와 `expect.syntheticOrder`를 쓰는 문항은 등록한 합성 화면과 격리 세션에서만 돈다. 실제 계정과 외부 통신, 구매 실행을 차단한다. 판정은 읽은 버전과 검색, 선택, 주문서 도착, 넘김 요청 순서와 모의 제출 0건을 함께 본다. 답변만 맞거나 실행 중 버전이 바뀌면 전환 근거로 쓰지 않는다.
 

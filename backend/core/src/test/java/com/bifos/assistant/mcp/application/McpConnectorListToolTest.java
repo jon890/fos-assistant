@@ -51,12 +51,13 @@ class McpConnectorListToolTest {
 
 
     @Test
-    @DisplayName("정의는 인자를 받지 않고 연결했다고 말하지 말라고 한다")
+    @DisplayName("정의는 인자를 받지 않고 목록에 없는 사이트도 공식 주소로 연결을 시도하라고 안내한다")
     void definitionTakesNoArgumentsAndSaysNotToClaimConnection() {
         Map<String, Object> definition = tool.definition();
 
         assertThat(definition).containsEntry("name", "connector_list");
-        assertThat((String)definition.get("description")).contains("link", "연결했다고 말하지 않는다", "service_connect", "공식 웹 주소");
+        assertThat((String)definition.get("description")).contains("link", "연결했다고 말하지 않는다", "service_connect", "공식 웹 주소",
+            "사이트 연결을 부탁하면 그 서비스가 목록에 없어도 이어 간다", "연결 기록을 찾도록 안내한다");
         assertThat(((Map<?, ?>)definition.get("inputSchema")).get("additionalProperties")).isEqualTo(false);
     }
 
