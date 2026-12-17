@@ -155,14 +155,14 @@ class ExecutionContextSourceTest {
             null, null, new ExecutionContextSnapshot(10L, null, null, 0));
         var writer = new ExecutionContextSourceWriter(contextSources, transactionManager);
         var trail = new TaskKnowledgeTrail(playbooks, writer, null, null);
-        trail.visitHost(execution.id(), "smartstore.naver.com");
-        trail.visitConnector(execution.id(), "naver-shopping");
-        trail.visitHost(execution.id(), "orders.pay.naver.com");
+        trail.visitHost(execution.id(), "www.coupang.com");
+        trail.visitHost(execution.id(), "shop.coupang.com");
+        trail.visitHost(execution.id(), "shop.coupang.com");
         trail.visitHost(execution.id(), "shop.musinsa.com");
 
         assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(execution.id()))
             .extracting(ExecutionContextSource::source, ExecutionContextSource::sourceRef)
-            .containsExactly(tuple("TASK_SITE_VISIT", "naver-shopping"), tuple("TASK_SITE_VISIT", "musinsa-com"));
+            .containsExactly(tuple("TASK_SITE_VISIT", "coupang"), tuple("TASK_SITE_VISIT", "musinsa-com"));
     }
 
 
@@ -174,12 +174,12 @@ class ExecutionContextSourceTest {
             null, null, new ExecutionContextSnapshot(10L, null, null, 0));
         var writer = new ExecutionContextSourceWriter(contextSources, transactionManager);
         var trail = new TaskKnowledgeTrail(playbooks, writer, null, null);
-        trail.visitScreen(execution.id(), "smartstore.naver.com");
+        trail.visitScreen(execution.id(), "www.coupang.com");
         trail.visitScreen(execution.id(), "www.example.com");
 
         assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(execution.id()))
             .extracting(ExecutionContextSource::source, ExecutionContextSource::sourceRef)
-            .containsExactly(tuple("TASK_SITE_VISIT", "naver-shopping"), tuple("TASK_SITE_VISIT", "browser"),
+            .containsExactly(tuple("TASK_SITE_VISIT", "coupang"), tuple("TASK_SITE_VISIT", "browser"),
                 tuple("TASK_SITE_VISIT", "example-com"));
     }
 

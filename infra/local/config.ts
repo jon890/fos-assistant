@@ -312,11 +312,34 @@ export function dataPaths(root: string = DATA_ROOT) {
     backend: join(root, "backend"),
     attachments: join(root, "attachments"),
     artifacts: join(root, "artifacts"),
+    workspaces: join(root, "workspaces"),
+    sandboxHomes: join(root, "sandbox-homes"),
+    connectorOutput: join(root, "connector-output"),
     skills: join(root, "skills"),
     browserProfiles: join(root, "browser-profiles"),
     profileKeys: join(root, "profile-keys"),
     connectors: join(root, "connectors"),
     bundles: join(root, "quality-bundles"),
     langfuse: join(root, "langfuse"),
+  };
+}
+
+/** Hermes 대시보드에 설치할 슬롯 전용 실행 공간 정책이다. */
+export function localSandboxPolicy(
+  paths: ReturnType<typeof dataPaths>,
+  network: string,
+  image: string,
+) {
+  return {
+    image,
+    workspace_root: paths.workspaces,
+    attachment_root: paths.attachments,
+    attachment_agent_root: "/data/attachments",
+    connector_output_root: paths.connectorOutput,
+    skill_root: paths.skills,
+    connector_root: paths.connectors,
+    network,
+    profiles: {},
+    isolate_unlisted: true,
   };
 }

@@ -37,12 +37,12 @@ class ConnectorToolNameLookupTest {
     @DisplayName("서버 이름의 글자를 바꾸고 줄인 등록 이름도 계산한 값으로 찾는다")
     void findsRewrittenRegisteredName() {
         String longTool = "list_every_single_label_in_the_mailbox_with_details";
-        ConnectorManifest manifest = manifest("naver-blog", "네이버 블로그", "naver-blog",
+        ConnectorManifest manifest = manifest("demo-mail", "검사용 메일", "demo-mail",
             new ConnectorTool(longTool, "READ", "none", "라벨 모두 보기", null));
         when(catalog.manifests()).thenReturn(List.of(manifest));
-        String registered = HermesToolName.of("naver-blog", longTool);
+        String registered = HermesToolName.of("demo-mail", longTool);
 
-        assertThat(lookup.nameOf(registered)).isEqualTo(new ConnectorToolName("네이버 블로그", "라벨 모두 보기", "naver-blog"));
+        assertThat(lookup.nameOf(registered)).isEqualTo(new ConnectorToolName("검사용 메일", "라벨 모두 보기", "demo-mail"));
     }
 
 

@@ -27,7 +27,6 @@ import com.bifos.assistant.connector.approval.application.ConnectorCheckReportAp
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.approval.application.ConnectorPolicyService;
 import com.bifos.assistant.connector.action.application.ConnectorActionBodyBackfill;
-import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
 import com.bifos.assistant.connector.approval.application.dto.ConnectorGrantView;
@@ -36,9 +35,9 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.ListedTools;
+import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
-import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
@@ -80,8 +79,6 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Duration;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
@@ -1076,69 +1073,33 @@ class ConnectorActionServiceTest {
 
 
     @Test
-    @DisplayName("네이버 글 불러오기는 READ 전용 실행에서 막히고 정확한 인자로 매번 승인받으며 상시 허락을 줄 수 없다")
-    void naverReadDraftRequiresApprovalBeforeExecutingStoredArguments() throws Exception {
-        // 실제 manifest 를 읽어 분류가 되돌아가면 승인 경계 검사도 함께 실패하게 한다.
-        var spec = JSON.readTree(Files.readString(Path.of("../connectors/naver-blog/assistant.json")))
-            .path("tools")
-            .path("read_draft");
-        String risk = spec.path("risk").asText();
-        ConnectorTool tool = new ConnectorTool(
-            "read_draft",
-            risk,
-            spec.path("approval").asText("READ".equals(risk) ? "none" : "required"),
-            spec.path("title").asText(null),
-            spec.has("grant") ? spec.path("grant").asBoolean() : null);
-        ConnectorManifest declaring = manifest(List.of(new ConnectorTool("list_scopes", "READ", "none", null, null), tool));
-        var policy = ConnectorToolPolicies.find(declaring, tool.name());
-        for (boolean granted : new boolean[] {false, true}) {
-            assertThat(ToolPolicyDecision.decide(
-                ConnectionStatus.READY,
-                true,
-                2,
-                policy,
-                granted,
-                2,
-                ToolPolicyDecision.CheckBoundary.READ_ONLY)
-                .denyReason())
-                    .isEqualTo(ActionDenyReason.READ_ONLY_RUN);
-            assertThat(ToolPolicyDecision.decide(
-                ConnectionStatus.READY,
-                true,
-                2,
-                policy,
-                granted,
-                2,
-                ToolPolicyDecision.CheckBoundary.NOT_CHECK)
-                .decision())
-                    .isEqualTo(ActionDecision.ALLOWED);
-        }
-        assertThat(policy.orElseThrow().risk()).isEqualTo(ToolRisk.WRITE);
-        catalogBecomes(declaring);
-        String args = "{\"draft_id\":\"123456789\"  }";
-        assertThat(askInCheck(tool.name(), args, false).allowed()).isFalse();
-        assertThat(onlyAction().decision()).isEqualTo(ActionDecision.DENIED);
-        assertThat(onlyAction().denyReason()).isEqualTo(ActionDenyReason.READ_ONLY_RUN);
-        verify(connector, never()).execute(anyString(), anyString(), anyString(), anyString());
-        ConnectorPolicyAnswer answer = ask(tool.name(), args);
-        assertThat(answer.allowed()).isFalse();
-        assertThat(actions.findAll().stream()
-            .filter(action -> action.publicId().equals(answer.actionId()))
-            .findFirst()
-            .orElseThrow()
-            .argsJson())
-                .isEqualTo(args);
-        assertThat(service.listForConversation(me, CONVERSATION).getFirst().grantAllowed())
-            .isFalse();
-        assertCode(() -> service.approve(me, answer.actionId(), GrantPeriod.HOUR), ErrorCode.VALIDATION_FAILED);
-        verify(connector, never()).execute(anyString(), anyString(), anyString(), anyString());
+    @DisplayName("이전 카탈로그와 승인 카드가 있어도 제거한 네이버 블로그 도구를 실행하지 않는다")
+    void rejectsToolAndApprovalFromRemovedConnector() {
+        String removed = "naver-blog";
+        Instant now = Instant.now();
+        var connection = ConnectorConnection.pending(owner.id(), removed, now);
+        connection.ready(now);
+        var binding = ConnectorBinding.pending(agent, connections.save(connection), removed, now);
+        binding.ready(now);
+        bindings.save(binding);
+        var tool = new ConnectorTool("read_draft", "WRITE", "required", "임시저장 글 불러오기", false);
+        catalogBecomes(new ConnectorManifest(removed, "네이버 블로그", "", List.of(), null, removed, 2, List.of(tool)));
 
-        ConnectorActionView approved = service.approve(me, answer.actionId(), null);
-        assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
-        assertThat(approved.title()).isEqualTo("임시저장 글 불러오기");
-        verify(connector, times(1)).execute(PROFILE, DEMO, "mcp__demo__read_draft", args);
-        assertThat(grants().tools()).isEmpty();
-        assertThat(requestPolicy(tool.name(), "{\"draft_id\":\"987654321\"}").allowed()).isTrue();
+        String args = "{\"draft_id\":\"example\"}";
+        String call = "call_" + UUID.randomUUID();
+        String registered = "mcp__naver_blog__read_draft";
+        var decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
+        var row = ConnectorAction.decided(connection, agent.id(), run, registered, tool.name(), decision, false,
+            ConnectorActionKey.of(PROFILE, root, root, call).value(), Sha256.hex(args), now);
+        row.awaitApproval(now.plus(Duration.ofHours(24)));
+        UUID actionId = new TransactionTemplate(transactionManager)
+            .execute(status -> approvalRows.storePending(row, args, Optional.empty(), now).publicId());
+
+        assertThat(policies.decide(PROFILE, root, root, "call_new", registered, tool.name(), args).allowed()).isFalse();
+        assertThat(policies.decide(PROFILE, root, root, call, registered, tool.name(), args).allowed()).isFalse();
+        assertCode(() -> service.approve(me, actionId, null), ErrorCode.CONNECTOR_ACTION_NOT_FOUND);
+        assertThat(actions.findByPublicId(actionId)).get().extracting(ConnectorAction::status).isEqualTo(ActionStatus.PENDING);
+        verify(connector, never()).execute(anyString(), anyString(), anyString(), anyString());
     }
 
 

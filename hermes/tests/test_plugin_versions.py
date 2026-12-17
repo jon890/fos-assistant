@@ -41,7 +41,9 @@ class PluginVersionsTest(ConnectorGateCase):
 
     def test_repository_plugins_are_found(self):
         """목록 읽기가 비어 아래 검사가 아무것도 보지 않고 통과하는 일을 막는다."""
-        self.assertGreaterEqual(len(repository_plugins()), 5)
+        plugins = repository_plugins()
+        self.assertTrue(plugins)
+        self.assertNotIn((CONNECTORS / "naver-blog").resolve(), plugins)
 
     def test_every_plugin_has_a_0x_version_and_a_readable_changelog(self):
         for root in repository_plugins():
