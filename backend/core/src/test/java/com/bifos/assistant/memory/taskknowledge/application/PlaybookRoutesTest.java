@@ -25,7 +25,7 @@ class PlaybookRoutesTest {
     void separatesRoutesAndRejectsChangedVersion() {
         var first = book("처음", 1);
         var next = book("편집", 2);
-        when(books.find("store")).thenReturn(Optional.of(first), Optional.of(next));
+        when(books.findAvailable("store")).thenReturn(Optional.of(first), Optional.of(next));
         assertThat(PlaybookRoutes.select(first, false).playbook().sections()).extracting(Playbook.Section::key).containsExactly("old");
         assertThatThrownBy(() -> routes.withBrowser(1L, 2L, "store", () -> {
             assertThat(routes.evaluation(1L, 2L).orElseThrow().playbook().sections()).extracting(Playbook.Section::body).containsExactly("처음");
@@ -48,7 +48,7 @@ class PlaybookRoutesTest {
     @Test
     @DisplayName("이전 절만 남았을 때 범용 구매를 시작하지 않는다")
     void stopsBeforeWork() {
-        when(books.find("store")).thenReturn(Optional.of(PlaybookRoutes.select(book("처음", 1), false)));
+        when(books.findAvailable("store")).thenReturn(Optional.of(PlaybookRoutes.select(book("처음", 1), false)));
         assertThatThrownBy(() -> routes.withBrowser(1L, 2L, "store", () -> {
             throw new AssertionError();
         }))
@@ -63,7 +63,7 @@ class PlaybookRoutesTest {
         var next = new PlaybookSite(first.playbook(), Map.of(
             "main", new PlaybookFile(1L, "main", "처음", 1, LocalDate.of(2026, 12, 13)),
             "other", new PlaybookFile(2L, "other", "이전 경로 편집", 2, null)));
-        when(books.find("store")).thenReturn(Optional.of(first), Optional.of(next));
+        when(books.findAvailable("store")).thenReturn(Optional.of(first), Optional.of(next));
         routes.withBrowser(1L, 2L, "store", () -> assertThat(PlaybookRoutes.versions(routes.evaluation(1L, 2L).orElseThrow())).containsExactly("main@r1"));
     }
 

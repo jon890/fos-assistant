@@ -169,15 +169,10 @@ jobs:
         env:
           # 저장 이름이 같아도 갈래마다 끝을 달리해 같은 commit 에서 두 갈래가 같은 키에 저장하다 부딪히지 않게 한다.
           GRADLE_BUILD_ACTION_CACHE_KEY_JOB_EXECUTION: ${{ github.sha }}-${{ github.job }}-${{ matrix.module }}
-      # Java HTTP 검사가 현재 Python catalog producer와 TS compiler를 합성 원고로 실행한다.
+      # 백엔드의 금융 producer 왕복 검사가 Bun을 쓴다.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .tool-versions
-      - name: 원고 snapshot 합성 fixture 준비
-        if: matrix.module == 'core'
-        run: |
-          bun install --cwd connectors/naver-blog --frozen-lockfile
-          bun run --cwd connectors/naver-blog build
       # 금융 producer 왕복 검사가 tossinvest 테스트 원본을 생성하고 금융 SDK를 bundle한다.
       - name: 금융 producer 왕복 fixture 의존성
         run: bun install --cwd connectors/tossinvest --frozen-lockfile

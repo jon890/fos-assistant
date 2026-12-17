@@ -71,14 +71,14 @@ test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", (
 test("운영 평가의 단위 테스트는 폴더 깊이와 상관없이 무거운 job 을 돌리지 않고 평가 스크립트는 모두 돌린다", () => {
   assert.deepEqual(
     running([
-      "test/model-eval/blog/blog-photo-eval-score.test.ts",
-      "test/model-eval/blog/blog-photo-eval-data.test.ts",
-      "test/model-eval/blog/nested/deep.test.ts",
+      "test/model-eval/example/score.test.ts",
+      "test/model-eval/example/data.test.ts",
+      "test/model-eval/example/nested/deep.test.ts",
     ]),
     [],
   );
-  assert.deepEqual(running(["test/model-eval/blog/run.ts"]), JOBS);
-  assert.deepEqual(running(["test/model-eval/control-plane.ts"]), JOBS);
+  assert.deepEqual(running(["test/model-eval/example/run.ts"]), JOBS);
+  assert.deepEqual(running(["test/model-eval/shared.ts"]), JOBS);
 });
 
 test("main 에서만 도는 이미지 게시 workflow 와 묶음 조립은 무거운 job 을 돌리지 않는다", () => {
@@ -157,7 +157,7 @@ test("플러그인 바뀐 점 조각만 바뀌면 언제나 도는 unit 검사 �
 });
 
 test("플러그인 README 는 존재 여부를 확인하는 hermes 검사만 돌린다", () => {
-  assert.deepEqual(running(["connectors/naver-blog/README.md"]), ["hermes"]);
+  assert.deepEqual(running(["connectors/gmail/README.md"]), ["hermes"]);
   assert.deepEqual(running([".github/CODEOWNERS"]), ["hermes"]);
 });
 
@@ -285,7 +285,7 @@ test("모듈로 나눈 backend 테스트는 브라우저 잡을 타지 않고 �
 test("플러그인 카드가 읽는 manifest 와 아이콘 변경도 브라우저 검사를 돌린다", () => {
   for (const file of [
     "connectors/gmail/assistant.json",
-    "connectors/naver-blog/icon.svg",
+    "connectors/gmail/icon.svg",
   ]) {
     assert.deepEqual(
       running([file]),
@@ -301,7 +301,7 @@ test("모듈 안의 설정과 의존 목록도 모듈 코드로 본다", () => {
     "web/pnpm-lock.yaml",
     "web/Dockerfile",
     "backend/build.gradle.kts",
-    "connectors/naver-blog/bun.lock",
+    "connectors/gmail/bun.lock",
   ]) {
     assert.ok(running([file]).length >= 4, file);
   }

@@ -17,7 +17,13 @@ export const AREA_DATA: AreaData = JSON.parse(
 );
 
 /** 기능 폴더 README 맨 위에 두는 진행 상태 값이다. 순서는 목록 파일의 설명 순서다. */
-export const STATUSES = ["구현됨", "일부 구현", "설계까지", "스펙만"] as const;
+export const STATUSES = [
+  "구현됨",
+  "일부 구현",
+  "설계까지",
+  "스펙만",
+  "제거됨",
+] as const;
 export type Status = (typeof STATUSES)[number];
 
 /** 기능 README 의 진행 상태다. 제목 다음의 첫 글 줄이 `상태: <값>` 이어야 한다. 없거나 값이 틀리면 `undefined` 다. */

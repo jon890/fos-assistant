@@ -1,20 +1,12 @@
 # 네이버 블로그 플러그인
 
-상태: 구현됨
+상태: 제거됨
 
-covers: `connectors/naver-blog/`, `test/model-eval/blog/`, `test/model-eval/control-plane.ts`
+covers: `backend/core/src/main/resources/connector/removed.txt`
 
-사용자가 "내 브라우저" 에 로그인해 둔 네이버 계정의 임시저장 글을 읽고 고치며, 블로그 글을 임시저장하는 범용 플러그인의 개발 문서다.
-**발행하지 않는다.** 글은 임시저장 상태로 남고, 공개는 사용자가 네이버에서 직접 한다.
-연결과 문체 정리, 카테고리 확인, 임시저장 글 읽기와 덮어쓰기, 초안 임시저장 작업의 실제 흐름과 도구 정책, 오류, 보안 규칙은 [흐름 문서](flow.md) 가 그림과 함께 갖는다. 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 가 갖는다.
-이 README 는 서버와 검사, 설정 안내, 실제 계정으로 확인하는 절차, 블로그 사진 평가를 갖는다.
+네이버 블로그 전용 플러그인은 제거했다. 예전에 만든 연결은 연결 화면에서 사용할 수 없는 항목으로 표시된다. 블로그 글 임시저장은 범용 브라우저 도구와 공용 작업 지식으로 옮길 예정이다.
 
-처음 볼 곳은 이렇다.
-
-- 코드: [`connectors/naver-blog/`](../../../../connectors/naver-blog). 선언은 `connectors/naver-blog/assistant.json`
-- 사용자 안내: [네이버 블로그 플러그인 README](../../../../connectors/naver-blog/README.md)
-- 결정과 근거: [ADR-20261007 / naver-blog-connector](../../../adr/ADR-20261007-naver-blog-connector.md), [ADR-20261204 / naver-blog-draft-reading](../../../../connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-draft-reading.md), [ADR-20261204 / naver-blog-writing-style](../../../../connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-writing-style.md), [ADR-20261009 / naver-blog-overwrite](../../../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-overwrite.md)
-- 플러그인 공통 계약은 [플러그인 연결](../connector/flow.md) 과 [플러그인 도구 정책](../connector-policy/flow.md) 이 갖는다.
+아래 내용과 [흐름](flow.md), [스펙](spec.md), [설계](design.md)는 제거 전의 동작과 실측 기록이다. 당시 코드와 평가 자료는 [제거 전 저장소](https://github.com/jon890/fos-assistant/tree/42619094de)에서 확인할 수 있다.
 
 ## 서버와 검사
 
@@ -108,7 +100,7 @@ Chrome 부재, 이미지 생성·패키지 설치 실패와 회귀 실패는 비
 
 ### 읽기 부작용 확인
 
-`read_draft` 가 사용자의 다른 글과 자동저장본을 바꾸는지 확인하는 절차다. [ADR-20261204 / naver-blog-draft-reading](../../../../connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-draft-reading.md) 의 위험도 판단이 이 결과를 근거로 삼는다.
+`read_draft` 가 사용자의 다른 글과 자동저장본을 바꾸는지 확인하는 절차다. [ADR-20261204 / naver-blog-draft-reading](https://github.com/jon890/fos-assistant/blob/42619094de/connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-draft-reading.md) 의 위험도 판단이 이 결과를 근거로 삼는다.
 소유자가 승인한 자기 계정에서만 하고, 발행하지 않는다. 로그인과 캡차는 사람이 하고 우회하지 않는다. 결과에는 계정, 주소, 글 원문을 적지 않고 아래 관측값만 적는다.
 
 준비:
@@ -133,7 +125,7 @@ Chrome 부재, 이미지 생성·패키지 설치 실패와 회귀 실패는 비
 - 1 과 3 에서 목록 수와 A 의 내용이 그대로이고, 4 와 5 에서 B 의 미저장 문장과 저장본이 그대로이면 「자동저장은 돌지만 사용자 글을 바꾸지 않는다」 로 적는다. 승인 경계를 낮출지는 그 기록을 근거로 따로 정한다
 - 어느 단계에서든 A 나 B 의 내용, 미저장 문장, 다른 글의 자동저장본이 바뀌면 그 단계를 적고 승인 경계를 유지한다. 읽기를 막을 조건을 플러그인에 더할지 정한다
 - 2 의 알림이 매번 뜨면 연속 읽기는 사용자가 알림을 정리해야만 된다. 그 안내를 스킬에 둘지 정한다
-- 4 에서 읽기가 멈추면 오류 코드와 함께 서버 표준 오류의 진단 줄(알림 종류, 열기 진단의 사유)을 적는다. 2026-11-10 에는 `NAVER_BLOG_EDITOR_IN_USE` 가 아닌 `NAVER_BLOG_UNAVAILABLE` 이 났고 원인을 특정하지 못했다([ADR-20261009 / naver-blog-primitives](../../../../connectors/naver-blog/docs/adr/archive/ADR-20261009-naver-blog-primitives.md))
+- 4 에서 읽기가 멈추면 오류 코드와 함께 서버 표준 오류의 진단 줄(알림 종류, 열기 진단의 사유)을 적는다. 2026-11-10 에는 `NAVER_BLOG_EDITOR_IN_USE` 가 아닌 `NAVER_BLOG_UNAVAILABLE` 이 났고 원인을 특정하지 못했다([ADR-20261009 / naver-blog-primitives](https://github.com/jon890/fos-assistant/blob/42619094de/connectors/naver-blog/docs/adr/archive/ADR-20261009-naver-blog-primitives.md))
 
 실측할 때 「내 브라우저」 화면의 한계:
 
@@ -147,13 +139,13 @@ Chrome 부재, 이미지 생성·패키지 설치 실패와 회귀 실패는 비
 CI 에서 돌지 않는다. 사진 안내, 블로그 스킬, 사진 입력을 바꾼 PR 을 배포한 뒤 사람이 돌린다.
 새 대화는 기본 비서로만 열리므로([비서 중심 대화](../../chat/assistant-hub/flow.md) 의 "입구를 비서로 모으기") 블로그 에이전트를 `FOS_EVAL_AGENT_CODE` 로 주면 지금은 새 대화를 열지 못한다. 비서를 거치게 고치기 전까지 돌리지 못한다.
 
-평가는 `test/model-eval/blog/` 에 있다.
+평가는 [이전 사진 평가 코드](https://github.com/jon890/fos-assistant/tree/42619094de/test/model-eval/blog) 에 있다.
 
 | 파일 | 갖는 것 |
 | --- | --- |
 | `scenarios.json` | 시나리오마다 보낼 메시지의 차례, 글, 붙일 사진 |
 | `photos/photos.json` | 합성 사진마다 그 사진에만 있는 정답 글자와 허용 표기 |
-| `photos/*.jpg` | 합성 사진. 커밋된 JPEG 를 그대로 쓴다. 생성 조건은 `test/model-eval/blog/photos/README.md` 를 본다 |
+| `photos/*.jpg` | 합성 사진. 커밋된 JPEG 를 그대로 쓴다. 생성 조건은 [합성 사진 설명](https://github.com/jon890/fos-assistant/blob/42619094de/test/model-eval/blog/photos/README.md) 를 본다 |
 | `run.ts` | `send` 는 대화를 만들고 메시지를 보낸다. `score` 는 결과를 읽어 판정하고 보고서를 쓴다 |
 | `score.ts` | 판정 규칙. 네트워크를 쓰지 않는 순수 함수다. 블로그 기능을 없앨 예정이라 단위 테스트는 두지 않는다 |
 

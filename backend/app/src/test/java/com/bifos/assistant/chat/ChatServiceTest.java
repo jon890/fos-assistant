@@ -611,6 +611,34 @@ class ChatServiceTest {
     }
 
 
+    @Test
+    @DisplayName("네이버 블로그 연결 두 건이 남아도 기본 비서 대화와 예약 작업이 완료된다")
+    void runsChatAndScheduledWorkWithRemovedBlogConnections() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        CurrentUser mom = member("mom@example.com", "mom");
+        Instant now = clock.instant();
+        for (CurrentUser owner : List.of(dad, mom)) {
+            String code = owner.id().equals(dad.id()) ? "dad" : "mom";
+            var connection = ConnectorConnection.pending(owner.id(), "naver-blog", now);
+            connection.ready(now);
+            var binding = ConnectorBinding.pending(agents.findByCode(code).orElseThrow(),
+                connections.save(connection), "naver-blog", now);
+            binding.ready(now);
+            bindings.save(binding);
+        }
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+
+        ChatTurn turn = chat.send(dad, null, "안녕", "dad");
+        ChatTurn scheduled = chat.runScheduledTurn(dad, turn.conversationId(), null, "예약 작업",
+            "오늘 할 일을 정리해 줘", null, event -> { });
+
+        assertThat(turn.executionId()).isNotEqualTo(scheduled.executionId());
+        assertThat(stub().received()).hasSize(2);
+        assertThat(stub().waitOf("run-1")).isEqualTo(RunWait.BACKGROUND);
+        assertThat(connections.count()).isEqualTo(2);
+    }
+
+
     private void openFollowUp(CurrentUser owner, String title) {
         jdbc.update("INSERT INTO follow_up (public_id, user_id, title, title_key, waiting, status, open_marker, created_at, updated_at)"
             + " VALUES (?, ?, ?, ?, FALSE, 'OPEN', 1, ?, ?)", FinishedWorkFixture.bytes(UUID.randomUUID()), owner.id(), title,

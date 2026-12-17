@@ -655,6 +655,36 @@ class ConnectorConnectionServiceTest {
 
 
     @Test
+    @DisplayName("네이버 블로그 연결 두 건이 남아도 각 사용자는 자기 연결만 보고 이전 카탈로그로 다시 연결하지 못한다")
+    void showsTwoRetainedBlogConnectionsAsUnavailable() {
+        String removed = "naver-blog";
+        CurrentUser user = user(UserRole.MEMBER, 1L);
+        CurrentUser other = user(UserRole.MEMBER, 1L);
+        Instant now = Instant.now();
+        for (CurrentUser owner : List.of(user, other)) {
+            var connection = ConnectorConnection.pending(owner.id(), removed, now);
+            connection.ready(now);
+            connections.save(connection);
+        }
+        var stale = new ConnectorManifest(removed, "네이버 블로그", "", List.of(), "list_scopes", removed, 2,
+            List.of(new ConnectorTool("list_scopes", "READ", "none", null, null)));
+        when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST, stale));
+
+        for (CurrentUser owner : List.of(user, other)) {
+            assertThat(service.catalog(owner)).filteredOn(summary -> removed.equals(summary.id())).singleElement()
+                .satisfies(summary -> {
+                    assertThat(summary.available()).isFalse();
+                    assertThat(summary.useCases()).isEmpty();
+                    assertThat(summary.startUseCase()).isNull();
+                });
+            assertCode(() -> service.register(owner, removed, Map.of()), ErrorCode.CONNECTOR_NOT_FOUND);
+        }
+        assertThat(connections.count()).isEqualTo(2);
+        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
+    }
+
+
+    @Test
     @DisplayName("카탈로그 항목은 사용자 브라우저를 쓰는 플러그인인지 싣는다")
     void catalogCarriesOwnerBrowser() {
         CurrentUser user = user(UserRole.MEMBER, 1L);

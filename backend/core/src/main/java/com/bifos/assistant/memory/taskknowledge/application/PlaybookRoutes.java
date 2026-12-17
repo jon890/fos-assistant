@@ -34,14 +34,14 @@ public class PlaybookRoutes {
 
     public void withBrowser(Long userId, Long conversationId, String site, Runnable work) {
         Scope scope = new Scope(userId, conversationId);
-        PlaybookSite snapshot = select(playbooks.find(site).orElseThrow(), true);
+        PlaybookSite snapshot = select(playbooks.findAvailable(site).orElseThrow(), true);
         if (snapshot.playbook().sections().isEmpty() || snapshot.playbook().common()
             || evaluations.putIfAbsent(scope, snapshot) != null) {
             throw new IllegalStateException("범용 구매 요령을 배정할 수 없습니다.");
         }
         try {
             work.run();
-            if (!versions(snapshot).equals(versions(select(playbooks.find(site).orElseThrow(), true)))) {
+            if (!versions(snapshot).equals(versions(select(playbooks.findAvailable(site).orElseThrow(), true)))) {
                 throw new IllegalStateException("평가 중 공용 요령이 바뀌었습니다.");
             }
         } finally {

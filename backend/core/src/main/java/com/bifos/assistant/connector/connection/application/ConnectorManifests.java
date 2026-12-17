@@ -2,15 +2,16 @@ package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.shared.config.RemovedConnectors;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import org.springframework.core.io.ClassPathResource;
 import java.util.List;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ClassPathResource;
 
 /**
  * 카탈로그가 낸 manifest 가운데 Control Plane 이 받는 것을 고른다.
@@ -23,6 +24,12 @@ import lombok.extern.slf4j.Slf4j;
 public final class ConnectorManifests {
     /** 대시보드가 예전 목록을 보내도 접수와 재설치는 열리지 않는다. */
     public static final String RETIRING = retiringId();
+
+
+    /** 제거한 플러그인의 오래된 선언과 호출은 다시 받아들이지 않는다. */
+    public static boolean unavailable(String connectorId) {
+        return RETIRING.equals(connectorId) || RemovedConnectors.contains(connectorId);
+    }
 
 
     private static String retiringId() {
@@ -67,7 +74,7 @@ public final class ConnectorManifests {
      * 도구 정책이 하한보다 느슨한 커넥터는 받지 않는다.
      */
     static boolean accepted(ConnectorManifest manifest) {
-        if (RETIRING.equals(manifest.id())) {
+        if (unavailable(manifest.id())) {
             return false;
         }
         if (!ConnectorToolPolicies.valid(manifest)) {

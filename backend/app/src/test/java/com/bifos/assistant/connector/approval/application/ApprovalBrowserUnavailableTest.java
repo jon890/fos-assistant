@@ -107,7 +107,7 @@ class ApprovalBrowserUnavailableTest {
         cleanup();
         runtime.reset();
         when(connector.readCatalog()).thenReturn(List.of(
-            manifest("sample-shopping", true), manifest("naver-blog", true), manifest("gmail", false)));
+            manifest("sample-shopping", true), manifest("draft-example", true), manifest("gmail", false)));
         resetCatalog();
         clearInvocations(connector);
         owner = users.save(AppUser.of(EMAIL, "주인", 1L, UserRole.MEMBER));
@@ -176,7 +176,7 @@ class ApprovalBrowserUnavailableTest {
     @Test
     @DisplayName("원고 저장 승인도 켜지 못하면 거절되고 줄이 그대로다")
     void refusesContentDraftSave() {
-        UUID action = pending("naver-blog", "WRITE", "save_draft", "mcp__naver_blog__save_draft");
+        UUID action = pending("draft-example", "WRITE", "save_draft", "mcp__draft_example__save_draft");
 
         assertUnavailable(() -> contentDrafts.approve(user(), action, null, false));
 

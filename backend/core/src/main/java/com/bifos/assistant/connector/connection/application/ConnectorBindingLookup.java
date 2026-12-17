@@ -9,6 +9,7 @@ import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.shared.config.RemovedConnectors;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -68,6 +69,7 @@ public class ConnectorBindingLookup implements AgentConnectorBindings {
     @Override
     public Set<String> connectorServers(Long agentId) {
         return Collections.unmodifiableSortedSet(new TreeSet<>(bindings.findByAgentId(agentId).stream()
+            .filter(binding -> !RemovedConnectors.contains(binding.connection().connectorId()))
             .map(ConnectorBinding::mcpServer)
             .filter(Objects::nonNull)
             .toList()));
@@ -76,7 +78,9 @@ public class ConnectorBindingLookup implements AgentConnectorBindings {
 
     @Override
     public Set<String> connectorToolPrefixes(Long agentId) {
-        return Collections.unmodifiableSortedSet(new TreeSet<>(connectorServers(agentId).stream()
+        return Collections.unmodifiableSortedSet(new TreeSet<>(bindings.findByAgentId(agentId).stream()
+            .map(ConnectorBinding::mcpServer)
+            .filter(Objects::nonNull)
             .map(ConnectorBindingLookup::toolPrefix)
             .toList()));
     }
