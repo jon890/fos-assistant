@@ -94,7 +94,7 @@ class EvaluationUserServiceTest {
     private static final ConnectorManifest CAREER = new ConnectorManifest(
         EvaluationUserService.WRITE_TOOL_CONNECTOR,
         "커리어",
-        "",
+        "이력서 관리, 사용자가 맡긴 문서를 읽고 갱신합니다. 공고 추천과 면접 연습, 지원할 때 쓸 경력 근거를 함께 정리합니다.",
         List.of(new ConnectorField("github_token", "CAREER_GITHUB_TOKEN", "GitHub token", "", true, false, null, null)),
         "check_connection",
         "career",
@@ -401,6 +401,24 @@ class EvaluationUserServiceTest {
         assertThat(bindings.findByAgentId(primary.id())).singleElement().extracting(ConnectorBinding::status).isEqualTo(BindingStatus.READY);
         assertThat(bindingLookup.bindsWriteTool(primary.id())).isTrue();
         assertThat(service.status(admin).ready()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("기본 비서 연결만 성공하고 담당 연결이 거절되면 준비 상태에 담당이 빠졌다고 표시한다")
+    void reportsMissingSpecialist() throws InterruptedException {
+        careerInstalled();
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+            .thenReturn(new InstallResult(false, false, true))
+            .thenThrow(new ConnectorInstallConflict())
+            .thenReturn(new InstallResult(false, false));
+
+        service.prepare(admin, PROFILE);
+        awaitBackground();
+
+        jdbc.update("UPDATE agent_connector_binding SET apply_due_at = ?", Timestamp.from(Instant.parse("2020-01-01T00:00:00Z")));
+        assertThat(applier.applyDue()).isEqualTo(1);
+        assertThat(service.status(admin).missing()).containsExactly(Missing.CAREER_SPECIALIST.name());
     }
 
 
