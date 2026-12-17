@@ -40,12 +40,15 @@ import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
+import com.bifos.assistant.worktree.application.WorkTreeService;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -53,6 +56,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -70,6 +75,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 class TaskCatalogResumeTest {
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
     private static final String QUESTION = "두유 주문해 줘\n저번 거랑 같은 걸로";
+    private static final String STORE = "가게를 골라 주세요.\n<ask>\n<question header=\"가게\">어디서 살까요?</question>\n"
+        + "<option>쿠팡</option>\n<option>네이버</option>\n</ask>";
 
     @Autowired
     JdbcTemplate jdbc;
@@ -118,6 +125,9 @@ class TaskCatalogResumeTest {
 
     @Autowired
     BriefingResume briefingResume;
+
+    @Autowired
+    WorkTreeService workTree;
 
     private FinishedWorkFixture fixture;
     private CurrentUser owner;
@@ -353,6 +363,107 @@ class TaskCatalogResumeTest {
 
         fixture.delete(room, Instant.now());
         assertThat(cards.resume(owner, "action:" + handoff).outcome()).isEqualTo(ResumeOutcome.STOPPED);
+    }
+
+
+    @Test
+    @DisplayName("20일 전에 로그인에서 멈춘 일도 보드의 그 turn 카드에 이어 하기 열쇠가 있고, 탭 목록에는 없으며, 그 열쇠로 이어 하면 다시 시키고 turn 입력의 기록 구역에 그 일이 든다")
+    void resumesTwentyDayOldStopFromBoard() {
+        AgentExecution turn = turn(Instant.now().minus(Duration.ofDays(20)).truncatedTo(ChronoUnit.SECONDS));
+        UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
+        String key = "action:" + handoff;
+
+        assertThat(resumeKeys()).contains(key);
+        assertThat(cards.list(owner)).isEmpty();
+
+        ResumeAnswer answer = cards.resume(owner, key);
+        awaitIdle();
+
+        assertThat(answer.outcome()).isEqualTo(ResumeOutcome.RESUMED);
+        assertThat(userTexts().getLast()).contains("naver-shopping 로그인에서 멈춘 일 이어서 해 줘");
+        String input = stub().received().getLast().input();
+        String record = input.substring(input.indexOf("[멈춘 일 기록]"), input.indexOf("이 일을 어디까지 했는지 위 기록으로"));
+        assertThat(record).contains("일: 두유 주문해 줘", "멈춘 자리: naver-shopping 로그인");
+    }
+
+
+    @Test
+    @DisplayName("탭에서 숨긴 일도 보드 대기 카드에 이어 하기 열쇠가 있고, 그 열쇠로 이어 하면 다시 시킨 뒤 보드에서 열쇠가 없어진다")
+    void hiddenStopStillResumesFromBoard() {
+        UUID handoff = login();
+        String key = "action:" + handoff;
+        cards.hide(owner, key, "req-1");
+        assertThat(cards.list(owner)).isEmpty();
+
+        assertThat(resumeKeys()).contains(key);
+        assertThat(cards.resume(owner, key).outcome()).isEqualTo(ResumeOutcome.RESUMED);
+        awaitIdle();
+
+        assertThat(resumeKeys()).doesNotContain(key);
+    }
+
+
+    @Test
+    @DisplayName("묶음 안 다른 승인이 방금 만들어졌어도 열흘 전부터 기다린 승인 묶음에 이어 하기 열쇠가 있고, 실행하지 못한 승인 카드와 할 일에는 없다")
+    void approvalGroupUsesEarliestStopAndRefusedHasNone() {
+        AgentExecution old = turn(Instant.now().minus(Duration.ofDays(10)).truncatedTo(ChronoUnit.SECONDS));
+        UUID first = fixture.action(old, "gmail", "send_mail", "WRITE", "PENDING", null, null);
+        UUID second = fixture.action(old, "gmail", "send_mail", "WRITE", "PENDING", null, null);
+        jdbc.update("UPDATE connector_action SET created_at = ? WHERE public_id = ?", Timestamp.from(Instant.now().minusSeconds(60)),
+            FinishedWorkFixture.bytes(second));
+        AgentExecution failed = turn(yesterday);
+        UUID lost = fixture.action(failed, "drive", "upload", "WRITE", "REJECTED", yesterday.plusSeconds(30), null);
+        fixture.refuse(lost, "not_executable", null);
+        UUID followUp = fixture.followUp(owner, room, null, "치과 예약하기", "OPEN", null);
+
+        Map<String, WorkTreeItem> items = board();
+
+        assertThat(items.get("approvals:" + first).resumeKey()).isIn("action:" + first, "action:" + second);
+        assertThat(items.get("approval:" + lost).resumeKey()).isNull();
+        assertThat(items.get("follow-up:" + followUp).resumeKey()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("요청한 멈춤보다 앞선 기간에 보드에 없는 보관함 대화의 선택 카드가 50건을 넘어도, 20일 전 로그인 카드의 이어 하기 열쇠가 있고 그 열쇠로 이어 하면 다시 시킨다")
+    void boardKeysSurviveOverLimitOfUnrelatedStops() {
+        Instant target = Instant.now().minus(Duration.ofDays(20)).truncatedTo(ChronoUnit.SECONDS);
+        for (int index = 0; index < 51; index++) {
+            askStop(target.minus(Duration.ofMinutes(60 + index)));
+        }
+        AgentExecution turn = turn(target);
+        UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
+        String key = "action:" + handoff;
+
+        assertThat(resumeKeys()).contains(key);
+        assertThat(cards.resume(owner, key).outcome()).isEqualTo(ResumeOutcome.RESUMED);
+        awaitIdle();
+    }
+
+
+    /** 보드 대기 항목들의 이어 하기 열쇠다. 기본 대화 turn 의 로그인 넘기기는 그 turn 의 맡긴 일 카드 항목이 담는다. */
+    private List<String> resumeKeys() {
+        return workTree.board(owner).waiting().stream().map(WorkTreeItem::resumeKey).toList();
+    }
+
+
+    /** 보드 대기 항목을 열쇠마다 읽는다. */
+    private Map<String, WorkTreeItem> board() {
+        return workTree.board(owner).waiting().stream().collect(Collectors.toMap(WorkTreeItem::key, Function.identity()));
+    }
+
+
+    /**
+     * 그때 보관함 대화 하나의 답이 답하지 않은 선택 카드로 끝난 일이다. 기본 대화가 아니라 보드에는 없고 멈춘 일 모으기에는 든다. 대화마다 따로 두어 뒤 turn 의 사용자
+     * 글이 이 카드에 답한 것으로 읽히지 않게 한다.
+     */
+    private void askStop(Instant at) {
+        Conversation archive = fixture.archive(owner, agent, at.minusSeconds(60));
+        AgentExecution run = fixture.root(owner, agent, archive, at, at.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        ChatMessage question = messages.save(ChatMessage.fromUser(archive.id(), owner.id(), QUESTION, at));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), run.id());
+        fixture.action(executions.findById(run.id()).orElseThrow(), "gmail", "search_mail", "READ", "SUCCEEDED", at.plusSeconds(61), null);
+        messages.save(ChatMessage.fromAssistant(archive.id(), STORE, run.id(), at.plusSeconds(4)));
     }
 
 
