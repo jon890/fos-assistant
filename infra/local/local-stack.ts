@@ -54,6 +54,7 @@ import {
   USER_ENV_FILE,
   WEB_PORT,
   dataPaths,
+  localSandboxPolicy,
   loosePermissions,
   GOOGLE_FIELDS,
   googleOffWarning,
@@ -67,6 +68,7 @@ import {
   adminToken,
   call,
   ensureBrowserGateway,
+  restoreSandboxDefaults,
 } from "./api.ts";
 import {
   LANGFUSE_PLUGIN,
@@ -87,6 +89,8 @@ import {
 const LOCAL_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(LOCAL_DIR, "../..");
 const PATHS = dataPaths(DATA_ROOT);
+const SANDBOX_NETWORK = `${SLOT.project}-sandbox`;
+const SANDBOX_LABEL = "fos-local-sandbox-slot";
 const COMPOSE_FILE = join(LOCAL_DIR, "compose.yml");
 const COMPOSE_ENV = join(PATHS.run, "compose.env");
 const LANGFUSE = langfusePaths(PATHS.langfuse);
@@ -162,6 +166,32 @@ function writeSecretFile(file: string, content: string): void {
   chmodSync(file, 0o600);
 }
 
+/** Hermes dashboard_auth 의 assess_secret_strength 기준이다. */
+function acceptedDashboardToken(token: string): boolean {
+  const counts = new Map<string, number>();
+  const characters = [...token];
+  for (const character of characters)
+    counts.set(character, (counts.get(character) ?? 0) + 1);
+  if (characters.length < 43 || counts.size < 16) return false;
+  let bits = 0;
+  for (const count of counts.values())
+    bits -= count * Math.log2(count / characters.length);
+  return bits >= 128;
+}
+
+/** Hermes 대시보드가 받는 비밀값을 보존하고 기준에 못 미치는 옛 값을 교체한다. */
+export function ensureDashboardToken(file: string): string {
+  const existing = existsSync(file) ? readFileSync(file, "utf-8").trim() : "";
+  if (acceptedDashboardToken(existing)) return existing;
+
+  let token: string;
+  do {
+    token = randomBytes(32).toString("base64url");
+  } while (!acceptedDashboardToken(token));
+  writeSecretFile(file, token);
+  return token;
+}
+
 /** Langfuse 를 켰으면 Hermes 에 키를 주는 덧붙임 파일도 붙인다. 켜짐이 바뀌면 compose 가 Hermes 를 다시 만든다. */
 function composeArgs(args: string[]): string[] {
   const files = ["-f", COMPOSE_FILE];
@@ -212,7 +242,6 @@ function localSecrets(): Record<string, string> {
   const names = [
     "jwt-secret",
     "auth-secret",
-    "dashboard-token",
     "listener-key",
     "mysql-password",
     "mysql-root-password",
@@ -224,6 +253,11 @@ function localSecrets(): Record<string, string> {
       writeSecretFile(file, randomBytes(32).toString("hex"));
     values[name] = readFileSync(file, "utf-8").trim();
   }
+  values["dashboard-token"] = withBuildLock(
+    "로컬 대시보드 토큰 준비",
+    () => ensureDashboardToken(join(PATHS.secrets, "dashboard-token")),
+    join(PATHS.run, "dashboard-token.lock"),
+  );
   const kek = join(PATHS.secrets, "kek.keys");
   if (!existsSync(kek))
     writeSecretFile(kek, `local-kek-1:${randomBytes(32).toString("base64")}\n`);
@@ -819,6 +853,7 @@ function prepare(services: string[] = []): Record<string, string> {
   const user = readUserEnv();
   const secrets = localSecrets();
   for (const dir of Object.values(PATHS)) mkdirSync(dir, { recursive: true });
+  mkdirSync(join(PATHS.hermesHome, "profiles"), { recursive: true });
   writeSecretEnvFiles(user, secrets);
 
   const pins = hermesPins();
@@ -848,6 +883,8 @@ function prepare(services: string[] = []): Record<string, string> {
     FOS_LOCAL_PROJECT: SLOT.project,
     FOS_LOCAL_PREFIX: SLOT.containerPrefix,
     FOS_LOCAL_NETWORK: SLOT.network,
+    SANDBOX_NETWORK,
+    SANDBOX_IMAGE: "fos-local-sandbox:python3.12",
     FOS_LOCAL_SUBNET: SLOT.subnet,
     FOS_LOCAL_MYSQL_VOLUME: SLOT.mysqlVolume,
     BACKEND_ADDRESS: SLOT.backendAddress,
@@ -876,12 +913,21 @@ function prepare(services: string[] = []): Record<string, string> {
     HERMES_BUNDLE_TAG: installHermesBundle(),
     CONNECTOR_ROOTS: "{}",
   };
+  values.SANDBOX_POLICY = JSON.stringify(
+    localSandboxPolicy(PATHS, values.SANDBOX_NETWORK, values.SANDBOX_IMAGE),
+  );
+  values.DOCKER_PROXY_TAG = createHash("sha256")
+    .update(readFileSync(join(LOCAL_DIR, "docker-proxy.ts")))
+    .update(readFileSync(join(LOCAL_DIR, "sandbox-proxy.ts")))
+    .digest("hex")
+    .slice(0, 12);
   writeFileSync(COMPOSE_ENV, envText(values));
   // 빌드 전용 서비스(브라우저, 플러그인 묶음)는 compose up 이 만들지 않는다. 태그가 없을 때만 만든다
   const buildOnly = [
     ["hermes-base", `fos-local-hermes-base:${values.HERMES_TAG}`],
     ["browser", values.BROWSER_IMAGE],
     ["connectors", `fos-local-connectors:${values.CONNECTORS_TAG}`],
+    ["sandbox", values.SANDBOX_IMAGE],
   ] as const;
   // 잠금을 기다리는 사이 다른 슬롯이 같은 태그를 만들었을 수 있어 잠금 안에서 한 번 더 본다
   for (const [service, image] of buildOnly)
@@ -1087,6 +1133,15 @@ async function up(args: string[]): Promise<void> {
   let pluginSynced: string[] = [];
   const start = () => {
     const values = prepare(services);
+    if (!tryRun("docker", ["network", "inspect", SANDBOX_NETWORK])) {
+      sh("docker", [
+        "network",
+        "create",
+        "--label",
+        SANDBOX_LABEL,
+        SANDBOX_NETWORK,
+      ]);
+    }
     // hermes 와 web 이미지는 태그에 내용 값이 들어 있다. 태그가 없을 때만 빌드한다
     const missing = () =>
       [
@@ -1180,6 +1235,39 @@ async function up(args: string[]): Promise<void> {
   }
   if (services.length === 0 || services.includes("backend"))
     await prepareModelTiers();
+  if (services.length === 0) await restoreExistingSandboxDefaults();
+}
+
+/** 앞서 실행 공간 없이 켰던 로컬 profile 을 슬롯에서 한 번만 보정한다. */
+async function restoreExistingSandboxDefaults(): Promise<void> {
+  const marker = join(PATHS.run, "sandbox-defaults-restored");
+  if (existsSync(marker)) return;
+  const release = acquireLock("로컬 셸 기본 도구 복구", `${marker}.lock`);
+  try {
+    if (existsSync(marker)) return;
+    const dir = join(PATHS.hermesHome, "profiles");
+    const profiles = new Set(
+      existsSync(dir)
+        ? readdirSync(dir, { withFileTypes: true })
+            .filter(
+              (entry) =>
+                entry.isDirectory() &&
+                existsSync(join(dir, entry.name, MANAGED_MARKER)),
+            )
+            .map((entry) => entry.name)
+        : [],
+    );
+    const { restored, blockedBySkills } = await restoreSandboxDefaults(
+      adminToken(),
+      profiles,
+    );
+    writeFileSync(marker, `${restored}\n`);
+    log(
+      `기존 로컬 에이전트의 셸 기본 도구를 복구했다 (복구 ${restored}개, 비밀값 요청 스킬로 보류 ${blockedBySkills}개)`,
+    );
+  } finally {
+    release();
+  }
 }
 
 /** 빈 DB 에 채우는 그룹 모델 단계표다. 운영 기본과 같은 Codex 모델 하나를 추론 강도만 달리해 세 칸에 둔다. */
@@ -1261,6 +1349,7 @@ function down(): void {
   if (existsSync(LANGFUSE.composeEnv))
     longRun("langfuse-down", "docker", langfuseComposeArgs(["down"]));
   removeBrowsers();
+  removeSandboxes();
   log(
     `슬롯 ${SLOT.name} 을 내렸다. 로컬 데이터(${DATA_ROOT})와 MySQL 볼륨은 남겼다`,
   );
@@ -1275,6 +1364,7 @@ function removeSlot(): void {
   if (existsSync(COMPOSE_ENV))
     longRun("compose-down", "docker", composeArgs(["down", "--volumes"]));
   removeBrowsers();
+  removeSandboxes();
   rmSync(DATA_ROOT, { recursive: true, force: true });
   rmSync(join(SLOTS_ROOT, ".claims", String(SLOT.index)), { force: true });
   log(`슬롯 ${SLOT.name} 을 지웠다. 번호 ${SLOT.index} 는 다음 슬롯이 쓴다`);
@@ -1293,6 +1383,21 @@ function removeBrowsers(): void {
     .split("\n")
     .filter(Boolean);
   if (browsers.length > 0) sh("docker", ["rm", "-f", ...browsers]);
+}
+
+/** 실행 공간은 Compose 밖에서 만들므로 슬롯 라벨로 정리한다. */
+function removeSandboxes(): void {
+  const containers = sh("docker", [
+    "ps",
+    "-aq",
+    "--filter",
+    `label=${SANDBOX_LABEL}=${SANDBOX_NETWORK}`,
+  ])
+    .split("\n")
+    .filter(Boolean);
+  if (containers.length > 0) sh("docker", ["rm", "-f", ...containers]);
+  if (tryRun("docker", ["network", "inspect", SANDBOX_NETWORK]))
+    sh("docker", ["network", "rm", SANDBOX_NETWORK]);
 }
 
 /**
