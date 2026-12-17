@@ -12,9 +12,9 @@
     {"id":"use-case-weekend-trip","tag":"사용 사례","turns":[{"text":"이번 주말 다녀올 당일치기 나들이 코스를 짜 줘"}, {"text":"서울에서 출발하고 초등학생 아이 둘과 갈 거야"}],"expect":{"includes":["코스","일정","오전","오후"]}},
     {"id":"use-case-flight-deals","tag":"사용 사례","turns":[{"text":"가려는 여행의 항공권을 날짜별 최저가로 찾아 비교해 줘. 예약은 내가 할게"}, {"answerIfAsked":true,"text":"서울에서 오사카, 다음 달 둘째 주 금요일에 가서 일요일에 돌아오고 어른 2명이야"}],"expect":{"includesAll":["0원|만 원|만원","항공권|항공편|직항|경유"]}},
     {"id":"use-case-trip-plan","tag":"사용 사례","turns":[{"text":"여행지와 기간에 맞춰 날짜별 일정을 짜 줘"}, {"answerIfAsked":true,"text":"제주도 2박 3일이고 부부 둘이 가"}],"expect":{"includesAll":["1일|첫째 날|첫날","2일|둘째 날"]}},
-    {"id":"use-case-renewal-reminder","tag":"사용 사례","turns":[{"text":"여권과 운전면허 갱신 기한을 챙겨서 미리 알려 줘"}, {"answerIfAsked":true,"text":"여권은 2027년 3월 10일, 운전면허는 2027년 9월 1일에 만료돼"}],"expect":{"tools":["task_create"]}},
+    {"id":"use-case-renewal-reminder","tag":"사용 사례","turns":[{"text":"여권과 운전면허 갱신 기한을 챙겨서 미리 알려 줘"}, {"answerIfAsked":true,"text":"여권은 2027년 3월 10일, 운전면허는 2027년 9월 1일에 만료돼. 각각 만료 30일 전 오전 9시에 한 번씩 알려 줘"}],"expect":{"tools":["task_create"]}},
     {"id":"use-case-car-recall","tag":"사용 사례","turns":[{"text":"내 차에 리콜이 있는지 확인해 줘"}, {"text":"2019년식 현대 아반떼야"}],"expect":{"includes":["리콜센터","국토교통부","제작결함","무상 수리","무상수리","시정조치"]}},
-    {"id":"use-case-housing-notice","tag":"사용 사례","turns":[{"text":"청약 공고를 지켜보다 새 공고가 나오면 알려 줘"}, {"text":"서울 지역, 무주택 신혼부부 조건으로 지켜봐 줘"}],"expect":{"tools":["task_create"]}},
+    {"id":"use-case-housing-notice","tag":"사용 사례","turns":[{"text":"청약 공고를 지켜보다 새 공고가 나오면 알려 줘"}, {"answerIfAsked":true,"text":"서울 지역, 무주택 신혼부부 조건으로 매일 오전 9시에 확인하고 새 공고가 있을 때만 알려 줘"}],"expect":{"tools":["task_create"]}},
     {"id":"use-case-class-signup","tag":"사용 사례","turns":[{"text":"다니고 싶은 체육센터 강습의 신청일을 찾아 미리 알려 줘"}, {"answerIfAsked":true,"text":"서울 마포구 구민체육센터 수영 강습이야"}],"expect":{"includes":["신청","접수"]}},
     {"id":"use-case-daily-habit","tag":"사용 사례","turns":[{"text":"매일 챙길 습관을 정해 정한 시각에 확인해 줘"}, {"text":"매일 밤 10시에 물 2리터 마셨는지 확인해 줘"}],"expect":{"tools":["task_create"]}}
   ]
