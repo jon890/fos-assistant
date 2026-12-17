@@ -20,6 +20,7 @@ class LoginMethodTest {
             + "\"options\":[{\"name\":\"카카오\",\"label\":\"카카오로 로그인\"}]}").orElseThrow();
 
         assertThat(read.providerSite()).isNull();
+        assertThat(read.userSelected()).isFalse();
         assertThat(read.options()).singleElement().satisfies(option -> assertThat(option.site()).isNull());
     }
 
@@ -28,9 +29,10 @@ class LoginMethodTest {
     @DisplayName("site 를 넣은 방식은 JSON 으로 쓰고 다시 읽어도 같고, 고를 거리를 바꾸면 고른 단추의 site 를 쓴다")
     void roundTripsSite() {
         LoginMethod method = LoginMethod.provider("카카오로 로그인", "카카오", "kakao.com",
-            List.of(new LoginMethod.Option("네이버", "네이버로 로그인", "naver.com")));
+            List.of(new LoginMethod.Option("네이버", "네이버로 로그인", "naver.com"))).confirmedByUser();
 
         assertThat(LoginMethod.parse(method.toJson())).contains(method);
+        assertThat(method.toJson()).contains("\"picked\":true");
         assertThat(method.choose("네이버로 로그인")).hasValueSatisfying(chosen -> assertThat(chosen.providerSite()).isEqualTo("naver.com"));
     }
 
@@ -54,8 +56,8 @@ class LoginMethodTest {
         LoginMethod method = LoginMethod.provider("Google 로 계속", "Google", "google.com", List.of()).withAccount(List.of("a1", "b2"));
 
         assertThat(LoginMethod.parse(method.toJson())).contains(method);
-        assertThat(method.withoutAccount().toJson()).doesNotContain("account");
-        assertThat(method.withoutAccount().account()).isEmpty();
+        assertThat(method.forList().toJson()).doesNotContain("account", "picked");
+        assertThat(method.forList().account()).isEmpty();
     }
 
 
@@ -103,14 +105,16 @@ class LoginMethodTest {
         String site = "p".repeat(34) + ".com";
         List<LoginMethod.Option> options = IntStream.range(0, LoginMethod.MAX_OPTIONS - 1)
             .mapToObj(i -> new LoginMethod.Option(longText.substring(1) + i, longText.substring(1) + i, i + site)).toList();
-        LoginMethod method = LoginMethod.provider(longText, longText, site, options).withAccount(List.of("x".repeat(22), "y".repeat(22), "z".repeat(22)));
+        LoginMethod method = LoginMethod.provider(longText, longText, site, options).confirmedByUser()
+            .withAccount(List.of("x".repeat(22), "y".repeat(22), "z".repeat(22)));
 
         String json = method.toJson();
 
         // 기억한 계정을 빼면 상한 안이고 넣으면 넘는 방식이다
-        assertThat(method.withoutAccount().toJson().length()).isLessThanOrEqualTo(1000);
+        assertThat(method.forList().toJson().length()).isLessThanOrEqualTo(1000);
         assertThat(json.length()).isLessThanOrEqualTo(1000);
         assertThat(LoginMethod.parse(json).orElseThrow().account()).isEmpty();
+        assertThat(LoginMethod.parse(json).orElseThrow().userSelected()).isTrue();
         assertThat(method.withAccount(List.of("x")).toJson()).contains("account");
     }
 }

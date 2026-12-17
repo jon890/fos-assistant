@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -78,7 +79,7 @@ class SavedLoginGuidesTest {
     @DisplayName("다른 줄이 이 사이트를 간편 로그인 제공자로 쓰면 사이트 요약 뒤에 계정 글을 더하고 간편 로그인 중 사람 몫 줄을 마지막에 보인다")
     void providerAccountKeepsSummary() {
         Item provider = login("account.example", null, "예시계정");
-        Item user = login("shop.example", LoginMethod.provider("예시계정으로 로그인", "예시계정", "account.example", List.of()));
+        Item user = login("shop.example", LoginMethod.provider("예시계정으로 로그인", "예시계정", "account.example", List.of()).confirmedByUser());
         Map<String, List<SiteGuide>> guides = Map.of("account.example", List.of(new SiteGuide("예시계정 메일", "메일을 읽어요", null)));
 
         Guide guide = of(list(provider, user), Set.of("account.example"), guides, false).get(0);
@@ -94,7 +95,7 @@ class SavedLoginGuidesTest {
     @DisplayName("간편 로그인 계정 역할인 줄에 맞는 요약이 없으면 사이트 공통 글을 빼고 계정 글만 보인다")
     void providerAccountWithoutSummary() {
         Item provider = login("account.example", null, "예시계정");
-        Item user = login("shop.example", LoginMethod.provider("예시계정으로 로그인", "예시계정", "account.example", List.of()));
+        Item user = login("shop.example", LoginMethod.provider("예시계정으로 로그인", "예시계정", "account.example", List.of()).confirmedByUser());
 
         Guide guide = of(list(provider, user), Set.of("account.example"), Map.of(), false).get(0);
 
@@ -106,13 +107,13 @@ class SavedLoginGuidesTest {
     @DisplayName("값 없이 방식만 저장한 제공자 줄, 스위치를 끈 제공자 줄, 다시 확인이 필요한 제공자 줄, 스위치를 끈 줄의 방식, 제공자를 모르는 옛 기록은 계정 역할을 만들지 않는다")
     void providerAccountNeedsUsableValues() {
         LoginMethod viaAccount = LoginMethod.provider("예시계정으로 로그인", "예시계정", "account.example", List.of());
-        Item user = login("shop.example", viaAccount);
+        Item user = login("shop.example", viaAccount.confirmedByUser());
         Item methodOnly = login("account.example", LoginMethod.site());
         Item off = item("account.example", "예시계정", SavedLoginStatus.READY, false, null);
         Item recheck = item("account.example", "예시계정", SavedLoginStatus.RECHECK, true, null);
         Item provider = login("account.example", null, "예시계정");
         Item oldRecord = login("other.example", LoginMethod.provider("예시계정으로 로그인", "예시계정", List.of()));
-        Item userOff = item("shop.example", "shop.example", SavedLoginStatus.READY, false, viaAccount);
+        Item userOff = item("shop.example", "shop.example", SavedLoginStatus.READY, false, viaAccount.confirmedByUser());
 
         assertThat(ids(of(list(methodOnly, user), Set.of(), Map.of(), false).get(0))).doesNotContain(SavedLoginSafety.PROVIDER_PERSON_STEPS);
         assertThat(ids(of(list(off, user), Set.of("account.example"), Map.of(), false).get(0))).doesNotContain(SavedLoginSafety.PROVIDER_PERSON_STEPS);
@@ -122,6 +123,8 @@ class SavedLoginGuidesTest {
             .doesNotContain(SavedLoginSafety.PROVIDER_PERSON_STEPS);
         assertThat(of(list(provider, oldRecord), Set.of("account.example"), Map.of(), false).get(0).abilities())
             .containsExactly(new Ability(null, SavedLoginGuides.LOGIN_COMMON));
+        assertThat(ids(of(list(provider, login("other.example", viaAccount)), Set.of("account.example"), Map.of(), false).get(0)))
+            .doesNotContain(SavedLoginSafety.PROVIDER_PERSON_STEPS);
     }
 
 
@@ -174,7 +177,7 @@ class SavedLoginGuidesTest {
         SavedLoginList.Deleted deleted = new SavedLoginList.Deleted("gone.example", "gone.example", true, List.of(), false);
         SavedLoginList source = new SavedLoginList(true, List.of(login("shop.example", null)), List.of(deleted));
 
-        SavedLoginList result = SavedLoginGuides.attach(source, Set.of("shop.example"), Map.of(), false);
+        SavedLoginList result = SavedLoginGuides.attach(source, Set.of("shop.example"), Set.of(), Map.of(), false);
 
         assertThat(result.deleted()).containsExactly(deleted);
         assertThat(result.items().get(0).guide()).isNotNull();
@@ -209,7 +212,9 @@ class SavedLoginGuidesTest {
 
 
     private static List<Guide> of(SavedLoginList list, Set<String> withValues, Map<String, List<SiteGuide>> guides, boolean lastChoice) {
-        return SavedLoginGuides.attach(list, withValues, guides, lastChoice).items().stream().map(Item::guide).toList();
+        Set<String> confirmed = list.items().stream().filter(item -> item.method() != null && item.method().userSelected())
+            .map(Item::site).collect(Collectors.toSet());
+        return SavedLoginGuides.attach(list, withValues, confirmed, guides, lastChoice).items().stream().map(Item::guide).toList();
     }
 
 
