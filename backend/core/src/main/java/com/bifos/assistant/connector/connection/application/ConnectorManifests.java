@@ -5,12 +5,12 @@ import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import org.springframework.core.io.ClassPathResource;
 import java.util.List;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ClassPathResource;
 
 /**
  * 카탈로그가 낸 manifest 가운데 Control Plane 이 받는 것을 고른다.
@@ -21,15 +21,15 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ConnectorManifests {
-    /** 대시보드가 예전 목록을 보내도 접수와 재설치는 열리지 않는다. */
-    public static final String RETIRING = retiringId();
+    /** 오래된 카탈로그, 승인과 카드가 제거한 플러그인을 다시 실행하지 못하게 한다. */
+    public static final String REMOVED = removedId();
 
 
-    private static String retiringId() {
+    private static String removedId() {
         try {
-            String id = new ClassPathResource("connector/retiring.txt").getContentAsString(StandardCharsets.UTF_8).strip();
+            String id = new ClassPathResource("connector/removed.txt").getContentAsString(StandardCharsets.UTF_8).strip();
             if (id.isBlank()) {
-                throw new IllegalStateException("접수를 종료할 플러그인 이름이 없습니다.");
+                throw new IllegalStateException("재실행을 막을 플러그인 이름이 없습니다.");
             }
             return id;
         } catch (IOException ex) {
@@ -67,7 +67,7 @@ public final class ConnectorManifests {
      * 도구 정책이 하한보다 느슨한 커넥터는 받지 않는다.
      */
     static boolean accepted(ConnectorManifest manifest) {
-        if (RETIRING.equals(manifest.id())) {
+        if (REMOVED.equals(manifest.id())) {
             return false;
         }
         if (!ConnectorToolPolicies.valid(manifest)) {

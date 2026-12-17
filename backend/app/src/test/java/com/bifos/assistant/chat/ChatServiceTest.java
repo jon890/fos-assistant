@@ -598,6 +598,20 @@ class ChatServiceTest {
 
 
     @Test
+    @DisplayName("제거한 네이버 쇼핑 연결이 확인 대기로 남은 사용자도 기본 비서와 대화하고 연결이 그대로 남는다")
+    void chatsWithUnavailableShoppingConnection() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        var connection = connections.save(ConnectorConnection.pending(dad.id(), "naver-shopping", clock.instant()));
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "상품을 찾아볼게요.", "dad", null, TokenUsage.empty()));
+
+        ChatTurn turn = chat.send(dad, null, "무선 마우스 찾아 줘", "dad");
+
+        assertThat(turn.assistantText()).isEqualTo("상품을 찾아볼게요.");
+        assertThat(connections.findById(connection.id())).isPresent();
+    }
+
+
+    @Test
     @DisplayName("예약 작업 turn 도 작업 보드 구역을 받는다. 예약 작업도 일을 맡길 수 있어 같은 일을 두 번 맡기지 않게 한다")
     void sendsOpenWorkSectionToScheduledTurn() {
         CurrentUser dad = member("dad@example.com", "dad");

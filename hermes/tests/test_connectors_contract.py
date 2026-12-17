@@ -27,8 +27,8 @@ SVG_NAMESPACE = 'xmlns="http://www.w3.org/2000/svg"'
 TOOL_SUMMARY_MAX_CHARS = 200
 # 검사에서 운영 목록 대신 넣는 자리표시 주소다. 실제 서비스 주소가 아니다.
 PLACEHOLDER_BASE_URL = "https://service.example"
-# Hermes 도구 검색은 등록 이름과 설명을 `[A-Za-z0-9]+` 로 잘라 색인한다. 한국어는 걸리지 않는다
-# (docs/features/connectors/naver-shopping/flow.md 의 「도구와 정책」). 그래서 이름은 영어 낱말 둘 이상의 snake_case 다.
+# Hermes 도구 검색은 등록 이름과 설명을 `[A-Za-z0-9]+` 로 잘라 색인한다. 한국어는 걸리지 않는다.
+# 그래서 이름은 영어 낱말 둘 이상의 snake_case 다.
 TOOL_NAME_WORDS_RE = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)+")
 # 설명은 영어 요지 한 문장으로 시작한다. 첫 `.` 까지가 ASCII 이고 세 글자 이상의 낱말이 셋 이상이다.
 ENGLISH_LEAD_RE = re.compile(r"([A-Za-z0-9 ,'()/-]+)\.(\s|$)")
@@ -275,7 +275,7 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
             problems.append(".mcp.json 의 command 가 bun 이 아니다: %r" % server.get("command"))
         entry = "dist/%s-mcp.js" % name
         # 「내 브라우저」 를 쓰는 플러그인의 dotenv 차단은 필수다. 다른 옵션이나 인자 순서는 허용하지 않는다.
-        expected_args = (["--no-env-file"] if name in ("naver-blog", "naver-shopping") else []) + ["${CLAUDE_PLUGIN_ROOT}/" + entry]
+        expected_args = (["--no-env-file"] if name == "naver-blog" else []) + ["${CLAUDE_PLUGIN_ROOT}/" + entry]
         if server.get("args") != expected_args:
             problems.append(".mcp.json 이 빌드한 묶음 파일 하나를 실행하지 않는다")
         if not (root / entry).is_file():
@@ -512,29 +512,29 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
 
     def test_tool_without_english_lead_is_reported(self):
         """새 플러그인의 설명이 영어 요지로 시작하지 않거나 도구 이름의 낱말이 없으면 위반이다."""
-        shopping = CONNECTORS / "naver-shopping"
-        for description in ("네이버 쇼핑에서 상품을 찾습니다.", "Find goods quickly online. 상품을 찾습니다.", "Search. 찾습니다."):
+        github = CONNECTORS / "github"
+        for description in ("이슈를 읽습니다.", "Read records quickly online. 이슈를 읽습니다.", "Get. 읽습니다."):
             with self.subTest(description=description):
                 problems = self.broken_copy(self.edit_declaration(
-                    lambda v: v["tools"]["search_products"].update(description=description)), shopping)
+                    lambda v: v["tools"]["get_github_issue"].update(description=description)), github)
                 self.assert_reported(problems, "영어 요지")
 
     def test_single_word_tool_name_is_reported(self):
         def rename(value):
-            value["tools"]["search"] = value["tools"].pop("search_products")
-        self.assert_reported(self.broken_copy(self.edit_declaration(rename), CONNECTORS / "naver-shopping"), "snake_case")
+            value["tools"]["read"] = value["tools"].pop("read_draft")
+        self.assert_reported(self.broken_copy(self.edit_declaration(rename), CONNECTORS / "naver-blog"), "snake_case")
 
     def test_same_tool_name_in_two_connectors_is_reported(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         roots = []
-        for name in ("naver-blog", "naver-shopping"):
+        for name in ("naver-blog", "gmail"):
             root = pathlib.Path(tmp.name) / name
             root.mkdir()
             shutil.copy(CONNECTORS / name / "assistant.json", root / "assistant.json")
             roots.append(root)
         value = read_json(roots[1] / "assistant.json")
-        value["tools"]["session_status"] = value["tools"].pop("check_shopping_login")
+        value["tools"]["session_status"] = read_json(roots[0] / "assistant.json")["tools"]["session_status"]
         (roots[1] / "assistant.json").write_text(json.dumps(value), encoding="utf-8")
         self.assert_reported(cross_connector_problems(roots), "session_status")
 
