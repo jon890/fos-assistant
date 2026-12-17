@@ -158,10 +158,11 @@ public class SavedLogins implements BrowserStartupCookies {
     private static final Set<SavedLoginEvent> CHANGES = Set.of(SavedLoginEvent.SAVED, SavedLoginEvent.REPLACED, SavedLoginEvent.DELETED);
 
 
-    /** 스위치가 켜진 사이트의 로그인 방식이다. 기록이 없으면 저장값으로 사이트 자체 아이디인지 확인한다(스펙 DECISION60). */
+    /** 스위치가 켜진 사이트의 로그인 방식이다. 사용자가 골랐는지 모르는 제공자는 카드에서 다시 고르게 한다(스펙 DECISION78). */
     public Optional<LoginMethod> method(Long userId, String site) {
         return repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(BrowserSavedLogin::enabled)
-            .flatMap(row -> LoginMethod.parse(row.loginMethod()).or(() -> row.hasValues() ? Optional.of(LoginMethod.site()) : Optional.empty()));
+            .flatMap(row -> LoginMethod.parse(row.loginMethod()).or(() -> row.hasValues() ? Optional.of(LoginMethod.site()) : Optional.empty()))
+            .filter(method -> method.kind() == LoginMethod.Kind.SITE || method.userSelected());
     }
 
 
@@ -171,7 +172,7 @@ public class SavedLogins implements BrowserStartupCookies {
         return sites.stream().map(LoginSites::key).distinct().flatMap(site -> repository.findByUserIdAndSite(userId, site).stream())
             .collect(Collectors.toMap(BrowserSavedLogin::site, row -> new ReloginOrder.Row(row.enabled(),
                 ready(row) && row.hasValues() && row.readHistory().recentAttempts(now) < BrowserRelogin.MAX_ATTEMPTS,
-                LoginMethod.parse(row.loginMethod()).orElse(row.hasValues() ? LoginMethod.site() : null), row.lastUsedAt(),
+                LoginMethod.parse(row.loginMethod()).orElse(row.hasValues() ? LoginMethod.site() : null),
                 row.readHistory().recentAttempts(now))));
     }
 
@@ -209,9 +210,15 @@ public class SavedLogins implements BrowserStartupCookies {
                 return null;
             }
             Optional<LoginMethod> before = found.flatMap(row -> LoginMethod.parse(row.loginMethod()));
+            boolean confirmed = before.filter(old -> old.kind() == method.kind() && old.userSelected()
+                && old.sameProvider(method.providerSite(), method.label())).isPresent();
+            if (!method.userSelected() && !confirmed) {
+                // 자동 로그인 도중 사용자가 방식 기록을 지우거나 바꿨으면 그 선택을 덮지 않는다
+                return null;
+            }
             BrowserSavedLogin row = found.orElseGet(() -> repository.save(BrowserSavedLogin.empty(userId, siteKey, host, now)));
-            row.rememberMethod(method.keepingAccountOf(before).toJson(), host);
-            if (before.filter(old -> old.kind() == method.kind() && old.sameProvider(method.providerSite(), method.label())).isEmpty()) {
+            row.rememberMethod(method.confirmedByUser().keepingAccountOf(before).toJson(), host);
+            if (!confirmed) {
                 row.replaceHistory(row.readHistory().add(before.isPresent() ? SavedLoginEvent.REPLACED : SavedLoginEvent.SAVED, SavedLoginReason.METHOD, now));
             }
             return null;
@@ -357,7 +364,7 @@ public class SavedLogins implements BrowserStartupCookies {
                 row.status(),
                 row.enabled(),
                 SavedLoginList.History.of(row.readHistory(), now),
-                LoginMethod.parse(row.loginMethod()).map(LoginMethod::withoutAccount).orElse(null)))
+                LoginMethod.parse(row.loginMethod()).map(LoginMethod::forList).orElse(null)))
             .toList();
         List<SavedLoginList.Deleted> deleted = rows.stream()
             .filter(row -> !row.hasValues() && !row.hasMethod())
@@ -507,7 +514,7 @@ public class SavedLogins implements BrowserStartupCookies {
 
     /** 그 줄에 기록한 간편 로그인 방식이다. */
     private static Optional<LoginMethod> providerMethod(BrowserSavedLogin row) {
-        return LoginMethod.parse(row.loginMethod()).filter(method -> method.kind() == LoginMethod.Kind.PROVIDER);
+        return LoginMethod.parse(row.loginMethod()).filter(method -> method.kind() == LoginMethod.Kind.PROVIDER && method.userSelected());
     }
 
 
