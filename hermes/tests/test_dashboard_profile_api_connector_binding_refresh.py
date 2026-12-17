@@ -10,6 +10,46 @@ import dashboard_profile_api_support as support
 
 
 class ProfileApiConnectorBindingRefreshTest(support.ProfileApiRouteTest):
+    def test_startup_removes_retired_owner_browser_env_and_refreshes_tools(self):
+        """기존 바인딩에 폐기한 중계 변수가 있어도 기동하고 연결 목록과 도구 대응을 다시 만든다."""
+        connector, _ = self.bind_fixture()
+        name = "DEMO_BROWSER_URL"
+        self.declare_owner_browser(connector, name=name)
+        bound = self.bind(browser="https://browser.example.test/binding")
+        self.assertEqual(bound.status_code, 200, bound.body)
+        state_path = self.root / "alice" / self.plugin.CONNECTOR_STATE
+        before = json.loads(state_path.read_text(encoding="utf-8"))[DEMO]
+        self.assertIn(name, before["server"]["env"])
+        env_before = self.env_text()
+
+        declared_path = connector / "connector.json"
+        declared = json.loads(declared_path.read_text(encoding="utf-8"))
+        declared["retired_owner_browser_env"] = declared.pop("owner_browser_env")
+        declared_path.write_text(json.dumps(declared), encoding="utf-8")
+        mcp_path = connector / ".mcp.json"
+        mcp = json.loads(mcp_path.read_text(encoding="utf-8"))
+        del mcp["mcpServers"]["demo"]["env"][name]
+        mcp_path.write_text(json.dumps(mcp), encoding="utf-8")
+        # 없어진 변수 때문에 대응이 이미 빈 상태로 다시 생성됐을 때도 복구한다.
+        tool_map_path = self.root / "alice" / self.plugin.CONNECTOR_TOOL_MAP
+        tool_map = self.tool_map()
+        tool_map["servers"]["demo"]["tools"].clear()
+        tool_map_path.write_text(json.dumps(tool_map), encoding="utf-8")
+
+        self.assertEqual(self.plugin._migrate_bindings()["moved"], 1)
+        after = json.loads(state_path.read_text(encoding="utf-8"))[DEMO]
+        self.assertEqual(after["vault"], before["vault"])
+        expected = before["server"]
+        del expected["env"][name]
+        self.assertEqual(after["server"], expected)
+        self.assertEqual(self.alice_config()["mcp_servers"]["demo"], after["server"])
+        self.assertTrue(self.status_of()["connectors"][0]["configured"])
+        self.assertEqual(self.connector_probe(), 204)
+        self.assertTrue(self.tool_map()["servers"]["demo"]["tools"])
+        self.assertTrue(self.tool_map()["servers"]["demo"]["credential"])
+        self.assertEqual(self.env_text(), env_before)
+        self.assertEqual(self.plugin._migrate_bindings()["moved"], 0)
+
     def test_rebinding_accepts_an_added_manifest_env_and_keeps_vault_values(self):
         """manifest 에 env 하나를 더한 뒤 같은 보관 파일로 다시 붙이면 새 정의를 기록한다."""
         connector, _ = self.bind_fixture()
