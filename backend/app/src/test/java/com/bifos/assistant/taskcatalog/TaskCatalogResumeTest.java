@@ -389,6 +389,7 @@ class TaskCatalogResumeTest {
         String input = stub().received().getLast().input();
         String record = input.substring(input.indexOf("[멈춘 일 기록]"), input.indexOf("이 일을 어디까지 했는지 위 기록으로"));
         assertThat(record).contains("일: 두유 주문해 줘", "멈춘 자리: naver-shopping 로그인");
+        assertResumedOnce(key);
     }
 
 
@@ -405,6 +406,7 @@ class TaskCatalogResumeTest {
         awaitIdle();
 
         assertThat(resumeKeys()).doesNotContain(key);
+        assertResumedOnce(key);
     }
 
 
@@ -459,6 +461,34 @@ class TaskCatalogResumeTest {
         assertThat(waiting).isNotEmpty().allSatisfy(item -> assertThat(item.resumeKey()).isNull());
         Mockito.reset(briefingStops);
         assertThat(resumeKeys()).contains("action:" + handoff);
+    }
+
+
+    @Test
+    @DisplayName("로그인에서 멈춘 맡긴 일 카드에 그보다 먼저 실행을 마친 승인 줄이 함께 있어도, 그 카드의 이어 하기 열쇠는 끝난 승인이 아니라 로그인 멈춤이다")
+    void finishedApprovalRowIsNotResumeKey() {
+        AgentExecution turn = turn(yesterday);
+        UUID done = fixture.action(turn, "gmail", "send_mail", "WRITE", "SUCCEEDED", turn.startedAt().plusSeconds(61),
+            turn.startedAt().plusSeconds(62));
+        UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(120), null, null);
+
+        List<String> keys = resumeKeys();
+
+        assertThat(keys).contains("action:" + handoff).doesNotContain("action:" + done);
+    }
+
+
+    /** 그 열쇠로 한 번 더 이어 하면 다시 시키지 않고 기본 대화에 글이 늘지 않는다. */
+    private void assertResumedOnce(String key) {
+        int texts = userTexts().size();
+        int submitted = stub().received().size();
+
+        ResumeAnswer again = cards.resume(owner, key);
+        awaitIdle();
+
+        assertThat(again.outcome()).isNotEqualTo(ResumeOutcome.RESUMED);
+        assertThat(userTexts()).hasSize(texts);
+        assertThat(stub().received()).hasSize(submitted);
     }
 
 
