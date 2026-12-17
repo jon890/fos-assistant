@@ -87,11 +87,13 @@ test("실행 공간은 고른 이미지와 슬롯 망으로만 만들고 주인 
   );
 });
 
-test("Hermes 가 추가한 스킬 폴더는 같은 프로필에 한해 호스트 경로로 바꿔 읽기 전용으로 붙인다", (t) => {
+test("Hermes 가 추가한 스킬과 캐시 폴더는 같은 프로필에 한해 호스트 경로로 바꿔 읽기 전용으로 붙인다", (t) => {
   const root = mkdtempSync(join(realpathSync(tmpdir()), "sandbox-skills-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const skills = join(root, "hermes-home/profiles/test/skills");
   mkdirSync(skills, { recursive: true });
+  const images = join(root, "hermes-home/profiles/test/image_cache");
+  mkdirSync(images, { recursive: true });
   const policy = { root, image: "sandbox:test", network: "slot-sandbox" };
   const request = (profile: string, bind: string) => ({
     Image: policy.image,
@@ -104,4 +106,22 @@ test("Hermes 가 추가한 스킬 폴더는 같은 프로필에 한해 호스트
     `${skills}:/root/.hermes/skills:ro`,
   ]);
   assert.equal(sandboxCreate(request("other", fromHermes), policy), undefined);
+  const legacyCache =
+    "/opt/data/profiles/test/image_cache:/root/.hermes/cache/images:ro";
+  const cacheResult = sandboxCreate(request("test", legacyCache), policy);
+  assert.deepEqual((cacheResult?.HostConfig as { Binds: string[] }).Binds, [
+    `${images}:/root/.hermes/cache/images:ro`,
+  ]);
+  assert.equal(sandboxCreate(request("other", legacyCache), policy), undefined);
+  assert.equal(
+    sandboxCreate(request("test", legacyCache.replace(":ro", ":rw")), policy),
+    undefined,
+  );
+  assert.equal(
+    sandboxCreate(
+      request("test", "/opt/data/profiles/test:/root/.hermes:ro"),
+      policy,
+    ),
+    undefined,
+  );
 });

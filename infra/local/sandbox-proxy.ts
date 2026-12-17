@@ -58,6 +58,23 @@ const TMPFS = new Map([
   ["/var/tmp", ["rw,noexec,nosuid,size=256m"]],
   ["/run", ["rw,noexec,nosuid,size=64m"]],
 ]);
+// Hermes credential_files 가 현재 profile 의 컨테이너에 붙이는 스킬과 캐시 폴더다.
+const PROFILE_MOUNTS = new Map([
+  ["skills", "skills"],
+  ["cache/documents", "document_cache"],
+  ["cache/images", "image_cache"],
+  ["cache/audio", "audio_cache"],
+  ["cache/videos", "video_cache"],
+  ["cache/screenshots", "browser_screenshots"],
+  ["cache/web", "web_cache"],
+  ["cache/delegation", "delegation_cache"],
+  ["cache/spillover", "cache/spillover"],
+  ["cache/pruned", "cache/pruned"],
+  ["cache/generated", "cache/generated"],
+  ["images", "images"],
+  ["attachments", "attachments"],
+  ["composer-pastes", "composer-pastes"],
+]);
 
 type Policy = { image: string; network: string; root: string };
 type Json = Record<string, unknown>;
@@ -109,16 +126,29 @@ async function read(
   return Buffer.concat(chunks);
 }
 
-function validBind(bind: unknown, root: string, profile: unknown): boolean {
-  if (typeof bind !== "string") return false;
-  const [source, target, mode = "rw", ...extra] = bind.split(":");
-  if (extra.length || !source.startsWith(`${root}/`)) return false;
+function hostBind(
+  bind: unknown,
+  root: string,
+  profile: unknown,
+): string | undefined {
+  if (typeof bind !== "string") return;
+  const [requested, target, mode = "rw", ...extra] = bind.split(":");
+  if (!target || extra.length) return;
+  // Hermes CLI 가 보낸 컨테이너 안 경로를 Docker 호스트가 읽을 경로로 바꾼다.
+  const source = requested.startsWith("/opt/data/profiles/")
+    ? `${root}/hermes-home/${requested.slice("/opt/data/".length)}`
+    : requested;
+  if (!source.startsWith(`${root}/`)) return;
   const relative = source.slice(root.length + 1);
   const match = relative.match(
     /^(workspaces|sandbox-homes|attachments|skills|connectors|connector-output|hermes-home)\/(.+)$/,
   );
-  if (!match) return false;
+  if (!match) return;
   const [, kind, child] = match;
+  const profileMount = target.startsWith("/root/.hermes/")
+    ? target.slice("/root/.hermes/".length)
+    : "";
+  const legacy = PROFILE_MOUNTS.get(profileMount);
   const allowed =
     (kind === "workspaces" &&
       /^(?:a|u)\d+$/.test(child) &&
@@ -147,14 +177,16 @@ function validBind(bind: unknown, root: string, profile: unknown): boolean {
     (kind === "hermes-home" &&
       typeof profile === "string" &&
       /^[\w.-]+$/.test(profile) &&
-      child === `profiles/${profile}/skills` &&
-      target === "/root/.hermes/skills" &&
+      legacy !== undefined &&
+      (child === `profiles/${profile}/${profileMount}` ||
+        child === `profiles/${profile}/${legacy}`) &&
       mode === "ro");
-  if (!allowed) return false;
+  if (!allowed) return;
   try {
-    return realpathSync(source) === source && lstatSync(source).isDirectory();
+    if (realpathSync(source) === source && lstatSync(source).isDirectory())
+      return source === requested ? bind : `${source}:${target}:${mode}`;
   } catch {
-    return false;
+    return;
   }
 }
 
@@ -196,15 +228,10 @@ export function sandboxCreate(
   const profile = labels["fos-sandbox-profile"];
   const binds = host.Binds ?? [];
   if (!Array.isArray(binds)) return;
-  // Hermes 가 추가하는 스킬 원본은 컨테이너 안 경로다. 같은 profile 의 폴더만 호스트 경로로 바꾼다.
   const hostBinds = binds.map((bind: unknown) =>
-    typeof profile === "string" &&
-    /^[\w.-]+$/.test(profile) &&
-    bind === `/opt/data/profiles/${profile}/skills:/root/.hermes/skills:ro`
-      ? `${policy.root}/hermes-home/profiles/${profile}/skills:/root/.hermes/skills:ro`
-      : bind,
+    hostBind(bind, policy.root, profile),
   );
-  if (!hostBinds.every((bind) => validBind(bind, policy.root, profile))) return;
+  if (hostBinds.some((bind) => bind === undefined)) return;
 
   const probe =
     host.AutoRemove === true &&
