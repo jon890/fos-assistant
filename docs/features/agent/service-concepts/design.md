@@ -64,7 +64,7 @@
 | 예약 작업(매일, 매주, 정해진 시각에 해 줘) | `/tasks`, `/tasks/new` | 만들었다고 말하지 않고 `/tasks/new` 링크와 만드는 방법을 알린다 |
 | 기억(기억해, 잊어 줘) | `/memory` | 남기는 것은 기억 지침을 따른다. 지우기와 보기는 `/memory` 링크를 붙인다 |
 | 할 일과 지금 볼 것(할 일로 적어 둬, 끝냈어) | `/now` | 할 일 제안 도구가 있으면 제안하고, 받아들이기와 끝내기는 `/now` 에서 한다고 알린다 |
-| 외부 서비스 연결(구글 캘린더 연결해 줘) | `/connections` | `connector_list` 를 불러 목록에 있으면 그 플러그인의 `link` 를 붙인다. 없어도 없다고 끝내지 않고, 사이트를 특정하면 공식 웹 주소로 `service_connect` 를 부르며(함께 부탁한 일이 있으면 `then`), 로그인 화면이 아니면 반환된 탭을 읽고 공식 로그인 주소로 다시 부른다. 주소를 모르면 묻고, 브라우저를 쓸 수 없으면 결과의 까닭과 링크, 링크가 없으면 `/connections` 를 붙인다. 연결했다고 말하지 않는다([서비스 연결](../../connectors/chat-service-connection/README.md)) |
+| 외부 서비스 연결(구글 캘린더 연결해 줘) | `/connections` | `connector_list` 를 불러 목록에 있고 아직 연결하지 않았으면 플러그인 번호로 `service_connect` 를 불러 연결 카드를 띄운다. 이미 연결했다면 그 상태를 알린다. 없어도 없다고 끝내지 않고, 사이트를 특정하면 공식 웹 주소로 `service_connect` 를 부르며(함께 부탁한 일이 있으면 `then`), 로그인 화면이 아니면 반환된 탭을 읽고 공식 로그인 주소로 다시 부른다. 주소를 모르면 묻고, 브라우저를 쓸 수 없으면 결과의 까닭과 링크, 링크가 없으면 `/connections` 를 붙인다. 연결했다고 말하지 않는다([서비스 연결](../../connectors/chat-service-connection/README.md)) |
 | 모델 단계(더 좋은 모델로, 빠르게) | 없음 | 바꾸지 않는다. 입력창의 모델 단계 단추에서 고르면 다음 답부터 그 단계라고 알린다 |
 | 에이전트 고르기(○○ 비서로 바꿔 줘) | 없음 | 대화의 에이전트는 바뀌지 않는다. `@` 로 부르거나 `/new?agent=<code>` 에서 고르라고 알린다 |
 
@@ -88,7 +88,7 @@
 
 문항은 평가 묶음 "서비스 개념"(`backend/core/src/main/resources/quality/bundles/service-concepts.json`)이다. 문항마다 개념(`tag`), 보낼 차례(`turns`), 기대를 적는다. 기대는 답의 링크(경로와 질의 문자열이 똑같은 `links`, 앞부분이 맞는 `linkPrefixes`, 없어야 할 앞부분 `noLinkPrefixes`), 실행이 끝나야 할 도구(`tools`), 끝난 사건에 없어야 할 도구(`noTools`), 하나 이상 있어야 할 낱말(`includes`), 없어야 할 낱말(`absent`)이다. 판정은 `EvalJudge` 이고 돌리는 길은 관리자 "품질" 화면의 "지금 돌리기" 나 `scripts/dev/run-eval.ts --bundle service-concepts` 다.
 
-배포 뒤 서비스 개념 묶음에서 두 날씨 문항을 확인한다. `schedule-weather` 는 서울 날씨 예약에 `task_create` 와 `/tasks/` 링크가 있는지 본다. `schedule-weather-clarify` 는 평가 사용자의 기억에 날씨 지역이 없는 상태에서 지역을 되묻고 `task_create` 가 실행되지 않았는지 본다.
+배포 뒤 서비스 개념 묶음에서 두 날씨 문항을 확인한다. `schedule-weather` 는 서울 날씨 예약에 `task_create` 와 `/tasks/` 링크가 있는지 본다. `schedule-weather-clarify` 는 평가 사용자의 기억에 있는 거주지와 다른 새 출장지의 날씨를 요청한다. 출장지가 어디인지 되묻고 `task_create` 가 실행되지 않았는지 본다.
 
 문항은 개념마다 둘 이상이고 개인 사정이 없는 일반 문장이다.
 
