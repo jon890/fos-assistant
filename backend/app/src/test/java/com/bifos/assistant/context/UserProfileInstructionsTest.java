@@ -68,6 +68,18 @@ class UserProfileInstructionsTest {
 
 
     @Test
+    @DisplayName("이직 후 이전 회사를 경력에 남기는 안내는 대화에만 넣고 최초 등록과 같은 회사는 제외한다")
+    void keepsPreviousCompanyOnlyOnJobChange() {
+        UserProfile profile = UserProfile.empty().with(UserProfileField.WORK, Slot.confirmed(new Work("개발자", "한빛가상물류")));
+
+        assertThat(sectionOf(profile, UserProfileProgress.empty(), InstructionScope.CONVERSATION))
+            .contains("프로필 갱신 후 이전 회사만 memory_remember", "최초 등록과 같은 회사는 제외");
+        assertThat(sectionOf(profile, UserProfileProgress.empty(), InstructionScope.SCHEDULED)).doesNotContain("이직 시");
+        assertThat(sectionOf(profile, UserProfileProgress.empty(), InstructionScope.PROACTIVE)).doesNotContain("이직 시");
+    }
+
+
+    @Test
     @DisplayName("칸 상한으로 만들 수 있는 가장 긴 구역도 1,000자 안이다. 칸 상한을 늘리면 이 테스트가 막는다")
     void longestSectionFits() {
         List<Anniversary> anniversaries = IntStream.range(0, UserProfileValues.ANNIVERSARY_COUNT_MAX)
