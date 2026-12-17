@@ -590,6 +590,26 @@ class SavedLoginsTest {
 
 
     @Test
+    @DisplayName("자동 로그인이 끝나기 전에 사용자가 방식을 바꾸거나 지우면 이전 제공자 기록이 덮어쓰지 않는다")
+    void automaticProviderCompletionKeepsNewUserChoice() {
+        Long owner = user();
+        String site = "oliveyoung.co.kr";
+        String host = "www.oliveyoung.co.kr";
+        LoginMethod oldAttempt = LoginMethod.provider(KAKAO.label(), KAKAO.name(), "kakao.com", KAKAO.options());
+        savedLogins.rememberProvider(owner, site, host, KAKAO);
+
+        savedLogins.setMethod(owner, site, NAVER_LABEL);
+        savedLogins.rememberProvider(owner, site, host, oldAttempt);
+        assertThat(savedLogins.method(owner, site)).contains(KAKAO.choose(NAVER_LABEL).orElseThrow());
+
+        savedLogins.setMethod(owner, site, null);
+        savedLogins.rememberProvider(owner, site, host, oldAttempt);
+        assertThat(savedLogins.method(owner, site)).isEmpty();
+        assertThat(repository.findByUserIdAndSite(owner, site).orElseThrow().loginMethod()).isNull();
+    }
+
+
+    @Test
     @DisplayName("비밀번호가 틀려 다시 확인을 기다리던 줄의 값을 지운 뒤 간편 로그인을 마치면 방식으로 다시 로그인에 쓰인다")
     void providerAfterRecheckIsReady() {
         Long owner = user();
