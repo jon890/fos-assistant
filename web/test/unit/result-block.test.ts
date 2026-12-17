@@ -33,7 +33,7 @@ const plain = (count: number) =>
     (_, index) => `<item note="설명">빈 항목 ${index + 1}</item>`,
   );
 
-test("설계 예시 블록을 읽는다", () => {
+test("표시 기준이 없는 예전 영수증 블록을 읽는다", () => {
   assert.deepEqual(parseResult(RECEIPT), {
     title: "11월 올리브영 결제",
     focus: null,
