@@ -1084,11 +1084,10 @@ class BrowserPageActsTest {
         assertThat(click("e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
         var steps = List.of(PageStep.click("e2"));
         assertThat(acts.act(OWNER, unread(), screen(form, steps), steps, false, LOG).done()).isOne();
-        assertThat(service.acts).singleElement().satisfies(act ->
-            assertThat(act.steps()).singleElement().satisfies(step -> {
-                assertThat(step.action()).isEqualTo("goto");
-                assertThat(step.href()).isEqualTo(history);
-            }));
+        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
+            assertThat(step.action()).isEqualTo("goto");
+            assertThat(step.href()).isEqualTo(history);
+        }));
     }
 
 
