@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { topicHref } from "../../src/lib/topic-links.ts";
 import { topicLinks } from "../../src/components/memory/topic-links.ts";
 
 test("같은 key 의 주제 문서가 두 영역에 있으면 서버처럼 번호가 작은 문서로 연결한다", () => {
@@ -44,5 +45,7 @@ test("합친 문서의 옛 key 를 풀고 현재 key 가 겹치면 현재 문서
   ]);
   assert.equal(links.get("supplies")?.id, 1);
   assert.equal(links.get("current")?.id, 2);
-  assert.equal(links.get("with-no-row")?.id, 4);
+  const target = links.get("with-no-row");
+  assert.deepEqual(target, { id: 4, title: "합친 목록", replaced: true });
+  assert.equal(topicHref(target), "/memory?memory=4&merged=1");
 });

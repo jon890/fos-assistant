@@ -770,8 +770,23 @@ test("영역을 고르면 주소에 남고 제목과 본문 검색으로 목록�
       collection: "gallery",
       content: "가마의 온도를 기록한다.",
     }),
-    stub(1013, "보관한 공예", { collection: "craft", state: "ARCHIVED" }),
+    stub(1013, "보관한 공예", {
+      collection: "craft",
+      state: "ARCHIVED",
+      content: "가마의 온도를 기록한다.",
+    }),
+    stub(1014, "보관한 전시", {
+      collection: "gallery",
+      state: "ARCHIVED",
+      content: "가마의 온도를 기록한다.",
+    }),
+    stub(1015, "보관한 도구", { collection: "craft", state: "ARCHIVED" }),
   ]);
+  const pageRequests: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/memory") pageRequests.push(url.search);
+  });
   const options = await areaOptions(page);
   await expect(
     options.getByRole("button", { name: "모든 영역 3" }),
@@ -779,11 +794,15 @@ test("영역을 고르면 주소에 남고 제목과 본문 검색으로 목록�
   await options.getByRole("button", { name: "craft 2" }).click();
   await expect(page).toHaveURL(/\?area=craft$/);
   await expect(memoryRow(page, "전시 순서")).toHaveCount(0);
+  await expect(memoryRow(page, "보관한 전시")).toHaveCount(0);
+  await expect(memoryRow(page, "보관한 도구")).toBeVisible();
   await expect(memoryRow(page, "유약 견본")).toContainText("도자기 시험 기록");
   const search = page.getByRole("searchbox", { name: "제목이나 본문 검색" });
   await search.fill("가마의 온도");
   await expect(memoryRow(page, "유약 견본")).toBeVisible();
   await expect(memoryRow(page, "종이 책갈피")).toHaveCount(0);
+  await expect(memoryRow(page, "보관한 공예")).toBeVisible();
+  await expect(memoryRow(page, "보관한 도구")).toHaveCount(0);
   await expect(memoryRow(page, "전시 순서")).toHaveCount(0);
 
   await page.goBack();
@@ -792,6 +811,12 @@ test("영역을 고르면 주소에 남고 제목과 본문 검색으로 목록�
   await page.goForward();
   await expect(page).toHaveURL(/\?area=craft$/);
   await expect(memoryRow(page, "전시 순서")).toHaveCount(0);
+  expect(pageRequests).toHaveLength(0);
+  await page.reload();
+  await expect(page).toHaveURL(/\?area=craft$/);
+  await expect(
+    page.getByRole("heading", { name: "craft", exact: true }),
+  ).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
 
@@ -861,7 +886,12 @@ test("옛 연결을 누르면 조건을 풀고 모든 영역에서 합친 문서
   await memoryRow(page, "공예 계획")
     .getByRole("link", { name: "전시 준비물" })
     .click();
-  await expect(page).toHaveURL(/\?memory=1031$/);
+  await expect(page).toHaveURL(/\?memory=1031&merged=1$/);
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "모든 영역에서 합친 문서를 열었어요." }),
+  ).toBeVisible();
   await expect(kind).toHaveValue("ALL");
   await expect(search).toHaveValue("");
   const target = memoryRow(page, "전시 준비물");

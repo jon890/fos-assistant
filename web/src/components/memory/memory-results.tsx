@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
 import {
   MemoryAreaSheet,
   MemoryAreaSidebar,
@@ -23,6 +24,7 @@ export function MemoryResults({
   onFilterChange,
   activeRows,
   archivedRows,
+  openedMerge,
 }: {
   picker: {
     areas: MemoryArea[];
@@ -36,6 +38,7 @@ export function MemoryResults({
   onFilterChange(filter: MemoryFilter): void;
   activeRows: ReactNode[];
   archivedRows: ReactNode[];
+  openedMerge: boolean;
 }) {
   const area = picker.selected;
   const needle = query.trim();
@@ -64,6 +67,11 @@ export function MemoryResults({
               <MemoryAreaSheet {...picker} label={areaName} />
               <MemoryFilterSelect value={filter} onChange={onFilterChange} />
             </div>
+            {openedMerge ? (
+              <Notice variant="success" role="status" className="mb-3">
+                모든 영역에서 합친 문서를 열었어요.
+              </Notice>
+            ) : null}
             <div className="mb-3 flex items-baseline gap-2">
               <h2
                 id="memory-accepted-heading"
@@ -99,23 +107,32 @@ export function MemoryResults({
                       : current.empty}
                 </p>
                 {needle || filter !== "ALL" || area ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="mt-4"
-                    onClick={() => {
-                      if (needle) onQueryChange("");
-                      else if (filter !== "ALL") onFilterChange("ALL");
-                      else picker.onSelect("");
-                    }}
-                  >
-                    {needle
-                      ? "검색어 지우기"
-                      : filter !== "ALL"
-                        ? "전체로 보기"
-                        : "모든 영역 보기"}
-                  </Button>
+                  <>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {needle
+                        ? "다른 단어로 찾거나 검색어를 지워 보세요."
+                        : filter !== "ALL"
+                          ? `"${current.label}" 조건을 풀면 다른 기억도 볼 수 있어요.`
+                          : "다른 영역을 선택해 보세요."}
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="mt-4"
+                      onClick={() => {
+                        if (needle) onQueryChange("");
+                        else if (filter !== "ALL") onFilterChange("ALL");
+                        else picker.onSelect("");
+                      }}
+                    >
+                      {needle
+                        ? "검색어 지우기"
+                        : filter !== "ALL"
+                          ? "전체로 보기"
+                          : "모든 영역 보기"}
+                    </Button>
+                  </>
                 ) : null}
               </div>
             )}

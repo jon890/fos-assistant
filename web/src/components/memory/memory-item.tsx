@@ -16,7 +16,7 @@ import { MemoryEditForm } from "./memory-edit-form";
 import { MemoryMeta } from "./memory-meta";
 import { ProfileMovingMarks } from "./profile-moving";
 import { MemoryDetails } from "./memory-details";
-import type { TopicLink } from "./memory-text";
+import type { TopicTarget } from "@/lib/topic-links";
 import type { Memory } from "./memory-list";
 
 /** 목록을 다시 읽은 뒤 기다림을 푼다. 다시 읽기가 실패하면 안내를 보인다. */
@@ -73,7 +73,7 @@ export function MemoryItem({
   canArchive: boolean;
   /** 문서와 기억 줄의 영역 이름이다. */
   collectionName?: string;
-  topics: ReadonlyMap<string, TopicLink>;
+  topics: ReadonlyMap<string, TopicTarget>;
   open: boolean;
   readAt: string;
   /** 화면을 연 뒤에 생긴 줄이다. 등장 움직임을 준다 */

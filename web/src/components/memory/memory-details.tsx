@@ -6,7 +6,8 @@ import { MemorySource } from "./memory-meta";
 import { MemoryMerge } from "./memory-merge";
 import { ProvenanceList } from "./memory-provenance";
 import { KnowledgeMarkdown } from "./knowledge-markdown";
-import { MemoryText, type TopicLink } from "./memory-text";
+import { MemoryText } from "./memory-text";
+import type { TopicTarget } from "@/lib/topic-links";
 
 /** 펼친 줄의 내용이다. 요약과 본문, 꺼내는 방식, 합치기 줄, 출처 표시, 이력을 보인다. */
 export function MemoryDetails({
@@ -18,7 +19,7 @@ export function MemoryDetails({
   onChanged,
 }: {
   memory: Memory;
-  topics: ReadonlyMap<string, TopicLink>;
+  topics: ReadonlyMap<string, TopicTarget>;
   readAt: string;
   canUndoMerge: boolean;
   /** 문서 줄이면 다른 문서가 [[key]] 로 가리킬 때 쓰는 key 를 보인다. */

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { fetchMemories } from "@/lib/memory-api";
 import type { MemoryCollectionOption } from "@/lib/memory-document";
 import { MEMORY_MANUAL_CREATE } from "@/lib/memory-features";
@@ -10,6 +10,7 @@ import type { components } from "@/lib/contracts/generated/control-plane";
 import { DocumentForm } from "./document-form";
 import { matchesFilter, type MemoryFilter } from "./memory-filter";
 import { MemoryForm } from "./memory-form";
+import { setMemoryAreaAddress } from "./memory-area-address";
 import { MemoryItem } from "./memory-item";
 import { MemoryResults } from "./memory-results";
 import { ProvenanceForget, type Forgotten } from "./provenance-forget";
@@ -41,10 +42,6 @@ function forgetKinds(own: readonly Memory[]): ForgetProvenanceKind[] {
   );
 }
 
-function memoryAreaHref(area: string): string {
-  return area ? `/memory?area=${encodeURIComponent(area)}` : "/memory";
-}
-
 /**
  * `/memory` 의 한 목록이다. 기억과 문서를 `GET /api/memories` 하나로 읽어 「알고 있는 것」 과 「보관한 것」 으로 나눠 그린다
  * (docs/features/memory/memory-capture-rules/design.md 의 「화면」).
@@ -70,7 +67,6 @@ export function MemoryList({
   const [memories, setMemories] = useState(initialMemories);
   const [filter, setFilter] = useState<MemoryFilter>("ALL");
   const [query, setQuery] = useState("");
-  const router = useRouter();
   const params = useSearchParams();
   const focus = params.get("memory");
   const focusMemoryId =
@@ -83,17 +79,14 @@ export function MemoryList({
     () => new Set(initialMemories.map((memory) => memory.id)),
   );
   const accepted = memories.filter((memory) => memory.status === "ACCEPTED");
-  const missingFocus = useMemoryFocus(
-    focusMemoryId,
-    accepted.some((row) => row.id === focusMemoryId),
-    {
-      open(id) {
-        setOpenId(id);
-        setFilter("ALL");
-        setQuery("");
-      },
+  const focusedMemory = accepted.find((row) => row.id === focusMemoryId);
+  const missingFocus = useMemoryFocus(focusMemoryId, Boolean(focusedMemory), {
+    open(id) {
+      setOpenId(id);
+      setFilter("ALL");
+      setQuery("");
     },
-  );
+  });
 
   async function reload() {
     const response = await fetchMemories();
@@ -113,7 +106,6 @@ export function MemoryList({
     .filter((memory) => matchesFilter(memory, filter))
     .sort(byRecent);
   const active = shown.filter((memory) => memory.state !== "ARCHIVED");
-  const archived = shown.filter((memory) => memory.state === "ARCHIVED");
   const counts = new Map<string, number>();
   for (const { collection } of active) {
     if (collection) counts.set(collection, (counts.get(collection) ?? 0) + 1);
@@ -133,7 +125,7 @@ export function MemoryList({
     })).filter(({ key, count }) => key === area || count > 0),
   ];
   const needle = query.trim().toLocaleLowerCase();
-  const results = active.filter(
+  const results = shown.filter(
     (memory) =>
       (!area || memory.collection === area) &&
       (!needle ||
@@ -144,7 +136,7 @@ export function MemoryList({
 
   function selectArea(key: string) {
     if (key === area) return;
-    router.push(memoryAreaHref(key), { scroll: false });
+    setMemoryAreaAddress(key);
     setOpenId(null);
   }
 
@@ -161,7 +153,7 @@ export function MemoryList({
   function toggle(id: number) {
     // 다른 줄을 직접 열면 같은 연결을 다시 눌러도 그 번호를 새로 따라간다.
     if (focus && id !== openId) {
-      router.replace(memoryAreaHref(area), { scroll: false });
+      setMemoryAreaAddress(area, true);
     }
     setOpenId(openId === id ? null : id);
   }
@@ -223,8 +215,17 @@ export function MemoryList({
         onQueryChange={changeQuery}
         filter={filter}
         onFilterChange={changeFilter}
-        activeRows={results.map(row)}
-        archivedRows={archived.map(row)}
+        activeRows={results
+          .filter((memory) => memory.state !== "ARCHIVED")
+          .map(row)}
+        archivedRows={results
+          .filter((memory) => memory.state === "ARCHIVED")
+          .map(row)}
+        openedMerge={
+          params.get("merged") === "1" &&
+          Boolean(focusedMemory?.merge) &&
+          focusMemoryId === openId
+        }
       />
     </>
   );
