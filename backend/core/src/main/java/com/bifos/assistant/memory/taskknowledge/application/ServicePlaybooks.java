@@ -60,7 +60,7 @@ public class ServicePlaybooks {
 
     public List<Playbook> all() {
         return sites().stream().map(PlaybookSite::playbook)
-            .filter(playbook -> !RemovedConnectors.contains(playbook.connector())).toList();
+            .filter(ServicePlaybooks::available).toList();
     }
 
 
@@ -75,9 +75,14 @@ public class ServicePlaybooks {
     }
 
 
-    /** 제거한 플러그인의 원문과 이력은 관리자에게 남기고 비서에게 주는 조회에서 뺀다. */
+    /** 범용 브라우저 요령이 있는 사이트는 플러그인 종료 뒤에도 비서의 조회에서 찾는다. */
     public Optional<PlaybookSite> findAvailable(String site) {
-        return find(site).filter(found -> !RemovedConnectors.contains(found.playbook().connector()));
+        return find(site).filter(found -> available(found.playbook()));
+    }
+
+
+    private static boolean available(Playbook playbook) {
+        return !RemovedConnectors.contains(playbook.connector()) || PlaybookRoutes.hasBrowserSections(playbook);
     }
 
 

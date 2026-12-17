@@ -1,6 +1,6 @@
 # 네이버 블로그 플러그인
 
-상태: 제거됨
+상태: 종료
 
 covers: `backend/core/src/main/resources/connector/removed.txt`
 

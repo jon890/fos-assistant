@@ -132,51 +132,6 @@
       "count": 7
     }
   },
-  "connectors/naver-shopping/src/approval.ts": {
-    "typescript/no-explicit-any": {
-      "count": 6
-    }
-  },
-  "connectors/naver-shopping/src/cdp.ts": {
-    "typescript/no-explicit-any": {
-      "count": 5
-    }
-  },
-  "connectors/naver-shopping/tests/approval.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 10
-    }
-  },
-  "connectors/naver-shopping/tests/checkout.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "connectors/naver-shopping/tests/fake-browser.ts": {
-    "typescript/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "connectors/naver-shopping/tests/fake-shop.ts": {
-    "typescript/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "connectors/naver-shopping/tests/fill-expressions.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "connectors/naver-shopping/tests/naver-shopping.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "connectors/naver-shopping/tests/payment-layout.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 2
-    }
-  },
   "connectors/package.test.ts": {
     "typescript/no-explicit-any": {
       "count": 4

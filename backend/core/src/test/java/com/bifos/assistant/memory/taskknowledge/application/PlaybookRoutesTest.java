@@ -3,6 +3,8 @@ package com.bifos.assistant.memory.taskknowledge.application;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyList;
 
 class PlaybookRoutesTest {
     private final ServicePlaybooks books = mock(ServicePlaybooks.class);
@@ -26,7 +29,6 @@ class PlaybookRoutesTest {
         var first = book("처음", 1);
         var next = book("편집", 2);
         when(books.findAvailable("store")).thenReturn(Optional.of(first), Optional.of(next));
-        assertThat(PlaybookRoutes.select(first, false).playbook().sections()).extracting(Playbook.Section::key).containsExactly("old");
         assertThatThrownBy(() -> routes.withBrowser(1L, 2L, "store", () -> {
             assertThat(routes.evaluation(1L, 2L).orElseThrow().playbook().sections()).extracting(Playbook.Section::body).containsExactly("처음");
             assertThat(routes.evaluation(2L, 2L)).isEmpty();
@@ -40,15 +42,54 @@ class PlaybookRoutesTest {
     @Test
     @DisplayName("브라우저 요령이 없는 사이트에서는 일반 대화가 기존 절을 계속 읽는다")
     void keepsOrdinarySectionsUntilBrowserGuideExists() {
-        var first = PlaybookRoutes.select(book("첫 요령", 1), false);
+        var first = legacyBook();
         assertThat(PlaybookRoutes.ordinary(first)).isEqualTo(first);
+    }
+
+
+    @Test
+    @DisplayName("종료 플러그인의 브라우저 요령은 계속 주되 전용 요령만 남은 사이트는 관리자 기록에만 남긴다")
+    void retainsBrowserPlaybookAfterPluginRetirement() {
+        var repository = mock(TaskKnowledgeRepository.class);
+        var legacy = retiredMain("blog", "naver-blog", "");
+        var browser = retiredMain("store", "naver-shopping", "\n## 검색 {#browser-search}\n검색한다.\n");
+        when(repository.publicFiles()).thenReturn(List.of(legacy, browser));
+        when(repository.publicFilesWithKeys(anyList())).thenAnswer(invocation -> {
+            List<String> keys = invocation.getArgument(0);
+            return List.of(legacy, browser).stream().filter(file -> keys.contains(file.documentKey())).toList();
+        });
+        var source = new ServicePlaybooks(repository);
+
+        assertThat(source.siteKey("blog.example.test")).isEmpty();
+        assertThat(source.find("blog")).isPresent();
+        assertThat(source.findAvailable("blog")).isEmpty();
+        assertThat(source.siteKey("store.example.test")).contains("store");
+        assertThat(PlaybookRoutes.ordinary(source.findAvailable("store").orElseThrow()).playbook().sections())
+            .extracting(Playbook.Section::key).containsExactly("browser-search");
+    }
+
+
+    private static Memory retiredMain(String site, String connector, String browserSection) {
+        var row = mock(Memory.class);
+        when(row.documentKey()).thenReturn(site + "--file--main");
+        when(row.content()).thenReturn("""
+            ---
+            title: 합성 사이트
+            domains: [%s.example.test]
+            connector: %s
+            ---
+            ## 이전 경로 {#old}
+            이전 도구를 쓴다.
+            %s
+            """.formatted(site, connector, browserSection));
+        return row;
     }
 
 
     @Test
     @DisplayName("이전 절만 남았을 때 범용 구매를 시작하지 않는다")
     void stopsBeforeWork() {
-        when(books.findAvailable("store")).thenReturn(Optional.of(PlaybookRoutes.select(book("처음", 1), false)));
+        when(books.findAvailable("store")).thenReturn(Optional.of(legacyBook()));
         assertThatThrownBy(() -> routes.withBrowser(1L, 2L, "store", () -> {
             throw new AssertionError();
         }))
@@ -82,9 +123,15 @@ class PlaybookRoutesTest {
             new Playbook.Section("terms", "약관", "main", "안내"))), files);
 
         assertThat(PlaybookRoutes.ordinary(plain).playbook().sections()).extracting(Playbook.Section::key).containsExactly("old", "terms");
-        assertThat(PlaybookRoutes.select(plain, false).playbook().sections()).extracting(Playbook.Section::key).containsExactly("old", "terms");
         assertThat(PlaybookRoutes.ordinary(browser).playbook().sections()).extracting(Playbook.Section::key).containsExactly("browser-find", "terms");
-        assertThat(PlaybookRoutes.select(browser, true).playbook().sections()).extracting(Playbook.Section::key).containsExactly("browser-find");
+    }
+
+
+    private static PlaybookSite legacyBook() {
+        var site = book("처음", 1);
+        var playbook = site.playbook();
+        return new PlaybookSite(new Playbook(playbook.site(), playbook.title(), playbook.domains(), playbook.connector(),
+            List.of(playbook.sections().getFirst())), site.files());
     }
 
 

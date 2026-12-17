@@ -51,7 +51,7 @@ class PlanPreviewInstructionsTest {
         AssembledContext result = instructions(true).appendTo(new AssembledContext("공통 지침", 5), InstructionScope.CONVERSATION);
 
         assertThat(result.instructions()).contains(
-            "목록에 플러그인이 있고 연결되지 않았으면 「외부 서비스 연결」(/connections)에서 연결하도록 안내한다",
+            "제공 중이고 연결되지 않은 플러그인으로 확인한 경우에만 「외부 서비스 연결」(/connections)에서 연결하도록 안내한다",
             "목록에 없으면 지금 쓸 수 없다고 알린다",
             "이전 연결이 없거나 삭제됐다고 말하지 않는다",
             "예전 연결을 언급하면 「외부 서비스 연결」(/connections)에서 기록을 확인하도록 안내한다",

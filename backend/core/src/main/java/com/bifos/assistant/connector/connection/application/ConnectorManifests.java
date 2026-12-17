@@ -3,15 +3,11 @@ package com.bifos.assistant.connector.connection.application;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.shared.config.RemovedConnectors;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.ClassPathResource;
 
 /**
  * 카탈로그가 낸 manifest 가운데 Control Plane 이 받는 것을 고른다.
@@ -22,26 +18,9 @@ import org.springframework.core.io.ClassPathResource;
 @Slf4j
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ConnectorManifests {
-    /** 대시보드가 예전 목록을 보내도 접수와 재설치는 열리지 않는다. */
-    public static final String RETIRING = retiringId();
-
-
-    /** 제거한 플러그인의 오래된 선언과 호출은 다시 받아들이지 않는다. */
+    /** 이전 카탈로그, 승인과 카드에서 제거한 플러그인의 실행을 막는다. */
     public static boolean unavailable(String connectorId) {
-        return RETIRING.equals(connectorId) || RemovedConnectors.contains(connectorId);
-    }
-
-
-    private static String retiringId() {
-        try {
-            String id = new ClassPathResource("connector/retiring.txt").getContentAsString(StandardCharsets.UTF_8).strip();
-            if (id.isBlank()) {
-                throw new IllegalStateException("접수를 종료할 플러그인 이름이 없습니다.");
-            }
-            return id;
-        } catch (IOException ex) {
-            throw new UncheckedIOException(ex);
-        }
+        return RemovedConnectors.contains(connectorId);
     }
 
 

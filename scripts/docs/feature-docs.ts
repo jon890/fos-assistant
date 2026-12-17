@@ -22,7 +22,7 @@ export const STATUSES = [
   "일부 구현",
   "설계까지",
   "스펙만",
-  "제거됨",
+  "종료",
 ] as const;
 export type Status = (typeof STATUSES)[number];
 
