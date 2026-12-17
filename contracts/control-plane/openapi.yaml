@@ -1,8 +1,11 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 32.0.0
+  version: 33.2.0
   description: |
+    33.2.0 은 로그인 카드의 간편 로그인 선택지(`LoginChoice`)에 제공자 등록 도메인 `site`(null 가능)를 더한다. 화면이 이 도메인으로 로고를 찾는다.
+    33.1.0 은 로그인 카드 상태에 사람 할 일(`HUMAN`)의 방식을 판단이 쓴 글로 담는 칸 `humanMethod` 를 더한다.
+    33.0.0 은 조건을 갖춰 시작한 일 카드에도 계획을 남기고 계획 상태에 STARTED 를 더한다.
     32.0.0 은 답 아래 맡긴 줄에 하위 작업의 확인 필요, 브라우저 대기, 시간 지남 상태와 상태를 확인한 실행 번호를 더한다.
     31.1.0 은 비서 답의 결과 항목 사진을 서버가 받아 전하는 `GET /api/v1/chat/conversations/{conversationId}/messages/{messageId}/photo` 와 오류 코드 `ANSWER_PHOTO_UNKNOWN`, `ANSWER_PHOTO_EXPIRED`, `ANSWER_PHOTO_UNAVAILABLE` 을 더한다.
     31.0.0 은 로그인 카드 단계 SETTLED 를 판단이 사람 할 일로 본 HUMAN 으로 바꾸고, HUMAN 과 CAPTCHA 의 siteMessage 에 판단이 쓴 안내 한 줄을 넣는다.
