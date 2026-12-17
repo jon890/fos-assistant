@@ -16,10 +16,19 @@ test("표에 있는 사이트는 사이트로 찾고 서비스 색을 머리 띠
   assert.equal(mark.outlined, false);
 });
 
-test("사이트가 없으면 간편 로그인 이름으로 대소문자를 가리지 않고 찾는다", () => {
-  assert.equal(serviceMark(null, "카카오").letter, "K");
+test("간편 로그인 제공자도 서버가 준 도메인으로 찾고, Apple 도 로고 색을 얻는다", () => {
+  assert.equal(serviceMark("kakao.com", "카카오").letter, "K");
+  const apple = serviceMark("apple.com", "Apple");
+  assert.equal(apple.letter, "A");
+  assert.equal(apple.color, "#000000");
+});
+
+test("도메인이 없으면 이름으로 찾지 않고 이름의 첫 글자와 테마 색이다", () => {
+  const mark = serviceMark(null, "카카오");
+  assert.equal(mark.letter, "카");
+  assert.equal(mark.color, "var(--primary)");
   assert.equal(serviceMark(undefined, "google").letter, "G");
-  assert.equal(serviceMark("", "LINKEDIN").letter, "in");
+  assert.equal(serviceMark(undefined, "google").color, "var(--primary)");
 });
 
 test("바탕이 흰 서비스는 테두리를 두르고 초점 색은 글자 색이다", () => {

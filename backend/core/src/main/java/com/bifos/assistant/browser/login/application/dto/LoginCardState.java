@@ -163,9 +163,10 @@ public record LoginCardState(
 
     /**
      * 간편 로그인 선택지 하나다. {@code id} 는 고를 때 보내는 번호, {@code name} 은 제공자 사이트의 이름표, {@code label} 은 화면의 단추 글이다. 서버는
-     * 번호로 판단이 고른 단추를 찾아 누른다.
+     * 번호로 판단이 고른 단추를 찾아 누른다. {@code site} 는 판단이 정한 제공자 등록 도메인이고 화면이 이 도메인으로 로고를 찾는다. 정하지 못했으면
+     * null 이다.
      */
-    public record Choice(String id, String name, String label) {
+    public record Choice(String id, String name, String label, String site) {
     }
 
 
