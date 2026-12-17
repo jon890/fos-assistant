@@ -82,7 +82,7 @@ export function ExpandableRow({
               id={`${id}-title`}
               className={cn(
                 "break-words font-semibold",
-                preview ? "truncate" : "line-clamp-2",
+                preview ? "block truncate" : "line-clamp-2",
               )}
             >
               {title}
