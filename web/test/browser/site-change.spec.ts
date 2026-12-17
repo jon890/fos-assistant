@@ -55,10 +55,11 @@ test("사이트 변경을 접수하면 다시 열어도 선택과 체크가 남�
   await expect(keep).toBeDisabled();
   await expect(keep).toHaveCSS("opacity", "0.75");
   for (const dark of [false, true]) {
-    await card.evaluate((node, dark) => {
+    // 카드는 글자색과 바탕을 위쪽 요소에서 물려받는다. 테마를 바꾸기 전에 문서 전체의 전환을 꺼 바뀌는 중의 색을 읽지 않는다.
+    await card.evaluate((_node, dark) => {
+      for (const element of document.querySelectorAll<HTMLElement>("*"))
+        element.style.transition = "none";
       document.documentElement.classList.toggle("dark", dark);
-      for (const button of node.querySelectorAll("button"))
-        button.style.transition = "none";
     }, dark);
     const base = await readDrawnPair(card);
     expect(contrast(base.color, base.background)).toBeGreaterThanOrEqual(4.5);
