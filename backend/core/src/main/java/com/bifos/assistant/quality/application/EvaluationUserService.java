@@ -173,10 +173,16 @@ public class EvaluationUserService {
      */
     private synchronized void ensureSpecialist(CurrentUser evaluation, Agent primary, String title) {
         String name = SpecialistIntroductions.name(title);
+        // 실행 공간 정책 때문에 스킬 목록이 비어도 서비스가 맡는 범위는 기본 비서에게 보인다.
+        AgentIntroduction introduction = AgentIntroduction.of(name,
+            "경력 근거 관리, 공고 추천, 면접 연습, 이력서와 프로필 갱신을 맡아요", SpecialistIntroductions.ICON, null);
         Agent specialist = owned(evaluation).stream()
             .filter(agent -> !primary.id().equals(agent.id()) && agent.visibility() == AgentVisibility.PRIVATE && name.equals(agent.name()))
             .findFirst()
-            .orElseGet(() -> agentLifecycle.create(evaluation, SpecialistIntroductions.introduction(name, title), AgentVisibility.PRIVATE));
+            .orElseGet(() -> agentLifecycle.create(evaluation, introduction, AgentVisibility.PRIVATE));
+        if (!introduction.description().equals(specialist.description())) {
+            agentLifecycle.changeIntroduction(evaluation, specialist.code(), introduction);
+        }
         pendingToolsets.add(specialist.id(), peopleProperties.defaultToolsets());
         pendingToolsets.attempt(specialist.id());
         bindings.bind(evaluation, specialist.code(), WRITE_TOOL_CONNECTOR);

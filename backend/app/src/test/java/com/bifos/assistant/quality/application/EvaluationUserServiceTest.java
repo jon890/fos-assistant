@@ -418,6 +418,7 @@ class EvaluationUserServiceTest {
         Agent primary = service.primaryAgent(EvaluationUserService.asCurrentUser(evaluation)).orElseThrow();
         Agent specialist = agentsOf(evaluation).stream().filter(agent -> "커리어 담당".equals(agent.name())).findFirst().orElseThrow();
         assertThat(specialist.visibility()).isEqualTo(AgentVisibility.PRIVATE);
+        assertThat(specialist.description()).contains("공고 추천", "면접 연습");
         assertThat(agentsOf(evaluation)).filteredOn(agent -> "커리어 담당".equals(agent.name())).hasSize(1);
         assertThat(bindings.findByAgentId(primary.id())).hasSize(1);
         assertThat(bindings.findByAgentId(specialist.id())).hasSize(1);
