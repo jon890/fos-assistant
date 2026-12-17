@@ -82,6 +82,8 @@
 | 먼저 살펴보기 | 읽기 도구라 `CHECK_TREE_TOOLS` 에 넣는다 |
 | 원본 | `ConnectorConnectionService.catalog(user)`. 이 실행의 에이전트는 `McpCaller.originExecution()` 의 에이전트다 |
 
+이 목록은 현재 제공하는 플러그인만 담는다. 예전 연결 기록은 외부 서비스 연결 화면에서 확인한다. 사이트 연결 요청은 목록에 해당 플러그인이 없어도 공식 웹 주소로 `service_connect` 를 불러 이어 간다.
+
 결과의 이름(`title`)은 플러그인 선언의 글이다. 에이전트가 고른 글이 아니라 외부 데이터 표지(`<external-data>`)로 감싸지 않는다. 선언은 운영자가 설치한 플러그인의 것이다.
 
 ### 평가 세트

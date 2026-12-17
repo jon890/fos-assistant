@@ -56,7 +56,7 @@ class SelectedOfferApprovals implements OfferApprovals {
                 userId, conversationId, OfferStatus.CHOSEN, now)
             : offers.findByPublicIdAndUserId(offerId, userId).filter(offer -> conversationId.equals(offer.conversationId())).stream().toList();
         return candidates.stream()
-            .filter(offer -> !ConnectorManifests.REMOVED.equals(offer.connectorId()) && offer.status() == OfferStatus.CHOSEN)
+            .filter(offer -> !ConnectorManifests.unavailable(offer.connectorId()) && offer.status() == OfferStatus.CHOSEN)
             .filter(SelectedOfferApprovals::directApproval)
             .filter(offer -> Objects.equals(subtaskExecutions.findSubtaskId(offer.originExecutionId()), subtaskId))
             .findFirst()
@@ -68,7 +68,7 @@ class SelectedOfferApprovals implements OfferApprovals {
     @Override
     public boolean attach(Long userId, Selected selected, Long actionId, Instant now) {
         return offers.findByPublicIdAndUserIdForUpdate(selected.publicId(), userId)
-            .filter(offer -> !ConnectorManifests.REMOVED.equals(offer.connectorId()) && !offer.lastChoice() && offer.awaitingCheckout() && offer.expiresAt().isAfter(now)
+            .filter(offer -> !ConnectorManifests.unavailable(offer.connectorId()) && !offer.lastChoice() && offer.awaitingCheckout() && offer.expiresAt().isAfter(now)
                 && Objects.equals(offer.conversationId(), selected.conversationId())
                 && Objects.equals(offer.choice(), selected.choice()))
             .map(offer -> {

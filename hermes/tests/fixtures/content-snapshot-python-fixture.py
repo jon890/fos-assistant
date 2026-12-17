@@ -1,11 +1,8 @@
-"""Java loopback에 현재 Python producer와 실제 TS compiler의 합성 응답을 전달한다."""
+"""Java loopback에 현재 Python producer와 합성 원고 계약 자료을 전달한다."""
 
 import hashlib
 import json
-import os
 import pathlib
-import shutil
-import subprocess
 import sys
 
 root = pathlib.Path(__file__).resolve().parents[3]
@@ -18,25 +15,11 @@ try:
     case.setUpClass()
     case.setUp()
     case.enable_jobs()
-    bun = shutil.which("bun")
-    if bun is None:
-        raise RuntimeError("Bun이 필요합니다.")
-    script = (
-        'import {compileContentDraft} from "./src/content-compiler.ts";'
-        'const input = await Bun.stdin.json();'
-        'process.stdout.write(JSON.stringify(compileContentDraft(input.draft,input.assets)));'
-    )
-    compiled = subprocess.run(
-        [bun, "--no-env-file", "-e", script], cwd=fixture.CONNECTOR,
-        input=case.module._json_bytes(case.golden), stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL, env={"PATH": os.path.dirname(bun)}, timeout=10, check=True,
-    )
+    expected = case.golden["snapshot"]
+    serialized = case.module._json_bytes(expected).decode("utf-8")
     snapshot = case.module._snapshot_tool_result(CallToolResult(
-        content=[TextContent(type="text", text=compiled.stdout.decode("utf-8"))],
-        structuredContent=json.loads(compiled.stdout),
+        content=[TextContent(type="text", text=serialized)], structuredContent=expected,
     ))
-    if snapshot != case.golden["snapshot"]:
-        raise RuntimeError("현재 compiler golden이 다릅니다.")
     payload = snapshot["payload"]
     payload_tuple = [payload["title"], payload["category"], payload["tags"], payload["body"], payload.get("photo_dir")]
     payload_bytes = case.module._json_bytes(payload_tuple)

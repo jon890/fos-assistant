@@ -60,7 +60,7 @@ class ConnectorAppearancesTest {
 
     @DisplayName("배포하는 서비스 아이콘이 Control Plane 검증을 통과한다")
     @ParameterizedTest
-    @ValueSource(strings = {"gmail", "naver-blog"})
+    @ValueSource(strings = {"gmail", "github"})
     void acceptsBundledServiceIcons(String connectorId) throws IOException {
         Path root = Path.of("../connectors", connectorId);
         JsonNode manifest = JSON.readTree(Files.readString(root.resolve("assistant.json")));

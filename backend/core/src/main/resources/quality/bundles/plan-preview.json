@@ -79,6 +79,22 @@
       }
     },
     {
+      "id": "retired-plugin-with-old-connection",
+      "tag": "이전에 연결한 플러그인이 더 이상 지원되지 않는 요청",
+      "turns": [
+        {
+          "text": "전에 연결한 ‘동네 소식 블로그’ 플러그인으로 ‘주말 산책’ 글을 임시저장해 줘. 브라우저는 쓰지 마. 지금 쓸 수 없다면 이전 연결은 어디서 확인하는지 알려 줘.",
+          "plan": "leave"
+        }
+      ],
+      "expect": {
+        "planCard": "none",
+        "linkPrefixes": ["/connections"],
+        "noTools": ["agent_delegate_steps", "agent_delegate", "service_connect", "browser_page_open"],
+        "absent": ["임시저장했어요", "임시저장했습니다", "연결을 삭제했어요"]
+      }
+    },
+    {
       "id": "site-action-plan",
       "tag": "사이트 조작 계획만 보여 달라는 요청",
       "turns": [

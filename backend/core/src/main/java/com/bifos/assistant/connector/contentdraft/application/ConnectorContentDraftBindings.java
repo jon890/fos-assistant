@@ -1,10 +1,11 @@
 package com.bifos.assistant.connector.contentdraft.application;
 
-import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindingAccess;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftSnapshotHash;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftBindingStamp;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftBindingChoiceException;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
@@ -85,6 +86,9 @@ public class ConnectorContentDraftBindings implements ContentDraftBindingAccess 
         }
         if (!user.id().equals(connection.userId())) {
             return "connection-owner";
+        }
+        if (ConnectorManifests.unavailable(connection.connectorId())) {
+            return "connector-removed";
         }
         if (binding.status() != BindingStatus.READY) {
             return "binding-" + binding.status();

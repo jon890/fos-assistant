@@ -87,7 +87,7 @@ public class CheckoutDrafts {
 
 
     static boolean requested(ProductOffer offer) {
-        if (ConnectorManifests.REMOVED.equals(offer.connectorId())) {
+        if (ConnectorManifests.unavailable(offer.connectorId())) {
             return false;
         }
         var flag = offer.choice() == null ? null : JSON.readTree(offer.choice()).path("final_purchase");
