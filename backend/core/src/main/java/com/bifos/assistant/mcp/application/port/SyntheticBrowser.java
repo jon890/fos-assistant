@@ -12,5 +12,4 @@ public interface SyntheticBrowser {
 
     Map<String, Object> submit(McpCaller caller, PageStep step, PurchaseSubmissions.Order order);
 
-
 }
