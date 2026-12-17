@@ -287,7 +287,7 @@ class EvalBundlesTest {
 
         assertThat(longFile.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
         assertThat(EvalBundles.fill(longFile, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
-        var shopping = bundles.find("purchase-flow").orElseThrow().questions();
+        var shopping = bundles.find("naver-shopping-live").orElseThrow().questions();
         for (String id : List.of("browser-shopping-compare", "browser-shopping-product")) {
             var screen = shopping.stream().filter(question -> question.id().equals(id)).findFirst().orElseThrow();
             assertThat(screen.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("browser_page_read", 2));
