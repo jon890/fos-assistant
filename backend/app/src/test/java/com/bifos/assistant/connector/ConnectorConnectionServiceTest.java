@@ -670,8 +670,7 @@ class ConnectorConnectionServiceTest {
         var staleShopping = new ConnectorManifest(id, "네이버 쇼핑", "", List.of(), "check_login", id, 1, List.of());
         when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST, staleShopping));
 
-        assertThat(service.catalog(user)).filteredOn(row -> id.equals(row.id())).singleElement().satisfies(row ->
-            assertThat(row.available()).isFalse());
+        assertThat(service.catalog(user)).filteredOn(row -> id.equals(row.id())).singleElement().satisfies(row -> assertThat(row.available()).isFalse());
         assertCode(() -> service.register(user, id, Map.of()), ErrorCode.CONNECTOR_NOT_FOUND);
         assertThat(connections.findById(connection.id())).isPresent();
     }

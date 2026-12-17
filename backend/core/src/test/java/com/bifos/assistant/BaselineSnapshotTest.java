@@ -185,11 +185,11 @@ class BaselineSnapshotTest {
             SELECT id, document_key, content, revision FROM memory
             WHERE scope = 'SERVICE' AND collection = 'task-knowledge' AND document_key LIKE 'naver-shopping--file--%'
             """, (ResultSet row) -> {
-                String file = PlaybookFormat.pathOf(row.getString("document_key"));
-                String text = row.getString("content");
-                contents.put(file, text);
-                files.put(file, new PlaybookFile(row.getLong("id"), file, text, row.getInt("revision"), null));
-            });
+            String file = PlaybookFormat.pathOf(row.getString("document_key"));
+            String text = row.getString("content");
+            contents.put(file, text);
+            files.put(file, new PlaybookFile(row.getLong("id"), file, text, row.getInt("revision"), null));
+        });
         var selected = PlaybookRoutes.ordinary(new PlaybookSite(PlaybookFormat.parse(site, contents), files));
         assertThat(selected.playbook().sections()).extracting(Playbook.Section::key)
             .contains("browser-search", "browser-product", "browser-history").doesNotContain("past-purchases");
