@@ -18,6 +18,7 @@ import {
   elementSelector,
   pageExpression,
   selectorEngine,
+  submittableAddress,
 } from "../service/page-read.ts";
 import { DeadlineExceeded } from "../service/operations.ts";
 import { ScreenService } from "../service/screen-service.ts";
@@ -1215,6 +1216,55 @@ test("HTTP와 결제 내역 주소를 열고 계정 정보가 든 웹 주소는 
     false,
   );
   assert.equal(readableAddress("file:///checkout"), false);
+});
+
+test("일반 탭에서 여는 주문서 주소라도 양식 제출의 목적지로는 거절한다", () => {
+  const shop = "https://shop.example.test/";
+  for (const url of [
+    shop + "order/submit",
+    shop + "item?submit_order=true",
+    shop + "item?%70ay=1",
+    shop + "%2573ubmit",
+    shop + "#/order/sheet",
+    shop + "주문하기",
+    shop + "결제하기",
+    shop + "orderSheet",
+    shop + "paymentForm",
+    shop + "Checkout.html",
+    shop + "onestepcheckout/",
+    shop + "onepagecheckout",
+    shop + "checkoutv2",
+    shop + "paymentmethods",
+    shop + "order_draw_sheet",
+    shop + "order-draw-sheet",
+    shop + "12345/checkouts/abc",
+    shop + "payments/new",
+    "https://checkout.example.com/",
+    "https://pay.example.com/",
+    "https://pay.example.com/pc/history?pay=1",
+    "https://pay.example.com/pc/history/submit",
+    "https://pay.checkout.example.com/pc/history",
+  ]) {
+    assert.equal(readableAddress(url), true, url);
+    assert.equal(submittableAddress(url), false, url);
+  }
+});
+
+test("주문 내역과 일반 주소는 양식 제출의 목적지로 허용한다", () => {
+  const shop = "https://shop.example.test/";
+  for (const url of [
+    shop + "주문내역",
+    shop + "?next=%2Forder",
+    shop + "item?confirm=true",
+    shop + "order",
+    shop + "usb-c-charger",
+    shop + "#/order",
+    "https://border.example.com/",
+    "https://pay.example.com/pc/history",
+    "https://pay.example.com/pc/history?keyword=milk&page=1",
+  ]) {
+    assert.equal(submittableAddress(url), true, url);
+  }
 });
 
 test("카드로 허락한 일반 입력도 다음 단계 전에 인증 화면이 되면 멈춘다", async () => {

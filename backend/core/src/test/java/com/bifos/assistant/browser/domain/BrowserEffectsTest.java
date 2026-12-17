@@ -27,6 +27,57 @@ class BrowserEffectsTest {
 
 
     @Test
+    @DisplayName("일반 탭에서 여는 주문서 주소라도 상품 원문 요청에서는 거절한다")
+    void blocksCheckoutAddressesForProductRead() {
+        for (String url : List.of(
+            SHOP + "order/submit",
+            SHOP + "item?submit_order=true",
+            SHOP + "item?%70ay=1",
+            SHOP + "%2573ubmit",
+            SHOP + "#/order/sheet",
+            SHOP + "주문하기",
+            SHOP + "결제하기",
+            SHOP + "orderSheet",
+            SHOP + "paymentForm",
+            SHOP + "Checkout.html",
+            SHOP + "onestepcheckout/",
+            SHOP + "onepagecheckout",
+            SHOP + "checkoutv2",
+            SHOP + "paymentmethods",
+            SHOP + "order_draw_sheet",
+            SHOP + "order-draw-sheet",
+            SHOP + "12345/checkouts/abc",
+            SHOP + "payments/new",
+            "https://checkout.example.com/",
+            "https://pay.example.com/",
+            "https://pay.example.com/pc/history?pay=1",
+            "https://pay.example.com/pc/history/submit",
+            "https://pay.checkout.example.com/pc/history")) {
+            assertThat(BrowserEffects.readable(url)).as(url).isTrue();
+            assertThat(BrowserEffects.productReadable(url)).as(url).isFalse();
+        }
+    }
+
+
+    @Test
+    @DisplayName("주문 내역과 일반 주소는 상품 원문을 요청할 수 있다")
+    void allowsHistoryAndOrdinaryAddressesForProductRead() {
+        for (String url : List.of(
+            SHOP + "주문내역",
+            SHOP + "?next=%2Forder",
+            SHOP + "item?confirm=true",
+            SHOP + "order",
+            SHOP + "usb-c-charger",
+            SHOP + "#/order",
+            "https://border.example.com/",
+            "https://pay.example.com/pc/history",
+            "https://pay.example.com/pc/history?keyword=milk&page=1")) {
+            assertThat(BrowserEffects.productReadable(url)).as(url).isTrue();
+        }
+    }
+
+
+    @Test
     @DisplayName("일반 도구는 구매 맡김용 동작을 직접 보낼 수 없다")
     void rejectsDelegatedEffectInOrdinaryActions() {
         assertThat(BrowserEffects.allows(SHOP, click("delegated"))).isFalse();
