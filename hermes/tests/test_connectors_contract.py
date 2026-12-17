@@ -33,8 +33,7 @@ TOOL_NAME_WORDS_RE = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)+")
 # 설명은 영어 요지 한 문장으로 시작한다. 첫 `.` 까지가 ASCII 이고 세 글자 이상의 낱말이 셋 이상이다.
 ENGLISH_LEAD_RE = re.compile(r"([A-Za-z0-9 ,'()/-]+)\.(\s|$)")
 # 영어 요지 검사를 받지 않는 플러그인이다. **늘리지 않는다.** 설명을 고치는 PR 에서 목록에서 뺀다.
-# 토스증권은 설명을 바꾸면 manifest SHA 가 바뀌어 열린 금융 승인이 무효가 되고, Gmail 과 네이버 블로그는 설명이 모델 지시문이라
-# 따로 동작을 확인해야 한다.
+# 토스증권은 설명을 바꾸면 manifest SHA 가 바뀌어 열린 금융 승인이 무효가 되고, Gmail 은 설명이 모델 지시문이라 따로 동작을 확인해야 한다.
 ENGLISH_LEAD_EXEMPT = frozenset({"gmail", "tossinvest"})
 # 대표 설명은 할 수 있는 일과 승인 범위를 쓴다. 사이트 로그인 안내는 대화 안 로그인 카드가 맡으므로 로그인 절차나
 # 로그인한 브라우저를 전제로 하는 낱말을 쓰지 않는다(docs/features/connectors/connector-tiers/design.md 의 DECISION6).
@@ -275,7 +274,8 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
             problems.append(".mcp.json 의 command 가 bun 이 아니다: %r" % server.get("command"))
         entry = "dist/%s-mcp.js" % name
         # 「내 브라우저」 를 쓰는 플러그인의 dotenv 차단은 필수다. 다른 옵션이나 인자 순서는 허용하지 않는다.
-        expected_args = (["--no-env-file"] if read_json(root / "assistant.json").get("owner_browser_env") else []) + ["${CLAUDE_PLUGIN_ROOT}/" + entry]
+        expected_args = ["--no-env-file"] if declared.get("owner_browser_env") else []
+        expected_args.append("${CLAUDE_PLUGIN_ROOT}/" + entry)
         if server.get("args") != expected_args:
             problems.append(".mcp.json 이 빌드한 묶음 파일 하나를 실행하지 않는다")
         if not (root / entry).is_file():
