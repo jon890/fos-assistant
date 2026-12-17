@@ -70,18 +70,20 @@ class McpBrowserActPlanTest {
         var log = new PageActLog(new WorkLogContext(7L, null, null, null, null), "k");
         var view = PageActScreen.seen(new ScreenRead("TAB1", READ, null), List.of());
         var beans = new StaticListableBeanFactory();
-        beans.addBean("popup", (PaymentPopupGrant)(userId, conversationId, tab, read, steps) -> switch (steps.getFirst().ref()) {
+        beans.addBean("popup", (PaymentPopupGrant)(userId, conversationId, tab, read, steps) -> switch (steps.isEmpty() ? "" : steps.getFirst().ref()) {
             case "e3" -> PaymentPopupGrant.Decision.ALLOW;
-            case "e1" -> PaymentPopupGrant.Decision.REFUSE;
+            case "", "e1" -> PaymentPopupGrant.Decision.REFUSE;
             default -> PaymentPopupGrant.Decision.NONE;
         });
         var plan = new McpBrowserActPlan(RESOURCES, null, null, beans.getBeanProvider(PaymentPopupGrant.class));
 
-        assertThat(plan.paymentPopup(acts, caller(7L), view, List.of(PageStep.click("e8")), false, log)).as("넘긴 탭이 아니다").isEmpty();
-        assertThat(String.valueOf(plan.paymentPopup(acts, caller(7L), view, List.of(PageStep.click("e1")), false, log).orElseThrow()))
+        assertThat(plan.paymentPopup(acts, caller(7L), view, List.of(PageStep.click("e8")), false, false, log)).as("넘긴 탭이 아니다").isEmpty();
+        assertThat(String.valueOf(plan.paymentPopup(acts, caller(7L), view, List.of(PageStep.click("e1")), false, false, log).orElseThrow()))
             .contains("payment_popup_refused", "사람에게 넘긴다");
+        assertThat(String.valueOf(plan.paymentPopup(acts, caller(7L), view, List.of(PageStep.click("e3")), false, true, log).orElseThrow()))
+            .contains("page_changed");
         Mockito.verifyNoInteractions(acts);
-        assertThat(String.valueOf(plan.paymentPopup(acts, caller(7L), view, List.of(PageStep.click("e3")), false, log).orElseThrow()))
+        assertThat(String.valueOf(plan.paymentPopup(acts, caller(7L), view, List.of(PageStep.click("e3")), false, false, log).orElseThrow()))
             .contains("payment_popup", "done");
         var scope = caller(7L).browserTabScope();
         Mockito.verify(acts).dismissPaymentPopup(7L, view, "e3", log, scope);
@@ -97,11 +99,11 @@ class McpBrowserActPlanTest {
 
 
     @Test
-    @DisplayName("접속하지 못한 화면(page_unreachable)은 같은 주소를 다시 열지 말고 사용자에게 알리라고 안내한다")
-    void unreachableAsksUserWithoutReopening() {
+    @DisplayName("접속 실패의 원인을 알 수 없는 화면은 멈추고 사용자에게 알린다")
+    void stopsOnUnclassifiedErrorPage() {
         String text = String.valueOf(PLAN.readFailure(PageReadStatus.PAGE_UNREACHABLE));
 
-        assertThat(text).contains("page_unreachable", "접속하지 못했다", "되풀이해 열지 않는다", "사용자에게").doesNotContain("browser_tabs 로 목록을 다시 읽고");
+        assertThat(text).contains("page_unreachable", "접속하지 못했다", "사용자에게 바로 알린다").doesNotContain("browser_page_open");
     }
 
 

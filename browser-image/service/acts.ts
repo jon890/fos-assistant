@@ -1,7 +1,7 @@
 // 묶음 조작(screen.act)이다. 누르기는 단계 하나짜리 조작이다.
 //
-// 무엇을 해도 되는지는 Control Plane 이 단계의 칸으로 정해 보낸다. 서비스는 받은 대상이 지금 화면에 그대로일 때만 단계를 한다.
-// 첫 단계 전에는 모든 단계의 대상을 엄격하게 대조하고, 단계마다 직전에 화면을 다시 읽어 대상을 찾는다.
+// 무엇을 해도 되는지는 Control Plane 이 단계의 칸으로 정해 보낸다.
+// 첫 단계 전에는 모든 대상을 대조한다. 일반 단일 클릭은 같은 문서의 대상 번호가 밀려도 찾는다.
 // 계약과 판정 순서는 docs/features/browser/browser-service/design.md 의 "3단계 바꾸는 동작" 이 갖는다.
 
 import type { CDPSession, Page } from "playwright-core";
@@ -13,6 +13,7 @@ import {
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import {
   locate,
+  locateClick,
   parseTarget,
   screenRows,
   type ScreenRow,
@@ -72,6 +73,9 @@ export interface ElementCommand {
   wide?: boolean;
   effect?: string;
   payment?: { url: string; human: boolean };
+  clickKey?: string;
+  requireClickKey?: boolean;
+  url?: string;
   /** 단계 직전에 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수다. 요소를 다시 집을 때마다 그대로인지 본다. */
   seen: { document: string; state: TargetState; same: number };
 }
@@ -156,6 +160,18 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
       (action === "goto" && !isString(step.href))
     )
       return null;
+    if (
+      target.clickMatch &&
+      (body.steps.length !== 1 ||
+        action !== "click" ||
+        target.kind !== "button" ||
+        target.human ||
+        target.state !== "" ||
+        step.allowHuman === true ||
+        (step.effect !== "write" &&
+          !/^(expand|details|wide):/.test(String(step.effect))))
+    )
+      return null;
     steps.push({
       action,
       target,
@@ -179,6 +195,7 @@ async function perform(
   rules: SiteRules,
   timeout: number,
   payment?: ElementCommand["payment"],
+  click?: Pick<ElementCommand, "clickKey" | "requireClickKey" | "url">,
 ): Promise<Outcome> {
   const command: ElementCommand = {
     ref: row.ref,
@@ -191,6 +208,7 @@ async function perform(
       : {}),
     seen,
     ...(payment ? { payment } : {}),
+    ...click,
   };
   if (
     step.effect &&
@@ -293,7 +311,10 @@ export async function runAct(
       value = await driver.read();
     } catch {
       // 앞 단계가 페이지를 옮기는 중이면 읽지 못한다
-      if (index === 0) throw new ScreenFailure("page_changed");
+      if (index === 0) {
+        if (step.target.clickMatch) changedClick("read");
+        throw new ScreenFailure("page_changed");
+      }
       return stop("changed");
     }
     const url = isString(value?.url) ? value.url : "";
@@ -302,8 +323,11 @@ export async function runAct(
     if (
       index === 0 &&
       (url !== request.documentUrl || value.document !== request.document)
-    )
+    ) {
+      if (step.target.clickMatch)
+        changedClick(url !== request.documentUrl ? "url" : "document");
       throw new ScreenFailure("page_changed");
+    }
     // 첫 단계 뒤에는 같은 문서인지만 본다. 앞 단계가 문서는 두고 주소만 바꾸는 사이트(pushState, # 조각)가 있다.
     // 주소가 바뀌었으면 사이트 판정을 다시 하고, 응답의 직전 주소에는 실제로 본 주소를 넣는다
     if (value.document !== request.document) return stop("changed");
@@ -315,14 +339,23 @@ export async function runAct(
       }
     }
     const rows = screenRows(value, publicUrl);
+    const match = step.target.clickMatch;
     if (index === 0) {
       allowSite(url, rules);
       // 승인 지문과 같은 엄격한 비교다. 모든 단계의 대상이 그대로여야 첫 단계를 시작한다
-      if (!request.steps.every((each) => unchanged(rows, each.target)))
+      if (
+        !match &&
+        !request.steps.every((each) => unchanged(rows, each.target))
+      )
         throw new ScreenFailure("page_changed");
     }
-    const row =
-      index === 0 ? unchanged(rows, step.target) : locate(rows, step.target);
+    const click = match && locateClick(rows, step.target, match);
+    if (typeof click === "string") changedClick(click);
+    const row = click
+      ? click.row
+      : index === 0
+        ? unchanged(rows, step.target)
+        : locate(rows, step.target);
     // 일회 권한을 소비한 확정과 별도로 판단한 팝업 거절만 받는다. 예전 allowHuman 표시로는 열리지 않는다.
     // 확정은 결제 화면 안에서 판단이 고른 단추다. 사람 몫이면 결제 확정류만 받고 비밀 칸과 키패드는 받지 않는다
     const delegated = step.effect === "delegated";
@@ -330,6 +363,13 @@ export async function runAct(
     const payment = confirm || step.effect === "payment-dismiss";
     const paymentScreen =
       (value as { payment_screen?: unknown }).payment_screen === true;
+    if (match && paymentScreen) changedClick("payment_screen");
+    if (
+      match &&
+      (value as { authentication_required?: unknown })
+        .authentication_required === true
+    )
+      changedClick("authentication_required");
     if (
       !row ||
       (confirm
@@ -342,8 +382,10 @@ export async function runAct(
       (step.free &&
         !row.free &&
         !(step.wide && step.action === "click" && row.wide))
-    )
+    ) {
+      if (match) changedClick("human_only,free_click");
       return stop("changed");
+    }
     result.steps.push({
       beforeUrl: url,
       document: request.document,
@@ -390,8 +432,10 @@ export async function runAct(
         !readableAddress(url) ||
         url !== request.documentUrl ||
         !validEffect(step, self?.effect)
-      )
+      ) {
+        if (match) changedClick("effect");
         return stop("changed");
+      }
     }
     const same = raw.filter(
       (each) => each?.kind === self?.kind && each?.label === self?.label,
@@ -405,14 +449,28 @@ export async function runAct(
         rules,
         timeout,
         payment ? { url, human: row.human } : undefined,
+        click && match
+          ? { clickKey: match.key, requireClickKey: click.requireClickKey, url }
+          : undefined,
       );
     } catch {
       outcome = "failed";
     }
-    if (outcome !== "ok") return stop(outcome);
+    if (outcome !== "ok") {
+      if (match && outcome === "changed")
+        console.info(
+          "브라우저 화면 비교 거절 stage=click_locator fields=target",
+        );
+      return stop(outcome);
+    }
     result.done++;
   }
   return result;
+}
+
+function changedClick(fields: string): never {
+  console.info(`브라우저 화면 비교 거절 stage=click_service fields=${fields}`);
+  throw new ScreenFailure("page_changed");
 }
 
 /**

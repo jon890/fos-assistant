@@ -9,7 +9,7 @@
 맥에 Docker(Desktop 등 compose 가 되는 런타임), Java 와 Node(버전은 `.tool-versions`), Git 이 있어야 한다. Control Plane jar 는 저장소의 Gradle wrapper 가 만든다.
 
 1. 메인 체크아웃 root 에 `.env.local` 을 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
-2. 저장소 root 에서 `node scripts/dev/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.
+2. 저장소 root 에서 `node infra/local/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.
 3. Codex 계정을 연결한다(아래 "모델 계정"). 연결한 뒤 `up` 을 한 번 더 돌린다.
 4. 회귀를 돌린다(아래 "시나리오 돌리기"). Google 로그인 없이 돈다. 화면을 쓰려면 Google 칸을 채우고 `http://localhost:47300` 에 `ASSISTANT_FIRST_ADMIN_EMAIL` 의 계정으로 들어간다.
 5. Claude 구독을 쓰려면 설정의 "AI 구독" 에 토큰을 넣고 관리자 "모델" 화면에서 Claude 범주를 켠다.
@@ -20,6 +20,10 @@
 | --- | --- |
 | Hermes root 설정의 `model` 절 | 운영과 같은 `openai-codex` 와 기본 모델. 새 profile 이 이 절을 물려받는다. 없으면 실행마다 "not connected to any AI provider" 로 끝난다 |
 | 그룹 모델 단계표 | 비었을 때만 Instant, Medium, High 칸을 Codex 모델 하나와 추론 강도 low, medium, high 로 채우고 기본 칸을 Medium 으로 둔다. Codex 로그인 전이면 채우지 못했다고 알리고, 로그인 뒤 `up` 을 다시 돌리면 채운다 |
+| 브라우저 중계 서명 비밀 | Control Plane 이 뜨면 관리자 API 로 상태를 확인하고 비었을 때만 만든다. 이미 연결한 브라우저가 쓰는 값은 유지한다 |
+| 기본 도구 | 격리 실행 공간이 필요한 도구의 대기를 끝내고, 웹 검색처럼 그 공간이 필요 없는 대기 도구는 켠다. 이 로컬 스택에는 실행 공간 정책을 설치하지 않는다 |
+
+브라우저 중계 서명 비밀 준비가 실패하면 `up` 은 이유를 알리고 멈춘다. 이미 띄운 컨테이너는 계속 실행되며, 실패 원인을 해결한 뒤 `up` 을 다시 돌리면 나머지 준비도 이어진다.
 
 MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클라이언트 기본 비밀번호(`MYSQL_PWD`)는 주지 않는다. 주면 빈 볼륨의 첫 초기화에서 공식 이미지의 초기화 스크립트가 root 접속을 거절당해 사용자를 만들지 못한다. 그렇게 첫 초기화가 멈춘 볼륨은 `down` 뒤 볼륨 `fos-local-mysql` 을 지우고 다시 띄운다.
 
@@ -27,15 +31,18 @@ MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클�
 
 구성은 [`compose.yml`](compose.yml) 이 갖는다. `local-stack.ts` 는 그 앞의 준비(사용자 파일 칸 검사, 로컬 비밀값, 고정 commit 원본, 대시보드 plugin 묶음, 플러그인 묶음, Control Plane jar)만 하고 compose 를 부른다.
 
+저장소 root에서 `npm --prefix test run local-stack -- status` 로도 같은 명령을 실행한다. 기존 지시서의 `scripts/dev/local-stack.ts` 는 이 진입점으로 넘긴다.
+
 ```bash
 # cwd: 저장소 root
-node scripts/dev/local-stack.ts up                 # 모두 띄운다. 바뀐 것만 다시 만든다
-node scripts/dev/local-stack.ts up backend         # Control Plane 만 다시 만들어 띄운다(Gradle bootJar 뒤 컨테이너 교체)
-node scripts/dev/local-stack.ts compose build web  # 같은 env 파일로 docker compose 를 그대로 부른다
-node scripts/dev/local-stack.ts status
-node scripts/dev/local-stack.ts logs hermes --follow   # mysql, docker-proxy, hermes, backend, web
-node scripts/dev/local-stack.ts down               # 컨테이너만 내린다. 로컬 데이터는 남는다
-node scripts/dev/local-stack.ts reset-db           # Control Plane DB 와 그것이 만든 profile, profile 키만 비우고 다시 띄운다
+node infra/local/local-stack.ts up                 # 모두 띄운다. 바뀐 것만 다시 만든다
+node infra/local/local-stack.ts up backend         # Control Plane 만 다시 만들어 띄운다(Gradle bootJar 뒤 컨테이너 교체)
+node infra/local/local-stack.ts up backend --no-deps # compose 로 Control Plane 만 띄운 뒤 MCP 연결을 확인한다
+node infra/local/local-stack.ts compose build web  # 같은 env 파일로 docker compose 를 그대로 부른다
+node infra/local/local-stack.ts status
+node infra/local/local-stack.ts logs hermes --follow   # mysql, docker-proxy, hermes, backend, web
+node infra/local/local-stack.ts down               # 컨테이너만 내린다. 로컬 데이터는 남는다
+node infra/local/local-stack.ts reset-db           # Control Plane DB 와 그것이 만든 profile, profile 키만 비우고 다시 띄운다
 ```
 
 | 서비스 | 만드는 법 | 맥에서 여는 주소 |
@@ -51,7 +58,7 @@ node scripts/dev/local-stack.ts reset-db           # Control Plane DB 와 그것
 테스트 데이터만 비우려면 `reset-db` 를 쓴다. DB 를 지웠다 만들고, Control Plane 이 만든 Hermes profile(관리 표식이 있는 것)과 profile 키를 지운 뒤 다시 띄운다. Hermes root 의 Codex 로그인과 root 설정, 브라우저 프로필은 남긴다. DB 만 비우고 profile 을 남기면 첫 관리자 만들기가 "profile already exists" 로 실패한다.
 Codex 로그인까지 처음부터 다시 하려면 `down` 뒤 그 폴더의 `hermes-home/`, `profile-keys/` 와 볼륨 `fos-local-mysql` 을 지운다. 첫 관리자는 빈 DB 에서만 들어간다.
 
-옛 마이그레이션을 기준 스냅샷으로 합친 뒤의 main 은 옛 Flyway 이력이 남은 로컬 DB 로 뜨지 않는다. 이력에 있는 옛 버전의 파일이 없어 Flyway 검증이 멈춘다. 그런 DB 는 `reset-db` 로 비우고 띄운다([ADR-20261216 / migration-baseline](../../../backend/docs/adr/ADR-20261216-migration-baseline.md)).
+옛 마이그레이션을 기준 스냅샷으로 합친 뒤의 main 은 옛 Flyway 이력이 남은 로컬 DB 로 뜨지 않는다. 이력에 있는 옛 버전의 파일이 없어 Flyway 검증이 멈춘다. 그런 DB 는 `reset-db` 로 비우고 띄운다([ADR-20261216 / migration-baseline](../../backend/docs/adr/ADR-20261216-migration-baseline.md)).
 
 Control Plane 은 real profile(`backend/core/src/main/resources/application-real.yml`)로 뜬다. 로컬 망 안의 주소와 컨테이너 안 경로는 그 파일이, 비밀값과 맥의 경로, 이미지 태그는 compose 의 환경 변수가 갖는다.
 
@@ -60,10 +67,10 @@ Control Plane 은 real profile(`backend/core/src/main/resources/application-real
 스택 한 벌이 슬롯 하나다. 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯을 다루고, 없으면 기본 슬롯이다. worker 마다 슬롯을 따로 띄우면 Control Plane jar 를 바꾸는 작업이 스택 하나를 줄 서서 쓰지 않는다.
 
 ```bash
-node scripts/dev/local-stack.ts --slot a up
+node infra/local/local-stack.ts --slot a up
 node scripts/dev/local-regress.ts --slot a --scenario chat-today-date --repeat 3
-node scripts/dev/local-stack.ts --slot a down
-node scripts/dev/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MySQL 볼륨, 데이터 자리, 번호를 지운다
+node infra/local/local-stack.ts --slot a down
+node infra/local/local-stack.ts --slot a remove    # 슬롯의 컨테이너, MySQL 볼륨, 데이터 자리, 번호를 지운다
 ```
 
 | 칸 | 기본 슬롯 | 다른 슬롯(번호 n) |
@@ -125,9 +132,9 @@ VM 한도가 7.7GiB 면 동시에 띄울 슬롯은 기본 슬롯을 포함해 2�
 
 ```bash
 # cwd: 저장소 root
-node scripts/dev/local-stack.ts langfuse up      # Langfuse 를 띄우고 Hermes 에 plugin 을 켠다. 켜짐은 다음 up 에도 이어진다
-node scripts/dev/local-stack.ts langfuse status  # 켜짐과 컨테이너별 메모리
-node scripts/dev/local-stack.ts langfuse down    # Hermes 의 plugin 을 끄고 Langfuse 를 내린다. 기록은 남는다
+node infra/local/local-stack.ts langfuse up      # Langfuse 를 띄우고 Hermes 에 plugin 을 켠다. 켜짐은 다음 up 에도 이어진다
+node infra/local/local-stack.ts langfuse status  # 켜짐과 컨테이너별 메모리
+node infra/local/local-stack.ts langfuse down    # Hermes 의 plugin 을 끄고 Langfuse 를 내린다. 기록은 남는다
 ```
 
 - 화면은 `http://localhost:47330` 이다(`FOS_LOCAL_LANGFUSE_PORT` 로 바꾼다). 로그인 주소와 비밀번호는 데이터 자리의 `langfuse/login.txt` 를 열어 본다. 스크립트는 출력하지 않는다.
@@ -169,10 +176,10 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
   - 다른 슬롯은 새로 로그인하지 않는다. 공용 폴더에 로그인이 없으면 멈추고 기본 슬롯을 한 번 `up` 하라고 알린다.
 
   ```bash
-  node scripts/dev/local-stack.ts login codex
+  node infra/local/local-stack.ts login codex
   ```
 
-- Claude 구독(사용자마다): 맥에서 `claude setup-token` 으로 로컬용 토큰을 새로 만들어 로컬 web 설정의 "AI 구독" 에 넣는다. Control Plane 이 그 사용자의 비공개 에이전트 profile 에 넣는다([Claude 구독](../../../docs/features/admin/claude-subscription/README.md)).
+- Claude 구독(사용자마다): 맥에서 `claude setup-token` 으로 로컬용 토큰을 새로 만들어 로컬 web 설정의 "AI 구독" 에 넣는다. Control Plane 이 그 사용자의 비공개 에이전트 profile 에 넣는다([Claude 구독](../../docs/features/admin/claude-subscription/README.md)).
 
 서비스(네이버, 쿠팡, Gmail 등)는 로컬 web 에서 사람이 직접 로그인하고 연결한다. 저장한 로그인은 그 뒤 사람 없이 쓰인다. 운영자 값(`operator_env`)이 필요한 플러그인은 로컬 목록에 넣지 않는다.
 결제 비밀번호 입력과 최종 결제 승인은 어떤 경우에도 자동으로 하지 않는다.
@@ -190,7 +197,7 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 ```
 
 시나리오는 품질 평가 API(`/api/v1/admin/quality/evals`)로 평가 전용 사용자에게 돌린다. 평가 사용자에게는 개인 Claude 구독 토큰과 사람이 저장한 로그인이 없다. 그래서 회귀는 공용 Codex 나 `--provider`, `--model` 로 고정한 모델로 돈다.
-사람 계정 칸(`human` 이 참인 시나리오)은 `--with-human` 일 때 로그인한 관리자 본인 계정으로 돈다. 실행기가 문항의 차례 글을 대화로 보내고, 사람 단계에서 멈춰 사람이 로컬 web 에서 카드와 로그인을 마치기를 기다린 뒤, 본인 대화 판정 API(`/api/v1/admin/quality/self-judge`, 로컬 스택만 켬)로 판정한다. 본인 계정의 대화와 데이터는 지우거나 되돌리지 않는다. 이 칸은 모델 사용량을 결과에 남기지 않는다. 판정 규칙은 [품질 묶음](../../../docs/features/admin/agent-quality/design.md) 의 "묶음 파일" 과 "판정" 을 그대로 쓴다.
+사람 계정 칸(`human` 이 참인 시나리오)은 `--with-human` 일 때 로그인한 관리자 본인 계정으로 돈다. 실행기가 문항의 차례 글을 대화로 보내고, 사람 단계에서 멈춰 사람이 로컬 web 에서 카드와 로그인을 마치기를 기다린 뒤, 본인 대화 판정 API(`/api/v1/admin/quality/self-judge`, 로컬 스택만 켬)로 판정한다. 본인 계정의 대화와 데이터는 지우거나 되돌리지 않는다. 이 칸은 모델 사용량을 결과에 남기지 않는다. 판정 규칙은 [품질 묶음](../../docs/features/admin/agent-quality/design.md) 의 "묶음 파일" 과 "판정" 을 그대로 쓴다.
 결과는 `~/.local/share/fos-assistant/regress/<시각>/` 에 `result.json` 과 `report.md` 로 남는다. 칸마다 가장 최근 결과와 비교해 새로 실패한 칸을 맨 위에 보이고, 칸마다 모델, 모델 호출 수, 도구 호출 수, 입력과 출력 토큰, 걸린 시간을 적는다. 답 본문과 토큰은 남기지 않는다.
 밤 실행에서 새 실패가 나오거나 실행 자체가 돌지 못하면(스택이 꺼짐, `up` 실패) 원래 checkout 의 `.orch/local-regress/` 에 알림 파일을 쓴다.
 밤 실행 예약은 원래 checkout 에서만 한다. 워크트리에서 예약하면 그 워크트리를 지운 뒤 예약이 멈추므로 거절한다. 예약 파일에는 지금 셸에서 찾은 node, docker, java, git 의 PATH 를 넣는다.
@@ -219,7 +226,7 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 
 ## 비서 제안 돌려 보기
 
-맡길 일 탭의 비서 제안은 대화 차례가 아니라서 시나리오 실행기가 돌리지 못한다. 작업자가 준비 요청과 상태 읽기로 직접 돌린다. 판정 기준은 [맡길 일 목록 설계](../../../docs/features/agent/task-catalog/design.md) 의 "근거를 보이는 제안" 이 갖는다.
+맡길 일 탭의 비서 제안은 대화 차례가 아니라서 시나리오 실행기가 돌리지 못한다. 작업자가 준비 요청과 상태 읽기로 직접 돌린다. 판정 기준은 [맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "근거를 보이는 제안" 이 갖는다.
 
 real profile 은 제안을 끈다. 아래 셸 값으로 backend 만 다시 띄워 켜고, 끝나면 값 없이 `up backend` 를 다시 돌려 끈다.
 
@@ -231,8 +238,8 @@ real profile 은 제안을 끈다. 아래 셸 값으로 backend 만 다시 띄�
 
 ```bash
 # cwd: 저장소 root. 하루 시작은 지금 바로 전 분으로 준다
-FOS_LOCAL_TASK_SUGGEST=true FOS_LOCAL_TASK_SUGGEST_DAY_START=14:05 FOS_LOCAL_CHAT_PURGE_CRON=- node scripts/dev/local-stack.ts up backend
-node scripts/dev/local-stack.ts up backend   # 끝나면 끈다
+FOS_LOCAL_TASK_SUGGEST=true FOS_LOCAL_TASK_SUGGEST_DAY_START=14:05 FOS_LOCAL_CHAT_PURGE_CRON=- node infra/local/local-stack.ts up backend
+node infra/local/local-stack.ts up backend   # 끝나면 끈다
 ```
 
 - 켜 둔 동안에는 하루 시작부터 3시간 동안 2분마다 도는 아침 작업이 로컬의 대상 사용자 모두에게 제안 실행을 열어 그 계정의 모델 토큰을 쓴다. 평가 전용 사용자는 대상이 아니다. 다른 작업자와 스택을 함께 쓰면 켜기 전에 알린다.

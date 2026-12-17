@@ -64,7 +64,7 @@ class BrowserLoginsUnjudgedTest {
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);
     private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
-    private final LoginElements elements = mock(LoginElements.class);
+    private final LoginScreens elements = mock(LoginScreens.class);
     private final LoginFill fill = mock(LoginFill.class);
     private final JudgeDoubles judge = new JudgeDoubles();
     private final List<String> savedValues = new ArrayList<>();
@@ -250,6 +250,33 @@ class BrowserLoginsUnjudgedTest {
         assertThat(savedValues).containsExactly(USER + "/" + SECRET, USER + "/" + SECRET);
         assertThat(savedStatuses).as("원격 화면에서 칸 값을 읽지 못해 쥔 값으로 저장하므로 확인 안 됨이다")
             .containsExactly(SavedLoginStatus.UNVERIFIED, SavedLoginStatus.UNVERIFIED);
+    }
+
+
+    @Test
+    @DisplayName("같은 탭이 이미 사람 확인 화면으로 판단됐으면 새 판단 전 카드는 아이디 칸 대신 판단이 쓴 안내 한 줄과 큰 화면 단추를 판단 없이 바로 보인다")
+    void knownHumanTabSkipsCredentialFields() {
+        UUID first = UUID.randomUUID();
+        logins.unjudged(first, OWNER, "coupang.com");
+        loginTabShows("Access Denied");
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"message\": \"로봇이 아닌지 묻는 확인 칸을 눌러 주세요\"}");
+        LoginCardState judged = CardFollows.unfold(logins, OWNER, first, logins.submit(OWNER, first, STUCK, values(), ORIGIN));
+        assertThat(judged.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(judged.siteMessage()).as("판단이 사람 확인으로 나온 그때 카드가 판단의 안내로 할 일을 알린다").isEqualTo("로봇이 아닌지 묻는 확인 칸을 눌러 주세요");
+        int runs = judge.runs.size();
+
+        UUID again = UUID.randomUUID();
+        logins.unjudged(again, OWNER, "coupang.com");
+        LoginCardState state = logins.view(OWNER, again, STUCK, ORIGIN);
+
+        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(state.fields()).as("아이디 칸을 먼저 받지 않는다").isEmpty();
+        assertThat(state.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(state.siteMessage()).isEqualTo("로봇이 아닌지 묻는 확인 칸을 눌러 주세요");
+        assertThat(judge.runs).as("다시 판단하지 않는다").hasSize(runs);
+        UUID other = UUID.randomUUID();
+        logins.unjudged(other, 8L, "coupang.com");
+        assertThat(logins.view(8L, other, STUCK, ORIGIN).fields()).as("다른 사용자의 카드는 이 표시를 쓰지 않는다").containsExactly("username", "password");
     }
 
 

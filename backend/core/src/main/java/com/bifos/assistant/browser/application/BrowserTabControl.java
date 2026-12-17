@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
@@ -93,6 +94,12 @@ public class BrowserTabControl {
      */
     public Optional<CdpTarget> current(Long userId) {
         return running(userId).flatMap(screens::forTool);
+    }
+
+
+    /** 로그인 잠금이 풀리기를 {@link BrowserLoginHold#SETTLE} 까지 기다린다. 풀렸으면 참이다. 화면 작업 안에서 부르지 않는다. */
+    public boolean awaitLoginReleased(Long userId) {
+        return loginHold.awaitReleased(userId, BrowserLoginHold.SETTLE);
     }
 
 
@@ -206,7 +213,7 @@ public class BrowserTabControl {
             return switch (reply) {
                 case BrowserScreenLink.Unreachable<BrowserScreenLink.Navigated> unreachable -> throw new IllegalStateException("browser service unreachable");
                 case BrowserScreenLink.Refused<BrowserScreenLink.Navigated> refused -> throw "tab_crashed".equals(refused.code())
-                    ? new CrashedTabException(refused.tabId()) : new IllegalStateException("page navigation failed code=" + refused.code());
+                    ? new CrashedTabException(refused.tabId()) : new BrowserNavigationException(refused.code(), refused.connectorId());
                 case BrowserScreenLink.Done<BrowserScreenLink.Navigated> done -> {
                     browsers.touch(userId);
                     yield new CdpTarget(done.value().tabId(), "", done.value().arrivedUrl());

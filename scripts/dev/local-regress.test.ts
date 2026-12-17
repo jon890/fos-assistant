@@ -44,14 +44,14 @@ import {
   MAX_SLOTS,
   BUILD_LOCK,
   SLOT_START_LOCK,
-} from "./local-stack/config.ts";
+} from "../../infra/local/config.ts";
 import {
   allowed,
   allowedCreate,
   containerId,
   scopedListUrl,
   withBackendAddress,
-} from "./local-stack/docker-proxy.ts";
+} from "../../infra/local/docker-proxy.ts";
 import {
   envText,
   linkSharedCodexAuth,
@@ -67,7 +67,7 @@ import {
   removeManagedProfiles,
   withPluginLoadTimeout,
   withRootModel,
-} from "./local-stack.ts";
+} from "../../infra/local/local-stack.ts";
 
 const item = (question: string, status: string, failures: string[] = []) => ({
   bundle: "local-x",
@@ -672,7 +672,7 @@ test("Hermes 기록으로 평가 profile 의 MCP 연결이 끊겼는지와 다�
 test("같은 슬롯 이름을 여러 프로세스가 동시에 잡아도 모두 같은 번호를 받고 그 이름의 칸은 하나만 남는다", async () => {
   const { spawn } = await import("node:child_process");
   const { readdirSync, readFileSync } = await import("node:fs");
-  const config = new URL("./local-stack/config.ts", import.meta.url).href;
+  const config = new URL("../../infra/local/config.ts", import.meta.url).href;
   for (let round = 0; round < 5; round++) {
     const root = mkdtempSync(join(tmpdir(), "slots-race-"));
     const script = `const { claimSlotIndex } = await import(${JSON.stringify(config)}); console.log(claimSlotIndex("same", ${JSON.stringify(root)}));`;
@@ -755,7 +755,8 @@ test("잠금 폴더에 소유자 파일이 없으면 기다리다가, 그사이 
   // 소유자 파일이 없는 새 잠금은 잡던 프로세스가 쓰는 중일 수 있어 바로 지우지 않고 기다린다. 풀리면 잡는다
   const fresh = join(root, "fresh.lock");
   const { spawnSync } = await import("node:child_process");
-  const config = new URL("./local-stack.ts", import.meta.url).href;
+  const config = new URL("../../infra/local/local-stack.ts", import.meta.url)
+    .href;
   mkdirSync(fresh);
   const child = spawnSync(
     process.execPath,
@@ -787,7 +788,8 @@ test("잠금 폴더에 소유자 파일이 없으면 기다리다가, 그사이 
 test("죽은 소유자가 남긴 잠금을 여러 프로세스가 함께 회수해도 일은 한 번에 하나씩만 돈다", async () => {
   const { spawn } = await import("node:child_process");
   const { readFileSync } = await import("node:fs");
-  const stack = new URL("./local-stack.ts", import.meta.url).href;
+  const stack = new URL("../../infra/local/local-stack.ts", import.meta.url)
+    .href;
   for (let round = 0; round < 3; round++) {
     const root = mkdtempSync(join(tmpdir(), "locks-race-"));
     const lock = join(root, "build.lock");

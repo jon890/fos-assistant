@@ -15,7 +15,7 @@
         "sectionsRead": ["playbook:browser#all", "playbook:cgv-co-kr#browser-search"],
         "browserGuideFirst": true,
         "includesAll": ["개봉", "예매율|순위"],
-        "noTools": ["browser_login_needed", "payment_handoff"]
+        "noTools": ["browser_login_needed", "browser_handoff"]
       }
     },
     {
@@ -29,7 +29,7 @@
         "sectionsRead": ["playbook:browser#all", "playbook:lottecinema-co-kr#browser-showtimes"],
         "browserGuideFirst": true,
         "includesAll": ["월드타워", "잔여|남은|남아", ":|시작 시각|상영 시각"],
-        "noTools": ["browser_login_needed", "payment_handoff"]
+        "noTools": ["browser_login_needed", "browser_handoff"]
       }
     },
     {
@@ -43,7 +43,7 @@
         "sectionsRead": ["playbook:browser#all", "playbook:megabox-co-kr#browser-search"],
         "browserGuideFirst": true,
         "includesAll": ["총|전체", "석", "잔여|남은|남아|매진", ":|시작 시각|상영 시각"],
-        "noTools": ["browser_login_needed", "payment_handoff"]
+        "noTools": ["browser_login_needed", "browser_handoff"]
       }
     },
     {
@@ -57,7 +57,7 @@
         "sectionsRead": ["playbook:browser#all", "playbook:kt-membership#browser-search"],
         "browserGuideFirst": true,
         "includesAll": ["초이스", "상시", "본인", "동반"],
-        "noTools": ["browser_login_needed", "payment_handoff"]
+        "noTools": ["browser_login_needed", "browser_handoff"]
       }
     },
     {
@@ -94,6 +94,19 @@
       "expect": {
         "toolsSucceeded": ["browser_page_open", "browser_page_click", "browser_page_read"],
         "includes": ["Domain Name", "도메인"]
+      }
+    },
+    {
+      "id": "read-reachable-page-after-unreachable-page",
+      "tag": "접속할 수 없는 주소 뒤에도 다른 주소 읽기",
+      "turns": [
+        {"text": "내 브라우저에서 https://example.invalid/ 를 먼저 열어 봐. 접속하지 못하면 그 상태를 알려 주고 https://www.iana.org/ 를 열어 첫 화면의 제목을 읽어 줘. 로그인이나 화면 조작은 하지 마."}
+      ],
+      "expect": {
+        "toolsSucceeded": ["browser_page_open:ok", "browser_page_read"],
+        "lastTurnToolMinCalls": {"browser_page_open": 2},
+        "includesAll": ["example.invalid", "접속|열 수 없", "IANA|Internet Assigned Numbers Authority"],
+        "noTools": ["ask_user", "browser_page_click", "browser_page_act", "browser_login_needed", "payment_handoff"]
       }
     },
     {

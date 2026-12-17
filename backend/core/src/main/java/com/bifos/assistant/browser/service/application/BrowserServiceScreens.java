@@ -179,14 +179,6 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     }
 
 
-    @Override
-    public Reply<String> openTemporary(Target target) {
-        return reply(ServiceOperation.SCREEN_TEMPORARY_OPEN, client.call(
-            ServiceOperation.SCREEN_TEMPORARY_OPEN, target.containerId(), target.cdp(), DEADLINE, false, LOGIN, json(Map.of())), List.of(),
-            result -> tabId(result.path("tabId")));
-    }
-
-
     /**
      * 서비스의 답을 포트의 결과로 옮긴다. 결과가 없는 동작({@code Void})은 {@code read} 가 빈 값을 주고 그대로 성공이다.
      */
@@ -433,6 +425,9 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         target.put("state", sent.state());
         if (sent.rows() != null) {
             target.put("rows", sent.rows());
+        }
+        if (sent.clickMatch() != null) {
+            target.put("clickMatch", Map.of("key", sent.clickMatch().key(), "names", sent.clickMatch().names()));
         }
         return target;
     }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -235,7 +236,9 @@ class McpMediaObservationToolTest {
                 "memory_remember");
         var handlers = (Map<?, ?>)ReflectionTestUtils.getField(controller, "handlers");
         var screenHandlers = (Map<?, ?>)ReflectionTestUtils.getField(browserTabs, "screenHandlers");
-        var registeredNames = Stream.concat(handlers.keySet().stream(), screenHandlers.keySet().stream()).map(Object::toString).toList();
+        var registeredNames = Stream.concat(handlers.keySet().stream(), screenHandlers.keySet().stream()).map(Object::toString)
+            .filter(name -> !McpPaymentTools.OLD_HANDOFF.equals(name)).toList();
+        // 옛 이름 payment_handoff 는 새 이름을 쓰라는 거절만 돌려주는 숨은 별칭이라 도구 목록에 없다.
         // 계획 보이기와 간편인증 카드가 기본으로 켜져 있어 계획 시작 도구와 간편인증 카드 도구까지 모든 도구가 목록에 있다.
         assertThat(list).extracting(item -> item.path("name").asString())
             .containsExactlyInAnyOrderElementsOf(registeredNames);

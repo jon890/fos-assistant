@@ -11,7 +11,7 @@ import { BRAND_BUTTON, LARGE_OUTLINE } from "./login-card-parts";
  * 계약은 docs/features/browser/in-chat-login/design.md 의 「PR9 동의와 계정 고르기」 가 갖는다.
  */
 
-/** 카드로 그릴 동의나 계정 고르기가 있는가. 없으면 카드로 할 수 없는 화면이라 큰 「화면에서 직접 할게요」 를 둔다. */
+/** 카드로 그릴 동의나 계정 고르기가 있는가. 없으면 카드로 할 수 없는 화면이라 큰 「화면 열기」 를 둔다. */
 export function hasProviderPick(state: LoginCardState | null): boolean {
   if (state?.step === "CONSENT") return Boolean(state.consent?.allow);
   if (state?.step === "ACCOUNT") return state.accounts.length > 0;

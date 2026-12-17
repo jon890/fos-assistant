@@ -68,11 +68,17 @@ export type Handoff = {
 };
 
 /**
+ * 사용자가 넘기라고 해서 넘긴 카드의 한 줄(`note`)이다. 새 종류 없이 이 글로 그 카드를 알아본다. Control Plane 의
+ * `ControlPlaneApprovals.USER_ASKED_NOTE` 와 같아야 한다.
+ */
+export const USER_ASKED_NOTE = "말씀하신 대로 화면을 넘겼어요.";
+
+/**
  * 「돌려주기」 가 그 대화의 열린 넘기기가 있을 때 보내는 글이다. `HUMAN_BROWSER` 카드의 「다 했어요」 와 같다.
  * 동작은 `docs/features/browser/browser-cowork/design.md` 의 「PR3 사람 잠금」 이 갖는다.
  */
 export const HUMAN_BROWSER_DONE =
-  "「내 브라우저」를 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.";
+  "화면을 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.";
 
 /**
  * 단계마다 카드 제목과 「다 했어요」 가 보내는 글의 가운데 문장이다. 보낼 때는 `handoffDoneText` 가 사이트 이름과 끝 말을 붙인다. 제목은 Control Plane 의 `HandoffNeed.title()` 과 같다.
@@ -83,27 +89,27 @@ export const HANDOFF_TEXT: Record<
   { title: string; done: string }
 > = {
   LOGIN: {
-    title: "「내 브라우저」에서 로그인해 주세요",
-    done: "「내 브라우저」에서 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+    title: "로그인 화면이 떴어요",
+    done: "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
   },
   CAPTCHA: {
-    title: "「내 브라우저」에서 보안 확인을 풀어 주세요",
-    done: "「내 브라우저」에서 보안 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+    title: "그림 글자 확인이 떴어요",
+    done: "그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
   },
   DEVICE_CHECK: {
-    title: "「내 브라우저」에서 기기 인증을 해 주세요",
-    done: "「내 브라우저」에서 기기 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+    title: "본인 인증이 떴어요",
+    done: "본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
   },
   BOT_CHECK: {
-    title: "「내 브라우저」에서 자동 접속 확인을 풀어 주세요",
-    done: "「내 브라우저」에서 자동 접속 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+    title: "사람 확인이 떴어요",
+    done: "사람 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
   },
   UNEXPECTED_PAGE: {
-    title: "「내 브라우저」에서 화면을 확인해 주세요",
-    done: "「내 브라우저」에서 화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.",
+    title: "화면을 넘겼어요",
+    done: "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.",
   },
   HUMAN_BROWSER: {
-    title: "「내 브라우저」를 직접 쓰는 동안 멈췄어요",
+    title: "직접 쓰시는 동안 비서가 멈췄어요",
     done: HUMAN_BROWSER_DONE,
   },
   CONNECTION: {
@@ -113,23 +119,23 @@ export const HANDOFF_TEXT: Record<
   // 간편인증을 마친 화면은 새로 연 인증 탭에 남아 비서가 지금 화면을 다시 읽게 한다. Control Plane 의 `HandoffLoginContinuation` 과 같은 글이다
   SIMPLE_AUTH: {
     title: "간편인증이 필요해요",
-    done: "「내 브라우저」에서 간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.",
+    done: "간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.",
   },
   PAYMENT: {
-    title: "「내 브라우저」에서 결제해 주세요",
-    done: "「내 브라우저」에서 결제를 마쳤어요. 주문을 확인해 주세요.",
+    title: "결제 차례예요",
+    done: "결제를 마쳤어요. 주문을 확인해 주세요.",
   },
   PAYMENT_AUTH: {
-    title: "「내 브라우저」에서 결제 인증을 마쳐 주세요",
-    done: "「내 브라우저」에서 결제 인증을 마쳤어요. 주문을 확인해 주세요.",
+    title: "결제 인증 화면이 떴어요",
+    done: "결제 인증을 마쳤어요. 주문을 확인해 주세요.",
   },
   TAB_CHECK: {
-    title: "「내 브라우저」에 열린 탭을 확인해 주세요",
-    done: "「내 브라우저」에서 탭을 확인했어요.",
+    title: "주문서 결과를 확인하지 못했어요",
+    done: "탭을 확인했어요.",
   },
   HUMAN_STEP: {
-    title: "「내 브라우저」에서 마지막 단계를 직접 해 주세요",
-    done: "「내 브라우저」에서 마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요.",
+    title: "마지막 단추 앞에서 멈췄어요",
+    done: "마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요.",
   },
 };
 

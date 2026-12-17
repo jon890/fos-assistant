@@ -50,7 +50,7 @@ public class AccountPicks {
     private final OwnedTextCipher cipher;
     private final SavedLogins savedLogins;
     private final SavedLoginWorkLogs workLogs;
-    private final LoginElements elements;
+    private final LoginScreens elements;
 
 
     /**

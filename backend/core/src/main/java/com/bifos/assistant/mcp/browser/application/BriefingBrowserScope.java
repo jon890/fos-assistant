@@ -333,12 +333,6 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
     }
 
 
-    /** 브라우저를 켤 자리가 없어 기다렸지만 아직 없다는 결과다. 같은 호출을 다시 하면 이어서 기다린다. */
-    public Map<String, Object> capacityWait() {
-        return refuse(CAPACITY_WAIT, resources.text(BrowserToolText.CAPACITY_WAIT_MESSAGE), resources.text(BrowserToolText.CAPACITY_WAIT_NEXT));
-    }
-
-
     /** 자리를 기다릴 상한이다. 지금 서비스의 마감보다 길게 기다리지 않는다. */
     public Duration capacityWait(BrowserScopeRoot root) {
         synchronized (root) {

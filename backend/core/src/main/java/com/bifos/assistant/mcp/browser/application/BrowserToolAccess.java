@@ -55,6 +55,12 @@ public class BrowserToolAccess {
     }
 
 
+    /** 다른 일이 브라우저 차례를 쥐었는가. 사람에게 화면을 넘기기 전에 그 화면이 이 일의 것인지 본다. */
+    public boolean otherHoldsTurn(McpCaller caller) {
+        return turns.otherHolds(caller.originExecution());
+    }
+
+
     /** 브라우저 차례를 청한다. 차례이면 비어 있고, 아니면 모델에게 줄 도구 실패다. 하위 작업은 멈추고, 그 밖은 차례를 기다리라고 안내한다. */
     public Optional<Map<String, Object>> turn(McpCaller caller) {
         boolean subtask = caller.originExecution().subtaskId() != null;
@@ -87,9 +93,6 @@ public class BrowserToolAccess {
             log.warn("browser start strained executionId={}", caller.executionId());
             return BrowserStart.STRAINED;
         } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
-                post(caller, Reason.BROWSER_CAPACITY);
-            }
             log.warn("browser start failed executionId={} kind={}", caller.executionId(), ex.code());
             return BrowserStart.failedWith(ex.code());
         } catch (RuntimeException ex) {

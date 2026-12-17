@@ -122,9 +122,9 @@ public class AgentDefaultToolsets {
 
 
     /**
-     * 기다리던 기본 도구를 지금 켜진 도구에 더해 실행 공간 안에서만 켠다(ADR-20261119 / image-gen-defaults).
+     * 기다리던 기본 도구를 지금 켜진 도구에 더하고, 목록에 실행 공간 도구가 있을 때만 실행 공간 안에서 켠다(ADR-20261119 / image-gen-defaults).
      *
-     * <p>{@link #apply} 와 달리 실행 공간이 없을 때 다른 도구만 켜는 쓰기를 하지 않고, 이미 켜져 있어도 쓴다. 나머지 기본 도구는 첫 로그인 때 이미 정했고,
+     * <p>목록에 실행 공간 도구가 있으면 격리된 쓰기만 하고, 이미 켜져 있어도 쓴다. 나머지 기본 도구는 첫 로그인 때 이미 정했고,
      * 여기서는 기다리는 이름만 본다. 지금 켜진 원본 조회 도구는 사람의 저장처럼 남긴다.
      *
      * <p>그룹 공개 에이전트와 주인 없는 에이전트는 그룹 공개에서 켤 수 있는 이름(셸 계열)만 에이전트 전용 공간에 켜고, 사진 계열은
@@ -151,7 +151,11 @@ public class AgentDefaultToolsets {
         List<String> desired = desired(enabled, names, connectorBindings.connectorServers(agent.id()));
         try {
             // 이미 켜져 있어도 한 번은 다시 쓴다. 도구만 켜져 있고 이미지 서비스 설정이 없는 profile 에 설정을 넣으려는 것이다.
-            toolsets.writeApiServerInSandbox(agent.hermesProfile(), desired, agent.sandboxOwner());
+            if (AgentToolPolicy.hasSandboxToolset(desired)) {
+                toolsets.writeApiServerInSandbox(agent.hermesProfile(), desired, agent.sandboxOwner());
+            } else {
+                toolsets.writeApiServer(agent.hermesProfile(), desired, agent.sandboxOwner());
+            }
         } catch (ApiException rejected) {
             if (rejected instanceof HermesRequestRejected conflict && conflict.profileConfigConflict()) {
                 return PendingToolsetOutcome.PROFILE_CONFLICT;
@@ -169,7 +173,7 @@ public class AgentDefaultToolsets {
 
 
     /**
-     * 실행 공간 도구가 켜져 있으면 지금 목록 그대로 실행 공간 쓰기로 다시 저장한다(ADR-20261120 / no-local-shell).
+     * 내장 위임을 빼고, 실행 공간 도구가 켜져 있으면 실행 공간 쓰기로 다시 저장한다(ADR-20261120 / no-local-shell).
      *
      * <p>이미 local 로 켜진 셸을 바로잡는 기동 작업이 부른다. 공개 범위와 올린 스킬로 제외하지 않는다. 그런 에이전트도 이미 셸이
      * 켜져 있다면 local 로 남아서는 안 되기 때문이다. 그룹 공개 에이전트는 에이전트 전용 공간 키로 다시 쓴다.
@@ -180,18 +184,29 @@ public class AgentDefaultToolsets {
      * @throws ApiException 정책 밖 거절이 아닌 실패. 아무것도 바꾸지 않았다
      */
     public SandboxReapplyOutcome reapplySandbox(Agent agent, boolean mayRemoveShell) {
-        List<String> desired = sandboxRewriteList(agent);
-        if (desired.isEmpty()) {
-            return SandboxReapplyOutcome.NOT_NEEDED;
+        List<String> enabled = toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile());
+        if (!AgentToolPolicy.hasSandboxToolset(enabled)) {
+            if (!enabled.contains(AgentToolPolicy.DELEGATION)) {
+                return SandboxReapplyOutcome.NOT_NEEDED;
+            }
+            LinkedHashSet<String> remaining = new LinkedHashSet<>(enabled);
+            remaining.add(AgentToolPolicy.CONTROL_PLANE_MCP);
+            remaining.addAll(connectorBindings.connectorServers(agent.id()));
+            remaining.remove(AgentToolPolicy.DELEGATION);
+            remaining.remove(AgentToolPolicy.MEMORY);
+            toolsets.writeApiServer(agent.hermesProfile(), List.copyOf(remaining), agent.sandboxOwner());
+            return SandboxReapplyOutcome.DELEGATION_REMOVED;
         }
+        List<String> desired = desired(enabled, List.of(), connectorBindings.connectorServers(agent.id()));
         if (writeSandbox(agent.hermesProfile(), desired, agent.sandboxOwner())) {
             return SandboxReapplyOutcome.REWRITTEN;
         }
         if (!mayRemoveShell) {
             log.warn(
-                "실행 공간 정책에 없는 profile 이지만 이미 점검한 에이전트라 셸을 끄지 않았다. 정책을 확인한다 agent={} profile={}",
+                "실행 공간 정책에 없는 profile 이지만 이미 점검한 에이전트라 도구 목록을 유지했다 agent={} profile={} delegationEnabled={}",
                 agent.code(),
-                agent.hermesProfile());
+                agent.hermesProfile(),
+                enabled.contains(AgentToolPolicy.DELEGATION));
             return SandboxReapplyOutcome.UNLISTED_KEPT;
         }
         return removeShell(agent, desired, "실행 공간 정책에 없는 profile 이라");
@@ -334,6 +349,7 @@ public class AgentDefaultToolsets {
         result.addAll(wanted);
         result.add(AgentToolPolicy.CONTROL_PLANE_MCP);
         result.addAll(connectorServers);
+        result.remove(AgentToolPolicy.DELEGATION);
         if (enabled.contains(AgentToolPolicy.ATTACHMENT_INSPECTION)) {
             result.add(AgentToolPolicy.ATTACHMENT_INSPECTION);
         }

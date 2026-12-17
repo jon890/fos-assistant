@@ -10,19 +10,20 @@ import java.util.List;
  * {@code provider} 는
  * 고른 간편 로그인으로 넘어간 계정 사이트다. 계정 로그인 칸을 보이는 동안만 있다(설계 「PR7 간편 로그인 단추 알아보기」, 「PR7 고른 단추와 새 탭, 팝업」).
  * {@code method} 는 그 사이트에 기억한 간편 로그인이고, 있으면 선택지 대신 이것을 보이며 웹이 한 번 고른다(설계 「PR7 로그인 방식 저장」 의 기억한 방식의 카드).
- * {@code screen} 은 "화면에서 직접 할게요" 단추의 무게다. {@code primary} 면 큰 기본 단추, {@code secondary} 면 맨 아래 작은 글 단추이고, 정하지
+ * {@code screen} 은 "화면 열기" 단추의 무게다. {@code primary} 면 큰 기본 단추, {@code secondary} 면 맨 아래 작은 글 단추이고, 정하지
  * 않으면 {@code UNKNOWN} 과 {@code NOT_LOGIN} 이 {@code primary} 다(설계 「PR8 단계와 카드」). {@code codeRequests} 는 인증번호를 보내 달라는
  * 화면의 단추이고 사람이 고르면 {@code action} 입구로 누른다. {@code question} 은 보안 질문 글, {@code captcha} 는 서버가 자른 그림 글자 보안문자다
  * (설계 「PR8 2단계 인증 요청」, 「PR8b 카드가 받는 단계 넓히기」). {@code consent} 는 제공자의 정보 제공 동의 안내와 허용 단추 번호, {@code accounts}
  * 는 계정 고르기 화면의 계정 항목이고 사람이 고르면 그 번호로 {@code action} 입구를 부른다(설계 「PR9 동의와 계정 고르기」). 화면 글과 그림은 이 응답에만 나간다.
  * {@code working} 은 {@code WORKING} 일 때 사람이 누른 종류({@code credentials}, {@code code}, {@code answer}, {@code provider}, {@code consent},
  * {@code account}, {@code request})다. {@code siteMessage} 는 {@code REJECTED} 의 사이트 문구나 {@code RETURNED} 의 창 글이고 넣은 값으로 가린 요약에서
- * 꺼낸다. {@code HUMAN} 과 {@code CAPTCHA} 면 판단이 쓴 안내 한 줄(그림 보안문자면 화면의 물음을 옮긴 글)을 넣은 값으로 가린 것이다. {@code saved} 는 이 진행 기록이 받은 값을 확인 안 됨으로 저장했으면 {@code unverified} 다(설계 「PR11 접힌 줄과 서버 단계」 의 카드 상태의 새 칸).
+ * 꺼낸다. {@code humanMethod} 는 {@code HUMAN} 이면 판단이 쓴 사람 할 일의 방식(예: 휴대폰 앱 승인, 퍼즐)을 넣은 값으로 가린 것이고 그 밖에는 null 이다.
+ * {@code HUMAN} 과 {@code CAPTCHA} 면 판단이 쓴 안내 한 줄(그림 보안문자면 화면의 물음을 옮긴 글)을 넣은 값으로 가린 것이다. {@code saved} 는 이 진행 기록이 받은 값을 확인 안 됨으로 저장했으면 {@code unverified} 다(설계 「PR11 접힌 줄과 서버 단계」 의 카드 상태의 새 칸).
  */
 public record LoginCardState(
     String site, String siteName, LoginStep step, List<String> fields, String notice, String tab, LoginApproval approval, List<Choice> providers,
     Provider provider, Choice method, String screen, List<CodeRequest> codeRequests, String question, Captcha captcha, Consent consent,
-    List<Account> accounts, String working, String siteMessage, String saved) {
+    List<Account> accounts, String working, String siteMessage, String saved, String humanMethod) {
 
 
     public static final String PRIMARY = "primary";
@@ -50,14 +51,14 @@ public record LoginCardState(
         Provider provider, Choice method, String screen, List<CodeRequest> codeRequests, String question, Captcha captcha, Consent consent,
         List<Account> accounts) {
         this(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts,
-            null, null, null);
+            null, null, null, null);
     }
 
 
     /** 탭 번호를 비운 카드다. 응답은 이 값으로 낸다. 웹은 탭 번호 없이 지금 화면을 연다(docs/features/browser/browser-single-screen/design.md 의 「원격 화면」). */
     public LoginCardState withoutTab() {
         return new LoginCardState(site, siteName, step, fields, notice, null, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved);
+            consent, accounts, working, siteMessage, saved, humanMethod);
     }
 
 
@@ -100,64 +101,72 @@ public record LoginCardState(
     /** 간편 로그인 선택지를 더한 카드다. */
     public LoginCardState withProviders(List<Choice> found) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, found, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved);
+            consent, accounts, working, siteMessage, saved, humanMethod);
     }
 
 
     /** 기억한 간편 로그인을 더한 카드다. 선택지는 비운다. */
     public LoginCardState withMethod(Choice remembered) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, List.of(), provider, remembered, screen, codeRequests, question,
-            captcha, consent, accounts, working, siteMessage, saved);
+            captcha, consent, accounts, working, siteMessage, saved, humanMethod);
     }
 
 
     /** 화면 단추의 무게를 바꾼 카드다. */
     public LoginCardState withScreen(String weight) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, weight, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved);
+            consent, accounts, working, siteMessage, saved, humanMethod);
     }
 
 
     /** 인증번호 요청 단추, 보안 질문 글, 그림 글자를 더한 카드다. */
     public LoginCardState withSteps(List<CodeRequest> requests, String asked, Captcha picture) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, requests, asked, picture,
-            consent, accounts, working, siteMessage, saved);
+            consent, accounts, working, siteMessage, saved, humanMethod);
     }
 
 
     /** 동의 안내와 계정 항목을 더한 카드다. */
     public LoginCardState withConsent(Consent shown, List<Account> items) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            shown, items, working, siteMessage, saved);
+            shown, items, working, siteMessage, saved, humanMethod);
     }
 
 
     /** 사람이 누른 일을 서버가 하는 동안의 접힌 카드다. 칸과 단추가 없다. */
     public LoginCardState asWorking(String kind) {
         return new LoginCardState(site, siteName, LoginStep.WORKING, List.of(), null, tab, null, List.of(), provider, null, SECONDARY, List.of(), null,
-            null, null, List.of(), kind, null, null);
+            null, null, List.of(), kind, null, null, null);
     }
 
 
     /** 안내를 바꾼 카드다. */
     public LoginCardState withNotice(String text) {
         return new LoginCardState(site, siteName, step, fields, text, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved);
+            consent, accounts, working, siteMessage, saved, humanMethod);
+    }
+
+
+    /** 사람이 할 일({@code HUMAN})의 방식을 더한 카드다. 판단이 쓴 자유 글을 넣은 값으로 가린 것이고 카드 제목이 "무엇이 떴는지" 로 쓴다. */
+    public LoginCardState withHumanMethod(String way) {
+        return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
+            consent, accounts, working, siteMessage, saved, way);
     }
 
 
     /** 사이트 문구와 저장 표시를 더한 카드다. */
     public LoginCardState withSite(String message, String savedAs) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, message, savedAs);
+            consent, accounts, working, message, savedAs, humanMethod);
     }
 
 
     /**
      * 간편 로그인 선택지 하나다. {@code id} 는 고를 때 보내는 번호, {@code name} 은 제공자 사이트의 이름표, {@code label} 은 화면의 단추 글이다. 서버는
-     * 번호로 판단이 고른 단추를 찾아 누른다.
+     * 번호로 판단이 고른 단추를 찾아 누른다. {@code site} 는 판단이 정한 제공자 등록 도메인이고 화면이 이 도메인으로 로고를 찾는다. 정하지 못했으면
+     * null 이다.
      */
-    public record Choice(String id, String name, String label) {
+    public record Choice(String id, String name, String label, String site) {
     }
 
 

@@ -12,6 +12,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.scheduling.TaskScheduler;
@@ -25,12 +26,12 @@ class LeftLoginTabSweepTest {
         ConnectorHandoffRepository handoffs = mock(ConnectorHandoffRepository.class);
         BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
         when(handoffs.findUsersWithOpen(HandoffNeed.LOGIN)).thenReturn(List.of(7L, 8L));
-        when(driver.closeLeftLoginTabs(7L)).thenReturn(1);
+        when(handoffs.findOpenTabs(7L, List.of(HandoffNeed.PAYMENT, HandoffNeed.PAYMENT_AUTH))).thenReturn(Set.of("PAYMENT"));
 
         new LeftLoginTabSweep(handoffs, driver, mock(TaskScheduler.class), mock(ConnectorHandoffs.class)).sweep();
 
-        verify(driver).closeLeftLoginTabs(7L);
-        verify(driver).closeLeftLoginTabs(8L);
+        verify(driver).closeLeftLoginTabs(7L, Set.of("PAYMENT"));
+        verify(driver).closeLeftLoginTabs(8L, Set.of());
     }
 
 

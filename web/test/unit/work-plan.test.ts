@@ -85,6 +85,26 @@ test("시작한 일 카드의 조건 줄을 읽고, 없으면 null 이다", () =
   assert.equal(started.cards[1].conditions, null);
 });
 
+test("시작한 일의 계획은 기한이 지나도 단계와 시작 상태를 보존한다", () => {
+  const read = safeTaskCards({
+    cards: [
+      {
+        ...PLAN_CARD,
+        state: "RUNNING",
+        plan: { ...PLAN, state: "STARTED", purchaseApprovalRequired: true },
+      },
+    ],
+  });
+  const plan = read.cards[0].plan;
+  assert.ok(plan);
+  assert.equal(plan.purchaseApprovalRequired, true);
+  assert.deepEqual(plan.steps, PLAN.steps);
+  assert.equal(
+    planLook(plan, false, Date.parse(PLAN.expiresAt) + 1),
+    "started",
+  );
+});
+
 test("모양이 틀린 질문과 단계는 버리고 빈 known 은 뺀다", () => {
   const plan = safeWorkPlan({
     ...PLAN,

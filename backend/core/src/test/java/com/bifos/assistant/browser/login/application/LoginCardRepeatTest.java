@@ -62,7 +62,7 @@ class LoginCardRepeatTest {
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);
-    private final LoginElements elements = mock(LoginElements.class);
+    private final LoginScreens elements = mock(LoginScreens.class);
     private final JudgeDoubles judge = new JudgeDoubles();
     private final AtomicInteger released = new AtomicInteger();
     private Instant now = Instant.parse("2026-12-10T00:00:00Z");
@@ -292,7 +292,7 @@ class LoginCardRepeatTest {
 
 
     @Test
-    @DisplayName("(c) 카드 읽기가 잠금을 잠깐 쥔 사이에 「화면에서 직접 할게요」 를 눌러도 카드 로그인 진행 중으로 거절하지 않고 원격 화면을 연다")
+    @DisplayName("(c) 카드 읽기가 잠금을 잠깐 쥔 사이에 「화면 열기」 를 눌러도 카드 로그인 진행 중으로 거절하지 않고 원격 화면을 연다")
     void screenWaitsBrieflyForTheLock() throws InterruptedException {
         UUID key = UUID.randomUUID();
         LoginTab tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN, STUCK);

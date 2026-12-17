@@ -24,6 +24,7 @@ import { ClosedLogin } from "./closed-login";
 import { HandoffCard } from "./handoff-list";
 import { HandoffScreen, useHandoffWatches } from "./handoff-screen";
 import { FLOW_SEEK_EVENT } from "./todo-entry-focus";
+import { FoldAway } from "./fold-away";
 import { InChatHandoffCard } from "./in-chat-handoff-card";
 import { useHandoffResumes } from "./use-handoff-resumes";
 import { loginCardSlots } from "./login-card-slots";
@@ -34,6 +35,13 @@ type Loaded = { conversationId: string; handoffs: Handoff[]; ok: boolean };
 
 /** 대화마다 들고 있는 번호 묶음이다. 대화가 바뀌면 버린다. */
 type Ids = { conversationId: string; ids: ReadonlySet<string> };
+
+type Leaving = {
+  conversationId: string;
+  handoffs: ReadonlyMap<string, Handoff>;
+};
+
+const NO_LEAVING: ReadonlyMap<string, Handoff> = new Map();
 
 function idsFor(current: Ids | null, conversationId: string): Set<string> {
   return new Set(
@@ -108,6 +116,8 @@ export function useConversationHandoffs({
   );
   /** 단추를 누른 넘기기다. 서버가 닫기 전에 다시 누르지 않게 감춘다. 닫기 요청이 실패하면 다시 보인다. */
   const [hidden, setHidden] = useState<Ids | null>(null);
+  // 닫기에 성공해 접히는 중인 로그인과 연결 카드다. 서버 목록이 그 사이 바뀌어도 접힐 때까지 마지막 넘기기로 그린다
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
   const resumes = useHandoffResumes(conversationId, attached);
   const { start: startResume, cancel: cancelResume } = resumes;
   /** 처음 성공한 읽기부터 본 번호다. 여기에 없는 번호가 새 카드다. */
@@ -126,7 +136,7 @@ export function useConversationHandoffs({
 
   const { reset: resetWatch, fold: foldWatch } = watches;
   /**
-   * 카드의 「내 브라우저 열기」 다. 다른 카드의 화면은 접고, 펼친 카드를 다시 누르면 접는다. 펼칠 때 주소 바뀜의 기준을 비워 그때 화면을
+   * 카드의 「화면 열기」 다. 다른 카드의 화면은 접고, 펼친 카드를 다시 누르면 접는다. 펼칠 때 주소 바뀜의 기준을 비워 그때 화면을
    * 새 기준으로 삼는다(handoff-screen 스펙 DECISION31). 접히는 화면은 닫은 것으로 기억한다(payment-handoff 스펙 DECISION25)
    */
   const open = useCallback(
@@ -142,7 +152,7 @@ export function useConversationHandoffs({
     [conversationId, foldWatch, resetWatch, screen],
   );
 
-  /** 화면만 접고 넘기기는 열린 채 둔다. 닫은 것으로 기억하고 초점을 그 카드의 「내 브라우저 열기」 로 돌린다 */
+  /** 화면만 접고 넘기기는 열린 채 둔다. 닫은 것으로 기억하고 초점을 그 카드의 「화면 열기」 로 돌린다 */
   const closeScreen = useCallback(
     (handoffId: string) => {
       foldWatch(handoffId);
@@ -279,7 +289,17 @@ export function useConversationHandoffs({
             });
           return;
         }
-        if (inChat) hide();
+        // 대화 안 카드는 바로 지우지 않고 접은 뒤 지운다(`FoldAway`)
+        if (inChat)
+          setLeaving((previous) => ({
+            conversationId,
+            handoffs: new Map([
+              ...(previous?.conversationId === conversationId
+                ? previous.handoffs
+                : NO_LEAVING),
+              [id, handoff],
+            ]),
+          }));
         // 보관함 대화(`writable` 거짓)에는 이어 가는 글을 보낼 수 없다. 로그인은 서버가 원래 대화에서 이어 간다.
         const sends = writable && handoffCloseSends(result.data.result);
         if (!sends && result.data.result !== "RESUMED") cancelResume(handoff);
@@ -316,7 +336,30 @@ export function useConversationHandoffs({
   const others = shown.filter((handoff) => !inChatHandoff(handoff.need));
   const loose = others.filter((handoff) => !attached.has(handoff.handoffId));
   // 보관함 대화의 로그인과 연결 카드도 그 대화에 그린다. 기본 대화의 「다른 대화에서 기다리는 것」 줄이 이리로 온다(chat-flow-only spec REQ3).
-  const logins = shown.filter((handoff) => inChatHandoff(handoff.need));
+  const leavingNow =
+    leaving !== null && leaving.conversationId === conversationId
+      ? leaving.handoffs
+      : NO_LEAVING;
+  const logins = [
+    ...shown.filter((handoff) => inChatHandoff(handoff.need)),
+    ...[...leavingNow.values()].filter(
+      (handoff) => !shown.some((item) => item.handoffId === handoff.handoffId),
+    ),
+  ];
+  // 다 접힌 카드를 숨김에 넣고 접히는 목록에서 뺀다
+  const gone = (id: string) => {
+    if (conversationId === null) return;
+    setHidden((previous) => ({
+      conversationId,
+      ids: new Set([...idsFor(previous, conversationId), id]),
+    }));
+    setLeaving((previous) => {
+      if (previous?.conversationId !== conversationId) return previous;
+      const handoffs = new Map(previous.handoffs);
+      handoffs.delete(id);
+      return { conversationId, handoffs };
+    });
+  };
   // 넘기기 카드는 승인 카드처럼 대화 흐름에 그린다(chat-flow-only spec REQ1). 위 막대 한 줄과 알림 진입이 찾는 표시를 단다.
   const otherCard = (handoff: Handoff) => (
     <div key={handoff.handoffId} data-flow-todo="true">
@@ -341,32 +384,41 @@ export function useConversationHandoffs({
     handoffId: handoff.handoffId,
     executionId: handoff.originExecutionId,
     card: !conversationId ? null : (
-      <InChatHandoffCard
+      <FoldAway
         key={handoff.handoffId}
-        conversationId={conversationId}
-        handoff={handoff}
-        jump={loginJump?.startsWith(`${handoff.handoffId}@`) ? loginJump : null}
-        jumpFromNotice={Boolean(
-          entry && handoff.handoffId === latest?.handoffId,
-        )}
-        screenOpen={handoff.handoffId === loginScreen}
-        shared={{
-          value: loginShares[handoff.handoffId] ?? EMPTY_SHARE,
-          patch: (patch) => patchLogin(handoff.handoffId, patch),
-        }}
-        error={
-          loginError?.id === handoff.handoffId ? loginError.message : undefined
-        }
-        onErrorClear={() =>
-          setLoginError((previous) =>
-            previous?.id === handoff.handoffId ? null : previous,
-          )
-        }
-        onScreenChange={(open) =>
-          setLoginScreen(open ? handoff.handoffId : null)
-        }
-        onDone={done}
-      />
+        leaving={leavingNow.has(handoff.handoffId)}
+        onGone={() => gone(handoff.handoffId)}
+      >
+        <InChatHandoffCard
+          conversationId={conversationId}
+          handoff={handoff}
+          jump={
+            loginJump?.startsWith(`${handoff.handoffId}@`) ? loginJump : null
+          }
+          jumpFromNotice={Boolean(
+            entry && handoff.handoffId === latest?.handoffId,
+          )}
+          screenOpen={handoff.handoffId === loginScreen}
+          shared={{
+            value: loginShares[handoff.handoffId] ?? EMPTY_SHARE,
+            patch: (patch) => patchLogin(handoff.handoffId, patch),
+          }}
+          error={
+            loginError?.id === handoff.handoffId
+              ? loginError.message
+              : undefined
+          }
+          onErrorClear={() =>
+            setLoginError((previous) =>
+              previous?.id === handoff.handoffId ? null : previous,
+            )
+          }
+          onScreenChange={(open) =>
+            setLoginScreen(open ? handoff.handoffId : null)
+          }
+          onDone={done}
+        />
+      </FoldAway>
     ),
   }));
   return {

@@ -1274,7 +1274,8 @@ function main(): number {
     if (
       !records.some(
         (row) =>
-          row.op === "screen.navigate" && row.code === "page_unreachable",
+          row.op === "screen.navigate" &&
+          ["page_unreachable", "navigation_retryable"].includes(row.code ?? ""),
       )
     )
       problems.push("닿지 못한 주소로 가기의 기록이 없다");

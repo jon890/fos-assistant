@@ -1,5 +1,5 @@
 # 로컬 실제 검증 스택이다. 이름과 포트는 이 맥에서만 쓰는 로컬 값이다. 쓰는 법은 같은 폴더의 README.md 가 갖는다.
-# 값은 scripts/dev/local-stack.ts 가 만드는 compose.env(--env-file)와 서비스별 비밀값 env 파일에서 받는다.
+# 값은 infra/local/local-stack.ts 가 만드는 compose.env(--env-file)와 서비스별 비밀값 env 파일에서 받는다.
 # 프로젝트, 컨테이너, 망, 볼륨 이름은 슬롯마다 다르다(FOS_LOCAL_*). 망 안에서 서로 부르는 이름(fos-local-backend 등)은
 # 망 별칭으로 모든 슬롯에서 같게 두어 Control Plane real profile 과 Hermes plugin 묶음의 주소가 슬롯을 몰라도 된다.
 name: ${FOS_LOCAL_PROJECT}
@@ -123,7 +123,7 @@ services:
     profiles: [build]
     image: ${BROWSER_IMAGE}
     build:
-      context: ../../../browser-image
+      context: ../../browser-image
       args:
         BROWSER_UID: "100"
         BROWSER_GID: "101"
@@ -138,7 +138,7 @@ services:
     profiles: [build]
     image: fos-local-connectors:${CONNECTORS_TAG}
     build:
-      context: ../../..
+      context: ../..
       dockerfile: connectors/Dockerfile
       args:
         SOURCE_COMMIT: ${SOURCE_COMMIT}
@@ -165,6 +165,8 @@ services:
     # 여기에는 띄울 때마다 정해지는 값만 둔다. 비밀값은 위 env_file 이 준다
     environment:
       SPRING_PROFILES_ACTIVE: real
+      # 이 스택은 Hermes 실행 공간 정책을 설치하지 않아 그 공간이 필요한 기본 도구를 기다리지 않는다.
+      ASSISTANT_AGENTS_PENDINGSANDBOXDEFAULTSENABLED: "false"
       ASSISTANT_BROWSER_IMAGE: ${BROWSER_IMAGE}
       ASSISTANT_BROWSER_PROFILE_HOST_ROOT: ${FOS_LOCAL_STACK_HOME}/browser-profiles
       # 비서 제안을 돌려 볼 때만 셸에서 켠다(README 의 "비서 제안 돌려 보기"). 기본은 real profile 과 application.yml 의 값과 같다
@@ -199,9 +201,9 @@ services:
     mem_limit: 384m
     networks: { fos-local: { aliases: [fos-local-web] } }
     build:
-      context: ../../../web
+      context: ../../web
       additional_contexts:
-        repo: ../../..
+        repo: ../..
       args:
         SOURCE_COMMIT: ${SOURCE_COMMIT}
     ports: ["127.0.0.1:${WEB_PORT}:3000"]

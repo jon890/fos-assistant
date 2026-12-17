@@ -141,7 +141,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             case WRAPPING -> "[결제 정리] 사용자가 결제를 마쳤다. 넘겼던 결제 화면에 팝업이 있으면 닫기나 거절 쪽 단추로 닫고 주문 완료 화면까지 간다. "
                 + "가입, 구독, 약관 동의, 금액이 늘어나는 단추는 누르지 않는다. 판단하기 어려우면 사람에게 넘긴다.";
             case REOPENING -> "[결제 다시 열기] 결제 화면이 만료됐고 주문 내역에 그 주문이 없다. 주문서를 다시 열고 배송지, 쿠폰, 결제 수단을 처음과 같게 맞춘 뒤 "
-                + "결제 단추 앞에서 payment_handoff 로 넘긴다. 결제 단추는 누르지 않는다.";
+                + "결제 단추 앞에서 browser_handoff 에 type payment 로 넘긴다. 결제 단추는 누르지 않는다.";
             case REAPPROVING -> flow.reapprovalCard() ? null
                 : "[결제 다시 준비] 결제 승인 시간이 지났고 주문 내역에 그 주문이 없다. 같은 상품의 지금 판매처와 가격을 다시 확인해 주문서와 승인 카드를 다시 "
                     + "준비한다. 지난 승인으로 결제하지 않는다.";

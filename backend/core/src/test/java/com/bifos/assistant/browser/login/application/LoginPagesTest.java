@@ -35,7 +35,7 @@ class LoginPagesTest {
     private static final Long ORIGIN = 31L;
     private static final Long ROOT = 30L;
     private final JudgeDoubles judge = new JudgeDoubles();
-    private final LoginElements elements = mock(LoginElements.class);
+    private final LoginScreens elements = mock(LoginScreens.class);
     private final TestClock clock = new TestClock();
     private final LoginPages pages = new LoginPages(mock(BrowserLoginDriver.class), elements, new LoginJudge(judge.port), clock);
 
@@ -152,14 +152,29 @@ class LoginPagesTest {
 
 
     @Test
-    @DisplayName("알림 도구처럼 https 만 받으면 http 화면은 판단 없이 NOT_HTTPS 이고, 조작 거절처럼 받지 않으면 http 화면도 판단한다")
-    void httpsOnlySkipsJudge() {
-        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen("http://old.example.com/login", "로그인")));
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\"}");
+    @DisplayName("앞 이미지에서 주소만 받은 HTTP 화면은 HTTPS 전용 호출에서 NOT_HTTPS, 그 밖의 호출에서 UNREADABLE 이다")
+    void httpScreenIsNotJudged() {
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(new LoginScreenDigest("http://old.example.com/login", "", 0, List.of(),
+            List.of(), List.of())));
+        judge.answer.set("{\"login\": false}");
+
+        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_HTTPS);
+        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false)).isEqualTo(LoginScreenCheck.UNREADABLE);
+        assertThat(judge.runs).as("주소만 남은 요약은 판단에 보내지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("공개 HTTP 화면을 읽었으면 HTTPS 전용 호출을 제외하고 화면 판단을 돌린다")
+    void judgesReadableHttpScreen() {
+        String url = "http://shop.example.com/login";
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen(url, "로그인")));
+        judge.answer.set("{\"login\":true,\"stage\":\"credentials\"}");
 
         assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", true).verdict()).isEqualTo(ScreenVerdict.NOT_HTTPS);
         assertThat(judge.runs).isEmpty();
-        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.LOGIN);
+        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false)).isEqualTo(new LoginScreenCheck(ScreenVerdict.LOGIN, url, false, "example.com"));
+        assertThat(judge.runs).hasSize(1);
     }
 
 

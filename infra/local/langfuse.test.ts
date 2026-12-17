@@ -18,7 +18,7 @@ import {
 } from "./langfuse.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, "../../..");
+const ROOT = join(HERE, "../..");
 
 test("profile 설정 틀의 plugins.enabled 에 langfuse 를 한 번만 더하고, 꼴이 다르면 멈춘다", () => {
   const template = readFileSync(

@@ -54,7 +54,7 @@ public class SavedLoginFill {
     private final SavedLogins savedLogins;
     private final BrowserLoginDriver driver;
     private final SavedLoginWorkLogs workLogs;
-    private final LoginElements elements;
+    private final LoginScreens elements;
     private final LoginJudging judging;
     private final LoginFill loginFill;
     private final LoginKeepRecords keepRecords;

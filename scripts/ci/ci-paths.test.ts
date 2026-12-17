@@ -32,6 +32,17 @@ import { LABEL as E2E_ISSUE_LABEL } from "./e2e-ci.mjs";
 const running = (files: string[]) =>
   JOBS.filter((job) => classify(files)[job].run);
 
+test("로컬 검증 스택은 예전 위치처럼 무거운 job 을 건너뛰고, 다른 인프라 경로는 기본 검사를 적용한다", () => {
+  assert.deepEqual(
+    running(["infra/local/local-stack.ts", "infra/local/compose.yml"]),
+    running([
+      "scripts/dev/local-stack.ts",
+      "scripts/dev/local-stack/compose.yml",
+    ]),
+  );
+  assert.deepEqual(running(["infra/other/example.yml"]), JOBS);
+});
+
 test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", () => {
   const docs = [
     "docs/adr/INDEX.md",
@@ -633,14 +644,46 @@ test("PR 은 느린 검사를 기본으로 건너뛰고 전체 검사 라벨이 
   assert.equal(judged.browser.run, true);
 });
 
-test("workflow 는 전체 검사 라벨을 판정에 넘기고, 다른 라벨이 CI 를 다시 돌리지 않게 labeled 를 받지 않는다", () => {
+const labelGuard = `github.event.action != 'labeled' || github.event.label.name == '${FULL_LABEL}'`;
+const ignoredLabel = `github.event.action == 'labeled' && github.event.label.name != '${FULL_LABEL}'`;
+const ignoredLabelSuffix =
+  "\${{ " + ignoredLabel + " && ' (ignored label)' || '' }}";
+
+test("전체 검사 라벨을 붙이면 같은 PR 의 동시 실행 그룹에서 경로 판정대로 다시 돈다", () => {
   const text = readFileSync(".github/workflows/ci.yml", "utf8");
-  assert.match(text, /types: \[opened, synchronize, reopened\]/);
+  assert.match(text, /types: \[opened, synchronize, reopened, labeled\]/);
   assert.ok(
     text.includes(
       `FULL_LABEL: \${{ contains(github.event.pull_request.labels.*.name, '${FULL_LABEL}') }}`,
     ),
   );
+  const group = text.slice(text.indexOf("concurrency:"), text.indexOf("jobs:"));
+  assert.ok(
+    group.includes(`(${ignoredLabel} && format('ignored-{0}', github.run_id))`),
+  );
+  assert.ok(group.includes("|| github.event.pull_request.number"));
+  assert.ok(
+    group.includes(
+      "cancel-in-progress: \${{ github.event_name == 'pull_request' }}",
+    ),
+  );
+});
+
+test("다른 라벨을 붙이면 검사 작업을 모두 건너뛴다", () => {
+  for (const [id, body] of workflowJobs()) {
+    const condition = /^ {4}if: (.+)$/m.exec(body)?.[1] ?? "";
+    if (id === "changes" || id === "unit") {
+      assert.equal(condition, labelGuard, id);
+    } else if (condition.startsWith("always()")) {
+      assert.ok(condition.includes(`always() && (${labelGuard})`), id);
+    } else if (!/^ {4}needs:/m.test(body)) {
+      assert.equal(
+        condition,
+        "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'",
+        id,
+      );
+    }
+  }
 });
 
 // ci.yml 을 job 단위 본문으로 나눈다. 들여쓰기 두 칸의 `<id>:` 줄이 job 의 시작이다.
@@ -663,7 +706,9 @@ test("무거운 job 은 자기 판정 값으로만 돌고, 이름마다 판정 j
   assert.ok(judges.length > 0, "required-* 판정 job 이 없다");
   for (const { name, flag, works } of REQUIRED) {
     const found = judges.filter(([, body]) => {
-      const title = /^ {4}name: (.+)$/m.exec(body)?.[1];
+      const title = /^ {4}name: (.+)$/m
+        .exec(body)?.[1]
+        .replace(ignoredLabelSuffix, "");
       if (title === "${{ matrix.check }}")
         return /check: \[(.+)\]/.exec(body)?.[1].split(", ").includes(name);
       return title === name;
@@ -672,9 +717,14 @@ test("무거운 job 은 자기 판정 값으로만 돌고, 이름마다 판정 j
     const [id, judge] = found[0];
     // 취소와 실패에도 판정이 돌아야 해서 always() 다. main push 는 브랜치 보호가 읽지 않아 돌리지 않는다.
     const needs =
-      /^ {4}needs: \[(.+)\]\n {4}if: always\(\) && github\.event_name != 'push'\n/m
-        .exec(judge)?.[1]
-        .split(", ") ?? assert.fail(`${id} 의 needs 와 조건이 없다`);
+      /^ {4}needs: \[(.+)\]$/m.exec(judge)?.[1].split(", ") ??
+      assert.fail(`${id} 의 needs 가 없다`);
+    assert.ok(
+      judge.includes(
+        `    if: always() && (${labelGuard}) && github.event_name != 'push'\n`,
+      ),
+      id,
+    );
     // 같은 job 의 다른 이름(browser-mobile, browser-desktop)과 works 가 같아야 needs 하나로 둘을 판정한다.
     assert.deepEqual(needs, ["changes", ...works], id);
     for (const work of works) {
@@ -766,7 +816,9 @@ test("필수 검사 이름 hermes 는 나눈 두 job 이 모두 있어야 하고
 test("quality 는 판정 job 이 실패해도 생략되지 않고, 무거운 단계만 판정 값으로 건너뛴다", () => {
   const body =
     workflowJobs().get("quality") ?? assert.fail("quality job 이 없다");
-  assert.match(body, /^ {4}needs: changes\n {4}if: always\(\)\n/m);
+  assert.ok(
+    body.includes(`    needs: changes\n    if: always() && (${labelGuard})\n`),
+  );
   assert.match(body, /test "\$CHANGES_RESULT" = success/);
   assert.match(
     body,
@@ -815,10 +867,10 @@ test("Gradle을 뺄 때만 Java 준비와 포맷 회귀를 함께 빼고 계약�
 test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 항상 돈다", () => {
   for (const job of ["unit", "changes"]) {
     const body = workflowJobs().get(job) ?? assert.fail(`${job} job 이 없다`);
-    assert.doesNotMatch(body, /^ {4}(needs|if):/m, job);
+    assert.doesNotMatch(body, /^ {4}needs:/m, job);
   }
   const changes = workflowJobs().get("changes")!;
-  assert.match(changes, /^ {4}name: public-safe$/m);
+  assert.ok(changes.includes("    name: public-safe" + ignoredLabelSuffix));
   assert.match(changes, /run: node scripts\/ci\/ci-paths.mjs changes/);
   assert.match(
     changes,
@@ -990,7 +1042,9 @@ test("필수 검사 이름은 job 이름과 required 의 matrix 를 합쳐 브�
     const name = /^ {4}name: (.+)$/m.exec(body)?.[1];
     if (name === "${{ matrix.check }}")
       return /check: \[(.+)\]/.exec(body)![1].split(", ");
-    return name ? [name] : [];
+    return name?.endsWith(ignoredLabelSuffix)
+      ? [name.slice(0, -ignoredLabelSuffix.length)]
+      : [];
   });
   // 브랜치 보호의 필수 검사 목록을 바꾸면 이 목록도 바꾼다.
   for (const name of [

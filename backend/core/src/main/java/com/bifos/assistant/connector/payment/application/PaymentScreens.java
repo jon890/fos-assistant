@@ -9,7 +9,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.browser.login.application.LoginElements;
+import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -84,7 +84,7 @@ public class PaymentScreens {
     /** 확정 단추 표시에서 요소 번호와 화면 지문을 나누는 글자다. 둘 다 이 글자를 쓰지 않는다. */
     static final String TOKEN_MARK = PaymentConfirmTarget.TOKEN_MARK;
 
-    private final LoginElements elements;
+    private final LoginScreens elements;
     private final LoginJudgeRuns runs;
     private final BrowserLeftTabs tabs;
     private final BrowserTabControl screens;
@@ -298,7 +298,7 @@ public class PaymentScreens {
 
     private Optional<LoginScreenDigest> read(Long userId, String tab) {
         try {
-            return elements.digest(userId, tab);
+            return elements.systemDigest(userId, tab);
         } catch (RuntimeException ex) {
             return Optional.empty();
         }

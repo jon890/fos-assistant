@@ -38,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>서버는 그 탭이 이 실행이 볼 수 있는 탭 목록에 있고 최상위 화면이 {@code https} 인지만 보고, 그 화면의 첫 판단({@link LoginPages#screen})이 로그인 화면이
  * 아니라고 하면 카드를 내지 않는다. 같은 실행과 탭으로 이미 띄운 카드가 있으면 판단 없이 그 카드를 가리킨다. 그 밖에는 저장한 로그인으로 다시 로그인해 보고,
  * 안 되면 대화에 로그인 카드를 띄운다({@link BrowserLoginRequests#requestLogin}). 판단이 실패해도 카드를 띄운다. 비서가 이미 로그인이 필요하다고 봤고, 카드가
- * 자기 판단을 다시 해 칸을 찾지 못하면 「화면에서 직접 할게요」 를 보인다(스펙 DECISION76). 결과에 화면 글을 넣지 않는다.
+ * 자기 판단을 다시 해 칸을 찾지 못하면 「화면 열기」 를 보인다(스펙 DECISION76). 결과에 화면 글을 넣지 않는다.
  */
 @Slf4j
 @Service
@@ -63,7 +63,7 @@ public class McpBrowserLoginNeededTool {
         + "로그인 칸, 2단계 인증, 동의, 오류 글처럼 화면에서 본 근거를 한 문장 덧붙여 카드에서 로그인해 달라고 알린다.";
     /** 로그인 주소로 알린 결과가 줄을 남기지 않을 때(이미 로그인됨, 다시 로그인함) 덧붙인다. 다시 부르면 작업 탭이 또 로그인 주소로 옮겨 간다. */
     private static final String ONCE = " 이 실행에서 같은 사이트로 이 도구를 다시 부르지 않는다.";
-    private static final String ASK_USER = "사용자에게 「내 브라우저」 에서 로그인해 달라고 알린다.";
+    private static final String ASK_USER = "사용자에게 그 사이트 로그인이 필요해 멈췄다고 짧게 알린다. 어디서 로그인하라고 따로 안내하지 않는다.";
     private final BrowserAgentControl control;
     private final BrowserToolAccess access;
     private final BrowserTabControl tabs;
@@ -133,7 +133,7 @@ public class McpBrowserLoginNeededTool {
             }
             if (ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 Map<String, Object> busy = new LinkedHashMap<>(Map.of("status", "login_busy", "waiting", true, "screen", "내 브라우저",
-                    "message", "현재 로그인이나 화면 조작의 종료를 확인하지 못했다. 내 브라우저에서 진행 중인 일을 확인하고 차례를 기다린다."));
+                    "message", "현재 로그인이나 화면 조작의 종료를 확인하지 못했다. 진행 중인 일이 끝나기를 기다린다."));
                 requests.blockingLogin(caller.user(), caller.originExecution().conversationId()).ifPresent(id -> busy.put("cardId", id.toString()));
                 return McpToolService.jsonFailure(busy,
                     ToolFailureText.alternative("login_busy", "browser_turn_wait 로 차례를 기다린 뒤 화면을 다시 확인한다."));
@@ -183,7 +183,7 @@ public class McpBrowserLoginNeededTool {
             }
         }
         Map<String, Object> opened = pageTools.open(caller, url);
-        if (Boolean.TRUE.equals(opened.get("isError"))) {
+        if (!openedPage(opened)) {
             return opened;
         }
         Optional<String> tab = tabs.current(caller.user().id()).map(page -> page.id());
@@ -211,6 +211,15 @@ public class McpBrowserLoginNeededTool {
 
 
     /** {@code https} 주소인가. 세로줄, 중괄호, 캐럿(^)처럼 URI 로 읽지 못하는 글자가 든 주소는 아니다. */
+    private static boolean openedPage(Map<String, Object> result) {
+        if (Boolean.TRUE.equals(result.get("isError"))) {
+            return false;
+        }
+        String text = JSON.valueToTree(result.get("content")).path(0).path("text").asString("{}");
+        return "ok".equals(JSON.readTree(text).path("status").asString());
+    }
+
+
     private static boolean https(String address) {
         try {
             return "https".equalsIgnoreCase(URI.create(address).getScheme());
@@ -243,6 +252,9 @@ public class McpBrowserLoginNeededTool {
         if (Boolean.TRUE.equals(opened.get("isError"))) {
             log.info("browser login account check skipped reason=open_failed site={}", site);
             return Optional.empty();
+        }
+        if (!openedPage(opened)) {
+            return Optional.of(opened);
         }
         Optional<String> tab = tabs.current(caller.user().id()).map(page -> page.id());
         if (tab.isEmpty()) {
@@ -441,7 +453,7 @@ public class McpBrowserLoginNeededTool {
 
     private static Map<String, Object> unavailable() {
         return McpToolService.jsonFailure(Map.of("status", "unavailable", "message", "지금 화면을 보지 못했다. 카드를 띄우지 않았다."),
-            ToolFailureText.alternative("unavailable", "잠시 뒤 한 번 더 부르고, 또 실패하면 사용자에게 「내 브라우저」 에서 로그인해 달라고 알린다"));
+            ToolFailureText.alternative("unavailable", "잠시 뒤 한 번 더 부르고, 또 실패하면 browser_handoff 에 type unknown_screen 으로 지금 화면을 넘긴다"));
     }
 
 
@@ -466,7 +478,7 @@ public class McpBrowserLoginNeededTool {
                 + "없으면 대화에 아이디와 비밀번호를 받는 로그인 카드를 띄운다. 쿠키로 이미 로그인돼 있으면 not_login 이고 그 화면을 다시 읽어 이어 간다. "
                 + "그 일의 계정 화면 주소를 알면 account 에 함께 넣는다. 이미 로그인돼 있으면 already_logged_in 이고 탭이 그 계정 화면에 있으니 읽어 이어 간다. "
                 + "web_search 나 web_extract 로 읽은 결과는 사용자 로그인 없이 읽은 것이라 그것만 보고 이 도구를 부르지 않는다. "
-                + "「내 브라우저」 에서 읽은 화면이 로그인을 요구하면(로그인 칸이 있는 화면, 간편 로그인 단추만 있는 화면 포함) url 없이 지금 화면에서 부른다. "
+                + "브라우저에서 읽은 화면이 로그인을 요구하면(로그인 칸이 있는 화면, 간편 로그인 단추만 있는 화면 포함) url 없이 지금 화면에서 부른다. "
                 + "간편 로그인 단추를 누르거나 비밀번호 칸에 쓰지 않고 이 도구로 알린다. 서버가 그 화면을 다시 보고 로그인 화면이면 저장한 로그인으로 다시 로그인하거나 "
                 + "대화에 로그인 카드를 띄운다(login_required). 다시 로그인했으면(relogged, refreshed) 지금 화면을 다시 읽고 이어 간다. "
                 + "로그인 화면이 아니면 not_login 이고 카드를 띄우지 않는다. 카드가 떴으면 사용자가 카드에서 로그인할 때까지 그 화면을 다루지 않는다. "

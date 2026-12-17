@@ -11,6 +11,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -21,6 +23,9 @@ import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.FakeCdp;
+import com.bifos.assistant.browser.application.FakeLoginLink;
+import com.bifos.assistant.browser.domain.BrowserLoginLink.Action;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -48,7 +53,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -62,6 +66,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 카드에서 고른 간편 로그인 단추를 누르고 계정 로그인 탭을 따라가는지 가짜 CDP 로 본다(docs/features/browser/in-chat-login/design.md 의 「PR7 고른 단추와
@@ -91,6 +96,10 @@ class ProviderLoginsTest {
     /** 원격 화면의 제출 감지가 받은 값을 넘길 곳이다. */
     private volatile Consumer<LoginValues> captured;
     private final Map<String, Page> pages = new ConcurrentHashMap<>();
+    /** 브라우저 서비스의 로그인 동작 대역이다. */
+    private final FakeLoginLink service = spy(new FakeLoginLink());
+    private Consumer<JsonNode> providerEvents = ignored -> {
+    };
     private final AtomicInteger origins = new AtomicInteger(1000);
     private final List<String> typed = new ArrayList<>();
     private final List<String> savedSites = new ArrayList<>();
@@ -100,7 +109,6 @@ class ProviderLoginsTest {
     /** 로그인 칸 양식을 제출하면 도는 화면 변화다. */
     private volatile Runnable onFormSubmit = () -> {
     };
-    private volatile String lastOp = "";
     /** 마지막으로 화면 요약을 읽은 화면이다. 판단 대역이 이 화면으로 답한다. */
     private volatile Page judged;
     private final AtomicInteger providerClicks = new AtomicInteger();
@@ -125,7 +133,6 @@ class ProviderLoginsTest {
         final double origin;
         final List<String> kinds;
         final List<String> providers;
-        int focused = -1;
 
 
         Page(String url, double origin, List<String> kinds, List<String> providers) {
@@ -149,10 +156,15 @@ class ProviderLoginsTest {
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
         BrowserOwnership humans = mock(BrowserOwnership.class);
-        BrowserLoginDriver driver = new BrowserLoginDriver(tabs, cdp, cdp, loginHold, new BrowserUsage(),
-            new BrowserAgentTabs(cdp, Clock.systemUTC()), new BrowserWorkPages());
+        service.handler = this::serve;
+        BrowserScreenLink screens = mock(BrowserScreenLink.class);
+        when(screens.tabs(any(), any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
+            cdp.pages.stream().map(page -> new BrowserScreenLink.Tab(page.id(), page.url())).toList())));
+        LoginReads reads = new LoginReads(tabs, new BrowserUsage(), loginHold, service, screens);
+        BrowserLoginDriver driver = new BrowserLoginDriver(tabs, loginHold, new BrowserUsage(),
+            new BrowserAgentTabs(cdp, Clock.systemUTC()), new BrowserWorkPages(), reads, service);
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(1));
-        LoginElements elements = new LoginElements(driver, loginHold);
+        LoginScreens elements = new LoginScreens(driver, reads, service, loginHold);
         SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         LoginCards cards = new LoginCards(driver, saved, new LoginWaits(driver, Clock.systemUTC()));
@@ -161,9 +173,9 @@ class ProviderLoginsTest {
             judgeInputs.add(run.input());
             return Optional.ofNullable(judgeAnswer(judged));
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), judgeClock);
-        LoginFill loginFill = new LoginFill(driver, judging);
+        LoginFill loginFill = new LoginFill(driver, judging, reads, service);
         SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, mock(LoginKeepRecords.class));
-        steps = new ProviderSteps(tabs, cdp, cdp, loginHold, new BrowserUsage(), driver, elements, fill, JudgeDoubles.accountPicks());
+        steps = new ProviderSteps(tabs, loginHold, new BrowserUsage(), driver, elements, fill, JudgeDoubles.accountPicks(), service);
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
         logins = new BrowserLogins(driver, judging, loginFill, watcher, mock(LoginKeepRecords.class), cards, steps, Clock.systemUTC());
         when(watcher.watch(eq(OWNER), any(), any())).thenAnswer(call -> {
@@ -188,85 +200,13 @@ class ProviderLoginsTest {
             ((LoginCredentials)call.getArgument(3)).wipe();
             return SaveOutcome.SAVED;
         });
-        cdp.responses.put("Page.getFrameTree", "{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
-        cdp.responses.put("Page.createIsolatedWorld", "{\"executionContextId\":7}");
         cdp.pages.add(new CdpTarget("STUCK", "", SITE_LOGIN));
         pages.put("STUCK", page(SITE_LOGIN, List.of("username", "password"), List.of(LABEL, "Continue with Zeta")));
-        cdp.onSend = this::answer;
-    }
-
-
-    /** 보낸 명령마다 화면을 바꾸고 판정 식의 답을 정한다. */
-    private void answer() {
-        FakeCdp.Sent last = cdp.sent.getLast();
-        Page now = pages.get(last.targetId());
-        switch (last.method()) {
-            case "Page.navigate" -> {
-                Page from = now == null || now.url.startsWith("about:") ? pages.get("STUCK") : now;
-                pages.put(last.targetId(), new Page(String.valueOf(last.params().get("url")), origins.incrementAndGet(), from.kinds, from.providers));
-                replaceTarget(last.targetId(), String.valueOf(last.params().get("url")));
-            }
-            case "Input.insertText" -> typed.add(last.targetId() + ":" + last.params().get("text"));
-            case "Input.dispatchMouseEvent" -> {
-                if ("mouseReleased".equals(last.params().get("type"))) {
-                    (lastOp.equals("provider") ? onProviderPress : onFormSubmit).run();
-                }
-            }
-            case "Runtime.evaluate" -> cdp.responses.put("Runtime.evaluate", evaluate(now, String.valueOf(last.params().get("expression"))));
-            default -> {
-            }
-        }
-    }
-
-
-    private String evaluate(Page page, String source) {
-        String expression = source.strip();
-        String command = expression.substring(expression.lastIndexOf("})(") + 3, expression.length() - 1);
-        Map<?, ?> parsed = "null".equals(command) ? Map.of() : JSON.readValue(command, HashMap.class);
-        String op = String.valueOf(parsed.get("op"));
-        lastOp = op;
-        Map<String, Object> state = new LinkedHashMap<>();
-        state.put("top", true);
-        state.put("timeOrigin", page == null ? 1.0 : page.origin);
-        if (op.equals("digest")) {
-            judged = page;
-            state.put("url", page == null ? "about:blank" : page.url);
-            state.put("texts", page != null && approval(page) ? List.of(Map.of("n", 0, "text", approvalText, "within", -1)) : List.of());
-            state.put("elements", page == null ? List.of() : elements(page));
-            return JSON.writeValueAsString(Map.of("result", Map.of("value", state)));
-        }
-        if (op.equals("locate")) {
-            int n = ((Number)parsed.get("n")).intValue();
-            boolean ok = page != null && ((Number)parsed.get("origin")).doubleValue() == page.origin && n < elements(page).size();
-            boolean provider = ok && n >= page.kinds.size() && n < page.kinds.size() + page.providers.size();
-            lastOp = provider ? "provider" : "submit";
-            if (provider) {
-                providerClicks.incrementAndGet();
-            }
-            state.put("ok", ok);
-            state.put("x", 10);
-            state.put("y", 20);
-            return JSON.writeValueAsString(Map.of("result", Map.of("value", state)));
-        }
-        state.put("url", page == null ? "about:blank" : page.url);
-        state.put("newPassword", false);
-        List<Map<String, Object>> fields = new ArrayList<>();
-        for (int i = 0; page != null && i < page.kinds.size(); i++) {
-            fields.add(Map.of("n", i, "kind", page.kinds.get(i), "empty", true, "invalid", false));
-        }
-        state.put("fields", fields);
-        state.put("ok", true);
-        switch (op) {
-            case "focus" -> page.focused = (Integer)parsed.get("n");
-            case "submit" -> {
-                state.put("enter", false);
-                state.put("x", 10);
-                state.put("y", 20);
-            }
-            default -> {
-            }
-        }
-        return JSON.writeValueAsString(Map.of("result", Map.of("value", state)));
+        doAnswer(call -> {
+            providerEvents = call.getArgument(4);
+            return (Runnable)() -> providerEvents = ignored -> {
+            };
+        }).when(service).watch(any(), anyString(), eq("provider"), any(), any(), any());
     }
 
 
@@ -290,7 +230,16 @@ class ProviderLoginsTest {
         if (!page.kinds.isEmpty()) {
             rows.add(Map.of("n", page.kinds.size() + page.providers.size(), "tag", "button", "type", "submit", "label", "로그인", "form", 0));
         }
-        return rows;
+        return rows.stream().map(row -> {
+            Map<String, Object> picked = new HashMap<>(row);
+            int n = (Integer)row.get("n");
+            picked.put("identity", String.format("00000000-0000-4000-8000-%012d", n));
+            picked.put("signature", String.format("%064x", n + 1));
+            if (n < page.kinds.size()) {
+                picked.put("basic", page.kinds.get(n));
+            }
+            return picked;
+        }).toList();
     }
 
 
@@ -340,6 +289,95 @@ class ProviderLoginsTest {
     }
 
 
+    /** 브라우저 서비스가 받는 로그인 동작을 화면 표로 흉내 낸다. 창을 열고 닫는 것은 CDP 대역의 탭 표를 함께 바꾼다. */
+    private Object serve(Action action, Map<String, Object> request) {
+        String tab = String.valueOf(request.get("tabId"));
+        return switch (action) {
+            case READ -> served(tab, request.containsKey("site"));
+            case OPEN -> Map.of("tabId", cdp.create(CDP, "about:blank").id());
+            case REOPEN -> {
+                Page now = pages.get(tab);
+                Page from = now == null || now.url.startsWith("about:") ? pages.get("STUCK") : now;
+                String url = String.valueOf(request.get("url"));
+                pages.put(tab, new Page(url, origins.incrementAndGet(), from.kinds, from.providers));
+                replaceTarget(tab, url);
+                yield served(tab, true);
+            }
+            case PRESS -> {
+                providerClicks.incrementAndGet();
+                onProviderPress.run();
+                yield Map.of("pressed", true);
+            }
+            case FILL -> {
+                Map<?, ?> values = (Map<?, ?>)request.get("values");
+                for (Object item : (List<?>)request.get("fields")) {
+                    Map<?, ?> field = (Map<?, ?>)item;
+                    typed.add(tab + ":" + new String((char[])values.get(field.get("kind"))));
+                }
+                onFormSubmit.run();
+                yield Map.of("submitted", true);
+            }
+            case CLEAR -> Map.of("cleared", true);
+            case CLOSE -> {
+                if (!cdp.unclosable.contains(tab)) {
+                    removeTab(tab);
+                }
+                if (!cdp.failOpeners) {
+                    List.copyOf(cdp.openers.keySet()).stream().filter(id -> tab.equals(cdp.openers.get(id)))
+                        .filter(id -> !cdp.unclosable.contains(id)).forEach(this::removeTab);
+                }
+                yield Map.of("closed", !cdp.failOpeners && !cdp.unclosable.contains(tab)
+                    && cdp.pages.stream().noneMatch(page -> tab.equals(cdp.openers.get(page.id()))));
+            }
+            case RESUME -> served(tab, request.containsKey("site"));
+            case TABS -> {
+                if (cdp.failOpeners) {
+                    throw new IllegalStateException("tab list failed");
+                }
+                yield Map.of("tabs", cdp.pages.stream().filter(page -> page.id().equals(tab) || tab.equals(cdp.openers.get(page.id())))
+                    .map(page -> {
+                        Map<String, Object> info = new HashMap<>(Map.of("id", page.id(), "url", page.url()));
+                        info.put("parent", cdp.openers.get(page.id()));
+                        return info;
+                    }).toList());
+            }
+            case MARKED -> Map.of("marked", List.of());
+            default -> null;
+        };
+    }
+
+
+    private void removeTab(String id) {
+        if (cdp.pages.removeIf(page -> page.id().equals(id))) {
+            cdp.closed.add(id);
+        }
+        pages.remove(id);
+    }
+
+
+    /** 판정만, 또는 판정과 화면 요약을 함께 읽는다. */
+    private Map<String, Object> served(String tab, boolean screen) {
+        Page page = pages.get(tab);
+        if (page == null || !page.url.startsWith("https://")) {
+            return null;
+        }
+        List<Map<String, Object>> fields = new ArrayList<>();
+        for (int i = 0; i < page.kinds.size(); i++) {
+            fields.add(Map.of("n", i, "kind", page.kinds.get(i), "empty", true, "invalid", false));
+        }
+        Map<String, Object> ids = Map.of("top", true, "timeOrigin", page.origin, "url", page.url);
+        Map<String, Object> form = new HashMap<>(ids);
+        form.put("fields", fields);
+        Map<String, Object> digest = new HashMap<>(ids);
+        digest.put("elements", screen ? elements(page) : List.of());
+        digest.put("texts", screen && approval(page) ? List.of(Map.of("n", 0, "text", approvalText, "within", -1)) : List.of());
+        if (screen) {
+            judged = page;
+        }
+        return FakeLoginLink.read("F-" + tab, page.url, form, digest);
+    }
+
+
     private void replaceTarget(String id, String url) {
         cdp.pages.replaceAll(target -> target.id().equals(id) ? new CdpTarget(id, "", url) : target);
     }
@@ -350,7 +388,7 @@ class ProviderLoginsTest {
         pages.put(id, page);
         cdp.pages.add(new CdpTarget(id, "", page.url));
         cdp.openers.put(id, LOGIN_TAB);
-        cdp.event(FakeCdp.BROWSER, "Target.targetCreated", "{\"targetInfo\":{\"targetId\":\"" + id + "\",\"type\":\"page\",\"openerId\":\"" + LOGIN_TAB + "\"}}");
+        providerEvents.accept(JSON.valueToTree(Map.of("type", "popup", "id", id, "parent", LOGIN_TAB, "url", page.url)));
     }
 
 
@@ -358,10 +396,7 @@ class ProviderLoginsTest {
     private void closePopup(String id) {
         cdp.pages.removeIf(target -> target.id().equals(id));
         pages.remove(id);
-        cdp.event(FakeCdp.BROWSER, "Target.targetDestroyed", "{\"targetId\":\"" + id + "\"}");
-        if (cdp.connected(id)) {
-            cdp.drop(id);
-        }
+        providerEvents.accept(JSON.valueToTree(Map.of("type", "destroyed", "id", id)));
     }
 
 
@@ -373,7 +408,9 @@ class ProviderLoginsTest {
 
 
     private void documentRequest(String tab, String frame, String url) {
-        cdp.event(tab, "Network.requestWillBeSent", "{\"type\":\"Document\",\"frameId\":\"" + frame + "\",\"request\":{\"url\":\"" + url + "\"}}");
+        if (LOGIN_TAB.equals(tab) && "F1".equals(frame)) {
+            providerEvents.accept(JSON.valueToTree(Map.of("type", "document_request", "host", URI.create(url).getHost())));
+        }
     }
 
 
@@ -392,12 +429,26 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("멈춘 탭의 카드는 판단이 고른 간편 로그인 단추를 그 등록 도메인 이름으로 보이고, 자기 아이디 저장값이 있으면 보이지 않는다")
+    @DisplayName("브라우저 서비스가 제공자 창 감지를 받지 못하면 간편 로그인 단추를 누르지 않는다")
+    void doesNotPressWithoutProviderWatch() {
+        doAnswer(call -> {
+            throw new IllegalStateException("subscription failed");
+        }).when(service).watch(any(), anyString(), eq("provider"), any(), any(), any());
+
+        choose(LABEL);
+
+        assertThat(service.requests(Action.PRESS)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("멈춘 탭의 카드는 판단이 고른 간편 로그인 단추를 그 등록 도메인 이름으로 보이고 화면이 로고를 찾을 도메인을 함께 주며, 자기 아이디 저장값이 있으면 보이지 않는다")
     void freshCardOffersProviders() {
         LoginCardState state = card();
 
         assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(state.providers()).extracting(LoginCardState.Choice::name).containsExactly("momo-id.net", "zeta-id.net");
+        assertThat(state.providers()).extracting(LoginCardState.Choice::site).containsExactly("momo-id.net", "zeta-id.net");
 
         when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.site()));
         assertThat(logins.view(OWNER, KEY, "STUCK").providers()).isEmpty();
@@ -432,8 +483,7 @@ class ProviderLoginsTest {
         assertThat(loginHold.held(OWNER, "momo-id.net")).isTrue();
         assertThat(loginHold.held(OWNER, "other.example")).isFalse();
         // 넣기 전에 캐시와 서비스 워커를 끄고 팝업을 다시 연다
-        assertThat(cdp.sent).filteredOn(sent -> sent.targetId().equals(POPUP)).extracting(FakeCdp.Sent::method)
-            .contains("Network.setBypassServiceWorker", "Page.navigate");
+        assertThat(service.requests(Action.REOPEN)).extracting(request -> request.get("tabId")).contains(POPUP);
 
         onFormSubmit = () -> {
             closePopup(POPUP);
@@ -507,7 +557,7 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("같은 탭이 다른 등록 도메인을 거쳐 곧바로 사이트로 돌아오면 값을 넣지 않고 끝난다")
+    @DisplayName("최상위 요청이 제공자 주소로 갔다가 문서를 열지 않고 사이트로 돌아와도 값을 넣지 않고 끝난다")
     void sameTabThroughAccountDomain() {
         onProviderPress = () -> {
             documentRequest(LOGIN_TAB, "F1", "https://accounts.momo-id.net/authorize?state=x");
@@ -580,7 +630,7 @@ class ProviderLoginsTest {
     void pressesOnceAndOnlyExistingLabel() {
         LoginCardState missing = choose("없는로 로그인");
         assertThat(missing.providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL, "Continue with Zeta");
-        assertThat(cdp.sent("Input.dispatchMouseEvent")).isEmpty();
+        assertThat(service.requests(Action.PRESS)).isEmpty();
 
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         CardFollows.unfold(logins, OWNER, KEY, providers.method(OWNER, KEY, "STUCK", idOf(missing, LABEL)));
@@ -688,6 +738,7 @@ class ProviderLoginsTest {
         assertThat(loginHold.held(OWNER)).isTrue();
 
         loginTabReturns();
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(400), Duration.ofMillis(80), Duration.ofMillis(1500));
         finish.confirmApproval(OWNER, KEY, null, null);
 
         assertThat(finish.loggedIn(OWNER, KEY)).isTrue();
@@ -881,7 +932,7 @@ class ProviderLoginsTest {
         LoginCardState pressed = CardFollows.unfold(logins, OWNER, KEY, providers.method(OWNER, KEY, "STUCK", remembered.method().id()));
 
         assertThat(pressed.step()).isEqualTo(LoginStep.DONE);
-        assertThat(cdp.sent("Input.dispatchMouseEvent")).isNotEmpty();
+        assertThat(service.requests(Action.PRESS)).isNotEmpty();
         verify(saved).rememberProvider(eq(OWNER), eq("example.com"), eq("www.shop.example.com"),
             argThat(method -> "momo-id.net".equals(method.providerSite()) && LABEL.equals(method.label())));
     }
@@ -895,8 +946,13 @@ class ProviderLoginsTest {
         LoginCardState state = card();
 
         assertThat(state.method()).extracting(LoginCardState.Choice::name, LoginCardState.Choice::label).containsExactly("모모", LABEL);
+        assertThat(state.method().site()).as("이름표에 없는 이름의 옛 기록은 도메인을 정하지 못한다").isNull();
         assertThat(state.providers()).isEmpty();
         assertThat(state.fields()).containsExactly("username", "password");
+
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "카카오", List.of())));
+        assertThat(logins.view(OWNER, KEY, "STUCK").method().site()).as("도메인 없이 저장된 옛 기록도 이름표의 이름으로 도메인을 찾는다")
+            .isEqualTo("kakao.com");
 
         when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.site()));
         LoginCardState site = logins.view(OWNER, KEY, "STUCK");
@@ -914,7 +970,7 @@ class ProviderLoginsTest {
 
         LoginCardState missing = CardFollows.unfold(logins, OWNER, KEY, providers.method(OWNER, KEY, "STUCK", remembered.method().id()));
 
-        assertThat(cdp.sent("Input.dispatchMouseEvent")).isEmpty();
+        assertThat(service.requests(Action.PRESS)).isEmpty();
         assertThat(missing.method()).isNull();
         assertThat(missing.providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL, "Continue with Zeta");
         // 로그인 탭은 새 화면이라 1초 그대로인 뒤에 판단한다
@@ -958,7 +1014,7 @@ class ProviderLoginsTest {
         assertThat(result.done()).isFalse();
         assertThat(result.outcome()).isEqualTo(ReloginOutcome.SKIPPED);
         assertThat(result.tab()).isNull();
-        assertThat(cdp.sent("Input.dispatchMouseEvent")).isEmpty();
+        assertThat(service.requests(Action.PRESS)).isEmpty();
         verify(saved, never()).markAttempt(anyLong(), anyString());
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
         assertThat(loginHold.held(OWNER)).isFalse();

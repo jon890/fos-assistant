@@ -23,6 +23,7 @@ import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants.Grant;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
+import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
 import com.bifos.assistant.mcp.browser.application.dto.PaymentHandoffAccess;
 import java.util.LinkedHashMap;
@@ -56,6 +57,28 @@ public class BrowserPurchaseGrant {
     private final PurchaseSubmissions submissions;
     private final Map<Long, Observation> reads = new LinkedHashMap<>();
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
+
+
+    /**
+     * 그 인증 화면이 결제 인증인가. 인증 칸은 결제와 무관한 본인 확인에도 뜨므로 접수 방식이 아니라 그 실행의 구매 상태로 본다. 예전 흐름은 맡긴 탭이나 그 탭이 직접 연 탭이면, 마지막 선택
+     * 흐름은 그 실행의 범위에서 보낸 결제 제출이 결과를 확인하는 중이면(결제 대행 창이 다시 연 창에 늦게 뜬 인증 포함) 결제 인증이다.
+     */
+    public boolean paymentAuthentication(McpCaller caller, ScreenRead screen) {
+        if (!screen.read().authenticationRequired()) {
+            return false;
+        }
+        if (usesChoice(caller)) {
+            // 마지막 선택 흐름은 결제를 보낸 뒤 결과를 확인하는 동안의 인증만 결제 인증이다. 보내기 전 맡긴 탭의 인증(결제 전 성인 인증 등)은 일반 넘기기다
+            return attended(caller) && submissions.awaitingResult(caller.originExecution());
+        }
+        return available(caller, screen) || paymentHandoffAccess(caller, screen) == PaymentHandoffAccess.ALLOWED;
+    }
+
+
+    /** 마지막 선택으로 맡긴 구매에서 보낸 결제 제출 뒤의 결제 인증 화면을 그 결제 묶음의 인증 넘기기로 넘긴다. 넘겼으면 참이다. */
+    public boolean handChoiceVerification(McpCaller caller, ScreenRead screen) {
+        return usesChoice(caller) && paymentAuthentication(caller, screen) && submissions.handVerification(caller.originExecution(), screen.tabId());
+    }
 
 
     public boolean usesChoice(McpCaller caller) {
@@ -100,9 +123,9 @@ public class BrowserPurchaseGrant {
 
 
     private synchronized void remember(McpCaller caller, ScreenRead screen, Bound bound) {
-        reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), screen.read().document(), bound,
-            screen.read().elements().stream().collect(Collectors.toMap(
-                row -> row.get("ref").toString(), row -> Sha256.hex(JSON.writeValueAsString(row))))));
+        PageRead read = screen.read();
+        reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), read.document(), bound,
+            read.elements().stream().collect(Collectors.toMap(row -> row.get("ref").toString(), ObservedElement::of))));
         if (reads.size() > 1024) {
             Long expired = reads.keySet().iterator().next();
             reads.remove(expired);
@@ -308,14 +331,100 @@ public class BrowserPurchaseGrant {
 
     public synchronized boolean stale(McpCaller caller, ScreenRead screen, List<String> refs) {
         Observation seen = reads.get(caller.executionId());
-        return seen == null || !seen.user().equals(caller.user().id()) || !seen.tab().equals(screen.tabId())
-            || seen.document() == null || seen.document().isBlank() || !seen.document().equals(screen.read().document())
-            || refs.stream().anyMatch(ref -> screen.read().element(ref)
-                .filter(row -> Sha256.hex(JSON.writeValueAsString(row)).equals(seen.elements().get(ref))).isEmpty());
+        String changed = documentChange(caller, screen, seen);
+        if (changed == null && refs.stream().anyMatch(ref -> !unchanged(seen, screen.read(), ref))) {
+            changed = "element";
+        }
+        if (changed != null) {
+            log.info("브라우저 화면 비교 거절 executionId={} stage=observation fields={}", caller.executionId(), changed);
+        }
+        return changed != null;
     }
 
 
-    private record Observation(Long user, String tab, String document, Bound bound, Map<String, String> elements) {
+    /** 읽은 기록의 일반 단일 클릭을 현재 화면의 번호로 옮긴다. 주문서와 결제 경로에서는 엄격한 대조를 쓴다. */
+    public synchronized Optional<ObservedClick> clickRef(McpCaller caller, ScreenRead screen, String ref) {
+        Observation seen = reads.get(caller.executionId());
+        String changed = documentChange(caller, screen, seen);
+        if (changed == null) {
+            PageRead read = screen.read();
+            boolean exact = unchanged(seen, read, ref);
+            ObservedElement target = seen.elements().get(ref);
+            if (target == null || target.clickKey() == null || seen.bound() != null || read.paymentScreen() || read.authenticationRequired()) {
+                if (exact) {
+                    return Optional.of(new ObservedClick(ref, false));
+                }
+                changed = "element";
+            } else {
+                long namesBefore = seen.elements().values().stream().filter(each -> target.name().equals(each.name())).count();
+                var namesNow = read.elements().stream().filter(row -> target.name().equals(ObservedElement.nameOf(row))).toList();
+                if (exact && namesNow.size() <= namesBefore) {
+                    return Optional.of(new ObservedClick(ref, false));
+                }
+                var matchesNow = namesNow.stream().filter(row -> target.clickKey().equals(ObservedElement.clickKeyOf(row))).toList();
+                long matchesBefore = seen.elements().values().stream().filter(target::sameClick).count();
+                if (matchesBefore == 1 && matchesNow.size() == 1 && namesNow.size() <= namesBefore) {
+                    String current = matchesNow.getFirst().get("ref").toString();
+                    return Optional.of(new ObservedClick(current, true));
+                }
+                changed = namesNow.isEmpty() ? "kind,label" : namesNow.size() > namesBefore ? "name_count" : "click_key";
+            }
+        }
+        log.info("브라우저 화면 비교 거절 executionId={} stage=click_observation fields={}", caller.executionId(), changed);
+        return Optional.empty();
+    }
+
+
+    private static String documentChange(McpCaller caller, ScreenRead screen, Observation seen) {
+        if (seen == null || !seen.user().equals(caller.user().id())) {
+            return "observation";
+        }
+        if (!seen.tab().equals(screen.tabId())) {
+            return "tab";
+        }
+        return seen.document() == null || seen.document().isBlank() || !seen.document().equals(screen.read().document()) ? "document" : null;
+    }
+
+
+    private static boolean unchanged(Observation seen, PageRead read, String ref) {
+        ObservedElement saved = seen.elements().get(ref);
+        return saved != null && read.element(ref).filter(row -> saved.exact().equals(ObservedElement.exactOf(row))).isPresent();
+    }
+
+
+    private record Observation(Long user, String tab, String document, Bound bound, Map<String, ObservedElement> elements) {
+    }
+
+    /** 화면에서 읽은 글은 두지 않고 대조에 필요한 해시만 기억한다. */
+    private record ObservedElement(String exact, String name, String clickKey) {
+
+        private static ObservedElement of(Map<String, Object> row) {
+            return new ObservedElement(exactOf(row), nameOf(row), clickKeyOf(row));
+        }
+
+
+        private static String exactOf(Map<String, Object> row) {
+            if (row.containsKey(PageRead.CLICK_KEY)) {
+                row = new LinkedHashMap<>(row);
+                row.remove(PageRead.CLICK_KEY);
+            }
+            return Sha256.hex(JSON.writeValueAsString(row));
+        }
+
+
+        private static String nameOf(Map<String, Object> row) {
+            return "button".equals(row.get("kind")) ? Sha256.hex(String.valueOf(row.get("label"))) : null;
+        }
+
+
+        private static String clickKeyOf(Map<String, Object> row) {
+            return row.get(PageRead.CLICK_KEY) instanceof String key ? Sha256.hex(key) : null;
+        }
+
+
+        private boolean sameClick(ObservedElement other) {
+            return name.equals(other.name) && clickKey.equals(other.clickKey);
+        }
     }
 
 
@@ -324,7 +433,7 @@ public class BrowserPurchaseGrant {
      *
      * @param view 부르는 쪽이 방금 읽은 화면. 조작이 다시 읽지 않는다
      */
-    public Optional<PurchaseActOutcome> act(McpCaller caller, PageActScreen view, List<PageStep> steps, boolean handoff, PageActLog actLog) {
+    public Optional<PurchaseActOutcome> act(McpCaller caller, PageActScreen view, List<PageStep> steps, boolean handoff, PageActLog actLog, boolean rebound) {
         String tabId = view.seen().tabId();
         PageRead read = view.seen().read();
         Long userId = caller.user().id();
@@ -361,6 +470,9 @@ public class BrowserPurchaseGrant {
         }
         if (grant.isEmpty()) {
             return Optional.empty();
+        }
+        if (rebound) {
+            return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));
         }
         if (!attended(caller)) {
             return Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed")));

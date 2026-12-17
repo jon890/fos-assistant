@@ -1,4 +1,4 @@
-// 로컬 실제 검증 스택의 이름, 포트, 자리, 사용자 파일 검사다. 실행하는 쪽은 scripts/dev/local-stack.ts 다.
+// 로컬 실제 검증 스택의 이름, 포트, 자리, 사용자 파일 검사다. 실행하는 쪽은 infra/local/local-stack.ts 다.
 // 여기 적은 이름과 포트는 이 맥에서만 쓰는 로컬 값이고 운영 값과 관계없다. 컨테이너 구성은 compose.yml 이 갖는다.
 import {
   linkSync,
@@ -198,8 +198,14 @@ export const BACKEND_PORT = SLOT.backendPort;
  * 메인 체크아웃의 root 다. 워크트리에서 불러도 같은 자리다(git common dir 의 부모).
  * git 이 없거나 저장소 밖이면 이 파일 기준의 저장소 root 를 쓴다.
  */
+/** 이 파일이 든 체크아웃의 root 다. git 이 없을 때 메인 체크아웃 root 대신 쓴다. */
+export const SOURCE_ROOT = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../..",
+);
+
 function mainCheckoutRoot(): string {
-  const here = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+  const here = SOURCE_ROOT;
   const common = spawnSync(
     "git",
     ["rev-parse", "--path-format=absolute", "--git-common-dir"],

@@ -5,6 +5,10 @@ import { LoginBytes, type Picked } from "./login-request.ts";
 import { ScreenFailure } from "./sites.ts";
 
 const textTypes = ["", "text", "number", "tel"];
+export const authValueField = (el: ElementInfo) =>
+  el.tag === "select" ||
+  (el.tag === "input" &&
+    [...textTypes, "email", "search", "url", "password"].includes(el.type));
 const pressable = (el: ElementInfo) =>
   ["a", "button", "summary"].includes(el.tag) ||
   (el.tag === "input" &&
@@ -36,13 +40,37 @@ export async function keep(
   const before = await page.command(el, "keep", { dialog });
   if (!consent) check(!consentWords.test(before.consent.replace(/\s/g, "")));
   if (before.checked) return { before: true, after: true };
-  await page.click(el, before);
-  if (dialog) return { before: false, after: null };
+  let response: Promise<unknown> | undefined;
+  let accepted = true;
+  const opened = ({ type }: { type: string }) => {
+    accepted = type === "alert";
+    response = page.session
+      .send("Page.handleJavaScriptDialog", { accept: accepted })
+      .catch(() => {});
+  };
+  await page.session.send("Page.enable");
+  const deadline = AbortSignal.timeout(2500);
+  const stop = () => void page.drop().catch(() => {});
+  page.keeping.add(page.request.tabId);
+  page.session.on("Page.javascriptDialogOpening", opened);
+  deadline.addEventListener("abort", stop, { once: true });
+  try {
+    await page.click(el, before);
+    await response;
+    if (deadline.aborted) throw new ScreenFailure("timeout");
+  } catch (error) {
+    if (deadline.aborted) throw new ScreenFailure("timeout");
+    throw error;
+  } finally {
+    deadline.removeEventListener("abort", stop);
+    page.session.off("Page.javascriptDialogOpening", opened);
+    page.keeping.delete(page.request.tabId);
+  }
+  if (dialog) return { before: false, after: accepted };
   await page.verify();
   const after = await page.command(page.find(el), "keep");
-  check(after.checked);
-  if (!consent) await page.command(el, "markKeep");
-  return { before: false, after: true };
+  if (!consent && after.checked) await page.command(el, "markKeep");
+  return { before: false, after: !!after.checked };
 }
 
 function checkLogin(page: LoginPage) {
@@ -111,12 +139,7 @@ function checkAuth(page: LoginPage) {
   for (const n of scope) {
     const el = page.target.screen.elements.find((e) => e.n === n);
     check(el);
-    if (
-      el.tag === "textarea" ||
-      el.tag === "select" ||
-      (el.tag === "input" &&
-        [...textTypes, "email", "search", "url", "password"].includes(el.type))
-    )
+    if (el.tag === "textarea" || authValueField(el))
       check(fields.some((f) => f.n === n));
   }
   for (const f of fields) {
@@ -138,18 +161,22 @@ function checkAuth(page: LoginPage) {
   }
 }
 
-async function refresh(page: LoginPage) {
+async function refresh(page: LoginPage, rebind = false) {
   const { app, fields, submit } = page.request;
   if (page.request.purpose === "auth") {
     await page.verify([app.n, ...fields.map((f) => f.n), submit!.n]);
     checkAuth(page);
   } else {
     await page.verify();
+    if (rebind) {
+      for (const field of fields) page.rebind(field);
+      if (submit) page.rebind(submit);
+    }
     checkLogin(page);
   }
 }
 
-// 앱을 누른 뒤에만 새로 그려진 요소를 서명으로 다시 고른다. 첫 입력부터는 문서와 노드까지 고정한다.
+// 여는 항목과 앱을 누른 뒤 새로 그려진 요소를 서명으로 다시 고른다. 첫 입력부터는 문서와 노드까지 고정한다.
 async function prepareAuth(page: LoginPage) {
   const r = page.request;
   await page.verify();
@@ -165,36 +192,45 @@ async function prepareAuth(page: LoginPage) {
     check(pressable(el));
     await page.click(el);
   };
+  const waitFor = async (find: () => unknown) => {
+    const until = performance.now() + 3000;
+    for (;;) {
+      await page.verify();
+      try {
+        await find();
+        return;
+      } catch (error) {
+        if (
+          !(error instanceof ScreenFailure) ||
+          error.code !== "page_changed" ||
+          performance.now() >= until
+        )
+          throw error;
+        await pause(50, undefined, { signal: page.signal });
+      }
+    }
+  };
   if (
     r.entry &&
     !page.target.screen.elements.some((el) => el.signature === r.app.signature)
   ) {
     await select(r.entry);
-    await page.verify();
-    Object.assign(r.app, resolve(r.app));
+    await waitFor(() => Object.assign(r.app, resolve(r.app)));
   }
   await select(r.app);
-  const until = performance.now() + 3000;
-  for (;;) {
-    await page.verify();
-    try {
-      for (const p of [
-        r.app,
-        ...r.fields,
-        r.submit!,
-        ...(r.consent ? [r.consent] : []),
-      ]) {
-        const el = resolve(p);
-        p.identity = el.identity;
-        p.n = el.n;
-      }
-      await refresh(page);
-      break;
-    } catch (e) {
-      if (!(e instanceof ScreenFailure) || performance.now() >= until) throw e;
-      await pause(50, undefined, { signal: page.signal });
+  await waitFor(async () => {
+    for (const p of [
+      r.app,
+      ...r.fields,
+      r.submit!,
+      ...(r.consent ? [r.consent] : []),
+    ]) {
+      const el = resolve(p);
+      p.identity = el.identity;
+      p.n = el.n;
     }
-  }
+    await refresh(page);
+  });
   if (r.consent) await keep(page, r.consent, false, true);
 }
 
@@ -218,17 +254,24 @@ export async function fill(page: LoginPage, values: LoginBytes) {
   if (auth) await prepareAuth(page);
   else {
     await refresh(page);
-    if (r.keep) kept = await keep(page, r.keep);
+    if (r.keep) {
+      try {
+        kept = await keep(page, r.keep);
+      } catch (error) {
+        if (!(error instanceof ScreenFailure) || error.code !== "page_changed")
+          throw error;
+      }
+    }
   }
-  await refresh(page);
+  await refresh(page, true);
   const { context, document } = page.target;
   const written: string[] = [];
   await invoke(page.session, page.top.context, loginScreen, { op: "mark" });
   let submitted = false;
   try {
     for (const field of r.fields) {
-      await refresh(page);
-      const el = page.find(field);
+      await refresh(page, true);
+      let el = page.find(field);
       await page.point(el);
       written.push(el.identity);
       if (el.tag === "select") {
@@ -237,7 +280,8 @@ export async function fill(page: LoginPage, values: LoginBytes) {
         await page.command(el, "choose", { option });
       } else {
         check((await page.command(el, "focus")).focused);
-        await refresh(page);
+        await refresh(page, true);
+        el = page.find(field);
         await page.point(el, true);
         await page.command(el, "focused");
         page.signal.throwIfAborted();
@@ -246,12 +290,16 @@ export async function fill(page: LoginPage, values: LoginBytes) {
         });
       }
     }
-    await refresh(page);
-    if (r.keep)
-      kept = {
-        ...kept,
-        after: (await page.command(page.find(r.keep), "keep")).checked,
-      };
+    await refresh(page, true);
+    if (kept && r.keep) {
+      try {
+        page.rebind(r.keep);
+        kept.after = (await page.command(page.find(r.keep), "keep")).checked;
+      } catch (error) {
+        if (!(error instanceof ScreenFailure)) throw error;
+        kept.after = false;
+      }
+    }
     if (r.submit) await page.click(page.find(r.submit));
     else {
       check(!auth);
@@ -279,11 +327,7 @@ export async function fill(page: LoginPage, values: LoginBytes) {
   } finally {
     values.wipe();
     // 실패하면 같은 격리 공간의 같은 노드만 비운다. 이동한 뒤 같은 번호를 받은 다른 칸은 건드리지 않는다.
-    const ids = !submitted
-      ? written
-      : auth
-        ? []
-        : r.fields.filter((f) => f.kind === "password").map((f) => f.identity);
-    await clearDocument(page, context, ids).catch(() => {});
+    // 제출 뒤에는 사이트의 비동기 제출 처리가 값을 읽을 수 있게 결과 판정이 끝날 때까지 둔다.
+    if (!submitted) await clearDocument(page, context, written).catch(() => {});
   }
 }

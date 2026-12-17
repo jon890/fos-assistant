@@ -175,7 +175,7 @@ class McpBrowserLoginNeededToolTest {
         when(requests.existing(OWNER, 31L, "T1")).thenReturn(Optional.of(BrowserLoginRequests.CLOSED));
         Map<String, Object> closed = tool.notify(caller, null, null);
         assertThat(closed.get("isError")).isEqualTo(true);
-        assertThat(text(closed)).contains("이미 닫혔다", "내 브라우저");
+        assertThat(text(closed)).contains("이미 닫혔다", "로그인이 필요해 멈췄다").doesNotContain("내 브라우저");
 
         verifyNoInteractions(pages);
         verify(requests, never()).requestLogin(any(), anyLong(), anyString(), any());
@@ -424,7 +424,7 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("계정 화면을 열지 못했거나 javascript: 나 URI 로 읽지 못하는 주소면 계정 화면 확인 없이 로그인 주소로 되돌린다")
+    @DisplayName("계정 화면 열기가 실패했거나 주소가 유효하지 않으면 로그인 주소로 이어 간다")
     void accountOpenFailureFallsBack() {
         when(requests.requestLoginAt(OWNER, 31L, "T1", "example-shop.com", null)).thenReturn(BrowserLoginRequests.REQUESTED);
         when(pageTools.open(caller, ORDERS)).thenReturn(McpToolService.jsonFailure(Map.of("status", "blocked"), ToolFailureText.askUser("blocked")));
@@ -436,6 +436,21 @@ class McpBrowserLoginNeededToolTest {
         verify(pageTools, times(3)).open(caller, LOGIN_URL);
         verify(pageTools, never()).open(caller, "javascript:alert(1)");
         verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("계정이나 로그인 주소 열기가 대기 중이면 그 안내를 전달하고 지금 화면을 판단하거나 카드를 만들지 않는다")
+    void pendingOpenDoesNotAskForLogin() {
+        var pending = McpToolService.success("{\"status\":\"browser_capacity\",\"remaining_attempts\":1,\"next\":\"다음 방법: 기다린다\"}");
+        when(pageTools.open(caller, ORDERS)).thenReturn(pending);
+        when(pageTools.open(caller, LOGIN_URL)).thenReturn(pending);
+
+        assertThat(tool.notify(caller, null, LOGIN_URL, ORDERS)).isSameAs(pending);
+        verify(pageTools, never()).open(caller, LOGIN_URL);
+        assertThat(tool.notify(caller, null, LOGIN_URL)).isSameAs(pending);
+        verifyNoInteractions(pages);
+        verify(requests, never()).requestLoginAt(any(), anyLong(), anyString(), anyString(), any());
     }
 
 

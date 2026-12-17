@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
-import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
 import com.bifos.assistant.browser.login.domain.JudgeKeys;
@@ -49,7 +48,7 @@ public class LoginJudging {
     /** 넣기 직전에 판단을 기다리는 상한이다. 판단 실행의 상한(20초)보다 조금 길다. */
     private static final Duration WAIT = Duration.ofSeconds(25);
 
-    private final LoginElements elements;
+    private final LoginScreens elements;
     private final LoginJudge judge;
     private final LoginCards cards;
     private final BackgroundTasks tasks;
@@ -98,6 +97,8 @@ public class LoginJudging {
         }
         entry.shown = found.get();
         entry.shownTab = tab;
+        // 사람이 풀어야 하는 화면이면 같은 탭에 새 카드가 설 때 아이디 칸 대신 이 화면을 먼저 알린다(사용자 결정 2026-12-16)
+        cards.judged(entry.userId, tab, found.get().judgment());
         return state(entry, tab, found.get(), formState);
     }
 
@@ -213,7 +214,7 @@ public class LoginJudging {
                 .filter(label -> !label.isEmpty() && label.length() <= LoginMethod.MAX_TEXT
                     && found.stream().noneMatch(each -> each.choice().label().equals(label)))
                 .ifPresent(label -> found.add(new OfferedProvider(new LoginCardState.Choice(entry.elementId("provider", entry.shownTab, digest.timeOrigin(),
-                    provider.n(), label), LoginSites.name(provider.site()), label), provider.site())));
+                    provider.n(), label), LoginSites.name(provider.site()), label, provider.site()), provider.site())));
         }
         return found;
     }
@@ -349,7 +350,8 @@ public class LoginJudging {
             approval = entry.approval(tab, result, clock.instant());
         }
         String message = siteMessage(entry, result, judgment.message());
-        LoginCardState state = step(entry, formState, LoginStep.HUMAN, List.of(), null, approval).withSite(message, entry.savedAs);
+        LoginCardState state = step(entry, formState, LoginStep.HUMAN, List.of(), null, approval).withSite(message, entry.savedAs)
+            .withHumanMethod(LoginScreenDigest.siteMessage(judgment.method(), held(entry)).orElse(null));
         return approval == null ? state.withScreen(LoginCardState.PRIMARY) : state;
     }
 
@@ -392,8 +394,7 @@ public class LoginJudging {
         }
         KeepPress keep;
         try {
-            keep = driver.onTab(entry.userId, tab, connection -> driver.keep(connection, entry, result,
-                LoginScreenScript.read(connection, LoginScreenScript.DIGEST, BrowserTabControl::nonPublicAddress), dialog)).orElse(KeepPress.NONE);
+            keep = driver.keep(entry, result, dialog);
         } catch (RuntimeException ex) {
             log.info("login keep failed cause={}", FailureCause.trace(ex));
             return KeepPress.NONE;
@@ -610,7 +611,7 @@ public class LoginJudging {
     /**
      * 제공자의 정보 제공 동의 화면의 카드다(설계 「PR9 동의와 계정 고르기」). 항목 글과 허용 단추 번호를 보이고, 허용 단추는 사람이 "동의하고 계속" 을 누를 때
      * {@code action} 입구로만 누른다. 서버가 저절로 누르는 길은 없다. 값을 넣을 탭이 아니거나 누를 수 있는 허용 단추가 없으면 카드로 할 수 없는 화면이다.
-     * 웹이 동의 카드를 그리기 전까지 "화면에서 직접 할게요" 를 크게 보이도록 화면 단추는 {@code primary} 다.
+     * 웹이 동의 카드를 그리기 전까지 "화면 열기" 를 크게 보이도록 화면 단추는 {@code primary} 다.
      */
     private LoginCardState consent(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
         LoginJudgment.Consent consent = result.judgment().consent();

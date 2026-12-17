@@ -44,7 +44,7 @@ public class LoginApprovals {
     static final Duration RETRY_GAP = Duration.ofSeconds(10);
 
     private final BrowserLogins logins;
-    private final LoginElements elements;
+    private final LoginScreens elements;
     private final LoginJudging judging;
     private final BrowserLoginDriver driver;
     private final SavedLoginFill fill;

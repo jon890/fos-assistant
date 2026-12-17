@@ -27,13 +27,13 @@ const REF_PATTERN = "^e[1-9][0-9]{0,3}$";
 
 /** 화면에서 사람에게 넘기는 동작과 조작 결과를 확인하는 방법이다. 설명과 안내 글이 함께 쓴다. */
 const SENSITIVE_ACTION =
-  "새 구매 요청은 agent_delegate_steps 로 구매 계획 카드를 만들고 사용자가 ‘이대로 시작’을 누르면 주문 준비를 진행한다. " +
+  "새 구매 요청은 agent_delegate_steps 로 구매 계획 카드를 만든다. 주문서를 준비할 단계는 purchase_scope 로 표시한다. 기존 구매 방식으로 시작한 요청은 사람이 카드의 이대로 시작을 누른 뒤 주문 준비를 진행한다. " +
   "이전 구매 맡김 일의 조작 결과가 purchase_not_granted 이면 사람에게 넘기지 않는다. " +
-  "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 사용자가 ‘이대로 시작’을 누르면 주문 준비를 진행한다. " +
+  "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. " +
   "사람이 구매를 맡겼고 purchase_available 이 참이면 주문 준비에 browser_page_act 의 purchase 를 true 로 준다. " +
-  "주문서의 결제 단추 앞에서는 화면을 다시 읽고 payment_handoff 에 tab 을 current 로 주어 넘긴다. 결제 단추는 누르지 않는다. " +
+  "주문서의 결제 단추 앞에서는 화면을 다시 읽고 browser_handoff 에 type 을 payment, tab 을 current 로 주어 넘긴다. 결제 단추는 누르지 않는다. " +
   "누르는 순간 돈이 나가는 단추이거나 돈이 나가는지 불분명하면 browser_page_act 의 마지막 단계에 두고 " +
-  "handoff_required 를 true, handoff_reason 을 payment 로 보낸다. 주문 내역, 배송 조회처럼 보기만 하는 링크는 그대로 누른다. 로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고, 비밀번호·인증번호·카드번호를 직접 입력하지 않는다. 추가 인증은 payment_handoff 의 VERIFY 로 넘긴다. 저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다. " +
+  "handoff_required 를 true, handoff_reason 을 payment 로 보낸다. 주문 내역, 배송 조회처럼 보기만 하는 링크는 그대로 누른다. 로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고, 비밀번호·인증번호·카드번호를 직접 입력하지 않는다. 추가 인증은 browser_handoff 의 type payment 와 stage VERIFY 로 넘긴다. 사람 확인, 그림 글자, 본인 인증처럼 스스로 진행할 수 없는 화면이면 글로 안내하거나 다른 길을 권하지 말고 browser_handoff 로 지금 화면을 넘긴다. 저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다. " +
   "넘기기 카드는 사용자가 그 단추를 직접 누르게 하는 것이고 승인 카드가 아니다. 누르기 전에 사용자의 확인을 받아야 하면 대화로 묻고, 답을 받은 뒤 직접 누른다. " +
   "쓰기를 마치면 화면이나 조회로 결과를 확인하고 확인한 사실을 한 번만 알린다. 확인하지 못했으면 그렇게 알린다.";
 
@@ -272,8 +272,15 @@ export const texts: Readonly<Record<string, string>> = {
     "지금 그 화면에 접근할 수 없다. 다른 작업이 사용 중일 수 있다.",
   "non_public_address.message": "공개 웹이 아닌 주소라 열지 않았어요.",
   "page_changed.message": "읽는 사이 화면이 바뀌었다. 읽은 것을 버렸다.",
-  "page_unreachable.message":
-    "그 주소에 접속하지 못했다. 브라우저가 오류 화면을 띄웠다. 같은 주소를 되풀이해 열지 않는다.",
+  "page_unreachable.message": "그 주소에 접속하지 못했다.",
+  "page_unreachable.next":
+    "잠시 기다렸다가 browser_page_open 으로 같은 주소를 다시 열고 새 화면을 읽는다",
+  "site_refused.message":
+    "사이트가 접속을 거절했다. 그 주소에서 멈추고 다른 도구로도 다시 접속하지 않는다.",
+  "site_refused.screen.message":
+    "사이트가 접근 거절이나 호출 제한을 응답했다. 같은 주소를 다시 열지 않는다.",
+  "site_refused.screen.next":
+    "browser_page_read 로 이미 열린 화면을 한 번 읽는다. 사람이 해야 하는 보안 확인이면 browser_handoff 에 type human_check 로 지금 화면을 넘기고, 사이트의 거절이면 멈추고 알린다",
   "secret_visible.message":
     "인증번호·카드 칸에 값이 보이거나, 비밀 칸을 검사하지 못한 화면이 끼워져 있어 사진을 찍지 않았다.",
   "too_large.message":
@@ -289,17 +296,21 @@ export const texts: Readonly<Record<string, string>> = {
   "unavailable.message":
     "지금 「내 브라우저」 에 닿지 못했다. 했다고 말하지 않는다.",
   "unavailable.next":
-    "사용자에게 넘기거나 직접 해 달라고 하기 전에 browser_page_read 로 화면을 다시 보고 같은 조작을 한 번 더 한다. 또 실패하면 사용자에게 알린다",
-  "login_in_progress.message": "로그인이 진행 중이다. 끝난 뒤 다시 한다.",
+    "browser_page_read 로 현재 화면을 확인한다. 쓰기가 반영됐는지 불명확하면 읽기로 먼저 확인하고, 기존 승인 조건에 따라 이어 간다",
+  "login_in_progress.message":
+    "로그인 카드의 로그인이 아직 끝나지 않았다. 서버가 기다렸지만 끝나지 않았다. 실패가 아니다.",
   "read_only_run.message":
     "이 실행은 화면을 조작할 수 없다. 필요한 조작은 제안으로 남긴다.",
   "no_conversation.message":
     "조작 결과를 알릴 대화가 없는 실행이라 화면을 조작하지 않았다.",
   "browser_capacity.message":
-    "브라우저를 켤 수 없어요. 잠시 뒤 다시 부탁해 주세요",
+    "브라우저를 켤 자리가 없다. 처음 요청한 동작은 하지 않았다.",
   "browser_strained.message":
-    "「내 브라우저」 의 자원이 부족해 잠시 쓸 수 없다. 아무것도 하지 않았다. " +
-    "다른 주소를 열거나 같은 호출을 되풀이하지 않는다. 사용자에게 잠시 뒤 다시 하겠다고 알린다.",
+    "「내 브라우저」 의 자원이 부족해 잠시 쓸 수 없다. 처음 요청한 동작은 하지 않았다.",
+  "browser_wait.open.next":
+    "잠시 기다렸다가 browser_page_open 으로 같은 주소를 다시 열고 새 화면을 읽는다",
+  "browser_wait.read.next":
+    "잠시 기다렸다가 browser_page_read 로 브라우저와 지금 화면을 확인한 뒤 이어 간다",
   "browser_restarted.message":
     RESTARTED_NOTICE + " 그 화면에서 하려던 일은 하지 않았다.",
   "browser_restarted.next":
@@ -314,7 +325,7 @@ export const texts: Readonly<Record<string, string>> = {
   "lost.filling": "그 화면에 채우던 값은 저장되지 않고 사라졌다",
   "lost.unsaved": "그 화면에 저장하지 않은 값이 있었다면 사라졌다",
   "tab_crashed.next":
-    "browser_page_open 으로 같은 주소를 다시 연다. 다시 멈추면 사용자에게 알린다",
+    "잠시 기다렸다가 browser_page_open 으로 같은 주소를 다시 열고 browser_page_read 로 확인한다. 조작 결과를 모르면 읽기로 반영 여부부터 확인한다",
   "feature_off.message":
     "이 서버에서 「내 브라우저」 기능이 꺼져 있다. 브라우저를 다룰 수 없다고 알린다.",
   "admin_off.message":
@@ -380,13 +391,13 @@ export const texts: Readonly<Record<string, string>> = {
 
   // 구매 탭 허락
   "purchase.action.message":
-    "사람이 구매를 맡겼을 때만 browser_page_act 에 purchase 를 true 로 주고 상품 선택부터 주문서 이동까지 진행한다. 로그인 화면은 browser_login_needed 로 저장한 로그인을 먼저 쓴다. 비밀번호와 인증번호를 직접 넣지 않는다. 이미 넘겼으면 멈춘다. 결제 확정 단추는 누르지 않고 payment_handoff 로 넘긴다.",
+    "사람이 구매를 맡겼을 때만 browser_page_act 에 purchase 를 true 로 주고 상품 선택부터 주문서 이동까지 진행한다. 로그인 화면은 browser_login_needed 로 저장한 로그인을 먼저 쓴다. 비밀번호와 인증번호를 직접 넣지 않는다. 이미 넘겼으면 멈춘다. 결제 확정 단추는 누르지 않고 browser_handoff 에 type payment 로 넘긴다.",
   "purchase.not_granted.message":
     "이 일에는 구매 맡김이 없어 조작하지 않았다. 사람에게 넘기지 않는다.",
   "purchase.not_granted.next":
-    "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 사용자가 ‘이대로 시작’을 누르면 주문 준비를 진행한다.",
+    "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 기존 구매 방식으로 시작한 요청은 사람이 카드의 이대로 시작을 누른 뒤 주문 준비를 진행한다.",
   "purchase.verify.message":
-    "추가 인증이 필요하다. 조작하지 말고 payment_handoff 에 tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.",
+    "추가 인증이 필요하다. 조작하지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.",
   "purchase.checkout_page.message":
     "주문서에서는 아무것도 누르지 않는다. 주문서에 닿았으면 approval_resume 을 부른다.",
   "purchase.unverified.message":
@@ -485,6 +496,4 @@ export const texts: Readonly<Record<string, string>> = {
   "briefing.login_check_failed.message":
     "웹 서비스의 사이트 밖 화면인데 로그인 화면인지 확인하지 못해 다루지 않았다.",
   "briefing.login_check_failed.next": NEXT_SERVICE,
-  "capacity_wait.message": "브라우저를 켤 자리가 아직 없다.",
-  "capacity_wait.next": "같은 주소로 browser_page_open 을 다시 부른다",
 };
