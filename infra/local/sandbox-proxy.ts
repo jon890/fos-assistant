@@ -126,6 +126,65 @@ async function read(
   return Buffer.concat(chunks);
 }
 
+/** upgrade event 의 head 와 socket 에서 요청 본문만 소비하고 뒤따른 터널 바이트를 돌려준다. */
+export function readUpgradeBody(
+  client: Duplex,
+  head: Buffer,
+  length: number,
+): Promise<{ body: Buffer; pending: Buffer }> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let pending = Buffer.alloc(0);
+
+    const finish = () => {
+      client.pause();
+      client.off("data", onData);
+      client.off("error", onError);
+      client.off("end", onEnd);
+      client.off("close", onClose);
+      resolve({ body: Buffer.concat(chunks, length), pending });
+    };
+    const fail = () => {
+      client.off("data", onData);
+      client.off("error", onError);
+      client.off("end", onEnd);
+      client.off("close", onClose);
+      reject(new Error("Docker upgrade 요청 본문이 끝나기 전에 연결이 닫혔다"));
+    };
+    const take = (chunk: Buffer) => {
+      const used = chunk.subarray(0, Math.min(length - size, chunk.length));
+      if (used.length > 0) chunks.push(used);
+      size += used.length;
+      if (chunk.length > used.length)
+        pending = Buffer.concat([pending, chunk.subarray(used.length)]);
+      if (size === length) finish();
+    };
+    const onData = (chunk: Buffer) => take(chunk);
+    const onError = (error: Error) => {
+      client.off("data", onData);
+      client.off("end", onEnd);
+      client.off("close", onClose);
+      reject(error);
+    };
+    const onEnd = () => fail();
+    const onClose = () => fail();
+
+    if (length === 0) {
+      pending = head;
+      finish();
+      return;
+    }
+    take(head);
+    if (size === length) return;
+    client.on("data", onData);
+    client.on("error", onError);
+    client.on("end", onEnd);
+    client.on("close", onClose);
+    client.resume();
+  });
+}
+
 function hostBind(
   bind: unknown,
   root: string,
@@ -391,8 +450,8 @@ async function upgrade(
   client.pause();
   const target = await destination("POST", raw, policy);
   if (!target || client.destroyed) return deny();
-  // Node 는 전환 요청의 HTTP 본문을 IncomingMessage로 먼저 전달한다.
-  const body = length === 0 ? Buffer.alloc(0) : await read(incoming);
+  // upgrade 이벤트는 HTTP 본문을 IncomingMessage 대신 head와 원시 socket에 준다.
+  const { body, pending } = await readUpgradeBody(client, head, length);
   if (body.length !== length) return deny();
 
   const sent = request(
@@ -420,7 +479,7 @@ async function upgrade(
       client.write(`${name}: ${value}\r\n`);
     client.write("\r\n");
     client.write(initial);
-    upstream.write(head);
+    upstream.write(pending);
     upstream.on("error", () => client.destroy());
     client.on("close", () => upstream.destroy());
     client.pipe(upstream).pipe(client);

@@ -8,8 +8,39 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 import { test } from "node:test";
-import { sandboxCreate, scopedSandboxListUrl } from "./sandbox-proxy.ts";
+import {
+  readUpgradeBody,
+  sandboxCreate,
+  scopedSandboxListUrl,
+} from "./sandbox-proxy.ts";
+
+test("upgrade head에 담긴 HTTP 본문 뒤의 터널 바이트를 보존한다", async () => {
+  const client = new PassThrough();
+  const result = await readUpgradeBody(client, Buffer.from("{}PING"), 2);
+
+  assert.equal(result.body.toString(), "{}");
+  assert.equal(result.pending.toString(), "PING");
+});
+
+test("upgrade socket에서 나머지 HTTP 본문을 읽고 뒤의 터널 바이트를 보존한다", async () => {
+  const client = new PassThrough();
+  const resultPromise = readUpgradeBody(client, Buffer.from("{"), 2);
+  client.write(Buffer.from("}PING"));
+  const result = await resultPromise;
+
+  assert.equal(result.body.toString(), "{}");
+  assert.equal(result.pending.toString(), "PING");
+});
+
+test("본문이 없는 upgrade 요청은 head 전체를 터널 바이트로 보낸다", async () => {
+  const client = new PassThrough();
+  const result = await readUpgradeBody(client, Buffer.from("PING"), 0);
+
+  assert.equal(result.body.length, 0);
+  assert.equal(result.pending.toString(), "PING");
+});
 
 test("Docker CLI가 보낸 라벨 조건에 현재 슬롯 라벨을 추가해 컨테이너 목록을 좁힌다", () => {
   const path = "/v1.45/containers/json";
