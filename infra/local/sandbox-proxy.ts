@@ -61,6 +61,7 @@ const TMPFS = new Map([
 
 type Policy = { image: string; network: string; root: string };
 type Json = Record<string, unknown>;
+class SandboxContainerUnavailable extends Error {}
 
 function object(value: unknown): value is Json {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -238,6 +239,30 @@ async function scopedId(
     return state.Id;
 }
 
+/** Docker CLI의 지도 형식과 API의 배열 형식 모두 기존 조건에 슬롯 라벨을 더한다. */
+export function scopedSandboxListUrl(
+  raw: string,
+  network: string,
+): string | undefined {
+  const url = new URL(raw, "http://docker");
+  const filters: unknown = JSON.parse(url.searchParams.get("filters") ?? "{}");
+  if (!object(filters)) return;
+  const labels = filters.label ?? {};
+  const scope = `${SLOT_LABEL}=${network}`;
+  if (Array.isArray(labels)) {
+    filters.label = [...labels, scope];
+  } else if (
+    object(labels) &&
+    Object.values(labels).every((value) => value === true)
+  ) {
+    filters.label = { ...labels, [scope]: true };
+  } else {
+    return;
+  }
+  url.searchParams.set("filters", JSON.stringify(filters));
+  return url.pathname + url.search;
+}
+
 async function destination(
   method: string,
   raw: string,
@@ -252,18 +277,8 @@ async function destination(
   )
     return raw;
   if (method === "POST" && route === "/containers/create") return raw;
-  if (method === "GET" && route === "/containers/json") {
-    const url = new URL(raw, "http://docker");
-    const filters: unknown = JSON.parse(
-      url.searchParams.get("filters") ?? "{}",
-    );
-    if (!object(filters)) return;
-    const labels = filters.label ?? [];
-    if (!Array.isArray(labels)) return;
-    filters.label = [...labels, `${SLOT_LABEL}=${policy.network}`];
-    url.searchParams.set("filters", JSON.stringify(filters));
-    return url.pathname + url.search;
-  }
+  if (method === "GET" && route === "/containers/json")
+    return scopedSandboxListUrl(raw, policy.network);
   const exec = route.match(EXEC);
   if (exec && (exec[2] === "json" ? method === "GET" : method === "POST")) {
     const info = await engineJson(`/exec/${exec[1]}/json`);
@@ -273,6 +288,7 @@ async function destination(
       (await scopedId(info.ContainerID, policy.network))
     )
       return raw;
+    throw new SandboxContainerUnavailable();
   }
   const container = route.match(CONTAINER);
   if (!container) return;
@@ -287,7 +303,8 @@ async function destination(
   )
     return;
   const actual = await scopedId(id, policy.network);
-  if (actual) return raw.replace(`/containers/${id}`, `/containers/${actual}`);
+  if (!actual) throw new SandboxContainerUnavailable();
+  return raw.replace(`/containers/${id}`, `/containers/${actual}`);
 }
 
 function safeExecCreate(body: Buffer): Buffer | undefined {
@@ -421,7 +438,13 @@ export function startSandboxProxy(socket: string, policy: Policy): void {
       );
       sent.on("error", () => outgoing.writeHead(502).end());
       sent.end(body);
-    } catch {
+    } catch (error) {
+      if (error instanceof SandboxContainerUnavailable) {
+        outgoing
+          .writeHead(404, { "content-type": "application/json" })
+          .end(JSON.stringify({ message: "No such container" }));
+        return;
+      }
       outgoing.writeHead(400).end();
     }
   });

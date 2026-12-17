@@ -9,7 +9,29 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { sandboxCreate } from "./sandbox-proxy.ts";
+import { sandboxCreate, scopedSandboxListUrl } from "./sandbox-proxy.ts";
+
+test("Docker CLI가 보낸 라벨 조건에 현재 슬롯 라벨을 추가해 컨테이너 목록을 좁힌다", () => {
+  const path = "/v1.45/containers/json";
+  const filters = {
+    label: { "hermes-agent=1": true },
+    status: { exited: true },
+  };
+  const query = new URLSearchParams({
+    all: "1",
+    filters: JSON.stringify(filters),
+  });
+  const scoped = new URL(
+    scopedSandboxListUrl(`${path}?${query}`, "slot-sandbox")!,
+    "http://docker",
+  );
+  assert.equal(scoped.pathname, path);
+  assert.equal(scoped.searchParams.get("all"), "1");
+  assert.deepEqual(JSON.parse(scoped.searchParams.get("filters")!), {
+    ...filters,
+    label: { ...filters.label, "fos-local-sandbox-slot=slot-sandbox": true },
+  });
+});
 
 test("실행 공간은 고른 이미지와 슬롯 망으로만 만들고 주인 폴더와 읽기 전용 첨부만 붙인다", (t) => {
   const root = mkdtempSync(join(realpathSync(tmpdir()), "sandbox-proxy-"));
