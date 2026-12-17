@@ -73,7 +73,8 @@ class UserProfileInstructionsTest {
         UserProfile profile = UserProfile.empty().with(UserProfileField.WORK, Slot.confirmed(new Work("개발자", "한빛가상물류")));
 
         assertThat(sectionOf(profile, UserProfileProgress.empty(), InstructionScope.CONVERSATION))
-            .contains("프로필 갱신 후 이전 회사만 memory_remember", "최초 등록과 같은 회사는 제외");
+            .contains("프로필 변경 성공 후에만 이전 회사를 memory_remember", "최초 등록과 같은 회사는 제외",
+                "퇴사일과 업무는 추측하지 않는다", "경력 저장 실패는 프로필 변경과 따로 알린다");
         assertThat(sectionOf(profile, UserProfileProgress.empty(), InstructionScope.SCHEDULED)).doesNotContain("이직 시");
         assertThat(sectionOf(profile, UserProfileProgress.empty(), InstructionScope.PROACTIVE)).doesNotContain("이직 시");
     }

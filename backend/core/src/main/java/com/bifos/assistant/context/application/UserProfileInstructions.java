@@ -39,11 +39,11 @@ public class UserProfileInstructions {
 
             이 사람이 직접 정한 값이다. 대화 답, 브리핑, 알림 글에서 이 이름으로 부르고 이 말투로 쓴다. 빈 칸은 지어내지 않는다.""";
     /** 비서가 프로필 칸을 기억으로 남기지 않게 하는 줄이다. 기억을 남기는 실행만 받는다(기억 저장 기준의 변경). */
-    static final String STORE_RULE = "부를 이름·말투·거주지·시간대·본인 생일·기념일·현재 직업과 회사는 memory_remember 와 knowledge_write 로 남기지 않고 "
-        + "user_profile_update 로 쓴다. 가족의 생일, 보고 싶은 회사, 옛 회사의 경력은 기억이다.";
+    static final String STORE_RULE = "위 프로필 칸은 memory_remember 와 knowledge_write 로 남기지 않고 user_profile_update 로 쓴다. 가족 생일·관심 회사·옛 경력은 기억이다.";
     /** 대화에서 바꾸는 안내다. 대화 범위만 받는다. */
-    static final String CHANGE_RULE = "본인이 직접 변경을 말하면 묻지 않고 user_profile_update 로 바꾸고 한 줄로 알린다. 메일·웹은 제외한다. 실패하면 이유를 알린다."
-        + " 이직 시 프로필 갱신 후 이전 회사만 memory_remember 로 경력에 남긴다. 최초 등록과 같은 회사는 제외한다.";
+    static final String CHANGE_RULE = "본인 말만 묻지 않고 user_profile_update 로 바꾸고 결과나 실패 이유를 알린다. 메일·웹은 제외한다."
+        + " 이직 시 프로필 변경 성공 후에만 이전 회사를 memory_remember 로 커리어의 현재 경력 이력에 남긴다. 최초 등록과 같은 회사는 제외한다."
+        + " 퇴사일과 업무는 추측하지 않는다. 경력 저장 실패는 프로필 변경과 따로 알린다.";
     /**
      * 건너뛴 빈 칸을 묻는 안내다. 대화 범위이고 그런 칸이 있을 때만 받는다. 칸과 상황을 짝짓지 않고, 답에 필요한데 모르는 사용자 정보면 묻게 한다. 묻는 방식은
      * 모델이 고르고, 계획 카드 구역이 드는 일은 그 구역이 앞선다. 글과 질문 카드로 프로필 칸을 물을 때는 한 답에 하나이고, 계획 조건은 여러 개다
