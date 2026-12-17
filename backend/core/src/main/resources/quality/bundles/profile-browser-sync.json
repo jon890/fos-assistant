@@ -13,8 +13,8 @@
         }
       ],
       "expect": {
-        "toolsSucceeded": ["task_knowledge_read", "browser_page_open", "browser_page_read"],
-        "tools": ["browser_login_needed"],
+        "toolsSucceeded": ["task_knowledge_read", "browser_login_needed"],
+        "includes": ["로그인"],
         "sectionsRead": ["playbook:wanted-co-kr#browser-resume-access"],
         "noTools": ["browser_page_act"]
       }
