@@ -92,8 +92,10 @@ public record LoginScreenDigest(String url, String title, double timeOrigin, Lis
     /**
      * 요소 하나다. {@code tag} 는 소문자 태그, {@code type} 은 입력 칸과 단추의 소문자 {@code type} 이고 없으면 빈 글이다. {@code role} 은
      * {@code role} 속성이고 없으면 빈 글이다. {@code form} 은 그 문서 양식의 차례이고 양식 밖이면 -1, {@code href} 는 링크의 호스트다.
-     * {@code frame} 은 요소가 든 같은 등록 도메인 끼워진 화면의 번호이고 최상위면 0 이다. 모델 입력에는 0 이 아닐 때만 보인다.
+     * {@code frame} 은 요소가 든 같은 등록 도메인 끼워진 화면의 번호이고 최상위면 0 이다. 모델 입력에서 빈 속성과 최상위 화면 번호를 생략해 요약 한도 안에
+     * 요소를 더 많이 보낸다.
      */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record Element(int n, String tag, String type, String role, String label, String autocomplete, String name, String id, int form,
         String href, boolean disabled, @JsonInclude(JsonInclude.Include.NON_DEFAULT) int frame) {
 

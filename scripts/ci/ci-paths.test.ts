@@ -11,7 +11,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { REQUIRED, SHARDS, judge } from "./ci-required.ts";
+import {
+  BACKEND_JOBS,
+  BROWSER_SHARDS,
+  REQUIRED,
+  SHARDS,
+  judge,
+} from "./ci-required.ts";
 import {
   FULL_LABEL,
   GRADLE_QUALITY_OUTPUT,
@@ -54,7 +60,7 @@ test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", (
     "docs/features/chat/chat/tasks/plan1/index.json",
     ".claude/skills/other/SKILL.md",
     "AGENTS.md",
-    "README.ko.md",
+    "README.en.md",
     "backend/docs/data-schema.md",
     "backend/AGENTS.md",
     "web/docs/code-architecture.md",
@@ -644,46 +650,198 @@ test("PR 은 느린 검사를 기본으로 건너뛰고 전체 검사 라벨이 
   assert.equal(judged.browser.run, true);
 });
 
-const labelGuard = `github.event.action != 'labeled' || github.event.label.name == '${FULL_LABEL}'`;
-const ignoredLabel = `github.event.action == 'labeled' && github.event.label.name != '${FULL_LABEL}'`;
-const ignoredLabelSuffix =
-  "\${{ " + ignoredLabel + " && ' (ignored label)' || '' }}";
-
-test("전체 검사 라벨을 붙이면 같은 PR 의 동시 실행 그룹에서 경로 판정대로 다시 돈다", () => {
+test("CI 는 PR 열기와 새 커밋에서 실행하며, 라벨과 Draft 전환은 기존 실행을 바꾸지 않는다", () => {
   const text = readFileSync(".github/workflows/ci.yml", "utf8");
-  assert.match(text, /types: \[opened, synchronize, reopened, labeled\]/);
-  assert.ok(
-    text.includes(
-      `FULL_LABEL: \${{ contains(github.event.pull_request.labels.*.name, '${FULL_LABEL}') }}`,
-    ),
+  const triggers = /^on:\n([\s\S]*?)\n\npermissions:/m.exec(text)?.[1] ?? "";
+  assert.match(triggers, /types: \[opened, synchronize, reopened\]/);
+  assert.doesNotMatch(
+    triggers,
+    /labeled|unlabeled|ready_for_review|converted_to_draft/,
   );
   const group = text.slice(text.indexOf("concurrency:"), text.indexOf("jobs:"));
-  assert.ok(
-    group.includes(`(${ignoredLabel} && format('ignored-{0}', github.run_id))`),
+  assert.match(
+    group,
+    /github\.event\.pull_request\.number, github\.event\.pull_request\.head\.sha/,
   );
-  assert.ok(group.includes("|| github.event.pull_request.number"));
+  assert.doesNotMatch(group, /cancel-in-progress/);
+});
+
+test("CI 는 최초 이벤트의 라벨 대신 각 시도에서 조회한 라벨로 전체 검사 여부를 정한다", () => {
+  const changes = workflowJobs().get("changes")!;
+  assert.match(
+    changes,
+    /id: pr-label\n +if: github.event_name == 'pull_request'/,
+  );
   assert.ok(
-    group.includes(
-      "cancel-in-progress: \${{ github.event_name == 'pull_request' }}",
-    ),
+    changes.includes(`--jq 'any(.labels[]; .name == "${FULL_LABEL}")'`),
+  );
+  assert.ok(changes.includes("FULL_LABEL: ${{ steps.pr-label.outputs.full }}"));
+  assert.doesNotMatch(changes, /github\.event\.pull_request\.labels/);
+});
+
+const prRequest = readFileSync(".github/workflows/ci-pr-requests.yml", "utf8");
+
+test("전체 검사 라벨과 새 커밋만 관리 작업을 시작하고, 포크는 기준 브랜치의 워크플로를 쓴다", () => {
+  const condition = /^ {4}if: >-\n((?: {6}[^\n]+\n)+)/m.exec(prRequest)?.[1];
+  assert.ok(condition);
+  const canRequest = new Function("github", `return (${condition});`);
+  for (const [event, fork, label, expected] of [
+    ["pull_request", false, FULL_LABEL, true],
+    ["pull_request_target", true, FULL_LABEL, true],
+    ["pull_request", true, FULL_LABEL, false],
+    ["pull_request_target", false, FULL_LABEL, false],
+    ["pull_request", false, "다른 라벨", false],
+    ["pull_request_target", true, "다른 라벨", false],
+    ["pull_request", false, undefined, true],
+    ["pull_request_target", true, undefined, true],
+    ["pull_request", true, undefined, false],
+    ["pull_request_target", false, undefined, false],
+  ] as const)
+    assert.equal(
+      canRequest({
+        event_name: event,
+        event: {
+          action: label ? "labeled" : "synchronize",
+          label: label && { name: label },
+          pull_request: {
+            base: { repo: { id: 1 } },
+            head: { repo: { id: fork ? 2 : 1 } },
+          },
+        },
+      }),
+      expected,
+      `${event}, ${fork}, ${label}`,
+    );
+  assert.doesNotMatch(
+    prRequest,
+    /actions\/checkout|(?:contents|checks|pull-requests): write/,
   );
 });
 
-test("다른 라벨을 붙이면 검사 작업을 모두 건너뛴다", () => {
-  for (const [id, body] of workflowJobs()) {
-    const condition = /^ {4}if: (.+)$/m.exec(body)?.[1] ?? "";
-    if (id === "changes" || id === "unit") {
-      assert.equal(condition, labelGuard, id);
-    } else if (condition.startsWith("always()")) {
-      assert.ok(condition.includes(`always() && (${labelGuard})`), id);
-    } else if (!/^ {4}needs:/m.test(body)) {
-      assert.equal(
-        condition,
-        "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'",
-        id,
-      );
-    }
-  }
+async function simulatePrRequest({
+  full = false,
+  stale = false,
+  synchronize = false,
+  returnedToPrevious = false,
+} = {}) {
+  const script = prRequest.split("          script: |\n")[1];
+  const runScript = new Function(
+    "github",
+    "context",
+    "core",
+    "setTimeout",
+    `return (async () => {${script}})();`,
+  );
+  const head = { sha: "current", repo: { id: 3 } };
+  const before = "previous";
+  const repo = { owner: "owner", repo: "repo" };
+  const run = {
+    id: 42,
+    run_attempt: 1,
+    status: "in_progress",
+    display_title: "PR #7: 변경",
+    head_repository: head.repo,
+    head_sha: synchronize ? before : head.sha,
+  };
+  const reruns: unknown[] = [];
+  const cancellations: unknown[] = [];
+  let waits = 0;
+  const github = {
+    async request(route: string, input: Record<string, unknown>) {
+      if (route.includes("/pulls/"))
+        return {
+          data: {
+            state: "open",
+            head: returnedToPrevious ? { ...head, sha: before } : head,
+            labels: stale && waits ? [] : [{ name: FULL_LABEL }],
+          },
+        };
+      if (route.includes("/workflows/")) {
+        assert.deepEqual(input, {
+          ...repo,
+          workflow_id: "ci.yml",
+          event: "pull_request",
+          head_sha: run.head_sha,
+        });
+        return {
+          data: {
+            workflow_runs: [
+              { ...run, id: 99, display_title: "PR #70: 다른 변경" },
+              { ...run, id: 98, head_sha: "다른 커밋" },
+              { ...run, id: 97, head_repository: { id: 4 } },
+              run,
+              ...(synchronize ? [{ ...run, id: 96, status: "completed" }] : []),
+            ],
+          },
+        };
+      }
+      if (route.endsWith("/jobs"))
+        return {
+          data: {
+            jobs: [
+              {
+                name: "public-safe",
+                steps: [
+                  {
+                    name: "전체 검사 선택",
+                    conclusion: full ? "success" : "skipped",
+                  },
+                ],
+              },
+            ],
+          },
+        };
+      if (route.endsWith("/cancel")) cancellations.push(input);
+      else {
+        assert.match(route, /^POST .*\/rerun$/);
+        reruns.push(input);
+      }
+    },
+  };
+  await runScript(
+    github,
+    {
+      repo,
+      payload: {
+        action: synchronize ? "synchronize" : "labeled",
+        before,
+        pull_request: { head, number: 7 },
+      },
+    },
+    { notice() {}, setFailed: assert.fail },
+    (resume: () => void) => {
+      waits += 1;
+      run.status = "completed";
+      resume();
+    },
+  );
+  return { waits, reruns, cancellations };
+}
+
+test("빠른 CI 가 끝나면 다른 PR 의 실행을 건드리지 않고 현재 실행을 다시 시도한다", async () => {
+  const { waits, reruns } = await simulatePrRequest();
+  assert.equal(waits, 1);
+  assert.deepEqual(reruns, [{ owner: "owner", repo: "repo", run_id: 42 }]);
+});
+
+test("전체 검사를 이미 선택했거나 기다리는 사이 라벨을 떼면 재실행하지 않는다", async () => {
+  assert.deepEqual((await simulatePrRequest({ full: true })).reruns, []);
+  assert.deepEqual((await simulatePrRequest({ stale: true })).reruns, []);
+});
+
+test("새 커밋은 같은 PR 의 직전 커밋에서 진행 중인 CI 만 취소한다", async () => {
+  const { cancellations, reruns } = await simulatePrRequest({
+    synchronize: true,
+  });
+  assert.deepEqual(cancellations, [
+    { owner: "owner", repo: "repo", run_id: 42 },
+  ]);
+  assert.deepEqual(reruns, []);
+  assert.deepEqual(
+    (await simulatePrRequest({ synchronize: true, returnedToPrevious: true }))
+      .cancellations,
+    [],
+  );
 });
 
 // ci.yml 을 job 단위 본문으로 나눈다. 들여쓰기 두 칸의 `<id>:` 줄이 job 의 시작이다.
@@ -705,27 +863,26 @@ test("무거운 job 은 자기 판정 값으로만 돌고, 이름마다 판정 j
   );
   assert.ok(judges.length > 0, "required-* 판정 job 이 없다");
   for (const { name, flag, works } of REQUIRED) {
-    const found = judges.filter(([, body]) => {
-      const title = /^ {4}name: (.+)$/m
-        .exec(body)?.[1]
-        .replace(ignoredLabelSuffix, "");
-      if (title === "${{ matrix.check }}")
-        return /check: \[(.+)\]/.exec(body)?.[1].split(", ").includes(name);
-      return title === name;
-    });
+    const found = judges.filter(
+      ([, body]) => /^ {4}name: (.+)$/m.exec(body)?.[1] === name,
+    );
     assert.equal(found.length, 1, `${name} 을 판정하는 job 이 하나가 아니다`);
     const [id, judge] = found[0];
-    // 취소와 실패에도 판정이 돌아야 해서 always() 다. main push 는 브랜치 보호가 읽지 않아 돌리지 않는다.
+    // 검사나 변경 판정이 실패하면 실행하고, CI 자체가 취소됐거나 main push 면 건너뛴다.
+    const needSource =
+      name === "browser-desktop" ? jobs.get("required-browser-mobile")! : judge;
+    if (needSource !== judge)
+      assert.match(judge, /needs: \*browser-required-needs/);
     const needs =
-      /^ {4}needs: \[(.+)\]$/m.exec(judge)?.[1].split(", ") ??
-      assert.fail(`${id} 의 needs 가 없다`);
+      /^ {4}needs: (?:&browser-required-needs )?\[(.+)\]$/m
+        .exec(needSource)?.[1]
+        .split(", ") ?? assert.fail(`${id} 의 needs 가 없다`);
     assert.ok(
       judge.includes(
-        `    if: always() && (${labelGuard}) && github.event_name != 'push'\n`,
+        "    if: ${{ !cancelled() && github.event_name != 'push' }}\n",
       ),
       id,
     );
-    // 같은 job 의 다른 이름(browser-mobile, browser-desktop)과 works 가 같아야 needs 하나로 둘을 판정한다.
     assert.deepEqual(needs, ["changes", ...works], id);
     for (const work of works) {
       const workBody = jobs.get(work) ?? assert.fail(`${work} job 이 없다`);
@@ -743,23 +900,28 @@ test("무거운 job 은 자기 판정 값으로만 돌고, 이름마다 판정 j
       );
     }
     assert.ok(JOBS.includes(flag), flag);
-    assert.match(judge, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/, id);
     // 이름마다 job 하나가 돌고 그 job 의 결과가 필수 검사가 된다. API 로 check run 을 만들지 않는다.
-    assert.match(
-      judge,
-      /run: node scripts\/ci\/ci-required\.ts (\$\{\{ matrix\.check \}\}|[a-z0-9-]+)\n/,
-      id,
-    );
-    if (!/\$\{\{ matrix\.check \}\}/.test(judge))
-      assert.match(judge, new RegExp(`ci-required\\.ts ${name}\\n`), id);
+    let stepSource = judge;
+    if (name === "browser-desktop") {
+      assert.match(judge, /permissions: \*browser-required-permissions/);
+      assert.match(judge, /steps: \*browser-required-steps/);
+      stepSource = jobs.get("required-browser-mobile")!;
+    }
+    if (name.startsWith("browser-")) {
+      assert.ok(judge.includes(`REQUIRED_CHECK: ${name}\n`), id);
+      assert.match(stepSource, /ci-required\.ts "\$REQUIRED_CHECK"\n/, id);
+    } else {
+      assert.ok(judge.includes(`ci-required.ts ${name}\n`), id);
+    }
+    assert.match(stepSource, /NEEDS: \$\{\{ toJSON\(needs\) \}\}/, id);
     assert.doesNotMatch(judge, /checks: write/, id);
     // 브라우저 shard 결과를 읽는다.
-    assert.match(judge, /actions: read/, id);
+    assert.match(stepSource, /actions: read/, id);
   }
   assert.equal(
     judges.length,
-    new Set(REQUIRED.map((entry) => entry.works.join())).size,
-    "판정 job 은 works 가 같은 이름끼리만 묶는다",
+    REQUIRED.length,
+    "필수 검사 이름마다 판정 job 을 하나 둔다",
   );
   for (const job of JOBS)
     assert.match(
@@ -770,9 +932,15 @@ test("무거운 job 은 자기 판정 값으로만 돌고, 이름마다 판정 j
 });
 
 test("MySQL 갈래도 상속한 금융 왕복 테스트에 필요한 Python과 금융 플러그인을 준비한다", () => {
-  const body = workflowJobs().get("backend-tests")!;
+  const jobs = workflowJobs();
+  const body = jobs.get("backend-unit-core")!;
   const steps = body.split(/^ {6}- /m);
-  const modules = [...body.matchAll(/- suite: mysql\n +module: (\S+)/g)];
+  const modules = BACKEND_JOBS.flatMap((id) => {
+    const job = jobs.get(id)!;
+    if (!job.includes("BACKEND_SUITE: mysql")) return [];
+    assert.match(job, /steps: \*backend-steps/);
+    return [/BACKEND_MODULE: (\S+)/.exec(job)![1]];
+  });
   assert.ok(modules.length > 0);
   for (const command of [
     "setup-python@",
@@ -782,10 +950,10 @@ test("MySQL 갈래도 상속한 금융 왕복 테스트에 필요한 Python과 �
     const step =
       steps.find((part) => part.includes(command)) ?? assert.fail(command);
     const condition = /^ {8}if: (.+)$/m.exec(step)?.[1] ?? "true";
-    const runs = new Function("matrix", `return ${condition}`);
-    for (const [, module] of modules)
+    const runs = new Function("env", `return ${condition}`);
+    for (const module of modules)
       assert.equal(
-        runs({ suite: "mysql", module }),
+        runs({ BACKEND_MODULE: module }),
         true,
         `${module} ${command}`,
       );
@@ -816,9 +984,7 @@ test("필수 검사 이름 hermes 는 나눈 두 job 이 모두 있어야 하고
 test("quality 는 판정 job 이 실패해도 생략되지 않고, 무거운 단계만 판정 값으로 건너뛴다", () => {
   const body =
     workflowJobs().get("quality") ?? assert.fail("quality job 이 없다");
-  assert.ok(
-    body.includes(`    needs: changes\n    if: always() && (${labelGuard})\n`),
-  );
+  assert.ok(body.includes("    needs: changes\n    if: ${{ !cancelled() }}\n"));
   assert.match(body, /test "\$CHANGES_RESULT" = success/);
   assert.match(
     body,
@@ -870,7 +1036,7 @@ test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 �
     assert.doesNotMatch(body, /^ {4}needs:/m, job);
   }
   const changes = workflowJobs().get("changes")!;
-  assert.ok(changes.includes("    name: public-safe" + ignoredLabelSuffix));
+  assert.match(changes, /^ {4}name: public-safe$/m);
   assert.match(changes, /run: node scripts\/ci\/ci-paths.mjs changes/);
   assert.match(
     changes,
@@ -890,34 +1056,32 @@ test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 �
   assert.match(publicSafe, /status=\$\?\n[\s\S]*exit "\$status"/);
 });
 
-test("브라우저 shard 는 폭마다 정한 갈래만 병렬로 실행하고 하나가 실패해도 나머지는 계속 실행한다", () => {
-  const work = workflowJobs().get("browser")!;
-  const strategy = /^ {4}strategy:\n((?:^ {6}[^\n]*\n)+)/m.exec(work)?.[1];
-  assert.ok(strategy, "브라우저 job 에 strategy 설정이 없다");
-  const projects = REQUIRED.filter((entry) => entry.shards).length;
-  assert.match(
-    strategy,
-    new RegExp(`^ {6}max-parallel: ${SHARDS * projects}$`, "m"),
-  );
-  assert.match(strategy, /^ {6}fail-fast: false$/m);
+test("건너뛴 검사도 이름에 식이 보이지 않고 각 브라우저 shard 는 다른 shard 를 기다리지 않는다", () => {
+  const jobs = workflowJobs();
+  for (const [id, body] of jobs)
+    assert.doesNotMatch(body, /^ {4}name: .*[\$]\{\{/m, id);
+  const work = jobs.get(BROWSER_SHARDS[0])!;
+  assert.match(work, /steps: &browser-steps/);
+  for (const [index, id] of BROWSER_SHARDS.entries()) {
+    const shard = jobs.get(id)!;
+    assert.ok(shard.includes(`name: ${id}\n`));
+    assert.match(shard, /^ {4}needs: \[changes, browser-backend\]$/m);
+    if (index > 0) assert.match(shard, /steps: \*browser-steps/);
+  }
 });
 
-test("브라우저 폭별 shard 수와 필수 검사에서 조회하는 결과 수가 같다", () => {
-  const work = workflowJobs().get("browser")!;
-  assert.match(work, /project: \[desktop, mobile\]/);
-  assert.match(
-    work,
-    new RegExp(
-      `shard: \\[${Array.from({ length: SHARDS }, (_, index) => index + 1).join(", ")}\\]`,
-    ),
-  );
-  const shard = "${{ matrix.shard }}/" + SHARDS;
+test("브라우저 실행 명령과 폭별 필수 검사가 같은 shard 수를 쓴다", () => {
+  const work = workflowJobs().get(BROWSER_SHARDS[0])!;
+  const shard = "\${{ env.BROWSER_SHARD_NUMBER }}/" + SHARDS;
   assert.ok(work.includes(`BROWSER_SHARD: ${shard}\n`));
   assert.ok(work.includes(`--shard=${shard}\n`));
-  assert.deepEqual(
-    REQUIRED.filter((entry) => entry.shards).map((entry) => entry.shards),
-    ["mobile", "desktop"],
-  );
+  for (const { shards } of REQUIRED.filter((entry) => entry.shards)) {
+    assert.equal(
+      BROWSER_SHARDS.filter((job) => job.startsWith(`browser-${shards}-`))
+        .length,
+      SHARDS,
+    );
+  }
 });
 
 test("웹 검사는 quality와 설치를 공유하되 변경 여부와 실제 단계 결과로 판정한다", () => {
@@ -1008,7 +1172,7 @@ test("웹 빌드는 같은 입력의 캐시를 쓰고 캐시가 비면 각 검�
   const jobs = workflowJobs();
   const changes = jobs.get("changes")!;
   const quality = jobs.get("quality")!;
-  const browser = jobs.get("browser")!;
+  const browser = jobs.get(BROWSER_SHARDS[0])!;
   assert.match(
     changes,
     /git ls-tree -r -z HEAD -- .tool-versions contracts web/,
@@ -1036,16 +1200,10 @@ test("웹 빌드는 같은 입력의 캐시를 쓰고 캐시가 비면 각 검�
   );
 });
 
-test("필수 검사 이름은 job 이름과 required 의 matrix 를 합쳐 브랜치 보호 목록과 같고 한 번씩만 나온다", () => {
-  const jobs = workflowJobs();
-  const names = [...jobs.values()].flatMap((body) => {
-    const name = /^ {4}name: (.+)$/m.exec(body)?.[1];
-    if (name === "${{ matrix.check }}")
-      return /check: \[(.+)\]/.exec(body)![1].split(", ");
-    return name?.endsWith(ignoredLabelSuffix)
-      ? [name.slice(0, -ignoredLabelSuffix.length)]
-      : [];
-  });
+test("브랜치 보호의 필수 검사 이름은 식을 풀지 않아도 CI 에 한 번씩 나온다", () => {
+  const names = [...workflowJobs().values()].map(
+    (body) => /^ {4}name: (.+)$/m.exec(body)?.[1],
+  );
   // 브랜치 보호의 필수 검사 목록을 바꾸면 이 목록도 바꾼다.
   for (const name of [
     "backend",

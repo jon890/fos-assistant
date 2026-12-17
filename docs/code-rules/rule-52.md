@@ -11,14 +11,13 @@
 ## 예외와 검토 범위
 
 식별자·타입·명령·경로는 원문을 쓴다.
-README.md만 영어이며 README.ko.md와 맞춘다.
+루트 `README.md` 는 한국어로 쓰고 `README.en.md` 에 같은 내용을 영어로 쓴다.
 기존 영어 주석은 해당 파일을 고칠 때 옮긴다.
 구체 용어 표는 [`docs/glossary.md`](../glossary.md) 가 갖는다.
 
 ## 이 저장소의 사례
 
-[README.ko.md](../../README.ko.md)에서 확인한다.
-README.ko.md는 영어 README와 같은 제품 내용을 한국어로 제공한다.
+루트 [한국어 README](../../README.md)와 [영어 README](../../README.en.md)는 같은 제품 내용을 제공한다.
 
 ## 리뷰가 보는 것
 

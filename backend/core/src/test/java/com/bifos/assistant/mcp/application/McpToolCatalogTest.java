@@ -103,7 +103,7 @@ class McpToolCatalogTest {
             new McpServiceConnectTool(null, null, null, null, null, null, null, RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
-            new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
+            new McpTaskKnowledgeRead(null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null), RESOURCES);
 
         var first = catalog.tools();
@@ -255,6 +255,20 @@ class McpToolCatalogTest {
     }
 
 
+    @Test
+    @DisplayName("계획 도구는 붙여 넣은 원문이 필요한 일에만 원문 파일을 넘긴다고 안내한다")
+    void explainsWhenPlanNeedsOriginalUserMessage() {
+        DelegationProperties on = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO,
+            Duration.ofSeconds(30), 4, 20_000, true);
+        LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
+        when(properties.current()).thenReturn(on);
+
+        assertThat(description(catalog(properties).tools(), "agent_delegate_steps"))
+            .contains("사용자가 붙여 넣은 글을 작업의 근거나 원본 파일로 넘겨야 할 때만 with_user_message 를 true 로 둔다",
+                "단순한 작업 지시와 조건은 task 와 known 에 적는다");
+    }
+
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> schema(List<Map<String, Object>> definitions, String name) {
         return definitions.stream().filter(tool -> name.equals(tool.get("name")))
@@ -285,7 +299,7 @@ class McpToolCatalogTest {
             new McpServiceConnectTool(null, null, null, null, null, null, null, RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
-            new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
+            new McpTaskKnowledgeRead(null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null), RESOURCES);
     }
 

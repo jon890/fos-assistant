@@ -26,7 +26,6 @@ class PlaybookRoutesTest {
         var first = book("처음", 1);
         var next = book("편집", 2);
         when(books.find("store")).thenReturn(Optional.of(first), Optional.of(next));
-        assertThat(PlaybookRoutes.select(first, false).playbook().sections()).extracting(Playbook.Section::key).containsExactly("old");
         assertThatThrownBy(() -> routes.withBrowser(1L, 2L, "store", () -> {
             assertThat(routes.evaluation(1L, 2L).orElseThrow().playbook().sections()).extracting(Playbook.Section::body).containsExactly("처음");
             assertThat(routes.evaluation(2L, 2L)).isEmpty();
@@ -40,7 +39,7 @@ class PlaybookRoutesTest {
     @Test
     @DisplayName("브라우저 요령이 없는 사이트에서는 일반 대화가 기존 절을 계속 읽는다")
     void keepsOrdinarySectionsUntilBrowserGuideExists() {
-        var first = PlaybookRoutes.select(book("첫 요령", 1), false);
+        var first = legacyBook();
         assertThat(PlaybookRoutes.ordinary(first)).isEqualTo(first);
     }
 
@@ -48,7 +47,7 @@ class PlaybookRoutesTest {
     @Test
     @DisplayName("이전 절만 남았을 때 범용 구매를 시작하지 않는다")
     void stopsBeforeWork() {
-        when(books.find("store")).thenReturn(Optional.of(PlaybookRoutes.select(book("처음", 1), false)));
+        when(books.find("store")).thenReturn(Optional.of(legacyBook()));
         assertThatThrownBy(() -> routes.withBrowser(1L, 2L, "store", () -> {
             throw new AssertionError();
         }))
@@ -82,9 +81,15 @@ class PlaybookRoutesTest {
             new Playbook.Section("terms", "약관", "main", "안내"))), files);
 
         assertThat(PlaybookRoutes.ordinary(plain).playbook().sections()).extracting(Playbook.Section::key).containsExactly("old", "terms");
-        assertThat(PlaybookRoutes.select(plain, false).playbook().sections()).extracting(Playbook.Section::key).containsExactly("old", "terms");
         assertThat(PlaybookRoutes.ordinary(browser).playbook().sections()).extracting(Playbook.Section::key).containsExactly("browser-find", "terms");
-        assertThat(PlaybookRoutes.select(browser, true).playbook().sections()).extracting(Playbook.Section::key).containsExactly("browser-find");
+    }
+
+
+    private static PlaybookSite legacyBook() {
+        var site = book("처음", 1);
+        var playbook = site.playbook();
+        return new PlaybookSite(new Playbook(playbook.site(), playbook.title(), playbook.domains(), playbook.connector(),
+            List.of(playbook.sections().getFirst())), site.files());
     }
 
 

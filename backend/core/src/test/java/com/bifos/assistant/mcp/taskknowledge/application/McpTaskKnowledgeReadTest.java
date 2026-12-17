@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.taskknowledge.application;
 
-import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookRoutes;
@@ -28,13 +27,12 @@ import static org.mockito.Mockito.when;
 
 class McpTaskKnowledgeReadTest {
     @Test
-    @DisplayName("일반 대화와 합성 평가는 브라우저 요령을 읽고 기존 전용 담당만 목록과 본문에서 플러그인 절을 읽는다")
+    @DisplayName("기존 담당의 대화와 합성 평가도 목록과 본문에서 범용 브라우저 요령을 읽는다")
     void filtersIndexAndDirectRead() {
         var books = mock(ServicePlaybooks.class);
         var knowledge = mock(TaskKnowledge.class);
         var routes = new PlaybookRoutes(books);
-        var bindings = mock(AgentConnectorBindings.class);
-        var reader = new McpTaskKnowledgeRead(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class), routes, bindings,
+        var reader = new McpTaskKnowledgeRead(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class), routes,
             mock(PurchaseRequests.class));
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
@@ -55,10 +53,6 @@ class McpTaskKnowledgeReadTest {
         assertThat(reader.read(caller, index).toString()).contains("검색 절").doesNotContain("이전 절");
         assertThat(reader.read(caller, old).toString()).doesNotContain("플러그인 본문");
         assertThat(reader.read(caller, search).toString()).contains("브라우저 본문");
-        when(bindings.dedicatedTo(7L, 8L, "store-plugin")).thenReturn(true);
-        assertThat(reader.read(caller, index).toString()).contains("이전 절").doesNotContain("검색 절");
-        assertThat(reader.read(caller, old).toString()).contains("플러그인 본문");
-        assertThat(reader.read(caller, search).toString()).doesNotContain("브라우저 본문");
         routes.withBrowser(7L, 3L, "store", () -> {
             assertThat(reader.read(caller, index).toString()).contains("검색 절").doesNotContain("이전 절");
             assertThat(reader.read(caller, old)).containsEntry("isError", true);
@@ -74,7 +68,7 @@ class McpTaskKnowledgeReadTest {
         var knowledge = mock(TaskKnowledge.class);
         var purchases = mock(PurchaseRequests.class);
         var reader = new McpTaskKnowledgeRead(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class),
-            new PlaybookRoutes(books), mock(AgentConnectorBindings.class), purchases);
+            new PlaybookRoutes(books), purchases);
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
         var execution = mock(AgentExecution.class);

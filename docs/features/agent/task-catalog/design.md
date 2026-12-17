@@ -2,9 +2,11 @@
 
 covers: `docs/features/agent/task-catalog/spec.md`
 
-요구와 결정은 [스펙](spec.md)(확인 2026-12-08, "근거를 보이는 제안" 확인 2026-12-15)이 갖는다. 이 문서는 그것을 어느 코드가 어떻게 맡는지와 PR 나눔을 정한다.
+요구와 결정은 [스펙](spec.md)(확인 2026-12-08, "근거를 보이는 제안" 확인 2026-12-15, "맡길 일 탭 없애기" 확인 2026-12-17)이 갖는다. 이 문서는 그것을 어느 코드가 어떻게 맡는지와 PR 나눔을 정한다.
 
 **한 줄 요약.** 템플릿은 지금 사용 사례 선언에 단계 칸을 더해 그대로 읽는다. "이어서 하기" 는 아침 브리핑이 쓰는 멈춘 일 판정(`BriefingStops`)을 짚은 기록 빼기 없이 불러 그 자리에서 만들고, [이어 하기] 는 브리핑의 이어 하기 흐름을 표시 저장소만 바꿔 다시 쓴다. "비서의 제안" 은 새 살펴보기 계기 `TASK_SUGGEST` 의 읽기 실행이 하루 한 번 만들어 그 살펴보기 줄의 새 봉인 칸(`proactive_check.result_text`)에 남긴다. 숨기기와 시작, 이어 하기 누름은 판단 피드백 사건(`decision_feedback_event`)의 줄이다. 새 테이블은 없고 새 컬럼은 그 봉인 칸과 key 번호 칸 둘이다. 근거를 보이는 제안(PR5, PR6)은 결과 블록의 설명을 세 칸으로 받고 카드마다 읽은 곳을 적게 해, 같은 봉인 칸의 JSON 버전 2 에 둔다. 서버는 근거를 대조하지 않고 세 칸이 비지 않았는지만 더 본다. 새 테이블과 컬럼은 없다.
+
+**맡길 일 탭 없애기(PR7, PR8, PR9).** 서버는 작업 트리 응답의 대기 항목에 이어 하기 열쇠 `resumeKey` 를 더하고, 이어 하기 API 가 7일 창 밖의 멈춤도 받게 한다(PR7). 작업 트리는 `taskcatalog` 보다 아래 층이라 작업 트리가 포트를 두고 `taskcatalog` 가 구현한다. 연결 화면은 지금 템플릿 묶음 API 를 함께 읽어 서비스마다 예시를 그린다(PR8, 웹만). 할 일 화면은 두 탭과 대기 카드의 "이어 하기" 를 그리고 맡길 일 곳과 `/use-cases` 화면을 지운다(PR9, 웹만). 새 테이블, 컬럼, API 경로는 없다.
 
 ## 요구사항 연결
 
@@ -35,6 +37,14 @@ covers: `docs/features/agent/task-catalog/spec.md`
 | REQ23 | (PR5) 응답 카드에 선택 칸 `evidence`. (PR6) 상세 창 제목 아래 회색 근거 줄. 버전 1 카드는 칸이 없어 지금처럼 보인다 |
 | REQ24 | (PR5) 시작 응답에 `evidence`, `TaskStepsGuide` 에 "비서의 제안" 머리의 글을 따르는 줄. (PR6) `startText` 가 머리와 근거 줄을 붙이고, 사용자 말풍선이 그 글을 머리, 근거, 구분선, 목표, 단계로 그린다 |
 | REQ25 | (PR5) `task-catalog.json` 에 세 마디, 지어낸 근거 세 상황, 근거 줄의 값 문항을 더하고 지금 제안 문항을 새 꼴로 고친다 |
+| REQ26 | (PR9) 곳 목록(`places.tsx`)과 곳 판정(`place-of.ts`)에서 `use-cases` 를 빼고 탭 바를 네 칸(`grid-cols-4`)으로 둔다 |
+| REQ27 | (PR9) `app/use-cases/page.tsx` 를 지운다. 앱에는 전역 찾을 수 없는 화면이 없어 Next 기본 404 가 나온다(스펙 DECISION60) |
+| REQ28 | (PR8) 연결 화면이 템플릿 묶음 API(`GET /api/use-cases`)를 함께 읽어 서비스(`connectorId`)마다 예시를 묶고, 카드에 머리 글과 앞 셋, "모두 보기" 를 그린다. 아래 "맡길 일 탭 없애기" 의 연결 화면 |
+| REQ29 | (PR8) 예시를 누르면 지금 상세 창(`UseCaseDetail`)이 열리고, 단추는 "시작하기", "연결하기", 안내 한 줄 가운데 하나다. 아래 "맡길 일 탭 없애기" 의 연결 화면 |
+| REQ30 | (PR9) 할 일 화면에 공용 탭(`ui/tabs.tsx`)을 두고 고른 탭을 주소 질의 `tab=recommend` 로 남긴다. "진행 상황" 은 지금 보드, "추천" 은 지금 맡길 일 목록의 부품(제안 카드, 템플릿 카드, 상세 창, 숨기기 안내, `useTaskCatalog`)을 옮겨 쓴다 |
+| REQ31 | (PR9) "추천" 탭 맨 위 범주 칩이 제안과 템플릿을 함께 줄인다. 템플릿은 `available` 만 그린다. 제안은 "전체" 에서 3장과 "더 보기", 칩을 고르면 모두 보인다 |
+| REQ32 | (PR9) 보드가 대기 열의 수를 할 일 화면에 올려 "진행 상황" 탭 이름 옆에 보인다. 대화 위 막대(`progressLine`)와 곳의 점은 그대로다 |
+| REQ33 | (PR7) 작업 트리 응답의 대기 항목에 `resumeKey`, 이어 하기 API 의 창 넓히기, 숨김 기록을 읽지 않는 필터. (PR9) 대기 카드 앞면의 "이어 하기" 와 누른 뒤 보드 다시 읽기. 아래 "맡길 일 탭 없애기" 의 보드 대기 카드의 이어 하기 |
 
 ## 책임과 경계
 
@@ -426,6 +436,64 @@ flowchart LR
 - 시작하기 칸(PR6)은 실제 Chromium 으로 데스크톱과 모바일에서 말풍선 모양을 보고, 비서의 답이 되묻지 않고 출처를 다시 읽는지 3번 본다
 - PR 본문에는 카드 글과 메일 내용을 옮기지 않고 칸마다 통과 수와 틀린 답의 꼴만 적는다
 
+### 맡길 일 탭 없애기(PR7, PR8, PR9)
+
+스펙 "맡길 일 탭 없애기" 를 맡는 자리다. 코드 대조는 2026-12-17 main(e324fd2d7)이다.
+
+| 모듈 | 맡는 것 |
+| --- | --- |
+| `worktree` | (PR7) 대기 항목의 `resumeKey` 칸과 그 값을 묻는 포트 `ResumableStops`. 작업 트리는 이어 하기의 판정을 모른다 |
+| `taskcatalog` | (PR7) `ResumableStops` 구현. 멈춘 일 모으기(`BriefingStops.collectOpen`)를 보드의 기간으로 불러 보드 항목과 멈춤 열쇠를 맞춘다. 이어 하기 API 의 창 넓히기와 숨김을 읽지 않는 필터 |
+| `task` | (PR7) 이어 하기 흐름의 고정 폭 두 개(`BriefingResumeRecords.CATALOG_SCAN` 15일, `BriefingResumeJudge.SETTLED_SCAN` 8일)를 그 열쇠의 멈춘 때 기준으로 바꾼다. `collectOpen` 의 조건 인자(`OpenFilter`)에 보드 항목의 열쇠 묶음 `boardKeys` 를 더한다(`Scan.wanted` 와 다른 칸). 브리핑 동작은 바뀌지 않는다 |
+| 웹 연결 화면 | (PR8) 서비스 카드의 예시와 상세 창 |
+| 웹 할 일 화면 | (PR9) 두 탭, "추천" 탭, 대기 카드의 "이어 하기", 탭 이름 옆 수 |
+| 웹 화면 틀 | (PR9) 곳 넷, `/use-cases` 화면 지우기 |
+
+**포트로 두는 까닭.** 층 순서(`TopLevelPackageOrder.ORDER`)는 `task`, `finishedwork`, `worktree`, `attention`, `taskcatalog` 순이다. 보드 응답은 `worktree` 가 만들지만 "다시 시킴" 표시와 놓은 열쇠를 아는 필터는 `taskcatalog` 의 `CatalogStopLedger` 에 있다. 그래서 `worktree` 가 포트를 두고 `taskcatalog` 가 구현한다. 의존은 위에서 아래(`taskcatalog` 에서 `worktree`)로만 간다. 화면이 두 응답(보드와 이어서 하기 목록)을 읽어 맞추는 안은 7일 창 밖의 일을 담지 못하고 열쇠 대응을 화면이 알아야 해서 버렸다(DECISION20).
+
+#### 보드 대기 카드의 이어 하기(PR7)
+
+보드 항목과 멈춤 열쇠의 대응이다. 멈춤 열쇠 꼴은 `TaskCatalogDtos.STOP_KEY` 가 갖는다.
+
+| 보드 항목(`WorkTreeItems`) | 그 항목이 담는 멈춤 열쇠 |
+| --- | --- |
+| `APPROVAL`, 열쇠 `approval:<공개 번호>` 나 `approvals:<첫 공개 번호>` | 묶인 승인 줄마다 `action:<공개 번호>` |
+| `HANDOFF`, 열쇠 `handoff:<공개 번호>` | `action:<공개 번호>` |
+| `ASK`, 열쇠 `ask:<메시지 번호>` | `ask:<메시지 번호>` |
+| `TASK`(대기 열의 맡긴 일 카드) | 카드에 묶인 줄(`FinishedTaskCard.rows`)마다 `action:<공개 번호>`, 카드의 실행(`executionIds`)마다 `question:<실행 번호>` |
+| `FOLLOW_UP` | 없다. 늘 `resumeKey` 가 null 이다 |
+
+1. `WorkTreeService` 가 대기 항목을 만든 뒤, 항목마다 위 표의 멈춤 열쇠 묶음과 그 항목의 가장 이른 멈춤 시각을 만들어 포트 `ResumableStops.leads(user, since, keysByItem)` 에 넘긴다. 멈춤 시각은 승인과 넘기기 항목이면 그 줄의 만든 때, 선택 카드 항목이면 그 메시지의 만든 때, 맡긴 일 카드(`TASK`) 항목이면 `FinishedTaskCard.startedAt`(묶음 실행 가운데 가장 이른 시작)이다. 카드의 줄(`TaskCardRow`)에는 만든 때가 없고 질문 시각도 카드에 없어서, 카드에서 가장 이른 시각인 시작 때를 쓴다. 항목의 `changedAt` 은 쓰지 않는다. 승인 묶음과 맡긴 일 카드의 `changedAt` 은 가장 늦은 시각이라, 묶음 안 다른 줄이 최근 바뀌면 오래 기다린 줄이 창 밖으로 빠진다. `since` 는 모든 항목의 가장 이른 멈춤 시각에서 하루를 뺀 때다(브리핑 모으기의 `RECORDED_MARGIN` 과 같은 여유)
+2. 구현은 `collectOpen(owner, now, Duration.between(since, now), filter, false)` 로 열린 멈춘 일을 모은다. 멈춘 자리를 읽지 않아 CDP 를 부르지 않는다. 모으기는 오래된 순으로 50건(`AnswerBlocks.MAX_ITEMS`)에서 자르므로, 조건 인자(`OpenFilter`)에 보드 항목들의 멈춤 열쇠 묶음(`boardKeys`)을 넘겨 그 열쇠가 든 일만 남긴 뒤 자르게 한다. `Scan` 에 이미 있는 `wanted`(다시 보기가 멈춤이 아닌 승인 줄까지 모으게 하는 값)와는 다른 칸이고 섞지 않는다. `boardKeys` 는 자르기 전에 일을 고르는 데만 쓴다. `wanted` 에 넣으면 끝난 승인 줄도 멈춤으로 모여 그 항목에 `resumeKey` 가 붙는다. 그러면 창이 넓어져도 보드와 상관없는 옛 일이 자리를 차지하지 않는다. 보드 항목의 일만으로 50건을 넘으면 오래된 50건에 열쇠가 붙고 나머지는 null 이며 넘친 수를 로그로 남긴다. 일마다 멈춤 열쇠가 그 항목의 묶음과 겹치면 그 항목의 `resumeKey` 는 그 일의 대표 멈춤 열쇠(`Stop.lead`)다. 겹치는 항목이 없으면 null 이다
+3. 그래서 단추가 붙는 카드는 브리핑과 같은 판정이 "사람을 기다리며 멈춘 비서의 일" 로 본 것뿐이다(스펙 DECISION54). 승인 줄이 멈춤인 것은 넘기기가 열렸거나, 만료됐거나, 사람이 아직 확인하지 않은 `PENDING` 과 `UNKNOWN` 이다(`StopActionRow.stop`). 거절된 승인은 멈춤이 아니다. 항목에 실행하지 못한 승인(거절 사유가 있는 단계나 `now.refusal`)이 하나라도 있으면 멈춤과 겹쳐도 `resumeKey` 를 null 로 둔다. 그 카드는 지금 단추("다시 시도", "닫기")만 있다. 사람이 없는 트리와 점검 대화의 항목도 모으기가 빼서 null 이다
+4. 필터는 지금 `ResumeCards.filter` 에서 숨김(까닭 `TASK_CATALOG_HIDE`)만 뺀 것이다. "다시 시킴"(까닭 `TASK_CATALOG_RESUME`)과 브리핑 항목의 `resumedAt`, 놓은 열쇠는 지금처럼 본다(스펙 DECISION53). 그래서 이미 다시 시킨 일의 카드는 단추가 없고, 놓은 뒤 다시 시키지 못한 일은 단추가 있다
+5. 이어 하기 API(`POST /api/v1/task-catalog/resume`)는 같은 본문과 같은 답이다. 바뀌는 것은 열쇠의 멈춘 때를 기준으로 하는 세 자리다. 요청자의 기록에서 그 열쇠의 멈춘 때(승인과 넘기기 줄의 만든 때, 선택 카드 메시지의 만든 때, 질문 실행의 시작 때)를 읽고, 그때에서 하루를 뺀 때를 `from` 이라 한다. 기록을 찾지 못하면 지금처럼 `STOPPED` 다. 남의 열쇠와 없는 열쇠가 같은 답인 것도 그대로다
+   - 열쇠가 든 일을 찾는 모으기(`ResumeCards.workOf`)는 이어 하기에서만 7일 창 대신 `from` 부터 모은다. 조건(`OpenFilter`)은 4번과 같이 숨김을 빼지 않고, `boardKeys` 에 요청한 열쇠 하나를 넘겨 그 열쇠가 든 일을 50건 자르기 전에 고른다. 그래서 보드와 상관없는 멈춘 일이 50건을 넘어도 보드가 준 단추가 그 일을 찾는다. 숨긴 일의 열쇠로 불러도 다시 시킨다. 숨기기와 되돌리기 경로는 같은 `workOf` 를 쓰지만 7일 창과 지금 조건 그대로 둔다(PR9 뒤 부르는 화면이 없다)
+   - 다시 시킨 turn 의 기록 구역(`BriefingResumeRecords.catalogRecord`)은 대기 글의 참조(`ResumeRef.Catalog`, 열쇠만 담는다)만 받는다. 그래서 그 자리에서 대표 멈춤 열쇠의 멈춘 때를 위와 같은 방법으로 다시 읽어 `from` 을 만들고, 그때부터 멈춤을 다시 본다. 기록을 찾지 못하면 지금 고정 폭 15일로 읽는다. 참조에 멈춘 때를 넣는 안은 저장된 대기 글의 꼴이 바뀌어 옛 줄 읽기를 함께 두어야 해서 버렸다. 15일보다 오래 멈춘 일을 다시 시켜도 기록 구역이 비지 않는다
+   - 모음에 없는 멈춤의 풀린 까닭(`BriefingResumeJudge.settledOutcome`)은 고정 폭 8일 대신 `from` 을 멈춘 때로 삼는다. 질문과 선택 카드 열쇠의 끝난 판정이 오래된 일에서도 맞다
+   - 브리핑의 이어 하기는 브리핑 항목의 멈춘 때를 이미 갖고 있어 바뀌지 않는다
+6. 이어서 하기 목록(`GET .../resume`), 숨기기, 되돌리기 경로와 제안 입력의 하다 만 일 이름(`ResumeCards.names`)은 7일 창 그대로 둔다. PR9 가 배포되면 목록, 숨기기, 되돌리기를 부르는 화면이 없어진다. 지우는 일은 아래 "정리 후보" 다
+
+계약은 `contracts/control-plane/agent.yaml` 의 작업 트리 항목에 선택 칸 `resumeKey`(문자열이나 null)를 먼저 더한다. 이어 하기 API 의 계약은 바뀌지 않는다.
+
+#### 연결 화면의 예시(PR8)
+
+연결 목록 API 계약(`connectors.yaml` 의 연결 요약)에는 서비스마다의 템플릿 목록이 없다. 서버 안의 연결 요약(`ConnectorSummary.useCases`)은 템플릿 묶음 API 가 쓴다. 연결 화면은 새 API 없이 템플릿 묶음 API(`GET /api/use-cases`)를 함께 읽는다.
+
+- 서비스 카드의 예시는 그 응답의 `available` 과 `connectable` 가운데 `connectorId` 가 그 서비스인 템플릿이고, 응답 순서(선언 순서)대로 앞 셋을 보이고 넷째부터 "모두 보기" 로 편다(스펙 DECISION46, DECISION57). 실험 플러그인과 쓸 수 없는 플러그인은 서버가 이미 두 묶음에서 뺀다(`UseCases` 가 안정 플러그인과 쓸 수 있는 플러그인만 남긴다)
+- 머리 글은 연결 요약의 `myStatus` 가 `DISCONNECTED` 면 "연결하면 할 수 있는 일", 그 밖이면 "이 연결로 할 수 있는 일" 이다
+- 상세 창의 단추는 그 템플릿이 `available` 에 있으면 "시작하기", `connectable` 에 있고 `myStatus` 가 `DISCONNECTED` 면 "연결하기", 그 밖이면 단추 없이 "연결을 마치면 맡길 수 있어요" 다(스펙 DECISION55). "시작하기" 와 "연결하기" 는 지금 맡길 일 목록의 함수(`startText` 와 탭 사이 저장소, `connectRequestText`)를 그대로 쓴다
+- 템플릿 묶음 API 가 실패하면 연결 카드는 예시 없이 지금처럼 보인다. 연결 목록과 따로 실패한다
+
+#### 할 일 화면의 두 탭(PR9)
+
+- 탭은 공용 `Tabs` 이고, "진행 상황" 은 지금 `WorkBoard`, "추천" 은 새 부품이다. 고른 탭은 주소 질의 `tab=recommend` 로 남기고 없거나 모르는 값이면 "진행 상황" 이다. 연결 화면의 필터가 주소에 남는 지금 관례와 같다(스펙 DECISION59). 메뉴의 "할 일" 은 질의 없는 `/todo` 다
+- "추천" 탭은 그 탭이 처음 열릴 때 `useTaskCatalog` 를 붙인다. 그래서 제안 준비 요청은 "추천" 탭을 열 때 한 번 간다(스펙 REQ10 의 개정). 템플릿은 `GET /api/use-cases` 의 `available` 만 쓰고 `connectable` 은 그리지 않는다
+- 칩 목록은 `available` 템플릿과 제안의 범주에서 뽑는다(지금 `shownCategories`). 칩을 고르면 제안과 템플릿을 함께 그 범주로 줄인다. "전체" 의 제안 묶음은 지금 `Section` 의 3장과 "더 보기" 이고, 칩을 고르면 지금 `PickedSuggestions` 처럼 모두 보인다(스펙 DECISION58)
+- 대기 카드(`WorkCard`)는 `resumeKey` 가 있으면 접힌 머리 아래에 "이어 하기" 단추를 늘 보인다. 누르면 이어 하기 API 를 부르고, 답은 지금 `catalogActions.resume` 과 브리핑의 `resumeNoticeOf` 로 처리한다. 대화로 옮기지 않은 답(이미 이어 가는 중, 그만둔 일)은 카드 안에 문구를 보이고, 어느 답이든 보드를 다시 읽는다(스펙 DECISION54)
+- "진행 상황" 탭 이름 옆 수는 대기 열의 수(대기 작업과 열린 할 일)다. 보드가 그 수를 할 일 화면에 올리고, 둘 다 읽은 뒤에만 보인다. 0 이면 수가 없다
+- 지금 맡길 일 목록의 이어서 하기 절과 상세 창(`CatalogSections` 의 이어서 하기, `ResumeDetail`)과 연결 필요 묶음은 지운다. 부품 폴더 `components/use-cases/` 의 이름은 그대로 둔다
+
 ## 실패와 일관성
 
 - **제안 실행이 실패하면** 살펴보기 줄은 `FAILED`, 실행 줄은 지금처럼 남는다(저장소 원칙 "실행 기록은 실패해도 남긴다"). 화면에 알림을 보내지 않는다. 서버가 다시 뜨면 `ProactiveCheckRecovery` 가 도는 줄을 닫아 다음 요청이 다시 연다
@@ -438,6 +506,9 @@ flowchart LR
 - **되돌리기.** PR3 의 마이그레이션은 `proactive_check` 에 NULL 허용 칸 둘을 더하는 DDL 뿐이다. PR3 코드를 되돌려도 옛 코드는 두 칸을 읽지 않아 그대로 돈다. 남는 데이터는 사건 줄과 봉인 칸이다
 - **공개 저장소와 본문.** 사건 줄에는 열쇠와 해시만, 제안 글은 사용자 key 로 봉인한 살펴보기 줄의 칸에만 있다
 - **근거 칸의 배포 순서(PR5, PR6).** PR5 가 지시, 해석, 저장, 응답의 선택 칸을 함께 바꾼다. 배포한 날 이미 저장된 버전 1 카드는 그날 근거 줄 없이 보이고, 다음 날 줄부터 버전 2 다. PR5 만 나가고 PR6 이 아직이면 웹은 `evidence` 를 버리고 지금처럼 보인다. 시작한 글에는 머리가 없고 `TaskStepsGuide` 의 새 줄은 쓰이지 않을 뿐이다. PR5 를 되돌리면 옛 코드는 버전 2 의 `description` 과 나머지 칸을 지금처럼 읽는다. 옛 읽기가 모르는 칸은 버린다
+- **보드 응답과 이어 하기 열쇠(PR7).** `resumeKey` 를 구하다 실패하면 보드 응답은 그 칸을 모두 null 로 두고 실패 까닭 분류만 로그로 남긴다. 보드가 이어 하기 때문에 실패하지 않는다. 보드 응답의 모으기는 잠금 없이 읽기만 한다. 누를 때의 경쟁(두 번 누름, 브리핑과 함께 누름)은 이어 하기 API 의 지금 사용자 줄 잠금이 막는다(rule-68)
+- **보드 응답 시간(PR7).** 대기 항목이 오래될수록 모으는 기간이 길어진다. 멈춘 자리를 읽지 않는 모으기는 탭 목록(7일)과 같은 질의다. 보드 API 는 할 일 화면과 채팅 화면이 함께 읽고, 읽을 때마다 후보 줄 로그가 남는다. PR7 이 로그 한 줄에 모은 기간과 걸린 시간을 남기고, 로컬 실제 검증에서 잰다
+- **배포 순서(PR7, PR8, PR9).** PR7 은 응답에 선택 칸을 더할 뿐이라 옛 웹은 버리고 읽는다. PR8 은 화면만 바꾸고 맡길 일 탭이 그대로 있다. PR9 는 PR7, PR8 이 배포된 뒤 머지한다(스펙 DECISION51). PR9 를 되돌리면 맡길 일 곳과 화면이 돌아오고 서버는 그대로 맞는다
 
 ## 검증 전략
 
@@ -463,6 +534,23 @@ flowchart LR
 | REQ16 | backend 컨트롤러 테스트(합성 사용자 둘), 브라우저 테스트(`isolatedMember` 둘) | 남의 멈춤 열쇠와 제안 번호로 이어 하기, 숨기기, 시작을 부르면 없는 열쇠와 같은 답(이어 하기는 `STOPPED`)이고 아무것도 바뀌지 않는다. 다른 사용자의 탭에 내 카드가 없다 |
 | REQ6, REQ12, REQ14 | 브라우저 테스트(새 `task-catalog.spec.ts`), 데스크톱과 모바일 | 두 절과 3장과 "더 보기", 빈 절이 없는 모양, 범주 칩의 제안 카드 자리, 준비 중 줄이 다시 읽어 제안으로 바뀜, 숨기기와 되돌리기, 이어 하기의 카드로 가기와 대기 말풍선 |
 
+| REQ33 서버 | backend 통합 테스트(`WorkTreeService`, 이어 하기 API) | 로그인을 기다리는 맡긴 일 카드, 승인 항목, 넘기기 항목, 선택 카드 항목, 질문 카드에 `resumeKey` 가 그 일의 대표 멈춤 열쇠다. 8일 전에 멈춘 일에도 있다. 할 일, 실행하지 못한 승인(거절 사유가 있는 항목, 같은 카드에 답을 기다리는 줄이 함께 있어도), 사람이 없는 트리, 이미 다시 시킨 일에는 null 이다. 숨긴 일에도 있다. 묶음 안 다른 줄이 최근 실행된 승인 묶음의 오래 기다린 줄에도 열쇠가 있다. 보드와 상관없는 옛 일이 50건을 넘어도 보드 항목의 열쇠는 그대로다. 20일 전에 멈춘 일의 열쇠로 이어 하기를 부르면 다시 시키고, 다시 시킨 turn 의 기록 구역에 그 일이 있다. 20일 전 질문과 선택 카드 열쇠의 끝난 일은 `FINISHED` 다. 숨긴 일의 열쇠로 이어 하기를 부르면 다시 시킨다. 요청한 멈춤보다 앞선 기간에 보드와 상관없는 멈춘 일이 50건을 넘어도 그 열쇠로 이어 하기를 부르면 다시 시키거나 살아 있는 카드로 간다. 남의 열쇠는 `STOPPED` 이고 아무것도 바뀌지 않는다. 아침 브리핑과 이어서 하기 목록은 7일 창 그대로다 |
+| REQ28, REQ29 | 브라우저 테스트(`connections.spec.ts` 계열), 데스크톱과 모바일 | 연결한 Gmail 카드에 예시 셋과 "모두 보기", 펴면 넷째. 예시를 누르면 상세 창과 "시작하기", 누르면 기본 대화의 내 말풍선. 연결하지 않은 쇼핑 카드는 "연결하면 할 수 있는 일" 과 "연결하기", 누르면 "네이버 쇼핑 연결해 줘". 준비 중 카드의 상세 창은 단추 없이 안내. 템플릿 API 실패 때 카드는 예시 없이 보인다 |
+| REQ26, REQ27, REQ30, REQ31, REQ32, REQ33 화면 | 브라우저 테스트(`todo.spec.ts` 계열과 지금 `task-catalog.spec.ts`, `use-cases.spec.ts` 를 옮긴 것), 데스크톱과 모바일 | 곳 넷, `/use-cases` 의 404, 탭 둘과 주소의 `tab`, 뒤로 가기로 "추천" 이 돌아옴, 칩이 제안과 템플릿을 함께 줄임, 제안 3장과 "더 보기", 준비 중 줄, 숨기기와 되돌리기, 대기 카드의 "이어 하기"(대화로 옮김, 문구와 다시 읽기), 탭 이름 옆 수 |
+
+**로컬 실제 검증(PR7, PR8, PR9).** 머지 전에 그 PR 브랜치로 띄운 슬롯(실제 Control Plane, 실제 Hermes, 실제 Chromium)에서 돈다. 사람이 화면에서 로그인하거나 단추를 눌러야 하는 화면 칸(PR8, PR9, PR7 의 다시 시킴)은 Google 로그인이 되는 기본 슬롯을 그 브랜치로 띄워 돈다. 띄우는 법은 [`infra/local/README.md`](../../../../infra/local/README.md) 가 갖는다. LLM 이 판단하는 칸이 없어 칸마다 한 번이다. 다시 시킨 turn 의 답은 실제 모델이 쓰지만 판정은 서버 규칙이다.
+
+| PR | 칸 | 시나리오 | 사람이 할 단계 |
+| --- | --- | --- | --- |
+| PR7 | 다시 시킴 | 사용자 본인 계정에서 로그인을 기다리며 멈춘 맡긴 일을 만들고, 보드 응답의 `resumeKey` 로 이어 하기를 부르면 기본 대화에 다시 시키는 글이 들어간다 | 멈춘 일을 만들 때 그 사이트 로그인 카드를 그대로 둔다 |
+| PR7 | 살아 있는 카드 | 같은 일의 로그인 카드가 대화에 살아 있으면 `LIVE` 이고 아무것도 바뀌지 않는다 | 없음 |
+| PR7 | 이미 풀림 | 대화에서 로그인을 마친 뒤 같은 열쇠를 부르면 `ALREADY_RUNNING` 이나 `FINISHED` 다 | 대화에서 로그인을 마친다 |
+| PR7 | 응답 시간 | 대기 항목이 있는 사용자의 보드 응답 시간과 로그의 모은 기간을 적는다. 보드 API 는 할 일 화면과 채팅 화면(`use-approval-retry`)이 함께 읽고, 읽을 때마다 멈춘 일 후보 줄 로그(`BriefingStops.logVerdicts`)가 후보 수만큼 남는다. 그 로그 줄 수도 함께 적는다. 많으면 보드 경로의 후보 줄 로그를 요약 한 줄로 줄이는 일을 PR7 에 더한다 | 없음 |
+| PR8 | 연결 화면 | 360px 와 1280px 에서 연결한 서비스의 예시, "모두 보기", "시작하기" 뒤 대화 말풍선, 연결하지 않은 서비스의 "연결하기" 뒤 대화 글 | 없음 |
+| PR9 | 할 일 화면 | 360px 와 1280px 에서 곳 넷, `/use-cases` 의 404, "추천" 탭의 제안 준비와 칩, 대기 카드 "이어 하기" 로 대화에 옮김, 탭 이름 옆 수 | 멈춘 일 하나를 둔다 |
+
+준비 중 연결의 상세 창(스펙 DECISION55)은 연결 반영이 끝나기 전 짧은 동안이라 로컬에서 일부러 만들지 않고 브라우저 테스트로 본다. 오래된 멈춘 일(8일 전, 20일 전)은 로컬 기록을 그만큼 기다릴 수 없어 backend 통합 테스트의 고정 시계로 본다.
+
 계약은 `ContractPathsTest` 와 `pnpm --dir web contracts:lint` 가, 층 순서와 포트 방향은 `./gradlew archTest` 가 본다. 새 질의(그날 줄, 근거 제어 읽기)는 `RepositoryQueryMysqlTest` 에 더한다(rule-51).
 
 ## PR 나눔
@@ -475,6 +563,9 @@ flowchart LR
 | 4 | 맞춤 카드 화면 | REQ6, REQ8, REQ12, REQ13, REQ14, REQ15 | 2, 3 |
 | 5 | 근거 서버 | REQ19, REQ20, REQ21, REQ22, REQ23, REQ24, REQ25 | 3 |
 | 6 | 근거 화면 | REQ23, REQ24 | 4, 5 |
+| 7 | 대기 카드 이어 하기 서버 | REQ33 | - |
+| 8 | 연결 화면 예시 | REQ28, REQ29 | - |
+| 9 | 할 일 화면 두 탭과 곳 넷 | REQ26, REQ27, REQ30, REQ31, REQ32, REQ33 | 7, 8 |
 
 ## PR 마다 담는 것
 
@@ -489,12 +580,15 @@ flowchart LR
 
 | PR5 근거 서버 | 계약의 `evidence` 두 칸과 변경 조각, `SuggestionBlock` 의 세 칸과 읽은 곳 해석, `TaskSuggestResults` 의 버전 2 저장과 두 버전 읽기, 로그 줄의 번호, `TASK_SUGGEST_RULES`, `TaskStepsGuide` 의 한 줄, 응답 DTO, 묶음 문항, `data-schema.md` 의 `result_text` 모양 | PR3 머지 | REQ19, REQ20, REQ21, REQ22, REQ25, REQ23 과 REQ24 의 서버 쪽 | 300줄 |
 | PR6 근거 화면 | 상세 창의 근거 줄, `startText` 의 머리와 근거 줄, 사용자 말풍선의 "비서의 제안" 모양, 브라우저 테스트, 이 기능 README 의 지금 동작 | PR4, PR5 머지와 배포 | REQ23, REQ24 의 화면 | 250줄 |
+| PR7 대기 카드 이어 하기 서버 | 계약의 `resumeKey`(`agent.yaml`, 변경 조각), 포트 `ResumableStops` 와 `taskcatalog` 구현, 보드 항목과 멈춤 열쇠 대응, `OpenFilter` 의 `boardKeys` 와 숨김을 읽지 않는 조건, 이어 하기 API 와 기록 구역, 풀린 까닭 판정의 열쇠 기준 폭, 통합 테스트, 작업 트리 README 의 응답 칸 | 없음 | REQ33 의 서버 | 250줄 |
+| PR8 연결 화면 예시 | 연결 화면의 템플릿 묶음 읽기, 서비스 카드의 예시와 "모두 보기", 상세 창 세 꼴, 브라우저 테스트, 외부 서비스 연결 README 의 지금 동작 | 없음 | REQ28, REQ29 | 300줄 |
+| PR9 할 일 화면 두 탭과 곳 넷 | 곳 넷과 `/use-cases` 화면 지우기, 할 일 화면 탭과 주소 질의, "추천" 탭(맡길 일 목록 부품 옮기기와 칩), 대기 카드의 "이어 하기", 탭 이름 옆 수, 브라우저 테스트 옮기기(`use-cases.spec.ts`, `task-catalog.spec.ts`)와 `/use-cases` 나 "맡길 일" 을 쓰는 테스트 고치기(`web/test/` 아래에서 `use-cases` 와 "맡길 일" 을 grep 으로 찾는다. 2026-12-17 기준으로 browser 의 `shell`, `nav`, `handoff-card`, `start-screen`, `page-frame`, `loading`, `design-tokens`, `warm-chat-screen`, `todo-screen` spec, node 의 `place-of.test.ts`, `settings-area.test.ts`, unit 의 `use-cases.test.ts`, `task-catalog.test.ts`, `web/test/screenshots/tour.shots.ts` 다), 화면 목록과 README 들 | PR7, PR8 머지와 배포 | REQ26, REQ27, REQ30, REQ31, REQ32, REQ33 의 화면 | 600줄 |
 
 **PR3 을 둘로 나눴다(plan 2026-12-08).** PR3a 가 이어서 하기, PR3b 가 제안이다. 운영 코드 어림이 1,500줄이고, 브리핑 잠금 순서를 바꾸는 일과 새 모델 실행을 한 PR 에서 검토하지 않으려는 것이다. PR3a 는 아래 앞 PR 의 범위에 사건 주체 `TASK_CATALOG_STOP`, 층 순서의 `taskcatalog`, 이어서 하기 계약을 담고, 마이그레이션과 `TASK_CATALOG_BASIS`, 설정, 새 ADR, 품질 묶음 문항은 PR3b 에 남는다.
 
 **PR3 이 크면** plan 이 둘로 나눈다. 앞 PR 은 이어서 하기(`collectOpen`, `ResumeMarks`, 이어서 하기와 이어 하기 API, 숨기기 중 하다 만 일), 뒤 PR 은 제안(계기, 실행, 04:00 작업, 제안 API, 제안 숨기기와 시작)이다. 둘 다 backend 한 층이라 웹이 기다리지 않고, 앞 PR 만 배포돼도 화면이 없어 동작이 바뀌지 않는다. PR4 는 둘 다 배포된 뒤다.
 
-PR2, PR4, PR6 은 화면 흐름을 바꾸고, PR1, PR3, PR5 는 모델 지시(대화 turn 의 단계 지시, 제안 지시)를 바꾸므로 모든 PR 이 `검사:전체` 라벨 대상이다.
+PR2, PR4, PR6 은 화면 흐름을 바꾸고, PR1, PR3, PR5 는 모델 지시(대화 turn 의 단계 지시, 제안 지시)를 바꾸므로 모든 PR 이 `검사:전체` 라벨 대상이다. PR8, PR9 는 화면 흐름을 바꾸고 PR9 는 화면 경로를 지우므로 `검사:전체` 대상이다. PR7 은 응답 칸만 더해 대상이 아니다.
 
 ### 다른 작업과의 순서
 
@@ -521,12 +615,17 @@ PR2, PR4, PR6 은 화면 흐름을 바꾸고, PR1, PR3, PR5 는 모델 지시(�
 | 최상위 패키지 `taskcatalog` | [`backend/docs/code-architecture.md`](../../../../backend/docs/code-architecture.md) 의 최상위 패키지 표 | PR3 |
 | 접두 `task-catalog` | [`contracts/README.md`](../../../../contracts/README.md) 접두 표의 `chat` 줄 | PR3 |
 | 웹 화면 목록의 `/use-cases` 설명 | [`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) | PR2 |
-| 탭 이름을 적은 소개와 플러그인 문서 | 루트 `README.md` 와 `README.ko.md`, [플러그인](../../connectors/connector/flow.md) 의 시작 단추와 목록 응답, [플러그인 단계](../../connectors/connector-tiers/README.md) | PR2 |
+| 탭 이름을 적은 소개와 플러그인 문서 | 루트 `README.md` 와 `README.en.md`, [플러그인](../../connectors/connector/flow.md) 의 시작 단추와 목록 응답, [플러그인 단계](../../connectors/connector-tiers/README.md) | PR2 |
+| 곳 넷과 맡길 일 탭 없애기(스펙 DECISION38) | [기본 대화 하나 README](../../chat/single-chat-ui/README.md) 의 요구와 "맡길 일 탭" 절, [`web/docs/code-architecture.md`](../../../../web/docs/code-architecture.md) 의 화면 목록과 "다섯 곳" 문장, 이 기능 README 와 `flow.md` 의 "지금 흐름" | PR9 |
+| 할 일 화면의 두 탭과 대기 카드 단추 | [할 일 화면 README](../../chat/todo-screen/README.md), [작업 트리 README](../work-tree/README.md) 와 `flow.md` | PR7(응답 칸), PR9(화면) |
+| 연결 화면의 예시 | [대화로 하는 서비스 연결 README](../../connectors/chat-service-connection/README.md) 의 연결 관리 화면 | PR8 |
+| 탭 이름 "맡길 일" 을 적은 다른 기능 문서 | `docs/features/` 아래 "맡길 일" 을 적은 README, `flow.md` 와 루트 `README.md`, `README.en.md`(PR9 가 grep 으로 다시 찾는다). 지난 결정의 근거로 적은 스펙과 설계의 줄은 고치지 않는다 | PR9 |
 
 ## 정리 후보
 
 - 하다 만 일의 판정이 브리핑과 탭에서 `BriefingStops` 한 벌을 쓰지만 이름이 브리핑의 것이다. 작업 트리의 정리 후보(브리핑 모으기를 보드 대기 목록 위로)와 함께 이름과 자리를 docs-consolidate 에서 본다
 - 사용자에게는 "맡길 일" 이고 코드와 주소는 `use-cases`, 새 패키지는 `taskcatalog` 다. 용어 표에 "템플릿" 과 "맞춤 카드" 를 더할지 docs-consolidate 에서 정한다
+- PR9 배포 뒤 이어서 하기 목록(`GET /api/v1/task-catalog/resume`), 숨기기와 되돌리기 경로, 그 웹 함수를 부르는 화면이 없다. 경로와 숨김 쓰기를 지우는 backend PR 을 따로 연다. 이미 남은 숨김 사건 줄(`TASK_CATALOG_STOP` 의 `TASK_CATALOG_HIDE`)은 지우지 않는다(DECISION24)
 
 ## 결정
 
@@ -557,3 +656,9 @@ PR2, PR4, PR6 은 화면 흐름을 바꾸고, PR1, PR3, PR5 는 모델 지시(�
 | DECISION17 | 세 칸의 상한과 설명 만들기 | 칸마다의 상한은 두지 않는다. 서버가 빈칸 하나로 붙이고 끝 부호가 없으면 `.` 을 붙인 설명이 지금 상한 160자를 넘을 때만 버린다. 모델의 `description` 은 쓰지 않는다 | 작성자 | 카드 높이가 그대로다(스펙 DECISION34). 칸마다 상한을 두면 한 칸이 조금 넘어도 카드를 잃고, 모두 버린 날은 그날 다시 만들지 않는다(스펙 DECISION37). 독립 verify 지적으로 처음 안(70자, 40자, 48자)을 버렸다. 설명의 원본을 하나로 두어 세 칸과 설명이 어긋나지 않는다 |
 | DECISION18 | 블록의 꼴 | 객체 `{"cards": [...], "skipped": [...]}`. 배열도 읽되 세 칸이 없는 카드는 버린다 | 작성자 | `skipped` 는 카드가 아니라 실행 하나에 붙는다. 배열을 읽어 두면 모델이 습관대로 배열을 내도 새 칸 카드는 남는다 |
 | DECISION19 | 시작 말풍선을 알아보는 법 | 보낸 글의 첫 줄이 고정 글 `비서의 제안` 이고 둘째 줄이 근거, 셋째 줄이 빈 줄이면 웹이 말풍선 모양으로 그린다. 새 메시지 칸은 두지 않는다 | 작성자 | 스펙 DECISION20, DECISION33 이 숨은 칸 없이 글 그대로 보내게 했다. 저장한 글에서 다시 그리므로 대화를 다시 읽어도 같다. 사람이 같은 글을 직접 쳐도 모양만 같아질 뿐 동작은 같다 |
+| DECISION20 | 보드 대기 카드의 이어 하기 열쇠를 누가 정하는지 | 서버가 작업 트리 응답의 `resumeKey` 로 준다. `worktree` 의 포트를 `taskcatalog` 가 구현한다 | 작성자 | 단추가 붙는 범위(스펙 DECISION54)가 브리핑 판정 그대로여야 한다. 화면이 보드와 이어서 하기 목록을 맞추는 안은 7일 창 밖의 일을 담지 못하고, 화면이 열쇠 꼴(`approval:` 와 `action:`)의 대응을 알아야 한다. 층 순서상 `worktree` 가 `taskcatalog` 를 부를 수 없다 |
+| DECISION21 | 이어 하기 열쇠를 모으는 기간 | 보드: 대기 항목의 가장 이른 변경 시각에서 하루 앞부터. 이어 하기 API: 그 열쇠 기록의 만든 때에서 하루 앞부터. 아침 브리핑과 이어서 하기 목록은 7일 그대로 | 작성자 | 스펙 DECISION50 이 기간 제한을 없앴다. 보드에 보이는 일만 대상이라 끝없이 옛 기록을 읽지 않는다. 하루 여유는 브리핑 모으기의 기록 여유(`RECORDED_MARGIN`)와 같다 |
+| DECISION22 | 연결 화면 예시의 출처 | 새 API 없이 템플릿 묶음 API 를 함께 읽어 `connectorId` 로 묶는다 | 작성자 | 연결 목록 계약에 템플릿 목록이 없고, 템플릿 묶음 API 의 `available` 이 "추천" 탭의 기준(스펙 DECISION55)과 같은 판정이다. 연결 요약 계약에 템플릿을 더하는 안은 같은 판정을 두 응답에 두게 된다 |
+| DECISION23 | "추천" 탭 고른 상태의 주소 | 질의 `tab=recommend`. 없거나 모르면 "진행 상황" | 작성자 | 스펙 DECISION59. 영문 질의 값은 연결 화면의 `filter` 질의와 같은 꼴이다 |
+| DECISION24 | 남은 숨김 사건 줄 | 지우지 않는다. 새로 쓰지 않고 읽지 않는다 | 작성자 | 스펙 DECISION53 이 기술 설계에 넘겼다. 판단 피드백 사건은 보관 기간이 지나면 지금 정리 작업이 지우고, 그 대화를 지우면 함께 지운다([`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `decision_feedback_event`). 줄에는 열쇠만 있고 본문이 없다. 따로 지우는 마이그레이션은 되돌릴 수 없는 쓰기만 늘린다 |
+| DECISION25 | 이어 하기 흐름의 고정 폭 | `CATALOG_SCAN`(15일)과 `SETTLED_SCAN`(8일)을 그 열쇠의 멈춘 때 기준으로 바꾼다 | 작성자 | 두 폭은 탭의 7일 창을 전제로 정했다. 스펙 DECISION50 이 기간 제한을 없애 15일보다 오래 멈춘 일을 다시 시키면 기록 구역이 비고, 질문과 선택 카드의 끝난 판정이 틀릴 수 있다(독립 verify 지적) |
