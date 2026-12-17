@@ -33,6 +33,9 @@ import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import static org.mockito.Mockito.when;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
@@ -118,6 +121,31 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     @Autowired
     LastChoiceOffers lastChoices;
     private static final LastChoice.Selection CUP = new LastChoice.Selection("cup", List.of(), 1, 0, null);
+
+
+    @Test
+    @DisplayName("옛 카탈로그와 설치가 남아 있어도 쇼핑 카드 선택과 도구 호출을 거절한다")
+    void staleShoppingCatalogCannotChooseOfferOrCallTool() {
+        showCard(UUID.randomUUID().toString());
+        UUID card = onlyCard().offerId();
+        String removed = "naver-shopping";
+        jdbc.update("update product_offer set connector_id = ? where user_id = ?", removed, user.id());
+        jdbc.update("update connector_connection set connector_id = ? where id = ?", removed, connectionId);
+        jdbc.update("update agent_connector_binding set mcp_server = ? where id = ?", removed, bindingId);
+        var oldManifest = new ConnectorManifest(removed, "네이버 쇼핑", "", List.of(), "find_products", removed, 2,
+            List.of(new ConnectorTool("find_products", "READ", "none", null, null)));
+        when(hermes.readCatalog()).thenReturn(List.of(oldManifest));
+        resetCache();
+
+        assertThatThrownBy(() -> offers.choose(user, card, new OfferChoice(0, Map.of("색상", "빨강"), 1)))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_FOUND));
+        assertThat(storedStatus(card)).isEqualTo("OPEN");
+        var decision = publicPolicy.decide(profile, session, session, UUID.randomUUID().toString(),
+            "mcp__naver_shopping__find_products", "find_products", "{}");
+        assertThat(decision.allowed()).isFalse();
+        assertThat(decision.actionId()).isNull();
+        assertThat(decision.message()).contains("접수가 끝났어요");
+    }
 
 
     @Test
