@@ -13,6 +13,7 @@ networks:
         - subnet: ${FOS_LOCAL_SUBNET}
 
 volumes:
+  sandbox-proxy:
   mysql:
     name: ${FOS_LOCAL_MYSQL_VOLUME}
 
@@ -35,7 +36,7 @@ services:
       interval: 3s
       retries: 60
 
-  # 브라우저 전용 Docker 중계. 컨테이너 경로만 넘기고 로컬 브라우저 이미지로만 만든다
+  # 브라우저는 HTTP, Hermes 실행 공간은 전용 Unix 소켓으로 Docker 를 부른다.
   docker-proxy:
     <<: *restart
     image: node:26.15.0-trixie-slim
@@ -43,6 +44,8 @@ services:
     mem_limit: 192m
     networks: { fos-local: { aliases: [fos-local-docker-proxy] } }
     command: ["node", "/proxy/docker-proxy.ts"]
+    labels:
+      fos-local.proxy: ${DOCKER_PROXY_TAG}
     environment:
       PROXY_PORT: "2375"
       PROXY_IMAGE_PREFIX: "fos-local-browser:"
@@ -50,9 +53,33 @@ services:
       # 브라우저 이미지는 기본 슬롯의 Control Plane 주소로 만든다. 다른 슬롯은 만들 때 이 주소로 바꿔 넣는다
       PROXY_BACKEND_ADDRESS: ${BACKEND_ADDRESS}
       PROXY_BIND_ROOT: ${FOS_LOCAL_STACK_HOME}/browser-profiles
+      SANDBOX_IMAGE: ${SANDBOX_IMAGE}
+      SANDBOX_NETWORK: ${SANDBOX_NETWORK}
+      SANDBOX_ROOT: ${FOS_LOCAL_STACK_HOME}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./docker-proxy.ts:/proxy/docker-proxy.ts:ro
+      - ./sandbox-proxy.ts:/proxy/sandbox-proxy.ts:ro
+      - sandbox-proxy:/sandbox-proxy
+      - ${FOS_LOCAL_STACK_HOME}/workspaces:${FOS_LOCAL_STACK_HOME}/workspaces:ro
+      - ${FOS_LOCAL_STACK_HOME}/attachments:${FOS_LOCAL_STACK_HOME}/attachments:ro
+      - ${FOS_LOCAL_STACK_HOME}/sandbox-homes:${FOS_LOCAL_STACK_HOME}/sandbox-homes:ro
+      - ${FOS_LOCAL_STACK_HOME}/skills:${FOS_LOCAL_STACK_HOME}/skills:ro
+      - ${FOS_LOCAL_STACK_HOME}/connectors:${FOS_LOCAL_STACK_HOME}/connectors:ro
+      - ${FOS_LOCAL_STACK_HOME}/connector-output:${FOS_LOCAL_STACK_HOME}/connector-output:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:http').get({socketPath:'/sandbox-proxy/docker.sock',path:'/_ping'},r=>{r.resume();if(r.statusCode!==200)process.exitCode=1})"]
+      interval: 2s
+      retries: 15
+
+  # 셸과 파일, Python 코드가 도는 이미지는 빌드만 한다.
+  sandbox:
+    profiles: [build]
+    image: ${SANDBOX_IMAGE}
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM python:3.12-slim-bookworm
 
   # 상류 Hermes 이미지다. 빌드만 하고 띄우지 않는다. hermes 서비스가 이 위에 더한다.
   # 상류 tag 로 받는다. tag 가 가리키는 commit 은 hermes_contract.py 의 HERMES_COMMIT 과 같아야 하고 CI 가 그것을 본다
@@ -68,6 +95,8 @@ services:
     container_name: ${FOS_LOCAL_PREFIX}hermes
     mem_limit: 1280m
     networks: { fos-local: { aliases: [fos-local-hermes] } }
+    depends_on:
+      docker-proxy: { condition: service_healthy }
     build:
       context: .
       dockerfile: hermes.Dockerfile
@@ -95,6 +124,9 @@ services:
       FOS_ASSISTANT_CONNECTOR_ROOTS: ${CONNECTOR_ROOTS}
       FOS_ASSISTANT_CONNECTOR_AGENT_ROOT: /data/connectors
       FOS_ASSISTANT_CONNECTOR_COMMAND: /usr/local/bin/bun
+      FOS_ASSISTANT_SANDBOX: ${SANDBOX_POLICY}
+      TERMINAL_SANDBOX_DIR: ${FOS_LOCAL_STACK_HOME}/sandbox-homes
+      DOCKER_HOST: unix:///sandbox-proxy/docker.sock
     labels:
       # 대시보드 plugin 묶음은 기동 때만 읽힌다. 바뀌면 값이 바뀌어 compose 가 다시 만든다
       fos-local.bundle: ${HERMES_BUNDLE_TAG}
@@ -102,7 +134,12 @@ services:
       fos-local.connectors: ${CONNECTORS_TAG}
     volumes:
       - ${FOS_LOCAL_STACK_HOME}/hermes-home:/opt/data
-      - ${FOS_LOCAL_STACK_HOME}/attachments:/data/attachments
+      - ${FOS_LOCAL_STACK_HOME}/attachments:/data/attachments:ro
+      - ${FOS_LOCAL_STACK_HOME}/attachments:${FOS_LOCAL_STACK_HOME}/attachments:ro
+      - ${FOS_LOCAL_STACK_HOME}/workspaces:${FOS_LOCAL_STACK_HOME}/workspaces
+      - ${FOS_LOCAL_STACK_HOME}/sandbox-homes:${FOS_LOCAL_STACK_HOME}/sandbox-homes
+      - ${FOS_LOCAL_STACK_HOME}/connector-output:${FOS_LOCAL_STACK_HOME}/connector-output
+      - sandbox-proxy:/sandbox-proxy:ro
       - ${FOS_LOCAL_STACK_HOME}/artifacts:/data/artifacts
       - ${FOS_LOCAL_STACK_HOME}/skills:/data/skills:ro
       - ${FOS_LOCAL_STACK_HOME}/connectors:/data/connectors:ro
@@ -165,8 +202,7 @@ services:
     # 여기에는 띄울 때마다 정해지는 값만 둔다. 비밀값은 위 env_file 이 준다
     environment:
       SPRING_PROFILES_ACTIVE: real
-      # 이 스택은 Hermes 실행 공간 정책을 설치하지 않아 그 공간이 필요한 기본 도구를 기다리지 않는다.
-      ASSISTANT_AGENTS_PENDINGSANDBOXDEFAULTSENABLED: "false"
+      ASSISTANT_AGENTS_PENDINGSANDBOXDEFAULTSENABLED: "true"
       ASSISTANT_BROWSER_IMAGE: ${BROWSER_IMAGE}
       ASSISTANT_BROWSER_PROFILE_HOST_ROOT: ${FOS_LOCAL_STACK_HOME}/browser-profiles
       # 비서 제안을 돌려 볼 때만 셸에서 켠다(README 의 "비서 제안 돌려 보기"). 기본은 real profile 과 application.yml 의 값과 같다

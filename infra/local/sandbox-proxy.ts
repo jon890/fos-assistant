@@ -1,0 +1,432 @@
+// Hermes Docker CLI 에 필요한 경로만 전용 소켓으로 연다.
+import { chmodSync, lstatSync, realpathSync, rmSync } from "node:fs";
+import { createServer, request, type IncomingMessage } from "node:http";
+import type { Duplex } from "node:stream";
+
+const ENGINE = "/var/run/docker.sock";
+const SLOT_LABEL = "fos-local-sandbox-slot";
+const MAX_BODY = 64 * 1024;
+const ID = "[a-zA-Z0-9_.-]+";
+const CONTAINER = new RegExp(
+  `^/containers/(${ID})(/(?:json|start|stop|wait|attach|exec))?$`,
+);
+const EXEC = /^\/exec\/([a-f0-9]{64})\/(json|start)$/;
+const HOST_FIELDS = new Set([
+  "AutoRemove",
+  "Binds",
+  "CapAdd",
+  "CapDrop",
+  "CpuShares",
+  "Init",
+  "Memory",
+  "NanoCpus",
+  "NetworkMode",
+  "PidsLimit",
+  "SecurityOpt",
+  "ShmSize",
+  "Tmpfs",
+]);
+const CREATE_FIELDS = new Set([
+  "AttachStderr",
+  "AttachStdin",
+  "AttachStdout",
+  "Cmd",
+  "Env",
+  "HostConfig",
+  "Image",
+  "OpenStdin",
+  "StdinOnce",
+  "Tty",
+  "User",
+  "WorkingDir",
+]);
+const CAPS = new Set(["DAC_OVERRIDE", "CHOWN", "FOWNER", "SETUID", "SETGID"]);
+const EXEC_FIELDS = new Set([
+  "AttachStdin",
+  "AttachStdout",
+  "AttachStderr",
+  "Cmd",
+  "ConsoleSize",
+  "DetachKeys",
+  "Env",
+  "Tty",
+  "User",
+  "WorkingDir",
+]);
+const TMPFS = new Map([
+  ["/tmp", ["rw,nosuid,size=512m"]],
+  ["/var/tmp", ["rw,noexec,nosuid,size=256m"]],
+  ["/run", ["rw,noexec,nosuid,size=64m"]],
+]);
+
+type Policy = { image: string; network: string; root: string };
+type Json = Record<string, unknown>;
+
+function object(value: unknown): value is Json {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parse(bytes: Buffer): unknown {
+  try {
+    return JSON.parse(bytes.toString());
+  } catch {
+    return null;
+  }
+}
+
+function engineJson(route: string): Promise<Json | undefined> {
+  return new Promise((resolve) => {
+    const asked = request(
+      { socketPath: ENGINE, path: route },
+      async (answer) => {
+        try {
+          const value = parse(await read(answer, 256 * 1024));
+          resolve(
+            answer.statusCode === 200 && object(value) ? value : undefined,
+          );
+        } catch {
+          resolve(undefined);
+        }
+      },
+    );
+    asked.on("error", () => resolve(undefined));
+    asked.end();
+  });
+}
+
+async function read(
+  message: IncomingMessage,
+  limit = MAX_BODY,
+): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of message) {
+    size += chunk.length;
+    if (size > limit) throw new Error("Docker 요청 본문이 너무 크다");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+function validBind(bind: unknown, root: string): boolean {
+  if (typeof bind !== "string") return false;
+  const [source, target, mode = "rw", ...extra] = bind.split(":");
+  if (extra.length || !source.startsWith(`${root}/`)) return false;
+  const relative = source.slice(root.length + 1);
+  const match = relative.match(
+    /^(workspaces|sandbox-homes|attachments|skills|connectors|connector-output)\/(.+)$/,
+  );
+  if (!match) return false;
+  const [, kind, child] = match;
+  const allowed =
+    (kind === "workspaces" &&
+      /^(?:a|u)\d+$/.test(child) &&
+      target === "/workspace" &&
+      mode === "rw") ||
+    (kind === "sandbox-homes" &&
+      /^docker\/[\w.-]+\/home$/.test(child) &&
+      target === "/root" &&
+      mode === "rw") ||
+    (kind === "attachments" &&
+      /^users\/[a-f0-9]{64}$/.test(child) &&
+      target === `/data/attachments/${child}` &&
+      mode === "ro") ||
+    (kind === "skills" &&
+      /^[\w.-]+$/.test(child) &&
+      target === `/data/skills/${child}` &&
+      mode === "ro") ||
+    (kind === "connectors" &&
+      /^[\w.-]+$/.test(child) &&
+      target === `/data/connectors/${child}` &&
+      mode === "ro") ||
+    (kind === "connector-output" &&
+      /^users\/[a-f0-9]{64}\/[\w.-]+$/.test(child) &&
+      target === source &&
+      mode === "ro");
+  if (!allowed) return false;
+  try {
+    return realpathSync(source) === source && lstatSync(source).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** 실행 공간 생성 본문에 슬롯 라벨을 붙인다. Hermes 의 짧은 cgroup 확인도 같은 망 안에서 돈다. */
+export function sandboxCreate(
+  value: unknown,
+  policy: Policy,
+): Json | undefined {
+  if (
+    !object(value) ||
+    value.Image !== policy.image ||
+    !object(value.HostConfig)
+  )
+    return;
+  const host = value.HostConfig;
+  if (
+    host.Privileged ||
+    host.PidMode ||
+    host.IpcMode ||
+    host.UsernsMode ||
+    host.PublishAllPorts ||
+    (Array.isArray(host.Devices) && host.Devices.length > 0) ||
+    (Array.isArray(host.Mounts) && host.Mounts.length > 0) ||
+    (host.CapAdd != null &&
+      (!Array.isArray(host.CapAdd) ||
+        host.CapAdd.some((cap) => !CAPS.has(cap)))) ||
+    (host.Tmpfs != null &&
+      (!object(host.Tmpfs) ||
+        Object.entries(host.Tmpfs).some(
+          ([target, options]) =>
+            typeof options !== "string" ||
+            !TMPFS.get(target)?.includes(options),
+        ))) ||
+    (host.SecurityOpt != null &&
+      JSON.stringify(host.SecurityOpt) !== '["no-new-privileges"]')
+  )
+    return;
+  const labels = object(value.Labels) ? value.Labels : {};
+  const binds = host.Binds ?? [];
+  if (
+    !Array.isArray(binds) ||
+    !binds.every((bind) => validBind(bind, policy.root))
+  )
+    return;
+
+  const probe =
+    host.AutoRemove === true &&
+    binds.length === 0 &&
+    JSON.stringify(value.Cmd) === '["sleep","0"]' &&
+    ["default", "bridge"].includes(String(host.NetworkMode));
+  if (
+    !probe &&
+    (host.NetworkMode !== policy.network ||
+      labels["hermes-agent"] !== "1" ||
+      typeof labels["fos-sandbox-profile"] !== "string")
+  )
+    return;
+  return {
+    ...Object.fromEntries(
+      Object.entries(value).filter(([key]) => CREATE_FIELDS.has(key)),
+    ),
+    Labels: { ...labels, [SLOT_LABEL]: policy.network },
+    // CLI 가 보내는 기본값 중 호스트에서 허락한 필드만 다시 직렬화한다.
+    HostConfig: {
+      ...Object.fromEntries(
+        Object.entries(host).filter(([key]) => HOST_FIELDS.has(key)),
+      ),
+      NetworkMode: policy.network,
+      SecurityOpt: ["no-new-privileges"],
+      CapDrop: ["ALL"],
+    },
+  };
+}
+
+async function scopedId(
+  id: string,
+  network: string,
+): Promise<string | undefined> {
+  const state = await engineJson(`/containers/${id}/json`);
+  const config = state?.Config;
+  if (
+    object(config) &&
+    object(config.Labels) &&
+    config.Labels[SLOT_LABEL] === network &&
+    typeof state?.Id === "string" &&
+    /^[a-f0-9]{64}$/.test(state.Id)
+  )
+    return state.Id;
+}
+
+async function destination(
+  method: string,
+  raw: string,
+  policy: Policy,
+): Promise<string | undefined> {
+  const [path] = raw.split("?");
+  const route = path.replace(/^\/v\d+\.\d+(?=\/)/, "");
+  if (route === "/_ping" && (method === "HEAD" || method === "GET")) return raw;
+  if (
+    method === "GET" &&
+    ["/version", "/info", `/images/${policy.image}/json`].includes(route)
+  )
+    return raw;
+  if (method === "POST" && route === "/containers/create") return raw;
+  if (method === "GET" && route === "/containers/json") {
+    const url = new URL(raw, "http://docker");
+    const filters: unknown = JSON.parse(
+      url.searchParams.get("filters") ?? "{}",
+    );
+    if (!object(filters)) return;
+    const labels = filters.label ?? [];
+    if (!Array.isArray(labels)) return;
+    filters.label = [...labels, `${SLOT_LABEL}=${policy.network}`];
+    url.searchParams.set("filters", JSON.stringify(filters));
+    return url.pathname + url.search;
+  }
+  const exec = route.match(EXEC);
+  if (exec && (exec[2] === "json" ? method === "GET" : method === "POST")) {
+    const info = await engineJson(`/exec/${exec[1]}/json`);
+    if (
+      typeof info?.ContainerID === "string" &&
+      /^[a-f0-9]{64}$/.test(info.ContainerID) &&
+      (await scopedId(info.ContainerID, policy.network))
+    )
+      return raw;
+  }
+  const container = route.match(CONTAINER);
+  if (!container) return;
+  const [, id, operation = ""] = container;
+  if (
+    !(method === "GET" && operation === "/json") &&
+    !(method === "DELETE" && operation === "") &&
+    !(
+      method === "POST" &&
+      ["/start", "/stop", "/wait", "/attach", "/exec"].includes(operation)
+    )
+  )
+    return;
+  const actual = await scopedId(id, policy.network);
+  if (actual) return raw.replace(`/containers/${id}`, `/containers/${actual}`);
+}
+
+function safeExecCreate(body: Buffer): Buffer | undefined {
+  const value = parse(body);
+  if (!object(value) || value.Privileged === true) return;
+  return Buffer.from(
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(value).filter(([key]) => EXEC_FIELDS.has(key)),
+      ),
+    ),
+  );
+}
+
+/** CLI 의 exec/attach 는 HTTP 전환 뒤 표준 입출력을 같은 연결로 주고받는다. */
+async function upgrade(
+  incoming: IncomingMessage,
+  client: Duplex,
+  head: Buffer,
+  policy: Policy,
+) {
+  client.on("error", () => client.destroy());
+  const deny = () =>
+    client.end(
+      "HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+    );
+  const raw = incoming.url ?? "";
+  if (
+    incoming.method !== "POST" ||
+    incoming.headers.upgrade !== "tcp" ||
+    !/^(?:\/v\d+\.\d+)?\/(?:exec\/[a-f0-9]{64}\/start|containers\/[a-zA-Z0-9_.-]+\/attach)$/.test(
+      raw.split("?")[0],
+    )
+  )
+    return deny();
+  const length = Number(incoming.headers["content-length"] ?? "0");
+  if (
+    incoming.headers["transfer-encoding"] ||
+    !Number.isSafeInteger(length) ||
+    length < 0 ||
+    length > MAX_BODY
+  )
+    return deny();
+  client.pause();
+  const target = await destination("POST", raw, policy);
+  if (!target || client.destroyed) return deny();
+  // Node 는 전환 요청의 HTTP 본문을 IncomingMessage로 먼저 전달한다.
+  const body = length === 0 ? Buffer.alloc(0) : await read(incoming);
+  if (body.length !== length) return deny();
+
+  const sent = request(
+    {
+      socketPath: ENGINE,
+      method: "POST",
+      path: target,
+      headers: {
+        connection: "Upgrade",
+        upgrade: "tcp",
+        "content-type": "application/json",
+        "content-length": body.length,
+      },
+    },
+    (answer) => {
+      answer.resume();
+      client.end(
+        `HTTP/1.1 ${answer.statusCode ?? 502} Docker\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
+      );
+    },
+  );
+  sent.on("upgrade", (answer, upstream, initial) => {
+    client.write(`HTTP/1.1 ${answer.statusCode} Switching Protocols\r\n`);
+    for (const [name, value] of Object.entries(answer.headers))
+      client.write(`${name}: ${value}\r\n`);
+    client.write("\r\n");
+    client.write(initial);
+    upstream.write(head);
+    upstream.on("error", () => client.destroy());
+    client.on("close", () => upstream.destroy());
+    client.pipe(upstream).pipe(client);
+  });
+  sent.on("error", () => client.destroy());
+  sent.end(body);
+}
+
+export function startSandboxProxy(socket: string, policy: Policy): void {
+  rmSync(socket, { force: true });
+  const server = createServer(async (incoming, outgoing) => {
+    try {
+      const method = incoming.method ?? "";
+      const raw = incoming.url ?? "";
+      const target = await destination(method, raw, policy);
+      if (!target) {
+        outgoing.writeHead(403).end();
+        return;
+      }
+      let body = await read(incoming);
+      if (method === "POST" && /\/containers\/create(?:\?|$)/.test(target)) {
+        const value = sandboxCreate(parse(body), policy);
+        if (!value) {
+          outgoing.writeHead(403).end();
+          return;
+        }
+        body = Buffer.from(JSON.stringify(value));
+      }
+      if (
+        method === "POST" &&
+        /\/containers\/[^/]+\/exec(?:\?|$)/.test(target)
+      ) {
+        const safe = safeExecCreate(body);
+        if (!safe) {
+          outgoing.writeHead(403).end();
+          return;
+        }
+        body = safe;
+      }
+      const sent = request(
+        {
+          socketPath: ENGINE,
+          method,
+          path: target,
+          headers: {
+            "content-type": "application/json",
+            "content-length": body.length,
+          },
+        },
+        (answer) => {
+          outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
+          outgoing.flushHeaders();
+          answer.pipe(outgoing);
+        },
+      );
+      sent.on("error", () => outgoing.writeHead(502).end());
+      sent.end(body);
+    } catch {
+      outgoing.writeHead(400).end();
+    }
+  });
+  server.on("upgrade", (incoming, socket, head) => {
+    void upgrade(incoming, socket, head, policy).catch(() => socket.destroy());
+  });
+  server.listen(socket, () => chmodSync(socket, 0o666));
+}

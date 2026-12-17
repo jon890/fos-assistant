@@ -13,7 +13,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ensureDashboardToken, parseUpArgs } from "./local-stack.ts";
-import { ensureBrowserGateway } from "./api.ts";
+import { ensureBrowserGateway, restoreSandboxDefaults } from "./api.ts";
 
 test("문자 종류가 부족한 대시보드 토큰은 교체하고 다음 기동에 재사용한다", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "local-dashboard-token-"));
@@ -29,6 +29,56 @@ test("문자 종류가 부족한 대시보드 토큰은 교체하고 다음 기�
   assert.equal(readFileSync(file, "utf-8"), token);
   assert.equal(statSync(file).mode & 0o777, 0o600);
   assert.equal(ensureDashboardToken(file), token);
+});
+
+test("기존 슬롯이 관리하는 Hermes 에이전트에서 빠진 셸 기본 도구만 복구한다", async () => {
+  const local = {
+    code: "test",
+    hermesProfile: "test",
+    runtime: "HERMES",
+    apiBaseUrl: "http://fos-local-hermes:8642/p/test",
+  };
+  const calls: unknown[] = [];
+  let names = ["web", "terminal"];
+  const request = async (
+    _token: string,
+    method: string,
+    route: string,
+    body?: unknown,
+  ) => {
+    calls.push([method, route, body]);
+    if (route === "/admin/agents")
+      return Response.json([
+        local,
+        { ...local, code: "other", apiBaseUrl: "https://example.com/p/test" },
+        { ...local, code: "manual", hermesProfile: "manual" },
+        { ...local, code: "disconnected", connectorRemoved: true },
+      ]);
+    if (method === "PUT") names = (body as { enabled: string[] }).enabled;
+    return Response.json({
+      toolsets: names.map((name) => ({ name, enabled: true })),
+    });
+  };
+
+  assert.deepEqual(
+    await restoreSandboxDefaults("test-token", new Set(["test"]), request),
+    { restored: 1, blockedBySkills: 0 },
+  );
+  assert.deepEqual(
+    await restoreSandboxDefaults("test-token", new Set(["test"]), request),
+    { restored: 0, blockedBySkills: 0 },
+  );
+  assert.deepEqual(calls, [
+    ["GET", "/admin/agents", undefined],
+    ["GET", "/admin/agents/test/tools", undefined],
+    [
+      "PUT",
+      "/admin/agents/test/tools",
+      { enabled: ["web", "terminal", "file", "code_execution"] },
+    ],
+    ["GET", "/admin/agents", undefined],
+    ["GET", "/admin/agents/test/tools", undefined],
+  ]);
 });
 
 test("기존 진입점은 새 진입점과 같은 도움말과 종료 코드를 돌려준다", () => {
