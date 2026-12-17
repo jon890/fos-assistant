@@ -3,6 +3,7 @@
 // 컨테이너 경로만 넘기고, 만들기는 로컬 브라우저 이미지와 스택의 망, 프로필 루트 아래 붙이기만 받는다.
 // 슬롯 여럿이 Docker socket 하나를 함께 쓰므로, 목록과 개별 조작은 이 스택의 망에 붙은 컨테이너로 좁힌다.
 import { createServer, request, type ServerResponse } from "node:http";
+import { startSandboxProxy } from "./sandbox-proxy.ts";
 
 const SOCKET = "/var/run/docker.sock";
 const PORT = Number(process.env.PROXY_PORT ?? "2375");
@@ -155,6 +156,13 @@ function onNetwork(id: string, network: string): Promise<boolean> {
 }
 
 if (import.meta.main) {
+  const { SANDBOX_IMAGE, SANDBOX_NETWORK, SANDBOX_ROOT } = process.env;
+  if (SANDBOX_IMAGE && SANDBOX_NETWORK && SANDBOX_ROOT)
+    startSandboxProxy("/sandbox-proxy/docker.sock", {
+      image: SANDBOX_IMAGE,
+      network: SANDBOX_NETWORK,
+      root: SANDBOX_ROOT,
+    });
   createServer((incoming, outgoing) => {
     const method = incoming.method ?? "GET";
     const url = incoming.url ?? "/";

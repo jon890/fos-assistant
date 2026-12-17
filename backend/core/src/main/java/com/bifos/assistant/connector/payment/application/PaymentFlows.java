@@ -354,7 +354,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         String reply = new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(userId).orElseThrow();
             Optional<PaymentRoot> target = roots(userId, conversationId).stream()
-                .filter(found -> !ConnectorManifests.RETIRING.equals(found.first().connectorId()))
+                .filter(found -> !ConnectorManifests.unavailable(found.first().connectorId()))
                 .filter(found -> found.flow().scope().equals(scope))
                 .filter(found -> lookupId == null
                     ? found.flow().phase() == PaymentPhase.UNKNOWN && found.flow().kind() != PaymentKind.ORDER_SHEET

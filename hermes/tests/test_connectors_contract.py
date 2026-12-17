@@ -27,15 +27,14 @@ SVG_NAMESPACE = 'xmlns="http://www.w3.org/2000/svg"'
 TOOL_SUMMARY_MAX_CHARS = 200
 # 검사에서 운영 목록 대신 넣는 자리표시 주소다. 실제 서비스 주소가 아니다.
 PLACEHOLDER_BASE_URL = "https://service.example"
-# Hermes 도구 검색은 등록 이름과 설명을 `[A-Za-z0-9]+` 로 잘라 색인한다. 한국어는 걸리지 않는다
-# (docs/features/connectors/naver-shopping/flow.md 의 「도구와 정책」). 그래서 이름은 영어 낱말 둘 이상의 snake_case 다.
+# Hermes 도구 검색은 등록 이름과 설명을 `[A-Za-z0-9]+` 로 잘라 색인한다. 한국어는 걸리지 않는다.
+# 그래서 이름은 영어 낱말 둘 이상의 snake_case 다.
 TOOL_NAME_WORDS_RE = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)+")
 # 설명은 영어 요지 한 문장으로 시작한다. 첫 `.` 까지가 ASCII 이고 세 글자 이상의 낱말이 셋 이상이다.
 ENGLISH_LEAD_RE = re.compile(r"([A-Za-z0-9 ,'()/-]+)\.(\s|$)")
 # 영어 요지 검사를 받지 않는 플러그인이다. **늘리지 않는다.** 설명을 고치는 PR 에서 목록에서 뺀다.
-# 토스증권은 설명을 바꾸면 manifest SHA 가 바뀌어 열린 금융 승인이 무효가 되고, Gmail 과 네이버 블로그는 설명이 모델 지시문이라
-# 따로 동작을 확인해야 한다.
-ENGLISH_LEAD_EXEMPT = frozenset({"gmail", "naver-blog", "tossinvest"})
+# 토스증권은 설명을 바꾸면 manifest SHA 가 바뀌어 열린 금융 승인이 무효가 되고, Gmail 은 설명이 모델 지시문이라 따로 동작을 확인해야 한다.
+ENGLISH_LEAD_EXEMPT = frozenset({"gmail", "tossinvest"})
 # 대표 설명은 할 수 있는 일과 승인 범위를 쓴다. 사이트 로그인 안내는 대화 안 로그인 카드가 맡으므로 로그인 절차나
 # 로그인한 브라우저를 전제로 하는 낱말을 쓰지 않는다(docs/features/connectors/connector-tiers/design.md 의 DECISION6).
 DESCRIPTION_BANNED_WORDS = ("로그인", "내 브라우저")
@@ -275,7 +274,8 @@ def check_connector(root: pathlib.Path, repo: pathlib.Path, load_connector) -> l
             problems.append(".mcp.json 의 command 가 bun 이 아니다: %r" % server.get("command"))
         entry = "dist/%s-mcp.js" % name
         # 「내 브라우저」 를 쓰는 플러그인의 dotenv 차단은 필수다. 다른 옵션이나 인자 순서는 허용하지 않는다.
-        expected_args = (["--no-env-file"] if name in ("naver-blog", "naver-shopping") else []) + ["${CLAUDE_PLUGIN_ROOT}/" + entry]
+        expected_args = ["--no-env-file"] if declared.get("owner_browser_env") else []
+        expected_args.append("${CLAUDE_PLUGIN_ROOT}/" + entry)
         if server.get("args") != expected_args:
             problems.append(".mcp.json 이 빌드한 묶음 파일 하나를 실행하지 않는다")
         if not (root / entry).is_file():
@@ -359,7 +359,7 @@ class ConnectorsContractTest(base.ConnectorGateCase):
         self.assertEqual(cross_connector_problems(connector_dirs()), [])
 
     def test_bundled_readme_links_survive_manifest_loading(self):
-        for name in ("gmail", "naver-blog"):
+        for name in ("gmail", "github"):
             root = CONNECTORS / name
             with self.subTest(connector=name):
                 loaded = self.plugin._load_connector(name, {"root": root, "command": sys.executable, "env": {}})
@@ -512,35 +512,31 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
 
     def test_tool_without_english_lead_is_reported(self):
         """새 플러그인의 설명이 영어 요지로 시작하지 않거나 도구 이름의 낱말이 없으면 위반이다."""
-        shopping = CONNECTORS / "naver-shopping"
-        for description in ("네이버 쇼핑에서 상품을 찾습니다.", "Find goods quickly online. 상품을 찾습니다.", "Search. 찾습니다."):
+        github = CONNECTORS / "github"
+        for description in ("이슈를 읽습니다.", "Read records quickly online. 이슈를 읽습니다.", "Get. 읽습니다."):
             with self.subTest(description=description):
                 problems = self.broken_copy(self.edit_declaration(
-                    lambda v: v["tools"]["search_products"].update(description=description)), shopping)
+                    lambda v: v["tools"]["get_github_issue"].update(description=description)), github)
                 self.assert_reported(problems, "영어 요지")
 
     def test_single_word_tool_name_is_reported(self):
         def rename(value):
-            value["tools"]["search"] = value["tools"].pop("search_products")
-        self.assert_reported(self.broken_copy(self.edit_declaration(rename), CONNECTORS / "naver-shopping"), "snake_case")
+            value["tools"]["read"] = value["tools"].pop("get_message")
+        self.assert_reported(self.broken_copy(self.edit_declaration(rename)), "snake_case")
 
     def test_same_tool_name_in_two_connectors_is_reported(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         roots = []
-        for name in ("naver-blog", "naver-shopping"):
+        for name in ("gmail", "github"):
             root = pathlib.Path(tmp.name) / name
             root.mkdir()
             shutil.copy(CONNECTORS / name / "assistant.json", root / "assistant.json")
             roots.append(root)
         value = read_json(roots[1] / "assistant.json")
-        value["tools"]["session_status"] = value["tools"].pop("check_shopping_login")
+        value["tools"]["get_profile"] = value["tools"].pop("list_github_repositories")
         (roots[1] / "assistant.json").write_text(json.dumps(value), encoding="utf-8")
-        self.assert_reported(cross_connector_problems(roots), "session_status")
-
-    def test_naver_blog_without_dotenv_blocking_option_is_reported(self):
-        self.assert_reported(self.broken_copy(self.edit_server(lambda server: server.update(
-            args=["${CLAUDE_PLUGIN_ROOT}/dist/naver-blog-mcp.js"])), CONNECTORS / "naver-blog"), "묶음 파일 하나")
+        self.assert_reported(cross_connector_problems(roots), "get_profile")
 
     def edit_server(self, mutate):
         def change(root):
@@ -557,7 +553,7 @@ class ContractCatchesViolationsTest(base.ConnectorGateCase):
             bad_values = [[], ["--env-file", *args], [*args, "--arbitrary-flag"],
                           ["--no-env-files", *args[1:]], [*args, args[-1]],
                           [arg.replace("-mcp.js", "-other.js") for arg in args]]
-            if source.name == "naver-blog":
+            if len(args) > 1:
                 bad_values.append(list(reversed(args)))
             for bad_args in bad_values:
                 with self.subTest(connector=source.name, args=bad_args):

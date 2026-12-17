@@ -1,8 +1,10 @@
 name: CI
+run-name: >-
+  ${{ github.event_name == 'pull_request' && format('PR #{0}: {1}', github.event.pull_request.number, github.event.pull_request.title) || '' }}
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened]
   # PR 과 main push 는 빠른 검사만 돈다. 브라우저 shard 와 E2E 는 PR 에 「검사:전체」 라벨이 있을 때만 돈다.
   # main push 는 공개 정보, unit, quality(웹 빌드 포함)만 돈다. 전체 검사는 정기 실행과 수동 실행이 돈다.
   # 이미지 게시 workflow 와 운영 배포가 이 push 실행의 결과를 기다린다. 검사는 이 실행 하나만 돈다.
@@ -28,22 +30,22 @@ env:
 
 # main push 는 commit 마다 묶음을 따로 둔다. 한 묶음이면 대기 중인 실행이 다음 push 에 밀려 취소되고,
 # 그 commit 을 기다리던 이미지 게시가 실패해 중간 commit 의 이미지가 빠진다.
-# 다른 라벨 이벤트는 고유 그룹에 둔다. cancel-in-progress 를 꺼도 같은 그룹의 대기 실행은 밀려날 수 있다.
+# PR 재실행이 새 커밋의 검사를 취소하지 않도록 PR 도 head 커밋마다 묶는다.
 concurrency:
   group: >-
     ${{ github.workflow }}-${{ github.event_name }}-${{
-      (github.event.action == 'labeled' && github.event.label.name != '검사:전체' && format('ignored-{0}', github.run_id))
-      || github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+      (github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha))
+      || (github.event_name == 'push' && github.sha) || github.ref }}
 
 jobs:
-  # 무관한 라벨에서 기록되는 skipped 작업은 실제 검사 이름과 구분해 기존 결과를 덮지 않게 한다.
   # 경로 판정과 짧은 공개 정보 검사가 checkout을 공유한다. 필수 이름은 유지한다.
   changes:
-    name: public-safe${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
-    if: github.event.action != 'labeled' || github.event.label.name == '검사:전체'
+    name: public-safe
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       backend: ${{ steps.paths.outputs.backend }}
       web: ${{ steps.paths.outputs.web }}
@@ -64,10 +66,23 @@ jobs:
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
+      - name: 현재 PR 라벨 조회
+        id: pr-label
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          full=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+            --jq 'any(.labels[]; .name == "검사:전체")')
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+      - name: 전체 검사 선택
+        if: steps.pr-label.outputs.full == 'true'
+        run: echo '현재 PR 라벨에 따라 브라우저와 E2E 를 경로별로 선택한다.'
       - name: 바뀐 파일로 실행할 검사 선택
         id: paths
         env:
-          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, '검사:전체') }}
+          FULL_LABEL: ${{ steps.pr-label.outputs.full }}
         run: node scripts/ci/ci-paths.mjs changes
       - name: 웹 빌드 입력 키
         id: web-build-key
@@ -100,49 +115,23 @@ jobs:
             exit "$status"
           fi
 
-  backend-tests:
-    name: ${{ matrix.check_name }}
+  # 2026-12-09 측정. PR 의 backend-unit 은 12.6~20.0분이고 상한 20분에 닿았다(실행 48292328461, Gradle test 19.2분).
+  # 테스트가 runner 의 CPU 를 다 써서 JVM 을 늘려도 빨라지지 않는다(2026-12-14, JVM 4개에서 클래스 시간 합이 두 배).
+  # 그래서 runner 를 늘린다. app 은 묶음 넷(그 가운데 admin 은 core 와 한 job), MySQL 검사는 hash 로 둘로 나눈다(-PtestShard, backend/build.gradle.kts 의 testShardPackages).
+  # 갈래마다 준비와 컴파일에 약 2분이 들어 job 을 늘릴수록 runner 사용 합과 동시 job 한도의 대기가 는다(2026-12-14).
+  # 필수 검사 이름은 backend 그대로다. 측정은 ADR-20261202 의 백엔드 단위 검사 시간 절이 갖는다.
+  # core 와 admin 검사를 함께 돌리고, 각 작업은 같은 검사의 준비 단계와 실행 명령을 쓴다.
+  backend-unit-core:
+    name: backend-unit-core admin
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    # 2026-12-09 측정. PR 의 backend-unit 은 12.6~20.0분이고 상한 20분에 닿았다(실행 48292328461, Gradle test 19.2분).
-    # 테스트가 runner 의 CPU 를 다 써서 JVM 을 늘려도 빨라지지 않는다(2026-12-14, JVM 4개에서 클래스 시간 합이 두 배).
-    # 그래서 runner 를 늘린다. app 은 묶음 넷(그 가운데 admin 은 core 와 한 job), MySQL 검사는 hash 로 둘로 나눈다(-PtestShard, backend/build.gradle.kts 의 testShardPackages).
-    # 갈래마다 준비와 컴파일에 약 2분이 들어 job 을 늘릴수록 runner 사용 합과 동시 job 한도의 대기가 는다(2026-12-14).
-    # 필수 검사 이름은 backend 그대로다. 측정은 ADR-20261202 의 백엔드 단위 검사 시간 절이 갖는다.
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # core 는 짧아 app 의 admin 묶음과 한 job 에서 돈다. 이름 묶음은 core 를 나누지 않는다.
-          - suite: unit
-            module: core
-            check_name: backend-unit-core admin
-            tasks: ":core:test :app:test :admin:test -PtestShard=admin"
-          - suite: unit
-            module: app-connector
-            check_name: backend-unit-app connector
-            tasks: ":app:test :admin:test -PtestShard=connector"
-            save_cache: true
-          - suite: unit
-            module: app-chat
-            check_name: backend-unit-app chat
-            tasks: ":app:test :admin:test -PtestShard=chat"
-          - suite: unit
-            module: app-rest
-            check_name: backend-unit-app rest
-            tasks: ":app:test :admin:test -PtestShard=rest"
-          - suite: mysql
-            module: mysql-1
-            check_name: backend-mysql 1/2
-            tasks: "-PtestShard=1/2"
-            first_mysql: true
-          - suite: mysql
-            module: mysql-2
-            check_name: backend-mysql 2/2
-            tasks: "-PtestShard=2/2"
-    steps:
+    env:
+      BACKEND_SUITE: unit
+      BACKEND_MODULE: core
+      BACKEND_TASKS: ":core:test :app:test :admin:test -PtestShard=admin"
+    steps: &backend-steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
@@ -153,11 +142,11 @@ jobs:
       # 원고 검사는 core, 금융과 실행 보호 검사는 connector와 chat에서 Python을 띄운다.
       # MySQL 갈래도 금융과 실행 보호 테스트를 상속해 같은 플러그인을 띄운다.
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
-        if: matrix.module != 'app-rest'
+        if: env.BACKEND_MODULE != 'app-rest'
         with:
           python-version-file: .tool-versions
       - name: 실제 plugin 왕복 시험의 Python 의존성
-        if: matrix.module != 'app-rest'
+        if: env.BACKEND_MODULE != 'app-rest'
         run: python -m pip install 'mcp==2.0.0' 'PyYAML==6.0.3'
       # gradle/actions v6 의 기본 캐시(cache-provider: enhanced)는 비공개 라이선스 컴포넌트라 쓰면 Gradle 이용 약관에 동의한다.
       # 사용자 결정(2026-12-01)으로 받아들였다. 다른 job 의 setup-gradle 도 같은 커밋을 쓴다.
@@ -165,47 +154,42 @@ jobs:
         with:
           # main 에서 저장하는 갈래는 quality 와 이 job 의 app 첫 묶음뿐이다. app 이 core 까지 컴파일하므로 의존이 더 넓다.
           # 나머지 갈래는 읽기만 해 같은 내용을 여러 번 저장하지 않는다.
-          cache-read-only: ${{ github.ref != 'refs/heads/main' || !matrix.save_cache }}
+          cache-read-only: ${{ github.ref != 'refs/heads/main' || env.BACKEND_SAVE_CACHE != 'true' }}
         env:
           # 저장 이름이 같아도 갈래마다 끝을 달리해 같은 commit 에서 두 갈래가 같은 키에 저장하다 부딪히지 않게 한다.
-          GRADLE_BUILD_ACTION_CACHE_KEY_JOB_EXECUTION: ${{ github.sha }}-${{ github.job }}-${{ matrix.module }}
-      # Java HTTP 검사가 현재 Python catalog producer와 TS compiler를 합성 원고로 실행한다.
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB_EXECUTION: ${{ github.sha }}-${{ github.job }}-${{ env.BACKEND_MODULE }}
+      # 백엔드의 금융 producer 왕복 검사가 Bun을 쓴다.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .tool-versions
-      - name: 원고 snapshot 합성 fixture 준비
-        if: matrix.module == 'core'
-        run: |
-          bun install --cwd connectors/naver-blog --frozen-lockfile
-          bun run --cwd connectors/naver-blog build
       # 금융 producer 왕복 검사가 tossinvest 테스트 원본을 생성하고 금융 SDK를 bundle한다.
       - name: 금융 producer 왕복 fixture 의존성
         run: bun install --cwd connectors/tossinvest --frozen-lockfile
       # --continue: 한 job 이 여러 모듈의 test 를 돌 때(core admin) 앞 모듈이 실패해도 뒤 모듈을 돌려 실패를 한 번에 보인다.
       - name: 백엔드 테스트
-        if: matrix.suite == 'unit'
+        if: env.BACKEND_SUITE == 'unit'
         working-directory: backend
-        run: ./gradlew --continue ${{ matrix.tasks }}
+        run: ./gradlew --continue ${{ env.BACKEND_TASKS }}
       # 링크 바꿔치기 경쟁(#359) 재현 테스트는 스레드 경쟁이라 결과가 확률적이고 시간이 든다. PR 마다 돌리지 않고
       # 정기 실행과 수동 실행에서만 짧게 돌려 핸들 경로가 유출 0 을 지키는지 본다. Linux 라 MOVE 와 EXCHANGE 모두 돈다.
       - name: 링크 경쟁 재현 테스트 (#359)
-        if: matrix.module == 'core' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        if: env.BACKEND_MODULE == 'core' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         working-directory: backend
         run: ./gradlew :core:linkRaceTest -PlinkRace.seconds=2
       # H2 는 정렬 규칙이 다른 칸의 비교 같은 MySQL 고유의 실패를 내지 않는다. 운영과 같은 판과 기본 정렬 규칙으로 띄워
       # 마이그레이션과 저장소 쿼리를 검사한다.
       - name: 실제 MySQL 검사
-        if: matrix.suite == 'mysql'
-        run: bun scripts/checks/check-mysql-migration.ts ${{ matrix.tasks }}
+        if: env.BACKEND_SUITE == 'mysql'
+        run: bun scripts/checks/check-mysql-migration.ts ${{ env.BACKEND_TASKS }}
       # 버전 날짜로 14일이 지난 마이그레이션 데이터 테스트가 남아 있으면 경고만 낸다. 지우는 절차는 backend/docs/data-schema.md 가 갖는다.
       - name: 지울 마이그레이션 데이터 테스트 후보 (경고)
-        if: matrix.first_mysql
+        if: env.BACKEND_FIRST_MYSQL == 'true'
         run: bun scripts/checks/migration-test-prune.ts --github
       - name: 실패한 백엔드 검사 보고서
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: backend-report-${{ matrix.module }}-attempt-${{ github.run_attempt }}
+          name: backend-report-${{ env.BACKEND_MODULE }}-attempt-${{ github.run_attempt }}
           path: |
             backend/core/build/test-results
             backend/admin/build/test-results
@@ -220,14 +204,76 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: test-times-backend-${{ matrix.module }}-attempt-${{ github.run_attempt }}
+          name: test-times-backend-${{ env.BACKEND_MODULE }}-attempt-${{ github.run_attempt }}
           path: backend/*/build/test-results/**/TEST-*.xml
           if-no-files-found: ignore
           retention-days: 7
 
+  backend-unit-connector:
+    name: backend-unit-app connector
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BACKEND_SUITE: unit
+      BACKEND_MODULE: app-connector
+      BACKEND_TASKS: ":app:test :admin:test -PtestShard=connector"
+      BACKEND_SAVE_CACHE: "true"
+    steps: *backend-steps
+
+  backend-unit-chat:
+    name: backend-unit-app chat
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BACKEND_SUITE: unit
+      BACKEND_MODULE: app-chat
+      BACKEND_TASKS: ":app:test :admin:test -PtestShard=chat"
+    steps: *backend-steps
+
+  backend-unit-rest:
+    name: backend-unit-app rest
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BACKEND_SUITE: unit
+      BACKEND_MODULE: app-rest
+      BACKEND_TASKS: ":app:test :admin:test -PtestShard=rest"
+    steps: *backend-steps
+
+  backend-mysql-1:
+    name: backend-mysql 1/2
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BACKEND_SUITE: mysql
+      BACKEND_MODULE: mysql-1
+      BACKEND_TASKS: "-PtestShard=1/2"
+      BACKEND_FIRST_MYSQL: "true"
+    steps: *backend-steps
+
+  backend-mysql-2:
+    name: backend-mysql 2/2
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BACKEND_SUITE: mysql
+      BACKEND_MODULE: mysql-2
+      BACKEND_TASKS: "-PtestShard=2/2"
+    steps: *backend-steps
+
   # Control Plane 을 한 번만 빌드해 shard 에 나눠 준다. shard 마다 Gradle 이 의존성을 받으면 Maven Central 이 429 로 막는다.
   browser-backend:
-    name: browser-backend${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: browser-backend
     needs: changes
     if: needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-latest
@@ -259,26 +305,20 @@ jobs:
           # 하루 지난 실행에서 실패한 shard 만 다시 돌려도 받을 수 있게 사흘 둔다.
           retention-days: 3
 
-  browser:
-    name: browser-${{ matrix.project }}-shard-${{ matrix.shard }}
-    # runner 마다 웹, Control Plane, H2 메모리 DB 를 새로 띄운다. job 안에서는 직렬로 돈다.
-    # Control Plane 은 browser-backend 가 만든 묶음을 받아 Gradle 없이 띄운다(web/test/browser/fixtures.ts).
+  # shard 마다 웹과 Control Plane 을 띄우고, 같은 준비 단계와 검사 명령을 쓴다.
+  browser-desktop-shard-1:
+    name: browser-desktop-shard-1
     needs: [changes, browser-backend]
     if: needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      # 전체 검사 한 번이 두 폭의 shard 수만큼만 러너를 쓴다.
-      max-parallel: 6
-      matrix:
-        # 오래 걸리는 데스크톱 shard 를 먼저 만든다.
-        project: [desktop, mobile]
-        shard: [1, 2, 3]
-    defaults:
+    env:
+      BROWSER_PROJECT: desktop
+      BROWSER_SHARD_NUMBER: "1"
+    defaults: &browser-defaults
       run:
         working-directory: web
-    steps:
+    steps: &browser-steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
@@ -335,10 +375,10 @@ jobs:
         env:
           BROWSER_REUSE_SHARD_BUILD: ${{ steps.web-build.outputs.cache-hit == 'true' && '1' || '0' }}
           # 전체 실행은 파일별 예상 시간으로 나눈다. 아래 변경 파일 반복은 Playwright가 따로 나눈다.
-          BROWSER_SHARD: ${{ matrix.shard }}/3
-          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ matrix.project }}-${{ matrix.shard }}.json
-          PLAYWRIGHT_JUNIT_OUTPUT_NAME: ${{ runner.temp }}/test-times-browser-${{ matrix.project }}-${{ matrix.shard }}.xml
-        run: pnpm test:browser --project=${{ matrix.project }} --reporter=list,json,junit
+          BROWSER_SHARD: ${{ env.BROWSER_SHARD_NUMBER }}/3
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.json
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: ${{ runner.temp }}/test-times-browser-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.xml
+        run: pnpm test:browser --project=${{ env.BROWSER_PROJECT }} --reporter=list,json,junit
       # 전체 검사가 통과한 뒤에도 변경 spec과 매일 회귀 묶음은 재시도 없이 3회 연속 통과해야 한다.
       # JSON 결과는 마지막 단계의 결과로 바꿔, 반복 단계에서 실패한 spec도 기존 실패 이슈 집계에 들어간다.
       - name: 브라우저 변경 spec 연속 통과
@@ -347,14 +387,14 @@ jobs:
           # 직전 단계가 같은 작업 폴더에서 만든 웹만 재사용한다. 서버와 DB는 새로 띄운다.
           BROWSER_REUSE_SHARD_BUILD: "1"
           BROWSER_STABILITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ matrix.project }}-${{ matrix.shard }}.json
-        run: node scripts/ci/browser-stability.mjs --project=${{ matrix.project }} --shard=${{ matrix.shard }}/3
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/browser-report-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.json
+        run: node scripts/ci/browser-stability.mjs --project=${{ env.BROWSER_PROJECT }} --shard=${{ env.BROWSER_SHARD_NUMBER }}/3
       - name: 브라우저 JSON 결과
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: browser-report-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/browser-report-${{ matrix.project }}-${{ matrix.shard }}.json
+          name: browser-report-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser-report-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.json
           if-no-files-found: ignore
           retention-days: 7
       - name: 테스트 시간 기록
@@ -362,8 +402,8 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: test-times-browser-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/test-times-browser-${{ matrix.project }}-${{ matrix.shard }}.xml
+          name: test-times-browser-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/test-times-browser-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}.xml
           if-no-files-found: ignore
           retention-days: 7
       # 화면 PR 의 모양 증거다. 테스트가 warm- 으로 시작하는 이름으로 남긴 사진만 통과해도 올린다(docs/features/chat/warm-companion/design.md 의 「스크린샷 기준」).
@@ -372,7 +412,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: warm-screenshots-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          name: warm-screenshots-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}-attempt-${{ github.run_attempt }}
           path: /tmp/fos-assistant-playwright-results-*/**/warm-*.png
           if-no-files-found: ignore
           retention-days: 7
@@ -380,16 +420,76 @@ jobs:
         if: failure() || cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: browser-results-${{ matrix.project }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
+          name: browser-results-${{ env.BROWSER_PROJECT }}-${{ env.BROWSER_SHARD_NUMBER }}-attempt-${{ github.run_attempt }}
           # Playwright 설정의 outputDir 은 os.tmpdir() 아래에 있다.
           path: /tmp/fos-assistant-playwright-results-*
           if-no-files-found: ignore
           retention-days: 7
 
+  browser-desktop-shard-2:
+    name: browser-desktop-shard-2
+    needs: [changes, browser-backend]
+    if: needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BROWSER_PROJECT: desktop
+      BROWSER_SHARD_NUMBER: "2"
+    defaults: *browser-defaults
+    steps: *browser-steps
+
+  browser-desktop-shard-3:
+    name: browser-desktop-shard-3
+    needs: [changes, browser-backend]
+    if: needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BROWSER_PROJECT: desktop
+      BROWSER_SHARD_NUMBER: "3"
+    defaults: *browser-defaults
+    steps: *browser-steps
+
+  browser-mobile-shard-1:
+    name: browser-mobile-shard-1
+    needs: [changes, browser-backend]
+    if: needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BROWSER_PROJECT: mobile
+      BROWSER_SHARD_NUMBER: "1"
+    defaults: *browser-defaults
+    steps: *browser-steps
+
+  browser-mobile-shard-2:
+    name: browser-mobile-shard-2
+    needs: [changes, browser-backend]
+    if: needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BROWSER_PROJECT: mobile
+      BROWSER_SHARD_NUMBER: "2"
+    defaults: *browser-defaults
+    steps: *browser-steps
+
+  browser-mobile-shard-3:
+    name: browser-mobile-shard-3
+    needs: [changes, browser-backend]
+    if: needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BROWSER_PROJECT: mobile
+      BROWSER_SHARD_NUMBER: "3"
+    defaults: *browser-defaults
+    steps: *browser-steps
+
   # 서버를 부르지 않는 브라우저 spec 만 웹 빌드와 Control Plane 없이 돈다. 몇 분 걸리는 shard 와 달리 PR 에서 라벨 없이 돈다.
   # 필수 검사가 아니지만 실패하면 orch 머지 큐가 머지를 막는다. 목록은 web/test/browser/playwright.pure.config.ts 가 갖는다.
   browser-pure:
-    name: browser-pure${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: browser-pure
     needs: changes
     if: needs.changes.outputs.browser-pure == 'true'
     runs-on: ubuntu-latest
@@ -429,11 +529,11 @@ jobs:
 
   browser-failures:
     name: browser-failures
-    needs: browser
+    needs: [browser-desktop-shard-1, browser-desktop-shard-2, browser-desktop-shard-3, browser-mobile-shard-1, browser-mobile-shard-2, browser-mobile-shard-3]
     if: >-
-      always() && needs.browser.result != 'success' &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
-      github.ref == 'refs/heads/main'
+      ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -462,7 +562,7 @@ jobs:
         run: node scripts/ci/browser-ci.mjs issues "$RUNNER_TEMP/browser-reports"
 
   e2e-tests:
-    name: e2e-tests${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: e2e-tests
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
@@ -518,9 +618,9 @@ jobs:
     name: e2e-failures
     needs: e2e-tests
     if: >-
-      always() && needs.e2e-tests.result == 'failure' &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
-      github.ref == 'refs/heads/main'
+      ${{ !cancelled() && needs.e2e-tests.result == 'failure' &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -549,8 +649,7 @@ jobs:
         run: node scripts/ci/e2e-ci.mjs issues "$RUNNER_TEMP/e2e-failure"
 
   unit:
-    name: unit${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
-    if: github.event.action != 'labeled' || github.event.label.name == '검사:전체'
+    name: unit
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -655,7 +754,7 @@ jobs:
   # 나눈 까닭과 측정은 ADR-20261012 / ci-path-filter 가 갖는다.
   # 필수 검사 이름 `hermes` 는 required-hermes job 이 두 결과를 합쳐 낸다.
   hermes-connectors:
-    name: hermes-connectors${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: hermes-connectors
     needs: changes
     if: needs.changes.outputs.hermes == 'true'
     runs-on: ubuntu-latest
@@ -692,7 +791,7 @@ jobs:
         run: bun scripts/ci/check-connector-package.ts
 
   hermes-python:
-    name: hermes-python${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: hermes-python
     needs: changes
     if: needs.changes.outputs.hermes == 'true'
     runs-on: ubuntu-latest
@@ -749,9 +848,9 @@ jobs:
           ' _ "$(id -un)" "$source_root/hermes/.venv/bin/python" hermes/tests/claude_subscription_live/run.py "$source_root/providers"
 
   quality:
-    name: quality${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: quality
     needs: changes
-    if: always() && (github.event.action != 'labeled' || github.event.label.name == '검사:전체')
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -872,9 +971,9 @@ jobs:
   # runner 를 기다렸다(2026-12-14, 마지막 검사 뒤 판정이 끝나기까지 중앙값 5.3분). 이름마다 기다리는 job 은
   # ci-required.ts 의 works 와 같고 scripts/ci/ci-paths.test.ts 가 맞춰 본다.
   required-backend:
-    name: backend${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
-    needs: [changes, backend-tests]
-    if: always() && (github.event.action != 'labeled' || github.event.label.name == '검사:전체') && github.event_name != 'push'
+    name: backend
+    needs: [changes, backend-unit-core, backend-unit-connector, backend-unit-chat, backend-unit-rest, backend-mysql-1, backend-mysql-2]
+    if: ${{ !cancelled() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -896,9 +995,9 @@ jobs:
         run: node scripts/ci/ci-required.ts backend
 
   required-web:
-    name: web${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: web
     needs: [changes, quality]
-    if: always() && (github.event.action != 'labeled' || github.event.label.name == '검사:전체') && github.event_name != 'push'
+    if: ${{ !cancelled() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -920,9 +1019,9 @@ jobs:
         run: node scripts/ci/ci-required.ts web
 
   required-e2e:
-    name: e2e${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: e2e
     needs: [changes, e2e-tests]
-    if: always() && (github.event.action != 'labeled' || github.event.label.name == '검사:전체') && github.event_name != 'push'
+    if: ${{ !cancelled() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -944,9 +1043,9 @@ jobs:
         run: node scripts/ci/ci-required.ts e2e
 
   required-hermes:
-    name: hermes${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: hermes
     needs: [changes, hermes-connectors, hermes-python]
-    if: always() && (github.event.action != 'labeled' || github.event.label.name == '검사:전체') && github.event_name != 'push'
+    if: ${{ !cancelled() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -967,20 +1066,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/ci-required.ts hermes
 
-  required-browser:
-    name: ${{ matrix.check }}
-    needs: [changes, browser-backend, browser]
-    if: always() && (github.event.action != 'labeled' || github.event.label.name == '검사:전체') && github.event_name != 'push'
+  required-browser-mobile:
+    name: browser-mobile
+    needs: &browser-required-needs [changes, browser-backend, browser-desktop-shard-1, browser-desktop-shard-2, browser-desktop-shard-3, browser-mobile-shard-1, browser-mobile-shard-2, browser-mobile-shard-3]
+    if: ${{ !cancelled() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
-    permissions:
+    permissions: &browser-required-permissions
       contents: read
       actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        check: [browser-mobile, browser-desktop]
-    steps:
+    env:
+      REQUIRED_CHECK: browser-mobile
+    steps: &browser-required-steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
@@ -993,4 +1090,15 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/ci-required.ts ${{ matrix.check }}
+        run: node scripts/ci/ci-required.ts "$REQUIRED_CHECK"
+
+  required-browser-desktop:
+    name: browser-desktop
+    needs: *browser-required-needs
+    if: ${{ !cancelled() && github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: *browser-required-permissions
+    env:
+      REQUIRED_CHECK: browser-desktop
+    steps: *browser-required-steps
