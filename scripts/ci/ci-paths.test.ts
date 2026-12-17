@@ -32,6 +32,17 @@ import { LABEL as E2E_ISSUE_LABEL } from "./e2e-ci.mjs";
 const running = (files: string[]) =>
   JOBS.filter((job) => classify(files)[job].run);
 
+test("로컬 검증 스택은 예전 위치처럼 무거운 job 을 건너뛰고, 다른 인프라 경로는 기본 검사를 적용한다", () => {
+  assert.deepEqual(
+    running(["infra/local/local-stack.ts", "infra/local/compose.yml"]),
+    running([
+      "scripts/dev/local-stack.ts",
+      "scripts/dev/local-stack/compose.yml",
+    ]),
+  );
+  assert.deepEqual(running(["infra/other/example.yml"]), JOBS);
+});
+
 test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", () => {
   const docs = [
     "docs/adr/INDEX.md",

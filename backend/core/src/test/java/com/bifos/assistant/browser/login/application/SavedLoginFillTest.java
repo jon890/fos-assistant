@@ -64,7 +64,7 @@ class SavedLoginFillTest {
     private final SavedLogins saved = mock(SavedLogins.class);
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
-    private final LoginElements elements = mock(LoginElements.class);
+    private final LoginScreens elements = mock(LoginScreens.class);
     private final LoginJudging judging = mock(LoginJudging.class);
     private final LoginFill loginFill = mock(LoginFill.class);
     private final LoginKeepRecords keepRecords = mock(LoginKeepRecords.class);

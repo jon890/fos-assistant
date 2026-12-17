@@ -434,7 +434,7 @@ public class LoginCards {
         Optional<LoginMethod> method = savedLogins.method(userId, site).filter(known -> !ignoreMethod || known.kind() == LoginMethod.Kind.SITE);
         if (method.isPresent()) {
             LoginMethod known = method.get();
-            return known.kind() == LoginMethod.Kind.SITE ? state : state.withMethod(method(known.name(), known.label()));
+            return known.kind() == LoginMethod.Kind.SITE ? state : state.withMethod(method(known.name(), known.label(), providerSite(known)));
         }
         return found.isEmpty() ? state : state.withProviders(found);
     }
@@ -445,7 +445,19 @@ public class LoginCards {
      * 다시 맞춰 보고 같은 글의 단추를 누른다.
      */
     static LoginCardState.Choice method(String name, String label) {
-        return new LoginCardState.Choice(Sha256.hex16("method\n" + name + "\n" + label), name, label);
+        return method(name, label, null);
+    }
+
+
+    /** 번호는 글로만 만들고, 제공자 도메인은 화면이 로고를 찾는 데만 쓴다. */
+    static LoginCardState.Choice method(String name, String label, String site) {
+        return new LoginCardState.Choice(Sha256.hex16("method\n" + name + "\n" + label), name, label, site);
+    }
+
+
+    /** 기억한 방식의 제공자 도메인이다. 도메인 없이 저장된 옛 기록은 이름표의 이름으로 찾는다. */
+    private static String providerSite(LoginMethod known) {
+        return known.providerSite() != null ? known.providerSite() : LoginSites.siteOfName(known.name()).orElse(null);
     }
 
 

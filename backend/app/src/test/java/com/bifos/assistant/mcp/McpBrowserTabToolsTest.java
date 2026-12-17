@@ -35,6 +35,7 @@ import java.util.concurrent.TimeUnit;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.FakeBrowserScreens;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
+import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserSweeper;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
@@ -1157,6 +1158,29 @@ class McpBrowserTabToolsTest {
         var card = offers.list(user, conversation.id()).getFirst().lastChoice();
         var withCard = new LastChoice.Selection("cup", List.of(), 1, 0, card.conditions().cards().getFirst().id());
         offers.commitChoice(user, offer.offerId(), card.revision(), withCard, ChoiceIntent.BUY);
+    }
+
+
+    @Test
+    @DisplayName("접근을 거절한 사이트의 사람 확인 화면은 안내에 나온 도구로 넘기고 같은 주소는 다시 열지 않는다")
+    void opensHandoffFromRefusalInstructions() throws Exception {
+        String challenge = "https://mail.example.com/challenge";
+        turnOn(dad);
+        cdp.pageRead = page(challenge, """
+            {"ref":"e1","kind":"button","label":"Verify you are human","free_click":true,"effect":"locked"}""");
+        service.navigateAnswer = new BrowserScreenLink.Refused<>("site_refused_screen", "", "", "");
+
+        JsonNode refused = call("browser_page_open", url(challenge));
+        String handoff = McpPaymentTools.HANDOFF;
+        assertThat(isError(refused)).isTrue();
+        assertThat(json.readTree(text(refused)).path("next").asString()).contains("browser_page_read", handoff, "human_check");
+        JsonNode listed = send(json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/list")).path("result").path("tools");
+        assertThat(listed).anySatisfy(tool -> assertThat(tool.path("name").asString()).isEqualTo(handoff));
+
+        readBeforeAction();
+        var args = json.createObjectNode().put("type", "human_check").put("tab", "current").put("message", "사람 확인을 풀어 주세요");
+        assertThat(text(call(handoff, args))).contains("handed_off", "human_check");
+        assertThat(service.navigated).containsExactly(challenge);
     }
 
 

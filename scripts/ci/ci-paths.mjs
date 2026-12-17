@@ -151,6 +151,8 @@ export const RULES = [
     NONE,
   ],
   [/^scripts\/ci\/check-feature-covers\.mjs$/, NONE],
+  // 로컬 스택 자체는 CI 에서 띄우지 않고, 옆에 둔 테스트만 unit 이 돌린다.
+  [/^infra\/local\//, NONE],
   [/^scripts\/(dev|pr)\//, NONE],
   // 알 수 없는 스크립트도 기본값 ALL 을 쓴다. 다른 스크립트에서 간접 호출해도 검사를 놓치지 않는다.
 ];

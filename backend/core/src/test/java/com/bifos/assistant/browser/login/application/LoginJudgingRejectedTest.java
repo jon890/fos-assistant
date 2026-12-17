@@ -44,7 +44,7 @@ class LoginJudgingRejectedTest {
 
 
     /** 판단 답을 차례로 돌려주고 받은 판단 입력을 모으는 판단 연결이다. */
-    private static LoginJudging judging(LoginElements elements, List<String> inputs, String... answers) {
+    private static LoginJudging judging(LoginScreens elements, List<String> inputs, String... answers) {
         LoginCards cards = mock(LoginCards.class);
         when(cards.offer(anyLong(), anyString(), any(), anyString(), anyList(), anyBoolean())).thenAnswer(call -> call.getArgument(2));
         int[] at = {0};
@@ -76,7 +76,7 @@ class LoginJudgingRejectedTest {
     @Test
     @DisplayName("제출 뒤 판단이 rejected 면 REJECTED 와 오류 글 번호의 문구이고 큰 화면 단추다")
     void rejectedAfterSubmitShowsSiteMessage() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen("데이터 요청에 실패\n하였습니다")));
 
         LoginCardState card = judging(elements, new ArrayList<>(), REJECTED).card(entry(true), "T1", FORM, true);
@@ -90,7 +90,7 @@ class LoginJudgingRejectedTest {
     @Test
     @DisplayName("오류 글 번호가 없으면 문구 없이 REJECTED 다")
     void rejectedWithoutErrorHasNoMessage() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen("잠시 후 다시 시도해 주세요")));
 
         LoginCardState card = judging(elements, new ArrayList<>(), "{\"login\": true, \"stage\": \"rejected\"}").card(entry(true), "T1", FORM, true);
@@ -103,7 +103,7 @@ class LoginJudgingRejectedTest {
     @Test
     @DisplayName("사이트 문구에 넣은 아이디가 대문자로 되풀이돼 있으면 문구를 내지 않는다")
     void messageWithHeldValueIsDropped() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen("FOS-TEST-USER@EXAMPLE.COM 계정을 찾을 수 없습니다")));
 
         LoginCardState card = judging(elements, new ArrayList<>(), REJECTED).card(entry(true), "T1", FORM, true);
@@ -116,7 +116,7 @@ class LoginJudgingRejectedTest {
     @Test
     @DisplayName("제출 전 물음의 rejected 는 넣은 값이 없어 거부가 아니라 큰 화면 단추의 UNKNOWN 이다")
     void rejectedBeforeSubmitIsUnknown() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen("접근이 제한되었습니다")));
 
         LoginCardState card = judging(elements, new ArrayList<>(), REJECTED).card(entry(false), "T1", FORM, true);
@@ -128,7 +128,7 @@ class LoginJudgingRejectedTest {
     @Test
     @DisplayName("같은 문서에 머무는 화면은 지문이 같아도 누른 뒤에는 누르기 전 판단을 쓰지 않고 새로 판단한다")
     void pressSplitsJudgmentsOfSameFingerprint() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         LoginScreenDigest same = screen("로그인");
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(same));
         List<String> inputs = new ArrayList<>();
@@ -168,7 +168,7 @@ class LoginJudgingRejectedTest {
     @Test
     @DisplayName("창 글이 있는 판단은 그 글을 맨 앞 dialog 글로 판단 입력에 넣는다")
     void dialogTextReachesTheJudge() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen("로그인")));
         LoginEntry entry = entry(true);
         entry.dialogText = "데이터 요청에 실패 하였습니다";

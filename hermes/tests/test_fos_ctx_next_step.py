@@ -77,6 +77,16 @@ class FailureTextTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             next_step.alternative("실패", " ")
 
+    def test_safe_retry_keeps_its_limit_and_instruction(self):
+        """상한 안에서 다시 호출하라는 안내도 다음 방법 한 줄로 남는다."""
+        next_step = self.module("next_step")
+        guidance = "잠시 기다린 뒤 같은 인자로 한 번 다시 부른다."
+
+        text = next_step.alternative("일시 접속 오류   ", guidance)
+
+        self.assertEqual(text.splitlines(), ["일시 접속 오류", next_step.NEXT_PREFIX + guidance])
+        self.assertTrue(next_step.ends_with_step(text))
+
     def test_message_indents_steps_and_ends_with_the_last_step(self):
         """막는 글은 문제 글의 끝 줄을 들여 쓰고 마지막 문제의 끝 줄로 끝난다."""
         image_source = self.module("image_source")

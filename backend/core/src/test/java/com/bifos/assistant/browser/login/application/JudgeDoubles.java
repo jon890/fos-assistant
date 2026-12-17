@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.crypto.domain.KeyOwner;
@@ -47,13 +48,13 @@ final class JudgeDoubles {
     };
 
 
-    LoginJudging judging(LoginElements elements, LoginCards cards, Clock clock) {
+    LoginJudging judging(LoginScreens elements, LoginCards cards, Clock clock) {
         return new LoginJudging(elements, new LoginJudge(port), cards, NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
     }
 
 
     LoginFill fill(BrowserLoginDriver driver, LoginJudging judging) {
-        return new LoginFill(driver, judging);
+        return new LoginFill(driver, judging, mock(LoginReads.class), mock(BrowserLoginLink.class));
     }
 
 
@@ -79,6 +80,6 @@ final class JudgeDoubles {
 
     /** 계정 고르기 기억을 실제 HMAC 대역으로 만드는 부품이다. */
     static AccountPicks accountPicks() {
-        return new AccountPicks(userMacs(), mock(SavedLogins.class), mock(SavedLoginWorkLogs.class), mock(LoginElements.class));
+        return new AccountPicks(userMacs(), mock(SavedLogins.class), mock(SavedLoginWorkLogs.class), mock(LoginScreens.class));
     }
 }

@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
+import com.bifos.assistant.browser.domain.BrowserNavigationException;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
@@ -9,10 +10,12 @@ import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
+import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
+import com.bifos.assistant.mcp.browser.application.dto.BrowserRetryService;
+import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffGuard;
 import com.bifos.assistant.mcp.payment.application.port.PaymentPopupGrant;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
-import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.PageActLog;
@@ -55,6 +58,7 @@ public class McpBrowserActPlan {
     /** 글자를 넣을 수 있는 입력 칸 종류다. 고르기·파일 칸과 체크 칸은 누르기로 다룬다. */
     private static final Set<String> TEXT_INPUTS = Set.of("text", "search", "email", "tel", "url", "number");
     private static final Set<String> TEXT_KINDS = Set.of("textarea", "editor");
+    private final McpBrowserRetries retries;
 
     /** 결제를 넘긴 동안 화면 조작을 거절한 상태 값이다. */
     static final String PAYMENT_HANDOFF_OPEN = "payment_handoff_open";
@@ -72,13 +76,20 @@ public class McpBrowserActPlan {
     }
 
 
+    McpBrowserActPlan(McpBrowserTabDefinitions resources, ObjectProvider<PaymentHandoffs> payments,
+        ObjectProvider<PaymentHandoffGuard> paymentGuard, ObjectProvider<PaymentPopupGrant> popupGrant) {
+        this(resources, payments, paymentGuard, popupGrant, new McpBrowserRetries());
+    }
+
+
     @Autowired
     public McpBrowserActPlan(McpBrowserTabDefinitions resources, ObjectProvider<PaymentHandoffs> payments,
-        ObjectProvider<PaymentHandoffGuard> paymentGuard, ObjectProvider<PaymentPopupGrant> popupGrant) {
+        ObjectProvider<PaymentHandoffGuard> paymentGuard, ObjectProvider<PaymentPopupGrant> popupGrant, McpBrowserRetries retries) {
         this.resources = resources;
         this.payments = payments;
         this.paymentGuard = paymentGuard;
         this.popupGrant = popupGrant;
+        this.retries = retries;
     }
 
 
@@ -168,6 +179,47 @@ public class McpBrowserActPlan {
                 : read == PageReadStatus.SECRET_VISIBLE || read == PageReadStatus.TOO_LARGE
                     ? ToolFailureText.alternative(status, resources.text(BrowserToolText.SHOT_FAILURE_NEXT))
                     : ToolFailureText.alternative(status, resources.text(BrowserToolText.READ_FAILURE_NEXT)));
+    }
+
+
+    Map<String, Object> navigationFailure(McpCaller caller, String url, BrowserNavigationException failure, boolean scoped) {
+        Map<String, Object> result;
+        switch (failure.code()) {
+            case "navigation_retryable" -> result = retries.retry(caller, "page_unreachable", "temporary_connection",
+                resources.text(BrowserToolText.PAGE_UNREACHABLE_MESSAGE), resources.text(BrowserToolText.PAGE_UNREACHABLE_NEXT), false);
+            case "page_unreachable" -> result = readFailure(PageReadStatus.PAGE_UNREACHABLE);
+            case "blocked_site" -> result = readFailure(PageReadStatus.NON_PUBLIC_ADDRESS);
+            case "site_refused", "site_refused_screen" -> {
+                boolean canRead = !scoped && "site_refused_screen".equals(failure.code());
+                ToolFailureText next = scoped ? ToolFailureText.alternative("site_refused", resources.text(BrowserToolText.SERVICE_TIME_UP_NEXT))
+                    : canRead ? ToolFailureText.alternative("site_refused", resources.text(BrowserToolText.SITE_REFUSED_SCREEN_NEXT))
+                        : ToolFailureText.askUser("site_refused");
+                result = McpToolService.jsonFailure(Map.of("status", "site_refused", "reason", "site_refused", "remaining_attempts", 0,
+                    "message", resources.text(canRead ? BrowserToolText.SITE_REFUSED_SCREEN_MESSAGE : BrowserToolText.SITE_REFUSED_MESSAGE)), next);
+            }
+            default -> {
+                return unavailable();
+            }
+        }
+        if (Boolean.TRUE.equals(result.get("isError"))) {
+            retries.stopAddress(caller, url, result);
+        }
+        return result;
+    }
+
+
+    Optional<Map<String, Object>> addressStopped(McpCaller caller, String url) {
+        return retries.addressStopped(caller, url);
+    }
+
+
+    Optional<Map<String, Object>> browserStopped(McpCaller caller) {
+        return retries.browserStopped(caller);
+    }
+
+
+    boolean awaitRetry(McpCaller caller) {
+        return retries.awaitRetry(caller);
     }
 
 
@@ -394,8 +446,8 @@ public class McpBrowserActPlan {
      *
      * @param repeated 탭 렌더러 종료가 연달아 났는가
      */
-    Map<String, Object> cdpFailure(Throwable error, String done, boolean repeated) {
-        return CdpFailure.crashed(error) ? crashed(done, false, repeated) : unavailable();
+    Map<String, Object> cdpFailure(McpCaller caller, Throwable error, String done, boolean repeated) {
+        return CdpFailure.crashed(error) ? crashed(caller, done, false, repeated) : unavailable();
     }
 
 
@@ -405,16 +457,12 @@ public class McpBrowserActPlan {
      *
      * @param filling 조작 중이었는가. 조작이면 채우던 값이 사라졌다고 알린다. 읽기와 누르기는 채운 값이 없을 수 있어 단정하지 않는다
      */
-    Map<String, Object> crashed(String done, boolean filling, boolean repeated) {
+    Map<String, Object> crashed(McpCaller caller, String done, boolean filling, boolean repeated) {
         if (repeated) {
-            return McpToolService.jsonFailure(
-                Map.of("status", "tab_crashed", "message", resources.text(BrowserToolText.TAB_CRASHED_REPEATED_MESSAGE, done)),
-                ToolFailureText.askUser("tab_crashed"));
+            return retries.stopBrowser(caller, "tab_crashed", "repeated_crash", resources.text(BrowserToolText.TAB_CRASHED_REPEATED_MESSAGE, done));
         }
-        return McpToolService.jsonFailure(
-            Map.of("status", "tab_crashed", "message", resources.text(BrowserToolText.TAB_CRASHED_MESSAGE, done, filling ? resources.text(BrowserToolText.LOST_FILLING) : resources.text(BrowserToolText.LOST_UNSAVED))),
-            ToolFailureText.alternative("tab_crashed",
-                resources.text(BrowserToolText.TAB_CRASHED_NEXT)));
+        return retries.retry(caller, "tab_crashed", "renderer_crash", resources.text(BrowserToolText.TAB_CRASHED_MESSAGE, done,
+            resources.text(filling ? BrowserToolText.LOST_FILLING : BrowserToolText.LOST_UNSAVED)), resources.text(BrowserToolText.TAB_CRASHED_NEXT), true);
     }
 
 
@@ -427,10 +475,9 @@ public class McpBrowserActPlan {
 
 
     /** 응답하지 않는 「내 브라우저」 를 자원 부족 신호가 쌓여 되살리지 않았다. */
-    Map<String, Object> strained() {
-        return McpToolService.jsonFailure(
-            Map.of("status", "browser_strained", "message", resources.text(BrowserToolText.BROWSER_STRAINED_MESSAGE)),
-            ToolFailureText.askUser("browser_strained"));
+    Map<String, Object> strained(McpCaller caller, boolean opening) {
+        return retries.retry(caller, "browser_strained", "resource_shortage", resources.text(BrowserToolText.BROWSER_STRAINED_MESSAGE),
+            resources.text(opening ? BrowserToolText.BROWSER_WAIT_OPEN_NEXT : BrowserToolText.BROWSER_WAIT_READ_NEXT), true);
     }
 
 
@@ -464,15 +511,16 @@ public class McpBrowserActPlan {
     }
 
 
-    Map<String, Object> startFailure(ErrorCode code) {
-        return code == ErrorCode.BROWSER_CAPACITY ? capacity() : unavailable();
+    Map<String, Object> capacity(McpCaller caller, boolean opening, String serviceId) {
+        String status = serviceId != null ? BriefingBrowserScope.CAPACITY_WAIT : "browser_capacity";
+        var service = serviceId == null ? null : new BrowserRetryService(serviceId, resources.text(BrowserToolText.SERVICE_TIME_UP_NEXT));
+        return retries.retry(caller, status, "capacity", resources.text(BrowserToolText.BROWSER_CAPACITY_MESSAGE),
+            resources.text(opening ? BrowserToolText.BROWSER_WAIT_OPEN_NEXT : BrowserToolText.BROWSER_WAIT_READ_NEXT), true, service);
     }
 
 
-    Map<String, Object> capacity() {
-        return McpToolService.jsonFailure(
-            Map.of("status", "browser_capacity", "message", resources.text(BrowserToolText.BROWSER_CAPACITY_MESSAGE)),
-            ToolFailureText.askUser("browser_capacity"));
+    Optional<Map<String, Object>> capacityStopped(McpCaller caller, String serviceId) {
+        return retries.serviceStopped(caller, serviceId);
     }
 
 

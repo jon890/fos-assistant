@@ -93,9 +93,6 @@ public class BrowserToolAccess {
             log.warn("browser start strained executionId={}", caller.executionId());
             return BrowserStart.STRAINED;
         } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
-                post(caller, Reason.BROWSER_CAPACITY);
-            }
             log.warn("browser start failed executionId={} kind={}", caller.executionId(), ex.code());
             return BrowserStart.failedWith(ex.code());
         } catch (RuntimeException ex) {

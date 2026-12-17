@@ -9,7 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.login.application.LoginElements;
+import com.bifos.assistant.browser.login.application.LoginScreens;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -34,7 +34,7 @@ class PurchaseOrderScreensTest {
         List.of("담백"), 2, "KRW", 18_900, 3_000, 15_900, "CARD1");
     private static final String DONE = "{\"completed\": true, \"productMatches\": true, \"paidKrw\": 15900, \"quantity\": 2}";
 
-    private final LoginElements elements = mock(LoginElements.class);
+    private final LoginScreens elements = mock(LoginScreens.class);
     private final LoginJudgeRuns runs = mock(LoginJudgeRuns.class);
     private final PurchaseOrderTitles titles = mock(PurchaseOrderTitles.class);
     private final PurchaseOrderScreens screens = new PurchaseOrderScreens(elements, runs, titles);

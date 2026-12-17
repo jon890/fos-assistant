@@ -1,5 +1,5 @@
 // 로컬 실제 검증 스택의 브라우저 전용 Docker 중계다. Control Plane 이 사용자 브라우저 컨테이너를 만들고 끄는 데만 쓴다.
-// `scripts/dev/local-stack.ts` 가 node 컨테이너 안에서 이 파일 하나로 띄운다. 의존성은 없다.
+// `infra/local/local-stack.ts` 가 node 컨테이너 안에서 이 파일 하나로 띄운다. 의존성은 없다.
 // 컨테이너 경로만 넘기고, 만들기는 로컬 브라우저 이미지와 스택의 망, 프로필 루트 아래 붙이기만 받는다.
 // 슬롯 여럿이 Docker socket 하나를 함께 쓰므로, 목록과 개별 조작은 이 스택의 망에 붙은 컨테이너로 좁힌다.
 import { createServer, request, type ServerResponse } from "node:http";

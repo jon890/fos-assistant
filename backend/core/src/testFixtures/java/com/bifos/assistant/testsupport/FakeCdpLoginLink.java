@@ -1,6 +1,8 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
+import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import java.util.List;
 import java.util.Map;
@@ -12,7 +14,7 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * 통합 검사의 브라우저 서비스 로그인 동작이다. 화면 읽기({@code login.read})만 {@link FakeCdpTargets} 의 읽기 답으로 흉내 낸다. 판정은
  * {@link FakeCdpTargets#loginForm}, 화면 요약은 {@link FakeCdpTargets#loginScreen} 이고, 없으면 읽기 답의 주소로 칸과 글이 없는 최상위 화면이다.
- * 서비스처럼 https 가 아닌 화면은 읽지 않는다. 다른 동작은 닿지 못한 것으로 실패한다.
+ * 서비스처럼 공개 HTTP 작업 화면은 판단용 요청에서만 읽는다. 다른 동작은 닿지 못한 것으로 실패한다.
  */
 public final class FakeCdpLoginLink implements BrowserLoginLink {
 
@@ -33,7 +35,9 @@ public final class FakeCdpLoginLink implements BrowserLoginLink {
             throw new IllegalStateException("login operation failed");
         }
         String url = value(cdp.pageRead).path("url").asString("");
-        if (!url.startsWith("https://")) {
+        boolean httpWork = url.startsWith("http://") && "work".equals(request.get("purpose"))
+            && !BrowserScreenLink.SYSTEM.equals(caller) && !request.containsKey("authRefs");
+        if (BrowserTabControl.nonPublicAddress(url) || (!url.startsWith("https://") && !httpWork)) {
             throw new Refused("blocked_site");
         }
         JsonNode form = cdp.loginForm == null ? JSON.valueToTree(Map.of("top", true, "url", url, "timeOrigin", 1, "newPassword", false,

@@ -9,7 +9,13 @@ import {
   validateLogin,
 } from "./login-request.ts";
 import { check, invoke, LoginPage } from "./login-page.ts";
-import { clearDocument, fill, keep, press } from "./login-fill.ts";
+import {
+  authValueField,
+  clearDocument,
+  fill,
+  keep,
+  press,
+} from "./login-fill.ts";
 
 // HTTP 응답이 끝나도 CDP 명령은 남을 수 있다. 세션을 떼어 창 변경 대기열도 풀어 준다.
 async function withSession<T>(
@@ -27,7 +33,7 @@ async function withSession<T>(
   }
 }
 
-async function navigate(page: LoginPage, url: string) {
+async function navigate(page: LoginPage, url: string, resume = false) {
   const { session, signal } = page;
   const previous = (await session.send("Page.getFrameTree")).frameTree.frame
     .loaderId;
@@ -36,12 +42,25 @@ async function navigate(page: LoginPage, url: string) {
   try {
     signal.throwIfAborted();
     const result = await session.send("Page.navigate", { url });
-    check(!result.errorText && result.loaderId && result.loaderId !== previous);
+    check(!result.errorText);
+    if (resume && !result.loaderId) {
+      const { frame } = (await session.send("Page.getFrameTree")).frameTree;
+      check(
+        frame.loaderId === previous &&
+          frame.url + (frame.urlFragment ?? "") === url,
+      );
+      await session.send("Page.reload", {
+        ignoreCache: true,
+        loaderId: previous,
+      });
+    } else {
+      check(result.loaderId && result.loaderId !== previous);
+    }
     for (;;) {
       signal.throwIfAborted();
       const { frame } = (await session.send("Page.getFrameTree")).frameTree;
       if (frame.loaderId !== previous) {
-        check(frame.loaderId === result.loaderId);
+        check(!result.loaderId || frame.loaderId === result.loaderId);
         const { executionContextId } = await session.send(
           "Page.createIsolatedWorld",
           { frameId: frame.id, worldName: "fos-login" },
@@ -95,7 +114,8 @@ async function cookies(
 
 export class LoginService {
   readonly windows: BrowserWindows;
-  readonly watching = new Map<string, { stop: () => void; mode: string }>();
+  readonly watching = new Map<string, { tab: string; stop: () => void }>();
+  readonly keeping = new Set<string>();
   constructor(windows: BrowserWindows) {
     this.windows = windows;
   }
@@ -122,7 +142,13 @@ export class LoginService {
       try {
         if (op === "login.fill" || op === "login.auth")
           values = new LoginBytes(request);
-        const result = await this.execute(op, request, signal, values);
+        const result = await this.execute(
+          op,
+          request,
+          signal,
+          parts.caller,
+          values,
+        );
         return sealLogin(key, parts, "response", result);
       } catch (e) {
         if (e instanceof ScreenFailure) throw new ScreenFailure(e.code);
@@ -139,6 +165,7 @@ export class LoginService {
     op: Operation,
     r: LoginRequest,
     signal: AbortSignal,
+    caller: string,
     values?: LoginBytes,
   ) {
     const w = this.windows;
@@ -150,7 +177,12 @@ export class LoginService {
         return await withSession(active, signal, (session) =>
           op === "cookies.clear"
             ? cookies(session, r.domains, signal)
-            : navigate(new LoginPage(session, signal, r), r.url),
+            : navigate(
+                new LoginPage(session, signal, r, this.keeping, () =>
+                  active.drop(),
+                ),
+                r.url,
+              ),
         );
       } finally {
         await w.closeTemporary(tab.id);
@@ -198,7 +230,8 @@ export class LoginService {
       if (tab || popups.length) check(w.isLogin(r.tabId));
       const stop = await w.closeOpened(r.tabId);
       try {
-        for (const [id, watch] of this.watching) if (belongs(id)) watch.stop();
+        for (const watch of this.watching.values())
+          if (belongs(watch.tab)) watch.stop();
         for (const popup of popups.reverse()) await w.closeTemporary(popup.id);
         if (tab) await w.closeTemporary(tab.id);
       } finally {
@@ -219,7 +252,9 @@ export class LoginService {
     const active = await w.session(tab.id, signal);
     check(active);
     return withSession(active, signal, async (session) => {
-      const page = new LoginPage(session, signal, r);
+      const page = new LoginPage(session, signal, r, this.keeping, () =>
+        active.drop(),
+      );
       switch (op) {
         case "login.reopen":
           check(dedicated);
@@ -239,10 +274,17 @@ export class LoginService {
               (current?.url === r.url &&
                 current.userTypedURL === r.originalUrl),
           );
-          return navigate(page, r.originalUrl);
+          return navigate(page, r.originalUrl, true);
         }
         case "login.read":
-          return (await page.read()).result();
+          return (
+            await page.read(
+              undefined,
+              caller !== "system" &&
+                r.purpose === "work" &&
+                r.authRefs === undefined,
+            )
+          ).result();
         case "login.picture":
           return page.picture();
         case "login.keep":
@@ -251,20 +293,18 @@ export class LoginService {
           return press(page);
         case "login.clear": {
           await page.verify();
-          const ids = page.target.screen.elements
-            .filter(
-              (e) =>
-                e.type === "password" ||
-                (r.purpose === "auth" && (e.tag === "select" || e.basic)),
-            )
-            .map((e) => e.identity);
-          await clearDocument(page, page.target.context, ids);
+          const auth = r.purpose === "auth";
+          for (const doc of auth ? page.docs : [page.target]) {
+            const ids = doc.screen.elements
+              .filter(auth ? authValueField : (el) => el.type === "password")
+              .map((el) => el.identity);
+            await clearDocument(page, doc.context, ids);
+          }
           return { cleared: true };
         }
         case "login.fill":
         case "login.auth":
-          if (this.watching.get(tab.id)?.mode === "human")
-            this.watching.get(tab.id)?.stop();
+          this.watching.get(tab.id + ":human")?.stop();
           return fill(page, values!);
         default:
           invalid();
