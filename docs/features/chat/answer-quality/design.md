@@ -27,7 +27,7 @@
 | REQ4 | 같은 절이 「검색이 실패했거나 `web_search` 도구가 없으면 답 첫머리에 확인하지 못했다는 것과 기준 시점을 밝힌다」 를 시킨다 |
 | REQ5 | 코드는 검색 서비스를 고르지 않는다. 이 PR 은 profile 틀(`hermes/profile-template/config.yaml.template`)에 `web` 절의 자리와 두 값의 뜻을 주석으로만 둔다. 값은 평가 뒤 후속 PR 이 넣는다(아래 「PR1 의 순서」). 본문 읽기 실패는 운영에서 오류 글을 확인해 `web.extract_backend` 로 고친다 |
 | REQ6 | 코드 변경이 없다. 관리자가 에이전트 도구 화면에서 켠다(스펙 DECISION11). 배포 뒤 확인 항목으로 둔다 |
-| REQ7 | `test/model-eval/answer/` 에 질문 세트, 실행 명령, 판정 함수를 둔다. 블로그 사진 평가의 Control Plane 클라이언트(`test/model-eval/blog/api.ts`)를 `test/model-eval/control-plane.ts` 로 옮겨 함께 쓴다. 뒤에 질문 세트와 판정을 평가 묶음 `answer-quality` 와 `AnswerQualityJudge` 로 옮기고 이 스크립트는 지웠다([agent-quality 설계](../../admin/agent-quality/design.md) 의 「PR2a 나눔」) |
+| REQ7 | `test/model-eval/answer/` 에 질문 세트, 실행 명령, 판정 함수를 둔다. 블로그 사진 평가의 Control Plane 클라이언트(이전 사진 평가 모듈)를 이전 공통 평가 클라이언트 로 옮겨 함께 쓴다. 뒤에 질문 세트와 판정을 평가 묶음 `answer-quality` 와 `AnswerQualityJudge` 로 옮기고 이 스크립트는 지웠다([agent-quality 설계](../../admin/agent-quality/design.md) 의 「PR2a 나눔」) |
 | REQ8 | PR2 가 설계한다. PR1 은 이 요구사항의 코드를 만들지 않는다 |
 | REQ9 | PR2 가 설계한다 |
 | REQ10 | PR2 가 설계한다 |
@@ -54,7 +54,7 @@
 | `hermes/profile-template/config.yaml.template` | `web` 절의 자리 |
 | `hermes/docs/contract/delegation.md` | 위 "upstream 소스로 확인한 사실" |
 | `test/model-eval/answer/` | 질문 세트(`questions.json`), 명령(`run.ts`), 판정(`score.ts`)과 그 단위 테스트 |
-| `test/model-eval/control-plane.ts` | 두 평가가 함께 쓰는 Control Plane 클라이언트. `test/support/` 가 이미 있어 `support` 폴더를 하나 더 만들지 않는다 |
+| 이전 공통 평가 클라이언트 | 두 평가가 함께 쓰는 Control Plane 클라이언트. `test/support/` 가 이미 있어 `support` 폴더를 하나 더 만들지 않는다 |
 | `scripts/ci/ci-paths.mjs` | `test/model-eval/` 아래의 단위 테스트를 블로그 평가와 같은 규칙(언제나 도는 unit 만)으로 둔다. 지금 규칙은 `blog` 폴더만 가리킨다 |
 | `docs/features/chat/answer-quality/README.md` | 지금 동작과 평가의 실행 방법, 숫자. `covers:` 에 `test/model-eval/answer/` 를 더한다 |
 | `fos-home-infra` | 기존 profile 에 `web` 값 넣기, 기본 에이전트에 `web` 켜기, 평가를 돌리는 접속 값 |
@@ -143,7 +143,7 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 | DECISION2 | 날짜를 넣는 자리 | turn 전용 지시 | 작성자 | 공통 지침에 넣으면 `instructions_hash` 가 날마다 바뀌어 지문으로 지침 변경을 찾지 못한다. 질문 카드의 형식 안내가 같은 자리를 쓴다([`chat.md`](../chat/flow.md) 의 "에이전트가 물을 때") |
 | DECISION3 | 절과 날짜를 넣는 실행 | 실행 종류 「대화」 만. 위 「실행 종류」 표가 갖는다 | 작성자 | 스펙 DECISION14. 사람이 없는 트리의 결과를 전하는 turn 은 예약으로 본다. 그 트리의 지침을 바꾸지 않기로 했다 |
 | DECISION4 | 검색 서비스 값의 자리 | profile 설정. Control Plane 설정이나 화면을 만들지 않는다 | 작성자 | Hermes 가 profile 설정에서 읽는다. 값 하나를 평가 뒤 한 번 정하는 일이라 화면이 필요 없다 |
-| DECISION5 | 평가 클라이언트 | `blog/api.ts` 를 `test/model-eval/control-plane.ts` 로 옮겨 함께 쓴다 | 작성자 | 두 평가가 같은 Control Plane API 를 부른다. 복사하면 한쪽만 고쳐진다. 옮겨서 바뀌는 import 는 `blog/run.ts` 하나다 |
+| DECISION5 | 평가 클라이언트 | `blog/api.ts` 를 이전 공통 평가 클라이언트 로 옮겨 함께 쓴다 | 작성자 | 두 평가가 같은 Control Plane API 를 부른다. 복사하면 한쪽만 고쳐진다. 옮겨서 바뀌는 import 는 `blog/run.ts` 하나다 |
 | DECISION7 | Hermes 내장 위임의 자식 | 절과 날짜를 넣지 못하는 것을 감수하고, 부모의 절이 주소를 돌려받게 한다 | 작성자 | Hermes 가 부모의 지침을 자식에게 넘기지 않는다. Hermes core 를 고치지 않는다([ADR-001](../../../adr/ADR-001-hermes를-런타임으로-두고-core를-고치지-않는다.md)) |
 | DECISION8 | 검색 서비스 값을 넣는 PR | 평가 뒤의 후속 PR | 작성자 | 값은 배포 뒤 평가로 정해진다. 이 PR 머지 때는 정해지지 않았다 |
 | DECISION6 | 링크 확인에서 막힌 사이트 | 「확인 못 함」 으로 따로 세고 분모에서 뺀다 | 작성자 | 자동 요청을 막는 것은 링크가 틀렸다는 뜻이 아니다. 수는 보고서에 남겨 사람이 본다 |

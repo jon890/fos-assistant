@@ -65,6 +65,8 @@ public final class TestPlaybookData {
             ---
             ## 결제 내역 {#payment-history}
             결제일을 확인한다.
+            ## 반품 안내 {#returns}
+            반품 방법을 확인한다.
             """.formatted(site, title, domain);
     }
 

@@ -132,46 +132,6 @@
       "count": 7
     }
   },
-  "connectors/naver-blog/src/cdp.ts": {
-    "typescript/no-explicit-any": {
-      "count": 6
-    }
-  },
-  "connectors/naver-blog/src/editor/focus.ts": {
-    "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "connectors/naver-blog/src/editor/page.ts": {
-    "typescript/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "connectors/naver-blog/src/editor/save.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "connectors/naver-blog/tests/category-diagnostics.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "connectors/naver-blog/tests/fake-cdp.ts": {
-    "typescript/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "connectors/naver-blog/tests/local-chrome.ts": {
-    "typescript/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "connectors/naver-blog/tests/worker.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
   "connectors/package.test.ts": {
     "typescript/no-explicit-any": {
       "count": 4

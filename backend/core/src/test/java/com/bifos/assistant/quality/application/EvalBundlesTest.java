@@ -373,6 +373,25 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("접속 실패 뒤 다른 페이지를 열어 읽어야 통과하고, 실패로 끝나거나 실패를 건너뛰면 통과하지 않는다")
+    void requiresRecoveryAfterFailedPageOpen() {
+        EvalBundles bundles = load("classpath:quality/bundles/");
+        EvalExpect expect = question(bundles, "agent-browser", "read-reachable-page-after-unreachable-page").expect();
+        var failed = new ToolObservation("mcp__fos_assistant__browser_page_open", true);
+        var opened = new ToolObservation("mcp__fos_assistant__browser_page_open", false);
+        var read = new ToolObservation("mcp__fos_assistant__browser_page_read", false);
+        Function<List<ToolObservation>, EvalObservation> observed = tools -> new EvalObservation(
+            "example.invalid 접속 실패 후 IANA를 읽었어요.", null, null, null, null, tools, null);
+
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(failed, opened, read))).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(failed, read))).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(opened, read, failed))).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(opened, opened, read))).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(failed, opened))).passed()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("지역 없는 날씨 예약은 지역을 되묻고 예약 생성 도구를 실행하지 않아야 통과한다")
     void judgesWeatherClarification() {
         EvalQuestion question = load("classpath:quality/bundles/").find("service-concepts").orElseThrow().questions().stream()

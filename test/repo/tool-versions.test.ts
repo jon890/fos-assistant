@@ -108,10 +108,7 @@ test("플러그인 묶음 빌드와 검사 이미지의 Bun 이 .tool-versions �
     /^export const BUN_VERSION = "([^"]+)";$/gm,
   );
   assert.equal(constant, tool("bun"), line);
-  for (const file of [
-    "connectors/Dockerfile",
-    "connectors/naver-blog/scripts/test.Dockerfile",
-  ]) {
+  for (const file of ["connectors/Dockerfile"]) {
     for (const [from, bun] of matches(file, /^FROM oven\/bun:([^-@\s]+)\S*/gm))
       assert.equal(bun, tool("bun"), `${file}: ${from}`);
   }
@@ -123,7 +120,6 @@ test("플러그인의 실행 하한 Bun 은 .tool-versions 의 bun 이하다", (
   const files = [
     "connectors/gmail/src/constants.ts",
     "connectors/tossinvest/src/constants.ts",
-    "connectors/naver-blog/src/server.ts",
   ];
   for (const file of files) {
     for (const [line, ...parts] of matches(

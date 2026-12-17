@@ -28,7 +28,7 @@
 
    구현 전 README 는 지금 동작을 억지로 채우지 않는다. 지금 어디서 비슷한 일을 하는지만 가리킨다.
 4. 기능 목록 `docs/features/README.md` 와 영역 목록 `docs/features/<영역>/README.md` 는 직접 고치지 않는다.
-   `node scripts/docs/area-index.ts` 가 기능 README 의 제목과 상태 줄에서 만든다. 상태의 원본은 기능 README 하나다.
+   `node scripts/docs/area-index.ts` 가 기능 README 의 제목과 상태 줄에서 만든다. 상태의 원본은 기능 README 하나다. 플러그인을 제거한 뒤에도 당시 기능 문서는 `종료` 상태로 같은 자리에 둘 수 있다.
 5. 옛 꼴(`docs/features/<id>.md`, `docs/features/<id>/spec.md`)은 다시 생기면 실패한다.
    옛 자리에 파일이 생기면 `docs/features/<영역>/<id>/` 로 직접 옮긴다.
 

@@ -96,17 +96,15 @@ class HttpHermesConnectorClientTest {
 
 
     @Test
-    @DisplayName("실제 Python producer의 Gmail과 네이버 카탈로그 인자 이름을 읽는다")
+    @DisplayName("실제 Python producer의 Gmail 카탈로그 인자 이름을 읽는다")
     void readsArgumentLabelsFromPythonCatalog() throws Exception {
         String raw = Files.readString(Path.of("../test/resources/connector-argument-catalog.json"));
         server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
             .andRespond(withSuccess(raw, MediaType.APPLICATION_JSON));
         List<ConnectorManifest> catalog = client.readCatalog();
-        assertThat(catalog).hasSize(2);
+        assertThat(catalog).extracting(ConnectorManifest::id).containsExactly("gmail");
         assertThat(catalog.getFirst().tools().stream().filter(tool -> tool.name().equals("send_message"))
             .findFirst().orElseThrow().argLabels()).containsEntry("to", "받는 사람");
-        assertThat(catalog.getLast().tools().stream().filter(tool -> tool.name().equals("save_draft"))
-            .findFirst().orElseThrow().argLabels()).containsEntry("title", "제목");
         server.verify();
     }
 

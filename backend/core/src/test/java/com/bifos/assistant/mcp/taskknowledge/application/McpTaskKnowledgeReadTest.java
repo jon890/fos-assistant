@@ -44,7 +44,7 @@ class McpTaskKnowledgeReadTest {
         var book = new Playbook("store", "쇼핑", List.of(), "store-plugin", List.of(
             new Playbook.Section("old", "이전 절", main, "플러그인 본문"),
             new Playbook.Section("browser-find", "검색 절", main, "브라우저 본문")));
-        when(books.find("store")).thenReturn(Optional.of(new PlaybookSite(book, Map.of(main, new PlaybookFile(1L, main, "", 2, null)))));
+        when(books.findAvailable("store")).thenReturn(Optional.of(new PlaybookSite(book, Map.of(main, new PlaybookFile(1L, main, "", 2, null)))));
         when(knowledge.resolveSite(user, books, "store")).thenReturn(Optional.of("store"));
         var json = JsonMapper.builder().build();
         var index = json.valueToTree(Map.of("site", "store"));
@@ -76,10 +76,10 @@ class McpTaskKnowledgeReadTest {
         var caller = new McpCaller(user, execution, new McpCallContext("root", "session", "call"));
         var main = PlaybookFormat.MAIN;
         var files = Map.of(main, new PlaybookFile(1L, main, "", 2, null));
-        when(books.find("store")).thenReturn(Optional.of(new PlaybookSite(new Playbook("store", "쇼핑", List.of(), null, List.of(
+        when(books.findAvailable("store")).thenReturn(Optional.of(new PlaybookSite(new Playbook("store", "쇼핑", List.of(), null, List.of(
             new Playbook.Section("browser-checkout", "주문서 넘기기", main, "주문서에서 사람에게 넘긴다"),
             new Playbook.Section("browser-checkout-choice", "주문서 채우고 제출", main, "마지막 선택대로 결제 단추를 누른다"))), files)));
-        when(books.find(PlaybookFormat.COMMON)).thenReturn(Optional.of(new PlaybookSite(new Playbook(PlaybookFormat.COMMON, "공통", List.of(), null, List.of(
+        when(books.findAvailable(PlaybookFormat.COMMON)).thenReturn(Optional.of(new PlaybookSite(new Playbook(PlaybookFormat.COMMON, "공통", List.of(), null, List.of(
             new Playbook.Section("payment", "결제 넘기기", main, "ORDER_SHEET 로 넘긴다"),
             new Playbook.Section("payment-choice", "맡긴 구매의 결제", main, "인증 화면만 넘긴다"))), files)));
         when(knowledge.resolveSite(user, books, "store")).thenReturn(Optional.of("store"));
