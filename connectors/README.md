@@ -92,7 +92,7 @@ connectors/<id>/
 계정 입력칸의 `label`과 승인 카드 인자 이름은 별개다.
 도구마다 선택적인 `arg_labels`로 원래 인자 키에 표시 이름을 붙인다.
 [승인 인자 표시 이름](../docs/features/connectors/connector-policy/flow.md#승인-인자-표시-이름)이 검증과 호환 규칙을 갖는다.
-Gmail의 WRITE 도구와 네이버 블로그의 `read_draft`, `save_draft`, `overwrite_draft`가 선언한다.
+Gmail의 WRITE 도구가 이 항목을 선언한다.
 표시 이름을 선언한 도구는 실제 MCP 입력 스키마의 모든 키를 덮으며 공통 계약 검사가 둘을 대조한다.
 정규화에서 버려진 불량 metadata도 이 저장소의 선언 검사에서는 실패다.
 표시 이름은 위험도, 승인 방식, 상시 허락, 밖으로 전송하는지의 선언, 식별자와 실행 인자를 바꾸지 않는다.
@@ -161,7 +161,7 @@ Gmail의 WRITE 도구와 네이버 블로그의 `read_draft`, `save_draft`, `ove
 - 외부 호출에는 제한 시간을 둔다. 대시보드가 확인 도구를 기다리는 시간은 10초, 승인한 호출을 기다리는 시간은 60초다
 - 외부에서 온 글을 결과에 담을 때 길이를 자른다
 - **표준 출력에 쓰지 않는다.** stdio MCP 의 프로토콜 통로다. `test/repo/connector-stdout.test.ts` 가 `src/` 의 console 표준 출력 메서드(`console.log` 등)와 `process.stdout`, `Bun.stdout` 을 막는다
-- **모델에게는 선언된 오류 코드만 돌려주고, 까닭은 표준 오류에 진단 줄 하나로 남긴다.** 모양은 `{"<id>_diagnostic":{"tool":"<도구>","stage":"<단계>",...}}` 한 칸짜리 JSON 이고, 값은 소문자 낱말(`[a-z0-9_.]`, 60자까지), 낱말 목록, null 뿐이다. 대시보드 plugin 이 승인한 실행의 표준 오류에서 이 모양만 profile 로그로 옮기기 때문이다(`hermes/plugins/dashboard-profile-api/connector_child_log.py`). Hermes 가 띄운 서버의 표준 오류는 그대로 남으므로, 승인한 실행에서 나오지 않는 줄은 이 제한을 받지 않는다. 네이버 블로그 읽기 도구의 편집기 진단 줄(한국어 문구와 안쪽 객체)이 그렇다
+- **모델에게는 선언된 오류 코드만 돌려주고, 까닭은 표준 오류에 진단 줄 하나로 남긴다.** 모양은 `{"<id>_diagnostic":{"tool":"<도구>","stage":"<단계>",...}}` 한 칸짜리 JSON 이고, 값은 소문자 낱말(`[a-z0-9_.]`, 60자까지), 낱말 목록, null 뿐이다. 대시보드 plugin 이 승인한 실행의 표준 오류에서 이 모양만 profile 로그로 옮기기 때문이다(`hermes/plugins/dashboard-profile-api/connector_child_log.py`). Hermes 가 띄운 서버의 표준 오류는 그대로 남으므로, 승인한 실행에서 나오지 않는 줄은 이 제한을 받지 않는다.
   - 선언하지 않은 예외로 끝난 도구는 `stage: "unknown"` 과 소문자 예외 종류(`error_class`)를 남긴다. 예외 메시지는 남기지 않는다. 네이버 쇼핑은 다른 진단 줄과 같이 이 값을 `code` 칸에 둔다([네이버 쇼핑 설계](../docs/features/connectors/naver-shopping/design.md) 의 「채우기 진단」)
   - 잠시 뒤 다시 할 실패처럼 코드 하나에 까닭이 여럿인 실패는 단계(`token`, `api`), HTTP 상태 숫자(`status`), 까닭 낱말(`reason`)을 남긴다. 응답 본문, 주소, 자격 증명, 사용자 글은 남기지 않는다
   - 서버 시작 실패는 고정 코드 줄(`<ID>_MCP_START_FAILED`) 뒤에 `tool: "server"`, `stage: "start"` 진단 줄을 더한다
@@ -339,7 +339,7 @@ CI 의 `hermes` job 과 `scripts/dev/check-local.ts` 가 돌린다. 플러그인
 
 - 위 「갖출 것」 과 공통 검사 통과
 - 도구마다의 분류 까닭이 플러그인 문서에 있다
-- 루트 `README.md` 와 `README.ko.md` 의 플러그인 소개에 한 줄을 더한다
+- 루트 `README.md` 와 `README.en.md` 의 플러그인 소개에 한 줄을 더한다
 - `test/repo/connector-neutral.test.ts` 의 금지 낱말에 그 서비스의 이름을 더한다. Control Plane 과 웹과 `hermes/plugins` 에 그 이름이 들어오지 않게 한다
 - 실제 계정으로 확인한 결과를 PR 에 적는다. 계정 주소와 토큰은 적지 않는다
 - 설치되는 파일을 바꿨으면 버전과 `CHANGELOG.md` 는 그대로 두고 바뀐 점 조각을 더한다. 아래 "버전과 바뀐 점" 이 대상 파일과 조각 꼴을 갖는다
