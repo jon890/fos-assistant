@@ -197,7 +197,9 @@ function hostBind(
   // Hermes CLI 가 보낸 컨테이너 안 경로를 Docker 호스트가 읽을 경로로 바꾼다.
   const source = requested.startsWith("/opt/data/profiles/")
     ? `${root}/hermes-home/${requested.slice("/opt/data/".length)}`
-    : requested;
+    : requested.startsWith("/data/skills/")
+      ? `${root}/skills/${requested.slice("/data/skills/".length)}`
+      : requested;
   if (!source.startsWith(`${root}/`)) return;
   const relative = source.slice(root.length + 1);
   const match = relative.match(

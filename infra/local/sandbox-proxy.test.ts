@@ -165,12 +165,14 @@ test("게시된 같은 프로필의 스킬 버전만 external_skills에 읽기 �
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const version = "v1700000000000-abcd";
   const source = join(root, "skills/test", version);
+  const hermesSource = `/data/skills/test/${version}`;
   mkdirSync(source, { recursive: true });
   writeFileSync(join(source, ".published"), "");
+  mkdirSync(join(root, "skills/test/unpublished"), { recursive: true });
   const policy = { root, image: "sandbox:test", network: "slot-sandbox" };
   const create = (
     profile: string,
-    bind = `${source}:/root/.hermes/external_skills/0:ro`,
+    bind = `${hermesSource}:/root/.hermes/external_skills/0:ro`,
   ) =>
     sandboxCreate(
       {
@@ -187,17 +189,24 @@ test("게시된 같은 프로필의 스킬 버전만 external_skills에 읽기 �
   ]);
   assert.equal(create("other"), undefined);
   assert.equal(
-    create("test", `${source}:/root/.hermes/external_skills/0:rw`),
+    create(
+      "test",
+      `/data/skills/other/${version}:/root/.hermes/external_skills/0:ro`,
+    ),
     undefined,
   );
   assert.equal(
-    create("test", `${source}:/root/.hermes/external_skills/current:ro`),
+    create("test", `${hermesSource}:/root/.hermes/external_skills/0:rw`),
+    undefined,
+  );
+  assert.equal(
+    create("test", `${hermesSource}:/root/.hermes/external_skills/current:ro`),
     undefined,
   );
   assert.equal(
     create(
       "test",
-      `${source.replace(version, "unpublished")}:/root/.hermes/external_skills/0:ro`,
+      "/data/skills/test/unpublished:/root/.hermes/external_skills/0:ro",
     ),
     undefined,
   );
