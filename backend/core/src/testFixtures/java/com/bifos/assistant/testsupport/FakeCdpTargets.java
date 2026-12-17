@@ -39,7 +39,7 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
     public final List<String> sent = new CopyOnWriteArrayList<>();
     /** 읽기 식의 {@code Runtime.evaluate} 답(JSON 글)이다. */
     public volatile String pageRead;
-    /** 로그인 판정 식({@code browser/login-form.js})의 답이다. 없으면 읽기 식과 같은 {@link #pageRead} 다. */
+    /** 브라우저 서비스의 로그인 판정 식 답이다. 없으면 읽기 식과 같은 {@link #pageRead} 다. */
     public volatile String loginForm;
     /** 로그인 화면 요약 식의 답(JSON 글)이다. 없으면 {@link #pageRead} 의 주소로 빈 요약을 만든다. */
     public volatile String loginScreen;
@@ -78,7 +78,7 @@ public final class FakeCdpTargets implements CdpTargets, CdpConnector {
 
 
     /**
-     * 로그인 화면 요약 식({@code browser/login-screen.js} 의 {@code digest})에 답한다. {@link #loginScreen} 이 없으면 읽기 식 답의 주소로 글과 요소가 빈
+     * 로그인 화면 요약 식의 {@code digest} 에 답한다. {@link #loginScreen} 이 없으면 읽기 식 답의 주소로 글과 요소가 빈
      * 최상위 요약이다. 조작 앞 판단의 답은 판단 실행 대역({@link SwitchableLoginJudgeRuns})이 정한다.
      */
     private String loginScreen() {

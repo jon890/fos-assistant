@@ -110,7 +110,7 @@ class SimpleAuthsTest {
     void setUp() {
         when(driver.open(OWNER, STUCK)).thenAnswer(call -> Optional.of(new LoginTab(AUTH, HOST, released::incrementAndGet, "https://" + HOST + "/simple", STUCK)));
         when(screens.request(eq(OWNER), any(), eq(plan), anyString(), any()))
-            .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple")));
+            .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1")));
         when(screens.watch(eq(OWNER), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.WAITING);
         when(screens.clearAndClose(eq(OWNER), any())).thenReturn(true);
         when(identities.target(OWNER, SITE)).thenReturn(Optional.empty());

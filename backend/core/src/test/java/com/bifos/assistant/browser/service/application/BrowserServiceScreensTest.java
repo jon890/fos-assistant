@@ -207,8 +207,7 @@ class BrowserServiceScreensTest {
 
         assertThat(screens.trim(TARGET, List.of(), 2, Set.of(), true)).isInstanceOf(Unreachable.class);
         assertThat(screens.recover(TARGET, "A")).isInstanceOf(Unreachable.class);
-        assertThat(screens.openTemporary(TARGET)).isInstanceOf(Unreachable.class);
-        assertThat(sent).hasSize(3);
+        assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.trim", "/v1/screen.recover");
     }
 
 
@@ -417,20 +416,18 @@ class BrowserServiceScreensTest {
 
 
     @Test
-    @DisplayName("창 동작은 견본의 응답을 받아 임시 탭 번호를 돌려주고 맞추기와 복구는 결과 없이 성공이다")
+    @DisplayName("창 맞추기와 복구는 견본의 응답을 받아 결과 없이 성공이다")
     void windowOperationsUseSamples() {
-        assertThat(screens.openTemporary(TARGET)).isEqualTo(new Done<>("B"));
         assertThat(screens.trim(TARGET, List.of(), 2, Set.of("G1"), true)).isEqualTo(new Done<Void>(null));
         assertThat(screens.recover(TARGET, "A")).isEqualTo(new Done<Void>(null));
 
-        JsonNode trim = service.bodies().get(1);
+        JsonNode trim = service.bodies().get(0);
         assertThat(trim.path("maxAttached").asInt()).isEqualTo(2);
         assertThat(trim.path("guardedTabIds").toString()).isEqualTo("[\"G1\"]");
         assertThat(trim.path("finishing").asBoolean()).isTrue();
         assertThat(trim.has("onlyOverflow")).as("넘는 만큼만 닫는 칸은 없어져 보내지 않는다").isFalse();
-        assertThat(service.bodies().get(2).path("tabId").asString()).isEqualTo("A");
-        assertThat(sent.get(0).headers().get(ServiceSignature.CALLER)).isEqualTo("login");
-        assertThat(sent.get(1).headers().get(ServiceSignature.CALLER)).isEqualTo("system");
+        assertThat(service.bodies().get(1).path("tabId").asString()).isEqualTo("A");
+        assertThat(sent.get(0).headers().get(ServiceSignature.CALLER)).isEqualTo("system");
     }
 
 

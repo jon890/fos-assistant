@@ -7,6 +7,7 @@ import { loginForm } from "./login-form.ts";
 import { check } from "./login-page.ts";
 import { allowed, tabId } from "./login-request.ts";
 import { STREAM } from "./protocol.ts";
+import { siteHost } from "./sites.ts";
 
 // 그림 연결의 교체와 무관한 한 탭의 구독이다. 연결을 잃으면 등록을 해제하고 놓친 사건은 다시 만들지 않는다.
 export function loginWatch(
@@ -33,12 +34,13 @@ export function loginWatch(
   const { signal } = life;
   let timer = setTimeout(stop, deadline),
     opened = false;
-  let tab: string, subscription: string;
+  let tab: string, subscription: string, watchKey: string;
   const start = performance.now();
   function stop() {
     if (signal.aborted) return;
     clearTimeout(timer);
-    if (login.watching.get(tab)?.stop === stop) login.watching.delete(tab);
+    if (login.watching.get(watchKey)?.stop === stop)
+      login.watching.delete(watchKey);
     life.abort();
     ws.terminate();
     options.log.write({
@@ -82,6 +84,7 @@ export function loginWatch(
       );
       tab = m.tabId;
       subscription = m.subscription;
+      watchKey = tab + ":" + m.mode;
       void open(m).catch(stop);
     } catch {
       stop();
@@ -98,8 +101,8 @@ export function loginWatch(
             m.host,
         );
       signal.throwIfAborted();
-      login.watching.get(tab)?.stop();
-      login.watching.set(tab, { stop, mode: m.mode });
+      login.watching.get(watchKey)?.stop();
+      login.watching.set(watchKey, { tab, stop });
     });
     const page = await ScreenCdp.connect(
       "ws://127.0.0.1:" + port + "/devtools/page/" + tab,
@@ -139,15 +142,39 @@ export function loginWatch(
         discover: true,
         filter: [{ type: "page" }],
       });
-      page.event = (method, p) => {
-        if (method === "Page.frameNavigated" && !p.frame.parentId)
-          send({ type: "navigated", url: p.frame.url });
-      };
       await page.send("Page.enable");
-    } else if (m.mode === "card") {
+      const { frameTree } = await page.send("Page.getFrameTree");
+      let topFrame = frameTree.frame.id;
       page.event = (method, p) => {
+        if (method === "Page.frameNavigated" && !p.frame.parentId) {
+          topFrame = p.frame.id;
+          send({ type: "navigated", url: p.frame.url });
+        }
+        // HTTP 리다이렉트에서 문서가 열리지 않아도 중간 제공자 호스트는 알린다.
+        if (
+          method === "Network.requestWillBeSent" &&
+          p.type === "Document" &&
+          p.frameId === topFrame &&
+          /^https?:\/\//.test(p.request.url)
+        ) {
+          const host = siteHost(p.request.url);
+          if (host) send({ type: "document_request", host });
+        }
+      };
+      await page.send("Network.enable", { maxPostDataSize: 0 });
+    } else if (m.mode === "card") {
+      let choice = false;
+      page.event = (method, p) => {
+        if (method === "Page.javascriptDialogClosed" && choice) {
+          choice = false;
+          send({ type: "dialog_closed" });
+        }
         if (method !== "Page.javascriptDialogOpening") return;
-        if (p.type !== "alert") return send({ type: "choice" });
+        if (login.keeping.has(tab)) return;
+        if (p.type !== "alert") {
+          choice = true;
+          return send({ type: "choice" });
+        }
         send({
           type: "alert",
           message: String(p.message).slice(0, STREAM.dialogChars),
