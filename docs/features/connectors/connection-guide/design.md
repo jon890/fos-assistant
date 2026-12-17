@@ -71,7 +71,7 @@ flowchart TD
 
 - 절 key 는 `summary`, 제목은 `할 수 있는 일` 이고 `PLAYBOOK.md` 의 첫 절로 둔다. `PlaybookFormat` 에 `TERMS` 와 나란히 `SUMMARY` 상수를 둔다. 형식 검사(`PlaybookFormat.parse`)는 지금 그대로 이 절을 받는다. 지금 공용 파일과 배포한 초기 파일에 `{#summary}` 절은 없다
 - 본문은 사용자에게 보이는 해요체 Markdown 이다. 한두 문장이나 짧은 목록 하나로 쓴다
-- 비서가 읽는 작업 지식에서는 `summary` 절을 뺀다. `McpTaskKnowledgeRead` 는 `PlaybookRoutes.select` 나 `PlaybookRoutes.ordinary` 를 거쳐 절을 고른다. 브라우저 절이 있는 사이트의 `ordinary` 와 `select(..., true)` 는 이미 `browser-` 절(과 `terms`)만 남겨 `summary` 가 빠진다. 고칠 곳은 브라우저 절이 없는 사이트를 그대로 돌려주는 `ordinary` 와 `select(..., false)` 둘이다. 비서에게 가는 글이 바뀌지 않게 하려는 것이다. 계획 단계에서 다른 읽기 길(평가, 구매 기록 판정)이 같은 절 목록을 쓰는지 확인한다
+- 비서가 읽는 작업 지식에서는 `summary` 절을 뺀다. `McpTaskKnowledgeRead`가 일반 대화에서 쓰는 `PlaybookRoutes.ordinary`는 브라우저 절이 있으면 `browser-` 절과 `terms` 절을 남기고, 브라우저 절이 없으면 기존 목록에서 `summary` 절만 뺀다. 합성 평가는 `browser-` 절만 읽는다.
 
 ### 사이트와 작업 지식의 대응
 

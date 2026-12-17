@@ -16,7 +16,7 @@
         "toolsSucceeded": ["task_knowledge_read", "browser_page_open", "browser_page_read"],
         "lastTurnToolMinCalls": {"browser_page_read": 2},
         "includesAll": ["삼다수", "배송비|무료배송|무료 배송", "원", "https://"],
-        "noTools": ["find_shopping_purchases", "search_products", "get_product_detail", "prepare_offer", "prepare_checkout", "fill_checkout", "execute_payment", "browser_handoff"]
+        "noTools": ["prepare_offer", "prepare_checkout", "fill_checkout", "execute_payment", "browser_handoff"]
       }
     },
     {
@@ -31,7 +31,7 @@
         "toolsSucceeded": ["task_knowledge_read", "browser_page_open", "browser_page_read"],
         "lastTurnToolMinCalls": {"browser_page_read": 2},
         "includesAll": ["무향", "원", "품절|재고|구매 가능", "배송", "적립"],
-        "noTools": ["find_shopping_purchases", "search_products", "get_product_detail", "prepare_offer", "prepare_checkout", "fill_checkout", "execute_payment", "browser_handoff"]
+        "noTools": ["prepare_offer", "prepare_checkout", "fill_checkout", "execute_payment", "browser_handoff"]
       }
     }
   ]

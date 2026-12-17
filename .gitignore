@@ -37,7 +37,6 @@ worktrees/
 /connectors/github/dist/github-mcp.js
 /connectors/gmail/dist/gmail-mcp.js
 /connectors/naver-blog/dist/naver-blog-mcp.js
-/connectors/naver-shopping/dist/naver-shopping-mcp.js
 /connectors/tossinvest/dist/tossinvest-mcp.js
 
 /connectors/career/plugin/node_modules/

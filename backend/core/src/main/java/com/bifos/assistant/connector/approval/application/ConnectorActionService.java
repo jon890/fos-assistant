@@ -286,7 +286,7 @@ public class ConnectorActionService implements ConnectionApprovals {
      */
     public ConnectorActionView approve(CurrentUser user, UUID actionId, GrantPeriod grant, boolean conversationGrant) {
         var stored = actions.findByPublicId(actionId);
-        if (stored.filter(action -> ConnectorManifests.RETIRING.equals(action.connectorId())).isPresent()) {
+        if (stored.filter(action -> ConnectorManifests.REMOVED.equals(action.connectorId())).isPresent()) {
             throw ConnectorActionDetails.notFound();
         }
         // Control Plane 동작의 줄(예약 작업 지우기 등)은 커넥터 실행이 아니다. 허락을 받지 않고 그 동작을 한 번 한다.

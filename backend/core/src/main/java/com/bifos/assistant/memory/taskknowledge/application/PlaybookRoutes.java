@@ -34,14 +34,14 @@ public class PlaybookRoutes {
 
     public void withBrowser(Long userId, Long conversationId, String site, Runnable work) {
         Scope scope = new Scope(userId, conversationId);
-        PlaybookSite snapshot = select(playbooks.find(site).orElseThrow(), true);
+        PlaybookSite snapshot = browserSections(playbooks.find(site).orElseThrow());
         if (snapshot.playbook().sections().isEmpty() || snapshot.playbook().common()
             || evaluations.putIfAbsent(scope, snapshot) != null) {
             throw new IllegalStateException("범용 구매 요령을 배정할 수 없습니다.");
         }
         try {
             work.run();
-            if (!versions(snapshot).equals(versions(select(playbooks.find(site).orElseThrow(), true)))) {
+            if (!versions(snapshot).equals(versions(browserSections(playbooks.find(site).orElseThrow())))) {
                 throw new IllegalStateException("평가 중 공용 요령이 바뀌었습니다.");
             }
         } finally {
@@ -74,14 +74,13 @@ public class PlaybookRoutes {
     }
 
 
-    /** 브라우저 절만이나 브라우저가 아닌 절만 남긴다. 어느 쪽이든 연결 화면용 {@code summary} 절은 비서에게 주지 않는다. */
-    public static PlaybookSite select(PlaybookSite source, boolean browser) {
+    /** 합성 평가에서는 범용 브라우저 절만 읽는다. */
+    private static PlaybookSite browserSections(PlaybookSite source) {
         Playbook book = source.playbook();
         if (book.common()) {
             return source;
         }
-        return withSections(source, book.sections().stream().filter(section -> section.key().startsWith("browser-") == browser)
-            .filter(section -> !PlaybookFormat.SUMMARY.equals(section.key())).toList());
+        return withSections(source, book.sections().stream().filter(section -> section.key().startsWith("browser-")).toList());
     }
 
 
