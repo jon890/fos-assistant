@@ -19,7 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 사람이 로그인 카드에 넣은 칸의 UTF-8 바이트다. 칸 이름은 {@code username}, {@code password}, {@code code}, {@code answer}(보안 질문의 답),
  * {@code captcha}(그림 글자)다. 인증번호와 답, 그림 글자는 제출하는 데 한 번 쓰고 저장 후보에 넣지 않는다(설계 DECISION51). 글로 만들지 않고 바이트로만
- * 건네고, CDP 의 글자 넣기 인자를 만들 때만 글로 바꾼다(스펙 REQ7).
+ * 건네고, 브라우저 서비스에 보낼 봉인 요청을 만들 때만 문자 배열로 바꾼다(스펙 REQ7).
  *
  * <p>{@link #toString()} 은 값을 내지 않는다. 다 쓴 쪽이 {@link #wipe()} 로 지운다.
  */

@@ -43,7 +43,7 @@ class BrowserServiceGateTest {
     private final List<String> pruned = new ArrayList<>();
     private static final String COMMIT = "c".repeat(40);
     private static final String OPERATIONS = "[\"ready\",\"startup.trim\",\"screen.tabs\",\"screen.read\",\"screen.screenshot\","
-        + "\"document.read\",\"screen.trim\",\"screen.recover\",\"screen.temporary.open\",\"screen.navigate\","
+        + "\"document.read\",\"screen.trim\",\"screen.recover\",\"screen.navigate\","
         + "\"screen.act\",\"screen.stop\",\"screen.entry\",\"login.open\",\"login.reopen\",\"login.read\",\"login.picture\",\"login.press\",\"login.keep\",\"login.fill\",\"login.auth\",\"login.watch\",\"login.tabs\",\"login.check\",\"login.resume\",\"login.clear\",\"login.close\",\"login.marked\",\"cookies.clear\"]";
     private BrowserServiceTransport transport = request -> Optional.of(service.answer(request));
     private boolean deleteFails;
@@ -54,6 +54,15 @@ class BrowserServiceGateTest {
     @Test
     @DisplayName("서명이 확인된 준비 응답에 쓰려는 동작이 모두 있고 Chromium 이 답하면 준비됐다")
     void readyWhenOperationsCompleteAndChromiumAnswers() {
+        assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.READY);
+    }
+
+
+    @Test
+    @DisplayName("앞 Control Plane 용 임시 탭 동작이 준비 응답에 있어도 서비스 버전이 맞는다")
+    void acceptsLegacyTemporaryOpen() {
+        transport = readyAnswering("null", true, OPERATIONS.replace("]", ",\"screen.temporary.open\"]"));
+
         assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.READY);
     }
 

@@ -76,7 +76,7 @@ class BrowserLoginsTest {
     private final SavedLogins saved = mock(SavedLogins.class);
     private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
     private final LoginKeepRecords keepRecords = mock(LoginKeepRecords.class);
-    private final LoginElements elements = mock(LoginElements.class);
+    private final LoginScreens elements = mock(LoginScreens.class);
     private final JudgeDoubles judge = new JudgeDoubles();
     private final AtomicInteger released = new AtomicInteger();
     private final List<String> savedValues = new ArrayList<>();

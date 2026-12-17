@@ -1,25 +1,22 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.domain.BrowserLoginLink;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.WebHosts;
-import com.bifos.assistant.browser.domain.CdpConnection;
-import com.bifos.assistant.browser.domain.CdpConnector;
-import com.bifos.assistant.browser.domain.CdpEvent;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.shared.error.FailureCause;
-import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 간편 로그인 단추를 누른 뒤의 CDP 사건을 모은다(docs/features/browser/in-chat-login/design.md 의 「PR7 고른 단추와 새 탭, 팝업」). 로그인 탭이 연
- * 새 탭과 팝업({@code openerId}), 그 탭들이 1초 안에 닫혔는지, 로그인 탭과 팝업의 최상위 문서 요청이 사이트와 다른 등록 도메인을 거쳤는지를 본다.
- * 사건은 CDP 처리기 스레드에서 오고, 읽기는 기다리는 스레드가 한다. 주소와 화면 글은 기록하지 않는다.
+ * 간편 로그인 단추를 누른 뒤의 사건을 모은다(docs/features/browser/in-chat-login/design.md 의 「PR7 고른 단추와 새 탭, 팝업」). 브라우저 서비스의
+ * {@code login.watch} 를 {@code provider} 로 열어, 로그인 창이 연 새 탭과 팝업, 그 탭들이 1초 안에 닫혔는지, 로그인 창의 최상위 문서가 사이트와 다른 등록
+ * 도메인으로 옮겨 갔는지를 본다. 사건은 구독 스레드에서 오고, 읽기는 기다리는 스레드가 한다. 주소와 화면 글은 기록하지 않는다.
  */
 @Slf4j
 final class ProviderWatch implements AutoCloseable {
@@ -27,91 +24,85 @@ final class ProviderWatch implements AutoCloseable {
     /** 이보다 빨리 닫힌 팝업은 계정 세션으로 곧바로 돌아온 계정 단계로 본다. */
     static final Duration QUICK_CLOSE = Duration.ofSeconds(1);
 
-    private final String loginTab;
     private final String site;
-    private final Set<String> existing;
     private final LongSupplier nanos;
-    /** 로그인 탭이 연 탭과 생긴 때다. */
+    /** 로그인 창이 연 탭과 생긴 때다. */
     private final Map<String, Long> created = new ConcurrentHashMap<>();
-    private final Map<String, CdpConnection> listening = new ConcurrentHashMap<>();
     private volatile boolean accountStep;
+    private volatile boolean lost;
+    private Runnable stop;
 
 
-    /**
-     * @param existing 사건 연결을 열기 전에 있던 탭이다. 사건을 켤 때 함께 오는 이 탭들의 사건은 뺀다
-     */
-    ProviderWatch(String loginTab, String site, Set<String> existing, LongSupplier nanos) {
-        this.loginTab = loginTab;
+    ProviderWatch(String site, LongSupplier nanos) {
         this.site = site;
-        this.existing = Set.copyOf(existing);
         this.nanos = nanos;
     }
 
 
-    /** 브라우저 수준 연결의 사건이다. */
-    void target(CdpEvent event) {
-        JsonNode params = event.params();
-        if ("Target.targetCreated".equals(event.method())) {
-            JsonNode info = params.path("targetInfo");
-            String id = info.path("targetId").asString("");
-            if ("page".equals(info.path("type").asString("")) && loginTab.equals(info.path("openerId").asString("")) && !existing.contains(id)) {
-                created.putIfAbsent(id, nanos.getAsLong());
-            }
-        } else if ("Target.targetDestroyed".equals(event.method())) {
-            Long at = created.get(params.path("targetId").asString(""));
-            if (at != null && nanos.getAsLong() - at < QUICK_CLOSE.toNanos()) {
-                accountStep = true;
-            }
-        }
-    }
-
-
-    /** 그 탭의 최상위 문서 요청을 듣는다. 이미 듣고 있거나 붙지 못하면 아무것도 하지 않는다. */
-    void listen(CdpConnector connector, URI cdp, String tab) {
-        if (listening.containsKey(tab)) {
-            return;
-        }
-        AtomicReference<String> frame = new AtomicReference<>();
+    /**
+     * 그 로그인 창의 감지를 연다. 단추를 누르는 쪽은 서비스가 구독을 받았고 연결이 살아 있는지 먼저 본다.
+     */
+    static ProviderWatch open(BrowserLoginLink service, Target target, String loginTab, String site, LongSupplier nanos) {
+        ProviderWatch watch = new ProviderWatch(site, nanos);
         try {
-            CdpConnection connection = connector.connect(cdp, tab, event -> document(frame.get(), event), () -> {
-            });
-            listening.put(tab, connection);
-            frame.set(connection.send("Page.getFrameTree", Map.of()).join().path("frameTree").path("frame").path("id").asString(""));
-            connection.send("Network.enable", Map.of()).join();
+            watch.stop = service.watch(target, loginTab, "provider", null, watch::event, () -> watch.lost = true);
         } catch (RuntimeException ex) {
-            log.debug("provider login network watch failed cause={}", FailureCause.trace(ex));
+            log.warn("provider login watch failed cause={}", FailureCause.trace(ex));
+        }
+        return watch;
+    }
+
+
+    boolean ready() {
+        return stop != null && !lost;
+    }
+
+
+    /** 서비스가 보낸 사건 하나다. 새 탭, 닫힘, 로그인 창의 최상위 이동만 본다. */
+    void event(JsonNode event) {
+        String type = event.path("type").asString("");
+        switch (type) {
+            case "popup" -> created.putIfAbsent(event.path("id").asString(""), nanos.getAsLong());
+            case "destroyed" -> {
+                Long at = created.get(event.path("id").asString(""));
+                if (at != null && nanos.getAsLong() - at < QUICK_CLOSE.toNanos()) {
+                    accountStep = true;
+                }
+            }
+            case "navigated", "document_request" -> {
+                String host = "document_request".equals(type) ? event.path("host").asString("") : WebHosts.host(event.path("url").asString(""));
+                if (host != null && !host.isBlank() && !LoginSites.belongs(host, site)) {
+                    accountStep = true;
+                }
+            }
+            default -> {
+            }
         }
     }
 
 
-    /** 끼워진 화면이 아닌 최상위 문서 요청과 그 redirect 가 사이트와 다른 등록 도메인이면 계정 단계로 적는다. */
-    private void document(String frame, CdpEvent event) {
-        JsonNode params = event.params();
-        if (!"Network.requestWillBeSent".equals(event.method()) || !"Document".equals(params.path("type").asString(""))
-            || frame == null || frame.isEmpty() || !frame.equals(params.path("frameId").asString(""))) {
-            return;
-        }
-        String host = WebHosts.host(params.path("request").path("url").asString(""));
-        if (host != null && !host.isBlank() && !LoginSites.belongs(host, site)) {
-            accountStep = true;
-        }
-    }
-
-
-    /** 로그인 탭이 연 탭이다. */
+    /** 로그인 창이 연 탭이다. */
     Set<String> created() {
+        created.remove("");
         return Set.copyOf(created.keySet());
     }
 
 
+    /** 계정 단계를 거쳤는가. 따라가기가 팝업이 다른 등록 도메인으로 간 것을 보았을 때도 적는다. */
     boolean accountStep() {
         return accountStep;
     }
 
 
+    void accountStep(boolean seen) {
+        accountStep |= seen;
+    }
+
+
     @Override
     public void close() {
-        listening.values().forEach(CdpConnection::close);
-        listening.clear();
+        if (stop != null) {
+            stop.run();
+        }
     }
 }

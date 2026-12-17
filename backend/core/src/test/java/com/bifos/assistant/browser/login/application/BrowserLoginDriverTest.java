@@ -5,7 +5,6 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -49,13 +48,6 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TestClock;
-import com.bifos.assistant.browser.domain.CdpConnection;
-import com.bifos.assistant.browser.login.domain.JudgeSlot;
-import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
-import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
-import java.util.concurrent.CompletableFuture;
-import org.junit.jupiter.api.Nested;
-import tools.jackson.databind.JsonNode;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -186,7 +178,7 @@ class BrowserLoginDriverTest {
         when(screens.tabs(any(), any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
             cdp.pages.stream().map(page -> new BrowserScreenLink.Tab(page.id(), page.url())).toList())));
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), hold, service, screens);
-        return new BrowserLoginDriver(tabs, cdp, cdp, hold, new BrowserUsage(), agentTabs, work, reads, service);
+        return new BrowserLoginDriver(tabs, hold, new BrowserUsage(), agentTabs, work, reads, service);
     }
 
 
@@ -243,6 +235,34 @@ class BrowserLoginDriverTest {
                 }
                 yield Map.of("closed", true);
             }
+            case FILL -> {
+                Page page = pages.get(tab);
+                if (!dedicated.contains(tab) || page == null) {
+                    yield refuse();
+                }
+                Map<?, ?> values = (Map<?, ?>)request.get("values");
+                List<?> fields = (List<?>)request.get("fields");
+                if (fields.size() != values.size() || page.kinds.stream().filter("password"::equals).count() > 1) {
+                    yield refuse();
+                }
+                heldWhileTyping.add(agentTabs.held(11L, tab));
+                page.marked = true;
+                for (Object field : fields) {
+                    Map<?, ?> pick = (Map<?, ?>)field;
+                    String text = new String((char[])values.get(pick.get("kind")));
+                    typed.computeIfAbsent(tab, ignored -> new ArrayList<>()).add(text);
+                    page.values.set(((Number)pick.get("n")).intValue(), text);
+                }
+                pages.put(tab, onSubmit.apply(page));
+                yield Map.of("submitted", true);
+            }
+            case CLEAR -> {
+                Page page = pages.get(tab);
+                if (page != null) {
+                    Collections.fill(page.values, "");
+                }
+                yield Map.of("cleared", true);
+            }
             case MARKED -> Map.of("marked", pages.entrySet().stream()
                 .filter(each -> each.getValue().marked && each.getValue().url.startsWith("https://")).map(Map.Entry::getKey).toList());
             case TABS -> {
@@ -284,8 +304,14 @@ class BrowserLoginDriverTest {
         Map<String, Object> form = JSON.readValue(evaluate(page, "})(null)"), HashMap.class);
         @SuppressWarnings("unchecked")
         Map<String, Object> value = (Map<String, Object>)((Map<String, Object>)form.get("result")).get("value");
+        List<Map<String, Object>> elements = new ArrayList<>();
+        for (int i = 0; i < page.kinds.size(); i++) {
+            String kind = page.kinds.get(i);
+            elements.add(Map.of("n", i, "tag", "input", "type", "password".equals(kind) ? kind : "text",
+                "basic", kind, "signature", String.format("%064x", i + 1), "identity", String.format("00000000-0000-4000-8000-%012d", i)));
+        }
         return FakeLoginLink.read("F-" + tab, page.url, value, Map.of("top", true, "url", page.url, "timeOrigin", page.origin, "texts", List.of(),
-            "elements", List.of()));
+            "elements", elements));
     }
 
 
@@ -693,57 +719,16 @@ class BrowserLoginDriverTest {
 
 
     @Test
-    @DisplayName("제출 감지는 같은 이름의 격리 공간에만 바인딩을 열고 새 문서마다 식을 걸며, 로그인 호스트의 https 에서 보낸 값만 넘기고 멈추면 연결을 닫는다")
-    void watchesSubmitInIsolatedWorld() {
-        LoginTab tab = open();
-        List<String> got = new ArrayList<>();
-
-        Runnable stop = new LoginSubmitWatch(runningTabs(), cdp).watch(OWNER, tab, values -> {
-            got.add(new String(values.get("username").orElseThrow(), StandardCharsets.UTF_8) + "/"
-                + new String(values.get("password").orElseThrow(), StandardCharsets.UTF_8));
-            values.wipe();
-        });
-        cdp.event(tab.tab(), "Runtime.bindingCalled", "{\"name\":\"other\",\"payload\":\"{}\"}");
-        cdp.event(tab.tab(), "Runtime.bindingCalled", "{\"name\":\"fosLoginSubmit\",\"payload\":\"" + LOGIN + "\\nnot json\"}");
-        // 외부 로그인으로 옮겨 간 다른 호스트와 http 에서 제출한 값은 이 사이트의 값이 아니다
-        cdp.event(tab.tab(), "Runtime.bindingCalled", submit("https://accounts.kakao.com/login", "other-user", "other-pass"));
-        cdp.event(tab.tab(), "Runtime.bindingCalled", submit("http://nid.naver.com/nidlogin.login", "plain-user", "plain-pass"));
-        cdp.event(tab.tab(), "Runtime.bindingCalled", submit(LOGIN, USER, SECRET));
-        stop.run();
-
-        assertThat(cdp.sent("Runtime.addBinding")).singleElement().satisfies(sent -> assertThat(sent.params())
-            .containsEntry("name", "fosLoginSubmit").containsEntry("executionContextName", "fos-login-watch"));
-        assertThat(cdp.sent("Page.addScriptToEvaluateOnNewDocument")).singleElement().satisfies(sent -> {
-            assertThat(sent.params()).containsEntry("worldName", "fos-login-watch");
-            assertThat(String.valueOf(sent.params().get("source"))).contains("\"op\":\"watch\"");
-        });
-        assertThat(got).containsExactly(USER + "/" + SECRET);
-        assertThat(cdp.closedByUs(tab.tab())).isTrue();
-    }
-
-
-    @Test
-    @DisplayName("제출 감지는 서버가 켜 둔 유지 선택의 켜짐 줄을 값과 따로 읽어 넘기고, 그 줄이 없으면 켜짐을 비워 둔다")
-    void watchReadsKeepLineApartFromValues() {
-        LoginTab tab = open();
-        List<String> got = new ArrayList<>();
-
-        Runnable stop = new LoginSubmitWatch(runningTabs(), cdp).watch(OWNER, tab, values -> {
-            got.add(new String(values.get("username").orElseThrow(), StandardCharsets.UTF_8) + "/" + values.keep().map(String::valueOf).orElse("none"));
-            values.wipe();
-        });
-        cdp.event(tab.tab(), "Runtime.bindingCalled", submitKeep(LOGIN, "keep:1\n", "on-user"));
-        cdp.event(tab.tab(), "Runtime.bindingCalled", submitKeep(LOGIN, "keep:0\n", "off-user"));
-        cdp.event(tab.tab(), "Runtime.bindingCalled", submit(LOGIN, USER, SECRET));
-        stop.run();
-
-        assertThat(got).containsExactly("on-user/true", "off-user/false", USER + "/none");
-    }
-
-
-    private static String submitKeep(String url, String keepLine, String username) {
-        String payload = url + "\n" + keepLine + JSON.writeValueAsString(Map.of("username", username, "password", SECRET));
-        return JSON.writeValueAsString(Map.of("name", "fosLoginSubmit", "payload", payload));
+    @DisplayName("제출 감지는 로그인 호스트의 사건만 받고 유지 상태를 값과 함께 넘긴다")
+    void watchesSubmitOnLoginHost() {
+        List<Boolean> kept = new ArrayList<>();
+        Map<String, String> input = Map.of("username", USER, "password", SECRET);
+        LoginSubmitWatch.submitted(JSON.valueToTree(Map.of("type", "submitted", "host", "redirect.example.com",
+            "keep", true, "values", input)), "nid.naver.com", values -> kept.add(values.keep().orElse(null)));
+        assertThat(kept).isEmpty();
+        LoginSubmitWatch.submitted(JSON.valueToTree(Map.of("type", "submitted", "host", "nid.naver.com",
+            "keep", true, "values", input)), "nid.naver.com", values -> kept.add(values.keep().orElse(null)));
+        assertThat(kept).containsExactly(true);
     }
 
 
@@ -835,170 +820,5 @@ class BrowserLoginDriverTest {
         assertThat(sameSite.progress().loginHost()).isEqualTo("m.naver.com");
     }
 
-
     /** 서버 길의 유지 누르기가 누른 뒤 뜬 확인 창을 다루는 방법이다(login-keep 설계 「유지 누르기의 확인 창」, DECISION14). */
-    @Nested
-    @DisplayName("유지 누르기의 확인 창")
-    class KeepPressing {
-
-        private final FakeCdp keepCdp = new FakeCdp();
-        /** 마우스 호출의 응답이다. 창이 떠 있는 동안 Chrome 이 돌려주지 않는 것을 흉내 낸다. */
-        private final CompletableFuture<JsonNode> mouse = new CompletableFuture<>();
-        private final AtomicBoolean on = new AtomicBoolean();
-        private final AtomicBoolean closed = new AtomicBoolean();
-        private BrowserLoginDriver keepDriver;
-        private LoginEntry entry;
-        private LoginScreenDigest digest;
-        /** 놓은 뒤 뜨는 창의 종류다. null 이면 창이 뜨지 않는다. */
-        private String dialogType;
-        /** 창을 닫으면 유지가 켜지는가. alert 뒤 누르기가 그대로 반영되는 사이트를 흉내 낸다. */
-        private boolean keptAfterClose;
-
-
-        @BeforeEach
-        void setUpKeep() {
-            BrowserTabControl tabs = mock(BrowserTabControl.class);
-            UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-13T00:00:00Z"));
-            ReflectionTestUtils.setField(browser, "id", 11L);
-            when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
-            BrowserLoginHold hold = new BrowserLoginHold();
-            FakeLoginLink keepService = new FakeLoginLink();
-            keepDriver = new BrowserLoginDriver(tabs, keepCdp, keepCdp, hold, new BrowserUsage(),
-                new BrowserAgentTabs(keepCdp, Clock.systemUTC()), new BrowserWorkPages(),
-                new LoginReads(tabs, new BrowserUsage(), hold, keepService, mock(BrowserScreenLink.class)), keepService);
-            keepDriver.keepWait(Duration.ofMillis(100));
-            keepCdp.pages.add(new CdpTarget("LOGIN1", "", "https://accounts.example.com/login"));
-            // 창 받기 연결이 창을 닫으면 마우스 응답이 풀리고 닫힘 사건이 온다
-            keepCdp.onSend = () -> {
-                FakeCdp.Sent last = keepCdp.sent.getLast();
-                if (last.method().equals("Page.handleJavaScriptDialog")) {
-                    on.set(keptAfterClose && Boolean.TRUE.equals(last.params().get("accept")));
-                    mouse.complete(JSON.createObjectNode());
-                    keepCdp.event("LOGIN1", "Page.javascriptDialogClosed", "{\"result\":false}");
-                }
-            };
-            entry = new LoginEntry(OWNER, Instant.now());
-            entry.site = "example.com";
-            entry.tab = new LoginTab("LOGIN1", "accounts.example.com", null);
-            digest = new LoginScreenDigest("https://accounts.example.com/login", "", 1001, List.of(),
-                List.of(new LoginScreenDigest.Element(2, "input", "checkbox", "", "로그인 상태 유지")), List.of());
-        }
-
-
-        /** 값을 넣는 탭의 연결이다. 유지 읽기에는 켜짐으로 답하고, 놓기에는 창을 띄우며 응답을 붙잡는다. */
-        private CdpConnection tab() {
-            return new CdpConnection() {
-
-                @Override
-                public CompletableFuture<JsonNode> send(String method, Map<String, Object> params) {
-                    return switch (method) {
-                        case "Page.getFrameTree" -> done("{\"frameTree\":{\"frame\":{\"id\":\"F1\"}}}");
-                        case "Page.createIsolatedWorld" -> done("{\"executionContextId\":7}");
-                        case "Runtime.evaluate" -> done("{\"result\":{\"value\":{\"top\":true,\"ok\":true,\"checked\":" + on.get()
-                            + ",\"x\":5,\"y\":6,\"consent\":\"로그인 상태 유지\"}}}");
-                        case "Input.dispatchMouseEvent" -> {
-                            if ("mouseReleased".equals(params.get("type")) && dialogType != null) {
-                                keepCdp.event("LOGIN1", "Page.javascriptDialogOpening", "{\"type\":\"" + dialogType + "\",\"message\":\"m\"}");
-                            }
-                            yield "mouseReleased".equals(params.get("type")) ? mouse : done("{}");
-                        }
-                        default -> done("{}");
-                    };
-                }
-
-
-                @Override
-                public void close() {
-                    closed.set(true);
-                }
-            };
-        }
-
-
-        private CompletableFuture<JsonNode> done(String json) {
-            return CompletableFuture.completedFuture(JSON.readTree(json));
-        }
-
-
-        private KeepPress press() {
-            JudgeSlot.Result judged = new JudgeSlot.Result(
-                LoginJudgmentReader.read("{\"login\": true, \"stage\": \"credentials\", \"keep\": 2}", digest).orElseThrow(), digest, Instant.now());
-            return keepDriver.keep(tab(), entry, judged, digest, false);
-        }
-
-
-        private List<Object> handled() {
-            return keepCdp.sent("Page.handleJavaScriptDialog").stream().map(sent -> sent.params().get("accept")).toList();
-        }
-
-
-        @Test
-        @DisplayName("누른 뒤 confirm 이 뜨면 취소로 닫고 켜짐을 다시 읽어, 켜지지 않았으면 켜지 않은 것으로 보고 누르는 중 표시를 내린다")
-        void confirmIsCanceledAndReread() {
-            dialogType = "confirm";
-
-            assertThat(press()).isEqualTo(KeepPress.NONE);
-
-            assertThat(handled()).containsExactly(false);
-            assertThat(entry.keeping).isFalse();
-            assertThat(keepCdp.connected("LOGIN1")).as("창 받기 연결은 마치면 닫는다").isFalse();
-        }
-
-
-        @Test
-        @DisplayName("누른 뒤 alert 이 뜨면 확인으로 닫고, 다시 읽어 켜져 있으면 서버가 켠 것으로 본다")
-        void alertIsAcceptedAndKept() {
-            dialogType = "alert";
-            keptAfterClose = true;
-
-            assertThat(press()).isEqualTo(KeepPress.PRESSED);
-
-            assertThat(handled()).containsExactly(true);
-            assertThat(entry.keeping).isFalse();
-        }
-
-
-        /** 유지 질문 화면의 유지 단추를 누른다. */
-        private KeepPress pressAsk() {
-            LoginScreenDigest ask = new LoginScreenDigest("https://accounts.example.com/login", "", 1001, List.of(),
-                List.of(new LoginScreenDigest.Element(2, "button", "", "", "로그인 상태 유지")), List.of());
-            JudgeSlot.Result judged = new JudgeSlot.Result(
-                LoginJudgmentReader.read("{\"login\": true, \"stage\": \"keep_ask\", \"keep\": 2}", ask).orElseThrow(), ask, Instant.now());
-            return keepDriver.keep(tab(), entry, judged, ask, true);
-        }
-
-
-        @Test
-        @DisplayName("유지 질문 단추가 띄운 confirm 을 취소했으면 사이트가 유지를 받지 않은 것이라 켜지 않은 것으로 센다")
-        void askConfirmCanceledIsNotKept() {
-            dialogType = "confirm";
-
-            assertThat(pressAsk()).isEqualTo(KeepPress.NONE);
-
-            assertThat(handled()).containsExactly(false);
-            assertThat(entry.keeping).isFalse();
-        }
-
-
-        @Test
-        @DisplayName("유지 질문 단추가 띄운 alert 을 확인으로 닫았으면 켠 것으로 센다")
-        void askAlertAcceptedIsKept() {
-            dialogType = "alert";
-
-            assertThat(pressAsk()).isEqualTo(KeepPress.PRESSED);
-
-            assertThat(handled()).containsExactly(true);
-        }
-
-
-        @Test
-        @DisplayName("창 열림 사건도 마우스 응답도 오지 않으면 제한 시간에 끝나 켜지 않은 것으로 보고, 공유 연결인 탭 연결은 닫지 않는다")
-        void silentPressTimesOut() {
-            assertThat(press()).isEqualTo(KeepPress.NONE);
-
-            assertThat(closed.get()).isFalse();
-            assertThat(handled()).isEmpty();
-            assertThat(entry.keeping).isFalse();
-        }
-    }
 }

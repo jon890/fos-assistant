@@ -71,7 +71,7 @@ class LoginApprovalsTest {
     private static final String ACCOUNT = "{\"login\": true, \"stage\": \"account\", \"accounts\": [1, 2]}";
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
-    private final LoginElements elements = mock(LoginElements.class);
+    private final LoginScreens elements = mock(LoginScreens.class);
     private final JudgeDoubles judge = new JudgeDoubles();
     private final SavedLoginFill fill = mock(SavedLoginFill.class);
     private final SavedLogins saved = mock(SavedLogins.class);

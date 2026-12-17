@@ -62,9 +62,7 @@ public enum ServiceOperation {
     LOGIN_CLEAR("login.clear", "POST", false),
     LOGIN_CLOSE("login.close", "POST", false),
     LOGIN_MARKED("login.marked", "POST", true),
-    COOKIES_CLEAR("cookies.clear", "POST", false),
-    /** 로그인 끝 확인이 쓸 임시 탭을 연다. */
-    SCREEN_TEMPORARY_OPEN("screen.temporary.open", "POST", false);
+    COOKIES_CLEAR("cookies.clear", "POST", false);
 
 
     private final String operationName;

@@ -24,7 +24,7 @@ public interface ServiceConnectRequests {
     String BROWSER_STOPPED = "browser_stopped";
     /** 옮겨 간 주소를 플러그인이 맡는다. */
     String PLUGIN_SITE = "plugin_site";
-    /** 옮겨 간 주소가 공개 웹 주소가 아니다. */
+    /** 공개 웹 주소가 아니거나 로그인 화면이 HTTPS 를 쓰지 않는다. */
     String INVALID_URL = "invalid_url";
     /** 맡는 사이트를 판정하지 못했다. 열지 않았다. */
     String UNAVAILABLE = "unavailable";

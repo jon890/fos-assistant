@@ -1,16 +1,12 @@
 package com.bifos.assistant.browser.login.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-import com.bifos.assistant.browser.domain.CdpConnection;
-import com.bifos.assistant.browser.domain.CdpEvent;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -22,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -33,12 +30,11 @@ class LoginDialogsTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private final CdpConnection connection = mock(CdpConnection.class);
     private final List<Boolean> opened = new ArrayList<>();
 
 
-    private static CdpEvent event(String method, String type, String message) {
-        return new CdpEvent(method, JSON.valueToTree(Map.of("type", type, "message", message)));
+    private static JsonNode event(String type, String message) {
+        return JSON.valueToTree(Map.of("type", type, "message", message));
     }
 
 
@@ -61,9 +57,8 @@ class LoginDialogsTest {
         LoginEntry entry = entry();
         entry.pressed();
 
-        LoginSubmitWatch.dialog(event("Page.javascriptDialogOpening", "alert", "  데이터 요청에 실패 하였습니다  "), entry, connection, opened::add);
+        LoginSubmitWatch.dialog(event("alert", "  데이터 요청에 실패 하였습니다  "), entry, opened::add);
 
-        verify(connection).send("Page.handleJavaScriptDialog", Map.of("accept", true));
         assertThat(entry.dialogOpen).isFalse();
         assertThat(entry.dialogText).isEqualTo("데이터 요청에 실패 하였습니다");
         assertThat(entry.dialogPresses).isEqualTo(1);
@@ -79,7 +74,7 @@ class LoginDialogsTest {
     void alertTextIsCutAndForgottenOnNextPress() {
         LoginEntry entry = entry();
         entry.pressed();
-        LoginSubmitWatch.dialog(event("Page.javascriptDialogOpening", "alert", "가".repeat(600)), entry, connection, opened::add);
+        LoginSubmitWatch.dialog(event("alert", "가".repeat(600)), entry, opened::add);
 
         assertThat(entry.dialogText).hasSize(LoginSubmitWatch.MAX_DIALOG);
         entry.pressed();
@@ -92,12 +87,11 @@ class LoginDialogsTest {
     void confirmIsLeftOpen() {
         LoginEntry entry = entry();
 
-        LoginSubmitWatch.dialog(event("Page.javascriptDialogOpening", "confirm", "정말 나갈까요?"), entry, connection, opened::add);
+        LoginSubmitWatch.dialog(event("choice", "정말 나갈까요?"), entry, opened::add);
 
-        verify(connection, never()).send(eq("Page.handleJavaScriptDialog"), any());
         assertThat(entry.dialogOpen).isTrue();
         assertThat(entry.dialogText).isNull();
-        LoginSubmitWatch.dialog(new CdpEvent("Page.javascriptDialogClosed", JSON.valueToTree(Map.of("result", false))), entry, connection, opened::add);
+        LoginSubmitWatch.dialog(event("dialog_closed", ""), entry, opened::add);
         assertThat(entry.dialogOpen).isFalse();
         assertThat(opened).containsExactly(true, false);
     }
@@ -110,15 +104,14 @@ class LoginDialogsTest {
         entry.pressed();
         entry.keeping = true;
 
-        LoginSubmitWatch.dialog(event("Page.javascriptDialogOpening", "alert", "유지 안내"), entry, connection, opened::add);
-        LoginSubmitWatch.dialog(event("Page.javascriptDialogOpening", "confirm", "로그인 상태를 유지할까요?"), entry, connection, opened::add);
+        LoginSubmitWatch.dialog(event("alert", "유지 안내"), entry, opened::add);
+        LoginSubmitWatch.dialog(event("choice", "로그인 상태를 유지할까요?"), entry, opened::add);
 
-        verify(connection, never()).send(eq("Page.handleJavaScriptDialog"), any());
         assertThat(entry.dialogText).isNull();
         assertThat(entry.dialogOpen).isFalse();
         assertThat(opened).isEmpty();
         entry.keeping = false;
-        LoginSubmitWatch.dialog(event("Page.javascriptDialogOpening", "confirm", "정말 나갈까요?"), entry, connection, opened::add);
+        LoginSubmitWatch.dialog(event("choice", "정말 나갈까요?"), entry, opened::add);
         assertThat(entry.dialogOpen).isTrue();
     }
 
@@ -126,7 +119,7 @@ class LoginDialogsTest {
     @Test
     @DisplayName("닫지 않은 확인 창이 떠 있으면 카드 판단은 요약을 읽지 않고 큰 화면 단추의 UNKNOWN 이다")
     void openDialogMakesCardUnknown() {
-        LoginElements elements = mock(LoginElements.class);
+        LoginScreens elements = mock(LoginScreens.class);
         LoginJudging judging = new JudgeDoubles().judging(elements, BrowserLoginsTest.cards(mock(BrowserLoginDriver.class), mock(SavedLogins.class)),
             Clock.systemUTC());
         LoginEntry entry = entry();

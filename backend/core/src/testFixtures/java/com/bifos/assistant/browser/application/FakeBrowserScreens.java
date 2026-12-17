@@ -6,7 +6,6 @@ import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
 import java.net.URI;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -79,7 +78,6 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     private final Supplier<Map<String, String>> openers;
     private final Function<String, CdpTarget> create;
     private final List<String> order = new ArrayList<>();
-    private final Set<String> temporary = new HashSet<>();
 
 
     /**
@@ -125,7 +123,6 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         rules.clear();
         documents.clear();
         order.clear();
-        temporary.clear();
         current = null;
         answer = null;
         unreachable = false;
@@ -368,22 +365,10 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     }
 
 
-    @Override
-    public synchronized Reply<String> openTemporary(Target target) {
-        calls.add("screen.temporary.open");
-        if (unreachable) {
-            return new Unreachable<>();
-        }
-        String id = create.apply("about:blank").id();
-        temporary.add(id);
-        return new Done<>(id);
-    }
-
-
-    /** 창이 뜬 순서를 기억해 가장 나중에 뜬 살아 있는 창을 지금 화면으로 고른다. 임시 탭과 죽은 플러그인 창은 뺀다. */
+    /** 창이 뜬 순서를 기억해 가장 나중에 뜬 살아 있는 창을 지금 화면으로 고른다. 죽은 플러그인 창은 뺀다. */
     private Tabs snapshot(List<PluginTab> pluginTabs) {
         List<CdpTarget> all = pages.get();
-        List<String> ids = all.stream().map(CdpTarget::id).filter(id -> !temporary.contains(id)).toList();
+        List<String> ids = all.stream().map(CdpTarget::id).toList();
         order.retainAll(ids);
         ids.reversed().stream().filter(id -> !order.contains(id)).forEach(order::add);
         List<String> live = order.stream().filter(id -> live(id, pluginTabs)).toList();

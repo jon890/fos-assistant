@@ -63,11 +63,17 @@ const picked = (p: Picked) =>
   /^[a-f0-9-]{36}$/.test(p.identity);
 const sameSite = (host: string, site: string) =>
   host === site || host.endsWith("." + site);
-export function allowed(url: string, r: LoginRequest, topUrl = url) {
+export function allowed(
+  url: string,
+  r: LoginRequest,
+  topUrl = url,
+  httpRead = false,
+) {
   const host = allowSite(url, { ownedSites: [] });
   const parsed = new URL(url);
   if (
-    parsed.protocol !== "https:" ||
+    (parsed.protocol !== "https:" &&
+      !(httpRead && parsed.protocol === "http:")) ||
     parsed.username ||
     parsed.password ||
     !sameSite(host, r.site) ||

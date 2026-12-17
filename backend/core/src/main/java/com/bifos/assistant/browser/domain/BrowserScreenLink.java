@@ -281,8 +281,4 @@ public interface BrowserScreenLink {
 
     /** 렌더러가 죽은 탭을 정리한다. 서비스는 그 탭이 여전히 죽어 있을 때만 닫는다. */
     Reply<Void> recover(Target target, String tabId);
-
-
-    /** 로그인 끝 확인이 쓸 임시 탭을 연다. 서비스는 이 탭을 지금 화면으로 세지 않는다. 닫는 것은 부른 쪽이다. */
-    Reply<String> openTemporary(Target target);
 }

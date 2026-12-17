@@ -54,7 +54,7 @@ public class LoginPages {
     private static final Duration WAIT = Duration.ofSeconds(25);
 
     private final BrowserLoginDriver driver;
-    private final LoginElements elements;
+    private final LoginScreens elements;
     private final LoginJudge judge;
     private final Clock clock;
     /** 같은 화면의 판단 결과다. 실패는 넣지 않는다. */
@@ -114,8 +114,8 @@ public class LoginPages {
         if (httpsOnly && !digest.https()) {
             return new LoginScreenCheck(ScreenVerdict.NOT_HTTPS, digest.url(), false, site);
         }
-        if (!digest.https()) {
-            // 브라우저 서비스는 http 화면을 읽지 않아 주소만 남은 요약이다. 판단에 보내지 않고 확인하지 못한 화면으로 답해 경계가 조작을 거절하게 한다
+        if (!digest.https() && digest.timeOrigin() == 0) {
+            // 앞 이미지가 HTTP 읽기를 거절하면 주소만 남긴 요약은 판단에 보내지 않는다
             return LoginScreenCheck.UNREADABLE;
         }
         ScreenVerdict verdict = verdict(userId, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), tab, digest, site);

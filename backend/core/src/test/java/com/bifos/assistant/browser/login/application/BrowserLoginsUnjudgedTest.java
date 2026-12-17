@@ -64,7 +64,7 @@ class BrowserLoginsUnjudgedTest {
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);
     private final LoginSubmitWatch watcher = mock(LoginSubmitWatch.class);
-    private final LoginElements elements = mock(LoginElements.class);
+    private final LoginScreens elements = mock(LoginScreens.class);
     private final LoginFill fill = mock(LoginFill.class);
     private final JudgeDoubles judge = new JudgeDoubles();
     private final List<String> savedValues = new ArrayList<>();
