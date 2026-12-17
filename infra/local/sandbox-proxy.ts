@@ -414,7 +414,8 @@ export function startSandboxProxy(socket: string, policy: Policy): void {
         return;
       }
       let body = await read(incoming);
-      if (method === "POST" && /\/containers\/create(?:\?|$)/.test(target)) {
+      const route = target.split("?")[0].replace(/^\/v\d+\.\d+(?=\/)/, "");
+      if (method === "POST" && route === "/containers/create") {
         const value = sandboxCreate(parse(body), policy);
         if (!value) {
           outgoing.writeHead(403).end();
@@ -422,16 +423,21 @@ export function startSandboxProxy(socket: string, policy: Policy): void {
         }
         body = Buffer.from(JSON.stringify(value));
       }
-      if (
-        method === "POST" &&
-        /\/containers\/[^/]+\/exec(?:\?|$)/.test(target)
-      ) {
+      if (method === "POST" && /^\/containers\/[^/]+\/exec$/.test(route)) {
         const safe = safeExecCreate(body);
         if (!safe) {
           outgoing.writeHead(403).end();
           return;
         }
         body = safe;
+      }
+      if (
+        body.length > 0 &&
+        route !== "/containers/create" &&
+        !/^\/(?:containers\/[^/]+\/exec|exec\/[a-f0-9]{64}\/start)$/.test(route)
+      ) {
+        outgoing.writeHead(403).end();
+        return;
       }
       const sent = request(
         {
