@@ -11,7 +11,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { REQUIRED, SHARDS, judge } from "./ci-required.ts";
+import {
+  BACKEND_JOBS,
+  BROWSER_SHARDS,
+  REQUIRED,
+  SHARDS,
+  judge,
+} from "./ci-required.ts";
 import {
   FULL_LABEL,
   GRADLE_QUALITY_OUTPUT,
@@ -825,9 +831,14 @@ test("무거운 job 은 자기 판정 값으로만 돌고, 이름마다 판정 j
     assert.equal(found.length, 1, `${name} 을 판정하는 job 이 하나가 아니다`);
     const [id, judge] = found[0];
     // 검사나 변경 판정이 실패하면 실행하고, CI 자체가 취소됐거나 main push 면 건너뛴다.
+    const needSource =
+      name === "browser-desktop" ? jobs.get("required-browser-mobile")! : judge;
+    if (needSource !== judge)
+      assert.match(judge, /needs: \*browser-required-needs/);
     const needs =
-      /^ {4}needs: \[(.+)\]$/m.exec(judge)?.[1].split(", ") ??
-      assert.fail(`${id} 의 needs 가 없다`);
+      /^ {4}needs: (?:&browser-required-needs )?\[(.+)\]$/m
+        .exec(needSource)?.[1]
+        .split(", ") ?? assert.fail(`${id} 의 needs 가 없다`);
     assert.ok(
       judge.includes(
         "    if: ${{ !cancelled() && github.event_name != 'push' }}\n",
@@ -883,9 +894,15 @@ test("무거운 job 은 자기 판정 값으로만 돌고, 이름마다 판정 j
 });
 
 test("MySQL 갈래도 상속한 금융 왕복 테스트에 필요한 Python과 금융 플러그인을 준비한다", () => {
-  const body = workflowJobs().get("backend-tests")!;
+  const jobs = workflowJobs();
+  const body = jobs.get("backend-unit-core")!;
   const steps = body.split(/^ {6}- /m);
-  const modules = [...body.matchAll(/- suite: mysql\n +module: (\S+)/g)];
+  const modules = BACKEND_JOBS.flatMap((id) => {
+    const job = jobs.get(id)!;
+    if (!job.includes("BACKEND_SUITE: mysql")) return [];
+    assert.match(job, /steps: \*backend-steps/);
+    return [/BACKEND_MODULE: (\S+)/.exec(job)![1]];
+  });
   assert.ok(modules.length > 0);
   for (const command of [
     "setup-python@",
@@ -895,10 +912,10 @@ test("MySQL 갈래도 상속한 금융 왕복 테스트에 필요한 Python과 �
     const step =
       steps.find((part) => part.includes(command)) ?? assert.fail(command);
     const condition = /^ {8}if: (.+)$/m.exec(step)?.[1] ?? "true";
-    const runs = new Function("matrix", `return ${condition}`);
-    for (const [, module] of modules)
+    const runs = new Function("env", `return ${condition}`);
+    for (const module of modules)
       assert.equal(
-        runs({ suite: "mysql", module }),
+        runs({ BACKEND_MODULE: module }),
         true,
         `${module} ${command}`,
       );
@@ -1001,34 +1018,32 @@ test("unit 과 경로 판정에 합친 public-safe 는 경로와 무관하게 �
   assert.match(publicSafe, /status=\$\?\n[\s\S]*exit "\$status"/);
 });
 
-test("브라우저 shard 는 폭마다 정한 갈래만 병렬로 실행하고 하나가 실패해도 나머지는 계속 실행한다", () => {
-  const work = workflowJobs().get("browser")!;
-  const strategy = /^ {4}strategy:\n((?:^ {6}[^\n]*\n)+)/m.exec(work)?.[1];
-  assert.ok(strategy, "브라우저 job 에 strategy 설정이 없다");
-  const projects = REQUIRED.filter((entry) => entry.shards).length;
-  assert.match(
-    strategy,
-    new RegExp(`^ {6}max-parallel: ${SHARDS * projects}$`, "m"),
-  );
-  assert.match(strategy, /^ {6}fail-fast: false$/m);
+test("건너뛴 검사도 이름에 식이 보이지 않고 각 브라우저 shard 는 다른 shard 를 기다리지 않는다", () => {
+  const jobs = workflowJobs();
+  for (const [id, body] of jobs)
+    assert.doesNotMatch(body, /^ {4}name: .*[\$]\{\{/m, id);
+  const work = jobs.get(BROWSER_SHARDS[0])!;
+  assert.match(work, /steps: &browser-steps/);
+  for (const [index, id] of BROWSER_SHARDS.entries()) {
+    const shard = jobs.get(id)!;
+    assert.ok(shard.includes(`name: ${id}\n`));
+    assert.match(shard, /^ {4}needs: \[changes, browser-backend\]$/m);
+    if (index > 0) assert.match(shard, /steps: \*browser-steps/);
+  }
 });
 
-test("브라우저 폭별 shard 수와 필수 검사에서 조회하는 결과 수가 같다", () => {
-  const work = workflowJobs().get("browser")!;
-  assert.match(work, /project: \[desktop, mobile\]/);
-  assert.match(
-    work,
-    new RegExp(
-      `shard: \\[${Array.from({ length: SHARDS }, (_, index) => index + 1).join(", ")}\\]`,
-    ),
-  );
-  const shard = "${{ matrix.shard }}/" + SHARDS;
+test("브라우저 실행 명령과 폭별 필수 검사가 같은 shard 수를 쓴다", () => {
+  const work = workflowJobs().get(BROWSER_SHARDS[0])!;
+  const shard = "\${{ env.BROWSER_SHARD_NUMBER }}/" + SHARDS;
   assert.ok(work.includes(`BROWSER_SHARD: ${shard}\n`));
   assert.ok(work.includes(`--shard=${shard}\n`));
-  assert.deepEqual(
-    REQUIRED.filter((entry) => entry.shards).map((entry) => entry.shards),
-    ["mobile", "desktop"],
-  );
+  for (const { shards } of REQUIRED.filter((entry) => entry.shards)) {
+    assert.equal(
+      BROWSER_SHARDS.filter((job) => job.startsWith(`browser-${shards}-`))
+        .length,
+      SHARDS,
+    );
+  }
 });
 
 test("웹 검사는 quality와 설치를 공유하되 변경 여부와 실제 단계 결과로 판정한다", () => {
@@ -1119,7 +1134,7 @@ test("웹 빌드는 같은 입력의 캐시를 쓰고 캐시가 비면 각 검�
   const jobs = workflowJobs();
   const changes = jobs.get("changes")!;
   const quality = jobs.get("quality")!;
-  const browser = jobs.get("browser")!;
+  const browser = jobs.get(BROWSER_SHARDS[0])!;
   assert.match(
     changes,
     /git ls-tree -r -z HEAD -- .tool-versions contracts web/,
