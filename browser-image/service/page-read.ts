@@ -339,12 +339,19 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       )
     )
       return true;
-    if (/(?:이체|송금)(?:를|을)?(?:할까요|하시겠습니까|하시겠어요)$/.test(name))
+    const hasAmount = /(?:[₩￦]\d|\d[\d,.]*(?:[만천]?원|KRW))/i.test(name);
+    if (
+      /(?:이체|송금)(?!내역|조회|결과|한도|안내)/.test(name) &&
+      (hasAmount ||
+        heading.endsWith("?") ||
+        /(?:까요|습니까|래요|하시겠어요)$/.test(name))
+    )
       return true;
-    // 보내기만 묻는 창은 메일이나 메시지일 수 있어 금액이나 받는 사람을 함께 본다.
+    // 금액이 없으면 받는 사람과 동사 사이에 메일이나 메시지 같은 목적어가 없어야 한다.
+    const send = /(?:보낼까요|보내시겠습니까)$/;
     return (
-      /(?:보낼까요|보내시겠습니까)$/.test(name) &&
-      /(?:님께|에게|[₩￦]\d|\d[\d,.]*(?:[만천]?원|KRW))/i.test(name)
+      send.test(name) &&
+      (hasAmount || /(?:님께|에게)$/.test(name.replace(send, "")))
     );
   });
   const paymentArea = headings.some((name) =>
