@@ -1,8 +1,10 @@
 name: CI
+run-name: >-
+  ${{ github.event_name == 'pull_request' && format('PR #{0}: {1}', github.event.pull_request.number, github.event.pull_request.title) || '' }}
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened]
   # PR 과 main push 는 빠른 검사만 돈다. 브라우저 shard 와 E2E 는 PR 에 「검사:전체」 라벨이 있을 때만 돈다.
   # main push 는 공개 정보, unit, quality(웹 빌드 포함)만 돈다. 전체 검사는 정기 실행과 수동 실행이 돈다.
   # 이미지 게시 workflow 와 운영 배포가 이 push 실행의 결과를 기다린다. 검사는 이 실행 하나만 돈다.
@@ -28,22 +30,22 @@ env:
 
 # main push 는 commit 마다 묶음을 따로 둔다. 한 묶음이면 대기 중인 실행이 다음 push 에 밀려 취소되고,
 # 그 commit 을 기다리던 이미지 게시가 실패해 중간 commit 의 이미지가 빠진다.
-# 다른 라벨 이벤트는 고유 그룹에 둔다. cancel-in-progress 를 꺼도 같은 그룹의 대기 실행은 밀려날 수 있다.
+# PR 재실행이 새 커밋의 검사를 취소하지 않도록 PR 도 head 커밋마다 묶는다.
 concurrency:
   group: >-
     ${{ github.workflow }}-${{ github.event_name }}-${{
-      (github.event.action == 'labeled' && github.event.label.name != '검사:전체' && format('ignored-{0}', github.run_id))
-      || github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+      (github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha))
+      || (github.event_name == 'push' && github.sha) || github.ref }}
 
 jobs:
-  # 무관한 라벨에서 기록되는 skipped 작업은 실제 검사 이름과 구분해 기존 결과를 덮지 않게 한다.
   # 경로 판정과 짧은 공개 정보 검사가 checkout을 공유한다. 필수 이름은 유지한다.
   changes:
-    name: public-safe${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
-    if: github.event.action != 'labeled' || github.event.label.name == '검사:전체'
+    name: public-safe
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       backend: ${{ steps.paths.outputs.backend }}
       web: ${{ steps.paths.outputs.web }}
@@ -64,10 +66,23 @@ jobs:
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
+      - name: 현재 PR 라벨 조회
+        id: pr-label
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          full=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+            --jq 'any(.labels[]; .name == "검사:전체")')
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+      - name: 전체 검사 선택
+        if: steps.pr-label.outputs.full == 'true'
+        run: echo '현재 PR 라벨에 따라 브라우저와 E2E 를 경로별로 선택한다.'
       - name: 바뀐 파일로 실행할 검사 선택
         id: paths
         env:
-          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, '검사:전체') }}
+          FULL_LABEL: ${{ steps.pr-label.outputs.full }}
         run: node scripts/ci/ci-paths.mjs changes
       - name: 웹 빌드 입력 키
         id: web-build-key
@@ -227,7 +242,7 @@ jobs:
 
   # Control Plane 을 한 번만 빌드해 shard 에 나눠 준다. shard 마다 Gradle 이 의존성을 받으면 Maven Central 이 429 로 막는다.
   browser-backend:
-    name: browser-backend${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: browser-backend
     needs: changes
     if: needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-latest
@@ -389,7 +404,7 @@ jobs:
   # 서버를 부르지 않는 브라우저 spec 만 웹 빌드와 Control Plane 없이 돈다. 몇 분 걸리는 shard 와 달리 PR 에서 라벨 없이 돈다.
   # 필수 검사가 아니지만 실패하면 orch 머지 큐가 머지를 막는다. 목록은 web/test/browser/playwright.pure.config.ts 가 갖는다.
   browser-pure:
-    name: browser-pure${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: browser-pure
     needs: changes
     if: needs.changes.outputs.browser-pure == 'true'
     runs-on: ubuntu-latest
@@ -431,9 +446,9 @@ jobs:
     name: browser-failures
     needs: browser
     if: >-
-      always() && needs.browser.result != 'success' &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
-      github.ref == 'refs/heads/main'
+      ${{ !cancelled() && needs.browser.result != 'success' &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -462,7 +477,7 @@ jobs:
         run: node scripts/ci/browser-ci.mjs issues "$RUNNER_TEMP/browser-reports"
 
   e2e-tests:
-    name: e2e-tests${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: e2e-tests
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
@@ -518,9 +533,9 @@ jobs:
     name: e2e-failures
     needs: e2e-tests
     if: >-
-      always() && needs.e2e-tests.result == 'failure' &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
-      github.ref == 'refs/heads/main'
+      ${{ !cancelled() && needs.e2e-tests.result == 'failure' &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -549,8 +564,7 @@ jobs:
         run: node scripts/ci/e2e-ci.mjs issues "$RUNNER_TEMP/e2e-failure"
 
   unit:
-    name: unit${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
-    if: github.event.action != 'labeled' || github.event.label.name == '검사:전체'
+    name: unit
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -655,7 +669,7 @@ jobs:
   # 나눈 까닭과 측정은 ADR-20261012 / ci-path-filter 가 갖는다.
   # 필수 검사 이름 `hermes` 는 required-hermes job 이 두 결과를 합쳐 낸다.
   hermes-connectors:
-    name: hermes-connectors${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: hermes-connectors
     needs: changes
     if: needs.changes.outputs.hermes == 'true'
     runs-on: ubuntu-latest
@@ -692,7 +706,7 @@ jobs:
         run: bun scripts/ci/check-connector-package.ts
 
   hermes-python:
-    name: hermes-python${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: hermes-python
     needs: changes
     if: needs.changes.outputs.hermes == 'true'
     runs-on: ubuntu-latest
@@ -749,9 +763,9 @@ jobs:
           ' _ "$(id -un)" "$source_root/hermes/.venv/bin/python" hermes/tests/claude_subscription_live/run.py "$source_root/providers"
 
   quality:
-    name: quality${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: quality
     needs: changes
-    if: always() && (github.event.action != 'labeled' || github.event.label.name == '검사:전체')
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -872,9 +886,9 @@ jobs:
   # runner 를 기다렸다(2026-12-14, 마지막 검사 뒤 판정이 끝나기까지 중앙값 5.3분). 이름마다 기다리는 job 은
   # ci-required.ts 의 works 와 같고 scripts/ci/ci-paths.test.ts 가 맞춰 본다.
   required-backend:
-    name: backend${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: backend
     needs: [changes, backend-tests]
-    if: always() && (github.event.action != 'labeled' || github.event.label.name == '검사:전체') && github.event_name != 'push'
+    if: ${{ !cancelled() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -896,9 +910,9 @@ jobs:
         run: node scripts/ci/ci-required.ts backend
 
   required-web:
-    name: web${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: web
     needs: [changes, quality]
-    if: always() && (github.event.action != 'labeled' || github.event.label.name == '검사:전체') && github.event_name != 'push'
+    if: ${{ !cancelled() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -920,9 +934,9 @@ jobs:
         run: node scripts/ci/ci-required.ts web
 
   required-e2e:
-    name: e2e${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: e2e
     needs: [changes, e2e-tests]
-    if: always() && (github.event.action != 'labeled' || github.event.label.name == '검사:전체') && github.event_name != 'push'
+    if: ${{ !cancelled() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -944,9 +958,9 @@ jobs:
         run: node scripts/ci/ci-required.ts e2e
 
   required-hermes:
-    name: hermes${{ github.event.action == 'labeled' && github.event.label.name != '검사:전체' && ' (ignored label)' || '' }}
+    name: hermes
     needs: [changes, hermes-connectors, hermes-python]
-    if: always() && (github.event.action != 'labeled' || github.event.label.name == '검사:전체') && github.event_name != 'push'
+    if: ${{ !cancelled() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -967,20 +981,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/ci-required.ts hermes
 
-  required-browser:
-    name: ${{ matrix.check }}
+  required-browser-mobile:
+    name: browser-mobile
     needs: [changes, browser-backend, browser]
-    if: always() && (github.event.action != 'labeled' || github.event.label.name == '검사:전체') && github.event_name != 'push'
+    if: ${{ !cancelled() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
-    permissions:
+    permissions: &browser-required-permissions
       contents: read
       actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        check: [browser-mobile, browser-desktop]
-    steps:
+    env:
+      REQUIRED_CHECK: browser-mobile
+    steps: &browser-required-steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
@@ -993,4 +1005,15 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/ci-required.ts ${{ matrix.check }}
+        run: node scripts/ci/ci-required.ts "$REQUIRED_CHECK"
+
+  required-browser-desktop:
+    name: browser-desktop
+    needs: [changes, browser-backend, browser]
+    if: ${{ !cancelled() && github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: *browser-required-permissions
+    env:
+      REQUIRED_CHECK: browser-desktop
+    steps: *browser-required-steps

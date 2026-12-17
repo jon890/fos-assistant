@@ -1,0 +1,78 @@
+name: CI 전체 검사 요청
+
+on:
+  pull_request:
+    types: [labeled]
+  pull_request_target:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  request:
+    name: CI 전체 검사 재실행 요청
+    # 같은 저장소 PR 은 자기 브랜치에서 검증한다. 포크의 쓰기 토큰은 base 의 workflow 에만 주고 PR 코드는 읽거나 실행하지 않는다.
+    if: >-
+      github.event.label.name == '검사:전체' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id) ||
+       (github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.id != github.event.pull_request.base.repo.id))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: write
+      pull-requests: read
+    concurrency:
+      group: ci-full-request-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const repo = context.repo;
+            const { number: pull_number, head } = context.payload.pull_request;
+            const pull = { ...repo, pull_number };
+            const runs = { ...repo, workflow_id: 'ci.yml', event: 'pull_request', head_sha: head.sha };
+            const label = '검사:전체';
+            const titlePrefix = `PR #${pull_number}: `;
+
+            async function stillRequested() {
+              const { data } = await github.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', pull);
+              return data.state === 'open' && data.head.sha === head.sha &&
+                data.labels.some(({ name }) => name === label);
+            }
+
+            // 같은 실행의 재시도는 이전 시도가 끝나야 시작할 수 있다. 그동안 라벨이나 head 가 바뀌었는지 확인한다.
+            for (let waited = 0; waited < 40 * 60; waited += 15) {
+              if (!await stillRequested()) {
+                core.notice('PR 이 닫혔거나 커밋 또는 전체 검사 요청이 바뀌었다.');
+                return;
+              }
+              const { data } = await github.request('GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs', runs);
+              const run = data.workflow_runs.find(({ display_title, head_repository }) =>
+                head_repository?.id === head.repo.id && display_title.startsWith(titlePrefix));
+              if (run?.status === 'completed') {
+                const attempt = { ...repo, run_id: run.id, attempt_number: run.run_attempt };
+                const { data: { jobs } } = await github.request(
+                  'GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs',
+                  { ...attempt, per_page: 100 });
+                const labelStep = jobs.find(({ name }) => name === 'public-safe')?.steps
+                  ?.find(({ name }) => name === '전체 검사 선택');
+                if (labelStep?.conclusion === 'success') {
+                  core.notice(`CI 실행 ${run.id} 의 시도 ${run.run_attempt} 에서 전체 검사를 선택했다.`);
+                  return;
+                }
+                if (!await stillRequested()) return;
+                const target = { ...repo, run_id: run.id };
+                try {
+                  await github.request('POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun', target);
+                } catch (error) {
+                  // 사람이 같은 실행을 먼저 재시도했으면 그 시도의 라벨 판정을 확인한다.
+                  const { data: current } = await github.request('GET /repos/{owner}/{repo}/actions/runs/{run_id}', target);
+                  if (current.run_attempt === run.run_attempt && current.status === 'completed') throw error;
+                  continue;
+                }
+                core.notice(`CI 실행 ${run.id} 에서 전체 검사를 다시 요청했다.`);
+                return;
+              }
+              await new Promise((resolve) => setTimeout(resolve, 15_000));
+            }
+            core.setFailed('40분 동안 이 PR 커밋의 CI 가 끝나지 않았다. 실행 목록에서 상태를 확인한다.');
