@@ -323,6 +323,7 @@ class ToolGuardEndpointTest {
         Conversation check = checkConversation(root);
         AgentExecution turn = running(root, check.id(), null);
         checkRow(check.id(), CheckTrigger.SCHEDULED, turn.id());
+        jdbc.update("UPDATE agent_execution SET unattended = true WHERE id = ?", turn.id());
         String subtaskRoot = "fos-" + UUID.randomUUID();
         running(subtaskRoot, check.id(), turn.id());
 
@@ -331,6 +332,8 @@ class ToolGuardEndpointTest {
         assertAllowed(ask("execute_code", root, root));
         assertAllowed(ask("terminal", subtaskRoot, subtaskRoot));
         assertAllowed(ask("write_file", subtaskRoot, subtaskRoot));
+        // 하위 작업이 매일 깨우기 트리로 묶였는지는 사람이 없는 실행에서만 막히는 그림 만들기로 본다
+        assertBlocked(ask("image_generate", subtaskRoot, subtaskRoot), "그림을 만들 수 없다");
     }
 
 

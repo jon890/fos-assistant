@@ -94,7 +94,7 @@ class ArtifactTest {
 
     private static final String JWT_SECRET = "test-secret-test-secret-test-secret-test-secret";
     private static final String AGENT_ARTIFACT_ROOT = "/agent-side/artifacts";
-    private static final String PREAMBLE_GUIDE = "이 폴더는 사용자가 HTML 페이지나 이미지처럼 대화에 붙여 받을 결과물을 요청했을 때만 쓴다.\n"
+    private static final String PREAMBLE_GUIDE = "이 폴더는 사용자가 HTML 페이지나 이미지처럼 대화에 붙여 받을 결과물을 요청했을 때만 쓴다. 그런 요청이 없으면 이 폴더에 파일을 만들지 않고 답을 글로만 한다.\n"
         + "이 폴더에 결과물을 저장할 때 artifact_write 도구가 있으면 그것으로 저장한다. conversation_id 는 비우면 이 대화에 쓴다. path 는 상대 경로로 쓴다.\n"
         + "artifact_write 도구가 없고 파일 도구가 있으면 위 폴더에 결과물 파일을 직접 쓴다.\n"
         + "artifact_write 에서는 HTML 과 CSS 는 content, HTML 이 부를 인터넷의 사진은 source_url 을 쓴다. 둘 중 하나만 넣는다. 실행 공간의 파일은 content 에 본문을 넣는다. 파일 하나는 5MB 까지다.\n"
