@@ -16,7 +16,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** {@code connector_list} 가 목록을 글 하나로 감싸고, 읽기 실패를 실패 결과와 안내로 바꾸는지 확인한다(스펙 service-concepts REQ5). */
+/** {@code connector_list} 가 목록과 범위 안내를 주고, 읽기 실패를 실패 결과와 안내로 바꾸는지 확인한다(스펙 service-concepts REQ5). */
 class McpConnectorListToolTest {
 
     private static final CurrentUser USER = new CurrentUser(1L, "user@example.com", "user", 10L, UserRole.MEMBER);
@@ -26,7 +26,7 @@ class McpConnectorListToolTest {
 
 
     @Test
-    @DisplayName("목록을 JSON 글 하나로 감싼다")
+    @DisplayName("지원 플러그인 목록을 JSON으로 주고 예전 연결 기록을 확인할 화면을 안내한다")
     void wrapsListAsTextResult() {
         McpCaller caller = caller();
         when(listing.list(USER, caller.originExecution().agentId())).thenReturn(List.of(Map.of("id", "calendar")));
@@ -35,6 +35,10 @@ class McpConnectorListToolTest {
 
         assertThat(result).containsEntry("isError", false);
         assertThat(text(result)).isEqualTo("[{\"id\":\"calendar\"}]");
+        var content = (List<?>)result.get("content");
+        assertThat(content).hasSize(2);
+        assertThat(((Map<?, ?>)content.getLast()).get("text")).asString()
+            .contains("지금 지원하는 플러그인", "이전 연결 기록", "/connections");
     }
 
 
