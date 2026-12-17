@@ -205,14 +205,19 @@ test("금액이 붙은 이체와 비밀번호 없는 이체 확인 창의 마지
   page,
 }) => {
   for (const [heading, label] of [
-    ["서비스", "이체"],
-    ["서비스", "이체하기"],
-    ["서비스", "송금하기"],
-    ["서비스", "50,000원 이체"],
-    ["서비스", "50,000원 보내기"],
+    ["이체", "이체하기"],
+    ["송금", "송금하기"],
+    ["이체", "50,000원 이체"],
+    ["송금", "50,000원 보내기"],
     ["송금 내용 확인", "보내기"],
     ["최종 이체 확인", "확인"],
     ["송금 확인", "예"],
+    ["이체하시겠습니까?", "확인"],
+    ["홍길동님에게 50,000원을 보낼까요?", "보내기"],
+    ["송금할까요?", "확인"],
+    ["이체", "5만원 이체"],
+    ["송금", "5천원 송금하기"],
+    ["이체", "이체 50,000원"],
   ]) {
     await page.setContent(
       `<div role="dialog" aria-label="${heading}"><button onclick="this.dataset.clicked = 'yes'">${label}</button></div>`,
@@ -221,7 +226,10 @@ test("금액이 붙은 이체와 비밀번호 없는 이체 확인 창의 마지
       payment_screen: boolean;
       elements: Row[];
     };
-    expect(transfer.payment_screen).toBe(true);
+    expect(
+      transfer.payment_screen,
+      `이체 확인 문맥: ${heading}, 단추: ${label}`,
+    ).toBe(true);
     const target = transfer.elements.find((row) => row.label === label)!;
     expect(target).toMatchObject({ human_only: true, reason: "payment" });
     expect(
@@ -230,6 +238,23 @@ test("금액이 붙은 이체와 비밀번호 없는 이체 확인 창의 마지
     await expect(
       page.getByRole("button", { name: label, exact: true }),
     ).not.toHaveAttribute("data-clicked");
+  }
+});
+
+test("은행 첫 화면의 단독 이체 메뉴는 화면을 잠그지 않는다 @both", async ({
+  page,
+}) => {
+  await page.setContent(
+    "<button>이체</button><button>송금</button><p>계좌 잔액</p>",
+  );
+  const screen = (await page.evaluate(read())) as {
+    payment_screen: boolean;
+    elements: Row[];
+  };
+  expect(screen.payment_screen).toBe(false);
+  expect(screen.elements.map((row) => row.label)).toEqual(["이체", "송금"]);
+  for (const row of screen.elements) {
+    expect(row).toMatchObject({ human_only: true, reason: "payment" });
   }
 });
 

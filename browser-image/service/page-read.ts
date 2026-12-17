@@ -332,7 +332,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     .filter(visible)
     .map((el) => clip(el.getAttribute("aria-label") || el.innerText));
   const transferArea = headings.some((name) =>
-    /^(?:최종)?(?:계좌)?(?:이체|송금)(?:하기|확인|확정|내용확인|정보확인|금액확인)?$/i.test(
+    /^(?:(?:최종)?(?:계좌)?(?:이체|송금)(?:하기|확인|확정|내용확인|정보확인|금액확인)?|.*(?:이체|송금|보내|보낼).*(?:하시겠습니까|할까요|보낼까요|보내시겠습니까|하시겠어요)\??|.*(?:님에게|으로)\s*[\d,.]+\s*(?:원|만원|천원).*(?:보낼까요|보내시겠습니까)\??)$/i.test(
       name.replace(/\s/g, ""),
     ),
   );
@@ -346,11 +346,14 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   const submitLike = (el) => {
     if (!visible(el)) return false;
     const name = labelOf(el, kindOf(el)).replace(/\s/g, "");
-    const action = name.replace(/^(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW))/i, "");
+    const action = name
+      .replace(/^(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))/i, "")
+      .replace(/(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))$/i, "");
     const transfer =
       /^(?:(?:계좌)?(?:이체|송금)(?:하기|확정|확인)?|confirmtransfer)$/i.test(
         action,
       ) ||
+      /^(?:이체|송금)(?:하기|확정|확인)?$/i.test(action) ||
       (action !== name && action === "보내기") ||
       (transferArea && /^(?:보내기|확인|확인하기|예|confirm)$/i.test(action));
     const payment =
@@ -363,18 +366,32 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       (paymentArea ||
         transferArea ||
         (el.form && el.type === "submit") ||
-        (el.matches(keySelector) && !el.hasAttribute("aria-expanded")) ||
+        (el.matches(keySelector) &&
+          !el.hasAttribute("aria-expanded") &&
+          action !== "이체" &&
+          action !== "송금") ||
         (el.tagName === "A" &&
           (el.protocol === "javascript:" ||
             el.getAttribute("href")?.trim() === "#" ||
             el.hasAttribute("onclick"))))
     );
   };
+  const transferMenu = (el) =>
+    /^(?:이체|송금)$/.test(labelOf(el, kindOf(el)).replace(/\s/g, ""));
   const paymentSubmit = Array.from(
     document.querySelectorAll(submitSelector),
-  ).some(submitLike);
+  ).some((el) => submitLike(el) && !transferMenu(el));
+  const transferAction = (el) => submitLike(el) || transferMenu(el);
   const paymentScreen =
     paymentSubmit ||
+    (transferArea &&
+      Array.from(document.querySelectorAll(submitSelector)).some((el) => {
+        const action = labelOf(el, kindOf(el))
+          .replace(/\s/g, "")
+          .replace(/^(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))/i, "")
+          .replace(/(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))$/i, "");
+        return /^(?:보내기|확인|확인하기|예|confirm)$/i.test(action);
+      })) ||
     (!purchaseAssigned &&
       paymentArea &&
       (hasSecret ||
@@ -515,10 +532,10 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     const reason = keypad.has(el)
       ? "secret"
       : reasonOf(el, kind, label) ||
-        (paymentScreen &&
+        ((paymentScreen || transferMenu(el)) &&
         (kind === "button" || kind === "link") &&
         el.matches(submitSelector) &&
-        submitLike(el)
+        transferAction(el)
           ? "payment"
           : null);
     if (past) {
