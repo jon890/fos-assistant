@@ -219,7 +219,7 @@ class SavedLoginControllerTest {
     void changesMethod() throws Exception {
         CurrentUser owner = user(UserRole.MEMBER);
         savedLogins.rememberProvider(owner.id(), "oliveyoung.co.kr", "www.oliveyoung.co.kr", LoginMethod.provider("카카오로 로그인", "카카오",
-            List.of(new LoginMethod.Option("네이버", "네이버로 로그인"))));
+            List.of(new LoginMethod.Option("네이버", "네이버로 로그인"))).confirmedByUser());
         signIn(owner);
         MockMvc mvc = mvc(savedLogins);
 
@@ -431,7 +431,7 @@ class SavedLoginControllerTest {
         String site = publicPlaybook(admin, domain, "상품을 찾아 비교해요");
         save(owner, domain, "login." + domain, "kid-id");
         savedLogins.rememberProvider(owner.id(), "shop.example", "login.shop.example",
-            LoginMethod.provider("예시계정으로 로그인", "예시계정", domain, List.of()));
+            LoginMethod.provider("예시계정으로 로그인", "예시계정", domain, List.of()).confirmedByUser());
         signIn(owner);
         MockMvc mvc = mvc(savedLogins);
 
