@@ -100,7 +100,11 @@ flowchart TD
   waiting[대기 열: 사람을 기다리며 멈춘 비서의 일 카드]:::cp
   range[기간과 상관없이 멈춘 비서의 일 카드마다 이어 하기 단추]:::web
   pressResume{이어 하기를 누르는가}:::human
-  again[브리핑의 이어 하기와 같은 판정으로 다시 시킨다]:::cp
+  again{브리핑의 이어 하기와 같은 서버 판정}:::rule
+  live[살아 있는 카드로 간다. 기본 대화 밖이면 다른 대화에서 기다리는 것 줄의 그 카드]:::web
+  resend[다시 시키는 글을 기본 대화로 보낸다]:::web
+  settled[이미 이어 가고 있어요 나 그만둔 일이에요 를 카드에 보인다]:::web
+  reload[보드를 다시 읽는다. 다시 시킨 일은 진행 중 열로 옮긴다]:::web
   second[추천 탭: 분류 칩, 비서의 제안, 템플릿]:::web
   prepare[비서의 제안: 준비 요청을 한 번 보낸다]:::web
   ready{그날 제안이 있는가}:::rule
@@ -119,7 +123,12 @@ flowchart TD
 
   old --> notFound
   todo --> board --> waiting --> range --> pressResume
-  pressResume -- 예 --> again --> chat
+  pressResume -- 예 --> again
+  again -- 카드가 대화에 살아 있다 --> live
+  again -- 다시 시킨다 --> resend --> chat
+  again -- 이미 풀렸거나 그만뒀다 --> settled
+  resend --> reload
+  settled --> reload
   todo --> second
   second --> prepare --> ready
   morning --> ready
