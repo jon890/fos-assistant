@@ -478,6 +478,34 @@ class TaskCatalogResumeTest {
     }
 
 
+    @Test
+    @DisplayName("보드에서 열쇠를 받은 로그인 멈춤을 대화에서 로그인을 마쳐 닫고 이어 간 뒤 같은 열쇠로 이어 하면, 20일 전 일도 어제 일도 이어 가고 있거나 끝난 일이고 다시 시키지 않는다")
+    void loginFinishedInChatAnswersWithoutResend() {
+        for (Instant at : List.of(Instant.now().minus(Duration.ofDays(20)).truncatedTo(ChronoUnit.SECONDS), yesterday)) {
+            AgentExecution turn = turn(at);
+            UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
+            String key = "action:" + handoff;
+            assertThat(resumeKeys()).contains(key);
+
+            jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?",
+                Timestamp.from(at.plusSeconds(60)), FinishedWorkFixture.bytes(handoff));
+            UUID continued = fixture.action(turn, "naver-shopping", "search_products", "READ", "SUCCEEDED", at.plusSeconds(120), null);
+            jdbc.update("UPDATE connector_action SET created_at = ? WHERE public_id = ?", Timestamp.from(at.plusSeconds(90)),
+                FinishedWorkFixture.bytes(continued));
+            int texts = userTexts().size();
+            int submitted = stub().received().size();
+
+            ResumeAnswer answer = cards.resume(owner, key);
+            awaitIdle();
+
+            assertThat(answer.outcome()).as("%s 에 멈춘 일", at).isIn(ResumeOutcome.ALREADY_RUNNING, ResumeOutcome.FINISHED);
+            assertThat(userTexts()).hasSize(texts);
+            assertThat(stub().received()).hasSize(submitted);
+            assertThat(resumeKeys()).doesNotContain(key);
+        }
+    }
+
+
     /** 그 열쇠로 한 번 더 이어 하면 다시 시키지 않고 기본 대화에 글이 늘지 않는다. */
     private void assertResumedOnce(String key) {
         int texts = userTexts().size();
