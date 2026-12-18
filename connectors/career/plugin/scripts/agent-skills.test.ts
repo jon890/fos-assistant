@@ -350,6 +350,16 @@ test("공고 추천은 역할 선호 기억이 없어도 요청 조건을 쓰고
   expect(skill).toContain(
     "이번 조회에서만 쓰는 조건이나 가정을 기억으로 저장하지 않는다",
   );
+  expect(skill).toContain("## 일회성 공개 조회");
+  expect(skill).toContain(
+    "`web_search` 와 `web_extract` 로 현재 열린 공고와 공개된 회사 정보를 확인한다",
+  );
+  expect(skill).toContain(
+    "이 조회는 개인 맞춤 추천의 `collect`·리포트 생성·정책 저장을 하지 않는다",
+  );
+  expect(skill).toContain(
+    "이미 개인 맞춤 추천을 시작한 실행에서 도구가 실패했을 때는 이 조회로 바꿔 성공으로 처리하지 않는다",
+  );
 });
 
 test("근거 스킬은 근거 폴더, 받기, 새 버전, 링크 다시 받기, 필요한 정보 표, 시작 단계를 갖고 네 스킬이 그 표를 읽는다", () => {
