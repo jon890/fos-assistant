@@ -34,7 +34,7 @@ import org.springframework.stereotype.Service;
  * 팝업」, 설계 DECISION27, DECISION28).
  *
  * <p>누른 뒤 로그인 탭이 연 새 탭이나 팝업({@code openerId}), 또는 다른 등록 도메인으로 옮겨 간 같은 탭이 1초 그대로면 계정 로그인 탭으로 삼는다. 팝업은
- * 찾자마자 로그인 잠금의 지킬 탭에 넣는다. 계정 단계가 끝나고 사이트로 돌아온 새 문서에 로그인 칸 없이 3초 그대로면 끝({@code DONE})이다. 진행 기록의
+ * 찾자마자 로그인 잠금의 지킬 탭에 넣는다. 계정 단계 뒤 원래 사이트 화면이 안정되면 그 화면을 판단 모델에 맡긴다. 진행 기록의
  * 잠금을 쥔 쪽이 트랜잭션 밖에서 부른다. 주소와 화면 글은 로그에 넣지 않는다.
  */
 @Slf4j
@@ -109,7 +109,12 @@ public class ProviderSteps {
      * 돌아왔는지 기다린다. 그 밖의 단계(인증번호, 틀림, 휴대폰 승인)는 그대로다.
      */
     Judged afterFill(LoginEntry entry, Judged given) {
-        Judged judged = entry.provider == null ? given : accountRule(given);
+        if (entry.provider != null && entry.provider.returned != null) {
+            entry.progress = given.progress();
+            Judged site = judgeReturned(entry, given.form());
+            return new Judged(site.step(), site.form(), site.progress(), given.submitted());
+        }
+        Judged judged = entry.provider == null || entry.provider.sameSite ? given : accountRule(given);
         boolean sameSiteDone = entry.provider != null && entry.provider.sameSite && judged.step() == LoginStep.DONE;
         if (entry.provider == null || sameSiteDone || (judged.step() != LoginStep.DONE && judged.step() != LoginStep.UNKNOWN)) {
             return judged;
@@ -120,8 +125,8 @@ public class ProviderSteps {
             return judged;
         }
         // 받은 값을 넣고 제출했는지와 제출한 진행은 끝을 본 판정에도 그대로 둔다. 진행 기록이 제출한 값만 저장 후보로 삼는다
-        Judged end = awaitEnd(entry, running.get(), deadline(timing.limit()));
-        return new Judged(end.step(), end.form(), judged.progress(), judged.submitted());
+        Judged end = awaitEnd(entry, deadline(timing.limit()));
+        return new Judged(end.step(), end.form(), end.progress(), judged.submitted());
     }
 
 
@@ -130,13 +135,19 @@ public class ProviderSteps {
      * 잠깐 본다. 끝나지 않았는데 계정 로그인 호스트를 떠나 끝으로 읽힌 판정(같은 계정 사이트의 다른 인증 호스트)은 끝이 아니라 알 수 없음으로 돌려준다.
      */
     Judged settle(LoginEntry entry, Judged given) {
-        if (entry.provider == null || entry.provider.account == null) {
+        if (entry.provider == null || entry.provider.sameSite) {
             return given;
+        }
+        if (entry.provider.returned != null) {
+            if (given.form() == null && !entry.provider.returned.tab().equals(entry.tab.tab())) {
+                return awaitEnd(entry, deadline(timing.ended().plus(timing.stable())));
+            }
+            return judgeReturned(entry, given.form());
         }
         Judged judged = accountRule(given);
         Optional<RunningBrowser> running = tabs.running(entry.userId);
         if (running.isPresent() && accountEnded(entry.provider, driver.loginPages(entry.userId, entry.tab.tab()))) {
-            return awaitEnd(entry, running.get(), deadline(timing.ended().plus(timing.stable())));
+            return awaitEnd(entry, deadline(timing.ended().plus(timing.stable())));
         }
         return judged.step() == LoginStep.DONE && !entry.provider.sameSite ? new Judged(LoginStep.UNKNOWN, judged.form(), judged.progress(), judged.submitted()) : judged;
     }
@@ -251,11 +262,14 @@ public class ProviderSteps {
                     stage.accountSite = entry.site;
                     stage.sameSite = true;
                     entry.progress = driver.progress(entry.userId, stage.account.loginHost(), Optional.empty(), 0, Set.of());
-                    return accountRule(driver.judge(entry.userId, stage.account, entry.progress));
+                    return driver.judge(entry.userId, stage.account, entry.progress);
                 }
             }
-            if (stage.accountStep && end.reached(entry, pages)) {
-                return new Judged(LoginStep.DONE, null, entry.progress);
+            if (stage.accountStep) {
+                Optional<Judged> returned = end.reached(entry, pages);
+                if (returned.isPresent()) {
+                    return returned.get();
+                }
             }
         }
         log.info("provider login account tab not found site={}", entry.site);
@@ -277,7 +291,7 @@ public class ProviderSteps {
         Judged judged = accountRule(driver.judge(entry.userId, stage.account, entry.progress));
         log.info("provider login account tab site={} step={}", accountSite, judged.step());
         if (!fields(judged)) {
-            return judged.step() == LoginStep.DONE ? judged : pickAccount(entry, judged, count);
+            return judged.step() == LoginStep.DONE ? afterFill(entry, judged) : pickAccount(entry, judged, count);
         }
         return fillAccount(entry, judged, count);
     }
@@ -328,9 +342,12 @@ public class ProviderSteps {
         Judged last = null;
         try {
             // 팝업이 스스로 닫히면 넣은 직후의 판정은 알 수 없음이다. 사이트로 돌아왔는지 본 뒤에 작업 기록의 결과를 채운다
-            last = afterFill(entry, filled.get().judged());
+            Judged result = afterFill(entry, filled.get().judged());
+            // 원래 사이트가 남은 단계에서 거부했더라도 계정 사이트의 저장값이 거부된 것은 아니다
+            last = entry.provider.returned != null && result.step() != LoginStep.DONE
+                ? new Judged(LoginStep.UNKNOWN, null, result.progress(), result.submitted()) : result;
             SavedLoginFill.confirmed(entry, fill.result(entry.userId, accountSite, last), last);
-            return last;
+            return result;
         } finally {
             fill.finishProvider(filled.get(), last);
         }
@@ -338,13 +355,16 @@ public class ProviderSteps {
 
 
     /** 계정 단계가 끝나고 사이트로 돌아온 화면이 그대로일 때까지 기다린다. 상한을 넘으면 알 수 없음이다. */
-    private Judged awaitEnd(LoginEntry entry, RunningBrowser browser, long deadline) {
+    private Judged awaitEnd(LoginEntry entry, long deadline) {
         End end = new End();
         while (System.nanoTime() < deadline) {
             sleep(timing.poll());
             List<CdpTarget> pages = driver.loginPages(entry.userId, entry.tab.tab());
-            if (accountEnded(entry.provider, pages) && end.reached(entry, pages)) {
-                return new Judged(LoginStep.DONE, null, entry.progress);
+            if (accountEnded(entry.provider, pages)) {
+                Optional<Judged> returned = end.reached(entry, pages);
+                if (returned.isPresent()) {
+                    return returned.get();
+                }
             }
         }
         return new Judged(LoginStep.UNKNOWN, null, entry.progress);
@@ -390,17 +410,47 @@ public class ProviderSteps {
     private record Seen(String site, long since) {
     }
 
-    /**
-     * 사이트로 돌아온 화면(설계 「끝」 의 조건 2)을 본다. 로그인 탭이나 사이트 도메인에 남은 팝업과 새 탭이 누른 뒤 새 문서가 됐고, 비밀번호 칸, 인증번호
-     * 칸, 아이디만 받는 칸이 없으며, 그 문서가 끝 시간만큼 그대로여야 한다.
-     */
+
+    /** 원래 사이트의 화면을 모델에 넘긴 결과다. 계정 단계 판단이나 로그인 칸 유무로 완료를 정하지 않는다. */
+    private Judged judgeReturned(LoginEntry entry, LoginForm form) {
+        if (form == null || !form.https() || !LoginSites.belongs(form.host(), entry.site)) {
+            return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+        }
+        LoginStep step = SavedLoginFill.stepOf(entry, fill.judgeNow(entry, entry.working().tab())
+            .filter(result -> result.digest().https() && LoginSites.belongs(result.digest().host(), entry.site)), true);
+        return new Judged(step, form, entry.progress);
+    }
+
+
+    /** 계정 단계에서 원래 사이트 화면으로 돌아온 탭을 카드의 판단과 조작 대상으로 바꾼다. */
+    private Judged returnToSite(LoginEntry entry, CdpTarget page, LoginForm form) {
+        if (entry.watch != null) {
+            entry.watch.run();
+            entry.watch = null;
+        }
+        entry.stopDialogs();
+        LoginTab returned = page.id().equals(entry.tab.tab()) ? entry.tab
+            : new LoginTab(page.id(), form.host(), () -> {
+            }, page.url());
+        LoginForm.Progress fresh = driver.progress(entry.userId, returned.loginHost(), Optional.empty(), 0, Set.of());
+        if (entry.provider.returned == null) {
+            entry.returnedTo(returned, fresh);
+        } else {
+            entry.provider.returned = returned;
+            entry.progress = fresh;
+        }
+        return judgeReturned(entry, form);
+    }
+
+
+    /** 원래 사이트의 문서가 안정되었는지만 확인한다. 로그인 여부는 화면을 읽은 모델이 정한다. */
     private final class End {
         private String tab;
         private double origin;
         private long since;
 
 
-        boolean reached(LoginEntry entry, List<CdpTarget> pages) {
+        Optional<Judged> reached(LoginEntry entry, List<CdpTarget> pages) {
             ProviderStage stage = entry.provider;
             for (CdpTarget page : pages) {
                 boolean siteTab = page.id().equals(entry.tab.tab()) || stage.popups.containsKey(page.id());
@@ -408,7 +458,12 @@ public class ProviderSteps {
                     continue;
                 }
                 Optional<LoginForm> form = driver.inspect(entry.userId, page.id());
-                if (form.isEmpty() || !returned(form.get()) || (page.id().equals(entry.tab.tab()) && form.get().timeOrigin() == stage.pressOrigin)) {
+                if (form.isEmpty() || !form.get().https()) {
+                    continue;
+                }
+                // 같은 문서에 머문 로그인 탭보다 사이트로 돌아온 팝업을 먼저 본다
+                if (page.id().equals(entry.tab.tab()) && form.get().timeOrigin() == stage.pressOrigin
+                    && pages.stream().anyMatch(other -> stage.popups.containsKey(other.id()) && LoginSites.belongs(WebHosts.host(other.url()), entry.site))) {
                     continue;
                 }
                 long now = System.nanoTime();
@@ -416,18 +471,15 @@ public class ProviderSteps {
                     tab = page.id();
                     origin = form.get().timeOrigin();
                     since = now;
-                    return false;
+                    return Optional.empty();
                 }
-                return now - since >= timing.ended().toNanos();
+                if (now - since >= timing.ended().toNanos()) {
+                    return Optional.of(returnToSite(entry, page, form.get()));
+                }
+                return Optional.empty();
             }
             tab = null;
-            return false;
-        }
-
-
-        private static boolean returned(LoginForm form) {
-            boolean usernameOnly = form.count("username") == 1 && form.fields().size() == 1;
-            return form.https() && form.count("password") == 0 && form.count("code") == 0 && !usernameOnly;
+            return Optional.empty();
         }
     }
 }

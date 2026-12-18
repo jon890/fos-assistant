@@ -326,17 +326,16 @@ public class BrowserLogins {
         }
         Judged filled = loginFill.fill(entry, values).orElseGet(() -> driver.fill(userId, entry.working(), entry.progress, values));
         entry.shown = null;
-        Judged judged = steps.afterFill(entry, filled);
         String answerKind = values.get("captcha").isPresent() ? "captcha" : values.get("answer").isPresent() ? "answer" : null;
         String submittedKind = answerKind != null ? answerKind : credentials ? "credentials" : values.get("code").isPresent() ? "code" : null;
         if (submittedKind != null) {
             // 사람이나 저장 값이 무엇을 냈는지 로그로 알 수 있게 남긴다. 값은 남기지 않는다. saved 는 저장 값을 꺼내 넣은 제출이다
             log.info("login answer submitted site={}, kind={}, joined={}, saved={}, submitted={}", entry.site, submittedKind, answerKind != null && credentials,
-                !hold, judged.submitted());
+                !hold, filled.submitted());
         }
         // 값을 넣지 못했으면 카드를 접지 않고 칸과 안내를 그대로 보인다(collapse). 까닭은 LoginFill 이 로그에 남긴다
-        entry.unfilled = !judged.submitted();
-        if (judged.submitted()) {
+        entry.unfilled = !filled.submitted();
+        if (filled.submitted()) {
             // 실제로 칸에 넣고 제출한 값만 저장 후보로 삼는다. 새로 제출했으니 앞선 승인 화면은 잊는다
             if (hold) {
                 values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
@@ -357,7 +356,9 @@ public class BrowserLogins {
             }
             entry.forgetApproval();
         }
-        return unfilled(entry, applied(entry, judged));
+        entry.progress = filled.progress();
+        entry.newPassword |= filled.form() != null && filled.form().newPassword();
+        return unfilled(entry, applied(entry, steps.afterFill(entry, filled)));
     }
 
 
@@ -435,7 +436,7 @@ public class BrowserLogins {
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
         entry.notice = judged.step() == LoginStep.WRONG ? "wrong" : null;
         if (judged.step() == LoginStep.DONE) {
-            // 간편 로그인의 계정 단계 끝이다. 사이트 자체 로그인의 끝은 아래 판단이 정한다
+            // 원래 사이트까지 판단이 끝이라고 본 간편 로그인이다. 사이트 자체 로그인의 끝은 아래 판단이 정한다
             finishWithWork(entry);
             return LoginCards.state(entry, judged.form());
         }
@@ -516,7 +517,8 @@ public class BrowserLogins {
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
             }
             if (entry.watch == null) {
-                entry.watch = watcher.watch(userId, entry.working(), values -> entry.capture(values, clock.instant()));
+                LoginTab watched = entry.working();
+                entry.watch = watcher.watch(userId, watched, values -> entry.capture(watched, values, clock.instant()));
                 keepBeforeScreen(entry);
             }
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, entry.working().tab());
@@ -556,7 +558,7 @@ public class BrowserLogins {
      */
     public LoginCardState done(Long userId, UUID key) {
         LoginEntry entry = entries.get(key);
-        if (entry == null || !Objects.equals(entry.userId, userId) || entry.watch == null) {
+        if (entry == null || !Objects.equals(entry.userId, userId) || (entry.watch == null && (entry.provider == null || entry.provider.returned == null))) {
             return new LoginCardState("", "", LoginStep.DONE, List.of(), null, null);
         }
         if (entry.pressedKind != null || !entry.lockSoon()) {
@@ -575,8 +577,18 @@ public class BrowserLogins {
             judging.keepAskAfterScreen(entry);
             Judged judged = steps.settle(entry, driver.judge(userId, entry.working(), LoginForm.Progress.FRESH));
             if (entry.provider != null && !entry.provider.sameSite) {
-                // 간편 로그인은 계정 단계가 사이트로 돌아왔는지로 본다
-                return cards.screenDone(entry, judged, this::finish);
+                if (entry.provider.returned == null) {
+                    throw busy();
+                }
+                if (judged.step() == LoginStep.DONE) {
+                    if (entry.captured.get() != null) {
+                        return cards.screenDone(entry, judged, this::finish);
+                    }
+                    finishWithWork(entry);
+                    return LoginCards.state(entry, null);
+                }
+                entry.step = judged.step();
+                return judging.card(entry, entry.working().tab(), LoginCards.state(entry, judged.form()), true);
             }
             Optional<JudgeStatus> status = judging.statusOn(entry, entry.working().tab());
             if (status.isEmpty()) {
@@ -670,7 +682,7 @@ public class BrowserLogins {
             entry.ended = true;
             // 승인 대기만 저장을 시도한다. 확인이 끊기면 아래 정리가 탭과 잠금을 놓는다
             boolean confirmed = false;
-            if (done && entry.pendingApproval()) {
+            if (done && (entry.pendingApproval() || entry.provider != null) && !entry.finished) {
                 try {
                     confirmed = confirmApproval(entry);
                 } catch (RuntimeException ex) {
@@ -722,7 +734,8 @@ public class BrowserLogins {
         if (entry.expiredBack) {
             return false;
         }
-        boolean ended = entry.provider != null ? steps.settle(entry, driver.judge(entry.userId, entry.working(), entry.progress)).step() == LoginStep.DONE
+        boolean ended = entry.provider != null && !entry.provider.sameSite
+            ? steps.settle(entry, driver.judge(entry.userId, entry.working(), entry.progress)).step() == LoginStep.DONE
             : judging.statusOn(entry, entry.working().tab()).filter(JudgeStatus.DONE::equals).isPresent();
         if (!ended) {
             log.info("card login not finished on human done site={}", entry.site);
@@ -809,7 +822,7 @@ public class BrowserLogins {
     /** 판정으로 단계를 바꾼다. 승인 화면을 본 뒤 로그인 칸으로 돌아왔으면 시간 지남이다(설계 「PR6 승인 화면 읽기」). 승인 화면은 판단이 정한다. */
     LoginApproval settle(LoginEntry entry, Judged judged) {
         if (judged.step() == LoginStep.DONE && (entry.progress.submitted().isPresent() || entry.provider != null)) {
-            // 간편 로그인의 계정 단계 끝이다. 판정 식은 사이트 자체 로그인의 끝을 정하지 않는다
+            // 원래 사이트까지 판단이 끝이라고 본 간편 로그인이다. 판정 식은 사이트 자체 로그인의 끝을 정하지 않는다
             finishWithWork(entry);
             return null;
         }

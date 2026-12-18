@@ -320,13 +320,16 @@ final class LoginEntry {
 
     /** 칸을 판정하고 값을 넣을 탭이다. 간편 로그인의 계정 로그인 탭이 있으면 그 탭, 아니면 로그인 탭이다. */
     LoginTab working() {
+        if (provider != null && provider.returned != null) {
+            return provider.returned;
+        }
         return provider != null && provider.account != null ? provider.account : tab;
     }
 
 
     /** 받은 값을 저장할 사이트다. 간편 로그인이면 계정 사이트다. */
     String workingSite() {
-        return provider != null && provider.account != null ? provider.accountSite : site;
+        return provider != null && provider.account != null && provider.returned == null ? provider.accountSite : site;
     }
 
 
@@ -539,10 +542,10 @@ final class LoginEntry {
      * 제출 감지가 보낸 값을 둔다. CDP 사건 스레드가 부른다. 아이디를 모르면 빈 바이트다. 앞서 받은 값은 지운다. 그 제출의 유지 선택이 켜져 있지 않으면 앞서 켠 사이트
      * 기록에서 그 사이트를 뺀다.
      */
-    void capture(LoginValues values, Instant now) {
+    synchronized void capture(LoginTab watched, LoginValues values, Instant now) {
         try {
             Optional<byte[]> password = values.get("password");
-            if (password.isPresent() && !ended) {
+            if (password.isPresent() && !ended && !finished && watched == working()) {
                 valuesAt = valuesAt == null ? now : valuesAt;
                 keptByScreen = values.keep().orElse(null);
                 if (!Boolean.TRUE.equals(keptByScreen)) {
@@ -591,7 +594,57 @@ final class LoginEntry {
     }
 
 
+    /** 계정 탭의 저장 후보를 원래 사이트의 값과 섞지 않고, 원래 사이트의 로그인 진행을 시작한다. */
+    synchronized void returnedTo(LoginTab returned, LoginForm.Progress fresh) {
+        LoginCredentials got = captured.getAndSet(null);
+        if (got != null) {
+            if (got.username().length > 0) {
+                username = replace(username, got.username());
+            }
+            usePassword(got.password());
+            got.wipe();
+        }
+        provider.accountTyped = submits > 0 || username != null || password != null;
+        if (provider.account != null && (username != null || password != null)) {
+            provider.accountValues = new LoginCredentials(username == null ? new byte[0] : username.clone(), password == null ? new byte[0] : password.clone());
+            provider.accountSaveable = !newPassword && username != null && username.length > 0 && password != null;
+        }
+        provider.savedAccountValues = savedValuesSite != null && savedValuesSite.equals(provider.accountSite);
+        savedValuesSite = null;
+        if (username != null) {
+            Arrays.fill(username, (byte)0);
+        }
+        if (password != null) {
+            Arrays.fill(password, (byte)0);
+        }
+        username = null;
+        password = null;
+        passwordFromHeld = false;
+        dropHeld();
+        if (Boolean.TRUE.equals(keptByScreen)) {
+            keptSites.add(workingSite());
+        }
+        keptByScreen = null;
+        provider.returned = returned;
+        progress = fresh;
+        newPassword = false;
+        submits = 0;
+        refilled = false;
+        answered = false;
+        savedFilled = false;
+        requestedAt = -1;
+        requestedLabel = null;
+        savedAs = null;
+        forgetApproval();
+        pressed();
+    }
+
+
     void wipe() {
+        if (provider != null && provider.accountValues != null) {
+            provider.accountValues.wipe();
+            provider.accountValues = null;
+        }
         Optional.ofNullable(captured.getAndSet(null)).ifPresent(LoginCredentials::wipe);
         for (byte[] value : new byte[][] {username, password, heldUsername, heldPassword}) {
             if (value != null) {

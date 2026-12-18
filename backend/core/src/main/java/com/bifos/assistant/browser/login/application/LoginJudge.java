@@ -110,7 +110,8 @@ public class LoginJudge {
         String failure = null;
         try {
             Optional<String> answer = runs.run(new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), INSTRUCTIONS, input));
-            judged = answer.flatMap(text -> LoginJudgmentReader.read(text, shown));
+            judged = answer.flatMap(text -> LoginJudgmentReader.read(text, shown))
+                .filter(result -> !ask.providerReturned() || result.login());
             if (judged.isEmpty()) {
                 failure = answer.isEmpty() ? "run" : "answer";
             }
@@ -121,12 +122,12 @@ public class LoginJudge {
         }
         long ms = (System.nanoTime() - started) / 1_000_000;
         if (failure == null) {
-            log.info("로그인 판단: site={}, question={}, stage={}, fields={}, screen={}, ms={}", ask.site(), ask.question(),
-                judged.map(LoginJudge::stageName).orElse(""), judged.map(LoginJudge::fieldKinds).orElse(""), shown.shape(), ms);
+            log.info("로그인 판단: site={}, question={}, providerReturned={}, stage={}, fields={}, screen={}, ms={}", ask.site(), ask.question(),
+                ask.providerReturned(), judged.map(LoginJudge::stageName).orElse(""), judged.map(LoginJudge::fieldKinds).orElse(""), shown.shape(), ms);
             judged.ifPresent(judgment -> basis(judgment, shown, ask.held()).ifPresent(basis -> log.info("로그인 판단 근거: site={}, stage={}, {}", ask.site(),
                 stageName(judgment), basis)));
         } else {
-            log.warn("로그인 판단 실패: site={}, question={}, ms={}, failure={}", ask.site(), ask.question(), ms, failure);
+            log.warn("로그인 판단 실패: site={}, question={}, providerReturned={}, ms={}, failure={}", ask.site(), ask.question(), ask.providerReturned(), ms, failure);
         }
         return judged;
     }
@@ -143,6 +144,9 @@ public class LoginJudge {
         context.put("question", ask.question().name().toLowerCase(Locale.ROOT));
         context.put("site", ask.site());
         context.put("providerSite", ask.providerSite());
+        if (ask.providerReturned()) {
+            context.put("providerReturned", true);
+        }
         context.put("previousStep", ask.previous() == null ? null : ask.previous().name().toLowerCase(Locale.ROOT));
         context.put("submitted", ask.submitted());
         if (ask.blocked() != null) {

@@ -271,7 +271,7 @@ public class LoginApprovals {
             return logins.judgedEnd(entry, judging.card(entry, tab.tab(), LoginCards.state(entry, null), true));
         }
         log.info("card approval pressed site={}", entry.site);
-        if (!pick.account().isEmpty() && entry.provider != null) {
+        if (!pick.account().isEmpty() && entry.provider != null && entry.provider.returned == null) {
             // 사람이 고른 계정 항목이다. 로그인이 끝나면 방식과 함께 이 계정을 기억한다(설계 「PR9 동의와 계정 고르기」)
             picks.macs(entry.userId, pick.account()).ifPresent(macs -> entry.provider.chosenAccount = macs);
         }

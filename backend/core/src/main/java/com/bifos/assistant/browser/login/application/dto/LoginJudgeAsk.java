@@ -19,9 +19,10 @@ import java.util.Map;
  * @param remembered 제공자 등록 도메인 없이 기억한 간편 로그인 단추의 글. 판단이 같은 제공자 단추를 찾게 맥락으로 준다. 없으면 null 이다
  * @param held 진행 기록이 쥔 값. 요약에서 가린다
  * @param blocked 앞 고르기로 값을 넣지 못한 까닭이다. 까닭 종류, 칸 종류, 고른 요소 번호처럼 값과 글이 없는 짧은 칸만 담는다. 없으면 null 이다
+ * @param providerReturned 간편 로그인 계정 단계에서 원래 사이트로 돌아왔는가
  */
 public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, JudgeQuestion question, String site, String providerSite, LoginStep previous,
-    boolean submitted, String remembered, List<String> held, Map<String, Object> blocked) {
+    boolean submitted, String remembered, List<String> held, Map<String, Object> blocked, boolean providerReturned) {
 
     public LoginJudgeAsk {
         held = held == null ? List.of() : held.stream().filter(value -> value != null && !value.isEmpty()).toList();
@@ -32,13 +33,13 @@ public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, 
     /** 앞 고르기가 막힌 까닭이 없는 물음이다. */
     public LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, JudgeQuestion question, String site, String providerSite, LoginStep previous,
         boolean submitted, String remembered, List<String> held) {
-        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, null);
+        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, null, false);
     }
 
 
     /** 앞 고르기가 막힌 까닭을 더한 물음이다. */
     public LoginJudgeAsk withBlocked(Map<String, Object> reason) {
-        return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, reason);
+        return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, reason, providerReturned);
     }
 
 

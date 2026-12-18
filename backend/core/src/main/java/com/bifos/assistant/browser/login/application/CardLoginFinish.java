@@ -67,7 +67,7 @@ public class CardLoginFinish {
                 }
                 return;
             }
-            if (entry.pendingApproval() && !logins.confirmApproval(entry)) {
+            if ((entry.pendingApproval() || entry.provider != null) && !logins.confirmApproval(entry)) {
                 throw notDone(entry, entry.expiredBack ? "approval expired" : "not done");
             }
         } finally {

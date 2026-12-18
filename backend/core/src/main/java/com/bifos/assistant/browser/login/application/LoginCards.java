@@ -333,10 +333,14 @@ public class LoginCards {
      */
     SaveOutcome save(LoginEntry entry) {
         try {
-            if (entry.provider != null && entry.provider.viaAccount()) {
-                // 간편 로그인으로 끝났다. 사이트 줄에 방식을 기록한다(설계 「PR7 로그인 방식 저장」)
-                boolean typed = entry.submits > 0 || entry.username != null;
-                savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
+            SaveOutcome outcome = SaveOutcome.SKIPPED;
+            if (entry.provider != null) {
+                if (entry.provider.accountValues != null && entry.provider.accountSaveable) {
+                    outcome = savedLogins.save(entry.userId, entry.provider.accountSite, entry.provider.account.loginHost(),
+                        entry.provider.accountValues, SavedLoginStatus.READY);
+                } else if (entry.provider.savedAccountValues) {
+                    savedLogins.recordValuesUsed(entry.userId, entry.provider.accountSite);
+                }
             }
             if (entry.provider == null) {
                 // 판단 전 카드로 받은 값은 빈 저장 후보에만 채운다. 사이트가 아이디를 기억해 비밀번호만 제출한 로그인도 받은 아이디로 저장한다
@@ -346,11 +350,16 @@ public class LoginCards {
                 // 다시 로그인이 넣은 저장값으로 시작한 로그인을 카드에서 추가 인증만 마쳐 끝냈다. 새로 받은 값이 없어 저장하지 않고, 넣은 저장값이 확인됐다
                 savedLogins.recordValuesUsed(entry.userId, entry.savedValuesSite);
             }
-            if (entry.newPassword || entry.username == null || entry.username.length == 0 || entry.password == null) {
-                return SaveOutcome.SKIPPED;
+            if (!entry.newPassword && entry.username != null && entry.username.length > 0 && entry.password != null) {
+                outcome = savedLogins.save(entry.userId, entry.workingSite(), entry.working().loginHost(), new LoginCredentials(entry.username, entry.password),
+                    entry.passwordFromHeld ? SavedLoginStatus.UNVERIFIED : SavedLoginStatus.READY);
             }
-            return savedLogins.save(entry.userId, entry.workingSite(), entry.working().loginHost(), new LoginCredentials(entry.username, entry.password),
-                entry.passwordFromHeld ? SavedLoginStatus.UNVERIFIED : SavedLoginStatus.READY);
+            if (entry.provider != null && entry.provider.viaAccount()) {
+                // 원래 사이트까지 로그인한 뒤 간편 로그인 방식을 기록한다
+                boolean typed = entry.provider.returned != null ? entry.provider.accountTyped : entry.submits > 0 || entry.username != null;
+                savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
+            }
+            return outcome;
         } catch (RuntimeException ex) {
             // 저장이 실패해도 로그인 탭과 잠금은 놓는다
             log.warn("card login save failed site={} cause={}", entry.site, FailureCause.trace(ex));
@@ -547,7 +556,7 @@ public class LoginCards {
         List<String> fields = form == null ? List.of() : form.cardFields(step);
         String tab = entry.tab == null || entry.finished ? null : entry.working().tab();
         ProviderStage stage = entry.provider;
-        LoginCardState.Provider provider = stage == null || stage.account == null || entry.finished || stage.accountSite.equals(entry.site) ? null
+        LoginCardState.Provider provider = stage == null || stage.account == null || stage.returned != null || entry.finished || stage.accountSite.equals(entry.site) ? null
             : new LoginCardState.Provider(stage.accountSite, LoginSites.name(stage.accountSite), stage.name);
         return new LoginCardState(entry.site, LoginSites.name(entry.site), step, fields, entry.notice, tab, entry.finished ? null : approval, List.of(),
             provider, null);
@@ -556,15 +565,15 @@ public class LoginCards {
 
     /**
      * 사람이 원격 화면에서 "다 했어요" 를 누른 뒤 저장할지, 다시 넣어 달라고 할지, 저장 없이 끝낼지를 정한다({@link BrowserLogins#done} 의 나머지,
-     * 설계 「PR2 저장」 의 원격 화면 예외). 진행 기록의 잠금을 쥔 쪽이 부른다. 사이트 자체 로그인은 판단이 끝이라고 본 뒤에만 부른다. 끝이고 받은 값이 있으면
-     * 저장하고, 값이 없고 저장할 수 있으면 다시 넣는 칸을 보이며, 그 밖에는 저장 없이 끝낸다. 간편 로그인은 계정 단계가 사이트로 돌아왔을 때만 끝이다.
+     * 설계 「PR2 저장」 의 원격 화면 예외). 진행 기록의 잠금을 쥔 쪽이 부른다. 사이트 로그인 완료를 판단한 뒤 부른다. 끝이고 받은 값이 있으면
+     * 저장하고, 값이 없고 저장할 수 있으면 다시 넣는 칸을 보이며, 그 밖에는 저장 없이 끝낸다. 간편 로그인도 계정 단계 뒤 원래 사이트 로그인 완료를 확인한 뒤 끝낸다.
      *
      * @param judged 로그인 탭을 다시 판정한 것. 간편 로그인 팝업이 스스로 닫혔으면 사이트로 돌아온 화면이다
      * @param finish 로그인을 마치고 저장하는 일
      * @throws ApiException 탭을 판정하지 못했으면 {@code INTERNAL_ERROR}, 간편 로그인이 아직 사이트로 돌아오지 않았으면 {@code BROWSER_LOGIN_BUSY}
      */
     LoginCardState screenDone(LoginEntry entry, Judged judged, Consumer<LoginEntry> finish) {
-        // 사이트 자체 로그인은 판단이 끝을 본 뒤에만 여기 온다. 간편 로그인은 계정 단계가 사이트로 돌아왔는지로 본다
+        // 사이트 자체 로그인은 판단이 끝을 본 뒤에만 여기 온다. 간편 로그인은 원래 사이트를 판단한 결과로 본다
         boolean ended = entry.provider == null || entry.provider.sameSite || judged.step() == LoginStep.DONE;
         if (judged.form() == null && !ended) {
             throw new ApiException(ErrorCode.INTERNAL_ERROR, "login tab could not be judged");

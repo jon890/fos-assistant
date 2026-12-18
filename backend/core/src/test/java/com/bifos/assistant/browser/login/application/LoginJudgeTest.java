@@ -85,6 +85,20 @@ class LoginJudgeTest {
 
 
     @Test
+    @DisplayName("간편 로그인 복귀 판단은 원래 사이트의 상태를 명시한 답만 받고 로그인 화면이 아니라는 답은 판단 실패로 둔다")
+    void providerReturnRequiresExplicitStage() {
+        LoginJudgeAsk returned = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.AFTER_SUBMIT, "example.com", "other-id.net",
+            LoginStep.CREDENTIALS, false, null, List.of(), null, true);
+
+        assertThat(judge("{\"login\": false}").judge(returned, SCREEN)).isEmpty();
+        assertThat(judge("{\"login\": true, \"stage\": \"done\"}").judge(returned, SCREEN)).map(LoginJudgment::stage).contains(JudgeStage.DONE);
+        assertThat(runs.getFirst().input()).contains("\"providerReturned\":true");
+        assertThat(judge("{\"login\": false}").judge(ask(11L, List.of()), SCREEN)).contains(LoginJudgment.notLogin());
+        assertThat(runs.getLast().input()).doesNotContain("providerReturned");
+    }
+
+
+    @Test
     @DisplayName("origin 실행이 없으면 부르지 않고, 실행 실패와 확인을 지나지 못한 답은 빈 값이다")
     void failuresAreEmpty() {
         assertThat(judge("{}").judge(ask(null, List.of()), SCREEN)).isEmpty();

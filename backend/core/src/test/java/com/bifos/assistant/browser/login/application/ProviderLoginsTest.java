@@ -501,6 +501,66 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("계정 팝업이 닫혀도 원래 사이트에 간편 로그인 단추만 남으면 완료하지 않고 원래 사이트 카드로 이어 간다")
+    void accountReturnWithoutSiteLogin() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of(), List.of(LABEL)));
+        };
+        LoginCardState pending = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+
+        assertThat(pending.step()).isNotEqualTo(LoginStep.DONE);
+        assertThat(pending.tab()).isEqualTo(LOGIN_TAB);
+        assertThat(pending.provider()).isNull();
+        assertThat(judgeInputs).anyMatch(input -> input.contains("\"providerReturned\":true"));
+        assertThat(pending.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(savedSites).isEmpty();
+        verify(saved, never()).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
+        assertThat(loginHold.guarded(OWNER)).contains(LOGIN_TAB);
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+        assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY, null, null))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
+
+        loginTabReturns();
+        LoginCardState done = logins.view(OWNER, KEY, "STUCK");
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+        verify(saved).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("원래 사이트에 입력할 칸이 남으면 그 사이트의 칸으로 이어 가고 계정과 사이트의 저장값을 섞지 않는다")
+    void accountReturnNeedsSiteCredentials() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
+        };
+        LoginCardState pending = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+
+        assertThat(pending.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(pending.tab()).isEqualTo(LOGIN_TAB);
+        assertThat(pending.provider()).isNull();
+        assertThat(pending.fields()).containsExactly("username", "password");
+        assertThat(savedSites).isEmpty();
+        verify(saved, never()).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
+
+        onFormSubmit = this::loginTabReturns;
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", "site-user", "password", "site-secret")));
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET, LOGIN_TAB + ":site-user", LOGIN_TAB + ":site-secret");
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
+    }
+
+
+    @Test
     @DisplayName("제공자 저장값만 있으면 카드에 사이트 칸과 제공자 선택지를 보이고, 사용자가 고른 뒤 저장값을 써서 사이트의 방식으로 기억한다")
     void savedAccountValuesFillOnlyTheirHost() {
         when(saved.available()).thenReturn(true);

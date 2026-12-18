@@ -75,6 +75,10 @@ public class LoginJudging {
         if (read.isEmpty()) {
             return formState;
         }
+        if (entry.provider != null && entry.provider.returned != null
+            && (!read.get().https() || !LoginSites.belongs(read.get().host(), entry.site))) {
+            return unknown(entry, formState);
+        }
         LoginScreenDigest digest = entry.withDialog(read.get());
         String print = JudgeKeys.of(digest, entry.presses);
         Optional<JudgeSlot.Result> found = entry.judges.result(print);
@@ -175,7 +179,7 @@ public class LoginJudging {
         held.addAll(typed);
         LoginJudgeAsk base = ask(entry);
         LoginJudgeAsk ask = new LoginJudgeAsk(base.userId(), base.originExecutionId(), base.child(), base.question(), base.site(), base.providerSite(),
-            base.previous(), base.submitted(), base.remembered(), held, blocked);
+            base.previous(), base.submitted(), base.remembered(), held, blocked, base.providerReturned());
         Optional<LoginJudgment> judged = Optional.empty();
         try {
             judged = judge.judge(ask, digest);
@@ -268,9 +272,9 @@ public class LoginJudging {
     static LoginJudgeAsk ask(LoginEntry entry, JudgeQuestion question) {
         List<String> held = held(entry);
         boolean submitted = entry.progress.submitted().isPresent();
-        String provider = entry.provider == null ? null : entry.provider.accountSite;
+        String provider = entry.provider == null ? null : Optional.ofNullable(entry.provider.accountSite).orElse(entry.provider.site);
         return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, entry.remembered,
-            held);
+            held, null, entry.provider != null && entry.provider.returned != null);
     }
 
 
@@ -283,6 +287,10 @@ public class LoginJudging {
         values.add(entry.savedUsername);
         values.add(entry.heldUsername);
         values.add(entry.heldPassword);
+        if (entry.provider != null && entry.provider.accountValues != null) {
+            values.add(entry.provider.accountValues.username());
+            values.add(entry.provider.accountValues.password());
+        }
         for (byte[] value : values) {
             if (value != null && value.length > 0) {
                 held.add(new String(value, StandardCharsets.UTF_8));
@@ -315,7 +323,7 @@ public class LoginJudging {
             return failed(entry, formState);
         }
         JudgeStatus status = LoginJudgment.statusOf(judgment, acted(entry));
-        if (status == JudgeStatus.DONE && entry.provider != null) {
+        if (status == JudgeStatus.DONE && entry.provider != null && entry.provider.returned == null && !entry.provider.sameSite) {
             status = judgment.login() ? JudgeStatus.HUMAN : JudgeStatus.NOT_LOGIN;
         }
         return switch (status) {
@@ -473,7 +481,7 @@ public class LoginJudging {
             fields.add("password");
         }
         List<LoginCardState.Choice> providers = providers(entry, result);
-        if (fields.isEmpty() && providers.isEmpty()) {
+        if (fields.isEmpty() && (providers.isEmpty() || entry.provider != null && entry.provider.returned != null)) {
             return unknown(entry, formState);
         }
         // 답을 낸 진행은 서버가 다시 넣지 않으므로(DECISION122 좁힘) 돌아옴 카드 대신 판단이 고른 칸을 보여 사람이 다시 친다(코디네이터 결정 2026-12-16)

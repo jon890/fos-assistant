@@ -369,7 +369,7 @@ public class SavedLoginFill {
      * 않는다. 판단 실패는 {@code UNKNOWN}, 사람이 할 일은 {@code HUMAN} 이다. 제출 전부터 로그인 화면이 아니었으면 {@code NOT_LOGIN} 이다. 누르지 못한
      * 유지 질문은 로그인 뒤 화면이라 끝이다(login-keep 설계 DECISION13).
      */
-    private static LoginStep stepOf(LoginEntry entry, Optional<JudgeSlot.Result> shown, boolean submitted) {
+    static LoginStep stepOf(LoginEntry entry, Optional<JudgeSlot.Result> shown, boolean submitted) {
         Optional<LoginJudgment> judgment = shown.map(JudgeSlot.Result::judgment);
         if (judgment.isEmpty()) {
             return LoginStep.UNKNOWN;
@@ -451,6 +451,9 @@ public class SavedLoginFill {
     static void confirmed(LoginEntry entry, SavedLoginReason reason, Judged last) {
         if (reason == null && last.step() == LoginStep.DONE) {
             entry.savedValuesSite = null;
+            if (entry.provider != null && entry.provider.returned != null) {
+                entry.provider.savedAccountValues = false;
+            }
         }
     }
 
