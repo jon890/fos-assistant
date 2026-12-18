@@ -490,7 +490,7 @@ flowchart LR
 - 탭은 공용 `Tabs` 이고, "진행 상황" 은 지금 `WorkBoard`, "추천" 은 새 부품이다. 고른 탭은 주소 질의 `tab=recommend` 로 남기고 없거나 모르는 값이면 "진행 상황" 이다. 연결 화면의 필터가 주소에 남는 지금 관례와 같다(스펙 DECISION59). 메뉴의 "할 일" 은 질의 없는 `/todo` 다
 - "추천" 탭은 그 탭이 처음 열릴 때 `useTaskCatalog` 를 붙인다. 그래서 제안 준비 요청은 "추천" 탭을 열 때 한 번 간다(스펙 REQ10 의 개정). 템플릿은 `GET /api/use-cases` 의 `available` 만 쓰고 `connectable` 은 그리지 않는다
 - 칩 목록은 `available` 템플릿과 제안의 범주에서 뽑는다(지금 `shownCategories`). 칩을 고르면 제안과 템플릿을 함께 그 범주로 줄인다. "전체" 의 제안 묶음은 지금 `Section` 의 3장과 "더 보기" 이고, 칩을 고르면 지금 `PickedSuggestions` 처럼 모두 보인다(스펙 DECISION58)
-- 대기 카드(`WorkCard`)는 `resumeKey` 가 있으면 접힌 머리 아래에 "이어 하기" 단추를 늘 보인다. 누르면 이어 하기 API 를 부르고, 답은 지금 `catalogActions.resume` 과 브리핑의 `resumeNoticeOf` 로 처리한다. 대화로 옮기지 않은 답(이미 이어 가는 중, 그만둔 일)은 카드 안에 문구를 보이고, 어느 답이든 보드를 다시 읽는다(스펙 DECISION54)
+- 대기 카드(`WorkCard`)는 `resumeKey` 가 있으면 접힌 머리 아래에 "이어 하기" 단추를 늘 보인다. 누르면 이어 하기 API 를 부르고, 답은 지금 `catalogActions.resume` 과 브리핑의 `resumeNoticeOf` 로 처리한다. 대화로 옮기지 않은 답(이미 이어 가는 중, 그만둔 일)은 카드 안에 문구를 보이고, 어느 답이든 보드를 다시 읽는다(스펙 DECISION54). 문구는 보드가 카드 열쇠마다 쥐어, 다시 읽은 카드에 `resumeKey` 가 없어지거나 진행 중 열로 옮겨 가도 같은 열쇠의 카드에 남고 단추는 빠진다. 카드가 완료 열로 옮겨 가면 문구 없이 완료 줄로 보이는 것을 받아들인다
 - "진행 상황" 탭 이름 옆 수는 대기 열의 수(대기 작업과 열린 할 일)다. 보드가 그 수를 할 일 화면에 올리고, 둘 다 읽은 뒤에만 보인다. 0 이면 수가 없다
 - 지금 맡길 일 목록의 이어서 하기 절과 상세 창(`CatalogSections` 의 이어서 하기, `ResumeDetail`)과 연결 필요 묶음은 지운다. 부품 폴더 `components/use-cases/` 의 이름은 그대로 둔다
 
