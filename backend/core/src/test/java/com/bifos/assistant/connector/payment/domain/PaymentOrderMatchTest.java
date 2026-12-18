@@ -81,11 +81,14 @@ class PaymentOrderMatchTest {
 
 
     @Test
-    @DisplayName("금액은 모델이 고른 줄에서 읽는다. 다른 줄의 낮은 금액이나 다른 상품의 높은 승인액으로 상한을 지나지 못한다")
+    @DisplayName("금액은 모델이 고른 줄에서 읽는다. 다른 줄의 낮은 금액이나 다른 상품, 다른 수량의 높은 승인액으로 상한을 지나지 못한다")
     void amountComesFromMatchedLineAndOrder() {
         var expensive = new PaymentApproval("무선 청소기", List.of(), 1, 300_000, 300_000);
         assertThat(found(List.of(FIRST), 1, 1, priced(50_000L), priced(39_000L))).as("고른 줄은 승인액 초과").isEqualTo(Result.AMBIGUOUS);
         assertThat(found(List.of(FIRST, expensive), 1, 1, priced(50_000L))).as("다른 상품의 승인액은 보지 않는다").isEqualTo(Result.AMBIGUOUS);
+        var ten = new PaymentApproval(FIRST.product(), FIRST.options(), 10, 390_000, 420_000);
+        assertThat(found(List.of(ten, FIRST), 1, 2, priced(50_000L))).as("수량만 다른 승인의 높은 금액도 보지 않는다").isEqualTo(Result.AMBIGUOUS);
+        assertThat(found(List.of(ten, FIRST), 1, 2, priced(39_000L))).as("고른 수량의 승인액 안이면 완료").isEqualTo(Result.FOUND);
     }
 
 
