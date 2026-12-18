@@ -29,7 +29,7 @@ function plugin(
 const CONNECTORS = [
   plugin("gmail", "Gmail", "READY"),
   plugin("shop", "네이버 쇼핑", "DISCONNECTED", { bindings: [] }),
-  plugin("calendar", "일정", "NEEDS_RECONNECT"),
+  plugin("calendar", "일정", "PENDING"),
   plugin("blocked", "막힌 서비스", "DISCONNECTED", {
     available: false,
     bindings: [],

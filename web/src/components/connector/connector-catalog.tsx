@@ -182,7 +182,7 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
     sendInChat(connectRequestText(connector.title), router.push);
   }
 
-  const examples = useConnectorExamples(connect);
+  const examples = useConnectorExamples(connectors, connect);
   // 끊은 뒤에는 연결 목록과 함께 템플릿 묶음도 다시 읽는다. 끊은 서비스의 예시가 옛 묶음으로 「시작하기」 를 보이지 않게 한다.
   const disconnect = usePluginDisconnect(() => {
     load();

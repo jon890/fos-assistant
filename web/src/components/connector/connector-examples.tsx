@@ -2,7 +2,14 @@
 
 import { ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { TemplateDetail } from "@/components/use-cases/use-case-detail";
 import { CardIcon } from "@/components/use-cases/use-case-look";
 import type { ConnectorSummary } from "@/lib/connection";
@@ -15,7 +22,14 @@ import {
   type ConnectorExample,
 } from "@/lib/connector-examples";
 import { fetchUseCases } from "@/lib/use-case-api";
-import { caseKey, safeUseCases, sendInChat, startText } from "@/lib/use-cases";
+import {
+  caseKey,
+  safeUseCases,
+  sendInChat,
+  startText,
+  type TemplateAction,
+  type UseCaseCard,
+} from "@/lib/use-cases";
 
 /**
  * 템플릿 묶음을 읽어 서비스마다 예시를 묶는다. 읽지 못하면 `null` 이고 카드는 예시 없이 보인다. 연결 목록과 따로 실패한다
@@ -32,14 +46,45 @@ async function readExamples(): Promise<Map<string, ConnectorExample[]> | null> {
   }
 }
 
-/** 열린 예시다. 창이 닫히는 동안에도 내용을 그리도록 닫은 뒤에도 마지막 예시를 쥔다 */
-type OpenExample = { example: ConnectorExample; connector: ConnectorSummary };
+/**
+ * 열린 예시다. 창이 닫히는 동안에도 내용을 그리도록 닫은 뒤에도 쥔다. 서비스 상태와 묶음 값은 쥐지 않고 그릴 때 지금 목록에서 다시 찾는다.
+ * 그래서 창을 연 채 목록이나 묶음을 다시 읽어도 단추가 지금 상태를 따른다.
+ */
+type OpenExample = { connectorId: string; example: ConnectorExample };
+
+/** 열린 예시를 지금 연결 목록과 묶음으로 다시 찾는다. 다시 읽는 중(묶음 `null`)이거나 빠졌으면 처음 쥔 카드에 단추 없는 안내만 둔다 */
+function currentDetail(
+  detail: OpenExample | null,
+  connectors: ConnectorSummary[] | null,
+  grouped: Map<string, ConnectorExample[]> | null,
+): {
+  connector: ConnectorSummary | null;
+  card: UseCaseCard | null;
+  action: TemplateAction;
+} {
+  if (detail === null) return { connector: null, card: null, action: "wait" };
+  const connector =
+    connectors?.find((item) => item.id === detail.connectorId) ?? null;
+  const key = caseKey(detail.example.card);
+  const example = connector
+    ? examplesFor(grouped, connector).find((item) => caseKey(item.card) === key)
+    : undefined;
+  return {
+    connector,
+    card: example?.card ?? detail.example.card,
+    action:
+      connector && example
+        ? exampleAction(example, connector.myStatus)
+        : "wait",
+  };
+}
 
 /**
- * 연결 화면의 예시 상태다. 템플릿 묶음을 한 번 읽고, 카드마다 예시를 내주고, 예시를 누르면 여는 상세 창(`view`)을 갖는다.
+ * 연결 화면의 예시 상태다. 템플릿 묶음을 읽고, 카드마다 예시를 내주고, 예시를 누르면 여는 상세 창(`view`)을 갖는다.
  * 「시작하기」 는 맡길 일 목록과 같은 글(`startText`)을 기본 대화에서 보내고, 「연결하기」 는 카드의 연결하기와 같은 길이다(task-catalog spec REQ29).
  */
 export function useConnectorExamples(
+  connectors: ConnectorSummary[] | null,
   connect: (connector: ConnectorSummary) => void,
 ): {
   of(connector: ConnectorSummary): ConnectorExample[];
@@ -55,33 +100,40 @@ export function useConnectorExamples(
   > | null>(null);
   const [detail, setDetail] = useState<OpenExample | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
-  const reload = useCallback(() => {
-    void readExamples().then(setGrouped);
+  // 마지막 요청의 응답만 반영한다. 늦게 온 예전 묶음이 새 묶음을 덮지 않게 한다.
+  const latest = useRef(0);
+  const read = useCallback(() => {
+    const request = ++latest.current;
+    void readExamples().then((result) => {
+      if (request === latest.current) setGrouped(result);
+    });
   }, []);
-  useEffect(reload, [reload]);
+  useEffect(read, [read]);
+  /** 다시 읽는 동안에는 예전 묶음으로 「시작하기」 를 보이지 않도록 예시를 비운다 */
+  function reload() {
+    setGrouped(null);
+    read();
+  }
+  const shown = currentDetail(detail, connectors, grouped);
 
   return {
     of: (connector) => examplesFor(grouped, connector),
     reload,
     open(connector, example) {
-      setDetail({ connector, example });
+      setDetail({ connectorId: connector.id, example });
       setDetailOpen(true);
     },
     view: (
       <TemplateDetail
-        card={detail?.example.card ?? null}
-        action={
-          detail
-            ? exampleAction(detail.example, detail.connector.myStatus)
-            : "wait"
-        }
+        card={shown.card}
+        action={shown.action}
         open={detailOpen}
         onOpenChange={setDetailOpen}
         onStart={(card) =>
           sendInChat(startText(card.prompt, card.steps), router.push)
         }
         onConnect={() => {
-          if (detail) connect(detail.connector);
+          if (shown.connector) connect(shown.connector);
         }}
       />
     ),

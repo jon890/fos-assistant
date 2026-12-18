@@ -54,7 +54,7 @@ test("템플릿 묶음을 읽지 못했거나 지금 연결할 수 없는 서비
 test("머리 글은 연결 안 됨이면 연결하면 할 수 있는 일, 그 밖이면 이 연결로 할 수 있는 일이다", () => {
   assert.equal(examplesHeading("DISCONNECTED"), "연결하면 할 수 있는 일");
   assert.equal(examplesHeading("READY"), "이 연결로 할 수 있는 일");
-  assert.equal(examplesHeading("NEEDS_RECONNECT"), "이 연결로 할 수 있는 일");
+  assert.equal(examplesHeading("PENDING"), "이 연결로 할 수 있는 일");
 });
 
 test("상세 창 단추는 맡길 수 있으면 시작하기, 연결 안 됨이면 연결하기, 연결했지만 아직이면 안내만이다", () => {
@@ -62,7 +62,7 @@ test("상세 창 단추는 맡길 수 있으면 시작하기, 연결 안 됨이�
   const waiting = { card: card("gmail", "c"), available: false };
   assert.equal(exampleAction(ready, "READY"), "start");
   assert.equal(exampleAction(waiting, "DISCONNECTED"), "connect");
-  assert.equal(exampleAction(waiting, "NEEDS_RECONNECT"), "wait");
+  assert.equal(exampleAction(waiting, "PENDING"), "wait");
   assert.equal(exampleAction(waiting, "READY"), "wait");
 });
 
@@ -70,5 +70,4 @@ test("화면을 연 뒤 끊었거나 끊기가 멈춰 위 묶음의 옛 값이 �
   const stale = { card: card("gmail", "a"), available: true };
   assert.equal(exampleAction(stale, "DISCONNECTED"), "connect");
   assert.equal(exampleAction(stale, "PENDING"), "wait");
-  assert.equal(exampleAction(stale, "NEEDS_RECONNECT"), "wait");
 });
