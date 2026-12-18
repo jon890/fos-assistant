@@ -16,7 +16,7 @@
   },
   "browser-image/tests/image-client.mjs": {
     "no-unused-vars": {
-      "count": 8
+      "count": 7
     }
   },
   "browser-image/tests/service.test.ts": {

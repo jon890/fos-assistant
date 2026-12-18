@@ -14,8 +14,8 @@ import lombok.NoArgsConstructor;
 /** 화면 글과 별개로 서버가 확인한 이동과 요소의 효과만 받는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BrowserEffects {
-    // 주문 목록처럼 읽는 주소와 구별해 주문서와 결제 실행 경로, 결제 호스트만 막는다.
-    private static final Pattern SENSITIVE = Pattern.compile(
+    // 상품 원문 도구가 주문서나 결제 실행 주소를 임시 탭에서 열지 않게 한다.
+    private static final Pattern PRODUCT_UNSAFE_ADDRESS = Pattern.compile(
         "주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|"
             + "checkout|payment|(?:^|[^a-z0-9가-힣])(?:결제|"
             + "order[-_./]?(?:(?:draw[-_]?)?sheet|form|now|submit|confirm)|"
@@ -23,19 +23,39 @@ public final class BrowserEffects {
 
 
     public static boolean readable(String address) {
+        return readableUrl(address) != null;
+    }
+
+
+    private static URI readableUrl(String address) {
         if (address == null) {
+            return null;
+        }
+        try {
+            URI url = URI.create(address.strip());
+            String scheme = url.getScheme();
+            return url.getHost() != null && url.getRawUserInfo() == null
+                && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) ? url : null;
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+
+    /** 상품 원문 요청은 상품 탐색 범위에서만 문서를 연다. */
+    public static boolean productReadable(String address) {
+        URI url = readableUrl(address);
+        if (url == null) {
             return false;
         }
         try {
-            URI url = URI.create(address);
-            if (url.getHost() == null || url.getRawUserInfo() != null || !List.of("https", "http").contains(url.getScheme())
-                || sensitiveHost(url) || sensitive(url.getRawPath()) || url.getRawFragment() != null && sensitive(url.getRawFragment())) {
+            if (restrictedProductHost(url) || restrictedProductPart(url.getRawPath()) || url.getRawFragment() != null && restrictedProductPart(url.getRawFragment())) {
                 return false;
             }
             // 검색어와 돌아갈 주소는 실행할 동작이 아니다. 쿼리는 이름만 검사한다.
             if (url.getRawQuery() != null) {
                 for (String field : url.getRawQuery().split("&")) {
-                    if (sensitive(field.split("=", 2)[0])) {
+                    if (restrictedProductPart(field.split("=", 2)[0])) {
                         return false;
                     }
                 }
@@ -47,6 +67,20 @@ public final class BrowserEffects {
     }
 
 
+    // 결제 서비스도 주문 내역을 제공한다. 내역 경로에서만 맨 앞의 pay 레이블을 제외한다.
+    private static boolean restrictedProductHost(URI url) {
+        String host = url.getHost().toLowerCase(Locale.ROOT);
+        boolean history = "https".equals(url.getScheme()) && host.startsWith("pay.") && "/pc/history".equals(url.getRawPath());
+        return restrictedProductPart(history ? host.substring(4) : host);
+    }
+
+
+    private static boolean restrictedProductPart(String value) {
+        String decoded = URLDecoder.decode(value, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+        return decoded.contains("%") || PRODUCT_UNSAFE_ADDRESS.matcher(decoded).find();
+    }
+
+
     /**
      * 일반 조작이 결제 화면의 옵션과 수량을 구매 허락 없이 바꾸지 않는다. 상품 화면의 옵션과 수량은 돈이 나가지 않아 받는다(사용자 결정 2026-12-15).
      * {@code purchase-} 효과는 지금 읽기 식이 만들지 않고, 그 효과를 보내던 앞 버전과 함께 돌 때만 걸린다.
@@ -54,20 +88,6 @@ public final class BrowserEffects {
     public static boolean shopping(String effect, boolean paymentScreen, List<Map<String, Object>> elements) {
         return effect.startsWith("purchase-") || (effect.startsWith("option:") || effect.startsWith("quantity:"))
             && (paymentScreen || elements.stream().anyMatch(row -> String.valueOf(row.get("effect")).startsWith("purchase-")));
-    }
-
-
-    // 결제 서비스도 주문 내역을 제공한다. 내역 경로에서만 맨 앞의 pay 레이블을 제외한다.
-    private static boolean sensitiveHost(URI url) {
-        String host = url.getHost().toLowerCase(Locale.ROOT);
-        boolean history = "https".equals(url.getScheme()) && host.startsWith("pay.") && "/pc/history".equals(url.getRawPath());
-        return sensitive(history ? host.substring(4) : host);
-    }
-
-
-    private static boolean sensitive(String value) {
-        String decoded = URLDecoder.decode(value, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
-        return decoded.contains("%") || SENSITIVE.matcher(decoded).find();
     }
 
 
