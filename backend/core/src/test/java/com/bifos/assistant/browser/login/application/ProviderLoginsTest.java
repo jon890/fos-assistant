@@ -88,7 +88,9 @@ class ProviderLoginsTest {
     private static final String PROVIDER_RETURN = "\"question\":\"provider_return\"";
     /** 판단 대역이 아직 넘어가는 중이라고 답하는 원래 사이트 화면이다. */
     private static final String SITE_LOADING = "https://www.shop.example.com/loading";
-    /** 판단 대역이 계정 고르기와 스스로 누를 이어 가기 단추로 답하는 계정 사이트 화면이다. */
+    /** 판단 대역이 스스로 누를 이어 가기 단추로 답하는 원래 사이트 화면이다. */
+    private static final String SITE_NEXT = "https://www.shop.example.com/next";
+    /** 판단 대역이 스스로 누를 이어 가기 단추로 답하는 계정 사이트 화면이다. */
     private static final String ACCOUNT_PICK = "https://accounts.momo-id.net/pick";
     private static final String ACCOUNT_LOGIN = "https://accounts.momo-id.net/login";
     private static final String LOGIN_TAB = "NEW1";
@@ -274,7 +276,7 @@ class ProviderLoginsTest {
         if (page.url.equals(SITE_LOADING)) {
             return "{\"login\": false, \"moving\": true}";
         }
-        if (page.url.equals(ACCOUNT_PICK)) {
+        if (page.url.equals(ACCOUNT_PICK) || page.url.equals(SITE_NEXT)) {
             return "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 0, \"use\": \"continue\"}], \"auto\": 0}";
         }
         if (page.url.equals(SITE_LINK)) {
@@ -1062,14 +1064,15 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("판단이 사용자가 정할 선택이 아닌 이어 가기 단추를 스스로 누를 단추로 고르면 서버가 그 단추만 누르고 다시 판단해 끝까지 간다")
+    @DisplayName("돌아온 원래 사이트 화면에서 판단이 이어 가기 단추를 스스로 누를 단추로 고르면 서버가 그 단추만 누르고 다시 판단해 끝까지 간다")
     void autoButtonIsPressedOnce() {
         onProviderPress = () -> {
             if (providerClicks.get() == 1) {
-                openPopup(POPUP, page(ACCOUNT_PICK, List.of(), List.of("BiFOS 계정")));
+                documentRequest(LOGIN_TAB, "F1", "https://accounts.momo-id.net/authorize?state=x");
+                pages.put(LOGIN_TAB, page(SITE_NEXT, List.of(), List.of("계속")));
+                replaceTarget(LOGIN_TAB, SITE_NEXT);
                 return;
             }
-            closePopup(POPUP);
             loginTabReturns();
         };
 
@@ -1078,6 +1081,20 @@ class ProviderLoginsTest {
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         assertThat(providerPresses()).as("간편 로그인 단추와 스스로 누를 이어 가기 단추를 한 번씩 누른다").isEqualTo(2);
         verify(saved).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("계정 사이트 화면의 이어 가기 단추는 판단이 스스로 누를 단추로 골라도 누르지 않고 카드에 그 단추를 보여 사람이 고르게 한다")
+    void providerContinueIsShownOnCard() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_PICK, List.of(), List.of("계속")));
+
+        LoginCardState state = choose(LABEL);
+
+        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(state.choices()).singleElement().satisfies(choice -> assertThat(choice.label()).isEqualTo("계속"));
+        assertThat(providerPresses()).as("간편 로그인 단추만 누른다").isEqualTo(1);
+        verify(saved, never()).rememberProvider(any(), any(), any(), any());
     }
 
 

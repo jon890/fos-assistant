@@ -505,6 +505,8 @@ public class LoginJudging {
      * <li>쓰임이 이어 가기다(판단 읽기가 본다). 동의 안내가 함께 있는 화면은 누르는 것이 동의일 수 있어 누르지 않는다</li>
      * <li>단추의 글과 단추 안의 글에 동의 낱말({@link ConsentWords})이 없다. 판단이 동의 화면을 다른 단계로 잘못 봐도 동의 단추가 눌리지 않는다(스펙
      * DECISION80)</li>
+     * <li>제공자 화면이면 유지 질문, 전에 고른 계정, 인증번호 요청만이다. 그 밖의 "계속" 은 단추 밖에만 동의 글이 있는 동의 화면일 수 있어 카드로 묻는다(스펙
+     * DECISION80)</li>
      * <li>쓸 수 있는 단추이거나 같은 호스트로 가는 링크이고, 그 문서에서 같은 단추를 처음 누른다</li>
      * <li>사람이 브라우저를 가져갔거나 원격 화면을 쥔 동안이 아니다(login-keep 스펙 REQ4)</li>
      * <li>유지 질문이면 판단이 고른 유지 단추이고, 이 흐름에서 우리가 값을 제출한 뒤이거나 「다 했어요」 뒤다. 유지 길이 대화 상자의 글도 본다(REQ7)</li>
@@ -559,12 +561,25 @@ public class LoginJudging {
             return Optional.empty();
         }
         LoginScreenDigest digest = result.digest();
+        if (!keepAsk && judgment.stage() != JudgeStage.ACCOUNT && !codeRequest(judgment) && providerScreen(entry, judgment, digest)) {
+            return Optional.empty();
+        }
         if (judgment.stage() == JudgeStage.ACCOUNT && picks.remembered(entry, digest).filter(auto::equals).isEmpty()) {
             // 처음 쓰는 조합이거나 다른 계정이다. 사용자가 카드에서 고른다
             return Optional.empty();
         }
         return digest.element(auto).filter(element -> LoginEntry.pressable(element, digest) && !mentionsConsent(digest, element))
             .filter(element -> !codeRequest(judgment) || requestAllowed(entry, tab.tab(), digest, element));
+    }
+
+
+    /**
+     * 간편 로그인 제공자의 화면인가. 판단이 제공자라고 했거나, 간편 로그인 중인데 화면이 원래 사이트의 등록 도메인 밖이면 제공자로 본다. 판단이 어느 서비스의
+     * 화면인지 잘못 봐도 제공자의 동의 단추가 눌리지 않게 하려는 것이다.
+     */
+    private static boolean providerScreen(LoginEntry entry, LoginJudgment judgment, LoginScreenDigest digest) {
+        return judgment.flow().service() == LoginJudgment.Service.PROVIDER
+            || (entry.provider != null && !entry.provider.sameSite && !LoginSites.belongs(digest.host(), entry.site));
     }
 
 

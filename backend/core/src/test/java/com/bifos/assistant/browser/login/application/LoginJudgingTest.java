@@ -402,6 +402,45 @@ class LoginJudgingTest {
 
 
     @Test
+    @DisplayName("제공자 화면의 \"계속\" 은 판단이 골라도 누르지 않고 카드로 묻는다. 판단이 원래 사이트 화면이라고 잘못 답해도 도메인이 다르면 같고, 원래 사이트의 \"계속\" 은 누른다")
+    void providerContinueIsAsked() {
+        String human = "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2, \"service\": ";
+        LoginScreenDigest provider = new LoginScreenDigest("https://accounts.idp-example.com/share", "확인", 5,
+            List.of(new LoginScreenDigest.Text(0, "이름과 이메일을 shop-example.com 과 공유합니다")), List.of(new LoginScreenDigest.Element(2, "button", "", "", "계속")), List.of());
+        LoginScreenDigest site = new LoginScreenDigest("https://www.shop-example.com/welcome", "확인", 5, List.of(),
+            List.of(new LoginScreenDigest.Element(2, "button", "", "", "계속")), List.of());
+        for (String service : List.of("\"provider\"", "\"site\"", "null")) {
+            LoginScreens elements = mock(LoginScreens.class);
+            when(elements.digest(7L, "ACC1")).thenReturn(Optional.of(provider));
+            LoginEntry entry = providerEntry();
+
+            judging(elements, human + service + "}").card(entry, "ACC1", form(), true);
+
+            verify(elements, never()).press(anyLong(), any(), any(), any());
+        }
+
+        LoginScreens elements = mock(LoginScreens.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(site));
+        when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
+        LoginEntry returned = providerEntry();
+        returned.provider.returned = returned.tab;
+        judging(elements, human + "\"site\"}").card(returned, "T1", form(), true);
+        verify(elements).press(eq(7L), any(), any(), argThat(element -> element.n() == 2));
+    }
+
+
+    /** 계정 로그인 탭 ACC1 을 거치는 간편 로그인 진행이다. */
+    private static LoginEntry providerEntry() {
+        LoginEntry entry = entry(true);
+        entry.site = "shop-example.com";
+        entry.provider = new ProviderStage(new LoginMethod.Option("IdP", "IdP 로 계속", "idp-example.com"), List.of(), 1, false);
+        entry.provider.account = new LoginTab("ACC1", "accounts.idp-example.com", null);
+        entry.provider.accountSite = "idp-example.com";
+        return entry;
+    }
+
+
+    @Test
     @DisplayName("인증번호 화면의 이어 가기 단추는 판단이 요청으로 적지 않았어도 요청으로 보아, 같은 문서에 글자 칸이 없거나 다른 사이트 화면이면 누르지 않는다")
     void codeAutoNeedsFieldAndSameSite() {
         String answer = "{\"login\": true, \"stage\": \"code\", \"codeRequests\": [3], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
