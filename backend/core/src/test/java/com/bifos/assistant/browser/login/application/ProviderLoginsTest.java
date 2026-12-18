@@ -1014,6 +1014,30 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("팝업 없이 같은 로그인 탭이 계정 사이트로 옮겨 가면 지금 열린 계정 사이트 화면을 그대로 두고 그 칸에 값을 넣어, 돌아온 사이트의 끝과 함께 계정 사이트 줄에 저장한다")
+    void sameTabAccountLoginKeepsAccountPage() {
+        onProviderPress = () -> {
+            documentRequest(LOGIN_TAB, "F1", ACCOUNT_LOGIN);
+            pages.put(LOGIN_TAB, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+            replaceTarget(LOGIN_TAB, ACCOUNT_LOGIN);
+        };
+
+        LoginCardState account = choose(LABEL);
+
+        assertThat(pages.get(LOGIN_TAB).url).as("원래 사이트의 로그인 주소를 다시 열지 않는다").isEqualTo(ACCOUNT_LOGIN);
+        assertThat(account.provider()).isEqualTo(new LoginCardState.Provider("momo-id.net", "momo-id.net", "momo-id.net"));
+        assertThat(account.fields()).containsExactly("username", "password");
+
+        onFormSubmit = this::loginTabReturns;
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(typed).contains(LOGIN_TAB + ":" + USER, LOGIN_TAB + ":" + SECRET);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+    }
+
+
+    @Test
     @DisplayName("판단이 화면이 넘어가는 중이라고 답하면 끝이나 카드로 정하지 않고 다시 판단해, 넘어간 원래 사이트 화면의 판단으로 끝낸다")
     void movingScreenIsJudgedAgain() {
         onProviderPress = () -> {

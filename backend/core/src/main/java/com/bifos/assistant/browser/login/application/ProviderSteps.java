@@ -357,13 +357,19 @@ public class ProviderSteps {
     /** 제공자 화면을 처음 본 탭을 계정 로그인 탭으로 두고, 쿠키 지킴을 잡은 뒤 캐시와 서비스 워커 없이 새로 연다. 새로 열지 못하면 거짓이다. */
     private boolean account(LoginEntry entry, LoginTab found, Long browserId) {
         ProviderStage stage = entry.provider;
-        String host = found.loginHost();
+        // 같은 탭이 제공자로 옮겨 갔으면 로그인 탭의 처음 주소는 원래 사이트다. 지금 탭에 열린 주소로 계정 사이트를 정한다
+        String url = driver.loginPages(entry.userId, entry.tab.tab()).stream().filter(page -> page.id().equals(found.tab())).map(CdpTarget::url)
+            .findFirst().orElse("");
+        String host = WebHosts.host(url);
+        if (host.isEmpty()) {
+            return false;
+        }
         BrowserUsageHandle hold = loginHold.hold(entry.userId, browserId, site -> LoginSites.cookieDomain(site, host));
-        if (stage.account != null && !stage.account.tab().equals(entry.tab.tab())) {
+        if (stage.account != null) {
             stage.account.release().close();
         }
-        stage.account = new LoginTab(found.tab(), host, hold, found.startUrl());
-        stage.accountSite = site(found.startUrl() == null ? "https://" + host + "/" : found.startUrl());
+        stage.account = new LoginTab(found.tab(), host, hold, url);
+        stage.accountSite = site(url);
         stage.accountStep = true;
         stage.returned = null;
         entry.progress = driver.progress(entry.userId, host, Optional.empty(), 0, Set.of());
