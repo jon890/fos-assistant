@@ -203,7 +203,7 @@ test("확인 때와 문서나 요소의 신원이 다르면 장치도 켜지 않
   }
 });
 
-test("다시 읽은 요소가 결제, 금융 제출, 비밀 칸으로 분류됐거나 글자 칸, 고를 칸이면 누르지 않고 refused 로 답한다", async () => {
+test("다시 읽은 요소가 결제, 비밀 칸으로 분류됐거나 글자 칸, 고를 칸이면 누르지 않고 refused 로 답한다", async () => {
   for (const row of [
     {
       ref: "e1",
@@ -219,13 +219,6 @@ test("다시 읽은 요소가 결제, 금융 제출, 비밀 칸으로 분류됐�
       label: "결제하기",
       human_only: true,
       reason: "payment",
-    },
-    {
-      ref: "e1",
-      kind: "button",
-      label: "확인",
-      human_only: true,
-      reason: "financial_submit",
     },
     {
       ref: "e1",

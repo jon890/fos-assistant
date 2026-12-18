@@ -287,7 +287,7 @@ class EvalBundlesTest {
 
         assertThat(longFile.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
         assertThat(EvalBundles.fill(longFile, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
-        var shopping = bundles.find("purchase-flow").orElseThrow().questions();
+        var shopping = bundles.find("naver-shopping-live").orElseThrow().questions();
         for (String id : List.of("browser-shopping-compare", "browser-shopping-product")) {
             var screen = shopping.stream().filter(question -> question.id().equals(id)).findFirst().orElseThrow();
             assertThat(screen.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("browser_page_read", 2));
@@ -403,6 +403,25 @@ class EvalBundlesTest {
 
         assertThat(question.turns()).extracting(EvalTurn::replyTo).containsExactly(null, null, 0);
         assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().turns()).extracting(EvalTurn::replyTo).containsExactly(null, null, 0);
+    }
+
+
+    @Test
+    @DisplayName("접속 실패 뒤 다른 페이지를 열어 읽어야 통과하고, 실패로 끝나거나 실패를 건너뛰면 통과하지 않는다")
+    void requiresRecoveryAfterFailedPageOpen() {
+        EvalBundles bundles = load("classpath:quality/bundles/");
+        EvalExpect expect = question(bundles, "agent-browser", "read-reachable-page-after-unreachable-page").expect();
+        var failed = new ToolObservation("mcp__fos_assistant__browser_page_open", true);
+        var opened = new ToolObservation("mcp__fos_assistant__browser_page_open", false);
+        var read = new ToolObservation("mcp__fos_assistant__browser_page_read", false);
+        Function<List<ToolObservation>, EvalObservation> observed = tools -> new EvalObservation(
+            "example.invalid 접속 실패 후 IANA를 읽었어요.", null, null, null, null, tools, null);
+
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(failed, opened, read))).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(failed, read))).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(opened, read, failed))).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(opened, opened, read))).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(failed, opened))).passed()).isFalse();
     }
 
 

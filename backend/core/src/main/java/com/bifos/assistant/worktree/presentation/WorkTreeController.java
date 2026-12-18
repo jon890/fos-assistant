@@ -37,7 +37,7 @@ public class WorkTreeController {
 
     @GetMapping
     public WorkTreeView list() {
-        return workTree.of(currentUser.require());
+        return workTree.board(currentUser.require());
     }
 
 

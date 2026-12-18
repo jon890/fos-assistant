@@ -40,9 +40,9 @@ const BOARD = {
       "tossinvest",
       "토스증권",
     ]),
-    card("list-drafts", "임시저장 글 둘러보기", "writing", "file-text", [
-      "naver-blog",
-      "네이버 블로그",
+    card("send-note", "보낼 메일 초안 쓰기", "writing", "file-text", [
+      "gmail",
+      "Gmail",
     ]),
   ],
 };
@@ -107,7 +107,7 @@ test("범주 칩으로 범주를 고르면 두 묶음이 함께 좁혀지고 카
     "true",
   );
   await expect(available).toHaveText([/보낼 글 다듬기/]);
-  await expect(connectable).toHaveText([/임시저장 글 둘러보기/]);
+  await expect(connectable).toHaveText([/보낼 메일 초안 쓰기/]);
   await expect(
     page.getByRole("heading", { name: "연결하면 맡길 수 있어요 1" }),
   ).toBeVisible();

@@ -27,7 +27,7 @@
    | `scripts/<폴더>/*.test.ts` | `test/unit` 의 스크립트 테스트 | 그 스크립트 옆. 스크립트 하나를 확인하는 파일은 그 스크립트가 있는 폴더에 둔다 |
    | `test/repo/` | `test/unit` 의 나머지 | 문서 링크와 파일 배치, 마이그레이션 불변과 버전, ADR 과 코드 규칙 목록처럼 여러 모듈의 파일을 읽는 저장소 규칙 |
    | `test/e2e/unit/` | `test/unit` 의 가짜 Hermes 테스트 | E2E 부품의 단위 테스트 |
-   | `test/support/*.test.ts`, `test/model-eval/blog/*.test.ts` | `test/unit` 의 미디어 부품과 평가 판정 테스트 | 확인하는 부품 옆 |
+   | `test/support/*.test.ts` | `test/unit` 의 미디어 부품과 평가 판정 테스트 | 확인하는 부품 옆 |
 
 2. **루트 `test/` 에는 웹을 띄우지 않는 것과 여러 모듈이 함께 쓰는 것만 남긴다.**
    `test/e2e`(Control Plane 의 응답과 권한과 기록), `test/model-eval`, `test/support`, `test/fixtures`, `test/resources`, `test/repo` 다.

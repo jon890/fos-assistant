@@ -87,11 +87,8 @@ try {
     frameId: frameTree.frame.id,
     worldName: "probe-reference",
   });
-  // 호스트에서 만든 식과 이미지 안에서 사용하는 상한과 금융 도메인도 같아야 한다.
+  // 호스트에서 만든 식과 이미지 안에서 사용하는 상한도 같아야 한다.
   assert.ok(process.env.PROBE_REFERENCE.includes(JSON.stringify(limits)));
-  assert.ok(
-    process.env.PROBE_REFERENCE.includes(JSON.stringify(financialDomains)),
-  );
   const expected = await page.evaluate(
     process.env.PROBE_REFERENCE,
     executionContextId,

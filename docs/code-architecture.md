@@ -151,7 +151,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 | `web/test/screenshots/` | 화면 둘러보기 스크린샷 | 브라우저 테스트와 같다 |
 | `test/e2e/` | Control Plane 의 응답과 권한과 기록 | 가짜 Hermes, 백엔드, 데이터베이스. 웹은 띄우지 않는다 |
 | `test/repo/` | 문서 링크와 파일 배치, 마이그레이션 불변과 버전, ADR 과 코드 규칙 목록처럼 여러 모듈에 걸친 저장소 규칙 | 없음 |
-| `test/model-eval/` | 실제 모델이 운영 흐름에서 지시와 도구를 따르는가. CI 에서 돌지 않는다 | 운영 Control Plane, Hermes, 모델. 판정 규칙은 그 폴더의 `*.test.ts` 가 따로 검사한다 |
+| [평가 묶음](features/admin/agent-quality/README.md) | 실제 모델이 지시와 도구를 따르는가 | Control Plane, Hermes, 모델 |
 | `scripts/**/*.test.ts` | 그 스크립트의 동작. 스크립트 옆에 둔다 | 없음 |
 | `infra/local/**/*.test.ts` | 로컬 검증 스택을 준비하는 스크립트의 동작 | 없음 |
 

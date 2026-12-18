@@ -103,7 +103,7 @@ test("플러그인 README 변경은 계약 검사를 고르고 이름이 비슷�
 test("플러그인 버전 파일, CHANGELOG, assistant.json 이 바뀌면 계약과 인자 카탈로그를 함께 검사한다", () => {
   for (const file of [
     "connectors/gmail/.claude-plugin/plugin.json",
-    "connectors/naver-blog/CHANGELOG.md",
+    "connectors/gmail/CHANGELOG.md",
     "connectors/tossinvest/assistant.json",
   ]) {
     assert.deepEqual(

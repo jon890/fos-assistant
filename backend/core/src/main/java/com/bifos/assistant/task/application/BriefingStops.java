@@ -1,5 +1,7 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -47,6 +49,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -73,6 +76,8 @@ public class BriefingStops {
 
     private static final Duration RECORDED_MARGIN = Duration.ofDays(1);
     private static final String ACTION = "action:";
+    private static final String ASK = "ask:";
+    private static final String QUESTION = "question:";
 
     /** 웹 항목의 읽기 turn 을 찾아볼 앞 폭이다. 로그인 줄을 누른 날이 멈춤을 모으는 폭보다 앞일 수 있다. 읽기 turn 의 범위를 찾는 폭과 같다. */
     private static final Duration WEB_READ_SCAN = BriefingWebReads.SCAN;
@@ -86,6 +91,7 @@ public class BriefingStops {
     private final ProactiveCheckRepository checks;
     private final DelegatedAsks delegatedAsks;
     private final PlatformTransactionManager transactionManager;
+    private final ChatMessageRepository messages;
 
 
     /**
@@ -114,8 +120,46 @@ public class BriefingStops {
         read.setReadOnly(true);
         Scan scan = new Scan(owner, now.minus(window));
         List<Picked> picked = read.execute(status -> scan.pickOpen(filter));
-        logVerdicts("맡길 일", owner, scan);
+        if (filter.boardKeys().isEmpty()) {
+            logVerdicts("맡길 일", owner, scan);
+        } else {
+            // 보드와 이어 하기는 보드를 읽을 때마다 부르므로 후보마다 줄을 남기지 않고 결과별 수 한 줄로 줄인다(task-catalog 설계 PR7 응답 시간)
+            log.info("보드 이어 하기 멈춘 일 후보 userId={} asked={} results={}", owner.id(), filter.boardKeys().size(),
+                scan.verdicts.stream().collect(Collectors.groupingBy(Verdict::result, TreeMap::new, Collectors.counting())));
+        }
         return stops(Objects.requireNonNull(picked), places);
+    }
+
+
+    /**
+     * 요청자의 기록에서 그 멈춤 열쇠가 멈춘 때다. 이어 하기가 열쇠의 일을 다시 모을 앞 폭을 고정 폭이 아니라 이 때로 정한다(docs/features/agent/task-catalog/design.md
+     * 의 「보드 대기 카드의 이어 하기(PR7)」 5번). 승인과 넘기기는 그 줄의 만든 때와 넘기기를 연 때 가운데 이른 쪽, 선택 카드는 그 메시지의 만든 때, 질문은 물은 실행의
+     * 시작 때다. 꼴이 틀렸거나 남의 것이거나 없으면 비어 있다.
+     */
+    public Optional<Instant> stoppedAt(CurrentUser user, String key) {
+        var read = new TransactionTemplate(transactionManager);
+        read.setReadOnly(true);
+        try {
+            if (key.startsWith(ACTION)) {
+                return works.stoppedAt(user.id(), UUID.fromString(key.substring(ACTION.length())));
+            }
+            if (key.startsWith(ASK)) {
+                Long id = Long.valueOf(key.substring(ASK.length()));
+                return Objects.requireNonNull(read.execute(status -> messages.findById(id)
+                    .filter(message -> conversations.activeOf(user, List.of(message.conversationId())).containsKey(message.conversationId()))
+                    .map(ChatMessage::createdAt)));
+            }
+            if (key.startsWith(QUESTION)) {
+                Long id = Long.valueOf(key.substring(QUESTION.length()));
+                return Objects.requireNonNull(read.execute(status -> queries.findByIdIn(List.of(id)).stream()
+                    .filter(run -> Objects.equals(run.userId(), user.id()))
+                    .map(AgentExecution::startedAt)
+                    .findFirst()));
+            }
+        } catch (IllegalArgumentException ex) {
+            return Optional.empty();
+        }
+        return Optional.empty();
     }
 
 
@@ -169,6 +213,8 @@ public class BriefingStops {
         private Long focus;
         /** 탭이 다시 넣을 멈춤 열쇠와 놓은 시각이다. 놓은 뒤 같은 일에 새 판정 줄이 있으면 넣지 않는다. */
         private Map<String, Instant> released = Map.of();
+        /** 남길 일의 멈춤 열쇠다. 비어 있지 않으면 이 열쇠가 든 일만 상한으로 자르기 전에 남긴다({@link OpenFilter#boardKeys()}). */
+        private Set<String> boardKeys = Set.of();
         private List<StopActionRow> rows = List.of();
         private Map<Long, Conversation> active = Map.of();
         /** 답하지 않은 채 하위 작업이 끝난 질문의 열쇠와 그 까닭이다. 다시 볼 때 답함과 구분한다. */
@@ -194,6 +240,7 @@ public class BriefingStops {
         List<Picked> pickOpen(OpenFilter filter) {
             released = filter.released();
             wanted = filter.released().keySet();
+            boardKeys = filter.boardKeys();
             scan();
             return group(filter.hidden(), true);
         }
@@ -474,6 +521,10 @@ public class BriefingStops {
                 List<Found> live = BriefingStopTypes.live(stops, runs.values());
                 stops.stream().filter(stop -> !live.contains(stop)).forEach(stop -> verdict(stop, dropped));
                 if (live.isEmpty()) {
+                    continue;
+                }
+                if (open && !boardKeys.isEmpty() && live.stream().noneMatch(stop -> boardKeys.contains(stop.key()))) {
+                    live.forEach(stop -> verdict(stop, "NOT_ASKED"));
                     continue;
                 }
                 List<Found> shown = live;

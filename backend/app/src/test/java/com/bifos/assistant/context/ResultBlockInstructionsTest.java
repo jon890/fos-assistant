@@ -36,6 +36,7 @@ class ResultBlockInstructionsTest {
         assertThat(instructions)
             .containsSubsequence("# 답변 형식", HEADER, "# 도구 호출")
             .contains("<result title=\"", "<item ", "</result>", "화면은 더하지 않으므로")
+            .contains("내역을 물으면 focus=\"list\"", "총액을 물으면 focus=\"total\"", "둘 다 물으면 focus=\"list\"")
             .contains("비용 표", "지금처럼 표로 쓴다", "JSON 결과 블록과는 다른 것이다");
         assertThat(instructions(scope)).as("실행마다 같은 글이라 프롬프트 캐시를 깨지 않는다").isEqualTo(instructions);
         assertThat(instructions.split("# 정리된 결과\n\n", 2)[1].split("\n\n# 도구 호출", 2)[0])

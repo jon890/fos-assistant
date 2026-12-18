@@ -31,6 +31,8 @@ public record EvaluationUserStatus(String hermesProfile, List<String> missing) {
         PRIMARY_AGENT,
         /** 위임 대상 에이전트가 없다. */
         DELEGATE_AGENT,
+        /** 커리어 담당을 만들지 못했거나 연결이 아직 준비되지 않았다. */
+        CAREER_SPECIALIST,
         /** 미리 넣는 기억이 없다. */
         MEMORY,
         /**

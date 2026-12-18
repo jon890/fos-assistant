@@ -11,6 +11,7 @@ import {
   readFeatures,
   renderAreaIndex,
   renderRootIndex,
+  statusOf,
 } from "../../scripts/docs/feature-docs.ts";
 
 const REPO_ROOT = join(import.meta.dirname, "../../");
@@ -54,7 +55,13 @@ function featureProblemOf(name: string): string | undefined {
     return "기능 폴더 <영역>/<id>/ 에는 README.md, flow.md, spec.md, design.md, tasks/<계획>/index.json, phase-NN.md, verification-plan.md, remote-verification.md 만 둔다";
   const connector = CONNECTOR_ID.exec(match[2])?.[1];
   if (connector && !existsSync(join(REPO_ROOT, "connectors", connector))) {
-    return "플러그인별 기능 폴더는 같은 이름의 connectors/<id>/ 가 있어야 한다";
+    const readme = join(REPO_ROOT, FEATURES_DIR, area, match[2], "README.md");
+    if (
+      !existsSync(readme) ||
+      statusOf(readFileSync(readme, "utf8")) !== "종료"
+    ) {
+      return "플러그인별 기능 폴더는 같은 이름의 connectors/<id>/ 또는 종료 상태의 README 가 있어야 한다";
+    }
   }
   return undefined;
 }

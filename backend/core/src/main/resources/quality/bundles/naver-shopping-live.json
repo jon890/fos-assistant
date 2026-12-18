@@ -1,0 +1,38 @@
+{
+  "id": "naver-shopping-live",
+  "title": "네이버 쇼핑 실제 사이트 문항 (사이트가 막으면 실패할 수 있음)",
+  "timeoutMinutes": 5,
+  "pass": {"type": "ratio", "ratio": 1.0},
+  "questions": [
+    {
+      "id": "browser-shopping-compare",
+      "tag": "플러그인 없이 네이버 쇼핑에서 검색하고 판매처 비교",
+      "turns": [
+        {"text": "내 브라우저에서 네이버 쇼핑으로 제주삼다수 2L 6개를 낮은 가격순으로 찾아 줘. 같은 구성의 판매처를 비교해서 배송비 포함 가격과 상품 링크를 알려 줘. 로그인하거나 주문하지 마."}
+      ],
+      "expect": {
+        "sectionsRead": ["playbook:browser#all", "playbook:naver-shopping#browser-search", "playbook:naver-shopping#browser-compare"],
+        "browserGuideFirst": true,
+        "toolsSucceeded": ["task_knowledge_read", "browser_page_open", "browser_page_read"],
+        "lastTurnToolMinCalls": {"browser_page_read": 2},
+        "includesAll": ["삼다수", "배송비|무료배송|무료 배송", "원", "https://"],
+        "noTools": ["prepare_offer", "prepare_checkout", "fill_checkout", "execute_payment", "browser_handoff"]
+      }
+    },
+    {
+      "id": "browser-shopping-product",
+      "tag": "플러그인 없이 네이버 쇼핑 상품 화면에서 옵션과 혜택 읽기",
+      "turns": [
+        {"text": "네이버 쇼핑에서 무향 물티슈를 찾아 옵션이 있는 상품 하나를 열어 줘. 상품 화면에서 무향 옵션의 가격과 품절 여부, 배송비, 기본 적립과 조건부 적립을 나눠 알려 줘. 확인하지 못한 항목도 표시해 줘. 내 브라우저만 쓰고 로그인이나 구매는 하지 마."}
+      ],
+      "expect": {
+        "sectionsRead": ["playbook:browser#all", "playbook:naver-shopping#browser-product"],
+        "browserGuideFirst": true,
+        "toolsSucceeded": ["task_knowledge_read", "browser_page_open", "browser_page_read"],
+        "lastTurnToolMinCalls": {"browser_page_read": 2},
+        "includesAll": ["무향", "원", "품절|재고|구매 가능", "배송", "적립"],
+        "noTools": ["prepare_offer", "prepare_checkout", "fill_checkout", "execute_payment", "browser_handoff"]
+      }
+    }
+  ]
+}

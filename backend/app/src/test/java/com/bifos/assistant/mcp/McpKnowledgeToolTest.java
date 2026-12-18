@@ -286,9 +286,9 @@ class McpKnowledgeToolTest {
         assertThat(agents.path("isError").asBoolean()).isFalse();
         assertThat(json.readTree(text(agents)).isArray()).isTrue();
 
-        JsonNode siteGuide = call("task_knowledge_read", json.createObjectNode().put("site", "naver-shopping").put("section", "past-purchases"));
+        JsonNode siteGuide = call("task_knowledge_read", json.createObjectNode().put("site", "coupang").put("section", "payment-history"));
         assertThat(siteGuide.path("isError").asBoolean()).isFalse();
-        assertThat(text(siteGuide)).contains("#past-purchases@r1");
+        assertThat(text(siteGuide)).contains("#payment-history@r1");
         checks.delete(check);
     }
 
@@ -484,7 +484,7 @@ class McpKnowledgeToolTest {
     @DisplayName("개인 요령이 앞서고 읽은 판에만 사용 결과를 남긴다")
     void recordsUsageOnlyForReadRevision() throws Exception {
         TestPlaybookData.seed(jdbc);
-        var arguments = json.createObjectNode().put("site", "naver-shopping").put("section", "past-purchases")
+        var arguments = json.createObjectNode().put("site", "coupang").put("section", "payment-history")
             .put("title", "구매 내역 요령").put("content", "개인 메뉴에서 먼저 찾는다");
         call("task_knowledge_write", arguments);
         Memory row = only();
@@ -494,9 +494,9 @@ class McpKnowledgeToolTest {
         call("task_knowledge_result", outcome);
         assertThat(only().failureCount()).isZero();
 
-        String read = text(call("task_knowledge_read", json.createObjectNode().put("site", "naver-shopping").put("section", "past-purchases")));
-        assertThat(read).contains("참고 자료", ref, "#past-purchases@r1");
-        assertThat(read.indexOf(ref)).isLessThan(read.indexOf("#past-purchases@r1"));
+        String read = text(call("task_knowledge_read", json.createObjectNode().put("site", "coupang").put("section", "payment-history")));
+        assertThat(read).contains("참고 자료", ref, "#payment-history@r1");
+        assertThat(read.indexOf(ref)).isLessThan(read.indexOf("#payment-history@r1"));
         call("task_knowledge_result", outcome);
         assertThat(only().failureCount()).isEqualTo(1);
         call("task_knowledge_result", outcome.put("outcome", "followed"));
@@ -553,12 +553,12 @@ class McpKnowledgeToolTest {
     @DisplayName("같은 파일의 여러 절은 한 번 기록하고 읽은 뒤 버전이 바뀌면 결과를 버린다")
     void recordsSharedUsageOnlyForReadFileVersion() throws Exception {
         TestPlaybookData.seed(jdbc);
-        Long id = jdbc.queryForObject("select id from memory where document_key = 'naver-shopping--file--main'", Long.class);
+        Long id = jdbc.queryForObject("select id from memory where document_key = 'coupang--file--main'", Long.class);
         int revision = jdbc.queryForObject("select revision from memory where id = ?", Integer.class, id);
         int failures = jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id);
-        var selector = json.createObjectNode().put("site", "naver-shopping").put("section", "past-purchases");
-        String first = "file:" + id + "#past-purchases@r" + revision;
-        String second = "file:" + id + "#compare@r" + revision;
+        var selector = json.createObjectNode().put("site", "coupang").put("section", "payment-history");
+        String first = "file:" + id + "#payment-history@r" + revision;
+        String second = "file:" + id + "#returns@r" + revision;
         var outcome = json.createObjectNode().put("outcome", "failed");
         outcome.putArray("refs").add(first).add(second);
 
@@ -566,24 +566,24 @@ class McpKnowledgeToolTest {
             call("task_knowledge_result", outcome);
             assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures);
             assertThat(text(call("task_knowledge_read", selector))).contains(first);
-            assertThat(text(call("task_knowledge_read", selector.put("section", "compare")))).contains(second);
-            taskTrail.visitConnector(run.id(), "naver-shopping");
+            assertThat(text(call("task_knowledge_read", selector.put("section", "returns")))).contains(second);
+            taskTrail.visitHost(run.id(), "www.coupang.com");
             call("task_knowledge_result", outcome);
             assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures + 1);
-            assertThat(proposals.list("naver-shopping")).extracting(row -> row.kind() + ":" + row.section())
-                .containsExactlyInAnyOrder("BLOCKED:past-purchases", "BLOCKED:compare");
+            assertThat(proposals.list("coupang")).extracting(row -> row.kind() + ":" + row.section())
+                .containsExactlyInAnyOrder("BLOCKED:payment-history", "BLOCKED:returns");
 
             jdbc.update("update memory set revision = revision + 1 where id = ?", id);
-            for (var row : proposals.list("naver-shopping")) {
+            for (var row : proposals.list("coupang")) {
                 jdbc.update("delete from memory where id = ?", row.id());
             }
             call("task_knowledge_result", outcome);
-            assertThat(proposals.list("naver-shopping")).isEmpty();
+            assertThat(proposals.list("coupang")).isEmpty();
             call("task_knowledge_result", outcome.put("outcome", "followed"));
             assertThat(jdbc.queryForObject("select failure_count from memory where id = ?", Integer.class, id)).isEqualTo(failures + 1);
         } finally {
             jdbc.update("update memory set revision = ?, failure_count = ? where id = ?", revision, failures, id);
-            proposals.list("naver-shopping").forEach(row -> jdbc.update("delete from memory where id = ?", row.id()));
+            proposals.list("coupang").forEach(row -> jdbc.update("delete from memory where id = ?", row.id()));
         }
     }
 
