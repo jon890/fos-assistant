@@ -87,8 +87,14 @@ export function CategoryIcon({ filter }: { filter: CategoryFilter }) {
   return <Icon aria-hidden className="size-4 shrink-0" />;
 }
 
-/** 카드 왼쪽의 아이콘 상자다. 색은 범주, 그림은 사례가 정한다 */
-export function CardIcon({ card }: { card: UseCaseCard }) {
+/** 카드 왼쪽의 아이콘 상자다. 색은 범주, 그림은 사례가 정한다. `small` 은 연결 화면 예시 줄처럼 한 줄 높이에 넣을 때 쓴다 */
+export function CardIcon({
+  card,
+  small = false,
+}: {
+  card: UseCaseCard;
+  small?: boolean;
+}) {
   const name = iconOf(card);
   const Icon = name === null ? DEFAULT_CARD_ICON : CARD_ICONS[name];
   return (
@@ -97,11 +103,12 @@ export function CardIcon({ card }: { card: UseCaseCard }) {
       data-category={categoryOf(card)}
       data-icon={name ?? "default"}
       className={cn(
-        "grid size-10 shrink-0 place-items-center rounded-md",
+        "grid shrink-0 place-items-center rounded-md",
+        small ? "size-7" : "size-10",
         CATEGORY_LOOK[categoryOf(card)].tone,
       )}
     >
-      <Icon aria-hidden className="size-5" />
+      <Icon aria-hidden className={small ? "size-4" : "size-5"} />
     </span>
   );
 }
