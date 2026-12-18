@@ -6,7 +6,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
@@ -101,9 +100,15 @@ public final class PaymentOrderMatch {
         }
         PaymentApproval matched = orders.get(matchedOrder - 1);
         // 같은 상품을 다른 가격으로 다시 승인했을 수 있어 봉인한 승인값끼리 상품, 옵션, 수량이 같은 것을 함께 본다. 수량이 다른 승인은 금액도 달라 섞지 않는다
-        return orders.stream().filter(order -> Objects.equals(order.product(), matched.product()) && order.options().equals(matched.options())
-            && order.quantity() == matched.quantity())
+        return orders.stream().filter(order -> sameApproved(order, matched))
             .anyMatch(order -> order.withinApproved(line.amountKrw()));
+    }
+
+
+    /** 승인할 때마다 화면에서 다시 읽은 값이라 상품 이름의 띄어쓰기와 기호, 옵션의 순서는 차이로 보지 않는다. */
+    private static boolean sameApproved(PaymentApproval left, PaymentApproval right) {
+        return normalize(left.product()).equals(normalize(right.product())) && left.quantity() == right.quantity()
+            && left.options().stream().sorted().toList().equals(right.options().stream().sorted().toList());
     }
 
 

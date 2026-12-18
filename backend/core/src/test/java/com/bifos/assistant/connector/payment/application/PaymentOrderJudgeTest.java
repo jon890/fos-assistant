@@ -22,6 +22,8 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** 결제 내역 판정 모델에 무엇을 보내고 답을 어떻게 받는지 본다. 답이 틀린 모양이면 다시 누르지 않는 쪽인 애매여야 한다. */
 class PaymentOrderJudgeTest {
@@ -122,6 +124,31 @@ class PaymentOrderJudgeTest {
 
         assertThat(verdict.result()).isEqualTo(Result.AMBIGUOUS);
         assertThat(called.get()).as("판정을 부르지 않는다").isNull();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"1\"", "1.5", "2147483648", "null", "true"})
+    @DisplayName("모델이 고른 번호가 글자, 소수, int 범위 밖, null 이면 번호가 없는 것으로 본다")
+    void brokenNumberIsMissing(String number) {
+        var line = PaymentOrderJudge.parse("{\"verdict\":\"FOUND\",\"matchedLine\":" + number + ",\"matchedOrder\":1}");
+        var order = PaymentOrderJudge.parse("{\"verdict\":\"FOUND\",\"matchedLine\":1,\"matchedOrder\":" + number + "}");
+
+        assertThat(line.matchedLine()).isNull();
+        assertThat(line.matchedOrder()).isEqualTo(1);
+        assertThat(order.matchedLine()).isEqualTo(1);
+        assertThat(order.matchedOrder()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("모델이 번호 칸을 빠뜨리면 번호가 없는 것으로 본다")
+    void missingNumberIsNull() {
+        var verdict = PaymentOrderJudge.parse("{\"verdict\":\"FOUND\",\"reason\":\"같은 주문이다\"}");
+
+        assertThat(verdict.result()).isEqualTo(Result.FOUND);
+        assertThat(verdict.matchedLine()).isNull();
+        assertThat(verdict.matchedOrder()).isNull();
     }
 
 

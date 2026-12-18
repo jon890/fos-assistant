@@ -93,6 +93,17 @@ class PaymentOrderMatchTest {
 
 
     @Test
+    @DisplayName("다시 승인할 때 상품 이름의 띄어쓰기나 기호, 옵션의 순서만 달라진 승인은 같은 주문의 승인액으로 함께 본다")
+    void approvalNotationDoesNotSplitCeiling() {
+        var first = new PaymentApproval("무선 키보드 K-10", List.of("블랙", "적축"), 1, 39_000, 42_000);
+        var again = new PaymentApproval("무선키보드 K10", List.of("적축", "블랙"), 1, 36_000, 36_000);
+        var other = new PaymentApproval("무선키보드 K10", List.of("적축", "화이트"), 1, 36_000, 36_000);
+        assertThat(found(List.of(first, again), 1, 2, priced(42_000L))).as("표기와 순서만 다르다").isEqualTo(Result.FOUND);
+        assertThat(found(List.of(first, other), 1, 2, priced(42_000L))).as("옵션이 다르다").isEqualTo(Result.AMBIGUOUS);
+    }
+
+
+    @Test
     @DisplayName("모델이 고른 줄이나 주문의 번호가 없거나 범위를 벗어나면 애매다")
     void invalidNumbersAreAmbiguous() {
         for (Integer number : Arrays.asList(null, 0, -1, 2)) {
