@@ -45,6 +45,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -59,6 +60,9 @@ import java.util.stream.Stream;
  */
 final class WorkTreeItems {
     /** 사람이 답할 차례인 승인 상태다. 결과 모름과 실행하지 못한 줄은 입구가 확인하지 않은 줄만 준다. */
+    private static final String ACTION = "action:";
+    private static final String ASK = "ask:";
+    private static final String QUESTION = "question:";
     private static final Set<ActionStatus> WAITING_STATUSES = Set.of(ActionStatus.PENDING, ActionStatus.WAITING, ActionStatus.UNKNOWN,
         ActionStatus.REJECTED);
 
@@ -67,6 +71,22 @@ final class WorkTreeItems {
     private final Map<Long, ConversationFact> conversations;
     private final ConversationFact room;
     private final Map<UUID, WaitingApproval> cardRows;
+    /** 대기 항목 열쇠마다 그 항목이 담는 멈춤 열쇠와 가장 이른 멈춤 시각이다. 보드의 이어 하기 열쇠를 묻는 데 쓴다. */
+    private final Map<String, Stops> stops = new LinkedHashMap<>();
+
+
+    /**
+     * 대기 항목 하나가 담는 멈춤이다(docs/features/agent/task-catalog/design.md 의 「보드 대기 카드의 이어 하기(PR7)」 표).
+     *
+     * @param keys 멈춤 열쇠(action:, ask:, question:)
+     * @param at 가장 이른 멈춤 시각. 모르면 null 이다
+     */
+    record Stops(Set<String> keys, Instant at) {
+
+        Stops {
+            keys = Set.copyOf(keys);
+        }
+    }
 
 
     /**
@@ -84,6 +104,12 @@ final class WorkTreeItems {
         this.conversations = new HashMap<>(conversations);
         this.room = room;
         this.cardRows = cardRows;
+    }
+
+
+    /** {@link #build} 가 만든 대기 항목마다의 멈춤이다. build 뒤에 읽는다. */
+    Map<String, Stops> stops() {
+        return Map.copyOf(stops);
     }
 
 
@@ -184,9 +210,16 @@ final class WorkTreeItems {
                 view.answerExecutionId() == null ? view.anchorMessageId() : null, card.key());
         }
         Instant changedAt = card.changedAt() != null ? card.changedAt() : view.startedAt();
+        if (column == WorkTreeColumnView.WAITING) {
+            Set<String> keys = new HashSet<>();
+            card.rows().forEach(row -> keys.add(ACTION + row.publicId()));
+            card.executionIds().forEach(id -> keys.add(QUESTION + id));
+            // 카드의 줄에는 만든 때가 없고 질문 시각도 없어 카드에서 가장 이른 시작 때를 쓴다(설계 PR7 1번)
+            stops.put(card.key(), new Stops(keys, card.startedAt() != null ? card.startedAt() : changedAt));
+        }
         return new WorkTreeItem(card.key(), WorkTreeKindView.TASK, column, title, label(view.agent()), changedAt,
             taskNow(card, column, ended), steps,
-            chat, elsewhere(conversation), ended, List.of());
+            chat, elsewhere(conversation), ended, List.of(), null);
     }
 
 
@@ -335,24 +368,35 @@ final class WorkTreeItems {
             })
             .toList();
         String key = group.size() == 1 ? "approval:" + first.publicId() : "approvals:" + first.publicId();
+        if (waiting) {
+            stops.put(key, new Stops(group.stream().map(row -> ACTION + row.publicId()).collect(Collectors.toSet()),
+                group.stream().map(WorkTreeItems::stoppedAt).min(Comparator.naturalOrder()).orElse(null)));
+        }
         ConversationFact conversation = conversations.get(first.conversationId());
         return new WorkTreeItem(key, WorkTreeKindView.APPROVAL, waiting ? WorkTreeColumnView.WAITING : WorkTreeColumnView.RUNNING, first.title(), null,
-            changedAt, now, steps, place(conversation, first.originExecutionId()), elsewhere(conversation), false, List.of());
+            changedAt, now, steps, place(conversation, first.originExecutionId()), elsewhere(conversation), false, List.of(), null);
+    }
+
+
+    /** 승인과 넘기기 줄이 멈춘 때다. 만든 때와 넘기기를 연 때 가운데 이른 쪽이다. */
+    private static Instant stoppedAt(WaitingApproval row) {
+        return row.handoffAt() != null && row.handoffAt().isBefore(row.createdAt()) ? row.handoffAt() : row.createdAt();
     }
 
 
     /** 승인 상태가 없는 넘기기 줄이다. 로그인 카드도 이 줄이다. 제목은 플러그인 이름이고 단계는 {@code now.need} 가 갖는다. */
     private WorkTreeItem handoff(WaitingApproval row, ConversationFact conversation) {
+        stops.put("handoff:" + row.publicId(), new Stops(Set.of(ACTION + row.publicId()), stoppedAt(row)));
         return new WorkTreeItem("handoff:" + row.publicId(), WorkTreeKindView.HANDOFF, WorkTreeColumnView.WAITING, row.pluginName(), null,
             row.handoffAt(), new WorkTreeNow(WorkTreeWaitView.HANDOFF, row.need().wire(), row.pluginName(), null, null, null, null, null, false, null),
-            List.of(), place(conversation, row.originExecutionId()), elsewhere(conversation), false, List.of());
+            List.of(), place(conversation, row.originExecutionId()), elsewhere(conversation), false, List.of(), null);
     }
 
 
     private WorkTreeItem followUp(FollowUpSnapshot followUp) {
         return new WorkTreeItem("follow-up:" + followUp.publicId(), WorkTreeKindView.FOLLOW_UP, WorkTreeColumnView.WAITING, followUp.title(), null,
             followUp.updatedAt(), new WorkTreeNow(WorkTreeWaitView.FOLLOW_UP, null, null, null, null, null, followUp.dueAt(), null, false, null), List.of(),
-            place(conversations.get(followUp.conversationId()), followUp.proposedByExecutionId()), false, false, List.of());
+            place(conversations.get(followUp.conversationId()), followUp.proposedByExecutionId()), false, false, List.of(), null);
     }
 
 
@@ -363,9 +407,10 @@ final class WorkTreeItems {
             .map((Question question) -> new WorkTreeStep(WorkTreeStepKindView.QUESTION, question.header(), question.text(), null, null, null, null,
                 null, false, null, false))
             .toList();
+        stops.put("ask:" + ask.messageId(), new Stops(Set.of(ASK + ask.messageId()), ask.createdAt()));
         return new WorkTreeItem("ask:" + ask.messageId(), WorkTreeKindView.ASK, WorkTreeColumnView.WAITING, title, null, ask.createdAt(),
             new WorkTreeNow(WorkTreeWaitView.ASK, null, title, null, null, null, null, null, false, null), steps, place(room, ask.executionId()), false, false,
-            List.of());
+            List.of(), null);
     }
 
 

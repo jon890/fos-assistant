@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import {
   deltaDirection,
+  RESULT_LIST_PREVIEW_ITEMS,
   resultLayout,
   type ResultBlock,
   type ResultItem,
@@ -13,7 +14,7 @@ import { ResumeControls } from "./briefing-resume";
 import { ResultItemPhoto, type PhotoMessage } from "./result-item-photo";
 
 /**
- * 답 안의 정리된 결과 블록을 카드로 그린다. 모양은 `resultLayout` 이 값이 있는 항목 수로 고른다(warm-companion 설계 "결과 블록(PR3)").
+ * 답 안의 정리된 결과 블록을 질문의 요점에 맞는 카드로 그린다(warm-companion 설계 "결과 블록(PR3)").
  *
  * 합계와 값은 에이전트가 쓴 글자 그대로다. 차이 알약은 늘고 줄음을 좋고 나쁨으로 칠하지 않고 중립색의 화살표와 글자로 보인다.
  * 카드는 마크다운 조각 밖에 대화 폭으로 놓인다.
@@ -47,10 +48,54 @@ export function ResultCard({
         />
       ) : layout === "receipt" ? (
         <ReceiptBody block={block} photoMessage={photoMessage} />
+      ) : layout === "list" ? (
+        <ListBody block={block} photoMessage={photoMessage} />
       ) : (
         <FoldedBody block={block} photoMessage={photoMessage} />
       )}
     </section>
+  );
+}
+
+function ListBody({
+  block,
+  photoMessage,
+}: {
+  block: ResultBlock;
+  photoMessage?: PhotoMessage;
+}) {
+  const count = block.items.length;
+  const remaining = block.items.slice(RESULT_LIST_PREVIEW_ITEMS);
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="min-w-0 break-words text-base font-semibold">
+          {block.title}
+        </h3>
+        <span className="shrink-0 text-sm font-medium tabular-nums text-foreground-soft">
+          {count}건
+        </span>
+      </div>
+      <div>
+        <ItemRows
+          items={block.items.slice(0, RESULT_LIST_PREVIEW_ITEMS)}
+          photoMessage={photoMessage}
+        />
+        {remaining.length > 0 ? (
+          <FoldedItems
+            items={remaining}
+            photoMessage={photoMessage}
+            remaining
+          />
+        ) : null}
+      </div>
+      {block.total !== null ? (
+        <TotalLine label={`전체 ${count}건 합계`} total={block.total} />
+      ) : null}
+      {block.delta !== null ? (
+        <DeltaPill delta={block.delta} since={block.since} />
+      ) : null}
+    </>
   );
 }
 
@@ -108,12 +153,18 @@ function ReceiptBody({
       <Summary block={block} />
       <ItemRows items={block.items} photoMessage={photoMessage} />
       {block.total !== null ? (
-        <p className="flex items-baseline justify-between gap-3 border-t border-border pt-2.5 text-sm font-semibold">
-          <span>합계</span>
-          <span className="tabular-nums">{block.total}</span>
-        </p>
+        <TotalLine label="합계" total={block.total} />
       ) : null}
     </>
+  );
+}
+
+function TotalLine({ label, total }: { label: string; total: string }) {
+  return (
+    <p className="flex items-baseline justify-between gap-3 border-t border-border pt-2.5 text-sm font-semibold">
+      <span>{label}</span>
+      <span className="tabular-nums">{total}</span>
+    </p>
   );
 }
 
@@ -124,34 +175,69 @@ function FoldedBody({
   block: ResultBlock;
   photoMessage?: PhotoMessage;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const listId = useId();
   return (
     <>
       <Summary block={block} />
-      <button
-        type="button"
-        data-testid="result-toggle"
-        aria-expanded={expanded}
-        aria-controls={listId}
-        onClick={() => setExpanded((open) => !open)}
-        className="flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-border px-3 text-sm font-semibold transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      >
-        내역 {block.items.length}건
-        <ChevronDown
-          aria-hidden
-          className={cn(
-            "size-4 transition-transform",
-            expanded && "rotate-180",
-          )}
+      <FoldedItems items={block.items} photoMessage={photoMessage} />
+    </>
+  );
+}
+
+function FoldedItems({
+  items,
+  photoMessage,
+  remaining = false,
+}: {
+  items: ResultItem[];
+  photoMessage?: PhotoMessage;
+  remaining?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+  const toggle = (
+    <button
+      type="button"
+      data-testid="result-toggle"
+      aria-expanded={expanded}
+      aria-controls={listId}
+      onClick={() => setExpanded((open) => !open)}
+      className={cn(
+        "flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-border px-3 text-sm font-semibold transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        remaining && "mt-3",
+      )}
+    >
+      {remaining
+        ? expanded
+          ? "접기"
+          : `나머지 ${items.length}건 더 보기`
+        : `내역 ${items.length}건`}
+      <ChevronDown
+        aria-hidden
+        className={cn("size-4 transition-transform", expanded && "rotate-180")}
+      />
+    </button>
+  );
+  // 높이가 움직이도록 접힌 동안에도 그려 둔다. 접힌 내용에는 초점과 화면 읽기가 닿지 않게 한다.
+  const rows = (
+    <div className="collapsible" data-open={expanded}>
+      <div id={listId} aria-hidden={!expanded} inert={!expanded}>
+        <ItemRows
+          items={items}
+          photoMessage={photoMessage}
+          continuation={remaining}
         />
-      </button>
-      {/* 높이가 움직이도록 접힌 동안에도 그려 둔다. 접힌 내용에는 초점과 화면 읽기가 닿지 않게 한다. */}
-      <div className="collapsible" data-open={expanded}>
-        <div id={listId} aria-hidden={!expanded} inert={!expanded}>
-          <ItemRows items={block.items} photoMessage={photoMessage} />
-        </div>
       </div>
+    </div>
+  );
+  return remaining ? (
+    <>
+      {rows}
+      {toggle}
+    </>
+  ) : (
+    <>
+      {toggle}
+      {rows}
     </>
   );
 }
@@ -160,12 +246,19 @@ function FoldedBody({
 function ItemRows({
   items,
   photoMessage,
+  continuation = false,
 }: {
   items: ResultItem[];
   photoMessage?: PhotoMessage;
+  continuation?: boolean;
 }) {
   return (
-    <ul className="flex flex-col gap-2.5 border-t border-dashed border-border pt-3">
+    <ul
+      className={cn(
+        "flex flex-col gap-2.5",
+        continuation ? "pt-2.5" : "border-t border-dashed border-border pt-3",
+      )}
+    >
       {items.map((item, index) => (
         <li
           key={index}

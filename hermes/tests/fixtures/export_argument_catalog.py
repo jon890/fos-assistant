@@ -16,7 +16,7 @@ package.__path__ = [str(REPO / "hermes/plugins/dashboard-profile-api")]
 sys.modules[PACKAGE] = package
 manifest = importlib.import_module(PACKAGE + ".connector_manifest")
 catalog = {}
-for name in ("gmail", "naver-blog"):
+for name in ("gmail",):
     loaded = manifest._load_connector(name, {
         "root": REPO / "connectors" / name, "command": sys.executable, "env": {}})
     declared = json.loads((REPO / "connectors" / name / "assistant.json").read_text())

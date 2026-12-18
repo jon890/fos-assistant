@@ -1,4 +1,4 @@
-"""합성 원고로 실제 Python, TS MCP SDK와 private HTTP 경계를 검사한다."""
+"""합성 원고로 실제 Python, JS MCP SDK와 private HTTP 경계를 검사한다."""
 
 import asyncio
 import copy
@@ -24,7 +24,8 @@ import test_connector_manifest as base
 from test_connector_call import collected_logs
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-CONNECTOR = REPO / "connectors/naver-blog"
+SDK = REPO / "connectors/gmail/node_modules"
+GOLDEN = REPO / "test/resources/content-snapshot-v1.json"
 SNAPSHOT = {"protocol": "content-snapshot-v1", "compile_tool": "compile_content_snapshot",
             "start_tool": "start_content_snapshot", "status_tool": "content_snapshot_status",
             "capabilities": {"compile": True, "start": False, "status": False}}
@@ -36,9 +37,16 @@ class ConnectorSnapshotTest(base.ConnectorGateCase):
         super().setUp()
         self.module = sys.modules[self.plugin.__name__ + ".connector_snapshot"]
         self.rewrite("connector.json", lambda value: value.update(snapshot=copy.deepcopy(SNAPSHOT)))
-        bundle = CONNECTOR / "dist/naver-blog-mcp.js"
-        self.assertTrue(bundle.is_file(), "먼저 bun run build를 실행한다")
-        shutil.copyfile(bundle, self.connector_root / "snapshot.js")
+        self.golden = json.loads(GOLDEN.read_text())
+        self.snapshot_program = (
+            'import {McpServer} from ' + json.dumps(str(SDK / "@modelcontextprotocol/sdk/dist/esm/server/mcp.js")) + ';\n'
+            'import {StdioServerTransport} from ' + json.dumps(str(SDK / "@modelcontextprotocol/sdk/dist/esm/server/stdio.js")) + ';\n'
+            'const result = ' + json.dumps(self.empty_snapshot(), ensure_ascii=False) + ';\n'
+            'const server = new McpServer({name:"fixture",version:"1"});\n'
+            'server.registerTool("compile_content_snapshot",{annotations:{readOnlyHint:true}},'
+            'async () => ({content:[{type:"text",text:JSON.stringify(result)}],structuredContent:result}));\n'
+            'await server.connect(new StdioServerTransport());\n')
+        (self.connector_root / "snapshot.js").write_text(self.snapshot_program)
         self.rewrite(".mcp.json", lambda value: value["mcpServers"]["demo"].update(
             args=["${CLAUDE_PLUGIN_ROOT}/snapshot.js"]))
         self.operator_list({base.DEMO: {"root": str(self.connector_root), "command": shutil.which("bun"),
@@ -54,9 +62,20 @@ class ConnectorSnapshotTest(base.ConnectorGateCase):
         (self.profile / self.plugin.MANAGED_MARKER).touch()
         (self.profile / ".env").write_text("DEMO_TOKEN=connector-only\nOTHER_TOKEN=profile-only\n")
         self.install_state()
-        self.golden = json.loads((CONNECTOR / "tests/fixtures/content-snapshot-v1.json").read_text())
         self.args = {"canonicalDraft": {**self.golden["draft"], "blocks": []}, "resolvedAssets": []}
         self.body = {"profile": "alice", "operation": "compile", "args": self.args}
+
+    def empty_snapshot(self):
+        expected = copy.deepcopy(self.golden["snapshot"])
+        expected.update(canonicalBlocks=[], assetManifest=[], photoNotes={})
+        expected["payload"].update(body="")
+        expected["payload"].pop("photo_dir", None)
+        payload = expected["payload"]
+        sha = lambda value: hashlib.sha256(self.module._json_bytes(value)).hexdigest()
+        expected["payloadFingerprint"] = sha([payload["title"], payload["category"], payload["tags"], "", None])
+        expected["snapshotHash"] = sha([1, "content-compiler-v1", expected["draftId"], expected["revision"],
+                                        [], [], expected["payloadFingerprint"], []])
+        return expected
 
     def install_state(self, bind=True):
         manifest = self.plugin._connector_manifest(base.DEMO)
@@ -90,16 +109,7 @@ class ConnectorSnapshotTest(base.ConnectorGateCase):
         self.assertEqual(status, 200, answer)
         self.assertEqual(answer["capabilities"], SNAPSHOT["capabilities"])
         result = answer["result"]
-        expected = copy.deepcopy(self.golden["snapshot"])
-        expected.update(canonicalBlocks=[], assetManifest=[], photoNotes={})
-        expected["payload"].update(body="")
-        expected["payload"].pop("photo_dir", None)
-        payload = expected["payload"]
-        sha = lambda value: hashlib.sha256(self.module._json_bytes(value)).hexdigest()
-        expected["payloadFingerprint"] = sha([payload["title"], payload["category"], payload["tags"], "", None])
-        expected["snapshotHash"] = sha([1, "content-compiler-v1", expected["draftId"], expected["revision"],
-                                        [], [], expected["payloadFingerprint"], []])
-        self.assertEqual(result, expected)
+        self.assertEqual(result, self.empty_snapshot())
         catalog_status, catalog_entries = asyncio.run(self.http(path=base.CATALOG, method="GET"))
         self.assertEqual(catalog_status, 200)
         catalog = catalog_entries[0]
@@ -150,14 +160,11 @@ class ConnectorSnapshotTest(base.ConnectorGateCase):
             "UNRELATED_PROFILE_SECRET=synthetic-only\nFOS_CONTENT_SAVE_TICKET=synthetic-only\n")
         proof = self.base / "child-env.json"
         (self.connector_root / "snapshot.js").write_text(
-            "import {runServer} from " + json.dumps(str(CONNECTOR / "dist/naver-blog-mcp.js")) + ";\n"
             "await Bun.write(" + json.dumps(str(proof)) + ", JSON.stringify({"
             "unrelated: Object.hasOwn(process.env, 'UNRELATED_PROFILE_SECRET'),"
             "reserved: Object.hasOwn(process.env, 'FOS_CONTENT_SAVE_TICKET')}));\n"
-            "await runServer();\n")
-        declared = json.loads((CONNECTOR / ".mcp.json").read_text())["mcpServers"]["naver-blog"]["args"]
-        self.assertIn("--no-env-file", declared)
-        current_args = [arg.replace("/dist/naver-blog-mcp.js", "/snapshot.js") for arg in declared]
+            + self.snapshot_program)
+        current_args = ["--no-env-file", "${CLAUDE_PLUGIN_ROOT}/snapshot.js"]
         previous = os.getcwd()
         try:
             os.chdir(launch)
@@ -230,9 +237,9 @@ class ConnectorSnapshotTest(base.ConnectorGateCase):
         self.enable_jobs()
         # 실제 Python SDK·Bun 자식이 정확한 private 도구와 annotation을 협상한다.
         (self.connector_root / "snapshot.js").write_text(
-            'import {McpServer} from ' + json.dumps(str(CONNECTOR / "node_modules/@modelcontextprotocol/sdk/dist/esm/server/mcp.js")) + ';\n'
-            'import {StdioServerTransport} from ' + json.dumps(str(CONNECTOR / "node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js")) + ';\n'
-            'import {z} from ' + json.dumps(str(CONNECTOR / "node_modules/zod/index.js")) + ';\n'
+            'import {McpServer} from ' + json.dumps(str(SDK / "@modelcontextprotocol/sdk/dist/esm/server/mcp.js")) + ';\n'
+            'import {StdioServerTransport} from ' + json.dumps(str(SDK / "@modelcontextprotocol/sdk/dist/esm/server/stdio.js")) + ';\n'
+            'import {z} from ' + json.dumps(str(SDK / "zod/index.js")) + ';\n'
             'const op = process.argv.at(-1), server = new McpServer({name:"fixture",version:"1"});\n'
             'server.registerTool(op === "start" ? "start_content_snapshot" : "content_snapshot_status", '
             '{inputSchema:{stamp:z.any(),snapshot:z.any().optional(),jobId:z.string().optional(),ticket:z.string().optional()},'
@@ -435,9 +442,9 @@ class ConnectorSnapshotTest(base.ConnectorGateCase):
     def test_actual_sdk_status_not_found_reaches_control_plane_as_error_code(self):
         self.enable_jobs()
         (self.connector_root / "snapshot.js").write_text(
-            'import {McpServer} from ' + json.dumps(str(CONNECTOR / "node_modules/@modelcontextprotocol/sdk/dist/esm/server/mcp.js")) + ';\n'
-            'import {StdioServerTransport} from ' + json.dumps(str(CONNECTOR / "node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js")) + ';\n'
-            'import {z} from ' + json.dumps(str(CONNECTOR / "node_modules/zod/index.js")) + ';\n'
+            'import {McpServer} from ' + json.dumps(str(SDK / "@modelcontextprotocol/sdk/dist/esm/server/mcp.js")) + ';\n'
+            'import {StdioServerTransport} from ' + json.dumps(str(SDK / "@modelcontextprotocol/sdk/dist/esm/server/stdio.js")) + ';\n'
+            'import {z} from ' + json.dumps(str(SDK / "zod/index.js")) + ';\n'
             'const server = new McpServer({name:"fixture",version:"1"});\n'
             'server.registerTool("content_snapshot_status", {inputSchema:{stamp:z.any()},annotations:{readOnlyHint:true}}, '
             'async () => ({isError:true,content:[{type:"text",text:JSON.stringify({error:"not_found"})}]}));\n'

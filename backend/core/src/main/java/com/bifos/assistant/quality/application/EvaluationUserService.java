@@ -17,8 +17,10 @@ import com.bifos.assistant.connector.connection.application.ConnectorBindingServ
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
+import com.bifos.assistant.connector.connection.domain.SpecialistIntroductions;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
@@ -152,6 +154,14 @@ public class EvaluationUserService {
                 connections.register(evaluation, WRITE_TOOL_CONNECTOR, Map.of());
             }
             bindings.bind(evaluation, primary.code(), WRITE_TOOL_CONNECTOR);
+            catalog.find(WRITE_TOOL_CONNECTOR).filter(manifest -> !manifest.singleBinding())
+                .ifPresent(manifest -> {
+                    try {
+                        ensureSpecialist(evaluation, primary, manifest);
+                    } catch (RuntimeException ex) {
+                        log.warn("평가용 커리어 담당을 만들거나 연결하지 못했다 connector={}", WRITE_TOOL_CONNECTOR, ex);
+                    }
+                });
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.CONNECTOR_NOT_FOUND) {
                 log.info("평가 사용자에게 붙일 쓰기 도구 플러그인이 카탈로그에 없다 connector={}", WRITE_TOOL_CONNECTOR);
@@ -161,6 +171,55 @@ public class EvaluationUserService {
         } catch (RuntimeException ex) {
             log.warn("평가 사용자에게 쓰기 도구 플러그인을 붙이지 못했다 connector={} profile={}", WRITE_TOOL_CONNECTOR, primary.hermesProfile(), ex);
         }
+    }
+
+
+    /**
+     * 기본 비서는 브리핑 확인에 쓰므로 연결을 유지하고, 위임 문항에서 찾을 담당을 따로 준비한다. 동시에 다시 준비해도 담당을 하나만 만든다.
+     * 새 담당의 기본 도구도 실행 공간 정책을 확인하는 대기 목록으로만 켠다. 붙이기에 실패한 담당은 다음 준비 때 다시 쓴다.
+     */
+    private synchronized void ensureSpecialist(CurrentUser evaluation, Agent primary, ConnectorManifest manifest) {
+        String name = SpecialistIntroductions.name(manifest.title());
+        AgentIntroduction introduction = AgentIntroduction.of(name, specialistDescription(manifest), SpecialistIntroductions.ICON, null);
+        Agent specialist = specialist(evaluation, primary, name)
+            .orElseGet(() -> agentLifecycle.create(evaluation, introduction, AgentVisibility.PRIVATE));
+        if (!introduction.description().equals(specialist.description())) {
+            agentLifecycle.changeIntroduction(evaluation, specialist.code(), introduction);
+        }
+        pendingToolsets.add(specialist.id(), peopleProperties.defaultToolsets());
+        pendingToolsets.attempt(specialist.id());
+        bindings.bind(evaluation, specialist.code(), WRITE_TOOL_CONNECTOR);
+    }
+
+
+    /** 소개 상한을 넘는 플러그인 설명은 각 문장의 첫 쉼표 앞까지 모아 여러 업무가 보이게 한다. */
+    private static String specialistDescription(ConnectorManifest manifest) {
+        String description = manifest.description();
+        if (description == null || description.isBlank()) {
+            return SpecialistIntroductions.name(manifest.title());
+        }
+        String compact = description.strip().replaceAll("\\s+", " ");
+        if (compact.length() <= AgentIntroduction.MAX_DESCRIPTION_CHARS) {
+            return compact;
+        }
+        StringBuilder summary = new StringBuilder();
+        for (String sentence : compact.split("[.] ")) {
+            String part = sentence.split(",", 2)[0].strip();
+            if (!part.isEmpty() && summary.length() + (summary.isEmpty() ? 0 : 2) + part.length() <= AgentIntroduction.MAX_DESCRIPTION_CHARS) {
+                if (!summary.isEmpty()) {
+                    summary.append(", ");
+                }
+                summary.append(part);
+            }
+        }
+        return summary.isEmpty() ? SpecialistIntroductions.name(manifest.title()) : summary.toString();
+    }
+
+
+    private Optional<Agent> specialist(CurrentUser evaluation, Agent primary, String name) {
+        return owned(evaluation).stream()
+            .filter(agent -> !primary.id().equals(agent.id()) && agent.visibility() == AgentVisibility.PRIVATE && name.equals(agent.name()))
+            .findFirst();
     }
 
 
@@ -261,7 +320,18 @@ public class EvaluationUserService {
      */
     private Optional<Missing> writeToolMissing(CurrentUser evaluation, Agent primary) {
         try {
-            if (catalog.find(WRITE_TOOL_CONNECTOR).isEmpty() || bindingLookup.bindsWriteTool(primary.id())) {
+            Optional<ConnectorManifest> manifest = catalog.find(WRITE_TOOL_CONNECTOR);
+            if (manifest.isEmpty()) {
+                return Optional.empty();
+            }
+            if (bindingLookup.bindsWriteTool(primary.id())) {
+                if (!manifest.get().singleBinding()) {
+                    String name = SpecialistIntroductions.name(manifest.get().title());
+                    List<Long> ready = bindingLookup.readyBoundAgentIds(evaluation.id(), WRITE_TOOL_CONNECTOR);
+                    if (specialist(evaluation, primary, name).map(Agent::id).filter(ready::contains).isEmpty()) {
+                        return Optional.of(Missing.CAREER_SPECIALIST);
+                    }
+                }
                 return Optional.empty();
             }
             Optional<AgentConnectionView> bound = bindings.listForAgent(evaluation, primary.code()).connections().stream()

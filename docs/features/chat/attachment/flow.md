@@ -394,7 +394,7 @@ Control Plane 은 사진이 지난 단계를 `media-pipeline {...}` 로그 한 �
 
 서명이나 실행 확인에서 거절한 조회 요청은 누가 불렀는지 확정하지 못해 `inspected` 를 남기지 않는다.
 조회 한도를 넘은 요청은 실행을 확인한 뒤에 거절하므로 오류 코드와 함께 남는다.
-[블로그 사진 평가](../../connectors/naver-blog-connector/README.md#블로그-사진-평가)가 `referenced` 와 `inspected` 로 지난 사진을 조회했는지 판정한다.
+[블로그 사진 평가](../../connectors/naver-blog-connector/README.md#블로그-사진-평가)에서는 `referenced` 와 `inspected` 로 지난 사진을 조회했는지 판정했다.
 
 MCP 통합 검사는 30장 흐름에서 이 사건을 로그에서 모아 [단계별 증거](../content-draft/flow.md#단계별-증거)의 판정기에 넣는다.
 허용 목록 밖의 칸이 섞인 사건은 [로그 판독기](../../../../test/support/media-pipeline-log.ts)가 거절한다.

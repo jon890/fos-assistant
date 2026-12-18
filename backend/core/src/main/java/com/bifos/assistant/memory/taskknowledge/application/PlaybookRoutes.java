@@ -34,14 +34,14 @@ public class PlaybookRoutes {
 
     public void withBrowser(Long userId, Long conversationId, String site, Runnable work) {
         Scope scope = new Scope(userId, conversationId);
-        PlaybookSite snapshot = browserSections(playbooks.find(site).orElseThrow());
+        PlaybookSite snapshot = browserSections(playbooks.findAvailable(site).orElseThrow());
         if (snapshot.playbook().sections().isEmpty() || snapshot.playbook().common()
             || evaluations.putIfAbsent(scope, snapshot) != null) {
             throw new IllegalStateException("범용 구매 요령을 배정할 수 없습니다.");
         }
         try {
             work.run();
-            if (!versions(snapshot).equals(versions(browserSections(playbooks.find(site).orElseThrow())))) {
+            if (!versions(snapshot).equals(versions(browserSections(playbooks.findAvailable(site).orElseThrow())))) {
                 throw new IllegalStateException("평가 중 공용 요령이 바뀌었습니다.");
             }
         } finally {
@@ -66,11 +66,16 @@ public class PlaybookRoutes {
         if (book.common()) {
             return source;
         }
-        if (book.sections().stream().noneMatch(section -> section.key().startsWith("browser-"))) {
+        if (!hasBrowserSections(book)) {
             return withSections(source, book.sections().stream().filter(section -> !PlaybookFormat.SUMMARY.equals(section.key())).toList());
         }
         return withSections(source, book.sections().stream().filter(section -> section.key().startsWith("browser-")
             || PlaybookFormat.TERMS.equals(section.key())).toList());
+    }
+
+
+    static boolean hasBrowserSections(Playbook book) {
+        return book.sections().stream().anyMatch(section -> section.key().startsWith("browser-"));
     }
 
 
