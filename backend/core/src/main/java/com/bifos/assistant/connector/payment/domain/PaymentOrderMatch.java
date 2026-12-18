@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
@@ -66,14 +67,18 @@ public final class PaymentOrderMatch {
      * <ul>
      * <li>마지막 선택에서 결제 내역을 읽지 못했으면 "없다" 의 근거가 모자라 읽지 못함으로 둔다. 다시 누르기는 두 내역을 모두 읽었을 때만 한다(설계 「내역 보고와
      * 판정」)</li>
-     * <li>인증 묶음과 마지막 선택의 "있다" 는 고른 줄의 금액이 사람이 승인한 금액을 넘지 않을 때만 완료로 받는다. 금액이 없거나 보고한 줄에 없는 값이거나 상한을 넘으면
-     * 애매다. 주문서 묶음은 승인한 금액이 없어 보지 않는다(스펙 REQ3)</li>
+     * <li>인증 묶음과 마지막 선택의 "있다" 는 고른 줄의 금액이 사람이 승인한 금액을 넘지 않을 때만 완료로 받는다. 금액은 모델이 옮긴 값이 아니라 고른 줄에서 읽고, 상한은
+     * 고른 주문과 상품, 옵션이 같은 승인값으로 좁힌다. 번호가 없거나 범위를 벗어나거나, 그 줄에 금액이 없거나, 상한을 넘으면 애매다. 마지막 선택은 고른 줄이 주문
+     * 내역이어야 한다. 주문서 묶음은 승인한 금액이 없어 보지 않는다(스펙 REQ3)</li>
      * </ul>
      *
-     * @param matchedAmountKrw 판정 모델이 고른 줄의 금액. 없으면 null
+     * @param approvals 판정 기대값을 만든 승인값. 번호가 어긋나지 않게 같은 목록을 준다
+     * @param matchedLine 판정 모델이 고른 내역 줄의 번호(1부터). 없으면 null
+     * @param matchedOrder 판정 모델이 고른 기대 주문의 번호(1부터). 없으면 null
      */
-    public static Result accepted(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Result judged, Long matchedAmountKrw) {
-        if (judged == Result.FOUND && flow.kind() != PaymentKind.ORDER_SHEET && !withinApproved(flow, approvals, report, matchedAmountKrw)) {
+    public static Result accepted(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Result judged, Integer matchedLine,
+        Integer matchedOrder) {
+        if (judged == Result.FOUND && flow.kind() != PaymentKind.ORDER_SHEET && !withinApproved(flow, approvals, report, matchedLine, matchedOrder)) {
             return Result.AMBIGUOUS;
         }
         if (judged == Result.NONE && flow.kind() == PaymentKind.LAST_CHOICE && !Boolean.TRUE.equals(report.paymentsReadable())) {
@@ -83,13 +88,26 @@ public final class PaymentOrderMatch {
     }
 
 
-    private static boolean withinApproved(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Long amount) {
-        if (amount == null || report.orders().stream().noneMatch(line -> amount.equals(line.amountKrw()))) {
+    private static boolean withinApproved(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Integer matchedLine,
+        Integer matchedOrder) {
+        boolean choice = flow.kind() == PaymentKind.LAST_CHOICE;
+        List<PaymentApproval> orders = choice ? flow.choice().attempts().stream().map(ChoicePayment.Attempt::approval).toList() : approvals;
+        if (!numbered(matchedLine, report.orders()) || !numbered(matchedOrder, orders)) {
             return false;
         }
-        return flow.kind() == PaymentKind.LAST_CHOICE
-            ? flow.choice().attempts().stream().anyMatch(attempt -> attempt.approval().withinApproved(amount))
-            : approvals.stream().anyMatch(approval -> approval.withinApproved(amount));
+        PaymentOrderReport.Line line = report.orders().get(matchedLine - 1);
+        if (line.amountKrw() == null || choice && line.source() != PaymentOrderReport.Source.ORDERS) {
+            return false;
+        }
+        PaymentApproval matched = orders.get(matchedOrder - 1);
+        // 같은 상품을 다른 가격으로 다시 승인했을 수 있어 봉인한 승인값끼리 상품과 옵션이 같은 것을 함께 본다
+        return orders.stream().filter(order -> Objects.equals(order.product(), matched.product()) && order.options().equals(matched.options()))
+            .anyMatch(order -> order.withinApproved(line.amountKrw()));
+    }
+
+
+    private static boolean numbered(Integer number, List<?> items) {
+        return number != null && number >= 1 && number <= items.size();
     }
 
 
@@ -101,6 +119,7 @@ public final class PaymentOrderMatch {
      */
     public static Map<String, Object> expected(PaymentFlow flow, List<PaymentApproval> approvals, ZoneId zone) {
         List<Map<String, Object>> orders = new ArrayList<>();
+        // 목록의 자리로 번호를 매긴다. 판정 답의 matchedOrder 가 이 번호다
         switch (flow.kind()) {
             case AUTH -> approvals.forEach(approval -> orders.add(order(approval.product(), approval.options(), approval.quantity(),
                 Map.of("chargeKrw", approval.chargeKrw(), "orderTotalKrw", approval.orderTotalKrw()))));
@@ -116,6 +135,9 @@ public final class PaymentOrderMatch {
                 amounts.put("sentAt", attempt.sentAt() == null ? null : attempt.sentAt().atZone(zone).toOffsetDateTime().toString());
                 orders.add(order(attempt.product(), attempt.options(), attempt.quantity(), amounts));
             });
+        }
+        for (int i = 0; i < orders.size(); i++) {
+            orders.get(i).put("order", i + 1);
         }
         Map<String, Object> expected = new LinkedHashMap<>();
         expected.put("kind", flow.kind().name());

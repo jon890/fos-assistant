@@ -120,18 +120,14 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
 
     /** 결제 내역 판정 모델이 이 판정을 답하게 한다. 판단 실행 대역은 테스트마다 되돌아간다. */
     void judgeOrdersAs(String verdict) {
-        judgeOrdersAs(verdict, "FOUND".equals(verdict) ? 15900L : null);
+        judgeRuns.answer(orderVerdict(verdict));
     }
 
 
-    /** @param matchedAmountKrw 모델이 고른 줄의 금액. 보이지 않으면 null */
-    void judgeOrdersAs(String verdict, Long matchedAmountKrw) {
-        judgeRuns.answer(orderVerdict(verdict, matchedAmountKrw));
-    }
-
-
-    static String orderVerdict(String verdict, Long matchedAmountKrw) {
-        return "{\"verdict\": \"" + verdict + "\", \"matchedAmountKrw\": " + matchedAmountKrw + ", \"reason\": \"테스트 판정\"}";
+    /** 있음이면 첫 줄을 첫 승인 주문으로 고른 답이다. */
+    static String orderVerdict(String verdict) {
+        Integer matched = "FOUND".equals(verdict) ? 1 : null;
+        return "{\"verdict\": \"" + verdict + "\", \"matchedLine\": " + matched + ", \"matchedOrder\": " + matched + ", \"reason\": \"테스트 판정\"}";
     }
 
 

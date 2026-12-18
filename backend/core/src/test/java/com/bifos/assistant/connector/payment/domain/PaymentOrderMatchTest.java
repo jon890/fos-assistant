@@ -7,6 +7,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Line;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Source;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -63,26 +64,48 @@ class PaymentOrderMatchTest {
     void acceptsJudgedResult() {
         var sheet = PaymentFlow.orderSheet(SCOPE, SINCE, new PaymentSheet("가게", "삼다수", List.of(), 1, 39_000L));
         for (Result judged : List.of(Result.FOUND, Result.NONE, Result.AMBIGUOUS)) {
-            assertThat(PaymentOrderMatch.accepted(AUTH, List.of(FIRST), report(LINE), judged, 39_000L)).isEqualTo(judged);
-            assertThat(PaymentOrderMatch.accepted(sheet, List.of(), report(LINE), judged, null)).as("주문서 묶음은 금액을 보지 않는다").isEqualTo(judged);
+            assertThat(PaymentOrderMatch.accepted(AUTH, List.of(FIRST), report(LINE), judged, 1, 1)).isEqualTo(judged);
+            assertThat(PaymentOrderMatch.accepted(sheet, List.of(), report(LINE), judged, null, null)).as("주문서 묶음은 금액을 보지 않는다").isEqualTo(judged);
         }
     }
 
 
     @Test
-    @DisplayName("인증 넘기기의 있음은 고른 줄의 금액이 어느 승인액도 넘지 않을 때만 완료다. 할인은 받고, 넘거나 안 보이거나 보고에 없는 금액은 애매다")
+    @DisplayName("인증 넘기기의 있음은 고른 줄의 금액이 같은 상품의 승인액을 넘지 않을 때만 완료다. 할인은 받고, 넘거나 안 보이면 애매다")
     void foundNeedsAmountWithinApproval() {
-        assertThat(found(30_000L, 30_000L)).as("할인").isEqualTo(Result.FOUND);
-        assertThat(found(42_000L, 42_000L)).as("주문 금액까지").isEqualTo(Result.FOUND);
-        assertThat(found(42_001L, 42_001L)).as("승인액 초과").isEqualTo(Result.AMBIGUOUS);
-        assertThat(found(null, null)).as("금액이 보이지 않음").isEqualTo(Result.AMBIGUOUS);
-        assertThat(found(99_000L, 39_000L)).as("모델이 보고한 줄에 없는 금액을 답함").isEqualTo(Result.AMBIGUOUS);
+        assertThat(found(List.of(FIRST, REPRICED), 1, 1, priced(30_000L))).as("할인").isEqualTo(Result.FOUND);
+        assertThat(found(List.of(FIRST, REPRICED), 1, 2, priced(42_000L))).as("같은 상품의 다른 승인 가격까지").isEqualTo(Result.FOUND);
+        assertThat(found(List.of(FIRST, REPRICED), 1, 1, priced(42_001L))).as("승인액 초과").isEqualTo(Result.AMBIGUOUS);
+        assertThat(found(List.of(FIRST), 1, 1, priced(null))).as("금액이 보이지 않음").isEqualTo(Result.AMBIGUOUS);
     }
 
 
-    private static Result found(Long lineAmount, Long matched) {
-        var line = new Line("삼다수 2L 12개", lineAmount, 1, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수");
-        return PaymentOrderMatch.accepted(AUTH, List.of(FIRST, REPRICED), report(line), Result.FOUND, matched);
+    @Test
+    @DisplayName("금액은 모델이 고른 줄에서 읽는다. 다른 줄의 낮은 금액이나 다른 상품의 높은 승인액으로 상한을 지나지 못한다")
+    void amountComesFromMatchedLineAndOrder() {
+        var expensive = new PaymentApproval("무선 청소기", List.of(), 1, 300_000, 300_000);
+        assertThat(found(List.of(FIRST), 1, 1, priced(50_000L), priced(39_000L))).as("고른 줄은 승인액 초과").isEqualTo(Result.AMBIGUOUS);
+        assertThat(found(List.of(FIRST, expensive), 1, 1, priced(50_000L))).as("다른 상품의 승인액은 보지 않는다").isEqualTo(Result.AMBIGUOUS);
+    }
+
+
+    @Test
+    @DisplayName("모델이 고른 줄이나 주문의 번호가 없거나 범위를 벗어나면 애매다")
+    void invalidNumbersAreAmbiguous() {
+        for (Integer number : Arrays.asList(null, 0, -1, 2)) {
+            assertThat(found(List.of(FIRST), number, 1, priced(39_000L))).as("줄 " + number).isEqualTo(Result.AMBIGUOUS);
+            assertThat(found(List.of(FIRST), 1, number, priced(39_000L))).as("주문 " + number).isEqualTo(Result.AMBIGUOUS);
+        }
+    }
+
+
+    private static Line priced(Long amount) {
+        return new Line("삼다수 2L 12개", amount, 1, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수");
+    }
+
+
+    private static Result found(List<PaymentApproval> approvals, Integer line, Integer order, Line... lines) {
+        return PaymentOrderMatch.accepted(AUTH, approvals, report(lines), Result.FOUND, line, order);
     }
 
 
@@ -94,7 +117,7 @@ class PaymentOrderMatchTest {
         assertThat(expected).containsEntry("kind", "AUTH").containsEntry("since", "2026-12-13T14:00+09:00");
         assertThat((List<?>)expected.get("orders")).hasSize(2);
         assertThat(((List<?>)expected.get("orders")).getLast()).isEqualTo(Map.of("product", "제주 삼다수 2L x12", "options", List.of(), "quantity", 1,
-            "chargeKrw", 36_000L, "orderTotalKrw", 39_000L));
+            "order", 2, "chargeKrw", 36_000L, "orderTotalKrw", 39_000L));
     }
 
 

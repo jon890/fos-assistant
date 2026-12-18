@@ -67,11 +67,11 @@ class ChoicePaymentTest {
     void noneNeedsBothHistories() {
         var flow = submitted();
         var ordersOnly = new PaymentOrderReport(false, List.of(order("A", 18900, "ORDER_TOTAL")), true, false);
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.NONE, null)).isEqualTo(Result.UNREADABLE);
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.FOUND, 18900L)).isEqualTo(Result.FOUND);
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.AMBIGUOUS, null)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.NONE, null, null)).isEqualTo(Result.UNREADABLE);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.FOUND, 1, 1)).isEqualTo(Result.FOUND);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.AMBIGUOUS, null, null)).isEqualTo(Result.AMBIGUOUS);
         var both = new PaymentOrderReport(true, List.of(order("A", 18900, "ORDER_TOTAL")), true, true);
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), both, Result.NONE, null)).isEqualTo(Result.NONE);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), both, Result.NONE, null, null)).isEqualTo(Result.NONE);
     }
 
 
@@ -79,7 +79,17 @@ class ChoicePaymentTest {
     @DisplayName("마지막 선택의 있음도 고른 줄의 금액이 사람이 맡긴 금액을 넘으면 완료가 아니라 애매다")
     void foundNeedsAmountWithinChoice() {
         var over = new PaymentOrderReport(true, List.of(order("A", 18901, "ORDER_TOTAL")), true, true);
-        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), over, Result.FOUND, 18901L)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), over, Result.FOUND, 1, 1)).isEqualTo(Result.AMBIGUOUS);
+    }
+
+
+    @Test
+    @DisplayName("마지막 선택은 고른 줄이 주문 내역일 때만 완료다. 포인트를 쓴 주문은 포인트를 빼기 전 주문 금액만 보여도 완료다")
+    void foundNeedsOrdersLine() {
+        var payment = new Line("가게", 16900L, null, NOW.plusSeconds(5), null, Source.PAYMENTS, "승인");
+        var both = new PaymentOrderReport(true, List.of(payment, order("A", 18900, "ORDER_TOTAL")), true, true);
+        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), both, Result.FOUND, 1, 1)).as("결제 내역 줄").isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), both, Result.FOUND, 2, 1)).as("주문 내역 줄").isEqualTo(Result.FOUND);
     }
 
 
@@ -93,8 +103,8 @@ class ChoicePaymentTest {
         var expected = PaymentOrderMatch.expected(retry, List.of(), ZoneOffset.UTC);
         assertThat(expected).containsEntry("kind", "LAST_CHOICE").containsEntry("since", "2026-12-14T04:00Z");
         assertThat(expected.get("orders")).isEqualTo(List.of(
-            Map.of("product", "컵", "options", List.of("색 흰색"), "quantity", 1, "orderTotalKrw", 18900L, "chargeKrw", 16900L, "sentAt", "2026-12-14T04:00Z"),
-            Map.of("product", "컵", "options", List.of("색 흰색"), "quantity", 1, "orderTotalKrw", 19400L, "chargeKrw", 17400L, "sentAt", "2026-12-14T04:00:50Z")));
+            Map.of("order", 1, "product", "컵", "options", List.of("색 흰색"), "quantity", 1, "orderTotalKrw", 18900L, "chargeKrw", 16900L, "sentAt", "2026-12-14T04:00Z"),
+            Map.of("order", 2, "product", "컵", "options", List.of("색 흰색"), "quantity", 1, "orderTotalKrw", 19400L, "chargeKrw", 17400L, "sentAt", "2026-12-14T04:00:50Z")));
         assertThat(retry.resumedLookup(new PaymentFlow.Lookup(UUID.randomUUID(), Set.of(Source.ORDERS, Source.PAYMENTS),
             PaymentEntry.RESUME, NOW, false)).retried()).isTrue();
     }

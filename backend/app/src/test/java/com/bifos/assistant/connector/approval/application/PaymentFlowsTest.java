@@ -482,7 +482,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         reprepareAs(sheet -> sheet);
         judgeAs(new PaymentJudgement(PaymentJudgement.Screen.EXPIRED, false, null, null));
         flows.view(user.id(), conversationId(), waiting.publicId(), true);
-        judgeOrdersAs("FOUND", 18901L);
+        judgeOrdersAs("FOUND");
 
         String reply = flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of(ordered("삼다수 2L 12개", 18901L))));
 
@@ -504,7 +504,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         judgeRuns.answer(run -> {
             handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
             assertThat(flowOf(waiting).lookup().entry()).isEqualTo(PaymentEntry.FINISH);
-            return orderVerdict("NONE", null);
+            return orderVerdict("NONE");
         });
 
         flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of(ordered("무선 마우스 M2", 29000L))));

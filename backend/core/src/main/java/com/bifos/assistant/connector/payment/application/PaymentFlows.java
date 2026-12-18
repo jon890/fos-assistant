@@ -85,7 +85,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String REPORT_IGNORED = "이 보고를 기다리는 결제 확인이 없어 받지 않았다. 다시 보고하지 않는다.";
     static final String REPORT_DONE = "결제 완료로 닫았다. 사용자에게 결제가 끝났다고 알린다.";
     static final String REPORT_UNKNOWN = "결제가 됐는지 확인하지 못했다. 결제 단추를 다시 누르지 말고 사용자에게 주문 내역 확인을 안내한다.";
-    static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 그 금액이 사람이 승인한 금액을 넘거나 보이지 않아 완료로 닫지 않았다. 사용자에게 실제 결제 금액을 확인해 달라고 알린다.";
+    static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 그 금액이 사람이 승인한 금액을 넘거나 확인되지 않아 완료로 닫지 않았다. 사용자에게 실제 결제 금액을 확인해 달라고 알린다.";
     static final String REPORT_RESUBMITTING = "주문 내역에 그 주문이 없어 서버가 같은 승인으로 결제 단추를 한 번 다시 누른다. 결제 단추를 직접 누르지 않고 결과를 기다린다.";
     static final String REPORT_CHECK_ORDERS = "주문 내역을 확실히 읽지 못했다. 주문서를 다시 열지 말고 사용자에게 주문 내역을 먼저 확인해 달라고 안내한다. 넘긴 화면은 그대로 둔다.";
     static final String REPORT_EXPIRED_AGAIN = "다시 연 결제 화면도 만료됐다. 다시 열지 말고 사용자에게 결제 화면이 다시 만료됐다고 알린다. 결제는 할 일로 옮겼다.";
@@ -385,7 +385,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             }
             List<PaymentApproval> opened = choice ? List.of() : approvals.of(rootId);
             Optional<PaymentOrderMatch.Result> settled = PaymentOrderMatch.settled(locked.flow(), opened, report);
-            return new ReportTarget(null, rootId, settled.orElse(null), settled.isPresent() ? null
+            return new ReportTarget(null, rootId, opened, settled.orElse(null), settled.isPresent() ? null
                 : PaymentOrderMatch.expected(locked.flow(), opened, serviceTime.zone()),
                 executionId != null ? executionId : locked.first().originExecutionId());
         });
@@ -405,11 +405,13 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return REPORT_IGNORED;
             }
             Instant now = clock.instant();
-            PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), choice ? List.of() : approvals.of(target.rootId()), report,
-                verdict.result(), verdict.matchedAmountKrw());
-            log.info("결제 내역 대조 userId={} rootId={} result={} judged={}", userId, target.rootId(), result, target.settled() == null);
+            PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), target.approvals(), report, verdict.result(),
+                verdict.matchedLine(), verdict.matchedOrder());
+            boolean limited = verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
+            log.info("결제 내역 대조 userId={} rootId={} result={} judged={} verdict={} limited={}", userId, target.rootId(), result,
+                target.settled() == null, verdict.result(), limited);
             String text = lookupId == null ? searchAgain(locked, result, now) : lookedUp(locked, result, now, after);
-            if (result == PaymentOrderMatch.Result.AMBIGUOUS && verdict.result() == PaymentOrderMatch.Result.FOUND) {
+            if (limited) {
                 return text + "\n" + REPORT_OVER_APPROVED;
             }
             return result == PaymentOrderMatch.Result.AMBIGUOUS && !verdict.reason().isBlank()
@@ -438,13 +440,15 @@ public class PaymentFlows implements PaymentFlowHooks {
     /**
      * 내역 보고의 대상이다. {@code reply} 가 있으면 판정 없이 그 글로 끝낸다.
      *
+     * @param approvals 판정 기대값을 만든 승인값. 판정 답의 번호가 이 목록을 가리킨다
      * @param settled 판정 없이 정해진 결과. 없으면 {@code expected} 로 판정 모델에 묻는다
      * @param judgeExecutionId 판정을 그 profile 로 돌릴 실행
      */
-    private record ReportTarget(String reply, Long rootId, PaymentOrderMatch.Result settled, Map<String, Object> expected, Long judgeExecutionId) {
+    private record ReportTarget(String reply, Long rootId, List<PaymentApproval> approvals, PaymentOrderMatch.Result settled,
+        Map<String, Object> expected, Long judgeExecutionId) {
 
         static ReportTarget reply(String text) {
-            return new ReportTarget(text, null, null, null, null);
+            return new ReportTarget(text, null, List.of(), null, null, null);
         }
     }
 

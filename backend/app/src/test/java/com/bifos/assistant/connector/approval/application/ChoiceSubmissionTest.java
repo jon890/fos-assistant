@@ -479,7 +479,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var lookup = flow().lookup().lookupId();
         var line = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null, PaymentOrderReport.Source.ORDERS, "CONFIRMED",
             "one", List.of(), "CHARGE");
-        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedAmountKrw\": 16900, \"reason\": \"테스트 판정\"}");
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
         flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(line), true, true));
         empty(lookup);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
@@ -492,7 +492,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     void overChargeIsNotCompletion() {
         choose(2000);
         click(order("컵", 2000, 18900, false), false);
-        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedAmountKrw\": 18901, \"reason\": \"테스트 판정\"}");
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
         String reply = flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(),
             new PaymentOrderReport(true, List.of(ordered("컵", 18901L)), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
@@ -507,7 +507,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         choose(0);
         click(order("컵", 0, 18900, true), true);
         var lookup = expired();
-        judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedAmountKrw\": null, \"reason\": \"테스트 판정\"}");
+        judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
         flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(ordered("무선 마우스", 29000L)), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
         clock.advance(Duration.ofMinutes(1));
@@ -525,7 +525,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var lookup = expired();
         judgeRuns.answer(run -> {
             jdbc.update("update delegated_subtask set current_execution_id = null where id = ?", subtaskId);
-            return "{\"verdict\": \"NONE\", \"matchedAmountKrw\": null, \"reason\": \"테스트 판정\"}";
+            return "{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}";
         });
         String reply = flows.report(user.id(), conversationId(), caller.id(), lookup,
             new PaymentOrderReport(true, List.of(ordered("무선 마우스", 29000L)), true, true));

@@ -47,10 +47,11 @@ class PaymentOrderJudgeTest {
     void foundWithReason() {
         var seen = new AtomicReference<LoginJudgeRun>();
 
-        var verdict = judge("{\"verdict\": \"FOUND\", \"matchedAmountKrw\": 11900, \"reason\": \"삼다수 2L 12개가 승인한 상품과 같다\"}", seen);
+        var verdict = judge("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"삼다수 2L 12개가 승인한 상품과 같다\"}", seen);
 
         assertThat(verdict.result()).isEqualTo(Result.FOUND);
-        assertThat(verdict.matchedAmountKrw()).isEqualTo(11_900L);
+        assertThat(verdict.matchedLine()).isEqualTo(1);
+        assertThat(verdict.matchedOrder()).isEqualTo(1);
         assertThat(verdict.reason()).isEqualTo("삼다수 2L 12개가 승인한 상품과 같다");
         assertThat(seen.get().originExecutionId()).isEqualTo(2L);
         assertThat(seen.get().child()).isTrue();
@@ -88,6 +89,8 @@ class PaymentOrderJudgeTest {
 
         String before = input.substring(0, input.indexOf("<external-data>"));
         assertThat(before).startsWith("<expected-order>\n").endsWith("</expected-order>\n").contains("제주 삼다수 2L x12").contains("2026-12-13T14:00+09:00").doesNotContain("삼다수 2L 12개");
+        assertThat(before).as("기대 주문 번호").contains("\"order\":1");
+        assertThat(input).as("내역 줄 번호").contains("\"line\":1").contains("\"line\":2");
         assertThat(input).contains("2026-12-13T14:01+09:00").contains("<\\/external-data>");
         assertThat(input.indexOf("</external-data>")).isEqualTo(input.lastIndexOf("</external-data>"));
     }
