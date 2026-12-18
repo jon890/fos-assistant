@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -18,21 +19,17 @@ import { WorkBoard } from "./work-board";
  */
 export function TodoScreen({ tab }: { tab: TodoTab }) {
   const router = useRouter();
-  const [selected, setSelected] = useState(tab);
-  const [urlTab, setUrlTab] = useState(tab);
+  // 누른 탭을 주소가 따라올 때까지 쥔다. 빠르게 바꿔도 마지막에 누른 탭이 보이고, 주소가 따라오면 주소가 정한다.
+  const [pending, setPending] = useState<TodoTab | null>(null);
+  if (pending !== null && pending === tab) setPending(null);
+  const selected = pending ?? tab;
   const [recommendOpened, setRecommendOpened] = useState(tab === "recommend");
-  // 메뉴의 「할 일」 처럼 주소가 밖에서 바뀌면 그 탭을 연다.
-  if (urlTab !== tab) {
-    setUrlTab(tab);
-    setSelected(tab);
-    if (tab === "recommend") setRecommendOpened(true);
-  }
+  if (selected === "recommend" && !recommendOpened) setRecommendOpened(true);
   const [waiting, setWaiting] = useState<number | null>(null);
 
   function select(value: string) {
     const next = todoTabOf(value);
-    setSelected(next);
-    if (next === "recommend") setRecommendOpened(true);
+    setPending(next);
     router.replace(todoTabHref(next), { scroll: false });
   }
 
@@ -45,14 +42,23 @@ export function TodoScreen({ tab }: { tab: TodoTab }) {
         <TabsList aria-label="할 일 보기">
           <TabsTrigger value="progress" data-testid="todo-tab-progress">
             진행 상황
-            {waiting ? (
-              <span
-                data-testid="todo-waiting-count"
-                className="min-w-5 rounded-full bg-primary px-1.5 text-center text-xs leading-5 text-primary-foreground"
-              >
-                {waiting}
-              </span>
-            ) : null}
+            {/* 수가 늦게 와도 탭 폭이 바뀌어 「추천」 이 밀리지 않게 자리를 늘 잡는다(rule-69). */}
+            <span
+              data-testid={waiting ? "todo-waiting-count" : undefined}
+              aria-hidden={waiting ? undefined : true}
+              className={cn(
+                "min-w-5 rounded-full px-1.5 text-center text-xs leading-5",
+                waiting ? "bg-primary text-primary-foreground" : "invisible",
+              )}
+            >
+              {waiting ? (
+                <>
+                  <span className="sr-only">대기 </span>
+                  {waiting}
+                  <span className="sr-only">건</span>
+                </>
+              ) : null}
+            </span>
           </TabsTrigger>
           <TabsTrigger value="recommend" data-testid="todo-tab-recommend">
             추천

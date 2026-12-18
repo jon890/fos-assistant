@@ -45,12 +45,7 @@ export function UseCaseDetail({
   return (
     <DetailSheet open={open} onOpenChange={onOpenChange}>
       {target?.kind === "template" ? (
-        <DetailBody
-          card={target.card}
-          action="start"
-          onStart={onStart}
-          onConnect={() => undefined}
-        />
+        <DetailBody card={target.card} action="start" onStart={onStart} />
       ) : target?.kind === "suggestion" ? (
         // 카드마다 단추 상태를 새로 둔다. 앞 카드의 시작 실패 문구가 남지 않게 한다.
         <SuggestionDetail
@@ -131,7 +126,8 @@ function DetailBody({
   card: UseCaseCard;
   action: TemplateAction;
   onStart(card: UseCaseCard): void;
-  onConnect(card: UseCaseCard): void;
+  /** 「연결하기」 다. 「추천」 탭은 연결이 필요한 템플릿을 그리지 않아 주지 않는다 */
+  onConnect?(card: UseCaseCard): void;
 }) {
   return (
     <>
@@ -175,7 +171,7 @@ function DetailBody({
       </div>
       <SheetFooter>
         {action === "connect" ? (
-          <Button className="w-full" onClick={() => onConnect(card)}>
+          <Button className="w-full" onClick={() => onConnect?.(card)}>
             연결하기
           </Button>
         ) : action === "start" ? (

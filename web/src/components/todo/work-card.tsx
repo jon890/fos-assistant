@@ -8,6 +8,7 @@ import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { resumeNoticeOf } from "@/components/chat/briefing-resume";
+import { useResumeNotices } from "./resume-notices";
 import { acknowledgeConnectorAction } from "@/lib/connector-action-acknowledge";
 import { chatHref, refusalText } from "@/lib/finished-work";
 import { ATTENTION_CHANGED_EVENT } from "@/lib/follow-up-api";
@@ -30,12 +31,15 @@ import {
  * 보이고 누르면 그 자리에서 펼쳐 단계 목록과 「대화에서 보기」 를 보인다. 승인, 답, 넘기기 단추는 두지 않는다(스펙 DECISION11). 예외는
  * 실행하지 못한 승인의 「다시 시도」 와 「닫기」 다(스펙 DECISION17). 제목과 단계 글은 모델이 쓴 글일 수 있어 평문으로만 그린다.
  *
- * <p>사람을 기다리며 멈춘 비서의 일(`resumeKey` 가 있는 대기 카드)은 접힌 앞면에 「이어 하기」 를 늘 보인다(task-catalog spec REQ33).
+ * <p>사람을 기다리며 멈춘 비서의 일(`resumeKey` 가 있는 대기 카드)은 접힌 앞면에 「이어 하기」 를 늘 보인다(task-catalog spec REQ33). 누른 뒤
+ * 받은 문구는 보드가 카드 열쇠마다 쥐어, 다시 읽은 카드에 이어 하기 열쇠가 없거나 진행 중 열로 옮겨 가도 남는다.
  */
 export function WorkCard({ item }: { item: WorkTreeItem }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const failed = failedApprovals(item);
+  const notice = useResumeNotices().of(item.key);
+  const resumeKey = item.resumeKey ?? null;
   return (
     <div
       data-testid="work-card"
@@ -77,7 +81,9 @@ export function WorkCard({ item }: { item: WorkTreeItem }) {
           )}
         />
       </button>
-      {item.resumeKey ? <ResumeRow resumeKey={item.resumeKey} /> : null}
+      {resumeKey || notice ? (
+        <ResumeRow itemKey={item.key} resumeKey={resumeKey} />
+      ) : null}
       {failed.length > 0 ? (
         <div className="flex flex-col gap-2 border-t border-border px-3 py-2">
           {failed.map((row) => (
@@ -108,19 +114,27 @@ export function WorkCard({ item }: { item: WorkTreeItem }) {
  * </ul>
  * 어느 답이든 보드를 다시 읽어, 풀린 카드는 제자리 열로 옮긴다. 응답이 올 때까지 단추를 끄고 두 번째 누름은 요청을 내지 않는다.
  */
-function ResumeRow({ resumeKey }: { resumeKey: string }) {
+function ResumeRow({
+  itemKey,
+  resumeKey,
+}: {
+  itemKey: string;
+  /** 다시 읽은 카드에 열쇠가 없으면 null 이다. 단추 없이 문구만 남긴다 */
+  resumeKey: string | null;
+}) {
   const router = useRouter();
+  const notices = useResumeNotices();
+  const notice = notices.of(itemKey);
   const pressing = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
 
-  async function press() {
+  async function press(key: string) {
     if (pressing.current) return;
     pressing.current = true;
     setBusy(true);
-    setNotice(null);
+    notices.set(itemKey, null);
     try {
-      const result = await resumeCatalogStop(resumeKey);
+      const result = await resumeCatalogStop(key);
       if (result.ok && result.data.outcome === "LIVE") {
         try {
           sessionStorage.setItem(
@@ -136,7 +150,12 @@ function ResumeRow({ resumeKey }: { resumeKey: string }) {
         (result.data.outcome === "RESUMED" || result.data.outcome === "LIVE")
       )
         router.push("/");
-      else setNotice(resumeNoticeOf(result) ?? "");
+      else
+        // 이미 풀린 일(서버가 답을 준 것)은 단추를 끈 채로 둔다. 요청이 실패했으면 다시 누를 수 있다.
+        notices.set(itemKey, {
+          text: resumeNoticeOf(result) ?? "",
+          settled: result.ok,
+        });
       window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
     } finally {
       pressing.current = false;
@@ -149,22 +168,25 @@ function ResumeRow({ resumeKey }: { resumeKey: string }) {
       data-testid="work-resume"
       className="flex flex-col gap-1 border-t border-border px-3 py-2"
     >
-      <Button
-        variant="outline"
-        size="sm"
-        className="self-start"
-        loading={busy}
-        onClick={() => void press()}
-      >
-        이어 하기
-      </Button>
-      {notice ? (
+      {resumeKey ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="self-start"
+          loading={busy}
+          disabled={notice?.settled === true}
+          onClick={() => void press(resumeKey)}
+        >
+          이어 하기
+        </Button>
+      ) : null}
+      {notice?.text ? (
         <p
           role="status"
           data-testid="work-resume-notice"
           className="text-xs text-muted-foreground"
         >
-          {notice}
+          {notice.text}
         </p>
       ) : null}
     </div>

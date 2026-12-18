@@ -30,6 +30,7 @@ export const PAGE_HEADS = {
   },
   todo: {
     title: "할 일",
-    description: "내가 할 차례인 일, 진행 중인 일, 끝난 일을 한 보드에서 봐요.",
+    description:
+      "내 차례인 일과 진행 중인 일, 끝난 일을 보고, 비서에게 맡길 일을 추천받아요.",
   },
 } as const;

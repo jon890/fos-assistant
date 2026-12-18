@@ -14,6 +14,7 @@ import {
   type WorkTreeView,
 } from "@/lib/work-tree";
 import { FinishedColumn, useFinishedPages } from "./finished-section";
+import { ResumeNoticesProvider } from "./resume-notices";
 import { useReload, type Loaded } from "./use-reload";
 import { WorkCard } from "./work-card";
 
@@ -88,40 +89,42 @@ export function WorkBoard({
   }, [onWaitingCount, waitingCount]);
 
   return (
-    <div
-      data-testid="work-board"
-      className="flex flex-col gap-8 lg:grid lg:grid-cols-3 lg:items-start lg:gap-4"
-    >
-      <WaitingColumn
-        tree={tree.loaded}
-        onRetryTree={tree.retry}
-        followUps={followUps.loaded}
-        onRetryFollowUps={followUps.retry}
-        state={waitingState}
-        items={waiting}
-        open={open}
-      />
-      <Column
-        id="todo-running"
-        title="진행 중"
-        state={tree.loaded.status}
-        count={running.length}
-        empty="진행 중인 일이 없어요"
+    <ResumeNoticesProvider>
+      <div
+        data-testid="work-board"
+        className="flex flex-col gap-8 lg:grid lg:grid-cols-3 lg:items-start lg:gap-4"
       >
-        {tree.loaded.status === "failed" ? (
-          <LoadFailure message={tree.loaded.message} onRetry={tree.retry} />
-        ) : null}
-        {running.map((item) => (
-          <WorkCard key={item.key} item={item} />
-        ))}
-      </Column>
-      <FinishedColumn
-        loaded={finished.loaded}
-        retry={finished.retry}
-        more={pages.more}
-        wanted={pages.wanted}
-      />
-    </div>
+        <WaitingColumn
+          tree={tree.loaded}
+          onRetryTree={tree.retry}
+          followUps={followUps.loaded}
+          onRetryFollowUps={followUps.retry}
+          state={waitingState}
+          items={waiting}
+          open={open}
+        />
+        <Column
+          id="todo-running"
+          title="진행 중"
+          state={tree.loaded.status}
+          count={running.length}
+          empty="진행 중인 일이 없어요"
+        >
+          {tree.loaded.status === "failed" ? (
+            <LoadFailure message={tree.loaded.message} onRetry={tree.retry} />
+          ) : null}
+          {running.map((item) => (
+            <WorkCard key={item.key} item={item} />
+          ))}
+        </Column>
+        <FinishedColumn
+          loaded={finished.loaded}
+          retry={finished.retry}
+          more={pages.more}
+          wanted={pages.wanted}
+        />
+      </div>
+    </ResumeNoticesProvider>
   );
 }
 

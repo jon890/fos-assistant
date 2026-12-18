@@ -188,12 +188,16 @@ const FAILED = work("approval:f1", {
   }),
 });
 
-/** 작업 트리와 완료한 일 읽기를 대역한다. 작업 트리를 읽은 횟수를 센다 */
-async function routeBoard(page: Page, waiting: unknown[] = []) {
+/** 작업 트리와 완료한 일 읽기를 대역한다. 대기 열은 읽을 때마다 `waiting` 이 정하고, 작업 트리를 읽은 횟수를 센다 */
+async function routeBoard(
+  page: Page,
+  waiting: unknown[] | (() => unknown[]) = [],
+) {
   const reads = { count: 0 };
   await page.route("**/api/work-tree", (route: Route) => {
     reads.count += 1;
-    return route.fulfill({ json: { waiting, running: [] } });
+    const items = typeof waiting === "function" ? waiting() : waiting;
+    return route.fulfill({ json: { waiting: items, running: [] } });
   });
   await page.route(
     (url) => url.pathname === "/api/finished-work",
@@ -314,7 +318,7 @@ test("진행 상황 탭 이름 옆에 대기 열의 수를 보이고 추천 탭�
 
   await page.goto("/todo");
   const count = page.getByTestId("todo-waiting-count");
-  await expect(count).toHaveText("2");
+  await expect(count).toHaveText("대기 2건");
   await expect(tab(page, "추천").getByTestId("todo-waiting-count")).toHaveCount(
     0,
   );
@@ -353,30 +357,45 @@ test("멈춘 비서의 일 카드에만 접힌 앞면에 이어 하기가 있고
   expect(calls.resume).toEqual([{ id: STOPPED.resumeKey }]);
 });
 
-test("이미 이어 가고 있거나 그만둔 일의 이어 하기는 카드 안에 그 문구를 보이고 대화로 옮기지 않으며 보드를 다시 읽는다", async ({
+test("이미 이어 가고 있는 일의 이어 하기는 대화로 옮기지 않고 보드를 다시 읽으며, 다시 읽은 카드에 이어 하기 열쇠가 없어도 카드 안 문구가 남는다 @both", async ({
   page,
 }) => {
-  await stub(page, { resumeAnswer: { outcome: "ALREADY_RUNNING" } });
-  const reads = await routeBoard(page, [STOPPED]);
+  const calls = await stub(page, {
+    resumeAnswer: { outcome: "ALREADY_RUNNING" },
+  });
+  let waiting: unknown[] = [STOPPED];
+  const reads = await routeBoard(page, () => waiting);
   await page.goto("/todo");
   const stopped = page.locator('[data-key="handoff:a1"]');
   await expect(stopped).toBeVisible();
   const before = reads.count;
+  // 서버는 다시 시킨 일의 이어 하기 열쇠를 다시 읽을 때 null 로 준다.
+  waiting = [{ ...STOPPED, resumeKey: null }];
   await stopped.getByRole("button", { name: "이어 하기" }).click();
+  await expect.poll(() => reads.count).toBeGreaterThan(before);
   await expect(stopped.getByTestId("work-resume-notice")).toHaveText(
     "이미 이어 가고 있어요",
   );
-  await expect(page).toHaveURL(/\/todo$/);
-  await expect.poll(() => reads.count).toBeGreaterThan(before);
-
-  await page.unroute("**/api/task-catalog/resume");
-  await page.route("**/api/task-catalog/resume", (route) =>
-    route.fulfill({ json: { outcome: "STOPPED" } }),
+  await expect(stopped.getByRole("button", { name: "이어 하기" })).toHaveCount(
+    0,
   );
-  await stopped.getByRole("button", { name: "이어 하기" }).click();
+  await expect(page).toHaveURL(/\/todo$/);
+  expect(calls.resume).toHaveLength(1);
+});
+
+test("그만둔 일의 이어 하기는 카드 안에 그 문구를 보이고 단추를 다시 켜지 않는다", async ({
+  page,
+}) => {
+  await stub(page, { resumeAnswer: { outcome: "STOPPED" } });
+  await routeBoard(page, [STOPPED]);
+  await page.goto("/todo");
+  const stopped = page.locator('[data-key="handoff:a1"]');
+  const resume = stopped.getByRole("button", { name: "이어 하기" });
+  await resume.click();
   await expect(stopped.getByTestId("work-resume-notice")).toHaveText(
     "그만둔 일이에요",
   );
+  await expect(resume).toBeDisabled();
 });
 
 test("살아 있는 카드의 이어 하기는 결과를 넘기고 기본 대화로 옮기며, 대화 화면이 그 결과를 한 번 꺼낸다", async ({
