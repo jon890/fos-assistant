@@ -81,7 +81,7 @@ class ServiceConceptsInstructionsTest {
 
         assertThat(connectionLine)
             .contains("목록에 없으면 공식 웹 주소를 찾고", "공식 사이트를 확인했으면 그 주소로 service_connect", "browser_page_read",
-                "로그인 카드", "연결했다고 말하지 않는다", "공식 웹 주소를 보내 달라고 묻는다", "/connections")
+                "로그인 카드", "연결했다고 말하지 않는다", "그 매장의 공식 웹 주소를 먼저 묻는다", "/connections")
             .doesNotContain("없다고 알리고");
     }
 
