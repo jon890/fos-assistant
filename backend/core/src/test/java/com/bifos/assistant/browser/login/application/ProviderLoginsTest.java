@@ -965,6 +965,7 @@ class ProviderLoginsTest {
         assertThat(state.step()).as("칸이 없는 중간 화면이 3초 그대로여도 판단이 사람 할 일로 보면 끝이 아니다").isEqualTo(LoginStep.HUMAN);
         assertThat(state.siteMessage()).isEqualTo("사이트 계정 연결을 화면에서 마쳐 주세요");
         assertThat(state.tab()).as("화면 열기는 돌아온 원래 사이트 탭을 연다").isEqualTo(LOGIN_TAB);
+        assertThat(state.provider()).as("원래 사이트의 남은 단계라 계정 사이트 머리줄(Google 계정으로 로그인)을 달지 않는다").isNull();
         assertThat(judgeInputs).anyMatch(input -> input.contains(PROVIDER_RETURN));
         verify(saved, never()).rememberProvider(any(), any(), any(), any());
         assertThat(cdp.closed).doesNotContain(LOGIN_TAB);

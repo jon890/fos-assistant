@@ -540,14 +540,16 @@ public class LoginCards {
 
     /**
      * 이번에 읽은 승인 화면({@code approval})을 넣은 카드 상태다. 안내 글은 이 응답에만 나간다. 간편 로그인의 계정 로그인 탭이 있으면 원격 화면으로 열
-     * 탭은 그 탭이고, 계정 사이트를 {@code provider} 로 더한다.
+     * 탭은 그 탭이고, 계정 사이트를 {@code provider} 로 더한다. 계정 단계가 끝나 원래 사이트로 돌아왔으면 그 사이트 탭을 열고 {@code provider} 는 없다.
      */
     static LoginCardState state(LoginEntry entry, LoginForm form, LoginApproval approval) {
         LoginStep step = entry.finished ? LoginStep.DONE : entry.step;
         List<String> fields = form == null ? List.of() : form.cardFields(step);
         String tab = entry.tab == null || entry.finished ? null : entry.judgedTab().tab();
         ProviderStage stage = entry.provider;
-        LoginCardState.Provider provider = stage == null || stage.account == null || entry.finished || stage.accountSite.equals(entry.site) ? null
+        // 원래 사이트로 돌아온 뒤의 카드는 원래 사이트의 남은 단계라 계정 사이트 머리줄을 달지 않는다
+        LoginCardState.Provider provider = stage == null || stage.account == null || stage.returned != null || entry.finished
+            || stage.accountSite.equals(entry.site) ? null
             : new LoginCardState.Provider(stage.accountSite, LoginSites.name(stage.accountSite), stage.name);
         return new LoginCardState(entry.site, LoginSites.name(entry.site), step, fields, entry.notice, tab, entry.finished ? null : approval, List.of(),
             provider, null);
