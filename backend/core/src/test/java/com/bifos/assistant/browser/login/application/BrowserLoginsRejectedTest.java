@@ -228,38 +228,6 @@ class BrowserLoginsRejectedTest {
     }
 
 
-    @Test
-    @DisplayName("넣고 제출한 아이디와 비밀번호 칸이 글 없이 다시 보이면 RETURNED 이고 값은 저장하지 않으며, 창 글이 있었으면 그 글을 문구로 보인다")
-    void sameFieldsBackAreReturned() {
-        UUID plain = UUID.randomUUID();
-        LoginCardState card = submitted(plain, screen(5, null, false), CREDENTIALS);
-
-        UUID withDialog = UUID.randomUUID();
-        LoginCardState dialogCard = submitted(withDialog, screen(6, SITE_TEXT, true), CREDENTIALS);
-
-        assertThat(card.step()).isEqualTo(LoginStep.RETURNED);
-        assertThat(card.fields()).isEmpty();
-        assertThat(card.siteMessage()).isNull();
-        assertThat(card.screen()).isEqualTo(LoginCardState.PRIMARY);
-        assertThat(dialogCard.step()).isEqualTo(LoginStep.RETURNED);
-        assertThat(dialogCard.siteMessage()).isEqualTo(SITE_TEXT);
-        assertThat(savedStatuses).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("제출 뒤 넣은 칸이 다시 보이면(값을 다시 넣어야 하는 화면) 서버가 쥔 값으로 그 자리에서 한 번만 다시 넣고, 그래도 같으면 RETURNED 카드이며 저장하지 않는다")
-    void sameFieldsBackAreRefilledOnce() {
-        UUID key = UUID.randomUUID();
-
-        LoginCardState card = submitted(key, screen(5, null, false), CREDENTIALS);
-
-        assertThat(judgedFills).as("한 번만 다시 넣는다").containsExactly(Set.of("username=" + USER, "password=" + SECRET));
-        assertThat(card.step()).isEqualTo(LoginStep.RETURNED);
-        assertThat(savedStatuses).isEmpty();
-    }
-
-
     /** 아이디와 비밀번호를 넣고 제출한 뒤 비밀번호 칸만 보인 카드(다시 넣기가 돌지 않는 화면)로 둔 진행 기록이다. 다음 판단은 두 칸이 다시 보인다고 답한다. */
     private LoginEntry passwordOnlyAfterSubmit(UUID key) {
         submitted(key, screen(5, null, false), PASSWORD_ONLY);
@@ -444,32 +412,6 @@ class BrowserLoginsRejectedTest {
 
 
     @Test
-    @DisplayName("판단이 늦어 접힌 카드를 뒤 따라가기가 카드 읽기 길로 정할 때도 넣은 칸이 다시 보이면 쥔 값으로 한 번만 다시 넣는다")
-    void followedViewRefillsOnce() {
-        LoginEntry entry = passwordOnlyAfterSubmit(UUID.randomUUID());
-        // 판단이 끝난 뒤의 화면이다. 앞서 본 화면과 달라 카드 읽기가 새로 판단한다
-        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(screen(6, null, false)));
-
-        entry.lock.lock();
-        LoginCardState card;
-        LoginCardState again;
-        try {
-            // 카드 읽기는 화면이 잠시 그대로일 때만 판단한다. 처음 읽기는 판단 중이고, 시간이 지난 다음 읽기가 판단을 받는다
-            assertThat(logins.viewTab(entry, OWNER).step()).isEqualTo(LoginStep.JUDGING);
-            now = now.plusSeconds(10);
-            card = logins.viewTab(entry, OWNER);
-            again = logins.viewTab(entry, OWNER);
-        } finally {
-            entry.lock.unlock();
-        }
-
-        assertThat(judgedFills).as("두 번 읽어도 한 번만 다시 넣는다").containsExactly(Set.of("username=" + USER, "password=" + SECRET));
-        assertThat(card.step()).isEqualTo(LoginStep.RETURNED);
-        assertThat(again.step()).isEqualTo(LoginStep.RETURNED);
-    }
-
-
-    @Test
     @DisplayName("아이디만 넣은 뒤 비밀번호 칸만 보이는 화면은 넣은 칸이 다시 있지 않아 글 없이 돌아옴이 아니다")
     void usernameThenPasswordIsNotReturned() {
         UUID key = UUID.randomUUID();
@@ -528,31 +470,6 @@ class BrowserLoginsRejectedTest {
 
 
     @Test
-    @DisplayName("아이디를 먼저 받는 사이트에서 글 없이 돌아온 카드의 다시 해 보기는 아이디만 넣고, 다음 화면의 비밀번호 칸에 비밀번호를 따로 넣는다")
-    void returnedRetryFillsUsernameThenPassword() {
-        UUID key = UUID.randomUUID();
-        submitted(key, screen(5, null, false), CREDENTIALS);
-        // 제출 뒤 같은 칸이 다시 보여 서버가 한 번 다시 넣은 기록은 이 테스트가 보는 다시 해 보기와 따로다
-        judgedFills.clear();
-        when(relogin.countRetry(OWNER, "naver.com")).thenReturn(true);
-        when(driver.judge(eq(OWNER), eq(tab), eq(LoginForm.Progress.FRESH)))
-            .thenReturn(new Judged(LoginStep.USERNAME, form(LOGIN, 9, "username"), LoginForm.Progress.FRESH));
-        List<Set<String>> calls = new ArrayList<>();
-        when(driver.fill(eq(OWNER), eq(tab), any(), any())).thenAnswer(call -> {
-            calls.add(kinds(call.getArgument(3)));
-            return new Judged(LoginStep.CREDENTIALS, form(LOGIN, 13 + calls.size(), "password"), submitted(), true);
-        });
-        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(screen(13, null, false)));
-        judge.answer.set(PASSWORD_ONLY);
-
-        approvals.retry(OWNER, key, STUCK);
-
-        assertThat(calls).as("다시 연 첫 화면에는 아이디 칸만 있어 아이디만 넣는다").containsExactly(Set.of("username=" + USER));
-        assertThat(judgedFills).as("다음 화면의 비밀번호 칸에는 판단이 고른 칸으로 비밀번호를 넣는다").containsExactly(Set.of("password=" + SECRET));
-    }
-
-
-    @Test
     @DisplayName("사이트 거부 카드에서 넣을 저장값이 없으면 아이디와 비밀번호 칸을 보이고 거부 문구를 칸 위에 그대로 둔다")
     void rejectedRetryWithoutValuesKeepsMessage() {
         UUID key = UUID.randomUUID();
@@ -569,29 +486,4 @@ class BrowserLoginsRejectedTest {
     }
 
 
-    @Test
-    @DisplayName("글 없이 돌아온 카드의 다시 해 보기는 진행 기록이 든 카드 값을 다시 넣고 1시간 3번에 세며, 상한이면 넣지 않고 칸을 보인다")
-    void returnedRetryRefillsHeldValuesUnderLimit() {
-        UUID key = UUID.randomUUID();
-        submitted(key, screen(5, null, false), CREDENTIALS);
-        when(relogin.countRetry(OWNER, "naver.com")).thenReturn(true);
-
-        LoginCardState state = approvals.retry(OWNER, key, STUCK);
-
-        assertThat(state.step()).isEqualTo(LoginStep.WORKING);
-        verify(driver).reopen(OWNER, tab);
-        assertThat(filled).containsExactly("username=" + USER, "password=" + SECRET, "username=" + USER, "password=" + SECRET);
-        filled.clear();
-
-        UUID limited = UUID.randomUUID();
-        submitted(limited, screen(6, null, false), CREDENTIALS);
-        when(relogin.countRetry(OWNER, "naver.com")).thenReturn(false);
-        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(screen(11, null, false)));
-
-        LoginCardState card = CardFollows.unfold(logins, OWNER, limited, approvals.retry(OWNER, limited, STUCK));
-
-        assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
-        assertThat(card.fields()).containsExactly("username", "password");
-        assertThat(filled).as("상한이면 처음 제출한 값 말고는 넣지 않는다").containsExactly("username=" + USER, "password=" + SECRET);
-    }
 }

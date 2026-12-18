@@ -106,12 +106,12 @@ public class LoginApprovals {
                 return logins.collapse(entry, before, LoginCardMarks.CREDENTIALS, again(entry));
             }
             // 승인 화면을 본 기록만 다시 요청한다. 로그인을 마치고 같은 주소에 머무는 화면은 처음부터 다시 하지 않는다
-            if (entry.finished || entry.tab == null || entry.step != LoginStep.HUMAN || !(entry.approvalSeen || entry.expiredBack)
+            if (entry.finished || entry.tab == null || entry.step != LoginStep.HUMAN || !entry.approvalSeen
                 || (entry.retriedAt != null && entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
                 return LoginCards.state(entry, null);
             }
             entry.retriedAt = now;
-            Optional<LoginEntry.Pick> resend = entry.expiredBack ? Optional.empty() : entry.resend();
+            Optional<LoginEntry.Pick> resend = entry.resend();
             // 승인 기다림의 다시 요청은 사람이 다시 승인을 기다리는 단계로 돌아가므로 접지 않는다
             int before = entry.presses;
             if (resend.isPresent()) {

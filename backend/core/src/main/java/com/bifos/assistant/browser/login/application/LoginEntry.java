@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -109,8 +110,6 @@ final class LoginEntry {
     volatile Instant valuesAt;
     /** 이 로그인 흐름에서 승인 화면을 본 적이 있다. 시간이 지나 로그인 화면으로 돌아온 것을 알아보는 데 쓴다. */
     boolean approvalSeen;
-    /** 승인 시간이 지나 로그인 화면으로 돌아왔다. 카드는 시간 지남만 보인다. */
-    boolean expiredBack;
     /** 사람이 마지막으로 다시 요청한 때다. 10초 안에 다시 오면 아무것도 하지 않는다. */
     Instant retriedAt;
     /** 카드에 보인 승인 화면 문서의 {@code timeOrigin} 이다. */
@@ -127,6 +126,8 @@ final class LoginEntry {
     Long judgeOrigin;
     /** 판단이 화면이 넘어가는 중이라고 처음 답한 때다. 넘어가는 중이 아닌 답을 받으면 비운다. */
     Instant movingSince;
+    /** 판단의 스스로 누를 단추를 누른 탭, 문서, 단추다. 같은 문서의 같은 단추는 한 번만 누른다. */
+    final Set<String> autoPressed = ConcurrentHashMap.newKeySet();
     /** 고르거나 기억한 간편 로그인과 같은 글의 단추를 이 흐름에서 찾지 못했다. 카드가 기억한 방식 대신 선택지를 보인다. */
     boolean methodMissing;
     /** 카드에서 고른 간편 로그인의 진행이다. 단추를 누르기 전에는 null 이다. */
@@ -264,27 +265,6 @@ final class LoginEntry {
     }
 
 
-    /**
-     * 그 판단이 글 없이 돌아온 화면인가. 이 기록에서 마지막으로 아이디나 비밀번호를 넣고 제출했고, 제출 뒤 판단이 아이디와 비밀번호 칸 단계이며 방금 넣은 칸을
-     * 모두 다시 골랐을 때다(설계 「PR11 사이트 거부의 판단」). 화면 글은 보지 않는다.
-     */
-    boolean returned(LoginJudgment judgment) {
-        // 보안문자가 함께 보이면 쥔 값만 다시 넣어서는 넘지 못한다. 그 답을 묻는 카드로 간다
-        if (lastFilled.isEmpty() || progress.submitted().isEmpty() || judgment == null || !judgment.login()
-            || judgment.stage() != JudgeStage.CREDENTIALS || judgment.captcha() != null) {
-            return false;
-        }
-        Set<String> shown = new HashSet<>();
-        if (judgment.username() != null) {
-            shown.add("username");
-        }
-        if (judgment.password() != null) {
-            shown.add("password");
-        }
-        return shown.containsAll(lastFilled);
-    }
-
-
     /** 접은 누르기를 마쳤다. 누른 종류를 지우고 확인 창 받기를 멈춘다. */
     void unfold() {
         pressedKind = null;
@@ -327,11 +307,15 @@ final class LoginEntry {
 
 
     /**
-     * 판단하고 카드의 "화면 열기" 로 보일 탭이다. 간편 로그인의 계정 단계가 끝나 원래 사이트로 돌아왔으면 그 사이트 탭이고, 아니면 값을 넣는 탭({@link #working()})이다.
+     * 판단하고 카드의 "화면 열기" 로 보일 탭이다. 간편 로그인의 계정 단계가 끝나 원래 사이트로 돌아왔으면 그 사이트 탭, 아니면 마지막으로 고른 판단할 탭, 그것도
+     * 없으면 값을 넣는 탭({@link #working()})이다.
      * 값을 넣고 저장하는 곳은 돌아온 뒤에도 계정 로그인 탭과 계정 사이트 그대로다.
      */
     LoginTab judgedTab() {
-        return provider != null && provider.returned != null ? provider.returned : working();
+        if (provider == null) {
+            return working();
+        }
+        return provider.returned != null ? provider.returned : provider.current != null ? provider.current : working();
     }
 
 
@@ -365,12 +349,6 @@ final class LoginEntry {
     }
 
 
-    /** 승인 화면을 본 뒤 제출 없이 로그인 칸이 다시 보이는가. 승인 시간이 지나 로그인 화면으로 돌려보낸 사이트다(설계 「PR6 승인 화면 읽기」). */
-    boolean timedOutBack(LoginStep judged) {
-        return approvalSeen && step == LoginStep.HUMAN && Set.of(LoginStep.CREDENTIALS, LoginStep.USERNAME, LoginStep.WRONG).contains(judged);
-    }
-
-
     /**
      * 카드에 올린 단추 하나다. 판단한 문서({@code origin})의 요소이고, 다시 보내는 단추인지를 함께 둔다. {@code account} 는 계정 고르기 항목이면 그 안의 글
      * 덩어리이고 아니면 빈 목록이다. 사람이 그 항목을 누르면 기억할 HMAC 을 만든다. 덩어리는 {@link #toString()} 에 내지 않는다.
@@ -396,15 +374,12 @@ final class LoginEntry {
 
 
     /**
-     * 판단이 승인 화면이라고 본 결과로 카드에 보일 승인 화면을 정해 돌려준다. 시간이 지나 돌아왔으면 시간 지남만, 승인 화면이 아니면 null 이다. 안내 글은
+     * 판단이 승인 화면이라고 본 결과로 카드에 보일 승인 화면을 정해 돌려준다. 승인 화면이 아니면 null 이다. 시간 지남은 판단의 {@code expired} 만 정한다. 안내 글은
      * 요약의 글 덩어리를 100자에서 자르고, 남은 초는 판단한 뒤 지난 시간을 뺀다. 단추 번호는 (탭, 문서, 차례, 글)과 이 기록의 임의 값으로 만들어 같은
      * 문서의 같은 단추는 다시 읽어도 같다. 로그인 탭이 없으면 누를 곳이 없어 단추를 내지 않는다. 기록에는 요소만 둔다(설계 「PR6 승인 화면 읽기」, 「PR8 단계와 카드」).
      */
     LoginApproval approval(String tab, JudgeSlot.Result result, Instant now) {
         actions.clear();
-        if (expiredBack) {
-            return LoginApproval.expiredOnly();
-        }
         LoginJudgment judgment = result.judgment();
         if (judgment == null || !judgment.login() || judgment.stage() != JudgeStage.APPROVAL) {
             return null;
@@ -471,7 +446,6 @@ final class LoginEntry {
     /** 승인 화면의 기억을 모두 지운다. 사람이 값을 다시 넣었거나 처음부터 다시 할 때다. */
     void forgetApproval() {
         approvalSeen = false;
-        expiredBack = false;
         actions.clear();
     }
 

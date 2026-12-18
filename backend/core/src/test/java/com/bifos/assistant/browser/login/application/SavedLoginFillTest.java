@@ -227,7 +227,7 @@ class SavedLoginFillTest {
 
 
     @Test
-    @DisplayName("넣은 아이디와 비밀번호 칸이 글 없이 다시 보이면 RETURNED 와 silent_return, 사이트가 거부하면 REJECTED 와 site_rejected 로 기록한다")
+    @DisplayName("넣은 아이디와 비밀번호 칸이 다시 보이면 서버가 글 없이 돌아옴으로 판정하지 않고 판단의 칸 단계 그대로이며, 사이트가 거부하면 REJECTED 와 site_rejected 로 기록한다")
     void returnedAndRejectedAreRecorded() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.CREDENTIALS, 3, 4));
         Judged returned = fill.fillAll(entry, 11L);
@@ -240,29 +240,11 @@ class SavedLoginFillTest {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.REJECTED, null, null));
         Judged rejected = fill.fillAll(other, 11L);
 
-        assertThat(returned.step()).isEqualTo(LoginStep.RETURNED);
-        assertThat(fill.result(OWNER, "naver.com", returned)).isEqualTo(SavedLoginReason.SILENT_RETURN);
+        assertThat(returned.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(rejected.step()).isEqualTo(LoginStep.REJECTED);
         assertThat(fill.result(OWNER, "naver.com", rejected)).isEqualTo(SavedLoginReason.SITE_REJECTED);
-        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.SILENT_RETURN);
+        verify(saved, never()).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.SILENT_RETURN);
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.SITE_REJECTED);
-    }
-
-
-    @Test
-    @DisplayName("사람의 다시 해 보기는 다시 확인 줄도 열어 넣고, 넣은 값이 글 없이 돌아오면 그 줄을 상태와 상관없이 다시 확인으로 바꾼다")
-    void humanRetryOpensRecheckAndMarksSilentReturn() {
-        when(saved.target(OWNER, "naver.com", true)).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
-        when(saved.open(eq(OWNER), eq("naver.com"), anySet(), eq(true))).thenAnswer(ignored -> Optional.of(new LoginCredentials(
-            USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8))));
-        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.CREDENTIALS, 3, 4));
-
-        Optional<Judged> result = fill.card(entry, form, LoginStep.CREDENTIALS, true);
-
-        assertThat(result).map(Judged::step).contains(LoginStep.RETURNED);
-        verify(saved, never()).open(eq(OWNER), eq("naver.com"), anySet());
-        verify(saved).markRecheck(OWNER, "naver.com");
-        verify(saved, never()).markAttempt(anyLong(), anyString());
     }
 
 

@@ -387,8 +387,7 @@ public class SavedLoginFill {
             return LoginStep.NOT_LOGIN;
         }
         return switch (judgment.get().stage()) {
-            // 저장값을 넣은 칸이 글 없이 다시 보이면 글 없이 돌아온 것이다(설계 「PR11 자동 로그인의 거부」)
-            case CREDENTIALS -> entry.returned(judgment.get()) ? LoginStep.RETURNED : LoginStep.CREDENTIALS;
+            case CREDENTIALS -> LoginStep.CREDENTIALS;
             case WRONG -> LoginStep.WRONG;
             case APPROVAL, HUMAN -> LoginStep.HUMAN;
             case CODE -> LoginStep.CODE;

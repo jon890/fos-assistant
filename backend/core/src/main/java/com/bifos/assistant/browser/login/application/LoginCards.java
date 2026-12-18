@@ -534,7 +534,7 @@ public class LoginCards {
 
 
     static LoginCardState state(LoginEntry entry, LoginForm form) {
-        return state(entry, form, entry.expiredBack ? LoginApproval.expiredOnly() : null);
+        return state(entry, form, null);
     }
 
 

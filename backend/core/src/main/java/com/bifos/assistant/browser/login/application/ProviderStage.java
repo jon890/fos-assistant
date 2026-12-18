@@ -32,7 +32,7 @@ final class ProviderStage {
     LoginTab account;
     /** 계정 로그인 탭의 사이트(등록 도메인)다. */
     String accountSite;
-    /** 계정 단계 없이 사이트 도메인에 남은 팝업을 작업 탭으로 삼았다. 간편 로그인이 아니라 그 팝업의 일반 로그인으로 끝을 본다. */
+    /** 계정 단계 없이 사이트 도메인에 남은 팝업을 값을 넣을 탭으로 삼았다. 간편 로그인이 아니라 그 팝업의 일반 로그인이다. */
     boolean sameSite;
     /** 닫을 때 로그인 탭이 연 늦은 팝업을 찾지 못했다(연 탭 읽기 실패). 그동안 잠금과 다시 닫기를 쥔다. */
     boolean lateUnchecked;
@@ -41,6 +41,10 @@ final class ProviderStage {
      * 정한다(docs/features/browser/in-chat-login/flow.md 의 「간편 로그인」).
      */
     LoginTab returned;
+    /** 카드 읽기와 고리가 마지막으로 고른 판단할 탭이다(로그인 탭이 연 살아 있는 가장 새 탭, 없으면 로그인 탭). 고르기 전에는 null 이다. */
+    LoginTab current;
+    /** 이 흐름에서 계정 로그인 칸에 값을 넣었다. 저장값을 다시 넣지 않는다. */
+    boolean filled;
     /** 계정 단계가 있었다. 다른 등록 도메인의 최상위 문서 요청을 봤거나 팝업이 1초 안에 닫혔다(설계 「계정 쪽이 이미 로그인돼 있을 때」). */
     boolean accountStep;
     /**

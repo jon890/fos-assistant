@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.AccountItems;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
@@ -26,6 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -66,7 +68,7 @@ public class LoginJudging {
      * @param after 넣거나 누른 뒤의 화면인가. 참이면 판정 식이 이미 화면이 그대로이기를 기다렸으니 1초를 다시 기다리지 않고 앞 카드도 돌려주지 않는다
      */
     LoginCardState card(LoginEntry entry, String tab, LoginCardState formState, boolean after) {
-        if (!judgeable(entry) || entry.finished || entry.expiredBack || formState.step() == LoginStep.DONE) {
+        if (!judgeable(entry) || entry.finished || formState.step() == LoginStep.DONE) {
             return formState;
         }
         if (entry.dialogOpen) {
@@ -339,8 +341,12 @@ public class LoginJudging {
         if (status != JudgeStatus.MOVING) {
             entry.movingSince = null;
         }
-        if (status == JudgeStatus.DONE && entry.provider != null && entry.provider.returned == null) {
-            status = judgment.login() ? JudgeStatus.HUMAN : JudgeStatus.NOT_LOGIN;
+        if (status != JudgeStatus.MOVING && status != JudgeStatus.DONE && ProviderSteps.seen(entry, tab, result)) {
+            // 간편 로그인이 원래 사이트로 처음 돌아왔다. 돌아온 화면 물음으로 다시 판단한다
+            return judgingState(formState);
+        }
+        if (status != JudgeStatus.MOVING && status != JudgeStatus.DONE && tabOf(entry, tab).map(found -> autoPress(entry, found, result)).orElse(false)) {
+            return judgingState(formState);
         }
         return switch (status) {
             case MOVING -> moving(entry, result, formState);
@@ -495,8 +501,51 @@ public class LoginJudging {
             return unknown(entry, formState);
         }
         entry.judges.forget(printOf(entry, result.digest()));
+        return judgingState(formState);
+    }
+
+
+    /** 판단 중 카드다. 다음 읽기가 바뀐 화면을 판단한다. */
+    private static LoginCardState judgingState(LoginCardState formState) {
         return new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null, List.of(),
             formState.provider(), null, LoginCardState.SECONDARY);
+    }
+
+
+    /**
+     * 판단이 고른 스스로 누를 단추({@code auto})를 그 탭에서 누른다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 금지 쓰임이 아니고(판단
+     * 읽기가 거른다), 그 문서에서 같은 단추를 처음 누르며, 누르기 직전 같은 문서의 맨 위 요소이고 로그인 잠금이 지키는 탭일 때만 누른다. 누르면 누르기 차례를
+     * 올리고 참이다. 던지지 않는다.
+     */
+    boolean autoPress(LoginEntry entry, LoginTab tab, JudgeSlot.Result result) {
+        LoginJudgment judgment = result.judgment();
+        Integer auto = judgment == null ? null : judgment.flow().auto();
+        if (auto == null || !entry.autoPressed.add(tab.tab() + "@" + result.digest().timeOrigin() + "#" + auto)) {
+            return false;
+        }
+        LoginScreenDigest digest = result.digest();
+        boolean pressed;
+        try {
+            pressed = digest.element(auto).flatMap(element -> digest.docOf(element).map(doc -> elements.press(entry.userId, tab, doc, element)))
+                .orElse(false);
+        } catch (RuntimeException ex) {
+            log.info("login auto press failed site={} cause={}", entry.site, FailureCause.trace(ex));
+            return false;
+        }
+        if (pressed) {
+            entry.pressed();
+            log.info("login auto pressed site={}", entry.site);
+        }
+        return pressed;
+    }
+
+
+    /** 그 탭 번호의 진행 기록 탭이다. 판단할 탭, 값을 넣는 탭, 로그인 탭 가운데 같은 번호다. */
+    private static Optional<LoginTab> tabOf(LoginEntry entry, String tab) {
+        if (entry.tab == null) {
+            return Optional.empty();
+        }
+        return Stream.of(entry.judgedTab(), entry.working(), entry.tab).filter(each -> each.tab().equals(tab)).findFirst();
     }
 
 
@@ -518,12 +567,7 @@ public class LoginJudging {
         if (fields.isEmpty() && providers.isEmpty()) {
             return unknown(entry, formState);
         }
-        // 답을 낸 진행은 서버가 다시 넣지 않으므로(DECISION122 좁힘) 돌아옴 카드 대신 판단이 고른 칸을 보여 사람이 다시 친다(코디네이터 결정 2026-12-16)
-        if (entry.returned(judgment) && !entry.answered) {
-            // 넣고 제출한 칸이 글 없이 다시 보인다. 창 글이 있었으면 그 글을 보여 안내 없이 칸 입력으로 돌아가지 않게 한다(스펙 DECISION107)
-            String message = siteMessage(entry, result, result.masked().firstDialog().map(LoginScreenDigest.Text::text).orElse(null));
-            return step(entry, formState, LoginStep.RETURNED, List.of(), null, null).withSite(message, entry.savedAs);
-        }
+        // 넣은 칸이 다시 보여도 서버가 글 없이 돌아옴으로 판정하거나 다시 넣지 않는다. 판단이 고른 칸을 다시 물어 사람이 친다(flow.md 「로그인 고리」)
         boolean wrong = judgment.stage() == JudgeStage.WRONG;
         if (!wrong && judgment.captcha() != null && entry.canJoin(fields, () -> cards.savedRefillable(entry)) && onWorkingTab(entry, entry.shownTab)) {
             // 앞서 넣은 아이디, 비밀번호 칸이 보안문자와 함께 다시 보인다. 쥔 값은 답을 넣을 때 같은 제출로 함께 넣으므로 카드는 답만 묻는다

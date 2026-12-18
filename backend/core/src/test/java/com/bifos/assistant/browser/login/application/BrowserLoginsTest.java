@@ -1221,45 +1221,6 @@ class BrowserLoginsTest {
 
 
     @Test
-    @DisplayName("승인 화면을 본 뒤 시간이 지나 로그인 화면으로 돌아오면 틀린 비밀번호가 아니라 시간 지남이고, 저장한 줄을 바꾸지 않으며 「로그인을 마쳤어요」 로 저장하지 않는다")
-    void timedOutBackIsExpired() {
-        UUID key = settledEntry();
-        judgedApproval(key, 5);
-        when(driver.judge(eq(OWNER), eq(tab), any()))
-            .thenReturn(new Judged(LoginStep.WRONG, form(LOGIN, 6, "username", "password"), submitted(LoginStep.CREDENTIALS)));
-
-        LoginCardState state = logins.view(OWNER, key, STUCK, ORIGIN);
-
-        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
-        assertThat(state.fields()).isEmpty();
-        assertThat(state.notice()).isNull();
-        assertThat(state.approval()).isEqualTo(LoginApproval.expiredOnly());
-        assertThat(judge.runs).hasSize(1);
-        logins.end(key, true);
-        assertThat(savedValues).as("시간 지남을 「로그인을 마쳤어요」 로 닫아도 저장하지 않는다").isEmpty();
-        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), any());
-    }
-
-
-    @Test
-    @DisplayName("시간 지남을 보이다가 로그인 칸이 사라지고 새 승인 화면이 뜨면 시간 지남을 지우고 그 화면을 보인다")
-    void expiredClearsWhenScreenChanges() {
-        UUID key = settledEntry();
-        judgedApproval(key, 5);
-        when(driver.judge(eq(OWNER), eq(tab), any()))
-            .thenReturn(new Judged(LoginStep.WRONG, form(LOGIN, 6, "username", "password"), submitted(LoginStep.CREDENTIALS)));
-        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).approval().expired()).isTrue();
-        when(driver.judge(eq(OWNER), eq(tab), any()))
-            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 7), submitted(LoginStep.CREDENTIALS)));
-
-        LoginApproval again = judgedApproval(key, 7).approval();
-
-        assertThat(again.expired()).isFalse();
-        assertThat(again.actions()).extracting(LoginApproval.Action::resend).containsExactly(false, true);
-    }
-
-
-    @Test
     @DisplayName("다른 요청이 잠금을 쥔 동안 보안문자처럼 사람이 넣을 단계의 카드를 읽으면 BUSY 대신, 돌려준 카드가 없거나 제출을 처리하는 중이면 판단 중을, 아니면 마지막 카드를 돌려준다")
     void lockedReadOfInputStepReturnsLastCard() throws Exception {
         UUID key = settledEntry();

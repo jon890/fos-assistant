@@ -86,6 +86,10 @@ class ProviderLoginsTest {
     /** 판단 대역이 답하지 못하는 원래 사이트 화면이다. */
     private static final String SITE_BROKEN = "https://www.shop.example.com/broken";
     private static final String PROVIDER_RETURN = "\"question\":\"provider_return\"";
+    /** 판단 대역이 아직 넘어가는 중이라고 답하는 원래 사이트 화면이다. */
+    private static final String SITE_LOADING = "https://www.shop.example.com/loading";
+    /** 판단 대역이 계정 고르기와 스스로 누를 이어 가기 단추로 답하는 계정 사이트 화면이다. */
+    private static final String ACCOUNT_PICK = "https://accounts.momo-id.net/pick";
     private static final String ACCOUNT_LOGIN = "https://accounts.momo-id.net/login";
     private static final String LOGIN_TAB = "NEW1";
     private static final String POPUP = "POP1";
@@ -180,7 +184,7 @@ class ProviderLoginsTest {
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), judgeClock);
         LoginFill loginFill = new LoginFill(driver, judging, reads, service);
         SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, mock(LoginKeepRecords.class));
-        steps = new ProviderSteps(tabs, loginHold, new BrowserUsage(), driver, elements, fill, JudgeDoubles.accountPicks(), service);
+        steps = new ProviderSteps(tabs, loginHold, new BrowserUsage(), driver, elements, fill, JudgeDoubles.accountPicks(), service, judging);
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
         logins = new BrowserLogins(driver, judging, loginFill, watcher, mock(LoginKeepRecords.class), cards, steps, Clock.systemUTC());
         when(watcher.watch(eq(OWNER), any(), any())).thenAnswer(call -> {
@@ -253,8 +257,25 @@ class ProviderLoginsTest {
      * 승인, 나머지는 끝이다.
      */
     private static String judgeAnswer(Page page) {
+        String answer = siteAnswer(page);
+        if (answer == null) {
+            return null;
+        }
+        // 화면이 어느 서비스의 것인지는 판단이 답한다. 계정 사이트의 화면은 제공자, 그 밖은 원래 사이트다
+        String service = page.url.contains("momo-id.net") ? "provider" : "site";
+        return answer.substring(0, answer.length() - 1) + ", \"service\": \"" + service + "\"}";
+    }
+
+
+    private static String siteAnswer(Page page) {
         if (page == null || page.url.startsWith("about:") || page.url.equals(SITE_BROKEN)) {
             return null;
+        }
+        if (page.url.equals(SITE_LOADING)) {
+            return "{\"login\": false, \"moving\": true}";
+        }
+        if (page.url.equals(ACCOUNT_PICK)) {
+            return "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 0, \"use\": \"continue\"}], \"auto\": 0}";
         }
         if (page.url.equals(SITE_LINK)) {
             return "{\"login\": true, \"stage\": \"human\", \"method\": \"계정 연결\", \"message\": \"사이트 계정 연결을 화면에서 마쳐 주세요\"}";
@@ -624,9 +645,9 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("끼워진 화면의 다른 도메인 문서 요청과 1초 넘게 살다 닫힌 팝업은 계정 단계로 적지 않는다")
+    @DisplayName("끼워진 화면의 다른 도메인 문서 요청이 있고 빈 팝업이 1초 넘게 살다 닫히면, 빈 팝업은 넘어가는 중으로 기다린 뒤 판단할 탭을 다시 골라 사이트 화면의 판단으로 끝낸다")
     void framedRequestAndSlowPopupAreNotAccountSteps() throws InterruptedException {
-        steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(2500));
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(2500), Duration.ofMillis(2500));
         onProviderPress = () -> {
             documentRequest(LOGIN_TAB, "F2", "https://ads.other-domain.net/frame");
             openPopup(POPUP, page("about:blank", List.of(), List.of()));
@@ -643,9 +664,8 @@ class ProviderLoginsTest {
 
         LoginCardState state = choose(LABEL);
 
-        // 판정 식은 끝을 정하지 않고, 판단은 사이트로 돌아온 화면을 끝으로 본다. 승인 패널 없는 기다림이다
-        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
-        assertThat(state.approval()).isNull();
+        // 판정 식은 끝을 정하지 않는다. 빈 팝업이 닫힌 뒤 로그인 탭의 사이트 화면을 판단이 로그인을 마쳤다고 본다
+        assertThat(state.step()).isEqualTo(LoginStep.DONE);
     }
 
 
@@ -804,7 +824,7 @@ class ProviderLoginsTest {
 
 
     @Test
-    @DisplayName("계정 팝업이 아직 승인을 기다리면 「다 했어요」 는 끝내지 않고 받은 값과 팝업을 그대로 두며, 끝나면 넣은 값으로 로그인한 방식이라 지난 계정 기억을 남기지 않는다")
+    @DisplayName("계정 팝업이 아직 승인을 기다리면 「다 했어요」 는 판단이 끝이 아니라 그 단계의 카드로 돌아가 받은 값과 팝업을 그대로 두며, 끝나면 넣은 값으로 로그인한 방식이라 지난 계정 기억을 남기지 않는다")
     void doneWaitsForProviderEnd() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
@@ -812,16 +832,12 @@ class ProviderLoginsTest {
         captured.accept(values("username", USER, "password", SECRET));
         pages.put(POPUP, page(ACCOUNT_LOGIN, List.of(), List.of()));
 
-        assertThatThrownBy(() -> logins.done(OWNER, KEY))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
+        assertThat(logins.done(OWNER, KEY).step()).isEqualTo(LoginStep.HUMAN);
         assertThat(cdp.closed).doesNotContain(POPUP);
         assertThat(savedSites).isEmpty();
 
         closePopup(POPUP);
         loginTabReturns();
-        // 「다 했어요」 의 끝 보기는 끝 화면이 그대로여야 하는 시간(80ms)에 후보가 그대로여야 하는 시간만큼만 여유를 더해 기다린다. 맥이 바쁘면 40ms 여유로는
-        // 끝 화면을 두 번 보지 못해 끝을 놓치므로, 이 검사만 여유를 넓힌다
-        steps.timing(Duration.ofMillis(5), Duration.ofMillis(400), Duration.ofMillis(80), Duration.ofMillis(1500));
         assertThat(logins.done(OWNER, KEY).step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
         // 계정 고르기 없이 아이디와 비밀번호를 넣어 로그인했으니 같은 제공자의 지난 계정 기억을 남기지 않는다
@@ -998,6 +1014,50 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("판단이 화면이 넘어가는 중이라고 답하면 끝이나 카드로 정하지 않고 다시 판단해, 넘어간 원래 사이트 화면의 판단으로 끝낸다")
+    void movingScreenIsJudgedAgain() {
+        onProviderPress = () -> {
+            documentRequest(LOGIN_TAB, "F1", "https://accounts.momo-id.net/authorize?state=x");
+            loginTabReturnsTo(SITE_LOADING);
+            Thread.ofVirtual().start(() -> {
+                try {
+                    Thread.sleep(150);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+                loginTabReturns();
+            });
+        };
+        steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(1500), Duration.ofMillis(1500));
+
+        LoginCardState state = choose(LABEL);
+
+        assertThat(state.step()).isEqualTo(LoginStep.DONE);
+        verify(saved).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("판단이 사용자가 정할 선택이 아닌 이어 가기 단추를 스스로 누를 단추로 고르면 서버가 그 단추만 누르고 다시 판단해 끝까지 간다")
+    void autoButtonIsPressedOnce() {
+        onProviderPress = () -> {
+            if (providerClicks.get() == 1) {
+                openPopup(POPUP, page(ACCOUNT_PICK, List.of(), List.of("BiFOS 계정")));
+                return;
+            }
+            closePopup(POPUP);
+            loginTabReturns();
+        };
+
+        LoginCardState state = choose(LABEL);
+
+        assertThat(state.step()).isEqualTo(LoginStep.DONE);
+        assertThat(providerPresses()).as("간편 로그인 단추와 스스로 누를 이어 가기 단추를 한 번씩 누른다").isEqualTo(2);
+        verify(saved).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
+    }
+
+
+    @Test
     @DisplayName("계정 단계 뒤 돌아온 원래 사이트 화면을 판단하지 못하면 끝내지 않고 큰 「화면 열기」 카드로 보이며 방식을 기억하지 않는다")
     void providerReturnJudgeFailureOpensScreen() {
         returnsThroughAccountTo(SITE_BROKEN);
@@ -1144,9 +1204,7 @@ class ProviderLoginsTest {
         assertThat(result.tab().tab()).isEqualTo(LOGIN_TAB);
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.FAILED, SavedLoginReason.NEEDS_HUMAN);
         logins.adopt(KEY, OWNER, result);
-        // 저장값을 넣은 흐름도 넣은 아이디를 가려 판단을 이어 간다. 새 화면은 1초 그대로인 뒤 판단한다
-        assertThat(logins.view(OWNER, KEY, "STUCK").step()).isEqualTo(LoginStep.JUDGING);
-        judgeClock.advance(Duration.ofSeconds(1));
+        // 다시 로그인의 고리가 이미 판단한 계정 화면이라 카드가 그 판단을 바로 보인다
         LoginCardState card = logins.view(OWNER, KEY, "STUCK");
         assertThat(card.provider()).isEqualTo(new LoginCardState.Provider("momo-id.net", "momo-id.net", "momo-id.net"));
         assertThat(card.tab()).isEqualTo(POPUP);
