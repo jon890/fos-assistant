@@ -10,14 +10,14 @@ import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.chat.turn.application.TurnCancellation;
-import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
+import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkRelease;
 import com.bifos.assistant.connector.handoff.application.dto.StopReleaseResult;
@@ -39,7 +39,6 @@ import com.bifos.assistant.task.application.BriefingStops;
 import com.bifos.assistant.task.application.dto.ResumeAnswer;
 import com.bifos.assistant.task.application.dto.ResumeOutcome;
 import com.bifos.assistant.taskcatalog.application.ResumeCards;
-import com.bifos.assistant.taskcatalog.application.dto.ResumeCard;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FinishedWorkFixture;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
@@ -53,6 +52,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -60,6 +60,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -189,7 +192,7 @@ class TaskCatalogResumeOutcomeTest {
         AgentExecution done = turn(archive(), "로그인 마친 일");
         UUID doneLogin = fixture.handoff(done, done.startedAt(), done.startedAt().plusSeconds(30), "DONE");
 
-        assertThat(cards.list(owner)).isEmpty();
+        assertThat(openKeys(owner, "action:" + stoppedWork, "action:" + failedApproval, "action:" + stoppedLogin, "action:" + doneLogin)).isEmpty();
         assertThat(outcome("action:" + stoppedWork)).isEqualTo(ResumeOutcome.STOPPED);
         assertThat(outcome("action:" + stoppedLogin)).isEqualTo(ResumeOutcome.STOPPED);
         assertThat(outcome("action:" + failedApproval)).isEqualTo(ResumeOutcome.FINISHED);
@@ -206,7 +209,7 @@ class TaskCatalogResumeOutcomeTest {
         AgentExecution stopped = question(workRun(turn(room, "통장 정리해 줘"), "통장 내역 정리", "STOPPED"));
         AgentExecution failed = question(workRun(turn(room, "영수증 정리해 줘"), "영수증 정리", "FAILED"));
 
-        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly("question:" + open.id());
+        assertThat(openKeys(owner, "question:" + open.id(), "question:" + stopped.id(), "question:" + failed.id())).containsExactly("question:" + open.id());
         ResumeAnswer live = cards.resume(owner, "question:" + open.id());
         assertThat(live.outcome()).isEqualTo(ResumeOutcome.LIVE);
         assertThat(live.target().kind()).isEqualTo("question");
@@ -221,20 +224,19 @@ class TaskCatalogResumeOutcomeTest {
         Conversation archive = archive();
         ChatMessage ask = askStop(archive, "가게 골라 줘");
         AgentExecution asked = question(workRun(turn(archive, "가계부 정리해 줘"), "카드 내역 정리", "PAUSED"));
-        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactlyInAnyOrder("ask:" + ask.id(), "question:" + asked.id());
+        assertThat(openKeys(owner, "ask:" + ask.id(), "question:" + asked.id())).containsExactlyInAnyOrder("ask:" + ask.id(), "question:" + asked.id());
 
         CurrentUser stranger = fixture.user();
         assertThat(cards.resume(stranger, "ask:" + ask.id()).outcome()).isEqualTo(ResumeOutcome.STOPPED);
         assertThat(cards.resume(stranger, "question:" + asked.id()).outcome()).isEqualTo(ResumeOutcome.STOPPED);
         assertThat(cards.resume(stranger, "question:987654321").outcome()).isEqualTo(ResumeOutcome.STOPPED);
-        cards.hide(stranger, "ask:" + ask.id(), "r");
         verify(stops, never()).revisit(argThat(user -> user != null && stranger.id().equals(user.id())), any(), any(), any());
-        assertThat(cards.list(owner)).hasSize(2);
+        assertThat(openKeys(owner, "ask:" + ask.id(), "question:" + asked.id())).hasSize(2);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM decision_feedback_event WHERE user_id IN (?, ?)", Integer.class, owner.id(),
             stranger.id())).isZero();
 
         fixture.delete(archive, Instant.now());
-        assertThat(cards.list(owner)).isEmpty();
+        assertThat(openKeys(owner, "ask:" + ask.id(), "question:" + asked.id())).isEmpty();
         assertThat(outcome("ask:" + ask.id())).isEqualTo(ResumeOutcome.STOPPED);
         assertThat(outcome("question:" + asked.id())).isEqualTo(ResumeOutcome.STOPPED);
     }
@@ -251,13 +253,13 @@ class TaskCatalogResumeOutcomeTest {
         awaitIdle();
 
         assertThat(userTexts().getLast()).contains("선택 카드에서 멈춘 일 이어서 해 줘");
-        assertThat(cards.list(owner)).isEmpty();
+        assertThat(openKeys(owner, "ask:" + ask.id())).isEmpty();
         assertThat(briefingResume.resume(owner, answerId, "r1").outcome()).isEqualTo(ResumeOutcome.ALREADY_RUNNING);
     }
 
 
     @Test
-    @DisplayName("이어서 하기에는 직접 더한 할 일과 예약 작업 트리의 카드, 브리핑에서 다시 시킨 선택 카드가 없다")
+    @DisplayName("하다 만 일에는 직접 더한 할 일과 예약 작업 트리의 카드, 브리핑에서 다시 시킨 선택 카드가 없다")
     void skipsFollowUpsUnattendedAndBriefingResumed() {
         AgentExecution asked = turn(room, "할 일 더해 줘");
         fixture.followUp(owner, room, asked, "치과 예약하기", "OPEN", null);
@@ -267,7 +269,7 @@ class TaskCatalogResumeOutcomeTest {
         ChatMessage resumedAsk = askStop(room, "장 봐 줘");
         briefing("ask:" + resumedAsk.id(), executions.findById(resumedAsk.executionId()).orElseThrow(), Instant.now());
 
-        assertThat(cards.list(owner)).isEmpty();
+        assertThat(cards.names(owner)).isEmpty();
         assertThat(cards.resume(owner, "ask:" + resumedAsk.id()).outcome()).isEqualTo(ResumeOutcome.ALREADY_RUNNING);
     }
 
@@ -278,7 +280,7 @@ class TaskCatalogResumeOutcomeTest {
         AgentExecution run = workRun(turn(room, "두유 주문해 줘"), "두유 주문", "PAUSED");
         UUID handoff = fixture.handoff(run, run.startedAt().plusSeconds(2), null, null);
         String key = "action:" + handoff;
-        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly(key);
+        assertThat(openKeys(owner, key)).containsExactly(key);
         Long subtaskId = jdbc.queryForObject("SELECT subtask_id FROM agent_execution WHERE id = ?", Long.class, run.id());
         doAnswer(invocation -> {
             jdbc.update("UPDATE delegated_subtask SET status = 'STOPPED' WHERE id = ?", subtaskId);
@@ -297,7 +299,7 @@ class TaskCatalogResumeOutcomeTest {
 
         pending.cancel(owner, room.id(), first.queue().items().getLast().id());
 
-        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly(key);
+        assertThat(openKeys(owner, key)).containsExactly(key);
         PendingQueueFixtures.clearAll(jdbc);
         assertThat(cards.resume(owner, key).outcome()).isEqualTo(ResumeOutcome.RESUMED);
         awaitIdle();
@@ -331,6 +333,13 @@ class TaskCatalogResumeOutcomeTest {
 
         assertThat(outcomes).containsExactlyInAnyOrder(ResumeOutcome.RESUMED, ResumeOutcome.ALREADY_RUNNING);
         assertThat(userTexts()).singleElement().satisfies(text -> assertThat(text).endsWith("\"두유 주문해 줘\" 하다 naver-shopping 로그인에서 멈춘 일 이어서 해 줘"));
+    }
+
+
+    /** 그 열쇠들 가운데 지금 이어 할 수 있는 것이다. 보드 대기 카드에 이어 하기 열쇠를 붙이는 판정과 같다. */
+    private Set<String> openKeys(CurrentUser user, String... keys) {
+        return cards.leads(user, Instant.now().minus(Duration.ofDays(30)),
+            Stream.of(keys).collect(Collectors.toMap(Function.identity(), Set::of))).keySet();
     }
 
 
