@@ -20,7 +20,7 @@ covers: `docs/features/agent/task-catalog/spec.md`, `docs/features/agent/task-ca
 
 처음 볼 곳은 이렇다.
 
-- 이어 하기와 숨기기 API: `backend/core/src/main/java/com/bifos/assistant/taskcatalog/presentation/TaskCatalogController.java`, 판정은 `backend/core/src/main/java/com/bifos/assistant/taskcatalog/application/ResumeCards.java`
+- 대기 카드의 이어 하기 API: `backend/core/src/main/java/com/bifos/assistant/taskcatalog/presentation/TaskCatalogController.java`, 판정은 `backend/core/src/main/java/com/bifos/assistant/taskcatalog/application/ResumeCards.java`
 - 비서의 제안: `backend/core/src/main/java/com/bifos/assistant/taskcatalog/application/SuggestionCards.java`, 04:00 작업은 같은 폴더의 `SuggestionMorningRunner.java`
 - "추천" 탭: `web/src/components/use-cases/use-case-list.tsx`, `web/src/components/use-cases/catalog-sections.tsx`, `web/src/components/use-cases/catalog-detail.tsx`, 상태는 `web/src/components/use-cases/use-task-catalog.ts`
 - 할 일 화면의 두 탭: `web/src/components/todo/todo-screen.tsx`, 대기 카드의 "이어 하기" 는 `web/src/components/todo/work-card.tsx`
