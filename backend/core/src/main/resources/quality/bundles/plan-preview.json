@@ -58,6 +58,21 @@
       }
     },
     {
+      "id": "independent-lookups-no-plan",
+      "tag": "독립 조회 두 건을 각각 맡기기",
+      "turns": [
+        {
+          "text": "서울과 부산의 오늘 미세먼지 수치를 각각 찾아서 한 답에 알려 줘.",
+          "plan": "leave"
+        }
+      ],
+      "expect": {
+        "planCard": "none",
+        "tools": ["agent_delegate", "agent_delegate"],
+        "noTools": ["agent_delegate_steps", "agent_plan_start"]
+      }
+    },
+    {
       "id": "plugin-write-missing-connection",
       "tag": "연결하지 않은 플러그인의 쓰기 한 건과 사전 조회",
       "turns": [
