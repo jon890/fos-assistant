@@ -1,40 +1,13 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  SECTION_FIRST,
-  resumeDescription,
-  type ResumeCard,
-  type SuggestionCard,
-} from "@/lib/task-catalog";
+import { SECTION_FIRST, type SuggestionCard } from "@/lib/task-catalog";
 import type { DetailTarget } from "./use-case-detail";
-import { ResumeIcon, SuggestionIcon } from "./use-case-look";
+import { SuggestionIcon } from "./use-case-look";
 
-const CARD_BUTTON =
-  "flex h-full w-full items-center gap-3 rounded-md border border-border p-3 text-left hover:bg-accent";
-
-function CardText({
-  title,
-  description,
-}: {
-  title: string;
-  description: string;
-}) {
-  return (
-    <span className="block min-w-0 flex-1">
-      <span className="block font-medium break-words">{title}</span>
-      {description ? (
-        <span className="mt-1 block text-sm break-words text-muted-foreground">
-          {description}
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-/** 비서의 제안 카드 하나다. 「전체」 의 절과 범주 칩으로 고른 목록 맨 위가 함께 쓴다 */
-export function SuggestionItem({
+/** 비서의 제안 카드 하나다 */
+function SuggestionItem({
   card,
   onOpen,
 }: {
@@ -47,63 +20,67 @@ export function SuggestionItem({
         type="button"
         aria-haspopup="dialog"
         onClick={() => onOpen({ kind: "suggestion", card })}
-        className={CARD_BUTTON}
+        className="flex h-full w-full items-center gap-3 rounded-md border border-border p-3 text-left hover:bg-accent"
       >
         <SuggestionIcon category={card.category} />
-        <CardText title={card.title} description={card.description} />
+        <span className="block min-w-0 flex-1">
+          <span className="block font-medium break-words">{card.title}</span>
+          {card.description ? (
+            <span className="mt-1 block text-sm break-words text-muted-foreground">
+              {card.description}
+            </span>
+          ) : null}
+        </span>
       </button>
     </li>
   );
 }
 
-function ResumeItem({
-  card,
-  now,
+/**
+ * 「추천」 탭 위 묶음 「비서의 제안」 이다(task-catalog spec REQ30, REQ31, DECISION58). 「전체」 에서는 처음 3장을 보이고 나머지는 「더 보기」
+ * 로 편다. 범주 칩을 골랐으면(`all`) 그 범주의 제안을 모두 보인다. 카드가 없으면 머리도 그리지 않고, 제안을 고르는 중이면 그 자리에 한 줄을
+ * 보인다(스펙 DECISION28).
+ */
+export function SuggestionSection({
+  cards,
+  all,
+  preparing,
   onOpen,
 }: {
-  card: ResumeCard;
-  now: number;
+  cards: readonly SuggestionCard[];
+  all: boolean;
+  preparing: boolean;
   onOpen(target: DetailTarget): void;
 }) {
-  return (
-    <li data-testid="task-resume">
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        onClick={() => onOpen({ kind: "resume", card })}
-        className={CARD_BUTTON}
-      >
-        <ResumeIcon />
-        <CardText
-          title={card.title}
-          description={resumeDescription(card, now)}
-        />
-      </button>
-    </li>
-  );
-}
-
-/** 절 하나다. 처음 3장을 보이고 나머지는 「더 보기」 로 편다(스펙 REQ6, DECISION9) */
-function Section<T>({
-  id,
-  label,
-  items,
-  render,
-}: {
-  id: string;
-  label: string;
-  items: readonly T[];
-  render(item: T): ReactNode;
-}) {
   const [open, setOpen] = useState(false);
-  const shown = open ? items : items.slice(0, SECTION_FIRST);
-  const rest = items.length - shown.length;
+  if (cards.length === 0)
+    return preparing ? (
+      <p
+        role="status"
+        data-testid="task-suggestions-preparing"
+        className="text-sm text-muted-foreground"
+      >
+        비서가 제안을 고르는 중이에요
+      </p>
+    ) : null;
+  const shown = open || all ? cards : cards.slice(0, SECTION_FIRST);
+  const rest = cards.length - shown.length;
   return (
-    <section aria-labelledby={id} data-testid={id}>
-      <h2 id={id} className="mb-2 text-sm font-medium text-muted-foreground">
-        {label}
+    <section
+      aria-labelledby="task-catalog-suggestions"
+      data-testid="task-catalog-suggestions"
+    >
+      <h2
+        id="task-catalog-suggestions"
+        className="mb-2 text-sm font-medium text-muted-foreground"
+      >
+        비서의 제안
       </h2>
-      <ul className="grid gap-2 sm:grid-cols-2">{shown.map(render)}</ul>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {shown.map((card) => (
+          <SuggestionItem key={card.id} card={card} onOpen={onOpen} />
+        ))}
+      </ul>
       {rest > 0 ? (
         <Button
           type="button"
@@ -115,57 +92,6 @@ function Section<T>({
         </Button>
       ) : null}
     </section>
-  );
-}
-
-/**
- * 「전체」 에서 템플릿 위에 놓는 두 절이다(task-catalog spec REQ6, DECISION7). 맨 위가 「이어서 하기」, 그 아래가 「비서의 제안」 이다.
- * 카드가 없는 절은 머리도 그리지 않는다. 제안을 고르는 중이면 그 절 자리에 한 줄을 보인다(스펙 DECISION28).
- */
-export function CatalogSections({
-  resume,
-  suggestions,
-  preparing,
-  onOpen,
-}: {
-  resume: readonly ResumeCard[];
-  suggestions: readonly SuggestionCard[];
-  preparing: boolean;
-  onOpen(target: DetailTarget): void;
-}) {
-  // 설명의 「오늘」, 「어제」 는 탭을 그린 때를 기준으로 한다.
-  const [now] = useState(() => Date.now());
-  return (
-    <>
-      {resume.length > 0 ? (
-        <Section
-          id="task-catalog-resume"
-          label="이어서 하기"
-          items={resume}
-          render={(card) => (
-            <ResumeItem key={card.id} card={card} now={now} onOpen={onOpen} />
-          )}
-        />
-      ) : null}
-      {suggestions.length > 0 ? (
-        <Section
-          id="task-catalog-suggestions"
-          label="비서의 제안"
-          items={suggestions}
-          render={(card) => (
-            <SuggestionItem key={card.id} card={card} onOpen={onOpen} />
-          )}
-        />
-      ) : preparing ? (
-        <p
-          role="status"
-          data-testid="task-suggestions-preparing"
-          className="text-sm text-muted-foreground"
-        >
-          비서가 제안을 고르는 중이에요
-        </p>
-      ) : null}
-    </>
   );
 }
 
@@ -202,23 +128,5 @@ export function HiddenNotice({
         </div>
       ) : null}
     </div>
-  );
-}
-
-/** 범주 칩으로 고른 그 범주의 제안 카드다. 절 머리 없이 템플릿 위에 놓는다(task-catalog spec REQ12) */
-export function PickedSuggestions({
-  cards,
-  onOpen,
-}: {
-  cards: readonly SuggestionCard[];
-  onOpen(target: DetailTarget): void;
-}) {
-  if (cards.length === 0) return null;
-  return (
-    <ul aria-label="비서의 제안" className="grid gap-2 sm:grid-cols-2">
-      {cards.map((card) => (
-        <SuggestionItem key={card.id} card={card} onOpen={onOpen} />
-      ))}
-    </ul>
   );
 }

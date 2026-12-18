@@ -41,7 +41,7 @@ export function useChatPlaceEntry({
   const card = rawCard !== null && CARD_KEY.test(rawCard) ? rawCard : null;
   const entry = PARAMS.some((name) => searchParams.has(name));
   const handled = useRef(false);
-  // 맡길 일 탭의 「이어 하기」 가 넘긴 살아 있는 카드로 가는 것도 같은 때 한다(task-catalog spec REQ8).
+  // 할 일 보드 대기 카드의 「이어 하기」 가 넘긴 살아 있는 카드로 가는 것도 같은 때 한다(task-catalog spec REQ33).
   useCatalogResumeEntry(ready, paging);
 
   useEffect(() => {

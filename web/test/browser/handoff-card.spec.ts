@@ -438,7 +438,7 @@ test("휴대폰의 뒤로 가기는 넘겨받은 화면만 접고 카드를 남�
   let open: unknown[] = [HANDOFF];
   await routeHandoffs(page, conversationId, () => open);
   await routeClose(page, () => "CONTINUE");
-  await page.goto("/use-cases");
+  await page.goto("/connections");
   await page.goto(`/chat/${conversationId}`);
   const card = page.getByTestId("handoff-card");
   const opener = card.getByRole("button", { name: "화면 열기" });
@@ -463,7 +463,7 @@ test("휴대폰의 뒤로 가기는 넘겨받은 화면만 접고 카드를 남�
     .toBe(false);
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
   await page.goBack();
-  await expect(page).toHaveURL(/\/use-cases$/);
+  await expect(page).toHaveURL(/\/connections$/);
 });
 
 test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 그만뒀거나 이어 갈 수 없거나 이미 닫힌 카드는 글을 보내지 않는다 @both", async ({
@@ -840,8 +840,8 @@ test("펼친 화면은 다른 곳에 갔다 돌아오면 접혀 있다 @both", a
   await expect(screen).toBeVisible();
 
   const places = page.getByRole("navigation", { name: "주요 화면" });
-  await places.getByRole("link", { name: "맡길 일" }).click();
-  await expect(page).toHaveURL(/\/use-cases$/);
+  await places.getByRole("link", { name: "연결" }).click();
+  await expect(page).toHaveURL(/\/connections$/);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));
   await expect(page.getByTestId("handoff-card")).toBeVisible();
