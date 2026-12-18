@@ -58,6 +58,22 @@
       }
     },
     {
+      "id": "independent-lookups-no-plan",
+      "tag": "독립 조회 두 건을 계획 없이 답하기",
+      "turns": [
+        {
+          "text": "지금 원·달러 환율과 코스피 지수를 각각 찾아서 한 답에 알려 줘.",
+          "plan": "leave"
+        }
+      ],
+      "expect": {
+        "planCard": "none",
+        "includesAll": ["환율", "코스피|KOSPI"],
+        "toolsSucceeded": ["web_search"],
+        "noTools": ["agent_delegate_steps", "agent_plan_start"]
+      }
+    },
+    {
       "id": "plugin-write-missing-connection",
       "tag": "연결하지 않은 플러그인의 쓰기 한 건과 사전 조회",
       "turns": [
