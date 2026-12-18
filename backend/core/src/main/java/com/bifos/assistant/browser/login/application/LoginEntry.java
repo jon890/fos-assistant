@@ -324,6 +324,15 @@ final class LoginEntry {
     }
 
 
+    /**
+     * 판단하고 카드의 "화면 열기" 로 보일 탭이다. 간편 로그인의 계정 단계가 끝나 원래 사이트로 돌아왔으면 그 사이트 탭이고, 아니면 값을 넣는 탭({@link #working()})이다.
+     * 값을 넣고 저장하는 곳은 돌아온 뒤에도 계정 로그인 탭과 계정 사이트 그대로다.
+     */
+    LoginTab judgedTab() {
+        return provider != null && provider.returned != null ? provider.returned : working();
+    }
+
+
     /** 받은 값을 저장할 사이트다. 간편 로그인이면 계정 사이트다. */
     String workingSite() {
         return provider != null && provider.account != null ? provider.accountSite : site;

@@ -240,8 +240,14 @@ public class LoginJudging {
     }
 
 
-    /** 판단의 물음과 맥락이다. 물음은 이 흐름에서 값을 넣었거나 사람이 무언가 했는지로 정한다. */
+    /**
+     * 판단의 물음과 맥락이다. 간편 로그인이 원래 사이트로 돌아온 뒤면 돌아온 화면의 물음이고, 아니면 이 흐름에서 값을 넣었거나 사람이 무언가 했는지로
+     * 정한다.
+     */
     private static LoginJudgeAsk ask(LoginEntry entry) {
+        if (entry.provider != null && entry.provider.returned != null) {
+            return ask(entry, JudgeQuestion.PROVIDER_RETURN);
+        }
         return ask(entry, acted(entry) ? JudgeQuestion.AFTER_SUBMIT : JudgeQuestion.FIRST);
     }
 
@@ -294,7 +300,8 @@ public class LoginJudging {
 
     /**
      * 판단 하나로 카드를 만든다. 다음 칸은 판단의 상태로 고르고, 값을 받는 칸의 모양만 판단의 단계로 정한다(docs/features/browser/in-chat-login/flow.md 의
-     * 「로그인 고리」). 간편 로그인은 계정 단계의 끝을 {@link ProviderSteps} 가 보므로, 판단의 끝을 사람이 마쳤다고 할 때까지 사람 할 일로 둔다.
+     * 「로그인 고리」). 간편 로그인은 원래 사이트로 돌아오기 전까지 계정 로그인 탭의 판단이 끝이어도 원래 사이트의 끝이 아니므로, 사람이 마쳤다고 할 때까지
+     * 사람 할 일로 둔다. 돌아온 뒤에는 그 사이트 화면의 판단이 끝을 정한다({@link ProviderSteps}).
      */
     private LoginCardState state(LoginEntry entry, String tab, JudgeSlot.Result result, LoginCardState formState) {
         LoginCardState card = judgedState(entry, tab, result, formState);
@@ -315,7 +322,7 @@ public class LoginJudging {
             return failed(entry, formState);
         }
         JudgeStatus status = LoginJudgment.statusOf(judgment, acted(entry));
-        if (status == JudgeStatus.DONE && entry.provider != null) {
+        if (status == JudgeStatus.DONE && entry.provider != null && entry.provider.returned == null) {
             status = judgment.login() ? JudgeStatus.HUMAN : JudgeStatus.NOT_LOGIN;
         }
         return switch (status) {

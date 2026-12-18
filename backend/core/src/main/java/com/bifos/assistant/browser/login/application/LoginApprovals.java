@@ -318,7 +318,7 @@ public class LoginApprovals {
         entry.progress = judged.progress();
         entry.newPassword |= judged.form() != null && judged.form().newPassword();
         LoginCardState state = LoginCards.state(entry, judged.form(), logins.settle(entry, judged));
-        return entry.finished ? state : logins.judgedEnd(entry, judging.card(entry, entry.working().tab(), state, true));
+        return entry.finished ? state : logins.judgedEnd(entry, judging.card(entry, entry.judgedTab().tab(), state, true));
     }
 
 

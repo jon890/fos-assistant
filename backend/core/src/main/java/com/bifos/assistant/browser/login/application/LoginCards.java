@@ -545,7 +545,7 @@ public class LoginCards {
     static LoginCardState state(LoginEntry entry, LoginForm form, LoginApproval approval) {
         LoginStep step = entry.finished ? LoginStep.DONE : entry.step;
         List<String> fields = form == null ? List.of() : form.cardFields(step);
-        String tab = entry.tab == null || entry.finished ? null : entry.working().tab();
+        String tab = entry.tab == null || entry.finished ? null : entry.judgedTab().tab();
         ProviderStage stage = entry.provider;
         LoginCardState.Provider provider = stage == null || stage.account == null || entry.finished || stage.accountSite.equals(entry.site) ? null
             : new LoginCardState.Provider(stage.accountSite, LoginSites.name(stage.accountSite), stage.name);
@@ -557,20 +557,22 @@ public class LoginCards {
     /**
      * 사람이 원격 화면에서 "다 했어요" 를 누른 뒤 저장할지, 다시 넣어 달라고 할지, 저장 없이 끝낼지를 정한다({@link BrowserLogins#done} 의 나머지,
      * 설계 「PR2 저장」 의 원격 화면 예외). 진행 기록의 잠금을 쥔 쪽이 부른다. 사이트 자체 로그인은 판단이 끝이라고 본 뒤에만 부른다. 끝이고 받은 값이 있으면
-     * 저장하고, 값이 없고 저장할 수 있으면 다시 넣는 칸을 보이며, 그 밖에는 저장 없이 끝낸다. 간편 로그인은 계정 단계가 사이트로 돌아왔을 때만 끝이다.
+     * 저장하고, 값이 없고 저장할 수 있으면 다시 넣는 칸을 보이며, 그 밖에는 저장 없이 끝낸다. 간편 로그인은 계정 단계가 원래 사이트로 돌아와 그 화면의
+     * 판단이 끝을 봤을 때만 끝이다.
      *
      * @param judged 로그인 탭을 다시 판정한 것. 간편 로그인 팝업이 스스로 닫혔으면 사이트로 돌아온 화면이다
      * @param finish 로그인을 마치고 저장하는 일
      * @throws ApiException 탭을 판정하지 못했으면 {@code INTERNAL_ERROR}, 간편 로그인이 아직 사이트로 돌아오지 않았으면 {@code BROWSER_LOGIN_BUSY}
      */
     LoginCardState screenDone(LoginEntry entry, Judged judged, Consumer<LoginEntry> finish) {
-        // 사이트 자체 로그인은 판단이 끝을 본 뒤에만 여기 온다. 간편 로그인은 계정 단계가 사이트로 돌아왔는지로 본다
-        boolean ended = entry.provider == null || entry.provider.sameSite || judged.step() == LoginStep.DONE;
+        // 사이트 자체 로그인과 원래 사이트로 돌아온 간편 로그인은 그 화면의 판단이 끝을 본 뒤에만 여기 온다. 돌아오지 않은 간편 로그인은 이번 판정이 돌아온
+        // 화면의 판단으로 끝을 봤는지로 본다
+        boolean ended = entry.provider == null || entry.provider.sameSite || entry.provider.returned != null || judged.step() == LoginStep.DONE;
         if (judged.form() == null && !ended) {
             throw new ApiException(ErrorCode.INTERNAL_ERROR, "login tab could not be judged");
         }
-        if (entry.provider != null && entry.provider.account != null && !entry.provider.sameSite && !ended) {
-            // 간편 로그인은 계정 단계가 끝나고 사이트로 돌아와야 끝이다. 받은 값과 팝업을 그대로 두고 다시 누르게 한다
+        if (entry.provider != null && !entry.provider.sameSite && !ended) {
+            // 간편 로그인은 계정 단계가 끝나고 원래 사이트로 돌아와 그 화면의 판단이 끝을 봐야 끝이다. 받은 값과 팝업을 그대로 두고 다시 누르게 한다
             throw BrowserLogins.busy();
         }
         boolean saveable = savedLogins.available();
@@ -595,6 +597,11 @@ public class LoginCards {
             return state(entry, null);
         }
         Optional.ofNullable(got).ifPresent(LoginCredentials::wipe);
+        if (!login && entry.provider != null && entry.provider.viaAccount()) {
+            // 원래 사이트 화면의 판단이 간편 로그인의 끝을 봤다. 받은 값이 없어도 방식을 기억하고, 카드로 넣은 계정 값이 있으면 그 값을 저장한다
+            finish.accept(entry);
+            return state(entry, null);
+        }
         if (!login && entry.step == LoginStep.HUMAN && entry.password != null) {
             // 카드로 넣어 휴대폰 승인을 기다리던 로그인을 화면으로 마쳤다. 「로그인을 마쳤어요」 처럼 카드로 넣은 값을 저장한다
             finish.accept(entry);

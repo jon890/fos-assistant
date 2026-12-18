@@ -367,9 +367,10 @@ public class SavedLoginFill {
     /**
      * 마지막 화면의 판단을 카드 단계로 바꾼다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝인지는 판단의 상태만 정하고 다시 확인하지
      * 않는다. 판단 실패는 {@code UNKNOWN}, 사람이 할 일은 {@code HUMAN} 이다. 제출 전부터 로그인 화면이 아니었으면 {@code NOT_LOGIN} 이다. 누르지 못한
-     * 유지 질문은 로그인 뒤 화면이라 끝이다(login-keep 설계 DECISION13).
+     * 유지 질문은 로그인 뒤 화면이라 끝이다(login-keep 설계 DECISION13). 간편 로그인으로 원래 사이트에 돌아온 화면의 판단({@link ProviderSteps})도 이것으로
+     * 바꾼다.
      */
-    private static LoginStep stepOf(LoginEntry entry, Optional<JudgeSlot.Result> shown, boolean submitted) {
+    static LoginStep stepOf(LoginEntry entry, Optional<JudgeSlot.Result> shown, boolean submitted) {
         Optional<LoginJudgment> judgment = shown.map(JudgeSlot.Result::judgment);
         if (judgment.isEmpty()) {
             return LoginStep.UNKNOWN;

@@ -34,8 +34,9 @@ import org.springframework.stereotype.Service;
  * 팝업」, 설계 DECISION27, DECISION28).
  *
  * <p>누른 뒤 로그인 탭이 연 새 탭이나 팝업({@code openerId}), 또는 다른 등록 도메인으로 옮겨 간 같은 탭이 1초 그대로면 계정 로그인 탭으로 삼는다. 팝업은
- * 찾자마자 로그인 잠금의 지킬 탭에 넣는다. 계정 단계가 끝나고 사이트로 돌아온 새 문서에 로그인 칸 없이 3초 그대로면 끝({@code DONE})이다. 진행 기록의
- * 잠금을 쥔 쪽이 트랜잭션 밖에서 부른다. 주소와 화면 글은 로그에 넣지 않는다.
+ * 찾자마자 로그인 잠금의 지킬 탭에 넣는다. 계정 단계가 끝나고 사이트로 돌아온 새 문서에 로그인 칸 없이 3초 그대로면 그 화면을 판단 모델에 넘기고, 판단이
+ * 원래 사이트에 로그인됐다고 볼 때만 끝({@code DONE})이다(docs/features/browser/in-chat-login/flow.md 의 「간편 로그인」). 진행 기록의 잠금을 쥔 쪽이
+ * 트랜잭션 밖에서 부른다. 주소와 화면 글은 로그에 넣지 않는다.
  */
 @Slf4j
 @Service
@@ -106,9 +107,13 @@ public class ProviderSteps {
 
     /**
      * 계정 로그인 탭에 값을 넣은 뒤의 판정을 끝까지 본다. 계정 로그인 탭이 계정 로그인 호스트를 떠났거나(끝 또는 다른 화면) 닫혔으면(알 수 없음) 사이트로
-     * 돌아왔는지 기다린다. 그 밖의 단계(인증번호, 틀림, 휴대폰 승인)는 그대로다.
+     * 돌아왔는지 기다리고, 돌아온 화면을 판단해 끝을 정한다. 그 밖의 단계(인증번호, 틀림, 휴대폰 승인)는 그대로다. 이미 원래 사이트로 돌아온 뒤면 판정 식으로
+     * 끝을 정하지 않고 그대로 돌려준다.
      */
     Judged afterFill(LoginEntry entry, Judged given) {
+        if (entry.provider != null && entry.provider.returned != null) {
+            return notEnded(given);
+        }
         Judged judged = entry.provider == null ? given : accountRule(given);
         boolean sameSiteDone = entry.provider != null && entry.provider.sameSite && judged.step() == LoginStep.DONE;
         if (entry.provider == null || sameSiteDone || (judged.step() != LoginStep.DONE && judged.step() != LoginStep.UNKNOWN)) {
@@ -116,8 +121,8 @@ public class ProviderSteps {
         }
         Optional<RunningBrowser> running = tabs.running(entry.userId);
         if (running.isEmpty() || (judged.step() == LoginStep.UNKNOWN && !accountEnded(entry.provider, driver.loginPages(entry.userId, entry.tab.tab())))) {
-            // 계정 화면이 아직 바뀌는 중이다. 제출한 진행을 그대로 돌려줘 뒤이은 승인 화면을 알아보게 한다
-            return judged;
+            // 계정 화면이 아직 바뀌는 중이다. 제출한 진행을 그대로 돌려줘 뒤이은 승인 화면을 알아보게 한다. 원래 사이트 화면을 판단하지 못했으니 끝이 아니다
+            return notEnded(judged);
         }
         // 받은 값을 넣고 제출했는지와 제출한 진행은 끝을 본 판정에도 그대로 둔다. 진행 기록이 제출한 값만 저장 후보로 삼는다
         Judged end = awaitEnd(entry, running.get(), deadline(timing.limit()));
@@ -127,10 +132,15 @@ public class ProviderSteps {
 
     /**
      * 카드가 읽은 계정 로그인 탭의 판정을 간편 로그인의 끝 규칙으로 바꾼다. 계정 단계가 끝났으면(팝업이 닫혔거나 계정 사이트를 떠났으면) 사이트로 돌아왔는지
-     * 잠깐 본다. 끝나지 않았는데 계정 로그인 호스트를 떠나 끝으로 읽힌 판정(같은 계정 사이트의 다른 인증 호스트)은 끝이 아니라 알 수 없음으로 돌려준다.
+     * 잠깐 보고, 돌아왔으면 그 화면을 판단해 끝을 정한다. 끝나지 않았는데 계정 로그인 호스트를 떠나 끝으로 읽힌 판정(같은 계정 사이트의 다른 인증 호스트)은
+     * 끝이 아니라 알 수 없음으로 돌려준다. 이미 원래 사이트로 돌아온 뒤면 받은 판정 그대로이고, 끝은 부르는 쪽이 그 사이트 탭의 판단으로 정한다.
      */
     Judged settle(LoginEntry entry, Judged given) {
-        if (entry.provider == null || entry.provider.account == null) {
+        if (entry.provider != null && entry.provider.returned != null) {
+            return notEnded(given);
+        }
+        // 계정 로그인 탭 없이 계정 단계만 거친 길(곧바로 돌아옴)도 사이트로 돌아왔는지 본다
+        if (entry.provider == null || (entry.provider.account == null && !entry.provider.accountStep)) {
             return given;
         }
         Judged judged = accountRule(given);
@@ -255,7 +265,7 @@ public class ProviderSteps {
                 }
             }
             if (stage.accountStep && end.reached(entry, pages)) {
-                return new Judged(LoginStep.DONE, null, entry.progress);
+                return returned(entry, end);
             }
         }
         log.info("provider login account tab not found site={}", entry.site);
@@ -277,7 +287,8 @@ public class ProviderSteps {
         Judged judged = accountRule(driver.judge(entry.userId, stage.account, entry.progress));
         log.info("provider login account tab site={} step={}", accountSite, judged.step());
         if (!fields(judged)) {
-            return judged.step() == LoginStep.DONE ? judged : pickAccount(entry, judged, count);
+            // 계정 로그인 탭이 곧바로 계정 로그인 호스트를 떠났으면 사이트로 돌아왔는지 기다려 그 화면의 판단으로 끝을 본다
+            return judged.step() == LoginStep.DONE ? afterFill(entry, judged) : pickAccount(entry, judged, count);
         }
         return fillAccount(entry, judged, count);
     }
@@ -337,17 +348,38 @@ public class ProviderSteps {
     }
 
 
-    /** 계정 단계가 끝나고 사이트로 돌아온 화면이 그대로일 때까지 기다린다. 상한을 넘으면 알 수 없음이다. */
+    /** 계정 단계가 끝나고 사이트로 돌아온 화면이 그대로일 때까지 기다려 그 화면을 판단한다. 상한을 넘으면 알 수 없음이다. */
     private Judged awaitEnd(LoginEntry entry, RunningBrowser browser, long deadline) {
         End end = new End();
         while (System.nanoTime() < deadline) {
             sleep(timing.poll());
             List<CdpTarget> pages = driver.loginPages(entry.userId, entry.tab.tab());
             if (accountEnded(entry.provider, pages) && end.reached(entry, pages)) {
-                return new Judged(LoginStep.DONE, null, entry.progress);
+                return returned(entry, end);
             }
         }
         return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+    }
+
+
+    /**
+     * 계정 단계가 끝나 원래 사이트로 돌아온 탭의 화면을 판단 모델에 넘겨 끝인지 정한다(docs/features/browser/in-chat-login/flow.md 의 「간편 로그인」).
+     * 판단이 원래 사이트에 로그인됐다고 볼 때만 끝({@code DONE})이고, 아니면 판단이 고른 남은 단계, 판단하지 못하면 알 수 없음이다. 서버는 화면의 칸 수로
+     * 끝을 정하지 않는다. 돌아온 탭을 진행 기록에 두어 그 뒤 카드의 판단과 "화면 열기" 가 그 탭을 쓴다.
+     */
+    private Judged returned(LoginEntry entry, End end) {
+        ProviderStage stage = entry.provider;
+        stage.returned = end.tab.equals(entry.tab.tab()) ? entry.tab : new LoginTab(end.tab, WebHosts.host(end.url), () -> {
+        }, null);
+        LoginStep step = SavedLoginFill.stepOf(entry, fill.judgeNow(entry, end.tab), true);
+        log.info("provider login returned to site site={} step={}", entry.site, step);
+        return new Judged(step, null, entry.progress);
+    }
+
+
+    /** 원래 사이트 화면의 판단을 거치지 않은 판정은 끝이 아니다. 끝으로 읽힌 판정을 알 수 없음으로 바꾼다. */
+    private static Judged notEnded(Judged judged) {
+        return judged.step() == LoginStep.DONE ? new Judged(LoginStep.UNKNOWN, judged.form(), judged.progress(), judged.submitted()) : judged;
     }
 
 
@@ -396,6 +428,7 @@ public class ProviderSteps {
      */
     private final class End {
         private String tab;
+        private String url;
         private double origin;
         private long since;
 
@@ -414,6 +447,7 @@ public class ProviderSteps {
                 long now = System.nanoTime();
                 if (!page.id().equals(tab) || form.get().timeOrigin() != origin) {
                     tab = page.id();
+                    url = page.url();
                     origin = form.get().timeOrigin();
                     since = now;
                     return false;
