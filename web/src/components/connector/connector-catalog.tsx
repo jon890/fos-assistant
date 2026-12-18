@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { BrowserSection } from "@/components/connector/browser-section";
 import { ConnectorCard } from "@/components/connector/connector-catalog-card";
+import { useConnectorExamples } from "@/components/connector/connector-examples";
 import { usePluginDisconnect } from "@/components/connector/plugin-disconnect";
 import { SavedLoginSection } from "@/components/connector/saved-login-rows";
 import { Button } from "@/components/ui/button";
@@ -183,6 +184,8 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
     sendInChat(connectRequestText(connector.title), router.push);
   }
 
+  const examples = useConnectorExamples(connect);
+
   return (
     <PageFrame {...PAGE_HEADS.connections}>
       <div className="space-y-6">
@@ -239,8 +242,12 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
                       <ConnectorCard
                         connector={connector}
                         locked={disconnect.busy}
+                        examples={examples.of(connector)}
                         onConnect={connect}
                         onDisconnect={disconnect.ask}
+                        onOpenExample={(example) =>
+                          examples.open(connector, example)
+                        }
                       />
                     </li>
                   ))}
@@ -277,6 +284,7 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
           ready={(connectors !== null || error !== null) && saved !== undefined}
         />
       </div>
+      {examples.view}
     </PageFrame>
   );
 }
