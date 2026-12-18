@@ -159,8 +159,8 @@ public class PaymentSubmissions implements PaymentSubmission {
 
 
     /**
-     * 지금 화면이 그 탭이고 그 요소의 지문이 판단 때와 같으면 그 화면을 돌려준다. 아니면 빈 값이다. 사람 몫 요소는 결제 확정류({@code payment},
-     * {@code financial_submit})만 받는다. 키패드 숫자 같은 비밀 칸({@code secret})이나 다른 까닭의 사람 몫 요소는 판단이 골랐어도 빈 값이다(스펙 REQ4).
+     * 지금 화면이 그 탭이고 그 요소의 지문이 판단 때와 같으면 그 화면을 돌려준다. 아니면 빈 값이다. 사람 몫 요소는 결제 확정류({@code payment})만 받는다.
+     * 키패드 숫자 같은 비밀 칸({@code secret})이나 다른 까닭의 사람 몫 요소는 판단이 골랐어도 빈 값이다(스펙 REQ4).
      */
     private Optional<ScreenRead> sameScreen(Pressing pressing, String ref, String screen) {
         try {

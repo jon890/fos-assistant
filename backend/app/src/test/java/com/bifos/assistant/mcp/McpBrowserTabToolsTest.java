@@ -425,12 +425,13 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("공개 계정 주소는 카드 없이 열고 도착한 사이트를 돌려준다. 내부 주소는 열지 않는다")
+    @DisplayName("공개 계정 화면과 HTTP 주문 내역을 카드 없이 열고 내부 주소와 계정 정보가 든 URL을 거절한다")
     void opensWithoutCard() throws Exception {
         turnOn(dad);
 
         assertThat(text(call("browser_page_open", url("http://192.168.0.1/admin")))).contains("invalid_url");
         assertThat(text(call("browser_page_open", url("file:///etc/passwd")))).contains("invalid_url");
+        assertThat(text(call("browser_page_open", url("http://user@example.org/checkout")))).contains("invalid_url");
         assertThat(cdp.created).isEmpty();
 
         JsonNode opened = call("browser_page_open", url("https://accounts.google.com/"));
@@ -438,6 +439,9 @@ class McpBrowserTabToolsTest {
         assertThat(isError(opened)).as(text(opened)).isFalse();
         assertThat(text(opened)).contains("\"status\":\"ok\"", "\"site\":\"accounts.google.com\"");
         assertThat(text(opened)).doesNotContain("tab_id");
+        JsonNode history = call("browser_page_open", url("http://pay.example.org/checkout/history"));
+        assertThat(isError(history)).as(text(history)).isFalse();
+        assertThat(text(history)).contains("\"status\":\"ok\"", "\"site\":\"pay.example.org\"");
         assertThat(cdp.created).isEmpty();
         assertThat(actions.findAll()).isEmpty();
     }
@@ -1355,12 +1359,12 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("금융 사이트의 확인 제출 단추는 모델의 넘기기 표시가 거짓이어도 누르지 않는다")
-    void financialSubmitEndsInHandoffCard() throws Exception {
+    @DisplayName("금융 사이트의 이체 확정은 모델의 넘기기 표시가 거짓이어도 누르지 않는다")
+    void transferConfirmationEndsInHandoffCard() throws Exception {
         turnOn(dad);
-        cdp.pages.addFirst(new CdpTarget("TRADE", "주문 확인", "https://trade.tossinvest.com/"));
+        cdp.pages.addFirst(new CdpTarget("TRADE", "이체 확인", "https://trade.tossinvest.com/"));
         cdp.pageRead = page("https://trade.tossinvest.com/",
-            "{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"확인\",\"human_only\":true,\"reason\":\"financial_submit\"}");
+            "{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"이체 확인\",\"human_only\":true,\"reason\":\"payment\"}");
         ObjectNode arguments = act("e1", "click", null);
         arguments.put("handoff_required", false);
 
