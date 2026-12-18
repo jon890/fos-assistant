@@ -126,7 +126,7 @@ AllowedPerson 로그인 bulk는 lastLoginAt만 갱신하며 관리자 설정의 
 | `finishedwork` | "할 일" 화면의 최근 7일 완료한 일. 다른 패키지의 기록을 모아 읽기만 한다([`docs/features/chat/todo-screen/README.md`](../../docs/features/chat/todo-screen/README.md), [ADR-20261204 / finished-work](adr/ADR-20261204-finished-work.md)) |
 | `worktree` | 작업 보드의 대기와 진행 중 작업 조립과 열 판정, `GET /api/v1/work-tree`. 다른 패키지의 기록을 모아 읽기만 한다([`docs/features/agent/work-tree/README.md`](../../docs/features/agent/work-tree/README.md), [ADR-20261207 / work-tree](adr/ADR-20261207-work-tree.md)) |
 | `attention` | 먼저 알리기의 판정과 지금 화면이 읽는 카드. 다른 패키지의 기록을 읽기만 한다([`docs/features/proactive/attention/README.md`](../../docs/features/proactive/attention/README.md)) |
-| `taskcatalog` | 맡길 일 탭의 개인화 API. 하다 만 일 카드와 그 [이어 하기], 숨기기와 되돌리기. 읽고 고르기만 하고 원본의 쓰기는 각 패키지의 입구로 한다([`docs/features/agent/task-catalog/README.md`](../../docs/features/agent/task-catalog/README.md)) |
+| `taskcatalog` | 할 일 화면의 개인화 API. 보드 대기 카드의 이어 하기 열쇠와 [이어 하기], "추천" 탭의 비서의 제안과 그 시작, 숨기기, 되돌리기. 읽고 고르기만 하고 원본의 쓰기는 각 패키지의 입구로 한다([`docs/features/agent/task-catalog/README.md`](../../docs/features/agent/task-catalog/README.md)) |
 | `workspace` | 사용자 실행 공간의 파일 목록과 본문, 권한 도우미로 지우기, 관리자의 공간별 용량([`docs/features/agent/workspace/flow.md`](../../docs/features/agent/workspace/flow.md) 의 "실행 공간 파일") |
 | `quality` | 배포 뒤 확인과 품질 평가의 평가 전용 사용자, 확인 한 번의 기록(`quality_run`), 기능별 규칙 판정, 기능 묶음 평가([`docs/features/admin/agent-quality/README.md`](../../docs/features/admin/agent-quality/README.md)) |
 
