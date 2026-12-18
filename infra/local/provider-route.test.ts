@@ -246,6 +246,16 @@ test("쓸 수 있는 provider 가 없으면 아무것도 바꾸지 않고 할 �
   assert.match(s.logs.at(-1) ?? "", /login grok/);
 });
 
+test("쓸 수 있는 계정이 없으면 빈 단계표를 두고, 로그인하면 채운다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([limited(inAnHour())], []));
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.equal(s.server.puts, 0);
+  s.auth(pool([limited(inAnHour())], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.deepEqual(s.tierModels(), tiersOf(SECOND));
+});
+
 test("단계표 저장이 실패해도 원래 모델의 기록을 잃지 않고 다음에 바꾸고 되돌린다", async (t) => {
   const s = slot(t, []);
   s.auth(pool([{}], [{}]));

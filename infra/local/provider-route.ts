@@ -313,7 +313,8 @@ export function routeConfigs(
 
 /**
  * 한도 기록을 읽어 단계표와 설정을 한 번 맞춘다. 모델이 바뀌었거나 쓸 곳이 없어졌으면 로그 한 줄을 남긴다.
- * `defaults` 를 주면 빈 단계표를 그 값으로 채운다.
+ * `defaults` 를 주면 빈 단계표를 그 값으로 채운다. 쓸 수 있는 provider 가 없는 동안에는 채우지 않는다.
+ * Hermes 가 한도에 걸린 provider 를 모델 목록에서 빼므로 Control Plane 이 그 저장을 거절한다(2026-12-18 실측).
  */
 export async function syncRoute(
   paths: RoutePaths,
@@ -339,8 +340,9 @@ export async function syncRoute(
   };
   const empty =
     view.groupDefaultTier === null && !view.tiers.some((it) => it.provider);
+  const usable = [...states.values()].some((it) => it.kind === "ready");
   const table: TierTable =
-    empty && defaults
+    empty && defaults && usable
       ? defaults
       : { tiers: view.tiers, defaultTier: view.groupDefaultTier };
   const routed = routeTiers(table.tiers, state.tiers, states);

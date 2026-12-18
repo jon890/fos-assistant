@@ -10,7 +10,7 @@
 
 1. 메인 체크아웃 root 에 `.env.local` 을 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
 2. 저장소 root 에서 `node infra/local/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.
-3. 공용 모델 계정(Codex, Grok)을 연결한다(아래 "모델 계정"). 연결한 뒤 `up` 을 한 번 더 돌린다.
+3. 공용 모델 계정(Codex, Grok)을 연결한다(아래 "모델 계정"). `up` 을 다시 돌리지 않아도 된다.
 4. 회귀를 돌린다(아래 "시나리오 돌리기"). Google 로그인 없이 돈다. 화면을 쓰려면 Google 칸을 채우고 `http://localhost:47300` 에 `ASSISTANT_FIRST_ADMIN_EMAIL` 의 계정으로 들어간다.
 5. Claude 구독을 쓰려면 설정의 "AI 구독" 에 토큰을 넣고 관리자 "모델" 화면에서 Claude 범주를 켠다.
 
@@ -19,7 +19,7 @@
 | 맞추는 것 | 값 |
 | --- | --- |
 | Hermes root 설정의 `model` 절 | 운영과 같은 `openai-codex` 와 기본 모델. 새 profile 이 이 절을 물려받는다. 없으면 실행마다 "not connected to any AI provider" 로 끝난다 |
-| 그룹 모델 단계표 | 비었을 때만 Instant, Medium, High 칸을 Codex 모델 하나와 추론 강도 low, medium, high 로 채우고 기본 칸을 Medium 으로 둔다. Codex 로그인 전이면 채우지 못했다고 알리고, 로그인 뒤 `up` 을 다시 돌리면 채운다 |
+| 그룹 모델 단계표 | 비었을 때만 Instant, Medium, High 칸을 Codex 모델 하나와 추론 강도 low, medium, high 로 채우고 기본 칸을 Medium 으로 둔다. 쓸 수 있는 공용 계정이 없으면 비워 두고, 로그인하거나 한도가 풀리면 감시가 채운다(아래 "모델 계정") |
 | 브라우저 중계 서명 비밀 | Control Plane 이 뜨면 관리자 API 로 상태를 확인하고 비었을 때만 만든다. 이미 연결한 브라우저가 쓰는 값은 유지한다 |
 | 기본 도구 | 실행 공간 정책을 설치하고 Control Plane 의 기본 도구 재시도를 켠다. 기동 점검은 이미 켜진 실행 공간 도구를 현재 정책으로 다시 저장한다. 슬롯의 첫 전체 `up` 은 기존 로컬 에이전트에서 빠진 셸 기본 도구도 한 번 복구한다 |
 
