@@ -21,6 +21,7 @@ import com.bifos.assistant.task.application.dto.ResumeAnswer;
 import com.bifos.assistant.task.application.dto.ResumeOutcome;
 import com.bifos.assistant.task.application.port.ResumeMarks;
 import com.bifos.assistant.taskcatalog.application.dto.ResumeCard;
+import com.bifos.assistant.worktree.application.port.ResumableStops;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
@@ -51,12 +52,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class ResumeCards {
+public class ResumeCards implements ResumableStops {
 
     /** 멈춘 지 이만큼이 안 된 일만 넣는다. 아침 브리핑과 같은 7일이다(스펙 DECISION27). */
     static final Duration WINDOW = Duration.ofDays(7);
     /** 브리핑이 다시 시켰거나 놓은 표시를 보는 기간이다. 7일 창에 하루를 더한다. */
     static final Duration MARKS = Duration.ofDays(8);
+    /** 열쇠가 멈춘 때보다 앞당겨 모으는 여유다. 브리핑 모으기의 기록 여유와 같다. */
+    private static final Duration STOP_MARGIN = Duration.ofDays(1);
     private static final int REQUEST_KEY_MAX = 100;
     private static final String ACTION = "action:";
     private static final String ASK = "ask:";
@@ -101,10 +104,16 @@ public class ResumeCards {
      */
     public ResumeAnswer resume(CurrentUser user, String key) {
         Instant now = clock.instant();
-        Optional<Stop> work = workOf(user, now, key);
+        // 보드 대기 카드는 기간과 상관없이 이어 한다. 그 열쇠가 멈춘 때에서 하루 앞부터 모으고, 숨긴 일도 고르며, 그 열쇠의 일을 상한으로 자르기 전에 남긴다
+        // (docs/features/agent/task-catalog/design.md 의 「보드 대기 카드의 이어 하기(PR7)」 5번).
+        Instant stoppedAt = stops.stoppedAt(user, key).orElse(null);
+        Optional<Stop> work = stops.collectOpen(user, now, windowFrom(now, stoppedAt), filter(user.id(), now, ledger.resumed(user.id()), Set.of(key)), false)
+            .stream()
+            .filter(stop -> stop.keys().contains(key))
+            .findFirst();
         if (work.isEmpty()) {
             return ResumeAnswer.of(conversationOf(user, key)
-                .map(conversationId -> judge.settledOutcome(user, key, conversationId, now))
+                .map(conversationId -> judge.settledOutcome(user, key, conversationId, now, stoppedAt))
                 .orElse(ResumeOutcome.STOPPED));
         }
         return resumes.resume(user, new CatalogMarks(user.id(), work.get(), rooms.findOrCreate(user).id()));
@@ -147,7 +156,41 @@ public class ResumeCards {
     }
 
 
-    /** 지금 하다 만 일 가운데 그 멈춤 열쇠가 든 일이다. 멈춘 자리를 읽지 않아 CDP 를 부르지 않는다. */
+    /**
+     * 보드 대기 항목마다 이어 하기 대표 멈춤 열쇠다(docs/features/agent/task-catalog/design.md 의 「보드 대기 카드의 이어 하기(PR7)」 2번부터 4번). 브리핑과 같은
+     * 판정으로 모으되 숨김은 빼지 않고, 항목들의 열쇠가 든 일만 상한으로 자르기 전에 남긴다. 멈춘 자리를 읽지 않아 CDP 를 부르지 않는다.
+     */
+    @Override
+    public Map<String, String> leads(CurrentUser user, Instant since, Map<String, Set<String>> stopKeysByItem) {
+        Instant now = clock.instant();
+        Set<String> board = new HashSet<>();
+        stopKeysByItem.values().forEach(board::addAll);
+        if (board.isEmpty()) {
+            return Map.of();
+        }
+        Duration window = Duration.between(since, now);
+        List<Stop> open = stops.collectOpen(user, now, window.compareTo(WINDOW) > 0 ? window : WINDOW,
+            filter(user.id(), now, ledger.resumed(user.id()), board), false);
+        Map<String, String> leads = new HashMap<>();
+        stopKeysByItem.forEach((item, keys) -> open.stream()
+            .filter(stop -> stop.keys().stream().anyMatch(keys::contains))
+            .findFirst()
+            .ifPresent(stop -> leads.put(item, stop.lead())));
+        return leads;
+    }
+
+
+    /** 고정 7일 창과 그 열쇠가 멈춘 때에서 하루 앞 가운데 더 긴 모으기 기간이다. 멈춘 때를 모르면 7일이다. */
+    private static Duration windowFrom(Instant now, Instant stoppedAt) {
+        if (stoppedAt == null) {
+            return WINDOW;
+        }
+        Duration since = Duration.between(stoppedAt.minus(STOP_MARGIN), now);
+        return since.compareTo(WINDOW) > 0 ? since : WINDOW;
+    }
+
+
+    /** 지금 하다 만 일 가운데 그 멈춤 열쇠가 든 일이다. 탭의 7일 창과 숨김을 뺀 조건이다. 멈춘 자리를 읽지 않아 CDP 를 부르지 않는다. */
     private Optional<Stop> workOf(CurrentUser user, Instant now, String key) {
         return stops.collectOpen(user, now, WINDOW, filter(user.id(), now), false).stream()
             .filter(stop -> stop.keys().contains(key))
@@ -169,7 +212,16 @@ public class ResumeCards {
      * 항목 가운데 다시 시키지 못한 것의 놓은 멈춤이다. 브리핑이 놓은 열쇠의 놓은 시각은 그 넘기기가 닫힌 시각이다.
      */
     private OpenFilter filter(Long userId, Instant now) {
-        Set<String> hidden = new HashSet<>(ledger.dismissed(userId));
+        return filter(userId, now, ledger.dismissed(userId), Set.of());
+    }
+
+
+    /**
+     * @param skipped 탭이 뺄 멈춤 열쇠. 탭 목록은 숨기거나 다시 시킨 것, 보드와 이어 하기는 다시 시킨 것만이다
+     * @param boardKeys 상한으로 자르기 전에 남길 일의 멈춤 열쇠. 비어 있으면 고르지 않는다
+     */
+    private OpenFilter filter(Long userId, Instant now, Set<String> skipped, Set<String> boardKeys) {
+        Set<String> hidden = new HashSet<>(skipped);
         Map<String, Instant> released = new HashMap<>(ledger.released(userId, now.minus(MARKS)));
         Set<String> briefingReleased = new HashSet<>();
         for (ResumeItems items : checks.findResumeItemsSince(userId, now.minus(MARKS))) {
@@ -188,7 +240,7 @@ public class ResumeCards {
                 released.putIfAbsent(ACTION + state.publicId(), state.handoffClosedAt());
             }
         }
-        return new OpenFilter(hidden, released);
+        return new OpenFilter(hidden, released, boardKeys);
     }
 
 

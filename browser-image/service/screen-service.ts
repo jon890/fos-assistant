@@ -1,4 +1,5 @@
 import type { CDPSession } from "playwright-core";
+import { submittableAddress } from "./page-read.ts";
 import { paymentNavigation } from "./payment-navigation.ts";
 import { BrowserWindows, type PluginTab } from "./windows.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
@@ -377,6 +378,9 @@ export class ScreenService {
                 act.steps[0].effect === "payment-confirm"
                   ? paymentNavigation(session, siteRules)
                   : null;
+              const dismissing = act.steps.some(
+                (step) => step.effect === "payment-dismiss",
+              );
               let writing = false;
 
               const click = driver.click;
@@ -422,16 +426,14 @@ export class ScreenService {
                     if (delegated) return method === "GET" || method === "POST";
                     if (method === "POST" || body !== undefined)
                       return (
-                        writing && method === "POST" && readableAddress(url)
+                        writing && method === "POST" && submittableAddress(url)
                       );
-                    if (method !== "GET") return false;
+                    // 결제 팝업을 거절하는 동안 결제 목적지로 이동하지 않는다.
                     return (
-                      readableAddress(url) ||
-                      act.steps.some(
-                        (step) =>
-                          step.effect?.startsWith("checkout:") &&
-                          step.href === url,
-                      )
+                      method === "GET" &&
+                      (dismissing
+                        ? submittableAddress(url)
+                        : readableAddress(url))
                     );
                   }),
               );

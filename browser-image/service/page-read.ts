@@ -1,12 +1,25 @@
-import { limits, financialDomains } from "./read-values.ts";
+import { limits } from "./read-values.ts";
 
-// 이동 검사와 격리된 화면 읽기가 같은 기준을 쓴다. 검색어와 로그인 뒤 돌아갈 주소는 검사하지 않는다.
-export function readableAddress(address: string, purchaseAssigned = false) {
+// 일반 화면 이동과 조작은 주소에 들어 있는 낱말로 제한하지 않는다.
+export function readableAddress(address: string) {
+  try {
+    const url = new URL(address);
+    return (
+      ["http:", "https:"].includes(url.protocol) &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+// 양식 제출은 금전이 오가는 목적지로 보내지 않는다.
+export function submittableAddress(address: string) {
   const sensitive =
     /%|주문하기|주문서|주문확인|주문제출|결제하기|결제수단|결제확인|구매하기|checkout|payment|(?:^|[^a-z0-9가-힣])(?:결제|order[-_.\/]?(?:(?:draw[-_]?)?sheet|form|now|submit|confirm)|(?:purchase|place|submit|confirm)[-_.\/]?order|pay(?:now|form|confirm)?|buy[-_]?now)(?:$|[^a-z0-9가-힣])/i;
   try {
     const url = new URL(address);
-    // 내역 조회에서만 결제 서비스의 첫 호스트 레이블을 제외한다.
     const history =
       url.protocol === "https:" &&
       url.hostname.startsWith("pay.") &&
@@ -15,13 +28,10 @@ export function readableAddress(address: string, purchaseAssigned = false) {
       ["http:", "https:"].includes(url.protocol) &&
       !url.username &&
       !url.password &&
-      (purchaseAssigned ||
-        (!sensitive.test(history ? url.hostname.slice(4) : url.hostname) &&
-          !sensitive.test(decodeURIComponent(url.pathname)) &&
-          !sensitive.test(decodeURIComponent(url.hash)) &&
-          !Array.from(url.searchParams.keys()).some((key) =>
-            sensitive.test(key),
-          )))
+      !sensitive.test(history ? url.hostname.slice(4) : url.hostname) &&
+      !sensitive.test(decodeURIComponent(url.pathname)) &&
+      !sensitive.test(decodeURIComponent(url.hash)) &&
+      !Array.from(url.searchParams.keys()).some((key) => sensitive.test(key))
     );
   } catch {
     return false;
@@ -29,7 +39,7 @@ export function readableAddress(address: string, purchaseAssigned = false) {
 }
 
 // Chromium의 격리된 실행 공간에서 한 번 실행한다. 바깥 모듈의 값은 인자로 넘긴다.
-const readPage = (command, limits, financialDomains, readableAddress) => {
+const readPage = (command, limits, readableAddress, submittableAddress) => {
   const purchaseAssigned = command?.purchaseAssigned === true;
   const MAX_TEXT = limits.MAX_TEXT;
   const MAX_ELEMENTS = limits.MAX_ELEMENTS;
@@ -122,45 +132,12 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       el.innerText || el.getAttribute("title") || el.getAttribute("alt"),
     );
   };
-  // 서버가 배포하는 금융 도메인 목록이다. 모델이 도구 인자로 바꿀 수 없다.
-  const FINANCIAL_DOMAINS = financialDomains;
-  const financialHost = (host) => {
-    const normalized = host.toLowerCase().replace(/\.$/, "");
-    return FINANCIAL_DOMAINS.some(
-      (domain) => normalized === domain || normalized.endsWith("." + domain),
-    );
-  };
   // name="action"인 칸이 form.action을 가려도 브라우저가 해석한 실제 제출 주소를 읽는다.
   const formAction = (form) =>
     Object.getOwnPropertyDescriptor(
       HTMLFormElement.prototype,
       "action",
     ).get.call(form);
-  const financialSubmission = (el, label) => {
-    const form = el.form || el.closest("form");
-    const submit =
-      form &&
-      (["submit", "image"].includes(el.type) ||
-        el.getAttribute("role") === "button");
-    const destination =
-      form && (el.getAttribute("formaction") || formAction(form));
-    const action =
-      destination && URL.canParse(destination, el.ownerDocument.URL)
-        ? new URL(destination, el.ownerDocument.URL)
-        : null;
-    if (
-      !financialHost(el.ownerDocument.location.hostname) &&
-      !(action && financialHost(action.hostname))
-    )
-      return false;
-    // 별도 확인 창이 의미 있는 HTML 요소나 ARIA 역할을 갖지 않는 경우도 있다.
-    return (
-      submit ||
-      /^(확인|확인하기|예|제출|완료|다음|주문하기|결제하기|confirm|yes|submit)$/i.test(
-        label,
-      )
-    );
-  };
   const reasonOf = (el, kind, label) => {
     if (kind === "input" || kind === "select" || kind === "textarea") {
       const type = (el.getAttribute("type") || "").toLowerCase();
@@ -172,13 +149,6 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
         return "secret";
       return null;
     }
-    if (
-      (kind === "button" || kind === "link") &&
-      financialSubmission(el, label)
-    )
-      return "financial_submit";
-    // 결제, 구매, 주문 같은 낱말로는 사람 몫을 정하지 않는다. 돈이 나가는 단추인지는 모델이 판단해 넘기고, 결제 창 이동은 주소 판정과
-    // 결제 화면 판정이 막는다(사용자 결정 2026-12-15). 결제 화면의 확정 단추 표시는 아래 읽기 차례에서 붙인다
     return null;
   };
   const selector =
@@ -209,7 +179,6 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       return false;
     if (el.form && (el.type === "submit" || el.type === "image")) return false;
     if (kind === "link") {
-      // 주문서와 결제 주소로 가는 링크는 이름과 상관없이 쓰기가 아닌 누르기로 보지 않는다
       return (
         !el.hasAttribute("aria-expanded") &&
         /^https?:$/.test(el.protocol || "") &&
@@ -217,11 +186,10 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
         readableAddress(el.href)
       );
     }
-    // 금융 사이트와 결제 화면의 펼치기 단추도 쓰기로 본다. 읽기만 하는 범위가 돈이 나가는 단추를 누르지 않게 하는 구조 경계다
+    // 결제 화면의 펼치기 단추도 쓰기로 본다. 읽기만 하는 범위가 돈이 나가는 단추를 누르지 않게 하는 구조 경계다
     return (
       kind === "button" &&
       !paymentScreen &&
-      !financialHost(location.hostname) &&
       (el.hasAttribute("aria-expanded") ||
         el.tagName.toLowerCase() === "summary")
     );
@@ -231,8 +199,8 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   // 꺼진 요소, 제출 단추)와 free_click 요소에는 붙이지 않는다. 서버가 읽기만 하는 범위에서 넓힌 누르기로 받을지 정한다
   const clickKindOf = (el, kind, row) => {
     if (row.free_click || (kind !== "button" && kind !== "link")) return "";
-    // 금융 사이트와 결제 화면에서는 읽으려고 누르는 요소를 두지 않는다. 읽기만 하는 범위가 돈이 나가는 단추를 누르지 않게 하는 구조 경계다
-    if (paymentScreen || financialHost(location.hostname)) return "";
+    // 결제 화면에서는 읽으려고 누르는 요소를 두지 않는다. 읽기만 하는 범위가 돈이 나가는 단추를 누르지 않게 하는 구조 경계다
+    if (paymentScreen) return "";
     if (
       row.human_only ||
       row.disabled ||
@@ -355,55 +323,106 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
   ) {
     protectKeypad(overlay);
   }
-  // 상품의 구매 창과 실제 제출을 구분한다. 주소가 바뀌지 않는 주문서도 매 조작 직전에 다시 본다.
-  const paymentArea = Array.from(
+  // 주소가 바뀌지 않는 주문서와 이체 확인 창도 매 조작 직전에 다시 본다.
+  const headings = Array.from(
     document.querySelectorAll(
-      "h1,h2,h3,legend,[role=heading],[role=group][aria-label],fieldset[aria-label]",
+      "h1,h2,h3,legend,[role=heading],[role=group][aria-label],fieldset[aria-label],[role=dialog][aria-label],[role=alertdialog][aria-label],dialog[aria-label]",
     ),
-  ).some(
-    (el) =>
-      visible(el) &&
-      /^(주문서|주문\s*결제|결제\s*(수단|방법|정보|금액)|최종\s*결제|payment\s*(method|details)|checkout)/i.test(
-        clip(el.getAttribute("aria-label") || el.innerText),
-      ),
+  )
+    .filter(visible)
+    .map((el) => clip(el.getAttribute("aria-label") || el.innerText));
+  const transferArea = headings.some((heading) => {
+    const name = heading.replace(/\s/g, "").replace(/\?$/, "");
+    if (
+      /^(?:최종)?(?:계좌)?(?:이체|송금)(?:하기|확인|확정|내용확인|정보확인|금액확인)?$/.test(
+        name,
+      )
+    )
+      return true;
+    const hasAmount = /(?:[₩￦]\d|\d[\d,.]*(?:[만천]?원|KRW))/i.test(name);
+    // "어린이 체험" 처럼 낱말 가운데의 글자는 이체가 아니다. 공백을 지우기 전 원문에서 낱말 시작만 본다.
+    const transferWord =
+      /(?<=^|[\s[(【]|계좌|해외|즉시|예약|간편|자동|타행|당행|\d|\d[만천]?원|KRW)(?:이체|송금)(?!\s*(?:내역|조회|결과|한도|안내|수수료))/i.test(
+        heading,
+      );
+    // 물음표만으로는 잠그지 않는다. 은행 FAQ 의 "이체 수수료는 얼마인가요?" 는 묻는 글이다.
+    if (
+      transferWord &&
+      (hasAmount || /(?:까요|습니까|래요|하시겠어요|진행|실행)$/.test(name))
+    )
+      return true;
+    // 금액이 없으면 받는 사람과 동사 사이에 메일이나 메시지 같은 목적어가 없어야 한다.
+    const send = /(?:보낼까요|보내시겠습니까|보내시겠어요)$/;
+    const recipient = name.match(/(?:님께|님에게|에게)(.*)$/);
+    const moneyWord =
+      recipient && /^(?:돈을|금액을|이금액을|[₩￦\d])/.test(recipient[1]);
+    return (
+      send.test(name) &&
+      (hasAmount || moneyWord || /(?:님께|에게)$/.test(name.replace(send, "")))
+    );
+  });
+  const paymentArea = headings.some((name) =>
+    /^(주문서|주문\s*결제|결제\s*(수단|방법|정보|금액)|최종\s*결제|payment\s*(method|details)|checkout)/i.test(
+      name,
+    ),
   );
   const submitSelector = keySelector + ",a[href],a[onclick]";
-  // 결제 화면의 확정 단추다. 이름이 정확히 맞는 단추만 본다
+  // 결제나 이체 화면의 확정 단추다. 이름과 단추의 구조를 함께 본다
   const submitLike = (el) => {
     if (!visible(el)) return false;
     const name = labelOf(el, kindOf(el)).replace(/\s/g, "");
-    return (
+    const action = name
+      .replace(/^(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))/i, "")
+      .replace(/(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))$/i, "");
+    const transfer =
+      /^(?:(?:계좌)?(?:이체|송금)(?:하기|확정|확인)?|confirmtransfer)$/i.test(
+        action,
+      ) ||
+      (action !== name && action === "보내기") ||
+      (transferArea && /^(?:보내기|확인|확인하기|예|confirm)$/i.test(action));
+    const payment =
+      !purchaseAssigned &&
       /^(?:[\d,.]+원)?(?:결제하기|결제확정|주문확정|주문제출|결제|paynow|placeorder|confirmpayment)$/i.test(
         name,
-      ) &&
+      );
+    return (
+      (transfer || payment) &&
       (paymentArea ||
+        transferArea ||
         (el.form && el.type === "submit") ||
-        (el.matches(keySelector) && !el.hasAttribute("aria-expanded")) ||
+        (el.matches(keySelector) &&
+          (action !== name || !el.hasAttribute("aria-expanded"))) ||
         (el.tagName === "A" &&
           (el.protocol === "javascript:" ||
             el.getAttribute("href")?.trim() === "#" ||
             el.hasAttribute("onclick"))))
     );
   };
+  // 이체 창 밖에서 금액이 없는 빠른 메뉴만 단추 하나로 보호한다.
+  const transferMenu = (el) =>
+    !transferArea &&
+    /^(?:계좌)?(?:이체|송금)(?:하기)?$/.test(
+      labelOf(el, kindOf(el)).replace(/\s/g, ""),
+    );
   const paymentSubmit = Array.from(
     document.querySelectorAll(submitSelector),
-  ).some(submitLike);
+  ).some((el) => submitLike(el) && !transferMenu(el));
+  const transferAction = (el) => submitLike(el) || transferMenu(el);
   const paymentScreen =
-    !purchaseAssigned &&
-    (paymentSubmit ||
-      (paymentArea &&
-        (hasSecret ||
-          keypad.size > 0 ||
-          Array.from(
-            document.querySelectorAll(
-              "input[type=radio], [role=radio], select, [autocomplete^='cc-']",
-            ),
-          ).some(visible))));
-  const locked =
-    paymentScreen || !readableAddress(location.href, purchaseAssigned);
+    paymentSubmit ||
+    (!purchaseAssigned &&
+      paymentArea &&
+      (hasSecret ||
+        keypad.size > 0 ||
+        Array.from(
+          document.querySelectorAll(
+            "input[type=radio], [role=radio], select, [autocomplete^='cc-']",
+          ),
+        ).some(visible)));
+  const locked = paymentScreen || !readableAddress(location.href);
   // 스크립트로 처리하는 양식에는 웹 목적지가 없다. 실제로 이동할 때에는 서비스가 다시 검사한다.
   const protectedAction = (address) =>
-    /^https?:/i.test(address) && !readableAddress(address);
+    /^https?:/i.test(address) && !submittableAddress(address);
   const protectedTarget = (el, confirming = false) => {
     if (
       el.form &&
@@ -531,10 +550,10 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
     const reason = keypad.has(el)
       ? "secret"
       : reasonOf(el, kind, label) ||
-        (paymentScreen &&
+        ((paymentScreen || transferMenu(el)) &&
         (kind === "button" || kind === "link") &&
         el.matches(submitSelector) &&
-        submitLike(el)
+        transferAction(el)
           ? "payment"
           : null);
     if (past) {
@@ -546,16 +565,15 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
         (kind === "button" || kind === "link") &&
         PURCHASE_HINT.test(label);
       if (!reason && !purchase) continue;
-      const financial =
-        purchase || reason === "payment" || reason === "financial_submit";
+      const paymentCandidate = purchase || reason === "payment";
       if (
-        financial
+        paymentCandidate
           ? payments >= MAX_PAYMENT_EXTRA &&
             others >= MAX_HUMAN_EXTRA - MAX_PAYMENT_EXTRA
           : others >= MAX_HUMAN_EXTRA - MAX_PAYMENT_EXTRA
       )
         continue;
-      if (financial && payments < MAX_PAYMENT_EXTRA) payments++;
+      if (paymentCandidate && payments < MAX_PAYMENT_EXTRA) payments++;
       else others++;
     }
     const row = { ref: "e" + seen, kind, label };
@@ -626,8 +644,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       !el.form &&
       !purchaseAssigned &&
       !authentication &&
-      !paymentScreen &&
-      !financialHost(location.hostname)
+      !paymentScreen
     ) {
       // 바로 앞뒤의 글과 부모의 직접 텍스트만 쓴다. 상품 목록이나 페이지 본문의 갱신은 대상과 묶지 않는다.
       const neighbor = (node) =>
@@ -704,8 +721,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
       !el.matches("a[href]") &&
       command.payment.human === !!row.human_only &&
       (confirm
-        ? ["payment", "financial_submit"].includes(row.reason) ||
-          (paymentScreen && !row.human_only)
+        ? row.reason === "payment" || (paymentScreen && !row.human_only)
         : !row.human_only && (!el.form || el.type === "button")) &&
       !protectedTarget(el, confirm);
     const moved =
@@ -903,7 +919,7 @@ const readPage = (command, limits, financialDomains, readableAddress) => {
  * 격리된 실행 공간에서 돌므로 페이지 스크립트가 바꿔 끼운 내장 함수가 판정에 닿지 못한다.
  */
 export function selectorEngine(): string {
-  const engine = (read, limits, financialDomains, readableAddress) => {
+  const engine = (read, limits, readableAddress, submittableAddress) => {
     const find = (root, selector) => {
       const binary = atob(selector.replace(/-/g, "+").replace(/_/g, "/"));
       const command = JSON.parse(
@@ -914,8 +930,8 @@ export function selectorEngine(): string {
       const found = read(
         { ...command, op: "locate" },
         limits,
-        financialDomains,
         readableAddress,
+        submittableAddress,
       );
       return found.ok && root.contains(found.el) ? found.el : null;
     };
@@ -927,7 +943,7 @@ export function selectorEngine(): string {
       },
     };
   };
-  return `(${engine.toString()})(${readPage.toString()},${JSON.stringify(limits)},${JSON.stringify(financialDomains)},${readableAddress.toString()})`;
+  return `(${engine.toString()})(${readPage.toString()},${JSON.stringify(limits)},${readableAddress.toString()},${submittableAddress.toString()})`;
 }
 
 /** 선택자 엔진에 넘길 선택자다. engine 은 그 연결에 등록한 엔진 이름이다. 본문에 선택자 문법의 글자가 남지 않게 base64url 로 싼다. */
@@ -938,5 +954,5 @@ export function elementSelector(engine: string, command: object): string {
 }
 
 export function pageExpression(command: object | null = null): string {
-  return `(${readPage.toString()})(${JSON.stringify(command)},${JSON.stringify(limits)},${JSON.stringify(financialDomains)},${readableAddress.toString()})`;
+  return `(${readPage.toString()})(${JSON.stringify(command)},${JSON.stringify(limits)},${readableAddress.toString()},${submittableAddress.toString()})`;
 }

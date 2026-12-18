@@ -116,13 +116,13 @@ public record PageRead(
 
     /**
      * 승인 조건과 일회 권한을 대조한 뒤에도 누를 결제 확정 단추인가. 결제 화면 안에서 판단이 고른 단추면 이름과 상관없이 받는다. 사람 몫 요소는 결제 확정류
-     * ({@code payment}, {@code financial_submit})만 받고 비밀 칸과 키패드({@code secret})는 받지 않는다(사용자 결정 2026-12-15).
+     * ({@code payment})만 받고 비밀 칸과 키패드({@code secret})는 받지 않는다(사용자 결정 2026-12-15).
      */
     public boolean paymentConfirmation(String ref) {
         return element(ref).filter(row -> "button".equals(row.get("kind"))
             && !Boolean.TRUE.equals(row.get("disabled")) && !Boolean.TRUE.equals(row.get("toggle"))
             && (Boolean.TRUE.equals(row.get("human_only"))
-                ? List.of("payment", "financial_submit").contains(row.getOrDefault("reason", ""))
+                ? "payment".equals(row.get("reason"))
                 : paymentScreen))
             .isPresent();
     }
