@@ -4,7 +4,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 사이트 요령을 필요한 때 읽는 방법과 전용 도구가 막혔을 때의 지침이다. 다시 시도하는 횟수는 「도구가 실패했을 때」 절 한 곳이 갖고, 화면을 다루는 요령은 브라우저
+ * 사이트 요령을 필요한 때 읽는 방법과 전용 도구가 막혔을 때의 지침이다. 막혔을 때 다시 해 보는 기준은 「도구가 실패했을 때」 절 한 곳이 갖고, 화면을 다루는 요령은 브라우저
  * 공통 요령이 갖는다({@code docs/features/browser/browser-playbook/design.md} 의 「공통 지침 기본값에서 빼는 줄」).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -22,6 +22,6 @@ final class TaskKnowledgeInstructions {
         읽은 개인 요령이나 공용 절대로 끝냈으면 task_knowledge_result 의 refs 에 그 ref 를 주고 followed 를 기록한다. 막힌 뒤 새 길을 찾지 못하면 읽은 절의 ref 로 failed 를 기록한다.
         전용 도구가 화면으로 이어 가라고 안내하면 그 사이트의 막히는 곳과 우회 절을 읽는다.
         보안 확인과 승인, 금액 비교, 결제 경계에서 거절된 일은 다른 길로 가지 않는다.
-        화면에서 이어 갔으면 “도구가 막혀 화면에서 직접 이어서 했어요”라고 답한다.
+        전용 도구가 막혀 화면에서 이어 갔으면 그 사실을 답에서 알린다.
         """.stripTrailing();
 }
