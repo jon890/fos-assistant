@@ -381,9 +381,17 @@ public class LoginJudging {
             approval = entry.approval(tab, result, clock.instant());
         }
         String message = siteMessage(entry, result, judgment.message());
+        // 제목은 판단이 고른 화면 글을 넣은 값으로 가려 그대로 보인다. 서버와 웹은 단계 문구를 짓지 않는다(flow.md 「로그인 고리」)
+        String title = result.masked().text(judgment.title()).map(LoginScreenDigest.Text::text)
+            .flatMap(text -> LoginScreenDigest.siteMessage(text, held(entry))).orElse(null);
         LoginCardState state = step(entry, formState, LoginStep.HUMAN, List.of(), null, approval).withSite(message, entry.savedAs)
-            .withHumanMethod(LoginScreenDigest.siteMessage(judgment.method(), held(entry)).orElse(null));
-        return approval == null ? state.withScreen(LoginCardState.PRIMARY) : state;
+            .withHumanMethod(LoginScreenDigest.siteMessage(judgment.method(), held(entry)).orElse(null)).withHumanTitle(title);
+        if (approval != null) {
+            return state;
+        }
+        // 승인 화면 밖의 사람 할 일은 판단이 고른 화면 단추를 사람이 고를 단추로 보인다. 고를 단추가 없으면 화면 열기가 큰 단추다
+        List<LoginApproval.Action> choices = entry.choices(tab, result);
+        return state.withChoices(choices).withScreen(choices.isEmpty() ? LoginCardState.PRIMARY : LoginCardState.SECONDARY);
     }
 
 

@@ -392,7 +392,7 @@ final class LoginEntry {
         Integer remaining = judgment.remainingSeconds() == null ? null
             : (int)Math.max(0, judgment.remainingSeconds() - Duration.between(result.judgedAt(), now).toSeconds());
         List<LoginApproval.Action> shown = new ArrayList<>();
-        for (LoginJudgment.Button button : judgment.buttons()) {
+        for (LoginJudgment.Button button : judgment.pressable()) {
             Optional<LoginScreenDigest.Element> element = digest.element(button.n()).filter(found -> pressable(found, digest));
             if (this.tab == null || element.isEmpty() || element.get().label().isEmpty()) {
                 continue;
@@ -403,6 +403,31 @@ final class LoginEntry {
             shown.add(new LoginApproval.Action(id, element.get().label(), resend, button.use() == null ? null : button.use().name()));
         }
         return new LoginApproval(guide, remaining, judgment.expired(), shown);
+    }
+
+
+    /**
+     * 승인 화면 밖의 사람 할 일에서 판단이 고른 화면 단추를 카드 단추로 만든다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 금지 쓰임은
+     * 빼고, 누를 수 있는 요소이며 글이 있는 단추만이다. 사람이 고르면 같은 문서의 같은 단추를 누르도록 진행 기록에 둔다. 로그인 탭이 없으면 빈 목록이다.
+     */
+    List<LoginApproval.Action> choices(String tab, JudgeSlot.Result result) {
+        LoginJudgment judgment = result.judgment();
+        if (judgment == null || this.tab == null) {
+            return List.of();
+        }
+        LoginScreenDigest digest = result.digest();
+        List<LoginApproval.Action> shown = new ArrayList<>();
+        for (LoginJudgment.Button button : judgment.pressable()) {
+            Optional<LoginScreenDigest.Element> element = digest.element(button.n()).filter(found -> pressable(found, digest));
+            if (element.isEmpty() || element.get().label().isEmpty()) {
+                continue;
+            }
+            boolean resend = button.use() == ButtonUse.RESEND;
+            String id = elementId("choice", tab, digest.timeOrigin(), button.n(), element.get().label());
+            actions.put(id, new Pick(element.get(), digest.docOf(element.get()).orElseThrow(), resend));
+            shown.add(new LoginApproval.Action(id, element.get().label(), resend, button.use() == null ? null : button.use().name()));
+        }
+        return shown;
     }
 
 

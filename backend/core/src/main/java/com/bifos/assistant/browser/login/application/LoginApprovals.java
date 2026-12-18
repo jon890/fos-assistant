@@ -261,7 +261,8 @@ public class LoginApprovals {
 
     /** 사람이 고른 단추를 누르고 단계가 바뀔 때까지 기다린다. 누르기 직전 확인이 어긋나면 누르지 않고 다시 읽은 상태를 돌려준다. */
     private LoginCardState pressAndSettle(LoginEntry entry, LoginEntry.Pick pick) {
-        LoginTab tab = entry.working();
+        // 카드가 보인 단추는 판단할 탭(간편 로그인이면 마지막으로 고른 탭이나 돌아온 탭)의 것이다
+        LoginTab tab = entry.judgedTab();
         logins.pressing(entry);
         if (!elements.press(entry.userId, tab, pick.doc(), pick.element())) {
             log.info("card approval press skipped site={}", entry.site);

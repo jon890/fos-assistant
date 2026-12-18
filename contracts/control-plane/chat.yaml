@@ -4372,12 +4372,17 @@ components:
           - {type: string, nullable: true, enum: [null]}
     LoginButtonUse:
       type: string
-      description: 판단이 고른 승인 단추의 쓰임이다. 웹이 쓰임마다 한국어 이름을 정한다
+      description: 판단이 고른 화면 단추의 쓰임이다. 웹이 쓰임마다 한국어 이름을 정하고, 이름이 없는 쓰임(CONTINUE)은 화면 글을 보인다. PAYMENT, WITHDRAW, CONSENT, SECRET 은 금지 쓰임이라 카드에 오지 않는다
       enum:
       - RESEND
       - OTHER_METHOD
       - CODE_LOGIN
       - CANCEL
+      - CONTINUE
+      - PAYMENT
+      - WITHDRAW
+      - CONSENT
+      - SECRET
     LoginApproval:
       type: object
       required: [guide, remaining, expired, actions]
@@ -4406,7 +4411,7 @@ components:
       - secondary
     LoginCardState:
       type: object
-      required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved, humanMethod]
+      required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices]
       properties:
         site:
           type: string
@@ -4503,6 +4508,15 @@ components:
           nullable: true
           maxLength: 100
           description: HUMAN 이면 판단이 쓴 사람 할 일의 방식이다(예 "휴대폰 앱 승인", "끌어 맞추는 퍼즐"). 넣은 값으로 가린 글이고 100자까지다. 카드 제목이 무엇이 떴는지로 쓴다. 그 밖에는 null 이다
+        humanTitle:
+          type: string
+          nullable: true
+          description: HUMAN 이면 판단이 고른 그 화면의 이름 글이다(예 "이미 가입한 계정이 있어요"). 화면 글을 넣은 값으로 가린 것이고, 판단이 고르지 않았거나 그 밖에는 null 이다. 카드 제목이 화면 글 그대로 무엇이 떴는지를 보인다
+        choices:
+          type: array
+          description: 승인 화면 밖의 사람 할 일에서 판단이 고른 화면 단추다. 결제, 탈퇴, 동의, 비밀 드러냄 쓰임은 빠진다. 사람이 고르면 그 id 로 action 입구를 부른다. 없으면 빈 목록이다
+          items:
+            $ref: '#/components/schemas/Action'
     LoginConsent:
       type: object
       required: [items, allow]
