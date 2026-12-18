@@ -47,13 +47,13 @@ class PageReadScriptTest {
         PageRead read = PageReadScript.parse(JSON.readTree("""
             {"result":{"value":{"url":"https://a.example.com/","text":"","elements":[
             {"ref":"e1","kind":"link","label":"결제하기","href":"javascript:goPay()","human_only":true,"reason":"payment"},
-            {"ref":"e2","kind":"link","label":"주문 확인","href":"javascript:next()","human_only":true,"reason":"financial_submit"},
+            {"ref":"e2","kind":"link","label":"주문 확인","href":"javascript:next()","human_only":true,"reason":"payment"},
             {"ref":"e3","kind":"link","label":"간편인증","href":"javascript:simple()"}]}}}
             """), "a.example.com", url -> url.startsWith("https://"));
         List<Map<String, Object>> rows = read.elements();
 
         assertThat(rows.get(0)).containsEntry("human_only", true).containsEntry("reason", "payment");
-        assertThat(rows.get(1)).containsEntry("human_only", true).containsEntry("reason", "financial_submit");
+        assertThat(rows.get(1)).containsEntry("human_only", true).containsEntry("reason", "payment");
         assertThat(rows.get(2)).containsEntry("human_only", true).containsEntry("reason", "blocked");
     }
 

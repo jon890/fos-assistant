@@ -211,7 +211,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     @DisplayName("판단이 고른 확정 단추가 결제 확정류의 사람 몫 단추면 확정 전용 경로로 한 번 누른다")
     void pressesHumanOnlyPaymentButtonAsConfirm() throws Exception {
         var waiting = authenticationHanded();
-        PageRead page = pageWith(waiting, Map.of("ref", "e1", "kind", "button", "label", "확인", "human_only", true, "reason", "financial_submit"));
+        PageRead page = pageWith(waiting, Map.of("ref", "e1", "kind", "button", "label", "확인", "human_only", true, "reason", "payment"));
         confirmTargetAs(page, new Values(true, true, 2, 15900L));
         doReturn(ACTIVE).doReturn(COMPLETED).when(paymentScreens).judge(any(), any(), any(), any(), any());
         handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);

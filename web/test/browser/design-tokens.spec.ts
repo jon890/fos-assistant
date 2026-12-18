@@ -272,13 +272,7 @@ test("다섯 화면의 바탕과 주 단추가 그 밝기의 토큰 값이다 @b
   page,
 }, testInfo) => {
   // 값을 박지 않고 토큰과 비교한다. 밝기를 바꾸면 화면과 토큰이 함께 바뀌어야 한다(docs/features/chat/warm-companion/spec.md REQ1).
-  for (const path of [
-    "/",
-    "/settings",
-    "/connections",
-    "/use-cases",
-    "/admin",
-  ]) {
+  for (const path of ["/", "/settings", "/connections", "/todo", "/admin"]) {
     await page.goto(path);
     // 휴대폰 폭의 설정 첫 화면은 묶음 목록만 보이고 본문 main 을 숨긴다. 그려짐만 기다린다.
     await expect(page.locator("main").first()).toHaveAttribute(

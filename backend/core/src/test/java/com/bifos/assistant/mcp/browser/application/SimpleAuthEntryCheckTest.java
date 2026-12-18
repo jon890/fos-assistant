@@ -153,7 +153,7 @@ class SimpleAuthEntryCheckTest {
     @Test
     @DisplayName("결제나 금융 제출, 비밀 칸처럼 사람만 할 요소는 로그인 화면인지 판단하지 않고 받지 않는다")
     void refusesHumanOnlyElements() {
-        for (String reason : List.of("payment", "financial_submit", "secret", "unclear")) {
+        for (String reason : List.of("payment", "secret", "unclear")) {
             screen(element("button", "구매하기", Map.of("human_only", true, "reason", reason)));
 
             assertThat(text(check.check(caller, TAB, "e2").refusal().orElseThrow())).contains(SimpleAuthEntryCheck.REFUSED, "사람만 할 요소");

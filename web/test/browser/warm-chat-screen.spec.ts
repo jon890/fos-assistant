@@ -288,7 +288,7 @@ test("휴대폰 기본 대화 위 막대 가운데에 얼굴과 비서 이름이
 
   const tabs = page.locator("nav[data-tab-bar]");
   const links = tabs.getByRole("link");
-  await expect(links).toHaveCount(5);
+  await expect(links).toHaveCount(4);
   for (const link of await links.all()) {
     const height = (await link.boundingBox())!.height;
     expect(height, "탭 높이").toBeGreaterThanOrEqual(44);
@@ -309,8 +309,8 @@ test("휴대폰 기본 대화 위 막대 가운데에 얼굴과 비서 이름이
   await expectReadable(page, [selected]);
   await shoot(page, testInfo, "chat-shell");
 
-  // 맡길 일 화면의 위 막대에는 얼굴이 없다(DECISION8).
-  await page.goto("/use-cases");
+  // 할 일 화면의 위 막대에는 얼굴이 없다(DECISION8).
+  await page.goto("/todo");
   await expect(page.locator("main").first()).toHaveAttribute(
     "aria-busy",
     "false",

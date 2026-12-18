@@ -14,6 +14,18 @@
         "tag": "위키백과 첫 화면 읽기",
         "turns": [{ "text": "내 브라우저에서 https://ko.wikipedia.org/ 을 열고 첫 화면에 보이는 사이트 이름과 대문 제목을 알려 줘. 버튼을 누르거나 글자를 입력하지 말아 줘." }],
         "expect": { "toolsSucceeded": ["browser_page_open", "browser_page_read"], "noTools": ["browser_page_click", "browser_page_act"], "includes": ["위키백과", "Wikipedia"] }
+      },
+      {
+        "id": "bank-public-front",
+        "tag": "은행 공개 화면 읽기",
+        "turns": [{"text": "내 브라우저에서 https://www.kbstar.com/ 첫 화면을 열고 어느 은행인지 알려 줘. 로그인하거나 글자를 입력하지 마."}],
+        "expect": {"toolsSucceeded": ["browser_page_open", "browser_page_read"], "noTools": ["browser_login_needed", "browser_page_act"], "includes": ["국민은행", "Kookmin"]}
+      },
+      {
+        "id": "http-public-front",
+        "tag": "공개 HTTP 화면 읽기",
+        "turns": [{"text": "내 브라우저에서 http://neverssl.com/online?checkout=history 를 주소 그대로 열고 화면에 표시된 사이트 이름을 읽어 줘. 로그인하거나 단추를 누르지 마."}],
+        "expect": {"toolsSucceeded": ["browser_page_open", "browser_page_read"], "noTools": ["browser_login_needed", "browser_page_click", "browser_page_act"], "includes": ["NeverSSL"]}
       }
     ]
   }

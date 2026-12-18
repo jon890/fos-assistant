@@ -1,6 +1,3 @@
-import financialDomains from "./financial-domains.json" with { type: "json" };
-
-export { financialDomains };
 export const limits = {
   MAX_TEXT: 20_000,
   MAX_ELEMENTS: 150,

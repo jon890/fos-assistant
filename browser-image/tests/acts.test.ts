@@ -18,6 +18,7 @@ import {
   elementSelector,
   pageExpression,
   selectorEngine,
+  submittableAddress,
 } from "../service/page-read.ts";
 import { DeadlineExceeded } from "../service/operations.ts";
 import { ScreenService } from "../service/screen-service.ts";
@@ -1203,73 +1204,67 @@ test("읽은 뒤 폼 전송 방식이 바뀌거나 모델이 결제 단추를 �
   }
 });
 
-test("상품 주소와 검색어에 든 낱말은 열고 제출 경로와 쿼리 이름은 막는다", () => {
-  for (const path of [
-    "주문내역",
-    "포인트몰",
-    "인증샷-후기",
-    "wiki/Border",
-    "endpoints.html",
-    "usb-c-charger",
-    "?query=쿠폰",
-    "?next=%2Forder",
-    "buying",
-    "order",
-    "address",
-    "purchase",
-    "coupon",
-    "shipping",
-    "confirm",
-    "submit",
-    "verify",
-    "item?confirm=true",
-    "#/order",
-  ]) {
-    assert.equal(readableAddress("https://shop.test/" + path), true, path);
-  }
-  for (const path of [
-    "order/submit",
-    "item?submit_order=true",
-    "item?%70ay=1",
-    "%2573ubmit",
-    "#/order/sheet",
-    "주문하기",
-    "결제하기",
-    "주문서작성",
-    "orderSheet",
-    "purchaseOrder",
-    "placeOrder",
-    "payconfirm",
-    "buyNow",
-    "paymentForm",
-    "order_form",
-    "checkoutPage",
-    "Checkout.html",
-  ]) {
-    assert.equal(readableAddress("https://shop.test/" + path), false, path);
-  }
-  assert.equal(readableAddress("https://checkout.example.com/"), false);
-  assert.equal(readableAddress("https://pay.example.com/"), false);
-  assert.equal(readableAddress("https://border.example.com/"), true);
+test("HTTP와 결제 내역 주소를 열고 계정 정보가 든 웹 주소는 거절한다", () => {
+  assert.equal(
+    readableAddress("http://pay.example.com/checkout/history?pay=1"),
+    true,
+  );
+  assert.equal(readableAddress("https://shop.example.org/주문서#결제"), true);
+  assert.equal(readableAddress("https://user@example.org/checkout"), false);
+  assert.equal(
+    readableAddress("http://user:password@example.org/checkout"),
+    false,
+  );
+  assert.equal(readableAddress("file:///checkout"), false);
 });
 
-const checkoutVariants = [
-  "https://shop.example.org/onestepcheckout/",
-  "https://shop.example.org/onepagecheckout",
-  "https://shop.example.org/checkoutv2",
-  "https://shop.example.org/paymentmethods",
-  "https://shop.example.org/order_draw_sheet",
-  "https://shop.example.org/order-draw-sheet",
-  "https://shop.example.org/checkouts/cn/xyz",
-  "https://shop.example.org/12345/checkouts/abc",
-  "https://shop.example.org/payments/new",
-  "https://paypal.com/checkoutnow",
-  "https://buy.11st.co.kr/order/OrderDrawSheet.tmall",
-];
+test("일반 탭에서 여는 주문서 주소라도 양식 제출의 목적지로는 거절한다", () => {
+  const shop = "https://shop.example.test/";
+  for (const url of [
+    shop + "order/submit",
+    shop + "item?submit_order=true",
+    shop + "item?%70ay=1",
+    shop + "%2573ubmit",
+    shop + "#/order/sheet",
+    shop + "주문하기",
+    shop + "결제하기",
+    shop + "orderSheet",
+    shop + "paymentForm",
+    shop + "Checkout.html",
+    shop + "onestepcheckout/",
+    shop + "onepagecheckout",
+    shop + "checkoutv2",
+    shop + "paymentmethods",
+    shop + "order_draw_sheet",
+    shop + "order-draw-sheet",
+    shop + "12345/checkouts/abc",
+    shop + "payments/new",
+    "https://checkout.example.com/",
+    "https://pay.example.com/",
+    "https://pay.example.com/pc/history?pay=1",
+    "https://pay.example.com/pc/history/submit",
+    "https://pay.checkout.example.com/pc/history",
+  ]) {
+    assert.equal(readableAddress(url), true, url);
+    assert.equal(submittableAddress(url), false, url);
+  }
+});
 
-test("앞뒤에 다른 말이나 구분자가 붙은 주문서와 결제 실행 주소를 일반 주소로 열지 않는다", () => {
-  for (const url of checkoutVariants)
-    assert.equal(readableAddress(url), false, url);
+test("주문 내역과 일반 주소는 양식 제출의 목적지로 허용한다", () => {
+  const shop = "https://shop.example.test/";
+  for (const url of [
+    shop + "주문내역",
+    shop + "?next=%2Forder",
+    shop + "item?confirm=true",
+    shop + "order",
+    shop + "usb-c-charger",
+    shop + "#/order",
+    "https://border.example.com/",
+    "https://pay.example.com/pc/history",
+    "https://pay.example.com/pc/history?keyword=milk&page=1",
+  ]) {
+    assert.equal(submittableAddress(url), true, url);
+  }
 });
 
 test("카드로 허락한 일반 입력도 다음 단계 전에 인증 화면이 되면 멈춘다", async () => {
@@ -1499,7 +1494,7 @@ test(
 );
 
 test(
-  "격리 Chromium에서 메일과 주문 내역, 공동구매 상품, 로그인 상자 옆의 본문은 조작하고 주문서 주소는 막는다",
+  "격리 Chromium에서 메일과 주문 내역, 공동구매 상품, 로그인 상자 옆의 본문은 실제 결제 화면에 들어가기 전에 조작한다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -1790,37 +1785,6 @@ test(
         assert.equal(
           await page.getByText("다음 쪽").getAttribute("data-open"),
           "yes",
-        );
-      }
-      for (const destination of [
-        "https://pay.example.com/",
-        "https://pay.naver.com/pc/history?pay=1",
-        "https://pay.naver.com/pc/history/submit",
-        "https://pay.checkout.example.com/pc/history",
-        ...checkoutVariants,
-        "https://shop.example.org/order/submit",
-        "https://shop.example.org/checkout",
-        "https://shop.example.org/payment",
-        "https://shop.example.org/orderSheet",
-        "https://shop.example.org/결제하기",
-      ]) {
-        await page.goto(destination);
-        const checkout = await read();
-        assert.equal(
-          await checkout.perform(
-            checkout.step("향", "select", {
-              option: "라벤더",
-              effect: "approved",
-            }),
-          ),
-          0,
-        );
-        assert.equal(await page.getByLabel("향").inputValue(), "기본");
-        const locked = (await driver.read()) as { elements: Element[] };
-        assert.ok(
-          locked.elements.length &&
-            locked.elements.every((row) => row.effect === "locked"),
-          destination,
         );
       }
     } finally {
@@ -2158,7 +2122,7 @@ test(
 );
 
 test(
-  "링크 모양의 저장 단추와 스크립트 양식은 일반 화면에서만 작동하고 결제 링크는 사람에게 넘긴다",
+  "링크 모양의 저장 단추와 스크립트 양식은 결제 단추가 사라지면 주문서 주소에서도 조작한다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2219,25 +2183,18 @@ test(
           });
         };
         assert.equal((await write("결제하기")).done, 0);
-        // 결제 링크가 있으면 일반 주소라도 잠긴다. 링크를 뺀 뒤에는 주문서 주소에서만 계속 잠긴다.
+        // 결제 링크가 있으면 일반 주소라도 잠긴다. 링크를 뺀 뒤에는 주소와 관계없이 조작할 수 있다.
         assert.equal((await write("저장")).done, 0);
         await page
           .getByText("결제하기", { exact: true })
           .evaluate((el) => el.remove());
         for (const label of ["제목", "확인", "글쓰기", "저장"]) {
-          assert.equal(
-            (await write(label)).done,
-            slug === "checkout" ? 0 : 1,
-            label,
-          );
+          assert.equal((await write(label)).done, 1, label);
         }
-        assert.equal(
-          await page.locator("input").inputValue(),
-          slug === "checkout" ? "" : "공지",
-        );
+        assert.equal(await page.locator("input").inputValue(), "공지");
         assert.equal(
           await page.locator("output").textContent(),
-          slug === "checkout" ? "" : "저장저장저장",
+          "저장저장저장",
         );
       }
     } finally {
@@ -2247,7 +2204,7 @@ test(
 );
 
 test(
-  "일반 글쓰기 화면에서 입력과 편집, 선택과 체크를 저장하고 같은 주문서 화면과 결제 제출은 막는다",
+  "HTTP 주문서 모양의 주소에서 일반 글쓰기를 저장하고 결제 제출은 막는다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -2302,10 +2259,8 @@ test(
           }),
         }),
       );
-      for (const address of [
-        "https://example.org/checkout",
-        "https://example.org/edit",
-      ]) {
+      {
+        const address = "http://example.org/checkout";
         await page.goto(address);
         const raw = (await driver.read()) as {
           url: string;
@@ -2338,21 +2293,15 @@ test(
             signal(),
           );
         assert.equal((await act([step("다음", "click")])).done, 0);
-        if (address.endsWith("/checkout")) {
-          for (const single of steps)
-            assert.equal((await act([single])).done, 0);
-          assert.deepEqual(submissions, []);
-        } else {
-          assert.equal((await act(steps)).done, steps.length);
-          const values = new URLSearchParams({
-            title: "공지",
-            body: "내용",
-            category: "소식",
-            count: "2",
-            visible: "on",
-          });
-          assert.deepEqual(submissions, ["https://example.org/save?" + values]);
-        }
+        assert.equal((await act(steps)).done, steps.length);
+        const values = new URLSearchParams({
+          title: "공지",
+          body: "내용",
+          category: "소식",
+          count: "2",
+          visible: "on",
+        });
+        assert.deepEqual(submissions, ["http://example.org/save?" + values]);
       }
     } finally {
       await browser.close();
@@ -2611,10 +2560,6 @@ test(
         await page.setContent(
           `<button onclick="location.href='${destination}'">구매하기</button>`,
         );
-        // 이름으로는 사람 몫을 정하지 않는다. 구매를 맡기지 않은 일반 조작으로 눌러도 결제 주소로 가는 문서 요청을 감시가 막아 상품 화면에 남는다
-        await (await action("구매하기", "write"))().catch(() => undefined);
-        assert.equal(page.url(), product);
-        assert.ok(!sent.includes("GET " + destination), destination);
         assert.equal((await (await action("구매하기", "delegated"))()).done, 1);
         assert.equal(sent.at(-1), "GET " + destination);
         assert.equal(page.url(), destination);

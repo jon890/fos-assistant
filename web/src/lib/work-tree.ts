@@ -71,6 +71,8 @@ export type WorkTreeItem = {
   elsewhere: boolean;
   ended: boolean;
   files: WorkTreeFile[];
+  /** 사람을 기다리며 멈춘 비서의 일이면 「이어 하기」 가 보내는 멈춤 열쇠다. 그 밖에는 null 이거나 없다(task-catalog spec REQ33) */
+  resumeKey?: string | null;
 };
 
 export type WorkTreeView = {

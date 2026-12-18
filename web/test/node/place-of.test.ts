@@ -8,11 +8,11 @@ test("기본 대화와 아직 목적을 모르는 대화는 「대화」 다", (
   assert.equal(placeOf("/chat/abc", false), "chat");
 });
 
-test("할 일, 사용 사례, 연결은 그 아래 주소까지 자기 곳이다", () => {
+test("할 일과 연결은 그 아래 주소까지 자기 곳이고, 없앤 맡길 일 주소는 어느 곳도 아니다", () => {
   assert.equal(placeOf("/todo", false), "todo");
   assert.equal(placeOf("/todo/x", false), "todo");
   assert.equal(placeOf("/todos", false), null);
-  assert.equal(placeOf("/use-cases", false), "use-cases");
+  assert.equal(placeOf("/use-cases", false), null);
   assert.equal(placeOf("/connections", false), "connections");
   assert.equal(placeOf("/connections/12", false), "connections");
   assert.equal(placeOf("/connectionsx", false), null);
