@@ -1,10 +1,7 @@
 package com.bifos.assistant.taskcatalog.presentation;
 
-import com.bifos.assistant.taskcatalog.application.dto.ResumeCard;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
-import java.time.Instant;
-import java.util.List;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -16,33 +13,7 @@ public final class TaskCatalogDtos {
     static final String STOP_KEY = "action:[0-9a-fA-F-]{36}|ask:[0-9]{1,19}|question:[0-9]{1,19}";
 
 
-    /** "이어서 하기" 절의 카드다. 멈춘 때 순이다. */
-    public record ResumeCardsView(List<ResumeCardView> cards) {
-
-        static ResumeCardsView of(List<ResumeCard> cards) {
-            return new ResumeCardsView(cards.stream()
-                .map(card -> new ResumeCardView(card.id(), card.title(), card.waitingFor(), card.stoppedAt()))
-                .toList());
-        }
-    }
-
-    /**
-     * @param id 대표 멈춤 열쇠. 이어 하기와 숨기기가 보낸다
-     * @param title 일 이름 후보
-     * @param waitingFor 멈춘 자리
-     * @param stoppedAt 멈춘 때
-     */
-    public record ResumeCardView(String id, String title, String waitingFor, Instant stoppedAt) {
-    }
-
     /** @param id 누른 카드의 멈춤 열쇠 */
     public record StopRequest(@NotBlank @Pattern(regexp = STOP_KEY) String id) {
-    }
-
-    /**
-     * @param id 숨길 카드의 멈춤 열쇠
-     * @param requestKey 재전송을 한 사건으로 합치는 열쇠. 없으면 합치지 않는다
-     */
-    public record HideRequest(@NotBlank @Pattern(regexp = STOP_KEY) String id, String requestKey) {
     }
 }
