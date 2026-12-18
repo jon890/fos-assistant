@@ -179,7 +179,7 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         assertThat(stub().received().stream().filter(run -> instructionOf(run.input()).contains(work)))
             .singleElement().satisfies(run -> {
                 assertThat(run.input()).contains("사용자가 시작 전에 정한 조건", "예산 30만 원", "한국어");
-                assertThat(run.instructions()).as("맡은 하위 작업은 계획을 다시 만들지 않으므로 계획 카드 구역을 받지 않는다").doesNotContain("# 맡기기 전 계획 카드");
+                assertThat(run.instructions()).as("맡은 하위 작업은 계획을 다시 만들지 않으므로 나눠 맡기는 구역을 받지 않는다").doesNotContain("# 일을 나눠 맡기기");
             });
     }
 

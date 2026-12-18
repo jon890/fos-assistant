@@ -65,7 +65,7 @@ public class McpWorkTools {
     private static final String NO_RESULT_NOTE = "끝난 하위 작업이 없어 결과가 따로 오지 않는다. 무엇을 못 했는지 이 답에서 알린다.";
     private static final String LATER_NOTE = "결과는 이 대화의 다음 차례에 따로 온다. 결과를 짐작해 쓰지 않는다.";
     /** 맡은 에이전트가 질문 카드를 올렸을 때의 안내다(docs/features/agent/delegated-ask/spec.md 의 DECISION16). */
-    static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. 질문을 되풀이하지 말고, 카드에서 골라 주시면 이어 간다는 한 줄로 답을 끝낸다. "
+    static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. 질문을 되풀이하지 말고, 카드에서 고르거나 이 대화에 답하면 이어 간다는 한 줄로 답을 끝낸다. "
         + "나머지 하위 작업은 계속 돌고 결과는 이 대화에 따로 온다.";
     /** 질문의 상태마다 {@code agent_status} 가 결과 글 대신 보이는 상태 글이다. */
     private static final String ASK_WAITING_LABEL = "질문 대기";
@@ -73,7 +73,7 @@ public class McpWorkTools {
         AskState.OPEN, ASK_WAITING_LABEL, AskState.ANSWERED, "답을 받아 이어 가는 중", AskState.CLOSED, "끝남");
     private static final String ASK_OPEN_IN_SUBTASK = "질문 대기. 사람이 카드에서 답하면 그 실행이 이어 가고, 끝난 결과는 이 session 에 다음 입력으로 온다. "
         + "지금 단계에서 멈추고 짧게 끝낸다.";
-    private static final String ASK_OPEN_IN_ANSWER = "질문 대기. 질문을 되풀이하지 말고 카드에서 골라 주시면 이어 간다는 한 줄로 답을 끝낸다.";
+    private static final String ASK_OPEN_IN_ANSWER = "질문 대기. 질문을 되풀이하지 말고 카드에서 고르거나 이 대화에 답하면 이어 간다는 한 줄로 답을 끝낸다.";
     private static final String SCHEDULED_ASK_NOTE = "사람이 카드에서 답하면 따로 이어 가고 결과는 따로 전한다. 질문을 답에 되풀이하지 말고 나머지로 답을 마친다.";
     private static final String ASK_ANSWERED = "사람이 카드에서 답해 그 실행이 이어 간다. 결과는 끝나면 따로 온다. 결과를 짐작해 쓰지 않는다.";
     private static final String ASK_CLOSED = "답하지 않은 채 그 일이 끝났다. 물은 실행의 정리 글은 결과가 아니다.";
@@ -368,7 +368,7 @@ public class McpWorkTools {
 
     /**
      * 네 도구의 정의다. 설명은 스펙 DECISION4, DECISION6 의 나누는 기준과 {@code after}, {@code replaces} 쓰는 법을 담는다. 이 빈이
-     * {@link McpToolService} 를 쓰므로 목록({@link McpToolCatalog})은 빈 없이 부른다. 계획 카드를 켜면 계획 인자와 지시가 더해진다.
+     * {@link McpToolService} 를 쓰므로 목록({@link McpToolCatalog})은 빈 없이 부른다. 계획 설정을 켜면 계획 인자와 그 뜻이 더해진다.
      */
     public static List<Map<String, Object>> definitions(DelegationProperties delegation) {
         return McpPlanTools.withPlanPreview(List.of(
@@ -426,13 +426,8 @@ public class McpWorkTools {
     }
 
 
-    /** 맡기기 전에 로그인을 먼저 받게 하는 글이다. 판단은 비서가, 기준은 multi-task-card 설계의 「비서의 먼저 로그인(PR4)」 이 갖는다(스펙 DECISION26, DECISION34). */
-    static final String LOGIN_FIRST = "로그인이 필요할 수 있는 사이트를 쓰는 일은 사용자가 에이전트 이름을 말하며 맡기라고 했어도 맡기기 전에 "
-        + "그 일이 볼 내 계정 화면(주문 내역, 결제 내역 같은)을 그 사이트를 쓰는 플러그인이나 브라우저 도구로 한 번 읽어 로그인 상태를 본다. "
-        + "사이트 첫 화면은 로그인하지 않아도 열려 로그인 상태를 알 수 없다. 로그인 화면이면 로그인 카드가 뜨므로 맡기지 말고 로그인을 부탁하는 짧은 답으로 마친다. "
-        + "사용자가 로그인을 마치면 같은 답이 이어지고 그때 맡긴다. 그 화면을 읽을 도구가 내게 있는데 읽지 못해 로그인 상태를 확인하지 못했으면 맡기지 말고 그 까닭과 함께 "
-        + "로그인이 필요하다고 알린다. 사이트를 특정할 수 없거나 그 화면을 읽을 도구가 내게 없는 일, 맡을 에이전트가 플러그인 연결(API 키, 토큰)로 하는 일은 "
-        + "브라우저 로그인과 상관없으니 확인 없이 맡긴다. 사이트마다의 확인 순서는 작업 지식을 따른다. ";
+    /** 맡은 일이 로그인 화면을 만났을 때의 길이다. 먼저 로그인 상태를 볼지는 비서가 정한다(multi-task-card 스펙 DECISION26, DECISION34 의 2026-12-18 개정). */
+    static final String LOGIN_IN_WORK = "맡은 일이 로그인 화면을 만나면 맡은 에이전트가 일 카드에서 사용자에게 로그인을 받고 이어 간다. ";
 
 
     /** {@code agent_delegate_steps} 의 단계 하나의 모양이다. */
@@ -460,9 +455,9 @@ public class McpWorkTools {
             + "한 번에 나눠 맡기고, 따로 보면 되는 독립된 일은 일마다 따로 맡긴다. "
             + "구매를 맡길 때 결제 금액처럼 승인 전에 확인할 수 없는 값은 준비를 시작하는 조건으로 붙이지 않는다. "
             + "사용자가 정한 예산은 카드와 주문서를 확인할 때 알려 주고, 최종 가격 판단과 결제는 사용자가 한다. "
-            + LOGIN_FIRST + McpAskTool.CARD_MEMORY_FOR_DELEGATE
+            + LOGIN_IN_WORK + McpAskTool.REMEMBERED_FOR_DELEGATE
             + "task 에 확인받는 방법(승인 카드, 넘기기 카드)을 정해 적지 않는다. 언제 무엇으로 확인받을지는 맡은 에이전트의 스킬과 도구가 정한다. "
-            + "맡은 에이전트가 일 카드에 질문을 올리면 note 를 따르고 그 질문을 되풀이하지 않는다. 답은 카드에서 그 에이전트로 바로 간다. "
+            + "맡은 에이전트가 일 카드에 질문을 올리면 note 를 따르고 그 질문을 되풀이하지 않는다. 사용자가 이 대화에서 답하면 agent_ask_answer 로 넘긴다. "
             + "그 밖에 맡긴 일의 결과 글이 사용자에게 물을 것으로 끝나면 그 질문을 선택 카드로 묻고, 답을 받으면 그 답을 붙여 같은 에이전트에게 이어서 맡긴다. "
             + "끝난 일의 하위 작업을 다시 맡겨 달라고 하면(예: 실행하지 못한 승인이 있던 하위 작업) 같은 에이전트에게 그 하위 작업 하나를 새 일로 맡긴다. 그 일이 아직 열려 있으면 이 도구가 아니라 agent_delegate_steps 의 replaces 로 다시 한다. 바로 답해야 하는 동안 맡긴 일을 계속 진행하게 하려면 wait 를 false 로 준다. 번호만 바로 돌아온다. "
             + "title 에는 맡긴 일 카드에 보일 짧은 작업 이름(예: 구매를 맡길 때 「두유 주문」, "
@@ -494,7 +489,7 @@ public class McpWorkTools {
             + "사용자가 한 단계를 다른 조건으로 다시 해 달라고 하면 그 단계의 replaces 에 subtask_id 를 넣고 새 task 로 부른다. 끝난 단계도 같은 자리에서 다시 하고, "
             + "그 뒤에 이어지던 단계도 새 결과로 다시 한다. 이미 끝난 일은 work_id 없이 새 일로 맡긴다. after 에는 같은 일의 subtask_id 도 넣을 수 있다. 실행하지 못한 승인이 있는 하위 작업을 다시 해 달라고 하면, 그 일이 아직 열려 있을 때만 replaces 로 다시 한다. 일이 끝났으면 같은 에이전트에게 그 하위 작업 하나를 agent_delegate 로 새 일로 맡긴다. "
             + "with_user_message 는 agent_delegate 와 같다. 새 일을 맡길 때는 카드 맨 위에 보일 일 이름을 title 에 준다(예: 이번 주 장보기 준비). "
-            + LOGIN_FIRST + McpAskTool.CARD_MEMORY_FOR_DELEGATE
+            + LOGIN_IN_WORK + McpAskTool.REMEMBERED_FOR_DELEGATE
             + (waitSeconds <= 0
                 ? "끝날 때까지 기다리지 않고 번호를 바로 돌려받는다. 결과는 일 전체가 끝나면 이 대화의 다음 차례에 하나로 전달된다."
                 : "대화에서는 최대 " + waitSeconds + "초까지 일 전체의 결과를 기다려 subtasks 의 output 으로 함께 돌려준다. "

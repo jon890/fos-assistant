@@ -73,30 +73,30 @@ public class WorkPlanStarts {
             List<DelegatedSubtask> work = requireWork(user, conversationId, workId);
             DelegatedSubtask first = work.getFirst();
             if (first.status() != SubtaskStatus.PLANNED) {
-                return new AutomaticPlanStart(first.status() != SubtaskStatus.UNSTARTED, false, null, false);
+                return new AutomaticPlanStart(first.status() != SubtaskStatus.UNSTARTED, false, null);
             }
             if (first.startRequestedAt() != null) {
-                return new AutomaticPlanStart(false, true, null, false);
+                return new AutomaticPlanStart(false, true, null);
             }
             List<String> edits = first.editKeys();
             if (edits.isEmpty() ? !Objects.equals(first.createKey(), createKey) : !edits.getFirst().equals(createKey)) {
-                return new AutomaticPlanStart(false, false, null, false);
+                return new AutomaticPlanStart(false, false, null);
             }
             var saved = plans.read(first);
             if (saved.isEmpty()) {
-                return new AutomaticPlanStart(false, false, null, false);
+                return new AutomaticPlanStart(false, false, null);
             }
             WorkPlan plan = saved.get();
-            if (plans.requiresManualStart(first, plan)) {
-                return new AutomaticPlanStart(false, false, null, Boolean.TRUE.equals(plan.purchasePreparation()));
+            if (WorkPlans.requiresManualStart(plan)) {
+                return new AutomaticPlanStart(false, false, null);
             }
             if (!plan.questions().isEmpty() || first.plannedAt() == null
                 || WorkPlan.expired(first.plannedAt(), null, now) || !plans.openPlace(user, first)) {
-                return new AutomaticPlanStart(false, false, null, false);
+                return new AutomaticPlanStart(false, false, null);
             }
             Started prepared = prepare(work, plan, conditions(plan, Map.of()), () -> {
             }, false);
-            return new AutomaticPlanStart(prepared.queued(), prepared.login() != null, prepared.login(), false);
+            return new AutomaticPlanStart(prepared.queued(), prepared.login() != null, prepared.login());
         });
         if (started.queued()) {
             scheduler.schedule(user.id());

@@ -13,8 +13,6 @@ import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
 import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView.State;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -51,8 +49,6 @@ public class WorkPlans {
     private final ConversationRepository conversations;
     private final ConversationEntry entry;
     private final ChatMessageRepository messages;
-    private final AgentExecutionRepository executions;
-    private final PurchaseRequests purchases;
     private final JsonMapper mapper;
     private final Clock clock;
 
@@ -76,13 +72,9 @@ public class WorkPlans {
     }
 
 
-    /** 자동 시작 도입 전에 저장한 계획과 기존 구매 방식의 주문서 준비는 사람이 시작한다. */
-    boolean requiresManualStart(DelegatedSubtask first, WorkPlan plan) {
-        if (plan.purchasePreparation() == null) {
-            return true;
-        }
-        return plan.purchasePreparation() && (first.originExecutionId() == null
-            || !purchases.usesChoice(executions.findById(first.originExecutionId()).orElse(null)));
+    /** 자동 시작 도입 전에 저장해 구매 표시가 없는 계획만 사람이 시작한다. 새 계획은 구매 준비도 서버가 시작한다. */
+    static boolean requiresManualStart(WorkPlan plan) {
+        return plan.purchasePreparation() == null;
     }
 
 
@@ -144,7 +136,7 @@ public class WorkPlans {
             views.add(new WorkPlanView(workId, new WorkPlanView.Plan(started ? State.STARTED : stateOf(first, now), first.plannedAt(),
                 WorkPlan.expiresAt(first.plannedAt(), first.startRequestedAt()), plan.map(WorkPlan::questions).orElse(List.of()),
                 plan.map(WorkPlan::known).orElse(List.of()), steps,
-                plan.map(saved -> requiresManualStart(first, saved)).orElse(false)), conditions));
+                plan.map(WorkPlans::requiresManualStart).orElse(false)), conditions));
         });
         return views;
     }
