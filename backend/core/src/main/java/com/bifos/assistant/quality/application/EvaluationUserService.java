@@ -41,7 +41,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -181,16 +180,39 @@ public class EvaluationUserService {
      */
     private synchronized void ensureSpecialist(CurrentUser evaluation, Agent primary, ConnectorManifest manifest) {
         String name = SpecialistIntroductions.name(manifest.title());
-        AgentIntroduction introduction = AgentIntroduction.of(name,
-            SpecialistIntroductions.description(manifest.title(), manifest.description()), SpecialistIntroductions.ICON, null);
+        AgentIntroduction introduction = AgentIntroduction.of(name, specialistDescription(manifest), SpecialistIntroductions.ICON, null);
         Agent specialist = specialist(evaluation, primary, name)
             .orElseGet(() -> agentLifecycle.create(evaluation, introduction, AgentVisibility.PRIVATE));
-        if (!Objects.equals(introduction.description(), specialist.description())) {
+        if (!introduction.description().equals(specialist.description())) {
             agentLifecycle.changeIntroduction(evaluation, specialist.code(), introduction);
         }
         pendingToolsets.add(specialist.id(), peopleProperties.defaultToolsets());
         pendingToolsets.attempt(specialist.id());
         bindings.bind(evaluation, specialist.code(), WRITE_TOOL_CONNECTOR);
+    }
+
+
+    /** 소개 상한을 넘는 플러그인 설명은 각 문장의 첫 쉼표 앞까지 모아 여러 업무가 보이게 한다. */
+    private static String specialistDescription(ConnectorManifest manifest) {
+        String description = manifest.description();
+        if (description == null || description.isBlank()) {
+            return SpecialistIntroductions.name(manifest.title());
+        }
+        String compact = description.strip().replaceAll("\\s+", " ");
+        if (compact.length() <= AgentIntroduction.MAX_DESCRIPTION_CHARS) {
+            return compact;
+        }
+        StringBuilder summary = new StringBuilder();
+        for (String sentence : compact.split("[.] ")) {
+            String part = sentence.split(",", 2)[0].strip();
+            if (!part.isEmpty() && summary.length() + (summary.isEmpty() ? 0 : 2) + part.length() <= AgentIntroduction.MAX_DESCRIPTION_CHARS) {
+                if (!summary.isEmpty()) {
+                    summary.append(", ");
+                }
+                summary.append(part);
+            }
+        }
+        return summary.isEmpty() ? SpecialistIntroductions.name(manifest.title()) : summary.toString();
     }
 
 

@@ -3,12 +3,10 @@ package com.bifos.assistant.connector.connection.application;
 import com.bifos.assistant.agent.application.port.AgentConnectorNames;
 import com.bifos.assistant.connector.connection.domain.BoundConnector;
 import com.bifos.assistant.connector.connection.domain.ReadyBinding;
-import com.bifos.assistant.connector.connection.domain.SpecialistIntroductions;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,7 +37,7 @@ public class ConnectorNameLookup implements AgentConnectorNames {
 
 
     @Override
-    public Map<Long, List<ReadyConnector>> readyConnectors(Collection<Long> agentIds) {
+    public Map<Long, List<String>> readyConnectorNames(Collection<Long> agentIds) {
         if (agentIds.isEmpty()) {
             return Map.of();
         }
@@ -45,19 +45,20 @@ public class ConnectorNameLookup implements AgentConnectorNames {
         if (usable.isEmpty()) {
             return Map.of();
         }
-        Map<String, Optional<ReadyConnector>> connectors = new HashMap<>();
-        Map<Long, List<ReadyConnector>> result = new HashMap<>();
+        Map<String, Optional<String>> titles = new HashMap<>();
+        Map<Long, TreeSet<String>> names = new TreeMap<>();
         try {
             for (ReadyBinding binding : usable) {
-                Optional<ReadyConnector> connector = connectors.computeIfAbsent(binding.connectorId(),
-                    id -> catalog.find(id).map(manifest -> new ReadyConnector(manifest.title(),
-                        SpecialistIntroductions.legacyDescription(manifest.title()), SpecialistIntroductions.description(manifest.title(), manifest.description()))));
-                connector.ifPresent(value -> result.computeIfAbsent(binding.agentId(), key -> new ArrayList<>()).add(value));
+                Optional<String> title = titles.computeIfAbsent(
+                    binding.connectorId(), id -> catalog.find(id).map(ConnectorManifest::title));
+                title.ifPresent(value -> names.computeIfAbsent(binding.agentId(), key -> new TreeSet<>()).add(value));
             }
         } catch (RuntimeException ex) {
             log.warn("connector catalog unreadable for agent capabilities reason={}", ex.getClass().getSimpleName());
             return Map.of();
         }
+        Map<Long, List<String>> result = new HashMap<>();
+        names.forEach((agentId, values) -> result.put(agentId, List.copyOf(values)));
         return result;
     }
 

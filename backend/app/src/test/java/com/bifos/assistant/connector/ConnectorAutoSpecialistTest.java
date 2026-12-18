@@ -77,7 +77,7 @@ class ConnectorAutoSpecialistTest {
     private static final ConnectorManifest DEMO_MANIFEST = new ConnectorManifest(
         DEMO,
         "검사용 메모",
-        "메모 검색과 일별 정리를 맡아요",
+        "",
         List.of(new ConnectorField("token", "DEMO_TOKEN", "토큰", "", true, true, null, null)),
         "list_scopes",
         "demo",
@@ -184,7 +184,7 @@ class ConnectorAutoSpecialistTest {
 
 
     @Test
-    @DisplayName("붙은 곳이 없는 준비된 연결이면 플러그인 설명을 소개로 써 비공개 담당을 만들어 붙인다")
+    @DisplayName("붙은 곳이 없는 준비된 연결이면 「<서비스> 담당」 비공개 에이전트를 만들어 붙인다")
     void createsSpecialistWhenNothingIsBound() {
         CurrentUser owner = member();
         connect(owner, DEMO);
@@ -194,7 +194,7 @@ class ConnectorAutoSpecialistTest {
         assertThat(result.status()).isEqualTo(Status.ATTACHED);
         assertThat(result.agentName()).isEqualTo("검사용 메모 담당");
         Agent made = agents.findByCode(result.agentCode()).orElseThrow();
-        assertThat(made.description()).isEqualTo(DEMO_MANIFEST.description());
+        assertThat(made.description()).isEqualTo("검사용 메모 일을 맡아요");
         assertThat(made.icon()).isEqualTo("🤖");
         assertThat(made.visibility()).isEqualTo(AgentVisibility.PRIVATE);
         assertThat(made.ownerUserId()).isEqualTo(owner.id());

@@ -405,9 +405,8 @@ public class McpToolService {
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("code", agent.code());
         summary.put("name", agent.name());
-        String description = capabilities.delegationDescription(agent.description());
-        if (description != null) {
-            summary.put("description", description);
+        if (agent.description() != null) {
+            summary.put("description", agent.description());
         }
         if (!capabilities.connectors().isEmpty()) {
             summary.put("connectors", capabilities.connectors());

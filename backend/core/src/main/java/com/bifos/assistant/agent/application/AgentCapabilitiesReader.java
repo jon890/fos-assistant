@@ -2,11 +2,9 @@ package com.bifos.assistant.agent.application;
 
 import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.application.port.AgentConnectorNames;
-import com.bifos.assistant.agent.application.port.AgentConnectorNames.ReadyConnector;
 import com.bifos.assistant.agent.application.port.ProfileSkillFiles;
 import com.bifos.assistant.agent.application.port.ReservedProfileNames;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,21 +35,16 @@ public class AgentCapabilitiesReader {
             return Map.of();
         }
         List<Long> ids = agents.stream().map(Agent::id).toList();
-        Map<Long, List<ReadyConnector>> connectors = connectorNames.readyConnectors(ids);
+        Map<Long, List<String>> connectors = connectorNames.readyConnectorNames(ids);
         Set<Long> removed = connectorNames.onlyRemovedConnectors(ids);
         Map<Long, AgentCapabilities> result = new HashMap<>();
         for (Agent agent : agents) {
             List<String> skills = skillFiles.uploadedNames(agent.hermesProfile());
-            List<ReadyConnector> ready = connectors.getOrDefault(agent.id(), List.of());
-            String updatedDescription = null;
-            if (ready.size() == 1 && agent.visibility() == AgentVisibility.PRIVATE
-                && ready.getFirst().legacyDescription().equals(agent.description())
-                && !reservedProfiles.reservedByPerson(agent.hermesProfile())) {
-                updatedDescription = ready.getFirst().defaultDescription();
-            }
-            boolean connectorRemoved = removed.contains(agent.id()) && skills.isEmpty() && !reservedProfiles.reservedByPerson(agent.hermesProfile());
+            boolean connectorRemoved = removed.contains(agent.id())
+                && skills.isEmpty()
+                && !reservedProfiles.reservedByPerson(agent.hermesProfile());
             result.put(agent.id(), new AgentCapabilities(
-                ready.stream().map(ReadyConnector::title).distinct().sorted().toList(), skills, connectorRemoved, updatedDescription));
+                connectors.getOrDefault(agent.id(), List.of()), skills, connectorRemoved));
         }
         return result;
     }
