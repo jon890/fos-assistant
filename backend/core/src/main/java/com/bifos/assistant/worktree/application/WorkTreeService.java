@@ -16,12 +16,15 @@ import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
+import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
 import com.bifos.assistant.shared.contract.agent.WorkTreeView;
+import com.bifos.assistant.worktree.application.port.ResumableStops;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,8 +36,11 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 한 사용자의 대기와 진행 중 작업을 지금 기록(맡긴 일 카드, 기다리는 승인 줄과 넘기기, 열린 할 일, 기본 대화의 답하지 않은 선택 카드)에서 만든다. 저장하지 않고 읽기만
@@ -49,6 +55,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkTreeService {
     /** 답의 선택 카드가 대기 작업으로 남는 시간이다. 화면에서 하루 동안 열려 누를 수 있는 카드와 같다(work-tree 설계 「답의 선택 카드」). */
     static final Duration ASK_WINDOW = Duration.ofHours(24);
+    /** 이어 하기 열쇠를 모을 때 가장 이른 멈춤 시각보다 앞당기는 여유다. 브리핑 모으기의 기록 여유와 같다. */
+    private static final Duration STOP_MARGIN = Duration.ofDays(1);
 
     private final WaitingApprovals waitingApprovals;
     private final FinishedTaskCards taskCards;
@@ -57,6 +65,12 @@ public class WorkTreeService {
     private final ExecutionAgentQuery executions;
     private final FollowUpService followUps;
     private final OpenAsks openAsks;
+    /**
+     * 이어 하기 열쇠를 묻는 포트다. 구현(맡길 일 목록)이 이어 하기 흐름을 거쳐 대화 turn 의 빈들에 닿고, 이 서비스도 turn 의 작업 구역에서 쓰여 생성 때 고리가
+     * 생긴다. 그래서 보드를 읽을 때 꺼낸다. 구현이 없는 검사 문맥에서는 비어 있고 열쇠는 모두 null 이다.
+     */
+    private final ObjectProvider<ResumableStops> resumable;
+    private final PlatformTransactionManager transactionManager;
     private final Clock clock;
 
 
@@ -75,6 +89,79 @@ public class WorkTreeService {
      */
     @Transactional(readOnly = true)
     public WorkTreeView of(CurrentUser user, Set<Long> excludedExecutionIds) {
+        return assemble(user, excludedExecutionIds).view();
+    }
+
+
+    /**
+     * 「할 일」 보드의 대기와 진행 중 작업이다. {@link #of(CurrentUser)} 에 대기 항목마다 이어 하기 대표 멈춤 열쇠({@code resumeKey})를 더한다
+     * (docs/features/agent/task-catalog/design.md 의 「보드 대기 카드의 이어 하기(PR7)」). 실행하지 못한 승인이 있는 항목과 할 일은 늘 null 이다. 열쇠를
+     * 구하다 실패하면 모두 null 로 두고 보드는 그대로 돌려준다.
+     *
+     * <p>보드 조립만 읽기 트랜잭션에서 하고 포트는 그 밖에서 부른다. 포트 안의 읽기가 바깥 트랜잭션에 참여하면, 그 읽기가 실패할 때 바깥이 롤백 전용으로 남아 예외를
+     * 잡아도 커밋에서 보드 응답이 깨진다.
+     */
+    public WorkTreeView board(CurrentUser user) {
+        var read = new TransactionTemplate(transactionManager);
+        read.setReadOnly(true);
+        Assembled assembled = Objects.requireNonNull(read.execute(status -> assemble(user, Set.of())));
+        Map<String, Set<String>> keysByItem = new LinkedHashMap<>();
+        Instant earliest = null;
+        for (WorkTreeItem item : assembled.view().waiting()) {
+            WorkTreeItems.Stops stops = assembled.stops().get(item.key());
+            if (stops == null || refused(item)) {
+                continue;
+            }
+            keysByItem.put(item.key(), stops.keys());
+            if (stops.at() != null && (earliest == null || stops.at().isBefore(earliest))) {
+                earliest = stops.at();
+            }
+        }
+        if (keysByItem.isEmpty()) {
+            return assembled.view();
+        }
+        Instant now = clock.instant();
+        Instant since = earliest == null ? now : earliest.minus(STOP_MARGIN);
+        long started = System.nanoTime();
+        Map<String, String> leads;
+        try {
+            ResumableStops port = resumable.getIfAvailable();
+            if (port == null) {
+                return assembled.view();
+            }
+            leads = port.leads(user, since, keysByItem);
+        } catch (RuntimeException ex) {
+            log.warn("work tree resume keys failed userId={} kind={}", user.id(), ex.getClass().getSimpleName());
+            return assembled.view();
+        }
+        log.info("work tree resume keys userId={} items={} keys={} scanDays={} tookMs={}", user.id(), keysByItem.size(), leads.size(),
+            Duration.between(since, now).toDays(), Duration.ofNanos(System.nanoTime() - started).toMillis());
+        WorkTreeView view = assembled.view();
+        return new WorkTreeView(view.waiting().stream().map(item -> withResumeKey(item, leads.get(item.key()))).toList(), view.running());
+    }
+
+
+    /** 실행하지 못한 승인(거절 사유)이 있는 항목이다. 그 카드는 「다시 시도」 와 「닫기」 만 둔다(스펙 DECISION54). */
+    private static boolean refused(WorkTreeItem item) {
+        return item.now() != null && item.now().refusal() != null || item.steps().stream().anyMatch(step -> step.refusal() != null);
+    }
+
+
+    private static WorkTreeItem withResumeKey(WorkTreeItem item, String resumeKey) {
+        if (resumeKey == null) {
+            return item;
+        }
+        return new WorkTreeItem(item.key(), item.kind(), item.column(), item.title(), item.agent(), item.changedAt(), item.now(), item.steps(),
+            item.chat(), item.elsewhere(), item.ended(), item.files(), resumeKey);
+    }
+
+
+    /** 만든 보드와 대기 항목마다의 멈춤이다. */
+    private record Assembled(WorkTreeView view, Map<String, WorkTreeItems.Stops> stops) {
+    }
+
+
+    private Assembled assemble(CurrentUser user, Set<Long> excludedExecutionIds) {
         long started = System.nanoTime();
         Instant now = clock.instant();
         List<WaitingApproval> waiting = waitingApprovals.of(user.id());
@@ -112,16 +199,16 @@ public class WorkTreeService {
         Map<UUID, WaitingApproval> cardRows = waitingApprovals.rows(user.id(), cardRowIds).stream()
             .collect(Collectors.toMap(WaitingApproval::publicId, Function.identity()));
 
-        WorkTreeView built = new WorkTreeItems(roots, executions.attendedRoots(Set.copyOf(roots.values())), facts,
-            room.map(found -> facts.get(found.id())).orElse(null), cardRows)
-                .build(cards, waiting, open, asks);
+        WorkTreeItems items = new WorkTreeItems(roots, executions.attendedRoots(Set.copyOf(roots.values())), facts,
+            room.map(found -> facts.get(found.id())).orElse(null), cardRows);
+        WorkTreeView built = items.build(cards, waiting, open, asks);
         WorkTreeView view = without(built, cards.stream()
             .filter(card -> !Collections.disjoint(card.executionIds(), excludedExecutionIds))
             .map(FinishedTaskCard::key)
             .collect(Collectors.toSet()));
         log.info("work tree built userId={} waiting={} running={} tookMs={}", user.id(), view.waiting().size(), view.running().size(),
             Duration.ofNanos(System.nanoTime() - started).toMillis());
-        return view;
+        return new Assembled(view, items.stops());
     }
 
 

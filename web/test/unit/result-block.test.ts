@@ -33,9 +33,10 @@ const plain = (count: number) =>
     (_, index) => `<item note="설명">빈 항목 ${index + 1}</item>`,
   );
 
-test("설계 예시 블록을 읽는다", () => {
+test("표시 기준이 없는 예전 영수증 블록을 읽는다", () => {
   assert.deepEqual(parseResult(RECEIPT), {
     title: "11월 올리브영 결제",
+    focus: null,
     total: "47,800원",
     delta: "+12,300원",
     since: "지난달",
@@ -89,6 +90,31 @@ test("값이 있는 항목 수로 영수증, 접힌 내역, 줄 목록을 고른
   const mixed = block('<result title="섞임">', [...valued(2), ...plain(5)]);
   assert.equal(resultLayout(mixed), "receipt");
   assert.equal(mixed.items.at(-1)?.value, null);
+});
+
+test("내역을 먼저 보여 달라는 블록은 항목에 값이 없어도 내역 목록으로 고른다", () => {
+  const result = block('<result title="주문" focus="list">', plain(6));
+  assert.equal(result.focus, "list");
+  assert.equal(resultLayout(result), "list");
+});
+
+test("합계가 있는 총액 블록은 항목이 한 건이어도 접힌 카드로 고른다", () => {
+  const result = block(
+    '<result title="주문" focus="total" total="1원">',
+    valued(1),
+  );
+  assert.equal(result.focus, "total");
+  assert.equal(resultLayout(result), "folded");
+});
+
+test("모르는 표시 기준이거나 총액의 합계가 빠지면 예전처럼 값이 있는 항목 수를 센다", () => {
+  const unknown = block('<result title="주문" focus="other">', valued(6));
+  assert.equal(unknown.focus, null);
+  assert.equal(resultLayout(unknown), "folded");
+  assert.equal(
+    resultLayout(block('<result title="주문" focus="total">', valued(3))),
+    "receipt",
+  );
 });
 
 test("구조가 어긋나거나 숫자 칸이 상한을 넘으면 읽지 않는다", () => {
