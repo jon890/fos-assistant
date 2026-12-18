@@ -1,8 +1,10 @@
 # 네이버 쇼핑 플러그인
 
-상태: 구현됨
+상태: 종료
 
-covers: `connectors/naver-shopping/`
+covers: `docs/features/connectors/naver-shopping/spec.md`
+
+네이버 쇼핑 전용 플러그인은 제거했다. 상품 검색과 확인은 [기본 비서의 브라우저 쇼핑](../shopping-order-by-model/README.md)이 맡는다. 아래는 제거 전 구현과 검증 기록이다.
 
 새 주문은 [기본 비서의 쇼핑 흐름](../shopping-order-by-model/design.md#전환과-이전-작업-종료)으로 받는다. 이전 담당은 새로 연결할 수 없다. 아래는 이전 주문 내역과 당시 동작을 확인하기 위한 기록이다.
 
@@ -17,12 +19,7 @@ covers: `connectors/naver-shopping/`
 최종 결제 승인 길은 늘 켜져 있다(2026-12-10 사용자 결정으로 끄는 설정을 없앴다). 판매처 단추 화면이 최종 승인 카드를 그리면, 사람이 최종 결제 조건 카드에서 한 번 승인하고 보호된 결제 실행기(`execute_payment`)가 결제 단추를 한 번 누른다. 결제 비밀번호와 휴대폰 인증은 사람이 한다. 주문서나 카드 목록을 안전하게 읽지 못하거나, 필수 동의가 있거나, 실제 청구액을 확인하지 못하거나, 사용자가 "직접 결제할게요"를 고르면 결제 넘기기로 사람이 결제한다. 흐름 문서의 [최종 구매 승인](flow.md#최종-구매-승인) 이 조건을 갖는다.
 누가 결제하는지는 [ADR-20261214 / purchase-last-choice](../../../adr/ADR-20261214-purchase-last-choice.md) 가 정한다. 위험도 `PURCHASE`, 주문서 종류 `CHECKOUT`, 사람이 연 대화에서만 시작, 결과 불명 처리는 [ADR-20261113 / purchase-checkout](../../../adr/ADR-20261113-purchase-checkout.md) 가 그대로다.
 
-처음 볼 곳은 이렇다.
-
-- 코드: [`connectors/naver-shopping/`](../../../../connectors/naver-shopping). 도구 등록은 `connectors/naver-shopping/src/server.ts`, 주소 분류는 `src/urls.ts`, 화면에서 읽는 칸 위치는 `src/fields.ts`, 탭에서 부르는 식은 `src/expressions.ts`, 결제 실행은 `src/purchase-payment.ts`
-- 선언: `connectors/naver-shopping/assistant.json`
-- 사용자 안내: [네이버 쇼핑 플러그인 README](../../../../connectors/naver-shopping/README.md)
-- 플러그인 공통 계약은 [플러그인 연결](../connector/flow.md) 과 [플러그인 도구 정책](../connector-policy/flow.md), 브라우저와 중계는 [사용자 브라우저](../../browser/user-browser/README.md), 대화의 구매 흐름은 [대화로 하는 쇼핑 구매 흐름](../purchase-flow/README.md) 이 갖는다.
+플러그인 공통 계약은 [플러그인 연결](../connector/flow.md) 과 [플러그인 도구 정책](../connector-policy/flow.md), 브라우저와 중계는 [사용자 브라우저](../../browser/user-browser/README.md), 대화의 구매 흐름은 [대화로 하는 쇼핑 구매 흐름](../purchase-flow/README.md) 이 갖는다.
 
 ## 주소 분류
 
@@ -60,7 +57,7 @@ covers: `connectors/naver-shopping/`
 
 검색 화면은 실제 화면으로 쟀다(2026-11-13). 검색 화면은 Next.js App Router 라 `__NEXT_DATA__` 가 없고, 상품이 `self.__next_f.push([1,"<조각>"])` 로 시작하는 스크립트들의 둘째 값에 흩어져 있다. 고정 식이 그 조각을 이어 `productName` 칸을 직접 가진 가장 안쪽 객체를 상품으로 꺼내 필요한 칸(이름, 정가, 할인가, 판매처, 상품 주소, `nvMid`, 광고 표지)만 담아 준다. 한 번에 200개까지이고, 실측한 한 화면에는 48개가 실렸으며 그 가운데 `nvMid` 가 겹치는 것이 있었다. 플러그인이 가격(할인가가 있으면 할인가, 없으면 정가)과 광고(`adId` 가 있거나 `cardType` 이 `AD`)를 가려 같은 `nvMid` 를 한 번만 내고 화면 차례 그대로 40개까지 자른다. 검색 화면에서 네이버페이 여부를 가리는 칸은 확인하지 못해 `naver_pay` 는 항상 `unknown` 이다. 조각 스크립트가 하나도 없으면 바뀐 화면이고, 있는데 상품이 없으면 빈 결과다.
 상품 화면도 실제 화면으로 쟀다(2026-11-13, 옵션 칸 제외). 상품은 `window.__PRELOADED_STATE__.simpleProductForDetailPage` 에 있다. 같은 상태의 `product` 는 칸만 있고 값이 비어 있어 경로 후보에 두지 않는다. 읽는 칸은 이름(`name`), 판매처(`channel.channelName`), 정가(`salePrice`), 할인가(`benefitsView.discountedSalePrice`), 상태(`productStatusType`), 옵션 사용 여부(`optionUsable`), 배송(`productDeliveryInfo` 의 `deliveryFeeType`, `baseFee`, 지역 추가 배송비 `area2ExtraFee`)다. `optionUsable` 이 `false` 면 옵션 없음으로 낸다. 옵션이 있는 상품을 운영 「내 브라우저」 에서 읽기 전용으로 쟀다(2026-11-13). 처음 실리는 상태(`__PRELOADED_STATE__`, `__QUERY_STATE__`, `__CLIENT_RTK_RTS_STATE__`) 어디에도 옵션 목록이 없고 `selectedOptions.*` 는 null, `optionStandards` 는 빈 배열이다. 옵션 목록은 사람이 드롭다운 단추를 눌러야 실린다. 2026-11-16 에 잰 색상·사이즈 상품은 처음 상태의 `optionStandards` 에 옵션이 있었다(가격·재고 칸 없음). 그 상품은 표준옵션으로 읽는다. 그래서 `optionUsable` 이 `true` 인데 옵션 묶음을 읽지 못하면 옵션은 지어내지 않고 빈 목록에 `options_unknown: true` 를 더해, 담당이 「옵션 없음」 이라고 말하지 않고 사용자에게 상품 화면에서 확인해 달라고 하게 한다.
-가격비교 묶음 화면도 실제 화면으로 쟀다(2026-11-13, 판매처 목록 제외). 상품 화면과 달리 `__PRELOADED_STATE__` 와 `__NEXT_DATA__` 가 아니라 검색 화면과 같은 조각(`self.__next_f.push`)에 데이터가 있다. 고정 식이 같은 방식으로 조각을 붙이고 텍스트 행을 건너뛴 글에서 `nCatalogId` 와 `lowestPrice` 를 함께 직접 가진 가장 안쪽 객체를 20개까지 꺼내고, 플러그인이 그 가운데 `nCatalogId` 가 연 주소의 `/catalog/<번호>` 와 같은 묶음을 골라 묶음 이름(`productName`), 최저가(`lowestPrice`), 배송비(`deliveryFee`), 배송비 포함 최저가(`lowestPriceWithFee`), 지역 추가 배송비 안내(`differentialDeliveryFeeContent`)와 `nCatalogId`, `categoryId` 만 담아 준다. 같은 조각에는 `productName`, `price`, `mallName` 을 가진 광고, 추천 상품 객체가 여럿 있지만 묶음 키가 없어 걸리지 않고, 잰 것이 그 상품들이어서 판매처별 가격 목록이 어느 객체인지는 가려내지 못했다. 그래서 판매처 목록은 화면 조각이 아니라 가격비교 화면이 따로 부르는 판매처 요청의 응답에서 읽는다. 상품 화면의 상품 요청처럼 탭이 그 응답을 받아 두고(아래 "상품 화면이 따로 부르는 요청" 과 같은 방식) 요청을 새로 보내지 않는다. 그 요청의 경로와 칸 이름은 아직 재지 못해 `src/fields.ts` 의 `CATALOG_SELLERS_API` 에 가설로 두었다. 연 묶음 번호와 같은 응답만 읽고, 읽지 못하면 빈 목록과 `offers_unknown` 으로 낸다. 대표 사진 칸(`PRODUCT.image`, `CATALOG.image`)도 가설이다. 비교, 추천 묶음이 앞에 있어도 주소 번호와 같은 묶음을 고르고, 같은 것이 없으면 다른 상품의 값을 내지 않고, 이름이나 최저가를 읽지 못할 때와 같이 바뀐 화면이다.
+가격비교 묶음 화면도 실제 화면으로 쟀다(2026-11-13, 판매처 목록 제외). 상품 화면과 달리 `__PRELOADED_STATE__` 와 `__NEXT_DATA__` 가 아니라 검색 화면과 같은 조각(`self.__next_f.push`)에 데이터가 있다. 고정 식이 같은 방식으로 조각을 붙이고 텍스트 행을 건너뛴 글에서 `nCatalogId` 와 `lowestPrice` 를 함께 직접 가진 가장 안쪽 객체를 20개까지 꺼내고, 플러그인이 그 가운데 `nCatalogId` 가 연 주소의 `/catalog/<번호>` 와 같은 묶음을 골라 묶음 이름(`productName`), 최저가(`lowestPrice`), 배송비(`deliveryFee`), 배송비 포함 최저가(`lowestPriceWithFee`), 지역 추가 배송비 안내(`differentialDeliveryFeeContent`)와 `nCatalogId`, `categoryId` 만 담아 준다. 같은 조각에는 `productName`, `price`, `mallName` 을 가진 광고, 추천 상품 객체가 여럿 있지만 묶음 키가 없어 걸리지 않고, 잰 것이 그 상품들이어서 판매처별 가격 목록이 어느 객체인지는 가려내지 못했다. 그래서 판매처 목록은 화면 조각이 아니라 가격비교 화면이 따로 부르는 판매처 요청의 응답에서 읽는다. 상품 화면의 상품 요청처럼 탭이 그 응답을 받아 두고(아래 "상품 화면이 따로 부르는 요청" 과 같은 방식) 요청을 새로 보내지 않는다. 그 요청의 경로와 칸 이름은 아직 재지 못해 `src/fields.ts` 의 `CATALOG_SELLERS_API` 에 가설로 두었다. 연 묶음 번호와 같은 응답만 읽고, 읽지 못하면 빈 목록과 `offers_unknown` 으로 낸다. 대표 사진 칸(`PRODUCT.image`, 카탈로그 이미지 칸)도 가설이다. 비교, 추천 묶음이 앞에 있어도 주소 번호와 같은 묶음을 고르고, 같은 것이 없으면 다른 상품의 값을 내지 않고, 이름이나 최저가를 읽지 못할 때와 같이 바뀐 화면이다.
 그때 표준 오류에 `{"naver_shopping_diagnostic":{"tool","stage","missing"}}` 한 줄을 남긴다. 칸 이름과 단계만 싣고 주소, 검색어, 화면 글은 싣지 않는다.
 
 ### 검색 화면의 보안 확인

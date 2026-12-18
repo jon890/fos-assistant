@@ -1460,6 +1460,10 @@ components:
           description: 대기와 진행 중에는 늘 비어 있다
           items:
             $ref: common.yaml#/components/schemas/MessageFile
+        resumeKey:
+          type: string
+          nullable: true
+          description: 대기 열에서 사람을 기다리며 멈춘 비서의 일이면 그 일의 대표 멈춤 열쇠(action:<공개 번호>, ask:<메시지 번호>, question:<실행 번호>)다. 이어 하기(POST /api/v1/task-catalog/resume)의 id 로 보낸다. 할 일, 실행하지 못한 승인이 있는 항목, 진행 중 열은 null 이다
     WorkTreeNow:
       type: object
       required: [retry]

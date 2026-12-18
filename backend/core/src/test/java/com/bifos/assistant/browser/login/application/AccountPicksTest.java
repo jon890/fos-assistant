@@ -57,7 +57,7 @@ class AccountPicksTest {
         entry = new LoginEntry(OWNER, Instant.parse("2026-12-08T00:00:00Z"));
         entry.site = SITE;
         entry.tab = new LoginTab("T1", "www." + SITE, null);
-        ProviderStage stage = new ProviderStage(new LoginMethod.Option("IdP", "IdP 로 계속", PROVIDER), List.of(), 1);
+        ProviderStage stage = new ProviderStage(new LoginMethod.Option("IdP", "IdP 로 계속", PROVIDER), List.of(), 1, false);
         stage.account = new LoginTab(ACCOUNT_TAB, "accounts." + PROVIDER, null);
         stage.accountSite = PROVIDER;
         entry.provider = stage;

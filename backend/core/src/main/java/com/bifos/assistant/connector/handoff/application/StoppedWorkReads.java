@@ -7,6 +7,7 @@ import com.bifos.assistant.connector.handoff.application.dto.StopActionState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -45,6 +46,16 @@ public class StoppedWorkReads {
             return List.of();
         }
         return actions.findByUserIdAndPublicIdIn(userId, publicIds).stream().map(StopActionState::of).toList();
+    }
+
+
+    /** 그 사용자의 승인과 넘기기 줄이 멈춘 때다. 만든 때와 넘기기를 연 때 가운데 이른 쪽이다. 남의 줄과 없는 번호면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<Instant> stoppedAt(Long userId, UUID publicId) {
+        return actions.findByUserIdAndPublicIdIn(userId, List.of(publicId)).stream().findFirst().map(action -> {
+            Instant opened = action.handoff() == null ? null : action.handoff().at();
+            return opened != null && opened.isBefore(action.createdAt()) ? opened : action.createdAt();
+        });
     }
 
 

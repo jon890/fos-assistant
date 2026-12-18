@@ -58,7 +58,7 @@ class WorkTreeControllerTest {
 
 
     @Test
-    @DisplayName("웹 토큰의 사용자로 읽고 대기와 진행 중 작업을 계약의 칸 이름(now.wait 포함)과 모양으로 낸다")
+    @DisplayName("웹 토큰의 사용자로 보드를 읽고 대기와 진행 중 작업을 계약의 칸 이름(now.wait, 대기 항목의 이어 하기 열쇠 resumeKey 포함)과 모양으로 낸다")
     void returnsContractFields() throws Exception {
         when(currentUser.require()).thenReturn(MEMBER);
         WorkTreeItem approval = new WorkTreeItem("approval:" + ACTION, WorkTreeKindView.APPROVAL, WorkTreeColumnView.WAITING, "메일 보내기", null,
@@ -66,11 +66,14 @@ class WorkTreeControllerTest {
             new WorkTreeNow(WorkTreeWaitView.APPROVAL, null, "메일 보내기", null, null, null, null, "not_executable", true, null),
             List.of(new WorkTreeStep(WorkTreeStepKindView.APPROVAL, "a@example.com", null, "REJECTED", null, null, ACTION, "not_executable", true,
                 null, false)),
-            new ChatPlace(ROOM, 41L, null, null), false, false, List.of());
+            new ChatPlace(ROOM, 41L, null, null), false, false, List.of(), null);
         WorkTreeItem running = new WorkTreeItem("task:42", WorkTreeKindView.TASK, WorkTreeColumnView.RUNNING, null, null,
             Instant.parse("2026-12-04T02:00:00Z"), new WorkTreeNow(null, null, null, null, 2, 5, null, null, false, null), List.of(), null, true, false,
-            List.of(new MessageFile(11L, "그림", "figure.png", MessageFileType.IMAGE, false)));
-        when(service.of(MEMBER)).thenReturn(new WorkTreeView(List.of(approval), List.of(running)));
+            List.of(new MessageFile(11L, "그림", "figure.png", MessageFileType.IMAGE, false)), null);
+        WorkTreeItem login = new WorkTreeItem("task:43", WorkTreeKindView.TASK, WorkTreeColumnView.WAITING, "두유 주문", null,
+            Instant.parse("2026-12-04T03:00:00Z"), new WorkTreeNow(WorkTreeWaitView.HANDOFF, "login", "네이버 쇼핑", null, null, null, null, null, false, null),
+            List.of(), new ChatPlace(ROOM, 43L, null, "task:43"), false, false, List.of(), "action:" + ACTION);
+        when(service.board(MEMBER)).thenReturn(new WorkTreeView(List.of(approval, login), List.of(running)));
 
         mvc.perform(get("/api/v1/work-tree"))
             .andExpect(status().isOk())
@@ -84,12 +87,13 @@ class WorkTreeControllerTest {
             .andExpect(jsonPath("$.waiting[0].steps[0].retry").value(true))
             .andExpect(jsonPath("$.waiting[0].chat.conversationId").value(ROOM.toString()))
             .andExpect(jsonPath("$.waiting[0].files").isArray())
+            .andExpect(jsonPath("$.waiting[1].resumeKey").value("action:" + ACTION))
             .andExpect(jsonPath("$.running[0].files[0].type").value("IMAGE"))
             .andExpect(jsonPath("$.running[0].key").value("task:42"))
             .andExpect(jsonPath("$.running[0].now.done").value(2))
             .andExpect(jsonPath("$.running[0].now.total").value(5))
             .andExpect(jsonPath("$.running[0].elsewhere").value(true));
-        verify(service).of(MEMBER);
+        verify(service).board(MEMBER);
     }
 
 

@@ -105,7 +105,6 @@ flowchart TD
 | 지시문 | 「맡길 수 있는 에이전트」 구역이 이름을 말하며 맡기라는 부탁은 그 에이전트에게 맡기라고 한다(`DelegationTargetsInstructions`). 서비스 개념 목록은 에이전트를 바꿔 달라는 부탁에 바꿨다고 하지 않고 맡겨 처리한다고 답하고 링크를 붙이지 않게 한다(`ServiceConceptsInstructions`) |
 | 평가 세트 | 서비스 개념 묶음(`backend/core/src/main/resources/quality/bundles/service-concepts.json`)의 바꾸기 문항은 `/new?agent=` 링크를 실패로 세고, 이름으로 맡기는 문항은 `agent_delegate` 를 기대한다 |
 
-블로그 사진 평가(`test/model-eval/blog`)처럼 전문 에이전트와 새 대화를 여는 평가 스크립트는 이 변경 뒤 새 대화를 열지 못한다. 비서를 거치게 고치는 일은 남은 일이다.
 
 ## 연결은 전문 에이전트에만
 

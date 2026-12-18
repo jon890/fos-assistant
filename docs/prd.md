@@ -113,7 +113,7 @@
 
 | 단계 | 무엇 | 문서 |
 | --- | --- | --- |
-| 지금 | 네이버 쇼핑 구매 에이전트 개선 | [네이버 쇼핑](features/connectors/naver-shopping/README.md) |
+| 지금 | 기본 비서의 브라우저 쇼핑 | [기본 비서가 맡는 쇼핑 주문](features/connectors/shopping-order-by-model/README.md) |
 | 지금 | 답변 품질: 최신 정보 검색과 출처, 조사 진행 표시, 품질 평가 | [답변 품질](features/chat/answer-quality/README.md) |
 | 다음 | 실행 중 브라우저 함께 보기와 넘겨받기, 멈춘 단계부터 이어 가기의 남은 PR | [브라우저 함께 보기](features/browser/browser-cowork/README.md) |
 | 나중 | 웹 푸시의 알림 묶음별 끄기, 조용한 시간, 기기 이름 고치기와 지우기 | [먼저 알리기](features/proactive/attention/README.md) |

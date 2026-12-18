@@ -30,7 +30,7 @@ covers: `docs/features/connectors/purchase-flow/spec.md`
 
 ## 검증
 
-2026-12-10 에 스펙의 요구사항과 결정을 main(`52b61cb2ca`)의 코드, 테스트, 문서와 하나씩 맞춰 봤다. 같은 세션 검증이다.
+이 절은 전용 플러그인을 제거하기 전인 2026-12-10에 main(`52b61cb2ca`)에서 확인한 기록이다. 표의 플러그인 소스, 테스트와 판정은 당시 버전을 가리킨다. 현재 기본 비서의 브라우저 쇼핑과 확인 항목은 [기본 비서가 맡는 쇼핑 주문](../shopping-order-by-model/README.md)에 있다.
 실패로 판정한 줄은 없다. 운영 브라우저, 사람 계정, 실제 주문서, 운영 평가는 쓰지 않았다.
 
 판정은 세 가지다.
@@ -100,6 +100,6 @@ Docker 가 필요한 테스트와 운영 평가는 돌리지 않았다.
 처음 볼 곳은 이렇다.
 
 - 상품 고르기 카드 서버: Control Plane 의 카드 줄 `product_offer` 와 대화 카드 API. 카드 도구 선언은 플러그인의 `execution_guard.offer_tool`
-- 쇼핑 플러그인의 도구와 주문서 확인: [네이버 쇼핑 플러그인](../naver-shopping/README.md)
+- 기본 비서의 브라우저 검색과 주문 확인은 [기본 비서가 맡는 쇼핑 주문](../shopping-order-by-model/README.md)에서 본다.
 - 구매 탭 허락: [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "구매 탭 허락"
 - 맡긴 일 카드: [큰 작업 카드](../../agent/multi-task-card/README.md)

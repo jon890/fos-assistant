@@ -409,7 +409,7 @@ public class ProductOffers {
             throw new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found");
         }
         return offers.findByPublicIdAndUserIdForUpdate(offerId, user.id())
-            .filter(row -> !ConnectorManifests.RETIRING.equals(row.connectorId()))
+            .filter(row -> !ConnectorManifests.unavailable(row.connectorId()))
             .orElseThrow(() -> new ApiException(ErrorCode.PRODUCT_OFFER_NOT_FOUND, "product offer not found"));
     }
 

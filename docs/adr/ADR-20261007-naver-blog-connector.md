@@ -1,9 +1,11 @@
 ## ADR-20261007 / naver-blog-connector: 네이버 블로그 커넥터는 사용자의 Chrome 에 CDP 로 붙고, 임시저장은 승인한 뒤 백그라운드 작업으로 돈다
 
+네이버 블로그 플러그인은 제거했다. 이 문서는 당시 연결과 승인 규칙을 기록한다.
+
 - **status**: `accepted`
 - Date: 2026-10-07
 - 바뀐 부분: 연결 칸의 CDP 주소와 CDP 주소마다의 작업 잠금은 [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 가 바꿨다. 커넥터는 바인딩 주인의 「내 브라우저」 에 Control Plane 중계로 붙고, 잠금은 블로그 아이디마다 하나다
-- 바뀐 부분: 임시저장 글을 읽는 도구 둘을 더하고 문체를 사용자의 Memory 에 두는 것은 [ADR-20261204 / naver-blog-draft-reading](../../connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-draft-reading.md) 와 [ADR-20261204 / naver-blog-writing-style](../../connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-writing-style.md) 가 정한다
+- 바뀐 부분: 임시저장 글을 읽는 도구 둘을 더하고 문체를 사용자의 Memory 에 두는 것은 [ADR-20261204 / naver-blog-draft-reading](https://github.com/jon890/fos-assistant/blob/42619094de/connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-draft-reading.md) 와 [ADR-20261204 / naver-blog-writing-style](https://github.com/jon890/fos-assistant/blob/42619094de/connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-writing-style.md) 가 정한다
 - **결정**: 네이버 블로그 임시저장을 범용 커넥터 `naver-blog` 로 만든다. 블로그 전용 profile 과 전용 에이전트를 두지 않고, 사용자가 연결을 자기 에이전트에 붙인다([ADR-20261204 / connector-binding](ADR-20261204-connector-binding.md)).
 
   | 항목 | 정한 것 |

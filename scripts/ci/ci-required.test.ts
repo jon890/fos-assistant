@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  BACKEND_JOBS,
+  BROWSER_SHARDS,
   REQUIRED,
   SHARDS,
   combined,
@@ -20,24 +22,29 @@ const flags = (value: string) =>
   );
 const allRan: Needs = {
   changes: { result: "success", outputs: flags("true") },
-  "backend-tests": ran(),
+  ...Object.fromEntries(BACKEND_JOBS.map((name) => [name, ran()])),
   "e2e-tests": ran(),
   "browser-backend": ran(),
-  browser: ran(),
+  ...Object.fromEntries(BROWSER_SHARDS.map((name) => [name, ran()])),
   "hermes-connectors": ran(),
   "hermes-python": ran(),
   quality: { result: "success", outputs: { "web-result": "success" } },
 };
 
-test("여러 job 을 묶은 이름은 앞에서부터 success 가 아닌 첫 결과를 쓴다", () => {
+test("함께 도는 작업은 모두 성공하거나 모두 생략됐을 때만 같은 결과를 보고한다", () => {
   assert.equal(combined({ a: ran(), b: ran() }, ["a", "b"]), "success");
   assert.equal(
     combined({ a: ran("failure"), b: ran("cancelled") }, ["a", "b"]),
     "failure",
   );
   assert.equal(
-    combined({ a: ran(), b: ran("skipped") }, ["a", "b"]),
+    combined({ a: ran("skipped"), b: ran("skipped") }, ["a", "b"]),
     "skipped",
+  );
+  assert.equal(combined({ a: ran(), b: ran("skipped") }, ["a", "b"]), "mixed");
+  assert.equal(
+    combined({ a: ran("skipped"), b: ran("failure") }, ["a", "b"]),
+    "failure",
   );
   assert.equal(combined({ a: ran() }, ["a", "b"]), undefined);
 });
@@ -68,7 +75,7 @@ test("건너뛰기로 한 검사는 생략만 통과다. 판정 job 이 실패�
   );
   // 건너뛰기로 했는데 돌았으면 판정과 실행이 어긋난 것이다.
   assert.equal(
-    judge({ ...skipped, "backend-tests": ran() }).find(
+    judge({ ...skipped, [BACKEND_JOBS[0]]: ran() }).find(
       (verdict) => verdict.name === "backend",
     )!.pass,
     false,
@@ -104,7 +111,7 @@ test("브라우저는 판정을 통과해도 폭별 shard 가 모두 한 번씩 
       outputs: { ...flags("true"), browser: "false" },
     },
     "browser-backend": ran("skipped"),
-    browser: ran("skipped"),
+    ...Object.fromEntries(BROWSER_SHARDS.map((name) => [name, ran("skipped")])),
   };
   assert.ok(
     withShards(judge(notRun), notRun, []).every((verdict) => verdict.pass),
@@ -137,7 +144,7 @@ test("이름 하나만 판정하고 종료 코드로 결과를 낸다", async ()
     encoding: "utf8",
     env: {
       ...offline,
-      NEEDS: JSON.stringify({ ...allRan, "backend-tests": ran("failure") }),
+      NEEDS: JSON.stringify({ ...allRan, [BACKEND_JOBS[0]]: ran("failure") }),
     },
   });
   assert.equal(failed.status, 1);

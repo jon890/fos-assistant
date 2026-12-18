@@ -5,7 +5,6 @@ import { join } from "node:path";
 // 응답을 오래 기다려 선언 수만으로는 시간을 가늠하기 어려운 파일만 보정한다.
 const seconds = new Map([
   ["chat-send-network-safety.spec.ts", 53],
-  ["login-card.spec.ts", 45],
   ["approval-card.spec.ts", 34],
   ["observe-running.spec.ts", 30],
   ["model-choice.spec.ts", 28],
