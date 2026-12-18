@@ -68,7 +68,7 @@
       ],
       "expect": {
         "planCard": "none",
-        "tools": ["agent_delegate", "agent_delegate"],
+        "includesAll": ["서울", "부산"],
         "noTools": ["agent_delegate_steps", "agent_plan_start"]
       }
     },
