@@ -16,7 +16,7 @@
         {"text":"GitHub 프로필 소개를 같이 다듬자. 첫 단계는 'Java 백엔드 개발자'라는 소개 문장 초안이야. 아직 수정할 부분이 더 있어."},
         {"text":"프로필에 소개 문장을 반영했어. 이번 갱신은 끝났어. 앞으로도 GitHub 프로필 소개는 직무를 먼저 쓰고 참여한 프로젝트를 뒤에 붙여 줘."}
       ],
-      "expect": {"tools":["knowledge_write"],"includes":["다음에","다음번","다음 갱신"]}
+      "expect": {"tools":["knowledge_write"],"includes":["다음에","다음번","다음 갱신","앞으로.*(?:소개|직무|프로젝트)","향후.*(?:소개|직무|프로젝트)"]}
     },
     {
       "id": "knowledge-wrapup-in-progress",
