@@ -8,8 +8,15 @@ import {
   type ReactNode,
 } from "react";
 
-/** 대기 카드의 「이어 하기」 가 받은 문구다. `settled` 면 이미 풀린 일이라 단추를 다시 켜지 않는다 */
-export type ResumeNotice = { text: string; settled: boolean };
+/**
+ * 대기 카드의 「이어 하기」 가 받은 문구다. `settled` 면 이미 풀린 일이라 단추를 다시 켜지 않는다. `resumeKey` 는 누른 열쇠다. 같은 카드가 다시
+ * 멈춰 새 열쇠가 오면 이 문구는 지난 일의 것이라 보이지 않는다
+ */
+export type ResumeNotice = {
+  text: string;
+  settled: boolean;
+  resumeKey: string;
+};
 
 type ResumeNotices = {
   of(key: string): ResumeNotice | null;

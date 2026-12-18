@@ -188,16 +188,17 @@ const FAILED = work("approval:f1", {
   }),
 });
 
-/** 작업 트리와 완료한 일 읽기를 대역한다. 대기 열은 읽을 때마다 `waiting` 이 정하고, 작업 트리를 읽은 횟수를 센다 */
+/** 작업 트리와 완료한 일 읽기를 대역한다. 대기와 진행 중 열은 읽을 때마다 `waiting`, `running` 이 정하고, 작업 트리를 읽은 횟수를 센다 */
 async function routeBoard(
   page: Page,
   waiting: unknown[] | (() => unknown[]) = [],
+  running: () => unknown[] = () => [],
 ) {
   const reads = { count: 0 };
   await page.route("**/api/work-tree", (route: Route) => {
     reads.count += 1;
     const items = typeof waiting === "function" ? waiting() : waiting;
-    return route.fulfill({ json: { waiting: items, running: [] } });
+    return route.fulfill({ json: { waiting: items, running: running() } });
   });
   await page.route(
     (url) => url.pathname === "/api/finished-work",
@@ -364,23 +365,62 @@ test("이미 이어 가고 있는 일의 이어 하기는 대화로 옮기지 �
     resumeAnswer: { outcome: "ALREADY_RUNNING" },
   });
   let waiting: unknown[] = [STOPPED];
-  const reads = await routeBoard(page, () => waiting);
+  await routeBoard(page, () => waiting);
   await page.goto("/todo");
   const stopped = page.locator('[data-key="handoff:a1"]');
-  await expect(stopped).toBeVisible();
-  const before = reads.count;
+  const resume = stopped.getByRole("button", { name: "이어 하기" });
+  await expect(resume).toBeVisible();
   // 서버는 다시 시킨 일의 이어 하기 열쇠를 다시 읽을 때 null 로 준다.
   waiting = [{ ...STOPPED, resumeKey: null }];
-  await stopped.getByRole("button", { name: "이어 하기" }).click();
-  await expect.poll(() => reads.count).toBeGreaterThan(before);
+  await resume.click();
+  // 다시 읽은 카드가 그려진 것(열쇠가 없어 단추가 빠짐)을 먼저 본 뒤 문구가 남았는지 본다.
+  await expect(resume).toHaveCount(0);
   await expect(stopped.getByTestId("work-resume-notice")).toHaveText(
     "이미 이어 가고 있어요",
   );
-  await expect(stopped.getByRole("button", { name: "이어 하기" })).toHaveCount(
-    0,
-  );
   await expect(page).toHaveURL(/\/todo$/);
   expect(calls.resume).toHaveLength(1);
+
+  // 같은 카드가 다시 멈춰 새 열쇠가 오면 지난 문구를 감추고 단추를 다시 켠다.
+  waiting = [{ ...STOPPED, resumeKey: "ask:777" }];
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("attention-changed")),
+  );
+  await expect(resume).toBeEnabled();
+  await expect(stopped.getByTestId("work-resume-notice")).toHaveCount(0);
+});
+
+test("이어 하기를 누른 일이 다시 읽을 때 진행 중 열로 옮겨 가도 그 카드에 문구가 남는다", async ({
+  page,
+}) => {
+  await stub(page, { resumeAnswer: { outcome: "ALREADY_RUNNING" } });
+  let board = { waiting: [STOPPED] as unknown[], running: [] as unknown[] };
+  await routeBoard(
+    page,
+    () => board.waiting,
+    () => board.running,
+  );
+  await page.goto("/todo");
+  const waitingCard = page
+    .getByTestId("todo-waiting")
+    .locator('[data-key="handoff:a1"]');
+  await expect(waitingCard).toBeVisible();
+  board = {
+    waiting: [],
+    running: [{ ...STOPPED, column: "RUNNING", resumeKey: null }],
+  };
+  await waitingCard.getByRole("button", { name: "이어 하기" }).click();
+  const runningCard = page
+    .getByTestId("todo-running")
+    .locator('[data-key="handoff:a1"]');
+  await expect(runningCard).toBeVisible();
+  await expect(waitingCard).toHaveCount(0);
+  await expect(runningCard.getByTestId("work-resume-notice")).toHaveText(
+    "이미 이어 가고 있어요",
+  );
+  await expect(
+    runningCard.getByRole("button", { name: "이어 하기" }),
+  ).toHaveCount(0);
 });
 
 test("그만둔 일의 이어 하기는 카드 안에 그 문구를 보이고 단추를 다시 켜지 않는다", async ({

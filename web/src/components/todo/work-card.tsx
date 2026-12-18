@@ -8,7 +8,7 @@ import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { resumeNoticeOf } from "@/components/chat/briefing-resume";
-import { useResumeNotices } from "./resume-notices";
+import { useResumeNotices, type ResumeNotice } from "./resume-notices";
 import { acknowledgeConnectorAction } from "@/lib/connector-action-acknowledge";
 import { chatHref, refusalText } from "@/lib/finished-work";
 import { ATTENTION_CHANGED_EVENT } from "@/lib/follow-up-api";
@@ -38,8 +38,8 @@ export function WorkCard({ item }: { item: WorkTreeItem }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const failed = failedApprovals(item);
-  const notice = useResumeNotices().of(item.key);
   const resumeKey = item.resumeKey ?? null;
+  const notice = currentNotice(useResumeNotices().of(item.key), resumeKey);
   return (
     <div
       data-testid="work-card"
@@ -114,6 +114,15 @@ export function WorkCard({ item }: { item: WorkTreeItem }) {
  * </ul>
  * 어느 답이든 보드를 다시 읽어, 풀린 카드는 제자리 열로 옮긴다. 응답이 올 때까지 단추를 끄고 두 번째 누름은 요청을 내지 않는다.
  */
+/** 지금 카드의 열쇠와 맞는 문구다. 다시 읽은 카드에 열쇠가 없으면 누른 일의 문구를 남기고, 다른 열쇠가 오면 새로 멈춘 일이라 지난 문구를 감춘다 */
+function currentNotice(
+  notice: ResumeNotice | null,
+  resumeKey: string | null,
+): ResumeNotice | null {
+  if (notice === null) return null;
+  return resumeKey === null || resumeKey === notice.resumeKey ? notice : null;
+}
+
 function ResumeRow({
   itemKey,
   resumeKey,
@@ -124,7 +133,7 @@ function ResumeRow({
 }) {
   const router = useRouter();
   const notices = useResumeNotices();
-  const notice = notices.of(itemKey);
+  const notice = currentNotice(notices.of(itemKey), resumeKey);
   const pressing = useRef(false);
   const [busy, setBusy] = useState(false);
 
@@ -150,12 +159,12 @@ function ResumeRow({
         (result.data.outcome === "RESUMED" || result.data.outcome === "LIVE")
       )
         router.push("/");
-      else
-        // 이미 풀린 일(서버가 답을 준 것)은 단추를 끈 채로 둔다. 요청이 실패했으면 다시 누를 수 있다.
-        notices.set(itemKey, {
-          text: resumeNoticeOf(result) ?? "",
-          settled: result.ok,
-        });
+      else {
+        // 이미 풀린 일(서버가 답을 준 것)은 단추를 끈 채로 둔다. 요청이 실패했으면 다시 누를 수 있다. 모르는 답은 문구가 없어 두지 않는다.
+        const text = resumeNoticeOf(result);
+        if (text)
+          notices.set(itemKey, { text, settled: result.ok, resumeKey: key });
+      }
       window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
     } finally {
       pressing.current = false;
@@ -180,7 +189,7 @@ function ResumeRow({
           이어 하기
         </Button>
       ) : null}
-      {notice?.text ? (
+      {notice ? (
         <p
           role="status"
           data-testid="work-resume-notice"
