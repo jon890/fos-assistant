@@ -319,7 +319,6 @@ test("필요한 정보가 없으면 실행기를 부르지 않고, 정보를 만
   );
   expect(connector).toContain("## 맥락 문서 읽고 고치기");
   const guides: Record<string, string> = {
-    "position-recommender": "`career-evidence` 스킬의 「시작 단계」",
     "interview-practice": "`career-evidence` 스킬의 「시작 단계」",
     "application-package-writer": "`career-evidence` 스킬의 「시작 단계」",
     "resume-preparer": "`career-evidence` 스킬의 「시작 단계」",
@@ -335,6 +334,16 @@ test("필요한 정보가 없으면 실행기를 부르지 않고, 정보를 만
     expect(line, name).toContain(guide);
     expect(line, name).toContain("끝낸다");
   }
+});
+
+test("공고 추천은 역할 선호 기억이 없어도 요청 조건을 쓰고 부족한 조건만 질문 카드로 묻는다", () => {
+  const skill = readFileSync(
+    join(agentRoot, "position-recommender", "SKILL.md"),
+    "utf8",
+  );
+  expect(skill).toContain("기억이 없으면 이번 요청에서 이미 정한 조건으로 역할 선호 문서를 쓴다");
+  expect(skill).toContain("`ask_user` 로 질문 카드를 올리고 같은 일에서 답을 받아 계속한다");
+  expect(skill).toContain("이번 조회에서만 쓰는 조건이나 가정을 기억으로 저장하지 않는다");
 });
 
 test("근거 스킬은 근거 폴더, 받기, 새 버전, 링크 다시 받기, 필요한 정보 표, 시작 단계를 갖고 네 스킬이 그 표를 읽는다", () => {
