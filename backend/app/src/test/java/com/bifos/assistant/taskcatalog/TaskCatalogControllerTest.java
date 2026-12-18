@@ -3,7 +3,6 @@ package com.bifos.assistant.taskcatalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -44,7 +43,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 맡길 일 탭 "이어서 하기" 경로의 응답 모양과, 다른 사용자의 열쇠로는 아무것도 바뀌지 않는지를 본다(task-catalog 스펙 REQ8, REQ16). */
+/** 보드 대기 카드의 "이어 하기" 경로의 응답 모양과, 다른 사용자의 열쇠로는 아무것도 바뀌지 않는지를 본다(task-catalog 스펙 REQ8, REQ16). */
 @BackendIntegrationTest
 class TaskCatalogControllerTest {
 
@@ -105,16 +104,9 @@ class TaskCatalogControllerTest {
 
 
     @Test
-    @DisplayName("살아 있는 승인 카드는 목록에 열쇠와 제목, 멈춘 때가 있고, 이어 하면 그 대화의 공개 번호와 승인 대상을 준다")
-    void listAndLiveShape() throws Exception {
+    @DisplayName("살아 있는 승인에서 멈춘 일을 이어 하면 그 대화의 공개 번호와 승인 대상을 준다")
+    void liveShape() throws Exception {
         String key = "action:" + liveApproval();
-
-        JsonNode list = body(mvc.perform(get("/api/v1/task-catalog/resume")).andReturn().getResponse(), 200);
-        assertThat(list.path("cards")).hasSize(1);
-        JsonNode card = list.path("cards").get(0);
-        assertThat(card.path("id").asString()).isEqualTo(key);
-        assertThat(card.path("title").asString()).isEqualTo("메일 보내 줘");
-        assertThat(card.path("stoppedAt").asString()).isNotBlank();
 
         JsonNode view = body(send("/api/v1/task-catalog/resume", Map.of("id", key)), 200);
         assertThat(view.path("outcome").asString()).isEqualTo("LIVE");
@@ -129,17 +121,15 @@ class TaskCatalogControllerTest {
 
 
     @Test
-    @DisplayName("남의 열쇠로 이어 하면 그만둔 일이고 숨기기와 되돌리기는 204 지만 주인의 카드는 그대로다. 열쇠 모양이 틀리면 400 이다")
+    @DisplayName("남의 열쇠로 이어 하면 그만둔 일이고 주인의 일은 그대로다. 열쇠 모양이 틀리면 400 이다")
     void strangerChangesNothing() throws Exception {
         String key = "action:" + liveApproval();
         doReturn(stranger).when(currentUser).require();
 
         assertThat(body(send("/api/v1/task-catalog/resume", Map.of("id", key)), 200).path("outcome").asString()).isEqualTo("STOPPED");
-        assertThat(send("/api/v1/task-catalog/resume/hide", Map.of("id", key, "requestKey", "r")).getStatus()).isEqualTo(204);
-        assertThat(send("/api/v1/task-catalog/resume/restore", Map.of("id", key)).getStatus()).isEqualTo(204);
         assertThat(send("/api/v1/task-catalog/resume", Map.of("id", "conversation:1")).getStatus()).isEqualTo(400);
 
-        assertThat(cards.list(owner)).hasSize(1);
+        assertThat(cards.names(owner)).hasSize(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM decision_feedback_event WHERE user_id IN (?, ?)", Integer.class, owner.id(),
             stranger.id())).isZero();
     }

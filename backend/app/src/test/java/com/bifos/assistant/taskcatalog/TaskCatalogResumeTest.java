@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -18,6 +17,12 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
+import com.bifos.assistant.feedback.application.ReactionLedger;
+import com.bifos.assistant.feedback.application.dto.ControlEntry;
+import com.bifos.assistant.feedback.application.dto.FeedbackEntry;
+import com.bifos.assistant.feedback.domain.type.FeedbackActor;
+import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
+import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
@@ -27,6 +32,7 @@ import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.application.BriefingResume;
@@ -34,7 +40,6 @@ import com.bifos.assistant.task.application.BriefingStops;
 import com.bifos.assistant.task.application.dto.ResumeAnswer;
 import com.bifos.assistant.task.application.dto.ResumeOutcome;
 import com.bifos.assistant.taskcatalog.application.ResumeCards;
-import com.bifos.assistant.taskcatalog.application.dto.ResumeCard;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FinishedWorkFixture;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
@@ -42,15 +47,15 @@ import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.shared.contract.agent.WorkTreeItem;
-import com.bifos.assistant.worktree.application.WorkTreeService;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.worktree.application.WorkTreeService;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -60,6 +65,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -70,8 +76,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 맡길 일 탭의 "이어서 하기" 가 브리핑과 같은 멈춘 일 판정으로 카드를 고르고, [이어 하기] 와 숨기기가 브리핑 이어 하기와 같은 결과를 내는지 본다(task-catalog 스펙
- * REQ7, REQ8, REQ14, REQ16). 사이트 넘기기의 플러그인은 연결하지 않았으므로 이어 갈 수 없는 넘기기다.
+ * 보드 대기 카드의 "이어 하기" 가 브리핑과 같은 멈춘 일 판정으로 일을 고르고 브리핑 이어 하기와 같은 결과를 내는지 본다(task-catalog 스펙 REQ7, REQ8,
+ * REQ16, REQ33). 사이트 넘기기의 플러그인은 연결하지 않았으므로 이어 갈 수 없는 넘기기다.
  */
 @BackendIntegrationTest
 class TaskCatalogResumeTest {
@@ -134,6 +140,9 @@ class TaskCatalogResumeTest {
     @Autowired
     BriefingStops briefingStops;
 
+    @Autowired
+    ReactionLedger ledger;
+
     private FinishedWorkFixture fixture;
     private CurrentUser owner;
     private Agent agent;
@@ -173,22 +182,15 @@ class TaskCatalogResumeTest {
 
 
     @Test
-    @DisplayName("아침 브리핑이 짚은 로그인 멈춤도 이어서 하기 카드로 들고, 제목은 내 질문의 첫 줄, 멈춘 자리는 사이트 로그인이며 8일 전에 멈춘 일은 없다")
-    void listsStopsRegardlessOfBriefing() {
+    @DisplayName("아침 브리핑이 짚은 로그인 멈춤도 비서 제안 입력의 하다 만 일에 들고, 이름은 내 질문의 첫 줄이며 8일 전에 멈춘 일은 없다")
+    void namesStopsRegardlessOfBriefing() {
         AgentExecution turn = turn(yesterday);
         UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
         briefing("action:" + handoff, turn, null);
         AgentExecution old = turn(Instant.now().minus(Duration.ofDays(8)));
         fixture.handoff(old, old.startedAt().plusSeconds(1), null, null);
 
-        List<ResumeCard> list = cards.list(owner);
-
-        assertThat(list).singleElement().satisfies(card -> {
-            assertThat(card.id()).isEqualTo("action:" + handoff);
-            assertThat(card.title()).isEqualTo("두유 주문해 줘");
-            assertThat(card.waitingFor()).contains("로그인");
-            assertThat(card.stoppedAt()).isEqualTo(turn.startedAt().plusSeconds(1));
-        });
+        assertThat(cards.names(owner)).containsExactly("두유 주문해 줘");
     }
 
 
@@ -206,7 +208,7 @@ class TaskCatalogResumeTest {
         String input = stub().received().getLast().input();
         String record = input.substring(input.indexOf("[멈춘 일 기록]"), input.indexOf("이 일을 어디까지 했는지 위 기록으로"));
         assertThat(record).contains("<external-data>", "일: 두유 주문해 줘", QUESTION, "멈춘 자리: naver-shopping 로그인");
-        assertThat(cards.list(owner)).isEmpty();
+        assertThat(openKeys(owner, "action:" + handoff)).isEmpty();
         assertThat(jdbc.queryForList("SELECT subject_key FROM decision_feedback_event WHERE user_id = ?", String.class, owner.id()))
             .isNotEmpty()
             .allSatisfy(key -> assertThat(key).startsWith("task_catalog_stop:").doesNotContain("두유"));
@@ -225,28 +227,8 @@ class TaskCatalogResumeTest {
 
         assertThat(answer.outcome()).isEqualTo(ResumeOutcome.LIVE);
         assertThat(answer.target().kind()).isEqualTo("approval");
-        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly("action:" + approval);
+        assertThat(openKeys(owner, "action:" + approval)).containsExactly("action:" + approval);
         assertThat(userTexts()).containsExactly(QUESTION);
-    }
-
-
-    @Test
-    @DisplayName("숨긴 일은 탭에서 빠지고 되돌리면 돌아오며, 같은 일에 새 로그인 멈춤이 생기면 다시 든다")
-    void hideAndRestore() {
-        AgentExecution turn = turn(yesterday);
-        UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
-        String key = "action:" + handoff;
-
-        cards.hide(owner, key, "req-1");
-        cards.hide(owner, key, "req-1");
-        assertThat(cards.list(owner)).isEmpty();
-
-        cards.restore(owner, key);
-        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly(key);
-
-        cards.hide(owner, key, "req-2");
-        UUID again = fixture.handoff(turn, turn.startedAt().plusSeconds(30), null, null);
-        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly("action:" + again);
     }
 
 
@@ -258,18 +240,18 @@ class TaskCatalogResumeTest {
         PendingQueueFixtures.queue(pendingRows, room.id(), "멈춰 둔 글", true, Instant.now());
 
         ResumeAnswer first = cards.resume(owner, key);
-        assertThat(cards.list(owner)).isEmpty();
+        assertThat(openKeys(owner, key)).isEmpty();
         pending.cancel(owner, room.id(), first.queue().items().getLast().id());
 
         assertThat(outcome(handoff)).isEqualTo("UNAVAILABLE");
-        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly(key);
+        assertThat(openKeys(owner, key)).containsExactly(key);
 
         for (int index = 0; index < 4; index++) {
             PendingQueueFixtures.queue(pendingRows, room.id(), "글 " + index, true, Instant.now());
         }
         assertThatThrownBy(() -> cards.resume(owner, key)).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PENDING_QUEUE_FULL));
-        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly(key);
+        assertThat(openKeys(owner, key)).containsExactly(key);
 
         PendingQueueFixtures.clearAll(jdbc);
         ResumeAnswer again = cards.resume(owner, key);
@@ -288,13 +270,13 @@ class TaskCatalogResumeTest {
         PendingQueueFixtures.queue(pendingRows, room.id(), "멈춰 둔 글", true, Instant.now());
         ResumeAnswer first = cards.resume(owner, key);
         pending.cancel(owner, room.id(), first.queue().items().getLast().id());
-        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly(key);
+        assertThat(openKeys(owner, key)).containsExactly(key);
 
         UUID later = fixture.action(turn, "naver-shopping", "search_products", "READ", "SUCCEEDED", Instant.now().plusSeconds(120), null);
         jdbc.update("UPDATE connector_action SET created_at = ? WHERE public_id = ?", Timestamp.from(Instant.now().plusSeconds(1)),
             FinishedWorkFixture.bytes(later));
 
-        assertThat(cards.list(owner)).isEmpty();
+        assertThat(openKeys(owner, key)).isEmpty();
         assertThat(cards.resume(owner, key).outcome()).isEqualTo(ResumeOutcome.ALREADY_RUNNING);
     }
 
@@ -315,7 +297,7 @@ class TaskCatalogResumeTest {
         Long secondAnswer = briefing("action:" + second, other, null);
         assertThat(briefingResume.resume(owner, secondAnswer, "r1").outcome()).isEqualTo(ResumeOutcome.RESUMED);
         awaitIdle();
-        assertThat(cards.list(owner)).isEmpty();
+        assertThat(openKeys(owner, "action:" + second)).isEmpty();
         assertThat(cards.resume(owner, "action:" + second).outcome()).isEqualTo(ResumeOutcome.ALREADY_RUNNING);
     }
 
@@ -352,7 +334,7 @@ class TaskCatalogResumeTest {
 
 
     @Test
-    @DisplayName("없는 열쇠, 남의 열쇠, 지운 대화의 열쇠는 모두 그만둔 일이고, 남의 열쇠로 숨기거나 되돌려도 아무것도 바뀌지 않는다")
+    @DisplayName("없는 열쇠, 남의 열쇠, 지운 대화의 열쇠는 모두 그만둔 일이고, 남의 열쇠로 이어 해도 주인의 일은 그대로다")
     void foreignAndMissingKeysAreStopped() {
         UUID handoff = login();
         CurrentUser stranger = fixture.user();
@@ -360,11 +342,9 @@ class TaskCatalogResumeTest {
         assertThat(cards.resume(stranger, "action:" + handoff).outcome()).isEqualTo(ResumeOutcome.STOPPED);
         assertThat(cards.resume(owner, "action:" + UUID.randomUUID()).outcome()).isEqualTo(ResumeOutcome.STOPPED);
         assertThat(cards.resume(owner, "ask:987654321").outcome()).isEqualTo(ResumeOutcome.STOPPED);
-        cards.hide(stranger, "action:" + handoff, null);
-        cards.restore(stranger, "action:" + handoff);
-        assertThat(cards.list(owner)).extracting(ResumeCard::id).containsExactly("action:" + handoff);
+        assertThat(openKeys(owner, "action:" + handoff)).containsExactly("action:" + handoff);
         assertThat(outcome(handoff)).isNull();
-        assertThat(cards.list(stranger)).isEmpty();
+        assertThat(openKeys(stranger, "action:" + handoff)).isEmpty();
 
         fixture.delete(room, Instant.now());
         assertThat(cards.resume(owner, "action:" + handoff).outcome()).isEqualTo(ResumeOutcome.STOPPED);
@@ -372,14 +352,14 @@ class TaskCatalogResumeTest {
 
 
     @Test
-    @DisplayName("20일 전에 로그인에서 멈춘 일도 보드의 그 turn 카드에 이어 하기 열쇠가 있고, 탭 목록에는 없으며, 그 열쇠로 이어 하면 다시 시키고 turn 입력의 기록 구역에 그 일이 든다")
+    @DisplayName("20일 전에 로그인에서 멈춘 일도 보드의 그 turn 카드에 이어 하기 열쇠가 있고, 비서 제안 입력의 하다 만 일에는 없으며, 그 열쇠로 이어 하면 다시 시키고 turn 입력의 기록 구역에 그 일이 든다")
     void resumesTwentyDayOldStopFromBoard() {
         AgentExecution turn = turn(Instant.now().minus(Duration.ofDays(20)).truncatedTo(ChronoUnit.SECONDS));
         UUID handoff = fixture.handoff(turn, turn.startedAt().plusSeconds(1), null, null);
         String key = "action:" + handoff;
 
         assertThat(resumeKeys()).contains(key);
-        assertThat(cards.list(owner)).isEmpty();
+        assertThat(cards.names(owner)).isEmpty();
 
         ResumeAnswer answer = cards.resume(owner, key);
         awaitIdle();
@@ -394,12 +374,14 @@ class TaskCatalogResumeTest {
 
 
     @Test
-    @DisplayName("탭에서 숨긴 일도 보드 대기 카드에 이어 하기 열쇠가 있고, 그 열쇠로 이어 하면 다시 시킨 뒤 보드에서 열쇠가 없어진다")
+    @DisplayName("옛 화면에서 숨긴 기록이 남은 일도 보드 대기 카드에 이어 하기 열쇠가 있고, 그 열쇠로 이어 하면 다시 시킨 뒤 보드에서 열쇠가 없어진다")
     void hiddenStopStillResumesFromBoard() {
         UUID handoff = login();
         String key = "action:" + handoff;
-        cards.hide(owner, key, "req-1");
-        assertThat(cards.list(owner)).isEmpty();
+        FeedbackEntry hidden = FeedbackEntry.ofKey(owner.id(), FeedbackSubjectType.TASK_CATALOG_STOP,
+            FeedbackSubjectType.TASK_CATALOG_STOP.key(key), FeedbackEventType.DISMISSED, FeedbackActor.USER, Instant.now())
+            .reason("TASK_CATALOG_HIDE").version(key).conversation(room.id());
+        transactions.executeWithoutResult(status -> ledger.append(new ControlEntry(hidden, "TASK_CATALOG", null, null)));
 
         assertThat(resumeKeys()).contains(key);
         assertThat(cards.resume(owner, key).outcome()).isEqualTo(ResumeOutcome.RESUMED);
@@ -432,6 +414,24 @@ class TaskCatalogResumeTest {
 
 
     @Test
+    @DisplayName("플러그인을 쓰다 물은 선택 카드에는 이어 하기 열쇠가 있고, 도구를 쓰지 않고 먼저 물은 선택 카드에는 없다")
+    void onlyAskWhileWorkingHasResumeKey() {
+        Instant recent = Instant.now().minus(Duration.ofHours(2)).truncatedTo(ChronoUnit.SECONDS);
+        AgentExecution working = turn(recent);
+        fixture.action(working, "gmail", "search_mail", "READ", "SUCCEEDED", recent.plusSeconds(2), null);
+        ChatMessage workingAsk = messages.save(ChatMessage.fromAssistant(room.id(), STORE, working.id(), recent.plusSeconds(4)));
+        AgentExecution talking = turn(recent.plusSeconds(600));
+        ChatMessage talkingAsk = messages.save(ChatMessage.fromAssistant(room.id(), STORE, talking.id(), recent.plusSeconds(604)));
+
+        Map<String, WorkTreeItem> items = board();
+
+        assertThat(items).containsKeys("ask:" + workingAsk.id(), "ask:" + talkingAsk.id());
+        assertThat(items.get("ask:" + workingAsk.id()).resumeKey()).isEqualTo("ask:" + workingAsk.id());
+        assertThat(items.get("ask:" + talkingAsk.id()).resumeKey()).isNull();
+    }
+
+
+    @Test
     @DisplayName("요청한 멈춤보다 앞선 기간에 보드에 없는 보관함 대화의 선택 카드가 50건을 넘어도, 20일 전 로그인 카드의 이어 하기 열쇠가 있고 그 열쇠로 이어 하면 다시 시킨다")
     void boardKeysSurviveOverLimitOfUnrelatedStops() {
         Instant target = Instant.now().minus(Duration.ofDays(20)).truncatedTo(ChronoUnit.SECONDS);
@@ -454,7 +454,7 @@ class TaskCatalogResumeTest {
         UUID handoff = login();
         doAnswer(invocation -> transactions.execute(status -> {
             throw new IllegalStateException("멈춘 일 읽기 실패");
-        })).when(briefingStops).collectOpen(any(), any(), any(), any(), anyBoolean());
+        })).when(briefingStops).collectOpen(any(), any(), any(), any());
 
         List<WorkTreeItem> waiting = workTree.board(owner).waiting();
 
@@ -517,6 +517,13 @@ class TaskCatalogResumeTest {
         assertThat(again.outcome()).isNotEqualTo(ResumeOutcome.RESUMED);
         assertThat(userTexts()).hasSize(texts);
         assertThat(stub().received()).hasSize(submitted);
+    }
+
+
+    /** 그 열쇠들 가운데 지금 이어 할 수 있는 것이다. 보드 대기 카드에 이어 하기 열쇠를 붙이는 판정과 같다. */
+    private Set<String> openKeys(CurrentUser user, String... keys) {
+        return cards.leads(user, Instant.now().minus(Duration.ofDays(30)),
+            Stream.of(keys).collect(Collectors.toMap(Function.identity(), Set::of))).keySet();
     }
 
 
