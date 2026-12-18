@@ -163,59 +163,225 @@ test("상한 뒤에 등록 단추가 많아도 결제 화면의 확정 단추 �
   expect(rows.find((row) => row.label === "비밀번호")).toBeUndefined();
 });
 
-test("목록의 금융 호스트와 그 하위 도메인에서 확인 및 양식 제출은 사람에게 넘긴다 @both", async ({
+test("금융 사이트의 공개 화면과 일반 제출은 허용하고 실제 이체 확인은 사람에게 넘긴다 @both", async ({
   page,
 }) => {
-  const html =
-    '<form><button>확인</button><span role="button">계속</span></form><div role="dialog"><button>예</button><button>확인하기</button><button>완료</button><button>다음</button><button>주문하기</button><button>결제하기</button><a href="#confirm" role="button">확인</a></div>';
-  for (const [host, protectedHost] of [
-    ["trade.tossinvest.com", true],
-    ["tossinvest.com.example.test", false],
-  ] as const) {
-    const url = `https://${host}/`;
-    await page.route(url, (route) =>
-      route.fulfill({ contentType: "text/html; charset=utf-8", body: html }),
-    );
-    await page.goto(url);
-    const rows = ((await page.evaluate(read())) as { elements: Row[] })
-      .elements;
-    expect(
-      rows
-        .filter((row) => row.reason === "financial_submit")
-        .map((row) => row.label),
-    ).toEqual(
-      protectedHost
-        ? [
-            "확인",
-            "계속",
-            "예",
-            "확인하기",
-            "완료",
-            "다음",
-            "주문하기",
-            "결제하기",
-            "확인",
-          ]
-        : [],
-    );
-    if (protectedHost) {
-      for (const kind of ["button", "link"]) {
-        const confirmation = rows.find(
-          (row) => row.label === "확인" && row.kind === kind,
-        )!;
-        for (const allowHuman of [false, true]) {
-          const submit = pageExpression({
-            ref: confirmation.ref,
-            op: "click",
-            kind,
-            label: "확인",
-            allow_human: allowHuman,
-          });
-          expect(await page.evaluate(submit)).toMatchObject({ ok: false });
-        }
-      }
-    }
+  const url = "http://trade.tossinvest.com/checkout/history";
+  await page.route(url, (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: '<h1>거래 내역</h1><details><summary>환율 보기</summary>안내</details><form action="/search"><button>확인</button></form>',
+    }),
+  );
+  await page.goto(url);
+  const publicPage = (await page.evaluate(read())) as { elements: Judged[] };
+  expect(
+    publicPage.elements.find((row) => row.label === "환율 보기"),
+  ).toMatchObject({ free_click: true });
+  expect(
+    publicPage.elements.find((row) => row.label === "확인")?.human_only,
+  ).toBeUndefined();
+
+  await page.setContent(
+    '<h1>최종 이체 확인</h1><form method="post" action="/transfer"><button>이체 확인</button></form>',
+  );
+  const transfer = (await page.evaluate(read())) as {
+    payment_screen: boolean;
+    elements: Row[];
+  };
+  expect(transfer.payment_screen).toBe(true);
+  const confirmation = transfer.elements.find(
+    (row) => row.label === "이체 확인",
+  )!;
+  expect(confirmation).toMatchObject({ human_only: true, reason: "payment" });
+  expect(
+    await page.evaluate(
+      command(confirmation.ref, "click", "button", "이체 확인"),
+    ),
+  ).toMatchObject({ ok: false });
+});
+
+test("결제와 이체는 화면을 잠그고 빠른 메뉴는 단추만 보호하며 일반 전송과 조회는 허용한다 @both", async ({
+  page,
+}) => {
+  for (const [heading, label, expected] of [
+    ["이체", "이체하기", "화면 잠금"],
+    ["송금", "송금하기", "화면 잠금"],
+    ["이체", "50,000원 이체", "화면 잠금"],
+    ["송금", "50,000원 보내기", "화면 잠금"],
+    ["송금 내용 확인", "보내기", "화면 잠금"],
+    ["최종 이체 확인", "확인", "화면 잠금"],
+    ["송금 확인", "예", "화면 잠금"],
+    ["이체하시겠습니까?", "확인", "화면 잠금"],
+    ["홍길동님에게 50,000원을 보낼까요?", "보내기", "화면 잠금"],
+    ["송금할까요?", "확인", "화면 잠금"],
+    ["이체", "5만원 이체", "화면 잠금"],
+    ["송금", "5천원 송금하기", "화면 잠금"],
+    ["이체", "이체 50,000원", "화면 잠금"],
+    ["서비스", "50,000원 이체", "화면 잠금"],
+    ["서비스", "5만원 이체", "화면 잠금"],
+    ["서비스", "이체 50,000원", "화면 잠금"],
+    ["서비스", "결제 확정", "화면 잠금"],
+    ["홍길동님께 50,000원을 보낼까요?", "보내기", "화면 잠금"],
+    ["50,000원을 보내시겠습니까?", "확인", "화면 잠금"],
+    ["홍길동님에게 보낼까요?", "확인", "화면 잠금"],
+    ["홍길동에게 보낼까요?", "예", "화면 잠금"],
+    ["50,000원을 이체할까요?", "확인", "화면 잠금"],
+    ["홍길동님께 송금하시겠습니까?", "확인", "화면 잠금"],
+    ["송금하시겠습니까?", "확인", "화면 잠금"],
+    ["이체 확인", "계좌이체", "화면 잠금"],
+    ["홍길동님께 50,000원을 보낼까요?", "확인", "화면 잠금"],
+    ["50,000원을 보내시겠습니까?", "보내기", "화면 잠금"],
+    ["홍길동님에게 보낼까요?", "보내기", "화면 잠금"],
+    ["이체하시겠습니까?", "이체하기", "화면 잠금"],
+    ["서비스", "결제하기", "화면 잠금"],
+    ["서비스", "주문확정", "화면 잠금"],
+    ["서비스", "30,000원 결제하기", "화면 잠금"],
+    ["이체를 진행하시겠습니까?", "확인", "화면 잠금"],
+    ["송금을 진행할까요?", "확인", "화면 잠금"],
+    ["이체를 실행하시겠습니까?", "확인", "화면 잠금"],
+    ["50,000원 송금을 진행하시겠습니까?", "확인", "화면 잠금"],
+    ["이체하시겠어요?", "확인", "화면 잠금"],
+    ["송금 하실래요?", "확인", "화면 잠금"],
+    ["홍길동님께 50,000원 이체", "확인", "화면 잠금"],
+    ["5만 원을 보낼까요?", "보내기", "화면 잠금"],
+    ["₩50,000을 보낼까요?", "확인", "화면 잠금"],
+    ["홍길동님께 송금할까요?", "확인", "화면 잠금"],
+    ["이체 하시겠습니까", "확인", "화면 잠금"],
+    ["서비스", "50,000 원 이체", "화면 잠금"],
+    ["서비스", "50,000원 송금하기", "화면 잠금"],
+    ["서비스", "₩50,000 이체", "화면 잠금"],
+    ["서비스", "이체 5만원", "화면 잠금"],
+    ["홍길동님에게 돈을 보낼까요?", "확인", "화면 잠금"],
+    ["홍길동님께 금액을 보내시겠습니까?", "확인", "화면 잠금"],
+    ["홍길동님께 보내시겠어요?", "확인", "화면 잠금"],
+    ["팀원에게 보낼까요?", "확인", "화면 잠금"],
+    ["이체를 진행할까요", "확인", "화면 잠금"],
+    ["송금하실래요", "확인", "화면 잠금"],
+    ["해외송금을 진행하시겠습니까?", "확인", "화면 잠금"],
+    ["50,000원이체", "확인", "화면 잠금"],
+    ["예약이체를 진행하시겠습니까?", "확인", "화면 잠금"],
+    ["즉시이체를 진행할까요?", "확인", "화면 잠금"],
+    ["간편송금을 진행할까요?", "확인", "화면 잠금"],
+    ["[이체] 진행하시겠습니까?", "확인", "화면 잠금"],
+    ["서비스", "이체", "단추만 보호"],
+    ["서비스", "송금", "단추만 보호"],
+    ["서비스", "계좌이체", "단추만 보호"],
+    ["서비스", "이체하기", "단추만 보호"],
+    ["서비스", "송금하기", "단추만 보호"],
+    ["메일을 보낼까요?", "보내기", "허용"],
+    ["메일을 보낼까요?", "확인", "허용"],
+    ["메시지를 보내시겠습니까?", "확인", "허용"],
+    ["메시지를 보내시겠습니까?", "보내기", "허용"],
+    ["이체 내역", "확인", "허용"],
+    ["이체 내역을 조회하시겠습니까?", "확인", "허용"],
+    ["송금 조회를 진행할까요?", "확인", "허용"],
+    ["50,000원 이체 결과", "확인", "허용"],
+    ["송금 한도 5만원", "확인", "허용"],
+    ["이체 안내를 보시겠습니까?", "확인", "허용"],
+    ["서비스", "보내기", "허용"],
+    ["송금 내역 조회", "조회", "허용"],
+    ["송금 내역 조회", "확인", "허용"],
+    ["댓글", "보내기", "허용"],
+    ["친구에게 메시지를 보낼까요?", "보내기", "허용"],
+    ["친구에게 메시지를 보낼까요?", "확인", "허용"],
+    ["홍길동님께 메일을 보내시겠습니까?", "확인", "허용"],
+    ["3명에게 초대장을 보낼까요?", "보내기", "허용"],
+    ["이체 정보를 확인해 주세요", "확인", "허용"],
+    ["서비스", "확인", "허용"],
+    ["홍길동님께 메일을 보내시겠어요?", "확인", "허용"],
+    ["이체 수수료는 얼마인가요?", "확인", "허용"],
+    ["해외송금은 어떻게 하나요?", "확인", "허용"],
+    ["타행 이체 수수료 500원", "확인", "허용"],
+    ["이체한도를 변경하시겠습니까?", "확인", "허용"],
+    ["어린이 체험 예약을 진행할까요?", "확인", "허용"],
+    ["어린이체험관 예약하시겠습니까?", "확인", "허용"],
+    ["놀이 체육 수업을 신청할까요?", "확인", "허용"],
+  ]) {
+    await test.step(`${heading} / ${label} → ${expected}`, async () => {
+      await page.setContent(
+        `<div role="dialog" aria-label="${heading}"><button onclick="this.dataset.clicked = 'yes'">${label}</button></div>`,
+      );
+      const screen = (await page.evaluate(read())) as {
+        payment_screen: boolean;
+        elements: Row[];
+      };
+      expect(screen.payment_screen).toBe(expected === "화면 잠금");
+      const target = screen.elements.find((row) => row.label === label)!;
+      const allowed = expected === "허용";
+      if (allowed) expect(target.human_only).toBeUndefined();
+      else
+        expect(target).toMatchObject({ human_only: true, reason: "payment" });
+      expect(
+        await page.evaluate(command(target.ref, "click", "button", label)),
+      ).toMatchObject({ ok: allowed });
+      expect(
+        await page
+          .getByRole("button", { name: label, exact: true })
+          .getAttribute("data-clicked"),
+      ).toBe(allowed ? "yes" : null);
+    });
   }
+});
+
+test("은행 첫 화면의 단독 이체 메뉴는 화면을 잠그지 않는다 @both", async ({
+  page,
+}) => {
+  await page.setContent(
+    "<button>이체</button><button>송금</button><p>계좌 잔액</p>",
+  );
+  const screen = (await page.evaluate(read())) as {
+    payment_screen: boolean;
+    elements: Row[];
+  };
+  expect(screen.payment_screen).toBe(false);
+  expect(screen.elements.map((row) => row.label)).toEqual(["이체", "송금"]);
+  for (const row of screen.elements) {
+    expect(row).toMatchObject({ human_only: true, reason: "payment" });
+  }
+});
+
+test("은행 고객센터의 이체와 송금 질문 화면은 잠그지 않는다 @both", async ({
+  page,
+}) => {
+  for (const question of [
+    "이체 수수료는 얼마인가요?",
+    "해외송금은 어떻게 하나요?",
+  ]) {
+    await page.setContent(
+      `<h1>고객센터</h1><h2>${question}</h2><p>답변</p><form><input name="q"><button type="button">확인</button></form>`,
+    );
+    const faq = (await page.evaluate(read())) as {
+      payment_screen: boolean;
+      elements: Row[];
+    };
+    expect(faq.payment_screen).toBe(false);
+    expect(
+      faq.elements.find((row) => row.label === "확인")?.human_only,
+    ).toBeUndefined();
+  }
+});
+
+test("이체 내역 화면의 조회 확인과 일반 메시지 보내기는 할 수 있다 @both", async ({
+  page,
+}) => {
+  await page.setContent(`
+    <h1>이체 내역</h1>
+    <form action="/history"><button>확인</button></form>
+    <a href="/transfer/history">이체 내역</a>
+    <section aria-label="메시지"><button type="button">보내기</button></section>
+  `);
+  const history = (await page.evaluate(read())) as {
+    payment_screen: boolean;
+    elements: Row[];
+  };
+  expect(history.payment_screen).toBe(false);
+  expect(history.elements.map((row) => row.label)).toEqual([
+    "확인",
+    "이체 내역",
+    "보내기",
+  ]);
+  for (const row of history.elements) expect(row.human_only).toBeUndefined();
 });
 
 test("결제 문구가 없는 제출 단추는 일반 쓰기 요소다 @both", async ({
@@ -490,12 +656,17 @@ test("쓰기가 아닌 누르기는 다른 문서 링크와 펼치기 단추, su
     <label><input type="checkbox">동의</label>
     <form><button aria-expanded="false">펼치며 제출</button></form>
     <button type="button" aria-expanded="false" disabled>꺼진 펼치기</button>
-    <a href="https://example.invalid/pay">결제하기</a>`);
+    <a href="https://example.invalid/pay/history">결제 내역</a>`);
   const rows = ((await page.evaluate(read())) as { elements: Judged[] })
     .elements;
   const free = rows.filter((row) => row.free_click).map((row) => row.label);
 
-  expect(free).toEqual(["모든 프로젝트 보기", "더 보기", "접힌 글"]);
+  expect(free).toEqual([
+    "모든 프로젝트 보기",
+    "더 보기",
+    "접힌 글",
+    "결제 내역",
+  ]);
 });
 
 test("체크 칸과 스위치는 켜짐 상태를, 고르기 칸은 고른 이름과 선택지 이름을 돌려준다 @both", async ({
@@ -611,7 +782,7 @@ test("읽으려고 누를 수 있는 요소에는 넓힌 누르기 종류가 붙
   });
 });
 
-test("금융 사이트와 결제 화면에서는 읽기만 하는 범위가 누를 수 있는 넓힌 누르기 종류와 펼치기 표시를 붙이지 않는다 @both", async ({
+test("결제 화면에서는 읽기만 하는 범위가 누를 수 있는 넓힌 누르기 종류와 펼치기 표시를 붙이지 않는다 @both", async ({
   page,
 }) => {
   const kindsOf = async () =>
@@ -635,16 +806,6 @@ test("금융 사이트와 결제 화면에서는 읽기만 하는 범위가 누�
   await page.setContent(
     `<h2>결제 수단</h2><label><input type="radio" checked>카드</label>${buttons}`,
   );
-  expect(await kindsOf()).toEqual([]);
-  // 금융 사이트 목록의 호스트에서도 붙이지 않는다
-  const url = "https://trade.tossinvest.com/";
-  await page.route(url, (route) =>
-    route.fulfill({
-      contentType: "text/html; charset=utf-8",
-      body: "<!doctype html>" + buttons,
-    }),
-  );
-  await page.goto(url);
   expect(await kindsOf()).toEqual([]);
 });
 

@@ -287,12 +287,46 @@ class EvalBundlesTest {
 
         assertThat(longFile.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
         assertThat(EvalBundles.fill(longFile, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
-        var shopping = bundles.find("purchase-flow").orElseThrow().questions();
+        var shopping = bundles.find("naver-shopping-live").orElseThrow().questions();
         for (String id : List.of("browser-shopping-compare", "browser-shopping-product")) {
             var screen = shopping.stream().filter(question -> question.id().equals(id)).findFirst().orElseThrow();
             assertThat(screen.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("browser_page_read", 2));
             assertThat(EvalBundles.fill(screen, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).isEqualTo(screen.expect().lastTurnToolMinCalls());
         }
+    }
+
+
+    @Test
+    @DisplayName("위임 질문에 답하는 후속 글은 문항을 채워도 남고 첫 글은 자동 답이 아니다")
+    void keepsExplicitFollowUp() {
+        EvalQuestion question = question(load("classpath:quality/bundles/"), "single-chat-ui", "use-case-trip-plan");
+        var turns = EvalBundles.fill(question, Map.of()).orElseThrow().turns();
+        assertThat(turns.getFirst().answerIfAsked()).isFalse();
+        assertThat(turns.getLast().answerIfAsked()).isTrue();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "{\"text\":\"앞 차례\"},"})
+    @DisplayName("첫 글이나 새 대화의 글을 위임 질문에 답하도록 지정하면 묶음을 거절한다")
+    void rejectsInvalidFollowUp(String previous, @TempDir Path bundleDir) throws IOException {
+        Files.writeString(bundleDir.resolve("bad-follow-up.json"), """
+            {
+              "id": "bad-follow-up",
+              "title": "위임 질문 답",
+              "pass": {"type": "ratio", "ratio": 1.0},
+              "questions": [{
+                "id": "trip",
+                "tag": "여행",
+                "turns": [%s{"text":"제주도", "answerIfAsked":true, "newConversation":%s}],
+                "expect": {"includes":["제주도"]}
+              }]
+            }
+            """.formatted(previous, !previous.isEmpty()));
+
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("needs a plain follow-up for answerIfAsked");
     }
 
 

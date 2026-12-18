@@ -217,6 +217,65 @@ test("진행 알림과 재조회 시각이 없어도 열린 묶음 카드의 경
   expect(reads).toBe(after);
 });
 
+test("진행 중 묶음 카드의 조회가 일시적으로 실패해도 마지막 상태를 유지하고 다음 조회에서 새 단계로 갱신한다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createConversation(
+    page,
+    `가계부 진행 조회 복구 ${Date.now()}`,
+  );
+  await page.clock.install();
+  const original = workCard(executionId, "RUNNING", running());
+  const updated = workCard(executionId, "RUNNING", [
+    line(1, "올리브영 조회", "SUCCEEDED"),
+    line(2, "쿠팡 조회", "SUCCEEDED"),
+    line(3, "가계부에 넣기", "RUNNING", { agent: LEDGER }),
+  ]);
+  let fail = false;
+  let failedReads = 0;
+  let cards = [original];
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/tasks`,
+    (route: Route) => {
+      if (fail) {
+        failedReads += 1;
+        return route.fulfill({ status: 503 });
+      }
+      return route.fulfill({ json: { cards, recheckAt: null } });
+    },
+  );
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("task-card");
+  const count = card.getByTestId("work-card-count");
+  await expect(count).toHaveText("3건 가운데 1건 끝남");
+
+  fail = true;
+  const failed = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/conversations/${conversationId}/tasks`) &&
+      response.status() === 503,
+  );
+  await advanceClockUntil(
+    page,
+    15_000,
+    () => failedReads > 0,
+    "진행 중 묶음 카드의 예약 조회가 실패한다",
+  );
+  await (await failed).finished();
+  await expect(card).toHaveAttribute("data-state", "RUNNING");
+  await expect(count).toHaveText("3건 가운데 1건 끝남");
+
+  fail = false;
+  cards = [updated];
+  await advanceClockUntil(
+    page,
+    15_000,
+    async () => (await count.textContent()) === "3건 가운데 2건 끝남",
+    "다음 예약 조회로 카드가 복구된다",
+  );
+  await expect(card).toHaveCount(1);
+});
+
 test("하위 작업 셋인 카드는 일 이름과 셈, 줄마다 이름과 맡은 에이전트와 상태 문구를 보이고, 상태가 바뀌어도 대화에 새 줄이 생기지 않는다 @both", async ({
   page,
 }, testInfo) => {

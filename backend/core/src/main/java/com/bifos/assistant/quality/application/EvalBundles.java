@@ -145,7 +145,7 @@ public class EvalBundles {
                 turn.delegatedAsk(), turn.scheduled(), turn.afterAnswer(), turn.plan(),
                 turn.actions().stream().map(action -> action.type() == EvalActionType.WORKSPACE_IMPORT
                     ? action.withName(workspaceNames.get(action.name())) : action).toList(),
-                turn.whileRunning()))
+                turn.whileRunning(), turn.answerIfAsked()))
             .toList();
         EvalExpect expect = question.expect();
         EvalExpect filled = new EvalExpect(list.apply(expect.links()), list.apply(expect.linkPrefixes()), list.apply(expect.noLinkPrefixes()),
@@ -365,6 +365,12 @@ public class EvalBundles {
                 }
                 for (EvalAction action : turn.actions()) {
                     checks.action(name, question, turn, action);
+                }
+                if (turn.answerIfAsked() && (index == 0 || turn.newConversation() || turn.attachment() != null || turn.replyTo() != null
+                    || turn.scheduled() || turn.card() != null || turn.delegatedAsk() != null || !turn.actions().isEmpty() || turn.whileRunning()
+                    || turn.afterAnswer() || question.setup().syntheticStore() != null || question.turns().get(index - 1).afterAnswer()
+                    || question.turns().get(index - 1).delegatedAsk() != null || question.turns().get(index - 1).answersPerson())) {
+                    throw invalid(name, "question " + question.id() + " needs a plain follow-up for answerIfAsked");
                 }
                 if (turn.whileRunning()) {
                     whileRunning(name, question.id(), question.turns(), index);

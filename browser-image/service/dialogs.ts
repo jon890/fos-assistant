@@ -5,6 +5,7 @@ import { parseKey, STREAM } from "./protocol.ts";
 import { clip } from "./targets.ts";
 
 type Dialog = { id: number; kind: string; message: string };
+type OpenDialog = { view: Dialog; defaultPrompt?: string };
 type Selection = { tabId: string; watch: string };
 type Request = Selection &
   (
@@ -21,7 +22,7 @@ type Notice = Selection &
 // 시작 프로세스가 그 연결을 유지하고, 다시 뜬 서비스에는 고른 탭의 열린 창만 보낸다.
 export class Dialogs {
   private pages = new Map<string, ScreenCdp>();
-  private open = new Map<string, Dialog>();
+  private open = new Map<string, OpenDialog>();
   private selected?: Selection;
   private child?: ChildProcess;
   private serial = 0;
@@ -94,9 +95,16 @@ export class Dialogs {
     page.event = (method, params) => {
       if (method === "Page.javascriptDialogOpening") {
         this.open.set(tabId, {
-          id: ++this.serial,
-          kind: String(params.type),
-          message: clip(String(params.message), STREAM.dialogChars),
+          view: {
+            id: ++this.serial,
+            kind: String(params.type),
+            message: clip(String(params.message), STREAM.dialogChars),
+          },
+          // prompt 기본값은 사람의 확인에만 쓰고 화면 서비스에는 보내지 않는다.
+          defaultPrompt:
+            params.type === "prompt" && typeof params.defaultPrompt === "string"
+              ? params.defaultPrompt
+              : undefined,
         });
       } else if (method === "Page.javascriptDialogClosed")
         this.open.delete(tabId);
@@ -113,7 +121,7 @@ export class Dialogs {
       this.send({
         ...this.selected,
         type: "dialog",
-        dialog: this.open.get(tabId),
+        dialog: this.open.get(tabId)?.view,
       });
   }
   private send(message: Notice) {
@@ -142,11 +150,19 @@ export class Dialogs {
           this.send({ type: "answered", tabId, watch, id: m.id, ok });
       };
       const page = this.pages.get(tabId);
-      if (!page || this.open.get(tabId)?.id !== m.id) return reply(false);
-      void page.send("Page.handleJavaScriptDialog", { accept: m.accept }).then(
-        () => reply(true),
-        () => reply(false),
-      );
+      const dialog = this.open.get(tabId);
+      if (!page || !dialog || dialog.view.id !== m.id) return reply(false);
+      void page
+        .send("Page.handleJavaScriptDialog", {
+          accept: m.accept,
+          ...(m.accept && dialog.defaultPrompt !== undefined
+            ? { promptText: dialog.defaultPrompt }
+            : {}),
+        })
+        .then(
+          () => reply(true),
+          () => reply(false),
+        );
     });
   }
 }
