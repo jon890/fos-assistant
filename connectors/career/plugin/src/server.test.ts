@@ -195,37 +195,6 @@ test("번들에 파일을 읽는 코드가 없다", () => {
   expect(bundle).not.toContain("statSync");
 });
 
-test("「내 브라우저」 주소 없이 서버가 뜨고 원티드 도구는 닿지 않음으로 답한다", async () => {
-  const server = createServer(env, neverFetch);
-  const client = new Client({ name: "wanted-test", version: "1.0.0" });
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair();
-  try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
-    const listed = await client.listTools();
-    const wanted = listed.tools.filter(({ name }) =>
-      name.endsWith("_wanted_resume"),
-    );
-    expect(
-      wanted.map(({ name, annotations }) => [name, annotations?.readOnlyHint]),
-    ).toEqual([
-      ["get_wanted_resume", true],
-      ["update_wanted_resume", false],
-    ]);
-    const result = await client.callTool({
-      name: "get_wanted_resume",
-      arguments: {},
-    });
-    expect(result.isError).toBe(true);
-    const text = (result.content as Array<{ text: string }>)[0]!.text;
-    expect(JSON.parse(text).error.code).toBe("CAREER_BROWSER_UNREACHABLE");
-  } finally {
-    await client.close();
-    await server.close();
-  }
-});
-
 // 가짜 값만 쓴다. 통로 주소와 두 토큰은 실제 호스트나 토큰이 아니다.
 const channelUrl =
   "http://channel.example.test/internal/connector-token/k1.example-marker";

@@ -1,5 +1,7 @@
 # 비서 웹에서 원티드·LinkedIn 프로필 반영 기술 설계
 
+> 2026-12-17 사용자 결정으로 원티드 이력서 조회와 반영은 [공용 playbook 과 범용 브라우저 흐름](flow.md#원티드)으로 옮겼다. 원티드 전용 도구와 중계에 관한 아래 내용은 구현 당시의 기록이다.
+
 옮긴 출처: fos-agents 의 `career-os/docs/features/profile-browser-sync/design.md`. 원티드 PR 들이 머지된 지금 코드에 맞춰 경로와 동작을 고쳤다. <!-- ref-ignore: 닫은 fos-agents 저장소의 옛 경로다 -->
 
 스펙: [`spec.md`](spec.md). 세 PR 의 설계를 한 문서에 둔다.
@@ -503,7 +505,7 @@ fos-agents 이력의 `sync-profile/references/linkedin.md` 와 `linkedin_set_par
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 비서 웹의 사이트 반영은 MCP 서버가 「내 브라우저」 중계로 한다 | architecture | 옮기기 전 fos-agents 의 ADR-145 가 남겼고 이 저장소로는 옮기지 않았다. 지금 방향은 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 가 갖는다. 그 ADR 은 화면 탐색을 범용 도구로 옮기고 플러그인에는 안전 경계만 두기로 했다 | 이 설계와 `connectors/career/plugin/src/wanted/` |
+| 비서 웹의 사이트 반영은 MCP 서버가 "내 브라우저" 중계로 한다 | architecture | 옮기기 전 fos-agents 의 ADR-145 가 남겼고 이 저장소로는 옮기지 않았다. 지금 방향은 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 가 갖는다. 그 ADR 은 화면 탐색을 범용 도구로 옮기고 플러그인에는 안전 경계만 두기로 했다 | [지금의 원티드 반영 흐름](flow.md#원티드) |
 | 스펙 DECISION60 부터 DECISION64, 이 설계의 DECISION7 부터 DECISION11 | architecture | 새 ADR [ADR-20261201 / browser-write-approval](../../../../backend/docs/adr/ADR-20261201-browser-write-approval.md). [ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md) 이 정한 "탭이나 화면을 바꾸는 동작은 늘 승인 카드로 한다" 와 [ADR-080](../../../adr/ADR-080-먼저-살펴보기는-점검-대화의-turn-하나로-돌고-읽기-경계를-control-plane-이-강제한다.md) 에 둔 브라우저 예외를 일부 대체하고, 두 ADR 의 "대체된 부분" 에 적는다 | 이 설계의 "두 번째 PR 쓰기 판정과 승인 없는 동작", 구현한 뒤에는 [에이전트의 내 브라우저 조작](../agent-browser/flow.md) 의 "도구" |
 | 스펙 DECISION44, DECISION47, 이 설계의 DECISION15, DECISION16 | architecture | 새 ADR [ADR-20261201 / browser-approval-wake](../../../../backend/docs/adr/ADR-20261201-browser-approval-wake.md). [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 결정 표의 연속 상한 행을 일부 대체하고 그 ADR 의 "대체된 부분" 에 적는다 | 이 설계의 "두 번째 PR 승인한 카드로 이어 가기", 구현한 뒤에는 [플러그인 정책](../../connectors/connector-policy/flow.md) 의 "플러그인 승인" |
 | DECISION12 부터 DECISION14, DECISION17 부터 DECISION25 | 필요 없음 | 범용 조작의 동작 방법과 지침의 자리라 이 설계와 기능 파일이 갖는다. 되돌릴 때 데이터나 외부 계약을 바꾸지 않는다 | 이 설계, 구현한 뒤에는 [에이전트의 내 브라우저 조작](../agent-browser/README.md) 과 [기능 파일](README.md) |
