@@ -21,6 +21,7 @@ import com.bifos.assistant.task.application.dto.Revisit;
 import com.bifos.assistant.task.domain.BriefingWebService;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +58,8 @@ public class BriefingResumeRecords implements ResumeRecords {
     private static final int NAME_LIMIT = 30;
     /** 탭 카드의 멈춤을 다시 볼 때 읽는 앞 폭이다. 탭의 7일 창에 대기 줄에서 기다린 때와 판정 줄의 앞당김 폭을 더한다. */
     private static final Duration CATALOG_SCAN = Duration.ofDays(15);
+    /** 열쇠가 멈춘 때보다 앞당겨 보는 여유다. 브리핑 모으기의 기록 여유와 같다. */
+    private static final Duration STOP_MARGIN = Duration.ofDays(1);
 
     private final BriefingResumeJudge judge;
     private final BriefingStops stops;
@@ -149,7 +152,10 @@ public class BriefingResumeRecords implements ResumeRecords {
      * 찾는다. 브리핑 항목 이름과 메모 자리에는 일 이름 후보를 넣는다. 멈춤을 하나도 다시 찾지 못하면 비어 있다.
      */
     private Optional<String> catalogRecord(CurrentUser user, ResumeRef.Catalog catalog) {
-        Map<String, Revisit> revisits = stops.revisit(user, catalog.stops(), clock.instant().minus(CATALOG_SCAN), null);
+        Instant from = clock.instant().minus(CATALOG_SCAN);
+        // 기간과 상관없이 다시 시킨 일(보드 대기 카드)은 고정 폭보다 오래 멈췄을 수 있다. 대표 열쇠가 멈춘 때에서 하루 앞부터 본다(task-catalog 설계 PR7 5번).
+        Instant stopped = stops.stoppedAt(user, catalog.lead()).map(at -> at.minus(STOP_MARGIN)).orElse(from);
+        Map<String, Revisit> revisits = stops.revisit(user, catalog.stops(), stopped.isBefore(from) ? stopped : from, null);
         Revisit lead = Optional.ofNullable(revisits.get(catalog.lead())).filter(revisit -> revisit.at() != null)
             .or(() -> catalog.stops().stream().map(revisits::get).filter(revisit -> revisit != null && revisit.at() != null).findFirst())
             .orElse(null);
