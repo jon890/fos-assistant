@@ -54,7 +54,7 @@ class DelegationTargetsInstructions {
     /** {@link #HEADER} 에서 바로 맡기는 도구를 고르는 기준의 마지막 줄이다. 지시문에 계획 카드 구역이 있으면 이 뒤에 {@link #PLAN_FIRST} 를 붙인다. */
     static final String DIRECT_RULES_END = "따로 보면 되는 독립된 일은 일마다 따로 agent_delegate 로 맡긴다.";
     /** 지시문에 계획 카드 구역이 있을 때 바로 맡기는 기준 뒤에 붙인다. 그대로 두면 이 구역이 계획 카드 구역보다 뒤라 비서가 바로 맡긴다. */
-    static final String PLAN_FIRST = "위 맡기는 기준은 계획 카드를 먼저 보일 일이 아닐 때만이다. 「맡기기 전 계획 카드」 구역에 드는 일은 바로 맡기지 않고 그 구역대로 계획을 먼저 보인다.";
+    static final String PLAN_FIRST = "각각의 조회는 독립된 일로 위 기준을 따른다. 위 맡기는 기준은 계획 카드를 먼저 보일 일이 아닐 때만이다. 「맡기기 전 계획 카드」 구역에 드는 일은 바로 맡기지 않고 그 구역대로 계획을 먼저 보인다.";
     /** {@link #HEADER} 의 맡기기 전 로그인 확인 줄의 머리다. 지시문에 계획 카드 구역이 있으면 앞에 {@link #DIRECT_ONLY} 를 붙인다. */
     static final String LOGIN_FIRST_HEAD = "로그인해야 보이는 내 계정 화면(주문 내역, 결제 내역 같은)을 쓰는 일은";
     /** 계획을 보이는 turn 에서는 로그인 상태를 보지 않는다(docs/features/agent/plan-preview/design.md 의 「비서의 지시」). */

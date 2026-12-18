@@ -51,8 +51,8 @@ public class McpPlanTools {
     private static final String MAX_LENGTH = "maxLength";
     private static final String NOT_FOUND = "일을 찾을 수 없습니다.";
     /** {@code agent_delegate_steps} 설명 끝에 붙이는 계획 카드의 지시다(설계 「비서의 지시」). */
-    static final String STEPS_PLAN = "계획 카드: 사람과 대화하는 중에 하위 작업이 둘 이상이거나, 사이트 화면을 조작하거나, 돈이 드는 일은 preview 를 true 로 주어 "
-        + "맡기기 전에 계획을 먼저 보인다. 내 플러그인으로 무료 쓰기 한 건과 그에 필요한 조회를 할 때는 계획이나 위임 없이 직접 한다. 조회 하나로 끝나는 일은 바로 맡긴다. preview 에서는 단계마다 summary(무엇을 하는지 한 줄, "
+    static final String STEPS_PLAN = "계획 카드: 사람과 대화하는 중에 한 결과를 만드는 하위 작업이 둘 이상이거나, 사이트 화면을 조작하거나, 돈이 드는 일은 preview 를 true 로 주어 "
+        + "맡기기 전에 계획을 먼저 보인다. 내 플러그인으로 무료 쓰기 한 건과 그에 필요한 조회를 할 때는 계획이나 위임 없이 직접 한다. 조회 하나로 끝나는 일은 바로 맡긴다. 서로 따로 볼 조회는 각각 agent_delegate 로 맡긴다. preview 에서는 단계마다 summary(무엇을 하는지 한 줄, "
         + WorkPlan.MAX_SUMMARY + "자까지)를 넣고, 다른 에이전트가 아니라 비서가 직접 하던 사이트 조작이나 돈이 드는 일은 agent_code 를 비운다. "
         + "결과를 바꾸는 조건이 대화에 없으면 questions 로 " + WorkPlan.MAX_QUESTIONS + "개까지 묻는다(질문마다 key, label, chips "
         + WorkPlan.MAX_CHIPS + "개까지). 상관없을 수 있는 질문에는 「상관없음」 칩을 둔다. "
@@ -68,7 +68,7 @@ public class McpPlanTools {
     /** {@code agent_delegate} 설명 끝에 붙이는 글이다. 그대로 두면 비서가 바로 맡겨 계획 카드를 건너뛴다(스펙 DECISION1). */
     static final String DELEGATE_PLAN = "사이트 화면을 조작하거나 돈이 드는 일은 사람과 대화하는 중이면 agent_delegate 대신 agent_delegate_steps 의 preview 로 계획을 먼저 보인다.";
     /** 계획 카드가 켜져 있을 때 {@code agent_delegate_steps} 설명 맨 앞에 두는 영어 요지다. 매 실행 목록에는 이 문장만 들어간다. */
-    public static final String STEPS_LEAD = "Preview a plan card for browser actions, paid work or independent steps.";
+    public static final String STEPS_LEAD = "Preview a plan for one task with combined results, browser actions or paid work.";
     /** {@code agent_stop} 설명 끝에 붙이는 글이다. */
     static final String STOP_PLAN = "work_id 를 주면 그 일 전체를 그만두고, 시작하지 않은 계획이면 계획을 접는다.";
 
