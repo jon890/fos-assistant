@@ -54,7 +54,7 @@ public class McpToolCatalog {
         Map.entry("file_space_search", "Search the user file space (my files) by words, kind, or date."),
         Map.entry("file_space_read", "Read the text of one file in the user file space (my files) by its link."),
         Map.entry("agent_list", "List agents the user can delegate work to, with their connectors and skills."),
-        Map.entry("agent_delegate", "Delegate a single task that has no parts to split to another agent."),
+        Map.entry("agent_delegate", "Delegate one task per unrelated result to another agent."),
         Map.entry("agent_delegate_steps", "Delegate one user task split into steps to other agents at once."),
         Map.entry("agent_status", "Check the status of delegated work and its agent executions."),
         Map.entry("agent_stop", "Stop delegated agent work, a subtask, or a single execution."),
