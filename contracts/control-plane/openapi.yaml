@@ -1,8 +1,10 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 33.2.0
+  version: 34.0.0
   description: |
+    34.0.0 은 부르는 화면이 없어진 이어서 하기 목록 읽기(`GET /api/v1/task-catalog/resume`)와 `/resume/hide`, `/resume/restore` 경로를 지웠다. 이어 하기(`POST /api/v1/task-catalog/resume`)는 그대로다.
+    33.3.0 은 작업 트리 항목에 이어 하기 열쇠 선택 칸 `resumeKey` 를 더했다.
     33.2.0 은 로그인 카드의 간편 로그인 선택지(`LoginChoice`)에 제공자 등록 도메인 `site`(null 가능)를 더한다. 화면이 이 도메인으로 로고를 찾는다.
     33.1.0 은 로그인 카드 상태에 사람 할 일(`HUMAN`)의 방식을 판단이 쓴 글로 담는 칸 `humanMethod` 를 더한다.
     33.0.0 은 조건을 갖춰 시작한 일 카드에도 계획을 남기고 계획 상태에 STARTED 를 더한다.
