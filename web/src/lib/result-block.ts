@@ -29,6 +29,7 @@ export type ResultItem = {
 };
 export type ResultBlock = {
   title: string;
+  focus: "list" | "total" | null;
   total: string | null;
   delta: string | null;
   /** `delta` 가 있을 때만 있다 */
@@ -37,13 +38,14 @@ export type ResultBlock = {
 };
 
 /**
- * 카드 모양이다. 에이전트가 고르지 않고 값이 있는 항목 수로 화면이 고른다(warm-companion 스펙 DECISION4).
+ * 결과마다 에이전트가 적은 질문의 요점을 카드 모양으로 바꾼다(warm-companion 스펙 DECISION4).
  *
+ * - `list`: 앞 5건을 먼저 보여 주고 전체 합계는 목록 아래에 작게 한 번
  * - `receipt`: 합계를 크게, 그 아래 항목 줄과 합계 줄
  * - `folded`: 결론 금액과 "내역 N건" 이 보이고 누르면 항목이 펼쳐진다
  * - `lines`: 이모지 동그라미와 이름, 한 문장의 줄 목록
  */
-export type ResultLayout = "receipt" | "folded" | "lines";
+export type ResultLayout = "list" | "receipt" | "folded" | "lines";
 
 export const RESULT_OPEN = /^<result((?:\s+[a-z]+="[^"]*")*)\s*>$/;
 export const RESULT_CLOSE = "</result>";
@@ -51,7 +53,7 @@ export const RESULT_CLOSE = "</result>";
 const ITEM = /^<item((?:\s+[a-z]+="[^"]*")*)\s*>(.*)<\/item>$/;
 const RESUME = /^r[0-9]{1,3}$/;
 const MAX_ITEMS = 50;
-/** 값이 있는 항목이 이 수를 넘으면 접힌 내역으로 그린다 */
+export const RESULT_LIST_PREVIEW_ITEMS = 5;
 const MAX_RECEIPT_ITEMS = 5;
 
 /** 글 칸은 넘으면 자른다. 설명 한 줄 때문에 매일 아침의 브리핑 카드가 통째로 코드 블록이 되지 않게 한다. 주소에는 적용하지 않는다 */
@@ -76,6 +78,7 @@ export function parseResult(raw: string): ResultBlock | null {
   if (!open || lines.at(-1) !== RESULT_CLOSE) return null;
 
   const attributes = readAttributes(open[1]);
+  const focus = attributes.focus;
   const title = text(attributes.title, TEXT_LIMITS.title);
   if (title === null) return null;
   const total = number(attributes.total);
@@ -107,6 +110,7 @@ export function parseResult(raw: string): ResultBlock | null {
 
   return {
     title,
+    focus: focus === "list" || focus === "total" ? focus : null,
     total,
     delta,
     since: delta === null ? null : text(attributes.since, TEXT_LIMITS.since),
@@ -114,8 +118,10 @@ export function parseResult(raw: string): ResultBlock | null {
   };
 }
 
-/** 값이 있는 항목이 없으면 줄 목록, 5개 이하면 영수증, 6개 이상이면 접힌 내역이다. */
+/** 표시할 요점을 알 수 없으면 예전 답과 같이 값이 있는 항목 수로 고른다. */
 export function resultLayout(block: ResultBlock): ResultLayout {
+  if (block.focus === "list") return "list";
+  if (block.focus === "total" && block.total !== null) return "folded";
   const valued = block.items.filter((item) => item.value !== null).length;
   if (valued === 0) return "lines";
   return valued <= MAX_RECEIPT_ITEMS ? "receipt" : "folded";

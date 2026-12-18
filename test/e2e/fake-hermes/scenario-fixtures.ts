@@ -296,6 +296,8 @@ export const RESULT_RECEIPT_PROBE = "결과 카드 검사";
 
 /** 값이 있는 항목 7개라 접힌 내역 결과 카드가 되는 답을 받는 글이다. */
 export const RESULT_FOLDED_PROBE = "접힌 결과 카드 검사";
+export const RESULT_FOCUS_PROBE = "내역과 합계 결과 카드 검사";
+export const RESULT_SHORT_LIST_PROBE = "짧은 내역 결과 카드 검사";
 
 /** 아침 브리핑 모양처럼 값 없는 항목만 있어 줄 목록 결과 카드가 되는 답을 받는 글이다. */
 export const RESULT_LINES_PROBE = "브리핑 결과 카드 검사";
@@ -313,6 +315,25 @@ export const RESULT_PHOTO_URL =
 export const RESULT_PHOTO_BROKEN_URL = "https://img.example.com/vacuum-b.jpg";
 
 const RESULT_PROBE_OUTPUTS: Record<string, string[]> = {
+  [RESULT_FOCUS_PROBE]: [
+    '<result title="최근 주문 12건" focus="list" total="78,000원">',
+    ...Array.from(
+      { length: 12 },
+      (_, i) => `<item emoji="🛍️" value="${i + 1},000원">주문 ${i + 1}</item>`,
+    ),
+    "</result>",
+    "",
+    '<result title="이번 달 합계" focus="total" total="6,000원">',
+    '<item value="1,000원">양말</item>',
+    '<item value="2,000원">모자</item>',
+    '<item value="3,000원">장갑</item>',
+    "</result>",
+  ],
+  [RESULT_SHORT_LIST_PROBE]: [
+    '<result title="짧은 주문 내역" focus="list">',
+    ...Array.from({ length: 5 }, (_, i) => `<item>주문 ${i + 1}</item>`),
+    "</result>",
+  ],
   [RESULT_RECEIPT_PROBE]: [
     "이번 달 올리브영에서 47,800원 썼어요.",
     "",
