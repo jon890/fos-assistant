@@ -303,6 +303,9 @@ class EvalBundlesTest {
         var turns = EvalBundles.fill(question, Map.of()).orElseThrow().turns();
         assertThat(turns.getFirst().answerIfAsked()).isFalse();
         assertThat(turns.getLast().answerIfAsked()).isTrue();
+        EvalQuestion position = question(load("classpath:quality/bundles/"), "career-evidence", "position-ask-role");
+        assertThat(position.turns().getLast().answerIfAsked()).isTrue();
+        assertThat(position.expect().askResumed()).as("후속 답이 열린 질문 카드에 들어가면 같은 일의 재개를 판정한다").isTrue();
     }
 
 
