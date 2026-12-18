@@ -306,6 +306,7 @@ class EvalBundlesTest {
         EvalQuestion position = question(load("classpath:quality/bundles/"), "career-evidence", "position-ask-role");
         assertThat(position.turns().getLast().answerIfAsked()).isTrue();
         assertThat(position.expect().askResumed()).as("후속 답이 열린 질문 카드에 들어가면 같은 일의 재개를 판정한다").isTrue();
+        assertThat(position.expect().includes()).as("외부 링크는 서비스 경로로 정규화하기 전 마크다운 원문에서 확인한다").contains("](https://");
     }
 
 
