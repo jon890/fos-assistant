@@ -133,7 +133,7 @@ async function routeTasks(
   );
 }
 
-test("맡긴 답 아래 진행 중 카드가 화면 밖이면 입력창 위에 띠 한 줄이 뜨고, 누르면 그 카드로 가며 카드가 보이면 띠가 숨는다", async ({
+test("맡긴 답 아래 진행 중 카드가 화면 밖이면 입력창 위에 띠 한 줄이 뜨고, 누르면 그 카드로 가며 카드가 보이면 띠가 숨는다 @both", async ({
   page,
 }) => {
   const conversationId = await longConversation(page);
@@ -168,7 +168,7 @@ test("맡긴 답 아래 진행 중 카드가 화면 밖이면 입력창 위에 �
   await expect(strip).toHaveCount(0);
 });
 
-test("앞 기록에 있는 진행 중 카드는 대화 끝에 그리지 않고 띠가 알리며, 띠를 누르면 앞 기록을 불러와 그 카드로 간다", async ({
+test("앞 기록에 있는 진행 중 카드는 대화 끝에 그리지 않고 띠가 알리며, 띠를 누르면 앞 기록을 불러와 그 카드로 간다 @both", async ({
   page,
 }) => {
   const conversationId = await longConversation(page);
@@ -193,7 +193,7 @@ test("앞 기록에 있는 진행 중 카드는 대화 끝에 그리지 않고 �
   await expect(strip).toHaveCount(0);
 });
 
-test("화면 밖 일이 둘이고 그 가운데 사람 차례인 일이 있으면 띠는 그 일을 먼저 확인이 필요해요로 보이고 나머지를 외 1건으로 붙인다", async ({
+test("화면 밖 일이 둘이고 그 가운데 사람 차례인 일이 있으면 띠는 그 일을 먼저 확인이 필요해요로 보이고 나머지를 외 1건으로 붙인다 @both", async ({
   page,
 }) => {
   const conversationId = await longConversation(page);
@@ -225,7 +225,7 @@ test("화면 밖 일이 둘이고 그 가운데 사람 차례인 일이 있으�
   ).toBeInViewport();
 });
 
-test("진행 중 카드가 화면 안에 있으면 첫 그림부터 띠가 한 번도 생기지 않고, 화면 안에 새 카드가 생겨도 마찬가지다", async ({
+test("진행 중 카드가 화면 안에 있으면 첫 그림부터 띠가 한 번도 생기지 않고, 화면 안에 새 카드가 생겨도 마찬가지다 @both", async ({
   page,
 }) => {
   const conversationId = await longConversation(page);
@@ -271,7 +271,7 @@ test("진행 중 카드가 화면 안에 있으면 첫 그림부터 띠가 한 �
   expect(await seen()).toBe(0);
 });
 
-test("카드가 달린 답이 이전 버전으로 숨어 있으면 띠를 눌러 그 버전을 열고 카드로 가며, 카드가 보이면 띠가 숨는다", async ({
+test("카드가 달린 답이 이전 버전으로 숨어 있으면 띠를 눌러 그 버전을 열고 카드로 가며, 카드가 보이면 띠가 숨는다 @both", async ({
   page,
 }) => {
   const conversationId = await longConversation(page, true);
@@ -293,7 +293,7 @@ test("카드가 달린 답이 이전 버전으로 숨어 있으면 띠를 눌러
   await expect(strip).toHaveCount(0);
 });
 
-test("사람 차례가 끝나 다시 도는 옮긴 카드의 자리 메시지가 이전 버전으로 숨어 있으면 띠를 눌러 그 버전을 열고 옮긴 카드로 간다", async ({
+test("사람 차례가 끝나 다시 도는 옮긴 카드의 자리 메시지가 이전 버전으로 숨어 있으면 띠를 눌러 그 버전을 열고 옮긴 카드로 간다 @both", async ({
   page,
 }) => {
   const conversationId = await longConversation(page, true);

@@ -212,6 +212,8 @@ final class BrowserScreenSession {
                     "width", Math.toIntExact(number(message, "width")), "height", Math.toIntExact(number(message, "height"))));
             }
             case "dialog" -> {
+                // 브라우저 시작 프로세스가 창이 뜨기 전부터 감시하며, 이미 열린 창도 붙은 세대에 전달한다.
+                // 사람 입력보다 먼저 도착한 창도 그리되, 창에 대한 응답은 사람의 입력에서만 보낸다.
                 dialogOpen = flag(message, "open");
                 output.offer("dialog", dialogOpen ? Map.of("open", true, "type", text(message, "kind"),
                     "message", PageReadScript.clip(text(message, "message"), 500)) : Map.of("open", false));

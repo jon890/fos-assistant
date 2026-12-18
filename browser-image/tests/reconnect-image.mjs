@@ -93,6 +93,51 @@ async function windows(label) {
     relay_ms: Math.round(performance.now() - relayStart),
   };
 }
+
+async function handoffDialogs() {
+  // 원격 화면이 없는 동안 사이트가 창을 띄운다. 창의 결과는 실제 페이지에서 읽는다.
+  await parent.send("Page.enable");
+  const defaultPrompt = "probe-private-prompt-default";
+  let sessions = 0;
+  for (const [kind, action, expected] of [
+    ["alert", "accept", "closed"],
+    ["confirm", "dismiss", false],
+    ["confirm", "accept", true],
+    ["prompt", "dismiss", null],
+    ["prompt", "accept", defaultPrompt],
+  ]) {
+    const message = `probe-private-dialog-handoff-${kind}-${action}`;
+    const opened = once(parent.events, "Page.javascriptDialogOpening", {
+      signal: AbortSignal.timeout(4000),
+    });
+    await parent.evaluate(
+      `setTimeout(() => { window.handoffResult = ${kind}(${JSON.stringify(message)}, ${JSON.stringify(defaultPrompt)});
+        if (${JSON.stringify(kind)} === 'alert') window.handoffResult = 'closed'; }, 0); true`,
+    );
+    await opened;
+
+    // 먼저 떠 있던 창을 받고, 화면을 접었다 다시 열어도 그 창을 계속 받을 수 있다.
+    for (const reopen of [false, true]) {
+      const remote = await openRemote(1);
+      try {
+        const dialog = await remote.wait("dialog", (e) => e.open);
+        assert.equal(dialog.generation, remote.attached.generation);
+        assert.equal(dialog.kind, kind);
+        assert.equal(dialog.message, message);
+        if (reopen) {
+          assert.equal(await remote.input({ type: "dialog", action }), "done");
+          await remote.wait("dialog", (e) => !e.open);
+        }
+      } finally {
+        await remote.close();
+      }
+      sessions++;
+    }
+    assert.equal(await parent.evaluate("window.handoffResult"), expected);
+    console.error(`넘기기 전에 뜬 ${kind} 창의 ${action} 확인`);
+  }
+  return sessions;
+}
 try {
   console.error("부모 창 로딩 확인");
   await loaded(parentId);
@@ -101,6 +146,7 @@ try {
     parentId,
   );
   assert.equal((await call("screen.read", rules)).result.tabId, parentId);
+  const handoffDialogSessions = await handoffDialogs();
   await checkRemote();
   const interrupted = await openRemote();
   await interrupted.wait("frame");
@@ -178,6 +224,7 @@ try {
       killed,
       orphan_cleaned: true,
       dialog_recovered: true,
+      handoff_dialog_sessions: handoffDialogSessions,
       screen_stream: true,
       remote_ms: Math.round(remoteMs),
       restart_and_recover_ms: Math.round(performance.now() - remoteStart),
