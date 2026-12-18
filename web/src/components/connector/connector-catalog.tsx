@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { BrowserSection } from "@/components/connector/browser-section";
 import { ConnectorCard } from "@/components/connector/connector-catalog-card";
+import { useConnectorExamples } from "@/components/connector/connector-examples";
 import { usePluginDisconnect } from "@/components/connector/plugin-disconnect";
 import { SavedLoginSection } from "@/components/connector/saved-login-rows";
 import { Button } from "@/components/ui/button";
@@ -177,11 +178,16 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
     load();
   }
 
-  const disconnect = usePluginDisconnect(load);
-
   function connect(connector: ConnectorSummary) {
     sendInChat(connectRequestText(connector.title), router.push);
   }
+
+  const examples = useConnectorExamples(connectors, connect);
+  // 끊은 뒤에는 연결 목록과 함께 템플릿 묶음도 다시 읽는다. 끊은 서비스의 예시가 옛 묶음으로 「시작하기」 를 보이지 않게 한다.
+  const disconnect = usePluginDisconnect(() => {
+    load();
+    examples.reload();
+  });
 
   return (
     <PageFrame {...PAGE_HEADS.connections}>
@@ -239,8 +245,12 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
                       <ConnectorCard
                         connector={connector}
                         locked={disconnect.busy}
+                        examples={examples.of(connector)}
                         onConnect={connect}
                         onDisconnect={disconnect.ask}
+                        onOpenExample={(example) =>
+                          examples.open(connector, example)
+                        }
                       />
                     </li>
                   ))}
@@ -277,6 +287,7 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
           ready={(connectors !== null || error !== null) && saved !== undefined}
         />
       </div>
+      {examples.view}
     </PageFrame>
   );
 }

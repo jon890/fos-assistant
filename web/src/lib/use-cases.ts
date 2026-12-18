@@ -21,6 +21,9 @@ export type UseCaseCard = {
   steps: string[];
 };
 
+/** 템플릿 상세 창의 단추다. 「시작하기」, 「연결하기」, 단추 없는 안내 한 줄(연결을 마치면 맡길 수 있다) 가운데 하나다 */
+export type TemplateAction = "start" | "connect" | "wait";
+
 /** 위 묶음은 지금 쓸 수 있는 사례, 아래 묶음은 연결하면 쓸 수 있는 사례다 */
 export type UseCases = {
   available: UseCaseCard[];

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ConnectionBadge } from "@/components/connector/connection-badge";
 import { ConnectorChangeList } from "@/components/connector/connector-changes";
+import { ConnectorExamples } from "@/components/connector/connector-examples";
 import {
   ConnectorIcon,
   ConnectorDetailsFold,
@@ -26,6 +27,7 @@ import {
   toolRiskCounts,
   type ConnectorSummary,
 } from "@/lib/connection";
+import type { ConnectorExample } from "@/lib/connector-examples";
 
 /** 직접 만든 서비스의 주소다. 목록 카드가 「서비스 열기」 로 바로 연다. 그 밖의 링크는 「자세히」 안에 둔다. */
 function ownServiceHref(connector: ConnectorSummary): string | null {
@@ -131,14 +133,19 @@ function CardVersion({
 export function ConnectorCard({
   connector,
   locked,
+  examples = [],
   onConnect,
   onDisconnect,
+  onOpenExample,
 }: {
   connector: ConnectorSummary;
   /** 다른 카드의 끊기가 도는 동안 끊기를 막는다 */
   locked: boolean;
+  /** 이 서비스로 할 수 있는 일의 예시다. 템플릿 묶음을 읽지 못했으면 비어 있다(task-catalog spec REQ28) */
+  examples?: ConnectorExample[];
   onConnect(connector: ConnectorSummary): void;
   onDisconnect(connector: ConnectorSummary): void;
+  onOpenExample?(example: ConnectorExample): void;
 }) {
   const [changesOpen, setChangesOpen] = useState(false);
   const serviceHref = ownServiceHref(connector);
@@ -244,6 +251,15 @@ export function ConnectorCard({
               />
             </ConnectorDetailsFold>
           ) : null}
+        </CardContent>
+      ) : null}
+      {examples.length > 0 && onOpenExample ? (
+        <CardContent className="min-w-0">
+          <ConnectorExamples
+            examples={examples}
+            myStatus={connector.myStatus}
+            onOpen={onOpenExample}
+          />
         </CardContent>
       ) : null}
       <CardActions
