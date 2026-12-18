@@ -101,7 +101,7 @@ class WorkFolderNoticeTurnTest {
 
 
     @Test
-    @DisplayName("파일 도구가 켜진 혼자 쓰는 에이전트는 작업 폴더의 파일을 찾아 읽으라는 단락을 받는다")
+    @DisplayName("파일 도구가 켜진 혼자 쓰는 에이전트에게 요청받은 작업 폴더 파일을 직접 쓰고 읽으라고 안내한다")
     void personalAgentWithFileToolGetsReadableNotice() {
         CurrentUser dad = member("folder-dad@example.com", "folder-dad", AgentVisibility.PRIVATE);
         when(toolsets.readEnabled(any(), any())).thenReturn(List.of("fos-assistant", "file"));
@@ -109,7 +109,9 @@ class WorkFolderNoticeTurnTest {
         String input = sentInput(dad, "folder-dad");
 
         assertThat(input).contains(WorkFolderNotice.READABLE).doesNotContain(WorkFolderNotice.UNREADABLE)
-            .contains("\"작업 폴더\" 와 \"에이전트 작업 폴더\" 는 실행 공간의 /workspace/", "file_space_read");
+            .contains("\"작업 폴더\" 와 \"에이전트 작업 폴더\" 는 실행 공간의 /workspace/", "file_space_read",
+                "작업 폴더에 파일을 만들어 달라고 하면 /workspace/ 아래에 파일 도구(없으면 셸)로 직접 쓴다",
+                "대화에 붙여 받을 결과물을 요청했을 때만");
         assertThat(input.indexOf("[작업 폴더]")).isGreaterThan(input.indexOf("[스킬 관리]")).isLessThan(input.indexOf(QUESTION));
     }
 
