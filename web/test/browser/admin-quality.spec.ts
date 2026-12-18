@@ -522,13 +522,15 @@ test("평가 사용자가 없으면 기록 대신 준비 칸만 보이고, 준�
   await expect(page.getByText("아직 확인 기록이 없어요")).toBeVisible();
 });
 
-test("평가 사용자 준비가 덜 끝났으면 빠진 것을 보인다", async ({ page }) => {
+test("평가 사용자 준비가 덜 끝났으면 실행 공간과 커리어 담당 안내를 보인다 @both", async ({
+  page,
+}) => {
   await fakeQuality(
     page,
     () => ({
       ready: false,
       hermesProfile: "evaluation",
-      missing: ["POLICY_REGISTRATION_REQUIRED"],
+      missing: ["POLICY_REGISTRATION_REQUIRED", "CAREER_SPECIALIST"],
     }),
     [],
   );
@@ -538,6 +540,7 @@ test("평가 사용자 준비가 덜 끝났으면 빠진 것을 보인다", asyn
   await expect(panel).toContainText(
     "실행 공간과 사진 정책에 평가 profile 등록이 필요해요",
   );
+  await expect(panel).toContainText("커리어 담당 연결이 준비되지 않았어요");
   await expect(panel.getByRole("button", { name: "다시 준비" })).toBeEnabled();
   await expect(
     page.getByRole("heading", { name: "배포 뒤 확인" }),

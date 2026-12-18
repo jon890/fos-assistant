@@ -1,6 +1,7 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import {
   RESULT_FOLDED_PROBE,
+  RESULT_FOCUS_PROBE,
   RESULT_LINES_PROBE,
   RESULT_LINK_ATTR,
   RESULT_LINK_NAME,
@@ -10,6 +11,7 @@ import {
   RESULT_PHOTO_PROBE,
   RESULT_PHOTO_URL,
   RESULT_RECEIPT_PROBE,
+  RESULT_SHORT_LIST_PROBE,
 } from "../../../test/e2e/fake-hermes.ts";
 import { contrast, readDrawnPair } from "./color.ts";
 import { expect, test } from "./fixtures.ts";
@@ -18,7 +20,6 @@ import { expect, test } from "./fixtures.ts";
 
 /** 가짜 Hermes 에 글을 보내고 답이 끝나 복사 단추가 보일 때까지 기다린 뒤 결과 카드를 돌려준다. */
 async function ask(page: Page, probe: string): Promise<Locator> {
-  await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/");
   await page.getByRole("textbox", { name: "메시지" }).fill(probe);
   await page.getByRole("button", { name: "보내기", exact: true }).click();
@@ -28,6 +29,60 @@ async function ask(page: Page, probe: string): Promise<Locator> {
   ).toBeVisible();
   return answer.getByTestId("result-card");
 }
+
+test("내역 카드는 앞 5건과 전체 합계부터 보여 주고 옆 카드와 따로 펼쳐진다 @both", async ({
+  page,
+}, testInfo) => {
+  const cards = await ask(page, RESULT_FOCUS_PROBE);
+  const list = cards.filter({
+    has: page.getByRole("heading", { name: "최근 주문 12건" }),
+  });
+  const total = cards.filter({
+    has: page.getByRole("heading", { name: "이번 달 합계" }),
+  });
+  const more = list.getByTestId("result-toggle");
+  const details = total.getByRole("button", { name: "내역 3건" });
+  const footer = list.getByText("전체 12건 합계");
+  const visibleItems = list.getByRole("listitem");
+
+  await expect(list).toHaveAttribute("data-layout", "list");
+  await expect(visibleItems).toHaveCount(5);
+  await expect(visibleItems.last()).toContainText("주문 5");
+  await expect(more).toHaveText("나머지 7건 더 보기");
+  expect((await more.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await expect(footer).toBeVisible();
+  await expect(list.getByText("78,000원", { exact: true })).toHaveCount(1);
+  await expect(list.getByTestId("result-total")).toHaveCount(0);
+  await expect(total.getByTestId("result-total")).toHaveText("6,000원");
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+  await expect(total.getByRole("listitem")).toHaveCount(0);
+  await shoot(page, list, testInfo, "list");
+
+  await more.click();
+  await expect(more).toHaveText("접기");
+  await expect(visibleItems).toHaveText(
+    Array.from({ length: 12 }, (_, i) => new RegExp(`주문 ${i + 1}`)),
+  );
+  await expect(footer).toBeVisible();
+  await expect(total.getByRole("listitem")).toHaveCount(0);
+  await details.click();
+  await expect(total.getByRole("listitem")).toHaveCount(3);
+  await more.click();
+  await expect(visibleItems).toHaveCount(5);
+  await expect(total.getByRole("listitem")).toHaveCount(3);
+  await details.click();
+  await expect(total.getByRole("listitem")).toHaveCount(0);
+});
+
+test("내역이 5건이면 모두 펼치고 합계가 없으면 합계 줄을 숨긴다", async ({
+  page,
+}) => {
+  const card = await ask(page, RESULT_SHORT_LIST_PROBE);
+  await expect(card).toHaveAttribute("data-layout", "list");
+  await expect(card.getByRole("listitem")).toHaveCount(5);
+  await expect(card.getByTestId("result-toggle")).toHaveCount(0);
+  await expect(card.getByText(/합계/)).toHaveCount(0);
+});
 
 test("결제 내역 답은 결론 문장과 합계가 큰 영수증 카드로 보인다 @both", async ({
   page,
