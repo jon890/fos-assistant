@@ -550,7 +550,7 @@ public class LoginCards {
         // 원래 사이트로 돌아온 뒤의 카드는 원래 사이트의 남은 단계라 계정 사이트 머리줄을 달지 않는다
         LoginCardState.Provider provider = stage == null || stage.account == null || stage.returned != null || entry.finished
             || stage.accountSite.equals(entry.site) ? null
-            : new LoginCardState.Provider(stage.accountSite, LoginSites.name(stage.accountSite), stage.name);
+                : new LoginCardState.Provider(stage.accountSite, LoginSites.name(stage.accountSite), stage.name);
         return new LoginCardState(entry.site, LoginSites.name(entry.site), step, fields, entry.notice, tab, entry.finished ? null : approval, List.of(),
             provider, null);
     }

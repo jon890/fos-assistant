@@ -55,9 +55,9 @@ public class ProviderSteps {
     /** 기다리는 시간이다. 테스트가 줄인다. */
     private volatile Timing timing = Timing.DEFAULT;
 
-
     /** 고리가 누른 뒤 판단 답을 따라가는 상한은 기다림 상한의 이 배수다. 판단 한 번이 몇 초 걸려 화면 몇 개를 거치는 동안을 덮는다. */
     private static final int TRACK_LIMITS = 4;
+
 
     /** 읽기 간격, 넘어가는 중인 화면을 다시 보는 간격, 판단이 넘어가는 중이라고 답할 때 기다리는 상한, 누른 뒤 화면이 바뀌기를 기다리는 상한이다. */
     private record Timing(Duration poll, Duration stable, Duration moving, Duration limit) {
@@ -140,7 +140,6 @@ public class ProviderSteps {
         }
         return notEnded(given);
     }
-
 
 
     /** 간편 로그인으로 연 팝업과 새 탭의 칸을 비우고 닫은 뒤 지킴을 놓는다. 닫힌 것을 확인하지 못한 탭은 지킴을 쥔 채 남긴다. 던지지 않는다. */

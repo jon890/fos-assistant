@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.domain;
 
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
+import java.util.Locale;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -24,7 +25,7 @@ public final class JudgeKeys {
      */
     public static String of(LoginScreenDigest digest, int presses, JudgeQuestion question) {
         String key = of(digest.fingerprint(), presses);
-        return question == null || question == JudgeQuestion.FIRST ? key : key + "@" + question.name().toLowerCase(java.util.Locale.ROOT);
+        return question == null || question == JudgeQuestion.FIRST ? key : key + "@" + question.name().toLowerCase(Locale.ROOT);
     }
 
 

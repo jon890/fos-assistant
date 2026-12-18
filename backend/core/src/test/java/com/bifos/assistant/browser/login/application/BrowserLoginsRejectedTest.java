@@ -485,5 +485,4 @@ class BrowserLoginsRejectedTest {
         assertThat(card.siteMessage()).isEqualTo(SITE_TEXT);
     }
 
-
 }

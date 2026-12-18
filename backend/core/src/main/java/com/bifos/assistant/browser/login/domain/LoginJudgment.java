@@ -135,7 +135,6 @@ public record LoginJudgment(
         public static final Flow NONE = new Flow(false, null, false, null);
     }
 
-
     /** 화면이 어느 서비스의 것인가다. */
     public enum Service {
         /** 로그인하려는 원래 사이트다. */
@@ -143,7 +142,6 @@ public record LoginJudgment(
         /** 간편 로그인 제공자(계정 사이트)다. */
         PROVIDER
     }
-
 
     /** 승인 화면의 단추 하나다. {@code use} 는 쓰임 목록 밖이면 null 이다. */
     public record Button(int n, ButtonUse use) {
