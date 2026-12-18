@@ -1,10 +1,12 @@
 import { expect, test } from "./fixtures.ts";
 
 /**
- * 맡길 일 탭의 범주 칩과 카드 아이콘(docs/features/chat/single-chat-ui/spec.md REQ5, DECISION55), 상세 창과 시작 글
- * (docs/features/agent/task-catalog/spec.md REQ2, REQ3)을 본다.
- * 묶음 판정은 Control Plane 테스트가 보므로 여기서는 응답을 정해 두고 화면만 본다.
+ * 할 일 화면 「추천」 탭의 템플릿 카드다. 범주 칩과 카드 아이콘(docs/features/chat/single-chat-ui/spec.md REQ5, DECISION55), 상세 창과
+ * 시작 글(docs/features/agent/task-catalog/spec.md REQ2, REQ3, REQ31)을 본다. 연결이 필요한 템플릿은 이 탭에 없고 연결 화면의 예시가
+ * 보인다(`connector-examples.spec.ts`). 묶음 판정은 Control Plane 테스트가 보므로 여기서는 응답을 정해 두고 화면만 본다.
  */
+
+const RECOMMEND = "/todo?tab=recommend";
 
 const card = (
   id: string,
@@ -51,38 +53,36 @@ const BOARD = {
 test.beforeEach(async ({ page }, testInfo) => {
   if (testInfo.project.name === "mobile")
     await page.setViewportSize({ width: 360, height: 780 });
+  // 비서의 제안은 `todo-recommend.spec.ts` 가 본다. 여기서는 그날 제안이 없게 둔다.
+  await page.route("**/api/task-catalog/suggestions/prepare", (route) =>
+    route.fulfill({ json: { state: "NONE", cards: [] } }),
+  );
 });
 
-test("범주 칩으로 범주를 고르면 두 묶음이 함께 좁혀지고 카드마다 아이콘이 보인다 @both", async ({
+test("범주 칩으로 범주를 고르면 템플릿이 좁혀지고 카드마다 아이콘이 보이며, 연결이 필요한 템플릿과 그 범주는 없다 @both", async ({
   page,
 }, testInfo) => {
   const width = page.viewportSize()!.width;
   await page.route("**/api/use-cases", (route) =>
     route.fulfill({ json: BOARD }),
   );
-  await page.goto("/use-cases");
+  await page.goto(RECOMMEND);
 
   const chips = page
     .getByRole("group", { name: "범주" })
     .getByTestId("use-case-category");
-  // 카드가 있는 범주만 정한 순서대로, 모르는 범주는 「그 밖」 이다.
-  await expect(chips).toHaveText([
-    "전체",
-    "일상",
-    "메일",
-    "글쓰기",
-    "돈·투자",
-    "그 밖",
-  ]);
+  // 지금 맡길 수 있는 카드가 있는 범주만 정한 순서대로, 모르는 범주는 「그 밖」 이다. 연결이 필요한 카드만 있는 「돈·투자」 는 없다.
+  await expect(chips).toHaveText(["전체", "일상", "메일", "글쓰기", "그 밖"]);
   await expect(chips.first()).toHaveAttribute("aria-pressed", "true");
   const available = page.getByTestId("use-case-available");
-  const connectable = page.getByTestId("use-case-connectable");
   await expect(available).toHaveCount(4);
-  await expect(connectable).toHaveCount(2);
   await expect(
     page.getByRole("heading", { name: "지금 맡길 수 있어요 4" }),
   ).toBeVisible();
-  await expect(connectable.first()).toContainText("토스증권 연결 필요");
+  await expect(page.getByText("오늘 내 보유 종목 보기")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: /연결하면 맡길 수 있어요/ }),
+  ).toHaveCount(0);
 
   const icons = available.getByTestId("use-case-icon");
   await expect(icons.nth(0)).toHaveAttribute("data-icon", "cloud-sun");
@@ -107,27 +107,15 @@ test("범주 칩으로 범주를 고르면 두 묶음이 함께 좁혀지고 카
     "true",
   );
   await expect(available).toHaveText([/보낼 글 다듬기/]);
-  await expect(connectable).toHaveText([/보낼 메일 초안 쓰기/]);
-  await expect(
-    page.getByRole("heading", { name: "연결하면 맡길 수 있어요 1" }),
-  ).toBeVisible();
+  await expect(page.getByText("보낼 메일 초안 쓰기")).toHaveCount(0);
   await page.screenshot({
     path: testInfo.outputPath(`use-cases-writing-${width}.png`),
     fullPage: true,
     animations: "disabled",
   });
 
-  // 한 묶음에만 있는 범주는 다른 묶음의 머리를 그리지 않는다.
-  await chips.filter({ hasText: "돈·투자" }).click();
-  await expect(available).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: /지금 맡길 수 있어요/ }),
-  ).toHaveCount(0);
-  await expect(connectable).toHaveText([/오늘 내 보유 종목 보기/]);
-
   await chips.filter({ hasText: "전체" }).click();
   await expect(available).toHaveCount(4);
-  await expect(connectable).toHaveCount(2);
 });
 
 test("범주가 하나뿐이면 칩 줄을 그리지 않는다", async ({ page }) => {
@@ -141,7 +129,7 @@ test("범주가 하나뿐이면 칩 줄을 그리지 않는다", async ({ page }
       },
     }),
   );
-  await page.goto("/use-cases");
+  await page.goto(RECOMMEND);
   await expect(page.getByTestId("use-case-available")).toHaveCount(1);
   await expect(page.getByRole("group", { name: "범주" })).toHaveCount(0);
 });
@@ -207,9 +195,9 @@ test("카드를 누르면 상세 창이 목표 글과 번호 단계를 보이고
   await page.route("**/api/use-cases", (route) =>
     route.fulfill({ json: DETAIL_BOARD }),
   );
-  await page.goto("/use-cases");
+  await page.goto(RECOMMEND);
   await expect(
-    page.getByRole("heading", { name: "맡길 일", level: 1 }),
+    page.getByRole("heading", { name: "할 일", level: 1 }),
   ).toBeVisible();
 
   // 새 범주 「여행」 칩이 보이고, 고르면 여행 카드만 남는다.
@@ -264,31 +252,6 @@ test("카드를 누르면 상세 창이 목표 글과 번호 단계를 보이고
   await expect(page.getByTestId("use-case-available")).toHaveText([
     /주말 나들이 코스/,
   ]);
-  await expect(page.getByTestId("use-case-connectable")).toHaveCount(0);
-});
-
-test("연결이 필요한 카드의 상세 창은 시작하기 대신 연결하기를 보이고 누르면 기본 대화에서 그 플러그인 연결을 부탁한다", async ({
-  page,
-}) => {
-  await page.route("**/api/use-cases", (route) =>
-    route.fulfill({ json: DETAIL_BOARD }),
-  );
-  await page.goto("/use-cases");
-  await page
-    .getByTestId("use-case-connectable")
-    .filter({ hasText: "답장할 메일 골라내기" })
-    .getByRole("button")
-    .click();
-
-  const detail = page.getByRole("dialog");
-  await expect(detail.getByTestId("use-case-detail-step")).toHaveCount(3);
-  await expect(detail.getByRole("button", { name: "시작하기" })).toHaveCount(0);
-  await detail.getByRole("button", { name: "연결하기" }).click();
-
-  // 연결 화면 대신 기본 대화에서 「○○ 연결해 줘」 를 보낸다(chat-service-connection spec DECISION16)
-  const bubble = page.getByTestId("user-message");
-  await expect(bubble).toHaveCount(1);
-  await expect(bubble).toHaveText(/Gmail 연결해 줘/);
 });
 
 test("시작하기를 누르면 기본 대화로 옮겨 내 말풍선에 목표 글과 번호 단계가 함께 보인다", async ({
@@ -297,7 +260,7 @@ test("시작하기를 누르면 기본 대화로 옮겨 내 말풍선에 목표 
   await page.route("**/api/use-cases", (route) =>
     route.fulfill({ json: DETAIL_BOARD }),
   );
-  await page.goto("/use-cases");
+  await page.goto(RECOMMEND);
   await page
     .getByTestId("use-case-available")
     .filter({ hasText: "상품 비교해서 고르기" })
@@ -338,7 +301,7 @@ test("답이 도는 중에 시작하기를 누르면 목표 글과 단계가 대
     .click();
   await hermes.waitForHeldRun();
 
-  await page.goto("/use-cases");
+  await page.goto(RECOMMEND);
   await page
     .getByTestId("use-case-available")
     .filter({ hasText: "상품 비교해서 고르기" })

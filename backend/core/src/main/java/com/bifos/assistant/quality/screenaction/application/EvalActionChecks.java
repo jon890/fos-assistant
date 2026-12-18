@@ -148,7 +148,10 @@ public class EvalActionChecks {
         if (expect.browserOwner() != null && Arrays.stream(BrowserOwner.values()).noneMatch(owner -> owner.name().equals(expect.browserOwner()))) {
             throw invalid(name, "question " + question.id() + " expects an unknown browser owner " + expect.browserOwner());
         }
-        requireAction(name, question, expect.askResumed(), EvalActionType.ASK_ANSWER, "askResumed");
+        // answerIfAsked 도 열린 질문 카드에 답하는 동작을 실행한다.
+        if (question.turns().stream().noneMatch(EvalTurn::answerIfAsked)) {
+            requireAction(name, question, expect.askResumed(), EvalActionType.ASK_ANSWER, "askResumed");
+        }
         // 다시 시도도 그 줄을 확인한다
         if (question.turns().stream().noneMatch(turn -> turn.has(EvalActionType.APPROVAL_RETRY))) {
             requireAction(name, question, expect.approvalAcknowledged(), EvalActionType.APPROVAL_CLOSE, "approvalAcknowledged");

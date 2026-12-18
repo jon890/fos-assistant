@@ -1,5 +1,5 @@
 /**
- * 맡길 일 탭의 템플릿 카드다(single-chat-ui design 「사용 사례」, task-catalog design 「시작 글과 비서의 지시」). 묶음을 정하는 API 는 Control Plane 의 `GET /api/v1/use-cases`
+ * 할 일 화면 「추천」 탭과 연결 화면 예시의 템플릿 카드다(single-chat-ui design 「사용 사례」, task-catalog design 「시작 글과 비서의 지시」). 묶음을 정하는 API 는 Control Plane 의 `GET /api/v1/use-cases`
  * 다. Node 테스트가 읽는 런타임 모듈이라 다른 모듈을 import 하지 않는다(rule-59).
  */
 import type { components } from "@/lib/contracts/generated/control-plane";

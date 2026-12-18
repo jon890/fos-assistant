@@ -55,7 +55,7 @@ public class McpToolCatalog {
         Map.entry("file_space_search", "Search the user file space (my files) by words, kind, or date."),
         Map.entry("file_space_read", "Read the text of one file in the user file space (my files) by its link."),
         Map.entry("agent_list", "List agents the user can delegate work to, with their connectors and skills."),
-        Map.entry("agent_delegate", "Delegate a single task that has no parts to split to another agent."),
+        Map.entry("agent_delegate", "Delegate one task per unrelated result to another agent."),
         Map.entry("agent_delegate_steps", "Delegate one user task split into steps to other agents at once."),
         Map.entry("agent_status", "Check the status of delegated work and its agent executions."),
         Map.entry("agent_stop", "Stop delegated agent work, a subtask, or a single execution."),
@@ -65,7 +65,7 @@ public class McpToolCatalog {
         Map.entry("agent_plan_start", "Start a delegated agent plan after its login check when the server asks for it."),
         Map.entry("work_tree_list", "List or search work items on the user work tree board."),
         Map.entry("work_tree_read", "Read one work tree item with its steps, results, and linked notes."),
-        Map.entry("follow_up_propose", "Propose or record a follow-up the user must do or wait for."),
+        Map.entry("follow_up_propose", "Record a requested follow-up or propose an inferred follow-up."),
         Map.entry("follow_up_list", "List the follow-ups currently tracked for the user."),
         Map.entry("follow_up_done", "Mark a tracked follow-up as done."),
         Map.entry("task_list", "List the scheduled tasks of the user."),
@@ -180,7 +180,7 @@ public class McpToolCatalog {
                         + "(「할 일로 적어 둬」, 「챙겨 줘」) 예약 작업의 지시문이 적어 두라고 시킨 할 일이면 requested 를 true 로 준다. 그러면 바로 챙기는 "
                         + "할 일이 된다. 시키지 않았는데 스스로 판단한 후속 작업은 requested 없이 부른다. 그러면 제안으로 남고 사용자가 받아들여야 챙긴다. "
                         + "결과 글이 바로 챙기는지 제안인지 알려 주므로 그대로 알리고 답에 /now 링크를 붙인다. 대화에서 분명히 나온 일만 남기고, "
-                        + "같은 대화에서 거절한 것은 다시 제안하지 않는다. due_at 은 2026-10-05 나 2026-10-05T18:00 형식이다. "
+                        + "같은 대화에서 거절한 것은 다시 제안하지 않는다. due_at 은 2026-10-05 나 2026-10-05T18:00 형식이다. 직접 부탁한 할 일의 단순한 마감 날짜는 현재 날짜로 직접 계산하고, 날짜 계산만 위해 execute_code 나 terminal 을 부르지 않는다. "
                         + "isError 면 남기지 못한 것이다. 남겼다고 말하지 않는다.",
                     "inputSchema",
                     Map.of(

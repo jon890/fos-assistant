@@ -47,7 +47,7 @@ public class McpAskTool {
 
     private static final String DESCRIPTION = "다른 에이전트가 맡긴 일을 하는 중에 확실하지 않아 사람이 정해야 하는 것이 생기면 부른다. 결과 글에 질문을 쓰지 않고 이 도구로 묻는다. "
         + "질문은 그 일의 카드에 질문 카드로 보이고, 부른 뒤에는 지금까지 한 것을 짧게 정리하고 이 실행을 끝낸다. 사람이 답하면 같은 session 으로 답이 와서 멈춘 단계부터 이어 간다. "
-        + "그때 브라우저 화면은 그사이 바뀌었을 수 있으니 다시 열어 확인한다. "
+        + "그때 브라우저 화면은 그사이 바뀌었을 수 있으니 다시 열어 확인한다. 같은 session 에서 받은 답이나 앞 단계의 결과에 사용자가 이미 정한 조건은 다시 묻지 않고 그 선택으로 진행한다. 단계 결과에 사용자 선택을 써 뒤 단계에 넘긴다. "
         + "questions 는 1~" + AskContent.MAX_QUESTIONS + "개다. 질문마다 text(묻는 문장), why(사람이 이 일의 흐름을 보지 않고도 알도록 왜 묻는지 한 줄), "
         + "header(짧은 이름표, 선택)를 넣는다. 고를 것이 있으면 options(1~" + AskContent.MAX_OPTIONS + "개, label 과 선택 description, emoji)를 주고, "
         + "권장 선택지 하나에 recommended 를 true 로 두며(multiple 이면 권장 조합 여럿) reason 에 권장 이유를 쓴다. 선택지가 없으면 직접 입력 칸만 보이고 reason 을 넣지 않는다. "

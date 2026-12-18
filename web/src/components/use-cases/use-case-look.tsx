@@ -2,7 +2,6 @@ import {
   ChartLine,
   CloudSun,
   FileText,
-  History,
   HeartPulse,
   IdCard,
   Inbox,
@@ -127,15 +126,6 @@ export function SuggestionIcon({ category }: { category: string }) {
       )}
     >
       <Icon aria-hidden className="size-5" />
-    </span>
-  );
-}
-
-/** 「이어서 하기」 카드의 아이콘 상자다. 하다 만 일은 범주가 없어 한 모양이다 */
-export function ResumeIcon() {
-  return (
-    <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary-soft text-primary">
-      <History aria-hidden className="size-5" />
     </span>
   );
 }
