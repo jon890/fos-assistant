@@ -34,7 +34,11 @@ import {
   adminToken,
   call,
 } from "../../infra/local/api.ts";
-import { writeBundles } from "../../infra/local/local-stack.ts";
+import {
+  ensureModelRoute,
+  pinnedModelProblem,
+  writeBundles,
+} from "../../infra/local/local-stack.ts";
 import type { EvalView, ItemUsage } from "./run-eval.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -814,6 +818,13 @@ async function main(argv: string[]): Promise<number> {
     );
     if (up.status !== 0) throw new RegressError("local-stack up 이 실패했다");
   }
+  // 고정한 모델은 바꾸지 않는다. 쓸 수 없는 provider 로 모든 칸을 실패시키기 전에 멈춘다
+  const pinProblem = pinnedModelProblem(values.provider);
+  if (pinProblem)
+    throw new RegressError(
+      `--provider ${values.provider} 를 지금 쓸 수 없다. 지금 쓰는 모델은 ${pinProblem}. 모델 고정 없이 돌리면 쓸 수 있는 provider 로 돈다`,
+    );
+  await ensureModelRoute();
   let token = adminToken();
   await ensureEvaluationUser(token);
 

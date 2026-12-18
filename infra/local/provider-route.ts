@@ -1,0 +1,404 @@
+// 로컬 슬롯의 공용 모델이 한도에 걸리면 한도가 남은 provider 로 바꾸고, 풀리면 되돌린다. 운영 제품은 이렇게 하지 않는다.
+// 쓰는 법과 범위는 README.md 의 "모델 계정" 이 갖는다.
+//
+// 한도는 모델을 불러 확인하지 않는다. Hermes 가 공용 로그인 파일(auth.json)에 적는 한도 기록을 읽는다.
+// 바꾸는 것은 둘이다. 그룹 모델 단계표(대화, 판단 실행, 평가가 쓴다)와 Hermes 설정의 model 절(모델을 정하지 않은 실행과 보조 호출이 쓴다).
+// Hermes 의 fallback_providers 는 쓰지 않는다. 한도가 아닌 실패까지 다른 모델로 넘겨 결함을 가리고, 판정 profile 은 그 칸이 비어야 준비된 것으로 친다.
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import { LocalApiError, adminToken, call } from "./api.ts";
+
+export type Model = { provider: string; model: string };
+
+export type LocalProvider = Model & {
+  /** `local-stack.ts login <이름>` 의 이름이다. */
+  login: string;
+  label: string;
+};
+
+/** 앞의 것부터 쓴다. 첫 줄이 로컬 기본 모델이다. 모두 Hermes root 에 한 번 로그인해 모든 슬롯이 함께 쓰는 계정이다. */
+export const LOCAL_PROVIDERS: readonly LocalProvider[] = [
+  {
+    provider: "openai-codex",
+    model: "gpt-6.2-sol",
+    login: "codex",
+    label: "Codex",
+  },
+  { provider: "xai-oauth", model: "grok-4.7", login: "grok", label: "Grok" },
+];
+
+export type ProviderState =
+  | { kind: "ready" }
+  /** 로그인이 없거나 끊겨 다시 로그인해야 한다. */
+  | { kind: "login" }
+  | { kind: "limited"; until: number };
+
+type AuthEntry = {
+  last_status?: string | null;
+  last_status_at?: number | string | null;
+  last_error_reset_at?: number | string | null;
+};
+
+/** 풀리는 시각이 적히지 않은 한도 기록을 다시 써 볼 때까지의 시간이다. */
+const UNKNOWN_RESET_MS = 60 * 60_000;
+
+/** Hermes 가 적은 시각(초 단위 숫자나 ISO 글)을 밀리초로 읽는다. */
+function timeOf(value: number | string | null | undefined): number | undefined {
+  if (typeof value === "number") return value * 1000;
+  if (typeof value !== "string") return undefined;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
+/** auth.json 의 내용으로 provider 마다 지금 쓸 수 있는지 정한다. 토큰 값은 보지 않는다. */
+export function providerStates(
+  auth: {
+    providers?: Record<string, unknown>;
+    credential_pool?: Record<string, AuthEntry[]>;
+  },
+  now: number,
+): Map<string, ProviderState> {
+  return new Map(
+    LOCAL_PROVIDERS.map(({ provider }): [string, ProviderState] => {
+      const entries = auth.credential_pool?.[provider] ?? [];
+      if (entries.length === 0)
+        return [
+          provider,
+          { kind: auth.providers?.[provider] ? "ready" : "login" },
+        ];
+      const limits: number[] = [];
+      for (const entry of entries) {
+        if (entry.last_status === "dead") continue;
+        if (entry.last_status !== "exhausted")
+          return [provider, { kind: "ready" }];
+        const until =
+          timeOf(entry.last_error_reset_at) ??
+          (timeOf(entry.last_status_at) ?? now) + UNKNOWN_RESET_MS;
+        if (until <= now) return [provider, { kind: "ready" }];
+        limits.push(until);
+      }
+      return [
+        provider,
+        limits.length > 0
+          ? { kind: "limited", until: Math.min(...limits) }
+          : { kind: "login" },
+      ];
+    }),
+  );
+}
+
+/** 바꾸기 전 값과 우리가 쓴 값이다. 지금 값이 쓴 값과 같을 때만 되돌려, 그 사이 사람이 고친 값을 지우지 않는다. */
+export type Replaced = { before: Model; written: Model };
+
+const same = (a: Model, b: Model) =>
+  a.provider === b.provider && a.model === b.model;
+
+/**
+ * 한 자리(단계 하나나 설정 파일 하나)가 지금 가리킬 모델을 정한다.
+ * 원래 모델의 provider 를 쓸 수 있으면 원래 모델이고, 아니면 앞선 차례의 쓸 수 있는 provider 다.
+ * 이 파일이 모르는 provider 는 사람이 고른 것이라 건드리지 않는다. 쓸 수 있는 곳이 없으면 그대로 둔다.
+ */
+export function routeModel(
+  current: Model,
+  replaced: Replaced | undefined,
+  states: Map<string, ProviderState>,
+): { model: Model; replaced?: Replaced } {
+  const kept =
+    replaced && same(current, replaced.written) ? replaced : undefined;
+  const before = kept?.before ?? current;
+  const state = states.get(before.provider);
+  if (!state || state.kind === "ready") return { model: before };
+  const next = LOCAL_PROVIDERS.find(
+    (it) => states.get(it.provider)?.kind === "ready",
+  );
+  if (!next) return { model: current, replaced: kept };
+  const written = { provider: next.provider, model: next.model };
+  return { model: written, replaced: { before, written } };
+}
+
+/** Hermes 설정의 최상위 `model:` 절에서 provider 와 기본 모델을 읽는다. 둘 중 하나라도 없으면 undefined 다. */
+export function readModelSection(text: string): Model | undefined {
+  const section = /^model:\n((?:[ \t]+.*\n?)*)/m.exec(text)?.[1] ?? "";
+  const pick = (key: string) =>
+    new RegExp(`^ {2}${key}: *["']?([^\\s"'#]+)`, "m").exec(section)?.[1];
+  const provider = pick("provider");
+  const model = pick("default");
+  return provider && model ? { provider, model } : undefined;
+}
+
+/** 최상위 `model:` 절의 provider 와 기본 모델만 바꾼다. 다른 줄은 그대로다. */
+export function withModelSection(text: string, next: Model): string {
+  return text.replace(/^model:\n(?:[ \t]+.*\n?)*/m, (section) =>
+    section
+      .replace(/^( {2}provider:).*$/m, (_, key) => `${key} ${next.provider}`)
+      .replace(/^( {2}default:).*$/m, (_, key) => `${key} ${next.model}`),
+  );
+}
+
+type Tier = {
+  tier: string;
+  provider?: string | null;
+  model?: string | null;
+  reasoningEffort?: string | null;
+};
+type TierTable = { tiers: Tier[]; defaultTier: string | null };
+
+export type RouteState = {
+  tiers: Record<string, Replaced>;
+  files: Record<string, Replaced>;
+  /** 마지막으로 남긴 로그 줄이다. 같은 줄을 주기마다 되풀이하지 않으려고 둔다. */
+  notice?: string;
+};
+
+/** 단계표의 칸마다 모델을 정한다. 추론 강도는 바꾸지 않는다. */
+export function routeTiers(
+  tiers: Tier[],
+  replaced: Record<string, Replaced>,
+  states: Map<string, ProviderState>,
+): { tiers: Tier[]; replaced: Record<string, Replaced>; changed: boolean } {
+  const kept: Record<string, Replaced> = {};
+  let changed = false;
+  const next = tiers.map(({ tier, provider, model, reasoningEffort }) => {
+    if (!provider || !model) return { tier, provider, model, reasoningEffort };
+    const routed = routeModel({ provider, model }, replaced[tier], states);
+    if (routed.replaced) kept[tier] = routed.replaced;
+    if (!same(routed.model, { provider, model })) changed = true;
+    return { tier, ...routed.model, reasoningEffort };
+  });
+  return { tiers: next, replaced: kept, changed };
+}
+
+const kst = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Seoul",
+  dateStyle: "short",
+  timeStyle: "short",
+});
+
+/** status 와 로그에 쓸 한 줄이다. 어느 provider 와 모델로 도는지와 그 까닭을 담는다. */
+export function describeRoute(states: Map<string, ProviderState>): string {
+  const reason = LOCAL_PROVIDERS.flatMap(({ provider, label }) => {
+    const state = states.get(provider);
+    if (state?.kind === "limited")
+      return [`${label} 한도, ${kst.format(state.until)} KST 에 풀림`];
+    return state?.kind === "login" ? [`${label} 로그인 없음`] : [];
+  }).join(" / ");
+  const active = LOCAL_PROVIDERS.find(
+    (it) => states.get(it.provider)?.kind === "ready",
+  );
+  if (active)
+    return `${active.provider}/${active.model}${reason ? ` (${reason})` : ""}`;
+  const missing = LOCAL_PROVIDERS.find(
+    (it) => states.get(it.provider)?.kind === "login",
+  );
+  return `쓸 수 있는 모델 계정이 없다 (${reason})${missing ? `. 터미널에서 node infra/local/local-stack.ts login ${missing.login} 을 한 번 돌린다` : ""}`;
+}
+
+export type RoutePaths = {
+  /** 공용 로그인 파일이다. */
+  auth: string;
+  hermesHome: string;
+  /** 상태, 감시 표식을 두는 슬롯의 run 폴더다. */
+  run: string;
+};
+
+const stateFile = (paths: RoutePaths) => join(paths.run, "provider-route.json");
+const watchFile = (paths: RoutePaths) => join(paths.run, "provider-route.pid");
+
+export function readStates(
+  paths: RoutePaths,
+  now = Date.now(),
+): Map<string, ProviderState> {
+  return providerStates(
+    existsSync(paths.auth) ? JSON.parse(readFileSync(paths.auth, "utf-8")) : {},
+    now,
+  );
+}
+
+export function readRoute(paths: RoutePaths): RouteState {
+  const file = stateFile(paths);
+  return existsSync(file)
+    ? (JSON.parse(readFileSync(file, "utf-8")) as RouteState)
+    : { tiers: {}, files: {} };
+}
+
+/** 같은 폴더의 임시 파일에 쓰고 이름을 바꾼다. 읽는 쪽이 반만 쓴 파일을 보지 않는다. */
+function replaceFile(file: string, text: string, mode: number): void {
+  const draft = `${file}.route-${process.pid}`;
+  writeFileSync(draft, text, { mode });
+  renameSync(draft, file);
+}
+
+function writeRoute(paths: RoutePaths, state: RouteState): void {
+  replaceFile(stateFile(paths), JSON.stringify(state, null, 2) + "\n", 0o600);
+}
+
+/** Hermes root 와 profile 의 설정 파일이다. 첫 칸이 root 다. */
+function configFiles(hermesHome: string): string[] {
+  const profiles = join(hermesHome, "profiles");
+  return [
+    "config.yaml",
+    ...(existsSync(profiles)
+      ? readdirSync(profiles)
+          .sort()
+          .map((name) => join("profiles", name, "config.yaml"))
+      : []),
+  ].filter((name) => existsSync(join(hermesHome, name)));
+}
+
+/**
+ * Hermes 설정 파일들의 model 절을 맞춘다.
+ * `save` 는 파일을 바꾸기 전과 바꾼 뒤에 부른다. 바꾸기 전에는 옛 기록과 새 기록을 함께 남긴다.
+ * 중간에 멈춰도 원래 모델의 기록이 남고, 지금 값과 맞지 않는 기록은 다음에 버려진다.
+ */
+export function routeConfigs(
+  hermesHome: string,
+  state: RouteState,
+  states: Map<string, ProviderState>,
+  save: () => void,
+): void {
+  const kept: Record<string, Replaced> = {};
+  const writes: (() => void)[] = [];
+  for (const name of configFiles(hermesHome)) {
+    const file = join(hermesHome, name);
+    const text = readFileSync(file, "utf-8");
+    const current = readModelSection(text);
+    if (!current) continue;
+    // 바꾼 동안 만든 profile 은 바꾼 root 설정을 물려받는다. root 의 원래 값으로 되돌려야 한다
+    const routed = routeModel(
+      current,
+      state.files[name] ?? state.files["config.yaml"],
+      states,
+    );
+    if (routed.replaced) kept[name] = routed.replaced;
+    if (same(routed.model, current)) continue;
+    writes.push(() =>
+      replaceFile(
+        file,
+        withModelSection(text, routed.model),
+        statSync(file).mode & 0o777,
+      ),
+    );
+  }
+  state.files = { ...state.files, ...kept };
+  save();
+  for (const write of writes) write();
+  state.files = kept;
+  save();
+}
+
+/**
+ * 한도 기록을 읽어 단계표와 설정을 한 번 맞춘다. 모델이 바뀌었거나 쓸 곳이 없어졌으면 로그 한 줄을 남긴다.
+ * `defaults` 를 주면 빈 단계표를 그 값으로 채운다.
+ */
+export async function syncRoute(
+  paths: RoutePaths,
+  log: (message: string) => void,
+  defaults?: TierTable,
+  request = call,
+  token = adminToken,
+): Promise<void> {
+  const states = readStates(paths);
+  const state = readRoute(paths);
+  const save = () => writeRoute(paths, state);
+  routeConfigs(paths.hermesHome, state, states, save);
+
+  const auth = token();
+  const read = await request(auth, "GET", "/admin/model-tiers");
+  if (!read.ok)
+    throw new LocalApiError(
+      `그룹 모델 단계표를 읽지 못했다 (HTTP ${read.status})`,
+    );
+  const view = (await read.json()) as {
+    tiers: Tier[];
+    groupDefaultTier: string | null;
+  };
+  const empty =
+    view.groupDefaultTier === null && !view.tiers.some((it) => it.provider);
+  const table: TierTable =
+    empty && defaults
+      ? defaults
+      : { tiers: view.tiers, defaultTier: view.groupDefaultTier };
+  const routed = routeTiers(table.tiers, state.tiers, states);
+  if (routed.changed || table === defaults) {
+    state.tiers = { ...state.tiers, ...routed.replaced };
+    save();
+    const saved = await request(auth, "PUT", "/chat/model-tiers/group", {
+      tiers: routed.tiers,
+      defaultTier: table.defaultTier,
+    });
+    if (!saved.ok)
+      throw new LocalApiError(
+        `그룹 모델 단계표를 저장하지 못했다 (HTTP ${saved.status})`,
+      );
+  }
+  state.tiers = routed.replaced;
+  const notice = `모델 provider: ${describeRoute(states)}`;
+  if (notice !== state.notice) log(notice);
+  state.notice = notice;
+  save();
+}
+
+const WATCH_MS = 15_000;
+/** 이만큼 이어서 실패하면 슬롯이 없어진 것으로 보고 감시를 끝낸다. 15초마다 돌아 1시간이다. */
+const WATCH_FAILURES = 240;
+
+/** 감시가 도는지다. 감시는 돌 때마다 표식 파일의 시각을 고치므로, 오래된 표식은 죽은 감시다. */
+export function watchAlive(paths: RoutePaths, now = Date.now()): boolean {
+  const since = statSync(watchFile(paths), { throwIfNoEntry: false })?.mtimeMs;
+  return since !== undefined && now - since < 8 * WATCH_MS;
+}
+
+/** 감시를 멈춘다. 감시는 표식이 자기 것이 아니면 스스로 끝나므로 프로세스를 죽이지 않는다. */
+export function stopWatch(paths: RoutePaths): void {
+  rmSync(watchFile(paths), { force: true });
+}
+
+/**
+ * 슬롯이 떠 있는 동안 주기마다 맞춘다. 표식이 없어지거나 다른 감시의 것이 되면 끝난다.
+ * Control Plane 이 내려가 있거나 파일을 쓰는 중이라 실패하면 다음 주기에 다시 한다. 같은 실패는 한 번만 적는다.
+ * 실패가 WATCH_FAILURES 번 이어지면 끝낸다. 다음 up 이나 회귀 실행이 다시 띄운다.
+ */
+export async function watchRoute(
+  paths: RoutePaths,
+  log: (message: string) => void,
+  sync = syncRoute,
+  wait: (ms: number) => Promise<unknown> = sleep,
+): Promise<void> {
+  const file = watchFile(paths);
+  const id = String(process.pid);
+  const mine = () => existsSync(file) && readFileSync(file, "utf-8") === id;
+  writeFileSync(file, id);
+  let failure = "";
+  let failures = 0;
+  while (mine()) {
+    try {
+      await sync(paths, log);
+      failure = "";
+      failures = 0;
+    } catch (error) {
+      failures += 1;
+      if (failures >= WATCH_FAILURES) {
+        log("Control Plane 이 오래 답하지 않아 모델 provider 감시를 끝낸다");
+        if (mine()) stopWatch(paths);
+        return;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      if (message !== failure)
+        log(`모델 provider 를 맞추지 못했다: ${message}`);
+      failure = message;
+    }
+    if (mine()) utimesSync(file, new Date(), new Date());
+    await wait(WATCH_MS);
+  }
+}
