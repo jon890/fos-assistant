@@ -65,3 +65,10 @@ test("상세 창 단추는 맡길 수 있으면 시작하기, 연결 안 됨이�
   assert.equal(exampleAction(waiting, "NEEDS_RECONNECT"), "wait");
   assert.equal(exampleAction(waiting, "READY"), "wait");
 });
+
+test("화면을 연 뒤 끊었거나 끊기가 멈춰 위 묶음의 옛 값이 남아도 연결됨이 아니면 시작하기를 내지 않는다", () => {
+  const stale = { card: card("gmail", "a"), available: true };
+  assert.equal(exampleAction(stale, "DISCONNECTED"), "connect");
+  assert.equal(exampleAction(stale, "PENDING"), "wait");
+  assert.equal(exampleAction(stale, "NEEDS_RECONNECT"), "wait");
+});

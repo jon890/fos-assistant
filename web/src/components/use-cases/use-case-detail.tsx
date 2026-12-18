@@ -10,10 +10,9 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import type { ExampleAction } from "@/lib/connector-examples";
 import { withParticle } from "@/lib/korean-particle";
 import type { ResumeCard, SuggestionCard } from "@/lib/task-catalog";
-import type { UseCaseCard } from "@/lib/use-cases";
+import type { TemplateAction, UseCaseCard } from "@/lib/use-cases";
 import {
   ResumeDetail,
   SuggestionDetail,
@@ -121,7 +120,7 @@ export function TemplateDetail({
   onConnect,
 }: {
   card: UseCaseCard | null;
-  action: ExampleAction;
+  action: TemplateAction;
   open: boolean;
   onOpenChange(next: boolean): void;
   onStart(card: UseCaseCard): void;
@@ -148,7 +147,7 @@ function DetailBody({
   onConnect,
 }: {
   card: UseCaseCard;
-  action: ExampleAction;
+  action: TemplateAction;
   onStart(card: UseCaseCard): void;
   onConnect(card: UseCaseCard): void;
 }) {

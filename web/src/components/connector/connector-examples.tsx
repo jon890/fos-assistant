@@ -2,7 +2,7 @@
 
 import { ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { TemplateDetail } from "@/components/use-cases/use-case-detail";
 import { CardIcon } from "@/components/use-cases/use-case-look";
 import type { ConnectorSummary } from "@/lib/connection";
@@ -43,6 +43,8 @@ export function useConnectorExamples(
   connect: (connector: ConnectorSummary) => void,
 ): {
   of(connector: ConnectorSummary): ConnectorExample[];
+  /** 템플릿 묶음을 다시 읽는다. 끊기 뒤 연결 목록과 함께 부른다 */
+  reload(): void;
   open(connector: ConnectorSummary, example: ConnectorExample): void;
   view: ReactNode;
 } {
@@ -53,12 +55,14 @@ export function useConnectorExamples(
   > | null>(null);
   const [detail, setDetail] = useState<OpenExample | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
-  useEffect(() => {
+  const reload = useCallback(() => {
     void readExamples().then(setGrouped);
   }, []);
+  useEffect(reload, [reload]);
 
   return {
     of: (connector) => examplesFor(grouped, connector),
+    reload,
     open(connector, example) {
       setDetail({ connector, example });
       setDetailOpen(true);

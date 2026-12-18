@@ -1,8 +1,8 @@
 /**
  * 연결 화면 서비스 카드의 예시다(task-catalog design 「연결 화면의 예시(PR8)」). 연결 목록 계약에 템플릿 목록이 없어 템플릿 묶음 API
- * (`GET /api/use-cases`)의 두 묶음에서 서비스마다 고른다. Node 테스트가 읽는 런타임 모듈이라 다른 모듈을 import 하지 않는다(rule-59).
+ * (`GET /api/use-cases`)의 두 묶음에서 서비스마다 고른다. Node 테스트가 읽는 런타임 모듈이라 런타임 import 를 두지 않는다(rule-59).
  */
-import type { UseCaseCard, UseCases } from "@/lib/use-cases";
+import type { TemplateAction, UseCaseCard, UseCases } from "@/lib/use-cases";
 
 /** 카드에 처음 보이는 예시 수다. 넷째부터는 「모두 보기」 로 편다(task-catalog spec DECISION46) */
 export const EXAMPLES_SHOWN = 3;
@@ -47,14 +47,13 @@ export function examplesHeading(myStatus: string): string {
 
 /**
  * 상세 창의 단추다(task-catalog spec DECISION55). 지금 맡길 수 있으면 「시작하기」, 연결하지 않았으면 「연결하기」, 연결했지만 아직 맡길 수
- * 없으면(준비 중, 반영 실패, 재시작 대기) 단추 없이 안내 한 줄이다.
+ * 없으면(준비 중, 반영 실패, 재시작 대기) 단추 없이 안내 한 줄이다. 템플릿 묶음은 화면을 연 때의 값이라, 위 묶음에 있어도 지금 연결 상태가
+ * 「연결됨」 이 아니면 시작하지 않는다(끊은 뒤나 끊기가 멈춘 뒤).
  */
-export type ExampleAction = "start" | "connect" | "wait";
-
 export function exampleAction(
   example: ConnectorExample,
   myStatus: string,
-): ExampleAction {
-  if (example.available) return "start";
-  return myStatus === "DISCONNECTED" ? "connect" : "wait";
+): TemplateAction {
+  if (myStatus === "DISCONNECTED") return "connect";
+  return example.available && myStatus === "READY" ? "start" : "wait";
 }

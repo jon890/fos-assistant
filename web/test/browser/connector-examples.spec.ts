@@ -226,3 +226,68 @@ test("템플릿 묶음을 읽지 못해도 연결 카드는 예시 없이 그대
     card(page, "네이버 쇼핑").getByTestId("connector-action"),
   ).toBeVisible();
 });
+
+test("연결한 서비스를 끊으면 템플릿 묶음을 다시 읽고, 그 카드 예시의 상세 창은 시작하기 대신 연결하기를 보인다", async ({
+  page,
+}) => {
+  await fakeRoutes(page);
+  let connectors = CONNECTORS;
+  await page.route("**/api/connectors", (route) =>
+    route.fulfill({ json: connectors }),
+  );
+  let disconnected = false;
+  let reads = 0;
+  await page.route("**/api/use-cases", (route) => {
+    reads += 1;
+    if (!disconnected) return route.fulfill({ json: USE_CASES });
+    // 끊은 뒤에는 Gmail 템플릿이 아래 묶음으로 옮겨 온다.
+    const gmail = USE_CASES.available.filter(
+      (item) => item.connectorId === "gmail",
+    );
+    return route.fulfill({
+      json: {
+        available: USE_CASES.available.filter(
+          (item) => item.connectorId !== "gmail",
+        ),
+        connectable: [...gmail, ...USE_CASES.connectable],
+      },
+    });
+  });
+  await page.route("**/api/connections/gmail", (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    disconnected = true;
+    connectors = CONNECTORS.map((item) =>
+      item.id === "gmail" ? { ...item, myStatus: "DISCONNECTED" } : item,
+    );
+    return route.fulfill({
+      json: {
+        connectorId: "gmail",
+        status: "DISCONNECTED",
+        secretPrefixes: {},
+        values: {},
+        checkedAt: null,
+        bindings: [],
+        undeclaredTools: 0,
+      },
+    });
+  });
+  await page.goto("/connections");
+  const gmail = card(page, "Gmail");
+  await expect(gmail.getByTestId("connector-example")).toHaveCount(3);
+  expect(reads).toBe(1);
+
+  await gmail.getByRole("button", { name: "Gmail 끊기" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "끊기" })
+    .click();
+  await expect(gmail.getByTestId("connector-examples-heading")).toHaveText(
+    "연결하면 할 수 있는 일",
+  );
+  await expect.poll(() => reads).toBe(2);
+
+  await gmail.getByTestId("connector-example").first().click();
+  const detail = page.getByTestId("use-case-detail");
+  await expect(detail.getByRole("button", { name: "연결하기" })).toBeVisible();
+  await expect(detail.getByRole("button", { name: "시작하기" })).toHaveCount(0);
+});
