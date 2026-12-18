@@ -2,7 +2,7 @@
 
 import { Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { approvalActionText, type LoginApproval } from "@/lib/handoff-login";
+import type { LoginApproval } from "@/lib/handoff-login";
 import { BRAND_BUTTON, LARGE_OUTLINE } from "./login-card-parts";
 
 /** 초를 `m:ss` 로 적는다. */
@@ -101,7 +101,7 @@ export function ApprovalPanel({
               disabled={busy}
               onClick={() => onAction(action.id)}
             >
-              {approvalActionText(action)}
+              {action.label}
             </Button>
           ))}
         </div>

@@ -194,6 +194,25 @@ test("로그인 라우트는 Control Plane 의 오류 코드를 정해 둔 문�
     message: handoffLogin.loginErrorMessage("BROWSER_LOGIN_BUSY"),
   });
 
+  const notDone = await (
+    await route(
+      Response.json(
+        { code: "BROWSER_LOGIN_NOT_DONE", message: "raw" },
+        { status: 409 },
+      ),
+      [],
+    )
+  ).POST(post(`{"password":"${SECRET}"}`), context);
+  assert.equal(
+    notDone.status,
+    409,
+    "끝나지 않았다는 거절을 502 로 바꾸지 않는다",
+  );
+  assert.deepEqual(await notDone.json(), {
+    code: "BROWSER_LOGIN_NOT_DONE",
+    message: handoffLogin.loginErrorMessage("BROWSER_LOGIN_NOT_DONE"),
+  });
+
   const broken = await (
     await route(Response.json({ step: "PASSWORD" }), [])
   ).POST(post(`{"password":"${SECRET}"}`), context);

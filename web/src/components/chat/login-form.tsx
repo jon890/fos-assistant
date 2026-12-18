@@ -4,7 +4,6 @@ import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
-  approvalActionText,
   withRo,
   type LoginApprovalAction,
   type LoginField,
@@ -155,11 +154,14 @@ export function LoginForm({
           {submitLabel(state?.siteName ?? "", reenter, oneTimeOnly, provider)}
         </Button>
       ) : null}
-      {(settled && !(approval && expired)) || state?.step === "NOT_LOGIN" ? (
-        <Button type="button" className={BRAND_BUTTON} onClick={onFinished}>
-          로그인을 마쳤어요
-        </Button>
-      ) : null}
+      <MainButtons
+        cannot={cannot}
+        finish={
+          (settled && !(approval && expired)) || state?.step === "NOT_LOGIN"
+        }
+        onFinished={onFinished}
+        onScreen={onScreen}
+      />
       {options.length > 0 ? (
         <div data-testid="login-card-options" className="space-y-2">
           {fields.length > 0 ? <Divider>또는</Divider> : null}
@@ -235,8 +237,45 @@ function FormNotice({ text }: { text: FormText }) {
 }
 
 /**
- * 카드 맨 아래다. 카드로 할 수 없는 화면이면 큰 「화면 열기」 를 주 단추로 두고, 아니면 작은 글 단추로 둔다. 다시 넣어 달라는
- * 단계에는 「저장 안 함」 만 둔다.
+ * 큰 단추다. 카드로 할 수 없는 화면이면 먼저 할 일인 「화면 열기」 가 앞의 주 단추이고 「로그인을 마쳤어요」 는 그 아래 테두리 단추다. 카드로 할 수 있는
+ * 화면이면 「로그인을 마쳤어요」 가 주 단추다.
+ */
+function MainButtons({
+  cannot,
+  finish,
+  onFinished,
+  onScreen,
+}: {
+  cannot: boolean;
+  /** 사람이 로그인을 마쳤다고 알릴 수 있는 단계다 */
+  finish: boolean;
+  onFinished: () => void;
+  onScreen: () => void;
+}) {
+  return (
+    <>
+      {cannot ? (
+        <Button type="button" className={BRAND_BUTTON} onClick={onScreen}>
+          화면 열기
+        </Button>
+      ) : null}
+      {finish ? (
+        <Button
+          type="button"
+          variant={cannot ? "outline" : undefined}
+          className={cannot ? `${LARGE_OUTLINE} justify-center` : BRAND_BUTTON}
+          onClick={onFinished}
+        >
+          로그인을 마쳤어요
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * 카드 맨 아래다. 카드로 할 수 없는 화면이면 큰 「화면 열기」 가 위(`MainButtons`)에 있어 두지 않고, 아니면 작은 글 단추로 둔다.
+ * 다시 넣어 달라는 단계에는 「저장 안 함」 만 둔다.
  */
 function FormFoot({
   cannot,
@@ -255,11 +294,6 @@ function FormFoot({
 }) {
   return (
     <>
-      {cannot ? (
-        <Button type="button" className={BRAND_BUTTON} onClick={onScreen}>
-          화면 열기
-        </Button>
-      ) : null}
       <div className="flex items-center justify-between gap-2">
         {reenter ? (
           // 원격 화면으로 로그인을 마쳤다. 저장하지 않고 맡긴 일을 이어 간다
@@ -327,7 +361,7 @@ function ChoiceButtons({
           disabled={busy}
           onClick={() => onPress(choice.id)}
         >
-          {approvalActionText(choice)}
+          {choice.label}
         </Button>
       ))}
     </div>
