@@ -1147,27 +1147,26 @@ function main(): number {
         "utf8",
       );
     // 이 검사에서 만든 서비스에만 신호를 보낸다. 중계 손님은 계속 합성 backend 주소를 사용한다.
-    emit(
-      JSON.parse(
-        docker(
-          [
-            ...asBackend,
-            "--pid",
-            "container:" + identifier,
-            "-e",
-            `PROBE_SERVICE_PID=${killed}`,
-            "-e",
-            `PROBE_KEY=${key}`,
-            "-e",
-            `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
-            image,
-            "--input-type=module",
-            "-",
-          ],
-          { input: reconnect },
-        ),
+    const reconnected = JSON.parse(
+      docker(
+        [
+          ...asBackend,
+          "--pid",
+          "container:" + identifier,
+          "-e",
+          `PROBE_SERVICE_PID=${killed}`,
+          "-e",
+          `PROBE_KEY=${key}`,
+          "-e",
+          `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
+          image,
+          "--input-type=module",
+          "-",
+        ],
+        { input: reconnect },
       ),
     );
+    emit(reconnected);
     const peak = inside(identifier, "heap_peak", [
       "-e",
       `PROBE_SERVICE_PID=${killed}`,
@@ -1216,6 +1215,7 @@ function main(): number {
       "probe-private-text",
       "probe-private-secret",
       "probe-private-dialog",
+      "probe-private-prompt-default",
       "probe-dialog",
       "Backspace",
       reading.image_prefix,
@@ -1224,11 +1224,16 @@ function main(): number {
         problems.push("동작 기록에 문서 내용이 남았다");
     }
     const records = linesBefore.map((line) => JSON.parse(line));
+    const handoffDialogSessions = reconnected.handoff_dialog_sessions;
     if (
+      !Number.isSafeInteger(handoffDialogSessions) ||
+      handoffDialogSessions < 1 ||
       records
         .filter((row) => row.op === "screen.stream")
         .map((row) => row.kind)
-        .join(",") !== "open,stopped,open,open,stopped"
+        .join(",") !==
+        "open,stopped,".repeat(handoffDialogSessions) +
+          "open,stopped,open,open,stopped"
     )
       problems.push("원격 화면의 열기와 닫기 기록이 다르다");
     if (
