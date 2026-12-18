@@ -4,12 +4,19 @@ import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
+  approvalActionText,
   withRo,
+  type LoginApprovalAction,
   type LoginField,
   type LoginProvider,
 } from "@/lib/handoff-login";
 import { ApprovalPanel } from "./approval-panel";
-import { BRAND_BUTTON, Divider, FootLink } from "./login-card-parts";
+import {
+  BRAND_BUTTON,
+  Divider,
+  FootLink,
+  LARGE_OUTLINE,
+} from "./login-card-parts";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
 import { hasProviderPick, ProviderPick } from "./login-consent";
 import {
@@ -130,16 +137,7 @@ export function LoginForm({
         </div>
       ) : null}
       <StepFoot login={login} fields={fields} requests={codeRequests} />
-      {settled ? (
-        <ApprovalPanel
-          approval={approval}
-          remainingSeconds={login.remainingSeconds}
-          expired={expired}
-          busy={sending}
-          onAction={login.pressApproval}
-          onRetry={login.retryApproval}
-        />
-      ) : null}
+      {settled ? <HumanStep login={login} /> : null}
       {sending ? (
         // 단추의 도는 표시는 화면 읽기가 알리지 않으므로 보내는 중을 따로 알린다
         <p className="sr-only" role="status">
@@ -278,5 +276,60 @@ function FormFoot({
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * 사람 할 일(`HUMAN`) 카드의 단추 부분이다. 서버가 승인 기다림 화면을 읽었을 때만 휴대폰 승인 패널을 그리고, 그 밖에는 판단이 고른 화면 단추를 화면 글
+ * 그대로 보인다. 누르면 서버가 같은 단추를 누른다(flow.md 「로그인 고리」).
+ */
+function HumanStep({ login }: { login: ReturnType<typeof useLoginCard> }) {
+  const { state, approval, expired, sending } = login;
+  if (approval)
+    return (
+      <ApprovalPanel
+        approval={approval}
+        remainingSeconds={login.remainingSeconds}
+        expired={expired}
+        busy={sending}
+        onAction={login.pressApproval}
+        onRetry={login.retryApproval}
+      />
+    );
+  return (
+    <ChoiceButtons
+      choices={state?.choices ?? []}
+      busy={sending}
+      onPress={login.pressApproval}
+    />
+  );
+}
+
+/** 판단이 고른 화면 단추다. 화면 글 그대로 보인다. */
+function ChoiceButtons({
+  choices,
+  busy,
+  onPress,
+}: {
+  choices: LoginApprovalAction[];
+  busy: boolean;
+  onPress: (id: string) => void;
+}) {
+  if (choices.length === 0) return null;
+  return (
+    <div data-testid="login-choices" className="space-y-2">
+      {choices.map((choice) => (
+        <Button
+          key={choice.id}
+          type="button"
+          variant="outline"
+          className={`${LARGE_OUTLINE} h-auto min-h-12 justify-center py-2.5 text-center whitespace-normal`}
+          disabled={busy}
+          onClick={() => onPress(choice.id)}
+        >
+          {approvalActionText(choice)}
+        </Button>
+      ))}
+    </div>
   );
 }

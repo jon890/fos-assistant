@@ -34,6 +34,8 @@ const STATE: LoginCardState = {
   siteMessage: null,
   saved: null,
   humanMethod: null,
+  humanTitle: null,
+  choices: [],
 };
 
 const ID = "0123456789abcdef";
@@ -52,6 +54,30 @@ const APPROVAL = {
     },
   ],
 };
+
+test("사람 할 일 카드의 화면 이름 글과 이어 가기 단추를 받고, 이어 가기 단추는 화면 글 그대로 보이며 금지 쓰임 단추가 오면 카드 상태를 버린다", () => {
+  const choice = {
+    id: "fedcba9876543210fedcba9876543210",
+    label: "기존 계정으로 로그인",
+    resend: false,
+    use: "CONTINUE",
+  };
+  const state = safeLoginCardState({
+    ...STATE,
+    step: "HUMAN",
+    humanTitle: "이미 가입한 계정이 있어요",
+    choices: [choice],
+  });
+
+  assert.equal(state?.humanTitle, "이미 가입한 계정이 있어요");
+  assert.deepEqual(state?.choices, [choice]);
+  assert.equal(approvalActionText(state!.choices[0]), "기존 계정으로 로그인");
+  assert.equal(
+    safeLoginCardState({ ...STATE, choices: [{ ...choice, use: "PAYMENT" }] }),
+    null,
+  );
+  assert.deepEqual(safeLoginCardState(STATE)?.choices, []);
+});
 
 test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받는다", () => {
   assert.deepEqual(safeLoginCardState(STATE), STATE);

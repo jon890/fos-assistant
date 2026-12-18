@@ -381,9 +381,14 @@ function bandText(
   const sub = (state && loginCardText(state)?.replace(/\.$/, "")) ?? "";
   // 사람 할 일은 판단이 쓴 안내 한 줄을 작은 줄로 쓴다. 승인, 퍼즐 같은 방식을 단계 이름으로 정해 쓰지 않는다
   // 제목은 무엇이 떴는지를 말한다(사용자 결정 2026-12-16). 방식을 모르면 사람 확인으로 쓴다
+  // 제목은 판단이 고른 화면 글 그대로, 없으면 판단이 쓴 방식, 그것도 없으면 단계 중립 문구 하나다. 웹이 단계 문구를 짓지 않는다(flow.md 「로그인 고리」)
   if (step === "HUMAN")
     return {
-      title: `${name} 화면에 ${state?.humanMethod ?? "사람 확인"}${subjectParticle(state?.humanMethod ?? "사람 확인")} 떴어요`,
+      title: state?.humanTitle
+        ? `${name}에 "${state.humanTitle}" 화면이 떴어요`
+        : state?.humanMethod
+          ? `${name} 화면에 ${state.humanMethod}${subjectParticle(state.humanMethod)} 떴어요`
+          : `${name} 로그인`,
       sub:
         state?.siteMessage?.replace(/\.$/, "") ??
         "화면에서 남은 로그인 단계를 마쳐 주세요",

@@ -34,8 +34,17 @@ const BUTTON_USE_NAMES = {
   CANCEL: "취소",
 } satisfies Record<string, string>;
 
-/** 판단이 고른 승인 단추의 쓰임이다. 웹이 한국어 이름을 정한다(설계 DECISION19). */
-export type LoginButtonUse = keyof typeof BUTTON_USE_NAMES;
+/**
+ * 판단이 고른 화면 단추의 쓰임이다. 이름이 있는 쓰임은 웹이 한국어 이름을 정하고(설계 DECISION19), 이어 가기(`CONTINUE`)는 화면 글을 그대로 보인다.
+ * 결제, 탈퇴, 동의, 비밀 드러냄은 계약의 금지 쓰임이라 서버가 카드에 보내지 않고, 오면 카드 모양 검사가 받지 않는다.
+ */
+export type LoginButtonUse =
+  | keyof typeof BUTTON_USE_NAMES
+  | "CONTINUE"
+  | "PAYMENT"
+  | "WITHDRAW"
+  | "CONSENT"
+  | "SECRET";
 
 /**
  * 승인 카드의 단추다. `id` 는 그 문서와 단추에 묶인 번호이고, 누르면 서버가 같은 문서의 같은 단추를 누른다. `use` 가 있으면 그 쓰임의 한국어
@@ -50,7 +59,9 @@ export type LoginApprovalAction = {
 
 /** 승인 단추에 보일 글이다. */
 export function approvalActionText(action: LoginApprovalAction): string {
-  return action.use ? BUTTON_USE_NAMES[action.use] : action.label;
+  return action.use && action.use in BUTTON_USE_NAMES
+    ? BUTTON_USE_NAMES[action.use as keyof typeof BUTTON_USE_NAMES]
+    : action.label;
 }
 
 /**
@@ -106,6 +117,10 @@ export type LoginCardState = {
   saved: "unverified" | null;
   /** 사람 할 일(`HUMAN`)의 방식을 판단이 쓴 글이다(예: 휴대폰 앱 승인). 그 밖이거나 옛 서버면 `null` 이다. */
   humanMethod: string | null;
+  /** 사람 할 일(`HUMAN`)에서 판단이 고른 그 화면의 이름 글이다. 카드 제목이 화면 글 그대로 무엇이 떴는지를 보인다. 없으면 `null` 이다. */
+  humanTitle: string | null;
+  /** 승인 화면 밖의 사람 할 일에서 판단이 고른 화면 단추다. 누르면 그 번호로 `action` 을 부른다. */
+  choices: LoginApprovalAction[];
 };
 
 /** 접힌 줄에 보일 누른 종류다. 계약은 설계 「PR11 접힌 줄과 서버 단계」 가 갖는다. */
@@ -189,7 +204,8 @@ export function rejectedText(
 
 /** 사이트 문구의 글자 상한이다. Control Plane 이 자르는 길이와 같다. */
 const SITE_MESSAGE_LENGTH = 100;
-const USES = Object.keys(BUTTON_USE_NAMES) as LoginButtonUse[];
+/** 카드가 받는 단추 쓰임이다. 금지 쓰임은 받지 않는다. */
+const USES = [...Object.keys(BUTTON_USE_NAMES), "CONTINUE"] as LoginButtonUse[];
 /** 승인 단추 글의 글자 상한이다. Control Plane 이 요소 글을 자르는 길이와 같다. */
 const ACTION_LABEL_LENGTH = 80;
 const FIELDS = ["username", "password", "code", "answer", "captcha"] as const;
@@ -241,10 +257,25 @@ function safeApproval(value: unknown): LoginApproval | null | undefined {
       (!Number.isInteger(remaining) ||
         (remaining as number) < 0 ||
         (remaining as number) > 1800)) ||
-    typeof row.expired !== "boolean" ||
-    !Array.isArray(actions) ||
-    actions.length > 4 ||
-    !actions.every(
+    typeof row.expired !== "boolean"
+  )
+    return undefined;
+  const shown = safeActions(actions);
+  if (shown === undefined) return undefined;
+  return {
+    guide: guide as string[],
+    remaining: remaining as number | null,
+    expired: row.expired,
+    actions: shown,
+  };
+}
+
+/** 화면 단추 목록의 모양을 본다. 승인 단추와 사람 할 일의 선택 단추가 같은 모양이다. 계약 밖이면 `undefined` 다. */
+function safeActions(value: unknown): LoginApprovalAction[] | undefined {
+  if (
+    !Array.isArray(value) ||
+    value.length > 4 ||
+    !value.every(
       (action) =>
         typeof action === "object" &&
         action !== null &&
@@ -258,19 +289,12 @@ function safeApproval(value: unknown): LoginApproval | null | undefined {
     )
   )
     return undefined;
-  return {
-    guide: guide as string[],
-    remaining: remaining as number | null,
-    expired: row.expired,
-    actions: (actions as LoginApprovalAction[]).map(
-      ({ id, label, resend, use }) => ({
-        id,
-        label,
-        resend,
-        use: use ?? null,
-      }),
-    ),
-  };
+  return (value as LoginApprovalAction[]).map(({ id, label, resend, use }) => ({
+    id,
+    label,
+    resend,
+    use: use ?? null,
+  }));
 }
 
 /** 계정 사이트 칸의 모양을 본다. 없으면 `null`, 계약 밖이면 `undefined` 다. */
@@ -301,6 +325,9 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
   const siteMessage = row.siteMessage ?? null;
   const saved = row.saved ?? null;
   const humanMethod = row.humanMethod ?? null;
+  const humanTitle = row.humanTitle ?? null;
+  // 옛 서버와 브라우저 테스트의 대역 응답에는 선택 단추 칸이 없다
+  const choices = safeActions(row.choices ?? []);
   // 브라우저 테스트의 대역 응답에는 칸이 없다. 카드로 할 수 없는 단계만 큰 화면 단추로 둔다
   const screen =
     row.screen ??
@@ -326,6 +353,10 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     (humanMethod !== null &&
       (typeof humanMethod !== "string" ||
         humanMethod.length > SITE_MESSAGE_LENGTH)) ||
+    (humanTitle !== null &&
+      (typeof humanTitle !== "string" ||
+        humanTitle.length > SITE_MESSAGE_LENGTH)) ||
+    choices === undefined ||
     (tab !== null &&
       (typeof tab !== "string" || !HANDOFF_TAB_PATTERN.test(tab)))
   )
@@ -345,6 +376,8 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     siteMessage: siteMessage as string | null,
     saved: saved as "unverified" | null,
     humanMethod: humanMethod as string | null,
+    humanTitle: humanTitle as string | null,
+    choices,
   };
 }
 

@@ -32,6 +32,8 @@ const STATE = {
   siteMessage: null,
   saved: null,
   humanMethod: null,
+  humanTitle: null,
+  choices: [],
 };
 
 type Forwarded = { path: string; body: string };

@@ -145,6 +145,60 @@ test("카드 단추를 누르면 그 번호를 서버에 보내며 응답 전에
   expect(actions).toEqual([{ action: APPROVAL.actions[0].id }]);
 });
 
+test("승인 화면 밖의 사람 할 일 카드는 판단이 고른 화면 제목과 물음, 화면 단추를 보이고 휴대폰 승인 그림과 문구를 보이지 않는다 @both", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const choice = {
+    id: "fedcba9876543210fedcba9876543210",
+    label: "기존 계정으로 로그인",
+    resend: false,
+    use: "CONTINUE",
+  };
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...SETTLED,
+      humanTitle: "이미 가입한 계정이 있어요",
+      siteMessage: "기존 이메일 계정으로 로그인할까요?",
+      choices: [choice],
+    },
+    [],
+  );
+  const actions: unknown[] = [];
+  await page.route(`**/handoffs/${ID}/login/action`, (route) => {
+    actions.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { ...STATE, step: "CREDENTIALS", fields: ["username", "password"] },
+    });
+  });
+
+  // 제목은 판단이 고른 화면 글 그대로, 본문은 판단의 물음이다. 서버와 웹이 지은 단계 문구가 섞이지 않는다
+  await expect(card).toContainText('"이미 가입한 계정이 있어요" 화면이 떴어요');
+  await expect(card).toContainText("기존 이메일 계정으로 로그인할까요?");
+  await expect(card.getByTestId("login-approval")).toHaveCount(0);
+  await expect(card).not.toContainText("휴대폰에서 승인해 주세요");
+
+  await card.getByRole("button", { name: "기존 계정으로 로그인" }).click();
+
+  await expect.poll(() => actions).toEqual([{ action: choice.id }]);
+});
+
+test("승인 기다림 카드만 휴대폰 승인 그림과 기본 문구를 보인다 @both", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { card } = await cardWithLogin(
+    page,
+    { ...SETTLED, approval: { ...APPROVAL, guide: [] } },
+    [],
+  );
+
+  await expect(card.getByTestId("login-approval")).toContainText(
+    "휴대폰에서 승인해 주세요",
+  );
+});
+
 /** 서버가 잘라 보낸 그림 글자 그림이다. 1x1 PNG 다. */
 const CAPTCHA_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
