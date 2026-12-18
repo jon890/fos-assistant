@@ -178,8 +178,6 @@ final class LoginEntry {
     LoginCardState folded;
     /** 접은 누르기를 받은 때다. 뒤 따라가기의 120초 상한을 센다. */
     volatile Instant pressedAt;
-    /** 누른 뒤 120초 안에 정해지지 않아 {@code UNKNOWN} 으로 펼쳤다. 다음 누르기까지 카드 읽기가 그 단계를 그대로 돌려준다. */
-    volatile boolean stalled;
     /**
      * 사람이 보낸 값을 사이트에 넣지 못했다(판단이 고른 칸을 지금 화면에서 찾지 못했거나 넣기 전 경계가 거절했다). 카드를 접지 않고 {@code unfilled} 안내를
      * 보인다. 다음 넣기에 비운다.
@@ -192,13 +190,6 @@ final class LoginEntry {
      * 것이다(설계 「PR11 사이트 거부의 판단」 의 글 없이 돌아옴). 다음 누르기에 비운다.
      */
     Set<String> lastFilled = Set.of();
-    /** 제출 뒤 같은 칸이 다시 보여 서버가 쥔 값으로 한 번 다시 넣었는가. 한 진행에 한 번만 한다(되풀이 막기, 스펙 DECISION122) */
-    boolean refilled;
-    /**
-     * 이 진행에서 보안문자나 보안 질문의 답을 넣고 제출했는가. 답을 낸 뒤 넣은 칸이 다시 보여도 쥔 값을 답 없이 다시 넣지 않는다. 사이트가 답 없는 다시 넣기를
-     * 자동 접속으로 보고 막을 수 있어서다(스펙 DECISION122 의 좁힘)
-     */
-    boolean answered;
     /** 이 진행에서 저장한 값으로 아이디나 비밀번호를 넣고 제출했는가. 저장 값은 넣은 뒤 지워 쥐지 않으므로, 다시 넣을 때 저장소에서 한 번 더 꺼낸다(스펙 DECISION122) */
     boolean savedFilled;
     /** 사이트 거부 카드에서 다시 해 보기로 넣을 값이 없어 칸을 다시 보일 때, 칸 위에 그대로 둘 사이트 문구다(스펙 DECISION117). 다음 누르기에 비운다. */
@@ -212,8 +203,6 @@ final class LoginEntry {
     final Set<String> keptSites = Collections.synchronizedSet(new LinkedHashSet<>());
     /** 서버가 유지 선택을 누르는 중이다. 그동안 카드 흐름의 창 받기는 창을 적지도 닫지도 않는다(login-keep 설계 「유지 누르기의 확인 창」). */
     volatile boolean keeping;
-    /** 서버가 유지 질문 단추를 누른 때다. 그 뒤에 받은 판단이 아직 유지 질문이면 누르기가 먹지 않은 것으로 본다. 누른 적 없으면 null 이다. */
-    volatile Instant keepAskAt;
     /** 유지 선택을 해 본 문서와 요소다. 한 문서에서 한 번만 해 본다. {@code timeOrigin} 과 요소 번호를 함께 적는다. */
     final Set<String> keepTried = Collections.synchronizedSet(new HashSet<>());
     /**
@@ -258,7 +247,6 @@ final class LoginEntry {
         dialogText = null;
         dialogOrigin = Double.NaN;
         dialogOpen = false;
-        stalled = false;
         unfilled = false;
         lastFilled = Set.of();
         retryMessage = null;
@@ -394,13 +382,14 @@ final class LoginEntry {
         List<LoginApproval.Action> shown = new ArrayList<>();
         for (LoginJudgment.Button button : judgment.pressable()) {
             Optional<LoginScreenDigest.Element> element = digest.element(button.n()).filter(found -> pressable(found, digest));
-            if (this.tab == null || element.isEmpty() || element.get().label().isEmpty()) {
+            Optional<String> label = element.flatMap(found -> shownLabel(result, found.n()));
+            if (this.tab == null || label.isEmpty()) {
                 continue;
             }
             boolean resend = button.use() == ButtonUse.RESEND || Integer.valueOf(button.n()).equals(judgment.resend());
             String id = elementId("approval", tab, digest.timeOrigin(), button.n(), element.get().label());
             actions.put(id, new Pick(element.get(), digest.docOf(element.get()).orElseThrow(), resend));
-            shown.add(new LoginApproval.Action(id, element.get().label(), resend, button.use() == null ? null : button.use().name()));
+            shown.add(new LoginApproval.Action(id, label.get(), resend, button.use() == null ? null : button.use().name()));
         }
         return new LoginApproval(guide, remaining, judgment.expired(), shown);
     }
@@ -419,15 +408,27 @@ final class LoginEntry {
         List<LoginApproval.Action> shown = new ArrayList<>();
         for (LoginJudgment.Button button : judgment.pressable()) {
             Optional<LoginScreenDigest.Element> element = digest.element(button.n()).filter(found -> pressable(found, digest));
-            if (element.isEmpty() || element.get().label().isEmpty()) {
+            Optional<String> label = element.flatMap(found -> shownLabel(result, found.n()));
+            if (label.isEmpty()) {
                 continue;
             }
             boolean resend = button.use() == ButtonUse.RESEND;
             String id = elementId("choice", tab, digest.timeOrigin(), button.n(), element.get().label());
             actions.put(id, new Pick(element.get(), digest.docOf(element.get()).orElseThrow(), resend));
-            shown.add(new LoginApproval.Action(id, element.get().label(), resend, button.use() == null ? null : button.use().name()));
+            shown.add(new LoginApproval.Action(id, label.get(), resend, button.use() == null ? null : button.use().name()));
         }
         return shown;
+    }
+
+
+    /**
+     * 카드 단추에 보일 화면 글이다. 쥔 값(아이디 등)이 든 자리는 가린 표시로 바꾼다. 가린 표시뿐이거나 대소문자만 다른 쥔 값이 남은 글이면 빈 값이고 그 단추는
+     * 카드에 올리지 않는다.
+     */
+    private Optional<String> shownLabel(JudgeSlot.Result result, int n) {
+        List<String> held = LoginJudging.held(this);
+        return result.masked().masked(held).element(n).map(LoginScreenDigest.Element::label)
+            .filter(label -> LoginScreenDigest.shownText(label.replace(LoginScreenDigest.MASK, " "), held, Integer.MAX_VALUE).isPresent());
     }
 
 

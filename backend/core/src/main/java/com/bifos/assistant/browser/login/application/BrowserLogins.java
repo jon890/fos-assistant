@@ -339,9 +339,6 @@ public class BrowserLogins {
                 values.get("password").ifPresent(entry::usePassword);
             }
             entry.valuesAt = entry.valuesAt == null ? clock.instant() : entry.valuesAt;
-            if (answerKind != null) {
-                entry.answered = true;
-            }
             // 인증번호나 답만 넣은 제출은 세지 않는다. 세면 틀린 인증번호 뒤에 서버가 요청 단추를 다시 눌러 앞 번호가 무효가 된다
             if (credentials) {
                 entry.submits++;
@@ -408,7 +405,6 @@ public class BrowserLogins {
         entry.step = LoginStep.UNKNOWN;
         entry.notice = null;
         entry.forgetApproval();
-        entry.stalled = true;
         return LoginCards.state(entry, null).withScreen(LoginCardState.PRIMARY);
     }
 
@@ -534,8 +530,8 @@ public class BrowserLogins {
             }
             // 받은 값은 판정이 끝난 뒤에 꺼낸다. 판정이 예외(사람 잠금 등)로 끝나거나 탭을 읽지 못하면 값을 그대로 두고 다시 누르게 한다.
             // 간편 로그인 팝업이 스스로 닫혔으면 사이트로 돌아온 화면으로 끝을 본다
-            // 사이트가 로그인 뒤 유지 질문을 띄웠으면 사람이 화면을 돌려준 지금 서버가 유지 단추를 누른다(login-keep 스펙 REQ4)
-            judging.keepAskAfterScreen(entry);
+            // 사이트가 로그인 뒤 유지 질문을 띄웠으면 사람이 화면을 돌려준 지금 판단이 고른 유지 단추를 누른다(login-keep 스펙 REQ4)
+            judging.autoAfterScreen(entry);
             Judged judged = steps.settle(entry, driver.judge(userId, entry.judgedTab(), LoginForm.Progress.FRESH));
             // 사이트 자체 로그인과 간편 로그인 모두 판단할 탭의 판단으로 끝을 본다(flow.md 「로그인 고리」)
             Optional<JudgeStatus> status = judging.statusOn(entry, entry.judgedTab().tab());

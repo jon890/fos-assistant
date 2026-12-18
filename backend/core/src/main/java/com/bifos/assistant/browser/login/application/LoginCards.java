@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.shared.error.ApiException;
@@ -374,12 +375,14 @@ public class LoginCards {
 
 
     /**
-     * 로그인 탭 없이 비서가 보던 멈춘 탭을 보는 카드다. 그 탭에서 휴대폰 승인을 기다리는 화면을 보인 뒤 판단이 로그인 화면이 아니라고 하면 승인이 끝난
-     * 것이므로 끝으로 바꾼다(설계 「마침 단추의 화면 확인」). 로그인은 됐지만 그 화면만 추가 확인을 요구한 때다. 받은 값이 없어 저장하지 않고, 그 사이트의
+     * 로그인 탭 없이 비서가 보던 멈춘 탭을 보는 카드다. 그 탭에서 휴대폰 승인을 기다리는 화면을 보인 뒤 판단이 그 사이트에 로그인됐다고 하면 끝으로
+     * 바꾼다(설계 「마침 단추의 화면 확인」). 로그인은 됐지만 그 화면만 추가 확인을 요구한 때다. 받은 값이 없어 저장하지 않고, 그 사이트의
      * 로그인을 기다리던 다른 탭만 새로 고친다. 그 밖에는 받은 카드 그대로다.
      */
     LoginCardState watched(LoginEntry entry, LoginCardState state) {
-        if (!entry.approvalSeen || state.step() != LoginStep.NOT_LOGIN) {
+        boolean done = entry.shown != null && entry.shown.found().filter(judgment -> LoginJudgment.statusOf(judgment, true) == JudgeStatus.DONE)
+            .isPresent();
+        if (!entry.approvalSeen || !done) {
             return state;
         }
         entry.site = entry.site.isEmpty() ? state.site() : entry.site;

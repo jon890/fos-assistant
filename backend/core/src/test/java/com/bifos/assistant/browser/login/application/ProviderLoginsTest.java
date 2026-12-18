@@ -184,7 +184,7 @@ class ProviderLoginsTest {
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), judgeClock);
         LoginFill loginFill = new LoginFill(driver, judging, reads, service);
         SavedLoginFill fill = new SavedLoginFill(saved, driver, workLogs, elements, judging, loginFill, mock(LoginKeepRecords.class));
-        steps = new ProviderSteps(tabs, loginHold, new BrowserUsage(), driver, elements, fill, JudgeDoubles.accountPicks(), service, judging);
+        steps = new ProviderSteps(tabs, loginHold, new BrowserUsage(), driver, elements, fill, service, judging);
         steps.timing(Duration.ofMillis(5), Duration.ofMillis(40), Duration.ofMillis(80), Duration.ofMillis(1500));
         logins = new BrowserLogins(driver, judging, loginFill, watcher, mock(LoginKeepRecords.class), cards, steps, Clock.systemUTC());
         when(watcher.watch(eq(OWNER), any(), any())).thenAnswer(call -> {
@@ -195,7 +195,7 @@ class ProviderLoginsTest {
         providers = new ProviderLogins(logins, driver, steps, cards, saved, Clock.systemUTC());
         relogin = new BrowserRelogin(saved, driver, humans, loginHold, new ReloginGate(), logins, fill,
             new ProviderRelogin(driver, steps, logins, fill, saved), Clock.systemUTC());
-        approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, JudgeDoubles.accountPicks(), relogin, Clock.systemUTC());
+        approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, JudgeDoubles.accountPicks(), Clock.systemUTC());
         when(saved.anyReady(OWNER)).thenReturn(true);
         when(saved.rows(eq(OWNER), any())).thenAnswer(call -> {
             Map<String, ReloginOrder.Row> asked = new HashMap<>();

@@ -1,8 +1,6 @@
 package com.bifos.assistant.browser.login.domain;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,26 +65,6 @@ public final class AccountItems {
     /** 그 항목의 덩어리다. 없는 항목이면 빈 목록이다. */
     public List<String> chunks(int n) {
         return chunks.getOrDefault(n, List.of());
-    }
-
-
-    /**
-     * 덩어리 하나가 저장 아이디와 글자가 같은 항목이 하나뿐이면 그 항목이다. 대소문자를 접지 않는다. 받은 바이트는 비교한 뒤 지운다.
-     *
-     * @param username 저장 아이디의 UTF-8 바이트
-     */
-    public Optional<LoginScreenDigest.Element> byUsername(byte[] username) {
-        try {
-            if (username.length == 0) {
-                return Optional.empty();
-            }
-            return only(n -> chunks.get(n).stream().anyMatch(chunk -> {
-                byte[] bytes = chunk.getBytes(StandardCharsets.UTF_8);
-                return Arrays.equals(bytes, username);
-            }));
-        } finally {
-            Arrays.fill(username, (byte)0);
-        }
     }
 
 

@@ -1,6 +1,5 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -264,15 +263,15 @@ class SavedLoginFillTest {
 
 
     @Test
-    @DisplayName("제출 뒤 로그인 뒤 유지 질문이 나오면 유지 단추를 누르고 화면이 자리 잡은 뒤 다시 판단해, 판단이 끝이면 끝이다")
+    @DisplayName("제출 뒤 판단이 스스로 누를 단추(유지 질문의 유지)를 고르면 누르고 화면이 자리 잡은 뒤 다시 판단해, 판단이 끝이면 끝이다")
     void pressesKeepAskAfterSubmit() {
         JudgeSlot.Result ask = screen(true, JudgeStage.KEEP_ASK, null, null);
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), ask, screen(true, JudgeStage.DONE, null, null));
-        when(judging.keep(any(), eq("LOGIN1"), eq(ask), eq(true))).thenReturn(KeepPress.PRESSED);
+        when(judging.autoPress(any(), any(), eq(ask))).thenReturn(true);
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
 
-        verify(judging).keep(any(), eq("LOGIN1"), eq(ask), eq(true));
+        verify(judging).autoPress(any(), any(), eq(ask));
         verify(driver).settle(OWNER, "LOGIN1");
     }
 
@@ -281,7 +280,6 @@ class SavedLoginFillTest {
     @DisplayName("누르지 못한 유지 질문은 로그인을 마친 화면으로 보고 끝이다")
     void unpressedKeepAskIsEnd() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.KEEP_ASK, null, null));
-        when(judging.keep(any(), any(), any(), eq(true))).thenReturn(KeepPress.NONE);
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
 
@@ -297,7 +295,7 @@ class SavedLoginFillTest {
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.HUMAN);
 
-        verify(judging).keep(any(), eq("LOGIN1"), eq(approval), eq(false));
+        verify(judging).keep(any(), eq("LOGIN1"), eq(approval));
     }
 
 

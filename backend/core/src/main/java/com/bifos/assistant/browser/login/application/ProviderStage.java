@@ -3,11 +3,9 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * 카드에서 고른 간편 로그인의 진행이다(docs/features/browser/in-chat-login/design.md 의 「PR7 고른 단추와 새 탭, 팝업」). 진행 기록
@@ -52,8 +50,6 @@ final class ProviderStage {
      * 고르기」). 끝까지 가지 못한 고르기는 기억하지 않는다.
      */
     List<String> chosenAccount = List.of();
-    /** 서버가 계정 항목 고르기를 해 본 문서(탭과 {@code timeOrigin})다. 문서마다 한 번만 해 본다. */
-    final Set<String> accountTried = new HashSet<>();
 
 
     ProviderStage(LoginMethod.Option chosen, List<LoginMethod.Option> options, double pressOrigin, boolean userSelected) {

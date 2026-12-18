@@ -88,4 +88,20 @@ class JudgeSlotTest {
         assertThat(slot.await("a", Duration.ofSeconds(5))).isPresent();
         ender.join();
     }
+
+
+    @Test
+    @DisplayName("넘어가는 중이라 다시 볼 판단은 상한에서 되돌리지만, 되돌리기도 상한만큼만 해 호출이 끝없이 늘지 않는다")
+    void movingJudgmentsAreReturned() {
+        JudgeSlot slot = new JudgeSlot();
+        int calls = 0;
+        while (slot.begin("moving", T0, false) == JudgeSlot.Start.STARTED) {
+            calls++;
+            slot.end("moving", new JudgeSlot.Result(null, null, T0));
+            slot.again("moving");
+        }
+
+        assertThat(calls).isEqualTo(JudgeSlot.MAX_CALLS * 2);
+        assertThat(slot.limited()).isTrue();
+    }
 }

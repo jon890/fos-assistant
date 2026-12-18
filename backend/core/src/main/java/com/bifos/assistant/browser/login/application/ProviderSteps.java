@@ -9,7 +9,6 @@ import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
-import com.bifos.assistant.browser.login.application.dto.AccountTab;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -19,6 +18,7 @@ import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.FailureCause;
@@ -49,7 +49,6 @@ public class ProviderSteps {
     private final BrowserLoginDriver driver;
     private final LoginScreens elements;
     private final SavedLoginFill fill;
-    private final AccountPicks picks;
     private final BrowserLoginLink service;
     private final LoginJudging judging;
     /** 기다리는 시간이다. 테스트가 줄인다. */
@@ -242,6 +241,7 @@ public class ProviderSteps {
     private Judged track(LoginEntry entry, Long browserId, long deadline, boolean count) {
         ProviderStage stage = entry.provider;
         long movingSince = 0;
+        long pressedSince = 0;
         while (System.nanoTime() < deadline) {
             LoginTab tab = pick(entry);
             stage.current = tab;
@@ -259,8 +259,8 @@ public class ProviderSteps {
                     log.info("provider login screen kept moving site={}", entry.site);
                     return new Judged(LoginStep.UNKNOWN, null, entry.progress);
                 }
-                // 같은 화면이라도 다음 번에는 다시 판단한다
-                shown.ifPresent(result -> entry.judges.forget(LoginJudging.printOf(entry, result.digest())));
+                // 같은 화면이라도 다음 번에는 다시 판단한다. 기다리는 동안의 판단은 상한에 세지 않는다
+                shown.ifPresent(result -> entry.judges.again(LoginJudging.printOf(entry, result.digest())));
                 sleep(timing.stable());
                 continue;
             }
@@ -280,11 +280,11 @@ public class ProviderSteps {
             if (seen(entry, tab.tab(), shown.get())) {
                 continue;
             }
-            if (provider) {
-                shown = fill.keepSteps(entry, tab, shown);
-                if (picks.afterAccountTab(entry, tab.tab(), shown) == AccountTab.PRESSED) {
-                    continue;
-                }
+            if (awaitsPressed(entry, tab, shown.get(), status, pressedSince)) {
+                continue;
+            }
+            if (provider && judgment.login() && judgment.stage() == JudgeStage.APPROVAL) {
+                judging.keep(entry, tab.tab(), shown.get());
             }
             LoginStep step = SavedLoginFill.stepOf(entry, shown, true);
             if (provider && !stage.filled && (step == LoginStep.CREDENTIALS || step == LoginStep.USERNAME)) {
@@ -294,7 +294,8 @@ public class ProviderSteps {
                     return filled.get();
                 }
             }
-            if (status != JudgeStatus.DONE && judging.autoPress(entry, tab, shown.get())) {
+            if (judging.autoPress(entry, tab, shown.get())) {
+                pressedSince = System.nanoTime();
                 sleep(timing.poll());
                 continue;
             }
@@ -302,6 +303,23 @@ public class ProviderSteps {
             return new Judged(step, null, entry.progress);
         }
         return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+    }
+
+
+    /**
+     * 방금 스스로 누른 단추의 화면이 아직 바뀌지 않았으면 한 번 쉬고 참이다. 부르는 쪽이 바뀐 화면을 다시 판단한다. 넘어가는 중과 같은 상한까지만 기다리고, 기다리는
+     * 동안의 판단은 상한에 세지 않는다.
+     *
+     * @param pressedSince 이 고리가 마지막으로 스스로 누른 때. 누른 적 없으면 0 이다
+     */
+    private boolean awaitsPressed(LoginEntry entry, LoginTab tab, JudgeSlot.Result shown, JudgeStatus status, long pressedSince) {
+        if (pressedSince == 0 || status == JudgeStatus.DONE || !LoginJudging.autoPressed(entry, tab, shown)
+            || System.nanoTime() - pressedSince >= timing.moving().toNanos()) {
+            return false;
+        }
+        entry.judges.again(LoginJudging.printOf(entry, shown.digest()));
+        sleep(timing.stable());
+        return true;
     }
 
 

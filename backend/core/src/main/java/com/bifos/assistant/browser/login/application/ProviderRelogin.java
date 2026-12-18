@@ -38,7 +38,7 @@ import org.springframework.stereotype.Service;
 public class ProviderRelogin {
 
     /** 다음 방식을 해 보는 계정 단계의 끝이다. */
-    private static final Set<LoginStep> NEXT_STEPS = Set.of(LoginStep.WRONG, LoginStep.REJECTED, LoginStep.RETURNED);
+    private static final Set<LoginStep> NEXT_STEPS = Set.of(LoginStep.WRONG, LoginStep.REJECTED);
 
     private final BrowserLoginDriver driver;
     private final ProviderSteps steps;

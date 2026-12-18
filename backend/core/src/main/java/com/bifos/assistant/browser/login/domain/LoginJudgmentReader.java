@@ -129,12 +129,12 @@ public final class LoginJudgmentReader {
 
 
     /**
-     * 고리의 경로를 고르는 답이다. 모양이 틀린 칸은 판단을 버리지 않고 없는 것으로 본다. 스스로 누를 단추는 판단이 고른 단추 가운데 금지 아닌 쓰임이어야
-     * 하고, 아니면 비운다.
+     * 고리의 경로를 고르는 답이다. 모양이 틀린 칸은 판단을 버리지 않고 없는 것으로 본다. 스스로 누를 단추는 판단이 고른 단추 가운데 쓰임이
+     * 이어 가기({@code continue})여야 하고, 아니면 비운다.
      */
     private static LoginJudgment.Flow flow(JsonNode root, List<LoginJudgment.Button> buttons) {
         JsonNode auto = root.path("auto");
-        Integer pressed = auto.isInt() && buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() != null && !button.use().forbidden())
+        Integer pressed = auto.isInt() && buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() == ButtonUse.CONTINUE)
             ? auto.asInt() : null;
         return new LoginJudgment.Flow(root.path("moving").isBoolean() && root.path("moving").asBoolean(), service(root.path("service")),
             root.path("done").isBoolean() && root.path("done").asBoolean(), pressed);

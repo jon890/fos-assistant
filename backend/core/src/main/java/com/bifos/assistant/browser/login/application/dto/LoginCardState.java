@@ -16,12 +16,11 @@ import java.util.List;
  * (설계 「PR8 2단계 인증 요청」, 「PR8b 카드가 받는 단계 넓히기」). {@code consent} 는 제공자의 정보 제공 동의 안내와 허용 단추 번호, {@code accounts}
  * 는 계정 고르기 화면의 계정 항목이고 사람이 고르면 그 번호로 {@code action} 입구를 부른다(설계 「PR9 동의와 계정 고르기」). 화면 글과 그림은 이 응답에만 나간다.
  * {@code working} 은 {@code WORKING} 일 때 사람이 누른 종류({@code credentials}, {@code code}, {@code answer}, {@code provider}, {@code consent},
- * {@code account}, {@code request})다. {@code siteMessage} 는 {@code REJECTED} 의 사이트 문구나 {@code RETURNED} 의 창 글이고 넣은 값으로 가린 요약에서
- * 꺼낸다. {@code humanMethod} 는 {@code HUMAN} 이면 판단이 쓴 사람 할 일의 방식(예: 휴대폰 앱 승인, 퍼즐)을 넣은 값으로 가린 것이고 그 밖에는 null 이다.
+ * {@code account}, {@code request})다. {@code siteMessage} 는 {@code REJECTED} 의 사이트 문구이고 넣은 값으로 가린 요약에서 꺼낸다. {@code humanMethod} 는 {@code HUMAN} 이면 판단이 쓴 사람 할 일의 방식(예: 휴대폰 앱 승인, 퍼즐)을 넣은 값으로 가린 것이고 그 밖에는 null 이다.
  * {@code humanTitle} 은 {@code HUMAN} 이면 판단이 고른 그 화면의 이름 글(예: 이미 가입한 계정이 있어요)을 넣은 값으로 가린 요약에서 꺼낸 것이고, 고르지
  * 않았거나 그 밖에는 null 이다. 카드 제목이 화면 글 그대로 무엇이 떴는지를 보인다. {@code choices} 는 승인 화면 밖의 사람 할 일에서 판단이 고른 화면
  * 단추(금지 쓰임 제외)이고 사람이 고르면 {@code action} 입구로 누른다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」).
- * {@code HUMAN} 과 {@code CAPTCHA} 면 판단이 쓴 안내 한 줄(그림 보안문자면 화면의 물음을 옮긴 글)을 넣은 값으로 가린 것이다. {@code saved} 는 이 진행 기록이 받은 값을 확인 안 됨으로 저장했으면 {@code unverified} 다(설계 「PR11 접힌 줄과 서버 단계」 의 카드 상태의 새 칸).
+ * {@code HUMAN}, {@code NOT_LOGIN}, {@code CAPTCHA} 면 판단이 쓴 안내 한 줄(그림 보안문자면 화면의 물음을 옮긴 글)을 넣은 값으로 가린 것이다. {@code saved} 는 이 진행 기록이 받은 값을 확인 안 됨으로 저장했으면 {@code unverified} 다(설계 「PR11 접힌 줄과 서버 단계」 의 카드 상태의 새 칸).
  */
 public record LoginCardState(
     String site, String siteName, LoginStep step, List<String> fields, String notice, String tab, LoginApproval approval, List<Choice> providers,
@@ -44,8 +43,7 @@ public record LoginCardState(
         accounts = accounts == null ? List.of() : List.copyOf(accounts);
         choices = choices == null ? List.of() : List.copyOf(choices);
         if (screen == null) {
-            screen = step == LoginStep.UNKNOWN || step == LoginStep.NOT_LOGIN || step == LoginStep.REJECTED || step == LoginStep.RETURNED ? PRIMARY
-                : SECONDARY;
+            screen = step == LoginStep.UNKNOWN || step == LoginStep.NOT_LOGIN || step == LoginStep.REJECTED ? PRIMARY : SECONDARY;
         }
     }
 

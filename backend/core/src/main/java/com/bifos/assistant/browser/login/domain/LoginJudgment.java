@@ -77,7 +77,8 @@ public record LoginJudgment(
 
     /**
      * 서버가 다음 칸을 고르는 상태다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 로그인 화면이 아니라는 답은 이 흐름에서 값을 넣었거나
-     * 사람이 화면에서 무언가 했으면 끝이고, 아니면 비서가 잘못 알린 화면이다. 유지 질문({@code keep_ask})은 로그인을 마친 뒤의 화면이라 끝이다.
+     * 사람이 화면에서 무언가 했으면 끝이고, 아니면 비서가 잘못 알린 화면이다. 원래 사이트의 유지 질문({@code keep_ask})은 로그인을 마친 뒤의 화면이라 끝이다.
+     * 제공자 화면의 끝과 유지 질문은 제공자 로그인만 마친 것이라 원래 사이트의 끝이 아니고, 사람이 할 일이 남은 화면이다.
      *
      * @param judgment 확인을 지난 판단
      * @param acted 이 흐름에서 값을 넣고 제출했거나 사람이 원격 화면이나 카드로 무언가 했는가
@@ -87,18 +88,18 @@ public record LoginJudgment(
         if (flow.moving()) {
             return JudgeStatus.MOVING;
         }
-        // 끝은 판단의 답(done, 또는 로그인을 마친 단계)만 정한다. 로그인 화면이 아니라는 답을 서버가 끝으로 읽지 않는다
-        boolean done = flow.done() || (judgment.login() && (judgment.stage() == JudgeStage.DONE || judgment.stage() == JudgeStage.KEEP_ASK));
-        if (done) {
+        // 끝은 판단의 답(done, 또는 원래 사이트 화면에서 로그인을 마친 단계)만 정한다. 로그인 화면이 아니라는 답을 서버가 끝으로 읽지 않는다
+        boolean finished = judgment.login() && (judgment.stage() == JudgeStage.DONE || judgment.stage() == JudgeStage.KEEP_ASK);
+        if (flow.done() || (finished && flow.service() != Service.PROVIDER)) {
             return acted ? JudgeStatus.DONE : JudgeStatus.NOT_LOGIN;
         }
         if (!judgment.login() || judgment.stage() == null) {
             return JudgeStatus.NOT_LOGIN;
         }
         return switch (judgment.stage()) {
-            case DONE, KEEP_ASK -> JudgeStatus.DONE;
             case WRONG, REJECTED -> JudgeStatus.WRONG_VALUES;
-            case APPROVAL, HUMAN -> JudgeStatus.HUMAN;
+            // 끝 단계는 제공자 화면일 때만 여기로 온다
+            case APPROVAL, HUMAN, DONE, KEEP_ASK -> JudgeStatus.HUMAN;
             case CREDENTIALS, CODE, QUESTION, CAPTCHA, CONSENT, ACCOUNT -> JudgeStatus.NEEDS_VALUES;
         };
     }
@@ -129,7 +130,7 @@ public record LoginJudgment(
      * @param moving 화면이 아직 넘어가는 중인가. 참이면 서버가 1초 뒤 다시 본다
      * @param service 이 화면이 원래 사이트의 것인가 간편 로그인 제공자의 것인가. 모르면 null 이다
      * @param done 원래 사이트에 로그인됐는가
-     * @param auto 사용자가 정할 선택이 아닌 뻔한 이어 가기 단추. 판단의 단추 가운데 금지 아닌 쓰임이다. 없으면 null 이다
+     * @param auto 사용자가 정할 선택이 아닌 뻔한 이어 가기 단추. 판단의 단추 가운데 쓰임이 이어 가기({@code continue})인 것이다. 없으면 null 이다
      */
     public record Flow(boolean moving, Service service, boolean done, Integer auto) {
         public static final Flow NONE = new Flow(false, null, false, null);

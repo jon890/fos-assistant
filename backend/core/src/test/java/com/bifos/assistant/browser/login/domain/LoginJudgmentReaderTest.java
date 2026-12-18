@@ -271,4 +271,32 @@ class LoginJudgmentReaderTest {
     private static Optional<LoginJudgment> read(String answer) {
         return LoginJudgmentReader.read(answer, SCREEN);
     }
+
+
+    @Test
+    @DisplayName("제공자 화면의 유지 질문과 끝 단계는 원래 사이트의 끝이 아니라 사람이 할 일이고, 원래 사이트 화면이면 끝이다")
+    void providerEndIsNotSiteEnd() {
+        LoginScreenDigest digest = new LoginScreenDigest(List.of(), List.of(new LoginScreenDigest.Element(1, "button", "", "", "유지")));
+        for (String stage : List.of("keep_ask", "done")) {
+            LoginJudgment provider = LoginJudgmentReader.read("{\"login\":true,\"stage\":\"" + stage + "\",\"service\":\"provider\",\"keep\":null}", digest)
+                .orElseThrow();
+            LoginJudgment site = LoginJudgmentReader.read("{\"login\":true,\"stage\":\"" + stage + "\",\"service\":\"site\"}", digest).orElseThrow();
+
+            assertThat(LoginJudgment.statusOf(provider, true)).as(stage).isEqualTo(JudgeStatus.HUMAN);
+            assertThat(LoginJudgment.statusOf(site, true)).as(stage).isEqualTo(JudgeStatus.DONE);
+        }
+    }
+
+
+    @Test
+    @DisplayName("스스로 누를 단추는 쓰임이 이어 가기일 때만 받고, 다시 보내기나 취소 같은 다른 쓰임이면 비운다")
+    void autoNeedsContinueUse() {
+        LoginScreenDigest digest = new LoginScreenDigest(List.of(), List.of(new LoginScreenDigest.Element(1, "button", "", "", "단추")));
+        for (String use : List.of("continue", "resend", "other_method", "code_login", "cancel", "consent")) {
+            LoginJudgment judgment = LoginJudgmentReader
+                .read("{\"login\":true,\"stage\":\"human\",\"buttons\":[{\"n\":1,\"use\":\"" + use + "\"}],\"auto\":1}", digest).orElseThrow();
+
+            assertThat(judgment.flow().auto()).as(use).isEqualTo(use.equals("continue") ? 1 : null);
+        }
+    }
 }

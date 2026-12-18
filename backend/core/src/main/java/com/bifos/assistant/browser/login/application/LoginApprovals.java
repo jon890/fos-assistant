@@ -4,7 +4,6 @@ import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
-import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
@@ -12,7 +11,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -50,7 +48,6 @@ public class LoginApprovals {
     private final ProviderSteps steps;
     private final LoginCards cards;
     private final AccountPicks picks;
-    private final BrowserRelogin relogin;
     private final Clock clock;
 
 
@@ -94,12 +91,12 @@ public class LoginApprovals {
         LoginEntry entry = waitLocked(found.get());
         try {
             Instant now = clock.instant();
-            if (!entry.finished && entry.tab != null && (entry.step == LoginStep.REJECTED || entry.step == LoginStep.RETURNED)
+            if (!entry.finished && entry.tab != null && entry.step == LoginStep.REJECTED
                 && (entry.retriedAt == null || !entry.retriedAt.plus(RETRY_GAP).isAfter(now))) {
                 entry.retriedAt = now;
                 int before = entry.presses;
                 if (entry.provider != null) {
-                    // 간편 로그인의 계정 탭에서 만난 거부나 돌아옴이다. 원래 사이트 화면에 계정 사이트의 값을 넣지 않도록 고른 단추부터 다시 한다
+                    // 간편 로그인의 계정 탭에서 만난 거부다. 원래 사이트 화면에 계정 사이트의 값을 넣지 않도록 고른 단추부터 다시 한다
                     return logins.collapse(entry, before, null, restartProvider(entry));
                 }
                 return logins.collapse(entry, before, LoginCardMarks.CREDENTIALS, again(entry));
@@ -124,14 +121,11 @@ public class LoginApprovals {
 
 
     /**
-     * 사이트 거부나 글 없이 돌아온 카드의 "다시 해 보기" 다(설계 「PR11 다시 해 보기」). 로그인 탭을 처음 주소로 다시 열고 아이디와 비밀번호를 넣고 제출한다. 사이트
-     * 거부는 그 사이트 줄의 저장값(확인 안 됨 포함)을 세지 않고 넣고, 넣을 값이 없으면 거부 문구를 둔 채 칸을 보인다. 글 없이 돌아옴은 카드 값이면 진행 기록이 든
-     * 값을, 자동 로그인의 값이면 저장값을 넣고 1시간 3번에 센다. 상한이거나 넣을 값이 없으면 넣지 않고 칸을 보인다. 인증번호처럼 한 번 쓰고 지운 값은 다시 넣지
-     * 않는다.
+     * 사이트 거부 카드의 "다시 해 보기" 다(설계 「PR11 다시 해 보기」). 로그인 탭을 처음 주소로 다시 열고 그 사이트 줄의 저장값(확인 안 됨 포함)을 세지 않고 넣어
+     * 제출한다. 넣을 값이 없으면 거부 문구를 둔 채 칸을 보인다.
      */
     private LoginCardState again(LoginEntry entry) {
         Long userId = entry.userId;
-        boolean rejected = entry.step == LoginStep.REJECTED;
         String message = entry.message;
         logins.pressing(entry);
         entry.forgetApproval();
@@ -140,20 +134,9 @@ public class LoginApprovals {
             return LoginCards.state(entry, null);
         }
         entry.progress = fresh;
-        if (rejected) {
-            entry.retryMessage = message;
-        }
+        entry.retryMessage = message;
         Judged judged = driver.judge(userId, entry.tab, fresh);
-        boolean fillable = judged.form() != null && (judged.step() == LoginStep.CREDENTIALS || judged.step() == LoginStep.USERNAME);
-        boolean cardValues = !rejected && entry.password != null;
-        if (fillable && !rejected && (cardValues || entry.savedValuesSite != null) && !relogin.countRetry(userId, entry.site)) {
-            log.info("card retry reached the limit site={}", entry.site);
-            fillable = false;
-        }
-        if (fillable && cardValues) {
-            return refill(entry, judged);
-        }
-        if (fillable && (rejected || entry.savedValuesSite != null)) {
+        if (judged.form() != null && (judged.step() == LoginStep.CREDENTIALS || judged.step() == LoginStep.USERNAME)) {
             Optional<Judged> filled = fill.card(entry, judged.form(), judged.step(), true);
             if (filled.isPresent()) {
                 // 저장값으로 새로 넣었다. 카드에 앞서 넣은 값은 이번 로그인에 쓰지 않아 저장 후보에서 지운다. 남기면 로그인이 끝날 때 방금 쓴 저장값을 덮는다
@@ -162,46 +145,8 @@ public class LoginApprovals {
                 judged = filled.get();
             }
         }
-        log.info("card retry site={} rejected={} step={}", entry.site, rejected, judged.step());
+        log.info("card retry site={} step={}", entry.site, judged.step());
         return apply(entry, judged);
-    }
-
-
-    /**
-     * 진행 기록이 든 카드 값 가운데 다시 연 화면에 있는 칸만 넣고 제출한다. 아이디를 먼저 받는 사이트면 다음 화면의 비밀번호 칸에 비밀번호를 넣는다({@link LoginCards}
-     * 의 첫 제출과 같은 순서). 화면의 칸에 맞는 값이 없으면 넣지 않고 그 화면의 카드다.
-     */
-    private LoginCardState refill(LoginEntry entry, Judged judged) {
-        List<String> fields = judged.form().cardFields(judged.step());
-        Optional<LoginValues> values = entry.heldValues(fields);
-        if (values.isEmpty()) {
-            return apply(entry, judged);
-        }
-        LoginCardState state = fillHeld(entry, values.get());
-        if (!fields.equals(List.of("username")) || entry.finished || entry.progress.submitted().isEmpty()) {
-            return state;
-        }
-        if (state.step() == LoginStep.JUDGING) {
-            // 아이디 뒤 화면의 판단이 뒤에서 돈다. 새 판단을 부르지 않고 그 판단이 끝나기를 기다려 카드를 다시 만든다
-            judging.nowOn(entry, entry.working().tab());
-            state = logins.viewTab(entry, entry.userId);
-        }
-        Optional<LoginValues> password = entry.heldValues(List.of("password"));
-        if (!entry.finished && password.isPresent() && state.fields().equals(List.of("password"))) {
-            return fillHeld(entry, password.get());
-        }
-        password.ifPresent(LoginValues::wipe);
-        return state;
-    }
-
-
-    /** 고른 값을 넣고 제출한다. 넘긴 복사본은 넣은 뒤 지운다. */
-    private LoginCardState fillHeld(LoginEntry entry, LoginValues values) {
-        try {
-            return logins.fillAndApply(entry, entry.userId, values);
-        } finally {
-            values.wipe();
-        }
     }
 
 
@@ -273,7 +218,7 @@ public class LoginApprovals {
         log.info("card approval pressed site={}", entry.site);
         if (!pick.account().isEmpty() && entry.provider != null) {
             // 사람이 고른 계정 항목이다. 로그인이 끝나면 방식과 함께 이 계정을 기억한다(설계 「PR9 동의와 계정 고르기」)
-            picks.macs(entry.userId, pick.account()).ifPresent(macs -> entry.provider.chosenAccount = macs);
+            picks.chosen(entry, pick.account());
         }
         if (entry.step == LoginStep.CODE) {
             // 사람이 고른 인증번호 요청이다. 다음 아이디나 비밀번호 제출까지 서버가 바뀐 화면의 요청 단추를 스스로 누르지 않는다(스펙 DECISION54)

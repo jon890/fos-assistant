@@ -21,6 +21,8 @@ public final class JudgeSlot {
     private final Map<String, Result> results = new HashMap<>();
     private String running;
     private int calls;
+    /** 넘어가는 중이라 상한에서 되돌린 호출 수다. 되돌리기도 {@link #MAX_CALLS} 번까지라 호출이 끝없이 늘지 않는다. */
+    private int returned;
     private String seen;
     private Instant seenAt;
 
@@ -102,6 +104,18 @@ public final class JudgeSlot {
     public synchronized void forget(String print) {
         if (!print.equals(running)) {
             results.remove(print);
+        }
+    }
+
+
+    /**
+     * 화면이 아직 넘어가는 중이라는 결과를 지우고 그 호출을 상한에서 되돌린다. 느린 화면을 기다리는 동안 판단할 횟수를 다 쓰지 않게 한다. 기다림은 부르는 쪽이
+     * 시간으로 끝낸다.
+     */
+    public synchronized void again(String print) {
+        if (!print.equals(running) && results.remove(print) != null && returned < MAX_CALLS) {
+            returned++;
+            calls--;
         }
     }
 

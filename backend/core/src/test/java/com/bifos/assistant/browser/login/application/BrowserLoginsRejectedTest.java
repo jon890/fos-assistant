@@ -48,7 +48,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 카드 값이 사이트 거부(REJECTED)를 만나거나 넣은 칸이 글 없이 다시 보일 때(RETURNED)의 카드와 저장, 그 카드의 "다시 해 보기" 를 본다
+ * 카드 값이 사이트 거부(REJECTED)를 만나거나 넣은 칸이 글 없이 다시 보일 때의 카드와 저장, 그 카드의 "다시 해 보기" 를 본다
  * (docs/features/browser/in-chat-login/design.md 의 「PR11 사이트 거부의 판단」, 「PR11 다시 해 보기」, 「PR11 확인 안 됨 저장」, 스펙 REQ38, REQ39).
  * 운전기, 판단, 저장은 대역이다.
  */
@@ -70,7 +70,6 @@ class BrowserLoginsRejectedTest {
     private final SavedLogins saved = mock(SavedLogins.class);
     private final LoginScreens elements = mock(LoginScreens.class);
     private final SavedLoginFill fill = mock(SavedLoginFill.class);
-    private final BrowserRelogin relogin = mock(BrowserRelogin.class);
     private final ProviderSteps steps = BrowserLoginsTest.passthroughSteps();
     private final JudgeDoubles judge = new JudgeDoubles();
     private final AtomicReference<SaveOutcome> saveOutcome = new AtomicReference<>(SaveOutcome.SAVED);
@@ -145,8 +144,7 @@ class BrowserLoginsRejectedTest {
             }
         };
         logins = new BrowserLogins(driver, judging, loginFill, mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class), cards, BrowserLoginsTest.passthroughSteps(), clock);
-        approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, JudgeDoubles.accountPicks(),
-            relogin, clock);
+        approvals = new LoginApprovals(logins, elements, judging, driver, fill, steps, cards, JudgeDoubles.accountPicks(), clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", () -> {
         });
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
@@ -443,7 +441,6 @@ class BrowserLoginsRejectedTest {
         assertThat(state.working()).isEqualTo(LoginCardMarks.CREDENTIALS);
         verify(driver).reopen(OWNER, tab);
         verify(fill).card(any(), any(), eq(LoginStep.CREDENTIALS), eq(true));
-        verify(relogin, never()).countRetry(anyLong(), anyString());
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
         assertThat(entry.username).as("저장값으로 넣었으니 거부된 카드 값이 끝날 때 저장값을 덮지 않게 지운다").isNull();
         assertThat(entry.password).isNull();

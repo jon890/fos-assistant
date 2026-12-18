@@ -151,6 +151,9 @@ public class LoginJudge {
         if (ask.remembered() != null) {
             context.put("rememberedProvider", ask.remembered());
         }
+        if (ask.rememberedAccount() != null) {
+            context.put("rememberedAccount", ask.rememberedAccount());
+        }
         return JSON.writeValueAsString(context);
     }
 
