@@ -297,7 +297,7 @@ test("사이트 문구가 없는 거부 카드도 같은 세 단추를 보이고
     },
   ]);
   await expect(card.getByTestId("login-card-text")).toHaveText(
-    "네이버 사이트가 로그인을 받지 않았어요.",
+    "coupang.com 사이트가 로그인을 받지 않았어요.",
   );
   for (const name of [
     "화면에서 직접 로그인할게요",
