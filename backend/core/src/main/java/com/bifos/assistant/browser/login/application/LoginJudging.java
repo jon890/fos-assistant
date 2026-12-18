@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.OfferedProvider;
+import com.bifos.assistant.browser.login.domain.ConsentWords;
 import com.bifos.assistant.browser.login.domain.JudgeKeys;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
@@ -343,8 +344,7 @@ public class LoginJudging {
             // 간편 로그인이 원래 사이트로 처음 돌아왔다. 돌아온 화면 물음으로 다시 판단한다
             return judgingState(formState);
         }
-        // 사람이 원격 화면을 쥔 동안에는 서버가 아무것도 누르지 않는다(login-keep 스펙 REQ4)
-        if (entry.watch == null && tabOf(entry, tab).map(found -> autoPress(entry, found, result)).orElse(false)) {
+        if (tabOf(entry, tab).map(found -> autoPress(entry, found, result)).orElse(false)) {
             // 앞서 사람에게 보인 단추 번호가 남지 않게 한다. 바뀐 화면은 오른 누르기 차례로 새로 판단한다
             entry.actions.clear();
             return judgingState(formState);
@@ -404,7 +404,7 @@ public class LoginJudging {
      */
     KeepPress keep(LoginEntry entry, String tab, JudgeSlot.Result result) {
         // 사람이 원격 화면을 쥔 동안에는 서버가 아무것도 누르지 않는다(login-keep 스펙 REQ4)
-        if (entry.progress.submitted().isEmpty() || entry.watch != null) {
+        if (entry.progress.submitted().isEmpty() || entry.screenHeld) {
             return KeepPress.NONE;
         }
         return press(entry, tab, result, false);
@@ -418,7 +418,7 @@ public class LoginJudging {
     void autoAfterScreen(LoginEntry entry) {
         LoginTab tab = entry.judgedTab();
         try {
-            if (nowOn(entry, tab.tab()).filter(result -> autoPress(entry, tab, result)).isPresent()) {
+            if (nowOn(entry, tab.tab()).filter(result -> autoPress(entry, tab, result, true)).isPresent()) {
                 driver.settle(entry.userId, tab.tab());
             }
         } catch (RuntimeException ex) {
@@ -503,45 +503,81 @@ public class LoginJudging {
      *
      * <ul>
      * <li>쓰임이 이어 가기다(판단 읽기가 본다). 동의 안내가 함께 있는 화면은 누르는 것이 동의일 수 있어 누르지 않는다</li>
+     * <li>단추의 글과 단추 안의 글에 동의 낱말({@link ConsentWords})이 없다. 판단이 동의 화면을 다른 단계로 잘못 봐도 동의 단추가 눌리지 않는다(스펙
+     * DECISION80)</li>
      * <li>쓸 수 있는 단추이거나 같은 호스트로 가는 링크이고, 그 문서에서 같은 단추를 처음 누른다</li>
-     * <li>비서의 다시 로그인이면 사람이 브라우저를 가져가지 않았다</li>
-     * <li>유지 질문이면 판단이 고른 유지 단추이고, 단추와 대화 상자의 글에 동의 낱말이 없다(login-keep 스펙 REQ7)</li>
-     * <li>계정 항목이면 판단한 뒤 글이 바뀌지 않았다</li>
-     * <li>인증번호 요청이면 우리가 값을 제출한 뒤 처음이다. 문자가 거듭 가지 않게 한다</li>
+     * <li>사람이 브라우저를 가져갔거나 원격 화면을 쥔 동안이 아니다(login-keep 스펙 REQ4)</li>
+     * <li>유지 질문이면 판단이 고른 유지 단추이고, 이 흐름에서 우리가 값을 제출한 뒤이거나 「다 했어요」 뒤다. 유지 길이 대화 상자의 글도 본다(REQ7)</li>
+     * <li>계정 고르기면 사용자가 전에 고른 계정이고, 판단한 뒤 글이 바뀌지 않았다(스펙 DECISION81)</li>
+     * <li>인증번호 화면이면 {@link #requestAllowed} 를 지난다. 문자가 거듭 가지 않게 한다</li>
      * </ul>
      */
     boolean autoPress(LoginEntry entry, LoginTab tab, JudgeSlot.Result result) {
+        return !entry.screenHeld && autoPress(entry, tab, result, false);
+    }
+
+
+    /** @param afterScreen 사람이 「다 했어요」 로 원격 화면을 막 돌려준 뒤인가 */
+    private boolean autoPress(LoginEntry entry, LoginTab tab, JudgeSlot.Result result, boolean afterScreen) {
+        Optional<LoginScreenDigest.Element> chosen = autoButton(entry, tab, result, afterScreen);
+        if (chosen.isEmpty() || !entry.autoPressed.add(autoKey(tab, result))) {
+            return false;
+        }
         LoginJudgment judgment = result.judgment();
-        Integer auto = judgment == null ? null : judgment.flow().auto();
-        if (auto == null || judgment.consent() != null || judgment.stage() == JudgeStage.CONSENT || entry.taken.getAsBoolean()) {
-            return false;
-        }
-        boolean keepAsk = judgment.stage() == JudgeStage.KEEP_ASK;
-        JudgeStatus status = LoginJudgment.statusOf(judgment, true);
-        if (status == JudgeStatus.MOVING || (status == JudgeStatus.DONE && !keepAsk) || (keepAsk && !auto.equals(judgment.keep()))) {
-            return false;
-        }
-        LoginScreenDigest digest = result.digest();
-        boolean request = judgment.codeRequests().contains(auto);
-        Optional<LoginScreenDigest.Element> chosen = digest.element(auto).filter(element -> LoginEntry.pressable(element, digest));
-        if (chosen.isEmpty() || (request && !requestAllowed(entry)) || !entry.autoPressed.add(autoKey(tab, result))) {
-            return false;
-        }
         boolean pressed;
         try {
-            pressed = keepAsk ? pressKeepAsk(entry, tab, result) : pressAuto(entry, tab, judgment, digest, chosen.get());
+            pressed = judgment.stage() == JudgeStage.KEEP_ASK ? pressKeepAsk(entry, tab, result)
+                : pressAuto(entry, tab, judgment, result.digest(), chosen.get());
         } catch (RuntimeException ex) {
             log.info("login auto press failed site={} cause={}", entry.site, FailureCause.trace(ex));
             return false;
         }
         if (pressed) {
-            if (request) {
+            if (codeRequest(judgment)) {
                 entry.requestedAt = entry.submits;
                 entry.requestedLabel = chosen.get().label();
             }
             log.info("login auto pressed site={} stage={}", entry.site, judgment.stage());
         }
         return pressed;
+    }
+
+
+    /** 판단이 고른 스스로 누를 단추 가운데 {@link #autoPress(LoginEntry, LoginTab, JudgeSlot.Result)} 의 경계를 지난 것이다. 아니면 빈 값이다. */
+    private Optional<LoginScreenDigest.Element> autoButton(LoginEntry entry, LoginTab tab, JudgeSlot.Result result, boolean afterScreen) {
+        LoginJudgment judgment = result.judgment();
+        Integer auto = judgment == null ? null : judgment.flow().auto();
+        if (auto == null || judgment.consent() != null || judgment.stage() == JudgeStage.CONSENT || entry.taken.getAsBoolean()) {
+            return Optional.empty();
+        }
+        boolean keepAsk = judgment.stage() == JudgeStage.KEEP_ASK;
+        JudgeStatus status = LoginJudgment.statusOf(judgment, true);
+        if (status == JudgeStatus.MOVING || (status == JudgeStatus.DONE && !keepAsk)) {
+            return Optional.empty();
+        }
+        if (keepAsk && (!auto.equals(judgment.keep()) || (!afterScreen && entry.progress.submitted().isEmpty()))) {
+            return Optional.empty();
+        }
+        LoginScreenDigest digest = result.digest();
+        if (judgment.stage() == JudgeStage.ACCOUNT && picks.remembered(entry, digest).filter(auto::equals).isEmpty()) {
+            // 처음 쓰는 조합이거나 다른 계정이다. 사용자가 카드에서 고른다
+            return Optional.empty();
+        }
+        return digest.element(auto).filter(element -> LoginEntry.pressable(element, digest) && !mentionsConsent(digest, element))
+            .filter(element -> !codeRequest(judgment) || requestAllowed(entry, tab.tab(), digest, element));
+    }
+
+
+    /** 스스로 누를 단추가 인증번호 요청인가. 인증번호 화면의 단추는 판단이 요청으로 적지 않았어도 모두 요청으로 본다. */
+    private static boolean codeRequest(LoginJudgment judgment) {
+        return judgment.stage() == JudgeStage.CODE || judgment.codeRequests().contains(judgment.flow().auto());
+    }
+
+
+    /** 그 단추의 글이나 단추 안의 글 덩어리에 동의 낱말이 들었는가. 누르는 것이 곧 동의가 되는 글이다. */
+    private static boolean mentionsConsent(LoginScreenDigest digest, LoginScreenDigest.Element element) {
+        return ConsentWords.mentions(element.label())
+            || digest.texts().stream().anyMatch(text -> text.within() == element.n() && ConsentWords.mentions(text.text()));
     }
 
 
@@ -664,9 +700,22 @@ public class LoginJudging {
     }
 
 
-    /** 인증번호 요청을 사람 없이 눌러도 되는 때인가. 우리가 값을 제출한 뒤이고, 그 제출 뒤 서버도 사람도 아직 요청하지 않았을 때다. */
-    private static boolean requestAllowed(LoginEntry entry) {
-        return entry.progress.submitted().isPresent() && entry.submits > 0 && entry.requestedAt != entry.submits;
+    /**
+     * 인증번호 요청을 사람 없이 눌러도 되는가. 값을 넣을 탭이고, 그 흐름에서 우리가 값을 제출한 뒤이며, 그 탭의 로그인 호스트와 같은 등록 도메인의 {@code https}
+     * 화면이고, 요청 단추와 같은 문서에 글자 칸이 있으며, 그 제출 뒤 서버도 사람도 아직 요청하지 않았을 때다. 글자 칸 조건은 동의 화면을 인증번호 화면으로 잘못 본
+     * 판단이 허용 단추를 누르지 않게 한다(설계 DECISION39).
+     */
+    private static boolean requestAllowed(LoginEntry entry, String tab, LoginScreenDigest digest, LoginScreenDigest.Element request) {
+        if (!onWorkingTab(entry, tab) || entry.progress.submitted().isEmpty() || entry.submits == 0 || !digest.https()
+            || entry.requestedAt == entry.submits) {
+            return false;
+        }
+        Optional<String> site = LoginSites.site(digest.host());
+        boolean sameSite = site.isPresent() && site.equals(LoginSites.site(entry.working().loginHost()));
+        // 글자 칸은 요청 단추와 같은 문서(최상위나 같은 끼워진 화면)에서만 센다
+        boolean typed = digest.elements().stream().anyMatch(element -> element.tag().equals("input") && LoginFill.CODE_TYPES.contains(element.type())
+            && !element.disabled() && element.frame() == request.frame());
+        return sameSite && typed;
     }
 
 

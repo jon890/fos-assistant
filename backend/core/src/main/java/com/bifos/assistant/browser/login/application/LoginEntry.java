@@ -96,6 +96,11 @@ final class LoginEntry {
     volatile String notice;
     /** 원격 화면의 제출 감지를 멈추는 것이다. 걸지 않았으면 null 이다. */
     Runnable watch;
+    /**
+     * 사람이 원격 화면을 쥔 동안이다. 그동안 서버는 화면의 단추나 선택을 스스로 누르지 않는다(login-keep 스펙 REQ4). 「다 했어요」 로 화면을 돌려주거나 사람이
+     * 카드로 돌아와 값을 넣거나 단추를 누르면 풀린다.
+     */
+    volatile boolean screenHeld;
     /** 제출 감지가 받은 아이디와 비밀번호다. 잠금 없이 CDP 사건 스레드가 바꾼다. */
     final AtomicReference<LoginCredentials> captured = new AtomicReference<>();
     /** 원격 화면으로 끝났는데 값을 받지 못해 카드가 다시 넣는 칸을 보이는 중이다. 받은 값은 사이트에 넣지 않고 저장으로 간다. */
@@ -243,6 +248,8 @@ final class LoginEntry {
      */
     void filling() {
         presses++;
+        // 카드로 넣거나 눌렀으면 사람이 원격 화면에서 돌아왔다
+        screenHeld = false;
         folded = null;
         dialogText = null;
         dialogOrigin = Double.NaN;

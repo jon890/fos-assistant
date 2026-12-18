@@ -473,6 +473,7 @@ public class BrowserLogins {
             if (entry.tab == null && !cards.openTab(entry, userId, stuckTab)) {
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
             }
+            entry.screenHeld = true;
             if (entry.watch == null) {
                 entry.watch = watcher.watch(userId, entry.working(), values -> entry.capture(values, clock.instant()));
                 keepBeforeScreen(entry);
@@ -547,6 +548,8 @@ public class BrowserLogins {
                 Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(LoginCredentials::wipe);
             }
             entry.step = judged.step();
+            // 사람이 화면을 돌려줬다. 이어 가는 단계에서는 판단이 고른 이어 가기 단추를 다시 누른다
+            entry.screenHeld = false;
             return judging.card(entry, entry.judgedTab().tab(), LoginCards.state(entry, judged.form()), true);
         } finally {
             entry.lock.unlock();
