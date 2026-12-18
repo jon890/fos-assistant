@@ -63,9 +63,26 @@ class PaymentOrderMatchTest {
     void acceptsJudgedResult() {
         var sheet = PaymentFlow.orderSheet(SCOPE, SINCE, new PaymentSheet("가게", "삼다수", List.of(), 1, 39_000L));
         for (Result judged : List.of(Result.FOUND, Result.NONE, Result.AMBIGUOUS)) {
-            assertThat(PaymentOrderMatch.accepted(AUTH, report(LINE), judged)).isEqualTo(judged);
-            assertThat(PaymentOrderMatch.accepted(sheet, report(LINE), judged)).isEqualTo(judged);
+            assertThat(PaymentOrderMatch.accepted(AUTH, List.of(FIRST), report(LINE), judged, 39_000L)).isEqualTo(judged);
+            assertThat(PaymentOrderMatch.accepted(sheet, List.of(), report(LINE), judged, null)).as("주문서 묶음은 금액을 보지 않는다").isEqualTo(judged);
         }
+    }
+
+
+    @Test
+    @DisplayName("인증 넘기기의 있음은 고른 줄의 금액이 어느 승인액도 넘지 않을 때만 완료다. 할인은 받고, 넘거나 안 보이거나 보고에 없는 금액은 애매다")
+    void foundNeedsAmountWithinApproval() {
+        assertThat(found(30_000L, 30_000L)).as("할인").isEqualTo(Result.FOUND);
+        assertThat(found(42_000L, 42_000L)).as("주문 금액까지").isEqualTo(Result.FOUND);
+        assertThat(found(42_001L, 42_001L)).as("승인액 초과").isEqualTo(Result.AMBIGUOUS);
+        assertThat(found(null, null)).as("금액이 보이지 않음").isEqualTo(Result.AMBIGUOUS);
+        assertThat(found(99_000L, 39_000L)).as("모델이 보고한 줄에 없는 금액을 답함").isEqualTo(Result.AMBIGUOUS);
+    }
+
+
+    private static Result found(Long lineAmount, Long matched) {
+        var line = new Line("삼다수 2L 12개", lineAmount, 1, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수");
+        return PaymentOrderMatch.accepted(AUTH, List.of(FIRST, REPRICED), report(line), Result.FOUND, matched);
     }
 
 

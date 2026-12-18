@@ -67,11 +67,19 @@ class ChoicePaymentTest {
     void noneNeedsBothHistories() {
         var flow = submitted();
         var ordersOnly = new PaymentOrderReport(false, List.of(order("A", 18900, "ORDER_TOTAL")), true, false);
-        assertThat(PaymentOrderMatch.accepted(flow, ordersOnly, Result.NONE)).isEqualTo(Result.UNREADABLE);
-        assertThat(PaymentOrderMatch.accepted(flow, ordersOnly, Result.FOUND)).isEqualTo(Result.FOUND);
-        assertThat(PaymentOrderMatch.accepted(flow, ordersOnly, Result.AMBIGUOUS)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.NONE, null)).isEqualTo(Result.UNREADABLE);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.FOUND, 18900L)).isEqualTo(Result.FOUND);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.AMBIGUOUS, null)).isEqualTo(Result.AMBIGUOUS);
         var both = new PaymentOrderReport(true, List.of(order("A", 18900, "ORDER_TOTAL")), true, true);
-        assertThat(PaymentOrderMatch.accepted(flow, both, Result.NONE)).isEqualTo(Result.NONE);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), both, Result.NONE, null)).isEqualTo(Result.NONE);
+    }
+
+
+    @Test
+    @DisplayName("마지막 선택의 있음도 고른 줄의 금액이 사람이 맡긴 금액을 넘으면 완료가 아니라 애매다")
+    void foundNeedsAmountWithinChoice() {
+        var over = new PaymentOrderReport(true, List.of(order("A", 18901, "ORDER_TOTAL")), true, true);
+        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), over, Result.FOUND, 18901L)).isEqualTo(Result.AMBIGUOUS);
     }
 
 

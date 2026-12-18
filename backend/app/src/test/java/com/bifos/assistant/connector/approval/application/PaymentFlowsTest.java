@@ -475,6 +475,46 @@ class PaymentFlowsTest extends ProductOfferTestBase {
     }
 
 
+    @Test
+    @DisplayName("내역의 같은 주문 금액이 승인액을 넘거나 보이지 않으면 완료로 닫지 않고, 다시 누르지도 않고 결과 모름으로 닫아 금액 확인을 안내한다")
+    void foundOverApprovalIsNotCompletion() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        judgeAs(new PaymentJudgement(PaymentJudgement.Screen.EXPIRED, false, null, null));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        judgeOrdersAs("FOUND", 18901L);
+
+        String reply = flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of(ordered("삼다수 2L 12개", 18901L))));
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertUnknownPayment(reload(waiting));
+        assertThat(reply).contains("승인한 금액을 넘거나");
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("판정이 도는 사이 사람이 인증을 마쳤어요를 누르면, 늦게 온 없음 판정으로 다시 누르지 않고 결과 모름으로 닫는다")
+    void finishWhileJudgingOrdersDoesNotResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        judgeAs(new PaymentJudgement(PaymentJudgement.Screen.EXPIRED, false, null, null));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        assertThat(flowOf(waiting).lookup().entry()).isEqualTo(PaymentEntry.OPEN);
+        judgeRuns.answer(run -> {
+            handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+            assertThat(flowOf(waiting).lookup().entry()).isEqualTo(PaymentEntry.FINISH);
+            return orderVerdict("NONE", null);
+        });
+
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of(ordered("무선 마우스 M2", 29000L))));
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(contents.findById(waiting.id()).orElseThrow().resubmitClaimedAt()).as("다시 누르기를 시작하지 않는다").isNull();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
     /** 화면을 여니 만료였고, 비서가 읽은 내역 줄에 판정 모델이 이 판정을 답한다. */
     private String openExpiredAndReport(ConnectorAction waiting, String verdict, PaymentOrderReport.Line... lines) {
         judgeAs(new PaymentJudgement(PaymentJudgement.Screen.EXPIRED, false, null, null));

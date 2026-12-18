@@ -61,14 +61,35 @@ public final class PaymentOrderMatch {
 
 
     /**
-     * 판정 모델의 답을 서버가 받아들이는 결과로 바꾼다. 마지막 선택에서 결제 내역을 읽지 못했으면 "없다" 의 근거가 모자라 읽지 못함으로 둔다. 다시 누르기는
-     * 두 내역을 모두 읽었을 때만 한다(설계 「내역 보고와 판정」).
+     * 판정 모델의 답을 서버가 받아들이는 결과로 바꾼다. 서버가 지키는 안전 경계는 둘이다.
+     *
+     * <ul>
+     * <li>마지막 선택에서 결제 내역을 읽지 못했으면 "없다" 의 근거가 모자라 읽지 못함으로 둔다. 다시 누르기는 두 내역을 모두 읽었을 때만 한다(설계 「내역 보고와
+     * 판정」)</li>
+     * <li>인증 묶음과 마지막 선택의 "있다" 는 고른 줄의 금액이 사람이 승인한 금액을 넘지 않을 때만 완료로 받는다. 금액이 없거나 보고한 줄에 없는 값이거나 상한을 넘으면
+     * 애매다. 주문서 묶음은 승인한 금액이 없어 보지 않는다(스펙 REQ3)</li>
+     * </ul>
+     *
+     * @param matchedAmountKrw 판정 모델이 고른 줄의 금액. 없으면 null
      */
-    public static Result accepted(PaymentFlow flow, PaymentOrderReport report, Result judged) {
+    public static Result accepted(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Result judged, Long matchedAmountKrw) {
+        if (judged == Result.FOUND && flow.kind() != PaymentKind.ORDER_SHEET && !withinApproved(flow, approvals, report, matchedAmountKrw)) {
+            return Result.AMBIGUOUS;
+        }
         if (judged == Result.NONE && flow.kind() == PaymentKind.LAST_CHOICE && !Boolean.TRUE.equals(report.paymentsReadable())) {
             return Result.UNREADABLE;
         }
         return judged;
+    }
+
+
+    private static boolean withinApproved(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Long amount) {
+        if (amount == null || report.orders().stream().noneMatch(line -> amount.equals(line.amountKrw()))) {
+            return false;
+        }
+        return flow.kind() == PaymentKind.LAST_CHOICE
+            ? flow.choice().attempts().stream().anyMatch(attempt -> attempt.approval().withinApproved(amount))
+            : approvals.stream().anyMatch(approval -> approval.withinApproved(amount));
     }
 
 

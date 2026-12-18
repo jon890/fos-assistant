@@ -85,6 +85,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String REPORT_IGNORED = "이 보고를 기다리는 결제 확인이 없어 받지 않았다. 다시 보고하지 않는다.";
     static final String REPORT_DONE = "결제 완료로 닫았다. 사용자에게 결제가 끝났다고 알린다.";
     static final String REPORT_UNKNOWN = "결제가 됐는지 확인하지 못했다. 결제 단추를 다시 누르지 말고 사용자에게 주문 내역 확인을 안내한다.";
+    static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 그 금액이 사람이 승인한 금액을 넘거나 보이지 않아 완료로 닫지 않았다. 사용자에게 실제 결제 금액을 확인해 달라고 알린다.";
     static final String REPORT_RESUBMITTING = "주문 내역에 그 주문이 없어 서버가 같은 승인으로 결제 단추를 한 번 다시 누른다. 결제 단추를 직접 누르지 않고 결과를 기다린다.";
     static final String REPORT_CHECK_ORDERS = "주문 내역을 확실히 읽지 못했다. 주문서를 다시 열지 말고 사용자에게 주문 내역을 먼저 확인해 달라고 안내한다. 넘긴 화면은 그대로 둔다.";
     static final String REPORT_EXPIRED_AGAIN = "다시 연 결제 화면도 만료됐다. 다시 열지 말고 사용자에게 결제 화면이 다시 만료됐다고 알린다. 결제는 할 일로 옮겼다.";
@@ -372,8 +373,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             Instant now = clock.instant();
             Long rootId = locked.first().id();
             boolean choice = locked.flow().kind() == PaymentKind.LAST_CHOICE;
-            if (choice && (executionId == null || subtaskId == null || subtasks.findById(subtaskId)
-                .filter(task -> executionId.equals(task.currentExecutionId())).isEmpty())) {
+            if (choice && !currentExecution(subtaskId, executionId)) {
                 return ReportTarget.reply(REPORT_IGNORED);
             }
             if (choice && lookupId == null) {
@@ -400,13 +400,18 @@ public class PaymentFlows implements PaymentFlowHooks {
         String reply = new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(userId).orElseThrow();
             PaymentRoot locked = lock(target.rootId()).filter(root -> waitsFor(root, expected, lookupId)).orElse(null);
-            if (locked == null) {
+            boolean choice = locked != null && locked.flow().kind() == PaymentKind.LAST_CHOICE;
+            if (locked == null || choice && !currentExecution(subtaskId, executionId)) {
                 return REPORT_IGNORED;
             }
             Instant now = clock.instant();
-            PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), report, verdict.result());
+            PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), choice ? List.of() : approvals.of(target.rootId()), report,
+                verdict.result(), verdict.matchedAmountKrw());
             log.info("결제 내역 대조 userId={} rootId={} result={} judged={}", userId, target.rootId(), result, target.settled() == null);
             String text = lookupId == null ? searchAgain(locked, result, now) : lookedUp(locked, result, now, after);
+            if (result == PaymentOrderMatch.Result.AMBIGUOUS && verdict.result() == PaymentOrderMatch.Result.FOUND) {
+                return text + "\n" + REPORT_OVER_APPROVED;
+            }
             return result == PaymentOrderMatch.Result.AMBIGUOUS && !verdict.reason().isBlank()
                 ? text + "\n애매한 까닭(내역 판정의 글):\n" + ExternalData.wrap(verdict.reason()) : text;
         });
@@ -414,6 +419,13 @@ public class PaymentFlows implements PaymentFlowHooks {
             after[0].run();
         }
         return reply;
+    }
+
+
+    /** 보고한 실행이 그 하위 작업의 지금 실행인가. 마지막 선택 묶음은 다시 시작하기 전의 실행이 늦게 보낸 보고를 받지 않는다. */
+    private boolean currentExecution(Long subtaskId, Long executionId) {
+        return executionId != null && subtaskId != null
+            && subtasks.findById(subtaskId).filter(task -> executionId.equals(task.currentExecutionId())).isPresent();
     }
 
 

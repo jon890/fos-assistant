@@ -479,11 +479,65 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var lookup = flow().lookup().lookupId();
         var line = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null, PaymentOrderReport.Source.ORDERS, "CONFIRMED",
             "one", List.of(), "CHARGE");
-        judgeRuns.answer("{\"verdict\": \"FOUND\", \"reason\": \"테스트 판정\"}");
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedAmountKrw\": 16900, \"reason\": \"테스트 판정\"}");
         flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(line), true, true));
         empty(lookup);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
         assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("내역의 같은 주문이 사람이 맡긴 금액을 넘으면 완료로 닫지 않고 다시 누르지도 않는다")
+    void overChargeIsNotCompletion() {
+        choose(2000);
+        click(order("컵", 2000, 18900, false), false);
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedAmountKrw\": 18901, \"reason\": \"테스트 판정\"}");
+        String reply = flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(),
+            new PaymentOrderReport(true, List.of(ordered("컵", 18901L)), true, true));
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(reply).contains("승인한 금액을 넘거나");
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("인증 만료 뒤 내역에 다른 주문만 있어 판정 모델이 없음으로 답하면 같은 선택으로 한 번만 다시 제출한다")
+    void judgedNoneReopensOnce() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        var lookup = expired();
+        judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedAmountKrw\": null, \"reason\": \"테스트 판정\"}");
+        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(ordered("무선 마우스", 29000L)), true, true));
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        assertThat(flow().retried()).isTrue();
+        assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("판정이 도는 사이 하위 작업의 실행이 바뀌면 앞 실행의 보고를 받지 않고 다시 제출하지 않는다")
+    void dropsReportWhenExecutionChangesWhileJudging() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        var lookup = expired();
+        judgeRuns.answer(run -> {
+            jdbc.update("update delegated_subtask set current_execution_id = null where id = ?", subtaskId);
+            return "{\"verdict\": \"NONE\", \"matchedAmountKrw\": null, \"reason\": \"테스트 판정\"}";
+        });
+        String reply = flows.report(user.id(), conversationId(), caller.id(), lookup,
+            new PaymentOrderReport(true, List.of(ordered("무선 마우스", 29000L)), true, true));
+        assertThat(reply).contains("받지 않았다");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    private PaymentOrderReport.Line ordered(String product, long amount) {
+        return new PaymentOrderReport.Line(product, amount, 1, clock.instant(), null, PaymentOrderReport.Source.ORDERS, "CONFIRMED", "one",
+            List.of(), "ORDER_TOTAL");
     }
 
 
