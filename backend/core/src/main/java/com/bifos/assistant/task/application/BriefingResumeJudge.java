@@ -61,6 +61,8 @@ public class BriefingResumeJudge {
     static final String ACTION = "action:";
     /** 모음에 없는 멈춤을 다시 볼 때 멈춘 때로 삼는 앞 폭이다. 탭의 7일 창에 브리핑 기록을 보는 하루를 더한다. */
     private static final Duration SETTLED_SCAN = Duration.ofDays(8);
+    /** 열쇠가 멈춘 때보다 앞당겨 보는 여유다. 브리핑 모으기의 기록 여유와 같다. */
+    private static final Duration STOP_MARGIN = Duration.ofDays(1);
     private static final String ASK = "ask:";
     private static final String QUESTION = "question:";
     private static final int VERSION_LIMIT = 50;
@@ -190,9 +192,15 @@ public class BriefingResumeJudge {
      * 부르지 않는다.
      *
      * @param conversationId 요청자의 기록에서 찾은 그 멈춤의 대화
+     * @param stoppedAt 그 열쇠가 멈춘 때. 모르면 null 이다. 고정 폭보다 이르면 그때에서 하루 앞부터 본다(docs/features/agent/task-catalog/design.md 의
+     * 「보드 대기 카드의 이어 하기(PR7)」 5번)
      */
-    public ResumeOutcome settledOutcome(CurrentUser user, String key, Long conversationId, Instant now) {
-        ResumeItems.Item item = new ResumeItems.Item(key, List.of(key), key, conversationId, null, now.minus(SETTLED_SCAN), null, List.of());
+    public ResumeOutcome settledOutcome(CurrentUser user, String key, Long conversationId, Instant now, Instant stoppedAt) {
+        Instant from = now.minus(SETTLED_SCAN);
+        if (stoppedAt != null && stoppedAt.minus(STOP_MARGIN).isBefore(from)) {
+            from = stoppedAt.minus(STOP_MARGIN);
+        }
+        ResumeItems.Item item = new ResumeItems.Item(key, List.of(key), key, conversationId, null, from, null, List.of());
         ResumeOutcome outcome = judgeStored(user, item, now, Set.of()).outcome();
         return outcome == ResumeOutcome.STOPPED || outcome == ResumeOutcome.FINISHED ? outcome : ResumeOutcome.ALREADY_RUNNING;
     }

@@ -339,6 +339,19 @@ class TaskCatalogResumeOutcomeTest {
     }
 
 
+    @Test
+    @DisplayName("20일 전에 실패한 질문은 끝난 일이고 20일 전에 그만둔 질문은 그만둔 일이다. 이어 하기가 열쇠의 멈춘 때부터 다시 보아 고정 폭에 잘리지 않는다")
+    void twentyDayOldQuestionKeys() {
+        base = Instant.now().minus(Duration.ofDays(20)).truncatedTo(ChronoUnit.SECONDS);
+        AgentExecution stopped = question(workRun(turn(room, "통장 정리해 줘"), "통장 내역 정리", "STOPPED"));
+        AgentExecution failed = question(workRun(turn(room, "영수증 정리해 줘"), "영수증 정리", "FAILED"));
+
+        assertThat(outcome("question:" + stopped.id())).isEqualTo(ResumeOutcome.STOPPED);
+        assertThat(outcome("question:" + failed.id())).isEqualTo(ResumeOutcome.FINISHED);
+        assertThat(userTexts()).isEmpty();
+    }
+
+
     private Conversation archive() {
         return fixture.archive(owner, agent, base.minus(Duration.ofDays(1)));
     }

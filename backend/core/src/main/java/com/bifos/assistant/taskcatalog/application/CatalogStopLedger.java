@@ -64,6 +64,18 @@ public class CatalogStopLedger implements TabResumes {
     }
 
 
+    /**
+     * 지금 다시 시킨 멈춤 열쇠다. 숨김은 넣지 않는다. 보드 대기 카드와 이어 하기는 숨긴 일도 고른다(docs/features/agent/task-catalog/design.md 의
+     * 「보드 대기 카드의 이어 하기(PR7)」 4번, 스펙 DECISION53).
+     */
+    public Set<String> resumed(Long userId) {
+        return controls(userId).entrySet().stream()
+            .filter(entry -> resumes(entry.getValue()))
+            .map(Map.Entry::getKey)
+            .collect(Collectors.toSet());
+    }
+
+
     /** {@code since} 뒤에 탭이 다시 시키려고 놓은 멈춤과 놓은 시각이다. 지금 제어가 「다시 시킴」 인 멈춤은 빼서 다시 넣지 않는다. */
     public Map<String, Instant> released(Long userId, Instant since) {
         Map<String, ReactionRecord> controls = controls(userId);
