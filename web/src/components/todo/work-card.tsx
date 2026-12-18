@@ -1,14 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { resumeNoticeOf } from "@/components/chat/briefing-resume";
 import { acknowledgeConnectorAction } from "@/lib/connector-action-acknowledge";
 import { chatHref, refusalText } from "@/lib/finished-work";
 import { ATTENTION_CHANGED_EVENT } from "@/lib/follow-up-api";
+import { CATALOG_RESUME_KEY } from "@/lib/task-catalog";
+import { resumeCatalogStop } from "@/lib/task-catalog-api";
 import {
   failedApprovals,
   itemTitle,
@@ -25,6 +29,8 @@ import {
  * 보드의 대기와 진행 중 작업 카드 한 장이다(work-tree 스펙 REQ5, REQ6, 설계 「보드 화면(PR2)」). 머리에 종류 이름, 제목, 지금 단계 한 줄을
  * 보이고 누르면 그 자리에서 펼쳐 단계 목록과 「대화에서 보기」 를 보인다. 승인, 답, 넘기기 단추는 두지 않는다(스펙 DECISION11). 예외는
  * 실행하지 못한 승인의 「다시 시도」 와 「닫기」 다(스펙 DECISION17). 제목과 단계 글은 모델이 쓴 글일 수 있어 평문으로만 그린다.
+ *
+ * <p>사람을 기다리며 멈춘 비서의 일(`resumeKey` 가 있는 대기 카드)은 접힌 앞면에 「이어 하기」 를 늘 보인다(task-catalog spec REQ33).
  */
 export function WorkCard({ item }: { item: WorkTreeItem }) {
   const [open, setOpen] = useState(false);
@@ -71,6 +77,7 @@ export function WorkCard({ item }: { item: WorkTreeItem }) {
           )}
         />
       </button>
+      {item.resumeKey ? <ResumeRow resumeKey={item.resumeKey} /> : null}
       {failed.length > 0 ? (
         <div className="flex flex-col gap-2 border-t border-border px-3 py-2">
           {failed.map((row) => (
@@ -86,6 +93,79 @@ export function WorkCard({ item }: { item: WorkTreeItem }) {
         >
           <Detail item={item} />
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * 대기 카드의 「이어 하기」 다(task-catalog spec REQ33, DECISION54, design 「할 일 화면의 두 탭(PR9)」). 브리핑의 [이어 하기] 와 같은 결과다.
+ *
+ * <ul>
+ *   <li>다시 시켰으면(`RESUMED`) 서버가 기본 대화의 대기 줄에 넣었으므로 대화로 간다
+ *   <li>살아 있는 카드면(`LIVE`) 결과를 탭 사이 저장소에 두고 대화로 가고, 대화 화면이 브리핑과 같은 함수로 그 카드로 간다
+ *   <li>그 밖의 답(이미 이어 가는 중, 그만둔 일, 실패)은 카드 안에 브리핑과 같은 문구를 보인다
+ * </ul>
+ * 어느 답이든 보드를 다시 읽어, 풀린 카드는 제자리 열로 옮긴다. 응답이 올 때까지 단추를 끄고 두 번째 누름은 요청을 내지 않는다.
+ */
+function ResumeRow({ resumeKey }: { resumeKey: string }) {
+  const router = useRouter();
+  const pressing = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function press() {
+    if (pressing.current) return;
+    pressing.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const result = await resumeCatalogStop(resumeKey);
+      if (result.ok && result.data.outcome === "LIVE") {
+        try {
+          sessionStorage.setItem(
+            CATALOG_RESUME_KEY,
+            JSON.stringify(result.data),
+          );
+        } catch {
+          // 저장소를 막은 브라우저는 대화 맨 아래에 머문다.
+        }
+      }
+      if (
+        result.ok &&
+        (result.data.outcome === "RESUMED" || result.data.outcome === "LIVE")
+      )
+        router.push("/");
+      else setNotice(resumeNoticeOf(result) ?? "");
+      window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
+    } finally {
+      pressing.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      data-testid="work-resume"
+      className="flex flex-col gap-1 border-t border-border px-3 py-2"
+    >
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-start"
+        loading={busy}
+        onClick={() => void press()}
+      >
+        이어 하기
+      </Button>
+      {notice ? (
+        <p
+          role="status"
+          data-testid="work-resume-notice"
+          className="text-xs text-muted-foreground"
+        >
+          {notice}
+        </p>
       ) : null}
     </div>
   );

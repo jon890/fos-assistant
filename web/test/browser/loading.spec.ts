@@ -19,7 +19,7 @@ function isRscNavigationRequest(request: Request): boolean {
   return isRscRequest(request);
 }
 
-/** 탭 바나 옆 막대의 다섯 곳 링크다. 정확한 이름으로 찾는다. */
+/** 탭 바나 옆 막대의 네 곳 링크다. 정확한 이름으로 찾는다. */
 function mainNavLink(page: Page, name: string) {
   return page
     .getByRole("navigation", { name: "주요 화면" })
@@ -136,14 +136,14 @@ test("뼈대의 폭이 내용이 온 뒤 바깥 틀의 폭과 같다 @both", asy
   }
 });
 
-test("다섯 곳 사이를 옮기는 동안 단추는 그대로이고 본문 자리에 대기 표시가 보인다 @both", async ({
+test("네 곳 사이를 옮기는 동안 단추는 그대로이고 본문 자리에 대기 표시가 보인다 @both", async ({
   page,
 }) => {
   let releaseRequest: () => void = () => {};
   const heldUntilReleased = new Promise<void>((resolve) => {
     releaseRequest = resolve;
   });
-  const isTargetPath = (url: URL) => url.pathname === "/use-cases";
+  const isTargetPath = (url: URL) => url.pathname === "/connections";
   // 미리 읽기까지 붙잡아 목적지를 아직 받지 못한 상태로 누른다. 빌드한 서버는 화면에 보이는 링크를 미리
   // 읽는데, 그 결과에 loading 화면이 들어 있으면 누르자마자 그 화면으로 옮겨 이동하는 중 표시가 켜지지
   // 않는다. 표시는 목적지를 아직 받지 못했을 때를 위한 것이다. 링크가 보이기 전에 붙잡도록 먼저 건다.
@@ -156,7 +156,7 @@ test("다섯 곳 사이를 옮기는 동안 단추는 그대로이고 본문 자
   const status = sidebarStatus(page);
   const pendingBody = page.getByTestId("nav-pending-body");
   try {
-    const link = mainNavLink(page, "맡길 일");
+    const link = mainNavLink(page, "연결");
     await expect(link).toBeVisible();
     const before = await link.boundingBox();
     const mainBox = await page.locator("main").boundingBox();
@@ -174,7 +174,7 @@ test("다섯 곳 사이를 옮기는 동안 단추는 그대로이고 본문 자
 
     releaseRequest();
     await expect(
-      page.getByRole("heading", { name: "맡길 일", exact: true }),
+      page.getByRole("heading", { name: "외부 서비스 연결", exact: true }),
     ).toBeVisible();
     await expect(pendingBody).toHaveCount(0);
     await expect(status).toHaveText("");
@@ -255,9 +255,9 @@ test("기본 대화에서 「대화」 를 다시 누르면 옮기지 않는다"
     const nextRequest = page.waitForRequest(
       (request) =>
         isRscNavigationRequest(request) &&
-        new URL(request.url()).pathname === "/use-cases",
+        new URL(request.url()).pathname === "/connections",
     );
-    await mainNavLink(page, "맡길 일").click();
+    await mainNavLink(page, "연결").click();
     await nextRequest;
 
     expect(rscPaths).not.toContain(`/chat/${conversationId}`);
@@ -267,10 +267,10 @@ test("기본 대화에서 「대화」 를 다시 누르면 옮기지 않는다"
   }
 });
 
-test("다섯 곳 링크의 이름이 그대로 맞는다", async ({ page }) => {
+test("네 곳 링크의 이름이 그대로 맞는다", async ({ page }) => {
   await page.goto("/");
   // 링크 안에는 아이콘과 이름만 있다. 지금 검사들이 쓰는 이름이 그대로 맞아야 한다.
-  for (const name of ["대화", "맡길 일", "연결", "설정"])
+  for (const name of ["대화", "연결", "설정"])
     await expect(mainNavLink(page, name)).toBeVisible();
   // 「할 일」 은 열린 할 일이 있으면 점과 함께 이름에도 알린다(todo-screen spec DECISION9).
   await expect(

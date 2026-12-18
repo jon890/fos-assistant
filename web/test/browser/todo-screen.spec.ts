@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 360, height: 780 });
 });
 
-const PLACE_LABELS = ["대화", "할 일", "맡길 일", "연결", "설정"];
+const PLACE_LABELS = ["대화", "할 일", "연결", "설정"];
 const SHOPPING = {
   code: "shopping",
   name: "쇼핑 담당",
@@ -113,7 +113,7 @@ async function routeFinished(page: Page, items: unknown[]) {
   );
 }
 
-test("두 폭 모두 다섯 곳의 둘째가 할 일이고, 열린 할 일이 생기면 점이 붙고 끝내면 오늘 묶음으로 옮겨지며 점이 사라진다 @both", async ({
+test("두 폭 모두 네 곳의 둘째가 할 일이고, 열린 할 일이 생기면 점이 붙고 끝내면 오늘 묶음으로 옮겨지며 점이 사라진다 @both", async ({
   page,
   context,
 }, testInfo) => {

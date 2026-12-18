@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { FollowUpCard } from "@/components/chat/follow-up-card";
 import { FollowUpDialog } from "@/components/chat/follow-up-dialog";
 import { useReportOpenFollowUps } from "@/components/shell/todo-dot";
@@ -38,8 +38,15 @@ function dueOrder(a: FollowUpView, b: FollowUpView): number {
  * `FollowUpCard` 로 그리고, 작업 트리 응답의 할 일 줄은 쓰지 않는다. 순서는 서버와 같이 멈춘 작업 먼저, 그 뒤 할 일을 기한 이른 것부터다.
  * 요청은 따로 실패하고 실패한 열에만 다시 읽기 안내를 보인다. 두 응답을 읽는 사이에 같은 열쇠가 완료에도 오면 완료 열 것만 그린다.
  * 카드는 끌어 옮기지 않는다(스펙 REQ8).
+ *
+ * <p>대기 열의 수는 `onWaitingCount` 로 할 일 화면에 올려 「진행 상황」 탭 이름 옆에 보인다(task-catalog spec REQ32). 두 요청을 다 읽기 전이나
+ * 하나라도 실패하면 null 이다.
  */
-export function WorkBoard() {
+export function WorkBoard({
+  onWaitingCount,
+}: {
+  onWaitingCount?: (count: number | null) => void;
+}) {
   const reportOpen = useReportOpenFollowUps();
   const onFollowUps = useCallback(
     (rows: FollowUpView[] | null) =>
@@ -73,6 +80,12 @@ export function WorkBoard() {
           )
           .sort(dueOrder)
       : [];
+  const waitingState = columnState(tree.loaded, followUps.loaded);
+  const waitingCount =
+    waitingState === "ready" ? waiting.length + open.length : null;
+  useEffect(() => {
+    onWaitingCount?.(waitingCount);
+  }, [onWaitingCount, waitingCount]);
 
   return (
     <div
@@ -84,6 +97,7 @@ export function WorkBoard() {
         onRetryTree={tree.retry}
         followUps={followUps.loaded}
         onRetryFollowUps={followUps.retry}
+        state={waitingState}
         items={waiting}
         open={open}
       />
@@ -156,6 +170,18 @@ function Column({
   );
 }
 
+/** 대기 열의 읽기 상태다. 두 요청이 모두 끝나야 `ready` 이고 하나라도 실패하면 `failed` 다 */
+function columnState(
+  tree: Loaded<WorkTreeView>,
+  followUps: Loaded<FollowUpView[] | null>,
+): "loading" | "ready" | "failed" {
+  if (tree.status === "failed" || followUps.status === "failed")
+    return "failed";
+  return tree.status === "ready" && followUps.status === "ready"
+    ? "ready"
+    : "loading";
+}
+
 /**
  * 대기 열이다. 머리에 「할 일 더하기」 가 있고, 사람이 답해야 멈춘 작업 뒤에 열린 할 일을 둔다. 작업 트리와 할 일 목록은 따로 실패한다.
  */
@@ -164,6 +190,7 @@ function WaitingColumn({
   onRetryTree,
   followUps,
   onRetryFollowUps,
+  state,
   items,
   open,
 }: {
@@ -171,17 +198,12 @@ function WaitingColumn({
   onRetryTree: () => void;
   followUps: Loaded<FollowUpView[] | null>;
   onRetryFollowUps: () => void;
+  /** 두 요청이 모두 끝나야 수와 빈 문구를 보인다. 하나라도 실패하면 수를 숨기고 그 안내만 보인다 */
+  state: "loading" | "ready" | "failed";
   items: WorkTreeItem[];
   open: FollowUpView[];
 }) {
   const [adding, setAdding] = useState(false);
-  // 두 요청이 모두 끝나야 수와 빈 문구를 보인다. 하나라도 실패하면 수를 숨기고 그 안내만 보인다.
-  const state =
-    tree.status === "failed" || followUps.status === "failed"
-      ? "failed"
-      : tree.status === "ready" && followUps.status === "ready"
-        ? "ready"
-        : "loading";
   return (
     <Column
       id="todo-waiting"
