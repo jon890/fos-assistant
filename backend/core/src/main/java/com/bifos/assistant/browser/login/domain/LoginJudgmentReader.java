@@ -20,7 +20,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 모델이 답한 로그인 판단을 화면 요약과 맞춰 확인한다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」 의 결과 확인).
  *
  * <p>모양이 맞지 않거나, 고른 번호가 요약에 없거나, 번호의 요소 종류가 맞지 않으면 판단 실패라 빈 값이다. 간편 로그인 단추의 {@code site} 가 등록 도메인이
- * 아니면 그 단추만 뺀다. 승인 단추의 쓰임이 목록({@link ButtonUse}) 밖이면 쓰임만 비운다. 목록은 정한 개수에서 자르고, 남은 초는 0 부터 1800 까지만 받는다.
+ * 아니면 그 단추만 뺀다. 단추의 쓰임이 목록({@link ButtonUse}) 밖이면 쓰임만 비운다. 고리의 답(넘어가는 중, 서비스, 끝, 스스로 누를 단추)과 화면 이름
+ * 글은 모양이 틀려도 판단을 버리지 않고 그 칸만 비운다. 목록은 정한 개수에서 자르고, 남은 초는 0 부터 1800 까지만 받는다.
  * 답 글은 예외와 로그에 넣지 않는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -88,7 +89,7 @@ public final class LoginJudgmentReader {
             throw new Rejected();
         }
         if (!root.path("login").asBoolean()) {
-            return LoginJudgment.notLogin();
+            return LoginJudgment.notLogin(flow(root, List.of()), screen.shownText(root.path("title")), line(root.path("message")));
         }
         JudgeStage stage = stage(root.path("stage"));
         List<LoginJudgment.Provider> providers = new ArrayList<>();
@@ -114,14 +115,41 @@ public final class LoginJudgmentReader {
             picture = new LoginJudgment.Captcha(screen.element(captcha.path("image"), Use.IMAGE), screen.element(captcha.path("field"), Use.CODE),
                 screen.optionalElement(captcha.path("refresh"), Use.PRESS));
         }
+        List<LoginJudgment.Button> buttons = buttons(root.path("buttons"), screen);
         return new LoginJudgment(true, stage, screen.optionalElement(root.path("username"), Use.USERNAME),
             screen.optionalElement(root.path("password"), Use.PASSWORD), screen.optionalElement(root.path("submit"), Use.PRESS), cut(providers, MAX_PROVIDERS),
             screen.optionalElement(root.path("code"), Use.CODE), screen.elements(root.path("codeRequests"), Use.PRESS, MAX_CODE_REQUESTS),
             screen.texts(root.path("guide"), MAX_GUIDE), seconds(root.path("remainingSeconds")), flag(root.path("expired")),
-            buttons(root.path("buttons"), screen), screen.optionalElement(root.path("resend"), Use.PRESS),
+            buttons, screen.optionalElement(root.path("resend"), Use.PRESS),
             screen.optionalText(root.path("error")), shown, screen.elements(root.path("accounts"), Use.PRESS, MAX_ACCOUNTS), flag(root.path("blocked")),
             screen.optionalText(root.path("question")), screen.optionalElement(root.path("answer"), Use.CODE), picture,
-            screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")));
+            screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")), screen.shownText(root.path("title")),
+            flow(root, buttons));
+    }
+
+
+    /**
+     * 고리의 경로를 고르는 답이다. 모양이 틀린 칸은 판단을 버리지 않고 없는 것으로 본다. 스스로 누를 단추는 판단이 고른 단추 가운데 금지 아닌 쓰임이어야
+     * 하고, 아니면 비운다.
+     */
+    private static LoginJudgment.Flow flow(JsonNode root, List<LoginJudgment.Button> buttons) {
+        JsonNode auto = root.path("auto");
+        Integer pressed = auto.isInt() && buttons.stream().anyMatch(button -> button.n() == auto.asInt() && button.use() != null && !button.use().forbidden())
+            ? auto.asInt() : null;
+        return new LoginJudgment.Flow(root.path("moving").isBoolean() && root.path("moving").asBoolean(), service(root.path("service")),
+            root.path("done").isBoolean() && root.path("done").asBoolean(), pressed);
+    }
+
+
+    private static LoginJudgment.Service service(JsonNode value) {
+        if (!value.isString()) {
+            return null;
+        }
+        try {
+            return LoginJudgment.Service.valueOf(value.asString().strip().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 
 
@@ -278,6 +306,12 @@ public final class LoginJudgmentReader {
             }
             boolean fits = KEEP_CHECK_STAGES.contains(stage) ? element.checkbox() : stage == JudgeStage.KEEP_ASK && element.button();
             return fits ? value.asInt() : null;
+        }
+
+
+        /** 보이기만 하는 글 덩어리 번호다. 없거나 요약에 없는 번호면 판단을 버리지 않고 null 이다. */
+        Integer shownText(JsonNode value) {
+            return value.isInt() && texts.contains(value.asInt()) ? value.asInt() : null;
         }
 
 

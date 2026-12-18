@@ -125,6 +125,8 @@ final class LoginEntry {
     String shownTab;
     /** 판단을 돌릴 실행이다. 그 로그인 넘기기를 낸 실행이고, 모르면 판단하지 않는다. */
     Long judgeOrigin;
+    /** 판단이 화면이 넘어가는 중이라고 처음 답한 때다. 넘어가는 중이 아닌 답을 받으면 비운다. */
+    Instant movingSince;
     /** 고르거나 기억한 간편 로그인과 같은 글의 단추를 이 흐름에서 찾지 못했다. 카드가 기억한 방식 대신 선택지를 보인다. */
     boolean methodMissing;
     /** 카드에서 고른 간편 로그인의 진행이다. 단추를 누르기 전에는 null 이다. */

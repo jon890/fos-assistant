@@ -305,7 +305,7 @@ public class LoginApprovals {
     /** 카드에 보인 판단을 지워 같은 지문의 화면도 다시 판단하게 한다. */
     private static void forgetShown(LoginEntry entry) {
         if (entry.shown != null) {
-            entry.judges.forget(JudgeKeys.of(entry.shown.digest(), entry.presses));
+            entry.judges.forget(LoginJudging.printOf(entry, entry.shown.digest()));
             entry.shown = null;
         }
     }

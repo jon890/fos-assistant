@@ -111,6 +111,8 @@ class SavedLoginFillTest {
         when(judgment.stage()).thenReturn(stage);
         when(judgment.username()).thenReturn(username);
         when(judgment.password()).thenReturn(password);
+        // 로그인 화면이 아닌 화면은 이 테스트들에서 로그인을 마친 서비스 화면이다. 끝은 판단의 done 이 정한다
+        when(judgment.flow()).thenReturn(login ? LoginJudgment.Flow.NONE : new LoginJudgment.Flow(false, null, true, null));
         return new JudgeSlot.Result(judgment, mock(LoginScreenDigest.class), Instant.parse("2026-12-06T00:00:00Z"));
     }
 
@@ -346,7 +348,7 @@ class SavedLoginFillTest {
 
 
     @Test
-    @DisplayName("제출 뒤 판단이 끝이거나 로그인 화면이 아니라고 보면 끝 확인 없이 끝이고 작업 기록을 끝으로 채운다")
+    @DisplayName("제출 뒤 판단이 로그인을 마쳤다고(done) 보면 끝 확인 없이 끝이고 작업 기록을 끝으로 채운다")
     void doneIsDecidedByJudgmentOnly() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.DONE, null, null));
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);

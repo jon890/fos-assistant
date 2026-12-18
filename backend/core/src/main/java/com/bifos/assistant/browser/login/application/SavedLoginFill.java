@@ -376,6 +376,10 @@ public class SavedLoginFill {
             return LoginStep.UNKNOWN;
         }
         JudgeStatus status = LoginJudgment.statusOf(judgment.get(), submitted);
+        if (status == JudgeStatus.MOVING) {
+            // 넘어가는 중이라 아직 정하지 못했다. 고리가 다시 본다
+            return LoginStep.UNKNOWN;
+        }
         if (status == JudgeStatus.DONE) {
             return LoginStep.DONE;
         }

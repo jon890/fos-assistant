@@ -45,6 +45,8 @@ public class LoginJudging {
 
     /** 동의 카드에 보일 항목 글의 상한이다. */
     private static final int MAX_CONSENT_ITEMS = 10;
+    /** 판단이 화면이 넘어가는 중이라고 연달아 답할 때 기다리는 상한이다. */
+    static final Duration MOVING_LIMIT = Duration.ofSeconds(15);
     /** 넣기 직전에 판단을 기다리는 상한이다. 판단 실행의 상한(20초)보다 조금 길다. */
     private static final Duration WAIT = Duration.ofSeconds(25);
 
@@ -76,7 +78,7 @@ public class LoginJudging {
             return formState;
         }
         LoginScreenDigest digest = entry.withDialog(read.get());
-        String print = JudgeKeys.of(digest, entry.presses);
+        String print = printOf(entry, digest);
         Optional<JudgeSlot.Result> found = entry.judges.result(print);
         if (found.isEmpty()) {
             JudgeSlot.Start start = entry.judges.begin(print, clock.instant(), !after);
@@ -116,7 +118,7 @@ public class LoginJudging {
      */
     Optional<JudgeSlot.Result> now(LoginEntry entry, LoginScreenDigest read) {
         LoginScreenDigest digest = entry.withDialog(read);
-        String print = JudgeKeys.of(digest, entry.presses);
+        String print = printOf(entry, digest);
         Optional<JudgeSlot.Result> found = entry.judges.result(print);
         if (found.isPresent() || !judgeable(entry)) {
             return found;
@@ -157,7 +159,7 @@ public class LoginJudging {
             return Optional.empty();
         }
         LoginScreenDigest digest = entry.withDialog(read);
-        String print = JudgeKeys.of(digest, entry.presses) + "#again:" + blocked;
+        String print = printOf(entry, digest) + "#again:" + blocked;
         try {
             JudgeSlot.Start start = entry.judges.begin(print, clock.instant(), false);
             if (start == JudgeSlot.Start.RUNNING) {
@@ -245,10 +247,22 @@ public class LoginJudging {
      * 정한다.
      */
     private static LoginJudgeAsk ask(LoginEntry entry) {
+        return ask(entry, question(entry));
+    }
+
+
+    /** 지금 진행 기록의 물음 종류다. 간편 로그인이 원래 사이트로 돌아온 뒤면 돌아온 화면의 물음이다. */
+    static JudgeQuestion question(LoginEntry entry) {
         if (entry.provider != null && entry.provider.returned != null) {
-            return ask(entry, JudgeQuestion.PROVIDER_RETURN);
+            return JudgeQuestion.PROVIDER_RETURN;
         }
-        return ask(entry, acted(entry) ? JudgeQuestion.AFTER_SUBMIT : JudgeQuestion.FIRST);
+        return acted(entry) ? JudgeQuestion.AFTER_SUBMIT : JudgeQuestion.FIRST;
+    }
+
+
+    /** 그 요약을 지금 진행 기록의 누르기 차례와 물음에서 판단한 결과의 키다. 물음이 다르면 같은 화면도 다시 판단한다. */
+    static String printOf(LoginEntry entry, LoginScreenDigest digest) {
+        return JudgeKeys.of(digest, entry.presses, question(entry));
     }
 
 
@@ -322,10 +336,14 @@ public class LoginJudging {
             return failed(entry, formState);
         }
         JudgeStatus status = LoginJudgment.statusOf(judgment, acted(entry));
+        if (status != JudgeStatus.MOVING) {
+            entry.movingSince = null;
+        }
         if (status == JudgeStatus.DONE && entry.provider != null && entry.provider.returned == null) {
             status = judgment.login() ? JudgeStatus.HUMAN : JudgeStatus.NOT_LOGIN;
         }
         return switch (status) {
+            case MOVING -> moving(entry, result, formState);
             case NOT_LOGIN -> step(entry, formState, LoginStep.NOT_LOGIN, List.of(), null, null).withScreen(LoginCardState.PRIMARY);
             case DONE -> judgment.login() && judgment.stage() == JudgeStage.KEEP_ASK ? keepAsk(entry, tab, result, formState) : done(entry, formState);
             case HUMAN -> human(entry, tab, result, formState);
@@ -462,6 +480,23 @@ public class LoginJudging {
             entry.message = LoginScreenDigest.siteMessage(text, held(entry)).orElse(null);
         }
         return entry.message;
+    }
+
+
+    /**
+     * 판단이 화면이 아직 넘어가는 중이라고 본 카드다. 그 판단을 지워 다음 읽기(1초 뒤)에 다시 판단하고, 그동안은 판단 중이다. 연달아 {@link #MOVING_LIMIT}
+     * 넘게 넘어가는 중이면 끝인지 모르므로 큰 화면 열기다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」 의 경로 표).
+     */
+    private LoginCardState moving(LoginEntry entry, JudgeSlot.Result result, LoginCardState formState) {
+        Instant now = clock.instant();
+        entry.movingSince = entry.movingSince == null ? now : entry.movingSince;
+        if (Duration.between(entry.movingSince, now).compareTo(MOVING_LIMIT) > 0) {
+            entry.movingSince = null;
+            return unknown(entry, formState);
+        }
+        entry.judges.forget(printOf(entry, result.digest()));
+        return new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null, List.of(),
+            formState.provider(), null, LoginCardState.SECONDARY);
     }
 
 

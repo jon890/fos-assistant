@@ -3,7 +3,9 @@ package com.bifos.assistant.browser.login.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
+import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
@@ -65,6 +67,73 @@ class LoginJudgmentReaderTest {
         assertThat(judged.stage()).isEqualTo(JudgeStage.CREDENTIALS);
         assertThat(List.of(judged.username(), judged.password(), judged.submit())).containsExactly(1, 2, 3);
         assertThat(judged.providers()).containsExactly(new LoginJudgment.Provider(4, "google.com"), new LoginJudgment.Provider(7, "kakao.com"));
+    }
+
+
+    @Test
+    @DisplayName("고리의 답(넘어가는 중, 서비스, 끝)과 화면 제목, 물음 한 줄을 받고, 로그인 화면이 아니라는 답에도 끝과 제목을 남긴다")
+    void readsLoopAnswer() {
+        LoginJudgment moving = read("{\"login\": false, \"moving\": true, \"service\": \"provider\"}").orElseThrow();
+        LoginJudgment done = read("{\"login\": false, \"done\": true, \"service\": \"site\", \"title\": 2}").orElseThrow();
+        LoginJudgment ask = read("""
+            {"login": true, "stage": "human", "service": "site", "done": false, "title": 1, "message": "기존 계정으로 로그인할까요?",
+             "buttons": [{"n": 3, "use": "continue"}, {"n": 4, "use": "cancel"}]}
+            """).orElseThrow();
+
+        assertThat(moving.flow()).isEqualTo(new LoginJudgment.Flow(true, LoginJudgment.Service.PROVIDER, false, null));
+        assertThat(done.flow().done()).isTrue();
+        assertThat(done.title()).isEqualTo(2);
+        assertThat(ask.title()).isEqualTo(1);
+        assertThat(ask.message()).isEqualTo("기존 계정으로 로그인할까요?");
+        assertThat(ask.flow().service()).isEqualTo(LoginJudgment.Service.SITE);
+    }
+
+
+    @Test
+    @DisplayName("화면 제목 번호가 글이 아니거나 서비스 글이 목록 밖이면 판단을 버리지 않고 그 칸만 비운다")
+    void dropsOnlyWrongLoopFields() {
+        LoginJudgment judged = read("{\"login\": true, \"stage\": \"human\", \"title\": 77, \"service\": \"elsewhere\", \"moving\": \"yes\"}")
+            .orElseThrow();
+
+        assertThat(judged.title()).isNull();
+        assertThat(judged.flow()).isEqualTo(LoginJudgment.Flow.NONE);
+    }
+
+
+    @Test
+    @DisplayName("스스로 누를 단추는 판단이 고른 단추 가운데 금지 아닌 쓰임일 때만 받고, 금지 쓰임 단추는 카드에 올릴 단추에서 빠진다")
+    void autoPressOnlyAllowedButtons() {
+        String buttons = "\"buttons\": [{\"n\": 3, \"use\": \"continue\"}, {\"n\": 4, \"use\": \"payment\"}, {\"n\": 7, \"use\": \"consent\"}]";
+        LoginJudgment allowed = read("{\"login\": true, \"stage\": \"human\", " + buttons + ", \"auto\": 3}").orElseThrow();
+        LoginJudgment forbidden = read("{\"login\": true, \"stage\": \"human\", " + buttons + ", \"auto\": 4}").orElseThrow();
+        LoginJudgment outside = read("{\"login\": true, \"stage\": \"human\", " + buttons + ", \"auto\": 5}").orElseThrow();
+
+        assertThat(allowed.flow().auto()).isEqualTo(3);
+        assertThat(forbidden.flow().auto()).as("결제 단추는 스스로 누르지 않는다").isNull();
+        assertThat(outside.flow().auto()).as("고른 단추에 없는 번호는 누르지 않는다").isNull();
+        assertThat(allowed.pressable()).extracting(LoginJudgment.Button::n).as("결제와 동의 단추는 카드에 올리지 않는다").containsExactly(3);
+    }
+
+
+    @Test
+    @DisplayName("상태는 넘어가는 중이면 MOVING, 끝은 판단의 done 이나 로그인을 마친 단계만 정하고 로그인 화면이 아니라는 답은 끝이 아니다")
+    void statusFollowsLoopAnswer() {
+        assertThat(LoginJudgment.statusOf(read("{\"login\": false, \"moving\": true, \"done\": true}").orElseThrow(), true))
+            .isEqualTo(JudgeStatus.MOVING);
+        assertThat(LoginJudgment.statusOf(read("{\"login\": false, \"done\": true}").orElseThrow(), true)).isEqualTo(JudgeStatus.DONE);
+        assertThat(LoginJudgment.statusOf(read("{\"login\": false}").orElseThrow(), true))
+            .as("로그인 화면이 아니라는 답만으로는 끝이 아니다(#2030)").isEqualTo(JudgeStatus.NOT_LOGIN);
+        assertThat(LoginJudgment.statusOf(read("{\"login\": true, \"stage\": \"done\"}").orElseThrow(), true)).isEqualTo(JudgeStatus.DONE);
+        assertThat(LoginJudgment.statusOf(read("{\"login\": false, \"done\": true}").orElseThrow(), false))
+            .as("아무것도 하지 않았는데 이미 로그인된 화면은 비서가 잘못 알린 화면이다").isEqualTo(JudgeStatus.NOT_LOGIN);
+    }
+
+
+    @Test
+    @DisplayName("판단 열쇠는 같은 화면이라도 물음 종류가 다르면 다르고, 처음 물음은 물음 없는 열쇠와 같다")
+    void judgeKeySplitsByQuestion() {
+        assertThat(JudgeKeys.of(SCREEN, 1, JudgeQuestion.AFTER_SUBMIT)).isNotEqualTo(JudgeKeys.of(SCREEN, 1, JudgeQuestion.PROVIDER_RETURN));
+        assertThat(JudgeKeys.of(SCREEN, 0, JudgeQuestion.FIRST)).isEqualTo(JudgeKeys.of(SCREEN, 0));
     }
 
 

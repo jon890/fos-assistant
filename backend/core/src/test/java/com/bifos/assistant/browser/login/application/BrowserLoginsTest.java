@@ -156,7 +156,7 @@ class BrowserLoginsTest {
         // 로그인 탭의 화면 요약과 판단의 기본 답이다. 끝은 판단만 정하므로 「다 했어요」 와 마침은 이 답으로 끝을 본다
         when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.of(new LoginScreenDigest("https://www.naver.com/", "네이버", 9, List.of(),
             List.of(new LoginScreenDigest.Element(1, "a", "", "", "내 정보")), List.of())));
-        judge.answer.set("{\"login\": false}");
+        judge.answer.set("{\"login\": false, \"done\": true}");
         when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenAnswer(call -> {
             LoginCredentials credentials = call.getArgument(3);
             savedValues.add(new String(credentials.username(), StandardCharsets.UTF_8) + "/" + new String(credentials.password(), StandardCharsets.UTF_8));
@@ -880,7 +880,7 @@ class BrowserLoginsTest {
         assertThat(stillLogin.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(stillLogin.notice()).isNull();
         assertThat(savedValues).isEmpty();
-        judge.answer.set("{\"login\": false}");
+        judge.answer.set("{\"login\": false, \"done\": true}");
         when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest("https://nid.naver.com/change", "바꾸기", 4, List.of(),
             List.of(), List.of())));
         // 새 비밀번호 화면으로 끝나면 받은 값이 있어도 저장하지 않고 다시 묻지도 않는다
@@ -1162,7 +1162,7 @@ class BrowserLoginsTest {
         LoginScreenDigest page = new LoginScreenDigest(LOGIN, "", 1, List.of(new LoginScreenDigest.Text(0, "주문 내역")), List.of(), List.of());
         when(elements.digest(OWNER, STUCK)).thenReturn(Optional.of(page));
         UUID notLogin = UUID.randomUUID();
-        judge.answer.set("{\"login\": false}");
+        judge.answer.set("{\"login\": false, \"done\": true}");
         logins.view(OWNER, notLogin, STUCK, ORIGIN);
         now = now.plusSeconds(1);
         LoginCardState shown = logins.view(OWNER, notLogin, STUCK, ORIGIN);
