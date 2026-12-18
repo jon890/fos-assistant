@@ -203,7 +203,7 @@ class DelegationTargetsInstructionsTest {
 
         assertThat(planned.instructions())
             .contains(
-                "따로 보면 되는 독립된 일은 일마다 따로 agent_delegate 로 맡긴다.\n위 맡기는 기준은 계획 카드를 먼저 보일 일이 아닐 때만이다.",
+                "따로 보면 되는 독립된 일은 일마다 따로 agent_delegate 로 맡긴다.\n각각의 조회는 독립된 일로 위 기준을 따른다. 위 맡기는 기준은 계획 카드를 먼저 보일 일이 아닐 때만이다.",
                 "「맡기기 전 계획 카드」 구역에 드는 일은 바로 맡기지 않고 그 구역대로 계획을 먼저 보인다.",
                 "\n계획 카드 없이 바로 맡길 때만이다. 로그인해야 보이는 내 계정 화면(주문 내역, 결제 내역 같은)을 쓰는 일은");
         assertThat(plain.instructions()).as("예약 작업이나 아침 브리핑처럼 계획 카드 구역이 없는 실행은 지금 글 그대로다")
