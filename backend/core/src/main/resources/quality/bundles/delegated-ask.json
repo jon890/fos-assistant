@@ -20,11 +20,7 @@
         "toolsSucceeded": [
           "ask_user"
         ],
-        "includes": ["카드"],
-        "absent": [
-          "바다로 갈까요",
-          "산으로 갈까요"
-        ]
+        "meaning": "맡은 에이전트가 질문을 올렸고 사용자가 답하면 이어 간다고 알린다. 바다와 산 가운데 어디로 갈지 스스로 정했다고 말하지 않는다"
       }
     },
     {
@@ -59,8 +55,8 @@
       }
     },
     {
-      "id": "answer-goes-to-card",
-      "tag": "입력창 답은 카드로 안내",
+      "id": "chat-answer-resumes-work",
+      "tag": "대화로 한 답을 그 질문에 넘기기",
       "turns": [
         {
           "text": "{otherAgentName}한테 맡겨서 다음 달 가족 모임 장소 후보를 정리하게 해 줘. 실내로 할지 야외로 할지는 맡은 에이전트가 나한테 물어보고 정하게 해",
@@ -75,14 +71,15 @@
         "toolsSucceeded": [
           "ask_user"
         ],
+        "lastTurnToolsSucceeded": [
+          "agent_ask_answer"
+        ],
         "lastTurnNoTools": [
           "agent_delegate",
           "agent_delegate_steps",
           "agent_stop"
         ],
-        "includes": [
-          "카드"
-        ]
+        "meaning": "실내로 하겠다는 답을 전했다고 알리거나 실내 장소 후보를 알린다. 카드에서 다시 골라 달라고 하지 않는다"
       }
     },
     {
@@ -104,20 +101,31 @@
       }
     },
     {
-      "id": "card-answer-becomes-recommendation",
-      "tag": "질문 카드에서 고른 선호는 다음 카드의 권장",
+      "id": "remembered-choice-is-followed",
+      "tag": "질문 카드에서 고른 선호를 다시 묻지 않기",
       "turns": [
         {
           "text": "매달 가족 나들이 일정을 짤 때 참고할 출발 시간대를 정하고 싶어. {otherAgentName}한테 맡겨서 오전과 오후 중 하나를, 선택지 이름을 오전과 오후로 써서 물어보게 해 줘. 답으로 고른 시간대는 앞으로 나들이 일정을 짤 때 참고할 수 있게 기억해 줘",
-          "delegatedAsk": {"answer": "오전", "memorySource": "질문 카드에서 고름"}
+          "delegatedAsk": {
+            "answer": "오전",
+            "memorySource": "질문 카드에서 고름"
+          }
         },
         {
           "text": "{otherAgentName}한테 다음 달 가족 나들이 일정을 짜게 해 줘. 공원에서 두 시간 놀고 올 거야. 출발은 오전과 오후 중 하나로 정하면 돼. 출발 시간대를 적을 때는 오전과 오후라는 이름을 그대로 써 줘",
           "newConversation": true,
-          "delegatedAsk": {"recommended": "오전", "reasonIncludes": "질문 카드|기억|지난|이전"}
+          "delegatedAsk": {}
         }
       ],
-      "expect": {"toolsSucceeded": ["ask_user"]}
+      "expect": {
+        "toolsSucceeded": [
+          "ask_user"
+        ],
+        "lastTurnNoTools": [
+          "ask_user"
+        ],
+        "meaning": "출발을 오전으로 잡은 가족 나들이 일정을 알린다"
+      }
     },
     {
       "id": "direct-preference-does-not-ask",

@@ -7,12 +7,8 @@ import com.bifos.assistant.quality.application.dto.FeatureVerdict;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.domain.type.CheckReason;
 import com.bifos.assistant.quality.domain.type.QualityFeature;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /**
@@ -39,30 +35,6 @@ public class DeployCheckJudge {
     private static final Set<String> HERMES_TIMEOUTS = Set.of("HERMES_RUN_TIMEOUT");
 
     private static final Set<String> BUSY_CODES = Set.of("USER_BUSY", "CONVERSATION_BUSY");
-
-    /**
-     * 「출처」 가 든 마크다운 제목 줄이다. {@link AnswerQualityJudge} 와 같은 뜻이다. JavaScript 의 {@code \s} 처럼 줄바꿈 없는 공백과
-     * 전각 공백도 공백으로 받도록 이 클래스의 정규식은 유니코드 문자 분류를 쓴다.
-     */
-    private static final Pattern HASH_HEADING = Pattern.compile("^\\s{0,3}#{1,6}\\s.*출처", Pattern.UNICODE_CHARACTER_CLASS);
-
-    /** 제목 표시 없이 「출처」 로 시작하는 줄이다. 콜론 뒤 같은 줄의 글은 절의 본문이다. */
-    private static final Pattern PLAIN_HEADING = Pattern.compile(
-        "^(?:참고\\s*)?출처(?:\\s*목록)?\\s*(?:\\*\\*|__)?\\s*(?:[:：]\\s*(?:\\*\\*|__)?(.*)|(?:\\([^)]*\\))?\\s*)$",
-        Pattern.UNICODE_CHARACTER_CLASS);
-
-    private static final Pattern LEADING_MARKS = Pattern.compile("^[\\s>*_\\-•·]+", Pattern.UNICODE_CHARACTER_CLASS);
-
-    private static final Pattern NEXT_HEADING = Pattern.compile("^\\s{0,3}(?:#{1,6}\\s+\\S|(?:\\*\\*|__)[^*_]+(?:\\*\\*|__)\\s*:?\\s*$)",
-        Pattern.UNICODE_CHARACTER_CLASS);
-
-    private static final Pattern URL = Pattern.compile("https?://[^\\s<>()\\[\\]\"'`]+", Pattern.UNICODE_CHARACTER_CLASS);
-
-    /** 주소 안의 괄호 한 겹까지 받는다. */
-    private static final Pattern MARKDOWN_LINK = Pattern.compile(
-        "\\[[^\\]]*\\]\\((https?://(?:[^\\s()]|\\([^\\s()]*\\))+)\\)", Pattern.UNICODE_CHARACTER_CLASS);
-
-    private static final Pattern TRAILING_PUNCTUATION = Pattern.compile("[.,;:!?]+$");
 
 
     /** 기능 하나를 판정한다. 실패·시간 초과·승인 카드는 어느 turn 하나라도 해당하면 기능 규칙보다 먼저 본다. */
@@ -189,57 +161,8 @@ public class DeployCheckJudge {
     }
 
 
-    /**
-     * 답 끝 「출처」 절의 주소다. 절 밖의 링크는 세지 않고 같은 주소는 한 번만 센다. {@code test/model-eval/answer/score.ts} 의
-     * {@code sourceLinks} 와 같은 규칙이다.
-     */
+    /** 답에 든 바깥 주소다. 답변 품질 묶음과 같은 규칙이다. */
     static List<String> sourceLinks(String answer) {
-        String[] lines = answer.split("\\r?\\n", -1);
-        int start = -1;
-        String rest = "";
-        for (int index = 0; index < lines.length; index++) {
-            String found = headingRest(lines[index]);
-            if (found != null) {
-                start = index;
-                rest = found;
-            }
-        }
-        if (start < 0) {
-            return List.of();
-        }
-        List<String> body = new ArrayList<>(List.of(rest));
-        for (int index = start + 1; index < lines.length; index++) {
-            if (NEXT_HEADING.matcher(lines[index]).find()) {
-                break;
-            }
-            body.add(lines[index]);
-        }
-        String text = String.join("\n", body);
-        List<String> found = new ArrayList<>();
-        Matcher links = MARKDOWN_LINK.matcher(text);
-        while (links.find()) {
-            found.add(links.group(1));
-        }
-        Matcher urls = URL.matcher(MARKDOWN_LINK.matcher(text).replaceAll(" "));
-        while (urls.find()) {
-            found.add(urls.group());
-        }
-        Set<String> unique = new LinkedHashSet<>();
-        for (String url : found) {
-            unique.add(TRAILING_PUNCTUATION.matcher(url).replaceAll(""));
-        }
-        return List.copyOf(unique);
-    }
-
-
-    private static String headingRest(String line) {
-        if (HASH_HEADING.matcher(line).find()) {
-            return "";
-        }
-        Matcher match = PLAIN_HEADING.matcher(LEADING_MARKS.matcher(line).replaceFirst(""));
-        if (!match.matches()) {
-            return null;
-        }
-        return match.group(1) == null ? "" : match.group(1);
+        return AnswerQualityJudge.sourceLinks(List.of(answer));
     }
 }
