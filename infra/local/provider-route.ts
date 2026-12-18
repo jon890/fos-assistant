@@ -204,6 +204,9 @@ export function describeRoute(states: Map<string, ProviderState>): string {
   return `쓸 수 있는 모델 계정이 없다 (${reason})${missing ? `. 터미널에서 node infra/local/local-stack.ts login ${missing.login} 을 한 번 돌린다` : ""}`;
 }
 
+const routeNotice = (states: Map<string, ProviderState>) =>
+  `모델 provider: ${describeRoute(states)}`;
+
 export type RoutePaths = {
   /** 공용 로그인 파일이다. */
   auth: string;
@@ -230,6 +233,17 @@ export function readRoute(paths: RoutePaths): RouteState {
   return existsSync(file)
     ? (JSON.parse(readFileSync(file, "utf-8")) as RouteState)
     : { tiers: {}, files: {} };
+}
+
+/** status 가 보일 줄이다. 지금 한도 기록대로 단계표와 설정을 모두 맞춘 적이 없으면 그것도 알린다. */
+export function routeStatus(paths: RoutePaths): string[] {
+  const notice = routeNotice(readStates(paths));
+  return readRoute(paths).notice === notice
+    ? [notice]
+    : [
+        notice,
+        "아직 이 상태로 맞추지 못했다. 감시가 다음 주기에 맞춘다. 계속 이 줄이 보이면 데이터 자리의 logs/provider-route.log 를 본다",
+      ];
 }
 
 /** 같은 폴더의 임시 파일에 쓰고 이름을 바꾼다. 읽는 쪽이 반만 쓴 파일을 보지 않는다. */
@@ -343,7 +357,7 @@ export async function syncRoute(
       );
   }
   state.tiers = routed.replaced;
-  const notice = `모델 provider: ${describeRoute(states)}`;
+  const notice = routeNotice(states);
   if (notice !== state.notice) log(notice);
   state.notice = notice;
   save();

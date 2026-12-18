@@ -20,6 +20,7 @@ import {
   readModelSection,
   readRoute,
   routeModel,
+  routeStatus,
   syncRoute,
   stopWatch,
   watchAlive,
@@ -253,8 +254,10 @@ test("단계표 저장이 실패해도 원래 모델의 기록을 잃지 않고 
   s.server.putStatus = 503;
   await assert.rejects(s.sync(), /HTTP 503/);
   assert.deepEqual(s.tierModels(), tiersOf(FIRST));
+  assert.equal(routeStatus(s.paths).length, 2, "맞추지 못한 것을 알린다");
   s.server.putStatus = 204;
   await s.sync();
+  assert.equal(routeStatus(s.paths).length, 1);
   assert.deepEqual(s.tierModels(), tiersOf(SECOND));
   s.auth(pool([{}], [{}]));
   await s.sync();

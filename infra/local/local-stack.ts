@@ -86,11 +86,11 @@ import {
   withLangfuseEnabled,
   withLangfuseInTemplate,
 } from "./langfuse.ts";
-
 import {
   LOCAL_PROVIDERS,
   describeRoute,
   readStates,
+  routeStatus,
   stopWatch,
   syncRoute,
   watchAlive,
@@ -1483,7 +1483,7 @@ async function status(): Promise<number> {
     { signal: AbortSignal.timeout(5_000) },
   ).catch(() => null);
   console.log(`Control Plane: ${response?.ok ? "응답함" : "응답 없음"}`);
-  console.log(`모델 provider: ${describeRoute(readStates(routePaths()))}`);
+  for (const line of routeStatus(routePaths())) console.log(line);
   if (response?.ok && !watchAlive(routePaths()))
     console.log(
       "모델 provider 감시가 돌지 않아 한도에 걸려도 바꾸지 못한다. up 이나 회귀 실행이 다시 띄운다",
