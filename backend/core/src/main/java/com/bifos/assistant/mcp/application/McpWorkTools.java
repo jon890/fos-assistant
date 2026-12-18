@@ -17,9 +17,11 @@ import com.bifos.assistant.orchestration.application.dto.WorkLine;
 import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
 import com.bifos.assistant.orchestration.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.application.dto.WorkWait;
+import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.config.DelegationProperties;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -34,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
@@ -60,8 +63,9 @@ public class McpWorkTools {
     private static final Duration ATTACH_POLL = Duration.ofMillis(100);
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String NOT_FOUND = "일이나 하위 작업을 찾을 수 없습니다.";
-    private static final String NEEDS_USER_NOTE = "하위 작업이 카드에서 사용자의 확인(로그인, 승인, 질문)이나 브라우저 차례를 기다린다. "
-        + "끝나면 결과가 이 대화에 따로 온다. 확인할 내용을 되풀이하지 말고 카드에서 확인해 달라는 한 줄로 답을 끝낸다.";
+    private static final String NEEDS_USER_NOTE = "하위 작업이 waiting_for 에 적힌 것을 기다린다. "
+        + "무엇을 기다리고 사용자가 일 카드에서 무엇을 하면 이어지는지 알린다. 끝나면 결과가 이 대화에 따로 온다.";
+    private static final String BROWSER_TURN = "브라우저 차례를 기다려요. 사용자가 할 일은 없어요";
     private static final String NO_RESULT_NOTE = "끝난 하위 작업이 없어 결과가 따로 오지 않는다. 무엇을 못 했는지 이 답에서 알린다.";
     private static final String LATER_NOTE = "결과는 이 대화의 다음 차례에 따로 온다. 결과를 짐작해 쓰지 않는다.";
     /** 맡은 에이전트가 질문 카드를 올렸을 때의 안내다(docs/features/agent/delegated-ask/spec.md 의 DECISION16). */
@@ -89,6 +93,7 @@ public class McpWorkTools {
     private final LiveProperties<DelegationProperties> properties;
     private final Clock clock;
     private final DelegatedAsks asks;
+    private final SubtaskWaits waits;
 
 
     /** 하나를 맡긴다. 일을 만드는 실행이면 하위 작업 하나인 일이고, 아니면 지금 위임이다. */
@@ -124,6 +129,7 @@ public class McpWorkTools {
         if (line.result() != null) {
             body.put("output", line.result());
         }
+        putWaiting(body, lines);
         noteOf(waited, lines).ifPresent(note -> body.put("note", note));
         return McpToolService.success(JSON.writeValueAsString(body));
     }
@@ -288,7 +294,7 @@ public class McpWorkTools {
     }
 
 
-    private static Map<String, Object> workBody(Long workId, List<WorkLine> lines) {
+    private Map<String, Object> workBody(Long workId, List<WorkLine> lines) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("work_id", workId);
         List<Map<String, Object>> subtasks = new ArrayList<>();
@@ -310,10 +316,24 @@ public class McpWorkTools {
                 item.put("ask", ASK_LABELS.get(AskState.OPEN));
                 item.put("questions", line.asking());
             }
+            putWaiting(item, List.of(line));
             subtasks.add(item);
         }
         body.put("subtasks", subtasks);
         return body;
+    }
+
+
+    /** 멈춘 줄이 무엇을 기다리는지 넣는다. 카드에 쓴 글은 맡은 에이전트가 바깥 화면을 보고 쓴 글이라 감싼다. */
+    private void putWaiting(Map<String, Object> body, List<WorkLine> lines) {
+        List<String> waiting = lines.stream().flatMap(line -> switch (line.status()) {
+            case PAUSED -> waits.waitingOn(line.subtaskId()).stream();
+            case BROWSER_WAIT -> Stream.of(BROWSER_TURN);
+            default -> Stream.empty();
+        }).distinct().toList();
+        if (!waiting.isEmpty()) {
+            body.put("waiting_for", ExternalData.wrap(String.join(" / ", waiting)));
+        }
     }
 
 

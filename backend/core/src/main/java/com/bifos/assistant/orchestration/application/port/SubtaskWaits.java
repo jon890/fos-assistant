@@ -3,6 +3,7 @@ package com.bifos.assistant.orchestration.application.port;
 import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 
 /**
  * 하위 작업이 사람 손(넘기기, 승인)을 기다리는지 묻는다(docs/features/agent/multi-task-card/design.md 의 「멈춤과 조용한 이어 가기」).
@@ -19,6 +20,13 @@ public interface SubtaskWaits {
      * @param since 기준 실행이 시작한 시각. 이 뒤에 끝난 기다림만 이어 갈 글이 된다. 앞 실행에 이미 넘긴 기다림은 다시 넘기지 않는다
      */
     SubtaskWaitState of(Long subtaskId, Instant since);
+
+
+    /**
+     * 그 하위 작업이 지금 사람에게 기다리는 것을 비서가 사용자에게 알릴 수 있게 글로 준다. 카드 제목과 맡은 에이전트가 그 카드에 쓴 글이다. 기다리는 것이 없으면 빈
+     * 목록이다.
+     */
+    List<String> waitingOn(Long subtaskId);
 
 
     /**

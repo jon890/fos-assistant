@@ -168,7 +168,7 @@ stateDiagram-v2
 
 **`/` 스킬 맡기기**(`SkillDelegations`)는 지금 자리가 없으면 `USER_BUSY` 로 거절하지만, 바꾼 뒤에는 하위 작업 하나인 일을 저장하고 줄을 선다. 질문 메시지를 `question_message_id` 와 `create_key` 에 적고, 실행은 지금처럼 부모 없는 실행(`DelegationRuns.runUnparented`)으로 시작한다. 첫 실행이 생기면 지금처럼 그 실행을 질문에 연결한다. 응답의 실행 번호는 시작한 뒤에만 있다.
 
-**맡긴 답 안의 기다림**([ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md))은 일 단위로 바뀐다. `DelegationWaiter` 가 그 일의 모든 하위 작업이 끝 상태가 되거나, 어느 하나가 `PAUSED` 나 `BROWSER_WAIT` 가 되거나, 남은 예산을 다 쓸 때까지 기다린다. 맡은 에이전트 가운데 맡긴 답과 같은 profile 이 있으면 지금처럼 기다리지 않는다(`sameProfile`, 같은 profile 의 MCP 호출이 하나씩 나가기 때문이다). 모두 끝났으면 도구 응답이 하위 작업마다의 결과를 주고 일을 마무리하며 결과를 전했다고 적는다. 그러면 자동 turn 이 열리지 않는다(스펙 DECISION25). 사람 손을 기다리면 도구 응답이 "카드에서 확인을 기다린다, 끝나면 결과가 따로 온다" 를 주어 맡긴 답이 짧게 끝나게 한다.
+**맡긴 답 안의 기다림**([ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md))은 일 단위로 바뀐다. `DelegationWaiter` 가 그 일의 모든 하위 작업이 끝 상태가 되거나, 어느 하나가 `PAUSED` 나 `BROWSER_WAIT` 가 되거나, 남은 예산을 다 쓸 때까지 기다린다. 맡은 에이전트 가운데 맡긴 답과 같은 profile 이 있으면 지금처럼 기다리지 않는다(`sameProfile`, 같은 profile 의 MCP 호출이 하나씩 나가기 때문이다). 모두 끝났으면 도구 응답이 하위 작업마다의 결과를 주고 일을 마무리하며 결과를 전했다고 적는다. 그러면 자동 turn 이 열리지 않는다(스펙 DECISION25). 사람 손이나 브라우저 차례를 기다리면 도구 응답의 `waiting_for` 가 무엇을 기다리는지(카드 제목과 맡은 에이전트가 카드에 쓴 글, `SubtaskWaits.waitingOn`) 주고, 비서는 사용자가 무엇을 하면 이어지는지 알린다.
 
 ### 차례 정하기
 

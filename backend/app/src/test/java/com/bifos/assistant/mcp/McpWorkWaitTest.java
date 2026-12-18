@@ -162,7 +162,7 @@ class McpWorkWaitTest {
 
 
     @Test
-    @DisplayName("하위 작업이 사람 손을 기다리면 상한을 다 쓰지 않고 카드에서 확인하라는 note 로 끝낸다")
+    @DisplayName("하위 작업이 브라우저 차례나 사람 손을 기다리면 상한을 다 쓰지 않고 무엇을 하면 이어지는지 알리라는 note 로 끝낸다")
     void endsEarlyWhenSubtaskWaitsForPerson() throws Exception {
         holdRuns();
         String root = McpCallSigner.newRoot();
@@ -170,7 +170,7 @@ class McpWorkWaitTest {
         Thread.ofVirtual().start(() -> {
             try {
                 awaitTrue(() -> subtasks.findAll().stream().anyMatch(row -> row.currentExecutionId() != null), "줄이 시작했다");
-                jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED'");
+                jdbc.update("UPDATE delegated_subtask SET status = 'BROWSER_WAIT'");
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
             }
@@ -180,8 +180,9 @@ class McpWorkWaitTest {
         JsonNode result = result(call("agent_delegate", delegateArguments("로그인이 필요한 일", TARGET_CODE), root));
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(2_900));
-        assertThat(result.path("status").asString()).isEqualTo("PAUSED");
-        assertThat(result.path("note").asString()).contains("카드에서 확인");
+        assertThat(result.path("status").asString()).isEqualTo("BROWSER_WAIT");
+        assertThat(result.path("note").asString()).contains("waiting_for", "무엇을 하면 이어지는지");
+        assertThat(result.path("waiting_for").asString()).as("비서가 기다리는 까닭을 지어내지 않게 사실로 준다").contains("브라우저 차례");
         assertThat(result.has("output")).isFalse();
     }
 
