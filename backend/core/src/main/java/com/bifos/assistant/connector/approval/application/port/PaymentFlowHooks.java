@@ -8,7 +8,7 @@ import java.util.Optional;
 
 /**
  * 승인, 주문서, 넘기기가 결제 묶음 전이를 부르는 포트다. 구현은 맨 위 하위 기능 {@code connector.payment} 의 {@code PaymentFlows} 이다
- * (docs/features/connectors/payment-handoff/design.md 의 DECISION37). 모두 부르는 쪽이 사용자와 그 줄을 잠근 트랜잭션 안에서 부른다.
+ * (docs/features/connectors/payment-handoff/design.md 의 DECISION37). 마침 단추 처리는 구현이 사용자 잠금과 트랜잭션을 잡는다.
  */
 public interface PaymentFlowHooks {
 
@@ -22,11 +22,11 @@ public interface PaymentFlowHooks {
 
 
     /**
-     * 결제 넘기기의 마침 단추가 눌렸다. 묶음에 든 넘기기면 화면 판단을 시작하고 참을 돌려준다. 묶음 밖 넘기기면 아무것도 하지 않고 거짓이다.
+     * 결제 넘기기의 마침 단추가 눌렸다. 제출 전 그만두기는 일을 멈추고, 제출 뒤에는 결과를 확인한다.
      *
      * @param done 사람이 "끝냈어요" 를 눌렀으면 참, "못 했어요" 면 거짓
      */
-    boolean finished(ConnectorAction handoff, boolean done);
+    FinishResult finished(ConnectorAction handoff, boolean done);
 
 
     /**
@@ -74,6 +74,13 @@ public interface PaymentFlowHooks {
      */
     void resubmitInterrupted(Long rootId, Long approvalActionId);
 
+
+    /** 결제 넘기기를 닫은 결과다. */
+    enum FinishResult {
+        ALREADY_CLOSED,
+        CHECKING,
+        STOPPED
+    }
 
     /** 맡긴 일 카드가 따를 결제 묶음의 상태다. */
     enum CardOutcome {

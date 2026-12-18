@@ -157,9 +157,12 @@ public class HandoffButtons {
         if (action.paymentRootId() != null && PAYMENT_NEEDS.contains(action.handoff().need())
             && !(action.handoff().need() == HandoffNeed.PAYMENT && action.productOfferId() != null)) {
             // 승인 줄의 「직접 마치세요」 넘기기는 묶음에 든 줄이어도 묶음 없는 넘기기로 닫는다(결제 넘기기 설계 「새 승인 카드를 묶음에 붙이는 길」)
-            // 결제 묶음의 마침 단추다. 카드를 닫고 서버가 화면을 한 번 판단한다. 정해 둔 글은 보내지 않는다(결제 넘기기 설계 DECISION12)
-            return HandoffCloseView.of(paymentFlows.getObject().finished(action, outcome == HandoffCloseOutcome.DONE)
-                ? HandoffCloseResult.CHECKING : HandoffCloseResult.ALREADY_CLOSED);
+            // 결제 묶음의 마침 단추다. 결제 요청 전의 그만두기는 일을 끝내고, 그 밖은 결제 결과를 확인한다.
+            return HandoffCloseView.of(switch (paymentFlows.getObject().finished(action, outcome == HandoffCloseOutcome.DONE)) {
+                case CHECKING -> HandoffCloseResult.CHECKING;
+                case STOPPED -> HandoffCloseResult.STOPPED;
+                case ALREADY_CLOSED -> HandoffCloseResult.ALREADY_CLOSED;
+            });
         }
         if (action.handoff().need() == HandoffNeed.PAYMENT_AUTH) {
             HandoffOutcome closed = outcome == HandoffCloseOutcome.DONE ? HandoffOutcome.DONE : HandoffOutcome.STOPPED;
