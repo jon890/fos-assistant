@@ -208,7 +208,7 @@ class McpWorkWaitTest {
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(2_900));
         assertThat(result.path("status").asString()).as("실행이 아직 정리 중이라 줄은 돈다").isEqualTo("RUNNING");
-        assertThat(result.path("note").asString()).contains("질문을 되풀이하지 말고", "카드에서 골라");
+        assertThat(result.path("note").asString()).contains("질문을 되풀이하지 말고", "카드에서 고르거나 이 대화에 답하면");
         assertThat(result.has("output")).isFalse();
     }
 

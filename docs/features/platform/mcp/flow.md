@@ -234,7 +234,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 - 작업 보드를 읽기만 하는 `work_tree_list`, `work_tree_read` 는 쓰기 도구 허용과 관계없이 받는다. 화면이나 기록을 바꾸지 않는다([작업 트리 설계](../../agent/work-tree/design.md) 의 "조회 도구(PR1)")
 - "내 브라우저" 의 `browser_page_read`, `browser_page_screenshot`, `browser_page_click`, `browser_page_open`, `browser_page_act`, `browser_turn_wait` 는 쓰기 도구 허용과 관계없이 받는다. 화면 읽기, 사진은 화면을 바꾸지 않는다. 쓰기가 아닌 누르기, 지금 화면에서 주소 열기, 화면 조작은 승인 카드 없이 바로 하고, 돈이 걸린 결제와 증권 주문 단추만 넘기기 카드로 사람에게 넘긴다([ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md), [ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)). 이름 목록은 `McpBrowserTabCalls.NAMES` 다. 로그인이나 연결 카드를 띄우는 `service_connect` 는 이 목록 밖이라 살펴보기에서 받지 않는다
 - `memory_remember`, `knowledge_write`, `knowledge_archive`, `memory_forget`, `task_knowledge_write`, `task_knowledge_result`, `user_profile_update` 는 쓰기 도구를 허용한 살펴보기에서도 받지 않고 "먼저 살펴보기는 기억을 쓰지 않는다." 로 거절한다. 살펴보기는 바깥 글을 사람 없이 읽는 실행이라 기억을 쓰면 프롬프트 주입의 길이 된다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md))
-- 읽기인 `task_knowledge_read`, `user_profile_read` 와 맡은 일의 질문 카드를 띄우는 `ask_user` 는 늘 받는다. 보고하는 `agent_report` 와 하위 작업으로 나눠 맡기는 `agent_delegate_steps`, 계획 카드 뒤에 시작하는 `agent_plan_start` 는 받지 않는다
+- 읽기인 `task_knowledge_read`, `user_profile_read` 와 맡은 일의 질문 카드를 띄우는 `ask_user` 는 늘 받는다. 보고하는 `agent_report` 와 하위 작업으로 나눠 맡기는 `agent_delegate_steps`, 로그인 확인 뒤 계획을 시작하는 `agent_plan_start`, 사용자의 답을 넘기는 `agent_ask_answer` 는 받지 않는다
 
 새 도구를 더하면 살펴보기에서 받을지 함께 정한다([`docs/features/proactive/proactive/flow.md`](../../proactive/proactive/flow.md) 의 "읽기 경계").
 
@@ -271,7 +271,8 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 | `user_profile_read`, `user_profile_update` | [사용자 프로필 설계](../../memory/user-profile/design.md) 의 "대화로 바꾸기: 두 도구(PR1)". 요청자의 프로필을 읽고, 이번 메시지에서 본인이 말한 칸만 카드 없이 바꾼다 |
 | `agent_report` | [큰 작업 카드의 흐름](../../agent/multi-task-card/flow.md#결과-보고) 의 "결과 보고". 하위 작업을 맡은 에이전트가 결과 한 줄과 바꾼 칸을 남긴다 |
 | `ask_user` | [맡은 에이전트의 질문 카드 흐름](../../agent/delegated-ask/flow.md). 맡은 일 도중 사람에게 질문 카드를 띄운다 |
-| `agent_plan_start` | [계획 카드 설계](../../agent/plan-preview/design.md) 의 "시작하기". 계획 카드 설정이 켜졌을 때만 도구 목록에 든다. 사람이 시작 단추를 누른 계획을 시작한다 |
+| `agent_ask_answer` | [맡은 에이전트의 질문 카드 설계](../../agent/delegated-ask/design.md) 의 "답하기". 사용자가 대화에 쓴 답을 그 질문에 넘긴다. 사람이 보낸 글에 답하는 turn 만 쓴다 |
+| `agent_plan_start` | [계획 카드 설계](../../agent/plan-preview/design.md) 의 "시작하기". 계획 설정이 켜졌을 때만 도구 목록에 든다. 서버가 로그인 확인을 이어 가라고 한 계획을 시작한다 |
 | `list_media_observations`, `record_media_observation` | [사진 첨부 계약](../../chat/attachment/flow.md#관찰-api와-mcp-연결) 의 "관찰 API와 MCP 연결". 위 "관찰과 원고 도구 연결" 절도 본다 |
 | `approval_resume` | [browser-cowork 설계](../../browser/browser-cowork/design.md) 의 "PR4 이어 가기". 호출한 대화의 사람 기다림 승인 하나를 같은 승인으로 한 번 더 실행한다 |
 

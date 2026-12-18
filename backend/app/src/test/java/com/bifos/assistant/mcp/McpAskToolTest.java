@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -101,6 +103,9 @@ class McpAskToolTest {
 
     @Autowired
     DelegatedAsks asks;
+
+    @Autowired
+    ChatMessageRepository messages;
 
     @Autowired
     HermesRunsClient hermes;
@@ -265,6 +270,56 @@ class McpAskToolTest {
     }
 
 
+    @Test
+    @DisplayName("사용자가 대화에 쓴 답을 agent_ask_answer 로 넘기면 카드 답과 같이 저장되고 같은 session 으로 이어지며, 두 번째 답은 이미 답했다고 거절한다")
+    void chatAnswerResumesAskedWork() throws Exception {
+        Line line = runningLine();
+        text(call("ask_user", cardArguments(), targetToken, line.session(), line.session()));
+        asHumanTurn(line);
+
+        String answered = text(call("agent_ask_answer", replyArguments(line, "현대카드"), sharedToken, line.root(), line.root()));
+        JsonNode again = refusal(call("agent_ask_answer", replyArguments(line, "국민카드"), sharedToken, line.root(), line.root()));
+
+        assertThat(answered).contains("답을 넘겼다");
+        assertThat(again.path("code").asString()).isEqualTo("ASK_ALREADY_ANSWERED");
+        assertThat(asks.waiting(user.id(), line.conversationId())).isEmpty();
+        release.countDown();
+        awaitTrue(() -> stub().received().stream().anyMatch(run -> run.sessionId().equals(line.session()) && run.input().contains("결제 카드: 현대카드")),
+            "답을 받은 하위 작업이 같은 session 으로 이어진다");
+    }
+
+
+    @Test
+    @DisplayName("사람 질문이 없는 자동 turn, 맡은 에이전트 자신, 다른 사람의 대화, 모양이 틀린 답은 질문에 답하지 못하고 질문이 그대로 남는다")
+    void refusesAnswersNotGivenByTheUser() throws Exception {
+        Line line = runningLine();
+        text(call("ask_user", cardArguments(), targetToken, line.session(), line.session()));
+
+        JsonNode automatic = refusal(call("agent_ask_answer", replyArguments(line, "국민카드"), sharedToken, line.root(), line.root()));
+        JsonNode bySubtask = refusal(call("agent_ask_answer", replyArguments(line, "국민카드"), targetToken, line.session(), line.session()));
+        asHumanTurn(line);
+        ObjectNode two = replyArguments(line, "국민카드");
+        ((ArrayNode)two.path("answers")).add(json.createArrayNode().add("하나 더"));
+        JsonNode shape = refusal(call("agent_ask_answer", two, sharedToken, line.root(), line.root()));
+        AppUser other = users.save(AppUser.of("ask-b@example.com", "나", 1L, UserRole.MEMBER));
+        Conversation otherConversation = conversations.save(Conversation.startedBy(other.id(), "남의 대화",
+            agents.findByCode(TARGET_CODE).orElseThrow().id(), Instant.now()));
+        String otherRoot = McpCallSigner.newRoot();
+        AgentExecution otherTurn = McpCallSigner.running(executions, other.id(), otherConversation.id(), SHARED, otherRoot);
+        question(otherTurn.id(), otherConversation.id(), other.id());
+        JsonNode notMine = refusal(call("agent_ask_answer", replyArguments(line, "국민카드"), sharedToken, otherRoot, otherRoot));
+
+        assertThat(automatic.path("code").asString()).isEqualTo("NOT_ALLOWED");
+        assertThat(bySubtask.path("code").asString()).isEqualTo("NOT_ALLOWED");
+        assertThat(shape.path("code").asString()).isEqualTo("VALIDATION_FAILED");
+        assertThat(notMine.path("code").asString()).isEqualTo("CONVERSATION_NOT_FOUND");
+        assertThat(asks.waiting(user.id(), line.conversationId())).singleElement().satisfies(ask -> {
+            assertThat(ask.askId()).isEqualTo(line.executionId());
+            assertThat(ask.questions().getFirst().options()).containsExactly("국민카드", "현대카드");
+        });
+    }
+
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     @DisplayName("6시 브리핑이 끝나거나 멈춰도 질문이 남고, 7시에 열린 대화의 질문만 묶어 알린 뒤 어느 질문에 답해도 읽음이 된다")
@@ -384,6 +439,25 @@ class McpAskToolTest {
         ObjectNode arguments = json.createObjectNode();
         arguments.set("questions", json.createArrayNode().add(question));
         return arguments;
+    }
+
+
+    private ObjectNode replyArguments(Line line, String answer) {
+        ObjectNode arguments = json.createObjectNode().put("work_id", subtasks.findById(line.subtaskId()).orElseThrow().workId()).put("ask_id", line.executionId());
+        arguments.set("answers", json.createArrayNode().add(json.createArrayNode().add(answer)));
+        return arguments;
+    }
+
+
+    /** 맡긴 turn 을 사람이 보낸 질문의 turn 으로 만든다. */
+    private void asHumanTurn(Line line) {
+        question(executions.findById(line.executionId()).orElseThrow().treeRootId(), line.conversationId(), user.id());
+    }
+
+
+    private void question(Long executionId, Long conversationId, Long userId) {
+        var question = messages.saveAndFlush(ChatMessage.fromUser(conversationId, userId, "현대카드로 해 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", question.id(), executionId);
     }
 
 
