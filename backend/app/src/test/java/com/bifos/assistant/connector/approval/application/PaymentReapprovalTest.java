@@ -162,6 +162,7 @@ class PaymentReapprovalTest extends ProductOfferTestBase {
     void searchAgainClosesDoneWhenFound() throws Exception {
         var waiting = unknownAfterFinish();
 
+        judgeOrdersAs("FOUND");
         flows.report(user.id(), conversationId(), null, null, new PaymentOrderReport(true, List.of(paidLine(now.plusSeconds(5)))));
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
@@ -188,6 +189,7 @@ class PaymentReapprovalTest extends ProductOfferTestBase {
             finishedCopyOf(waiting, i % 2 == 0 ? conversationId() : null);
         }
 
+        judgeOrdersAs("FOUND");
         flows.report(user.id(), conversationId(), null, null, new PaymentOrderReport(true, List.of(paidLine(now.plusSeconds(5)))));
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);

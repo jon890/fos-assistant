@@ -291,6 +291,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
         var checking = flowOf(handoff);
         assertThat(checking.phase()).isEqualTo(PaymentPhase.LOOKUP);
         var line = new PaymentHandoffs.Line("두유", 15900L, 2, checking.orderSince().plusSeconds(1), null, "ORDERS", "주문접수");
+        judgeOrdersAs("FOUND");
         paymentHandoffs.report(user.id(), origin, checking.lookup().lookupId(), true, List.of(line));
         assertThat(flowOf(handoff).phase()).isEqualTo(PaymentPhase.DONE);
         verify(paymentScreens, never()).confirmTarget(any(), any(), any(), any(), any());

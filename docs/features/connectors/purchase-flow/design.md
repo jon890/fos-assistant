@@ -124,7 +124,7 @@ Control Plane은 **사람이 연 대화에서 맡긴 구매와 탭, 비밀 입�
 | --- | --- |
 | 서버와 저장소 | `PurchaseOriginsTest`, `SubtaskProductOffersTest`, `ProductOffersMysqlTest`에서 직접 요청과 계획, 구매 아닌 하위 작업, 예약 실행과 평가 사용자, 타인과 옛 카드에 대한 거절을 대조한다. 미리 읽기 역순 응답, 취소와 고르기, 두 경로의 동시 접수와 중복 제출에서 저장된 개정과 실제 호출 횟수를 확인한다 |
 | 격리 브라우저와 가짜 Hermes | `BrowserPurchaseGrantTest`, `acts.test.ts`, `synthetic-store.test.ts`에서 두 경로를 같은 사례로 돌린다. 스크립트 단추, 다른 출처와 자식 탭, 재기동, 로그인 인증번호와 결제 키패드, 즉시 주문과 기존 주문 변경을 구별한다. 모델 입력과 로그에 비밀이 없고 사람 제어 중 조작이 없는지 확인한다 |
-| 결제와 복구 | `PaymentFlowsTest`, `PaymentOrderMatchTest`, `PaymentRemindersTest`에서 시계를 고정한다. [인증과 내역 검사](../payment-handoff/design.md#마지막-선택으로-제출한-결제-묶음)에서 모의 판매처가 받은 클릭 수와 각 시도 금액, 카드와 결과 답을 함께 대조한다 |
+| 결제와 복구 | `PaymentFlowsTest`, `PaymentOrderMatchTest`, `PaymentOrderJudgeTest`, `PaymentRemindersTest`에서 시계를 고정한다. [인증과 내역 검사](../payment-handoff/design.md#마지막-선택으로-제출한-결제-묶음)에서 모의 판매처가 받은 클릭 수와 각 시도 금액, 카드와 결과 답을 함께 대조한다 |
 | 데스크톱과 모바일 | `product-offer-card.spec.ts`, `purchase-steps.spec.ts`, `payment-keypad.spec.ts`에서 후보 하나와 여러 옵션, 사진 누락, 좌석, 품절과 예산 초과, 포인트 미사용과 일부 사용, 전액 사용, 증감 안내, 새로 고침과 중복 클릭, 다른 질문과 인증 복귀를 확인한다. 계약 응답과 생성 타입도 대조한다 |
 | 작업 지식과 품질 | 지난 구매 유무, 가격 비교, 다른 방법으로 재탐색, 직접 링크와 예매를 함께 본다. 같은 화면에서 일반 대화와 플러그인을 따로 실행해 읽은 작업 지식 버전, 선택 순서와 식별자, 제출, 인증, 내역과 최종 답을 남긴다 |
 

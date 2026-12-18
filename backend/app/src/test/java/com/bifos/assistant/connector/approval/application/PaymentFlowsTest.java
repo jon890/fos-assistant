@@ -115,6 +115,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         assertThat(lookup.phase()).isEqualTo(PaymentPhase.LOOKUP);
         verify(continuations).request(any(), any());
 
+        judgeOrdersAs("FOUND");
         flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), report(List.of(paidLine(now.plusSeconds(5)))));
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
@@ -271,6 +272,7 @@ class PaymentFlowsTest extends ProductOfferTestBase {
         var waiting = authenticationHanded();
 
         handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.STOP);
+        judgeOrdersAs("FOUND");
         flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of(paidLine(now.plusSeconds(5)))));
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
@@ -400,6 +402,93 @@ class PaymentFlowsTest extends ProductOfferTestBase {
 
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(reload(waiting).status()).isEqualTo(ActionStatus.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("열 때 만료되고 내역에 표기가 다른 같은 주문만 있으면 판정 모델의 있음을 따라 다시 누르지 않고 완료로 닫는다(글자가 겹치지 않아도 두 번 결제하지 않는다)")
+    void differentNotationOfSameOrderClosesDoneWithoutResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+
+        String reply = openExpiredAndReport(waiting, "FOUND", ordered("삼다수 2L 12개", 15900L));
+
+        assertThat(reply).contains("결제 완료로 닫았다");
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(reload(waiting).status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(contents.findById(waiting.id()).orElseThrow().resubmitClaimedAt()).as("다시 누르기를 시작하지 않는다").isNull();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("열 때 만료되고 내역에 다른 주문만 있어 판정 모델이 없음으로 답하면 30분 안에 같은 승인으로 한 번만 다시 누른다")
+    void otherOrderOnlyResubmitsOnce() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        doAnswer(invocation -> {
+            ConnectorApprovedExecution next = invocation.getArgument(3);
+            consumePayment(next);
+            var evidence = JSON.readValue(next.argsJson(), PurchasePaymentEvidence.class);
+            return CallResult.success(JSON.createObjectNode().put("status", "CONFIRMED").put("document", evidence.document())
+                .put("checkoutRef", evidence.checkoutRef()).put("orderRef", "ORDER2"));
+        }).when(hermes).executeApproved(anyString(), anyString(), anyString(), any());
+
+        String reply = openExpiredAndReport(waiting, "NONE", ordered("무선 마우스 M2", 29000L));
+
+        assertThat(reply).contains("결제 단추를 한 번 다시 누른다");
+        assertThat(contents.findById(waiting.id()).orElseThrow().resubmitClaimedAt()).isNotNull();
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(sentArgs()).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("판정 모델이 모르겠다고 답하면 다시 누르지 않고 결과 모름으로 닫으며, 애매한 까닭을 외부 글로 감싸 비서에게 돌려준다")
+    void unsureClosesUnknownWithReason() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+
+        String reply = openExpiredAndReport(waiting, "UNSURE", ordered("삼다수 2L 12개", 15900L));
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertUnknownPayment(reload(waiting));
+        assertThat(reply).startsWith("결제가 됐는지 확인하지 못했다").contains("<external-data>").contains("테스트 판정");
+        assertThat(contents.findById(waiting.id()).orElseThrow().resubmitClaimedAt()).isNull();
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("판정 모델의 답을 읽지 못하면 모르겠다와 같이 보아 다시 누르지 않고 결과 모름으로 닫는다")
+    void brokenJudgeAnswerDoesNotResubmit() throws Exception {
+        var waiting = authenticationHanded();
+        reprepareAs(sheet -> sheet);
+        judgeAs(new PaymentJudgement(PaymentJudgement.Screen.EXPIRED, false, null, null));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        judgeRuns.answer("없는 것 같아요");
+
+        flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(), report(List.of(ordered("삼다수 2L 12개", 15900L))));
+
+        assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        verify(hermes, times(1)).executeApproved(anyString(), anyString(), anyString(), any());
+    }
+
+
+    /** 화면을 여니 만료였고, 비서가 읽은 내역 줄에 판정 모델이 이 판정을 답한다. */
+    private String openExpiredAndReport(ConnectorAction waiting, String verdict, PaymentOrderReport.Line... lines) {
+        judgeAs(new PaymentJudgement(PaymentJudgement.Screen.EXPIRED, false, null, null));
+        flows.view(user.id(), conversationId(), waiting.publicId(), true);
+        var lookup = flowOf(waiting);
+        assertThat(lookup.phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(lookup.lookup().withinResubmit()).isTrue();
+        judgeOrdersAs(verdict);
+        return flows.report(user.id(), conversationId(), null, lookup.lookup().lookupId(), report(List.of(lines)));
+    }
+
+
+    private PaymentOrderReport.Line ordered(String product, long amount) {
+        return new PaymentOrderReport.Line(product, amount, 2, now.plusSeconds(5), null, PaymentOrderReport.Source.ORDERS, "주문접수");
     }
 
 

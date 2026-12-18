@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.connector.payment.application.PaymentFlows;
 import com.bifos.assistant.connector.payment.application.PaymentContinuations;
 import com.bifos.assistant.connector.payment.application.PaymentScreens;
@@ -95,6 +96,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     PaymentJudgeExecutor judges;
     @Autowired
     PaymentScreens screens;
+    @Autowired
+    SwitchableLoginJudgeRuns judgeRuns;
     @Autowired
     PaymentTodos todos;
     @Autowired
@@ -476,6 +479,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var lookup = flow().lookup().lookupId();
         var line = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null, PaymentOrderReport.Source.ORDERS, "CONFIRMED",
             "one", List.of(), "CHARGE");
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"reason\": \"테스트 판정\"}");
         flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(line), true, true));
         empty(lookup);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
