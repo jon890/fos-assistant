@@ -757,6 +757,8 @@ class HermesSourceTest(unittest.TestCase):
 
         relative, name, shape = contract.APPROVAL_GUARD["dangerous"]
         self.assertIsNone(_accepts(top_function(relative, name), shape))
+        relative, name, shape = contract.APPROVAL_GUARD["terminal_scope"]
+        self.assertIsNone(_accepts(top_function(relative, name), shape))
         relative, name = contract.APPROVAL_GUARD["dangerous_user"]
         self.assertTrue(calls(self.tree(self.root / relative), name),
                         "%s 가 %s 로 위험 명령을 고르지 않는다. %s" % (relative, name, revisit))
