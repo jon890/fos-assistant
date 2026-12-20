@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.ApiException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -164,5 +166,26 @@ class McpFileSpaceReadTreeTest {
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
         request.putObject("params").put("name", tool).set("arguments", arguments);
         return json.valueToTree(controller.handle(null, new McpPrincipal(1L, "profile", "hash"), request).getBody());
+    }
+
+
+    @Test
+    @DisplayName("읽기 중 예상 밖 예외는 원문을 숨기고 한 번만 다시 읽게 한다")
+    void retriesReadOnce() {
+        when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
+        when(fileSpace.read(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
+
+        assertThat(text(call())).contains("server_error", "remaining_attempts", "retry_after_seconds").doesNotContain("private-data");
+        assertThat(text(call())).contains("retry_exhausted").doesNotContain("private-data");
+    }
+
+
+    @Test
+    @DisplayName("권한 오류에는 같은 요청의 재시도와 예외 원문을 주지 않는다")
+    void doesNotRetryDeniedRead() {
+        when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
+        when(fileSpace.read(any(), any(), any())).thenThrow(new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "private-data"));
+
+        assertThat(text(call())).contains("MCP_CALL_CONTEXT_INVALID", "\"remaining_attempts\":0").doesNotContain("private-data", "다음 방법");
     }
 }

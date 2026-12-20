@@ -27,6 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @RequiredArgsConstructor
 public class McpContentDraftTools {
+    private final McpToolRetries retries = new McpToolRetries();
     public static final String WRITE = "content_draft_write";
     public static final String READ = "content_draft_read";
     public static final String IMAGE = "content_draft_image";
@@ -42,7 +43,7 @@ public class McpContentDraftTools {
 
 
     public Map<String, Object> write(McpCaller caller, UUID requestId, UUID draftId, Long expectedRevision, JsonNode body) {
-        return guarded(caller, () -> {
+        return guarded(caller, draftId == null ? WRITE : null, () -> {
             var input = reader.read(body);
             var origin = caller.originExecution();
             if (draftId != null) {
@@ -64,12 +65,17 @@ public class McpContentDraftTools {
 
 
     public Map<String, Object> read(McpCaller caller, UUID draftId, Long revision) {
-        return guarded(caller, () -> drafts.read(caller.user(), caller.originExecution().conversationId(), draftId, revision));
+        return guarded(caller, READ, () -> drafts.read(caller.user(), caller.originExecution().conversationId(), draftId, revision));
     }
 
 
     /** 원고 snapshot 도구도 같은 사전·사후 검사와 오류 변환을 쓴다. */
     <T> Map<String, Object> guarded(McpCaller caller, Supplier<T> work) {
+        return guarded(caller, null, work);
+    }
+
+
+    <T> Map<String, Object> guarded(McpCaller caller, String retryTool, Supplier<T> work) {
         try {
             guard.requireCurrent(caller);
             T result = null;
@@ -99,6 +105,9 @@ public class McpContentDraftTools {
             if (error.code() == ErrorCode.MCP_CALL_CONTEXT_INVALID) {
                 return invalidContext();
             }
+            if (retryTool != null && error.code() == ErrorCode.INTERNAL_ERROR) {
+                return retries.server(caller, retryTool);
+            }
             Map<String, Object> failure = new LinkedHashMap<>();
             failure.put("code", error.code().name());
             if (error instanceof ContentDraftException typed && typed.currentRevision() != null) {
@@ -121,6 +130,9 @@ public class McpContentDraftTools {
         } catch (RuntimeException ex) {
             // 예외 메시지에는 원고 본문이 섞일 수 있어 종류만 남긴다.
             log.warn("content draft tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            if (retryTool != null) {
+                return retries.server(caller, retryTool);
+            }
             return McpToolService.jsonFailure(Map.of("code", ErrorCode.INTERNAL_ERROR.name()), nextFor(ErrorCode.INTERNAL_ERROR));
         }
     }

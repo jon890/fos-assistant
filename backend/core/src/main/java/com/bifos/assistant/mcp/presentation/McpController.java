@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.application.McpToolRetries;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
@@ -72,6 +73,7 @@ import tools.jackson.databind.JsonNode;
 @RestController
 @RequiredArgsConstructor
 public class McpController {
+    private final McpToolRetries retries = new McpToolRetries();
     private static final ToolFailureText SEARCH_RESTART = ToolFailureText.alternative(
         "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
     private static final String MEMORY_READ = "memory_read";
@@ -86,6 +88,13 @@ public class McpController {
     private static final String MEMORY_REMEMBER = "memory_remember";
     private static final Set<String> FORGET_FIELDS = Set.of("memory_id", "remaining_title", "remaining_content", "remaining_summary");
     /** 기억을 쓰는 도구. 사람에게 넘긴 실행을 다시 이을 때는 기억을 읽기만 한다. */
+    /** 결과를 확인하지 못했을 때 같은 인자로 다시 부를 수 있는 도구만 둔다. */
+    private static final Set<String> RETRYABLE_TOOLS = Set.of(
+        MEMORY_READ, MEMORY_SEARCH, AGENT_LIST, AGENT_STATUS, AGENT_STOP, McpTaskKnowledgeRead.NAME,
+        McpFileSpaceCalls.READ, McpFileSpaceCalls.SEARCH, McpFollowUpTools.LIST, McpConnectorListTool.NAME,
+        McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpUserProfileTools.READ, McpTaskTools.LIST, McpTaskTools.SET_STATE,
+        McpContentDraftTools.READ, McpContentDraftSnapshots.SAVE, McpMediaObservationTools.LIST, McpMediaObservationTools.RECORD);
+
     private static final Set<String> MEMORY_WRITE_TOOLS = Set.of(
         MEMORY_REMEMBER, McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpMemoryForgetTool.NAME, McpUserProfileTools.UPDATE);
     /** 권한 밖 기억을 정리하는 실행의 기억 도구다. */
@@ -259,7 +268,12 @@ public class McpController {
      * 인자 오류는 WARN 한 줄을 남기고 {@code isError} 도구 결과로 답한다({@link McpCallLog}, {@link McpRpc#asToolResult}).
      */
     private Map<String, Object> call(McpPrincipal principal, JsonNode id, JsonNode params) {
-        Map<String, Object> body = dispatch(principal, id, params);
+        Map<String, Object> body;
+        try {
+            body = dispatch(principal, id, params);
+        } catch (RuntimeException ex) {
+            return serverFailure(id, ex);
+        }
         McpCallLog.rejected(params, body);
         return McpRpc.asToolResult(body);
     }
@@ -315,7 +329,23 @@ public class McpController {
             && !McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName)) {
             purchases.beforeRead(caller.originExecution());
         }
-        return handler.handle(caller, id, McpCallContext.strip(arguments));
+        try {
+            return handler.handle(caller, id, McpCallContext.strip(arguments));
+        } catch (RuntimeException ex) {
+            if (McpToolRetries.temporary(ex) && RETRYABLE_TOOLS.contains(toolName)) {
+                McpCallLog.failed(ex);
+                return response(id, retries.server(caller, toolName));
+            }
+            return serverFailure(id, ex);
+        }
+    }
+
+
+    private static Map<String, Object> serverFailure(JsonNode id, RuntimeException ex) {
+        McpCallLog.failed(ex);
+        String reason = ex instanceof ApiException api ? api.code().name() : "server_error";
+        return response(id, McpToolService.jsonFailure(Map.of("reason", reason, "remaining_attempts", 0),
+            ToolFailureText.askUser(reason)));
     }
 
 

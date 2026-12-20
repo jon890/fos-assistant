@@ -20,6 +20,7 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 @Service
 @RequiredArgsConstructor
 public class McpConnectorListTool {
+    private final McpToolRetries retries = new McpToolRetries();
     public static final String NAME = "connector_list";
     static final ToolFailureText FAILED = ToolFailureText.alternative(
         "플러그인 목록을 읽지 못했다. 연결했다고 말하지 않는다.",
@@ -33,6 +34,10 @@ public class McpConnectorListTool {
             return McpToolService.success(JSON.writeValueAsString(listing.list(caller.user(), caller.originExecution().agentId())));
         } catch (RuntimeException ex) {
             log.warn("connector list failed executionId={} reason={}", caller.executionId(), ex.getClass().getSimpleName());
+            if (McpToolRetries.temporary(ex)) {
+                return retries.offer(caller, "unavailable", "connector_list", "플러그인 목록을 읽지 못했다. 연결했다고 말하지 않는다.",
+                    "목록을 한 번만 다시 읽고 또 실패하면 /connections 화면을 안내한다");
+            }
             return McpToolService.failure(FAILED);
         }
     }

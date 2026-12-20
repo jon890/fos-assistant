@@ -96,7 +96,7 @@ class McpMediaObservationToolsTest {
             var second = tools.list(caller, null, 30);
             assertThat(first.get("isError")).isEqualTo(true);
             assertThat(first.toString()).contains("ATTACHMENT_GONE").doesNotContain(SECRET);
-            assertThat(second.toString()).contains("INTERNAL_ERROR").doesNotContain(SECRET);
+            assertThat(second.toString()).contains("INTERNAL_ERROR", "remaining_attempts", "retry_after_seconds").doesNotContain(SECRET);
             assertThat(new MediaObservationRecordArguments(
                 "1",
                 0,

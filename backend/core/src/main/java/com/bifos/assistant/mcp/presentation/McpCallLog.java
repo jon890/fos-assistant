@@ -94,6 +94,12 @@ final class McpCallLog {
     }
 
 
+    static void failed(RuntimeException failure) {
+        log.warn("MCP 도구 호출 실패 executionId={} toolCallId={} kind={}",
+            MDC.get(EXECUTION_ID), MDC.get(TOOL_CALL_ID), failure.getClass().getSimpleName());
+    }
+
+
     private static String safeName(JsonNode name) {
         return name != null && name.isString() && NAME.matcher(name.asString()).matches() ? name.asString() : UNREADABLE_KEY;
     }
