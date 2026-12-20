@@ -21,6 +21,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -34,14 +35,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Hermes 의 session 을 지운 뒤 대시보드 plugin 으로 그 session 의 기록 파일과 요청 덤프를 지운다. 끝난 판단은 바로 한 번 지우고, 끝난 지 1분이
  * 지난 줄을 기동 1분 뒤와 그 뒤 10분마다 점검이 한 번 더 지운 뒤 지운 때를 적는다. run 이 아직 돌거나 등록된 자식이 끝난 지 1분이 지나지 않았으면 다음 점검으로 미룬다. 화면 요약과 답이 Hermes 쪽에 남지 않게 하려는 것이다(스펙 REQ25).
- * 로그에 session 값을 넣지 않는다. 트랜잭션 밖에서 돈다.
+ * 로그에 session 값을 넣지 않는다. Hermes 호출은 트랜잭션 밖에서 한다.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class LoginJudgePurge implements JudgmentSessionCleanup {
 
-    /** 끝난 뒤 이만큼 지난 판단 실행만 점검이 지운다. 멈추라고 보낸 실행이 아직 기록을 쓸 수 있다. */
+    /** 판단 실행과 하위 session 의 말미 기록 쓰기를 기다리는 시간이다. */
     static final Duration SETTLE = Duration.ofMinutes(1);
     /** 종료를 확인하지 못한 자식 때문에 판단 기록이 무기한 남지 않게 하는 상한이다. */
     static final Duration MAX_CHILD_WAIT = Duration.ofHours(1);
@@ -68,7 +69,7 @@ public class LoginJudgePurge implements JudgmentSessionCleanup {
     }
 
 
-    /** 그 판단 실행의 Hermes 기록을 지우고 다 지웠으면 지운 때를 적는다. 다 지웠으면 참이다. 던지지 않는다. */
+    /** 그 판단 실행의 Hermes 기록을 지운다. 추가 점검이 필요하지 않을 때만 지운 때를 적고 참이다. 던지지 않는다. */
     boolean purge(AgentExecution execution, Agent agent) {
         if (!delete(execution, agent)) {
             return false;
@@ -95,9 +96,14 @@ public class LoginJudgePurge implements JudgmentSessionCleanup {
             Instant now = clock.instant();
             Instant settledBefore = now.minus(SETTLE);
             boolean waitExpired = execution.finishedAt() != null && !execution.finishedAt().isAfter(now.minus(MAX_CHILD_WAIT));
+            List<HermesSessionBinding> forced = new ArrayList<>();
             boolean childrenSettled = true;
             for (HermesSessionBinding child : children) {
-                childrenSettled &= childSettled(target, child, settledBefore, waitExpired);
+                if (child.stoppedAt() == null && waitExpired) {
+                    forced.add(child);
+                } else {
+                    childrenSettled &= childSettled(target, child, settledBefore);
+                }
             }
             if (!childrenSettled) {
                 return false;
@@ -105,6 +111,16 @@ public class LoginJudgePurge implements JudgmentSessionCleanup {
             boolean deleted = deleteSession(target, session, execution.id());
             for (HermesSessionBinding binding : children) {
                 deleted &= deleteSession(target, binding.sessionId(), execution.id());
+            }
+            if (deleted && !forced.isEmpty()) {
+                // 상한에서 정리한 자식이 마지막 기록을 다시 쓸 수 있다. 시각을 적고 다음 점검에서 한 번 더 지운다.
+                transactions.executeWithoutResult(status -> {
+                    Instant deletedAt = clock.instant();
+                    for (HermesSessionBinding child : forced) {
+                        bindings.recordStopOnly(child.id(), deletedAt);
+                    }
+                });
+                return false;
             }
             return deleted;
         } catch (RuntimeException ex) {
@@ -114,12 +130,9 @@ public class LoginJudgePurge implements JudgmentSessionCleanup {
     }
 
 
-    private boolean childSettled(RuntimeTarget target, HermesSessionBinding child, Instant settledBefore, boolean waitExpired) {
+    private boolean childSettled(RuntimeTarget target, HermesSessionBinding child, Instant settledBefore) {
         if (child.stoppedAt() != null) {
             return !child.stoppedAt().isAfter(settledBefore);
-        }
-        if (waitExpired) {
-            return true;
         }
         // 끝 소식을 잃었으면 Hermes session 조회로 종료를 확인한다. 확인한 시각부터 다시 1분을 기다린다.
         SubagentSessionLookup lookup = runtimes.of(target).lookupSubagentSession(target, child.sessionId());

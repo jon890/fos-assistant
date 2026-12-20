@@ -223,9 +223,10 @@ class LoginJudgePurgeTest {
 
 
     @Test
-    @DisplayName("자식의 종료를 확인하지 못해도 판단 종료 1시간이 지나면 루트와 자식 기록을 모두 지운다")
+    @DisplayName("판단 종료 1시간이 지나면 자식 종료를 확인하지 못해도 먼저 지우고 다음 점검에서 한 번 더 지운 뒤 완료한다")
     void cleanupDoesNotWaitForeverForMissingChildStatus() {
         HermesSessionBinding child = mock(HermesSessionBinding.class);
+        when(child.id()).thenReturn(91L);
         when(child.sessionId()).thenReturn("child");
         when(bindings.findByOriginExecutionIdAndProfileName(90L, "dad")).thenReturn(List.of(child));
         when(execution.finishedAt()).thenReturn(NOW.minus(LoginJudgePurge.MAX_CHILD_WAIT).plusSeconds(1));
@@ -236,10 +237,18 @@ class LoginJudgePurgeTest {
         verify(judges, never()).markPurged(90L);
 
         when(execution.finishedAt()).thenReturn(NOW.minus(LoginJudgePurge.MAX_CHILD_WAIT));
-        assertThat(purge.purge(execution, agent)).isTrue();
+        assertThat(purge.purge(execution, agent)).isFalse();
         verify(runtime).deleteSession(HERMES, "login-judge-x");
         verify(runtime).deleteSession(HERMES, "child");
         verify(files).delete("dad", "child");
+        verify(bindings).recordStopOnly(91L, NOW);
+        verify(judges, never()).markPurged(90L);
+
+        when(child.stoppedAt()).thenReturn(NOW.minusSeconds(60));
+        assertThat(purge.purge(execution, agent)).isTrue();
+        verify(runtime, times(2)).deleteSession(HERMES, "login-judge-x");
+        verify(runtime, times(2)).deleteSession(HERMES, "child");
+        verify(files, times(2)).delete("dad", "child");
         verify(judges).markPurged(90L);
     }
 
