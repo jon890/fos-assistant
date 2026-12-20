@@ -214,6 +214,28 @@ def event_guard(tool_name: str, args, session_id, tool_call_id):
         return _block(GUARD_BLOCK_MESSAGE)
 
 
+def _read_failure(result, server):
+    """선언한 오류에 붙은 조회 재시도 정보만 읽는다. 성공 본문과 쓰기 오류는 건드리지 않는다."""
+    codes = server.get("errors")
+    if not isinstance(codes, list):
+        return None
+    try:
+        outer = json.loads(result)
+        error = outer.get("error") if isinstance(outer, dict) else None
+        if isinstance(error, str):
+            error = json.loads(error)
+        if isinstance(error, dict):
+            error = error.get("error", error)
+        if (not isinstance(error, dict) or not isinstance(error.get("code"), str)
+                or error["code"] not in codes or error.get("reason") != "retry_exhausted"):
+            return None
+        outer["message"] = alternative("조회 재시도 횟수를 모두 썼다.",
+                                       "같은 요청을 반복하지 말고 다른 조회 방법을 찾거나 잠시 뒤 다시 해 달라고 알린다")
+        return json.dumps(outer, ensure_ascii=False)
+    except (ValueError, RecursionError):
+        return None
+
+
 def wrap_external_data(body: str) -> str:
     """외부 서비스의 글을 `<external-data>` 로 감싼다. Control Plane 의 `ExternalData.wrap` 과 같은 글을 낸다.
 
@@ -298,7 +320,8 @@ def transform_tool_result(tool_name="", result=None, session_id="", tool_call_id
         if not isinstance(tool_name, str) or not tool_name.startswith(MCP_PREFIX) or not isinstance(result, str):
             return None
         servers, isolated = read_tool_map()
-        if servers is None or _connector_server(tool_name, servers) is None:
+        server = _connector_server(tool_name, servers) if servers is not None else None
+        if server is None:
             return None
         # 사람에게 화면을 넘긴 결과면 Control Plane 에 알린다. 알리지 못해도 결과는 그대로 간다.
         reported = report_handoff(tool_name, result, session_id, tool_call_id)
@@ -308,9 +331,10 @@ def transform_tool_result(tool_name="", result=None, session_id="", tool_call_id
         if reported == HANDOFF_LOGIN_CARD:
             # 대화에 로그인 카드가 떴다. 플러그인 글의 「내 브라우저」 안내 대신 카드를 가리키는 글로 바꾸고 감싸지 않는다
             return LOGIN_CARD_RESULT
+        failure = _read_failure(result, server)
         if isolated:
-            return None
-        return wrap_external_data(result)
+            return failure
+        return wrap_external_data(failure or result)
     except Exception as exc:
         # 감싸지 못하면 Hermes 가 원래 결과를 넘긴다. 결과 본문을 로그에 싣지 않고 예외 종류만 남긴다.
         logger.warning("fos-ctx: 플러그인 도구 결과를 감싸지 못했다: %s", type(exc).__name__)

@@ -70,7 +70,7 @@ Control Plane 에 묻고 답대로 한다(fos-assistant ADR-049, ADR-20261204 / 
 - 인자는 키를 정렬하고 공백 없이 직렬화한 글로 보내고 그 글을 서명한다. 서명할 글은 `v1-connector-policy`,
   등록 이름, 루트 session, session, tool_call_id, 인자 글의 SHA-256 을 줄바꿈 하나로 잇는다
 - 인자 글의 UTF-8 바이트가 `POLICY_ARGS_MAX_BYTES` 를 넘으면 Control Plane 에 보내지 않고 막는다
-- 제한 시간 `POLICY_TIMEOUT` 초로 한 번만 부른다. 기다리는 동안 run 의 스레드가 묶이므로 다시 부르지 않는다
+- 판정 질의가 연결 실패, 시간 초과, 5xx 로 끝나면 같은 요청으로 한 번 더 묻는다. 판정을 받지 못하면 막는다
 - 답이 200 의 `allow` 일 때만 통과한다. 200 의 `block` 이고 글이 있으면 그 글로 막고, 그 밖은 정해 둔 글로 막는다
 - 막을 때는 늘 비지 않은 글이 든 `block` 을 돌려준다. Hermes 는 글이 없는 `block` 과 `None` 을 통과로 읽는다
 - 어떤 예외든 잡아 정해 둔 글로 막는다. 예외를 던지면 본문 일부가 모델에게 간다

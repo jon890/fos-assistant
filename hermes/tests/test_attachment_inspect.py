@@ -82,6 +82,23 @@ class AttachmentInspectTest(unittest.TestCase):
              patch.object(self.inspect, "supervise", side_effect=TimeoutError):
             self.assertIn("판독", self.inspect.handle(args))
 
+    def test_retry_original(self):
+        """원본 조회만 남은 기한 안에서 다시 하고 권한 거절과 연속 실패에서 멈춘다."""
+        args = {"attachment_id": 7, "_fos_ctx": {}, "_fos_inspect": {}}
+        for status, count in ((503, 2), (403, 1)):
+            failure = ({"code": "original_unavailable", "stage": f"inspect_helper_http_{status}"}, b"")
+            with patch.dict(os.environ, {"FOS_ATTACHMENT_INSPECT_URL": "http://example.test/internal/hermes/attachment-inspect"}), patch.object(
+                    self.inspect, "_read_token", return_value="fake"), patch.object(
+                    self.inspect, "supervise", return_value=failure) as fetch:
+                result = json.loads(self.inspect.handle(args))
+                self.assertEqual(fetch.call_count, count)
+                self.assertEqual(result["remaining_attempts"], 0)
+                if count == 2:
+                    self.assertEqual(result["reason"], "retry_exhausted")
+                    self.assertEqual(*fetch.call_args_list)
+                    fetch.side_effect = [failure, ({"mime": "image/png"}, b"png")]
+                    self.assertTrue(self.inspect.handle(args)["_multimodal"])
+
     def test_register_independent_tool(self):
         registered = {}
         class Context:

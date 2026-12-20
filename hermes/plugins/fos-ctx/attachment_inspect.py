@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import time
 import urllib.parse
 
@@ -30,6 +31,9 @@ def failure(message=FAILURE, code="original_unavailable", stage=None):
     `error_type` 은 Hermes 가 버리고 fos-ctx 의 실행 기록이 오류 종류로 읽는다(README 「도구 기록을 보낸다」).
     """
     result = {"error": message, "code": code}
+    if code == "original_unavailable":
+        result.update(reason="retry_exhausted" if _transient(stage) else code,
+                      remaining_attempts=0, retry_after_seconds=0)
     if stage:
         result["error_type"] = stage[:64]
     return json.dumps(result, ensure_ascii=False)
@@ -125,6 +129,12 @@ def authorize(args, session_id, tool_call_id, isolated=False):
         return blocked("inspect_sign_" + type(exc).__name__)
 
 
+def _transient(stage):
+    return isinstance(stage, str) and re.fullmatch(
+        r"inspect_helper_(?:http_5[0-9]{2}|(?:url_)?(?:TimeoutError|ConnectionResetError|"
+        r"ConnectionRefusedError|RemoteDisconnected|IncompleteRead))", stage) is not None
+
+
 def handle(args, **_):
     deadline = time.monotonic() + TIMEOUT
     if not valid_args(args):
@@ -154,6 +164,10 @@ def handle(args, **_):
             check_status(url, token, args, deadline)
 
         metadata, body = supervise(url, token, args, deadline, validate)
+        # 원본 받기만 다시 한다. 권한 확인 실패와 변환 오류는 되풀이하지 않는다.
+        if (metadata.get("code") == "original_unavailable" and _transient(metadata.get("stage"))
+                and time.monotonic() < deadline):
+            metadata, body = supervise(url, token, args, deadline, validate)
         if metadata.get("code"):
             if metadata["code"] == "region_required":
                 return json.dumps({**metadata, "error": REGION_REQUIRED}, ensure_ascii=False)

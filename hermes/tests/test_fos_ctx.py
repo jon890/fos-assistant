@@ -17,6 +17,7 @@ import tempfile
 import threading
 import types
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -804,15 +805,23 @@ class ConnectorPolicyTest(PluginFixture):
                 self.requests.clear()
                 self.answer = (status, payload, 0.0)
                 self.assertBlocked(self.call("mcp__demo__write_note"), self.plugin.POLICY_BLOCK_MESSAGE)
-                # 다시 부르지 않는다.
-                self.assertEqual(len(self.requests), 1)
+                self.assertEqual(len(self.requests), 2 if status == 500 else 1)
+
+    def test_policy_retry_preserves_denial(self):
+        """판정 통신이 끊기면 같은 요청으로 다시 묻고 서버가 막은 글을 그대로 돌려준다."""
+        with patch(self.plugin.__name__ + ".connector_policy._post_json", side_effect=[
+            ConnectionResetError("secret"), (200, {"decision": "block", "message": "거절"})]) as post:
+            self.assertBlocked(self.call("mcp__demo__write_note"), "거절")
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual(post.call_args_list[0].args[:3], post.call_args_list[1].args[:3])
 
     def test_slow_server_blocks(self):
         """서버가 제한 시간보다 늦으면 막는다."""
         set_plugin(self.plugin, "POLICY_TIMEOUT", 0.2)
         self.answer = (200, b'{"decision": "allow"}', 5.0)
         self.assertBlocked(self.call("mcp__demo__write_note"), self.plugin.POLICY_BLOCK_MESSAGE)
-        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(len(self.requests), 2)
+        self.assertIn("remaining_attempts", self.plugin.POLICY_BLOCK_MESSAGE)
 
     def test_offer_tool_waits_longer_than_other_tools(self):
         """이름 대응의 `offer_tools` 에 있는 호출만 카드 판정 시간까지 기다린다(purchase-flow 설계 「PR3 상품 고르기 카드」)."""
@@ -1227,6 +1236,18 @@ class ToolGuardTest(GuardServerFixture):
             with self.subTest(args=args):
                 self.assertEqual(self.call("vision_analyze", args=args), {"action": "block", "message": "x"})
 
+    def test_guard_retry(self):
+        """도구 판정은 일시 실패 후 허용을 따르고 연속 실패면 두 번에서 막는다."""
+        with patch(self.plugin.__name__ + ".connector_policy._post_json", side_effect=[
+            (503, None), (200, {"decision": "allow"})]) as post:
+            self.assertIsNone(self.call("terminal"))
+            self.assertEqual(post.call_count, 2)
+        with patch(self.plugin.__name__ + ".connector_policy._post_json", return_value=(502, None)) as post:
+            result = self.call("terminal")
+            self.assertEqual(post.call_count, 2)
+            self.assertEqual(result["action"], "block")
+            self.assertIn("remaining_attempts", result["message"])
+
     def test_unusable_answers_block(self):
         """allow 가 아닌 답, 4xx 와 5xx, JSON 이 아닌 답, 글 없는 block 은 정해 둔 글로 막는다."""
         cases = {
@@ -1574,6 +1595,22 @@ class TransformToolResultTest(PluginFixture):
     @staticmethod
     def wrapped(body):
         return EXTERNAL_DATA_NOTICE + "\n<external-data>\n" + body + "\n</external-data>"
+
+    def test_retry_hint_only_for_declared_error(self):
+        """선언한 오류의 조회 재시도 소진만 안내하고 다른 결과는 그대로 감싼다."""
+        mapping = json.loads(json.dumps(BIND_MAP))
+        tool = "mcp__demo__write_note"
+        server = next(s for s in mapping["servers"].values() if tool in s["tools"])
+        server["errors"] = ["DEMO_UNAVAILABLE"]
+        self.write_map(mapping)
+        for code in ("DEMO_UNAVAILABLE", "UNKNOWN"):
+            error = {"code": code, "reason": "retry_exhausted", "remaining_attempts": 0, "retry_after_seconds": 0}
+            raw = json.dumps({"error": json.dumps({"error": error})})
+            transformed = self.transform(tool, raw)
+            self.assertEqual("다음 방법: " in transformed, code == "DEMO_UNAVAILABLE")
+            self.assertIn(code, transformed)
+        raw = json.dumps({"error": {"code": "DEMO_UNAVAILABLE"}})
+        self.assertEqual(self.transform(tool, raw), self.wrapped(raw))
 
     def test_connector_results_are_wrapped(self):
         """바인딩 profile 의 플러그인 도구 결과와 오류 글을 감싼다. 도구가 없는 서버의 결과도 감싼다."""

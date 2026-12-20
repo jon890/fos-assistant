@@ -53,6 +53,7 @@ plugin은 `_fos_owned_image_runtime_v1` 표준 모듈 이름으로 완성된 FIF
 profile별 module namespace와 reload 밖에 유지하며 프로세스를 재시작해야 runtime 버전이 바뀐다.
 원본 수신 전에 프로세스당 한 handler의 차례를 확보한다. JPEG/PNG의 Java decode 슬롯은 별도다.
 큐 대기 15초를 포함한 전체 기한은 30초이며 redirect를 거절한다.
+원본을 받다가 5xx나 일시적인 연결 오류가 나면 남은 기한 안에서 같은 요청을 한 번 더 보낸다. 권한 거절과 변환 실패는 반복하지 않는다.
 신뢰한 helper와 현재 Python을 shell 없이 실행하고 요청은 최대 64KiB 익명 pipe로 전달한다.
 출력 PNG는 10MiB, 메타데이터는 64KiB까지 읽고 stderr와 core dump는 남기지 않는다.
 Linux helper는 Pillow open 전에 RLIMIT_AS 1.5GiB와 부모 종료 SIGKILL을 적용한다.
@@ -196,7 +197,7 @@ hook 은 등록 이름이 대응 파일의 `tools` 에 있는 서버를 먼저 �
 | --- | --- |
 | 주소 | 위 「운영 값」 의 플러그인 정책 주소. 운영이 준다 |
 | 인증 | 그 profile 의 MCP 토큰 |
-| 제한 시간 | 3초(`POLICY_TIMEOUT`). 이름 대응의 `offer_tools` 에 있는 상품 고르기 카드 도구만 25초(`OFFER_POLICY_TIMEOUT`)다. Control Plane 이 판정 안에서 판매처 화면을 다시 읽기 때문이고, Hermes 의 hook callback 상한(기본 30초)보다 짧다. 한 번만 부르고 다시 부르지 않는다. 기다리는 동안 run 의 스레드가 묶인다 |
+| 제한 시간 | 시도마다 3초(`POLICY_TIMEOUT`). 이름 대응의 `offer_tools` 에 있는 상품 고르기 카드 도구만 25초(`OFFER_POLICY_TIMEOUT`)다. Control Plane 이 판정 안에서 판매처 화면을 다시 읽기 때문이고, Hermes 의 hook callback 상한(기본 30초)보다 짧다. 연결 실패, 시간 초과, 5xx 에만 같은 판정을 한 번 더 묻는다. 두 시도는 25초 기한을 공유한다. 판정이 없으면 남은 횟수 0을 알리고 막는다 |
 | 로그 | 상태 코드나 예외 종류만 남긴다. 토큰, 서명, 인자, 응답 본문은 남기지 않는다 |
 
 막을 때는 늘 글이 든 `block` 을 돌려준다. Hermes 는 글이 없는 `block` 을 통과로 읽는다. 예외의 본문을 글에 넣지 않는다.
@@ -248,7 +249,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 | 보내지 않는 것 | `tool_call_id` 나 session 이 빈 호출, `MAX_BYTES`(20MiB)를 넘는 그림. 올리지 못한 결과로 바꾼다 |
 | 답 | 200 의 `{"title"}` 이면 그 제목으로 성공 결과를 만든다 |
 | 그 밖의 답(404 포함) | 올리지 못한 결과로 바꾼다. 그림 파일은 남긴다 |
-| 제한 시간 | `UPLOAD_TIMEOUT`(15초). 한 번만 부른다. Hermes 의 callback 제한(기본 30초)보다 짧다 |
+| 제한 시간 | 시도마다 `UPLOAD_TIMEOUT`(12초). 시간 초과와 5xx 에만 한 번 더 보낸다. 호출 번호와 그림을 포함한 본문이 같아서 서버가 처음 저장한 결과를 돌려준다 |
 
 확인 값: 위 「도구 판정」 의 key, 루트 `fos-root-1`, session `fos-session-1`, 호출 `call_1`, 그림 바이트 `image-bytes`, 제목 `수채화 고양이`, 지시문 `창가에 앉은 고양이` 의 서명은 `d5c850a5926fcf396a1e87367d88573994150da200a6ce78a4270388394d69ee` 다. backend 의 `GeneratedImageEndpointTest` 도 같은 값을 쓴다.
 같은 값에 `source_links` `["https://shop.example.com/goods/1", "https://img.example.com/p.png"]` 를 더한 서명은 `83a6e8ece6d9e2216497754042c3bd80e85792e7136c95ee91ea4bfa44cefd9d` 다. 거기에 `found_links` `["https://img.example.com/p.png"]` 를 더한 서명은 `17c5d8291617836751c5f1a4491fda52a7e186e9138809060ba56fa802e5f9fd` 다.
@@ -368,7 +369,7 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 | 인자의 쓰임 | 판정은 session 과 도구 이름으로만 한다. Control Plane 은 허용하는 셸 명령과 파일 쓰기의 작업 기록 원문으로만 쓴다(fos-assistant [ADR-20261203 / work-log](../../../docs/adr/ADR-20261203-work-log.md)). Control Plane 이 v2 를 받는 이미지가 배포된 뒤에 이 버전을 배포한다. 옛 Control Plane 은 v2 를 403 으로 거절해 셸이 모두 막힌다 |
 | 답 | 200 의 `{"decision": "allow"}` 면 통과, 200 의 `{"decision": "block", "message"}` 이고 글이 있으면 그 글로 막는다 |
 | 그 밖의 답(404 포함) | 정해 둔 글(`GUARD_BLOCK_MESSAGE`)로 막는다 |
-| 제한 시간 | `POLICY_TIMEOUT`. 한 번만 부른다 |
+| 제한 시간 | 시도마다 `POLICY_TIMEOUT`. 연결 실패, 시간 초과, 5xx 에만 같은 판정을 한 번 더 묻고, 판정이 없으면 막는다 |
 | 예외 | 어떤 예외든 잡아 정해 둔 글로 막는다. 토큰, 서명, 응답 본문은 로그에 남기지 않는다 |
 
 확인 값: key `2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b`, 도구 `terminal`, 루트 `fos-root-1`, session `fos-session-1`, 호출 `call_1` 의 서명은 `86882b9f368c2edc9d538289b80f0568599e145642f89b357d5e1d2fefe17273` 다. backend 의 `ToolGuardEndpointTest` 도 같은 값을 쓴다. 같은 값에 v2 와 인자 글 `{"command":"ls"}` 를 더한 서명은 `92b4451461e2823ad0a57ff6090ccc1d658a5ac2ec28296ba28ff5f68b4e0523` 다. backend 의 `ShellWorkLogEndpointTest` 도 같은 값을 쓴다.

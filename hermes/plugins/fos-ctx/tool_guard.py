@@ -8,7 +8,7 @@ import sqlite3
 import threading
 import urllib.parse
 
-from .connector_policy import POLICY_TIMEOUT, POLICY_URL_ENV, _block, _post_json
+from .connector_policy import POLICY_TIMEOUT, POLICY_URL_ENV, _block, query_policy
 from .next_step import alternative, ask_user
 from .context import (
     CTX_VERSION,
@@ -54,7 +54,7 @@ GUARD_V2 = 2
 GUARD_PATH = "tool-guard"
 # 코드 실행 안의 호출에 만드는 판정 요청용 번호의 접두사다. Control Plane 은 이 번호를 서명 확인에만 쓴다.
 CODE_EXEC_CALL_PREFIX = "code-exec:"
-GUARD_BLOCK_MESSAGE = alternative("fos-ctx: 이 도구를 지금 쓸 수 있는지 확인하지 못해 막았다.",
+GUARD_BLOCK_MESSAGE = alternative("fos-ctx: 이 도구를 지금 쓸 수 있는지 확인하지 못해 막았다. remaining_attempts=0",
                                   "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다")
 
 
@@ -136,7 +136,7 @@ def tool_guard(tool_name: str, args, session_id: str, tool_call_id: str, remote_
                                          text, total_bytes, total_sha256)
     else:
         body["sig"] = sign_tool_guard(signing_key(token), tool_name, root, session_id, tool_call_id)
-    status, answer = _post_json(url, body, token, POLICY_TIMEOUT)
+    status, answer = query_policy(url, body, token, POLICY_TIMEOUT)
     if status != 200 or not isinstance(answer, dict):
         logger.warning("fos-ctx: 도구 판정 질의가 쓸 수 있는 답을 주지 않았다: HTTP %d", status)
         return _block(GUARD_BLOCK_MESSAGE)
