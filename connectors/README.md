@@ -140,7 +140,7 @@ Gmail의 WRITE 도구가 이 항목을 선언한다.
 
 플러그인에 사용자 브라우저 주소를 주지 않는다. 화면을 다루는 작업은 비서의 범용 브라우저 도구와 공용 playbook으로 옮긴다. 이전 설정을 지우는 선언은 아래 `retired_owner_browser_env`를 본다.
 
-- 로그인, 캡차, 기기 인증, 봇 탐지, 예상 밖 화면처럼 사람이 해야 하는 화면을 만나면 아무것도 누르지 않고 그 탭을 남긴 채 `isError` 없는 결과로 끝내고, 결과에 `status: "HUMAN_ACTION_REQUIRED"`, 끝나지 않았다는 안내 `message`, `handoff: {code, need, tab}` 을 싣는다. 오류로 돌려주면 Hermes 가 연속 3회 실패로 세어 그 서버를 60초 막는다. fos-ctx 가 그 칸을 Control Plane 에 알려 대화에 화면 넘기기 카드가 뜬다. `code` 는 `errors` 에 선언한 코드다. 모양과 어휘는 [ADR-20261111 / connector-handoff](../docs/adr/ADR-20261111-connector-handoff.md) 의 「결정」 이 갖는다. 다음 호출에서 남긴 탭을 닫는다. 사람이 「직접 할게요」 로 브라우저를 쥔 동안 중계는 HTTP 창구를 423 으로, WebSocket 을 close code 4423 으로 거절한다. 그 신호는 `<플러그인>_BROWSER_IN_USE` 와 `handoff: {code, need: "human_browser", tab?}` 로 끝낸다. 탭을 만들기 전에 거절됐으면 `tab` 이 없고, 붙어 있던 탭은 닫지 않고 남긴다([ADR-20261116 / browser-lock](../docs/adr/ADR-20261116-browser-lock.md))
+- 브라우저에서 사람이 직접 입력해야 할 때의 처리와 잠금은 [브라우저 잠금 흐름](../docs/features/browser/browser-lock/flow.md)을 따른다.
 - 연결 칸(token 같은 비밀값)이 비었거나 서비스가 그 값을 거절해 멈추면, 승인 없이 도는 읽기 도구는 오류 대신 `isError` 없는 결과에 `status: "HUMAN_ACTION_REQUIRED"`, `message`, 탭 없는 `handoff: {code, need: "connection"}` 을 넣는다. 대화에 연결 카드가 떠서 지금 연결 저장 경로로 값을 받는다. 어느 칸이 필요한지는 Control Plane 이 선언과 연결 상태로 정한다. 승인을 거쳐 Control Plane 이 실행하는 도구는 결과가 fos-ctx 를 지나지 않아 지금처럼 오류로 둔다([대화 안 로그인 설계](../docs/features/browser/in-chat-login/design.md) 의 "PR5 연결 칸을 대화에서 받기")
 
 ### MCP 서버
