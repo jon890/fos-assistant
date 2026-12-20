@@ -1065,6 +1065,25 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("제삼자 화면을 원래 사이트로 오판해도 판단 없는 대체 입력은 비밀번호를 보내지 않는다")
+    void refusesUnrelatedReturnWithoutJudgment() {
+        onProviderPress = () -> {
+            documentRequest(LOGIN_TAB, "F1", ACCOUNT_LOGIN);
+            String unrelated = "https://outside.example.org/login";
+            pages.put(LOGIN_TAB, page(unrelated, List.of("username", "password"), List.of()));
+            replaceTarget(LOGIN_TAB, unrelated);
+        };
+        choose(LABEL);
+        LoginEntry entry = logins.entry(OWNER, KEY).orElseThrow();
+        entry.shown = null;
+        logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
+        assertThat(typed).isEmpty();
+        assertThat(savedSites).isEmpty();
+        assertThat(entry.password).isNull();
+    }
+
+
+    @Test
     @DisplayName("기존 계정 창에 비밀번호만 있으면 제공자 아이디를 가져오지 않고 원래 탭에만 넣는다")
     void existingPasswordOnly() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
