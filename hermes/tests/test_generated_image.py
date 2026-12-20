@@ -14,6 +14,7 @@ import os
 import pathlib
 import sys
 import threading
+from unittest.mock import patch
 
 import test_fos_ctx as base
 
@@ -190,13 +191,46 @@ class PublishTest(GeneratedImageFixture):
         self.assertIsNone(self.transform(self.result(link)))
         self.assertEqual(self.uploads, [])
 
+    def test_retry_upload(self):
+        """시간 초과와 서버 오류는 서명과 그림을 그대로 한 번 더 보내고 성공한 뒤에만 지운다."""
+        for first in (TimeoutError("secret"), (503, None)):
+            path = self.image()
+            with patch(self.plugin.__name__ + ".generated_image._post", side_effect=[first, (200, {})]) as post:
+                self.assertTrue(json.loads(self.transform(self.result(path)))["saved"])
+                self.assertEqual(post.call_count, 2)
+                self.assertEqual(*post.call_args_list)
+                self.assertFalse(path.exists())
+
+    def test_lost_upload_response(self):
+        """서버가 저장한 뒤 첫 응답만 잃어도 같은 호출과 그림을 보내 저장 결과가 하나다."""
+        module = sys.modules[self.plugin.__name__ + ".generated_image"]
+        send = module._post
+
+        def lose_first_response(*args):
+            response = send(*args)
+            if len(self.uploads) == 1:
+                raise TimeoutError("응답 유실")
+            return response
+
+        path = self.image()
+        with patch.object(module, "_post", side_effect=lose_first_response):
+            result = json.loads(self.transform(self.result(path)))
+        self.assertTrue(result["saved"])
+        self.assertEqual(len(self.uploads), 2)
+        # 서버의 repeatedUploadIsOneRow 검사가 같은 요청을 한 행으로 저장하는지 확인한다.
+        self.assertEqual(self.uploads[0]["parts"], self.uploads[1]["parts"])
+        self.assertFalse(path.exists())
+
     def test_upload_failure_becomes_pathless_error(self):
         """올리기가 실패하면 경로 없는 오류 글로 바꾼다. 그림 파일은 남긴다."""
         path = self.image()
         for status in (403, 400, 404, 500):
+            self.uploads.clear()
             self.upload_answer = (status, b'{"code": "X"}')
             replaced = self.transform(self.result(path))
             self.assertEqual(json.loads(replaced)["success"], False)
+            self.assertEqual(len(self.uploads), 2 if status == 500 else 1)
+            self.assertEqual(json.loads(replaced)["remaining_attempts"], 0)
             self.assertNotIn(str(self.cache), replaced)
         self.assertTrue(path.exists())
 

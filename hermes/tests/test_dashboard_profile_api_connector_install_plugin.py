@@ -17,6 +17,7 @@ class ProfileApiConnectorInstallPluginTest(support.ProfileApiRouteTest):
         map_path = self.root / "alice" / self.plugin.CONNECTOR_TOOL_MAP
         old = self.tool_map()
         del old["servers"]["demo"]["errors"]
+        del old["servers"]["demo"]["payment_tools"]
         map_path.write_text(json.dumps(old), encoding="utf-8")
 
         status = self.connector_status()
@@ -25,6 +26,7 @@ class ProfileApiConnectorInstallPluginTest(support.ProfileApiRouteTest):
         # 다음 붙이기가 칸을 다시 쓴다.
         self.assertIs(self.bind().body["changed"], True)
         self.assertIn("errors", self.tool_map()["servers"]["demo"])
+        self.assertEqual(self.tool_map()["servers"]["demo"]["payment_tools"], [])
 
     def test_binding_install_writes_tool_name_map(self):
         """설치는 Hermes 등록 이름과 원래 도구 이름의 대응을 쓰고, 제거는 그 대응을 비운다."""
@@ -36,7 +38,7 @@ class ProfileApiConnectorInstallPluginTest(support.ProfileApiRouteTest):
         # 선언한 오류 코드도 함께 쓴다. fos-ctx 의 실행 기록이 이 목록에 있는 코드만 오류 종류로 읽는다.
         self.assertEqual(self.tool_map(), {"v": 1, "isolated": False, "servers": {"demo": {
             "connector": DEMO, "prefix": "mcp__demo__", "tools": {"mcp__demo__list_scopes": "list_scopes"},
-            "errors": ["DEMO_FORBIDDEN", "DEMO_UNAUTHORIZED", "DEMO_UNAVAILABLE", "DEMO_UNKNOWN"], "credential": True}}})
+            "payment_tools": [], "errors": ["DEMO_FORBIDDEN", "DEMO_UNAUTHORIZED", "DEMO_UNAVAILABLE", "DEMO_UNKNOWN"], "credential": True}}})
         self.assertIs(self.policy_hook(), True)
         # 늘 승인이 필요한 도구가 없으면 서버 정의에 `tools` 를 넣지 않는다.
         self.assertNotIn("tools", self.alice_config()["mcp_servers"]["demo"])

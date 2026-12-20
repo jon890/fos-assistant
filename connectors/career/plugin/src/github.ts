@@ -1,3 +1,4 @@
+import { fetchWithRetry, readFailure } from "../../../retry.ts";
 import { z } from "zod";
 import {
   CareerError,
@@ -288,13 +289,19 @@ export class GithubProfileRepo {
     // 쓰기 요청은 재시도하지 않는다. 토큰이 다른 호스트로 가지 않게 리디렉션을 막는다.
     let response: Response;
     try {
-      response = await this.fetchImpl(`${apiBase}${step.path}`, {
-        method: step.method,
-        headers,
-        redirect: "error",
-        signal: AbortSignal.timeout(5_000),
-        ...(step.body === undefined ? {} : { body: JSON.stringify(step.body) }),
-      });
+      response = await fetchWithRetry(
+        `${apiBase}${step.path}`,
+        {
+          method: step.method,
+          headers,
+          redirect: "error",
+          timeoutMs: 5_000,
+          ...(step.body === undefined
+            ? {}
+            : { body: JSON.stringify(step.body) }),
+        },
+        this.fetchImpl,
+      );
     } catch (error) {
       throw new CareerError(
         step.movesBranch
@@ -316,10 +323,15 @@ export class GithubProfileRepo {
         code === "CAREER_GITHUB_FORBIDDEN" && repo !== undefined
           ? { repo }
           : undefined;
-      throw new CareerError(code, details, {
-        stage: "github",
-        status: String(response.status),
-      });
+      throw new CareerError(
+        code,
+        details,
+        {
+          stage: "github",
+          status: String(response.status),
+        },
+        readFailure(step.method, response),
+      );
     }
     if (step.method === "PATCH") return undefined;
     try {

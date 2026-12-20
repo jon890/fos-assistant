@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   useCallback,
   useEffect,
   useRef,
@@ -188,14 +189,31 @@ export function useBrowserCards({
   /**
    * 그 답 아래에 그릴 요청 카드다(chat-service-connection spec DECISION97 부터 DECISION99). `stepsOf` 는 그 실행이 띄운 로그인과 넘기기 카드이고,
    * 있으면 그림 대신 그 카드가 그 자리에 보인다. 넘기기를 마친 뒤 이어 간 실행은 처음 요청 카드에 묶여 그 카드가 열린 채로 이어 보이고,
-   * 이어 간 답 아래에는 카드를 그리지 않는다. 묶인 실행이 모두 끝나고 사람 몫도 없으면 접은 뒤 사라진다. 브라우저도 사람 몫도 없는 답이면 null 이다.
+   * 이어 간 답 아래에는 카드를 그리지 않는다. 묶인 실행이 모두 끝나고 사람 몫도 없으면 접은 뒤 사라진다. `resultsOf` 는 닫힌 로그인의 결과
+   * 한 줄이다. 카드 자리 위에 남고 카드의 열림과 접힘을 바꾸지 않는다. 셋 다 없는 답이면 null 이다.
    */
   const cardFor = (
     executionId: number | null | undefined,
     stepsOf: (executionId: number) => ReactNode[],
+    resultsOf: (executionId: number) => ReactNode[],
   ): ReactNode => {
     if (typeof executionId !== "number" || follows.has(executionId))
       return null;
+    const results = chainOf(executionId).flatMap(resultsOf);
+    const card = requestCard(executionId, stepsOf);
+    // 결과 줄이 생겨도 요청 카드가 새로 만들어지지 않게 늘 같은 모양으로 감싼다(rule-69)
+    return results.length > 0 || card !== null ? (
+      <Fragment key={`request-${executionId}`}>
+        {results}
+        {card}
+      </Fragment>
+    ) : null;
+  };
+
+  const requestCard = (
+    executionId: number,
+    stepsOf: (executionId: number) => ReactNode[],
+  ): ReactNode => {
     const chain = chainOf(executionId);
     const steps = chain.flatMap(stepsOf);
     const browsing =

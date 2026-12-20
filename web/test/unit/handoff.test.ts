@@ -333,8 +333,15 @@ test("닫힌 로그인 카드의 이유와 새 카드 번호를 보존한다", (
     replacementId: row.handoffId,
   };
   assert.deepEqual(safeHandoff(closed), closed);
+  for (const closedReason of ["DONE", "STOPPED"])
+    assert.equal(
+      safeHandoff({ ...closed, closedReason })?.closedReason,
+      closedReason,
+    );
+  // 모르는 까닭으로 닫힌 카드는 열린 카드로 되살리지 않고 버린다
+  assert.equal(safeHandoff({ ...closed, closedReason: "OTHER" }), null);
   assert.equal(
-    safeHandoff({ ...closed, closedReason: "OTHER" })?.closedReason,
+    safeHandoff({ ...closed, closedReason: null })?.closedReason,
     null,
   );
 });
