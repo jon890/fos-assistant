@@ -5415,7 +5415,7 @@ components:
         closedReason:
           type: string
           nullable: true
-          description: 닫힌 로그인 카드의 닫은 까닭이다. 열린 카드는 null 이거나 칸이 없다. DONE 은 로그인을 마쳤고 STOPPED 는 사람이 그만뒀다
+          description: 닫힌 로그인 카드의 닫은 까닭이다. 열린 카드는 null 이거나 칸이 없다. DONE 은 카드에서 로그인 마침을 알렸고 STOPPED 는 사람이 그만뒀다
           enum: [DONE, STOPPED, LOGIN_EXPIRED, INVALID, REPLACED, SITE_CHANGED, null]
         replacementId:
           type: string
