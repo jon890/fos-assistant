@@ -20,7 +20,8 @@ import org.springframework.stereotype.Service;
  * 답하기」).
  *
  * <p>그 글이 답인지, 어느 질문의 무슨 값인지는 비서가 정한다. 서버는 요청자의 그 대화의 열린 질문인지와 답의 모양만 본다. 이 답은 사람이 정한 값으로 남으므로
- * 사람이 보낸 질문의 turn 만 부를 수 있다. 맡긴 일의 결과를 전하는 자동 turn 이 바깥 글을 읽고 대신 답하지 못하게 한다.
+ * 질문이 올라온 뒤 사람이 보낸 글의 turn 만 부를 수 있다. 맡긴 그 turn 이 추측한 값을 넣거나, 결과를 전하는 자동 turn 이 바깥 글을 읽고 대신 답하지
+ * 못하게 한다.
  */
 @Service
 @RequiredArgsConstructor
@@ -42,11 +43,12 @@ public class McpAskReplyTool {
     public Map<String, Object> answer(McpCaller caller, Long workId, Long askId, List<List<String>> answers) {
         AgentExecution origin = caller.originExecution();
         if (works.kindOf(origin) != WorkOrigin.WORK || origin.questionMessageId() == null) {
-            String message = "사용자가 보낸 글에 답하는 중에만 쓴다.";
-            return McpToolService.jsonFailure(failureBody("NOT_ALLOWED", message), ToolFailureText.alternative(message, "질문을 그대로 두고 사용자의 답을 기다린다"));
+            return notAllowed();
         }
         try {
-            replies.reply(caller.user().id(), origin.conversationId(), workId, askId, answers);
+            if (!replies.reply(caller.user().id(), origin.conversationId(), origin.questionMessageId(), workId, askId, answers)) {
+                return notAllowed();
+            }
         } catch (ApiException ex) {
             String next = switch (ex.code()) {
                 case VALIDATION_FAILED -> "질문 수와 값 수를 맞춰 다시 부른다";
@@ -57,6 +59,13 @@ public class McpAskReplyTool {
             return McpToolService.jsonFailure(failureBody(ex.code().name(), ex.getMessage()), ToolFailureText.alternative("답을 넘기지 못했다.", next));
         }
         return McpToolService.success(ANSWERED);
+    }
+
+
+    private static Map<String, Object> notAllowed() {
+        String message = "질문이 올라온 뒤 사용자가 보낸 글에 답하는 중에만 쓴다.";
+        return McpToolService.jsonFailure(failureBody("NOT_ALLOWED", message),
+            ToolFailureText.alternative(message, "답을 짐작해 넣지 않는다. 질문을 그대로 두고 사용자의 답을 기다린다"));
     }
 
 

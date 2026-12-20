@@ -275,10 +275,10 @@ class McpAskToolTest {
     void chatAnswerResumesAskedWork() throws Exception {
         Line line = runningLine();
         text(call("ask_user", cardArguments(), targetToken, line.session(), line.session()));
-        asHumanTurn(line);
+        String root = laterTurn(line);
 
-        String answered = text(call("agent_ask_answer", replyArguments(line, "현대카드"), sharedToken, line.root(), line.root()));
-        JsonNode again = refusal(call("agent_ask_answer", replyArguments(line, "국민카드"), sharedToken, line.root(), line.root()));
+        String answered = text(call("agent_ask_answer", replyArguments(line, "현대카드"), sharedToken, root, root));
+        JsonNode again = refusal(call("agent_ask_answer", replyArguments(line, "국민카드"), sharedToken, root, root));
 
         assertThat(answered).contains("답을 넘겼다");
         assertThat(again.path("code").asString()).isEqualTo("ASK_ALREADY_ANSWERED");
@@ -290,6 +290,20 @@ class McpAskToolTest {
 
 
     @Test
+    @DisplayName("일을 맡긴 바로 그 turn 은 사용자가 아직 답하지 않은 질문에 추측한 값을 넣지 못하고, 질문은 그대로 기다린다")
+    void refusesAnswerFromTheTurnThatDelegated() throws Exception {
+        Line line = runningLine();
+        question(executions.findById(line.executionId()).orElseThrow().treeRootId(), line.conversationId(), user.id());
+        text(call("ask_user", cardArguments(), targetToken, line.session(), line.session()));
+
+        JsonNode guessed = refusal(call("agent_ask_answer", replyArguments(line, "국민카드"), sharedToken, line.root(), line.root()));
+
+        assertThat(guessed.path("code").asString()).isEqualTo("NOT_ALLOWED");
+        assertThat(asks.waiting(user.id(), line.conversationId())).hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("사람 질문이 없는 자동 turn, 맡은 에이전트 자신, 다른 사람의 대화, 모양이 틀린 답은 질문에 답하지 못하고 질문이 그대로 남는다")
     void refusesAnswersNotGivenByTheUser() throws Exception {
         Line line = runningLine();
@@ -297,10 +311,10 @@ class McpAskToolTest {
 
         JsonNode automatic = refusal(call("agent_ask_answer", replyArguments(line, "국민카드"), sharedToken, line.root(), line.root()));
         JsonNode bySubtask = refusal(call("agent_ask_answer", replyArguments(line, "국민카드"), targetToken, line.session(), line.session()));
-        asHumanTurn(line);
+        String root = laterTurn(line);
         ObjectNode two = replyArguments(line, "국민카드");
         ((ArrayNode)two.path("answers")).add(json.createArrayNode().add("하나 더"));
-        JsonNode shape = refusal(call("agent_ask_answer", two, sharedToken, line.root(), line.root()));
+        JsonNode shape = refusal(call("agent_ask_answer", two, sharedToken, root, root));
         AppUser other = users.save(AppUser.of("ask-b@example.com", "나", 1L, UserRole.MEMBER));
         Conversation otherConversation = conversations.save(Conversation.startedBy(other.id(), "남의 대화",
             agents.findByCode(TARGET_CODE).orElseThrow().id(), Instant.now()));
@@ -449,9 +463,11 @@ class McpAskToolTest {
     }
 
 
-    /** 맡긴 turn 을 사람이 보낸 질문의 turn 으로 만든다. */
-    private void asHumanTurn(Line line) {
-        question(executions.findById(line.executionId()).orElseThrow().treeRootId(), line.conversationId(), user.id());
+    /** 질문이 올라온 뒤 사용자가 새로 보낸 글의 turn 이다. 그 turn 의 root session 을 준다. */
+    private String laterTurn(Line line) {
+        String root = McpCallSigner.newRoot();
+        question(McpCallSigner.running(executions, user.id(), line.conversationId(), SHARED, root).id(), line.conversationId(), user.id());
+        return root;
     }
 
 

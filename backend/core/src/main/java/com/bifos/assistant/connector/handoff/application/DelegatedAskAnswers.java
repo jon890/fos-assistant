@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.mcp.application.port.WaitingAskReplies;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
@@ -11,6 +13,7 @@ import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.infra.DelegatedAskRow;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +33,7 @@ public class DelegatedAskAnswers implements WaitingAskReplies {
     private final DelegatedSubtaskRepository subtasks;
     private final DelegatedAsks asks;
     private final SubtaskScheduler scheduler;
+    private final ChatMessageRepository messages;
 
 
     /**
@@ -42,16 +46,7 @@ public class DelegatedAskAnswers implements WaitingAskReplies {
      * {@code VALIDATION_FAILED}, 그 하위 작업이 끝났으면 {@code ASK_CLOSED}, 이미 답했으면 {@code ASK_ALREADY_ANSWERED}
      */
     public DelegatedAskView answer(Long userId, Long conversationId, Long workId, Long askId, List<List<String>> chosen) {
-        List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
-        if (rows.isEmpty() || rows.stream().anyMatch(row -> !Objects.equals(row.userId(), userId)
-            || !Objects.equals(row.conversationId(), conversationId))) {
-            throw notFound();
-        }
-        DelegatedAskRow ask = rows.stream()
-            .flatMap(row -> asks.find(row.id(), askId).stream())
-            .filter(row -> Objects.equals(row.getUserId(), userId))
-            .findFirst()
-            .orElseThrow(DelegatedAskAnswers::notFound);
+        DelegatedAskRow ask = find(userId, conversationId, workId, askId);
         AskContent content = asks.content(ask).orElseThrow(DelegatedAskAnswers::notFound);
         String problem = content.answerProblem(chosen);
         if (problem != null) {
@@ -65,8 +60,32 @@ public class DelegatedAskAnswers implements WaitingAskReplies {
 
 
     @Override
-    public void reply(Long userId, Long conversationId, Long workId, Long askId, List<List<String>> answers) {
+    public boolean reply(Long userId, Long conversationId, Long questionMessageId, Long workId, Long askId, List<List<String>> answers) {
+        Instant askedAt = find(userId, conversationId, workId, askId).getAskedAt();
+        boolean saidAfterAsk = messages.findById(questionMessageId)
+            .filter(message -> message.role() == MessageRole.USER && Objects.equals(message.senderUserId(), userId)
+                && Objects.equals(message.conversationId(), conversationId) && message.createdAt().isAfter(askedAt))
+            .isPresent();
+        if (!saidAfterAsk) {
+            return false;
+        }
         answer(userId, conversationId, workId, askId, answers);
+        return true;
+    }
+
+
+    /** 요청자의 그 대화의 그 일에 올라온 질문이다. 아니면 없는 질문과 같게 거절한다. */
+    private DelegatedAskRow find(Long userId, Long conversationId, Long workId, Long askId) {
+        List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
+        if (rows.isEmpty() || rows.stream().anyMatch(row -> !Objects.equals(row.userId(), userId)
+            || !Objects.equals(row.conversationId(), conversationId))) {
+            throw notFound();
+        }
+        return rows.stream()
+            .flatMap(row -> asks.find(row.id(), askId).stream())
+            .filter(row -> Objects.equals(row.getUserId(), userId))
+            .findFirst()
+            .orElseThrow(DelegatedAskAnswers::notFound);
     }
 
 
