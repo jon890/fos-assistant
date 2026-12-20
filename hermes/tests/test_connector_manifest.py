@@ -1209,6 +1209,8 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
     def test_invalid_tool_policy_leaves_the_connector_out(self):
         """도구 정책이 하나라도 틀리면 고쳐 읽지 않고 그 플러그인을 카탈로그에서 뺀다."""
         cases = (
+            ("승인 없는 쓰기의 outbound 선언 누락", lambda: self.declare(
+                lambda tools: tools.update(write_note={"risk": "WRITE", "approval": "none"}))),
             ("outbound write without approval", lambda: self.declare(
                 lambda tools: tools.update(write_note={"risk": "WRITE", "approval": "none", "outbound": True}))),
             ("sensitive below the floor", lambda: self.declare(
