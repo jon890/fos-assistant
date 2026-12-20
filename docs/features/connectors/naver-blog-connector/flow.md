@@ -1,5 +1,7 @@
 # 네이버 블로그 플러그인의 흐름
 
+이 문서는 [제거된 네이버 블로그 플러그인](README.md)의 당시 기록이다.
+
 사용자가 네이버 블로그를 연결한 때부터 에이전트가 문체를 정리하고, 초안을 검사해 임시저장하거나 기존 임시저장 글을 읽고 고칠 때까지의 흐름이다.
 
 대조: 2026-12-08 (main d0c3a1657)
@@ -164,7 +166,7 @@ MCP 서버 이름은 `naver-blog` 다.
 ## 임시저장 글 읽기
 
 두 도구 모두 그 블로그의 글쓰기 화면을 새 탭에 열고, 끝나면 그 탭만 닫는다. 같은 블로그에 살아 있는 저장 작업이 있으면 탭을 열지 않고 `NAVER_BLOG_BUSY` 다. 읽기는 잠금을 잡지 않는다.
-한 번의 읽기는 2분이 지나면 멈춘다. 근거는 [ADR-20261204 / naver-blog-draft-reading](../../../../connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-draft-reading.md) 가, 실측한 편집기 동작은 보관한 [ADR-20261009 / naver-blog-primitives](../../../../connectors/naver-blog/docs/adr/archive/ADR-20261009-naver-blog-primitives.md) 가 갖는다.
+한 번의 읽기는 2분이 지나면 멈춘다. 근거는 [ADR-20261204 / naver-blog-draft-reading](https://github.com/jon890/fos-assistant/blob/42619094de/connectors/naver-blog/docs/adr/ADR-20261204-naver-blog-draft-reading.md) 가, 실측한 편집기 동작은 보관한 [ADR-20261009 / naver-blog-primitives](https://github.com/jon890/fos-assistant/blob/42619094de/connectors/naver-blog/docs/adr/archive/ADR-20261009-naver-blog-primitives.md) 가 갖는다.
 
 「작성 중인 글이 있습니다」 알림은 닫지 않는다. `list_drafts` 는 그 알림이 있어도 읽고, `read_draft` 는 글을 불러오지 않고 `NAVER_BLOG_EDITOR_IN_USE` 로 멈춘다.
 알림이 없어도 새 탭의 편집기 제목이나 글 문단에 글자가 있거나, 사진처럼 글이 아닌 구성요소가 있거나, 문서 번호가 목록에 있는 글 번호이면 같은 코드로 멈춘다. 모르는 구성요소 종류는 편집기 모양 오류로 처리한다.
@@ -268,7 +270,7 @@ MCP 서버 이름은 `naver-blog` 다.
 
 ## 임시저장 글 덮어쓰기
 
-`read_draft` 로 읽은 글을 고쳐 같은 글에 저장한다. 근거는 [ADR-20261009 / naver-blog-overwrite](../../../../connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-overwrite.md) 가 갖는다.
+`read_draft` 로 읽은 글을 고쳐 같은 글에 저장한다. 근거는 [ADR-20261009 / naver-blog-overwrite](https://github.com/jon890/fos-assistant/blob/42619094de/connectors/naver-blog/docs/adr/ADR-20261009-naver-blog-overwrite.md) 가 갖는다.
 
 ### 고친 글의 모양
 

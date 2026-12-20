@@ -67,7 +67,7 @@ class HttpContentDraftSnapshotClientTest {
     void setUp() throws Exception {
         logs.start();
         ((Logger)LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME)).addAppender(logs);
-        golden = json.readTree(Path.of("../connectors/naver-blog/tests/fixtures/content-snapshot-v1.json").toFile());
+        golden = json.readTree(Path.of("../test/resources/content-snapshot-v1.json").toFile());
         response.set(json.writeValueAsBytes(answer()));
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         executor = Executors.newVirtualThreadPerTaskExecutor();
@@ -115,8 +115,8 @@ class HttpContentDraftSnapshotClientTest {
 
 
     @Test
-    @DisplayName("현재 Python catalog producer와 실제 TS compiler golden을 HTTP로 decode한다")
-    void decodesActualPythonCatalogAndCompilerGolden() throws Exception {
+    @DisplayName("현재 Python catalog producer와 합성 원고 계약 자료을 HTTP로 decode한다")
+    void decodesActualPythonCatalogAndSnapshotFixture() throws Exception {
         var process = new ProcessBuilder("python3", "../hermes/tests/fixtures/content-snapshot-python-fixture.py")
             .redirectError(ProcessBuilder.Redirect.DISCARD).start();
         try {

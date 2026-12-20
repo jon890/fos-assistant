@@ -56,7 +56,7 @@ public class PlaybookRoutes {
 
 
     private PlaybookSite evaluationBook(String site, boolean lastChoice) {
-        return forIntake(select(playbooks.find(site).orElseThrow(), true), lastChoice);
+        return forIntake(browserSections(playbooks.findAvailable(site).orElseThrow()), lastChoice);
     }
 
 
@@ -76,7 +76,7 @@ public class PlaybookRoutes {
         if (book.common()) {
             return source;
         }
-        if (book.sections().stream().noneMatch(section -> section.key().startsWith("browser-"))) {
+        if (!hasBrowserSections(book)) {
             return withSections(source, book.sections().stream().filter(section -> !PlaybookFormat.SUMMARY.equals(section.key())).toList());
         }
         return withSections(source, book.sections().stream().filter(section -> section.key().startsWith("browser-")
@@ -84,14 +84,18 @@ public class PlaybookRoutes {
     }
 
 
-    /** 브라우저 절만이나 브라우저가 아닌 절만 남긴다. 어느 쪽이든 연결 화면용 {@code summary} 절은 비서에게 주지 않는다. */
-    public static PlaybookSite select(PlaybookSite source, boolean browser) {
+    static boolean hasBrowserSections(Playbook book) {
+        return book.sections().stream().anyMatch(section -> section.key().startsWith("browser-"));
+    }
+
+
+    /** 합성 평가에서는 범용 브라우저 절만 읽는다. */
+    private static PlaybookSite browserSections(PlaybookSite source) {
         Playbook book = source.playbook();
         if (book.common()) {
             return source;
         }
-        return withSections(source, book.sections().stream().filter(section -> section.key().startsWith("browser-") == browser)
-            .filter(section -> !PlaybookFormat.SUMMARY.equals(section.key())).toList());
+        return withSections(source, book.sections().stream().filter(section -> section.key().startsWith("browser-")).toList());
     }
 
 

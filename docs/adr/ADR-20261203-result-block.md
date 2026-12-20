@@ -4,6 +4,7 @@
 - Date: 2026-12-03
 - **decision-type**: `architecture`
 - **areas**: `frontend`, `backend`
+- **부분 대체**: 2026-12-17 [정리된 결과의 고르는 기준](../features/chat/warm-companion/spec.md#정리된-결과의-고르는-기준)이 숫자에 따른 모양 결정을 바꿨다. 화면은 모델이 적은 `focus` 를 우선하고, 아래 항목 수 규칙은 예전 답과 예외에 적용한다.
 - **현재 규칙의 원본**: [따뜻한 동반자 스펙](../features/chat/warm-companion/spec.md) 의 REQ7, REQ8 과 "정리된 결과의 고르는 기준", DECISION4, DECISION13, DECISION19, [설계](../features/chat/warm-companion/design.md) 의 "결과 블록(PR3)" 과 DECISION4, DECISION5, DECISION14. 안내 글은 `ResultBlockInstructions`, 파서는 `web/src/lib/result-block.ts`
 - [ADR-026](ADR-026-에이전트가-물을-것은-답-끝의-태그로-두고-화면이-카드로-그린다.md) 의 태그 블록 방식을 둘째 블록으로 넓힌다.
 

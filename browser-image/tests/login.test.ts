@@ -718,6 +718,92 @@ test(
         password: secret,
       });
     await t.test(
+      "기존 로그인 값을 지우고 영문과 특수문자는 키 사건으로, 한글은 완성된 글로 넣는다",
+      async () => {
+        const result = await load(
+          form
+            .replace(
+              '<input autocomplete="username">',
+              '<input autocomplete="username" value="old-user">',
+            )
+            .replace(
+              '<input type="password">',
+              '<input type="password" value="old-password">',
+            ),
+        );
+        const password = "A!한글🙂~";
+        await page.evaluate(() => {
+          const field =
+            document.querySelector<HTMLInputElement>("[type=password]")!;
+          const log: string[] = [];
+          for (const type of ["keydown", "keypress", "keyup", "input"]) {
+            field.addEventListener(type, (event) => {
+              if (!event.isTrusted) return;
+              log.push(
+                type === "input"
+                  ? `input:${(event as InputEvent).data}`
+                  : `${type}:${(event as KeyboardEvent).key}`,
+              );
+            });
+          }
+          field.form!.addEventListener("submit", () => {
+            document.body.dataset.testKeys = JSON.stringify(log);
+          });
+        });
+        const filled = await call(
+          "fill",
+          plan(result, ["username", "password"], {
+            username: "새계정A",
+            password,
+          }),
+        );
+        assert.equal(filled.submitted, true, filled.code);
+        assert.equal(
+          await page.locator("[autocomplete=username]").inputValue(),
+          "새계정A",
+        );
+        assert.equal(
+          await page.locator("[type=password]").inputValue(),
+          password,
+        );
+        const typed = (key: string) =>
+          ["keydown", "keypress", "input", "keyup"].map(
+            (type) => `${type}:${key}`,
+          );
+        assert.deepEqual(
+          JSON.parse(
+            (await page.locator("body").getAttribute("data-test-keys"))!,
+          ),
+          [...typed("A"), ...typed("!"), "input:한글🙂", ...typed("~")],
+        );
+      },
+    );
+    await t.test(
+      "첫 키 뒤 초점이 다른 칸으로 바뀌면 남은 비밀번호를 보내지 않고 채운 칸을 비운다",
+      async () => {
+        const result = await load(form);
+        await page.evaluate(() => {
+          document.querySelector("[type=password]")!.addEventListener(
+            "input",
+            () => {
+              document
+                .querySelector<HTMLInputElement>("[autocomplete=username]")!
+                .focus();
+            },
+            { once: true },
+          );
+        });
+        const filled = await call("fill", credentials(result));
+        assert.equal(filled.code, "page_changed");
+        assert.equal(await page.locator("[type=password]").inputValue(), "");
+        assert.equal(
+          await page.locator("[autocomplete=username]").inputValue(),
+          "",
+        );
+        assert.equal(await page.evaluate(() => !!window.sent), false);
+      },
+    );
+    await t.test(
       "공개 HTTP는 작업 탭의 판단에만 읽고 로그인 창의 읽기는 거절한다",
       async () => {
         html.set("/", form);

@@ -11,6 +11,7 @@ import {
   readFeatures,
   renderAreaIndex,
   renderRootIndex,
+  statusOf,
 } from "../../scripts/docs/feature-docs.ts";
 
 const REPO_ROOT = join(import.meta.dirname, "../../");
@@ -54,7 +55,13 @@ function featureProblemOf(name: string): string | undefined {
     return "기능 폴더 <영역>/<id>/ 에는 README.md, flow.md, spec.md, design.md, tasks/<계획>/index.json, phase-NN.md, verification-plan.md, remote-verification.md 만 둔다";
   const connector = CONNECTOR_ID.exec(match[2])?.[1];
   if (connector && !existsSync(join(REPO_ROOT, "connectors", connector))) {
-    return "플러그인별 기능 폴더는 같은 이름의 connectors/<id>/ 가 있어야 한다";
+    const readme = join(REPO_ROOT, FEATURES_DIR, area, match[2], "README.md");
+    if (
+      !existsSync(readme) ||
+      statusOf(readFileSync(readme, "utf8")) !== "종료"
+    ) {
+      return "플러그인별 기능 폴더는 같은 이름의 connectors/<id>/ 또는 종료 상태의 README 가 있어야 한다";
+    }
   }
   return undefined;
 }
@@ -73,7 +80,7 @@ export const EXCEPTIONS: Record<string, string> = {
 /** `docs/` 밖에서 둘 수 있는 Markdown 이다. 입구와 규칙, 코드 옆 README, 스킬과 플러그인이 읽는 파일이다. 스킬 묶음 사본은 참고 파일까지 스킬이 읽는다. */
 const OUTSIDE_DOCS = [
   /^(?:.+\/)?README\.md$/,
-  /^README\.ko\.md$/,
+  /^README\.en\.md$/,
   /^(?:.+\/)?(?:AGENTS|CLAUDE)\.md$/,
   /\/skills\/(?:.+\/)?SKILL\.md$/,
   /^hermes\/skill-packages\/[a-z0-9-]+\/(?:SKILL\.md|(?:references|templates)\/[^/]+\.md)$/,
@@ -320,18 +327,23 @@ test("기능 폴더마다 README 가 있고 맨 위에 진행 상태 줄이 있�
 });
 
 test("기능 목록과 영역 목록 파일은 기능 README 에서 만든 내용과 같다", () => {
-  // 상태의 원본은 기능 README 다. 목록이 어긋나면 node scripts/docs/area-index.ts 로 다시 만든다.
+  // 상태의 원본은 기능 README 다.
+  const hint = "`node scripts/docs/area-index.ts` 로 목록을 다시 만든다";
   const entries = readFeatures();
   const read = (file: string) =>
     existsSync(join(REPO_ROOT, file))
       ? readFileSync(join(REPO_ROOT, file), "utf8")
       : "";
-  assert.equal(read(`${FEATURES_DIR}/README.md`), renderRootIndex());
+  assert.equal(
+    read(`${FEATURES_DIR}/README.md`),
+    renderRootIndex(),
+    `${FEATURES_DIR}/README.md: ${hint}`,
+  );
   for (const area of Object.keys(AREA_DATA.areas)) {
     assert.equal(
       read(`${FEATURES_DIR}/${area}/README.md`),
       renderAreaIndex(area, entries),
-      area,
+      `${FEATURES_DIR}/${area}/README.md: ${hint}`,
     );
   }
 });
@@ -350,7 +362,7 @@ test("코드 옆 README 와 스킬, 계획서는 docs 밖에 둘 수 있다", ()
     ".claude/verify-overlay.md",
     ".claude/docs-audit-overlay.md",
     "README.md",
-    "README.ko.md",
+    "README.en.md",
     "hermes/plugins/fos-ctx/README.md",
     "hermes/AGENTS.md",
     "connectors/gmail/skills/mail/SKILL.md",

@@ -1,6 +1,4 @@
 # 검증 환경
 
-화면의 인수 조건은 [웹 검사 명령](../web/AGENTS.md#검사)으로 확인한다.
-승인 카드, 승인 API, 플러그인 호출이 함께 바뀌면 [승인·거절 탐색 QA](../web/test/browser/README.md#승인거절-탐색-qa)를 참고한다.
-이 절차는 로컬 웹과 Control Plane, 메모리 DB, 가짜 Hermes, 합성 사용자로 실행한다.
-저장소 규칙과 PR 의 변경 범위에 따라 독립 검토가 필요한지 확인한다.
+로컬 실제 검증의 범위와 독립 verify 에서 확인할 것은 [`AGENTS.md` 의 "동작을 바꾸는 개발의 순서"](../AGENTS.md#동작을-바꾸는-개발의-순서) 3번과 4번이 갖는다.
+로컬 스택을 띄우는 법과 시나리오는 [`infra/local/README.md`](../infra/local/README.md) 가 갖는다.

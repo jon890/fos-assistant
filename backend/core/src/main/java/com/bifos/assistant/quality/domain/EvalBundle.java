@@ -198,12 +198,20 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * 건너뜀이다. 마지막 차례면 맡긴 일이 끝나기를 기다리지 않고 그 답으로 판정한 뒤 남은 일을 멈춘다(mid-turn-message 설계 「품질 묶음」)
      * @param actions 이 차례 앞뒤에 실행기가 평가 사용자로 누르는 화면 단추 동작이다. 적은 순서로 돈다. 없으면 빈 목록이고 지금과 같이 돈다
      * (docs/features/admin/eval-screen-actions/design.md 의 「차례 동작」)
+     * @param answerIfAsked 앞 차례가 위임 질문에서 멈추면 이 글을 그 카드에 답한다.
      * @param whileRunning 참이면 앞 차례의 답이 아직 도는 중에 이 글을 사람이 답 중에 입력창에 쓴 글과 같은 대기 줄 서비스로 보낸다. 앞 답이 판단 대상이 되기 전에
      * 끝났거나 글이 판단을 타지 않았으면 그 문항은 건너뜀이다(docs/features/admin/agent-quality/design.md 의 「묶음 파일」)
      */
     public record EvalTurn(
         String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk, boolean scheduled,
-        boolean afterAnswer, PlanAction plan, List<EvalAction> actions, boolean whileRunning) {
+        boolean afterAnswer, PlanAction plan, List<EvalAction> actions, boolean whileRunning, boolean answerIfAsked) {
+
+        public EvalTurn(
+            String text, String attachment, CardAction card, boolean newConversation, Integer replyTo, EvalAsk delegatedAsk, boolean scheduled,
+            boolean afterAnswer, PlanAction plan, List<EvalAction> actions, boolean whileRunning) {
+            this(text, attachment, card, newConversation, replyTo, delegatedAsk, scheduled, afterAnswer, plan, actions, whileRunning, false);
+        }
+
 
         public EvalTurn {
             plan = plan == null ? PlanAction.START : plan;

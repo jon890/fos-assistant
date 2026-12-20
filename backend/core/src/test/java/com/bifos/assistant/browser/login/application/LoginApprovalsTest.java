@@ -223,7 +223,7 @@ class LoginApprovalsTest {
         UUID key = UUID.randomUUID();
         settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
-        entry.provider = new ProviderStage(new LoginMethod.Option("네이버", "네이버로 로그인", "naver.com"), List.of(), 1);
+        entry.provider = new ProviderStage(new LoginMethod.Option("네이버", "네이버로 로그인", "naver.com"), List.of(), 1, false);
 
         LoginCardState card = shown(key, accountDigest(8), ACCOUNT);
 

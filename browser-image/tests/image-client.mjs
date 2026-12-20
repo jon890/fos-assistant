@@ -9,10 +9,7 @@ import {
   signRequest,
   signResponse,
 } from "/usr/local/lib/browser-service/protocol.ts";
-import {
-  limits,
-  financialDomains,
-} from "/usr/local/lib/browser-service/read-values.ts";
+import { limits } from "/usr/local/lib/browser-service/read-values.ts";
 
 const port = Number(process.env.PROBE_PORT);
 const addr = process.env.PROBE_ADDRESS;

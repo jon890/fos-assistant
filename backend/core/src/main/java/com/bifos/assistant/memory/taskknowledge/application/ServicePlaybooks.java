@@ -9,6 +9,7 @@ import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSiteSummary;
 import com.bifos.assistant.memory.taskknowledge.application.dto.SiteTerms;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
+import com.bifos.assistant.shared.config.RemovedConnectors;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -58,7 +59,8 @@ public class ServicePlaybooks {
 
 
     public List<Playbook> all() {
-        return sites().stream().map(PlaybookSite::playbook).toList();
+        return sites().stream().map(PlaybookSite::playbook)
+            .filter(ServicePlaybooks::available).toList();
     }
 
 
@@ -70,6 +72,17 @@ public class ServicePlaybooks {
             files.put(path, file(row, path));
         }
         return files.isEmpty() ? Optional.empty() : Optional.of(site(site, files));
+    }
+
+
+    /** 범용 브라우저 요령이 있는 사이트는 플러그인 종료 뒤에도 비서의 조회에서 찾는다. */
+    public Optional<PlaybookSite> findAvailable(String site) {
+        return find(site).filter(found -> available(found.playbook()));
+    }
+
+
+    private static boolean available(Playbook playbook) {
+        return !RemovedConnectors.contains(playbook.connector()) || PlaybookRoutes.hasBrowserSections(playbook);
     }
 
 

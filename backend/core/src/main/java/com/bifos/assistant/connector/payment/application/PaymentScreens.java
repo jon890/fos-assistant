@@ -30,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 넘긴 결제 화면을 판단 호출 한 번으로 본다(docs/features/connectors/payment-handoff/design.md 의 「화면 판단(REQ1)」). 방법은 인증 뒤 주문 확인
  * ({@code PurchaseOrderScreens})과 같다. 사이트별 선택자 없이 주소, 제목, 보이는 글을 잘라 도구 없는 짧은 실행에 준다.
  *
- * <p>모델이 완료라고 답해도 완료 판정은 코드가 한다({@link #completed}). 화면 글과 답은 로그와 예외에 넣지 않는다. 트랜잭션 밖에서 부른다.
+ * <p>모델이 완료라고 답해도 서버는 결제 금액이 승인액을 넘지 않았는지 상한을 본다({@link #completed}). 화면 글과 답은 로그와 예외에 넣지 않는다. 트랜잭션 밖에서 부른다.
  */
 @Slf4j
 @Service
@@ -50,8 +50,8 @@ public class PaymentScreens {
         {"screen": "ACTIVE", "productMatches": false, "paidKrw": null, "quantity": null}
 
         - `screen`: 결제가 끝나 주문이 들어갔다고 말하는 화면이면 `COMPLETED`. 결제 시간이 지났거나, 세션이 끝났거나, 결제 창이 닫혔다고 말하는 화면이면 `EXPIRED`. 주문서, 결제 수단 고르기, 본인 확인이나 결제 비밀번호를 기다리는 화면처럼 결제가 아직 진행 중이면 `ACTIVE`. 판단할 수 없으면 `UNREADABLE`.
-        - `productMatches`: 화면에 보인 주문 상품이 `order` 의 상품과 같은 상품이면 true. 상품이 안 보이거나 다르면 false.
-        - `paidKrw`: `COMPLETED` 화면에 보인 이 주문의 결제 금액(원, 정수). 보이지 않으면 null.
+        - `productMatches`: 화면에 보인 주문이 `order` 와 같은 주문(같은 상품, 옵션, 수량)이면 true. 띄어쓰기, 단위 표기, 앞뒤 광고 글 같은 표기 차이는 같은 주문이다. 상품이 안 보이거나 다른 주문이면 false.
+        - `paidKrw`: `COMPLETED` 화면에 보인 이 주문의 결제 금액(원, 정수). 할인이나 쿠폰이 적용된 금액이면 그대로 적는다. 보이지 않으면 null.
         - `quantity`: 화면에 보인 주문 수량. 보이지 않으면 null.
         """;
     static final String CONFIRM_INSTRUCTIONS = """
@@ -125,11 +125,13 @@ public class PaymentScreens {
     }
 
 
-    /** 인증 넘기기의 완료 대조다. 상품이 같고 결제 금액이 어느 승인값의 청구액이나 주문 금액과 같으며, 수량이 보이면 수량도 같아야 한다. */
+    /**
+     * 인증 넘기기의 완료 대조다. 같은 주문인지는 판정 모델의 답({@code productMatches})을 따르고, 결제 금액은 어느 승인값의 상한을 넘지 않았는지만 본다. 할인이나
+     * 쿠폰으로 낮아진 금액도 완료다. 금액이 보이지 않으면 상한을 확인할 수 없어 완료로 받지 않는다.
+     */
     public static boolean completed(PaymentJudgement judgement, List<PaymentApproval> approvals) {
         return judgement.screen() == Screen.COMPLETED && judgement.productMatches() && judgement.paidKrw() != null
-            && approvals.stream().anyMatch(approval -> approval.amountMatches(judgement.paidKrw())
-                && (judgement.quantity() == null || judgement.quantity() == approval.quantity()));
+            && approvals.stream().anyMatch(approval -> approval.withinApproved(judgement.paidKrw()));
     }
 
 

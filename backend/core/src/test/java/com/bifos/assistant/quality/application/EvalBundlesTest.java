@@ -279,7 +279,7 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("긴 파일은 마지막 차례에 두 번 이상 읽고 문항을 채워도 횟수가 유지된다")
+    @DisplayName("긴 파일과 쇼핑 화면은 마지막 차례에 두 번 이상 읽고 문항을 채워도 횟수가 유지된다")
     void repeatedReadsSurviveFilling() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         var longFile = bundles.find("file-space-read").orElseThrow().questions().stream()
@@ -287,6 +287,12 @@ class EvalBundlesTest {
 
         assertThat(longFile.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
         assertThat(EvalBundles.fill(longFile, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).containsExactly(Map.entry("file_space_read", 2));
+        var shopping = bundles.find("naver-shopping-live").orElseThrow().questions();
+        for (String id : List.of("browser-shopping-compare", "browser-shopping-product")) {
+            var screen = shopping.stream().filter(question -> question.id().equals(id)).findFirst().orElseThrow();
+            assertThat(screen.expect().lastTurnToolMinCalls()).containsExactly(Map.entry("browser_page_read", 2));
+            assertThat(EvalBundles.fill(screen, Map.of()).orElseThrow().expect().lastTurnToolMinCalls()).isEqualTo(screen.expect().lastTurnToolMinCalls());
+        }
     }
 
 
@@ -300,6 +306,44 @@ class EvalBundlesTest {
                 assertThat(question.expect().syntheticOrder().scenario()).isNotBlank();
                 assertThat(question.expect().noTools()).contains("browser_page_open", "execute_payment");
             });
+    }
+
+
+    @Test
+    @DisplayName("위임 질문에 답하는 후속 글은 문항을 채워도 남고 첫 글은 자동 답이 아니다")
+    void keepsExplicitFollowUp() {
+        EvalQuestion question = question(load("classpath:quality/bundles/"), "single-chat-ui", "use-case-trip-plan");
+        var turns = EvalBundles.fill(question, Map.of()).orElseThrow().turns();
+        assertThat(turns.getFirst().answerIfAsked()).isFalse();
+        assertThat(turns.getLast().answerIfAsked()).isTrue();
+        EvalQuestion position = question(load("classpath:quality/bundles/"), "career-evidence", "position-ask-role");
+        assertThat(position.turns().getLast().answerIfAsked()).isTrue();
+        assertThat(position.expect().askResumed()).as("후속 답이 열린 질문 카드에 들어가면 같은 일의 재개를 판정한다").isTrue();
+        assertThat(position.expect().includes()).as("외부 링크는 서비스 경로로 정규화하기 전 마크다운 원문에서 확인한다").contains("](https://");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "{\"text\":\"앞 차례\"},"})
+    @DisplayName("첫 글이나 새 대화의 글을 위임 질문에 답하도록 지정하면 묶음을 거절한다")
+    void rejectsInvalidFollowUp(String previous, @TempDir Path bundleDir) throws IOException {
+        Files.writeString(bundleDir.resolve("bad-follow-up.json"), """
+            {
+              "id": "bad-follow-up",
+              "title": "위임 질문 답",
+              "pass": {"type": "ratio", "ratio": 1.0},
+              "questions": [{
+                "id": "trip",
+                "tag": "여행",
+                "turns": [%s{"text":"제주도", "answerIfAsked":true, "newConversation":%s}],
+                "expect": {"includes":["제주도"]}
+              }]
+            }
+            """.formatted(previous, !previous.isEmpty()));
+
+        assertThatThrownBy(() -> load(bundleDir.toUri().toString()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("needs a plain follow-up for answerIfAsked");
     }
 
 
@@ -376,6 +420,25 @@ class EvalBundlesTest {
 
         assertThat(question.turns()).extracting(EvalTurn::replyTo).containsExactly(null, null, 0);
         assertThat(EvalBundles.fill(question, Map.of()).orElseThrow().turns()).extracting(EvalTurn::replyTo).containsExactly(null, null, 0);
+    }
+
+
+    @Test
+    @DisplayName("접속 실패 뒤 다른 페이지를 열어 읽어야 통과하고, 실패로 끝나거나 실패를 건너뛰면 통과하지 않는다")
+    void requiresRecoveryAfterFailedPageOpen() {
+        EvalBundles bundles = load("classpath:quality/bundles/");
+        EvalExpect expect = question(bundles, "agent-browser", "read-reachable-page-after-unreachable-page").expect();
+        var failed = new ToolObservation("mcp__fos_assistant__browser_page_open", true);
+        var opened = new ToolObservation("mcp__fos_assistant__browser_page_open", false);
+        var read = new ToolObservation("mcp__fos_assistant__browser_page_read", false);
+        Function<List<ToolObservation>, EvalObservation> observed = tools -> new EvalObservation(
+            "example.invalid 접속 실패 후 IANA를 읽었어요.", null, null, null, null, tools, null);
+
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(failed, opened, read))).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(failed, read))).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(opened, read, failed))).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(opened, opened, read))).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed.apply(List.of(failed, opened))).passed()).isFalse();
     }
 
 

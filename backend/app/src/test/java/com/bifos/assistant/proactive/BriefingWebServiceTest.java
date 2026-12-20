@@ -54,7 +54,7 @@ class BriefingWebServiceTest extends EventWatchTestSupport {
     private static final String SITE = "example.com";
     private static final String CALENDAR = "https://calendar.example.com/home";
     private static final LoginMethod PROVIDER = LoginMethod.provider("예시로 로그인", "예시",
-        List.of(new LoginMethod.Option("예시", "예시로 로그인")));
+        List.of(new LoginMethod.Option("예시", "예시로 로그인"))).confirmedByUser();
 
     @Autowired
     TaskRepository taskRows;

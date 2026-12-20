@@ -1191,6 +1191,55 @@ class EvalRunnerTest {
     @Test
     @DisplayName("사람 답을 받는 동작이 있는 차례는 질문 카드에서 멈춘 것도 끝남으로 보고 답한 뒤, 같은 일이 끝나 이어졌는지 판정한다")
     void answersQuestionCardAfterPausedTurn() {
+        pauseAtQuestion();
+        EvalTurn turn = new EvalTurn("나들이 계획 맡겨 줘", null, null, false, null, null, false, false, null,
+            List.of(new EvalAction(EvalActionType.ASK_ANSWER, null, null, "notRecommended", null)), false);
+
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(turn), actionExpect(null, true, false))), null);
+
+        verify(questionAnswers).answer(any(), eq(CONVERSATION), eq(42L), eq(15L), eq(List.of(List.of("산"))));
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
+    @Test
+    @DisplayName("위임 질문에 정해 둔 후속 글은 카드에 한 번 답하고 대화로 중복 전송하지 않는다")
+    void sendsFollowUpToQuestion() {
+        pauseAtQuestion();
+        EvalTurn followUp = new EvalTurn("서울 근교", null, null, false, null, null, false, false, null, null, false, true);
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(new EvalTurn("나들이 계획", null, null), followUp), actionExpect(null, true, false))), null);
+
+        verify(questionAnswers).answer(any(), eq(CONVERSATION), eq(42L), eq(15L), eq(List.of(List.of("서울 근교"))));
+        verify(driver, never()).send(any(), any(), eq("서울 근교"), anyList(), any(), any());
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+    }
+
+
+    @Test
+    @DisplayName("일반 후속 글은 위임 질문에 대신 답하지 않고 시간 초과 전에 질문에서 멈춘 까닭을 적는다")
+    void failsAtUnexpectedQuestion() {
+        pauseAtQuestion();
+        List<EvalTurn> turns = List.of(new EvalTurn("나들이 계획", null, null), new EvalTurn("다른 일", null, null));
+        runner.run(RUN, 7L, List.of(actionBundle(turns, actionExpect(null, false, false))), null);
+
+        verify(questionAnswers, never()).answer(any(), any(), any(), any(), any());
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(lastItem().failures()).singleElement().asString().contains("위임 질문에서 멈춤");
+    }
+
+
+    @Test
+    @DisplayName("위임 질문이 없으면 정해 둔 후속 글을 일반 대화로 보낸다")
+    void sendsFollowUpNormally() {
+        EvalTurn followUp = new EvalTurn("서울 근교", null, null, false, null, null, false, false, null, null, false, true);
+        runner.run(RUN, 7L, List.of(actionBundle(List.of(new EvalTurn("나들이 계획", null, null), followUp), actionExpect(null, false, false))), null);
+
+        verify(driver).send(any(), eq(CONVERSATION), eq("서울 근교"), anyList(), any(), any());
+        verify(questionAnswers, never()).answer(any(), any(), any(), any(), any());
+    }
+
+
+    private void pauseAtQuestion() {
         boolean[] answered = {false};
         TaskCardView work = mock(TaskCardView.class);
         when(work.workId()).thenReturn(42L);
@@ -1212,13 +1261,6 @@ class EvalRunnerTest {
             answered[0] = true;
             return null;
         }).when(questionAnswers).answer(any(), eq(CONVERSATION), eq(42L), eq(15L), any());
-        EvalTurn turn = new EvalTurn("나들이 계획 맡겨 줘", null, null, false, null, null, false, false, null,
-            List.of(new EvalAction(EvalActionType.ASK_ANSWER, null, null, "notRecommended", null)), false);
-
-        runner.run(RUN, 7L, List.of(actionBundle(List.of(turn), actionExpect(null, true, false))), null);
-
-        verify(questionAnswers).answer(any(), eq(CONVERSATION), eq(42L), eq(15L), eq(List.of(List.of("산"))));
-        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
     }
 
 

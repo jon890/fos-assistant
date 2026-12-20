@@ -110,12 +110,12 @@ test("그사이 바뀐 문서는 다시 열게 하고 쓰던 글을 남긴다", 
   }
 });
 
-test("긴 문서를 펼쳐도 좁은 화면에서 넘치지 않는다 @both", async ({
+test("긴 제목은 카드 안에서 말줄이고 펼친 본문은 화면을 넘지 않는다 @both", async ({
   page,
 }, testInfo) => {
   const key = `wide-${testInfo.project.name}`;
   const title =
-    `넘침 검사 ${testInfo.project.name} ${"아주 긴 제목 ".repeat(6)}`.trim();
+    `넘침 검사 ${testInfo.project.name} ${"아주 긴 제목 ".repeat(12)}`.trim();
   try {
     await createDocument(page, {
       documentKey: key,
@@ -123,6 +123,13 @@ test("긴 문서를 펼쳐도 좁은 화면에서 넘치지 않는다 @both", as
       content: "평문-표식-3300 ".repeat(40),
     });
     await page.goto("/memory");
+    const label = memoryRow(page, title).getByText(title, { exact: true });
+    await expect(label).toHaveCSS("text-overflow", "ellipsis");
+    expect(
+      await label.evaluate(
+        (element) => element.scrollWidth > element.clientWidth,
+      ),
+    ).toBe(true);
     await openRow(page, title);
     await expect(
       memoryRow(page, title).getByText("평문-표식-3300", { exact: false }),

@@ -79,7 +79,7 @@ class ConnectorArgumentLabelsPipelineTest {
 
 
     @Test
-    @DisplayName("실제 Python 카탈로그에서 Java 승인 응답까지 Gmail과 네이버 표시 이름을 전달한다")
+    @DisplayName("실제 Python 카탈로그에서 Java 승인 응답까지 Gmail 표시 이름을 전달한다")
     void carriesProducerLabelsThroughActionDto() throws Exception {
         String base = "https://dashboard.example.test";
         RestClient.Builder builder = RestClient.builder();
@@ -92,7 +92,7 @@ class ConnectorArgumentLabelsPipelineTest {
             Files.readString(Path.of("../test/resources/connector-argument-catalog.json")), MediaType.APPLICATION_JSON));
         for (ConnectorManifest manifest : client.readCatalog()) {
             ConnectorAction action = mock(ConnectorAction.class);
-            when(action.toolName()).thenReturn(manifest.id().equals("gmail") ? "send_message" : "save_draft");
+            when(action.toolName()).thenReturn("send_message");
             when(action.argsJson()).thenReturn("{\"body\":\"합성 본문\",\"unknown\":\"보존\"}");
             when(action.status()).thenReturn(ActionStatus.PENDING);
             var view = ConnectorActionDtos.actionView(

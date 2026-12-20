@@ -219,7 +219,7 @@ Control Plane이 반환한 `isError` 결과(인자 오류 포함)와 옛 Control
 Hermes 는 stdio MCP 서버(플러그인)의 표준 오류를 그 profile 의 `logs/mcp-stderr.log`(순환본 `.1`)에 모은다. 운영의 기동 확인이 이 파일의 `starting MCP server '<이름>'` 줄을 읽는 것으로 확인했다. 소스로는 읽지 않았다.
 플러그인이 진단을 남기는 자리가 이 파일이다. 줄에는 주소, 블로그 아이디, 글을 싣지 않는다. 대시보드 plugin 의 연결 확인과 선택지 호출은 자식의 표준 오류를 버리므로 그 경로의 진단은 남지 않는다.
 대시보드 plugin 이 승인한 실행(`execute`)과 금융 준비(`prepare`)로 띄운 자식은 Hermes 를 거치지 않는다. 그 표준 오류에서 진단 줄 모양만 골라 이 plugin 이 같은 파일에 더한다. 모양과 규칙은 [대시보드 plugin](../../plugins/dashboard-profile-api/README.md) 의 `execute` 절이 갖는다. 파일의 순환은 Hermes 가 하므로 이 plugin 은 끝에 더하기만 한다.
-플러그인 공통 진단 줄 모양은 [플러그인 만들기](../../../connectors/README.md) 의 "MCP 서버" 가, 네이버 블로그 플러그인의 편집기 진단 줄은 [네이버 블로그 플러그인](../../../docs/features/connectors/naver-blog-connector/flow.md) 의 "진단 줄" 이 갖는다.
+현재 플러그인 공통 진단 줄 모양은 [플러그인 만들기](../../../connectors/README.md) 의 "MCP 서버" 가 갖는다. 제거된 네이버 블로그 플러그인의 편집기 진단 줄은 [네이버 블로그 플러그인](../../../docs/features/connectors/naver-blog-connector/flow.md) 의 "진단 줄" 이 갖는다.
 
 ### 도구를 모델에게서 빼는 설정
 
@@ -255,7 +255,7 @@ hook 이 `{"action": "approve", "message": "<사유>", "rule_key": "<키>"}` 를
 
 **v0.23.2 에서는 사람이 없는 실행에서 이 승인이 profile 설정으로 바로 정해진다.**
 `/v1/runs` 실행에 승인 알림 경로가 등록돼 있지 않으면 `_presence` 가 ask 문맥을 끄고, 관문(`_run_approval_gate`)이 `approvals.unattended_mode` 로 정한다. docker profile 은 그 값이 `approve` 라 사람 없이 통과한다.
-fos-ctx 는 `approve` 를 돌려주지 않는다. 같은 승인 절차를 쓰는 셸 위험 명령, 승인 경로 쓰기, `computer_use` 는 [`execute_code` 의 승인 판정](sandbox.md#execute_code-의-승인-판정)에 따라 fos-ctx 가 먼저 막는다.
+fos-ctx 는 `approve` 를 돌려주지 않는다. 같은 승인 절차를 쓰는 셸 위험 명령과 승인 경로 쓰기는 실행 공간 밖에서 막고, `computer_use` 는 항상 막는다. [`execute_code` 의 승인 판정](sandbox.md#execute_code-의-승인-판정)에 기준이 있다.
 
 근거: [approve directive](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/plugins.py#L1934),
 [임의 도구 승인 함수](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/approval.py#L1095),
@@ -275,7 +275,7 @@ fos-ctx 는 `approve` 를 돌려주지 않는다. 같은 승인 절차를 쓰는
 - `fos-ctx` 1.5.0 을 올린 profile 에서 안전 목록 밖의 도구가 `tool-guard` 를 묻는지. gateway 로그의 `fos-ctx:` 줄과 Control Plane 의 "도구 호출을 막았다" 로그로 본다. Hermes 가 plugin 을 불러오지 못하면 판정 없이 나가고 설치 상태의 `tool_guard` 는 이것을 알지 못한다
 - 사건 실행에서 막는 판정이 실제로 한 번 나오는지(Control Plane 의 "도구 호출을 막았다" 로그)와 gateway 에 `FOS_CTX_POLICY_URL` 이 있는지. Hermes 와 Control Plane 사이가 새 경로를 열지 않아 404 를 내면 hook 은 다른 실패처럼 막는다
 - 사건 실행 트리에서 `execute_code` 안의 내장 도구 호출이 일어나지 않는지, 보통 대화의 `execute_code` 안 호출이 session 을 달고 와서 `code-exec:` 번호로 `tool-guard` 를 묻고 보통 대화에서 통과하는지
-- `fos-ctx` 1.11.0 을 올린 profile 에서 셸 위험 명령이 승인 시간을 기다리지 않고 "위험 명령으로 분류돼" 글로 바로 거절되는지
+- `fos-ctx` 1.34.0 부터 실행 공간 밖에서는 셸 위험 명령이 승인 시간을 기다리지 않고 바로 거절되고, Docker 실행 공간에서는 임시 폴더 삭제 명령이 도구 판정으로 넘어가는지
 - `file` toolset 없이 `vision` 만 켠 에이전트에서 `vision_analyze` 가 입력에 싣지 못한 사진의 사본 경로를 읽는지. 읽지 못하면 지난 메시지의 사진을 에이전트가 보지 못한다
 
 ### 승인 방식 `smart` 는 추론 모델에서 `manual` 과 같아진다

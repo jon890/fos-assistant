@@ -654,12 +654,12 @@ class McpMemoryToolTest {
         String request = """
             {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task_knowledge_read","arguments":%s}}
             """;
-        String site = "{\"site\":\"https://smartstore.naver.com/store/products/123\"}";
+        String site = "{\"site\":\"https://www.coupang.com/vp/products/123\"}";
         assertThat(body(send(dadToken, request.formatted(site), false)).path("result").path("isError").asBoolean()).isTrue();
         String index = body(mcp(dadToken, request.formatted(site))).at("/result/content/0/text").asString();
-        assertThat(index).contains("<external-data>", "past-purchases", "references/blocks.md").doesNotContain("narrow_layout");
+        assertThat(index).contains("<external-data>", "payment-history", "references/blocks.md").doesNotContain("narrow_layout");
 
-        String section = "{\"site\":\"naver-shopping\",\"section\":\"blocks\"}";
+        String section = "{\"site\":\"coupang\",\"section\":\"blocks\"}";
         String detail = body(mcp(dadToken, request.formatted(section))).at("/result/content/0/text").asString();
         assertThat(detail).contains("<external-data>", "#blocks@r1", "narrow_layout");
         assertThat(contextSources.findByIdExecutionIdOrderByIdPositionAsc(dadRun.id()))

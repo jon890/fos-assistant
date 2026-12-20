@@ -799,8 +799,8 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 Control Plane 이 막은 도구의 완료 줄은 오류 종류가 `policy_blocked` 이고, 요약은 연결 상태나 플러그인이 선언한 거절 코드만 적는다. 응답은 이 줄에 `blocked` 표시를 모두에게 넣는다. 흐름은 [`docs/features/agent/run-trace/flow.md`](../../docs/features/agent/run-trace/flow.md) 의 "막힌 도구 호출" 절이 갖는다.
 
 **`called_tool_name` 은 중계 도구 `tool_call` 줄이 실제로 부른 도구의 등록 이름이다.** Hermes 사건은 다리 이름 `tool_call` 만 보내고, 실제 이름은 같은 plugin 기록에만 온다. 그 기록을 `TOOL_COMPLETED` 줄에 옮길 때 함께 적는다. 다른 도구 줄과 기록이 오지 않은 줄, 128자를 넘는 이름은 비어 있다. 모델의 인자가 아니라 hook 이 본 등록 이름이라 도구 이름 칸처럼 모두에게 응답에 넣는다. 화면은 "찾은 도구를 썼어요" 대신 이 도구의 이름을 보인다([`docs/features/chat/chat/flow.md`](../../docs/features/chat/chat/flow.md) 의 "작업 과정에 보이는 근거").
-**`described_tool_names` 는 도구 설명 읽기 `tool_describe` 줄이 설명을 요청한 도구 이름의 JSON 배열 글이다.** Hermes 사건은 다리 이름 `tool_describe` 만 보내고, 요청한 이름은 fos-ctx 의 도구 기록에만 온다([fos-ctx 의 "도구 기록을 보낸다"](../../hermes/plugins/fos-ctx/README.md#도구-기록을-보낸다)). 그 기록을 `TOOL_COMPLETED` 줄에 옮길 때 함께 적는다. 모델이 넣은 인자라 `[A-Za-z0-9_.:-]` 128자까지의 이름만 겹침 없이 10개까지 남긴다. 다른 도구 줄과 이 칸이 없는 옛 plugin 의 기록이 온 줄은 비어 있고, 남길 이름이 없던 기록은 `[]` 이다. 실제로 부른 도구가 아니라서 `called_tool_name` 에 적지 않는다. 그 칸은 화면 문구와 도구 집계가 부른 도구로 읽는다. 설명을 읽고도 그 도구를 부르지 않은 횟수를 세는 측정용이라 응답에 넣지 않는다. 본문 칸(`detail`)과 달리 운영 조회 계정이 읽는 칸이다.
-실패한 `tool_describe` 줄에도 요청한 이름이 남으므로, 측정은 `failed` 가 거짓인 줄만 센다. 대화를 지우면 `detail` 과 함께 비운다.
+**`described_tool_names` 는 도구 설명 읽기 `tool_describe` 줄이 설명을 요청한 도구 이름의 JSON 배열 글이다.** Hermes 사건은 다리 이름 `tool_describe` 만 보내고, 요청한 이름은 fos-ctx 의 도구 기록에만 온다([fos-ctx 의 "도구 기록을 보낸다"](../../hermes/plugins/fos-ctx/README.md#도구-기록을-보낸다)). 그 기록을 `TOOL_COMPLETED` 줄에 옮길 때 함께 적는다. 모델이 넣은 인자라 `[A-Za-z0-9_.:-]` 128자까지의 이름만 겹침 없이 10개까지 남긴다. 다른 도구 줄과 이 칸이 없는 옛 plugin 의 기록이 온 줄은 비어 있고, 남길 이름이 없던 기록은 `[]` 이다. 실제로 부른 도구가 아니라서 `called_tool_name` 에 적지 않는다. 그 칸은 화면 문구와 도구 집계가 부른 도구로 읽는다. 설명을 읽고도 그 도구를 부르지 않은 횟수를 세는 측정용이라 응답에 넣지 않는다. 본문 칸(`detail`)과 달리 운영 조회 계정이 읽는 칸이며, 평가와 예약 실행을 포함해 도구 사용량을 측정할 수 있도록 대화 본문을 정리한 뒤에도 남긴다.
+실패한 `tool_describe` 줄에도 요청한 이름이 남으므로, 측정은 `failed` 가 거짓인 줄만 센다.
 **`purpose_text`, `purpose_key_id` 는 Control Plane 브라우저 도구가 받은 조작 목적이다.** 열기, 읽기, 누르기, 조작 도구의 선택 인자 `purpose` 를 비밀값 규칙과 개인 식별 값 형식으로 가리고 평문 80자에서 자른 뒤, 그 호출의 `TOOL_COMPLETED` 줄을 저장한 다음 전용 update 로 한 번 적는다. AAD 에 줄 번호가 들어 저장 전에는 쓸 수 없어 엔티티는 읽기 전용으로 매핑한다. 지운 대화의 실행 줄에는 적지 않고, 대화를 지우면 비운다. 플러그인 도구와 목적을 받지 않은 줄은 비어 있다. 흐름은 [큰 작업 카드 설계](../../docs/features/agent/multi-task-card/design.md) 의 "작업 과정과 조작 수" 가 갖는다.
 **`MODEL_CALL`, `MODEL_TURN_END` 줄은 profile 플러그인이 보낸 모델 왕복과 턴 종료 표식이다.** 계약은 [fos-ctx 의 "모델 왕복을 보낸다"](../../hermes/plugins/fos-ctx/README.md#모델-왕복을-보낸다), 쓰임은 [응답 시간 추이 설계](../../docs/features/admin/response-time-trends/design.md) 가 갖는다.
 `hermes_session_id` 는 모델을 부른 실제 session 이고, `model_child_session` 은 등록된 Hermes 하위 에이전트 session 이면 참, 실행의 루트 session 이면 거짓이다. `model_turn_key` 와 `model_request_key` 는 Hermes 턴과 요청 ID 의 SHA-256 이고 종료 표식의 요청 키는 `end` 다. `(execution_id, hermes_session_id, model_turn_key, model_request_key)` 가 유일해 늦거나 겹쳐 온 기록을 한 번만 남기고, 받기는 실행 줄을 잠근 트랜잭션에서 한다.
@@ -1214,6 +1214,7 @@ action을 지우면 실행 내용도 지운다.
 `enabled` 는 「저장과 자동 다시 로그인」 스위치다. 값을 지워도 남아 꺼 둔 저장이 지우기로 다시 켜지지 않는다.
 `cookie_clear_pending` 은 저장한 로그인 값을 지운 뒤 브라우저의 쿠키 삭제를 마칠 때까지 남기는 표시다. 값과 방식을 비우는 트랜잭션에서 켜고 쿠키를 지운 뒤 끈다. 지우기에 실패하면 표시를 남기고 켜진 브라우저는 끈다. 파티션 키를 나타낼 수 없는 쿠키는 건너뛰고, 그 쿠키만으로 표시를 켜 두지 않는다.
 `login_method` 는 그 사이트의 로그인 방식 JSON 이다. 간편 로그인이면 `{"kind": "PROVIDER", "label", "name", "site", "options": [{"name", "label", "site"}]}`, 사이트 자체 아이디면 `{"kind": "SITE"}` 이고, 비면 방식을 모른다. `site` 는 판단이 그 단추에 정한 제공자의 등록 도메인이고, 다시 로그인은 단추 글이 바뀌어도 `site` 가 같은 단추를 누른다. `site` 가 없는 옛 기록은 같은 글의 단추를 찾고, 간편 로그인을 다시 마치면 `site` 가 채워진다. JSON 칸이라 마이그레이션 없이 더했다. 간편 로그인으로 들어온 사이트는 값 칸이 빈 채 이 칸만 있는 줄이고, 그 줄의 `login_host` 는 방식을 기록할 때의 사이트 로그인 호스트다. 스위치가 꺼진 줄은 이 칸을 쓰지도 새로 기록하지도 않는다. 간편 로그인이면 `account` 에 그 제공자의 계정 고르기에서 고른 계정 항목 안 글 덩어리마다의 HMAC 목록(주인 데이터 key 의 쓰임별 key, 원문 없음)을 둘 수 있고, 목록 API 는 이 칸을 내보내지 않는다. 판정과 흐름은 같은 설계의 "PR7 로그인 방식 저장" 이 갖는다. `account` 는 같은 설계의 "PR9 동의와 계정 고르기" 가 갖는다.
+간편 로그인 방식의 `picked: true` 는 사용자가 그 사이트에서 제공자를 고른 것으로 확인했다는 표시다. 표시가 빠진 옛 방식은 목록에 남고, 다시 로그인할 때는 카드에서 사용자가 고른다. 기존 JSON 칸의 선택 값이라 마이그레이션은 없다.
 `history` 는 `{"days": [...], "attempts": [...]}` 이다. `days` 는 날(UTC)과 종류, 까닭이 같은 사건을 한 항목으로 묶어 하루의 항목 수가 종류와 까닭의 쌍 수를 넘지 않는다. 시간으로 자르지 않는다. 꺼내기마다의 줄은 `work_log` 가 갖는다. `attempts` 는 최근 1시간의 다시 로그인 시도 시각이다. 값, 아이디, 대화와 실행 번호는 넣지 않는다.
 갱신은 같은 트랜잭션에서 새로 읽은 줄로 하고 `version` 으로 조건을 건다. 어긋나면 새 트랜잭션에서 한 번 더 한다.
 
@@ -1399,11 +1400,11 @@ action을 지우면 실행 내용도 지운다.
 - 옛 `attention_control`, `attention_event` 의 값은 `event_key` 가 `legacy:attention_control:<번호>`, `legacy:attention_event:<번호>` 인 줄로 복사했고 두 테이블은 지웠다. 이관한 줄은 `subject_type` 이 `ATTENTION_ITEM` 이고 판정(`attention`)과 신선도는 옮기지 않았다
 - 지금 화면의 사건은 reaction replay 읽기 모델에 싣지 않는다
 
-맡길 일 탭의 하다 만 일 카드도 이 표의 사건이다. 뜻은 [맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "숨기기와 시작 기록(PR3)" 이 갖는다.
+하다 만 일의 이어 하기와 비서의 제안 카드도 이 표의 사건이다. 뜻은 [맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "숨기기와 시작 기록(PR3)" 이 갖는다.
 
 - `subject_type` 은 `TASK_CATALOG_STOP`, `subject_key` 는 멈춤 열쇠마다 `task_catalog_stop:<멈춤 열쇠>`(`action:<공개 번호>`, `ask:<메시지 번호>`, `question:<실행 번호>`), `card_key` 는 `TASK_CATALOG` 다. `conversation_id` 는 그 일의 대화라 대화를 지우면 함께 지운다
-- 숨기기는 `DISMISSED`(`TASK_CATALOG_HIDE`), 탭의 다시 시킴은 `DISMISSED`(`TASK_CATALOG_RESUME`), 되돌리기와 다시 시킴 취소는 `RESTORED`(`TASK_CATALOG_RESTORE`)다. 다시 시키려고 닫거나 그만둔 멈춤은 카드 열쇠 없는 `ACTED`(`TASK_CATALOG_RELEASE`)이고 8일 안의 것만 읽는다
-- `subject_version` 은 한 번에 숨기거나 다시 시킨 일의 대표 멈춤 열쇠다. 되돌리기가 이 값으로 같은 일의 열쇠를 찾는다
+- 다시 시킴은 `DISMISSED`(`TASK_CATALOG_RESUME`), 다시 시킴 취소는 `RESTORED`(`TASK_CATALOG_RESTORE`)다. 다시 시키려고 닫거나 그만둔 멈춤은 카드 열쇠 없는 `ACTED`(`TASK_CATALOG_RELEASE`)이고 8일 안의 것만 읽는다. 없어진 맡길 일 탭이 남긴 숨김 줄(`TASK_CATALOG_HIDE`)은 새로 쓰지 않고 읽지 않는다
+- `subject_version` 은 한 번에 다시 시킨 일의 대표 멈춤 열쇠다
 - 지금 화면의 판정은 모르는 카드 열쇠를 읽지 않아 이 사건을 보지 않는다. reaction replay 읽기 모델에도 넣지 않는다
 - 비서 제안 카드는 `subject_type` 이 `TASK_CATALOG_BASIS`, `subject_key` 가 `task_catalog_basis:<근거 해시>`, `card_key` 가 `TASK_CATALOG` 다. 근거 해시는 정규화한 근거 글(`knowledge:year-end-tax@2027-01-15` 꼴)을 사용자 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 의 앞 32자이고, KEK 가 없는 설치는 사용자 번호를 섞은 SHA-256 의 앞 32자다. 근거 글은 담지 않는다
 - 제안 숨기기는 `DISMISSED`(`TASK_CATALOG_HIDE`), 시작은 `DISMISSED`(`TASK_CATALOG_START`), 되돌리기는 `RESTORED`(`TASK_CATALOG_RESTORE`)다. 시작도 제어 사건이라 보관 정리 뒤에도 마지막 제어가 남아 같은 근거를 다시 제안하지 않는다. 대화가 없어 `conversation_id` 는 비어 있다

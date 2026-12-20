@@ -32,6 +32,7 @@ import com.bifos.assistant.shared.contract.common.PurchaseApprovalView;
 import com.bifos.assistant.shared.contract.common.PurchasePointsMode;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.testsupport.CapturingTaskScheduler;
+import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import java.net.URI;
@@ -106,6 +107,8 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
     PurchaseOrderScreens screens;
     @Autowired
     UserBrowserRepository browsers;
+    @Autowired
+    SwitchableLoginJudgeRuns judgeRuns;
     JsonNode checkout;
     ObjectNode offer;
     /** 카드 도구 대역이 돌려줄 값이다. */
@@ -113,6 +116,19 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
     final AtomicInteger offerCalls = new AtomicInteger();
     final AtomicInteger prepareCalls = new AtomicInteger();
     volatile String preparedArgs;
+
+
+    /** 결제 내역 판정 모델이 이 판정을 답하게 한다. 판단 실행 대역은 테스트마다 되돌아간다. */
+    void judgeOrdersAs(String verdict) {
+        judgeRuns.answer(orderVerdict(verdict));
+    }
+
+
+    /** 있음이면 첫 줄을 첫 승인 주문으로 고른 답이다. */
+    static String orderVerdict(String verdict) {
+        Integer matched = "FOUND".equals(verdict) ? 1 : null;
+        return "{\"verdict\": \"" + verdict + "\", \"matchedLine\": " + matched + ", \"matchedOrder\": " + matched + ", \"reason\": \"테스트 판정\"}";
+    }
 
 
     @BeforeEach

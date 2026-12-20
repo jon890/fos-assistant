@@ -37,7 +37,7 @@ public class McpProductPageBrowser {
             return BrowserHtmlResponse.unavailable();
         }
         String url = body.path("url").asString("");
-        if (url.isBlank() || url.length() > 2048 || !BrowserEffects.readable(url) || ownedSites.owns(caller).test(url)) {
+        if (url.isBlank() || url.length() > 2048 || !BrowserEffects.productReadable(url) || ownedSites.owns(caller).test(url)) {
             return BrowserHtmlResponse.blocked();
         }
         if (turns.refusal(caller.originExecution()).isPresent()) {

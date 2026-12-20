@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.taskknowledge.application;
 
-import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookRoutes;
@@ -28,13 +27,12 @@ import static org.mockito.Mockito.when;
 
 class McpTaskKnowledgeReadTest {
     @Test
-    @DisplayName("일반 대화와 합성 평가는 브라우저 요령을 읽고 기존 전용 담당만 목록과 본문에서 플러그인 절을 읽는다")
+    @DisplayName("기존 담당의 대화와 합성 평가도 목록과 본문에서 범용 브라우저 요령을 읽는다")
     void filtersIndexAndDirectRead() {
         var books = mock(ServicePlaybooks.class);
         var knowledge = mock(TaskKnowledge.class);
         var routes = new PlaybookRoutes(books);
-        var bindings = mock(AgentConnectorBindings.class);
-        var reader = new McpTaskKnowledgeRead(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class), routes, bindings,
+        var reader = new McpTaskKnowledgeRead(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class), routes,
             mock(PurchaseRequests.class));
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
@@ -46,7 +44,7 @@ class McpTaskKnowledgeReadTest {
         var book = new Playbook("store", "쇼핑", List.of(), "store-plugin", List.of(
             new Playbook.Section("old", "이전 절", main, "플러그인 본문"),
             new Playbook.Section("browser-find", "검색 절", main, "브라우저 본문")));
-        when(books.find("store")).thenReturn(Optional.of(new PlaybookSite(book, Map.of(main, new PlaybookFile(1L, main, "", 2, null)))));
+        when(books.findAvailable("store")).thenReturn(Optional.of(new PlaybookSite(book, Map.of(main, new PlaybookFile(1L, main, "", 2, null)))));
         when(knowledge.resolveSite(user, books, "store")).thenReturn(Optional.of("store"));
         var json = JsonMapper.builder().build();
         var index = json.valueToTree(Map.of("site", "store"));
@@ -55,10 +53,6 @@ class McpTaskKnowledgeReadTest {
         assertThat(reader.read(caller, index).toString()).contains("검색 절").doesNotContain("이전 절");
         assertThat(reader.read(caller, old).toString()).doesNotContain("플러그인 본문");
         assertThat(reader.read(caller, search).toString()).contains("브라우저 본문");
-        when(bindings.dedicatedTo(7L, 8L, "store-plugin")).thenReturn(true);
-        assertThat(reader.read(caller, index).toString()).contains("이전 절").doesNotContain("검색 절");
-        assertThat(reader.read(caller, old).toString()).contains("플러그인 본문");
-        assertThat(reader.read(caller, search).toString()).doesNotContain("브라우저 본문");
         routes.withBrowser(7L, 3L, "store", () -> {
             assertThat(reader.read(caller, index).toString()).contains("검색 절").doesNotContain("이전 절");
             assertThat(reader.read(caller, old)).containsEntry("isError", true);
@@ -74,7 +68,7 @@ class McpTaskKnowledgeReadTest {
         var knowledge = mock(TaskKnowledge.class);
         var purchases = mock(PurchaseRequests.class);
         var reader = new McpTaskKnowledgeRead(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class),
-            new PlaybookRoutes(books), mock(AgentConnectorBindings.class), purchases);
+            new PlaybookRoutes(books), purchases);
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
         var execution = mock(AgentExecution.class);
@@ -82,10 +76,10 @@ class McpTaskKnowledgeReadTest {
         var caller = new McpCaller(user, execution, new McpCallContext("root", "session", "call"));
         var main = PlaybookFormat.MAIN;
         var files = Map.of(main, new PlaybookFile(1L, main, "", 2, null));
-        when(books.find("store")).thenReturn(Optional.of(new PlaybookSite(new Playbook("store", "쇼핑", List.of(), null, List.of(
+        when(books.findAvailable("store")).thenReturn(Optional.of(new PlaybookSite(new Playbook("store", "쇼핑", List.of(), null, List.of(
             new Playbook.Section("browser-checkout", "주문서 넘기기", main, "주문서에서 사람에게 넘긴다"),
             new Playbook.Section("browser-checkout-choice", "주문서 채우고 제출", main, "마지막 선택대로 결제 단추를 누른다"))), files)));
-        when(books.find(PlaybookFormat.COMMON)).thenReturn(Optional.of(new PlaybookSite(new Playbook(PlaybookFormat.COMMON, "공통", List.of(), null, List.of(
+        when(books.findAvailable(PlaybookFormat.COMMON)).thenReturn(Optional.of(new PlaybookSite(new Playbook(PlaybookFormat.COMMON, "공통", List.of(), null, List.of(
             new Playbook.Section("payment", "결제 넘기기", main, "ORDER_SHEET 로 넘긴다"),
             new Playbook.Section("payment-choice", "맡긴 구매의 결제", main, "인증 화면만 넘긴다"))), files)));
         when(knowledge.resolveSite(user, books, "store")).thenReturn(Optional.of("store"));

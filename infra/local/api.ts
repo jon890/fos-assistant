@@ -113,3 +113,81 @@ export async function ensureBrowserGateway(
     );
   return true;
 }
+
+const SHELL_TOOLSETS = ["terminal", "file", "code_execution"];
+const LOCAL_HERMES_LISTENER = "http://fos-local-hermes:8642/p/";
+
+type LocalAgent = {
+  code: string;
+  hermesProfile: string;
+  apiBaseUrl: string;
+  runtime: string;
+  connectorRemoved: boolean;
+};
+
+type Toolsets = { toolsets: { name: string; enabled: boolean }[] };
+
+/** 이 슬롯이 만든 Hermes profile 에서 빠진 셸 기본 도구만 관리 API 로 더한다. */
+export async function restoreSandboxDefaults(
+  token: string,
+  localProfiles: ReadonlySet<string>,
+  request = call,
+): Promise<{ restored: number; blockedBySkills: number }> {
+  const result = { restored: 0, blockedBySkills: 0 };
+  if (localProfiles.size === 0) return result;
+  const listing = await request(token, "GET", "/admin/agents");
+  if (!listing.ok)
+    throw new LocalApiError(
+      `로컬 에이전트 목록을 읽지 못했다 (HTTP ${listing.status})`,
+    );
+  const agents = (await listing.json()) as LocalAgent[];
+  for (const agent of agents) {
+    if (
+      agent.runtime !== "HERMES" ||
+      agent.connectorRemoved ||
+      !localProfiles.has(agent.hermesProfile) ||
+      agent.apiBaseUrl !== LOCAL_HERMES_LISTENER + agent.hermesProfile
+    )
+      continue;
+
+    const route = `/admin/agents/${encodeURIComponent(agent.code)}/tools`;
+    const read = await request(token, "GET", route);
+    if (!read.ok)
+      throw new LocalApiError(
+        `로컬 에이전트 ${agent.code} 의 도구를 읽지 못했다 (HTTP ${read.status})`,
+      );
+    const { toolsets } = (await read.json()) as Toolsets;
+    const enabled = toolsets
+      .filter((tool) => tool.enabled)
+      .map((tool) => tool.name);
+    const missing = SHELL_TOOLSETS.filter((name) => !enabled.includes(name));
+    if (missing.length === 0) continue;
+    const saved = await request(token, "PUT", route, {
+      enabled: [...enabled, ...missing],
+    });
+    if (saved.status === 409) {
+      const error = (await saved.json().catch(() => null)) as {
+        code?: string;
+      } | null;
+      if (error?.code === "AGENT_SKILL_REQUESTS_SECRETS") {
+        result.blockedBySkills += 1;
+        continue;
+      }
+    }
+    if (!saved.ok)
+      throw new LocalApiError(
+        `로컬 에이전트 ${agent.code} 의 셸 도구를 복구하지 못했다 (HTTP ${saved.status})`,
+      );
+    const updated = (await saved.json()) as Toolsets;
+    if (
+      !SHELL_TOOLSETS.every((name) =>
+        updated.toolsets.some((tool) => tool.name === name && tool.enabled),
+      )
+    )
+      throw new LocalApiError(
+        `로컬 에이전트 ${agent.code} 에 셸 도구가 모두 켜지지 않았다`,
+      );
+    result.restored += 1;
+  }
+  return result;
+}

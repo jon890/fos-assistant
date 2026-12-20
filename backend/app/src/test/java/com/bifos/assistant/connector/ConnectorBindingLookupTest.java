@@ -139,6 +139,22 @@ class ConnectorBindingLookupTest {
     }
 
 
+    @Test
+    @DisplayName("제거한 플러그인도 설정 저장에 필요한 바인딩 서버 이름은 남기고 실행 카탈로그에서는 뺀다")
+    void keepsRemovedConnectorServerForProfileWrites() {
+        AppUser owner = user();
+        Agent agent = agent(owner);
+        bindReady(agent, connection(owner, "naver-blog"));
+        when(connector.readCatalog()).thenReturn(List.of(
+            manifest("naver-blog", new ConnectorTool("save_draft", "WRITE", "required", "임시저장", null))));
+        ReflectionTestUtils.setField(catalogCache, "readAt", null);
+
+        assertThat(lookup.connectorServers(agent.id())).containsExactly("naver-blog");
+        assertThat(lookup.connectorToolPrefixes(agent.id())).containsExactly("mcp__naver_blog__");
+        assertThat(bindingLookup.bindsWriteTool(agent.id())).isFalse();
+    }
+
+
     private void bindReady(Agent agent, ConnectorConnection connection) {
         connection.ready(NOW);
         connections.save(connection);

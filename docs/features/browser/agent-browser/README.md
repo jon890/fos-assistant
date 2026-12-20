@@ -29,4 +29,4 @@ covers: `docs/features/browser/agent-browser/spec.md`, `backend/core/src/main/ja
   - 관리자 화면에서 사이트 하나를 더한 뒤 그 사이트를 여는 요청이 막히는지, 도구 줄과 실행 기록에 호스트 이름만 보이는지 본다
 - 2026-11-30 운영 확인에서 네이버 첫 화면의 `browser_page_read` 가 오류로 끝났다. 원인은 확인 중이다.
 - 배포 뒤 LinkedIn 이 아닌 공개 페이지에서 접힌 글 펼치기, 링크로 옮기기, 탭 열기·닫기가 카드 없이 되는지 본다.
-- 네이버 쇼핑과 커리어 플러그인의 화면 탐색을 이 도구로 옮기는 일은 각 플러그인의 기능 작업으로 따로 한다. 순서는 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 의 「옮길 순서의 방향」 이 갖는다.
+- 네이버 쇼핑 화면 탐색은 [기본 비서의 브라우저 쇼핑](../../connectors/shopping-order-by-model/README.md)이 맡는다. 커리어 플러그인의 화면 탐색 전환은 해당 기능에서 다룬다. 순서는 [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 의 「옮길 순서의 방향」 이 갖는다.

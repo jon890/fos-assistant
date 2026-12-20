@@ -6,13 +6,15 @@ import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch.Result;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Line;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Source;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 내역 보고를 승인값이나 주문서 요약과 대조하는 규칙을 본다. 판단이 갈리면 애매 쪽으로 가야 한다. */
+/** 내역 대조에서 서버가 맡는 몫(판정 없이 정해지는 결과와 판정에 줄 기대값)을 본다. 같은 주문인지는 판정 모델이 정한다. */
 class PaymentOrderMatchTest {
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
@@ -21,18 +23,9 @@ class PaymentOrderMatchTest {
     private static final Instant SINCE = Instant.parse("2026-12-13T05:00:00Z");
     private static final PaymentFlow.Scope SCOPE = new PaymentFlow.Scope(null, 7L);
     private static final PaymentFlow AUTH = PaymentFlow.authentication(SCOPE, SINCE, 11L);
-    private static final PaymentApproval FIRST = new PaymentApproval("무선 키보드 K10", List.of("블랙"), 1, 39_000, 42_000);
-    private static final PaymentApproval REPRICED = new PaymentApproval("무선 키보드 K10", List.of("블랙"), 1, 36_000, 39_000);
-
-
-    private static Line timed(String product, Long amount, Integer quantity, Instant at) {
-        return new Line(product, amount, quantity, at, null, Source.PAYMENTS, "결제완료");
-    }
-
-
-    private static Line dated(String product, Long amount, LocalDate on) {
-        return new Line(product, amount, null, null, on, Source.ORDERS, "주문접수");
-    }
+    private static final PaymentApproval FIRST = new PaymentApproval("제주 삼다수 2L x12", List.of(), 1, 39_000, 42_000);
+    private static final PaymentApproval REPRICED = new PaymentApproval("제주 삼다수 2L x12", List.of(), 1, 36_000, 39_000);
+    private static final Line LINE = new Line("삼다수 2L 12개", 39_000L, 1, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수");
 
 
     private static PaymentOrderReport report(Line... lines) {
@@ -41,128 +34,121 @@ class PaymentOrderMatchTest {
 
 
     @Test
-    @DisplayName("인증 넘기기: 가격이 바뀐 새 승인이 있어도 옛 승인 금액과 같은 하한 뒤 주문은 있음이다")
-    void foundByEarlierApprovalAmount() {
-        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST, REPRICED),
-            report(timed("[무료배송] 무선 키보드 K10 블랙", 39_000L, 1, SINCE.plusSeconds(60))), ZONE);
-
-        assertThat(result).isEqualTo(Result.FOUND);
+    @DisplayName("인증 넘기기: 내역을 읽지 못했거나 승인값을 하나도 열지 못하면 판정 없이 읽지 못함이다")
+    void unreadableWithoutJudging() {
+        assertThat(PaymentOrderMatch.settled(AUTH, List.of(FIRST), new PaymentOrderReport(false, List.of(LINE)))).contains(Result.UNREADABLE);
+        assertThat(PaymentOrderMatch.settled(AUTH, List.of(), report(LINE))).contains(Result.UNREADABLE);
     }
 
 
     @Test
-    @DisplayName("인증 넘기기: 청구액 대신 주문 금액이 보여도 있음이다")
-    void foundByOrderTotal() {
-        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(timed("무선키보드k10", 42_000L, null, SINCE)), ZONE);
-
-        assertThat(result).isEqualTo(Result.FOUND);
+    @DisplayName("인증 넘기기: 읽은 내역에 줄이 하나도 없으면 판정 없이 없음이고, 줄이 있으면 표기가 달라도 판정 모델에 묻는다")
+    void emptyHistoryIsNoneAndLinesGoToJudge() {
+        assertThat(PaymentOrderMatch.settled(AUTH, List.of(FIRST), report())).contains(Result.NONE);
+        assertThat(PaymentOrderMatch.settled(AUTH, List.of(FIRST), report(LINE))).as("표기가 다른 같은 주문을 서버가 없음으로 정하지 않는다").isEmpty();
     }
 
 
     @Test
-    @DisplayName("인증 넘기기: 하한과 같은 날의 날짜만 보이는 같은 상품은 뒤인지 정할 수 없어 애매다")
-    void sameDayDateOnlyIsAmbiguous() {
-        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(dated("무선 키보드 K10", 39_000L, LocalDate.of(2026, 12, 13))), ZONE);
-
-        assertThat(result).isEqualTo(Result.AMBIGUOUS);
-    }
-
-
-    @Test
-    @DisplayName("인증 넘기기: 하한 다음 날짜의 같은 상품과 금액은 있음, 앞 날짜는 대조에서 빠져 없음이다")
-    void dateOnlyAfterAndBefore() {
-        assertThat(PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(dated("무선 키보드 K10", 39_000L, LocalDate.of(2026, 12, 14))), ZONE))
-            .isEqualTo(Result.FOUND);
-        assertThat(PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(dated("무선 키보드 K10", 39_000L, LocalDate.of(2026, 12, 12))), ZONE))
-            .isEqualTo(Result.NONE);
-    }
-
-
-    @Test
-    @DisplayName("인증 넘기기: 하한 뒤 같은 상품인데 어느 승인 금액과도 맞지 않으면 애매다")
-    void amountMismatchIsAmbiguous() {
-        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST, REPRICED), report(timed("무선 키보드 K10", 45_000L, 1, SINCE.plusSeconds(5))), ZONE);
-
-        assertThat(result).isEqualTo(Result.AMBIGUOUS);
-    }
-
-
-    @Test
-    @DisplayName("인증 넘기기: 하한 앞 주문과 다른 상품만 있으면 없음이다")
-    void noneWhenOnlyOtherOrders() {
-        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(
-            timed("무선 키보드 K10", 39_000L, 1, SINCE.minusSeconds(60)),
-            timed("마우스 패드", 9_000L, 1, SINCE.plusSeconds(60))), ZONE);
-
-        assertThat(result).isEqualTo(Result.NONE);
-    }
-
-
-    @Test
-    @DisplayName("수량이 보이고 승인과 다르면 대조에서 빠진다")
-    void differentQuantityIsExcluded() {
-        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(timed("무선 키보드 K10", 39_000L, 2, SINCE.plusSeconds(60))), ZONE);
-
-        assertThat(result).isEqualTo(Result.NONE);
-    }
-
-
-    @Test
-    @DisplayName("상품 이름을 읽지 못한 하한 뒤 주문은 같은 상품일 수 있어 애매다")
-    void blankProductIsAmbiguous() {
-        var result = PaymentOrderMatch.decide(AUTH, List.of(FIRST), report(timed(" ", 39_000L, 1, SINCE.plusSeconds(60))), ZONE);
-
-        assertThat(result).isEqualTo(Result.AMBIGUOUS);
-    }
-
-
-    @Test
-    @DisplayName("내역을 하나라도 읽지 못했거나 승인값을 하나도 열지 못하면 읽지 못함이다")
-    void unreadable() {
-        assertThat(PaymentOrderMatch.decide(AUTH, List.of(FIRST), new PaymentOrderReport(false, List.of()), ZONE)).isEqualTo(Result.UNREADABLE);
-        assertThat(PaymentOrderMatch.decide(AUTH, List.of(), report(), ZONE)).isEqualTo(Result.UNREADABLE);
-    }
-
-
-    @Test
-    @DisplayName("주문서 넘기기: 금액이 달라도 같은 상품의 하한 뒤 주문이면 있음이다")
-    void orderSheetIgnoresAmount() {
-        var flow = PaymentFlow.orderSheet(SCOPE, SINCE, new PaymentSheet("가게", "무선 키보드 K10", List.of(), 1, 39_000L));
-
-        var order = new Line("무선 키보드 K10", 41_000L, 1, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수");
-        var result = PaymentOrderMatch.decide(flow, List.of(), report(order), ZONE);
-
-        assertThat(PaymentOrderMatch.decide(flow, List.of(), report(timed("무선 키보드 K10", 41_000L, 1, SINCE.plusSeconds(60))), ZONE))
-            .as("사람이 결제한 주문은 결제 내역만으로 완료로 보지 않는다").isEqualTo(Result.AMBIGUOUS);
-
-        assertThat(result).isEqualTo(Result.FOUND);
-    }
-
-
-    @Test
-    @DisplayName("주문서 넘기기에서 이전 결제나 상품과 수량이 다른 결제만 있으면 일치하는 주문이 없다")
-    void unrelatedPaymentsDoNotObscureMissingOrder() {
-        var flow = PaymentFlow.orderSheet(SCOPE, SINCE, new PaymentSheet("가게", "무선 키보드 K10", List.of(), 1, 39_000L));
-        var history = report(timed("무선 키보드 K10", 39_000L, 1, SINCE.minusSeconds(1)),
-            timed("마우스", 39_000L, 1, SINCE), timed("무선 키보드 K10", 78_000L, 2, SINCE));
-
-        assertThat(PaymentOrderMatch.decide(flow, List.of(), history, ZONE)).isEqualTo(Result.NONE);
-    }
-
-
-    @Test
-    @DisplayName("주문서 넘기기: 요약 없이 생긴 묶음은 상품을 대조하지 못해 애매다")
+    @DisplayName("주문서 넘기기: 요약 없이 생긴 묶음은 비교할 상품이 없어 판정 없이 애매다")
     void orderSheetWithoutSummaryIsAmbiguous() {
         var flow = PaymentFlow.orderSheet(SCOPE, SINCE, null);
 
-        assertThat(PaymentOrderMatch.decide(flow, List.of(), report(), ZONE)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.settled(flow, List.of(), report())).contains(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.settled(flow, List.of(), report(LINE))).contains(Result.AMBIGUOUS);
     }
 
 
     @Test
-    @DisplayName("상품 같음: 내역 대조는 포함 관계면 같다고 보고, 묶음 붙이기는 글이 같을 때만 같다고 본다")
+    @DisplayName("판정 모델의 있음, 없음, 애매는 그대로 받는다. 인증과 주문서 넘기기는 결제 내역 표시가 없어도 없음을 받는다")
+    void acceptsJudgedResult() {
+        var sheet = PaymentFlow.orderSheet(SCOPE, SINCE, new PaymentSheet("가게", "삼다수", List.of(), 1, 39_000L));
+        for (Result judged : List.of(Result.FOUND, Result.NONE, Result.AMBIGUOUS)) {
+            assertThat(PaymentOrderMatch.accepted(AUTH, List.of(FIRST), report(LINE), judged, 1, 1)).isEqualTo(judged);
+            assertThat(PaymentOrderMatch.accepted(sheet, List.of(), report(LINE), judged, null, null)).as("주문서 묶음은 금액을 보지 않는다").isEqualTo(judged);
+        }
+    }
+
+
+    @Test
+    @DisplayName("인증 넘기기의 있음은 고른 줄의 금액이 같은 상품의 승인액을 넘지 않을 때만 완료다. 할인은 받고, 넘거나 안 보이면 애매다")
+    void foundNeedsAmountWithinApproval() {
+        assertThat(found(List.of(FIRST, REPRICED), 1, 1, priced(30_000L))).as("할인").isEqualTo(Result.FOUND);
+        assertThat(found(List.of(FIRST, REPRICED), 1, 2, priced(42_000L))).as("같은 상품의 다른 승인 가격까지").isEqualTo(Result.FOUND);
+        assertThat(found(List.of(FIRST, REPRICED), 1, 1, priced(42_001L))).as("승인액 초과").isEqualTo(Result.AMBIGUOUS);
+        assertThat(found(List.of(FIRST), 1, 1, priced(null))).as("금액이 보이지 않음").isEqualTo(Result.AMBIGUOUS);
+    }
+
+
+    @Test
+    @DisplayName("금액은 모델이 고른 줄에서 읽는다. 다른 줄의 낮은 금액이나 다른 상품, 다른 수량의 높은 승인액으로 상한을 지나지 못한다")
+    void amountComesFromMatchedLineAndOrder() {
+        var expensive = new PaymentApproval("무선 청소기", List.of(), 1, 300_000, 300_000);
+        assertThat(found(List.of(FIRST), 1, 1, priced(50_000L), priced(39_000L))).as("고른 줄은 승인액 초과").isEqualTo(Result.AMBIGUOUS);
+        assertThat(found(List.of(FIRST, expensive), 1, 1, priced(50_000L))).as("다른 상품의 승인액은 보지 않는다").isEqualTo(Result.AMBIGUOUS);
+        var ten = new PaymentApproval(FIRST.product(), FIRST.options(), 10, 390_000, 420_000);
+        assertThat(found(List.of(ten, FIRST), 1, 2, priced(50_000L))).as("수량만 다른 승인의 높은 금액도 보지 않는다").isEqualTo(Result.AMBIGUOUS);
+        assertThat(found(List.of(ten, FIRST), 1, 2, priced(39_000L))).as("고른 수량의 승인액 안이면 완료").isEqualTo(Result.FOUND);
+    }
+
+
+    @Test
+    @DisplayName("다시 승인할 때 상품 이름의 띄어쓰기나 기호, 옵션의 순서만 달라진 승인은 같은 주문의 승인액으로 함께 본다")
+    void approvalNotationDoesNotSplitCeiling() {
+        var first = new PaymentApproval("무선 키보드 K-10", List.of("블랙", "적축"), 1, 39_000, 42_000);
+        var again = new PaymentApproval("무선키보드 K10", List.of("적축", "블랙"), 1, 36_000, 36_000);
+        var other = new PaymentApproval("무선키보드 K10", List.of("적축", "화이트"), 1, 36_000, 36_000);
+        assertThat(found(List.of(first, again), 1, 2, priced(42_000L))).as("표기와 순서만 다르다").isEqualTo(Result.FOUND);
+        assertThat(found(List.of(first, other), 1, 2, priced(42_000L))).as("옵션이 다르다").isEqualTo(Result.AMBIGUOUS);
+    }
+
+
+    @Test
+    @DisplayName("모델이 고른 줄이나 주문의 번호가 없거나 범위를 벗어나면 애매다")
+    void invalidNumbersAreAmbiguous() {
+        for (Integer number : Arrays.asList(null, 0, -1, 2)) {
+            assertThat(found(List.of(FIRST), number, 1, priced(39_000L))).as("줄 " + number).isEqualTo(Result.AMBIGUOUS);
+            assertThat(found(List.of(FIRST), 1, number, priced(39_000L))).as("주문 " + number).isEqualTo(Result.AMBIGUOUS);
+        }
+    }
+
+
+    private static Line priced(Long amount) {
+        return new Line("삼다수 2L 12개", amount, 1, SINCE.plusSeconds(60), null, Source.ORDERS, "주문접수");
+    }
+
+
+    private static Result found(List<PaymentApproval> approvals, Integer line, Integer order, Line... lines) {
+        return PaymentOrderMatch.accepted(AUTH, approvals, report(lines), Result.FOUND, line, order);
+    }
+
+
+    @Test
+    @DisplayName("인증 넘기기의 기대값은 가격이 바뀐 승인까지 승인값마다 상품, 수량, 청구액, 주문 금액을 담고 첫 제출 시각을 한국 시각으로 적는다")
+    void authExpectedListsEveryApproval() {
+        Map<String, Object> expected = PaymentOrderMatch.expected(AUTH, List.of(FIRST, REPRICED), ZONE);
+
+        assertThat(expected).containsEntry("kind", "AUTH").containsEntry("since", "2026-12-13T14:00+09:00");
+        assertThat((List<?>)expected.get("orders")).hasSize(2);
+        assertThat(((List<?>)expected.get("orders")).getLast()).isEqualTo(Map.of("product", "제주 삼다수 2L x12", "options", List.of(), "quantity", 1,
+            "order", 2, "chargeKrw", 36_000L, "orderTotalKrw", 39_000L));
+    }
+
+
+    @Test
+    @DisplayName("주문서 넘기기의 기대값은 처음 요약과 다시 연 요약을 담고 같은 요약은 한 번만 담는다")
+    void orderSheetExpectedListsSheets() {
+        var first = new PaymentSheet("가게", "삼다수", List.of(), 1, 39_000L);
+        var flow = PaymentFlow.orderSheet(SCOPE, SINCE, first);
+
+        assertThat((List<?>)PaymentOrderMatch.expected(flow, List.of(), ZONE).get("orders")).hasSize(1);
+        assertThat(PaymentOrderMatch.settled(flow, List.of(), report(LINE))).isEqualTo(Optional.empty());
+    }
+
+
+    @Test
+    @DisplayName("상품 같음: 새 승인 카드를 묶음에 붙일 때는 정규화한 글이 같을 때만 같다고 본다")
     void productNormalization() {
-        assertThat(PaymentOrderMatch.sameProductLoose("[특가] 무선 키보드 K-10", "무선키보드 k10")).isTrue();
         assertThat(PaymentOrderMatch.sameProductStrict("[특가] 무선 키보드 K-10", "무선키보드 k10")).isFalse();
         assertThat(PaymentOrderMatch.sameProductStrict("무선 키보드 K-10", "무선키보드 k10")).isTrue();
         assertThat(PaymentOrderMatch.sameProductStrict("", "")).isFalse();

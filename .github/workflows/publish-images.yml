@@ -19,7 +19,7 @@ on:
       - '.github/workflows/browser-image.yml'
       - 'LICENSE'
       - '**/README.md'
-      - '**/README.ko.md'
+      - '**/README.en.md'
       - '**/AGENTS.md'
       - '**/CLAUDE.md'
 

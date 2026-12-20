@@ -1,5 +1,7 @@
 # 기억 저장 기준과 자동 정리 기술 설계
 
+네이버 블로그 스킬 변경은 [제거 전 기록](../../connectors/naver-blog-connector/README.md)이다.
+
 스펙은 [`spec.md`](spec.md)(확인 2026-12-04)다. 구현한 범위는 [기능 README](README.md) 가 갖는다.
 에이전트가 남기고 지우는 기억에 사람 승인을 두지 않는 결정은 [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md), 기억과 지식 문서를 주제 문서 한 꼴로 보는 결정은 [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md), 하루 정리 실행의 범위와 도구는 [ADR-20261204 / memory-job-runs](../../../adr/ADR-20261204-memory-job-runs.md) 가 갖는다.
 

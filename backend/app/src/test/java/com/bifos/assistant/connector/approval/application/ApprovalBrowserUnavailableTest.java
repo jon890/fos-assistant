@@ -107,7 +107,7 @@ class ApprovalBrowserUnavailableTest {
         cleanup();
         runtime.reset();
         when(connector.readCatalog()).thenReturn(List.of(
-            manifest("sample-shopping", true), manifest("naver-blog", true), manifest("gmail", false)));
+            manifest("sample-shopping", true), manifest("draft-example", true), manifest("gmail", false)));
         resetCatalog();
         clearInvocations(connector);
         owner = users.save(AppUser.of(EMAIL, "주인", 1L, UserRole.MEMBER));
@@ -126,11 +126,15 @@ class ApprovalBrowserUnavailableTest {
 
 
     @Test
-    @DisplayName("이전 쇼핑 승인 카드는 서버가 대기 줄을 닫기 전에도 실행이나 새 권한을 만들지 않는다")
+    @DisplayName("옛 카탈로그에 쇼핑 플러그인이 있어도 이전 승인 카드는 실행이나 새 권한을 만들지 않는다")
     void retiredApprovalCannotRun() {
         runtime.failingActions().clear();
+        when(connector.readCatalog()).thenReturn(List.of(manifest("naver-shopping", true)));
+        resetCatalog();
         UUID action = pending("naver-shopping", "PURCHASE", "fill_checkout", "mcp__naver_shopping__fill_checkout");
-        assertThatThrownBy(() -> service.approve(user(), action, null, false)).isInstanceOf(ApiException.class);
+
+        assertThatThrownBy(() -> service.approve(user(), action, null, false))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.CONNECTOR_ACTION_NOT_FOUND));
         assertThat(status(action)).isEqualTo("PENDING");
         assertThat(executions()).isZero();
         verify(connector, never()).execute(any(), any(), any(), any());
@@ -176,7 +180,7 @@ class ApprovalBrowserUnavailableTest {
     @Test
     @DisplayName("원고 저장 승인도 켜지 못하면 거절되고 줄이 그대로다")
     void refusesContentDraftSave() {
-        UUID action = pending("naver-blog", "WRITE", "save_draft", "mcp__naver_blog__save_draft");
+        UUID action = pending("draft-example", "WRITE", "save_draft", "mcp__draft_example__save_draft");
 
         assertUnavailable(() -> contentDrafts.approve(user(), action, null, false));
 

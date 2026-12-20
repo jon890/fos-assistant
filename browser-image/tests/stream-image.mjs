@@ -70,8 +70,24 @@ export async function checkRemote() {
   try {
     const frame = await wait("frame");
     assert.ok(frame.data.startsWith("/9j/"));
+    assert.deepEqual(
+      await parent.evaluate(
+        "[Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.languages]",
+      ),
+      ["Asia/Seoul", ["ko-KR", "ko", "en-US", "en"]],
+      "실제 Chromium의 시간대는 한국이고 요청 언어는 한국어 다음 영어다",
+    );
     await parent.evaluate(
-      "document.body.innerHTML='<input style=\"position:fixed;inset:0;width:100%;height:100%\">'; true",
+      `(() => {
+        document.body.innerHTML='<input style="position:fixed;inset:0;width:100%;height:100%">';
+        const field = document.querySelector('input');
+        window.probeKeys = [];
+        for (const type of ['keydown', 'keypress', 'keyup'])
+          field.addEventListener(type, (event) => {
+            if (event.isTrusted) window.probeKeys.push([type, event.key]);
+          });
+        return true;
+      })()`,
     );
     for (const action of ["down", "up"])
       assert.equal(
@@ -83,9 +99,23 @@ export async function checkRemote() {
       "done",
     );
     assert.equal(await input({ type: "key", key: "Backspace" }), "done");
+    for (const text of ["A", "?", "한", "글🙂paste!"])
+      assert.equal(await input({ type: "text", text }), "done");
     assert.equal(
       await parent.evaluate("document.querySelector('input').value"),
-      "합성probe-private-text",
+      "합성probe-private-textA?한글🙂paste!",
+      "원격 화면에서 기존 문자를 지우고 한글과 붙여넣기 값을 그대로 넣는다",
+    );
+    assert.deepEqual(
+      await parent.evaluate("window.probeKeys"),
+      [
+        ["keydown", "Backspace"],
+        ["keyup", "Backspace"],
+        ...["A", "?"].flatMap((key) =>
+          ["keydown", "keypress", "keyup"].map((type) => [type, key]),
+        ),
+      ],
+      "원격 화면에서 영문과 특수문자만 키 사건을 발생시킨다",
     );
     assert.equal(
       await input({ type: "resize", width: 720, height: 640 }),

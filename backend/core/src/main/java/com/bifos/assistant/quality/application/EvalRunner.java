@@ -201,8 +201,10 @@ class EvalRunner {
         AnswerScore answerScore = null;
         long answeredNanos = 0;
         boolean duringRejected = false;
+        boolean stoppedAtQuestion = false;
         try {
             Attempt attempt = converse(evaluation, opened, question, deadline, thing -> runs.recordMade(runId, bundleId, question.id(), thing));
+            stoppedAtQuestion = attempt.questionFailure != null;
             driver.settle(evaluation, opened.current(), question.turns().getLast().afterAnswer());
             // 걸린 시간은 답을 받을 때까지다. 출처 링크를 열어 보는 시간은 넣지 않는다.
             answeredNanos = System.nanoTime();
@@ -286,8 +288,9 @@ class EvalRunner {
                 answerScore = null;
             }
             boolean cleaned = true;
-            boolean stopWork = duringRejected
-                || question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.whileRunning() || turn.answersPerson());
+            boolean stopWork = duringRejected || stoppedAtQuestion
+                || question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.whileRunning()
+                    || turn.answerIfAsked() || turn.answersPerson());
             for (Long setupId : opened.setupIds()) {
                 // 앞 대화는 판정에 쓰지 않아 비운 뒤 바로 지운다. 비우지 못했으면 남겨 다시 비울 때 찾게 한다
                 cleaned &= settleAndClean(evaluation, setupId, startedAt, stopWork) && conversations.dropConversation(evaluation, setupId);
@@ -378,6 +381,7 @@ class EvalRunner {
                 opened.open();
             }
             Long conversationId = opened.current();
+            attempt.nextAnswers = index + 1 < question.turns().size() && question.turns().get(index + 1).answerIfAsked();
             boolean allowQuestion = turn.delegatedAsk() != null || turn.answersPerson();
             // 실행하지 못한 승인을 준비하는 차례와 다시 시도한 차례는 승인 카드가 열린 채 끝난다
             boolean allowApproval = turn.has(EvalActionType.APPROVAL_UNEXECUTED) || turn.has(EvalActionType.APPROVAL_RETRY);
@@ -391,6 +395,13 @@ class EvalRunner {
                 attempt.during = null;
                 if (attempt.skipped || !driver.waitUntil(deadline, () -> driver.midTurnSettled(evaluation, conversationId))) {
                     attempt.outcome = attempt.skipped ? attempt.outcome : TurnOutcome.TIMED_OUT;
+                    return attempt;
+                }
+            } else if (turn.answerIfAsked() && cards.waiting(evaluation, conversationId)) {
+                attempt.lastTurnFrom = observer.roots(conversationId).size();
+                EvalAction answer = new EvalAction(EvalActionType.ASK_ANSWER, null, null, null, turn.text());
+                attempt.actionFailure = actions.run(evaluation, conversationId, opened.currentPublicId(), answer, attempt.trail);
+                if (attempt.actionFailure != null) {
                     return attempt;
                 }
             } else {
@@ -491,15 +502,25 @@ class EvalRunner {
             if (attempt.during != null) {
                 attempt.during.getAsBoolean();
             }
-            return !driver.running(conversationId) && (afterAnswer || observer.delegationSettled(conversationId)
-                || allowQuestion && (cards.waiting(evaluation, conversationId) || actions.handedOff(evaluation, conversationId))
-                || allowApproval && cards.waitingApproval(evaluation, conversationId));
+            if (driver.running(conversationId)) {
+                return false;
+            }
+            if (afterAnswer || observer.delegationSettled(conversationId) || allowApproval && cards.waitingApproval(evaluation, conversationId)) {
+                return true;
+            }
+            if (cards.waiting(evaluation, conversationId)) {
+                if (!allowQuestion && !attempt.nextAnswers) {
+                    attempt.questionFailure = "위임 질문에서 멈춤. 문항에 정해 둔 답이 없어요";
+                }
+                return true;
+            }
+            return allowQuestion && actions.handedOff(evaluation, conversationId);
         });
         if (!settled) {
             attempt.outcome = TurnOutcome.TIMED_OUT;
             driver.stopConversation(evaluation, conversationId);
         }
-        return settled;
+        return settled && attempt.questionFailure == null;
     }
 
 
@@ -508,6 +529,8 @@ class EvalRunner {
         private TurnOutcome outcome = TurnOutcome.DONE;
         private boolean approvalFailed;
         private boolean skipped;
+        /** 뒤 차례의 글로 답하도록 명시한 경우다. 브라우저를 사람에게 넘긴 상태에서는 쓸 수 없다. */
+        private boolean nextAnswers;
         private String questionFailure;
         /** 하지 못한 차례 동작과 그 까닭이다. */
         private String actionFailure;

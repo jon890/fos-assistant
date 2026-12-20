@@ -121,7 +121,7 @@ class McpToolCatalogTest {
             new McpServiceConnectTool(null, null, null, null, null, null, null, RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
-            new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
+            new McpTaskKnowledgeRead(null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null), RESOURCES);
 
         var first = catalog.tools();
@@ -268,10 +268,24 @@ class McpToolCatalogTest {
         assertThat((Map<String, Object>)schema(planned, "agent_stop").get("properties")).containsKey("work_id");
         assertThat(description(planned, "agent_delegate_steps")).contains("계획 카드", "서버가 바로 시작");
         assertThat(description(planned, "agent_delegate_steps")).as("매 실행 목록에 들어가는 첫 문장이 계획 카드를 말한다")
-            .startsWith("Preview a plan card for browser actions, paid work or independent steps. ");
+            .startsWith("Preview a plan for combined steps of one task, browser actions or paid work. ");
         assertThat(description(plain, "agent_delegate_steps")).startsWith("Delegate one user task split into steps to other agents at once. ");
         assertThat(description(planned, "agent_delegate_steps")).contains("고친 글의 원문을 넘겨야 하면 work_id 없이 새 계획을 만든다");
         assertThat(description(planned, "agent_delegate")).contains("preview 로 계획을 먼저 보인다");
+    }
+
+
+    @Test
+    @DisplayName("계획 도구는 붙여 넣은 원문이 필요한 일에만 원문 파일을 넘긴다고 안내한다")
+    void explainsWhenPlanNeedsOriginalUserMessage() {
+        DelegationProperties on = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO,
+            Duration.ofSeconds(30), 4, 20_000, true);
+        LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
+        when(properties.current()).thenReturn(on);
+
+        assertThat(description(catalog(properties).tools(), "agent_delegate_steps"))
+            .contains("사용자가 붙여 넣은 글을 작업의 근거나 원본 파일로 넘겨야 할 때만 with_user_message 를 true 로 둔다",
+                "단순한 작업 지시와 조건은 task 와 known 에 적는다");
     }
 
 
@@ -305,7 +319,7 @@ class McpToolCatalogTest {
             new McpServiceConnectTool(null, null, null, null, null, null, null, RESOURCES), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, RESOURCES, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null),
-            new McpTaskKnowledgeRead(null, null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
+            new McpTaskKnowledgeRead(null, null, null, null, null, null), new McpTaskKnowledgeWrites(null, null, null, null, null),
             new McpUserProfileTools(null, null), new McpWorkTreeTools(null), RESOURCES);
     }
 

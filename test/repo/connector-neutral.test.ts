@@ -22,16 +22,19 @@ const ROOT = join(import.meta.dirname, "../..");
  * (docs/features/browser/in-chat-login/design.md 의 설계 DECISION14). 로그인 카드의 서비스 색과 아이콘 글자 표도 같은 까닭의 화면 장식이고
  * 판단에 쓰지 않는다(같은 설계의 DECISION50).
  * 주문 상한 제거 평가의 서비스 이름은 대화에서 해당 기능을 가리키는 문항 데이터다.
+ * 제거한 플러그인 번호도 이전 승인과 설치 요청을 차단하는 데이터로만 유지한다.
  * 기준 스냅샷의 공용 playbook 은 옛 시드가 넣은 원문을 그대로 옮긴 데이터다(backend/docs/adr/ADR-20261216-migration-baseline.md).
  */
 const EXCLUDED = new Set([
   "backend/core/src/main/java/com/bifos/assistant/browser/login/domain/LoginSites.java",
   "web/src/lib/service-marks.ts",
   "backend/core/src/main/java/com/bifos/assistant/notification/config/PushProperties.java",
+  "backend/core/src/main/resources/connector/removed.txt",
   "backend/core/src/main/resources/db/migration/V20261215081548__baseline_playbooks.sql",
   "backend/core/src/main/resources/quality/bundles/tossinvest-conditional-order.json",
   "backend/core/src/main/resources/quality/bundles/task-knowledge.json",
   "backend/core/src/main/resources/quality/bundles/purchase-flow.json",
+  "backend/core/src/main/resources/quality/bundles/naver-shopping-live.json",
   "hermes/plugins/dashboard-profile-api/connector_oauth_providers.py",
   "web/src/app/connections/accountbook/page.tsx",
 ]);

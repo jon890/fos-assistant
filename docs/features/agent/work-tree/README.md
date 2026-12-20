@@ -12,6 +12,8 @@ covers: `docs/features/agent/work-tree/spec.md`, `backend/core/src/main/java/com
 
 서버 조립, 비서가 읽는 길, 보드의 세 열, 실행하지 못한 승인의 다시 시도와 닫기는 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
 
+보드 API(`GET /api/v1/work-tree`)의 대기 항목에는 이어 하기 열쇠 `resumeKey` 가 있다. 사람을 기다리며 멈춘 비서의 일이면 멈춘 지 얼마나 됐는지와 상관없이 그 일의 대표 멈춤 열쇠이고, 할 일과 실행하지 못한 승인이 있는 항목은 null 이다. 값은 작업 트리의 포트(`worktree.application.port.ResumableStops`)를 맡길 일 목록(`taskcatalog`)이 구현해 브리핑과 같은 멈춘 일 판정으로 정한다. 매 turn 의 작업 구역과 비서의 조회 도구는 이 칸을 채우지 않는다. 보드의 대기 카드는 이 칸이 있으면 접힌 앞면에 "이어 하기" 를 보인다([맡길 일 목록](../task-catalog/README.md)). 대응과 기간 규칙은 [맡길 일 목록 설계](../task-catalog/design.md) 의 "보드 대기 카드의 이어 하기(PR7)" 가 갖는다.
+
 처음 볼 곳은 이렇다.
 
 - 조립: `backend/core/src/main/java/com/bifos/assistant/worktree/application/WorkTreeService.java`, 열 판정은 같은 폴더의 `WorkTreeItems.java`, 매 실행 구역은 `WorkTreeSection.java`

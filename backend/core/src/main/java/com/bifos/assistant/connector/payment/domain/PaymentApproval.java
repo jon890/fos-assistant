@@ -15,7 +15,14 @@ public record PaymentApproval(String product, List<String> options, int quantity
     }
 
 
+    /** 결제 단추를 누르기 직전의 대조다. 보인 금액이 청구액이나 주문 금액과 같아야 한다. */
     public boolean amountMatches(long amountKrw) {
         return amountKrw == chargeKrw || amountKrw == orderTotalKrw;
+    }
+
+
+    /** 끝난 결제의 상한 검사다. 할인이나 쿠폰으로 낮아질 수 있으므로 청구액과 주문 금액 가운데 큰 값을 넘지 않았는지만 본다. */
+    public boolean withinApproved(long amountKrw) {
+        return amountKrw >= 0 && amountKrw <= Math.max(chargeKrw, orderTotalKrw);
     }
 }

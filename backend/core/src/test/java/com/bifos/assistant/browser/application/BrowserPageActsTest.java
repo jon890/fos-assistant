@@ -973,7 +973,7 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("상품 화면의 옵션과 수량, 구매 단추는 이름으로 막지 않고 주문서 링크는 구매 전용 조작만 연다")
+    @DisplayName("상품 옵션과 구매 단추는 조작할 수 있고 판매처가 지정한 주문서 링크는 구매 전용 조작으로 연다")
     void opensOrderInAttendedChat() {
         // 읽기 식은 구매하기, 바로구매 같은 이름으로 사람 몫을 정하지 않는다(사용자 결정 2026-12-15)
         String elements = """
@@ -991,11 +991,11 @@ class BrowserPageActsTest {
             assertThat(acts.shop(OWNER, view, screen(elements, steps), steps, LOG).done()).isOne();
         }
         var buy = List.of(PageStep.click("e1"));
-        // 스크립트 단추가 결제 주소로 가는 이동은 브라우저 서비스의 문서 요청 감시가 막는다
         assertThat(acts.act(OWNER, view, screen(elements, buy), buy, false, LOG).done()).isOne();
         assertThat(acts.shop(OWNER, view, screen(elements, buy), buy, LOG).done()).isOne();
+        when(checkoutPages.blocked()).thenReturn("https://booking.example.com/checkout"::equals);
         var link = List.of(PageStep.click("e2"));
-        assertThat(acts.act(OWNER, view, screen(elements, link), link, false, LOG).done()).as("주문서 주소 링크").isZero();
+        assertThat(acts.act(OWNER, view, screen(elements, link), link, false, LOG).done()).as("판매처가 지정한 주문서 링크").isZero();
         assertThat(acts.actApproved(OWNER, view, screen(elements, link), link, false, LOG).done()).isZero();
         assertThat(acts.shop(OWNER, view, screen(elements, link), link, LOG).done()).isOne();
         assertThat(service.acts).extracting(act -> act.steps().getFirst().action())
@@ -1073,18 +1073,21 @@ class BrowserPageActsTest {
 
 
     @Test
-    @DisplayName("일반 쓰기로 주문서에 이동하거나 읽기 전용 클릭으로 쓰기 단추를 누를 수 없다")
-    void refusesCheckoutAndReadOnlyWrites() {
+    @DisplayName("주문서 모양의 내역 링크로 이동할 수 있고 읽기 클릭으로 쓰기 단추를 누르지는 않는다")
+    void allowsCheckoutHistoryLinkAndRefusesReadOnlyWrites() {
+        String history = "http://shop.example.com/checkout/history";
         String form = """
-            [{"ref":"e1","kind":"button","label":"검색","free_click":true,"effect":"blocked"},
-             {"ref":"e2","kind":"link","label":"계속","free_click":true,"effect":"link:form","href":"https://shop.example.com/checkout"}]""";
+            [{"ref":"e1","kind":"button","label":"저장","free_click":true,"effect":"blocked"},
+             {"ref":"e2","kind":"link","label":"내역","free_click":true,"effect":"link:read","href":"%s"}]""".formatted(history);
         show(form);
-        var steps = List.of(PageStep.click("e2"));
-        assertThat(acts.act(OWNER, unread(), screen(form, steps), steps, false, LOG).done()).isZero();
+
         assertThat(click("e1").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(click("e2").status()).isEqualTo(PageClick.Status.WRITE_REQUIRED);
-        assertThat(service.acts).isEmpty();
-        assertThat(logged).isEmpty();
+        var steps = List.of(PageStep.click("e2"));
+        assertThat(acts.act(OWNER, unread(), screen(form, steps), steps, false, LOG).done()).isOne();
+        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).singleElement().satisfies(step -> {
+            assertThat(step.action()).isEqualTo("goto");
+            assertThat(step.href()).isEqualTo(history);
+        }));
     }
 
 

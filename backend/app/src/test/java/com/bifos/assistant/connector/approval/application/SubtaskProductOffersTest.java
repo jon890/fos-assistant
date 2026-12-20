@@ -1,21 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.connector.action.domain.ActionHandoff;
-import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
-import com.bifos.assistant.connector.action.domain.type.ActionDecision;
-import com.bifos.assistant.connector.action.domain.type.ActionStatus;
-import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
-import com.bifos.assistant.connector.connection.application.ConnectorManifests;
-import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
-import com.bifos.assistant.connector.payment.application.PurchaseRetirement;
-import com.bifos.assistant.connector.payment.application.port.RetiringOrderChecker;
-import com.bifos.assistant.connector.payment.application.port.RetiringOrderChecker.Result;
-import com.bifos.assistant.connector.GrantRows;
-import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,6 +33,9 @@ import com.bifos.assistant.connector.offer.application.dto.OfferChoice;
 import com.bifos.assistant.connector.offer.application.dto.PurchaseApprovalDecision;
 import com.bifos.assistant.hermes.application.dto.CallResult;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
+import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
+import com.bifos.assistant.hermes.application.dto.ConnectorTool;
+import static org.mockito.Mockito.when;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
@@ -84,9 +72,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import com.bifos.assistant.testsupport.RetiringOrderCheckTest;
-import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.reset;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -96,80 +81,7 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>대역 토스 플러그인의 읽기 도구 하나를 카드 도구로 바꾼 선언을 쓴다({@link ProductOffersTest#offered}). 카드를 띄운 실행에 하위 작업 줄을 붙여
  * 하위 작업 실행으로 만든다.
  */
-@RetiringOrderCheckTest
 class SubtaskProductOffersTest extends FinancialConnectorTestBase {
-    @Autowired
-    PurchaseRetirement retirement;
-    @Autowired
-    RetiringOrderChecker orderChecks;
-
-
-    @Test
-    @DisplayName("이전 쇼핑 담당의 선택과 승인을 한 번만 닫고 예전 카드를 다시 눌러도 담당이나 주문을 되살리지 않는다")
-    void retireOldCardsOnce() {
-        showCard(UUID.randomUUID().toString());
-        UUID card = onlyCard().offerId();
-        var origin = owners.resolve(profile, session, session);
-        var pending = actions.saveAndFlush(oldApproval(origin));
-        jdbc.update("update product_offer set connector_id = 'naver-shopping' where user_id = ?", user.id());
-        jdbc.update("update connector_connection set connector_id = 'naver-shopping' where id = ?", connectionId);
-        jdbc.update("update agent set profile_managed = true where id = ?", origin.agentId());
-        long before = messageCount();
-        retirement.sweep();
-        retirement.sweep();
-        assertThat(storedStatus(card)).isEqualTo("CANCELLED");
-        var rejected = actions.findById(pending.id()).orElseThrow();
-        assertThat(rejected.status()).isEqualTo(ActionStatus.REJECTED);
-        assertThat(rejected.resultDeliveredAt()).isNotNull();
-        assertThat(subtaskStatus()).isEqualTo("STOPPED");
-        assertThat(bindings.findById(bindingId).orElseThrow().desiredEnabled()).isFalse();
-        assertThat(agents.findById(origin.agentId()).orElseThrow().enabled()).isFalse();
-        assertThat(messageCount()).isEqualTo(before + 1);
-        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(origin.conversationId()).getLast().content()).contains("기본 비서");
-        assertThatThrownBy(() -> offers.choose(user, card, new OfferChoice(0, Map.of(), 1))).isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> offers.retry(user, card)).isInstanceOf(ApiException.class);
-        assertThat(runs.findById(origin.id())).isPresent();
-    }
-
-
-    @Test
-    @DisplayName("결제 인증 중 결과를 확인할 수 없으면 재주문을 막고 완료된 주문 기록과 다른 담당은 그대로 둔다")
-    void preserveOldOrders() {
-        var origin = owners.resolve(profile, session, session);
-        var waiting = oldApproval(origin);
-        waiting.beginExecution(clock.instant());
-        waiting.awaitHuman("payment_auth", Duration.ofMinutes(30), clock.instant());
-        waiting.handOff(ActionHandoff.open(HandoffNeed.PAYMENT_AUTH, "TAB1", clock.instant()));
-        actions.saveAndFlush(waiting);
-        var completed = oldApproval(origin);
-        completed.beginExecution(clock.instant());
-        completed.succeed("기존 주문 결과", null, clock.instant());
-        actions.saveAndFlush(completed);
-        jdbc.update("update connector_connection set connector_id = 'naver-shopping' where id = ?", connectionId);
-        jdbc.update("update agent set profile_managed = true where id = ?", origin.agentId());
-        long before = messageCount();
-        retirement.sweep();
-        retirement.sweep();
-        var result = actions.findById(waiting.id()).orElseThrow();
-        assertThat(result.status()).isEqualTo(ActionStatus.UNKNOWN);
-        assertThat(result.handoff().closedAt()).isNotNull();
-        assertThat(messageCount()).isEqualTo(before + 1);
-        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(origin.conversationId()).getLast().content()).contains("다시 주문하지 말고");
-        assertThat(actions.findById(completed.id()).orElseThrow().resultText()).isEqualTo("기존 주문 결과");
-        assertThat(agents.findById(origin.agentId()).orElseThrow().enabled()).isFalse();
-        assertThat(bindings.findById(bindingId).orElseThrow().desiredEnabled()).isFalse();
-    }
-
-
-    private ConnectorAction oldApproval(AgentExecution origin) {
-        var decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.PURCHASE, ToolApproval.ALWAYS);
-        var row = ConnectorAction.decided(user.id(), ConnectorManifests.RETIRING, origin.agentId(), origin, "mcp__naver_shopping__fill_checkout",
-            "fill_checkout", decision, false, Sha256.hex(UUID.randomUUID().toString()), Sha256.hex("{}"), clock.instant());
-        row.awaitApproval(clock.instant().plusSeconds(300));
-        return row;
-    }
-
-
     @Autowired
     ConnectorPolicyService publicPolicy;
     @Autowired
@@ -212,171 +124,27 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("UNKNOWN 결제 내역이 확인되면 카드와 권한을 닫고 완료 결과를 남긴다")
-    void confirmedUnknownPaymentRetiresAll() {
-        var origin = owners.resolve(profile, session, session);
+    @DisplayName("옛 카탈로그와 설치가 남아 있어도 쇼핑 카드 선택과 도구 호출을 거절한다")
+    void staleShoppingCatalogCannotChooseOfferOrCallTool() {
         showCard(UUID.randomUUID().toString());
-        var card = onlyCard().offerId();
-        jdbc.update("update product_offer set connector_id='naver-shopping' where user_id=?", user.id());
-        jdbc.update("update connector_connection set connector_id='naver-shopping' where id=?", connectionId);
-        jdbc.update("update agent set profile_managed=true where id=?", origin.agentId());
-        var action = oldApproval(origin);
-        action.beginExecution(clock.instant());
-        action.unknown(clock.instant());
-        actions.saveAndFlush(action);
-        when(orderChecks.check(any(ConnectorAction.class))).thenReturn(Result.CONFIRMED);
-        long grantId = new GrantRows(jdbc).tool(user.id(), "naver-shopping", "fill_checkout", clock.instant().plus(Duration.ofHours(1)));
-        retirement.sweep();
-        assertThat(actions.findById(action.id()).orElseThrow().status()).isEqualTo(ActionStatus.SUCCEEDED);
-        assertThat(storedStatus(card)).isEqualTo("CANCELLED");
-        assertThat(agents.findById(origin.agentId()).orElseThrow().enabled()).isFalse();
-        assertThat(bindings.findById(bindingId).orElseThrow().desiredEnabled()).isFalse();
-        assertThat(subtaskStatus()).isEqualTo("STOPPED");
-        assertThat(actions.findById(action.id()).orElseThrow().resultText()).contains("PURCHASE_CONFIRMED");
-        assertThat(jdbc.queryForObject("select grant_revoked_at is not null from connector_action where id = ?", Boolean.class, grantId)).isTrue();
-        assertThat(jdbc.queryForObject("select count(*) from connector_action where grant_scope = 'TOOL' and connector_id = 'naver-shopping' and grant_revoked_at is null", Integer.class)).isZero();
-        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(origin.conversationId()).getLast().content())
-            .contains("결제 완료를 주문 내역에서 확인");
-        reset(orderChecks);
-    }
+        UUID card = onlyCard().offerId();
+        String removed = "naver-shopping";
+        jdbc.update("update product_offer set connector_id = ? where user_id = ?", removed, user.id());
+        jdbc.update("update connector_connection set connector_id = ? where id = ?", removed, connectionId);
+        jdbc.update("update agent_connector_binding set mcp_server = ? where id = ?", removed, bindingId);
+        var oldManifest = new ConnectorManifest(removed, "네이버 쇼핑", "", List.of(), "find_products", removed, 2,
+            List.of(new ConnectorTool("find_products", "READ", "none", null, null)));
+        when(hermes.readCatalog()).thenReturn(List.of(oldManifest));
+        resetCache();
 
-
-    @Test
-    @DisplayName("결제 인증 대기 중 결제 내역이 확인되면 실행 결과를 완료하고 카드와 권한을 닫는다")
-    void confirmedWaitingPaymentRetiresAll() {
-        var origin = owners.resolve(profile, session, session);
-        showCard(UUID.randomUUID().toString());
-        var card = onlyCard().offerId();
-        jdbc.update("update product_offer set connector_id='naver-shopping' where user_id=?", user.id());
-        jdbc.update("update connector_connection set connector_id='naver-shopping' where id=?", connectionId);
-        jdbc.update("update agent set profile_managed=true where id=?", origin.agentId());
-        var action = oldApproval(origin);
-        action.beginExecution(clock.instant());
-        action.awaitHuman("payment_auth", Duration.ofMinutes(30), clock.instant());
-        action.handOff(ActionHandoff.open(HandoffNeed.PAYMENT_AUTH, "TAB1", clock.instant()));
-        actions.saveAndFlush(action);
-        when(orderChecks.check(any(ConnectorAction.class))).thenReturn(Result.CONFIRMED);
-        long grantId = new GrantRows(jdbc).tool(user.id(), "naver-shopping", "fill_checkout", clock.instant().plus(Duration.ofHours(1)));
-        retirement.sweep();
-        assertThat(actions.findById(action.id()).orElseThrow().status()).isEqualTo(ActionStatus.SUCCEEDED);
-        assertThat(storedStatus(card)).isEqualTo("CANCELLED");
-        assertThat(agents.findById(origin.agentId()).orElseThrow().enabled()).isFalse();
-        assertThat(bindings.findById(bindingId).orElseThrow().desiredEnabled()).isFalse();
-        assertThat(subtaskStatus()).isEqualTo("STOPPED");
-        assertThat(jdbc.queryForObject("select grant_revoked_at is not null from connector_action where id = ?", Boolean.class, grantId)).isTrue();
-        assertThat(jdbc.queryForObject("select count(*) from connector_action where grant_scope = 'TOOL' and connector_id = 'naver-shopping' and grant_revoked_at is null", Integer.class)).isZero();
-        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(origin.conversationId()).getLast().content())
-            .contains("결제 완료를 주문 내역에서 확인");
-        reset(orderChecks);
-    }
-
-
-    @Test
-    @DisplayName("한 사용자의 서로 다른 대화에 남은 두 결제 승인을 한 번의 정리로 닫는다")
-    void retiresOrdersFromSeparateConversationsInOneSweep() {
-        var firstOrigin = owners.resolve(profile, session, session);
-        var secondConversation = conversations.saveAndFlush(Conversation.startedBy(user.id(), "다른 주문 대화", firstOrigin.agentId(), clock.instant()));
-        var secondOrigin = runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(firstOrigin.agentId()).profileName(profile)
-            .conversationId(secondConversation.id()).hermesSessionId("fos-second-" + UUID.randomUUID()).costMode(CostMode.SUBSCRIPTION)
-            .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
-        var first = oldApproval(firstOrigin);
-        first.beginExecution(clock.instant());
-        first.awaitHuman("payment_auth", Duration.ofMinutes(30), clock.instant());
-        first.handOff(ActionHandoff.open(HandoffNeed.PAYMENT_AUTH, "TAB1", clock.instant()));
-        actions.saveAndFlush(first);
-        var second = oldApproval(secondOrigin);
-        second.beginExecution(clock.instant());
-        second.awaitHuman("payment_auth", Duration.ofMinutes(30), clock.instant());
-        second.handOff(ActionHandoff.open(HandoffNeed.PAYMENT_AUTH, "TAB2", clock.instant()));
-        actions.saveAndFlush(second);
-        jdbc.update("update connector_connection set connector_id='naver-shopping' where id=?", connectionId);
-        jdbc.update("update agent set profile_managed=true where id=?", firstOrigin.agentId());
-        when(orderChecks.check(any(ConnectorAction.class))).thenReturn(Result.CONFIRMED);
-
-        retirement.sweep();
-
-        assertThat(actions.findById(first.id()).orElseThrow().status()).isEqualTo(ActionStatus.SUCCEEDED);
-        assertThat(actions.findById(second.id()).orElseThrow().status()).isEqualTo(ActionStatus.SUCCEEDED);
-        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(firstOrigin.conversationId()).getLast().content())
-            .contains("결제 완료를 주문 내역에서 확인");
-        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(secondConversation.id()).getLast().content())
-            .contains("결제 완료를 주문 내역에서 확인");
-        reset(orderChecks);
-    }
-
-
-    @Test
-    @DisplayName("브라우저 차례를 못 얻은 결제 조회는 이전 담당과 주문 상태를 닫지 않고 미룬다")
-    void defersRetirementWhileBrowserIsHeld() {
-        var origin = owners.resolve(profile, session, session);
-        showCard(UUID.randomUUID().toString());
-        var card = onlyCard().offerId();
-        jdbc.update("update product_offer set connector_id='naver-shopping' where user_id=?", user.id());
-        jdbc.update("update connector_connection set connector_id='naver-shopping' where id=?", connectionId);
-        jdbc.update("update agent set profile_managed=true where id=?", origin.agentId());
-        var action = oldApproval(origin);
-        action.beginExecution(clock.instant());
-        action.awaitHuman("payment_auth", Duration.ofMinutes(30), clock.instant());
-        action.handOff(ActionHandoff.open(HandoffNeed.PAYMENT_AUTH, "TAB1", clock.instant()));
-        actions.saveAndFlush(action);
-        when(orderChecks.check(any(ConnectorAction.class))).thenReturn(Result.DEFERRED);
-        long before = messageCount();
-
-        retirement.sweep();
-
-        assertThat(actions.findById(action.id()).orElseThrow().status()).isEqualTo(ActionStatus.WAITING);
+        assertThatThrownBy(() -> offers.choose(user, card, new OfferChoice(0, Map.of("색상", "빨강"), 1)))
+            .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.PRODUCT_OFFER_NOT_FOUND));
         assertThat(storedStatus(card)).isEqualTo("OPEN");
-        assertThat(agents.findById(origin.agentId()).orElseThrow().enabled()).isTrue();
-        assertThat(bindings.findById(bindingId).orElseThrow().desiredEnabled()).isTrue();
-        assertThat(messageCount()).isEqualTo(before);
-        reset(orderChecks);
-    }
-
-
-    @Test
-    @DisplayName("브라우저 차례를 여섯 번 연속 얻지 못하면 결과 모름으로 닫고 재주문을 막는다")
-    void closesAfterBrowserTurnDeferralLimit() {
-        var origin = owners.resolve(profile, session, session);
-        jdbc.update("update connector_connection set connector_id='naver-shopping' where id=?", connectionId);
-        jdbc.update("update agent set profile_managed=true where id=?", origin.agentId());
-        var action = oldApproval(origin);
-        action.beginExecution(clock.instant());
-        action.awaitHuman("payment_auth", Duration.ofMinutes(30), clock.instant());
-        action.handOff(ActionHandoff.open(HandoffNeed.PAYMENT_AUTH, "TAB1", clock.instant()));
-        actions.saveAndFlush(action);
-        when(orderChecks.check(any(ConnectorAction.class))).thenReturn(Result.DEFERRED);
-
-        for (int attempt = 0; attempt < 6; attempt++) {
-            retirement.sweep();
-        }
-
-        assertThat(actions.findById(action.id()).orElseThrow().status()).isEqualTo(ActionStatus.UNKNOWN);
-        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(origin.conversationId()).getLast().content())
-            .contains("다시 주문하지 말고");
-        reset(orderChecks);
-    }
-
-
-    @Test
-    @DisplayName("확인되지 않은 기존 결제는 기본 비서에게 다시 맡기라고 안내하지 않는다")
-    void unknownPaymentDoesNotInviteReorder() {
-        var origin = owners.resolve(profile, session, session);
-        jdbc.update("update connector_connection set connector_id='naver-shopping' where id=?", connectionId);
-        jdbc.update("update agent set profile_managed=true where id=?", origin.agentId());
-        var waiting = oldApproval(origin);
-        waiting.beginExecution(clock.instant());
-        waiting.unknown(clock.instant());
-        actions.saveAndFlush(waiting);
-        jdbc.update("update connector_connection set connector_id = 'naver-shopping' where id = ?", connectionId);
-        jdbc.update("update agent set profile_managed = true where id = ?", origin.agentId());
-        retirement.sweep();
-        var result = actions.findById(waiting.id()).orElseThrow();
-        assertThat(result.status()).isEqualTo(ActionStatus.UNKNOWN);
-        assertThat(purchaseMessages.findByConversationIdOrderByIdAsc(origin.conversationId()).getLast().content())
-            .contains("다시 주문하지 말고").doesNotContain("다시 부탁해");
-        assertThat(subtaskStatus()).isEqualTo("STOPPED");
-        assertThat(agents.findById(origin.agentId()).orElseThrow().enabled()).isFalse();
-        assertThat(bindings.findById(bindingId).orElseThrow().desiredEnabled()).isFalse();
+        var decision = publicPolicy.decide(profile, session, session, UUID.randomUUID().toString(),
+            "mcp__naver_shopping__find_products", "find_products", "{}");
+        assertThat(decision.allowed()).isFalse();
+        assertThat(decision.actionId()).isNull();
+        assertThat(decision.message()).contains("접수가 끝났어요");
     }
 
 

@@ -2,9 +2,10 @@ import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import { waitForStartComposer } from "./helpers.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
-// 화면 틀의 다섯 곳을 본다(docs/features/chat/single-chat-ui/spec.md 의 REQ1-REQ4, design 「화면 틀(PR1)」, todo-screen spec REQ1).
+// 화면 틀의 네 곳을 본다(docs/features/chat/single-chat-ui/spec.md 의 REQ1-REQ4, design 「화면 틀(PR1)」, todo-screen spec REQ1,
+// task-catalog spec REQ26, REQ27).
 
-const PLACE_LABELS = ["대화", "할 일", "맡길 일", "연결", "설정"];
+const PLACE_LABELS = ["대화", "할 일", "연결", "설정"];
 
 function places(page: Page) {
   return page.getByRole("navigation", { name: "주요 화면" });
@@ -15,7 +16,7 @@ async function send(page: Page, text: string): Promise<void> {
   await page.getByRole("button", { name: "보내기" }).click();
 }
 
-test("두 폭 모두 다섯 곳이 이 순서로 하나만 보이고 대화 목록과 새 대화, 대화 검색이 없다 @both", async ({
+test("두 폭 모두 네 곳이 이 순서로 하나만 보이고 대화 목록과 새 대화, 대화 검색이 없다 @both", async ({
   page,
 }, testInfo) => {
   await page.goto("/");
@@ -53,7 +54,7 @@ test("두 폭 모두 다섯 곳이 이 순서로 하나만 보이고 대화 목�
   ).toBeLessThanOrEqual(viewport.width);
 });
 
-test("다섯 곳을 오가면 그 곳이 골라지고 「대화」 로 돌아오면 기본 대화가 열린다 @both", async ({
+test("네 곳을 오가면 그 곳이 골라지고 「대화」 로 돌아오면 기본 대화가 열린다 @both", async ({
   page,
 }) => {
   await page.goto("/");
@@ -76,13 +77,20 @@ test("다섯 곳을 오가면 그 곳이 골라지고 「대화」 로 돌아오
   await expect(
     places(page).getByRole("link", { name: /^할 일/ }),
   ).toHaveAttribute("aria-current", "page");
-  await places(page).getByRole("link", { name: "맡길 일" }).click();
-  await expect(page).toHaveURL(/\/use-cases$/);
-  await expect(
-    page.getByRole("heading", { name: "맡길 일", level: 1 }),
-  ).toBeVisible();
   await places(page).getByRole("link", { name: "대화" }).click();
   await expect(page).toHaveURL(room);
+});
+
+test("없앤 옛 맡길 일 주소는 다른 곳으로 넘기지 않고 모르는 주소와 같은 찾을 수 없는 화면이다", async ({
+  page,
+}) => {
+  const unknown = await page.goto("/no-such-place");
+  expect(unknown?.status()).toBe(404);
+  const notFound = await page.locator("body").innerText();
+  const old = await page.goto("/use-cases");
+  expect(old?.status()).toBe(404);
+  await expect(page).toHaveURL(/\/use-cases$/);
+  expect(await page.locator("body").innerText()).toBe(notFound);
 });
 
 test("기본 대화에서 보내면 같은 주소에 남고 새로 고쳐도 이어진다 @both", async ({

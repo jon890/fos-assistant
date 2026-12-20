@@ -80,7 +80,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 평가 전용 사용자 준비가 사용자, 두 에이전트, 미리 넣는 기억을 하나씩 만들고, 기본 도구와 그림·사진 도구를 실행 공간 안에서만
+ * 평가 전용 사용자 준비가 사용자, 에이전트, 미리 넣는 기억을 하나씩 만들고, 기본 도구와 그림·사진 도구를 실행 공간 안에서만
  * 켜는지 본다. 첫 로그인의 기본 도구 쓰기와 겹쳐도 이름이 빠지지 않는지도 본다.
  *
  * <p>Hermes 대시보드와 toolset 은 대역이고 우리 표는 실제 저장소를 쓴다.
@@ -94,7 +94,7 @@ class EvaluationUserServiceTest {
     private static final ConnectorManifest CAREER = new ConnectorManifest(
         EvaluationUserService.WRITE_TOOL_CONNECTOR,
         "커리어",
-        "",
+        "이력서 관리, 사용자가 맡긴 문서를 읽고 갱신합니다. 공고 추천과 면접 연습, 지원할 때 쓸 경력 근거를 함께 정리합니다.",
         List.of(new ConnectorField("github_token", "CAREER_GITHUB_TOKEN", "GitHub token", "", true, false, null, null)),
         "check_connection",
         "career",
@@ -393,7 +393,7 @@ class EvaluationUserServiceTest {
         jdbc.update("UPDATE agent_connector_binding SET apply_due_at = ?", Timestamp.from(Instant.parse("2020-01-01T00:00:00Z")));
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
             .thenReturn(new InstallResult(false, false));
-        assertThat(applier.applyDue()).isEqualTo(1);
+        assertThat(applier.applyDue()).isEqualTo(2);
 
         ConnectorConnection connection = connections.findByUserIdAndConnectorId(evaluation.id(), EvaluationUserService.WRITE_TOOL_CONNECTOR).orElseThrow();
         assertThat(connection.status()).isEqualTo(ConnectionStatus.READY);
@@ -405,7 +405,25 @@ class EvaluationUserServiceTest {
 
 
     @Test
-    @DisplayName("두 번 준비해도 커리어 연결과 바인딩이 하나씩이고 붙이기를 다시 보내지 않는다")
+    @DisplayName("기본 비서 연결만 성공하고 담당 연결이 거절되면 준비 상태에 담당이 빠졌다고 표시한다")
+    void reportsMissingSpecialist() throws InterruptedException {
+        careerInstalled();
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+            .thenReturn(new InstallResult(false, false, true))
+            .thenThrow(new ConnectorInstallConflict())
+            .thenReturn(new InstallResult(false, false));
+
+        service.prepare(admin, PROFILE);
+        awaitBackground();
+
+        jdbc.update("UPDATE agent_connector_binding SET apply_due_at = ?", Timestamp.from(Instant.parse("2020-01-01T00:00:00Z")));
+        assertThat(applier.applyDue()).isEqualTo(1);
+        assertThat(service.status(admin).missing()).containsExactly(Missing.CAREER_SPECIALIST.name());
+    }
+
+
+    @Test
+    @DisplayName("두 번 준비해도 같은 커리어 연결을 기본 비서와 비공개 담당에 한 번씩만 붙인다")
     void prepareTwiceKeepsOneConnection() throws InterruptedException {
         careerInstalled();
 
@@ -415,9 +433,34 @@ class EvaluationUserServiceTest {
 
         AppUser evaluation = evaluationUser();
         assertThat(connections.findAll()).filteredOn(connection -> evaluation.id().equals(connection.userId())).hasSize(1);
-        assertThat(bindings.findAll()).hasSize(1);
-        verify(connector, times(1))
+        Agent primary = service.primaryAgent(EvaluationUserService.asCurrentUser(evaluation)).orElseThrow();
+        Agent specialist = agentsOf(evaluation).stream().filter(agent -> "커리어 담당".equals(agent.name())).findFirst().orElseThrow();
+        assertThat(specialist.visibility()).isEqualTo(AgentVisibility.PRIVATE);
+        assertThat(specialist.description()).contains("공고 추천", "면접 연습");
+        assertThat(agentsOf(evaluation)).filteredOn(agent -> "커리어 담당".equals(agent.name())).hasSize(1);
+        assertThat(bindings.findByAgentId(primary.id())).hasSize(1);
+        assertThat(bindings.findByAgentId(specialist.id())).hasSize(1);
+        verify(connector, times(2))
             .bindConnector(anyString(), eq(EvaluationUserService.WRITE_TOOL_CONNECTOR), anyString(), anyString(), nullable(String.class));
+    }
+
+
+    @Test
+    @DisplayName("이미 준비한 기본 비서가 담당과 같은 이름이어도 별도의 커리어 담당을 준비한다")
+    void keepsPrimarySeparateFromSpecialist() throws InterruptedException {
+        when(connector.readCatalog()).thenReturn(List.of());
+        ReflectionTestUtils.setField(catalogCache, "readAt", null);
+        service.prepare(admin, PROFILE);
+        awaitBackground();
+        AppUser evaluation = evaluationUser();
+        service.namePrimary(EvaluationUserService.asCurrentUser(evaluation), "커리어 담당");
+
+        careerInstalled();
+        service.prepare(admin, PROFILE);
+        awaitBackground();
+
+        assertThat(agentsOf(evaluation)).filteredOn(agent -> "커리어 담당".equals(agent.name()))
+            .hasSize(2).allSatisfy(agent -> assertThat(bindings.findByAgentId(agent.id())).hasSize(1));
     }
 
 
@@ -447,7 +490,7 @@ class EvaluationUserServiceTest {
         awaitBackground();
 
         assertThat(prepared.ready()).isFalse();
-        assertThat(bindings.findAll()).singleElement().extracting(ConnectorBinding::status).isEqualTo(BindingStatus.PENDING);
+        assertThat(bindings.findAll()).hasSize(2).extracting(ConnectorBinding::status).containsOnly(BindingStatus.PENDING);
         assertThat(service.status(admin).missing()).containsExactly(Missing.WRITE_TOOL_RESTART_REQUIRED.name());
     }
 
@@ -493,7 +536,7 @@ class EvaluationUserServiceTest {
         assertThat(service.status(admin).missing()).containsExactly(Missing.WRITE_TOOL_UNBOUND.name());
 
         assertThat(service.prepare(admin, PROFILE).missing()).containsExactly(Missing.WRITE_TOOL_APPLYING.name());
-        assertThat(bindings.findAll()).hasSize(1);
+        assertThat(bindings.findAll()).hasSize(2);
     }
 
 

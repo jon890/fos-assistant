@@ -280,6 +280,7 @@ class PaymentRemindersTest extends ProductOfferTestBase {
         resumes.endStale(now.plus(Duration.ofMinutes(31)));
         todos.resume(user.id(), paymentTodo().publicId());
 
+        judgeOrdersAs("FOUND");
         flows.report(user.id(), conversationId(), null, flowOf(waiting).lookup().lookupId(),
             new PaymentOrderReport(true, List.of(paidLine(now.plusSeconds(5)))));
 

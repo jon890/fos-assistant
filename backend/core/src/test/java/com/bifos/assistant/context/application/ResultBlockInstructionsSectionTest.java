@@ -26,4 +26,12 @@ class ResultBlockInstructionsSectionTest {
             .contains("상품 항목의 image 에는 그 상품 화면이나 검색 결과에서 읽은 그 상품의 대표 사진 주소를 https 로 쓴다")
             .contains("사진 주소를 확인하지 못했으면 image 를 빼고");
     }
+
+
+    @Test
+    @DisplayName("상품 비교에 위임 결과의 주소와 값, 배송비, 단가와 묶음 수량을 함께 보이라고 한다")
+    void preservesProductEvidenceInFinalAnswer() {
+        assertThat(ResultBlockInstructions.SECTION)
+            .contains("href 에 확인한 상품 상세 주소", "배송비와 단가", "위임 결과의 상품 카드에 있는 주소와 값", "팩 수와 팩당 개수", "총수량");
+    }
 }

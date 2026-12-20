@@ -24,7 +24,9 @@ test("기억을 옮기는 안내를 펼치고 프롬프트 원문을 복사한�
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/memory");
 
-  const summary = page.getByText("다른 서비스에서 옮겨 오기", { exact: true });
+  const summary = page.getByRole("button", {
+    name: "다른 서비스에서 옮겨 오기",
+  });
   const prompt = page.getByText(
     /^저에 대해 알고 있는 정보를 아래 항목별로 빠짐없이 정리해 주세요\./,
   );
@@ -68,6 +70,6 @@ test("작업 지식 화면에는 기억을 옮기는 안내를 두지 않는다"
     "page",
   );
   await expect(
-    page.getByText("다른 서비스에서 옮겨 오기", { exact: true }),
+    page.getByRole("button", { name: "다른 서비스에서 옮겨 오기" }),
   ).toHaveCount(0);
 });

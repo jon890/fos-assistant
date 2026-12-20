@@ -182,7 +182,7 @@ public class AgentPendingToolsets {
             agents.writePendingDefaultToolsets(agentId, null);
             return;
         }
-        // 실행 공간 정책을 설치하지 않는 로컬 스택에서는 기다리던 도구 중 실행 공간이 필요 없는 것만 켠다.
+        // 로컬 실행 공간 기본 도구 설정이 꺼져 있으면 기다리던 도구 중 실행 공간이 필요 없는 것만 켠다.
         List<String> eligible = sandboxDefaultsEnabled ? names : AgentToolPolicy.withoutSandboxToolsets(names);
         PendingToolsetOutcome outcome = eligible.isEmpty()
             ? PendingToolsetOutcome.NOT_ALLOWED

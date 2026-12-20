@@ -180,7 +180,7 @@ class SyntheticOrdersTest {
     private void provideBook() {
         var book = new Playbook("naver-shopping", "쇼핑", List.of(), null,
             List.of(new Playbook.Section("browser-search", "검색", "main", "검색 요령")));
-        when(books.find("naver-shopping")).thenReturn(Optional.of(new PlaybookSite(book, Map.of("main", new PlaybookFile(1L, "main", "", 5, null)))));
+        when(books.findAvailable("naver-shopping")).thenReturn(Optional.of(new PlaybookSite(book, Map.of("main", new PlaybookFile(1L, "main", "", 5, null)))));
     }
 
 

@@ -132,6 +132,22 @@ class LoginJudgeTest {
 
 
     @Test
+    @DisplayName("링크가 많은 로그인 화면의 요약은 빈 속성을 빼고 모든 요소와 제공자 단추를 남긴다")
+    void keepsAllElementsByOmittingEmptyAttributes() {
+        List<LoginScreenDigest.Element> elements = new ArrayList<>(SCREEN.elements());
+        elements.add(new LoginScreenDigest.Element(3, "button", "button", "", "Google로 계속"));
+        IntStream.range(10, 150).forEach(n -> elements.add(new LoginScreenDigest.Element(n, "a", "", "", "메뉴 " + n)));
+        LoginScreenDigest screen = new LoginScreenDigest(SCREEN.url(), "", 1, SCREEN.texts(), elements, List.of());
+        String answer = "{\"login\":true,\"stage\":\"credentials\",\"password\":1,\"providers\":[{\"n\":3,\"site\":\"google.com\"}]}";
+
+        Optional<LoginJudgment> judged = judge(answer).judge(ask(11L, List.of()), screen);
+
+        assertThat(judged.orElseThrow().providers()).containsExactly(new LoginJudgment.Provider(3, "google.com"));
+        assertThat(runs.getFirst().input()).contains("메뉴 149").doesNotContain("\"role\":\"\"");
+    }
+
+
+    @Test
     @DisplayName("글을 다 덜어도 16KB 를 넘는 큰 화면은 로그인 칸을 남기고 요소를 덜어 판단하고, 로그인 화면이 아니라는 답이나 끝 답은 쓴다")
     void bigScreenTrimsElementsForEndAnswers() {
         Optional<LoginJudgment> judged = judge("{\"login\": false}").judge(ask(11L, List.of()), bigScreen());
