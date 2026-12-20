@@ -1,9 +1,9 @@
-"""Hermes 승인 관문이 여는 동작을 hook 에서 바로 막는다(스펙 hermes-upgrade REQ5, DECISION8).
+"""실행 공간 밖의 Hermes 승인 관문 동작과 비밀값 경로, 호스트 화면 조작을 hook 에서 막는다.
 
 Hermes v0.23 은 `/v1/runs` 실행에 승인 알림 경로가 없으면 셸 판정(`check_all_command_guards`)과 승인 관문
 (`_run_approval_gate`)을 profile 의 `approvals.unattended_mode` 로 바로 정한다. docker 실행 공간 profile 은 그 값이 `approve` 라
-셸 위험 명령, 승인이 필요한 파일 쓰기, `computer_use` 가 사람 없이 열린다. Control Plane 은 Hermes 승인 카드에
-답하지 않으므로 hook 에서 먼저 막는다.
+셸 위험 명령, 승인이 필요한 파일 쓰기, `computer_use` 가 사람 없이 열린다. Docker 실행 공간의 셸과 파일 쓰기는
+허용하되 비밀값 경로와 호스트 화면 조작은 막는다. 실행 공간 밖에서는 기존 승인 판정을 따른다.
 
 판정은 Hermes 의 함수를 그대로 부른다. 패턴을 복제하면 Hermes 를 올릴 때마다 어긋난다.
 기대는 지점은 `hermes/tests/hermes_contract.py` 의 `APPROVAL_GUARD` 와 `APPROVAL_WRITE_POINTS` 가 선언한다.
@@ -13,6 +13,7 @@ Hermes v0.23 은 `/v1/runs` 실행에 승인 알림 경로가 없으면 셸 판�
 from __future__ import annotations
 
 import importlib
+import re
 
 from .connector_policy import _block
 from .context import logger
@@ -27,12 +28,19 @@ DANGEROUS_COMMAND_MESSAGE = alternative("이 명령은 위험 명령으로 분�
                                         "막히지 않은 다른 명령이나 도구로 같은 일을 한다")
 APPROVAL_WRITE_MESSAGE = alternative("이 경로는 쓰려면 사람의 승인이 필요해 쓰지 않는다. "
                                      "다시 부르지 않고 셸이나 코드 실행으로 우회하지도 않는다.",
-                                     "승인이 필요 없는 다른 경로로 같은 일을 한다")
+                                     "승인이 필요 없는 별도 파일에서 할 수 있는 작업만 한다")
+SECRET_PATH_MESSAGE = ask_user("비밀값이 있는 경로다. 그 파일은 어떤 도구로도 읽거나 쓰지 않는다.")
 COMPUTER_USE_MESSAGE = alternative("이 환경에서는 화면 조작 도구를 쓰지 않는다. 다시 부르지 않는다.",
                                    "막히지 않은 다른 명령이나 도구로 같은 일을 한다")
 
 # Hermes 의 도구 처리기가 `task_id` 가 비면 쓰는 값이다(`tools/file_tools.py` 의 `_handle_write_file`).
 DEFAULT_TASK_ID = "default"
+
+# profile 비밀값과 플러그인 값 파일은 실행 공간에도 넣지 않는다. 명시적으로 가리키는 호출도 막는다.
+_SECRET_REFERENCE = re.compile(
+    r"(?:\.hermes/(?:profiles/[^/\s\"'`]+/)?|\$\{?HERMES_HOME\}?/)(?:\.op)?\.env(?![\w.-])"
+    r"|(?<![\w.-])(?:\.fos-connectors\.json|connector-vault)(?![\w.-])"
+)
 
 
 def approval_guard(tool_name: str, args, task_id: str):
@@ -40,44 +48,69 @@ def approval_guard(tool_name: str, args, task_id: str):
     if tool_name == COMPUTER_USE_TOOL:
         return _block(COMPUTER_USE_MESSAGE)
     if tool_name == TERMINAL_TOOL:
-        return _guard(_terminal_blocked, args, task_id, DANGEROUS_COMMAND_MESSAGE)
+        return _guard(_terminal_block_message, args, task_id, DANGEROUS_COMMAND_MESSAGE)
     if tool_name in FILE_WRITE_TOOLS:
-        return _guard(lambda value, task: _write_blocked(tool_name, value, task), args, task_id,
+        return _guard(lambda value, task: _write_block_message(tool_name, value, task), args, task_id,
                       APPROVAL_WRITE_MESSAGE)
     return None
 
 
 def _guard(check, args, task_id, message):
     try:
-        blocked = check(args, task_id or DEFAULT_TASK_ID)
+        reason = check(args, task_id or DEFAULT_TASK_ID)
     except Exception as exc:  # noqa: BLE001 - 판정하지 못하면 닫힌 쪽으로 막는다
         # 예외 본문에 명령이나 경로가 섞일 수 있어 종류만 남긴다.
         logger.warning("fos-ctx: 승인 관문 대상인지 판정하지 못했다: %s", type(exc).__name__)
         return _block(message)
-    return _block(message) if blocked else None
+    return _block(reason) if reason else None
 
 
-def _terminal_blocked(args, _task_id) -> bool:
-    """Hermes 가 위험하다고 분류한 명령인가. `command_allowlist` 는 보지 않는다(스펙 DECISION18)."""
+def _terminal_block_message(args, _task_id) -> str | None:
+    """비밀값 경로를 가리키거나 실행 공간 밖에서 위험한 명령이면 차단 글을 돌려준다."""
     command = args.get("command") if isinstance(args, dict) else None
     if not isinstance(command, str):
         # 명령이 없는 호출은 Hermes 의 처리기가 거절한다.
-        return False
+        return None
+    if _secret_referenced(command):
+        return SECRET_PATH_MESSAGE
+    if _in_sandbox():
+        return None
     detection = importlib.import_module("tools.approval_detection")
-    return bool(detection.detect_dangerous_command(command)[0])
+    return DANGEROUS_COMMAND_MESSAGE if detection.detect_dangerous_command(command)[0] else None
 
 
-def _write_blocked(tool_name: str, args, task_id: str) -> bool:
-    """대상 경로 가운데 하나라도 Hermes 가 승인을 요구하는 경로인가. 경로를 모으는 방법은 Hermes 의 처리기와 같다."""
-    file_safety = importlib.import_module("agent.file_safety")
-    approval_key = file_safety.write_approval_key
+def _write_block_message(tool_name: str, args, task_id: str) -> str | None:
+    """대상 경로 하나라도 비밀값이거나 실행 공간 밖의 승인 경로이면 차단 글을 돌려준다."""
     if not isinstance(args, dict):
-        return False
+        return None
     paths = _write_paths(tool_name, args)
     if not paths:
-        return False
+        return None
     guards = importlib.import_module("tools.file_tools_write_guards")
-    return any(approval_key(guards._resolved_or_raw(path, task_id)) for path in paths)
+    resolved = [guards._resolved_or_raw(path, task_id) for path in paths]
+    if any(_secret_referenced(path) for path in paths + resolved):
+        return SECRET_PATH_MESSAGE
+    if _in_sandbox():
+        return None
+    file_safety = importlib.import_module("agent.file_safety")
+    return APPROVAL_WRITE_MESSAGE if any(file_safety.write_approval_key(path) for path in resolved) else None
+
+
+def _in_sandbox() -> bool:
+    """Hermes 가 현재 실행에 묶은 정책만 본다. 없거나 읽지 못한 정책은 격리로 보지 않는다."""
+    terminal_scope = importlib.import_module("tools.terminal_scope")
+    policy = terminal_scope.get_terminal_scope()
+    return isinstance(policy, dict) and policy.get("TERMINAL_ENV") == "docker"
+
+
+def _secret_referenced(value: str) -> bool:
+    if _SECRET_REFERENCE.search(value):
+        return True
+    from hermes_constants import get_hermes_home
+
+    home = get_hermes_home()
+    return any(re.search(re.escape(str(home / name)) + r"(?![\w.-])", value)
+               for name in (".env", ".op.env"))
 
 
 def _write_paths(tool_name: str, args: dict) -> list:
