@@ -1,5 +1,7 @@
 # 비서 웹에서 원티드·LinkedIn 프로필 반영: 커리어 플러그인과 「내 브라우저」 로 칸을 넣고 다시 읽는다
 
+> 2026-12-17 사용자 결정으로 원티드 이력서 조회와 반영은 [공용 playbook 과 범용 브라우저 흐름](flow.md#원티드)으로 옮겼다. 원티드 전용 도구와 중계에 관한 아래 내용은 구현 당시의 기록이다.
+
 확인: 2026-12-01
 
 옮긴 출처: fos-agents 의 `career-os/docs/features/profile-browser-sync/spec.md`(2026-11-20 확인). fos-agents 를 닫으며 이 저장소로 옮겼고, 원티드 부분은 그때의 결정에 맞췄다. <!-- ref-ignore: 닫은 fos-agents 저장소의 옛 경로다 -->

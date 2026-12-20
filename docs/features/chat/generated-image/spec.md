@@ -150,3 +150,7 @@ PR5 와 PR6 이 이 둘을 고친다.
 | DECISION19 | domain-policy | 이미지 도구가 올린 사진을 입력으로 받는 길과 권한 확인을 PR3 의 기술 설계가 새 ADR 로 남긴다 | [`attachment.md`](../attachment/flow.md) 의 "사진 첨부" |
 | DECISION34, DECISION35, DECISION36 | domain-policy | 바깥 주소의 사진을 받는 범위와 내부망 차단을 [ADR-20261120 / image-source](../../../adr/ADR-20261120-image-source.md) 에 더할지 새 ADR 로 둘지는 PR5 의 기술 설계가 정한다 | 이 스펙 |
 
+
+## 만든 그림 확인 (2026-12-21)
+
+비서는 방금 만든 그림과 이 대화의 지난 그림을 `vision_analyze` 에 제목으로 가리켜 검수할 수 있다. 첨부 사진도 번호로 가리킬 수 있고, 이 대화에서 접근할 수 없는 사진이나 지운 그림은 분석 없이 까닭을 알린다.

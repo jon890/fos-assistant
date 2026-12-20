@@ -23,7 +23,7 @@ from .common import (
 from .connector_launch import _is_launcher, _is_relay, _launcher_current, _launcher_inner, _relay_server, _relay_values_url
 from .connector_manifest import _connector_manifest, _connector_roots, _server_matches
 from .connector_remote import _is_remote, _is_remote_relay, _remote_header_env, _remote_relay_server
-from .connector_schema import CONNECTOR_STATE
+from .connector_schema import CONNECTOR_STATE, OWNER_BROWSER_VALUE_RE
 from .connector_state import (CONNECTOR_DETACHED, CONNECTOR_TOOL_MAP, _bind_entry_env, _connector_state,
                               _connector_tool_map, _detached_servers, _restore_binding_files, _tool_map_bytes)
 from .connector_vault import _count_vault_leftovers
@@ -55,6 +55,7 @@ def _migrate_bindings() -> dict:
     from hermes_cli.profiles import get_profile_dir, list_profile_names
 
     counts = dict.fromkeys(BINDING_MIGRATION_COUNTS, 0)
+    retired_browser_count = 0
     left = {}
     for name in sorted(list_profile_names()):
         profile_dir = get_profile_dir(name)
@@ -74,6 +75,9 @@ def _migrate_bindings() -> dict:
             except Exception as error:
                 logger.warning("dashboard-profile-api: 바인딩 이관 실패 id=%s exception=%s", plugin, type(error).__name__)
                 outcome = "left"
+            if outcome == "retired_browser":
+                retired_browser_count += 1
+                outcome = "moved"
             counts[outcome] += 1
             if outcome == "left":
                 left[plugin] = left.get(plugin, 0) + 1
@@ -85,6 +89,8 @@ def _migrate_bindings() -> dict:
                        ", ".join("%s %d" % item for item in sorted(left.items())))
     if counts["moved"]:
         logger.warning("dashboard-profile-api: 바인딩 %d 개를 실행기 정의로 옮겼다. gateway 재시작이 필요하다", counts["moved"])
+    if retired_browser_count:
+        logger.info("dashboard-profile-api: 폐기한 브라우저 중계 변수 %d 건을 정리했다", retired_browser_count)
     return counts
 
 
@@ -114,7 +120,8 @@ def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | No
     `relay_url` 을 주면(원격 purge) 원격 바인딩을 그 Control Plane 중계 주소의 헤더 없는 정의로 바꾸고 `.env` 사본을 지운다.
     주지 않으면 원격 바인딩은 사본 정의든 중계 정의든 손대지 않는다(같은 설계의 「PR3 원격 중계」).
     `write` 가 거짓이면 쓰지 않고 결과만 낸다(purge 가 모든 profile 을 먼저 검사한다).
-    결과는 `BINDING_MIGRATION_COUNTS` 의 이름 하나다. 바인딩 설치(`_connector_bind_config`)를 다시 돌리지 않는다.
+    기동 때 폐기한 브라우저 중계 변수를 뺀 경우 `retired_browser` 로 돌려주고, 나머지는 `BINDING_MIGRATION_COUNTS` 의 이름이다.
+    바인딩 설치(`_connector_bind_config`)를 다시 돌리지 않는다.
     스킬, hook plugin 파일, 도구 목록의 검사가 거절해 풀 수 있는 바인딩의 사본이 남는 일이 없게 하려는 것이다.
     바꾸는 파일은 `config.yaml` 의 그 서버, 소유 기록의 그 항목, 이름 대응, `.env` 의 그 칸 줄뿐이다.
     """
@@ -144,14 +151,22 @@ def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | No
         if target is server and len(kept_lines) == len(env_lines) and _tool_map_current(originals, detached_path):
             return "kept"
         return _write_target(profile_dir, plugin, entry, target, originals, kept_lines, detached_path, write)
-    if values_url is None:
+    startup = values_url is None
+    if startup:
         values_url = _relay_values_url(server)
     relay = values_url is not None
-    if (_is_launcher(server) and _is_relay(server) == relay and _relay_values_url(server) == values_url
+    retired_env = manifest.get("retired_owner_browser_env") if manifest is not None else None
+    has_retired_env = retired_env is not None and retired_env in server["env"]
+    if (not has_retired_env and _is_launcher(server) and _is_relay(server) == relay and _relay_values_url(server) == values_url
             and len(kept_lines) == len(env_lines) and (manifest is None or _launcher_current(manifest, server))
             and (not relay or _tool_map_current(originals, detached_path))):
         return "kept"
     legacy = _launcher_inner(server)
+    if has_retired_env:
+        value = legacy["env"].get(retired_env)
+        if value is None or (value != "" and not OWNER_BROWSER_VALUE_RE.fullmatch(value)):
+            return "left"
+        legacy = {**legacy, "env": {key: value for key, value in legacy["env"].items() if key != retired_env}}
     if manifest is None or manifest["transport"] != "stdio" or not _server_matches(manifest, legacy):
         # 지금 manifest 와 다른 기록은 실행기 정의로 펼 칸 대응을 알 수 없다. 다시 연결하면 새 정의로 설치된다.
         return "left"
@@ -163,14 +178,15 @@ def _migrate_binding(profile_dir, plugin: str, entry: dict, values_url: str | No
         return "left"
     if relay:
         # 중계 정의는 값을 Hermes 쪽에 두지 않는다.
-        target = (server if _is_relay(server) and _relay_values_url(server) == values_url
+        target = (server if not has_retired_env and _is_relay(server) and _relay_values_url(server) == values_url
                   and _launcher_current(manifest, server)
                   else _relay_server(manifest, legacy, entry["vault"], values_url))
     else:
         # 옛 `${이름}` 정의와 옛 보관 파일 정의다. 실행기는 보관 파일 정의를 띄우지 않으므로(PR2) 새로 쓰지 않고 남긴다.
         # 그 연결은 Control Plane 의 옮기기가 중계 정의로 바꾼다(docs/features/platform/user-secret-store/design.md 의 「배포 때 옮기기」).
         return "left"
-    return _write_target(profile_dir, plugin, entry, target, originals, kept_lines, detached_path, write)
+    result = _write_target(profile_dir, plugin, entry, target, originals, kept_lines, detached_path, write)
+    return "retired_browser" if startup and has_retired_env and result == "moved" else result
 
 
 def _remote_relay_target(manifest, plugin: str, entry: dict, originals: dict, relay_url: str):

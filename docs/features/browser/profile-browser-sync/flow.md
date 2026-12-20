@@ -15,10 +15,12 @@ flowchart TD
   ask[사용자가 대화에서 프로필 반영을 부탁한다]:::web
   skill[career-connector 스킬이 사이트마다 순서를 시킨다]:::hermes
   site{어느 사이트인가}:::hermes
-  wread[get_wanted_resume 로 이력서를 읽는다]:::plugin
+  wbook[공용 playbook 을 읽는다]:::hermes
+  wread[범용 브라우저로 목록과 이력서를 읽는다]:::cp
+  wlogin[사용자가 로그인하고 완료한다]:::web
   wtable[원고와 다른 칸만 변경 전후 표로 보인다]:::web
-  wapprove[update_wanted_resume 승인 카드 한 장]:::web
-  wrun[칸마다 지문을 대조해 넣고 다시 읽어 확인한다]:::plugin
+  wapprove[사용자가 공개될 변경을 승인한다]:::web
+  wrun[범용 브라우저로 칸마다 대조해 넣고 다시 읽는다]:::cp
   lread[범용 브라우저 도구로 프로필 화면을 읽는다]:::cp
   ltable[다른 칸만 절마다 표로 보이고 첫 절을 채운다]:::web
   lfill[편집 화면을 열어 칸을 채운다]:::cp
@@ -28,7 +30,12 @@ flowchart TD
   writeback[넣은 칸만 원고에 옮기고 무엇을 바꿨는지 알린다]:::hermes
 
   ask --> skill --> site
-  site -- 원티드 --> wread --> wtable --> wapprove --> wrun --> writeback
+  site -- 원티드 --> wbook --> wread
+  wread -- 로그인 필요 --> wlogin --> wread
+  wread -- 이력서 확인 --> wtable --> wapprove
+  wapprove -- 승인 --> wrun --> writeback
+  wapprove -- 그만 --> halt
+  wrun -- 불일치 --> halt
   site -- LinkedIn --> lread --> ltable --> lfill --> lask
   lask -- 저장 --> lsave --> lfill
   lask -- 그만 --> halt
@@ -38,30 +45,27 @@ flowchart TD
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d
   classDef hermes fill:#fef3c7,stroke:#b45309
-  classDef plugin fill:#fce7f3,stroke:#be185d
 ```
 
-색은 층이다. 파랑은 화면, 초록은 Control Plane, 노랑은 Hermes 와 그 안의 모델, 분홍은 플러그인이다.
+색은 층이다. 파랑은 화면, 초록은 Control Plane, 노랑은 Hermes 와 그 안의 모델이다.
 
 | 단계 | 맡는 층 | 자세한 절 |
 | --- | --- | --- |
-| 원티드 읽기와 반영 | 플러그인 | [원티드](#원티드) |
+| 원티드 읽기와 반영 | 공용 작업 지식과 범용 브라우저 도구 | [원티드](#원티드) |
 | LinkedIn 읽기와 반영 | Control Plane 의 범용 브라우저 도구, Hermes 의 스킬 | [LinkedIn](#linkedin), [에이전트의 내 브라우저 조작 흐름](../agent-browser/flow.md#도구) |
 
 ## 멈춤과 실패
 
-- 원티드는 칸마다 넣기 직전 값이 승인 때와 다르거나 넣은 뒤 다시 읽은 값이 다르면 그 칸에서 멈추고 칸별 결과를 돌려준다.
+- 원티드는 칸마다 넣기 직전 값이 승인 때와 다르거나 넣은 뒤 다시 읽은 값이 다르면 그 칸에서 멈춘다.
 - LinkedIn 은 조작 실패, "그만", 대조 불일치에서 그 절에서 멈추고 남은 절은 넣지 않는다.
-- 로그인이 풀렸으면 원티드 읽기는 화면 넘기기 카드를 띄우고, LinkedIn 은 칸을 넣지 않고 멈춘다.
+- 원티드는 로그인 카드로 넘긴 뒤 화면을 다시 읽는다. LinkedIn 은 칸을 넣지 않고 멈춘다.
 
 ## 원티드
 
-- 에이전트 스킬 `career-connector` 의 「원티드 프로필 반영」 이 순서를 시킨다. 읽기 도구 `get_wanted_resume` 로 이력서를 읽고, 원고 `wanted.md` 와 다른 칸만 표로 보이고, 쓰기 도구 `update_wanted_resume` 의 승인 카드 한 장으로 반영한 뒤, 넣은 칸만 원고에 옮긴다.
-- 다루는 칸은 간단 소개와 경력 프로젝트의 제목, 본문, 시작월, 종료월이다. 기술, 링크, AI 활용 경험은 읽기만 하고 화면에서 직접 고치라고 알린다.
-- 이력서 목록은 원티드 목록 화면이 부르는 목록 API 로 읽는다. 여럿이면 고르게 한다.
-- 실행은 칸마다 넣기 직전 서버 값의 지문을 승인 때와 대조하고, 넣은 뒤 서버에서 다시 읽어 글자 단위로 확인한다. 다르거나 실패하면 그 칸에서 멈추고 칸별 결과를 돌려준다.
-- 로그인이 풀렸으면 읽기는 화면 넘기기 카드를 띄운다. 승인한 실행은 넘기기 대신 멈춘 결과를 내고, 비서가 다시 읽어 카드를 띄운다.
-- 화면이나 API 가 예상과 다르면 읽기는 `CAREER_WANTED_PAGE_CHANGED` 와 멈춘 단계 `stage` 를 낸다.
+- 공용 작업 지식의 `wanted-co-kr` playbook 을 읽고 범용 브라우저로 이력서를 연다. 이력서가 여럿이면 제목과 화면에 보이는 수정일을 알려 사용자가 고르게 한다.
+- 자기소개와 경력 프로젝트의 제목, 본문, 시작월, 종료월을 원고 `wanted.md` 와 비교한다. 기술, 링크, AI 활용 경험은 비교만 하고 화면에서 직접 고치라고 안내한다.
+- 사용자가 변경을 승인하면 입력 직전에 지금 값을 대조하고 칸마다 반영한 뒤 이력서를 다시 읽는다. 저장이 확인된 칸만 원고에 반영한다.
+- `https://www.wanted.co.kr/cv/list` 에서 공개 소개 화면이 보이면 Wanted OneID 로그인 카드로 넘긴다. 인증을 시작하는 주소는 공용 playbook 에 있고, 사용자가 로그인을 마치면 이력서 목록을 다시 연다.
 
 ## LinkedIn
 

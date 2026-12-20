@@ -18,6 +18,9 @@ import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
+import com.bifos.assistant.runtime.application.dto.RunEvent;
+import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -113,6 +116,9 @@ class McpFollowUpDirectToolTest {
 
     @Autowired
     FollowUpService followUpService;
+
+    @Autowired
+    BrowserToolSites toolDetails;
 
     @Autowired
     ProactiveCheckRepository checks;
@@ -291,7 +297,7 @@ class McpFollowUpDirectToolTest {
         JsonNode listed = call("follow_up_list", json.createObjectNode());
         assertThat(text(listed)).contains(TITLE, onlyRow().publicId().toString(), "2026-12-05 09:00 (Asia/Seoul)");
 
-        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", "병원 예약"));
+        JsonNode result = callDoneAndCheckRecordedStatus("병원 예약", "done");
 
         assertThat(isError(result)).as(text(result)).isFalse();
         assertThat(text(result)).contains("\"status\":\"done\"", "/now", TITLE, "다시 적는다").doesNotContain("되돌릴 수 있다");
@@ -394,7 +400,7 @@ class McpFollowUpDirectToolTest {
         askedByHuman();
         toolStarted(run.id(), "web_search");
 
-        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", "병원 예약"));
+        JsonNode result = callDoneAndCheckRecordedStatus("병원 예약", "confirm");
 
         assertThat(isError(result)).as(text(result)).isFalse();
         assertThat(text(result)).contains("\"status\":\"confirm\"", "끝내지 않았다", "끝냈다고 말하지 않고", "work_tree_list", "finished", TITLE);
@@ -880,6 +886,19 @@ class McpFollowUpDirectToolTest {
 
     private ObjectNode requested(String title) {
         return json.createObjectNode().put("title", title).put("requested", true);
+    }
+
+
+    private JsonNode callDoneAndCheckRecordedStatus(String reference, String status) throws Exception {
+        ObjectNode context = McpCallSigner.context(token, DONE, root);
+        ObjectNode arguments = json.createObjectNode().put("follow_up", reference);
+        arguments.set("_fos_ctx", context);
+        JsonNode result = call(DONE, arguments);
+
+        var event = new RunEvent(RunEventKind.TOOL_COMPLETED, null, "mcp__fos_assistant__follow_up_done", null,
+            null, false, null, null, null, null, null, null, null, null, null, null, null, context.path("tool_call_id").asString());
+        assertThat(toolDetails.withSite(run.id(), event).detail()).isEqualTo(status);
+        return result;
     }
 
 

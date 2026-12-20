@@ -7,13 +7,6 @@ import {
 } from "./errors.ts";
 import type { GithubProfileRepo } from "./github.ts";
 import { withToolDescriptions } from "./tool-metadata.ts";
-import {
-  getWantedResumeSchema,
-  updateWantedResumeSchema,
-  type GetWantedResumeArgs,
-  type UpdateWantedResumeArgs,
-} from "./wanted/fields.ts";
-import { WantedTools } from "./wanted/tools.ts";
 
 const maxBodyBytes = 65_536;
 const nonBlankWithinLimit = z
@@ -43,7 +36,7 @@ const updateGithubProfileSchema = z.strictObject({
   expectedHead: z.string().regex(/^[0-9a-f]{40}$/),
 });
 
-// 여기 도구는 모두 바깥 사이트(GitHub, 원티드)에 닿는다. 커리어 자료는 이 서버가 닿지 않는 에이전트 작업 폴더에 있어서
+// 여기 도구는 모두 GitHub 에 닿는다. 커리어 자료는 이 서버가 닿지 않는 에이전트 작업 폴더에 있어서
 // 그 작업은 스킬과 로컬 실행기가 맡는다.
 export const toolDefinitions: Record<
   string,
@@ -57,12 +50,6 @@ export const toolDefinitions: Record<
   },
   update_github_profile: {
     schema: updateGithubProfileSchema,
-  },
-  get_wanted_resume: {
-    schema: getWantedResumeSchema,
-  },
-  update_wanted_resume: {
-    schema: updateWantedResumeSchema,
   },
 });
 
@@ -89,11 +76,7 @@ type ToolResult = {
 };
 
 export class CareerTools {
-  constructor(
-    private readonly github?: GithubProfileRepo,
-    // 중계 주소가 없으면 두 원티드 도구가 CAREER_BROWSER_UNREACHABLE 로 답한다.
-    private readonly wanted: WantedTools = new WantedTools(undefined),
-  ) {}
+  constructor(private readonly github?: GithubProfileRepo) {}
 
   async call(name: string, raw: unknown): Promise<ToolResult> {
     try {
@@ -126,17 +109,6 @@ export class CareerTools {
             ),
           );
         }
-        // 화면 넘기기와 멈춘 실행은 isError 가 아닌 정상 결과다(ADR-20261111 / connector-handoff, ADR-092).
-        case "get_wanted_resume":
-          return this.success(
-            await this.wanted.getResume(parsed.data as GetWantedResumeArgs),
-          );
-        case "update_wanted_resume":
-          return this.success(
-            await this.wanted.updateResume(
-              parsed.data as UpdateWantedResumeArgs,
-            ),
-          );
       }
       throw new CareerError("CAREER_UNKNOWN_TOOL");
     } catch (error) {

@@ -33,6 +33,8 @@ import urllib.request
 from .connector_policy import MCP_PREFIX, POLICY_URL_ENV, _connector_server, read_tool_map
 from .context import _read_token, _state_db_path, logger, root_session, signing_key
 from .hooks import EXTERNAL_DATA_NOTICE, TOOL_PREFIX as CONTROL_PLANE_TOOL_PREFIX
+from .image_source import TOOL as IMAGE_TOOL, mask_copy_paths
+from .tool_guard import VISION_TOOL
 
 # 기록 경로의 마지막 조각이다. `FOS_CTX_POLICY_URL` 의 마지막 조각을 이것으로 바꿔 같은 Control Plane 에 보낸다.
 TRACE_PATH = "run-trace"
@@ -133,6 +135,9 @@ def build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status, 
     duration = duration_ms if isinstance(duration_ms, (int, float)) and not isinstance(duration_ms, bool) else None
     message = error_message if failed and isinstance(error_message, str) and error_message.strip() else None
     kind = error_type if failed and isinstance(error_type, str) and error_type.strip() else None
+    image_tool = tool_name in (IMAGE_TOOL, VISION_TOOL)
+    if image_tool and message:
+        message = mask_copy_paths(message)
     record = {
         "kind": TOOL_KIND,
         "session_id": session_id,
@@ -148,16 +153,16 @@ def build_tool_record(tool_name, session_id, tool_call_id, duration_ms, status, 
     if tool_name == TOOL_DESCRIBE_NAME:
         record["described_tool_names"] = described_tool_names(args)
     if failed:
-        arguments = failed_arguments(args)
+        arguments = failed_arguments(args, mask_sources=image_tool)
         if arguments is not None:
             record["arguments"] = arguments
     return record
 
 
-def failed_arguments(args):
+def failed_arguments(args, *, mask_sources=False):
     """실패한 도구의 인자를 JSON 글로 바꾼다. 객체나 배열이 아니거나 JSON 으로 바꾸지 못하면 None 이다.
 
-    가리기는 Control Plane 이 한다(fos-assistant docs/features/agent/run-trace/design.md 「실패한 호출의 인자」).
+    사진 사본 경로는 여기서 가린다. 그 밖의 가리기는 Control Plane 이 한다(fos-assistant docs/features/agent/run-trace/design.md 「실패한 호출의 인자」).
     """
     if not isinstance(args, (dict, list)):
         return None
@@ -165,6 +170,8 @@ def failed_arguments(args):
         text = json.dumps(args, ensure_ascii=False)
     except (TypeError, ValueError, RecursionError):
         return None
+    if mask_sources:
+        text = mask_copy_paths(text)
     return text[:ARGUMENTS_LIMIT]
 
 
