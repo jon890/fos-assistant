@@ -219,20 +219,18 @@ public interface HermesConnectorClient {
     /**
      * 후보 값으로 선택지 도구나 확인 도구를 한 번 부른다. 대시보드는 값을 저장하지 않는다.
      *
-     * @param ownerBrowser 요청자의 호출 표식을 실은 브라우저 중계 주소(ADR-20261008 / browser-gateway-token). null 이면 본문에
-     * 키를 싣지 않는다. 사용자 브라우저를 쓰는 커넥터에만 넘긴다
      */
-    CallResult call(String connectorId, String tool, Map<String, String> values, String ownerBrowser);
+    CallResult call(String connectorId, String tool, Map<String, String> values);
 
 
     /**
      * {@link #call} 과 같고 단추 연결의 토큰 통로 주소를 함께 보낸다({@code oauth_token_url}). 주소가 null 이면 {@link #call} 과 같다.
      */
-    default CallResult call(String connectorId, String tool, Map<String, String> values, String ownerBrowser, String oauthTokenUrl) {
+    default CallResult call(String connectorId, String tool, Map<String, String> values, String oauthTokenUrl) {
         if (oauthTokenUrl != null) {
             throw new IllegalStateException();
         }
-        return call(connectorId, tool, values, ownerBrowser);
+        return call(connectorId, tool, values);
     }
 
 
@@ -281,15 +279,13 @@ public interface HermesConnectorClient {
      * 만들지 못해도 경고만 남기고 요청을 보낸다. 첨부를 선언한 커넥터면 대시보드가 디렉터리를 확인하지 못해 409 로 거절한다.
      *
      * @param sandboxOwner 그 에이전트의 실행 공간 주인. {@code Agent#sandboxOwner()} 의 값이다
-     * @param ownerBrowser 그 바인딩의 표식을 실은 브라우저 중계 주소(ADR-20261008 / browser-gateway-token). 중계가 꺼졌으면 빈 값이다.
-     * null 이면 본문에 키를 싣지 않는다. 사용자 브라우저를 쓰는 커넥터에만 넘긴다
      * @throws ConnectorInstallConflict 대시보드가 409 로 답했을 때. 그 profile 의 설정과 충돌한다
      * @throws ConnectorSandboxUnavailable 대시보드가 409 {@code sandbox_unavailable} 로 답했을 때. 그 profile 에 실행 공간이 없거나
      * 첨부 디렉터리를 확인하지 못했다
      * @throws ConnectorProfileRejected 대시보드가 401 로 답했을 때. 그 profile 이 커넥터를 받지 않는다
      */
     InstallResult bindConnector(
-        String profile, String connectorId, String vault, String sandboxOwner, String ownerBrowser);
+        String profile, String connectorId, String vault, String sandboxOwner);
 
 
     /** 비밀이 아닌 guard 맥락을 싣는다. 옛 요청의 본문과 시그니처는 유지한다. */
@@ -298,12 +294,11 @@ public interface HermesConnectorClient {
         String connectorId,
         String vault,
         String sandboxOwner,
-        String ownerBrowser,
         JsonNode guard) {
         if (guard != null) {
             throw new IllegalStateException();
         }
-        return bindConnector(profile, connectorId, vault, sandboxOwner, ownerBrowser);
+        return bindConnector(profile, connectorId, vault, sandboxOwner);
     }
 
 
@@ -316,13 +311,12 @@ public interface HermesConnectorClient {
         String connectorId,
         String vault,
         String sandboxOwner,
-        String ownerBrowser,
         JsonNode guard,
         boolean cycleOff) {
         if (cycleOff) {
             throw new IllegalStateException();
         }
-        return bindConnector(profile, connectorId, vault, sandboxOwner, ownerBrowser, guard);
+        return bindConnector(profile, connectorId, vault, sandboxOwner, guard);
     }
 
 
@@ -334,14 +328,13 @@ public interface HermesConnectorClient {
         String connectorId,
         String vault,
         String sandboxOwner,
-        String ownerBrowser,
         JsonNode guard,
         boolean cycleOff,
         BindValues values) {
         if (values != null) {
             throw new IllegalStateException();
         }
-        return bindConnector(profile, connectorId, vault, sandboxOwner, ownerBrowser, guard, cycleOff);
+        return bindConnector(profile, connectorId, vault, sandboxOwner, guard, cycleOff);
     }
 
 

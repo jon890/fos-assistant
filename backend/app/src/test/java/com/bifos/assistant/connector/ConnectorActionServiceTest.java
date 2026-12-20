@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -1642,7 +1641,7 @@ class ConnectorActionServiceTest {
     @Test
     @DisplayName("연결을 해제하면 그 연결의 PENDING 이 REJECTED 가 되고 허락이 거두어지며 사건이 나간다")
     void disconnectRejectsPendingActionsAndRevokesGrants() {
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
         grants().tool(owner.id(), DEMO, WRITE, Instant.now().plus(Duration.ofDays(30)));
         UUID waiting = ask("send_note", ARGS).actionId();
@@ -1671,9 +1670,9 @@ class ConnectorActionServiceTest {
     @Test
     @DisplayName("값을 다시 등록하면 앞선 값에 한 승인 요청이 REJECTED 가 되고 허락이 거두어진다")
     void registeringAgainRejectsPendingActionsAndRevokesGrants() {
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(JSON.readTree("{\"scopes\":[]}")));
         grants().tool(owner.id(), DEMO, WRITE, Instant.now().plus(Duration.ofDays(30)));
         UUID waiting = ask("send_note", ARGS).actionId();
@@ -1696,7 +1695,7 @@ class ConnectorActionServiceTest {
     @Test
     @DisplayName("승인한 호출이 실행되는 동안 값을 다시 등록하면 CONNECTOR_ACTION_EXECUTING 이고 env 를 바꾸지 않는다")
     void registeringWhileAnApprovedCallExecutesIsRefused() throws Exception {
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(JSON.readTree("{\"scopes\":[]}")));
         UUID actionId = ask(WRITE, ARGS).actionId();
         CountDownLatch executing = new CountDownLatch(1);
@@ -1734,9 +1733,9 @@ class ConnectorActionServiceTest {
     @Test
     @DisplayName("실행이 끝난 뒤에는 값을 다시 등록할 수 있다")
     void registeringAfterTheApprovedCallFinishedIsAccepted() {
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(JSON.readTree("{\"scopes\":[]}")));
         service.approve(me, ask(WRITE, ARGS).actionId(), null);
 
@@ -1758,9 +1757,9 @@ class ConnectorActionServiceTest {
     @Test
     @DisplayName("오래 EXECUTING 으로 남은 줄만 UNKNOWN 으로 바꿔 그 연결의 다시 등록이 다시 열린다")
     void staleExecutionBecomesUnknown() {
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(JSON.readTree("{\"scopes\":[]}")));
         ask(WRITE, ARGS);
         Instant decided = Instant.parse("2026-10-01T00:00:00Z");

@@ -10,7 +10,6 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
@@ -365,9 +364,9 @@ class EvaluationUserServiceTest {
     /** 카탈로그에 커리어 플러그인을 두고, 대시보드가 확인 도구를 통과시키고 붙이기를 gateway 의 다음 맞추기에 반영하겠다고 답하게 한다. */
     private void careerInstalled() {
         when(connector.readCatalog()).thenReturn(List.of(CAREER));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(JsonMapper.builder().build().readTree("{\"ok\":true}")));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         when(connector.readConnector(anyString(), anyString()))
             .thenReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND));
@@ -391,7 +390,7 @@ class EvaluationUserServiceTest {
         assertThat(service.status(admin).missing()).as("gateway 가 반영하기 전").containsExactly(Missing.WRITE_TOOL_APPLYING.name());
         // 실제 사용자의 바인딩과 같은 반영 주기가 예정 시각에 다시 확인해 READY 로 바꾼다.
         jdbc.update("UPDATE agent_connector_binding SET apply_due_at = ?", Timestamp.from(Instant.parse("2020-01-01T00:00:00Z")));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
         assertThat(applier.applyDue()).isEqualTo(2);
 
@@ -408,7 +407,7 @@ class EvaluationUserServiceTest {
     @DisplayName("기본 비서 연결만 성공하고 담당 연결이 거절되면 준비 상태에 담당이 빠졌다고 표시한다")
     void reportsMissingSpecialist() throws InterruptedException {
         careerInstalled();
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true))
             .thenThrow(new ConnectorInstallConflict())
             .thenReturn(new InstallResult(false, false));
@@ -441,7 +440,7 @@ class EvaluationUserServiceTest {
         assertThat(bindings.findByAgentId(primary.id())).hasSize(1);
         assertThat(bindings.findByAgentId(specialist.id())).hasSize(1);
         verify(connector, times(2))
-            .bindConnector(anyString(), eq(EvaluationUserService.WRITE_TOOL_CONNECTOR), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), eq(EvaluationUserService.WRITE_TOOL_CONNECTOR), anyString(), anyString());
     }
 
 
@@ -483,7 +482,7 @@ class EvaluationUserServiceTest {
     @DisplayName("대시보드가 재시작이 필요하다고 답하면 바인딩이 반영 대기에 머물고 상태가 재시작 대기를 알린다")
     void restartRequiredBindingIsNotReady() throws InterruptedException {
         careerInstalled();
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(true, false));
 
         EvaluationUserStatus prepared = service.prepare(admin, PROFILE);
@@ -513,7 +512,7 @@ class EvaluationUserServiceTest {
     @DisplayName("대시보드가 붙이기를 거절해 바인딩이 지워지면 준비는 끝나지만 상태가 쓰기 도구 바인딩 없음을 알린다")
     void rejectedBindingIsReportedUnbound() throws InterruptedException {
         careerInstalled();
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenThrow(new ConnectorInstallConflict());
 
         EvaluationUserStatus prepared = service.prepare(admin, PROFILE);

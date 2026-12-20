@@ -4,7 +4,6 @@ import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -177,9 +176,9 @@ class McpConnectorAttachToolTest {
     void setUp() {
         clean();
         when(connector.readCatalog()).thenReturn(List.of(MANIFEST));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         when(connector.unbindConnector(anyString(), anyString(), anyString())).thenReturn(new InstallResult(false, false));
         when(connector.readConnector(anyString(), anyString()))
@@ -220,7 +219,7 @@ class McpConnectorAttachToolTest {
         assertThat(isError(result)).as(text(result)).isFalse();
         assertThat(text(result)).contains("approval_requested", "아직 만들지 않았다").doesNotContain("검사용 메모");
         assertThat(bindings.findAll()).isEmpty();
-        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString());
         ConnectorAction card = actions.findAll().getFirst();
         assertThat(ControlPlaneActions.owns(card)).isTrue();
         assertThat(card.status()).isEqualTo(ActionStatus.PENDING);
@@ -297,7 +296,7 @@ class McpConnectorAttachToolTest {
     @DisplayName("재시작이 필요한 붙이기는 관리자 확인 뒤에 쓸 수 있다고 알리고, 그동안 다시 부르면 카드 없이 반영 대기를 알린다")
     void tellsRestart() throws Exception {
         connect();
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(true, false));
 
         call(DEMO);
@@ -325,7 +324,7 @@ class McpConnectorAttachToolTest {
 
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenThrow(new IllegalStateException("dashboard down"));
         assertThat(isError(call(DEMO))).isFalse();
         ConnectorAction card = actions.findAll().stream()
@@ -384,7 +383,7 @@ class McpConnectorAttachToolTest {
 
         assertThat(actions.findById(card.id()).orElseThrow().status()).isEqualTo(ActionStatus.UNKNOWN);
         assertThat(bindings.findAll()).isEmpty();
-        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString());
         assertThat(notices()).containsExactly("「새 전문 에이전트를 만들어 붙이기」 요청의 결과를 확인하지 못했어요. 외부 서비스 연결 화면에서 상태를 확인해 주세요");
     }
 

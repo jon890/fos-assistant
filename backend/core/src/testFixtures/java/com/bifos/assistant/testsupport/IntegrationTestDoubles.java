@@ -261,7 +261,7 @@ public class IntegrationTestDoubles {
     @Primary
     FakeBrowserScreens fakeBrowserScreens(FakeCdpTargets cdp) {
         FakeBrowserScreens screens = new FakeBrowserScreens(
-            () -> List.copyOf(cdp.pages), tab -> cdp.pageRead, () -> cdp.openers(null), url -> cdp.create(null, url));
+            () -> List.copyOf(cdp.pages), tab -> cdp.pageRead, () -> java.util.Map.copyOf(cdp.openedBy), url -> cdp.create(null, url));
         screens.documentIsTab = true;
         screens.moved = (tabId, url) -> {
             String arrived = cdp.navigationDestination == null ? url : cdp.navigationDestination;
@@ -284,12 +284,6 @@ public class IntegrationTestDoubles {
 
 
     /** 받은 조각을 되돌려 주는 Chrome 쪽 중계다. 운영 코드는 중계 WebSocket 이 열릴 때만 부른다. */
-    @Bean
-    @Primary
-    EchoCdpRelayConnector echoCdpRelayConnector() {
-        return new EchoCdpRelayConnector();
-    }
-
 
     /**
      * 운영의 {@link LiveProperties} 빈을 모두 {@link OverridableLiveProperties} 로 감싼다. 빈 이름과 정의는 그대로라, 제네릭 타입으로

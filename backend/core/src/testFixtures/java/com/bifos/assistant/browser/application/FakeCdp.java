@@ -1,26 +1,17 @@
 package com.bifos.assistant.browser.application;
 
-import com.bifos.assistant.browser.domain.CdpConnection;
-import com.bifos.assistant.browser.domain.CdpConnector;
-import com.bifos.assistant.browser.domain.CdpEvent;
 import com.bifos.assistant.browser.domain.CdpTarget;
-import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /** 메모리에서 탭과 CDP 연결을 흉내 내는 대역이다. 보낸 명령과 붙은 탭을 검사가 본다. */
-public final class FakeCdp implements CdpTargets, CdpConnector {
-
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+public final class FakeCdp implements BrowserWindowLink {
 
     /** 브라우저 수준 연결의 번호다. */
     public static final String BROWSER = "BROWSER";
@@ -58,27 +49,19 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
     /** 이 탭의 다음 {@code Page.startScreencast} 응답을 {@link #releaseScreencast()} 까지 붙잡는다. */
     public volatile String holdScreencast;
 
-    private volatile CompletableFuture<JsonNode> heldScreencast;
 
-    /** 탭마다 붙은 연결이다. 한 탭에 여러 연결이 붙을 수 있다. */
-    private final Map<String, List<Connection>> connections = new ConcurrentHashMap<>();
-
-
-    /** 보낸 명령 하나다. */
     public record Sent(String targetId, String method, Map<String, Object> params) {
     }
 
 
-    @Override
     public List<CdpTarget> list(URI cdp) {
-        if (failList) {
+        if (failList || failOpeners) {
             throw new IllegalStateException("cdp list failed");
         }
         return List.copyOf(pages);
     }
 
 
-    @Override
     public CdpTarget create(URI cdp, String url) {
         CdpTarget created = new CdpTarget("NEW" + pages.size(), "", url);
         pages.add(created);
@@ -86,13 +69,11 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
     }
 
 
-    @Override
     public void activate(URI cdp, String id) {
         activated.add(id);
     }
 
 
-    @Override
     public void close(URI cdp, String id) {
         if (unclosable.contains(id)) {
             throw new IllegalStateException("cdp close failed");
@@ -104,94 +85,38 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
     }
 
 
-    @Override
-    public CdpConnection connect(URI cdp, String targetId, Consumer<CdpEvent> events, Runnable closed) {
-        if (failConnect) {
-            throw new IllegalStateException("cdp connect failed");
-        }
-        Connection connection = new Connection(targetId, events, closed);
-        connections.computeIfAbsent(targetId, id -> new CopyOnWriteArrayList<>()).add(connection);
-        attached.add(targetId);
-        return connection;
-    }
+    public final List<String> blanked = new CopyOnWriteArrayList<>();
 
 
-    /** 브라우저 수준 연결은 {@link #BROWSER} 번호의 연결로 흉내 낸다. 사건은 {@link #event} 에 그 번호를 주어 보낸다. */
     @Override
-    public CdpConnection connectBrowser(URI cdp, Consumer<CdpEvent> events, Runnable closed) {
-        return connect(cdp, BROWSER, events, closed);
+    public List<CdpTarget> windows(com.bifos.assistant.browser.domain.BrowserScreenLink.Target target) {
+        return list(target.cdp()).stream().map(page -> new CdpTarget(page.id(), page.title(), page.url(), openers.getOrDefault(page.id(), page.openerTabId()))).toList();
     }
 
 
     @Override
-    public Map<String, String> openers(URI cdp) {
-        openerLookups.incrementAndGet();
-        if (failOpeners) {
-            throw new IllegalStateException("cdp openers failed");
-        }
-        return Map.copyOf(openers);
+    public boolean close(com.bifos.assistant.browser.domain.BrowserScreenLink.Target target, String id, String urlHash) {
+        close(target.cdp(), id);
+        return true;
     }
 
 
-    /** 그 탭이 screencast 프레임 하나를 보낸다. */
-    public void frame(String targetId, int width, int height, int sessionId) {
-        JsonNode params = JSON.readTree("{\"data\":\"AAAA\",\"sessionId\":" + sessionId
-            + ",\"metadata\":{\"deviceWidth\":" + width + ",\"deviceHeight\":" + height + "}}");
-        last(targetId).events.accept(new CdpEvent("Page.screencastFrame", params));
-    }
-
-
-    /** 그 탭이 CDP 사건 하나를 보낸다. {@code params} 는 JSON 글이다. 그 탭에 열린 연결마다 보내고, 없으면 버린다. */
-    public void event(String targetId, String method, String params) {
-        for (Connection connection : connections.getOrDefault(targetId, List.of())) {
-            if (connection.open) {
-                connection.events.accept(new CdpEvent(method, JSON.readTree(params)));
-            }
+    @Override
+    public void blank(com.bifos.assistant.browser.domain.BrowserScreenLink.Target target) {
+        if (!pages.isEmpty()) {
+            String id = pages.getFirst().id();
+            blanked.add(id);
+            pages.set(0, new CdpTarget(id, "", "about:blank"));
         }
     }
 
 
-    /** 그 탭에 지금 열린 연결이 있는가. */
-    public boolean connected(String targetId) {
-        return connections.getOrDefault(targetId, List.of()).stream().anyMatch(connection -> connection.open);
+    @Override
+    public byte[] frame(com.bifos.assistant.browser.domain.BrowserScreenLink.Target target, String id) {
+        return new byte[] {1};
     }
 
 
-    /** 그 탭에 마지막으로 붙은 연결이다. 없으면 null 이다. */
-    private Connection last(String targetId) {
-        List<Connection> attachedTo = connections.get(targetId);
-        return attachedTo == null || attachedTo.isEmpty() ? null : attachedTo.getLast();
-    }
-
-
-    /** 그 탭의 연결이 상대 쪽에서 끊긴다. */
-    public void drop(String targetId) {
-        Connection connection = last(targetId);
-        connection.open = false;
-        connection.closed.run();
-    }
-
-
-    /** 그 탭의 연결을 이쪽이 닫았는가. */
-    public boolean closedByUs(String targetId) {
-        Connection connection = last(targetId);
-        return connection != null && connection.closedByUs;
-    }
-
-
-    /** 붙잡은 {@code Page.startScreencast} 가 있는가. */
-    public boolean screencastHeld() {
-        return heldScreencast != null;
-    }
-
-
-    /** 붙잡은 {@code Page.startScreencast} 를 연결이 닫힌 것처럼 실패로 끝낸다. */
-    public void releaseScreencast() {
-        heldScreencast.completeExceptionally(new IllegalStateException("cdp connection is closed"));
-    }
-
-
-    /** 그 메서드로 보낸 명령이다. */
     public List<Sent> sent(String method) {
         return sent.stream().filter(command -> command.method().equals(method)).toList();
     }
@@ -202,60 +127,4 @@ public final class FakeCdp implements CdpTargets, CdpConnector {
         return sent.stream().map(Sent::method).toList();
     }
 
-
-    private final class Connection implements CdpConnection {
-
-        private final String targetId;
-        private final Consumer<CdpEvent> events;
-        private final Runnable closed;
-        private volatile boolean open = true;
-        private volatile boolean closedByUs;
-
-
-        private Connection(String targetId, Consumer<CdpEvent> events, Runnable closed) {
-            this.targetId = targetId;
-            this.events = events;
-            this.closed = closed;
-        }
-
-
-        @Override
-        public CompletableFuture<JsonNode> send(String method, Map<String, Object> params) {
-            if (!open) {
-                return CompletableFuture.failedFuture(new IllegalStateException("cdp connection is closed"));
-            }
-            sent.add(new Sent(targetId, method, params));
-            onSend.run();
-            if (method.equals(failMethod)) {
-                return CompletableFuture.failedFuture(new IllegalStateException("cdp rejected " + params));
-            }
-            if ("Page.startScreencast".equals(method) && targetId.equals(holdScreencast)) {
-                holdScreencast = null;
-                heldScreencast = new CompletableFuture<>();
-                return heldScreencast;
-            }
-            if ("Page.getNavigationHistory".equals(method)) {
-                return CompletableFuture.completedFuture(
-                    JSON.readTree(responses.getOrDefault(method, "{\"currentIndex\":1,\"entries\":[{\"id\":11},{\"id\":12}]}")));
-            }
-            // 사진 뒤 문서 주소 확인이다. 정하지 않으면 읽기 식 답과 같은 문서에 있다
-            String response = "Runtime.evaluate".equals(method) && "location.href".equals(params.get("expression"))
-                ? responses.getOrDefault("location.href", "{\"result\":{\"value\":\"https://mail.example.com/inbox\"}}")
-                : responses.get(method);
-            return CompletableFuture.completedFuture(response == null ? JSON.createObjectNode() : JSON.readTree(response));
-        }
-
-
-        @Override
-        public boolean open() {
-            return open;
-        }
-
-
-        @Override
-        public void close() {
-            open = false;
-            closedByUs = true;
-        }
-    }
 }

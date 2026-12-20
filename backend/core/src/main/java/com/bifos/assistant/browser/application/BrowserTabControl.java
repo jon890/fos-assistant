@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.domain.BrowserNavigationException;
-import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
 import com.bifos.assistant.browser.application.dto.BrowserTabProtection;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
@@ -20,24 +19,20 @@ import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.BrowserUse;
-import com.bifos.assistant.browser.domain.CdpConnection;
-import com.bifos.assistant.browser.domain.CdpConnector;
 import com.bifos.assistant.browser.domain.CdpTarget;
-import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
-import java.net.URI;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -64,8 +59,7 @@ public class BrowserTabControl {
     private final UserBrowserRepository repository;
     private final UserBrowserService browsers;
     private final BrowserRuntime runtime;
-    private final CdpTargets targets;
-    private final CdpConnector connector;
+    private final BrowserWindowLink targets;
     private final BrowserAgentTabs agentTabs;
     private final BrowserKeptTabs keptTabs;
     private final BrowserOwnership owners;
@@ -139,7 +133,7 @@ public class BrowserTabControl {
         if (running.isEmpty()) {
             return new BrowserTabs(false, List.of());
         }
-        List<CdpTarget> pages = targets.list(running.get().cdp());
+        List<CdpTarget> pages = targets.windows(running.get().target());
         Set<String> blocked = blocked(userId, running.get(), pages, scope);
         return new BrowserTabs(true, pages.stream()
             .filter(page -> !blocked.contains(page.id()) && !nonPublicAddress(page.url()))
@@ -161,22 +155,19 @@ public class BrowserTabControl {
 
     /**
      * 지금 화면을 빈 화면으로 보낸다. 읽기만 하는 일이 연 화면을 일이 끝날 때 남기지 않으려고 쓴다(briefing-personalization 설계 「브리핑이 연 화면 닫기」). 꺼져
-     * 있으면 아무것도 하지 않고 켜지 않는다. 브라우저 서비스의 주소로 가기는 공개 웹 주소만 받으므로 빈 화면은 그 창에 바로 보낸다. 페이지를 읽거나 다루지 않는다.
+     * 있으면 아무것도 하지 않고 켜지 않는다. 브라우저 서비스의 빈 화면 동작을 부른다. 페이지를 읽거나 다루지 않는다.
      *
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
-     * @throws IllegalStateException CDP 에 닿지 못했다
+     * @throws IllegalStateException 브라우저 서비스에 닿지 못했다
      */
     public void blankScreen(Long userId) {
         withScreenAccess(userId, () -> {
             requireNotHeld(userId);
-            running(userId).ifPresent(browser -> screens.forTool(browser).ifPresent(current -> {
-                try (BrowserUsageHandle ignored = usage.open(browser.browser().id());
-                    CdpConnection connection = connector.connect(browser.cdp(), current.id(), event -> {
-                    }, () -> {
-                    })) {
-                    connection.send("Page.navigate", Map.of("url", "about:blank")).join();
+            running(userId).ifPresent(browser -> {
+                try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
+                    targets.blank(browser.target());
                 }
-            }));
+            });
             return null;
         });
     }
@@ -208,7 +199,7 @@ public class BrowserTabControl {
             BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
             BrowserScreenLink.Reply<BrowserScreenLink.Navigated> reply;
             try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
-                reply = service.navigate(target, url, List.copyOf(ownedSites), screens.pluginTabs(browser.browser().id()));
+                reply = service.navigate(target, url, List.copyOf(ownedSites));
             }
             return switch (reply) {
                 case BrowserScreenLink.Unreachable<BrowserScreenLink.Navigated> unreachable -> throw new IllegalStateException("browser service unreachable");
@@ -220,31 +211,6 @@ public class BrowserTabControl {
                 }
             };
         });
-    }
-
-
-    /**
-     * 그 주소로 새 탭을 연다. 꺼져 있으면 {@code start} 가 참일 때만 켠다. 먼저 살펴보기는 켜지 않는다(profile-browser-sync 설계 DECISION9).
-     *
-     * @return 연 탭 번호. 꺼져 있고 켜지 않았으면 빈 값이다
-     * @throws IllegalArgumentException 주소가 공개 웹 주소가 아니다
-     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 켜지 못하면 {@link UserBrowserRevival#ensureUsable} 의 오류
-     */
-    public Optional<String> open(Long userId, String url, boolean start) {
-        requireWebAddress(url);
-        requireNotHeld(userId);
-        Optional<BrowserEndpoint> ready = start
-            ? Optional.of(revival.ensureUsable(userId, BrowserUse.AUTOMATION).endpoint())
-            : running(userId).map(browser -> new BrowserEndpoint(browser.browser().id(), browser.cdp(), browser.browser().containerId()));
-        if (ready.isEmpty()) {
-            return Optional.empty();
-        }
-        BrowserEndpoint endpoint = ready.get();
-        try (BrowserUsageHandle ignored = usage.open(endpoint.browserId())) {
-            String id = targets.create(endpoint.cdp(), url).id();
-            browsers.touch(userId);
-            return Optional.of(id);
-        }
     }
 
 
@@ -308,7 +274,7 @@ public class BrowserTabControl {
 
     /** 서비스가 성공으로 답한 화면을 최신 판정으로 다시 보고 도구 결과로 옮긴다. 달라졌으면 내용을 버린다. */
     private ScreenRead accepted(Long userId, RunningBrowser browser, BrowserTabScope scope, List<OwnedSite> ownedSites, BrowserScreenLink.Screen screen) {
-        // 읽는 사이 지킬 창이 됐거나 중계나 로그인이 쥐었으면 버린다
+        // 읽는 사이 지킬 창이 됐거나 조작이나 로그인이 쥐었으면 버린다
         Optional<BrowserScreenLink.Rules> latest = rules(userId, browser, scope, ownedSites);
         if (latest.isEmpty() || BrowserScreenReplies.inUse(latest.get(), screen)) {
             return new ScreenRead(screen.tabId(), PageRead.failed(PageReadStatus.UNKNOWN_TAB), null);
@@ -339,9 +305,12 @@ public class BrowserTabControl {
         }
         Set<String> guarded = loginHold.guarded(userId);
         excluded.addAll(guarded);
-        Long browserId = running.browser().id();
-        return Optional.of(new BrowserScreenLink.Rules(List.copyOf(ownedSites), screens.pluginTabs(browserId), Set.copyOf(excluded),
-            agentTabs.direct(browserId), loginHold.held(userId) ? Set.copyOf(guarded) : Set.of()));
+        Set<String> roots = new HashSet<>(agentTabs.direct(running.browser().id()));
+        excluded.addAll(roots);
+        if (loginHold.held(userId)) {
+            roots.addAll(guarded);
+        }
+        return Optional.of(new BrowserScreenLink.Rules(List.copyOf(ownedSites), Set.copyOf(excluded), Set.copyOf(roots)));
     }
 
 
@@ -357,20 +326,21 @@ public class BrowserTabControl {
         if (running.isEmpty()) {
             return new TabCloseResult(0, refs.size());
         }
-        URI cdp = running.get().cdp();
-        try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
-            List<CdpTarget> pages = targets.list(cdp);
-            Map<String, CdpTarget> byId = pages.stream().collect(Collectors.toMap(CdpTarget::id, Function.identity(), (a, b) -> a));
-            Set<String> blocked = blocked(userId, running.get(), pages);
+        RunningBrowser browser = running.get();
+        try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
             int closed = 0;
             for (TabRef ref : refs) {
-                CdpTarget page = byId.get(ref.id());
-                if (page == null || blocked.contains(page.id()) || nonPublicAddress(page.url()) || !urlHash(page.url()).equals(ref.urlHash())) {
-                    continue;
-                }
+                requireNotHeld(userId);
                 try {
-                    targets.close(cdp, page.id());
-                    closed++;
+                    List<CdpTarget> pages = targets.windows(browser.target());
+                    if (pages.size() <= 1 || blocked(userId, browser, pages).contains(ref.id())) {
+                        continue;
+                    }
+                    Optional<CdpTarget> page = pages.stream().filter(tab -> tab.id().equals(ref.id())).findFirst();
+                    if (page.isPresent() && !nonPublicAddress(page.get().url()) && urlHash(page.get().url()).equals(ref.urlHash())
+                        && targets.close(browser.target(), ref.id(), ref.urlHash())) {
+                        closed++;
+                    }
                 } catch (RuntimeException ex) {
                     log.warn("browser tab close failed kind={}", ex.getClass().getSimpleName());
                 }
@@ -381,7 +351,7 @@ public class BrowserTabControl {
     }
 
 
-    /** 그 사용자의 켜져 있는 브라우저와 CDP 주소다. 꺼져 있거나 쿠키 삭제가 남아 있으면 빈 값이다. */
+    /** 그 사용자의 켜져 있는 브라우저와 서비스 주소 계산에 쓸 기준 주소다. 꺼져 있거나 쿠키 삭제가 남아 있으면 빈 값이다. */
     public Optional<RunningBrowser> running(Long userId) {
         // 정상 삭제가 끝나는 동안 로그인 탭을 닫는 쪽에서 브라우저가 꺼졌다고 보지 않게 한다.
         return loginHold.exclusive(userId, () -> repository.findByUserId(userId)
@@ -395,43 +365,12 @@ public class BrowserTabControl {
     public boolean directlyOpenedBy(Long userId, String tabId, String parentTabId) {
         return running(userId).map(browser -> {
             try {
-                return parentTabId.equals(connector.openers(browser.cdp()).get(tabId));
+                return targets.windows(browser.target()).stream().anyMatch(tab -> tab.id().equals(tabId) && !tab.openerTabId().isEmpty() && parentTabId.equals(tab.openerTabId()));
             } catch (RuntimeException ex) {
                 log.debug("browser opener lookup failed kind={}", ex.getClass().getSimpleName());
                 return false;
             }
         }).orElse(false);
-    }
-
-
-    /**
-     * 로그인 잠금이 있는 동안 연 탭을 따라 올라가 지키는 로그인 탭에 닿는 탭이다. 간편 로그인 팝업을 지킬 탭에 넣기 전의 짧은 사이에도 에이전트 도구가 보지
-     * 못하게 한다(in-chat-login 설계 「PR7 고른 단추와 새 탭, 팝업」). 연 탭을 읽지 못하면 지키는 탭 밖의 탭을 모두 가린다.
-     */
-    private Set<String> openedByLoginTabs(Long userId, RunningBrowser running, List<CdpTarget> pages) {
-        Set<String> guarded = loginHold.guarded(userId);
-        if (!loginHold.held(userId) || guarded.isEmpty()) {
-            return Set.of();
-        }
-        Map<String, String> openers;
-        try {
-            openers = connector.openers(running.cdp());
-        } catch (RuntimeException ex) {
-            log.warn("browser login opener lookup failed kind={}", ex.getClass().getSimpleName());
-            return pages.stream().map(CdpTarget::id).collect(Collectors.toSet());
-        }
-        Set<String> opened = new HashSet<>();
-        for (CdpTarget page : pages) {
-            String current = openers.get(page.id());
-            for (int depth = 0; current != null && depth < MAX_LOGIN_OPENER_DEPTH; depth++) {
-                if (guarded.contains(current)) {
-                    opened.add(page.id());
-                    break;
-                }
-                current = openers.get(current);
-            }
-        }
-        return opened;
     }
 
 
@@ -462,9 +401,24 @@ public class BrowserTabControl {
 
 
     private Set<String> busyTabs(Long userId, RunningBrowser running, List<CdpTarget> pages) {
-        Set<String> blocked = new HashSet<>(agentTabs.agentTabs(running.browser().id(), running.cdp(), pages));
-        blocked.addAll(loginHold.guarded(userId));
-        blocked.addAll(openedByLoginTabs(userId, running, pages));
+        Set<String> roots = new HashSet<>(agentTabs.direct(running.browser().id()));
+        Set<String> guarded = loginHold.guarded(userId);
+        if (loginHold.held(userId)) {
+            roots.addAll(guarded);
+        }
+        Set<String> blocked = new HashSet<>(guarded);
+        blocked.addAll(roots);
+        Map<String, String> parents = pages.stream().collect(Collectors.toMap(CdpTarget::id, CdpTarget::openerTabId));
+        for (CdpTarget page : pages) {
+            String parent = page.openerTabId();
+            for (int depth = 0; parent != null && !parent.isEmpty() && depth < MAX_LOGIN_OPENER_DEPTH; depth++) {
+                if (roots.contains(parent)) {
+                    blocked.add(page.id());
+                    break;
+                }
+                parent = parents.get(parent);
+            }
+        }
         return blocked;
     }
 
