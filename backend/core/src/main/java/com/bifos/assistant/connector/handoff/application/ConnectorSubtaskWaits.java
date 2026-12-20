@@ -118,6 +118,16 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<String> declinedReason(Long subtaskId, Instant since) {
+        return actions.findOfSubtask(subtaskId).stream().filter(action -> after(action.decidedAt(), since)
+            && (action.status() == ActionStatus.EXPIRED
+                || action.status() == ActionStatus.REJECTED && !ConnectorActionService.TASK_STOPPED.equals(action.errorCode())))
+            .map(action -> action.status() == ActionStatus.EXPIRED ? EXPIRED : REJECTED).findFirst();
+    }
+
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean lockForStop(Long userId, Collection<Long> subtaskIds) {
         users.findByIdForUpdate(userId);

@@ -74,6 +74,23 @@ public interface SubtaskExecutionRepository extends Repository<AgentExecution, L
 
 
     /**
+     * 그 하위 작업 자신의 실행 가운데 마지막으로 성공하거나 실패한 것이다. 다시 하는 시도와 결과 답에 줄 실패 까닭의 기준이다. Hermes 가 바빠 실패한 시도는
+     * 맡은 에이전트가 보지 못했으므로 뺀다. 없으면 null 이다.
+     */
+    @Query(value = """
+            select e.* from agent_execution e join delegated_subtask s on s.id = e.subtask_id
+            left join agent_execution p on p.id = e.parent_execution_id
+            where e.subtask_id = :subtaskId and e.status in ('SUCCEEDED', 'FAILED')
+              and (e.error_code is null or e.error_code <> 'HERMES_BUSY')
+              and (p.subtask_id is null or p.subtask_id <> :subtaskId)
+              and (e.parent_execution_id is not null or s.origin_execution_id is not null or s.question_message_id is not null
+                   or e.hermes_session_id = s.correlation_session_id)
+            order by e.id desc limit 1
+            """, nativeQuery = true)
+    AgentExecution findLastEndedOwn(@Param("subtaskId") Long subtaskId);
+
+
+    /**
      * 그 하위 작업에서 그 session 으로 {@code since} 이후에 시작한 실행 수다. Hermes 가 바빴거나 제출 전에 멈췄거나 브라우저 차례를 기다리는 시도는
      * 세지 않는다. 손자 질문을 이미 이어 갔는지 본다(docs/features/agent/delegated-ask/design.md 의 「손자의 질문」).
      */

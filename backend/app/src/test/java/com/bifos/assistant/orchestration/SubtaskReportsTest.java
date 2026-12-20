@@ -31,16 +31,22 @@ class SubtaskReportsTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("정상적으로 답해도 등록 실패를 보고하면 등록은 실패하고 그 결과가 필요한 작업은 시작하지 않는다")
+    @DisplayName("다시 한 시도도 등록 실패를 보고하면 등록은 실패하고 그 결과가 필요한 작업은 시작하지 않는다")
     void skipsDependentStepOnReportedFailure() {
-        Long work = create(originTurn(), step(held("[등록]")), step("[등록 확인]", 0));
-        eventually(() -> submitted("[등록]"), "등록 작업이 제출된다");
+        AgentExecution origin = originTurn();
         SubtaskReport failure = new SubtaskReport(null, null, "등록하지 못했어요", List.of(), null, null, null, null, false, false);
-        assertThat(views.recordReport(dad.id(), row(work, 0).currentExecutionId(), failure).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
-        release("[등록]");
+        stub().willAnswer(command -> {
+            if (!command.input().contains(RESULT_ANSWER) && command.input().contains("[등록]")) {
+                Long executionId = subtasks.findAll().stream().filter(row -> row.seq() == 0).findFirst().orElseThrow().currentExecutionId();
+                assertThat(views.recordReport(dad.id(), executionId, failure).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            }
+            return result(command.sessionId(), "completed", "등록하지 못했어요");
+        });
+        Long work = create(origin, step("[등록]"), step("[등록 확인]", 0));
 
         eventually(() -> row(work, 0).workFinishedAt() != null, "일이 마무리된다");
         assertThat(statuses(work)).containsExactly(SubtaskStatus.FAILED, SubtaskStatus.SKIPPED);
+        assertThat(row(work, 0).retryCount()).isEqualTo(1);
         assertThat(submitted("[등록 확인]")).isFalse();
     }
 

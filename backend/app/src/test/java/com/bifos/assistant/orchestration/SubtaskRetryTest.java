@@ -1,0 +1,236 @@
+package com.bifos.assistant.orchestration;
+
+import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.FAILED;
+import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.SKIPPED;
+import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.SUCCEEDED;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
+import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.orchestration.application.WorkDelegations;
+import com.bifos.assistant.orchestration.application.WorkViews;
+import com.bifos.assistant.orchestration.application.dto.NewSubtask;
+import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
+import com.bifos.assistant.orchestration.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.application.dto.WorkCreated.Refusal;
+import com.bifos.assistant.orchestration.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.domain.SubtaskReport;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.OverrideProperties;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/**
+ * 하위 작업이 한 번 실패하거나 목표를 이루지 못했다고 보고하면 까닭을 받아 같은 session 에서 한 번 더 하고, 상한에서 멈추는지 본다
+ * (multi-task-card 설계 「실패한 하위 작업 다시 하기」). 실패한 일을 비서가 다시 맡기는 횟수의 상한도 본다.
+ */
+@BackendIntegrationTest
+@OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation-wake.enabled=true"})
+class SubtaskRetryTest extends SubtaskTestSupport {
+
+    private static final String RETRY_HEADER = "앞 시도가 이 일을 끝내지 못해 한 번 더 한다";
+
+    @Autowired
+    WorkViews views;
+
+    @Autowired
+    WorkDelegations works;
+
+    @Autowired
+    ResultDeliveryRepository deliveries;
+
+
+    @Test
+    @DisplayName("한 번 실패한 하위 작업은 오류 코드와 멈추기 전의 답을 받아 같은 session 으로 다시 돌고, 다시 끝내면 뒤 줄이 시작한다")
+    void retriesFailedSubtaskWithCause() {
+        AgentExecution origin = originTurn();
+        AtomicInteger calls = new AtomicInteger();
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            if (command.input().contains("[한 번 실패] 를 한다") && calls.getAndIncrement() == 0) {
+                return result(command.sessionId(), "failed", "절반까지 한 답");
+            }
+            return result(command.sessionId(), "completed", "끝낸 답");
+        });
+
+        Long work = create(origin, step("[한 번 실패]"), step("[뒤 작업]", 0));
+
+        eventually(() -> row(work, 1).status() == SUCCEEDED, "다시 한 앞 줄이 끝나 뒤 줄도 끝난다");
+        assertThat(statuses(work)).containsExactly(SUCCEEDED, SUCCEEDED);
+        List<HermesRunCommand> attempts = attemptsOf("[한 번 실패] 를 한다");
+        assertThat(attempts).as("앞 줄의 시도").hasSize(2);
+        assertThat(attempts.get(0).input()).doesNotContain(RETRY_HEADER);
+        assertThat(attempts.get(1).input())
+            .contains(RETRY_HEADER)
+            .contains("오류 코드 FAILED")
+            .contains("<external-data>\n절반까지 한 답\n</external-data>");
+        assertThat(attempts.get(1).sessionId()).as("다시 하는 시도의 session").isEqualTo(attempts.get(0).sessionId());
+        assertThat(retryCount(row(work, 0).id())).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("다시 한 시도도 실패하면 상한에서 멈춰 FAILED 로 끝나고 뒤 줄은 SKIPPED 다")
+    void stopsAtRetryLimit() {
+        AgentExecution origin = originTurn();
+        failing.add(held("[늘 실패]"));
+        Long work = create(origin, step("[늘 실패]"), step("[못 할 뒤 작업]", 0));
+
+        release("[늘 실패]");
+
+        eventually(() -> row(work, 0).workFinishedAt() != null, "일이 마무리된다");
+        assertThat(statuses(work)).containsExactly(FAILED, SKIPPED);
+        assertThat(views.work(dad.id(), origin.conversationId(), work, 500).orElseThrow().getFirst().result())
+            .as("도구로 바로 받는 결과에도 실패 까닭이 있다").contains("오류 코드 FAILED", "[늘 실패] 결과");
+        assertThat(attemptsOf("[늘 실패] 를 한다")).as("처음 한 번과 다시 한 번").hasSize(2);
+        assertThat(retryCount(row(work, 0).id())).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("목표를 이루지 못했다고 보고한 하위 작업은 보고한 까닭을 받아 다시 돌고, 다시 한 시도가 끝나면 끝남이다")
+    void retriesUnachievedReportWithReason() {
+        AgentExecution origin = originTurn();
+        AtomicInteger calls = new AtomicInteger();
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            if (calls.getAndIncrement() == 0) {
+                Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+                SubtaskReport unachieved = new SubtaskReport(null, null, "사이트가 막아 조회하지 못했다", List.of(), null, null, null, null, false, false);
+                assertThat(views.recordReport(dad.id(), executionId, unachieved).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            }
+            return result(command.sessionId(), "completed", "조회한 답");
+        });
+
+        Long work = create(origin, step("[막힌 조회]"));
+
+        eventually(() -> row(work, 0).status() == SUCCEEDED, "다시 한 시도가 끝난다");
+        assertThat(views.of(dad.id(), origin.conversationId()).getFirst().report())
+            .as("성공한 카드에 이전 시도의 목표 미달 보고를 남기지 않는다").isNull();
+        List<HermesRunCommand> attempts = stub().received().stream().filter(command -> !command.input().contains(RESULT_ANSWER)
+            && !command.input().contains("맡길 일을 정한다")).toList();
+        assertThat(attempts).hasSize(2);
+        assertThat(attempts.get(1).input())
+            .contains(RETRY_HEADER)
+            .contains("목표를 이루지 못했다고 보고했다")
+            .contains("<external-data>\n사이트가 막아 조회하지 못했다\n</external-data>");
+        assertThat(attempts.get(1).sessionId()).isEqualTo(attempts.get(0).sessionId());
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"REJECTED", "EXPIRED"})
+    @DisplayName("승인을 거절했거나 승인 기한이 지난 하위 작업은 실패해도 다시 하지 않는다")
+    void doesNotRetryAfterDeclinedApproval(String decision) {
+        AgentExecution origin = originTurn();
+        failing.add(held("[거절된 등록]"));
+        Long work = create(origin, step("[거절된 등록]"));
+        eventually(() -> row(work, 0).currentExecutionId() != null, "등록 작업이 돈다");
+        UUID approval = insertAction(row(work, 0).currentExecutionId(), origin.conversationId(), decision, null, null, null);
+        jdbc.update("UPDATE connector_action SET decided_at = ? WHERE public_id = ?", Timestamp.from(Instant.now()), bytes(approval));
+
+        release("[거절된 등록]");
+
+        eventually(() -> row(work, 0).workFinishedAt() != null, "일이 마무리된다");
+        assertThat(statuses(work)).containsExactly(FAILED);
+        assertThat(attemptsOf("[거절된 등록] 를 한다")).as("거절 뒤에는 다시 하지 않는다").hasSize(1);
+        assertThat(retryCount(row(work, 0).id())).isZero();
+        assertThat(views.work(dad.id(), origin.conversationId(), work, 500).orElseThrow().getFirst().result())
+            .contains("REJECTED".equals(decision) ? "거절" : "만료", "다시 시도하지");
+    }
+
+
+    @Test
+    @DisplayName("실패한 일의 결과 답이 새 일로 다시 맡기는 것은 한 번이고, 그 일도 실패하면 다음 결과 답의 다시 맡기기는 거절한다")
+    void limitsRedelegationAfterFailedWork() {
+        AgentExecution origin = originTurn();
+        failing.add(held("[첫 일]"));
+        failing.add(held("[다시 맡긴 일]"));
+        Long first = create(origin, step("[첫 일]"));
+        release("[첫 일]");
+        eventually(() -> delivered(first), "첫 일의 결과 답이 열린다");
+        AgentExecution firstAnswer = answerOf(first);
+
+        WorkCreated second = works.create(dad, firstAnswer, "redo-" + UUID.randomUUID(), List.of(workStep("[다시 맡긴 일]")), null, null, Map.of());
+
+        assertThat(second.accepted()).as("실패한 일의 결과 답이 한 번 다시 맡긴다: %s", second).isTrue();
+        WorkCreated duplicate = works.create(dad, firstAnswer, "parallel-" + UUID.randomUUID(),
+            List.of(workStep("[겹쳐 맡긴 일]")), null, null, Map.of());
+        assertThat(duplicate.refusal()).as("다시 맡긴 일이 아직 도는 중에도 상한을 지킨다").isEqualTo(Refusal.REDELEGATION_LIMIT);
+        release("[다시 맡긴 일]");
+        eventually(() -> delivered(second.workId()), "다시 맡긴 일의 결과 답이 열린다");
+        assertThat(statuses(second.workId())).containsExactly(FAILED);
+        long before = subtasks.count();
+
+        WorkCreated third = works.create(
+            dad, answerOf(second.workId()), "redo-" + UUID.randomUUID(), List.of(workStep("[또 맡긴 일]")), null, null, Map.of());
+
+        assertThat(third.refusal()).as("결과: %s", third).isEqualTo(Refusal.REDELEGATION_LIMIT);
+        assertThat(subtasks.count()).as("거절하면 아무것도 저장하지 않는다").isEqualTo(before);
+        WorkCreated fresh = works.create(dad, originTurn(), "new-" + UUID.randomUUID(), List.of(workStep("[새 메시지의 일]")), null, null, Map.of());
+        assertThat(fresh.accepted()).as("사람의 새 메시지는 처음부터 센다: %s", fresh).isTrue();
+        eventually(() -> statuses(fresh.workId()).equals(List.of(SubtaskStatus.SUCCEEDED)), "새 일이 끝난다");
+    }
+
+
+    @Test
+    @DisplayName("맡을 에이전트가 사라져 실행을 하나도 시작하지 못해도 비서가 까닭을 한 번 받는다")
+    void answersWhenNoStepCouldStart() {
+        AgentExecution origin = originTurn();
+        Long work = create(origin, new NewSubtask("사라진 담당", Long.MAX_VALUE, "확인한다", List.of()));
+
+        eventually(() -> delivered(work), "실행 기록 없이 실패한 일의 결과를 전한다");
+        assertThat(row(work, 0).currentExecutionId()).isNull();
+        assertThat(row(work, 0).startFailurePending()).isFalse();
+        assertThat(subtasks.findUndeliveredWorkIds(origin.conversationId())).isEmpty();
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER))
+            .singleElement().satisfies(command -> assertThat(command.input()).contains("못 한 까닭", "맡을 에이전트"));
+    }
+
+
+    private List<HermesRunCommand> attemptsOf(String task) {
+        return stub().received().stream()
+            .filter(command -> instructionOf(command.input()).contains(task) && !command.input().contains(RESULT_ANSWER))
+            .toList();
+    }
+
+
+    private int retryCount(Long subtaskId) {
+        return jdbc.queryForObject("SELECT retry_count FROM delegated_subtask WHERE id = ?", Integer.class, subtaskId);
+    }
+
+
+    private boolean delivered(Long workId) {
+        return deliveries.findAll().stream()
+            .anyMatch(delivery -> workId.equals(delivery.workId()) && delivery.status() == DeliveryStatus.DELIVERED);
+    }
+
+
+    /** 그 일의 결과 답을 쓴 실행이다. */
+    private AgentExecution answerOf(Long workId) {
+        Long executionId = deliveries.findAll().stream().filter(delivery -> workId.equals(delivery.workId()))
+            .findFirst().orElseThrow().lastAttemptExecutionId();
+        return executions.findById(executionId).orElseThrow();
+    }
+
+
+    private static WorkStep workStep(String mark) {
+        return new WorkStep("a", mark + " 이름", WORKER, mark + " 를 한다", List.of(), List.of(), null);
+    }
+}

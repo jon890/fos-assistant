@@ -234,11 +234,12 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                         subtasks.requeue(subtaskId, subtask.updatedAt(), now);
                         return false;
                     }
-                    // 실행이 답을 돌려줘도 맡은 목표를 이루지 못할 수 있다. 이어 가기 전의 보고는 쓰지 않는다.
+                    // 실행이 답을 돌려줘도 맡은 목표를 이루지 못할 수 있다. 이어 가기 전의 보고는 쓰지 않는다. 상한 안이면 까닭을 주고 다시 한다.
                     if (views.report(subtask).filter(report -> current.id().equals(report.executionId()))
                         .filter(report -> Boolean.FALSE.equals(report.achieved())).isPresent()) {
-                        subtasks.end(subtaskId, SubtaskStatus.RUNNING, SubtaskStatus.FAILED, subtask.updatedAt(), now);
-                        asks.resolveClosed(userId, subtaskId);
+                        if (retryOrFail(userId, subtask, now)) {
+                            return false;
+                        }
                     } else {
                         subtasks.succeed(subtaskId, current.id(), now);
                     }
@@ -255,9 +256,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                             subtasks.requeue(subtaskId, subtask.updatedAt(), now);
                         }
                         return false;
-                    } else {
-                        subtasks.end(subtaskId, SubtaskStatus.RUNNING, SubtaskStatus.FAILED, subtask.updatedAt(), now);
-                        asks.resolveClosed(userId, subtaskId);
+                    } else if (retryOrFail(userId, subtask, now)) {
+                        return false;
                     }
                 }
                 case CANCELLED -> {
@@ -271,6 +271,26 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
             settleWorkLocked(subtask.workId(), now);
             return false;
         }));
+    }
+
+
+    /**
+     * 실패했거나 목표를 이루지 못한 시도를 상한 안에서 다시 줄 세우고, 아니면 실패로 끝낸다(설계 「실패한 하위 작업 다시 하기」). 다음 시도는 같은 session 에
+     * 앞 시도가 못 한 까닭을 받는다({@link WorkViews#failureOf}). 사용자가 거절했거나 답이 없어 만료된 승인이 있으면 다시 하지 않는다(설계 DECISION6).
+     * 사용자 잠금 안에서 부른다.
+     *
+     * @return 다시 줄 세웠다. 부르는 쪽이 차례 정하기를 부른다
+     */
+    private boolean retryOrFail(Long userId, DelegatedSubtask subtask, Instant now) {
+        int max = properties.current().subtaskMaxRetries();
+        if (max > 0 && waits.declinedReason(subtask.id(), subtask.queuedAt()).isEmpty()
+            && subtasks.retry(subtask.id(), subtask.updatedAt(), now, max) == 1) {
+            log.info("실패한 하위 작업을 까닭과 함께 다시 줄 세운다 subtaskId={} retry={}", subtask.id(), subtask.retryCount() + 1);
+            return true;
+        }
+        subtasks.end(subtask.id(), SubtaskStatus.RUNNING, SubtaskStatus.FAILED, subtask.updatedAt(), now);
+        asks.resolveClosed(userId, subtask.id());
+        return false;
     }
 
 
@@ -389,6 +409,26 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     }
 
 
+    /**
+     * 실행 줄을 만들기 전에 잠깐의 오류로 실패한 시도다. 상한 안이면 다시 줄 세워 다음 훑기가 시작하고, 아니면 실패로 끝낸다(설계 「실패한 하위 작업 다시
+     * 하기」). 맡을 에이전트가 없어졌을 때처럼 다시 해도 같은 실패는 {@link #endBeforeRun} 으로 바로 끝낸다.
+     *
+     * @param onFailed 실패로 끝냈을 때만 부른다
+     */
+    void failBeforeRun(Long userId, Long subtaskId, Instant startedAt, Consumer<DelegatedSubtask> onFailed) {
+        int max = properties.current().subtaskMaxRetries();
+        Boolean retried = locked(userId, now -> {
+            DelegatedSubtask row = subtasks.findById(subtaskId).orElseThrow();
+            return max > 0 && waits.declinedReason(subtaskId, row.queuedAt()).isEmpty() && subtasks.retry(subtaskId, startedAt, now, max) == 1;
+        });
+        if (Boolean.TRUE.equals(retried)) {
+            log.info("시작하지 못한 하위 작업을 다시 줄 세운다 subtaskId={}", subtaskId);
+            return;
+        }
+        endBeforeRun(userId, subtaskId, SubtaskStatus.FAILED, startedAt, onFailed);
+    }
+
+
     void endBeforeRun(Long userId, Long subtaskId, SubtaskStatus to, Instant startedAt, Consumer<DelegatedSubtask> onEnded) {
         locked(userId, now -> {
             if (subtasks.end(subtaskId, SubtaskStatus.RUNNING, to, startedAt, now) == 1) {
@@ -477,7 +517,9 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         if (rows.isEmpty() || !rows.stream().allMatch(row -> row.status().terminal())) {
             return false;
         }
-        int finished = loginExpiryTransition ? subtasks.markWorkFinishedForLoginExpiry(workId, now) : subtasks.markWorkFinished(workId, now);
+        boolean startFailure = rows.getFirst().workStoppedAt() == null && rows.stream().allMatch(row -> row.currentExecutionId() == null)
+            && rows.stream().anyMatch(row -> row.status() == SubtaskStatus.FAILED);
+        int finished = loginExpiryTransition ? subtasks.markWorkFinishedForLoginExpiry(workId, now) : subtasks.markWorkFinished(workId, now, startFailure);
         if (finished == 0) {
             return false;
         }
