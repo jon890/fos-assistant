@@ -15,7 +15,7 @@ type Context = {
 };
 
 /**
- * 계획 카드의 「이대로 시작」 이다. 본문은 `{plannedAt, choices}` 만 받아 넘긴다. 답은 바뀐 일 카드이고, 계획이 바뀌었거나 접혔으면
+ * 계획 카드의 시작 단추(「조건 보내기」, 「진행하기」)다. 본문은 `{plannedAt, choices}` 만 받아 넘긴다. 답은 바뀐 일 카드이고, 계획이 바뀌었거나 접혔으면
  * Control Plane 의 409 코드를 그대로 넘긴다. 화면은 그때 카드를 다시 읽는다(`docs/features/agent/plan-preview/design.md` 의 「시작하기」).
  * 모양이 틀린 답은 502 다.
  */

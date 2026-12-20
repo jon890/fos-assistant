@@ -304,6 +304,28 @@ class McpAskToolTest {
 
 
     @Test
+    @DisplayName("질문 뒤에 온 글이라도 같은 대화에 다른 사용자가 쓴 글이나 비서가 쓴 글로 연 turn 은 답을 넘기지 못하고, 질문은 그대로 기다린다")
+    void refusesTurnsOpenedByOthersAfterTheQuestion() throws Exception {
+        Line line = runningLine();
+        text(call("ask_user", cardArguments(), targetToken, line.session(), line.session()));
+        AppUser other = users.save(AppUser.of("ask-c@example.com", "다", 1L, UserRole.MEMBER));
+        String byOther = McpCallSigner.newRoot();
+        question(McpCallSigner.running(executions, user.id(), line.conversationId(), SHARED, byOther).id(), line.conversationId(), other.id());
+        String byAssistant = McpCallSigner.newRoot();
+        AgentExecution assistantTurn = McpCallSigner.running(executions, user.id(), line.conversationId(), SHARED, byAssistant);
+        var said = messages.saveAndFlush(ChatMessage.fromAssistant(line.conversationId(), "국민카드로 할게요", assistantTurn.id(), Instant.now()));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", said.id(), assistantTurn.id());
+
+        JsonNode fromOther = refusal(call("agent_ask_answer", replyArguments(line, "국민카드"), sharedToken, byOther, byOther));
+        JsonNode fromAssistant = refusal(call("agent_ask_answer", replyArguments(line, "국민카드"), sharedToken, byAssistant, byAssistant));
+
+        assertThat(fromOther.path("code").asString()).isEqualTo("NOT_ALLOWED");
+        assertThat(fromAssistant.path("code").asString()).isEqualTo("NOT_ALLOWED");
+        assertThat(asks.waiting(user.id(), line.conversationId())).hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("사람 질문이 없는 자동 turn, 맡은 에이전트 자신, 다른 사람의 대화, 모양이 틀린 답은 질문에 답하지 못하고 질문이 그대로 남는다")
     void refusesAnswersNotGivenByTheUser() throws Exception {
         Line line = runningLine();

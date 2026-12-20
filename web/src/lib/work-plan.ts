@@ -109,7 +109,7 @@ export function currentChoices(
   return Object.fromEntries(picked);
 }
 
-/** 질문마다 값이 정해졌는가. 정해져야 「이대로 시작」 을 누를 수 있다(spec REQ6) */
+/** 질문마다 값이 정해졌는가. 정해져야 「조건 보내기」 를 누를 수 있다(spec REQ6) */
 export function planReady(
   questions: readonly WorkPlanQuestion[],
   choices: PlanChoices,

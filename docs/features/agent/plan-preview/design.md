@@ -52,7 +52,7 @@ flowchart TD
 | REQ2 | 계획을 보일지는 비서가 도구 설명과 turn 지시를 따라 판단한다(스펙 DECISION28). `preview` 없이 부르면 지금 그대로다. 품질 묶음 `plan-preview` 가 본다 |
 | REQ3 | 단계마다 `name` 과 새 칸 `summary`(무엇을 하는지 한 줄)를 받는다. 단계 하나가 줄 하나라 시작한 뒤 큰 작업 카드의 줄과 이름, 순서가 같다. 조건 단계는 줄이 아니라 계획 JSON 의 `questions` 이고 화면이 1번 단계로 그린다. 아래 "계획 저장" |
 | REQ4 | `questions` 는 0~3개, 질문마다 `key`, `label`, `chips`(1~6개)다. 4개 이상이면 도구가 거절한다. 직접 입력은 늘 열린다 |
-| REQ5 | `questions` 가 비면 조건 단계가 없고 "이대로 시작" 한 번으로 시작 API 를 부른다 |
+| REQ5 | `questions` 가 비면 조건 단계가 없고 "진행하기" 한 번으로 시작 API 를 부른다 |
 | REQ6 | 칩 선택은 웹 상태에만 있다. 시작 API 가 질문마다 빈 값이 없는지 다시 보고, 빠졌으면 거절한다. 웹은 그 전에 단추를 막는다 |
 | REQ7 | 시작 API 가 고른 값과 비서가 대화에서 읽은 조건(`known`)으로 조건 줄을 만들어 계획 JSON 의 `conditions` 에 적는다. 하위 작업을 시작할 때 Control Plane 이 지시 뒤에 조건 구역을 붙인다. 카드 응답의 `conditions` 가 "조건:" 줄이다. 같은 일 번호라 같은 자리에서 큰 작업 카드가 된다. 아래 "시작하기", "카드 응답" |
 | REQ8 | 웹이 "고칠게요" 로 입력창을 채우고 그 계획이 붙은 답을 가리키는 답장으로 보낸다. 고르던 값은 보내기 요청의 새 칸 `planChoices` 로 Hermes 입력에만 들어간다. 비서가 `agent_delegate_steps` 에 `preview: true` 와 그 `work_id` 를 주면 그 일의 계획을 통째로 바꾼다. 새 일이 생기지 않는다. 아래 "계획 고치기" |
@@ -75,7 +75,7 @@ flowchart TD
 | `connector` | 카드 응답의 `plan` 과 `conditions` 칸(계획 칸 조립은 새 클래스, `DelegatedTaskCards` 가 490줄이다), 계획 카드를 완료한 일 목록(`FinishedTaskCards`)과 그 밖의 카드 소비자에서 빼기, 시작 API(새 컨트롤러), 로그인을 먼저 볼 계획의 시작 turn 과 그 turn 이 닫힌 뒤 "시작 전" 으로 되돌릴지의 판정(새 클래스, 지금 `ChatService.runContinuation` 을 부른다) |
 | `quality` | 평가 실행기가 계획 카드를 누르거나 두기(`EvalCards`), 시작하지 않은 계획을 끝난 일로 보기(`DeployCheckObserver`) |
 | `chat.turn` | 보내기 요청과 대기 저장 요청의 `planChoices` 를 Hermes 입력 구역으로 넣는다. `ChatService` 가 498줄이라 입력 구역은 입력을 만드는 쪽(지금 답장 구역 `ReplyInput` 옆)에 둔다. 시작 turn 의 답을 앞 답의 이어짐으로 저장하는 일은 지금 `runContinuation` 과 `TurnIntent.LoginContinuation` 을 그대로 쓴다 |
-| `web` | 계획 카드 그리기, 칩 선택, "이대로 시작" 과 "고칠게요", 기한 타이머, 읽기 전용 자리, 위 막대 셈에서 계획 빼기 |
+| `web` | 계획 카드 그리기, 칩 선택, "조건 보내기"나 "진행하기", "고칠게요", 기한 타이머, 읽기 전용 자리, 위 막대 셈에서 계획 빼기 |
 | `hermes` | 바뀌지 않는다 |
 
 **의존 방향은 지금 층 순서(`TopLevelPackageOrder`) 그대로다.** 아래부터 `browser`, `usage`, `chat`, `orchestration`, `mcp`, `connector` 다.
@@ -108,7 +108,7 @@ flowchart TD
 | --- | --- |
 | `work_plan_text` | 계획 JSON. 모델이 쓴 글과 사용자가 고른 값이 들어 `text_key_id` 로 암호화한다. AAD 는 `delegated_subtask:<id>:work_plan_text:user:<user_id>` 다. 계획 없이 만든 일은 NULL |
 | `planned_at` | 계획을 마지막으로 만들거나 고친 시각. 기한의 기준이다. 계획으로 시작한 일인지도 이 칸으로 안다(시작한 뒤에도 남는다) |
-| `start_requested_at` | 사람이 "이대로 시작" 을 누른 시각. 로그인을 먼저 볼 계획이면 시작 전까지 "시작 중" 이다 |
+| `start_requested_at` | 사람이 시작 단추를 누른 시각. 로그인을 먼저 볼 계획이면 시작 전까지 "시작 중" 이다 |
 
 계획 JSON 의 모양은 아래다. 버전 칸 `v` 를 둔다.
 
@@ -132,8 +132,8 @@ config:
 stateDiagram-v2
     [*] --> PLANNED: preview 로 저장(시작 전)
     PLANNED --> PLANNED: 고치기(planned_at 새로 적음)
-    PLANNED --> WAITING: 이대로 시작(로그인 확인 없음)
-    PLANNED --> 시작중: 이대로 시작(loginCheck)
+    PLANNED --> WAITING: 시작 단추(로그인 확인 없음)
+    PLANNED --> 시작중: 시작 단추(loginCheck)
     시작중 --> WAITING: agent_plan_start
     시작중 --> PLANNED: 시작 turn 이 시작도 로그인 카드도 없이 끝남
     PLANNED --> UNSTARTED: 말로 그만두기, 그만두기 API, 맡긴 답의 중지, 기한 정리
@@ -161,7 +161,7 @@ stateDiagram-v2
 - 검사와 저장은 새 클래스(`WorkPlanDrafts`)가 한다. `WorkDelegations.create` 는 `preview` 면 그쪽으로 넘기기만 한다
 - 검사는 지금 검사(키, `after`, 순환, 8개)에 질문 수와 칩 수, 길이를 더한다. 하나라도 어기면 아무것도 저장하지 않고 고칠 방법으로 거절한다
 - 저장은 지금 `SubtaskScheduler.create` 길에 상태 `PLANNED` 와 계획 칸을 넘겨 한 트랜잭션에 한다. 저장 뒤 차례 정하기를 부르지 않는다
-- 응답은 `work_id`, `status: PLANNED`, 단계마다 `subtask_id` 와 "계획 카드를 보였다. 사용자가 카드의 이대로 시작을 누르면 시작된다. 시작했다고 말하지 말고 계획을 짧게 안내하고 답을 마친다" 라는 `note` 다. 맡긴 답의 기다림(`DelegationWaiter`)은 부르지 않는다
+- 응답은 `work_id`, `status: PLANNED`, 단계마다 `subtask_id` 와 "계획 카드를 보였다. 사용자가 카드의 시작 단추를 누르면 시작된다. 시작했다고 말하지 말고 계획을 짧게 안내하고 답을 마친다" 라는 `note` 다. 맡긴 답의 기다림(`DelegationWaiter`)은 부르지 않는다
 
 ### 계획 고치기
 
@@ -218,15 +218,15 @@ stateDiagram-v2
 | 빈 질문이 있다 | 400 `VALIDATION_FAILED` |
 | 시작 turn 을 열 수 없다 | 이미 시작 중인 계획은 3 에서 200 으로 끝나므로 여기 오지 않는다. 대화에 다른 turn 이 돌면 409 `CONVERSATION_BUSY`, 배포 중이면 지금 코드와 같은 `SERVICE_UPDATING`. 계획은 "시작 전" 그대로다 |
 
-웹은 계획이 붙은 답이 아직 흐르는 동안 "이대로 시작" 을 막는다. 그 답의 turn 이 대화 잠금을 쥐고 있어 로그인을 먼저 볼 계획은 늘 바쁨으로 거절되고, 사용자가 답을 다 읽기 전에 누르는 일도 막는다.
+웹은 계획이 붙은 답이 아직 흐르는 동안 시작 단추를 막는다. 그 답의 turn 이 대화 잠금을 쥐고 있어 로그인을 먼저 볼 계획은 늘 바쁨으로 거절되고, 사용자가 답을 다 읽기 전에 누르는 일도 막는다.
 
-**하위 작업의 입력.** 시작할 때 `SubtaskRunner` 가 지시 뒤에 "사용자가 시작 전에 정한 조건: <조건 줄>. 이 조건으로 하고 같은 조건을 다시 묻지 않는다." 구역을 붙인다. 지시 글(`task_text`)은 고치지 않는다. 조건 줄은 사용자가 칩이나 직접 입력으로 고른 값과, 비서가 대화에서 읽어 카드에 보이고 사용자가 "이대로 시작" 으로 확인한 값(`known`)이다. 외부 글이 아니라 `ExternalData` 로 감싸지 않고 사용자 확인 구역으로 넣는다.
+**하위 작업의 입력.** 시작할 때 `SubtaskRunner` 가 지시 뒤에 "사용자가 시작 전에 정한 조건: <조건 줄>. 이 조건으로 하고 같은 조건을 다시 묻지 않는다." 구역을 붙인다. 지시 글(`task_text`)은 고치지 않는다. 조건 줄은 사용자가 칩이나 직접 입력으로 고른 값과, 비서가 대화에서 읽어 카드에 보이고 사용자가 시작 단추로 확인한 값(`known`)이다. 외부 글이 아니라 `ExternalData` 로 감싸지 않고 사용자 확인 구역으로 넣는다.
 
 **안전 확인은 그대로다**(스펙 DECISION14). 시작 API 와 `agent_plan_start` 는 줄 상태만 바꾸고 승인, 넘기기, 계정 연결의 상태를 건드리지 않는다. 시작한 하위 작업이 결제나 장바구니 담기를 하면 지금처럼 승인 카드와 넘기기가 따로 뜬다. 앞 결과 넘기기와 같이 저장하지 않고 시작할 때마다 만든다.
 
 ### 로그인을 먼저 볼 계획
 
-스펙 DECISION22 대로 계획 카드가 먼저이고, 로그인은 "이대로 시작" 뒤에 [큰 작업 카드 설계](../multi-task-card/design.md) 의 "비서의 먼저 로그인(PR4)" 길로 받는다.
+스펙 DECISION22 대로 계획 카드가 먼저이고, 로그인은 시작 단추 뒤에 [큰 작업 카드 설계](../multi-task-card/design.md) 의 "비서의 먼저 로그인(PR4)" 길로 받는다.
 
 ```mermaid
 ---
@@ -235,7 +235,7 @@ config:
 ---
 flowchart TD
     A[비서 turn: agent_delegate_steps preview, login_check] --> B[계획 카드 시작 전]
-    B -->|이대로 시작| C[시작 API: start_requested_at 적음]
+    B -->|시작 단추| C[시작 API: start_requested_at 적음]
     C -->|loginCheck 거짓| D[줄을 WAITING 으로, 큰 작업 카드]
     C -->|loginCheck 참| E[이어 가는 turn: 확인할 사이트 판단]
     E -->|사이트가 아직 정해지지 않음| F[agent_plan_start]
@@ -260,7 +260,7 @@ flowchart TD
 - **"시작 전" 으로 되돌리기.** 시작 turn 을 돌린 `connector` 의 새 클래스가 turn 이 끝난 자리(`finally`)에서 판정한다. 그 turn 의 실행(`started` 사건의 실행 번호)이 만든 열린 넘기기가 없고 계획이 아직 "시작 중" 이면 `WorkPlans` 의 되돌리기를 부른다. 되돌리기는 `start_requested_at = ?`(누른 시각)와 `status = 'PLANNED'` 를 조건으로 `start_requested_at` 과 `conditions` 를 비운다. 비서가 로그인 카드도 시작도 없이 끝났거나 turn 이 실패한 경우다. 로그인을 마친 뒤의 이어 가기 turn(`HandoffLoginContinuation.run`)도 끝난 자리에서 같은 판정을 한다. 이때는 그 넘기기를 만든 실행의 대화에 "시작 중" 계획이 있을 때만 본다. 사용자가 그 사이 보낸 다른 질문의 turn 은 판정하지 않는다. 그래서 로그인 카드가 열린 동안 계획이 되돌아가 `agent_plan_start` 가 거절되는 일이 없다
 - 로그인 카드에서 "그만할래요" 를 누르면 지금처럼 그만두는 글이 비서에게 간다. 비서는 `agent_stop` 의 `work_id` 로 계획을 접는다(스펙 DECISION17). 비서가 접지 않아도 "시작 중" 은 `start_requested_at` 에서 24시간 뒤 접힌 것으로 본다(DECISION6)
 
-새 MCP 도구 `agent_plan_start` 는 `work_id` 하나를 받는다. 요청자의 대화의 열린 계획이고 `start_requested_at` 이 있어야 한다. 그 줄을 모두 `WAITING` 으로 바꾸고 차례 정하기를 부른다. `start_requested_at` 이 없으면 "사용자가 카드의 이대로 시작을 눌러야 시작한다. 단추를 눌러 달라고 안내한다" 로 거절한다(스펙 REQ13). 이미 시작한 일이면 지금 상태를 돌려준다.
+새 MCP 도구 `agent_plan_start` 는 `work_id` 하나를 받는다. 요청자의 대화의 열린 계획이고 `start_requested_at` 이 있어야 한다. 그 줄을 모두 `WAITING` 으로 바꾸고 차례 정하기를 부른다. `start_requested_at` 이 없으면 "사용자가 카드의 시작 단추를 눌러야 시작한다. 단추를 눌러 달라고 안내한다" 로 거절한다(스펙 REQ13). 이미 시작한 일이면 지금 상태를 돌려준다.
 
 ### 기한
 
@@ -333,7 +333,7 @@ flowchart TD
 
 지금 평가 실행기는 마무리하지 않은 일이 있으면 끝나지 않았다고 보고(`DeployCheckObserver.delegationSettled`) 시간이 지날 때까지 기다린다. 계획 보이기를 켜면 계획만 보인 대화가 늘 시간 초과가 되고, 지금 묶음(`multi-task-card`, `purchase-flow`, `delegated-ask`, `in-chat-login`)의 여러 단계 문항도 계획에서 멈춘다.
 
-- 평가 차례에 새 칸 `plan` 을 더한다. 값은 `start`(질문마다 첫 칩으로 "이대로 시작" 을 누른다)와 `leave`(누르지 않는다)다. 적지 않으면 `start` 다. 지금 묶음은 파일을 고치지 않아도 계획을 시작해 지금처럼 일을 끝까지 본다
+- 평가 차례에 새 칸 `plan` 을 더한다. 값은 `start`(질문마다 첫 칩으로 시작 단추를 누른다)와 `leave`(누르지 않는다)다. 적지 않으면 `start` 다. 지금 묶음은 파일을 고치지 않아도 계획을 시작해 지금처럼 일을 끝까지 본다
 - `EvalCards` 가 승인 카드처럼 계획 카드를 화면과 같은 길(시작 API 의 서비스)로 누른다. 로그인을 먼저 볼 계획은 평가 전용 사용자에게 로그인 카드가 뜨는 지금 길과 같다
 - `delegationSettled` 는 시작하지 않은 계획(`PLANNED` 이고 `start_requested_at` 이 빔)을 끝난 일로 본다. "시작 중" 은 끝나지 않은 일이다
 - `plan-preview` 묶음은 계획만 보여 달라는 문항만 `planCard` 로 시작 전 계획을 보고, 나머지는 승인을 묻지 않고 진행한 답인지 `meaning` 으로 본다. 판매처를 아직 모르는 문항은 계획을 시작해 공개 검색과 결과 답까지 이어지는지 본다
@@ -367,7 +367,7 @@ flowchart TD
 | [에이전트 스킬](../agent-skill/flow.md) "다른 에이전트에게 맡기기" | `preview` 인자, `agent_plan_start`, `agent_stop` 의 `work_id`, 계획에 더하기와 다시 하기 거절 | PR1 |
 | [품질 평가 설계](../../admin/agent-quality/design.md) 의 "묶음 파일" | 차례의 `plan` 칸, 시작하지 않은 계획을 끝난 일로 보기 | PR1 |
 | 이 기능의 [스펙](spec.md) REQ10 | 인수 조건을 "계획 카드 없이 지금 위임이 바로 돈다" 로 개정하고 개정 줄을 단다 | 이 설계 PR |
-| [큰 작업 카드 스펙](../multi-task-card/spec.md) REQ1, REQ2, REQ10 과 DECISION26 | 개정 줄로 이 스펙을 가리킨다. 계획 확인이 필요한 일은 계획 카드로 먼저 뜨고, 로그인은 "이대로 시작" 뒤에 받는다 | PR2 |
+| [큰 작업 카드 스펙](../multi-task-card/spec.md) REQ1, REQ2, REQ10 과 DECISION26 | 개정 줄로 이 스펙을 가리킨다. 계획 확인이 필요한 일은 계획 카드로 먼저 뜨고, 로그인은 시작 단추 뒤에 받는다 | PR2 |
 | [휴대폰 기본 대화 스펙](../../chat/mobile-default-chat/spec.md) 의 30초 규칙 | 개정 줄. 계획으로 시작한 일은 30초를 기다리지 않는다 | PR2 |
 | [맡긴 일의 계획과 진행 스펙](../delegated-work/spec.md) 의 목표 표 | 맡기기 전에 단계와 조건을 보이는 부분은 이 기능이 만들었다는 줄 | PR2 |
 | [채팅 README](../../chat/chat/flow.md) 의 "맡긴 일 카드" | 계획 카드와 접힌 계획 | PR2 |
@@ -414,7 +414,7 @@ flowchart TD
 | PR | 범위 | 선행 | 검증 | 운영 코드 어림 |
 | --- | --- | --- | --- | --- |
 | PR1 서버 | 마이그레이션(칸 셋), 상태 두 값과 카드 `PLAN`, 계획 만들기와 고치기, 계획을 지키는 검사, 열린 계획 판정, 기한 정리, 시작 API, 로그인을 먼저 볼 계획의 시작 turn 과 "시작 전" 되돌리기, `agent_plan_start`, `agent_stop` 의 `work_id`, 그만두기의 `UNSTARTED`, 하위 작업 입력의 조건 구역, `planChoices` 입력 구역, 카드 응답의 `plan` 과 `conditions`, 카드 소비자에서 계획 빼기, 평가 실행기의 `plan` 칸, 계약과 `data-schema.md`. 계획 보이기 설정은 꺼 둔다 | 이 설계 | REQ1, REQ3 부터 REQ10, REQ12 부터 REQ14, REQ16, REQ17 의 통합 테스트 | 1,500줄 |
-| PR2 화면과 켜기 | 계획 카드, 칩과 직접 입력, "이대로 시작" 과 "고칠게요", 답이 흐르는 동안 단추 막기, 시작 중과 접힌 모양, 기한 타이머, 읽기 전용 자리, 위 막대 셈, 계획 보이기 설정 켜기(설정 한 줄), 품질 묶음 `plan-preview.json`, 함께 고치는 문서 | PR1 | 브라우저 테스트와 웹 단위 테스트, 배포 뒤 품질 묶음 | 700줄 |
+| PR2 화면과 켜기 | 계획 카드, 칩과 직접 입력, "조건 보내기"나 "진행하기", "고칠게요", 답이 흐르는 동안 단추 막기, 시작 중과 접힌 모양, 기한 타이머, 읽기 전용 자리, 위 막대 셈, 계획 보이기 설정 켜기(설정 한 줄), 품질 묶음 `plan-preview.json`, 함께 고치는 문서 | PR1 | 브라우저 테스트와 웹 단위 테스트, 배포 뒤 품질 묶음 | 700줄 |
 
 PR1 은 경고 기준 근처로 어림한다. plan 이 넘는다고 보면 시작하기(시작 API, 로그인을 먼저 볼 계획, `agent_plan_start`, 되돌리기)와 평가 실행기를 PR1-2 로 뗀다. 계획 보이기가 꺼져 있어 어느 단계에서 배포해도 지금 동작이 깨지지 않는다. PR2 의 설정 켜기와 묶음 파일은 backend 쪽 파일이지만 운영 코드가 아닌 한 줄과 묶음 JSON 이라 "작은 연결" 로 웹 PR 에 둔다. 켜는 것과 그리는 것이 한 배포에 들어가야 그리지 못하는 계획이 생기지 않는다.
 

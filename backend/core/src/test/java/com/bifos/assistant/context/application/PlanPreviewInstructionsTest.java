@@ -27,7 +27,9 @@ class PlanPreviewInstructionsTest {
 
         assertThat(result.instructions())
             .startsWith("공통 지침\n\n# ")
-            .contains("agent_delegate_steps", "preview: true", "purchase_scope", "plan_only", "ask_user", "/connections");
+            .contains("agent_delegate_steps", "preview: true", "purchase_scope", "plan_only", "ask_user", "/connections")
+            .as("결제 확정은 사람이 하는 안전 경계다")
+            .contains("결제 최종 단추는 사용자가 누른다");
         assertThat(result.chars()).as("실행 기록의 문맥 길이도 더한 글과 같다").isEqualTo(result.instructions().length());
     }
 
