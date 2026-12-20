@@ -776,6 +776,24 @@ class ConnectorPolicyEndpointTest {
 
 
     @Test
+    @DisplayName("사용자가 맡긴 예약 작업은 사람이 없는 실행이어도 승인 필요 일반 쓰기를 허용한다")
+    void scheduledTaskAllowsRequiredWrite() throws Exception {
+        connect(true);
+        String scheduledRoot = startNormalRun();
+        jdbc.update("UPDATE agent_execution SET unattended = true WHERE hermes_session_id = ?", scheduledRoot);
+
+        HttpResponse<String> response = askIn(scheduledRoot, "mcp__demo__write_note", "write_note", ARGS);
+
+        assertThat(json.readTree(response.body()).path("decision").asString()).isEqualTo("allow");
+        Map<String, Object> row = onlyRow();
+        assertThat(row.get("DECISION")).isEqualTo("ALLOWED");
+        assertThat(row.get("APPROVAL_MODE")).isEqualTo("REQUIRED");
+        assertThat(row.get("STATUS")).isNull();
+        assertThat(notifications.count()).isZero();
+    }
+
+
+    @Test
     @DisplayName("살펴보기 트리의 커넥터 실행이 쓰기 도구를 부르면 READ_ONLY_RUN 으로 막고 승인 줄과 알림이 없다")
     void writeToolInCheckTreeIsDeniedAsReadOnlyRunWithoutApproval() throws Exception {
         connect(true);

@@ -134,9 +134,9 @@ public record ToolPolicyDecision(
         if (unattended && policy.attendedOnly()) {
             return denied(ActionDenyReason.ATTENDED_ONLY, policy);
         }
-        // 살펴보기는 사람이 보지 않는 실행이라 승인 줄을 만들지 않는다. manifest 는 READ 도구에도 required 나 always 를
+        // 살펴보기는 승인 필요한 도구를 막는다. 사용자가 맡긴 예약 작업은 기존처럼 허용한다. manifest 는 READ 도구에도 required 나 always 를
         // 선언할 수 있어 위험도만 보면 승인 줄이 생기거나 상시 허락으로 통과한다. 그래서 승인 방식까지 본다.
-        if ((unattended || boundary == CheckBoundary.READ_ONLY) && policy.approval() != ToolApproval.NONE) {
+        if (boundary == CheckBoundary.READ_ONLY && policy.approval() != ToolApproval.NONE) {
             return denied(ActionDenyReason.READ_ONLY_RUN, policy);
         }
         if (argsBytes > MAX_ARGS_BYTES) {
