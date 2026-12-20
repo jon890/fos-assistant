@@ -345,6 +345,14 @@ public class ExecutionRecorder {
     }
 
 
+    /** 로그인 판단은 별도 session 이지만 원래 실행의 트리에 속해 같은 도구 권한을 따른다. */
+    public AgentExecution startJudgment(
+        CurrentUser user, Agent agent, ModelChoice requested, ModelTier tier, String session, ExecutionAdmission admission, AgentExecution origin) {
+        return record(user, null, agent, origin.id(), origin.treeRootId(), ExecutionContextSnapshot.ofChars(0L), requested, null, session,
+            null, tier, null, effortSource(requested), null, admission);
+    }
+
+
     /** 부모 없이 이어 가는 손자는 하위 작업 안의 위임 자리로 센다. */
     public AgentExecution resumeUnparentedGrandchild(
         CurrentUser user, ExecutionConversation conversation, Agent agent, ExecutionContextSnapshot context, ModelChoice requested,

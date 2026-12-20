@@ -301,6 +301,23 @@ class ToolGuardEndpointTest {
 
 
     @Test
+    @DisplayName("아침 브리핑의 로그인 판단은 원래 트리의 브라우저 조작 제한을 따르고 중지한 뒤에도 막는다")
+    void loginJudgeFollowsUnattendedOriginTree() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        Conversation room = conversations.save(roomOf(root));
+        AgentExecution origin = running(root, room.id(), null);
+        checkRow(room.id(), CheckTrigger.BRIEFING, origin.id());
+        String session = "login-judge-" + UUID.randomUUID();
+        AgentExecution judgment = running(session, null, origin.id());
+        jdbc.update("UPDATE agent_execution SET login_judge = TRUE, parent_execution_id = ? WHERE id = ?", origin.id(), judgment.id());
+
+        assertBlocked(ask("browser_click", session, session), "아침 브리핑");
+        jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", origin.id());
+        assertBlocked(ask("browser_click", session, session), "원래 실행이 중지되어");
+    }
+
+
+    @Test
     @DisplayName("같은 에이전트의 보통 대화와 그 압축 교체 session 은 allow 이다")
     void normalConversationIsAllowed() throws Exception {
         String root = "fos-" + UUID.randomUUID();

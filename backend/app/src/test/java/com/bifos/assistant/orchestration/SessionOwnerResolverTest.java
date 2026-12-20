@@ -91,6 +91,19 @@ class SessionOwnerResolverTest {
     }
 
 
+    @Test
+    @DisplayName("보통 위임 받은 실행도 원래 루트 실행이 중지된 뒤에는 자기 session 의 도구를 쓸 수 없다")
+    void delegatedExecutionCannotUseToolsAfterRootCancellation() {
+        String delegatedRoot = newRoot();
+        AgentExecution child = McpCallSigner.running(executions, dad.id(), CONVERSATION_ID, PROFILE, delegatedRoot);
+        jdbc.update("UPDATE agent_execution SET root_execution_id = ?, parent_execution_id = ? WHERE id = ?", dadRun.id(), dadRun.id(), child.id());
+        assertOrigin(owners.resolve(PROFILE, delegatedRoot, delegatedRoot), child, dad);
+
+        setStatus(dadRun, ExecutionStatus.CANCELLED);
+        assertRejected(PROFILE, delegatedRoot, delegatedRoot);
+    }
+
+
     @Test // 1
     @DisplayName("등록한 하위 에이전트는 origin 실행이 끝난 뒤에도 그 실행으로 정한다")
     void registeredSubagentIsDecidedByOriginRunEvenAfterItEnds() {

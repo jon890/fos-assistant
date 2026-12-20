@@ -118,16 +118,21 @@ public class SessionOwnerResolver {
     }
 
 
-    /** 루트 자신은 {@code root_execution_id} 가 비어 있다. 루트 줄이 없으면 origin 판정만 따른다. */
+    /** 루트가 중지됐는지 본다. 판단은 원래 실행(부모)이 중지된 경우에도 도구를 부르지 못한다. */
     public boolean rootCancelled(AgentExecution origin) {
         Long rootId = origin.rootExecutionId();
-        if (rootId == null || rootId.equals(origin.id())) {
-            return false;
+        if (rootId != null && !rootId.equals(origin.id()) && cancelled(rootId)) {
+            return true;
         }
-        return executions
-            .findById(rootId)
-            .map(root -> root.status() == ExecutionStatus.CANCELLED)
-            .orElse(false);
+        Long parentId = origin.parentExecutionId();
+        return parentId != null && !parentId.equals(rootId)
+            && judges.judgeSession(origin.profileName(), origin.hermesSessionId(), origin.hermesSessionId())
+            && cancelled(parentId);
+    }
+
+
+    private boolean cancelled(Long id) {
+        return executions.findById(id).map(row -> row.status() == ExecutionStatus.CANCELLED).orElse(false);
     }
 
 
