@@ -163,6 +163,9 @@ function slot(t: TestContext, profiles: string[]) {
       string | null
     >,
     subscriptionPuts: 0,
+    /** Hermes 모델 목록에 없는 모델이다. 이 모델이 든 단계표는 400 으로 거절한다. */
+    refused: undefined as string | undefined,
+    refusals: 0,
     enabled: undefined as unknown,
   };
   const judgeCalls: [string, Record<string, string>][] = [];
@@ -186,7 +189,13 @@ function slot(t: TestContext, profiles: string[]) {
         return Response.json([
           {
             provider: SUBSCRIPTION.id,
-            prefix: server.subscriptions[who]?.slice(0, 4) ?? null,
+            // 실제 응답은 토큰을 넣지 않은 줄도 보이고, 넣었으면 credential 에 앞부분과 상태를 담는다
+            credential: server.subscriptions[who]
+              ? {
+                  prefix: server.subscriptions[who].slice(0, 4),
+                  state: "ACTIVE",
+                }
+              : null,
           },
         ]);
       server.subscriptionPuts += 1;
@@ -202,6 +211,13 @@ function slot(t: TestContext, profiles: string[]) {
       defaultTier: string;
       personal?: object;
     };
+    if (
+      server.refused &&
+      JSON.stringify(saved.tiers).includes(server.refused)
+    ) {
+      server.refusals += 1;
+      return new Response(null, { status: 400 });
+    }
     server.puts += 1;
     server.enabled = saved.personal ?? server.enabled;
     server.table = {
@@ -318,6 +334,34 @@ test("쓸 수 있는 계정이 없으면 빈 단계표를 두고, 로그인하�
   s.auth(pool([limited(inAnHour())], [{}]));
   await s.sync(LOCAL_MODEL_TIERS);
   assert.deepEqual(s.tierModels(), tiersOf(SECOND));
+});
+
+test("모델이 목록에 없어 저장이 거절되면 단계를 비워 기본 모델로 돌고, 목록에 돌아오면 채운다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+
+  // 넘어갈 모델이 거절되면 한도에 걸린 모델을 단계에 남기지 않는다
+  s.auth(pool([limited(inAnHour())], [{}]));
+  s.server.refused = SECOND.model;
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.deepEqual(s.tierModels(), []);
+  assert.equal(readModelSection(s.text("root"))?.model, SECOND.model);
+
+  // 되돌릴 모델이 거절돼도 멈추지 않고, 거절된 표를 주기마다 다시 보내지 않는다
+  s.auth(pool([{}], [{}]));
+  s.server.refused = FIRST.model;
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.deepEqual(s.tierModels(), []);
+  assert.equal(readModelSection(s.text("root"))?.model, FIRST.model);
+  const refusals = s.server.refusals;
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.equal(s.server.refusals, refusals);
+
+  s.server.refused = undefined;
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 11 * 60_000 });
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.deepEqual(s.tierModels(), tiersOf(FIRST));
 });
 
 test("단계표 저장이 실패해도 원래 모델의 기록을 잃지 않고 다음에 바꾸고 되돌린다", async (t) => {

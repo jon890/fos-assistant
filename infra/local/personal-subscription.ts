@@ -54,7 +54,8 @@ export type JudgeWriter = (
 
 export type Account = { name: string; token: () => string };
 
-type Subscription = { provider: string; prefix?: string | null };
+/** `GET /ai-subscriptions` 의 한 줄에서 쓰는 칸이다. 토큰을 넣지 않았으면 `credential` 이 없다. */
+type Subscription = { provider: string; credential?: object | null };
 
 const hashOf = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -84,7 +85,7 @@ export async function shareSubscription(
         `${name} 의 AI 구독을 읽지 못했다 (HTTP ${read.status})`,
       );
     const stored = ((await read.json()) as Subscription[]).some(
-      (it) => it.provider === SUBSCRIPTION.id && it.prefix,
+      (it) => it.provider === SUBSCRIPTION.id && it.credential,
     );
     const upToDate =
       hash === undefined ? !stored : stored && shared[name] === hash;

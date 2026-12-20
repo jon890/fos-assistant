@@ -183,6 +183,8 @@ type TierTable = { tiers: Tier[]; defaultTier: string | null };
 export type RouteState = {
   tiers: Record<string, Replaced>;
   files: Record<string, Replaced>;
+  /** Control Plane 이 저장을 거절한 단계표와 다시 해 볼 시각이다. */
+  held?: { table: string; until: number };
   /** 구독 토큰을 넣은 계정과 그 값의 해시다. 값은 남기지 않는다. */
   shared?: Record<string, string>;
   /** 마지막으로 남긴 로그 줄이다. 같은 줄을 주기마다 되풀이하지 않으려고 둔다. */
@@ -218,6 +220,36 @@ export function routeTiers(
       : { tier, ...routed.model, reasoningEffort: effort };
   });
   return { tiers: next, replaced: kept, changed };
+}
+
+/**
+ * 저장이 거절된 단계표 대신 쓸 표다. 바꾸려던 칸을 비워 profile 의 기본 모델로 돌게 하고, 원래 모델을 기억한다.
+ * Hermes 의 모델 목록에서 빠진 모델은 실행은 되지만 단계에 저장할 수 없다(2026-12-20 gpt-6.2-sol 실측).
+ */
+export function clearRefused(
+  now: Tier[],
+  wanted: { tiers: Tier[]; replaced: Record<string, Replaced> },
+): { tiers: Tier[]; replaced: Record<string, Replaced>; changed: boolean } {
+  const replaced = { ...wanted.replaced };
+  let changed = false;
+  const tiers = wanted.tiers.map((want) => {
+    const stored = now.find((it) => it.tier === want.tier);
+    const { provider, model } = want;
+    if (
+      !provider ||
+      !model ||
+      (stored?.provider === provider && stored.model === model)
+    )
+      return want;
+    replaced[want.tier] = {
+      before: replaced[want.tier]?.before ?? { provider, model },
+      written: EMPTY,
+      effort: want.reasoningEffort ?? undefined,
+    };
+    if (stored?.model) changed = true;
+    return { tier: want.tier };
+  });
+  return { tiers, replaced, changed };
 }
 
 const kst = new Intl.DateTimeFormat("sv-SE", {
@@ -365,6 +397,9 @@ export function routeConfigs(
   save();
 }
 
+/** 거절된 단계표를 다시 저장해 볼 때까지의 시간이다. 저장할 때마다 Control Plane 이 모델 목록을 다시 읽는다. */
+const REFUSED_RETRY_MS = 10 * 60_000;
+
 export type RouteOptions = {
   defaults?: TierTable;
   judge: JudgeWriter;
@@ -403,15 +438,17 @@ export async function syncRoute(
     groupDefaultTier: string | null;
     personal?: PersonalCategory[];
   };
+  /** 저장했으면 참, 모델이 목록에 없어 거절됐으면(400) 거짓이다. */
   const saveTiers = async (table: TierTable, personal?: object) => {
     const saved = await request(auth, "PUT", "/chat/model-tiers/group", {
       ...table,
       personal,
     });
-    if (!saved.ok)
+    if (!saved.ok && saved.status !== 400)
       throw new LocalApiError(
         `그룹 모델 단계표를 저장하지 못했다 (HTTP ${saved.status})`,
       );
+    return saved.ok;
   };
   const enable = categoryToEnable(view.personal);
   if (enable) {
@@ -423,8 +460,8 @@ export async function syncRoute(
         reasoningEffort,
       }),
     );
-    await saveTiers({ tiers, defaultTier: view.groupDefaultTier }, enable);
-    log("Claude 범주를 켰다");
+    if (await saveTiers({ tiers, defaultTier: view.groupDefaultTier }, enable))
+      log("Claude 범주를 켰다");
   }
 
   // 토큰을 먼저 넣고 모델을 바꾼다. 거꾸로 하면 그 사이의 실행이 토큰 없이 Claude 로 간다
@@ -458,11 +495,27 @@ export async function syncRoute(
     empty && defaults && usable
       ? defaults
       : { tiers: view.tiers, defaultTier: view.groupDefaultTier };
-  const routed = routeTiers(table.tiers, state.tiers, states);
+  let routed = routeTiers(table.tiers, state.tiers, states);
+  const { defaultTier } = table;
   if (routed.changed || table === defaults) {
+    const wanted = JSON.stringify(routed.tiers);
+    const held = state.held?.table === wanted && Date.now() < state.held.until;
     state.tiers = { ...state.tiers, ...routed.replaced };
     save();
-    await saveTiers({ tiers: routed.tiers, defaultTier: table.defaultTier });
+    if (held || !(await saveTiers({ tiers: routed.tiers, defaultTier }))) {
+      if (!held) {
+        state.held = { table: wanted, until: Date.now() + REFUSED_RETRY_MS };
+        log(
+          "단계표의 모델이 Hermes 모델 목록에 없어 저장이 거절됐다. 단계를 비워 두고 Hermes 기본 모델로 돈다",
+        );
+      }
+      routed = clearRefused(view.tiers, routed);
+      if (
+        routed.changed &&
+        !(await saveTiers({ tiers: routed.tiers, defaultTier }))
+      )
+        throw new LocalApiError("그룹 모델 단계표를 비우지 못했다 (HTTP 400)");
+    } else state.held = undefined;
   }
   state.tiers = routed.replaced;
   const notice = routeNotice(states);

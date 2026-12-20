@@ -228,6 +228,7 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
 - worker 의 검증과 평가가 사용자의 Claude 한도를 함께 쓴다.
 
 - 지금 쓰는 provider 와 모델, 한도가 풀리는 시각은 `local-stack.ts status` 가 보인다. 바꿀 때마다 데이터 자리의 `logs/provider-route.log` 에 한 줄을 남긴다.
+- 넘어가거나 되돌릴 모델이 Hermes 의 모델 목록에 없으면 Control Plane 이 단계표 저장을 거절한다. 그때는 단계를 비워 Hermes 설정의 기본 모델로 돌고, 10분마다 다시 저장해 본다.
 - 한도를 처음 만난 실행은 실패한다. Hermes 가 그 실패로 한도를 적기 때문이다. 다음 주기부터 새 실행이 다른 provider 로 돈다.
 - `down`, `reset-db`, `remove` 는 감시를 끝낸다. 맥을 다시 켜 감시가 멈췄으면 `up` 이나 회귀 실행이 다시 띄우고, `status` 는 멈춘 것을 알린다.
 - 검증 기록에는 실행이 실제로 쓴 모델을 적는다. 회귀 보고서의 모델 칸이 그 값이다.

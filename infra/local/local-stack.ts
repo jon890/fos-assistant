@@ -1333,7 +1333,7 @@ if answer.get("refused"):
 `;
 
 /** 판정 profile 에 구독 토큰을 넣거나 지운다. 실패하면 상태 코드나 거절 까닭만 알린다. */
-function writeJudge(
+export function writeJudge(
   method: "PUT" | "DELETE",
   body: Record<string, string>,
 ): void {
@@ -1360,6 +1360,25 @@ const ROUTE_OPTIONS: RouteOptions = {
   judge: writeJudge,
 };
 
+/**
+ * 모델 전환을 한 번 맞춘다. 멈추는 중인 감시와 up 이 함께 돌면 늦게 쓴 쪽이 원래 모델의 기록을 지운다(2026-12-20 실측).
+ * 그래서 슬롯마다 한 번에 하나만 한다.
+ */
+async function syncModelRoute(
+  paths: RoutePaths,
+  write: (message: string) => void,
+): Promise<void> {
+  const release = acquireLock(
+    "모델 provider 맞추기",
+    join(paths.run, "provider-route.lock"),
+  );
+  try {
+    await syncRoute(paths, write, ROUTE_OPTIONS);
+  } finally {
+    release();
+  }
+}
+
 /** 한도 기록을 보는 감시를 이 명령과 따로 도는 프로세스로 띄운다. 먼저 돌던 감시는 표식이 바뀐 것을 보고 끝난다. */
 function startRouteWatch(): void {
   const out = openSync(join(PATHS.logs, "provider-route.log"), "a");
@@ -1380,7 +1399,7 @@ function startRouteWatch(): void {
 async function prepareModelRoute(): Promise<void> {
   stopWatch(routePaths());
   try {
-    await syncRoute(routePaths(), log, ROUTE_OPTIONS);
+    await syncModelRoute(routePaths(), log);
   } catch (error) {
     if (!(error instanceof Error)) throw error;
     log(
@@ -1842,7 +1861,7 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     case ROUTE_WATCH:
       await watchRoute(routePaths(), log, (paths, write) =>
-        syncRoute(paths, write, ROUTE_OPTIONS),
+        syncModelRoute(paths, write),
       );
       return 0;
     case "remove":
