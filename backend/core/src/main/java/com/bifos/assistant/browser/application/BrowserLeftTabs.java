@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.dto.LeftTabUrls;
+import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -31,6 +32,7 @@ public class BrowserLeftTabs {
     private final UserBrowserRepository browsers;
     private final BrowserRuntime runtime;
     private final BrowserWindowLink targets;
+    private final BrowserTabControl control;
 
 
     /**
@@ -94,10 +96,12 @@ public class BrowserLeftTabs {
             Optional<Target> endpoint = found.flatMap(this::target);
             if (endpoint.isPresent()) {
                 List<CdpTarget> pages = targets.windows(endpoint.get());
-                if (pages.size() > 1) {
-                    pages.stream().filter(page -> page.id().equals(tab)).findFirst()
-                        .ifPresent(page -> targets.close(endpoint.get(), tab, BrowserTabControl.urlHash(page.url())));
+                if (pages.size() <= 1 || control.blocked(userId, new RunningBrowser(found.orElseThrow(), endpoint.get().cdp()), pages).contains(tab)) {
+                    return;
                 }
+
+                pages.stream().filter(page -> page.id().equals(tab)).findFirst()
+                    .ifPresent(page -> targets.close(endpoint.get(), tab, BrowserTabControl.urlHash(page.url())));
             }
         } catch (RuntimeException ex) {
             log.warn("남긴 탭을 닫지 못했다 userId={} kind={}", userId, ex.getClass().getSimpleName());

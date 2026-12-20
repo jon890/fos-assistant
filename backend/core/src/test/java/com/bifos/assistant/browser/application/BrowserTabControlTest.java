@@ -29,8 +29,6 @@ import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
-import com.bifos.assistant.browser.application.dto.TabCloseResult;
-import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
@@ -115,36 +113,22 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("합성 사용자 둘은 각자 자기 브라우저의 탭만 보고, 남의 탭 번호로 닫으면 남의 브라우저를 부르지 않고 건너뛴다")
+    @DisplayName("합성 사용자 둘은 각자 자기 브라우저의 탭만 본다")
     void twoUsersReachOnlyTheirOwnTabs() {
         assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2");
         assertThat(control.list(OTHER).tabs()).extracting(CdpTarget::id).containsExactly("B1");
-        called.clear();
-
-        TabCloseResult result = control.close(OWNER, List.of(new TabRef("B1", BrowserTabControl.urlHash("https://bank.example.com/"))));
-
-        assertThat(result).isEqualTo(new TabCloseResult(0, 1));
-        assertThat(called).containsOnly(OWNER_CDP);
-        assertThat(otherCdp.pages).extracting(CdpTarget::id).containsExactly("B1");
-        assertThat(otherCdp.closed).isEmpty();
+        assertThat(called).containsExactly(OWNER_CDP, OTHER_CDP);
     }
 
 
     @Test
-    @DisplayName("에이전트가 쥔 탭과 넘기기 카드가 지키는 탭은 목록에 없고 닫지 않는다")
+    @DisplayName("에이전트가 쥔 탭과 넘기기 카드가 지키는 탭은 목록에 없다")
     void hidesAndKeepsHeldAndKeptTabs() {
         agentTabs.hold(11L, "A1");
         kept.add("A2");
         ownerCdp.pages.add(new CdpTarget("A3", "블로그", "https://blog.example.com/"));
 
         assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A3");
-        TabCloseResult result = control.close(OWNER, List.of(
-            new TabRef("A1", BrowserTabControl.urlHash("https://mail.example.com/inbox")),
-            new TabRef("A2", BrowserTabControl.urlHash("https://news.example.com/")),
-            new TabRef("A3", BrowserTabControl.urlHash("https://blog.example.com/"))));
-
-        assertThat(result).isEqualTo(new TabCloseResult(1, 2));
-        assertThat(ownerCdp.closed).containsExactly("A3");
     }
 
 
@@ -167,8 +151,6 @@ class BrowserTabControlTest {
 
         ownerCdp.failOpeners = true;
         assertThatThrownBy(() -> control.list(OWNER)).isInstanceOf(IllegalStateException.class);
-        assertThat(control.close(OWNER, List.of(new TabRef("P1", BrowserTabControl.urlHash("https://accounts.momo-id.net/login")))))
-            .isEqualTo(new TabCloseResult(0, 1));
         assertThat(ownerCdp.closed).isEmpty();
 
         hold.close();
@@ -179,15 +161,13 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("로그인 카드가 지키는 로그인 탭은 지키는 동안 목록과 읽기에 없고 닫지 않으며, 놓으면 다시 보인다")
+    @DisplayName("로그인 카드가 지키는 로그인 탭은 지키는 동안 목록과 읽기에 없으며, 놓으면 다시 보인다")
     void hidesGuardedLoginTab() {
         BrowserUsageHandle guard = loginHold.guard(OWNER, "A1");
 
         assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A2");
         screens.current = "A1";
         assertThat(control.read(OWNER, null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
-        assertThat(control.close(OWNER, List.of(new TabRef("A1", BrowserTabControl.urlHash("https://mail.example.com/inbox")))))
-            .isEqualTo(new TabCloseResult(0, 1));
 
         guard.close();
 
@@ -196,19 +176,7 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("카드를 띄운 뒤 다른 페이지로 간 탭은 닫지 않는다")
-    void skipsTabThatMovedAway() {
-        TabCloseResult result = control.close(OWNER, List.of(
-            new TabRef("A1", BrowserTabControl.urlHash("https://mail.example.com/old")),
-            new TabRef("A2", BrowserTabControl.urlHash("https://news.example.com/"))));
-
-        assertThat(result).isEqualTo(new TabCloseResult(1, 1));
-        assertThat(ownerCdp.closed).containsExactly("A2");
-    }
-
-
-    @Test
-    @DisplayName("꺼진 브라우저는 켜지 않고 빈 목록이며 닫기는 모두 건너뛴다")
+    @DisplayName("꺼진 브라우저는 켜지 않고 빈 목록을 돌려준다")
     void doesNotStartStoppedBrowser() {
         UserBrowser stopped = UserBrowser.create(OWNER, "p", NOW);
         ReflectionTestUtils.setField(stopped, "id", 11L);
@@ -216,7 +184,6 @@ class BrowserTabControlTest {
 
         assertThat(control.list(OWNER).running()).isFalse();
         assertThat(control.list(OWNER).tabs()).isEmpty();
-        assertThat(control.close(OWNER, List.of(new TabRef("A1", "x")))).isEqualTo(new TabCloseResult(0, 1));
         verify(revival, never()).ensureUsable(anyLong(), any());
         assertThat(called).isEmpty();
     }
@@ -260,17 +227,6 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("사람이 「직접 할게요」 로 쥐고 있으면 닫지 않는다")
-    void refusesWhileHumanHolds() {
-        when(holds.human(OWNER)).thenReturn(true);
-
-        assertThatThrownBy(() -> control.close(OWNER, List.of(new TabRef("A2", BrowserTabControl.urlHash("https://news.example.com/")))))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
-        assertThat(ownerCdp.closed).isEmpty();
-    }
-
-
-    @Test
     @DisplayName("쿠키 삭제가 남아 있으면 켜진 브라우저의 탭을 도구에 넘기지 않는다")
     void hidesTabsWhileCookieClearIsPending() {
         when(startupCookies.pending(OWNER)).thenReturn(true);
@@ -281,7 +237,7 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("지킬 탭을 판정하지 못하면 그 탭을 목록에서 빼고 닫지 않는다")
+    @DisplayName("지킬 탭을 판정하지 못하면 그 탭을 목록에서 뺀다")
     void keepsTabWhenKeptCheckFails() {
         keptFailure = new IllegalStateException("down");
 

@@ -8,8 +8,6 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.browser.application.dto.TabCloseResult;
-import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
@@ -44,7 +42,7 @@ import tools.jackson.databind.JsonNode;
  * 에이전트가 그 사용자의 「내 브라우저」 에서 탭을 보고 열고 닫는다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」).
  *
  * <p>사용자 번호로만 브라우저를 고른다. 다른 사용자의 탭 번호를 받아도 그 사용자의 브라우저에서 찾지 못해 건너뛴다. 에이전트가 쥔 탭과 넘기기
- * 카드가 지키는 탭, 공개 웹 주소가 아닌 탭은 목록에서 빼고 닫지도 읽지도 않는다. 구매를 이어 가도록 넘긴 탭은 해당
+ * 카드가 지키는 탭, 공개 웹 주소가 아닌 탭은 목록에서 빼고 읽지 않는다. 구매를 이어 가도록 넘긴 탭은 해당
  * 대화와 하위 작업에서 목록에 보이고 읽힌다. 켜고 끄는 스위치의 판정은 부르는 쪽({@link BrowserAgentControl})이 한다. 실패 결과에 탭 제목과
  * 주소를 넣지 않는다.
  */
@@ -311,43 +309,6 @@ public class BrowserTabControl {
             roots.addAll(guarded);
         }
         return Optional.of(new BrowserScreenLink.Rules(List.copyOf(ownedSites), Set.copyOf(excluded), Set.copyOf(roots)));
-    }
-
-
-    /**
-     * 그 탭들을 닫는다. 지금 없거나, 주소의 지문이 다르거나, 에이전트가 쥐었거나, 넘기기 카드가 지키는 탭은 건너뛴다. 꺼져 있으면 켜지 않고
-     * 모두 건너뛴다. 닫다 실패한 탭도 건너뛴 것으로 센다.
-     *
-     * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}
-     */
-    public TabCloseResult close(Long userId, List<TabRef> refs) {
-        requireNotHeld(userId);
-        Optional<RunningBrowser> running = running(userId);
-        if (running.isEmpty()) {
-            return new TabCloseResult(0, refs.size());
-        }
-        RunningBrowser browser = running.get();
-        try (BrowserUsageHandle ignored = usage.open(browser.browser().id())) {
-            int closed = 0;
-            for (TabRef ref : refs) {
-                requireNotHeld(userId);
-                try {
-                    List<CdpTarget> pages = targets.windows(browser.target());
-                    if (pages.size() <= 1 || blocked(userId, browser, pages).contains(ref.id())) {
-                        continue;
-                    }
-                    Optional<CdpTarget> page = pages.stream().filter(tab -> tab.id().equals(ref.id())).findFirst();
-                    if (page.isPresent() && !nonPublicAddress(page.get().url()) && urlHash(page.get().url()).equals(ref.urlHash())
-                        && targets.close(browser.target(), ref.id(), ref.urlHash())) {
-                        closed++;
-                    }
-                } catch (RuntimeException ex) {
-                    log.warn("browser tab close failed kind={}", ex.getClass().getSimpleName());
-                }
-            }
-            browsers.touch(userId);
-            return new TabCloseResult(closed, refs.size() - closed);
-        }
     }
 
 

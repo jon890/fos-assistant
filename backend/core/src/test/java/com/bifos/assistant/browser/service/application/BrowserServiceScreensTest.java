@@ -472,6 +472,19 @@ class BrowserServiceScreensTest {
     }
 
 
+    @Test
+    @DisplayName("창 목록은 연결이 끊기면 준비 확인 뒤 한 번 다시 요청하지만 닫기와 비우기는 한 번만 보낸다")
+    void retriesOnlyWindowList() {
+        unreachable = 1;
+        assertThat(windows.windows(TARGET)).isNotEmpty();
+        unreachable = 2;
+        assertThatThrownBy(() -> windows.close(TARGET, "A", "hash")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> windows.blank(TARGET)).isInstanceOf(IllegalStateException.class);
+        assertThat(sent).extracting(request -> request.uri().getPath())
+            .containsExactly("/v1/screen.windows", "/v1/ready", "/v1/screen.windows", "/v1/screen.close", "/v1/screen.blank");
+    }
+
+
     private BrowserServiceClient client() {
         BrowserServiceClient client = new BrowserServiceClient(secret, request -> {
             sent.add(request);
