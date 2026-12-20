@@ -65,7 +65,6 @@ public enum ServiceOperation {
     LOGIN_AUTH("login.auth", "POST", false),
     LOGIN_WATCH("login.watch", "GET", false),
     LOGIN_TABS("login.tabs", "POST", true),
-    LOGIN_CHECK("login.check", "POST", false),
     LOGIN_RESUME("login.resume", "POST", false),
     LOGIN_CLEAR("login.clear", "POST", false),
     LOGIN_CLOSE("login.close", "POST", false),

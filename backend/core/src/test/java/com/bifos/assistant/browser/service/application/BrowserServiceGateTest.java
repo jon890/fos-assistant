@@ -44,7 +44,7 @@ class BrowserServiceGateTest {
     private static final String COMMIT = "c".repeat(40);
     private static final String OPERATIONS = "[\"ready\",\"startup.trim\",\"screen.tabs\",\"screen.windows\",\"screen.blank\",\"screen.frame\",\"screen.close\",\"screen.read\",\"screen.screenshot\","
         + "\"document.read\",\"screen.trim\",\"screen.recover\",\"screen.navigate\","
-        + "\"screen.act\",\"screen.stop\",\"screen.entry\",\"login.open\",\"login.reopen\",\"login.read\",\"login.picture\",\"login.press\",\"login.keep\",\"login.fill\",\"login.auth\",\"login.watch\",\"login.tabs\",\"login.check\",\"login.resume\",\"login.clear\",\"login.close\",\"login.marked\",\"cookies.clear\"]";
+        + "\"screen.act\",\"screen.stop\",\"screen.entry\",\"login.open\",\"login.reopen\",\"login.read\",\"login.picture\",\"login.press\",\"login.keep\",\"login.fill\",\"login.auth\",\"login.watch\",\"login.tabs\",\"login.resume\",\"login.clear\",\"login.close\",\"login.marked\",\"cookies.clear\"]";
     private BrowserServiceTransport transport = request -> Optional.of(service.answer(request));
     private boolean deleteFails;
     /** 설정의 기대 commit 이다. 비어 있으면 비교하지 않는다. */
@@ -59,9 +59,9 @@ class BrowserServiceGateTest {
 
 
     @Test
-    @DisplayName("앞 Control Plane 용 임시 탭 동작이 준비 응답에 있어도 서비스 버전이 맞는다")
-    void acceptsLegacyTemporaryOpen() {
-        transport = readyAnswering("null", true, OPERATIONS.replace("]", ",\"screen.temporary.open\"]"));
+    @DisplayName("이전 이미지가 임시 탭 열기와 로그인 끝 확인을 함께 제공해도 자동 조작을 허용한다")
+    void acceptsLegacyOperations() {
+        transport = readyAnswering("null", true, OPERATIONS.replace("]", ",\"screen.temporary.open\",\"login.check\"]"));
 
         assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.READY);
     }
