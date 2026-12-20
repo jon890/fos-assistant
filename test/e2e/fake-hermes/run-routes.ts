@@ -59,7 +59,6 @@ import {
   actualModelFor,
   SESSION_MODEL_PROBE,
   acceptsSteer,
-  JUDGE_PROFILE,
   judgeVerdictFor,
   ASK_AGAIN_MARK,
   EMPTY_ANSWER_TWICE_PROBE,
@@ -233,25 +232,27 @@ export function createRunRoutes(
       if (!authorized(request, profile)) {
         return send(response, 401, { error: "bad key for this profile" });
       }
-      if (profile === JUDGE_PROFILE) {
-        // 판정 profile 실행은 대화 실행을 관찰하는 검사가 흔들리지 않게 따로 받는다. 마지막 제출 기록과 제출 수를 건드리지 않는다.
-        const judgeRaw = await readBody(request);
-        const judgeBody = (judgeRaw.length > 0 ? JSON.parse(judgeRaw) : {}) as {
-          input?: SubmittedInput;
-          session_id?: string;
-          model?: string;
-          provider?: string;
-        };
-        const judgeInput = submittedText(judgeBody.input);
+      const raw = await readBody(request);
+      const submitted = (raw.length > 0 ? JSON.parse(raw) : {}) as {
+        input?: SubmittedInput;
+        instructions?: string;
+        session_id?: string;
+        provider?: string;
+        model?: string;
+        model_options?: { reasoning?: { effort?: string } };
+      };
+      if (submitted.session_id?.startsWith("mid-turn-judge-")) {
+        // 답 중 판단은 대화 실행을 관찰하는 검사와 분리한다.
+        const judgeInput = submittedText(submitted.input);
         state.judgeInputs.push(judgeInput);
         const judged = judgeVerdictFor(judgeInput);
         const judgeRunId = `run_${shortId()}`;
         state.runs.set(judgeRunId, {
           run_id: judgeRunId,
           status: judged === undefined ? "failed" : "completed",
-          session_id: judgeBody.session_id ?? `sess_${shortId()}`,
-          model: judgeBody.model ?? profile,
-          provider: judgeBody.provider ?? null,
+          session_id: submitted.session_id ?? `sess_${shortId()}`,
+          model: submitted.model ?? profile,
+          provider: submitted.provider ?? null,
           ...(judged === undefined
             ? { error: "judge failed for the test" }
             : {}),
@@ -266,15 +267,6 @@ export function createRunRoutes(
       // 한도에 닿은 gateway 는 본문을 읽기 전에 거절한다. 실행을 만들지 않는다.
       if (state.busy) return send(response, 429, RATE_LIMITED);
 
-      const raw = await readBody(request);
-      const submitted = (raw.length > 0 ? JSON.parse(raw) : {}) as {
-        input?: SubmittedInput;
-        instructions?: string;
-        session_id?: string;
-        provider?: string;
-        model?: string;
-        model_options?: { reasoning?: { effort?: string } };
-      };
       const {
         folder: artifactFolder,
         conversationId: artifactConversationId,
@@ -585,10 +577,22 @@ export function createRuntimeRoutes(
       return send(response, 200, {
         object: "list",
         platform: "api_server",
-        data: TOOLSET_CATALOG.map((toolset) => ({
-          ...toolset,
-          enabled: enabled.has(toolset.name),
-        })),
+        data: [
+          ...TOOLSET_CATALOG.map((toolset) => ({
+            ...toolset,
+            enabled: enabled.has(toolset.name),
+          })),
+          ...(state.unknownMcpProfile === profile
+            ? [
+                {
+                  name: "unknown-mcp",
+                  label: "Unknown MCP",
+                  description: "미등록 MCP 서버",
+                  enabled: true,
+                },
+              ]
+            : []),
+        ],
       });
     }
     const modelMatch = MODEL_OPTIONS_PATH.exec(path);

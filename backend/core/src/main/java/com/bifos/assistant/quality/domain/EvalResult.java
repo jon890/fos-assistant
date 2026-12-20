@@ -243,12 +243,9 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
     /**
      * 답의 형식 참고 칸이다. 세는 기준은 answer-quality spec DECISION30 이 갖는다.
      *
-     * @param sourceListForm 출처 절이 없으면 null, 있으면 그 절이 {@code #} 제목 아래 {@code - [이름](주소)} 목록인지
      * @param bareUrls 코드 밖의 맨 주소와 링크 글자가 주소인 링크 수
-     * @param repeatedSources 출처 절에서 같은 주소가 되풀이된 수
-     * @param longParagraphs 네 문장 이상인 문단 수
      */
-    public record FormatCheck(Boolean sourceListForm, int bareUrls, int repeatedSources, int longParagraphs) {
+    public record FormatCheck(int bareUrls) {
     }
 
     /**

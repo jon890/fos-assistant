@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -41,6 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class McpFollowUpTools {
+    private final RunRetryBudget retries = new RunRetryBudget();
     public static final String LIST = "follow_up_list";
     public static final String DONE = "follow_up_done";
     /** 작업 보드 구역과 조회 도구가 할 일 줄에 붙이는 key 의 앞머리다. 뒤가 할 일의 공개 번호다(WorkTreeItem 의 key). */
@@ -141,7 +143,7 @@ public class McpFollowUpTools {
             List<Map<String, Object>> items = requests.openOf(caller.user()).stream().map(this::item).toList();
             return McpToolService.success(ExternalData.wrap(JSON.writeValueAsString(items)));
         } catch (RuntimeException ex) {
-            return unavailable(caller, ex);
+            return unavailable(caller, ex, true);
         }
     }
 
@@ -155,7 +157,7 @@ public class McpFollowUpTools {
                 case NONE -> failed("not_directed", NOT_DIRECTED, List.of());
             };
         } catch (RuntimeException ex) {
-            return unavailable(caller, ex);
+            return unavailable(caller, ex, false);
         }
     }
 
@@ -267,8 +269,11 @@ public class McpFollowUpTools {
     }
 
 
-    private Map<String, Object> unavailable(McpCaller caller, RuntimeException ex) {
+    private Map<String, Object> unavailable(McpCaller caller, RuntimeException ex, boolean reading) {
         log.warn("follow-up tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+        if (reading && McpToolService.temporaryFailure(ex)) {
+            return McpToolService.retryServerFailure(retries, caller, LIST);
+        }
         return McpToolService.jsonFailure(Map.of("status", "unavailable", "message", UNAVAILABLE), nextFor("unavailable"));
     }
 

@@ -42,9 +42,9 @@ class DeployCheckJudgeTest {
 
 
     @Test
-    @DisplayName("검색은 web_search 가 끝나고 출처 절에 링크가 있어야 통과다")
+    @DisplayName("검색은 web_search 가 끝나고 답에 바깥 링크가 있어야 통과다. 링크를 어디에 두었는지는 보지 않는다")
     void search() {
-        String answer = "답이다.\n\n## 출처\n- [기관](https://example.org/a)";
+        String answer = "답이다([기관](https://example.org/a)).";
         assertVerdict(judge.judge(QualityFeature.SEARCH, of(turn(answer, List.of(ok("web_search"))))), FeatureStatus.PASSED, null);
         assertVerdict(judge.judge(QualityFeature.SEARCH, of(turn(answer, List.of()))), FeatureStatus.FAILED, "NO_SEARCH");
         assertVerdict(
@@ -52,7 +52,7 @@ class DeployCheckJudgeTest {
             FeatureStatus.FAILED,
             "NO_SEARCH");
         assertVerdict(
-            judge.judge(QualityFeature.SEARCH, of(turn("본문의 [링크](https://example.org/a) 만 있다", List.of(ok("web_search"))))),
+            judge.judge(QualityFeature.SEARCH, of(turn("출처 없이 답했다", List.of(ok("web_search"))))),
             FeatureStatus.FAILED,
             "NO_SOURCES");
     }
@@ -208,61 +208,16 @@ class DeployCheckJudgeTest {
 
 
     @Test
-    @DisplayName("출처 절에서 마크다운 링크와 맨 주소를 뽑고 중복은 한 번만 센다")
+    @DisplayName("답 안의 이름 링크와 맨 주소를 출처로 세고 중복은 한 번만 센다")
     void sourceLinksDeduplicates() {
         String answer = String.join(
             "\n",
             "환율은 1,400원이다([한국은행](https://example.org/a)).",
             "",
-            "## 출처",
-            "- [한국은행](https://example.org/a)",
             "- 통계청: https://example.org/b.",
             "- [한국은행 다시](https://example.org/a)");
 
         assertThat(DeployCheckJudge.sourceLinks(answer)).containsExactly("https://example.org/a", "https://example.org/b");
-    }
-
-
-    @Test
-    @DisplayName("출처 절의 머리는 제목 줄, 굵은 글, 콜론 꼴을 모두 받는다")
-    void sourceHeadings() {
-        List<String> headings = List.of(
-            "## 출처", "### 출처", "**출처**", "출처:", "**출처:**", "**출처**:", "## 출처 목록", "### 참고 출처", "## 📚 출처", "- 출처",
-            "## 출처 (2026-11-18 기준)", "출처 목록");
-        for (String heading : headings) {
-            assertThat(DeployCheckJudge.sourceLinks("본문\n\n" + heading + "\n- https://example.org/x"))
-                .as(heading)
-                .containsExactly("https://example.org/x");
-        }
-    }
-
-
-    @Test
-    @DisplayName("출처 머리와 같은 줄의 링크도 세고, 출처로 시작하는 보통 문장은 머리로 보지 않는다")
-    void sourceSameLineAndSentences() {
-        assertThat(DeployCheckJudge.sourceLinks("본문\n\n출처: [한국은행](https://example.org/a)")).containsExactly("https://example.org/a");
-        assertThat(DeployCheckJudge.sourceLinks("본문\n\n**출처:** [한국은행](https://example.org/a), https://example.org/b"))
-            .containsExactly("https://example.org/a", "https://example.org/b");
-        assertThat(DeployCheckJudge.sourceLinks("출처는 따로 없지만 https://example.org/a 를 참고했다.")).isEmpty();
-        assertThat(DeployCheckJudge.sourceLinks("출처를 확인하지 못했다.\nhttps://example.org/a")).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("주소 안의 괄호를 자르지 않고 다음 소제목이나 제목 뒤의 링크는 세지 않는다")
-    void sourceStopsAtNextHeading() {
-        assertThat(DeployCheckJudge.sourceLinks("## 출처\n- [위키](https://example.org/A_(B))\n\n**덧붙임**\n- https://example.org/c"))
-            .containsExactly("https://example.org/A_(B)");
-        assertThat(DeployCheckJudge.sourceLinks("## 출처\n- https://example.org/a\n\n## 덧붙임\n- https://example.org/b"))
-            .containsExactly("https://example.org/a");
-        assertThat(DeployCheckJudge.sourceLinks("환율은 [여기](https://example.org/a) 를 본다.\n출처는 없다.")).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("줄바꿈 없는 공백과 전각 공백이 든 출처 머리도 받는다")
-    void sourceHeadingsWithUnicodeSpaces() {
-        assertThat(DeployCheckJudge.sourceLinks("본문\n\n##\u00a0출처\n- https://example.org/x")).containsExactly("https://example.org/x");
-        assertThat(DeployCheckJudge.sourceLinks("본문\n\n출처\u3000목록\n- https://example.org/y")).containsExactly("https://example.org/y");
+        assertThat(DeployCheckJudge.sourceLinks("검색 없이 답했다. [일정](/tasks)")).as("서비스 안 주소는 출처가 아니다").isEmpty();
     }
 }

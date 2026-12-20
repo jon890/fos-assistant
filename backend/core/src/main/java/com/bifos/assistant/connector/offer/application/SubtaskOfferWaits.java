@@ -215,6 +215,27 @@ public class SubtaskOfferWaits {
     }
 
 
+    /** 지금 지시에서 고르기나 구매 승인을 취소했거나 바뀐 가격을 거절했으면 다시 맡기지 않는다. */
+    @Transactional(readOnly = true)
+    public boolean declined(Long subtaskId, Instant since) {
+        for (ProductOffer offer : offers.findOfSubtask(subtaskId)) {
+            if (!after(offer.createdAt(), since)) {
+                continue;
+            }
+            if (offer.status() == OfferStatus.CANCELLED) {
+                return true;
+            }
+            if (offer.lastChoice() && offer.status() == OfferStatus.OPEN) {
+                var choice = choices.read(offer);
+                if (choice.change() != null && choice.change().declined()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+
     private Wait waitOf(ProductOffer offer, Instant now) {
         OfferStatus status = offer.statusAt(now);
         if (status == OfferStatus.RETRIED) {

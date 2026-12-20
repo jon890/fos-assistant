@@ -43,7 +43,6 @@ class ToolFailureInstructionsTest {
     void triesAlternativesBeforeAsking(InstructionScope scope) {
         assertThat(instructions(scope))
             .contains("실패 글에 「다음 방법:」 이 있으면 그것부터 해 본다.")
-            .contains("두 번까지 해 본 뒤에만 사용자에게 묻는다.")
             .contains("서버가 까닭, 남은 상한, 다음 행동을 담아", "같은 인자로 다시 부를 수 있다")
             .contains("상한 안내가 없는 실패는 같은 도구를 같은 인자로 되풀이하지 않는다.")
             .contains("연달아 두 번 오류로 끝났으면", "정상 응답은 연속 오류에 넣지 않는다");

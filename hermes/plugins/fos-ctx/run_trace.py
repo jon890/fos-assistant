@@ -32,7 +32,7 @@ import urllib.request
 
 from .connector_policy import MCP_PREFIX, POLICY_URL_ENV, _connector_server, read_tool_map
 from .context import _read_token, _state_db_path, logger, root_session, signing_key
-from .hooks import EXTERNAL_DATA_NOTICE, TOOL_PREFIX as CONTROL_PLANE_TOOL_PREFIX
+from .hooks import EXTERNAL_DATA_NOTICE, READ_FAILURE_GUIDANCE, TOOL_PREFIX as CONTROL_PLANE_TOOL_PREFIX
 from .image_source import TOOL as IMAGE_TOOL, mask_copy_paths
 from .tool_guard import VISION_TOOL
 
@@ -268,6 +268,7 @@ def _connector_error_code(result):
     """
     prefix = EXTERNAL_DATA_NOTICE + "\n<external-data>\n"
     suffix = "\n</external-data>"
+    result = result.removesuffix("\n" + READ_FAILURE_GUIDANCE)
     if result.startswith(prefix) and result.endswith(suffix):
         result = result[len(prefix):-len(suffix)]
     outer = _json_object(result)

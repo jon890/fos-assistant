@@ -265,4 +265,17 @@ class McpBrowserSimpleAuthRequestToolTest {
         assertThat(description).contains("간편인증(민간 인증서 포함)으로 로그인해 달라고 하면 browser_login_needed 를 부르지 않고", "browser_page_open",
             "browser_page_read", "간편인증 탭이나 인증 앱 단추를 직접 누르지 않고", "entry 에 적는다", "entry 만 적어 부른다", "entry_opened", "화면을 다시 읽");
     }
+
+
+    @Test
+    @DisplayName("간편인증 카드 요청이 실패하면 한 번만 다시 안내한다")
+    void retriesCardOnce() {
+        EntryCall call = new EntryCall();
+        var request = new SimpleAuthRequest(List.of("e1"), List.of(), "e2", null);
+        when(call.requests.request(call.user, 99L, "T1", request, null)).thenThrow(new IllegalStateException("private-data"));
+        var args = new SimpleAuthCall(request, null);
+
+        assertThat(call.tool.request(call.caller, args).toString()).contains("remaining_attempts").doesNotContain("private-data");
+        assertThat(call.tool.request(call.caller, args).toString()).contains("retry_exhausted", "browser_handoff", "type identity", "tab current");
+    }
 }

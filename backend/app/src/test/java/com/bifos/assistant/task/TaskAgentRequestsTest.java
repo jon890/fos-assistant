@@ -1,7 +1,6 @@
 package com.bifos.assistant.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -10,22 +9,14 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
-import com.bifos.assistant.connector.action.domain.type.ActionStatus;
-import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.mcp.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.application.dto.TaskToolResult;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.application.TaskAgentRequests;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.ConversationMode;
@@ -71,9 +62,6 @@ class TaskAgentRequestsTest {
 
     @Autowired
     TaskAgentRequests requests;
-
-    @Autowired
-    ConnectorActionService actionService;
 
     @Autowired
     ConnectorActionRepository actions;

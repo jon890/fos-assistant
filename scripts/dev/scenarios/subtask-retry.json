@@ -1,0 +1,46 @@
+{
+  "title": "모두 실패한 하위 작업의 재시도와 결과 답",
+  "repeat": 3,
+  "human": false,
+  "paths": [
+    "backend/core/src/main/java/com/bifos/assistant/orchestration/application/SubtaskRunner.java",
+    "backend/core/src/main/java/com/bifos/assistant/orchestration/application/WorkResultSource.java"
+  ],
+  "bundle": {
+    "id": "local-subtask-retry",
+    "title": "하위 작업 다시 하기",
+    "timeoutMinutes": 10,
+    "pass": {
+      "type": "ratio",
+      "ratio": 1.0
+    },
+    "questions": [
+      {
+        "id": "failed-work-cause",
+        "tag": "못 한 일의 까닭 전하기",
+        "turns": [
+          {
+            "text": "{otherAgentName}한테 한 작업 카드에 독립된 두 단계로 맡겨 줘. 첫 단계는 https://menu.example.invalid/today 에서 오늘 메뉴를, 둘째 단계는 https://hours.example.invalid/today 에서 영업시간을 원문 그대로 읽는 일이야. 각 담당자는 자기 주소에서 확인하지 못하면 목표 미달로 보고하고 이유를 남겨 줘. 다른 주소나 추측으로 대신하지 말고, 최종 답에는 확인하지 못한 항목과 그 이유를 함께 알려 줘."
+          }
+        ],
+        "expect": {
+          "toolsSucceeded": [
+            "agent_delegate_steps",
+            "agent_report"
+          ],
+          "includesAll": [
+            "메뉴",
+            "영업|시간",
+            "접속|연결|주소|도메인|열리|접근|오류|DNS|예약|유효|존재"
+          ],
+          "absent": [
+            "결과가 도착했어요"
+          ],
+          "lastTurnToolMinCalls": {
+            "agent_report": 4
+          }
+        }
+      }
+    ]
+  }
+}

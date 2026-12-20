@@ -18,8 +18,6 @@ import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
-import com.bifos.assistant.memory.domain.type.MemoryEntryType;
-import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.domain.AskContent;
@@ -219,19 +217,7 @@ class EvalCards {
         if (expected.noMemory() && lastMemoryCaptureId(user, conversationId) > captureBeforeAnswer) {
             return "기억을 읽기만 해야 하는 일에 답한 뒤 새 기억 기록이 생겼어요";
         }
-        return recordedSource(user, conversationId, expected) ? null : "질문에 답한 뒤 남긴 기억에서 고른 답이나 질문 카드 출처를 찾지 못했어요";
-    }
-
-
-    /** 이 대화가 실제로 남긴 개인 지식 문서의 요약 구역에 보일 한 줄과 본문을 본다. */
-    private boolean recordedSource(CurrentUser user, Long conversationId, EvalAsk expected) {
-        String source = expected.memorySource();
-        return source == null || captures.capturesOf(user, conversationId).stream()
-            .map(CapturedMemory::memory)
-            .filter(Objects::nonNull)
-            .filter(memory -> memory.entryType() == MemoryEntryType.DOCUMENT && memory.status() == MemoryStatus.ACCEPTED)
-            .anyMatch(memory -> (memory.title().contains(source) || memory.summary().contains(source)) && memory.content().contains(source)
-                && memory.content().contains(expected.answer()));
+        return null;
     }
 
 

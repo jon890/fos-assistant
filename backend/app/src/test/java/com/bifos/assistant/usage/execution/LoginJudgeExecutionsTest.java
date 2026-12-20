@@ -7,6 +7,8 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -30,6 +32,9 @@ class LoginJudgeExecutionsTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ExecutionEventRepository events;
 
 
     @BeforeEach
@@ -57,6 +62,27 @@ class LoginJudgeExecutionsTest {
         assertThat(judges.judgeSession(PROFILE, session, null)).as("도구를 부른 session 이 빠져도 거절하는 쪽").isTrue();
         assertThat(judges.judgeSession(null, session, session)).as("profile 이 빠지면 모든 profile 에서 찾는다").isTrue();
         assertThat(judges.judgeSession(PROFILE, null, null)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("판단의 도구 호출은 이름과 성공 여부만 남기고 같은 호출이 다시 와도 한 줄이다")
+    void recordsJudgeToolMetadataOnce() {
+        String session = "login-judge-" + UUID.randomUUID();
+        AgentExecution judge = McpCallSigner.running(executions, 1L, null, PROFILE, session);
+        judges.markJudge(judge.id());
+        assertThat(judges.judgeExecutionId(PROFILE, session, session)).contains(judge.id());
+
+        assertThat(judges.recordTool(judge.id(), session, "call-1", "browser_page_read", true, 200L)).isTrue();
+        assertThat(judges.recordTool(judge.id(), session, "call-1", "browser_page_read", true, 200L)).isFalse();
+
+        var row = events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(List.of(judge.id())).getFirst();
+        assertThat(row.eventType()).isEqualTo(ExecutionEventType.TOOL_COMPLETED);
+        assertThat(row.toolName()).isEqualTo("browser_page_read");
+        assertThat(row.failed()).isTrue();
+        assertThat(row.detail()).isNull();
+        assertThat(row.errorSummary()).isNull();
+        assertThat(row.failedArguments()).isNull();
     }
 
 

@@ -1,6 +1,9 @@
 package com.bifos.assistant.orchestration.application;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
+import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.orchestration.application.dto.NewSubtask;
 import com.bifos.assistant.orchestration.application.dto.SubtaskRedo;
 import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
@@ -19,6 +22,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,6 +30,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
@@ -69,6 +74,8 @@ public class WorkDelegations {
     private final ChildExecutionRunner children;
     private final ProactiveCheckGuard checkGuard;
     private final SubtaskExecutionRepository subtaskExecutions;
+    private final ResultDeliveryReads deliveries;
+    private final LiveProperties<DelegationProperties> properties;
 
 
     /** 맡기기를 부른 실행의 종류다. 일은 사람의 turn 과 결과 답 자동 turn 의 루트만 만든다(설계 DECISION14). */
@@ -131,7 +138,18 @@ public class WorkDelegations {
             }
             Plan plan = planOf(user, steps, order);
             if (target.workId() == null) {
-                Long created = scheduler.create(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news(), title);
+                // 같은 결과 답에서 두 호출이 겹쳐도 앞 호출이 저장한 일을 상한에 센다. 같은 도구 호출을 재전송하면 원래 결과를 준다.
+                Long created = store.locked(user.id(), now -> {
+                    var saved = subtasks.findByCreateKey(createKey + ":0");
+                    if (saved.isPresent()) {
+                        return saved.get().workId();
+                    }
+                    redelegationRefusal(origin).ifPresent(refusal -> {
+                        throw new StepsRefused(refusal);
+                    });
+                    return store.save(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news(), title);
+                });
+                scheduler.schedule(user.id());
                 return WorkCreated.saved(created, store.savedIds(createKey, created));
             }
             Set<Long> resets = resetsOf(target, steps);
@@ -159,6 +177,33 @@ public class WorkDelegations {
         } catch (StepsRefused ex) {
             return ex.result;
         }
+    }
+
+
+    /**
+     * 일반 맡기기와 계획 저장은 모두 사용자 잠금 안에서 같은 호출인지 확인하고 이 검사를 거친다. 결과 답을 연 일에서 처음 맡긴 실행까지 거슬러 올라간다. 그 계통에서 첫 실패를 받은 뒤 만든 일은 아직 돌고 있어도 다시 맡기기에 센다.
+     * 사람의 새 메시지는 새 실행이라 처음부터 센다. 사람이 직접 맡겨 부모 실행이 없는 일도 결과 답의 실패 시각을 기준으로 센다.
+     */
+    public Optional<WorkCreated> redelegationRefusal(AgentExecution origin) {
+        Set<Long> origins = new HashSet<>();
+        Long executionId = origin.id();
+        Instant failedAt = null;
+        while (executionId != null && origins.add(executionId)) {
+            Instant local = subtasks.firstFailureOfOrigin(executionId);
+            if (local != null && (failedAt == null || local.isBefore(failedAt))) {
+                failedAt = local;
+            }
+            List<DelegatedSubtask> parent = deliveries.workOfAttempt(executionId)
+                .map(subtasks::findByWorkIdOrderBySeqAsc).orElse(List.of());
+            executionId = parent.isEmpty() ? null : parent.getFirst().originExecutionId();
+            if (executionId == null && parent.stream().anyMatch(row -> row.status() == SubtaskStatus.FAILED)) {
+                failedAt = parent.getFirst().workFinishedAt();
+            }
+        }
+        if (failedAt != null && subtasks.countWorksSince(origins, failedAt) >= properties.current().maxRedelegations()) {
+            return Optional.of(WorkCreated.refused(Refusal.REDELEGATION_LIMIT, "실패한 일을 다시 맡길 수 있는 횟수를 다 썼다"));
+        }
+        return Optional.empty();
     }
 
 

@@ -39,7 +39,7 @@ public class McpContentDraftSnapshots {
 
     /** 같은 snapshot 의 재호출은 앞의 job 을 돌려주며 시작한 저장을 다시 시작하지 않는다. */
     public Map<String, Object> save(McpCaller caller, UUID snapshotId) {
-        return drafts.guarded(caller, () -> saves.save(caller.user(), caller.originExecution().id(), snapshotId));
+        return drafts.guarded(caller, SAVE, () -> saves.save(caller.user(), caller.originExecution().id(), snapshotId));
     }
 
 

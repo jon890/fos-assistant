@@ -245,6 +245,10 @@ export const LABELS: Record<string, Label> = {
     running: "질문 카드를 올리고 있어요",
     done: "질문 카드를 올렸어요",
   },
+  agent_ask_answer: {
+    running: "맡은 에이전트에게 답을 전하고 있어요",
+    done: "맡은 에이전트에게 답을 전했어요",
+  },
   agent_status: {
     running: "맡긴 일을 확인하고 있어요",
     done: "맡긴 일을 확인했어요",

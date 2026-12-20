@@ -11,8 +11,6 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
-import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
@@ -179,21 +177,21 @@ class McpTaskToolsTest {
 
 
     @Test
-    @DisplayName("쓰기를 켜지 않은 살펴보기는 만들기와 지우기를 거절하고, 쓰기를 켠 살펴보기는 승인 카드 없이 만들고 지운다")
-    void checkTreeAcceptsByWriteSwitch() throws Exception {
+    @DisplayName("살펴보기는 쓰기 허용 여부에 관계없이 작업을 만들고 사용자가 요청해야 하는 지우기는 막는다")
+    void checkTreeAllowsCreateAndDeniesDelete() throws Exception {
         call("task_create", create("아침 날씨", "0 7 * * *"));
         ProactiveCheck refused = ProactiveCheck.started(dad.id(), momsAgent.id(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
         refused.attachRoot(run.id(), root);
         ProactiveCheck saved = checks.save(refused);
         try {
-            JsonNode created = call("task_create", create("살펴보기 작업", "0 8 * * *"));
-            assertThat(isError(created)).isTrue();
-            assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(dad.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(1);
+            JsonNode created = call("task_create", create("일반 살펴보기 작업", "0 8 * * *"));
+            assertThat(isError(created)).isFalse();
+            assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(dad.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(2);
 
             JsonNode deleted = call("task_delete", json.createObjectNode().put("task", "아침 날씨"));
-            assertThat(isError(deleted)).isTrue();
+            assertThat(isError(deleted)).as(text(deleted)).isTrue();
             assertThat(actions.findAll()).isEmpty();
-            assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(dad.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(1);
+            assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(dad.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(2);
         } finally {
             checks.delete(saved);
         }
@@ -206,10 +204,9 @@ class McpTaskToolsTest {
             assertThat(isError(created)).as(text(created)).isFalse();
 
             JsonNode deleted = call("task_delete", json.createObjectNode().put("task", "아침 날씨"));
-            assertThat(isError(deleted)).as(text(deleted)).isFalse();
-            assertThat(json.readTree(text(deleted)).path("status").asString()).isEqualTo("deleted");
+            assertThat(isError(deleted)).as(text(deleted)).isTrue();
             assertThat(actions.findAll()).isEmpty();
-            assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(dad.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(1);
+            assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(dad.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(3);
         } finally {
             checks.delete(savedAllowed);
         }

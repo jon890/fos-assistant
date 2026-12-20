@@ -417,8 +417,8 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
         assertThat(rows).filteredOn(row -> "identity".equals(row.targetCollection())).singleElement()
             .satisfies(only -> assertThat(only.organizeCollections()).containsExactly("identity"));
         List<HermesRunCommand> sent = stub().received();
-        assertThat(sent.get(sent.size() - 2).instructions()).as("전체 실행의 기억 문맥").contains("고양이").doesNotContain("존댓말로 짧게");
-        assertThat(sent.getLast().instructions()).as("identity 실행의 기억 문맥").contains("말투").doesNotContain("고양이 둘을");
+        assertThat(sent.get(sent.size() - 2).instructions()).as("전체 실행의 기억 문맥").contains("고양이", "정리에 필요하면 다른 도구도 쓸 수 있다").doesNotContain("존댓말로 짧게");
+        assertThat(sent.getLast().instructions()).as("identity 실행의 기억 문맥").contains("말투", "이 실행은 기억 도구만 쓴다").doesNotContain("고양이 둘을", "정리에 필요하면 다른 도구도 쓸 수 있다");
     }
 
 

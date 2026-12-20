@@ -3,6 +3,10 @@
 스펙: [`spec.md`](spec.md). PR1(REQ1, REQ2, REQ3, REQ5, REQ7, REQ6 의 PR1 몫)과 PR2(REQ4, REQ6 의 PR2 몫)의 구조를 정한다.
 
 
+개정(2026-12-21). MCP 호출 중 예상 밖의 예외는 원문을 빼고 도구 실패로 돌려준다. 읽기와 같은 요청 번호로 중복을 막는 쓰기, 카드 요청의 일시 실패에는 실행별로 한 번만 다음 방법을 준다. `reason` 은 실패 원인, `remaining_attempts` 는 남은 횟수, `retry_after_seconds` 는 기다릴 시간이다. 프로필 변경 결과가 불명확하거나 계획 시작이 충돌하면 먼저 현재 상태를 읽는다. 권한 거절과 결제에는 재시도를 안내하지 않는다.
+
+브라우저 기동 대기와 주소 대안 안내는 다른 도구까지 연속 실패로 잠기지 않도록 정상 응답으로 돌려준다. 호출 자체가 실패한 조회, 저장, 카드 요청은 `isError=true` 를 유지해 성공으로 기록하지 않는다. 이때도 모델은 남은 횟수와 `next` 를 따르고, 횟수를 다 쓰면 같은 도구를 다시 부르지 않는다.
+
 개정(2026-12-16). 2026-12-15, 2026-12-16 사용자 결정([#1968](https://github.com/jon890/fos-assistant/pull/1968))에 따라 상한이 있는 안전한 재시도와 MCP 대기 상태를 지침에 더했다.
 
 ## 요구사항 연결
@@ -41,7 +45,7 @@ Hermes 내장 도구의 실패 글도 바꾸지 않는다. Hermes core 를 고�
 # 도구가 실패했을 때
 
 도구가 실패하면 바로 사용자에게 넘기지 않는다. 실패 글에 「다음 방법:」 이 있으면 그것부터 해 본다.
-같은 목표에 닿는 다른 방법(다른 도구, 같은 도구의 다른 인자)을 두 번까지 해 본 뒤에만 사용자에게 묻는다.
+같은 목표에 닿는 다른 방법(다른 도구, 같은 도구의 다른 인자)이 남았으면 먼저 해 본다. 더 해 볼 만한 방법이 없을 때 사용자에게 묻는다.
 서버가 까닭, 남은 상한, 다음 행동을 담아 안전한 재시도를 안내하면 그 상한 안에서 기다리거나 최신 상태를 확인한 뒤 안내를 따른다. 이 경우에는 같은 인자로 다시 부를 수 있다.
 브라우저 도구의 대기 결과는 안내된 도구를 부르면 서버가 남은 시간을 기다린 뒤 처리한다.
 상한 안내가 없는 실패는 같은 도구를 같은 인자로 되풀이하지 않는다.
@@ -93,7 +97,7 @@ Control Plane 판정 글은 Control Plane 이 이미 끝 줄을 붙여 보내므
 | `hooks.py` | `DELEGATE_IMAGE_MESSAGE` | 다음 방법: HTTP(S) 주소나 이미지 data URL 로 바꿔 넘긴다(지금 글의 뜻) |
 | `connector_policy.py`, `hooks.py` | `CONTEXT_BLOCK_MESSAGE`, `UNKNOWN_SERVER_MESSAGE`, `CODE_EXECUTION_MESSAGE`, `SKILL_MANAGE_MESSAGE`, `BLOCK_MESSAGE` | 바로 알림. `CODE_EXECUTION_MESSAGE` 도 스펙 REQ2 의 「코드 실행으로 플러그인 부르기」 라 바로 알림이다 |
 | `connector_policy.py` | `ARGS_TOO_LARGE_MESSAGE` | 다음 방법: 나눠서 부른다 |
-| `ConnectorPolicyService` | 정책 확인 실패, 연결 준비 안 됨, 바인딩 반영 대기, 허락 안 된 도구, 읽기 전용 실행, 사람이 연 대화 전용 | 정책 확인 실패는 다음 방법(DECISION10). 인자 크기는 다음 방법. 나머지는 바로 알림 |
+| `ConnectorPolicyService` | 정책 확인 실패, 연결 준비 안 됨, 바인딩 반영 대기, 허락 안 된 도구, 읽기 전용 실행, 사람이 연 대화 전용 | 정책 확인 실패는 다음 방법(DECISION10). 인자 크기는 다음 방법. 재시작이 필요 없고 반영까지 2초 이내면 남은 시간을 알리고 한 번만 재시도. 나머지는 바로 알림 |
 | `ConnectorFinancialIntake`, `ConnectorFinancialProducer` | 금융 준비 실패와 상한, 다른 대화에서 승인 대기, 같은 주문 실행 중, 이미 처리된 승인 카드, 대화 없는 실행의 승인 필요 | 모두 바로 알림(승인 대기, 결제, 결과를 알 수 없는 실행) |
 | `ConnectorApprovalReply` | 대화 없는 실행의 승인 필요(`APPROVAL_WITHOUT_CONVERSATION_MESSAGE`) | 바로 알림 |
 | `ToolGuardController`, `EventToolGuard` | 판정 실패, 사건 살펴보기와 사람 없는 실행의 막힘 | 판정 실패는 다음 방법(DECISION10). 사건 살펴보기는 지금 글대로 다음 방법: 붙은 플러그인의 읽기 도구로 살펴본다. 나머지는 바로 알림 |

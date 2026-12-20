@@ -965,16 +965,7 @@ components:
       type: object
       nullable: true
       properties:
-        sourceListForm:
-          type: boolean
-          nullable: true
         bareUrls:
-          type: integer
-          format: int32
-        repeatedSources:
-          type: integer
-          format: int32
-        longParagraphs:
           type: integer
           format: int32
     ItemUsage:

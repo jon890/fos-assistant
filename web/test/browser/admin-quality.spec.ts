@@ -111,7 +111,7 @@ test("관리자 메뉴의 품질은 확인 기록을 최근 순으로 보이고 
   await expect(failed.getByText("배포")).toBeVisible();
   const features = failed.getByTestId("quality-feature");
   await expect(features.nth(0)).toContainText("검색과 출처");
-  await expect(features.nth(0)).toContainText("답 끝 출처에 링크가 없어요");
+  await expect(features.nth(0)).toContainText("답에 출처 링크가 없어요");
   await expect(
     features.nth(0).getByRole("link", { name: "실행 #41" }),
   ).toHaveAttribute("href", "/admin/quality/executions/41");

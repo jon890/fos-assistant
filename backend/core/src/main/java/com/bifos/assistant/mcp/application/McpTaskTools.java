@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.TaskToolInput;
@@ -25,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class McpTaskTools {
+    private final RunRetryBudget retries = new RunRetryBudget();
     public static final String LIST = "task_list";
     public static final String CREATE = "task_create";
     public static final String UPDATE = "task_update";
@@ -38,7 +40,7 @@ public class McpTaskTools {
     public static final int INSTRUCTION_MAX = 8000;
     static final String UNAVAILABLE = "예약 작업을 지금 다루지 못했다. 했다고 말하지 않고, 잠시 뒤 다시 부탁하거나 /tasks 화면에서 하라고 안내한다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final String FAILURE_RULE = "isError 면 하지 못한 것이다. 했다고 말하지 않고 message 의 까닭을 알린다.";
+    private static final String FAILURE_RULE = "isError 면 하지 못한 것이다. 했다고 말하지 않고 next 를 따른다.";
     private static final String TASK_ARG = "task_list 의 id 나 작업 이름. 이름이 같은 작업이 여럿이면 status ambiguous 와 후보만 돌려주고 "
         + "바꾸지 않으므로 사용자에게 어느 것인지 되묻는다.";
     private static final String TASK_INSTRUCTION = "instruction 에는 대화 맥락을 풀어 쓴다. 대상과 사용자가 정한 개수·한도·범위·제외 조건을 빠짐없이 옮긴다. "
@@ -50,27 +52,27 @@ public class McpTaskTools {
 
 
     public Map<String, Object> list(McpCaller caller) {
-        return guarded(caller, () -> requests.list(caller.user()));
+        return guarded(caller, LIST, () -> requests.list(caller.user()));
     }
 
 
     public Map<String, Object> create(McpCaller caller, TaskToolInput input) {
-        return guarded(caller, () -> requests.create(caller.user(), caller.originExecution().id(), input));
+        return guarded(caller, CREATE, () -> requests.create(caller.user(), caller.originExecution().id(), input));
     }
 
 
     public Map<String, Object> update(McpCaller caller, String task, TaskToolInput changes) {
-        return guarded(caller, () -> requests.update(caller.user(), task, changes));
+        return guarded(caller, UPDATE, () -> requests.update(caller.user(), task, changes));
     }
 
 
     public Map<String, Object> setState(McpCaller caller, String task, String state) {
-        return guarded(caller, () -> requests.setPaused(caller.user(), task, "paused".equals(state)));
+        return guarded(caller, SET_STATE, () -> requests.setPaused(caller.user(), task, "paused".equals(state)));
     }
 
 
     public Map<String, Object> delete(McpCaller caller, String task) {
-        return guarded(caller, () -> requests.delete(caller.user(), task));
+        return guarded(caller, DELETE, () -> requests.delete(caller.user(), task));
     }
 
 
@@ -122,7 +124,7 @@ public class McpTaskTools {
     }
 
 
-    private Map<String, Object> guarded(McpCaller caller, Supplier<TaskToolResult> action) {
+    private Map<String, Object> guarded(McpCaller caller, String tool, Supplier<TaskToolResult> action) {
         try {
             TaskToolResult result = action.get();
             if (!result.error()) {
@@ -131,6 +133,9 @@ public class McpTaskTools {
             return McpToolService.jsonFailure(result.body(), nextFor(String.valueOf(result.body().get("status"))));
         } catch (RuntimeException ex) {
             log.warn("task tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            if ((LIST.equals(tool) || SET_STATE.equals(tool)) && McpToolService.temporaryFailure(ex)) {
+                return McpToolService.retryServerFailure(retries, caller, tool);
+            }
             return McpToolService.jsonFailure(Map.of("status", "unavailable", "message", UNAVAILABLE), nextFor("unavailable"));
         }
     }

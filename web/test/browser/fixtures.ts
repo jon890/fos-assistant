@@ -124,6 +124,8 @@ export type FakeHermesControl = {
   setReadinessOutage(
     outage: "busy" | "unavailable" | "timeout" | undefined,
   ): Promise<void>;
+  /** profile 에 직접 설치한 미등록 MCP 서버를 켜거나 끈다. */
+  setUnknownMcp(profile?: string): Promise<void>;
   /** 다음 살펴보기 실행의 마지막 답 글을 정한다. 한 번 쓰면 그 뒤 살펴보기는 기본 답으로 돌아간다. */
   setProactiveOutput(output: string): Promise<void>;
   /** 마지막 실행 요청이 실어 온 provider, 모델, effort 다. 싣지 않은 칸은 빠진다. */
@@ -159,6 +161,14 @@ async function fakeHermesControl(): Promise<FakeHermesControl> {
       const response = await fetch(`${baseUrl}/__test/readiness-outage`, {
         method: "POST",
         body: JSON.stringify(outage === undefined ? {} : { outage }),
+      });
+      if (!response.ok)
+        throw new Error(`가짜 Hermes 제어 요청이 실패했다: ${response.status}`);
+    },
+    setUnknownMcp: async (profile) => {
+      const response = await fetch(`${baseUrl}/__test/unknown-mcp`, {
+        method: "POST",
+        body: JSON.stringify({ profile }),
       });
       if (!response.ok)
         throw new Error(`가짜 Hermes 제어 요청이 실패했다: ${response.status}`);
