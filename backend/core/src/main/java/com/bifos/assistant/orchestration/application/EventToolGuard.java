@@ -27,8 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>사람이 없는 실행은 되묻기를 받지 않는다. 일반 도구는 허용하며 다른 에이전트 전용 기억을 읽는 정리 실행은 외부로 기억을 보내지 못하도록 격리한다.
  *
  * <p>순서는 {@code docs/features/proactive/proactive/design.md} 의 「사건 실행의 도구 판정」 이 갖는다. 자식 등록, 루트 session 에서 도는 실행,
- * 점검 대화, 그 profile 에서 도는 사건 살펴보기를 차례로 본다. 사건 실행은 점검 대화에서만 돌기 때문에, 도는 실행으로 풀린 보통 대화와
- * 점검 대화의 사용자 turn 은 그 실행의 판정을 따른다.
+ * 점검 대화, 그 profile 에서 도는 기억 정리와 프로필 처음 나누기를 차례로 본다. 도는 실행으로 풀린 호출은 그 실행의 판정을 따른다.
  *
  * <p>허용하는 셸 명령과 파일 쓰기는 답하기 전에 작업 기록을 커밋하고, 커밋하지 못하면 막는다({@link RunWorkLogs}, ADR-20261203 /
  * work-log). 실행을 풀지 못한 셸 계열 호출은 그 session 이 Control Plane 대화의 것이면 막는다. 등록하지 못한 자식이나 끝난 실행 뒤에 남은
