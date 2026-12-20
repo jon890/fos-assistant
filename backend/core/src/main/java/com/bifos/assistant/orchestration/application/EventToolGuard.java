@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 점검 대화의 사용자 turn 은 그 실행의 판정을 따른다.
  *
  * <p>허용하는 셸 명령과 파일 쓰기는 답하기 전에 작업 기록을 커밋하고, 커밋하지 못하면 막는다({@link RunWorkLogs}, ADR-20261203 /
- * work-log). 실행을 풀지 못한 셸 계열 호출은 그 session 이 Control Plane 대화의 것이면 막는다. 등록하지 못한 자식이나 끝난 실행 뒤에 남은
+ * work-log). 판단 실행의 셸 호출은 판단 실행 줄에 도구 이름과 결과만 남긴다. 실행을 풀지 못한 셸 계열 호출은 그 session 이 Control Plane 대화의 것이면 막는다. 등록하지 못한 자식이나 끝난 실행 뒤에 남은
  * 호출이 기록 없이 실행되지 않게 하려는 것이다.
  *
  * <p>{@code mcp} 패키지의 인증 주체를 모르게 하려고 profile 이름과 session 을 문자열로 받는다. 까닭은 로그에만 남기고 session 값은
@@ -74,9 +74,9 @@ public class EventToolGuard {
     static final Set<String> UNATTENDED_BLOCKED_TOOLS = Set.of("delegate_task", "clarify");
     /** Hermes 의 그림 만들기 도구다. 구독 한도를 쓰므로 사람이 연 실행에서만 부른다. */
     static final String IMAGE_TOOL = "image_generate";
-    /** 로그인 판단 실행의 도구 호출을 막을 때의 글이다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 설계 DECISION32). */
+    /** 끝난 판단 실행의 도구 호출을 막을 때의 글이다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 설계 DECISION32). */
     static final ToolFailureText JUDGE_MESSAGE = ToolFailureText.alternative(
-        "이번 실행은 로그인 화면 판단이라 도구를 쓸 수 없다. 다시 부르지 않는다.", "받은 화면 요약만 보고 JSON 하나로 답한다");
+        "이번 판단 실행은 이미 끝나거나 원래 실행이 중지되어 도구를 쓸 수 없다. 다시 부르지 않는다.", "최종 판단 결과만 JSON 으로 답한다");
     /** 어느 실행인지 풀지 못해 막을 때의 글이다. */
     static final ToolFailureText UNRESOLVED_MESSAGE = ToolFailureText.askUser("이 도구 호출의 실행 맥락을 확인하지 못해 막았다. 다시 부르지 않는다.");
     /** 셸 명령을 작업 기록에 남기지 못해 막을 때의 글이다(스펙 open-agent-tools DECISION30). */
@@ -106,14 +106,18 @@ public class EventToolGuard {
         if (RunSession.synthetic(rootSessionId) || RunSession.synthetic(sessionId)) {
             return blocked(profileName, ToolFailureText.askUser("합성 평가에서는 격리된 화면 도구만 쓸 수 있습니다."), "합성 평가 세션");
         }
-        // 판단 실행은 실행 줄이 끝난 뒤에도 거절한다. 줄의 상태를 보는 아래 판정보다 먼저 본다
-        if (judges.judgeSession(profileName, rootSessionId, sessionId)) {
-            return blocked(profileName, JUDGE_MESSAGE, "로그인 판단 실행의 session 이다");
+        // 도는 판단은 일반 실행과 같은 도구 권한을 갖는다. 끝난 판단은 운영자 session 으로 해석되지 않게 한다.
+        boolean judgment = judges.judgeSession(profileName, rootSessionId, sessionId);
+        if (judgment) {
+            List<AgentExecution> judging = executions.findTop2ByHermesSessionIdAndStatusAndProfileName(rootSessionId, ExecutionStatus.RUNNING, profileName);
+            if (judging.size() != 1 || owners.rootCancelled(judging.getFirst())) {
+                return blocked(profileName, JUDGE_MESSAGE, "끝난 판단 실행의 session 이거나 루트 실행이 중지됐다");
+            }
         }
         if (OUTWARD_SAFE_TOOLS.contains(hermesTool) && toolCallId != null && toolCallId.startsWith(OUTWARD_CALL_PREFIX)) {
             return outward(profileName, rootSessionId, sessionId);
         }
-        Call call = new Call(profileName, rootSessionId, sessionId, hermesTool, toolCallId, args);
+        Call call = new Call(profileName, rootSessionId, sessionId, hermesTool, toolCallId, args, judgment);
         Optional<HermesSessionBinding> binding = bindings.findByProfileNameAndSessionId(profileName, sessionId);
         if (binding.isPresent()) {
             if (!binding.get().rootSessionId().equals(rootSessionId)) {
@@ -177,7 +181,8 @@ public class EventToolGuard {
 
 
     /** 서명을 확인한 질의 하나다. */
-    private record Call(String profileName, String rootSessionId, String sessionId, String hermesTool, String toolCallId, ShellArgs args) {
+    private record Call(String profileName, String rootSessionId, String sessionId, String hermesTool, String toolCallId, ShellArgs args,
+        boolean judgment) {
     }
 
 
@@ -190,6 +195,10 @@ public class EventToolGuard {
             // 셸 계열 호출은 인자를 함께 보내는 v2 질의만 받는다. 인자가 없으면 작업 기록의 원문을 남길 수 없다
             log.warn("셸 인자가 없는 질의라 막았다 profile={}", call.profileName());
             return ToolGuardAnswer.block(WORK_LOG_MESSAGE.text());
+        }
+        if (call.judgment()) {
+            // 판단의 원문은 보존하지 않는다. 실행 기록 hook 에서 도구 이름과 결과만 남긴다.
+            return answer;
         }
         try {
             shellLogs.record(execution, call.profileName(), call.rootSessionId(), call.sessionId(), call.toolCallId(), call.args());
