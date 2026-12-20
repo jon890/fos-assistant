@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -35,9 +36,11 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import org.springframework.boot.info.BuildProperties;
@@ -47,7 +50,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * {@code file_space_read} 를 받는 트리를 확인한다(file-space-read 설계의 「쓸 수 있는 실행」, 스펙 DECISION17). 먼저 살펴보기 트리는 쓰기 도구를
- * 허용하지 않아도 읽기 도구로 넘기고, 비서 제안과 하루 정리, 프로필 처음 나누기 트리는 도구에 닿기 전에 거절한다.
+ * 허용하지 않아도 읽기 도구로 넘기고, 비서 제안과 일반 기억 정리도 받고, 권한 밖 기억을 읽는 실행만 격리한다.
  */
 class McpFileSpaceReadTreeTest {
     private static final CurrentUser OWNER = new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER);
@@ -57,6 +60,7 @@ class McpFileSpaceReadTreeTest {
     private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
     private final McpFileSpaceCalls fileSpace = mock(McpFileSpaceCalls.class);
     private final ProactiveCheck check = mock(ProactiveCheck.class);
+    private final AgentExecution origin = mock(AgentExecution.class);
     private McpController controller;
 
 
@@ -68,7 +72,6 @@ class McpFileSpaceReadTreeTest {
             mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
             mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpConnectorAttachTool.class), mock(McpBrowserTabCalls.class),
             mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), mock(McpWorkTreeTools.class), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class));
-        AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1")));
         when(checks.checkOf(any())).thenReturn(Optional.of(check));
@@ -89,23 +92,54 @@ class McpFileSpaceReadTreeTest {
 
 
     @Test
-    @DisplayName("비서 제안 트리는 file_space_read 를 거절하고 도구를 부르지 않는다")
-    void suggestTreeRefuses() {
+    @DisplayName("비서 제안 트리도 file_space_read 를 받는다")
+    void suggestTreeReads() {
         when(check.trigger()).thenReturn(CheckTrigger.TASK_SUGGEST);
 
-        assertThat(text(call())).isEqualTo("살펴보기 막힘");
-        verify(fileSpace, never()).read(any(), any(), any());
+        assertThat(text(call())).isEqualTo("읽음");
+        verify(fileSpace).read(any(), any(), any());
     }
 
 
     @Test
-    @DisplayName("하루 정리와 프로필 처음 나누기 트리는 file_space_read 를 거절하고 도구를 부르지 않는다")
+    @DisplayName("권한 밖 기억을 읽는 정리 및 프로필 처음 나누기 트리는 file_space_read 를 거절한다")
     void organizeTreesRefuse() {
         when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
         assertThat(text(call())).isEqualTo("정리 막힘");
         when(check.trigger()).thenReturn(CheckTrigger.PROFILE_SEED);
         assertThat(text(call())).isEqualTo("정리 막힘");
         verify(fileSpace, never()).read(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("기본 비서가 읽을 수 있는 영역만 정리하는 실행은 file_space_read 를 받는다")
+    void ordinaryOrganizeTreeReads() {
+        when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
+        when(check.organizesAllAreas()).thenReturn(true);
+
+        assertThat(text(call())).isEqualTo("읽음");
+        verify(fileSpace).read(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("전체 영역 정리의 루트만 정리 범위를 받고 맡긴 실행은 자신의 기억 권한을 쓴다")
+    void ordinaryOrganizeRootOnlyReceivesOrganizeScope() {
+        when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
+        when(check.organizesAllAreas()).thenReturn(true);
+        when(check.organizeCollections()).thenReturn(Set.of("core", "knowledge"));
+        when(origin.treeRootId()).thenReturn(31L);
+        when(tools.readMemory(any(), any())).thenReturn(result("기억"));
+
+        call("memory_read", json.createObjectNode().put("id", 1));
+        when(origin.treeRootId()).thenReturn(30L);
+        call("memory_read", json.createObjectNode().put("id", 1));
+
+        ArgumentCaptor<McpCaller> captured = ArgumentCaptor.forClass(McpCaller.class);
+        verify(tools, times(2)).readMemory(captured.capture(), any());
+        assertThat(captured.getAllValues().getFirst().organizeCollections()).containsExactlyInAnyOrder("core", "knowledge");
+        assertThat(captured.getAllValues().getLast().organizing()).isFalse();
     }
 
 
@@ -121,9 +155,14 @@ class McpFileSpaceReadTreeTest {
 
     private JsonNode call() {
         ObjectNode arguments = json.createObjectNode().put("link", "/files?item=1");
+        return call(McpFileSpaceCalls.READ, arguments);
+    }
+
+
+    private JsonNode call(String tool, ObjectNode arguments) {
         arguments.putObject(McpCallContext.FIELD).put("sig", "signed");
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
-        request.putObject("params").put("name", McpFileSpaceCalls.READ).set("arguments", arguments);
+        request.putObject("params").put("name", tool).set("arguments", arguments);
         return json.valueToTree(controller.handle(null, new McpPrincipal(1L, "profile", "hash"), request).getBody());
     }
 }

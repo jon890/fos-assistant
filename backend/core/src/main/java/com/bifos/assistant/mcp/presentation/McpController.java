@@ -85,35 +85,16 @@ public class McpController {
     private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of("title", "due_at", "waiting", "requested");
     private static final String MEMORY_REMEMBER = "memory_remember";
     private static final Set<String> FORGET_FIELDS = Set.of("memory_id", "remaining_title", "remaining_content", "remaining_summary");
-    /**
-     * 먼저 살펴보기에서 읽기, 위임, 사람이 받아들여야 하는 제안과 승인 카드만 띄우는 도구를 받는다. 기억 쓰기 도구는 받지 않는다. 먼저 살펴보기는 기억을 읽기만
-     * 한다(ADR-20261204 / memory-auto-save).
-     */
-    private static final Set<String> CHECK_TREE_TOOLS = Set.of(
-        MEMORY_READ, MEMORY_SEARCH, McpTaskKnowledgeRead.NAME, McpUserProfileTools.READ, AGENT_LIST, AGENT_DELEGATE, AGENT_STATUS, AGENT_STOP,
-        McpAskTool.NAME, FOLLOW_UP_PROPOSE, McpConnectorListTool.NAME, McpMediaObservationTools.LIST, McpFileSpaceCalls.SEARCH, McpFileSpaceCalls.READ,
-        // 읽기와, 바꾸지 않고 승인 카드만 띄우는 지우기와 붙이기는 늘 받는다(스펙 service-concepts DECISION32).
-        McpTaskTools.LIST, McpTaskTools.DELETE, McpFollowUpTools.LIST, McpConnectorAttachTool.NAME, McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
-    /**
-     * 비서 제안 트리가 받는 도구다. 기억, 작업 지식, 맡길 곳 목록, 작업 트리 읽기와 고른 맡길 곳에 맡기기를 받는다. 기억 쓰기, 할 일, 예약 작업, 질문 카드, 브라우저 도구는
-     * 거절한다(ADR-20261208 / task-suggestions).
-     */
-    private static final Set<String> SUGGEST_TREE_TOOLS = Set.of(
-        MEMORY_READ, MEMORY_SEARCH, McpTaskKnowledgeRead.NAME, AGENT_LIST, AGENT_DELEGATE, AGENT_STATUS, McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
-    /** 기억을 쓰는 도구. 먼저 살펴보기에서는 따로 거절 문구를 낸다. */
+    /** 기억을 쓰는 도구. 사람에게 넘긴 실행을 다시 이을 때는 기억을 읽기만 한다. */
     private static final Set<String> MEMORY_WRITE_TOOLS = Set.of(
         MEMORY_REMEMBER, McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpMemoryForgetTool.NAME, McpUserProfileTools.UPDATE);
-    /** 다른 에이전트의 전용 기억을 정리하는 트리는 이 도구만 받는다. 외부 접근과 다른 데이터 쓰기는 막는다(ADR-20261204 / memory-job-runs). */
+    /** 권한 밖 기억을 정리하는 실행의 기억 도구다. */
     private static final Set<String> MEMORY_JOB_TOOLS = Set.of(
         MEMORY_SEARCH, MEMORY_READ, MEMORY_REMEMBER, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE);
-    /** 쓰기 도구를 허용한 살펴보기가 더 받는 도구. 그 살펴보기의 점검 대화에만 쓰고 결과물은 그 폴더에 남는다(ADR-082). */
-    private static final Set<String> CHECK_TREE_WRITE_TOOLS = Set.of(ARTIFACT_WRITE, McpFileSpaceCalls.PUT);
-    /**
-     * 요청자의 서비스 데이터를 바로 바꾸는 도구. 쓰기 도구를 허용한 살펴보기만 받고 점검 대화로 묶지 않는다(스펙 service-concepts
-     * DECISION32). 할 일 끝내기는 받더라도 살펴보기 트리에서는 상태를 바꾸지 않는다(스펙 REQ12).
-     */
-    private static final Set<String> CHECK_TREE_DIRECT_TOOLS = Set.of(
-        McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE, McpFollowUpTools.DONE);
+    /** 살펴보기에서 승인이나 사용자의 직접 질문이 필요한 동작을 시작하지 않는다. */
+    private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
+        McpApprovalResumeTool.NAME, McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT,
+        McpContentDraftSnapshots.SAVE, McpTaskTools.DELETE, McpConnectorAttachTool.NAME, McpMemoryForgetTool.NAME, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
 
     private final McpToolService tools;
     private final DelegatedAsks delegatedAsks;
@@ -274,7 +255,7 @@ public class McpController {
     /**
      * 이름과 인자 모양을 확인한 뒤 서명으로 origin을 정하고 살펴보기 권한을 검사한다.
      * {@code _fos_ctx}는 도구 인자에서 떼며, 도구마다 같은 판정 순서를 유지한다(ADR-032).
-     * 살펴보기의 추가 쓰기는 {@link #CHECK_TREE_WRITE_TOOLS}와 해당 점검 대화에만 허용한다.
+     * 살펴보기 결과물은 해당 점검 대화에만 쓰며 사람이 승인해야 할 도구는 거절한다.
      * 인자 오류는 WARN 한 줄을 남기고 {@code isError} 도구 결과로 답한다({@link McpCallLog}, {@link McpRpc#asToolResult}).
      */
     private Map<String, Object> call(McpPrincipal principal, JsonNode id, JsonNode params) {
@@ -307,33 +288,28 @@ public class McpController {
             return response(id, tools.invalidContext());
         }
         McpCallLog.bind(caller);
-        // 살펴보기 줄을 한 번만 읽어 기억 작업 트리인지, 트리인지, 쓰기 허용을 함께 본다.
         Optional<ProactiveCheck> check = checkGuard.checkOf(caller.originExecution());
-        if (check.isPresent() && Set.of(CheckTrigger.MEMORY_ORGANIZE, CheckTrigger.PROFILE_SEED).contains(check.get().trigger())) {
-            // 하루 정리 트리는 기억 도구만 받고, 프로필 처음 나누기 트리는 도구를 하나도 받지 않는다. 살펴보기 도구 목록보다 먼저 본다
-            return check.get().trigger() == CheckTrigger.MEMORY_ORGANIZE && MEMORY_JOB_TOOLS.contains(toolName)
-                ? handler.handle(caller.organizing(check.get().organizeCollections()), id, McpCallContext.strip(arguments))
-                : response(id, tools.notAllowedInOrganize());
-        }
-        if (check.isPresent() && check.get().trigger() == CheckTrigger.TASK_SUGGEST && !SUGGEST_TREE_TOOLS.contains(toolName)) {
-            return response(id, tools.notAllowedInCheck());
+        if (check.isPresent()) {
+            ProactiveCheck run = check.get();
+            if (ProactiveCheckGuard.restrictedMemory(run)
+                && (run.trigger() != CheckTrigger.MEMORY_ORGANIZE || !MEMORY_JOB_TOOLS.contains(toolName)
+                    || !Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId()))) {
+                return response(id, tools.notAllowedInOrganize());
+            }
+            if (run.trigger() == CheckTrigger.MEMORY_ORGANIZE
+                && Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId())
+                && MEMORY_JOB_TOOLS.contains(toolName)) {
+                caller = caller.organizing(run.organizeCollections());
+            }
+            boolean suggestionHandoff = run.trigger() == CheckTrigger.TASK_SUGGEST
+                && (McpAskTool.NAME.equals(toolName) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));
+            if (suggestionHandoff || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
+                return response(id, tools.notAllowedInCheck());
+            }
         }
         if (MEMORY_WRITE_TOOLS.contains(toolName)
             && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {
             return response(id, tools.memoryWriteInPromotedWork());
-        }
-        // 아침 브리핑 트리는 웹 서비스를 읽다 알아낸 사이트 요령을 남기도록 작업 지식 쓰기 하나만 받는다. 나머지 기억 쓰기는 그대로 거절한다
-        // (docs/features/proactive/briefing-personalization/design.md 의 「작업 지식 쓰기(PR3)」)
-        // 웹 서비스를 직접 읽는 것은 루트 실행뿐이라 맡긴 실행에는 열지 않는다
-        boolean briefingKnowledge = check.isPresent() && check.get().trigger() == CheckTrigger.BRIEFING && McpTaskKnowledgeWrites.WRITE.equals(toolName)
-            && Objects.equals(caller.originExecution().id(), caller.originExecution().treeRootId());
-        if (!briefingKnowledge && !CHECK_TREE_TOOLS.contains(toolName) && !McpBrowserTabCalls.NAMES.contains(toolName)) {
-            if (check.isPresent() && MEMORY_WRITE_TOOLS.contains(toolName)) {
-                return response(id, tools.memoryWriteInCheck());
-            }
-            if (check.isPresent() && !writeAllowedInCheck(toolName, check.get(), caller, arguments)) {
-                return response(id, tools.notAllowedInCheck());
-            }
         }
         if (McpBrowserTabCalls.NAMES.contains(toolName) && !McpBrowserTabCalls.TURN_WAIT.equals(toolName)
             && !McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName)) {
@@ -343,24 +319,13 @@ public class McpController {
     }
 
 
-    /**
-     * 쓰기 도구를 허용한 살펴보기가 이 쓰기 도구를 받는가(ADR-082). 결과물은 그 살펴보기의 점검 대화에만 쓴다. 대화 번호를 비우면 origin
-     * 실행의 대화가 점검 대화일 때만 받는다. 값을 줬는데 그 대화가 아니거나 식별자를 읽지 못하면 받지 않는다.
-     * {@code file_space_put} 은 대화 인자가 없어 origin 실행의 대화로 본다.
-     */
-    private boolean writeAllowedInCheck(String toolName, ProactiveCheck check, McpCaller caller, JsonNode arguments) {
-        if (CHECK_TREE_DIRECT_TOOLS.contains(toolName)) {
-            return check.directWritesAllowed();
-        }
-        if (!CHECK_TREE_WRITE_TOOLS.contains(toolName) || !check.writesAllowed()) {
-            return false;
-        }
+    /** 살펴보기의 결과물은 해당 점검 대화에만 쓴다. 다른 사용자나 대화의 파일을 바꾸지 못한다. */
+    private boolean artifactAllowedInCheck(String toolName, ProactiveCheck check, McpCaller caller, JsonNode arguments) {
         if (McpFileSpaceCalls.PUT.equals(toolName)) {
-            // 이 도구에는 대화 인자가 없다. origin 실행의 대화가 점검 대화인지로 본다.
             return check.conversationId() != null
                 && check.conversationId().equals(caller.originExecution().conversationId());
         }
-        return McpArtifactCalls.allowedOnCheckConversation(
+        return !ARTIFACT_WRITE.equals(toolName) || McpArtifactCalls.allowedOnCheckConversation(
             check.conversationId(), caller.originExecution().conversationId(), arguments,
             id -> checkGuard.isCheckConversation(check, id));
     }

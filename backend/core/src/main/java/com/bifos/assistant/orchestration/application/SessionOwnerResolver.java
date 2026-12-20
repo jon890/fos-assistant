@@ -53,10 +53,6 @@ public class SessionOwnerResolver {
         if (isBlank(profileName) || isBlank(rootSessionId) || isBlank(sessionId)) {
             throw reject(profileName, "profile 이나 session 이 비었다");
         }
-        // 로그인 판단 실행은 도구를 쓰지 않는다. 실행 줄의 상태를 보기 전에 거절해 줄이 끝난 뒤의 호출도 막는다(in-chat-login 설계 DECISION32)
-        if (judges.judgeSession(profileName, rootSessionId, sessionId)) {
-            throw reject(profileName, "로그인 판단 실행의 session 이다 LOGIN_JUDGE");
-        }
         Optional<HermesSessionBinding> binding = bindings.findByProfileNameAndSessionId(profileName, sessionId);
         if (binding.isPresent()) {
             if (!binding.get().rootSessionId().equals(rootSessionId)) {
@@ -66,6 +62,9 @@ public class SessionOwnerResolver {
                 .findById(binding.get().originExecutionId())
                 .orElseThrow(() -> reject(profileName, "등록의 origin 실행이 없다"));
             // 중지해도 Hermes 하위 에이전트는 계속 돌 수 있다. 사용자가 멈춘 turn 의 권한을 그 자식이 쓰지 못하게 한다.
+            if (origin.status() != ExecutionStatus.RUNNING && judges.judgeSession(profileName, rootSessionId, sessionId)) {
+                throw reject(profileName, "끝난 판단 실행이다");
+            }
             if (origin.status() == ExecutionStatus.CANCELLED) {
                 throw reject(profileName, "중지된 origin 실행이다 ORIGIN_CANCELLED");
             }
@@ -75,7 +74,11 @@ public class SessionOwnerResolver {
             return origin;
         }
         if (sessionId.equals(rootSessionId)) {
-            return parents.resolve(profileName, rootSessionId);
+            AgentExecution origin = parents.resolve(profileName, rootSessionId);
+            if (rootCancelled(origin)) {
+                throw reject(profileName, "origin 실행 트리의 루트가 중지됐다 ORIGIN_CANCELLED");
+            }
+            return origin;
         }
         throw reject(profileName, "등록이 없는 하위 session 이다 SUBAGENT_SESSION_UNREGISTERED");
     }
@@ -115,16 +118,21 @@ public class SessionOwnerResolver {
     }
 
 
-    /** 루트 자신은 {@code root_execution_id} 가 비어 있다. 루트 줄이 없으면 origin 판정만 따른다. */
-    private boolean rootCancelled(AgentExecution origin) {
+    /** 루트가 중지됐는지 본다. 판단은 원래 실행(부모)이 중지된 경우에도 도구를 부르지 못한다. */
+    public boolean rootCancelled(AgentExecution origin) {
         Long rootId = origin.rootExecutionId();
-        if (rootId == null || rootId.equals(origin.id())) {
-            return false;
+        if (rootId != null && !rootId.equals(origin.id()) && cancelled(rootId)) {
+            return true;
         }
-        return executions
-            .findById(rootId)
-            .map(root -> root.status() == ExecutionStatus.CANCELLED)
-            .orElse(false);
+        Long parentId = origin.parentExecutionId();
+        return parentId != null && !parentId.equals(rootId)
+            && judges.judgeSession(origin.profileName(), origin.hermesSessionId(), origin.hermesSessionId())
+            && cancelled(parentId);
+    }
+
+
+    private boolean cancelled(Long id) {
+        return executions.findById(id).map(row -> row.status() == ExecutionStatus.CANCELLED).orElse(false);
     }
 
 
