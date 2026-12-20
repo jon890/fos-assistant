@@ -50,6 +50,11 @@ class ConnectorAttachRequester implements ConnectorAttachRequests {
 
     @Override
     public Map<String, Object> attach(CurrentUser user, String connectorId) {
+        return attach(user, connectorId, true);
+    }
+
+
+    private Map<String, Object> attach(CurrentUser user, String connectorId, boolean allowCreate) {
         Optional<ConnectorSummary> found = connections.catalog(user).stream()
             .filter(ConnectorSummary::available)
             .filter(summary -> summary.id().equals(connectorId))
@@ -101,7 +106,7 @@ class ConnectorAttachRequester implements ConnectorAttachRequests {
                     + "그 에이전트를 확인하라고 안내한다.",
                 screen);
         }
-        return create(user, summary, screen);
+        return allowCreate ? create(user, summary, screen) : changed(screen);
     }
 
 
@@ -114,8 +119,12 @@ class ConnectorAttachRequester implements ConnectorAttachRequests {
             log.info("connector attach refused userId={} code={}", user.id(), ex.code());
             return result(FAILED, refusal(ex.code()), screen);
         }
-        if (made.isEmpty() || !made.get().connection().bound()) {
-            return result(FAILED, "그사이 연결 상태가 바뀌어 붙이지 못했다. connector_list 로 지금 상태를 다시 확인하고, 그래도 안 되면 link 의 화면을 안내한다.", screen);
+        if (made.isEmpty()) {
+            // 잠금을 기다리는 동안 다른 요청이 붙였으면 그 담당을 알려 준다. 새로 만들기는 반복하지 않는다.
+            return attach(user, summary.id(), false);
+        }
+        if (!made.get().connection().bound()) {
+            return changed(screen);
         }
         SpecialistAgent specialist = made.get();
         boolean restart = specialist.connection().restartRequired();
@@ -151,6 +160,11 @@ class ConnectorAttachRequester implements ConnectorAttachRequests {
             default -> "link 의 화면에서 다시 시도하라고 안내한다.";
         };
         return "붙이지 못했다. " + reason;
+    }
+
+
+    private static Map<String, Object> changed(String screen) {
+        return result(FAILED, "그사이 연결 상태가 바뀌어 붙이지 못했다. connector_list 로 지금 상태를 다시 확인하고, 그래도 안 되면 link 의 화면을 안내한다.", screen);
     }
 
 

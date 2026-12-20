@@ -54,6 +54,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -197,6 +200,30 @@ class McpConnectorAttachToolTest {
             .map(Agent::hermesProfile)
             .forEach(keyStore::delete);
         clean();
+    }
+
+
+    @Test
+    @DisplayName("같은 연결을 두 스레드가 함께 붙여도 담당은 하나이고 두 요청 모두 그 담당을 돌려받는다")
+    void concurrentCallsShareSpecialist() throws Exception {
+        connect();
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var calls = java.util.stream.IntStream.range(0, 2).mapToObj(index -> pool.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return call(DEMO);
+            })).toList();
+            var first = calls.get(0).get(30, TimeUnit.SECONDS);
+            var second = calls.get(1).get(30, TimeUnit.SECONDS);
+            assertThat(isError(first)).as(text(first)).isFalse();
+            assertThat(isError(second)).as(text(second)).isFalse();
+            assertThat(agents.findAll()).filteredOn(agent -> "검사용 메모 담당".equals(agent.name()))
+                .singleElement().satisfies(agent -> {
+                    assertThat(text(first)).contains(agent.code());
+                    assertThat(text(second)).contains(agent.code());
+                });
+            assertThat(actions.findAll()).isEmpty();
+        }
     }
 
 
