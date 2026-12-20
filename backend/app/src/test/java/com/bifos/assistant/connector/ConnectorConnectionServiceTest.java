@@ -1202,13 +1202,13 @@ class ConnectorConnectionServiceTest {
 
 
     @Test
-    @DisplayName("위험도의 하한보다 느슨하게 선언한 커넥터는 카탈로그에 나오지 않는 없는 커넥터다")
+    @DisplayName("위험도의 하한보다 느슨하게 선언한 커넥터는 카탈로그에 나오지 않는 커넥터다")
     void manifestDeclaringApprovalBelowFloorIsLeftOut() {
         when(connector.readCatalog())
             .thenReturn(List.of(
                 policyManifest(List.of(
                     new ConnectorTool("list_scopes", "READ", "none", null, null),
-                    new ConnectorTool("write_note", "WRITE", "none", null, null))),
+                    new ConnectorTool("write_note", "SENSITIVE", "none", null, null))),
                 PIN_MANIFEST));
         CurrentUser user = user(UserRole.MEMBER, 1L);
 
