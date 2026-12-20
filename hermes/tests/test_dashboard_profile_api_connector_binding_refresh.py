@@ -10,6 +10,102 @@ import dashboard_profile_api_support as support
 
 
 class ProfileApiConnectorBindingRefreshTest(support.ProfileApiRouteTest):
+    def declare_retired_browser_env(self, connector, name="DEMO_BROWSER_URL"):
+        """시험 manifest 에서 브라우저 중계 env 를 폐기 대상으로 바꾼다."""
+        declared_path = connector / "connector.json"
+        declared = json.loads(declared_path.read_text(encoding="utf-8"))
+        declared["retired_owner_browser_env"] = declared.pop("owner_browser_env")
+        declared_path.write_text(json.dumps(declared), encoding="utf-8")
+        mcp_path = connector / ".mcp.json"
+        mcp = json.loads(mcp_path.read_text(encoding="utf-8"))
+        del mcp["mcpServers"]["demo"]["env"][name]
+        mcp_path.write_text(json.dumps(mcp), encoding="utf-8")
+
+    def test_startup_removes_retired_owner_browser_env_and_refreshes_tools(self):
+        """기존 바인딩에 폐기한 중계 변수가 있어도 기동하고 연결 목록과 도구 대응을 다시 만든다."""
+        connector, _ = self.bind_fixture()
+        name = "DEMO_BROWSER_URL"
+        self.declare_owner_browser(connector, name=name)
+        bound = self.bind(browser="https://browser.example.test/binding")
+        self.assertEqual(bound.status_code, 200, bound.body)
+        state_path = self.root / "alice" / self.plugin.CONNECTOR_STATE
+        before = json.loads(state_path.read_text(encoding="utf-8"))[DEMO]
+        self.assertIn(name, before["server"]["env"])
+        env_before = self.env_text()
+
+        self.declare_retired_browser_env(connector, name)
+        # 없어진 변수 때문에 대응이 이미 빈 상태로 다시 생성됐을 때도 복구한다.
+        tool_map_path = self.root / "alice" / self.plugin.CONNECTOR_TOOL_MAP
+        tool_map = self.tool_map()
+        tool_map["servers"]["demo"]["tools"].clear()
+        tool_map_path.write_text(json.dumps(tool_map), encoding="utf-8")
+
+        self.assertEqual(self.plugin._migrate_bindings()["moved"], 1)
+        after = json.loads(state_path.read_text(encoding="utf-8"))[DEMO]
+        self.assertEqual(after["vault"], before["vault"])
+        expected = before["server"]
+        del expected["env"][name]
+        self.assertEqual(after["server"], expected)
+        self.assertEqual(self.alice_config()["mcp_servers"]["demo"], after["server"])
+        self.assertTrue(self.status_of()["connectors"][0]["configured"])
+        self.assertEqual(self.connector_probe(), 204)
+        self.assertTrue(self.tool_map()["servers"]["demo"]["tools"])
+        self.assertTrue(self.tool_map()["servers"]["demo"]["credential"])
+        self.assertEqual(self.env_text(), env_before)
+        self.assertEqual(self.plugin._migrate_bindings()["moved"], 0)
+
+    def test_startup_leaves_retired_browser_env_when_value_is_not_a_relay_url(self):
+        """중계 주소 형식이 아닌 값은 지우지 않고 그대로 둔다."""
+        connector, _ = self.bind_fixture()
+        name = "DEMO_BROWSER_URL"
+        self.declare_owner_browser(connector, name=name)
+        self.assertEqual(self.bind(browser="https://browser.example.test/binding").status_code, 200)
+        self.declare_retired_browser_env(connector, name)
+
+        state_path = self.root / "alice" / self.plugin.CONNECTOR_STATE
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state[DEMO]["server"]["env"][name] = "not-a-relay-url"
+        state_path.write_text(json.dumps(state), encoding="utf-8")
+        config = self.alice_config()
+        config["mcp_servers"]["demo"]["env"][name] = "not-a-relay-url"
+        self.write_config("alice", config)
+        before = self.tree("alice")
+
+        self.assertEqual(self.plugin._migrate_bindings()["left"], 1)
+        self.assertEqual(self.tree("alice"), before)
+
+    def test_startup_leaves_retired_browser_env_when_config_differs_from_owner_record(self):
+        """운영자가 소유 기록과 다른 서버 설정을 만들면 지우지 않고 보존한다."""
+        connector, _ = self.bind_fixture()
+        name = "DEMO_BROWSER_URL"
+        self.declare_owner_browser(connector, name=name)
+        self.assertEqual(self.bind(browser="https://browser.example.test/binding").status_code, 200)
+        self.declare_retired_browser_env(connector, name)
+
+        config = self.alice_config()
+        config["mcp_servers"]["demo"]["env"]["OPERATOR_EDIT"] = "keep"
+        self.write_config("alice", config)
+        before = self.tree("alice")
+
+        self.assertEqual(self.plugin._migrate_bindings()["left"], 1)
+        self.assertEqual(self.tree("alice"), before)
+
+    def test_startup_leaves_binding_for_an_invalid_retired_browser_declaration(self):
+        """잘못된 폐기 선언이면 이관하지 않고 기존 연결을 보존한다."""
+        connector, _ = self.bind_fixture()
+        name = "DEMO_BROWSER_URL"
+        self.declare_owner_browser(connector, name=name)
+        self.assertEqual(self.bind(browser="https://browser.example.test/binding").status_code, 200)
+        self.declare_retired_browser_env(connector, name)
+        declared_path = connector / "connector.json"
+        declared = json.loads(declared_path.read_text(encoding="utf-8"))
+        declared["retired_owner_browser_env"] = "INVALID NAME"
+        declared_path.write_text(json.dumps(declared), encoding="utf-8")
+        before = self.tree("alice")
+
+        self.assertEqual(self.plugin._migrate_bindings()["left"], 1)
+        self.assertEqual(self.tree("alice"), before)
+
     def test_rebinding_accepts_an_added_manifest_env_and_keeps_vault_values(self):
         """manifest 에 env 하나를 더한 뒤 같은 보관 파일로 다시 붙이면 새 정의를 기록한다."""
         connector, _ = self.bind_fixture()

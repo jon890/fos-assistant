@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 맡길 일 탭의 "비서의 제안" 이다(docs/features/agent/task-catalog/design.md 의 「제안의 하루와 상태(PR3)」, 「숨기기와 시작 기록(PR3)」). 모든 경로가 웹 JWT 의
+ * 할 일 화면 추천 탭의 "비서의 제안" 이다(docs/features/agent/task-catalog/design.md 의 「제안의 하루와 상태(PR3)」, 「숨기기와 시작 기록(PR3)」). 모든 경로가 웹 JWT 의
  * 사용자 것만 읽고 쓴다. 관리자와 그룹 경로가 없다.
  */
 @RestController

@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * 맡길 일 탭의 비서 제안 설정이다(docs/features/agent/task-catalog/design.md 의 「제안의 하루와 상태(PR3)」). 키는 {@code assistant.task-catalog.suggestions}
+ * 할 일 화면 추천 탭의 비서 제안 설정이다(docs/features/agent/task-catalog/design.md 의 「제안의 하루와 상태(PR3)」). 키는 {@code assistant.task-catalog.suggestions}
  * 이다.
  *
  * @param enabled 04:00 작업과 탭을 열 때 만들기를 돌릴지다. 꺼져 있으면 상태 응답이 늘 {@code NONE} 이다. 화면이 생기기 전에는 매일 모델 실행이 도는 비용을 막으려고

@@ -286,6 +286,15 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 링크 사진을 받지 못한 네 까닭(열 수 없음, 사진 없음, 너무 큼, 열지 못함)의 끝 줄은 「결과의 다른 사진으로 바꿔 다시 부르고, 없으면 그리지 않고 알린다」 다(1.17.0 부터, fos-assistant 스펙 agent-found-image REQ6). 대화에 없는 주소의 끝 줄은 그 페이지를 `web_extract` 로 직접 읽고 본문의 사진 주소로 다시 부르게 한다.
 링크(`link:`)를 쓰지 못한 줄에는 끝 줄 앞에 「다음 장면이고 앞 그림은 쓸 수 있으면 이 링크를 빼고 앞 그림만 참고로 다시 부른다」 를 넣는다(스펙 generated-image DECISION52).
 
+### 만든 그림과 첨부 사진을 확인한다
+
+1.35.0 부터 `vision_analyze` 의 `image_url` 에도 `generated:<그림 제목>` 과 `attachment:<첨부 번호>` 를 쓸 수 있다.
+도구 판정을 먼저 통과해야 하며, 위 받기 경로와 같은 서명과 대화 권한 확인을 거쳐 사본으로 바꾼다. 질문과 영역 인자는 그대로 넘긴다.
+받기를 실패하면 사진을 분석하지 못한 까닭을 알린다. 결과 hook 은 분석의 성공 여부와 관계없이 사본을 지우며 결과의 사본 경로를 가린다.
+같은 session 에서 같은 가리킴과 내용이면 같은 사본 이름으로 받아 Hermes 가 반복 분석을 셀 수 있게 한다. 병렬로 분석하는 사본은 마지막 호출이 끝날 때 지운다.
+도구가 예외로 끝나 결과 hook 이 돌지 않은 사본은 다음 받기에서 1시간이 지난 것을 지운다. 그림 만들기와 분석의 실패 인자 및 오류 글에서 사본 경로를 가린 뒤 실행 기록으로 보낸다.
+원격 주소, data URL, 파일 경로를 직접 넘기던 기존 분석 호출은 도구 판정대로 처리한다.
+
 ### 찾은 주소를 알린다
 
 비서가 웹 검색과 페이지 읽기로 찾은 주소를 Control Plane 에 알린다(1.16.0 부터). Control Plane 은 그 주소의 해시를 대화에 남기고, 모델이 `image_generate` 에 `link:` 로 가리킨 주소가 사용자 메시지에 없으면 이 해시에 있을 때만 사진을 받는다(fos-assistant [ADR-20261121 / found-link-image-source](../../../docs/adr/ADR-20261121-found-link-image-source.md)). 구현은 `found_links.py` 다.
@@ -322,14 +331,14 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 
 ### 승인 관문으로 가는 동작을 막는다
 
-Hermes 가 위험하다고 분류한 `terminal` 명령, Hermes 가 승인을 요구하는 경로(`~/.ssh/config`, 셸 시작 파일)의 `write_file` 과 `patch`, 모든 `computer_use` 호출을 맨 먼저 막는다(1.11.0 부터, fos-assistant [Hermes 업그레이드 스펙](../../../docs/features/platform/hermes-upgrade/spec.md) 의 REQ5).
-profile 의 방식과 session 에 상관없이 걸리고, 판정에 묻기 전이라 Control Plane 을 부르지 않는다.
+1.34.0 부터 Docker 실행 공간 안의 위험 명령과 승인 경로(`~/.ssh/config`, 셸 시작 파일) 쓰기는 Control Plane 도구 판정으로 넘긴다.
+`get_terminal_scope()` 가 돌려주는 현재 실행 정책의 `TERMINAL_ENV` 가 `docker` 일 때만 적용한다. 정책이 없거나 거절된 상태면 실행 공간 밖의 판정을 따른다. 먼저 막는 호출은 Control Plane 을 부르지 않는다.
 까닭과 Hermes 쪽 판정은 [`sandbox.md`](../../docs/contract/sandbox.md#execute_code-의-승인-판정) 의 "`execute_code` 의 승인 판정" 이 갖는다.
 
 | 도구 | 막는 조건 | 모델이 받는 글 |
 | --- | --- | --- |
-| `terminal` | Hermes 의 `detect_dangerous_command` 가 위험하다고 답한다. `command_allowlist` 는 보지 않는다 | `DANGEROUS_COMMAND_MESSAGE` |
-| `write_file`, `patch` | 대상 경로 가운데 하나가 Hermes 의 `write_approval_key` 에 걸린다. 함수를 읽지 못하거나 판정하지 못해도 막는다 | `APPROVAL_WRITE_MESSAGE` |
+| `terminal` | 명시한 비밀값 경로이거나 실행 공간 밖에서 Hermes 의 `detect_dangerous_command` 가 위험하다고 답한다. `command_allowlist` 는 보지 않는다 | `SECRET_PATH_MESSAGE`, `DANGEROUS_COMMAND_MESSAGE` |
+| `write_file`, `patch` | 대상 경로 가운데 하나가 명시한 비밀값 경로이거나 실행 공간 밖에서 Hermes 의 `write_approval_key` 에 걸린다. 필요한 함수를 읽지 못하거나 판정하지 못해도 막는다 | `SECRET_PATH_MESSAGE`, `APPROVAL_WRITE_MESSAGE` |
 | `computer_use` | 모든 호출 | `COMPUTER_USE_MESSAGE` |
 
 판정 함수를 불러오지 못하거나 판정이 예외를 던지면 막는다. 예외 본문에 명령이나 경로가 섞일 수 있어 로그에는 종류만 남긴다.

@@ -96,7 +96,7 @@ class McpToolCatalogTest {
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
-            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
+            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
@@ -119,6 +119,18 @@ class McpToolCatalogTest {
             "task 에 확인받는 방법(승인 카드, 넘기기 카드)을 정해 적지 않는다");
         assertThat(description(first, "agent_status")).contains("최대 20초");
         assertThat(description(catalog.tools(), "agent_status")).contains("최대 40초");
+    }
+
+
+    @Test
+    @DisplayName("할 일의 마감 날짜는 현재 날짜를 기준으로 계산할 수 있고 실행 도구를 금지하지 않는다")
+    void describesFollowUpDateWithoutToolRestriction() {
+        LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
+        when(properties.current()).thenReturn(settings(20));
+
+        assertThat(description(catalog(properties).tools(), "follow_up_propose"))
+            .contains("마감 날짜는 현재 날짜를 기준으로 계산한다.")
+            .doesNotContain("execute_code", "terminal");
     }
 
 
@@ -292,7 +304,7 @@ class McpToolCatalogTest {
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
-            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
+            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),

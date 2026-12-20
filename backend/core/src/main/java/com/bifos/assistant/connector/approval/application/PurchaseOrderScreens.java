@@ -20,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 결제 인증을 마치고 돌려받은 탭이 승인한 주문의 완료 화면인지 판단 호출 한 번으로 본다(docs/features/connectors/purchase-flow/design.md 의 「인증 뒤 주문 확인」).
  *
  * <p>사이트별 선택자 없이 그 탭의 주소, 제목, 보이는 글을 잘라 모델에게 주고 답을 받는다. 판단 실행은 로그인 판단과 같은 짧은 실행이라 도구를 부르지 못하고
- * 실행 줄에 사용량과 걸린 시간이 남는다. 모델이 완료라고 해도 상품이 승인 카드와 같고 결제 금액이 승인한 청구액이나 주문 금액과 같을 때만 완료다.
+ * 실행 줄에 사용량과 걸린 시간이 남는다. 같은 주문인지는 모델의 답을 따르고, 결제 금액은 승인액을 넘지 않았는지 상한만 본다.
  * 화면 글과 답은 로그와 예외에 넣지 않는다. 트랜잭션 밖에서 부른다.
  */
 @Slf4j
@@ -44,8 +44,8 @@ public class PurchaseOrderScreens {
         {"completed": true, "productMatches": true, "paidKrw": 15900, "quantity": 2}
 
         - `completed`: 결제가 끝나 주문이 들어갔다고 말하는 화면이면 true. 결제 비밀번호나 인증을 기다리는 화면, 주문서, 결제 실패나 취소 화면, 판단할 수 없는 화면은 false.
-        - `productMatches`: 화면에 보인 주문 상품이 `approved` 의 상품과 같은 상품이면 true. 상품이 안 보이거나 다르면 false.
-        - `paidKrw`: 화면에 보인 이 주문의 결제 금액(원, 정수). 보이지 않으면 null.
+        - `productMatches`: 화면에 보인 주문이 `approved` 와 같은 주문(같은 상품, 옵션, 수량)이면 true. 띄어쓰기, 단위 표기, 앞뒤 광고 글 같은 표기 차이는 같은 주문이다. 상품이 안 보이거나 다른 주문이면 false.
+        - `paidKrw`: 화면에 보인 이 주문의 결제 금액(원, 정수). 할인이나 쿠폰이 적용된 금액이면 그대로 적는다. 보이지 않으면 null.
         - `quantity`: 화면에 보인 주문 수량. 보이지 않으면 null.
         """;
 
@@ -97,7 +97,10 @@ public class PurchaseOrderScreens {
     }
 
 
-    /** 답이 완료이고 상품이 같으며 결제 금액이 승인값과 같은가. 수량이 보였으면 수량도 같아야 한다. */
+    /**
+     * 답이 완료이고 같은 주문이며 결제 금액이 승인액(청구액과 주문 금액 가운데 큰 값)을 넘지 않았는가. 같은 주문인지는 모델의 답을 따르고, 할인이나 쿠폰으로 낮아진
+     * 금액도 완료다. 금액이 보이지 않으면 상한을 확인할 수 없어 완료가 아니다.
+     */
     static boolean matches(String answer, PurchasePaymentEvidence approved) {
         int start = answer.indexOf('{');
         int end = answer.lastIndexOf('}');
@@ -111,14 +114,10 @@ public class PurchaseOrderScreens {
             return false;
         }
         JsonNode paid = node.path("paidKrw");
-        JsonNode quantity = node.path("quantity");
-        boolean quantityOk = quantity.isNull() || quantity.isMissingNode()
-            || quantity.isIntegralNumber() && quantity.canConvertToInt() && quantity.intValue() == approved.quantity();
         return node.path("completed").isBoolean() && node.path("completed").booleanValue()
             && node.path("productMatches").isBoolean() && node.path("productMatches").booleanValue()
             && paid.isIntegralNumber() && paid.canConvertToLong()
-            && (paid.longValue() == approved.chargeKrw() || paid.longValue() == approved.orderTotalKrw())
-            && quantityOk;
+            && paid.longValue() >= 0 && paid.longValue() <= Math.max(approved.chargeKrw(), approved.orderTotalKrw());
     }
 
 

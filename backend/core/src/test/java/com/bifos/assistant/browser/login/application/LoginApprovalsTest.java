@@ -75,7 +75,6 @@ class LoginApprovalsTest {
     private final JudgeDoubles judge = new JudgeDoubles();
     private final SavedLoginFill fill = mock(SavedLoginFill.class);
     private final SavedLogins saved = mock(SavedLogins.class);
-    private final BrowserRelogin relogin = mock(BrowserRelogin.class);
     private final AtomicInteger released = new AtomicInteger();
     private Instant now = Instant.parse("2026-12-03T00:00:00Z");
     private BrowserLogins logins;
@@ -138,8 +137,7 @@ class LoginApprovalsTest {
         LoginJudging judging = judge.judging(elements, cards, clock);
         logins = new BrowserLogins(driver, judging, judge.fill(driver, judging), mock(LoginSubmitWatch.class), mock(LoginKeepRecords.class), cards,
             BrowserLoginsTest.passthroughSteps(), clock);
-        approvals = new LoginApprovals(logins, elements, judging, driver, fill, BrowserLoginsTest.passthroughSteps(), cards, JudgeDoubles.accountPicks(),
-            relogin, clock);
+        approvals = new LoginApprovals(logins, elements, judging, driver, fill, BrowserLoginsTest.passthroughSteps(), cards, JudgeDoubles.accountPicks(), clock);
         tab = new LoginTab("LOGIN1", "nid.naver.com", released::incrementAndGet, LOGIN);
         when(driver.inspect(OWNER, STUCK)).thenReturn(Optional.of(form(LOGIN, 1, "username", "password")));
         when(driver.open(OWNER, STUCK)).thenReturn(Optional.of(tab));
@@ -431,46 +429,6 @@ class LoginApprovalsTest {
         verify(driver).reopen(OWNER, tab);
         verify(fill).card(any(), eq(login), eq(LoginStep.CREDENTIALS));
         verify(saved, never()).markAttempt(anyLong(), anyString());
-    }
-
-
-    @Test
-    @DisplayName("시간이 지나 로그인 칸이 이미 보이면 다시 열지 않고 저장값으로 넣어 새 승인 기다림이 되며, 다시 요청 뒤 정말 틀린 비밀번호는 시간 지남이 아니라 WRONG 이다")
-    void retryUsesVisibleLoginForm() {
-        UUID key = UUID.randomUUID();
-        settled(key, approvalDigest(5, OTHER), approvalAnswer(OTHER));
-        LoginForm login = form(LOGIN, 10, "username", "password");
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.WRONG, login, submitted()));
-        assertThat(logins.view(OWNER, key, STUCK).approval()).isEqualTo(LoginApproval.expiredOnly());
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, login, LoginForm.Progress.FRESH));
-        when(fill.card(any(), eq(login), eq(LoginStep.CREDENTIALS)))
-            .thenReturn(Optional.of(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 11), submitted(), true)));
-        screenShows(approvalDigest(11), approvalAnswer());
-
-        LoginCardState again = approvals.retry(OWNER, key, STUCK);
-
-        assertThat(again.step()).isEqualTo(LoginStep.HUMAN);
-        assertThat(again.approval()).as("저장값을 넣은 흐름도 넣은 아이디를 가려 판단하므로 승인 화면의 안내가 보인다").isNotNull();
-        verify(driver, never()).reopen(anyLong(), any());
-        LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
-        assertThat(entry.username).as("저장값으로 넣었으니 카드에 앞서 넣은 값은 저장 후보가 아니다").isNull();
-        assertThat(entry.password).isNull();
-        logins.end(key, true);
-        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), any());
-
-        UUID wrong = UUID.randomUUID();
-        settled(wrong, approvalDigest(5, OTHER), approvalAnswer(OTHER));
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.WRONG, login, submitted()));
-        logins.view(OWNER, wrong, STUCK);
-        when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.CREDENTIALS, login, LoginForm.Progress.FRESH));
-        when(fill.card(any(), eq(login), eq(LoginStep.CREDENTIALS)))
-            .thenReturn(Optional.of(new Judged(LoginStep.WRONG, login, submitted(), true)));
-        screenShows(loginDigest(12), "{\"login\": true, \"stage\": \"wrong\", \"username\": 1, \"password\": 2}");
-
-        LoginCardState state = approvals.retry(OWNER, wrong, STUCK);
-
-        assertThat(state.step()).isEqualTo(LoginStep.WRONG);
-        assertThat(state.approval()).isNull();
     }
 
 

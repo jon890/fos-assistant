@@ -176,6 +176,97 @@ class FetchTest(ImageSourceFixture):
         self.assertEqual(self.requests, [])
 
 
+class VisionTest(ImageSourceFixture):
+    def vision(self, source, call="call_1"):
+        return self.plugin.pre_tool_call(
+            tool_name="vision_analyze", args={"image_url": source, "question": "무엇이 보이나요?"},
+            session_id=base.VECTOR_SESSION, tool_call_id=call)
+
+    def result(self, result, call="call_1"):
+        return self.plugin.transform_tool_result(tool_name="vision_analyze", result=result,
+                                                 session_id=base.VECTOR_SESSION, tool_call_id=call)
+
+    def test_generated_and_attachment_sources_resolve_and_release(self):
+        """만든 그림과 첨부를 검수할 때도 서명한 맥락으로 원본을 받아 분석이 끝나면 그 호출의 사본만 지운다."""
+        first = self.vision("generated:수채화 고양이")
+        second = self.vision(" attachment:11 ", call="call_2")
+        for decision, source, call in ((first, "generated:수채화 고양이", "call_1"),
+                                       (second, "attachment:11", "call_2")):
+            self.assertEqual(decision["action"], "modify")
+            self.assertEqual(set(decision["args"]), {"image_url"})
+            copy = pathlib.Path(decision["args"]["image_url"])
+            self.assertEqual(copy.parent, self.copies)
+            self.assertEqual(copy.read_bytes(), PHOTOS[source][1])
+            body = next(request["body"] for request in self.requests if request["body"]["source"] == source)
+            self.assertEqual(body["_fos_ctx"]["sig"], self.plugin.sign(
+                self.plugin.signing_key(base.FAKE_MCP_CREDENTIAL), "image_generate", base.VECTOR_ROOT,
+                base.VECTOR_SESSION, call))
+        self.assertIsNone(self.result(json.dumps({"success": True, "analysis": "고양이"})))
+        self.assertEqual(self.copied(), [pathlib.Path(second["args"]["image_url"])])
+        self.assertIsNone(self.result(json.dumps({"success": False, "error": "분석 실패"}), call="call_2"))
+        self.assertEqual(self.copied(), [])
+
+    def test_same_source_path_is_stable_and_shared_until_last_result(self):
+        """같은 session 과 사진은 같은 사본 경로를 쓰고 병렬 분석 중에는 마지막 호출이 끝날 때까지 사본을 지우지 않는다."""
+        first = self.vision("generated:수채화 고양이")["args"]["image_url"]
+        second = self.vision("generated:수채화 고양이", call="call_2")["args"]["image_url"]
+        self.assertEqual(first, second)
+        self.assertEqual(len(self.requests), 2, "권한 확인은 호출마다 한다")
+        self.result(json.dumps({"success": True}))
+        self.assertTrue(pathlib.Path(first).is_file())
+        self.result(json.dumps({"success": True}), call="call_2")
+        self.assertFalse(pathlib.Path(first).exists())
+        third = self.vision("generated:수채화 고양이", call="call_3")["args"]["image_url"]
+        self.assertEqual(first, third, "먼저 분석을 끝냈어도 같은 경로로 받는다")
+
+    def test_native_result_keeps_image_and_hides_copy_path(self):
+        """그림을 모델에 직접 싣는 분석 결과는 이미지 본문을 유지하고 사본 경로만 없앤다."""
+        decision = self.vision("generated:수채화 고양이")
+        content = [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]
+        result = {"_multimodal": True, "content": content, "meta": {"image_url": decision["args"]["image_url"],
+                                                                  "native_vision": True}}
+        self.assertIsNone(self.result(result))
+        self.assertEqual(result["content"], content)
+        self.assertEqual(result["meta"], {"native_vision": True})
+        self.assertEqual(self.copied(), [])
+
+    def test_error_result_hides_copy_path_and_releases(self):
+        """분석 실패 글에 임시 파일 경로가 있으면 가리고 사본도 지운다."""
+        decision = self.vision("attachment:11")
+        copy = decision["args"]["image_url"]
+        result = self.result(json.dumps({"success": False, "error": "읽을 수 없다: " + copy}))
+        self.assertEqual(json.loads(result), {"success": False, "error": "읽을 수 없다: 대화 사진"})
+        self.assertEqual(self.copied(), [])
+
+    def test_unknown_gone_and_invalid_sources_block_analysis(self):
+        """없는 그림, 지운 그림, 잘못 쓴 번호는 분석을 막고 다시 그리라는 안내를 보내지 않는다."""
+        self.answers = {"generated:없는 그림": (422, "IMAGE_SOURCE_UNKNOWN"),
+                        "generated:지운 그림": (410, "IMAGE_SOURCE_GONE")}
+        for source, reason in (("generated:없는 그림", "이 대화에 보낸 사진"),
+                               ("generated:지운 그림", "보관 기간"), ("attachment:abc", "첨부 번호")):
+            decision = self.vision(source)
+            self.assertEqual(decision["action"], "block")
+            self.assertIn("분석하지 않았다", decision["message"])
+            self.assertIn(reason, decision["message"])
+            self.assertNotIn("image_generate", decision["message"])
+            self.assertTrue(decision["message"].endswith("사용자에게 바로 알린다."))
+        self.assertEqual(self.copied(), [])
+
+    def test_guard_and_missing_context_block_before_fetch(self):
+        """도구 판정이 막거나 호출 번호가 없으면 원본을 요청하지 않는다."""
+        self.guard_answer = b'{"decision":"block","message":"blocked"}'
+        self.assertEqual(self.vision("attachment:11"), {"action": "block", "message": "blocked"})
+        self.guard_answer = b'{"decision":"allow"}'
+        self.assertEqual(self.vision("attachment:11", call="")["action"], "block")
+        self.assertEqual(self.requests, [])
+
+    def test_other_vision_sources_are_untouched(self):
+        """기존 원격 주소, data URL, 실행 공간 파일 경로는 원래 vision_analyze 호출대로 간다."""
+        for source in ("https://example.com/a.png", "data:image/png;base64,AAAA", "/workspace/photo.png"):
+            self.assertIsNone(self.vision(source))
+        self.assertEqual(self.requests, [])
+
+
 class LinkTest(ImageSourceFixture):
     """사용자가 보낸 링크를 `link:` 로 받는지 본다(스펙 generated-image REQ20, REQ21, REQ23, ADR-20261120 / link-image-source)."""
 

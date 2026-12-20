@@ -221,24 +221,27 @@ class ConversationPurgerTest {
 
 
     @Test
-    @DisplayName("지운 대화의 도구 설명 읽기 줄에 남은 설명을 요청한 도구 이름을 정리가 비우고 사건 줄은 남긴다")
-    void purgeClearsDescribedToolNames() throws Exception {
+    @DisplayName("지운 대화의 도구 설명 읽기 줄에서 본문은 비우고 검증한 도구 이름 목록은 남긴다")
+    void purgeKeepsDescribedToolNames() throws Exception {
         Filled filled = filledConversation(ExecutionStatus.SUCCEEDED);
-        Long describe = events.save(ExecutionEvent.builder()
+        ExecutionEvent describe = ExecutionEvent.builder()
             .executionId(filled.executionId())
             .sequence(2)
             .eventType(ExecutionEventType.TOOL_COMPLETED)
             .toolName("tool_describe")
             .toolCallId("call-describe")
+            .detail("설명 읽기 결과 본문")
             .occurredAt(NOW)
-            .build()).id();
-        jdbc.update("UPDATE execution_event SET described_tool_names = ? WHERE id = ?", "[\"web_search\"]", describe);
+            .build();
+        describe.recordDescribedTools(List.of("web_search", "사용자 자유 글", "web_search", "a".repeat(129), "mcp__mail__read_message"));
+        Long describeId = events.save(describe).id();
         conversationWriter.deleteIfActive(filled.conversationId(), owner.id(), NOW.minusSeconds(60));
 
         purger.purgeDue(NOW);
 
-        ExecutionEvent purged = events.findById(describe).orElseThrow();
-        assertThat(purged.describedToolNames()).isNull();
+        ExecutionEvent purged = events.findById(describeId).orElseThrow();
+        assertThat(purged.detail()).isNull();
+        assertThat(purged.describedToolNames()).isEqualTo("[\"web_search\",\"mcp__mail__read_message\"]");
         assertThat(purged.toolName()).isEqualTo("tool_describe");
     }
 

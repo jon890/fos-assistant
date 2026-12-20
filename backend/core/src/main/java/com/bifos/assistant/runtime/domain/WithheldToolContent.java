@@ -5,7 +5,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 실행 기록에 내용을 남기지 않는 도구의 이름이다. 관리자에게도 보이지 않는다.
+ * 실행 기록에 원문을 남기지 않는 도구의 이름이다. 원문은 관리자에게도 보이지 않는다.
  *
  * <p>사건 스트림({@code HermesRunEventStream})은 사건 종류마다 이 이름으로 도구 내용을 버린다. 실패한 도구의 오류 요약은 종류와
  * 상관없이 이 도구들 전부에서 남기지 않는다. 오류 글에도 같은 본문이 실릴 수 있기 때문이다(스펙 run-trace REQ6). 두 쪽이 같은
@@ -64,6 +64,18 @@ public final class WithheldToolContent {
     /** 사이트 이름 대신 관리자용 판정이 남는 간편인증 도구다. */
     public static boolean simpleAuth(String toolName) {
         return named(toolName, List.of("browser_simple_auth_request"));
+    }
+
+
+    /** 할 일 본문 대신 서버가 정한 완료 상태만 남기는 도구다. */
+    public static boolean followUpDone(String toolName) {
+        return named(toolName, List.of("follow_up_done"));
+    }
+
+
+    /** 끝내기 도구의 성공 결과에 있는 상태만 기록하고 평가할 수 있다. */
+    public static boolean followUpDoneStatus(String status) {
+        return "done".equals(status) || "confirm".equals(status) || "confirm_exists".equals(status);
     }
 
 
