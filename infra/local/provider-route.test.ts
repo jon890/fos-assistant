@@ -28,6 +28,7 @@ import {
   withModelSection,
   type RoutePaths,
 } from "./provider-route.ts";
+import { SUBSCRIPTION } from "./personal-subscription.ts";
 
 const [FIRST, SECOND] = LOCAL_PROVIDERS;
 const NOW = Date.parse("2026-12-18T10:00:00Z");
@@ -44,7 +45,9 @@ const pool = (first: object[], second: object[]) => ({
 
 test("로그인 파일의 한도 기록으로 provider 가 한도인지, 쓸 수 있는지, 로그인이 없는지 나눈다", () => {
   const kinds = (auth: object, now = NOW) =>
-    [...providerStates(auth, now).values()].map((state) => state.kind);
+    [...providerStates(auth, now).values()]
+      .map((state) => state.kind)
+      .slice(0, 2);
   assert.deepEqual(kinds(pool([limited(RESET)], [{ last_status: "ok" }])), [
     "limited",
     "ready",
@@ -116,7 +119,14 @@ test("status 한 줄에 지금 쓰는 모델과 한도가 풀리는 한국 시�
   assert.match(line, /2026-12-22 07:30 KST/);
   assert.match(
     describeRoute(providerStates(pool([limited(RESET)], []), NOW)),
-    /쓸 수 있는 모델 계정이 없다.*login grok/,
+    /쓸 수 있는 모델 계정이 없다.*login grok.*AI 구독/,
+  );
+  const subscribed = describeRoute(
+    providerStates(pool([limited(RESET)], []), NOW, true),
+  );
+  assert.match(
+    subscribed,
+    new RegExp(`^${SUBSCRIPTION.provider}/${SUBSCRIPTION.model} `),
   );
 });
 
@@ -127,6 +137,7 @@ function slot(t: TestContext, profiles: string[]) {
   const paths: RoutePaths = {
     auth: join(dir, "auth.json"),
     hermesHome: join(dir, "home"),
+    sourceHome: join(dir, "source"),
     run: join(dir, "run"),
   };
   mkdirSync(paths.run);
@@ -139,22 +150,65 @@ function slot(t: TestContext, profiles: string[]) {
   for (const name of ["root", ...profiles])
     addProfile(name, `${withRootModel("")}plugins: {}\n`);
   const server = {
-    table: { tiers: [] as object[], groupDefaultTier: null as string | null },
+    table: {
+      tiers: [] as object[],
+      groupDefaultTier: null as string | null,
+      personal: undefined as object[] | undefined,
+    },
     puts: 0,
     putStatus: 204,
+    /** 계정마다 넣은 구독 토큰이다. 없는 계정은 로그인할 수 없다. */
+    subscriptions: { admin: null, evaluation: null } as Record<
+      string,
+      string | null
+    >,
+    subscriptionPuts: 0,
+    enabled: undefined as unknown,
+  };
+  const judgeCalls: [string, Record<string, string>][] = [];
+  const judge = (method: "PUT" | "DELETE", body: Record<string, string>) => {
+    judgeCalls.push([method, body]);
+    writeFileSync(
+      join(config("fos-mid-turn-judge"), ".env"),
+      method === "PUT" ? `CLAUDE_CODE_OAUTH_TOKEN=${body.value}\n` : "",
+    );
   };
   const request = async (
-    _token: string,
+    who: string,
     method: string,
-    _route: string,
+    route: string,
     body?: unknown,
   ) => {
+    if (route.startsWith("/ai-subscriptions")) {
+      if (!(who in server.subscriptions))
+        return new Response(null, { status: 401 });
+      if (method === "GET")
+        return Response.json([
+          {
+            provider: SUBSCRIPTION.id,
+            prefix: server.subscriptions[who]?.slice(0, 4) ?? null,
+          },
+        ]);
+      server.subscriptionPuts += 1;
+      server.subscriptions[who] =
+        method === "PUT" ? (body as { value: string }).value : null;
+      return Response.json({});
+    }
     if (method === "GET") return Response.json(server.table);
     if (server.putStatus !== 204)
       return new Response(null, { status: server.putStatus });
-    const saved = body as { tiers: object[]; defaultTier: string };
+    const saved = body as {
+      tiers: object[];
+      defaultTier: string;
+      personal?: object;
+    };
     server.puts += 1;
-    server.table = { tiers: saved.tiers, groupDefaultTier: saved.defaultTier };
+    server.enabled = saved.personal ?? server.enabled;
+    server.table = {
+      tiers: saved.tiers,
+      groupDefaultTier: saved.defaultTier,
+      personal: undefined,
+    };
     return new Response(null, { status: 204 });
   };
   const logs: string[] = [];
@@ -162,20 +216,30 @@ function slot(t: TestContext, profiles: string[]) {
     paths,
     server,
     logs,
+    judgeCalls,
     addProfile,
+    /** 사용자가 기본 슬롯에 넣거나 지운 토큰이다. */
+    source: (value: string | undefined) => {
+      const admin = join(paths.sourceHome, "profiles/local-admin");
+      mkdirSync(admin, { recursive: true });
+      writeFileSync(
+        join(admin, ".env"),
+        `OTHER=1\n${value ? `CLAUDE_CODE_OAUTH_TOKEN=${value}\n` : ""}`,
+      );
+    },
     text: (name: string) =>
       readFileSync(join(config(name), "config.yaml"), "utf-8"),
     mode: (name: string) =>
       statSync(join(config(name), "config.yaml")).mode & 0o777,
     auth: (value: object) => writeFileSync(paths.auth, JSON.stringify(value)),
     sync: (defaults?: typeof LOCAL_MODEL_TIERS) =>
-      syncRoute(
-        paths,
-        (line) => logs.push(line),
+      syncRoute(paths, (line) => logs.push(line), {
         defaults,
+        judge,
         request,
-        () => "token",
-      ),
+        admin: () => "admin",
+        evaluation: () => "evaluation",
+      }),
     tierModels: () =>
       (
         server.table.tiers as {
@@ -272,6 +336,102 @@ test("단계표 저장이 실패해도 원래 모델의 기록을 잃지 않고 
   s.auth(pool([{}], [{}]));
   await s.sync();
   assert.deepEqual(s.tierModels(), tiersOf(FIRST));
+});
+
+const TOKEN = "sk-ant-oat01-0123456789abcdefghijklmn";
+
+test("공용 계정이 모두 막히면 토큰을 나눠 넣고 단계를 비워 Claude 구독으로 돌고, 풀리면 단계와 강도를 되돌린다", async (t) => {
+  const s = slot(t, ["local-admin", "fos-mid-turn-judge"]);
+  const original = s.text("root");
+  s.auth(pool([{}], []));
+  s.source(TOKEN);
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.equal(s.server.subscriptionPuts, 0, "한도가 남았으면 넣지 않는다");
+
+  s.auth(pool([limited(inAnHour())], []));
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.deepEqual(s.server.subscriptions, { admin: TOKEN, evaluation: TOKEN });
+  assert.equal(s.judgeCalls.length, 1);
+  assert.deepEqual(s.tierModels(), []);
+  assert.equal(s.server.table.groupDefaultTier, "MEDIUM");
+  for (const name of ["root", "local-admin", "fos-mid-turn-judge"])
+    assert.deepEqual(readModelSection(s.text(name)), {
+      provider: SUBSCRIPTION.provider,
+      model: SUBSCRIPTION.model,
+    });
+
+  // 다시 돌아도 쓰지 않는다. 비운 단계표를 기본값으로 채우지도 않는다
+  const before = [s.server.puts, s.server.subscriptionPuts];
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.deepEqual([s.server.puts, s.server.subscriptionPuts], before);
+  assert.equal(s.judgeCalls.length, 1);
+
+  s.auth(pool([{}], []));
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.deepEqual(s.tierModels(), tiersOf(FIRST));
+  assert.equal(s.text("root"), original);
+});
+
+test("구독 토큰은 로그와 상태 파일에 남지 않는다", async (t) => {
+  const s = slot(t, ["fos-mid-turn-judge"]);
+  s.auth(pool([limited(inAnHour())], []));
+  s.source(TOKEN);
+  await s.sync(LOCAL_MODEL_TIERS);
+  const kept =
+    s.logs.join("\n") +
+    readFileSync(join(s.paths.run, "provider-route.json"), "utf-8");
+  assert.ok(!kept.includes(TOKEN.slice(0, 16)));
+});
+
+test("사용자가 토큰을 바꾸면 다시 넣고, 지우면 나눠 넣은 것도 모두 지운다", async (t) => {
+  const s = slot(t, ["fos-mid-turn-judge"]);
+  s.auth(pool([limited(inAnHour())], []));
+  s.source(TOKEN);
+  await s.sync();
+  s.source(`${TOKEN}x`);
+  await s.sync();
+  assert.equal(s.server.subscriptions.evaluation, `${TOKEN}x`);
+  s.source(undefined);
+  await s.sync();
+  assert.deepEqual(s.server.subscriptions, { admin: null, evaluation: null });
+  assert.equal(s.judgeCalls.at(-1)?.[0], "DELETE");
+  assert.deepEqual(readRoute(s.paths).shared, {});
+});
+
+test("기본 슬롯에서는 사용자가 넣은 관리자 토큰을 건드리지 않고, 아직 없는 평가 사용자는 생긴 뒤에 넣는다", async (t) => {
+  const s = slot(t, []);
+  s.paths.sourceHome = s.paths.hermesHome;
+  s.auth(pool([limited(inAnHour())], []));
+  s.source(TOKEN);
+  delete s.server.subscriptions.evaluation;
+  await s.sync();
+  assert.equal(s.server.subscriptionPuts, 0);
+  s.server.subscriptions.evaluation = null;
+  await s.sync();
+  assert.deepEqual(s.server.subscriptions, { admin: null, evaluation: TOKEN });
+});
+
+test("한 번도 정하지 않은 Claude 범주만 켜고, 관리자가 정해 둔 범주는 두고, 공용 단계는 그대로 보낸다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([{}], []));
+  await s.sync(LOCAL_MODEL_TIERS);
+  const category = {
+    id: SUBSCRIPTION.id,
+    installable: true,
+    enabled: false,
+    tiers: LOCAL_MODEL_TIERS.tiers.map(({ tier }) => ({ tier, model: null })),
+  };
+  s.server.table.personal = [category];
+  await s.sync();
+  assert.match(JSON.stringify(s.server.enabled), /"enabled":true/);
+  assert.deepEqual(s.tierModels(), tiersOf(FIRST));
+
+  s.server.enabled = undefined;
+  s.server.table.personal = [
+    { ...category, tiers: [{ tier: "MEDIUM", model: "claude-opus-5-5" }] },
+  ];
+  await s.sync();
+  assert.equal(s.server.enabled, undefined);
 });
 
 test("감시는 실패해도 이어 돌고, 표식을 지우면 끝나며 다시 만들지 않는다", async (t) => {

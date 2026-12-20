@@ -63,6 +63,7 @@ import {
   missingFields,
   missingMessage,
   parseEnvFile,
+  resolveSlot,
   withoutSlotArgument,
 } from "./config.ts";
 import {
@@ -95,6 +96,7 @@ import {
   syncRoute,
   watchAlive,
   watchRoute,
+  type RouteOptions,
   type RoutePaths,
 } from "./provider-route.ts";
 
@@ -1308,9 +1310,55 @@ function routePaths(): RoutePaths {
   return {
     auth: ownFile ? own : join(CODEX_AUTH_ROOT, "auth.json"),
     hermesHome: PATHS.hermesHome,
+    sourceHome: dataPaths(resolveSlot(undefined).dataRoot).hermesHome,
     run: PATHS.run,
   };
 }
+
+/** Hermes 컨테이너 안에서 대시보드 plugin 의 토큰 경로를 부르는 Python 이다. 본문은 표준 입력, 서비스 토큰은 컨테이너의 환경에서 읽는다. */
+const JUDGE_REQUEST = `
+import json, os, sys, urllib.error, urllib.request
+call = json.load(sys.stdin)
+request = urllib.request.Request(
+    "http://127.0.0.1:9119/api/model-provider-credentials",
+    data=json.dumps(call["body"]).encode(), method=call["method"],
+    headers={"Content-Type": "application/json",
+             "Authorization": "Bearer " + os.environ["HERMES_DASHBOARD_PROFILE_API_SECRET"]})
+try:
+    answer = json.load(urllib.request.urlopen(request, timeout=30))
+except urllib.error.HTTPError as error:
+    sys.exit("HTTP %d" % error.code)
+if answer.get("refused"):
+    sys.exit(str(answer.get("reason")))
+`;
+
+/** 판정 profile 에 구독 토큰을 넣거나 지운다. 실패하면 상태 코드나 거절 까닭만 알린다. */
+function writeJudge(
+  method: "PUT" | "DELETE",
+  body: Record<string, string>,
+): void {
+  const result = spawnSync(
+    "docker",
+    [
+      "exec",
+      "-i",
+      `${CONTAINER_PREFIX}hermes`,
+      "/opt/hermes/.venv/bin/python",
+      "-c",
+      JUDGE_REQUEST,
+    ],
+    { input: JSON.stringify({ method, body }), encoding: "utf-8" },
+  );
+  if (result.status !== 0)
+    throw new StackError(
+      `판정 profile 의 구독 토큰을 맞추지 못했다 (${(result.stderr ?? "").trim().split("\n").at(-1)})`,
+    );
+}
+
+const ROUTE_OPTIONS: RouteOptions = {
+  defaults: LOCAL_MODEL_TIERS,
+  judge: writeJudge,
+};
 
 /** 한도 기록을 보는 감시를 이 명령과 따로 도는 프로세스로 띄운다. 먼저 돌던 감시는 표식이 바뀐 것을 보고 끝난다. */
 function startRouteWatch(): void {
@@ -1332,7 +1380,7 @@ function startRouteWatch(): void {
 async function prepareModelRoute(): Promise<void> {
   stopWatch(routePaths());
   try {
-    await syncRoute(routePaths(), log, LOCAL_MODEL_TIERS);
+    await syncRoute(routePaths(), log, ROUTE_OPTIONS);
   } catch (error) {
     if (!(error instanceof Error)) throw error;
     log(
@@ -1513,10 +1561,10 @@ function logs(target: string | undefined, follow: boolean): void {
 
 /** 공용 모델 계정을 Hermes root 에 연결한다. 기기 코드를 사람이 브라우저에서 넣는다. 로그인은 모든 슬롯이 함께 쓴다. */
 function loginProvider(name: string | undefined): void {
-  const target = LOCAL_PROVIDERS.find((it) => it.login === name);
+  const target = LOCAL_PROVIDERS.find((it) => it.login && it.login === name);
   if (!target)
     throw new StackError(
-      `login 뒤에는 ${LOCAL_PROVIDERS.map((it) => it.login).join(", ")} 가운데 하나를 준다`,
+      `login 뒤에는 ${LOCAL_PROVIDERS.flatMap((it) => it.login ?? []).join(", ")} 가운데 하나를 준다`,
     );
   const user = `${process.getuid?.() ?? 501}:${process.getgid?.() ?? 20}`;
   const result = spawnSync(
@@ -1794,7 +1842,7 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     case ROUTE_WATCH:
       await watchRoute(routePaths(), log, (paths, write) =>
-        syncRoute(paths, write, LOCAL_MODEL_TIERS),
+        syncRoute(paths, write, ROUTE_OPTIONS),
       );
       return 0;
     case "remove":

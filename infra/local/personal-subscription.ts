@@ -1,0 +1,152 @@
+// 사용자가 기본 슬롯의 web 에 넣은 Claude 구독 토큰을, 로컬 슬롯의 판단 실행과 평가도 쓰게 나눠 넣는다.
+// 제품은 개인 구독을 본인 대화에만 쓴다. 로컬 검증만 예외로 한다(사용자 결정 2026-12-20). 까닭은 README.md 의 "모델 계정" 이 갖는다.
+//
+// 토큰 값은 출력하지 않고, 파일에 따로 남기지 않고, 명령 인자로 넘기지 않는다. 나눠 넣었는지는 값의 해시로만 기억한다.
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { LocalApiError, type call } from "./api.ts";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+
+/** 구독의 이름과 토큰 자리는 제품의 provider 선언이 원본이다. */
+const DECLARATION = JSON.parse(
+  readFileSync(
+    join(ROOT, "hermes/model-providers/claude-subscription/provider.json"),
+    "utf-8",
+  ),
+) as { id: string; hermesProvider: string; credential: { env: string } };
+
+/** 판단과 평가가 쓸 구독과 모델이다. 한도를 아끼려고 Sonnet 을 쓴다(사용자 결정 2026-12-20). */
+export const SUBSCRIPTION = {
+  id: DECLARATION.id,
+  provider: DECLARATION.hermesProvider,
+  model: "claude-sonnet-5-5",
+} as const;
+
+/** 첫 관리자의 profile 이다(application-real.yml). 사용자가 web 에 넣은 토큰을 제품이 이 profile 에 쓴다. */
+const ADMIN_PROFILE = "local-admin";
+/** 답 중에 보낸 글을 판단하는 profile 이다(application.yml 의 judge-profile). 주인이 없어 제품이 토큰을 넣지 않는다. */
+const JUDGE_PROFILE = "fos-mid-turn-judge";
+
+function readToken(hermesHome: string, profile: string): string | undefined {
+  const file = join(hermesHome, "profiles", profile, ".env");
+  if (!existsSync(file)) return undefined;
+  const prefix = `${DECLARATION.credential.env}=`;
+  const line = readFileSync(file, "utf-8")
+    .split("\n")
+    .find((it) => it.startsWith(prefix));
+  return line?.slice(prefix.length).replace(/^["']|["']$/g, "") || undefined;
+}
+
+/** 사용자가 기본 슬롯에 넣은 토큰이다. 없으면 undefined 다. */
+export function sourceToken(sourceHome: string): string | undefined {
+  return readToken(sourceHome, ADMIN_PROFILE);
+}
+
+/** 대시보드 plugin 의 토큰 경로를 부른다. 본문에 토큰이 있으므로 표준 입력으로만 넘긴다. */
+export type JudgeWriter = (
+  method: "PUT" | "DELETE",
+  body: Record<string, string>,
+) => void;
+
+export type Account = { name: string; token: () => string };
+
+type Subscription = { provider: string; prefix?: string | null };
+
+const hashOf = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
+
+/**
+ * 이 슬롯의 계정들과 판정 profile 을 토큰에 맞춘다. 토큰이 없어졌으면 앞서 넣은 것을 지운다.
+ * `shared` 는 계정마다 넣은 값의 해시이고, 새 해시를 돌려준다. 이미 같은 값이 있으면 쓰지 않는다.
+ * 평가 사용자는 첫 평가 때 생기므로, 아직 없는 계정(401, 403)은 건너뛰고 다음 주기에 다시 본다.
+ */
+export async function shareSubscription(
+  token: string | undefined,
+  shared: Record<string, string>,
+  hermesHome: string,
+  accounts: Account[],
+  request: typeof call,
+  judge: JudgeWriter,
+): Promise<Record<string, string>> {
+  const next: Record<string, string> = {};
+  const hash = token === undefined ? undefined : hashOf(token);
+  for (const { name, token: signIn } of accounts) {
+    if (hash === undefined && !shared[name]) continue;
+    const auth = signIn();
+    const read = await request(auth, "GET", "/ai-subscriptions");
+    if (read.status === 401 || read.status === 403) continue;
+    if (!read.ok)
+      throw new LocalApiError(
+        `${name} 의 AI 구독을 읽지 못했다 (HTTP ${read.status})`,
+      );
+    const stored = ((await read.json()) as Subscription[]).some(
+      (it) => it.provider === SUBSCRIPTION.id && it.prefix,
+    );
+    const upToDate =
+      hash === undefined ? !stored : stored && shared[name] === hash;
+    if (!upToDate) {
+      const saved = await request(
+        auth,
+        hash === undefined ? "DELETE" : "PUT",
+        `/ai-subscriptions/${SUBSCRIPTION.id}`,
+        hash === undefined ? undefined : { value: token },
+      );
+      if (!saved.ok)
+        throw new LocalApiError(
+          `${name} 의 AI 구독을 맞추지 못했다 (HTTP ${saved.status})`,
+        );
+    }
+    if (hash !== undefined) next[name] = hash;
+  }
+  if (existsSync(join(hermesHome, "profiles", JUDGE_PROFILE))) {
+    const current = readToken(hermesHome, JUDGE_PROFILE);
+    const target = { profile: JUDGE_PROFILE, provider: SUBSCRIPTION.id };
+    if (token !== undefined && hash !== undefined) {
+      if (current !== token)
+        judge("PUT", { ...target, value: token, revision: hash.slice(0, 16) });
+      next[JUDGE_PROFILE] = hash;
+    } else if (current !== undefined && shared[JUDGE_PROFILE])
+      judge("DELETE", target);
+  }
+  return next;
+}
+
+export type PersonalCategory = {
+  id: string;
+  installable: boolean;
+  enabled: boolean;
+  tiers: { tier: string; model?: string | null }[];
+};
+
+/**
+ * 한 번도 정하지 않은 Claude 범주를 켜는 저장 값이다. 켜지 않으면 web 설정에 "AI 구독" 이 보이지 않고 토큰도 받지 않는다.
+ * 관리자가 단계를 정해 둔 범주는 켜고 끈 것과 상관없이 건드리지 않는다.
+ */
+export function categoryToEnable(personal: PersonalCategory[] | undefined) {
+  const found = personal?.find((it) => it.id === SUBSCRIPTION.id);
+  if (
+    !found?.installable ||
+    found.enabled ||
+    found.tiers.some((it) => it.model)
+  )
+    return undefined;
+  const efforts: Record<string, string> = {
+    INSTANT: "low",
+    MEDIUM: "medium",
+    HIGH: "high",
+  };
+  return {
+    [SUBSCRIPTION.id]: {
+      enabled: true,
+      tiers: found.tiers.map(({ tier }) =>
+        efforts[tier]
+          ? { tier, model: SUBSCRIPTION.model, reasoningEffort: efforts[tier] }
+          : { tier },
+      ),
+    },
+  };
+}

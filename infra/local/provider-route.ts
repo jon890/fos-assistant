@@ -17,17 +17,28 @@ import {
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { LocalApiError, adminToken, call } from "./api.ts";
+import { LocalApiError, adminToken, call, evaluationToken } from "./api.ts";
+import {
+  SUBSCRIPTION,
+  categoryToEnable,
+  shareSubscription,
+  sourceToken,
+  type JudgeWriter,
+  type PersonalCategory,
+} from "./personal-subscription.ts";
 
 export type Model = { provider: string; model: string };
 
 export type LocalProvider = Model & {
-  /** `local-stack.ts login <이름>` 의 이름이다. */
-  login: string;
+  /** `local-stack.ts login <이름>` 의 이름이다. 개인 구독에는 없다. */
+  login?: string;
   label: string;
 };
 
-/** 앞의 것부터 쓴다. 첫 줄이 로컬 기본 모델이다. 모두 Hermes root 에 한 번 로그인해 모든 슬롯이 함께 쓰는 계정이다. */
+/**
+ * 앞의 것부터 쓴다. 첫 줄이 로컬 기본 모델이다. Codex 와 Grok 은 Hermes root 에 한 번 로그인해 모든 슬롯이 함께 쓴다.
+ * 마지막 Claude 는 사용자의 개인 구독이다. 토큰이 있는지만 알고 한도는 미리 알 수 없다(personal-subscription.ts).
+ */
 export const LOCAL_PROVIDERS: readonly LocalProvider[] = [
   {
     provider: "openai-codex",
@@ -36,6 +47,11 @@ export const LOCAL_PROVIDERS: readonly LocalProvider[] = [
     label: "Codex",
   },
   { provider: "xai-oauth", model: "grok-4.7", login: "grok", label: "Grok" },
+  {
+    provider: SUBSCRIPTION.provider,
+    model: SUBSCRIPTION.model,
+    label: "Claude 구독",
+  },
 ];
 
 export type ProviderState =
@@ -68,9 +84,12 @@ export function providerStates(
     credential_pool?: Record<string, AuthEntry[]>;
   },
   now: number,
+  subscribed = false,
 ): Map<string, ProviderState> {
   return new Map(
     LOCAL_PROVIDERS.map(({ provider }): [string, ProviderState] => {
+      if (provider === SUBSCRIPTION.provider)
+        return [provider, { kind: subscribed ? "ready" : "login" }];
       const entries = auth.credential_pool?.[provider] ?? [];
       if (entries.length === 0)
         return [
@@ -99,7 +118,10 @@ export function providerStates(
 }
 
 /** 바꾸기 전 값과 우리가 쓴 값이다. 지금 값이 쓴 값과 같을 때만 되돌려, 그 사이 사람이 고친 값을 지우지 않는다. */
-export type Replaced = { before: Model; written: Model };
+export type Replaced = { before: Model; written: Model; effort?: string };
+
+/** 비운 단계다. 비면 Control Plane 이 모델을 보내지 않아 profile 의 기본 모델로 돈다. */
+const EMPTY: Model = { provider: "", model: "" };
 
 const same = (a: Model, b: Model) =>
   a.provider === b.provider && a.model === b.model;
@@ -113,6 +135,10 @@ export function routeModel(
   current: Model,
   replaced: Replaced | undefined,
   states: Map<string, ProviderState>,
+  write: (next: Model) => Model = ({ provider, model }) => ({
+    provider,
+    model,
+  }),
 ): { model: Model; replaced?: Replaced } {
   const kept =
     replaced && same(current, replaced.written) ? replaced : undefined;
@@ -123,7 +149,7 @@ export function routeModel(
     (it) => states.get(it.provider)?.kind === "ready",
   );
   if (!next) return { model: current, replaced: kept };
-  const written = { provider: next.provider, model: next.model };
+  const written = write(next);
   return { model: written, replaced: { before, written } };
 }
 
@@ -157,11 +183,16 @@ type TierTable = { tiers: Tier[]; defaultTier: string | null };
 export type RouteState = {
   tiers: Record<string, Replaced>;
   files: Record<string, Replaced>;
+  /** 구독 토큰을 넣은 계정과 그 값의 해시다. 값은 남기지 않는다. */
+  shared?: Record<string, string>;
   /** 마지막으로 남긴 로그 줄이다. 같은 줄을 주기마다 되풀이하지 않으려고 둔다. */
   notice?: string;
 };
 
-/** 단계표의 칸마다 모델을 정한다. 추론 강도는 바꾸지 않는다. */
+/**
+ * 단계표의 칸마다 모델을 정한다. 추론 강도는 바꾸지 않는다.
+ * 제품이 개인 구독을 공용 단계에 저장하지 못하게 하므로, 개인 구독으로 갈 때는 칸을 비우고 강도를 기억해 둔다.
+ */
 export function routeTiers(
   tiers: Tier[],
   replaced: Record<string, Replaced>,
@@ -170,11 +201,21 @@ export function routeTiers(
   const kept: Record<string, Replaced> = {};
   let changed = false;
   const next = tiers.map(({ tier, provider, model, reasoningEffort }) => {
-    if (!provider || !model) return { tier, provider, model, reasoningEffort };
-    const routed = routeModel({ provider, model }, replaced[tier], states);
-    if (routed.replaced) kept[tier] = routed.replaced;
-    if (!same(routed.model, { provider, model })) changed = true;
-    return { tier, ...routed.model, reasoningEffort };
+    const current = provider && model ? { provider, model } : EMPTY;
+    const routed = routeModel(current, replaced[tier], states, (it) =>
+      it.provider === SUBSCRIPTION.provider
+        ? EMPTY
+        : { provider: it.provider, model: it.model },
+    );
+    const effort =
+      current === EMPTY
+        ? replaced[tier]?.effort
+        : (reasoningEffort ?? undefined);
+    if (routed.replaced) kept[tier] = { ...routed.replaced, effort };
+    if (!same(routed.model, current)) changed = true;
+    return same(routed.model, EMPTY)
+      ? { tier }
+      : { tier, ...routed.model, reasoningEffort: effort };
   });
   return { tiers: next, replaced: kept, changed };
 }
@@ -187,21 +228,31 @@ const kst = new Intl.DateTimeFormat("sv-SE", {
 
 /** status 와 로그에 쓸 한 줄이다. 어느 provider 와 모델로 도는지와 그 까닭을 담는다. */
 export function describeRoute(states: Map<string, ProviderState>): string {
-  const reason = LOCAL_PROVIDERS.flatMap(({ provider, label }) => {
-    const state = states.get(provider);
-    if (state?.kind === "limited")
-      return [`${label} 한도, ${kst.format(state.until)} KST 에 풀림`];
-    return state?.kind === "login" ? [`${label} 로그인 없음`] : [];
-  }).join(" / ");
-  const active = LOCAL_PROVIDERS.find(
+  const at = LOCAL_PROVIDERS.findIndex(
     (it) => states.get(it.provider)?.kind === "ready",
   );
+  const active = LOCAL_PROVIDERS[at];
+  // 지금 쓰는 것보다 앞선 provider 를 왜 쓰지 못하는지만 적는다
+  const reason = LOCAL_PROVIDERS.slice(0, active ? at : undefined)
+    .flatMap(({ provider, label, login }) => {
+      const state = states.get(provider);
+      if (state?.kind === "limited")
+        return [`${label} 한도, ${kst.format(state.until)} KST 에 풀림`];
+      return state?.kind === "login"
+        ? [`${label} ${login ? "로그인" : "토큰"} 없음`]
+        : [];
+    })
+    .join(" / ");
   if (active)
     return `${active.provider}/${active.model}${reason ? ` (${reason})` : ""}`;
-  const missing = LOCAL_PROVIDERS.find(
+  const steps = LOCAL_PROVIDERS.filter(
     (it) => states.get(it.provider)?.kind === "login",
+  ).map(({ login, label }) =>
+    login
+      ? `터미널에서 node infra/local/local-stack.ts login ${login} 을 돌린다`
+      : `기본 슬롯 web 설정의 "AI 구독" 에 ${label} 토큰을 넣는다`,
   );
-  return `쓸 수 있는 모델 계정이 없다 (${reason})${missing ? `. 터미널에서 node infra/local/local-stack.ts login ${missing.login} 을 한 번 돌린다` : ""}`;
+  return `쓸 수 있는 모델 계정이 없다 (${reason}). 하나만 하면 된다: ${steps.join(", 또는 ")}`;
 }
 
 const routeNotice = (states: Map<string, ProviderState>) =>
@@ -211,6 +262,8 @@ export type RoutePaths = {
   /** 공용 로그인 파일이다. */
   auth: string;
   hermesHome: string;
+  /** 사용자가 구독 토큰을 넣는 기본 슬롯의 Hermes 집이다. */
+  sourceHome: string;
   /** 상태, 감시 표식을 두는 슬롯의 run 폴더다. */
   run: string;
 };
@@ -225,6 +278,7 @@ export function readStates(
   return providerStates(
     existsSync(paths.auth) ? JSON.parse(readFileSync(paths.auth, "utf-8")) : {},
     now,
+    sourceToken(paths.sourceHome) !== undefined,
   );
 }
 
@@ -311,24 +365,34 @@ export function routeConfigs(
   save();
 }
 
+export type RouteOptions = {
+  defaults?: TierTable;
+  judge: JudgeWriter;
+  request?: typeof call;
+  admin?: () => string;
+  evaluation?: () => string;
+};
+
 /**
  * 한도 기록을 읽어 단계표와 설정을 한 번 맞춘다. 모델이 바뀌었거나 쓸 곳이 없어졌으면 로그 한 줄을 남긴다.
- * `defaults` 를 주면 빈 단계표를 그 값으로 채운다. 쓸 수 있는 provider 가 없는 동안에는 채우지 않는다.
+ * `defaults` 를 주면 빈 단계표를 그 값으로 채운다. 쓸 수 있는 공용 provider 가 없는 동안에는 채우지 않는다.
  * Hermes 가 한도에 걸린 provider 를 모델 목록에서 빼므로 Control Plane 이 그 저장을 거절한다(2026-12-18 실측).
  */
 export async function syncRoute(
   paths: RoutePaths,
   log: (message: string) => void,
-  defaults?: TierTable,
-  request = call,
-  token = adminToken,
+  {
+    defaults,
+    judge,
+    request = call,
+    admin = adminToken,
+    evaluation = evaluationToken,
+  }: RouteOptions,
 ): Promise<void> {
   const states = readStates(paths);
   const state = readRoute(paths);
   const save = () => writeRoute(paths, state);
-  routeConfigs(paths.hermesHome, state, states, save);
-
-  const auth = token();
+  const auth = admin();
   const read = await request(auth, "GET", "/admin/model-tiers");
   if (!read.ok)
     throw new LocalApiError(
@@ -337,10 +401,59 @@ export async function syncRoute(
   const view = (await read.json()) as {
     tiers: Tier[];
     groupDefaultTier: string | null;
+    personal?: PersonalCategory[];
   };
+  const saveTiers = async (table: TierTable, personal?: object) => {
+    const saved = await request(auth, "PUT", "/chat/model-tiers/group", {
+      ...table,
+      personal,
+    });
+    if (!saved.ok)
+      throw new LocalApiError(
+        `그룹 모델 단계표를 저장하지 못했다 (HTTP ${saved.status})`,
+      );
+  };
+  const enable = categoryToEnable(view.personal);
+  if (enable) {
+    const tiers = view.tiers.map(
+      ({ tier, provider, model, reasoningEffort }) => ({
+        tier,
+        provider,
+        model,
+        reasoningEffort,
+      }),
+    );
+    await saveTiers({ tiers, defaultTier: view.groupDefaultTier }, enable);
+    log("Claude 범주를 켰다");
+  }
+
+  // 토큰을 먼저 넣고 모델을 바꾼다. 거꾸로 하면 그 사이의 실행이 토큰 없이 Claude 로 간다
+  const active = LOCAL_PROVIDERS.find(
+    (it) => states.get(it.provider)?.kind === "ready",
+  );
+  const source = sourceToken(paths.sourceHome);
+  if (active?.provider === SUBSCRIPTION.provider || source === undefined)
+    state.shared = await shareSubscription(
+      source,
+      state.shared ?? {},
+      paths.hermesHome,
+      [
+        // 기본 슬롯의 관리자는 토큰을 직접 넣은 본인이다
+        ...(paths.hermesHome === paths.sourceHome
+          ? []
+          : [{ name: "관리자", token: admin }]),
+        { name: "평가 사용자", token: evaluation },
+      ],
+      request,
+      judge,
+    );
+  routeConfigs(paths.hermesHome, state, states, save);
+
   const empty =
     view.groupDefaultTier === null && !view.tiers.some((it) => it.provider);
-  const usable = [...states.values()].some((it) => it.kind === "ready");
+  const usable = LOCAL_PROVIDERS.some(
+    (it) => it.login && states.get(it.provider)?.kind === "ready",
+  );
   const table: TierTable =
     empty && defaults && usable
       ? defaults
@@ -349,14 +462,7 @@ export async function syncRoute(
   if (routed.changed || table === defaults) {
     state.tiers = { ...state.tiers, ...routed.replaced };
     save();
-    const saved = await request(auth, "PUT", "/chat/model-tiers/group", {
-      tiers: routed.tiers,
-      defaultTier: table.defaultTier,
-    });
-    if (!saved.ok)
-      throw new LocalApiError(
-        `그룹 모델 단계표를 저장하지 못했다 (HTTP ${saved.status})`,
-      );
+    await saveTiers({ tiers: routed.tiers, defaultTier: table.defaultTier });
   }
   state.tiers = routed.replaced;
   const notice = routeNotice(states);
@@ -388,7 +494,7 @@ export function stopWatch(paths: RoutePaths): void {
 export async function watchRoute(
   paths: RoutePaths,
   log: (message: string) => void,
-  sync = syncRoute,
+  sync: (paths: RoutePaths, log: (message: string) => void) => Promise<void>,
   wait: (ms: number) => Promise<unknown> = sleep,
 ): Promise<void> {
   const file = watchFile(paths);
