@@ -28,7 +28,7 @@ export type ServiceMark = {
 
 type Entry = {
   /** 등록 도메인이다. 카드의 `site` 와 제공자의 `site` 와 같은 모양이다 */
-  site: string | readonly string[];
+  site: string;
   color: string;
   fg: string;
   letter: string;
@@ -41,7 +41,7 @@ const WHITE = "#ffffff";
 
 /** 표의 한 줄이다. 순서는 사이트, 아이콘 글자, 서비스 색, 그 위 글자 색이다. */
 function row(
-  site: Entry["site"],
+  site: string,
   letter: string,
   color: string,
   fg: string,
@@ -62,7 +62,7 @@ const ENTRIES: readonly Entry[] = [
     letterColor: "#4285F4",
   }),
   row("linkedin.com", "in", "#0A66C2", WHITE),
-  row(["wanted.jobs", "wanted.co.kr"], "W", "#3366FF", WHITE),
+  row("wanted.jobs", "W", "#3366FF", WHITE),
   row("apple.com", "A", "#000000", WHITE),
   row("facebook.com", "f", "#1877F2", WHITE),
   row("coupang.com", "C", "#E33B2E", WHITE),
@@ -94,13 +94,7 @@ export function serviceMark(
   site: string | null | undefined,
   name: string,
 ): ServiceMark {
-  const entry = site
-    ? ENTRIES.find((row) =>
-        typeof row.site === "string"
-          ? row.site === site
-          : row.site.includes(site),
-      )
-    : undefined;
+  const entry = site ? ENTRIES.find((row) => row.site === site) : undefined;
   if (!entry)
     return {
       color: "var(--primary)",

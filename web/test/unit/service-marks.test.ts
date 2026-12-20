@@ -76,12 +76,3 @@ test("읽기 전 표시는 글자 없는 중립 색이다", () => {
   assert.equal(NEUTRAL_MARK.letter, "");
   assert.equal(NEUTRAL_MARK.color, "var(--muted)");
 });
-
-test("원티드 로그인 주소와 서비스 주소는 같은 색과 글자를 쓰고 비슷한 주소는 제외한다", () => {
-  const mark = serviceMark("wanted.jobs", "원티드");
-  assert.deepEqual(serviceMark("wanted.co.kr", "원티드"), mark);
-  assert.notEqual(
-    serviceMark("wanted.co.kr.example.com", "원티드").color,
-    mark.color,
-  );
-});

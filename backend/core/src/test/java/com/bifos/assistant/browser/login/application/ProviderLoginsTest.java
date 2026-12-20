@@ -1088,6 +1088,16 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("카드 응답은 서비스 주소를 유지하고 색을 찾을 이름표 주소를 따로 준다")
+    void serviceMarkSite() {
+        LoginCardState card = new LoginCardState("wanted.co.kr", "원티드", LoginStep.CREDENTIALS, List.of("password"), null, LOGIN_TAB);
+        JsonNode response = JSON.valueToTree(card.withoutTab());
+        assertThat(response.path("site").asString()).isEqualTo("wanted.co.kr");
+        assertThat(response.path("markSite").asString()).isEqualTo("wanted.jobs");
+    }
+
+
+    @Test
     @DisplayName("기존 계정 창에 비밀번호만 있으면 제공자 아이디를 가져오지 않고 원래 탭에만 넣는다")
     void existingPasswordOnly() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));

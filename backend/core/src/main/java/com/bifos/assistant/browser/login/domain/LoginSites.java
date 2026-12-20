@@ -45,6 +45,12 @@ public final class LoginSites {
     }
 
 
+    /** 카드 색을 고를 때만 쓰는 이름표의 등록 도메인이다. */
+    public static String markSite(String site) {
+        return label(site).map(Map.Entry::getKey).orElse(site);
+    }
+
+
     /** 그 사이트가 등록 도메인이거나 서비스 도메인인 이름표다. */
     private static Optional<Map.Entry<String, Site>> label(String site) {
         if (site == null) {
