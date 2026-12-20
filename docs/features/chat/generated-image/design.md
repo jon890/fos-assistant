@@ -19,7 +19,7 @@
 | REQ11 | 기본 도구 설정에 `image_gen` 을 더해 새 기본 비서에 켠다. 이미 있는 기본 비서는 마이그레이션이 `agent.pending_default_toolsets` 에 한 번 넣고 `AgentPendingToolsets` 가 요청 밖에서 켠다. 등급은 관리자 등급 그대로다 |
 | REQ12 | Control Plane 이 `image_gen` 이 든 도구 저장에 `ensure_image_service: true` 를 넣어 보내고, 대시보드 plugin 이 같은 쓰기에서 profile 설정의 `image_gen.provider` 를 넣는다. 쓰지 못하면 저장 전체가 실패한다 |
 | REQ13 | 켜지 못한 기본 비서는 기다리는 목록에 남고 `AgentPendingToolsets` 가 5분마다 다시 켠다. 실행 공간 정책 등록은 Control Plane 이 하지 못해 관리자 알림으로 남긴다. 사람의 도구 저장이 그 도구의 켜짐을 바꾸면 목록에서 뺀다 |
-| REQ14 | fos-ctx 가 이미 묻는 도구 판정(`/internal/hermes/tool-guard`)이 그 호출의 실행을 찾아 트리 루트의 「사람이 없는 실행」 표시가 참이면 `image_generate` 를 막는다. fos-ctx 는 바꾸지 않는다 |
+| REQ14 | 도구 판정은 실행 맥락과 권한을 확인한다. 사람이 없는 실행에서도 image_generate 를 허용한다 |
 | REQ15 | 모델이 `image_url` 과 `reference_image_urls` 에 `attachment:<첨부 번호>` 나 `generated:<제목>` 을 적는다. fos-ctx 의 `pre_tool_call` 이 하나씩 Control Plane 에서 받아 profile 의 media cache 에 사본으로 쓰고 인자를 그 경로로 바꾼다. 원본은 읽기만 한다 |
 | REQ16 | Control Plane 이 origin 실행의 사용자와 대화에서만 찾는다. 요청자가 보낸 그 대화의 사진과 그 대화의 그림 행만 내준다. 하나라도 받지 못하거나 가리킴이 아닌 값(경로, 주소, data URL)이 있으면 fos-ctx 가 호출을 막고 어느 것이 왜 안 되는지 적은 글을 모델에게 준다 |
 | REQ17 | 실행 입력의 그림 규칙에 고치기 규칙과 그 대화의 그림 제목 목록을 더한다 |
@@ -166,7 +166,7 @@ fos-ctx 가 결과를 바꾸기 전에 저장된 답과 hook 이 건너뛰어진
 | `backend` 의 `hermes` | `image_gen` 이 든 도구 저장에 그 칸을 넣어 보낸다 |
 | `backend` 의 `agent` | 기다리는 목록(`agent.pending_default_toolsets`)의 쓰기, 요청 밖에서 다시 켜기, 관리자 알림, 사람의 저장 뒤 정리 |
 | `backend` 의 `people` | 새 기본 비서를 만들 때 기다리는 목록에 적고, 기본 도구를 켠 뒤 한 번 켜 본다 |
-| `backend` 의 `orchestration` | 도구 판정에서 사람이 없는 실행의 `image_generate` 를 막는다 |
+| `backend` 의 `orchestration` | 사람이 없는 실행도 그림 만들기를 허용하고 전용 기억을 읽는 실행은 격리한다 |
 | `web` | 알림 종류 하나를 더 안다. 화면은 바꾸지 않는다 |
 
 ### 실행 공간 준비 가운데 Control Plane 이 하는 범위
@@ -224,10 +224,7 @@ Control Plane 이 스스로 하는 일은 앞의 둘을 일으키는 도구 저�
 
 ### 사람이 없는 실행
 
-`EventToolGuard` 가 도구 판정 요청의 도구 이름을 받는다. 실행을 찾은 호출(등록된 자식의 origin 실행, 루트 session 에서 도는 실행)에서 도구가 `image_generate` 이고 그 실행의 트리 루트가 사람이 없는 실행이면 막는다.
-트리 루트의 판정은 기존 `SessionOwnerResolver.unattendedTree` 다(스펙 DECISION26). 예약 작업 turn, 먼저 살펴보기 turn(단추로 연 것 포함), 그 결과를 전하는 turn, 그 실행들이 맡긴 하위 실행이 모두 여기 든다. 같은 대화라도 사람이 보낸 메시지의 turn 은 루트가 달라 통과한다.
-막힌 호출에 모델이 받는 글은 그림을 만들 수 없다는 것과 결과에 그렇게 적으라는 것이다. 사건 살펴보기 트리는 지금처럼 그 앞의 판정이 먼저 막는다.
-실행을 찾지 못한 호출은 Control Plane 이 연 실행이 아니라서 이 판정으로 막지 않는다.
+`EventToolGuard` 는 도구를 부른 실행의 맥락과 권한을 확인한다. 2026-12-20 사용자 결정으로 예약 작업과 살펴보기, 브리핑과 비서 제안 및 그 하위 실행의 `image_generate` 를 허용한다. 전용 기억을 읽는 정리 실행의 격리 경계는 유지한다.
 
 ### 실패와 일관성
 
@@ -599,7 +596,7 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | REQ11 | `FirstAgentCreatorTest` 가 새 기본 비서의 도구 목록과 기다리는 목록을, `AgentPendingToolsetsTest` 가 마이그레이션이 기본 비서만 고르는지를 본다. `MEMBER` 역할의 거절은 기존 `AgentToolPolicyTest` 가 본다 |
 | REQ12 | `hermes/tests` 의 `test_dashboard_profile_api_image_service.py` 가 서비스 넣기, 덮어쓰지 않기, 실패 때 되돌리기를 본다. `HermesToolsetRequestTest` 가 Control Plane 이 보내는 본문을 본다 |
 | REQ13 | `AgentPendingToolsetsTest`. 실행 공간이 없을 때의 관리자 알림 한 건, 준비된 뒤 스스로 켜기, 관리자가 끈 뒤 다시 켜지 않기를 본다 |
-| REQ14 | `ToolGuardEndpointTest`. 사람이 없는 실행과 그 자식의 `image_generate` 가 막히고 사람이 보낸 turn 은 통과하는지 본다 |
+| REQ14 | `ToolGuardEndpointTest`. 사람이 없는 실행과 그 자식에서도 이미지 생성 도구가 통과하는지 본다 |
 | REQ15, REQ16 의 받기 | `ImageSourceEndpointTest`. 사진 세 장과 만든 그림을 원본 바이트 그대로 받고 받은 뒤에도 원본이 같은지, 다른 대화와 다른 사용자의 사진, 지운 사진, 없는 제목, 지워진 그림이 거절되고 어느 것도 404 가 아닌지 본다 |
 | REQ15, REQ16 의 hook | `hermes/tests/test_image_source.py`. 가짜 Control Plane 으로 세 장을 받아 인자를 사본 경로로 바꾸는지, 하나라도 못 받으면 막고 사본을 지우는지, 가리킴이 아닌 값과 16장 초과, 404 를 막는지, 결과 hook 이 사본을 지우는지 본다 |
 | REQ15 의 Hermes 쪽 | `hermes/tests/test_generated_image_contract.py`. 두 인자의 이름과 media cache 의 호스트 읽기, 16장 상한을 Hermes 소스에서 본다 |

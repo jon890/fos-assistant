@@ -269,7 +269,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 - 하위 작업을 맡은 에이전트는 일을 끝내기 직전과 승인, 질문, 로그인으로 멈추기 직전에 `agent_report` 로 결과 한 줄과 바꾼 칸(전과 후, 반영함, 기다림, 아직)을 남긴다. 하위 작업 자신의 실행이 루트 session 에서 부른 호출만 받고, 손자와 내장 하위 에이전트, 일이 아닌 실행이 부르면 `NOT_ALLOWED` 다. Control Plane 은 비밀값과 개인 식별 값 형식을 가려 그 하위 작업의 마지막 보고로 저장하고 카드 응답의 줄에 낸다. 인자와 결과는 실행 사건에 남지 않는다. 규칙은 [큰 작업 카드 설계](../multi-task-card/design.md) 의 "맡은 에이전트의 결과 보고(PR2)" 가 갖는다. 칸이 차례로 하는 단계면 `steps` 를 참으로 두고, 칸마다 단계 종류 `stage`(아는 값만 저장)를 둘 수 있다. 일을 시작할 때 모든 칸을 `not_yet` 으로 한 번 남기고 단계가 끝날 때마다 다시 남긴다. 단계 이름과 순서는 작업 지식이 갖고, 단계 보기의 규칙은 같은 설계의 "플러그인 카드 기다림과 단계 보기(2026-12-07)" 가 갖는다
 - `agent_status` 의 `wait_seconds` 는 먼저 살펴보기 트리에서만 기다린다. 상한은 `assistant.delegation.status-wait-max` 다. 살펴보기가 끝난 뒤에는 자동 turn 을 열지 않기 때문이다([ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md))
 - 물을 수 없는 실행은 까닭을 나누지 않고 모두 `NOT_FOUND` 하나다
-- `agent_status` 와 `agent_stop` 은 run 번호, profile, 토큰 수, 금액을 넣지 않는다. 끝난 상태를 돌려주면 그 실행의 `result_delivered_at` 을 적어 부모를 다시 깨우지 않는다
+- `agent_status` 와 `agent_stop` 은 run 번호, profile, 토큰 수, 금액을 넣지 않는다. `FAILED` 면 `error_code` 에 더해 그 뜻(`error`), 멈추기 전까지 쓴 답(`partial_output`, 있을 때, `<external-data>` 로 감싼다), 다음 방법(`next`)을 준다. 끝난 상태를 돌려주면 그 실행의 `result_delivered_at` 을 적어 부모를 다시 깨우지 않는다
 
 맡은 에이전트의 실행은 요청자 기준으로 Memory 를 다시 조립해 받는다. 부모 실행의 Memory 를 복사하지 않는다(`ChildExecutionRunner`).
 
@@ -300,7 +300,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 | 부모 실행에 대화가 없다 | 실행 줄을 만들지 않고 `SUBMIT_FAILED`. 운영에서는 생기지 않는 방어다 |
 | 서버 전체 위임 한도나 그 사용자의 실행 한도에 닿았다 | 실행 줄을 만들지 않고 `BUSY`. 기다리지 않는다. 부모 turn 의 자리도 세므로 부모가 자리를 쥔 채 자식 자리를 기다리는 일이 없다 |
 | 실행 줄은 만들었는데 제출이 실패한다 | 그 줄을 `FAILED` 로 적고 `SUBMIT_FAILED`. 그 줄에 `result_delivered_at` 을 적어 부모가 번호를 모르는 결과로 다시 깨우지 않는다. 제출 뒤의 기록이 실패하면 그 run 에 중지를 한 번 보내고 `FAILED` 로 적는다 |
-| 제출이 `assistant.delegation.submit-timeout` 안에 끝나지 않는다 | 줄이 생겼으면 번호와 `RUNNING` 을 돌려주고 결과는 그 줄에 적는다. 줄이 없으면 `SUBMIT_FAILED` 이고, 뒤늦게 줄이 생겨도 제출하지 않고 `CANCELLED` 로 끝낸다. 루트별 잠금도 그 시간 안에서만 기다린다 |
+| 제출이 `assistant.delegation.submit-timeout` 안에 끝나지 않는다 | 줄이 생겼으면 번호와 `RUNNING` 을 돌려주고 결과는 그 줄에 적는다. 줄이 없으면 `SUBMIT_TIMEOUT` 이고, 뒤늦게 줄이 생겨도 제출하지 않고 `CANCELLED` 로 끝낸다. 루트별 잠금도 그 시간 안에서만 기다린다. `SUBMIT_TIMEOUT` 은 잠깐의 일이라 같은 일을 한 번만 다시 맡기라고 알린다([큰 작업 카드 설계](../multi-task-card/design.md) 의 "실패한 하위 작업 다시 하기") |
 | `agent_list` 를 부른다 | 요청자가 쓸 수 있고 켜진 에이전트의 `code` 와 `name` 에, 비어 있지 않을 때만 소개(`description`)와 할 수 있는 일(`connectors`, `skills`)을 더해 준다. 같은 profile 을 여럿이 써도 요청자마다 다르다. 할 수 있는 일은 [에이전트 팀](../agent-team/flow.md) 의 "소개와 할 수 있는 일" 과 같다 |
 | `agent_status`, `agent_stop` 으로 남의 실행, 다른 대화의 실행, 위임이 아닌 실행, 없는 번호를 묻는다 | 모두 `NOT_FOUND` 하나다. 기준은 부르는 쪽 origin 실행의 대화다. 같은 사용자의 다른 대화여도 찾지 못한다 |
 | 같은 대화의 앞 turn 에서 맡긴 실행을 묻는다 | 답한다. 기다리지 않는 위임의 결과를 뒤 turn 에서 가져오는 길이다. origin 실행에 대화가 없으면 같은 실행 트리의 위임 실행만 답한다 |

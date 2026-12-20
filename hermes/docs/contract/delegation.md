@@ -172,6 +172,12 @@ Control Plane 이 내장 위임의 결과로 자동 turn 을 여는 근거다([A
 **Hermes 를 올릴 때 이 표를 다시 확인한다.** hook 이름이나 인자가 바뀌면 내장 위임의 결과로 답이 열리지 않고, 자식은 1시간 뒤 알림 줄로 끝난다.
 hook 이름, 인자, 부르는 스레드는 `hermes/tests/test_hermes_contract.py` 의 `test_subagent_hooks` 가 소스로 본다(선언은 `hermes_contract.py` 의 `SUBAGENT_HOOKS`).
 
+#### 자식 session 행은 등록 hook 보다 먼저 만든다
+
+v0.23.5(commit `a428f534`)의 소스로 확인했다. `_build_children` 은 background dispatch 전에 부모 스레드에서 자식을 만들고, `_build_child_agent` 는 자식의 저장소를 열어 `_reserve_child_transcript` 를 부른 뒤에 `subagent_start` hook 을 부른다. 예약 함수는 `source=subagent` 와 부모 session 번호를 가진 행을 먼저 저장하며, 저장에 실패하면 자식을 닫고 예외를 내 hook 으로 번호를 알리지 않는다. worker 에서 도는 자식은 owner 가 행을 예약하는 `reserve_child_store` 를 쓴다. 저장소가 없거나 기록 보존이 꺼진 자식은 행을 예약하지 않는다.
+
+따라서 기록을 보존하는 자식은 등록 소식이 도착한 뒤 첫 모델 호출이 아직 시작하지 않았어도 session 행을 읽을 수 있다. 판단 기록 정리는 등록된 자식의 session 이 없다고 답한 때도 종료 소식을 받았을 때와 같이 유예 시간을 둔다. 근거는 [`tools/delegate_tool.py`](https://github.com/NousResearch/hermes-agent/blob/a428f5344f777ccafe389c79d5b09384abef1437/tools/delegate_tool.py) 의 `_build_children`, `_build_child_agent`, [`tools/delegate_tool_child_run.py`](https://github.com/NousResearch/hermes-agent/blob/a428f5344f777ccafe389c79d5b09384abef1437/tools/delegate_tool_child_run.py) 의 `_reserve_child_transcript`, [`agent/runtime_session_child.py`](https://github.com/NousResearch/hermes-agent/blob/a428f5344f777ccafe389c79d5b09384abef1437/agent/runtime_session_child.py) 의 `reserve_child_store` 다.
+
 #### 자식 session 으로 결과와 토큰을 보완한다
 
 v0.21.0 배포본에서 원인을 조사하고 v0.21.3 과 v0.21.5 의 조회 형식도 확인했다.

@@ -104,6 +104,33 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("손자가 물은 뒤 부모가 실패하면 부모부터 다시 돌고 열린 질문에 답하면 손자의 원래 세션에서 이어 간다")
+    void retriesFailedParentBeforeWaitingForGrandchild() throws Exception {
+        AgentExecution origin = originTurn();
+        String mark = held("[실패한 부모]");
+        failing.add(mark);
+        Long workId = create(origin, step(mark));
+        AgentExecution parent = parentRun(workId);
+        AgentExecution asked = askingGrandchild(parent, "[질문한 손자]");
+        stub().willAnswer(command -> result(command.sessionId(), "completed", "이어 간 결과"));
+
+        release(mark);
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "부모가 다시 돈 뒤 손자의 질문을 기다린다");
+        assertThat(runsIn(parent.hermesSessionId())).hasSize(2);
+        assertThat(runsIn(parent.hermesSessionId()).getLast().input()).contains("오류 코드 FAILED");
+        assertThat(view(origin, asked.id()).state()).isEqualTo(AskState.OPEN);
+
+        answer(origin, workId, asked.id(), "국민카드");
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "손자와 부모가 이어 가 끝난다");
+        assertThat(runsIn(asked.hermesSessionId())).hasSize(2);
+        assertThat(runsIn(asked.hermesSessionId()).getLast().input()).contains("결제 카드: 국민카드");
+        assertThat(runsIn(parent.hermesSessionId()).getLast().input()).contains("맡긴 실행(도우미)이 답을 받아 이어 간 결과");
+    }
+
+
+    @Test
     @DisplayName("손자가 묻고 부모가 끝나면 멈추고, 답하면 손자 session 이 답만 받아 이어 간 뒤 부모 session 이 그 결과를 받아 끝낸다")
     void resumesGrandchildThenParent() throws Exception {
         AgentExecution origin = originTurn();

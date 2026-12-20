@@ -204,6 +204,35 @@ class ModelCategoryResolutionTest {
 
 
     @Test
+    @DisplayName("원래 실행의 개인 구독 범주에서 판단 단계의 모델을 고른다")
+    void judgeUsesOriginCategory() {
+        when(availability.categoryOfProvider(PERSONAL_PROVIDER)).thenReturn(Optional.of(PERSONAL));
+        use(CategoryUse.USABLE);
+
+        ResolvedModelTier resolved = service.judgeChoice(USER, agent, PERSONAL_PROVIDER, ModelTier.MEDIUM);
+
+        assertThat(resolved.category()).isEqualTo(PERSONAL);
+        assertThat(resolved.choice()).isEqualTo(ModelChoice.of(PERSONAL_PROVIDER, "personal-mid", "high"));
+    }
+
+
+    @Test
+    @DisplayName("개인 구독 범주의 판단 칸이 비었거나 범주를 쓸 수 없으면 공용 판단 모델을 고른다")
+    void judgeFallsBackToShared() {
+        when(availability.categoryOfProvider(PERSONAL_PROVIDER)).thenReturn(Optional.of(PERSONAL));
+        use(CategoryUse.USABLE);
+        assertThat(service.judgeChoice(USER, agent, PERSONAL_PROVIDER, ModelTier.INSTANT).choice())
+            .isEqualTo(ModelChoice.of("shared-provider", "shared-fast", "high"));
+        store.setting(setting(stops(stop(ModelTier.INSTANT, "shared-provider", "shared-fast")),
+            stops(stop(ModelTier.INSTANT, null, "personal-fast")), ModelTier.INSTANT));
+        use(CategoryUse.NO_CREDENTIAL);
+        ResolvedModelTier fallback = service.judgeChoice(USER, agent, PERSONAL_PROVIDER, ModelTier.INSTANT);
+        assertThat(fallback.choice()).isEqualTo(ModelChoice.of("shared-provider", "shared-fast", "high"));
+        assertThat(fallback.category()).isNull();
+    }
+
+
+    @Test
     @DisplayName("자동 turn 은 대화가 개인 구독 범주를 골랐어도 공용 범주로 돈다")
     void automaticTurnsUseShared() {
         use(CategoryUse.USABLE);

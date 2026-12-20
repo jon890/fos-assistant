@@ -120,7 +120,7 @@ test("release.json 은 정한 아홉 키만 내고 commit, digest, 브라우저 
     provider_plugin_commit: "e".repeat(40),
     hermes_toolsets: {
       sandboxed: ["terminal", "file"],
-      unattended_blocked: ["cronjob"],
+      unattended_blocked: [],
     },
   };
   const text = releaseJson({ ...release, extra: "x" } as typeof release);
@@ -144,7 +144,7 @@ test("release.json 은 정한 아홉 키만 내고 commit, digest, 브라우저 
   assert.deepEqual(Object.keys(parsed.connector_runtime), ["career", "gmail"]);
   assert.deepEqual(parsed.hermes_toolsets, {
     sandboxed: ["file", "terminal"],
-    unattended_blocked: ["cronjob"],
+    unattended_blocked: [],
   });
   assert.equal(parsed.hermes_version, "v0.23.5");
   assert.equal(parsed.provider_plugin_commit, "e".repeat(40));
@@ -200,7 +200,7 @@ test("release.json 은 정한 아홉 키만 내고 commit, digest, 브라우저 
         ...release,
         hermes_toolsets: {
           sandboxed: ["file", "file"],
-          unattended_blocked: ["cronjob"],
+          unattended_blocked: [],
         },
       }),
     /두 번/,

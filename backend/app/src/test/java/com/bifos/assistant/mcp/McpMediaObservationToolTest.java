@@ -613,8 +613,8 @@ class McpMediaObservationToolTest {
 
 
     @Test
-    @DisplayName("먼저 살펴보기는 list만 허용하고 암호화 실패는 공개 코드만 반환한다")
-    void checkTreeAllowsOnlyListAndEncryptionFailureExposesOnlyCode() throws Exception {
+    @DisplayName("먼저 살펴보기는 관찰 조회와 저장을 허용하고 암호화 실패는 공개 코드만 반환한다")
+    void checkTreeAllowsListAndRecordAndEncryptionFailureExposesOnlyCode() throws Exception {
         Object active = ReflectionTestUtils.getField(keks, "activeKeyId");
         try {
             ReflectionTestUtils.setField(keks, "activeKeyId", "");
@@ -634,10 +634,9 @@ class McpMediaObservationToolTest {
             .path("isError")
             .asBoolean())
                 .isFalse();
-        assertThat(call(McpMediaObservationTools.RECORD, recording(photo.id(), 0, UUID.randomUUID(), SECRET))
-            .toString())
-                .contains("먼저 살펴보기에서는 쓸 수 없는 도구");
-        assertThat(observations.count()).isZero();
+        assertThat(data(call(McpMediaObservationTools.RECORD, recording(photo.id(), 0, UUID.randomUUID(), SECRET)))
+            .path("revision").asLong()).isEqualTo(1L);
+        assertThat(observations.count()).isEqualTo(1L);
     }
 
 

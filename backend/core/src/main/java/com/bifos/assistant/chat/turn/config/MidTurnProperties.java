@@ -13,15 +13,13 @@ import org.springframework.validation.annotation.Validated;
  * 요청의 제한 시간({@code assistant.chat.steer.timeout})은 Hermes 클라이언트가 한 곳에서 읽는다.
  *
  * @param enabled 켜면 판단과 넣기를 한다. 배포 뒤 운영 확인을 마치고 켠다
- * @param judgeProfile 판정 전용 profile 이름. 설치에 하나를 두고 모든 사용자가 함께 쓴다
- * @param judgeTier 판단 실행이 쓸 그룹의 모델 칸. 그룹이 그 칸을 비워 두면 대화 없는 실행의 차례로 간다
+ * @param judgeTier 원래 실행의 범주에서 쓸 판단 칸. 비거나 범주를 쓸 수 없으면 공용 범주로 간다
  * @param judgeTimeout 판단 한 번의 상한. 넘으면 판단 실패로 보고 도는 답에 넣는다
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.chat.mid-turn")
 public record MidTurnProperties(
     @DefaultValue("false") boolean enabled,
-    @DefaultValue("fos-mid-turn-judge") String judgeProfile,
     @DefaultValue("INSTANT") ModelTier judgeTier,
     @DefaultValue("10s") Duration judgeTimeout) {
 }

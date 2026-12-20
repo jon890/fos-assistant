@@ -5,6 +5,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunLookup;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.runtime.application.dto.SteerOutcome;
+import com.bifos.assistant.runtime.application.dto.SubagentSessionLookup;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.SubagentSessionUsage;
 
@@ -93,5 +94,12 @@ public interface HermesRunsClient {
     /** 읽지 못한 session은 null이며 미완료 사용량을 최종값으로 쓰지 않는다. */
     default SubagentSessionUsage readSubagentUsage(String apiBaseUrl, String profileName, String sessionId) {
         return null;
+    }
+
+
+    /** 없는 session 과 조회 실패를 구분할 수 있는 구현만 없는 session 을 확정한다. */
+    default SubagentSessionLookup lookupSubagentSession(String apiBaseUrl, String profileName, String sessionId) {
+        SubagentSessionUsage usage = readSubagentUsage(apiBaseUrl, profileName, sessionId);
+        return usage == null ? SubagentSessionLookup.unavailable() : SubagentSessionLookup.found(usage);
     }
 }

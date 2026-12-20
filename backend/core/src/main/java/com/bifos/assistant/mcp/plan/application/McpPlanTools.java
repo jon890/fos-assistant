@@ -87,6 +87,7 @@ public class McpPlanTools {
                 case AGENT_UNAVAILABLE, AGENT_DISABLED -> "agent_code 를 고치거나 비워 다시 부른다";
                 case ORIGINAL_UNAVAILABLE -> "표시된 까닭과 고칠 방법을 따른다";
                 case NOT_FOUND -> "agent_status 를 인자 없이 불러 번호를 다시 읽는다";
+                case REDELEGATION_LIMIT -> "더 맡기지 않고 직접 할 수 있는 만큼 한 뒤 못 한 것과 까닭을 사용자에게 말한다";
                 case PLAN_CLOSED, NOT_ALLOWED -> "work_id 없이 다시 부르거나 preview 없이 맡긴다";
                 default -> "고쳐서 다시 부른다";
             };

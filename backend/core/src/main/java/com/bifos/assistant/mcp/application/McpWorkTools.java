@@ -127,7 +127,7 @@ public class McpWorkTools {
         }
         body.put("status", line.status().name());
         if (line.result() != null) {
-            body.put("output", line.result());
+            body.put(line.status() == SubtaskStatus.FAILED ? "error" : "output", line.result());
         }
         putWaiting(body, lines);
         noteOf(waited, lines).ifPresent(note -> body.put("note", note));
@@ -266,6 +266,9 @@ public class McpWorkTools {
         }
         boolean succeeded = lines.stream().anyMatch(line -> line.status() == SubtaskStatus.SUCCEEDED);
         if (waited.ended()) {
+            if (lines.stream().anyMatch(line -> line.status() == SubtaskStatus.FAILED)) {
+                return Optional.of(waited.delivered() ? McpToolService.FAILED_NEXT : LATER_NOTE);
+            }
             if (!succeeded) {
                 return Optional.of(NO_RESULT_NOTE);
             }
@@ -310,7 +313,7 @@ public class McpWorkTools {
                 item.put("after", line.after());
             }
             if (line.result() != null) {
-                item.put("output", line.result());
+                item.put(line.status() == SubtaskStatus.FAILED ? "error" : "output", line.result());
             }
             if (line.asking() != null) {
                 item.put("ask", ASK_LABELS.get(AskState.OPEN));
@@ -361,6 +364,7 @@ public class McpWorkTools {
             case AGENT_UNAVAILABLE, AGENT_DISABLED -> "맡기지 않고 직접 처리하거나 다른 에이전트에 맡긴다";
             case NOT_FOUND -> "agent_status 를 인자 없이 불러 번호를 다시 읽는다";
             case APPROVED_RUNNING -> "승인한 작업이 끝난 뒤 다시 부른다";
+            case REDELEGATION_LIMIT -> "더 맡기지 않고 직접 할 수 있는 만큼 한 뒤 못 한 것과 까닭을 사용자에게 말한다";
             default -> "고쳐서 다시 부른다";
         };
         return McpToolService.jsonFailure(failureBody(created.refusal().name(), created.detail()), ToolFailureText.alternative(created.detail(), next));

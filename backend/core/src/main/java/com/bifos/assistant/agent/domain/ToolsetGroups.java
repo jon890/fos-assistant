@@ -33,7 +33,7 @@ public final class ToolsetGroups {
 
     private static Set<String> group(String key) {
         List<String> names = GROUPS.get(key);
-        if (names == null || names.isEmpty()) {
+        if (names == null || ("sandboxed".equals(key) && names.isEmpty())) {
             throw new IllegalStateException(RESOURCE + " 에 " + key + " 목록이 없다");
         }
         Set<String> unique = new LinkedHashSet<>(names);

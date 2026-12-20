@@ -1,9 +1,14 @@
 package com.bifos.assistant.usage.execution.application;
 
+import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.infra.LoginJudgeExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -11,20 +16,20 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 로그인 판단 실행 줄의 표시를 다룬다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」).
  *
- * <p>판단 실행은 Control Plane 이 정한 session 으로 돌고, 부르는 쪽이 줄을 만든 뒤 Hermes 에 보내기 전에 판단 표시를 커밋한다. 도구 판정은 이 표시로 그 session 의
- * 도구 호출을 실행 줄의 상태와 상관없이 거절한다(설계 DECISION32). 지운 때는 Hermes 쪽 기록을 지운 뒤에 적는다. 도구 판정이
- * 기대므로 실행 기록 서비스에 기대지 않는다.
+ * <p>판단 실행은 Control Plane 이 정한 session 으로 돌고, 부르는 쪽이 줄을 만든 뒤 Hermes 에 보내기 전에 판단 표시를 커밋한다. 이 표시는 판단 기록 정리와 끝난 판단 session 의 도구 차단에 사용한다. 지운 때는 Hermes 쪽 기록을 지운 뒤에 적는다. 도구 판정이 기대므로 실행 기록 서비스에 기대지 않는다.
  */
 @Service
 @RequiredArgsConstructor
 public class LoginJudgeExecutions {
 
     private final LoginJudgeExecutionRepository judges;
+    private final AgentExecutionRepository executions;
+    private final ExecutionEventRepository events;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
 
-    /** 판단 실행으로 적고 커밋한다. Hermes 에 보내기 전에 불러 도구 판정이 도는 중에 읽게 한다. */
+    /** 판단 실행으로 적고 커밋한다. Hermes 에 보내기 전에 불러 기록 정리와 도구 판정에서 읽게 한다. */
     public void markJudge(Long executionId) {
         transactions.executeWithoutResult(status -> judges.markJudge(executionId));
     }
@@ -42,6 +47,40 @@ public class LoginJudgeExecutions {
         }
         long found = profileName == null ? judges.countJudgeSessionsInAnyProfile(root, session) : judges.countJudgeSessions(profileName, root, session);
         return found > 0;
+    }
+
+
+    /** 도구 기록이 늦게 와도 다른 실행에 붙이지 않도록 고유한 판단 session 으로 찾는다. */
+    public Optional<Long> judgeExecutionId(String profileName, String rootSessionId, String sessionId) {
+        List<Long> ids = judges.findJudgeSessionIds(profileName, rootSessionId, sessionId);
+        return ids.size() == 1 ? Optional.of(ids.getFirst()) : Optional.empty();
+    }
+
+
+    /** 판단의 도구 이름과 성공 여부만 남긴다. 입력·답·인자·오류 원문은 받지 않는다. */
+    public boolean recordTool(Long executionId, String sessionId, String toolCallId, String toolName, boolean failed, Long durationMs) {
+        if (toolCallId == null || toolCallId.isBlank() || toolCallId.length() > ExecutionEvent.TOOL_CALL_ID_LIMIT
+            || toolName == null || toolName.isBlank() || toolName.length() > ExecutionEvent.TOOL_NAME_LIMIT) {
+            return false;
+        }
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            if (executions.lockById(executionId).isEmpty() || events.existsByExecutionIdAndHermesSessionIdAndToolCallIdAndEventType(
+                executionId, sessionId, toolCallId, ExecutionEventType.TOOL_COMPLETED)) {
+                return false;
+            }
+            events.save(ExecutionEvent.builder()
+                .executionId(executionId)
+                .sequence(events.firstNegativeSequence(executionId) - 1)
+                .eventType(ExecutionEventType.TOOL_COMPLETED)
+                .hermesSessionId(sessionId)
+                .toolCallId(toolCallId)
+                .toolName(toolName)
+                .failed(failed)
+                .durationMs(durationMs)
+                .occurredAt(clock.instant())
+                .build());
+            return true;
+        }));
     }
 
 

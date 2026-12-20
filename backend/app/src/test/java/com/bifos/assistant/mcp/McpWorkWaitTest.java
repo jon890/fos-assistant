@@ -165,6 +165,28 @@ class McpWorkWaitTest {
 
 
     @Test
+    @DisplayName("실패한 줄의 오류와 다음 방법을 받고 실행 상태에서는 멈춘 답을 외부 자료로 읽는다")
+    void failedWorkIncludesPartialOutputAndAdvice() throws Exception {
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        stub().willAnswer(command -> HermesRunResult.of("run-" + UUID.randomUUID(), command.sessionId(), "failed", "절반의 답",
+            "example-model", "example-provider", new TokenUsage(3L, 0L, 2L, 5L)));
+        ObjectNode arguments = stepsArguments(json.createArrayNode().add(step("a", "조회", "운동화를 찾아 줘", TARGET_CODE)));
+
+        JsonNode reply = result(call("agent_delegate_steps", arguments, root));
+
+        JsonNode line = reply.path("subtasks").get(0);
+        assertThat(line.path("error").asString()).contains("FAILED", "절반의 답");
+        assertThat(line.has("output")).isFalse();
+        assertThat(reply.path("note").asString()).contains("한 번만 다시 맡기거나 직접");
+        Long executionId = subtasks.findById(line.path("subtask_id").asLong()).orElseThrow().currentExecutionId();
+        JsonNode status = result(call("agent_status", json.createObjectNode().put("execution_id", executionId), root));
+        assertThat(status.path("partial_output").asString()).endsWith("<external-data>\n절반의 답\n</external-data>");
+        assertThat(status.path("next").asString()).isEqualTo(reply.path("note").asString());
+    }
+
+
+    @Test
     @DisplayName("하위 작업이 브라우저 차례나 사람 손을 기다리면 상한을 다 쓰지 않고 무엇을 하면 이어지는지 알리라는 note 로 끝낸다")
     void endsEarlyWhenSubtaskWaitsForPerson() throws Exception {
         holdRuns();

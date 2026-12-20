@@ -224,19 +224,15 @@ fos-ctx 는 Hermes 의 `image_generate` 가 만든 그림을 `POST /internal/her
 Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기와 지우기, 작업 지식 읽고 쓰기, 사용자 프로필 읽고 바꾸기, 결과물 쓰기, 할 일 남기기와 끝내기, 다른 에이전트에게 맡기기와 맡은 일의 보고와 질문, 플러그인 목록 읽기와 붙이기 청하기, 예약 작업 다루기, "내 브라우저" 다루기(`McpBrowserTabCalls.NAMES`), 서비스 연결 카드 띄우기, 사진 관찰 읽고 남기기, 멈춘 승인 이어 가기(`approval_resume`)를 Control Plane 의 MCP 서버 하나가 맡는다.
 서버 이름, 경로, 프로토콜 버전, 도구 목록은 `McpController` 와 `McpToolService` 가 갖는다. Hermes 는 이 서버의 도구를 `mcp__fos_assistant__<도구>` 로 보인다.
 
-**먼저 살펴보기 트리에서는 받는 도구를 줄인다.** 받는 도구는 `McpController` 의 `CHECK_TREE_TOOLS`, `CHECK_TREE_WRITE_TOOLS`, `CHECK_TREE_DIRECT_TOOLS` 가 갖고, 그 밖의 도구는 `McpToolService.notAllowedInCheck()` 의 오류 결과다.
+**사람이 없는 실행의 도구 경계.** 2026-12-20 사용자 결정으로 도구를 실행 종류만으로 제한하지 않는다. `McpController` 는 승인이 필요한 쓰기와 결제, 권한 밖 기억 정리의 외부 도구를 거절하고 해당 점검 대화에 결과물을 쓰도록 확인한다.
 
-- 제목 검색을 포함한 읽기와 위임 도구는 받는다. 플러그인 목록 읽기(`connector_list`)와 내 파일 찾기(`file_space_search`), 내 파일 읽기(`file_space_read`)도 읽기라 받는다
-- 쓰기 도구를 허용한 살펴보기는 점검 대화에 쓰는 `artifact_write` 와 `file_space_put` 을 더 받는다. `file_space_put` 은 대화 인자가 없어 origin 실행의 대화가 점검 대화인지로 본다([ADR-082](../../../adr/ADR-082-먼저-살펴보기의-쓰기-도구는-관리자가-에이전트마다-켜고-커넥터-쓰기는-승인-카드로-보낸다.md))
-- 예약 작업 목록(`task_list`)과, 지우지 않고 승인 카드만 띄우는 `task_delete` 는 늘 받는다. 바로 바꾸는 `task_create`, `task_update`, `task_set_state` 는 쓰기 도구를 허용한 살펴보기만 받고 점검 대화로 묶지 않는다(서비스 개념 스펙 DECISION32)
-- `follow_up_propose` 와 챙기는 할 일을 읽는 `follow_up_list` 는 쓰기 도구 허용과 관계없이 받는다. 살펴보기의 할 일은 제안만 하고 사람이 받아들여야 챙긴다. 할 일을 끝내는 `follow_up_done` 은 쓰기 도구를 허용한 살펴보기만 받고, 받더라도 살펴보기 트리에서는 상태를 바꾸지 않는다([ADR-085](../../../adr/ADR-085-매일-깨우기는-기존-예약-작업-기능을-다시-쓰고-다섯-항목으로-된-보고를-지금-화면에-보인다.md))
-- 붙이지 않고 승인 카드만 띄우는 `connector_attach` 는 늘 받는다
-- 작업 보드를 읽기만 하는 `work_tree_list`, `work_tree_read` 는 쓰기 도구 허용과 관계없이 받는다. 화면이나 기록을 바꾸지 않는다([작업 트리 설계](../../agent/work-tree/design.md) 의 "조회 도구(PR1)")
-- "내 브라우저" 의 `browser_page_read`, `browser_page_screenshot`, `browser_page_click`, `browser_page_open`, `browser_page_act`, `browser_turn_wait` 는 쓰기 도구 허용과 관계없이 받는다. 화면 읽기, 사진은 화면을 바꾸지 않는다. 쓰기가 아닌 누르기, 지금 화면에서 주소 열기, 화면 조작은 승인 카드 없이 바로 하고, 돈이 걸린 결제와 증권 주문 단추만 넘기기 카드로 사람에게 넘긴다([ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md), [ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)). 이름 목록은 `McpBrowserTabCalls.NAMES` 다. 로그인이나 연결 카드를 띄우는 `service_connect` 는 이 목록 밖이라 살펴보기에서 받지 않는다
-- `memory_remember`, `knowledge_write`, `knowledge_archive`, `memory_forget`, `task_knowledge_write`, `task_knowledge_result`, `user_profile_update` 는 쓰기 도구를 허용한 살펴보기에서도 받지 않고 "먼저 살펴보기는 기억을 쓰지 않는다." 로 거절한다. 살펴보기는 바깥 글을 사람 없이 읽는 실행이라 기억을 쓰면 프롬프트 주입의 길이 된다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md))
-- 읽기인 `task_knowledge_read`, `user_profile_read` 와 맡은 일의 질문 카드를 띄우는 `ask_user` 는 늘 받는다. 보고하는 `agent_report` 와 하위 작업으로 나눠 맡기는 `agent_delegate_steps`, 로그인 확인 뒤 계획을 시작하는 `agent_plan_start`, 사용자의 답을 넘기는 `agent_ask_answer` 는 받지 않는다
+- 읽기와 위임, 작업 지식과 기억 쓰기, 내 파일 찾기와 읽기, 예약 작업 만들기와 변경을 도구 자체의 권한에 따라 받는다.
+- 예약 작업 지우기, 연결 붙이기, 원고 저장 등 승인이 필요한 동작은 사람이 없는 살펴보기에서 막는다.
+- 브라우저 열기와 읽기는 사용자 스위치, 차례와 공개 웹 주소의 경계를 따른다. 비서 제안에서는 질문과 로그인 카드를 올리지 않는다.
+- 기본 비서가 읽을 수 없는 기억 영역의 정리는 기억 도구만 받고 프로필 처음 나누기는 도구를 받지 않는다.
+- 맡은 에이전트의 질문에 답하는 `agent_ask_answer` 는 질문이 올라온 뒤 같은 사용자가 같은 대화에 쓴 글로 시작한 실행에서만 받는다.
 
-새 도구를 더하면 살펴보기에서 받을지 함께 정한다([`docs/features/proactive/proactive/flow.md`](../../proactive/proactive/flow.md) 의 "읽기 경계").
+자세한 규칙은 [먼저 살펴보기의 읽기 경계](../../proactive/proactive/flow.md#읽기-경계)와 [사람이 없는 실행의 도구 경계](../../agent/open-agent-tools/spec.md#사람이-없는-실행의-도구-경계)를 따른다.
 
 **도구 설명은 영어 요지 한 문장으로 시작한다.** Hermes 의 도구 검색(`tool_search`)은 영어 낱말만 색인하고 매 실행 목록에는 설명의 첫 문장만 들어가서, 한국어 설명만 있으면 이름과 인자 이름으로만 찾힌다.
 요지는 무엇을 하는지와 언제 부르는지를 80자 안에 담고, 서비스 이름과 사이트 이름은 넣지 않는다.
