@@ -585,10 +585,22 @@ export function createRuntimeRoutes(
       return send(response, 200, {
         object: "list",
         platform: "api_server",
-        data: TOOLSET_CATALOG.map((toolset) => ({
-          ...toolset,
-          enabled: enabled.has(toolset.name),
-        })),
+        data: [
+          ...TOOLSET_CATALOG.map((toolset) => ({
+            ...toolset,
+            enabled: enabled.has(toolset.name),
+          })),
+          ...(state.unknownMcpProfile === profile
+            ? [
+                {
+                  name: "unknown-mcp",
+                  label: "Unknown MCP",
+                  description: "미등록 MCP 서버",
+                  enabled: true,
+                },
+              ]
+            : []),
+        ],
       });
     }
     const modelMatch = MODEL_OPTIONS_PATH.exec(path);
