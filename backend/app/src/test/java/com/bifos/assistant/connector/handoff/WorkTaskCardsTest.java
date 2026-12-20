@@ -715,6 +715,7 @@ class WorkTaskCardsTest {
         Long workId = work(1, List.of(List.of())).getFirst().workId();
         jdbc.update("UPDATE delegated_subtask SET status = 'FAILED', work_finished_at = ?, start_failure_pending = TRUE WHERE id = ?",
             Timestamp.from(NOW), workId);
+        clock.advance(Duration.ofSeconds(31));
         assertThat(onlyCard().summarizing()).isTrue();
 
         jdbc.update("UPDATE delegated_subtask SET start_failure_pending = FALSE, start_failure_receiver_id = ? WHERE id = ?", answer.id(), workId);
@@ -729,6 +730,7 @@ class WorkTaskCardsTest {
         AgentExecution run = execution(answer, row, NOW.minusSeconds(10), NOW.minusSeconds(5), ExecutionStatus.FAILED);
         jdbc.update("UPDATE delegated_subtask SET status = 'FAILED', current_execution_id = ?, work_finished_at = ? WHERE id = ?",
             run.id(), Timestamp.from(NOW), row.id());
+        clock.advance(Duration.ofSeconds(31));
         assertThat(onlyCard().summarizing()).isTrue();
 
         jdbc.update("UPDATE agent_execution SET result_delivered_at = ?, result_received_by_execution_id = ? WHERE id = ?",
