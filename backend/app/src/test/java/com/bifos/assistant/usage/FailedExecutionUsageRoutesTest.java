@@ -38,6 +38,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConversationTierChoice;
+import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.pricing.domain.CatalogPrice;
@@ -84,6 +85,9 @@ class FailedExecutionUsageRoutesTest {
 
     @Autowired
     ExecutionRecorder recorder;
+
+    @Autowired
+    ExecutionOutputs outputs;
 
     @Autowired
     AppUserRepository users;
@@ -251,7 +255,11 @@ class FailedExecutionUsageRoutesTest {
         assertThat(execution.pricingVersion()).isEqualTo(PRICING_VERSION);
         assertThat(execution.finishedAt()).isNotNull();
         assertThat(execution.latencyMs()).isNotNegative();
-        assertThat(execution.outputText()).isNull();
+        if (execution.delegationKey() == null) {
+            assertThat(execution.outputText()).isNull();
+        } else {
+            assertThat(outputs.open(execution)).as("맡긴 실행만 중간 답을 보존한다").isEqualTo("끝나지 않은 답");
+        }
         assertThat(events.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(List.of(execution.id())))
             .satisfiesExactly(
                 started -> assertThat(started.eventType()).isEqualTo(ExecutionEventType.RUN_STARTED),

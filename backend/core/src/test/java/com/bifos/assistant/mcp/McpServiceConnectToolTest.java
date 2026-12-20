@@ -1,5 +1,8 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,7 +56,7 @@ class McpServiceConnectToolTest {
     private final BrowserToolAccess access = mock(BrowserToolAccess.class);
     private final BrowserToolSites toolSites = mock(BrowserToolSites.class);
     private final BrowserRunFrames runFrames = mock(BrowserRunFrames.class);
-    private final McpServiceConnectTool tool = new McpServiceConnectTool(owners, requests, control, access, TestBrowserScopes.none(), toolSites, runFrames, RESOURCES);
+    private final McpServiceConnectTool tool = new McpServiceConnectTool(owners, requests, control, access, TestBrowserScopes.none(), toolSites, runFrames, new McpBrowserRetries(), RESOURCES);
     private McpCaller caller;
 
 
@@ -261,5 +264,17 @@ class McpServiceConnectToolTest {
     @SuppressWarnings("unchecked")
     private static String text(Map<String, Object> result) {
         return ((List<Map<String, Object>>)result.get("content")).get(0).get("text").toString();
+    }
+
+
+    @Test
+    @DisplayName("서비스 연결의 브라우저 용량 부족은 2초 뒤 한 번만 다시 안내한다")
+    void retriesCapacityOnce() {
+        String url = "https://timetreeapp.com/";
+        when(requests.connect(OWNER, 31L, url, true, true)).thenThrow(new ApiException(ErrorCode.BROWSER_CAPACITY, "capacity"));
+        var request = new ServiceConnectRequest(url, true);
+
+        assertThat(text(tool.connect(caller, request))).contains("\"retry_after_seconds\":2", "\"remaining_attempts\":1");
+        assertThat(text(tool.connect(caller, request))).contains("retry_exhausted");
     }
 }

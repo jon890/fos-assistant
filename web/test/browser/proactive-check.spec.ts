@@ -27,9 +27,9 @@ async function putTools(page: Page, enabled: string[]) {
     );
 }
 
-/** 허용된 도구만 켠다. 분야 지침 스킬은 올리지 않는다. 살펴보기는 스킬 없이 돈다. `extraTools` 는 허용 목록 밖의 도구다. */
-async function prepare(page: Page, extraTools: string[] = []) {
-  await putTools(page, ["skills", ...extraTools]);
+/** 분야 지침 스킬은 올리지 않는다. 살펴보기는 스킬 없이 돈다. */
+async function prepare(page: Page) {
+  await putTools(page, ["skills"]);
 }
 
 /** 에이전트 화면에서 살펴보기를 시작하고, 화면이 다시 읽은 마지막 살펴보기 줄이 끝난 상태가 될 때까지 기다린다. */
@@ -118,11 +118,13 @@ async function restore(page: Page) {
   });
 }
 
-test("허용되지 않은 도구가 켜져 있으면 까닭을 알리고 단추를 끈다", async ({
+test("미등록 MCP 서버가 켜져 있으면 까닭을 알리고 단추를 끈다 @both", async ({
   page,
+  hermes,
 }) => {
   try {
-    await prepare(page, ["cronjob"]);
+    await prepare(page);
+    await hermes.setUnknownMcp(AGENT_CODE);
     await page.goto(`/agents/${AGENT_CODE}`);
 
     const check = section(page);
@@ -139,6 +141,7 @@ test("허용되지 않은 도구가 켜져 있으면 까닭을 알리고 단추�
     ).toBeVisible();
     await expect(check.getByText("점검 대화 열기")).toHaveCount(0);
   } finally {
+    await hermes.setUnknownMcp();
     await restore(page);
   }
 });
@@ -192,8 +195,9 @@ test("매일 깨우기는 처음에는 꺼져 있고 한국 시간으로 시각�
   }
 });
 
-test("켜진 깨우기가 도구 변경으로 막혀도 사용자가 끌 수 있다", async ({
+test("켜진 깨우기가 미등록 MCP 서버 때문에 막혀도 사용자가 끌 수 있다 @both", async ({
   page,
+  hermes,
 }) => {
   try {
     await prepare(page);
@@ -202,10 +206,13 @@ test("켜진 깨우기가 도구 변경으로 막혀도 사용자가 끌 수 있
       { data: { enabled: true, time: "08:30" } },
     );
     expect(enabled.ok()).toBeTruthy();
-    await putTools(page, ["skills", "cronjob"]);
+    await hermes.setUnknownMcp(AGENT_CODE);
     await page.goto(`/agents/${AGENT_CODE}`);
 
     const check = section(page);
+    await expect(
+      check.getByRole("button", { name: "지금 살펴보기" }),
+    ).toBeDisabled();
     const toggle = check.getByRole("switch", { name: "매일 깨우기 사용" });
     await expect(toggle).toHaveAttribute("aria-checked", "true");
     await expect(toggle).toBeEnabled();
@@ -220,6 +227,7 @@ test("켜진 깨우기가 도구 변경으로 막혀도 사용자가 끌 수 있
     expect((await saved).ok()).toBeTruthy();
     await expect(toggle).toHaveAttribute("aria-checked", "false");
   } finally {
+    await hermes.setUnknownMcp();
     await restore(page);
   }
 });

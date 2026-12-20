@@ -99,7 +99,7 @@ class PurchaseOriginsTest {
 
 
     @Test
-    @DisplayName("사람이 시작한 계획의 현재 하위 작업만 구매를 준비하고 자동 시작한 계획은 거절한다")
+    @DisplayName("구매로 표시해 시작한 계획의 현재 하위 작업만 구매를 준비하고, 구매 표시가 없는 계획은 사람이 시작했어도 거절한다")
     void requiresActivePlanAndCurrentAttempt() {
         var child = run(6L);
         when(child.parentExecutionId()).thenReturn(1L);
@@ -126,6 +126,8 @@ class PurchaseOriginsTest {
         assertThat(origins.startedPlan(6L)).as("일반 계획의 조건 입력은 구매 준비 동의가 아니다").isFalse();
         when(plans.read(task)).thenReturn(Optional.of(draft.withPurchasePreparation().withStart(null, null, true)));
         assertThat(origins.startedPlan(6L)).isTrue();
+        when(plans.read(task)).thenReturn(Optional.of(draft.withPurchasePreparation().withStart(null, null, false)));
+        assertThat(origins.startedPlan(6L)).as("서버가 바로 시작한 구매 계획도 주문서까지 준비한다").isTrue();
         when(plans.read(task)).thenReturn(Optional.of(new WorkPlan(WorkPlan.VERSION, List.of(), List.of(), List.of(), false, null, false, null, null, null)));
         assertThat(origins.startedPlan(6L)).as("기존 데이터의 시작 요청은 사람이 눌러 생겼다").isTrue();
         when(task.currentExecutionId()).thenReturn(8L);

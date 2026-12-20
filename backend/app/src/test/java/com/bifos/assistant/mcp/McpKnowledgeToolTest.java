@@ -233,7 +233,7 @@ class McpKnowledgeToolTest {
 
 
     @Test
-    @DisplayName("하루 정리 트리는 기억 도구 다섯만 받고 할 일 제안, 에이전트 목록 같은 다른 Control Plane 도구는 거절한다")
+    @DisplayName("권한 밖 기억을 읽는 정리 트리는 기억 도구를 받고 다른 Control Plane 도구는 거절한다")
     void organizeTreeAcceptsOnlyMemoryTools() throws Exception {
         ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.MEMORY_ORGANIZE, false, Instant.now());
         check.recordTargetCollection("knowledge");
@@ -268,18 +268,17 @@ class McpKnowledgeToolTest {
 
 
     @Test
-    @DisplayName("비서 제안 트리는 맡길 곳 목록과 사이트 요령을 읽고 기억 쓰기, 브라우저 도구, 질문 카드는 거절한다")
-    void suggestTreeAcceptsReadsAndRejectsRestrictedTools() throws Exception {
+    @DisplayName("비서 제안 트리는 맡길 곳 목록, 작업 목록과 사이트 요령을 읽고 질문 카드는 막는다")
+    void suggestTreeAcceptsReadsAndRejectsAsk() throws Exception {
         TestPlaybookData.seed(jdbc);
         ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.TASK_SUGGEST, false, Instant.now());
         check.attachRoot(run.id(), null);
         checks.save(check);
 
-        for (String tool : List.of("memory_remember", "knowledge_write", "follow_up_propose", "ask_user", "task_list", "browser_page_read")) {
-            JsonNode result = call(tool, json.createObjectNode());
-            assertThat(result.path("isError").asBoolean()).as(tool).isTrue();
-            assertThat(text(result)).as(tool).startsWith("먼저 살펴보기에서는 쓸 수 없는 도구");
-        }
+        JsonNode ask = call("ask_user", json.createObjectNode());
+        assertThat(ask.path("isError").asBoolean()).isTrue();
+        assertThat(text(ask)).startsWith("먼저 살펴보기에서는 쓸 수 없는 도구");
+        assertThat(call("task_list", json.createObjectNode()).path("isError").asBoolean()).isFalse();
         JsonNode search = call("memory_search", json.createObjectNode().put("query", "이사"));
         assertThat(search.path("isError").asBoolean()).isFalse();
         JsonNode agents = call("agent_list", json.createObjectNode());
@@ -294,8 +293,8 @@ class McpKnowledgeToolTest {
 
 
     @Test
-    @DisplayName("먼저 살펴보기와 처음 채우기 트리는 기억과 지식을 쓰지 않는다")
-    void checkTreesDoNotWriteMemory() throws Exception {
+    @DisplayName("먼저 살펴보기와 처음 채우기 트리는 기억 및 지식 쓰기 도구 자체의 판정을 따른다")
+    void checkTreesUseMemoryWritePolicies() throws Exception {
         asked("이사 끝났어");
         call("knowledge_write", write("moving", "이사 준비", "다음 달 이사"));
         Long currentId = only().id();
@@ -308,14 +307,13 @@ class McpKnowledgeToolTest {
                 call("knowledge_write", write("shopping", "장보기", "금요일에 장보기")),
                 call("knowledge_archive", json.createObjectNode().put("memory_id", currentId)),
                 call("memory_remember", json.createObjectNode().put("title", "선호").put("content", "표로 정리")))) {
-                assertThat(result.path("isError").asBoolean()).isTrue();
-                assertThat(text(result)).startsWith("먼저 살펴보기는 기억을 쓰지 않는다.");
+                assertThat(text(result)).doesNotContain("먼저 살펴보기는 기억을 쓰지 않는다.");
             }
             checks.delete(check);
         }
 
-        assertThat(memories.findAll()).filteredOn(memory -> dad.id().equals(memory.ownerUserId())).hasSize(1);
-        assertThat(memories.findById(currentId).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(memories.findAll()).filteredOn(memory -> dad.id().equals(memory.ownerUserId()))
+            .anySatisfy(memory -> assertThat(memory.title()).isEqualTo("장보기"));
     }
 
 

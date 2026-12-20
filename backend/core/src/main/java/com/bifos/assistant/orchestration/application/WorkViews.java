@@ -3,6 +3,7 @@ package com.bifos.assistant.orchestration.application;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.orchestration.application.dto.WorkLine;
+import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.application.dto.WorkSubtaskView;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -17,10 +18,12 @@ import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import java.util.List;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.domain.DelegationFailureText;
 import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.orchestration.domain.SubtaskReport;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.util.ArrayList;
@@ -55,6 +58,7 @@ public class WorkViews {
     private final ObjectMapper json;
     private final SubtaskReportProperties reportProperties;
     private final DelegatedAsks asks;
+    private final SubtaskWaits waits;
     private final Clock clock;
 
 
@@ -117,7 +121,9 @@ public class WorkViews {
                 row.workFinishReason(),
                 row.createdAt(),
                 texts.title(row),
-                report(row).orElse(null), row.startRequestedAt(), row.movedAt()))
+                report(row).filter(found -> row.status() != SubtaskStatus.SUCCEEDED || !Boolean.FALSE.equals(found.achieved())
+                    || Objects.equals(found.executionId(), row.resultExecutionId())).orElse(null),
+                row.startRequestedAt(), row.movedAt(), row.startFailurePending()))
             .toList();
     }
 
@@ -185,9 +191,21 @@ public class WorkViews {
                 row.status(),
                 row.dependsOn(),
                 row.currentExecutionId(),
-                resultMaxChars > 0 && row.status() == SubtaskStatus.SUCCEEDED ? ExternalData.wrap(clip(resultOf(row), resultMaxChars)) : null,
+                lineResult(row, resultMaxChars),
                 asking(row)))
             .toList();
+    }
+
+
+    private String lineResult(DelegatedSubtask row, int maxChars) {
+        if (maxChars <= 0) {
+            return null;
+        }
+        return switch (row.status()) {
+            case SUCCEEDED -> ExternalData.wrap(clip(resultOf(row), maxChars));
+            case FAILED -> failureOf(row, maxChars).orElse("하위 작업을 시작하지 못했다.");
+            default -> null;
+        };
     }
 
 
@@ -245,6 +263,42 @@ public class WorkViews {
             }
         }
         return String.join("\n\n", parts);
+    }
+
+
+    /**
+     * 실패했거나 목표를 이루지 못한 그 줄의 마지막 시도가 못 한 까닭이다. 다시 하는 시도의 입력과 일의 결과 답이 같은 글을 쓴다
+     * (docs/features/agent/multi-task-card/design.md 의 「실패한 하위 작업 다시 하기」). 오류로 끝났으면 코드와 뜻, 멈추기 전까지 쓴 답이 있으면 그
+     * 일부이고, 목표를 이루지 못했다고 보고했으면 보고한 까닭이다. 실행 없이 끝났으면 시작하지 못한 까닭이다. 맡은 에이전트가 쓴 글은 감싼다. 사람의 고침
+     * 앞의 실행은 옛 지시의 것이라 보지 않는다.
+     *
+     * @return 남은 까닭이 없으면 빈 값
+     */
+    Optional<String> failureOf(DelegatedSubtask row, int maxChars) {
+        Optional<String> cause = attemptFailure(row, maxChars);
+        Optional<String> note = waits.noRetryReason(row.id(), row.queuedAt());
+        return cause.map(reason -> note.map(text -> reason + "\n" + text).orElse(reason)).or(() -> note);
+    }
+
+
+    /** 승인 상태가 실제 시도의 실패 이유를 가리지 않도록 따로 읽는다. */
+    private Optional<String> attemptFailure(DelegatedSubtask row, int maxChars) {
+        AgentExecution last = subtaskExecutions.findLastEndedOwn(row.id());
+        Optional<SubtaskReport> report = report(row);
+        if (last == null || last.startedAt().isBefore(row.queuedAt())
+            || report.filter(found -> found.executionId() == null && found.reportedAt() != null && !found.reportedAt().isBefore(last.finishedAt())).isPresent()) {
+            return report.filter(found -> found.executionId() == null).map(SubtaskReport::summary)
+                .filter(reason -> reason != null && !reason.isBlank())
+                .map(reason -> "실행을 시작하지 못했다: " + reason);
+        }
+        if (last.status() == ExecutionStatus.FAILED) {
+            String partial = nonNull(outputs.open(last));
+            return Optional.of("실행이 오류로 끝났다. " + DelegationFailureText.of(last.errorCode())
+                + (partial.isBlank() ? "" : "\n멈추기 전까지 쓴 답:\n" + ExternalData.wrap(clip(partial, maxChars))));
+        }
+        return report.filter(found -> last.id().equals(found.executionId()) && Boolean.FALSE.equals(found.achieved()))
+            .map(found -> "맡은 에이전트가 목표를 이루지 못했다고 보고했다." + (found.summary() == null || found.summary().isBlank() ? ""
+                : " 보고한 까닭:\n" + ExternalData.wrap(clip(found.summary(), maxChars))));
     }
 
 

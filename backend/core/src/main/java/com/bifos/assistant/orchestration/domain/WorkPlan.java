@@ -70,9 +70,12 @@ public record WorkPlan(int v, List<Question> questions, List<String> known, List
     }
 
 
-    /** 이전 자료는 시작 단추가 구매 준비를 맡겼다. 새 자료는 구매로 표시한 계획에서 사람이 시작해야 한다. */
+    /**
+     * 시작한 이 계획이 주문서 준비를 맡긴 것인가. 구매로 표시한 계획이면 서버가 시작했어도 같다(스펙 DECISION33 의 2026-12-18 개정). 사람 대화에서 온
+     * 실행인지와 결제 최종 단추를 사람이 누르는지는 부르는 쪽이 따로 본다. 표시가 없는 이전 자료는 시작 단추가 맡긴 것이다.
+     */
     public boolean allowsLegacyPurchasePreparation() {
-        return purchasePreparation == null ? humanStarted() : purchasePreparation && Boolean.TRUE.equals(startedByHuman);
+        return purchasePreparation == null ? humanStarted() : purchasePreparation;
     }
 
 

@@ -223,6 +223,7 @@ export function hermesToolsets(root: string): HermesToolsets {
       groups.unattended_blocked,
       NAME,
       "unattended_blocked",
+      true,
     ),
   };
 }
@@ -298,6 +299,7 @@ export function releaseJson(release: Release): string {
       toolsets.unattended_blocked,
       NAME,
       "hermes_toolsets.unattended_blocked",
+      true,
     ),
   };
   const {

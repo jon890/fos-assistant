@@ -1,3 +1,4 @@
+import { fetchWithRetry, readFailure } from "../../retry.ts";
 import {
   ALLOWED_CALLS,
   API_BASE,
@@ -71,6 +72,7 @@ export interface GithubResponse {
   /** 응답의 Link 머리말이 다음 쪽을 가리키는가. */
   hasNext: boolean;
   rateLimited: boolean;
+  retry?: ReturnType<typeof readFailure>;
 }
 
 export interface RequestOptions {
@@ -127,7 +129,7 @@ export class GithubCall {
         stage,
         reason: "deadline",
       });
-    return AbortSignal.timeout(Math.min(this.github.timeoutMs, remaining));
+    return Math.min(this.github.timeoutMs, remaining);
   }
 
   /**
@@ -160,11 +162,11 @@ export class GithubCall {
         String(value),
       ]),
     ).toString();
-    const signal = this.timeout("api");
+    const timeoutMs = this.timeout("api");
     let response: Response;
     clearProxyEnvironment();
     try {
-      response = await fetch(
+      response = await fetchWithRetry(
         `${this.github.apiBase}${path}${query ? `?${query}` : ""}`,
         {
           method,
@@ -182,7 +184,7 @@ export class GithubCall {
               ? undefined
               : JSON.stringify(options.body),
           redirect: "manual",
-          signal,
+          timeoutMs,
         },
       );
     } catch (error) {
@@ -213,6 +215,7 @@ export class GithubCall {
     }
     return {
       status: response.status,
+      retry: readFailure(method, response),
       data,
       hasNext: /rel="next"/.test(response.headers.get("link") ?? ""),
       rateLimited:
@@ -244,10 +247,20 @@ export class GithubCall {
     if (status === 401)
       return new GithubError("GITHUB_UNAUTHORIZED", diagnostic);
     if (response.rateLimited)
-      return new GithubError("GITHUB_RATE_LIMITED", diagnostic);
+      return new GithubError(
+        "GITHUB_RATE_LIMITED",
+        diagnostic,
+        false,
+        response.retry,
+      );
     // 5xx 로 끝난 쓰기는 GitHub 이 처리했을 수 있다.
     if (status >= 500)
-      return new GithubError("GITHUB_UNAVAILABLE", diagnostic, write);
+      return new GithubError(
+        "GITHUB_UNAVAILABLE",
+        diagnostic,
+        write,
+        response.retry,
+      );
     const repoMatters =
       status === 403 ||
       status === 404 ||
@@ -299,8 +312,18 @@ export class GithubCall {
     if (response.status === 401)
       return new GithubError("GITHUB_UNAUTHORIZED", diagnostic);
     if (response.rateLimited)
-      return new GithubError("GITHUB_RATE_LIMITED", diagnostic);
-    return new GithubError("GITHUB_UNAVAILABLE", diagnostic);
+      return new GithubError(
+        "GITHUB_RATE_LIMITED",
+        diagnostic,
+        false,
+        response.retry,
+      );
+    return new GithubError(
+      "GITHUB_UNAVAILABLE",
+      diagnostic,
+      false,
+      response.retry,
+    );
   }
 
   private async visible(repo: string) {

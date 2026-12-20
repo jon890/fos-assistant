@@ -1,5 +1,13 @@
 package com.bifos.assistant.mcp;
 
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.plan.application.McpPlanTools;
+import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
+import com.bifos.assistant.orchestration.application.WorkDelegations;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import java.util.Map;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -61,16 +69,15 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
         long id = plan.path("work_id").asLong();
 
         assertThat(plan.path("status").asString()).isEqualTo("WAITING");
-        assertThat(plans.views(user.id(), run.conversationId())).singleElement()
-            .satisfies(view -> assertThat(view.plan().purchaseApprovalRequired()).isFalse());
+        assertThat(plans.views(user.id(), run.conversationId())).singleElement();
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(id)).extracting(DelegatedSubtask::purchaseScope)
             .containsExactly(null, PurchaseScope.PREPARE);
     }
 
 
     @Test
-    @DisplayName("기존 구매 방식에서 주문서 준비 단계가 들어간 계획은 조건이 갖춰져도 사람이 시작할 때까지 기다린다")
-    void waitsForHumanBeforePreparingPurchase() throws Exception {
+    @DisplayName("기존 구매 방식에서도 주문서 준비 단계가 든 계획은 사람이 단추를 누르지 않아도 바로 대기열에 들어가고 주문 준비를 맡긴 계획으로 남는다")
+    void startsPurchasePreparationWithoutApproval() throws Exception {
         String root = McpCallSigner.newRoot();
         var origin = turn(root);
         jdbc.update("UPDATE conversation SET purpose = 'ROOM' WHERE id = ?", origin.conversationId());
@@ -79,13 +86,14 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
 
         JsonNode planned = result(call("agent_delegate_steps", plan(null, steps, questions(0)), root));
 
-        assertThat(planned.path("status").asString()).isEqualTo("PLANNED");
-        assertThat(planned.path("note").asString()).contains("사용자가 카드의 이대로 시작");
-        assertThat(plans.views(user.id(), origin.conversationId())).singleElement()
-            .satisfies(view -> assertThat(view.plan().purchaseApprovalRequired()).isTrue());
+        assertThat(planned.path("status").asString()).isEqualTo("WAITING");
+        assertThat(plans.views(user.id(), origin.conversationId())).singleElement();
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(planned.path("work_id").asLong())).singleElement().satisfies(row -> {
-            assertThat(row.startRequestedAt()).isNull();
-            assertThat(row.status()).isEqualTo(SubtaskStatus.PLANNED);
+            assertThat(row.startRequestedAt()).isNotNull();
+            assertThat(plans.read(row)).hasValueSatisfying(saved -> {
+                assertThat(saved.startedByHuman()).isFalse();
+                assertThat(saved.allowsLegacyPurchasePreparation()).isTrue();
+            });
         });
     }
 
@@ -163,7 +171,7 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
 
         long workId = planned.path("work_id").asLong();
         assertThat(planned.path("status").asString()).isEqualTo("PLANNED");
-        assertThat(planned.path("note").asString()).contains("카드에서 답할 수");
+        assertThat(planned.path("note").asString()).contains("카드의 조건 질문에 답하면");
         assertThat(planned.path("subtasks")).hasSize(3);
         List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
         assertThat(rows).extracting(DelegatedSubtask::status).containsOnly(SubtaskStatus.PLANNED);
@@ -313,5 +321,24 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
         assertThat(refusal.path("code").asString()).isEqualTo("ORIGINAL_UNAVAILABLE");
         assertThat(refusal.path("message").asString()).contains("사용자가 보낸 글", "with_user_message 없이");
         assertThat(subtasks.findAll()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("시작할 계획의 상태가 바뀌면 현재 상태를 한 번만 확인하게 한다")
+    void readsChangedPlanOnce() {
+        var works = mock(WorkDelegations.class);
+        var starts = mock(WorkPlanStarts.class);
+        var caller = mock(McpCaller.class);
+        var origin = mock(AgentExecution.class);
+        when(caller.originExecution()).thenReturn(origin);
+        when(caller.executionId()).thenReturn(31L);
+        when(works.kindOf(origin)).thenReturn(WorkOrigin.WORK);
+        when(starts.afterLogin(caller.user(), origin.conversationId(), 7L, origin.treeRootId()))
+            .thenThrow(new ApiException(ErrorCode.PLAN_CHANGED, "계획이 바뀌었다"));
+        var tool = new McpPlanTools(null, starts, works, null, null);
+
+        assertThat(tool.start(caller, 7L).toString()).contains("PLAN_CHANGED", "remaining_attempts", "agent_status");
+        assertThat(tool.start(caller, 7L).toString()).contains("retry_exhausted");
     }
 }

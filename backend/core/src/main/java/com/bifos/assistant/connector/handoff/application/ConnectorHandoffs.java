@@ -302,6 +302,14 @@ public class ConnectorHandoffs {
     }
 
 
+    /** 열린 넘기기가 무엇을 기다리는지다. 카드 제목 뒤에 비서가 카드에 쓴 글을 붙인다. */
+    String waitingText(ConnectorAction action) {
+        String guide = guide(action);
+        String title = action.handoff().need().title();
+        return guide == null ? title : title + ": " + guide;
+    }
+
+
     /** 넘겨받은 화면에 보일 비서 글이다(handoff-screen 설계 「서버의 비서 글(3번)」 4). 없거나 풀지 못하면 null 이다. */
     private String guide(ConnectorAction action) {
         var handoff = action.handoff();

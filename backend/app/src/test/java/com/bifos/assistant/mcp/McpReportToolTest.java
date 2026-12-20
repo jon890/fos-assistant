@@ -176,8 +176,8 @@ class McpReportToolTest {
 
 
     @Test
-    @DisplayName("등록하지 못했다고 보고하면 실행이 정상 종료돼도 하위 작업은 실패한다")
-    void failsUnachievedTaskAfterSuccessfulRun() throws Exception {
+    @DisplayName("등록하지 못했다고 보고하면 이유를 받은 두 번째 실행이 성공해 하위 작업을 마친다")
+    void retriesUnachievedTaskAfterSuccessfulRun() throws Exception {
         DelegatedSubtask line = runningLine();
         ObjectNode arguments = json.createObjectNode().put("summary", "첨부를 읽지 못해 등록하지 않았어요").put("achieved", false);
         result(call("agent_report", arguments, targetToken, line.runtimeSessionId(), line.runtimeSessionId()));
@@ -185,7 +185,14 @@ class McpReportToolTest {
 
         awaitTrue(() -> subtasks.findById(line.id()).orElseThrow().status().terminal(), "하위 작업이 끝난다");
         assertThat(executions.findById(line.currentExecutionId()).orElseThrow().status()).isEqualTo(ExecutionStatus.SUCCEEDED);
-        assertThat(subtasks.findById(line.id()).orElseThrow().status()).isEqualTo(SubtaskStatus.FAILED);
+        DelegatedSubtask retried = subtasks.findById(line.id()).orElseThrow();
+        assertThat(retried.retryCount()).isEqualTo(1);
+        assertThat(retried.currentExecutionId()).isNotEqualTo(line.currentExecutionId());
+        assertThat(retried.status()).isEqualTo(SubtaskStatus.SUCCEEDED);
+        assertThat(stub().received()).anySatisfy(command -> {
+            assertThat(command.sessionId()).isEqualTo(line.runtimeSessionId());
+            assertThat(command.input()).contains("첨부를 읽지 못해 등록하지 않았어요");
+        });
     }
 
 

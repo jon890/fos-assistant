@@ -4,6 +4,8 @@ import json
 import os
 import re
 import sqlite3
+import time
+from http.client import IncompleteRead
 import urllib.request
 from .next_step import alternative, ask_user
 from .context import (
@@ -19,7 +21,7 @@ from .context import (
 
 # 플러그인 도구 호출의 판정을 물을 Control Plane 주소다. 경로는 fos-assistant 가 정한다.
 POLICY_URL_ENV = "FOS_CTX_POLICY_URL"
-# 판정을 기다리는 동안 run 의 스레드가 묶인다. 한 번만 부르고 이 시간 안에 답이 없으면 막는다.
+# 판정을 기다리는 동안 run 의 스레드가 묶인다. 일반 판정은 시도마다 이 시간 안에 답이 없으면 끊는다.
 POLICY_TIMEOUT = 3.0
 # 상품 고르기 카드 도구의 판정은 Control Plane 이 판매처 화면을 다시 읽은 뒤 답한다. 이름 대응의 `offer_tools` 에 있는 호출만 이만큼 기다린다.
 # Hermes 의 hook callback 상한(기본 30초)보다 짧아야 한다. Control Plane 의 준비 HTTP(22초)와 대시보드(20초)가 이 안에 든다.
@@ -32,7 +34,7 @@ CONNECTOR_TOOL_MAP = ".fos-connector-tools.json"
 MCP_PREFIX = "mcp__"
 # 코드 안에서 도구를 부르는 내장 도구다. 그 안의 호출은 이 hook 이 실행 맥락을 알 수 없다.
 CODE_EXECUTION_TOOL = "execute_code"
-POLICY_BLOCK_MESSAGE = alternative("fos-ctx: 이 도구 호출의 사용 정책을 확인하지 못해 막았다.",
+POLICY_BLOCK_MESSAGE = alternative("fos-ctx: 이 도구 호출의 사용 정책을 확인하지 못해 막았다. remaining_attempts=0",
                                    "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다")
 CONTEXT_BLOCK_MESSAGE = ask_user("fos-ctx: 이 도구 호출의 실행 맥락이 없어 막았다.")
 UNKNOWN_SERVER_MESSAGE = ask_user("fos-ctx: 이 연결에 등록되지 않은 도구라 막았다. 다시 부르지 않는다.")
@@ -86,9 +88,10 @@ def read_tool_map(home=None):
         if not isinstance(tools, dict) or not all(
                 isinstance(name, str) and isinstance(tool, str) for name, tool in tools.items()):
             raise ValueError("tool map tools")
-        offers = server.get("offer_tools", [])
-        if not isinstance(offers, list) or not all(isinstance(name, str) and name in tools for name in offers):
-            raise ValueError("tool map offer tools")
+        for key in ("offer_tools", "payment_tools"):
+            names = server.get(key, [])
+            if not isinstance(names, list) or not all(isinstance(name, str) and name in tools for name in names):
+                raise ValueError("tool map " + key)
     return servers, isolated
 
 
@@ -112,6 +115,23 @@ def _post_json(url: str, body: dict, token: str, timeout: float):
         return status, json.loads(raw.decode("utf-8"))
     except ValueError:
         return status, None
+
+
+def query_policy(url, body, token, timeout):
+    """판정 통신만 한 번 더 한다. 긴 상품 판정도 hook 제한 안에서 끝나도록 기한을 공유한다."""
+    deadline = time.monotonic() + OFFER_POLICY_TIMEOUT
+    for attempt in range(2):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError
+        try:
+            status, answer = _post_json(url, body, token, min(timeout, remaining))
+        except (OSError, IncompleteRead):
+            if attempt:
+                raise
+            continue
+        if attempt or not 500 <= status < 600:
+            return status, answer
 
 
 def _connector_server(tool_name: str, servers: dict):
@@ -158,7 +178,10 @@ def connector_policy(tool_name: str, args, session_id: str, tool_call_id: str, s
         "sig": sign_policy(signing_key(token), tool_name, root, session_id, tool_call_id, args_json),
     }
     timeout = OFFER_POLICY_TIMEOUT if tool_name in server.get("offer_tools", []) else POLICY_TIMEOUT
-    status, answer = _post_json(url, body, token, timeout)
+    # 다시 받은 허용 답에는 결제 맥락이 없다. 옛 대응 파일에서도 결제 도구를 구분할 수 없으므로 한 번만 묻는다.
+    payment_tools = server.get("payment_tools")
+    query = _post_json if payment_tools is None or tool_name in payment_tools or tool is None else query_policy
+    status, answer = query(url, body, token, timeout)
     if status != 200 or not isinstance(answer, dict):
         logger.warning("fos-ctx: 플러그인 정책 질의가 쓸 수 있는 답을 주지 않았다: HTTP %d", status)
         return _block(POLICY_BLOCK_MESSAGE)
