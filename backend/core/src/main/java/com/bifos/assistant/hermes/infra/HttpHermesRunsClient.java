@@ -275,7 +275,7 @@ public class HttpHermesRunsClient implements HermesRunsClient {
                 number(row, "cache_read_tokens"),
                 number(row, "cache_write_tokens"));
         } catch (RuntimeException ex) {
-            log.warn("하위 에이전트 사용량을 읽지 못했다 profile={} sessionId={}", profileName, sessionId);
+            log.warn("하위 에이전트 사용량을 읽지 못했다 profile={} kind={}", profileName, ex.getClass().getSimpleName());
             return null;
         }
     }

@@ -12,23 +12,27 @@ import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunLookup;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
+import com.bifos.assistant.runtime.domain.SubagentSessionUsage;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.application.port.JudgmentSessionCleanup;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 로그인 판단 실행과 답 중 글 판단 실행의 Hermes 기록을 지운다(docs/features/browser/in-chat-login/design.md 의 「실패와 일관성」 의 Hermes 쪽에 남는 판단 기록).
  *
  * <p>Hermes 의 session 을 지운 뒤 대시보드 plugin 으로 그 session 의 기록 파일과 요청 덤프를 지운다. 끝난 판단은 바로 한 번 지우고, 끝난 지 1분이
- * 지난 줄을 기동 1분 뒤와 그 뒤 10분마다 점검이 한 번 더 지운 뒤 지운 때를 적는다. run 이 아직 돌면 다음 점검으로 미룬다. 화면 요약과 답이 Hermes 쪽에 남지 않게 하려는 것이다(스펙 REQ25).
+ * 지난 줄을 기동 1분 뒤와 그 뒤 10분마다 점검이 한 번 더 지운 뒤 지운 때를 적는다. run 이 아직 돌거나 등록된 자식이 끝난 지 1분이 지나지 않았으면 다음 점검으로 미룬다. 화면 요약과 답이 Hermes 쪽에 남지 않게 하려는 것이다(스펙 REQ25).
  * 로그에 session 값을 넣지 않는다. 트랜잭션 밖에서 돈다.
  */
 @Slf4j
@@ -48,6 +52,7 @@ public class LoginJudgePurge implements JudgmentSessionCleanup {
     private final HermesSessionFilesClient files;
     private final HermesProperties hermes;
     private final Clock clock;
+    private final TransactionTemplate transactions;
 
 
     /**
@@ -82,8 +87,18 @@ public class LoginJudgePurge implements JudgmentSessionCleanup {
             if (execution.hermesRunId() != null && runtimes.of(target).lookupRun(target, execution.hermesRunId()).state() == RunLookup.State.RUNNING) {
                 return false;
             }
+            // 루트 session 을 지우면 Hermes 가 자식도 지운다. 비동기 위임이 끝나기 전에 루트부터 지우면 안 된다.
+            List<HermesSessionBinding> children = bindings.findByOriginExecutionIdAndProfileName(execution.id(), execution.profileName());
+            Instant settledBefore = clock.instant().minus(SETTLE);
+            boolean childrenSettled = true;
+            for (HermesSessionBinding child : children) {
+                childrenSettled &= childSettled(target, child, settledBefore);
+            }
+            if (!childrenSettled) {
+                return false;
+            }
             boolean deleted = deleteSession(target, session, execution.id());
-            for (HermesSessionBinding binding : bindings.findByOriginExecutionIdAndProfileName(execution.id(), execution.profileName())) {
+            for (HermesSessionBinding binding : children) {
                 deleted &= deleteSession(target, binding.sessionId(), execution.id());
             }
             return deleted;
@@ -91,6 +106,19 @@ public class LoginJudgePurge implements JudgmentSessionCleanup {
             log.warn("login judge purge failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
             return false;
         }
+    }
+
+
+    private boolean childSettled(RuntimeTarget target, HermesSessionBinding child, Instant settledBefore) {
+        if (child.stoppedAt() != null) {
+            return !child.stoppedAt().isAfter(settledBefore);
+        }
+        // 끝 소식을 잃었으면 Hermes session 조회로 종료를 확인한다. 확인한 시각부터 다시 1분을 기다린다.
+        SubagentSessionUsage usage = runtimes.of(target).readSubagentUsage(target, child.sessionId());
+        if (usage != null && "subagent".equals(usage.source()) && child.sessionId().equals(usage.id()) && usage.endedAt() != null) {
+            transactions.executeWithoutResult(status -> bindings.recordStopOnly(child.id(), clock.instant()));
+        }
+        return false;
     }
 
 
