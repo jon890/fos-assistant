@@ -328,7 +328,9 @@ class ConnectorHandoffEndpointTest {
     private void closedLogin(String call, String args, HandoffOutcome outcome) {
         insertAction("closed-login", call, true, conversation.id(), ControlPlaneActions.CONNECTOR_ID);
         String key = ConnectorActionKey.of(PROFILE, "closed-login", "closed-login", call).value();
-        jdbc.update("update connector_action set tool_name = ? where dedupe_key = ?", ControlPlaneActions.BROWSER_LOGIN, key);
+        String tool = ControlPlaneActions.BROWSER_LOGIN;
+        jdbc.update("update connector_action set tool_name = ?, hermes_tool = ? where dedupe_key = ?",
+            tool, ControlPlaneActions.hermesTool(tool), key);
         transactions.executeWithoutResult(tx -> {
             var card = loginCards.findByDedupeKey(key).orElseThrow();
             if (args != null) {
