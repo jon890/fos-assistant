@@ -83,8 +83,11 @@ class SessionOwnerResolverTest {
         jdbc.update("UPDATE agent_execution SET login_judge = TRUE WHERE id = ?", dadRun.id());
 
         assertOrigin(owners.resolve(PROFILE, root, root), dadRun, dad);
+        String child = register(root, root);
+        assertOrigin(owners.resolve(PROFILE, root, child), dadRun, dad);
         setStatus(dadRun, ExecutionStatus.SUCCEEDED);
         assertRejected(PROFILE, root, root);
+        assertRejected(PROFILE, root, child);
     }
 
 

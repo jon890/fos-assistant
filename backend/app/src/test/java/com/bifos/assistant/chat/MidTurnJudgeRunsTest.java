@@ -187,6 +187,7 @@ class MidTurnJudgeRunsTest {
         assertThat(stub().judged()).isEmpty();
         AgentExecution row = judgeRow(judged);
         assertThat(row.status()).isEqualTo(ExecutionStatus.FAILED);
+        assertThat(row.hermesSessionId()).isNull();
         assertThat(row.parentExecutionId()).isEqualTo(rootId);
     }
 }
