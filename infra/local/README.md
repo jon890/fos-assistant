@@ -236,7 +236,7 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 
 ## 비서 제안 돌려 보기
 
-맡길 일 탭의 비서 제안은 대화 차례가 아니라서 시나리오 실행기가 돌리지 못한다. 작업자가 준비 요청과 상태 읽기로 직접 돌린다. 판정 기준은 [맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "근거를 보이는 제안" 이 갖는다.
+할 일 화면 추천 탭의 비서 제안은 대화 차례가 아니라서 시나리오 실행기가 돌리지 못한다. 작업자가 준비 요청과 상태 읽기로 직접 돌린다. 판정 기준은 [맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "근거를 보이는 제안" 이 갖는다.
 
 real profile 은 제안을 끈다. 아래 셸 값으로 backend 만 다시 띄워 켜고, 끝나면 값 없이 `up backend` 를 다시 돌려 끈다.
 

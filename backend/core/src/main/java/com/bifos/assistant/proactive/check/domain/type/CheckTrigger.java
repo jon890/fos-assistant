@@ -16,7 +16,7 @@ public enum CheckTrigger {
     KNOWLEDGE_SEED,
     /** 하루 한 번 사용자의 개인 기억 collection 하나를 정리하려고 하루 정리 실행기가 열었다(ADR-20261204 / memory-job-runs). */
     MEMORY_ORGANIZE,
-    /** 맡길 일 탭의 비서 제안을 하루 한 번 만들려고 04:00 작업이나 탭의 준비 요청이 열었다(ADR-20261208 / task-suggestions). */
+    /** 할 일 화면 추천 탭의 비서 제안을 하루 한 번 만들려고 04:00 작업이나 탭의 준비 요청이 열었다(ADR-20261208 / task-suggestions). */
     TASK_SUGGEST,
     /**
      * 사용자의 기억을 프로필 칸별 조각으로 나누려고 처음 나누기 실행기가 열었다. 낡은 가림을 다시 나눌 때도 같은 계기다. 도구를 하나도 받지 않는다

@@ -62,7 +62,7 @@ public class ProactiveCheckGuard {
 
 
     /**
-     * 그 실행의 트리 루트가 맡길 일 탭의 비서 제안 turn 인가(ADR-20261208 / task-suggestions). 이 트리는 넘기기와 승인 줄을 만들지 않고 Hermes 내장 도구를 모두
+     * 그 실행의 트리 루트가 할 일 화면 추천 탭의 비서 제안 turn 인가(ADR-20261208 / task-suggestions). 이 트리는 넘기기와 승인 줄을 만들지 않고 Hermes 내장 도구를 모두
      * 막는다. 넘기기 줄을 만드는 입구가 이 판정 하나로 막는다.
      */
     public boolean isSuggestTree(AgentExecution execution) {

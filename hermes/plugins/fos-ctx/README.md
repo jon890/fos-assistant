@@ -322,14 +322,14 @@ Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스
 
 ### 승인 관문으로 가는 동작을 막는다
 
-Hermes 가 위험하다고 분류한 `terminal` 명령, Hermes 가 승인을 요구하는 경로(`~/.ssh/config`, 셸 시작 파일)의 `write_file` 과 `patch`, 모든 `computer_use` 호출을 맨 먼저 막는다(1.11.0 부터, fos-assistant [Hermes 업그레이드 스펙](../../../docs/features/platform/hermes-upgrade/spec.md) 의 REQ5).
-profile 의 방식과 session 에 상관없이 걸리고, 판정에 묻기 전이라 Control Plane 을 부르지 않는다.
+1.34.0 부터 Docker 실행 공간 안의 위험 명령과 승인 경로(`~/.ssh/config`, 셸 시작 파일) 쓰기는 Control Plane 도구 판정으로 넘긴다.
+`get_terminal_scope()` 가 돌려주는 현재 실행 정책의 `TERMINAL_ENV` 가 `docker` 일 때만 적용한다. 정책이 없거나 거절된 상태면 실행 공간 밖의 판정을 따른다. 먼저 막는 호출은 Control Plane 을 부르지 않는다.
 까닭과 Hermes 쪽 판정은 [`sandbox.md`](../../docs/contract/sandbox.md#execute_code-의-승인-판정) 의 "`execute_code` 의 승인 판정" 이 갖는다.
 
 | 도구 | 막는 조건 | 모델이 받는 글 |
 | --- | --- | --- |
-| `terminal` | Hermes 의 `detect_dangerous_command` 가 위험하다고 답한다. `command_allowlist` 는 보지 않는다 | `DANGEROUS_COMMAND_MESSAGE` |
-| `write_file`, `patch` | 대상 경로 가운데 하나가 Hermes 의 `write_approval_key` 에 걸린다. 함수를 읽지 못하거나 판정하지 못해도 막는다 | `APPROVAL_WRITE_MESSAGE` |
+| `terminal` | 명시한 비밀값 경로이거나 실행 공간 밖에서 Hermes 의 `detect_dangerous_command` 가 위험하다고 답한다. `command_allowlist` 는 보지 않는다 | `SECRET_PATH_MESSAGE`, `DANGEROUS_COMMAND_MESSAGE` |
+| `write_file`, `patch` | 대상 경로 가운데 하나가 명시한 비밀값 경로이거나 실행 공간 밖에서 Hermes 의 `write_approval_key` 에 걸린다. 필요한 함수를 읽지 못하거나 판정하지 못해도 막는다 | `SECRET_PATH_MESSAGE`, `APPROVAL_WRITE_MESSAGE` |
 | `computer_use` | 모든 호출 | `COMPUTER_USE_MESSAGE` |
 
 판정 함수를 불러오지 못하거나 판정이 예외를 던지면 막는다. 예외 본문에 명령이나 경로가 섞일 수 있어 로그에는 종류만 남긴다.

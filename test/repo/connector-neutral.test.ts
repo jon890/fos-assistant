@@ -34,6 +34,7 @@ const EXCLUDED = new Set([
   "backend/core/src/main/resources/quality/bundles/tossinvest-conditional-order.json",
   "backend/core/src/main/resources/quality/bundles/task-knowledge.json",
   "backend/core/src/main/resources/quality/bundles/purchase-flow.json",
+  "backend/core/src/main/resources/quality/bundles/naver-shopping-live.json",
   "hermes/plugins/dashboard-profile-api/connector_oauth_providers.py",
   "web/src/app/connections/accountbook/page.tsx",
 ]);

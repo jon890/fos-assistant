@@ -65,7 +65,7 @@ public class McpWorkTools {
     private static final String NO_RESULT_NOTE = "끝난 하위 작업이 없어 결과가 따로 오지 않는다. 무엇을 못 했는지 이 답에서 알린다.";
     private static final String LATER_NOTE = "결과는 이 대화의 다음 차례에 따로 온다. 결과를 짐작해 쓰지 않는다.";
     /** 맡은 에이전트가 질문 카드를 올렸을 때의 안내다(docs/features/agent/delegated-ask/spec.md 의 DECISION16). */
-    static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. 질문을 되풀이하지 말고, 카드에서 골라 주시면 이어 간다는 한 줄로 답을 끝낸다. "
+    static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. 질문을 되풀이하지 말고 일 카드에서 골라 주시면 이어 간다는 한 줄을 쓴다. "
         + "나머지 하위 작업은 계속 돌고 결과는 이 대화에 따로 온다.";
     /** 질문의 상태마다 {@code agent_status} 가 결과 글 대신 보이는 상태 글이다. */
     private static final String ASK_WAITING_LABEL = "질문 대기";
@@ -73,9 +73,9 @@ public class McpWorkTools {
         AskState.OPEN, ASK_WAITING_LABEL, AskState.ANSWERED, "답을 받아 이어 가는 중", AskState.CLOSED, "끝남");
     private static final String ASK_OPEN_IN_SUBTASK = "질문 대기. 사람이 카드에서 답하면 그 실행이 이어 가고, 끝난 결과는 이 session 에 다음 입력으로 온다. "
         + "지금 단계에서 멈추고 짧게 끝낸다.";
-    private static final String ASK_OPEN_IN_ANSWER = "질문 대기. 질문을 되풀이하지 말고 카드에서 골라 주시면 이어 간다는 한 줄로 답을 끝낸다.";
-    private static final String SCHEDULED_ASK_NOTE = "사람이 카드에서 답하면 따로 이어 가고 결과는 따로 전한다. 질문을 답에 되풀이하지 말고 나머지로 답을 마친다.";
-    private static final String ASK_ANSWERED = "사람이 카드에서 답해 그 실행이 이어 간다. 결과는 끝나면 따로 온다. 결과를 짐작해 쓰지 않는다.";
+    private static final String ASK_OPEN_IN_ANSWER = "질문 대기. 질문을 되풀이하지 말고 일 카드에서 답해 주시면 이어 간다는 한 줄을 쓴다.";
+    private static final String SCHEDULED_ASK_NOTE = "일 카드에서 답해 주시면 맡긴 일이 이어 가고 결과는 따로 온다는 한 줄을 남긴다. 질문을 되풀이하지 말고 나머지로 답을 마친다.";
+    private static final String ASK_ANSWERED = "카드 답이 접수됐다. 같은 일의 실행 재개나 결과에서 답의 반영을 확인했을 때만 원래 일에 반영됐다고 알린다. 결과는 끝나면 따로 온다. 결과를 짐작해 쓰지 않는다.";
     private static final String ASK_CLOSED = "답하지 않은 채 그 일이 끝났다. 물은 실행의 정리 글은 결과가 아니다.";
     private static final String DELEGATE_RUNNING_NOTE = "아직 끝나지 않았다. 결과는 끝나면 이 대화의 다음 차례에 자동으로 전달된다. "
         + "이번 답은 누구에게 무엇을 맡겼는지 한 줄로 끝내고 결과를 짐작해 쓰지 않는다.";
