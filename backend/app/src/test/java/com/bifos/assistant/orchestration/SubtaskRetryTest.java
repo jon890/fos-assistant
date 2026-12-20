@@ -6,8 +6,12 @@ import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.SUCCEE
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
+import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.orchestration.application.DelegationWaiter;
+import com.bifos.assistant.orchestration.application.WorkResultSource;
 import com.bifos.assistant.orchestration.application.WorkDelegations;
 import com.bifos.assistant.orchestration.application.WorkViews;
 import com.bifos.assistant.orchestration.application.dto.NewSubtask;
@@ -37,13 +41,22 @@ import org.springframework.beans.factory.annotation.Autowired;
  * (multi-task-card 설계 「실패한 하위 작업 다시 하기」). 실패한 일을 비서가 다시 맡기는 횟수의 상한도 본다.
  */
 @BackendIntegrationTest
-@OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation-wake.enabled=true"})
+@OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation-wake.enabled=true", "assistant.delegation.delegate-wait-max=3s"})
 class SubtaskRetryTest extends SubtaskTestSupport {
 
     private static final String RETRY_HEADER = "앞 시도가 이 일을 끝내지 못해 한 번 더 한다";
 
     @Autowired
     WorkViews views;
+
+    @Autowired
+    ApplicationEventPublisher events;
+
+    @Autowired
+    DelegationWaiter waiter;
+
+    @Autowired
+    WorkResultSource source;
 
     @Autowired
     WorkDelegations works;
@@ -197,10 +210,89 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
         eventually(() -> delivered(work), "실행 기록 없이 실패한 일의 결과를 전한다");
         assertThat(row(work, 0).currentExecutionId()).isNull();
+        assertThat(row(work, 0).startFailureReceiverId()).isNull();
+        assertThat(source.receiveInAnswer(work, origin.id())).isFalse();
         assertThat(row(work, 0).startFailurePending()).isFalse();
         assertThat(subtasks.findUndeliveredWorkIds(origin.conversationId())).isEmpty();
         assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER))
             .singleElement().satisfies(command -> assertThat(command.input()).contains("못 한 까닭", "맡을 에이전트"));
+    }
+
+
+    @Test
+    @DisplayName("실행 전 실패를 기다리던 답에서 받아 가면 같은 호출만 다시 읽고 자동 답은 열리지 않는다")
+    void receivesStartFailureInWaitingAnswer() {
+        AgentExecution origin = originTurn();
+        Long work = store.locked(dad.id(), now -> {
+            Long id = store.insertRows(null, 0, dad.id(), origin.conversationId(), origin.id(), null, UUID.randomUUID().toString(),
+                List.of(step("[시작 실패]")), null, now, null).getFirst().id();
+            subtasks.start(id, now);
+            subtasks.end(id, SubtaskStatus.RUNNING, FAILED, now, now);
+            subtasks.markWorkFinished(id, now, true);
+            return id;
+        });
+
+        assertThat(row(work, 0).startFailureReceiverId()).isNull();
+        var answer = waiter.awaitWork(origin, work);
+        assertThat(answer.delivered()).isTrue();
+        assertThat(answer.lines().getFirst().result()).contains("시작하지 못했다");
+        assertThat(row(work, 0).startFailureReceiverId()).isEqualTo(origin.id());
+        assertThat(waiter.awaitWork(origin, work).delivered()).isTrue();
+        assertThat(source.receiveInAnswer(work, Long.MAX_VALUE)).isFalse();
+        assertThat(source.markDelivered(List.of(work.toString()), Instant.now())).isZero();
+        assertThat(source.undeliveredKeys(origin.conversationId())).isEmpty();
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PENDING", "UNKNOWN", "SUCCEEDED"})
+    @DisplayName("실행이 실패해도 대기 중이거나 결과가 불확실하거나 이미 실행한 금융 승인은 되풀이하지 않는다")
+    void doesNotRepeatPayment(String status) {
+        AgentExecution origin = originTurn();
+        failing.add(held("[결제]"));
+        Long work = create(origin, step("[결제]"));
+        eventually(() -> row(work, 0).currentExecutionId() != null, "결제 작업이 돈다");
+        UUID approval = insertAction(row(work, 0).currentExecutionId(), origin.conversationId(), status, null, null, null);
+        jdbc.update("UPDATE connector_action SET risk = 'FINANCIAL', executed_at = ? WHERE public_id = ?",
+            "PENDING".equals(status) ? null : Timestamp.from(Instant.now()), bytes(approval));
+
+        release("[결제]");
+
+        eventually(() -> row(work, 0).status() != SubtaskStatus.RUNNING, "실패한 결제 시도를 끝낸다");
+        assertThat(row(work, 0).status()).isEqualTo("SUCCEEDED".equals(status) ? FAILED : SubtaskStatus.PAUSED);
+        assertThat(retryCount(work)).isZero();
+        assertThat(attemptsOf("[결제] 를 한다")).hasSize(1);
+        if ("SUCCEEDED".equals(status)) {
+            return;
+        }
+        if ("PENDING".equals(status)) {
+            jdbc.update("UPDATE connector_action SET status = 'REJECTED', decided_at = ? WHERE public_id = ?", Timestamp.from(Instant.now()), bytes(approval));
+        } else {
+            jdbc.update("UPDATE connector_action SET acknowledged_at = ? WHERE public_id = ?", Timestamp.from(Instant.now()), bytes(approval));
+        }
+        events.publishEvent(new ConnectorActionChanged(origin.conversationId(), approval));
+        eventually(() -> row(work, 0).status() == SUCCEEDED, "원래 승인 결과로 마무리한다");
+        assertThat(stub().received()).anySatisfy(command -> assertThat(command.input())
+            .contains("PENDING".equals(status) ? "거절했다" : "같은 동작을 새 승인으로 바로 다시 시도하지 않는다")
+            .doesNotContain(RETRY_HEADER, "[결제] 를 한다"));
+    }
+
+
+    @Test
+    @DisplayName("같은 일의 다른 줄이 아직 돌아도 실패한 줄이 생긴 뒤 새로 맡기는 횟수를 제한한다")
+    void limitsRedelegationBeforeWorkFinishes() {
+        AgentExecution origin = originTurn();
+        held("[계속하는 줄]");
+        Long work = create(origin, new NewSubtask("없는 담당", Long.MAX_VALUE, "확인한다", List.of()), step("[계속하는 줄]"));
+        try {
+            eventually(() -> row(work, 0).status() == FAILED, "첫 줄이 실패한다");
+            assertThat(row(work, 0).workFinishedAt()).isNull();
+            assertThat(works.create(dad, origin, "one-" + UUID.randomUUID(), List.of(workStep("[첫 고침]")), null, null, Map.of()).accepted()).isTrue();
+            assertThat(works.create(dad, origin, "two-" + UUID.randomUUID(), List.of(workStep("[다음 고침]")), null, null, Map.of()).refusal())
+                .isEqualTo(Refusal.REDELEGATION_LIMIT);
+        } finally {
+            release("[계속하는 줄]");
+        }
     }
 
 
