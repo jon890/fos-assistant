@@ -1,6 +1,6 @@
 # 사진 참조를 고정한 원고 흐름
 
-에이전트가 사진 참조를 붙인 원고를 저장한 때부터 바뀌지 않는 preview snapshot 을 만들고, 저장 도구가 승인 카드 없이 시작한 플러그인의 예약 job 이 네이버 블로그 임시저장을 마칠 때까지의 흐름이다.
+에이전트가 사진 참조를 붙인 원고를 저장한 때부터 바뀌지 않는 preview snapshot 을 만들고, 저장 도구가 승인 카드 없이 시작한 플러그인의 예약 job 이 외부 임시저장을 마칠 때까지의 흐름이다.
 
 대조: 2026-12-08 (main e2829eabd)
 
@@ -174,11 +174,11 @@ renderer는 기존 첨부 검사에 사용하며 생성한 HTML은 저장하거�
 
 로컬 합성 테스트는 잘못된 stdout과 JSONRPC·notification validation, callback 예외의 전후 본문 노출을 검사한다.
 요청이 실패하면 고정 Hermes가 원고 본문과 사진을 진단 파일에 남길 수 있다. 이 위험을 감수한다. 본문 없는 writer 는 운영에 연결하지 않은 채 2026-12-02 에 지웠고, 공식 설정 추적은 [본문 없는 요청 진단](../../../../hermes/docs/contract/runs-api.md#본문-없는-요청-진단)과 [#518](https://github.com/jon890/fos-assistant/issues/518)이 갖는다.
-private transport와 preview snapshot 서비스는 합성 원고로 검증한다. 원고 최초 MCP 생성과 승인, 공개 preview API도 구현되어 있으며 실제 네이버 저장은 운영 capability를 켠 뒤의 범위다.
+private transport와 preview snapshot 서비스는 합성 원고로 검증한다. 원고 최초 MCP 생성과 저장 요청, 공개 preview API도 구현되어 있으며 실제 네이버 저장은 운영 capability를 켠 뒤의 범위다.
 
 ### 플러그인의 예약 job 시작과 조회
 
-플러그인에는 승인한 snapshot을 기존 worker로 한 번 저장하는 private start와 같은 job만 읽는 private status가 있다.
+플러그인에는 저장 요청을 받은 snapshot을 기존 worker로 한 번 저장하는 private start와 같은 job만 읽는 private status가 있다.
 운영 선언은 `{compile:true,start:true,status:true}`다. 묶음의 assistant.json이 capability를 끄면 `--content-snapshot-operation start|status` 자식도 열리지 않는다.
 아래는 plugin 전달과 Control Plane 호출이 따르는 플러그인 쪽 계약이다.
 
@@ -412,7 +412,7 @@ FAILED는 명시적 저장 클릭 전 실패를 뜻하며 편집기 자동저장
 
 ### MCP 도구와 화면 연결
 
-모델은 REST나 `content_draft_write`로 만든 원고의 snapshot을 제시하고, 사용자는 기존 승인 카드에서 저장한다.
+모델은 REST나 `content_draft_write`로 만든 원고의 snapshot을 보여 준다. 사용자가 임시저장을 요청하면 모델이 `content_draft_save`를 호출하고 화면은 진행 상태와 결과를 보여 준다.
 
 | 도구 | 인자 | 결과 |
 | --- | --- | --- |
@@ -775,7 +775,7 @@ revision(사진 참조 포함)·현재 번호·만료 단축은 한 트랜잭션
 
 ### 후속 경계와 완료 판정
 
-preview snapshot 서비스와 Java 재계산, 승인 요청과 jobId 예약, worker 허가·시작 전송·상태 조회, 공개 preview API와 승인 카드는 구현되어 있다. 웹 편집은 후속 범위다.
+preview snapshot 서비스와 Java 재계산, 저장 요청과 jobId 예약, worker 허가·시작 전송·상태 조회, 공개 preview API와 저장 상태 카드는 구현되어 있다. 웹 편집은 후속 범위다.
 무효화 포트·빈 구현·preview 파일을 미리 만들지 않는다.
 일반 플러그인 승인 줄은 job 링크가 없으므로 원고 승인으로 취급하지 않는다. 잠금 순서는 위 「잠금 순서와 철회의 선형화」가 갖는다.
 Alpine 위험 수용, 원본 파일 순서 실증의 미완료 상태, 실제 거래·발행 금지와 신규 네이버 테스트만 실행하는 기존 경계를 유지한다.
