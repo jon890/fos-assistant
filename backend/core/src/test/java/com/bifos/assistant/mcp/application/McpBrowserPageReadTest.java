@@ -233,8 +233,8 @@ class McpBrowserPageReadTest {
 
 
     @ParameterizedTest
-    @CsvSource({"blocked_site, non_public_address", "site_refused, site_refused", "page_unreachable, page_unreachable"})
-    @DisplayName("비공개 주소와 사이트의 거절 및 원인이 불명인 탐색 실패는 다시 열라고 안내하지 않는다")
+    @CsvSource({"blocked_site, non_public_address", "site_refused, site_refused"})
+    @DisplayName("비공개 주소와 사이트의 거절는 다시 열라고 안내하지 않는다")
     void stopsWithoutAnAllowedRetry(String code, String expectedStatus) {
         String url = "https://shop.example.com/";
         when(tabs.navigate(eq(7L), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException(code));
@@ -652,5 +652,19 @@ class McpBrowserPageReadTest {
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             earlierLogins, loginGuard, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, new BrowserWorkPages());
+    }
+
+
+    @Test
+    @DisplayName("원인 불명 접속 실패는 주소 수정이나 검색을 한 번 안내하고 같은 주소를 다시 열지 않는다")
+    void offersAlternativeAddressOnce() {
+        String url = "https://shop.example.com/";
+        String other = "https://other.example.com/";
+        when(tabs.navigate(eq(7L), any(), anyBoolean(), any())).thenThrow(new BrowserNavigationException("page_unreachable"));
+
+        assertThat(text(tools.open(caller, url))).contains("검색", "\"remaining_attempts\":1", "원인");
+        assertThat(text(tools.open(caller, url))).contains("retry_exhausted");
+        verify(tabs).navigate(eq(7L), eq(url), anyBoolean(), any());
+        assertThat(text(tools.open(caller, other))).contains("retry_exhausted");
     }
 }

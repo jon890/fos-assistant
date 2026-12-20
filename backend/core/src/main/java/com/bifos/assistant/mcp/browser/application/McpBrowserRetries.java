@@ -32,6 +32,7 @@ public final class McpBrowserRetries {
         private final Map<RetryKey, Integer> offered = new LinkedHashMap<>();
         private final Map<String, Map<String, Object>> stoppedServices = new LinkedHashMap<>();
         private final Map<String, Map<String, Object>> refusedAddresses = new LinkedHashMap<>();
+        private String failedNavigation;
         private Map<String, Object> browserStopped;
         private long retryAt;
     }
@@ -59,8 +60,35 @@ public final class McpBrowserRetries {
     public Optional<Map<String, Object>> addressStopped(McpCaller caller, String url) {
         synchronized (budgets) {
             RetryBudget budget = budgets.get(caller.executionId());
-            return budget == null ? Optional.empty() : Optional.ofNullable(budget.refusedAddresses.get(BrowserTabControl.urlHash(url)));
+            if (budget == null) {
+                return Optional.empty();
+            }
+            String hash = BrowserTabControl.urlHash(url);
+            if (hash.equals(budget.failedNavigation)) {
+                return Optional.of(stop("page_unreachable", "retry_exhausted", "이미 접속하지 못한 주소다."));
+            }
+            return Optional.ofNullable(budget.refusedAddresses.get(hash));
         }
+    }
+
+
+    /** 거절 목록과 별개로, 원인을 모르는 첫 실패에서 주소를 바꾸거나 검색할 기회를 한 번 준다. */
+    public Map<String, Object> alternativeAddress(McpCaller caller, String url) {
+        String status = "page_unreachable";
+        String message = "주소에 접속하지 못했다. 원인은 확인할 수 없다.";
+        Long run = caller.executionId();
+        if (run != null) {
+            synchronized (budgets) {
+                RetryBudget budget = budgets.computeIfAbsent(run, ignored -> new RetryBudget());
+                if (budget.failedNavigation == null) {
+                    budget.failedNavigation = BrowserTabControl.urlHash(url);
+                    return McpToolService.success(JSON.writeValueAsString(Map.of("status", status, "message", message,
+                        "reason", "unknown_connection", "remaining_attempts", 1, "retry_after_seconds", 0,
+                        "next", ToolFailureText.alternative(status, "같은 주소를 열지 말고 주소를 고치거나 검색으로 한 번만 다시 찾는다").endLine())));
+                }
+            }
+        }
+        return stop(status, "retry_exhausted", message);
     }
 
 

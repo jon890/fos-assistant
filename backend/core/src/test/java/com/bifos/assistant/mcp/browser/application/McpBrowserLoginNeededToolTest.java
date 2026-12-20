@@ -194,12 +194,14 @@ class McpBrowserLoginNeededToolTest {
 
 
     @Test
-    @DisplayName("카드 청하기가 겹쳐 빈 결과면 한 번 더 청한다")
+    @DisplayName("카드 요청이 겹치면 모델의 다음 호출에서 카드를 다시 요청한다")
     void retriesOnceWhenRequestRaced() {
         when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
         when(requests.requestLogin(OWNER, 31L, "T1", null)).thenThrow(new IllegalStateException("duplicate")).thenReturn(BrowserLoginRequests.REQUESTED);
 
-        assertThat(text(tool.notify(caller, null, null))).contains("login_required");
+        assertThat(text(tool.notify(caller, null, null))).contains("login_card", "remaining_attempts");
+        verify(requests).requestLogin(OWNER, 31L, "T1", null);
+        assertThat(text(tool.notify(caller, null, null))).contains("카드를 띄웠다");
         verify(requests, times(2)).requestLogin(OWNER, 31L, "T1", null);
     }
 
@@ -470,5 +472,16 @@ class McpBrowserLoginNeededToolTest {
     void unreadableLoginUrlIsInvalid() {
         assertThat(text(tool.notify(caller, null, "https://member.example-shop.com/login?x=a|b", ORDERS))).contains("invalid_url");
         verify(pageTools, never()).open(any(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드 요청이 일시 실패하면 모델에 한 번만 다시 요청하도록 안내한다")
+    void retriesCardOnce() {
+        when(pages.screen(7L, 31L, 30L, "T1", true)).thenReturn(check(ScreenVerdict.LOGIN));
+        when(requests.requestLogin(OWNER, 31L, "T1", null)).thenThrow(new IllegalStateException("private-data"));
+
+        assertThat(text(tool.notify(caller, null, null))).contains("remaining_attempts").doesNotContain("private-data");
+        assertThat(text(tool.notify(caller, null, null))).contains("retry_exhausted");
     }
 }
