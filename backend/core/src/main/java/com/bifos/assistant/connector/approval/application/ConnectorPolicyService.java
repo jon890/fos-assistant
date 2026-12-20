@@ -98,7 +98,7 @@ public class ConnectorPolicyService {
     private static final ToolFailureText UNDECLARED_MESSAGE = ToolFailureText.askUser("이 도구는 사용이 허락되지 않아 실행하지 않았다. 다시 부르지 않는다.");
     private static final ToolFailureText RISK_NOT_OPEN_MESSAGE = ToolFailureText.askUser("이 도구는 아직 열리지 않아 실행하지 않았다. 다시 부르지 않는다.");
     private static final ToolFailureText ARGS_TOO_LARGE_MESSAGE = ToolFailureText.alternative("인자가 너무 커서 실행하지 않았다.", "인자를 나눠서 다시 부른다");
-    private static final ToolFailureText READ_ONLY_RUN_MESSAGE = ToolFailureText.askUser("먼저 살펴보기에서는 읽기 도구만 쓸 수 있습니다.");
+    private static final ToolFailureText READ_ONLY_RUN_MESSAGE = ToolFailureText.askUser("사용자가 맡기지 않은 실행에서는 승인이 필요한 도구를 쓸 수 없습니다.");
     private static final ToolFailureText ATTENDED_ONLY_MESSAGE = ToolFailureText.askUser("사람이 연 대화에서만 쓸 수 있는 도구입니다. 예약 작업과 먼저 살펴보기에서는 부르지 않습니다.");
 
     private final PurchaseRequests purchaseRequests;
@@ -247,8 +247,8 @@ public class ConnectorPolicyService {
             // 까닭은 찾는 쪽이 이미 로그에 남겼다.
             return blockedWithoutRecord("origin 실행을 찾지 못했다");
         }
-        if (checkGuard.memoryJobTree(origin)) {
-            // 기억 작업 트리는 다른 에이전트 전용 기억을 읽으므로 플러그인 도구를 읽기도 쓰지 않는다(ADR-20261204 / memory-job-runs)
+        if (checkGuard.restrictedMemoryTree(origin)) {
+            // 권한 밖 기억을 읽는 트리는 전용 기억을 보호하려고 플러그인 도구를 읽기도 쓰지 않는다(ADR-20261204 / memory-job-runs)
             return blockedWithoutRecord("기억 작업 트리다");
         }
         purchaseRequests.beforeRead(origin);
@@ -307,7 +307,7 @@ public class ConnectorPolicyService {
             }
         }
         // 직접 부른 호출도 위임 자식의 호출도 같은 트리 루트로 경계가 정해진다. 살펴보기 turn 의 트리면 루트가 그 turn 이다
-        // (ADR-080). 사건 실행과 아침 브리핑은 쓰기를 실행하지 않고 제안만 하므로 읽기 경계다.
+        // (ADR-080). 살펴보기는 사람이 확인해야 하는 도구를 막는다.
         CheckBoundary boundary = checkBoundary(origin);
         ToolPolicyDecision decision = manifest.map(value -> ToolPolicyDecision.decide(
             usable,
@@ -409,13 +409,12 @@ public class ConnectorPolicyService {
 
 
     /**
-     * 살펴보기 줄을 한 번 읽어 경계를 정한다. 줄이 없으면 살펴보기 트리가 아니다. 사건 실행, 아침 브리핑, 처음 채우기는 읽기 경계이고
-     * 나머지 살펴보기(단추, 매일 깨우기)는 대화와 같은 판정을 받는다.
+     * 살펴보기 트리는 사람의 승인이 필요한 도구를 막는다. 승인 없는 쓰기는 도구 자체의 정책을 따른다.
      */
     private CheckBoundary checkBoundary(AgentExecution origin) {
         return checkGuard
             .checkOf(origin)
-            .map(check -> check.directWritesAllowed() ? CheckBoundary.NOT_CHECK : CheckBoundary.READ_ONLY)
+            .map(check -> CheckBoundary.READ_ONLY)
             .orElse(CheckBoundary.NOT_CHECK);
     }
 

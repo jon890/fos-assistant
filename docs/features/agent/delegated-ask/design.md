@@ -198,7 +198,7 @@ Hermes 가 바빴거나 제출 전에 멈춘 시도는 손자가 답을 보지 �
 | 기억 지침을 넣지 않는다 | 올린 일의 실행은 지시 범위를 `InstructionScope.PROACTIVE`(기억 지침을 넣지 않는 범위)로 둔다. 예약 작업에서 올린 일도 같다 |
 | 이어 가는 입력에 "앞으로도 쓸 선택이면 남긴다" 줄을 넣지 않는다 | `Subtasks.inputOf` |
 
-**지금 브리핑의 기억 읽기(코드 확인 2026-12-05).** 브리핑은 기억을 읽는다. 브리핑 루트의 입력은 `ProactiveCheckInput` 이 `ContextAssembler.assemble` 로 요약 구역을 넣은 뒤 `InstructionScope.PROACTIVE` 로 기억 지침만 뺀다. 살펴보기 트리 도구 목록(`McpController.CHECK_TREE_TOOLS`)에 `memory_read`, `memory_search` 가 있다. 맡긴 자식도 `AgentRunner` 가 살펴보기 트리면 `PROACTIVE` 범위로 같은 문맥을 받는다. 그래서 브리핑에서 올린 일도 다음 질문에서 사람이 맡긴 일로 남긴 선호를 읽어 권장으로 고를 수 있다. 읽기 경계는 바꾸지 않는다.
+**지금 브리핑의 기억 읽기(코드 확인 2026-12-05).** 브리핑은 기억을 읽는다. 브리핑 루트의 입력은 `ProactiveCheckInput` 이 `ContextAssembler.assemble` 로 요약 구역을 넣은 뒤 `InstructionScope.PROACTIVE` 로 기억 지침만 뺀다. 살펴보기 트리는 `memory_read`, `memory_search` 를 기억 권한에 따라 받는다. 맡긴 자식도 `AgentRunner` 가 살펴보기 트리면 `PROACTIVE` 범위로 같은 문맥을 받는다. 그래서 브리핑에서 올린 일도 다음 질문에서 사람이 맡긴 일로 남긴 선호를 읽어 권장으로 고를 수 있다. 읽기 경계는 바꾸지 않는다.
 
 ### 예약 작업
 

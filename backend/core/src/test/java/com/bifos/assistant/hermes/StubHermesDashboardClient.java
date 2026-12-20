@@ -6,9 +6,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
@@ -18,8 +15,6 @@ import java.util.function.Supplier;
  * 어느 호출에서 실패할지는 {@code failOn*} 으로 정한다.
  */
 public class StubHermesDashboardClient implements HermesDashboardClient {
-
-    private final Set<String> judgeProfiles = ConcurrentHashMap.newKeySet();
 
     private final List<String> createdProfiles = new ArrayList<>();
     private final List<String> deletedProfiles = new ArrayList<>();
@@ -58,19 +53,6 @@ public class StubHermesDashboardClient implements HermesDashboardClient {
         }
         createdProfiles.add(name);
         env.put(name, new LinkedHashMap<>());
-    }
-
-
-    @Override
-    public void createJudgeProfile(String name) {
-        createBare(name);
-        judgeProfiles.add(name);
-    }
-
-
-    @Override
-    public Optional<Boolean> judgeReadiness(String name) {
-        return createdProfiles().contains(name) ? Optional.of(judgeProfiles.contains(name)) : Optional.empty();
     }
 
 

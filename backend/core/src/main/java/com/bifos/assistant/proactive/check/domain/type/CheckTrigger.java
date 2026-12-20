@@ -14,7 +14,7 @@ public enum CheckTrigger {
     BRIEFING,
     /** 배포 때 있던 사용자마다 한 번, 개인 지식 문서 초안을 제안하려고 처음 채우기 작업이 열었다(ADR-20261203 / personal-knowledge). */
     KNOWLEDGE_SEED,
-    /** 하루 한 번 사용자의 개인 기억 collection 하나를 정리하려고 하루 정리 실행기가 열었다(ADR-20261204 / memory-job-runs). */
+    /** 하루 한 번 사용자의 개인 기억 영역들을 정리하려고 하루 정리 실행기가 열었다(ADR-20261204 / memory-job-runs). */
     MEMORY_ORGANIZE,
     /** 할 일 화면 추천 탭의 비서 제안을 하루 한 번 만들려고 04:00 작업이나 탭의 준비 요청이 열었다(ADR-20261208 / task-suggestions). */
     TASK_SUGGEST,
@@ -35,8 +35,8 @@ public enum CheckTrigger {
     public static final Set<CheckTrigger> SPOT_TRIGGERS = Set.of(MANUAL, SCHEDULED, EVENT);
 
     /**
-     * 기억 작업 계기다. 사람이 보지 않고, 기억 도구만 받으며(처음 나누기는 도구를 받지 않는다), 답과 보고와 실패 알림 줄을 남기지 않는다. 지난 살펴보기 조회와 쓰기 허용 계산, 도구 판정이 이
-     * 묶음으로 본다.
+     * 기억 작업 계기다. 사람이 보지 않고 답과 보고와 실패 알림 줄을 남기지 않는다. 권한 밖 기억 정리와 프로필 처음 나누기만 격리한다. 지난 살펴보기 조회와
+     * 쓰기 허용 계산에서 이 묶음을 본다.
      */
     public static final Set<CheckTrigger> MEMORY_JOBS = Set.of(KNOWLEDGE_SEED, MEMORY_ORGANIZE, PROFILE_SEED);
 
@@ -66,7 +66,7 @@ public enum CheckTrigger {
 
 
     /**
-     * 실행 입력에 "작업 폴더" 단락을 받는 계기인가. 하루 정리, 프로필 처음 나누기, 비서 제안은 파일 쓰기와 셸 계열 도구를 받지 않아 넣지 않는다
+     * 실행 입력에 "작업 폴더" 단락을 받는 계기인가. 하루 정리, 프로필 처음 나누기, 비서 제안은 작업 폴더 안내를 넣지 않는다
      * (docs/features/agent/file-space-read/design.md 의 「"작업 폴더" 단락」).
      */
     public boolean readsWorkFolder() {
