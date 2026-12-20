@@ -242,8 +242,11 @@ public class McpBrowserSimpleAuthRequestTool {
 
 
     private Map<String, Object> unavailable(McpCaller caller) {
-        return McpToolService.retryFailure(retries, caller, "unavailable", "simple_auth_card", "간편인증 카드 요청 결과를 확인하지 못했다.",
-            "현재 화면과 기존 카드를 확인하고 필요하면 한 번만 다시 요청한다");
+        boolean retry = retries.take(caller.executionId(), "simple_auth_card");
+        String next = retry ? "현재 화면과 기존 카드를 확인하고 필요하면 한 번만 다시 요청한다"
+            : "browser_handoff 에 type identity, tab current 로 지금 화면을 넘겨 사용자가 직접 인증하게 한다";
+        return McpToolService.retryResult(Map.of("status", "unavailable"), retry, "simple_auth_card",
+            "간편인증 카드 요청 결과를 확인하지 못했다.", ToolFailureText.alternative("unavailable", next));
     }
 
 

@@ -276,6 +276,6 @@ class McpBrowserSimpleAuthRequestToolTest {
         var args = new SimpleAuthCall(request, null);
 
         assertThat(call.tool.request(call.caller, args).toString()).contains("remaining_attempts").doesNotContain("private-data");
-        assertThat(call.tool.request(call.caller, args).toString()).contains("retry_exhausted");
+        assertThat(call.tool.request(call.caller, args).toString()).contains("retry_exhausted", "browser_handoff", "type identity", "tab current");
     }
 }
