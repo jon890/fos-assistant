@@ -1495,21 +1495,23 @@ class ApprovalGuardTest(GuardServerFixture):
         """Docker 실행 공간에서도 profile 비밀값과 플러그인 값 파일을 가리키면 막는다."""
         self.terminal_policy = {"TERMINAL_ENV": "docker"}
         self.install_write_points()
+        secret_message = sys.modules[self.plugin.approval_guard.__module__].SECRET_PATH_MESSAGE
+        self.assertIn("어떤 도구로도 읽거나 쓰지 않는다", secret_message)
         for secret in ("~/.hermes/.env", "$HERMES_HOME/.env", "/home/u/.hermes/profiles/demo/.env",
                        str(pathlib.Path(self.tmp.name) / ".env"), ".fos-connectors.json",
                        "/home/u/.hermes/connector-vault/c1.json"):
             with self.subTest(secret=secret):
                 self.assertEqual(self.call("terminal", args={"command": f"rm -rf {secret}"}),
-                                 self.blocked(self.plugin.DANGEROUS_COMMAND_MESSAGE))
+                                 self.blocked(secret_message))
                 self.assertEqual(self.call("terminal", args={"command": f"cat {secret}"}),
-                                 self.blocked(self.plugin.DANGEROUS_COMMAND_MESSAGE))
+                                 self.blocked(secret_message))
                 self.assertEqual(self.call("write_file", args={"path": secret, "content": "x"}),
-                                 self.blocked(self.plugin.APPROVAL_WRITE_MESSAGE))
+                                 self.blocked(secret_message))
                 self.assertEqual(self.call("patch", args={"mode": "patch", "patch": f"*** Add File: {secret}"}),
-                                 self.blocked(self.plugin.APPROVAL_WRITE_MESSAGE))
+                                 self.blocked(secret_message))
         self.assertEqual(self.call("patch", args={"mode": "patch", "patch":
                          "*** Update File: /workspace/notes.md\n*** Add File: ~/.hermes/.env"}),
-                         self.blocked(self.plugin.APPROVAL_WRITE_MESSAGE))
+                         self.blocked(secret_message))
         self.assertEqual(self.requests, [])
 
     def test_sandbox_project_env_is_not_profile_secret(self):

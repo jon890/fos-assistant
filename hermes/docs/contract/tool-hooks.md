@@ -275,7 +275,7 @@ fos-ctx 는 `approve` 를 돌려주지 않는다. 같은 승인 절차를 쓰는
 - `fos-ctx` 1.5.0 을 올린 profile 에서 안전 목록 밖의 도구가 `tool-guard` 를 묻는지. gateway 로그의 `fos-ctx:` 줄과 Control Plane 의 "도구 호출을 막았다" 로그로 본다. Hermes 가 plugin 을 불러오지 못하면 판정 없이 나가고 설치 상태의 `tool_guard` 는 이것을 알지 못한다
 - 사건 실행에서 막는 판정이 실제로 한 번 나오는지(Control Plane 의 "도구 호출을 막았다" 로그)와 gateway 에 `FOS_CTX_POLICY_URL` 이 있는지. Hermes 와 Control Plane 사이가 새 경로를 열지 않아 404 를 내면 hook 은 다른 실패처럼 막는다
 - 사건 실행 트리에서 `execute_code` 안의 내장 도구 호출이 일어나지 않는지, 보통 대화의 `execute_code` 안 호출이 session 을 달고 와서 `code-exec:` 번호로 `tool-guard` 를 묻고 보통 대화에서 통과하는지
-- 실행 공간 밖에서는 셸 위험 명령이 승인 시간을 기다리지 않고 바로 거절되고, Docker 실행 공간에서는 임시 폴더 삭제 명령이 도구 판정으로 넘어가는지
+- `fos-ctx` 1.34.0 부터 실행 공간 밖에서는 셸 위험 명령이 승인 시간을 기다리지 않고 바로 거절되고, Docker 실행 공간에서는 임시 폴더 삭제 명령이 도구 판정으로 넘어가는지
 - `file` toolset 없이 `vision` 만 켠 에이전트에서 `vision_analyze` 가 입력에 싣지 못한 사진의 사본 경로를 읽는지. 읽지 못하면 지난 메시지의 사진을 에이전트가 보지 못한다
 
 ### 승인 방식 `smart` 는 추론 모델에서 `manual` 과 같아진다
