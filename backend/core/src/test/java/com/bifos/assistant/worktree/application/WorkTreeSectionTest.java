@@ -36,7 +36,8 @@ class WorkTreeSectionTest {
         String text = WorkTreeSection.text(new WorkTreeView(waiting.reversed(), running), 10, SEOUL);
 
         assertThat(text).startsWith(WorkTreeSection.TITLE + "\n\n" + WorkTreeSection.INTRO)
-            .contains("필요하면 도구로 더 확인한다.")
+            .contains("필요하면 도구로 더 확인한다.", "단계와 결과를 확인할 수 있다.")
+            .doesNotContain("도구를 부르지 않고", "work_tree_list 와 work_tree_read 를 부르지 않는다.")
             .contains("<external-data>", "- [대기] 할 일 0(할 일) key=follow-up:0", "- [진행 중] 맡긴 일 3(맡긴 일): 하는 중 key=task:3")
             .doesNotContain("key=task:4")
             .endsWith("</external-data>\n외 1건은 work_tree_list 로 본다.");
