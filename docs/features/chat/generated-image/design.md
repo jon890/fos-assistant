@@ -677,4 +677,4 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 
 ## 만든 그림 확인 (2026-12-21)
 
-`vision_analyze` 의 `image_url` 이 `generated:` 또는 `attachment:` 가리킴이면 `image_generate` 와 같은 `image-source` 받기 경로를 사용한다. 받기 API 는 기존 서명 이름과 권한 확인을 유지하므로 Control Plane API 변경이 없다. fos-ctx 는 사본 경로로 인자를 바꾸고 분석 결과가 돌아오면 사본을 지운다. 분석이 실패하면 다시 그림을 만드는 안내 없이 그 까닭을 돌려준다.
+`vision_analyze` 의 `image_url` 이 `generated:` 또는 `attachment:` 가리킴이면 `image_generate` 와 같은 `image-source` 받기 경로를 사용한다. 받기 API 는 기존 서명 이름과 권한 확인을 유지하므로 Control Plane API 변경이 없다. fos-ctx 는 같은 session 에서 같은 가리킴과 내용이면 같은 사본 경로로 인자를 바꾼다. 마지막 분석 결과가 돌아오면 사본을 지우며 결과 hook 이 돌지 못한 사본은 다음 받기에서 1시간 이후 지운다. 분석이 실패하면 다시 그림을 만드는 안내 없이 그 까닭을 돌려준다.

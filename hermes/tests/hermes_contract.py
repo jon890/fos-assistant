@@ -479,6 +479,9 @@ IMAGE_SOURCE_ARGS = ("tools/image_generation_tool.py", 'args.get("image_url"), a
 IMAGE_SOURCE_HOST_READ = ("tools/image_source.py", "_MEDIA_CACHE_SUBDIRS")
 VISION_SOURCE_ARGS = ("tools/vision_tools.py", 'args.get("image_url", "")',
                       'resolve_image_source(image_url, ResolveContext(task_id=task_id))')
+VISION_REPEAT_KEY = ("tools/vision_tools_history_budget.py",
+                     'return "file:" + str(Path(os.path.expanduser(stripped)).resolve())',
+                     'return get_session_env("HERMES_SESSION_ID", ""), _image_key(image_url)')
 # 이미지 서비스(openai-codex)가 받는 입력 장수와, 넘는 것을 버리는 자리다. plugin 의 `MAX_SOURCES` 가 같은 값이다.
 IMAGE_SOURCE_LIMIT = ("plugins/image_gen/openai-codex/__init__.py", "_MAX_REFERENCE_IMAGES", 16,
                       "collect_source_images(image_url, reference_image_urls, limit=_MAX_REFERENCE_IMAGES)")

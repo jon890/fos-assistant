@@ -206,6 +206,19 @@ class VisionTest(ImageSourceFixture):
         self.assertIsNone(self.result(json.dumps({"success": False, "error": "분석 실패"}), call="call_2"))
         self.assertEqual(self.copied(), [])
 
+    def test_same_source_path_is_stable_and_shared_until_last_result(self):
+        """같은 session 과 사진은 같은 사본 경로를 쓰고 병렬 분석 중에는 마지막 호출이 끝날 때까지 사본을 지우지 않는다."""
+        first = self.vision("generated:수채화 고양이")["args"]["image_url"]
+        second = self.vision("generated:수채화 고양이", call="call_2")["args"]["image_url"]
+        self.assertEqual(first, second)
+        self.assertEqual(len(self.requests), 2, "권한 확인은 호출마다 한다")
+        self.result(json.dumps({"success": True}))
+        self.assertTrue(pathlib.Path(first).is_file())
+        self.result(json.dumps({"success": True}), call="call_2")
+        self.assertFalse(pathlib.Path(first).exists())
+        third = self.vision("generated:수채화 고양이", call="call_3")["args"]["image_url"]
+        self.assertEqual(first, third, "먼저 분석을 끝냈어도 같은 경로로 받는다")
+
     def test_native_result_keeps_image_and_hides_copy_path(self):
         """그림을 모델에 직접 싣는 분석 결과는 이미지 본문을 유지하고 사본 경로만 없앤다."""
         decision = self.vision("generated:수채화 고양이")

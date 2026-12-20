@@ -170,6 +170,7 @@ flowchart TD
   classDef model fill:#fef3c7,stroke:#b45309
 ```
 
+도구가 예외로 끝나 결과 hook 이 돌지 못하면 다음 받기에서 1시간이 지난 사본을 지운다.
 권한 확인과 사본 수명은 [fos-ctx 의 그림 확인 계약](../../../../hermes/plugins/fos-ctx/README.md#만든-그림과-첨부-사진을-확인한다) 을 따른다.
 
 ## 블로그 원고에 넣기
