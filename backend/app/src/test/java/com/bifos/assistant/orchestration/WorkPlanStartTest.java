@@ -125,6 +125,7 @@ class WorkPlanStartTest extends SubtaskTestSupport {
     @DisplayName("배포 전에 저장한 구매 표시 없는 계획도 사람이 시작하면 기존 구매 준비를 이어 간다")
     void startsSavedLegacyPlanWithPurchasePreparation() throws Exception {
         AgentExecution origin = originTurn();
+        jdbc.update("UPDATE agent_execution SET last_choice = FALSE WHERE id = ?", origin.id());
         String mark = held("[LEGACY-PLAN]");
         Long id = draft(origin, null, mark, false, false);
         var before = row(id, 0);
@@ -146,8 +147,8 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("이전 방식으로 저장한 주문서 준비 계획을 자동 시작해도 사람이 승인한 주문서 준비 권한은 생기지 않는다")
-    void deniesLegacyPurchasePreparationForAutomaticallyStartedLegacyPlan() {
+    @DisplayName("이전 방식으로 저장한 구매 계획도 자동 시작해 주문서 준비 권한을 받는다")
+    void allowsLegacyPurchasePreparationForAutomaticallyStartedLegacyPlan() {
         AgentExecution origin = originTurn();
         jdbc.update("UPDATE agent_execution SET last_choice = FALSE WHERE id = ?", origin.id());
         String work = held("[AUTOMATIC-LEGACY-PURCHASE]");
@@ -161,7 +162,7 @@ class WorkPlanStartTest extends SubtaskTestSupport {
                 assertThat(plan.startedByHuman()).isFalse();
                 assertThat(plan.purchasePreparation()).isTrue();
             });
-            assertThat(purchases.startedPlan(started.currentExecutionId())).isFalse();
+            assertThat(purchases.startedPlan(started.currentExecutionId())).isTrue();
         } finally {
             release(work);
         }

@@ -13,6 +13,7 @@ import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.HashSet;
 import java.util.Objects;
@@ -31,6 +32,7 @@ public class PurchaseOrigins {
     private final DelegatedSubtaskRepository tasks;
     private final ProactiveCheckGuard checks;
     private final WorkPlans plans;
+    private final PurchaseRequests purchaseRequests;
 
 
     public boolean allows(Long userId, Long executionId, Long conversationId) {
@@ -38,9 +40,10 @@ public class PurchaseOrigins {
     }
 
 
-    /** 사람 대화 검사를 지난 실행 중 계획 카드에서 시작한 현재 시도만 고른다. 바로 맡긴 일반 작업은 제외한다. */
+    /** 이전 방식으로 접수한 사람 대화의 구매 계획에서 시작한 현재 시도만 고른다. 마지막 선택 방식은 그 카드의 권한을 쓴다. */
     public boolean startedPlan(Long executionId) {
-        return executions.findById(executionId).map(AgentExecution::subtaskId).flatMap(tasks::findById)
+        return executions.findById(executionId).filter(run -> !purchaseRequests.usesChoice(run))
+            .map(AgentExecution::subtaskId).flatMap(tasks::findById)
             .filter(task -> executionId.equals(task.currentExecutionId()) && task.plannedAt() != null && started(task))
             .flatMap(plans::read).filter(WorkPlan::allowsLegacyPurchasePreparation).isPresent();
     }
