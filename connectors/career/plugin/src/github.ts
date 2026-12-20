@@ -295,7 +295,7 @@ export class GithubProfileRepo {
           method: step.method,
           headers,
           redirect: "error",
-          signal: AbortSignal.timeout(5_000),
+          timeoutMs: 5_000,
           ...(step.body === undefined
             ? {}
             : { body: JSON.stringify(step.body) }),

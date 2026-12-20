@@ -39,7 +39,7 @@ export async function bounded(response: Response): Promise<Uint8Array> {
  */
 export async function readToken(
   env: Env,
-  timeout: () => AbortSignal,
+  timeout: () => number,
 ): Promise<string> {
   const passage = env.GITHUB_CONNECTOR_TOKEN_URL?.trim();
   if (!passage) {
@@ -71,7 +71,7 @@ export async function readToken(
       method: "GET",
       headers: { accept: "application/json" },
       redirect: "error",
-      signal: timeout(),
+      timeoutMs: timeout(),
     });
   } catch (error) {
     if (error instanceof GithubError) throw error;

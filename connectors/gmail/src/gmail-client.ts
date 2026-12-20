@@ -65,7 +65,7 @@ export class Gmail {
       response = await fetchWithRetry(url, {
         ...init,
         redirect: "manual",
-        signal: AbortSignal.timeout(this.timeoutMs),
+        timeoutMs: this.timeoutMs,
       });
     } catch (error) {
       throw new GmailError(unavailable, undefined, {

@@ -129,7 +129,7 @@ export class GithubCall {
         stage,
         reason: "deadline",
       });
-    return AbortSignal.timeout(Math.min(this.github.timeoutMs, remaining));
+    return Math.min(this.github.timeoutMs, remaining);
   }
 
   /**
@@ -162,7 +162,7 @@ export class GithubCall {
         String(value),
       ]),
     ).toString();
-    const signal = this.timeout("api");
+    const timeoutMs = this.timeout("api");
     let response: Response;
     clearProxyEnvironment();
     try {
@@ -184,7 +184,7 @@ export class GithubCall {
               ? undefined
               : JSON.stringify(options.body),
           redirect: "manual",
-          signal,
+          timeoutMs,
         },
       );
     } catch (error) {

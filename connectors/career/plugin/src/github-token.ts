@@ -47,7 +47,7 @@ export function channelToken(
           method: "GET",
           headers: { Accept: "application/json" },
           redirect: "error",
-          signal: AbortSignal.timeout(5_000),
+          timeoutMs: 5_000,
         },
         fetchImpl,
       );

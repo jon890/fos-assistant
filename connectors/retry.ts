@@ -16,23 +16,27 @@ function transient(status: number) {
 /** 두 요청과 대기가 원래 요청의 시간 상한을 함께 쓴다. 기한을 넘기면 한도 응답을 그대로 돌려준다. */
 export async function fetchWithRetry(
   url: string,
-  init: RequestInit,
+  options: Omit<RequestInit, "signal"> & { timeoutMs: number },
   send: Fetch = fetch,
 ) {
+  const { timeoutMs, ...request } = options;
+  const deadline = performance.now() + timeoutMs;
+  const init = { ...request, signal: AbortSignal.timeout(timeoutMs) };
   const first = await send(url, init);
   if (init.method !== "GET" || !transient(first.status)) return first;
   const wait =
     first.status === 429 ? retryDelay(first.headers.get("retry-after")) : 0;
-  if (wait > 2_147_483_647) return first;
+  if (wait >= deadline - performance.now() || wait > 2_147_483_647)
+    return first;
   if (wait > 0) {
     try {
-      await delay(wait, undefined, { signal: init.signal ?? undefined });
+      await delay(wait, undefined, { signal: init.signal });
     } catch {
       return first;
     }
   }
   await first.body?.cancel().catch(() => undefined);
-  if (init.signal?.aborted) return first;
+  if (init.signal.aborted || performance.now() >= deadline) return first;
   try {
     return await send(url, init);
   } catch {
