@@ -369,7 +369,7 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int markWorkFinished(@Param("workId") Long workId, @Param("now") Instant now, @Param("startFailure") boolean startFailure);
 
 
-    /** 실행이 하나도 없는 일의 실패를 처음 받아 간 쪽만 한 줄을 바꾼다. */
+    /** 전달할 실행 없이 시작에 실패한 줄을 처음 받아 간 쪽만 한 줄을 바꾼다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update DelegatedSubtask s set s.startFailurePending = false, s.startFailureReceiverId = :receiverId

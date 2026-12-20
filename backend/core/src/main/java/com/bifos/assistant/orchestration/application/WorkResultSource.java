@@ -107,7 +107,7 @@ public class WorkResultSource implements AutoTurnResultSource {
     public int markDelivered(List<String> keys, Instant now) {
         int marked = 0;
         for (Long workId : idsOf(keys)) {
-            if (claim(workId, now)) {
+            if (claim(workId, now, null)) {
                 marked++;
             }
         }
@@ -115,8 +115,11 @@ public class WorkResultSource implements AutoTurnResultSource {
     }
 
 
-    private boolean claim(Long workId, Instant now) {
-        return subtaskExecutions.markWorkDelivered(workId, now) > 0 || subtasks.claimStartFailure(workId, null) > 0;
+    private boolean claim(Long workId, Instant now, Long receiverId) {
+        // 개별 중지한 실행과 시작 실패가 섞이면 두 표시를 한 트랜잭션에서 모두 바꾼다.
+        int runs = subtaskExecutions.markWorkDelivered(workId, now);
+        int failures = subtasks.claimStartFailure(workId, receiverId);
+        return runs > 0 || failures > 0;
     }
 
 
@@ -160,7 +163,7 @@ public class WorkResultSource implements AutoTurnResultSource {
         for (Long workId : subtasks.findUndeliveredWorkIds(conversationId)) {
             transactions.executeWithoutResult(status -> {
                 Instant now = clock.instant();
-                if (claim(workId, now)) {
+                if (claim(workId, now, null)) {
                     log.info("자동 turn 을 열 수 없어 일의 결과를 실패 묶음으로 남긴다 workId={} code={}", workId, errorCode);
                     deliveries.openFailed(
                         conversationId, List.of(new DeliveryItemRef(SOURCE, String.valueOf(workId))), workId, errorCode, now);
@@ -187,9 +190,8 @@ public class WorkResultSource implements AutoTurnResultSource {
      */
     @Transactional
     public boolean receiveInAnswer(Long workId, Long receiverId) {
-        if (subtaskExecutions.markWorkDelivered(workId, clock.instant()) == 0) {
-            return subtasks.claimStartFailure(workId, receiverId) > 0
-                || subtasks.existsByIdAndStartFailureReceiverId(workId, receiverId)
+        if (!claim(workId, clock.instant(), receiverId)) {
+            return subtasks.existsByIdAndStartFailureReceiverId(workId, receiverId)
                 || subtaskExecutions.countWorkReceivedBy(workId, receiverId) > 0;
         }
         subtaskExecutions.recordWorkReceiver(workId, receiverId);

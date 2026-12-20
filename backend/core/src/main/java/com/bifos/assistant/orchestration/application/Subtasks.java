@@ -519,7 +519,8 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
         if (rows.isEmpty() || !rows.stream().allMatch(row -> row.status().terminal())) {
             return false;
         }
-        boolean startFailure = rows.getFirst().workStoppedAt() == null && rows.stream().allMatch(row -> row.currentExecutionId() == null)
+        boolean startFailure = rows.getFirst().workStoppedAt() == null && rows.stream()
+            .noneMatch(row -> SubtaskStatus.answerable(row.status(), row.currentExecutionId()))
             && rows.stream().anyMatch(row -> row.status() == SubtaskStatus.FAILED);
         int finished = loginExpiryTransition ? subtasks.markWorkFinishedForLoginExpiry(workId, now) : subtasks.markWorkFinished(workId, now, startFailure);
         if (finished == 0) {
