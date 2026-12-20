@@ -182,7 +182,7 @@ public class EventToolGuard {
 
     /** 서명을 확인한 질의 하나다. */
     private record Call(String profileName, String rootSessionId, String sessionId, String hermesTool, String toolCallId, ShellArgs args,
-                        boolean judgment) {
+        boolean judgment) {
     }
 
 
