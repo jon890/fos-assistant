@@ -96,7 +96,7 @@ class McpMediaObservationToolsTest {
             var second = tools.list(caller, null, 30);
             assertThat(first.get("isError")).isEqualTo(true);
             assertThat(first.toString()).contains("ATTACHMENT_GONE").doesNotContain(SECRET);
-            assertThat(second.toString()).contains("INTERNAL_ERROR").doesNotContain(SECRET);
+            assertThat(second.toString()).contains("INTERNAL_ERROR", "remaining_attempts", "retry_after_seconds").doesNotContain(SECRET);
             assertThat(new MediaObservationRecordArguments(
                 "1",
                 0,
@@ -151,5 +151,19 @@ class McpMediaObservationToolsTest {
         when(pages.list(any(), anyLong(), any(), eq(30))).thenReturn(new MediaObservationPage(List.of(), null));
         assertThat(tools.list(caller, null, 30).toString()).contains("호출 맥락을 확인할 수 없습니다");
         verify(pages).list(caller.user(), 8L, null, 30);
+    }
+
+
+    @Test
+    @DisplayName("미디어 관찰 기록은 같은 요청 번호로 한 번만 다시 저장하게 한다")
+    void retriesIdempotentObservationOnce() {
+        UUID request = UUID.randomUUID();
+        var body = json.readTree("""
+                {"status":"SUCCEEDED","summary":"검사","coverage":{"mode":"ORIGINAL"}}
+                """);
+        when(service.record(any(), any(), any(), anyLong(), any(), any(), any())).thenThrow(new IllegalStateException(SECRET));
+
+        assertThat(tools.record(caller, "1", 0, request, body).toString()).contains("\"remaining_attempts\":1", "요청 번호").doesNotContain(SECRET);
+        assertThat(tools.record(caller, "1", 0, request, body).toString()).contains("retry_exhausted");
     }
 }

@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.plan.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -37,6 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class McpPlanTools {
+    private final RunRetryBudget retries = new RunRetryBudget();
 
     /** 계획을 보인 뒤 비서가 할 일이다. */
     static final String PLANNED_NOTE = "계획 카드를 보였다. 카드의 조건 질문에 답하면 바로 시작한다고 짧게 안내하고 답을 마친다.";
@@ -125,6 +128,10 @@ public class McpPlanTools {
             var status = starts.afterLogin(caller.user(), origin.conversationId(), workId, origin.treeRootId());
             return McpToolService.success(JSON.writeValueAsString(Map.of(WORK_ID, workId, "status", status.name())));
         } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.PLAN_CHANGED || ex.code() == ErrorCode.PLAN_CLOSED) {
+                return McpToolService.recheckFailure(retries, caller, START, ex.code().name(), ex.getMessage(),
+                    "같은 work_id 로 agent_status 를 불러 현재 상태를 한 번 확인하고 아직 시작할 수 있을 때만 다시 요청한다");
+            }
             return McpToolService.jsonFailure(failureBody(ex.code().name(), ex.getMessage()), ToolFailureText.askUser(ex.getMessage()));
         }
     }

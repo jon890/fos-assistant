@@ -215,4 +215,17 @@ class McpUserProfileToolTest {
     private static String text(Map<String, Object> result) {
         return String.valueOf(((List<Map<String, Object>>)result.get("content")).getFirst().get("text"));
     }
+
+
+    @Test
+    @DisplayName("프로필 읽기가 일시 실패하면 한 번만 다시 읽게 한다")
+    void retriesProfileReadOnce() {
+        UserProfileService unavailable = mock(UserProfileService.class);
+        when(unavailable.activeQuietly(user.id())).thenThrow(new IllegalStateException("private-data"));
+        var reader = new McpUserProfileTools(unavailable, questions);
+        var caller = humanTurn("내 프로필을 읽어 줘");
+
+        assertThat(text(reader.read(caller))).contains("remaining_attempts", "user_profile_read").doesNotContain("private-data");
+        assertThat(text(reader.read(caller))).contains("retry_exhausted");
+    }
 }

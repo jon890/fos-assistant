@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
@@ -506,5 +507,52 @@ public class McpToolService {
         result.put("content", List.of(Map.of("type", "text", "text", text)));
         result.put("isError", error);
         return result;
+    }
+
+
+    /**
+     * 권한 거절 같은 업무 오류는 서버의 일시 장애로 처리하지 않는다.
+     * 그 밖의 예외는 원문으로 원인을 추측할 수 없어 읽기나 중복 방지가 보장된 요청에서만 한 번 더 시도할 후보로 본다.
+     */
+    public static boolean temporaryFailure(RuntimeException failure) {
+        return !(failure instanceof ApiException api) || api.code() == ErrorCode.INTERNAL_ERROR;
+    }
+
+
+    public static Map<String, Object> retryServerFailure(RunRetryBudget budget, McpCaller caller, String tool) {
+        return retryServerFailure(budget, caller, tool, "unavailable");
+    }
+
+
+    public static Map<String, Object> retryServerFailure(RunRetryBudget budget, McpCaller caller, String tool, String status) {
+        return retryFailure(budget, caller, tool, Map.of("code", "INTERNAL_ERROR", "status", status), "server_error",
+            "서버에서 도구 요청을 처리하지 못했다.", "잠시 기다렸다가 요청 번호를 포함한 모든 인자를 그대로 두고 같은 도구를 한 번만 다시 부른다");
+    }
+
+
+    public static Map<String, Object> retryFailure(RunRetryBudget budget, McpCaller caller, String status, String reason, String message, String next) {
+        return retryFailure(budget, caller, status, Map.of("status", status), reason, message, next);
+    }
+
+
+    public static Map<String, Object> recheckFailure(RunRetryBudget budget, McpCaller caller, String tool, String code, String message, String next) {
+        return retryFailure(budget, caller, tool, Map.of("code", code), "state_changed", message, next);
+    }
+
+
+    private static Map<String, Object> retryFailure(RunRetryBudget budget, McpCaller caller, String key, Map<String, String> fields, String reason, String message, String next) {
+        boolean retry = budget.take(caller.executionId(), key + "/" + reason);
+        return retryResult(fields, retry, reason, message, retry ? ToolFailureText.alternative(message, next) : ToolFailureText.askUser(message));
+    }
+
+
+    /** 카드처럼 다음 방법이 달라져도 원래 응답의 연결 정보와 재시도 상한을 함께 돌려준다. */
+    public static Map<String, Object> retryResult(Map<String, ?> fields, boolean retry, String reason, String message, ToolFailureText next) {
+        Map<String, Object> body = new LinkedHashMap<>(fields);
+        body.put("reason", retry ? reason : "retry_exhausted");
+        body.put("message", message);
+        body.put("remaining_attempts", retry ? 1 : 0);
+        body.put("retry_after_seconds", retry ? 2 : 0);
+        return jsonFailure(body, next);
     }
 }

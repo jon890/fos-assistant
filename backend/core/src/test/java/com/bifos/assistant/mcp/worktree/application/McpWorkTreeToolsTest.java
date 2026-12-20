@@ -1,5 +1,8 @@
 package com.bifos.assistant.mcp.worktree.application;
 
+import static org.mockito.ArgumentMatchers.any;
+import com.bifos.assistant.testsupport.LogCapture;
+import ch.qos.logback.classic.Level;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -129,5 +132,21 @@ class McpWorkTreeToolsTest {
     private static String text(Map<String, Object> result) {
         List<Map<String, Object>> content = (List<Map<String, Object>>)result.get("content");
         return String.valueOf(content.getFirst().get("text"));
+    }
+
+
+    @Test
+    @DisplayName("보드 목록과 상세는 재시도 횟수를 따로 세고 실패할 때마다 경고를 한 줄 남긴다")
+    void logsAndCountsSeparately() {
+        var caller = caller(null, "root", "root");
+        when(reads.list(any(), any())).thenThrow(new IllegalStateException("private-data"));
+        when(reads.read(OWNER, "task:8", null, null)).thenThrow(new IllegalStateException("private-data"));
+        try (var logs = LogCapture.of(McpWorkTreeTools.class)) {
+            assertThat(text(tools.list(caller, json("{}")))).contains("\"remaining_attempts\":1");
+            assertThat(logs.messages(Level.WARN)).singleElement().asString().contains("executionId=5").doesNotContain("private-data");
+            assertThat(text(tools.read(caller, json("{\"key\":\"task:8\"}")))).contains("\"remaining_attempts\":1");
+            assertThat(text(tools.list(caller, json("{}")))).contains("retry_exhausted");
+            assertThat(logs.messages(Level.WARN)).hasSize(3);
+        }
     }
 }

@@ -1,5 +1,20 @@
 package com.bifos.assistant.mcp.filespace.application;
 
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.dto.FileSpaceSearchQuery;
+import com.bifos.assistant.chat.artifact.application.dto.VaultFileText;
+import com.bifos.assistant.chat.artifact.application.VaultFileTexts;
+import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.application.AgentService;
+import java.util.Optional;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.DisplayName;
@@ -15,5 +30,35 @@ class McpFileSpaceSearchTest {
         assertThat(McpFileSpaceSearch.displayTitle("reports/보고서.xlsx", null)).isEqualTo("보고서.xlsx");
         assertThat(McpFileSpaceSearch.displayTitle("index.html", null)).isEqualTo("index.html");
         assertThat(McpFileSpaceSearch.displayTitle("a.csv", " 11월 가계부 ")).isEqualTo("11월 가계부");
+    }
+
+
+    @Test
+    @DisplayName("파일 검색 예외와 읽기 중 사용 중인 파일은 서로 다른 사유로 한 번씩 재시도한다")
+    void retriesSearchAndBusyReadSeparately() {
+        var agents = mock(AgentService.class);
+        var agent = mock(Agent.class);
+        var caller = mock(McpCaller.class);
+        var origin = mock(AgentExecution.class);
+        var user = mock(CurrentUser.class);
+        when(user.id()).thenReturn(7L);
+        when(caller.user()).thenReturn(user);
+        when(caller.executionId()).thenReturn(31L);
+        when(caller.originExecution()).thenReturn(origin);
+        when(origin.agentId()).thenReturn(9L);
+        when(agents.findById(9L)).thenReturn(Optional.of(agent));
+        when(agent.acceptsAttachmentsFrom(7L)).thenReturn(true);
+        var finder = mock(ArtifactVaultFinder.class);
+        when(finder.page(any(), any())).thenThrow(new IllegalStateException("private-data"));
+        var search = new McpFileSpaceSearch(finder, agents, new ServiceTimeProperties("Asia/Seoul"));
+        var query = new FileSpaceSearchQuery("문서", null, null, null);
+        var texts = mock(VaultFileTexts.class);
+        when(texts.text(any(), any(), anyInt(), anyInt())).thenReturn(VaultFileText.of(VaultFileText.Status.BUSY));
+        var reader = new McpFileSpaceRead(texts, agents);
+
+        assertThat(search.search(caller, query).toString()).contains("server_error", "\"remaining_attempts\":1").doesNotContain("private-data");
+        assertThat(search.search(caller, query).toString()).contains("retry_exhausted");
+        assertThat(reader.read(caller, 1L, 0).toString()).contains("\"reason\":\"busy\"", "\"remaining_attempts\":1");
+        assertThat(reader.read(caller, 1L, 0).toString()).contains("retry_exhausted");
     }
 }
