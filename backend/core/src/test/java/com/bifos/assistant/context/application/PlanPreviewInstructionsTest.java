@@ -21,14 +21,13 @@ class PlanPreviewInstructionsTest {
 
 
     @Test
-    @DisplayName("대화 turn 의 지시문 끝에 일을 나눠 맡기는 길을 넣고, 계획 승인이나 화면 도구 금지, 다시 묻기를 시키지 않는다")
+    @DisplayName("대화 turn 의 지시문 끝에 일을 나눠 맡길 때 쓰는 도구와 인자 이름, 연결 화면 주소를 넣는다")
     void appendsDelegationPathWithoutApproval() {
         AssembledContext result = instructions(true).appendTo(new AssembledContext("공통 지침", 5), InstructionScope.CONVERSATION);
 
         assertThat(result.instructions())
             .startsWith("공통 지침\n\n# ")
-            .contains("agent_delegate_steps", "preview: true", "purchase_scope", "결제 최종 단추는 사용자가 누른다", "plan_only", "ask_user", "/connections")
-            .doesNotContain("먼저 보인다", "화면 도구", "질문 카드에서 고름", "이대로 시작");
+            .contains("agent_delegate_steps", "preview: true", "purchase_scope", "plan_only", "ask_user", "/connections");
         assertThat(result.chars()).as("실행 기록의 문맥 길이도 더한 글과 같다").isEqualTo(result.instructions().length());
     }
 

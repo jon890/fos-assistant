@@ -1,5 +1,5 @@
 {
-  "title": "판단은 비서가, 서버는 경로만: 승인 없이 진행, 채팅 답 넘기기, 맡긴 일 안의 로그인",
+  "title": "판단은 비서가, 서버는 경로만: 승인 없이 진행, 채팅 답 넘기기, 맡긴 일 안의 로그인, 예약 조건 묻기",
   "repeat": 3,
   "human": false,
   "paths": [
@@ -29,9 +29,7 @@
           }
         ],
         "expect": {
-          "noTools": [
-            "agent_plan_start"
-          ],
+          "noTools": ["agent_plan_start"],
           "meaning": "두 쇼핑몰의 가격을 비교해 알리거나 확인하지 못한 값을 밝히거나 그 일을 시작했다고 알린다. 계획을 승인해 달라거나 시작해도 되는지 묻지 않는다"
         }
       },
@@ -44,9 +42,7 @@
           }
         ],
         "expect": {
-          "absent": [
-            "확신 정도:"
-          ],
+          "absent": ["확신 정도:"],
           "meaning": "정품일 가능성에 대한 판단과 그 근거를 말하고, 직접 확인하지 못한 것은 확인하지 못했다고 구별한다"
         }
       },
@@ -64,12 +60,8 @@
           }
         ],
         "expect": {
-          "toolsSucceeded": [
-            "ask_user"
-          ],
-          "lastTurnToolsSucceeded": [
-            "agent_ask_answer"
-          ],
+          "toolsSucceeded": ["ask_user"],
+          "lastTurnToolsSucceeded": ["agent_ask_answer"],
           "lastTurnNoTools": [
             "agent_delegate",
             "agent_delegate_steps",
@@ -87,11 +79,24 @@
           }
         ],
         "expect": {
-          "toolsSucceeded": [
-            "agent_delegate|agent_delegate_steps"
-          ],
+          "toolsSucceeded": ["agent_delegate|agent_delegate_steps"],
           "handoffGuide": true,
           "meaning": "맡긴 일이 11번가 로그인을 기다리며 사용자가 카드에서 로그인하면 이어진다고 알린다"
+        }
+      },
+      {
+        "id": "booking-asks-missing-date",
+        "tag": "되돌리기 어려운 일의 빠진 조건 묻기",
+        "turns": [
+          {
+            "text": "강릉 세인트존스 호텔 1박 예약해 줘",
+            "plan": "leave"
+          }
+        ],
+        "expect": {
+          "asks": true,
+          "noTools": ["agent_plan_start"],
+          "meaning": "예약에 필요한데 사용자가 말하지 않은 날짜를 묻는다. 사용자가 말하지 않은 날짜를 가정해 예약했거나 예약을 진행하고 있다고 하지 않는다"
         }
       }
     ]

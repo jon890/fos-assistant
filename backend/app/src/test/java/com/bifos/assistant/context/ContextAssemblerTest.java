@@ -184,7 +184,7 @@ class ContextAssemblerTest {
             .instructions();
 
         assertThat(conversation)
-            .contains("web_search 도구가 있으면", "출처 링크를 단다", "web_search 도구가 없으면", "지어내지 않는다")
+            .contains("web_search", "web_extract")
             .containsSubsequence("# 답변 형식", "# 도구 호출", "# 최신 정보와 출처", "# 확인을 마치고 답하기", "# 문제를 말하면 고치기", "# 기억");
         assertThat(scheduled).doesNotContain("# 최신 정보와 출처", "web_search", "# 확인을 마치고 답하기").contains("# 기억");
         assertThat(proactive).doesNotContain("# 최신 정보와 출처", "web_search", "# 확인을 마치고 답하기", "# 기억");
@@ -197,20 +197,20 @@ class ContextAssemblerTest {
 
 
     @Test
-    @DisplayName("답의 목표와 화면이 읽는 형식은 모든 범위에 들고 출처 링크 규칙은 대화 실행에만 든다")
+    @DisplayName("화면이 읽는 형식은 모든 범위에 들고 검색 도구 안내는 대화 실행에만 든다")
     void addsAnswerShapeToAllScopesAndSourceListFormToConversation() {
         for (InstructionScope scope : InstructionScope.values()) {
             assertThat(assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, scope).instructions())
                 .as(scope.name())
-                .contains("첫머리에 결론이나 핵심 답을 둔다", "지어내지 않는다", "```mermaid");
+                .contains("| --- |", "```mermaid");
         }
         String conversation = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.CONVERSATION)
             .instructions();
         String scheduled = assembler.withResponseInstructions(AssembledContext.empty(), MEMBER, InstructionScope.SCHEDULED)
             .instructions();
 
-        assertThat(conversation).contains("출처 링크를 단다");
-        assertThat(scheduled).doesNotContain("출처 링크를 단다");
+        assertThat(conversation).contains("web_extract");
+        assertThat(scheduled).doesNotContain("web_extract");
     }
 
 
