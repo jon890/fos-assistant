@@ -10,15 +10,19 @@ import java.util.Optional;
  * 진행 기록 하나의 판단 자리다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」 의 호출 수, 설계 DECISION36).
  *
  * <p>같은 지문은 한 번만 판단하고, 한 번에 하나만 돌며, 모두 {@link #MAX_CALLS} 번까지다. 뒤에서 시작하는 판단은 지문을 처음 본 뒤
- * {@link #STEADY} 동안 그대로일 때만 시작해, 돌아가는 배너 글처럼 잠깐 바뀐 화면에 호출을 쓰지 않는다. 판단 실패도 결과로 남겨 같은 지문을 다시 부르지
- * 않는다. 여러 요청 스레드가 함께 부르므로 모든 메서드가 이 객체로 잠근다.
+ * {@link #STEADY} 동안 그대로일 때만 시작해, 돌아가는 배너 글처럼 잠깐 바뀐 화면에 호출을 쓰지 않는다. 판단 실패도 결과로 남기되, 다음 읽기가
+ * {@link #retry} 로 지우면 같은 지문을 {@link #MAX_FAILURES} 번까지 다시 판단한다. 여러 요청 스레드가 함께 부르므로 모든 메서드가 이 객체로 잠근다.
  */
 public final class JudgeSlot {
 
     public static final int MAX_CALLS = 20;
+    /** 같은 지문의 판단이 실패할 수 있는 횟수다. 여기까지 실패하면 그 실패를 결과로 두고 다시 부르지 않는다. */
+    public static final int MAX_FAILURES = 3;
     public static final Duration STEADY = Duration.ofSeconds(1);
     /** 지문별 결과다. 결과 하나가 호출 하나라 {@link #MAX_CALLS} 개를 넘지 않고, 진행 기록이 사는 동안 지우지 않아 같은 지문을 다시 부르지 않는다. */
     private final Map<String, Result> results = new HashMap<>();
+    /** 지문별로 판단이 실패한 횟수다. */
+    private final Map<String, Integer> failures = new HashMap<>();
     private String running;
     private int calls;
     /** 넘어가는 중이라 상한에서 되돌린 호출 수다. 되돌리기도 {@link #MAX_CALLS} 번까지라 호출이 끝없이 늘지 않는다. */
@@ -104,7 +108,26 @@ public final class JudgeSlot {
     public synchronized void forget(String print) {
         if (!print.equals(running)) {
             results.remove(print);
+            failures.remove(print);
         }
+    }
+
+
+    /**
+     * 그 지문의 판단이 실패로 끝났고 {@link #MAX_FAILURES} 번과 호출 상한에 닿지 않았으면 결과를 지워 다시 판단하게 한다. 모델은 같은 화면에도 답이 달라져,
+     * 한 번 실패한 화면이 바뀔 때까지 카드가 멈춰 있지 않게 하려는 것이다. 호출 수는 되돌리지 않는다. 화면을 새로 읽은 쪽이 결과를 찾기 전에 부른다.
+     */
+    public synchronized void retry(String print) {
+        Result result = results.get(print);
+        if (result != null && result.judgment() == null && calls < MAX_CALLS && failures.getOrDefault(print, 0) < MAX_FAILURES) {
+            results.remove(print);
+        }
+    }
+
+
+    /** 그 지문의 판단이 실패한 적이 있는가. */
+    public synchronized boolean failedBefore(String print) {
+        return failures.containsKey(print);
     }
 
 
@@ -123,6 +146,9 @@ public final class JudgeSlot {
     /** 잡은 자리의 판단을 마친다. 기다리는 쪽을 깨운다. */
     public synchronized void end(String print, Result result) {
         results.put(print, result);
+        if (result.judgment() == null) {
+            failures.merge(print, 1, Integer::sum);
+        }
         if (print.equals(running)) {
             running = null;
         }

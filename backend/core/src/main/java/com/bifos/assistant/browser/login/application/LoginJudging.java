@@ -82,6 +82,8 @@ public class LoginJudging {
         }
         LoginScreenDigest digest = entry.withDialog(read.get());
         String print = printOf(entry, digest);
+        // 앞서 실패한 화면이면 다시 판단한다. 정한 횟수까지 실패했으면 그 실패가 남아 큰 화면 열기다
+        entry.judges.retry(print);
         Optional<JudgeSlot.Result> found = entry.judges.result(print);
         if (found.isEmpty()) {
             JudgeSlot.Start start = entry.judges.begin(print, clock.instant(), !after);
@@ -94,7 +96,9 @@ public class LoginJudging {
         }
         if (found.isEmpty()) {
             JudgeSlot.Result shown = entry.shown;
-            if (!after && shown != null && tab.equals(entry.shownTab) && shown.digest().timeOrigin() == digest.timeOrigin()) {
+            // 판단에 실패해 다시 판단하는 동안에는 이미 지나간 화면의 카드를 더 보이지 않는다
+            if (!after && shown != null && !entry.judges.failedBefore(print) && tab.equals(entry.shownTab)
+                && shown.digest().timeOrigin() == digest.timeOrigin()) {
                 return state(entry, tab, shown, formState);
             }
             return new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null, List.of(),
@@ -122,6 +126,9 @@ public class LoginJudging {
     Optional<JudgeSlot.Result> now(LoginEntry entry, LoginScreenDigest read) {
         LoginScreenDigest digest = entry.withDialog(read);
         String print = printOf(entry, digest);
+        if (judgeable(entry)) {
+            entry.judges.retry(print);
+        }
         Optional<JudgeSlot.Result> found = entry.judges.result(print);
         if (found.isPresent() || !judgeable(entry)) {
             return found;

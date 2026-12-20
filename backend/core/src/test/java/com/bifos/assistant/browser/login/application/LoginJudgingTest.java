@@ -20,6 +20,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -965,6 +966,76 @@ class LoginJudgingTest {
         assertThat(entry.presses).as("서버가 누른 뒤의 화면은 오른 누르기 차례의 키로 새로 판단한다").isEqualTo(1);
         assertThat(stage.chosenAccount).isEqualTo(rememberedAccount());
         assertThat(entry.actions).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단이 실패한 화면은 바뀌지 않아도 다음 읽기에서 다시 판단해 비밀번호 칸을 보이고, 세 번 모두 실패하면 큰 화면 열기로 둔다")
+    void failedScreenIsJudgedAgain() {
+        LoginScreens elements = mock(LoginScreens.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(SCREEN));
+        List<String> answers = new ArrayList<>(List.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 9}",
+            "{\"login\": true, \"stage\": \"credentials\", \"password\": 1}"));
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.of(answers.removeFirst())), mock(LoginCards.class), JudgeDoubles.NOW,
+            JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
+        LoginEntry entry = entry(true);
+
+        assertThat(judging.card(entry, "T1", form(), true).step()).isEqualTo(LoginStep.UNKNOWN);
+        LoginCardState again = judging.card(entry, "T1", form(), true);
+
+        assertThat(again.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(again.fields()).containsExactly("password");
+
+        int[] calls = {0};
+        LoginJudging broken = new LoginJudging(elements, new LoginJudge(run -> {
+            calls[0]++;
+            return Optional.empty();
+        }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class),
+            Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
+        LoginEntry failing = entry(true);
+        for (int i = 0; i < JudgeSlot.MAX_FAILURES + 2; i++) {
+            assertThat(broken.card(failing, "T1", form(), true).step()).isEqualTo(LoginStep.UNKNOWN);
+        }
+        assertThat(calls[0]).isEqualTo(JudgeSlot.MAX_FAILURES);
+    }
+
+
+    @Test
+    @DisplayName("실패한 화면을 뒤에서 다시 판단하는 동안에는 같은 문서의 지나간 계정 고르기 카드 대신 화면을 읽는 중으로 보인다")
+    void retryDoesNotShowPassedCard() {
+        LoginScreens elements = mock(LoginScreens.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(SCREEN));
+        List<Runnable> waiting = new ArrayList<>();
+        BackgroundTasks later = new BackgroundTasks() {
+            @Override
+            public Thread start(String name, Runnable task) {
+                waiting.add(task);
+                return Thread.currentThread();
+            }
+
+
+            @Override
+            public Thread unstarted(String name, Runnable task) {
+                return Thread.ofVirtual().unstarted(task);
+            }
+        };
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> Optional.empty()), mock(LoginCards.class), later,
+            JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), Clock.systemUTC());
+        LoginEntry entry = entry(true);
+        LoginScreenDigest passed = new LoginScreenDigest("https://login.example.com/choose", "계정 선택", SCREEN.timeOrigin(), List.of(),
+            List.of(new LoginScreenDigest.Element(1, "button", "", "", "a@example.com")), List.of());
+        entry.shown = new JudgeSlot.Result(
+            LoginJudgmentReader.read("{\"login\": true, \"stage\": \"account\", \"accounts\": [1]}", passed).orElseThrow(), passed, Instant.now());
+        entry.shownTab = "T1";
+        String print = LoginJudging.printOf(entry, SCREEN);
+        entry.judges.begin(print, Instant.now(), false);
+
+        assertThat(judging.card(entry, "T1", form(), false).step()).as("처음 판단하는 동안은 앞 카드를 둔다").isEqualTo(LoginStep.ACCOUNT);
+        entry.judges.end(print, new JudgeSlot.Result(null, SCREEN, Instant.now()));
+
+        assertThat(judging.card(entry, "T1", form(), true).step()).isEqualTo(LoginStep.JUDGING);
+        assertThat(waiting).as("다시 판단을 뒤에서 시작했다").hasSize(1);
+        assertThat(judging.card(entry, "T1", form(), false).step()).isEqualTo(LoginStep.JUDGING);
     }
 
 

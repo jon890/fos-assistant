@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
@@ -57,6 +58,45 @@ class JudgeSlotTest {
 
         assertThat(slot.begin("f0", T0, false)).isEqualTo(JudgeSlot.Start.DONE);
         assertThat(slot.result("f0")).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("실패한 지문은 다시 읽을 때마다 새로 판단하되 세 번 실패하면 그 실패로 끝내고, 성공한 지문은 다시 판단하지 않는다")
+    void retriesFailureUpToLimit() {
+        JudgeSlot slot = new JudgeSlot();
+        for (int i = 0; i < JudgeSlot.MAX_FAILURES; i++) {
+            slot.retry("a");
+            assertThat(slot.begin("a", T0, false)).isEqualTo(JudgeSlot.Start.STARTED);
+            slot.end("a", failed());
+        }
+        slot.retry("a");
+        assertThat(slot.begin("a", T0, false)).as("세 번 실패한 화면").isEqualTo(JudgeSlot.Start.DONE);
+        assertThat(slot.failedBefore("a")).isTrue();
+
+        slot.begin("b", T0, false);
+        slot.end("b", new JudgeSlot.Result(LoginJudgment.notLogin(), null, T0));
+        slot.retry("b");
+        assertThat(slot.begin("b", T0, false)).as("성공한 화면").isEqualTo(JudgeSlot.Start.DONE);
+        assertThat(slot.failedBefore("b")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("다시 판단하는 호출도 전체 상한 20번에 세고, 상한에 닿으면 실패를 지우지 않는다")
+    void retriesCountTowardCalls() {
+        JudgeSlot slot = new JudgeSlot();
+        for (int call = 0; call < JudgeSlot.MAX_CALLS; call++) {
+            String print = "p" + call / 2;
+            slot.retry(print);
+            assertThat(slot.begin(print, T0, false)).isEqualTo(JudgeSlot.Start.STARTED);
+            slot.end(print, failed());
+        }
+
+        slot.retry("p0");
+
+        assertThat(slot.limited()).isTrue();
+        assertThat(slot.result("p0")).isPresent();
     }
 
 
