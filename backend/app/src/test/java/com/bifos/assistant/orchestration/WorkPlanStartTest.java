@@ -134,9 +134,6 @@ class WorkPlanStartTest extends SubtaskTestSupport {
             """);
         subtasks.saveAndFlush(before);
 
-        assertThat(starts.automatic(dad, origin.conversationId(), id, before.createKey()).queued()).isFalse();
-        assertThat(plans.views(dad.id(), origin.conversationId())).singleElement()
-            .satisfies(view -> assertThat(view.plan().purchaseApprovalRequired()).isTrue());
         assertThat(start(origin, id, before.plannedAt(), Map.of()).getStatus()).isEqualTo(200);
         eventually(() -> submitted(mark), "사람이 시작한 하위 작업이 실행된다");
         var started = row(id, 0);

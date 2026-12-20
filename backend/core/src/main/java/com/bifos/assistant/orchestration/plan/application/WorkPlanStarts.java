@@ -87,9 +87,6 @@ public class WorkPlanStarts {
                 return new AutomaticPlanStart(false, false, null);
             }
             WorkPlan plan = saved.get();
-            if (WorkPlans.requiresManualStart(plan)) {
-                return new AutomaticPlanStart(false, false, null);
-            }
             if (!plan.questions().isEmpty() || first.plannedAt() == null
                 || WorkPlan.expired(first.plannedAt(), null, now) || !plans.openPlace(user, first)) {
                 return new AutomaticPlanStart(false, false, null);

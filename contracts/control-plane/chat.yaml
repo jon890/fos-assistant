@@ -3926,9 +3926,6 @@ components:
           description: 비서가 대화에서 읽은 조건 글
           items:
             type: string
-        purchaseApprovalRequired:
-          type: boolean
-          description: 자동 시작 도입 전에 저장한 계획이라 사람이 시작해야 한다. 새 계획은 구매 준비도 서버가 시작하므로 늘 거짓이다
         steps:
           type: array
           description: 줄 순서대로의 단계. 시작하면 같은 이름과 순서의 하위 작업 줄이 된다

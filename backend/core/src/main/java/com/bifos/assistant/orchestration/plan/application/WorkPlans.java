@@ -72,12 +72,6 @@ public class WorkPlans {
     }
 
 
-    /** 자동 시작 도입 전에 저장해 구매 표시가 없는 계획만 사람이 시작한다. 새 계획은 구매 준비도 서버가 시작한다. */
-    static boolean requiresManualStart(WorkPlan plan) {
-        return plan.purchasePreparation() == null;
-    }
-
-
     /**
      * 그 일의 계획을 고칠 수 없는 까닭이다. 고칠 수 있으면 비어 있다. 사용자 잠금 안에서 최신 줄로 부른다(rule-68).
      *
@@ -135,8 +129,7 @@ public class WorkPlans {
             String conditions = started ? plan.map(WorkPlan::conditions).filter(text -> !text.isBlank()).orElse(null) : null;
             views.add(new WorkPlanView(workId, new WorkPlanView.Plan(started ? State.STARTED : stateOf(first, now), first.plannedAt(),
                 WorkPlan.expiresAt(first.plannedAt(), first.startRequestedAt()), plan.map(WorkPlan::questions).orElse(List.of()),
-                plan.map(WorkPlan::known).orElse(List.of()), steps,
-                plan.map(WorkPlans::requiresManualStart).orElse(false)), conditions));
+                plan.map(WorkPlan::known).orElse(List.of()), steps), conditions));
         });
         return views;
     }

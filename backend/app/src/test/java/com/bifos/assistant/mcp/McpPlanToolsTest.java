@@ -61,8 +61,7 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
         long id = plan.path("work_id").asLong();
 
         assertThat(plan.path("status").asString()).isEqualTo("WAITING");
-        assertThat(plans.views(user.id(), run.conversationId())).singleElement()
-            .satisfies(view -> assertThat(view.plan().purchaseApprovalRequired()).isFalse());
+        assertThat(plans.views(user.id(), run.conversationId())).singleElement();
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(id)).extracting(DelegatedSubtask::purchaseScope)
             .containsExactly(null, PurchaseScope.PREPARE);
     }
@@ -80,8 +79,7 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
         JsonNode planned = result(call("agent_delegate_steps", plan(null, steps, questions(0)), root));
 
         assertThat(planned.path("status").asString()).isEqualTo("WAITING");
-        assertThat(plans.views(user.id(), origin.conversationId())).singleElement()
-            .satisfies(view -> assertThat(view.plan().purchaseApprovalRequired()).isFalse());
+        assertThat(plans.views(user.id(), origin.conversationId())).singleElement();
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(planned.path("work_id").asLong())).singleElement().satisfies(row -> {
             assertThat(row.startRequestedAt()).isNotNull();
             assertThat(plans.read(row)).hasValueSatisfying(saved -> {
