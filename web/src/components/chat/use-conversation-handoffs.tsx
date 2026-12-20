@@ -19,6 +19,7 @@ import {
 } from "@/lib/handoff";
 import { closeHandoff, readHandoffs } from "@/lib/handoff-api";
 import { handoffCloseError } from "@/lib/handoff-retry";
+import { closedLoginLines } from "@/lib/closed-login";
 import { HANDOFF_ENTRY_PARAM, handoffEntry } from "@/lib/notification";
 import { ClosedLogin } from "./closed-login";
 import { HandoffCard } from "./handoff-list";
@@ -101,6 +102,7 @@ export function useConversationHandoffs({
   /** 알림 진입으로 펼친 넘기기다. 같은 진입에 다시 펼치지 않게 기억하고, 진입 값이 지워지면 비운다 */
   const [entered, setEntered] = useState<string | null>(null);
   const watches = useHandoffWatches();
+  const [loginRevision, setLoginRevision] = useState(0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // 로그인 카드의 상태를 넘기기 번호별로 둔다. 응답이 끝나 카드의 자리가 바뀌어 새로 그려져도 마지막 상태와 제출 응답을 이어받는다
   const [loginShares, setLoginShares] = useState<Record<string, LoginShare>>(
@@ -206,7 +208,7 @@ export function useConversationHandoffs({
     return () => {
       stale = true;
     };
-  }, [conversationId, refreshKey, writable]);
+  }, [conversationId, refreshKey, writable, loginRevision]);
 
   const current =
     loaded !== null && loaded.conversationId === conversationId ? loaded : null;
@@ -289,6 +291,8 @@ export function useConversationHandoffs({
             });
           return;
         }
+        // 이어지는 답이나 변경 알림이 없어도 서버가 확정한 결과를 읽는다.
+        if (handoff.need === "LOGIN") setLoginRevision((value) => value + 1);
         // 대화 안 카드는 바로 지우지 않고 접은 뒤 지운다(`FoldAway`)
         if (inChat)
           setLeaving((previous) => ({
@@ -379,7 +383,10 @@ export function useConversationHandoffs({
       )}
     </div>
   );
-  const closed = (current?.handoffs ?? []).filter((item) => item.closedReason);
+  // 카드가 접히는 동안에는 결과 줄을 함께 보이지 않는다. 다 접히면 그 자리에 한 줄이 남는다
+  const closed = (current?.handoffs ?? []).filter(
+    (item) => item.closedReason && !leavingNow.has(item.handoffId),
+  );
   const loginCards = logins.map((handoff) => ({
     handoffId: handoff.handoffId,
     executionId: handoff.originExecutionId,
@@ -431,10 +438,11 @@ export function useConversationHandoffs({
     loginVersion: [...logins, ...closed]
       .map((item) => `${item.handoffId}:${item.closedReason ?? ""}`)
       .join(","),
+    /** 그 답이 띄운 닫힌 로그인의 결과 한 줄들이다 */
     closedFor: (id: number) =>
-      closed
-        .filter((item) => item.originExecutionId === id)
-        .map((item) => <ClosedLogin key={item.handoffId} handoff={item} />),
+      closedLoginLines(closed, id).map((item) => (
+        <ClosedLogin key={item.handoffId} handoff={item} />
+      )),
     ...loginCardSlots(loginCards, attached, shownAnswers),
     resumes: resumes.resumes,
     open,

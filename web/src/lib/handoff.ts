@@ -4,7 +4,7 @@
  * 것이다(`docs/features/browser/agent-browser/design.md`).
  */
 import type { components } from "@/lib/contracts/generated/control-plane";
-import type { ContractFieldsCovered } from "@/lib/contract-fields";
+import type { ContractFieldsCovered, SameValues } from "@/lib/contract-fields";
 export type HandoffNeed =
   | "LOGIN"
   | "CAPTCHA"
@@ -34,6 +34,17 @@ export const HANDOFF_NEEDS: readonly HandoffNeed[] = [
   "HUMAN_STEP",
 ];
 
+/** 닫힌 로그인 카드를 닫은 까닭이다. 마침, 사람이 그만둠, 기한 지남, 이미 끝난 일, 새 카드로 바뀜, 다른 사이트로 바꿈이다. */
+const LOGIN_CLOSED_REASONS = [
+  "DONE",
+  "STOPPED",
+  "LOGIN_EXPIRED",
+  "INVALID",
+  "REPLACED",
+  "SITE_CHANGED",
+] as const;
+export type LoginClosedReason = (typeof LOGIN_CLOSED_REASONS)[number];
+
 /** 대화의 화면 넘기기 카드 하나다. 카드는 이 응답으로만 그린다. 모델이 쓴 글은 `note` 하나뿐이고 글로만 보인다. */
 export type Handoff = {
   handoffId: string;
@@ -58,12 +69,8 @@ export type Handoff = {
   guide?: string | null;
   /** Control Plane 이 낸 넘기기의 사이트 이름이다. 플러그인 넘기기와 정하지 못한 넘기기는 null 이다. 넘겨받은 화면의 정해 둔 글에 붙인다. */
   siteName?: string | null;
-  closedReason?:
-    | "LOGIN_EXPIRED"
-    | "INVALID"
-    | "REPLACED"
-    | "SITE_CHANGED"
-    | null;
+  /** 닫힌 로그인 카드의 닫은 까닭이다. 열린 카드면 null 이거나 칸이 없다. */
+  closedReason?: LoginClosedReason | null;
   replacementId?: string | null;
 };
 
@@ -270,16 +277,9 @@ export function inChatHandoff(need: HandoffNeed): boolean {
 export const HANDOFF_TAB_PATTERN = /^[A-Za-z0-9]{1,128}$/;
 
 function loginClosure(row: Record<string, unknown>): Partial<Handoff> {
-  const reason = row.closedReason;
   const result: Partial<Handoff> = {};
   if ("closedReason" in row)
-    result.closedReason =
-      reason === "LOGIN_EXPIRED" ||
-      reason === "INVALID" ||
-      reason === "REPLACED" ||
-      reason === "SITE_CHANGED"
-        ? reason
-        : null;
+    result.closedReason = row.closedReason as LoginClosedReason | null;
   if ("replacementId" in row)
     result.replacementId =
       typeof row.replacementId === "string" &&
@@ -307,6 +307,9 @@ export function safeHandoff(value: unknown): Handoff | null {
     !connectorTitle ||
     !createdAt ||
     !HANDOFF_NEEDS.includes(need as HandoffNeed) ||
+    // 모르는 까닭으로 닫힌 카드를 열린 카드로 그리지 않게 버린다
+    (row.closedReason != null &&
+      !LOGIN_CLOSED_REASONS.includes(row.closedReason as LoginClosedReason)) ||
     // 탭 번호는 비어 와도 받는다. 웹은 그 값으로 화면을 고르지 않는다. 서버는 Control Plane 넘기기의 칸을 비워 보낸다
     (tab === null ? row.tab !== null : !HANDOFF_TAB_PATTERN.test(tab))
   )
@@ -417,4 +420,5 @@ type S = components["schemas"];
 /** 위 화면 타입이 계약의 넘기기 카드 칸을 모두 받는지 타입 검사가 본다 */
 export const HANDOFF_CONTRACT_FIELDS: [
   ContractFieldsCovered<S["HandoffView"], Handoff>,
-] = [{}];
+  SameValues<NonNullable<S["HandoffView"]["closedReason"]>, LoginClosedReason>,
+] = [{}, true];
