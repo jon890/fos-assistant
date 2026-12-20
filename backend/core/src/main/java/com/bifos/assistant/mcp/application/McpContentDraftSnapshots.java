@@ -39,7 +39,7 @@ public class McpContentDraftSnapshots {
 
     /** 같은 snapshot 의 재호출은 앞의 승인 줄과 job 을 그대로 돌려주며 외부를 부르지 않는다. */
     public Map<String, Object> save(McpCaller caller, UUID snapshotId) {
-        return drafts.guarded(caller, () -> saves.requestSave(caller.user(), caller.originExecution().id(), snapshotId));
+        return drafts.guarded(caller, SAVE, () -> saves.requestSave(caller.user(), caller.originExecution().id(), snapshotId));
     }
 
 

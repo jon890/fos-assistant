@@ -1,5 +1,13 @@
 package com.bifos.assistant.mcp;
 
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.plan.application.McpPlanTools;
+import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
+import com.bifos.assistant.orchestration.application.WorkDelegations;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import java.util.Map;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -313,5 +321,24 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
         assertThat(refusal.path("code").asString()).isEqualTo("ORIGINAL_UNAVAILABLE");
         assertThat(refusal.path("message").asString()).contains("사용자가 보낸 글", "with_user_message 없이");
         assertThat(subtasks.findAll()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("시작할 계획의 상태가 바뀌면 현재 상태를 한 번만 확인하게 한다")
+    void readsChangedPlanOnce() {
+        var works = mock(WorkDelegations.class);
+        var starts = mock(WorkPlanStarts.class);
+        var caller = mock(McpCaller.class);
+        var origin = mock(AgentExecution.class);
+        when(caller.originExecution()).thenReturn(origin);
+        when(caller.executionId()).thenReturn(31L);
+        when(works.kindOf(origin)).thenReturn(WorkOrigin.WORK);
+        when(starts.afterLogin(caller.user(), origin.conversationId(), 7L, origin.treeRootId()))
+            .thenThrow(new ApiException(ErrorCode.PLAN_CHANGED, "계획이 바뀌었다"));
+        var tool = new McpPlanTools(null, starts, works, null, null);
+
+        assertThat(tool.start(caller, 7L).toString()).contains("PLAN_CHANGED", "remaining_attempts", "agent_status");
+        assertThat(tool.start(caller, 7L).toString()).contains("retry_exhausted");
     }
 }
