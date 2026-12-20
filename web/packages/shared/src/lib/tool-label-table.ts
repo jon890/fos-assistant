@@ -108,10 +108,10 @@ export const LABELS: Record<string, Label> = {
     running: "원고 미리보기를 만들고 있어요",
     done: "원고 미리보기를 만들었어요",
   },
-  // 승인 카드만 만들고 저장은 하지 않는다. 저장한 것처럼 읽히지 않게 쓴다.
+  // 저장을 시작만 한다. 결과는 임시저장 카드가 보인다. 저장한 것처럼 읽히지 않게 쓴다.
   content_draft_save: {
-    running: "임시저장 승인을 요청하고 있어요",
-    done: "임시저장 승인을 요청했어요",
+    running: "임시저장을 시작하고 있어요",
+    done: "임시저장을 시작했어요",
   },
   approval_resume: {
     running: "승인한 작업을 이어 가고 있어요",
@@ -198,10 +198,10 @@ export const LABELS: Record<string, Label> = {
     running: "예약 작업의 상태를 바꾸고 있어요",
     done: "예약 작업의 상태를 바꿨어요",
   },
-  // 지우기는 승인 카드만 만든다. 지운 것처럼 읽히지 않게 쓴다.
+  // 이름이 겹치거나 없으면 지우지 않고 끝난다. 지웠다고 단정하지 않는다.
   task_delete: {
-    running: "예약 작업 삭제 승인을 요청하고 있어요",
-    done: "예약 작업 삭제 승인을 요청했어요",
+    running: "예약 작업을 지우고 있어요",
+    done: "예약 작업 지우기를 마쳤어요",
   },
   todo_list: {
     running: "작업 목록을 정리하고 있어요",
@@ -266,10 +266,10 @@ export const LABELS: Record<string, Label> = {
     running: "연결한 서비스를 확인하고 있어요",
     done: "연결한 서비스를 확인했어요",
   },
-  // 붙이기는 승인 카드만 만든다. 붙인 것처럼 읽히지 않게 쓴다.
+  // 이미 붙어 있거나 붙이지 못해도 끝난다. 붙였다고 단정하지 않는다.
   connector_attach: {
-    running: "붙이기 승인을 요청하고 있어요",
-    done: "붙이기 승인을 요청했어요",
+    running: "서비스를 맡을 에이전트를 만들어 붙이고 있어요",
+    done: "서비스 붙이기를 마쳤어요",
   },
   browser_tabs: {
     running: "브라우저 탭을 보고 있어요",

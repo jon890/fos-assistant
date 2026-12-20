@@ -17,7 +17,7 @@ export function isContentDraftTerminal(status: ContentDraftJobStatus) {
   return ["SUCCEEDED", "FAILED", "UNKNOWN", "STALE"].includes(status);
 }
 
-/** 원고 저장 승인 줄에 붙은 요약이다. `errorCode` 는 내부 값이라 화면에 그리지 않는다. */
+/** 원고 저장 줄에 붙은 요약이다. `errorCode` 는 내부 값이라 화면에 그리지 않는다. */
 export type ContentDraftSummary = {
   snapshotId: string;
   draftId: string;
@@ -36,25 +36,6 @@ type DraftIds = Pick<
   "conversationId" | "draftId" | "snapshotId"
 >;
 
-export type ContentDraftBlock =
-  | { type: "paragraph"; text: string }
-  | { type: "image"; assetId: string; caption?: string | null }
-  | { type: "sticker"; code: string }
-  | { type: "map"; name: string; address: string };
-
-/** 승인 전에 보일 canonical 원고다. 응답의 `snapshotHash` 는 내부 값이라 화면이 읽지 않는다. */
-export type ContentDraftSnapshot = {
-  revision: number;
-  preview: {
-    title: string;
-    category: string | null;
-    tags: string[];
-    blocks: ContentDraftBlock[];
-  };
-  assetIds: string[];
-  omittedAssetIds: string[];
-};
-
 /** Control Plane 이 보관한 job 상태다. 응답의 `jobId` 와 `errorCode` 는 화면이 읽지 않는다. `errorReason` 은 읽는다. */
 export type ContentDraftJob = Omit<
   ContentDraftSummary,
@@ -70,9 +51,6 @@ export const CONTENT_DRAFT_GONE_CODES = [
 
 const snapshotPath = (ids: DraftIds) =>
   `/api/chat/conversations/${ids.conversationId}/content-drafts/${ids.draftId}/snapshots/${ids.snapshotId}`;
-
-export const readContentDraftSnapshot = (ids: DraftIds) =>
-  callConnectorApi<ContentDraftSnapshot>(snapshotPath(ids));
 
 export const readContentDraftJob = (ids: DraftIds) =>
   callConnectorApi<ContentDraftJob>(`${snapshotPath(ids)}/job`);
