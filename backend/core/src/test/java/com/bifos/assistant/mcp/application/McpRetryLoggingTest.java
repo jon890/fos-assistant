@@ -14,7 +14,6 @@ import org.junit.jupiter.api.Test;
 
 class McpRetryLoggingTest {
 
-
     @Test
     @DisplayName("예약 작업 목록과 상태 변경은 각각 한 번 더 시도하고 실패한 호출마다 경고를 남긴다")
     void logsTaskFailures() {

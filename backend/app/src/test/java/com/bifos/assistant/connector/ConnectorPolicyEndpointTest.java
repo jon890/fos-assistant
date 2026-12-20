@@ -1272,7 +1272,7 @@ class ConnectorPolicyEndpointTest {
 
     @Test
     @DisplayName("연결 반영이 몇 분 뒤라면 도구를 다시 부르지 않고 사용자에게 알린다")
-    void doesNotRetryLongPendingBinding() {
+    void doesNotRetryLongPendingBinding() throws Exception {
         ConnectorBinding binding = ConnectorBinding.pending(agent, connection(owner, DEMO, true), "demo", NOW);
         binding.installed(false, NOW);
         binding.scheduleApply(NOW.plus(Duration.ofDays(3650)));
