@@ -78,11 +78,11 @@ class SessionOwnerResolverTest {
 
 
     @Test
-    @DisplayName("로그인 판단 실행의 session 은 도는 동안에도 끝난 뒤에도 origin 실행을 정하지 않고 거절한다")
-    void loginJudgeSessionIsRejectedWhetherRunningOrEnded() {
+    @DisplayName("로그인 판단 실행의 session 은 도는 동안 일반 실행처럼 요청자를 정하고 끝난 뒤 거절한다")
+    void loginJudgeSessionResolvesWhileRunning() {
         jdbc.update("UPDATE agent_execution SET login_judge = TRUE WHERE id = ?", dadRun.id());
 
-        assertRejected(PROFILE, root, root);
+        assertOrigin(owners.resolve(PROFILE, root, root), dadRun, dad);
         setStatus(dadRun, ExecutionStatus.SUCCEEDED);
         assertRejected(PROFILE, root, root);
     }

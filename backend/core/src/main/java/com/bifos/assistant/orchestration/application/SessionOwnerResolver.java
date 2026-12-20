@@ -53,10 +53,6 @@ public class SessionOwnerResolver {
         if (isBlank(profileName) || isBlank(rootSessionId) || isBlank(sessionId)) {
             throw reject(profileName, "profile 이나 session 이 비었다");
         }
-        // 로그인 판단 실행은 도구를 쓰지 않는다. 실행 줄의 상태를 보기 전에 거절해 줄이 끝난 뒤의 호출도 막는다(in-chat-login 설계 DECISION32)
-        if (judges.judgeSession(profileName, rootSessionId, sessionId)) {
-            throw reject(profileName, "로그인 판단 실행의 session 이다 LOGIN_JUDGE");
-        }
         Optional<HermesSessionBinding> binding = bindings.findByProfileNameAndSessionId(profileName, sessionId);
         if (binding.isPresent()) {
             if (!binding.get().rootSessionId().equals(rootSessionId)) {
@@ -66,6 +62,9 @@ public class SessionOwnerResolver {
                 .findById(binding.get().originExecutionId())
                 .orElseThrow(() -> reject(profileName, "등록의 origin 실행이 없다"));
             // 중지해도 Hermes 하위 에이전트는 계속 돌 수 있다. 사용자가 멈춘 turn 의 권한을 그 자식이 쓰지 못하게 한다.
+            if (origin.status() != ExecutionStatus.RUNNING && judges.judgeSession(profileName, rootSessionId, sessionId)) {
+                throw reject(profileName, "끝난 판단 실행이다");
+            }
             if (origin.status() == ExecutionStatus.CANCELLED) {
                 throw reject(profileName, "중지된 origin 실행이다 ORIGIN_CANCELLED");
             }

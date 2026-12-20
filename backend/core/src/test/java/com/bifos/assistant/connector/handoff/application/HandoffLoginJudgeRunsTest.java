@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
@@ -41,6 +42,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -58,6 +60,7 @@ class HandoffLoginJudgeRunsTest {
 
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final AgentService agents = mock(AgentService.class);
+    private final AgentProfileChanges profileChanges = mock(AgentProfileChanges.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final ModelTierService modelTiers = mock(ModelTierService.class);
     private final LoginJudgeExecutions judges = mock(LoginJudgeExecutions.class);
@@ -66,7 +69,7 @@ class HandoffLoginJudgeRunsTest {
     private final AgentRuntime runtime = mock(AgentRuntime.class);
     private final LoginJudgePurge purge = mock(LoginJudgePurge.class);
     private final UserExecutionLimiter limiter = mock(UserExecutionLimiter.class);
-    private final HandoffLoginJudgeRuns runs = new HandoffLoginJudgeRuns(executions, agents, users, modelTiers, judges,
+    private final HandoffLoginJudgeRuns runs = new HandoffLoginJudgeRuns(executions, agents, profileChanges, users, modelTiers, judges,
         new StaticListableBeanFactory(Map.of("recorder", recorder)).getBeanProvider(ExecutionRecorder.class), runtimes, purge,
         new LoginJudgeProperties(ModelTier.INSTANT), limiter);
     private final Agent agent = mock(Agent.class);
@@ -80,18 +83,45 @@ class HandoffLoginJudgeRunsTest {
         when(origin.agentId()).thenReturn(3L);
         when(executions.findById(ORIGIN)).thenReturn(Optional.of(origin));
         when(agents.findById(3L)).thenReturn(Optional.of(agent));
+        when(agent.id()).thenReturn(3L);
+        when(agent.isReadableBy(USER)).thenReturn(true);
+        when(agent.enabled()).thenReturn(true);
         when(agent.runtimeTarget()).thenReturn(HERMES);
+        when(origin.provider()).thenReturn("personal-provider");
+        when(profileChanges.locked(eq(3L), any())).thenAnswer(call -> call.<Function<Agent, Object>>getArgument(1).apply(agent));
         AppUser user = mock(AppUser.class);
         when(user.id()).thenReturn(USER);
         when(user.role()).thenReturn(UserRole.MEMBER);
         when(users.findById(USER)).thenReturn(Optional.of(user));
-        when(modelTiers.detachedChoice(any(CurrentUser.class), eq(agent), eq(ModelTier.INSTANT)))
+        when(modelTiers.judgeChoice(any(CurrentUser.class), eq(agent), eq("personal-provider"), eq(ModelTier.INSTANT)))
             .thenReturn(new ResolvedModelTier(CHOICE, ModelTier.INSTANT));
         when(recorder.startDetached(any(), eq(agent), eq(CHOICE), eq(ModelTier.INSTANT), anyString(), any(ExecutionAdmission.class))).thenReturn(judge);
         when(judge.id()).thenReturn(90L);
         when(judge.hermesSessionId()).thenReturn("login-judge-x");
         when(runtimes.of(HERMES)).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("run-1");
+    }
+
+
+    @Test
+    @DisplayName("원래 실행이 개인 구독 범주로 돌았다면 그 범주의 판단 모델을 보내고 공용 모델 검사를 부르지 않는다")
+    void personalJudgeUsesOriginProvider() {
+        ModelChoice personal = ModelChoice.of("personal-provider", "personal-fast", null);
+        when(modelTiers.judgeChoice(any(CurrentUser.class), eq(agent), eq("personal-provider"), eq(ModelTier.INSTANT)))
+            .thenReturn(new ResolvedModelTier(personal, ModelTier.INSTANT, "personal"));
+        when(recorder.startDetached(any(), eq(agent), eq(personal), eq(ModelTier.INSTANT), anyString(), any(ExecutionAdmission.class)))
+            .thenReturn(judge);
+        RunResult result = mock(RunResult.class);
+        when(result.succeeded()).thenReturn(true);
+        when(result.output()).thenReturn("{}");
+        when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT))).thenReturn(result);
+
+        assertThat(runs.run(request(true))).contains("{}");
+        ArgumentCaptor<RunCommand> command = ArgumentCaptor.forClass(RunCommand.class);
+        verify(runtime).submit(command.capture());
+        assertThat(command.getValue().provider()).isEqualTo("personal-provider");
+        assertThat(command.getValue().model()).isEqualTo("personal-fast");
+        verify(modelTiers, never()).requireRunnable(any(), any(), any());
     }
 
 
@@ -117,6 +147,8 @@ class HandoffLoginJudgeRunsTest {
         assertThat(command.getValue().instructions()).isEqualTo("지시문");
         assertThat(command.getValue().input()).isEqualTo("화면 요약");
         assertThat(command.getValue().sessionId()).isEqualTo("login-judge-x");
+        assertThat(command.getValue().provider()).isEqualTo(CHOICE.provider());
+        assertThat(command.getValue().model()).isEqualTo(CHOICE.model());
         verify(recorder).complete(judge, agent, result, CHOICE);
         verify(purge).purgeNow(judge, agent);
     }

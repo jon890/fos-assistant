@@ -11,9 +11,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 로그인 판단 실행 줄의 표시를 다룬다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」).
  *
- * <p>판단 실행은 Control Plane 이 정한 session 으로 돌고, 부르는 쪽이 줄을 만든 뒤 Hermes 에 보내기 전에 판단 표시를 커밋한다. 도구 판정은 이 표시로 그 session 의
- * 도구 호출을 실행 줄의 상태와 상관없이 거절한다(설계 DECISION32). 지운 때는 Hermes 쪽 기록을 지운 뒤에 적는다. 도구 판정이
- * 기대므로 실행 기록 서비스에 기대지 않는다.
+ * <p>판단 실행은 Control Plane 이 정한 session 으로 돌고, 부르는 쪽이 줄을 만든 뒤 Hermes 에 보내기 전에 판단 표시를 커밋한다. 이 표시는 판단 기록 정리와 끝난 판단 session 의 도구 차단에 사용한다. 지운 때는 Hermes 쪽 기록을 지운 뒤에 적는다. 도구 판정이 기대므로 실행 기록 서비스에 기대지 않는다.
  */
 @Service
 @RequiredArgsConstructor
@@ -24,7 +22,7 @@ public class LoginJudgeExecutions {
     private final Clock clock;
 
 
-    /** 판단 실행으로 적고 커밋한다. Hermes 에 보내기 전에 불러 도구 판정이 도는 중에 읽게 한다. */
+    /** 판단 실행으로 적고 커밋한다. Hermes 에 보내기 전에 불러 기록 정리와 도구 판정에서 읽게 한다. */
     public void markJudge(Long executionId) {
         transactions.executeWithoutResult(status -> judges.markJudge(executionId));
     }

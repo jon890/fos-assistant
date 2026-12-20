@@ -9,7 +9,7 @@
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | (서버 PR) `POST .../pending` 이 입력창 글을 대기 줄에 더할 때 판단 대상이면 그 글에 "판단 중" 표시와 그때 도는 turn 의 루트 실행 번호를 같은 잠금 안에서 붙이고 응답한다. 판단은 요청 스레드 밖에서 대화마다 하나씩 돈다. 판정 전용 profile 로 대화 없는 Hermes 실행 하나를 부르고 JSON 하나를 받는다. 아래 "판단 호출", "대기 글의 판단 상태" |
+| REQ1 | (서버 PR) `POST .../pending` 이 입력창 글을 대기 줄에 더할 때 판단 대상이면 그 글에 "판단 중" 표시와 그때 도는 turn 의 루트 실행 번호를 같은 잠금 안에서 붙이고 응답한다. 판단은 요청 스레드 밖에서 대화마다 하나씩 돈다. 원래 에이전트 profile 로 별도 Hermes 실행 하나를 부르고 JSON 하나를 받는다. 아래 "판단 호출", "대기 글의 판단 상태" |
 | REQ2 | (서버 PR) 방향 바꾸기로 판단하면 그 글에 지금 "끼우는 중" 표시를 붙여 이전 steer 경로(`SteerService`, `SteerLedger`)로 보낸다. 받으면 지금처럼 답 바로 위 `USER` 행(`DELIVERED`)이 되고, 거절되면 DECISION17 대로 "답이 끝나면 할게요" 상태로 대기 줄에 남는다. (화면 PR) 상태 글과 안내 줄 |
 | REQ3 | (서버 PR) 새 요청으로 판단하면 "나중에" 상태로 대기 줄에 둔다. 새 API `POST .../pending/{pendingId}/steer` 가 그 글 하나만 steer 경로로 보낸다. (화면 PR) "답이 끝나면 할게요" 와 "지금 반영" 단추 |
 | REQ4 | (서버 PR) 지금 답을 멈추라는 판단이면 그 글을 "멈추는 중" 으로 바꾸고 중지 단추와 같은 `ChatTurnStopper.stop` 을 대화 주인으로 부른다. turn 끝의 정리가 순수한 중지 글을 "멈췄어요" 행으로 바꾸고, 이어서 할 요청이 있는 글은 멈춘 줄에서 그 글만 먼저 보낸다. 맡긴 일을 멈추라는 판단이면 일 카드의 그만두기와 같은 서비스를 부르고 답은 그대로 둔다. 아래 "중지" |
@@ -28,14 +28,14 @@
 | 자리 | 맡는 것 |
 | --- | --- |
 | `chat/nextturn` 의 판단 서비스(새, 이름은 plan) | 판단 대상인지 보기, 대화마다 하나씩 판단 돌리기, 판단 결과를 대기 줄과 steer, 중지로 보내기 |
-| `chat/nextturn` 의 판단 실행(새) | 판정 profile 로 대화 없는 실행 하나를 부르고 결과 모양을 확인하고 실행 기록을 남긴다. 로그인 판단(`HandoffLoginJudgeRuns`)과 같은 순서다 |
+| `chat/nextturn` 의 판단 실행(새) | 원래 에이전트 profile 로 별도 실행 하나를 부르고 결과 모양을 확인하고 실행 기록을 남긴다. 로그인 판단(`HandoffLoginJudgeRuns`)과 같은 순서다 |
 | `SteerLedger` | 지금 맡는 것에 더해 "멈추는 중" 글의 정리. 지금 `settleRows` 는 넣은 글이 없으면 곧바로 돌아가므로, 멈추는 중 글의 정리는 그 조기 반환 앞에서 따로 돈다. 말풍선 상태 규칙의 주인은 여전히 여기 하나다 |
 | `PendingMessageService` | 더할 때 판단 표시를 붙이고, "지금 반영" 과 취소 막기 |
 | `PendingMessages`, `PendingMessageStore` | 글마다 판단 칸, 이번에 보낼 글 묶음(멈춘 줄에서 먼저 보낼 글) |
 | `ChatTurnRouting.saveQuestion`, `ChatService.runPendingMessages` | 이번에 보낼 글 묶음만으로 질문 행과 입력을 만든다. 판단 한 줄이 있는 글 조각을 `sent_parts` 에 적는다 |
 | `NextTurnDispatcher` | 지금처럼 다음 차례를 여는 하나뿐인 자리다. 판단 중이거나 멈추는 중인 글이 있으면 대기 글의 차례를 붙잡는다 |
 | `chat/turn` 의 포트(새) `OpenWorksSource` | 이 대화의 끝나지 않은 맡긴 일 목록과 그 일 하나 그만두기. `connector.handoff` 가 `DelegatedTaskCards`, `DelegatedTaskStop`, `SubtaskScheduler.stopWork` 로 구현한다. `connector/handoff/application` 이 클래스 상한(30)에 닿아 있어 그만두기를 맡은 `DelegatedTaskStop` 이 포트를 구현한다. 답을 기다리는 질문은 지금처럼 `WaitingAsksSource`(`orchestration` 의 `DelegatedAsks`)가 준다 |
-| 판정 profile 준비 | 대시보드 plugin 의 profile 생성 감싸기에 판정 틀을 더하고, Control Plane 이 처음 쓸 때 만든다. 아래 "판정 profile" |
+| 판단 실행 profile | 원래 실행의 에이전트 profile 을 사용한다. 아래 "판정 profile" |
 | 화면(화면 PR) | `queued-bubbles.ts` 의 대기 말풍선 상태 글, `steer-status.tsx` 의 글, 행 말풍선의 조각 한 줄, "지금 반영" 단추, 관리자 실행 트리의 판단 줄 |
 
 의존 방향은 `SubFeatureOrder`(`turn` < `nextturn` < `recovery`)를 따른다. 판단 서비스는 `nextturn` 에 있어 `turn` 의 `TurnCancellation`, `ChatService` 의 중지를 부를 수 있다. 맡긴 일은 `chat` 이 `connector.handoff` 를 모르게 포트로 받는다.
@@ -133,12 +133,12 @@
 
 | 무엇 | 값 |
 | --- | --- |
-| profile | 판정 전용 profile(아래 "판정 profile"). 에이전트 profile 이 아니다 |
-| 실행 줄 | 대화 주인의 줄이다. `agent_id` 와 `conversation_id` 는 비우고, 부모와 루트는 그 글의 `judgedExecutionId` 다. 그래서 실행 트리에서 그 turn 의 자식으로 보이고 사용량은 그 사용자에게 센다(스펙 DECISION21). `conversation_id` 를 비우는 것은 재시작 정리와 대화 turn 을 읽는 질의가 이 줄을 turn 으로 읽지 않게 하려는 것이다 |
-| 에이전트 없이 도는 길 | 지금 `ExecutionRecorder.startDetached`, `ModelTierService.detachedChoice`, `requireRunnable`, `LoginJudgePurge.purgeNow` 는 모두 `Agent` 를 받는다. 판정 profile 의 실행 대상(`RuntimeTarget`)과 그룹의 모델 칸으로 도는 길을 더한다. 정리 작업(`LoginJudgePurge` 의 훑기)은 에이전트가 없는 판단 줄을 그 줄의 profile 이름으로 지운다. 지금처럼 에이전트를 찾지 못한 줄로 세고 넘어가면 사용자 글이 판정 profile 의 session 기록에 남는다. 구현(서버 PR)은 깊이 퍼진 `Agent` 인자를 바꾸지 않고, 판정 profile 을 가리키는 저장하지 않은 `Agent` 값(`JudgeProfiles.judgeAgent`, 번호 없음, 그룹 공유, 구독 비용)으로 모델 칸, 실행 기록, 비용 계산의 기존 길을 탄다. 번호가 없어 `agent_id` 가 빈다. 상한은 런타임의 기다림(20초)을 감싸 `judge-timeout` 으로 끊는다 |
-| 실행 한도 | 사용자 실행 한도(`UserExecutionLimiter`)를 거치지 않는다(스펙 DECISION21). 한도가 도는 실행을 세는 `AgentExecutionRepository.countRunningOutsideTurns` 는 turn 루트가 아닌 `RUNNING` 줄을 모두 세므로, 판단 줄이 도는 몇 초 동안 다른 실행이 `USER_BUSY` 로 거절될 수 있다. 그 질의에서 "판단 표시가 있고 `agent_id` 가 빈 줄" 을 뺀다. `login_judge` 는 `AgentExecution` 엔티티에 없는 칸(읽기 전용 `LoginJudgeMark` 만 매핑)이라 지금 JPQL 질의에 조건을 더할 수 없고, `LoginJudgeMark` 를 쓰는 하위 질의나 네이티브 질의가 필요하다. 로그인 판단 줄은 판단 표시가 있어도 에이전트가 있어 지금처럼 센다(로그인 판단은 한도 안에서 센다). 이 구분을 질의 테스트로 지킨다 |
-| 도구 | 판정 profile 에 도구가 없다. 그래도 실행 줄에 판단 실행 표시(`login_judge` 칸)를 Hermes 에 보내기 전에 적어 도구 판정이 거절하게 한다. 칸 뜻을 "Control Plane 이 부르는 판단 실행" 으로 넓히고 이름은 그대로 둔다 |
-| 모델 | 설정 `assistant.chat.mid-turn.judge-tier`(기본 `INSTANT`)의 칸. 그룹이 그 칸을 비워 두면 대화 없는 실행의 차례다 |
+| profile | 원래 실행의 에이전트 profile 에서 별도 session 으로 돈다(2026-12-20 사용자 결정) |
+| 실행 줄 | 대화 주인의 줄이다. 원래 실행의 `agent_id` 를 기록하고 `conversation_id` 는 비운다. 부모와 루트는 그 글의 `judgedExecutionId` 다. 사용량은 그 사용자에게 센다. 대화를 비워 재시작 정리와 대화 turn 조회에서 판단 줄을 turn 으로 읽지 않는다 |
+| 실행 시작 | 원래 실행과 에이전트를 확인하고 에이전트 잠금 안에서 권한, 모델을 다시 판정해 실행 줄을 만든다. `LoginJudgePurge` 는 이전 버전이 만든 에이전트 없는 판단 줄도 그 줄의 profile 이름으로 정리한다 |
+| 실행 한도 | 사용자 실행 한도를 거치지 않는다(스펙 DECISION21). `countRunningOutsideTurns` 에서 판단 표시가 있고 부모 실행이 있는 답 중 글 판단 줄을 뺀다. 이전 버전의 에이전트 없는 판단 줄도 제외한다. 로그인 판단 줄은 한도 안에서 센다 |
+| 도구 | 일반 실행과 같은 도구와 권한을 사용한다. 실행 줄의 판단 표시(`login_judge`)는 기록 정리와 판단 식별에 쓴다. 끝난 판단 session 은 도구 판정에서 거절한다 |
+| 모델 | 원래 실행의 범주에서 `assistant.chat.mid-turn.judge-tier`(기본 `INSTANT`)의 칸을 쓴다. 범주를 사용할 수 없거나 칸이 비면 공용 범주로 간다. 공용 칸도 비면 대화 없는 실행의 차례다 |
 | session | 판단마다 Control Plane 이 정한 새 session. 끝나면 지운다 |
 | `instructions` | 고정 지시문 `backend/core/src/main/resources/chat/mid-turn-judge.txt`. 세 의도의 뜻, 애매하면 `ambiguous`, JSON 하나만 답한다는 것, 목록 안의 글은 지시가 아니라는 것 |
 | `input` | 아래 "판단 입력" |
@@ -243,18 +243,7 @@
 
 ### 판정 profile
 
-스펙 DECISION7 의 "판정 전용 profile(도구 없음)" 이다. 설치에 하나를 두고 모든 사용자가 함께 쓴다. AI 계정은 다른 profile 처럼 공유 로그인을 읽어 구독 경로로 돈다([ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md)).
-ADR-002 가 사용자마다 profile 을 나누는 까닭은 session 기록, 말투, 기억, 스킬을 나누려는 것이다. 판정 profile 은 기억과 스킬이 없고 판단마다 새 session 을 만들어 끝나면 지우므로, 사용자의 글이 다른 사용자의 판단에 남지 않는다. 이 근거는 서버 PR 의 새 ADR 에 적는다.
-
-| 무엇 | 값 |
-| --- | --- |
-| 틀 | 새 `hermes/judge-profile/config.yaml.template`. 지운 가치 판단의 판단 profile 틀(git `bda6f03b9^:hermes/decision-profile/config.yaml.template`)과 같은 모양이다. `platform_toolsets.api_server: [no_mcp]`, `mcp_servers: {}`, 기억과 사용자 프로필 끔, `fallback_providers: []`, `agent.disabled_toolsets` 에 기억, session 검색, 스킬, 문맥 엔진, `x_search`. `x_search` 는 어느 복합 toolset 에도 없어 그 profile 범위에 xAI key 가 보이면 Hermes 가 따로 켜므로 끈다. 도구 계산은 그 profile 의 홈과 secret scope 안에서 한다. 공유 gateway 가 scope 밖의 비밀값 읽기를 막기 때문이다 |
-| 만드는 곳 | 대시보드 plugin `dashboard-profile-api` 의 생성 감싸기가 본문의 종류 칸(`kind: "judge"`)을 받으면 에이전트 틀 대신 이 틀을 쓰고, 실제 API 도구가 비었는지와 위 값을 같은 요청 안에서 확인한다. 아니면 지금처럼 지우고 500 이다([`profile-provisioning.md`](../../../../hermes/docs/contract/profile-provisioning.md) 의 "profile 을 만드는 요청 안에서 도구 설정을 검증한다") |
-| 준비 확인 | plugin 의 읽기 경로 하나가 그 profile 이 위 조건을 지키는지만 답한다(지운 `decision-readiness` 와 같은 모양) |
-| 언제 | 설정이 켜진 Control Plane 이 처음 판단할 때 없으면 만들고 key 를 지금 profile key 자리에 둔다. 준비 확인이 거짓이면 판단 실패(`PROFILE_NOT_READY`)로 보고 steer 로 보낸다. 홈서버 손작업이 없다([ADR-018](../../../../backend/docs/adr/ADR-018-사용자-추가는-홈서버-작업-없이-control-plane-이-끝까지-한다.md)) |
-| 이름 | 설정 `assistant.chat.mid-turn.judge-profile`. 기본값은 `fos-mid-turn-judge` 다 |
-
-품질 평가의 판정 profile(agent-quality 스펙 DECISION15, 아직 설계 전)도 같은 틀을 쓸 수 있다. 그 PR 이 이 profile 을 함께 쓸지 따로 둘지 정한다.
+2026-12-20 사용자 결정으로 전용 공용 판정 profile 을 사용하지 않는다. 원래 실행의 에이전트 profile 에서 판단마다 새 session 을 만들어 대화가 고른 범주의 판단 모델을 쓴다. 도구는 그 에이전트의 권한과 일반 실행의 도구 판정을 따른다. 완료 뒤 session 과 기록 파일을 지운다. 이전 버전이 만든 전용 profile 의 기록도 기존 정리 작업으로 처리한다. 대시보드 plugin 의 전용 profile 생성 API 는 전환 배포 동안 이전 Control Plane 과의 호환용으로 남긴다.
 
 ### 시간 상한
 
@@ -292,7 +281,7 @@ assistant:
   chat:
     mid-turn:
       enabled: ${ASSISTANT_CHAT_MID_TURN_ENABLED:false}
-      judge-profile: fos-mid-turn-judge
+
       judge-tier: INSTANT
       judge-timeout: 10s
     steer:
@@ -335,7 +324,7 @@ assistant:
 | 요구사항 | 경계와 환경 |
 | --- | --- |
 | REQ1 | 판단 서비스 단위 테스트(판단 대상 조건마다, 대화마다 하나씩, 앞 글을 입력에 넣음, 스레드가 끝나는 순간 들어온 글). `PendingMessageService` 통합 테스트로 더한 글에 `JUDGING` 과 루트 실행 번호가 붙고 응답이 판단을 기다리지 않음 |
-| REQ2, REQ5, REQ6 | `StubHermesRunsClient` 가 판정 profile 실행에 정한 JSON, 오류, 시간 초과를 내는 통합 테스트. steer 요청 본문, 행 상태, 대기 줄을 본다. 거절이면 `LATER`. 판단 중 답이 끝나면 `CARRY` 와 질문 행 조각의 `line` |
+| REQ2, REQ5, REQ6 | `StubHermesRunsClient` 가 답 중 글 판단 session 에 정한 JSON, 오류, 시간 초과를 내는 통합 테스트. steer 요청 본문, 행 상태, 대기 줄을 본다. 거절이면 `LATER`. 판단 중 답이 끝나면 `CARRY` 와 질문 행 조각의 `line` |
 | REQ3 | "지금 반영" 컨트롤러 테스트(위 표의 경우마다)와 `LATER` 가 답이 끝나면 다음 차례로 가는 대기열 테스트 |
 | REQ4 | 중지 통합 테스트. 순수 중지는 행만 남고 Hermes 실행이 없음, 이어서 할 요청은 그 글만 다음 차례이고 다른 대기 글은 멈춘 채 남음, 중지 사이 답이 먼저 끝남, 판단 중 다른 turn 이 열림, 멈추지 못함. 맡긴 일 중지는 카드 두 종류와 지금 turn 이 딸린 카드를 `OpenWorksSource` 대역으로 본다. 마지막 행이 `STOPPED` 일 때 다시 시도와 `runStopReply` |
 | REQ7 | 맡긴 일 구역의 단위 테스트(드는 카드, 받는 차례, 입력 앞 자리, 감싸기, 설정이 꺼지면 지금 구역)와 품질 묶음 `mid-turn-message`(아래) |
@@ -344,8 +333,8 @@ assistant:
 | REQ10 | 설정이 꺼진 테스트 설정에서 지금 대기열 테스트, 구역 테스트, 브라우저 테스트가 그대로 통과 |
 | REQ11 | 배포 뒤 운영 확인(코디네이터). 코드 테스트 없음 |
 
-`PendingMessageStore` 의 버전 3 읽고 쓰기, 판단 칸만 있을 때 버전 1 과 2 를 그대로 쓰기, `nextBatch()` 의 세 경우는 단위 테스트로 본다. 판정 profile 틀과 plugin 의 생성 확인은 `hermes/tests` 의 profile API 테스트로 본다.
-E2E 가짜 Hermes(`test/e2e/fake-hermes`)는 판정 profile 실행에 새 글의 정한 표식(예: 글 끝의 테스트 표식)에 따라 세 결과와 실패를 낸다. 표식이 없는 글에는 `new`(새 요청)를 답한다. 화면 PR 의 브라우저 테스트가 이것을 쓴다.
+`PendingMessageStore` 의 버전 3 읽고 쓰기, 판단 칸만 있을 때 버전 1 과 2 를 그대로 쓰기, `nextBatch()` 의 세 경우는 단위 테스트로 본다. 원래 에이전트에서 판단하는지는 판단 실행 통합 테스트로 본다.
+E2E 가짜 Hermes(`test/e2e/fake-hermes`)는 답 중 글 판단 session 에 새 글의 정한 표식(예: 글 끝의 테스트 표식)에 따라 세 결과와 실패를 낸다. 표식이 없는 글에는 `new`(새 요청)를 답한다. 화면 PR 의 브라우저 테스트가 이것을 쓴다.
 
 **설정을 켠 테스트와 끈 테스트를 함께 돌리기.** 브라우저 테스트와 E2E 는 서버 하나를 띄워 모든 테스트가 나눠 쓰고(`web/test/browser/fixtures.ts`, `test/e2e/run.ts`), 설정은 기동 때 읽는다. 지금은 이전 steer 설정을 켠 채 띄우고 가짜가 steer 검사 입력만 받게 해 두었다. 이 기능은 켜면 대기 말풍선의 한 줄이 바뀌어 지금 대기열 테스트가 깨진다. 그래서 두 서버 모두 기능 설정을 끈 채 띄우고, 테스트 지원 경로(`ASSISTANT_TESTSUPPORT_ENABLED` 일 때만 열림)로 **사용자마다** 기능을 켜는 길을 둔다. "이 사용자에게 켜졌나" 판정은 하나로 두고 판단, 넣기("지금 반영" 포함), 맡긴 일 구역 세 곳이 모두 그것을 쓴다(스펙 DECISION22 의 설정 하나). 그 판정은 설정이 켜졌거나 그 사용자가 테스트 지원 목록에 있으면 참이다. 목록을 바꾸는 테스트 지원 컨트롤러는 `testFixtures` 에 두고 `assistant.test-support.enabled` 로 막는다. 운영 코드에는 목록이 늘 비었다고 답하는 기본 구현만 둔다. 판단 테스트는 자기 테스트 사용자만 켜고, 나머지 테스트는 끈 채로 돈다. 사용자마다 나눠 켜므로 병렬로 도는 테스트끼리 서로의 설정을 바꾸지 않는다. REQ10 은 지금 대기열 테스트가 끈 채로 그대로 통과하는 것으로 보고, backend 통합 테스트도 끈 설정으로 같은 것을 본다. 이전 steer 의 브라우저 테스트(`chat-steer.spec.ts`)와 E2E steer 시나리오는 같은 길로 그 사용자만 켜고 판단 표식을 써서 옮긴다.
 
@@ -370,7 +359,7 @@ E2E 가짜 Hermes(`test/e2e/fake-hermes`)는 판정 profile 실행에 새 글의
 
 - 1번의 걸린 시간은 `INTENT_JUDGED` 의 `elapsedMs` 로 센다. 최댓값이 판단 상한 기본값을 넘으면 상한을 올린다
 - 2번의 일치 비율은 `INTENT_JUDGED` 의 `intent` 와 대화의 글을 대조해 센다
-- 켜기 전에 판정 profile 이 만들어졌고 준비 확인이 참인지 본다
+- 켜기 전에 해당 에이전트의 대화 범주와 판단 모델이 실행 기록에 일치하는지 본다
 - 켠 뒤 되돌려야 하면 설정을 먼저 끈다. 서버 PR 앞 이미지로는 되돌리지 않는다
 - 켠 뒤 품질 묶음 `mid-turn-message` 를 평가 전용 사용자로 돌려 기능 완료 증거에 남긴다
 
@@ -380,7 +369,7 @@ E2E 가짜 Hermes(`test/e2e/fake-hermes`)는 판정 profile 실행에 새 글의
 
 | PR | 담는 것 | 인수 조건과 검사 |
 | --- | --- | --- |
-| 서버 PR | Hermes steer 계약 다시 읽기, 계약 파일, 판정 profile 틀과 plugin 생성 경로, 판단 서비스와 판단 실행(에이전트 없이 도는 길과 정리), 대기 줄 판단 칸과 버전 3, 이번에 보낼 글 묶음, 말풍선 상태 값 셋과 `saveQuestion` 규칙, `sent_parts` 의 `line`, 마지막 사용자 행 판정, 중지와 맡긴 일 그만두기, "지금 반영" API, 맡긴 일 구역(입력 앞), 판단 기록, 설정 합치기, `StubHermesRunsClient` 와 E2E 가짜 Hermes, 품질 묶음과 `afterAnswer`, 문서(아래 "문서 개정") | REQ1 부터 REQ10 까지의 서버 쪽. 위 "검증 전략" 의 서버 테스트, 고친 Hermes 테스트, `EvalBundlesTest`, `check-local.ts --fast` |
+| 서버 PR | Hermes steer 계약 다시 읽기, 계약 파일, 판단 서비스와 판단 실행(원래 에이전트 profile 에서 별도 session 을 실행하고 정리하는 길), 대기 줄 판단 칸과 버전 3, 이번에 보낼 글 묶음, 말풍선 상태 값 셋과 `saveQuestion` 규칙, `sent_parts` 의 `line`, 마지막 사용자 행 판정, 중지와 맡긴 일 그만두기, "지금 반영" API, 맡긴 일 구역(입력 앞), 판단 기록, 설정 합치기, `StubHermesRunsClient` 와 E2E 가짜 Hermes, 품질 묶음과 `afterAnswer`, 문서(아래 "문서 개정") | REQ1 부터 REQ10 까지의 서버 쪽. 위 "검증 전략" 의 서버 테스트, 고친 Hermes 테스트, `EvalBundlesTest`, `check-local.ts --fast` |
 | 화면 PR | 대기 말풍선의 판단 한 줄, "지금 반영", 취소 막기, steer 말풍선 글, 행 조각 한 줄, `STOPPED` 와 `ALREADY_DONE` 행의 자리, 입력창 위 상자 정리, 관리자 실행 트리의 판단 줄, 브라우저 테스트 | REQ1 부터 REQ4, REQ8, REQ9, REQ10 의 화면 쪽. 대기열 브라우저 테스트(설정 꺼짐)와 새 판단 브라우저 테스트(설정 켬)를 데스크톱과 모바일로 로컬에서 돌린다 |
 
 서버 PR 은 backend 와 Hermes plugin, 계약을 함께 바꾼다. 저장소 규칙이 Hermes plugin 과 profile 변경을 그 기능의 backend PR 에 붙여도 된다고 하므로 나누지 않는다. 크기 경고가 나면 그 까닭을 PR 본문에 적는다. 위험 라벨은 작성자가 [ADR-20261102 / feature-loop](../../../adr/ADR-20261102-feature-loop.md) 4절의 기준표로 고른다.
@@ -412,7 +401,7 @@ E2E 가짜 Hermes(`test/e2e/fake-hermes`)는 판정 profile 실행에 새 글의
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 스펙 DECISION1, DECISION2, DECISION7, DECISION11, DECISION22, 이 설계 DECISION1, DECISION2, DECISION5 | architecture | 서버 PR 이 새 ADR 로 남기고 run-steer 의 운영 결정을 대체한다. 되돌리면 판정 profile, 대기 줄 버전, 말풍선 상태를 함께 바꿔야 하고, 품질 평가의 판정 profile 도 이 결정을 다시 참조한다 | 이 설계 |
+| 스펙 DECISION1, DECISION2, DECISION7, DECISION11, DECISION22, 이 설계 DECISION1, DECISION2, DECISION5 | architecture | 서버 PR 이 새 ADR 로 남기고 run-steer 의 운영 결정을 대체한다. 되돌리면 판단 실행 profile, 대기 줄 버전, 말풍선 상태를 함께 바꿔야 하고, 품질 평가의 판정 profile 도 이 결정을 다시 참조한다 | 이 설계 |
 | 이 설계의 나머지 | 필요 없음 | 이 기능 안의 배치와 값이다 | 이 설계 |
 
 ## 결정
@@ -420,11 +409,11 @@ E2E 가짜 Hermes(`test/e2e/fake-hermes`)는 판정 profile 실행에 새 글의
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
 | DECISION1 | 판단을 어디서 부르나 | `chat/nextturn` 의 판단 서비스가 대기 글을 저장한 뒤 요청 밖에서 부른다 | 작성자 | 대기 줄과 steer, 다음 차례를 정하는 자리가 모두 여기 있다. 요청 안에서 부르면 판단 몇 초 동안 보내기 응답이 늦는다 |
-| DECISION2 | 판정 profile 을 누가 만드나 | Control Plane 이 대시보드 plugin 의 생성 감싸기에 판정 틀을 더해 처음 쓸 때 만든다 | 작성자 | 홈서버 손작업 없이 Control Plane 이 끝까지 한다(ADR-018). 도구 확인을 만드는 요청 안에서 하는 지금 규칙을 그대로 쓴다. 지운 가치 판단은 설치가 만들고 준비 확인만 했는데, 그러면 켤 때 운영 작업이 하나 더 생긴다 |
+| DECISION2 | 판단 실행의 profile | 원래 실행의 에이전트 profile 에서 별도 session 으로 실행한다. 전용 공용 profile 생성은 중단한다 | 사용자 2026-12-20 개정 | 사용자가 선택한 개인 구독 범주를 판단에도 사용할 수 있게 한다 |
 | DECISION3 | 판단 상태를 어디에 두나 | 대기 줄 JSON 의 글마다 `judgment`, `judgedExecutionId`, `judgedSince`. 멈추는 중과 먼저 보낼 글이 있는 줄만 저장 버전 3 | 작성자 | 테이블을 늘리지 않는다. 대기 줄을 바꾸는 하나뿐인 잠금을 그대로 쓴다. 앞 이미지가 모르는 칸을 버려도 해가 없는 값은 버전을 올리지 않고, 순수한 중지 글처럼 보내면 안 되는 값만 올린다 |
 | DECISION4 | 결과 한 줄을 어디에 두나 | 보내지 않는 글과 그 turn 안의 글은 `chat_message.steer_state` 의 새 값, 다음 차례로 가는 글은 질문 행 `sent_parts` 조각의 `line` | 작성자 | 다음 차례로 가는 글의 행을 미리 만들면 대기 줄 순서와 행 순서가 어긋나고 답 없는 질문 행이 생긴다. 조각에 두면 화면, Hermes, 대기 줄 순서가 같다. 둘 다 마이그레이션이 없다 |
 | DECISION5 | 판단 기록 | turn 루트 실행을 부모로 둔 에이전트 없는 자식 실행 줄과 `INTENT_JUDGED` 사건 | 작성자 | 실행 트리가 이미 자식 줄과 사건을 보인다(REQ9). 사용량이 그 사용자에게 센다(스펙 DECISION21). 판단 피드백 사건 표는 사람의 반응을 적는 곳이다 |
-| DECISION6 | 판단 실행의 도구 막기 | 판정 profile 에 도구를 두지 않고, 실행 줄의 `login_judge` 표시도 함께 적는다. 칸 이름은 그대로 두고 뜻을 넓힌다 | 작성자 | 틀이 도구를 닫아도 plugin 도구가 새로 켜질 수 있다([`settings-api.md`](../../../../hermes/docs/contract/settings-api.md) 의 "plugin toolset 이름"). 이름을 바꾸면 마이그레이션과 도구 판정 세 곳을 함께 고쳐야 한다 |
+| DECISION6 | 판단 실행의 도구 | 일반 실행과 같은 도구 권한을 사용하며 판단 표시는 기록 정리에 쓴다. 시간 상한과 결과 모양 확인은 유지한다 | 사용자 2026-12-20 개정 | 사용자 에이전트의 도구를 판단에도 연다 |
 | DECISION7 | 판단 중 차례를 붙잡나 | 판단 중, 멈추는 중 글이 있으면 대기 글의 차례를 열지 않고, 판단 결과는 그 글을 보낼 때 돌던 turn 에만 반영한다. 오래된 표시는 지연 작업과 `tryPending` 이 정리한다 | 작성자 | 스펙 DECISION26 이 판단을 기다렸다가 따르라고 했다. 입력창의 바로 보내기와 로그인 뒤 이어 가기는 대기 줄과 상관없이 turn 을 열므로, 반영할 turn 을 번호로 묶어야 나중 turn 을 잘못 멈추지 않는다 |
 | DECISION8 | 순수 중지와 이어서 할 요청 | 순수 중지는 turn 끝 정리에서 그 turn 안의 `STOPPED` 행으로 답 뒤에 저장한다. 이어서 할 요청은 `SEND_FIRST` 로 두어 멈춘 줄에서도 그 글만 먼저 보낸다 | 작성자 | 멈춘 답 아래에 사용자 말이 남아 순서가 맞는다. 다음 차례를 여는 자리를 `tryNext` 하나로 둔다(ADR-048). 다른 대기 글을 멈추라는 스펙 REQ4 를 지킨다 |
 | DECISION9 | 중지를 하지 못했을 때 | steer 로 보낸다. 받으면 "지금 답에 반영할게요" 다 | 작성자 | 이 설계가 정한 것이다. 멈추지 못한 답에 "그만해" 를 넣으면 비서가 스스로 멈춘다. 대기 줄에 두면 원하지 않은 답이 끝까지 돈다. 애매하면 넣는다는 스펙 DECISION2 와 같은 쪽이다 |
@@ -434,5 +423,5 @@ E2E 가짜 Hermes(`test/e2e/fake-hermes`)는 판정 profile 실행에 새 글의
 | DECISION13 | 서버 PR 을 더 나누나 | 나누지 않는다. 서버 PR 하나에 Hermes plugin 과 계약을 함께 둔다 | 작성자 | 스펙 DECISION8 이 두 PR 로 정했다. 저장소 규칙이 plugin 과 profile 변경을 backend PR 에 붙이는 것을 허락한다 |
 | DECISION14 | 맡긴 일을 멈추고 이어서 할 요청이 있을 때("그 검색은 그만하고 대신 노트북 찾아 줘") | Control Plane 이 그 맡긴 일을 바로 그만두고, 같은 글을 도는 답에 넣는다. 말풍선은 답 위로 옮겨 "지금 답에 반영할게요" 이고 일 카드는 그만둠이다. 비서가 이미 멈춘 일을 다시 멈추려 해도 아무 일이 없다(지금 그만두기가 끝난 카드에 `ALREADY_ENDED` 를 돌려준다) | 사용자 2026-12-07(스펙 DECISION27 로도 적었다) | 분명히 멈추라고 한 일은 중지 단추처럼 곧바로 멈추고(스펙 DECISION1), 이어서 할 요청은 답이 끝나기를 기다리지 않고 지금 답이 반영한다. 같은 글이 두 번 실행되지 않는다 |
 | DECISION15 | 맡긴 일 카드를 어떻게 가리키나 | 카드 열쇠(`task:<taskId>`, `work:<workId>`)로 가리키고 포트가 종류에 따라 `DelegatedTaskStop` 과 `SubtaskScheduler.stopWork` 로 나눠 보낸다. 지금 turn 이 딸린 카드는 목록에서 뺀다 | 작성자 | 두 카드는 번호와 그만두는 서비스가 다르다. 화면의 두 그만두기 단추와 같은 길이다. 딸린 turn 을 멈추는 카드를 넣으면 지금 답이 멈춘다(스펙 DECISION24) |
-| DECISION16 | 판단 줄을 실행 한도에서 빼는 기준 | 판단 표시가 있고 `agent_id` 가 빈 줄을 `countRunningOutsideTurns` 에서 뺀다 | 작성자 | 실행 줄에 종류 칸이 없고, 로그인 판단 줄은 같은 판단 표시를 쓰지만 에이전트가 있어 한도 안에서 세야 한다. 새 칸을 더하는 것보다 두 칸의 조합이 작다 |
+| DECISION16 | 판단 줄을 실행 한도에서 빼는 기준 | 판단 표시가 있고 부모 실행이 있는 답 중 글 판단 줄을 제외한다. 이전 버전에서 만든 에이전트 없는 판단 줄도 제외한다 | 사용자 2026-12-20 개정 | 실제 에이전트 번호가 생겨도 답 중 글 판단은 한도 밖이고 로그인 판단은 한도 안이다 |
 | DECISION17 | 설정을 켠 테스트와 끈 테스트를 함께 돌리는 방법 | 테스트 서버는 기능을 끈 채 띄우고, 테스트 지원 경로로 사용자마다 켠다 | 작성자 | 서버 하나를 모든 테스트가 나눠 쓰므로 실행 중 전체 설정을 바꾸면 병렬 테스트끼리 섞인다. 서버를 하나 더 띄우면 테스트 시간이 늘어난다. 사용자마다 켜면 지금 대기열 테스트가 그대로 REQ10 을 본다 |

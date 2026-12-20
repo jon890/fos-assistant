@@ -87,7 +87,7 @@ public class LoginJudgePurge {
 
 
     /**
-     * 그 판단 실행이 돈 곳을 가리키는 에이전트다. 에이전트 없는 줄은 답 중 글 판단 실행이라 판정 profile 을 가리키는 값을 그 줄의 profile 이름으로 만든다
+     * 그 판단 실행이 돈 곳을 가리키는 에이전트다. 에이전트 없는 옛 답 중 글 판단 줄은 판정 profile 을 가리키는 값을 그 줄의 profile 이름으로 만든다
      * (mid-turn-message 설계 「판단 호출」). 그냥 넘기면 사용자 글이 판정 profile 의 session 기록에 남는다.
      */
     private Optional<Agent> agentOf(AgentExecution execution) {

@@ -272,16 +272,16 @@ class ToolGuardEndpointTest {
 
 
     @Test
-    @DisplayName("로그인 판단 실행의 session 은 실행 줄이 끝난 뒤에도, 그 압축 교체 session 도 block 이다")
-    void loginJudgeSessionIsBlockedEvenAfterItsRowEnds() throws Exception {
+    @DisplayName("로그인 판단 실행은 도는 동안 일반 도구를 허용하고 끝난 session 은 막는다")
+    void loginJudgeSessionAllowsWhileRunning() throws Exception {
         String root = "login-judge-" + UUID.randomUUID();
         AgentExecution judge = running(root, null, null);
         jdbc.update("UPDATE agent_execution SET login_judge = TRUE WHERE id = ?", judge.id());
 
-        assertBlocked(ask("terminal", root, root), "로그인 화면 판단");
+        assertAllowed(ask("browser_navigate", root, root));
         jdbc.update("UPDATE agent_execution SET status = 'FAILED' WHERE id = ?", judge.id());
-        assertBlocked(ask("browser_navigate", root, root), "로그인 화면 판단");
-        assertBlocked(ask("delegate_task", root, "compressed-" + UUID.randomUUID()), "로그인 화면 판단");
+        assertBlocked(ask("browser_navigate", root, root), "판단 실행은 이미 끝나");
+        assertBlocked(ask("delegate_task", root, "compressed-" + UUID.randomUUID()), "판단 실행은 이미 끝나");
     }
 
 

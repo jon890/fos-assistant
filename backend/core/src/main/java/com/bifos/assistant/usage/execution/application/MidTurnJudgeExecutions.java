@@ -19,9 +19,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 답 중 글 판단 실행의 줄과 판단 기록을 남긴다(docs/features/chat/mid-turn-message/design.md 의 「판단 호출」, 「판단 기록」).
  *
- * <p>판단 줄은 대화 주인의 줄이고, 에이전트와 대화를 비우며 부모와 루트는 그 글을 보낼 때 돌던 turn 의 루트 실행이다. 그래서 실행 트리에서 그 turn 의 자식으로
+ * <p>판단 줄은 대화 주인의 줄이고, 원래 에이전트를 기록하고 대화를 비우며 부모와 루트는 그 글을 보낼 때 돌던 turn 의 루트 실행이다. 그래서 실행 트리에서 그 turn 의 자식으로
  * 보이고 사용량은 그 사용자에게 센다. 사용자 실행 한도를 거치지 않는다(스펙 DECISION21). 줄과 판단 실행 표시({@code login_judge})를 한 트랜잭션으로
- * 커밋한 뒤 Hermes 에 보낸다. 도구 판정이 그 표시로 판단 session 의 도구 호출을 거절한다. 사용자 글, 지시문, 모델 답은 줄과 사건에 넣지 않는다.
+ * 커밋한 뒤 Hermes 에 보낸다. 판단 표시를 session 정리에 쓴다. 사용자 글, 지시문, 모델 답은 줄과 사건에 넣지 않는다.
  */
 @Service
 @RequiredArgsConstructor
@@ -37,7 +37,7 @@ public class MidTurnJudgeExecutions {
     /**
      * 판단 줄을 RUNNING 으로 만들고 판단 실행 표시와 함께 커밋한다.
      *
-     * @param judge 판정 profile 을 가리키는 저장하지 않은 에이전트 값. 번호가 없어 {@code agent_id} 가 빈다
+     * @param judge 원래 실행의 에이전트
      * @param rootExecutionId 그 글을 보낼 때 돌던 turn 의 루트 실행
      */
     public AgentExecution start(
@@ -45,7 +45,7 @@ public class MidTurnJudgeExecutions {
         return transactions.execute(status -> {
             AgentExecution saved = executions.save(AgentExecution.builder()
                 .userId(user.id())
-                .agentId(null)
+                .agentId(judge.id())
                 .conversationId(null)
                 .profileName(judge.runtimeTarget().unit())
                 .runtime(judge.runtimeTarget().kind())
