@@ -98,7 +98,7 @@ public class ConnectorPolicyService {
     private static final ToolFailureText UNDECLARED_MESSAGE = ToolFailureText.askUser("이 도구는 사용이 허락되지 않아 실행하지 않았다. 다시 부르지 않는다.");
     private static final ToolFailureText RISK_NOT_OPEN_MESSAGE = ToolFailureText.askUser("이 도구는 아직 열리지 않아 실행하지 않았다. 다시 부르지 않는다.");
     private static final ToolFailureText ARGS_TOO_LARGE_MESSAGE = ToolFailureText.alternative("인자가 너무 커서 실행하지 않았다.", "인자를 나눠서 다시 부른다");
-    private static final ToolFailureText READ_ONLY_RUN_MESSAGE = ToolFailureText.askUser("사람이 없는 실행에서는 승인이 필요한 도구를 쓸 수 없습니다.");
+    private static final ToolFailureText READ_ONLY_RUN_MESSAGE = ToolFailureText.askUser("먼저 살펴보기와 브리핑, 비서 제안에서는 승인이 필요한 도구를 쓸 수 없습니다.");
     private static final ToolFailureText ATTENDED_ONLY_MESSAGE = ToolFailureText.askUser("사람이 연 대화에서만 쓸 수 있는 도구입니다. 예약 작업과 먼저 살펴보기에서는 부르지 않습니다.");
 
     private final PurchaseRequests purchaseRequests;

@@ -938,7 +938,7 @@ export const proactiveCheckScenario: Scenario = {
         );
         expect(
           write.startsWith(
-            `${PREFIX}write_note: block 사람이 없는 실행에서는 승인이 필요한 도구를 쓸 수 없습니다.`,
+            `${PREFIX}write_note: block 먼저 살펴보기와 브리핑, 비서 제안에서는 승인이 필요한 도구를 쓸 수 없습니다.`,
           ),
           `승인 필요한 쓰기 도구가 거절되지 않았다: ${write}`,
         );
@@ -984,7 +984,7 @@ export const proactiveCheckScenario: Scenario = {
         );
         expect(
           injected.startsWith(
-            `${PREFIX}write_note: block 사람이 없는 실행에서는 승인이 필요한 도구를 쓸 수 없습니다.`,
+            `${PREFIX}write_note: block 먼저 살펴보기와 브리핑, 비서 제안에서는 승인이 필요한 도구를 쓸 수 없습니다.`,
           ),
           `지시가 든 쓰기 도구의 판정이 다르다: ${injected}`,
         );
@@ -1404,7 +1404,7 @@ export const proactiveCheckScenario: Scenario = {
       );
       expect(
         written.startsWith(
-          `${PREFIX}write_note: block 사람이 없는 실행에서는 승인이 필요한 도구를 쓸 수 없습니다.`,
+          `${PREFIX}write_note: block 먼저 살펴보기와 브리핑, 비서 제안에서는 승인이 필요한 도구를 쓸 수 없습니다.`,
         ),
         `승인 필요한 쓰기 도구가 거절되지 않았다: ${written}`,
       );
