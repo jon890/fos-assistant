@@ -299,7 +299,7 @@ class ConnectorHandoffEndpointTest {
             assertThat(loginCards.closeLogin(action.id(), owner.id(), touched, end, HandoffOutcome.DONE, null)).isZero();
         });
         assertThat(loginCards.findOpen(conversation.id(), owner.id())).isEmpty();
-        assertThat(loginCards.closedLogins(owner.id(), conversation.id(), PageRequest.of(0, 50))).singleElement()
+        assertThat(loginCards.closedLogins(owner.id(), conversation.id(), true, PageRequest.of(0, 50))).singleElement()
             .satisfies(row -> assertThat(row.handoff().outcome()).isEqualTo(HandoffOutcome.LOGIN_EXPIRED));
     }
 
@@ -307,19 +307,23 @@ class ConnectorHandoffEndpointTest {
     @Test
     @DisplayName("닫힌 로그인 카드는 마침, 그만둠, 시간 지남을 사이트 이름과 함께 돌려주고, 카드 없이 이어 간 다시 로그인과 이어 가지 못한 닫기는 넣지 않는다")
     void listsClosedLoginResultsWithSiteName() {
+        asOwner();
         closedLogin("done", "{\"site\":\"naver.com\",\"then\":true}", HandoffOutcome.DONE);
         closedLogin("stopped", "{\"site\":\"example.org\",\"then\":true}", HandoffOutcome.STOPPED);
         closedLogin("expired", null, HandoffOutcome.LOGIN_EXPIRED);
         closedLogin("relogged", "{\"site\":\"naver.com\",\"then\":true}", HandoffOutcome.RELOGGED);
         closedLogin("unavailable", "{\"site\":\"naver.com\",\"then\":true}", HandoffOutcome.UNAVAILABLE);
 
-        assertThat(handoffs.closedLogins(user(), conversation.id()))
+        assertThat(controller.open(conversation.publicId(), true, false))
+            .extracting(HandoffView::closedReason).containsExactly("LOGIN_EXPIRED");
+        assertThat(controller.open(conversation.publicId(), false, false)).isEmpty();
+        assertThat(controller.open(conversation.publicId(), true, true))
             .extracting(HandoffView::closedReason, HandoffView::siteName, HandoffView::tab)
             .containsExactly(
                 tuple("LOGIN_EXPIRED", null, null),
                 tuple("STOPPED", "example.org", null),
                 tuple("DONE", "네이버", null));
-        assertThat(handoffs.closedLogins(user(), other.id())).isEmpty();
+        assertThat(handoffs.closedLogins(user(), other.id(), true)).isEmpty();
         assertThat(handoffs.open(user(), conversation.id())).isEmpty();
     }
 

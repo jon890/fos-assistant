@@ -371,8 +371,10 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     @Query("""
         select a from ConnectorAction a where a.userId = :userId and a.conversationId = :conversationId
         and a.handoff.need = LOGIN and a.handoff.closedAt is not null
-        and (a.handoff.outcome in (DONE, STOPPED, LOGIN_EXPIRED, INVALID) or a.loginReplacementId is not null)
+        and (a.handoff.outcome in (LOGIN_EXPIRED, INVALID) or a.loginReplacementId is not null
+            or (:includeLoginResults = true and a.handoff.outcome in (DONE, STOPPED)))
         order by a.id desc
         """)
-    List<ConnectorAction> closedLogins(@Param("userId") Long userId, @Param("conversationId") Long conversationId, Pageable pageable);
+    List<ConnectorAction> closedLogins(@Param("userId") Long userId, @Param("conversationId") Long conversationId,
+        @Param("includeLoginResults") boolean includeLoginResults, Pageable pageable);
 }

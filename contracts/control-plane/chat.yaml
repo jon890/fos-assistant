@@ -1377,7 +1377,13 @@ paths:
           format: uuid
       - name: includeClosedLogins
         in: query
-        description: 닫힌 로그인 카드도 최근 50개까지 읽는다. 마침, 사람이 그만둠, 만료, 무효, 교체와 사이트 변경으로 닫은 카드다. 닫힌 카드는 조작할 수 없다.
+        description: 만료, 무효, 교체와 사이트 변경으로 닫은 로그인 카드도 읽는다.
+        schema:
+          type: boolean
+          default: false
+      - name: includeLoginResults
+        in: query
+        description: 마침과 그만둠까지 포함한 닫힌 로그인 카드를 최근 50개까지 읽는다. 참이면 includeClosedLogins 값보다 우선한다.
         schema:
           type: boolean
           default: false

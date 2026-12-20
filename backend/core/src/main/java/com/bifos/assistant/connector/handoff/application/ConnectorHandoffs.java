@@ -42,6 +42,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -250,8 +251,10 @@ public class ConnectorHandoffs {
      * 없으면 비운다.
      */
     @Transactional(readOnly = true)
-    public List<HandoffView> closedLogins(CurrentUser user, Long conversationId) {
-        var closed = handoffs.closedLogins(user.id(), conversationId, PageRequest.of(0, CLOSED_LOGIN_LIMIT));
+    public List<HandoffView> closedLogins(CurrentUser user, Long conversationId, boolean includeLoginResults) {
+        // 배포 전에 연 탭은 마침과 그만둠을 열린 카드로 해석한다. 기존 조회는 결과 종류와 범위를 유지한다.
+        Pageable page = includeLoginResults ? PageRequest.of(0, CLOSED_LOGIN_LIMIT) : Pageable.unpaged();
+        var closed = handoffs.closedLogins(user.id(), conversationId, includeLoginResults, page);
         var roots = actionRoots.ofExecutions(closed.stream().map(ConnectorAction::originExecutionId).toList());
         return closed.stream().map(action -> {
             String reason = switch (action.handoff().outcome()) {

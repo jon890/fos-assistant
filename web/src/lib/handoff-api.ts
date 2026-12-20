@@ -14,6 +14,7 @@ import type { SubtaskSteps } from "@/lib/work-report";
 export const readHandoffs = (conversationId: string) =>
   callConnectorApi<Handoff[]>(
     `/api/chat/conversations/${conversationId}/handoffs`,
+    { method: "GET", headers: { "X-Include-Login-Results": "true" } },
   );
 
 /** 넘기기 카드 하나를 닫는다. 답이 단추의 글을 보낼지 정한다(`handoffCloseSends`). */
