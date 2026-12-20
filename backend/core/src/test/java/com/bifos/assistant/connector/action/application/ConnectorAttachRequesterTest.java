@@ -8,6 +8,8 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.SpecialistAgentCreator;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
@@ -74,7 +76,26 @@ class ConnectorAttachRequesterTest {
 
 
     @Test
-    @DisplayName("그사이 다른 요청이 먼저 붙였으면 하나 더 만들지 않고 상태를 다시 확인하라고 알린다")
+    @DisplayName("잠금을 기다리는 동안 다른 요청이 붙였으면 갱신된 목록에서 먼저 만든 담당을 찾아 알린다")
+    void readsNewBindingAfterConcurrentCreation() {
+        var summary = connections.catalog(DAD).getFirst();
+        var other = mock(Agent.class);
+        when(other.code()).thenReturn("other");
+        when(other.name()).thenReturn("메모 담당");
+        when(agents.readableBy(DAD)).thenReturn(List.of(other));
+        when(creator.createOnce(eq(DAD), eq("notes"), any())).thenAnswer(invocation -> {
+            when(summary.bindings()).thenReturn(List.of(new BoundAgentSummary("other", "메모 담당", BindingStatus.READY, false, false)));
+            return Optional.empty();
+        });
+
+        assertThat(requester.attach(DAD, "notes"))
+            .containsEntry("status", ConnectorAttachRequests.SPECIALIST_ATTACHED)
+            .containsEntry("agent_code", "other");
+    }
+
+
+    @Test
+    @DisplayName("만들지 못하고 다시 읽어도 담당이 없으면 상태를 다시 확인하라고 알린다")
     void reportsChangedState() {
         when(creator.createOnce(eq(DAD), eq("notes"), any())).thenReturn(Optional.empty());
 
