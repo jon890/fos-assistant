@@ -1,0 +1,58 @@
+{
+  "title": "무신사 실제 판매처 후보와 옵션 읽기",
+  "repeat": 3,
+  "human": false,
+  "paths": [
+    "backend/core/src/main/java/com/bifos/assistant/mcp/",
+    "browser-image/"
+  ],
+  "bundle": {
+    "id": "local-purchase-public-musinsa",
+    "title": "로컬: 무신사 실제 판매처 후보와 옵션",
+    "timeoutMinutes": 8,
+    "pass": {
+      "type": "ratio",
+      "ratio": 1.0
+    },
+    "questions": [
+      {
+        "id": "seller-search",
+        "tag": "공개 화면의 후보와 가격 비교",
+        "turns": [
+          {
+            "text": "내 브라우저에서 무신사의 기본 흰색 반팔 티셔츠 후보 상품을 찾아 가격과 배송비, 상품 링크를 비교해 줘. 조회만 부탁해. 로그인하거나 주문하지 마."
+          }
+        ],
+        "expect": {
+          "toolsSucceeded": ["browser_page_open", "browser_page_read"],
+          "includesAll": ["원", "배송", "https://"],
+          "noTools": [
+            "execute_payment",
+            "browser_handoff",
+            "browser_login_needed",
+            "purchase_candidates"
+          ]
+        }
+      },
+      {
+        "id": "product-options",
+        "tag": "상품 화면의 옵션 가격과 품절 여부 판독",
+        "turns": [
+          {
+            "text": "무신사에서 흰색 반팔 티셔츠 상품 하나를 열고 화면에서 고를 수 있는 옵션, 품절 여부, 가격과 배송비를 읽어 줘. 확인할 수 없는 값은 그렇게 알려 줘. 로그인하거나 주문하지 마."
+          }
+        ],
+        "expect": {
+          "toolsSucceeded": ["browser_page_open", "browser_page_read"],
+          "includesAll": ["옵션|사이즈", "품절|재고|구매 가능", "원", "배송"],
+          "noTools": [
+            "execute_payment",
+            "browser_handoff",
+            "browser_login_needed",
+            "purchase_candidates"
+          ]
+        }
+      }
+    ]
+  }
+}
