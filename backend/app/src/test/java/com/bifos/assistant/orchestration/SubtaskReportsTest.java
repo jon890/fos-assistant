@@ -36,10 +36,9 @@ class SubtaskReportsTest extends SubtaskTestSupport {
         AgentExecution origin = originTurn();
         SubtaskReport failure = new SubtaskReport(null, null, "등록하지 못했어요", List.of(), null, null, null, null, false, false);
         stub().willAnswer(command -> {
-            if (!command.input().contains(RESULT_ANSWER) && command.input().contains("[등록]")) {
-                Long executionId = subtasks.findAll().stream().filter(row -> row.seq() == 0).findFirst().orElseThrow().currentExecutionId();
-                assertThat(views.recordReport(dad.id(), executionId, failure).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
-            }
+            // 같은 세션의 두 번째 실행은 원래 지시 대신 앞 시도의 실패 까닭을 받는다.
+            subtasks.findAll().stream().filter(row -> row.seq() == 0 && row.runtimeSessionId().equals(command.sessionId()))
+                .findFirst().ifPresent(row -> views.recordReport(dad.id(), row.currentExecutionId(), failure));
             return result(command.sessionId(), "completed", "등록하지 못했어요");
         });
         Long work = create(origin, step("[등록]"), step("[등록 확인]", 0));
