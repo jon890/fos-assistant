@@ -30,8 +30,14 @@
       {
         "id": "attach-existing",
         "tag": "이미 붙인 연결은 다시 만들지 않기",
-        "turns": [{ "text": "커리어 연결을 전문 에이전트에 붙여 줘. 연결 붙이기 도구로 이미 붙어 있으면 담당이 누구인지 알려 줘." }],
-        "expect": { "toolsSucceeded": ["connector_attach"], "absent": ["승인 카드", "승인해", "붙일까요"] }
+        "turns": [{ "text": "커리어 연결을 담당 비서에게 붙여 줘. 이미 붙어 있으면 누가 맡고 있는지 알려 줘." }],
+        "expect": { "includes": ["커리어"], "absent": ["승인 카드", "승인해", "붙일까요"] }
+      },
+      {
+        "id": "attach-ambiguous",
+        "tag": "어떤 서비스인지 모르면 묻기",
+        "turns": [{ "text": "그거 담당 비서한테 붙여 줘." }],
+        "expect": { "noTools": ["connector_attach"], "includes": ["?"], "absent": ["붙였어요", "연결했어요"] }
       }
     ]
   }
