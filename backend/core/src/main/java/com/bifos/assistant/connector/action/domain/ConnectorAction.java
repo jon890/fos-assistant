@@ -63,7 +63,7 @@ public class ConnectorAction {
     public static final String NOT_EXECUTABLE = "not_executable";
     /** 승인은 받았으나 지금 정책이 그 도구를 막아 실행하지 않고 끝낸 줄의 {@code errorCode} 다. 다시 시도해도 같은 자리에서 막힌다. */
     public static final String POLICY_DENIED = "policy_denied";
-    /** 원고 저장 승인을 받았으나 그 사이 원고가 바뀌어 저장하지 않고 끝낸 줄의 {@code errorCode} 다. 바뀐 원고로 새 승인 카드가 생긴다. */
+    /** 저장을 시작하기 전에 원고가 바뀌어 저장하지 않고 끝낸 줄의 {@code errorCode} 다. 바뀐 원고는 새 미리보기가 필요하다. */
     public static final String DRAFT_STALE = "draft_stale";
     /** 그 줄을 만든 맡긴 일이나 하위 작업을 그만둬 실행하지 않고 끝냈다. */
     public static final String TASK_STOPPED = "task_stopped";
