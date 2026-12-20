@@ -143,10 +143,7 @@ public class McpFollowUpTools {
             List<Map<String, Object>> items = requests.openOf(caller.user()).stream().map(this::item).toList();
             return McpToolService.success(ExternalData.wrap(JSON.writeValueAsString(items)));
         } catch (RuntimeException ex) {
-            if (McpToolService.temporaryFailure(ex)) {
-                return McpToolService.retryServerFailure(retries, caller, LIST);
-            }
-            return unavailable(caller, ex);
+            return unavailable(caller, ex, true);
         }
     }
 
@@ -160,7 +157,7 @@ public class McpFollowUpTools {
                 case NONE -> failed("not_directed", NOT_DIRECTED, List.of());
             };
         } catch (RuntimeException ex) {
-            return unavailable(caller, ex);
+            return unavailable(caller, ex, false);
         }
     }
 
@@ -272,8 +269,11 @@ public class McpFollowUpTools {
     }
 
 
-    private Map<String, Object> unavailable(McpCaller caller, RuntimeException ex) {
+    private Map<String, Object> unavailable(McpCaller caller, RuntimeException ex, boolean reading) {
         log.warn("follow-up tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+        if (reading && McpToolService.temporaryFailure(ex)) {
+            return McpToolService.retryServerFailure(retries, caller, LIST);
+        }
         return McpToolService.jsonFailure(Map.of("status", "unavailable", "message", UNAVAILABLE), nextFor("unavailable"));
     }
 

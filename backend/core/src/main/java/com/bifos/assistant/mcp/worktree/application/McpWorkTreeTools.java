@@ -73,12 +73,12 @@ public class McpWorkTreeTools {
     public Map<String, Object> list(McpCaller caller, JsonNode arguments) {
         WorkTreeListQuery query = new WorkTreeListQuery(optionalText(arguments, "column").orElse(null),
             optionalText(arguments, "query").orElse(null), day(arguments, "from").orElse(null), day(arguments, "to").orElse(null));
-        return guarded(caller, () -> reads.list(caller.user(), query));
+        return guarded(caller, LIST, () -> reads.list(caller.user(), query));
     }
 
 
     public Map<String, Object> read(McpCaller caller, JsonNode arguments) {
-        return guarded(caller, () -> reads.read(caller.user(), optionalText(arguments, "key").orElseThrow(),
+        return guarded(caller, READ, () -> reads.read(caller.user(), optionalText(arguments, "key").orElseThrow(),
             day(arguments, "day").orElse(null), optionalText(arguments, "link").orElse(null)));
     }
 
@@ -111,7 +111,7 @@ public class McpWorkTreeTools {
 
 
     /** 루트 실행인지 본 뒤 읽고, 결과를 바깥 글로 감싼다. 예외가 나도 turn 을 막지 않는다. */
-    private Map<String, Object> guarded(McpCaller caller, Supplier<WorkTreeToolResult> action) {
+    private Map<String, Object> guarded(McpCaller caller, String tool, Supplier<WorkTreeToolResult> action) {
         if (!root(caller)) {
             return McpToolService.jsonFailure(Map.of("status", "NOT_ALLOWED", "message", NOT_ROOT),
                 ToolFailureText.alternative(NOT_ROOT, "필요한 내용을 결과 글에 적어 부모 에이전트가 읽게 한다"));
@@ -123,10 +123,10 @@ public class McpWorkTreeTools {
             }
             return McpToolService.jsonFailure(result.body(), nextFor(String.valueOf(result.body().get("status"))));
         } catch (RuntimeException ex) {
-            if (McpToolService.temporaryFailure(ex)) {
-                return McpToolService.retryServerFailure(retries, caller, "work_tree");
-            }
             log.warn("work tree tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            if (McpToolService.temporaryFailure(ex)) {
+                return McpToolService.retryServerFailure(retries, caller, tool);
+            }
             return McpToolService.jsonFailure(Map.of("status", "unavailable", "message", UNAVAILABLE), nextFor("unavailable"));
         }
     }

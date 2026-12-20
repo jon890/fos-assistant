@@ -130,10 +130,10 @@ public class McpTaskTools {
             }
             return McpToolService.jsonFailure(result.body(), nextFor(String.valueOf(result.body().get("status"))));
         } catch (RuntimeException ex) {
+            log.warn("task tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             if ((LIST.equals(tool) || SET_STATE.equals(tool)) && McpToolService.temporaryFailure(ex)) {
                 return McpToolService.retryServerFailure(retries, caller, tool);
             }
-            log.warn("task tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return McpToolService.jsonFailure(Map.of("status", "unavailable", "message", UNAVAILABLE), nextFor("unavailable"));
         }
     }
