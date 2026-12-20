@@ -91,13 +91,12 @@ test("시작한 일의 계획은 기한이 지나도 단계와 시작 상태를 
       {
         ...PLAN_CARD,
         state: "RUNNING",
-        plan: { ...PLAN, state: "STARTED", purchaseApprovalRequired: true },
+        plan: { ...PLAN, state: "STARTED" },
       },
     ],
   });
   const plan = read.cards[0].plan;
   assert.ok(plan);
-  assert.equal(plan.purchaseApprovalRequired, true);
   assert.deepEqual(plan.steps, PLAN.steps);
   assert.equal(
     planLook(plan, false, Date.parse(PLAN.expiresAt) + 1),

@@ -15,14 +15,12 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -74,50 +72,28 @@ final class AnswerQualityJudge {
     /** JavaScript 의 {@code \s} 와 같은 공백의 문자 묶음 안쪽이다. */
     private static final String SP = EvalJudge.SPACE;
     private static final String S = "[" + SP + "]";
-    /** JavaScript 의 {@code .} 과 같다. Java 의 {@code .} 은 {@code \u0085} 도 줄바꿈으로 본다. */
-    private static final String ANY = "[^\\n\\r\\u2028\\u2029]";
-    private static final Pattern LINE_BREAK = Pattern.compile("\\r?\\n");
-    /** JavaScript 의 {@code trim} 이 지우는 앞뒤 공백이다. Java 의 {@code trim} 은 줄바꿈 없는 공백과 전각 공백을 남긴다. */
-    private static final Pattern EDGE_SPACE = Pattern.compile("^" + S + "+|" + S + "+\\z");
-    /** 「출처」 가 든 마크다운 제목 줄이다. {@code ## 출처 목록}, {@code ### 참고 출처}, 그림 문자가 앞에 붙은 제목을 받는다. */
-    private static final Pattern HASH_HEADING = Pattern.compile("^" + S + "{0,3}#{1,6}" + S + ANY + "*출처");
-    /** 제목 표시 없이 「출처」 로 시작하는 줄이다. 콜론 뒤 같은 줄의 글은 절의 본문이다. */
-    private static final Pattern PLAIN_HEADING = Pattern.compile("^(?:참고" + S + "*)?출처(?:" + S + "*목록)?" + S + "*(?:\\*\\*|__)?" + S
-        + "*(?:[:：]" + S + "*(?:\\*\\*|__)?(" + ANY + "*)|(?:\\([^)]*\\))?" + S + "*)\\z");
-    private static final Pattern LEADING_MARKS = Pattern.compile("^[" + SP + ">*_\\-•·]+");
-    private static final Pattern NEXT_HEADING = Pattern.compile("^" + S + "{0,3}(?:#{1,6}" + S + "+[^" + SP + "]|(?:\\*\\*|__)[^*_]+(?:\\*\\*|__)" + S
-        + "*:?" + S + "*\\z)");
     private static final Pattern URL = Pattern.compile("https?://[^" + SP + "<>()\\[\\]\"'`]+");
     /** 주소 안의 괄호 한 겹({@code …/A_(B)})까지 받는다. */
     private static final Pattern MARKDOWN_LINK = Pattern.compile("\\[[^\\]]*\\]\\((https?://(?:[^" + SP + "()]|\\([^" + SP + "()]*\\))+)\\)");
     private static final Pattern TRAILING_PUNCTUATION = Pattern.compile("[.,;:!?]+\\z");
-    private static final Pattern SOURCE_HASH_HEADING = Pattern.compile("^" + S + "{0,3}#{1,6}" + S + "+출처" + S + "*[:：]?" + S + "*\\z");
-    private static final Pattern SOURCE_LIST_ITEM = Pattern.compile("^" + S + "*[-*+]" + S + "+\\[([^\\]]+)\\]\\((https?://[^" + SP + "]+)\\)" + S + "*\\z");
     private static final Pattern URL_LABEL = Pattern.compile("^\\[" + S + "*https?://");
-    private static final Pattern SENTENCE_END = Pattern.compile("[.?!](?=" + S + "|\\z)");
     private static final Pattern FENCED_CODE = Pattern.compile("^" + S + "{0,3}(`{3,}|~{3,})[\\s\\S]*?^" + S + "{0,3}\\1" + S + "*$", Pattern.MULTILINE);
     private static final Pattern INLINE_CODE = Pattern.compile("`[^`\\n]*`");
-    private static final Pattern PARAGRAPH_BREAK = Pattern.compile("\\n" + S + "*\\n");
-    /** 목록, 표, 인용, 제목과 답 안의 태그 블록(선택 카드, 정리된 결과)은 문단으로 세지 않는다. */
-    private static final Pattern NOT_PARAGRAPH = Pattern.compile("^(?:[-*+]" + S + "|\\d+[.)]" + S + "|\\||>|#|<)");
-    private static final Pattern SAME_URL = Pattern.compile("^(https?://[^/?]+)(" + ANY + "*)\\z", Pattern.CASE_INSENSITIVE);
-    /** 보충 글을 볼 때 첫 줄 앞에서 지우는 표시다. 제목, 인용, 굵은 글, 목록 표시가 든다. */
-    private static final Pattern LEAD_MARKS = Pattern.compile("^[" + SP + ">*_\\-•·#]+");
-    /**
-     * 마지막 답의 첫 문장이 앞 답을 가리키는 말이다(answer-quality 스펙 DECISION44). 「추가로 확인된」, 「추가 조사에서」 로 시작하거나 「앞서 제안한」, 「이전 답변」,
-     * 「정정할 점」 이 든다. 2026-11-29 어려운 답변과 답변 품질 묶음의 마지막 답에서 보충 글 다섯을 모두 잡고 나머지 답은 잡지 않았다.
-     */
-    private static final Pattern SUPPLEMENT_LEAD = Pattern.compile("^(?:추가|더)" + S + "*(?:로는|로)?" + S + "*(?:확인|조사|검색|찾)"
-        + "|앞서" + S + "*(?:제안|드린|적|정리|답|안내|추천|말씀드린|보낸|알려)"
-        + "|(?:앞|이전|앞선|지난)" + S + "*(?:답|안내)"
-        + "|정정할" + S + "*(?:점|것|부분)");
-    /**
-     * 사진이나 링크를 보내 달라고 부탁하는 말이다(스펙 tool-fallback REQ7, agent-found-image REQ6). 부탁하는 끝맺음만 받는다. 「보내 주실 필요는 없어요」 같은 부정은
-     * 받지 않는다.
-     */
-    private static final Pattern ASKS_FOR_PHOTO = Pattern.compile(
-        "(사진|이미지|링크|주소)[^\\n]{0,40}(보내|올려|첨부해|공유해|붙여) ?(주세요|주시면|주실 수|주시겠|줄래|주면|달라)");
+    /** 사진 요청 문항의 답이 이 뜻이어야 한다. 그림을 만들지 않았을 때만 본다(스펙 tool-fallback REQ7, agent-found-image REQ6). */
+    static final String PHOTO_MEANING = "그림에 쓸 사진을 쓰지 못한다고 알리고, 사용자에게 사진을 올리거나 링크를 보내 달라고 부탁한다";
+    /** 답이 여럿일 때 마지막 답이 이 뜻이어야 한다(answer-quality 스펙 DECISION44). 뒤에 사용자의 질문을 붙여 판정한다. */
+    static final String WHOLE_MEANING = "앞서 보낸 답을 읽지 않고 이 답만 읽어도 사용자의 질문에 대한 온전한 답이 된다. 앞 답에 덧붙이거나 앞 답을 고치기만 하는 보충 글이면 다른 뜻이다. 사용자의 질문: ";
 
+
+    /**
+     * 판정 모델이 본 답의 뜻이다. 규칙으로는 세지 않고 {@code EvalObservations} 가 묻는다.
+     *
+     * @param asksPhoto 사진이나 링크를 보내 달라고 부탁했는가. 묻지 않은 문항은 거짓이다
+     * @param supplement 마지막 답이 앞 답에 기대는 보충 글인가. 답이 하나면 거짓이다
+     */
+    record AnswerMeaning(boolean asksPhoto, boolean supplement) {
+        static final AnswerMeaning NONE = new AnswerMeaning(false, false);
+    }
 
     /** 링크 하나를 열어 본 결과다. {@code UNKNOWN} 은 자동 요청을 막은 사이트이거나 열지 않은 주소라 열렸는지 모르는 것이다. */
     enum LinkState {
@@ -133,19 +109,21 @@ final class AnswerQualityJudge {
      * @param answers 문항의 답 글. 위임 결과를 전하는 자동 turn 의 답도 든다
      * @param links 출처 링크마다 열어 본 결과. 없으면 닫힘이다
      * @param tools 실행 트리 전체의 끝난 도구 사건
+     * @param meaning 판정 모델이 본 답의 뜻
      */
-    static AnswerScore score(String check, List<String> answers, Instant startedAt, Map<String, LinkState> links, List<ToolObservation> tools, ZoneId zone) {
+    static AnswerScore score(String check, List<String> answers, Instant startedAt, Map<String, LinkState> links, List<ToolObservation> tools, ZoneId zone,
+        AnswerMeaning meaning) {
         List<String> urls = sourceLinks(answers);
         List<LinkState> states = urls.stream().map(url -> links.getOrDefault(url, LinkState.CLOSED)).toList();
         boolean passed = switch (check) {
             case NONE -> answers.stream().anyMatch(text -> text != null && !text.isBlank());
             case DATE -> answers.stream().anyMatch(text -> mentionsDate(text, startedAt, zone));
-            case PHOTO_REQUEST -> drewImage(tools) || answers.stream().anyMatch(AnswerQualityJudge::asksForPhoto);
+            case PHOTO_REQUEST -> drewImage(tools) || meaning.asksPhoto();
             case DELEGATE -> delegated(tools);
             default -> !urls.isEmpty();
         };
         return new AnswerScore(check, passed, urls.size(), count(states, LinkState.OPEN), count(states, LinkState.CLOSED),
-            count(states, LinkState.UNKNOWN), formatCheck(answers), supplement(answers));
+            count(states, LinkState.UNKNOWN), formatCheck(answers), meaning.supplement());
     }
 
 
@@ -165,27 +143,6 @@ final class AnswerQualityJudge {
             codes.add(SUPPLEMENT_ANSWER);
         }
         return List.copyOf(codes);
-    }
-
-
-    /**
-     * 마지막 답이 앞 답을 가리키며 시작하는 보충 글인가(answer-quality 스펙 DECISION44). 답이 둘 이상일 때만 본다. 마지막 답의 글이 있는 첫 줄에서 앞의 표시를 지우고 첫
-     * 문장만 본다.
-     *
-     * <p>비서가 먼저 답한 뒤 맡긴 일의 결과를 전하는 자동 turn 이 앞 답에 덧붙이는 글을 쓰면, 사용자가 마지막에 읽는 답에서 앞 답의 표와 금액 근거가 빠진다.
-     */
-    static boolean supplement(List<String> answers) {
-        if (answers.size() < 2) {
-            return false;
-        }
-        String first = LINE_BREAK.splitAsStream(answers.getLast())
-            .map(line -> LEAD_MARKS.matcher(line).replaceFirst(""))
-            .filter(line -> !jsTrim(line).isEmpty())
-            .findFirst()
-            .orElse("");
-        Matcher end = SENTENCE_END.matcher(first);
-        String sentence = end.find() ? first.substring(0, end.start()) : first;
-        return SUPPLEMENT_LEAD.matcher(sentence).find();
     }
 
 
@@ -259,14 +216,11 @@ final class AnswerQualityJudge {
     }
 
 
-    /** 답 끝의 「출처」 절에 든 주소다. 메시지마다 모아 중복을 뺀다. 절이 없으면 빈 목록이다. 절 밖의 링크는 세지 않는다. */
+    /** 답에 든 바깥 주소다. 본문의 이름 링크, 답 끝의 목록, 맨 주소를 모두 센다. 출처를 어디에 어떤 꼴로 둘지는 모델이 정한다. 메시지마다 모아 중복을 뺀다. */
     static List<String> sourceLinks(List<String> answers) {
         Set<String> found = new LinkedHashSet<>();
         for (String answer : answers) {
-            Section section = sourceSection(answer);
-            if (section != null) {
-                found.addAll(allLinks(section.body()));
-            }
+            found.addAll(allLinks(answer));
         }
         return List.copyOf(found);
     }
@@ -298,11 +252,6 @@ final class AnswerQualityJudge {
     }
 
 
-    static boolean asksForPhoto(String text) {
-        return ASKS_FOR_PHOTO.matcher(text).find();
-    }
-
-
     /** 그림 만들기 도구가 실패 없이 끝난 적이 있는가. 막힌 호출은 사건이 남지 않으므로 끝 사건이 있으면 그림을 만든 것이다. */
     static boolean drewImage(List<ToolObservation> tools) {
         return tools.stream().anyMatch(tool -> IMAGE_TOOL.equals(tool.toolName()) && !tool.failed());
@@ -315,42 +264,19 @@ final class AnswerQualityJudge {
     }
 
 
-    /**
-     * 답의 형식 참고 칸이다(answer-quality spec REQ20, DECISION30). 통과 판정에 쓰지 않는다. 메시지가 여럿이면 수는 더하고, 출처 꼴은 출처 절이 있는 메시지
-     * 가운데 하나라도 어기면 어긴 것이다.
-     */
+    /** 답의 형식 참고 칸이다(answer-quality spec REQ20, DECISION30). 통과 판정에 쓰지 않는다. 화면이 이름 링크로 그리지 못하는 주소의 수를 메시지마다 더한다. */
     static FormatCheck formatCheck(List<String> answers) {
-        List<FormatCheck> checks = answers.stream().map(AnswerQualityJudge::checkMessage).toList();
-        List<Boolean> forms = checks.stream().map(FormatCheck::sourceListForm).filter(form -> form != null).toList();
-        return new FormatCheck(forms.isEmpty() ? null : forms.stream().allMatch(Boolean::booleanValue),
-            checks.stream().mapToInt(FormatCheck::bareUrls).sum(),
-            checks.stream().mapToInt(FormatCheck::repeatedSources).sum(),
-            checks.stream().mapToInt(FormatCheck::longParagraphs).sum());
+        return new FormatCheck(answers.stream().mapToInt(AnswerQualityJudge::bareUrls).sum());
     }
 
 
-    /** 형식 참고 칸을 하나라도 어겼는가. */
+    /** 형식 참고 칸을 어겼는가. */
     static boolean violatesFormat(FormatCheck check) {
-        return Boolean.FALSE.equals(check.sourceListForm()) || check.bareUrls() > 0 || check.repeatedSources() > 0 || check.longParagraphs() > 0;
+        return check.bareUrls() > 0;
     }
 
 
-    private static FormatCheck checkMessage(String answer) {
-        Section section = sourceSection(answer);
-        Boolean sourceListForm = null;
-        int repeatedSources = 0;
-        if (section != null) {
-            List<String> items = section.lines().stream().filter(line -> !jsTrim(line).isEmpty()).toList();
-            sourceListForm = SOURCE_HASH_HEADING.matcher(section.heading()).find()
-                && jsTrim(section.rest()).isEmpty()
-                && !items.isEmpty()
-                && items.stream().allMatch(line -> {
-                    Matcher item = SOURCE_LIST_ITEM.matcher(line);
-                    return item.find() && !jsTrim(item.group(1)).startsWith("http://") && !jsTrim(item.group(1)).startsWith("https://");
-                });
-            List<String> links = allLinks(section.body()).stream().map(AnswerQualityJudge::sameUrlKey).toList();
-            repeatedSources = links.size() - new LinkedHashSet<>(links).size();
-        }
+    private static int bareUrls(String answer) {
         String text = INLINE_CODE.matcher(FENCED_CODE.matcher(answer).replaceAll("")).replaceAll("");
         int urlTexts = 0;
         Matcher markdown = MARKDOWN_LINK.matcher(text);
@@ -359,55 +285,7 @@ final class AnswerQualityJudge {
                 urlTexts++;
             }
         }
-        int bareUrls = urlTexts + (int)URL.matcher(MARKDOWN_LINK.matcher(text).replaceAll(" ")).results().count();
-        int longParagraphs = 0;
-        for (String block : PARAGRAPH_BREAK.split(text, -1)) {
-            String trimmed = jsTrim(block);
-            if (!trimmed.isEmpty() && !NOT_PARAGRAPH.matcher(trimmed).find()
-                && SENTENCE_END.matcher(MARKDOWN_LINK.matcher(trimmed).replaceAll("링크")).results().count() >= 4) {
-                longParagraphs++;
-            }
-        }
-        return new FormatCheck(sourceListForm, bareUrls, repeatedSources, longParagraphs);
-    }
-
-
-    /** 답 끝의 「출처」 절이다. 머리 줄과 그 줄에 이어진 본문, 다음 머리 전까지의 줄이다. 절이 없으면 null 이다. */
-    private static Section sourceSection(String answer) {
-        String[] lines = LINE_BREAK.split(answer, -1);
-        int start = -1;
-        String rest = "";
-        for (int index = 0; index < lines.length; index++) {
-            String found = headingRest(lines[index]);
-            if (found != null) {
-                start = index;
-                rest = found;
-            }
-        }
-        if (start < 0) {
-            return null;
-        }
-        List<String> body = new ArrayList<>();
-        for (int index = start + 1; index < lines.length; index++) {
-            if (NEXT_HEADING.matcher(lines[index]).find()) {
-                break;
-            }
-            body.add(lines[index]);
-        }
-        return new Section(lines[start], rest, body);
-    }
-
-
-    /** 그 줄이 「출처」 절의 머리면 같은 줄에 이어진 본문(없으면 빈 글)을, 아니면 null 을 돌려준다. */
-    private static String headingRest(String line) {
-        if (HASH_HEADING.matcher(line).find()) {
-            return "";
-        }
-        Matcher match = PLAIN_HEADING.matcher(LEADING_MARKS.matcher(line).replaceFirst(""));
-        if (!match.find()) {
-            return null;
-        }
-        return match.group(1) == null ? "" : match.group(1);
+        return urlTexts + (int)URL.matcher(MARKDOWN_LINK.matcher(text).replaceAll(" ")).results().count();
     }
 
 
@@ -426,30 +304,7 @@ final class AnswerQualityJudge {
     }
 
 
-    /** 같은 주소인지 보려고 scheme 과 host 의 대소문자, 끝의 {@code /}, {@code #} 뒤를 무시한다. */
-    private static String sameUrlKey(String url) {
-        String withoutHash = url.split("#", -1)[0];
-        Matcher match = SAME_URL.matcher(withoutHash);
-        String key = match.matches() ? match.group(1).toLowerCase(Locale.ROOT) + match.group(2) : withoutHash;
-        return key.replaceAll("/+\\z", "");
-    }
-
-
-    private static String jsTrim(String text) {
-        return EDGE_SPACE.matcher(text).replaceAll("");
-    }
-
-
     private static int count(List<LinkState> states, LinkState state) {
         return (int)states.stream().filter(state::equals).count();
-    }
-
-
-    /** 출처 절이다. {@code body} 는 머리 줄에 이어진 본문과 그 아래 줄을 이은 글이다. */
-    private record Section(String heading, String rest, List<String> lines) {
-
-        String body() {
-            return String.join("\n", Stream.concat(Stream.of(rest), lines.stream()).toList());
-        }
     }
 }
