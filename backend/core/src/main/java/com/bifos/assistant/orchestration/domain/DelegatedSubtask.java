@@ -156,6 +156,10 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "start_failure_pending", nullable = false, updatable = false)
     private boolean startFailurePending;
 
+    /** 실행 전 실패를 도구로 받은 실행이다. 자동 전달과 기존 일은 비어 있다. */
+    @Column(name = "start_failure_receiver_id", updatable = false)
+    private Long startFailureReceiverId;
+
     @Column(name = "work_stopped_at", updatable = false)
     private Instant workStoppedAt;
 

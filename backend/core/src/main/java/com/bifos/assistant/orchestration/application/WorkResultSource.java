@@ -116,7 +116,7 @@ public class WorkResultSource implements AutoTurnResultSource {
 
 
     private boolean claim(Long workId, Instant now) {
-        return subtaskExecutions.markWorkDelivered(workId, now) > 0 || subtasks.claimStartFailure(workId) > 0;
+        return subtaskExecutions.markWorkDelivered(workId, now) > 0 || subtasks.claimStartFailure(workId, null) > 0;
     }
 
 
@@ -188,7 +188,9 @@ public class WorkResultSource implements AutoTurnResultSource {
     @Transactional
     public boolean receiveInAnswer(Long workId, Long receiverId) {
         if (subtaskExecutions.markWorkDelivered(workId, clock.instant()) == 0) {
-            return subtaskExecutions.countWorkReceivedBy(workId, receiverId) > 0;
+            return subtasks.claimStartFailure(workId, receiverId) > 0
+                || subtasks.existsByIdAndStartFailureReceiverId(workId, receiverId)
+                || subtaskExecutions.countWorkReceivedBy(workId, receiverId) > 0;
         }
         subtaskExecutions.recordWorkReceiver(workId, receiverId);
         return true;

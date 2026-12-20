@@ -710,6 +710,34 @@ class WorkTaskCardsTest {
 
 
     @Test
+    @DisplayName("실행을 시작하지 못한 실패도 전달 전에는 정리 중이고 기다리던 답이 받으면 정리를 끝낸다")
+    void startFailureStopsSummarizingWhenReceived() {
+        Long workId = work(1, List.of(List.of())).getFirst().workId();
+        jdbc.update("UPDATE delegated_subtask SET status = 'FAILED', work_finished_at = ?, start_failure_pending = TRUE WHERE id = ?",
+            Timestamp.from(NOW), workId);
+        assertThat(onlyCard().summarizing()).isTrue();
+
+        jdbc.update("UPDATE delegated_subtask SET start_failure_pending = FALSE, start_failure_receiver_id = ? WHERE id = ?", answer.id(), workId);
+        assertThat(onlyCard().summarizing()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("실행한 줄이 모두 실패해도 전달 전에는 정리 중이고 도구에서 받으면 정리를 끝낸다")
+    void failedWorkStopsSummarizingWhenReceived() {
+        DelegatedSubtask row = work(1, List.of(List.of())).getFirst();
+        AgentExecution run = execution(answer, row, NOW.minusSeconds(10), NOW.minusSeconds(5), ExecutionStatus.FAILED);
+        jdbc.update("UPDATE delegated_subtask SET status = 'FAILED', current_execution_id = ?, work_finished_at = ? WHERE id = ?",
+            run.id(), Timestamp.from(NOW), row.id());
+        assertThat(onlyCard().summarizing()).isTrue();
+
+        jdbc.update("UPDATE agent_execution SET result_delivered_at = ?, result_received_by_execution_id = ? WHERE id = ?",
+            Timestamp.from(NOW), answer.id(), run.id());
+        assertThat(onlyCard().summarizing()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("모두 끝나 결과 답 전이면 결과를 정리하는 중이고, 결과 답이 끝나면 끝남과 결과 답으로, 실패하면 다시 전달 묶음만 준다")
     void summarizingThenResult() {
         List<DelegatedSubtask> rows = work(2, List.of(List.of(), List.of()));

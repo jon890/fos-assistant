@@ -371,8 +371,14 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
 
     /** 실행이 하나도 없는 일의 실패를 처음 받아 간 쪽만 한 줄을 바꾼다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update DelegatedSubtask s set s.startFailurePending = false where s.id = :workId and s.startFailurePending = true")
-    int claimStartFailure(@Param("workId") Long workId);
+    @Query("""
+            update DelegatedSubtask s set s.startFailurePending = false, s.startFailureReceiverId = :receiverId
+            where s.id = :workId and s.startFailurePending = true
+            """)
+    int claimStartFailure(@Param("workId") Long workId, @Param("receiverId") Long receiverId);
+
+
+    boolean existsByIdAndStartFailureReceiverId(Long id, Long receiverId);
 
 
     /** 로그인 만료가 마지막 전이면 모든 줄에 마무리 시각과 첫 줄의 이유를 함께 남긴다. */
