@@ -1,6 +1,6 @@
 # 사진 참조를 고정한 원고 흐름
 
-에이전트가 사진 참조를 붙인 원고를 저장한 때부터 바뀌지 않는 preview snapshot 을 만들고, 사용자가 승인 카드로 승인해 플러그인의 예약 job 이 네이버 블로그 임시저장을 마칠 때까지의 흐름이다.
+에이전트가 사진 참조를 붙인 원고를 저장한 때부터 바뀌지 않는 preview snapshot 을 만들고, 저장 도구가 승인 카드 없이 시작한 플러그인의 예약 job 이 네이버 블로그 임시저장을 마칠 때까지의 흐름이다.
 
 대조: 2026-12-08 (main e2829eabd)
 
@@ -18,8 +18,7 @@ flowchart TD
   conflict[409 와 지금 revision 을 돌려 다시 읽게 한다]:::cp
   preview[content_draft_preview 로 compile 한 preview snapshot 을 만든다]:::cp
   compile[플러그인이 canonical 원고를 DraftInput 으로 바꾼다]:::plugin
-  request[content_draft_save 가 승인 줄과 job 을 만든다]:::cp
-  card[사용자가 원고 저장 승인 카드에서 승인하거나 거절한다]:::web
+  request[content_draft_save 가 저장 줄과 job 을 만들고 바로 시작한다]:::cp
   reserve{원고, 원본, 바인딩, 정책이 그대로인가}:::cp
   stale[job 을 STALE 로 닫고 외부 호출은 하지 않는다]:::cp
   start[jobId 를 예약하고 플러그인에 한 번만 시작을 보낸다]:::cp
@@ -30,7 +29,7 @@ flowchart TD
   cas -- 아니오 --> conflict
   cas -- 예 --> preview
   preview <--> compile
-  preview --> request --> card --> reserve
+  preview --> request --> reserve
   reserve -- 아니오 --> stale
   reserve -- 예 --> start --> save --> result
 
@@ -47,14 +46,14 @@ flowchart TD
 | 원고 저장 | Hermes, Control Plane | [원고 revision 저장 계약](#원고-revision-저장-계약), [MCP와 배치](#mcp와-배치), [첫 MCP 생성의 재시도 식별](#첫-mcp-생성의-재시도-식별), [만든 그림을 원고에 넣기](#만든-그림을-원고에-넣기) |
 | compile | 플러그인 | [정적 canonical 계약](#정적-canonical-계약), [순수 compiler와 포트](#순수-compiler와-포트), [private snapshot 내부 transport](#private-snapshot-내부-transport) |
 | preview snapshot | Control Plane | [불변 preview snapshot](#불변-preview-snapshot) |
-| 승인 요청과 승인 | Control Plane, 화면 | [승인 요청과 조회 port](#승인-요청과-조회-port), [승인과 jobId 예약](#승인과-jobid-예약), [MCP 도구와 화면 연결](#mcp-도구와-화면-연결), [승인과 허가 검증](#승인과-허가-검증) |
+| 저장 요청과 시작 | Control Plane | [승인 요청과 조회 port](#승인-요청과-조회-port), [저장 시작과 jobId 예약](#저장-시작과-jobid-예약), [MCP 도구와 화면 연결](#mcp-도구와-화면-연결), [승인과 허가 검증](#승인과-허가-검증) |
 | 저장 job | Control Plane, 플러그인 | [저장 ticket과 authorize](#저장-ticket과-authorize), [플러그인의 예약 job 시작과 조회](#플러그인의-예약-job-시작과-조회), [job 상태와 재접속](#job-상태와-재접속) |
 | 단계별 검증 | 검사 도구 | [단계별 합성 판정](#단계별-합성-판정) |
 
 ## 멈춤과 실패
 
 - 원고 저장은 지금 revision 이 다르면 409 와 `currentRevision` 을 돌려주고, 삭제 요청이나 보관 기간이 지난 사진, 참조가 맞지 않는 사진이면 본문 없이 거절한다.
-- 승인할 때 원고, 원본, 바인딩, 정책 가운데 하나라도 바뀌었으면 job 을 `STALE` 로 닫고 외부 호출을 하지 않는다. 같은 snapshot 은 다시 저장하지 않고 새 preview 가 필요하다.
+- 저장을 시작할 때 원고, 원본, 바인딩, 정책 가운데 하나라도 바뀌었으면 job 을 `STALE` 로 닫고 외부 호출을 하지 않는다. 같은 snapshot 은 다시 저장하지 않고 새 preview 가 필요하다.
 - 시작을 보낸 뒤 결과를 적지 못하면 결과를 모르는 상태로 보고 같은 job 만 읽는다. 시작은 다시 보내지 않는다.
 - 첨부를 지우거나 대화를 정리하면 같은 잠금 안에서 원고 본문과 key 를 무효로 하고, 파일 삭제가 실패하면 다음 정리에서 다시 한다.
 
@@ -288,42 +287,44 @@ compiler와 catalog HTTP는 그 callback 밖에서 실행한다. 신규 도메�
 #396·#398의 새 글 임시저장을 기존 승인 줄과 서버가 예약한 worker jobId로 잇는다. 결정 근거는 [ADR-20261011 / content-snapshot-job](../../../adr/ADR-20261011-content-snapshot-job.md)이다.
 토스 주문, Gmail 보내기와 견준 준비, 승인, 실행, 확인의 요약과 실사용 Go/No-Go 는 [플러그인별 준비, 승인, 실행, 확인](../../connectors/connector-policy/flow.md#플러그인별-준비-승인-실행-확인)이 갖는다.
 승인 요청·jobId 예약·worker 허가·보관 상태 조회는 Control Plane에 구현되어 있다.
-worker 시작 전송과 private 상태 조회, MCP 도구와 REST·화면 연결이 구현되어 있다. catalog가 시작을 선언하지 않는 동안 승인은 실행 없이 거절한다.
+worker 시작 전송과 private 상태 조회, MCP 도구와 REST, 화면 연결이 구현되어 있다. catalog가 시작을 선언하지 않는 동안 저장은 실행 없이 거절한다.
+
+2026-12-20 개정([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)): 저장은 승인 카드를 기다리지 않는다. 아래의 "승인 줄" 은 `connector_action` 의 저장 줄이고, 시작 전에 잠깐 PENDING 을 거친다.
 
 ### 승인 요청과 조회 port
 
-`TopLevelPackageOrder.ORDER`에서 chat은 connector보다 아래다. port는 chat에 두고 `connector.contentdraft.application.ContentDraftJobs`가 구현한다.
+`TopLevelPackageOrder.ORDER`에서 chat은 connector보다 아래다. port는 chat에 두고 저장 시작은 `connector.contentdraft.application` 의 `ContentDraftSaveStart`, 조회는 `ContentDraftJobs`가 구현한다.
 반환 record는 `chat.contentdraft.application.dto`에 둔다. connector 엔티티·enum·catalog·ticket은 반환하지 않는다.
 
 | 계약 | 시그니처와 반환 |
 | --- | --- |
-| `ContentDraftSaveRequests` | `ContentDraftSaveRequestView requestSave(CurrentUser user, Long originExecutionId, UUID snapshotId)` |
+| `ContentDraftSaveRequests` | `ContentDraftSaveRequestView save(CurrentUser user, Long originExecutionId, UUID snapshotId)` |
 | `ContentDraftJobQueries` | `ContentDraftJobView refresh(CurrentUser user, Long conversationId, UUID draftId, UUID snapshotId)`, `ContentDraftJobPage list(CurrentUser user, Long conversationId, UUID beforeSnapshotId, int limit)` |
-| `ContentDraftSaveRequestView` | `UUID snapshotId, UUID actionId, UUID jobId, ContentDraftJobStatus status`, jobId는 승인 전 null |
+| `ContentDraftSaveRequestView` | `UUID snapshotId, UUID actionId, UUID jobId, ContentDraftJobStatus status`, jobId는 시작 전 null |
 | `ContentDraftJobView` | `UUID snapshotId, UUID draftId, long revision, UUID actionId, UUID jobId, ContentDraftJobStatus status, String stage, boolean saveClicked, Instant lastCheckedAt, String errorCode, String errorReason` |
 | `ContentDraftJobPage` | `List<ContentDraftJobView> items, UUID nextBeforeSnapshotId`, 페이지 끝이면 cursor null |
 
-requestSave는 호출한 origin이 같은 사용자·대화의 취소되지 않은 실행이고 snapshot의 에이전트와 같은지 먼저 본다.
+save는 `ContentDraftJobs.requestSave`로 줄을 만든 뒤 바로 시작한다. requestSave는 호출한 origin이 같은 사용자, 대화의 취소되지 않은 실행이고 snapshot의 에이전트와 같은지 먼저 본다.
 잠금 밖에서 바인딩 stamp와 catalog를 준비하고, coordinator 안에서 `requireCurrentSnapshotParticipant`의 입력 binding과 준비한 stamp가 같을 때만 승인 줄과 job을 한 트랜잭션에 만든다.
-승인 줄은 기존 `save_draft` 선언의 위험도로 판정하되 승인 방식은 `always`로 저장한다. 상시 허락을 보지 않고 승인 카드에 허락 선택을 내지 않는다.
+승인 줄은 기존 `save_draft` 선언의 위험도로 판정하되 승인 방식은 `always`로 저장한다. 상시 허락을 보지 않는다.
 인자는 `{"snapshotId":"<UUID>"}` 하나이고 dedupe key는 `v1-content-save`와 owner·snapshotId의 SHA-256이다. 최초 MCP 생성의 중복 방지 키와 섞지 않는다.
 같은 snapshot의 두 번째 요청은 상태와 상관없이 앞의 승인 줄과 job을 돌려준다. 동시 요청은 사용자 잠금과 snapshot 줄 잠금으로 하나가 되고, `action_id` 유일 제약이 마지막으로 막는다.
 같은 사용자·대화·원고·연결에서 앞 snapshot 의 job 이 UNKNOWN 으로 남아 있으면 다른 snapshot 의 새 요청은 `CONTENT_DRAFT_RESULT_UNKNOWN`(409)으로 거절한다. 네이버에 임시저장 글이 이미 생겼을 수 있어서다. 결과를 기다리는 UNKNOWN 만 센다. 앞 job 의 결과 조회가 UNKNOWN 을 풀면(SUCCEEDED·FAILED) 다시 받고, Control Plane 이 닫은 UNKNOWN(기한 만료, worker 가 모름, 연결 변경)은 다시 조회하지 않아 막지 않는다. 사용자 확인으로 넘기는 경로는 두지 않는다. 승인 줄과 job 은 이 검사를 통과한 뒤에만 만든다.
 
 refresh와 list는 원래 대화 주인에게 Control Plane이 보관한 상태만 돌려주고 외부를 부르지 않는다. 남의 것과 없는 것은 같은 404다.
 list는 1~20개를 job 내부 번호 역순으로 읽고 21번째 행으로 다음 페이지를 판정한다. cursor는 snapshot 공개 UUID이며 같은 owner·대화 밖이면 404다.
-승인 전에 거절·만료된 줄의 job은 STALE로 보인다.
+시작 전에 거절, 만료된 줄의 job은 STALE로 보인다.
 
-### 승인과 jobId 예약
+### 저장 시작과 jobId 예약
 
-기존 승인 경로 `POST /api/v1/connector-actions/{actionId}/approve`의 controller가 트랜잭션 밖에서 `ContentDraftSaveApproval.select`로 job 링크를 찾는다. 인자 글이나 도구 이름으로 고르지 않는다.
-링크가 있으면 `ContentDraftSaveApproval.approve`가 상시 허락 요청을 `VALIDATION_FAILED`로 거절하고 `prepare`와 `approvePrepared`로 넘긴다. 링크가 없는 일반 줄은 `ConnectorActionService`의 기존 경로 그대로다.
-원고 승인 줄의 등록 이름 `fos_content_draft_save`는 MCP 서버 도구가 아니다. 이 줄이 일반 승인 경로로 들어와도 선언 없는 도구로 판정되어 실행 없이 거절된다.
+`ContentDraftSaveStart.save`가 트랜잭션 밖에서 줄을 만들고 `prepare`와 `startPrepared`로 시작한다. 같은 snapshot을 다시 부르면 시작한 저장은 건드리지 않고, 브라우저를 켜지 못한 것처럼 시작하지 못한 줄만 다시 시작한다.
+저장 플러그인이 "내 브라우저" 를 쓰고 다른 일이 쓰는 중이면 줄은 PENDING으로 차례를 기다리고, 차례가 오면 시작한다. 이 줄은 사람이 답할 일로 세지 않는다.
+원고 승인 줄의 등록 이름 `fos_content_draft_save`는 MCP 서버 도구가 아니다. 배포 전에 남은 줄을 일반 승인 경로로 승인하면 선언 없는 도구로 판정되어 실행 없이 거절된다.
 prepare는 잠글 실행 번호, 지금 catalog로 계산한 바인딩 stamp, catalog 선언을 잠금 밖에서 읽는다.
 시작은 catalog의 snapshot 선언이 start·status를 모두 참으로 선언하고 `ContentDraftJobStarter` 구현 빈이 있을 때만 지원한다.
-운영 선언이 start·status를 켜고 있어 승인한 snapshot의 예약 job만 시작한다. 선언을 끄면 실행 없이 거절한다.
+운영 선언이 start, status를 켜고 있으면 요청한 snapshot의 예약 job만 시작한다. 선언을 끄면 실행 없이 거절한다.
 
-approvePrepared는 coordinator 한 번 안에서 아래 「잠금 순서」로 잠그고 승인 줄 PENDING, job PREVIEW_READY, 기한, 시작 지원, 현재 `save_draft` 정책, 현재 원고·원본·바인딩 판, 준비한 정책 지문을 확인한다.
+startPrepared는 coordinator 한 번 안에서 아래 "잠금 순서"로 잠그고 승인 줄 PENDING, job PREVIEW_READY, 기한, 시작 지원, 현재 `save_draft` 정책, 현재 원고, 원본, 바인딩 판, 준비한 정책 지문을 확인한다.
 모두 맞으면 소문자 정규 UUID jobId를 예약하고 승인 줄 EXECUTING, job DISPATCHED와 승인자·승인 시각을 함께 커밋한다.
 하나라도 맞지 않으면 그 트랜잭션을 되돌리고 새 트랜잭션에서 승인 줄을 `not_executable`로 거절하거나 만료로 끝낸다. job은 STALE과 `CONTENT_DRAFT_STALE` 또는 `not_executable`이며 외부 호출은 0회다.
 커밋 뒤 ticket을 발급하고 Java로 재계산한 compiled snapshot과 함께 시작을 최대 한 번 보낸다. 전송 구현은 예약 jobId와 snapshot·바인딩 판을 받아 start 입력의 stamp를 만든다.
@@ -388,8 +389,8 @@ CP 검사와 브라우저 클릭을 하나의 원격 트랜잭션이라고 주�
 
 | 상황 | job 상태 | 다음 행동 |
 | --- | --- | --- |
-| 요청 뒤 미승인 | PREVIEW_READY | 기존 승인 카드에서 승인 또는 거절 |
-| 승인 전 거절·만료·현재 검사 실패 | STALE | 같은 snapshot은 다시 저장하지 않음. 원고 변경·만료는 새 preview 필요, 시작 지원이 없는 거절(`not_executable`)은 새 preview로도 저장할 수 없음, 사용자 거절은 거절로 끝남 |
+| 요청 뒤 시작 전(브라우저 차례 기다림) | PREVIEW_READY | 차례가 오면 시작. 시작하지 못했으면 같은 snapshot을 다시 부르면 시작 |
+| 시작 전 거절, 만료, 현재 검사 실패 | STALE | 같은 snapshot은 다시 저장하지 않음. 원고 변경, 만료는 새 preview 필요, 시작 지원이 없는 거절(`not_executable`)은 새 preview로도 저장할 수 없음, 사용자 거절은 거절로 끝남 |
 | 예약 커밋 뒤 시작 전 | DISPATCHED | 시작 재전송 없음 |
 | 시작 전송 뒤 결과 기록 실패 | DISPATCHED 또는 이미 claim한 SAVING | 결과를 모르는 상태로 취급하고 같은 job만 조회하며 시작을 재전송하지 않음 |
 | 시작 접수·start claim | SAVING | 같은 job만 조회 |
@@ -434,14 +435,14 @@ bindingId는 선택 정수이고 소유자·profile·실행·파일 경로 인�
 남의 것, 다른 원고 ID, job이 없는 snapshot은 같은 404다. 오류 본문은 code만 싣는다.
 대화의 승인 줄 목록과 그 줄의 승인·거절 응답은 job 링크가 있는 줄에 `contentDraft` 요약(snapshotId, draftId, revision, 원래 conversationId, 상태·단계·저장 클릭·오류 code)을 붙이고 일반 줄은 null이다. 승인자·바인딩 판·경로는 싣지 않는다.
 
-화면은 `contentDraft`가 있는 승인 줄을 원고 카드로 그린다.
+화면은 `contentDraft`가 있는 저장 줄을 원고 카드로 그린다.
 
-- 승인 전에는 snapshot GET의 canonical preview와 포함·빠진 사진 ID를 보이고 사진은 기존 주인 첨부 경로로 연다. 승인·거절 단추만 있고 상시 허락·대화 허락과 「모두 승인」에 들어가지 않는다.
+- 시작 전에는 준비하고 있다는 안내, 저장 중에는 저장하고 있다는 안내만 보인다. 승인, 거절 단추와 원고 미리보기가 없다. 미리보기 내용은 비서가 답으로 알린다.
 - terminal 원고 카드도 목록에 남긴다. 일반 승인 줄의 최근 20개 제한은 그대로 두고, 원고 job 목록과 다음 페이지로 오래된 원고 카드를 다시 찾는다. actionId로 중복을 없앤다.
 - 화면을 열 때 이미 끝나 있던 원고 카드는 「끝난 저장 N건 보기」 뒤에 접어 두고, 그 화면에서 진행을 지켜본 카드만 끝난 뒤에도 펼쳐 둔다. 대화를 열 때마다 지난 저장 카드가 쌓이지 않게 하기 위해서다.
 - job GET은 화면이 열린 동안만 짧게 폴링하고 terminal 뒤 멈춘다. 재접속·대화 이동·같은 사건의 중복 수신에서는 GET만 보낸다.
-- STALE·404에는 본문과 승인 단추를 지운다. 안내는 오류 code를 그리지 않고 고른다. `not_executable`은 지금은 저장할 수 없다는 안내, 사용자 거절은 거절했다는 안내, 원고 변경·만료·404는 새 preview가 필요하다는 안내다. UNKNOWN과 FAILED에는 다시 저장 단추가 없다.
-- 승인이 실행 없이 거절되면 저장할 수 없다는 안내로 끝내고 기존 `save_draft`를 자동으로 부르지 않는다.
+- STALE, 404의 안내는 오류 code를 그리지 않고 고른다. `not_executable`은 지금은 저장할 수 없다는 안내, 원고 변경, 만료, 404는 새 preview가 필요하다는 안내다. UNKNOWN과 FAILED에는 다시 저장 단추가 없다.
+- 저장이 실행 없이 거절되면 저장할 수 없다는 안내로 끝내고 기존 `save_draft`를 자동으로 부르지 않는다.
 
 ### 승인과 허가 검증
 
@@ -454,8 +455,8 @@ Bun worker 와 브라우저 클릭까지 연결한 흐름은 CI 테스트가 아
 
 ### 원고 저장 승인과 worker 허가
 
-승인 요청, job 조회 port `ContentDraftSaveRequests`, `ContentDraftJobQueries`와 반환 record는 chat에 두고 connector의 `ContentDraftJobs`가 구현한다.
-승인 분기 `ContentDraftSaveApproval`, 허가 `ContentDraftJobAuthorizer`, 서명 `ContentDraftSaveTicket`, 공유 잠금 `ContentDraftJobLocks`는 `connector.contentdraft.application`에 둔다.
+저장 시작과 job 조회 port `ContentDraftSaveRequests`, `ContentDraftJobQueries`와 반환 record는 chat에 두고 connector의 `ContentDraftSaveStart`와 `ContentDraftJobs`가 구현한다.
+저장 시작 `ContentDraftSaveStart`, 허가 `ContentDraftJobAuthorizer`, 서명 `ContentDraftSaveTicket`, 공유 잠금 `ContentDraftJobLocks`는 `connector.contentdraft.application`에 둔다.
 worker 시작 전송은 `ContentDraftJobStarter` port이며 구현 빈이 없으면 시작을 지원하지 않는 것으로 본다.
 chat의 원고 타입은 connector와 mcp를 import하지 않는다. 검사: `ContentDraftSnapshotArchitectureTest`가 기준 파일 없이 새 타입의 층 순서, 순환과 반환 타입을 본다.
 흐름과 잠금 순서는 이 절 앞의 [승인 snapshot과 저장 job](#승인-snapshot과-저장-job) 이 갖는다.
