@@ -115,7 +115,8 @@ public class WorkPlanDrafts {
                     Long workId = existing.get().workId();
                     return WorkCreated.saved(workId, idsBySeq(workId));
                 }
-                Optional<WorkCreated> refusal = originalProblem(user, origin.conversationId(), origin.id(), news, plan);
+                Optional<WorkCreated> refusal = works.redelegationRefusal(origin)
+                    .or(() -> originalProblem(user, origin.conversationId(), origin.id(), news, plan));
                 if (refusal.isPresent()) {
                     return refusal.get();
                 }

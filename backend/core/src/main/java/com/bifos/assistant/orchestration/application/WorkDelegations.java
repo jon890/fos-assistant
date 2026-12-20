@@ -30,6 +30,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
@@ -143,7 +144,9 @@ public class WorkDelegations {
                     if (saved.isPresent()) {
                         return saved.get().workId();
                     }
-                    requireRedelegationAvailable(origin);
+                    redelegationRefusal(origin).ifPresent(refusal -> {
+                        throw new StepsRefused(refusal);
+                    });
                     return store.save(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news(), title);
                 });
                 scheduler.schedule(user.id());
@@ -178,10 +181,10 @@ public class WorkDelegations {
 
 
     /**
-     * 결과 답을 연 일에서 처음 맡긴 실행까지 거슬러 올라간다. 그 계통에서 첫 실패를 받은 뒤 만든 일은 아직 돌고 있어도 다시 맡기기에 센다.
+     * 일반 맡기기와 계획 저장은 모두 사용자 잠금 안에서 같은 호출인지 확인하고 이 검사를 거친다. 결과 답을 연 일에서 처음 맡긴 실행까지 거슬러 올라간다. 그 계통에서 첫 실패를 받은 뒤 만든 일은 아직 돌고 있어도 다시 맡기기에 센다.
      * 사람의 새 메시지는 새 실행이라 처음부터 센다. 사람이 직접 맡겨 부모 실행이 없는 일도 결과 답의 실패 시각을 기준으로 센다.
      */
-    private void requireRedelegationAvailable(AgentExecution origin) {
+    public Optional<WorkCreated> redelegationRefusal(AgentExecution origin) {
         Set<Long> origins = new HashSet<>();
         Long executionId = origin.id();
         Instant failedAt = null;
@@ -198,8 +201,9 @@ public class WorkDelegations {
             }
         }
         if (failedAt != null && subtasks.countWorksSince(origins, failedAt) >= properties.current().maxRedelegations()) {
-            throw refused(Refusal.REDELEGATION_LIMIT, "실패한 일을 다시 맡길 수 있는 횟수를 다 썼다");
+            return Optional.of(WorkCreated.refused(Refusal.REDELEGATION_LIMIT, "실패한 일을 다시 맡길 수 있는 횟수를 다 썼다"));
         }
+        return Optional.empty();
     }
 
 

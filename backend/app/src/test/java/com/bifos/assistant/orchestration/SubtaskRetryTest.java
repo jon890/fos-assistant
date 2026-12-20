@@ -20,6 +20,9 @@ import com.bifos.assistant.orchestration.application.dto.WorkCreated;
 import com.bifos.assistant.orchestration.application.dto.WorkCreated.Refusal;
 import com.bifos.assistant.orchestration.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.domain.SubtaskReport;
+import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
+import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
+import com.bifos.assistant.orchestration.plan.application.dto.PlanStep;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
@@ -60,6 +63,9 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
     @Autowired
     WorkDelegations works;
+
+    @Autowired
+    WorkPlanDrafts drafts;
 
     @Autowired
     ResultDeliveryRepository deliveries;
@@ -341,6 +347,33 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         assertThat(source.receiveInAnswer(work, origin.id())).isFalse();
         assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
             .satisfies(command -> assertThat(command.input()).contains("맡을 에이전트"));
+    }
+
+
+    @Test
+    @DisplayName("실패한 뒤 계획 미리보기로 한 번 다시 맡기면 같은 호출만 재전송할 수 있고 새 계획과 일반 맡기기는 거절한다")
+    void previewAndDirectWorkShareRedelegationLimit() {
+        AgentExecution origin = originTurn();
+        Long work = create(origin, new NewSubtask("사라진 담당", Long.MAX_VALUE, "확인한다", List.of()));
+        eventually(() -> delivered(work), "실패한 일의 결과 답이 열린다");
+        AgentExecution answer = answerOf(work);
+        PlanStep step = new PlanStep("a", "다른 방법", "자료를 찾는다", WORKER, "다른 방법으로 조회한다", List.of());
+        PlanDraft draft = new PlanDraft(List.of(step), List.of(), List.of(), false, null, null);
+        String key = "preview-" + UUID.randomUUID();
+
+        WorkCreated saved = drafts.save(dad, answer, key, draft);
+
+        try {
+            assertThat(saved.accepted()).as("첫 계획은 상한 안이다: %s", saved).isTrue();
+            assertThat(drafts.save(dad, answer, key, draft)).isEqualTo(saved);
+            long before = subtasks.count();
+            assertThat(drafts.save(dad, answer, "next-" + UUID.randomUUID(), draft).refusal()).isEqualTo(Refusal.REDELEGATION_LIMIT);
+            assertThat(works.create(dad, answer, "direct-" + UUID.randomUUID(), List.of(workStep("[다시 조회]")), null, null, Map.of()).refusal())
+                .isEqualTo(Refusal.REDELEGATION_LIMIT);
+            assertThat(subtasks.count()).isEqualTo(before);
+        } finally {
+            jdbc.update("UPDATE delegated_subtask SET status = 'UNSTARTED', work_finished_at = CURRENT_TIMESTAMP WHERE status = 'PLANNED'");
+        }
     }
 
 
