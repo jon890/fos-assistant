@@ -10,6 +10,7 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.approval.application.ConnectorActionResultSource;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.port.PaymentSubtaskInputs;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
@@ -119,11 +120,21 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<String> declinedReason(Long subtaskId, Instant since) {
-        return actions.findOfSubtask(subtaskId).stream().filter(action -> after(action.decidedAt(), since)
-            && (action.status() == ActionStatus.EXPIRED
-                || action.status() == ActionStatus.REJECTED && !ConnectorActionService.TASK_STOPPED.equals(action.errorCode())))
-            .map(action -> action.status() == ActionStatus.EXPIRED ? EXPIRED : REJECTED).findFirst();
+    public Optional<String> noRetryReason(Long subtaskId, Instant since) {
+        for (ConnectorAction action : actions.findOfSubtask(subtaskId)) {
+            if (action.status() == ActionStatus.EXPIRED && after(action.decidedAt(), since)) {
+                return Optional.of(EXPIRED);
+            }
+            if (action.status() == ActionStatus.REJECTED && after(action.decidedAt(), since)
+                && !ConnectorActionService.TASK_STOPPED.equals(action.errorCode())) {
+                return Optional.of(REJECTED);
+            }
+            if ((action.risk() == ToolRisk.FINANCIAL || action.risk() == ToolRisk.PURCHASE)
+                && action.status() != null && EXECUTED_STATUSES.contains(action.status()) && after(action.executedAt(), since)) {
+                return Optional.of("이미 실행한 구매나 결제다. " + NO_RETRY);
+            }
+        }
+        return offerWaits.declined(subtaskId, since) ? Optional.of(REJECTED) : Optional.empty();
     }
 
 

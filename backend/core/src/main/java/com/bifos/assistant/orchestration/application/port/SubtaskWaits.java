@@ -31,10 +31,10 @@ public interface SubtaskWaits {
 
 
     /**
-     * 그 하위 작업의 승인 가운데 {@code since} 뒤에 사용자가 거절했거나 답이 없어 만료된 것의 안내다. 있으면 실패해도 다시 하지 않는다. 거절한 동작을 서버가
+     * 그 하위 작업의 승인 가운데 {@code since} 뒤에 사용자가 거절했거나 답이 없어 만료됐거나 이미 금융 동작을 실행한 경우의 안내다. 있으면 실패해도 다시 하지 않는다. 거절한 동작을 서버가
      * 다시 시키지 않는다(docs/features/agent/multi-task-card/design.md 의 DECISION6). 그만두기로 거절한 승인은 세지 않는다.
      */
-    Optional<String> declinedReason(Long subtaskId, Instant since);
+    Optional<String> noRetryReason(Long subtaskId, Instant since);
 
 
     /**

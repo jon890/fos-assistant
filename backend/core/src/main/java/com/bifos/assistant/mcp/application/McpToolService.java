@@ -256,7 +256,7 @@ public class McpToolService {
 
     /**
      * 맡긴 실행 하나의 상태를 JSON 글로 돌려준다.
-     * <p>{@code SUCCEEDED} 는 답을, {@code FAILED} 는 오류 코드를, {@code CANCELLED} 는 답이 있으면 답을 싣는다.
+     * <p>{@code SUCCEEDED} 는 답을, {@code FAILED} 는 오류 코드와 뜻, 멈춘 답 일부와 다음 방법을, {@code CANCELLED} 는 답이 있으면 답을 싣는다.
      * run 번호, profile, 토큰 수, 금액, 예외 문구는 싣지 않는다. 물을 수 없는 실행은 없는 실행과 같은 결과다.
      * <p>끝난 결과를 돌려주면 호출한 실행이 받은 것으로 적는다. 그 결과를 부모 대화에 다시 전하지 않기 위해서다.
      * <p>연결용 에이전트의 답은 외부 서비스의 글을 담으므로 부모 대화에 전할 때와 같이 {@code <external-data>} 로

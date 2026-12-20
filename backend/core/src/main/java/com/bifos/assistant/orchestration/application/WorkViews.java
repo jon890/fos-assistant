@@ -275,13 +275,14 @@ public class WorkViews {
      * @return 남은 까닭이 없으면 빈 값
      */
     Optional<String> failureOf(DelegatedSubtask row, int maxChars) {
-        Optional<String> declined = waits.declinedReason(row.id(), row.queuedAt());
+        Optional<String> declined = waits.noRetryReason(row.id(), row.queuedAt());
         if (declined.isPresent()) {
             return declined;
         }
         AgentExecution last = subtaskExecutions.findLastEndedOwn(row.id());
         Optional<SubtaskReport> report = report(row);
-        if (last == null || last.startedAt().isBefore(row.queuedAt())) {
+        if (last == null || last.startedAt().isBefore(row.queuedAt())
+            || report.filter(found -> found.executionId() == null && found.reportedAt() != null && !found.reportedAt().isBefore(last.finishedAt())).isPresent()) {
             return report.filter(found -> found.executionId() == null).map(SubtaskReport::summary)
                 .filter(reason -> reason != null && !reason.isBlank())
                 .map(reason -> "실행을 시작하지 못했다: " + reason);

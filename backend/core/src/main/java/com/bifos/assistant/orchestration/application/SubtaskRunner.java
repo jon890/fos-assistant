@@ -255,7 +255,8 @@ public class SubtaskRunner {
             .map(cause -> RETRY_HEADER + "\n\n" + cause).orElse("");
         if (since == null) {
             String first = attachments.delegatedDocuments(subtask.userId(), subtask.conversationId(), agent) + compose(subtask);
-            return retry.isEmpty() ? first : first + "\n\n" + retry;
+            String resumed = subtask.resumedAt() == null ? "" : waits.resumeInput(subtask.id(), subtask.queuedAt());
+            return String.join("\n\n", List.of(first, retry, resumed).stream().filter(part -> !part.isBlank()).toList());
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));

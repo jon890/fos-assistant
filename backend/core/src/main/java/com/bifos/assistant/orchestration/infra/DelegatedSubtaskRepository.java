@@ -303,13 +303,13 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
 
     /**
      * 사람의 고침으로 줄을 처음 시작처럼 다시 줄 세운다(docs/features/agent/multi-task-card/spec.md 의 DECISION32). 끝난 줄도 받고 그만둔 줄은 바꾸지
-     * 않는다. 줄 선 시각을 새로 적어 그 앞의 실행은 옛 지시의 것으로 본다. 옛 지시로 남긴 보고도 비우고 다시 한 횟수도 0 으로 되돌린다.
+     * 않는다. 줄 선 시각을 새로 적어 그 앞의 실행은 옛 지시의 것으로 본다. 옛 지시로 남긴 보고는 비우고 다시 한 횟수는 유지한다.
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update DelegatedSubtask s set s.status = 'WAITING', s.queuedAt = :now, s.resumedAt = null, s.pausedAt = null, s.purchaseScope = null,
                 s.loginExpiredSubtaskId = null, s.loginWaitHandoffId = null, s.loginWaitExecutionId = null, s.workFinishReason = null,
-                s.resultExecutionId = null, s.endedAt = null, s.reportText = null, s.reportKeyId = null, s.retryCount = 0, s.updatedAt = :now
+                s.resultExecutionId = null, s.endedAt = null, s.reportText = null, s.reportKeyId = null, s.updatedAt = :now
             where s.id = :id and s.status <> 'STOPPED'
             """)
     int requeueAsNew(@Param("id") Long id, @Param("now") Instant now);
@@ -424,9 +424,9 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     List<Long> findUndeliveredWorkIds(@Param("conversationId") Long conversationId);
 
 
-    /** 그 실행이 맡긴 일 가운데 실패한 줄이 있는 일이 처음 마무리된 시각이다. */
+    /** 그 실행이 맡긴 일 가운데 처음 실패한 줄이 끝난 시각이다. 다른 줄은 아직 돌고 있을 수 있다. */
     @Query("""
-            select min(s.workFinishedAt) from DelegatedSubtask s
+            select min(s.endedAt) from DelegatedSubtask s
             where s.originExecutionId = :originExecutionId and s.status = 'FAILED'
             """)
     Instant firstFailureOfOrigin(@Param("originExecutionId") Long originExecutionId);
