@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.userprofile.application;
 
+import com.bifos.assistant.mcp.application.McpToolRetries;
 import static com.bifos.assistant.mcp.application.McpToolService.failure;
 import static com.bifos.assistant.mcp.application.McpToolService.success;
 
@@ -46,6 +47,7 @@ import tools.jackson.databind.JsonNode;
 @Service
 @RequiredArgsConstructor
 public class McpUserProfileTools {
+    private final McpToolRetries retries = new McpToolRetries();
 
     public static final String READ = "user_profile_read";
     public static final String UPDATE = "user_profile_update";
@@ -70,6 +72,9 @@ public class McpUserProfileTools {
             return success("이 사람의 프로필이다. 확인 전 값도 같게 쓴다.\n" + ExternalData.wrap(describe(snapshot.get().profile())));
         } catch (RuntimeException ex) {
             log.warn("user profile read failed executionId={} kind={}", caller.originExecution().id(), ex.getClass().getSimpleName());
+            if (McpToolRetries.temporary(ex)) {
+                return reread(caller, "프로필을 읽지 못했다.");
+            }
             return failure(ToolFailureText.askUser("지금은 프로필을 읽지 못했다. 모르는 값은 지어내지 않는다."));
         }
     }
@@ -109,14 +114,22 @@ public class McpUserProfileTools {
             }
             return success("반영했다. 답에 한 줄로 알린다(예: \"앞으로 지수님이라고 부를게요\"). 바뀐 프로필:\n" + ExternalData.wrap(describe(changed)));
         } catch (ApiException ex) {
+            if (ex.code() == ErrorCode.INTERNAL_ERROR) {
+                return reread(caller, "프로필 변경 결과를 확인하지 못했다.");
+            }
             if (ex.code() == ErrorCode.VALIDATION_FAILED) {
                 return failure(ToolFailureText.askUser("값이 맞지 않아 바꾸지 않았다(" + ex.responseReason() + "). 바꿨다고 말하지 않고 까닭을 말한다."));
             }
             return failure(ToolFailureText.askUser("지금은 프로필을 바꾸지 못했다. 바꿨다고 말하지 않는다."));
         } catch (RuntimeException ex) {
             log.warn("user profile update failed executionId={} kind={}", caller.originExecution().id(), ex.getClass().getSimpleName());
-            return failure(ToolFailureText.askUser("지금은 프로필을 바꾸지 못했다. 바꿨다고 말하지 않는다."));
+            return reread(caller, "프로필 변경 결과를 확인하지 못했다.");
         }
+    }
+
+
+    private Map<String, Object> reread(McpCaller caller, String message) {
+        return retries.offer(caller, "unavailable", "profile_read", message, "user_profile_read 로 한 번만 다시 확인한다. 모르는 값은 지어내지 않는다");
     }
 
 

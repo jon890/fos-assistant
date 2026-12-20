@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
+import java.time.Duration;
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
@@ -91,7 +93,7 @@ public class ConnectorPolicyService {
      * 연결은 쓸 수 있는데 이 에이전트에 붙인 것이 아직 반영되지 않았다. 대개 반영 예정 시각이 지나면 Control Plane 이 스스로
      * 확인해 풀린다(ADR-20261204 / connector-apply). 재시작이 필요한 바인딩은 관리자 반영 완료가 푼다.
      */
-    static final ToolFailureText BINDING_PENDING_MESSAGE = ToolFailureText.askUser("이 에이전트에 붙인 연결이 아직 반영되지 않았다. 대개 몇 분 안에 저절로 반영되니 사용자에게 잠시 뒤 다시 시도하라고 알린다.");
+    private final RunRetryBudget bindingRetries = new RunRetryBudget();
     /** 재시작이 필요한 바인딩이다. 저절로 풀리지 않고 관리자 반영 완료가 있어야 풀린다. */
     static final ToolFailureText BINDING_RESTART_MESSAGE = ToolFailureText.askUser("이 에이전트에 붙인 연결은 관리자가 반영을 마쳐야 쓸 수 있다. 지금은 실행하지 않았으니 사용자에게 관리자의 반영을 기다리라고 알린다.");
 
@@ -374,7 +376,7 @@ public class ConnectorPolicyService {
                 events.publishEvent(new ConnectorActionChanged(saved.conversationId(), saved.publicId()));
             }
             if (bindingPending && saved.denyReason() == ActionDenyReason.NOT_READY) {
-                return ConnectorPolicyAnswer.blocked(bindingPendingMessage(binding).text(), ConnectorPolicyAnswer.CONNECTION_NOTE);
+                return ConnectorPolicyAnswer.blocked(bindingPendingMessage(binding, origin.id(), now).text(), ConnectorPolicyAnswer.CONNECTION_NOTE);
             }
             // 결제 넘기기 맥락을 선언한 도구는 허용할 때 그 대화의 마지막 결제 넘기기를 싣는다. 다시 오기(replayed)는 싣지 않는다.
             if (passed) {
@@ -512,10 +514,18 @@ public class ConnectorPolicyService {
 
 
     /** 재시작 대기는 관리자를, 반영 예정이 남았으면 잠시 뒤를 기다린다. 예정 없이 남은 바인딩은 저절로 풀리지 않아 연결 확인을 안내한다. */
-    private static ToolFailureText bindingPendingMessage(ConnectorBinding binding) {
+    private ToolFailureText bindingPendingMessage(ConnectorBinding binding, Long executionId, Instant now) {
         if (binding.restartRequired()) {
             return BINDING_RESTART_MESSAGE;
         }
-        return binding.applyDueAt() != null ? BINDING_PENDING_MESSAGE : NOT_READY_MESSAGE;
+        if (binding.applyDueAt() == null) {
+            return NOT_READY_MESSAGE;
+        }
+        String message = "이 에이전트에 붙인 연결이 아직 반영되지 않아 실행하지 않았다.";
+        if (!bindingRetries.take(executionId, binding.connection().connectorId())) {
+            return ToolFailureText.askUser(message);
+        }
+        long seconds = Math.max(1, Duration.between(now, binding.applyDueAt()).toSeconds() + 1);
+        return ToolFailureText.alternative(message, "반영 예정까지 " + seconds + "초 기다린 뒤 한 번만 다시 부른다");
     }
 }
