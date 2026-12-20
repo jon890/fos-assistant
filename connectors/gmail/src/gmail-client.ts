@@ -1,3 +1,4 @@
+import { fetchWithRetry, readFailure } from "../../retry.ts";
 import { TOKEN_URL, API_BASE, RESPONSE_MAX_BYTES } from "./constants.ts";
 import { errorClass, GmailError } from "./errors.ts";
 import { clearProxyEnvironment, type Env } from "./runtime.ts";
@@ -61,7 +62,7 @@ export class Gmail {
     let response: Response;
     clearProxyEnvironment();
     try {
-      response = await fetch(url, {
+      response = await fetchWithRetry(url, {
         ...init,
         redirect: "manual",
         signal: AbortSignal.timeout(this.timeoutMs),
@@ -74,6 +75,11 @@ export class Gmail {
       });
     }
     const status = String(response.status);
+    const retry = readFailure(init.method, response);
+    if (retry) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new GmailError(unavailable, retry, { stage, status });
+    }
     let raw: Uint8Array;
     try {
       raw = await bounded(response, unavailable);

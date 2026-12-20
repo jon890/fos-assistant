@@ -1,3 +1,4 @@
+import type { ReadFailure } from "../../../retry.ts";
 export type FetchLike = (
   input: string | URL | Request,
   init?: RequestInit,
@@ -46,6 +47,7 @@ export class CareerError extends Error {
     readonly code: CareerErrorCode,
     readonly details?: Record<string, unknown>,
     readonly diagnostic?: Diagnostic,
+    readonly retry?: ReadFailure,
   ) {
     super(messages[code]);
   }
@@ -100,7 +102,7 @@ export function logToolFailure(tool: string, error: unknown): void {
 
 export function safeError(error: unknown): { code: string; message: string } {
   if (error instanceof CareerError)
-    return { code: error.code, message: error.message };
+    return { code: error.code, message: error.message, ...error.retry };
   return { code: "CAREER_INTERNAL", message: messages.CAREER_INTERNAL };
 }
 

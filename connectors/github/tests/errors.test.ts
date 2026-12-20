@@ -141,6 +141,24 @@ describe("단추 연결의 저장소 판정", () => {
     );
   });
 
+  test("조회가 한도에 걸리면 한 번 더 읽고 앞선 쓰기는 반복하지 않는다", async () => {
+    await run(
+      buttonServer,
+      (fake) => fake.on("GET", "/user/installations", {}, 429),
+      async (client, fake) => {
+        await expectFailure(
+          client,
+          "GITHUB_RATE_LIMITED",
+          "add_github_issue_comment",
+          comment,
+          true,
+        );
+        expect(fake.seen("GET", "/user/installations")).toHaveLength(2);
+        expect(fake.writes()).toHaveLength(1);
+      },
+    );
+  });
+
   test("닿는 저장소인지 읽지 못하면 GITHUB_UNAVAILABLE 이다", async () => {
     await run(
       buttonServer,
@@ -151,6 +169,7 @@ describe("단추 연결의 저장소 판정", () => {
           "GITHUB_UNAVAILABLE",
           "add_github_issue_comment",
           comment,
+          true,
         ),
     );
   });
@@ -280,6 +299,7 @@ describe("그 밖의 GitHub 응답", () => {
           {
             repo: REPO,
           },
+          true,
         );
         await expectFailure(client, "GITHUB_UNAVAILABLE", "get_github_issue", {
           repo: REPO,

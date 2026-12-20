@@ -103,7 +103,9 @@ Gmail의 WRITE 도구가 이 항목을 선언한다.
 - **값 없이 떠서 도구 목록을 낸다.** 도구 등록은 칸 값을 읽지 않고, 칸 값은 도구를 부를 때 env 에서 읽는다. 실행기가 값 없이 프로세스를 띄워 도구 목록을 받고, 연결 주인의 실행 중 도구를 부를 때만 값을 받아 다시 띄운다([사용자 비밀값 보관 설계](../docs/features/platform/user-secret-store/design.md) 의 "값 없이 도구 목록을 내지 못하는 플러그인")
 - 토큰, secret, 비밀번호, key 를 받는 칸은 `"secret": true` 다
 - **단추로 연결하는 플러그인(`oauth` 선언)은 `token_env` 의 주소에서 도구를 부를 때마다 토큰을 받는다.** 받은 토큰을 파일이나 로그에 쓰지 않는다. 주소가 빈 값이면 붙여 넣은 칸 값을 쓴다([ADR-20261120 / connector-oauth](../docs/adr/ADR-20261120-connector-oauth.md))
-- 결과와 로그와 오류 글에 자격 증명과 서비스가 준 오류 원문을 싣지 않는다. 오류는 코드만 내고 `errors` 표로 공통 어휘에 잇는다
+- 결과와 로그와 오류 글에 자격 증명과 서비스가 준 오류 원문을 넣지 않는다. 오류 코드는 `errors` 표로 공통 어휘에 연결한다
+- GitHub, Gmail, 커리어는 GET 이 5xx나 429로 끝나면 기존 기한 안에서 한 번 더 읽는다. 429의 `Retry-After`가 기한보다 길면 다시 보내지 않는다. 쓰기는 반복하지 않는다
+  - 마지막 조회도 5xx나 429면 오류 코드와 함께 `reason: retry_exhausted`, `remaining_attempts: 0`, `retry_after_seconds`를 준다. fos-ctx는 선언된 오류에만 다른 조회 방법을 찾도록 안내한다
 - 그 일을 하는 가장 작은 OAuth scope 나 권한을 쓴다. 고른 것과 더 작은 것을 못 쓰는 까닭을 플러그인 문서에 적는다
 - `operator_secrets` 를 두지 않는다
 - `operator_env` 를 두지 않는다

@@ -1,3 +1,4 @@
+import { fetchWithRetry, readFailure } from "../../retry.ts";
 import { RESPONSE_MAX_BYTES, TOKEN_PATTERN } from "./constants.ts";
 import { errorClass, GithubError } from "./errors.ts";
 import { clearProxyEnvironment, type Env } from "./runtime.ts";
@@ -66,7 +67,7 @@ export async function readToken(
   let response: Response;
   clearProxyEnvironment();
   try {
-    response = await fetch(address, {
+    response = await fetchWithRetry(address, {
       method: "GET",
       headers: { accept: "application/json" },
       redirect: "error",
@@ -88,6 +89,8 @@ export async function readToken(
         ? "GITHUB_UNAUTHORIZED"
         : "GITHUB_UNAVAILABLE",
       { stage: "token", status: String(response.status), reason: "passage" },
+      false,
+      readFailure("GET", response),
     );
   }
   let value: unknown;
