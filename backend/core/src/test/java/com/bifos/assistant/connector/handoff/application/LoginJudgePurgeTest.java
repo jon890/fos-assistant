@@ -21,6 +21,7 @@ import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HermesSessionFilesClient;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunLookup;
+import com.bifos.assistant.runtime.application.dto.SubagentSessionLookup;
 import com.bifos.assistant.runtime.application.port.AgentRuntime;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.runtime.domain.SubagentSessionUsage;
@@ -65,6 +66,7 @@ class LoginJudgePurgeTest {
 
 
     @BeforeEach
+    @SuppressWarnings("unchecked")
     void setUp() {
         when(execution.id()).thenReturn(90L);
         when(execution.agentId()).thenReturn(3L);
@@ -74,6 +76,11 @@ class LoginJudgePurgeTest {
         when(agent.runtimeTargetOf(RuntimeKind.HERMES, "dad")).thenReturn(HERMES);
         when(agent.runtimeTarget()).thenReturn(new RuntimeTarget(RuntimeKind.ACP, "acp", "changed"));
         when(runtimes.of(HERMES)).thenReturn(runtime);
+        when(runtime.lookupSubagentSession(eq(HERMES), anyString())).thenReturn(SubagentSessionLookup.unavailable());
+        doAnswer(call -> {
+            ((Consumer<TransactionStatus>)call.getArgument(0)).accept(mock(TransactionStatus.class));
+            return null;
+        }).when(transactions).executeWithoutResult(any());
     }
 
 
@@ -168,19 +175,14 @@ class LoginJudgePurgeTest {
 
     @Test
     @DisplayName("자식의 끝 소식을 잃으면 Hermes의 종료된 session을 확인해 시각만 적고 다시 1분을 기다린다")
-    @SuppressWarnings("unchecked")
     void recoversMissingChildStopNotice() {
         HermesSessionBinding child = mock(HermesSessionBinding.class);
         when(child.id()).thenReturn(91L);
         when(child.sessionId()).thenReturn("child");
         when(bindings.findByOriginExecutionIdAndProfileName(90L, "dad")).thenReturn(List.of(child));
-        when(runtime.readSubagentUsage(HERMES, "child")).thenReturn(
-            new SubagentSessionUsage("child", "subagent", "login-judge-x", "model", 1.0, null, 1L, 1L, 0L, 0L),
-            new SubagentSessionUsage("child", "subagent", "login-judge-x", "model", 1.0, 2.0, 1L, 1L, 0L, 0L));
-        doAnswer(call -> {
-            ((Consumer<TransactionStatus>)call.getArgument(0)).accept(mock(TransactionStatus.class));
-            return null;
-        }).when(transactions).executeWithoutResult(any());
+        when(runtime.lookupSubagentSession(HERMES, "child")).thenReturn(
+            SubagentSessionLookup.found(new SubagentSessionUsage("child", "subagent", "login-judge-x", "model", 1.0, null, 1L, 1L, 0L, 0L)),
+            SubagentSessionLookup.found(new SubagentSessionUsage("child", "subagent", "login-judge-x", "model", 1.0, 2.0, 1L, 1L, 0L, 0L)));
 
         assertThat(purge.purge(execution, agent)).isFalse();
         verify(bindings, never()).recordStopOnly(eq(91L), any());
@@ -189,6 +191,56 @@ class LoginJudgePurgeTest {
         verify(bindings).recordStopOnly(91L, NOW);
         verify(runtime, never()).deleteSession(eq(HERMES), anyString());
         verify(judges, never()).markPurged(90L);
+    }
+
+
+    @Test
+    @DisplayName("자식 조회가 일시 실패하면 기다리고 없다고 확정되면 종료 시각을 적어 1분 뒤 정리한다")
+    void missingChildIsSettledAfterNotFound() {
+        HermesSessionBinding child = mock(HermesSessionBinding.class);
+        when(child.id()).thenReturn(91L);
+        when(child.sessionId()).thenReturn("child");
+        when(bindings.findByOriginExecutionIdAndProfileName(90L, "dad")).thenReturn(List.of(child));
+        when(runtime.lookupSubagentSession(HERMES, "child")).thenReturn(SubagentSessionLookup.unavailable(), SubagentSessionLookup.notFound());
+        when(files.delete(eq("dad"), anyString())).thenReturn(true);
+
+        assertThat(purge.purge(execution, agent)).isFalse();
+        verify(bindings, never()).recordStopOnly(eq(91L), any());
+
+        assertThat(purge.purge(execution, agent)).isFalse();
+        verify(bindings).recordStopOnly(91L, NOW);
+        when(child.stoppedAt()).thenReturn(NOW.minusSeconds(59));
+        assertThat(purge.purge(execution, agent)).isFalse();
+        verify(runtime, never()).deleteSession(eq(HERMES), anyString());
+        verify(judges, never()).markPurged(90L);
+
+        when(child.stoppedAt()).thenReturn(NOW.minusSeconds(60));
+        assertThat(purge.purge(execution, agent)).isTrue();
+        verify(runtime).deleteSession(HERMES, "login-judge-x");
+        verify(files).delete("dad", "child");
+        verify(judges).markPurged(90L);
+    }
+
+
+    @Test
+    @DisplayName("자식의 종료를 확인하지 못해도 판단 종료 1시간이 지나면 루트와 자식 기록을 모두 지운다")
+    void cleanupDoesNotWaitForeverForMissingChildStatus() {
+        HermesSessionBinding child = mock(HermesSessionBinding.class);
+        when(child.sessionId()).thenReturn("child");
+        when(bindings.findByOriginExecutionIdAndProfileName(90L, "dad")).thenReturn(List.of(child));
+        when(execution.finishedAt()).thenReturn(NOW.minus(LoginJudgePurge.MAX_CHILD_WAIT).plusSeconds(1));
+        when(files.delete(eq("dad"), anyString())).thenReturn(true);
+
+        assertThat(purge.purge(execution, agent)).isFalse();
+        verify(runtime, never()).deleteSession(eq(HERMES), anyString());
+        verify(judges, never()).markPurged(90L);
+
+        when(execution.finishedAt()).thenReturn(NOW.minus(LoginJudgePurge.MAX_CHILD_WAIT));
+        assertThat(purge.purge(execution, agent)).isTrue();
+        verify(runtime).deleteSession(HERMES, "login-judge-x");
+        verify(runtime).deleteSession(HERMES, "child");
+        verify(files).delete("dad", "child");
+        verify(judges).markPurged(90L);
     }
 
 

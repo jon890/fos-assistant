@@ -11,6 +11,7 @@ import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunLookup;
+import com.bifos.assistant.runtime.application.dto.SubagentSessionLookup;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.runtime.domain.SubagentSessionUsage;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
@@ -42,6 +43,8 @@ public class LoginJudgePurge implements JudgmentSessionCleanup {
 
     /** 끝난 뒤 이만큼 지난 판단 실행만 점검이 지운다. 멈추라고 보낸 실행이 아직 기록을 쓸 수 있다. */
     static final Duration SETTLE = Duration.ofMinutes(1);
+    /** 종료를 확인하지 못한 자식 때문에 판단 기록이 무기한 남지 않게 하는 상한이다. */
+    static final Duration MAX_CHILD_WAIT = Duration.ofHours(1);
     private static final int BATCH = 100;
 
     private final LoginJudgeExecutions judges;
@@ -89,10 +92,12 @@ public class LoginJudgePurge implements JudgmentSessionCleanup {
             }
             // 루트 session 을 지우면 Hermes 가 자식도 지운다. 비동기 위임이 끝나기 전에 루트부터 지우면 안 된다.
             List<HermesSessionBinding> children = bindings.findByOriginExecutionIdAndProfileName(execution.id(), execution.profileName());
-            Instant settledBefore = clock.instant().minus(SETTLE);
+            Instant now = clock.instant();
+            Instant settledBefore = now.minus(SETTLE);
+            boolean waitExpired = execution.finishedAt() != null && !execution.finishedAt().isAfter(now.minus(MAX_CHILD_WAIT));
             boolean childrenSettled = true;
             for (HermesSessionBinding child : children) {
-                childrenSettled &= childSettled(target, child, settledBefore);
+                childrenSettled &= childSettled(target, child, settledBefore, waitExpired);
             }
             if (!childrenSettled) {
                 return false;
@@ -109,13 +114,18 @@ public class LoginJudgePurge implements JudgmentSessionCleanup {
     }
 
 
-    private boolean childSettled(RuntimeTarget target, HermesSessionBinding child, Instant settledBefore) {
+    private boolean childSettled(RuntimeTarget target, HermesSessionBinding child, Instant settledBefore, boolean waitExpired) {
         if (child.stoppedAt() != null) {
             return !child.stoppedAt().isAfter(settledBefore);
         }
+        if (waitExpired) {
+            return true;
+        }
         // 끝 소식을 잃었으면 Hermes session 조회로 종료를 확인한다. 확인한 시각부터 다시 1분을 기다린다.
-        SubagentSessionUsage usage = runtimes.of(target).readSubagentUsage(target, child.sessionId());
-        if (usage != null && "subagent".equals(usage.source()) && child.sessionId().equals(usage.id()) && usage.endedAt() != null) {
+        SubagentSessionLookup lookup = runtimes.of(target).lookupSubagentSession(target, child.sessionId());
+        SubagentSessionUsage usage = lookup.usage();
+        boolean ended = usage != null && "subagent".equals(usage.source()) && child.sessionId().equals(usage.id()) && usage.endedAt() != null;
+        if (lookup.state() == SubagentSessionLookup.State.NOT_FOUND || ended) {
             transactions.executeWithoutResult(status -> bindings.recordStopOnly(child.id(), clock.instant()));
         }
         return false;
