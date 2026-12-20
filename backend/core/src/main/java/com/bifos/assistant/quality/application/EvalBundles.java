@@ -377,11 +377,8 @@ public class EvalBundles {
                 }
                 if (turn.delegatedAsk() != null) {
                     var ask = turn.delegatedAsk();
-                    if ((ask.memorySource() != null || ask.noMemory()) && ask.answer() == null) {
+                    if (ask.noMemory() && ask.answer() == null) {
                         throw invalid(name, "question " + question.id() + " checks memory without answering the delegated question");
-                    }
-                    if (ask.memorySource() != null && ask.noMemory()) {
-                        throw invalid(name, "question " + question.id() + " checks both saved and absent memory");
                     }
                 }
             }

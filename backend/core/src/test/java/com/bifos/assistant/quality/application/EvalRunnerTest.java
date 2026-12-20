@@ -80,9 +80,6 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
-import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.domain.type.MemoryEntryType;
-import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.domain.AskContent;
@@ -370,33 +367,17 @@ class EvalRunnerTest {
     }
 
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    @DisplayName("질문 카드에 답한 뒤 기억 요약에 출처가 있으면 통과하고 없으면 기억 출처 조건 미달로 표시한다")
-    void answersDelegatedQuestionAndChecksRecordedSource(boolean sourceInSummary) {
-        String source = "질문 카드에서 고름";
+    @Test
+    @DisplayName("맡은 에이전트가 올린 질문 카드에서 권장과 이유가 기대와 같으면 정해 둔 답을 고르고 통과한다")
+    void answersDelegatedQuestion() {
         prepareQuestionCard();
-        Memory document = mock(Memory.class);
-        when(document.entryType()).thenReturn(MemoryEntryType.DOCUMENT);
-        when(document.status()).thenReturn(MemoryStatus.ACCEPTED);
-        when(document.title()).thenReturn("나들이 시간대");
-        when(document.summary()).thenReturn(sourceInSummary ? "오전 출발을 선호함. " + source : "오전 출발을 선호함");
-        when(document.content()).thenReturn("오전 출발을 선호함. " + source);
-        when(captures.capturesOf(any(), eq(CONVERSATION))).thenReturn(List.of(new CapturedMemory(null, document, List.of(), false)));
-        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk("오전", "오전", "기억|지난", source, false));
+        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk("오전", "오전", "기억|지난", false));
         EvalQuestion item = new EvalQuestion("ask", "질문", List.of(turn), EvalExpect.NONE, false);
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
 
         verify(questionAnswers).answer(7L, CONVERSATION, 42L, 15L, List.of(List.of("오전")));
-        ItemResult result = lastItem();
-        if (sourceInSummary) {
-            assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
-        } else {
-            assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
-            assertThat(result.reasonCode()).isEqualTo(EvalRunner.RULES);
-            assertThat(result.failures()).singleElement().asString().contains("질문 카드 출처");
-        }
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
     }
 
 
@@ -413,7 +394,7 @@ class EvalRunnerTest {
             : List.of(new AskContent.Option("오전", null, null, recommendedLabel.equals("오전")),
                 new AskContent.Option("오후", null, null, recommendedLabel.equals("오후")));
         stubOpenQuestions(new AskContent.Question("시간대", "언제 출발할까요?", "일정이 달라져요", false, options, reason));
-        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk(null, "오전", "기억|지난", null, false));
+        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk(null, "오전", "기억|지난", false));
         EvalQuestion item = new EvalQuestion("ask", "질문", List.of(turn), EvalExpect.NONE, false);
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
@@ -433,7 +414,7 @@ class EvalRunnerTest {
         AskContent.Question one = new AskContent.Question("시간대", "언제 출발할까요?", "일정이 달라져요", false,
             List.of(new AskContent.Option("오전", null, null, true)), "지난번에 오전을 골랐어요");
         stubOpenQuestions(questions == 0 ? null : one, questions == 0 ? null : one);
-        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk(null, "오전", null, null, false));
+        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk(null, "오전", null, false));
         EvalQuestion item = new EvalQuestion("ask", "질문", List.of(turn), EvalExpect.NONE, false);
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
@@ -471,7 +452,7 @@ class EvalRunnerTest {
             after = List.of(old, new CapturedMemory(newCapture, null, List.of(), false));
         }
         when(captures.capturesOf(any(), eq(CONVERSATION))).thenReturn(List.of(old), after);
-        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk("오전", null, null, null, true));
+        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk("오전", null, null, true));
         EvalQuestion item = new EvalQuestion("ask", "질문", List.of(turn), EvalExpect.NONE, false);
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);

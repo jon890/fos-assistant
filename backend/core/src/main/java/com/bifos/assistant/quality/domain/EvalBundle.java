@@ -277,8 +277,8 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
         }
     }
 
-    /** 맡긴 일의 질문 대기를 허용한다. 카드의 답과 권장, 답한 뒤의 기억 저장을 확인할 수 있다. */
-    public record EvalAsk(String answer, String recommended, String reasonIncludes, String memorySource, boolean noMemory) {
+    /** 맡긴 일의 질문 대기를 허용한다. 카드의 답과 권장, 답한 뒤 새 기억을 남기지 않았는지를 확인할 수 있다. */
+    public record EvalAsk(String answer, String recommended, String reasonIncludes, boolean noMemory) {
     }
 
     /**
