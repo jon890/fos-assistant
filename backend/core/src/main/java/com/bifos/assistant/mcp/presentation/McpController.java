@@ -106,6 +106,8 @@ public class McpController {
         McpApprovalResumeTool.NAME, McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT,
         McpContentDraftSnapshots.SAVE, McpTaskTools.DELETE, McpConnectorAttachTool.NAME, McpMemoryForgetTool.NAME, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
 
+    private static final Set<String> ATTENDED_ONLY = Set.of(McpTaskTools.DELETE, McpConnectorAttachTool.NAME, McpContentDraftSnapshots.SAVE);
+
     private final McpToolService tools;
     private final DelegatedAsks delegatedAsks;
     private final McpTaskKnowledgeRead taskKnowledge;
@@ -323,6 +325,11 @@ public class McpController {
             if (suggestionHandoff || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
                 return response(id, tools.notAllowedInCheck());
             }
+        }
+        if (ATTENDED_ONLY.contains(toolName) && callers.unattended(caller)) {
+            return response(id, McpToolService.failure(ToolFailureText.alternative(
+                "사람이 없는 예약 실행이나 그 실행에서 맡긴 일에서는 이 작업을 할 수 없다.",
+                "실행하지 않았다고 알리고 다음 대화에서 사용자가 직접 부탁하면 처리하겠다고 안내한다.")));
         }
         if (MEMORY_WRITE_TOOLS.contains(toolName)
             && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {

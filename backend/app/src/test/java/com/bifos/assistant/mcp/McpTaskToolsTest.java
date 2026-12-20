@@ -213,6 +213,49 @@ class McpTaskToolsTest {
     }
 
 
+    @Test
+    @DisplayName("사람 없는 예약 실행과 그 실행이 맡긴 일은 삭제, 연결 붙이기, 원고 임시저장을 거절하고 다음 대화를 안내한다")
+    void refusesUnattendedTree() throws Exception {
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", run.id());
+        assertUnattended();
+        startChild();
+        assertUnattended();
+    }
+
+
+    @Test
+    @DisplayName("사람이 시작한 대화에서 맡긴 일은 예약 작업을 카드 없이 지운다")
+    void allowsDelegatedDelete() throws Exception {
+        call("task_create", create("아침 날씨", "0 7 * * *"));
+        startChild();
+        JsonNode deleted = call("task_delete", json.createObjectNode().put("task", "아침 날씨"));
+        assertThat(isError(deleted)).as(text(deleted)).isFalse();
+        assertThat(json.readTree(text(deleted)).path("status").asString()).isEqualTo("deleted");
+        assertThat(actions.findAll()).isEmpty();
+    }
+
+
+    private void startChild() {
+        root = McpCallSigner.newRoot();
+        executions.save(AgentExecution.builder()
+            .userId(dad.id()).agentId(momsAgent.id()).conversationId(conversation.id())
+            .profileName(PROFILE).hermesSessionId(root).parentExecutionId(run.id()).rootExecutionId(run.id())
+            .costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING).startedAt(Instant.now()).build());
+    }
+
+
+    private void assertUnattended() throws Exception {
+        for (JsonNode result : List.of(
+            call("task_delete", json.createObjectNode().put("task", "아침 날씨")),
+            call("connector_attach", json.createObjectNode().put("connector", "demo")),
+            call("content_draft_save", json.createObjectNode().put("snapshotId", UUID.randomUUID().toString())))) {
+            assertThat(isError(result)).as(text(result)).isTrue();
+            assertThat(text(result)).contains("사람이 없는", "다음 대화");
+        }
+        assertThat(actions.findAll()).isEmpty();
+    }
+
+
     private ObjectNode create(String title, String cron) {
         return json.createObjectNode().put("title", title).put("instruction", title + " 를 확인해 알린다").put("cron", cron);
     }
