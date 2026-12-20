@@ -176,6 +176,14 @@ class BriefingBrowserScopeTest {
 
 
     @Test
+    @DisplayName("전용 기억 정리의 루트와 맡긴 실행은 브라우저를 거절한다")
+    void restrictedMemoryTreeRefusesBrowser() {
+        assertThat(scope.access(caller(execution(53L, null), CheckTrigger.MEMORY_ORGANIZE)).refusal()).isNotNull();
+        assertThat(scope.access(caller(execution(54L, 53L), CheckTrigger.MEMORY_ORGANIZE)).refusal()).isNotNull();
+    }
+
+
+    @Test
     @DisplayName("보통 대화와 다른 살펴보기는 판정하지 않아 도구가 지금 그대로 돈다")
     void ordinaryRunsAreNotJudged() {
         assertThat(scope.access(caller(execution(61L, null), null))).isEqualTo(BrowserScopeAccess.NONE);

@@ -114,8 +114,8 @@ public class EventToolGuard {
         if (conversations.existsSessionWithPurpose(profileName, sessionId, rootSessionId, ConversationPurpose.CHECKS)) {
             return blocked(profileName, UNRESOLVED_MESSAGE, "점검 대화의 session 인데 도는 실행이 없다");
         }
-        if (checks.eventRunningOn(profileName)) {
-            return blocked(profileName, UNRESOLVED_MESSAGE, "모르는 session 이고 그 profile 에서 사건 살펴보기가 돈다");
+        if (checks.organizeRunningOn(profileName) || checks.profileSeedRunningOn(profileName)) {
+            return blocked(profileName, UNRESOLVED_MESSAGE, "모르는 session 이고 그 profile 에서 기억 정리나 프로필 처음 나누기가 돈다");
         }
         if (RunWorkLogs.SHELL_TOOLS.contains(hermesTool) && conversations.existsSession(profileName, sessionId, rootSessionId)) {
             return blocked(profileName, UNRESOLVED_MESSAGE, "대화의 session 인데 셸 호출의 실행을 풀지 못했다");

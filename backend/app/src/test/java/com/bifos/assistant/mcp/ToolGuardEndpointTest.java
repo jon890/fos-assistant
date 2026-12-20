@@ -421,16 +421,25 @@ class ToolGuardEndpointTest {
 
 
     @Test
-    @DisplayName("모르는 session 은 그 profile 에서 사건 살펴보기가 돌 때만 block 이다")
-    void unknownSessionIsBlockedOnlyWhileEventRuns() throws Exception {
+    @DisplayName("모르는 session 은 사건 살펴보기 중에는 허용하고 기억 정리나 프로필 처음 나누기 중에는 거절한다")
+    void unknownSessionIsBlockedOnlyWhileMemoryIsolationRuns() throws Exception {
         String unknown = "discord-" + UUID.randomUUID();
         assertAllowed(ask("terminal", unknown, unknown));
 
         String root = "fos-" + UUID.randomUUID();
         Conversation check = checkConversation(root);
         checkRow(check.id(), CheckTrigger.EVENT, running(root, check.id(), null).id());
+        assertAllowed(ask("terminal", unknown, unknown));
 
-        assertBlocked(ask("terminal", unknown, unknown), "실행 맥락");
+        for (CheckTrigger trigger : List.of(CheckTrigger.MEMORY_ORGANIZE, CheckTrigger.PROFILE_SEED)) {
+            String memoryRoot = "fos-" + UUID.randomUUID();
+            Conversation memory = checkConversation(memoryRoot);
+            AgentExecution execution = running(memoryRoot, memory.id(), null);
+            checkRow(memory.id(), trigger, execution.id());
+            assertBlocked(ask("terminal", unknown, unknown), "실행 맥락");
+            jdbc.update("UPDATE proactive_check SET status = ? WHERE root_execution_id = ?", "SUCCEEDED", execution.id());
+            assertAllowed(ask("terminal", unknown, unknown));
+        }
     }
 
 
