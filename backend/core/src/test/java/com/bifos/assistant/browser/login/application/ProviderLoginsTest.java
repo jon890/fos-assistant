@@ -36,6 +36,9 @@ import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
+import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.ReloginOrder;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -1121,6 +1124,25 @@ class ProviderLoginsTest {
         assertThat(savedSites).isEmpty();
         cards.save(entry);
         assertThat(savedPasswords).containsOnlyKeys("momo-id.net").containsEntry("momo-id.net", SECRET);
+    }
+
+
+    @Test
+    @DisplayName("화면을 연 채 제공자 팝업에서 원래 탭으로 돌아오면 카드를 다시 읽기 전에 제출 감지를 옮긴다")
+    void watchMovesOnReturn() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        logins.screen(OWNER, KEY, "STUCK");
+        verify(watcher).watch(eq(OWNER), argThat(tab -> POPUP.equals(tab.tab())), any());
+        LoginEntry entry = logins.entry(OWNER, KEY).orElseThrow();
+        LoginScreenDigest screen = new LoginScreenDigest(SITE_LINK, "계정 연결", entry.provider.pressOrigin + 1, List.of(), List.of(), List.of());
+        JudgeSlot.Result result = new JudgeSlot.Result(LoginJudgmentReader.read("{\"login\":true,\"stage\":\"human\",\"service\":\"site\"}", screen)
+            .orElseThrow(), screen, judgeClock.instant(), screen);
+        assertThat(ProviderSteps.seen(entry, LOGIN_TAB, result)).isTrue();
+        verify(watcher).watch(eq(OWNER), argThat(tab -> LOGIN_TAB.equals(tab.tab()) && "www.shop.example.com".equals(tab.loginHost())), any());
+        captured.accept(values("username", USER, "password", SECRET));
+        assertThat(entry.captured.get().site()).isEqualTo("example.com");
+        entry.wipe();
     }
 
 

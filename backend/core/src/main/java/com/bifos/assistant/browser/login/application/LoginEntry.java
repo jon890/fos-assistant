@@ -90,6 +90,9 @@ final class LoginEntry {
     Captured providerValues;
     /** 원격 화면의 제출 감지를 건 탭과 호스트다. 값을 넣는 탭이 바뀌면 다시 건다. 걸지 않았으면 null 이다. */
     String watchKey;
+    /** 원격 화면을 연 뒤에는 판단이 입력 탭을 정하는 즉시 제출 감지를 옮긴다. */
+    Runnable refreshWatch = () -> {
+    };
     /** 사람이 카드에서 누른 계정 항목이나 동의 단추다. 누른 화면이 아직 그대로인 동안의 판단을 카드로 다시 열지 않는 데 쓴다. 없으면 null 이다. */
     Pressed humanPressed;
     /** 판단을 도는 실행 안에서 부르는가. 다시 로그인이 플러그인 호출이나 MCP 호출 안에서 부를 때 참이고, 카드가 이어받으면 거짓이다. */

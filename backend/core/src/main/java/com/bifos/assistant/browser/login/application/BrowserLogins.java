@@ -483,6 +483,7 @@ public class BrowserLogins {
             }
             entry.screenHeld = true;
             boolean first = entry.watch == null;
+            entry.refreshWatch = () -> watchWorking(entry, false);
             watchWorking(entry, true);
             if (first) {
                 keepBeforeScreen(entry);

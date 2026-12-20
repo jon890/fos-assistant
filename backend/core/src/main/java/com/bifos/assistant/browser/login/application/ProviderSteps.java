@@ -348,6 +348,7 @@ public class ProviderSteps {
         if (service == LoginJudgment.Service.PROVIDER) {
             stage.returned = null;
             stage.returnedSite = null;
+            entry.refreshWatch.run();
             return false;
         }
         if (service != LoginJudgment.Service.SITE || (stage.account == null && !stage.accountStep)
@@ -364,6 +365,7 @@ public class ProviderSteps {
             stage.returned = tab.equals(entry.tab.tab()) && host.equals(entry.tab.loginHost()) ? entry.tab : new LoginTab(tab, host, () -> {
             }, null);
             stage.returnedSite = LoginSites.serviceSite(entry.site, host).orElse(entry.site);
+            entry.refreshWatch.run();
         }
         if (first) {
             log.info("provider login returned to site site={} row={}", entry.site, stage.returnedSite);
@@ -388,6 +390,7 @@ public class ProviderSteps {
             stage.returned = picked.tab().equals(entry.tab.tab()) ? picked : null;
             // 로그인 탭으로 옮겼으면 그 탭의 로그인 호스트가 든 줄이다. 다음 판단이 지금 화면의 호스트로 다시 맞춘다
             stage.returnedSite = stage.returned == null ? null : LoginSites.serviceSite(entry.site, stage.returned.loginHost()).orElse(entry.site);
+            entry.refreshWatch.run();
         }
         return picked;
     }
