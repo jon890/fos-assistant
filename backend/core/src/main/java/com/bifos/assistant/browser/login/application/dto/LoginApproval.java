@@ -20,15 +20,9 @@ public record LoginApproval(List<String> guide, Integer remaining, boolean expir
 
 
     /**
-     * 카드 단추 하나다. {@code id} 는 그 문서와 단추에 묶인 번호다. {@code use} 는 판단이 고른 쓰임({@code ButtonUse} 의 이름)이고, 웹이 그 쓰임의
-     * 한국어 이름을 보인다. 쓰임이 없으면 null 이고 웹은 화면 글 {@code label} 을 자르지 않고 보인다(설계 「PR8 단계와 카드」 의 2026-12-05 줄).
+     * 카드 단추 하나다. {@code id} 는 그 문서와 단추에 묶인 번호다. {@code label} 은 쥔 값을 가린 화면 글이고 웹이 그대로
+     * 보인다. {@code use} 는 판단이 고른 쓰임({@code ButtonUse} 의 이름)이고 없으면 null 이다.
      */
     public record Action(String id, String label, boolean resend, String use) {
-    }
-
-
-    /** 시간이 지나 로그인 화면으로 돌아온 때의 카드다. 안내와 단추 없이 시간 지남만 보인다. */
-    public static LoginApproval expiredOnly() {
-        return new LoginApproval(List.of(), null, true, List.of());
     }
 }

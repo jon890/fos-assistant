@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -156,7 +157,7 @@ class BrowserLoginsTest {
         // 로그인 탭의 화면 요약과 판단의 기본 답이다. 끝은 판단만 정하므로 「다 했어요」 와 마침은 이 답으로 끝을 본다
         when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.of(new LoginScreenDigest("https://www.naver.com/", "네이버", 9, List.of(),
             List.of(new LoginScreenDigest.Element(1, "a", "", "", "내 정보")), List.of())));
-        judge.answer.set("{\"login\": false}");
+        judge.answer.set("{\"login\": false, \"done\": true}");
         when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenAnswer(call -> {
             LoginCredentials credentials = call.getArgument(3);
             savedValues.add(new String(credentials.username(), StandardCharsets.UTF_8) + "/" + new String(credentials.password(), StandardCharsets.UTF_8));
@@ -880,7 +881,7 @@ class BrowserLoginsTest {
         assertThat(stillLogin.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(stillLogin.notice()).isNull();
         assertThat(savedValues).isEmpty();
-        judge.answer.set("{\"login\": false}");
+        judge.answer.set("{\"login\": false, \"done\": true}");
         when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest("https://nid.naver.com/change", "바꾸기", 4, List.of(),
             List.of(), List.of())));
         // 새 비밀번호 화면으로 끝나면 받은 값이 있어도 저장하지 않고 다시 묻지도 않는다
@@ -1105,6 +1106,69 @@ class BrowserLoginsTest {
     }
 
 
+    private static final String AUTO_ANSWER = "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
+
+
+    /** "다음에 하기" 단추가 있는 로그인 탭의 화면을 정한 답으로 판단한 카드다. {@code origin} 이 다르면 새 문서다. */
+    private LoginCardState judgedNext(UUID key, double origin, String answer) {
+        nextScreen(origin, answer);
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        now = now.plusSeconds(1);
+        return logins.view(OWNER, key, STUCK, ORIGIN);
+    }
+
+
+    private void nextScreen(double origin, String answer) {
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest("https://nid.naver.com/next", "안내", origin,
+            List.of(new LoginScreenDigest.Text(0, "로그인 알림을 받으시겠어요")), List.of(new LoginScreenDigest.Element(2, "button", "button", "", "다음에 하기")),
+            List.of())));
+        judge.answer.set(answer);
+    }
+
+
+    /** 값을 제출한 뒤 사람이 원격 화면을 연 진행이다. */
+    private UUID screenHeldEntry() {
+        UUID key = settledEntry();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
+        });
+        when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        return key;
+    }
+
+
+    @Test
+    @DisplayName("사람이 원격 화면을 연 동안 카드를 다시 읽어도 판단이 고른 이어 가기 단추와 기기 기억 선택을 서버가 누르지 않는다")
+    void viewPressesNothingWhileScreenHeld() {
+        UUID key = screenHeldEntry();
+
+        LoginCardState next = judgedNext(key, 5, AUTO_ANSWER);
+        LoginCardState approval = judgedNext(key, 6, "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"keep\": 2}");
+
+        verify(elements, never()).press(anyLong(), any(), any(), any());
+        verify(judge.keepDriver, never()).keep(any(), any(), anyBoolean());
+        assertThat(next.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(approval.step()).isEqualTo(LoginStep.HUMAN);
+    }
+
+
+    @Test
+    @DisplayName("누를 단추가 없는 화면에서 「다 했어요」 를 눌러 끝이 아니라고 나온 뒤에는, 다음 화면에서 판단이 고른 이어 가기 단추를 다시 스스로 누른다")
+    void autoPressResumesAfterUnfinishedDone() {
+        UUID key = screenHeldEntry();
+        nextScreen(5, "{\"login\": true, \"stage\": \"human\"}");
+
+        LoginCardState unfinished = logins.done(OWNER, key);
+
+        assertThat(unfinished.step()).isEqualTo(LoginStep.HUMAN);
+        verify(elements, never()).press(anyLong(), any(), any(), any());
+
+        judgedNext(key, 6, AUTO_ANSWER);
+
+        verify(elements).press(eq(OWNER), eq(tab), any(), eq(new LoginScreenDigest.Element(2, "button", "button", "", "다음에 하기")));
+    }
+
+
     @Test
     @DisplayName("판단 전에는 JUDGING 이고, 판단이 승인 화면이면 안내, 남은 시간, 쓰임을 단 단추를 돌려주며 같은 문서는 다시 판단하지 않는다")
     void judgedApprovalShowsGuideTimerAndUses() {
@@ -1162,7 +1226,7 @@ class BrowserLoginsTest {
         LoginScreenDigest page = new LoginScreenDigest(LOGIN, "", 1, List.of(new LoginScreenDigest.Text(0, "주문 내역")), List.of(), List.of());
         when(elements.digest(OWNER, STUCK)).thenReturn(Optional.of(page));
         UUID notLogin = UUID.randomUUID();
-        judge.answer.set("{\"login\": false}");
+        judge.answer.set("{\"login\": false, \"done\": true}");
         logins.view(OWNER, notLogin, STUCK, ORIGIN);
         now = now.plusSeconds(1);
         LoginCardState shown = logins.view(OWNER, notLogin, STUCK, ORIGIN);
@@ -1217,45 +1281,6 @@ class BrowserLoginsTest {
 
         assertThat(state.step()).isEqualTo(LoginStep.DONE);
         verify(saved).save(anyLong(), anyString(), anyString(), any(), any());
-    }
-
-
-    @Test
-    @DisplayName("승인 화면을 본 뒤 시간이 지나 로그인 화면으로 돌아오면 틀린 비밀번호가 아니라 시간 지남이고, 저장한 줄을 바꾸지 않으며 「로그인을 마쳤어요」 로 저장하지 않는다")
-    void timedOutBackIsExpired() {
-        UUID key = settledEntry();
-        judgedApproval(key, 5);
-        when(driver.judge(eq(OWNER), eq(tab), any()))
-            .thenReturn(new Judged(LoginStep.WRONG, form(LOGIN, 6, "username", "password"), submitted(LoginStep.CREDENTIALS)));
-
-        LoginCardState state = logins.view(OWNER, key, STUCK, ORIGIN);
-
-        assertThat(state.step()).isEqualTo(LoginStep.HUMAN);
-        assertThat(state.fields()).isEmpty();
-        assertThat(state.notice()).isNull();
-        assertThat(state.approval()).isEqualTo(LoginApproval.expiredOnly());
-        assertThat(judge.runs).hasSize(1);
-        logins.end(key, true);
-        assertThat(savedValues).as("시간 지남을 「로그인을 마쳤어요」 로 닫아도 저장하지 않는다").isEmpty();
-        verify(saved, never()).save(anyLong(), anyString(), anyString(), any(), any());
-    }
-
-
-    @Test
-    @DisplayName("시간 지남을 보이다가 로그인 칸이 사라지고 새 승인 화면이 뜨면 시간 지남을 지우고 그 화면을 보인다")
-    void expiredClearsWhenScreenChanges() {
-        UUID key = settledEntry();
-        judgedApproval(key, 5);
-        when(driver.judge(eq(OWNER), eq(tab), any()))
-            .thenReturn(new Judged(LoginStep.WRONG, form(LOGIN, 6, "username", "password"), submitted(LoginStep.CREDENTIALS)));
-        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).approval().expired()).isTrue();
-        when(driver.judge(eq(OWNER), eq(tab), any()))
-            .thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/approve", 7), submitted(LoginStep.CREDENTIALS)));
-
-        LoginApproval again = judgedApproval(key, 7).approval();
-
-        assertThat(again.expired()).isFalse();
-        assertThat(again.actions()).extracting(LoginApproval.Action::resend).containsExactly(false, true);
     }
 
 
