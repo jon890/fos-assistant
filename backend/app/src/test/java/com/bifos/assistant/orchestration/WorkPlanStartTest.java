@@ -146,20 +146,25 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("이전 구매 방식의 주문서 준비 계획은 질문이 없어도 자동으로 시작하지 않고 시작 단추를 보여 준다")
-    void keepsStartButtonForLegacyPurchasePlan() {
+    @DisplayName("이전 방식으로 저장한 주문서 준비 계획을 자동 시작해도 사람이 승인한 주문서 준비 권한은 생기지 않는다")
+    void deniesLegacyPurchasePreparationForAutomaticallyStartedLegacyPlan() {
         AgentExecution origin = originTurn();
         jdbc.update("UPDATE agent_execution SET last_choice = FALSE WHERE id = ?", origin.id());
-        Long id = purchasePlan(origin, "주문서를 준비한다");
-        var before = row(id, 0);
+        String work = held("[AUTOMATIC-LEGACY-PURCHASE]");
+        Long id = purchasePlan(origin, work);
 
-        var automatic = starts.automatic(dad, origin.conversationId(), id, before.createKey());
-
-        assertThat(automatic.queued()).isFalse();
-        assertThat(automatic.purchaseApprovalRequired()).isTrue();
-        assertThat(row(id, 0).startRequestedAt()).isNull();
-        assertThat(plans.views(dad.id(), origin.conversationId())).singleElement()
-            .satisfies(view -> assertThat(view.plan().purchaseApprovalRequired()).isTrue());
+        try {
+            assertThat(starts.automatic(dad, origin.conversationId(), id, row(id, 0).createKey()).queued()).isTrue();
+            eventually(() -> submitted(work), "자동으로 시작한 하위 작업이 실행된다");
+            var started = row(id, 0);
+            assertThat(plans.read(started)).hasValueSatisfying(plan -> {
+                assertThat(plan.startedByHuman()).isFalse();
+                assertThat(plan.purchasePreparation()).isTrue();
+            });
+            assertThat(purchases.startedPlan(started.currentExecutionId())).isFalse();
+        } finally {
+            release(work);
+        }
     }
 
 
