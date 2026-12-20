@@ -8,7 +8,7 @@ covers: `docs/features/chat/mid-turn-message/spec.md`
 
 | 범위 | 상태 |
 | --- | --- |
-| 서버(판단 호출과 판정 profile, 판단 결과 반영, "지금 반영" API, 맡긴 일 구역, 판단 기록, 품질 묶음 `mid-turn-message`) | 구현됨. 설정 `assistant.chat.mid-turn.enabled` 는 기본 꺼짐이다 |
+| 서버(원래 에이전트 profile 의 판단 호출, 판단 결과 반영, "지금 반영" API, 맡긴 일 구역, 판단 기록, 품질 묶음 `mid-turn-message`) | 구현됨. 설정 `assistant.chat.mid-turn.enabled` 는 기본 꺼짐이다 |
 | 화면(대기 말풍선의 판단 한 줄, "지금 반영" 단추, 취소 막기, 말풍선 상태 글, 질문 조각의 한 줄, 관리자 실행 트리의 판단 줄) | 구현됨. 입력창 위 steer 상자는 없앴고 모든 글이 대화의 말풍선으로 보인다. 판단 줄은 관리자 실행 트리에만 보이고 대화의 작업 과정에는 넣지 않는다 |
 | 운영에서 켜기 | 2026-12-09 10:50 KST 에 켰고 켠 채다. 아래 "운영 상태" |
 

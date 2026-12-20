@@ -142,11 +142,6 @@ public class McpToolService {
     }
 
 
-    public Map<String, Object> memoryWriteInCheck() {
-        return failure(ToolFailureText.askUser("먼저 살펴보기는 기억을 쓰지 않는다."));
-    }
-
-
     public Map<String, Object> memoryWriteInPromotedWork() {
         return failure(ToolFailureText.alternative("예약 작업이나 아침 브리핑에서 올라온 일은 기억을 읽기만 한다.", "기억을 쓰지 않고 일을 이어 간다"));
     }

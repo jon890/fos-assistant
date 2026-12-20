@@ -182,7 +182,8 @@ public final class ConnectorToolPolicies {
         }
         for (ToolRisk risk : ToolRisk.values()) {
             if (risk.name().equals(tool.risk())) {
-                return approval.looserThan(risk.floor())
+                boolean outboundWithoutApproval = risk == ToolRisk.WRITE && approval == ToolApproval.NONE && Boolean.TRUE.equals(tool.outbound());
+                return approval.looserThan(risk.floor()) || outboundWithoutApproval
                     ? Optional.empty()
                     : Optional.of(policy(tool, risk, approval));
             }

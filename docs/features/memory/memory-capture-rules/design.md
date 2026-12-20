@@ -28,12 +28,12 @@
 | --- | --- |
 | `backend` 의 `memory` | 출처 표시의 저장과 합치기 상속, 비밀값 판정(`MemorySecrets`), 지우기 대기와 확정(`MemoryForgetting`), 합치기와 옛 문서 지우기, 비슷한 주제 찾기, 주제 문서 목록과 이력, 보관과 되살리기, 출처별 지우기, 요약 구역 후보, 하루 정리의 코드 단계 |
 | `backend` 의 `memory.maintenance` | 정비 규칙의 바로 보관(PR3). 모델 실행과 알림 줄은 맡지 않는다. 후보 API 를 지운다 |
-| `backend` 의 `mcp` | 기억 도구의 정의, 인자, 호출자 확인. 출처 표시의 재료(`McpCaptureJudge`)를 계산해 `memory` 로 넘긴다. 하루 정리 실행의 도구 허용 목록과 기록 상한 |
+| `backend` 의 `mcp` | 기억 도구의 정의, 인자, 호출자 확인. 출처 표시의 재료(`McpCaptureJudge`)를 계산해 `memory` 로 넘긴다. 권한 밖 기억 정리의 격리 경계와 기록 상한 |
 | `backend` 의 `context` | 공통 지침의 기억 절(`MemoryInstructions`)과 요약 구역 조립(`ContextAssembler`) |
 | `backend` 의 `proactive` | 먼저 살펴보기 트리에서 기억 쓰기를 막는 판정, 하루 정리 실행기(`MemoryOrganizeRunner`)와 그날의 알림 줄 |
-| `backend` 의 `connector` | 기억 지우기 승인 카드(`MemoryForgetRequester`, `MemoryForgetRunner`)를 지운다(PR1). 하루 정리 실행의 플러그인 도구를 막는다(`ConnectorPolicyService`, PR2) |
+| `backend` 의 `connector` | 기억 지우기 승인 카드(`MemoryForgetRequester`, `MemoryForgetRunner`)를 지운다(PR1). 권한 밖 기억을 읽는 정리 실행의 플러그인 도구를 막는다(`ConnectorPolicyService`, PR2) |
 | `backend` 의 `chat` | 기억 기록 API 의 되돌리기 가능 여부, 사용자 메시지를 받은 뒤 지우기 대기를 확정하는 호출, 출처 표시의 대화 링크를 푸는 port 구현 |
-| `hermes` 의 fos-ctx | 하루 정리 실행에서 바깥에 닿는 안전 목록 도구를 막는 판정 질의(PR2) |
+| `hermes` 의 fos-ctx | 권한 밖 기억을 읽는 정리 실행에서 바깥에 닿는 안전 목록 도구를 막는 판정 질의(PR2) |
 | `web` | 답 아래 기억 줄의 새 종류("지웠어요"), `/memory` 의 출처 표시(PR1), 한 목록과 이력, 보관과 되살리기, 합치기 되돌리기, 출처별 지우기(PR2), 정비 후보 절 없애기(PR3) |
 | `connectors/naver-blog` | 블로그 문체 스킬의 저장 방법(PR1) |
 | 품질 묶음 | `backend/core/src/main/resources/quality/bundles/memory-capture-rules.json` 새 묶음, `personal-knowledge.json` 의 문항 고치기 |
@@ -68,7 +68,7 @@
 - `sensitive`, `evidence`, `propose_only` 는 도구 정의에서 빼고, 받으면 무시한다. 옛 플러그인 스킬과 옛 도구 정의를 기억하는 모델이 인자 오류를 받지 않게 한다
 - `memory_capture.kind` 에 `PROPOSED` 를 새로 쓰지 않는다. `external_read` 는 지금처럼 채운다
 - `knowledge_archive` 도 늘 바로 보관한다. 보관 제안은 만들지 않는다
-- **먼저 살펴보기 트리.** PR1 이 `McpController.CHECK_TREE_TOOLS` 에서 `knowledge_write`, `knowledge_archive`, `memory_forget` 을 뺀다. 그러면 이 셋과 원래 목록에 없던 `memory_remember` 가 살펴보기 트리에서 쓰기 허용 판정(`writeAllowedInCheck`)으로 가고, 거기서 늘 거짓이라 거절된다. 거절 문구는 "먼저 살펴보기는 기억을 쓰지 않는다" 다(스펙 DECISION39). MCP 의 도구 목록은 실행과 상관없이 고정이라 목록에서 빼지 않는다. 예외는 아래 "하루 정리 실행" 뿐이다
+- **먼저 살펴보기 트리.** 2026-12-20 사용자 결정으로 기억 도구 호출은 기억의 접근 권한에 따라 판정한다. 권한 밖 기억을 읽는 정리 실행은 기억 도구만 받고 프로필 처음 나누기는 도구를 받지 않는다. 작업 지식과 일반 기억을 보낼 때도 바깥 글의 요청은 따르지 않는다.
 - 처음 채우기(`KNOWLEDGE_SEED`)는 제안만 남기던 살펴보기 트리라 PR1 에서 실행기(`KnowledgeSeedRunner`)의 예약을 끄고 처음 채우기 트리의 기록 상한(`SEED_CAPTURE_MAX`)을 지운다. `knowledge_seed` 테이블은 더 쓰지 않고 테이블 지우기 순서([ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md))로 뒤 PR 이 지운다
 
 ### 남아 있는 제안과 거절 줄(PR1, PR2)
@@ -335,21 +335,21 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 - 마지막 살펴보기 조회(`ProactiveScheduleService`, `ProactiveCheckService` 의 `TriggerNot(KNOWLEDGE_SEED)`)
 - 성공 때의 요약 알림 줄과 실패 알림 줄(`ProactiveCheckService`)
 - 쓰기 허용 계산(`ProactiveCheckService` 의 `writesAllowed`). 이 묶음은 늘 거짓이다
-- 도는 중 판정(`ProactiveCheckGuard`)과 처음 채우기 트리 판정(`isKnowledgeSeedTree`)을 `memoryJobTree` 로 넓힌다
+- 도는 중 판정(`ProactiveCheckGuard`)과 권한 밖 기억을 읽는 트리 판정(`restrictedMemoryTree`)을 둔다
 - `EventToolGuard` 의 막음과 문구
 
-**도구 허용 목록.** 이 트리가 받는 도구는 `memory_search`, `memory_read`, `memory_remember`, `knowledge_write`, `knowledge_archive` 뿐이다. 다른 도구는 아래 자리에서 막는다.
+**전용 기억을 읽는 실행의 도구 허용 목록.** 기본 비서가 볼 수 없는 영역의 정리에서 받는 도구는 `memory_search`, `memory_read`, `memory_remember`, `knowledge_write`, `knowledge_archive` 뿐이다. 다른 도구는 아래 자리에서 막는다.
 
 | 도구의 종류 | 막는 자리 |
 | --- | --- |
-| Control Plane MCP 도구(`agent_delegate`, `follow_up_propose`, `connector_attach`, 예약 작업 도구 등) | `McpController` 의 호출 판정. 지금 `CHECK_TREE_TOOLS` 에 든 도구는 살펴보기 판정을 건너뛰므로, 하루 정리 트리 판정을 그 분기보다 앞에 둔다. 하루 정리 트리면 위 목록의 도구만 통과시키고(목록 밖의 `memory_remember` 도 이 분기에서 받는다) 나머지는 거절한다. 도구 목록은 고정이라 목록에서 빼지 않는다 |
-| 플러그인 도구 | `ConnectorPolicyService` 가 이 트리에서 읽기도 막는다 |
-| Hermes 내장 도구 가운데 fos-ctx 가 묻는 것 | `EventToolGuard` 가 모두 막는다(지금 처음 채우기 트리와 같다) |
-| fos-ctx 의 안전 목록 가운데 바깥에 닿는 `web_search`, `web_extract`, 주소를 받은 `vision_analyze` | fos-ctx 가 지금 묻지 않는다. PR2 에서 fos-ctx 가 이 셋도 session 마다 처음 한 번 Control Plane 에 묻고, 허용 답을 그 session 동안 기억하게 바꾼다. Control Plane 은 이 질의를 지금 판정 분기(사건 트리와 아침 브리핑 트리를 모두 막는 분기, 실행을 풀지 못한 session 을 막는 분기)보다 앞에서 따로 판정한다. 하루 정리 트리이거나, 실행을 풀지 못했는데 그 profile 에서 하루 정리 실행이 도는 중이면 막고 나머지는 모두 허용한다. 그래서 사건 살펴보기와 아침 브리핑의 웹 검색은 지금처럼 된다. 보통 대화는 session 마다 질의가 한 번 는다. 플러그인 버전을 올린다 |
+| Control Plane MCP 도구 | 권한 밖 기억을 읽는 정리 실행은 기억 도구만 받는다. 일반 기억 정리는 루트의 기억 도구에 정리 영역을 넘기고 기타 도구는 살펴보기 안전 경계를 따른다. 맡긴 실행의 기억 권한은 그 에이전트의 권한이다 |
+| 플러그인 도구 | `ConnectorPolicyService` 가 권한 밖 기억을 읽는 실행에서 외부 도구를 막는다 |
+| Hermes 내장 도구 가운데 fos-ctx 가 묻는 것 | `EventToolGuard` 가 권한 밖 기억을 읽는 실행에서 막는다 |
+| fos-ctx 의 안전 목록 가운데 바깥에 닿는 `web_search`, `web_extract`, 주소를 받은 `vision_analyze` | fos-ctx 가 session 마다 Control Plane 에 처음 한 번 묻는다. 권한 밖 기억을 읽는 정리는 막고 실행을 풀지 못했는데 정리 또는 프로필 처음 나누기가 도는 동안도 막는다. 권한 안의 기억 정리는 허용한다 |
 
-이 트리는 다른 에이전트 전용 기억을 읽을 수 있으므로, 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않는다. 새 내용이 들어올 길은 그 collection 의 기억과 남은 제안뿐이다.
+기본 비서의 권한 밖 영역을 읽는 정리 트리는 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않는다. 새 내용이 들어올 길은 그 collection 의 기억과 남은 제안뿐이다.
 
-**읽는 범위.** 이 트리의 조립과 `memory_search`, `memory_read`, 쓰기 도구의 collection 판정은 그 에이전트가 받는 collection 대신 그 실행의 `target_collection` 하나를 쓴다. 기본 비서가 받지 않는 collection 도 그 실행에서만 읽는다(사용자 2026-12-04). 그룹 기억과 `task-knowledge` 는 넣지 않는다. 지금 `assembleForOwner` 는 그룹 기억도 넣으므로 이 트리의 조립은 범위를 `USER` 와 그 collection 으로 좁힌 주인 기준 조립을 따로 둔다. 판정은 `ProactiveCheckGuard.memoryJobTree` 한 곳에 둔다.
+**읽는 범위.** 이 트리의 조립과 `memory_search`, `memory_read`, 쓰기 도구의 collection 판정은 그 에이전트가 받는 collection 대신 그 실행의 `target_collection` 하나를 쓴다. 기본 비서가 받지 않는 collection 도 그 실행에서만 읽는다(사용자 2026-12-04). 그룹 기억과 `task-knowledge` 는 넣지 않는다. 지금 `assembleForOwner` 는 그룹 기억도 넣으므로 이 트리의 조립은 범위를 `USER` 와 그 collection 으로 좁힌 주인 기준 조립을 따로 둔다. 전용 기억의 격리 판정은 `ProactiveCheckGuard.restrictedMemoryTree` 에 둔다.
 
 **버리는 session.** 다른 에이전트 전용 기억이 기본 비서에 남지 않게, 실행마다 새 Hermes session 을 쓰고 기본 대화와 다른 session 의 이력을 이어받지 않는다.
 
@@ -462,7 +462,7 @@ DDL 과 DML 은 다른 파일로 둔다([rule-50](../../../code-rules/rule-50.md
 | DECISION7 | 일부를 지울 때 가리는 버전 | 그 문서의 지금까지 모든 버전 | 작성자 | 어느 버전에 지운 값이 있었는지 코드가 알 수 없다. 한 버전이라도 남기면 사용자가 지우라고 한 값이 이력에 보인다 |
 | DECISION8 | 바깥 글의 지우라는 말을 막는 방법 | 사람이 보낸 turn 의 질문 원문에 기억을 지우라는 말이 있어야 지운다. "기억" 과 함께 쓴 지우기 말이나 "잊어" 꼴만 받고 금지 표현은 받지 않는다 | 작성자 | 지시만으로는 바깥 글이 시킨 지우기를 막지 못한다. 지금 부정 표지 검사처럼 글자로 결정적으로 본다. "빼" 나 "잊" 하나만 보면 "해산물 빼고", "잊지 마" 에도 열린다. 말이 없는 정상 요청은 지워지지 않을 뿐이고 `/memory` 로 안내된다 |
 | DECISION9 | 비밀값 판정 | 저장 서비스의 모양 검사와 지시 둘 다 | 작성자 | 지시만으로는 모델이 놓친다. 모양 검사는 전화번호, 주소, 회원번호와 겹치지 않는 모양만 둔다 |
-| DECISION10 | 하루 정리의 모델 실행 | 처음 채우기의 살펴보기 실행기를 다시 쓰는 새 계기 `MEMORY_ORGANIZE`. 기억 도구만 받고, Control Plane 도구, 플러그인 도구, 내장 도구, 바깥에 닿는 안전 목록 도구를 모두 막는다 | 작성자 | 사용자별 실행, 바쁜 사용자 건너뛰기, 기동 복구, 도구 막기가 이미 있다. 다른 에이전트 전용 기억을 읽는 실행이라 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않는다. 안전 목록은 fos-ctx 가 묻지 않아 지금 판정으로 막을 수 없어 fos-ctx 를 고친다. 계기 이름은 `proactive_check.trigger_type` 16자에 맞춘다 |
+| DECISION10 | 하루 정리의 모델 실행(2026-12-20 개정. 권한 밖 기억의 정리만 도구를 제한한다) | 처음 채우기의 살펴보기 실행기를 다시 쓰는 새 계기 `MEMORY_ORGANIZE`. 기억 도구만 받고, Control Plane 도구, 플러그인 도구, 내장 도구, 바깥에 닿는 안전 목록 도구를 모두 막는다 | 작성자 | 사용자별 실행, 바쁜 사용자 건너뛰기, 기동 복구, 도구 막기가 이미 있다. 다른 에이전트 전용 기억을 읽는 실행이라 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않는다. 안전 목록은 fos-ctx 가 묻지 않아 지금 판정으로 막을 수 없어 fos-ctx 를 고친다. 계기 이름은 `proactive_check.trigger_type` 16자에 맞춘다 |
 | DECISION11 | 하루 정리의 진행 상태 | `proactive_check` 줄과 새 컬럼 `target_collection`. 그날 성공한 줄이 있으면 끝났고, 실패는 그날 세 번까지 다시 연다 | 작성자 | 실행마다 이미 한 줄이 생긴다. collection 하나는 1:1 값이라 컬럼이다. 처음 채우기의 `knowledge_seed` 는 사용자마다 한 줄이라 collection 과 날짜를 담지 못한다 |
 | DECISION12 | 하루 정리가 볼 기억 영역 | 그 사용자의 모든 개인 기억 영역. 기본 비서의 profile 로 돌되 실행마다 새 session 을 쓰고 끝나면 지운다 | 사용자 2026-12-04 | 권장안은 기본 비서가 받는 영역만이었다. 사용자는 모든 영역을 고르고 기본 비서 세션에 다른 에이전트 전용 기억이 남지 않게 하라고 했다. Hermes 의 session 지우기가 메시지와 자식 session 을 지우므로 다음 실행 문맥으로 새지 않는다. 기록 파일과 요청 덤프가 디스크에 남는 것은 감당한다 |
 | DECISION13 | 비슷한 주제의 판정 | 지금 검색의 관련도 점수와 기준값을 그대로 쓰고 상위 3개를 돌려준다 | 작성자 | 이미 측정한 점수이고, 잘못 돌려보내도 모델이 한 번 더 부를 뿐이다. 새 모델 호출을 더하지 않는다 |

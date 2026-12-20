@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.nextturn.application;
 
+import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
@@ -8,18 +9,20 @@ import com.bifos.assistant.chat.nextturn.application.dto.MidTurnVerdict;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.chat.turn.config.MidTurnProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
-import com.bifos.assistant.hermes.infra.HermesSessionFilesClient;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
+import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.MidTurnJudgeExecutions;
+import com.bifos.assistant.usage.execution.application.port.JudgmentSessionCleanup;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -27,6 +30,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -39,10 +43,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 /**
- * 답 중 보낸 글의 의도를 판정 전용 profile 의 Hermes 실행 하나로 묻는다(docs/features/chat/mid-turn-message/design.md 의 「판단 호출」).
+ * 답 중 보낸 글의 의도를 원래 에이전트 profile 의 별도 Hermes 실행 하나로 묻는다(docs/features/chat/mid-turn-message/design.md 의 「판단 호출」).
  *
  * <p>순서는 로그인 판단({@code HandoffLoginJudgeRuns})을 따른다. 판단 줄을 만들고 판단 표시를 커밋한 뒤 Hermes 에 보내고, 상한
- * ({@code assistant.chat.mid-turn.judge-timeout})을 넘기면 그 실행에 멈춤을 보내고 판단 실패로 본다. 판정 profile 이 준비되지 않았거나 Hermes 에
+ * ({@code assistant.chat.mid-turn.judge-timeout})을 넘기면 그 실행에 멈춤을 보내고 판단 실패로 본다. Hermes 에
  * 닿기 전에 실패해도 줄을 남긴다. 끝난 판단의 session 과 기록 파일은 바로 지우고, 로그인 판단 정리 점검이 한 번 더 지운다. 사용자 글, 지시문, 모델 답은 줄,
  * 사건, 로그에 넣지 않는다. 트랜잭션 밖에서 부른다.
  */
@@ -55,13 +59,14 @@ public class MidTurnJudgeRuns {
     static final String INSTRUCTIONS_RESOURCE = "/chat/mid-turn-judge.txt";
 
     private final LiveProperties<MidTurnProperties> properties;
-    private final JudgeProfiles judgeProfiles;
+    private final AgentExecutionRepository executions;
+    private final AgentProfileChanges profileChanges;
     private final ModelTierService modelTiers;
     private final MidTurnJudgeExecutions judgeExecutions;
     /** 실행 기록은 turn 을 돌리는 쪽과 빈 순환이 있어 부를 때 꺼낸다. */
     private final ObjectProvider<ExecutionRecorder> recorders;
     private final AgentRuntimes runtimes;
-    private final HermesSessionFilesClient files;
+    private final JudgmentSessionCleanup cleanup;
     private final Clock clock;
     private final BackgroundTasks backgroundTasks;
 
@@ -75,42 +80,64 @@ public class MidTurnJudgeRuns {
      */
     public MidTurnJudged judge(CurrentUser user, Long rootExecutionId, String input, Set<String> listedCards) {
         Instant started = clock.instant();
-        Agent judge = judgeProfiles.judgeAgent();
-        String failure = null;
-        RuntimeTarget target = null;
-        ResolvedModelTier resolved = new ResolvedModelTier(ModelChoice.defaults(), null);
+        PreparedJudge prepared;
         try {
-            target = judgeProfiles.ensureReady().orElse(null);
-            if (target == null) {
-                failure = "PROFILE_NOT_READY";
-            } else {
-                resolved = modelTiers.detachedChoice(user, judge, properties.current().judgeTier());
+            AgentExecution origin = rootExecutionId == null ? null : executions.findById(rootExecutionId)
+                .filter(row -> Objects.equals(row.userId(), user.id()))
+                .orElse(null);
+            if (origin == null || origin.agentId() == null) {
+                return new MidTurnJudged(MidTurnVerdict.failed("ORIGIN_NOT_FOUND"), null, elapsed(started));
             }
-        } catch (RuntimeException ex) {
-            failure = ex instanceof ApiException api ? api.code().name() : "MODEL_CHOICE_FAILED";
-        }
-        AgentExecution execution;
-        try {
-            execution = judgeExecutions.start(user, judge, resolved.choice(), resolved.tier(), SESSION_PREFIX + UUID.randomUUID(), rootExecutionId);
+            prepared = profileChanges.locked(origin.agentId(), agent -> prepare(user, origin, agent));
         } catch (RuntimeException ex) {
             log.warn("mid-turn judge row not started kind={}", ex.getClass().getSimpleName());
-            return new MidTurnJudged(MidTurnVerdict.failed(failure != null ? failure : "RECORD_FAILED"), null, elapsed(started));
+            return new MidTurnJudged(MidTurnVerdict.failed("RECORD_FAILED"), null, elapsed(started));
         }
-        if (failure != null) {
-            failQuietly(execution, failure);
-            return new MidTurnJudged(MidTurnVerdict.failed(failure), execution.id(), elapsed(started));
+        AgentExecution execution = prepared.execution();
+        if (prepared.failure() != null) {
+            failQuietly(execution, prepared.failure());
+            return new MidTurnJudged(MidTurnVerdict.failed(prepared.failure()), execution.id(), elapsed(started));
         }
-        MidTurnVerdict verdict = submit(execution, judge, target, user, resolved.choice(), input, listedCards);
+        Agent judge = prepared.agent();
+        MidTurnVerdict verdict = submit(execution, judge, judge.runtimeTarget(), user, prepared.resolved(), input, listedCards);
         return new MidTurnJudged(verdict, execution.id(), elapsed(started));
     }
 
 
+    private record PreparedJudge(Agent agent, AgentExecution execution, ResolvedModelTier resolved, String failure) {
+    }
+
+
+    private PreparedJudge prepare(CurrentUser user, AgentExecution origin, Agent agent) {
+        if (!agent.isReadableBy(user.id())) {
+            throw new IllegalStateException("origin agent is not readable");
+        }
+        String failure = null;
+        ResolvedModelTier resolved = new ResolvedModelTier(ModelChoice.defaults(), null);
+        try {
+            if (!agent.enabled() || agent.runtimeTarget().kind() != RuntimeKind.HERMES) {
+                failure = "PROFILE_NOT_READY";
+            } else {
+                resolved = modelTiers.judgeChoice(user, agent, origin.provider(), properties.current().judgeTier());
+            }
+        } catch (RuntimeException ex) {
+            failure = ex instanceof ApiException api ? api.code().name() : "MODEL_CHOICE_FAILED";
+        }
+        String session = failure == null ? SESSION_PREFIX + UUID.randomUUID() : null;
+        AgentExecution execution = judgeExecutions.start(user, agent, resolved.choice(), resolved.tier(), session, origin.id());
+        return new PreparedJudge(agent, execution, resolved, failure);
+    }
+
+
     private MidTurnVerdict submit(
-        AgentExecution execution, Agent judge, RuntimeTarget target, CurrentUser user, ModelChoice choice, String input, Set<String> listedCards) {
+        AgentExecution execution, Agent judge, RuntimeTarget target, CurrentUser user, ResolvedModelTier resolved, String input, Set<String> listedCards) {
+        ModelChoice choice = resolved.choice();
         ExecutionRecorder recorder = recorders.getObject();
         String runId = null;
         try {
-            modelTiers.requireRunnable(user, judge, choice);
+            if (resolved.category() == null) {
+                modelTiers.requireRunnable(user, judge, choice);
+            }
             RunCommand command = new RunCommand(target, input, instructions(), execution.hermesSessionId(), choice.provider(), choice.model(),
                 choice.reasoningEffort(), List.of());
             runId = runtimes.of(target).submit(command);
@@ -137,7 +164,7 @@ public class MidTurnJudgeRuns {
             return MidTurnVerdict.failed("MODEL_HIDDEN".equals(code) ? code : "HERMES_ERROR");
         } finally {
             if (runId != null) {
-                purge(target, execution.hermesSessionId());
+                cleanup.purgeNow(execution, judge);
             }
         }
     }
@@ -169,17 +196,6 @@ public class MidTurnJudgeRuns {
             runtimes.of(target).stop(target, runId);
         } catch (RuntimeException ex) {
             log.warn("mid-turn judge stop failed kind={}", ex.getClass().getSimpleName());
-        }
-    }
-
-
-    /** 끝난 판단의 session 과 기록 파일을 지운다. 던지지 않는다. 남은 것은 로그인 판단 정리 점검이 다시 지운다. */
-    private void purge(RuntimeTarget target, String session) {
-        try {
-            runtimes.of(target).deleteSession(target, session);
-            files.delete(target.unit(), session);
-        } catch (RuntimeException ex) {
-            log.warn("mid-turn judge purge failed kind={}", ex.getClass().getSimpleName());
         }
     }
 
