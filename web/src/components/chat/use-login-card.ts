@@ -11,6 +11,7 @@ import {
 import {
   callLoginCard,
   callLoginStep,
+  loginErrorMessage,
   pressedWorking,
   workingText,
   type LoginCardState,
@@ -67,7 +68,7 @@ export function useLoginCard(
   const [values, setValues] = useState<LoginValues>({});
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [loadTry, setLoadTry] = useState(0);
-  const [failure, setFailure] = useState<string | null>(null);
+  const { failure, setFailure } = useStepFailure(state?.step);
   // 누르면 응답을 기다리지 않고 바로 접는다(설계 「PR11 웹 카드」). 응답이 오면 지우고, 응답이 `WORKING` 이면 서버 상태로 계속 접는다
   const [pending, setPending] = useState<Pending | null>(null);
   // 서버의 `WORKING` 에는 간편 로그인의 계정 사이트가 아직 없을 수 있어 마지막에 고른 제공자 이름을 둔다
@@ -93,7 +94,7 @@ export function useLoginCard(
   });
 
   // 서버가 로그인 탭을 열고 제출 감지를 건 뒤 화면을 연다. 서버가 감지 없이 멈춘 탭을 돌려주면 그 탭으로 열고, 요청이 실패하면 열지 않고
-  // 오류를 보여 「화면 보기」 로 다시 요청하게 한다. 감지 없이 연 화면에서 넣은 값은 저장할 기회가 없기 때문이다
+  // 오류를 보여 「화면 열기」 로 다시 요청하게 한다. 감지 없이 연 화면에서 넣은 값은 저장할 기회가 없기 때문이다
   const openScreen = useCallback(() => {
     if (screenOpening.current) return;
     screenOpening.current = true;
@@ -106,7 +107,7 @@ export function useLoginCard(
       }
       latest.current.onScreen();
     });
-  }, [conversationId, handoffId]);
+  }, [conversationId, handoffId, setFailure]);
 
   const accept = useCallback(
     (next: LoginCardState, submitted: boolean) => {
@@ -245,6 +246,12 @@ export function useLoginCard(
     if (result.state.notice !== null || result.state.step !== "DONE") {
       closeScreen();
       accept(result.state, false);
+      // 안내가 없는 카드면 왜 화면이 닫혔는지 알리지 않으므로 「로그인을 마쳤어요」 의 거절과 같은 안내를 보인다. 거부 카드는 제 문구가 있다
+      if (result.state.notice === null && result.state.step !== "REJECTED")
+        setFailure(
+          loginErrorMessage("BROWSER_LOGIN_NOT_DONE"),
+          result.state.step,
+        );
       return;
     }
     latest.current.onFinished();
@@ -294,6 +301,35 @@ export function useLoginCard(
     finishScreen,
     reenter: state?.notice === "reenter",
   };
+}
+
+/**
+ * 사람이 보낸 요청의 오류나 거절 안내다. 카드가 다른 단계로 바뀌면 낡은 안내라 보이지 않는다. 화면을 다시 읽거나 누른 일을 하는 동안(`JUDGING`,
+ * `WORKING`)은 단계가 바뀐 것으로 보지 않는다.
+ */
+function useStepFailure(step: LoginCardState["step"] | undefined) {
+  const [failed, setFailed] = useState<{
+    message: string;
+    step: LoginCardState["step"] | undefined;
+  } | null>(null);
+  const latestStep = useRef(step);
+  useLayoutEffect(() => {
+    latestStep.current = step;
+  });
+  const setFailure = useCallback(
+    (message: string | null, at?: LoginCardState["step"]) =>
+      setFailed(
+        message === null ? null : { message, step: at ?? latestStep.current },
+      ),
+    [],
+  );
+  const stale =
+    failed !== null &&
+    failed.step !== undefined &&
+    failed.step !== step &&
+    step !== "JUDGING" &&
+    step !== "WORKING";
+  return { failure: stale ? null : (failed?.message ?? null), setFailure };
 }
 
 /**
@@ -386,13 +422,13 @@ function useApprovalRequests(
         working ? { working, providerName: null } : null,
       );
     },
-    // 사이트 거부와 글 없이 돌아온 카드의 「다시 해 보기」 는 아이디와 비밀번호를 다시 넣으므로 접는다. 간편 로그인의 계정 탭이면 고른
+    // 사이트 거부 카드의 「다시 해 보기」 는 아이디와 비밀번호를 다시 넣으므로 접는다. 간편 로그인의 계정 탭이면 고른
     // 단추부터 다시 해 다시 누른 화면의 카드라 접지 않는다. 승인 기다림의 「다시 요청」 은 다시 승인을 기다리는 단계라 접지 않는다
     retryApproval: () =>
       void send(
         "retry",
         undefined,
-        (step === "REJECTED" || step === "RETURNED") && !state?.provider
+        step === "REJECTED" && !state?.provider
           ? { working: "credentials", providerName: null }
           : null,
       ),

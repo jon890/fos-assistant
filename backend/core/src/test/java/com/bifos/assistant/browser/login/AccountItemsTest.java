@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.domain.AccountItems;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -33,41 +32,12 @@ class AccountItemsTest {
     }
 
 
-    private static byte[] bytes(String text) {
-        return text.getBytes(StandardCharsets.UTF_8);
-    }
-
-
-    @Test
-    @DisplayName("저장 아이디와 글자가 같은 덩어리가 있는 항목이 하나면 그 항목을 고르고 받은 아이디 바이트를 지운다")
-    void picksTheOnlyUsernameMatch() {
-        AccountItems items = AccountItems.of(screen("홍길동", "a@example.com", "홍길동", "b@example.com"), List.of(1, 2), null);
-        byte[] username = bytes("b@example.com");
-
-        assertThat(items.byUsername(username)).hasValueSatisfying(element -> assertThat(element.n()).isEqualTo(2));
-        assertThat(username).containsOnly(0);
-    }
-
-
     @Test
     @DisplayName("같은 글자의 계정 항목이 둘이면 고르지 않는다")
     void twoSameItemsPickNothing() {
         AccountItems items = AccountItems.of(screen("홍길동", "a@example.com", "홍길동", "a@example.com"), List.of(1, 2), null);
 
-        assertThat(items.byUsername(bytes("a@example.com"))).isEmpty();
         assertThat(items.byRemembered(List.of("mac:홍길동", "mac:a@example.com"), MAC)).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("대소문자가 다르거나 일부만 같은 덩어리는 같은 글자가 아니라 고르지 않는다. 앞뒤와 이어진 공백은 정리하고 맞춘다")
-    void exactTextOnly() {
-        AccountItems items = AccountItems.of(screen("홍길동", "  A@example.com ", "김철수", "c@example.com"), List.of(1, 2), null);
-
-        assertThat(items.byUsername(bytes("a@example.com"))).isEmpty();
-        assertThat(items.byUsername(bytes("example.com"))).isEmpty();
-        assertThat(items.byUsername(bytes("A@example.com"))).hasValueSatisfying(element -> assertThat(element.n()).isEqualTo(1));
-        assertThat(items.chunks(1)).containsExactly("홍길동", "A@example.com");
     }
 
 
@@ -96,7 +66,6 @@ class AccountItemsTest {
 
         assertThat(items.items()).hasSize(1);
         assertThat(items.byRemembered(List.of(), MAC)).isEmpty();
-        assertThat(items.byUsername(new byte[0])).isEmpty();
     }
 
 
@@ -106,7 +75,6 @@ class AccountItemsTest {
         AccountItems items = AccountItems.of(screen("홍길동", "a@example.com", "김철수", "b@example.com"), List.of(1, 2, 2, 9), 2);
 
         assertThat(items.items()).extracting(LoginScreenDigest.Element::n).containsExactly(1);
-        assertThat(items.byUsername(bytes("b@example.com"))).isEmpty();
         assertThat(items.toString()).doesNotContain("example.com");
     }
 
@@ -120,6 +88,6 @@ class AccountItemsTest {
         AccountItems items = AccountItems.of(digest, List.of(1, 2), null);
 
         assertThat(items.items()).extracting(LoginScreenDigest.Element::n).containsExactly(1);
-        assertThat(items.byUsername(bytes("a@example.com"))).isPresent();
+        assertThat(items.chunks(1)).containsExactly("a@example.com");
     }
 }

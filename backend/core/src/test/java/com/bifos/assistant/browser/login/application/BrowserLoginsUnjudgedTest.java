@@ -203,7 +203,7 @@ class BrowserLoginsUnjudgedTest {
         UUID key = UUID.randomUUID();
         logins.unjudged(key, OWNER, "coupang.com");
         loginTabShows("마이쿠팡");
-        judge.answer.set("{\"login\": false}");
+        judge.answer.set("{\"login\": false, \"done\": true}");
         LoginValues sent = values();
 
         LoginCardState state = CardFollows.unfold(logins, OWNER, key, logins.submit(OWNER, key, STUCK, sent, ORIGIN));
@@ -243,7 +243,7 @@ class BrowserLoginsUnjudgedTest {
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.coupang.com/"), LoginForm.Progress.FRESH));
         // 사람이 원격 화면에서 확인을 마쳐 서비스 화면이 됐다
         loginTabShows("마이쿠팡");
-        judge.answer.set("{\"login\": false}");
+        judge.answer.set("{\"login\": false, \"done\": true}");
         LoginCardState done = logins.done(OWNER, key);
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
@@ -306,7 +306,7 @@ class BrowserLoginsUnjudgedTest {
         when(driver.judge(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.coupang.com/"), LoginForm.Progress.FRESH));
         // 사람이 원격 화면에서 인증번호를 넣어 서비스 화면이 됐다
         loginTabShows("마이쿠팡");
-        judge.answer.set("{\"login\": false}");
+        judge.answer.set("{\"login\": false, \"done\": true}");
         LoginCardState done = logins.done(OWNER, key);
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
