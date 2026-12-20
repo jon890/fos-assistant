@@ -686,9 +686,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 if (outside.isPresent()) {
                     return outside.get();
                 }
-                serviceId = briefingScope.current(root).orElseThrow().id();
+                serviceId = briefingScope.current(root).map(service -> service.id()).orElse(null);
             }
-            Optional<Map<String, Object>> exhausted = actPlan.capacityStopped(caller, serviceId);
+            Optional<Map<String, Object>> exhausted = serviceId == null ? Optional.empty() : actPlan.capacityStopped(caller, serviceId);
             if (exhausted.isPresent()) {
                 return exhausted.get();
             }

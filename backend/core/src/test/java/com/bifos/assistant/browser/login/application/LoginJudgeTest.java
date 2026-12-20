@@ -54,7 +54,7 @@ class LoginJudgeTest {
         assertThat(judged).map(LoginJudgment::stage).contains(JudgeStage.CREDENTIALS);
         LoginJudgeRun run = runs.getFirst();
         assertThat(run.originExecutionId()).isEqualTo(11L);
-        assertThat(run.instructions()).contains("JSON 객체 하나만").contains("<external-data>");
+        assertThat(run.instructions()).contains("최종 답은 JSON 객체 하나로 낸다.").contains("<external-data>");
         assertThat(run.input()).doesNotContain("fos-test-user").doesNotContain("fos-test-secret").contains(LoginScreenDigest.MASK)
             .contains("\"question\":\"after_submit\"").contains("\"previousStep\":\"credentials\"");
         assertThat(run.input().indexOf("</external-data>")).as("화면 글이 감싸기를 닫지 못한다").isEqualTo(run.input().lastIndexOf("</external-data>"));

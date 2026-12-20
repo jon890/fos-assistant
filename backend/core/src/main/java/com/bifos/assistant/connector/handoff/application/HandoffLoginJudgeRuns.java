@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
@@ -15,6 +16,7 @@ import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
@@ -36,7 +38,7 @@ import org.springframework.stereotype.Service;
  * 로그인 화면 판단을 Hermes 실행 하나로 묻는다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 설계 DECISION31, DECISION32).
  *
  * <p>그 로그인 넘기기를 낸 실행(origin 실행)의 에이전트 profile 로, Control Plane 이 정한 새 session 에서 돈다. 실행 줄은 대화 없이 만들고 Hermes 에
- * 보내기 전에 판단 표시를 커밋해, 도구 판정이 그 session 의 도구 호출을 모두 거절하게 한다. 20초 안에 끝나지 않으면 멈추라고 보내고 실패로 보며, 원격 run 이 끝날 때까지 사용자 실행 자리를 쥔다. 실행 줄과
+ * 보내기 전에 판단 표시를 커밋해 기록을 정리할 수 있게 한다. 도구는 일반 실행과 같은 권한을 따른다. 20초 안에 끝나지 않으면 멈추라고 보내고 실패로 보며, 원격 run 이 끝날 때까지 사용자 실행 자리를 쥔다. 실행 줄과
  * 사용량만 남기고 입력과 답은 실행 줄, 사건, 로그에 넣지 않는다. 끝난 판단은 session 과 기록 파일을 바로 지우고, 점검이 1분 뒤에 한 번 더 지운다. 멈춘 판단은 점검만 지운다.
  * 트랜잭션 밖에서 부른다.
  *
@@ -52,6 +54,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
 
     private final AgentExecutionRepository executions;
     private final AgentService agents;
+    private final AgentProfileChanges profileChanges;
     private final AppUserRepository users;
     private final ModelTierService modelTiers;
     private final LoginJudgeExecutions judges;
@@ -114,26 +117,36 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
             log.info("login judge skipped reason=origin");
             return Optional.empty();
         }
-        ResolvedModelTier resolved;
-        AgentExecution execution;
+        PreparedJudge prepared;
         try {
-            resolved = modelTiers.detachedChoice(user.get(), agent.get(), properties.judgeTier());
-            execution = recorder.startDetached(user.get(), agent.get(), resolved.choice(), resolved.tier(), SESSION_PREFIX + UUID.randomUUID(),
-                run.child() ? ExecutionAdmission.CHILD : ExecutionAdmission.BACKGROUND);
+            prepared = profileChanges.locked(agent.get().id(), current -> {
+                if (!current.isReadableBy(user.get().id()) || !current.enabled() || current.runtimeTarget().kind() != RuntimeKind.HERMES) {
+                    throw new ApiException(ErrorCode.AGENT_NOT_FOUND, "no runnable agent for judgment");
+                }
+                ResolvedModelTier resolved = modelTiers.judgeChoice(user.get(), current, origin.orElseThrow().provider(), properties.judgeTier());
+                AgentExecution execution = recorder.startJudgment(user.get(), current, resolved.choice(), resolved.tier(), SESSION_PREFIX + UUID.randomUUID(),
+                    run.child() ? ExecutionAdmission.CHILD : ExecutionAdmission.BACKGROUND, origin.orElseThrow());
+                return new PreparedJudge(current, execution, resolved);
+            });
         } catch (RuntimeException ex) {
             // 사용자 실행 한도(USER_BUSY)나 칸 해석 실패다. 판단 실패로 본다
             log.info("login judge not started code={}", ex instanceof ApiException api ? api.code().name() : ex.getClass().getSimpleName());
             return Optional.empty();
         }
+        AgentExecution execution = prepared.execution();
         try {
             judges.markJudge(execution.id());
         } catch (RuntimeException ex) {
-            // 판단 표시가 없으면 도구 판정이 거절하지 못한다. 보내지 않는다
+            // 판단 표시가 없으면 session 정리 대상에서 빠진다. 보내지 않는다
             recorder.fail(execution, "LOGIN_JUDGE_MARK_FAILED");
             log.warn("login judge mark failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
             return Optional.empty();
         }
-        return submit(recorder, execution, agent.get(), user.get(), resolved, run);
+        return submit(recorder, execution, prepared.agent(), user.get(), prepared.resolved(), run);
+    }
+
+
+    private record PreparedJudge(Agent agent, AgentExecution execution, ResolvedModelTier resolved) {
     }
 
 
@@ -169,7 +182,9 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
         running.put(execution.id(), judge);
         try {
             // 실행 줄을 먼저 만들고 숨긴 모델인지 본다. 거절해도 그 오류 코드로 실패한 줄이 남는다
-            modelTiers.requireRunnable(user, agent, resolved.choice());
+            if (resolved.category() == null) {
+                modelTiers.requireRunnable(user, agent, resolved.choice());
+            }
             if (judge.stopped()) {
                 // 보내기 전에 사람이 로그인을 그만뒀다
                 recorder.fail(execution, "LOGIN_JUDGE_STOPPED");

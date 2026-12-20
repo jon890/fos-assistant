@@ -101,9 +101,13 @@ public class RunTraceIntake {
             return false;
         }
         announce(profileName, record);
-        // 로그인 판단 실행은 도구 추적을 남기지 않는다(in-chat-login 설계 「PR8 판단 호출」 의 남기는 것)
-        if (judges.judgeSession(profileName, record.rootSessionId(), record.sessionId())
-            || bindings.findByProfileNameAndSessionId(profileName, record.sessionId()).isPresent()) {
+        // 판단은 스트림 사건을 수집하지 않는다. 도구 이름과 성공 여부만 별도 사건으로 남긴다.
+        if (judges.judgeSession(profileName, record.rootSessionId(), record.sessionId())) {
+            return judges.judgeExecutionId(profileName, record.rootSessionId(), record.sessionId())
+                .map(id -> judges.recordTool(id, record.sessionId(), record.toolCallId(), record.toolName(), record.failed(), record.durationMs()))
+                .orElse(false);
+        }
+        if (bindings.findByProfileNameAndSessionId(profileName, record.sessionId()).isPresent()) {
             return false;
         }
         Optional<AgentExecution> execution = runningAt(profileName, record.rootSessionId(), record.startedAt());
@@ -149,7 +153,9 @@ public class RunTraceIntake {
 
     private boolean receiveModelTrace(String profileName, ModelTraceRecord record) {
         if (judges.judgeSession(profileName, record.rootSessionId(), record.sessionId())) {
-            return false;
+            return judges.judgeExecutionId(profileName, record.rootSessionId(), record.sessionId())
+                .map(id -> modelTraces.receive(id, record.facts(), !record.rootSessionId().equals(record.sessionId())))
+                .orElse(false);
         }
         if (!record.rootSessionId().equals(record.sessionId())) {
             return bindings.findByProfileNameAndSessionId(profileName, record.sessionId())

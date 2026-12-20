@@ -390,8 +390,8 @@ class McpConnectorAttachToolTest {
 
 
     @Test
-    @DisplayName("쓰기를 켜지 않은 먼저 살펴보기에서도 붙이기 카드는 띄우고 붙이지는 않는다")
-    void checkTreeRaisesCardWithoutWrites() throws Exception {
+    @DisplayName("먼저 살펴보기에서는 연결 붙이기 승인 카드를 만들지 않고 거절한다")
+    void checkTreeRefusesAttachCard() throws Exception {
         connect();
         ProactiveCheck check = ProactiveCheck.started(dad.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
         check.attachRoot(run.id(), root);
@@ -399,9 +399,9 @@ class McpConnectorAttachToolTest {
         try {
             JsonNode result = call(DEMO);
 
-            assertThat(isError(result)).as(text(result)).isFalse();
-            assertThat(actions.findAll()).singleElement()
-                .satisfies(card -> assertThat(card.status()).isEqualTo(ActionStatus.PENDING));
+            assertThat(isError(result)).as(text(result)).isTrue();
+            assertThat(text(result)).contains("먼저 살펴보기에서는 쓸 수 없는 도구");
+            assertThat(actions.findAll()).isEmpty();
             assertThat(bindings.findAll()).isEmpty();
         } finally {
             checks.delete(saved);

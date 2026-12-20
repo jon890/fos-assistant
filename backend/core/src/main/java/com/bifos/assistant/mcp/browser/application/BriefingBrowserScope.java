@@ -42,14 +42,8 @@ import org.springframework.stereotype.Component;
  * 아침 브리핑 트리와 [이어 하기] 읽기 turn 의 브라우저 도구 판정이다(docs/features/proactive/briefing-personalization/design.md 의 「브리핑 트리의 브라우저
  * 경계」, 「서비스마다의 시간과 결과」).
  *
- * <p>사람 없는 실행이 브라우저를 쓰는 유일한 길이라 경계를 지시 글이 아니라 여기서 코드로 지킨다.
- *
- * <ul>
- * <li>브리핑 트리의 루트 실행: 요청자의 켜진 웹 서비스가 범위다. 그 등록 도메인과 그 로그인 화면만 열고 읽는다
- * <li>[이어 하기] 읽기 turn 의 루트 실행: 그 항목의 웹 서비스 하나가 범위다
- * <li>위 두 트리의 맡긴 실행, 웹 서비스가 없는 브리핑, 사건 살펴보기 트리: 범위가 없다. 브라우저 도구를 모두 거절한다
- * <li>그 밖의 실행: 판정하지 않는다
- * </ul>
+ * <p>브리핑 루트는 등록 웹 서비스의 읽기 결과와 시간 상한을 기록하면서 다른 공개 웹 페이지도 읽을 수 있다.
+ * [이어 하기] 읽기 turn 의 루트와 자식은 예전처럼 해당 항목의 웹 서비스 범위를 따른다. 다른 살펴보기와 브리핑의 맡긴 실행은 일반 브라우저 판정을 따른다.
  *
  * <p>범위, 연 화면, 서비스마다의 마감과 결과는 루트 실행마다 메모리에 둔다. Control Plane 이 다시 뜨면 비어 「연 화면」 이 없으므로 읽기가 거절되고 모델이 다시
  * 열어야 한다. 막는 쪽으로 실패한다. 사이트마다 다른 규칙은 없다. 등록 도메인은 사용자가 더한 주소에서 계산한다(rule-65).
@@ -91,17 +85,13 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         Optional<ProactiveCheck> check = checks.checkOf(origin);
         if (check.isPresent()) {
             CheckTrigger trigger = check.get().trigger();
-            if (trigger == CheckTrigger.EVENT) {
-                return BrowserScopeAccess.refused(McpToolService.failure(resources.eventRefusal()));
+            if (ProactiveCheckGuard.restrictedMemory(check.get())) {
+                return BrowserScopeAccess.refused(McpToolService.failure(ToolFailureText.askUser("전용 기억을 정리하는 실행에서는 브라우저를 쓸 수 없다.")));
             }
-            if (trigger != CheckTrigger.BRIEFING) {
+            if (trigger != CheckTrigger.BRIEFING || !isRoot) {
                 return BrowserScopeAccess.NONE;
             }
-            if (!isRoot) {
-                return BrowserScopeAccess.refused(McpToolService.failure(resources.briefingRefusal()));
-            }
-            BrowserScopeRoot root = rootOf(rootId, () -> newRoot(origin, true, true, services.enabled(caller.user().id())));
-            return root.services().isEmpty() ? BrowserScopeAccess.refused(McpToolService.failure(resources.briefingRefusal())) : BrowserScopeAccess.scoped(root);
+            return BrowserScopeAccess.scoped(rootOf(rootId, () -> newRoot(origin, true, true, services.enabled(caller.user().id()))));
         }
         BrowserScopeRoot root = rootOf(rootId, () -> {
             Optional<ResumeScope> resumed = services.resumed(caller.user().id(), rootId);
@@ -140,7 +130,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
     /** 그 호출이 브리핑 루트의 범위 안인가. 브리핑 답에는 화면 카드와 거절 알림 줄을 남기지 않는다. */
     public boolean quiet(McpCaller caller) {
         BrowserScopeRoot root = roots.get(caller.originExecution().treeRootId());
-        return root != null && root.briefing() && !root.services().isEmpty();
+        return root != null && root.briefing();
     }
 
 
@@ -158,7 +148,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
 
 
     /**
-     * {@code browser_page_open}(과 주소를 준 {@code browser_login_needed})의 열기 전 판정이다. 주소의 등록 도메인이 범위의 서비스 가운데 하나여야 한다. 받으면
+     * {@code browser_page_open}(과 주소를 준 {@code browser_login_needed})의 열기 전 판정이다. 브리핑은 등록 도메인과 맞는 서비스의 결과를 기록하고 다른 공개 주소도 열 수 있다. 이어 하기에서는 등록 도메인이 맞아야 한다. 받으면
      * 그 서비스가 「지금 서비스」 가 되고, 첫 시도면 그 서비스의 마감을 정한다. 같은 등록 도메인의 서비스가 여럿이면 주소가 그 서비스의 주소로 시작하는 것을 먼저
      * 고르고 그래도 여럿이면 목록의 앞 것이다.
      */
@@ -171,7 +161,12 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
             Optional<String> site = LoginSites.urlSite(url);
             List<Web> matched = root.services().stream().filter(each -> site.isPresent() && each.site().equals(site.get())).toList();
             if (matched.isEmpty()) {
-                return Optional.of(outside(resources.text(BrowserToolText.OUTSIDE_SERVICE_SITE_MESSAGE)));
+                if (!root.briefing()) {
+                    return Optional.of(outside(resources.text(BrowserToolText.OUTSIDE_SERVICE_SITE_MESSAGE)));
+                }
+                root.current(null);
+                root.openedAt(null);
+                return Optional.empty();
             }
             Web chosen = matched.stream().filter(each -> url.startsWith(each.url())).findFirst().orElse(matched.get(0));
             root.current(chosen);
@@ -183,7 +178,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
 
 
     /**
-     * 열린 뒤 도착한 주소의 판정이다. 지금 서비스의 사이트이거나 그 로그인 화면이어야 「연 화면」 이 된다. 사이트가 열자마자 다른 도메인의 로그인 화면으로 보내도
+     * 열린 뒤 도착한 주소의 판정이다. 이어 하기에서는 지금 서비스의 사이트이거나 그 로그인 화면이어야 「연 화면」 이 된다. 사이트가 열자마자 다른 도메인의 로그인 화면으로 보내도
      * 받는다.
      */
     public Optional<Map<String, Object>> afterOpen(BrowserScopeRoot root, McpCaller caller, String tabId, String arrivedUrl) {
@@ -208,7 +203,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
             if (!now.isBefore(root.runEnd())) {
                 return Optional.of(refuse(RUN_TIME_UP, resources.text(BrowserToolText.RUN_TIME_UP_MESSAGE), resources.text(BrowserToolText.RUN_TIME_UP_NEXT)));
             }
-            if (root.current() == null || root.openedAt() == null || screenSince.isEmpty() || root.openedAt().isBefore(screenSince.get())) {
+            if (root.openedAt() == null || screenSince.isEmpty() || root.openedAt().isBefore(screenSince.get())) {
                 return Optional.of(refuse(NOT_OPENED_HERE, resources.text(BrowserToolText.NOT_OPENED_HERE_MESSAGE),
                     resources.text(BrowserToolText.NOT_OPENED_HERE_NEXT)));
             }
@@ -226,7 +221,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
 
 
     /**
-     * 지금 화면의 호스트가 지금 서비스의 사이트이거나 그 로그인 화면인지 본다. 사이트 밖이면 그 화면의 첫 판단이 로그인 화면일 때만 받는다. 판단이 실패하면 막는 쪽으로
+     * 이어 하기에서 지금 화면의 호스트가 지금 서비스의 사이트이거나 그 로그인 화면인지 본다. 사이트 밖이면 그 화면의 첫 판단이 로그인 화면일 때만 받는다. 판단이 실패하면 막는 쪽으로
      * 실패한다. 판단 실행이 Hermes 를 기다리므로 잠금 밖에서 부른다.
      */
     public Optional<Map<String, Object>> onPage(BrowserScopeRoot root, McpCaller caller, String tabId, String host) {
@@ -235,7 +230,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
             current = root.current();
         }
         if (current == null) {
-            return Optional.of(outside(resources.text(BrowserToolText.OUTSIDE_SERVICE_SCREEN_MESSAGE)));
+            return root.briefing() ? Optional.empty() : Optional.of(outside(resources.text(BrowserToolText.OUTSIDE_SERVICE_SCREEN_MESSAGE)));
         }
         if (inSite(current, host)) {
             return Optional.empty();
@@ -246,6 +241,16 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
         } catch (RuntimeException ex) {
             log.warn("briefing browser scope login check failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             verdict = ScreenVerdict.FAILED;
+        }
+        if (root.briefing()) {
+            if (verdict != ScreenVerdict.LOGIN) {
+                synchronized (root) {
+                    if (root.current() == current) {
+                        root.current(null);
+                    }
+                }
+            }
+            return Optional.empty();
         }
         return switch (verdict) {
             case LOGIN -> Optional.empty();
@@ -318,7 +323,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
             synchronized (root) {
                 current = root.current();
             }
-            boolean outside = current == null || !inSite(current, WebHosts.host(url));
+            boolean outside = !root.briefing() && (current == null || !inSite(current, WebHosts.host(url)));
             if (outside) {
                 seen.set(true);
             }
@@ -384,7 +389,7 @@ public class BriefingBrowserScope implements BriefingWebOutcomes {
 
 
     private Optional<Map<String, Object>> timeUp(BrowserScopeRoot root, Instant now) {
-        Instant deadline = root.deadlines().get(root.current().id());
+        Instant deadline = root.current() == null ? null : root.deadlines().get(root.current().id());
         if (deadline != null && !now.isBefore(deadline)) {
             return Optional.of(refuse(SERVICE_TIME_UP, resources.text(BrowserToolText.SERVICE_TIME_UP_MESSAGE), resources.text(BrowserToolText.SERVICE_TIME_UP_NEXT)));
         }

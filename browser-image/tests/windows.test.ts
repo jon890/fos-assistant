@@ -140,6 +140,178 @@ test("recover는 죽은 창 번호만 정리하고, 맨 앞 창을 닫을 때만
   assert.deepEqual(calls, ["about:blank", "first"]);
 });
 
+/** 창 목록과 닫기, 빈 화면, 카드 그림이 쓰는 창 상태의 대역이다. */
+function fakeWindows(current: string | null = "parent", errorText = "") {
+  const calls: string[] = [];
+  const pages = [
+    { id: "parent", url: "https://example.org/" },
+    { id: "child", url: "https://example.org/popup" },
+    { id: "temp", url: "about:blank#temp" },
+  ];
+  const order = new WindowOrder();
+  order.parents.set("child", "parent");
+  const state = {
+    order,
+    crashed: new Set<string>(),
+    connection: { known: () => true, isCrashed: async () => false },
+    exclusive: (_signal: AbortSignal, work: () => unknown) => work(),
+    snapshot: async () => ({
+      currentTabId: current,
+      tabs: pages.filter((page) => page.id === current),
+    }),
+    hiddenPages: () => new Set(["temp"]),
+    session: async (id: string) => ({
+      session: {
+        send: async (method: string, params: { url: string }) => {
+          calls.push(`${id} ${method} ${params.url}`);
+          return { errorText };
+        },
+      },
+    }),
+    cdp: {
+      pages: async () => pages,
+      close: async (id: string) => {
+        calls.push("close " + id);
+      },
+    },
+  };
+  return {
+    calls,
+    pages,
+    service: new ScreenService(state as unknown as BrowserWindows),
+  };
+}
+
+test("창 목록은 임시 탭을 빼고 모든 창과 그 창을 연 창을 돌려준다", async () => {
+  const { service } = fakeWindows();
+  assert.deepEqual(
+    await service.run(
+      "screen.windows",
+      {},
+      "tool",
+      new AbortController().signal,
+    ),
+    {
+      tabs: [
+        { id: "parent", url: "https://example.org/", openerTabId: "" },
+        {
+          id: "child",
+          url: "https://example.org/popup",
+          openerTabId: "parent",
+        },
+      ],
+    },
+  );
+});
+
+test("닫기는 지금 있는 창 가운데 요청한 번호만 닫고 임시 탭과 없는 번호는 건너뛴다", async () => {
+  const { service, calls } = fakeWindows();
+  const signal = new AbortController().signal;
+  assert.deepEqual(
+    await service.run(
+      "screen.close",
+      { tabIds: ["child", "temp", "gone"] },
+      "tool",
+      signal,
+    ),
+    { closed: 1 },
+  );
+  assert.deepEqual(calls, ["close child"]);
+  await assert.rejects(
+    service.run("screen.close", { tabIds: "child" }, "tool", signal),
+    { code: "internal" },
+  );
+  await assert.rejects(
+    service.run(
+      "screen.close",
+      { tabIds: Array.from({ length: 51 }, (_, index) => "t" + index) },
+      "tool",
+      signal,
+    ),
+    { code: "internal" },
+  );
+});
+
+test("빈 화면 보내기는 지금 화면만 about:blank 로 보내고, 지금 화면이 없으면 창을 만들지 않는다", async () => {
+  const signal = new AbortController().signal;
+  const { service, calls } = fakeWindows();
+  assert.deepEqual(await service.run("screen.blank", {}, "tool", signal), {
+    tabId: "parent",
+  });
+  assert.deepEqual(calls, ["parent Page.navigate about:blank"]);
+  const none = fakeWindows(null);
+  assert.deepEqual(
+    await none.service.run("screen.blank", {}, "tool", signal),
+    {},
+  );
+  assert.deepEqual(none.calls, []);
+});
+
+test("빈 화면 이동을 Chromium이 거절하면 성공으로 알리지 않는다", async () => {
+  const { service } = fakeWindows("parent", "net::ERR_ABORTED");
+  await assert.rejects(
+    service.run("screen.blank", {}, "tool", new AbortController().signal),
+    { code: "page_unreachable" },
+  );
+});
+
+test("닫기 요청의 창 번호 상한은 중복을 빼기 전에 검사한다", async () => {
+  const { service, calls } = fakeWindows();
+  await assert.rejects(
+    service.run(
+      "screen.close",
+      { tabIds: Array(51).fill("child") },
+      "tool",
+      new AbortController().signal,
+    ),
+    { code: "internal" },
+  );
+  assert.deepEqual(calls, []);
+});
+
+test("카드 그림은 공개 웹 주소가 아닌 빈 화면을 찍지 않는다", async () => {
+  const { service, pages, calls } = fakeWindows();
+  const tab = pages[0];
+  tab.url = "about:blank";
+  await assert.rejects(
+    service.run(
+      "screen.frame",
+      { tabId: tab.id, ownedSites: [] },
+      "tool",
+      new AbortController().signal,
+    ),
+    { code: "blocked_site" },
+  );
+  assert.deepEqual(calls, []);
+});
+
+test("카드 그림은 없는 창과 임시 탭, 플러그인이 맡는 사이트의 창을 찍지 않는다", async () => {
+  const { service, calls } = fakeWindows();
+  const signal = new AbortController().signal;
+  for (const tabId of ["gone", "temp"])
+    await assert.rejects(
+      service.run("screen.frame", { tabId, ownedSites: [] }, "tool", signal),
+      { code: "page_changed" },
+    );
+  await assert.rejects(
+    service.run(
+      "screen.frame",
+      {
+        tabId: "parent",
+        ownedSites: [{ host: "example.org", connectorId: "probe" }],
+      },
+      "tool",
+      signal,
+    ),
+    { code: "owned_site" },
+  );
+  await assert.rejects(
+    service.run("screen.frame", { tabId: "parent" }, "tool", signal),
+    { code: "internal" },
+  );
+  assert.deepEqual(calls, []);
+});
+
 test("중계는 자기 창과 다섯 조상, 로그인은 다섯 조상까지 읽기와 사진을 막는다", async () => {
   const order = new WindowOrder();
   for (let depth = 0; depth < 6; depth++)

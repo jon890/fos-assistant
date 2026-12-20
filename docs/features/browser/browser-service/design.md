@@ -245,7 +245,7 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 - **5단계의 원격 화면**: [5단계 원격 화면](#5단계-원격-화면)에서 연결과 입력을 옮기고 Control Plane 의 원격 화면 전용 CDP 경로를 지운다.
 - **6단계의 로그인**은 [로그인하는 화면](../browser-single-screen/design.md#로그인하는-화면)의 전용 창을 쓴다. [로그인 값 넣기](#6단계-로그인-값-넣기)에서 창 열기부터 닫기까지 옮긴다.
 - **7단계의 플러그인**: 2026-12-17 사용자 결정으로 브라우저를 쓰던 플러그인은 범용 도구와 공용 playbook 으로 전환한다. [원티드](../profile-browser-sync/flow.md#원티드)처럼 사이트 전용 브라우저 코드를 없앤다. 서비스에 별도로 옮길 플러그인 동작이 없으므로 각 플러그인의 전환이 끝나면 8단계로 간다.
-- **8단계**: 플러그인과 Control Plane에 CDP 중계를 부르는 경로가 남았는지 확인한 뒤, 이미지에서 CDP 중계를, Control Plane 에서 CDP 연결 코드를 뺀다. 이미지의 healthcheck 는 서비스의 살아 있음 확인을 본다. 읽기만 하는 일이 연 화면을 빈 화면으로 보내는 `BrowserTabControl.blankScreen` 은 서비스의 주소로 가기가 공개 웹 주소만 받아 그 창에 CDP 로 바로 보낸다([아침 브리핑 맞춤 지침 설계](../../proactive/briefing-personalization/design.md) 의 "서비스마다의 시간과 결과(PR3)"). 중계를 빼기 전에 이 호출을 서비스의 동작으로 옮긴다.
+- **8단계**: 플러그인과 Control Plane 에 CDP 중계를 부르는 경로가 남았는지 확인한 뒤, 남은 호출을 서비스의 동작으로 옮기고 이미지에서 CDP 중계를, Control Plane 에서 CDP 연결 코드를 뺀다. 확인한 목록과 순서, 새 동작은 [8단계 옛 길 닫기](#8단계-옛-길-닫기)가 갖는다.
 
 ### 2단계 읽는 동작
 
@@ -703,6 +703,42 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 
 7번 Control Plane PR 의 머지 뒤 main 로컬 스택에서 같은 Chromium 과 합성 페이지로 옮기기 전후를 번갈아 잰다. 화면 요약, 값 넣기부터 제출까지, 작업 복귀와 끝 확인을 각 경로에서 10회 재어 왕복 수와 걸린 시간의 중앙값을 PR 본문에 적는다. 모델 판단과 사람 대기는 뺀다. 체감할 만큼 느려지면 원인을 고쳐 다시 잰 뒤 배포한다. 이미지 PR 은 기존 렌더러 상한에서 감지와 팝업을 함께 열고 프로세스와 스레드 수, 서비스 메모리, 반복 종료 뒤 남은 연결과 임시 탭을 확인한다.
 
+### 8단계 옛 길 닫기
+
+7단계가 끝난 뒤(2026-12-21) 중계를 부르는 곳을 전수로 확인했다.
+
+- **플러그인**: `owner_browser_env` 를 선언한 플러그인이 없다. 커리어의 `retired_owner_browser_env` 만 남았다. 플러그인용 중계 길(`BrowserGateway` 와 그 HTTP, WebSocket 진입점, 대시보드 plugin 의 `owner_browser` 전달)은 쓰는 곳이 없어 지운다.
+- **Control Plane**: `BrowserRuntime.cdpAddress` 가 주는 주소가 이미지의 중계 포트다. 그래서 이미지에서 중계를 빼려면 Control Plane 의 직접 CDP 호출이 하나도 남으면 안 된다. 남은 호출은 아래 표와 같다.
+
+| 남은 직접 CDP 호출 | 쓰는 곳 | 옮기는 동작 |
+| --- | --- | --- |
+| 탭 목록 읽기 | 로그인 화면 가드, 로그인 필요 도구, 구매 허락, 넘기기 카드의 남은 탭 조회, 브라우저 카드의 탭 확인 | `screen.windows` |
+| 연 탭 관계 읽기 | 구매 허락의 직접 연 탭 확인, 로그인 탭이 연 팝업 가리기 | `screen.windows` 의 `openerTabId` |
+| 번호로 탭 닫기 | 넘기기와 서비스 연결이 남긴 탭 닫기 | `screen.close` |
+| 브라우저 카드의 작은 그림 | `BrowserRunFrames.frame` | `screen.frame` |
+| 지금 화면을 빈 화면으로 보내기 | `BrowserTabControl.blankScreen`([아침 브리핑 맞춤 지침 설계](../../proactive/briefing-personalization/design.md) 의 "서비스마다의 시간과 결과(PR3)") | `screen.blank` |
+
+`BrowserTabControl.open` 은 부르는 곳이 없어 옮기지 않고 지운다.
+
+| 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 연결하지 못하면 다시 보내기 |
+| --- | --- | --- | --- |
+| `screen.windows` | `{}` | `{ tabs: [{ id, url, openerTabId }] }`. 임시 탭을 뺀 모든 창이다. 연 창이 없으면 `openerTabId` 는 빈 글이다 | 한 번 |
+| `screen.close` | `{ tabIds }`. 50개 이하 | `{ closed }`. 지금 있는 창 가운데 요청한 번호만 닫은 수다 | 한 번 |
+| `screen.frame` | `{ tabId, ownedSites }` | `{ tabId, mimeType, imageBase64 }`. 보이는 영역을 폭 960 CSS 픽셀까지 줄인 JPEG(품질 60)다 | 한 번 |
+| `screen.blank` | `{}` | `{ tabId }`. 지금 화면이 없으면 `{}` 이고 창을 만들지 않는다 | 한 번 |
+
+- 네 동작은 `pluginTabs` 를 받지 않는다. 이 동작을 부르는 Control Plane 에는 중계 탭이 없다.
+- `screen.windows` 는 지금 화면을 고르지 않고 창을 그대로 알려 준다. 어느 창을 지킬지와 목록에서 뺄지는 지금처럼 Control Plane 이 판정한다(`BrowserTabControl.blocked`).
+- `screen.close` 는 닫아도 되는지를 판정하지 않는다. Control Plane 이 지금처럼 지킬 창과 주소의 지문을 확인한 뒤 번호를 보낸다. 서비스가 만든 임시 탭은 요청에 있어도 닫지 않는다.
+- `screen.frame` 은 화면 사진과 같은 판정을 거친다(DECISION43). 비밀 칸에 값이 있거나 검사하지 못한 화면이 끼워져 있으면 `secret_visible`, 그 창이 없거나 임시 탭이면 `page_changed`, 공개 웹 주소가 아니면 `blocked_site` 로 끝내고 그림을 주지 않는다. Control Plane 은 이 실패를 지금의 "그림 없음" 으로 옮긴다. 그 창이 지금 화면이 아니어도 찍고, 지킬 창 판정은 하지 않는다. 그림은 주인의 화면에만 가고 모델과 실행 기록에는 가지 않는다.
+- `screen.blank` 는 지금 화면의 문서만 `about:blank` 로 보낸다. `screen.navigate` 가 공개 웹 주소만 받아서 따로 둔다. 페이지를 읽거나 다루지 않는다.
+
+**순서.** 배포 호환 규칙(REQ13)에 따라 PR 셋으로 나눈다.
+
+1. **이미지 PR**: 위 네 동작과 단위 테스트, 실제 이미지 검사를 더한다. 중계와 앞 Control Plane 이 쓰는 동작은 그대로 둔다.
+2. **Control Plane PR**: 1번 이미지가 운영에 배포된 뒤 머지한다. 위 표의 호출을 서비스 동작으로 옮기고 `CdpConnector`, `CdpTargets` 와 그 구현, 플러그인용 중계 길, `BrowserAgentTabs` 의 중계 연결 기록, `BrowserTabControl.open` 을 지운다. hermes 대시보드 plugin 의 `owner_browser` 전달도 함께 지운다. 서비스 동작이 요구하는 `pluginTabs` 는 빈 목록으로 보낸다.
+3. **이미지 PR**: 2번 Control Plane 이 운영에 배포된 뒤 머지한다. `cdp-relay.ts` 와 시작 스크립트의 중계 기동을 빼고, healthcheck 가 서비스의 살아 있음 확인(`GET /health`)을 보게 한다. 새 Control Plane 이 부르지 않는 서비스 동작과 요청 칸(`pluginTabs`, `busyRootTabIds.relay`, `screen.temporary.open`)을 대조해 지운다. 서비스 동작 목록에 플러그인 전용 동작과 식 실행 진입점이 없는지도 이때 확인한다. 실제 이미지 검사가 중계로 창을 만들고 관찰하던 부분은 컨테이너 안에서 loopback CDP 로 하게 바꾼다.
+
 ## 실패와 일관성
 
 - **배포 순서**: 이미지가 먼저다. 새 이미지와 앞 Control Plane 은 함께 돈다(REQ13). 새 Control Plane 과 옛 이미지는 함께 돌지 않고, 켜져 있던 브라우저는 껐다 켜지며 새로 켜는 브라우저는 `service_unready` 로 실패한다.
@@ -756,7 +792,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 | 5 | 4단계 도구 정의 | REQ5 | 4 |
 | 6 | 5단계 원격 화면 | REQ7 | 5 |
 | 7 | 6단계 로그인 값 넣기(이미지 다음 Control Plane) | REQ8 | 6 |
-| 8 | 8단계 옛 길 닫기 | REQ6, REQ13 | 7과 브라우저 플러그인 전환 |
+| 8 | 8단계 옛 길 닫기(이미지, Control Plane, 이미지의 세 PR) | REQ6, REQ13 | 7과 브라우저 플러그인 전환 |
 
 - **1번**: `browser-image/`, `.github/workflows/browser-image.yml`, CI 의 경로 규칙(`scripts/ci/ci-paths.mjs`)을 바꾼다. 의존을 더하지 않으므로 단위 테스트의 실행 방법(`node --test`)은 그대로다. 서비스 폴더, 시작 스크립트의 서비스 다시 띄우기와 열쇠 파일 읽기, 서명 확인, 두 동작, 동작 기록, 이미지 검사의 새 확인을 담는다. 바로 시작할 수 있다. 머지한 뒤 운영 저장소가 새 이미지를 빌드해 배포한다. 앞 Control Plane 은 열쇠 파일을 쓰지 않으므로 이 이미지의 서비스는 떠 있되 아무 요청도 받지 않는다.
 - **2번**: backend 만 바꾼다. `connector` 는 `ConnectorApprovalBrowser` 의 호출 한 줄이 바뀌고, 열린 넘기기 카드를 답하는 `ConnectorBrowserWaitDemand.handoffOpen` 이 생긴다. 서버 비밀값 `browser_service`, 컬럼 `service_container_id` 의 마이그레이션, 열쇠 파일 쓰기, 서비스 클라이언트, 버전 맞추기 진입점, 켜기와 살아 있음 확인의 서비스 옮기기, `SERVICE_FAILED` 처리, 기록 파일 점검을 담는다. 1번의 이미지가 운영에 배포된 뒤 머지한다. 웹은 고치지 않는다. 위험 라벨은 작성자가 ADR-20261102 4절의 기준표로 고른다.
@@ -793,7 +829,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 - **6번 Control Plane PR**: 이미지 PR 이 머지되면 시작한다. 내부 서비스 연결, 보기 전용 판정과 SSE 전달, 버전 맞추기, 옛 원격 화면 CDP 코드 삭제를 담는다. 이미지가 운영에 배포되고 준비 응답의 `screen.stream` 과 앞 Control Plane 의 호환을 확인하기 전에는 PR 본문에 `머지 보류: 5단계 이미지 운영 확인 대기` 를 둔다. 확인 결과를 코디네이터가 알리면 줄을 넣은 사람이 지운다. 이 PR 의 배포는 이미지 뒤다. 웹 코드는 그대로 쓰고, 위 브라우저 파일을 두 폭에서 확인한다. 위험 라벨은 작성자가 ADR-20261102 4절의 기준표로 고른다.
 - **7번 이미지 PR**. 설계가 머지되면 로그인 동작, 봉인과 조건 검사, 창과 감지의 수명, 쿠키 삭제와 합성 이미지 검사를 넣는다. `login-screen.js` 와 `login-form.js` 의 고정 식을 이미지의 TypeScript 로 옮긴다. 같은 합성 문서에서 옛 식과 새 식의 결과와 요소 번호를 대조한 뒤 그 결과를 PR 에 남긴다. 이때만 옛 리소스를 읽고, 상시 검사는 이미지 원본과 견본만 쓴다. `browser-image/scripts/probe.ts` 와 웹의 `page-read-script.spec.ts`, `payment-keypad.spec.ts`, `login-screen-script.spec.ts`, `login-form-script.spec.ts`, `login-keep-script.spec.ts`, `login-keep-dialog.spec.ts` 가 이미지 원본을 쓰게 바꾼다. 읽기 식과 요약 식의 선택자, 보임과 번호 대조를 이미지 테스트에 먼저 둔다. 앞 Control Plane 의 Java 테스트가 읽는 리소스와 생성 검사는 남긴다.
 - **7번 Control Plane PR**. 이미지 PR 머지 뒤 포트와 서비스 클라이언트, 잠금과 카드 연결, 기동과 연결 끊기의 쿠키 삭제, 버전 확인과 대역 테스트를 옮긴다. 로그인 전용 CDP 연결과 식 실행, 감지 코드와 옛 식 리소스를 지운다. `LoginScreenScriptTest` 의 선택자 대조와 `LoginJudgeNoSiteRulesTest` 의 식 검사도 이미지에서 이어지는지 확인한다. DECISION34 에 따라 `page-read.js`, `scripts/dev/generate-page-read.ts`, `test/repo/browser-read-values.test.ts`, 이미지 워크플로의 해당 경로와 `oxlint-suppressions.json` 의 해당 항목을 함께 지운다. 앞 버전이 쓰는 `screen.temporary.open` 은 이미지에 남기고 새 Control Plane 의 호출과 필수 목록에서 뺀다. 플러그인용 중계와 공용 CDP 코드는 8단계에서 정리한다. 새 이미지 배포와 서명한 동작 목록, 앞 Control Plane 의 호환을 확인할 때까지 PR 본문에 `머지 보류: 6단계 이미지 운영 확인 대기` 를 두고 확인 뒤 지운다. 두 PR 의 위험 라벨은 작성자가 ADR-20261102 4절의 기준표로 고른다.
-- **8번과 9번**은 번호 하나가 이미지 PR 과 Control Plane PR 한 쌍이고, 8번은 플러그인마다 한 쌍이다. 단계를 시작하기 전에 이 문서에 그 단계의 절을 더한다.
+- **8번**은 [8단계 옛 길 닫기](#8단계-옛-길-닫기)의 배포 순서에 따라 이미지에 동작을 추가하고, Control Plane을 전환한 뒤 이미지에서 중계를 제거한다.
 - 1번과 2번은 화면 하나 PR1 과 브라우저 잠금 PR1 을 기다리지 않는다. 2번이 고치는 `UserBrowserRevival`, `UserBrowserSweeper` 는 두 PR 이 고치는 차례 줄, 도구와 겹치는 줄이 적다. 겹치면 나중에 머지되는 쪽이 맞춘다.
 
 ## 함께 고치는 문서
@@ -840,6 +876,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 | DECISION26, DECISION27, DECISION29, DECISION30, DECISION31, DECISION33, DECISION34, DECISION35 | architecture | 필요 없음. 위 ADR 의 "도구 정의"(원본은 TypeScript 한 곳, Control Plane 은 안전 표를 갖고 표에 없는 도구를 거절한다)를 구현하는 파일의 자리와 표의 값이고 한 곳의 코드로 되돌린다 | [4단계 도구 정의](#4단계-도구-정의) |
 | DECISION36, DECISION37, DECISION38, DECISION39, DECISION40 | architecture | [ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md) 의 2026-12-13 개정 줄에 원격 화면의 전송, 차지 전환, 버전 경계와 확인 창 구독을 연결한다 | [5단계 원격 화면](#5단계-원격-화면) |
 | DECISION41 | architecture | [ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md)의 2026-12-13 개정 줄에 로그인 화면 읽기를 포함한 요청과 응답의 봉인 범위를 적었다 | [6단계 로그인 값 넣기](#6단계-로그인-값-넣기) |
+| DECISION43 | architecture | 필요 없음. 위 ADR 의 범위(Control Plane 이 Chromium 에 직접 연결하는 길을 남기지 않는다)를 구현하는 동작의 모양이고 한 곳의 코드로 되돌린다 | [8단계 옛 길 닫기](#8단계-옛-길-닫기) |
 
 ## 결정
 
@@ -887,3 +924,4 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 | DECISION40 | 서비스 재시작 뒤 열린 확인 창에 답하는 방법 | 열쇠가 있는 이미지의 시작 프로세스가 탭별 확인 창 연결을 유지하고 서비스가 선택한 탭의 창만 메모리로 전달한다 | 작성자 | Chromium 156에서 새 연결은 이미 열린 창에 답할 수 없어 서비스가 다시 붙는 방법을 버렸다. 창 내용을 파일에 저장해도 응답할 연결을 복구할 수 없고 비밀이 남는다. Control Plane 에 중계 연결을 남기면 서비스와 화면 선택을 이중으로 관리해야 한다 |
 | DECISION41 | 로그인 요청과 결과의 봉인 단위 | 탭과 조건을 값과 함께 봉인하고, 결과도 요청에 묶어 별도로 봉인한다. 사람의 제출 감지는 별도 구독에서만 받는다 | 작성자 | 값만 감추면 요소 이름표와 화면 글, 주소에 다시 나타난 정보가 망에 노출될 수 있다. 사람의 제출을 그림 연결에서 받으면 화면을 다시 연결하거나 다른 팝업을 보는 동안 제출을 놓친다 |
 | DECISION42 | 간편인증 값을 넣을 수 있는 프레임 | 최상위부터 대상까지 모든 문서가 처음 확인한 호스트의 공개 HTTPS 문서이고 포트도 같을 때만 읽고 넣는다 | 사용자 2026-12-14 | 같은 호스트의 프레임에 앱과 본인 정보 칸을 그리는 화면에서는 최상위만 읽으면 칸을 찾지 못한다. 호스트나 포트가 다른 부모가 끼면 그 아래에서 다시 같은 출처로 돌아와도 제외한다 |
+| DECISION43 | 브라우저 카드의 작은 그림에 비밀 칸 규칙을 적용하는가 | 적용한다. `screen.frame` 은 화면 사진과 같은 판정을 거쳐, 비밀 칸에 값이 있거나 검사하지 못한 화면이 끼워져 있으면 찍지 않는다 | 코디네이터 2026-12-21 | 옮기기 전에는 주인이 자기 브라우저를 보는 것이라 규칙 없이 찍었다. 서비스의 동작으로 옮기면 그림이 망과 Control Plane 을 지나므로, 비밀 칸을 가리지 않는 동작을 서비스에 새로 두지 않는다. 그 화면에서는 카드에 그림이 보이지 않는다 |

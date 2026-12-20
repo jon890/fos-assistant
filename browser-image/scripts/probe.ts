@@ -1042,6 +1042,9 @@ function main(): number {
       read_bytes: reading.read_bytes,
       password_masked: reading.password_masked,
       dialogs: reading.dialogs,
+      frame_width: reading.frame_width,
+      windows_closed: reading.windows_closed,
+      blank_screen: reading.blank_screen,
     });
     if (
       JSON.stringify(inside(identifier, "listeners")) !==
