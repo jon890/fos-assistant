@@ -179,7 +179,7 @@ public class LoginJudging {
         held.addAll(typed);
         LoginJudgeAsk base = ask(entry);
         LoginJudgeAsk ask = new LoginJudgeAsk(base.userId(), base.originExecutionId(), base.child(), base.question(), base.site(), base.providerSite(),
-            base.previous(), base.submitted(), base.remembered(), held, blocked, base.providerReturned());
+            base.previous(), base.submitted(), base.remembered(), held, blocked, base.providerReturned(), base.loginRequested());
         Optional<LoginJudgment> judged = Optional.empty();
         try {
             judged = judge.judge(ask, digest);
@@ -274,7 +274,7 @@ public class LoginJudging {
         boolean submitted = entry.progress.submitted().isPresent();
         String provider = entry.provider == null ? null : Optional.ofNullable(entry.provider.accountSite).orElse(entry.provider.site);
         return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, entry.remembered,
-            held, null, entry.provider != null && entry.provider.returned != null);
+            held, null, entry.provider != null && entry.provider.returned != null, entry.loginRequested);
     }
 
 

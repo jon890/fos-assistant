@@ -72,6 +72,19 @@ class LoginJudgeTest {
 
 
     @Test
+    @DisplayName("로그인 카드 요청 맥락은 화면 판단에 전달하고 공개 첫 화면을 로그인 완료로 보지 않게 한다")
+    void loginRequestContext() {
+        LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, null, List.of()).withLoginRequested();
+
+        judge("{\"login\": true, \"stage\": \"human\", \"method\": \"로그인 화면 열기\", \"message\": \"로그인 버튼을 눌러 주세요\"}")
+            .judge(ask, SCREEN);
+
+        assertThat(runs.getFirst().input()).contains("\"loginRequested\":true");
+        assertThat(runs.getFirst().instructions()).contains("공개 첫 화면이나 로그인 진입 단추가 있는 화면은 이미 로그인된 근거가 아니다");
+    }
+
+
+    @Test
     @DisplayName("앞 고르기가 막힌 까닭이 있으면 판단 맥락의 blockedBefore 로 넣고, 없으면 그 칸을 넣지 않는다")
     void blockedReasonInContext() {
         LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, null, List.of());

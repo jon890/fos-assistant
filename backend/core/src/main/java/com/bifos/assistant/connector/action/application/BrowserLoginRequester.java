@@ -96,6 +96,12 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
      */
     @Override
     public String requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide) {
+        return requestLogin(user, originExecutionId, tabId, guide, false);
+    }
+
+
+    @Override
+    public String requestLogin(CurrentUser user, Long originExecutionId, String tabId, String guide, boolean loginRequested) {
         var origin = executions.findById(originExecutionId)
             .filter(execution -> user.id().equals(execution.userId()))
             .orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
@@ -111,7 +117,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             // 다시 로그인하려던 새 탭에 로그인 칸이 없어 탭만 새로 고쳤다. 브라우저 도구는 그 탭을 다시 읽는다
             return ServiceConnectRequests.NOT_LOGIN_PAGE.equals(status) ? REFRESHED : status;
         }
-        return request(user, origin, tabId, loginKey(user.id(), originExecutionId, tabId), ControlPlaneActions.BROWSER_LOGIN, null, cleaned).status();
+        return request(user, origin, tabId, loginKey(user.id(), originExecutionId, tabId), ControlPlaneActions.BROWSER_LOGIN, null, cleaned, loginRequested).status();
     }
 
 
@@ -311,6 +317,12 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
 
     private ConnectRequested request(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect,
         String guide) {
+        return request(user, origin, tabId, dedupeKey, toolName, connect, guide, false);
+    }
+
+
+    private ConnectRequested request(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect,
+        String guide, boolean loginRequested) {
         Optional<ConnectorAction> existing = actions.findByDedupeKey(dedupeKey);
         if (existing.isPresent()) {
             ActionHandoff handoff = existing.get().handoff();
@@ -323,7 +335,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
                 return new ConnectRequested(SITE_CHANGE_PENDING, choice.get());
             }
         }
-        Relogin result = relogin.attempt(user.id(), tabId, origin.id());
+        Relogin result = loginRequested ? relogin.attemptRequested(user.id(), tabId, origin.id()) : relogin.attempt(user.id(), tabId, origin.id());
         return settle(user, origin, tabId, dedupeKey, toolName, connect, guide, result, false);
     }
 

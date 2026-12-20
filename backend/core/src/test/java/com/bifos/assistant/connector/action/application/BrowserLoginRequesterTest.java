@@ -149,6 +149,18 @@ class BrowserLoginRequesterTest {
 
 
     @Test
+    @DisplayName("화면에서 로그인 필요를 확인한 요청은 그 맥락을 저장 로그인 판단에 전달한다")
+    void requestedLoginKeepsJudgeContext() {
+        when(relogin.attemptRequested(OWNER.id(), "TAB1", ORIGIN))
+            .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null));
+
+        assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null, true)).isEqualTo(BrowserLoginRequests.RELOGGED);
+
+        verify(relogin).attemptRequested(OWNER.id(), "TAB1", ORIGIN);
+    }
+
+
+    @Test
     @DisplayName("저장한 제공자로 바로 로그인하면 넘어간 방식의 줄 다음에 그 제공자 계정으로 로그인했다는 줄을 남기고, 카드로 간 결과도 넘어간 줄은 남긴다")
     void directLoginNotices() {
         Relogin direct = new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null,

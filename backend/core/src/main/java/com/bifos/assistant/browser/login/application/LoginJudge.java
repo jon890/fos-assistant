@@ -147,6 +147,9 @@ public class LoginJudge {
         if (ask.providerReturned()) {
             context.put("providerReturned", true);
         }
+        if (ask.loginRequested()) {
+            context.put("loginRequested", true);
+        }
         context.put("previousStep", ask.previous() == null ? null : ask.previous().name().toLowerCase(Locale.ROOT));
         context.put("submitted", ask.submitted());
         if (ask.blocked() != null) {

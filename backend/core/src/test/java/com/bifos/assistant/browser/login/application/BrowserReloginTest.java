@@ -29,6 +29,7 @@ import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.ReloginOrder;
+import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
@@ -269,6 +270,8 @@ class BrowserReloginTest {
 
         assertThat(result.reason()).isEqualTo(SavedLoginReason.JUDGED_NOT_LOGIN);
         assertThat(judgedEntries).hasSize(1);
+        assertThat(LoginJudging.ask(judgedEntries.getFirst(), JudgeQuestion.FIRST).loginRequested())
+            .as("명시한 로그인 요청 맥락을 저장 로그인 판단에도 전한다").isTrue();
         verify(saved, never()).record(anyLong(), anyString(), any(), any());
         verify(driver, never()).open(anyLong(), anyString());
         verify(fill, never()).fillAll(any(), any());
