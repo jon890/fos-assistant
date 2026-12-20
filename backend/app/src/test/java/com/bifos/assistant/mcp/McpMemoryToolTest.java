@@ -186,6 +186,7 @@ class McpMemoryToolTest {
                 "agent_plan_start",
                 "agent_report",
                 "ask_user",
+                "agent_ask_answer",
                 "browser_handoff",
                 "payment_orders_report",
                 "follow_up_propose",

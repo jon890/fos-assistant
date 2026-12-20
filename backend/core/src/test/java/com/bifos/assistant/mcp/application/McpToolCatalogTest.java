@@ -41,9 +41,9 @@ class McpToolCatalogTest {
         var tools = McpWorkTools.definitions(settings(20));
         for (String name : List.of("agent_delegate", "agent_delegate_steps")) {
             String text = description(tools, name);
-            assertThat(text).contains(McpWorkTools.LOGIN_FIRST);
+            assertThat(text).contains(McpWorkTools.LOGIN_IN_WORK);
             if (AgentExecution.LAST_CHOICE_INTAKE) {
-                assertThat(text).containsSubsequence(McpWorkTools.PURCHASE_BEFORE_READ, McpWorkTools.LOGIN_FIRST);
+                assertThat(text).containsSubsequence(McpWorkTools.PURCHASE_BEFORE_READ, McpWorkTools.LOGIN_IN_WORK);
             } else {
                 assertThat(text).doesNotContain(McpWorkTools.PURCHASE_BEFORE_READ);
             }
@@ -114,7 +114,7 @@ class McpToolCatalogTest {
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
-            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
+            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),
@@ -140,6 +140,18 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("할 일의 마감 날짜는 현재 날짜를 기준으로 계산할 수 있고 실행 도구를 금지하지 않는다")
+    void describesFollowUpDateWithoutToolRestriction() {
+        LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
+        when(properties.current()).thenReturn(settings(20));
+
+        assertThat(description(catalog(properties).tools(), "follow_up_propose"))
+            .contains("마감 날짜는 현재 날짜를 기준으로 계산한다.")
+            .doesNotContain("execute_code", "terminal");
+    }
+
+
+    @Test
     @DisplayName("맡김 대기 상한이 0 이면 기다리지 않는다는 설명이고, 아니면 그 초까지 기다려 결과를 함께 준다는 설명이다")
     @SuppressWarnings("unchecked")
     void describesDelegateWaitFromCurrentSetting() {
@@ -155,9 +167,9 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("맡기는 두 도구는 합칠 부분이 있으면 같은 에이전트라도 나눠 맡기고, 이름을 말한 맡김도 내 계정 화면을 먼저 읽어 로그인 상태를 보며, 보고 도구는 바꾼 것 없는 일도 부르게 설명한다")
+    @DisplayName("맡기는 두 도구는 합칠 부분이 있으면 같은 에이전트라도 나눠 맡기고, 맡기기 전에 로그인 상태를 보라고 시키지 않으며, 보고 도구는 바꾼 것 없는 일도 부르게 설명한다")
     @SuppressWarnings("unchecked")
-    void describesSplittingLoginFirstAndReportForResearch() {
+    void describesSplittingLoginInsideWorkAndReportForResearch() {
         LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
         when(properties.current()).thenReturn(settings(20));
         var tools = catalog(properties).tools();
@@ -170,8 +182,8 @@ class McpToolCatalogTest {
             .doesNotContain("일 하나를 하나의 에이전트에게 맡길 때 쓴다")
             .contains("맡길 에이전트가 하나여도 agent_delegate_steps 로");
         for (String name : List.of("agent_delegate", "agent_delegate_steps")) {
-            assertThat(description(tools, name)).as("%s 의 맡기기 전 로그인", name)
-                .contains("그 일이 볼 내 계정 화면", "로그인 상태를 확인하지 못했으면 맡기지 말고");
+            assertThat(description(tools, name)).as("%s 의 로그인", name)
+                .contains("일 카드에서 사용자에게 로그인을 받고 이어 간다").doesNotContain("맡기지 말고");
         }
         assertThat(description(tools, McpReportTool.NAME))
             .contains("찾아보기와 정리도 최종 보고에는 summary 와 achieved 를 넣는다");
@@ -266,12 +278,12 @@ class McpToolCatalogTest {
         assertThat(plannedStepFields).containsKeys("summary", "purchase_scope");
         assertThat(((Map<String, Object>)plannedStepFields.get("purchase_scope")).get("enum")).isEqualTo(List.of("LOOKUP", "PREPARE", "BUY"));
         assertThat((Map<String, Object>)schema(planned, "agent_stop").get("properties")).containsKey("work_id");
-        assertThat(description(planned, "agent_delegate_steps")).contains("계획 카드", "서버가 바로 시작");
-        assertThat(description(planned, "agent_delegate_steps")).as("매 실행 목록에 들어가는 첫 문장이 계획 카드를 말한다")
-            .startsWith("Preview a plan for combined steps of one task, browser actions or paid work. ");
+        assertThat(description(planned, "agent_delegate_steps")).contains("서버가 바로 시작한다", "승인을 기다리지 않는다").doesNotContain("먼저 보인다");
+        assertThat(description(planned, "agent_delegate_steps")).as("매 실행 목록에 들어가는 첫 문장이 바로 시작함을 말한다")
+            .startsWith("Delegate a task split into steps, shown on a work card and started right away. ");
         assertThat(description(plain, "agent_delegate_steps")).startsWith("Delegate one user task split into steps to other agents at once. ");
         assertThat(description(planned, "agent_delegate_steps")).contains("고친 글의 원문을 넘겨야 하면 work_id 없이 새 계획을 만든다");
-        assertThat(description(planned, "agent_delegate")).contains("preview 로 계획을 먼저 보인다");
+        assertThat(description(planned, "agent_delegate")).contains("preview 와 purchase_scope 로 맡긴다");
     }
 
 
@@ -312,7 +324,7 @@ class McpToolCatalogTest {
             new McpFileSpaceTools(null, null, null),
             new McpConnectorListTool(mock(ConnectorListing.class)),
             new McpTaskTools(mock(TaskRequests.class), new ServiceTimeProperties("Asia/Seoul")),
-            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul")),
+            new McpFollowUpTools(null, null, null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null),
             new McpMemoryForgetTool(null, null, null, null),
             new McpKnowledgeTools(null, null, null, null),
             new McpConnectorAttachTool(mock(ConnectorAttachRequests.class)),

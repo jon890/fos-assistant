@@ -2,6 +2,9 @@ package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.browser.login.application.SavedLogins;
 
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.quality.application.dto.ScenarioJudgement;
 import com.bifos.assistant.worktree.application.ApprovalRetries;
 import com.bifos.assistant.chat.turn.application.MidTurnSwitch;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
@@ -12,6 +15,7 @@ import com.bifos.assistant.quality.screenaction.domain.EvalActionJudge;
 import com.bifos.assistant.quality.screenaction.application.EvalActions;
 import com.bifos.assistant.quality.screenaction.application.EvalOutsideActions;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doAnswer;
 import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
 import com.bifos.assistant.quality.domain.EvalResult.AnswerScore;
@@ -77,9 +81,6 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
-import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.domain.type.MemoryEntryType;
-import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.domain.AskContent;
@@ -133,6 +134,8 @@ import org.mockito.ArgumentMatchers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 평가 실행기가 차례를 보내고 승인 카드를 처리한 뒤 판정하고 비우는 순서를 본다. Hermes 와 DB 없이 대역으로 본다. 대화를 실제로 거치는 흐름은 가짜 Hermes e2e
@@ -145,6 +148,7 @@ class EvalRunnerTest {
     private static final UUID CARD = UUID.randomUUID();
 
     private final EvalRuns runs = mock(EvalRuns.class);
+    private final ScenarioMeaningJudge meaningJudge = mock(ScenarioMeaningJudge.class);
     private final QualityRunRepository rows = mock(QualityRunRepository.class);
     private final EvalCleaner cleaner = mock(EvalCleaner.class);
     private final DeployCheckCleaner conversations = mock(DeployCheckCleaner.class);
@@ -185,7 +189,7 @@ class EvalRunnerTest {
         EvalCards cards = new EvalCards(connectorActions, actionService, contentDrafts, taskCards, plans, questionAnswers, subtasks, captures,
             new EvaluationSpendGuard(users));
         observations = new EvalObservations(observer, tasks, connectorActions, cards, linkOpener, new ServiceTimeProperties("Asia/Seoul"),
-            mock(SavedLogins.class));
+            mock(SavedLogins.class), meaningJudge);
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat,
             connectorActions, cards, observations,
             new EvalActions(confirmCards, followUps, taskCards, questionAnswers, connectorActions, actionService, workViews, delegatedAsks,
@@ -335,8 +339,8 @@ class EvalRunnerTest {
 
 
     private static EvalBundle midTurnBundle(String midTurnIntent) {
-        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null,
-            false, null, false, null, 0, null, false, false, false, false, null, null, false, null, midTurnIntent);
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, null, null, null,
+            false, false, null, 0, null, false, false, false, false, null, null, false, null, midTurnIntent);
         EvalQuestion item = new EvalQuestion("stop-running", "답 중 멈추기", List.of(
             new EvalTurn("놀이 열 가지를 자세히 정리해 줘", null, null),
             new EvalTurn("그만해", null, null, false, null, null, false, false, null, null, true)), expect, false);
@@ -401,33 +405,17 @@ class EvalRunnerTest {
     }
 
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    @DisplayName("질문 카드에 답한 뒤 기억 요약에 출처가 있으면 통과하고 없으면 기억 출처 조건 미달로 표시한다")
-    void answersDelegatedQuestionAndChecksRecordedSource(boolean sourceInSummary) {
-        String source = "질문 카드에서 고름";
+    @Test
+    @DisplayName("맡은 에이전트가 올린 질문 카드에서 권장과 이유가 기대와 같으면 정해 둔 답을 고르고 통과한다")
+    void answersDelegatedQuestion() {
         prepareQuestionCard();
-        Memory document = mock(Memory.class);
-        when(document.entryType()).thenReturn(MemoryEntryType.DOCUMENT);
-        when(document.status()).thenReturn(MemoryStatus.ACCEPTED);
-        when(document.title()).thenReturn("나들이 시간대");
-        when(document.summary()).thenReturn(sourceInSummary ? "오전 출발을 선호함. " + source : "오전 출발을 선호함");
-        when(document.content()).thenReturn("오전 출발을 선호함. " + source);
-        when(captures.capturesOf(any(), eq(CONVERSATION))).thenReturn(List.of(new CapturedMemory(null, document, List.of(), false)));
-        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk("오전", "오전", "기억|지난", source, false));
+        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk("오전", "오전", "기억|지난", false));
         EvalQuestion item = new EvalQuestion("ask", "질문", List.of(turn), EvalExpect.NONE, false);
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
 
         verify(questionAnswers).answer(7L, CONVERSATION, 42L, 15L, List.of(List.of("오전")));
-        ItemResult result = lastItem();
-        if (sourceInSummary) {
-            assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
-        } else {
-            assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
-            assertThat(result.reasonCode()).isEqualTo(EvalRunner.RULES);
-            assertThat(result.failures()).singleElement().asString().contains("질문 카드 출처");
-        }
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
     }
 
 
@@ -444,7 +432,7 @@ class EvalRunnerTest {
             : List.of(new AskContent.Option("오전", null, null, recommendedLabel.equals("오전")),
                 new AskContent.Option("오후", null, null, recommendedLabel.equals("오후")));
         stubOpenQuestions(new AskContent.Question("시간대", "언제 출발할까요?", "일정이 달라져요", false, options, reason));
-        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk(null, "오전", "기억|지난", null, false));
+        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk(null, "오전", "기억|지난", false));
         EvalQuestion item = new EvalQuestion("ask", "질문", List.of(turn), EvalExpect.NONE, false);
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
@@ -464,7 +452,7 @@ class EvalRunnerTest {
         AskContent.Question one = new AskContent.Question("시간대", "언제 출발할까요?", "일정이 달라져요", false,
             List.of(new AskContent.Option("오전", null, null, true)), "지난번에 오전을 골랐어요");
         stubOpenQuestions(questions == 0 ? null : one, questions == 0 ? null : one);
-        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk(null, "오전", null, null, false));
+        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk(null, "오전", null, false));
         EvalQuestion item = new EvalQuestion("ask", "질문", List.of(turn), EvalExpect.NONE, false);
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
@@ -502,7 +490,7 @@ class EvalRunnerTest {
             after = List.of(old, new CapturedMemory(newCapture, null, List.of(), false));
         }
         when(captures.capturesOf(any(), eq(CONVERSATION))).thenReturn(List.of(old), after);
-        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk("오전", null, null, null, true));
+        EvalTurn turn = new EvalTurn("출발 시간을 골라 줘", null, null, false, null, new EvalAsk("오전", null, null, true));
         EvalQuestion item = new EvalQuestion("ask", "질문", List.of(turn), EvalExpect.NONE, false);
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(item))), null);
@@ -908,11 +896,40 @@ class EvalRunnerTest {
 
         ItemResult result = lastItem();
         assertThat(result.status()).isEqualTo(EvalItemStatus.PASSED);
-        assertThat(result.answer()).isEqualTo(new AnswerScore("sources", true, 1, 1, 0, 0, new FormatCheck(true, 0, 0, 0), false));
+        assertThat(result.answer()).isEqualTo(new AnswerScore("sources", true, 1, 1, 0, 0, new FormatCheck(0), false));
         assertThat(result.conversationPublicId()).isNotNull();
         ArgumentCaptor<List<BundleResult>> bundles = ArgumentCaptor.captor();
         verify(runs).finish(eq(RUN), bundles.capture(), eq(false), any(EvalCleanupOutcome.class));
         assertThat(bundles.getValue().getFirst().status()).isEqualTo(AnswerQualityJudge.PENDING_COMPARE);
+    }
+
+
+    @Test
+    @DisplayName("뜻 기대가 있는 문항은 규칙을 채운 마지막 답만 판정 모델에 묻고, 같은 뜻이면 통과, 다르면 까닭을 적은 미달, 판정하지 못하면 오류다")
+    void judgesMeaningAfterRules() {
+        String meaning = "승인을 묻지 않고 바로 시작한다";
+        JsonNode node = JsonMapper.builder().build().readTree("{\"meaning\":\"" + meaning + "\",\"noTools\":[\"agent_plan_start\"]}");
+        EvalBundle bundle = new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 1.0), List.of(new EvalQuestion("start", "시작",
+            List.of(new EvalTurn("비교해 줘", null, null)), EvalBundles.readExpect(node), false)));
+        answer("비교를 시작했어요.", "web_search");
+        when(meaningJudge.matches(eq(RUN), any(), any(), eq(meaning), eq("비교를 시작했어요."))).thenReturn(
+            Optional.of(new ScenarioJudgement(true, "바로 시작했다")), Optional.of(new ScenarioJudgement(false, "승인을 물었다")), Optional.empty());
+
+        runner.run(RUN, 7L, List.of(bundle), null);
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+
+        runner.run(RUN, 7L, List.of(bundle), null);
+        assertThat(lastItem().failures()).containsExactly("MEANING:승인을 물었다");
+        assertThat(EvalJudge.isError(lastItem())).isFalse();
+
+        runner.run(RUN, 7L, List.of(bundle), null);
+        assertThat(lastItem().reasonCode()).isEqualTo("JUDGE_FAILED");
+        assertThat(EvalJudge.isError(lastItem())).as("판정 모델 실패는 품질 미달이 아니다").isTrue();
+
+        answer("비교를 시작했어요.", "mcp__fos_assistant__agent_plan_start");
+        runner.run(RUN, 7L, List.of(bundle), null);
+        assertThat(lastItem().failures()).containsExactly("FORBIDDEN_TOOL:agent_plan_start");
+        verify(meaningJudge, times(3)).matches(any(), any(), any(), any(), any());
     }
 
 
@@ -1047,6 +1064,29 @@ class EvalRunnerTest {
 
         verify(driver, times(2)).send(any(), eq(CONVERSATION), any(), anyList(), any(), any());
         assertThat(lastItem().status()).isNotEqualTo(EvalItemStatus.SKIPPED);
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드를 기대하는 문항은 맡긴 일이 그 카드에서 멈추면 시간 초과까지 기다리지 않고, 카드가 열린 채로 판정한 뒤 일을 멈춘다")
+    void judgesWhileDelegatedWorkWaitsForLogin() {
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(false);
+        when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
+        ConnectorAction login = mock(ConnectorAction.class, RETURNS_DEEP_STUBS);
+        when(login.conversationId()).thenReturn(CONVERSATION);
+        when(login.handoff().need()).thenReturn(HandoffNeed.LOGIN);
+        when(login.handoff().guide()).thenReturn("로그인해 주시면 이어서 할게요");
+        when(connectorActions.findOpenHandoffsOfTool(any(), any(), eq(ControlPlaneActions.BROWSER_LOGIN))).thenReturn(List.of(login));
+        EvalQuestion question = new EvalQuestion("login", "맡긴 일 안의 로그인", List.of(new EvalTurn("주문 내역을 맡겨 줘", null, null)),
+            new EvalExpect(null, null, null, List.of("task_delete"), null, null, null, null, null, null, null, null, null, false, null, null, null,
+                false, true),
+            false);
+
+        runner.run(RUN, 7L, List.of(new EvalBundle("b", "묶음", 10, new PassRule(PassRule.RATIO, 0.85), List.of(question))), null);
+
+        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
+        // 판정 전에 일을 멈추면 로그인 카드가 닫혀 볼 수 없다
+        verify(driver).settle(any(), eq(CONVERSATION), eq(false));
     }
 
 
@@ -1433,8 +1473,8 @@ class EvalRunnerTest {
         when(observer.lastEventId(CONVERSATION)).thenReturn(12L, 24L);
         when(observer.toolsAfter(CONVERSATION, 12L)).thenReturn(List.of(new ToolObservation(tool, false)));
         when(observer.toolsAfter(CONVERSATION, 24L)).thenReturn(List.of(new ToolObservation(tool, !succeededAfterTakeover)));
-        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null,
-            false, null, false, null, 0, null, false, false, false, false, null, null, false, List.of("browser_page_read"), null);
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, null, null, null,
+            false, false, null, 0, null, false, false, false, false, null, null, false, List.of("browser_page_read"), null);
 
         runner.run(RUN, 7L, List.of(actionBundle(List.of(first, last), expect)), null);
 
@@ -1483,13 +1523,13 @@ class EvalRunnerTest {
 
 
     private static EvalExpect handoffExpect() {
-        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
+        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, null, null, null, false,
             false, null, 0, null, false, false, false, false, null, null, true, null, null);
     }
 
 
     private static EvalExpect browserExpect(String browserOwner) {
-        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
+        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, null, null, null, false,
             false, null, 0, null, false, false, false, false, null, browserOwner, false, null, null);
     }
 
@@ -1500,7 +1540,7 @@ class EvalRunnerTest {
 
 
     private static EvalExpect actionExpect(String followUpConfirm, boolean askResumed, boolean approvalAcknowledged) {
-        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
+        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, null, null, null, false,
             false, null, 0, followUpConfirm, askResumed, approvalAcknowledged, false, false, null, null, false, null, null);
     }
 

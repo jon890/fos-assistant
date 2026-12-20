@@ -26,7 +26,16 @@ public interface LoginJudgeExecutionRepository extends Repository<LoginJudgeMark
     int markPurged(@Param("id") Long id, @Param("at") Instant at);
 
 
-    /** 그 profile 에서 두 session 가운데 하나라도 판단 실행의 session 인가. 실행 줄의 상태는 보지 않는다. {@code (hermes_session_id, status)} 색인을 탄다. */
+    /** session 이 고유한 판단 실행의 번호를 읽는다. 늦게 온 도구 기록도 같은 실행으로 해석한다. */
+    @Query(value = """
+        select id from agent_execution
+        where hermes_session_id in (:rootSessionId, :sessionId) and profile_name = :profileName and login_judge = true
+        """, nativeQuery = true)
+    List<Long> findJudgeSessionIds(@Param("profileName") String profileName, @Param("rootSessionId") String rootSessionId,
+        @Param("sessionId") String sessionId);
+
+
+    /** 그 profile 에서 두 session 가운데 하나라도 판단 실행의 session 인가. 실행 줄의 상태는 보지 않는다. */
     @Query(value = """
         select count(*) from agent_execution
         where hermes_session_id in (:rootSessionId, :sessionId) and profile_name = :profileName and login_judge = true

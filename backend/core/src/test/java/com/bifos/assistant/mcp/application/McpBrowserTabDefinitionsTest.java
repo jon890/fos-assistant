@@ -39,12 +39,12 @@ class McpBrowserTabDefinitionsTest {
 
 
     @Test
-    @DisplayName("이전 구매는 사람에게 주문서를 넘기고 마지막 선택으로 승인한 구매만 제출 계약을 따르도록 안내한다")
+    @DisplayName("새 구매 계획은 자동 시작하고 마지막 선택으로 승인한 구매만 제출 계약을 따르도록 안내한다")
     void explainsHowToStartPurchasePlan() {
         var resources = new McpBrowserTabDefinitions();
 
         assertThat(resources.text(BrowserToolText.NOTICE_PAGE))
-            .contains("새 구매 요청은", "agent_delegate_steps", "구매 계획 카드", "사람이 카드의 이대로 시작을 누른 뒤",
+            .contains("새 구매 요청은", "agent_delegate_steps", "구매 계획 카드", "서버가 바로 주문 준비를 시작한다",
                 "purchase_available", "purchase_not_granted", "기존 구매 방식의 주문서에서는", "마지막 선택 방식으로 구매를 승인받은 주문은",
                 "주문서 준비만 맡겼으면 제출하지 않는다");
     }

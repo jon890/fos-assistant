@@ -189,8 +189,8 @@ def _connector_tools(declared: dict, verify_tool: str, option_tools: set, mcp_se
         grant = approval == "required" and declared_tool.get("grant") is not False
         # 밖으로 나가는지를 빠뜨린 쓰기를 거짓으로 채우면 만든 사람이 판단하지 않은 도구가 나가지 않는 도구로 읽힌다.
         # 늘 승인을 받는 도구는 허락으로 풀리지 않아 그 칸이 판정을 바꾸지 않으므로 묻지 않는다.
-        if risk != "READ" and approval == "required" and "outbound" not in declared_tool:
-            raise ValueError("READ 가 아닌 required 도구는 outbound 를 true 나 false 로 선언한다")
+        if risk != "READ" and approval != "always" and "outbound" not in declared_tool:
+            raise ValueError("READ 가 아니고 approval 이 always 가 아닌 도구는 outbound 를 true 나 false 로 선언한다")
         outbound = declared_tool.get("outbound", False)
         if type(outbound) is not bool:
             raise ValueError("outbound 는 true 나 false 다")

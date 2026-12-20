@@ -69,7 +69,7 @@ connectors/<id>/
 | 메일 같은 사용자 데이터를 지우거나 되돌리기 어렵게 바꾼다 | 도구를 만들지 않는다 |
 | 돈이 움직인다 | 도구를 만들지 않는다 |
 
-- **쓰는 도구는 모두 승인을 받는다.** `WRITE` 의 하한이 `required` 다
+- **일반 쓰기의 기본은 승인 필요다.** 계정 안에서 되돌릴 수 있는 `WRITE` 에 명시적으로 `approval: none` 을 선언할 수 있다. 계정 밖으로 보내는 도구와 민감하거나 되돌리기 어려운 도구의 승인 하한은 유지한다
 - **`READ` 가 아닌 도구는 `outbound` 를 참이나 거짓으로 적는다.** 밖으로 나가는지를 만든 사람이 도구마다 판단했다는 표시다. 참이면 `"grant": false` 여야 한다
 - **한 대화에서 계속 허용해도 되는 도구만 `"conversation_grant": true` 를 적는다.** 적지 않은 도구는 승인 카드에 「이 대화에서 계속 허용」 이 없고 매번 묻는다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 적을 수 있다. 열 때는 대화 안에서 여러 번 불려도 그 위험을 감당할 수 있는 까닭을 플러그인 문서에 적는다([ADR-20261012 / conversation-grant](../docs/adr/ADR-20261012-conversation-grant.md))
 - **밖으로 나가는 도구는 `"grant": false` 를 기본으로 한다.** 외부의 글을 읽는 에이전트가 속았을 때 사람이 보지 않은 것이 나가지 않게 한다([ADR-065](../docs/adr/ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md)). 참으로 두려면 그 까닭을 PR 에 적는다
@@ -472,6 +472,7 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `owner_output_env` | 선택. 목록 도구가 계산할 데이터를 파일로 쓸 디렉터리를 받을 env 이름 하나. 바인딩 설치가 그 에이전트 실행 공간에 읽기 전용으로 붙는 그 profile 의 플러그인 출력 디렉터리를 넣는다. 실행 공간 정책에 `connector_output_root` 가 없으면 빈 값이다([ADR-20261008 / connector-output-files](../hermes/docs/adr/ADR-20261008-connector-output-files.md)) |
 | `owner_browser_env` | 선택. 사용자 브라우저를 쓰는 플러그인이 중계 주소를 받을 env 이름 하나. 바인딩 설치는 그 바인딩의 표식 주소를, 확인 도구와 선택지 호출은 요청자의 호출 표식 주소를 넣는다. 중계가 꺼졌으면 빈 값이다([ADR-20261008 / browser-gateway-token](../backend/docs/adr/ADR-20261008-browser-gateway-token.md)) |
 | `owner_browser_login_url` | 선택. `owner_browser_env` 가 있을 때만 받는다. 사용자가 브라우저에서 로그인할 곳이다. 외부 서비스 연결 화면은 이 주소로 로그인 링크를 그리지 않는다. `https://` 로 시작하고 512자 이하이며 빈칸과 제어 문자가 없다 |
+| `retired_owner_browser_env` | 선택. 브라우저를 범용 도구로 옮긴 로컬 플러그인이 이전에 쓰던 `owner_browser_env` 이름 하나. 현재 쓰는 env 와 겹칠 수 없다. 대시보드가 기동할 때 소유 기록과 서버 설정을 확인해 이 중계 주소만 빼고 남은 도구의 대응을 다시 만든다 |
 | `owned_sites` | 선택. 그 서비스 전체를 공식 길로 맡는 플러그인이 맡는 소문자 호스트 목록(20개 이하). 적은 호스트와 그 아래 호스트를 맡고, 대화의 사이트 연결은 그 사이트로 브라우저를 열지 않고 이 플러그인으로 보낸다. `owner_browser_env` 와 함께 쓰지 않는다. 틀리면 이 칸만 버리고, 두 플러그인이 같은 호스트를 적으면 둘 다 그 호스트를 뺀다([ADR-20261203 / plugin-owned-sites](../docs/adr/ADR-20261203-plugin-owned-sites.md)) |
 | `single_binding` | 선택 boolean. 참이면 사용자의 그 연결은 에이전트 하나에만 붙는다. 없으면 거짓이다. 서비스가 계정마다 유효한 토큰을 하나만 두어 바인딩끼리 토큰을 깨는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](../docs/adr/ADR-20261008-connector-binding-guards.md)) |
 | `sandbox_required` | 선택 boolean. 참이면 실행 공간 정책이 적용되는 profile 에만 붙는다. 없으면 거짓이다. 키에 권한 범위가 없어 셸이 읽으면 안 되는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](../docs/adr/ADR-20261008-connector-binding-guards.md)) |

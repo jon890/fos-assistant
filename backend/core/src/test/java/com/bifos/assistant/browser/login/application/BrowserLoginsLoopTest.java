@@ -116,7 +116,7 @@ class BrowserLoginsLoopTest {
     @Test
     @DisplayName("제출 뒤 판단이 끝이라고 보면 작업 탭을 다시 판정하지 않고 끝내며 기억한 작업 주소로 돌아가기를 한 번 부른다")
     void judgedDoneFinishesWithoutWorkTabCheck() {
-        answer.set("{\"login\": false}");
+        answer.set("{\"login\": false, \"done\": true}");
         // 작업 주소를 열지 못해도 끝을 뒤집지 않는다. 비서가 다음 화면에서 로그인을 다시 보면 고리를 처음부터 연다
         when(driver.resumeWork(anyLong(), any())).thenReturn(false);
         LoginEntry entry = submittedEntry();
@@ -186,7 +186,7 @@ class BrowserLoginsLoopTest {
 
         // 휴대폰에서 승인해 로그인 탭이 서비스 화면으로 넘어갔다
         screen(2);
-        answer.set("{\"login\": false}");
+        answer.set("{\"login\": false, \"done\": true}");
         finish.confirmApproval(OWNER, key, null, null);
 
         assertThat(entry.finished).isTrue();

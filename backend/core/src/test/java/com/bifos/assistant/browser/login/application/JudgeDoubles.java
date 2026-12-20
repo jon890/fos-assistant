@@ -38,6 +38,8 @@ final class JudgeDoubles {
         }
     };
 
+    /** 판단이 유지 선택과 유지 단추를 누를 때 쓰는 드라이버다. */
+    final BrowserLoginDriver keepDriver = mock(BrowserLoginDriver.class);
     /** 판단 실행이 돌려줄 답이다. null 이면 실행 실패다. */
     final AtomicReference<String> answer = new AtomicReference<>();
     /** 받은 판단 실행이다. */
@@ -49,7 +51,7 @@ final class JudgeDoubles {
 
 
     LoginJudging judging(LoginScreens elements, LoginCards cards, Clock clock) {
-        return new LoginJudging(elements, new LoginJudge(port), cards, NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
+        return new LoginJudging(elements, new LoginJudge(port), cards, NOW, JudgeDoubles.accountPicks(), keepDriver, clock);
     }
 
 
@@ -80,6 +82,6 @@ final class JudgeDoubles {
 
     /** 계정 고르기 기억을 실제 HMAC 대역으로 만드는 부품이다. */
     static AccountPicks accountPicks() {
-        return new AccountPicks(userMacs(), mock(SavedLogins.class), mock(SavedLoginWorkLogs.class), mock(LoginScreens.class));
+        return new AccountPicks(userMacs(), mock(SavedLogins.class), mock(LoginScreens.class));
     }
 }

@@ -10,10 +10,10 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
- * 도구 호출이 다룬 호스트나 읽은 작업 지식의 제목을 작업 과정에 붙인다.
+ * 도구 호출이 다룬 호스트, 읽은 작업 지식의 제목, 서버가 정한 도구 상태를 작업 과정에 붙인다.
  *
  * <p>MCP 도구가 Hermes 의 도구 호출 번호로 적고, 실행 사건을 받는 쪽이 그 호출의 끝 사건에 도구 줄의 {@code detail} 로 붙인다({@link #withSite}).
- * 사건 스트림이 브라우저 도구의 원래 {@code detail} 을 버리므로 이 표에 적힌 사이트나 간편인증 판정만 남는다. 프로세스 안의 표이고 최근
+ * 사건 스트림이 브라우저와 할 일 도구의 원래 {@code detail} 을 버리므로 이 표에 적힌 사이트나 서버 판정만 남는다. 프로세스 안의 표이고 최근
  * {@value #MAX_ENTRIES} 건만 둔다. 전체 주소와 화면 글은 받지 않는다. 작업 지식은 저장소의 사이트와 절 제목만 받는다.
  */
 @Component
@@ -32,8 +32,8 @@ public class BrowserToolSites {
     private final Map<String, String> sites = recent();
     /** 진행 중 답의 도구 줄에만 싣는 까닭 종류다. 저장하지 않는다. */
     private final Map<String, BrowserWaitDetail> kinds = recent();
-    /** 중계 도구로 불러도 사이트와 섞이지 않게 간편인증 판정을 따로 둔다. */
-    private final Map<String, String> authDecisions = recent();
+    /** 중계 도구로 불러도 사이트와 섞이지 않게 서버가 정한 상태를 따로 둔다. */
+    private final Map<String, String> decisions = recent();
 
 
     private static <T> Map<String, T> recent() {
@@ -48,9 +48,22 @@ public class BrowserToolSites {
 
     /** 서버가 정한 간편인증 상태와 사유만 받는다. 화면 글과 인자, 결과 원문은 받지 않는다. */
     public void recordSimpleAuth(Long executionId, String toolCallId, String decision) {
+        recordDecision(executionId, toolCallId, decision);
+    }
+
+
+    /** 할 일 제목과 본문은 받지 않고 성공한 끝내기 도구의 정해진 상태만 남긴다. */
+    public void recordFollowUpDone(Long executionId, String toolCallId, String status) {
+        if (WithheldToolContent.followUpDoneStatus(status)) {
+            recordDecision(executionId, toolCallId, status);
+        }
+    }
+
+
+    private void recordDecision(Long executionId, String toolCallId, String decision) {
         if (executionId != null && toolCallId != null && !toolCallId.isBlank()) {
-            synchronized (authDecisions) {
-                authDecisions.put(key(executionId, toolCallId), decision);
+            synchronized (decisions) {
+                decisions.put(key(executionId, toolCallId), decision);
             }
         }
     }
@@ -105,16 +118,17 @@ public class BrowserToolSites {
 
 
     /**
-     * 간편인증 끝 사건에는 서버 판정을 붙인다. 그 밖의 브라우저나 작업 지식 읽기의 끝 사건이면 {@code detail} 을 그 실행의 그 호출에 적힌 사이트로 바꾼다. 적힌 것이 없으면 비운다. 다른 사건은 그대로 돌려준다.
+     * 간편인증과 할 일 끝내기의 끝 사건에는 서버 판정을 붙인다. 그 밖의 브라우저나 작업 지식 읽기의 끝 사건이면 {@code detail} 을 그 실행의 그 호출에 적힌 사이트로 바꾼다. 적힌 것이 없으면 비운다. 다른 사건은 그대로 돌려준다.
      */
     public RunEvent withSite(Long executionId, RunEvent event) {
         if (event.kind() != RunEventKind.TOOL_COMPLETED) {
             return event;
         }
         String detail;
-        if (WithheldToolContent.simpleAuth(event.toolName()) || "tool_call".equals(event.toolName())) {
-            synchronized (authDecisions) {
-                detail = event.toolCallId() == null ? null : authDecisions.get(key(executionId, event.toolCallId()));
+        if (WithheldToolContent.simpleAuth(event.toolName()) || WithheldToolContent.followUpDone(event.toolName())
+            || "tool_call".equals(event.toolName())) {
+            synchronized (decisions) {
+                detail = event.toolCallId() == null ? null : decisions.get(key(executionId, event.toolCallId()));
             }
             if (detail == null && "tool_call".equals(event.toolName())) {
                 return event;

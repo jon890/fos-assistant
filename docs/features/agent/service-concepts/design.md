@@ -79,7 +79,7 @@
 | 결과 | JSON 배열. 항목마다 `id`, `title`, `connected`(내 연결 상태가 `READY` 인가. 확인 중인 `PENDING` 은 아직 연결되지 않은 것으로 본다), `thisAgent`, `link`. `thisAgent` 는 이 실행의 에이전트에 붙은 상태로 `none`(안 붙음), `ready`(바인딩이 `READY` 이고 재시작 대기가 아님, 지금 쓸 수 있다), `pending`(붙었지만 반영이나 관리자 확인을 기다린다) 중 하나다. 연결 화면의 "붙음" 과 "붙이는 중" 과 같은 나눔이다([`connector.md`](../../connectors/connector/flow.md)) |
 | `link` | `/connections/{id}`. 이 실행의 에이전트가 요청자가 주인인 비공개 에이전트면 `?agent=<code>` 를 붙인다(DECISION22) |
 | 넣지 않는 것 | 설명, 입력 칸, 도구 목록, 다른 에이전트의 바인딩, 사용 불가 항목(카탈로그에서 빠진 연결) |
-| 먼저 살펴보기 | 읽기 도구라 `CHECK_TREE_TOOLS` 에 넣는다 |
+| 먼저 살펴보기 | 읽기 도구를 받는다 |
 | 원본 | `ConnectorConnectionService.catalog(user)`. 이 실행의 에이전트는 `McpCaller.originExecution()` 의 에이전트다 |
 
 이 목록은 현재 제공하는 플러그인만 담는다. 예전 연결 기록은 외부 서비스 연결 화면에서 확인한다. 사이트 연결 요청은 목록에 해당 플러그인이 없어도 공식 웹 주소로 `service_connect` 를 불러 이어 간다.
@@ -158,8 +158,8 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | 도구 | 먼저 살펴보기(사건 살펴보기 포함) |
 | --- | --- |
 | `task_list` | 읽기라 늘 받는다 |
-| `task_delete` | 카드만 띄우므로 늘 받는다(DECISION32) |
-| `task_create`, `task_update`, `task_set_state` | 그 살펴보기의 `writes_allowed` 가 참일 때만 받는다. 받는 조건에 점검 대화를 보지 않는다. 만든 작업의 결과는 위 「만들 때 정하는 값」 대로 그 실행의 대화(점검 대화)에 쌓인다 |
+| `task_delete` | 승인 필요한 도구라 거절하며 승인 카드도 만들지 않는다(DECISION32) |
+| `task_create`, `task_update`, `task_set_state` | 승인 없는 동작이라 받는다. 요청자의 권한을 확인한다. 만든 작업의 결과는 위 「만들 때 정하는 값」 대로 그 실행의 대화(점검 대화)에 쌓인다 |
 
 예약 작업의 실행과 맡긴 실행은 사람이 보낸 실행과 같다(DECISION10). 맡긴 실행이 만든 작업은 맡겨진 에이전트로 돌고 매번 새 대화다.
 
@@ -217,8 +217,8 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | 도구 | 먼저 살펴보기(사건 살펴보기 포함) |
 | --- | --- |
 | `follow_up_propose`, `follow_up_list` | 늘 받는다. 살펴보기 트리의 할 일은 `requested` 와 관계없이 제안이다 |
-| `memory_forget` | 받지 않는다. 먼저 살펴보기는 기억을 쓰지 않는다([기억 저장 기준 스펙](../../memory/memory-capture-rules/spec.md) DECISION49, [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md)). 처음에는 카드만 띄우므로 늘 받았다(스펙 DECISION32) |
-| `follow_up_done` | 바로 바꾸는 도구라 `writes_allowed` 가 참일 때만 받는다(스펙 REQ10). 받더라도 살펴보기 트리는 바로 바꾸는 실행이 아니라 상태를 바꾸지 않는다 |
+| `memory_forget` | 살펴보기에서는 거절한다. 지우기는 사람의 질문 원문에 지우라는 말이 있을 때만 허용한다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md)) |
+| `follow_up_done` | 호출은 받지만 사람이 직접 시킨 일 또는 확인 카드 경로를 따르므로 살펴보기에서는 상태를 바꾸지 않는다 |
 
 ## PR4 연결 붙이기 승인 카드
 
@@ -278,7 +278,7 @@ PR2 의 Control Plane 승인 줄과 같다(위 「지우기 승인 카드」). �
 
 ### 먼저 살펴보기에서 받는 PR4 도구
 
-`connector_attach` 는 카드만 띄우므로 늘 받는다(스펙 DECISION32). 살펴보기의 에이전트가 요청자의 비공개 에이전트가 아니면 위 표의 2나 3으로 끝난다.
+`connector_attach` 는 승인 필요한 도구라 먼저 살펴보기에서 거절하고 카드를 만들지 않는다(스펙 DECISION32).
 
 ## 실패와 일관성
 

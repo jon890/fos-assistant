@@ -8,7 +8,7 @@ package com.bifos.assistant.connector.connection.domain.type;
 public enum ToolRisk {
     READ(ToolApproval.NONE, ToolApproval.NONE),
     SENSITIVE(ToolApproval.REQUIRED, ToolApproval.REQUIRED),
-    WRITE(ToolApproval.REQUIRED, ToolApproval.REQUIRED),
+    WRITE(ToolApproval.REQUIRED, ToolApproval.NONE),
     DESTRUCTIVE(ToolApproval.ALWAYS, ToolApproval.ALWAYS),
     FINANCIAL(ToolApproval.ALWAYS, ToolApproval.ALWAYS),
     /**

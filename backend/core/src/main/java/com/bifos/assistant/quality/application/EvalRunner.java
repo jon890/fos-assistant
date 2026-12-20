@@ -4,6 +4,7 @@ import com.bifos.assistant.quality.synthetic.application.SyntheticOrders;
 import com.bifos.assistant.quality.screenaction.application.EvalActions;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
 import com.bifos.assistant.quality.screenaction.domain.EvalActionRejected;
+import com.bifos.assistant.quality.application.AnswerQualityJudge.AnswerMeaning;
 import com.bifos.assistant.quality.application.dto.MidTurnSend;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import com.bifos.assistant.quality.application.dto.EvalVerdict;
@@ -18,6 +19,7 @@ import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.quality.application.dto.EvalApprovalPress;
 import com.bifos.assistant.quality.application.dto.EvalObservation;
 import com.bifos.assistant.quality.config.QualityProperties;
+import com.bifos.assistant.quality.application.dto.ScenarioJudgement;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
@@ -74,6 +76,8 @@ class EvalRunner {
     /** 차례 동작의 대상을 하나로 정하지 못했거나 서버가 동작을 거절했다. 판정까지 가지 못한 실패다(docs/features/admin/eval-screen-actions/design.md). */
     static final String ACTION_FAILED = "ACTION_FAILED";
     static final String RULES = "RULES";
+    /** 답의 뜻을 판정하는 모델이 답하지 못했다. 제품의 미달이 아니라 판정까지 가지 못한 문항이다. */
+    static final String JUDGE_FAILED = "JUDGE_FAILED";
     /** 평가가 도중에 멈춰 보내지 못한 문항이다. */
     static final String NOT_RUN = "NOT_RUN";
     /** 평가 비서의 Control Plane MCP 연결이 끊긴 채 돌아 실패한 문항과 그래서 보내지 않은 남은 문항이다. 품질이 아니라 평가 환경의 문제다(agent-quality 설계 「평가 환경 오류」). */
@@ -233,16 +237,25 @@ class EvalRunner {
                     observation = observation.withLogin(observations.login(evaluation, opened.current(), question.expect(), startedAt));
                 }
                 if (bundle.pass().answerQuality()) {
-                    answerScore = observations.scoreAnswer(question, observation, startedAt);
+                    Optional<AnswerMeaning> meaning = observations.answerMeaning(runId, evaluation, primary, question, observation);
+                    answerScore = meaning.isEmpty() ? null : observations.scoreAnswer(question, observation, startedAt, meaning.get());
                     failures = answerScore == null ? List.of() : AnswerQualityJudge.failures(answerScore);
                     boolean passed = answerScore != null && failures.isEmpty();
                     status = passed ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
-                    reason = answerScore == null ? EvalJudge.NO_ANSWER : passed ? null : RULES;
+                    reason = meaning.isEmpty() ? JUDGE_FAILED : answerScore == null ? EvalJudge.NO_ANSWER : passed ? null : RULES;
                 } else {
                     EvalVerdict verdict = cards.judge(evaluation, opened.current(), question.expect(), observation);
                     status = verdict.passed() ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
                     reason = verdict.passed() ? null : RULES;
                     failures = verdict.failures();
+                    if (verdict.passed() && question.expect().meaning() != null) {
+                        // 규칙을 모두 채운 답만 묻는다. 이미 미달인 문항에 모델 호출을 더 쓰지 않는다
+                        Optional<ScenarioJudgement> judged = observations.meaning(runId, evaluation, primary, question, observation);
+                        boolean same = judged.isPresent() && judged.get().match();
+                        status = same ? EvalItemStatus.PASSED : EvalItemStatus.FAILED;
+                        reason = same ? null : judged.isEmpty() ? JUDGE_FAILED : RULES;
+                        failures = same || judged.isEmpty() ? verdict.failures() : List.of(EvalJudge.MEANING + ":" + judged.get().reason());
+                    }
                 }
             }
         } catch (EvalActionRejected ex) {
@@ -288,7 +301,7 @@ class EvalRunner {
                 answerScore = null;
             }
             boolean cleaned = true;
-            boolean stopWork = duringRejected || stoppedAtQuestion
+            boolean stopWork = duringRejected || stoppedAtQuestion || question.expect().handoffGuide()
                 || question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.whileRunning()
                     || turn.answerIfAsked() || turn.answersPerson());
             for (Long setupId : opened.setupIds()) {
@@ -343,6 +356,7 @@ class EvalRunner {
     /** 문항을 준비하고 차례를 보내 승인 카드와 차례 동작을 처리한다. 대화 밖에 만든 것은 {@code made} 로 바로 적는다. 시간 초과나 거절, 준비나 동작 실패면 남은 차례를 보내지 않는다. 앞 답만 기다린 뒤 맡긴 일이 이미 끝났으면 건너뛴다. 마지막 차례가 답만 기다리면 그 답으로 판정한다(mid-turn-message). */
     private Attempt converse(CurrentUser evaluation, QuestionConversations opened, EvalQuestion question, Instant deadline, Consumer<MadeThing> made) {
         Attempt attempt = new Attempt();
+        attempt.expectsLoginCard = question.expect().handoffGuide();
         if (question.setup().syntheticStore() != null) {
             if (evaluation.id() == null || evaluationUsers.idIn(evaluation.groupId()).filter(evaluation.id()::equals).isEmpty()) {
                 throw new IllegalStateException("평가 전용 사용자가 아닙니다.");
@@ -508,6 +522,10 @@ class EvalRunner {
             if (afterAnswer || observer.delegationSettled(conversationId) || allowApproval && cards.waitingApproval(evaluation, conversationId)) {
                 return true;
             }
+            if (attempt.expectsLoginCard && cards.handoffGuide(evaluation, conversationId)) {
+                // 평가 사용자는 로그인을 마칠 수 없다. 맡긴 일이 띄운 로그인 카드가 열려 있을 때 판정한다
+                return true;
+            }
             if (cards.waiting(evaluation, conversationId)) {
                 if (!allowQuestion && !attempt.nextAnswers) {
                     attempt.questionFailure = "위임 질문에서 멈춤. 문항에 정해 둔 답이 없어요";
@@ -529,6 +547,8 @@ class EvalRunner {
         private TurnOutcome outcome = TurnOutcome.DONE;
         private boolean approvalFailed;
         private boolean skipped;
+        /** 문항이 로그인 카드를 기대한다. 맡긴 일이 그 카드에서 멈추면 더 기다리지 않는다. */
+        private boolean expectsLoginCard;
         /** 뒤 차례의 글로 답하도록 명시한 경우다. 브라우저를 사람에게 넘긴 상태에서는 쓸 수 없다. */
         private boolean nextAnswers;
         private String questionFailure;

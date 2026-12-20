@@ -44,7 +44,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 맡길 일 탭의 "비서의 제안" 이다(docs/features/agent/task-catalog/design.md 의 「제안의 하루와 상태(PR3)」, 「숨기기와 시작 기록(PR3)」).
+ * 할 일 화면 추천 탭의 "비서의 제안" 이다(docs/features/agent/task-catalog/design.md 의 「제안의 하루와 상태(PR3)」, 「숨기기와 시작 기록(PR3)」).
  *
  * <p>그날 줄은 요청자의 비서 제안 살펴보기 줄 가운데 시작이 그날 04:00(서비스 시간대) 뒤인 마지막 줄이다. 상태 읽기는 실행을 열지 않는다. 준비 요청은 그날 줄이 없거나 실패한
  * 때만 배경 작업에 실행을 맡기고 바로 {@code PREPARING} 을 돌려준다. 배경 작업이 살펴보기 줄을 저장하기 전에도 상태 읽기가 {@code PREPARING} 이게 연 사용자를

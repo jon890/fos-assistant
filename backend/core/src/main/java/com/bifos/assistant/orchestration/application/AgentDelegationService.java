@@ -332,8 +332,7 @@ public class AgentDelegationService {
             throw ex;
         }
         boolean checkTree = checkGuard.isCheckTree(origin);
-        // 사건 실행과 처음 채우기 트리는 맡기지 않는다. 브리핑은 판정 plugin 이 있는 전문 에이전트에, 단추와 매일 깨우기는 판정 plugin 이 있는
-        // 에이전트에 지금의 상한 안에서 맡긴다(스펙 open-agent-tools DECISION23).
+        // 권한 밖 기억을 읽는 실행은 격리한다. 다른 실행은 판정 plugin 과 위임 상한을 확인한다.
         if (checkTree && !checkGuard.delegateAllowed(origin, agent)) {
             return rejected(Failure.CHECK_TARGET, origin, "살펴보기 트리에서 다른 에이전트에 맡기려 했다");
         }
@@ -344,9 +343,9 @@ public class AgentDelegationService {
         Handoff handoff;
         ReentrantLock lock = lockOf(rootId);
         // 잠금도 제출 대기 시간 안에서만 기다린다. 못 잡으면 스레드도 줄도 만들지 않아, 같은 키로 다시 불러도 새로 시작한다.
-        // 한도에 닿은 것이 아니라 제한 시간이 지난 것이라 BUSY 가 아니라 SUBMIT_FAILED 다.
+        // 한도에 닿은 것이 아니라 제한 시간이 지난 것이라 BUSY 가 아니라 SUBMIT_TIMEOUT 이다. 잠깐의 일이라 모델이 한 번 다시 맡길 수 있다.
         if (!tryLock(lock, deadline)) {
-            return rejected(Failure.SUBMIT_FAILED, origin, "제한 시간 안에 루트 잠금을 잡지 못했다");
+            return rejected(Failure.SUBMIT_TIMEOUT, origin, "제한 시간 안에 루트 잠금을 잡지 못했다");
         }
         try {
             Optional<AgentExecution> existing = executions.findByDelegationKey(delegationKey.value());
@@ -369,7 +368,7 @@ public class AgentDelegationService {
             }
             // 남은 시간이 없으면 실행 스레드를 띄우지 않는다. 띄우면 곧바로 포기하게 되고 CANCELLED 줄만 남는다.
             if (deadline - System.nanoTime() <= 0) {
-                return rejected(Failure.SUBMIT_FAILED, origin, "실행을 시작하기 전에 제한 시간이 지났다");
+                return rejected(Failure.SUBMIT_TIMEOUT, origin, "실행을 시작하기 전에 제한 시간이 지났다");
             }
             if (!runs.tryAcquire(settings.maxActive())) {
                 return rejected(Failure.BUSY, origin, "서버 전체 동시 위임 한도에 닿았다");
@@ -387,7 +386,7 @@ public class AgentDelegationService {
             }
             // 실행 줄이 생기거나 줄을 만들기 전에 실패할 때까지만 잠금을 쥔다.
             if (!handoff.awaitRowDecided(deadline) && handoff.abandon()) {
-                return rejected(Failure.SUBMIT_FAILED, origin, "제한 시간 안에 실행 줄이 생기지 않았다");
+                return rejected(Failure.SUBMIT_TIMEOUT, origin, "제한 시간 안에 실행 줄이 생기지 않았다");
             }
         } finally {
             lock.unlock();

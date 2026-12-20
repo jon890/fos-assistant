@@ -102,9 +102,13 @@ class DeployCheckObserver {
     }
 
 
-    /** 간편인증 도구에 서버가 남긴 상태만 읽는다. 다른 도구의 상세 기록은 평가에 싣지 않는다. */
+    /** 간편인증과 할 일 끝내기 도구에 서버가 남긴 상태만 읽는다. 다른 도구의 상세 기록은 평가에 싣지 않는다. */
     static ToolObservation observedTool(ExecutionEvent event) {
         String name = event.calledToolName() == null ? event.toolName() : event.calledToolName();
+        if (WithheldToolContent.followUpDone(name)) {
+            String status = WithheldToolContent.followUpDoneStatus(event.detail()) ? event.detail() : null;
+            return new ToolObservation(name, Boolean.TRUE.equals(event.failed()), status);
+        }
         if (WithheldToolContent.simpleAuth(name)) {
             String status = event.detail() == null ? null : event.detail().split(" ", 2)[0];
             return new ToolObservation(name, Boolean.TRUE.equals(event.failed()), status);

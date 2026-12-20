@@ -48,7 +48,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 맡길 일 탭의 비서 제안(docs/features/agent/task-catalog/design.md 의 「제안의 하루와 상태(PR3)」, 「제안 실행(PR3)」, 「제안 결과 받기(PR3)」, 「숨기기와 시작
+ * 할 일 화면 추천 탭의 비서 제안(docs/features/agent/task-catalog/design.md 의 「제안의 하루와 상태(PR3)」, 「제안 실행(PR3)」, 「제안 결과 받기(PR3)」, 「숨기기와 시작
  * 기록(PR3)」, 「근거를 보이는 제안(PR5, PR6)」, 스펙 REQ9, REQ10, REQ11, REQ14, REQ15, REQ17, REQ20, REQ23)을 대역 Hermes 로 돌린다. 테스트 시각의 기준은 2026-11-02 09:00(서울)이다. 모든 값은 합성이다.
  */
 @BackendIntegrationTest

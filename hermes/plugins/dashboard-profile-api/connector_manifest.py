@@ -199,6 +199,13 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
     if not remote and set(server["env"]) != field_env | set(operator_env) | owner_env | oauth_env:
         raise ValueError("MCP 서버 env 가 fields 와 operator_env, owner_attachments_env, owner_output_env, "
                          "owner_browser_env, oauth.token_env 의 합과 다르다")
+    retired_browser_env = declared.get("retired_owner_browser_env")
+    if retired_browser_env is not None and (
+            remote or owner_browser_env is not None or not isinstance(retired_browser_env, str)
+            or not ENV_NAME_RE.fullmatch(retired_browser_env)
+            or retired_browser_env in field_env | set(operator_env) | owner_env | oauth_env | BASE_ENV_KEYS
+            or retired_browser_env.startswith("FOS_ASSISTANT_CONNECTOR_")):
+        raise ValueError("retired_owner_browser_env 는 현재 쓰지 않는 로컬 MCP 서버 env 이름 하나다")
     oauth = None
     if declared_oauth is not None:
         try:
@@ -289,6 +296,7 @@ def _load_connector(connector_id: str, entry: dict) -> dict:
         "owner_attachments_env": owner_attachments_env,
         "owner_output_env": owner_output_env,
         "owner_browser_env": owner_browser_env,
+        "retired_owner_browser_env": retired_browser_env,
         "owner_browser_login_url": owner_browser_login_url,
         "optional_env": optional_env,
         # 정규화한 `oauth` 선언이다. 선언이 없거나 틀리면 None 이다. `token_env` 는 위 `oauth_env` 로 서버 env 에 남을 수 있다.

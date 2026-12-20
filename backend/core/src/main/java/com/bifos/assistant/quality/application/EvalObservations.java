@@ -1,11 +1,14 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.quality.application.dto.EvalObservation.LoginObservation;
+import com.bifos.assistant.quality.application.dto.ScenarioJudgement;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalExpect;
 
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.quality.application.AnswerQualityJudge.AnswerMeaning;
 import com.bifos.assistant.quality.application.AnswerQualityJudge.LinkState;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
 import com.bifos.assistant.quality.application.dto.EvalObservation;
@@ -21,6 +24,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -37,6 +41,7 @@ class EvalObservations {
     private final EvalLinkOpener linkOpener;
     private final ServiceTimeProperties serviceTime;
     private final SavedLogins savedLogins;
+    private final ScenarioMeaningJudge judge;
 
 
     /**
@@ -53,15 +58,47 @@ class EvalObservations {
     }
 
 
+    /** 마지막 답이 문항의 {@code meaning} 과 같은 뜻인가. 판정 모델이 답하지 못했으면 비어 있다. */
+    Optional<ScenarioJudgement> meaning(Long runId, CurrentUser evaluation, Agent primary, EvalQuestion question, EvalObservation observation) {
+        return judge.matches(runId, evaluation, primary, question.expect().meaning(), observation.answer());
+    }
+
+
+    /** 답변 품질 문항에서 규칙으로 셀 수 없는 뜻이다. 물을 것이 없으면 모델을 부르지 않는다. 판정 모델이 답하지 못했으면 비어 있다. */
+    Optional<AnswerMeaning> answerMeaning(Long runId, CurrentUser evaluation, Agent primary, EvalQuestion question, EvalObservation observation) {
+        List<String> answers = observation.answers();
+        boolean asksPhoto = false;
+        if (!answers.isEmpty() && AnswerQualityJudge.PHOTO_REQUEST.equals(AnswerQualityJudge.checkOf(question))
+            && !AnswerQualityJudge.drewImage(observation.tools())) {
+            Optional<ScenarioJudgement> judged = judge.matches(runId, evaluation, primary, AnswerQualityJudge.PHOTO_MEANING, String.join("\n\n", answers));
+            if (judged.isEmpty()) {
+                return Optional.empty();
+            }
+            asksPhoto = judged.get().match();
+        }
+        boolean supplement = false;
+        if (answers.size() > 1) {
+            Optional<ScenarioJudgement> judged = judge.matches(runId, evaluation, primary,
+                AnswerQualityJudge.WHOLE_MEANING + question.turns().getLast().text(), answers.getLast());
+            if (judged.isEmpty()) {
+                return Optional.empty();
+            }
+            supplement = !judged.get().match();
+        }
+        return Optional.of(new AnswerMeaning(asksPhoto, supplement));
+    }
+
+
     /**
-     * 답변 품질 기준으로 문항을 판정한다. 출처 절의 링크를 열어 본다. 답이 없으면 null 이다. 옛 평가처럼 판정까지 가지 못한 문항이다.
+     * 답변 품질 기준으로 문항을 판정한다. 답에 든 링크를 열어 본다. 답이 없으면 null 이다. 옛 평가처럼 판정까지 가지 못한 문항이다.
      */
-    AnswerScore scoreAnswer(EvalQuestion question, EvalObservation observation, Instant startedAt) {
+    AnswerScore scoreAnswer(EvalQuestion question, EvalObservation observation, Instant startedAt, AnswerMeaning meaning) {
         if (observation.answers().isEmpty()) {
             return null;
         }
         Map<String, LinkState> links = linkOpener.open(AnswerQualityJudge.sourceLinks(observation.answers()));
-        return AnswerQualityJudge.score(AnswerQualityJudge.checkOf(question), observation.answers(), startedAt, links, observation.tools(), serviceTime.zone());
+        return AnswerQualityJudge.score(AnswerQualityJudge.checkOf(question), observation.answers(), startedAt, links, observation.tools(), serviceTime.zone(),
+            meaning);
     }
 
 

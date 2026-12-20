@@ -23,7 +23,7 @@ public enum SavedLoginReason {
     JUDGED_NOT_LOGIN,
     /** 저장값을 넣고 제출하자 사이트가 오류 창이나 오류 글로 로그인을 받지 않았다. 줄 상태는 바꾸지 않는다(in-chat-login 설계 「PR11 자동 로그인의 거부」). */
     SITE_REJECTED,
-    /** 저장값을 넣고 제출한 칸이 글 없이 다시 보였다. 확인 안 됨인 줄만 다시 확인으로 바꾼다(in-chat-login 설계 「PR11 자동 로그인의 거부」). */
+    /** 저장값을 넣고 제출한 칸이 글 없이 다시 보였다. 이제 남기지 않고, 저장된 옛 기록을 읽으려고 둔다. */
     SILENT_RETURN;
 
 

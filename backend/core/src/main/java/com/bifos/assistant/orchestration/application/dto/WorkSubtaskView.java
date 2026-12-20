@@ -38,7 +38,7 @@ public record WorkSubtaskView(
     String workTitle,
     SubtaskReport report,
     Instant startRequestedAt,
-    Instant movedAt) {
+    Instant movedAt, boolean startFailurePending) {
 
     public WorkSubtaskView {
         dependsOn = List.copyOf(dependsOn);

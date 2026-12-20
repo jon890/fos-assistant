@@ -794,9 +794,8 @@ class AgentDelegationServiceTest {
         assertThat(executions.findByRootExecutionId(briefing.id())).hasSize(MAX_CHECK_DELEGATIONS + 1);
         AgentExecution event = attachCheck(turn("fos-" + UUID.randomUUID()), CheckTrigger.EVENT, check -> {
         });
-        assertThat(delegateFrom(event, CONNECTOR, "사건 살펴보기 트리").failure())
-            .as("사건 실행은 판정 plugin 이 있어도 맡기지 않는다")
-            .isEqualTo(DelegationResult.Failure.CHECK_TARGET);
+        DelegationResult eventChild = acceptedWithin(Duration.ofSeconds(5), () -> delegateFrom(event, CONNECTOR, "사건 살펴보기 트리"));
+        assertThat(awaitFinished(eventChild.executionId()).status()).isEqualTo(ExecutionStatus.SUCCEEDED);
     }
 
 

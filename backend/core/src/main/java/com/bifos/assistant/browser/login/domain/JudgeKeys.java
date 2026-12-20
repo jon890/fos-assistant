@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login.domain;
 
+import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
+import java.util.Locale;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -14,6 +16,16 @@ public final class JudgeKeys {
     /** 그 요약을 그 누르기 차례에서 판단한 결과의 키다. */
     public static String of(LoginScreenDigest digest, int presses) {
         return of(digest.fingerprint(), presses);
+    }
+
+
+    /**
+     * 그 요약을 그 누르기 차례와 물음에서 판단한 결과의 키다. 같은 화면이라도 물음(처음, 제출 뒤, 간편 로그인으로 돌아온 화면)이 다르면 답이 다르므로 키를
+     * 나눈다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」 의 서버에 남기는 규칙). 처음 물음은 물음 없는 키와 같다.
+     */
+    public static String of(LoginScreenDigest digest, int presses, JudgeQuestion question) {
+        String key = of(digest.fingerprint(), presses);
+        return question == null || question == JudgeQuestion.FIRST ? key : key + "@" + question.name().toLowerCase(Locale.ROOT);
     }
 
 

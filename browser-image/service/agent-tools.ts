@@ -27,7 +27,7 @@ const REF_PATTERN = "^e[1-9][0-9]{0,3}$";
 
 /** 화면에서 사람에게 넘기는 동작과 조작 결과를 확인하는 방법이다. 설명과 안내 글이 함께 쓴다. */
 const SENSITIVE_ACTION =
-  "새 구매 요청은 agent_delegate_steps 로 구매 계획 카드를 만든다. 주문서를 준비할 단계는 purchase_scope 로 표시한다. 기존 구매 방식으로 시작한 요청은 사람이 카드의 이대로 시작을 누른 뒤 주문 준비를 진행한다. " +
+  "새 구매 요청은 agent_delegate_steps 로 구매 계획 카드를 만든다. 주문서를 준비할 단계는 purchase_scope 로 표시한다. 조건이 갖춰지면 서버가 바로 주문 준비를 시작한다. " +
   "이전 구매 맡김 일의 조작 결과가 purchase_not_granted 이면 사람에게 넘기지 않는다. " +
   "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. " +
   "사람이 구매를 맡겼고 purchase_available 이 참이면 주문 준비에 browser_page_act 의 purchase 를 true 로 준다. " +
@@ -396,7 +396,7 @@ export const texts: Readonly<Record<string, string>> = {
   "purchase.not_granted.message":
     "이 일에는 구매 맡김이 없어 조작하지 않았다. 사람에게 넘기지 않는다.",
   "purchase.not_granted.next":
-    "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 기존 구매 방식으로 시작한 요청은 사람이 카드의 이대로 시작을 누른 뒤 주문 준비를 진행한다.",
+    "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. 조건이 갖춰지면 서버가 바로 주문 준비를 시작한다.",
   "purchase.verify.message":
     "추가 인증이 필요하다. 조작하지 말고 browser_handoff 에 type 은 payment, tab 은 current, stage 는 VERIFY 로 주어 사용자에게 넘긴다.",
   "purchase.checkout_page.message":
@@ -462,13 +462,6 @@ export const texts: Readonly<Record<string, string>> = {
   "plugin_site.card_failed.message":
     "이 사이트는 {title} 플러그인으로 한다. 브라우저로 열거나 읽지 않았다. " +
     "연결 카드를 띄우지 못했다. link 를 그대로 마크다운 링크로 붙여 그 화면에서 연결하라고 안내한다.",
-
-  // 사건 살펴보기와 브리핑의 도구가 함께 쓰는 거절 안내
-  "event.blocked.message":
-    "이번 실행은 사람이 보지 않는 새 사건 살펴보기라 이 도구를 쓸 수 없다. 다시 부르지 않는다.",
-  "briefing.blocked.message":
-    "이번 실행은 사람이 보지 않는 아침 브리핑이라 이 도구를 쓸 수 없다. 다시 부르지 않는다.",
-  "proactive.blocked.next": "붙은 플러그인의 읽기 도구로 살펴본다",
 
   // 브리핑의 웹 서비스 읽기
   "briefing.resume.message":

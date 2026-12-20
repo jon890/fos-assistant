@@ -324,28 +324,20 @@ class McpFileSpacePutToolTest {
 
 
     @Test
-    @DisplayName("먼저 살펴보기에서는 쓰기를 허용한 점검의 대화에서만 넣는다")
-    void checkTreeAllowsOnlyWritesAllowedCheck() throws Exception {
+    @DisplayName("먼저 살펴보기에서도 실행 공간의 파일을 자기 보관함에 넣을 수 있다")
+    void checkTreeAllowsFileSpacePut() throws Exception {
         Files.write(sandbox.resolve("check.csv"), "a,b\n".getBytes(StandardCharsets.UTF_8));
-        ProactiveCheck refused = ProactiveCheck.started(dad.id(), momsAgent.id(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
-        refused.attachRoot(run.id(), root);
-        ProactiveCheck saved = checks.save(refused);
-        try {
-            JsonNode result = put("/workspace/check.csv", null, null);
-            assertThat(isError(result)).isTrue();
-            assertThat(vault.list(dad.id())).isEmpty();
-        } finally {
-            checks.delete(saved);
-        }
-
-        ProactiveCheck allowed = ProactiveCheck.started(dad.id(), momsAgent.id(), conversation.id(), CheckTrigger.MANUAL, true, Instant.now());
-        allowed.attachRoot(run.id(), root);
-        ProactiveCheck savedAllowed = checks.save(allowed);
-        try {
-            JsonNode result = put("/workspace/check.csv", null, null);
-            assertThat(isError(result)).as(text(result)).isFalse();
-        } finally {
-            checks.delete(savedAllowed);
+        for (boolean writesAllowed : List.of(false, true)) {
+            ProactiveCheck check = ProactiveCheck.started(dad.id(), momsAgent.id(), conversation.id(), CheckTrigger.MANUAL, writesAllowed, Instant.now());
+            check.attachRoot(run.id(), root);
+            ProactiveCheck saved = checks.save(check);
+            try {
+                JsonNode result = put("/workspace/check.csv", null, null);
+                assertThat(isError(result)).as(text(result)).isFalse();
+                assertThat(vault.list(dad.id())).extracting(ArtifactVaultItem::path).containsExactly("check.csv");
+            } finally {
+                checks.delete(saved);
+            }
         }
     }
 

@@ -100,6 +100,8 @@ class ArtifactTest {
         + "artifact_write 에서는 HTML 과 CSS 는 content, HTML 이 부를 인터넷의 사진은 source_url 을 쓴다. 둘 중 하나만 넣는다. 실행 공간의 파일은 content 에 본문을 넣는다. 파일 하나는 5MB 까지다.\n"
         + "HTML 이 사진을 부를 때는 이 폴더 안의 상대 경로를 쓴다.\n"
         + "이 폴더 경로와 파일 경로를 답에 쓰지 않는다. 만든 결과물은 답 아래에 자동으로 붙는다.\n"
+        + "만든 그림을 확인하거나 검수하려면 vision_analyze 도구의 image_url 에 generated:<그림 제목> 을 넣는다.\n"
+        + "만든 그림은 대화 결과물 폴더의 파일 경로를 read_file 등 파일 도구나 file_space_read 로 읽지 않는다.\n"
         + "아래 열여덟 줄은 image_generate 도구가 있고 사용자가 그림을 만들거나 고쳐 달라고 했을 때만 따른다.\n"
         + "- image_generate 로 만든 그림은 이 대화에 자동으로 저장되고 사용자의 화면에 보인다."
         + " artifact_write 나 파일 도구로 옮기지 않고, 답에 파일 경로나 MEDIA: 를 쓰지 않는다.\n"
@@ -308,7 +310,7 @@ class ArtifactTest {
 
 
     @Test
-    @DisplayName("만든 그림이 있는 대화의 입력에는 파일이 남은 그림의 제목이 새것부터 들어간다")
+    @DisplayName("만든 그림이 있는 대화의 입력에는 검수하는 방법과 파일이 남은 그림의 제목이 들어간다")
     void preambleListsLiveGeneratedImageTitles() {
         Conversation conversation = freshRoom(dad);
         generatedImages.save(conversation.id(), dad.id(), "call-key-" + UUID.randomUUID(), "수채화 고양이", "지시문", png(31));
@@ -320,6 +322,7 @@ class ArtifactTest {
             "generated/지난 그림.png");
 
         assertThat(artifactService.agentPreamble(conversation, false))
+            .contains("vision_analyze 도구의 image_url 에 generated:<그림 제목> 을 넣는다")
             .contains("만든 그림은 generated:<그림 제목> 으로 적는다")
             .contains("이 대화에서 만든 그림: 「새 신발」, 「수채화 고양이」\n")
             .doesNotContain("지난 그림");

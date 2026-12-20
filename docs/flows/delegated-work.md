@@ -11,10 +11,8 @@ config:
 ---
 flowchart TD
   ask[1 사용자가 대화에서 일을 부탁한다]:::web
-  plan{2 비서가 계획 카드를 먼저 보일 일인가}:::hermes
-  plancard[계획 카드에서 단계와 조건을 보고 이대로 시작을 누른다]:::web
-  login{3 비서가 사이트를 읽어 로그인 상태를 본다}:::hermes
-  logincard[로그인 카드를 마치면 같은 답이 이어진다]:::web
+  plan{2 비서가 사용자만 정할 조건이 남았는지 본다}:::llm
+  plancard[3 질문 카드나 대화로 답한다]:::web
   delegate[4 비서가 하위 작업 목록을 넘겨 일을 맡긴다]:::hermes
   save[5 일과 하위 작업 줄을 저장하고 차례를 정한다]:::cp
   run[6 맡은 에이전트가 플러그인과 브라우저로 일한다]:::hermes
@@ -27,10 +25,8 @@ flowchart TD
   retry[12 결과 답을 못 열면 결과 다시 전달]:::web
 
   ask --> plan
-  plan -- 예 --> plancard --> login
-  plan -- 아니오 --> login
-  login -- 로그인 화면 --> logincard --> delegate
-  login -- 로그인됨 --> delegate
+  plan -- "남음 {질문, 선택지}" --> plancard --> delegate
+  plan -- "없음 {단계, 가정}" --> delegate
   delegate --> save --> run
   run <--> tools
   run --> wait
@@ -42,17 +38,18 @@ flowchart TD
   classDef cp fill:#dcfce7,stroke:#15803d
   classDef hermes fill:#fef3c7,stroke:#b45309
   classDef plugin fill:#fce7f3,stroke:#be185d
+  classDef llm fill:#ffedd5,stroke:#c2410c
 ```
 
-색은 층이다. 파랑은 화면, 초록은 Control Plane, 노랑은 Hermes 와 그 안의 모델, 분홍은 플러그인이다.
+색은 층이다. 파랑은 화면, 초록은 Control Plane, 노랑은 Hermes 와 그 안의 모델, 분홍은 플러그인이다. 주황 마름모는 모델이 판단하는 자리다.
 
 ## 단계
 
 | 단계 | 맡는 층 | 소유한 기능 |
 | --- | --- | --- |
 | 1 부탁 | 화면 | [대화](../features/chat/chat/README.md) |
-| 2 계획 카드 | Hermes, 화면, Control Plane | [계획 카드로 확인받기](../features/agent/plan-preview/README.md) |
-| 3 맡기기 전 로그인 확인 | Hermes, 화면 | [큰 작업 카드 흐름의 맡기기 전의 로그인](../features/agent/multi-task-card/flow.md#맡기기-전의-로그인), [대화 안 로그인](../features/browser/in-chat-login/README.md) |
+| 2 조건 판단 | Hermes | [계획 카드](../features/agent/plan-preview/README.md) |
+| 3 조건 답하기 | 화면 | [계획 카드](../features/agent/plan-preview/README.md), [대화](../features/chat/chat/README.md) |
 | 4 맡기기 | Hermes | [큰 작업 카드 흐름의 맡기기](../features/agent/multi-task-card/flow.md#맡기기) |
 | 5 저장과 차례 | Control Plane | [큰 작업 카드 흐름의 차례와 실행](../features/agent/multi-task-card/flow.md#차례와-실행) |
 | 6 맡은 에이전트의 실행 | Hermes, 플러그인 | [에이전트의 내 브라우저 조작](../features/browser/agent-browser/README.md), [플러그인 도구 정책과 승인](../features/connectors/connector-policy/flow.md) |

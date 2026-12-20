@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import ch.qos.logback.classic.Level;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -9,6 +10,7 @@ import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.testsupport.LogCapture;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -52,7 +54,7 @@ class LoginJudgeTest {
         assertThat(judged).map(LoginJudgment::stage).contains(JudgeStage.CREDENTIALS);
         LoginJudgeRun run = runs.getFirst();
         assertThat(run.originExecutionId()).isEqualTo(11L);
-        assertThat(run.instructions()).contains("JSON 객체 하나만").contains("<external-data>");
+        assertThat(run.instructions()).contains("최종 답은 JSON 객체 하나로 낸다.").contains("<external-data>");
         assertThat(run.input()).doesNotContain("fos-test-user").doesNotContain("fos-test-secret").contains(LoginScreenDigest.MASK)
             .contains("\"question\":\"after_submit\"").contains("\"previousStep\":\"credentials\"");
         assertThat(run.input().indexOf("</external-data>")).as("화면 글이 감싸기를 닫지 못한다").isEqualTo(run.input().lastIndexOf("</external-data>"));
@@ -94,6 +96,33 @@ class LoginJudgeTest {
         assertThat(new LoginJudge(run -> {
             throw new IllegalStateException("fos-test-secret");
         }).judge(ask(11L, List.of()), SCREEN)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("답이 확인을 지나지 못하면 거절된 칸의 이름을 로그에 남기고, 답 글은 남기지 않는다")
+    void logsRejectedFieldOnly() {
+        try (LogCapture logs = LogCapture.of(LoginJudge.class, Level.INFO)) {
+            judge("{\"login\": true, \"stage\": \"credentials\", \"password\": 2, \"message\": \"fos-test-answer\"}").judge(ask(11L, List.of()), SCREEN);
+
+            assertThat(logs.messages(Level.WARN)).singleElement().asString().contains("failure=answer, rejected=password").doesNotContain("fos-test-answer");
+        }
+    }
+
+
+    @Test
+    @DisplayName("판단을 받아도 화면과 맞지 않아 뺀 후보 칸의 이름을 로그에 남기고, 뺀 번호와 글은 남기지 않으며, 뺀 것이 없으면 비운다")
+    void logsDroppedFieldNames() {
+        try (LogCapture logs = LogCapture.of(LoginJudge.class, Level.INFO)) {
+            judge("{\"login\": true, \"stage\": \"credentials\", \"password\": 1, \"submit\": 2, \"accounts\": [4711], "
+                + "\"buttons\": [{\"n\": 1, \"use\": \"secret\"}, {\"n\": \"fos-test-answer\"}]}").judge(ask(11L, List.of()), SCREEN);
+            judge("{\"login\": true, \"stage\": \"credentials\", \"password\": 1, \"submit\": 2, \"buttons\": [2], \"resend\": null}")
+                .judge(ask(11L, List.of()), SCREEN);
+
+            assertThat(logs.messages(Level.INFO)).hasSize(2);
+            assertThat(logs.messages(Level.INFO).getFirst()).contains("dropped=buttons+accounts,").doesNotContain("4711", "fos-test-answer", "secret");
+            assertThat(logs.messages(Level.INFO).getLast()).contains("dropped=,");
+        }
     }
 
 

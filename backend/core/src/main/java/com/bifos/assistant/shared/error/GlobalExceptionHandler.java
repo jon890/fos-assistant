@@ -27,7 +27,7 @@ public class GlobalExceptionHandler {
     /**
      * 형식을 JSON 으로 정해 SSE 만 받는 요청도 오류 본문을 받는다.
      *
-     * <p>수준과 원인 요약은 {@link ApiExceptionLog} 가 정한다. 5xx 는 ERROR, 4xx 는 INFO 다. 어느 요청이 거절됐는지 알 수 있게 맞은 경로 틀(예: {@code /api/v1/chat/conversations/{conversationId}})을 함께 남긴다. 경로 안의 대화, 넘기기 id 를 로그에 남기지 않으려는 것이다. 틀이 없으면(맞은 처리기가 없는 요청) 빈 값이다.
+     * <p>수준과 원인 요약은 {@link ApiExceptionLog} 가 정한다. 5xx 는 기본 ERROR, 외부 사진 서버의 HTTP 응답 실패는 WARN, 4xx 는 INFO 다. 어느 요청이 거절됐는지 알 수 있게 맞은 경로 틀(예: {@code /api/v1/chat/conversations/{conversationId}})을 함께 남긴다. 경로 안의 대화, 넘기기 id 를 로그에 남기지 않으려는 것이다. 틀이 없으면(맞은 처리기가 없는 요청) 빈 값이다.
      */
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ErrorResponse> handleApi(ApiException ex, HttpServletRequest request) {

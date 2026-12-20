@@ -73,7 +73,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 맡길 일 탭의 [이어 하기] 가 모음에 없는 카드의 풀린 까닭을 브리핑과 같게 답하고, 선택 카드와 질문 열쇠도 요청자 것만 다루는지 본다(task-catalog 스펙 REQ7,
+ * 할 일 보드 대기 카드의 [이어 하기] 가 모음에 없는 카드의 풀린 까닭을 브리핑과 같게 답하고, 선택 카드와 질문 열쇠도 요청자 것만 다루는지 본다(task-catalog 스펙 REQ7,
  * REQ8, REQ16, 설계 「검증 전략」 의 REQ7, REQ8 줄).
  */
 @BackendIntegrationTest

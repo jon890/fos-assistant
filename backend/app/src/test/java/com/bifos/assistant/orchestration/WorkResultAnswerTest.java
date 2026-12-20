@@ -128,8 +128,8 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("끝남이 없는 일과 그만둔 일은 결과 답 없이 실행 줄에 전했다고만 적는다")
-    void closesWithoutAnswer() {
+    @DisplayName("모두 실패한 일도 결과 답이 열려 줄마다 못 한 까닭과 다시 맡기기 상한을 받고, 그만둔 일은 결과 답 없이 전했다고만 적는다")
+    void answersAllFailedWorkWithCauses() {
         AgentExecution origin = originTurn();
         failing.add(held("[모두 실패]"));
         Long failed = create(origin, step("[모두 실패]"));
@@ -141,10 +141,16 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
         release("[그만둘 일]");
 
         eventually(() -> row(failed, 0).workFinishedAt() != null && row(stopped, 0).workFinishedAt() != null, "두 일이 마무리된다");
+        eventually(() -> answers().size() == 1 && delivered(failed), "모두 실패한 일의 결과 답이 열린다");
         eventually(() -> subtasks.findFinishedWithUndeliveredRuns(Instant.EPOCH).isEmpty(), "실행 줄에 전했다고 적힌다");
         assertThat(statuses(stopped)).containsExactly(STOPPED);
-        assertThat(answers()).isEmpty();
-        assertThat(deliveries.findByConversationId(origin.conversationId())).isEmpty();
+        assertThat(answers().getFirst().input())
+            .contains("상태: 실패")
+            .contains("못 한 까닭: 실행이 오류로 끝났다. 오류 코드 FAILED")
+            .contains("<external-data>\n[모두 실패] 결과\n</external-data>")
+            .contains("다시 맡기기는 1번까지")
+            .doesNotContain("[그만둘 일]");
+        assertThat(deliveries.findByConversationId(origin.conversationId())).as("그만둔 일은 묶음이 없다").hasSize(1);
     }
 
 

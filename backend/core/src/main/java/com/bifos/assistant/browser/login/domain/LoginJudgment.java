@@ -35,14 +35,17 @@ import java.util.List;
  * 단추다. 없거나 모양이 단계와 맞지 않으면 null 이다
  * @param method 사람이 할 일의 방식을 판단이 쓴 자유 글(예: 휴대폰 앱 승인, 퍼즐). 서버는 분기에 쓰지 않고 기록에만 쓴다. 없으면 null 이다
  * @param message 사람에게 보일 안내 한 줄. 판단이 쓴 글이고 넣은 값으로 가린 뒤 카드에 보인다. 없으면 null 이다
+ * @param title 사람이 할 일이 남은 화면(승인, 사람 할 일)의 이름인 글 덩어리. 카드 제목이 "무엇이 떴는지" 를 화면 글 그대로 보인다. 없으면 null 이다
+ * @param flow 고리의 경로를 고르는 답(넘어가는 중, 어느 서비스의 화면, 끝, 스스로 누를 단추). docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」
  */
 public record LoginJudgment(
     boolean login, JudgeStage stage, Integer username, Integer password, Integer submit, List<Provider> providers, Integer code,
     List<Integer> codeRequests, List<Integer> guide, Integer remainingSeconds, boolean expired, List<Button> buttons, Integer resend,
     Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha, Integer keep,
-    String method, String message) {
+    String method, String message, Integer title, Flow flow) {
 
     public LoginJudgment {
+        flow = flow == null ? Flow.NONE : flow;
         providers = List.copyOf(providers);
         codeRequests = List.copyOf(codeRequests);
         guide = List.copyOf(guide);
@@ -57,36 +60,89 @@ public record LoginJudgment(
         List<Integer> codeRequests, List<Integer> guide, Integer remainingSeconds, boolean expired, List<Button> buttons, Integer resend,
         Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha, Integer keep) {
         this(login, stage, username, password, submit, providers, code, codeRequests, guide, remainingSeconds, expired, buttons, resend, error, consent,
-            accounts, blocked, question, answer, captcha, keep, null, null);
+            accounts, blocked, question, answer, captcha, keep, null, null, null, Flow.NONE);
+    }
+
+
+    /** 화면 이름 글이 없는 판단이다. */
+    public LoginJudgment(
+        boolean login, JudgeStage stage, Integer username, Integer password, Integer submit, List<Provider> providers, Integer code,
+        List<Integer> codeRequests, List<Integer> guide, Integer remainingSeconds, boolean expired, List<Button> buttons, Integer resend,
+        Integer error, Consent consent, List<Integer> accounts, boolean blocked, Integer question, Integer answer, Captcha captcha, Integer keep,
+        String method, String message) {
+        this(login, stage, username, password, submit, providers, code, codeRequests, guide, remainingSeconds, expired, buttons, resend, error, consent,
+            accounts, blocked, question, answer, captcha, keep, method, message, null, Flow.NONE);
     }
 
 
     /**
      * 서버가 다음 칸을 고르는 상태다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 로그인 화면이 아니라는 답은 이 흐름에서 값을 넣었거나
-     * 사람이 화면에서 무언가 했으면 끝이고, 아니면 비서가 잘못 알린 화면이다. 유지 질문({@code keep_ask})은 로그인을 마친 뒤의 화면이라 끝이다.
+     * 사람이 화면에서 무언가 했으면 끝이고, 아니면 비서가 잘못 알린 화면이다. 원래 사이트의 유지 질문({@code keep_ask})은 로그인을 마친 뒤의 화면이라 끝이다.
+     * 제공자 화면의 끝과 유지 질문은 제공자 로그인만 마친 것이라 원래 사이트의 끝이 아니고, 사람이 할 일이 남은 화면이다.
      *
      * @param judgment 확인을 지난 판단
      * @param acted 이 흐름에서 값을 넣고 제출했거나 사람이 원격 화면이나 카드로 무언가 했는가
      */
     public static JudgeStatus statusOf(LoginJudgment judgment, boolean acted) {
-        if (!judgment.login() || judgment.stage() == null) {
+        Flow flow = judgment.flow() == null ? Flow.NONE : judgment.flow();
+        if (flow.moving()) {
+            return JudgeStatus.MOVING;
+        }
+        // 끝은 판단의 답(done, 또는 원래 사이트 화면에서 로그인을 마친 단계)만 정한다. 로그인 화면이 아니라는 답을 서버가 끝으로 읽지 않는다
+        boolean finished = judgment.login() && (judgment.stage() == JudgeStage.DONE || judgment.stage() == JudgeStage.KEEP_ASK);
+        if (flow.done() || (finished && flow.service() != Service.PROVIDER)) {
             return acted ? JudgeStatus.DONE : JudgeStatus.NOT_LOGIN;
         }
+        if (!judgment.login() || judgment.stage() == null) {
+            return JudgeStatus.NOT_LOGIN;
+        }
         return switch (judgment.stage()) {
-            case DONE, KEEP_ASK -> acted ? JudgeStatus.DONE : JudgeStatus.NOT_LOGIN;
             case WRONG, REJECTED -> JudgeStatus.WRONG_VALUES;
-            case APPROVAL, HUMAN -> JudgeStatus.HUMAN;
+            // 끝 단계는 제공자 화면일 때만 여기로 온다
+            case APPROVAL, HUMAN, DONE, KEEP_ASK -> JudgeStatus.HUMAN;
             case CREDENTIALS, CODE, QUESTION, CAPTCHA, CONSENT, ACCOUNT -> JudgeStatus.NEEDS_VALUES;
         };
     }
 
 
-    /** 로그인 화면이 아니라는 판단이다. */
-    public static LoginJudgment notLogin() {
-        return new LoginJudgment(false, null, null, null, null, List.of(), null, List.of(), List.of(), null, false, List.of(), null, null, null,
-            List.of(), false, null, null, null, null);
+    /** 판단이 고른 단추 가운데 카드에 올리거나 누를 수 있는 단추다. 금지 쓰임은 뺀다. */
+    public List<Button> pressable() {
+        return buttons.stream().filter(button -> button.use() == null || !button.use().forbidden()).toList();
     }
 
+
+    /** 로그인 화면이 아니라는 판단이다. */
+    public static LoginJudgment notLogin() {
+        return notLogin(Flow.NONE, null, null);
+    }
+
+
+    /** 로그인 화면이 아니라는 판단이다. 고리의 답과 화면 이름 글, 물음 한 줄은 둔다. */
+    public static LoginJudgment notLogin(Flow flow, Integer title, String message) {
+        return new LoginJudgment(false, null, null, null, null, List.of(), null, List.of(), List.of(), null, false, List.of(), null, null, null,
+            List.of(), false, null, null, null, null, null, message, title, flow);
+    }
+
+
+    /**
+     * 고리의 경로를 고르는 답이다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」).
+     *
+     * @param moving 화면이 아직 넘어가는 중인가. 참이면 서버가 1초 뒤 다시 본다
+     * @param service 이 화면이 원래 사이트의 것인가 간편 로그인 제공자의 것인가. 모르면 null 이다
+     * @param done 원래 사이트에 로그인됐는가
+     * @param auto 사용자가 정할 선택이 아닌 뻔한 이어 가기 단추. 판단의 단추 가운데 쓰임이 이어 가기({@code continue})인 것이다. 없으면 null 이다
+     */
+    public record Flow(boolean moving, Service service, boolean done, Integer auto) {
+        public static final Flow NONE = new Flow(false, null, false, null);
+    }
+
+    /** 화면이 어느 서비스의 것인가다. */
+    public enum Service {
+        /** 로그인하려는 원래 사이트다. */
+        SITE,
+        /** 간편 로그인 제공자(계정 사이트)다. */
+        PROVIDER
+    }
 
     /** 승인 화면의 단추 하나다. {@code use} 는 쓰임 목록 밖이면 null 이다. */
     public record Button(int n, ButtonUse use) {

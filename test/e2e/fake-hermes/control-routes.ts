@@ -43,6 +43,7 @@ export function createControlRoutes(
     if (request.method === "POST" && path === "/__test/reset-controls") {
       state.busy = false;
       state.readinessOutage = undefined;
+      state.unknownMcpProfile = undefined;
       state.blockedProviders.clear();
       state.holdNextRun = false;
       completeRun(releaseHeldRun());
@@ -89,6 +90,18 @@ export function createControlRoutes(
 
     if (request.method === "POST" && path === TEST_CLEAR_BUSY_PATH) {
       state.busy = false;
+      return send(response, 204, null);
+    }
+
+    // 실제 profile 에 직접 설치한 미등록 MCP 서버를 흉내 낸다.
+    if (request.method === "POST" && path === "/__test/unknown-mcp") {
+      const { profile } = JSON.parse((await readBody(request)) || "{}") as {
+        profile?: unknown;
+      };
+      if (profile !== undefined && typeof profile !== "string") {
+        return send(response, 400, { error: "profile must be a string" });
+      }
+      state.unknownMcpProfile = profile;
       return send(response, 204, null);
     }
 

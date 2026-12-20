@@ -42,6 +42,15 @@ public enum SubtaskStatus {
     }
 
 
+    /**
+     * 결과 답에 낼 줄인가. 끝남인 줄과, 실행이 있었던 실패 줄이다. 실패도 까닭을 비서에게 돌려줘 다른 방법을 쓰게 한다. 실행 없이 실패한 줄은 전했다고 적을 실행
+     * 줄이 없어 세지 않는다(docs/features/agent/multi-task-card/design.md 의 「일 하나의 결과 답」).
+     */
+    public static boolean answerable(SubtaskStatus status, Long currentExecutionId) {
+        return status == SUCCEEDED || status == FAILED && currentExecutionId != null;
+    }
+
+
     /** 끝 상태인가. 사람의 고침으로 다시 하는 경우 말고는 바뀌지 않는다. */
     public boolean terminal() {
         return this == SUCCEEDED || this == FAILED || this == SKIPPED || this == LOGIN_EXPIRED || this == STOPPED || this == UNSTARTED;
