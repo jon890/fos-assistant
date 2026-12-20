@@ -87,7 +87,6 @@ public class McpController {
     private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of("title", "due_at", "waiting", "requested");
     private static final String MEMORY_REMEMBER = "memory_remember";
     private static final Set<String> FORGET_FIELDS = Set.of("memory_id", "remaining_title", "remaining_content", "remaining_summary");
-    /** 기억을 쓰는 도구. 사람에게 넘긴 실행을 다시 이을 때는 기억을 읽기만 한다. */
     /** 결과를 확인하지 못했을 때 같은 인자로 다시 부를 수 있는 도구만 둔다. */
     private static final Set<String> RETRYABLE_TOOLS = Set.of(
         MEMORY_READ, MEMORY_SEARCH, AGENT_LIST, AGENT_STATUS, AGENT_STOP, McpTaskKnowledgeRead.NAME,
@@ -95,6 +94,7 @@ public class McpController {
         McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpUserProfileTools.READ, McpTaskTools.LIST, McpTaskTools.SET_STATE,
         McpContentDraftTools.READ, McpContentDraftSnapshots.SAVE, McpMediaObservationTools.LIST, McpMediaObservationTools.RECORD);
 
+    /** 기억을 쓰는 도구. 사람에게 넘긴 실행을 다시 이을 때는 기억을 읽기만 한다. */
     private static final Set<String> MEMORY_WRITE_TOOLS = Set.of(
         MEMORY_REMEMBER, McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpMemoryForgetTool.NAME, McpUserProfileTools.UPDATE);
     /** 권한 밖 기억을 정리하는 실행의 기억 도구다. */
