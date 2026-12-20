@@ -275,10 +275,14 @@ public class WorkViews {
      * @return 남은 까닭이 없으면 빈 값
      */
     Optional<String> failureOf(DelegatedSubtask row, int maxChars) {
-        Optional<String> declined = waits.noRetryReason(row.id(), row.queuedAt());
-        if (declined.isPresent()) {
-            return declined;
-        }
+        Optional<String> cause = attemptFailure(row, maxChars);
+        Optional<String> note = waits.noRetryReason(row.id(), row.queuedAt());
+        return cause.map(reason -> note.map(text -> reason + "\n" + text).orElse(reason)).or(() -> note);
+    }
+
+
+    /** 승인 상태가 실제 시도의 실패 이유를 가리지 않도록 따로 읽는다. */
+    private Optional<String> attemptFailure(DelegatedSubtask row, int maxChars) {
         AgentExecution last = subtaskExecutions.findLastEndedOwn(row.id());
         Optional<SubtaskReport> report = report(row);
         if (last == null || last.startedAt().isBefore(row.queuedAt())

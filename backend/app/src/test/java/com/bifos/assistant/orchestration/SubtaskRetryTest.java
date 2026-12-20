@@ -296,6 +296,54 @@ class SubtaskRetryTest extends SubtaskTestSupport {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {"FAILED", "UNKNOWN"})
+    @DisplayName("결제 실패나 확인한 불명 결과가 재시도를 막아도 실제 오류와 중간 답을 먼저 전하고 결제 상태를 구분한다")
+    void paymentSafetyNoteDoesNotHideCause(String status) {
+        AgentExecution origin = originTurn();
+        failing.add(held("[주문 확인]"));
+        Long work = create(origin, step("[주문 확인]"));
+        eventually(() -> row(work, 0).currentExecutionId() != null, "주문 확인이 시작한다");
+        UUID approval = insertAction(row(work, 0).currentExecutionId(), origin.conversationId(), status, null, null, null);
+        Timestamp now = Timestamp.from(Instant.now());
+        jdbc.update("UPDATE connector_action SET risk = 'FINANCIAL', executed_at = ?, acknowledged_at = ? WHERE public_id = ?",
+            now, "UNKNOWN".equals(status) ? now : null, bytes(approval));
+
+        release("[주문 확인]");
+
+        eventually(() -> delivered(work), "결제 실패 이유를 한 번 전한다");
+        assertThat(retryCount(work)).isZero();
+        String note = "FAILED".equals(status) ? "구매나 결제가 실패했다" : "구매나 결제 결과를 모른다";
+        assertThat(views.work(dad.id(), origin.conversationId(), work, 500).orElseThrow().getFirst().result())
+            .containsSubsequence("오류 코드 FAILED", "[주문 확인] 결과", note, "바로 다시 시도하지 않는다");
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
+            .satisfies(command -> assertThat(command.input()).containsSubsequence("[주문 확인] 결과", note));
+    }
+
+
+    @Test
+    @DisplayName("실행한 줄을 개별 중지해도 시작하지 못한 다른 줄의 실패 이유를 한 번 전하고 두 전달 표시를 정리한다")
+    void deliversStartFailureBesideStoppedRun() {
+        AgentExecution origin = originTurn();
+        String mark = held("[중지할 작업]");
+        Long work = create(origin, step(mark), new NewSubtask("사라진 담당", Long.MAX_VALUE, "확인한다", List.of()));
+        eventually(() -> row(work, 0).currentExecutionId() != null && row(work, 1).status() == FAILED, "실행 중인 줄과 시작 실패한 줄이 있다");
+        Long run = row(work, 0).currentExecutionId();
+
+        scheduler.stopSubtask(dad.id(), origin.conversationId(), work, row(work, 0).id());
+        release(mark);
+
+        eventually(() -> delivered(work), "중지한 줄 옆의 시작 실패 이유를 전한다");
+        assertThat(statuses(work)).containsExactly(SubtaskStatus.STOPPED, FAILED);
+        assertThat(row(work, 0).startFailurePending()).isFalse();
+        assertThat(executions.findById(run).orElseThrow().resultDeliveredAt()).isNotNull();
+        assertThat(source.undeliveredKeys(origin.conversationId())).isEmpty();
+        assertThat(source.receiveInAnswer(work, origin.id())).isFalse();
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
+            .satisfies(command -> assertThat(command.input()).contains("맡을 에이전트"));
+    }
+
+
     private List<HermesRunCommand> attemptsOf(String task) {
         return stub().received().stream()
             .filter(command -> instructionOf(command.input()).contains(task) && !command.input().contains(RESULT_ANSWER))

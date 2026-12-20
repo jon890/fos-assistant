@@ -131,7 +131,12 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             }
             if ((action.risk() == ToolRisk.FINANCIAL || action.risk() == ToolRisk.PURCHASE)
                 && action.status() != null && EXECUTED_STATUSES.contains(action.status()) && after(action.executedAt(), since)) {
-                return Optional.of("이미 실행한 구매나 결제다. " + NO_RETRY);
+                String outcome = switch (action.status()) {
+                    case SUCCEEDED -> "구매나 결제를 실행했다.";
+                    case FAILED -> "구매나 결제가 실패했다.";
+                    default -> "구매나 결제 결과를 모른다.";
+                };
+                return Optional.of(outcome + " " + NO_RETRY);
             }
         }
         return offerWaits.declined(subtaskId, since) ? Optional.of(REJECTED) : Optional.empty();

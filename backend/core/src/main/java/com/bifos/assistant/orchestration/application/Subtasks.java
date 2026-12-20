@@ -248,7 +248,10 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                     if (busy) {
                         // Hermes 의 동시 실행 상한에 닿은 것은 실패가 아니다. 앞에 다시 줄 선다(설계 DECISION15).
                         return subtasks.requeue(subtaskId, subtask.updatedAt(), now) == 1;
-                    } else if (asks.merge(subtask, current.startedAt(), waits.of(subtaskId, current.startedAt())).blocked()) {
+                    }
+                    // 실패한 실행이 남긴 질문은 일이 끝날 때 닫는다. 손자 이어 가기만 부모의 열린 질문을 함께 기다린다.
+                    SubtaskWaitState state = waits.of(subtaskId, current.startedAt());
+                    if (grandchildResume ? asks.merge(subtask, current.startedAt(), state).blocked() : state.blocked()) {
                         // 실행이 실패해도 열린 승인이 남는다. 새 승인을 만들지 않고 원래 카드의 결과를 기다린다.
                         subtasks.pause(subtaskId, subtask.updatedAt(), now);
                         return false;
@@ -276,7 +279,7 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
 
     /**
      * 실패했거나 목표를 이루지 못한 시도를 상한 안에서 다시 줄 세우고, 아니면 실패로 끝낸다(설계 「실패한 하위 작업 다시 하기」). 다음 시도는 같은 session 에
-     * 앞 시도가 못 한 까닭을 받는다({@link WorkViews#failureOf}). 사용자가 거절했거나 답이 없어 만료된 승인이 있으면 다시 하지 않는다(설계 DECISION6).
+     * 앞 시도가 못 한 까닭을 받는다({@link WorkViews#failureOf}). 승인 거절과 만료, 구매 고르기나 승인 카드 취소, 가격 변경 거절, 실행한 금융 동작은 다시 하지 않는다(설계 DECISION6).
      * 사용자 잠금 안에서 부른다.
      *
      * @return 다시 줄 세웠다. 부르는 쪽이 차례 정하기를 부른다
