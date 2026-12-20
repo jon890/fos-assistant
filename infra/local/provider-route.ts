@@ -332,16 +332,16 @@ export function routeStatus(paths: RoutePaths): string[] {
       ];
 }
 
-/** 같은 폴더의 임시 파일에 쓰고 이름을 바꾼다. 읽는 쪽이 반만 쓴 파일을 보지 않는다. */
-function replaceFile(file: string, text: string, mode: number): void {
-  const draft = `${file}.route-${process.pid}`;
-  writeFileSync(draft, text, { mode });
+/** 상태 파일은 맥에서만 읽고 쓴다. 임시 파일에 쓰고 이름을 바꿔 읽는 쪽이 반만 쓴 파일을 보지 않게 한다. */
+function writeRoute(paths: RoutePaths, state: RouteState): void {
+  const file = stateFile(paths);
+  const draft = `${file}.${process.pid}`;
+  writeFileSync(draft, JSON.stringify(state, null, 2) + "\n", { mode: 0o600 });
   renameSync(draft, file);
 }
 
-function writeRoute(paths: RoutePaths, state: RouteState): void {
-  replaceFile(stateFile(paths), JSON.stringify(state, null, 2) + "\n", 0o600);
-}
+/** Hermes 설정 파일들을 바꾼다. 이름은 Hermes 집 기준의 상대 경로다. */
+export type ConfigWriter = (texts: Record<string, string>) => void;
 
 /** Hermes root 와 profile 의 설정 파일이다. 첫 칸이 root 다. */
 function configFiles(hermesHome: string): string[] {
@@ -360,18 +360,19 @@ function configFiles(hermesHome: string): string[] {
  * Hermes 설정 파일들의 model 절을 맞춘다.
  * `save` 는 파일을 바꾸기 전과 바꾼 뒤에 부른다. 바꾸기 전에는 옛 기록과 새 기록을 함께 남긴다.
  * 중간에 멈춰도 원래 모델의 기록이 남고, 지금 값과 맞지 않는 기록은 다음에 버려진다.
+ * 파일은 `write` 가 한꺼번에 바꾼다. 이름은 Hermes 집 기준의 상대 경로다.
  */
 export function routeConfigs(
   hermesHome: string,
   state: RouteState,
   states: Map<string, ProviderState>,
   save: () => void,
+  write: ConfigWriter,
 ): void {
   const kept: Record<string, Replaced> = {};
-  const writes: (() => void)[] = [];
+  const texts: Record<string, string> = {};
   for (const name of configFiles(hermesHome)) {
-    const file = join(hermesHome, name);
-    const text = readFileSync(file, "utf-8");
+    const text = readFileSync(join(hermesHome, name), "utf-8");
     const current = readModelSection(text);
     if (!current) continue;
     // 바꾼 동안 만든 profile 은 바꾼 root 설정을 물려받는다. root 의 원래 값으로 되돌려야 한다
@@ -382,17 +383,11 @@ export function routeConfigs(
     );
     if (routed.replaced) kept[name] = routed.replaced;
     if (same(routed.model, current)) continue;
-    writes.push(() =>
-      replaceFile(
-        file,
-        withModelSection(text, routed.model),
-        statSync(file).mode & 0o777,
-      ),
-    );
+    texts[name] = withModelSection(text, routed.model);
   }
   state.files = { ...state.files, ...kept };
   save();
-  for (const write of writes) write();
+  if (Object.keys(texts).length > 0) write(texts);
   state.files = kept;
   save();
 }
@@ -403,6 +398,7 @@ const REFUSED_RETRY_MS = 10 * 60_000;
 export type RouteOptions = {
   defaults?: TierTable;
   judge: JudgeWriter;
+  writeConfigs: ConfigWriter;
   request?: typeof call;
   admin?: () => string;
   evaluation?: () => string;
@@ -419,6 +415,7 @@ export async function syncRoute(
   {
     defaults,
     judge,
+    writeConfigs,
     request = call,
     admin = adminToken,
     evaluation = evaluationToken,
@@ -484,7 +481,7 @@ export async function syncRoute(
       request,
       judge,
     );
-  routeConfigs(paths.hermesHome, state, states, save);
+  routeConfigs(paths.hermesHome, state, states, save, writeConfigs);
 
   const empty =
     view.groupDefaultTier === null && !view.tiers.some((it) => it.provider);

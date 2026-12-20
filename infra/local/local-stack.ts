@@ -1332,32 +1332,59 @@ if answer.get("refused"):
     sys.exit(str(answer.get("reason")))
 `;
 
-/** 판정 profile 에 구독 토큰을 넣거나 지운다. 실패하면 상태 코드나 거절 까닭만 알린다. */
-export function writeJudge(
-  method: "PUT" | "DELETE",
-  body: Record<string, string>,
-): void {
+/**
+ * Hermes 설정 파일들을 컨테이너 안에서 바꾸는 Python 이다. 파일의 권한은 그대로 둔다.
+ * 맥에서 이름을 바꿔 쓰면 컨테이너가 그 파일을 길게는 1초 동안 보지 못한다(2026-12-20 실측). 그 틈에 도는 실행과
+ * 대시보드는 설정이 없는 것으로 본다. 컨테이너 안에서 바꾸면 그 틈이 사실상 없다.
+ */
+const CONFIG_WRITE = `
+import json, os, sys
+for name, text in json.load(sys.stdin).items():
+    path = os.path.join("/opt/data", name)
+    draft = path + ".route"
+    with open(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
+        file.write(text)
+    os.chmod(draft, os.stat(path).st_mode & 0o777)
+    os.replace(draft, path)
+`;
+
+/** Hermes 컨테이너 안에서 파일 주인의 계정으로 Python 을 돌린다. 입력은 표준 입력으로만 넘기고, 실패하면 오류의 마지막 줄만 알린다. */
+function hermesPython(what: string, script: string, input: unknown): void {
+  const user = `${process.getuid?.() ?? 501}:${process.getgid?.() ?? 20}`;
   const result = spawnSync(
     "docker",
     [
       "exec",
       "-i",
+      "-u",
+      user,
       `${CONTAINER_PREFIX}hermes`,
       "/opt/hermes/.venv/bin/python",
       "-c",
-      JUDGE_REQUEST,
+      script,
     ],
-    { input: JSON.stringify({ method, body }), encoding: "utf-8" },
+    { input: JSON.stringify(input), encoding: "utf-8" },
   );
   if (result.status !== 0)
     throw new StackError(
-      `판정 profile 의 구독 토큰을 맞추지 못했다 (${(result.stderr ?? "").trim().split("\n").at(-1)})`,
+      `${what} (${(result.stderr ?? "").trim().split("\n").at(-1)})`,
     );
 }
 
+/** 모델 전환이 슬롯의 Hermes 에 쓰는 길이다. */
+export const ROUTE_WRITERS = {
+  judge: (method: "PUT" | "DELETE", body: Record<string, string>) =>
+    hermesPython("판정 profile 의 구독 토큰을 맞추지 못했다", JUDGE_REQUEST, {
+      method,
+      body,
+    }),
+  writeConfigs: (texts: Record<string, string>) =>
+    hermesPython("Hermes 기본 모델을 바꾸지 못했다", CONFIG_WRITE, texts),
+};
+
 const ROUTE_OPTIONS: RouteOptions = {
   defaults: LOCAL_MODEL_TIERS,
-  judge: writeJudge,
+  ...ROUTE_WRITERS,
 };
 
 /**

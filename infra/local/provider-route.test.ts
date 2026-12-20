@@ -5,7 +5,6 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -245,13 +244,15 @@ function slot(t: TestContext, profiles: string[]) {
     },
     text: (name: string) =>
       readFileSync(join(config(name), "config.yaml"), "utf-8"),
-    mode: (name: string) =>
-      statSync(join(config(name), "config.yaml")).mode & 0o777,
     auth: (value: object) => writeFileSync(paths.auth, JSON.stringify(value)),
     sync: (defaults?: typeof LOCAL_MODEL_TIERS) =>
       syncRoute(paths, (line) => logs.push(line), {
         defaults,
         judge,
+        writeConfigs: (texts) => {
+          for (const [name, text] of Object.entries(texts))
+            writeFileSync(join(paths.hermesHome, name), text);
+        },
         request,
         admin: () => "admin",
         evaluation: () => "evaluation",
@@ -286,7 +287,6 @@ test("한도에 걸리면 단계표와 모든 Hermes 설정을 바꾸고, 풀리
   assert.deepEqual(s.tierModels(), tiersOf(SECOND));
   for (const name of ["root", "local-admin"])
     assert.equal(readModelSection(s.text(name))?.provider, SECOND.provider);
-  assert.equal(s.mode("local-admin"), 0o600);
 
   // 같은 상태로 다시 돌면 저장도 로그도 하지 않는다
   const [puts, lines] = [s.server.puts, s.logs.length];
