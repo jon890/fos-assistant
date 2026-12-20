@@ -8,7 +8,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/agent/**/AgentPendingToo
 
 요구와 결정은 스펙 [`generated-image/spec.md`](spec.md), 구조는 설계 [`generated-image/design.md`](design.md), 결정의 근거는 [ADR-20261119 / generated-image](../../../adr/ADR-20261119-generated-image.md), [ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md), [ADR-20261120 / image-source](../../../adr/ADR-20261120-image-source.md), [ADR-20261120 / generated-image-draft](../../../adr/ADR-20261120-generated-image-draft.md) 가 갖는다.
 
-모든 사용자의 기본 비서에 「그림 만들기」 가 켜지고, 만든 그림이 답 안에 보이고 보관함에 남는다. 지금 대화의 사진과 그림을 바탕으로 고치고, 만든 그림을 블로그 원고의 사진 자리에 넣는다.
+모든 사용자의 기본 비서에 "그림 만들기" 가 켜지고, 만든 그림이 답 안에 보이고 보관함에 남는다. 지금 대화의 사진과 그림을 바탕으로 고치고, 만든 그림을 다시 열어 검수하거나 블로그 원고의 사진 자리에 넣는다.
 
 부탁부터 그림 저장과 보관, 원고에 넣기까지의 실제 흐름과 규칙은 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
 
@@ -31,3 +31,5 @@ covers: `backend/core/src/main/java/com/bifos/assistant/agent/**/AgentPendingToo
 - 휴대폰에서 그림을 크게 보고 두 손가락으로 확대한다
 - 사진 한 장을 올리고 일부만 바꿔 달라고 하면 고친 새 그림이 보이고 올린 사진은 그대로다. fos-ctx 를 Control Plane 보다 먼저 배포한다. 옛 fos-ctx 는 가리킴을 파일 경로로 읽다 실패한다
 - 사람 여럿이 나오는 그림이 가로로 만들어지고 「그림 지시문 보기」 에 인물 수와 사람별 줄이 있다. 같은 인물의 다음 장면을 부탁하면 생김새와 옷이 이어진다
+
+- 그림을 만들고 검수해 달라고 부탁하면 `vision_analyze` 로 만든 그림을 직접 확인한다. 품질 평가의 `generated-image` 묶음이 이 흐름을 확인한다.

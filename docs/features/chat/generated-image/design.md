@@ -674,3 +674,7 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | DECISION15, DECISION16, DECISION17 | architecture | [ADR-20261120 / generated-image-draft](../../../adr/ADR-20261120-generated-image-draft.md) | 이 설계의 「PR4」, [`content-draft.md`](../content-draft/README.md) |
 | DECISION26, DECISION27, DECISION28 | architecture | 필요 없음. 실행 입력 단락(DECISION4)과 링크 확인(DECISION18)을 그대로 쓰는 선택이다 | 이 설계의 「PR6」 |
 | DECISION29, DECISION30, DECISION31 | architecture | 필요 없음. 기존 대화 단위 SSE(`delegation`, `steer`)와 결과물 파일 경로를 그대로 쓰는 선택이다 | 이 설계의 「PR7」 |
+
+## 만든 그림 확인 (2026-12-21)
+
+`vision_analyze` 의 `image_url` 이 `generated:` 또는 `attachment:` 가리킴이면 `image_generate` 와 같은 `image-source` 받기 경로를 사용한다. 받기 API 는 기존 서명 이름과 권한 확인을 유지하므로 Control Plane API 변경이 없다. fos-ctx 는 사본 경로로 인자를 바꾸고 분석 결과가 돌아오면 사본을 지운다. 분석이 실패하면 다시 그림을 만드는 안내 없이 그 까닭을 돌려준다.

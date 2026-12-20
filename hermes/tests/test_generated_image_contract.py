@@ -108,6 +108,13 @@ class HermesImageSourceTest(unittest.TestCase):
         path, call = contract.IMAGE_SOURCE_ARGS
         self.assertIn(call, self.source(path))
 
+    def test_vision_reads_source_through_shared_resolver(self):
+        """vision_analyze 도 image_url 을 읽어 그림 만들기와 같은 media cache 조회를 사용한다."""
+        path, arg, resolver = contract.VISION_SOURCE_ARGS
+        source = self.source(path)
+        self.assertIn(arg, source)
+        self.assertIn(resolver, source)
+
     def test_media_cache_is_read_on_host(self):
         """실행 공간이 있어도 Hermes 홈의 media cache 아래 경로는 호스트에서 읽는다. plugin 은 그 아래에 사본을 쓴다."""
         path, name = contract.IMAGE_SOURCE_HOST_READ

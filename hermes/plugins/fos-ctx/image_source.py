@@ -1,4 +1,4 @@
-"""그림을 고칠 바탕과 참고 사진을 Control Plane 에서 받아 `image_generate` 의 인자를 사본 경로로 바꾼다.
+"""그림을 고치거나 확인할 사진을 Control Plane 에서 받아 도구 인자를 사본 경로로 바꾼다.
 
 사용자가 대화에 보낸 링크는 `link:<주소>` 로 가리키고, Control Plane 이 대화에 있는 주소인지 확인한 뒤 받는다
 (fos-assistant `docs/adr/ADR-20261120-link-image-source.md`). 받은 주소는 그림 올리기의 `source_links` 로 남긴다.
@@ -117,8 +117,12 @@ def with_next_scene(problem: str) -> str:
     return body + ". " + LINK_NEXT_SCENE + "\n" + end
 
 
-def message(problems) -> str:
+def message(problems, *, vision=False) -> str:
     """막을 때 모델이 받는 글이다. 문제마다 한 줄이다."""
+    if vision:
+        # 그림을 다시 그리라는 다음 방법은 검수 실패에 적용하지 않는다.
+        reasons = "\n".join("- " + line.split("\n", 1)[0] for line in problems)
+        return ask_user("fos-ctx: 가리킨 사진을 쓸 수 없어 분석하지 않았다.\n" + reasons)
     # 끝 줄이 붙어 여러 줄인 문제 글은 둘째 줄부터 들여 쓴다
     return "\n".join([HEAD, *("- " + line.replace("\n", "\n  ") for line in problems)])
 
@@ -253,13 +257,14 @@ def _remove(paths) -> None:
             continue
 
 
-def release(session_id, tool_call_id) -> None:
-    """그 호출이 받은 사본을 지운다. 결과 hook 이 부른다. 받은 것이 없으면 아무것도 하지 않는다."""
+def release(session_id, tool_call_id) -> list:
+    """그 호출의 사본을 지우고 경로 목록을 돌려준다. 결과 hook 이 결과의 경로를 가릴 때 쓴다."""
     with _copies_lock:
         paths = _copies.pop((session_id or "", tool_call_id or ""), [])
         _links.pop((session_id or "", tool_call_id or ""), None)
         _found.pop((session_id or "", tool_call_id or ""), None)
     _remove(paths)
+    return paths
 
 
 def links_for(session_id, tool_call_id) -> list:
@@ -274,24 +279,31 @@ def found_links_for(session_id, tool_call_id) -> list:
         return list(_found.get((session_id or "", tool_call_id or ""), []))
 
 
-def prepare(args, session_id: str, tool_call_id: str):
+def prepare(args, session_id: str, tool_call_id: str, *, vision=False):
     """가리킴을 받아 `modify` 에 넣을 인자를 돌려준다. 쓸 수 없으면 막는 글(str)이다. 받을 것이 없으면 None 이다.
 
     하나라도 받지 못하면 받은 사본을 지우고 막는다(스펙 generated-image DECISION32). 예외는 부르는 쪽이 잡아 막는다.
     """
+    if vision:
+        source = args.get("image_url") if isinstance(args, dict) else None
+        if not isinstance(source, str) or not source.strip().startswith((ATTACHMENT_PREFIX, GENERATED_PREFIX)):
+            # vision_analyze 의 기존 URL, data URL, 파일 경로는 도구 판정대로 둔다.
+            return None
+        args = {"image_url": source}
     if not wants_sources(args):
         return None
     base, refs, problems = _sources(args)
     if problems:
-        return message(problems)
+        return message(problems, vision=vision)
     if not session_id or not tool_call_id:
-        return message([NO_CONTEXT])
+        return message([NO_CONTEXT], vision=vision)
+    # 받기 API 의 서명 이름은 호출하는 도구와 관계없이 image_generate 다.
     ctx = build_context(TOOL, session_id, tool_call_id)
     url = urllib.parse.urljoin(guard_url(), SOURCE_PATH) if guard_url() else ""
     token = _read_token()
     if not ctx or not url or not token:
         logger.warning("fos-ctx: 그림 바탕 사진을 받을 맥락이나 주소, 토큰이 없다")
-        return message([FAILED])
+        return message([FAILED], vision=vision)
     folder = _copy_dir()
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     _sweep(folder)
@@ -305,8 +317,10 @@ def prepare(args, session_id: str, tool_call_id: str):
         raise
     if problems:
         _remove(written)
-        return message(problems)
+        return message(problems, vision=vision)
     _remember(session_id, tool_call_id, written, links, found)
+    if vision:
+        return {"image_url": copies[base.strip()]}
     changed = {"reference_image_urls": [copies[value.strip()] for value in refs]}
     if base:
         changed["image_url"] = copies[base.strip()]
