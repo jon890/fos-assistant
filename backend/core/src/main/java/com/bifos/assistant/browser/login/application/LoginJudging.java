@@ -790,6 +790,10 @@ public class LoginJudging {
             || entry.requestedAt == entry.submits) {
             return false;
         }
+        if (entry.provider != null && entry.provider.backOnSite() && !entry.workingSite().equals(entry.valuesSite)) {
+            // 제공자에서 제출한 기록만으로 돌아온 사이트의 인증번호를 보내지 않는다.
+            return false;
+        }
         Optional<String> site = LoginSites.site(digest.host());
         boolean sameSite = site.isPresent() && site.equals(LoginSites.site(entry.working().loginHost()));
         // 글자 칸은 요청 단추와 같은 문서(최상위나 같은 끼워진 화면)에서만 센다

@@ -516,6 +516,24 @@ class LoginJudgingTest {
 
 
     @Test
+    @DisplayName("제공자에만 제출한 뒤 원래 사이트의 인증번호 요청은 누르지 않고 그 사이트에 제출한 뒤에만 누른다")
+    void requestAfterReturnRequiresSiteSubmit() {
+        for (String submitted : List.of("idp-example.com", "example.com")) {
+            LoginEntry entry = providerEntry();
+            entry.site = "example.com";
+            entry.provider.returned = entry.tab;
+            entry.valuesSite = submitted;
+            LoginScreens elements = mock(LoginScreens.class);
+            when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
+            when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
+            judging(elements, "{\"login\":true,\"stage\":\"code\",\"code\":1,\"codeRequests\":[2],"
+                + "\"buttons\":[{\"n\":2,\"use\":\"continue\"}],\"auto\":2}").card(entry, "T1", form(), true);
+            verify(elements, times(submitted.equals(entry.site) ? 1 : 0)).press(anyLong(), any(), any(), any());
+        }
+    }
+
+
+    @Test
     @DisplayName("인증번호 화면의 이어 가기 단추는 판단이 요청으로 적지 않았어도 요청으로 보아, 같은 문서에 글자 칸이 없거나 다른 사이트 화면이면 누르지 않는다")
     void codeAutoNeedsFieldAndSameSite() {
         String answer = "{\"login\": true, \"stage\": \"code\", \"codeRequests\": [3], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
