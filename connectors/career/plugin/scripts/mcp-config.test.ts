@@ -19,7 +19,6 @@ test(".mcp.json env 는 변수 참조만 담고 선택값은 빈 기본값을 �
   expect(config.mcpServers.career.env).toEqual({
     CAREER_GITHUB_TOKEN: "${CAREER_GITHUB_TOKEN:-}",
     CAREER_GITHUB_TOKEN_URL: "${CAREER_GITHUB_TOKEN_URL}",
-    CAREER_BROWSER_URL: "${CAREER_BROWSER_URL}",
   });
 });
 

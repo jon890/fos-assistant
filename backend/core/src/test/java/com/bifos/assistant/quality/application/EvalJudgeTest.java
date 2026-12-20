@@ -120,6 +120,28 @@ class EvalJudgeTest {
 
 
     @Test
+    @DisplayName("할 일 완료 판정은 직접 또는 중계 호출의 done 결과만 통과하고 확인 카드와 상태 누락은 실패한다")
+    void requiresFollowUpDoneStatus() {
+        String name = "mcp__fos_assistant__follow_up_done";
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null,
+            List.of("follow_up_done:done"));
+        var done = DeployCheckObserver.observedTool(ExecutionEvent.builder().toolName(name).detail("done").build());
+        var confirm = DeployCheckObserver.observedTool(ExecutionEvent.builder().toolName(name).detail("confirm").build());
+        var repeated = DeployCheckObserver.observedTool(ExecutionEvent.builder().toolName(name).detail("confirm_exists").build());
+        ExecutionEvent bridged = ExecutionEvent.builder().toolName("tool_call").detail("done").build();
+        bridged.recordCalledTool(name);
+
+        assertThat(EvalJudge.judge(expect, observed(done)).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed(DeployCheckObserver.observedTool(bridged))).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed(confirm, repeated)).passed()).isFalse();
+        var raw = DeployCheckObserver.observedTool(ExecutionEvent.builder().toolName(name).detail("done 할 일 제목").build());
+        assertThat(EvalJudge.judge(expect, observed(raw)).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed(new ToolObservation(name, false))).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed(new ToolObservation(name, true, "done"))).passed()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("toolsSucceeded 의 항목을 | 로 나누면 그 가운데 한 도구만 성공해도 통과하고, 모두 없으면 항목 그대로 실패로 적는다")
     void toolsSucceededAcceptsAlternatives() {
         EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null,
