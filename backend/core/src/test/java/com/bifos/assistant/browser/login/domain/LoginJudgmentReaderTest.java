@@ -157,13 +157,68 @@ class LoginJudgmentReaderTest {
         assertThat(read("{\"login\": true, \"stage\": \"credentials\", \"submit\": 1}")).as("입력 칸을 단추로").isEmpty();
         assertThat(read("{\"login\": true, \"stage\": \"code\", \"code\": 2}")).as("비밀번호 칸을 인증번호로").isEmpty();
         assertThat(read("{\"login\": true, \"stage\": \"wrong\", \"error\": 12}")).as("요약에 없는 글 번호").isEmpty();
-        assertThat(read("{\"login\": true, \"stage\": \"approval\", \"buttons\": [3, 1]}")).as("목록 안의 입력 칸").isEmpty();
         assertThat(read("{\"login\": true, \"stage\": \"approve\"}")).as("모르는 단계").isEmpty();
         assertThat(read("{\"login\": \"yes\", \"stage\": \"done\"}")).as("login 이 참거짓이 아님").isEmpty();
         assertThat(read("{\"login\": true, \"stage\": \"done\", \"buttons\": 3}")).as("목록 자리에 숫자").isEmpty();
         assertThat(read("{\"login\": true, \"stage\": \"done\", \"expired\": \"no\"}")).as("참거짓 자리에 글").isEmpty();
         assertThat(read("로그인 화면입니다")).as("JSON 없음").isEmpty();
         assertThat(read("{\"login\": true, \"stage\": \"done\"}" + " ".repeat(LoginJudgmentReader.MAX_ANSWER))).as("너무 긴 답").isEmpty();
+    }
+
+
+    /** 계정 이름이 단추이고 "비밀번호 표시" 가 체크 상자인 제공자의 비밀번호 화면이다. Google 비밀번호 화면의 모양이다. */
+    private static final LoginScreenDigest PROVIDER_PASSWORD = new LoginScreenDigest(
+        List.of(new LoginScreenDigest.Text(0, "비밀번호 입력")),
+        List.of(
+            new LoginScreenDigest.Element(0, "div", "", "link", "user@example.com 선택함. 계정 전환"),
+            new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호 입력"),
+            new LoginScreenDigest.Element(2, "input", "checkbox", "", "비밀번호 표시"),
+            new LoginScreenDigest.Element(3, "button", "button", "", "다른 방법 시도"),
+            new LoginScreenDigest.Element(4, "button", "button", "", "다음")));
+
+
+    @Test
+    @DisplayName("비밀번호 표시 체크 상자가 비밀 값 단추로 섞여 와도 그 줄만 빼고 비밀번호 칸과 다음 단추의 판단은 살린다")
+    void keepsPasswordWhenCheckboxIsListedAsButton() {
+        LoginJudgment judged = LoginJudgmentReader.read("""
+            {"login": true, "stage": "credentials", "username": null, "password": 1, "submit": 4, "service": "provider",
+             "buttons": [{"n": 3, "use": "other_method"}, {"n": 2, "use": "secret"}], "message": "비밀번호를 입력해 주세요"}
+            """, PROVIDER_PASSWORD).orElseThrow();
+
+        assertThat(judged.stage()).isEqualTo(JudgeStage.CREDENTIALS);
+        assertThat(List.of(judged.password(), judged.submit())).containsExactly(1, 4);
+        assertThat(judged.buttons()).containsExactly(new LoginJudgment.Button(3, ButtonUse.OTHER_METHOD));
+    }
+
+
+    @Test
+    @DisplayName("누를 후보 목록과 안내 글은 맞지 않는 번호만 빼고, 빠진 단추는 스스로 누를 단추로도 받지 않는다")
+    void dropsOnlyUnfitCandidates() {
+        LoginJudgment judged = LoginJudgmentReader.read("""
+            {"login": true, "stage": "account", "accounts": [0, 2, 77], "codeRequests": [1, 3], "guide": [0, 9], "resend": 2,
+             "providers": [{"n": 2, "site": "google.com"}, {"n": 3, "site": "kakao.com"}],
+             "buttons": [{"n": 2, "use": "continue"}, "글", 4], "auto": 2}
+            """, PROVIDER_PASSWORD).orElseThrow();
+
+        assertThat(judged.accounts()).containsExactly(0);
+        assertThat(judged.codeRequests()).containsExactly(3);
+        assertThat(judged.guide()).containsExactly(0);
+        assertThat(judged.resend()).isNull();
+        assertThat(judged.providers()).containsExactly(new LoginJudgment.Provider(3, "kakao.com"));
+        assertThat(judged.buttons()).containsExactly(new LoginJudgment.Button(4, null));
+        assertThat(judged.flow().auto()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("비밀번호나 아이디로 고른 칸이 틀리면 단추가 맞아도 판단 전체를 버리고, 어느 칸인지 이름만 알린다")
+    void rejectsWholeJudgmentWhenFillFieldIsWrong() {
+        String wrongPassword = "{\"login\": true, \"stage\": \"credentials\", \"password\": 2, \"submit\": 4, \"buttons\": [3]}";
+        String wrongUsername = "{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 4}";
+
+        assertThat(LoginJudgmentReader.reading(wrongPassword, PROVIDER_PASSWORD)).isEqualTo(new LoginJudgmentReader.Reading(null, "password"));
+        assertThat(LoginJudgmentReader.reading(wrongUsername, PROVIDER_PASSWORD)).isEqualTo(new LoginJudgmentReader.Reading(null, "username"));
+        assertThat(LoginJudgmentReader.reading("로그인 화면입니다", PROVIDER_PASSWORD).rejected()).isEqualTo("json");
     }
 
 
@@ -207,7 +262,6 @@ class LoginJudgmentReaderTest {
 
         assertThat(judged.buttons()).containsExactly(new LoginJudgment.Button(3, ButtonUse.RESEND), new LoginJudgment.Button(4, ButtonUse.OTHER_METHOD),
             new LoginJudgment.Button(5, null), new LoginJudgment.Button(7, null));
-        assertThat(read("{\"login\": true, \"stage\": \"approval\", \"buttons\": [{\"n\": 1, \"use\": \"resend\"}]}")).as("입력 칸을 단추로").isEmpty();
     }
 
 

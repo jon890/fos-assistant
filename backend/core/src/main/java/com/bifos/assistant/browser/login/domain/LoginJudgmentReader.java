@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -19,8 +20,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 모델이 답한 로그인 판단을 화면 요약과 맞춰 확인한다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」 의 결과 확인).
  *
- * <p>모양이 맞지 않거나, 고른 번호가 요약에 없거나, 번호의 요소 종류가 맞지 않으면 판단 실패라 빈 값이다. 간편 로그인 단추의 {@code site} 가 등록 도메인이
- * 아니면 그 단추만 뺀다. 단추의 쓰임이 목록({@link ButtonUse}) 밖이면 쓰임만 비운다. 고리의 답(넘어가는 중, 서비스, 끝, 스스로 누를 단추)과 화면 이름
+ * <p>모양이 맞지 않거나, 고른 번호가 요약에 없거나, 번호의 요소 종류가 맞지 않으면 판단 실패라 빈 값이다. 다만 사람에게 보이거나 누를 후보인 목록(단추,
+ * 인증번호 요청, 계정, 간편 로그인, 안내 글)과 다시 보내기 단추는 맞지 않는 것만 뺀다. 빠진 단추는 카드에 오르지도 눌리지도 않으므로 경계가 넓어지지 않는다.
+ * 값을 넣을 칸과 동의 화면은 하나라도 틀리면 판단 전체를 버린다. 간편 로그인 단추의 {@code site} 가 등록 도메인이 아니어도 그 단추만 뺀다. 단추의 쓰임이 목록({@link ButtonUse}) 밖이면 쓰임만 비운다. 고리의 답(넘어가는 중, 서비스, 끝, 스스로 누를 단추)과 화면 이름
  * 글은 모양이 틀려도 판단을 버리지 않고 그 칸만 비운다. 목록은 정한 개수에서 자르고, 남은 초는 0 부터 1800 까지만 받는다.
  * 답 글은 예외와 로그에 넣지 않는다.
  */
@@ -62,67 +64,85 @@ public final class LoginJudgmentReader {
      * @return 확인을 지난 판단. 판단 실패면 빈 값이다
      */
     public static Optional<LoginJudgment> read(String answer, LoginScreenDigest digest) {
+        return Optional.ofNullable(reading(answer, digest).judgment());
+    }
+
+
+    /**
+     * 답을 읽은 결과다.
+     *
+     * @param judgment 확인을 지난 판단. 판단 실패면 null 이다
+     * @param rejected 판단 실패의 까닭인 칸 이름. 이 클래스가 정한 이름이라 답 글이 섞이지 않는다. 실패가 아니면 null 이다
+     */
+    public record Reading(LoginJudgment judgment, String rejected) {
+    }
+
+
+    /** {@link #read} 와 같되, 실패하면 어느 칸이 거절됐는지 함께 알린다. */
+    public static Reading reading(String answer, LoginScreenDigest digest) {
         if (answer == null || answer.length() > MAX_ANSWER) {
-            return Optional.empty();
+            return new Reading(null, "length");
         }
         int start = answer.indexOf('{');
         int end = answer.lastIndexOf('}');
         if (start < 0 || end < start) {
-            return Optional.empty();
+            return new Reading(null, "json");
         }
         JsonNode root;
         try {
             root = JSON.readTree(answer.substring(start, end + 1));
         } catch (JacksonException ex) {
-            return Optional.empty();
+            return new Reading(null, "json");
         }
         try {
-            return Optional.ofNullable(judgment(root, new Screen(digest)));
+            return new Reading(judgment(root, new Screen(digest)), null);
         } catch (Rejected ex) {
-            return Optional.empty();
+            return new Reading(null, ex.field);
         }
     }
 
 
     private static LoginJudgment judgment(JsonNode root, Screen screen) {
         if (!root.isObject() || !root.path("login").isBoolean()) {
-            throw new Rejected();
+            throw new Rejected("login");
         }
         if (!root.path("login").asBoolean()) {
             return LoginJudgment.notLogin(flow(root, List.of()), screen.shownText(root.path("title")), line(root.path("message")));
         }
         JudgeStage stage = stage(root.path("stage"));
         List<LoginJudgment.Provider> providers = new ArrayList<>();
-        for (JsonNode row : array(root.path("providers"))) {
-            int n = screen.element(row.path("n"), Use.PRESS);
-            site(row.path("site")).ifPresent(site -> providers.add(new LoginJudgment.Provider(n, site)));
+        for (JsonNode row : array(root.path("providers"), "providers")) {
+            if (screen.pressable(row.path("n"))) {
+                site(row.path("site")).ifPresent(site -> providers.add(new LoginJudgment.Provider(row.path("n").asInt(), site)));
+            }
         }
         JsonNode consent = root.path("consent");
         LoginJudgment.Consent shown = null;
         if (!consent.isNull() && !consent.isMissingNode()) {
             if (!consent.isObject()) {
-                throw new Rejected();
+                throw new Rejected("consent");
             }
-            shown = new LoginJudgment.Consent(screen.texts(consent.path("items"), Integer.MAX_VALUE),
-                screen.optionalElement(consent.path("allow"), Use.PRESS));
+            shown = new LoginJudgment.Consent(screen.texts(consent.path("items"), "consent.items"),
+                screen.optionalElement(consent.path("allow"), Use.PRESS, "consent.allow"));
         }
         JsonNode captcha = root.path("captcha");
         LoginJudgment.Captcha picture = null;
         if (!captcha.isNull() && !captcha.isMissingNode()) {
             if (!captcha.isObject()) {
-                throw new Rejected();
+                throw new Rejected("captcha");
             }
-            picture = new LoginJudgment.Captcha(screen.element(captcha.path("image"), Use.IMAGE), screen.element(captcha.path("field"), Use.CODE),
-                screen.optionalElement(captcha.path("refresh"), Use.PRESS));
+            picture = new LoginJudgment.Captcha(screen.element(captcha.path("image"), Use.IMAGE, "captcha.image"),
+                screen.element(captcha.path("field"), Use.CODE, "captcha.field"), screen.optionalElement(captcha.path("refresh"), Use.PRESS, "captcha.refresh"));
         }
         List<LoginJudgment.Button> buttons = buttons(root.path("buttons"), screen);
-        return new LoginJudgment(true, stage, screen.optionalElement(root.path("username"), Use.USERNAME),
-            screen.optionalElement(root.path("password"), Use.PASSWORD), screen.optionalElement(root.path("submit"), Use.PRESS), cut(providers, MAX_PROVIDERS),
-            screen.optionalElement(root.path("code"), Use.CODE), screen.elements(root.path("codeRequests"), Use.PRESS, MAX_CODE_REQUESTS),
-            screen.texts(root.path("guide"), MAX_GUIDE), seconds(root.path("remainingSeconds")), flag(root.path("expired")),
-            buttons, screen.optionalElement(root.path("resend"), Use.PRESS),
-            screen.optionalText(root.path("error")), shown, screen.elements(root.path("accounts"), Use.PRESS, MAX_ACCOUNTS), flag(root.path("blocked")),
-            screen.optionalText(root.path("question")), screen.optionalElement(root.path("answer"), Use.CODE), picture,
+        return new LoginJudgment(true, stage, screen.optionalElement(root.path("username"), Use.USERNAME, "username"),
+            screen.optionalElement(root.path("password"), Use.PASSWORD, "password"), screen.optionalElement(root.path("submit"), Use.PRESS, "submit"),
+            cut(providers, MAX_PROVIDERS), screen.optionalElement(root.path("code"), Use.CODE, "code"),
+            screen.pressables(root.path("codeRequests"), "codeRequests", MAX_CODE_REQUESTS), screen.shownTexts(root.path("guide"), "guide", MAX_GUIDE),
+            seconds(root.path("remainingSeconds")), flag(root.path("expired"), "expired"), buttons,
+            screen.pressable(root.path("resend")) ? Integer.valueOf(root.path("resend").asInt()) : null, screen.optionalText(root.path("error"), "error"),
+            shown, screen.pressables(root.path("accounts"), "accounts", MAX_ACCOUNTS), flag(root.path("blocked"), "blocked"),
+            screen.optionalText(root.path("question"), "question"), screen.optionalElement(root.path("answer"), Use.CODE, "answer"), picture,
             screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")), screen.shownText(root.path("title")),
             flow(root, buttons));
     }
@@ -166,14 +186,16 @@ public final class LoginJudgmentReader {
     }
 
 
-    /** 단추는 {@code {n, use}} 다. 번호만 온 줄은 쓰임이 없는 단추로 받는다. */
+    /**
+     * 단추는 {@code {n, use}} 다. 번호만 온 줄은 쓰임이 없는 단추로 받는다. 누를 수 있는 요소가 아닌 줄은 그 줄만 뺀다. "비밀번호 표시" 가 체크 상자인
+     * 로그인 화면에서 판단이 그것을 비밀 값 단추로 적어도 비밀번호 칸의 판단은 살린다.
+     */
     private static List<LoginJudgment.Button> buttons(JsonNode value, Screen screen) {
         List<LoginJudgment.Button> found = new ArrayList<>();
-        for (JsonNode row : array(value)) {
-            if (row.isObject()) {
-                found.add(new LoginJudgment.Button(screen.element(row.path("n"), Use.PRESS), use(row.path("use"))));
-            } else {
-                found.add(new LoginJudgment.Button(screen.element(row, Use.PRESS), null));
+        for (JsonNode row : array(value, "buttons")) {
+            JsonNode n = row.isObject() ? row.path("n") : row;
+            if (screen.pressable(n)) {
+                found.add(new LoginJudgment.Button(n.asInt(), row.isObject() ? use(row.path("use")) : null));
             }
         }
         return cut(found, MAX_BUTTONS);
@@ -194,12 +216,12 @@ public final class LoginJudgmentReader {
 
     private static JudgeStage stage(JsonNode value) {
         if (!value.isString()) {
-            throw new Rejected();
+            throw new Rejected("stage");
         }
         try {
             return JudgeStage.valueOf(value.asString().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
-            throw new Rejected();
+            throw new Rejected("stage");
         }
     }
 
@@ -219,23 +241,23 @@ public final class LoginJudgmentReader {
     }
 
 
-    private static boolean flag(JsonNode value) {
+    private static boolean flag(JsonNode value, String field) {
         if (value.isMissingNode() || value.isNull()) {
             return false;
         }
         if (!value.isBoolean()) {
-            throw new Rejected();
+            throw new Rejected(field);
         }
         return value.asBoolean();
     }
 
 
-    private static List<JsonNode> array(JsonNode value) {
+    private static List<JsonNode> array(JsonNode value, String field) {
         if (value.isMissingNode() || value.isNull()) {
             return List.of();
         }
         if (!value.isArray()) {
-            throw new Rejected();
+            throw new Rejected(field);
         }
         List<JsonNode> rows = new ArrayList<>();
         value.forEach(rows::add);
@@ -248,13 +270,15 @@ public final class LoginJudgmentReader {
     }
 
 
-    /** 판단 실패다. 답 글을 담지 않는다. */
+    /** 판단 실패다. 거절된 칸의 이름만 담고 답 글을 담지 않는다. */
     private static final class Rejected extends RuntimeException {
         private static final long serialVersionUID = 1L;
+        private final String field;
 
 
-        Rejected() {
+        Rejected(String field) {
             super("login judgment rejected", null, false, false);
+            this.field = field;
         }
     }
 
@@ -270,25 +294,28 @@ public final class LoginJudgmentReader {
         }
 
 
-        Integer optionalElement(JsonNode value, Use use) {
-            return value.isMissingNode() || value.isNull() ? null : element(value, use);
+        Integer optionalElement(JsonNode value, Use use, String field) {
+            return value.isMissingNode() || value.isNull() ? null : element(value, use, field);
         }
 
 
-        int element(JsonNode value, Use use) {
+        int element(JsonNode value, Use use, String field) {
             if (!value.isInt() || !fits(elements.get(value.asInt()), use)) {
-                throw new Rejected();
+                throw new Rejected(field);
             }
             return value.asInt();
         }
 
 
-        List<Integer> elements(JsonNode value, Use use, int max) {
-            List<Integer> found = new ArrayList<>();
-            for (JsonNode row : array(value)) {
-                found.add(element(row, use));
-            }
-            return cut(found, max);
+        /** 요약에 있는 누를 수 있는 요소의 번호인가. */
+        boolean pressable(JsonNode value) {
+            return value.isInt() && fits(elements.get(value.asInt()), Use.PRESS);
+        }
+
+
+        /** 누를 후보 목록이다. 누를 수 있는 요소가 아닌 번호는 그 번호만 뺀다. */
+        List<Integer> pressables(JsonNode value, String field, int max) {
+            return cut(array(value, field).stream().filter(this::pressable).map(JsonNode::asInt).toList(), max);
         }
 
 
@@ -315,26 +342,33 @@ public final class LoginJudgmentReader {
         }
 
 
-        Integer optionalText(JsonNode value) {
+        /** 보이기만 하는 글 덩어리 목록이다. 요약에 없는 번호는 그 번호만 뺀다. */
+        List<Integer> shownTexts(JsonNode value, String field, int max) {
+            return cut(array(value, field).stream().map(this::shownText).filter(Objects::nonNull).toList(), max);
+        }
+
+
+        Integer optionalText(JsonNode value, String field) {
             if (value.isMissingNode() || value.isNull()) {
                 return null;
             }
             if (!value.isInt() || !texts.contains(value.asInt())) {
-                throw new Rejected();
+                throw new Rejected(field);
             }
             return value.asInt();
         }
 
 
-        List<Integer> texts(JsonNode value, int max) {
+        /** 하나라도 요약에 없으면 판단 전체를 버리는 글 덩어리 목록이다. 동의 항목에 쓴다. */
+        List<Integer> texts(JsonNode value, String field) {
             List<Integer> found = new ArrayList<>();
-            for (JsonNode row : array(value)) {
-                found.add(optionalText(row));
+            for (JsonNode row : array(value, field)) {
+                found.add(optionalText(row, field));
             }
             if (found.contains(null)) {
-                throw new Rejected();
+                throw new Rejected(field);
             }
-            return cut(found, max);
+            return found;
         }
 
 

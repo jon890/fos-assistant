@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import ch.qos.logback.classic.Level;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -9,6 +10,7 @@ import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.testsupport.LogCapture;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -94,6 +96,17 @@ class LoginJudgeTest {
         assertThat(new LoginJudge(run -> {
             throw new IllegalStateException("fos-test-secret");
         }).judge(ask(11L, List.of()), SCREEN)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("답이 확인을 지나지 못하면 거절된 칸의 이름을 로그에 남기고, 답 글은 남기지 않는다")
+    void logsRejectedFieldOnly() {
+        try (LogCapture logs = LogCapture.of(LoginJudge.class, Level.INFO)) {
+            judge("{\"login\": true, \"stage\": \"credentials\", \"password\": 2, \"message\": \"fos-test-answer\"}").judge(ask(11L, List.of()), SCREEN);
+
+            assertThat(logs.messages(Level.WARN)).singleElement().asString().contains("failure=answer, rejected=password").doesNotContain("fos-test-answer");
+        }
     }
 
 

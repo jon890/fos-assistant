@@ -110,9 +110,11 @@ public class LoginJudge {
         String failure = null;
         try {
             Optional<String> answer = runs.run(new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), INSTRUCTIONS, input));
-            judged = answer.flatMap(text -> LoginJudgmentReader.read(text, shown));
+            Optional<LoginJudgmentReader.Reading> reading = answer.map(text -> LoginJudgmentReader.reading(text, shown));
+            judged = reading.map(LoginJudgmentReader.Reading::judgment);
             if (judged.isEmpty()) {
-                failure = answer.isEmpty() ? "run" : "answer";
+                // 거절된 칸의 이름만 남긴다. 답 글과 번호는 남기지 않는다
+                failure = reading.map(found -> "answer, rejected=" + found.rejected()).orElse("run");
             }
         } catch (RuntimeException ex) {
             // 라이브러리 예외 본문에 화면 글이 섞일 수 있어 우리 고정 문구와 던진 자리만 남긴다
