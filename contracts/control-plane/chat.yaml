@@ -1377,7 +1377,13 @@ paths:
           format: uuid
       - name: includeClosedLogins
         in: query
-        description: 로그인 만료, 무효, 교체와 사이트 변경으로 닫은 카드도 읽는다. 닫힌 카드는 조작할 수 없다.
+        description: 만료, 무효, 교체와 사이트 변경으로 닫은 로그인 카드도 읽는다.
+        schema:
+          type: boolean
+          default: false
+      - name: includeLoginResults
+        in: query
+        description: 마침과 그만둠까지 포함한 닫힌 로그인 카드를 최근 50개까지 읽는다. 참이면 includeClosedLogins 값보다 우선한다.
         schema:
           type: boolean
           default: false
@@ -5406,7 +5412,8 @@ components:
         closedReason:
           type: string
           nullable: true
-          enum: [LOGIN_EXPIRED, INVALID, REPLACED, SITE_CHANGED, null]
+          description: 닫힌 로그인 카드의 닫은 까닭이다. 열린 카드는 null 이거나 칸이 없다. DONE 은 카드에서 로그인 마침을 알렸고 STOPPED 는 사람이 그만뒀다
+          enum: [DONE, STOPPED, LOGIN_EXPIRED, INVALID, REPLACED, SITE_CHANGED, null]
         replacementId:
           type: string
           format: uuid
@@ -5463,7 +5470,7 @@ components:
           type: string
           nullable: true
           maxLength: 100
-          description: Control Plane 이 낸 넘기기의 사이트 이름(사이트 연결 인자나 남긴 탭의 지금 주소로 정한다). 100자를 넘으면 서버가 앞 100자만 남긴다. 플러그인의 넘기기와 정하지 못한 넘기기는 null 이고 웹이 connectorTitle 을 쓴다
+          description: Control Plane 이 낸 넘기기의 사이트 이름(사이트 연결 인자나 남긴 탭의 지금 주소로 정한다). 100자를 넘으면 서버가 앞 100자만 남긴다. 닫힌 로그인 카드는 카드를 띄울 때 확인한 사이트의 이름이다. 플러그인의 넘기기와 정하지 못한 넘기기는 null 이고 웹이 connectorTitle 을 쓴다
     ConnectionCardView:
       type: object
       required: [connectorId, connectorTitle, status, saved, available, oauth, fields]

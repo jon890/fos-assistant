@@ -41,6 +41,8 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -68,6 +70,9 @@ public class ConnectorHandoffs {
      * 안에 같은 호출의 넘기기가 적힌다.
      */
     static final Duration TAB_RELEASE_DELAY = Duration.ofSeconds(3);
+
+    /** 한 번에 돌려줄 닫힌 로그인 카드의 수다. 기본 대화는 오래 쌓여 모두 읽지 않는다. */
+    private static final int CLOSED_LOGIN_LIMIT = 50;
 
     private final ConnectorHandoffRepository handoffs;
     private final NotificationService notifications;
@@ -241,21 +246,27 @@ public class ConnectorHandoffs {
     }
 
 
-    /** 닫힌 로그인은 탭이나 입력 안내를 다시 돌려주지 않는다. */
+    /**
+     * 닫힌 로그인 카드다. 탭이나 입력 안내는 다시 돌려주지 않는다. 탭은 이미 없을 수 있어 사이트 이름은 카드를 띄울 때 봉인한 사이트로만 정하고, 봉인한 사이트가
+     * 없으면 비운다.
+     */
     @Transactional(readOnly = true)
-    public List<HandoffView> closedLogins(CurrentUser user, Long conversationId) {
-        var closed = handoffs.closedLogins(user.id(), conversationId);
+    public List<HandoffView> closedLogins(CurrentUser user, Long conversationId, boolean includeLoginResults) {
+        // 배포 전에 연 탭은 마침과 그만둠을 열린 카드로 해석한다. 기존 조회는 결과 종류와 범위를 유지한다.
+        Pageable page = includeLoginResults ? PageRequest.of(0, CLOSED_LOGIN_LIMIT) : Pageable.unpaged();
+        var closed = handoffs.closedLogins(user.id(), conversationId, includeLoginResults, page);
         var roots = actionRoots.ofExecutions(closed.stream().map(ConnectorAction::originExecutionId).toList());
         return closed.stream().map(action -> {
             String reason = switch (action.handoff().outcome()) {
                 case SUPERSEDED -> "REPLACED";
-                case STOPPED -> "SITE_CHANGED";
+                case STOPPED -> action.loginReplacementId() == null ? "STOPPED" : "SITE_CHANGED";
                 default -> action.handoff().outcome().name();
             };
             String note = "LOGIN_EXPIRED".equals(reason) ? "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요." : null;
             String connector = ServiceConnectArgs.connectorOf(action);
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
-                null, null, roots.getOrDefault(action.originExecutionId(), action.originExecutionId()), note, null, null, reason,
+                null, null, roots.getOrDefault(action.originExecutionId(), action.originExecutionId()), note, null,
+                ServiceConnectArgs.loginSiteOf(action).map(LoginSites::name).orElse(null), reason,
                 action.loginReplacementId());
         }).toList();
     }
