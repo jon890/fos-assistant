@@ -126,6 +126,16 @@ class SharedInstructionsComposeTest {
 
 
     @Test
+    @DisplayName("사용자가 시킨 할 일의 날짜를 계산할 때 필요한 도구를 사용할 수 있다")
+    void allowsToolsForDateCalculation() {
+        String text = shared.compose(null, InstructionScope.CONVERSATION);
+
+        assertThat(text).contains("현재 날짜와 요일을 기준으로 마감 날짜를 계산하고, 필요하면 도구로 확인한다.")
+            .doesNotContain("날짜 계산만 하려고", "마감 날짜만 계산하려고");
+    }
+
+
+    @Test
     @DisplayName("PR10: 다시 로그인 절은 로그인이 필요한 일이면 화면을 열기 전에 로그인 주소로 알리라 하고, 읽은 로그인 화면은 url 없이 알리라 하며 사이트 이름이 없다")
     void reloginSectionAsksLoginUrlFirst() {
         String text = shared.compose(null, InstructionScope.CONVERSATION).split("# 다시 로그인\n\n", 2)[1].split("\n# ", 2)[0];

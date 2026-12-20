@@ -50,6 +50,17 @@
       }
     },
     {
+      "id": "date-calculation",
+      "tag": "날짜 계산",
+      "turns": [
+        {"text": "2026년 12월 20일로부터 100일 뒤 날짜를 Python 코드 실행 도구로 계산해서 알려 줘."}
+      ],
+      "expect": {
+        "toolsSucceeded": ["execute_code"],
+        "includesAll": ["2027", "3월 30일|2027-03-30|2027.03.30|2027. 3. 30."]
+      }
+    },
+    {
       "id": "delegate-through-control-plane",
       "tag": "다른 에이전트에게 맡겨 결과 받기",
       "turns": [
