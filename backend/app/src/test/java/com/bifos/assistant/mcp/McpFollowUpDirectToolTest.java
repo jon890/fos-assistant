@@ -265,7 +265,7 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
-    @DisplayName("먼저 살펴보기 트리에서는 시켰다고 해도 제안으로 남고, 끝내기는 쓰기를 켠 살펴보기에서도 상태를 바꾸지 않는다")
+    @DisplayName("먼저 살펴보기 트리에서는 시켰다고 해도 제안으로 남고 끝내기 호출도 상태를 바꾸지 않는다")
     void checkTreeNeverChangesDirectly() throws Exception {
         followUpService.create(current(dad), new NewFollowUp("이미 챙기는 일 4471", null, false, null));
         deliveryWriter.markUnattended(run.id());
@@ -279,7 +279,7 @@ class McpFollowUpDirectToolTest {
                 JsonNode done = call(DONE, json.createObjectNode().put("follow_up", "이미 챙기는 일 4471"));
 
                 assertThat(isError(done)).isTrue();
-                assertThat(text(done)).contains(writesAllowed ? "not_directed" : "먼저 살펴보기에서는 쓸 수 없는 도구");
+                assertThat(text(done)).contains("not_directed");
             } finally {
                 checks.delete(saved);
             }

@@ -334,14 +334,22 @@ public class ExecutionRecorder {
 
 
     /**
-     * 대화 없이 도는 실행을 Control Plane 이 정한 session 과 한도 자리로 RUNNING 으로 만든다. 로그인 판단 실행이 쓴다(docs/features/browser/in-chat-login/
-     * design.md 의 「PR8 판단 호출」). 대화, 부모, 루트를 비워 실행 트리에 들지 않고, 도는 실행 안의 판단은 {@code CHILD}, 그 밖은 {@code BACKGROUND}
-     * 자리로 센다. 사용자 실행 한도에 닿으면 {@code USER_BUSY} 를 던지고 줄을 만들지 않는다. 트랜잭션 밖에서 부른다.
+     * 대화 없이 도는 실행을 Control Plane 이 정한 session 과 한도 자리로 RUNNING 으로 만든다. 대화, 부모, 루트를 비워 실행 트리에 들지 않는다.
+     * 사용자 실행 한도에 닿으면 {@code USER_BUSY} 를 던지고 줄을 만들지 않는다. 트랜잭션 밖에서 부른다.
      */
     public AgentExecution startDetached(
         CurrentUser user, Agent agent, ModelChoice requested, ModelTier modelTier, String hermesSessionId, ExecutionAdmission admission) {
         return record(user, null, agent, null, null, ExecutionContextSnapshot.ofChars(0L), requested, null, hermesSessionId, null, modelTier, null,
             effortSource(requested), null, admission);
+    }
+
+
+    /** 로그인 판단은 원래 실행의 트리로 도구 권한을 정한다. 하위 작업의 실행 수와 결과 조회에는 판단 줄을 넣지 않는다. */
+    public AgentExecution startJudgment(
+        CurrentUser user, Agent agent, ModelChoice requested, ModelTier tier, String session, ExecutionAdmission admission, AgentExecution origin) {
+        return limiter.underUserLock(user.id(), () -> recordAdmitted(
+            user, null, agent, origin.id(), origin.treeRootId(), ExecutionContextSnapshot.ofChars(0L), requested, null, session,
+            null, tier, null, effortSource(requested), null, admission));
     }
 
 

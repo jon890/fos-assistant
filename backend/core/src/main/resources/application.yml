@@ -102,7 +102,6 @@ assistant:
     # 판단, 넣기, 맡긴 일 구역을 이 설정 하나로 켜고 끈다. 배포 뒤 운영 확인을 마치고 켠다
     mid-turn:
       enabled: ${ASSISTANT_CHAT_MID_TURN_ENABLED:false}
-      judge-profile: fos-mid-turn-judge
       judge-tier: INSTANT
       judge-timeout: 10s
     # timeout 은 Hermes 의 steer 응답을 기다리는 상한이다. 넘으면 받았는지 모르는 글로 보고 멈춘 대기 줄에 둔다

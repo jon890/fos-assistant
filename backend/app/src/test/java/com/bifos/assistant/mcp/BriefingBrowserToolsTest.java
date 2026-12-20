@@ -268,19 +268,18 @@ class BriefingBrowserToolsTest {
 
 
     @Test
-    @DisplayName("브리핑 루트가 넣지 않은 사이트를 열면 outside_service 로, 열지 않은 화면을 읽으면 not_opened_here 로 거절하고 브라우저를 켜지 않는다")
-    void refusesOutsideSitesAndUnopenedScreens() throws Exception {
+    @DisplayName("브리핑 루트는 열지 않은 화면 읽기를 막고 등록하지 않은 공개 사이트를 열 수 있다")
+    void allowsOutsideSitesButRefusesUnopenedScreens() throws Exception {
         briefing(CheckTrigger.BRIEFING);
 
-        JsonNode outside = call("browser_page_open", url("https://www.example.org/"));
         JsonNode unopened = call("browser_page_read", json.createObjectNode());
         JsonNode shot = call("browser_page_screenshot", json.createObjectNode());
+        JsonNode outside = call("browser_page_open", url("https://www.example.org/"));
 
-        assertThat(isError(outside)).isTrue();
-        assertThat(text(outside)).contains("outside_service");
+        assertThat(isError(outside)).as(text(outside)).isFalse();
         assertThat(text(unopened)).contains("not_opened_here").doesNotContain("10시 회의");
         assertThat(text(shot)).contains("not_opened_here");
-        assertThat(service.navigated).isEmpty();
+        assertThat(service.navigated).contains("https://www.example.org/");
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).isEmpty();
     }
 
@@ -301,21 +300,21 @@ class BriefingBrowserToolsTest {
 
 
     @Test
-    @DisplayName("연 화면이 다른 도메인으로 넘어갔는데 로그인 화면이 아니면 읽은 내용을 버리고 outside_service 로 거절한다")
-    void refusesReadingAfterMovingToAnotherDomain() throws Exception {
+    @DisplayName("브리핑에서 공개 웹 페이지가 다른 도메인으로 이동해도 읽을 수 있다")
+    void readsAfterMovingToAnotherDomain() throws Exception {
         briefing(CheckTrigger.BRIEFING);
         assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
         cdp.pageRead = CALENDAR.replace("https://mail.example.com/inbox\",\"title\"", "https://ads.example.org/landing\",\"title\"");
 
         JsonNode read = call("browser_page_read", json.createObjectNode());
 
-        assertThat(isError(read)).isTrue();
-        assertThat(text(read)).contains("outside_service").doesNotContain("10시 회의");
+        assertThat(isError(read)).as(text(read)).isFalse();
+        assertThat(text(read)).contains("10시 회의");
     }
 
 
     @Test
-    @DisplayName("브리핑 루트의 글 넣기와 쓰기 이름 단추, 제출 단추, 사이트 밖으로 가는 링크 누르기는 거절하고 CDP 에 조작 명령이 가지 않는다")
+    @DisplayName("브리핑 루트는 글 넣기와 쓰기 단추, 제출을 막고 다른 공개 사이트 링크는 읽을 수 있다")
     void refusesWritesInScope() throws Exception {
         briefing(CheckTrigger.BRIEFING);
         assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
@@ -324,7 +323,6 @@ class BriefingBrowserToolsTest {
         JsonNode typed = call("browser_page_act", act("e6", "type", "회의"));
         JsonNode delete = call("browser_page_click", click("e4"));
         JsonNode submit = call("browser_page_click", click("e5"));
-        JsonNode away = call("browser_page_click", click("e7"));
         JsonNode connect = call("service_connect", json.createObjectNode().put("url", MAIL));
 
         assertThat(text(typed)).contains("read_only_run");
@@ -332,11 +330,11 @@ class BriefingBrowserToolsTest {
         assertThat(text(delete)).contains("write_required");
         assertThat(isError(submit)).as(text(submit)).isTrue();
         assertThat(text(submit)).contains("write_required");
-        assertThat(isError(away)).as(text(away)).isTrue();
-        assertThat(text(away)).contains("outside_service");
         assertThat(isError(connect)).as(text(connect)).isTrue();
         assertThat(service.acts).isEmpty();
         assertThat(actions.findAll()).isEmpty();
+        JsonNode away = call("browser_page_click", click("e7"));
+        assertThat(isError(away)).as(text(away)).isFalse();
     }
 
 
@@ -360,17 +358,16 @@ class BriefingBrowserToolsTest {
 
 
     @Test
-    @DisplayName("탭처럼 보이는 링크도 목적지가 넣은 웹 서비스의 사이트 밖이면 누르지 않고, 사이트 안으로 가는 탭 링크는 누른다")
-    void refusesTabLikeLinkLeavingService() throws Exception {
+    @DisplayName("탭처럼 보이는 링크는 등록 사이트 안과 다른 공개 사이트에 모두 이동한다")
+    void allowsTabLikeLinkLeavingService() throws Exception {
         briefing(CheckTrigger.BRIEFING);
         assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
 
         assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
         JsonNode away = call("browser_page_click", click("e8"));
 
-        assertThat(isError(away)).as(text(away)).isTrue();
-        assertThat(text(away)).contains("outside_service");
-        assertThat(service.acts).as("밖으로 가는 링크는 조작 요청도 가지 않는다").isEmpty();
+        assertThat(isError(away)).as(text(away)).isFalse();
+        assertThat(service.acts).isNotEmpty();
 
         JsonNode month = call("browser_page_click", click("e9"));
 
@@ -493,28 +490,20 @@ class BriefingBrowserToolsTest {
 
 
     @Test
-    @DisplayName("사건 살펴보기 트리는 브라우저 도구를 모두 거절한다")
-    void eventCheckTreeRefusesBrowserTools() throws Exception {
+    @DisplayName("사건 살펴보기 트리는 브라우저를 켜고 공개 페이지를 읽는다")
+    void eventCheckTreeAllowsBrowserRead() throws Exception {
         briefing(CheckTrigger.EVENT);
-        browsers.start(dad.id());
-
-        for (JsonNode refused : List.of(
-            call("browser_page_open", url(MAIL)),
-            call("browser_page_read", json.createObjectNode()),
-            call("browser_page_click", click("e1")),
-            call("browser_page_screenshot", json.createObjectNode()),
-            call("browser_login_needed", json.createObjectNode()),
-            call("browser_turn_wait", json.createObjectNode()))) {
-            assertThat(isError(refused)).as(text(refused)).isTrue();
-            assertThat(text(refused)).doesNotContain("10시 회의");
-        }
-        assertThat(service.navigated).isEmpty();
+        JsonNode opened = call("browser_page_open", url(MAIL));
+        JsonNode read = call("browser_page_read", json.createObjectNode());
+        assertThat(isError(opened)).as(text(opened)).isFalse();
+        assertThat(isError(read)).as(text(read)).isFalse();
+        assertThat(service.navigated).contains(MAIL);
     }
 
 
     @Test
-    @DisplayName("웹 서비스를 넣지 않은 사용자의 브리핑 트리는 브라우저 도구를 모두 거절한다")
-    void briefingWithoutWebServicesRefusesBrowserTools() throws Exception {
+    @DisplayName("웹 서비스를 넣지 않은 사용자의 브리핑도 공개 페이지를 열고 읽는다")
+    void briefingWithoutWebServicesAllowsRead() throws Exception {
         String id = briefings.withConnectors(dad.id(), briefings.get(current(dad))).webServices().get(0).id();
         webSettings.delete(current(dad), id);
         briefing(CheckTrigger.BRIEFING);
@@ -523,15 +512,15 @@ class BriefingBrowserToolsTest {
         JsonNode opened = call("browser_page_open", url(MAIL));
         JsonNode read = call("browser_page_read", json.createObjectNode());
 
-        assertThat(isError(opened)).as(text(opened)).isTrue();
-        assertThat(isError(read)).as(text(read)).isTrue();
-        assertThat(service.navigated).isEmpty();
+        assertThat(isError(opened)).as(text(opened)).isFalse();
+        assertThat(isError(read)).as(text(read)).isFalse();
+        assertThat(service.navigated).contains(MAIL);
     }
 
 
     @Test
-    @DisplayName("브리핑 트리는 웹 서비스를 읽다 알아낸 요령을 task_knowledge_write 로 남기고, memory_remember 같은 다른 기억 쓰기는 그대로 거절한다")
-    void briefingTreeWritesTaskKnowledgeOnly() throws Exception {
+    @DisplayName("브리핑 트리는 웹 서비스를 읽다 알아낸 요령과 기억 쓰기 도구를 각자의 권한으로 쓴다")
+    void briefingTreeWritesTaskKnowledge() throws Exception {
         briefing(CheckTrigger.BRIEFING);
         ObjectNode knowledge = json.createObjectNode().put("site", "https://mail.example.com").put("section", "calendar")
             .put("title", "달력 넘기기").put("content", "다음 달 단추로 넘긴다");
@@ -548,21 +537,21 @@ class BriefingBrowserToolsTest {
         assertThat(memories.findAll().stream().filter(memory -> dad.id().equals(memory.ownerUserId())).toList()).singleElement()
             .satisfies(memory -> assertThat(memory.provenance().marks()).extracting(Mark::kind).contains(Kind.EXTERNAL));
         assertThat(isError(remembered)).isTrue();
-        assertThat(text(remembered)).contains("먼저 살펴보기는 기억을 쓰지 않는다");
+        assertThat(text(remembered)).doesNotContain("먼저 살펴보기는 기억을 쓰지 않는다");
     }
 
 
     @Test
-    @DisplayName("사건 살펴보기 트리의 task_knowledge_write 는 지금처럼 거절한다")
-    void eventTreeStillRefusesTaskKnowledgeWrite() throws Exception {
+    @DisplayName("사건 살펴보기 트리도 작업 지식 쓰기를 허용한다")
+    void eventTreeAllowsTaskKnowledgeWrite() throws Exception {
         briefing(CheckTrigger.EVENT);
         ObjectNode knowledge = json.createObjectNode().put("site", "https://mail.example.com").put("section", "calendar")
             .put("title", "달력 넘기기").put("content", "다음 달 단추로 넘긴다");
 
         JsonNode written = call("task_knowledge_write", knowledge);
 
-        assertThat(isError(written)).isTrue();
-        assertThat(text(written)).contains("먼저 살펴보기는 기억을 쓰지 않는다");
+        assertThat(isError(written)).as(text(written)).isFalse();
+        assertThat(text(written)).contains("개인 요령을 남겼다");
     }
 
 

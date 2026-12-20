@@ -449,7 +449,7 @@ class McpBrowserTabToolsTest {
 
     @ParameterizedTest
     @EnumSource(value = CheckTrigger.class, names = {"MANUAL"})
-    @DisplayName("쓰기를 켜지 않은 직접 돌린 먼저 살펴보기에서는 화면을 읽고 이동하고 누르지만, 꺼진 브라우저는 켜지 않는다")
+    @DisplayName("직접 돌린 먼저 살펴보기는 꺼진 브라우저도 켜고 화면을 읽지만 쓰기 조작은 거절한다")
     void checkTreeAcceptsBrowserTools(CheckTrigger trigger) throws Exception {
         browsers.create(dad.id());
         control.setUser(current(dad), true);
@@ -457,11 +457,6 @@ class McpBrowserTabToolsTest {
         check.attachRoot(run.id(), root);
         ProactiveCheck saved = checks.save(check);
         try {
-            assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("browser_stopped").doesNotContain("TAB1");
-            assertThat(text(call("browser_page_open", url("https://www.example.com/")))).contains("browser_stopped");
-            assertThat(cdp.created).isEmpty();
-
-            browsers.start(dad.id());
             assertThat(isError(call("browser_page_open", url("https://www.example.com/")))).isFalse();
             assertThat(cdp.created).isEmpty();
             cdp.pageRead = FREE;

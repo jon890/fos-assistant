@@ -22,11 +22,20 @@ class ConnectorToolPoliciesTest {
 
 
     @Test
-    @DisplayName("WRITE 에 none 을 선언한 manifest 는 하한보다 느슨해 받지 않는다")
-    void rejectsWriteToolDeclaredWithoutApproval() {
+    @DisplayName("계정 안에서 되돌릴 수 있는 WRITE 도구는 명시적인 none 을 받을 수 있다")
+    void acceptsWriteToolDeclaredWithoutApproval() {
         assertThat(ConnectorToolPolicies.valid(
             manifest(2, VERIFY, OPTIONS, new ConnectorTool("write_note", "WRITE", "none", null, null))))
-                .isFalse();
+                .isTrue();
+    }
+
+
+    @Test
+    @DisplayName("계정 밖으로 보내는 WRITE 도구는 승인 none 을 선언할 수 없다")
+    void rejectsOutboundWriteWithoutApproval() {
+        ConnectorTool outbound = new ConnectorTool("send_note", "WRITE", "none", null, null,
+            List.of(), null, Map.of(), true, null);
+        assertThat(ConnectorToolPolicies.valid(manifest(2, VERIFY, OPTIONS, outbound))).isFalse();
     }
 
 
@@ -44,7 +53,7 @@ class ConnectorToolPoliciesTest {
         }
         assertThat(ToolRisk.READ.floor()).isEqualTo(ToolApproval.NONE);
         assertThat(ToolRisk.SENSITIVE.floor()).isEqualTo(ToolApproval.REQUIRED);
-        assertThat(ToolRisk.WRITE.floor()).isEqualTo(ToolApproval.REQUIRED);
+        assertThat(ToolRisk.WRITE.floor()).isEqualTo(ToolApproval.NONE);
         assertThat(ToolRisk.DESTRUCTIVE.floor()).isEqualTo(ToolApproval.ALWAYS);
         assertThat(ToolRisk.FINANCIAL.floor()).isEqualTo(ToolApproval.ALWAYS);
     }

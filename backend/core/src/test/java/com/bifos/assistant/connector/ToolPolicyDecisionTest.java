@@ -11,6 +11,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -158,6 +159,32 @@ class ToolPolicyDecisionTest {
     void readOnlyRunAllowsOnlyReadToolWithoutApproval() {
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, READ, false, 2, READ_ONLY))
             .isEqualTo(new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE));
+    }
+
+
+    @Test
+    @DisplayName("살펴보기와 예약 작업은 승인 없는 쓰기를 허용한다. 승인 필요 쓰기는 사용자가 맡긴 예약 작업만 허용한다")
+    void scheduledTaskAllowsRequiredWriteButCheckTreeDeniesIt() {
+        var withoutApproval = Optional.of(new ToolPolicy(ToolRisk.WRITE, ToolApproval.NONE, null, false));
+        for (var boundary : List.of(READ_ONLY, NOT_CHECK)) {
+            assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, withoutApproval, false, false, false, 2, boundary, true)
+                .decision()).isEqualTo(ActionDecision.ALLOWED);
+        }
+        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, WRITE, false, false, false, 2, NOT_CHECK, true))
+            .isEqualTo(new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.REQUIRED));
+        assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, WRITE, false, false, false, 2, READ_ONLY, true)
+            .denyReason()).isEqualTo(ActionDenyReason.READ_ONLY_RUN);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 맡긴 예약 작업도 금융과 구매 확정은 직접 호출할 수 없다")
+    void scheduledTaskDeniesClosedFinancialAndPurchaseRisks() {
+        for (ToolRisk risk : List.of(ToolRisk.FINANCIAL, ToolRisk.PURCHASE)) {
+            var declared = Optional.of(new ToolPolicy(risk, ToolApproval.ALWAYS, null, false));
+            assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, declared, false, false, false, 2, NOT_CHECK, true)
+                .denyReason()).isEqualTo(ActionDenyReason.RISK_NOT_OPEN);
+        }
     }
 
 

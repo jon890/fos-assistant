@@ -141,7 +141,7 @@ DEFAULT_TOOL_POLICIES = ("deny", "ask")
 
 # 위험도마다 (`approval` 이 없을 때의 기본값, 선언이 내려갈 수 없는 하한) 이다.
 TOOL_RISK_DEFAULTS = {"READ": ("none", "none"), "SENSITIVE": ("required", "required"),
-                      "WRITE": ("required", "required"), "DESTRUCTIVE": ("always", "always"),
+                      "WRITE": ("required", "none"), "DESTRUCTIVE": ("always", "always"),
                       "FINANCIAL": ("always", "always"), "PURCHASE": ("always", "always")}
 
 
