@@ -140,6 +140,37 @@ sequenceDiagram
 
 고친 그림은 새 그림이라 위 흐름대로 답에 보이고 보관된다. 받기 경로의 계약은 [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 "그림을 고칠 사진을 받는다", Hermes 가 두 인자를 받는 모양은 [`sandbox.md`](../../../../hermes/docs/contract/sandbox.md#image_generate-의-결과와-그림-파일) 의 "`image_generate` 의 결과와 그림 파일", 실패 처리는 설계의 "PR3" 이 갖는다.
 
+## 만든 그림을 확인하기
+
+같은 실행에서 방금 만든 그림이나 이전에 만든 그림을 검수할 수 있다. 모델은 그림 올리기 결과나 실행 입력의 제목을 보고 `vision_analyze` 의 `image_url` 에 `generated:<그림 제목>` 을 적는다.
+첨부 사진을 확인할 때도 `attachment:<첨부 번호>` 를 쓸 수 있다. 대화 결과물 폴더의 그림은 `read_file` 이나 `file_space_read` 로 열지 않는다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  check[비서가 vision_analyze 에 그림 제목을 가리킨다]:::model
+  guard{도구 판정과 대화 권한 확인}:::server
+  copy[fos-ctx 가 원본을 받아 임시 사본을 쓴다]:::server
+  vision[Hermes 가 사본을 이미지로 분석한다]:::model
+  remove[fos-ctx 가 사본을 지운다]:::server
+  failedRemove[fos-ctx 가 사본을 지운다]:::server
+  missing[비서가 확인하지 못한 까닭을 알린다]:::model
+  answer[비서가 실제 그림의 검수 결과를 답한다]:::model
+  check -- generated:제목 --> guard
+  guard -- 허용 --> copy --> vision
+  guard -- 거절 또는 원본 없음 --> missing
+  vision -- 분석 결과 --> remove --> answer
+  vision -- 분석 실패 --> failedRemove --> missing
+  classDef server fill:#dcfce7,stroke:#15803d
+  classDef model fill:#fef3c7,stroke:#b45309
+```
+
+도구가 예외로 끝나 결과 hook 이 돌지 못하면 다음 받기에서 1시간이 지난 사본을 지운다.
+권한 확인과 사본 수명은 [fos-ctx 의 그림 확인 계약](../../../../hermes/plugins/fos-ctx/README.md#만든-그림과-첨부-사진을-확인한다) 을 따른다.
+
 ## 블로그 원고에 넣기
 
 사용자가 그림을 글에 넣어 달라고 하면 비서가 `content_draft_image` 에 그림 제목을 준다. Control Plane 이 그 그림의 사진 첨부 사본을 같은 대화에 만들고 첨부 번호와 파일 이름, 사진 폴더를 돌려준다.

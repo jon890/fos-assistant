@@ -24,11 +24,6 @@
       "count": 1
     }
   },
-  "connectors/career/plugin/src/browser/cdp.ts": {
-    "typescript/no-explicit-any": {
-      "count": 2
-    }
-  },
   "connectors/career/plugin/src/github.test.ts": {
     "typescript/no-explicit-any": {
       "count": 1
@@ -36,14 +31,6 @@
   },
   "connectors/career/plugin/src/tools.test.ts": {
     "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "connectors/career/plugin/src/wanted/tools.test.ts": {
-    "typescript/no-explicit-any": {
-      "count": 2
-    },
-    "typescript/no-this-alias": {
       "count": 1
     }
   },

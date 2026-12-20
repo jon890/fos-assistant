@@ -1,4 +1,4 @@
-"""그림을 고칠 바탕과 참고 사진을 Control Plane 에서 받아 `image_generate` 의 인자를 사본 경로로 바꾼다.
+"""그림을 고치거나 확인할 사진을 Control Plane 에서 받아 도구 인자를 사본 경로로 바꾼다.
 
 사용자가 대화에 보낸 링크는 `link:<주소>` 로 가리키고, Control Plane 이 대화에 있는 주소인지 확인한 뒤 받는다
 (fos-assistant `docs/adr/ADR-20261120-link-image-source.md`). 받은 주소는 그림 올리기의 `source_links` 로 남긴다.
@@ -12,9 +12,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import pathlib
+import re
 import secrets
 import threading
 import time
@@ -97,6 +99,8 @@ NO_CONTEXT = alternative("이 호출에서는 사진을 받을 수 없다", "대
 HEAD = "fos-ctx: 바탕이나 참고로 가리킨 사진을 쓸 수 없어 그림을 만들지 않았다. 줄마다의 다음 방법이나 바로 알림을 따른다."
 
 _copies: dict = {}
+# 같은 검수 사진을 병렬로 읽는 호출 수다. 마지막 호출이 끝나야 사본을 지운다.
+_copy_users: dict[str, int] = {}
 # 호출마다 받은 링크 주소다. 사본과 같은 키로 기억하고 함께 잊는다.
 _links: dict = {}
 # 호출마다 받은 링크 가운데 비서가 찾은 주소다. `_links` 와 같은 키로 기억하고 함께 잊는다.
@@ -117,8 +121,12 @@ def with_next_scene(problem: str) -> str:
     return body + ". " + LINK_NEXT_SCENE + "\n" + end
 
 
-def message(problems) -> str:
+def message(problems, *, vision=False) -> str:
     """막을 때 모델이 받는 글이다. 문제마다 한 줄이다."""
+    if vision:
+        # 그림을 다시 그리라는 다음 방법은 검수 실패에 적용하지 않는다.
+        reasons = "\n".join("- " + line.split("\n", 1)[0] for line in problems)
+        return ask_user("fos-ctx: 가리킨 사진을 쓸 수 없어 분석하지 않았다.\n" + reasons)
     # 끝 줄이 붙어 여러 줄인 문제 글은 둘째 줄부터 들여 쓴다
     return "\n".join([HEAD, *("- " + line.replace("\n", "\n  ") for line in problems)])
 
@@ -176,12 +184,18 @@ def _sweep(folder: pathlib.Path) -> None:
         entries = list(folder.iterdir())
     except OSError:
         return
-    for entry in entries:
-        try:
-            if entry.is_file() and entry.stat().st_mtime < limit:
-                entry.unlink()
-        except OSError:
-            continue
+    with _copies_lock:
+        for entry in entries:
+            try:
+                if entry.is_file() and entry.stat().st_mtime < limit:
+                    entry.unlink()
+                    old = str(entry)
+                    _copy_users.pop(old, None)
+                    for paths in _copies.values():
+                        if old in paths:
+                            paths.remove(old)
+            except OSError:
+                continue
 
 
 def _fetch(url: str, token: str, ctx: dict, source: str, deadline: float):
@@ -245,21 +259,58 @@ def _remember(session_id: str, tool_call_id: str, paths, links=(), found=()) -> 
             _found[(session_id, tool_call_id)] = list(found)
 
 
+def _write_copy(folder, raw, content_type, stable_key=None) -> str:
+    # 검수는 같은 session 과 가리킴, 내용으로 같은 이름을 쓴다. Hermes 가 반복 분석을 셀 수 있다.
+    name = (secrets.token_hex(16) if stable_key is None else
+            hashlib.sha256(stable_key.encode("utf-8") + raw).hexdigest()[:32])
+    path = folder / (name + EXTENSIONS[content_type])
+    filename = str(path)
+    with _copies_lock:
+        users = _copy_users.get(filename, 0)
+        if users and path.is_file():
+            path.touch()
+        else:
+            try:
+                path.write_bytes(raw)
+            except BaseException:
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
+                raise
+        _copy_users[filename] = users + 1
+    return filename
+
+
 def _remove(paths) -> None:
-    for path in paths:
-        try:
-            os.unlink(path)
-        except OSError:
-            continue
+    with _copies_lock:
+        for path in paths:
+            users = _copy_users.get(path, 0)
+            if users > 1:
+                _copy_users[path] = users - 1
+                continue
+            _copy_users.pop(path, None)
+            try:
+                os.unlink(path)
+            except OSError:
+                continue
 
 
-def release(session_id, tool_call_id) -> None:
-    """그 호출이 받은 사본을 지운다. 결과 hook 이 부른다. 받은 것이 없으면 아무것도 하지 않는다."""
+def mask_copy_paths(text: str) -> str:
+    """사본을 이미 지운 뒤에도 실패한 인자와 오류 글에서 그 경로를 가린다."""
+    folder = re.escape(str(_copy_dir()))
+    suffixes = "|".join(re.escape(suffix) for suffix in EXTENSIONS.values())
+    return re.sub(folder + r"/[0-9a-f]{32}(?:" + suffixes + r")", "대화 사진", text)
+
+
+def release(session_id, tool_call_id) -> list:
+    """그 호출의 사본을 지우고 경로 목록을 돌려준다. 결과 hook 이 결과의 경로를 가릴 때 쓴다."""
     with _copies_lock:
         paths = _copies.pop((session_id or "", tool_call_id or ""), [])
         _links.pop((session_id or "", tool_call_id or ""), None)
         _found.pop((session_id or "", tool_call_id or ""), None)
     _remove(paths)
+    return paths
 
 
 def links_for(session_id, tool_call_id) -> list:
@@ -274,39 +325,49 @@ def found_links_for(session_id, tool_call_id) -> list:
         return list(_found.get((session_id or "", tool_call_id or ""), []))
 
 
-def prepare(args, session_id: str, tool_call_id: str):
+def prepare(args, session_id: str, tool_call_id: str, *, vision=False):
     """가리킴을 받아 `modify` 에 넣을 인자를 돌려준다. 쓸 수 없으면 막는 글(str)이다. 받을 것이 없으면 None 이다.
 
     하나라도 받지 못하면 받은 사본을 지우고 막는다(스펙 generated-image DECISION32). 예외는 부르는 쪽이 잡아 막는다.
     """
+    if vision:
+        source = args.get("image_url") if isinstance(args, dict) else None
+        if not isinstance(source, str) or not source.strip().startswith((ATTACHMENT_PREFIX, GENERATED_PREFIX)):
+            # vision_analyze 의 기존 URL, data URL, 파일 경로는 도구 판정대로 둔다.
+            return None
+        args = {"image_url": source}
     if not wants_sources(args):
         return None
     base, refs, problems = _sources(args)
     if problems:
-        return message(problems)
+        return message(problems, vision=vision)
     if not session_id or not tool_call_id:
-        return message([NO_CONTEXT])
+        return message([NO_CONTEXT], vision=vision)
+    # 받기 API 의 서명 이름은 호출하는 도구와 관계없이 image_generate 다.
     ctx = build_context(TOOL, session_id, tool_call_id)
     url = urllib.parse.urljoin(guard_url(), SOURCE_PATH) if guard_url() else ""
     token = _read_token()
     if not ctx or not url or not token:
         logger.warning("fos-ctx: 그림 바탕 사진을 받을 맥락이나 주소, 토큰이 없다")
-        return message([FAILED])
+        return message([FAILED], vision=vision)
     folder = _copy_dir()
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     _sweep(folder)
     deadline = time.monotonic() + FETCH_BUDGET
     copies, written, links, found = {}, [], [], []
     try:
-        problems = _fetch_all(url, token, ctx, ([base] if base else []) + refs, folder, deadline, copies, written, links, found)
+        problems = _fetch_all(url, token, ctx, ([base] if base else []) + refs, folder, deadline, copies, written, links, found,
+                              vision_session=session_id if vision else None)
     except BaseException:
         # 쓰기가 실패해도 이미 쓴 사본을 남기지 않는다. 막는 글은 부르는 쪽이 만든다.
         _remove(written)
         raise
     if problems:
         _remove(written)
-        return message(problems)
+        return message(problems, vision=vision)
     _remember(session_id, tool_call_id, written, links, found)
+    if vision:
+        return {"image_url": copies[base.strip()]}
     changed = {"reference_image_urls": [copies[value.strip()] for value in refs]}
     if base:
         changed["image_url"] = copies[base.strip()]
@@ -315,7 +376,7 @@ def prepare(args, session_id: str, tool_call_id: str):
     return changed
 
 
-def _fetch_all(url, token, ctx, sources, folder, deadline, copies, written, links, found):
+def _fetch_all(url, token, ctx, sources, folder, deadline, copies, written, links, found, *, vision_session=None):
     """가리킴을 차례로 받아 사본을 쓴다. 문제 목록을 돌려준다.
 
     링크 가리킴의 받은 주소는 `links` 에 쓴 순서대로 더하고, 그 가운데 찾은 주소는 `found` 에도 더한다.
@@ -330,10 +391,10 @@ def _fetch_all(url, token, ctx, sources, folder, deadline, copies, written, link
             problems.append(key + ": " + (with_next_scene(problem) if key.startswith(LINK_PREFIX) else problem))
             copies[key] = None
             continue
-        path = folder / (secrets.token_hex(16) + EXTENSIONS[content_type])
-        written.append(str(path))
-        path.write_bytes(raw)
-        copies[key] = str(path)
+        stable_key = None if vision_session is None else json.dumps([vision_session, key], ensure_ascii=False)
+        path = _write_copy(folder, raw, content_type, stable_key)
+        written.append(path)
+        copies[key] = path
         if link:
             links.append(link)
             if is_found and link not in found:
