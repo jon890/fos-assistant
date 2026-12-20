@@ -66,6 +66,10 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
         @Param("finishedBefore") Instant finishedBefore);
 
 
+    boolean existsByExecutionIdAndHermesSessionIdAndToolCallIdAndEventType(
+        Long executionId, String hermesSessionId, String toolCallId, ExecutionEventType eventType);
+
+
     boolean existsByExecutionIdAndHermesSessionIdAndEventType(
         Long executionId, String hermesSessionId, ExecutionEventType eventType);
 

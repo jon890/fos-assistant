@@ -176,6 +176,19 @@ class MidTurnJudgeRunsTest {
 
 
     @Test
+    @DisplayName("다른 사용자의 원래 실행이나 읽을 권한이 사라진 에이전트로 판단하지 않는다")
+    void rejectsForeignOriginOrUnreadableAgent() {
+        AppUser stranger = users.save(AppUser.of("stranger@example.com", "사용자", 1L, UserRole.MEMBER));
+        CurrentUser foreign = new CurrentUser(stranger.id(), stranger.email(), stranger.displayName(), stranger.groupId(), stranger.role());
+        assertThat(judgeRuns.judge(foreign, rootId, "글", Set.of()).executionId()).isNull();
+        agent.changeAccess(true, AgentVisibility.PRIVATE, stranger.id());
+        agents.save(agent);
+        assertThat(judgeRuns.judge(dad, rootId, "글", Set.of()).executionId()).isNull();
+        assertThat(stub().judged()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("원래 에이전트가 꺼졌으면 Hermes 에 보내지 않고도 실패한 판단 줄을 남긴다")
     void notReadyProfileStillLeavesRow() {
         agent.changeAccess(false, AgentVisibility.PRIVATE, dad.id());

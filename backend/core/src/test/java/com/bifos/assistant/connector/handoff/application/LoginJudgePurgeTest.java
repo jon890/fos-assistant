@@ -2,14 +2,18 @@ package com.bifos.assistant.connector.handoff.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
+import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HermesSessionFilesClient;
@@ -42,12 +46,13 @@ class LoginJudgePurgeTest {
     private final LoginJudgeExecutions judges = mock(LoginJudgeExecutions.class);
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final AgentService agents = mock(AgentService.class);
+    private final HermesSessionBindingRepository bindings = mock(HermesSessionBindingRepository.class);
     private final AgentRuntimes runtimes = mock(AgentRuntimes.class);
     private final AgentRuntime runtime = mock(AgentRuntime.class);
     private final HermesSessionFilesClient files = mock(HermesSessionFilesClient.class);
     private final HermesProperties hermes = new HermesProperties("/keys", "https://hermes-dashboard.example.com", "token", "http://hermes",
         Duration.ofMillis(10), Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1));
-    private final LoginJudgePurge purge = new LoginJudgePurge(judges, executions, agents, runtimes, files, hermes, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final LoginJudgePurge purge = new LoginJudgePurge(judges, executions, agents, bindings, runtimes, files, hermes, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AgentExecution execution = mock(AgentExecution.class);
     private final Agent agent = mock(Agent.class);
 
@@ -99,6 +104,27 @@ class LoginJudgePurgeTest {
 
         verify(runtime).deleteSession(HERMES, "login-judge-x");
         verify(judges, never()).markPurged(90L);
+    }
+
+
+    @Test
+    @DisplayName("판단이 만든 하위 session 과 손자 session 도 부모 판단과 함께 즉시 정리하고 점검에서 다시 정리한다")
+    void purgesAllRegisteredChildSessions() {
+        HermesSessionBinding child = mock(HermesSessionBinding.class);
+        HermesSessionBinding grandchild = mock(HermesSessionBinding.class);
+        when(child.sessionId()).thenReturn("child");
+        when(grandchild.sessionId()).thenReturn("grandchild");
+        when(bindings.findByOriginExecutionIdAndProfileName(90L, "dad")).thenReturn(List.of(child, grandchild));
+        when(files.delete(eq("dad"), anyString())).thenReturn(true);
+
+        purge.purgeNow(execution, agent);
+        assertThat(purge.purge(execution, agent)).isTrue();
+
+        verify(runtime, times(2)).deleteSession(HERMES, "child");
+        verify(runtime, times(2)).deleteSession(HERMES, "grandchild");
+        verify(files, times(2)).delete("dad", "child");
+        verify(files, times(2)).delete("dad", "grandchild");
+        verify(judges).markPurged(90L);
     }
 
 

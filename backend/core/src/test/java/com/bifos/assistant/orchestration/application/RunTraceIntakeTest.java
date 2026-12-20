@@ -165,30 +165,30 @@ class RunTraceIntakeTest {
 
 
     @Test
-    @DisplayName("로그인 판단 실행의 도구 기록은 실행에 옮기지 않는다")
-    void dropsTracesOfLoginJudgeSessions() {
+    @DisplayName("로그인 판단 실행의 도구 이름과 실패 여부만 판단 줄에 남기고 원문을 넘기지 않는다")
+    void recordsMinimalJudgeToolTrace() {
         when(judges.judgeSession(eq(PROFILE), eq("root-1"), anyString())).thenReturn(true);
+        when(judges.judgeExecutionId(PROFILE, "root-1", "root-1")).thenReturn(Optional.of(7L));
+        when(judges.recordTool(7L, "root-1", "call_1", "terminal", true, 1_200L)).thenReturn(true);
 
-        int accepted = intake.receive(PROFILE, List.of(failed("terminal", "실패", "tool_error")));
+        int accepted = intake.receive(PROFILE, List.of(failedWith("terminal", "가상의 민감한 입력")));
 
-        assertThat(accepted).isZero();
+        assertThat(accepted).isEqualTo(1);
+        verify(judges).recordTool(7L, "root-1", "call_1", "terminal", true, 1_200L);
         verify(writer, never()).receive(any(), any(), any());
     }
 
 
     @Test
-    @DisplayName("로그인 판단 실행의 모델 왕복은 실행에 남기지 않고, 판단 실행이 아니면 시작 시각에 돌던 실행에 남긴다")
-    void dropsModelTracesOfLoginJudgeSessions() {
+    @DisplayName("로그인 판단 실행의 모델 왕복에는 입력과 답 없이 사용량과 시각을 기록한다")
+    void recordsJudgeModelTrace() {
         ModelTraceRecord root = new ModelTraceRecord("root-1", Instant.parse("2026-12-08T00:00:00Z"),
             new ModelTraceFacts("root-1", "a".repeat(64), "b".repeat(64), false, 1, null, 1_500L, 1_200L, 80L, 0L,
                 Instant.parse("2026-12-08T00:00:01.500Z")));
         when(modelTraces.receive(anyLong(), any(), eq(false))).thenReturn(true);
         when(judges.judgeSession(PROFILE, "root-1", "root-1")).thenReturn(true);
+        when(judges.judgeExecutionId(PROFILE, "root-1", "root-1")).thenReturn(Optional.of(7L));
 
-        assertThat(intake.receiveModelTrace(PROFILE, List.of(root))).isZero();
-        verify(modelTraces, never()).receive(any(), any(), anyBoolean());
-
-        when(judges.judgeSession(PROFILE, "root-1", "root-1")).thenReturn(false);
         assertThat(intake.receiveModelTrace(PROFILE, List.of(root))).isEqualTo(1);
         verify(modelTraces).receive(7L, root.facts(), false);
     }

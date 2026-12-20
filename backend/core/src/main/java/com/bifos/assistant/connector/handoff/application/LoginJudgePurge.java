@@ -7,10 +7,13 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HermesSessionFilesClient;
+import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
+import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunLookup;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
+import com.bifos.assistant.usage.execution.application.port.JudgmentSessionCleanup;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
@@ -31,7 +34,7 @@ import org.springframework.stereotype.Service;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class LoginJudgePurge {
+public class LoginJudgePurge implements JudgmentSessionCleanup {
 
     /** 끝난 뒤 이만큼 지난 판단 실행만 점검이 지운다. 멈추라고 보낸 실행이 아직 기록을 쓸 수 있다. */
     static final Duration SETTLE = Duration.ofMinutes(1);
@@ -40,6 +43,7 @@ public class LoginJudgePurge {
     private final LoginJudgeExecutions judges;
     private final AgentExecutionRepository executions;
     private final AgentService agents;
+    private final HermesSessionBindingRepository bindings;
     private final AgentRuntimes runtimes;
     private final HermesSessionFilesClient files;
     private final HermesProperties hermes;
@@ -50,6 +54,7 @@ public class LoginJudgePurge {
      * 막 끝난 판단 실행의 Hermes 기록을 바로 지운다. 지운 때는 적지 않는다. Hermes 가 run 이 끝난 뒤에 기록을 더 쓸 수 있어, 끝난 지
      * {@link #SETTLE} 이 지난 뒤 점검이 한 번 더 지우고 그때 적는다. 던지지 않는다.
      */
+    @Override
     public void purgeNow(AgentExecution execution, Agent agent) {
         delete(execution, agent);
     }
@@ -77,10 +82,24 @@ public class LoginJudgePurge {
             if (execution.hermesRunId() != null && runtimes.of(target).lookupRun(target, execution.hermesRunId()).state() == RunLookup.State.RUNNING) {
                 return false;
             }
+            boolean deleted = deleteSession(target, session, execution.id());
+            for (HermesSessionBinding binding : bindings.findByOriginExecutionIdAndProfileName(execution.id(), execution.profileName())) {
+                deleted &= deleteSession(target, binding.sessionId(), execution.id());
+            }
+            return deleted;
+        } catch (RuntimeException ex) {
+            log.warn("login judge purge failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+
+    private boolean deleteSession(RuntimeTarget target, String session, Long executionId) {
+        try {
             runtimes.of(target).deleteSession(target, session);
             return files.delete(target.unit(), session);
         } catch (RuntimeException ex) {
-            log.warn("login judge purge failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
+            log.warn("login judge session purge failed executionId={} kind={}", executionId, ex.getClass().getSimpleName());
             return false;
         }
     }

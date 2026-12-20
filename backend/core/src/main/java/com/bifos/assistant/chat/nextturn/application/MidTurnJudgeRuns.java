@@ -9,7 +9,6 @@ import com.bifos.assistant.chat.nextturn.application.dto.MidTurnVerdict;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.chat.turn.config.MidTurnProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
-import com.bifos.assistant.hermes.infra.HermesSessionFilesClient;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
@@ -21,6 +20,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.application.MidTurnJudgeExecutions;
+import com.bifos.assistant.usage.execution.application.port.JudgmentSessionCleanup;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.io.IOException;
@@ -66,7 +66,7 @@ public class MidTurnJudgeRuns {
     /** 실행 기록은 turn 을 돌리는 쪽과 빈 순환이 있어 부를 때 꺼낸다. */
     private final ObjectProvider<ExecutionRecorder> recorders;
     private final AgentRuntimes runtimes;
-    private final HermesSessionFilesClient files;
+    private final JudgmentSessionCleanup cleanup;
     private final Clock clock;
     private final BackgroundTasks backgroundTasks;
 
@@ -164,7 +164,7 @@ public class MidTurnJudgeRuns {
             return MidTurnVerdict.failed("MODEL_HIDDEN".equals(code) ? code : "HERMES_ERROR");
         } finally {
             if (runId != null) {
-                purge(target, execution.hermesSessionId());
+                cleanup.purgeNow(execution, judge);
             }
         }
     }
@@ -196,17 +196,6 @@ public class MidTurnJudgeRuns {
             runtimes.of(target).stop(target, runId);
         } catch (RuntimeException ex) {
             log.warn("mid-turn judge stop failed kind={}", ex.getClass().getSimpleName());
-        }
-    }
-
-
-    /** 끝난 판단의 session 과 기록 파일을 지운다. 던지지 않는다. 남은 것은 로그인 판단 정리 점검이 다시 지운다. */
-    private void purge(RuntimeTarget target, String session) {
-        try {
-            runtimes.of(target).deleteSession(target, session);
-            files.delete(target.unit(), session);
-        } catch (RuntimeException ex) {
-            log.warn("mid-turn judge purge failed kind={}", ex.getClass().getSimpleName());
         }
     }
 
