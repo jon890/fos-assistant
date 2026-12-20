@@ -76,7 +76,7 @@ public class EventToolGuard {
     static final String IMAGE_TOOL = "image_generate";
     /** 끝난 판단 실행의 도구 호출을 막을 때의 글이다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 설계 DECISION32). */
     static final ToolFailureText JUDGE_MESSAGE = ToolFailureText.alternative(
-        "이번 판단 실행은 이미 끝나 도구를 쓸 수 없다. 다시 부르지 않는다.", "받은 화면 요약만 보고 JSON 하나로 답한다");
+        "이번 판단 실행은 이미 끝나거나 원래 실행이 중지되어 도구를 쓸 수 없다. 다시 부르지 않는다.", "최종 판단 결과만 JSON 으로 답한다");
     /** 어느 실행인지 풀지 못해 막을 때의 글이다. */
     static final ToolFailureText UNRESOLVED_MESSAGE = ToolFailureText.askUser("이 도구 호출의 실행 맥락을 확인하지 못해 막았다. 다시 부르지 않는다.");
     /** 셸 명령을 작업 기록에 남기지 못해 막을 때의 글이다(스펙 open-agent-tools DECISION30). */
@@ -107,9 +107,11 @@ public class EventToolGuard {
             return blocked(profileName, ToolFailureText.askUser("합성 평가에서는 격리된 화면 도구만 쓸 수 있습니다."), "합성 평가 세션");
         }
         // 도는 판단은 일반 실행과 같은 도구 권한을 갖는다. 끝난 판단은 운영자 session 으로 해석되지 않게 한다.
-        if (judges.judgeSession(profileName, rootSessionId, sessionId)
-            && executions.findTop2ByHermesSessionIdAndStatusAndProfileName(rootSessionId, ExecutionStatus.RUNNING, profileName).size() != 1) {
-            return blocked(profileName, JUDGE_MESSAGE, "끝난 판단 실행의 session 이다");
+        if (judges.judgeSession(profileName, rootSessionId, sessionId)) {
+            List<AgentExecution> judging = executions.findTop2ByHermesSessionIdAndStatusAndProfileName(rootSessionId, ExecutionStatus.RUNNING, profileName);
+            if (judging.size() != 1 || owners.rootCancelled(judging.getFirst())) {
+                return blocked(profileName, JUDGE_MESSAGE, "끝난 판단 실행의 session 이거나 루트 실행이 중지됐다");
+            }
         }
         if (OUTWARD_SAFE_TOOLS.contains(hermesTool) && toolCallId != null && toolCallId.startsWith(OUTWARD_CALL_PREFIX)) {
             return outward(profileName, rootSessionId, sessionId);

@@ -280,8 +280,23 @@ class ToolGuardEndpointTest {
 
         assertAllowed(ask("browser_navigate", root, root));
         jdbc.update("UPDATE agent_execution SET status = 'FAILED' WHERE id = ?", judge.id());
-        assertBlocked(ask("browser_navigate", root, root), "판단 실행은 이미 끝나");
-        assertBlocked(ask("delegate_task", root, "compressed-" + UUID.randomUUID()), "판단 실행은 이미 끝나");
+        assertBlocked(ask("browser_navigate", root, root), "판단 실행은 이미 끝나거나");
+        assertBlocked(ask("delegate_task", root, "compressed-" + UUID.randomUUID()), "판단 실행은 이미 끝나거나");
+    }
+
+
+    @Test
+    @DisplayName("답 중 글 판단이 도는 사이 원래 실행을 중지하면 판단 session 의 도구도 거절한다")
+    void midTurnJudgeCannotUseToolsAfterOriginCancelled() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        AgentExecution origin = running(root, null, null);
+        String session = "mid-turn-judge-" + UUID.randomUUID();
+        AgentExecution judgment = running(session, null, origin.id());
+        jdbc.update("UPDATE agent_execution SET login_judge = TRUE WHERE id = ?", judgment.id());
+
+        assertAllowed(ask("browser_navigate", session, session));
+        jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", origin.id());
+        assertBlocked(ask("browser_navigate", session, session), "원래 실행이 중지되어");
     }
 
 

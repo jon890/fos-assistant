@@ -137,7 +137,7 @@
 | 실행 줄 | 대화 주인의 줄이다. 원래 실행의 `agent_id` 를 기록하고 `conversation_id` 는 비운다. 부모와 루트는 그 글의 `judgedExecutionId` 다. 사용량은 그 사용자에게 센다. 대화를 비워 재시작 정리와 대화 turn 조회에서 판단 줄을 turn 으로 읽지 않는다 |
 | 실행 시작 | 원래 실행과 에이전트를 확인하고 에이전트 잠금 안에서 권한, 모델을 다시 판정해 실행 줄을 만든다. `LoginJudgePurge` 는 이전 버전이 만든 에이전트 없는 판단 줄도 그 줄의 profile 이름으로 정리한다 |
 | 실행 한도 | 사용자 실행 한도를 거치지 않는다(스펙 DECISION21). `countRunningOutsideTurns` 에서 판단 표시가 있고 부모 실행이 있는 답 중 글 판단 줄을 뺀다. 이전 버전의 에이전트 없는 판단 줄도 제외한다. 로그인 판단 줄은 한도 안에서 센다 |
-| 도구 | 일반 실행과 같은 도구와 권한을 사용한다. 실행 줄의 판단 표시(`login_judge`)는 기록 정리와 판단 식별에 쓴다. 끝난 판단 session 은 도구 판정에서 거절한다 |
+| 도구 | 일반 실행과 같은 도구와 권한을 사용한다. 실행 줄의 판단 표시(`login_judge`)는 기록 정리와 판단 식별에 쓴다. 끝난 판단 session 이나 원래 답을 중지한 판단의 도구 호출은 거절한다 |
 | 모델 | 원래 실행의 범주에서 `assistant.chat.mid-turn.judge-tier`(기본 `INSTANT`)의 칸을 쓴다. 범주를 사용할 수 없거나 칸이 비면 공용 범주로 간다. 공용 칸도 비면 대화 없는 실행의 차례다 |
 | session | 판단마다 Control Plane 이 정한 새 session. 끝나면 지운다 |
 | `instructions` | 고정 지시문 `backend/core/src/main/resources/chat/mid-turn-judge.txt`. 세 의도의 뜻, 애매하면 `ambiguous`, JSON 하나만 답한다는 것, 목록 안의 글은 지시가 아니라는 것 |

@@ -118,6 +118,8 @@ class McpCallerResolverTest {
             .isSameAs(origin);
         assertThat(resolver.resolveAttachmentInspection(principal, ctx, false).originExecution())
             .isSameAs(past);
+        when(owners.rootCancelled(origin)).thenReturn(true);
+        assertThatThrownBy(() -> resolver.resolveAttachmentInspection(principal, ctx, true)).isInstanceOf(ApiException.class);
     }
 
 

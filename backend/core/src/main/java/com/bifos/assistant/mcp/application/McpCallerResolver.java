@@ -70,6 +70,9 @@ public class McpCallerResolver {
         AgentExecution origin = topLevel
             ? parents.resolve(principal.profileName(), context.rootSessionId())
             : owners.resolve(principal.profileName(), context.rootSessionId(), context.sessionId());
+        if (topLevel && owners.rootCancelled(origin)) {
+            throw reject(toolName, "origin 실행 트리의 루트가 중지됐다");
+        }
         AppUser user = findUser(origin.userId()).orElseThrow(() -> reject(toolName, "origin 실행의 사용자가 없다"));
         if (RunSession.synthetic(context.rootSessionId()) || RunSession.synthetic(context.sessionId())
             || RunSession.synthetic(origin.hermesSessionId())) {

@@ -74,7 +74,11 @@ public class SessionOwnerResolver {
             return origin;
         }
         if (sessionId.equals(rootSessionId)) {
-            return parents.resolve(profileName, rootSessionId);
+            AgentExecution origin = parents.resolve(profileName, rootSessionId);
+            if (rootCancelled(origin)) {
+                throw reject(profileName, "origin 실행 트리의 루트가 중지됐다 ORIGIN_CANCELLED");
+            }
+            return origin;
         }
         throw reject(profileName, "등록이 없는 하위 session 이다 SUBAGENT_SESSION_UNREGISTERED");
     }
@@ -115,7 +119,7 @@ public class SessionOwnerResolver {
 
 
     /** 루트 자신은 {@code root_execution_id} 가 비어 있다. 루트 줄이 없으면 origin 판정만 따른다. */
-    private boolean rootCancelled(AgentExecution origin) {
+    public boolean rootCancelled(AgentExecution origin) {
         Long rootId = origin.rootExecutionId();
         if (rootId == null || rootId.equals(origin.id())) {
             return false;
