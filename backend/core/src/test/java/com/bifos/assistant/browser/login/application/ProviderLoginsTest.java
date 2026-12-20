@@ -113,6 +113,7 @@ class ProviderLoginsTest {
     };
     private final AtomicInteger origins = new AtomicInteger(1000);
     private final List<String> typed = new ArrayList<>();
+    private final Map<String, String> savedPasswords = new HashMap<>();
     private final List<String> savedSites = new ArrayList<>();
     /** 간편 로그인 단추를 누르면 도는 화면 변화다. */
     private volatile Runnable onProviderPress = () -> {
@@ -210,7 +211,9 @@ class ProviderLoginsTest {
         when(saved.exists(eq(OWNER), anyString())).thenAnswer(call -> rows.containsKey(call.<String>getArgument(1)));
         when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenAnswer(call -> {
             savedSites.add(call.getArgument(1) + "@" + call.getArgument(2));
-            ((LoginCredentials)call.getArgument(3)).wipe();
+            LoginCredentials credentials = call.getArgument(3);
+            savedPasswords.put(call.getArgument(1), new String(credentials.password(), StandardCharsets.UTF_8));
+            credentials.wipe();
             return SaveOutcome.SAVED;
         });
         cdp.pages.add(new CdpTarget("STUCK", "", SITE_LOGIN));
@@ -1035,6 +1038,69 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("계정 팝업이 닫힌 뒤 기존 계정 칸은 원래 탭에 넣고 두 사이트의 비밀번호를 각각 저장한다")
+    void existingAccountAfterProvider() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            String existing = SITE_HOME + "existing";
+            pages.put(LOGIN_TAB, page(existing, List.of("username", "password"), List.of()));
+            replaceTarget(LOGIN_TAB, existing);
+        };
+        LoginCardState card = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        assertThat(card.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(card.fields()).containsExactly("username", "password");
+        assertThat(card.tab()).isEqualTo(LOGIN_TAB);
+        assertThat(card.provider()).isNull();
+        onFormSubmit = this::loginTabReturns;
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", "local", "password", "local-pass"), 41L));
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedPasswords).containsEntry("momo-id.net", SECRET).containsEntry("example.com", "local-pass");
+        assertThat(typed).contains(POPUP + ":" + SECRET, LOGIN_TAB + ":local-pass").doesNotContain(POPUP + ":local-pass");
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
+    }
+
+
+    @Test
+    @DisplayName("기존 계정 창에 비밀번호만 있으면 제공자 아이디를 가져오지 않고 원래 탭에만 넣는다")
+    void existingPasswordOnly() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            String existing = SITE_HOME + "existing";
+            pages.put(LOGIN_TAB, page(existing, List.of("password"), List.of()));
+            replaceTarget(LOGIN_TAB, existing);
+        };
+        LoginCardState card = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        assertThat(card.fields()).containsExactly("password");
+        onFormSubmit = this::loginTabReturns;
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("password", "local-pass"), 41L));
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(typed).contains(LOGIN_TAB + ":local-pass").doesNotContain(LOGIN_TAB + ":" + USER);
+        assertThat(savedPasswords).containsOnlyKeys("momo-id.net").containsEntry("momo-id.net", SECRET);
+    }
+
+
+    @Test
+    @DisplayName("돌아온 사이트에서 화면으로 직접 제출한 값은 원래 사이트에 저장한다")
+    void screenAfterProvider() {
+        returnsThroughAccountTo(SITE_LINK);
+        choose(LABEL);
+        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(LOGIN_TAB);
+        captured.accept(values("username", USER, "password", SECRET));
+        loginTabReturns();
+        assertThat(logins.done(OWNER, KEY).step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("example.com@www.shop.example.com");
+    }
+
+
+    @Test
     @DisplayName("계정 단계 뒤 원래 사이트가 로그인 전 중간 화면(계정 연결)이면 끝내지 않고 판단의 남은 단계를 그 사이트 탭의 카드로 보이며 방식을 기억하지 않는다")
     void providerReturnBeforeSiteLoginKeepsCard() {
         returnsThroughAccountTo(SITE_LINK);
@@ -1043,6 +1109,8 @@ class ProviderLoginsTest {
 
         assertThat(state.step()).as("칸이 없는 중간 화면이 3초 그대로여도 판단이 사람 할 일로 보면 끝이 아니다").isEqualTo(LoginStep.HUMAN);
         assertThat(state.siteMessage()).isEqualTo("사이트 계정 연결을 화면에서 마쳐 주세요");
+        LoginEntry entry = logins.entry(OWNER, KEY).orElseThrow();
+        assertThat(LoginCards.lastKnown(entry).siteMessage()).as("펼친 직후 읽기가 겹쳐도 물음이 남는다").isEqualTo(state.siteMessage());
         assertThat(state.tab()).as("화면 열기는 돌아온 원래 사이트 탭을 연다").isEqualTo(LOGIN_TAB);
         assertThat(state.provider()).as("원래 사이트의 남은 단계라 계정 사이트 머리줄(Google 계정으로 로그인)을 달지 않는다").isNull();
         assertThat(judgeInputs).anyMatch(input -> input.contains(PROVIDER_RETURN));

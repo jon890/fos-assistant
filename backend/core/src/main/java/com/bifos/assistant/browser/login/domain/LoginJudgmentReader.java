@@ -103,6 +103,13 @@ public final class LoginJudgmentReader {
         try {
             Screen screen = new Screen(digest);
             LoginJudgment judgment = judgment(root, screen);
+            // 판단 로그에 글을 남기지 않고, 모델이 생략한 칸과 형식이나 번호가 맞지 않아 버린 칸을 구분한다.
+            if (root.hasNonNull("title") && judgment.title() == null) {
+                screen.dropped.add(root.path("title").isInt() ? "title.missing" : "title.type");
+            }
+            if (root.hasNonNull("message") && judgment.message() == null) {
+                screen.dropped.add(root.path("message").isString() ? "message.blank" : "message.type");
+            }
             return new Reading(judgment, null, List.copyOf(screen.dropped));
         } catch (Rejected ex) {
             return Reading.rejected(ex.field);

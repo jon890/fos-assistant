@@ -424,6 +424,20 @@ class LoginJudgingTest {
     }
 
 
+    @Test
+    @DisplayName("기억한 계정을 누르기 전에 화면이 바뀌면 지나간 계정 카드를 열지 않고 다시 판단한다")
+    void accountChangedBeforeAutoPress() {
+        LoginScreens elements = mock(LoginScreens.class);
+        LoginScreenDigest before = new LoginScreenDigest("https://accounts.idp-example.com/choose", "확인", 9,
+            List.of(new LoginScreenDigest.Text(0, "김철수", 2)), List.of(new LoginScreenDigest.Element(2, "button", "", "", "계속")), List.of());
+        when(elements.digest(7L, "ACC1")).thenReturn(Optional.of(before), Optional.of(codeScreen(true)));
+        LoginCardState card = rememberingJudging(elements, new ArrayList<>(), "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", "
+            + "\"accounts\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}").card(providerEntry(), "ACC1", form(), true);
+        assertThat(card.step()).isEqualTo(LoginStep.JUDGING);
+        verify(elements, never()).press(anyLong(), any(), any(), any());
+    }
+
+
     /** shop-example.com 에 IdP 로 로그인하며 김철수 계정을 고른 적이 있는 사용자의 판단이다. 받은 판단 입력을 {@code inputs} 에 더한다. */
     private static LoginJudging rememberingJudging(LoginScreens elements, List<String> inputs, String answer) {
         // 기억한 계정을 만드는 길도 대역을 쓰므로 아래 when 보다 먼저 만든다
@@ -878,6 +892,19 @@ class LoginJudgingTest {
     private static LoginScreenDigest screen(int n) {
         return new LoginScreenDigest("https://login.example.com/step" + "abcdefghijklmnopqrstuvwxyz".charAt(n), "로그인", 1, List.of(),
             List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")), List.of());
+    }
+
+
+    @Test
+    @DisplayName("방금 선택한 계정이 같은 문서에 남아 있으면 계정 카드를 다시 열지 않고 다음 화면을 기다린다")
+    void staleAccountCard() {
+        LoginScreens elements = mock(LoginScreens.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(accountScreen()));
+        LoginEntry entry = entry(true);
+        entry.humanPressed = new LoginEntry.Pressed("T1", 9, 1, "홍길동", System.nanoTime());
+        LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"account\", \"accounts\": [1, 2]}")
+            .card(entry, "T1", form(), true);
+        assertThat(card.step()).isEqualTo(LoginStep.JUDGING);
     }
 
 

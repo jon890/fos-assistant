@@ -90,6 +90,18 @@ class LoginJudgmentReaderTest {
 
 
     @Test
+    @DisplayName("모델이 제목이나 물음을 빼면 생략으로 남고 잘못된 번호와 형식은 글 없이 원인만 남는다")
+    void missingCardCopy() {
+        assertThat(LoginJudgmentReader.reading("""
+            {"login":true,"stage":"human","title":77,"message":false}
+            """, SCREEN).dropped()).containsExactly("title.missing", "message.type");
+        assertThat(LoginJudgmentReader.reading("""
+            {"login":true,"stage":"human"}
+            """, SCREEN).dropped()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("화면 제목 번호가 글이 아니거나 서비스 글이 목록 밖이면 판단을 버리지 않고 그 칸만 비운다")
     void dropsOnlyWrongLoopFields() {
         LoginJudgment judged = read("{\"login\": true, \"stage\": \"human\", \"title\": 77, \"service\": \"elsewhere\", \"moving\": \"yes\"}")
