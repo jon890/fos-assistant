@@ -249,15 +249,19 @@ plugin 이 쓰는 `/workspace` 부터 호스트 경로다.
 그러면 셸 위험 명령은 `check_all_command_guards` 가, 승인이 필요한 경로의 파일 쓰기(`~/.ssh/config`, 셸 시작 파일)와 `computer_use` 는 `_run_approval_gate` 가 `unattended_mode` 로 바로 정해, docker profile 에서는 사람 없이 열린다.
 session 대기열의 turn 실행기는 turn 마다 알림 경로를 등록하지만, 그 session key 가 닿지 않는 스레드가 어디인지는 확인하지 못했다.
 
-**그래서 fos-ctx 의 `pre_tool_call` 이 그 셋을 먼저 막는다**(`docs/features/platform/hermes-upgrade/spec.md` 의 REQ5).
+**fos-ctx 의 `pre_tool_call` 은 실행 공간 밖의 위험 명령과 승인 경로 쓰기, 비밀값 경로, 호스트 화면 조작을 막는다.**
+2026-12-20 사용자 결정으로 Docker 실행 공간 안의 위험 명령과 승인 경로 쓰기는 Control Plane 도구 판정으로 넘긴다.
+`tools/terminal_scope.py` 의 `get_terminal_scope()` 가 돌려주는 현재 실행 정책의 `TERMINAL_ENV` 가 `docker` 일 때만 적용한다. 정책이 없거나 거절된 상태면 기존 판정을 따른다.
+컨테이너는 사용자나 profile 마다 유지하므로 공간 안에서 쓴 파일(`~/.bashrc` 등)은 같은 사용자의 이후 실행에도 남는다.
 
 | 도구 | 막는 조건 | 쓰는 Hermes 함수 |
 | --- | --- | --- |
-| `terminal` | `detect_dangerous_command(command)` 의 첫 값이 참이다. `command_allowlist` 는 보지 않는다 | `tools/approval_detection.py` |
-| `write_file`, `patch` | 대상 경로 가운데 하나라도 `write_approval_key` 가 값을 준다. V4A 머리줄의 경로도 보고, 상대 경로는 hook 이 받은 `task_id` 로 푼다. 이 함수가 없거나 판정하지 못하면 막는다 | `agent/file_safety.py`, `tools/file_tools.py` 의 `_collect_v4a_header_paths`, `tools/file_tools_write_guards.py` 의 `_resolved_or_raw` |
+| `terminal` | 명시한 비밀값 경로가 있거나, 실행 공간 밖에서 `detect_dangerous_command(command)` 의 첫 값이 참이다. `command_allowlist` 는 보지 않는다 | `tools/approval_detection.py` |
+| `write_file`, `patch` | 대상 경로 가운데 하나라도 명시한 비밀값 경로이거나, 실행 공간 밖에서 `write_approval_key` 가 값을 준다. V4A 머리줄의 경로도 보고, 상대 경로는 hook 이 받은 `task_id` 로 푼다. 이 함수가 없거나 판정하지 못하면 막는다 | `agent/file_safety.py`, `tools/file_tools.py` 의 `_collect_v4a_header_paths`, `tools/file_tools_write_guards.py` 의 `_resolved_or_raw` |
 | `computer_use` | 모든 호출 | 없음 |
 
 판정 함수를 불러오지 못하거나 판정이 예외를 던지면 막는다.
+profile `.env`, `.fos-connectors.json`, 옛 `connector-vault` 를 명시적으로 가리키는 호출을 막는다. profile 홈과 비밀 파일을 쓰기 가능한 볼륨으로 붙이지 않는 것이 이 판단의 전제다. 실제 비밀값 접근 경계는 실행 공간의 마운트 정책과 Hermes 의 파일 경로 검사다.
 docker profile 의 `execute_code` 는 `unattended_mode: approve` 로 지금처럼 승인 없이 돈다.
 사람 없는 문맥의 모드를 보는 함수 목록(`check_all_command_guards` 포함)은 `test_unattended_approval_points` 가, `_run_approval_gate` 를 부르는 함수 목록과 위 함수의 위치, 시그니처는 `test_approval_guard_points` 가 기준 버전에서 확인한다.
 어느 목록이든 함수가 늘면 시험이 실패하고, fos-ctx 가 그 동작을 막는지 본 뒤 선언을 고친다.

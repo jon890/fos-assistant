@@ -1,23 +1,23 @@
 package com.bifos.assistant.connector.payment.domain;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 내역 보고를 승인값이나 주문서 요약과 대조한다. 규칙은 docs/features/connectors/payment-handoff/design.md 의 「내역 대조와 날짜만 보이는
- * 주문」 이 갖는다. 판단이 갈리면 두 번 결제를 막는 쪽(애매)으로 간다.
+ * 내역 보고가 이 결제의 주문을 담았는지 정하는 데 서버가 맡는 몫이다. 규칙은 docs/features/connectors/payment-handoff/design.md 의 「내역 대조와 날짜만
+ * 보이는 주문」 이 갖는다. 같은 주문인지는 판정 모델이 정하고, 여기서는 판정 없이 정해지는 경우(읽지 못함, 비교할 대상 없음, 보고한 줄 없음)와 판정에 줄
+ * 기대값만 만든다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PaymentOrderMatch {
-    private static final Duration HISTORY_CLOCK_MARGIN = Duration.ofMinutes(5);
-
 
     public enum Result {
         FOUND,
@@ -26,151 +26,146 @@ public final class PaymentOrderMatch {
         UNREADABLE
     }
 
-    private enum When {
-        AFTER,
-        BEFORE,
-        UNDECIDED
+
+    /**
+     * 판정 모델에 묻지 않고 정해지는 결과다. 빈 값이면 판정 모델에 묻는다.
+     *
+     * <ul>
+     * <li>{@code UNREADABLE}: 읽어야 할 내역을 읽지 못했거나, 인증 묶음에서 승인값을 하나도 열지 못했다. 마지막 선택은 주문 내역을 읽지 못했거나 두 읽기 표시가
+     * 없거나 {@code readable} 과 어긋난다</li>
+     * <li>{@code AMBIGUOUS}: 주문서 묶음에 비교할 상품이 없다(요약 없이 생긴 사람 몫 멈춤)</li>
+     * <li>{@code NONE}: 읽은 내역에 줄이 하나도 없다. 마지막 선택은 두 내역을 모두 읽었어야 한다</li>
+     * </ul>
+     *
+     * @param approvals 묶음의 승인 줄마다 연 승인값. 인증 넘기기에서 하나도 열지 못했으면 빈 목록이다
+     */
+    public static Optional<Result> settled(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report) {
+        if (flow.kind() == PaymentKind.LAST_CHOICE) {
+            if (flow.choice() == null || report.ordersReadable() == null || report.paymentsReadable() == null
+                || report.readable() != (report.ordersReadable() && report.paymentsReadable()) || !report.ordersReadable()) {
+                return Optional.of(Result.UNREADABLE);
+            }
+            if (report.orders().isEmpty()) {
+                return Optional.of(report.paymentsReadable() ? Result.NONE : Result.UNREADABLE);
+            }
+            return Optional.empty();
+        }
+        if (!report.readable() || flow.kind() == PaymentKind.AUTH && approvals.isEmpty()) {
+            return Optional.of(Result.UNREADABLE);
+        }
+        if (flow.kind() == PaymentKind.ORDER_SHEET && sheets(flow).isEmpty()) {
+            return Optional.of(Result.AMBIGUOUS);
+        }
+        return report.orders().isEmpty() ? Optional.of(Result.NONE) : Optional.empty();
     }
 
 
     /**
-     * @param approvals 묶음의 승인 줄마다 연 승인값. 인증 넘기기에서 하나도 열지 못했으면 빈 목록이다
+     * 판정 모델의 답을 서버가 받아들이는 결과로 바꾼다. 서버가 지키는 안전 경계는 둘이다.
+     *
+     * <ul>
+     * <li>마지막 선택에서 결제 내역을 읽지 못했으면 "없다" 의 근거가 모자라 읽지 못함으로 둔다. 다시 누르기는 두 내역을 모두 읽었을 때만 한다(설계 「내역 보고와
+     * 판정」)</li>
+     * <li>인증 묶음과 마지막 선택의 "있다" 는 고른 줄의 금액이 사람이 승인한 금액을 넘지 않을 때만 완료로 받는다. 금액은 모델이 옮긴 값이 아니라 고른 줄에서 읽고, 상한은
+     * 고른 주문과 상품, 옵션, 수량이 같은 승인값으로 좁힌다. 번호가 없거나 범위를 벗어나거나, 그 줄에 금액이 없거나, 상한을 넘으면 애매다. 마지막 선택은 고른 줄이 주문
+     * 내역이어야 한다. 주문서 묶음은 승인한 금액이 없어 보지 않는다(스펙 REQ3)</li>
+     * </ul>
+     *
+     * @param approvals 판정 기대값을 만든 승인값. 번호가 어긋나지 않게 같은 목록을 준다
+     * @param matchedLine 판정 모델이 고른 내역 줄의 번호(1부터). 없으면 null
+     * @param matchedOrder 판정 모델이 고른 기대 주문의 번호(1부터). 없으면 null
      */
-    /** @param zone 날짜만 보이는 주문을 비교할 때 하한을 날짜로 바꾸는 서비스 시간대 */
-    public static Result decide(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, ZoneId zone) {
-        if (flow.kind() == PaymentKind.LAST_CHOICE) {
-            return choice(flow, report, zone);
-        }
-        if (!report.readable()) {
-            return Result.UNREADABLE;
-        }
-        return flow.kind() == PaymentKind.AUTH ? authentication(flow.orderSince(), approvals, report, zone) : orderSheet(flow, report, zone);
-    }
-
-
-    /** 결제 내역은 중복 방지에만 쓴다. 주문 내역 한 건으로 대상과 시각, 실제 제출 금액을 모두 확인해야 한다. */
-    private static Result choice(PaymentFlow flow, PaymentOrderReport report, ZoneId zone) {
-        if (flow.choice() == null || report.ordersReadable() == null || report.paymentsReadable() == null
-            || report.readable() != (report.ordersReadable() && report.paymentsReadable()) || !report.ordersReadable()) {
-            return Result.UNREADABLE;
-        }
-        boolean payment = false;
-        String found = null;
-        // 판매처가 분까지만 표시하거나 시계가 느릴 수 있다. 완료 여부는 아래에서 각 시도의 실제 제출 시각과 대조한다.
-        Instant earliest = flow.orderSince().minus(HISTORY_CLOCK_MARGIN);
-        for (var line : report.orders()) {
-            if (when(line, earliest, zone) == When.BEFORE) {
-                continue;
-            }
-            if (line.source() == PaymentOrderReport.Source.PAYMENTS) {
-                // 결제 내역에는 가맹점 이름만 보일 수 있다. 같은 금액이나 구분할 수 없는 줄도 재전송 근거에서 제외한다.
-                payment |= flow.choice().attempts().stream().anyMatch(a -> sameProductLoose(line.product(), a.product())
-                    || line.amountKrw() == null || line.amountKrw() == a.chargeKrw() || line.amountKrw() == a.orderTotalKrw());
-                continue;
-            }
-            var possible = flow.choice().attempts().stream().filter(a -> sameProductLoose(line.product(), a.product())).toList();
-            if (possible.isEmpty()) {
-                continue;
-            }
-            if (line.source() != PaymentOrderReport.Source.ORDERS || !"CONFIRMED".equals(line.status()) || line.orderKey() == null || line.orderKey().isBlank()
-                || line.orderedAt() == null || line.quantity() == null || line.amountKrw() == null || line.options() == null
-                || found != null && !found.equals(line.orderKey()) || possible.stream().noneMatch(a -> !line.orderedAt().isBefore(a.sentAt()) && sameProductStrict(line.product(), a.product()) && a.options().equals(line.options())
-                    && line.quantity() == a.quantity() && ("ORDER_TOTAL".equals(line.amountKind()) && line.amountKrw() == a.orderTotalKrw()
-                        || "CHARGE".equals(line.amountKind()) && line.amountKrw() == a.chargeKrw()))) {
-                return Result.AMBIGUOUS;
-            }
-            found = line.orderKey();
-        }
-        if (found != null) {
-            return Result.FOUND;
-        }
-        return !report.paymentsReadable() ? Result.UNREADABLE : payment ? Result.AMBIGUOUS : Result.NONE;
-    }
-
-
-    private static Result authentication(Instant since, List<PaymentApproval> approvals, PaymentOrderReport report, ZoneId zone) {
-        if (approvals.isEmpty()) {
-            return Result.UNREADABLE;
-        }
-        boolean ambiguous = false;
-        for (PaymentOrderReport.Line line : report.orders()) {
-            When when = when(line, since, zone);
-            if (when == When.BEFORE) {
-                continue;
-            }
-            for (PaymentApproval approval : approvals) {
-                if (!sameProductLoose(line.product(), approval.product()) || quantityDiffers(line, approval.quantity())) {
-                    continue;
-                }
-                if (when == When.AFTER && named(line.product()) && line.amountKrw() != null && approval.amountMatches(line.amountKrw())) {
-                    return Result.FOUND;
-                }
-                ambiguous = true;
-            }
-        }
-        return ambiguous ? Result.AMBIGUOUS : Result.NONE;
-    }
-
-
-    private static Result orderSheet(PaymentFlow flow, PaymentOrderReport report, ZoneId zone) {
-        List<String> products = Stream.of(flow.orderSheet(), flow.sheet())
-            .filter(sheet -> sheet != null && sheet.hasProduct()).map(PaymentSheet::product).distinct().toList();
-        if (products.isEmpty()) {
-            // 요약 없이 생긴 사람 몫 멈춤의 묶음은 상품을 대조하지 못하므로 애매로 둔다.
+    public static Result accepted(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Result judged, Integer matchedLine,
+        Integer matchedOrder) {
+        if (judged == Result.FOUND && flow.kind() != PaymentKind.ORDER_SHEET && !withinApproved(flow, approvals, report, matchedLine, matchedOrder)) {
             return Result.AMBIGUOUS;
         }
-        Integer quantity = flow.sheet() != null && flow.sheet().quantity() != null ? flow.sheet().quantity()
-            : flow.orderSheet() == null ? null : flow.orderSheet().quantity();
-        boolean ambiguous = false;
-        for (PaymentOrderReport.Line line : report.orders()) {
-            When when = when(line, flow.orderSince(), zone);
-            if (when == When.BEFORE) {
-                continue;
-            }
-            for (String product : products) {
-                if (!sameProductLoose(line.product(), product) || quantity != null && quantityDiffers(line, quantity)) {
-                    continue;
-                }
-                if (when == When.AFTER && named(line.product()) && line.source() == PaymentOrderReport.Source.ORDERS) {
-                    return Result.FOUND;
-                }
-                ambiguous = true;
-            }
+        if (judged == Result.NONE && flow.kind() == PaymentKind.LAST_CHOICE && !Boolean.TRUE.equals(report.paymentsReadable())) {
+            return Result.UNREADABLE;
         }
-        return ambiguous ? Result.AMBIGUOUS : Result.NONE;
+        return judged;
     }
 
 
-    private static When when(PaymentOrderReport.Line line, Instant since, ZoneId zone) {
-        if (line.orderedAt() != null) {
-            return line.orderedAt().isBefore(since) ? When.BEFORE : When.AFTER;
+    private static boolean withinApproved(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Integer matchedLine,
+        Integer matchedOrder) {
+        boolean choice = flow.kind() == PaymentKind.LAST_CHOICE;
+        List<PaymentApproval> orders = choice ? flow.choice().attempts().stream().map(ChoicePayment.Attempt::approval).toList() : approvals;
+        if (!numbered(matchedLine, report.orders()) || !numbered(matchedOrder, orders)) {
+            return false;
         }
-        if (line.orderedOn() != null) {
-            LocalDate from = since.atZone(zone).toLocalDate();
-            if (line.orderedOn().isAfter(from)) {
-                return When.AFTER;
-            }
-            return line.orderedOn().isBefore(from) ? When.BEFORE : When.UNDECIDED;
+        PaymentOrderReport.Line line = report.orders().get(matchedLine - 1);
+        if (line.amountKrw() == null || choice && line.source() != PaymentOrderReport.Source.ORDERS) {
+            return false;
         }
-        return When.UNDECIDED;
+        PaymentApproval matched = orders.get(matchedOrder - 1);
+        // 같은 상품을 다른 가격으로 다시 승인했을 수 있어 봉인한 승인값끼리 상품, 옵션, 수량이 같은 것을 함께 본다. 수량이 다른 승인은 금액도 달라 섞지 않는다
+        return orders.stream().filter(order -> sameApproved(order, matched))
+            .anyMatch(order -> order.withinApproved(line.amountKrw()));
     }
 
 
-    private static boolean quantityDiffers(PaymentOrderReport.Line line, int quantity) {
-        return line.quantity() != null && line.quantity() != quantity;
+    /** 승인할 때마다 화면에서 다시 읽은 값이라 상품 이름의 띄어쓰기와 기호, 옵션의 순서는 차이로 보지 않는다. */
+    private static boolean sameApproved(PaymentApproval left, PaymentApproval right) {
+        return normalize(left.product()).equals(normalize(right.product())) && left.quantity() == right.quantity()
+            && left.options().stream().sorted().toList().equals(right.options().stream().sorted().toList());
     }
 
 
-    private static boolean named(String product) {
-        return !normalize(product).isEmpty();
+    private static boolean numbered(Integer number, List<?> items) {
+        return number != null && number >= 1 && number <= items.size();
     }
 
 
-    /** 내역 대조용이다. 정규화 뒤 한쪽이 다른 쪽을 포함하거나, 한쪽을 읽지 못했으면 같은 상품 후보로 본다. */
-    public static boolean sameProductLoose(String left, String right) {
-        String a = normalize(left);
-        String b = normalize(right);
-        return a.isEmpty() || b.isEmpty() || a.contains(b) || b.contains(a);
+    /**
+     * 판정 모델에 줄 이 결제의 기대값이다. 첫 제출 시각({@code since})과, 이번 결제로 들어갔을 수 있는 주문들이다. 인증 묶음은 승인값마다, 주문서 묶음은 처음과
+     * 지금 주문서 요약, 마지막 선택은 시도마다 하나다.
+     *
+     * @param zone 시각을 사람이 읽는 시간대로 적는 서비스 시간대
+     */
+    public static Map<String, Object> expected(PaymentFlow flow, List<PaymentApproval> approvals, ZoneId zone) {
+        List<Map<String, Object>> orders = new ArrayList<>();
+        // 목록의 자리로 번호를 매긴다. 판정 답의 matchedOrder 가 이 번호다
+        switch (flow.kind()) {
+            case AUTH -> approvals.forEach(approval -> orders.add(order(approval.product(), approval.options(), approval.quantity(),
+                Map.of("chargeKrw", approval.chargeKrw(), "orderTotalKrw", approval.orderTotalKrw()))));
+            case ORDER_SHEET -> sheets(flow).forEach(sheet -> {
+                Map<String, Object> amounts = new LinkedHashMap<>();
+                amounts.put("amountKrw", sheet.amountKrw());
+                orders.add(order(sheet.product(), sheet.options(), sheet.quantity(), amounts));
+            });
+            case LAST_CHOICE -> flow.choice().attempts().forEach(attempt -> {
+                Map<String, Object> amounts = new LinkedHashMap<>();
+                amounts.put("orderTotalKrw", attempt.orderTotalKrw());
+                amounts.put("chargeKrw", attempt.chargeKrw());
+                amounts.put("sentAt", attempt.sentAt() == null ? null : attempt.sentAt().atZone(zone).toOffsetDateTime().toString());
+                orders.add(order(attempt.product(), attempt.options(), attempt.quantity(), amounts));
+            });
+        }
+        for (int i = 0; i < orders.size(); i++) {
+            orders.get(i).put("order", i + 1);
+        }
+        Map<String, Object> expected = new LinkedHashMap<>();
+        expected.put("kind", flow.kind().name());
+        expected.put("since", flow.orderSince().atZone(zone).toOffsetDateTime().toString());
+        expected.put("orders", orders);
+        return expected;
+    }
+
+
+    private static Map<String, Object> order(String product, List<String> options, Integer quantity, Map<String, Object> amounts) {
+        Map<String, Object> order = new LinkedHashMap<>();
+        order.put("product", product);
+        order.put("options", options);
+        order.put("quantity", quantity);
+        order.putAll(amounts);
+        return order;
+    }
+
+
+    /** 주문서 묶음에서 비교할 상품이 있는 요약이다. 처음 요약과 다시 연 요약이 같으면 하나만 둔다. */
+    private static List<PaymentSheet> sheets(PaymentFlow flow) {
+        return Stream.of(flow.orderSheet(), flow.sheet()).filter(sheet -> sheet != null && sheet.hasProduct()).distinct().toList();
     }
 
 

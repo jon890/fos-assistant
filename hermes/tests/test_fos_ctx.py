@@ -168,15 +168,18 @@ class PluginFixture(unittest.TestCase):
             return ("rm -rf" in command, "recursive delete" if "rm -rf" in command else None, None)
 
         detection.detect_dangerous_command = detect_dangerous_command
+        self.terminal_policy = {"TERMINAL_ENV": "local"}
+        terminal_scope = types.ModuleType("tools.terminal_scope")
+        terminal_scope.get_terminal_scope = lambda: self.terminal_policy
         tools = types.ModuleType("tools")
         tools.approval_detection = detection
         names = ("agent", "agent.secret_scope", "agent.file_safety", "hermes_constants", "tools",
-                 "tools.approval_detection", "tools.file_tools", "tools.file_tools_write_guards")
+                 "tools.approval_detection", "tools.file_tools", "tools.file_tools_write_guards", "tools.terminal_scope")
         self.saved = {name: sys.modules.get(name) for name in names}
         for name in names:
             sys.modules.pop(name, None)
         sys.modules.update({"agent": agent, "agent.secret_scope": secret_scope, "hermes_constants": constants,
-                            "tools": tools, "tools.approval_detection": detection})
+                            "tools": tools, "tools.approval_detection": detection, "tools.terminal_scope": terminal_scope})
         file_safety = types.ModuleType("agent.file_safety")
         file_safety.write_approval_key = lambda path: None
         write_guards = types.ModuleType("tools.file_tools_write_guards")
@@ -1366,7 +1369,7 @@ class ApprovalGuardTest(GuardServerFixture):
         return {"action": "block", "message": message}
 
     def test_dangerous_terminal_command_is_blocked_before_asking(self):
-        """위험 명령은 session 과 profile 에 상관없이 판정에 묻지 않고 바로 막는다. 코드 실행 안의 호출도 같다."""
+        """로컬 셸의 위험 명령은 session 과 무관하게 바로 막는다. 코드 실행 안의 호출도 같다."""
         for session, call_id in ((VECTOR_SESSION, VECTOR_CALL), (VECTOR_SESSION, ""), ("", "")):
             with self.subTest(session=session, call_id=call_id):
                 self.assertEqual(self.call("terminal", session=session, call_id=call_id,
@@ -1376,7 +1379,7 @@ class ApprovalGuardTest(GuardServerFixture):
         self.assertEqual(self.dangerous_calls[-1], "rm -rf /workspace/tmp")
 
     def test_dangerous_command_is_blocked_on_every_profile_kind(self):
-        """플러그인을 설치한 profile 과 대응 파일을 읽지 못한 profile 에서도 먼저 막는다."""
+        """로컬 셸은 플러그인 바인딩과 이름 대응 파일 유무에 관계없이 위험 명령을 막는다."""
         map_path = pathlib.Path(self.tmp.name) / ".fos-connector-tools.json"
         for label, text in {"binding": json.dumps({"v": 1, "isolated": False, "servers": {}}),
                             "isolated": json.dumps({"v": 1, "servers": {}}), "broken": "{"}.items():
@@ -1384,6 +1387,38 @@ class ApprovalGuardTest(GuardServerFixture):
                 map_path.write_text(text, encoding="utf-8")
                 self.assertEqual(self.call("terminal", args={"command": "rm -rf ~"}),
                                  self.blocked(self.plugin.DANGEROUS_COMMAND_MESSAGE))
+        self.assertEqual(self.requests, [])
+
+    def test_sandbox_dangerous_command_goes_on_to_tool_guard(self):
+        """Docker 실행 공간에서 임시 폴더 삭제 명령은 Control Plane 도구 판정까지 간다."""
+        self.terminal_policy = {"TERMINAL_ENV": "docker"}
+        self.assertIsNone(self.call("terminal", args={"command": "rm -rf /workspace/tmp"}))
+        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(self.dangerous_calls, [])
+
+    def test_unknown_terminal_policy_keeps_guard(self):
+        """실행별 정책이 없거나 거절된 상태면 프로세스의 Docker 설정으로 위험 명령을 열지 않는다."""
+        from unittest.mock import patch
+
+        with patch.dict(os.environ, {"TERMINAL_ENV": "docker"}):
+            for policy in (None, {}, {"TERMINAL_ENV": "local"}, {"TERMINAL_ENV": "ssh"}):
+                with self.subTest(policy=policy):
+                    self.terminal_policy = policy
+                    self.assertEqual(self.call("terminal", args={"command": "rm -rf /workspace/tmp"}),
+                                     self.blocked(self.plugin.DANGEROUS_COMMAND_MESSAGE))
+        self.assertEqual(self.requests, [])
+
+    def test_terminal_policy_failure_blocks(self):
+        """실행별 정책을 읽지 못하면 위험 명령과 승인 경로 쓰기를 막는다."""
+        def broken():
+            raise RuntimeError("policy unavailable")
+
+        self.install("tools.terminal_scope", get_terminal_scope=broken)
+        self.install_write_points()
+        self.assertEqual(self.call("terminal", args={"command": "rm -rf /workspace/tmp"}),
+                         self.blocked(self.plugin.DANGEROUS_COMMAND_MESSAGE))
+        self.assertEqual(self.call("write_file", args={"path": "~/.bashrc", "content": "x"}),
+                         self.blocked(self.plugin.APPROVAL_WRITE_MESSAGE))
         self.assertEqual(self.requests, [])
 
     def test_safe_terminal_command_goes_on_to_tool_guard(self):
@@ -1413,10 +1448,13 @@ class ApprovalGuardTest(GuardServerFixture):
         self.assertEqual(self.requests, [])
 
     def test_computer_use_is_always_blocked(self):
-        for session in (VECTOR_SESSION, ""):
-            with self.subTest(session=session):
-                self.assertEqual(self.call("computer_use", session=session, args={"action": "click"}),
-                                 self.blocked(self.plugin.COMPUTER_USE_MESSAGE))
+        """Docker 실행 공간에서도 호스트 화면 조작은 항상 막는다."""
+        for backend in ("local", "docker"):
+            self.terminal_policy = {"TERMINAL_ENV": backend}
+            for session in (VECTOR_SESSION, ""):
+                with self.subTest(backend=backend, session=session):
+                    self.assertEqual(self.call("computer_use", session=session, args={"action": "click"}),
+                                     self.blocked(self.plugin.COMPUTER_USE_MESSAGE))
         self.assertEqual(self.requests, [])
 
     def test_writes_without_approval_point_are_blocked(self):
@@ -1430,7 +1468,7 @@ class ApprovalGuardTest(GuardServerFixture):
                 self.assertEqual(self.requests, [])
 
     def test_writes_to_approval_paths_are_blocked(self):
-        """승인이 필요한 경로에 쓰는 `write_file` 과 `patch` 는 묻지 않고 막는다. V4A 머리줄의 경로도 본다."""
+        """로컬 셸의 승인 경로 쓰기는 막는다. V4A 머리줄의 경로도 본다."""
         self.install_write_points()
         cases = {
             "write_file": ("write_file", {"path": "/home/u/.ssh/config", "content": "Host x"}),
@@ -1441,6 +1479,47 @@ class ApprovalGuardTest(GuardServerFixture):
             with self.subTest(case=label):
                 self.assertEqual(self.call(tool, args=args), self.blocked(self.plugin.APPROVAL_WRITE_MESSAGE))
         self.assertEqual(self.requests, [])
+
+    def test_sandbox_approval_writes_go_on_to_tool_guard(self):
+        """Docker 실행 공간에서는 셸 시작 파일과 SSH 설정을 쓰는 호출도 도구 판정까지 간다."""
+        self.terminal_policy = {"TERMINAL_ENV": "docker"}
+        self.install_write_points()
+        for tool, args in (("write_file", {"path": "~/.ssh/config", "content": "Host x"}),
+                           ("patch", {"path": "~/.bashrc", "old_string": "a", "new_string": "b"}),
+                           ("patch", {"mode": "patch", "patch": "*** Update File: ~/.bashrc"})):
+            with self.subTest(tool=tool, args=args):
+                self.assertIsNone(self.call(tool, args=args))
+        self.assertEqual(len(self.requests), 3)
+
+    def test_secret_paths_stay_blocked_in_sandbox(self):
+        """Docker 실행 공간에서도 profile 비밀값과 플러그인 값 파일을 가리키면 막는다."""
+        self.terminal_policy = {"TERMINAL_ENV": "docker"}
+        self.install_write_points()
+        secret_message = sys.modules[self.plugin.approval_guard.__module__].SECRET_PATH_MESSAGE
+        self.assertIn("어떤 도구로도 읽거나 쓰지 않는다", secret_message)
+        for secret in ("~/.hermes/.env", "$HERMES_HOME/.env", "/home/u/.hermes/profiles/demo/.env",
+                       str(pathlib.Path(self.tmp.name) / ".env"), ".fos-connectors.json",
+                       "/home/u/.hermes/connector-vault/c1.json"):
+            with self.subTest(secret=secret):
+                self.assertEqual(self.call("terminal", args={"command": f"rm -rf {secret}"}),
+                                 self.blocked(secret_message))
+                self.assertEqual(self.call("terminal", args={"command": f"cat {secret}"}),
+                                 self.blocked(secret_message))
+                self.assertEqual(self.call("write_file", args={"path": secret, "content": "x"}),
+                                 self.blocked(secret_message))
+                self.assertEqual(self.call("patch", args={"mode": "patch", "patch": f"*** Add File: {secret}"}),
+                                 self.blocked(secret_message))
+        self.assertEqual(self.call("patch", args={"mode": "patch", "patch":
+                         "*** Update File: /workspace/notes.md\n*** Add File: ~/.hermes/.env"}),
+                         self.blocked(secret_message))
+        self.assertEqual(self.requests, [])
+
+    def test_sandbox_project_env_is_not_profile_secret(self):
+        """작업 폴더의 새 프로젝트 .env 는 profile 비밀값 경로로 보지 않는다."""
+        self.terminal_policy = {"TERMINAL_ENV": "docker"}
+        self.assertIsNone(self.call("terminal", args={"command": "rm -rf /workspace/demo/.env"}))
+        self.assertIsNone(self.call("write_file", args={"path": "/workspace/demo/.env", "content": "x"}))
+        self.assertEqual(len(self.requests), 2)
 
     def test_relative_paths_resolve_with_task_id(self):
         """상대 경로는 hook 이 받은 `task_id` 로 Hermes 가 푼다. 비면 Hermes 처리기와 같이 `default` 를 쓴다."""
@@ -1464,6 +1543,7 @@ class ApprovalGuardTest(GuardServerFixture):
                 self.assertEqual(len(self.requests), 1)
 
     def test_write_judgement_failure_blocks(self):
+        """로컬 셸의 승인 경로 판정이 실패하면 쓰기를 막는다."""
         def broken(path):
             raise OSError(path)
 

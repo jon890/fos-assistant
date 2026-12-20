@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 
@@ -309,6 +310,7 @@ class ProactiveCheckResults {
                 userId, agentId, after, CheckTrigger.SPOT_TRIGGERS)
             .stream()
             .map(ProactiveCheck::report)
+            .filter(Objects::nonNull)
             .toList();
         Set<AnnouncedKey> keys = reports.stream()
             .flatMap(report -> report.announced().stream())
