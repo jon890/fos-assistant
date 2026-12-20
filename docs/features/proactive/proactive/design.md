@@ -62,7 +62,7 @@
 | 대시보드 plugin | 설치 상태 응답에 `tool_guard` 칸을 더한다. 그 profile 의 `fos-ctx` 가 묶음과 같고 켜져 있으면 참이다. 옛 대시보드는 이 칸이 없어 거짓으로 읽힌다 |
 | `mcp` | 경로 `POST /internal/hermes/tool-guard` 와 본문 서명 확인(`ToolGuardRequest`). 판정은 `orchestration` 에 맡긴다 |
 | `orchestration` | `EventToolGuard` 가 session 을 실행으로 풀어 사건 실행 트리인지 판정한다. 자식 session 등록은 바꾸지 않는다. 등록이 남아야 판정 1 이 state.db 와 상관없이 그 자식을 막는다 |
-| `proactive.check` | `ProactiveCheckGuard.isEventTree` 와 `eventRunningOn(profile)`. `checkEvent` 의 toolset 판정과 `ProactiveCheckReadiness.check` 의 스킬 판정을 지운다. 공통 지침을 지시로 옮긴다 |
+| `proactive.check` | `ProactiveCheckGuard.restrictedMemoryTree` 와 `eventRunningOn(profile)`. `checkEvent` 의 toolset 판정과 `ProactiveCheckReadiness.check` 의 스킬 판정을 지운다. 공통 지침을 지시로 옮긴다 |
 | `task` | 깨우기와 켜기 앞에서 그 바인딩의 설치 상태를 읽어 `tool_guard` 가 거짓이면 `BLOCKED`, 켜기 까닭 `TOOL_GUARD_MISSING` 이다 |
 | web | 스킬 까닭 문구와 사건 감지의 `ISOLATED_EXECUTION_REQUIRED` 문구를 지우고 `TOOL_GUARD_MISSING` 문구를 더한다 |
 
