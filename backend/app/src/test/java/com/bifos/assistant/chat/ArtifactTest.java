@@ -365,7 +365,7 @@ class ArtifactTest {
 
 
     @Test
-    @DisplayName("Hermes 로 간 입력에 스킬 관리 단락이 들어 있다")
+    @DisplayName("Hermes 로 간 입력에 스킬 저장 허용과 출처를 함께 적으라는 안내가 들어 있다")
     void hermesInputContainsSkillManagementParagraph() {
         Conversation conversation = freshRoom(dad);
 
@@ -376,7 +376,8 @@ class ArtifactTest {
             .extracting(HermesRunCommand::input)
             .asString()
             .contains("[스킬 관리]\n")
-            .contains("skill_manage 로 스킬을 만들거나 고치지 않는다.");
+            .contains("스킬을 만들거나 고칠 때는 skill_manage 를 쓸 수 있다.")
+            .contains("저장하는 스킬 본문에 방법의 출처와 확인한 근거를 함께 적는다.");
     }
 
 

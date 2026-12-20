@@ -112,9 +112,8 @@ Hermes 가 위험하다고 분류한 `terminal` 명령, Hermes 가 승인을 요
 Hermes v0.23 은 승인 알림 경로가 없는 실행에서 이 동작들을 `approvals.unattended_mode` 로 바로 정하고, docker
 profile 은 그 값이 `approve` 라 사람 없이 열린다. 판정은 Hermes 의 함수를 그대로 부르고 `approval_guard.py` 가 갖는다.
 
-`skill_manage` 는 막는다. 올린 스킬은 Control Plane 이 쓰고 Hermes 는 읽기만 하는데,
-모델이 같은 이름의 로컬 스킬을 만들면 로컬이 먼저 선택되어 올린 스킬이 가려진다.
-읽기 전용 마운트로는 이것을 막지 못한다. 근거는 fos-assistant ADR-034 가 갖는다.
+`skill_manage` 는 일반 도구 판정에 묻는다. 모델은 profile 로컬 스킬을 만들고 고칠 수 있다.
+올린 스킬은 Control Plane 이 쓰고 Hermes 는 읽기 전용으로 본다. 근거는 fos-assistant ADR-034 가 갖는다.
 
 ## 실행 기록
 
@@ -177,8 +176,6 @@ from .hooks import (
     EXTERNAL_DATA_NOTICE,
     REQUIRED_PREFIX,
     REQUIRED_TOOLS,
-    SKILL_MANAGE_MESSAGE,
-    SKILL_MANAGE_TOOL,
     TOOL_PREFIX,
     _control_plane_context,
     _delegate_images_allowed,
@@ -270,6 +267,6 @@ def register(ctx):
     ctx.register_hook("post_tool_call", post_tool_call)
     ctx.register_hook("post_api_request", post_api_request)
     ctx.register_hook("on_session_end", on_session_end)
-    logger.info("fos-ctx: Control Plane MCP 호출에 _fos_ctx 를 서명해 붙이고 skill_manage 를 막고 자식 session 을 등록하고 끝 소식을 보내고 "
+    logger.info("fos-ctx: Control Plane MCP 호출에 _fos_ctx 를 서명해 붙이고 자식 session 을 등록하고 끝 소식을 보내고 "
                 "플러그인 도구와 안전 목록 밖의 도구 호출을 Control Plane 에 묻고 바인딩 profile 의 플러그인 도구 결과를 감싸고 "
                 "도구마다 걸린 시간과 실패한 도구의 오류를 실행 기록으로 보낸다")

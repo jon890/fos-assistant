@@ -44,9 +44,6 @@ REQUIRED_TOOLS = frozenset({"memory_read", "memory_search", "task_knowledge_read
                             "list_media_observations", "record_media_observation", "content_draft_write", "content_draft_read", "content_draft_image",
                             "content_draft_preview", "content_draft_save"})
 
-# 모델이 스킬을 만들고 고치는 도구다. Hermes `tools/skill_manager_tool.py` 가 이 이름으로 등록한다.
-SKILL_MANAGE_TOOL = "skill_manage"
-SKILL_MANAGE_MESSAGE = ask_user("이 환경에서는 스킬을 대화로 만들거나 고칠 수 없다. 에이전트 관리 화면에서 올린다")
 DELEGATE_IMAGE_MESSAGE = alternative("하위 에이전트에는 로컬 사진 경로를 넘길 수 없다", "HTTP(S) 주소나 이미지 data URL 로 바꿔 넘긴다")
 
 BLOCK_MESSAGE = ask_user(
@@ -137,8 +134,6 @@ def _image_generate(args, session_id: str, tool_call_id: str):
 
 
 def _pre_tool_call(tool_name, args, session_id, tool_call_id, task_id):
-    if tool_name == SKILL_MANAGE_TOOL:
-        return {"action": "block", "message": SKILL_MANAGE_MESSAGE}
     if not isinstance(tool_name, str):
         return None
     if tool_name == PRODUCT_PAGE_TOOL and not (session_id and tool_call_id):
