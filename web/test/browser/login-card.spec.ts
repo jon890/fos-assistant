@@ -843,6 +843,37 @@ test("처음 읽기가 겹침이면 다시 읽고, 계속 실패하면 오류와
   void card;
 });
 
+test("같은 로그인을 기다린 두 하위 작업이 함께 닫히면 원래 답에 결과 한 줄만 남는다 @both", async ({
+  page,
+}) => {
+  const created = await page.request.post("/api/chat", {
+    data: { text: "주문 내역과 배송 상태 확인", agentCode: "browser" },
+  });
+  const { conversationId, executionId } = await created.json();
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) => {
+      expect(route.request().headers()["x-include-login-results"]).toBe("true");
+      return route.fulfill({
+        json: [ID, ID.replace(/aa$/, "ab")].map((handoffId) => ({
+          ...HANDOFF,
+          handoffId,
+          tab: null,
+          closedReason: "DONE",
+          siteName: "네이버",
+          originExecutionId: executionId,
+        })),
+      });
+    },
+  );
+  await page.goto(`/chat/${conversationId}`);
+  const answer = page.getByTestId("assistant-message");
+  await expect(answer.getByTestId("closed-login")).toHaveText([
+    "네이버 로그인을 마쳤어요.",
+  ]);
+  await expect(page.getByTestId("request-card")).toHaveCount(0);
+});
+
 test("로그인 기한이 지나거나 이미 끝난 일은 카드에 이유만 남기고 로그인 조작과 대화 메시지를 추가하지 않는다 @both", async ({
   page,
 }) => {

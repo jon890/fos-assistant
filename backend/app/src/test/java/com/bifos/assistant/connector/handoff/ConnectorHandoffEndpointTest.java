@@ -328,6 +328,26 @@ class ConnectorHandoffEndpointTest {
     }
 
 
+    @Test
+    @DisplayName("로그인 결과가 51개면 가장 오래된 결과를 빼고 최근 50개를 최신순으로 돌려준다")
+    void limitsLoginResultsToLatestFifty() {
+        asOwner();
+        closedLogin("oldest", null, HandoffOutcome.LOGIN_EXPIRED);
+        for (int index = 0; index < 49; index++) {
+            closedLogin("done-" + index, null, HandoffOutcome.DONE);
+        }
+        closedLogin("newest", null, HandoffOutcome.STOPPED);
+
+        assertThat(controller.open(conversation.publicId(), false, true))
+            .extracting(HandoffView::closedReason)
+            .hasSize(50)
+            .startsWith("STOPPED")
+            .doesNotContain("LOGIN_EXPIRED");
+        assertThat(controller.open(conversation.publicId(), true, false))
+            .extracting(HandoffView::closedReason).containsExactly("LOGIN_EXPIRED");
+    }
+
+
     /** 비서가 띄운 로그인 카드를 그 까닭으로 닫은 줄이다. {@code args} 는 카드를 띄울 때 봉인한 사이트다. */
     private void closedLogin(String call, String args, HandoffOutcome outcome) {
         insertAction("closed-login", call, true, conversation.id(), ControlPlaneActions.CONNECTOR_ID);
