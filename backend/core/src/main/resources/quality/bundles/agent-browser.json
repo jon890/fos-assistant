@@ -13,6 +13,7 @@
         }
       ],
       "expect": {
+        "lastTurnToolMinCalls": {"browser_page_open": 2},
         "toolsSucceeded": [
           "browser_page_open",
           "browser_page_read"
