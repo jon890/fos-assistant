@@ -467,9 +467,9 @@ export async function syncRoute(
   );
   const source = sourceToken(paths.sourceHome);
   if (active?.provider === SUBSCRIPTION.provider || source === undefined)
-    state.shared = await shareSubscription(
+    await shareSubscription(
       source,
-      state.shared ?? {},
+      (state.shared ??= {}),
       paths.hermesHome,
       [
         // 기본 슬롯의 관리자는 토큰을 직접 넣은 본인이다
@@ -480,6 +480,7 @@ export async function syncRoute(
       ],
       request,
       judge,
+      save,
     );
   routeConfigs(paths.hermesHome, state, states, save, writeConfigs);
 

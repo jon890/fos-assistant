@@ -162,6 +162,8 @@ function slot(t: TestContext, profiles: string[]) {
       string | null
     >,
     subscriptionPuts: 0,
+    /** 참이면 토큰을 넣은 뒤 응답하지 않는다. */
+    loseAnswer: false,
     /** Hermes 모델 목록에 없는 모델이다. 이 모델이 든 단계표는 400 으로 거절한다. */
     refused: undefined as string | undefined,
     refusals: 0,
@@ -200,6 +202,7 @@ function slot(t: TestContext, profiles: string[]) {
       server.subscriptionPuts += 1;
       server.subscriptions[who] =
         method === "PUT" ? (body as { value: string }).value : null;
+      if (server.loseAnswer) throw new Error("응답 없음");
       return Response.json({});
     }
     if (method === "GET") return Response.json(server.table);
@@ -440,6 +443,19 @@ test("사용자가 토큰을 바꾸면 다시 넣고, 지우면 나눠 넣은 �
   assert.deepEqual(s.server.subscriptions, { admin: null, evaluation: null });
   assert.equal(s.judgeCalls.at(-1)?.[0], "DELETE");
   assert.deepEqual(readRoute(s.paths).shared, {});
+});
+
+test("토큰을 넣다가 응답을 받지 못해도, 사용자가 토큰을 지우면 그 사본까지 지운다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([limited(inAnHour())], []));
+  s.source(TOKEN);
+  s.server.loseAnswer = true;
+  await assert.rejects(s.sync(), /응답 없음/);
+  assert.equal(s.server.subscriptions.admin, TOKEN, "서버에는 이미 들어갔다");
+  s.server.loseAnswer = false;
+  s.source(undefined);
+  await s.sync();
+  assert.deepEqual(s.server.subscriptions, { admin: null, evaluation: null });
 });
 
 test("기본 슬롯에서는 사용자가 넣은 관리자 토큰을 건드리지 않고, 아직 없는 평가 사용자는 생긴 뒤에 넣는다", async (t) => {

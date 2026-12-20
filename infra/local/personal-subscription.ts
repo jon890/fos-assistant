@@ -57,12 +57,16 @@ export type Account = { name: string; token: () => string };
 /** `GET /ai-subscriptions` 의 한 줄에서 쓰는 칸이다. 토큰을 넣지 않았으면 `credential` 이 없다. */
 type Subscription = { provider: string; credential?: object | null };
 
+/** 쓰기 시작했지만 끝났는지 아직 모르는 기록의 앞머리다. */
+const PENDING = "pending:";
+
 const hashOf = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 
 /**
  * 이 슬롯의 계정들과 판정 profile 을 토큰에 맞춘다. 토큰이 없어졌으면 앞서 넣은 것을 지운다.
- * `shared` 는 계정마다 넣은 값의 해시이고, 새 해시를 돌려준다. 이미 같은 값이 있으면 쓰지 않는다.
+ * `shared` 는 계정마다 넣은 값의 해시다. 이 함수가 고치고, 쓰기 전과 뒤에 `save` 를 부른다. 이미 같은 값이 있으면 쓰지 않는다.
+ * 쓰기 전에 남기는 기록에는 PENDING 을 붙인다. 응답을 받기 전에 끊겨도 다음에 다시 넣고, 토큰을 지울 때 그 사본을 빠뜨리지 않는다.
  * 평가 사용자는 첫 평가 때 생기므로, 아직 없는 계정(401, 403)은 건너뛰고 다음 주기에 다시 본다.
  */
 export async function shareSubscription(
@@ -72,8 +76,18 @@ export async function shareSubscription(
   accounts: Account[],
   request: typeof call,
   judge: JudgeWriter,
-): Promise<Record<string, string>> {
-  const next: Record<string, string> = {};
+  save: () => void,
+): Promise<void> {
+  const write = async (name: string, change: () => Promise<void> | void) => {
+    if (hash !== undefined) {
+      shared[name] = PENDING + hash;
+      save();
+    }
+    await change();
+    if (hash === undefined) delete shared[name];
+    else shared[name] = hash;
+    save();
+  };
   const hash = token === undefined ? undefined : hashOf(token);
   for (const { name, token: signIn } of accounts) {
     if (hash === undefined && !shared[name]) continue;
@@ -89,7 +103,8 @@ export async function shareSubscription(
     );
     const upToDate =
       hash === undefined ? !stored : stored && shared[name] === hash;
-    if (!upToDate) {
+    const change = async () => {
+      if (upToDate) return;
       const saved = await request(
         auth,
         hash === undefined ? "DELETE" : "PUT",
@@ -100,20 +115,26 @@ export async function shareSubscription(
         throw new LocalApiError(
           `${name} 의 AI 구독을 맞추지 못했다 (HTTP ${saved.status})`,
         );
-    }
-    if (hash !== undefined) next[name] = hash;
+    };
+    if (!upToDate || hash === undefined) await write(name, change);
   }
   if (existsSync(join(hermesHome, "profiles", JUDGE_PROFILE))) {
     const current = readToken(hermesHome, JUDGE_PROFILE);
     const target = { profile: JUDGE_PROFILE, provider: SUBSCRIPTION.id };
     if (token !== undefined && hash !== undefined) {
       if (current !== token)
-        judge("PUT", { ...target, value: token, revision: hash.slice(0, 16) });
-      next[JUDGE_PROFILE] = hash;
-    } else if (current !== undefined && shared[JUDGE_PROFILE])
-      judge("DELETE", target);
+        await write(JUDGE_PROFILE, () =>
+          judge("PUT", {
+            ...target,
+            value: token,
+            revision: hash.slice(0, 16),
+          }),
+        );
+    } else if (shared[JUDGE_PROFILE])
+      await write(JUDGE_PROFILE, () => {
+        if (current !== undefined) judge("DELETE", target);
+      });
   }
-  return next;
 }
 
 export type PersonalCategory = {
