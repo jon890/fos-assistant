@@ -91,10 +91,10 @@ public class McpController {
     /** 권한 밖 기억을 정리하는 실행의 기억 도구다. */
     private static final Set<String> MEMORY_JOB_TOOLS = Set.of(
         MEMORY_SEARCH, MEMORY_READ, MEMORY_REMEMBER, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE);
-    /** 사람이 없는 실행에서 승인이 필요한 동작을 시작하지 않는다. */
-    private static final Set<String> CHECK_APPROVAL_TOOLS = Set.of(
+    /** 살펴보기에서 승인이나 사용자의 직접 질문이 필요한 동작을 시작하지 않는다. */
+    private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
         McpApprovalResumeTool.NAME, McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT,
-        McpContentDraftSnapshots.SAVE, McpTaskTools.DELETE, McpConnectorAttachTool.NAME, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
+        McpContentDraftSnapshots.SAVE, McpTaskTools.DELETE, McpConnectorAttachTool.NAME, McpMemoryForgetTool.NAME, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
 
     private final McpToolService tools;
     private final DelegatedAsks delegatedAsks;
@@ -303,7 +303,7 @@ public class McpController {
             }
             boolean suggestionHandoff = run.trigger() == CheckTrigger.TASK_SUGGEST
                 && (McpAskTool.NAME.equals(toolName) || McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName));
-            if (suggestionHandoff || CHECK_APPROVAL_TOOLS.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
+            if (suggestionHandoff || CHECK_USER_REQUIRED_TOOLS.contains(toolName) || !artifactAllowedInCheck(toolName, run, caller, arguments)) {
                 return response(id, tools.notAllowedInCheck());
             }
         }

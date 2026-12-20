@@ -217,7 +217,7 @@ PR2 부터 기대에 `instructionIncludes` 가 있다. 답이 링크한 예약 �
 | 도구 | 먼저 살펴보기(사건 살펴보기 포함) |
 | --- | --- |
 | `follow_up_propose`, `follow_up_list` | 늘 받는다. 살펴보기 트리의 할 일은 `requested` 와 관계없이 제안이다 |
-| `memory_forget` | 호출은 받지만 사람의 질문 원문에 지우라는 말이 있을 때만 지운다. 살펴보기에는 그 질문이 없으므로 거절한다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md)) |
+| `memory_forget` | 살펴보기에서는 거절한다. 지우기는 사람의 질문 원문에 지우라는 말이 있을 때만 허용한다([ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md)) |
 | `follow_up_done` | 호출은 받지만 사람이 직접 시킨 일 또는 확인 카드 경로를 따르므로 살펴보기에서는 상태를 바꾸지 않는다 |
 
 ## PR4 연결 붙이기 승인 카드
