@@ -248,7 +248,7 @@ class McpToolCatalogTest {
         assertThat((Map<String, Object>)schema(planned, "agent_stop").get("properties")).containsKey("work_id");
         assertThat(description(planned, "agent_delegate_steps")).contains("계획 카드", "서버가 바로 시작");
         assertThat(description(planned, "agent_delegate_steps")).as("매 실행 목록에 들어가는 첫 문장이 계획 카드를 말한다")
-            .startsWith("Preview a plan card for browser actions, paid work or independent steps. ");
+            .startsWith("Preview a plan for combined steps of one task, browser actions or paid work. ");
         assertThat(description(plain, "agent_delegate_steps")).startsWith("Delegate one user task split into steps to other agents at once. ");
         assertThat(description(planned, "agent_delegate_steps")).contains("고친 글의 원문을 넘겨야 하면 work_id 없이 새 계획을 만든다");
         assertThat(description(planned, "agent_delegate")).contains("preview 로 계획을 먼저 보인다");

@@ -105,7 +105,7 @@ export type SentPart = {
   sentAt: string;
   /** 그 글이 가리킨 메시지 번호다. 지난 선택 카드에 한 답이면 그 카드가 든 답이다(open-ask-cards 설계). 옛 응답에는 없다 */
   replyMessageId?: number | null;
-  /** [이어 하기] 로 보낸 글이면 그 브리핑 답의 항목이나 맡길 일 탭의 하다 만 일이다. 아니면 없다 */
+  /** [이어 하기] 로 보낸 글이면 그 브리핑 답의 항목이나 할 일 보드 대기 카드의 멈춘 일이다. 아니면 없다 */
   resume?: components["schemas"]["ResumeRef"];
   /** 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다. `CARRIED_OVER` 나 `STOPPED`, 아니면 없다(mid-turn-message 설계) */
   line?: "CARRIED_OVER" | "STOPPED" | null;

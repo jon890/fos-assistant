@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Lightbulb,
   ListTodo,
   MessageSquare,
   Plug,
@@ -17,19 +16,19 @@ import type { PlaceKey } from "./place-of";
 type Place = { key: PlaceKey; href: string; label: string; icon: LucideIcon };
 
 /**
- * 아래 탭 바와 옆 막대가 함께 그리는 다섯 곳이다. 순서는 single-chat-ui spec DECISION4 에 todo-screen spec DECISION3 의 「할 일」 을 둘째로 넣은 것이다.
+ * 아래 탭 바와 옆 막대가 함께 그리는 네 곳이다. 순서는 single-chat-ui spec DECISION4 에 todo-screen spec DECISION3 의 「할 일」 을 둘째로 넣고
+ * task-catalog spec DECISION38 로 「맡길 일」 을 뺀 것이다.
  * 어느 곳이 골라졌는지는 `place-of.ts` 가 정한다.
  */
 export const PLACES: readonly Place[] = [
   { key: "chat", href: "/", label: "대화", icon: MessageSquare },
   { key: "todo", href: "/todo", label: "할 일", icon: ListTodo },
-  { key: "use-cases", href: "/use-cases", label: "맡길 일", icon: Lightbulb },
   { key: "connections", href: "/connections", label: "연결", icon: Plug },
   { key: "settings", href: "/settings", label: "설정", icon: Settings },
 ];
 
 /**
- * 다섯 곳의 링크다. 넓은 화면은 왼쪽 옆 막대(`rail`), 휴대폰은 아래 탭 바(`tabs`)이고 넓이는 CSS 로만 나눈다.
+ * 네 곳의 링크다. 넓은 화면은 왼쪽 옆 막대(`rail`), 휴대폰은 아래 탭 바(`tabs`)이고 넓이는 CSS 로만 나눈다.
  * 숨긴 쪽은 낭독기에도 보이지 않으므로 두 막대의 이름이 같다.
  */
 export function PlaceNav({
@@ -51,7 +50,7 @@ export function PlaceNav({
       className={cn(
         rail
           ? "hidden w-20 shrink-0 flex-col gap-1 border-r border-border bg-muted px-2 py-3 md:flex"
-          : "grid shrink-0 grid-cols-5 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden",
+          : "grid shrink-0 grid-cols-4 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden",
       )}
     >
       {PLACES.map((place) => {

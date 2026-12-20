@@ -97,7 +97,7 @@ const CATALOG_SEEK_MS = 250;
 const CATALOG_SEEK_TRIES = 40;
 
 /**
- * 맡길 일 탭의 「이어 하기」 가 넘긴 살아 있는 카드로 간다(task-catalog spec REQ8). 탭 사이 저장소의 결과를 처음 읽기를 마친 뒤(`ready`) 한 번 꺼내
+ * 할 일 보드 대기 카드의 「이어 하기」 가 넘긴 살아 있는 카드로 간다(task-catalog spec REQ33). 탭 사이 저장소의 결과를 처음 읽기를 마친 뒤(`ready`) 한 번 꺼내
  * 지우고 브리핑의 [이어 하기] 와 같은 함수로 간다. 저장소를 막은 브라우저는 대화 맨 아래에 머문다.
  */
 export function useCatalogResumeEntry(ready: boolean, paging: MessagePaging) {

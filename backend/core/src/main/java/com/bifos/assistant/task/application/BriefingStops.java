@@ -110,12 +110,11 @@ public class BriefingStops {
 
 
     /**
-     * 맡길 일 탭의 하다 만 일이다(docs/features/agent/task-catalog/design.md 의 「이어서 하기 원본(PR3)」). {@link #collect} 와 같은 판정이되 짚은 기록을
+     * 보드 대기 카드의 이어 하기와 비서 제안 입력이 쓰는 하다 만 일이다(docs/features/agent/task-catalog/design.md 의 「이어서 하기 원본(PR3)」). {@link #collect} 와 같은 판정이되 짚은 기록을
      * 보지 않고 바깥에서 준 열쇠({@link OpenFilter})를 빼고 넣는다. 일의 열쇠에서 뺀 열쇠는 지우고 남는 열쇠가 없으면 그 일을 뺀다.
-     *
-     * @param places 멈춘 자리를 읽는가. 넘기기 사이트 이름은 CDP 를 부를 수 있어, 누른 카드의 일을 다시 찾을 때는 읽지 않고 빈 글로 둔다
+     * 멈춘 자리는 읽지 않고 빈 글로 둔다. 넘기기 사이트 이름을 읽으면 CDP 를 부를 수 있다.
      */
-    public List<Stop> collectOpen(CurrentUser owner, Instant now, Duration window, OpenFilter filter, boolean places) {
+    public List<Stop> collectOpen(CurrentUser owner, Instant now, Duration window, OpenFilter filter) {
         var read = new TransactionTemplate(transactionManager);
         read.setReadOnly(true);
         Scan scan = new Scan(owner, now.minus(window));
@@ -127,7 +126,7 @@ public class BriefingStops {
             log.info("보드 이어 하기 멈춘 일 후보 userId={} asked={} results={}", owner.id(), filter.boardKeys().size(),
                 scan.verdicts.stream().collect(Collectors.groupingBy(Verdict::result, TreeMap::new, Collectors.counting())));
         }
-        return stops(Objects.requireNonNull(picked), places);
+        return stops(Objects.requireNonNull(picked), false);
     }
 
 

@@ -81,7 +81,7 @@ function currentDetail(
 
 /**
  * 연결 화면의 예시 상태다. 템플릿 묶음을 읽고, 카드마다 예시를 내주고, 예시를 누르면 여는 상세 창(`view`)을 갖는다.
- * 「시작하기」 는 맡길 일 목록과 같은 글(`startText`)을 기본 대화에서 보내고, 「연결하기」 는 카드의 연결하기와 같은 길이다(task-catalog spec REQ29).
+ * 「시작하기」 는 「추천」 탭과 같은 글(`startText`)을 기본 대화에서 보내고, 「연결하기」 는 카드의 연결하기와 같은 길이다(task-catalog spec REQ29).
  */
 export function useConnectorExamples(
   connectors: ConnectorSummary[] | null,
