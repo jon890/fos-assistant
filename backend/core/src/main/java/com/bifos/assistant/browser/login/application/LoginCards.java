@@ -308,8 +308,10 @@ public class LoginCards {
             entry.savedAs = LoginCardMarks.UNVERIFIED;
             return;
         }
-        entry.wipe();
-        entry.valuesAt = null;
+        entry.wipeCurrent();
+        if (entry.providerValues == null) {
+            entry.valuesAt = null;
+        }
     }
 
 

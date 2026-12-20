@@ -132,6 +132,7 @@ class ProviderLoginsTest {
     private final List<String> judgeInputs = new ArrayList<>();
     /** 계정 사이트 승인 화면의 안내 글이다. */
     private String approvalText = "앱에서 승인해 주세요";
+    private LoginCards cards;
     private ProviderSteps steps;
     private ProviderLogins providers;
     private BrowserLogins logins;
@@ -181,7 +182,7 @@ class ProviderLoginsTest {
         LoginScreens elements = new LoginScreens(driver, reads, service, loginHold);
         SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
-        LoginCards cards = new LoginCards(driver, saved, new LoginWaits(driver, Clock.systemUTC()));
+        cards = new LoginCards(driver, saved, new LoginWaits(driver, Clock.systemUTC()));
         judgeClock.set(Instant.parse("2026-12-05T00:00:00Z"));
         LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             judgeInputs.add(run.input());
@@ -1102,6 +1103,23 @@ class ProviderLoginsTest {
             logins.submit(OWNER, KEY, "STUCK", values("password", "local-pass"), 41L));
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(typed).contains(LOGIN_TAB + ":local-pass").doesNotContain(LOGIN_TAB + ":" + USER);
+        assertThat(savedPasswords).containsOnlyKeys("momo-id.net").containsEntry("momo-id.net", SECRET);
+    }
+
+
+    @Test
+    @DisplayName("기존 계정의 비밀번호만 거부돼도 먼저 제출한 제공자 후보는 원래 만료 시각까지 남는다")
+    void rejectionKeepsProviderCandidate() {
+        popupReturnedToSite();
+        LoginEntry entry = logins.entry(OWNER, KEY).orElseThrow();
+        Instant received = entry.valuesAt;
+        cards.holdFor(entry, entry.workingSite(), entry.working().loginHost());
+        entry.usePassword("wrong".getBytes(StandardCharsets.UTF_8));
+        cards.saveRejected(entry);
+        assertThat(entry.password).isNull();
+        assertThat(entry.valuesAt).isEqualTo(received).isNotNull();
+        assertThat(savedSites).isEmpty();
+        cards.save(entry);
         assertThat(savedPasswords).containsOnlyKeys("momo-id.net").containsEntry("momo-id.net", SECRET);
     }
 

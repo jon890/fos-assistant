@@ -680,9 +680,15 @@ final class LoginEntry {
 
 
     void wipe() {
-        Optional.ofNullable(captured.getAndSet(null)).ifPresent(Captured::wipe);
         Optional.ofNullable(providerValues).ifPresent(Captured::wipe);
         providerValues = null;
+        wipeCurrent();
+    }
+
+
+    /** 현재 사이트가 거부한 값만 지운다. 앞서 인증한 제공자 후보와 그 만료 시각은 유지한다. */
+    void wipeCurrent() {
+        Optional.ofNullable(captured.getAndSet(null)).ifPresent(Captured::wipe);
         for (byte[] value : new byte[][] {username, password, heldUsername, heldPassword}) {
             if (value != null) {
                 Arrays.fill(value, (byte)0);
