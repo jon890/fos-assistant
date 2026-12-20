@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.artifact.infra;
 
+import com.bifos.assistant.shared.error.ExternalHttpResponseException;
 import com.bifos.assistant.shared.net.DnsResolver;
 import com.bifos.assistant.shared.net.PinnedResponse;
 import com.bifos.assistant.shared.net.PinnedSocketTransport;
@@ -184,7 +185,8 @@ public class LinkImageFetcher {
         PinnedResponse response = opened.response();
         if (response.status() != 200) {
             response.close();
-            throw reject(Reason.FAILED, "status_" + response.status(), opened.uri().getHost(), null);
+            throw reject(Reason.FAILED, "status_" + response.status(), opened.uri().getHost(),
+                new ExternalHttpResponseException(response.status()));
         }
         if (response.headers().containsKey("content-encoding")) {
             response.close();
