@@ -367,11 +367,12 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
         @Param("outcome") HandoffOutcome outcome, @Param("replacementId") UUID replacementId);
 
 
+    /** 카드 자리에 결과 한 줄을 남길 닫힌 로그인이다. 카드 없이 같은 실행이 이어 간 다시 로그인({@code RELOGGED})은 넣지 않는다. */
     @Query("""
         select a from ConnectorAction a where a.userId = :userId and a.conversationId = :conversationId
         and a.handoff.need = LOGIN and a.handoff.closedAt is not null
-        and (a.handoff.outcome in (LOGIN_EXPIRED, INVALID) or a.loginReplacementId is not null)
+        and (a.handoff.outcome in (DONE, STOPPED, LOGIN_EXPIRED, INVALID) or a.loginReplacementId is not null)
         order by a.id desc
         """)
-    List<ConnectorAction> closedLogins(@Param("userId") Long userId, @Param("conversationId") Long conversationId);
+    List<ConnectorAction> closedLogins(@Param("userId") Long userId, @Param("conversationId") Long conversationId, Pageable pageable);
 }

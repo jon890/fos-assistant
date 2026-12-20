@@ -12,6 +12,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -110,6 +111,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -297,8 +299,44 @@ class ConnectorHandoffEndpointTest {
             assertThat(loginCards.closeLogin(action.id(), owner.id(), touched, end, HandoffOutcome.DONE, null)).isZero();
         });
         assertThat(loginCards.findOpen(conversation.id(), owner.id())).isEmpty();
-        assertThat(loginCards.closedLogins(owner.id(), conversation.id())).singleElement()
+        assertThat(loginCards.closedLogins(owner.id(), conversation.id(), PageRequest.of(0, 50))).singleElement()
             .satisfies(row -> assertThat(row.handoff().outcome()).isEqualTo(HandoffOutcome.LOGIN_EXPIRED));
+    }
+
+
+    @Test
+    @DisplayName("닫힌 로그인 카드는 마침, 그만둠, 시간 지남을 사이트 이름과 함께 돌려주고, 카드 없이 이어 간 다시 로그인과 이어 가지 못한 닫기는 넣지 않는다")
+    void listsClosedLoginResultsWithSiteName() {
+        closedLogin("done", "{\"site\":\"naver.com\",\"then\":true}", HandoffOutcome.DONE);
+        closedLogin("stopped", "{\"site\":\"example.org\",\"then\":true}", HandoffOutcome.STOPPED);
+        closedLogin("expired", null, HandoffOutcome.LOGIN_EXPIRED);
+        closedLogin("relogged", "{\"site\":\"naver.com\",\"then\":true}", HandoffOutcome.RELOGGED);
+        closedLogin("unavailable", "{\"site\":\"naver.com\",\"then\":true}", HandoffOutcome.UNAVAILABLE);
+
+        assertThat(handoffs.closedLogins(user(), conversation.id()))
+            .extracting(HandoffView::closedReason, HandoffView::siteName, HandoffView::tab)
+            .containsExactly(
+                tuple("LOGIN_EXPIRED", null, null),
+                tuple("STOPPED", "example.org", null),
+                tuple("DONE", "네이버", null));
+        assertThat(handoffs.closedLogins(user(), other.id())).isEmpty();
+        assertThat(handoffs.open(user(), conversation.id())).isEmpty();
+    }
+
+
+    /** 비서가 띄운 로그인 카드를 그 까닭으로 닫은 줄이다. {@code args} 는 카드를 띄울 때 봉인한 사이트다. */
+    private void closedLogin(String call, String args, HandoffOutcome outcome) {
+        insertAction("closed-login", call, true, conversation.id(), ControlPlaneActions.CONNECTOR_ID);
+        String key = ConnectorActionKey.of(PROFILE, "closed-login", "closed-login", call).value();
+        jdbc.update("update connector_action set tool_name = ? where dedupe_key = ?", ControlPlaneActions.BROWSER_LOGIN, key);
+        transactions.executeWithoutResult(tx -> {
+            var card = loginCards.findByDedupeKey(key).orElseThrow();
+            if (args != null) {
+                choiceBodies.sealArgs(card, args);
+            }
+            assertThat(loginCards.record(card.id(), HandoffNeed.LOGIN, "TAB", NOW)).isOne();
+            assertThat(loginCards.close(List.of(card.id()), NOW.plusSeconds(60), outcome)).isOne();
+        });
     }
 
 
