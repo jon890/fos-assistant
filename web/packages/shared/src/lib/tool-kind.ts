@@ -165,6 +165,7 @@ const KINDS: Record<
       "agent_delegate_steps",
       "agent_report",
       "ask_user",
+      "agent_ask_answer",
       "agent_status",
       "agent_stop",
     ],

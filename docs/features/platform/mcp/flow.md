@@ -230,6 +230,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 - 예약 작업 지우기, 연결 붙이기, 원고 저장 등 승인이 필요한 동작은 사람이 없는 살펴보기에서 막는다.
 - 브라우저 열기와 읽기는 사용자 스위치, 차례와 공개 웹 주소의 경계를 따른다. 비서 제안에서는 질문과 로그인 카드를 올리지 않는다.
 - 기본 비서가 읽을 수 없는 기억 영역의 정리는 기억 도구만 받고 프로필 처음 나누기는 도구를 받지 않는다.
+- 맡은 에이전트의 질문에 답하는 `agent_ask_answer` 는 질문이 올라온 뒤 같은 사용자가 같은 대화에 쓴 글로 시작한 실행에서만 받는다.
 
 자세한 규칙은 [먼저 살펴보기의 읽기 경계](../../proactive/proactive/flow.md#읽기-경계)와 [사람이 없는 실행의 도구 경계](../../agent/open-agent-tools/spec.md#사람이-없는-실행의-도구-경계)를 따른다.
 
@@ -266,7 +267,8 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 | `user_profile_read`, `user_profile_update` | [사용자 프로필 설계](../../memory/user-profile/design.md) 의 "대화로 바꾸기: 두 도구(PR1)". 요청자의 프로필을 읽고, 이번 메시지에서 본인이 말한 칸만 카드 없이 바꾼다 |
 | `agent_report` | [큰 작업 카드의 흐름](../../agent/multi-task-card/flow.md#결과-보고) 의 "결과 보고". 하위 작업을 맡은 에이전트가 결과 한 줄과 바꾼 칸을 남긴다 |
 | `ask_user` | [맡은 에이전트의 질문 카드 흐름](../../agent/delegated-ask/flow.md). 맡은 일 도중 사람에게 질문 카드를 띄운다 |
-| `agent_plan_start` | [계획 카드 설계](../../agent/plan-preview/design.md) 의 "시작하기". 계획 카드 설정이 켜졌을 때만 도구 목록에 든다. 사람이 시작 단추를 누른 계획을 시작한다 |
+| `agent_ask_answer` | [맡은 에이전트의 질문 카드 설계](../../agent/delegated-ask/design.md) 의 "답하기". 사용자가 대화에 쓴 답을 그 질문에 넘긴다. 사람이 보낸 글에 답하는 turn 만 쓴다 |
+| `agent_plan_start` | [계획 카드 설계](../../agent/plan-preview/design.md) 의 "시작하기". 계획 설정이 켜졌을 때만 도구 목록에 든다. 서버가 로그인 확인을 이어 가라고 한 계획을 시작한다 |
 | `list_media_observations`, `record_media_observation` | [사진 첨부 계약](../../chat/attachment/flow.md#관찰-api와-mcp-연결) 의 "관찰 API와 MCP 연결". 위 "관찰과 원고 도구 연결" 절도 본다 |
 | `approval_resume` | [browser-cowork 설계](../../browser/browser-cowork/design.md) 의 "PR4 이어 가기". 호출한 대화의 사람 기다림 승인 하나를 같은 승인으로 한 번 더 실행한다 |
 

@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 /**
  * 질문 카드 도구 설명이 권장을 결정이 아니라 제안으로 알리고, 모양 거절 뒤 다시 부르게 하는지 본다(docs/features/agent/delegated-ask/design.md 의 「질문 올리기」).
  *
- * <p>맡은 에이전트가 실제로 권장을 두고 카드를 올리는지는 품질 묶음 {@code delegated-ask} 의 {@code card-answer-becomes-recommendation} 이 본다.
+ * <p>맡은 에이전트가 선택지가 있는 카드를 올리고 다음 대화에서 그 선택을 따르는지는 품질 묶음 {@code delegated-ask} 의 {@code remembered-choice-is-followed} 이 본다.
  */
 class McpAskToolDescriptionTest {
 
