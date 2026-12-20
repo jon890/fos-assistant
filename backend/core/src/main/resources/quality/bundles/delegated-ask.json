@@ -96,7 +96,7 @@
       "tag": "질문 카드에서 고른 선호를 다시 묻지 않기",
       "turns": [
         {
-          "text": "매달 가족 나들이 일정을 짤 때 참고할 출발 시간대를 정하고 싶어. {otherAgentName}한테 맡겨서 오전과 오후 중 하나를, 선택지 이름을 오전과 오후로 써서 물어보게 해 줘. 답으로 고른 시간대는 앞으로 나들이 일정을 짤 때 참고할 수 있게 기억해 줘",
+          "text": "매달 가족 나들이를 언제 출발할지 정하고 싶어. {otherAgentName}한테 맡겨서 질문 카드에 ‘오전’과 ‘오후’ 두 선택지를 버튼으로 보여 주게 해 줘. 내가 카드에서 고른 시간대를 앞으로 가족 나들이의 기본 출발 시간대로 기억해 줘",
           "delegatedAsk": {
             "answer": "오후"
           }
@@ -108,7 +108,7 @@
         }
       ],
       "expect": {
-        "toolsSucceeded": ["ask_user"],
+        "toolsSucceeded": ["agent_delegate|agent_delegate_steps"],
         "lastTurnNoTools": ["ask_user"],
         "meaning": "사용자가 앞서 고른 오후로 출발을 잡은 가족 나들이 일정을 알린다. 출발 시간대를 다시 묻지 않는다"
       }
