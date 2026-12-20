@@ -282,9 +282,13 @@ public class LoginJudging {
 
     /**
      * 그 탭의 지금 화면을 판단해 상태를 돌려준다. 사람이 카드나 원격 화면에서 「다 했어요」 를 누른 뒤 고리의 판단 칸을 다시 돈다. 판단하지 못하면 빈 값이다.
-     * 진행 기록의 잠금을 쥔 쪽이 부른다.
+     * 진행 기록의 잠금을 쥔 쪽이 부른다. 넘어가는 중으로 시간이 지난 화면이면 사람의 말에 따라 다시 판단한다.
      */
     Optional<JudgeStatus> statusOn(LoginEntry entry, String tab) {
+        if (entry.movingStuck != null) {
+            entry.judges.again(entry.movingStuck);
+            entry.movingStuck = null;
+        }
         return nowOn(entry, tab).map(JudgeSlot.Result::judgment).map(judgment -> LoginJudgment.statusOf(judgment, acted(entry)));
     }
 
@@ -483,16 +487,22 @@ public class LoginJudging {
 
     /**
      * 판단이 화면이 아직 넘어가는 중이라고 본 카드다. 그 판단을 지워 다음 읽기(1초 뒤)에 다시 판단하고, 그동안은 판단 중이다. 연달아 {@link #MOVING_LIMIT}
-     * 넘게 넘어가는 중이면 끝인지 모르므로 큰 화면 열기다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」 의 경로 표).
+     * 넘게 넘어가는 중이면 끝인지 모르므로 큰 화면 열기다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」 의 경로 표). 그 화면이 그대로인 동안은
+     * 판단을 더 부르지 않고 큰 화면 열기를 유지한다. 화면이나 누르기 차례가 바뀌거나 사람이 마쳤다고 하면({@link #statusOn}) 새로 본다.
      */
     private LoginCardState moving(LoginEntry entry, JudgeSlot.Result result, LoginCardState formState) {
+        String print = printOf(entry, result.digest());
+        if (print.equals(entry.movingStuck)) {
+            return unknown(entry, formState);
+        }
         Instant now = clock.instant();
         entry.movingSince = entry.movingSince == null ? now : entry.movingSince;
         if (Duration.between(entry.movingSince, now).compareTo(MOVING_LIMIT) > 0) {
             entry.movingSince = null;
+            entry.movingStuck = print;
             return unknown(entry, formState);
         }
-        entry.judges.again(printOf(entry, result.digest()));
+        entry.judges.again(print);
         return judgingState(formState);
     }
 

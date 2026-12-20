@@ -24,8 +24,10 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.testsupport.TestClock;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -1073,6 +1075,43 @@ class LoginJudgingTest {
         assertThat(judging.card(entry, "T1", form(), true).step()).isEqualTo(LoginStep.JUDGING);
         assertThat(waiting).as("다시 판단을 뒤에서 시작했다").hasSize(1);
         assertThat(judging.card(entry, "T1", form(), false).step()).isEqualTo(LoginStep.JUDGING);
+    }
+
+
+    @Test
+    @DisplayName("같은 화면이 15초 넘게 넘어가는 중이면 큰 화면 열기를 유지하고 판단을 더 부르지 않으며, 화면이 바뀌거나 사람이 마쳤다고 하면 새로 본다")
+    void movingTimeoutStaysUntilScreenChanges() {
+        LoginScreens elements = mock(LoginScreens.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(SCREEN));
+        int[] calls = {0};
+        String[] answer = {"{\"login\": false, \"moving\": true}"};
+        TestClock clock = new TestClock();
+        clock.set(Instant.parse("2026-12-06T00:00:00Z"));
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
+            calls[0]++;
+            return Optional.of(answer[0]);
+        }), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), clock);
+        LoginEntry entry = entry(true);
+
+        assertThat(judging.card(entry, "T1", form(), true).step()).isEqualTo(LoginStep.JUDGING);
+        clock.advance(LoginJudging.MOVING_LIMIT.plusSeconds(1));
+        assertThat(judging.card(entry, "T1", form(), true).step()).isEqualTo(LoginStep.UNKNOWN);
+        int atLimit = calls[0];
+        for (int i = 0; i < 3; i++) {
+            clock.advance(LoginJudging.MOVING_LIMIT);
+            LoginCardState still = judging.card(entry, "T1", form(), true);
+            assertThat(still.step()).as("다음 읽기에도 큰 화면 열기다").isEqualTo(LoginStep.UNKNOWN);
+            assertThat(still.screen()).isEqualTo(LoginCardState.PRIMARY);
+        }
+        assertThat(calls[0]).as("같은 화면의 판단을 더 부르지 않는다").isEqualTo(atLimit);
+
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(screen(2)));
+        assertThat(judging.card(entry, "T1", form(), true).step()).as("바뀐 화면은 처음부터 기다린다").isEqualTo(LoginStep.JUDGING);
+        clock.advance(LoginJudging.MOVING_LIMIT.plusSeconds(1));
+        assertThat(judging.card(entry, "T1", form(), true).step()).isEqualTo(LoginStep.UNKNOWN);
+
+        answer[0] = "{\"login\": false, \"done\": true}";
+        assertThat(judging.statusOn(entry, "T1")).as("사람이 마쳤다고 하면 같은 화면도 다시 판단한다").contains(JudgeStatus.DONE);
     }
 
 

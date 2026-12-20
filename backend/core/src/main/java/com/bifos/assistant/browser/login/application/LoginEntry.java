@@ -131,6 +131,8 @@ final class LoginEntry {
     Long judgeOrigin;
     /** 판단이 화면이 넘어가는 중이라고 처음 답한 때다. 넘어가는 중이 아닌 답을 받으면 비운다. */
     Instant movingSince;
+    /** 넘어가는 중인 채로 시간이 지난 화면의 판단 열쇠다. 그 화면이 그대로인 동안 큰 화면 열기를 유지한다. 없으면 null 이다. */
+    String movingStuck;
     /** 판단의 스스로 누를 단추를 누른 탭, 문서, 단추다. 같은 문서의 같은 단추는 한 번만 누른다. */
     final Set<String> autoPressed = ConcurrentHashMap.newKeySet();
     /** 고르거나 기억한 간편 로그인과 같은 글의 단추를 이 흐름에서 찾지 못했다. 카드가 기억한 방식 대신 선택지를 보인다. */
