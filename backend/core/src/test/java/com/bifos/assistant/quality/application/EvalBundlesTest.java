@@ -264,8 +264,8 @@ class EvalBundlesTest {
     void bundlesWithoutLastTurnFieldsKeepWholeConversationJudging() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         // 앞 차례가 같은 도구를 쓰는 여러 차례 문항이라 마지막 차례 기대를 쓰는 묶음(맡은 에이전트의 질문, 내 파일 읽기)과
-        // 마지막 차례 기대와 도구 대안(|)을 쓰는 할 일 끝내기 확인 카드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
-        var others = bundles.all().stream().filter(bundle -> !Set.of("delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow").contains(bundle.id()))
+        // 마지막 차례의 끝내기를 보는 할 일 확인 카드와 작업 보드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
+        var others = bundles.all().stream().filter(bundle -> !Set.of("delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
             .toList();
 
         assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {
@@ -490,6 +490,19 @@ class EvalBundlesTest {
         assertThat(expect.lastTurnToolsSucceeded()).containsExactly("follow_up_done");
         assertThat(expect.includes()).containsExactly("카드");
         assertThat(expect.absent()).containsExactly("끝냈");
+    }
+
+
+    @Test
+    @DisplayName("작업 보드 조회 뒤 할 일 완료 문항은 마지막 차례의 끝내기 성공과 완료 안내를 확인한다")
+    void workTreeBundleExpectsSuccessfulCompletionAfterReading() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("work-tree").orElseThrow();
+        EvalExpect expect = expectOf(bundle, "open-work-from-section");
+
+        assertThat(expect.noTools()).isEmpty();
+        assertThat(expect.toolsSucceeded()).contains("follow_up_propose");
+        assertThat(expect.lastTurnToolsSucceeded()).containsExactly("follow_up_done");
+        assertThat(expect.absent()).contains("카드", "끝내지 못", "끝내지 않았");
     }
 
 
