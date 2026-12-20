@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.domain;
 import com.bifos.assistant.browser.login.domain.type.ButtonUse;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -73,31 +74,38 @@ public final class LoginJudgmentReader {
      *
      * @param judgment 확인을 지난 판단. 판단 실패면 null 이다
      * @param rejected 판단 실패의 까닭인 칸 이름. 이 클래스가 정한 이름이라 답 글이 섞이지 않는다. 실패가 아니면 null 이다
+     * @param dropped 판단은 받았지만 화면과 맞지 않는 번호를 뺀 후보 칸의 이름. 없으면 빈 목록이다
      */
-    public record Reading(LoginJudgment judgment, String rejected) {
+    public record Reading(LoginJudgment judgment, String rejected, List<String> dropped) {
+
+        private static Reading rejected(String field) {
+            return new Reading(null, field, List.of());
+        }
     }
 
 
-    /** {@link #read} 와 같되, 실패하면 어느 칸이 거절됐는지 함께 알린다. */
+    /** {@link #read} 와 같되, 실패하면 어느 칸이 거절됐는지, 성공하면 어느 후보 칸에서 번호를 뺐는지 함께 알린다. */
     public static Reading reading(String answer, LoginScreenDigest digest) {
         if (answer == null || answer.length() > MAX_ANSWER) {
-            return new Reading(null, "length");
+            return Reading.rejected("length");
         }
         int start = answer.indexOf('{');
         int end = answer.lastIndexOf('}');
         if (start < 0 || end < start) {
-            return new Reading(null, "json");
+            return Reading.rejected("json");
         }
         JsonNode root;
         try {
             root = JSON.readTree(answer.substring(start, end + 1));
         } catch (JacksonException ex) {
-            return new Reading(null, "json");
+            return Reading.rejected("json");
         }
         try {
-            return new Reading(judgment(root, new Screen(digest)), null);
+            Screen screen = new Screen(digest);
+            LoginJudgment judgment = judgment(root, screen);
+            return new Reading(judgment, null, List.copyOf(screen.dropped));
         } catch (Rejected ex) {
-            return new Reading(null, ex.field);
+            return Reading.rejected(ex.field);
         }
     }
 
@@ -112,7 +120,7 @@ public final class LoginJudgmentReader {
         JudgeStage stage = stage(root.path("stage"));
         List<LoginJudgment.Provider> providers = new ArrayList<>();
         for (JsonNode row : array(root.path("providers"), "providers")) {
-            if (screen.pressable(row.path("n"))) {
+            if (screen.candidate(row.path("n"), "providers")) {
                 site(row.path("site")).ifPresent(site -> providers.add(new LoginJudgment.Provider(row.path("n").asInt(), site)));
             }
         }
@@ -140,7 +148,7 @@ public final class LoginJudgmentReader {
             cut(providers, MAX_PROVIDERS), screen.optionalElement(root.path("code"), Use.CODE, "code"),
             screen.pressables(root.path("codeRequests"), "codeRequests", MAX_CODE_REQUESTS), screen.shownTexts(root.path("guide"), "guide", MAX_GUIDE),
             seconds(root.path("remainingSeconds")), flag(root.path("expired"), "expired"), buttons,
-            screen.pressable(root.path("resend")) ? Integer.valueOf(root.path("resend").asInt()) : null, screen.optionalText(root.path("error"), "error"),
+            screen.optionalCandidate(root.path("resend"), "resend"), screen.optionalText(root.path("error"), "error"),
             shown, screen.pressables(root.path("accounts"), "accounts", MAX_ACCOUNTS), flag(root.path("blocked"), "blocked"),
             screen.optionalText(root.path("question"), "question"), screen.optionalElement(root.path("answer"), Use.CODE, "answer"), picture,
             screen.keep(root.path("keep"), stage), line(root.path("method")), line(root.path("message")), screen.shownText(root.path("title")),
@@ -194,7 +202,7 @@ public final class LoginJudgmentReader {
         List<LoginJudgment.Button> found = new ArrayList<>();
         for (JsonNode row : array(value, "buttons")) {
             JsonNode n = row.isObject() ? row.path("n") : row;
-            if (screen.pressable(n)) {
+            if (screen.candidate(n, "buttons")) {
                 found.add(new LoginJudgment.Button(n.asInt(), row.isObject() ? use(row.path("use")) : null));
             }
         }
@@ -286,6 +294,8 @@ public final class LoginJudgmentReader {
     private static final class Screen {
         private final Set<Integer> texts;
         private final Map<Integer, LoginScreenDigest.Element> elements;
+        /** 화면과 맞지 않는 번호를 뺀 후보 칸의 이름이다. 번호와 글은 담지 않는다. */
+        private final Set<String> dropped = new LinkedHashSet<>();
 
 
         Screen(LoginScreenDigest digest) {
@@ -307,15 +317,25 @@ public final class LoginJudgmentReader {
         }
 
 
-        /** 요약에 있는 누를 수 있는 요소의 번호인가. */
-        boolean pressable(JsonNode value) {
-            return value.isInt() && fits(elements.get(value.asInt()), Use.PRESS);
+        /** 요약에 있는 누를 수 있는 요소의 번호인가. 아니면 그 칸에서 번호를 뺐다고 적는다. */
+        boolean candidate(JsonNode value, String field) {
+            boolean fits = value.isInt() && fits(elements.get(value.asInt()), Use.PRESS);
+            if (!fits) {
+                dropped.add(field);
+            }
+            return fits;
+        }
+
+
+        /** 하나만 고르는 누를 후보다. 고르지 않았거나 누를 수 있는 요소가 아니면 null 이다. */
+        Integer optionalCandidate(JsonNode value, String field) {
+            return value.isMissingNode() || value.isNull() || !candidate(value, field) ? null : Integer.valueOf(value.asInt());
         }
 
 
         /** 누를 후보 목록이다. 누를 수 있는 요소가 아닌 번호는 그 번호만 뺀다. */
         List<Integer> pressables(JsonNode value, String field, int max) {
-            return cut(array(value, field).stream().filter(this::pressable).map(JsonNode::asInt).toList(), max);
+            return cut(array(value, field).stream().filter(row -> candidate(row, field)).map(JsonNode::asInt).toList(), max);
         }
 
 
@@ -344,7 +364,12 @@ public final class LoginJudgmentReader {
 
         /** 보이기만 하는 글 덩어리 목록이다. 요약에 없는 번호는 그 번호만 뺀다. */
         List<Integer> shownTexts(JsonNode value, String field, int max) {
-            return cut(array(value, field).stream().map(this::shownText).filter(Objects::nonNull).toList(), max);
+            List<JsonNode> rows = array(value, field);
+            List<Integer> found = rows.stream().map(this::shownText).filter(Objects::nonNull).toList();
+            if (found.size() < rows.size()) {
+                dropped.add(field);
+            }
+            return cut(found, max);
         }
 
 

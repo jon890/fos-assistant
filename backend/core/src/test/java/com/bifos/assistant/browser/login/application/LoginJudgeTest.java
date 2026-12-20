@@ -111,6 +111,22 @@ class LoginJudgeTest {
 
 
     @Test
+    @DisplayName("판단을 받아도 화면과 맞지 않아 뺀 후보 칸의 이름을 로그에 남기고, 뺀 번호와 글은 남기지 않으며, 뺀 것이 없으면 비운다")
+    void logsDroppedFieldNames() {
+        try (LogCapture logs = LogCapture.of(LoginJudge.class, Level.INFO)) {
+            judge("{\"login\": true, \"stage\": \"credentials\", \"password\": 1, \"submit\": 2, \"accounts\": [4711], "
+                + "\"buttons\": [{\"n\": 1, \"use\": \"secret\"}, {\"n\": \"fos-test-answer\"}]}").judge(ask(11L, List.of()), SCREEN);
+            judge("{\"login\": true, \"stage\": \"credentials\", \"password\": 1, \"submit\": 2, \"buttons\": [2], \"resend\": null}")
+                .judge(ask(11L, List.of()), SCREEN);
+
+            assertThat(logs.messages(Level.INFO)).hasSize(2);
+            assertThat(logs.messages(Level.INFO).getFirst()).contains("dropped=buttons+accounts,").doesNotContain("4711", "fos-test-answer", "secret");
+            assertThat(logs.messages(Level.INFO).getLast()).contains("dropped=,");
+        }
+    }
+
+
+    @Test
     @DisplayName("제출 뒤 사이트 거부 답(rejected 와 오류 글 번호)은 실제 판단 실행의 답 모양 그대로 읽어 단계와 번호를 돌려준다")
     void readsRejectedAnswer() {
         Optional<LoginJudgment> judged = judge("{\"login\": true, \"stage\": \"rejected\", \"error\": 0}").judge(ask(11L, List.of()), SCREEN);

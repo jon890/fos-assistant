@@ -108,10 +108,13 @@ public class LoginJudge {
         long started = System.nanoTime();
         Optional<LoginJudgment> judged;
         String failure = null;
+        String dropped = "";
         try {
             Optional<String> answer = runs.run(new LoginJudgeRun(ask.userId(), ask.originExecutionId(), ask.child(), INSTRUCTIONS, input));
             Optional<LoginJudgmentReader.Reading> reading = answer.map(text -> LoginJudgmentReader.reading(text, shown));
             judged = reading.map(LoginJudgmentReader.Reading::judgment);
+            // 화면과 맞지 않아 뺀 후보 칸의 이름만 남긴다
+            dropped = reading.map(found -> String.join("+", found.dropped())).orElse("");
             if (judged.isEmpty()) {
                 // 거절된 칸의 이름만 남긴다. 답 글과 번호는 남기지 않는다
                 failure = reading.map(found -> "answer, rejected=" + found.rejected()).orElse("run");
@@ -123,8 +126,8 @@ public class LoginJudge {
         }
         long ms = (System.nanoTime() - started) / 1_000_000;
         if (failure == null) {
-            log.info("로그인 판단: site={}, question={}, stage={}, fields={}, screen={}, ms={}", ask.site(), ask.question(),
-                judged.map(LoginJudge::stageName).orElse(""), judged.map(LoginJudge::fieldKinds).orElse(""), shown.shape(), ms);
+            log.info("로그인 판단: site={}, question={}, stage={}, fields={}, dropped={}, screen={}, ms={}", ask.site(), ask.question(),
+                judged.map(LoginJudge::stageName).orElse(""), judged.map(LoginJudge::fieldKinds).orElse(""), dropped, shown.shape(), ms);
             judged.ifPresent(judgment -> basis(judgment, shown, ask.held()).ifPresent(basis -> log.info("로그인 판단 근거: site={}, stage={}, {}", ask.site(),
                 stageName(judgment), basis)));
         } else {

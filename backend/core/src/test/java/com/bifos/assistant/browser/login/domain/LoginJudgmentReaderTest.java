@@ -216,8 +216,8 @@ class LoginJudgmentReaderTest {
         String wrongPassword = "{\"login\": true, \"stage\": \"credentials\", \"password\": 2, \"submit\": 4, \"buttons\": [3]}";
         String wrongUsername = "{\"login\": true, \"stage\": \"credentials\", \"username\": 0, \"password\": 1, \"submit\": 4}";
 
-        assertThat(LoginJudgmentReader.reading(wrongPassword, PROVIDER_PASSWORD)).isEqualTo(new LoginJudgmentReader.Reading(null, "password"));
-        assertThat(LoginJudgmentReader.reading(wrongUsername, PROVIDER_PASSWORD)).isEqualTo(new LoginJudgmentReader.Reading(null, "username"));
+        assertThat(LoginJudgmentReader.reading(wrongPassword, PROVIDER_PASSWORD)).isEqualTo(new LoginJudgmentReader.Reading(null, "password", List.of()));
+        assertThat(LoginJudgmentReader.reading(wrongUsername, PROVIDER_PASSWORD)).isEqualTo(new LoginJudgmentReader.Reading(null, "username", List.of()));
         assertThat(LoginJudgmentReader.reading("로그인 화면입니다", PROVIDER_PASSWORD).rejected()).isEqualTo("json");
     }
 

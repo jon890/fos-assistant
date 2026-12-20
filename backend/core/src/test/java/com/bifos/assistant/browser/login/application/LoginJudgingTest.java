@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
+import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
@@ -997,6 +998,42 @@ class LoginJudgingTest {
             assertThat(broken.card(failing, "T1", form(), true).step()).isEqualTo(LoginStep.UNKNOWN);
         }
         assertThat(calls[0]).isEqualTo(JudgeSlot.MAX_FAILURES);
+    }
+
+
+    @Test
+    @DisplayName("요청 안에서 바로 판단하는 길도 첫 답이 거절되면 다음 부름에서 둘째 답을 받고, 세 번 실패하면 더 부르지 않고 실패를 돌려준다")
+    void nowJudgesFailedScreenAgain() {
+        int[] calls = {0};
+        List<String> answers = new ArrayList<>(List.of("{\"login\": true, \"stage\": \"credentials\", \"password\": 9}",
+            "{\"login\": true, \"stage\": \"credentials\", \"password\": 1}"));
+        LoginJudging judging = judgingNow(run -> {
+            calls[0]++;
+            return Optional.of(answers.removeFirst());
+        });
+        LoginEntry entry = entry(true);
+
+        assertThat(judging.now(entry, SCREEN).orElseThrow().judgment()).as("첫 답은 비밀번호 칸이 틀렸다").isNull();
+        assertThat(judging.now(entry, SCREEN).orElseThrow().judgment().password()).isEqualTo(1);
+        assertThat(judging.now(entry, SCREEN).orElseThrow().judgment().password()).as("받은 판단은 다시 부르지 않는다").isEqualTo(1);
+        assertThat(calls[0]).isEqualTo(2);
+
+        calls[0] = 0;
+        LoginJudging broken = judgingNow(run -> {
+            calls[0]++;
+            return Optional.empty();
+        });
+        LoginEntry failing = entry(true);
+        for (int i = 0; i < JudgeSlot.MAX_FAILURES + 2; i++) {
+            assertThat(broken.now(failing, SCREEN).orElseThrow().judgment()).isNull();
+        }
+        assertThat(calls[0]).isEqualTo(JudgeSlot.MAX_FAILURES);
+    }
+
+
+    private static LoginJudging judgingNow(LoginJudgeRuns runs) {
+        return new LoginJudging(mock(LoginScreens.class), new LoginJudge(runs), mock(LoginCards.class), JudgeDoubles.NOW, JudgeDoubles.accountPicks(),
+            mock(BrowserLoginDriver.class), Clock.fixed(Instant.parse("2026-12-06T00:00:00Z"), ZoneOffset.UTC));
     }
 
 

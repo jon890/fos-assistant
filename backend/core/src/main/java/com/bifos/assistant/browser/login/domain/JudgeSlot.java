@@ -19,7 +19,10 @@ public final class JudgeSlot {
     /** 같은 지문의 판단이 실패할 수 있는 횟수다. 여기까지 실패하면 그 실패를 결과로 두고 다시 부르지 않는다. */
     public static final int MAX_FAILURES = 3;
     public static final Duration STEADY = Duration.ofSeconds(1);
-    /** 지문별 결과다. 결과 하나가 호출 하나라 {@link #MAX_CALLS} 개를 넘지 않고, 진행 기록이 사는 동안 지우지 않아 같은 지문을 다시 부르지 않는다. */
+    /**
+     * 지문별 마지막 결과다. 호출마다 하나를 적으므로 호출 상한을 넘지 않는다. 판단을 얻은 결과는 {@link #forget} 과 {@link #again} 이 지울 때까지 남아 같은
+     * 지문을 다시 부르지 않고, 실패한 결과는 {@link #retry} 가 {@link #MAX_FAILURES} 번까지 지워 다시 판단하게 한다.
+     */
     private final Map<String, Result> results = new HashMap<>();
     /** 지문별로 판단이 실패한 횟수다. */
     private final Map<String, Integer> failures = new HashMap<>();
