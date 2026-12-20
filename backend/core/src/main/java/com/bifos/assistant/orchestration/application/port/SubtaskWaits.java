@@ -3,6 +3,7 @@ package com.bifos.assistant.orchestration.application.port;
 import com.bifos.assistant.orchestration.application.dto.SubtaskWaitState;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Optional;
 
 /**
  * 하위 작업이 사람 손(넘기기, 승인)을 기다리는지 묻는다(docs/features/agent/multi-task-card/design.md 의 「멈춤과 조용한 이어 가기」).
@@ -27,6 +28,13 @@ public interface SubtaskWaits {
      * @return 이어 갈 글이 없으면 빈 글
      */
     String resumeInput(Long subtaskId, Instant since);
+
+
+    /**
+     * 그 하위 작업의 승인 가운데 {@code since} 뒤에 사용자가 거절했거나 답이 없어 만료됐거나 이미 금융 동작을 실행한 경우의 안내다. 구매 고르기나 승인 카드 취소와 가격 변경 거절도 포함한다. 있으면 실패해도 다시 하지 않는다. 거절한 동작을 서버가
+     * 다시 시키지 않는다(docs/features/agent/multi-task-card/design.md 의 DECISION6). 그만두기로 거절한 승인은 세지 않는다.
+     */
+    Optional<String> noRetryReason(Long subtaskId, Instant since);
 
 
     /**
