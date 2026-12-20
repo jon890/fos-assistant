@@ -477,6 +477,28 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
                          {"changed": False, "restart_required": False})
         self.assertEqual((self.root / "alice/config.yaml").read_bytes(), before)
 
+    def test_rebinding_clears_the_old_address_and_requires_restart(self):
+        """옛 주소가 든 바인딩을 다시 붙이면 서버 정의와 소유 기록을 비우고 재시작을 요청한다."""
+        demo, _ = self.bind_fixture()
+        self.declare_owner_browser(demo)
+        self.assertEqual(self.bind().status_code, 200)
+        config = self.alice_config()
+        server = config["mcp_servers"]["demo"]
+        server["env"]["DEMO_BROWSER_URL"] = BROWSER_ADDRESS
+        self.write_config("alice", config)
+        state_path = self.root / "alice" / self.plugin.CONNECTOR_STATE
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state[DEMO]["server"] = server
+        state_path.write_text(json.dumps(state), encoding="utf-8")
+
+        response = self.bind()
+
+        self.assertEqual(response.status_code, 200, response.body)
+        self.assertIs(response.body["restart_required"], True)
+        self.assertEqual(self.alice_config()["mcp_servers"]["demo"]["env"]["DEMO_BROWSER_URL"], "")
+        stored = json.loads(state_path.read_text(encoding="utf-8"))
+        self.assertEqual(stored[DEMO]["server"]["env"]["DEMO_BROWSER_URL"], "")
+
     def test_binding_without_an_address_writes_an_empty_value(self):
         """중계가 꺼져 주소가 빈 값으로 오거나 오지 않아도 붙이기는 막지 않고 빈 값을 넣는다."""
         demo, _ = self.bind_fixture()

@@ -184,7 +184,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 **`POST /api/connectors/<id>/call` 은 자식 프로세스를 띄운다.** 원격 MCP 플러그인은 위 규칙대로 그 주소에 붙는다.
 
 - 자식이 받는 환경 변수는 요청의 칸 값, 운영 목록의 `env`, MCP SDK 가 늘 더하는 기본 env(`HOME`, `LOGNAME`, `PATH`, `SHELL`, `TERM`, `USER`)뿐이다. `owner_attachments_env` 와 `owner_output_env` 를 선언한 플러그인에는 그 이름을 빈 값으로 준다. 이 경로에는 바인딩 주인이 없기 때문이다.
-  옛 선언의 `owner_browser_env`에는 빈 값만 넣는다. 요청이나 설치 기록에 남은 주소를 전달하지 않는다.
+  옛 선언의 `owner_browser_env`에는 빈 값만 넣는다. 대시보드가 띄우는 확인, 승인 실행, 스냅샷, 사건 조회에는 중계 주소를 넘기지 않는다. 대화 중 쓰는 기존 실행기 정의의 값은 다시 붙일 때 비운다.
   `values` 의 모르는 칸은 `invalid_input` 이다.
   대시보드 프로세스의 다른 env(서비스 토큰, 다른 플러그인의 값)는 넘어가지 않는다. `PATH` 는 대시보드의 값 대신 실행 파일이 있는 디렉터리만 준다
 - 후보 값은 디스크, 응답, 로그에 남기지 않는다. 자식의 stderr 도 대시보드 로그로 보내지 않는다
@@ -195,7 +195,7 @@ provider credential 은 이 토큰으로 쓰지 못한다.
 
 **`POST /api/connectors/<id>/execute` 는 Control Plane 이 승인한 호출만 부른다. 대시보드는 승인 여부를 다시 확인하지 않는다.**
 
-- 그 profile 에 관리 표식이나 플러그인 표식과 그 플러그인의 소유 기록이 있어야 한다. 플러그인 표식만 있는 profile 은 소유 기록의 그 항목이 바인딩 설치여야 한다. 자식의 env 는 그 바인딩의 칸 값과 운영 목록의 `env` 다. 칸 값은 Control Plane 이 요청 본문 `values` 로 넣는다. 본문이 없으면 옛 정의와 사본 정의 원격 바인딩만 그 profile `.env` 에서 읽고, 실행기 정의는 값을 읽을 자리가 없어 자식을 띄우지 않고 `{ok: false}` 다. `owner_attachments_env` 를 선언한 플러그인은 설치한 서버 정의의 그 값을 더한다. `owner_output_env` 는 빈 값이다. 옛 `owner_browser_env`에는 빈 값만 전달한다
+- 그 profile 에 관리 표식이나 플러그인 표식과 그 플러그인의 소유 기록이 있어야 한다. 플러그인 표식만 있는 profile 은 소유 기록의 그 항목이 바인딩 설치여야 한다. 자식의 env 는 그 바인딩의 칸 값과 운영 목록의 `env` 다. 칸 값은 Control Plane 이 요청 본문 `values` 로 넣는다. 본문이 없으면 옛 정의와 사본 정의 원격 바인딩만 그 profile `.env` 에서 읽고, 실행기 정의는 값을 읽을 자리가 없어 자식을 띄우지 않고 `{ok: false}` 다. `owner_attachments_env` 를 선언한 플러그인은 설치한 서버 정의의 그 값을 더한다. `owner_output_env` 는 빈 값이다. 대시보드는 옛 `owner_browser_env`에 빈 값만 전달한다. 설치한 실행기 정의는 다시 붙일 때 갱신한다
 - 인자와 결과를 로그에 싣지 않는다
 - 자식의 표준 오류는 원문을 옮기지 않는다. 진단 줄 모양(`{"<이름>_diagnostic": {...}}` 한 칸짜리 JSON 으로 값이 낱말뿐인 것, 실행기의 `connector-launcher: <이유>`, `_` 로 이은 대문자 코드 한 낱말)만 골라 그 profile 의 MCP 표준 오류 로그(`logs/mcp-stderr.log`)에 더한다. 시간 초과로 끊겨도 그때까지 나온 줄을 남긴다. 로그 디렉터리가 없거나 링크면 남기지 않는다. 금융 준비(`prepare`)도 같다. 고르는 규칙은 `connector_child_log.py` 가 갖는다
 - 실행되지 않은 것이 분명한 실패는 `{ok: false}` 로, 시간 초과와 도구 호출을 보낸 뒤의 실패는 504 로 답한다. 504 는 실행됐는지 모른다는 뜻이다

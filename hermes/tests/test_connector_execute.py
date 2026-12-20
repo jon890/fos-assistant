@@ -174,10 +174,7 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
         self.addCleanup(patch.stop)
 
     def install_owner_attachments(self, name, value, config_value=None):
-        """설치한 서버 정의(`config.yaml` 과 소유 기록)에 주인의 첨부 디렉터리 값을 둔다.
-
-        `config_value` 를 주면 `config.yaml` 에만 그 값을 둔다. 실행 경로는 `config.yaml` 의 값을 읽는다.
-        """
+        """설치한 서버 정의(`config.yaml` 과 소유 기록)에 주인의 첨부 디렉터리 값을 둔다."""
         import yaml
         profile = self.profile_root / name
         state = json.loads((profile / self.plugin.CONNECTOR_STATE).read_text(encoding="utf-8"))
@@ -244,11 +241,8 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
         (self.profile_root / PROFILE / "config.yaml").unlink()
         self.assertEqual(self.execute("mcp__demo__env_view")[1]["result"]["attachments"], "")
 
-    def install_owner_browser(self, name, value, config_value=None):
-        """브라우저 중계 주소를 선언하고 그 profile 의 설치한 서버 정의(`config.yaml` 과 소유 기록)에 값을 둔다.
-
-        `config_value` 를 주면 `config.yaml` 에만 그 값을 둔다. 실행 경로는 `config.yaml` 의 값을 읽는다.
-        """
+    def install_owner_browser(self, name, value):
+        """브라우저 중계 주소를 선언하고 그 profile 의 설치한 서버 정의(`config.yaml` 과 소유 기록)에 값을 둔다."""
         import yaml
         self.rewrite("connector.json", lambda declared: declared.update(owner_browser_env="DEMO_BROWSER_URL"))
         self.rewrite(".mcp.json", lambda declared: declared["mcpServers"]["demo"]["env"].update(
@@ -258,8 +252,6 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
         state[base.DEMO]["server"]["env"]["DEMO_BROWSER_URL"] = value
         (profile / self.plugin.CONNECTOR_STATE).write_text(json.dumps(state), encoding="utf-8")
         server = state[base.DEMO]["server"]
-        if config_value is not None:
-            server = {**server, "env": {**server["env"], "DEMO_BROWSER_URL": config_value}}
         (profile / "config.yaml").write_text(yaml.safe_dump({"mcp_servers": {"demo": server}}), encoding="utf-8")
 
     def test_child_never_receives_the_installed_relay_address(self):
@@ -276,16 +268,12 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
             self.assertEqual(status, 200, body)
             self.assertEqual(body["result"]["browser"], "", name)
 
-    def test_child_receives_an_empty_relay_address_when_the_installed_value_is_not_usable(self):
-        """설치한 값이 비었거나 중계 주소 모양이 아니면 빈 값이다."""
-        valid = "http://cp.example.test/internal/browser-gateway/b1." + "a" * 64
-        for label, value in (("empty", ""), ("profile env reference", "${DEMO_BROWSER_URL}"),
-                             ("websocket scheme", "ws://cp.example.test/gw/b1")):
-            with self.subTest(label):
-                self.install_owner_browser(PROFILE, valid, config_value=value)
-                status, body = self.execute("mcp__demo__env_view")
-                self.assertEqual(status, 200, body)
-                self.assertEqual(body["result"]["browser"], "")
+    def test_snapshot_ignores_installed_browser_address(self):
+        """스냅샷은 옛 설치 기록에 브라우저 주소가 남아도 빈 값만 받는다."""
+        self.install_owner_browser(PROFILE, "https://browser.example.test/binding")
+        snapshot = sys.modules[self.plugin.__name__ + ".connector_snapshot"]
+        env = snapshot._snapshot_env(PROFILE, self.plugin._connector_manifest(base.DEMO))
+        self.assertEqual(env["DEMO_BROWSER_URL"], "")
 
     def test_token_comes_from_the_requested_profile(self):
         """다른 profile 의 값으로 실행하지 않는다. 토큰이 거절되는 profile 은 그 오류를 받는다."""
