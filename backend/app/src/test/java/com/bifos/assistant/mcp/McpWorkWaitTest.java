@@ -9,6 +9,8 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
@@ -29,6 +31,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -184,7 +187,7 @@ class McpWorkWaitTest {
 
 
     @Test
-    @DisplayName("하위 작업이 사람 손을 기다리면 상한을 다 쓰지 않고 카드에서 확인하라는 note 로 끝낸다")
+    @DisplayName("하위 작업이 브라우저 차례나 사람 손을 기다리면 상한을 다 쓰지 않고 무엇을 하면 이어지는지 알리라는 note 로 끝낸다")
     void endsEarlyWhenSubtaskWaitsForPerson() throws Exception {
         holdRuns();
         String root = McpCallSigner.newRoot();
@@ -192,7 +195,7 @@ class McpWorkWaitTest {
         Thread.ofVirtual().start(() -> {
             try {
                 awaitTrue(() -> subtasks.findAll().stream().anyMatch(row -> row.currentExecutionId() != null), "줄이 시작했다");
-                jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED'");
+                jdbc.update("UPDATE delegated_subtask SET status = 'BROWSER_WAIT'");
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
             }
@@ -202,9 +205,33 @@ class McpWorkWaitTest {
         JsonNode result = result(call("agent_delegate", delegateArguments("로그인이 필요한 일", TARGET_CODE), root));
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(2_900));
-        assertThat(result.path("status").asString()).isEqualTo("PAUSED");
-        assertThat(result.path("note").asString()).contains("카드에서 확인");
+        assertThat(result.path("status").asString()).isEqualTo("BROWSER_WAIT");
+        assertThat(result.path("note").asString()).contains("waiting_for", "무엇을 하면 이어지는지");
+        assertThat(result.path("waiting_for").asString()).as("비서가 기다리는 까닭을 지어내지 않게 사실로 준다").contains("브라우저 차례");
         assertThat(result.has("output")).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("하위 작업이 로그인 카드에서 멈추면 도구 응답의 waiting_for 가 로그인을 기다린다고 알려 준다")
+    void tellsWhatPausedSubtaskWaitsFor() throws Exception {
+        holdRuns();
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        Thread.ofVirtual().start(() -> {
+            try {
+                awaitTrue(() -> subtasks.findAll().stream().anyMatch(row -> row.currentExecutionId() != null), "줄이 시작했다");
+                openLogin(subtasks.findAll().getFirst().currentExecutionId());
+                jdbc.update("UPDATE delegated_subtask SET status = 'PAUSED'");
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        JsonNode result = result(call("agent_delegate", delegateArguments("로그인이 필요한 일", TARGET_CODE), root));
+
+        assertThat(result.path("status").asString()).isEqualTo("PAUSED");
+        assertThat(result.path("waiting_for").asString()).contains(HandoffNeed.LOGIN.title());
     }
 
 
@@ -230,7 +257,7 @@ class McpWorkWaitTest {
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(2_900));
         assertThat(result.path("status").asString()).as("실행이 아직 정리 중이라 줄은 돈다").isEqualTo("RUNNING");
-        assertThat(result.path("note").asString()).contains("질문을 되풀이하지 말고", "카드에서 골라");
+        assertThat(result.path("note").asString()).contains("질문을 되풀이하지 말고", "카드에서 고르거나 이 대화에 답하면");
         assertThat(result.has("output")).isFalse();
     }
 
@@ -248,6 +275,21 @@ class McpWorkWaitTest {
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(2));
         assertThat(result.path("status").asString()).isIn("WAITING", "RUNNING");
         assertThat(result.has("output")).isFalse();
+    }
+
+
+    /** 그 실행이 띄운 열린 로그인 카드 줄이다. */
+    private void openLogin(Long executionId) {
+        AgentExecution execution = executions.findById(executionId).orElseThrow();
+        UUID id = UUID.randomUUID();
+        Timestamp now = Timestamp.from(Instant.now());
+        jdbc.update("INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision, passed,"
+            + " origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, expires_at, handoff_need, handoff_at)"
+            + " VALUES (?, ?, ?, ?, ?, ?, 'READ', 'ALLOWED', TRUE, ?, ?, ?, ?, ?, ?, 'LOGIN', ?)",
+            ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array(), user.id(),
+            agents.findByCode(TARGET_CODE).orElseThrow().id(), ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.BROWSER_LOGIN,
+            ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN), executionId, execution.conversationId(), id.toString(),
+            "0".repeat(64), now, Timestamp.from(Instant.now().plusSeconds(600)), now);
     }
 
 

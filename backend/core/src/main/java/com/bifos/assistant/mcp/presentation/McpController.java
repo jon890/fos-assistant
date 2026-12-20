@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
 import com.bifos.assistant.shared.util.RunRetryBudget;
+import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
@@ -159,6 +160,7 @@ public class McpController {
             Map.entry(McpWorkTools.DELEGATE_STEPS, (caller, id, args) -> workCalls.delegateSteps(caller, id, args)),
             Map.entry(McpReportTool.NAME, (caller, id, args) -> reportCalls.report(caller, id, args)),
             Map.entry(McpAskTool.NAME, (caller, id, args) -> askCalls.ask(caller, id, args)),
+            Map.entry(McpAskReplyTool.NAME, (caller, id, args) -> askCalls.answer(caller, id, args)),
             Map.entry(McpPaymentTools.HANDOFF, (caller, id, args) -> paymentCalls.handoff(caller, id, args)),
             Map.entry(McpPaymentTools.OLD_HANDOFF, (caller, id, args) -> paymentCalls.oldHandoff(id)),
             Map.entry(McpPaymentTools.REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),

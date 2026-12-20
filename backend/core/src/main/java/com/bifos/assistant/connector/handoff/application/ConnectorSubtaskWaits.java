@@ -70,6 +70,8 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     /** 막힌 주문서 준비 넘기기를 「다시 하기」 로 닫았을 때의 글이다(docs/features/connectors/purchase-flow/design.md 의 「막힌 넘기기의 다시 하기」). */
     static final String RETRY = "사용자가 같은 판매처와 같은 값으로 주문서 준비를 처음부터 다시 해 달라고 했다. 열린 탭을 닫고 같은 카드 번호로 approval_resume 을 "
         + "다시 부른다.";
+    /** 넘긴 화면 없이 기다리는 것이다. 승인 카드, 상품 고르기 카드, 사이트 고르기 카드가 든다. */
+    private static final String CARD_CHOICE = "카드에서 승인하거나 고르기를 기다려요";
     private static final String HANDOFF_DONE = "사용자가 넘겨받은 화면의 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
 
     /** 「다 했어요」 가 보내던 글이다. 웹 {@code handoff.ts} 의 {@code HANDOFF_TEXT} 와 같다. 다시 로그인으로 닫은 로그인 넘기기도 같은 글이다. */
@@ -104,6 +106,21 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     @Transactional(readOnly = true)
     public SubtaskWaitState of(Long subtaskId, Instant since) {
         return read(subtaskId, since).state();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> waitingOn(Long subtaskId) {
+        SubtaskWaitRead read = read(subtaskId, clock.instant());
+        List<String> waiting = new ArrayList<>(actions.findOfSubtask(subtaskId).stream()
+            .filter(action -> read.openCards().contains(action.publicId()) && openHandoff(action))
+            .map(handoffs::waitingText)
+            .toList());
+        if (waiting.isEmpty() && read.state().human()) {
+            waiting.add(CARD_CHOICE);
+        }
+        return List.copyOf(waiting);
     }
 
 

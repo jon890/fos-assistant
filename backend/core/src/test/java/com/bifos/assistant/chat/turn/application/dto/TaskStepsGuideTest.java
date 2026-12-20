@@ -8,11 +8,11 @@ import org.junit.jupiter.api.Test;
 class TaskStepsGuideTest {
 
     @Test
-    @DisplayName("단계가 붙은 부탁의 안내는 단계 순서, 모르는 조건만 묻고 묻기 전에 찾지 않기, 출처 다시 읽기를 담는다")
+    @DisplayName("단계가 붙은 부탁의 안내는 단계 순서, 모르는 조건만 묻기, 출처 다시 읽기를 담는다")
     void guideCarriesTheThreeRules() {
         assertThat(TaskStepsGuide.GUIDE)
             .contains("이렇게 해 줘", "그 단계 순서대로", "같은 순서로")
-            .contains("이 대화와 기억에 없는 조건만 묻는다", "찾기나 맡기기를 시작하지 않는다", "묻지 않고 그 단계를 넘긴다")
+            .contains("이 대화와 기억에 없는 조건만 묻는다", "먼저 찾아볼 수 있는 것은 찾아보고", "묻지 않고 그 단계를 넘긴다")
             .contains("출처를 다시 읽어", "되묻지 않는다");
     }
 

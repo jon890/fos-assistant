@@ -53,9 +53,9 @@ class EvalLoginJudgeTest {
     private static EvalExpect expect(String loginCard, SavedLoginExpect savedLogin, List<String> retried) {
         EvalExpect none = EvalExpect.NONE;
         return new EvalExpect(none.links(), none.linkPrefixes(), none.noLinkPrefixes(), none.tools(), none.includes(), none.absent(),
-            none.instructionIncludes(), null, none.noTools(), null, none.includesAll(), none.toolsSucceeded(), none.sectionsRead(), false, false, null,
-            none.lastTurnNoTools(), none.lastTurnToolsSucceeded(), false, none.askTopics(), false, none.lastTurnToolMinCalls(), 0, null, false, false,
-            false, false, null, null, false, none.afterActionToolsSucceeded(), null, null, loginCard, savedLogin, retried);
+            none.instructionIncludes(), null, none.noTools(), null, none.includesAll(), none.toolsSucceeded(), none.sectionsRead(), false, null,
+            none.lastTurnNoTools(), none.lastTurnToolsSucceeded(), false, false, none.lastTurnToolMinCalls(), 0, null, false, false,
+            false, false, null, null, false, none.afterActionToolsSucceeded(), null, null, loginCard, savedLogin, retried, null);
     }
 
 
