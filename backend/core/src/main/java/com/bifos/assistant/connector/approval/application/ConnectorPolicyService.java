@@ -89,10 +89,8 @@ public class ConnectorPolicyService {
     static final String BROWSER_TURN_NOTE = "브라우저 차례가 아니라 막았다";
     private static final ToolFailureText POLICY_UNAVAILABLE_MESSAGE = ToolFailureText.alternative("이 도구의 사용 정책을 지금 확인하지 못해 실행하지 않았다.", "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다");
     private static final ToolFailureText NOT_READY_MESSAGE = ToolFailureText.askUser("이 연결이 준비되지 않아 실행하지 않았다. 사용자에게 외부 서비스 연결에서 연결을 확인하라고 알린다.");
-    /**
-     * 연결은 쓸 수 있는데 이 에이전트에 붙인 것이 아직 반영되지 않았다. 대개 반영 예정 시각이 지나면 Control Plane 이 스스로
-     * 확인해 풀린다(ADR-20261204 / connector-apply). 재시작이 필요한 바인딩은 관리자 반영 완료가 푼다.
-     */
+    /** 별도 대기 도구 없이 다음 호출까지 기다릴 수 있는 짧은 시간만 재시도를 안내한다. */
+    private static final Duration BINDING_RETRY_WINDOW = Duration.ofSeconds(2);
     private final RunRetryBudget bindingRetries = new RunRetryBudget();
     /** 재시작이 필요한 바인딩이다. 저절로 풀리지 않고 관리자 반영 완료가 있어야 풀린다. */
     static final ToolFailureText BINDING_RESTART_MESSAGE = ToolFailureText.askUser("이 에이전트에 붙인 연결은 관리자가 반영을 마쳐야 쓸 수 있다. 지금은 실행하지 않았으니 사용자에게 관리자의 반영을 기다리라고 알린다.");
@@ -522,10 +520,11 @@ public class ConnectorPolicyService {
             return NOT_READY_MESSAGE;
         }
         String message = "이 에이전트에 붙인 연결이 아직 반영되지 않아 실행하지 않았다.";
-        if (!bindingRetries.take(executionId, binding.connection().connectorId())) {
+        Duration wait = Duration.between(now, binding.applyDueAt());
+        if (wait.compareTo(BINDING_RETRY_WINDOW) > 0 || !bindingRetries.take(executionId, binding.connection().connectorId())) {
             return ToolFailureText.askUser(message);
         }
-        long seconds = Math.max(1, Duration.between(now, binding.applyDueAt()).toSeconds() + 1);
+        long seconds = Math.max(1, wait.toSeconds() + (wait.getNano() > 0 ? 1 : 0));
         return ToolFailureText.alternative(message, "반영 예정까지 " + seconds + "초 기다린 뒤 한 번만 다시 부른다");
     }
 }

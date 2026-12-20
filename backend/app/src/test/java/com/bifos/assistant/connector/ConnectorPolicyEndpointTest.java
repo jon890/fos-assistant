@@ -598,7 +598,7 @@ class ConnectorPolicyEndpointTest {
     void pendingBindingOfReadyConnectionIsBlockedWithApplyMessage() throws Exception {
         ConnectorBinding binding = ConnectorBinding.pending(agent, connection(owner, DEMO, true), "demo", NOW);
         binding.installed(false, NOW);
-        binding.scheduleApply(NOW.plusSeconds(150));
+        binding.scheduleApply(NOW);
         bindings.save(binding);
 
         HttpResponse<String> response = ask("mcp__demo__list_scopes", "list_scopes");
@@ -1267,5 +1267,19 @@ class ConnectorPolicyEndpointTest {
 
     private GrantRows grants() {
         return new GrantRows(jdbc);
+    }
+
+
+    @Test
+    @DisplayName("연결 반영이 몇 분 뒤라면 도구를 다시 부르지 않고 사용자에게 알린다")
+    void doesNotRetryLongPendingBinding() {
+        ConnectorBinding binding = ConnectorBinding.pending(agent, connection(owner, DEMO, true), "demo", NOW);
+        binding.installed(false, NOW);
+        binding.scheduleApply(NOW.plus(Duration.ofDays(3650)));
+        bindings.save(binding);
+
+        var answer = json.readTree(ask("mcp__demo__list_scopes", "list_scopes").body());
+        assertThat(answer.path("decision").asString()).isEqualTo("block");
+        assertThat(answer.path("message").asString()).contains("반영", "사용자에게 바로 알린다").doesNotContain("다음 방법");
     }
 }

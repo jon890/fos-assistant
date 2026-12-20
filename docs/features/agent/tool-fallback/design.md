@@ -97,7 +97,7 @@ Control Plane 판정 글은 Control Plane 이 이미 끝 줄을 붙여 보내므
 | `hooks.py` | `DELEGATE_IMAGE_MESSAGE` | 다음 방법: HTTP(S) 주소나 이미지 data URL 로 바꿔 넘긴다(지금 글의 뜻) |
 | `connector_policy.py`, `hooks.py` | `CONTEXT_BLOCK_MESSAGE`, `UNKNOWN_SERVER_MESSAGE`, `CODE_EXECUTION_MESSAGE`, `SKILL_MANAGE_MESSAGE`, `BLOCK_MESSAGE` | 바로 알림. `CODE_EXECUTION_MESSAGE` 도 스펙 REQ2 의 「코드 실행으로 플러그인 부르기」 라 바로 알림이다 |
 | `connector_policy.py` | `ARGS_TOO_LARGE_MESSAGE` | 다음 방법: 나눠서 부른다 |
-| `ConnectorPolicyService` | 정책 확인 실패, 연결 준비 안 됨, 바인딩 반영 대기, 허락 안 된 도구, 읽기 전용 실행, 사람이 연 대화 전용 | 정책 확인 실패는 다음 방법(DECISION10). 인자 크기는 다음 방법. 반영 예정이 있고 재시작이 필요 없으면 남은 시간을 알리고 한 번만 재시도. 나머지는 바로 알림 |
+| `ConnectorPolicyService` | 정책 확인 실패, 연결 준비 안 됨, 바인딩 반영 대기, 허락 안 된 도구, 읽기 전용 실행, 사람이 연 대화 전용 | 정책 확인 실패는 다음 방법(DECISION10). 인자 크기는 다음 방법. 재시작이 필요 없고 반영까지 2초 이내면 남은 시간을 알리고 한 번만 재시도. 나머지는 바로 알림 |
 | `ConnectorFinancialIntake`, `ConnectorFinancialProducer` | 금융 준비 실패와 상한, 다른 대화에서 승인 대기, 같은 주문 실행 중, 이미 처리된 승인 카드, 대화 없는 실행의 승인 필요 | 모두 바로 알림(승인 대기, 결제, 결과를 알 수 없는 실행) |
 | `ConnectorApprovalReply` | 대화 없는 실행의 승인 필요(`APPROVAL_WITHOUT_CONVERSATION_MESSAGE`) | 바로 알림 |
 | `ToolGuardController`, `EventToolGuard` | 판정 실패, 사건 살펴보기와 사람 없는 실행의 막힘 | 판정 실패는 다음 방법(DECISION10). 사건 살펴보기는 지금 글대로 다음 방법: 붙은 플러그인의 읽기 도구로 살펴본다. 나머지는 바로 알림 |
