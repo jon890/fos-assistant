@@ -62,7 +62,7 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             update agent_execution set ask_text = :text, ask_key_id = :keyId, ask_answered_at = :at
-            where id = :id and asked_at is not null and ask_answered_at is null and ask_text is not null
+            where id = :id and status <> 'FAILED' and asked_at is not null and ask_answered_at is null and ask_text is not null
             """, nativeQuery = true)
     int answer(@Param("id") Long executionId, @Param("text") String text, @Param("keyId") Long keyId, @Param("at") Instant at);
 

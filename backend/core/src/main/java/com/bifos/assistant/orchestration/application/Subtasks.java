@@ -249,9 +249,10 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
                         // Hermes 의 동시 실행 상한에 닿은 것은 실패가 아니다. 앞에 다시 줄 선다(설계 DECISION15).
                         return subtasks.requeue(subtaskId, subtask.updatedAt(), now) == 1;
                     }
-                    // 실패한 실행의 미응답 질문과 알림은 닫고, 다른 실행의 질문과 열린 승인은 계속 기다린다.
+                    // 본인 실행의 실패는 열린 승인만 기다린다. 손자 이어 가기는 부모의 질문도 함께 기다린다.
                     asks.resolveClosed(userId, subtaskId);
-                    if (asks.merge(subtask, current.startedAt(), waits.of(subtaskId, current.startedAt())).blocked()) {
+                    SubtaskWaitState state = waits.of(subtaskId, current.startedAt());
+                    if (grandchildResume ? asks.merge(subtask, current.startedAt(), state).blocked() : state.blocked()) {
                         // 실행이 실패해도 열린 승인이 남는다. 새 승인을 만들지 않고 원래 카드의 결과를 기다린다.
                         subtasks.pause(subtaskId, subtask.updatedAt(), now);
                         return false;

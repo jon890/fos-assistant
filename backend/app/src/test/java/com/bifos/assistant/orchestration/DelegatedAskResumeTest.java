@@ -32,6 +32,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -173,17 +175,20 @@ class DelegatedAskResumeTest extends SubtaskTestSupport {
     }
 
 
-    @Test
-    @DisplayName("질문을 올리고 실패한 뒤 다시 한 시도가 성공하면 이전 질문은 닫히고 알림은 읽음이며 일은 끝난다")
-    void successfulRetryClosesFailedQuestion() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("질문을 올리고 실패하면 먼저 받은 답만 다시 하는 시도에 넘기고 늦은 답은 거절하며 성공 뒤 미응답 질문은 숨긴다")
+    void successfulRetryClosesFailedQuestion(boolean answered) {
         AgentExecution origin = originTurn();
         String mark = held("[질문 뒤 실패]");
+        String retry = held("[다시 하는 시도]");
         AtomicBoolean first = new AtomicBoolean(true);
         stub().willAnswer(command -> {
             if (first.getAndSet(false)) {
                 await(gates.get(mark));
                 return result(command.sessionId(), "failed", "질문을 올리고 실패했다");
             }
+            await(gates.get(retry));
             return result(command.sessionId(), "completed", "다른 방법으로 끝낸 답");
         });
         Long workId = create(origin, step(mark));
@@ -191,13 +196,30 @@ class DelegatedAskResumeTest extends SubtaskTestSupport {
         Long askId = running.currentExecutionId();
         assertThat(open(askId)).isTrue();
         assertThat(unreadNotifications()).isEqualTo(1);
+        var snapshot = asks.find(running.id(), askId).orElseThrow();
+        if (answered) {
+            answer(origin, workId, askId, "현대카드");
+        }
 
         release(mark);
 
+        eventually(() -> subtaskRuns(running).size() == 2, "다시 하는 시도가 시작한다");
+        if (answered) {
+            assertThat(subtaskRuns(running).getLast().input()).contains("결제 카드: 현대카드");
+        } else {
+            assertThatThrownBy(() -> asks.answer(dad.id(), snapshot, CARD.answered(List.of(List.of("현대카드")))))
+                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.ASK_CLOSED));
+            assertThat(asks.stateOf(askId)).contains(AskState.CLOSED);
+        }
+        assertThat(unreadNotifications()).isZero();
+        release(retry);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "이전 질문을 기다리지 않고 끝난다");
         assertThat(subtaskRuns(running)).hasSize(2);
-        assertThat(view(origin, askId).state()).isEqualTo(AskState.CLOSED);
-        assertThat(view(origin, askId).closedReason()).isEqualTo(AskClosedReason.ENDED);
+        if (answered) {
+            assertThat(view(origin, askId).state()).isEqualTo(AskState.ANSWERED);
+        } else {
+            assertThat(asks.views(List.of(askId), works.of(dad.id(), origin.conversationId()))).isEmpty();
+        }
         assertThat(unreadNotifications()).isZero();
         assertThat(asks.waiting(dad.id(), origin.conversationId())).isEmpty();
     }
