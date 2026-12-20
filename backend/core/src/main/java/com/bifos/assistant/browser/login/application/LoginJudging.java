@@ -574,12 +574,12 @@ public class LoginJudging {
 
 
     /**
-     * 간편 로그인 제공자의 화면인가. 판단이 제공자라고 했거나, 간편 로그인 중인데 화면이 원래 사이트의 등록 도메인 밖이면 제공자로 본다. 판단이 어느 서비스의
-     * 화면인지 잘못 봐도 제공자의 동의 단추가 눌리지 않게 하려는 것이다.
+     * 간편 로그인 제공자의 화면인가. 판단이 제공자라고 했거나, 간편 로그인 중인데 화면이 원래 사이트의 등록 도메인과 이름표의 서비스 도메인
+     * ({@link LoginSites#cookieDomain}) 밖이면 제공자로 본다. 판단이 어느 서비스의 화면인지 잘못 봐도 제공자의 동의 단추가 눌리지 않게 하려는 것이다.
      */
     private static boolean providerScreen(LoginEntry entry, LoginJudgment judgment, LoginScreenDigest digest) {
         return judgment.flow().service() == LoginJudgment.Service.PROVIDER
-            || (entry.provider != null && !entry.provider.sameSite && !LoginSites.belongs(digest.host(), entry.site));
+            || (entry.provider != null && !entry.provider.sameSite && !LoginSites.cookieDomain(entry.site, digest.host()));
     }
 
 
