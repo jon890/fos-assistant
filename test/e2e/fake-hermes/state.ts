@@ -161,6 +161,7 @@ export function createFakeHermesState(
       | "unavailable"
       | "timeout"
       | undefined,
+    unknownMcpProfile: undefined as string | undefined,
     submitCount,
     modelOptionsCalls,
     lastSubmittedRuntime: lastSubmittedRuntime as {

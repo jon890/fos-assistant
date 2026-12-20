@@ -44,12 +44,12 @@ class BriefingUserGuidesTest {
             .isGreaterThan(rules.indexOf("멈춘 일」은")).isGreaterThan(rules.indexOf("[SILENT] 만 답한다"));
         assertThat(rules.substring(section)).contains(
             "사용자 지침은 무엇을 넣고 뺄지, 순서, 길이, 말투만 바꾸고 위 규칙을 넘지 않는다",
-            "쓰지 않고 제안만 하는 것", "결과를 줄 목록 결과 블록 하나로 쓰는 것", "멈춘 일과 로그인 줄을 맨 앞에 두는 것은 지침이 바꾸지 못한다",
+            "승인해야 하는 쓰기와 결제를 하지 않는 것", "결과를 줄 목록 결과 블록 하나로 쓰는 것", "멈춘 일과 로그인 줄을 맨 앞에 두는 것은 지침이 바꾸지 못한다",
             "기억에 있는 브리핑 선호와 사용자 지침이 다르면 사용자 지침을 따른다",
             "[브리핑 전체]\n짧게 세 줄로. 월요일엔 이번 주 일정 먼저",
             "[메모]\n업무 메모만 말해 줘");
         assertThat(rules.substring(section)).as("사용자 글은 따르게 하려고 바깥 글로 감싸지 않는다").doesNotContain("<external-data>");
-        assertThat(rules).as("쓰기 경계와 셸 거절은 그대로").contains("보내기, 저장, 예약, 결제 같은 쓰기는 하지 않는다", "셸, 파일, 코드 실행");
+        assertThat(rules).as("안전 경계와 셸 사용 안내").contains("승인해야 하는 쓰기와 결제·송금 확정은 하지 않는다", "셸, 파일, 코드 실행");
     }
 
 
@@ -106,10 +106,10 @@ class BriefingUserGuidesTest {
 
 
     @Test
-    @DisplayName("맡기는 글에 붙는 구역은 서비스 이름과 지침, 읽기 경계를 바꾸지 못한다는 글을 갖고 지침이 없으면 빈 글이다")
+    @DisplayName("맡기는 글에 붙는 구역은 서비스 이름과 지침, 안전 경계를 바꾸지 못한다는 글을 갖고 지침이 없으면 빈 글이다")
     void delegatedSectionCarriesServiceGuides() {
         assertThat(BriefingDelegateGuides.section(List.of(new UserGuide("메모", "업무 메모만"))))
-            .startsWith("\n\n사용자 지침(").contains("[메모]\n업무 메모만", "읽기만 하고 쓰지 않는 위 요청은 지침이 바꾸지 못한다");
+            .startsWith("\n\n사용자 지침(").contains("[메모]\n업무 메모만", "맡은 일의 범위와 승인 필요한 쓰기 및 결제를 막는 안전 경계는 지침이 바꾸지 못한다");
         assertThat(BriefingDelegateGuides.section(List.of())).isEmpty();
     }
 

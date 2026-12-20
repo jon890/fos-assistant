@@ -139,8 +139,8 @@ class ToolGuardEndpointTest {
 
 
     @Test
-    @DisplayName("사건 살펴보기 turn 은 셸 계열만 allow 이고 위임과 화면 조작은 압축 교체 session 까지 block 이다")
-    void eventCheckTurnIsBlocked() throws Exception {
+    @DisplayName("사건 살펴보기 turn 은 셸, 위임과 화면 조작을 압축 교체 session 에서도 허용하고 되묻기는 막는다")
+    void eventCheckTurnAllowsTools() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         Conversation check = checkConversation(root);
         AgentExecution turn = running(root, check.id(), null);
@@ -148,26 +148,27 @@ class ToolGuardEndpointTest {
 
         assertAllowed(ask("terminal", root, root));
         assertAllowed(ask("write_file", root, "compressed-" + UUID.randomUUID()));
-        assertBlocked(ask("browser_click", root, root), "새 사건 살펴보기");
-        assertBlocked(ask("delegate_task", root, "compressed-" + UUID.randomUUID()), "새 사건 살펴보기");
+        assertAllowed(ask("browser_click", root, root));
+        assertAllowed(ask("delegate_task", root, "compressed-" + UUID.randomUUID()));
+        assertBlocked(ask("clarify", root, root), "사람이 없는 실행");
     }
 
 
     @Test
-    @DisplayName("개인 지식 처음 채우기 turn 의 셸과 파일 쓰기는 block 이다")
-    void knowledgeSeedTurnIsBlocked() throws Exception {
+    @DisplayName("개인 지식 처음 채우기 turn 은 셸과 파일 쓰기를 허용한다")
+    void knowledgeSeedTurnAllowsShellTools() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         Conversation check = checkConversation(root);
         AgentExecution turn = running(root, check.id(), null);
         checkRow(check.id(), CheckTrigger.KNOWLEDGE_SEED, turn.id());
 
-        assertBlocked(ask("terminal", root, root), "기억 정리");
-        assertBlocked(ask("write_file", root, root), "기억 정리");
+        assertAllowed(ask("terminal", root, root));
+        assertAllowed(ask("write_file", root, root));
     }
 
 
     @Test
-    @DisplayName("하루 정리 turn 은 셸, 내장 도구와 바깥에 닿는 안전 목록 도구(web_search, web_extract, vision_analyze)를 모두 block 한다")
+    @DisplayName("권한 밖 기억의 정리 turn 은 셸, 내장 도구와 웹 검색 등 외부 도구를 모두 막는다")
     void memoryOrganizeTurnIsBlocked() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         Conversation check = checkConversation(root);
@@ -180,6 +181,22 @@ class ToolGuardEndpointTest {
         for (String tool : List.of("web_search", "web_extract", "vision_analyze")) {
             assertBlocked(askOutward(tool, root, root), "기억 정리");
         }
+    }
+
+
+    @Test
+    @DisplayName("기본 비서가 읽을 수 있는 기억 영역을 정리하는 실행은 셸과 웹 검색을 허용한다")
+    void ordinaryMemoryOrganizeAllowsTools() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        Conversation room = checkConversation(root);
+        AgentExecution turn = running(root, room.id(), null);
+        ProactiveCheck check = ProactiveCheck.started(owner.id(), agent.id(), room.id(), CheckTrigger.MEMORY_ORGANIZE, false, NOW);
+        check.recordTargetCollections(List.of("knowledge"));
+        check.attachRoot(turn.id(), root);
+        checks.save(check);
+
+        assertAllowed(ask("terminal", root, root));
+        assertAllowed(askOutward("web_search", root, root));
     }
 
 
@@ -203,7 +220,7 @@ class ToolGuardEndpointTest {
 
 
     @Test
-    @DisplayName("바깥 도구 접두사 없이 묻는 vision_analyze(로컬 이미지 읽기)는 사건 살펴보기와 아침 브리핑 트리에서 지금처럼 block 이다")
+    @DisplayName("로컬 이미지 읽기는 사건 살펴보기와 아침 브리핑 트리에서도 허용한다")
     void localVisionKeepsTreeJudgement() throws Exception {
         for (CheckTrigger trigger : List.of(CheckTrigger.EVENT, CheckTrigger.BRIEFING)) {
             String root = "fos-" + UUID.randomUUID();
@@ -211,7 +228,7 @@ class ToolGuardEndpointTest {
             AgentExecution turn = running(root, check.id(), null);
             checkRow(check.id(), trigger, turn.id());
 
-            assertBlocked(ask("vision_analyze", root, root), trigger == CheckTrigger.EVENT ? "사건" : "아침 브리핑");
+            assertAllowed(ask("vision_analyze", root, root));
         }
     }
 
@@ -232,8 +249,8 @@ class ToolGuardEndpointTest {
 
 
     @Test
-    @DisplayName("사건 살펴보기 트리에 등록된 자식 session 도 셸 계열만 allow 이다")
-    void registeredChildOfEventTreeIsBlocked() throws Exception {
+    @DisplayName("사건 살펴보기 트리에 등록된 자식 session 도 셸과 브라우저를 허용한다")
+    void registeredChildOfEventTreeAllowsTools() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         Conversation check = checkConversation(root);
         AgentExecution turn = running(root, check.id(), null);
@@ -242,13 +259,13 @@ class ToolGuardEndpointTest {
         bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, child, turn, root, root));
 
         assertAllowed(ask("write_file", root, child));
-        assertBlocked(ask("browser_click", root, child), "새 사건 살펴보기");
+        assertAllowed(ask("browser_click", root, child));
     }
 
 
     @Test
-    @DisplayName("기본 대화에서 도는 아침 브리핑 turn 과 그 트리가 맡긴 전문 에이전트의 셸과 브라우저 조작은 block 이다")
-    void briefingTreeIsBlocked() throws Exception {
+    @DisplayName("기본 대화에서 도는 아침 브리핑 turn 과 전문 에이전트는 셸과 브라우저를 허용한다")
+    void briefingTreeAllowsTools() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         Conversation room = conversations.save(roomOf(root));
         AgentExecution turn = running(root, room.id(), null);
@@ -256,14 +273,14 @@ class ToolGuardEndpointTest {
         String child = "child-" + UUID.randomUUID();
         bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, child, turn, root, root));
 
-        assertBlocked(ask("terminal", root, root), "아침 브리핑");
-        assertBlocked(ask("browser_click", root, child), "아침 브리핑");
+        assertAllowed(ask("terminal", root, root));
+        assertAllowed(ask("browser_click", root, child));
     }
 
 
     @Test
-    @DisplayName("비서 제안 turn 과 그 트리가 맡긴 전문 에이전트의 셸, 브라우저 조작, 내장 위임, 웹 검색과 바깥 페이지 읽기는 block 이고, 그 profile 에서 제안이 도는 동안 풀지 못한 session 의 바깥 도구도 block 이다")
-    void suggestTreeIsBlocked() throws Exception {
+    @DisplayName("비서 제안 turn 과 맡긴 실행은 셸, 브라우저, 위임, 웹 검색과 페이지 읽기를 허용하고 되묻기는 막는다")
+    void suggestTreeAllowsTools() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         Conversation check = checkConversation(root);
         AgentExecution turn = running(root, check.id(), null);
@@ -271,15 +288,16 @@ class ToolGuardEndpointTest {
         String child = "child-" + UUID.randomUUID();
         bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, child, turn, root, root));
 
-        assertBlocked(ask("terminal", root, root), "맡길 일 제안");
-        assertBlocked(ask("delegate_task", root, root), "맡길 일 제안");
-        assertBlocked(ask("browser_click", root, child), "맡길 일 제안");
+        assertAllowed(ask("terminal", root, root));
+        assertAllowed(ask("delegate_task", root, root));
+        assertAllowed(ask("browser_click", root, child));
         for (String tool : List.of("web_search", "web_extract", "vision_analyze")) {
-            assertBlocked(askOutward(tool, root, root), "맡길 일 제안");
-            assertBlocked(askOutward(tool, root, child), "맡길 일 제안");
+            assertAllowed(askOutward(tool, root, root));
+            assertAllowed(askOutward(tool, root, child));
         }
         String unknown = "unknown-" + UUID.randomUUID();
-        assertBlocked(askOutward("web_search", unknown, unknown), "실행 맥락");
+        assertAllowed(askOutward("web_search", unknown, unknown));
+        assertBlocked(ask("clarify", root, child), "사람이 없는 실행");
     }
 
 
@@ -333,7 +351,7 @@ class ToolGuardEndpointTest {
 
 
     @Test
-    @DisplayName("아침 브리핑의 로그인 판단은 원래 트리의 브라우저 조작 제한을 따르고 중지한 뒤에도 막는다")
+    @DisplayName("아침 브리핑의 로그인 판단도 원래 트리처럼 일반 도구를 허용하고 되묻기와 중지 뒤 호출을 거절한다")
     void loginJudgeFollowsUnattendedOriginTree() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         Conversation room = conversations.save(roomOf(root));
@@ -343,7 +361,8 @@ class ToolGuardEndpointTest {
         AgentExecution judgment = running(session, null, origin.id());
         jdbc.update("UPDATE agent_execution SET login_judge = TRUE, parent_execution_id = ? WHERE id = ?", origin.id(), judgment.id());
 
-        assertBlocked(ask("browser_click", session, session), "아침 브리핑");
+        assertAllowed(ask("browser_click", session, session));
+        assertBlocked(ask("clarify", session, session), "사람이 없는 실행");
         jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", origin.id());
         assertBlocked(ask("browser_click", session, session), "원래 실행이 중지되어");
     }
@@ -369,7 +388,8 @@ class ToolGuardEndpointTest {
         assertThat(stored.parentExecutionId()).isEqualTo(parent.id());
         assertThat(stored.rootExecutionId()).isEqualTo(turn.id());
         assertThat(stored.subtaskId()).isNull();
-        assertBlocked(ask("delegate_task", session, session), "사람이 없는 실행");
+        assertAllowed(ask("delegate_task", session, session));
+        assertBlocked(ask("clarify", session, session), "사람이 없는 실행");
         assertAllowed(ask("browser_navigate", session, session));
         jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", parent.id());
         assertThat(executions.findById(turn.id()).orElseThrow().status()).isEqualTo(ExecutionStatus.RUNNING);
@@ -424,14 +444,15 @@ class ToolGuardEndpointTest {
         assertAllowed(ask("execute_code", root, root));
         assertAllowed(ask("terminal", subtaskRoot, subtaskRoot));
         assertAllowed(ask("write_file", subtaskRoot, subtaskRoot));
-        // 하위 작업이 매일 깨우기 트리로 묶였는지는 사람이 없는 실행에서만 막히는 그림 만들기로 본다
-        assertBlocked(ask("image_generate", subtaskRoot, subtaskRoot), "그림을 만들 수 없다");
+        // 하위 작업도 사람이 없는 실행의 되묻기 경계를 따른다.
+        assertAllowed(ask("image_generate", subtaskRoot, subtaskRoot));
+        assertBlocked(ask("clarify", subtaskRoot, subtaskRoot), "사람이 없는 실행");
     }
 
 
     @Test
-    @DisplayName("사건 살펴보기가 맡긴 하위 작업 실행도 셸 계열은 allow 이고 화면 조작은 block 이다")
-    void eventCheckSubtaskAllowsOnlyShellTools() throws Exception {
+    @DisplayName("사건 살펴보기가 맡긴 하위 실행도 셸과 화면 조작을 허용한다")
+    void eventCheckSubtaskAllowsTools() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         Conversation check = checkConversation(root);
         AgentExecution turn = running(root, check.id(), null);
@@ -441,13 +462,13 @@ class ToolGuardEndpointTest {
 
         assertAllowed(ask("terminal", subtaskRoot, subtaskRoot));
         assertAllowed(ask("write_file", subtaskRoot, subtaskRoot));
-        assertBlocked(ask("browser_click", subtaskRoot, subtaskRoot), "새 사건 살펴보기");
+        assertAllowed(ask("browser_click", subtaskRoot, subtaskRoot));
     }
 
 
     @Test
-    @DisplayName("사람이 없는 실행과 그 실행이 맡긴 자식의 그림 만들기는 block 이고 다른 도구는 allow 이다")
-    void imageGenerationIsBlockedInUnattendedTree() throws Exception {
+    @DisplayName("사람이 없는 실행과 맡긴 자식도 그림 만들기와 위임은 허용하고 되묻기는 막는다")
+    void imageGenerationAllowedInUnattendedTree() throws Exception {
         String root = "fos-" + UUID.randomUUID();
         Conversation scheduled = conversations.save(Conversation.startedBy(owner.id(), "예약 작업", agent.id(), NOW));
         AgentExecution turn = running(root, scheduled.id(), null);
@@ -456,10 +477,10 @@ class ToolGuardEndpointTest {
         AgentExecution delegated = running("fos-" + UUID.randomUUID(), scheduled.id(), turn.id());
         bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, child, delegated, root, root));
 
-        assertBlocked(ask("image_generate", root, root), "그림을 만들 수 없다");
-        assertBlocked(ask("image_generate", root, child), "그림을 만들 수 없다");
+        assertAllowed(ask("image_generate", root, root));
+        assertAllowed(ask("image_generate", root, child));
         assertAllowed(ask("terminal", root, root));
-        assertBlocked(ask("delegate_task", root, root), "사람이 없는 실행");
+        assertAllowed(ask("delegate_task", root, root));
         assertBlocked(ask("clarify", root, child), "사람이 없는 실행");
     }
 
@@ -494,16 +515,25 @@ class ToolGuardEndpointTest {
 
 
     @Test
-    @DisplayName("모르는 session 은 그 profile 에서 사건 살펴보기가 돌 때만 block 이다")
-    void unknownSessionIsBlockedOnlyWhileEventRuns() throws Exception {
+    @DisplayName("모르는 session 은 사건 살펴보기 중에는 허용하고 기억 정리나 프로필 처음 나누기 중에는 거절한다")
+    void unknownSessionIsBlockedOnlyWhileMemoryIsolationRuns() throws Exception {
         String unknown = "discord-" + UUID.randomUUID();
         assertAllowed(ask("terminal", unknown, unknown));
 
         String root = "fos-" + UUID.randomUUID();
         Conversation check = checkConversation(root);
         checkRow(check.id(), CheckTrigger.EVENT, running(root, check.id(), null).id());
+        assertAllowed(ask("terminal", unknown, unknown));
 
-        assertBlocked(ask("terminal", unknown, unknown), "실행 맥락");
+        for (CheckTrigger trigger : List.of(CheckTrigger.MEMORY_ORGANIZE, CheckTrigger.PROFILE_SEED)) {
+            String memoryRoot = "fos-" + UUID.randomUUID();
+            Conversation memory = checkConversation(memoryRoot);
+            AgentExecution execution = running(memoryRoot, memory.id(), null);
+            checkRow(memory.id(), trigger, execution.id());
+            assertBlocked(ask("terminal", unknown, unknown), "실행 맥락");
+            jdbc.update("UPDATE proactive_check SET status = ? WHERE root_execution_id = ?", "SUCCEEDED", execution.id());
+            assertAllowed(ask("terminal", unknown, unknown));
+        }
     }
 
 
@@ -567,6 +597,7 @@ class ToolGuardEndpointTest {
         ProactiveCheck check = ProactiveCheck.started(owner.id(), agent.id(), conversationId, trigger, false, NOW);
         check.attachRoot(rootExecutionId, null);
         checks.save(check);
+        jdbc.update("UPDATE agent_execution SET unattended = true WHERE id = ?", rootExecutionId);
     }
 
 
