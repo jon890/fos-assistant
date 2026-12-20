@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
+import ch.qos.logback.classic.Level;
+import com.bifos.assistant.testsupport.LogCapture;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.ApiException;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -175,7 +177,11 @@ class McpFileSpaceReadTreeTest {
         when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
         when(fileSpace.read(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
 
-        assertThat(text(call())).contains("server_error", "remaining_attempts", "retry_after_seconds").doesNotContain("private-data");
+        try (var logs = LogCapture.of(McpCallLog.class)) {
+            assertThat(text(call())).contains("server_error", "remaining_attempts", "retry_after_seconds").doesNotContain("private-data");
+            assertThat(logs.messages(Level.ERROR)).singleElement().asString()
+                .contains("file_space_read", "IllegalStateException", "McpController.dispatch").doesNotContain("private-data");
+        }
         assertThat(text(call())).contains("retry_exhausted").doesNotContain("private-data");
     }
 

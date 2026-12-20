@@ -272,6 +272,7 @@ public class McpController {
         try {
             body = dispatch(principal, id, params);
         } catch (RuntimeException ex) {
+            McpCallLog.failed(params, ex);
             return serverFailure(id, ex);
         }
         McpCallLog.rejected(params, body);
@@ -332,8 +333,8 @@ public class McpController {
         try {
             return handler.handle(caller, id, McpCallContext.strip(arguments));
         } catch (RuntimeException ex) {
+            McpCallLog.failed(params, ex);
             if (McpToolService.temporaryFailure(ex) && RETRYABLE_TOOLS.contains(toolName)) {
-                McpCallLog.failed(ex);
                 return response(id, McpToolService.retryServerFailure(retries, caller, toolName));
             }
             return serverFailure(id, ex);
@@ -342,7 +343,6 @@ public class McpController {
 
 
     private static Map<String, Object> serverFailure(JsonNode id, RuntimeException ex) {
-        McpCallLog.failed(ex);
         String reason = ex instanceof ApiException api ? api.code().name() : "server_error";
         return response(id, McpToolService.jsonFailure(Map.of("reason", reason, "remaining_attempts", 0),
             ToolFailureText.askUser(reason)));

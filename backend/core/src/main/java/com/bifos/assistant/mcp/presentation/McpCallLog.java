@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
+import java.util.Arrays;
+import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import java.util.ArrayList;
@@ -94,9 +96,16 @@ final class McpCallLog {
     }
 
 
-    static void failed(RuntimeException failure) {
-        log.warn("MCP 도구 호출 실패 executionId={} toolCallId={} kind={}",
-            MDC.get(EXECUTION_ID), MDC.get(TOOL_CALL_ID), failure.getClass().getSimpleName());
+    /** 예외 원문과 원인 예외에는 입력값이 섞일 수 있어 예상 밖 예외의 스택 프레임만 남긴다. */
+    static void failed(JsonNode params, RuntimeException failure) {
+        String tool = safeName(params.get("name"));
+        if (failure instanceof ApiException api) {
+            log.warn("MCP 도구 호출 실패 tool={} executionId={} toolCallId={} code={}",
+                tool, MDC.get(EXECUTION_ID), MDC.get(TOOL_CALL_ID), api.code());
+            return;
+        }
+        log.error("MCP 도구 호출 실패 tool={} executionId={} toolCallId={} kind={} stack={}",
+            tool, MDC.get(EXECUTION_ID), MDC.get(TOOL_CALL_ID), failure.getClass().getSimpleName(), Arrays.toString(failure.getStackTrace()));
     }
 
 
