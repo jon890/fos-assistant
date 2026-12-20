@@ -29,7 +29,7 @@ from .image_source import (
     FAILED as SOURCE_FAILED, found_links_for as source_found_links_for, links_for as source_links_for,
     message as source_message, prepare as prepare_sources, release as release_sources,
 )
-from .tool_guard import GUARD_BLOCK_MESSAGE, tool_guard
+from .tool_guard import GUARD_BLOCK_MESSAGE, VISION_TOOL, tool_guard
 from .stdout_log import ensure_stdout_log_policy
 from .next_step import alternative, ask_user
 from .product_page import FAILURE_PREFIX as PRODUCT_PAGE_FAILURE_PREFIX, TOOL as PRODUCT_PAGE_TOOL
@@ -101,6 +101,8 @@ def pre_tool_call(tool_name="", args=None, session_id="", tool_call_id="", task_
     decision = _pre_tool_call(tool_name, args, session_id, tool_call_id, task_id)
     if decision is None and tool_name == IMAGE_TOOL:
         return _image_generate(args, session_id or "", tool_call_id or "")
+    if decision is None and tool_name == VISION_TOOL:
+        return _vision_analyze(args, session_id or "", tool_call_id or "")
     if decision is None and tool_name == PRODUCT_PAGE_TOOL:
         try:
             context = build_context(PRODUCT_PAGE_TOOL, session_id, tool_call_id)
@@ -112,17 +114,28 @@ def pre_tool_call(tool_name="", args=None, session_id="", tool_call_id="", task_
     return decision
 
 
+def _prepare_image_sources(args, session_id: str, tool_call_id: str, *, vision=False):
+    try:
+        return prepare_sources(args, session_id, tool_call_id, vision=vision)
+    except Exception as exc:  # noqa: BLE001 - 예외를 던지면 가리킴이 그대로 Hermes 로 간다
+        logger.warning("fos-ctx: 사진을 받지 못했다: %s", type(exc).__name__)
+        release_sources(session_id, tool_call_id)
+        return source_message([SOURCE_FAILED], vision=vision)
+
+
+def _vision_analyze(args, session_id: str, tool_call_id: str):
+    sources = _prepare_image_sources(args, session_id, tool_call_id, vision=True)
+    if isinstance(sources, str):
+        return _block(sources)
+    return {"action": "modify", "args": sources} if sources else None
+
+
 def _image_generate(args, session_id: str, tool_call_id: str):
     """판정을 통과한 그림 만들기의 바탕 사진을 받고 지시문의 제목 줄을 뗀다. 막힌 호출은 여기 오지 않는다.
 
     사진을 받지 못하면 그림을 만들지 않는다(fos-assistant ADR-20261120 / image-source). 제목을 떼지 못해도 그림은 만든다.
     """
-    try:
-        sources = prepare_sources(args, session_id, tool_call_id)
-    except Exception as exc:  # noqa: BLE001 - 예외를 던지면 가리킴이 그대로 Hermes 로 가 실행 공간의 경로로 읽힌다
-        logger.warning("fos-ctx: 그림 바탕 사진을 받지 못했다: %s", type(exc).__name__)
-        release_sources(session_id, tool_call_id)
-        return _block(source_message([SOURCE_FAILED]))
+    sources = _prepare_image_sources(args, session_id, tool_call_id)
     if isinstance(sources, str):
         return _block(sources)
     changed = dict(sources or {})
@@ -255,6 +268,23 @@ def transform_tool_result(tool_name="", result=None, session_id="", tool_call_id
         except Exception as exc:  # noqa: BLE001 - 경로가 모델에게 가지 않게 정해 둔 글로 바꾼다
             logger.warning("fos-ctx: 만든 그림을 올리지 못했다: %s", type(exc).__name__)
             return image_upload_failed()
+    if tool_name == VISION_TOOL:
+        try:
+            copies = release_sources(session_id, tool_call_id)
+            # 분석 결과가 오류 글이면 임시 사본 경로가 들어갈 수 있다. 원래 글의 성공·실패 모양을 보존한다.
+            if copies and isinstance(result, str):
+                masked = result
+                for copy in copies:
+                    masked = masked.replace(copy, "대화 사진")
+                return masked if masked != result else None
+            if copies and isinstance(result, dict):
+                # native vision 의 이미지 본문은 유지하고 meta 의 사본 경로만 뺀다.
+                meta = result.get("meta")
+                if isinstance(meta, dict):
+                    meta.pop("image_url", None)
+        except Exception as exc:  # noqa: BLE001 - 남은 사본은 다음 받기가 나이로 지운다
+            logger.warning("fos-ctx: 분석 사진의 사본을 지우지 못했다: %s", type(exc).__name__)
+        return None
     if isinstance(tool_name, str) and tool_name in FOUND_LINK_TOOLS:
         # 웹 검색과 페이지 읽기의 결과에서 주소를 뽑아 Control Plane 에 알린다. 결과 글은 바꾸지 않고, 알리지 못해도 그대로 간다.
         try:
