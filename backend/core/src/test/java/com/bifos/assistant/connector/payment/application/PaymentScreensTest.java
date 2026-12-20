@@ -32,13 +32,21 @@ class PaymentScreensTest {
 
 
     @Test
-    @DisplayName("인증 넘기기는 상품이 같고 결제 금액이 청구액이나 주문 금액과 같을 때만 완료로 받는다")
-    void authenticationCompletionMatchesApproval() {
+    @DisplayName("인증 넘기기는 같은 주문이고 결제 금액이 어느 승인액도 넘지 않으면 완료다. 할인으로 낮아진 금액도 완료다")
+    void authenticationCompletionWithinApproval() {
         assertThat(PaymentScreens.completed(new PaymentJudgement(Screen.COMPLETED, true, 89000L, null), APPROVALS)).isTrue();
         assertThat(PaymentScreens.completed(new PaymentJudgement(Screen.COMPLETED, true, 92000L, 1), APPROVALS)).isTrue();
-        assertThat(PaymentScreens.completed(new PaymentJudgement(Screen.COMPLETED, true, 50000L, 1), APPROVALS)).isFalse();
+        assertThat(PaymentScreens.completed(new PaymentJudgement(Screen.COMPLETED, true, 50000L, 1), APPROVALS)).as("할인으로 낮아진 금액").isTrue();
+        assertThat(PaymentScreens.completed(new PaymentJudgement(Screen.COMPLETED, true, 89000L, 2), APPROVALS))
+            .as("같은 주문인지는 모델 답을 따르고 수량을 서버가 다시 보지 않는다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("다른 주문이라고 답했거나 결제 금액이 승인액을 넘으면 완료로 받지 않는다")
+    void authenticationCompletionRejectsOtherOrderOrOverCharge() {
         assertThat(PaymentScreens.completed(new PaymentJudgement(Screen.COMPLETED, false, 89000L, 1), APPROVALS)).isFalse();
-        assertThat(PaymentScreens.completed(new PaymentJudgement(Screen.COMPLETED, true, 89000L, 2), APPROVALS)).isFalse();
+        assertThat(PaymentScreens.completed(new PaymentJudgement(Screen.COMPLETED, true, 99_999_999L, 1), APPROVALS)).isFalse();
     }
 
 

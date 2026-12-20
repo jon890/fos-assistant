@@ -14,7 +14,7 @@ Control Plane 과 Hermes plugin 은 서비스 이름을 모르고, 서비스별 
 | --- | --- |
 | [`connectors/README.md`](README.md) | 플러그인을 만들 때, `assistant.json` 의 형식과 배포 묶음 계약 |
 | [`docs/features/connectors/connector/flow.md`](../docs/features/connectors/connector/flow.md) | 연결과 붙이기 흐름, 커리어 모듈의 배치 |
-| `docs/features/connectors/<id>-connector/` | 플러그인 하나의 개발 내용 |
+| [`docs/features/connectors/`](../docs/features/connectors/README.md) 아래 | 플러그인 하나의 개발 내용 |
 | `<id>/docs/adr/INDEX.md`, [`career/docs/adr/INDEX.md`](career/docs/adr/INDEX.md) | 플러그인 하나에만 속한 결정. 둘 곳은 [`docs/adr/INDEX.md`](../docs/adr/INDEX.md) 의 「둘 곳」 이 갖는다 |
 | [ADR-20261201 / connectors-root](../docs/adr/ADR-20261201-connectors-root.md) | 플러그인을 이 자리에 모은 까닭과 묶음 안 자리를 바꾸지 않는 까닭 |
 
@@ -27,4 +27,4 @@ Control Plane 과 Hermes plugin 은 서비스 이름을 모르고, 서비스별 
 
 플러그인 검사는 저장소 root 에서 `node scripts/checks/check-connectors.ts` 로 돌린다. 묶음과 공통 검사는 `README.md` 의 「배포 묶음」 과 「공통 검사」 가 갖는다.
 
-TypeScript 포맷은 저장소 root 에서 `pnpm --dir web format:check` 로 검사한다. 설치 파일을 포맷했으면 README 의 「버전과 바뀐 점」에 따라 패치 조각을 더한다.
+TypeScript 포맷은 [`web/AGENTS.md`](../web/AGENTS.md) 를 따른다. 설치 파일을 포맷했으면 README 의 「버전과 바뀐 점」에 따라 패치 조각을 더한다.
