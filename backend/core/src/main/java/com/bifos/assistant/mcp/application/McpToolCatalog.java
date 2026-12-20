@@ -81,7 +81,7 @@ public class McpToolCatalog {
         Map.entry("content_draft_preview", "Compile a draft revision into a fixed preview for saving to a connected service."),
         Map.entry("content_draft_save", "Start saving a draft preview to the connected service as a draft."),
         Map.entry("connector_list", "List plugins and their connection status when the user wants to connect one."),
-        Map.entry("connector_attach", "Attach a connected service via a new specialist agent."),
+        Map.entry("connector_attach", "Attach a connected service to a specialist or return its existing specialist. Use for explicit attach requests even when a specialist is listed."),
         Map.entry("service_connect", "Start connecting a service by showing a connect or login card."),
         Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
         Map.entry("browser_simple_auth_request", "Request a simple auth card for an identity check screen in the browser."),
