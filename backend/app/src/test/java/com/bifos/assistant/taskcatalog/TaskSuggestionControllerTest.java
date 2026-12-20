@@ -29,7 +29,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 맡길 일 탭 "비서의 제안" 경로의 응답 모양과 번호 꼴 검사를 본다. 동작은 {@code TaskSuggestRunTest} 가 본다. 값은 합성이다. */
+/** 할 일 화면 추천 탭 "비서의 제안" 경로의 응답 모양과 번호 꼴 검사를 본다. 동작은 {@code TaskSuggestRunTest} 가 본다. 값은 합성이다. */
 class TaskSuggestionControllerTest {
 
     private static final String ID = "0123456789abcdef0123456789abcdef";

@@ -34,7 +34,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * [이어 하기] 로 보낸 글의 turn 입력에 넣는 「멈춘 일 기록」 구역이다(docs/features/proactive/resume-yesterday/design.md 의 「다시 시키기(PR2)」). 브리핑 답
- * 항목과 맡길 일 탭 카드의 참조를 종류로 나눠 같은 본문을 만든다(docs/features/agent/task-catalog/design.md 의 「이어 하기(PR3)」).
+ * 항목과 할 일 보드 대기 카드의 참조를 종류로 나눠 같은 본문을 만든다(docs/features/agent/task-catalog/design.md 의 「이어 하기(PR3)」).
  *
  * <p>기록은 보낼 때 만든다. 모델이 쓴 값(브리핑 항목 이름과 메모, 카드 이름표, 답 글)과 사람이 쓴 질문은 모두 바깥 자료로 감싸고({@link ExternalData}),
  * 머리말과 지시 한 줄만 감싸지 않는다. 멈춘 자리 글이 사이트 이름을 읽느라 CDP 를 부를 수 있어 트랜잭션 밖에서 부른다. 기록을 만들지 못해도 turn 은 막지
@@ -148,7 +148,7 @@ public class BriefingResumeRecords implements ResumeRecords {
 
 
     /**
-     * 맡길 일 탭 카드의 기록이다(docs/features/agent/task-catalog/design.md 의 「이어 하기(PR3)」). 참조에는 열쇠만 있어 멈춤을 다시 보아 대화와 일, 멈춘 때를
+     * 할 일 보드 대기 카드의 기록이다(docs/features/agent/task-catalog/design.md 의 「이어 하기(PR3)」). 참조에는 열쇠만 있어 멈춤을 다시 보아 대화와 일, 멈춘 때를
      * 찾는다. 브리핑 항목 이름과 메모 자리에는 일 이름 후보를 넣는다. 멈춤을 하나도 다시 찾지 못하면 비어 있다.
      */
     private Optional<String> catalogRecord(CurrentUser user, ResumeRef.Catalog catalog) {

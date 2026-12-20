@@ -150,7 +150,7 @@ public class BriefingResumeJudge {
     }
 
 
-    /** {@link #judgeStored(CurrentUser, ResumeFound, Instant, Set)} 와 같되 일만 받는다. 맡길 일 탭의 카드처럼 브리핑 답이 없는 일을 판정한다. */
+    /** {@link #judgeStored(CurrentUser, ResumeFound, Instant, Set)} 와 같되 일만 받는다. 할 일 보드 대기 카드처럼 브리핑 답이 없는 일을 판정한다. */
     public ResumeVerdict judgeStored(CurrentUser user, ResumeItems.Item item, Instant now, Set<String> unresumable) {
         if (item.resumedAt() != null) {
             return ResumeVerdict.of(ResumeOutcome.ALREADY_RUNNING);
