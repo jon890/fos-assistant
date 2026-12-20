@@ -335,12 +335,15 @@ class HookTest(PluginFixture):
                 with self.subTest(tool=tool, session=session, call_id=call_id):
                     self.assertEqual(self.call(name, session=session, call_id=call_id)["action"], "block")
 
-    def test_skill_manage_requires_session(self):
-        """스킬 관리와 같은 이름이 들어간 MCP 도구 모두 session 이 없으면 도구 판정에서 막는다."""
-        for tool in ("skill_manage", "mcp__other__skill_manage"):
-            with self.subTest(tool=tool):
-                self.assertEqual(self.call(tool, session=""),
-                                 {"action": "block", "message": self.plugin.GUARD_BLOCK_MESSAGE})
+    def test_skill_manage_is_blocked(self):
+        """skill_manage 호출은 막는다."""
+        result = self.call("skill_manage", args={"action": "create", "name": "x"})
+        self.assertEqual(result["action"], "block")
+        self.assertEqual(result["message"], self.plugin.SKILL_MANAGE_MESSAGE)
+        self.assertTrue(result["message"].startswith("이 환경에서는 스킬을 대화로 만들거나 고칠 수 없다."))
+        # MCP 이름에 같은 글자가 들어가도 스킬 막기로 막지 않는다. 그 호출은 도구 판정으로 간다.
+        self.assertEqual(self.call("mcp__other__skill_manage", session=""),
+                         {"action": "block", "message": self.plugin.GUARD_BLOCK_MESSAGE})
 
     def test_missing_state_db_falls_back_to_session(self):
         """state DB 가 없으면 session 값으로 대신한다."""
@@ -1005,12 +1008,10 @@ class ConnectorPolicyTest(PluginFixture):
         self.assertEqual(result["args"]["_fos_ctx"]["root_session_id"], VECTOR_ROOT)
         self.assertEqual(self.requests, [])
 
-    def test_skill_manage_uses_tool_guard(self):
-        """연결용 profile 에서도 스킬 저장은 일반 도구 판정이 허용하면 통과한다."""
-        self.assertIsNone(self.call("skill_manage", args={"action": "create"}))
-        self.assertEqual(len(self.requests), 1)
-        self.assertEqual(self.requests[0]["path"], "/internal/hermes/tool-guard")
-        self.assertEqual(self.requests[0]["body"]["hermes_tool"], "skill_manage")
+    def test_skill_manage_stays_blocked(self):
+        """연결용 profile 에서도 skill_manage 는 같은 글로 막는다."""
+        self.assertBlocked(self.call("skill_manage", args={"action": "create"}), self.plugin.SKILL_MANAGE_MESSAGE)
+        self.assertEqual(self.requests, [])
 
     def test_args_are_serialized_sorted_compact_and_unescaped(self):
         """인자 글은 키를 정렬하고 공백이 없고 한글을 그대로 둔다."""
@@ -1142,10 +1143,10 @@ class ToolGuardTest(GuardServerFixture):
     여기서는 답대로 막거나 통과시키는지, 답을 받지 못하면 막는지를 본다.
     """
 
-    # 안전 목록 밖의 도구다. Control Plane 이 block 으로 답하는 경우를 검사한다.
+    # 사건 실행에서 막혀야 하는 도구다. 위임, 셸·프로세스, 파일 넷, 코드 실행, 원격 연결, 브라우저, 다른 MCP 서버다.
     GUARDED = ("delegate_task", "terminal", "process_manage", "read_file", "write_file", "patch", "search_files",
                "execute_code", "manage_connections", "browser_navigate", "cronjob_manage", "session_search",
-               "skill_manage", "mcp__other__send")
+               "mcp__other__send")
 
     def test_guarded_tools_send_signed_request_and_follow_block(self):
         """막을 도구마다 서명한 질의를 보내고, Control Plane 의 block 글로 막는다."""
@@ -1173,15 +1174,6 @@ class ToolGuardTest(GuardServerFixture):
                         VECTOR_KEY, tool, VECTOR_ROOT, VECTOR_SESSION, VECTOR_CALL, '{"command":"ls"}', None, None)})
                 self.assertEqual(request["body"], expected)
                 self.assertNotIn("args_json", request["body"])
-
-    def test_skill_manage_passes_when_allowed(self):
-        """일반 profile 에서 스킬 만들기와 고치기는 서명한 도구 판정이 허용하면 통과한다."""
-        for action in ("create", "patch"):
-            with self.subTest(action=action):
-                self.requests.clear()
-                self.assertIsNone(self.call("skill_manage", args={"action": action, "name": "example"}))
-                self.assertEqual(len(self.requests), 1)
-                self.assertEqual(self.requests[0]["body"]["hermes_tool"], "skill_manage")
 
     def test_shell_args_over_limit_send_head_length_and_hash(self):
         """64 KiB 를 넘는 셸 인자는 글자 중간을 자르지 않은 앞부분과 전체 바이트 수, 전체 SHA-256 을 보낸다."""

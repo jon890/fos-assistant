@@ -35,7 +35,7 @@
   | Control Plane MCP | 살펴보기 트리 안에서는 `memory_read`, `agent_list`, `agent_delegate`, `agent_status`, `agent_stop`, `follow_up_propose` 를 받는다. `artifact_write` 는 거절한다 |
   | 위임 | 맡길 수 있는 곳은 요청자의 커넥터 에이전트뿐이고, 한 번의 살펴보기에서 맡기는 수에 상한을 둔다 |
 
-  2026-12-20 개정: `skills` toolset 에 함께 든 `skill_manage` 의 상시 차단은 해제하고, 일반 도구 판정에 묻는다([ADR-034](../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md)).
+  `skills` toolset 에 함께 든 `skill_manage` 는 fos-ctx 의 `pre_tool_call` 이 이미 모든 실행에서 막는다.
 
   **살펴보기 트리만 위임 결과를 한 turn 안에서 기다린다.** `agent_status` 의 `wait_seconds` 는 살펴보기 트리에서만 기다린다. 살펴보기는 끝난 뒤 자동 turn 을 열지 않으므로 [ADR-040](../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 의 「부모는 기다리지 않는다」 의 예외다. 기다리는 동안 같은 profile 의 다른 MCP 호출이 기다린다([`hermes/plugins/fos-ctx/README.md`](../../hermes/plugins/fos-ctx/README.md)). 그 밖의 실행은 ADR-040 그대로다.
 

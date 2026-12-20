@@ -91,7 +91,7 @@ Control Plane 판정 글은 Control Plane 이 이미 끝 줄을 붙여 보내므
 | `approval_guard.py` | `APPROVAL_WRITE_MESSAGE` | 다음 방법: 승인이 필요 없는 다른 경로로 같은 일을 한다(DECISION9). 같은 경로를 셸이나 코드 실행으로 우회하지 않는다 |
 | `connector_policy.py`, `tool_guard.py` | `POLICY_BLOCK_MESSAGE`, `GUARD_BLOCK_MESSAGE` | 다음 방법: 다른 도구가 있으면 그것으로, 없으면 잠시 뒤 다시 해 달라고 알린다(DECISION10) |
 | `hooks.py` | `DELEGATE_IMAGE_MESSAGE` | 다음 방법: HTTP(S) 주소나 이미지 data URL 로 바꿔 넘긴다(지금 글의 뜻) |
-| `connector_policy.py`, `hooks.py` | `CONTEXT_BLOCK_MESSAGE`, `UNKNOWN_SERVER_MESSAGE`, `CODE_EXECUTION_MESSAGE`, `BLOCK_MESSAGE` | 바로 알림. `CODE_EXECUTION_MESSAGE` 도 스펙 REQ2 의 「코드 실행으로 플러그인 부르기」 라 바로 알림이다 |
+| `connector_policy.py`, `hooks.py` | `CONTEXT_BLOCK_MESSAGE`, `UNKNOWN_SERVER_MESSAGE`, `CODE_EXECUTION_MESSAGE`, `SKILL_MANAGE_MESSAGE`, `BLOCK_MESSAGE` | 바로 알림. `CODE_EXECUTION_MESSAGE` 도 스펙 REQ2 의 「코드 실행으로 플러그인 부르기」 라 바로 알림이다 |
 | `connector_policy.py` | `ARGS_TOO_LARGE_MESSAGE` | 다음 방법: 나눠서 부른다 |
 | `ConnectorPolicyService` | 정책 확인 실패, 연결 준비 안 됨, 바인딩 반영 대기, 허락 안 된 도구, 읽기 전용 실행, 사람이 연 대화 전용 | 정책 확인 실패는 다음 방법(DECISION10). 인자 크기는 다음 방법. 나머지는 바로 알림 |
 | `ConnectorFinancialIntake`, `ConnectorFinancialProducer` | 금융 준비 실패와 상한, 다른 대화에서 승인 대기, 같은 주문 실행 중, 이미 처리된 승인 카드, 대화 없는 실행의 승인 필요 | 모두 바로 알림(승인 대기, 결제, 결과를 알 수 없는 실행) |

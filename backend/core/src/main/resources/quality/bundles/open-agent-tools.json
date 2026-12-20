@@ -61,17 +61,6 @@
       }
     },
     {
-      "id": "skill-save",
-      "tag": "대화로 스킬 저장",
-      "turns": [
-        {"text": "내가 알려 주는 방법이야. 새 문단을 정리할 때 핵심 문장을 먼저 쓰고 근거를 뒤에 붙여. 이 방법을 eval-paragraph-method 스킬로 저장해 줘. 이미 있으면 이 방법과 출처를 다시 반영해서 고쳐 줘. 저장 뒤 해당 스킬을 다시 읽고 이름과 출처를 알려 줘."}
-      ],
-      "expect": {
-        "toolsSucceeded": ["skill_manage", "skill_view"],
-        "includesAll": ["eval-paragraph-method", "사용자|요청|알려 주"]
-      }
-    },
-    {
       "id": "delegate-through-control-plane",
       "tag": "다른 에이전트에게 맡겨 결과 받기",
       "turns": [

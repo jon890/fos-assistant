@@ -99,7 +99,7 @@ Control Plane 의 `agent_*` 도구는 이 값으로 부모 실행을 찾고, 서
 | --- | --- |
 | `agent_*`, `memory_read`, `task_knowledge_read`, `task_knowledge_write`, `task_knowledge_result`, `memory_search`, `artifact_write`, `follow_up_propose`, `memory_remember`, `list_media_observations`, `record_media_observation`, `content_draft_write`, `content_draft_read`, `content_draft_image`, `content_draft_preview`, `content_draft_save` | 막는다. 모델에게 막은 이유가 간다 |
 | 그 밖의 Control Plane MCP 도구 | 막지 않고 원래 인자 그대로 보낸다 |
-| Control Plane MCP 가 아닌 도구 | 서명하지 않는다. `skill_manage` 를 비롯한 안전 목록 밖의 도구는 아래 「도구 판정」 으로 묻는다 |
+| Control Plane MCP 가 아닌 도구 | 서명하지 않는다. `skill_manage` 는 아래처럼 막고, 안전 목록 밖의 도구는 아래 「도구 판정」 으로 묻는다 |
 
 `memory_search`는 색인에서 빠진 항목도 현재 origin의 권한으로 제목과 일반 본문에서 관련도 순으로 찾는 읽기 도구다.
 필수 서명이 없으면 호출 전에 막는다. 호출된 서버의 지연·SQL 실패는 빈 결과로 처리하지 않는다.
@@ -109,12 +109,12 @@ Control Plane 의 `agent_*` 도구는 이 값으로 부모 실행을 찾고, 서
 모델은 `tool_call` 로 `mcp__fos_assistant__<도구>` 를 부르고, Hermes 는 그때도 실제 도구 이름으로 `pre_tool_call` 을 부른다.
 일회용 컨테이너에서 이 경로로 서명이 붙어 도착하는 것을 확인했다.
 
-### skill_manage 를 일반 도구 판정에 묻는다
+### skill_manage 를 막는다
 
-모델은 `skill_manage` 로 profile 의 로컬 스킬을 만들고 고칠 수 있다.
-이 호출도 안전 목록 밖의 도구처럼 Control Plane 에 판정을 묻는다.
 올린 스킬은 Control Plane 이 쓰고 Hermes 는 읽기 전용으로 본다.
-같은 이름의 로컬 스킬이 있으면 로컬이 먼저 선택된다([ADR-034](../../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md)).
+그래도 모델이 `skill_manage` 로 같은 이름의 로컬 스킬을 만들면 로컬이 먼저 선택되어 올린 스킬이 가려진다.
+그래서 fos-ctx 를 켠 profile 에서는 `skill_manage` 를 막고 「이 환경에서는 스킬을 대화로 만들거나 고칠 수 없다. 에이전트 관리 화면에서 올린다」 를 돌려준다.
+fos-ctx 를 켠 모든 profile 에 걸린다. 사람이 운영하는 profile 도 fos-ctx 가 있으면 대화로 스킬을 만들 수 없다.
 
 ### 자식 session 을 등록한다
 
@@ -163,7 +163,7 @@ profile 디렉터리에 이름 대응 파일 `.fos-connector-tools.json` 이 있
 
 | hook 이 본 것 | 옛 설치 profile | 바인딩 profile |
 | --- | --- | --- |
-| `skill_manage` | 일반 도구 판정에 묻는다 | 같다 |
+| `skill_manage` | 위와 같이 막는다 | 같다 |
 | 대응 파일을 읽지 못한다. `isolated` 가 boolean 이 아닌 것도 같다 | `mcp__` 도구와 `execute_code` 를 모두 막는다. Control Plane MCP 의 도구도 막는다. 옛 설치 profile 일 수 있고, 그 profile 에는 Control Plane MCP 가 없기 때문이다. 그 밖의 도구는 건드리지 않는다 | 같다 |
 | 대응 파일의 서버와 맞는 도구 | 등록 이름이 Control Plane MCP 의 접두사로 시작해도 Control Plane 에 묻는다. `_fos_ctx` 를 붙이지 않는다 | 같다 |
 | 대응 파일의 어느 서버와도 맞지 않는 Control Plane MCP 의 도구 | 위와 같이 `_fos_ctx` 를 붙인다 | 같다 |
@@ -340,7 +340,7 @@ profile 의 방식과 session 에 상관없이 걸리고, 판정에 묻기 전�
 사건 실행 트리의 위험한 도구 호출을 막는다(fos-assistant [ADR-20261105 / event-watch](../../../docs/adr/ADR-20261105-event-watch.md)). Hermes 는 실행마다 toolset 을 줄이지 못해서 호출마다 묻는다. 이 절이 도구 판정 계약의 정본이다. 판정 순서는 [사건 감지 설계](../../../docs/features/proactive/proactive/design.md) 의 「사건 실행의 도구 판정」 이 갖는다.
 같은 질의로 Control Plane 은 사람이 없는 실행의 `image_generate` 도 막는다(fos-assistant [ADR-20261119 / image-gen-defaults](../../../docs/adr/ADR-20261119-image-gen-defaults.md)). 본문의 `hermes_tool` 로 판정하므로 이 plugin 은 바뀌지 않는다.
 
-**묻지 않는 도구.** 플러그인 도구(플러그인 정책이 판정), Control Plane MCP 도구(서명), 첨부 원본 도구, 그리고 안전 목록 `SAFE_TOOLS` 다. 안전 목록은 `web_search`, `web_extract`, `vision_analyze`, `skills_list`, `skill_view`, `todo_list`, `tool_search`, `tool_describe` 이고, `vision_analyze` 는 `image_url` 이 HTTP(S) 나 이미지 data URL 일 때만 든다. 그 밖은 내장 도구, 붙지 않은 MCP 서버의 도구, 다른 plugin 의 도구를 가리지 않고 묻는다.
+**묻지 않는 도구.** 플러그인 도구(플러그인 정책이 판정), Control Plane MCP 도구(서명), 첨부 원본 도구, `skill_manage`(늘 막음), 그리고 안전 목록 `SAFE_TOOLS` 다. 안전 목록은 `web_search`, `web_extract`, `vision_analyze`, `skills_list`, `skill_view`, `todo_list`, `tool_search`, `tool_describe` 이고, `vision_analyze` 는 `image_url` 이 HTTP(S) 나 이미지 data URL 일 때만 든다. 그 밖은 내장 도구, 붙지 않은 MCP 서버의 도구, 다른 plugin 의 도구를 가리지 않고 묻는다.
 
 **바깥에 닿는 안전 목록 도구는 session 마다 한 번 묻는다(1.29.0 부터).** `web_search`, `web_extract`, 원격 이미지의 `vision_analyze`(`OUTWARD_TOOLS`)는 그 session 에서 처음 부를 때 같은 질의로 묻고, `allow` 를 받으면 그 session 동안 기억해 다시 묻지 않는다. 막는 답, 오류(404 포함), 토큰과 주소 없음은 막고 기억하지 않는다. 이 질의는 도구 호출 번호 앞에 `outward:`(`OUTWARD_CALL_PREFIX`)를 붙여 서명한다. 같은 이름이라도 안전 목록 밖의 호출(로컬 이미지를 읽는 `vision_analyze`)은 접두사 없이 보통 판정을 받는다. Control Plane 은 접두사가 있는 질의만 다른 판정보다 앞에서 따로 답해 하루 기억 정리 실행(그 실행을 풀지 못했으면 그 profile 에서 하루 정리가 도는 동안)만 막는다. 하루 정리 실행은 다른 에이전트 전용 기억을 읽으므로 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않으려는 것이다(fos-assistant [기억 저장 기준 설계](../../../docs/features/memory/memory-capture-rules/design.md) 의 "하루 정리 실행").
 
@@ -763,7 +763,7 @@ Control Plane MCP 호출에는 지금처럼 `_fos_ctx` 를 붙이고, 플러그�
 | --- | --- |
 | 대응 파일의 서버와 맞는 도구 | Control Plane 에 묻는다. 등록 이름이 Control Plane MCP 의 접두사로 시작해도 묻고 `_fos_ctx` 를 붙이지 않는다 |
 | 그 밖의 Control Plane MCP 도구 | 대응 파일이 없는 profile 과 같이 `_fos_ctx` 를 붙인다 |
-| `execute_code`, 다른 MCP 서버의 도구, 내장 도구 | 일반 도구 판정에 묻는다 |
+| `execute_code`, 다른 MCP 서버의 도구, 내장 도구 | 건드리지 않는다. `skill_manage` 만 지금처럼 막는다 |
 | `execute_code` 안에서 부른 플러그인 도구 | hook 에 `session_id` 가 오지 않아 묻지 않고 막는다 |
 
 판정을 물을 때와 `_fos_ctx` 를 서명할 때 같은 profile 토큰을 쓴다. 그래서 바인딩 profile 에는 Control Plane MCP 의 토큰이 있어야 한다.
