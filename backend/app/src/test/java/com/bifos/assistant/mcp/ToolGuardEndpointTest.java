@@ -298,6 +298,26 @@ class ToolGuardEndpointTest {
 
 
     @Test
+    @DisplayName("판단 실행과 그 자식의 셸 호출은 허용하되 인자를 작업 기록에 보존하지 않는다")
+    void judgmentShellCallsDoNotPersistArguments() throws Exception {
+        String root = "login-judge-" + UUID.randomUUID();
+        AgentExecution judgment = running(root, null, null);
+        judges.markJudge(judgment.id());
+        String child = "child-" + UUID.randomUUID();
+        bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, child, judgment, root, root));
+        String args = "{\"command\":\"echo 가상의 판단 입력\"}";
+
+        assertAllowed(send(token, body("terminal", root, root, "call_" + UUID.randomUUID(), args).toString()));
+        assertAllowed(send(token, body("execute_code", root, child, "call_" + UUID.randomUUID(), args).toString()));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM work_log WHERE execution_id = ?", Long.class, judgment.id())).isZero();
+
+        jdbc.update("UPDATE agent_execution SET status = 'FAILED' WHERE id = ?", judgment.id());
+        assertBlocked(send(token, body("terminal", root, child, "call_" + UUID.randomUUID(), args).toString()), "판단 실행은 이미 끝나거나");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM work_log WHERE execution_id = ?", Long.class, judgment.id())).isZero();
+    }
+
+
+    @Test
     @DisplayName("답 중 글 판단이 도는 사이 원래 실행을 중지하면 판단 session 의 도구도 거절한다")
     void midTurnJudgeCannotUseToolsAfterOriginCancelled() throws Exception {
         String root = "fos-" + UUID.randomUUID();
@@ -568,13 +588,17 @@ class ToolGuardEndpointTest {
 
     /** 셸 계열 도구는 fos-ctx 처럼 인자를 함께 보내는 v2 질의로, 그 밖의 도구는 v1 질의로 만든다. */
     private ObjectNode body(String tool, String root, String session, String call) {
+        return body(tool, root, session, call, "{}");
+    }
+
+
+    private ObjectNode body(String tool, String root, String session, String call, String args) {
         ObjectNode body = json.createObjectNode();
         body.put("root_session_id", root);
         body.put("session_id", session);
         body.put("tool_call_id", call);
         body.put("hermes_tool", tool);
         if (RunWorkLogs.SHELL_TOOLS.contains(tool)) {
-            String args = "{}";
             body.put("v", 2);
             body.put("args", args);
             body.put("sig", hmac(sha256(token), String.join("\n", "v2-tool-guard", tool, root, session, call, sha256(args), "", "")));
