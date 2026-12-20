@@ -57,6 +57,7 @@ import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -209,7 +210,7 @@ class McpConnectorAttachToolTest {
         connect();
         var start = new CyclicBarrier(2);
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            var calls = java.util.stream.IntStream.range(0, 2).mapToObj(index -> pool.submit(() -> {
+            var calls = IntStream.range(0, 2).mapToObj(index -> pool.submit(() -> {
                 start.await(10, TimeUnit.SECONDS);
                 return call(DEMO);
             })).toList();
