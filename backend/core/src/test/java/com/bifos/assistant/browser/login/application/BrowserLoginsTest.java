@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -1102,6 +1103,69 @@ class BrowserLoginsTest {
         logins.view(OWNER, key, STUCK, ORIGIN);
         now = now.plusSeconds(1);
         return logins.view(OWNER, key, STUCK, ORIGIN);
+    }
+
+
+    private static final String AUTO_ANSWER = "{\"login\": true, \"stage\": \"human\", \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}";
+
+
+    /** "다음에 하기" 단추가 있는 로그인 탭의 화면을 정한 답으로 판단한 카드다. {@code origin} 이 다르면 새 문서다. */
+    private LoginCardState judgedNext(UUID key, double origin, String answer) {
+        nextScreen(origin, answer);
+        logins.view(OWNER, key, STUCK, ORIGIN);
+        now = now.plusSeconds(1);
+        return logins.view(OWNER, key, STUCK, ORIGIN);
+    }
+
+
+    private void nextScreen(double origin, String answer) {
+        when(elements.digest(OWNER, "LOGIN1")).thenReturn(Optional.of(new LoginScreenDigest("https://nid.naver.com/next", "안내", origin,
+            List.of(new LoginScreenDigest.Text(0, "로그인 알림을 받으시겠어요")), List.of(new LoginScreenDigest.Element(2, "button", "button", "", "다음에 하기")),
+            List.of())));
+        judge.answer.set(answer);
+    }
+
+
+    /** 값을 제출한 뒤 사람이 원격 화면을 연 진행이다. */
+    private UUID screenHeldEntry() {
+        UUID key = settledEntry();
+        when(watcher.watch(eq(OWNER), eq(tab), any())).thenReturn(() -> {
+        });
+        when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
+        logins.screen(OWNER, key, STUCK, ORIGIN);
+        return key;
+    }
+
+
+    @Test
+    @DisplayName("사람이 원격 화면을 연 동안 카드를 다시 읽어도 판단이 고른 이어 가기 단추와 기기 기억 선택을 서버가 누르지 않는다")
+    void viewPressesNothingWhileScreenHeld() {
+        UUID key = screenHeldEntry();
+
+        LoginCardState next = judgedNext(key, 5, AUTO_ANSWER);
+        LoginCardState approval = judgedNext(key, 6, "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"keep\": 2}");
+
+        verify(elements, never()).press(anyLong(), any(), any(), any());
+        verify(judge.keepDriver, never()).keep(any(), any(), anyBoolean());
+        assertThat(next.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(approval.step()).isEqualTo(LoginStep.HUMAN);
+    }
+
+
+    @Test
+    @DisplayName("누를 단추가 없는 화면에서 「다 했어요」 를 눌러 끝이 아니라고 나온 뒤에는, 다음 화면에서 판단이 고른 이어 가기 단추를 다시 스스로 누른다")
+    void autoPressResumesAfterUnfinishedDone() {
+        UUID key = screenHeldEntry();
+        nextScreen(5, "{\"login\": true, \"stage\": \"human\"}");
+
+        LoginCardState unfinished = logins.done(OWNER, key);
+
+        assertThat(unfinished.step()).isEqualTo(LoginStep.HUMAN);
+        verify(elements, never()).press(anyLong(), any(), any(), any());
+
+        judgedNext(key, 6, AUTO_ANSWER);
+
+        verify(elements).press(eq(OWNER), eq(tab), any(), eq(new LoginScreenDigest.Element(2, "button", "button", "", "다음에 하기")));
     }
 
 
