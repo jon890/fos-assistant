@@ -26,7 +26,7 @@ covers: `docs/features/agent/work-tree/spec.md`, `backend/core/src/main/java/com
 
 품질 묶음 `work-tree` 가 맡는 확인이다. 단추 문항은 평가 실행기가 화면과 같은 서버 서비스로 누른다([평가 문항이 화면 단추를 누르기](../../admin/eval-screen-actions/README.md)).
 
-- 구역으로 답하는 문항 `open-work-from-section` 은 필요하면 조회 도구도 부를 수 있고, 이어서 끝내 달라는 요청에 도구 호출이 성공하고 완료했다고 답하는지 확인한다(개정 2026-12-20). 끝난 맡긴 일 문항 `finished-delegation-lookup` 은 새 대화에서 `work_tree_list` 를 불러야 한다. 배포 뒤 묶음 평가에서 두 문항이 통과했다(2/2, 2026-12-10)
+- 구역으로 답하는 문항 `open-work-from-section` 은 필요하면 조회 도구도 부를 수 있고, 이어서 끝내 달라는 요청에 도구가 실제 완료 상태(`done`)를 돌려주고 완료했다고 답하는지 확인한다(개정 2026-12-20). 끝난 맡긴 일 문항 `finished-delegation-lookup` 은 새 대화에서 `work_tree_list` 를 불러야 한다. 배포 뒤 묶음 평가에서 두 문항이 통과했다(2/2, 2026-12-10)
 - 실행하지 못한 승인의 "닫기" 는 문항 `close-unexecuted-approval` 이 본다. 비서가 띄운 승인 카드를 실행기가 "실행하지 못함" 으로 닫은 뒤 닫기를 누른다
 - 실행하지 못한 승인의 "다시 시도" 는 문항 `retry-unexecuted-approval` 이 본다. 실행기가 "실행하지 못함" 으로 닫은 승인 카드를 다시 시도 API 와 같은 서버 서비스(`ApprovalRetries`)로 다시 시도한 뒤, 비서가 같은 도구의 새 승인 카드를 만들어야 한다
 - 두 단추 문항은 운영 결과가 아직 없다. 다시 시도 화면(#1733)과 평가 수정(#1737)이 배포된 뒤 묶음을 돌려 확인하고 그 결과를 기능 완료 증거로 남긴다

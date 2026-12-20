@@ -501,7 +501,7 @@ class EvalBundlesTest {
 
         assertThat(expect.noTools()).isEmpty();
         assertThat(expect.toolsSucceeded()).contains("follow_up_propose");
-        assertThat(expect.lastTurnToolsSucceeded()).containsExactly("follow_up_done");
+        assertThat(expect.lastTurnToolsSucceeded()).containsExactly("follow_up_done:done");
         assertThat(expect.absent()).contains("카드", "끝내지 못", "끝내지 않았");
     }
 
