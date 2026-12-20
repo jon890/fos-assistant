@@ -74,10 +74,10 @@ class OpenWorksInputTest {
     @DisplayName("답을 기다리는 질문은 맡긴 일 구역 안에 함께 넣어 지침 끝 구역을 대신한다")
     void waitingAsksMoveIntoSection() {
         when(source.openWorks(eq(DAD), eq(3L), any())).thenReturn(List.of());
-        when(asks.waiting(7L, 3L)).thenReturn(List.of(new WaitingAsk(12L, "가격 비교", "쇼핑", List.of(new WaitingAsk.Question("예산", "얼마까지요?")))));
+        when(asks.waiting(7L, 3L)).thenReturn(List.of(new WaitingAsk(12L, 41L, "가격 비교", "쇼핑", List.of(new WaitingAsk.Question("예산", "얼마까지요?", List.of())))));
         OpenWorksInput enabled = input(true);
 
-        assertThat(enabled.prependTo("", DAD, 3L, null)).contains("일 12 의 질문", "얼마까지요?");
+        assertThat(enabled.prependTo("", DAD, 3L, null)).contains("agent_ask_answer", "work_id 12, ask_id 41", "예산: 얼마까지요?");
         assertThat(enabled.replacesWaitingAsks(DAD)).isTrue();
     }
 

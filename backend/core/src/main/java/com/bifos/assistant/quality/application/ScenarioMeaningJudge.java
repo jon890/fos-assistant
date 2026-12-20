@@ -20,7 +20,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 시나리오 단계의 답이 기대한 뜻인지 도구 없는 모델 호출 한 번으로 판정한다(docs/features/admin/scenario-checks/flow.md 의 "실행 한 번의 흐름"). */
+/** 시나리오 단계나 평가 묶음 문항의 답이 기대한 뜻인지 도구 없는 모델 호출 한 번으로 판정한다(docs/features/admin/scenario-checks/flow.md 의 "실행 한 번의 흐름"). */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -49,7 +49,7 @@ class ScenarioMeaningJudge {
         try {
             return Optional.of(judge(qualityRunId, evaluation, agent, expectedMeaning, answer));
         } catch (JudgeFailed ex) {
-            log.warn("시나리오 단계의 뜻을 판정하지 못했다 runId={}", qualityRunId, ex);
+            log.warn("답의 뜻을 판정하지 못했다 runId={}", qualityRunId, ex);
             return Optional.empty();
         }
     }

@@ -40,7 +40,6 @@ export type WorkPlan = {
   questions: WorkPlanQuestion[];
   known: string[];
   steps: WorkPlanStep[];
-  purchaseApprovalRequired?: boolean;
 };
 
 /** 「고칠게요」 로 보내는 고르던 조건 하나다. 서버의 `PlanChoice` 와 같은 모양이다 */
@@ -110,7 +109,7 @@ export function currentChoices(
   return Object.fromEntries(picked);
 }
 
-/** 질문마다 값이 정해졌는가. 정해져야 「이대로 시작」 을 누를 수 있다(spec REQ6) */
+/** 질문마다 값이 정해졌는가. 정해져야 「조건 보내기」 를 누를 수 있다(spec REQ6) */
 export function planReady(
   questions: readonly WorkPlanQuestion[],
   choices: PlanChoices,
@@ -164,9 +163,6 @@ export function safeWorkPlan(value: unknown): WorkPlan | null {
   if (steps.length === 0) return null;
   return {
     state,
-    ...(row.purchaseApprovalRequired === true
-      ? { purchaseApprovalRequired: true }
-      : {}),
     plannedAt: row.plannedAt,
     expiresAt: row.expiresAt,
     questions: list(row.questions).flatMap((item) => {

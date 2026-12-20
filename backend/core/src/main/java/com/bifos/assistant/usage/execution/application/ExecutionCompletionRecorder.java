@@ -80,6 +80,17 @@ public class ExecutionCompletionRecorder {
     /** 최종 실패 결과의 사용량과 실제 모델을 보존하며 FAILED 와 오류 코드를 함께 남긴다. */
     public AgentExecution fail(
         AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, String errorCode) {
+        return fail(execution, agent, result, requested, errorCode, null);
+    }
+
+
+    /**
+     * 최종 실패 결과를 남기고, 멈추기 전까지 받은 답을 같은 저장에서 적는다. 다른 에이전트에게 맡긴 실행이 쓴다. 길이를 자르는 것은 부르는 쪽이 한다.
+     *
+     * @param outputText 실행 줄의 {@code output_text} 에 적을 답. null 이면 적지 않는다
+     */
+    public AgentExecution fail(
+        AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, String errorCode, String outputText) {
         if (result == null) {
             return fail(execution, errorCode);
         }
@@ -95,6 +106,7 @@ public class ExecutionCompletionRecorder {
             costs.estimate(provider, model, usage, agent.costMode()),
             errorCode,
             clock.instant());
+        outputs.record(execution, outputText);
         return finished(executions.save(execution));
     }
 

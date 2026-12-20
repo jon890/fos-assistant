@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.execution.infra;
 
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Instant;
 
 /**
@@ -11,6 +12,9 @@ import java.time.Instant;
 public interface DelegatedAskRow {
 
     Long getExecutionId();
+
+
+    ExecutionStatus getExecutionStatus();
 
 
     Long getUserId();

@@ -22,7 +22,7 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
     /** 같은 차례에서 화면을 받은 뒤 생긴 미응답 질문을 찾는다. */
     @Query("""
             select count(e) > 0 from AgentExecution e
-            where e.userId = :userId and e.ask.askedAt >= :since and e.ask.answeredAt is null and e.ask.text is not null
+            where e.userId = :userId and e.status <> 'FAILED' and e.ask.askedAt >= :since and e.ask.answeredAt is null and e.ask.text is not null
               and ((:subtaskId is not null and e.subtaskId = :subtaskId)
                 or (e.subtaskId is null and (e.id = :rootId or e.rootExecutionId = :rootId)))
             """)
@@ -50,7 +50,7 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
     @Query(value = """
             select e.id from agent_execution e join delegated_subtask s on e.subtask_id = s.id
             join conversation c on c.id = e.conversation_id and c.user_id = e.user_id and c.deleted_at is null
-            where e.user_id = :userId and e.asked_at >= s.queued_at and e.ask_notified_at is null
+            where e.user_id = :userId and e.status <> 'FAILED' and e.asked_at >= s.queued_at and e.ask_notified_at is null
                 and e.ask_answered_at is null and e.ask_text is not null
                 and s.status in ('RUNNING', 'WAITING', 'PAUSED', 'BROWSER_WAIT')
             order by e.id
@@ -62,14 +62,14 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             update agent_execution set ask_text = :text, ask_key_id = :keyId, ask_answered_at = :at
-            where id = :id and asked_at is not null and ask_answered_at is null and ask_text is not null
+            where id = :id and status <> 'FAILED' and asked_at is not null and ask_answered_at is null and ask_text is not null
             """, nativeQuery = true)
     int answer(@Param("id") Long executionId, @Param("text") String text, @Param("keyId") Long keyId, @Param("at") Instant at);
 
 
     /** 그 하위 작업에 딸린 실행(자신과 그 안에서 맡긴 실행)이 올린 질문이다. 올린 순서다. */
     @Query(value = """
-            select e.id as executionId, e.userId as userId, e.conversationId as conversationId, e.subtaskId as subtaskId,
+            select e.id as executionId, e.status as executionStatus, e.userId as userId, e.conversationId as conversationId, e.subtaskId as subtaskId,
                    p.subtaskId as parentSubtaskId, e.parentExecutionId as parentExecutionId, e.agentId as agentId,
                    e.hermesSessionId as hermesSessionId, e.runtimeSessionId as runtimeSessionId, e.ask.text as text, e.ask.keyId as keyId,
                    e.ask.askedAt as askedAt, e.ask.notifiedAt as notifiedAt, e.ask.answeredAt as answeredAt
@@ -82,7 +82,7 @@ public interface DelegatedAskRepository extends Repository<AgentExecution, Long>
 
     /** 그 번호들 가운데 질문을 올린 실행이다. 카드가 읽는다. */
     @Query(value = """
-            select e.id as executionId, e.userId as userId, e.conversationId as conversationId, e.subtaskId as subtaskId,
+            select e.id as executionId, e.status as executionStatus, e.userId as userId, e.conversationId as conversationId, e.subtaskId as subtaskId,
                    p.subtaskId as parentSubtaskId, e.parentExecutionId as parentExecutionId, e.agentId as agentId,
                    e.hermesSessionId as hermesSessionId, e.runtimeSessionId as runtimeSessionId, e.ask.text as text, e.ask.keyId as keyId,
                    e.ask.askedAt as askedAt, e.ask.notifiedAt as notifiedAt, e.ask.answeredAt as answeredAt

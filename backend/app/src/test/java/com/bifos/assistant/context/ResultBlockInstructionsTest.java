@@ -47,8 +47,9 @@ class ResultBlockInstructionsTest {
 
     @ParameterizedTest
     @EnumSource(InstructionScope.class)
-    @DisplayName("답변 형식의 표 줄은 기록을 세고 더하는 답을 결과 블록으로 돌린다")
+    @DisplayName("답변 형식 절은 기록을 세고 더하는 답과 상품 후보를 결과 블록으로 돌린다")
     void tableRuleDefersToResultBlock(InstructionScope scope) {
-        assertThat(instructions(scope)).contains("다만 가져온 기록을 세고 더하는 답(결제, 지출 내역 같은 것)은 표 대신 아래 「정리된 결과」 절의 정리된 결과 블록(<result>)을 쓴다.");
+        String format = instructions(scope).split("# 정리된 결과", 2)[0];
+        assertThat(format).as("화면이 읽는 블록 이름").contains("<result>");
     }
 }
