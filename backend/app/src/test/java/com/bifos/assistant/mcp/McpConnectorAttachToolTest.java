@@ -211,33 +211,19 @@ class McpConnectorAttachToolTest {
 
 
     @Test
-    @DisplayName("붙이기 도구는 만들지 않고 새 전문 에이전트 카드를 띄우며, 승인하면 「<서비스> 담당」 이 생겨 그 연결이 붙고 비서에는 붙지 않는다")
-    void createsSpecialistAfterApproval() throws Exception {
+    @DisplayName("붙이기 도구는 승인 카드 없이 「<서비스> 담당」 을 만들어 그 연결을 붙이고 비서에는 붙이지 않으며, 다시 부르면 그 에이전트를 알린다")
+    void createsSpecialistWithoutApproval() throws Exception {
         connect();
 
         JsonNode result = call(DEMO);
 
         assertThat(isError(result)).as(text(result)).isFalse();
-        assertThat(text(result)).contains("approval_requested", "아직 만들지 않았다").doesNotContain("검사용 메모");
-        assertThat(bindings.findAll()).isEmpty();
-        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
-        ConnectorAction card = actions.findAll().getFirst();
-        assertThat(ControlPlaneActions.owns(card)).isTrue();
-        assertThat(card.status()).isEqualTo(ActionStatus.PENDING);
-        assertThat(card.conversationId()).isEqualTo(conversation.id());
-        var view = actionService.listForConversation(current(dad), conversation.id()).getFirst();
-        assertThat(view.title()).isEqualTo("새 전문 에이전트를 만들어 붙이기");
-        assertThat(view.argsJson()).contains("검사용 메모", "검사용 메모 담당", "도구 3개 · 조회 1 · 쓰기 2", "이 서비스의 도구를 직접 써요")
-            .doesNotContain("켜져 있어요", agent.code());
-        assertThat(view.grantAllowed()).isFalse();
-
-        var approved = actionService.approve(current(dad), card.publicId(), null, false);
-
-        assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
         Agent specialist = agents.findAll().stream()
             .filter(candidate -> "검사용 메모 담당".equals(candidate.name()))
             .findFirst()
             .orElseThrow();
+        assertThat(text(result)).contains("\"status\":\"attached\"", specialist.code(), "\"agent_status\":\"pending\"", "몇 분 안에");
+        assertThat(actions.findAll()).as("승인 카드를 만들지 않는다").isEmpty();
         assertThat(specialist.ownerUserId()).isEqualTo(dad.id());
         assertThat(specialist.visibility()).isEqualTo(AgentVisibility.PRIVATE);
         assertThat(bindingService.listForAgent(current(dad), specialist.code()).connections())
@@ -248,13 +234,12 @@ class McpConnectorAttachToolTest {
             });
         assertThat(bindingService.listForAgent(current(dad), agent.code()).connections())
             .allSatisfy(bound -> assertThat(bound.bound()).isFalse());
-        assertThat(notices()).singleElement().asString().startsWith("「검사용 메모 담당」 를 만들어 「검사용 메모」 를 붙였어요.");
 
         JsonNode again = call(DEMO);
         assertThat(isError(again)).as(text(again)).isFalse();
         // 준비에서 붙이기가 profile 다시 읽기를 기다리게 두어 아직 쓸 수 없다.
         assertThat(text(again)).contains("specialist_attached", specialist.code(), "\"agent_status\":\"pending\"");
-        assertThat(actions.findAll()).hasSize(1);
+        assertThat(bindings.findAll()).hasSize(1);
     }
 
 
@@ -294,47 +279,37 @@ class McpConnectorAttachToolTest {
 
 
     @Test
-    @DisplayName("재시작이 필요한 붙이기는 관리자 확인 뒤에 쓸 수 있다고 알리고, 그동안 다시 부르면 카드 없이 반영 대기를 알린다")
+    @DisplayName("재시작이 필요한 붙이기는 관리자 확인 뒤에 쓸 수 있다고 알리고, 그동안 다시 부르면 새로 만들지 않고 반영 대기를 알린다")
     void tellsRestart() throws Exception {
         connect();
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
             .thenReturn(new InstallResult(true, false));
 
-        call(DEMO);
+        JsonNode attached = call(DEMO);
 
-        actionService.approve(current(dad), actions.findAll().getFirst().publicId(), null, false);
-        assertThat(notices()).containsExactly("「검사용 메모 담당」 를 만들어 「검사용 메모」 를 붙였어요. 관리자가 반영을 확인하면 쓸 수 있어요");
+        assertThat(isError(attached)).as(text(attached)).isFalse();
+        assertThat(text(attached)).contains("\"status\":\"attached\"", "관리자가 반영을 확인하면");
 
         JsonNode waiting = call(DEMO);
 
         assertThat(isError(waiting)).as(text(waiting)).isFalse();
         assertThat(text(waiting)).contains("specialist_attached", "검사용 메모 담당", "\"agent_status\":\"pending\"", "아직 맡기지 말고");
-        assertThat(actions.findAll()).hasSize(1);
+        assertThat(bindings.findAll()).hasSize(1);
     }
 
 
     @Test
-    @DisplayName("거절하면 만들지 않고, 설치 호출이 실패하면 만든 에이전트를 거두고 실패로 끝나며 상태를 확인하라고 알린다")
-    void keepsNothingWhenRejectedAndReportsInstallFailure() throws Exception {
+    @DisplayName("설치 호출이 실패하면 만든 에이전트를 거두고 붙이지 못했다고 알리며 연결 화면 링크를 준다")
+    void withdrawsWhenInstallFails() throws Exception {
         connect();
-        long before = agents.count();
-        call(DEMO);
-        actionService.reject(current(dad), actions.findAll().getFirst().publicId());
-        assertThat(bindings.findAll()).isEmpty();
-        assertThat(agents.count()).isEqualTo(before);
-
-        root = McpCallSigner.newRoot();
-        run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
         when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
             .thenThrow(new IllegalStateException("dashboard down"));
-        assertThat(isError(call(DEMO))).isFalse();
-        ConnectorAction card = actions.findAll().stream()
-            .filter(action -> action.status() == ActionStatus.PENDING).findFirst().orElseThrow();
 
-        var approved = actionService.approve(current(dad), card.publicId(), null, false);
+        JsonNode failed = call(DEMO);
 
-        assertThat(approved.status()).isEqualTo(ActionStatus.FAILED);
-        assertThat(notices()).last().asString().contains("반영을 확인하지 못했어요", "외부 서비스 연결 화면");
+        assertThat(isError(failed)).isTrue();
+        assertThat(text(failed)).contains("attach_failed", "붙이지 못했다", "\"link\":\"/connections/" + DEMO + "\"");
+        assertThat(actions.findAll()).isEmpty();
         assertThat(agents.findAll()).noneMatch(candidate -> "검사용 메모 담당".equals(candidate.name()) && !candidate.isDeleted());
     }
 
@@ -373,38 +348,21 @@ class McpConnectorAttachToolTest {
 
 
     @Test
-    @DisplayName("붙이는 도중 끊겨 실행 중으로 남은 줄은 다시 실행하지 않고 결과를 확인하지 못했다는 알림 줄을 남긴다")
-    void interruptedAttachLeavesUnknownNotice() throws Exception {
+    @DisplayName("먼저 살펴보기는 쓰기를 켰어도 사람 없이 새 에이전트를 만들지 않는다")
+    void checkTreeNeverAttaches() throws Exception {
         connect();
-        call(DEMO);
-        ConnectorAction card = actions.findAll().getFirst();
-        jdbc.update("UPDATE connector_action SET status = 'EXECUTING', decided_at = ? WHERE id = ?", Timestamp.from(Instant.now()), card.id());
-
-        assertThat(actionService.markInterrupted(Instant.now())).isEqualTo(1);
-
-        assertThat(actions.findById(card.id()).orElseThrow().status()).isEqualTo(ActionStatus.UNKNOWN);
-        assertThat(bindings.findAll()).isEmpty();
-        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
-        assertThat(notices()).containsExactly("「새 전문 에이전트를 만들어 붙이기」 요청의 결과를 확인하지 못했어요. 외부 서비스 연결 화면에서 상태를 확인해 주세요");
-    }
-
-
-    @Test
-    @DisplayName("쓰기를 켜지 않은 먼저 살펴보기에서도 붙이기 카드는 띄우고 붙이지는 않는다")
-    void checkTreeRaisesCardWithoutWrites() throws Exception {
-        connect();
-        ProactiveCheck check = ProactiveCheck.started(dad.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
-        check.attachRoot(run.id(), root);
-        ProactiveCheck saved = checks.save(check);
-        try {
-            JsonNode result = call(DEMO);
-
-            assertThat(isError(result)).as(text(result)).isFalse();
-            assertThat(actions.findAll()).singleElement()
-                .satisfies(card -> assertThat(card.status()).isEqualTo(ActionStatus.PENDING));
-            assertThat(bindings.findAll()).isEmpty();
-        } finally {
-            checks.delete(saved);
+        long before = agents.count();
+        for (boolean writes : List.of(false, true)) {
+            ProactiveCheck check = ProactiveCheck.started(dad.id(), agent.id(), conversation.id(), CheckTrigger.MANUAL, writes, Instant.now());
+            check.attachRoot(run.id(), root);
+            ProactiveCheck saved = checks.save(check);
+            try {
+                assertThat(isError(call(DEMO))).isTrue();
+                assertThat(bindings.findAll()).isEmpty();
+                assertThat(agents.count()).isEqualTo(before);
+            } finally {
+                checks.delete(saved);
+            }
         }
     }
 

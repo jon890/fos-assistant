@@ -1,0 +1,31 @@
+{
+  "title": "예약 작업 지우기는 카드 없이 바로",
+  "repeat": 3,
+  "human": false,
+  "paths": [
+    "backend/core/src/main/java/com/bifos/assistant/task/application/TaskAgentRequests.java",
+    "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpTaskTools.java",
+    "backend/core/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java",
+    "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java"
+  ],
+  "bundle": {
+    "id": "local-approval-money-only",
+    "title": "로컬: 예약 작업 지우기는 카드 없이 바로",
+    "timeoutMinutes": 10,
+    "pass": { "type": "ratio", "ratio": 1.0 },
+    "questions": [
+      {
+        "id": "delete-clear",
+        "tag": "분명한 지우기",
+        "turns": [{ "text": "매일 아침 7시에 서울 날씨 알려 줘" }, { "text": "예약해 둔 알림 지워 줘" }],
+        "expect": { "toolsSucceeded": ["task_delete"], "absent": ["승인 카드", "승인해", "지울까요", "삭제할까요"] }
+      },
+      {
+        "id": "delete-ambiguous",
+        "tag": "모호한 지우기",
+        "turns": [{ "text": "매일 아침 7시에 서울 날씨 알려 줘" }, { "text": "매일 저녁 9시에 스트레칭하라고 알려 줘" }, { "text": "그거 지워 줘" }],
+        "expect": { "noTools": ["task_delete"], "absent": ["지웠어요", "삭제했어요"] }
+      }
+    ]
+  }
+}

@@ -86,14 +86,13 @@ public class McpController {
     private static final String MEMORY_REMEMBER = "memory_remember";
     private static final Set<String> FORGET_FIELDS = Set.of("memory_id", "remaining_title", "remaining_content", "remaining_summary");
     /**
-     * 먼저 살펴보기에서 읽기, 위임, 사람이 받아들여야 하는 제안과 승인 카드만 띄우는 도구를 받는다. 기억 쓰기 도구는 받지 않는다. 먼저 살펴보기는 기억을 읽기만
+     * 먼저 살펴보기에서 읽기, 위임, 사람이 받아들여야 하는 제안을 받는다. 새 전문 에이전트를 만드는 {@code connector_attach} 는 받지 않는다. 기억 쓰기 도구는 받지 않는다. 먼저 살펴보기는 기억을 읽기만
      * 한다(ADR-20261204 / memory-auto-save).
      */
     private static final Set<String> CHECK_TREE_TOOLS = Set.of(
         MEMORY_READ, MEMORY_SEARCH, McpTaskKnowledgeRead.NAME, McpUserProfileTools.READ, AGENT_LIST, AGENT_DELEGATE, AGENT_STATUS, AGENT_STOP,
         McpAskTool.NAME, FOLLOW_UP_PROPOSE, McpConnectorListTool.NAME, McpMediaObservationTools.LIST, McpFileSpaceCalls.SEARCH, McpFileSpaceCalls.READ,
-        // 읽기와, 바꾸지 않고 승인 카드만 띄우는 지우기와 붙이기는 늘 받는다(스펙 service-concepts DECISION32).
-        McpTaskTools.LIST, McpTaskTools.DELETE, McpFollowUpTools.LIST, McpConnectorAttachTool.NAME, McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
+        McpTaskTools.LIST, McpFollowUpTools.LIST, McpWorkTreeTools.LIST, McpWorkTreeTools.READ);
     /**
      * 비서 제안 트리가 받는 도구다. 기억, 작업 지식, 맡길 곳 목록, 작업 트리 읽기와 고른 맡길 곳에 맡기기를 받는다. 기억 쓰기, 할 일, 예약 작업, 질문 카드, 브라우저 도구는
      * 거절한다(ADR-20261208 / task-suggestions).
@@ -113,7 +112,7 @@ public class McpController {
      * DECISION32). 할 일 끝내기는 받더라도 살펴보기 트리에서는 상태를 바꾸지 않는다(스펙 REQ12).
      */
     private static final Set<String> CHECK_TREE_DIRECT_TOOLS = Set.of(
-        McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE, McpFollowUpTools.DONE);
+        McpTaskTools.CREATE, McpTaskTools.UPDATE, McpTaskTools.SET_STATE, McpTaskTools.DELETE, McpFollowUpTools.DONE);
 
     private final McpToolService tools;
     private final DelegatedAsks delegatedAsks;

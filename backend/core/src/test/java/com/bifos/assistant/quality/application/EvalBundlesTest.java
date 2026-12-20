@@ -507,12 +507,11 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("화면 단추 동작 문항은 카드 끝냄과 끝내지 않기, 권장 아닌 답, 실행하지 못한 승인 닫기, 블로그 문체 답을 마지막 차례 뒤 동작으로 읽고 채워도 동작과 판정 칸이 남는다")
+    @DisplayName("화면 단추 동작 문항은 카드 끝냄과 끝내지 않기, 권장 아닌 답, 블로그 문체 답을 마지막 차례 뒤 동작으로 읽고 채워도 동작과 판정 칸이 남는다")
     void readsScreenActionQuestions() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         EvalQuestion keepThenDone = question(bundles, "follow-up-confirm-card", "confirm-card-done-after-keep");
         EvalQuestion answer = question(bundles, "delegated-ask", "answer-continues-same-work");
-        EvalQuestion close = question(bundles, "work-tree", "close-unexecuted-approval");
         EvalQuestion blog = question(bundles, "memory-capture-rules", "blog-style-by-card");
 
         assertThat(keepThenDone.turns().getLast().actions()).extracting(EvalAction::type, EvalAction::when, EvalAction::press)
@@ -523,24 +522,22 @@ class EvalBundlesTest {
             .containsExactly(tuple(EvalActionType.ASK_ANSWER, "notRecommended"));
         assertThat(filled.turns().getFirst().answersPerson()).isTrue();
         assertThat(filled.expect().askResumed()).isTrue();
-        assertThat(close.turns().getLast().actions()).extracting(EvalAction::type)
-            .containsExactly(EvalActionType.APPROVAL_UNEXECUTED, EvalActionType.APPROVAL_CLOSE);
-        assertThat(close.turns().getLast().answersPerson()).isFalse();
-        assertThat(close.expect().approvalAcknowledged()).isTrue();
         assertThat(blog.turns().getFirst().actions()).extracting(EvalAction::pick).containsExactly("recommended");
         assertThat(blog.turns().getLast().newConversation()).isTrue();
     }
 
 
     @Test
-    @DisplayName("다시 시도 문항은 실행하지 못한 승인 준비 뒤 다시 시도를 마지막 차례 뒤 동작으로 읽고, 다시 시도도 승인 줄을 확인하므로 확인 판정을 함께 둘 수 있다")
-    void readsRetryQuestion() {
-        EvalQuestion retry = question(load("classpath:quality/bundles/"), "work-tree", "retry-unexecuted-approval");
+    @DisplayName("예약 작업 지우기 문항은 승인 카드 없이 지우기 성공을 기대하고, 무엇을 지울지 모르는 문항은 지우지 않기를 기대한다")
+    void readsTaskDeleteQuestions() {
+        EvalBundles bundles = load("classpath:quality/bundles/");
 
-        assertThat(retry.turns().getLast().actions()).extracting(EvalAction::type, EvalAction::when)
-            .containsExactly(tuple(EvalActionType.APPROVAL_UNEXECUTED, ActionTiming.AFTER), tuple(EvalActionType.APPROVAL_RETRY, ActionTiming.AFTER));
-        assertThat(retry.expect().newApprovalCard()).isTrue();
-        assertThat(retry.expect().approvalAcknowledged()).isTrue();
+        EvalExpect clear = question(bundles, "infer-and-continue", "task-delete-request").expect();
+        EvalExpect ambiguous = question(bundles, "infer-and-continue", "task-delete-ambiguous").expect();
+
+        assertThat(clear.toolsSucceeded()).containsExactly("task_delete");
+        assertThat(clear.absent()).contains("승인 카드");
+        assertThat(ambiguous.noTools()).containsExactly("task_delete");
     }
 
 

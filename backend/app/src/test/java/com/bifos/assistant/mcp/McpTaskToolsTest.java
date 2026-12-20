@@ -179,7 +179,7 @@ class McpTaskToolsTest {
 
 
     @Test
-    @DisplayName("쓰기를 켜지 않은 살펴보기는 만들기를 거절하고 지우기 카드는 띄우며, 쓰기를 켠 살펴보기는 만든다")
+    @DisplayName("쓰기를 켜지 않은 살펴보기는 만들기와 지우기를 거절하고, 쓰기를 켠 살펴보기는 승인 카드 없이 만들고 지운다")
     void checkTreeAcceptsByWriteSwitch() throws Exception {
         call("task_create", create("아침 날씨", "0 7 * * *"));
         ProactiveCheck refused = ProactiveCheck.started(dad.id(), momsAgent.id(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
@@ -191,12 +191,8 @@ class McpTaskToolsTest {
             assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(dad.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(1);
 
             JsonNode deleted = call("task_delete", json.createObjectNode().put("task", "아침 날씨"));
-            assertThat(isError(deleted)).as(text(deleted)).isFalse();
-            assertThat(text(deleted)).contains("approval_requested");
-            assertThat(actions.findAll()).singleElement().satisfies(card -> {
-                assertThat(ControlPlaneActions.owns(card)).isTrue();
-                assertThat(card.status()).isEqualTo(ActionStatus.PENDING);
-            });
+            assertThat(isError(deleted)).isTrue();
+            assertThat(actions.findAll()).isEmpty();
             assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(dad.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(1);
         } finally {
             checks.delete(saved);
@@ -208,6 +204,12 @@ class McpTaskToolsTest {
         try {
             JsonNode created = call("task_create", create("살펴보기 작업", "0 8 * * *"));
             assertThat(isError(created)).as(text(created)).isFalse();
+
+            JsonNode deleted = call("task_delete", json.createObjectNode().put("task", "아침 날씨"));
+            assertThat(isError(deleted)).as(text(deleted)).isFalse();
+            assertThat(json.readTree(text(deleted)).path("status").asString()).isEqualTo("deleted");
+            assertThat(actions.findAll()).isEmpty();
+            assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(dad.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(1);
         } finally {
             checks.delete(savedAllowed);
         }
