@@ -47,7 +47,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * {@code file_space_read} 를 받는 트리를 확인한다(file-space-read 설계의 「쓸 수 있는 실행」, 스펙 DECISION17). 먼저 살펴보기 트리는 쓰기 도구를
- * 허용하지 않아도 읽기 도구로 넘기고, 비서 제안과 하루 정리, 프로필 처음 나누기 트리는 도구에 닿기 전에 거절한다.
+ * 허용하지 않아도 읽기 도구로 넘기고, 비서 제안과 일반 기억 정리도 받고, 권한 밖 기억을 읽는 실행만 격리한다.
  */
 class McpFileSpaceReadTreeTest {
     private static final CurrentUser OWNER = new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER);
@@ -89,23 +89,34 @@ class McpFileSpaceReadTreeTest {
 
 
     @Test
-    @DisplayName("비서 제안 트리는 file_space_read 를 거절하고 도구를 부르지 않는다")
-    void suggestTreeRefuses() {
+    @DisplayName("비서 제안 트리도 file_space_read 를 받는다")
+    void suggestTreeReads() {
         when(check.trigger()).thenReturn(CheckTrigger.TASK_SUGGEST);
 
-        assertThat(text(call())).isEqualTo("살펴보기 막힘");
-        verify(fileSpace, never()).read(any(), any(), any());
+        assertThat(text(call())).isEqualTo("읽음");
+        verify(fileSpace).read(any(), any(), any());
     }
 
 
     @Test
-    @DisplayName("하루 정리와 프로필 처음 나누기 트리는 file_space_read 를 거절하고 도구를 부르지 않는다")
+    @DisplayName("권한 밖 기억을 읽는 정리 및 프로필 처음 나누기 트리는 file_space_read 를 거절한다")
     void organizeTreesRefuse() {
         when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
         assertThat(text(call())).isEqualTo("정리 막힘");
         when(check.trigger()).thenReturn(CheckTrigger.PROFILE_SEED);
         assertThat(text(call())).isEqualTo("정리 막힘");
         verify(fileSpace, never()).read(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("기본 비서가 읽을 수 있는 영역만 정리하는 실행은 file_space_read 를 받는다")
+    void ordinaryOrganizeTreeReads() {
+        when(check.trigger()).thenReturn(CheckTrigger.MEMORY_ORGANIZE);
+        when(check.organizesAllAreas()).thenReturn(true);
+
+        assertThat(text(call())).isEqualTo("읽음");
+        verify(fileSpace).read(any(), any(), any());
     }
 
 

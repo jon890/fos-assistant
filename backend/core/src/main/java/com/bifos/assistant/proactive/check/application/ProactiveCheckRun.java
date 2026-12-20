@@ -207,7 +207,8 @@ class ProactiveCheckRun implements CheckTurn {
             return ProactiveCheckInstructions.KNOWLEDGE_SEED_RULES;
         }
         if (check.trigger() == CheckTrigger.MEMORY_ORGANIZE) {
-            return ProactiveCheckInstructions.MEMORY_ORGANIZE_RULES;
+            return ProactiveCheckInstructions.MEMORY_ORGANIZE_RULES
+                + (ProactiveCheckGuard.restrictedMemory(check) ? "\n- 전용 기억의 유출을 막으려고 이 실행은 기억 도구만 쓴다." : "");
         }
         if (check.trigger() == CheckTrigger.PROFILE_SEED) {
             return ProactiveCheckInstructions.PROFILE_SEED_RULES;
@@ -215,7 +216,7 @@ class ProactiveCheckRun implements CheckTurn {
         if (check.trigger() == CheckTrigger.TASK_SUGGEST) {
             return ProactiveCheckInstructions.TASK_SUGGEST_RULES;
         }
-        String base = ProactiveCheckInstructions.instructions(check.writesAllowed());
+        String base = ProactiveCheckInstructions.instructions();
         return event == null ? base : base + "\n" + ProactiveCheckInstructions.EVENT_RULES;
     }
 

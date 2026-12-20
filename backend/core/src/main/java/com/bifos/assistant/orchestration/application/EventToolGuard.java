@@ -5,7 +5,6 @@ import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.orchestration.application.dto.ShellArgs;
 import com.bifos.assistant.orchestration.application.dto.ToolGuardAnswer;
-import com.bifos.assistant.orchestration.application.port.ProactiveToolRefusals;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -23,11 +22,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 안전 목록 밖의 도구 호출 하나가 사건 살펴보기나 아침 브리핑 트리에서 왔는지 판정한다(ADR-20261105 / event-watch, ADR-20261130 /
- * morning-briefing).
+ * 실행 맥락에 따라 도구 호출의 안전 경계를 판정한다.
  *
- * <p>사람이 없는 실행(예약 작업, 먼저 살펴보기, 그 결과를 전하는 turn)의 그림 만들기와 Hermes 내장 위임, 되묻기도 여기서 막는다
- * (ADR-20261119 / image-gen-defaults, 스펙 open-agent-tools DECISION23). 사건 살펴보기 트리는 셸 계열만 허용하고 나머지는 막는다. 실행을 찾지 못한 호출은 Control Plane 밖에서 연 session 이라 이 판정으로 막지 않는다.
+ * <p>사람이 없는 실행은 되묻기를 받지 않는다. 일반 도구는 허용하며 다른 에이전트 전용 기억을 읽는 정리 실행은 외부로 기억을 보내지 못하도록 격리한다.
  *
  * <p>순서는 {@code docs/features/proactive/proactive/design.md} 의 「사건 실행의 도구 판정」 이 갖는다. 자식 등록, 루트 session 에서 도는 실행,
  * 점검 대화, 그 profile 에서 도는 사건 살펴보기를 차례로 본다. 사건 실행은 점검 대화에서만 돌기 때문에, 도는 실행으로 풀린 보통 대화와
@@ -46,34 +43,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class EventToolGuard {
 
-    /** 맡길 일 탭의 비서 제안 트리에서 막을 때 모델이 받는 글이다. 맡은 전문 에이전트의 셸과 브라우저 조작도 여기서 막힌다(ADR-20261208 / task-suggestions). */
-    static final ToolFailureText SUGGEST_MESSAGE = ToolFailureText.alternative(
-        "이번 실행은 사람이 보지 않는 맡길 일 제안 고르기라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "기억 도구와 붙은 플러그인의 읽기 도구로 살펴본다");
-    /** 기억 작업(처음 채우기, 하루 정리) 트리에서 막을 때 모델이 받는 글이다(ADR-20261203 / personal-knowledge, ADR-20261204 / memory-job-runs). */
+    /** 권한 밖 기억을 읽는 정리 실행의 격리 경계다. */
     static final ToolFailureText MEMORY_JOB_MESSAGE = ToolFailureText.alternative(
-        "이번 실행은 사람이 보지 않는 기억 정리라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "기억 도구(memory_search, memory_read)로 살펴본다");
-    /**
-     * 안전 목록 가운데 바깥에 닿는 도구다. fos-ctx 가 session 마다 처음 한 번 묻는다. 다른 판정보다 앞에서 따로 답해 사건 살펴보기와 아침 브리핑의 웹 검색은
-     * 지금처럼 허용하고 기억 작업 트리에서만 막는다(설계 memory-capture-rules 의 「하루 정리 실행」).
-     */
+        "이번 실행은 전용 기억을 다루는 기억 정리라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "기억 도구(memory_search, memory_read)로 살펴본다");
+    /** fos-ctx 가 안전 목록의 바깥 도구를 session 마다 처음 한 번 묻는다. */
     static final Set<String> OUTWARD_SAFE_TOOLS = Set.of("web_search", "web_extract", "vision_analyze");
-    /**
-     * fos-ctx 가 안전 목록의 바깥 도구를 물을 때 서명하는 도구 호출 번호의 접두사다. 로컬 이미지를 읽는 {@code vision_analyze} 처럼 안전 목록 밖의 같은 이름 호출은 이
-     * 접두사가 없어 아래 보통 판정을 받는다.
-     */
+    /** 안전 목록의 바깥 도구를 물을 때 서명하는 도구 호출 번호의 접두사다. */
     static final String OUTWARD_CALL_PREFIX = "outward:";
-    /** 사람이 없는 실행에서 그림 만들기를 막을 때 모델이 받는 글이다(스펙 generated-image REQ14). */
-    static final ToolFailureText IMAGE_MESSAGE = ToolFailureText.askUser(
-        "이번 실행은 사람이 직접 부탁한 것이 아니라(예약 작업, 먼저 살펴보기, 그 결과를 전하는 실행) 그림을 만들 수 없다. "
-            + "다시 부르지 말고 결과에 그림은 만들지 못했다고 적는다. 사용자가 대화에서 직접 부탁하면 만들 수 있다.");
-    /** 사람이 없는 실행에서 Hermes 내장 위임과 되묻기를 막을 때 모델이 받는 글이다(스펙 open-agent-tools DECISION23). */
+    /** 사람이 없는 실행은 답을 받을 수 없다. */
     static final ToolFailureText UNATTENDED_MESSAGE = ToolFailureText.alternative(
-        "이번 실행은 사람이 없는 실행이라 이 도구를 쓸 수 없다. 다시 부르지 않는다.",
-        "다른 에이전트에 맡기려면 맡기기 도구(agent_delegate)를 쓰고, 사용자에게 물을 것은 결과에 적는다");
-    /** Hermes 내장 위임과 되묻기 도구 이름이다. 원본은 {@code hermes/tests/hermes_contract.py} 의 {@code delegation}, {@code clarify} toolset 이다. */
-    static final Set<String> UNATTENDED_BLOCKED_TOOLS = Set.of("delegate_task", "clarify");
-    /** Hermes 의 그림 만들기 도구다. 구독 한도를 쓰므로 사람이 연 실행에서만 부른다. */
-    static final String IMAGE_TOOL = "image_generate";
+        "이번 실행은 사람이 없는 실행이라 되물을 수 없다. 다시 부르지 않는다.", "사용자에게 물을 것은 결과에 적는다");
     /** 로그인 판단 실행의 도구 호출을 막을 때의 글이다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 설계 DECISION32). */
     static final ToolFailureText JUDGE_MESSAGE = ToolFailureText.alternative(
         "이번 실행은 로그인 화면 판단이라 도구를 쓸 수 없다. 다시 부르지 않는다.", "받은 화면 요약만 보고 JSON 하나로 답한다");
@@ -90,7 +69,6 @@ public class EventToolGuard {
     private final SessionOwnerResolver owners;
     private final RunWorkLogs shellLogs;
     private final LoginJudgeExecutions judges;
-    private final ProactiveToolRefusals refusals;
 
 
     /**
@@ -148,31 +126,39 @@ public class EventToolGuard {
 
 
     /**
-     * 바깥에 닿는 안전 목록 도구의 질의다. 풀린 실행이 기억 작업 트리나 비서 제안 트리면 막는다. 실행을 풀지 못했으면 그 profile 에서 하루 정리나 비서 제안이 도는 동안만 막는다. 그 밖은
-     * 모두 허용한다. 작업 기록에 남기지 않는다.
+     * 바깥에 닿는 안전 목록 도구의 질의다. 권한 밖 기억을 읽는 실행은 격리한다. 실행을 풀지 못했으면 기억 정리가 도는 동안 막는다. 작업 기록에 남기지 않는다.
      */
     private ToolGuardAnswer outward(String profileName, String rootSessionId, String sessionId) {
-        Optional<AgentExecution> execution = bindings.findByProfileNameAndSessionId(profileName, sessionId)
-            .filter(binding -> binding.rootSessionId().equals(rootSessionId))
-            .flatMap(binding -> executions.findById(binding.originExecutionId()))
-            .or(() -> {
-                List<AgentExecution> running = executions.findTop2ByHermesSessionIdAndStatusAndProfileName(
-                    rootSessionId, ExecutionStatus.RUNNING, profileName);
-                return running.size() == 1 ? Optional.of(running.get(0)) : Optional.empty();
-            });
-        if (execution.isPresent()) {
-            if (checks.memoryJobTree(execution.get())) {
-                return blocked(profileName, MEMORY_JOB_MESSAGE, "바깥 도구를 부른 실행이 기억 작업 트리다");
+        Optional<HermesSessionBinding> binding = bindings.findByProfileNameAndSessionId(profileName, sessionId);
+        if (binding.isPresent()) {
+            if (!binding.get().rootSessionId().equals(rootSessionId)) {
+                return blocked(profileName, UNRESOLVED_MESSAGE, "등록의 루트가 서명한 루트와 다르다");
             }
-            // 비서 제안은 기억과 붙은 플러그인만 읽는다. 웹 검색과 바깥 페이지 읽기도 막는다(ADR-20261208 / task-suggestions)
-            return checks.isSuggestTree(execution.get())
-                ? blocked(profileName, SUGGEST_MESSAGE, "바깥 도구를 부른 실행이 비서 제안 트리다")
-                : ToolGuardAnswer.allow();
+            Optional<AgentExecution> origin = executions.findById(binding.get().originExecutionId());
+            if (origin.isEmpty()) {
+                return blocked(profileName, UNRESOLVED_MESSAGE, "등록의 origin 실행이 없다");
+            }
+            return outwardFrom(profileName, origin.get());
         }
-        if (checks.organizeRunningOn(profileName) || checks.suggestRunningOn(profileName)) {
-            return blocked(profileName, UNRESOLVED_MESSAGE, "모르는 session 의 바깥 도구이고 그 profile 에서 하루 정리나 비서 제안이 돈다");
+        List<AgentExecution> running = executions.findTop2ByHermesSessionIdAndStatusAndProfileName(
+            rootSessionId, ExecutionStatus.RUNNING, profileName);
+        if (running.size() > 1) {
+            return blocked(profileName, UNRESOLVED_MESSAGE, "루트에서 도는 실행이 둘 이상이다");
+        }
+        if (running.size() == 1) {
+            return outwardFrom(profileName, running.getFirst());
+        }
+        if (checks.organizeRunningOn(profileName) || checks.profileSeedRunningOn(profileName)) {
+            return blocked(profileName, UNRESOLVED_MESSAGE, "모르는 session 의 바깥 도구이고 그 profile 에서 기억 정리가 돈다");
         }
         return ToolGuardAnswer.allow();
+    }
+
+
+    private ToolGuardAnswer outwardFrom(String profileName, AgentExecution execution) {
+        return checks.restrictedMemoryTree(execution)
+            ? blocked(profileName, MEMORY_JOB_MESSAGE, "바깥 도구를 부른 실행이 전용 기억 정리 트리다")
+            : ToolGuardAnswer.allow();
     }
 
 
@@ -202,28 +188,11 @@ public class EventToolGuard {
 
 
     private ToolGuardAnswer judge(String profileName, AgentExecution execution, String hermesTool, String via) {
-        if (checks.isEventTree(execution)) {
-            // 사건 실행이 더 받는 것은 셸 계열뿐이다. 호출은 작업 기록에 남고 실행이 끝나면 사용자에게 알린다.
-            if (RunWorkLogs.SHELL_TOOLS.contains(hermesTool)) {
-                return ToolGuardAnswer.allow();
-            }
-            return blocked(profileName, refusals.eventRefusal(), via + "가 사건 살펴보기 트리다");
+        if (checks.restrictedMemoryTree(execution)) {
+            return blocked(profileName, MEMORY_JOB_MESSAGE, via + "가 전용 기억을 읽는 정리 트리다");
         }
-        if (checks.isBriefingTree(execution)) {
-            return blocked(profileName, refusals.briefingRefusal(), via + "가 아침 브리핑 트리다");
-        }
-        if (checks.isSuggestTree(execution)) {
-            return blocked(profileName, SUGGEST_MESSAGE, via + "가 비서 제안 트리다");
-        }
-        if (checks.memoryJobTree(execution)) {
-            return blocked(profileName, MEMORY_JOB_MESSAGE, via + "가 기억 작업 트리다");
-        }
-        // 트리 루트로 본다. 사람이 없는 실행이 맡긴 하위 실행과 그 결과를 전하는 turn 도 여기서 막힌다.
-        if (UNATTENDED_BLOCKED_TOOLS.contains(hermesTool) && owners.unattendedTree(execution)) {
-            return blocked(profileName, UNATTENDED_MESSAGE, via + "가 사람이 없는 실행인데 " + hermesTool + " 을 부르려 했다");
-        }
-        if (IMAGE_TOOL.equals(hermesTool) && owners.unattendedTree(execution)) {
-            return blocked(profileName, IMAGE_MESSAGE, via + "가 사람이 없는 실행인데 그림을 만들려 했다");
+        if ("clarify".equals(hermesTool) && owners.unattendedTree(execution)) {
+            return blocked(profileName, UNATTENDED_MESSAGE, via + "가 사람이 없는 실행인데 되물으려 했다");
         }
         return ToolGuardAnswer.allow();
     }

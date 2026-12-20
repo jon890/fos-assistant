@@ -79,7 +79,7 @@
 | 결과 | JSON 배열. 항목마다 `id`, `title`, `connected`(내 연결 상태가 `READY` 인가. 확인 중인 `PENDING` 은 아직 연결되지 않은 것으로 본다), `thisAgent`, `link`. `thisAgent` 는 이 실행의 에이전트에 붙은 상태로 `none`(안 붙음), `ready`(바인딩이 `READY` 이고 재시작 대기가 아님, 지금 쓸 수 있다), `pending`(붙었지만 반영이나 관리자 확인을 기다린다) 중 하나다. 연결 화면의 "붙음" 과 "붙이는 중" 과 같은 나눔이다([`connector.md`](../../connectors/connector/flow.md)) |
 | `link` | `/connections/{id}`. 이 실행의 에이전트가 요청자가 주인인 비공개 에이전트면 `?agent=<code>` 를 붙인다(DECISION22) |
 | 넣지 않는 것 | 설명, 입력 칸, 도구 목록, 다른 에이전트의 바인딩, 사용 불가 항목(카탈로그에서 빠진 연결) |
-| 먼저 살펴보기 | 읽기 도구라 `CHECK_TREE_TOOLS` 에 넣는다 |
+| 먼저 살펴보기 | 읽기 도구를 받는다 |
 | 원본 | `ConnectorConnectionService.catalog(user)`. 이 실행의 에이전트는 `McpCaller.originExecution()` 의 에이전트다 |
 
 이 목록은 현재 제공하는 플러그인만 담는다. 예전 연결 기록은 외부 서비스 연결 화면에서 확인한다. 사이트 연결 요청은 목록에 해당 플러그인이 없어도 공식 웹 주소로 `service_connect` 를 불러 이어 간다.

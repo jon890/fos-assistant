@@ -179,25 +179,21 @@ class McpTaskToolsTest {
 
 
     @Test
-    @DisplayName("쓰기를 켜지 않은 살펴보기는 만들기를 거절하고 지우기 카드는 띄우며, 쓰기를 켠 살펴보기는 만든다")
-    void checkTreeAcceptsByWriteSwitch() throws Exception {
+    @DisplayName("살펴보기는 쓰기 허용 여부에 관계없이 작업을 만들고 승인이 필요한 지우기는 막는다")
+    void checkTreeAllowsCreateAndDeniesDelete() throws Exception {
         call("task_create", create("아침 날씨", "0 7 * * *"));
         ProactiveCheck refused = ProactiveCheck.started(dad.id(), momsAgent.id(), conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
         refused.attachRoot(run.id(), root);
         ProactiveCheck saved = checks.save(refused);
         try {
-            JsonNode created = call("task_create", create("살펴보기 작업", "0 8 * * *"));
-            assertThat(isError(created)).isTrue();
-            assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(dad.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(1);
+            JsonNode created = call("task_create", create("일반 살펴보기 작업", "0 8 * * *"));
+            assertThat(isError(created)).isFalse();
+            assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(dad.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(2);
 
             JsonNode deleted = call("task_delete", json.createObjectNode().put("task", "아침 날씨"));
-            assertThat(isError(deleted)).as(text(deleted)).isFalse();
-            assertThat(text(deleted)).contains("approval_requested");
-            assertThat(actions.findAll()).singleElement().satisfies(card -> {
-                assertThat(ControlPlaneActions.owns(card)).isTrue();
-                assertThat(card.status()).isEqualTo(ActionStatus.PENDING);
-            });
-            assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(dad.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(1);
+            assertThat(isError(deleted)).as(text(deleted)).isTrue();
+            assertThat(actions.findAll()).isEmpty();
+            assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(dad.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(2);
         } finally {
             checks.delete(saved);
         }

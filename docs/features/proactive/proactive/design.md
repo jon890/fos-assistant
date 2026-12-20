@@ -34,8 +34,8 @@
 | REQ5 | (PR2) 결과 블록에 새 칸을 두지 않는다. 알릴 메일은 「새로 알릴 것」 으로 판정된 `findings` 가운데 `topicKey` 가 입력의 식별자인 것이다. 사건 실행에서는 입력 밖 식별자의 발견을 새 까닭 `NOT_IN_EVENT` 의 「참고」 로 내린다(`FindingJudgement.withinEvent`). 그래서 답에 보이는 「새로 알릴 것」 과 알림의 수가 같고, 침묵 판정도 같은 수로 한다. 질문이나 출처 장애만 있는 실행은 답을 남기되 알림은 없다. 발견 상한이 5개라 한 실행이 알리는 메일도 5통까지이고 나머지 수는 `summary` 에 쓴다. 하나 이상이면 실행이 끝난 뒤 `EventCheckEnded` 사건을 받은 `EventWatchNotices` 가 알림 `EVENT_CHECK_REPORTED` 한 건(「새 메일 N건 중 M건 확인이 필요해요」, 제목 없음)을 점검 대화로 만든다. 답에 보일 메일 목록과 까닭, 원문 링크는 지시가 `findings` 한 칸씩 쓰게 하고 지금의 `CheckAnswerRenderer` 가 그린다. 제안은 지금의 `suggestions` 저장과 상한을 그대로 쓴다 |
 | REQ6 | (PR2) 실행이 끝난 시각이 서비스 시간대의 22시~07시면 알림을 만들지 않고 상태의 `deferred` 에 실행 수, 새 항목 수, 알릴 수를 더한다. 알릴 것이 없던 실행도 새 항목 수는 더한다. 07시 뒤 첫 확인에서 알릴 수가 1 이상이면 「밤사이 새 메일 N건 중 M건 확인이 필요해요」 한 건을 만들고 비운다. 다시 연결 알림은 조용한 시간에 내지 않고, 07시 뒤에도 실패가 이어지면 그 확인에서 낸다(결정 DECISION10) |
 | REQ7 | 상태의 `day`(서비스 시간대의 날짜)와 `runs` 로 바인딩마다 하루 사건 실행 수를 센다. 상한 `max-runs-per-day`(기본 12)에 닿으면 그날은 목록을 조회하지 않고 지점을 옮기지 않으며 마지막 결과를 `DAILY_LIMIT` 으로 적는다. 다음 날 첫 확인은 옮기지 않은 지점에서 받아 쌓인 메일을 함께 본다. 사용자의 하루 발화 상한(`assistant.task.max-runs-per-day`, ADR-079)도 예약 작업의 발화와 모델을 부른 사건 실행을 함께 센다. `TaskFiring` 도 같은 합으로 본다. 화면의 「오늘 상한 도달」 은 PR2 다 |
-| REQ8 | `EVENT` 살펴보기는 시작할 때 `writes_allowed` 를 에이전트 값과 상관없이 거짓으로 적는다. 그래서 지금의 읽기 경계가 플러그인 쓰기 도구를 거절하고, `follow_up_propose` 는 지금처럼 받는다 |
-| REQ9 | (PR3) 켜 둔 toolset 으로 시작을 막지 않는다. `ProactiveCheckReadiness.checkEvent` 는 설정 꺼짐(`DISABLED`)만 본다. 대신 fos-ctx 의 `pre_tool_call` 이 안전 목록 밖의 도구 호출마다 Control Plane 의 `POST /internal/hermes/tool-guard` 에 그 session 이 사건 실행 트리인지 묻고, 사건 실행 트리이거나 판정하지 못하면 막는다. 판정 plugin 이 그 profile 에 있는지는 깨울 때마다 대시보드의 설치 상태(`tool_guard`)로 본다. 아래 「사건 실행의 도구 판정」 이다. (PR1) 옛 방식은 읽기 경계의 toolset 목록만 받고 셸·파일·코드 실행 toolset 은 `isolated-execution-enabled` 가 참일 때만 받았다 |
+| REQ8 | 사건 실행은 승인 방식 none 의 플러그인 읽기와 쓰기를 받는다. 승인이 필요한 쓰기는 거절한다 |
+| REQ9 | 준비 판정은 설정 꺼짐만 보고 실행 중 도구와 권한은 EventToolGuard 및 도구별 판정이 지킨다. 셸 기록과 판정 plugin 확인은 유지한다 |
 | REQ10 | 기본은 꺼짐(`event_watch_enabled = false`)이다. 켜려면 그 에이전트에 붙은 연결의 바인딩과 연결이 `READY` 이고, manifest 가 `event_watch` 를 선언했고, 그 조회 도구의 선언이 `READ` 이고 승인 `none` 이어야 한다(살펴보기 트리가 승인 없이 부를 수 있는 도구). 같은 연결의 바인딩을 모두 잠근 뒤 다른 바인딩이 켜져 있으면 거절한다. (PR3) 켜기 조건에서 toolset 과 분야 지침 스킬을 뺐고, 판정 plugin 이 없으면 `TOOL_GUARD_MISSING` 으로 막는다 |
 | REQ13 | (PR3) 시작 전 점검(`ProactiveCheckReadiness.check`)에서 `SKILL_MISSING` 을 지운다. 입력의 첫 줄(`ProactiveCheckRun.OPENING`)은 스킬을 읽으라고 하지 않고, 스킬이 주던 공통 지침은 `ProactiveCheckInstructions.COMMON_RULES` 로 옮긴다. 커리어 분야에만 있던 규칙(영역 `study`·`position`·`trend`, 공고 마감 확인, 이력서 원문을 검색어에 넣지 않음)은 일반 원칙(영역은 모델이 정한 짧은 이름, 마감과 낡음은 `freshness`, 개인 이력 원문을 검색어에 넣지 않음)으로 바꿔 싣는다. 화면의 스킬 까닭 문구를 지운다 |
 | REQ11 | 조회가 실패하면 지점을 둔다. `credential_rejected` 와 `forbidden` 만 `failures` 를 늘린다. 동시 호출 한도나 Hermes 장애의 `unavailable` 은 다시 연결할 일이 아니라서다. (PR2) `failure-threshold`(기본 4, 한 시간)에 처음 닿을 때 알림 `EVENT_WATCH_FAILED`(「Gmail 다시 연결이 필요해요」) 한 건을 외부 서비스 연결 화면으로 낸다. 알림 표시는 상태의 `failureNotified` 다. 성공하면 `failures` 와 알림 표시를 비운다. 상태 응답의 `failing` 으로 화면이 다시 연결하라고 보인다 |
@@ -120,7 +120,7 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 | 도구 | 지금 길 |
 | --- | --- |
 | 붙은 플러그인 서버의 도구 | `connector-policy`. 살펴보기 트리는 읽기 도구만 받는다 |
-| Control Plane MCP 도구 | `_fos_ctx` 서명. 살펴보기 트리의 경계는 `McpController` 와 `AgentDelegationService` 가 건다. `agent_delegate` 는 살펴보기 트리에서 `CHECK_TARGET` 으로 거절된다. 아침 브리핑 트리만 판정 plugin 이 있는 전문 에이전트에 맡긴다([먼저 살펴보기](flow.md) 의 "아침 브리핑") |
+| Control Plane MCP 도구 | `_fos_ctx` 서명. 살펴보기 트리의 경계는 `McpController` 와 `AgentDelegationService` 가 건다. `agent_delegate` 는 판정 plugin 과 대상 권한, 위임 상한을 확인한다([먼저 살펴보기](flow.md) 의 "아침 브리핑") |
 | 첨부 원본 도구 | `attachment-inspect` |
 | `skill_manage` | 늘 막는다 |
 
@@ -130,20 +130,19 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 
 **hook 이 막는 경우.** Control Plane 이 `allow` 로 답하지 않았다(404 만 예외, 아래 「실패와 일관성」 의 배포 순서), 주소나 토큰이 없다, tool_call_id 가 없다, 무엇이든 예외가 났다. 예외는 hook 안에서 잡아 정해 둔 글로 막는다. callback 예외도 Hermes 가 막지만 그때는 예외 본문 일부가 모델에게 간다. 새 Control Plane 은 이 경로에서 404 를 내지 않는다. 판정 중의 어떤 예외든 200 의 `block` 으로 답하고, 본문을 읽지 못하거나 서명이 틀리면 다른 거절과 같은 `TOOL_GUARD_REJECTED`(403)다.
 
-**session 없는 호출의 예외는 Hermes 업그레이드 PR3 에서 제거했다.** v0.21.6 은 코드 실행 안 호출에 `task_id` 만 넘겨 통과시켰지만, 현재 기준은 RPC 와 상주 kernel 모두 `session_id` 를 넘긴다. `tool_call_id` 는 비므로 fos-ctx 가 `code-exec:` 번호를 만들어 Control Plane 에 묻는다. 보통 대화는 통과하고 사건 실행 트리는 막힌다. 안전 목록 밖 호출에 session 이 없으면 막는다. 현재 계약은 [fos-ctx README](../../../../hermes/plugins/fos-ctx/README.md) 가 갖는다.
+**session 없는 호출의 예외는 Hermes 업그레이드 PR3 에서 제거했다.** v0.21.6 은 코드 실행 안 호출에 `task_id` 만 넘겨 통과시켰지만, 현재 기준은 RPC 와 상주 kernel 모두 `session_id` 를 넘긴다. `tool_call_id` 는 비므로 fos-ctx 가 `code-exec:` 번호를 만들어 Control Plane 에 묻는다. 실행을 풀고 도구별 안전 경계를 따른다. 안전 목록 밖 호출에 session 이 없으면 막는다. 현재 계약은 [fos-ctx README](../../../../hermes/plugins/fos-ctx/README.md) 가 갖는다.
 
 **Control Plane 의 판정(`EventToolGuard.decide`).** 서명을 확인한 profile, 루트 session, session 으로 이 순서로 본다.
-사건 실행 트리의 셸 계열(`terminal`, `process_manage`, 파일 읽기와 쓰기, `execute_code`)은 open-agent-tools PR3 부터 막지 않고 통과시킨다. 아래 "막는다" 는 그 밖의 도구(위임, 되묻기, 원격 연결 등)에 해당한다.
-1 과 2 에서 실행을 찾아 통과시키기 전에 한 가지를 더 본다. 도구가 `image_generate` 이고 그 실행의 트리 루트가 사람이 없는 실행이면 막는다. 규칙은 [비서가 만든 이미지](../../chat/generated-image/flow.md) 의 "사람이 없는 실행" 이 갖는다.
+실행을 찾으면 권한 밖 기억을 읽는 실행의 외부 도구와 사람이 없는 실행의 되묻기를 막고, 셸 계열은 기록을 남긴 뒤 통과시킨다.
 
-1. session 의 자식 등록(`hermes_session_binding`)이 있으면 그 origin 실행의 트리 루트가 사건 살펴보기면 막고, 아니면 통과다. 등록의 루트가 서명한 루트와 다르면 막는다
-2. 등록이 없으면 루트 session 에서 그 profile 로 도는 실행을 찾는다. 하나면 그 트리 루트가 사건 살펴보기일 때 막고, 아니면 통과다. 실행 줄은 대화의 루트 session 을 적으므로 압축 교체된 session 도 여기서 풀린다. 둘 이상이면 막는다
-3. 도는 실행이 없으면 루트나 session 이 점검 대화의 session 일 때 막는다. 점검 대화에서 끝난 실행의 뒤늦은 호출과 남은 자식이다. 「점검 대화의 session」 은 그 session 을 쓰는 대화나 실행 줄의 대화가 `purpose = CHECK` 인 것이다
-4. 그 밖은 Control Plane 이 모르는 session 이다. 그 profile 에 도는 사건 살펴보기가 있으면 막고, 없으면 통과다. state.db 에 자식 줄이 아직 없어 루트를 찾지 못한 자식, 사슬이 한도에서 잘린 session 이 여기 온다. Hermes 의 다른 플랫폼 대화는 사건 살펴보기가 도는 동안만 막힌다
+1. 자식 등록이 있으면 서명한 루트와 등록의 루트가 같고 origin 실행이 있는지 본다.
+2. 루트에서 그 profile 로 도는 실행이 하나라면 그 실행을 따른다. 둘 이상이면 막는다.
+3. 실행이 없고 점검 대화의 session 이면 막는다.
+4. 그 profile 에 사건 살펴보기나 브리핑 등 배경 실행이 도는 동안 실행을 풀지 못한 session 은 막는다. 바깥 안전 목록 도구는 전용 기억 정리를 보호한다.
 
 사건 실행은 점검 대화에서만 돌기 때문에, 도는 실행이 있는 보통 대화와 점검 대화의 사용자 turn 은 그 실행의 판정을 따른다. 압축 교체 뒤 호출도 그대로 돈다.
 
-**자식 등록은 바꾸지 않는다.** 사건 실행 트리의 자식도 지금처럼 origin 에 묶어 등록한다. hook 이 `delegate_task` 를 막지 못한 경우에도 그 자식은 판정 1 로 막히고, Control Plane MCP 호출은 살펴보기 트리의 읽기 경계를 받는다. 등록을 거절하면 판정이 state.db 의 자식 줄에만 기대게 된다.
+**자식 등록은 바꾸지 않는다.** 사건 실행 트리의 자식도 지금처럼 origin 에 묶어 등록한다. 자식은 origin 실행 및 루트의 안전 경계를 받는다. 등록을 거절하면 판정이 state.db 의 자식 줄에만 기대게 된다.
 
 **판정 plugin 이 있는지 깨울 때마다 본다.** 바인딩 줄의 `READY` 는 마지막 연결 확인 때의 것이라 배포 뒤 옛 `fos-ctx` 를 놓칠 수 있다. 그래서 `EventWatchPoller` 는 깨우기 직전에, `EventWatchService` 는 조회와 켜기 때 `HermesConnectorClient.readConnector` 로 그 바인딩의 설치 상태를 읽고 `tool_guard`, `policy_hook`, 켜짐, 설정됨을 요구하고, 그 에이전트의 바인딩 줄 가운데 재시작을 기다리는 것(`restart_required`)이 없어야 한다. 설치 상태의 응답에는 재시작 칸이 없고, 같은 profile 의 다른 바인딩 설치가 `fos-ctx` 를 바꿔도 gateway 가 옛 코드를 쥘 수 있어서다(독립 verify). 아니면 깨우지 않고 `BLOCKED`, 켜기는 `TOOL_GUARD_MISSING` 이다. Hermes 를 읽지 못하면 깨우지 않고 `BLOCKED`, 조회는 `READINESS_UNKNOWN` 이다. `fos-ctx` 파일을 바꾼 설치는 그 바인딩을 재시작 대기로 두므로(`plugin_updated`) 관리자 반영 완료 전에는 같은 에이전트의 사건 실행이 열리지 않는다.
 
@@ -213,7 +212,7 @@ Hermes 는 실행마다 toolset 을 줄이는 칸이 없다(최신 main 도 같�
 | REQ6(PR2) | backend 통합(고정 시계) | 서비스 시간대의 23시에 끝난 실행은 알림이 없고, 07시 뒤 첫 확인에서 「밤사이」 한 건이 생긴다. 옛 상태 JSON에 UTC가 있어도 서울 23시에는 알림을 미룬다 |
 | REQ7 | backend 통합 | 상한에 닿은 뒤 조회를 부르지 않고 지점이 그대로다. 날이 바뀌면 다시 깨운다 |
 | REQ7(PR2 화면) | backend 통합과 브라우저 | 상한에 닿은 바인딩의 조회 응답이 `dailyLimitReached` 이고 화면이 「오늘 상한 도달」 을 보인다 |
-| REQ8 | 기존 계약 테스트 | `writes_allowed` 가 거짓으로 적힌다. 쓰기 거절은 `WakeWriteBoundaryContractTest` 의 경계를 그대로 쓴다 |
+| REQ8 | 사건 실행은 승인 방식 none 의 플러그인 읽기와 쓰기를 받는다. 승인이 필요한 쓰기는 거절한다 |
 | REQ9, REQ10(PR2, PR3 이 대체) | backend 통합 | 켜기 API 가 셸 toolset 과 격리 꺼짐, 조회 도구 승인 필요, 다른 에이전트에서 켜짐, 연결이 준비되지 않음을 각각 거절하고 조회가 그 까닭을 싣는다. 기본은 꺼짐이다 |
 | REQ9, REQ10(PR1, PR3 이 대체) | backend 통합 | 셸 toolset 과 격리 꺼짐, 쓰기 허용 에이전트의 browser toolset 이면 깨우지 않는다. 조회 도구 승인 필요, 다른 에이전트에서 켜짐이면 켜기가 거절된다 |
 | REQ11 | backend 통합 | 연결 문제만 실패 수를 늘리고 지점은 그대로이며, 성공하면 비운다. (PR2) 네 번째 연속 실패에서만 알림 한 건이고 다섯째에는 없으며, 성공 뒤 다시 네 번이면 한 건 더 |

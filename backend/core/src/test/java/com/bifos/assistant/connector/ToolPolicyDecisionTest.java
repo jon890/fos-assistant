@@ -11,6 +11,7 @@ import com.bifos.assistant.connector.action.domain.type.ActionDenyReason;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -158,6 +159,19 @@ class ToolPolicyDecisionTest {
     void readOnlyRunAllowsOnlyReadToolWithoutApproval() {
         assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, READ, false, 2, READ_ONLY))
             .isEqualTo(new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE));
+    }
+
+
+    @Test
+    @DisplayName("살펴보기와 예약 실행은 승인 없는 쓰기를 허용하고 승인 필요 쓰기는 거절한다")
+    void unattendedAllowsOnlyToolsWithoutApproval() {
+        var withoutApproval = Optional.of(new ToolPolicy(ToolRisk.WRITE, ToolApproval.NONE, null, false));
+        for (var boundary : List.of(READ_ONLY, NOT_CHECK)) {
+            assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, withoutApproval, false, false, false, 2, boundary, true)
+                .decision()).isEqualTo(ActionDecision.ALLOWED);
+            assertThat(ToolPolicyDecision.decide(ConnectionStatus.READY, true, 2, WRITE, false, false, false, 2, boundary, true)
+                .denyReason()).isEqualTo(ActionDenyReason.READ_ONLY_RUN);
+        }
     }
 
 
