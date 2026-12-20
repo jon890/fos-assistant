@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  approvalActionText,
   LOGIN_STEPS,
   loginCardText,
   loginErrorMessage,
@@ -34,6 +33,8 @@ const STATE: LoginCardState = {
   siteMessage: null,
   saved: null,
   humanMethod: null,
+  humanTitle: null,
+  choices: [],
 };
 
 const ID = "0123456789abcdef";
@@ -52,6 +53,30 @@ const APPROVAL = {
     },
   ],
 };
+
+test("사람 할 일 카드의 화면 이름 글과 이어 가기 단추를 받고, 이어 가기 단추는 화면 글 그대로 보이며 금지 쓰임 단추가 오면 카드 상태를 버린다", () => {
+  const choice = {
+    id: "fedcba9876543210fedcba9876543210",
+    label: "기존 계정으로 로그인",
+    resend: false,
+    use: "CONTINUE",
+  };
+  const state = safeLoginCardState({
+    ...STATE,
+    step: "HUMAN",
+    humanTitle: "이미 가입한 계정이 있어요",
+    choices: [choice],
+  });
+
+  assert.equal(state?.humanTitle, "이미 가입한 계정이 있어요");
+  assert.deepEqual(state?.choices, [choice]);
+  assert.equal(state?.choices[0].label, "기존 계정으로 로그인");
+  assert.equal(
+    safeLoginCardState({ ...STATE, choices: [{ ...choice, use: "PAYMENT" }] }),
+    null,
+  );
+  assert.deepEqual(safeLoginCardState(STATE)?.choices, []);
+});
 
 test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받는다", () => {
   assert.deepEqual(safeLoginCardState(STATE), STATE);
@@ -206,7 +231,7 @@ test("동의 안내와 계정 항목을 계약 모양대로 받고, 빠지면 nu
     );
 });
 
-test("승인 단추는 쓰임이 있으면 그 한국어 이름을, 없으면 80자까지의 화면 글을 자르지 않고 보인다", () => {
+test("승인 단추는 쓰임이 있어도 없어도 80자까지의 화면 글을 자르지 않고 받는다", () => {
   const long = "등록한 휴대폰으로 인증 요청을 다시 보내고 앱에서 확인하기";
   const settled = {
     ...STATE,
@@ -219,8 +244,7 @@ test("승인 단추는 쓰임이 있으면 그 한국어 이름을, 없으면 80
   };
   const action = safeLoginCardState(settled)?.approval?.actions[0];
   assert.ok(action);
-  assert.equal(approvalActionText(action), long);
-  assert.equal(approvalActionText({ ...action, use: "RESEND" }), "다시 보내기");
+  assert.equal(action.label, long);
   const { use: _use, ...oldAction } = APPROVAL.actions[0];
   assert.equal(
     safeLoginCardState({
@@ -231,7 +255,7 @@ test("승인 단추는 쓰임이 있으면 그 한국어 이름을, 없으면 80
   );
 });
 
-test("접힌 줄(WORKING), 사이트 거부(REJECTED), 글 없이 돌아옴(RETURNED)과 새 칸을 받고, 옛 서버가 칸을 주지 않으면 null 이며 계약 밖 값이면 카드 상태를 버린다", () => {
+test("접힌 줄(WORKING), 사이트 거부(REJECTED)와 새 칸을 받고, 옛 서버가 칸을 주지 않으면 null 이며 계약 밖 값이면 카드 상태를 버린다", () => {
   const { working, siteMessage, saved, ...old } = STATE;
   assert.deepEqual(
     [working, siteMessage, saved],
@@ -251,8 +275,9 @@ test("접힌 줄(WORKING), 사이트 거부(REJECTED), 글 없이 돌아옴(RETU
   };
   assert.deepEqual(safeLoginCardState(rejected), rejected);
   assert.equal(
-    safeLoginCardState({ ...rejected, step: "RETURNED", saved: null })?.step,
-    "RETURNED",
+    safeLoginCardState({ ...rejected, step: "RETURNED", saved: null }),
+    null,
+    "없앤 단계는 받지 않는다",
   );
   for (const broken of [
     { ...collapsed, working: "password" },
@@ -281,8 +306,22 @@ test("접힌 줄은 누른 종류의 글을, 거부 카드는 사이트 문구�
     "네이버 사이트가 로그인을 받지 않았어요.",
   );
   assert.equal(
-    loginCardText({ ...STATE, step: "RETURNED" }),
-    "로그인되지 않았어요(사이트가 까닭을 보이지 않았어요).",
+    loginCardText({ ...STATE, step: "HUMAN", siteMessage: "승인해 주세요" }),
+    null,
+    "사람 할 일은 머리 띠가 판단의 한 줄을 보이고 단계 문구를 짓지 않는다",
+  );
+  assert.equal(
+    loginCardText({
+      ...STATE,
+      step: "NOT_LOGIN",
+      siteMessage: "화면에서 확인해 주세요",
+    }),
+    null,
+    "판단이 쓴 한 줄이 있으면 정해 둔 문구를 보이지 않는다",
+  );
+  assert.match(
+    loginCardText({ ...STATE, step: "NOT_LOGIN" }) ?? "",
+    /로그인 화면을 찾지 못했어요/,
   );
 });
 
@@ -317,10 +356,6 @@ test("카드 안내는 단계와 직전 결과로 정해 둔 문구다", () => {
     "문자로 받은 인증번호를 넣어 주세요.",
   );
   assert.match(
-    loginCardText({ ...STATE, step: "HUMAN", fields: [] }) ?? "",
-    /화면에서 남은 로그인 단계를 마쳐 주세요/,
-  );
-  assert.match(
     loginCardText({ ...STATE, step: "DONE", notice: "saved" }) ?? "",
     /로그인 정보를 저장했어요/,
   );
@@ -352,6 +387,11 @@ test("카드 안내는 단계와 직전 결과로 정해 둔 문구다", () => {
   assert.equal(
     loginErrorMessage("SOMETHING"),
     loginErrorMessage("INTERNAL_ERROR"),
+  );
+  assert.match(
+    loginErrorMessage("BROWSER_LOGIN_NOT_DONE"),
+    /아직 로그인이 안 됐어요/,
+    "끝나지 않았다는 거절은 일반 오류 문구로 바꾸지 않는다",
   );
 });
 
@@ -580,18 +620,4 @@ test("동의 카드와 계정 고르기 카드는 사람이 할 일을 해요체
     loginCardText({ ...STATE, step: "ACCOUNT", fields: [] }),
     "화면에서 직접 계정을 골라 주세요.",
   );
-});
-
-test("사람 할 일 카드는 판단이 쓴 안내 한 줄을 보이고 휴대폰 승인 같은 고정 문구를 쓰지 않는다", () => {
-  const text = loginCardText({
-    ...STATE,
-    step: "HUMAN",
-    fields: [],
-    siteMessage: "예시 앱에서 로그인 요청을 승인해 주세요",
-  });
-  assert.equal(
-    text,
-    "예시 앱에서 로그인 요청을 승인해 주세요. 끝났으면 「로그인을 마쳤어요」를 눌러 주세요.",
-  );
-  assert.doesNotMatch(text ?? "", /휴대폰/);
 });

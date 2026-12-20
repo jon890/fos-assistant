@@ -415,8 +415,10 @@ TOOL_GUARD_CODE_CALLS = ("tools/code_execution_rpc.py", "tools/code_kernel.py")
 
 # fos-ctx 가 Hermes 승인 관문(`_run_approval_gate`)이 여는 동작을 hook 에서 먼저 막는 데 기대는 지점이다(스펙 hermes-upgrade REQ5).
 # v0.23 은 `/v1/runs` 실행에 승인 알림 경로가 없으면 이 관문을 `approvals.unattended_mode` 로 바로 정하고,
-# docker profile 은 그 값이 `approve` 라 사람 없이 열린다. 그래서 fos-ctx 가 관문을 부르는 동작마다 막는다.
+# docker profile 은 그 값이 `approve` 라 사람 없이 열린다. fos-ctx 는 실행 공간 밖의 승인 동작을 막는다.
 APPROVAL_GUARD = {
+    "terminal_scope": ("tools/terminal_scope.py", "get_terminal_scope", Call()),
+    "terminal_backend_key": ("hermes_cli/config.py", "TERMINAL_CONFIG_ENV_MAP", "backend", "TERMINAL_ENV"),
     # 셸 위험 명령 분류. fos-ctx 가 부르는 함수와, 같은 함수로 관문 대상을 고르는 Hermes 판정 함수다.
     "dangerous": ("tools/approval_detection.py", "detect_dangerous_command", Call(positional=1)),
     "dangerous_user": ("tools/approval.py", "detect_dangerous_command"),

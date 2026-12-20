@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * [이어 하기] 를 누른 곳의 표시 저장소다(docs/features/agent/task-catalog/design.md 의 「이어 하기(PR3)」). 아침 브리핑 답의 항목과 맡길 일 탭의 카드가
+ * [이어 하기] 를 누른 곳의 표시 저장소다(docs/features/agent/task-catalog/design.md 의 「이어 하기(PR3)」). 아침 브리핑 답의 항목과 할 일 보드 대기 카드가
  * 구현한다.
  *
  * <p>판정과 다시 시키기 흐름(멈춘 자리 글, 넘기기 닫기, 대기 줄 넣기, 실패 알림 줄)은 {@code BriefingResume} 이 한 벌로 갖고, 누른 표시를 어디에 어떻게 적는지만

@@ -307,6 +307,6 @@ class WorkResponseContractTest {
 
     /** 시간이 지난 승인 화면만 있는 카드다. */
     private static LoginCardState expiredApproval() {
-        return new LoginCardState("shop.example", "쇼핑몰", LoginStep.CODE, List.of(), null, "TAB1", LoginApproval.expiredOnly());
+        return new LoginCardState("shop.example", "쇼핑몰", LoginStep.CODE, List.of(), null, "TAB1", new LoginApproval(List.of(), null, true, List.of()));
     }
 }

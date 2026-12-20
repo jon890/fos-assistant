@@ -4,7 +4,7 @@ import { enterLogin } from "./login-input.ts";
 
 /*
  * 로그인 카드를 제출하면 바로 한 줄로 접고, 서버가 뒤에서 로그인하는 동안(`WORKING`) 그 줄을 두며, 끝나면 "로그인했어요" 줄로 닫고 사람이
- * 할 단계에서 다시 펼치는 동작이다. 사이트 거부(`REJECTED`)와 글 없이 돌아옴(`RETURNED`) 카드의 문구와 세 단추도 본다.
+ * 할 단계에서 다시 펼치는 동작이다. 사이트 거부(`REJECTED`) 카드의 문구와 세 단추도 본다.
  * 근거는 docs/features/browser/in-chat-login/spec.md 의 REQ37, REQ38 과 design.md 의 「PR11 웹 카드」 다.
  */
 
@@ -285,20 +285,19 @@ test("사이트 거부 카드의 「다시 해 보기」 는 서버에 한 번 �
   expect(calls.retries).toBe(1);
 });
 
-test("글 없이 돌아온 카드는 「로그인되지 않았어요(사이트가 까닭을 보이지 않았어요)」 와 같은 세 단추를 보이고, 간편 로그인 계정 탭의 「다시 해 보기」 는 접지 않는다", async ({
+test("사이트 문구가 없는 거부 카드도 같은 세 단추를 보이고, 간편 로그인 계정 탭의 「다시 해 보기」 는 접지 않는다", async ({
   page,
 }) => {
   const { card, calls, release } = await loginCard(page, [
     {
       ...REJECTED,
-      step: "RETURNED",
       siteMessage: null,
       saved: null,
       provider: { site: "kakao.com", siteName: "카카오", name: "카카오" },
     },
   ]);
   await expect(card.getByTestId("login-card-text")).toHaveText(
-    "로그인되지 않았어요(사이트가 까닭을 보이지 않았어요).",
+    "coupang.com 사이트가 로그인을 받지 않았어요.",
   );
   for (const name of [
     "화면에서 직접 로그인할게요",

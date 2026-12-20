@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 /**
- * [이어 하기] 로 보낸 글이 어디서 왔는지다. 아침 브리핑 답의 항목(resume-yesterday 설계 「다시 시키기(PR2)」)이거나 맡길 일 탭의 하다 만 일 카드(task-catalog
+ * [이어 하기] 로 보낸 글이 어디서 왔는지다. 아침 브리핑 답의 항목(resume-yesterday 설계 「다시 시키기(PR2)」)이거나 할 일 보드 대기 카드(task-catalog
  * 설계 「이어 하기(PR3)」)다.
  *
  * <p>대기 글({@link PendingMessage})과 저장한 글의 경계({@link SentParts.Part})가 같은 값을 들고 간다. 사용자 글은 담지 않고 번호와 열쇠만 담는다. 저장된
@@ -52,7 +52,7 @@ public record ResumeRef(Long messageId, String itemId, Catalog catalog) {
 
 
     /**
-     * 맡길 일 탭의 하다 만 일이다. 열쇠만 담는다.
+     * 할 일 보드 대기 카드의 하다 만 일이다. 열쇠만 담는다.
      *
      * @param lead 대표 멈춤 열쇠
      * @param stops 그 일의 멈춤 열쇠

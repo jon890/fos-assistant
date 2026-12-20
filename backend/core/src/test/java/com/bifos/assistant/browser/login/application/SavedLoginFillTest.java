@@ -1,6 +1,5 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -111,6 +110,8 @@ class SavedLoginFillTest {
         when(judgment.stage()).thenReturn(stage);
         when(judgment.username()).thenReturn(username);
         when(judgment.password()).thenReturn(password);
+        // 로그인 화면이 아닌 화면은 이 테스트들에서 로그인을 마친 서비스 화면이다. 끝은 판단의 done 이 정한다
+        when(judgment.flow()).thenReturn(login ? LoginJudgment.Flow.NONE : new LoginJudgment.Flow(false, null, true, null));
         return new JudgeSlot.Result(judgment, mock(LoginScreenDigest.class), Instant.parse("2026-12-06T00:00:00Z"));
     }
 
@@ -225,7 +226,7 @@ class SavedLoginFillTest {
 
 
     @Test
-    @DisplayName("넣은 아이디와 비밀번호 칸이 글 없이 다시 보이면 RETURNED 와 silent_return, 사이트가 거부하면 REJECTED 와 site_rejected 로 기록한다")
+    @DisplayName("넣은 아이디와 비밀번호 칸이 다시 보이면 서버가 글 없이 돌아옴으로 판정하지 않고 판단의 칸 단계 그대로이며, 사이트가 거부하면 REJECTED 와 site_rejected 로 기록한다")
     void returnedAndRejectedAreRecorded() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.CREDENTIALS, 3, 4));
         Judged returned = fill.fillAll(entry, 11L);
@@ -238,29 +239,11 @@ class SavedLoginFillTest {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.REJECTED, null, null));
         Judged rejected = fill.fillAll(other, 11L);
 
-        assertThat(returned.step()).isEqualTo(LoginStep.RETURNED);
-        assertThat(fill.result(OWNER, "naver.com", returned)).isEqualTo(SavedLoginReason.SILENT_RETURN);
+        assertThat(returned.step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(rejected.step()).isEqualTo(LoginStep.REJECTED);
         assertThat(fill.result(OWNER, "naver.com", rejected)).isEqualTo(SavedLoginReason.SITE_REJECTED);
-        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.SILENT_RETURN);
+        verify(saved, never()).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.SILENT_RETURN);
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.SITE_REJECTED);
-    }
-
-
-    @Test
-    @DisplayName("사람의 다시 해 보기는 다시 확인 줄도 열어 넣고, 넣은 값이 글 없이 돌아오면 그 줄을 상태와 상관없이 다시 확인으로 바꾼다")
-    void humanRetryOpensRecheckAndMarksSilentReturn() {
-        when(saved.target(OWNER, "naver.com", true)).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 0, null)));
-        when(saved.open(eq(OWNER), eq("naver.com"), anySet(), eq(true))).thenAnswer(ignored -> Optional.of(new LoginCredentials(
-            USER.getBytes(StandardCharsets.UTF_8), SECRET.getBytes(StandardCharsets.UTF_8))));
-        screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.CREDENTIALS, 3, 4));
-
-        Optional<Judged> result = fill.card(entry, form, LoginStep.CREDENTIALS, true);
-
-        assertThat(result).map(Judged::step).contains(LoginStep.RETURNED);
-        verify(saved, never()).open(eq(OWNER), eq("naver.com"), anySet());
-        verify(saved).markRecheck(OWNER, "naver.com");
-        verify(saved, never()).markAttempt(anyLong(), anyString());
     }
 
 
@@ -280,15 +263,15 @@ class SavedLoginFillTest {
 
 
     @Test
-    @DisplayName("제출 뒤 로그인 뒤 유지 질문이 나오면 유지 단추를 누르고 화면이 자리 잡은 뒤 다시 판단해, 판단이 끝이면 끝이다")
+    @DisplayName("제출 뒤 판단이 스스로 누를 단추(유지 질문의 유지)를 고르면 누르고 화면이 자리 잡은 뒤 다시 판단해, 판단이 끝이면 끝이다")
     void pressesKeepAskAfterSubmit() {
         JudgeSlot.Result ask = screen(true, JudgeStage.KEEP_ASK, null, null);
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), ask, screen(true, JudgeStage.DONE, null, null));
-        when(judging.keep(any(), eq("LOGIN1"), eq(ask), eq(true))).thenReturn(KeepPress.PRESSED);
+        when(judging.autoPress(any(), any(), eq(ask))).thenReturn(true);
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
 
-        verify(judging).keep(any(), eq("LOGIN1"), eq(ask), eq(true));
+        verify(judging).autoPress(any(), any(), eq(ask));
         verify(driver).settle(OWNER, "LOGIN1");
     }
 
@@ -297,7 +280,6 @@ class SavedLoginFillTest {
     @DisplayName("누르지 못한 유지 질문은 로그인을 마친 화면으로 보고 끝이다")
     void unpressedKeepAskIsEnd() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.KEEP_ASK, null, null));
-        when(judging.keep(any(), any(), any(), eq(true))).thenReturn(KeepPress.NONE);
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
 
@@ -313,7 +295,7 @@ class SavedLoginFillTest {
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.HUMAN);
 
-        verify(judging).keep(any(), eq("LOGIN1"), eq(approval), eq(false));
+        verify(judging).keep(any(), eq("LOGIN1"), eq(approval));
     }
 
 
@@ -346,7 +328,7 @@ class SavedLoginFillTest {
 
 
     @Test
-    @DisplayName("제출 뒤 판단이 끝이거나 로그인 화면이 아니라고 보면 끝 확인 없이 끝이고 작업 기록을 끝으로 채운다")
+    @DisplayName("제출 뒤 판단이 로그인을 마쳤다고(done) 보면 끝 확인 없이 끝이고 작업 기록을 끝으로 채운다")
     void doneIsDecidedByJudgmentOnly() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.DONE, null, null));
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);

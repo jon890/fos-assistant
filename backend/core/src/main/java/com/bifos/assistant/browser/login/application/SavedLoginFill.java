@@ -1,6 +1,5 @@
 package com.bifos.assistant.browser.login.application;
 
-import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -49,7 +48,7 @@ public class SavedLoginFill {
     /** 한 시도 안에서 넣고 제출하는 단계의 상한이다. 아이디를 먼저 받는 사이트는 두 번 넣는다. */
     private static final int MAX_FILLS = 3;
     /** 한 흐름에서 유지 질문 단추를 누르는 상한이다. 질문이 이어지는 화면에서 멈추지 않게 한다. */
-    private static final int MAX_KEEP_ASKS = 2;
+    private static final int MAX_AUTO = 2;
 
     private final SavedLogins savedLogins;
     private final BrowserLoginDriver driver;
@@ -71,8 +70,8 @@ public class SavedLoginFill {
 
 
     /**
-     * {@link #card(LoginEntry, LoginForm, LoginStep)} 와 같다. {@code humanRetry} 면 사이트 거부나 글 없이 돌아온 카드에서 사람이 누른 "다시 해 보기" 라 다시
-     * 확인인 줄도 열고, 넣은 값이 다시 글 없이 돌아오면 줄 상태와 상관없이 다시 확인으로 바꾼다(설계 「PR11 다시 해 보기」, 스펙 REQ39).
+     * {@link #card(LoginEntry, LoginForm, LoginStep)} 와 같다. {@code humanRetry} 면 사이트 거부 카드에서 사람이 누른 "다시 해 보기" 라 다시 확인인 줄도
+     * 연다(설계 「PR11 다시 해 보기」).
      */
     public Optional<Judged> card(LoginEntry entry, LoginForm form, LoginStep step, boolean humanRetry) {
         Long userId = entry.userId;
@@ -94,9 +93,6 @@ public class SavedLoginFill {
         Optional<Judged> last = forPerson(entry, humanRetry);
         last.ifPresent(judged -> {
             SavedLoginReason reason = result(userId, site, judged);
-            if (humanRetry && reason == SavedLoginReason.SILENT_RETURN) {
-                recheck(userId, site);
-            }
             confirmed(entry, reason, judged);
         });
         return last;
@@ -272,27 +268,24 @@ public class SavedLoginFill {
                 // 간편 로그인의 계정 탭이 계정 호스트를 떠났다. 계정 단계의 끝은 ProviderSteps 가 본다
                 return judged;
             }
-            shown = keepSteps(entry, tab, judgeNow(entry, tab.tab()));
+            shown = afterSubmit(entry, tab, judgeNow(entry, tab.tab()));
         }
         return new Judged(stepOf(entry, shown, entry.submits > 0), judged.form(), entry.progress, judged.submitted());
     }
 
 
     /**
-     * 제출 뒤 화면의 유지 동작이다(login-keep 설계 「길마다 켜는 자리」). 로그인 뒤 유지 질문이면 유지 단추를 누르고 화면이 자리 잡기를 기다려 다시 판단한다.
-     * 누르지 못하면 그 판단을 그대로 돌려주고 {@link #stepOf} 가 끝 확인으로 보낸다. 승인 화면이면 카드로 넘기기 전에 기기 기억을 켠다.
+     * 제출 뒤 화면에서 사람 없이 이어 간다. 판단이 스스로 누를 단추(유지 질문의 유지 단추 등)를 골랐으면 누르고 화면이 자리 잡기를 기다려 다시 판단한다. 승인
+     * 화면이면 카드로 넘기기 전에 기기 기억을 켠다(login-keep 설계 「길마다 켜는 자리」).
      */
-    Optional<JudgeSlot.Result> keepSteps(LoginEntry entry, LoginTab tab, Optional<JudgeSlot.Result> shown) {
+    private Optional<JudgeSlot.Result> afterSubmit(LoginEntry entry, LoginTab tab, Optional<JudgeSlot.Result> shown) {
         Optional<JudgeSlot.Result> now = shown;
-        for (int i = 0; i < MAX_KEEP_ASKS && stage(now) == JudgeStage.KEEP_ASK; i++) {
-            if (judging.keep(entry, tab.tab(), now.get(), true) != KeepPress.PRESSED) {
-                break;
-            }
+        for (int i = 0; i < MAX_AUTO && now.isPresent() && judging.autoPress(entry, tab, now.get()); i++) {
             driver.settle(entry.userId, tab.tab());
             now = judgeNow(entry, tab.tab());
         }
         if (stage(now) == JudgeStage.APPROVAL) {
-            judging.keep(entry, tab.tab(), now.get(), false);
+            judging.keep(entry, tab.tab(), now.get());
         }
         return now;
     }
@@ -367,14 +360,19 @@ public class SavedLoginFill {
     /**
      * 마지막 화면의 판단을 카드 단계로 바꾼다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 끝인지는 판단의 상태만 정하고 다시 확인하지
      * 않는다. 판단 실패는 {@code UNKNOWN}, 사람이 할 일은 {@code HUMAN} 이다. 제출 전부터 로그인 화면이 아니었으면 {@code NOT_LOGIN} 이다. 누르지 못한
-     * 유지 질문은 로그인 뒤 화면이라 끝이다(login-keep 설계 DECISION13).
+     * 유지 질문은 로그인 뒤 화면이라 끝이다(login-keep 설계 DECISION13). 간편 로그인으로 원래 사이트에 돌아온 화면의 판단({@link ProviderSteps})도 이것으로
+     * 바꾼다.
      */
-    private static LoginStep stepOf(LoginEntry entry, Optional<JudgeSlot.Result> shown, boolean submitted) {
+    static LoginStep stepOf(LoginEntry entry, Optional<JudgeSlot.Result> shown, boolean submitted) {
         Optional<LoginJudgment> judgment = shown.map(JudgeSlot.Result::judgment);
         if (judgment.isEmpty()) {
             return LoginStep.UNKNOWN;
         }
         JudgeStatus status = LoginJudgment.statusOf(judgment.get(), submitted);
+        if (status == JudgeStatus.MOVING) {
+            // 넘어가는 중이라 아직 정하지 못했다. 고리가 다시 본다
+            return LoginStep.UNKNOWN;
+        }
         if (status == JudgeStatus.DONE) {
             return LoginStep.DONE;
         }
@@ -382,8 +380,7 @@ public class SavedLoginFill {
             return LoginStep.NOT_LOGIN;
         }
         return switch (judgment.get().stage()) {
-            // 저장값을 넣은 칸이 글 없이 다시 보이면 글 없이 돌아온 것이다(설계 「PR11 자동 로그인의 거부」)
-            case CREDENTIALS -> entry.returned(judgment.get()) ? LoginStep.RETURNED : LoginStep.CREDENTIALS;
+            case CREDENTIALS -> LoginStep.CREDENTIALS;
             case WRONG -> LoginStep.WRONG;
             case APPROVAL, HUMAN -> LoginStep.HUMAN;
             case CODE -> LoginStep.CODE;
@@ -427,23 +424,12 @@ public class SavedLoginFill {
         // 넣기 전부터 화면에 있던 오류 글은 이 저장값의 틀림이 아니라 저장값을 다시 확인으로 바꾸지 않는다
         SavedLoginReason reason = switch (last.step()) {
             case WRONG -> last.submitted() ? SavedLoginReason.WRONG_PASSWORD : SavedLoginReason.NEEDS_HUMAN;
-            // 사이트 거부와 글 없이 돌아옴은 다음 방식으로 넘긴다(설계 「PR11 자동 로그인의 거부」). 두 판정 모두 제출한 뒤의 화면에서만 나온다
+            // 사이트 거부는 다음 방식으로 넘긴다(설계 「PR11 자동 로그인의 거부」). 제출한 뒤의 화면에서만 나온다
             case REJECTED -> SavedLoginReason.SITE_REJECTED;
-            case RETURNED -> SavedLoginReason.SILENT_RETURN;
             default -> SavedLoginReason.NEEDS_HUMAN;
         };
         record(userId, site, SavedLoginEvent.FAILED, reason);
         return reason;
-    }
-
-
-    /** 사람의 다시 시도로 넣은 저장값이 글 없이 돌아왔다. 기록하지 못해도 던지지 않는다. */
-    private void recheck(Long userId, String site) {
-        try {
-            savedLogins.markRecheck(userId, site);
-        } catch (RuntimeException ex) {
-            log.warn("saved login recheck failed site={} cause={}", site, FailureCause.trace(ex));
-        }
     }
 
 

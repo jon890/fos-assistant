@@ -757,6 +757,17 @@ class HermesSourceTest(unittest.TestCase):
 
         relative, name, shape = contract.APPROVAL_GUARD["dangerous"]
         self.assertIsNone(_accepts(top_function(relative, name), shape))
+        relative, name, shape = contract.APPROVAL_GUARD["terminal_scope"]
+        self.assertIsNone(_accepts(top_function(relative, name), shape))
+        relative, name, setting, expected = contract.APPROVAL_GUARD["terminal_backend_key"]
+        mappings = [node.value for node in self.tree(self.root / relative).body
+                    if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == name
+                                                           for target in node.targets)]
+        self.assertEqual(1, len(mappings), revisit)
+        self.assertIsInstance(mappings[0], ast.Dict, revisit)
+        values = [ast.literal_eval(value) for key, value in zip(mappings[0].keys, mappings[0].values)
+                  if isinstance(key, ast.Constant) and key.value == setting]
+        self.assertEqual([expected], values, "실행별 backend 정책의 키가 바뀌었다. %s" % revisit)
         relative, name = contract.APPROVAL_GUARD["dangerous_user"]
         self.assertTrue(calls(self.tree(self.root / relative), name),
                         "%s 가 %s 로 위험 명령을 고르지 않는다. %s" % (relative, name, revisit))
