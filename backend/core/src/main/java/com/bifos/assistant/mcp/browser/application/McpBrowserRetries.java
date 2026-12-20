@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -19,13 +20,7 @@ public final class McpBrowserRetries {
     /** 한 실행에서 같은 까닭으로 다시 시도하게 하는 횟수다. */
     private static final int RETRY_LIMIT = 1;
     private static final Duration RETRY_DELAY = Duration.ofSeconds(2);
-    private static final int TRACKED_RUNS = 1024;
-    private final Map<Long, RetryBudget> budgets = new LinkedHashMap<>() {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<Long, RetryBudget> eldest) {
-            return size() > TRACKED_RUNS;
-        }
-    };
+    private final Map<Long, RetryBudget> budgets = RunRetryBudget.trackedRuns();
 
 
     private static final class RetryBudget {
