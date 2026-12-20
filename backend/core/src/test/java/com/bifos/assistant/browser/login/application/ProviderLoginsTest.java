@@ -672,6 +672,33 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("팝업이 원래 사이트로 돌아와 남은 단계를 보인 뒤 스스로 닫히면, 살아 있는 로그인 탭으로 옮겨 카드와 화면 열기를 보이고 그 탭의 판단으로 끝낸다")
+    void returnedPopupClosesByItself() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(SITE_LINK, List.of(), List.of()));
+            replaceTarget(POPUP, SITE_LINK);
+        };
+        LoginCardState returned = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
+        assertThat(returned.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(returned.tab()).as("돌아온 팝업의 화면이다").isEqualTo(POPUP);
+
+        closePopup(POPUP);
+        loginTabReturnsTo(SITE_LINK);
+        LoginCardState remaining = card();
+        assertThat(remaining.step()).isEqualTo(LoginStep.HUMAN);
+        assertThat(remaining.tab()).as("닫힌 팝업 대신 로그인 탭의 화면을 연다").isEqualTo(LOGIN_TAB);
+        assertThat(judgeInputs.getLast()).as("계정 단계를 마치고 돌아온 화면으로 묻는다").contains(PROVIDER_RETURN);
+
+        loginTabReturns();
+        assertThat(card().step()).isEqualTo(LoginStep.DONE);
+        verify(saved).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
+    }
+
+
+    @Test
     @DisplayName("계정 단계 없이 사이트 도메인에 남은 팝업은 간편 로그인이 아니라 그 팝업의 단계를 보인다")
     void sameSitePopupIsNotProvider() {
         onProviderPress = () -> openPopup(POPUP, page("https://login.shop.example.com/form", List.of("username", "password"), List.of()));

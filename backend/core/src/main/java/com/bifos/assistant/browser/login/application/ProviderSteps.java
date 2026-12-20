@@ -353,13 +353,24 @@ public class ProviderSteps {
 
     /**
      * 판단할 탭이다. 로그인 탭이 연 탭 가운데 살아 있는 가장 새 탭이고, 없으면 로그인 탭이다(flow.md 「로그인 고리」 의 서버에 남기는 규칙). 늦게 열린 탭도
-     * 지킴에 넣는다.
+     * 지킴에 넣는다. 원래 사이트로 돌아온 팝업이 스스로 닫혔으면 돌아온 탭도 고른 탭으로 옮긴다. 사라진 탭을 계속 보면 로그인이 끝나도 카드가 끝나지 않는다.
      */
     private LoginTab pick(LoginEntry entry) {
         ProviderStage stage = entry.provider;
         adoptLate(entry);
         List<CdpTarget> pages = driver.loginPages(entry.userId, entry.tab.tab());
         Set<String> alive = pages.stream().map(CdpTarget::id).collect(Collectors.toSet());
+        LoginTab picked = picked(entry, pages, alive);
+        // 탭 목록을 읽지 못했으면(로그인 탭도 없음) 닫혔는지 모르므로 그대로 둔다
+        if (stage.returned != null && alive.contains(entry.tab.tab()) && !alive.contains(stage.returned.tab())) {
+            stage.returned = picked;
+        }
+        return picked;
+    }
+
+
+    private static LoginTab picked(LoginEntry entry, List<CdpTarget> pages, Set<String> alive) {
+        ProviderStage stage = entry.provider;
         String newest = stage.popups.keySet().stream().filter(alive::contains).reduce((first, second) -> second).orElse(entry.tab.tab());
         for (LoginTab known : new LoginTab[] {stage.account, stage.returned, entry.tab}) {
             if (known != null && known.tab().equals(newest)) {
