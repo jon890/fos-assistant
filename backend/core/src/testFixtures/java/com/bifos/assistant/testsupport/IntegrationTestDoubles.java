@@ -2,6 +2,7 @@ package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.browser.domain.CdpTarget;
 import java.util.List;
+import java.util.Map;
 import com.bifos.assistant.browser.application.FakeBrowserScreens;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginJudgeRuns;
@@ -261,7 +262,7 @@ public class IntegrationTestDoubles {
     @Primary
     FakeBrowserScreens fakeBrowserScreens(FakeCdpTargets cdp) {
         FakeBrowserScreens screens = new FakeBrowserScreens(
-            () -> List.copyOf(cdp.pages), tab -> cdp.pageRead, () -> java.util.Map.copyOf(cdp.openedBy), url -> cdp.create(null, url));
+            () -> List.copyOf(cdp.pages), tab -> cdp.pageRead, () -> Map.copyOf(cdp.openedBy), url -> cdp.create(null, url));
         screens.documentIsTab = true;
         screens.moved = (tabId, url) -> {
             String arrived = cdp.navigationDestination == null ? url : cdp.navigationDestination;

@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import java.net.URI;
 import java.util.List;
@@ -89,20 +90,20 @@ public final class FakeCdp implements BrowserWindowLink {
 
 
     @Override
-    public List<CdpTarget> windows(com.bifos.assistant.browser.domain.BrowserScreenLink.Target target) {
+    public List<CdpTarget> windows(Target target) {
         return list(target.cdp()).stream().map(page -> new CdpTarget(page.id(), page.title(), page.url(), openers.getOrDefault(page.id(), page.openerTabId()))).toList();
     }
 
 
     @Override
-    public boolean close(com.bifos.assistant.browser.domain.BrowserScreenLink.Target target, String id, String urlHash) {
+    public boolean close(Target target, String id, String urlHash) {
         close(target.cdp(), id);
         return true;
     }
 
 
     @Override
-    public void blank(com.bifos.assistant.browser.domain.BrowserScreenLink.Target target) {
+    public void blank(Target target) {
         if (!pages.isEmpty()) {
             String id = pages.getFirst().id();
             blanked.add(id);
@@ -112,7 +113,7 @@ public final class FakeCdp implements BrowserWindowLink {
 
 
     @Override
-    public byte[] frame(com.bifos.assistant.browser.domain.BrowserScreenLink.Target target, String id) {
+    public byte[] frame(Target target, String id) {
         return new byte[] {1};
     }
 

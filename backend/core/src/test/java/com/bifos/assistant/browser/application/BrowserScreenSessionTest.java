@@ -23,7 +23,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
 import java.time.Duration;
-import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;

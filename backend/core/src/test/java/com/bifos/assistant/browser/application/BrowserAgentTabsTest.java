@@ -19,9 +19,9 @@ class BrowserAgentTabsTest {
         first.close();
         first.close();
         assertThat(tabs.held(1L, "A")).isTrue();
-        assertThat(tabs.heldForScreen(1L, "B", java.util.List.of("A"))).isTrue();
+        assertThat(tabs.heldForScreen(1L, "B", List.of("A"))).isTrue();
         assertThat(tabs.heldForScreen(1L, "B", null)).isTrue();
-        assertThat(tabs.heldForScreen(1L, "B", java.util.List.of())).isFalse();
+        assertThat(tabs.heldForScreen(1L, "B", List.of())).isFalse();
         last.close();
         assertThat(tabs.direct(1L)).isEmpty();
     }
