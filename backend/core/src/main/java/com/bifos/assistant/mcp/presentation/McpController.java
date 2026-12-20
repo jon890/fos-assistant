@@ -342,9 +342,13 @@ public class McpController {
     }
 
 
-    private static Map<String, Object> serverFailure(JsonNode id, RuntimeException ex) {
+    private Map<String, Object> serverFailure(JsonNode id, RuntimeException ex) {
+        if (ex instanceof ApiException api && api.code() == ErrorCode.MCP_CALL_CONTEXT_INVALID) {
+            return response(id, tools.invalidContext());
+        }
         String reason = ex instanceof ApiException api ? api.code().name() : "server_error";
-        return response(id, McpToolService.jsonFailure(Map.of("reason", reason, "remaining_attempts", 0),
+        return response(id, McpToolService.jsonFailure(Map.of("reason", reason, "remaining_attempts", 0,
+            "message", "도구 요청을 처리하지 못했다. 실행 결과가 확인되지 않아 같은 요청을 반복하지 않는다."),
             ToolFailureText.askUser(reason)));
     }
 

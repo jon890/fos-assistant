@@ -192,6 +192,8 @@ class McpFileSpaceReadTreeTest {
         when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
         when(fileSpace.read(any(), any(), any())).thenThrow(new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "private-data"));
 
-        assertThat(text(call())).contains("MCP_CALL_CONTEXT_INVALID", "\"remaining_attempts\":0").doesNotContain("private-data", "다음 방법");
+        when(tools.invalidContext()).thenCallRealMethod();
+        assertThat(text(call())).contains("호출 맥락을 확인할 수 없습니다").doesNotContain("private-data", "다음 방법");
+        verify(tools).invalidContext();
     }
 }
