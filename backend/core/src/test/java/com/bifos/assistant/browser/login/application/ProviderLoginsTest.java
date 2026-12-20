@@ -123,6 +123,8 @@ class ProviderLoginsTest {
     /** 마지막으로 화면 요약을 읽은 화면이다. 판단 대역이 이 화면으로 답한다. */
     private volatile Page judged;
     private final AtomicInteger providerClicks = new AtomicInteger();
+    /** 브라우저 서비스가 로그인 창의 탭을 하나도 돌려주지 않는다. */
+    private volatile boolean noTabs;
     /** 판단 자리의 시계다. 처음 본 화면은 1초 그대로여야 판단하므로 검사가 옮긴다. */
     private final TestClock judgeClock = new TestClock();
     /** 판단 실행이 받은 입력이다. */
@@ -368,7 +370,7 @@ class ProviderLoginsTest {
                 if (cdp.failOpeners) {
                     throw new IllegalStateException("tab list failed");
                 }
-                yield Map.of("tabs", cdp.pages.stream().filter(page -> page.id().equals(tab) || tab.equals(cdp.openers.get(page.id())))
+                yield Map.of("tabs", noTabs ? List.of() : cdp.pages.stream().filter(page -> page.id().equals(tab) || tab.equals(cdp.openers.get(page.id())))
                     .map(page -> {
                         Map<String, Object> info = new HashMap<>(Map.of("id", page.id(), "url", page.url()));
                         info.put("parent", cdp.openers.get(page.id()));
@@ -671,9 +673,8 @@ class ProviderLoginsTest {
     }
 
 
-    @Test
-    @DisplayName("팝업이 원래 사이트로 돌아와 남은 단계를 보인 뒤 스스로 닫히면, 살아 있는 로그인 탭으로 옮겨 카드와 화면 열기를 보이고 그 탭의 판단으로 끝낸다")
-    void returnedPopupClosesByItself() {
+    /** 계정 팝업에 값을 넣자 그 팝업이 원래 사이트의 계정 연결 화면으로 돌아온 진행이다. */
+    private void popupReturnedToSite() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         onFormSubmit = () -> {
@@ -684,6 +685,39 @@ class ProviderLoginsTest {
             logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L));
         assertThat(returned.step()).isEqualTo(LoginStep.HUMAN);
         assertThat(returned.tab()).as("돌아온 팝업의 화면이다").isEqualTo(POPUP);
+        assertThat(judgeInputs.getLast()).contains(PROVIDER_RETURN);
+    }
+
+
+    @Test
+    @DisplayName("돌아온 팝업이 닫힐 때 계정 사이트의 다른 팝업이 떠 있으면, 원래 사이트로 돌아온 화면으로 단정하지 않고 그 팝업을 계정 단계의 물음으로 판단한다")
+    void returnedPopupClosesWhileAnotherPopupIsOpen() {
+        popupReturnedToSite();
+        openPopup("POP2", page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+
+        closePopup(POPUP);
+        LoginCardState state = card();
+
+        assertThat(state.tab()).isEqualTo("POP2");
+        assertThat(state.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(judgeInputs.getLast()).as("돌아온 화면의 물음이 아니다").doesNotContain(PROVIDER_RETURN);
+    }
+
+
+    @Test
+    @DisplayName("로그인 창의 탭 목록을 읽지 못하면 돌아온 팝업이 닫혔는지 모르므로 보던 탭을 그대로 둔다")
+    void unreadableTabsKeepReturnedPopup() {
+        popupReturnedToSite();
+        noTabs = true;
+
+        assertThat(card().tab()).isEqualTo(POPUP);
+    }
+
+
+    @Test
+    @DisplayName("팝업이 원래 사이트로 돌아와 남은 단계를 보인 뒤 스스로 닫히면, 살아 있는 로그인 탭으로 옮겨 카드와 화면 열기를 보이고 그 탭의 판단으로 끝낸다")
+    void returnedPopupClosesByItself() {
+        popupReturnedToSite();
 
         closePopup(POPUP);
         loginTabReturnsTo(SITE_LINK);

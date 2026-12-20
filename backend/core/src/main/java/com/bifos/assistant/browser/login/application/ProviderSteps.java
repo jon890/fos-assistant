@@ -353,7 +353,8 @@ public class ProviderSteps {
 
     /**
      * 판단할 탭이다. 로그인 탭이 연 탭 가운데 살아 있는 가장 새 탭이고, 없으면 로그인 탭이다(flow.md 「로그인 고리」 의 서버에 남기는 규칙). 늦게 열린 탭도
-     * 지킴에 넣는다. 원래 사이트로 돌아온 팝업이 스스로 닫혔으면 돌아온 탭도 고른 탭으로 옮긴다. 사라진 탭을 계속 보면 로그인이 끝나도 카드가 끝나지 않는다.
+     * 지킴에 넣는다. 원래 사이트로 돌아온 팝업이 스스로 닫혔으면 사라진 탭을 계속 보지 않게 한다. 남은 것이 로그인 탭이면 돌아온 탭을 그 탭으로 옮기고,
+     * 다른 팝업이면 원래 사이트의 화면인지 모르므로 돌아온 탭을 비워 판단({@link #seen})이 다시 정하게 한다.
      */
     private LoginTab pick(LoginEntry entry) {
         ProviderStage stage = entry.provider;
@@ -363,7 +364,7 @@ public class ProviderSteps {
         LoginTab picked = picked(entry, pages, alive);
         // 탭 목록을 읽지 못했으면(로그인 탭도 없음) 닫혔는지 모르므로 그대로 둔다
         if (stage.returned != null && alive.contains(entry.tab.tab()) && !alive.contains(stage.returned.tab())) {
-            stage.returned = picked;
+            stage.returned = picked.tab().equals(entry.tab.tab()) ? picked : null;
         }
         return picked;
     }
