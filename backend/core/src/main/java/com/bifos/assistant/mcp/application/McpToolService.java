@@ -37,6 +37,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
+import com.bifos.assistant.orchestration.domain.DelegationFailureText;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
@@ -62,6 +63,8 @@ public class McpToolService {
     static final ToolFailureText INVALID_CONTEXT = ToolFailureText.askUser("호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.");
     /** 서버 쪽 실패의 다음 방법이다. 같은 호출을 다시 부르지 않는다(docs/features/agent/tool-fallback/spec.md 의 DECISION10). */
     static final String SERVER_FAILURE_NEXT = "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다";
+    /** 맡긴 실행이 실패했을 때의 다음 방법이다. 다시 맡기기는 한 번이다(multi-task-card 설계 「실패한 하위 작업 다시 하기」). */
+    static final String FAILED_NEXT = "까닭을 보고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. 또 실패하면 못 한 것과 까닭을 사용자에게 말한다";
     private static final Set<String> SAFE_ARTIFACT_FAILURE_MESSAGES = Set.of(
         "this conversation does not exist",
         "could not store artifact",
@@ -371,6 +374,7 @@ public class McpToolService {
             case TOO_MANY_CHILDREN -> ToolFailureText.alternative(message, "맡긴 일이 끝나기를 기다리거나 멈춘 뒤 다시 맡긴다");
             case BUSY -> ToolFailureText.alternative(message, "직접 처리하거나 앞의 작업이 끝난 뒤 다시 맡긴다");
             case SUBMIT_FAILED -> ToolFailureText.alternative(message, SERVER_FAILURE_NEXT);
+            case SUBMIT_TIMEOUT -> ToolFailureText.alternative(message, "같은 일을 한 번만 다시 맡긴다. 또 실패하면 직접 처리하거나 잠시 뒤 다시 해 달라고 알린다");
             case CHECK_TARGET -> ToolFailureText.alternative(message, "맡기지 않고 필요한 도구를 직접 부른다");
         };
     }
@@ -384,6 +388,7 @@ public class McpToolService {
             case TOO_MANY_CHILDREN -> "이미 맡긴 일이 많습니다. 앞의 일이 끝난 뒤 다시 맡겨 주세요.";
             case BUSY -> "지금은 맡길 수 없습니다. 직접 처리하거나 앞의 작업이 끝난 뒤 다시 맡겨 주세요.";
             case SUBMIT_FAILED -> "실행을 시작하지 못했습니다.";
+            case SUBMIT_TIMEOUT -> "제한 시간 안에 실행을 시작하지 못했습니다. 잠깐 바빴을 수 있습니다.";
             case CHECK_TARGET -> "이번 살펴보기에서는 이 에이전트에 맡길 수 없습니다. 판정 plugin 이 없는 에이전트이거나 사건 실행입니다.";
             case CHECK_LIMIT -> "이번 살펴보기에서는 더 맡길 수 없습니다.";
         };
@@ -429,8 +434,17 @@ public class McpToolService {
                 status.put("output", isExternalResult(execution) ? ExternalData.wrap(output) : output);
             }
         }
-        if (value == ExecutionStatus.FAILED && execution.errorCode() != null) {
-            status.put("error_code", execution.errorCode());
+        if (value == ExecutionStatus.FAILED) {
+            // 코드만 주면 모델이 다시 할지 정하지 못한다. 뜻과 멈추기 전까지 쓴 답, 다음 방법을 함께 준다(multi-task-card 설계 「실패한 하위 작업 다시 하기」)
+            if (execution.errorCode() != null) {
+                status.put("error_code", execution.errorCode());
+            }
+            status.put("error", DelegationFailureText.of(execution.errorCode()));
+            String partial = executionOutputs.open(execution);
+            if (partial != null && !partial.isBlank()) {
+                status.put("partial_output", ExternalData.wrap(partial));
+            }
+            status.put("next", FAILED_NEXT);
         }
         return status;
     }

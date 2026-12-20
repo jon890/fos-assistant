@@ -140,7 +140,7 @@ class AgentDelegationServiceRaceTest {
 
 
     @Test
-    @DisplayName("루트 잠금을 제한 시간 안에 잡지 못하면 실행을 시작하지 않고 SUBMIT FAILED 다")
+    @DisplayName("루트 잠금을 제한 시간 안에 잡지 못하면 실행을 시작하지 않고 한 번 다시 맡길 수 있는 SUBMIT TIMEOUT 이다")
     void doesNotStartRunAndSubmitFailedWhenRootLockNotAcquiredInTime() throws Exception {
         DelegationKey holding = key("call_holding");
         DelegationKey waiting = key("call_waiting");
@@ -169,10 +169,10 @@ class AgentDelegationServiceRaceTest {
 
         assertThat(waitingResult.failure())
             .as("잠금을 못 잡은 요청: %s", waitingResult)
-            .isEqualTo(DelegationResult.Failure.SUBMIT_FAILED);
+            .isEqualTo(DelegationResult.Failure.SUBMIT_TIMEOUT);
         assertThat(holdingResult.failure())
             .as("잠금 안에서 제한 시간이 지난 요청: %s", holdingResult)
-            .isEqualTo(DelegationResult.Failure.SUBMIT_FAILED);
+            .isEqualTo(DelegationResult.Failure.SUBMIT_TIMEOUT);
         verify(children, never()).delegate(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
 
         startsWithRow(77L);

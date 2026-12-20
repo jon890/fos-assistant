@@ -460,6 +460,17 @@ public class ExecutionRecorder {
     }
 
 
+    /**
+     * 최종 실패 결과를 남기고, 멈추기 전까지 받은 답을 같은 저장에서 적는다. 다른 에이전트에게 맡긴 실행이 쓴다. 맡긴 쪽이 그 답을 보고 다시 할지 정한다.
+     *
+     * @param outputText 실행 줄의 {@code output_text} 에 적을 답. null 이면 적지 않는다
+     */
+    public AgentExecution fail(
+        AgentExecution execution, Agent agent, RunResult result, ModelChoice requested, String errorCode, String outputText) {
+        return completion.fail(execution, agent, result, requested, errorCode, outputText);
+    }
+
+
     /** Hermes 가 돌려준 사용량을 보존하며 실행을 취소로 남긴다. */
     public AgentExecution cancel(AgentExecution execution, Agent agent, RunResult result, ModelChoice requested) {
         return completion.cancel(execution, agent, result, requested);
