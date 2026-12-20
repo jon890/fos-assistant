@@ -177,6 +177,7 @@ function fakeWindows(current: string | null = "parent", errorText = "") {
   };
   return {
     calls,
+    pages,
     service: new ScreenService(state as unknown as BrowserWindows),
   };
 }
@@ -264,6 +265,22 @@ test("닫기 요청의 창 번호 상한은 중복을 빼기 전에 검사한다
       new AbortController().signal,
     ),
     { code: "internal" },
+  );
+  assert.deepEqual(calls, []);
+});
+
+test("카드 그림은 공개 웹 주소가 아닌 빈 화면을 찍지 않는다", async () => {
+  const { service, pages, calls } = fakeWindows();
+  const tab = pages[0];
+  tab.url = "about:blank";
+  await assert.rejects(
+    service.run(
+      "screen.frame",
+      { tabId: tab.id, ownedSites: [] },
+      "tool",
+      new AbortController().signal,
+    ),
+    { code: "blocked_site" },
   );
   assert.deepEqual(calls, []);
 });

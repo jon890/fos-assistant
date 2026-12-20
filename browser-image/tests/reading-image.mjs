@@ -297,6 +297,10 @@ try {
     if (Date.now() > end) throw new Error("빈 화면으로 가지 않았다");
     await delay(20);
   }
+  assert.equal(
+    (await call("screen.frame", { tabId: target.id, ownedSites: [] })).code,
+    "blocked_site",
+  );
   console.log(
     JSON.stringify({
       large_photo_bytes: photoBytes,
