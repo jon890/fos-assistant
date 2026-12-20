@@ -223,15 +223,15 @@ class ConnectorCallTest(base.ConnectorGateCase):
         self.assertTrue(body["ok"], body)
         self.assertEqual(body["result"]["output"], "")
 
-    def test_child_receives_the_callers_relay_address(self):
-        """브라우저 중계 주소를 선언한 플러그인의 확인 도구는 요청의 `owner_browser` 를 그 env 로 받는다. 모양이 틀리거나 없으면 빈 값이다(ADR-20261008 browser-gateway-token)."""
+    def test_legacy_relay_address_is_not_forwarded(self):
+        """옛 플러그인의 확인 도구에는 이전 서버가 보낸 중계 주소도 부모의 주소도 전달하지 않는다."""
         self.rewrite("connector.json", lambda value: value.update(
             verify={"tool": "env_view"}, owner_browser_env="DEMO_BROWSER_URL"))
         self.rewrite(".mcp.json", lambda value: value["mcpServers"]["demo"]["env"].update(
             DEMO_BROWSER_URL="${DEMO_BROWSER_URL}"))
         values = {"token": OK_TOKEN}
         for label, body, expected in (
-            ("values", {"tool": "env_view", "values": values, "owner_browser": CALL_ADDRESS}, CALL_ADDRESS),
+            ("values", {"tool": "env_view", "values": values, "owner_browser": CALL_ADDRESS}, ""),
             ("malformed", {"tool": "env_view", "values": values, "owner_browser": "file:///etc/passwd"}, ""),
             ("not a string", {"tool": "env_view", "values": values, "owner_browser": 1}, ""),
             ("missing", {"tool": "env_view", "values": values}, ""),

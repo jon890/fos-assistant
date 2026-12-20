@@ -262,8 +262,8 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
             server = {**server, "env": {**server["env"], "DEMO_BROWSER_URL": config_value}}
         (profile / "config.yaml").write_text(yaml.safe_dump({"mcp_servers": {"demo": server}}), encoding="utf-8")
 
-    def test_child_receives_the_installed_relay_address(self):
-        """선언한 플러그인의 승인 실행은 그 profile 에 설치한 서버 정의의 중계 주소를 자식 env 에 넣는다(ADR-20261008 browser-gateway-token)."""
+    def test_child_never_receives_the_installed_relay_address(self):
+        """승인 실행은 이전 설치와 부모의 중계 주소를 자식에게 주지 않는다."""
         self.install("bob")
         alice = "http://cp.example.test/internal/browser-gateway/b1." + "a" * 64
         bob = "http://cp.example.test/internal/browser-gateway/b2." + "b" * 64
@@ -271,10 +271,10 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
         self.install_owner_browser("bob", bob)
         with mock.patch.dict(os.environ, {"DEMO_BROWSER_URL": "http://parent.example.test/gw/x"}):
             answers = {name: self.execute("mcp__demo__env_view", profile=name) for name in (PROFILE, "bob")}
-        for name, expected in ((PROFILE, alice), ("bob", bob)):
+        for name in (PROFILE, "bob"):
             status, body = answers[name]
             self.assertEqual(status, 200, body)
-            self.assertEqual(body["result"]["browser"], expected, name)
+            self.assertEqual(body["result"]["browser"], "", name)
 
     def test_child_receives_an_empty_relay_address_when_the_installed_value_is_not_usable(self):
         """설치한 값이 비었거나 중계 주소 모양이 아니면 빈 값이다."""

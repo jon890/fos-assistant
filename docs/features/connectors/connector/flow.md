@@ -584,7 +584,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 | --- | --- | --- |
 | `owner_attachments_env` | 그 주인의 첨부 디렉터리([ADR-20261007 / connector-owner-attachments](../../../adr/ADR-20261007-connector-owner-attachments.md)) | 정책이 없거나 디렉터리를 중간 링크 없이 확인하지 못하면 409 `sandbox_unavailable` 이고 붙이기는 `AGENT_SANDBOX_UNAVAILABLE` 이다 |
 | `owner_output_env` | 그 profile 과 플러그인의 출력 디렉터리([ADR-20261008 / connector-output-files](../../../../hermes/docs/adr/ADR-20261008-connector-output-files.md)) | 만들 수 없으면 빈 값을 넣고 붙이기는 그대로 한다. 플러그인은 파일 출력만 거절한다. 떼면 그 디렉터리를 지운다 |
-| `owner_browser_env` | 그 바인딩의 표식을 실은 중계 주소([ADR-20261008 / browser-gateway-token](../../../../backend/docs/adr/ADR-20261008-browser-gateway-token.md)) | 중계가 꺼졌으면 빈 값이다. 같은 바인딩은 늘 같은 주소를 받으므로 재설치가 서버 정의를 바꾸지 않아 `restart_required` 가 참이 되지 않는다 |
+| `owner_browser_env` | 옛 선언과 호환하는 빈 값 | 중계 주소를 새로 만들지 않고 이전 설치와 요청에 남은 주소도 실행에 넘기지 않는다 |
 
 붙이고 뗄 때의 파일 변경에서 지켜야 하는 것이다.
 

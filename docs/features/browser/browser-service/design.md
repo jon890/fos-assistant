@@ -723,9 +723,9 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 | 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 연결하지 못하면 다시 보내기 |
 | --- | --- | --- | --- |
 | `screen.windows` | `{}` | `{ tabs: [{ id, url, openerTabId }] }`. 임시 탭을 뺀 모든 창이다. 연 창이 없으면 `openerTabId` 는 빈 글이다 | 한 번 |
-| `screen.close` | `{ tabIds }`. 50개 이하 | `{ closed }`. 지금 있는 창 가운데 요청한 번호만 닫은 수다 | 한 번 |
-| `screen.frame` | `{ tabId, ownedSites }` | `{ tabId, mimeType, imageBase64 }`. 보이는 영역을 폭 960 CSS 픽셀까지 줄인 JPEG(품질 60)다 | 한 번 |
-| `screen.blank` | `{}` | `{ tabId }`. 지금 화면이 없으면 `{}` 이고 창을 만들지 않는다 | 한 번 |
+| `screen.close` | `{ tabIds }`. 50개 이하 | `{ closed }`. 지금 있는 창 가운데 요청한 번호만 닫은 수다 | 보내지 않는다 |
+| `screen.frame` | `{ tabId, ownedSites }` | `{ tabId, mimeType, imageBase64 }`. 보이는 영역을 폭 960 CSS 픽셀까지 줄인 JPEG(품질 60)다 | 보내지 않는다 |
+| `screen.blank` | `{}` | `{ tabId }`. 지금 화면이 없으면 `{}` 이고 창을 만들지 않는다 | 보내지 않는다 |
 
 - 네 동작은 `pluginTabs` 를 받지 않는다. 이 동작을 부르는 Control Plane 에는 중계 탭이 없다.
 - `screen.windows` 는 지금 화면을 고르지 않고 창을 그대로 알려 준다. 어느 창을 지킬지와 목록에서 뺄지는 지금처럼 Control Plane 이 판정한다(`BrowserTabControl.blocked`).

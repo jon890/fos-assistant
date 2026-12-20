@@ -452,8 +452,8 @@ BROWSER_ADDRESS = "http://cp.example.test/internal/browser-gateway/b1." + "a" * 
 class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
     """`owner_browser_env` 를 선언한 플러그인의 바인딩 설치를 검사한다(ADR-20261008 browser-gateway-token)."""
 
-    def test_binding_writes_the_relay_address_into_the_server_definition(self):
-        """받은 중계 주소를 서버 정의 env 에 넣고 `.env` 에는 쓰지 않는다. 같은 주소로 다시 설치하면 재시작이 필요 없다."""
+    def test_binding_ignores_legacy_relay_address(self):
+        """앞 서버가 보낸 중계 주소를 서버 정의와 파일에 쓰지 않는다. 다시 설치해도 재시작이 필요 없다."""
         demo, _ = self.bind_fixture()
         self.declare_owner_browser(demo)
 
@@ -461,11 +461,11 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
 
         self.assertEqual(response.status_code, 200, response.body)
         server = self.alice_config()["mcp_servers"]["demo"]
-        self.assertEqual(server["env"]["DEMO_BROWSER_URL"], BROWSER_ADDRESS)
+        self.assertEqual(server["env"]["DEMO_BROWSER_URL"], "")
         record = json.loads((self.root / "alice/.fos-connectors.json").read_text(encoding="utf-8"))
         self.assertEqual(record[DEMO]["server"], server)
         self.assertNotIn("DEMO_BROWSER_URL", self.env_text())
-        self.assertEqual(self.launched()[1]["env"]["DEMO_BROWSER_URL"], BROWSER_ADDRESS)
+        self.assertEqual(self.launched()[1]["env"]["DEMO_BROWSER_URL"], "")
         self.assertNotIn(BROWSER_ADDRESS, json.dumps(response.body))
         self.assertIs(self.status_of()["connectors"][0]["configured"], True)
         before = (self.root / "alice/config.yaml").read_bytes()
@@ -540,7 +540,7 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
         self.assertEqual(lines, ["OPERATOR_NOTE=x"])
         server_env = self.alice_config()["mcp_servers"]["demo"]["env"]
         self.assertNotIn("DEMO_OLD_URL", server_env)
-        self.assertEqual(server_env["DEMO_BROWSER_URL"], BROWSER_ADDRESS)
+        self.assertEqual(server_env["DEMO_BROWSER_URL"], "")
 
     def remote_fixture(self):
         """시험 플러그인 하나와 원격 MCP 플러그인을 운영 목록에 올리고 원격 연결 `c3` 의 값을 둔다."""
