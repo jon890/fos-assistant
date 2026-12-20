@@ -38,7 +38,7 @@ class OpenWorksInputTest {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         beans.addBean("works", source);
         MidTurnSwitch midTurn = new MidTurnSwitch(
-            LiveProperties.fixed(MidTurnProperties.class, new MidTurnProperties(enabled, "judge", ModelTier.INSTANT, Duration.ofSeconds(10))),
+            LiveProperties.fixed(MidTurnProperties.class, new MidTurnProperties(enabled, ModelTier.INSTANT, Duration.ofSeconds(10))),
             new StaticListableBeanFactory().getBeanProvider(MidTurnTestUsers.class));
         return new OpenWorksInput(midTurn, beans.getBeanProvider(OpenWorksSource.class), asks);
     }

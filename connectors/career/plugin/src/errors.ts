@@ -28,16 +28,6 @@ const messages = {
     "GitHub 프로필이 갱신됐는지 확인하지 못했습니다. 다시 보내지 말고 GitHub 프로필을 다시 읽어 반영됐는지 확인해 주세요.",
   CAREER_GITHUB_UNAVAILABLE:
     "GitHub 이나 연결 서비스가 응답하지 않습니다. 잠시 뒤 다시 시도해 주세요.",
-  CAREER_BROWSER_UNREACHABLE:
-    "「내 브라우저」 에 닿지 못했습니다. 비서 웹의 「내 브라우저」 가 켜져 있는지 확인해 주세요.",
-  CAREER_BROWSER_IN_USE:
-    "「내 브라우저」 를 사람이 직접 쓰고 있습니다. 돌려준 뒤 다시 시도해 주세요.",
-  CAREER_WANTED_LOGIN_REQUIRED:
-    "원티드 로그인이 필요합니다. 「내 브라우저」 에서 원티드에 로그인한 뒤 이력서를 다시 읽어 주세요.",
-  CAREER_WANTED_PAGE_CHANGED:
-    "원티드 화면이 예상과 달라 멈췄습니다. 원티드 화면에서 직접 고쳐 주세요.",
-  CAREER_WANTED_RESUME_NOT_FOUND:
-    "원티드 이력서를 찾지 못했습니다. 이력서 목록을 다시 읽어 주세요.",
   CAREER_UNKNOWN_TOOL: "지원하지 않는 도구입니다.",
   CAREER_INTERNAL:
     "커리어 요청을 처리하지 못했습니다. 요청 내용을 확인해 주세요.",
@@ -47,7 +37,7 @@ export type CareerErrorCode = keyof typeof messages;
 
 /**
  * 진단 줄에 더하는 칸. 모델에게 가는 오류(`details` 포함)에는 싣지 않고 표준 오류에만 남긴다.
- * 값은 단계 이름, HTTP 상태 숫자, 예외 종류처럼 비밀이 아닌 것만 쓴다. token, 응답 본문, 이력서 내용은 넣지 않는다.
+ * 값은 단계 이름, HTTP 상태 숫자, 예외 종류처럼 비밀이 아닌 것만 쓴다. token 과 응답 본문은 넣지 않는다.
  */
 export type Diagnostic = Record<string, string | undefined>;
 

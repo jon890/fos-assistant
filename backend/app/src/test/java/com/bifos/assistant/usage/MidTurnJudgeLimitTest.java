@@ -41,20 +41,24 @@ class MidTurnJudgeLimitTest {
     }
 
 
-    private AgentExecution running(Long agentId) {
-        return executions.saveAndFlush(AgentExecution.builder().userId(userId).agentId(agentId).profileName("p").costMode(CostMode.SUBSCRIPTION)
+    private AgentExecution running(Long agentId, Long parentId, String session) {
+        return executions.saveAndFlush(AgentExecution.builder().userId(userId).agentId(agentId).parentExecutionId(parentId).hermesSessionId(session).profileName("p").costMode(CostMode.SUBSCRIPTION)
             .status(ExecutionStatus.RUNNING).startedAt(Instant.now()).build());
     }
 
 
     @Test
-    @DisplayName("판단 표시가 있고 에이전트가 없는 답 중 글 판단 줄은 세지 않고, 에이전트가 있는 로그인 판단 줄은 센다")
-    void excludesOnlyAgentlessJudgeRows() {
-        AgentExecution midTurn = running(null);
+    @DisplayName("부모 실행을 이어받은 두 판단 중 답 중 글 판단만 한도에서 제외한다")
+    void excludesOnlyMidTurnJudgeRows() {
+        AgentExecution midTurn = running(5L, 123L, "mid-turn-judge-x");
         judges.markJudge(midTurn.id());
-        AgentExecution login = running(5L);
+        AgentExecution failedBeforeSession = running(5L, 123L, null);
+        judges.markJudge(failedBeforeSession.id());
+        AgentExecution legacy = running(null, null, null);
+        judges.markJudge(legacy.id());
+        AgentExecution login = running(5L, 123L, "login-judge-x");
         judges.markJudge(login.id());
-        running(null);
+        running(null, null, null);
 
         assertThat(executions.countRunningOutsideTurns(userId, ExecutionStatus.RUNNING))
             .as("로그인 판단 줄과 판단 표시 없는 대화 없는 줄만 센다").isEqualTo(2);

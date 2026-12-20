@@ -16,6 +16,10 @@ public interface HermesSessionBindingRepository extends JpaRepository<HermesSess
     Optional<HermesSessionBinding> findByProfileNameAndSessionId(String profileName, String sessionId);
 
 
+    /** 판단 실행에 등록된 하위 session 모두다. 손자도 같은 origin 실행으로 등록된다. */
+    List<HermesSessionBinding> findByOriginExecutionIdAndProfileName(Long originExecutionId, String profileName);
+
+
     /**
      * 깨울 자식의 맡긴 일 앞부분을 적는다. 아직 비어 있는 줄만 바꾼다. AAD 에 줄 번호가 들어가 저장한 뒤에 부른다.
      *

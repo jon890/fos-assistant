@@ -88,10 +88,7 @@ public class StubHermesRunsClient implements HermesRunsClient {
     private volatile Runnable beforeSteer = () -> {
     };
 
-    /** 답 중 글 판정 profile 의 이름이다. 테스트 설정의 기본값과 같다. 이 profile 의 실행은 {@link #received()} 에 담지 않고 따로 답한다. */
-    public static final String JUDGE_PROFILE = "fos-mid-turn-judge";
-
-    /** 판정 profile 이 받은 실행이다. 대화 turn 의 실행 수를 세는 검사가 흔들리지 않게 따로 둔다. */
+    /** 답 중 글 판단 session 이 받은 실행이다. 대화 turn 의 실행 수를 세는 검사가 흔들리지 않게 따로 둔다. */
     private final List<HermesRunCommand> judged = new CopyOnWriteArrayList<>();
     private final Set<String> judgeRuns = ConcurrentHashMap.newKeySet();
     private final AtomicInteger judgeRunSeq = new AtomicInteger();
@@ -99,11 +96,11 @@ public class StubHermesRunsClient implements HermesRunsClient {
     private volatile Runnable beforeJudgeAwait = () -> {
     };
 
-    /** 판정 profile 의 기본 답이다. 방향 바꾸기라 그 글을 도는 답에 넣는다(이전 steer 와 같은 동작). */
+    /** 답 중 글 판단의 기본 답이다. 방향 바꾸기라 그 글을 도는 답에 넣는다(이전 steer 와 같은 동작). */
     public static final String STEER_VERDICT = "{\"intent\":\"steer\",\"ambiguous\":false,\"stop\":null,\"followUp\":false}";
 
 
-    /** 판정 profile 실행이 낼 답이다. null 이면 실패로 끝난다. */
+    /** 답 중 글 판단 실행이 낼 답이다. null 이면 실패로 끝난다. */
     public void willJudge(Function<HermesRunCommand, String> answer) {
         judgeAnswer = answer;
     }
@@ -333,13 +330,14 @@ public class StubHermesRunsClient implements HermesRunsClient {
 
     @Override
     public String submit(HermesRunCommand command) {
-        if (JUDGE_PROFILE.equals(command.profileName())) {
+        if (command.sessionId() != null && command.sessionId().startsWith("mid-turn-judge-")) {
             judged.add(command);
             String runId = "judge-run-" + judgeRunSeq.incrementAndGet();
             judgeRuns.add(runId);
             String output = judgeAnswer.apply(command);
             submittedResults.put(runId, HermesRunResult.of(runId, command.sessionId(), output == null ? "failed" : "completed", output,
-                "model", "provider", TokenUsage.empty()));
+                command.model() == null ? "model" : command.model(),
+                command.provider() == null ? "provider" : command.provider(), TokenUsage.empty()));
             return runId;
         }
         received.add(command);

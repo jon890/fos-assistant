@@ -1,7 +1,5 @@
 package com.bifos.assistant.hermes.application.port;
 
-import java.util.Optional;
-
 import com.bifos.assistant.hermes.application.dto.SoulDocument;
 
 /**
@@ -31,21 +29,6 @@ public interface HermesDashboardClient {
      * @param mcpToken 그 profile 에 묶어 발급한 MCP 토큰 원문
      */
     void createProfile(String name, String mcpToken);
-
-
-    /**
-     * 답 중 글 판정 전용 profile 을 만든다. 대시보드 plugin 이 에이전트 틀 대신 판정 틀(도구, 기억, MCP 없음)을 쓰고, 같은 요청 안에서 도구가
-     * 비었는지 확인한다(mid-turn-message 설계 「판정 profile」). 확인이 실패하면 plugin 이 지우고 오류로 끝난다.
-     */
-    void createJudgeProfile(String name);
-
-
-    /**
-     * 그 profile 이 판정 profile 조건(도구, 기억, MCP, 대체 provider 없음)을 지키는지다.
-     *
-     * @return 없는 profile 이면 빈 값
-     */
-    Optional<Boolean> judgeReadiness(String name);
 
 
     /** 그 profile 의 {@code .env} 에 값 하나를 쓴다. */

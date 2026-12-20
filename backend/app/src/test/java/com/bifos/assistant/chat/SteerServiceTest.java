@@ -1,13 +1,10 @@
 package com.bifos.assistant.chat;
 
-import java.util.Optional;
-import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeService;
 import com.bifos.assistant.testsupport.MidTurnTestUsersList;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static org.assertj.core.api.Assertions.tuple;
@@ -81,9 +78,6 @@ class SteerServiceTest {
 
     @Autowired
     private MidTurnJudgeService judges;
-
-    @Autowired
-    private HermesDashboardClient dashboard;
 
     @Autowired
     private SteerService steerService;
@@ -177,7 +171,6 @@ class SteerServiceTest {
 
         dad = signedUp("dad@example.com", "dad");
         midTurnUsers.enable(dad.id());
-        when(dashboard.judgeReadiness(StubHermesRunsClient.JUDGE_PROFILE)).thenReturn(Optional.of(true));
         Agent chief = primaries.make(dad, agents.save(agent("dad", "비서", dad.id())));
         conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", chief.id(), Instant.now()));
         stub().willReturn(result("run", "답"));

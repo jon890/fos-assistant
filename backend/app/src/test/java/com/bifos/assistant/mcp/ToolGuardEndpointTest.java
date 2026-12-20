@@ -10,15 +10,21 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.InternalResponseContract;
+import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
+import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -74,6 +80,12 @@ class ToolGuardEndpointTest {
 
     @Autowired
     AgentExecutionRepository executions;
+
+    @Autowired
+    ExecutionRecorder recorder;
+
+    @Autowired
+    LoginJudgeExecutions judges;
 
     @Autowired
     ConversationRepository conversations;
@@ -290,16 +302,98 @@ class ToolGuardEndpointTest {
 
 
     @Test
-    @DisplayName("로그인 판단 실행의 session 은 실행 줄이 끝난 뒤에도, 그 압축 교체 session 도 block 이다")
-    void loginJudgeSessionIsBlockedEvenAfterItsRowEnds() throws Exception {
+    @DisplayName("로그인 판단 실행은 도는 동안 일반 도구를 허용하고 끝난 session 은 막는다")
+    void loginJudgeSessionAllowsWhileRunning() throws Exception {
         String root = "login-judge-" + UUID.randomUUID();
         AgentExecution judge = running(root, null, null);
         jdbc.update("UPDATE agent_execution SET login_judge = TRUE WHERE id = ?", judge.id());
 
-        assertBlocked(ask("terminal", root, root), "로그인 화면 판단");
+        assertAllowed(ask("browser_navigate", root, root));
         jdbc.update("UPDATE agent_execution SET status = 'FAILED' WHERE id = ?", judge.id());
-        assertBlocked(ask("browser_navigate", root, root), "로그인 화면 판단");
-        assertBlocked(ask("delegate_task", root, "compressed-" + UUID.randomUUID()), "로그인 화면 판단");
+        assertBlocked(ask("browser_navigate", root, root), "판단 실행은 이미 끝나거나");
+        assertBlocked(ask("delegate_task", root, "compressed-" + UUID.randomUUID()), "판단 실행은 이미 끝나거나");
+    }
+
+
+    @Test
+    @DisplayName("판단 실행과 그 자식의 셸 호출은 허용하되 인자를 작업 기록에 보존하지 않는다")
+    void judgmentShellCallsDoNotPersistArguments() throws Exception {
+        String root = "login-judge-" + UUID.randomUUID();
+        AgentExecution judgment = running(root, null, null);
+        judges.markJudge(judgment.id());
+        String child = "child-" + UUID.randomUUID();
+        bindings.saveAndFlush(HermesSessionBinding.of(PROFILE, child, judgment, root, root));
+        String args = "{\"command\":\"echo 가상의 판단 입력\"}";
+
+        assertAllowed(send(token, body("terminal", root, root, "call_" + UUID.randomUUID(), args).toString()));
+        assertAllowed(send(token, body("execute_code", root, child, "call_" + UUID.randomUUID(), args).toString()));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM work_log WHERE execution_id = ?", Long.class, judgment.id())).isZero();
+
+        jdbc.update("UPDATE agent_execution SET status = 'FAILED' WHERE id = ?", judgment.id());
+        assertBlocked(send(token, body("terminal", root, child, "call_" + UUID.randomUUID(), args).toString()), "판단 실행은 이미 끝나거나");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM work_log WHERE execution_id = ?", Long.class, judgment.id())).isZero();
+    }
+
+
+    @Test
+    @DisplayName("답 중 글 판단이 도는 사이 원래 실행을 중지하면 판단 session 의 도구도 거절한다")
+    void midTurnJudgeCannotUseToolsAfterOriginCancelled() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        AgentExecution origin = running(root, null, null);
+        String session = "mid-turn-judge-" + UUID.randomUUID();
+        AgentExecution judgment = running(session, null, origin.id());
+        jdbc.update("UPDATE agent_execution SET login_judge = TRUE WHERE id = ?", judgment.id());
+
+        assertAllowed(ask("browser_navigate", session, session));
+        jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", origin.id());
+        assertBlocked(ask("browser_navigate", session, session), "원래 실행이 중지되어");
+    }
+
+
+    @Test
+    @DisplayName("아침 브리핑의 로그인 판단도 원래 트리처럼 일반 도구를 허용하고 되묻기와 중지 뒤 호출을 거절한다")
+    void loginJudgeFollowsUnattendedOriginTree() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        Conversation room = conversations.save(roomOf(root));
+        AgentExecution origin = running(root, room.id(), null);
+        checkRow(room.id(), CheckTrigger.BRIEFING, origin.id());
+        String session = "login-judge-" + UUID.randomUUID();
+        AgentExecution judgment = running(session, null, origin.id());
+        jdbc.update("UPDATE agent_execution SET login_judge = TRUE, parent_execution_id = ? WHERE id = ?", origin.id(), judgment.id());
+
+        assertAllowed(ask("browser_click", session, session));
+        assertBlocked(ask("clarify", session, session), "사람이 없는 실행");
+        jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", origin.id());
+        assertBlocked(ask("browser_click", session, session), "원래 실행이 중지되어");
+    }
+
+
+    @Test
+    @DisplayName("하위 작업의 로그인 판단은 실제 시작 경로로 부모와 루트를 잇고 사람 없는 실행과 부모 중지의 도구 제한을 따른다")
+    void loginJudgmentRecordsTreeButDoesNotJoinSubtask() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        Conversation room = conversations.save(roomOf(root));
+        AgentExecution turn = running(root, room.id(), null);
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", turn.id());
+        AgentExecution parent = running("child-" + UUID.randomUUID(), null, turn.id());
+        jdbc.update("UPDATE agent_execution SET parent_execution_id = ?, subtask_id = ? WHERE id = ?", turn.id(), 123L, parent.id());
+        parent = executions.findById(parent.id()).orElseThrow();
+        CurrentUser user = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
+        String session = "login-judge-" + UUID.randomUUID();
+
+        AgentExecution judgment = recorder.startJudgment(user, agent, ModelChoice.defaults(), ModelTier.INSTANT, session, ExecutionAdmission.CHILD, parent);
+        judges.markJudge(judgment.id());
+        AgentExecution stored = executions.findById(judgment.id()).orElseThrow();
+
+        assertThat(stored.parentExecutionId()).isEqualTo(parent.id());
+        assertThat(stored.rootExecutionId()).isEqualTo(turn.id());
+        assertThat(stored.subtaskId()).isNull();
+        assertAllowed(ask("delegate_task", session, session));
+        assertBlocked(ask("clarify", session, session), "사람이 없는 실행");
+        assertAllowed(ask("browser_navigate", session, session));
+        jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", parent.id());
+        assertThat(executions.findById(turn.id()).orElseThrow().status()).isEqualTo(ExecutionStatus.RUNNING);
+        assertBlocked(ask("browser_navigate", session, session), "원래 실행이 중지되어");
     }
 
 
@@ -525,13 +619,17 @@ class ToolGuardEndpointTest {
 
     /** 셸 계열 도구는 fos-ctx 처럼 인자를 함께 보내는 v2 질의로, 그 밖의 도구는 v1 질의로 만든다. */
     private ObjectNode body(String tool, String root, String session, String call) {
+        return body(tool, root, session, call, "{}");
+    }
+
+
+    private ObjectNode body(String tool, String root, String session, String call, String args) {
         ObjectNode body = json.createObjectNode();
         body.put("root_session_id", root);
         body.put("session_id", session);
         body.put("tool_call_id", call);
         body.put("hermes_tool", tool);
         if (RunWorkLogs.SHELL_TOOLS.contains(tool)) {
-            String args = "{}";
             body.put("v", 2);
             body.put("args", args);
             body.put("sig", hmac(sha256(token), String.join("\n", "v2-tool-guard", tool, root, session, call, sha256(args), "", "")));
