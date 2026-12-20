@@ -703,7 +703,7 @@ PR6, PR7 이 함께 고칠 다른 문서다. 그 기능의 PR 이 먼저 머지�
 
 | 무엇 | 값 |
 | --- | --- |
-| 누구의 실행 | 그 로그인 넘기기를 낸 실행(origin 실행)의 에이전트 profile. 대화 없는 실행으로 그 사용자의 사용량에 센다. 원래 실행과 그 트리 루트의 번호를 부모와 루트로 기록한다. 실행 줄에 판단 실행 표시(새 컬럼)와 Control Plane 이 정한 session 을 제출 전에 적는다. 지금 `ExecutionRecorder.startDetached` 는 session 을 비워 도구 판정이 그 실행을 찾지 못하므로, session 을 받는 시작 길을 더한다. 런타임이 Hermes 가 아닌 에이전트는 부르지 않고 판단 실패로 본다 |
+| 누구의 실행 | 그 로그인 넘기기를 낸 실행(origin 실행)의 에이전트 profile. 대화 없는 실행으로 그 사용자의 사용량에 센다. 원래 실행과 그 트리 루트의 번호를 부모와 루트로 기록한다. 원래 실행의 하위 작업 번호는 따라 적지 않아 판단 줄을 하위 작업의 실행 수와 결과에 포함하지 않는다. 실행 줄에 판단 실행 표시(새 컬럼)와 Control Plane 이 정한 session 을 제출 전에 적는다. 지금 `ExecutionRecorder.startDetached` 는 session 을 비워 도구 판정이 그 실행을 찾지 못하므로, session 을 받는 시작 길을 더한다. 런타임이 Hermes 가 아닌 에이전트는 부르지 않고 판단 실패로 본다 |
 | 모델 | 원래 실행의 범주에서 `assistant.browser.login.judge-tier`(기본 `INSTANT`) 칸을 쓴다. 범주를 쓸 수 없거나 그 칸이 비면 공용으로 간다. 공용 칸도 비면 대화 없는 실행의 차례다(2026-12-20 사용자 결정) |
 | session | 판단마다 Control Plane 이 정한 새 session 이다. 끝나면 자신과 등록한 하위 session 을 `deleteSession` 으로 지우고, 이어서 `dashboard-profile-api` 로 각 session 의 기록 파일과 요청 덤프를 지운다(설계 DECISION49) |
 | 동시 실행 한도 | 사용자별 한도([ADR-069](../../../adr/ADR-069-사용자별-동시-실행-한도는-열린-turn-과-도는-실행을-합쳐-사용자-잠금-하나-안에서-센다.md)) 안에서 센다. 실행이 도는 동안 부르는 판단(PR8 의 다시 로그인은 플러그인 호출이나 MCP 호출 안이고, PR9 의 알림 도구와 비서 도구 앞 판단도 MCP 호출 안이다)은 그 실행의 자식(`CHILD`)이다. `CHILD` 도 그 사용자의 도는 실행 수가 이미 한도면 거절된다(`UserExecutionLimiter` 의 `total >= max`). 실행이 끝난 뒤의 카드 판단은 `BACKGROUND` 로 예비 자리까지 본다. 거절되거나 Hermes 가 429 를 주면 판단 실패다. 진입점은 [실행 기능](../../agent/execution/README.md) 의 진입점 표에 더한다 |

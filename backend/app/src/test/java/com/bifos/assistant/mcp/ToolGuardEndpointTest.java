@@ -10,15 +10,21 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
+import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.orchestration.application.RunWorkLogs;
 import com.bifos.assistant.orchestration.domain.HermesSessionBinding;
 import com.bifos.assistant.orchestration.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.InternalResponseContract;
+import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
+import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
+import com.bifos.assistant.usage.execution.application.dto.ExecutionAdmission;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -74,6 +80,12 @@ class ToolGuardEndpointTest {
 
     @Autowired
     AgentExecutionRepository executions;
+
+    @Autowired
+    ExecutionRecorder recorder;
+
+    @Autowired
+    LoginJudgeExecutions judges;
 
     @Autowired
     ConversationRepository conversations;
@@ -314,6 +326,34 @@ class ToolGuardEndpointTest {
         assertBlocked(ask("browser_click", session, session), "아침 브리핑");
         jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", origin.id());
         assertBlocked(ask("browser_click", session, session), "원래 실행이 중지되어");
+    }
+
+
+    @Test
+    @DisplayName("하위 작업의 로그인 판단은 실제 시작 경로로 부모와 루트를 잇고 사람 없는 실행과 부모 중지의 도구 제한을 따른다")
+    void loginJudgmentRecordsTreeButDoesNotJoinSubtask() throws Exception {
+        String root = "fos-" + UUID.randomUUID();
+        Conversation room = conversations.save(roomOf(root));
+        AgentExecution turn = running(root, room.id(), null);
+        jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", turn.id());
+        AgentExecution parent = running("child-" + UUID.randomUUID(), null, turn.id());
+        jdbc.update("UPDATE agent_execution SET parent_execution_id = ?, subtask_id = ? WHERE id = ?", turn.id(), 123L, parent.id());
+        parent = executions.findById(parent.id()).orElseThrow();
+        CurrentUser user = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
+        String session = "login-judge-" + UUID.randomUUID();
+
+        AgentExecution judgment = recorder.startJudgment(user, agent, ModelChoice.defaults(), ModelTier.INSTANT, session, ExecutionAdmission.CHILD, parent);
+        judges.markJudge(judgment.id());
+        AgentExecution stored = executions.findById(judgment.id()).orElseThrow();
+
+        assertThat(stored.parentExecutionId()).isEqualTo(parent.id());
+        assertThat(stored.rootExecutionId()).isEqualTo(turn.id());
+        assertThat(stored.subtaskId()).isNull();
+        assertBlocked(ask("delegate_task", session, session), "사람이 없는 실행");
+        assertAllowed(ask("browser_navigate", session, session));
+        jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", parent.id());
+        assertThat(executions.findById(turn.id()).orElseThrow().status()).isEqualTo(ExecutionStatus.RUNNING);
+        assertBlocked(ask("browser_navigate", session, session), "원래 실행이 중지되어");
     }
 
 

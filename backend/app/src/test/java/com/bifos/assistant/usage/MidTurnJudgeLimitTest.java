@@ -52,6 +52,8 @@ class MidTurnJudgeLimitTest {
     void excludesOnlyMidTurnJudgeRows() {
         AgentExecution midTurn = running(5L, 123L, "mid-turn-judge-x");
         judges.markJudge(midTurn.id());
+        AgentExecution failedBeforeSession = running(5L, 123L, null);
+        judges.markJudge(failedBeforeSession.id());
         AgentExecution legacy = running(null, null, null);
         judges.markJudge(legacy.id());
         AgentExecution login = running(5L, 123L, "login-judge-x");
