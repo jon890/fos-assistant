@@ -45,8 +45,8 @@ const RESULTS: Partial<
     readonly ["info" | "success" | "warning" | "error", string]
   >
 > = {
-  // 브라우저를 쓰는 다른 일이 끝나기를 기다린다.
-  PREVIEW_READY: ["info", "임시저장을 준비하고 있어요."],
+  // 브라우저 차례를 기다리거나 브라우저를 쓸 수 없어 아직 시작하지 못한 상태다.
+  PREVIEW_READY: ["info", "아직 임시저장을 시작하지 않았어요. 계속 이 상태라면 잠시 뒤 같은 원고를 다시 저장해 달라고 해 주세요."],
   DISPATCHED: SAVING,
   SAVING,
   SUCCEEDED: [

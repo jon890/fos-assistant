@@ -165,7 +165,7 @@ test("원고 저장은 승인과 거절 단추 없이 준비 중과 저장 중�
     "원고 3번째 버전",
   );
   await expect(card.getByTestId("content-draft-result")).toHaveText(
-    "임시저장을 준비하고 있어요.",
+    "아직 임시저장을 시작하지 않았어요. 계속 이 상태라면 잠시 뒤 같은 원고를 다시 저장해 달라고 해 주세요.",
   );
   await expect(card.getByRole("button")).toHaveCount(0);
   await expect(page.getByTestId("approval-approve-all")).toHaveCount(0);
