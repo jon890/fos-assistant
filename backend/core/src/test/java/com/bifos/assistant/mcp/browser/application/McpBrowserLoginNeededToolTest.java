@@ -83,6 +83,7 @@ class McpBrowserLoginNeededToolTest {
         when(requests.existing(any(), anyLong(), anyString())).thenReturn(Optional.empty());
         when(requests.existingAt(any(), anyLong(), anyString())).thenReturn(Optional.empty());
         when(pageTools.open(eq(caller), anyString())).thenReturn(McpToolService.success("{\"status\":\"ok\"}"));
+        when(pageTools.openAccount(eq(caller), anyString())).thenReturn(McpToolService.success("{\"status\":\"ok\"}"));
     }
 
 
@@ -351,7 +352,7 @@ class McpBrowserLoginNeededToolTest {
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(text(result)).contains("already_logged_in", "browser_page_read", "example-shop.com").doesNotContain("login_required");
-        verify(pageTools).open(caller, ORDERS);
+        verify(pageTools).openAccount(caller, ORDERS);
         verify(pageTools, never()).open(caller, LOGIN_URL);
         verify(requests, never()).requestLoginAt(any(), anyLong(), anyString(), anyString(), any());
     }
@@ -366,7 +367,7 @@ class McpBrowserLoginNeededToolTest {
         Map<String, Object> result = tool.notify(caller, "로그인해 주세요", LOGIN_URL, ORDERS);
 
         assertThat(text(result)).contains("login_required");
-        verify(pageTools).open(caller, ORDERS);
+        verify(pageTools).openAccount(caller, ORDERS);
         verify(pageTools, never()).open(caller, LOGIN_URL);
     }
 
@@ -382,8 +383,8 @@ class McpBrowserLoginNeededToolTest {
 
         tool.notify(caller, null, LOGIN_URL, "https://other.example.net/my/orders");
         tool.notify(caller, null, LOGIN_URL, "http://www.example-shop.com/my/orders");
-        verify(pageTools, never()).open(caller, "https://other.example.net/my/orders");
-        verify(pageTools, never()).open(caller, "http://www.example-shop.com/my/orders");
+        verify(pageTools, never()).openAccount(caller, "https://other.example.net/my/orders");
+        verify(pageTools, never()).openAccount(caller, "http://www.example-shop.com/my/orders");
     }
 
 
@@ -410,7 +411,7 @@ class McpBrowserLoginNeededToolTest {
         briefing.notify(caller, null, LOGIN_URL, ORDERS);
 
         verify(pageTools).open(caller, LOGIN_URL);
-        verify(pageTools, never()).open(caller, ORDERS);
+        verify(pageTools, never()).openAccount(caller, ORDERS);
     }
 
 
@@ -429,14 +430,14 @@ class McpBrowserLoginNeededToolTest {
     @DisplayName("계정 화면 열기가 실패했거나 주소가 유효하지 않으면 로그인 주소로 이어 간다")
     void accountOpenFailureFallsBack() {
         when(requests.requestLoginAt(OWNER, 31L, "T1", "example-shop.com", null)).thenReturn(BrowserLoginRequests.REQUESTED);
-        when(pageTools.open(caller, ORDERS)).thenReturn(McpToolService.jsonFailure(Map.of("status", "blocked"), ToolFailureText.askUser("blocked")));
+        when(pageTools.openAccount(caller, ORDERS)).thenReturn(McpToolService.jsonFailure(Map.of("status", "blocked"), ToolFailureText.askUser("blocked")));
 
         assertThat(text(tool.notify(caller, null, LOGIN_URL, ORDERS))).contains("login_required");
         assertThat(text(tool.notify(caller, null, LOGIN_URL, "javascript:alert(1)"))).contains("login_required");
         assertThat(text(tool.notify(caller, null, LOGIN_URL, "https://www.example-shop.com/my/orders?q=a|b"))).contains("login_required");
 
         verify(pageTools, times(3)).open(caller, LOGIN_URL);
-        verify(pageTools, never()).open(caller, "javascript:alert(1)");
+        verify(pageTools, never()).openAccount(caller, "javascript:alert(1)");
         verify(pages, never()).screen(anyLong(), anyLong(), anyLong(), anyString(), anyBoolean());
     }
 
@@ -445,7 +446,7 @@ class McpBrowserLoginNeededToolTest {
     @DisplayName("계정이나 로그인 주소 열기가 대기 중이면 그 안내를 전달하고 지금 화면을 판단하거나 카드를 만들지 않는다")
     void pendingOpenDoesNotAskForLogin() {
         var pending = McpToolService.success("{\"status\":\"browser_capacity\",\"remaining_attempts\":1,\"next\":\"다음 방법: 기다린다\"}");
-        when(pageTools.open(caller, ORDERS)).thenReturn(pending);
+        when(pageTools.openAccount(caller, ORDERS)).thenReturn(pending);
         when(pageTools.open(caller, LOGIN_URL)).thenReturn(pending);
 
         assertThat(tool.notify(caller, null, LOGIN_URL, ORDERS)).isSameAs(pending);

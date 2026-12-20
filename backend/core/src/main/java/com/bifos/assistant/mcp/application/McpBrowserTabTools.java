@@ -655,11 +655,17 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     /** 그 주소를 지금 화면에 연다. 공개 웹 주소가 아니면 열지 않는다. 먼저 살펴보기 트리에서는 꺼진 브라우저를 켜지 않는다. */
     public Map<String, Object> open(McpCaller caller, String url) {
-        return runTool(caller, OPEN, () -> openPage(caller, url));
+        return runTool(caller, OPEN, () -> openPage(caller, url, false));
     }
 
 
-    private Map<String, Object> openPage(McpCaller caller, String url) {
+    /** 계정 확인에 실패하면 로그인 주소를 여는 경로가 이미 있어 별도 대안 안내를 쓰지 않는다. */
+    public Map<String, Object> openAccount(McpCaller caller, String url) {
+        return runTool(caller, OPEN, () -> openPage(caller, url, true));
+    }
+
+
+    private Map<String, Object> openPage(McpCaller caller, String url, boolean accountCheck) {
         try {
             BrowserTabControl.requireWebAddress(url);
             if (!BrowserEffects.readable(url)) {
@@ -754,6 +760,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         } catch (BrowserNavigationException ex) {
             if ("owned_site".equals(ex.code())) {
                 return ownedSites.refusalFor(caller, ex.connectorId());
+            }
+            if (accountCheck && "page_unreachable".equals(ex.code())) {
+                return actPlan.readFailure(PageReadStatus.PAGE_UNREACHABLE);
             }
             return actPlan.navigationFailure(caller, url.strip(), ex, root != null);
         } catch (ApiException ex) {

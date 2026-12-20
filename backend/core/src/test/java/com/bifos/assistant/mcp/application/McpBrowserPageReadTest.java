@@ -667,4 +667,16 @@ class McpBrowserPageReadTest {
         verify(tabs).navigate(eq(7L), eq(url), anyBoolean(), any());
         assertThat(text(tools.open(caller, other))).contains("retry_exhausted");
     }
+
+
+    @Test
+    @DisplayName("로그인 전 계정 화면의 접속 실패는 주소 대안 기회를 쓰지 않는다")
+    void accountCheckPreservesAlternative() {
+        String account = "https://shop.example.com/account";
+        String login = "https://shop.example.com/login";
+        when(tabs.navigate(eq(7L), any(), anyBoolean(), any())).thenThrow(new BrowserNavigationException("page_unreachable"));
+
+        assertThat(tools.openAccount(caller, account)).containsEntry("isError", true);
+        assertThat(text(tools.open(caller, login))).contains("검색", "\"remaining_attempts\":1");
+    }
 }
