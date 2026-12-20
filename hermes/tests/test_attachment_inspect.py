@@ -99,6 +99,14 @@ class AttachmentInspectTest(unittest.TestCase):
                     fetch.side_effect = [failure, ({"mime": "image/png"}, b"png")]
                     self.assertTrue(self.inspect.handle(args)["_multimodal"])
 
+    def test_first_failure_at_deadline(self):
+        """첫 원본 요청에서 기한이 지나면 다시 시도했다고 알리지 않는다."""
+        failure = ({"code": "original_unavailable", "stage": "inspect_helper_http_503"}, b"")
+        with patch.object(self.inspect, "time") as clock:
+            clock.monotonic.side_effect = [0, self.inspect.TIMEOUT]
+            result, _ = self.handle_with(return_value=failure)
+        self.assertEqual(result["reason"], "original_unavailable")
+
     def test_register_independent_tool(self):
         registered = {}
         class Context:

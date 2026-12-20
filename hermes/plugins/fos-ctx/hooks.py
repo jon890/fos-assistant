@@ -214,6 +214,10 @@ def event_guard(tool_name: str, args, session_id, tool_call_id):
         return _block(GUARD_BLOCK_MESSAGE)
 
 
+READ_FAILURE_GUIDANCE = alternative("조회 재시도 횟수를 모두 썼다.",
+                                    "같은 요청을 반복하지 말고 다른 조회 방법을 찾거나 잠시 뒤 다시 해 달라고 알린다")
+
+
 def _read_failure(result, server):
     """선언한 오류에 붙은 조회 재시도 정보만 읽는다. 성공 본문과 쓰기 오류는 건드리지 않는다."""
     codes = server.get("errors")
@@ -229,9 +233,7 @@ def _read_failure(result, server):
         if (not isinstance(error, dict) or not isinstance(error.get("code"), str)
                 or error["code"] not in codes or error.get("reason") != "retry_exhausted"):
             return None
-        outer["message"] = alternative("조회 재시도 횟수를 모두 썼다.",
-                                       "같은 요청을 반복하지 말고 다른 조회 방법을 찾거나 잠시 뒤 다시 해 달라고 알린다")
-        return json.dumps(outer, ensure_ascii=False)
+        return outer
     except (ValueError, RecursionError):
         return None
 
@@ -333,8 +335,11 @@ def transform_tool_result(tool_name="", result=None, session_id="", tool_call_id
             return LOGIN_CARD_RESULT
         failure = _read_failure(result, server)
         if isolated:
-            return failure
-        return wrap_external_data(failure or result)
+            if failure is None:
+                return None
+            return json.dumps({**failure, "message": READ_FAILURE_GUIDANCE}, ensure_ascii=False)
+        wrapped = wrap_external_data(result)
+        return wrapped if failure is None else wrapped + "\n" + READ_FAILURE_GUIDANCE
     except Exception as exc:
         # 감싸지 못하면 Hermes 가 원래 결과를 넘긴다. 결과 본문을 로그에 싣지 않고 예외 종류만 남긴다.
         logger.warning("fos-ctx: 플러그인 도구 결과를 감싸지 못했다: %s", type(exc).__name__)

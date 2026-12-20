@@ -597,7 +597,7 @@ class SubagentStopTest(SubagentServerFixture):
 
 # 대시보드 plugin 이 설치 때 쓰는 이름 대응과 같은 모양이다.
 TOOL_MAP = {"v": 1, "servers": {"demo": {
-    "connector": "demo-notes", "prefix": "mcp__demo__",
+    "connector": "demo-notes", "prefix": "mcp__demo__", "payment_tools": [],
     "tools": {"mcp__demo__list_scopes": "list_scopes", "mcp__demo__write_note": "write_note"},
 }}}
 # 바인딩 설치가 쓰는 이름 대응이다. `gone` 은 운영 목록에서 빠져 manifest 를 읽지 못한 플러그인의 서버라 도구가 없다.
@@ -822,6 +822,36 @@ class ConnectorPolicyTest(PluginFixture):
         self.assertBlocked(self.call("mcp__demo__write_note"), self.plugin.POLICY_BLOCK_MESSAGE)
         self.assertEqual(len(self.requests), 2)
         self.assertIn("remaining_attempts", self.plugin.POLICY_BLOCK_MESSAGE)
+
+    def test_offer_policy_shares_deadline(self):
+        """상품 판정이 24초 뒤 실패하면 다음 시도는 남은 1초만 쓰고 기한을 다 쓰면 바로 막는다."""
+        tool = "mcp__demo__list_scopes"
+        mapping = json.loads(json.dumps(TOOL_MAP))
+        mapping["servers"]["demo"]["offer_tools"] = [tool]
+        self.write_map(mapping)
+        policy = sys.modules[self.plugin.__name__ + ".connector_policy"]
+        for elapsed, expected in ((24, [25, 1]), (25, [25])):
+            with self.subTest(elapsed=elapsed), patch.object(policy, "time") as clock, patch.object(
+                    policy, "_post_json", return_value=(503, None)) as post:
+                clock.monotonic.side_effect = [0, 0, elapsed]
+                self.assertBlocked(self.call(tool), self.plugin.POLICY_BLOCK_MESSAGE)
+                self.assertEqual([call.args[3] for call in post.call_args_list], expected)
+
+    def test_payment_policy_is_not_replayed(self):
+        """결제 맥락을 쓰거나 옛 대응 파일이라 확인할 수 없으면 첫 응답이 유실돼도 다시 묻지 않는다."""
+        tool = "mcp__demo__list_scopes"
+        for tools in ([tool], None):
+            mapping = json.loads(json.dumps(TOOL_MAP))
+            server = mapping["servers"]["demo"]
+            if tools is None:
+                del server["payment_tools"]
+            else:
+                server["payment_tools"] = tools
+            self.write_map(mapping)
+            with self.subTest(tools=tools), patch(self.plugin.__name__ + ".connector_policy._post_json",
+                    side_effect=[TimeoutError(), (200, {"decision": "allow"})]) as post:
+                self.assertBlocked(self.call(tool), self.plugin.POLICY_BLOCK_MESSAGE)
+                post.assert_called_once()
 
     def test_offer_tool_waits_longer_than_other_tools(self):
         """이름 대응의 `offer_tools` 에 있는 호출만 카드 판정 시간까지 기다린다(purchase-flow 설계 「PR3 상품 고르기 카드」)."""
@@ -1609,6 +1639,11 @@ class TransformToolResultTest(PluginFixture):
             transformed = self.transform(tool, raw)
             self.assertEqual("다음 방법: " in transformed, code == "DEMO_UNAVAILABLE")
             self.assertIn(code, transformed)
+            if code == "DEMO_UNAVAILABLE":
+                self.assertTrue(transformed.startswith(self.wrapped(raw) + "\n"))
+                self.assertIn("다음 방법: ", transformed.split("</external-data>")[1])
+                trace = sys.modules[self.plugin.__name__ + ".run_trace"]
+                self.assertEqual(trace._connector_error_code(transformed), code)
         raw = json.dumps({"error": {"code": "DEMO_UNAVAILABLE"}})
         self.assertEqual(self.transform(tool, raw), self.wrapped(raw))
 

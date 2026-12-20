@@ -122,7 +122,9 @@ def _connector_tool_map(state: dict, detached: dict | None = None) -> dict:
             continue
         # 선언한 오류 코드다. fos-ctx 의 실행 기록이 이 목록에 있는 코드만 그 도구의 오류 종류로 읽는다.
         servers[name] = {"connector": plugin, "prefix": _hermes_tool_name(name, ""), "tools": tools,
-                         "errors": sorted(manifest["errors"])}
+                         "errors": sorted(manifest["errors"]),
+                         "payment_tools": sorted(full for full, tool in tools.items()
+                                                 if manifest["tools"][tool].get("payment_context"))}
         offer = (manifest.get("execution_guard") or {}).get("offer_tool")
         if offer is not None:
             # 상품 고르기 카드 도구는 Control Plane 이 판정 안에서 판매처 화면을 다시 읽으므로 fos-ctx 가 판정을 더 오래 기다린다

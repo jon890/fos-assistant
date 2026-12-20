@@ -88,9 +88,10 @@ def read_tool_map(home=None):
         if not isinstance(tools, dict) or not all(
                 isinstance(name, str) and isinstance(tool, str) for name, tool in tools.items()):
             raise ValueError("tool map tools")
-        offers = server.get("offer_tools", [])
-        if not isinstance(offers, list) or not all(isinstance(name, str) and name in tools for name in offers):
-            raise ValueError("tool map offer tools")
+        for key in ("offer_tools", "payment_tools"):
+            names = server.get(key, [])
+            if not isinstance(names, list) or not all(isinstance(name, str) and name in tools for name in names):
+                raise ValueError("tool map " + key)
     return servers, isolated
 
 
@@ -177,7 +178,10 @@ def connector_policy(tool_name: str, args, session_id: str, tool_call_id: str, s
         "sig": sign_policy(signing_key(token), tool_name, root, session_id, tool_call_id, args_json),
     }
     timeout = OFFER_POLICY_TIMEOUT if tool_name in server.get("offer_tools", []) else POLICY_TIMEOUT
-    status, answer = query_policy(url, body, token, timeout)
+    # 다시 받은 허용 답에는 결제 맥락이 없다. 옛 대응 파일에서도 결제 도구를 구분할 수 없으므로 한 번만 묻는다.
+    payment_tools = server.get("payment_tools")
+    query = _post_json if payment_tools is None or tool_name in payment_tools or tool is None else query_policy
+    status, answer = query(url, body, token, timeout)
     if status != 200 or not isinstance(answer, dict):
         logger.warning("fos-ctx: 플러그인 정책 질의가 쓸 수 있는 답을 주지 않았다: HTTP %d", status)
         return _block(POLICY_BLOCK_MESSAGE)
