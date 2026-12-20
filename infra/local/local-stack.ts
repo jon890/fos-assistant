@@ -1320,7 +1320,7 @@ const JUDGE_REQUEST = `
 import json, os, sys, urllib.error, urllib.request
 call = json.load(sys.stdin)
 request = urllib.request.Request(
-    "http://127.0.0.1:9119/api/model-provider-credentials",
+    "http://localhost:" + os.environ["HERMES_DASHBOARD_PORT"] + "/api/model-provider-credentials",
     data=json.dumps(call["body"]).encode(), method=call["method"],
     headers={"Content-Type": "application/json",
              "Authorization": "Bearer " + os.environ["HERMES_DASHBOARD_PROFILE_API_SECRET"]})

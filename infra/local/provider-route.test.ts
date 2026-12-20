@@ -382,7 +382,7 @@ test("단계표 저장이 실패해도 원래 모델의 기록을 잃지 않고 
   assert.deepEqual(s.tierModels(), tiersOf(FIRST));
 });
 
-const TOKEN = "sk-ant-oat01-0123456789abcdefghijklmn";
+const TOKEN = "fake-subscription-0123456789";
 
 test("공용 계정이 모두 막히면 토큰을 나눠 넣고 단계를 비워 Claude 구독으로 돌고, 풀리면 단계와 강도를 되돌린다", async (t) => {
   const s = slot(t, ["local-admin", "fos-mid-turn-judge"]);
