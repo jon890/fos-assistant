@@ -65,17 +65,20 @@ class McpFileSpaceReadTreeTest {
     private final McpFileSpaceCalls fileSpace = mock(McpFileSpaceCalls.class);
     private final ProactiveCheck check = mock(ProactiveCheck.class);
     private final AgentExecution origin = mock(AgentExecution.class);
+    private final McpArtifactCalls artifacts = mock(McpArtifactCalls.class);
+    private final McpPaymentCalls payments = mock(McpPaymentCalls.class);
+    private final McpMemoryRemember remember = mock(McpMemoryRemember.class);
     private McpController controller;
 
 
     @BeforeEach
     void setUp() {
         controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
-            mock(McpArtifactCalls.class), fileSpace, callers, mock(McpMediaObservationTools.class),
+            artifacts, fileSpace, callers, mock(McpMediaObservationTools.class),
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
             mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
-            mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpConnectorAttachTool.class), mock(McpBrowserTabCalls.class),
-            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), mock(McpWorkTreeTools.class), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class));
+            remember, mock(McpKnowledgeCalls.class), mock(McpConnectorAttachTool.class), mock(McpBrowserTabCalls.class),
+            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), payments, mock(McpWorkTreeTools.class), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class));
         when(origin.id()).thenReturn(31L);
         when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1")));
         when(checks.checkOf(any())).thenReturn(Optional.of(check));
@@ -195,5 +198,21 @@ class McpFileSpaceReadTreeTest {
         when(tools.invalidContext()).thenCallRealMethod();
         assertThat(text(call())).contains("호출 맥락을 확인할 수 없습니다").doesNotContain("private-data", "다음 방법");
         verify(tools).invalidContext();
+    }
+
+
+    @Test
+    @DisplayName("기억 쓰기와 결제 화면 넘기기, 결과물 저장 중 예외가 나면 재시도 횟수는 0이다")
+    void neverRepeatsUncertainWrites() {
+        when(checks.checkOf(any())).thenReturn(Optional.empty());
+        when(artifacts.writeArtifact(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
+        when(payments.handoff(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
+        when(remember.remember(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
+
+        for (var response : List.of(call("artifact_write", json.createObjectNode()),
+            call("browser_handoff", json.createObjectNode().put("type", "payment")),
+            call("memory_remember", json.createObjectNode().put("title", "제목").put("content", "내용")))) {
+            assertThat(text(response)).contains("server_error", "\"remaining_attempts\":0", "message").doesNotContain("private-data", "다음 방법");
+        }
     }
 }
