@@ -189,7 +189,7 @@ class ProactiveCheckInstructions {
             </profile-seed>""";
 
     /**
-     * 맡길 일 탭의 비서 제안(ADR-20261208 / task-suggestions)의 지시다. 읽기만 하고, 답은 어디에도 남지 않으며, 마지막 답의 {@code <task-suggestions>} 블록만
+     * 할 일 화면 추천 탭의 비서 제안(ADR-20261208 / task-suggestions)의 지시다. 읽기만 하고, 답은 어디에도 남지 않으며, 마지막 답의 {@code <task-suggestions>} 블록만
      * Control Plane 이 읽는다. 칸과 검사는 docs/features/agent/task-catalog/design.md 의 「제안 결과 받기(PR3)」 가 갖는다.
      */
     static final String TASK_SUGGEST_RULES = """

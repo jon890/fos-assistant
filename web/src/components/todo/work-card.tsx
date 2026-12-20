@@ -104,6 +104,15 @@ export function WorkCard({ item }: { item: WorkTreeItem }) {
   );
 }
 
+/** 지금 카드의 열쇠와 맞는 문구다. 다시 읽은 카드에 열쇠가 없으면 누른 일의 문구를 남기고, 다른 열쇠가 오면 새로 멈춘 일이라 지난 문구를 감춘다 */
+function currentNotice(
+  notice: ResumeNotice | null,
+  resumeKey: string | null,
+): ResumeNotice | null {
+  if (notice === null) return null;
+  return resumeKey === null || resumeKey === notice.resumeKey ? notice : null;
+}
+
 /**
  * 대기 카드의 「이어 하기」 다(task-catalog spec REQ33, DECISION54, design 「할 일 화면의 두 탭(PR9)」). 브리핑의 [이어 하기] 와 같은 결과다.
  *
@@ -114,15 +123,6 @@ export function WorkCard({ item }: { item: WorkTreeItem }) {
  * </ul>
  * 어느 답이든 보드를 다시 읽어, 풀린 카드는 제자리 열로 옮긴다. 응답이 올 때까지 단추를 끄고 두 번째 누름은 요청을 내지 않는다.
  */
-/** 지금 카드의 열쇠와 맞는 문구다. 다시 읽은 카드에 열쇠가 없으면 누른 일의 문구를 남기고, 다른 열쇠가 오면 새로 멈춘 일이라 지난 문구를 감춘다 */
-function currentNotice(
-  notice: ResumeNotice | null,
-  resumeKey: string | null,
-): ResumeNotice | null {
-  if (notice === null) return null;
-  return resumeKey === null || resumeKey === notice.resumeKey ? notice : null;
-}
-
 function ResumeRow({
   itemKey,
   resumeKey,
