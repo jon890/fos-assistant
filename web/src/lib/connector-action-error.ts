@@ -3,7 +3,7 @@ export const CONNECTOR_ACTION_ERROR_MESSAGES: Record<string, string> = {
   // 맡은 에이전트의 질문 카드 답이다(delegated-ask design 「답하기」).
   ASK_ALREADY_ANSWERED: "이미 답한 질문이에요.",
   ASK_CLOSED: "끝난 일이라 답할 수 없어요.",
-  // 계획 카드의 「이대로 시작」 이다(plan-preview design 「시작하기」). 화면은 카드를 다시 읽는다.
+  // 계획 카드의 시작 단추(「조건 보내기」, 「진행하기」)다(plan-preview design 「시작하기」). 화면은 카드를 다시 읽는다.
   PLAN_CHANGED: "계획이 바뀌었어요. 바뀐 계획을 보고 다시 눌러 주세요.",
   PLAN_CLOSED: "시작할 수 없는 계획이에요.",
   CONNECTOR_ACTION_NOT_PENDING: "이미 처리된 요청이에요.",

@@ -74,7 +74,12 @@ test("GitHub 의 5xx 는 github 단계와 상태를 남긴다", async () => {
     github(async () => new Response(SECRET, { status: 502 })),
   );
   const result = await tools.call("get_github_profile", {});
-  expect(parse(result).error.code).toBe("CAREER_GITHUB_UNAVAILABLE");
+  expect(parse(result).error).toMatchObject({
+    code: "CAREER_GITHUB_UNAVAILABLE",
+    reason: "retry_exhausted",
+    remaining_attempts: 0,
+    retry_after_seconds: 0,
+  });
   expect(diagnostics()).toEqual([
     {
       tool: "get_github_profile",
@@ -116,7 +121,12 @@ test("토큰 통로의 503 은 token_channel 단계와 상태를 남긴다", asy
     },
   );
   const result = await new CareerTools(repo).call("get_github_profile", {});
-  expect(parse(result).error.code).toBe("CAREER_GITHUB_UNAVAILABLE");
+  expect(parse(result).error).toMatchObject({
+    code: "CAREER_GITHUB_UNAVAILABLE",
+    reason: "retry_exhausted",
+    remaining_attempts: 0,
+    retry_after_seconds: 0,
+  });
   expect(diagnostics()).toEqual([
     {
       tool: "get_github_profile",

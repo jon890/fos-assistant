@@ -43,6 +43,12 @@ import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.orchestration.application.WorkDelegations;
+import com.bifos.assistant.orchestration.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.application.dto.WorkLine;
+import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
+import com.bifos.assistant.orchestration.application.dto.WorkWait;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -82,6 +88,25 @@ class McpToolServiceTest {
     private final AgentExecution parent = mock(AgentExecution.class);
     private McpCaller caller;
     private ListAppender<ILoggingEvent> logs;
+
+
+    @Test
+    @DisplayName("자동 답이 먼저 받은 실패는 도구에서 까닭을 중복 전달하지 않고 다음 차례에 결과가 온다고 알린다")
+    void alreadyDeliveredFailureComesInLaterTurn() {
+        WorkDelegations works = mock(WorkDelegations.class);
+        DelegationWaiter waiter = mock(DelegationWaiter.class);
+        McpWorkTools workTools = new McpWorkTools(tools, works, null, waiter, null, null, null, Clock.systemUTC(), null, null);
+        when(parent.profileName()).thenReturn("assistant");
+        when(works.kindOf(parent)).thenReturn(WorkOrigin.WORK);
+        when(works.createSingle(eq(user), eq(parent), any(), eq("worker"), eq("조회"), eq(null), eq(Map.of())))
+            .thenReturn(WorkCreated.saved(1L, List.of(1L)));
+        WorkLine failure = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.FAILED, List.of(), null, null, null);
+        when(waiter.awaitWork(parent, 1L)).thenReturn(new WorkWait(List.of(failure), true, true, false, false));
+
+        var response = workTools.delegate(caller, "worker", "조회", false, true, null);
+
+        assertThat(response.toString()).contains("다음 차례에 따로 온다").doesNotContain("한 번만 다시 맡기거나 직접");
+    }
 
 
     @BeforeEach

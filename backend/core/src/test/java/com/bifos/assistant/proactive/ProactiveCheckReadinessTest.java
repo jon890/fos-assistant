@@ -97,8 +97,8 @@ class ProactiveCheckReadinessTest {
 
 
     @Test
-    @DisplayName("cronjob 과 모르는 MCP 서버가 켜져 있으면 두 이름을 정렬해 TOOLSETS_NOT_ALLOWED 에 싣는다")
-    void reportsDisallowedToolsetsSorted() {
+    @DisplayName("cronjob 은 허용하고 모르는 MCP 서버는 TOOLSETS_NOT_ALLOWED 에 싣는다")
+    void reportsUnknownToolsets() {
         enabled(List.of("other-mcp", "web", "skills", "cronjob", "fos-assistant"));
 
         CheckReadiness result = readiness(true).check(agent);
@@ -106,7 +106,7 @@ class ProactiveCheckReadinessTest {
         assertThat(result.blockers())
             .as("막는 까닭")
             .containsExactly(
-                new CheckBlocker(CheckBlockerCode.TOOLSETS_NOT_ALLOWED, List.of("cronjob", "other-mcp")));
+                new CheckBlocker(CheckBlockerCode.TOOLSETS_NOT_ALLOWED, List.of("other-mcp")));
         assertThat(result.available()).isFalse();
     }
 
@@ -135,7 +135,7 @@ class ProactiveCheckReadinessTest {
     @Test
     @DisplayName("설정을 끄면 DISABLED 를 맨 앞에 두고 나머지 까닭도 함께 모은다")
     void disabledComesFirstAndOtherBlockersAreStillCollected() {
-        enabled(List.of("web", "skills", "cronjob", "fos-assistant"));
+        enabled(List.of("web", "skills", "other-mcp", "fos-assistant"));
 
         CheckReadiness result = readiness(false).check(agent);
 
@@ -160,8 +160,8 @@ class ProactiveCheckReadinessTest {
 
 
     @Test
-    @DisplayName("cronjob 과 모르는 MCP 서버는 terminal 같은 허용 도구와 섞여도 정렬해 TOOLSETS_NOT_ALLOWED 에 싣는다")
-    void stillBlocksCronjobAndUnknownServers() {
+    @DisplayName("cronjob 과 terminal 및 위임은 허용하고 모르는 MCP 서버만 막는다")
+    void allowsCronjobAndBlocksUnknownServers() {
         enabled(
             List.of("terminal", "delegation", "web", "other-mcp", "cronjob", "clarify", "fos-assistant"));
 
@@ -171,7 +171,7 @@ class ProactiveCheckReadinessTest {
             .as("막는 까닭")
             .containsExactly(new CheckBlocker(
                 CheckBlockerCode.TOOLSETS_NOT_ALLOWED,
-                List.of("cronjob", "other-mcp")));
+                List.of("other-mcp")));
         assertThat(result.available()).isFalse();
     }
 

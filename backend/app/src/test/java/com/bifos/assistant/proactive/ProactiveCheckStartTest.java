@@ -238,7 +238,7 @@ class ProactiveCheckStartTest {
     @Test
     @DisplayName("막는 까닭이 있으면 409 PROACTIVE_CHECK_UNAVAILABLE 이고 점검 대화를 만들지 않는다")
     void rejectsBlockedAgentWithoutCreatingConversation() throws Exception {
-        when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "cronjob"));
+        when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "other-mcp"));
 
         mvc.perform(post("/api/v1/agents/{code}/proactive-check/runs", agent.code()))
             .andExpect(status().isConflict())
@@ -252,7 +252,7 @@ class ProactiveCheckStartTest {
     @Test
     @DisplayName("셸 계열과 위임, 되묻기 toolset 이 켜져 있어도 202 로 시작하고 살펴보기 줄에 쓰기 허용 참을 적는다")
     void startsWithShellDelegationAndClarify() throws Exception {
-        when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "skills", "terminal", "file", "code_execution", "delegation", "clarify"));
+        when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "skills", "terminal", "file", "code_execution", "delegation", "clarify", "cronjob"));
 
         started();
         awaitIdle(latestSpot().id());

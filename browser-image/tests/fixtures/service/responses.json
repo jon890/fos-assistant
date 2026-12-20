@@ -2,11 +2,11 @@
   "설명": "서비스 응답 본문의 견본이다. 서비스 테스트가 실제 응답과 같은지 보고, Control Plane 의 서비스 대역이 이 모양으로 답한다",
   "ready": {
     "status": 200,
-    "body": { "ok": true, "result": { "service": "fos-browser-service", "operations": ["ready", "startup.trim", "evaluation.open", "evaluation.tool", "evaluation.close", "screen.tabs", "screen.read", "screen.screenshot", "document.read", "screen.trim", "screen.recover", "screen.temporary.open", "screen.navigate", "screen.act", "screen.stop", "screen.entry", "screen.stream", "login.open", "login.reopen", "login.read", "login.picture", "login.press", "login.keep", "login.fill", "login.auth", "login.watch", "login.tabs", "login.check", "login.resume", "login.clear", "login.close", "login.marked", "cookies.clear"], "chromium": true, "attached": true, "commit": "0123456789abcdef0123456789abcdef01234567" } }
+    "body": { "ok": true, "result": { "service": "fos-browser-service", "operations": ["ready", "startup.trim", "evaluation.open", "evaluation.tool", "evaluation.close", "screen.tabs", "screen.read", "screen.screenshot", "document.read", "screen.trim", "screen.recover", "screen.temporary.open", "screen.windows", "screen.close", "screen.frame", "screen.blank", "screen.navigate", "screen.act", "screen.stop", "screen.entry", "screen.stream", "login.open", "login.reopen", "login.read", "login.picture", "login.press", "login.keep", "login.fill", "login.auth", "login.watch", "login.tabs", "login.check", "login.resume", "login.clear", "login.close", "login.marked", "cookies.clear"], "chromium": true, "attached": true, "commit": "0123456789abcdef0123456789abcdef01234567" } }
   },
   "ready_chromium_down": {
     "status": 200,
-    "body": { "ok": true, "result": { "service": "fos-browser-service", "operations": ["ready", "startup.trim", "evaluation.open", "evaluation.tool", "evaluation.close", "screen.tabs", "screen.read", "screen.screenshot", "document.read", "screen.trim", "screen.recover", "screen.temporary.open", "screen.navigate", "screen.act", "screen.stop", "screen.entry", "screen.stream", "login.open", "login.reopen", "login.read", "login.picture", "login.press", "login.keep", "login.fill", "login.auth", "login.watch", "login.tabs", "login.check", "login.resume", "login.clear", "login.close", "login.marked", "cookies.clear"], "chromium": false, "attached": false, "commit": "0123456789abcdef0123456789abcdef01234567" } }
+    "body": { "ok": true, "result": { "service": "fos-browser-service", "operations": ["ready", "startup.trim", "evaluation.open", "evaluation.tool", "evaluation.close", "screen.tabs", "screen.read", "screen.screenshot", "document.read", "screen.trim", "screen.recover", "screen.temporary.open", "screen.windows", "screen.close", "screen.frame", "screen.blank", "screen.navigate", "screen.act", "screen.stop", "screen.entry", "screen.stream", "login.open", "login.reopen", "login.read", "login.picture", "login.press", "login.keep", "login.fill", "login.auth", "login.watch", "login.tabs", "login.check", "login.resume", "login.clear", "login.close", "login.marked", "cookies.clear"], "chromium": false, "attached": false, "commit": "0123456789abcdef0123456789abcdef01234567" } }
   },
   "startup.trim": {
     "status": 200,
@@ -26,6 +26,10 @@
   "screen.recover": {"status": 200, "body": {"ok": true, "result": {}}},
   "screen.trim": {"status": 200, "body": {"ok": true, "result": {}}},
   "screen.temporary.open": {"status": 200, "body": {"ok": true, "result": {"tabId": "B"}}},
+  "screen.windows": {"status": 200, "body": {"ok": true, "result": {"tabs": [{"id": "A", "url": "https://screen.example/", "openerTabId": ""}, {"id": "B", "url": "https://screen.example/popup", "openerTabId": "A"}]}}},
+  "screen.close": {"status": 200, "body": {"ok": true, "result": {"closed": 1}}},
+  "screen.frame": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "mimeType": "image/jpeg", "imageBase64": "/9j/2Q=="}}},
+  "screen.blank": {"status": 200, "body": {"ok": true, "result": {"tabId": "A"}}},
   "screen.navigate": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "beforeUrl": "about:blank", "arrivedUrl": "https://screen.example/"}}},
   "screen.act": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "done": 2, "steps": [
     {"beforeUrl": "https://screen.example/", "document": "1", "target": {"ref": "e1", "kind": "input", "label": "이름", "human": false, "state": ""}},

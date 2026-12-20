@@ -8,6 +8,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunLookup;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.runtime.application.dto.SteerOutcome;
+import com.bifos.assistant.runtime.application.dto.SubagentSessionLookup;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.SubagentSessionUsage;
 import com.bifos.assistant.runtime.domain.TokenUsage;
@@ -247,6 +248,12 @@ public class HttpHermesRunsClient implements HermesRunsClient {
 
     @Override
     public SubagentSessionUsage readSubagentUsage(String apiBaseUrl, String profileName, String sessionId) {
+        return lookupSubagentSession(apiBaseUrl, profileName, sessionId).usage();
+    }
+
+
+    @Override
+    public SubagentSessionLookup lookupSubagentSession(String apiBaseUrl, String profileName, String sessionId) {
         try {
             JsonNode response = restClient
                 .get()
@@ -256,13 +263,13 @@ public class HttpHermesRunsClient implements HermesRunsClient {
                 .body(JsonNode.class);
             JsonNode row = response == null ? null : response.get("session");
             if (row == null || !sessionId.equals(text(row, "id"))) {
-                return null;
+                return SubagentSessionLookup.unavailable();
             }
             String provider = text(row, "provider");
             if (provider == null) {
                 provider = text(row, "billing_provider");
             }
-            return new SubagentSessionUsage(
+            return SubagentSessionLookup.found(new SubagentSessionUsage(
                 text(row, "id"),
                 text(row, "source"),
                 text(row, "parent_session_id"),
@@ -273,10 +280,12 @@ public class HttpHermesRunsClient implements HermesRunsClient {
                 number(row, "input_tokens"),
                 number(row, "output_tokens"),
                 number(row, "cache_read_tokens"),
-                number(row, "cache_write_tokens"));
+                number(row, "cache_write_tokens")));
+        } catch (HttpClientErrorException.NotFound ex) {
+            return SubagentSessionLookup.notFound();
         } catch (RuntimeException ex) {
-            log.warn("하위 에이전트 사용량을 읽지 못했다 profile={} sessionId={}", profileName, sessionId);
-            return null;
+            log.warn("하위 에이전트 사용량을 읽지 못했다 profile={} kind={}", profileName, ex.getClass().getSimpleName());
+            return SubagentSessionLookup.unavailable();
         }
     }
 

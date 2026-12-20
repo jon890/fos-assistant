@@ -260,7 +260,7 @@ class McpMemoryForgetToolTest {
             JsonNode result = call(memory.id());
 
             assertThat(isError(result)).isTrue();
-            assertThat(text(result)).startsWith("먼저 살펴보기는 기억을 쓰지 않는다.");
+            assertThat(text(result)).startsWith("먼저 살펴보기에서는 쓸 수 없는 도구입니다.");
             assertThat(memoryRepository.findById(memory.id()).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);
         } finally {
             checks.delete(saved);

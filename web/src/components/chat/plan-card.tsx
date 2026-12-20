@@ -200,13 +200,7 @@ export function PlanCardView({
         blocked={blocked}
         busy={busy}
         ready={ready && Boolean(actions.onStartPlan)}
-        startLabel={
-          plan.purchaseApprovalRequired
-            ? "이대로 시작"
-            : questionStep
-              ? "조건 보내기"
-              : "진행하기"
-        }
+        startLabel={questionStep ? "조건 보내기" : "진행하기"}
       />
     </section>
   );

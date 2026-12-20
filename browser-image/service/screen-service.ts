@@ -4,7 +4,7 @@ import { paymentNavigation } from "./payment-navigation.ts";
 import { BrowserWindows, type PluginTab } from "./windows.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
-import { readScreen } from "./screenshot.ts";
+import { FRAME, readScreen } from "./screenshot.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
 import { guardedNavigationFailure, navigateDocument } from "./navigation.ts";
 import { MAX_DEADLINE_MS, type Operation } from "./protocol.ts";
@@ -18,6 +18,19 @@ import {
   untilExpired,
 } from "./acts.ts";
 import { type EntryGuard, fetchGuard, parseEntry, runEntry } from "./entry.ts";
+
+/** 닫기 요청 하나가 받는 창 번호의 상한이다. */
+const MAX_CLOSE = 50;
+/** 중계 탭 목록을 받지 않는 동작이다. */
+const WITHOUT_PLUGINS: Operation[] = [
+  "document.read",
+  "screen.temporary.open",
+  "screen.recover",
+  "screen.windows",
+  "screen.close",
+  "screen.frame",
+  "screen.blank",
+];
 
 /** 조작 번호의 모양이다. Control Plane 이 조작마다 만든다. */
 const ACT_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -159,18 +172,15 @@ export class ScreenService {
       if (this.taken(body.actId) && op === "screen.act")
         return { tabId: body.tabId, done: 0, stopped: "taken", steps: [] };
     }
-    const plugins =
-      op === "document.read" ||
-      op === "screen.temporary.open" ||
-      op === "screen.recover"
-        ? []
-        : list<PluginTab>(
-            body.pluginTabs,
-            (p) =>
-              isString(p.id) &&
-              typeof p.active === "boolean" &&
-              typeof p.guarded === "boolean",
-          );
+    const plugins = WITHOUT_PLUGINS.includes(op)
+      ? []
+      : list<PluginTab>(
+          body.pluginTabs,
+          (p) =>
+            isString(p.id) &&
+            typeof p.active === "boolean" &&
+            typeof p.guarded === "boolean",
+        );
     const snapshot = await windows.snapshot(
       plugins,
       signal,
@@ -223,6 +233,102 @@ export class ScreenService {
       }
       case "screen.temporary.open":
         return { tabId: (await windows.temporary("login", signal)).id };
+      case "screen.windows": {
+        // 임시 탭을 뺀 모든 창과 그 창을 연 창이다. 중계 탭의 활성 여부로 빼지 않는다
+        const pages = await windows.cdp.pages(signal);
+        const hidden = windows.hiddenPages(pages);
+        return {
+          tabs: pages
+            .filter((tab) => !hidden.has(tab.id))
+            .map((tab) => ({
+              id: tab.id,
+              url: tab.url,
+              openerTabId: windows.order.parents.get(tab.id) ?? "",
+            })),
+        };
+      }
+      case "screen.close": {
+        const tabIds = strings(body.tabIds);
+        if (tabIds.length > MAX_CLOSE) invalid();
+        const ids = new Set(tabIds);
+        // 지금 있는 창만 닫는다. 닫아도 되는지는 Control Plane 이 정해 보낸다. 임시 탭은 서비스가 닫는다
+        const pages = await windows.cdp.pages(signal);
+        const hidden = windows.hiddenPages(pages);
+        let closed = 0;
+        for (const tab of pages) {
+          if (!ids.has(tab.id) || hidden.has(tab.id)) continue;
+          await windows.cdp.close(tab.id, signal);
+          closed++;
+        }
+        return { closed };
+      }
+      case "screen.blank": {
+        // 지금 화면이 없으면 창을 만들지 않는다
+        if (!page) return {};
+        const selected = await windows.session(page.id, signal);
+        if (!selected) throw new ScreenFailure("page_changed");
+        const detach = () => void selected.drop();
+        signal.addEventListener("abort", detach, { once: true });
+        try {
+          signal.throwIfAborted();
+          const result = await selected.session.send("Page.navigate", {
+            url: BLANK,
+          });
+          if (result.errorText) throw new ScreenFailure("page_unreachable");
+          return { tabId: page.id };
+        } finally {
+          signal.removeEventListener("abort", detach);
+        }
+      }
+      case "screen.frame": {
+        if (!isString(body.tabId)) invalid();
+        const tabId = body.tabId;
+        const siteRules = rules(body);
+        const pages = await windows.cdp.pages(signal);
+        const tab = pages.find((each) => each.id === tabId);
+        if (!tab || windows.hiddenPages(pages).has(tabId))
+          throw new ScreenFailure("page_changed");
+        inspected?.(tab.url);
+        allowSite(tab.url, siteRules);
+        const crashed = () => windows.crashed.has(tabId);
+        if (crashed() || !windows.connection.known(tabId)) {
+          windows.crashed.delete(tabId);
+          if ((await windows.connection.isCrashed(tabId, signal)) || crashed())
+            throw new ScreenFailure("tab_crashed", { tabId });
+        }
+        const selected = await windows.session(tabId, signal);
+        if (!selected) throw new ScreenFailure("page_changed");
+        const detach = () => {
+          void selected.drop();
+        };
+        signal.addEventListener("abort", detach, { once: true });
+        try {
+          signal.throwIfAborted();
+          // 사진과 같은 비밀 칸과 끼워진 화면 판정을 거친다. 걸리면 secret_visible 로 찍지 않는다
+          const result = await readScreen(
+            selected.page,
+            selected.session,
+            tab.url,
+            siteRules,
+            true,
+            signal,
+            false,
+            FRAME,
+          );
+          return {
+            tabId,
+            mimeType: result.mimeType,
+            imageBase64: result.imageBase64,
+          };
+        } catch (error) {
+          if (signal.aborted) throw new DeadlineExceeded();
+          if (crashed()) throw new ScreenFailure("tab_crashed", { tabId });
+          if (error instanceof ScreenFailure) throw error;
+          throw new ScreenFailure("page_changed");
+        } finally {
+          signal.removeEventListener("abort", detach);
+        }
+      }
       case "document.read": {
         if (!isString(body.url)) invalid();
         inspected?.(body.url);

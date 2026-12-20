@@ -15,12 +15,12 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | REQ3 | 남는 관리자 등급(`session_search`, `homeassistant`, `spotify`, `discord`, `browser`, `computer_use`, `tts`, `cronjob`)은 그대로 거절한다. 도구 화면은 `MEMBER` 에게도 그 항목을 누를 수 없게 보이고 이유 한 줄을 붙인다 |
 | REQ4 | 터미널 기본 설계 PR4 의 `sandboxOwner()` 그룹 키, `PRIVATE_ONLY_TOOLSETS` 에서 셸 계열 빼기, 공개 범위 변경의 다시 저장, 데이터 마이그레이션을 쓴다 |
 | REQ5 | (2026-12-05 에 대체됨, 주인 바꾸기를 없앴다. 관리자 수정의 `ownerEmail` 과 `AGENT_HAS_CONNECTIONS` 분기가 사라지고 공개 범위 바꾸기의 실행 공간 옮기기는 남았다) 터미널 기본 설계 PR4 의 주인 바꾸기를 PR1 로 당긴다. `requireOwnerChangeSafe` 를 지우고 같은 잠금 안에서 새 `sandboxOwner()` 로 도구와 스크립트 스킬을 다시 저장한다 |
-| REQ6 | `ProactiveCheckReadiness` 가 쓰기 허용 값을 보지 않고 지금의 "허용한 에이전트" 판정 하나만 쓴다. `delegation` 과 `clarify` 를 시작 막기 목록에서 빼고, 실행 중 판정(`EventToolGuard`)이 Hermes 내장 위임과 되묻기를 막는다. 살펴보기 트리의 다른 에이전트 맡기기 거절(`CHECK_TARGET`)은 사건 트리에만 남긴다 |
+| REQ6 | 시작할 때 아는 toolset 과 붙은 MCP 서버를 받는다. 실행 중에는 되묻기와 권한 밖 기억을 읽는 실행의 외부 도구를 막는다. 위임은 상한과 대상 권한, 판정 plugin 을 확인한다 |
 | REQ7 | 터미널 기본 설계 PR5 의 셸 사용 수 세기와 알림을 쓴다 |
 | REQ8 | 데이터 마이그레이션이 `pending_default_toolsets` 에 새로 내려온 다섯 도구를 더하고 지금의 5분 주기 `AgentPendingToolsets` 가 켠다 |
 | REQ9 | `ToolPolicyDecision.decide` 가 돈 위험도가 아닌 도구를 승인 방식과 허락에 상관없이 허용한다. 화면 조작은 쓰기 단계를 카드 없이 실행하고, 서버의 사람 몫 판정은 결제와 주문 단추만 남긴다 |
 | REQ10 | PR4 의 데이터 마이그레이션이 남은 허락에 `grant_revoked_at` 을 채운다. 허락을 만드는 경로를 없앤다 |
-| REQ11 | 플러그인 판정이 사건 실행과 아침 브리핑 트리에 읽기 경계를 준다. 플러그인 쓰기가 `READ_ONLY_RUN` 으로 거절되고, 지시문이 제안을 결과에 남기게 한다 |
+| REQ11 | 모든 살펴보기 트리는 승인 방식 none 의 플러그인 읽기와 쓰기를 허용한다. 승인이 필요한 호출은 READ_ONLY_RUN 으로 막는다 |
 | REQ12 | 새 테이블 `work_log` 에 실행 전에 한 줄을 커밋하고, 커밋하지 못하면 실행하지 않는다. 인자 원문은 실행한 사용자의 데이터 key 로 봉인한다 |
 | REQ13 | 줄을 바꾸는 길은 결과 한 번 채우기와 원문 지우기뿐이다. 대화 정리가 그 대화 줄의 원문을 지우고, 사용자 정리가 줄을 지운다. 저장한 로그인 사용 기록의 90일 자르기를 없앤다 |
 | REQ14 | 새 화면 "작업 기록" 과 자기 줄만 읽는 API |
@@ -74,23 +74,13 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 
 ### PR3 사람이 없는 실행
 
-**시작 판정.** `ProactiveCheckReadiness.allowed` 가 쓰기 허용 인자를 받지 않고 지금의 허용 분기(아는 toolset 전부와 Control Plane MCP, 원본 조회, 붙은 플러그인 서버)만 쓴다. `ALWAYS_BLOCKED_TOOLSETS` 는 `cronjob` 하나만 남긴다. `ISOLATION_REQUIRED_TOOLSETS` 와 `ProactiveScheduleService` 의 격리 스위치, 화면의 `ISOLATED_EXECUTION_REQUIRED` 문구를 지운다.
+**시작 판정.** `ProactiveCheckReadiness.allowed` 은 아는 toolset, Control Plane MCP, 원본 조회, 붙은 플러그인 서버를 받는다. 시작을 막는 toolset 목록은 비어 있다. 도구를 켤 권한은 `AgentToolPolicy` 가 정한다.
 
-**쓰기 허용 값.** `ProactiveCheck.writesAllowed` 는 시작할 때 에이전트 설정 대신 시작 종류로 정한다(`ProactiveCheckService.startedCheck`). `EVENT` 만 거짓이고 나머지는 참이다. 아침 브리핑이 지금처럼 참이라 결과물 쓰기(`McpController.writeAllowedInCheck`)와 금융 준비 두 곳의 판정은 바뀌지 않는다. 플러그인 판정의 경계(`ConnectorPolicyService.checkBoundary`)만 시작 종류를 함께 보아, `EVENT` 와 `BRIEFING` 이면 `READ_ONLY` 를 준다. 그래서 브리핑의 플러그인 쓰기는 승인 카드 대신 거절된다. DDL 이 `agent.proactive_check_writes_allowed` 를 지우고 관리자 화면의 스위치와 API 칸을 없앤다. 컬럼 삭제는 그 값을 읽지 않는 이미지가 배포된 뒤의 마이그레이션으로 둔다(구현 계획에서 정함).
+**도구 판정.** 살펴보기의 플러그인 호출은 승인 방식이 none 인 읽기와 쓰기를 허용한다. 승인이 필요하거나 사람이 연 대화 전용인 도구와 금융과 구매 도구는 거절한다. Control Plane 의 결과물 쓰기는 점검 대화의 폴더에만 허용한다.
 
-**위임.** 다른 에이전트 맡기기(Control Plane MCP `agent_delegate`)의 `CHECK_TARGET` 거절을 사건 트리에만 남긴다. 먼저 살펴보기와 매일 깨우기 트리는 지금의 `withinCheckLimit` 상한(`maxDelegations`) 안에서 맡기고, 아침 브리핑은 지금 규칙(`briefingDelegateAllowed`)을 그대로 쓴다. 살펴보기 트리의 맡기기도 브리핑처럼 맡을 에이전트의 profile 에 도구 판정 plugin 이 있을 때만 받는다(`ProactiveCheckGuard` 의 `readToolGuard` 확인). 시작 판정이 위임과 되묻기를 더는 막지 않으므로, 되묻기 막기와 셸 기록을 지키는 장치는 그 plugin 하나다. 사용자가 만든 예약 작업은 지금처럼 대화와 같은 규칙이다. 맡긴 자식은 같은 트리 루트를 가져 플러그인 판정과 도구 판정이 루트의 경계를 그대로 받는다.
+**위임.** `AgentDelegationService` 는 위임 상한과 대상 에이전트의 권한 및 판정 plugin 을 확인한다. 브리핑과 비서 제안의 고른 맡길 곳 규칙은 유지한다. 기본 비서의 권한 밖 영역을 읽는 기억 정리와 프로필 처음 나누기는 격리한다.
 
-**실행 중 막기.** `EventToolGuard.judge` 의 순서를 아래로 바꾼다. 셸 계열 이름은 터미널 기본 설계 PR5 의 목록이다.
-
-| 순서 | 조건 | 판정 |
-| --- | --- | --- |
-| 1 | 사건 트리이고 셸 계열 이름 | 허용 |
-| 2 | 사건 트리 | 지금처럼 막는다 |
-| 3 | 브리핑 트리 | 지금처럼 막는다 |
-| 4 | 사람이 없는 트리(`owners.unattendedTree`)이고 `delegate_task` 나 `clarify` | 막는다. 모델에게 "사람이 없는 실행이라 다른 에이전트에 맡기려면 맡기기 도구를 쓰고, 물을 것은 결과에 적는다" 를 준다 |
-| 5 | 사람이 없는 트리이고 `image_generate` | 지금처럼 막는다 |
-
-`clarify` 의 Hermes 도구 이름은 `hermes/tests/hermes_contract.py` 의 도구 이름 계약에 더해 Hermes 를 올릴 때 다시 본다. fos-ctx 는 이 두 이름을 안전 목록에 두지 않았으므로 이미 판정에 묻는다.
+**실행 중 막기.** `EventToolGuard` 는 서명한 실행을 풀고 권한 밖 기억을 읽는 실행의 외부 도구와 사람이 없는 실행의 되묻기(`clarify`)를 막는다. 그 밖의 도구는 허용하며 셸 명령과 파일 쓰기 전에 작업 기록을 남긴다.
 
 **셸 사용 알림(2026-12-11 에 없앰).** 아래 셸 사용 알림과 PR3b 의 셸 횟수, 실행 기록 링크는 사용자 결정으로 없앴다. 셸 사용은 알림과 결과 글에 쓰지 않고 실행 기록에만 남는다([알림 스펙](../../proactive/attention/spec.md) DECISION25). 알림의 `deliver_after` 와 `EXECUTION` 갈 곳은 남아 있고, 미룬 알림은 아침 브리핑 알림이 쓴다. 아래는 그 전의 기록이다.
 
@@ -212,12 +202,12 @@ PR1 과 PR2, PR3 의 셸 부분은 [터미널 기본 설계](../agent-tools/desi
 | --- | --- |
 | REQ1, REQ2, REQ3 | Control Plane 단위 테스트(`AgentToolPolicyTest` 의 등급, 만들기 경로마다 기본 도구 적용, 실행 공간 거절 때 나머지만 켬). 화면 단위 테스트(누를 수 없는 항목과 이유 한 줄, 확인 창 없음) |
 | REQ4, REQ5 | 터미널 기본 설계의 검증을 쓴다. 주인 바꾸기는 사진 계열만 켜진 에이전트를 더한다. 실제 격리는 배포 뒤 운영 왕복 확인 |
-| REQ6 | Control Plane 단위 테스트(시작 판정이 위임과 되묻기에서 막지 않음, `EventToolGuard` 순서 표, 사건 트리의 맡기기 거절과 살펴보기 트리의 상한 안 허용). fos-ctx 왕복 테스트(`delegate_task`, `clarify` 가 사람이 없는 트리에서 막힘) |
+| REQ6 | 시작할 때 아는 toolset 과 붙은 MCP 서버를 받는다. 실행 중에는 되묻기와 권한 밖 기억을 읽는 실행의 외부 도구를 막는다. 위임은 상한과 대상 권한, 판정 plugin 을 확인한다 |
 | REQ7 | 터미널 기본 설계의 검증 |
 | REQ8 | MySQL 마이그레이션 테스트와 다시 시도 작업 단위 테스트 |
 | REQ9 | `ToolPolicyDecisionTest` 의 판정 표(돈 위험도와 거절 갈래는 그대로, 나머지 허용). `browser-image/service/page-read.ts` 브라우저 테스트(결제, 주문, 매수와 매도 단추만 사람 몫, 탈퇴와 해지 단추와 결제 문구가 없는 양식 제출 단추는 쓰기 요소). `McpBrowserTabToolsTest`(카드 없는 쓰기, `handoff_required` 와 서버 판정의 넘기기) |
 | REQ10 | MySQL 마이그레이션 테스트(남은 허락이 거둬지고 거둔 줄은 그대로) |
-| REQ11 | 통합 테스트(사건 실행과 브리핑 트리의 플러그인 쓰기가 승인 줄 없이 거절, 맡긴 하위 실행도 같음). 배포 뒤 `proactive` 기능 묶음에 제안 문항을 더해 돌린다 |
+| REQ11 | 모든 살펴보기 트리는 승인 방식 none 의 플러그인 읽기와 쓰기를 허용한다. 승인이 필요한 호출은 READ_ONLY_RUN 으로 막는다 |
 | REQ12 | 쓰는 자리마다 통합 테스트(실행 전에 줄이 있고, 기록 실패를 흉내 내면 실행하지 않음). fos-ctx 테스트(셸 계열 질의의 `args` 와 새 서명). Control Plane 의 옛 서명 수락 테스트 |
 | REQ13 | 저장소 테스트(바꾸는 길 넷만 있음, ArchUnit), 대화 정리와 사용자 정리 통합 테스트 |
 | REQ14 | API 테스트(합성 사용자 둘, 관리자도 남의 줄 404), 화면 단위 테스트 |

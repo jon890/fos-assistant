@@ -1,6 +1,7 @@
 ## ADR-20261204 / memory-job-runs: 하루 기억 정리는 collection 마다 그 collection 만 기억 도구로 다루는 버리는 session 에서 돈다
 
 - **status**: `accepted`
+- **개정(2026-12-20, 사용자 결정)**: 기본 비서가 읽을 수 있는 영역 전체를 정리하는 실행도 필요한 도구를 쓴다. 기본 비서의 권한 밖 영역을 따로 정리하는 실행은 기억 도구만 받고 위임과 외부에 접속하는 도구를 계속 거절한다. 프로필 처음 나누기도 격리한다.
 - Date: 2026-12-04
 - **대체된 부분(2026-12-14)**: "collection 마다 따로 열고 한 실행은 그 collection 만 읽고 쓴다" 는 [ADR-20261214 / memory-organize-all-areas](ADR-20261214-memory-organize-all-areas.md) 가 대체한다. 나머지는 그대로다
 - **decision-type**: `architecture`

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.filespace.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.chat.artifact.application.VaultFileTexts;
 import com.bifos.assistant.chat.artifact.application.dto.VaultFileText;
@@ -29,6 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @RequiredArgsConstructor
 public class McpFileSpaceRead {
+    private final RunRetryBudget retries = new RunRetryBudget();
 
     public static final String NAME = "file_space_read";
     /** 한 번에 주는 본문의 최대 글자 수(코드 포인트)다(스펙 DECISION2). */
@@ -71,6 +73,9 @@ public class McpFileSpaceRead {
             log.warn(
                 "file space read failed executionId={} itemId={} exceptionClass={}", caller.executionId(), itemId,
                 ex.getClass().getSimpleName());
+            if (McpToolService.temporaryFailure(ex)) {
+                return McpToolService.retryServerFailure(retries, caller, NAME, "UNAVAILABLE");
+            }
             return unavailable();
         }
         return switch (file.status()) {
@@ -78,7 +83,8 @@ public class McpFileSpaceRead {
             case NOT_FOUND -> failure("NOT_FOUND", NOT_FOUND, "file_space_search 로 다시 찾아 받은 link 로 읽는다");
             case UNSUPPORTED_FORMAT -> unsupported(file, itemId);
             case UNREADABLE_TEXT -> failure("UNREADABLE_TEXT", UNREADABLE_TEXT, "사용자에게 파일을 UTF-8 로 다시 저장해 넣어 달라고 안내한다");
-            case BUSY -> unavailable();
+            case BUSY -> McpToolService.retryFailure(retries, caller, "UNAVAILABLE", "busy", "파일을 사용 중이라 읽지 못했다.",
+                "잠시 기다린 뒤 같은 위치부터 한 번만 다시 읽는다");
         };
     }
 

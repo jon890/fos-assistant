@@ -16,7 +16,7 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 class MidTurnSwitchTest {
 
     private static MidTurnProperties properties(boolean enabled) {
-        return new MidTurnProperties(enabled, "judge", ModelTier.INSTANT, Duration.ofSeconds(10));
+        return new MidTurnProperties(enabled, ModelTier.INSTANT, Duration.ofSeconds(10));
     }
 
 

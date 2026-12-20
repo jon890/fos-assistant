@@ -54,6 +54,7 @@ public class McpServiceConnectTool {
     private final BriefingBrowserScope scope;
     private final BrowserToolSites toolSites;
     private final BrowserRunFrames runFrames;
+    private final McpBrowserRetries retries;
     private final McpBrowserTabDefinitions resources;
 
 
@@ -131,6 +132,13 @@ public class McpServiceConnectTool {
         if (notYourTurn.isPresent()) {
             return notYourTurn.get();
         }
+        Optional<Map<String, Object>> stopped = retries.browserStopped(caller);
+        if (stopped.isPresent()) {
+            return stopped.get();
+        }
+        if (!retries.awaitRetry(caller)) {
+            return unavailable();
+        }
         Map<String, Object> body;
         try {
             body = requests.connect(caller.user(), caller.originExecution().id(), request.url(), request.then(), access.canStart(caller));
@@ -143,9 +151,12 @@ public class McpServiceConnectTool {
             return unavailable();
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
-                access.post(caller, Reason.BROWSER_CAPACITY);
-                return McpToolService.jsonFailure(Map.of("status", "browser_capacity", "message", "브라우저를 켤 수 없어요. 잠시 뒤 다시 부탁해 주세요"),
-                    ToolFailureText.askUser("browser_capacity"));
+                var result = retries.retry(caller, "browser_capacity", "capacity", resources.text(BrowserToolText.BROWSER_CAPACITY_MESSAGE),
+                    "잠시 기다렸다가 같은 서비스 연결을 한 번만 다시 요청한다", true);
+                if (Boolean.TRUE.equals(result.get("isError"))) {
+                    access.post(caller, Reason.BROWSER_CAPACITY);
+                }
+                return result;
             }
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이라 열지 않았다."),

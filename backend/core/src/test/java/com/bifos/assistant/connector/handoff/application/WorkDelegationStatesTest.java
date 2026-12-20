@@ -81,6 +81,6 @@ class WorkDelegationStatesTest {
 
     private static WorkSubtaskView line(Long id, SubtaskStatus status) {
         return new WorkSubtaskView(id, 4L, 0, "상품 조사", 3L, status, List.of(), status, 10L, null, 20L, Instant.EPOCH, null, null,
-            null, null, Instant.EPOCH, null, null, null, null);
+            null, null, Instant.EPOCH, null, null, null, null, false);
     }
 }

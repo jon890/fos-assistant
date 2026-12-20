@@ -24,6 +24,9 @@ import org.springframework.validation.annotation.Validated;
  * @param stepInputMaxChars 하위 작업에 넘기는 앞 하위 작업 결과 하나의 길이 상한. 넘으면 자르고 잘렸다고 적는다
  * @param planPreview 비서가 맡기기 전에 계획 카드를 보일 수 있다. 켜면 {@code agent_delegate_steps} 의 {@code preview} 인자가 도구 정의에 들어간다
  * (docs/features/agent/plan-preview/design.md 의 DECISION8). 웹이 계획 카드를 그리기 전에는 꺼 둔다
+ * @param subtaskMaxRetries 하위 작업 하나가 실패하거나 목표를 이루지 못했을 때 까닭을 받아 다시 하는 횟수의 상한. 0 이면 다시 하지 않는다
+ * (docs/features/agent/multi-task-card/design.md 의 「실패한 하위 작업 다시 하기」)
+ * @param maxRedelegations 실패한 줄이 있는 일의 결과를 받은 비서가 새 일로 다시 맡길 수 있는 횟수의 상한. 0 이면 다시 맡기지 못한다
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.delegation")
@@ -38,7 +41,9 @@ public record DelegationProperties(
     @DefaultValue("30s") Duration cardAfter,
     @DefaultValue("4") int maxRunningSubtasks,
     @DefaultValue("20000") int stepInputMaxChars,
-    @DefaultValue("false") boolean planPreview) {
+    @DefaultValue("false") boolean planPreview,
+    @DefaultValue("1") int subtaskMaxRetries,
+    @DefaultValue("1") int maxRedelegations) {
 
     /** 값이 비었거나 0 이하이면 기동을 멈춘다. 0 이면 모든 위임이 거절되거나 답이 통째로 잘리는데 기동은 성공해 알아채지 못한다. */
     @ConstructorBinding
@@ -53,6 +58,17 @@ public record DelegationProperties(
         requirePositive("card-after", cardAfter);
         requirePositive("max-running-subtasks", maxRunningSubtasks);
         requirePositive("step-input-max-chars", stepInputMaxChars);
+        requireNonNegative("subtask-max-retries", subtaskMaxRetries);
+        requireNonNegative("max-redelegations", maxRedelegations);
+    }
+
+
+    /** 다시 하기와 다시 맡기기의 상한을 기본값(1번)으로 둔다. */
+    public DelegationProperties(
+        int maxDepth, int maxConcurrentChildren, int maxActive, Duration submitTimeout, int outputMaxChars, Duration statusWaitMax,
+        Duration delegateWaitMax, Duration cardAfter, int maxRunningSubtasks, int stepInputMaxChars, boolean planPreview) {
+        this(maxDepth, maxConcurrentChildren, maxActive, submitTimeout, outputMaxChars, statusWaitMax, delegateWaitMax, cardAfter,
+            maxRunningSubtasks, stepInputMaxChars, planPreview, 1, 1);
     }
 
 
@@ -94,6 +110,14 @@ public record DelegationProperties(
     private static void requirePositive(String name, Duration value) {
         if (value == null || value.isZero() || value.isNegative()) {
             throw new IllegalStateException("assistant.delegation." + name + " must be positive: " + value);
+        }
+    }
+
+
+    /** 0 은 그 동작을 끈다는 뜻이라 받는다. 음수면 기동을 멈춘다. */
+    private static void requireNonNegative(String name, int value) {
+        if (value < 0) {
+            throw new IllegalStateException("assistant.delegation." + name + " must not be negative: " + value);
         }
     }
 
