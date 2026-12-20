@@ -30,6 +30,7 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.testsupport.TestClock;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -923,6 +924,37 @@ class LoginJudgingTest {
         LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"account\", \"accounts\": [1, 2]}")
             .card(entry, "T1", form(), true);
         assertThat(card.step()).isEqualTo(LoginStep.JUDGING);
+    }
+
+
+    @Test
+    @DisplayName("같은 계정 화면이 15초 넘게 남거나 문서가 바뀌면 계정 카드를 다시 연다")
+    void offersAccountAfterTimeoutOrNavigation() {
+        long now = System.nanoTime();
+        for (LoginEntry.Pressed pressed : List.of(new LoginEntry.Pressed("T1", 9, 1, "홍길동", now - Duration.ofSeconds(16).toNanos()),
+            new LoginEntry.Pressed("T1", 8, 1, "홍길동", now))) {
+            LoginEntry entry = entry(true);
+            entry.humanPressed = pressed;
+            LoginScreens elements = mock(LoginScreens.class);
+            when(elements.digest(7L, "T1")).thenReturn(Optional.of(accountScreen()));
+            LoginCardState card = judging(elements, "{\"login\":true,\"stage\":\"account\",\"accounts\":[1,2]}").card(entry, "T1", form(), true);
+            assertThat(card.step()).isEqualTo(LoginStep.ACCOUNT);
+            assertThat(entry.humanPressed).isNull();
+        }
+    }
+
+
+    @Test
+    @DisplayName("판단이 원래 사이트라고 해도 계정 제공자 주소에 있으면 입력 탭과 저장 줄을 옮기지 않는다")
+    void providerHostCannotBeSiteReturn() {
+        LoginEntry entry = providerEntry();
+        LoginScreenDigest digest = new LoginScreenDigest("https://accounts.idp-example.com/login", "로그인", 8, List.of(), List.of(), List.of());
+        JudgeSlot.Result result = new JudgeSlot.Result(LoginJudgmentReader.read("{\"login\":true,\"stage\":\"human\",\"service\":\"site\"}", digest)
+            .orElseThrow(), digest, Instant.EPOCH);
+        assertThat(ProviderSteps.seen(entry, "ACC1", result)).isFalse();
+        assertThat(entry.provider.returned).isNull();
+        assertThat(entry.working()).isSameAs(entry.provider.account);
+        assertThat(entry.workingSite()).isEqualTo("idp-example.com");
     }
 
 
