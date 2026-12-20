@@ -186,7 +186,7 @@ profile 디렉터리에 이름 대응 파일 `.fos-connector-tools.json` 이 있
 **바인딩 profile 의 플러그인 도구 결과는 `<external-data>` 로 감싼다.**
 fos-ctx 의 `transform_tool_result` hook 이 대응 파일의 서버와 맞는 도구의 결과가 글이면 Control Plane 의 `ExternalData` 와 같은 모양으로 바꾼다.
 안내 문장 한 줄, `<external-data>` 줄, 본문, `</external-data>` 줄이다. 본문 안의 닫는 표시는 대소문자와 안쪽 공백에 상관없이 `<\/external-data>` 로 바꾼다.
-오류 글도 감싼다. 판정이 막은 호출은 이 hook 에 닿지 않으므로 여기 닿은 오류 글은 플러그인 서버가 낸 것이다.
+오류 글도 감싼다. 조회 재시도를 소진한 것으로 확인된 오류에는 닫는 표시 뒤에 다음 방법을 한 줄로 덧붙인다. 격리 profile 은 오류 JSON 의 `message` 만 이 안내로 바꾼다. 판정이 막은 호출은 이 hook 에 닿지 않으므로 여기 닿은 오류 글은 플러그인 서버가 낸 것이다.
 글이 아닌 결과, 다른 도구, 옛 설치 profile 은 바꾸지 않는다. 대응 파일을 읽지 못하거나 예외가 나면 바꾸지 않고, Hermes 의 `<untrusted_tool_result>` 감싸기만 남는다.
 Hermes 가 이 hook 을 언제 부르는지는 [`hermes/docs/contract/tool-hooks.md`](../../docs/contract/tool-hooks.md#도구-결과를-바꾸는-hook) 의 "도구 결과를 바꾸는 hook" 이 갖는다.
 

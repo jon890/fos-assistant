@@ -99,6 +99,7 @@ def _connector_tool_map(state: dict, detached: dict | None = None) -> dict:
     바인딩 profile 의 hook 은 대응에 없는 서버를 통과시키므로, 서버가 빠지면 그 도구가 판정 없이 나간다(ADR-20261204 / connector-binding).
     manifest 와 맞는 서버만 선언한 오류 코드 목록 `errors` 를 싣는다. 판정에는 쓰지 않고 실행 기록의 오류 종류에만 쓴다.
     manifest 와 맞는 중계 정의 서버는 `credential: true` 를 갖는다. 상품 고르기 카드 도구를 선언한 서버는 그 등록 이름을 `offer_tools` 에 싣는다.
+    manifest 와 맞는 서버는 결제 맥락이 필요한 도구의 등록 이름을 `payment_tools` 에 싣는다. 해당 도구가 없으면 빈 목록을 싣는다.
     """
     roots = _connector_roots()
     detached = detached or {}
