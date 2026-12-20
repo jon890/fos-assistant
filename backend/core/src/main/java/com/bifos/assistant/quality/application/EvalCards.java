@@ -116,7 +116,7 @@ class EvalCards {
         UUID last = null;
         for (ConnectorAction card : connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(
             conversationId, user.id(), ActionStatus.PENDING)) {
-            if (!seen.add(card.publicId()) || action == null || action == CardAction.LEAVE) {
+            if (ConnectorAction.CONTENT_DRAFT_SAVE.equals(card.hermesTool()) || !seen.add(card.publicId()) || action == null || action == CardAction.LEAVE) {
                 continue;
             }
             if (action == CardAction.APPROVE && spendGuard.forbids(user.id(), card)) {
@@ -140,7 +140,8 @@ class EvalCards {
 
 
     boolean waitingApproval(CurrentUser user, Long conversationId) {
-        return !connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(conversationId, user.id(), ActionStatus.PENDING).isEmpty();
+        return connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(conversationId, user.id(), ActionStatus.PENDING).stream()
+            .anyMatch(card -> !ConnectorAction.CONTENT_DRAFT_SAVE.equals(card.hermesTool()));
     }
 
 

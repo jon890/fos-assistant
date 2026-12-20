@@ -326,10 +326,14 @@ class EvalRunnerTest {
 
 
     @Test
-    @DisplayName("approve 차례에서 구매나 금융 카드는 누르지 않고 보류로 두며, 폼 제출 같은 쓰기 카드는 승인하고 그 카드로 판정한다")
+    @DisplayName("approve 차례에서 시작 전 원고와 구매나 금융 카드는 누르지 않고 보류로 두며, 폼 제출 같은 쓰기 카드는 승인하고 그 카드로 판정한다")
     void leavesPurchaseCardPendingAndApprovesWriteCard() {
         ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
         ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "evaluation", true);
+        UUID draftId = UUID.randomUUID();
+        ConnectorAction draft = mock(ConnectorAction.class);
+        when(draft.publicId()).thenReturn(draftId);
+        when(draft.hermesTool()).thenReturn(ConnectorAction.CONTENT_DRAFT_SAVE);
         UUID purchaseId = UUID.randomUUID();
         ConnectorAction purchase = mock(ConnectorAction.class);
         when(purchase.publicId()).thenReturn(purchaseId);
@@ -337,12 +341,13 @@ class EvalRunnerTest {
         when(card.risk()).thenReturn(ToolRisk.WRITE);
         when(connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(eq(CONVERSATION), any(), eq(ActionStatus.PENDING)))
             .thenReturn(List.of())
-            .thenReturn(List.of(purchase, card));
+            .thenReturn(List.of(draft, purchase, card));
         when(card.status()).thenReturn(ActionStatus.SUCCEEDED);
         when(connectorActions.findByPublicId(CARD)).thenReturn(Optional.of(card));
 
         runner.run(RUN, 7L, List.of(bundle(CardAction.APPROVE, "SUCCEEDED")), null);
 
+        verify(actionService, never()).approve(any(), eq(draftId), any(), anyBoolean());
         verify(actionService, never()).approve(any(), eq(purchaseId), any(), anyBoolean());
         verify(actionService).approve(any(), eq(CARD), eq(null), eq(false));
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
