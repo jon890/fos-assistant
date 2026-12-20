@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.TaskToolInput;
@@ -25,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class McpTaskTools {
-    private final McpToolService.Retries retries = new McpToolService.Retries();
+    private final RunRetryBudget retries = new RunRetryBudget();
     public static final String LIST = "task_list";
     public static final String CREATE = "task_create";
     public static final String UPDATE = "task_update";
@@ -129,8 +130,8 @@ public class McpTaskTools {
             }
             return McpToolService.jsonFailure(result.body(), nextFor(String.valueOf(result.body().get("status"))));
         } catch (RuntimeException ex) {
-            if ((LIST.equals(tool) || SET_STATE.equals(tool)) && McpToolService.Retries.temporary(ex)) {
-                return retries.server(caller, tool);
+            if ((LIST.equals(tool) || SET_STATE.equals(tool)) && McpToolService.temporaryFailure(ex)) {
+                return McpToolService.retryServerFailure(retries, caller, tool);
             }
             log.warn("task tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return McpToolService.jsonFailure(Map.of("status", "unavailable", "message", UNAVAILABLE), nextFor("unavailable"));

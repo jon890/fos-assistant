@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import java.util.LinkedHashMap;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
@@ -27,7 +28,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @RequiredArgsConstructor
 public class McpContentDraftTools {
-    private final McpToolService.Retries retries = new McpToolService.Retries();
+    private final RunRetryBudget retries = new RunRetryBudget();
     public static final String WRITE = "content_draft_write";
     public static final String READ = "content_draft_read";
     public static final String IMAGE = "content_draft_image";
@@ -106,7 +107,7 @@ public class McpContentDraftTools {
                 return invalidContext();
             }
             if (retryTool != null && error.code() == ErrorCode.INTERNAL_ERROR) {
-                return retries.server(caller, retryTool);
+                return McpToolService.retryServerFailure(retries, caller, retryTool);
             }
             Map<String, Object> failure = new LinkedHashMap<>();
             failure.put("code", error.code().name());
@@ -131,7 +132,7 @@ public class McpContentDraftTools {
             // 예외 메시지에는 원고 본문이 섞일 수 있어 종류만 남긴다.
             log.warn("content draft tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             if (retryTool != null) {
-                return retries.server(caller, retryTool);
+                return McpToolService.retryServerFailure(retries, caller, retryTool);
             }
             return McpToolService.jsonFailure(Map.of("code", ErrorCode.INTERNAL_ERROR.name()), nextFor(ErrorCode.INTERNAL_ERROR));
         }

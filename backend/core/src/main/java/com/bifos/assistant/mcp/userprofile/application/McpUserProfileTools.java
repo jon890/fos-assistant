@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.userprofile.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.McpToolService;
 import static com.bifos.assistant.mcp.application.McpToolService.failure;
 import static com.bifos.assistant.mcp.application.McpToolService.success;
@@ -47,7 +48,7 @@ import tools.jackson.databind.JsonNode;
 @Service
 @RequiredArgsConstructor
 public class McpUserProfileTools {
-    private final McpToolService.Retries retries = new McpToolService.Retries();
+    private final RunRetryBudget retries = new RunRetryBudget();
 
     public static final String READ = "user_profile_read";
     public static final String UPDATE = "user_profile_update";
@@ -72,7 +73,7 @@ public class McpUserProfileTools {
             return success("이 사람의 프로필이다. 확인 전 값도 같게 쓴다.\n" + ExternalData.wrap(describe(snapshot.get().profile())));
         } catch (RuntimeException ex) {
             log.warn("user profile read failed executionId={} kind={}", caller.originExecution().id(), ex.getClass().getSimpleName());
-            if (McpToolService.Retries.temporary(ex)) {
+            if (McpToolService.temporaryFailure(ex)) {
                 return reread(caller, "프로필을 읽지 못했다.");
             }
             return failure(ToolFailureText.askUser("지금은 프로필을 읽지 못했다. 모르는 값은 지어내지 않는다."));
@@ -129,7 +130,7 @@ public class McpUserProfileTools {
 
 
     private Map<String, Object> reread(McpCaller caller, String message) {
-        return retries.offer(caller, "unavailable", "profile_read", message, "user_profile_read 로 한 번만 다시 확인한다. 모르는 값은 지어내지 않는다");
+        return McpToolService.retryFailure(retries, caller, "unavailable", "profile_read", message, "user_profile_read 로 한 번만 다시 확인한다. 모르는 값은 지어내지 않는다");
     }
 
 

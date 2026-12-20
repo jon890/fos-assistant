@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthEntryChecked;
 
@@ -43,7 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class McpBrowserSimpleAuthRequestTool {
-    private final McpToolService.Retries retries = new McpToolService.Retries();
+    private final RunRetryBudget retries = new RunRetryBudget();
     public static final String NAME = "browser_simple_auth_request";
     /** 서버가 여는 항목을 대신 눌러 같은 사이트의 화면이 열렸다. 비서가 화면을 다시 읽는다. */
     public static final String ENTRY_OPENED = "entry_opened";
@@ -148,7 +149,7 @@ public class McpBrowserSimpleAuthRequestTool {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 return humanHeld();
             }
-            if (!McpToolService.Retries.temporary(ex)) {
+            if (!McpToolService.temporaryFailure(ex)) {
                 return failure("unavailable", ASK_USER);
             }
             log.warn("browser simple auth request failed executionId={} kind={}", caller.executionId(), ex.code());
@@ -241,7 +242,7 @@ public class McpBrowserSimpleAuthRequestTool {
 
 
     private Map<String, Object> unavailable(McpCaller caller) {
-        return retries.offer(caller, "unavailable", "simple_auth_card", "간편인증 카드 요청 결과를 확인하지 못했다.",
+        return McpToolService.retryFailure(retries, caller, "unavailable", "simple_auth_card", "간편인증 카드 요청 결과를 확인하지 못했다.",
             "현재 화면과 기존 카드를 확인하고 필요하면 한 번만 다시 요청한다");
     }
 

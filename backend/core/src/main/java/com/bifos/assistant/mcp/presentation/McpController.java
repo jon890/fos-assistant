@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
 import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
@@ -72,7 +73,7 @@ import tools.jackson.databind.JsonNode;
 @RestController
 @RequiredArgsConstructor
 public class McpController {
-    private final McpToolService.Retries retries = new McpToolService.Retries();
+    private final RunRetryBudget retries = new RunRetryBudget();
     private static final ToolFailureText SEARCH_RESTART = ToolFailureText.alternative(
         "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
     private static final String MEMORY_READ = "memory_read";
@@ -331,9 +332,9 @@ public class McpController {
         try {
             return handler.handle(caller, id, McpCallContext.strip(arguments));
         } catch (RuntimeException ex) {
-            if (McpToolService.Retries.temporary(ex) && RETRYABLE_TOOLS.contains(toolName)) {
+            if (McpToolService.temporaryFailure(ex) && RETRYABLE_TOOLS.contains(toolName)) {
                 McpCallLog.failed(ex);
-                return response(id, retries.server(caller, toolName));
+                return response(id, McpToolService.retryServerFailure(retries, caller, toolName));
             }
             return serverFailure(id, ex);
         }

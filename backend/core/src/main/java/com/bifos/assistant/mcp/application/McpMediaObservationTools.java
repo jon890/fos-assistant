@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.chat.attachment.application.MediaObservationInputReader;
 import com.bifos.assistant.chat.attachment.application.MediaObservationPages;
@@ -27,7 +28,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Slf4j
 @Service
 public class McpMediaObservationTools {
-    private final McpToolService.Retries retries = new McpToolService.Retries();
+    private final RunRetryBudget retries = new RunRetryBudget();
     public static final String LIST = "list_media_observations";
     public static final String RECORD = "record_media_observation";
     private final MediaObservationPages pages;
@@ -104,7 +105,7 @@ public class McpMediaObservationTools {
                 return McpToolService.failure(McpToolService.INVALID_CONTEXT);
             }
             if (ex.code() == ErrorCode.INTERNAL_ERROR) {
-                return retries.server(caller, tool);
+                return McpToolService.retryServerFailure(retries, caller, tool);
             }
             if (ex.code() == ErrorCode.MEDIA_OBSERVATION_CONFLICT
                 && ex.getMessage() != null
@@ -119,7 +120,7 @@ public class McpMediaObservationTools {
         } catch (RuntimeException ex) {
             // 예외 메시지에는 사진 속 글이 섞일 수 있어 종류만 남긴다.
             log.warn("media observation tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
-            return retries.server(caller, tool);
+            return McpToolService.retryServerFailure(retries, caller, tool);
         }
     }
 
