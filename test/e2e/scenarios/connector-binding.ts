@@ -63,13 +63,13 @@ type StreamEvent = {
 const CONNECTION = connectionPath(DEMO_CONNECTOR.id);
 const PREFIX = `mcp__${DEMO_CONNECTOR.mcp_server}__`;
 const CONTROL_PLANE_MCP = "fos-assistant";
-/** 판정 줄 검사는 답에서 판정 글의 첫 줄만 읽는다. 끝 줄(「사용자에게 바로 알린다.」)은 다음 줄에 있어 비교하지 않는다. */
-/** 연결은 쓸 수 있는데 그 에이전트에 붙인 것이 아직 반영되지 않은 호출에 Control Plane 이 답하는 글이다. 판정은 `NOT_READY` 다. */
+// probeTool 은 판정의 첫 줄만 읽는다. 다음 줄의 대기 시간이나 사용자 안내는 비교하지 않는다.
 /** 반영 예정 없이 PENDING 으로 남은 바인딩의 호출에 Control Plane 이 답하는 글이다. */
 const BINDING_CHECK =
   "이 연결이 준비되지 않아 실행하지 않았다. 사용자에게 외부 서비스 연결에서 연결을 확인하라고 알린다.";
+/** 반영 예정이 남은 바인딩은 실행하지 않고 반영 대기를 알린다. */
 const BINDING_PENDING =
-  "이 에이전트에 붙인 연결이 아직 반영되지 않았다. 대개 몇 분 안에 저절로 반영되니 사용자에게 잠시 뒤 다시 시도하라고 알린다.";
+  "이 에이전트에 붙인 연결이 아직 반영되지 않아 실행하지 않았다.";
 /** 그 실행의 에이전트에 그 서버를 붙인 연결이 없어 줄을 남기지 않고 막은 호출의 글이다. */
 const NO_CONTEXT = "이 도구 호출의 실행 맥락을 확인하지 못해 실행하지 않았다.";
 

@@ -75,9 +75,10 @@ def _tool_map_shape(tool_map: dict) -> bytes:
     """이름 대응에서 서버마다의 `tools` 값을 지운 직렬화다. 칸 이름은 남긴다.
 
     `errors` 는 칸째로 뺀다. 실행 기록의 오류 종류에만 쓰여 판정을 바꾸지 않으므로, 그 칸이 없는 옛 대응 파일을
-    낡은 설치로 보지 않는다. 다음 설치나 붙이기가 다시 쓴다.
+    낡은 설치로 보지 않는다. 결제 맥락이 필요한 도구가 없을 때도 옛 설치를 유지한다.
+    옛 대응 파일은 다음 설치나 붙이기가 다시 쓸 때까지 정책을 한 번만 묻는다.
     """
-    servers = {name: {**{key: value for key, value in server.items() if key != "errors"}, "tools": None}
+    servers = {name: {**{key: value for key, value in server.items() if key != "errors" and not (key == "payment_tools" and value == [])}, "tools": None}
                for name, server in tool_map["servers"].items()}
     return _tool_map_bytes({**tool_map, "servers": servers})
 
