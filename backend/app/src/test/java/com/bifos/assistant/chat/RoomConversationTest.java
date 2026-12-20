@@ -246,6 +246,7 @@ class RoomConversationTest {
         List<HermesRunCommand> summaries = summaryRequests();
         assertThat(summaries).hasSize(1);
         assertThat(summaries.getFirst().sessionId()).isEqualTo(oldSession);
+        assertThat(summaries.getFirst().input()).contains("2,000자 안으로 요약만 답한다.").doesNotContain("도구를 부르지 않는다.");
         HermesRunCommand turn = stub().received().getLast();
         Conversation after = conversations.findById(roomId).orElseThrow();
         assertThat(after.hermesSessionId()).startsWith("fos-").isNotEqualTo(oldSession);

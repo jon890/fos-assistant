@@ -366,7 +366,7 @@ public class StarterSuggestionService {
                 input.append("- ").append(question).append('\n');
             }
         }
-        input.append("도구를 부르지 말고 JSON 문자열 배열 하나만 답한다.");
+        input.append("JSON 문자열 배열 하나만 답한다.");
         return input.toString();
     }
 

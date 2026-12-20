@@ -123,6 +123,18 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("할 일의 마감 날짜는 현재 날짜를 기준으로 계산할 수 있고 실행 도구를 금지하지 않는다")
+    void describesFollowUpDateWithoutToolRestriction() {
+        LiveProperties<DelegationProperties> properties = mock(LiveProperties.class);
+        when(properties.current()).thenReturn(settings(20));
+
+        assertThat(description(catalog(properties).tools(), "follow_up_propose"))
+            .contains("마감 날짜는 현재 날짜를 기준으로 계산한다.")
+            .doesNotContain("execute_code", "terminal");
+    }
+
+
+    @Test
     @DisplayName("맡김 대기 상한이 0 이면 기다리지 않는다는 설명이고, 아니면 그 초까지 기다려 결과를 함께 준다는 설명이다")
     @SuppressWarnings("unchecked")
     void describesDelegateWaitFromCurrentSetting() {

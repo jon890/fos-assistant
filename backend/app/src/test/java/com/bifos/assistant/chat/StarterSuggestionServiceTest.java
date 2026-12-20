@@ -370,6 +370,7 @@ class StarterSuggestionServiceTest {
         assertThat(input.lines().findFirst()).contains(StarterSuggestionService.PROMPT_MARK);
         assertThat(input)
             .contains("이번 주 일정 알려 줘", "장보기 목록 정리해 줘", "JSON 문자열 배열")
+            .doesNotContain("도구를 부르지 말고")
             .doesNotContain("다른 사용자의 질문", "다음 질문은 싣지 않는다", "지운 대화의 질문", "다른 에이전트와 나눈 질문", "처음 해 볼 만한");
     }
 
