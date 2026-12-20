@@ -178,12 +178,14 @@ class McpFileSpaceReadTreeTest {
     @DisplayName("읽기 중 예상 밖 예외는 원문을 숨기고 한 번만 다시 읽게 한다")
     void retriesReadOnce() {
         when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
-        when(fileSpace.read(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
+        var cause = new IllegalArgumentException("inner-secret", new IllegalStateException("root-secret"));
+        when(fileSpace.read(any(), any(), any())).thenThrow(new RuntimeException("private-data", cause));
 
         try (var logs = LogCapture.of(McpCallLog.class)) {
             assertThat(text(call())).contains("server_error", "remaining_attempts", "retry_after_seconds").doesNotContain("private-data");
             assertThat(logs.messages(Level.ERROR)).singleElement().asString()
-                .contains("file_space_read", "IllegalStateException", "McpController.dispatch").doesNotContain("private-data");
+                .contains("file_space_read", "kind=RuntimeException", "causes=IllegalArgumentException>IllegalStateException", "McpController.dispatch")
+                .doesNotContain("private-data", "inner-secret", "root-secret");
         }
         assertThat(text(call())).contains("retry_exhausted").doesNotContain("private-data");
     }

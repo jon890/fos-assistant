@@ -1,12 +1,15 @@
 package com.bifos.assistant.mcp.presentation;
 
-import java.util.Arrays;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -96,7 +99,7 @@ final class McpCallLog {
     }
 
 
-    /** 예외 원문과 원인 예외에는 입력값이 섞일 수 있어 예상 밖 예외의 스택 프레임만 남긴다. */
+    /** 예외 원문과 원인 예외에는 입력값이 섞일 수 있어 예상 밖 예외는 클래스 이름과 스택 프레임만 남긴다. */
     static void failed(JsonNode params, RuntimeException failure) {
         String tool = safeName(params.get("name"));
         if (failure instanceof ApiException api) {
@@ -104,8 +107,20 @@ final class McpCallLog {
                 tool, MDC.get(EXECUTION_ID), MDC.get(TOOL_CALL_ID), api.code());
             return;
         }
-        log.error("MCP 도구 호출 실패 tool={} executionId={} toolCallId={} kind={} stack={}",
-            tool, MDC.get(EXECUTION_ID), MDC.get(TOOL_CALL_ID), failure.getClass().getSimpleName(), Arrays.toString(failure.getStackTrace()));
+        log.error("MCP 도구 호출 실패 tool={} executionId={} toolCallId={} kind={} causes={} stack={}",
+            tool, MDC.get(EXECUTION_ID), MDC.get(TOOL_CALL_ID), failure.getClass().getSimpleName(), causeNames(failure),
+            Arrays.toString(failure.getStackTrace()));
+    }
+
+
+    private static String causeNames(Throwable failure) {
+        Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        seen.add(failure);
+        List<String> names = new ArrayList<>();
+        for (Throwable cause = failure.getCause(); cause != null && seen.add(cause); cause = cause.getCause()) {
+            names.add(cause.getClass().getSimpleName());
+        }
+        return String.join(">", names);
     }
 
 
