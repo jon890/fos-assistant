@@ -1196,11 +1196,21 @@ class ConnectorToolPolicyTest(ConnectorGateCase):
         self.declare(default_tool_policy="deny")
         self.assertNotIn("default_tool_policy", self.catalog()[0])
 
+    def test_explicit_write_without_approval_is_accepted(self):
+        """계정 안에서 되돌릴 수 있는 쓰기는 명시적 none 을 받되 기본값은 required 다."""
+        self.declare(lambda tools: tools.update(
+            write_note={"risk": "WRITE", "approval": "none", "outbound": False},
+            default_write={"risk": "WRITE", "outbound": False}))
+        policies = self.catalog()[0]["tools"]
+        self.assertEqual(policies["write_note"]["approval"], "none")
+        self.assertFalse(policies["write_note"]["grant"])
+        self.assertEqual(policies["default_write"]["approval"], "required")
+
     def test_invalid_tool_policy_leaves_the_connector_out(self):
         """도구 정책이 하나라도 틀리면 고쳐 읽지 않고 그 플러그인을 카탈로그에서 뺀다."""
         cases = (
-            ("write below the floor", lambda: self.declare(
-                lambda tools: tools.update(write_note={"risk": "WRITE", "approval": "none", "outbound": False}))),
+            ("outbound write without approval", lambda: self.declare(
+                lambda tools: tools.update(write_note={"risk": "WRITE", "approval": "none", "outbound": True}))),
             ("sensitive below the floor", lambda: self.declare(
                 lambda tools: tools.update(env_view={"risk": "SENSITIVE", "approval": "none", "outbound": False}))),
             ("financial below the floor", lambda: self.declare(
