@@ -21,7 +21,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 맡길 일 탭에서 비서 제안을 숨기고 시작한 기록이다(docs/features/agent/task-catalog/design.md 의 「숨기기와 시작 기록(PR3)」).
+ * 할 일 화면 추천 탭에서 비서 제안을 숨기고 시작한 기록이다(docs/features/agent/task-catalog/design.md 의 「숨기기와 시작 기록(PR3)」).
  *
  * <p>판단 피드백 사건({@code decision_feedback_event})의 줄이다. 주체는 {@code TASK_CATALOG_BASIS}, 열쇠는 {@code task_catalog_basis:<근거 해시>}, 카드
  * 열쇠는 {@code TASK_CATALOG} 다. 근거 해시는 정규화한 근거 글을 사용자 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 의 앞 32자다. 마감 날짜처럼 짐작하기 쉬운

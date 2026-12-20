@@ -5,7 +5,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.List;
 
 /**
- * 아침 브리핑과 맡길 일 탭의 [이어 하기] 로 보낸 글이 든 turn 입력에 넣을 「멈춘 일 기록」 구역을 묻는다(docs/features/proactive/resume-yesterday/design.md
+ * 아침 브리핑과 할 일 보드 대기 카드의 [이어 하기] 로 보낸 글이 든 turn 입력에 넣을 「멈춘 일 기록」 구역을 묻는다(docs/features/proactive/resume-yesterday/design.md
  * 의 「다시 시키기(PR2)」 5번, docs/features/agent/task-catalog/design.md 의 「이어 하기(PR3)」). {@code chat} 은 브리핑과 멈춘 일을 모르므로
  * {@code task} 가 구현하고 참조의 종류로 나눈다.
  *

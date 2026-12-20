@@ -211,7 +211,7 @@ public class ProactiveCheckService {
 
 
     /**
-     * 맡길 일 탭의 비서 제안을 새 점검 자리에서 읽기 경계로 연다(ADR-20261208 / task-suggestions). 답, 보고, 무소식 줄, 실패 알림 줄을 남기지 않는다. 그날 돌거나 결과를 낸 제안 줄이 있으면 여는 자리의 잠금 안에서 {@code CONVERSATION_BUSY} 로, 자리가 없으면 {@code USER_BUSY} 로 거절한다.
+     * 할 일 화면 추천 탭의 비서 제안을 새 점검 자리에서 읽기 경계로 연다(ADR-20261208 / task-suggestions). 답, 보고, 무소식 줄, 실패 알림 줄을 남기지 않는다. 그날 돌거나 결과를 낸 제안 줄이 있으면 여는 자리의 잠금 안에서 {@code CONVERSATION_BUSY} 로, 자리가 없으면 {@code USER_BUSY} 로 거절한다.
      */
     public void startTaskSuggest(CurrentUser user, String primaryCode, List<Delegate> delegates, SuggestContext context) {
         Agent agent = agents.requireStartable(user, primaryCode);

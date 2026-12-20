@@ -46,7 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class EventToolGuard {
 
-    /** 맡길 일 탭의 비서 제안 트리에서 막을 때 모델이 받는 글이다. 맡은 전문 에이전트의 셸과 브라우저 조작도 여기서 막힌다(ADR-20261208 / task-suggestions). */
+    /** 할 일 화면 추천 탭의 비서 제안 트리에서 막을 때 모델이 받는 글이다. 맡은 전문 에이전트의 셸과 브라우저 조작도 여기서 막힌다(ADR-20261208 / task-suggestions). */
     static final ToolFailureText SUGGEST_MESSAGE = ToolFailureText.alternative(
         "이번 실행은 사람이 보지 않는 맡길 일 제안 고르기라 이 도구를 쓸 수 없다. 다시 부르지 않는다.", "기억 도구와 붙은 플러그인의 읽기 도구로 살펴본다");
     /** 기억 작업(처음 채우기, 하루 정리) 트리에서 막을 때 모델이 받는 글이다(ADR-20261203 / personal-knowledge, ADR-20261204 / memory-job-runs). */

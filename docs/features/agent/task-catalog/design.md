@@ -54,8 +54,8 @@ config:
   look: handDrawn
 ---
 flowchart LR
-  web[웹 맡길 일 탭<br/>/use-cases]:::web -- 템플릿 --> uc[usecase<br/>선언 읽기]:::own
-  web -- 이어서 하기, 제안, 숨기기 --> tc[taskcatalog<br/>새 패키지]:::new
+  web[웹 할 일 화면 추천 탭과 연결 화면]:::web -- 템플릿 --> uc[usecase<br/>선언 읽기]:::own
+  web -- 이어 하기, 제안, 숨기기 --> tc[taskcatalog<br/>새 패키지]:::new
   tc --> stops[task<br/>BriefingStops, 이어 하기 흐름]:::own
   tc --> pc[proactive.check<br/>계기 TASK_SUGGEST]:::own
   tc --> fb[feedback<br/>판단 피드백 사건]:::own
