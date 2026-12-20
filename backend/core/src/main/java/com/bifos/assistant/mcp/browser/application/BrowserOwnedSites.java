@@ -135,8 +135,13 @@ public class BrowserOwnedSites {
             card = McpToolService.temporaryFailure(ex) ? ServiceConnectRequests.UNAVAILABLE : "";
         }
         if (ServiceConnectRequests.UNAVAILABLE.equals(card)) {
-            return McpToolService.retryFailure(retries, caller, STATUS, "connection_card", "플러그인 연결 카드를 요청하지 못했다.",
-                "해당 플러그인의 연결 카드를 한 번만 다시 요청한다. 브라우저로 직접 열지 않는다");
+            boolean retry = retries.take(caller.executionId(), "connection_card");
+            String message = retry ? "플러그인 연결 카드를 요청하지 못했다."
+                : resources.text(BrowserToolText.PLUGIN_SITE_CARD_FAILED_MESSAGE, owner.title());
+            ToolFailureText next = retry
+                ? ToolFailureText.alternative(STATUS, "service_connect 의 connector_id 에 connector 값을 넣어 한 번만 다시 요청한다. 브라우저로 직접 열지 않는다")
+                : ToolFailureText.askUser(STATUS);
+            return McpToolService.retryResult(body, retry, "connection_card", message, next);
         }
         boolean shown = ServiceConnectRequests.CONNECTION_REQUESTED.equals(card);
         body.put("message", resources.text(shown ? BrowserToolText.PLUGIN_SITE_CARD_SHOWN_MESSAGE : BrowserToolText.PLUGIN_SITE_CARD_FAILED_MESSAGE, owner.title()));

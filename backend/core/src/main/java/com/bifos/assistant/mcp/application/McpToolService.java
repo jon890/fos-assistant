@@ -539,11 +539,17 @@ public class McpToolService {
 
     private static Map<String, Object> retryFailure(RunRetryBudget budget, McpCaller caller, String key, Map<String, String> fields, String reason, String message, String next) {
         boolean retry = budget.take(caller.executionId(), key + "/" + reason);
+        return retryResult(fields, retry, reason, message, retry ? ToolFailureText.alternative(message, next) : ToolFailureText.askUser(message));
+    }
+
+
+    /** 카드처럼 다음 방법이 달라져도 원래 응답의 연결 정보와 재시도 상한을 함께 돌려준다. */
+    public static Map<String, Object> retryResult(Map<String, ?> fields, boolean retry, String reason, String message, ToolFailureText next) {
         Map<String, Object> body = new LinkedHashMap<>(fields);
         body.put("reason", retry ? reason : "retry_exhausted");
         body.put("message", message);
         body.put("remaining_attempts", retry ? 1 : 0);
         body.put("retry_after_seconds", retry ? 2 : 0);
-        return McpToolService.jsonFailure(body, retry ? ToolFailureText.alternative(message, next) : ToolFailureText.askUser(message));
+        return jsonFailure(body, next);
     }
 }

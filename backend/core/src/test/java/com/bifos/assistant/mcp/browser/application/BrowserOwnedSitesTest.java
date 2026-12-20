@@ -159,7 +159,9 @@ class BrowserOwnedSitesTest {
         when(owners.owner(OWNER, GMAIL)).thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", false, "/connections/gmail")));
         when(requests.connectPlugin(OWNER, 31L, "gmail", true)).thenThrow(new IllegalStateException("catalog"));
 
-        assertThat(sites.refusal(caller, GMAIL).orElseThrow().toString()).contains("remaining_attempts", "plugin_site");
-        assertThat(sites.refusal(caller, GMAIL).orElseThrow().toString()).contains("retry_exhausted");
+        assertThat(sites.refusal(caller, GMAIL).orElseThrow().toString())
+            .contains("remaining_attempts", "plugin_site", "service_connect", "connector_id", "\"connector\":\"gmail\"", "Gmail", "/connections/gmail");
+        assertThat(sites.refusal(caller, GMAIL).orElseThrow().toString())
+            .contains("retry_exhausted", "\"connector\":\"gmail\"", "Gmail", "/connections/gmail", "마크다운 링크");
     }
 }
