@@ -1079,6 +1079,8 @@ class ProviderLoginsTest {
         };
         choose(LABEL);
         LoginEntry entry = logins.entry(OWNER, KEY).orElseThrow();
+        assertThat(entry.provider.backOnSite()).isTrue();
+        assertThat(entry.working().loginHost()).isEqualTo("outside.example.org");
         entry.shown = null;
         logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET), 41L);
         assertThat(typed).isEmpty();
