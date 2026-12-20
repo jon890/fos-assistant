@@ -28,6 +28,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -169,6 +170,36 @@ class DelegatedAskResumeTest extends SubtaskTestSupport {
 
         eventually(() -> row(workId, 0).status() == SubtaskStatus.STOPPED, "그만둔다");
         assertThat(view(origin, running.currentExecutionId()).state()).isEqualTo(AskState.ANSWERED);
+    }
+
+
+    @Test
+    @DisplayName("질문을 올리고 실패한 뒤 다시 한 시도가 성공하면 이전 질문은 닫히고 알림은 읽음이며 일은 끝난다")
+    void successfulRetryClosesFailedQuestion() {
+        AgentExecution origin = originTurn();
+        String mark = held("[질문 뒤 실패]");
+        AtomicBoolean first = new AtomicBoolean(true);
+        stub().willAnswer(command -> {
+            if (first.getAndSet(false)) {
+                await(gates.get(mark));
+                return result(command.sessionId(), "failed", "질문을 올리고 실패했다");
+            }
+            return result(command.sessionId(), "completed", "다른 방법으로 끝낸 답");
+        });
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        Long askId = running.currentExecutionId();
+        assertThat(open(askId)).isTrue();
+        assertThat(unreadNotifications()).isEqualTo(1);
+
+        release(mark);
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "이전 질문을 기다리지 않고 끝난다");
+        assertThat(subtaskRuns(running)).hasSize(2);
+        assertThat(view(origin, askId).state()).isEqualTo(AskState.CLOSED);
+        assertThat(view(origin, askId).closedReason()).isEqualTo(AskClosedReason.ENDED);
+        assertThat(unreadNotifications()).isZero();
+        assertThat(asks.waiting(dad.id(), origin.conversationId())).isEmpty();
     }
 
 

@@ -137,7 +137,7 @@ public class DelegatedAsks implements WaitingAsksSource {
             return Optional.of(AskState.ANSWERED);
         }
         DelegatedSubtask subtask = row.getSubtaskId() == null ? null : subtasks.findById(row.getSubtaskId()).orElse(null);
-        boolean closed = subtask == null || subtask.status().terminal() || stale(row, subtask.queuedAt());
+        boolean closed = subtask == null || subtask.status().terminal() || closedQuestion(row, subtask.queuedAt());
         return Optional.of(closed ? AskState.CLOSED : AskState.OPEN);
     }
 
@@ -308,7 +308,7 @@ public class DelegatedAsks implements WaitingAsksSource {
     /** 그 하위 작업의 지금 지시로 올린 질문이다. */
     private List<DelegatedAskRow> current(DelegatedSubtask subtask) {
         return asks.findBySubtask(subtask.id()).stream()
-            .filter(row -> !stale(row, subtask.queuedAt()))
+            .filter(row -> !closedQuestion(row, subtask.queuedAt()))
             .toList();
     }
 
@@ -330,6 +330,12 @@ public class DelegatedAsks implements WaitingAsksSource {
             }
         }
         return views;
+    }
+
+
+    /** 실패한 시도의 미응답 질문은 다음 시도를 막지 않는다. 이미 받은 답은 그대로 남긴다. */
+    private static boolean closedQuestion(DelegatedAskRow row, Instant queuedAt) {
+        return stale(row, queuedAt) || row.getAnsweredAt() == null && row.getExecutionStatus() == ExecutionStatus.FAILED;
     }
 
 
@@ -371,7 +377,7 @@ public class DelegatedAsks implements WaitingAsksSource {
     public void answer(Long userId, DelegatedAskRow row, AskContent answered) {
         limiter.underUserLock(userId, () -> transactions.execute(status -> {
             DelegatedSubtask subtask = subtasks.findById(row.getSubtaskId()).orElse(null);
-            if (subtask == null || subtask.status().terminal() || stale(row, subtask.queuedAt())) {
+            if (subtask == null || subtask.status().terminal() || closedQuestion(row, subtask.queuedAt())) {
                 throw new ApiException(ErrorCode.ASK_CLOSED, "the work of this question has ended");
             }
             Sealed sealed = seal(row.getUserId(), row.getExecutionId(), answered);
@@ -396,7 +402,7 @@ public class DelegatedAsks implements WaitingAsksSource {
             return;
         }
         asks.findBySubtask(subtaskId).stream()
-            .filter(row -> row.getAnsweredAt() == null && (subtask.status().terminal() || stale(row, subtask.queuedAt())))
+            .filter(row -> row.getAnsweredAt() == null && (subtask.status().terminal() || closedQuestion(row, subtask.queuedAt())))
             .forEach(row -> deferredNotices.resolve(userId, row));
     }
 
@@ -454,7 +460,7 @@ public class DelegatedAsks implements WaitingAsksSource {
 
 
     private static DelegatedAskView view(DelegatedAskRow row, AskContent content, SubtaskStatus status) {
-        AskState state = row.getAnsweredAt() != null ? AskState.ANSWERED : status.terminal() ? AskState.CLOSED : AskState.OPEN;
+        AskState state = row.getAnsweredAt() != null ? AskState.ANSWERED : status.terminal() || row.getExecutionStatus() == ExecutionStatus.FAILED ? AskState.CLOSED : AskState.OPEN;
         AskClosedReason reason = state != AskState.CLOSED ? null
             : status == SubtaskStatus.STOPPED ? AskClosedReason.STOPPED : AskClosedReason.ENDED;
         return new DelegatedAskView(row.getExecutionId(), row.getSubtaskId(), row.getAgentId(), content.questions(), state, reason,
