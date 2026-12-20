@@ -79,7 +79,7 @@ public class McpToolCatalog {
         Map.entry("content_draft_read", "Read the content draft of this conversation, optionally at a revision."),
         Map.entry("content_draft_image", "Turn an image made in this conversation into a draft photo."),
         Map.entry("content_draft_preview", "Compile a draft revision into a fixed preview for saving to a connected service."),
-        Map.entry("content_draft_save", "Request user approval to save a draft preview to the connected service."),
+        Map.entry("content_draft_save", "Start saving a draft preview to the connected service as a draft."),
         Map.entry("connector_list", "List plugins and their connection status when the user wants to connect one."),
         Map.entry("connector_attach", "Attach a connected service via a new specialist agent."),
         Map.entry("service_connect", "Start connecting a service by showing a connect or login card."),
