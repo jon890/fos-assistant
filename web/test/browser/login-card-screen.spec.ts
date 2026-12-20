@@ -495,6 +495,8 @@ test("원격 화면에서 「다 했어요」 를 눌렀는데 아직 아이디�
   await expect(screen).toHaveCount(0);
   await expect(card.getByLabel("아이디")).toBeVisible();
   await expect(card.getByLabel("비밀번호")).toBeVisible();
+  // 화면이 왜 닫혔는지 「로그인을 마쳤어요」 의 거절과 같은 안내로 알린다
+  await expect(card).toContainText("아직 로그인이 안 됐어요");
   await expect(page.getByTestId("login-card")).toHaveCount(1);
   expect(closes).toEqual([]);
 });
