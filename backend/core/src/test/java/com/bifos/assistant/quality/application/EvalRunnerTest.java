@@ -61,7 +61,6 @@ import com.bifos.assistant.connector.approval.application.ConnectorActionService
 import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.plan.application.StartWorkPlans;
@@ -153,7 +152,6 @@ class EvalRunnerTest {
     private final ChatService chat = mock(ChatService.class);
     private final ConnectorActionRepository connectorActions = mock(ConnectorActionRepository.class);
     private final ConnectorActionService actionService = mock(ConnectorActionService.class);
-    private final ContentDraftSaveApproval contentDrafts = mock(ContentDraftSaveApproval.class);
     private final DelegatedTaskCards taskCards = mock(DelegatedTaskCards.class);
     private final StartWorkPlans plans = mock(StartWorkPlans.class);
     private final DelegatedAskAnswers questionAnswers = mock(DelegatedAskAnswers.class);
@@ -178,7 +176,7 @@ class EvalRunnerTest {
     void setUp() {
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
             "classpath:quality/bundles/", Duration.ofSeconds(5), Duration.ofMinutes(30));
-        EvalCards cards = new EvalCards(connectorActions, actionService, contentDrafts, taskCards, plans, questionAnswers, subtasks, captures,
+        EvalCards cards = new EvalCards(connectorActions, actionService, taskCards, plans, questionAnswers, subtasks, captures,
             new EvaluationSpendGuard(users));
         observations = new EvalObservations(observer, tasks, connectorActions, cards, linkOpener, new ServiceTimeProperties("Asia/Seoul"),
             mock(SavedLogins.class));
@@ -213,7 +211,6 @@ class EvalRunnerTest {
         when(cleaner.finishQuestionCleanup(eq(RUN), any(), any(), any(), anyBoolean()))
             .thenAnswer(call -> EvalCleanupOutcome.of(call.getArgument(4)));
         when(conversations.dropConversation(any(CurrentUser.class), eq(CONVERSATION))).thenReturn(true);
-        when(contentDrafts.select(any(), any())).thenReturn(Optional.empty());
         card = mock(ConnectorAction.class);
         when(card.publicId()).thenReturn(CARD);
         answer("지울게요", "mcp__fos_assistant__task_delete");
@@ -635,21 +632,6 @@ class EvalRunnerTest {
         verify(actionService, never()).reject(any(), any());
         verify(cleaner).rejectPending(any(), eq(CONVERSATION));
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
-    }
-
-
-    @Test
-    @DisplayName("원고 저장 승인 줄은 누르지 않고 CARD_FAILED 다")
-    void contentDraftCardFails() {
-        pendingAfterSecondTurn();
-        when(contentDrafts.select(any(), eq(CARD))).thenReturn(Optional.of(UUID.randomUUID()));
-
-        runner.run(RUN, 7L, List.of(bundle(CardAction.APPROVE, "SUCCEEDED")), null);
-
-        verify(actionService, never()).approve(any(), any(), any(), anyBoolean());
-        ItemResult result = lastItem();
-        assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
-        assertThat(result.reasonCode()).isEqualTo("CARD_FAILED");
     }
 
 

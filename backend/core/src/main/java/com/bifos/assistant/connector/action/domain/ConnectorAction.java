@@ -68,6 +68,9 @@ public class ConnectorAction {
     /** 그 줄을 만든 맡긴 일이나 하위 작업을 그만둬 실행하지 않고 끝냈다. */
     public static final String TASK_STOPPED = "task_stopped";
 
+    /** 원고 저장 줄의 등록 이름이다. 승인 없이 시작하므로 시작 전 상태({@code PENDING})여도 사람의 답을 기다리지 않는다. */
+    public static final String CONTENT_DRAFT_SAVE = "fos_content_draft_save";
+
     /** 연결을 해제하거나 값을 다시 등록해 끝낸 줄의 {@code errorCode} 다. */
     public static final String CONNECTION_CHANGED = "connection_changed";
 

@@ -198,7 +198,7 @@ class McpContentDraftSnapshotsTest {
     void blocksResultWhenCallerLosesPermissionAfterwards() {
         var calls = new AtomicInteger();
         doNothing().doThrow(new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "x")).when(guard).requireCurrent(caller);
-        when(saves.requestSave(OWNER, 31L, SNAPSHOT)).thenAnswer(invocation -> {
+        when(saves.save(OWNER, 31L, SNAPSHOT)).thenAnswer(invocation -> {
             calls.incrementAndGet();
             return new ContentDraftSaveRequestView(SNAPSHOT, UUID.randomUUID(), null, ContentDraftJobStatus.PREVIEW_READY);
         });
@@ -215,7 +215,7 @@ class McpContentDraftSnapshotsTest {
     @DisplayName("같은 snapshot 의 재호출은 같은 승인 줄과 job 을 돌려주고 typed 오류는 code 만 싣는다")
     void returnsSameRequestAndOnlyErrorCode() {
         var action = UUID.randomUUID();
-        when(saves.requestSave(OWNER, 31L, SNAPSHOT))
+        when(saves.save(OWNER, 31L, SNAPSHOT))
             .thenReturn(new ContentDraftSaveRequestView(SNAPSHOT, action, null, ContentDraftJobStatus.PREVIEW_READY));
 
         String first = text(result(call(McpContentDraftSnapshots.SAVE, saveArgs())));
