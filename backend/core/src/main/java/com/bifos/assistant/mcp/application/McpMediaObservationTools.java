@@ -27,7 +27,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Slf4j
 @Service
 public class McpMediaObservationTools {
-    private final McpToolRetries retries = new McpToolRetries();
+    private final McpToolService.Retries retries = new McpToolService.Retries();
     public static final String LIST = "list_media_observations";
     public static final String RECORD = "record_media_observation";
     private final MediaObservationPages pages;

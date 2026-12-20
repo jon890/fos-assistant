@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.mcp.application.McpToolRetries;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
@@ -45,7 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class McpBrowserLoginNeededTool {
-    private final McpToolRetries retries = new McpToolRetries();
+    private final McpToolService.Retries retries = new McpToolService.Retries();
     public static final String NAME = "browser_login_needed";
     /** 계정 화면을 열어 보니 이미 로그인돼 카드를 띄우지 않았을 때 결과의 {@code status} 다. */
     public static final String ALREADY_LOGGED_IN = "already_logged_in";
@@ -345,7 +344,7 @@ public class McpBrowserLoginNeededTool {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD || ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 throw ex;
             }
-            if (!McpToolRetries.temporary(ex)) {
+            if (!McpToolService.Retries.temporary(ex)) {
                 return "refused";
             }
             log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.code());
@@ -392,7 +391,7 @@ public class McpBrowserLoginNeededTool {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD || ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 throw ex;
             }
-            if (!McpToolRetries.temporary(ex)) {
+            if (!McpToolService.Retries.temporary(ex)) {
                 return "refused";
             }
             log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.code());

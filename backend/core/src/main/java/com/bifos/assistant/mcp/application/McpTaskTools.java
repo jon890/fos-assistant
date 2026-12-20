@@ -25,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class McpTaskTools {
-    private final McpToolRetries retries = new McpToolRetries();
+    private final McpToolService.Retries retries = new McpToolService.Retries();
     public static final String LIST = "task_list";
     public static final String CREATE = "task_create";
     public static final String UPDATE = "task_update";
@@ -129,7 +129,7 @@ public class McpTaskTools {
             }
             return McpToolService.jsonFailure(result.body(), nextFor(String.valueOf(result.body().get("status"))));
         } catch (RuntimeException ex) {
-            if ((LIST.equals(tool) || SET_STATE.equals(tool)) && McpToolRetries.temporary(ex)) {
+            if ((LIST.equals(tool) || SET_STATE.equals(tool)) && McpToolService.Retries.temporary(ex)) {
                 return retries.server(caller, tool);
             }
             log.warn("task tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());

@@ -27,7 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @RequiredArgsConstructor
 public class McpContentDraftTools {
-    private final McpToolRetries retries = new McpToolRetries();
+    private final McpToolService.Retries retries = new McpToolService.Retries();
     public static final String WRITE = "content_draft_write";
     public static final String READ = "content_draft_read";
     public static final String IMAGE = "content_draft_image";

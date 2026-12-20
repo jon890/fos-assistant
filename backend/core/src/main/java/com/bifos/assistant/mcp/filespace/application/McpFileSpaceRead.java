@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.filespace.application;
 
-import com.bifos.assistant.mcp.application.McpToolRetries;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.chat.artifact.application.VaultFileTexts;
 import com.bifos.assistant.chat.artifact.application.dto.VaultFileText;
@@ -30,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @RequiredArgsConstructor
 public class McpFileSpaceRead {
-    private final McpToolRetries retries = new McpToolRetries();
+    private final McpToolService.Retries retries = new McpToolService.Retries();
 
     public static final String NAME = "file_space_read";
     /** 한 번에 주는 본문의 최대 글자 수(코드 포인트)다(스펙 DECISION2). */
@@ -73,7 +72,7 @@ public class McpFileSpaceRead {
             log.warn(
                 "file space read failed executionId={} itemId={} exceptionClass={}", caller.executionId(), itemId,
                 ex.getClass().getSimpleName());
-            if (McpToolRetries.temporary(ex)) {
+            if (McpToolService.Retries.temporary(ex)) {
                 return retries.server(caller, NAME, "UNAVAILABLE");
             }
             return unavailable();

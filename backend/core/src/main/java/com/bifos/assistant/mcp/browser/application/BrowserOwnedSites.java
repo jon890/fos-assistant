@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.browser.application;
 
-import com.bifos.assistant.mcp.application.McpToolRetries;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.application.dto.PageRead;
@@ -30,7 +29,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class BrowserOwnedSites {
-    private final McpToolRetries retries = new McpToolRetries();
+    private final McpToolService.Retries retries = new McpToolService.Retries();
     private static final String STATUS = ServiceConnectRequests.PLUGIN_SITE;
     private final ConnectorSiteOwners owners;
     private final ServiceConnectRequests requests;
@@ -132,7 +131,7 @@ public class BrowserOwnedSites {
             card = String.valueOf(requests.connectPlugin(caller.user(), caller.originExecution().id(), owner.connectorId(), true).get("status"));
         } catch (RuntimeException ex) {
             log.warn("browser owned site card failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
-            card = McpToolRetries.temporary(ex) ? ServiceConnectRequests.UNAVAILABLE : "";
+            card = McpToolService.Retries.temporary(ex) ? ServiceConnectRequests.UNAVAILABLE : "";
         }
         if (ServiceConnectRequests.UNAVAILABLE.equals(card)) {
             return retries.offer(caller, STATUS, "connection_card", "플러그인 연결 카드를 요청하지 못했다.",

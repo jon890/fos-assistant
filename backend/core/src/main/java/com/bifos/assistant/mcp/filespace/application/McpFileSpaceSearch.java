@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.filespace.application;
 
-import com.bifos.assistant.mcp.application.McpToolRetries;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultEntry;
@@ -39,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @RequiredArgsConstructor
 public class McpFileSpaceSearch {
-    private final McpToolRetries retries = new McpToolRetries();
+    private final McpToolService.Retries retries = new McpToolService.Retries();
 
     public static final String NAME = "file_space_search";
     /** 한 번에 주는 파일 수다. 더 있으면 {@code more} 가 참이다. 넘기는 cursor 는 두지 않는다(설계 DECISION19). */
@@ -84,7 +83,7 @@ public class McpFileSpaceSearch {
             log.warn(
                 "file space search failed userId={} executionId={} exceptionClass={}", userId, caller.executionId(),
                 ex.getClass().getSimpleName());
-            if (McpToolRetries.temporary(ex)) {
+            if (McpToolService.Retries.temporary(ex)) {
                 return retries.server(caller, NAME, "UNAVAILABLE");
             }
             return McpToolService.jsonFailure(

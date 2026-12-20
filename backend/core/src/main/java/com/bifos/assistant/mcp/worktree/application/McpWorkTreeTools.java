@@ -1,6 +1,5 @@
 package com.bifos.assistant.mcp.worktree.application;
 
-import com.bifos.assistant.mcp.application.McpToolRetries;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.WorkTreeListQuery;
@@ -35,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @RequiredArgsConstructor
 public class McpWorkTreeTools {
-    private final McpToolRetries retries = new McpToolRetries();
+    private final McpToolService.Retries retries = new McpToolService.Retries();
     public static final String LIST = "work_tree_list";
     public static final String READ = "work_tree_read";
     public static final Set<String> NAMES = Set.of(LIST, READ);
@@ -123,7 +122,7 @@ public class McpWorkTreeTools {
             }
             return McpToolService.jsonFailure(result.body(), nextFor(String.valueOf(result.body().get("status"))));
         } catch (RuntimeException ex) {
-            if (McpToolRetries.temporary(ex)) {
+            if (McpToolService.Retries.temporary(ex)) {
                 return retries.server(caller, "work_tree");
             }
             log.warn("work tree tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());

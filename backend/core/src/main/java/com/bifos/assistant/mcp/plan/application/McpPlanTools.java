@@ -1,7 +1,6 @@
 package com.bifos.assistant.mcp.plan.application;
 
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.mcp.application.McpToolRetries;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpWorkTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -39,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class McpPlanTools {
-    private final McpToolRetries retries = new McpToolRetries();
+    private final McpToolService.Retries retries = new McpToolService.Retries();
 
     /** 계획을 보인 뒤 비서가 할 일이다. */
     static final String PLANNED_NOTE = "계획 카드를 보였다. 필요한 조건이 있으면 카드에서 답할 수 있다고만 짧게 안내하고 답을 마친다.";
