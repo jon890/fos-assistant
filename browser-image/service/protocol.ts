@@ -23,6 +23,10 @@ export const OPERATIONS = {
   "screen.trim": "POST",
   "screen.recover": "POST",
   "screen.temporary.open": "POST",
+  "screen.windows": "POST",
+  "screen.close": "POST",
+  "screen.frame": "POST",
+  "screen.blank": "POST",
   "screen.navigate": "POST",
   "screen.act": "POST",
   "screen.stop": "POST",
@@ -62,6 +66,11 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "screen.trim": false,
   "screen.recover": false,
   "screen.temporary.open": false,
+  // 창 목록과 카드 그림은 읽기만 한다. 닫기와 빈 화면은 여러 번 받아도 결과가 같다
+  "screen.windows": true,
+  "screen.close": true,
+  "screen.frame": true,
+  "screen.blank": true,
   // 주소로 가기도 한 번만 통하는 링크를 두 번 열 수 있어 다시 보내지 않는다. 멈춤은 여러 번 받아도 같다
   "screen.navigate": false,
   "screen.act": false,

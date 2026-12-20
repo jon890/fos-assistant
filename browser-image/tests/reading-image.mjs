@@ -230,13 +230,81 @@ try {
       .sort(),
     beforeTabs.map((t) => t.id).sort(),
   );
+  // 8단계에서 Control Plane 이 중계 대신 부를 동작이다. 카드 그림, 창 목록과 연 창 관계, 닫기를 본다.
+  const frame = await call("screen.frame", {
+    tabId: target.id,
+    ownedSites: [],
+  });
+  assert.equal(
+    frame.result?.mimeType,
+    "image/jpeg",
+    "카드 그림: " + frame.code,
+  );
+  assert.equal(frame.result.tabId, target.id);
+  const jpeg = Buffer.from(frame.result.imageBase64, "base64");
+  // JPEG 의 SOF 표식에서 폭을 읽는다. 카드 그림은 폭 상한을 넘지 않는다
+  let frameWidth = 0;
+  for (let i = 2; i + 9 < jpeg.length;) {
+    const marker = jpeg[i + 1];
+    if (marker >= 0xc0 && marker <= 0xc2) {
+      frameWidth = jpeg.readUInt16BE(i + 7);
+      break;
+    }
+    i += 2 + jpeg.readUInt16BE(i + 2);
+  }
+  assert.ok(frameWidth > 0 && frameWidth <= 960, "카드 그림 폭 " + frameWidth);
+  // 카드 그림도 사진과 같이 비밀 칸에 값이 있으면 찍지 않는다
+  await page.evaluate(
+    "(() => { const i = document.createElement('input'); i.id = 'frame-secret'; i.autocomplete = 'one-time-code'; i.value = '123456'; document.body.append(i); return true; })()",
+  );
+  assert.equal(
+    (await call("screen.frame", { tabId: target.id, ownedSites: [] })).code,
+    "secret_visible",
+  );
+  await page.evaluate("document.querySelector('#frame-secret').remove(); true");
+  assert.equal(
+    (await call("screen.frame", { tabId: "missing", ownedSites: [] })).code,
+    "page_changed",
+  );
+  await page.evaluate("window.open(" + JSON.stringify(site) + "); true");
+  let child;
+  for (const end = Date.now() + 4000; !child;) {
+    const windows = (await call("screen.windows", {})).result.tabs;
+    assert.equal(windows.find((t) => t.id === target.id)?.openerTabId, "");
+    child = windows.find((t) => t.openerTabId === target.id);
+    if (!child && Date.now() > end) throw new Error("연 창이 목록에 없다");
+    if (!child) await delay(20);
+  }
+  assert.deepEqual(
+    (await call("screen.close", { tabIds: [child.id, "missing"] })).result,
+    { closed: 1 },
+  );
+  for (const end = Date.now() + 4000; ;) {
+    const windows = (await call("screen.windows", {})).result.tabs;
+    if (!windows.some((t) => t.id === child.id)) break;
+    if (Date.now() > end) throw new Error("닫은 창이 목록에 남았다");
+    await delay(20);
+  }
   const tabList = await call("screen.tabs", { pluginTabs: [] }, "screen", 200);
   assert.equal(tabList.result.currentTabId, target.id);
+  // 빈 화면 보내기는 지금 화면만 about:blank 로 보낸다. 창을 닫거나 만들지 않는다
+  assert.deepEqual((await call("screen.blank", {})).result, {
+    tabId: target.id,
+  });
+  for (const end = Date.now() + 4000; ;) {
+    const windows = (await call("screen.windows", {})).result.tabs;
+    if (windows.find((t) => t.id === target.id)?.url === "about:blank") break;
+    if (Date.now() > end) throw new Error("빈 화면으로 가지 않았다");
+    await delay(20);
+  }
   console.log(
     JSON.stringify({
       large_photo_bytes: photoBytes,
       read_bytes: Buffer.byteLength(JSON.stringify(expected)),
       password_masked: true,
+      frame_width: frameWidth,
+      windows_closed: true,
+      blank_screen: true,
       dialogs: true,
       image_prefix: shot.slice(-64),
       original_id: target.id,
