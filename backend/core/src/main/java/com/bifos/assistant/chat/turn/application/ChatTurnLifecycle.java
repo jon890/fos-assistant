@@ -28,6 +28,7 @@ import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunImage;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
+import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -268,7 +269,11 @@ class ChatTurnLifecycle {
         String answer;
         synchronized (pending) {
             chatRunEvents.append(pending, ExecutionEventType.RUN_CANCELLED, null);
-            answer = result != null
+            // 취소로 끝난 run 의 output 은 답이 아니다. 시작 전에 멈추면 Hermes 가 중지 안내 글을 output 에 담는다.
+            // 멈춘 자리까지의 답은 스트림 조각만 갖는다(ADR-021). 조각이 없으면 답 메시지를 남기지 않아 [다시 시도] 가 된다.
+            boolean cancelledRun = result != null && result.outcome() == RunOutcome.CANCELLED;
+            answer = !cancelledRun
+                && result != null
                 && result.output() != null
                 && !result.output().isBlank()
                     ? result.output()

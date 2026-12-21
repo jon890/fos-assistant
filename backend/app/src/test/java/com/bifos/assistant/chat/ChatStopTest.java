@@ -161,11 +161,12 @@ class ChatStopTest {
 
 
     @Test
-    @DisplayName("도는 turn을 멈추면 취소 상태와 Hermes 결과를 남긴다")
+    @DisplayName("도는 turn을 멈추면 취소 상태와 멈춘 자리까지의 스트림 답을 남긴다")
     void stoppingRunningTurnLeavesCancelledStateAndHermesResult() {
         CurrentUser dad = member("dad@example.com", "dad");
         stub().willReturn(HermesRunResult.of(
-            "run-stop", "session", "cancelled", "절반", "model", "provider", TokenUsage.empty()));
+            "run-stop", "session", "cancelled", "", "model", "provider", TokenUsage.empty()));
+        hermesStreams(new HermesRunEvent("message.delta", "절반", null, null, null, null));
         stub().beforeAwait(() -> chat.stop(dad, latestExecution(dad).id()));
 
         List<ChatEvent> relayed = new ArrayList<>();
@@ -213,8 +214,9 @@ class ChatStopTest {
         CurrentUser dad = member("dad@example.com", "dad");
         stub().willReturn(HermesRunResult.of(
             "run-terminal", "session", cancelled ? "cancelled" : "completed",
-            "남긴 답", "model", "provider", TokenUsage.empty()));
+            cancelled ? "" : "남긴 답", "model", "provider", TokenUsage.empty()));
         if (cancelled) {
+            hermesStreams(new HermesRunEvent("message.delta", "남긴 답", null, null, null, null));
             stub().beforeAwait(() -> chat.stop(dad, latestExecution(dad).id()));
         }
         List<String> order = new CopyOnWriteArrayList<>();
@@ -315,6 +317,58 @@ class ChatStopTest {
         assertThat(messages.findByConversationIdOrderByIdAsc(access.requireOwnId(dad, stopped.conversationId())))
             .singleElement()
             .satisfies(message -> assertThat(message.role()).isEqualTo(MessageRole.USER));
+    }
+
+
+    @Test
+    @DisplayName("중지한 run 의 output 에 Hermes 안내 글이 와도 답으로 저장하지 않아 [다시 시도] 할 수 있다")
+    void doesNotStoreCancelledRunOutputSoQuestionCanBeRetried() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of(
+            "run-stop", "session", "cancelled",
+            "Stopped before this turn started. Your message was not processed.",
+            "model", "provider", TokenUsage.empty()));
+        stub().beforeAwait(() -> chat.stop(dad, latestExecution(dad).id()));
+
+        List<ChatEvent> relayed = new ArrayList<>();
+        chat.stream(dad, null, "멈춰 줘", "dad", relayed::add);
+
+        ChatEvent stopped = relayed.getLast();
+        assertThat(stopped.type()).isEqualTo("stopped");
+        Long conversationId = access.requireOwnId(dad, stopped.conversationId());
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId))
+            .singleElement()
+            .satisfies(message -> assertThat(message.role()).isEqualTo(MessageRole.USER));
+
+        stub().beforeAwait(() -> {
+        });
+        stub().willAnswer(command -> HermesRunResult.of(
+            "run-retry", command.sessionId(), "completed", "다시 답함", "model", "provider", TokenUsage.empty()));
+        List<ChatEvent> retried = new ArrayList<>();
+        chat.retryQuestion(dad, conversationId, retried::add);
+
+        assertThat(retried.getLast().type()).isEqualTo("done");
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId))
+            .last()
+            .satisfies(message -> assertThat(message.content()).isEqualTo("다시 답함"));
+    }
+
+
+    @Test
+    @DisplayName("정상 답이 있는 질문은 다시 시도를 거절한다")
+    void rejectsRetryWhenQuestionHasAnswer() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of(
+            "run-ok", "session", "completed", "답", "model", "provider", TokenUsage.empty()));
+        List<ChatEvent> relayed = new ArrayList<>();
+        chat.stream(dad, null, "질문", "dad", relayed::add);
+        Long conversationId = access.requireOwnId(dad, relayed.getLast().conversationId());
+
+        assertThatThrownBy(() -> chat.retryQuestion(dad, conversationId, event -> {
+        }))
+            .isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.MESSAGE_NOT_LATEST);
     }
 
 
