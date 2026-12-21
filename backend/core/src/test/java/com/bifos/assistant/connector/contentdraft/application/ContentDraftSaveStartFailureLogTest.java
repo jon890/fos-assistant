@@ -22,7 +22,6 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftSaveTicketPayload;
 import com.bifos.assistant.connector.contentdraft.application.dto.PreparedContentDraftApproval;
-import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -40,8 +39,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
 
-/** 원고 저장 시작을 준비하다 실패한 까닭이 로그에 남는지 본다. 승인 흐름 전체는 통합 검사가 본다. */
-class ContentDraftSaveApprovalFailureLogTest {
+/** 원고 저장 시작을 준비하다 실패한 까닭이 로그에 남는지 본다. 저장 흐름 전체는 통합 검사가 본다. */
+class ContentDraftSaveStartFailureLogTest {
     private static final String SECRET = "SYNTHETIC_DRAFT_BODY_5521";
 
 
@@ -53,9 +52,9 @@ class ContentDraftSaveApprovalFailureLogTest {
         ContentDraftSnapshotRepository snapshotRows = mock(ContentDraftSnapshotRepository.class);
         ChatContentMutationCoordinator mutations = mock(ChatContentMutationCoordinator.class);
         ContentDraftSaveTicket tickets = mock(ContentDraftSaveTicket.class);
-        ContentDraftSaveApproval approval = new ContentDraftSaveApproval(actions, snapshotRows, mock(ContentDraftSnapshots.class),
+        ContentDraftSaveStart saveStart = new ContentDraftSaveStart(actions, snapshotRows, mock(ContentDraftSnapshots.class),
             mock(ContentDraftBindingAccess.class), mock(ConnectorCatalogCache.class), mutations, mock(ContentDraftJobLocks.class), tickets,
-            mock(ObjectProvider.class), mock(DecisionFeedbackRecorder.class), mock(ApplicationEventPublisher.class),
+            mock(ObjectProvider.class), mock(ApplicationEventPublisher.class),
             mock(NotificationService.class), mock(ConversationNotices.class), mock(PlatformTransactionManager.class),
             mock(ConnectorApprovalBrowser.class), mock(ObjectProvider.class), Clock.fixed(Instant.parse("2026-11-30T00:00:00Z"), ZoneOffset.UTC),
             mock(ConnectorWorkLogs.class), mock(StoppedSubtaskActions.class));
@@ -70,8 +69,8 @@ class ContentDraftSaveApprovalFailureLogTest {
         when(actions.save(action)).thenReturn(action);
         var prepared = new PreparedContentDraftApproval(actionId, 5L, UUID.randomUUID(), 6L, 7L, List.of(), null, null, true);
 
-        try (LogCapture logs = LogCapture.of(ContentDraftSaveApproval.class)) {
-            approval.approvePrepared(new CurrentUser(1L, "user@example.test", "사용자", 1L, UserRole.MEMBER), prepared);
+        try (LogCapture logs = LogCapture.of(ContentDraftSaveStart.class)) {
+            saveStart.startPrepared(new CurrentUser(1L, "user@example.test", "사용자", 1L, UserRole.MEMBER), prepared);
 
             assertThat(logs.messages(Level.WARN)).singleElement().asString()
                 .contains("actionId=" + actionId, "kind=IllegalStateException")
@@ -82,7 +81,7 @@ class ContentDraftSaveApprovalFailureLogTest {
 
     /** 예약 결과는 비공개 record 라 생성자를 직접 부른다. 준비 단계는 ticket 발급에서 실패하므로 안의 값은 쓰지 않는다. */
     private static Object reserved() throws ReflectiveOperationException {
-        Class<?> type = Class.forName(ContentDraftSaveApproval.class.getName() + "$Reserved");
+        Class<?> type = Class.forName(ContentDraftSaveStart.class.getName() + "$Reserved");
         Constructor<?> constructor = type.getDeclaredConstructor(UUID.class, ContentDraftSnapshotInput.class, ContentDraftSaveTicketPayload.class);
         constructor.setAccessible(true);
         return constructor.newInstance(UUID.randomUUID(), mock(ContentDraftSnapshotInput.class), mock(ContentDraftSaveTicketPayload.class));

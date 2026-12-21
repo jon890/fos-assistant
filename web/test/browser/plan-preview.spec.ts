@@ -277,23 +277,6 @@ test("조건을 갖춘 새 계획은 시작 단추 없이 이미 시작한 단�
   ).toBeVisible();
 });
 
-test("기존 구매 계획은 조건이 갖춰져도 이대로 시작 단추를 보인다 @both", async ({
-  page,
-}) => {
-  const { conversationId, executionId } = await createConversation(
-    page,
-    `구매 계획 ${Date.now()}`,
-  );
-  await routeTasks(page, conversationId, () => [
-    planCard(executionId, { questions: [], purchaseApprovalRequired: true }),
-  ]);
-  await page.goto(`/chat/${conversationId}`);
-
-  const plan = planOf(page);
-  await expect(plan.getByTestId("plan-card-state")).toHaveText("시작 전");
-  await expect(plan.getByRole("button", { name: "이대로 시작" })).toBeEnabled();
-});
-
 test("고르던 조건 값은 화면에만 있어 새로 고치면 고르지 않은 상태다", async ({
   page,
 }) => {

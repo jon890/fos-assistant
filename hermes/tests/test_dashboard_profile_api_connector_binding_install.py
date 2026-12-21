@@ -63,9 +63,9 @@ class ProfileApiConnectorBindingInstallTest(support.ProfileApiRouteTest):
         self.assertEqual(record[OTHER]["skills"], ["other"])
         self.assertEqual(self.tool_map(), {"v": 1, "isolated": False, "servers": {
             "demo": {"connector": DEMO, "prefix": "mcp__demo__", "tools": {"mcp__demo__list_scopes": "list_scopes"},
-                     "errors": ["DEMO_FORBIDDEN", "DEMO_UNAUTHORIZED", "DEMO_UNAVAILABLE", "DEMO_UNKNOWN"], "credential": True},
+                     "payment_tools": [], "errors": ["DEMO_FORBIDDEN", "DEMO_UNAUTHORIZED", "DEMO_UNAVAILABLE", "DEMO_UNKNOWN"], "credential": True},
             "other": {"connector": OTHER, "prefix": "mcp__other__",
-                      "tools": {"mcp__other__list_scopes": "list_scopes"}, "errors": ["DEMO_FORBIDDEN", "DEMO_UNAUTHORIZED", "DEMO_UNAVAILABLE", "DEMO_UNKNOWN"],
+                      "tools": {"mcp__other__list_scopes": "list_scopes"}, "payment_tools": [], "errors": ["DEMO_FORBIDDEN", "DEMO_UNAUTHORIZED", "DEMO_UNAVAILABLE", "DEMO_UNKNOWN"],
                       "credential": True}}})
         status = self.status_of()
         self.assertEqual(status["connectors"], [
@@ -571,7 +571,7 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
         self.assertEqual(record[REMOTE]["server"], server)
         self.assertEqual(self.tool_map()["servers"]["remote"], {
             "connector": REMOTE, "prefix": "mcp__remote__",
-            "tools": {"mcp__remote__list_items": "list_items", "mcp__remote__purge": "purge"}, "errors": []})
+            "tools": {"mcp__remote__list_items": "list_items", "mcp__remote__purge": "purge"}, "payment_tools": [], "errors": []})
         self.assertIs(self.bind(REMOTE, "c3").body["changed"], False)
 
         removed = self.bind(REMOTE, enabled=False)

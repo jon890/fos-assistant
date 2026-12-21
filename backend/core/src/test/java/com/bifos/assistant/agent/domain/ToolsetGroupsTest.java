@@ -8,11 +8,10 @@ import org.junit.jupiter.api.Test;
 class ToolsetGroupsTest {
 
     @Test
-    @DisplayName("원본 리소스에서 읽은 실행 공간 toolset 여섯과 사람 없는 실행에서 막는 cronjob 이 옮기기 전 값과 같고, 둘은 겹치지 않는다")
+    @DisplayName("원본 리소스의 실행 공간 toolset 을 읽고 사람 없는 실행을 시작할 때 막는 toolset 목록은 비어 있다")
     void loadsBothGroupsFromResource() {
         assertThat(ToolsetGroups.SANDBOXED)
             .containsExactlyInAnyOrder("terminal", "file", "code_execution", "vision", "image_gen", "video_gen");
-        assertThat(ToolsetGroups.UNATTENDED_BLOCKED).containsExactly("cronjob");
-        assertThat(ToolsetGroups.SANDBOXED).doesNotContainAnyElementsOf(ToolsetGroups.UNATTENDED_BLOCKED);
+        assertThat(ToolsetGroups.UNATTENDED_BLOCKED).isEmpty();
     }
 }

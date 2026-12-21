@@ -554,6 +554,57 @@ test("마친 로그인 카드는 갑자기 사라지지 않고 높이를 줄이�
   expect(settled.closes).toEqual([{ outcome: "DONE" }]);
 });
 
+for (const [closedReason, button, text] of [
+  ["DONE", "로그인을 마쳤어요", "네이버 로그인을 마쳤어요."],
+  ["STOPPED", "그만할래요", "네이버 로그인을 그만뒀어요."],
+] as const)
+  test(`로그인 카드를 「${button}」 로 닫으면 카드 자리에 결과 한 줄이 남고 새로 열어도 보인다 @both`, async ({
+    page,
+  }) => {
+    const { card, closes } = await cardWithLogin(
+      page,
+      { ...STATE, step: "HUMAN", fields: [] },
+      [],
+    );
+    const answer = page.getByTestId("assistant-message").last();
+    const executionId = Number(
+      await answer
+        .getByTestId("request-card")
+        .getAttribute("data-request-card"),
+    );
+    // 닫은 뒤에는 서버가 같은 카드를 닫은 까닭과 함께 돌려준다
+    await page.route("**/api/chat/conversations/*/handoffs", (route) =>
+      route.fulfill({
+        json: [
+          {
+            ...HANDOFF,
+            originExecutionId: executionId,
+            siteName: "네이버",
+            ...(closes.length > 0 ? { tab: null, closedReason } : {}),
+          },
+        ],
+      }),
+    );
+    await card.getByRole("button", { name: button }).click();
+    await expect(page.getByTestId("login-card")).toHaveCount(0);
+    expect(closes).toEqual([
+      { outcome: closedReason === "DONE" ? "DONE" : "STOP" },
+    ]);
+
+    const line = page.getByTestId("closed-login");
+    await expect(line).toHaveText(text);
+    await page.reload();
+    await expect(line).toHaveCount(1);
+    await expect(line).toHaveText(text);
+    await expect(line).toHaveAttribute("data-closed-reason", closedReason);
+    await expect(line.getByRole("button")).toHaveCount(0);
+    await expect(page.getByTestId("login-card")).toHaveCount(0);
+    // 폭을 넘지 않는 한 줄이다
+    const box = await line.boundingBox();
+    expect(box!.height).toBeLessThan(32);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  });
+
 test("끝난 뒤 저절로 닫기가 실패하면 「다 했어요」 로 다시 닫을 수 있다 @both", async ({
   page,
 }) => {
@@ -792,6 +843,37 @@ test("처음 읽기가 겹침이면 다시 읽고, 계속 실패하면 오류와
   void card;
 });
 
+test("같은 로그인을 기다린 두 하위 작업이 함께 닫히면 원래 답에 결과 한 줄만 남는다 @both", async ({
+  page,
+}) => {
+  const created = await page.request.post("/api/chat", {
+    data: { text: "주문 내역과 배송 상태 확인", agentCode: "browser" },
+  });
+  const { conversationId, executionId } = await created.json();
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route) => {
+      expect(route.request().headers()["x-include-login-results"]).toBe("true");
+      return route.fulfill({
+        json: [ID, ID.replace(/aa$/, "ab")].map((handoffId) => ({
+          ...HANDOFF,
+          handoffId,
+          tab: null,
+          closedReason: "DONE",
+          siteName: "네이버",
+          originExecutionId: executionId,
+        })),
+      });
+    },
+  );
+  await page.goto(`/chat/${conversationId}`);
+  const answer = page.getByTestId("assistant-message");
+  await expect(answer.getByTestId("closed-login")).toHaveText([
+    "네이버 로그인을 마쳤어요.",
+  ]);
+  await expect(page.getByTestId("request-card")).toHaveCount(0);
+});
+
 test("로그인 기한이 지나거나 이미 끝난 일은 카드에 이유만 남기고 로그인 조작과 대화 메시지를 추가하지 않는다 @both", async ({
   page,
 }) => {
@@ -803,7 +885,7 @@ test("로그인 기한이 지나거나 이미 끝난 일은 카드에 이유만 
     `**/api/chat/conversations/${conversationId}/handoffs`,
     (route) =>
       route.fulfill({
-        json: ["LOGIN_EXPIRED", "INVALID"].map((closedReason, i) => ({
+        json: ["INVALID", "LOGIN_EXPIRED"].map((closedReason, i) => ({
           ...HANDOFF,
           handoffId: i ? ID.replace(/aa$/, "ab") : ID,
           tab: null,

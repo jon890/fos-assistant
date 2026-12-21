@@ -39,14 +39,15 @@ class McpConnectorListToolTest {
 
 
     @Test
-    @DisplayName("목록을 읽지 못하면 실패 결과와 연결 화면 안내를 준다")
+    @DisplayName("목록을 한 번 더 읽게 하고 다시 실패하면 재시도를 멈춘다")
     void failureTellsToGuideConnectionsScreen() {
         when(listing.list(any(), any())).thenThrow(new IllegalStateException("catalog"));
 
         Map<String, Object> result = tool.list(caller());
 
         assertThat(result).containsEntry("isError", true);
-        assertThat(text(result)).contains("/connections", "연결했다고 말하지 않는다");
+        assertThat(text(result)).contains("/connections", "연결했다고 말하지 않는다", "remaining_attempts");
+        assertThat(text(tool.list(caller()))).contains("retry_exhausted");
     }
 
 

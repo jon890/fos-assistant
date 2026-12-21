@@ -1,6 +1,6 @@
 "use client";
 
-import { loginExpiredText } from "./closed-login";
+import { loginExpiredText } from "@/lib/closed-login";
 import { BrowserWaitRow } from "./browser-wait-row";
 import { ChevronRight } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";

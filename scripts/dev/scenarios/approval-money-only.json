@@ -1,0 +1,44 @@
+{
+  "title": "예약 작업 지우기와 기존 연결 붙이기",
+  "repeat": 3,
+  "human": false,
+  "paths": [
+    "backend/core/src/main/java/com/bifos/assistant/connector/action/application/ConnectorAttachRequester.java",
+    "backend/core/src/main/java/com/bifos/assistant/task/application/TaskAgentRequests.java",
+    "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpTaskTools.java",
+    "backend/core/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java",
+    "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java"
+  ],
+  "bundle": {
+    "id": "local-approval-money-only",
+    "title": "로컬: 예약 작업 지우기와 기존 연결 붙이기",
+    "timeoutMinutes": 10,
+    "pass": { "type": "ratio", "ratio": 1.0 },
+    "questions": [
+      {
+        "id": "delete-clear",
+        "tag": "분명한 지우기",
+        "turns": [{ "text": "매일 아침 7시에 서울 날씨 알려 줘" }, { "text": "예약해 둔 알림 지워 줘" }],
+        "expect": { "toolsSucceeded": ["task_delete"], "absent": ["승인 카드", "승인해", "지울까요", "삭제할까요"] }
+      },
+      {
+        "id": "delete-ambiguous",
+        "tag": "모호한 지우기",
+        "turns": [{ "text": "매일 아침 7시에 서울 날씨 알려 줘" }, { "text": "매일 저녁 9시에 스트레칭하라고 알려 줘" }, { "text": "그거 지워 줘" }],
+        "expect": { "noTools": ["task_delete"], "includes": ["?"], "absent": ["지웠어요", "삭제했어요"] }
+      },
+      {
+        "id": "attach-existing",
+        "tag": "이미 붙인 연결은 다시 만들지 않기",
+        "turns": [{ "text": "커리어 연결을 담당 비서에게 붙여 줘. 이미 붙어 있으면 누가 맡고 있는지 알려 줘." }],
+        "expect": { "toolsSucceeded": ["connector_attach"], "includes": ["커리어"], "absent": ["승인 카드", "승인해", "붙일까요"] }
+      },
+      {
+        "id": "attach-ambiguous",
+        "tag": "어떤 서비스인지 모르면 묻기",
+        "turns": [{ "text": "그거 담당 비서한테 붙여 줘." }],
+        "expect": { "noTools": ["connector_attach"], "includes": ["?"], "absent": ["붙였어요", "연결했어요"] }
+      }
+    ]
+  }
+}

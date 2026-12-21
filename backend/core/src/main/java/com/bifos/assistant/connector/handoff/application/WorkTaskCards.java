@@ -270,10 +270,11 @@ class WorkTaskCards {
             }
         }
         boolean stopped = first.workStoppedAt() != null;
+        // 모두 실패한 일도 결과 답이 열려 비서가 못 한 까닭을 받는다(설계 「일 하나의 결과 답」)
         boolean answered = first.workFinishedAt() != null && !stopped && !"LOGIN_EXPIRED".equals(first.workFinishReason())
-            && work.stream().anyMatch(line -> line.status() == SubtaskStatus.SUCCEEDED);
+            && (first.startFailurePending() || delivery != null || work.stream().anyMatch(line -> SubtaskStatus.answerable(line.status(), line.currentExecutionId())));
         // 묶음 없이 결과를 전했다고 적힌 일은 맡긴 답이 도구 응답으로 받아 갔다(스펙 DECISION25)
-        boolean receivedByAnswer = answered && delivery == null && receivedInTurn(work, runById);
+        boolean receivedByAnswer = answered && !first.startFailurePending() && delivery == null && receivedInTurn(work, runById);
         boolean summarizing = answered && !receivedByAnswer
             && (delivery == null || delivery.status() == DeliveryStatus.DELIVERING);
         WorkPlanView.Plan plan = planView == null ? null : planView.plan();
@@ -369,10 +370,10 @@ class WorkTaskCards {
     }
 
 
-    /** 끝남인 줄의 결과 실행이 모두 전했다고 적혔는가. 실행 줄을 읽지 못한 줄이 있으면 거짓이다. */
+    /** 결과 답에 낼 줄(끝남과 실행한 뒤의 실패)의 실행이 모두 전했다고 적혔는가. 실행 줄을 읽지 못한 줄이 있으면 거짓이다. */
     private static boolean receivedInTurn(List<WorkSubtaskView> work, Map<Long, AgentExecution> runById) {
         return work.stream()
-            .filter(line -> line.status() == SubtaskStatus.SUCCEEDED)
+            .filter(line -> SubtaskStatus.answerable(line.status(), line.currentExecutionId()))
             .map(line -> line.currentExecutionId() == null ? null : runById.get(line.currentExecutionId()))
             .allMatch(run -> run != null && run.resultDeliveredAt() != null);
     }

@@ -230,6 +230,7 @@ test("본문 조각을 받지 못하면 실패하지 않고 빈 본문으로 둔
     expect(attachmentRequests(fake)).toEqual([
       "/gmail/messages/m1/attachments/gone",
       "/gmail/messages/m1/attachments/broken",
+      "/gmail/messages/m1/attachments/broken",
     ]);
   } finally {
     fake.stop();

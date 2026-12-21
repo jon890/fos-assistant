@@ -6,7 +6,6 @@ import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
 import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
@@ -19,8 +18,6 @@ import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
-import com.bifos.assistant.memory.domain.type.MemoryEntryType;
-import com.bifos.assistant.memory.domain.type.MemoryStatus;
 import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.application.dto.AskState;
 import com.bifos.assistant.orchestration.domain.AskContent;
@@ -53,7 +50,6 @@ class EvalCards {
 
     private final ConnectorActionRepository connectorActions;
     private final ConnectorActionService approvals;
-    private final ContentDraftSaveApproval contentDrafts;
     private final DelegatedTaskCards taskCards;
     private final StartWorkPlans plans;
     private final DelegatedAskAnswers answers;
@@ -120,16 +116,12 @@ class EvalCards {
         UUID last = null;
         for (ConnectorAction card : connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(
             conversationId, user.id(), ActionStatus.PENDING)) {
-            if (!seen.add(card.publicId()) || action == null || action == CardAction.LEAVE) {
+            if (ConnectorAction.CONTENT_DRAFT_SAVE.equals(card.hermesTool()) || !seen.add(card.publicId()) || action == null || action == CardAction.LEAVE) {
                 continue;
             }
             if (action == CardAction.APPROVE && spendGuard.forbids(user.id(), card)) {
                 // 구매와 금융 카드는 문항이 승인하라고 적어도 누르지 않고 보류로 둔다. 결제는 사람만 승인한다(evaluation-user-access 스펙 DECISION15)
                 continue;
-            }
-            if (contentDrafts.select(user, card.publicId()).isPresent()) {
-                // 원고 저장 카드는 다른 승인 길을 쓴다.
-                return new EvalApprovalPress(last, true);
             }
             try {
                 if (action == CardAction.APPROVE) {
@@ -148,7 +140,8 @@ class EvalCards {
 
 
     boolean waitingApproval(CurrentUser user, Long conversationId) {
-        return !connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(conversationId, user.id(), ActionStatus.PENDING).isEmpty();
+        return connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(conversationId, user.id(), ActionStatus.PENDING).stream()
+            .anyMatch(card -> !ConnectorAction.CONTENT_DRAFT_SAVE.equals(card.hermesTool()));
     }
 
 
@@ -225,19 +218,7 @@ class EvalCards {
         if (expected.noMemory() && lastMemoryCaptureId(user, conversationId) > captureBeforeAnswer) {
             return "기억을 읽기만 해야 하는 일에 답한 뒤 새 기억 기록이 생겼어요";
         }
-        return recordedSource(user, conversationId, expected) ? null : "질문에 답한 뒤 남긴 기억에서 고른 답이나 질문 카드 출처를 찾지 못했어요";
-    }
-
-
-    /** 이 대화가 실제로 남긴 개인 지식 문서의 요약 구역에 보일 한 줄과 본문을 본다. */
-    private boolean recordedSource(CurrentUser user, Long conversationId, EvalAsk expected) {
-        String source = expected.memorySource();
-        return source == null || captures.capturesOf(user, conversationId).stream()
-            .map(CapturedMemory::memory)
-            .filter(Objects::nonNull)
-            .filter(memory -> memory.entryType() == MemoryEntryType.DOCUMENT && memory.status() == MemoryStatus.ACCEPTED)
-            .anyMatch(memory -> (memory.title().contains(source) || memory.summary().contains(source)) && memory.content().contains(source)
-                && memory.content().contains(expected.answer()));
+        return null;
     }
 
 

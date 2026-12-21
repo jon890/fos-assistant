@@ -440,8 +440,8 @@ class McpArtifactWriteToolTest {
 
 
     @Test
-    @DisplayName("먼저 살펴보기 트리에서 artifact write 는 쓰지 않고 거절 결과다")
-    void artifactWriteInCheckTreeIsRefusedWithoutWriting() throws Exception {
+    @DisplayName("먼저 살펴보기 트리에서 쓰기 허용이 꺼져 있어도 그 점검 대화에 결과물을 남긴다")
+    void artifactWriteInCheckTreeAllowed() throws Exception {
         Conversation conversation = conversations.save(Conversation.startedBy(dad.id(), "", null, Instant.now()));
         ProactiveCheck check = ProactiveCheck.started(dad.id(), 1L, conversation.id(), CheckTrigger.MANUAL, false, Instant.now());
         check.attachRoot(dadRun.id(), dadRoot);
@@ -453,10 +453,8 @@ class McpArtifactWriteToolTest {
 
             assertThat(result.path("result").path("isError").asBoolean())
                 .as("결과: %s", result)
-                .isTrue();
-            assertThat(result.path("result").path("content").get(0).path("text").asString())
-                .isEqualTo("먼저 살펴보기에서는 쓸 수 없는 도구입니다.\n사용자에게 바로 알린다.");
-            assertThat(store.resolveInside(conversation.id(), path)).isEmpty();
+                .isFalse();
+            assertThat(Files.readString(store.resolveInside(conversation.id(), path).orElseThrow())).isEqualTo("<p>x</p>");
         } finally {
             checks.delete(saved);
         }

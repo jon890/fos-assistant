@@ -560,7 +560,7 @@ class ChatServiceTest {
 
         List<HermesRunCommand> received = stub().received();
         assertThat(received.get(0).instructions())
-            .contains("# 최신 정보와 출처", "web_search 도구가 있으면", "「출처」", "검색으로 확인하지 못했다는 것")
+            .contains("# 최신 정보와 출처", "web_search 도구가 있으면", "출처 링크를 단다", "검색으로 확인하지 못했다는 것")
             .endsWith("오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
         assertThat(received.get(1).instructions()).endsWith("오늘은 2026년 11월 19일 목요일이다(한국 시간). " + TurnDate.NO_SEARCH);
         assertThat(executions.findById(second.executionId()).orElseThrow().instructionsHash())

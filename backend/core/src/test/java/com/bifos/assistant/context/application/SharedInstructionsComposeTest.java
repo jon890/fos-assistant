@@ -113,14 +113,14 @@ class SharedInstructionsComposeTest {
 
 
     @Test
-    @DisplayName("기본 지침에는 화면 다시 읽기, 막혔을 때 넘기기 같은 브라우저 요령과 작업 지식 절의 시도 횟수가 없고 도구 실패 절의 횟수만 남는다")
+    @DisplayName("기본 지침에는 화면 다시 읽기, 막혔을 때 넘기기 같은 브라우저 요령과 시도 횟수가 없다")
     void defaultsHoldNoBrowserTips() {
         String text = shared.compose(null, InstructionScope.CONVERSATION);
 
         assertThat(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS).doesNotContain("탭 제목이나 전에 읽은 화면만으로");
         assertThat(TaskKnowledgeInstructions.SECTION).doesNotContain("3번까지", "해 본 길과 막힌 곳을 알리고")
             .contains("결제 경계에서 거절된 일은 다른 길로 가지 않는다");
-        assertThat(text).doesNotContain("3번까지").contains(ToolFailureInstructions.SECTION.split("\n\n", 2)[1]);
+        assertThat(text).doesNotContain("3번까지", "두 번까지").contains(ToolFailureInstructions.SECTION.split("\n\n", 2)[1]);
         assertThat(InstructionSections.of(InstructionSectionKey.TASK_KNOWLEDGE).qualityBundles()).contains("browser-playbook");
     }
 
