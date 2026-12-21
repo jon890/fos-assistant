@@ -15,6 +15,7 @@ type Turn = {
 type NewQuestion = {
   id: string;
   tag: string;
+  local?: boolean;
   turns: Turn[];
   expect: Record<string, unknown>;
 };
@@ -41,10 +42,14 @@ test("새 대화로 묻는 서비스 개념 문항은 첫 차례에 기억시키
 });
 
 type Bundle = { questions: (NewQuestion & { keepConversation?: boolean })[] };
-const bundleFile = (id: string) =>
-  readJson<Bundle>(
+function bundleFile(id: string): Bundle {
+  const bundle = readJson<Bundle>(
     `backend/core/src/main/resources/quality/bundles/${id}.json`,
   );
+  return {
+    questions: bundle.questions.filter((question) => question.local !== true),
+  };
+}
 const listOf = (question: NewQuestion, key: string) =>
   (question.expect[key] as string[] | undefined) ?? [];
 

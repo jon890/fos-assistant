@@ -22,6 +22,7 @@ const ROOT = join(import.meta.dirname, "../..");
  * (docs/features/browser/in-chat-login/design.md 의 설계 DECISION14). 로그인 카드의 서비스 색과 아이콘 글자 표도 같은 까닭의 화면 장식이고
  * 판단에 쓰지 않는다(같은 설계의 DECISION50).
  * 주문 상한 제거 평가의 서비스 이름은 대화에서 해당 기능을 가리키는 문항 데이터다.
+ * 로컬 시나리오 설정과 로컬 전용 문항은 실제 사이트를 돌려 보는 입력 데이터다.
  * 제거한 플러그인 번호도 이전 승인과 설치 요청을 차단하는 데이터로만 유지한다.
  * 기준 스냅샷의 공용 playbook 은 옛 시드가 넣은 원문을 그대로 옮긴 데이터다(backend/docs/adr/ADR-20261216-migration-baseline.md).
  */
@@ -72,8 +73,30 @@ export function findForbidden(
       /^backend\/core\/src\/main\/resources\/playbooks\/.+\.md$/.test(file)
     )
       return false;
-    const text = read(file).toLowerCase();
+    const content = read(file);
+    const text = (
+      /^backend\/core\/src\/main\/resources\/quality\/bundles\/[^/]+\.json$/.test(
+        file,
+      )
+        ? productionContent(content)
+        : content
+    ).toLowerCase();
     return FORBIDDEN.some((word) => text.includes(word));
+  });
+}
+
+function productionContent(text: string): string {
+  const {
+    localScenarios: _localScenarios,
+    questions,
+    ...bundle
+  } = JSON.parse(text) as {
+    localScenarios?: unknown;
+    questions: { local?: boolean }[];
+  };
+  return JSON.stringify({
+    ...bundle,
+    questions: questions.filter((question) => question.local !== true),
   });
 }
 
@@ -128,4 +151,24 @@ test("예외 목록의 파일은 금지 낱말이 있어도 걸리지 않는다"
   );
 
   assert.deepEqual(offenders, []);
+});
+
+test("로컬 전용 문항과 실행 설정의 서비스 이름은 허용하고 운영 문항의 이름은 검사한다", () => {
+  const file = "backend/core/src/main/resources/quality/bundles/demo.json";
+  const bundle = {
+    localScenarios: { demo: { title: "네이버 로그인" } },
+    questions: [
+      { local: true, tag: "네이버" },
+      { local: false, tag: "로그인" },
+    ],
+  };
+  assert.deepEqual(
+    findForbidden([file], () => JSON.stringify(bundle)),
+    [],
+  );
+  bundle.questions[1]!.tag = "네이버";
+  assert.deepEqual(
+    findForbidden([file], () => JSON.stringify(bundle)),
+    [file],
+  );
 });
