@@ -175,6 +175,26 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("주문서 실제 합계가 없거나 계산이 맞지 않으면 결제 가능 카드로 바꾸지 않고 할인 중복 차감 없이 확인한 합계를 표시한다")
+    void verifiesReportedOrderTotal() {
+        var report = preview(id, 1);
+        report.remove("orderSubtotalKrw");
+        report.remove("orderTotalKrw");
+        assertThat(candidates.report(caller, report)).contains("실제 주문 합계");
+        assertThat(onlyCard().lastChoice().canCommit()).isFalse();
+
+        report.put("orderSubtotalKrw", 18900).put("discountKrw", 2600).put("orderTotalKrw", 18900);
+        assertThat(candidates.report(caller, report)).contains("형식을 확인");
+        assertThat(onlyCard().lastChoice().canCommit()).isFalse();
+
+        report.put("orderSubtotalKrw", 21500);
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        assertThat(onlyCard().lastChoice().orderTotalKrw()).isEqualTo(18900L);
+        assertThat(onlyCard().lastChoice().chargeKrw()).isEqualTo(18900L);
+    }
+
+
+    @Test
     @DisplayName("추천 후보와 옵션은 카드에 그대로 보이고 사람의 선택은 만들어지지 않는다")
     void recommendationIsOnlyDisplay() {
         jdbc.update("delete from product_offer where user_id = ?", user.id());
@@ -769,7 +789,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         String input = waits.of(subtaskId, Instant.EPOCH).inputs().getFirst();
         var data = JSON.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
         var report = JSON.createObjectNode().put("offerId", id.toString()).put("lookupId", data.path("lookupId").asString())
-            .put("revision", view.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0).put("destination", "집")
+            .put("revision", view.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0)
+            .put("orderSubtotalKrw", 18900).put("orderTotalKrw", 18900).put("destination", "집")
             .put("pointsSupported", true).put("balanceKrw", 20000).put("usableKrw", 18900).put("cardsSupported", true).put("ready", true);
         report.putArray("cards").add(JSON.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
         return report;

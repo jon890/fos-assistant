@@ -122,6 +122,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
             var offerId = uuid(input, "offerId");
             var lookupId = uuid(input, "lookupId");
             var terms = ChoiceReports.terms(input);
+            if (terms.ready() && terms.orderTotalKrw() == null) {
+                return "실제 주문 합계를 읽어 orderSubtotalKrw (할인 전 상품 합계), shippingKrw, discountKrw, orderTotalKrw (포인트 차감 전 실제 주문 합계)를 다시 보고한다.";
+            }
             var state = lock(caller.userId(), offerId, ChoiceReports.number(input, "revision"), OfferStatus.OPEN);
             require(current(caller, state.task()) && state.choice().lookupId() != null && state.choice().lookupId().equals(lookupId));
             cards.save(state.row(), state.choice().report(state.listing(), lookupId, terms, state.now()));

@@ -57,7 +57,7 @@ final class ChoiceReports {
 
 
     static Terms terms(JsonNode report) {
-        fields(report, "offerId", "lookupId", "revision", "shippingKrw", "discountKrw", "destination", "pointsSupported", "balanceKrw", "usableKrw",
+        fields(report, "offerId", "lookupId", "revision", "shippingKrw", "discountKrw", "orderSubtotalKrw", "orderTotalKrw", "destination", "pointsSupported", "balanceKrw", "usableKrw",
             "cardsSupported", "cards", "ready");
         List<Card> cards = new ArrayList<>();
         for (JsonNode card : array(report, "cards", CARDS_MAX)) {
@@ -65,7 +65,8 @@ final class ChoiceReports {
             cards.add(new Card(UUID.randomUUID(), text(card, "issuer"), text(card, "lastFour")));
         }
         return new Terms(number(report, "shippingKrw"), number(report, "discountKrw"), text(report, "destination"), flag(report, "pointsSupported"),
-            optionalNumber(report, "balanceKrw"), optionalNumber(report, "usableKrw"), flag(report, "cardsSupported"), cards, flag(report, "ready"));
+            optionalNumber(report, "balanceKrw"), optionalNumber(report, "usableKrw"), flag(report, "cardsSupported"), cards, flag(report, "ready"),
+            optionalNumber(report, "orderSubtotalKrw"), optionalNumber(report, "orderTotalKrw"));
     }
 
 

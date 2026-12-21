@@ -162,11 +162,16 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
     public record Terms(long shippingKrw, long discountKrw, String destination, boolean pointsSupported, Long balanceKrw,
-        Long usableKrw, boolean cardsSupported, List<Card> cards, boolean ready) {
+        Long usableKrw, boolean cardsSupported, List<Card> cards, boolean ready, Long orderSubtotalKrw, Long orderTotalKrw) {
         public Terms {
             cards = List.copyOf(cards);
             require(shippingKrw >= 0 && discountKrw >= 0 && (balanceKrw == null || balanceKrw >= 0)
                 && (usableKrw == null || usableKrw >= 0) && (pointsSupported || balanceKrw == null && usableKrw == null));
+            require((orderSubtotalKrw == null) == (orderTotalKrw == null));
+            if (orderTotalKrw != null) {
+                require(orderSubtotalKrw >= 0 && orderTotalKrw >= 0
+                    && Math.subtractExact(Math.addExact(orderSubtotalKrw, shippingKrw), discountKrw) == orderTotalKrw);
+            }
             require((cardsSupported || cards.isEmpty()) && cards.stream().map(Card::id).distinct().count() == cards.size()
                 && cards.stream().map(Card::label).distinct().count() == cards.size());
         }
@@ -217,7 +222,9 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     public LastChoice report(Listing listing, UUID lookup, Terms read, Instant now) {
         require(lookupId != null && lookupId.equals(lookup) && now.isBefore(expiresAt));
         long subtotal = listing.candidate(selection.candidateId()).subtotal(selection);
-        long total = Math.subtractExact(Math.addExact(subtotal, read.shippingKrw()), read.discountKrw());
+        // 실제 주문서에 이미 반영된 할인은 과거 후보 가격에서 한 번 더 빼지 않는다.
+        long total = read.orderTotalKrw() != null ? read.orderTotalKrw()
+            : Math.subtractExact(Math.addExact(subtotal, read.shippingKrw()), read.discountKrw());
         require(total >= 0);
         long points = selection.pointsKrw() <= read.limit(total) ? selection.pointsKrw() : 0;
         Selection current = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), points, null);
@@ -226,7 +233,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     public boolean selectable(Listing listing) {
-        return terms != null && terms.ready() && intent == null && (listing.budgetKrw() == null || price.orderTotalKrw() <= listing.budgetKrw())
+        return terms != null && terms.ready() && terms.orderTotalKrw() != null && intent == null && (listing.budgetKrw() == null || price.orderTotalKrw() <= listing.budgetKrw())
             && ("PREPARE".equals(listing.scope()) || price.orderTotalKrw() == terms.limit(price.orderTotalKrw()) || !terms.cards().isEmpty());
     }
 

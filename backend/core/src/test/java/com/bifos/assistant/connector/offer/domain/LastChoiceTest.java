@@ -23,7 +23,7 @@ class LastChoiceTest {
         new Candidate("cup", "컵", "가게", "https://example.com/product", null, null, 8000L, null, null, null, null, true, List.of(
             new Variant("blue", "색", "파랑", null, 500L, false), new Variant("red", "색", "빨강", null, 0L, true)))),
         null);
-    private static final Terms TERMS = new Terms(2000, 100, "집", true, 20000L, 18900L, true, List.of(CARD), true);
+    private static final Terms TERMS = new Terms(2000, 100, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L);
 
 
     private Selection item(long points, UUID card) {
@@ -110,8 +110,24 @@ class LastChoiceTest {
         assertThatThrownBy(() -> ready.choose(LISTING, item(0, CARD.id()), "BUY", ready.expiresAt())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ready.preview(LISTING, new Selection("cup", List.of("red"), 1, 0, null), NOW)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ready.choose(LISTING, new Selection("other", List.of("blue"), 2, 0, CARD.id()), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
-        var over = read.report(LISTING, read.lookupId(), new Terms(2000, 0, "집", true, 20000L, 19000L, true, List.of(CARD), true), NOW);
+        var over = read.report(LISTING, read.lookupId(), new Terms(2000, 0, "집", true, 20000L, 19000L, true, List.of(CARD), true, 17000L, 19000L), NOW);
         assertThat(over.selectable(LISTING)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("할인된 후보가와 주문서의 할인 전 금액이 다르면 실제 주문 합계를 표시하고 이중 차감하지 않는다")
+    void usesActualOrderTotal() {
+        var listing = new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 1, List.of(
+            new Candidate("water", "탄산수", "가게", "https://example.com/water", null, null, 9400L, 0L, null, null, null, true, List.of())), null);
+        var selection = new Selection("water", List.of(), 1, 0, null);
+        var waiting = LastChoice.open(NOW.plusSeconds(1800)).preview(listing, selection, NOW);
+        var report = new Terms(0, 2600, "집", true, null, 0L, true, List.of(CARD), true, 12000L, 9400L);
+        assertThat(waiting.report(listing, waiting.lookupId(), report, NOW).price()).isEqualTo(new Price(9400, 9400));
+        assertThatThrownBy(() -> new Terms(0, 2600, "집", true, null, 0L, true, List.of(CARD), true, 9400L, 9400L))
+            .isInstanceOf(IllegalArgumentException.class);
+        var previous = new Terms(0, 2600, "집", true, null, 0L, true, List.of(CARD), true, null, null);
+        assertThat(waiting.report(listing, waiting.lookupId(), previous, NOW).selectable(listing)).isFalse();
     }
 
 

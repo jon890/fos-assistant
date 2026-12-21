@@ -1164,7 +1164,8 @@ class McpBrowserTabToolsTest {
         var input = waits.of(caller.subtaskId(), Instant.EPOCH).inputs().getFirst();
         var lookup = json.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
         var report = json.createObjectNode().put("offerId", offer.offerId().toString()).put("lookupId", lookup.path("lookupId").asString())
-            .put("revision", preview.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0).put("destination", "집")
+            .put("revision", preview.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0)
+            .put("orderSubtotalKrw", 18900).put("orderTotalKrw", 18900).put("destination", "집")
             .put("pointsSupported", false).put("cardsSupported", true).put("ready", true);
         report.putArray("cards").add(json.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
         assertThat(candidates.report(caller, report)).contains("조건을 카드에");
