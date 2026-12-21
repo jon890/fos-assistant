@@ -25,9 +25,7 @@ function readJson<T>(relative: string): T {
 }
 
 test("새 대화로 묻는 서비스 개념 문항은 첫 차례에 기억시키고 둘째 차례만 새 대화로 보낸다", () => {
-  const bundle = readJson<{ questions: NewQuestion[] }>(
-    "backend/core/src/main/resources/quality/bundles/service-concepts.json",
-  );
+  const bundle = bundleFile("service-concepts");
   const fresh = bundle.questions.filter((question) =>
     question.turns.some((turn) => turn.newConversation),
   );
