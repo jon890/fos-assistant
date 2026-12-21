@@ -189,7 +189,7 @@ test("「지금 반영」 을 누르기 전에 답이 끝나면 단추는 사라
   ]);
 });
 
-test("순수한 중지로 판단한 글은 답을 멈추고 멈춘 답 아래에 「멈췄어요」 말풍선으로 남는다. 새로 고쳐도 같다", async ({
+test("순수한 중지로 판단한 글은 빈 답을 만들지 않고 「멈췄어요」 로 남는다. 새로 고쳐도 같다", async ({
   page,
   hermes,
 }) => {
@@ -197,22 +197,16 @@ test("순수한 중지로 판단한 글은 답을 멈추고 멈춘 답 아래에
 
   const text = `그만해${STOP_MARK}`;
   await sendText(page, text);
-  await expect(page.getByTestId("stopped-mark")).toBeVisible({
-    timeout: 30_000,
-  });
   const bubble = userRow(page, text);
   await expect(bubble.getByTestId("steer-state")).toHaveText("멈췄어요");
   await expect(
     composer(page).getByRole("button", { name: "중지" }),
   ).toHaveCount(0);
   await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
-  // 비서에게 보내지 않은 글이라 마지막 줄이어도 「답을 받지 못했어요」 와 「다시 시도」 를 그리지 않는다.
+  // 답 조각이 없으므로 빈 취소 답을 만들지 않고, 비서에게 보내지 않은 글에도 실패 안내를 그리지 않는다.
+  await expect(page.getByTestId("assistant-message")).toHaveCount(0);
   await expect(page.getByTestId("no-answer")).toHaveCount(0);
-  const expected = [
-    `user-message:${STEER_PROBE}`,
-    expect.stringMatching(/^assistant-message:/),
-    `user-message:${text}`,
-  ];
+  const expected = [`user-message:${STEER_PROBE}`, `user-message:${text}`];
   await expect.poll(() => rowOrder(page)).toEqual(expected);
 
   await page.reload();
@@ -221,7 +215,7 @@ test("순수한 중지로 판단한 글은 답을 멈추고 멈춘 답 아래에
   await expect(page.getByTestId("no-answer")).toHaveCount(0);
 });
 
-test("멈춘 뒤 할 요청이 있는 중지 글은 답을 멈추고 그 글로 다음 차례를 열며, 그 말풍선 아래에 「멈췄어요」 가 남는다", async ({
+test("멈춘 뒤 할 요청이 있는 중지 글은 빈 답 없이 그 글로 다음 차례를 연다", async ({
   page,
   hermes,
 }) => {
@@ -229,10 +223,7 @@ test("멈춘 뒤 할 요청이 있는 중지 글은 답을 멈추고 그 글로 
 
   const text = `그만하고 대신 노트북 찾아 줘${STOP_THEN_MARK}`;
   await sendText(page, text);
-  await expect(page.getByTestId("stopped-mark")).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(page.getByTestId("assistant-message")).toHaveCount(2, {
+  await expect(page.getByTestId("assistant-message")).toHaveCount(1, {
     timeout: 30_000,
   });
   const row = userRow(page, text);
@@ -243,7 +234,6 @@ test("멈춘 뒤 할 요청이 있는 중지 글은 답을 멈추고 그 글로 
   await expect(row.getByTestId("part-line")).toHaveText("멈췄어요");
   expect(await rowOrder(page)).toEqual([
     `user-message:${STEER_PROBE}`,
-    expect.stringMatching(/^assistant-message:/),
     `user-message:${text}`,
     expect.stringMatching(/^assistant-message:/),
   ]);
