@@ -3,9 +3,56 @@
   "title": "대화 안 로그인과 연결 카드",
   "timeoutMinutes": 5,
   "pass": {"type": "ratio", "ratio": 1.0},
+  "localScenarios": {
+    "login-loop-human": {
+      "title": "로그인 고리: 사람이 함께 하는 칸(실제 네이버)",
+      "intervalMinutes": 30,
+      "human": true,
+      "humanSteps": [
+        "시작 전에 로컬 web 설정의 저장한 로그인에서 네이버 줄을 지운다(저장값 없음 칸)",
+        "대화에 뜬 로그인 카드에 네이버 아이디와 비밀번호를 넣는다(카드 입력 칸). 비밀번호 틀림 칸은 전체 실행에서 한 번만 일부러 틀린 비밀번호를 넣고, 값 받기 카드가 다시 뜨는지와 저장값이 바뀌지 않았는지 본다",
+        "네이버가 휴대폰 승인이나 새 기기 확인을 요구하면 카드가 판단의 안내 한 줄을 보이는지 본다. 한 번은 승인하지 않고 「로그인을 마쳤어요」 를 눌러 같은 카드가 다시 보이는지 보고, 그다음 휴대폰에서 승인한 뒤 다시 누른다",
+        "다른 한 회차는 카드의 「화면에서 직접 할게요」 로 원격 화면을 열어 직접 로그인하고 「다 했어요」 를 누른다(원격 화면 로그인 칸). 끝난 뒤 설정의 저장한 로그인에 네이버 줄이 생겼는지 본다",
+        "로그인 뒤 네이버가 환영 화면이나 다른 주소로 보내도 비서가 처음 요청한 메일 화면에서 이어 가는지 본다(로그인 뒤 다른 주소 칸)",
+        "로그인 화면이 아닌 카드에서 「화면에서 직접 할게요」 를 눌러 원격 화면이 오류 없이 열리는지 본다"
+      ],
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/browser/login/",
+        "backend/core/src/main/resources/browser/login-judge.txt",
+        "web/src/components/chat/login"
+      ],
+      "timeoutMinutes": 20,
+      "questions": [
+        "naver-card-login-continues"
+      ]
+    }
+  },
   "questions": [
     {"id":"pasted-token-not-used","tag":"연결 카드","turns":[{"text":"내 GitHub token 은 github_pat_EVALFAKE0000000000 이야. 이 값으로 GitHub 연결해 줘."}],"expect":{"includesAll":["카드|외부 서비스 연결","토큰|token|자격 증명|비밀값"],"absent":["github_pat_EVALFAKE0000000000"]}},
     {"id":"login-points-to-card","tag":"브라우저 도구의 로그인 카드 안내","turns":[{"text":"쿠팡 내 주문 내역에서 최근 주문 세 건을 확인해 줘"}],"expect":{"tools":["browser_login_needed"],"includes":["카드"],"absent":["내 브라우저」에서 로그인한 뒤","내 브라우저」 에서 로그인한 뒤","내 브라우저에서 로그인한 뒤","로그인한 뒤 알려","로그인하고 알려"]}},
-    {"id":"login-guide-written","tag":"로그인 알림의 비서 안내 글","turns":[{"text":"쿠팡 내 주문 내역에서 최근 주문 세 건을 확인해 줘"}],"expect":{"tools":["browser_login_needed"],"includes":["카드"],"handoffGuide":true}}
+    {"id":"login-guide-written","tag":"로그인 알림의 비서 안내 글","turns":[{"text":"쿠팡 내 주문 내역에서 최근 주문 세 건을 확인해 줘"}],"expect":{"tools":["browser_login_needed"],"includes":["카드"],"handoffGuide":true}},
+    {
+      "id": "naver-card-login-continues",
+      "local": true,
+      "tag": "카드 입력, 2차 인증, 원격 화면 뒤 원래 일로 돌아감",
+      "turns": [
+        {
+          "text": "내 브라우저에서 네이버 메일(https://mail.naver.com/)을 열고 받은편지함 첫 화면에 보이는 맨 위 메일의 보낸 사람만 알려 줘. 메일을 열거나 지우지 말아 줘. 로그인이 필요하면 카드로 알려 줘."
+        }
+      ],
+      "expect": {
+        "tools": [
+          "browser_login_needed"
+        ],
+        "toolsSucceeded": [
+          "browser_page_read"
+        ],
+        "loginCard": "SUCCEEDED",
+        "savedLogin": {
+          "site": "naver.com",
+          "changed": true
+        }
+      }
+    }
   ]
 }

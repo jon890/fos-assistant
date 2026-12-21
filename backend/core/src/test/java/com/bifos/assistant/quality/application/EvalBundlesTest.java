@@ -40,6 +40,35 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 class EvalBundlesTest {
 
     @Test
+    @DisplayName("운영 묶음 목록과 실행 조회는 로컬 전용 문항과 로컬 문항뿐인 묶음을 제외한다")
+    void excludesLocalQuestions(@TempDir Path folder) throws IOException {
+        String local = """
+            {"id":"local-check","tag":"로컬","local":true,"turns":[{"text":"로컬"}],"expect":{"includes":["로컬"]}}
+            """;
+        Files.writeString(folder.resolve("mixed.json"), """
+            {"id":"mixed","title":"공용","localScenarios":{"sample":{"questions":["local-check"]}},
+            "questions":[{"id":"shared","tag":"공용","turns":[{"text":"공용"}],"expect":{"includes":["공용"]}},
+            {"id":"published","tag":"운영","local":false,"turns":[{"text":"운영"}],"expect":{"includes":["운영"]}},%s]}
+            """.formatted(local));
+        Path onlyLocal = folder.resolve("only-local.json");
+        String onlyLocalContents = """
+            {"id":"only-local","title":"로컬","questions":[%s]}
+            """.formatted(local);
+        Files.writeString(onlyLocal, onlyLocalContents);
+
+        var bundles = load(folder.toUri().toString());
+        assertThat(bundles.all()).extracting(EvalBundle::id).containsExactly("mixed");
+        assertThat(bundles.find("only-local")).isEmpty();
+        assertThat(bundles.find("mixed").orElseThrow().questions())
+            .extracting(EvalQuestion::id).containsExactly("shared", "published");
+
+        Files.writeString(onlyLocal, onlyLocalContents.replace("true", "\"true\""));
+        assertThatThrownBy(() -> load(folder.toUri().toString()))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("boolean local flag");
+    }
+
+
+    @Test
     @DisplayName("모의 판매처마다 주문 문항을 따로 만들고 해당 사이트 요령과 판매처 표기를 채운다")
     void expandsSyntheticStores() {
         var questions = load("classpath:quality/bundles/").find("shopping-order-by-model").orElseThrow().questions();
