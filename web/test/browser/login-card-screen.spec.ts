@@ -76,6 +76,11 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   const screen = card.getByTestId("login-card-screen");
   await expect(screen).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
+  // 카드의 「화면 열기」 를 누른 화면이 창의 대부분을 차지해야 한다(데스크톱과 휴대폰 폭 모두).
+  const viewport = page.viewportSize()!;
+  const stageBox = (await screen.boundingBox())!;
+  expect(stageBox.width).toBeGreaterThanOrEqual(viewport.width * 0.9);
+  expect(stageBox.height).toBeGreaterThanOrEqual(viewport.height * 0.9);
   const initialScreen = [
     ["frame", { data: FRAME, width: 400, height: 600 }],
     [
