@@ -1,11 +1,14 @@
+import { createHash } from "node:crypto";
 const target = await (
   await fetch(
-    relay + "/json/new?" + encodeURIComponent(site + "?q=probe-private-query"),
+    internalCdp +
+      "/json/new?" +
+      encodeURIComponent(site + "?q=probe-private-query"),
     { method: "PUT" },
   )
 ).json();
 const page = await cdp("/devtools/page/" + target.id);
-const version = await (await fetch(relay + "/json/version")).json();
+const version = await (await fetch(internalCdp + "/json/version")).json();
 const browser = await cdp(new URL(version.webSocketDebuggerUrl).pathname);
 try {
   const until = Date.now() + 5000;
@@ -42,7 +45,7 @@ try {
   const before = await page.evaluate(identity);
   const download = async (filename) => {
     const tab = await (
-      await fetch(relay + "/json/new?" + encodeURIComponent(site), {
+      await fetch(internalCdp + "/json/new?" + encodeURIComponent(site), {
         method: "PUT",
       })
     ).json();
@@ -65,7 +68,7 @@ try {
       await started;
     } finally {
       client.close();
-      await fetch(relay + "/json/close/" + tab.id);
+      await fetch(internalCdp + "/json/close/" + tab.id);
       // 닫기 요청이 돌아와도 목록에는 잠시 남을 수 있다. 다음 읽기가 내려받기 창을 고르지 않게 한다.
       const deadline = Date.now() + 4000;
       while (
@@ -222,7 +225,7 @@ try {
     afterTabs.map((t) => t.id).sort(),
     beforeTabs.map((t) => t.id).sort(),
   );
-  const actual = await (await fetch(relay + "/json/list")).json();
+  const actual = await (await fetch(internalCdp + "/json/list")).json();
   assert.deepEqual(
     actual
       .filter((t) => t.type === "page")
@@ -271,12 +274,19 @@ try {
   for (const end = Date.now() + 4000; !child;) {
     const windows = (await call("screen.windows", {})).result.tabs;
     assert.equal(windows.find((t) => t.id === target.id)?.openerTabId, "");
-    child = windows.find((t) => t.openerTabId === target.id);
+    child = windows.find((t) => t.openerTabId === target.id && t.url === site);
     if (!child && Date.now() > end) throw new Error("연 창이 목록에 없다");
     if (!child) await delay(20);
   }
   assert.deepEqual(
-    (await call("screen.close", { tabIds: [child.id, "missing"] })).result,
+    (
+      await call("screen.close", {
+        tabIds: [child.id, "missing"],
+        urlHashes: {
+          [child.id]: createHash("sha256").update(child.url).digest("hex"),
+        },
+      })
+    ).result,
     { closed: 1 },
   );
   for (const end = Date.now() + 4000; ;) {
@@ -317,5 +327,5 @@ try {
 } finally {
   page.close();
   browser.close();
-  await fetch(relay + "/json/close/" + target.id);
+  await fetch(internalCdp + "/json/close/" + target.id);
 }

@@ -2,7 +2,7 @@ import WebSocket from "ws";
 import { once } from "node:events";
 import { STREAM } from "./protocol.ts";
 import { BLANK } from "./operations.ts";
-import type { BrowserWindows, PluginTab } from "./windows.ts";
+import type { BrowserWindows } from "./windows.ts";
 
 type Params = Record<string, unknown>;
 type Target = {
@@ -114,7 +114,6 @@ export async function connectBrowser(port: number, signal: AbortSignal) {
 export async function currentScreen(
   port: number,
   windows: BrowserWindows,
-  plugins: PluginTab[],
   signal: AbortSignal,
 ) {
   const browser = await connectBrowser(port, signal);
@@ -141,7 +140,6 @@ export async function currentScreen(
     const { currentTabId } = windows.order.snapshot(
       pages,
       parents,
-      plugins,
       windows.hiddenPages(pages),
     );
     if (!currentTabId) {

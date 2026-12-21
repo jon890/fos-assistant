@@ -92,7 +92,7 @@ export function loginWatch(
   });
   async function open(m) {
     await windows.exclusive(signal, async () => {
-      const { tabs } = await windows.snapshot([], signal, true);
+      const { tabs } = await windows.snapshot(signal, true);
       const target = tabs.find((t) => t.id === tab);
       check(target && windows.isLogin(tab));
       if (m.mode === "human")

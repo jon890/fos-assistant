@@ -41,7 +41,6 @@ test("공용 견본의 허용 키와 입력별 경곗값을 검사하고 임의 
     !validInput({ type: "reload", extra: "x".repeat(STREAM.inputBytes) }),
   );
   for (const m of [
-    { type: "tabs", pluginTabs: [{}] },
     { type: "input", generation: 0, seq: 0, input: { type: "reload" } },
     { type: "claim", generation: 1, claimed: "false" },
     { type: "close", reason: "other" },
@@ -365,7 +364,7 @@ test("새 팝업의 부모를 가까운 순서로 보내고 다른 세대 입력
     },
   );
   t.after(() => session.close());
-  session.receive({ type: "open", pluginTabs: [], deadlineMs: 10000 });
+  session.receive({ type: "open", deadlineMs: 10000 });
   await ready.promise;
   const attached = events.find((e) => e.type === "attached");
   assert.ok(attached?.popup);
