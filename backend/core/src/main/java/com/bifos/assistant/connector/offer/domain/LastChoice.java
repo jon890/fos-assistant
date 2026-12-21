@@ -42,17 +42,31 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     public record Listing(Long questionId, Long workId, Long subtaskId, Long connectionId, String bindingVersion,
-        String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates) {
+        String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates, Recommendation recommendation) {
         public Listing {
             candidates = List.copyOf(candidates);
             require(questionId != null && workId != null && subtaskId != null && Set.of("PREPARE", "BUY").contains(scope));
             require(!candidates.isEmpty() && candidates.stream().map(Candidate::id).distinct().count() == candidates.size());
             require(quantity > 0 && quantity <= 99 && (budgetKrw == null || budgetKrw >= 0));
+            if (recommendation != null) {
+                var selected = new Selection(recommendation.candidateId(), recommendation.optionIds(), quantity, 0, null);
+                candidates.stream().filter(candidate -> candidate.id().equals(selected.candidateId())).findFirst()
+                    .orElseThrow(IllegalArgumentException::new).subtotal(selected);
+            }
         }
 
 
         public Candidate candidate(String id) {
             return candidates.stream().filter(c -> c.id().equals(id)).findFirst().orElseThrow(IllegalArgumentException::new);
+        }
+    }
+
+    /** 모델이 추천한 후보와 옵션, 표시할 이유 한 줄이다. 사람의 선택과 별도로 저장한다. */
+    public record Recommendation(String candidateId, List<String> optionIds, String reason) {
+        public Recommendation {
+            text(candidateId);
+            text(reason);
+            optionIds = List.copyOf(optionIds);
         }
     }
 
@@ -134,6 +148,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
     }
 
+
     /** 카드 번호를 받지 않는다. 화면에서 읽은 발급사와 끝자리만 그 조회의 임의 번호에 연결한다. */
     public record Card(UUID id, String issuer, String lastFour) {
         public Card {
@@ -145,7 +160,6 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             return issuer + " •••• " + lastFour;
         }
     }
-
 
     public record Terms(long shippingKrw, long discountKrw, String destination, boolean pointsSupported, Long balanceKrw,
         Long usableKrw, boolean cardsSupported, List<Card> cards, boolean ready) {

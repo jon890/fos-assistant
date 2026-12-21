@@ -283,6 +283,9 @@ public class McpToolCatalog {
                 Map.entry("options", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", option))));
         var card = Map.of("type", "object", "additionalProperties", false, "required", List.of("issuer", "lastFour"),
             "properties", Map.of("issuer", text, "lastFour", Map.of("type", "string", "pattern", "^[0-9]{4}$")));
+        var recommendation = Map.of("type", "object", "additionalProperties", false, "required", List.of("candidateId", "optionIds", "reason"),
+            "properties", Map.of("candidateId", text, "optionIds", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", text),
+                "reason", Map.of("type", "string", "minLength", 1, "maxLength", 200)));
         return List.of(
             Map.of("name", PurchaseCandidates.OFFER, "description", "사람이 직접 고를 구매 후보와 옵션을 제시한다. 이 도구는 주문하지 않는다. "
                 + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
@@ -290,12 +293,15 @@ public class McpToolCatalog {
                 + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
                 + "옵션은 묶음(group)마다 값 하나씩 옵션별 사진(imageUrl)과 추가 금액(extraKrw), 품절을 넣는다. 추가 금액이 없음을 확인했으면 extraKrw 에 0 을 명시한다. "
                 + "추가 금액을 읽지 못한 옵션은 사람이 고를 수 없다. 묶음마다 고를 수 있는 값이 없으면 그 후보는 available=false 로 넣는다. 다른 색상의 사진을 대신 쓰지 않는다. "
+                + "비교한 후보 중 구매할 만한 다른 후보도 함께 넣는다. 추천은 recommendation 에 후보 id, 고른 옵션 id 목록, 확인한 근거 한 줄(reason)을 넣는다. "
+                + "상품 이름이나 옵션 이름에는 추천 표시나 이유를 붙이지 않는다. 추천은 선택이나 구매 승인이 아니다. "
                 + "예산과 요청 수량은 budgetKrw 와 quantity 로 넘긴다. 부른 뒤에는 사람이 고를 때까지 주문서를 열거나 구매하지 않는다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("candidates"), "additionalProperties", false,
                     "properties", Map.of("candidates", Map.of("type", "array", "maxItems", CANDIDATES_MAX, "items", candidate),
-                        "quantity", number, "budgetKrw", number))),
+                        "quantity", number, "budgetKrw", number, "recommendation", recommendation))),
             Map.of("name", PurchaseCandidates.REPORT, "description", "결제 없이 읽은 조건을 보고한다. 등록 카드는 발급사와 끝 네 자리만 보낸다. "
                 + "받은 offerId, revision, lookupId 를 그대로 넣고 그 구성의 배송비, 할인, 기본 배송지 이름, 포인트 잔액과 사용 가능액, 등록 카드를 읽는다. "
+                + "조건을 미리 읽는 화면 조작은 purchase 없이 부른다. 마지막 선택 승인 뒤 지금 화면에 purchase_available 이 참일 때만 purchase 를 쓴다. "
                 + "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다. 읽지 못한 값은 비우고 "
                 + "잔액만 모르면 balanceKrw 를 비운다. 필요한 값을 모두 읽었을 때만 ready=true 로 둔다. 포인트를 실제로 쓰거나 주문하지 않는다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("offerId", "revision", "lookupId", "shippingKrw", "discountKrw",

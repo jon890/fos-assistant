@@ -174,6 +174,25 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("추천 후보와 옵션은 카드에 그대로 보이고 사람의 선택은 만들어지지 않는다")
+    void recommendationIsOnlyDisplay() {
+        jdbc.update("delete from product_offer where user_id = ?", user.id());
+        var listing = (ObjectNode)cupListing();
+        listing.putObject("recommendation").put("candidateId", "missing").put("reason", "배송비 포함 최저가").putArray("optionIds");
+        assertThat(candidates.receive(caller, listing)).contains("형식을 확인");
+        assertThat(offers.list(user, conversationId())).isEmpty();
+
+        ((ObjectNode)listing.path("recommendation")).put("candidateId", "cup");
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        var view = offers.list(user, conversationId()).getFirst().lastChoice();
+        assertThat(view.recommendation().candidateId()).isEqualTo("cup");
+        assertThat(view.recommendation().reason()).isEqualTo("배송비 포함 최저가");
+        assertThat(view.candidateId()).isNull();
+        assertThat(view.canCommit()).isFalse();
+    }
+
+
     private boolean click(Order order, boolean auth) {
         return click(order, auth, () -> {
         });

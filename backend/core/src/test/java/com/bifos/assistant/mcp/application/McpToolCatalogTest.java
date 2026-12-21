@@ -186,7 +186,7 @@ class McpToolCatalogTest {
                 .contains("일 카드에서 사용자에게 로그인을 받고 이어 간다").doesNotContain("맡기지 말고");
         }
         assertThat(description(tools, McpReportTool.NAME))
-            .contains("찾아보기와 정리도 최종 보고에는 summary 와 achieved 를 넣는다");
+            .contains("찾아보기와 정리도 최종 보고에는 summary 와 achieved 를 넣는다", "구매 추천의 summary 와 결과 글은 추천과 근거, 사람이 할 다음 행동만 적는다");
     }
 
 

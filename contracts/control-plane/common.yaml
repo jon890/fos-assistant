@@ -178,6 +178,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OfferCandidate'
+        recommendation:
+          $ref: '#/components/schemas/OfferRecommendation'
         quantity:
           type: integer
           format: int32
@@ -218,6 +220,21 @@ components:
           type: boolean
         canRetry:
           type: boolean
+    OfferRecommendation:
+      type: object
+      description: 비서가 비교해 추천한 후보와 옵션 및 이유다. 구매 선택이나 승인을 뜻하지 않는다.
+      required: [candidateId, optionIds, reason]
+      properties:
+        candidateId:
+          type: string
+        optionIds:
+          type: array
+          items:
+            type: string
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
     OfferCandidate:
       type: object
       required: [id, title, store, url, priceKrw, available, options]

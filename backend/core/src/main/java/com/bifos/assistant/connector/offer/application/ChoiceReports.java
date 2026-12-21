@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.offer.application;
 
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Card;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Recommendation;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Terms;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Variant;
 import java.util.ArrayList;
@@ -22,7 +23,7 @@ final class ChoiceReports {
 
 
     static List<Candidate> candidates(JsonNode source) {
-        fields(source, "candidates", "budgetKrw", "quantity");
+        fields(source, "candidates", "budgetKrw", "quantity", "recommendation");
         List<Candidate> candidates = new ArrayList<>();
         for (JsonNode candidate : array(source, "candidates", CANDIDATES_MAX)) {
             fields(candidate, "id", "title", "store", "url", "imageUrl", "compareUrl", "priceKrw", "shippingKrw", "arrival", "lastPriceKrw", "lastPaidAt", "available", "options");
@@ -37,6 +38,21 @@ final class ChoiceReports {
                 text(candidate, "arrival"), optionalNumber(candidate, "lastPriceKrw"), text(candidate, "lastPaidAt"), flag(candidate, "available"), variants));
         }
         return candidates;
+    }
+
+
+    static Recommendation recommendation(JsonNode source) {
+        if (!source.hasNonNull("recommendation")) {
+            return null;
+        }
+        var body = source.get("recommendation");
+        fields(body, "candidateId", "optionIds", "reason");
+        List<String> options = new ArrayList<>();
+        for (JsonNode option : array(body, "optionIds", OPTIONS_MAX)) {
+            require(option.isString());
+            options.add(option.asString());
+        }
+        return new Recommendation(text(body, "candidateId"), options, text(body, "reason"));
     }
 
 
