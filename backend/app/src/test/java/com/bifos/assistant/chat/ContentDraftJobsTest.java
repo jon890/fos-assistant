@@ -29,7 +29,6 @@ import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSaveReq
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftJob;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
-import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
@@ -50,7 +49,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 원고 저장 요청, 승인과 jobId 예약, worker 허가를 실제 Spring 트랜잭션과 저장소로 확인한다. */
+/** 원고 저장 줄과 시작, jobId 예약, worker 허가를 실제 Spring 트랜잭션과 저장소로 확인한다. */
 class ContentDraftJobsTest extends ContentDraftJobFixture {
     @Autowired
     private ConnectorWorkLogs workLogs;
@@ -69,7 +68,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         when(broken.seal(any(), Mockito.anyString(), Mockito.anyString())).thenThrow(new IllegalStateException("data key"));
         ReflectionTestUtils.setField(workLogs, "writer", new WorkLogWriter(workLogRows, broken, Clock.systemUTC()));
         try {
-            assertThatThrownBy(() -> contentApproval.approve(owner, request.actionId(), null))
+            assertThatThrownBy(() -> saveStart.start(owner, request.actionId()))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_UNAVAILABLE));
         } finally {
             ReflectionTestUtils.setField(workLogs, "writer", writer);
@@ -78,6 +77,61 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         assertThat(jobRows.findAll().getFirst().status()).isEqualTo(ContentDraftJobStatus.PREVIEW_READY);
         assertThat(starter.started()).as("기록하지 못한 저장은 시작을 보내지 않는다").isEmpty();
         assertThat(workLogCount(request.actionId())).isZero();
+    }
+
+
+    @Test
+    @DisplayName("저장 도구는 승인 카드를 기다리지 않고 바로 한 번 시작하고 작업 기록을 남기며, 같은 snapshot 을 다시 불러도 또 시작하지 않는다")
+    void startsSaveWithoutApprovalAndOnlyOnce() {
+        UUID snapshotId = preview();
+
+        var saved = saveStart.save(owner, origin.id(), snapshotId);
+        var again = saveStart.save(owner, origin.id(), snapshotId);
+
+        assertThat(saved.status()).isEqualTo(ContentDraftJobStatus.SAVING);
+        assertThat(saved.jobId()).isNotNull();
+        assertThat(again).isEqualTo(saved);
+        assertThat(starter.started()).hasSize(1);
+        assertThat(actionRows.findAll()).singleElement().satisfies(row -> assertThat(row.status()).isEqualTo(ActionStatus.EXECUTING));
+        assertThat(workLogCount(saved.actionId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from decision_feedback_event where user_id = ?", Long.class, owner.id()))
+            .as("사람이 승인하지 않았으므로 승인 피드백이 없다").isZero();
+    }
+
+
+    @Test
+    @DisplayName("같은 snapshot 의 저장을 동시에 불러도 시작은 한 번이고 모두 같은 저장 줄을 돌려준다")
+    void startsOnceForConcurrentSaves() throws Exception {
+        UUID snapshotId = preview();
+        var results = new ArrayList<ContentDraftSaveRequestView>();
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var start = new CountDownLatch(1);
+            var pending = List.of(1, 2, 3).stream().map(i -> pool.submit(() -> {
+                assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
+                return saveStart.save(owner, origin.id(), snapshotId);
+            })).toList();
+            start.countDown();
+            for (var future : pending) {
+                results.add(future.get(20, TimeUnit.SECONDS));
+            }
+        }
+        assertThat(results).extracting(ContentDraftSaveRequestView::actionId).containsOnly(results.getFirst().actionId());
+        assertThat(starter.started()).hasSize(1);
+        assertThat(actionRows.count()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("시작하지 못해 남은 저장 줄은 같은 snapshot 을 다시 부르면 그 줄로 시작한다")
+    void retriesLeftoverRowOnNextCall() {
+        UUID snapshotId = preview();
+        var leftover = saves.requestSave(owner, origin.id(), snapshotId);
+
+        var saved = saveStart.save(owner, origin.id(), snapshotId);
+
+        assertThat(saved.actionId()).isEqualTo(leftover.actionId());
+        assertThat(saved.status()).isEqualTo(ContentDraftJobStatus.SAVING);
+        assertThat(starter.started()).hasSize(1);
     }
 
 
@@ -95,7 +149,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         });
         UUID snapshotId = preview();
         var request = saves.requestSave(owner, origin.id(), snapshotId);
-        contentApproval.approve(owner, request.actionId(), null);
+        saveStart.start(owner, request.actionId());
         when(compiler.status(any(), any(), any())).thenAnswer(call -> statusAnswer(call.getArgument(2), "succeeded", true));
         var view = jobQueries.refresh(owner, conversation.id(), draftId, snapshotId);
         assertThat(view.status()).isEqualTo(ContentDraftJobStatus.SUCCEEDED);
@@ -115,7 +169,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         });
         UUID first = preview();
         var request = saves.requestSave(owner, origin.id(), first);
-        contentApproval.approve(owner, request.actionId(), null);
+        saveStart.start(owner, request.actionId());
         assertThat(jobRows.findAll().getFirst().status()).isEqualTo(ContentDraftJobStatus.UNKNOWN);
         drafts.revise(owner, conversation.id(), draftId, 1, inputDraft("수정", true));
         UUID second = snapshots.preview(owner, conversation.id(), draftId, 2, binding.id(), origin.id()).snapshotId();
@@ -134,7 +188,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         });
         UUID first = preview();
         var request = saves.requestSave(owner, origin.id(), first);
-        contentApproval.approve(owner, request.actionId(), null);
+        saveStart.start(owner, request.actionId());
         drafts.revise(owner, conversation.id(), draftId, 1, inputDraft("수정", true));
         UUID second = snapshots.preview(owner, conversation.id(), draftId, 2, binding.id(), origin.id()).snapshotId();
         code(() -> saves.requestSave(owner, origin.id(), second), ErrorCode.CONTENT_DRAFT_RESULT_UNKNOWN);
@@ -154,7 +208,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         });
         UUID first = preview();
         var request = saves.requestSave(owner, origin.id(), first);
-        contentApproval.approve(owner, request.actionId(), null);
+        saveStart.start(owner, request.actionId());
         drafts.revise(owner, conversation.id(), draftId, 1, inputDraft("수정", true));
         UUID second = snapshots.preview(owner, conversation.id(), draftId, 2, binding.id(), origin.id()).snapshotId();
         // 다른 원고는 같은 대화·연결이어도 막히지 않는다.
@@ -174,7 +228,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
     void succeedsActionAfterAcceptedStartAndSucceededStatus() {
         UUID snapshotId = preview();
         var request = saves.requestSave(owner, origin.id(), snapshotId);
-        assertThat(contentApproval.approve(owner, request.actionId(), null).status()).isEqualTo(ActionStatus.EXECUTING);
+        assertThat(saveStart.start(owner, request.actionId()).status()).isEqualTo(ActionStatus.EXECUTING);
         when(compiler.status(any(), any(), any())).thenAnswer(call -> statusAnswer(call.getArgument(2), "succeeded", true));
         assertThat(jobQueries.refresh(owner, conversation.id(), draftId, snapshotId).status()).isEqualTo(ContentDraftJobStatus.SUCCEEDED);
         assertThat(actionRows.findByPublicId(request.actionId()).orElseThrow().status()).isEqualTo(ActionStatus.SUCCEEDED);
@@ -187,7 +241,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
     void failsActionAfterAcceptedStartAndFailedStatusBeforeClick() {
         UUID snapshotId = preview();
         var request = saves.requestSave(owner, origin.id(), snapshotId);
-        assertThat(contentApproval.approve(owner, request.actionId(), null).status()).isEqualTo(ActionStatus.EXECUTING);
+        assertThat(saveStart.start(owner, request.actionId()).status()).isEqualTo(ActionStatus.EXECUTING);
         when(compiler.status(any(), any(), any())).thenAnswer(call -> statusAnswer(call.getArgument(2), "failed", false));
         assertThat(jobQueries.refresh(owner, conversation.id(), draftId, snapshotId).status()).isEqualTo(ContentDraftJobStatus.FAILED);
         assertThat(actionRows.findByPublicId(request.actionId()).orElseThrow().status()).isEqualTo(ActionStatus.FAILED);
@@ -199,7 +253,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
     void keepsWorkerErrorReason() {
         UUID snapshotId = preview();
         var request = saves.requestSave(owner, origin.id(), snapshotId);
-        contentApproval.approve(owner, request.actionId(), null);
+        saveStart.start(owner, request.actionId());
         when(compiler.status(any(), any(), any())).thenAnswer(call -> statusAnswer(call.getArgument(2), "failed", false)
             .put("error_code", "editor_failed").put("error_reason", "title_cursor_covered"));
         var view = jobQueries.refresh(owner, conversation.id(), draftId, snapshotId);
@@ -215,7 +269,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
     void preservesJobOnLookupFailureAndStampTampering() {
         UUID snapshotId = preview();
         var request = saves.requestSave(owner, origin.id(), snapshotId);
-        contentApproval.approve(owner, request.actionId(), null);
+        saveStart.start(owner, request.actionId());
         when(compiler.status(any(), any(), any())).thenThrow(new ApiException(ErrorCode.CONTENT_DRAFT_JOB_UNAVAILABLE, "unavailable"));
         code(() -> jobQueries.refresh(owner, conversation.id(), draftId, snapshotId), ErrorCode.CONTENT_DRAFT_JOB_UNAVAILABLE);
         doAnswer(call -> statusAnswer(call.getArgument(2), "succeeded", true).put("job_id", UUID.randomUUID().toString()))
@@ -231,7 +285,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
     void rejectsRemoteTerminalAfterRevocation() {
         UUID snapshotId = preview();
         var request = saves.requestSave(owner, origin.id(), snapshotId);
-        contentApproval.approve(owner, request.actionId(), null);
+        saveStart.start(owner, request.actionId());
         when(compiler.status(any(), any(), any())).thenAnswer(call -> {
             personAccess.setEnabled(person.id(), false);
             return statusAnswer(call.getArgument(2), "succeeded", true);
@@ -248,7 +302,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         var request = saves.requestSave(owner, origin.id(), snapshotId);
         var other = user();
         code(() -> saves.requestSave(other, origin.id(), snapshotId), ErrorCode.CONVERSATION_NOT_FOUND);
-        code(() -> contentApproval.approve(other, request.actionId(), null), ErrorCode.CONNECTOR_ACTION_NOT_FOUND);
+        code(() -> saveStart.start(other, request.actionId()), ErrorCode.CONNECTOR_ACTION_NOT_FOUND);
         code(() -> approvals.approve(other, request.actionId(), null), ErrorCode.CONNECTOR_ACTION_NOT_FOUND);
         code(() -> jobQueries.refresh(other, conversation.id(), draftId, snapshotId), ErrorCode.CONVERSATION_NOT_FOUND);
         code(() -> jobQueries.list(other, conversation.id(), null, 20), ErrorCode.CONVERSATION_NOT_FOUND);
@@ -303,13 +357,12 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         assertThat(card.grantAllowed()).isFalse();
         assertThat(card.hiddenArgs()).isFalse();
         assertThat(saves.requestSave(owner, origin.id(), snapshotId).actionId()).isEqualTo(results.getFirst().actionId());
-        code(() -> contentApproval.approve(owner, action.publicId(), GrantPeriod.TODAY), ErrorCode.VALIDATION_FAILED);
         assertThat(actionRows.findAll().getFirst().status()).isEqualTo(ActionStatus.PENDING);
     }
 
 
     @Test
-    @DisplayName("원고 승인 줄이 일반 승인 경로로 들어오면 선언 없는 도구로 보고 정책 막음(policy_denied)으로 실행 없이 거절한다")
+    @DisplayName("배포 전에 남은 원고 줄을 일반 승인 경로로 승인하면 선언 없는 도구로 보고 정책 막음(policy_denied)으로 실행 없이 거절한다")
     void refusesContentLineOnGenericApprovalWithoutExecution() {
         var request = saves.requestSave(owner, origin.id(), preview());
         var view = approvals.approve(owner, request.actionId(), null);
@@ -326,7 +379,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         var request = saves.requestSave(owner, origin.id(), preview());
         catalog(true);
         when(catalog.readCatalog()).thenThrow(new TransientDataAccessResourceException("synthetic"));
-        assertThatThrownBy(() -> contentApproval.approve(owner, request.actionId(), null))
+        assertThatThrownBy(() -> saveStart.start(owner, request.actionId()))
             .isInstanceOf(TransientDataAccessException.class);
         assertThat(actionRows.findAll().getFirst().status()).isEqualTo(ActionStatus.PENDING);
         assertThat(jobRows.findAll().getFirst().status()).isEqualTo(ContentDraftJobStatus.PREVIEW_READY);
@@ -341,7 +394,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         var request = saves.requestSave(owner, origin.id(), snapshotId);
         catalog(true, false);
 
-        var view = contentApproval.approve(owner, request.actionId(), null);
+        var view = saveStart.start(owner, request.actionId());
 
         assertThat(view.status()).isEqualTo(ActionStatus.REJECTED);
         assertThat(view.errorCode()).isEqualTo("policy_denied");
@@ -356,7 +409,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         catalog(false);
         UUID snapshotId = preview();
         var request = saves.requestSave(owner, origin.id(), snapshotId);
-        var view = contentApproval.approve(owner, request.actionId(), null);
+        var view = saveStart.start(owner, request.actionId());
         assertThat(view.status()).isEqualTo(ActionStatus.REJECTED);
         assertThat(view.errorCode()).isEqualTo("not_executable");
         assertThat(starter.started()).isEmpty();
@@ -375,7 +428,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         var action = actionRows.findByPublicId(request.actionId()).orElseThrow();
         assertThat(action.argsKeyId()).isNotNull();
         jdbc.update("update connector_action set args_json = ? where id = ?", "손상된 암호문", action.id());
-        var view = contentApproval.approve(owner, request.actionId(), null);
+        var view = saveStart.start(owner, request.actionId());
         assertThat(view.status()).isEqualTo(ActionStatus.REJECTED);
         assertThat(view.errorCode()).isEqualTo("not_executable");
         assertThat(starter.started()).isEmpty();
@@ -395,7 +448,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
             var pending = List.of(1, 2).stream().map(i -> pool.submit(() -> {
                 assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
                 try {
-                    return contentApproval.approve(owner, request.actionId(), null).status().name();
+                    return saveStart.start(owner, request.actionId()).status().name();
                 } catch (ApiException ex) {
                     return ex.code().name();
                 }
@@ -418,7 +471,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         assertThat(again.jobId().toString()).isEqualTo(job.jobId());
         when(compiler.status(any(), any(), any())).thenAnswer(call -> statusAnswer(call.getArgument(2), "running", false));
         assertThat(jobQueries.refresh(owner, conversation.id(), draftId, snapshotId).status()).isEqualTo(ContentDraftJobStatus.SAVING);
-        code(() -> contentApproval.approve(owner, request.actionId(), null), ErrorCode.CONNECTOR_ACTION_NOT_PENDING);
+        code(() -> saveStart.start(owner, request.actionId()), ErrorCode.CONNECTOR_ACTION_NOT_PENDING);
         assertThat(starter.started()).hasSize(1);
         // 실행 중인 원고 저장 줄이 있는 동안 기존 연결 해제는 거절하고 바인딩 판을 그대로 둔다.
         var before = bindings.findById(binding.id()).orElseThrow().updatedAt();
@@ -435,10 +488,10 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         });
         UUID snapshotId = preview();
         var request = saves.requestSave(owner, origin.id(), snapshotId);
-        assertThat(contentApproval.approve(owner, request.actionId(), null).status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(saveStart.start(owner, request.actionId()).status()).isEqualTo(ActionStatus.UNKNOWN);
         assertThat(jobRows.findAll().getFirst().status()).isEqualTo(ContentDraftJobStatus.UNKNOWN);
         assertThat(saves.requestSave(owner, origin.id(), snapshotId).status()).isEqualTo(ContentDraftJobStatus.UNKNOWN);
-        code(() -> contentApproval.approve(owner, request.actionId(), null), ErrorCode.CONNECTOR_ACTION_NOT_PENDING);
+        code(() -> saveStart.start(owner, request.actionId()), ErrorCode.CONNECTOR_ACTION_NOT_PENDING);
         assertThat(starter.started()).hasSize(1);
         assertThat(actionRows.count()).isEqualTo(1);
     }
@@ -450,7 +503,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         starter.answer(call -> Optional.of("NAVER_BLOG_BUSY"));
         UUID snapshotId = preview();
         var request = saves.requestSave(owner, origin.id(), snapshotId);
-        assertThat(contentApproval.approve(owner, request.actionId(), null).status()).isEqualTo(ActionStatus.FAILED);
+        assertThat(saveStart.start(owner, request.actionId()).status()).isEqualTo(ActionStatus.FAILED);
         var job = jobRows.findAll().getFirst();
         assertThat(job.status()).isEqualTo(ContentDraftJobStatus.FAILED);
         assertThat(job.errorCode()).isEqualTo("NAVER_BLOG_BUSY");
@@ -465,7 +518,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         UUID snapshotId = preview();
         var request = saves.requestSave(owner, origin.id(), snapshotId);
         drafts.revise(owner, conversation.id(), draftId, 1, inputDraft("수정", true));
-        assertThat(contentApproval.approve(owner, request.actionId(), null).status()).isEqualTo(ActionStatus.REJECTED);
+        assertThat(saveStart.start(owner, request.actionId()).status()).isEqualTo(ActionStatus.REJECTED);
         assertThat(jobRows.findAll().getFirst().status()).isEqualTo(ContentDraftJobStatus.STALE);
         assertThat(jobRows.findAll().getFirst().errorCode()).isEqualTo("CONTENT_DRAFT_STALE");
         // 원고가 바뀐 승인은 실행하지 못한 승인이 아니라 보드에 남지 않는다(work-tree 설계 「끝난 승인 줄의 자리」)
@@ -475,7 +528,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
         UUID second = snapshots.preview(owner, conversation.id(), draftId, 2, binding.id(), origin.id()).snapshotId();
         var next = saves.requestSave(owner, origin.id(), second);
         attachmentCleaner.delete(photo, NOW);
-        assertThat(contentApproval.approve(owner, next.actionId(), null).status()).isEqualTo(ActionStatus.REJECTED);
+        assertThat(saveStart.start(owner, next.actionId()).status()).isEqualTo(ActionStatus.REJECTED);
         assertThat(starter.started()).isEmpty();
         assertThat(workLogCount(next.actionId())).as("거절은 작업 기록을 남기기 전에 정해져 줄이 없다").isZero();
     }
@@ -637,7 +690,7 @@ class ContentDraftJobsTest extends ContentDraftJobFixture {
     private String approved() {
         UUID snapshotId = preview();
         var request = saves.requestSave(owner, origin.id(), snapshotId);
-        assertThat(contentApproval.approve(owner, request.actionId(), null).status()).isEqualTo(ActionStatus.EXECUTING);
+        assertThat(saveStart.start(owner, request.actionId()).status()).isEqualTo(ActionStatus.EXECUTING);
         return starter.started().getLast().ticket();
     }
 

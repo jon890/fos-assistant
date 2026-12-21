@@ -267,7 +267,7 @@ ended(열쇠)
 
 | 길 | 열쇠 |
 | --- | --- |
-| 승인 단추: `ConnectorActionService.approve`(일반, 금융, 구매), `ContentDraftSaveApproval.approve`, 화면 조작 카드(`ControlPlaneApprovals`, `BrowserPageActRunner`) | `action:<공개 번호>` |
+| 승인 단추: `ConnectorActionService.approve`(일반, 금융, 구매), `ContentDraftSaveStart.start`, 화면 조작 카드(`ControlPlaneApprovals`, `BrowserPageActRunner`) | `action:<공개 번호>` |
 | 상품 카드의 결제 결정(`ProductOffers` 에서 `PurchasePaymentExecutions` 로). 이 길은 결정하는 트랜잭션 안에서 승인 줄을 만들고 바로 실행으로 바꾸므로, 결정 전에 줄에 서고 차례가 오면 결정과 실행을 한다 | `offer:<상품 카드 공개 번호>` |
 | 저장한 로그인으로 다시 로그인한 뒤 주문서 채우기 이어 가기(`CheckoutRelogins` 가 부르는 `ConnectorApprovalResume.resumeRelogged`) | 같다 |
 | 결제 인증 카드를 닫은 뒤 결과 읽기(`ConnectorHandoffs` 의 결제 확인) | 같다 |

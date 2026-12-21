@@ -24,6 +24,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
@@ -68,17 +69,14 @@ public class SpecialistAgentCreator {
      * 안에서 부르지 않는 것은 그 서비스를 직접 쓰는 다른 흐름이 에이전트를 만들지 않게 하려는 것이다.
      *
      * <p>같은 연결로 두 길이 거의 같이 불려도 둘이 생기지 않게 JVM 잠금 안에서 바인딩을 다시 읽고 만든다. 외부 호출 동안 DB 잠금을 쥐지
-     * 않는다. 승인 카드의 만들기와 화면의 「다시 만들기」 는 이 잠금 밖이라 드물게 둘이 생길 수 있고, 그때는 사용자가 하나를 지운다.
+     * 않는다. 대화의 붙이기({@link #createOnce})도 같은 잠금을 쓴다. 화면의 「다시 만들기」 는 이 잠금 밖이라 드물게 둘이 생길 수 있고, 그때는 사용자가 하나를 지운다.
      * 기본 비서에만 붙은 배포 전 연결도 건너뛴다. 실패해도 연결은 그대로이고 예외를 던지지 않는다.
      */
     public AutoSpecialistResult createIfUnbound(CurrentUser user, String connectorId) {
         ReentrantLock lock = autoLocks.computeIfAbsent(user.id() + ":" + connectorId, key -> new ReentrantLock());
         lock.lock();
         try {
-            Boolean unbound = transactions.execute(status -> connections.findByUserIdAndConnectorId(user.id(), connectorId)
-                .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
-                .map(found -> bindings.findByConnectionId(found.id()).isEmpty())
-                .orElse(null));
+            Boolean unbound = unbound(user, connectorId);
             if (unbound == null) {
                 return AutoSpecialistResult.skipped(AutoSpecialistResult.NOT_READY);
             }
@@ -98,6 +96,35 @@ public class SpecialistAgentCreator {
         } finally {
             lock.unlock();
         }
+    }
+
+
+    /**
+     * 대화에서 부탁한 붙이기다. {@link #createIfUnbound} 와 같은 잠금 안에서 어디에도 붙지 않은 것을 다시 보고 만들어, 같은 부탁이 겹쳐도 하나만
+     * 생긴다.
+     *
+     * @return 그사이 연결이 풀렸거나 다른 에이전트에 붙었으면 빈 값
+     * @throws ApiException 만들거나 붙이지 못했을 때. 만든 것은 거둔 뒤다
+     */
+    public Optional<SpecialistAgent> createOnce(CurrentUser user, String connectorId, AgentIntroduction introduction) {
+        ReentrantLock lock = autoLocks.computeIfAbsent(user.id() + ":" + connectorId, key -> new ReentrantLock());
+        lock.lock();
+        try {
+            return Boolean.TRUE.equals(unbound(user, connectorId))
+                ? Optional.of(create(user, connectorId, introduction, false))
+                : Optional.empty();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+
+    /** 준비된 연결이 어느 에이전트에도 붙지 않았는가. 연결이 준비되지 않았으면 null 이다. */
+    private Boolean unbound(CurrentUser user, String connectorId) {
+        return transactions.execute(status -> connections.findByUserIdAndConnectorId(user.id(), connectorId)
+            .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
+            .map(found -> bindings.findByConnectionId(found.id()).isEmpty())
+            .orElse(null));
     }
 
 

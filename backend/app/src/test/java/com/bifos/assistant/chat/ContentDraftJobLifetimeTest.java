@@ -148,7 +148,7 @@ class ContentDraftJobLifetimeTest extends ContentDraftJobFixture {
         });
         UUID snapshotId = preview();
         var request = saves.requestSave(owner, origin.id(), snapshotId);
-        assertThat(contentApproval.approve(owner, request.actionId(), null).status()).isEqualTo(ActionStatus.UNKNOWN);
+        assertThat(saveStart.start(owner, request.actionId()).status()).isEqualTo(ActionStatus.UNKNOWN);
         when(compiler.status(any(), any(), any())).thenThrow(new ContentDraftJobNotFound());
         assertThat(refresh().status()).isEqualTo(ContentDraftJobStatus.FAILED);
         assertThat(actionRows.findByPublicId(request.actionId()).orElseThrow().status()).isEqualTo(ActionStatus.UNKNOWN);
@@ -219,7 +219,7 @@ class ContentDraftJobLifetimeTest extends ContentDraftJobFixture {
     private UUID accepted() {
         UUID snapshotId = preview();
         var request = saves.requestSave(owner, origin.id(), snapshotId);
-        assertThat(contentApproval.approve(owner, request.actionId(), null).status()).isEqualTo(ActionStatus.EXECUTING);
+        assertThat(saveStart.start(owner, request.actionId()).status()).isEqualTo(ActionStatus.EXECUTING);
         assertThat(jobRows.findAll().getFirst().status()).isEqualTo(ContentDraftJobStatus.SAVING);
         return request.actionId();
     }

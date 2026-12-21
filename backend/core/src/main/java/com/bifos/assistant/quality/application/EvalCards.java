@@ -6,7 +6,6 @@ import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
 import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
@@ -51,7 +50,6 @@ class EvalCards {
 
     private final ConnectorActionRepository connectorActions;
     private final ConnectorActionService approvals;
-    private final ContentDraftSaveApproval contentDrafts;
     private final DelegatedTaskCards taskCards;
     private final StartWorkPlans plans;
     private final DelegatedAskAnswers answers;
@@ -118,16 +116,12 @@ class EvalCards {
         UUID last = null;
         for (ConnectorAction card : connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(
             conversationId, user.id(), ActionStatus.PENDING)) {
-            if (!seen.add(card.publicId()) || action == null || action == CardAction.LEAVE) {
+            if (ConnectorAction.CONTENT_DRAFT_SAVE.equals(card.hermesTool()) || !seen.add(card.publicId()) || action == null || action == CardAction.LEAVE) {
                 continue;
             }
             if (action == CardAction.APPROVE && spendGuard.forbids(user.id(), card)) {
                 // 구매와 금융 카드는 문항이 승인하라고 적어도 누르지 않고 보류로 둔다. 결제는 사람만 승인한다(evaluation-user-access 스펙 DECISION15)
                 continue;
-            }
-            if (contentDrafts.select(user, card.publicId()).isPresent()) {
-                // 원고 저장 카드는 다른 승인 길을 쓴다.
-                return new EvalApprovalPress(last, true);
             }
             try {
                 if (action == CardAction.APPROVE) {
@@ -146,7 +140,8 @@ class EvalCards {
 
 
     boolean waitingApproval(CurrentUser user, Long conversationId) {
-        return !connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(conversationId, user.id(), ActionStatus.PENDING).isEmpty();
+        return connectorActions.findByConversationIdAndUserIdAndStatusOrderByIdAsc(conversationId, user.id(), ActionStatus.PENDING).stream()
+            .anyMatch(card -> !ConnectorAction.CONTENT_DRAFT_SAVE.equals(card.hermesTool()));
     }
 
 
