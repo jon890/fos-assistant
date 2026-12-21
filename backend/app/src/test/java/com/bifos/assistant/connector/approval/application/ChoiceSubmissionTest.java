@@ -147,7 +147,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     private Order order(String product, long points, long total, boolean verify) {
-        return new Order(id, onlyCard().lastChoice().revision(), product, "가게", List.of(), 1, points, points == total ? null : CARD, "집", total, total - points, verify);
+        return new Order(id, onlyCard().lastChoice().revision(), product, "가게", List.of(), List.of(), 1, points, points == total ? null : CARD, "집", total, total - points, verify);
     }
 
 
@@ -184,7 +184,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(onlyCard().lastChoice().canCommit()).isFalse();
 
         report.put("orderSubtotalKrw", 18900).put("discountKrw", 2600).put("orderTotalKrw", 18900);
-        assertThat(candidates.report(caller, report)).contains("형식을 확인");
+        assertThat(candidates.report(caller, report)).contains("실제 주문 합계와 다르다");
         assertThat(onlyCard().lastChoice().canCommit()).isFalse();
 
         report.put("orderSubtotalKrw", 21500);
@@ -208,6 +208,22 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(choice.conditions().ready()).isFalse();
         assertThat(choice.orderTotalKrw()).isNull();
         assertThat(choice.chargeKrw()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("선택한 주문 수량과 옵션이 조회 보고와 일치해야 승인할 수 있고 틀린 보고는 다시 읽도록 안내한다")
+    void rejectsWrongPreviewConfiguration() {
+        var report = preview(id, 1);
+        report.put("quantity", 2);
+        assertThat(candidates.report(caller, report)).contains("수량과 옵션이 선택과 다르거나");
+        assertThat(onlyCard().lastChoice().canCommit()).isFalse();
+        report.put("quantity", 1).putArray("options").add("색 파랑");
+        assertThat(candidates.report(caller, report)).contains("수량과 옵션이 선택과 다르거나");
+        assertThat(onlyCard().lastChoice().canCommit()).isFalse();
+        report.putArray("options");
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        assertThat(onlyCard().lastChoice().canCommit()).isTrue();
     }
 
 
@@ -368,17 +384,32 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("승인과 같은 금액이어도 주문 수량이나 대조한 옵션이 다르면 제출을 기록하거나 결제 단추를 누르지 않는다")
+    void rejectsWrongSubmissionConfiguration() {
+        choose(0);
+        long revision = onlyCard().lastChoice().revision();
+        var wrongQuantity = new Order(id, revision, "컵", "가게", List.of(), List.of(), 2, 0, CARD, "집", 18900, 18900, true);
+        var wrongOptions = new Order(id, revision, "컵", "가게", List.of("파란색"), List.of("색 파랑"), 1, 0, CARD, "집", 18900, 18900, true);
+        assertThat(click(wrongQuantity, true)).isFalse();
+        assertThat(click(wrongOptions, true)).isFalse();
+        assertThat(clicks).hasValue(0);
+        assertThat(actions.findPaymentRoots(user.id(), conversationId())).isEmpty();
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+    }
+
+
+    @Test
     @DisplayName("모델이 같은 주문으로 판단하면 선택 문구와 달라도 화면에서 보고한 주문 조건을 그대로 기록한다")
     void recordsObservedOrder() {
         choose(2000);
-        var observed = new Order(id, onlyCard().lastChoice().revision(), "컵 (화이트)", "가게 본점", List.of("흰색"), 2,
+        var observed = new Order(id, onlyCard().lastChoice().revision(), "컵 (화이트)", "가게 본점", List.of("흰색"), List.of(), 1,
             1800, "가족카드 1234", "집 기본", 18900, 17100, true);
         assertThat(click(observed, true)).isTrue();
         var attempt = flow().choice().current();
         assertThat(attempt.product()).isEqualTo("컵 (화이트)");
         assertThat(attempt.store()).isEqualTo("가게 본점");
         assertThat(attempt.options()).containsExactly("흰색");
-        assertThat(attempt.quantity()).isEqualTo(2);
+        assertThat(attempt.quantity()).isEqualTo(1);
         assertThat(attempt.pointsKrw()).isEqualTo(1800);
         assertThat(attempt.card()).isEqualTo("가족카드 1234");
         assertThat(attempt.destination()).isEqualTo("집 기본");
@@ -390,7 +421,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @DisplayName("인증 여부를 모르면 금액이 올라가도 변경을 알리고 한 번 제출한다")
     void increaseWithUnknownAuthentication() {
         choose(0);
-        var order = new Order(id, onlyCard().lastChoice().revision(), "컵", "가게", List.of(), 1, 0, CARD, "집", 19400, 19400, null);
+        var order = new Order(id, onlyCard().lastChoice().revision(), "컵", "가게", List.of(), List.of(), 1, 0, CARD, "집", 19400, 19400, null);
         assertThat(click(order, false)).isTrue();
         assertThat(onlyCard().lastChoice().change()).isNotNull();
         assertThat(flow().choice().current().chargeKrw()).isEqualTo(19400);
@@ -829,8 +860,9 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var data = JSON.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
         var report = JSON.createObjectNode().put("offerId", id.toString()).put("lookupId", data.path("lookupId").asString())
             .put("revision", view.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0)
-            .put("orderSubtotalKrw", 18900).put("orderTotalKrw", 18900).put("destination", "집")
+            .put("orderSubtotalKrw", 18900).put("orderTotalKrw", 18900).put("destination", "집").put("quantity", 1)
             .put("pointsSupported", true).put("balanceKrw", 20000).put("usableKrw", 18900).put("cardsSupported", true).put("ready", true);
+        report.putArray("options");
         report.putArray("cards").add(JSON.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
         return report;
     }

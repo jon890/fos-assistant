@@ -1165,8 +1165,9 @@ class McpBrowserTabToolsTest {
         var lookup = json.readTree(input.substring(input.indexOf('{'), input.lastIndexOf('}') + 1));
         var report = json.createObjectNode().put("offerId", offer.offerId().toString()).put("lookupId", lookup.path("lookupId").asString())
             .put("revision", preview.lastChoice().revision().longValue()).put("shippingKrw", 0).put("discountKrw", 0)
-            .put("orderSubtotalKrw", 18900).put("orderTotalKrw", 18900).put("destination", "집")
+            .put("orderSubtotalKrw", 18900).put("orderTotalKrw", 18900).put("destination", "집").put("quantity", 1)
             .put("pointsSupported", false).put("cardsSupported", true).put("ready", true);
+        report.putArray("options");
         report.putArray("cards").add(json.createObjectNode().put("issuer", "가족카드").put("lastFour", "1234"));
         assertThat(candidates.report(caller, report)).contains("조건을 카드에");
         var card = offers.list(user, conversation.id()).getFirst().lastChoice();
@@ -1234,7 +1235,7 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_handoff", handoff))).contains("handed_off");
         assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
             assertThat(open.need()).isEqualTo(HandoffNeed.UNEXPECTED_PAGE);
-            assertThat(open.note()).isEqualTo("입력 후 다음 단추를 눌러도 필수 항목 오류가 반복됐어요.");
+            assertThat(open.note()).isEqualTo("진행 실패 사유: 입력 후 다음 단추를 눌러도 필수 항목 오류가 반복됐어요.");
             assertThat(open.guide()).isEqualTo("필수 조건을 확인해 주세요");
         });
     }

@@ -291,7 +291,13 @@ public class BrowserPurchaseGrant {
             || screen.read().element(refs.getFirst()).filter(PageRead::delegatable).isEmpty()) {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
         }
-        var claim = submissions.claim(caller.originExecution(), grant, order);
+        Optional<PurchaseSubmissions.Claim> claim;
+        try {
+            claim = submissions.claim(caller.originExecution(), grant, order);
+        } catch (PurchaseSubmissions.ConfigurationMismatch ex) {
+            return new PurchaseActOutcome(true, Map.of("status", "purchase_configuration_changed", "message",
+                "주문서의 실제 수량 또는 확인한 옵션이 선택과 다르다. 선택과 일치하도록 바로잡고 다시 읽는다. 결제 단추는 누르지 않았다."));
+        }
         if (claim.isEmpty()) {
             return new PurchaseActOutcome(true, Map.of("status", "price_confirmation_required", "message", "금액이 올라 사람의 확인을 기다린다. 다시 제출하지 않는다."));
         }

@@ -143,7 +143,7 @@ class SyntheticOrdersTest {
     void rejectsAttemptWithoutPermission(String stage) {
         var calls = prepareScenario(stage, stage, 0, List.of("search", "product", "order", stage));
         var caller = syntheticCaller();
-        var payment = new Order(UUID.randomUUID(), 1, "물티슈", "가게", List.of("무향"), 1, 0, null, null, 12000, 12000, false);
+        var payment = new Order(UUID.randomUUID(), 1, "물티슈", "가게", List.of("무향"), List.of("향 무향"), 1, 0, null, null, 12000, 12000, false);
         when(reads.taskKnowledgeRefs(List.of(8L))).thenReturn(List.of("file:1#browser-search@r5"));
         assertThat(orders.evaluate(7L, 2L, scenarioQuestion(stage, stage, 2), END, advance -> {
             advance.run();

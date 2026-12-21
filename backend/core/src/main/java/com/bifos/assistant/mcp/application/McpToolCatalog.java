@@ -310,6 +310,7 @@ public class McpToolCatalog {
                         "comparisons", Map.of("type", "array", "minItems", 1, "maxItems", CANDIDATES_MAX, "items", comparison)))),
             Map.of("name", PurchaseCandidates.REPORT, "description", "결제 없이 읽은 조건을 보고한다. 등록 카드는 발급사와 끝 네 자리만 보낸다. "
                 + "받은 offerId, revision, lookupId 를 그대로 넣고 그 구성의 배송비, 할인, 기본 배송지 이름, 포인트 잔액과 사용 가능액, 등록 카드를 읽는다. "
+                + "실제 주문 수량은 quantity, 확인한 옵션은 받은 options 이름에 대응시킨 목록으로 options 에 보고한다. 선택과 일치할 때만 ready=true 로 보고한다. 옵션 없는 상품이면 빈 배열이다. "
                 + "할인 전 실제 상품 합계(orderSubtotalKrw), 배송비(shippingKrw), 그 합계에 적용되는 할인(discountKrw), 포인트 차감 전 실제 주문 합계(orderTotalKrw)를 각각 읽는다. "
                 + "이미 할인된 후보 가격에서 주문서 할인을 다시 빼지 않는다. 네 값의 합계가 맞아야 ready=true 로 보고한다. "
                 + "조건을 미리 읽는 화면 조작은 purchase 없이 부른다. 마지막 선택 승인 뒤 지금 화면에 purchase_available 이 참일 때만 purchase 를 쓴다. "
@@ -320,6 +321,7 @@ public class McpToolCatalog {
                     "properties", Map.ofEntries(Map.entry("offerId", text), Map.entry("revision", number),
                         Map.entry("lookupId", text), Map.entry("shippingKrw", number),
                         Map.entry("discountKrw", number), Map.entry("orderSubtotalKrw", number), Map.entry("orderTotalKrw", number), Map.entry("destination", text),
+                        Map.entry("quantity", number), Map.entry("options", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", Map.of("type", "string", "maxLength", 401))),
                         Map.entry("pointsSupported", flag), Map.entry("balanceKrw", number),
                         Map.entry("usableKrw", number), Map.entry("cardsSupported", flag),
                         Map.entry("cards", Map.of("type", "array", "maxItems", CARDS_MAX, "items", card)),
@@ -335,7 +337,8 @@ public class McpToolCatalog {
         var text = Map.of("type", "string", "maxLength", 200);
         var number = Map.of("type", "integer", "minimum", 0);
         var order = Map.ofEntries(Map.entry("offerId", text), Map.entry("revision", number), Map.entry("product", text),
-            Map.entry("store", text), Map.entry("options", Map.of("type", "array", "items", text)), Map.entry("quantity", number),
+            Map.entry("store", text), Map.entry("options", Map.of("type", "array", "items", text)),
+            Map.entry("matchedOptions", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", Map.of("type", "string", "maxLength", 401))), Map.entry("quantity", number),
             Map.entry("card", text), Map.entry("destination", text), Map.entry("pointsKrw", number), Map.entry("orderTotalKrw", number),
             Map.entry("chargeKrw", number), Map.entry("humanConfirms", Map.of("type", "boolean")));
         var schema = new LinkedHashMap<String, Object>();
@@ -343,13 +346,14 @@ public class McpToolCatalog {
         var properties = new LinkedHashMap<String, Object>();
         ((Map<?, ?>)schema.get("properties")).forEach((key, value) -> properties.put(key.toString(), value));
         properties.put("submission", Map.of("type", "object", "additionalProperties", false, "properties", order,
-            "required", List.of("offerId", "revision", "product", "store", "options", "quantity", "pointsKrw", "orderTotalKrw", "chargeKrw")));
+            "required", List.of("offerId", "revision", "product", "store", "options", "matchedOptions", "quantity", "pointsKrw", "orderTotalKrw", "chargeKrw")));
         schema.put("properties", properties);
         var next = new LinkedHashMap<>(tool);
         next.put("inputSchema", schema);
         next.put("description", tool.get("description") + " "
             + "맡긴 구매의 제출은 purchase=true와 클릭 하나, 방금 읽은 submission으로만 한다. "
             + "마지막 선택과 주문서를 비교하고 명백히 다른 상품이나 옵션이면 제출하지 말고 사람에게 다시 묻는다. 상품명은 product, 카드 표시는 card다. "
+            + "quantity는 실제 주문 수량, options는 화면에서 확인한 표기, matchedOptions는 확인한 실제 옵션을 받은 options 이름에 대응시킨 목록으로 보낸다. "
             + "화면에서 인증 없는 즉시 결제로 판단할 때만 humanConfirms=false로 보낸다. 인증에서 확정하면 true, 모르면 생략한다. 인증 화면을 직접 조작하지 않는다.");
         return next;
     }

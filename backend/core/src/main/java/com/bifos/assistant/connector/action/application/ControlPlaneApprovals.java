@@ -217,7 +217,8 @@ public class ControlPlaneApprovals {
             // 새 종류를 만들지 않고 카드의 한 줄로 사용자가 넘기라고 한 것을 알린다. 웹이 이 글로 카드 문구를 고른다(web 의 USER_ASKED_NOTE)
             bodies.noteHandoff(action, USER_ASKED_NOTE);
         } else if (reason != null) {
-            bodies.noteHandoff(action, reason);
+            // 모델의 까닭은 사용자가 넘기라고 요청했다는 서버의 고정 문구와 구별한다.
+            bodies.noteHandoff(action, "진행 실패 사유: " + reason);
         }
         openings.announce(action, HandoffNotice.of(ControlPlaneActions.TITLE));
         return BrowserTabRequests.ScreenHandoff.OPENED;

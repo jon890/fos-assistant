@@ -38,7 +38,7 @@ class McpBrowserTabCallsTest {
         var request = json.readTree("""
             {"steps":[{"action":"click","ref":"e1"}],"purchase":true,
             "submission":{"offerId":"00000000-0000-4000-8000-000000000010","revision":4,"product":"컵",
-            "store":"가게","options":["흰색"],"quantity":1,"pointsKrw":0,"orderTotalKrw":18900,"chargeKrw":18900}}
+            "store":"가게","options":["흰색"],"matchedOptions":["색 흰색"],"quantity":1,"pointsKrw":0,"orderTotalKrw":18900,"chargeKrw":18900}}
             """);
         var click = PageStep.click("e1");
         var order = McpBrowserTabCalls.order(request.path("submission"), List.of(click)).orElseThrow();
@@ -55,7 +55,7 @@ class McpBrowserTabCallsTest {
     @DisplayName("결제는 클릭 하나와 읽은 조건만 받고 인증 여부를 생략하면 즉시 결제로 판단하지 않는다")
     void validatesSubmission() {
         var raw = JsonMapper.builder().build().readTree("""
-            {"offerId":"00000000-0000-4000-8000-000000000010","revision":4,"product":"컵","store":"가게","options":[],
+            {"offerId":"00000000-0000-4000-8000-000000000010","revision":4,"product":"컵","store":"가게","options":[],"matchedOptions":[],
             "quantity":1,"pointsKrw":18900,"orderTotalKrw":18900,"chargeKrw":0}
             """);
         var click = PageStep.click("e1");
@@ -70,7 +70,7 @@ class McpBrowserTabCallsTest {
     @DisplayName("즉시 결제라는 판단을 보존하고 포인트 사용액은 내려간 주문 합계로 제한한다")
     void readsImmediatePaymentWithReducedTotal() {
         var raw = JsonMapper.builder().build().readTree("""
-            {"offerId":"00000000-0000-4000-8000-000000000010","revision":4,"product":"컵","store":"가게","options":[],
+            {"offerId":"00000000-0000-4000-8000-000000000010","revision":4,"product":"컵","store":"가게","options":[],"matchedOptions":[],
             "quantity":1,"pointsKrw":18900,"orderTotalKrw":18400,"chargeKrw":0,"humanConfirms":false}
             """);
         var order = McpBrowserTabCalls.order(raw, List.of(PageStep.click("e1"))).orElseThrow();

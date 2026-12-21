@@ -77,15 +77,24 @@ final class ChoiceReports {
 
     static Terms terms(JsonNode report) {
         fields(report, "offerId", "lookupId", "revision", "shippingKrw", "discountKrw", "orderSubtotalKrw", "orderTotalKrw", "destination", "pointsSupported", "balanceKrw", "usableKrw",
-            "cardsSupported", "cards", "ready");
+            "cardsSupported", "cards", "ready", "quantity", "options");
         List<Card> cards = new ArrayList<>();
         for (JsonNode card : array(report, "cards", CARDS_MAX)) {
             fields(card, "issuer", "lastFour");
             cards.add(new Card(UUID.randomUUID(), text(card, "issuer"), text(card, "lastFour")));
         }
+        List<String> options = null;
+        if (report.hasNonNull("options")) {
+            options = new ArrayList<>();
+            for (JsonNode value : array(report, "options", OPTIONS_MAX)) {
+                require(value.isString());
+                options.add(value.asString());
+            }
+        }
         return new Terms(number(report, "shippingKrw"), number(report, "discountKrw"), text(report, "destination"), flag(report, "pointsSupported"),
             optionalNumber(report, "balanceKrw"), optionalNumber(report, "usableKrw"), flag(report, "cardsSupported"), cards, flag(report, "ready"),
-            optionalNumber(report, "orderSubtotalKrw"), optionalNumber(report, "orderTotalKrw"));
+            optionalNumber(report, "orderSubtotalKrw"), optionalNumber(report, "orderTotalKrw"),
+            report.hasNonNull("quantity") ? Math.toIntExact(number(report, "quantity")) : null, options);
     }
 
 
