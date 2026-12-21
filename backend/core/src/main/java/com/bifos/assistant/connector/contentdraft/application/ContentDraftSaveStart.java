@@ -10,6 +10,8 @@ import com.bifos.assistant.connector.connection.application.ConnectorCatalogCach
 import com.bifos.assistant.connector.connection.application.ConnectorToolPolicies;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindingAccess;
+import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;
+import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSaveRequestView;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftSnapshotHash;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
@@ -42,12 +44,6 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionView;
-import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
-import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
-import com.bifos.assistant.feedback.application.dto.FeedbackEntry;
-import com.bifos.assistant.feedback.domain.type.FeedbackActor;
-import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
-import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.notification.application.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -60,17 +56,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 원고 snapshot 에 연결된 승인 줄의 승인이다. 승인 controller 가 job 링크로 고른 줄만 여기로 온다.
+ * 원고 snapshot 의 임시저장을 승인 카드 없이 시작한다(ADR-20261203 / money-only-approval). 줄은 {@link ContentDraftJobs#requestSave} 가 만든다.
  *
  * <p>선택과 catalog 준비는 트랜잭션 밖에서, 현재 권한 검사와 jobId 예약은 coordinator 한 번 안에서 끝낸다. 예약을 커밋한 뒤에만
  * worker 시작을 최대 한 번 보낸다. 시작 응답을 잃으면 다시 보내지 않고 UNKNOWN 으로 둔다. 계약은
- * {@code docs/features/chat/content-draft/flow.md} 의 「승인과 jobId 예약」 이 갖는다.
+ * {@code docs/features/chat/content-draft/flow.md} 의 「저장 시작과 jobId 예약」 이 갖는다.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class ContentDraftSaveApproval {
-    /** 원고 저장 승인 줄이 정책을 빌려 오는 기존 새 글 임시저장 도구다. */
+public class ContentDraftSaveStart implements ContentDraftSaveRequests {
+    /** 원고 저장 줄이 정책을 빌려 오는 기존 새 글 임시저장 도구다. */
     static final String SAVE_TOOL = "save_draft";
     /** 거절 까닭 그대로 승인 줄에 적는 코드다. 그 밖({@code origin})은 {@code not_executable} 로 적는다. */
     private static final Set<String> REFUSAL_CODES = Set.of(ConnectorAction.TASK_STOPPED, ConnectorAction.DRAFT_STALE,
@@ -85,13 +81,12 @@ public class ContentDraftSaveApproval {
     private final ContentDraftJobLocks locks;
     private final ContentDraftSaveTicket tickets;
     private final ObjectProvider<ContentDraftJobStarter> starters;
-    private final DecisionFeedbackRecorder feedback;
     private final ApplicationEventPublisher events;
     private final NotificationService notifications;
     private final ConversationNotices conversations;
     private final PlatformTransactionManager transactionManager;
     private final ConnectorApprovalBrowser approvalBrowser;
-    /** 원고 저장 job 을 worker 에게 물어 갱신한다. 이 줄을 승인 경로로 쓰는 쪽이라 늦게 꺼낸다 */
+    /** 원고 저장 job 을 worker 에게 물어 갱신한다. 서로 부르는 쪽이라 늦게 꺼낸다 */
     private final ObjectProvider<ContentDraftJobs> jobs;
     private final Clock clock;
     private final ConnectorWorkLogs workLogs;
@@ -99,31 +94,38 @@ public class ContentDraftSaveApproval {
 
 
     /**
-     * 원고 job 링크가 있는 줄을 승인한다. 상시 허락은 주지 않는다. 일반 줄은 {@code ConnectorActionService} 가 맡는다.
-     *
-     * @return 거절·만료로 끝난 줄, 또는 시작을 보낸 뒤의 줄. 접수한 줄은 저장 결과를 확인할 때까지 EXECUTING 이다
+     * 저장 줄을 만들고 승인 카드 없이 바로 시작한다. 같은 snapshot 을 다시 부르면 시작한 저장은 건드리지 않고, 시작하지 못한 채 남은 줄만 다시
+     * 시작한다.
      */
-    public ConnectorActionView approve(CurrentUser user, UUID actionId, GrantPeriod grant) {
-        return approve(user, actionId, grant, false);
+    @Override
+    public ContentDraftSaveRequestView save(CurrentUser user, Long originExecutionId, UUID snapshotId) {
+        var requested = jobs.getObject().requestSave(user, originExecutionId, snapshotId);
+        if (requested.status() != ContentDraftJobStatus.PREVIEW_READY) {
+            return requested;
+        }
+        try {
+            start(user, requested.actionId());
+        } catch (ApiException ex) {
+            // 같은 snapshot 의 다른 요청이 먼저 시작했거나 줄이 끝났다. 그 상태를 돌려준다.
+            if (ex.code() != ErrorCode.CONNECTOR_ACTION_NOT_PENDING) {
+                throw ex;
+            }
+        }
+        return jobs.getObject().requestSave(user, originExecutionId, snapshotId);
     }
 
 
     /**
-     * 원고 job 링크가 있는 줄을 승인한다. 원고 저장은 늘 사람의 승인을 받으므로 대화 허락도 주지 않는다(ADR-20261012 /
-     * conversation-grant). 나머지는 {@link #approve(CurrentUser, UUID, GrantPeriod)} 와 같다.
+     * 만들어 둔 저장 줄을 한 번 시작한다. 저장 플러그인이 「내 브라우저」 를 쓰고 다른 일이 브라우저를 쓰는 중이면 차례가 올 때 시작한다.
+     *
+     * @return 거절·만료로 끝난 줄, 또는 시작을 보낸 뒤의 줄. 접수한 줄은 저장 결과를 확인할 때까지 EXECUTING 이고, 차례를 기다리면 PENDING 이다
      */
-    public ConnectorActionView approve(CurrentUser user, UUID actionId, GrantPeriod grant, boolean conversationGrant) {
-        if (conversationGrant) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "this tool cannot be granted for the conversation");
-        }
-        if (grant != null) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "this tool cannot be granted standing approval");
-        }
-        // 원고 저장 플러그인이 「내 브라우저」 를 쓰면 승인 트랜잭션 전에 켜고 브라우저 차례 줄에 선다
+    public ConnectorActionView start(CurrentUser user, UUID actionId) {
+        // 원고 저장 플러그인이 「내 브라우저」 를 쓰면 시작 트랜잭션 전에 켜고 브라우저 차례 줄에 선다
         // (docs/features/browser/browser-lock/design.md 의 「승인한 실행의 줄 서기」)
         if (approvalBrowser.require(user, actionId)) {
             return approvalBrowser.approveInTurn(user, actionId, () -> {
-                ConnectorActionView view = approveNow(user, actionId);
+                ConnectorActionView view = startNow(user, actionId);
                 // 접수한 원고 저장 worker 는 요청 밖에서 브라우저로 저장한다. 저장 결과를 확인할 때까지 차례를 쥔다
                 if (view.status() == ActionStatus.EXECUTING) {
                     approvalBrowser.holdWhileExecuting(user.id(), actionId, () -> jobs.getObject().refreshAction(user, actionId));
@@ -131,27 +133,14 @@ public class ContentDraftSaveApproval {
                 return view;
             });
         }
-        return approveNow(user, actionId);
+        return startNow(user, actionId);
     }
 
 
-    private ConnectorActionView approveNow(CurrentUser user, UUID actionId) {
-        ConnectorAction finished = approvePrepared(user, prepare(user, actionId));
-        feedback.record(FeedbackEntry.of(finished.userId(), FeedbackSubjectType.CONNECTOR_ACTION, finished.publicId(),
-            FeedbackEventType.APPROVED, FeedbackActor.USER, now()).conversation(finished.conversationId())
-            .originExecution(finished.originExecutionId()).version(finished.argsSha256()));
+    private ConnectorActionView startNow(CurrentUser user, UUID actionId) {
+        ConnectorAction finished = startPrepared(user, prepare(user, actionId));
         new ConnectorActionSignals(events, notifications, conversations).publish(finished);
         return new ConnectorActionDetails(actions, catalog, clock).view(finished);
-    }
-
-
-    /** 주인의 줄에 원고 job 링크가 있으면 그 snapshot 공개 ID 다. 인자 글이나 도구 이름으로 고르지 않는다. */
-    public Optional<UUID> select(CurrentUser user, UUID actionId) {
-        requireNoTransaction();
-        return actions.findByPublicId(actionId)
-            .filter(action -> action.userId().equals(user.id()))
-            .flatMap(action -> snapshotRows.findByJobActionId(action.id()))
-            .map(snapshot -> snapshot.publicId());
     }
 
 
@@ -179,7 +168,7 @@ public class ContentDraftSaveApproval {
 
 
     /** 바깥 트랜잭션 없이 coordinator 한 번으로 예약을 커밋하고, 커밋 뒤 시작을 최대 한 번 보낸다. */
-    ConnectorAction approvePrepared(CurrentUser user, PreparedContentDraftApproval prepared) {
+    ConnectorAction startPrepared(CurrentUser user, PreparedContentDraftApproval prepared) {
         requireNoTransaction();
         var target = new ChatContentMutationTarget(prepared.conversationId(), List.of());
         Reserved reserved;
@@ -216,7 +205,7 @@ public class ContentDraftSaveApproval {
 
 
     /**
-     * 기존 새 글 임시저장 정책을 지금 선언으로 판정한다. 원고 저장은 상시 허락을 보지 않고 늘 사람의 승인을 받는다.
+     * 기존 새 글 임시저장 정책을 지금 선언으로 판정한다. 원고 저장 줄은 시작 전 상태({@code PENDING})를 거치므로 판정을 승인 필요로 적는다. 사람에게 묻지 않고 바로 시작한다.
      *
      * @return 거절이면 빈 값
      */
@@ -249,7 +238,7 @@ public class ContentDraftSaveApproval {
             throw notPending();
         }
         if (stoppedSubtasks.stopped(action)) {
-            // 그만둔 하위 작업의 승인이 남았다. 저장하지 않고 끝낸다(multi-task-card 설계 「그만두기」)
+            // 그만둔 하위 작업의 저장 줄이 남았다. 저장하지 않고 끝낸다(multi-task-card 설계 「그만두기」)
             throw new ContentDraftRefusal(ConnectorAction.TASK_STOPPED);
         }
         Instant now = now();
@@ -362,7 +351,7 @@ public class ContentDraftSaveApproval {
 
     private static void requireNoTransaction() {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
-            throw new IllegalStateException("content draft approval must start outside a transaction");
+            throw new IllegalStateException("content draft save must start outside a transaction");
         }
     }
 

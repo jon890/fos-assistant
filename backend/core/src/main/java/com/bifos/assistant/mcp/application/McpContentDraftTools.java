@@ -153,6 +153,8 @@ public class McpContentDraftTools {
         return switch (code) {
             case CONTENT_DRAFT_DUPLICATE_PHOTO -> ToolFailureText.alternative(failure, "중복된 사진 블록을 지우고 다시 저장한다");
             case IMAGE_SOURCE_UNKNOWN -> ToolFailureText.alternative(failure, "실행 입력의 「이 대화에서 만든 그림」 제목을 글자 그대로 써서 다시 부른다");
+            case CONNECTOR_BROWSER_HELD, CONNECTOR_BROWSER_UNAVAILABLE -> ToolFailureText.alternative(failure,
+                "브라우저를 지금 쓸 수 없어 저장을 시작하지 못했다. 잠시 뒤 같은 snapshotId 로 다시 부른다. 계속 안 되면 사용자에게 브라우저 상태를 확인해 달라고 안내한다.");
             case INTERNAL_ERROR -> ToolFailureText.alternative(failure, McpToolService.SERVER_FAILURE_NEXT);
             default -> ToolFailureText.askUser(failure);
         };

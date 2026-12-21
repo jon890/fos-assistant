@@ -16,7 +16,7 @@ const PASSED_CODES = new Set([
 ]);
 
 /**
- * 원고 snapshot 과 job 을 읽는 GET 을 Control Plane 에 넘긴다.
+ * 원고 저장 job 을 읽는 GET 을 Control Plane 에 넘긴다.
  *
  * <p>경로와 cursor 의 ID 는 UUID 모양만 통과시킨다. 사용자는 세션이 정하므로 요청이 주인을 고를 수 없다.
  * Control Plane 의 오류 원문은 넘기지 않고 문구를 다시 정한다.
@@ -52,53 +52,6 @@ function record(value: unknown): Record<string, unknown> {
 function text(value: unknown): string {
   if (typeof value !== "string") throw new Error();
   return value;
-}
-
-function texts(value: unknown): string[] {
-  if (!Array.isArray(value)) throw new Error();
-  return value.map(text);
-}
-
-function block(value: unknown) {
-  const item = record(value);
-  switch (item.type) {
-    case "paragraph":
-      return { type: "paragraph", text: text(item.text) };
-    case "image":
-      return {
-        type: "image",
-        assetId: text(item.assetId),
-        caption: typeof item.caption === "string" ? item.caption : null,
-      };
-    case "sticker":
-      return { type: "sticker", code: text(item.code) };
-    case "map":
-      return {
-        type: "map",
-        name: text(item.name),
-        address: text(item.address),
-      };
-    default:
-      throw new Error();
-  }
-}
-
-export function pickSnapshot(body: unknown) {
-  const item = record(body);
-  const preview = record(item.preview);
-  if (!Number.isSafeInteger(item.revision)) throw new Error();
-  if (!Array.isArray(preview.blocks)) throw new Error();
-  return {
-    revision: item.revision,
-    preview: {
-      title: text(preview.title),
-      category: typeof preview.category === "string" ? preview.category : null,
-      tags: texts(preview.tags),
-      blocks: preview.blocks.map(block),
-    },
-    assetIds: texts(item.assetIds),
-    omittedAssetIds: texts(item.omittedAssetIds),
-  };
 }
 
 /** 실패 사유는 worker 가 정한 고정 코드 모양만 넘긴다. */

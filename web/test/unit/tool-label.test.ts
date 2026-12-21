@@ -152,14 +152,14 @@ test("memory_forget 은 승인 카드 없이 지우는 말로 보인다", () => 
   }
 });
 
-test("원고 저장 요청 도구는 저장했다고 말하지 않고 승인을 요청했다고 보인다", () => {
+test("원고 저장 도구는 저장했다고 말하지 않고 저장을 시작했다고 보인다", () => {
   assert.equal(
     toolLabel("mcp__fos_assistant__content_draft_preview", false),
     "원고 미리보기를 만들었어요",
   );
   assert.equal(
     toolLabel("mcp__fos_assistant__content_draft_save", false),
-    "임시저장 승인을 요청했어요",
+    "임시저장을 시작했어요",
   );
   assert.doesNotMatch(
     toolLabel("mcp__fos_assistant__content_draft_save", false),
@@ -192,15 +192,21 @@ test("그림 만들기 도구는 도는 중과 끝난 뒤 그림을 만드는 �
   assert.equal(toolLabel("image_generate", false), "그림을 만들었어요");
 });
 
-test("예약 작업 지우기는 지웠다고 말하지 않고 승인을 요청했다고 보인다", () => {
+test("예약 작업 지우기와 연결 붙이기는 승인 요청이 아니라 바로 하는 말로 보인다", () => {
   assert.equal(
     toolLabel("mcp__fos_assistant__task_delete", false),
-    "예약 작업 삭제 승인을 요청했어요",
+    "예약 작업 지우기를 마쳤어요",
   );
-  assert.doesNotMatch(
-    toolLabel("mcp__fos_assistant__task_delete", false),
-    /지웠어요/,
+  assert.equal(
+    toolLabel("mcp__fos_assistant__connector_attach", false),
+    "서비스 붙이기를 마쳤어요",
   );
+  for (const tool of ["task_delete", "connector_attach"])
+    for (const running of [true, false])
+      assert.doesNotMatch(
+        toolLabel(`mcp__fos_assistant__${tool}`, running),
+        /승인/,
+      );
 });
 
 test("agent_delegate 는 맡은 에이전트 이름을 알면 그 이름에게 맡기는 말이고, 모르면 「다른 에이전트」 다", () => {
