@@ -78,6 +78,12 @@ class McpBrowserActPlanTest {
         assertThat(reply).contains("payment_handoff_refused", "사용자가 결제를 그만뒀다", "같은 주문서를 다시 넘기지 않는다")
             .doesNotContain("payment_handoff_required");
         Mockito.verify(handoffs).open(Mockito.anyLong(), Mockito.anyLong(), Mockito.eq("TAB1"), Mockito.any(), Mockito.isNull());
+
+        Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.eq("TAB2"), Mockito.any(), Mockito.isNull()))
+            .thenReturn(new PaymentHandoffs.Opened(false, "대화를 찾지 못했다."));
+        String unrelatedRefusal = String.valueOf(plan.unexpectedOrder(caller(7L), "TAB2", new PurchaseActOutcome(false, Map.of("done", true)), false));
+
+        assertThat(unrelatedRefusal).contains("대화를 찾지 못했다.").doesNotContain("구매를 끝내고 같은 주문서를 다시 넘기지 않는다");
     }
 
 

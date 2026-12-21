@@ -27,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
  * @param followUpId 할 일로 내렸으면 그 할 일 번호. 할 일이 열린 동안 남는다
  * @param choice 마지막 선택으로 구매할 때 제출한 시도와 금액. 이전 결제 방식이면 null
  * @param deferredOnce 한 번이라도 할 일로 내렸는가. 맡긴 일 카드가 묶음의 끝 상태를 따를지 정한다
- * @param stoppedAt 그만둔 시각. {@code STOPPED} 상태에만 있으며 이전 데이터에는 없을 수 있다
+ * @param stoppedAt 그만둔 시각. 상태 JSON 에 기록하며 구매 일치는 질문 번호로 확인한다. 이전 데이터에는 없을 수 있다
  */
 public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, PaymentSheet orderSheet, PaymentSheet sheet, Long attemptActionId,
     boolean retried, PaymentPhase phase, PaymentEntry checkFrom, boolean reapprovalCard, Lookup lookup, int wrapClicks, boolean resumed,
