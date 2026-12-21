@@ -118,7 +118,7 @@ export function startChatStream(body: unknown): Promise<Response> {
 }
 
 /** 마지막 답을 다시 만들고 그 답을 SSE 로 받는다. */
-export function regenerateLatestAnswer(
+export function retryUnansweredQuestion(
   conversationId: string,
 ): Promise<Response> {
   return fetch(`${conversationPath(conversationId)}/regenerate`, {
