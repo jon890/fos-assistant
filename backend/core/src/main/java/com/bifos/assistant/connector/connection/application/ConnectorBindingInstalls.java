@@ -6,7 +6,6 @@ import com.bifos.assistant.connector.connection.infra.ConnectorRelayTokens;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.connector.connection.config.ConnectorBindingProperties;
-import com.bifos.assistant.browser.application.BrowserGatewayTokens;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
 import com.bifos.assistant.connector.connection.application.dto.CycleStep;
 import com.bifos.assistant.connector.connection.domain.type.CyclePhase;
@@ -58,7 +57,6 @@ public class ConnectorBindingInstalls {
 
     private final HermesConnectorClient connector;
     private final ConnectorBindingProperties properties;
-    private final BrowserGatewayTokens tokens;
     private final ConnectorSecretStore secrets;
     private final ConnectorRelayTokens relays;
     private final LiveProperties<BrowserProperties> browser;
@@ -85,18 +83,18 @@ public class ConnectorBindingInstalls {
         BindValues values = bindValues(attempt);
         if (values != null) {
             return connector.bindConnector(attempt.profile(), attempt.connectorId(), attempt.vault(),
-                attempt.sandboxOwner(), attempt.ownerBrowser(), guard(attempt), attempt.cycleStep() == CycleStep.OFF, values);
+                attempt.sandboxOwner(), guard(attempt), attempt.cycleStep() == CycleStep.OFF, values);
         }
         if (attempt.cycleStep() == CycleStep.OFF) {
             return connector.bindConnector(attempt.profile(), attempt.connectorId(), attempt.vault(),
-                attempt.sandboxOwner(), attempt.ownerBrowser(), guard(attempt), true);
+                attempt.sandboxOwner(), guard(attempt), true);
         }
         if (attempt.guardProtocol() != null) {
             return connector.bindConnector(attempt.profile(), attempt.connectorId(), attempt.vault(),
-                attempt.sandboxOwner(), attempt.ownerBrowser(), guard(attempt));
+                attempt.sandboxOwner(), guard(attempt));
         }
         return connector.bindConnector(attempt.profile(), attempt.connectorId(), attempt.vault(),
-            attempt.sandboxOwner(), attempt.ownerBrowser());
+            attempt.sandboxOwner());
     }
 
 
@@ -137,17 +135,6 @@ public class ConnectorBindingInstalls {
     /** 재시작이 필요한 까닭이 그 서버만 껐다 켜서 풀리는 것뿐이고 바인딩이 아직 재시작 대기가 아닌가. */
     private static boolean needsCycle(InstallResult installed, boolean restartWaiting) {
         return installed.restartRequired() && installed.cycleAvailable() && !installed.pluginUpdated() && !restartWaiting;
-    }
-
-
-    /**
-     * 바인딩 설치에 실을 브라우저 중계 주소다. 사용자 브라우저를 쓰지 않는 커넥터는 null 이라 본문에 키가 없다.
-     *
-     * <p>주소에는 그 바인딩의 표식이 들어간다. 같은 바인딩은 늘 같은 주소라 다시 설치해도 서버 정의가 바뀌지 않는다. 중계가 꺼졌으면
-     * 빈 값이다. 설치는 막지 않고 커넥터가 브라우저에 닿지 못한다고 답한다(ADR-20261008 / browser-gateway-token).
-     */
-    String ownerBrowser(ConnectorBinding binding, ConnectorManifest manifest) {
-        return manifest.ownerBrowser() ? tokens.bindingAddress(binding.id()).orElse("") : null;
     }
 
 

@@ -18,7 +18,7 @@ flowchart TD
   card[답 안의 브라우저 카드]:::web
   screen[카드를 누르면 그 탭을 카드 자리 원격 화면으로 연다]:::web
   takeover[직접 할게요로 사람이 브라우저를 쥔다]:::cp
-  refuse[잠긴 동안 중계와 승인 실행을 거절한다]:::cp
+  refuse[잠긴 동안 비서의 조작과 승인 실행을 거절한다]:::cp
   giveback[돌려주기로 잠금을 풀고 멈춘 단계부터 이어 간다]:::web
   approve[브라우저를 쓰는 플러그인의 승인 줄을 승인한다]:::web
   boot{ConnectorApprovalBrowser 가 브라우저를 켰나}:::cp
@@ -59,7 +59,7 @@ flowchart TD
 ## 멈춤과 실패
 
 - 승인할 때 브라우저를 켜지 못하면 줄을 그대로 두고 다시 승인하게 한다.
-- 사람이 쥔 동안 에이전트의 중계 요청은 423 과 close code 4423 으로, 브라우저를 쓰는 승인은 `CONNECTOR_BROWSER_HELD` 로 거절한다.
+- 사람이 쥔 동안 비서의 화면 조작을 막는다. 브라우저를 쓰는 승인은 `CONNECTOR_BROWSER_HELD`로 거절한다.
 - 다시 로그인을 못 하면 로그인 카드로 사람을 기다린다.
 - 기다림을 묻다 실패하면 그 점검에서는 브라우저를 끄지 않는다.
 

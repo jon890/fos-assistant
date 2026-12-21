@@ -45,7 +45,6 @@ import tools.jackson.databind.ObjectMapper;
 @Slf4j
 public class ControlPlaneJwtFilter extends OncePerRequestFilter {
     private static final String BEARER = "Bearer ";
-    private static final String BROWSER_GATEWAY_PREFIX = "/internal/browser-gateway/";
     private static final String DEPLOY_INTAKE_PREFIX = "/internal/ops/deploy-intake/";
     private static final String CONNECTOR_RELAY_PREFIX = "/internal/connector-relay/";
     private static final String CONNECTOR_TOKEN_PREFIX = "/internal/connector-token/";
@@ -59,8 +58,7 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
      * 사용자가 없는 시점에 돌므로 여기를 지나면 안 된다. 이 필터는 토큰을 받으면 그 자리에서
      * {@code app_user} 를 만들고, 그러면 허용되지 않은 주소로도 사용자가 생긴다. 그 경로는 토큰을
      * 스스로 검사한다.
-     * {@code /internal/browser-gateway/} 아래는 커넥터가 부르는 브라우저 중계이고, 경로에 든 접근 표식이 인증이다. 하위 경로가 많아
-     * 접두사로 건너뛴다. {@code /internal/connector-token/} 아래는 단추로 연결한 플러그인이 부르는 토큰 통로이고 같은 까닭으로 건너뛴다.
+     * {@code /internal/connector-token/} 아래는 플러그인 토큰 경로라 별도로 인증한다.
      *
      * <p>꺼진 사용자를 401 로 거절하는 판정도 이 경로들에는 걸리지 않는다. 그 밖의 경로는
      * {@code permitAll} 이어도 이 필터가 막는다.
@@ -123,7 +121,6 @@ public class ControlPlaneJwtFilter extends OncePerRequestFilter {
             || uri.startsWith(DEPLOY_INTAKE_PREFIX)
             // 원격 플러그인의 Control Plane 중계다. 경로의 서명한 표식이 바인딩을 정한다.
             || uri.startsWith(CONNECTOR_RELAY_PREFIX)
-            || uri.startsWith(BROWSER_GATEWAY_PREFIX)
             || uri.startsWith(CONNECTOR_TOKEN_PREFIX);
     }
 
