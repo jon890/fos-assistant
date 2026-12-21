@@ -9,6 +9,7 @@ const STEER_MARK = " [[judge:steer]]";
 /** 순수한 중지와, 멈춘 뒤 이어서 할 요청이 있는 중지 표식이다 */
 const STOP_MARK = " [[judge:stop]]";
 const STOP_THEN_MARK = " [[judge:stop+]]";
+const STOP_PROBE = "중지 화면 검사";
 const MID_TURN_PATH = `${CONTROL_PLANE_BASE_URL}/api/v1/test-support/mid-turn/me`;
 
 async function testToken(): Promise<string> {
@@ -43,14 +44,15 @@ function messageBox(page: Page) {
   return page.getByRole("textbox", { name: "메시지" });
 }
 
-/** 끼운 글을 받는 실행을 붙잡아 둔 채 대화를 연다. 답이 도는 동안의 글을 보내려는 준비다 */
-async function beginHeldSteerTurn(
+/** 답이 도는 동안의 글을 보내기 위해 실행을 붙잡아 둔 채 대화를 연다. */
+async function beginHeldTurn(
   page: Page,
   hermes: { holdNextRun(): Promise<void>; waitForHeldRun(): Promise<void> },
+  input = STEER_PROBE,
 ) {
   await hermes.holdNextRun();
   await page.goto("/");
-  await messageBox(page).fill(STEER_PROBE);
+  await messageBox(page).fill(input);
   await composer(page).getByRole("button", { name: "보내기" }).click();
   await hermes.waitForHeldRun();
   await expect(page).toHaveURL(CONVERSATION_URL);
@@ -88,7 +90,7 @@ test("답이 도는 중 방향 바꾸기로 판단한 입력창 글은 그 답 �
   page,
   hermes,
 }) => {
-  await beginHeldSteerTurn(page, hermes);
+  await beginHeldTurn(page, hermes);
 
   const text = `창가로${STEER_MARK}`;
   await sendText(page, text);
@@ -133,7 +135,7 @@ test("새 요청으로 판단한 글은 「답이 끝나면 할게요」 대기 
   page,
   hermes,
 }) => {
-  await beginHeldSteerTurn(page, hermes);
+  await beginHeldTurn(page, hermes);
 
   await sendText(page, "검정으로 바꿔 줘");
   const queued = page
@@ -167,7 +169,7 @@ test("「지금 반영」 을 누르기 전에 답이 끝나면 단추는 사라
   page,
   hermes,
 }) => {
-  await beginHeldSteerTurn(page, hermes);
+  await beginHeldTurn(page, hermes);
 
   await sendText(page, "내일 날씨는?");
   await expect(page.getByTestId("queued-line")).toContainText(
@@ -193,7 +195,11 @@ test("순수한 중지로 판단한 글은 답을 멈추고 멈춘 답 아래에
   page,
   hermes,
 }) => {
-  await beginHeldSteerTurn(page, hermes);
+  // 중지할 때 실제 받은 답 조각이 남는 상황을 검사한다.
+  await beginHeldTurn(page, hermes, STOP_PROBE);
+  await expect(page.getByTestId("assistant-message")).toContainText(
+    "화면에서만",
+  );
 
   const text = `그만해${STOP_MARK}`;
   await sendText(page, text);
@@ -209,7 +215,7 @@ test("순수한 중지로 판단한 글은 답을 멈추고 멈춘 답 아래에
   // 비서에게 보내지 않은 글이라 마지막 줄이어도 「답을 받지 못했어요」 와 「다시 시도」 를 그리지 않는다.
   await expect(page.getByTestId("no-answer")).toHaveCount(0);
   const expected = [
-    `user-message:${STEER_PROBE}`,
+    `user-message:${STOP_PROBE}`,
     expect.stringMatching(/^assistant-message:/),
     `user-message:${text}`,
   ];
@@ -225,7 +231,11 @@ test("멈춘 뒤 할 요청이 있는 중지 글은 답을 멈추고 그 글로 
   page,
   hermes,
 }) => {
-  await beginHeldSteerTurn(page, hermes);
+  // 중지할 때 실제 받은 답 조각이 남는 상황을 검사한다.
+  await beginHeldTurn(page, hermes, STOP_PROBE);
+  await expect(page.getByTestId("assistant-message")).toContainText(
+    "화면에서만",
+  );
 
   const text = `그만하고 대신 노트북 찾아 줘${STOP_THEN_MARK}`;
   await sendText(page, text);
@@ -242,7 +252,7 @@ test("멈춘 뒤 할 요청이 있는 중지 글은 답을 멈추고 그 글로 
   await page.reload();
   await expect(row.getByTestId("part-line")).toHaveText("멈췄어요");
   expect(await rowOrder(page)).toEqual([
-    `user-message:${STEER_PROBE}`,
+    `user-message:${STOP_PROBE}`,
     expect.stringMatching(/^assistant-message:/),
     `user-message:${text}`,
     expect.stringMatching(/^assistant-message:/),
@@ -254,7 +264,7 @@ test("판단 한 줄은 같은 대화를 연 다른 창에도 같은 말풍선 �
   context,
   hermes,
 }) => {
-  await beginHeldSteerTurn(page, hermes);
+  await beginHeldTurn(page, hermes);
   const other = await context.newPage();
   await other.goto(page.url());
   await expect(other.getByTestId("user-message")).toHaveCount(1);
