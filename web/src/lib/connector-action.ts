@@ -323,15 +323,15 @@ export type ConnectorActionCallResult<T> =
 
 async function call<T>(
   path: string,
-  init?: { method: string; body?: unknown },
+  init?: { method: string; body?: unknown; headers?: Record<string, string> },
 ): Promise<ConnectorActionCallResult<T>> {
   try {
     const response = await fetch(path, {
       method: init?.method,
       headers:
         init?.body === undefined
-          ? undefined
-          : { "Content-Type": "application/json" },
+          ? init?.headers
+          : { ...init.headers, "Content-Type": "application/json" },
       body: init?.body === undefined ? undefined : JSON.stringify(init.body),
       cache: "no-store",
     });
