@@ -524,6 +524,18 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     ]);
     return proof.length > 2048 ? "blocked" : type + ":" + proof;
   };
+  // 같은 문서의 격리 공간에 직전 읽기의 단추 이름과 개수만 둔다. 선택자 엔진은 별도 공간이라 명령에서 받는다.
+  const reading = !command || command.op === "read";
+  const ordinary = !purchaseAssigned && !paymentScreen && !authentication;
+  const remembered = !ordinary
+    ? new Map()
+    : reading
+      ? (globalThis.fosClickNames ?? new Map())
+      : new Map(command.clickKey ? [[command.label, command.seen.same]] : []);
+  const counts = new Map();
+  const incomplete = new Set();
+  const replaceable = [];
+  const retained = [];
   for (const el of document.querySelectorAll(selector)) {
     // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
     if (
@@ -533,18 +545,20 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     )
       continue;
     if (!visible(el)) continue;
-    if (seen >= MAX_REF || payments + others >= MAX_HUMAN_EXTRA) {
+    if (
+      seen >= MAX_REF ||
+      (!remembered.size && payments + others >= MAX_HUMAN_EXTRA)
+    ) {
       more = true;
+      if (seen >= MAX_REF) for (const name of remembered) incomplete.add(name);
       break;
     }
     seen++;
     const kind = kindOf(el);
     const past = seen > MAX_ELEMENTS;
     // 상한 뒤에는 누를 단추와 링크만 본다. 이름 계산을 줄인다
-    if (past && kind !== "button" && kind !== "link") {
-      more = true;
-      continue;
-    }
+    if (past) more = true;
+    if (past && kind !== "button" && kind !== "link") continue;
     const label = labelOf(el, kind);
     // 결제 화면의 확정 단추에만 까닭 payment 를 붙인다. 값 이름은 앞 버전의 Control Plane 과 맞추려고 그대로 둔다
     const reason = keypad.has(el)
@@ -556,14 +570,27 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         transferAction(el)
           ? "payment"
           : null);
-    if (past) {
-      more = true;
+    const candidate = kind === "button" && remembered.has(label);
+    if (candidate) {
+      const count = (counts.get(label) ?? 0) + 1;
+      counts.set(label, count);
+      if (count > remembered.get(label)) incomplete.add(label);
+    }
+    const purchase =
+      !reason &&
+      !paymentScreen &&
+      (kind === "button" || kind === "link") &&
+      PURCHASE_HINT.test(label);
+    const retain = past && candidate && !reason && !purchase;
+    if (
+      retain &&
+      (incomplete.has(label) || retained.length >= replaceable.length)
+    ) {
+      incomplete.add(label);
+      continue;
+    }
+    if (past && !retain) {
       // 구매를 맡긴 탭이 긴 목록 뒤의 구매하기, 바로구매를 누를 수 있게 결제 단추 몫에서 자리를 나눠 쓴다
-      const purchase =
-        !reason &&
-        !paymentScreen &&
-        (kind === "button" || kind === "link") &&
-        PURCHASE_HINT.test(label);
       if (!reason && !purchase) continue;
       const paymentCandidate = purchase || reason === "payment";
       if (
@@ -571,8 +598,10 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
           ? payments >= MAX_PAYMENT_EXTRA &&
             others >= MAX_HUMAN_EXTRA - MAX_PAYMENT_EXTRA
           : others >= MAX_HUMAN_EXTRA - MAX_PAYMENT_EXTRA
-      )
+      ) {
+        if (candidate) incomplete.add(label);
         continue;
+      }
       if (paymentCandidate && payments < MAX_PAYMENT_EXTRA) payments++;
       else others++;
     }
@@ -664,6 +693,19 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         neighbor(el.previousSibling),
         neighbor(el.nextSibling),
       ];
+      // 펼침 단추 옆의 입력칸은 값 대신 이름표만 본다.
+      if (!nearby.some(Boolean)) {
+        for (const side of ["previousElementSibling", "nextElementSibling"]) {
+          let field = el[side];
+          while (field && !visible(field)) field = field[side];
+          if (!field?.matches("input,select,textarea")) continue;
+          const fieldKind = kindOf(field);
+          if (fieldKind === "button") continue;
+          const name = labelOf(field, fieldKind);
+          if (name && !reasonOf(field, fieldKind, name))
+            nearby.push(["field", side, name]);
+        }
+      }
       if (!nearby.some(Boolean))
         nearby.push(neighbor(el.parentElement?.previousElementSibling));
       if (nearby.some(Boolean)) {
@@ -676,8 +718,39 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         ]);
       }
     }
+    if (retain) {
+      retained.push({ row, el });
+      continue;
+    }
+    if (!past && (!candidate || incomplete.has(label)) && !reason && !purchase)
+      replaceable.push(elements.length);
     elements.push(row);
     nodes.push(el);
+  }
+  // 사람 몫과 구매 준비 요소를 그대로 두고 일반 목록의 뒤쪽부터 자리를 낸다.
+  for (const { row, el } of retained) {
+    const index = replaceable.pop();
+    elements.splice(index, 1);
+    nodes.splice(index, 1);
+    elements.splice(MAX_ELEMENTS - 1, 0, row);
+    nodes.splice(MAX_ELEMENTS - 1, 0, el);
+  }
+  for (const row of elements) {
+    if (row.kind === "button" && incomplete.has(row.label)) {
+      row.disabled = true;
+      delete row.click_key;
+    }
+  }
+  if (reading) {
+    const names = new Map();
+    for (const row of elements) {
+      if (row.click_key) names.set(row.label, 0);
+    }
+    for (const row of elements) {
+      if (row.kind === "button" && names.has(row.label))
+        names.set(row.label, names.get(row.label) + 1);
+    }
+    globalThis.fosClickNames = names;
   }
   if (command && command.op !== "read") {
     let index = elements.findIndex((row) => row.ref === command.ref);

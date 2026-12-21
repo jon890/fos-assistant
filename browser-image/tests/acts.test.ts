@@ -1305,6 +1305,105 @@ test("카드로 허락한 일반 입력도 다음 단계 전에 인증 화면이
 });
 
 test(
+  "격리 Chromium에서 글이 없는 펼침 단추가 읽기 범위 밖으로 밀려도 옆 입력칸 이름으로 찾고 동명 후보가 늘면 거절한다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium, selectors } = await import("playwright-core");
+    const engine = "fosoverflow";
+    await selectors.register(
+      engine,
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({ offline: true });
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: `<main></main><section><input readonly placeholder="사이즈"><button hidden>닫기</button><button aria-label="펼치기" onclick="this.dataset.open='yes'">▼</button></section>`,
+        }),
+      );
+      const page = await context.newPage();
+      await page.goto(URL_NOW);
+      const session = await context.newCDPSession(page);
+      const before = (await playwrightDriver(page, session, engine).read()) as {
+        document: string;
+        elements: { ref: string; click_key: string }[];
+      };
+      await session.detach();
+      const item = before.elements[1];
+      assert.ok(item.click_key);
+      const act = parseAct({
+        documentUrl: URL_NOW,
+        document: before.document,
+        steps: [
+          {
+            ...sizeClick,
+            target: target(item.ref, "button", "펼치기", {
+              clickMatch: { key: item.click_key, names: 1 },
+            }),
+          },
+        ],
+      });
+      assert.ok(act);
+      const driver = playwrightDriver(
+        page,
+        await context.newCDPSession(page),
+        engine,
+      );
+      await page.locator("main").evaluate((node) => {
+        node.innerHTML =
+          "<button>추천</button>".repeat(752) + "<button>구매하기</button>";
+      });
+      const now = screenRows(await driver.read(), publicUrl);
+      assert.ok(
+        now.some((row) => row.ref === "e753" && row.label === "구매하기"),
+      );
+      assert.equal(
+        now.find((row) => row.ref === "e755")?.clickKey,
+        item.click_key,
+      );
+      const button = page.locator("section button:visible");
+      await page
+        .locator("input")
+        .evaluate((el) => el.setAttribute("placeholder", "색상"));
+      await assert.rejects(run(driver, act), /page_changed/);
+      await page
+        .locator("input")
+        .evaluate((el) => el.setAttribute("placeholder", "사이즈"));
+      await page.locator("main").evaluate((node) => {
+        node.innerHTML =
+          "<button>추천</button>".repeat(148) +
+          '<input type="password" placeholder="비밀번호"><button>구매하기</button>' +
+          "<button>추천</button>".repeat(603);
+      });
+      const protectedRows = screenRows(await driver.read(), publicUrl);
+      assert.ok(protectedRows.some((row) => row.ref === "e149" && row.human));
+      assert.ok(
+        protectedRows.some(
+          (row) => row.ref === "e150" && row.label === "구매하기",
+        ),
+      );
+      assert.equal((await run(driver, act)).done, 1);
+      assert.equal(await button.getAttribute("data-open"), "yes");
+      await button.evaluate((el) => el.removeAttribute("data-open"));
+      await page
+        .locator("section")
+        .evaluate((el) =>
+          el.insertAdjacentHTML("afterend", "<button>펼치기</button>"),
+        );
+      await assert.rejects(run(driver, act), /page_changed/);
+      assert.equal(await button.getAttribute("data-open"), null);
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
   "격리 Chromium에서 같은 번호면 주변 글이 바뀌어도 누르고 번호가 밀리면 주변 글로 다시 찾는다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
