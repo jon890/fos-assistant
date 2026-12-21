@@ -578,6 +578,7 @@ class ProviderLoginsTest {
     void providerPopupReturningToSiteKeepsSiteHost() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
+        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(POPUP);
         onFormSubmit = () -> {
             pages.put(POPUP, page(SITE_LOGIN, List.of("username", "password"), List.of()));
             replaceTarget(POPUP, SITE_LOGIN);
@@ -586,13 +587,13 @@ class ProviderLoginsTest {
             logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
         assertThat(returned.tab()).isEqualTo(POPUP);
         assertThat(returned.step()).isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(POPUP);
+        verify(watcher, times(2)).watch(eq(OWNER), any(), any());
+        captured.accept(values("username", "site-user", "password", "site-secret"));
 
-        onFormSubmit = () -> {
-            pages.put(POPUP, page(SITE_HOME, List.of(), List.of()));
-            replaceTarget(POPUP, SITE_HOME);
-        };
-        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
-            logins.submit(OWNER, KEY, "STUCK", values("username", "site-user", "password", "site-secret")));
+        pages.put(POPUP, page(SITE_HOME, List.of(), List.of()));
+        replaceTarget(POPUP, SITE_HOME);
+        LoginCardState done = logins.done(OWNER, KEY);
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
@@ -650,6 +651,29 @@ class ProviderLoginsTest {
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(typed).containsExactly(POPUP + ":" + USER, POPUP + ":" + SECRET, LOGIN_TAB + ":site-user", LOGIN_TAB + ":site-secret");
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
+    }
+
+
+    @Test
+    @DisplayName("사이트에서 비밀번호만 남으면 제공자 아이디를 원래 사이트 값에 섞지 않는다")
+    void sitePasswordOnlyDoesNotReuseProviderUsername() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("password"), List.of()));
+        };
+        LoginCardState pending = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+        assertThat(pending.fields()).containsExactly("password");
+
+        onFormSubmit = this::loginTabReturns;
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("password", "site-secret")));
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+        verify(saved, never()).save(eq(OWNER), eq("example.com"), anyString(), any(), any());
     }
 
 

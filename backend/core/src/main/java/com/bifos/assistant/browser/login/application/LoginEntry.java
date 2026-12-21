@@ -98,6 +98,7 @@ final class LoginEntry {
     volatile String notice;
     /** 원격 화면의 제출 감지를 멈추는 것이다. 걸지 않았으면 null 이다. */
     Runnable watch;
+    LoginTab watchTab;
     /**
      * 사람이 원격 화면을 쥔 동안이다. 그동안 서버는 화면의 단추나 선택을 스스로 누르지 않는다(login-keep 스펙 REQ4). 「다 했어요」 로 화면을 돌려주거나 사람이
      * 카드로 돌아와 값을 넣거나 단추를 누르면 풀린다.

@@ -22,6 +22,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Clock;
+import java.util.Arrays;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -355,6 +356,15 @@ public class BrowserLogins {
                         Optional.ofNullable(previous).ifPresent(LoginCredentials::wipe);
                         entry.provider.accountValues = new LoginCredentials(username, password);
                         entry.provider.accountSaveable = !entry.newPassword && username.length > 0 && password.length > 0;
+                        if (entry.username != null) {
+                            Arrays.fill(entry.username, (byte)0);
+                        }
+                        if (entry.password != null) {
+                            Arrays.fill(entry.password, (byte)0);
+                        }
+                        entry.username = null;
+                        entry.password = null;
+                        entry.passwordFromHeld = false;
                     }
                 }
                 // 글 없이 돌아옴을 알아보는 데 쓰고, 새 값이라 앞서 확인 안 됨으로 저장한 표시는 이 값의 것이 아니다
@@ -489,8 +499,14 @@ public class BrowserLogins {
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
             }
             entry.screenHeld = true;
-            if (entry.watch == null) {
-                entry.watch = watcher.watch(userId, entry.working(), values -> entry.capture(values, clock.instant()));
+            LoginTab working = entry.working();
+            if (entry.watch == null || entry.watchTab == null || !entry.watchTab.tab().equals(working.tab())
+                || !entry.watchTab.loginHost().equals(working.loginHost())) {
+                if (entry.watch != null) {
+                    entry.watch.run();
+                }
+                entry.watch = watcher.watch(userId, working, values -> entry.capture(values, clock.instant()));
+                entry.watchTab = working;
                 keepBeforeScreen(entry);
             }
             // 제출 감지는 값을 넣는 탭에 걸고, 화면은 간편 로그인이 원래 사이트로 돌아왔으면 그 사이트 탭을 보인다
