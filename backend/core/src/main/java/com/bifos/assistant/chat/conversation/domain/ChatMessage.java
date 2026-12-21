@@ -138,14 +138,12 @@ public class ChatMessage {
         String content,
         Long senderUserId,
         Long executionId,
-        Long replacesMessageId,
         Instant now) {
         this.conversationId = conversationId;
         this.role = role;
         this.storedContent = content;
         this.senderUserId = senderUserId;
         this.executionId = executionId;
-        this.replacesMessageId = replacesMessageId;
         this.createdAt = now;
     }
 
@@ -205,7 +203,7 @@ public class ChatMessage {
 
 
     public static ChatMessage fromUser(Long conversationId, Long senderUserId, String content, Instant now) {
-        return new ChatMessage(conversationId, MessageRole.USER, content, senderUserId, null, null, now);
+        return new ChatMessage(conversationId, MessageRole.USER, content, senderUserId, null, now);
     }
 
 
@@ -222,7 +220,7 @@ public class ChatMessage {
         SteerState state,
         SteerChild child,
         Instant now) {
-        ChatMessage message = new ChatMessage(conversationId, MessageRole.USER, content, senderUserId, null, null, now);
+        ChatMessage message = new ChatMessage(conversationId, MessageRole.USER, content, senderUserId, null, now);
         message.steerState = state;
         message.steerExecutionId = steerExecutionId;
         message.steerChild = child;
@@ -270,13 +268,13 @@ public class ChatMessage {
 
 
     public static ChatMessage fromAssistant(Long conversationId, String content, Long executionId, Instant now) {
-        return new ChatMessage(conversationId, MessageRole.ASSISTANT, content, null, executionId, null, now);
+        return new ChatMessage(conversationId, MessageRole.ASSISTANT, content, null, executionId, now);
     }
 
 
     /** Control Plane 이 적는 메시지다. 보낸 사용자도, 만든 실행도, 대신한 메시지도 없다. */
     public static ChatMessage fromSystem(Long conversationId, String content, Instant now) {
-        return new ChatMessage(conversationId, MessageRole.SYSTEM, content, null, null, null, now);
+        return new ChatMessage(conversationId, MessageRole.SYSTEM, content, null, null, now);
     }
 
 
@@ -285,12 +283,5 @@ public class ChatMessage {
         ChatMessage message = fromSystem(conversationId, content, now);
         message.notificationId = notificationId;
         return message;
-    }
-
-
-    public static ChatMessage regeneratedAnswer(
-        Long conversationId, String content, Long executionId, Long replacesMessageId, Instant now) {
-        return new ChatMessage(
-            conversationId, MessageRole.ASSISTANT, content, null, executionId, replacesMessageId, now);
     }
 }

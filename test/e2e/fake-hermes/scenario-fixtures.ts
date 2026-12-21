@@ -149,9 +149,6 @@ export function acceptsSteer(input: string): boolean {
   return input === STEER_PROBE || input === STEER_UNREAD_PROBE;
 }
 
-/** 답 중 글 판정 전용 profile 이다. Control Plane 설정 `assistant.chat.mid-turn.judge-profile` 의 기본값과 같다. */
-export const JUDGE_PROFILE = "fos-mid-turn-judge";
-
 /**
  * 판정 profile 실행의 답이다. 판단 입력의 마지막 「## 새 글」 끝에 붙은 검사 표식으로 정한다(답 중 글 판단 설계 「검증 전략」).
  * 표식이 없으면 새 요청(`new`)이다. `[[judge:fail]]` 이면 판단 실행이 실패한다(undefined).

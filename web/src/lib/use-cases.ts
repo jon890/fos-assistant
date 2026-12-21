@@ -1,5 +1,5 @@
 /**
- * 맡길 일 탭의 템플릿 카드다(single-chat-ui design 「사용 사례」, task-catalog design 「시작 글과 비서의 지시」). 묶음을 정하는 API 는 Control Plane 의 `GET /api/v1/use-cases`
+ * 할 일 화면 「추천」 탭과 연결 화면 예시의 템플릿 카드다(single-chat-ui design 「사용 사례」, task-catalog design 「시작 글과 비서의 지시」). 묶음을 정하는 API 는 Control Plane 의 `GET /api/v1/use-cases`
  * 다. Node 테스트가 읽는 런타임 모듈이라 다른 모듈을 import 하지 않는다(rule-59).
  */
 import type { components } from "@/lib/contracts/generated/control-plane";
@@ -20,6 +20,9 @@ export type UseCaseCard = {
   /** 상세 창의 「이렇게 할게요」 단계다. 번호 없이 오고, 선언하지 않은 사례는 빈 배열이다 */
   steps: string[];
 };
+
+/** 템플릿 상세 창의 단추다. 「시작하기」, 「연결하기」, 단추 없는 안내 한 줄(연결을 마치면 맡길 수 있다) 가운데 하나다 */
+export type TemplateAction = "start" | "connect" | "wait";
 
 /** 위 묶음은 지금 쓸 수 있는 사례, 아래 묶음은 연결하면 쓸 수 있는 사례다 */
 export type UseCases = {

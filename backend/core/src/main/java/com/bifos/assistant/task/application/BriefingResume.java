@@ -49,7 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 브리핑 답의 [이어 하기] 다(docs/features/proactive/resume-yesterday/design.md 의 「이어 하기 API(PR2)」, 「다시 시키기(PR2)」, 「실패와 일관성」).
  *
  * <p>판정은 잠금 밖에서 한다(CDP 를 부를 수 있다). 다시 시킬 때만 요청자의 사용자 줄과 브리핑 줄을 차례로 잠그고 다시 판정해 표시({@code resumedAt},
- * {@code released})를 전용 update 로 적고 바로 커밋한다(rule-68). 누른 표시를 적는 곳은 포트 {@link ResumeMarks} 로 빼 맡길 일 탭의 [이어 하기] 도
+ * {@code released})를 전용 update 로 적고 바로 커밋한다(rule-68). 누른 표시를 적는 곳은 포트 {@link ResumeMarks} 로 빼 할 일 보드 대기 카드의 [이어 하기] 도
  * 같은 흐름을 쓴다(docs/features/agent/task-catalog/design.md 의 「이어 하기(PR3)」). 같은 항목을 두 번 눌러도 잠금 안에서 표시를 본 두 번째 요청은 다시 시키지 않는다. 넘기기 닫기와 대기 줄 넣기는
  * 커밋 뒤에 한다. 닫거나 그만두는 데 성공한 멈춤의 열쇠만 성공한 뒤 같은 방식으로 {@code released} 에 적는다. 넣기 전에 실패하거나 대기 글을 취소하면 표시를
  * 비워 다시 누를 수 있게 한다. 놓은 열쇠는 남긴다.
@@ -155,7 +155,7 @@ public class BriefingResume {
 
 
     /**
-     * 그 표시 저장소의 일을 이어 한다. 맡길 일 탭의 [이어 하기] 도 이 흐름을 쓴다(docs/features/agent/task-catalog/design.md 의 「이어 하기(PR3)」).
+     * 그 표시 저장소의 일을 이어 한다. 할 일 보드 대기 카드의 [이어 하기] 도 이 흐름을 쓴다(docs/features/agent/task-catalog/design.md 의 「이어 하기(PR3)」).
      *
      * @throws ApiException 대기 줄이 가득 찼으면 {@code PENDING_QUEUE_FULL}, 넣기 전에 실패하면 {@code INTERNAL_ERROR}
      */

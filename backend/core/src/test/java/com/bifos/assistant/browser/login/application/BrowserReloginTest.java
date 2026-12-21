@@ -593,15 +593,14 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("사이트가 자체 아이디를 거부하거나 입력 칸으로 되돌아오면 기억하지 않은 제공자는 누르지 않는다")
-    void rejectedAndReturnedDoNotTryUnchosenProvider() {
+    @DisplayName("사이트가 자체 아이디를 거부하면 기억하지 않은 제공자는 누르지 않는다")
+    void rejectedDoesNotTryUnchosenProvider() {
         stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
         when(fill.result(eq(OWNER), eq("naver.com"), any())).thenAnswer(call -> switch (call.<Judged>getArgument(2).step()) {
             case REJECTED -> SavedLoginReason.SITE_REJECTED;
-            case RETURNED -> SavedLoginReason.SILENT_RETURN;
             default -> SavedLoginReason.NEEDS_HUMAN;
         });
-        for (LoginStep step : List.of(LoginStep.REJECTED, LoginStep.RETURNED)) {
+        for (LoginStep step : List.of(LoginStep.REJECTED)) {
             siteRow(0, LoginMethod.site());
             rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site(), 0));
             fillReturns(step);
@@ -649,17 +648,6 @@ class BrowserReloginTest {
         verify(providers).attempt(any(), any(), any(), any());
         verify(driver, never()).open(anyLong(), anyString());
         verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
-    }
-
-
-    @Test
-    @DisplayName("저장 줄이 없는 사이트에서 사람이 누른 다시 해 보기도 1시간에 3번까지만 받는다")
-    void unsavedSiteHasHourlyRetryLimit() {
-        rows.clear();
-        assertThat(relogin.countRetry(OWNER, "naver.com")).isTrue();
-        assertThat(relogin.countRetry(OWNER, "naver.com")).isTrue();
-        assertThat(relogin.countRetry(OWNER, "naver.com")).isTrue();
-        assertThat(relogin.countRetry(OWNER, "naver.com")).isFalse();
     }
 
 
@@ -751,25 +739,5 @@ class BrowserReloginTest {
 
         assertThat(result.done()).isTrue();
         verify(saved).setMethod(OWNER, "naver.com", "SITE");
-    }
-
-
-    @Test
-    @DisplayName("줄 없이 메모리에 센 시도는 그 뒤 간편 로그인으로 사이트 줄이 생겨도 1시간 3번 상한에 함께 센다")
-    void unsavedTriesCountAfterRowCreated() {
-        rows.clear();
-        rows.put("google.com", new ReloginOrder.Row(true, true, LoginMethod.site(), 0));
-        stuckJudged(withProviders(new String[] {"Google로 계속", "google.com"}));
-        providerReturns(ReloginTry.Result.STOP, LoginStep.HUMAN);
-        assertThat(relogin.countRetry(OWNER, "naver.com")).isTrue();
-        assertThat(relogin.countRetry(OWNER, "naver.com")).isTrue();
-        // 간편 로그인으로 끝나 방식만 있는 사이트 줄이 생겼다
-        rows.put("naver.com", new ReloginOrder.Row(true, false, LoginMethod.provider("Google로 계속", "Google", "google.com", List.of()).confirmedByUser(), 0));
-
-        relogin.attempt(OWNER, STUCK, 43L);
-        relogin.attempt(OWNER, STUCK, 44L);
-
-        verify(providers).attempt(any(), any(), any(), any());
-        verify(saved).record(OWNER, "naver.com", SavedLoginEvent.FAILED, SavedLoginReason.RATE_LIMITED);
     }
 }

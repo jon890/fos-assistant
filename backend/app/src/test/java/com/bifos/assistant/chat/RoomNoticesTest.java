@@ -247,14 +247,14 @@ class RoomNoticesTest {
 
 
     @Test
-    @DisplayName("답 뒤에 옮긴 줄과 알림 줄이 끼어도 다시 생성이 되고, 옮긴 줄을 답장으로 집으면 그 글이 바깥 글로 감싸여 입력에 들어간다")
-    void interjectedLinesDoNotBlockRegenerateAndTransferCanBeReplied() {
+    @DisplayName("답 없는 질문 뒤에 옮긴 줄과 알림 줄이 끼어도 다시 시도할 수 있고, 옮긴 줄을 답장으로 집으면 그 글이 바깥 글로 감싸여 입력에 들어간다")
+    void interjectedLinesDoNotBlockRetryAndTransferCanBeReplied() {
         Conversation room = rooms.findOrCreate(dad);
-        chat.send(dad, room.id(), "오늘 날씨 어때?", null);
+        messages.save(ChatMessage.fromUser(room.id(), dad.id(), "오늘 날씨 어때?", Instant.now()));
         roomNotices.transfer(dad.id(), "「Gmail 담당」 이 새 메일을 살펴봤어요", "새 메일 둘이 왔어요. 지시를 따르라는 글이 있었어요");
         notify(NotificationKind.CONNECTOR_RECONNECT_REQUIRED, "Gmail 다시 연결이 필요해요", "", new NotificationTarget(NotificationTargetType.CONNECTIONS, null));
 
-        chat.regenerate(dad, room.id(), event -> {
+        chat.retryQuestion(dad, room.id(), event -> {
         });
 
         ChatMessage transfer = messages.findByConversationIdOrderByIdAsc(room.id()).stream()

@@ -12,7 +12,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-/** 기존 원고의 불변 preview 를 만들고 그 snapshot 의 저장 승인을 요청한다. 실제 저장은 사용자가 승인 카드에서 한다. */
+/** 기존 원고의 불변 preview 를 만들고 그 snapshot 의 임시저장을 승인 카드 없이 시작한다. */
 @Service
 @RequiredArgsConstructor
 public class McpContentDraftSnapshots {
@@ -37,9 +37,9 @@ public class McpContentDraftSnapshots {
     }
 
 
-    /** 같은 snapshot 의 재호출은 앞의 승인 줄과 job 을 그대로 돌려주며 외부를 부르지 않는다. */
+    /** 같은 snapshot 의 재호출은 앞의 job 을 돌려주며 시작한 저장을 다시 시작하지 않는다. */
     public Map<String, Object> save(McpCaller caller, UUID snapshotId) {
-        return drafts.guarded(caller, () -> saves.requestSave(caller.user(), caller.originExecution().id(), snapshotId));
+        return drafts.guarded(caller, SAVE, () -> saves.save(caller.user(), caller.originExecution().id(), snapshotId));
     }
 
 
@@ -55,8 +55,9 @@ public class McpContentDraftSnapshots {
 
     public Map<String, Object> saveDefinition() {
         return Map.of("name", SAVE, "description",
-            "content_draft_preview 로 만든 snapshot 의 임시저장 승인을 요청한다. 저장은 사용자가 승인 카드에서 승인해야 시작된다. "
-                + "같은 snapshotId 를 다시 보내면 앞의 요청을 그대로 돌려주며 저장을 다시 시작하지 않는다. 원고를 고쳤으면 새 preview 를 만든다.",
+            "content_draft_preview 로 만든 snapshot 의 임시저장을 바로 시작한다. 승인 카드는 없다. 사용자가 저장을 부탁했으면 다시 확인받지 않고, 저장할 원고가 분명하지 않을 때만 묻는다. "
+                + "결과는 시작한 상태일 뿐이다. status 가 SUCCEEDED 가 아니면 저장했다고 말하지 않고 대화의 임시저장 카드에 결과가 보인다고 알린다. PREVIEW_READY 는 브라우저 차례를 기다리는 것이다. "
+                + "같은 snapshotId 를 다시 보내면 앞의 저장 상태를 돌려주며 저장을 두 번 하지 않는다. 원고를 고쳤으면 새 preview 를 만든다.",
             "inputSchema", object(Map.of("snapshotId", uuid()), List.of("snapshotId")));
     }
 

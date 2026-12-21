@@ -3,6 +3,7 @@
 - **Date**: 2026-12-04
 - **status**: `accepted`
 - **decision-type**: `domain-policy`
+- 개정 2026-12-21: 성공한 답을 다시 만드는 경로와 모델 지시를 제거했다. 답 없는 마지막 질문만 다시 시도하며, 이미 저장된 답 버전의 열람은 유지한다(사용자 결정). 아래 성공한 답의 다시 생성에 관한 결정은 당시 기록이다. 현재 동작은 [대화의 다시 시도](../features/chat/chat/flow.md#다시-시도)가 갖는다.
 - 이전 기록: [ADR-022](archive/ADR-022-답을-다시-생성하거나-메시지를-고치면-같은-session-에-새-버전으로-쌓는다.md). 사용자 메시지 수정을 없앤 결정은 [ADR-024](ADR-024-메시지-수정을-없애고-중지한-뒤-다시-보낸다.md) 가 갖는다.
 
 ### 결정
@@ -26,4 +27,4 @@
 
 - 얻는 것: Hermes 를 고치지 않고 다시 생성을 쓴다. 이전 버전이 사라지지 않는다.
 - 감당할 것: 버전마다 실행 한 번만큼 비용이 든다. 두 실행이 같은 session 에 겹치면 어느 답이 어느 질문의 것인지 모델도 모르므로 도는 실행이 있을 때는 거절한다.
-- 현재 동작: [대화 README](../features/chat/chat/README.md) 의 다시 생성 절과 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 `replaces_message_id`.
+- 현재 동작: [대화 흐름](../features/chat/chat/flow.md#다시-시도)과 [`backend/docs/data-schema.md`](../../backend/docs/data-schema.md) 의 `replaces_message_id`.

@@ -22,6 +22,12 @@ public record ChoicePayment(List<Attempt> attempts) {
         }
 
 
+        /** 이 시도로 사람이 맡긴 주문값이다. 금액 상한 검사에 쓴다. */
+        public PaymentApproval approval() {
+            return new PaymentApproval(product, options, quantity, chargeKrw, orderTotalKrw);
+        }
+
+
         public PaymentSheet sheet() {
             return new PaymentSheet(store, product, options, quantity, orderTotalKrw);
         }

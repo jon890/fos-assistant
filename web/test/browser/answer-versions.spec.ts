@@ -22,7 +22,7 @@ async function ask(
   ).toHaveCount(0, { timeout: 30_000 });
 }
 
-test("답 아래에 다시 생성 단추가 없다", async ({ page }) => {
+test("답 아래에 다시 생성 단추가 없다 @both", async ({ page }) => {
   await page.goto("/");
   await ask(page, "다시 생성 단추 없음 검사");
   const answer = page.getByTestId("assistant-message").last();
@@ -31,6 +31,9 @@ test("답 아래에 다시 생성 단추가 없다", async ({ page }) => {
   ).toBeVisible();
   await expect(
     answer.getByRole("button", { name: "답 다시 만들기" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "다시 시도", exact: true }),
   ).toHaveCount(0);
 });
 
@@ -99,7 +102,7 @@ test("새 질문을 보내는 동안 이전 turn 을 계속 보인다", async ({
     .click();
 });
 
-test("답 없는 질문을 다시 시도해 같은 질문에 답을 붙인다", async ({
+test("답 없는 질문을 다시 시도해 같은 질문에 답을 붙인다 @both", async ({
   page,
   hermes,
 }) => {

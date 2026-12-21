@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -141,7 +140,7 @@ class ConnectorGatewayRestartTest {
         ReflectionTestUtils.setField(restarts, "gatewayKnown", true);
         when(gateway.startedAt()).thenReturn(Optional.empty());
         when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
         when(connector.readConnector(anyString(), anyString()))
             .thenReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND));
@@ -183,7 +182,7 @@ class ConnectorGatewayRestartTest {
         assertThat(late.status()).isEqualTo(BindingStatus.PENDING);
         assertThat(late.restartRequired()).isTrue();
         verify(connector, times(1)).bindConnector(
-            anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            anyString(), anyString(), anyString(), anyString());
     }
 
 
@@ -212,7 +211,7 @@ class ConnectorGatewayRestartTest {
         doAnswer(invocation -> {
             clock.advance(Duration.ofSeconds(10));
             return PLUGIN_UPDATED;
-        }).when(connector).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+        }).when(connector).bindConnector(anyString(), anyString(), anyString(), anyString());
 
         Agent agent = bindWaiting();
 
@@ -262,7 +261,7 @@ class ConnectorGatewayRestartTest {
         applier.runScheduled();
 
         verify(gateway, never()).startedAt();
-        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString());
         assertThat(bindingOf(agent).restartRequired()).isTrue();
     }
 
@@ -284,7 +283,7 @@ class ConnectorGatewayRestartTest {
 
         clearInvocations(connector);
         applier.runScheduled();
-        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString());
     }
 
 
@@ -318,7 +317,7 @@ class ConnectorGatewayRestartTest {
 
         applier.runScheduled();
 
-        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString());
         assertThat(bindingOf(agent).restartRequired()).isTrue();
     }
 
@@ -340,7 +339,7 @@ class ConnectorGatewayRestartTest {
                     ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_RESTART_NOT_DONE));
         }
 
-        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString());
         ConnectorBinding after = bindingOf(agent);
         assertThat(after.restartRequired()).isTrue();
         assertThat(after.updatedAt()).isEqualTo(waiting.updatedAt());
@@ -402,7 +401,7 @@ class ConnectorGatewayRestartTest {
         assertThatThrownBy(() -> service.confirmApplied(admin, agent.code(), DEMO, waiting.restartRequiredSince()))
             .isInstanceOfSatisfying(ApiException.class,
                 ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_APPLY_SCHEDULED));
-        verify(connector, times(1)).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, times(1)).bindConnector(anyString(), anyString(), anyString(), anyString());
     }
 
 
@@ -465,7 +464,7 @@ class ConnectorGatewayRestartTest {
 
     private void stubInstall(InstallResult result) {
         doReturn(result)
-            .when(connector).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .when(connector).bindConnector(anyString(), anyString(), anyString(), anyString());
     }
 
 

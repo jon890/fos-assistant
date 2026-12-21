@@ -72,11 +72,20 @@ describe("Gmail 진단 줄", () => {
       );
       try {
         await withMcp(server, (client) =>
-          expectFailure(client, "GMAIL_UNAVAILABLE", "get_profile"),
+          expectFailure(
+            client,
+            "GMAIL_UNAVAILABLE",
+            "get_profile",
+            {},
+            status !== 302,
+          ),
         );
       } finally {
         fake.stop();
       }
+      expect(fake.seen("GET", "/gmail/profile")).toHaveLength(
+        status === 302 ? 1 : 2,
+      );
       expect(diagnostics()).toEqual([
         {
           tool: "get_profile",
@@ -98,6 +107,7 @@ describe("Gmail 진단 줄", () => {
     } finally {
       fake.stop();
     }
+    expect(fake.seen("POST", "/token")).toHaveLength(1);
     expect(diagnostics()).toEqual([
       {
         tool: "get_profile",

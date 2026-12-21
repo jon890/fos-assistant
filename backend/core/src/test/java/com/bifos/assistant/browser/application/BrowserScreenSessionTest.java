@@ -22,9 +22,7 @@ import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
-import java.time.Clock;
 import java.time.Duration;
-import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -36,20 +34,20 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class BrowserScreenSessionTest {
     private static final Target TARGET = new Target("test", URI.create("http://browser.test"));
     private static final String URL = "https://example.org/";
     private final FakeRemoteScreen remote = new FakeRemoteScreen();
-    private final BrowserAgentTabs tabs = new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC());
+    private final BrowserAgentTabs tabs = new BrowserAgentTabs();
     private final BrowserOwnership owners = mock(BrowserOwnership.class);
     private volatile BrowserOwner currentOwner;
     private final BrowserUsage usage = new BrowserUsage();
     private final RecordingScreenSink sink = new RecordingScreenSink();
-    private final BrowserCurrentScreen current = new BrowserCurrentScreen(mock(BrowserScreenLink.class));
     private Duration timeout = Duration.ofMinutes(1);
     private final BrowserScreens screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), usage, tabs, owners,
-        () -> timeout, Duration.ofMillis(25), current);
+        () -> timeout, Duration.ofMillis(25));
 
 
     @AfterEach
@@ -206,17 +204,16 @@ class BrowserScreenSessionTest {
 
 
     @Test
-    @DisplayName("주인이 바뀌면 화면 알림 전에 입력을 차단하고 바뀐 주인과 중계 탭 정보만 전달한다")
-    void refreshesOwnerAndPlugins() throws Exception {
+    @DisplayName("주인이 바뀌면 화면 알림 전에 입력을 차단하고 바뀐 주인만 전달한다")
+    void refreshesOwner() throws Exception {
         currentOwner = BrowserOwner.HUMAN;
         open(URL);
         currentOwner = BrowserOwner.AGENT;
         input(Kind.RELOAD);
         assertThat(remote.inputs("reload")).isEmpty();
-        current.pluginWindow(1L, "P", () -> true, () -> false);
-        await(() -> sink.data("owner").size() == 2 && !remote.messages("tabs").isEmpty());
+        await(() -> sink.data("owner").size() == 2);
         assertThat(sink.data("hold")).isEmpty();
-        assertThat(remote.messages("tabs").getFirst().path("pluginTabs").get(0).path("id").asString()).isEqualTo("P");
+        assertThat(remote.messages("tabs")).isEmpty();
     }
 
 
@@ -239,6 +236,28 @@ class BrowserScreenSessionTest {
         assertThat(sink.data("screen").getLast()).isEqualTo(Map.of("title", "첫 탭", "url", "https://example.com/", "attached", true, "site", "example.com"));
         assertThat(remote.inputs("navigate")).hasSize(1);
         assertThat(remote.messages("input")).extracting(m -> m.path("generation").asLong()).containsExactly(1L, 2L);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"accept", "dismiss"})
+    @DisplayName("사람 입력 전에 열린 확인 창도 첫 그림을 기다리지 않고 보이며 사람이 고른 답만 보낸다")
+    void forwardsPreexistingDialog(String action) throws Exception {
+        currentOwner = BrowserOwner.HUMAN;
+        open(null);
+        remote.emit(Map.of("type", "dialog", "generation", 1, "open", true, "kind", "confirm", "message", "선택할까요?"));
+        await(() -> !sink.data("dialog").isEmpty());
+        assertThat(sink.data("dialog")).containsExactly(Map.of("open", true, "type", "confirm", "message", "선택할까요?"));
+        assertThat(sink.data("frame")).isEmpty();
+        assertThat(remote.messages("input")).isEmpty();
+
+        screens.input(2L, new BrowserScreenInput(Kind.DIALOG, action, 0, 0, 0, null, null, null, 0, 0));
+        assertThat(remote.inputs("dialog")).singleElement().satisfies(answer -> {
+            assertThat(answer.path("action").asString()).isEqualTo(action);
+        });
+        remote.emit(Map.of("type", "dialog", "generation", 1, "open", false));
+        await(() -> sink.data("dialog").size() == 2);
+        assertThat(sink.data("dialog").getLast()).isEqualTo(Map.of("open", false));
     }
 
 

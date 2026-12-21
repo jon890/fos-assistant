@@ -41,12 +41,13 @@ class PurchaseOrderScreensTest {
 
 
     @Test
-    @DisplayName("완료 화면이고 상품과 결제 금액, 수량이 승인과 같으면 완료다. 청구액 대신 주문 금액이 보여도 완료다")
-    void acceptsMatchingCompletion() {
+    @DisplayName("완료 화면이고 같은 주문이며 결제 금액이 승인액을 넘지 않으면 완료다. 주문 금액이 보이거나 할인으로 낮아져도 완료다")
+    void acceptsCompletionWithinApproval() {
         assertThat(PurchaseOrderScreens.matches(DONE, APPROVED)).isTrue();
-        assertThat(PurchaseOrderScreens.matches("답: " + DONE.replace("15900", "18900") + " 끝", APPROVED)).isTrue();
-        assertThat(PurchaseOrderScreens.matches(DONE.replace("\"quantity\": 2", "\"quantity\": null"), APPROVED))
-            .as("수량이 보이지 않으면 수량은 대조하지 않는다").isTrue();
+        assertThat(PurchaseOrderScreens.matches("답: " + DONE.replace("15900", "18900") + " 끝", APPROVED)).as("주문 금액").isTrue();
+        assertThat(PurchaseOrderScreens.matches(DONE.replace("15900", "14900"), APPROVED)).as("할인으로 낮아진 금액").isTrue();
+        assertThat(PurchaseOrderScreens.matches(DONE.replace("\"quantity\": 2", "\"quantity\": 3"), APPROVED))
+            .as("같은 주문인지는 모델 답을 따르고 수량을 서버가 다시 보지 않는다").isTrue();
     }
 
 
@@ -54,14 +55,14 @@ class PurchaseOrderScreensTest {
     @ValueSource(strings = {
         "{\"completed\": false, \"productMatches\": true, \"paidKrw\": 15900, \"quantity\": 2}",
         "{\"completed\": true, \"productMatches\": false, \"paidKrw\": 15900, \"quantity\": 2}",
-        "{\"completed\": true, \"productMatches\": true, \"paidKrw\": 15800, \"quantity\": 2}",
+        "{\"completed\": true, \"productMatches\": true, \"paidKrw\": 18901, \"quantity\": 2}",
+        "{\"completed\": true, \"productMatches\": true, \"paidKrw\": -1, \"quantity\": 2}",
         "{\"completed\": true, \"productMatches\": true, \"paidKrw\": null, \"quantity\": 2}",
-        "{\"completed\": true, \"productMatches\": true, \"paidKrw\": 15900, \"quantity\": 3}",
         "{\"completed\": \"true\", \"productMatches\": true, \"paidKrw\": 15900}",
         "완료된 것 같아요",
         "{깨진 JSON"
     })
-    @DisplayName("완료가 아니거나 상품, 금액, 수량이 승인과 다르거나 답을 읽지 못하면 완료가 아니다")
+    @DisplayName("완료가 아니거나 다른 주문이거나 결제 금액이 승인액을 넘거나 보이지 않거나 답을 읽지 못하면 완료가 아니다")
     void rejectsMismatchOrBrokenAnswer(String answer) {
         assertThat(PurchaseOrderScreens.matches(answer, APPROVED)).isFalse();
     }

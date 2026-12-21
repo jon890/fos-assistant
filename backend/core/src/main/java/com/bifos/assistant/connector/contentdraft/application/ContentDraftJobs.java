@@ -11,7 +11,6 @@ import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftJobView
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSaveRequestView;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindingAccess;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftJobQueries;
-import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftException;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraft;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftJob;
@@ -68,7 +67,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 원고 snapshot 의 저장 요청과 보관한 job 조회를 맡는다. chat 의 두 port 를 구현한다.
+ * 원고 snapshot 의 저장 줄 만들기와 보관한 job 조회를 맡는다. 저장 시작은 {@link ContentDraftSaveStart} 가 한다.
  *
  * <p>저장 요청은 기존 승인 줄 하나와 snapshot 줄의 job 칸을 같은 트랜잭션에서 만든다. 같은 snapshot 의 두 번째 요청은 앞의 줄을 그대로
  * 돌려준다. 현재 연결이 같은 조회만 예약한 private job을 읽고 시작은 재전송하지 않는다.
@@ -76,11 +75,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class ContentDraftJobs implements ContentDraftSaveRequests, ContentDraftJobQueries {
+public class ContentDraftJobs implements ContentDraftJobQueries {
     static final int MAX_PAGE = 20;
     private static final String DEDUPE_PREFIX = "v1-content-save";
-    /** MCP 서버의 등록 이름이 아니므로 일반 승인 경로는 이 줄을 선언 없는 도구로 보고 실행 없이 거절한다. */
-    static final String HERMES_TOOL = "fos_content_draft_save";
     /** 시작 전송의 응답 한도(60초)보다 넉넉히 길다. 그 안의 DISPATCHED job 은 worker 가 아직 모를 수 있다. */
     private static final Duration START_WINDOW = Duration.ofMinutes(2);
     private static final Set<ContentDraftJobStatus> RUNNING = EnumSet.of(ContentDraftJobStatus.DISPATCHED, ContentDraftJobStatus.SAVING);
@@ -107,7 +104,7 @@ public class ContentDraftJobs implements ContentDraftSaveRequests, ContentDraftJ
     private final ConnectorWorkLogs workLogs;
 
 
-    @Override
+    /** 시작 전의 저장 줄과 job 을 만든다. 같은 snapshot 의 줄이 있으면 그대로 돌려준다. 시작은 {@link ContentDraftSaveStart#save} 가 보낸다. */
     public ContentDraftSaveRequestView requestSave(CurrentUser user, Long originExecutionId, UUID snapshotId) {
         var snapshot = snapshotRows.findByPublicIdAndOwnerUserId(snapshotId, user.id()).orElseThrow(ContentDraftJobs::notFound);
         Long conversationId = snapshot.conversationId();
@@ -121,7 +118,7 @@ public class ContentDraftJobs implements ContentDraftSaveRequests, ContentDraftJ
         var stamp = bindings.prepare(user, snapshot.agentId(), snapshot.bindingId());
         var manifest = catalog.find(stamp.connectorId()).orElseThrow(() -> ContentDraftSnapshotHash.unavailable("save:catalog-missing"));
         String argsJson = "{\"snapshotId\":\"" + snapshotId + "\"}";
-        var decision = ContentDraftSaveApproval.decide(manifest, argsJson)
+        var decision = ContentDraftSaveStart.decide(manifest, argsJson)
             .orElseThrow(() -> ContentDraftSnapshotHash.unavailable("save:approval-undecided"));
         var inserted = new AtomicBoolean();
         try {
@@ -145,7 +142,8 @@ public class ContentDraftJobs implements ContentDraftSaveRequests, ContentDraftJ
                 var connection = bindingRows.findById(snapshot.bindingId())
                     .orElseThrow(() -> ContentDraftSnapshotHash.unavailable("binding:not-found")).connection();
                 var action = ConnectorAction.decided(connection, snapshot.agentId(), origin,
-                    HERMES_TOOL, ContentDraftSaveApproval.SAVE_TOOL,
+                    // MCP 서버의 등록 이름이 아니므로 일반 승인 경로는 이 줄을 선언 없는 도구로 보고 실행 없이 거절한다.
+                    ConnectorAction.CONTENT_DRAFT_SAVE, ContentDraftSaveStart.SAVE_TOOL,
                     decision, false, Sha256.hex(DEDUPE_PREFIX + ":" + user.id() + ":" + snapshotId), Sha256.hex(argsJson), now);
                 action.awaitApproval(now.plus(policy.current().approvalTtl()));
                 var saved = actions.saveAndFlush(action);

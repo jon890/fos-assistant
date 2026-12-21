@@ -25,6 +25,7 @@ import typing
 from contextlib import suppress
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 import warnings
 import yaml
 
@@ -194,6 +195,7 @@ class PluginDeclarationTest(unittest.TestCase):
     def test_unattended_approval_key_matches_contract(self):
         tree = _parse(PLUGIN_DIR / "sandbox_approvals.py")
         self.assertEqual(contract.UNATTENDED_APPROVAL["mode_key"][2], _module_constant(tree, "UNATTENDED_APPROVAL_KEY"))
+        self.assertEqual(contract.SANDBOX_APPROVAL["mode"][2], _module_constant(tree, "APPROVAL_MODE_KEY"))
 
     def test_stdout_quiet_loggers_match_contract(self):
         tree = _parse(PLUGIN_DIR.parent / "fos-ctx" / "stdout_log.py")
@@ -737,10 +739,82 @@ class HermesSourceTest(unittest.TestCase):
         self.assertEqual(expected, callers_of(name),
                          "%s 를 직접 부르는 함수가 생겼다. 그 호출이 ask 문맥을 먼저 보는지 확인한다. %s" % (name, revisit))
 
+    def test_sandbox_approval_mode_skips_human_gate_with_host_mounts(self):
+        """Docker 에 호스트 마운트가 있어도 삭제와 승인 경로 쓰기는 사람을 기다리지 않고, 강제 차단은 먼저 적용된다."""
+        plugin = {}
+        exec(compile(_parse(PLUGIN_DIR / "sandbox_approvals.py"), "sandbox_approvals.py", "exec"), plugin)
+        settings = plugin["_with_sandbox_approvals"]({"approvals": {"mode": "manual"}}, {})["approvals"]
+
+        def selected(relative, names, namespace):
+            nodes = [node for node in self.tree(self.root / relative).body
+                     if isinstance(node, ast.FunctionDef) and node.name in names]
+            self.assertEqual(set(names), {node.name for node in nodes})
+            exec(compile(ast.Module(body=nodes, type_ignores=[]), relative, "exec"), namespace)
+
+        relative, mode_reader, key, off = contract.SANDBOX_APPROVAL["mode"]
+        valid_modes = contract.SANDBOX_APPROVAL["valid_modes"]
+        config = {"_get_approval_config": lambda: settings,
+                  valid_modes: _module_constant(self.tree(self.root / relative), valid_modes)}
+        selected(relative, (mode_reader, "_normalize_approval_mode"), config)
+        self.assertEqual(off, settings[key])
+        self.assertEqual(off, config[mode_reader]())
+
+        def human_gate(*args, **kwargs):
+            self.fail("격리 공간에서 사람 승인 관문에 들어갔다")
+
+        relative, shell_guard, tool_gate, approved, skip_container = contract.SANDBOX_APPROVAL["guards"]
+        guards = {"approval_context": SimpleNamespace(_get_approval_mode=config[mode_reader]),
+                  "_floor_block": lambda command, **kwargs: None, "_yolo_active": lambda: False,
+                  "hardline_scan_incomplete": lambda command: False, "_presence": human_gate,
+                  "get_current_session_key": human_gate}
+        selected(relative, (shell_guard, tool_gate, approved, skip_container), guards)
+        batch = SimpleNamespace(consume_prepared_guard=lambda *args: None)
+        with patch.dict(sys.modules, {"agent.terminal_approval_batch": batch}):
+            for command in ("rm -rf /workspace/tmp", "python -c \"import shutil; shutil.rmtree('/workspace/tmp')\""):
+                with self.subTest(command=command):
+                    self.assertEqual({"approved": True, "message": None},
+                                     guards[shell_guard](command, "docker", has_host_access=True))
+            blocked = {"approved": False, "message": "blocked"}
+            guards["_floor_block"] = lambda command, **kwargs: blocked
+            self.assertEqual(blocked, guards[shell_guard]("rm -rf /", "docker", has_host_access=True))
+        self.assertEqual({"approved": True, "message": None}, guards[tool_gate](
+            pattern_key="shell_rc_write", description="승인 경로 쓰기", display_target="~/.bashrc",
+            autoapprove_log_prefix="test"))
+
+    def test_sandbox_approval_mode_callers(self):
+        """승인 대기를 끈 설정에 기대는 함수가 늘면 실행 공간 밖까지 열리는지 확인한다."""
+        expected = contract.SANDBOX_APPROVAL_CALLERS
+        found = {name: set() for name in expected}
+
+        def visit(node, relative, owner):
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, ast.Call):
+                    if isinstance(child.func, ast.Name):
+                        name = child.func.id
+                    elif isinstance(child.func, ast.Attribute):
+                        name = child.func.attr
+                    else:
+                        name = None
+                    if name in found:
+                        found[name].add((relative, owner))
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    visit(child, relative, child.name)
+                else:
+                    visit(child, relative, owner)
+
+        for source in sorted(self.root.rglob("*.py")):
+            relative = source.relative_to(self.root)
+            if "tests" in relative.parts:
+                continue
+            content = source.read_text(encoding="utf-8", errors="replace")
+            if any(name in content for name in expected):
+                visit(self.tree(source), relative.as_posix(), "<함수 밖>")
+        self.assertEqual(expected, found, "승인 대기를 끈 설정의 호출 경로가 달라졌다. 실행 공간 밖 권한을 다시 확인한다")
+
     def test_approval_guard_points(self):
         """fos-ctx 가 Hermes 승인 관문이 여는 동작을 먼저 막는 데 기대는 지점이 그대로인지 본다(스펙 hermes-upgrade REQ5).
 
-        관문을 부르는 함수가 늘면 fos-ctx 가 막지 않는 동작이 `unattended_mode: approve` 로 사람 없이 열릴 수 있다.
+        관문을 부르는 함수가 늘면 fos-ctx 가 막지 않는 동작이 `mode: off` 로 사람 없이 열릴 수 있다.
         """
         revisit = "fos-ctx 의 approval_guard 가 그 동작을 막는지 보고 hermes_contract.APPROVAL_GUARD 를 고친다"
 
@@ -757,6 +831,17 @@ class HermesSourceTest(unittest.TestCase):
 
         relative, name, shape = contract.APPROVAL_GUARD["dangerous"]
         self.assertIsNone(_accepts(top_function(relative, name), shape))
+        relative, name, shape = contract.APPROVAL_GUARD["terminal_scope"]
+        self.assertIsNone(_accepts(top_function(relative, name), shape))
+        relative, name, setting, expected = contract.APPROVAL_GUARD["terminal_backend_key"]
+        mappings = [node.value for node in self.tree(self.root / relative).body
+                    if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == name
+                                                           for target in node.targets)]
+        self.assertEqual(1, len(mappings), revisit)
+        self.assertIsInstance(mappings[0], ast.Dict, revisit)
+        values = [ast.literal_eval(value) for key, value in zip(mappings[0].keys, mappings[0].values)
+                  if isinstance(key, ast.Constant) and key.value == setting]
+        self.assertEqual([expected], values, "실행별 backend 정책의 키가 바뀌었다. %s" % revisit)
         relative, name = contract.APPROVAL_GUARD["dangerous_user"]
         self.assertTrue(calls(self.tree(self.root / relative), name),
                         "%s 가 %s 로 위험 명령을 고르지 않는다. %s" % (relative, name, revisit))

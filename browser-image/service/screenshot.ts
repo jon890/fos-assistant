@@ -37,6 +37,29 @@ function framesReadable(
   });
 }
 
+/** 브라우저 카드의 작은 그림이다. 보이는 영역을 이 폭(CSS 픽셀)까지 줄여 찍는다. 화면이 더 좁으면 줄이지 않는다. */
+export const FRAME = { width: 960, quality: 60 };
+
+/** 보이는 영역만 찍는 범위다. 폭이 상한보다 넓으면 줄인다. */
+async function frameClip(session: CDPSession, width: number) {
+  const { cssVisualViewport: view } = await session.send(
+    "Page.getLayoutMetrics",
+  );
+  if (!(view.clientWidth > 0) || !(view.clientHeight > 0))
+    throw new ScreenFailure("page_changed");
+  return {
+    x: view.pageX,
+    y: view.pageY,
+    width: view.clientWidth,
+    height: view.clientHeight,
+    scale: Math.min(1, width / view.clientWidth),
+  };
+}
+
+/**
+ * 화면의 글과 요소를 읽거나 사진을 찍는다. frame 을 주면 사진을 그 폭과 품질의 작은 그림으로 찍는다.
+ * 작은 그림도 사진과 같은 비밀 칸과 끼워진 화면 판정을 거친다.
+ */
 export async function readScreen(
   page: Page,
   session: CDPSession,
@@ -45,6 +68,7 @@ export async function readScreen(
   photo: boolean,
   signal: AbortSignal,
   purchaseAssigned = false,
+  frame?: { width: number; quality: number },
 ) {
   allowSite(beforeUrl, rules);
   const { frameTree } = await session.send("Page.getFrameTree");
@@ -94,10 +118,16 @@ export async function readScreen(
       !framesReadable(frameTree, readable)
     )
       throw new ScreenFailure("secret_visible");
-    const { data } = await session.send("Page.captureScreenshot", {
-      format: "jpeg",
-      quality: 70,
-    });
+    const { data } = await session.send(
+      "Page.captureScreenshot",
+      frame
+        ? {
+            format: "jpeg",
+            quality: frame.quality,
+            clip: await frameClip(session, frame.width),
+          }
+        : { format: "jpeg", quality: 70 },
+    );
     if (!data || data.length > maxEncoded) throw new ScreenFailure("too_large");
     const afterCapture = await evaluate(expression);
     const current = await session.send("Page.getFrameTree");

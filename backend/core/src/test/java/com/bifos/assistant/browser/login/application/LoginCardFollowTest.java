@@ -230,7 +230,7 @@ class LoginCardFollowTest {
 
 
     @Test
-    @DisplayName("누른 지 120초가 지나도 정해지지 않으면 끝인지 모르므로 큰 화면 단추의 UNKNOWN 으로 펼치고, 다음 누르기 전까지 카드 읽기도 그 단계다")
+    @DisplayName("누른 지 120초가 지나도 정해지지 않으면 끝인지 모르므로 큰 화면 단추의 UNKNOWN 으로 펼치고, 다음 카드 읽기는 화면을 다시 판단한다")
     void stallsAfterLimit() {
         UUID key = collapsedOnCode();
         now = now.plus(LoginCardFollow.LIMIT);
@@ -242,8 +242,10 @@ class LoginCardFollowTest {
         assertThat(seen.state().approval()).isNull();
         assertThat(seen.state().screen()).isEqualTo(LoginCardState.PRIMARY);
         clearInvocations(driver);
+        when(driver.judge(anyLong(), any(), any())).thenReturn(new Judged(LoginStep.UNKNOWN, null, LoginForm.Progress.FRESH));
         assertThat(logins.view(OWNER, key, STUCK).step()).isEqualTo(LoginStep.UNKNOWN);
-        verify(driver, never()).judge(anyLong(), any(), any());
+        // 상한에 닿아도 끝으로 보지 않고, 펼친 뒤의 읽기는 다시 판단한다(flow.md 「로그인 고리」 의 경로 표)
+        verify(driver).judge(anyLong(), any(), any());
     }
 
 
@@ -256,6 +258,7 @@ class LoginCardFollowTest {
 
         LoginEntry entry = logins.entry(OWNER, key).orElseThrow();
         assertThat(entry.pressedKind).isNull();
+        when(driver.judge(anyLong(), any(), any())).thenReturn(new Judged(LoginStep.UNKNOWN, null, LoginForm.Progress.FRESH));
         LoginCardState viewed = logins.view(OWNER, key, STUCK);
         assertThat(viewed.step()).isEqualTo(LoginStep.UNKNOWN);
         assertThat(viewed.screen()).isEqualTo(LoginCardState.PRIMARY);

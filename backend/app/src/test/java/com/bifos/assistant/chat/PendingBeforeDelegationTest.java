@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.doAnswer;
 
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -29,6 +30,9 @@ import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
+import com.bifos.assistant.runtime.domain.ToolDetailScope;
+import java.util.function.Consumer;
 import com.bifos.assistant.hermes.infra.HermesRunEventStream;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
@@ -304,7 +308,12 @@ class PendingBeforeDelegationTest {
     void recordsCancelledAndSendsStoppedEvenWhenHoldFails() {
         doThrow(new IllegalStateException("대기 행을 멈추지 못했다")).when(pendingRows).hold(any(), eq(true));
         stub().willReturn(HermesRunResult.of(
-            "run-stop", "session", "cancelled", "절반", "model", "provider", TokenUsage.empty()));
+            "run-stop", "session", "cancelled", "", "model", "provider", TokenUsage.empty()));
+        doAnswer(invocation -> {
+            Consumer<HermesRunEvent> onEvent = invocation.getArgument(3);
+            onEvent.accept(new HermesRunEvent("message.delta", "절반", null, null, null, null));
+            return null;
+        }).when(eventStream).open(any(), any(), any(), any(), any(), any(ToolDetailScope.class));
         stub().beforeAwait(() -> chat.stop(
             dad,
             executions

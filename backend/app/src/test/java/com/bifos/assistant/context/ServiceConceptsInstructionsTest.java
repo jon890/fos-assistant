@@ -74,14 +74,26 @@ class ServiceConceptsInstructionsTest {
 
     @ParameterizedTest
     @EnumSource(InstructionScope.class)
-    @DisplayName("목록에 없는 서비스는 없다고 끝내지 않고 내 브라우저로 열어 로그인 카드로 이어 간다")
+    @DisplayName("목록에 없는 서비스는 공식 사이트를 확인해 연결하고 특정하지 못하면 주소를 묻는다")
     void unknownServiceGoesThroughBrowser(InstructionScope scope) {
         String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
         String connectionLine = blockStartingWith(instructions, "- 외부 서비스 연결");
 
         assertThat(connectionLine)
-            .contains("없다고 끝내지 않는다", "service_connect", "browser_page_read", "로그인 카드", "연결했다고 말하지 않는다", "주소를 묻는다", "/connections")
+            .contains("목록에 없으면 공식 웹 주소를 찾고", "공식 사이트를 확인했으면 그 주소로 service_connect", "browser_page_read",
+                "로그인 카드", "연결했다고 말하지 않는다", "그 매장의 공식 웹 주소를 먼저 묻고 답을 기다린다", "/connections")
             .doesNotContain("없다고 알리고");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(InstructionScope.class)
+    @DisplayName("서비스를 붙여 달라고 하면 목록에 담당이 보여도 붙이기 도구의 결과로 기존 담당을 안내한다")
+    void usesAttachResultForExistingSpecialist(InstructionScope scope) {
+        String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
+
+        assertThat(blockStartingWith(instructions, "- 외부 서비스 연결"))
+            .contains("connector_attach", "목록에 담당이 보여도", "기존 담당");
     }
 
 

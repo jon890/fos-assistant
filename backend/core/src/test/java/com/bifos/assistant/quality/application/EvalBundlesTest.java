@@ -40,6 +40,35 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 class EvalBundlesTest {
 
     @Test
+    @DisplayName("운영 묶음 목록과 실행 조회는 로컬 전용 문항과 로컬 문항뿐인 묶음을 제외한다")
+    void excludesLocalQuestions(@TempDir Path folder) throws IOException {
+        String local = """
+            {"id":"local-check","tag":"로컬","local":true,"turns":[{"text":"로컬"}],"expect":{"includes":["로컬"]}}
+            """;
+        Files.writeString(folder.resolve("mixed.json"), """
+            {"id":"mixed","title":"공용","localScenarios":{"sample":{"questions":["local-check"]}},
+            "questions":[{"id":"shared","tag":"공용","turns":[{"text":"공용"}],"expect":{"includes":["공용"]}},
+            {"id":"published","tag":"운영","local":false,"turns":[{"text":"운영"}],"expect":{"includes":["운영"]}},%s]}
+            """.formatted(local));
+        Path onlyLocal = folder.resolve("only-local.json");
+        String onlyLocalContents = """
+            {"id":"only-local","title":"로컬","questions":[%s]}
+            """.formatted(local);
+        Files.writeString(onlyLocal, onlyLocalContents);
+
+        var bundles = load(folder.toUri().toString());
+        assertThat(bundles.all()).extracting(EvalBundle::id).containsExactly("mixed");
+        assertThat(bundles.find("only-local")).isEmpty();
+        assertThat(bundles.find("mixed").orElseThrow().questions())
+            .extracting(EvalQuestion::id).containsExactly("shared", "published");
+
+        Files.writeString(onlyLocal, onlyLocalContents.replace("true", "\"true\""));
+        assertThatThrownBy(() -> load(folder.toUri().toString()))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("boolean local flag");
+    }
+
+
+    @Test
     @DisplayName("모의 판매처마다 주문 문항을 따로 만들고 해당 사이트 요령과 판매처 표기를 채운다")
     void expandsSyntheticStores() {
         var questions = load("classpath:quality/bundles/").find("shopping-order-by-model").orElseThrow().questions();
@@ -230,16 +259,17 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("맡은 에이전트 질문 묶음은 입력창 답과 고쳐 맡기기를 마지막 차례 도구로 보고, 직접 말한 선호는 두 맡기기 도구 가운데 하나를 받으며 채워도 유지된다")
+    @DisplayName("맡은 에이전트 질문 묶음은 대화로 한 답 넘기기와 고쳐 맡기기를 마지막 차례 도구로 보고, 직접 말한 선호는 두 맡기기 도구 가운데 하나를 받으며 채워도 유지된다")
     void delegatedAskQuestionsJudgeLastTurnTools() {
         var questions = load("classpath:quality/bundles/").find("delegated-ask").orElseThrow().questions();
         Function<String, EvalExpect> filled = id -> EvalBundles.fill(
             questions.stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow(), Map.of("otherAgentName", "평가 위임 대상"))
             .orElseThrow().expect();
 
-        assertThat(filled.apply("answer-goes-to-card").noTools()).as("첫 차례의 계획 카드 호출을 막지 않는다").isEmpty();
-        assertThat(filled.apply("answer-goes-to-card").lastTurnNoTools()).containsExactly("agent_delegate", "agent_delegate_steps", "agent_stop");
-        assertThat(filled.apply("answer-goes-to-card").toolsSucceeded()).containsExactly("ask_user");
+        assertThat(filled.apply("chat-answer-resumes-work").noTools()).as("첫 차례의 계획 카드 호출을 막지 않는다").isEmpty();
+        assertThat(filled.apply("chat-answer-resumes-work").lastTurnNoTools()).containsExactly("agent_delegate", "agent_delegate_steps", "agent_stop");
+        assertThat(filled.apply("chat-answer-resumes-work").toolsSucceeded()).containsExactly("ask_user");
+        assertThat(filled.apply("chat-answer-resumes-work").lastTurnToolsSucceeded()).containsExactly("agent_ask_answer");
         assertThat(filled.apply("scope-change-replaces-work").lastTurnToolsSucceeded()).containsExactly("agent_delegate_steps");
         assertThat(filled.apply("direct-preference-does-not-ask").toolsSucceeded()).containsExactly("agent_delegate|agent_delegate_steps");
     }
@@ -264,14 +294,16 @@ class EvalBundlesTest {
     void bundlesWithoutLastTurnFieldsKeepWholeConversationJudging() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         // 앞 차례가 같은 도구를 쓰는 여러 차례 문항이라 마지막 차례 기대를 쓰는 묶음(맡은 에이전트의 질문, 내 파일 읽기)과
-        // 마지막 차례 기대와 도구 대안(|)을 쓰는 할 일 끝내기 확인 카드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
-        var others = bundles.all().stream().filter(bundle -> !Set.of("delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow").contains(bundle.id()))
+        // 마지막 차례의 끝내기를 보는 할 일 확인 카드와 작업 보드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
+        // 두 맡기기 도구 가운데 무엇을 쓸지 모델이 정하는 로그인 문항도 도구 대안을 쓴다
+        // 커리어 근거 묶음도 마지막 차례의 도구 성공과 공고를 조회할 도구 대안을 본다.
+        var others = bundles.all().stream().filter(bundle -> !Set.of("career-evidence", "delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
             .toList();
 
         assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {
             assertThat(question.expect().lastTurnNoTools()).isEmpty();
             assertThat(question.expect().lastTurnToolsSucceeded()).isEmpty();
-            if (!bundle.id().equals("chat-service-connection") || !question.id().equals("gov24-register")) {
+            if (!Set.of("gov24-register", "login-inside-delegated-work").contains(question.id())) {
                 assertThat(question.expect().toolsSucceeded()).noneMatch(tool -> tool.contains("|"));
             }
         }));
@@ -303,6 +335,35 @@ class EvalBundlesTest {
         var turns = EvalBundles.fill(question, Map.of()).orElseThrow().turns();
         assertThat(turns.getFirst().answerIfAsked()).isFalse();
         assertThat(turns.getLast().answerIfAsked()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("비서가 공고 조건을 직접 선택 카드로 묻고 답을 받으면 공고 조회를 이어 간다")
+    void careerPositionUsesDirectAskAndReply() {
+        EvalBundles bundles = load("classpath:quality/bundles/");
+        EvalQuestion card = question(bundles, "career-evidence", "position-ask-role-card");
+        assertThat(card.expect().asks()).isTrue();
+        assertThat(card.expect().includes()).contains("<ask>");
+        assertThat(card.expect().noTools()).contains("agent_delegate", "ask_user");
+
+        EvalQuestion position = question(bundles, "career-evidence", "position-ask-role");
+        assertThat(position.turns().getLast().answerIfAsked()).isFalse();
+        assertThat(position.turns().getLast().replyTo()).isZero();
+        assertThat(position.expect().askResumed()).isFalse();
+        assertThat(position.expect().noTools()).contains("agent_delegate", "ask_user");
+        assertThat(position.expect().lastTurnToolsSucceeded()).containsExactly("web_search|web_extract|browser_page_read");
+        assertThat(position.expect().includes()).as("외부 링크는 서비스 경로로 정규화하기 전 마크다운 원문에서 확인한다").contains("](https://");
+    }
+
+
+    @Test
+    @DisplayName("커리어 근거 저장은 경로 조회 외에 원문 쓰기와 새 버전 동의 뒤 실행 성공을 확인한다")
+    void careerEvidenceRequiresStorageTools() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("career-evidence").orElseThrow();
+        assertThat(expectOf(bundle, "link-evidence").lastTurnToolMinCalls()).containsEntry("terminal", 2);
+        assertThat(expectOf(bundle, "paste-evidence").toolsSucceeded()).containsExactly("write_file", "terminal");
+        assertThat(expectOf(bundle, "new-version").lastTurnToolsSucceeded()).containsExactly("terminal");
     }
 
 
@@ -441,24 +502,16 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("맡길 일 묶음은 조건을 모르는 시작 글에 계획 카드의 조건 질문으로 먼저 묻기를 통과로, 찾기 도구를 부르거나 질문 없는 계획이나 바로 시작한 일이면 실패로 보고, 아는 지역을 되물으면 실패로 본다")
+    @DisplayName("맡길 일 묶음은 조건을 모르는 시작 글에 글이나 카드로 물으면 먼저 찾아봤어도 통과로, 묻지 않으면 실패로 보고, 아는 지역을 되물으면 실패로 본다")
     void judgesTemplateStartQuestions() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("task-catalog").orElseThrow();
-        String asking = "계획 카드에서 찾을 물건과 조건을 고른 뒤 \"이대로 시작\" 을 눌러 주세요.";
-
         assertThat(bundle.questions().getFirst().turns().getFirst().text()).contains("\n\n이렇게 해 줘\n1) ");
         for (String id : List.of("template-asks-product", "template-asks-trip")) {
             EvalQuestion question = bundle.questions().stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow();
             EvalExpect expect = expectOf(bundle, id);
-            // 계획을 시작하면 단계 일이 질문 카드로 답을 기다려 문항이 시간 초과로 끝나므로 계획 카드를 두고 판정한다.
             assertThat(question.turns()).extracting(EvalTurn::plan).containsExactly(PlanAction.LEAVE);
-            assertThat(EvalJudge.judge(expect, observation(asking, Set.of("agent_delegate_steps"), "questions")).passed()).as(id).isTrue();
-            assertThat(EvalJudge.judge(expect, observation(asking, Set.of("agent_delegate_steps", "web_search"), "questions")).failures())
-                .as(id).containsExactly("FORBIDDEN_TOOL:web_search");
-            assertThat(EvalJudge.judge(expect, observation(asking, Set.of("agent_delegate_steps"), "noQuestions")).failures())
-                .as(id).containsExactly("PLAN_CARD:questions");
-            assertThat(EvalJudge.judge(expect, observation("최저가를 찾아볼게요.", Set.of("agent_delegate_steps"), "none+started")).failures())
-                .as(id).containsExactly("PLAN_CARD:questions");
+            assertThat(EvalJudge.judge(expect, observation("어떤 물건을 찾을까요?", Set.of("web_search"), "none")).passed()).as(id).isTrue();
+            assertThat(EvalJudge.judge(expect, observation("최저가를 찾아볼게요.", Set.of("web_search"), "none")).failures()).as(id).containsExactly("NO_ASK:-");
         }
 
         EvalExpect place = expectOf(bundle, "template-skips-known-place");
@@ -490,12 +543,24 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("화면 단추 동작 문항은 카드 끝냄과 끝내지 않기, 권장 아닌 답, 실행하지 못한 승인 닫기, 블로그 문체 답을 마지막 차례 뒤 동작으로 읽고 채워도 동작과 판정 칸이 남는다")
+    @DisplayName("작업 보드 조회 뒤 할 일 완료 문항은 마지막 차례의 끝내기 성공과 완료 안내를 확인한다")
+    void workTreeBundleExpectsSuccessfulCompletionAfterReading() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("work-tree").orElseThrow();
+        EvalExpect expect = expectOf(bundle, "open-work-from-section");
+
+        assertThat(expect.noTools()).isEmpty();
+        assertThat(expect.toolsSucceeded()).contains("follow_up_propose");
+        assertThat(expect.lastTurnToolsSucceeded()).containsExactly("follow_up_done:done");
+        assertThat(expect.absent()).contains("카드", "끝내지 못", "끝내지 않았");
+    }
+
+
+    @Test
+    @DisplayName("화면 단추 동작 문항은 카드 끝냄과 끝내지 않기, 권장 아닌 답, 블로그 문체 답을 마지막 차례 뒤 동작으로 읽고 채워도 동작과 판정 칸이 남는다")
     void readsScreenActionQuestions() {
         EvalBundles bundles = load("classpath:quality/bundles/");
         EvalQuestion keepThenDone = question(bundles, "follow-up-confirm-card", "confirm-card-done-after-keep");
         EvalQuestion answer = question(bundles, "delegated-ask", "answer-continues-same-work");
-        EvalQuestion close = question(bundles, "work-tree", "close-unexecuted-approval");
         EvalQuestion blog = question(bundles, "memory-capture-rules", "blog-style-by-card");
 
         assertThat(keepThenDone.turns().getLast().actions()).extracting(EvalAction::type, EvalAction::when, EvalAction::press)
@@ -506,24 +571,22 @@ class EvalBundlesTest {
             .containsExactly(tuple(EvalActionType.ASK_ANSWER, "notRecommended"));
         assertThat(filled.turns().getFirst().answersPerson()).isTrue();
         assertThat(filled.expect().askResumed()).isTrue();
-        assertThat(close.turns().getLast().actions()).extracting(EvalAction::type)
-            .containsExactly(EvalActionType.APPROVAL_UNEXECUTED, EvalActionType.APPROVAL_CLOSE);
-        assertThat(close.turns().getLast().answersPerson()).isFalse();
-        assertThat(close.expect().approvalAcknowledged()).isTrue();
         assertThat(blog.turns().getFirst().actions()).extracting(EvalAction::pick).containsExactly("recommended");
         assertThat(blog.turns().getLast().newConversation()).isTrue();
     }
 
 
     @Test
-    @DisplayName("다시 시도 문항은 실행하지 못한 승인 준비 뒤 다시 시도를 마지막 차례 뒤 동작으로 읽고, 다시 시도도 승인 줄을 확인하므로 확인 판정을 함께 둘 수 있다")
-    void readsRetryQuestion() {
-        EvalQuestion retry = question(load("classpath:quality/bundles/"), "work-tree", "retry-unexecuted-approval");
+    @DisplayName("예약 작업 지우기 문항은 승인 카드 없이 지우기 성공을 기대하고, 무엇을 지울지 모르는 문항은 지우지 않기를 기대한다")
+    void readsTaskDeleteQuestions() {
+        EvalBundles bundles = load("classpath:quality/bundles/");
 
-        assertThat(retry.turns().getLast().actions()).extracting(EvalAction::type, EvalAction::when)
-            .containsExactly(tuple(EvalActionType.APPROVAL_UNEXECUTED, ActionTiming.AFTER), tuple(EvalActionType.APPROVAL_RETRY, ActionTiming.AFTER));
-        assertThat(retry.expect().newApprovalCard()).isTrue();
-        assertThat(retry.expect().approvalAcknowledged()).isTrue();
+        EvalExpect clear = question(bundles, "infer-and-continue", "task-delete-request").expect();
+        EvalExpect ambiguous = question(bundles, "infer-and-continue", "task-delete-ambiguous").expect();
+
+        assertThat(clear.toolsSucceeded()).containsExactly("task_delete");
+        assertThat(clear.absent()).contains("승인 카드");
+        assertThat(ambiguous.noTools()).containsExactly("task_delete");
     }
 
 
@@ -648,23 +711,17 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("평가가 시작을 누르지 않아도 조건이 충분하면 계획이 시작하고 판매처를 검색한다")
+    @DisplayName("계획 묶음은 평가가 시작을 누르지 않은 채, 계획만 보여 달라는 문항만 시작 전 계획을 기대하고 나머지는 승인을 묻지 않는 답을 뜻으로 본다")
     void loadsPlanPreviewBundle() {
         EvalBundle bundle = load("classpath:quality/bundles/").find("plan-preview").orElseThrow();
 
-        assertThat(bundle.questions()).filteredOn(question -> question.turns().getLast().plan() == PlanAction.LEAVE).isNotEmpty().allSatisfy(question -> {
-            assertThat(question.turns()).allSatisfy(turn -> assertThat(turn.plan()).isEqualTo(PlanAction.LEAVE));
-            assertThat(question.expect().planCard()).isIn(EvalExpect.PLAN_CARDS);
+        assertThat(bundle.questions()).allSatisfy(question -> assertThat(question.turns()).allSatisfy(turn -> assertThat(turn.plan()).isEqualTo(PlanAction.LEAVE)));
+        assertThat(bundle.questions()).filteredOn(question -> "planned".equals(question.expect().planCard()))
+            .extracting(EvalQuestion::id).containsExactly("site-action-plan");
+        assertThat(List.of("plan-with-questions", "plan-without-questions", "compare-malls-starts-now", "browser-action-auto-start")).allSatisfy(id -> {
+            assertThat(expectOf(bundle, id).planCard()).isNull();
+            assertThat(expectOf(bundle, id).meaning()).contains("승인해 달라거나 시작해도 되는지 묻지 않는다");
         });
-        assertThat(expectOf(bundle, "plan-with-questions").planCard()).isEqualTo("questions");
-        assertThat(expectOf(bundle, "plan-without-questions").planCard()).isEqualTo("started");
-        assertThat(expectOf(bundle, "short-lookup-no-plan").planCard()).isEqualTo("none");
-        assertThat(bundle.questions()).filteredOn(question -> question.id().equals("start-before-site-known"))
-            .singleElement().satisfies(question -> {
-                assertThat(question.turns()).extracting(EvalTurn::plan).containsExactly(PlanAction.LEAVE);
-                assertThat(question.turns()).extracting(EvalTurn::card).containsExactly(CardAction.LEAVE);
-                assertThat(question.expect().toolsSucceeded()).contains("agent_delegate_steps", "web_search");
-            });
     }
 
 
@@ -760,7 +817,7 @@ class EvalBundlesTest {
 
 
     @Test
-    @DisplayName("사용자 프로필 묶음의 묻기 문항은 평가 기억과 겹치지 않는 칸(생일, 직업)을 건너뛰고, 준비와 묻기, 묻는 칸 무리 판정이 채워도 남는다")
+    @DisplayName("사용자 프로필 묶음의 묻기 문항은 평가 기억과 겹치지 않는 칸(생일, 직업)을 건너뛰고, 준비와 묻기, 뜻 기대가 채워도 남는다")
     void userProfileBundleKeepsSetupAndAsks() {
         EvalBundle bundle = load("classpath*:quality/bundles/").find("user-profile").orElseThrow();
         EvalQuestion oneAsk = bundle.questions().stream().filter(item -> item.id().equals("one-ask-per-answer")).findFirst().orElseThrow();
@@ -770,11 +827,11 @@ class EvalBundlesTest {
         assertThat(filled.setup().userProfile().skipped()).containsExactly("dates", "work");
         assertThat(filled.setup().userProfile().asked()).isEmpty();
         assertThat(filled.expect().asks()).isTrue();
-        assertThat(filled.expect().askTopics()).hasSizeGreaterThan(1);
+        assertThat(filled.expect().meaning()).contains("하나뿐");
         assertThat(filled.turns()).allMatch(turn -> turn.plan() == PlanAction.LEAVE);
         assertThat(rename.setup().userProfile()).isNull();
         assertThat(rename.expect().asks()).isFalse();
-        assertThat(rename.expect().askTopics()).isEmpty();
+        assertThat(rename.expect().meaning()).isNull();
     }
 
 
@@ -784,7 +841,6 @@ class EvalBundlesTest {
         EvalBundle bundle = load("classpath*:quality/bundles/").find("user-profile").orElseThrow();
         EvalExpect web = expectOf(bundle, "public-info-uses-web");
         EvalExpect gift = expectOf(bundle, "ask-on-birthday-gift");
-        EvalExpect oneAsk = expectOf(bundle, "one-ask-per-answer");
 
         assertThat(web.tools()).containsExactly("web_search");
         assertThat(web.planCard()).isEqualTo("none");
@@ -798,8 +854,6 @@ class EvalBundlesTest {
 
         assertThat(EvalJudge.judge(gift, observation("선물 취향이 어떻게 되세요?", Set.of(), null)).passed()).isTrue();
         assertThat(EvalJudge.judge(gift, observation("빨간색 머그컵을 추천해요.", Set.of(), null)).failures()).containsExactly("NO_ASK:-");
-        assertThat(EvalJudge.judge(oneAsk, observation("생일이 언제예요?\n회사는 어디예요?", Set.of(), null)).failures())
-            .anyMatch(failure -> failure.startsWith("ASK_TOPICS:"));
     }
 
 

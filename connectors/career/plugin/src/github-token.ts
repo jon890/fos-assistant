@@ -1,3 +1,4 @@
+import { fetchWithRetry, readFailure } from "../../../retry.ts";
 import { z } from "zod";
 import {
   CareerError,
@@ -40,12 +41,16 @@ export function channelToken(
   return async () => {
     let response: Response;
     try {
-      response = await fetchImpl(address, {
-        method: "GET",
-        headers: { Accept: "application/json" },
-        redirect: "error",
-        signal: AbortSignal.timeout(5_000),
-      });
+      response = await fetchWithRetry(
+        address,
+        {
+          method: "GET",
+          headers: { Accept: "application/json" },
+          redirect: "error",
+          timeoutMs: 5_000,
+        },
+        fetchImpl,
+      );
     } catch (error) {
       throw new CareerError("CAREER_GITHUB_UNAVAILABLE", undefined, {
         stage: "token_channel",
@@ -56,10 +61,15 @@ export function channelToken(
     if (!response.ok) {
       // 오류 본문에 표식이 들어 있을 수 있어 읽지 않고 연결을 놓는다.
       await response.body?.cancel().catch(() => undefined);
-      throw new CareerError(channelCode(response.status), undefined, {
-        stage: "token_channel",
-        status: String(response.status),
-      });
+      throw new CareerError(
+        channelCode(response.status),
+        undefined,
+        {
+          stage: "token_channel",
+          status: String(response.status),
+        },
+        readFailure("GET", response),
+      );
     }
     let body: unknown;
     try {

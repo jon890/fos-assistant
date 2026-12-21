@@ -18,6 +18,7 @@ import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.conversation.application.ConversationEntry;
 import com.bifos.assistant.chat.conversation.application.MessagePages;
 import com.bifos.assistant.chat.conversation.application.SourceReadSummaries;
+import com.bifos.assistant.chat.HistoricalChatMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
@@ -129,7 +130,7 @@ class MessagePageApiTest {
         ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "그 답 다시 보자", Instant.now())
             .replyTo(new ReplyRef(original.id(), null, null)));
         ChatMessage first = messages.save(ChatMessage.fromAssistant(conversation.id(), "첫 답", null, Instant.now()));
-        ChatMessage second = messages.save(ChatMessage.regeneratedAnswer(conversation.id(), "둘째 답", null, first.id(), Instant.now()));
+        ChatMessage second = messages.save(HistoricalChatMessages.regeneratedAnswer(conversation.id(), "둘째 답", null, first.id(), Instant.now()));
 
         mvc.perform(get("/api/v1/chat/conversations/{id}/messages/page", conversation.publicId()))
             .andExpect(status().isOk())

@@ -118,34 +118,33 @@ final class ConnectorBindingHttpFixture implements AutoCloseable {
     /** 공용 mock의 호출을 시험 안에서 만든 실제 HTTP 클라이언트에 위임한다. */
     void delegate(HermesConnectorClient hermes) {
         when(hermes.readCatalog()).thenAnswer(invocation -> actual.readCatalog());
-        when(hermes.bindConnector(anyString(), anyString(), anyString(), nullable(String.class), nullable(String.class), any(JsonNode.class)))
+        when(hermes.bindConnector(anyString(), anyString(), anyString(), nullable(String.class), any(JsonNode.class)))
             .thenAnswer(invocation -> {
                 assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
                 return actual.bindConnector(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
-                    invocation.getArgument(3), invocation.getArgument(4), invocation.getArgument(5));
+                    invocation.getArgument(3), invocation.getArgument(4));
             });
         // 값을 감싼 연결은 값 받기 주소를 함께 보낸다. 대시보드는 보관 파일로 설치하지 않는다.
-        when(hermes.bindConnector(anyString(), anyString(), anyString(), nullable(String.class), nullable(String.class),
+        when(hermes.bindConnector(anyString(), anyString(), anyString(), nullable(String.class),
             nullable(JsonNode.class), anyBoolean(), any(BindValues.class)))
                 .thenAnswer(invocation -> {
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
                     return actual.bindConnector(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
-                        invocation.getArgument(3), invocation.getArgument(4), invocation.getArgument(5), invocation.getArgument(6),
-                        invocation.getArgument(7));
+                        invocation.getArgument(3), invocation.getArgument(4), invocation.getArgument(5),
+                        invocation.getArgument(6));
                 });
-        when(hermes.bindConnector(anyString(), anyString(), anyString(), nullable(String.class), nullable(String.class)))
+        when(hermes.bindConnector(anyString(), anyString(), anyString(), nullable(String.class)))
             .thenAnswer(invocation -> actual.bindConnector(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
-                invocation.getArgument(3), invocation.getArgument(4)));
+                invocation.getArgument(3)));
         when(hermes.readConnector(anyString(), anyString())).thenAnswer(invocation -> actual.readConnector(
             invocation.getArgument(0), invocation.getArgument(1)));
         when(hermes.probe(anyString(), anyString())).thenAnswer(invocation -> actual.probe(invocation.getArgument(0), invocation.getArgument(1)));
         when(hermes.unbindConnector(anyString(), anyString(), anyString())).thenAnswer(invocation -> actual.unbindConnector(
             invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
+        when(hermes.call(anyString(), anyString(), any())).thenAnswer(invocation -> actual.call(
+            invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
         when(hermes.call(anyString(), anyString(), any(), nullable(String.class))).thenAnswer(invocation -> actual.call(
             invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3)));
-        when(hermes.call(anyString(), anyString(), any(), nullable(String.class), nullable(String.class))).thenAnswer(invocation -> actual.call(
-            invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2), invocation.getArgument(3),
-            invocation.getArgument(4)));
     }
 
 

@@ -143,6 +143,23 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "continue_dependents", nullable = false, updatable = false)
     private boolean continueDependents;
 
+    /**
+     * 실패하거나 목표를 이루지 못한 시도 뒤에 까닭을 받아 다시 한 횟수다. 조건부 update 가 상한 아래일 때만 올리고, 사람의 고침으로 처음 시작처럼 다시 줄 서면
+     * 0 으로 되돌린다(docs/features/agent/multi-task-card/design.md 의 「실패한 하위 작업 다시 하기」).
+     */
+    @ColumnDefault("0")
+    @Column(name = "retry_count", nullable = false, updatable = false)
+    private int retryCount;
+
+    /** 실행 기록이 없는 실패는 일의 첫 줄에만 전달 대기 표시를 둔다. */
+    @ColumnDefault("false")
+    @Column(name = "start_failure_pending", nullable = false, updatable = false)
+    private boolean startFailurePending;
+
+    /** 실행 전 실패를 도구로 받은 실행이다. 자동 전달과 기존 일은 비어 있다. */
+    @Column(name = "start_failure_receiver_id", updatable = false)
+    private Long startFailureReceiverId;
+
     @Column(name = "work_stopped_at", updatable = false)
     private Instant workStoppedAt;
 

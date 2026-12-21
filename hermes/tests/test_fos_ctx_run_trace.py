@@ -137,6 +137,23 @@ class RunTraceTest(base.PluginFixture):
         self.assertIsNone(run_trace.failed_arguments({"x": object()}))
         self.assertEqual(len(run_trace.failed_arguments({"text": "가" * 70_000})), 65_537)
 
+    def test_image_source_paths_are_masked_in_failed_records(self):
+        """그림 만들기와 분석의 실패 인자 및 오류 글에서는 사본을 지운 뒤에도 그 경로를 가린다."""
+        server = self.serve()
+        copy = str(pathlib.Path(self.tmp.name) / "cache" / "fos-image-sources" / ("a" * 32 + ".png"))
+        for tool in ("image_generate", "vision_analyze"):
+            self.fire(tool_name=tool, tool_call_id=tool,
+                      args={"image_url": copy, "reference_image_urls": [copy], "question": "무엇이 보이나요?"},
+                      error_message="사진을 열지 못했다: " + copy)
+        self.assertTrue(server.received.wait(5))
+        records = server.bodies[0]["records"]
+        self.assertEqual(len(records), 2)
+        for record in records:
+            self.assertEqual(record["error_message"], "사진을 열지 못했다: 대화 사진")
+            self.assertEqual(json.loads(record["arguments"]), {"image_url": "대화 사진", "reference_image_urls": ["대화 사진"],
+                                                               "question": "무엇이 보이나요?"})
+        self.assertNotIn(copy, json.dumps(server.bodies, ensure_ascii=False))
+
     def test_success_and_missing_call_id(self):
         """성공한 도구는 오류 칸이 비고, 코드 실행 안의 호출처럼 번호가 없으면 빈 글로 보낸다. 0 은 모름이다."""
         server = self.serve()

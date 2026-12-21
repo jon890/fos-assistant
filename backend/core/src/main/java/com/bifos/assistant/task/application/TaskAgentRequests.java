@@ -2,9 +2,6 @@ package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.task.domain.TaskSchedule;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
-import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
-import com.bifos.assistant.connector.action.domain.type.ActionStatus;
-import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
 import com.bifos.assistant.mcp.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.application.dto.TaskToolResult;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
@@ -56,7 +53,6 @@ public class TaskAgentRequests implements TaskRequests {
     private final TaskService tasks;
     private final TaskAgentLookup lookup;
     private final AgentExecutionRepository executions;
-    private final ControlPlaneApprovals approvals;
     private final TaskProperties properties;
     private final Clock clock;
 
@@ -143,27 +139,20 @@ public class TaskAgentRequests implements TaskRequests {
     }
 
 
-    /** 지우지 않고 승인 카드를 띄운다. 카드에는 작업 이름과 다음 실행 시각이 보인다(스펙 REQ9). */
+    /**
+     * 승인 카드 없이 바로 지운다(ADR-20261203 / money-only-approval). 화면의 지우기와 같이 줄을 보관 상태로 남기고 지난 대화와 실행 기록은
+     * 그대로다. 결과의 작업 요약은 지우기 전의 것이다.
+     */
     @Override
-    public TaskToolResult requestDelete(CurrentUser user, Long originExecutionId, String ref) {
+    public TaskToolResult delete(CurrentUser user, String ref) {
         return withTarget(user, ref, taskId -> {
             Map<String, Object> summary = lookup.summary(user, taskId);
-            if (summary == null) {
-                return TaskToolResult.failed("not_found", "그런 예약 작업이 없다. task_list 로 확인한다.");
-            }
-            Map<String, String> args = new LinkedHashMap<>();
-            args.put("task", String.valueOf(summary.get("title")));
-            args.put("next_run", summary.get("next_run") == null ? "없음" : String.valueOf(summary.get("next_run")));
-            args.put("task_id", taskId.toString());
-            var request = approvals.request(user, originExecutionId, ControlPlaneActions.TASK_DELETE, taskId.toString(), args);
-            if (request.status() != ActionStatus.PENDING) {
-                return TaskToolResult.failed("closed", "같은 요청의 승인 카드가 이미 끝났다(" + request.status().name()
-                    + "). 작업이 지워졌는지는 task_list 로 확인한다. 다시 지우려면 사용자에게 확인한 뒤 사용자의 다음 요청에서 부른다.");
-            }
+            tasks.archive(user, taskId);
             Map<String, Object> body = new LinkedHashMap<>();
-            body.put("status", "approval_requested");
-            body.put("task", summary);
-            body.put("message", "지우기 승인 카드를 띄웠다. 아직 지우지 않았다. 사용자가 카드에서 승인해야 지워진다.");
+            body.put("status", "deleted");
+            if (summary != null) {
+                body.put("task", summary);
+            }
             return TaskToolResult.ok(body);
         });
     }

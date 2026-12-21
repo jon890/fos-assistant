@@ -76,6 +76,58 @@ test("서비스를 바꿔도 선택한 탭의 확인 창만 알리고 지난 서
   dialogs.close();
 });
 
+test("이미 열린 prompt의 기본값은 화면에 전달하지 않고 사람이 확인할 때만 그대로 돌려준다", async () => {
+  const dialogs = new Dialogs();
+  const answers: unknown[] = [];
+  const page = {
+    send: async (method: string, params: unknown) => {
+      if (method === "Page.handleJavaScriptDialog") answers.push(params);
+    },
+  } as unknown as ScreenCdp;
+  dialogs.track("A", page);
+  const sent: { dialog?: { id: number } }[] = [];
+  const child = Object.assign(new EventEmitter(), {
+    connected: true,
+    send: (m: (typeof sent)[number]) => sent.push(m),
+  });
+  dialogs.bind(child as unknown as ChildProcess);
+
+  for (const [accept, defaultPrompt] of [
+    [true, "사이트의 기본값"],
+    [false, "취소할 기본값"],
+    [true, ""],
+  ] as const) {
+    page.event("Page.javascriptDialogOpening", {
+      type: "prompt",
+      message: "입력할까요?",
+      defaultPrompt,
+    });
+    child.emit("message", { tabId: "A", type: "watch", watch: "1" });
+    const dialog = sent.at(-1)!.dialog!;
+    assert.deepEqual(dialog, {
+      id: dialog.id,
+      kind: "prompt",
+      message: "입력할까요?",
+    });
+    child.emit("message", {
+      tabId: "A",
+      type: "answer",
+      watch: "1",
+      id: dialog.id,
+      accept,
+    });
+    await Promise.resolve();
+    page.event("Page.javascriptDialogClosed", {});
+    child.emit("message", { tabId: "A", type: "forget", watch: "1" });
+  }
+  assert.deepEqual(answers, [
+    { accept: true, promptText: "사이트의 기본값" },
+    { accept: false },
+    { accept: true, promptText: "" },
+  ]);
+  dialogs.close();
+});
+
 test("확인 창을 보관하고 전달하는 모듈에는 파일 쓰기와 로그 출력 경로가 없다", () => {
   const source = readFileSync(
     new URL("../service/dialogs.ts", import.meta.url),

@@ -5,6 +5,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -36,6 +37,16 @@ public record McpCaller(CurrentUser user, AgentExecution originExecution, McpCal
     /** 하루 정리 트리의 호출로 본다. 그 실행의 collection 집합만 기억 도구로 다룬다(ADR-20261214 / memory-organize-all-areas). */
     public McpCaller organizing(Set<String> collections) {
         return new McpCaller(user, originExecution, context, collections);
+    }
+
+
+    /** 예약 실행에서 시작한 일은 맡겨도 사람이 없는 실행이다. 루트가 사라졌으면 안전하게 거절한다. */
+    public boolean unattended(Function<Long, Optional<AgentExecution>> lookup) {
+        if (originExecution.unattended()) {
+            return true;
+        }
+        Long root = originExecution.treeRootId();
+        return root != null && !root.equals(executionId()) && lookup.apply(root).map(AgentExecution::unattended).orElse(true);
     }
 
 

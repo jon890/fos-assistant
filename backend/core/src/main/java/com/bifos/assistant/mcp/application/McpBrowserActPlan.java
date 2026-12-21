@@ -187,7 +187,7 @@ public class McpBrowserActPlan {
         switch (failure.code()) {
             case "navigation_retryable" -> result = retries.retry(caller, "page_unreachable", "temporary_connection",
                 resources.text(BrowserToolText.PAGE_UNREACHABLE_MESSAGE), resources.text(BrowserToolText.PAGE_UNREACHABLE_NEXT), false);
-            case "page_unreachable" -> result = readFailure(PageReadStatus.PAGE_UNREACHABLE);
+            case "page_unreachable" -> result = retries.alternativeAddress(caller, url);
             case "blocked_site" -> result = readFailure(PageReadStatus.NON_PUBLIC_ADDRESS);
             case "site_refused", "site_refused_screen" -> {
                 boolean canRead = !scoped && "site_refused_screen".equals(failure.code());

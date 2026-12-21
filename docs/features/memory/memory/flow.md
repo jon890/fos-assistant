@@ -250,7 +250,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - 같은 기억이 여러 turn 에 맞으면 turn 마다 다시 들어간다. 대화 기록은 turn 마다 이 구역만큼(최대 `max-chars`) 길어진다
 - 한 실행 안에서 한 기억의 상세는 한 번만 들어간다. 요약 구역(지침)의 요약 줄과 이 구역의 상세가 같은 기억을 가리킬 수 있지만 같은 글을 두 번 넣지는 않는다
 
-- 질문은 사용자가 보낸 turn(`TurnIntent.Fresh`, `TurnIntent.Regenerate`)의 글과 위임받은 실행의 작업 글이다. 예약 작업, 위임 결과 전달, 먼저 살펴보기 turn 과 그 트리 아래의 위임 실행은 질문 없이 조립한다
+- 질문은 사용자가 보낸 turn(`TurnIntent.Fresh`, `TurnIntent.RetryQuestion`)의 글과 위임받은 실행의 작업 글이다. 예약 작업, 위임 결과 전달, 먼저 살펴보기 turn 과 그 트리 아래의 위임 실행은 질문 없이 조립한다
 - 후보는 색인 후보 전체다. 요약 구역에 든 항목도 후보라 질문과 맞으면 상세가 이 구역에 든다. 키워드 순위와 의미 순위를 RRF(k=60, `assistant.memory.relevance.rrf-k`)로 합친다(`search-hybrid-v1`). 임베딩을 끄거나 질문 임베딩이 `assistant.memory.embedding.query-timeout` 안에 오지 않거나 실패하면 키워드 점수만 쓴다(`search-keyword-v1`). 어느 규칙으로 골랐는지는 선택 근거의 `selector` 에 남는다
 - 관련 있다는 판정은 키워드 쪽은 질문 토큰 가운데 그 항목에 있는 토큰의 비율이 `assistant.memory.relevance.keyword-min-coverage` 이상, 의미 쪽은 코사인이 `assistant.memory.relevance.semantic-min-similarity` 이상인 것이다. 둘 다 아니면 점수가 없다. 관련 항목이 없는 질문에는 이 구역을 싣지 않는다
 - 풀지 못한 항목은 이 구역에도 색인에도 싣지 않는다
@@ -436,7 +436,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - 한 시간마다 한 차례다. 도는 정리가 없을 때만 정리가 필요한 실행 하나(전체 실행이나 신원 실행)를 골라 그 영역마다 코드 단계를 돌리고 기본 비서로 살펴보기 계기 `MEMORY_ORGANIZE` 를 새 점검 자리에서 연다. 전체 실행은 `proactive_check.target_collection` 을 비우고 `target_collections` 에 연 때의 영역 집합을 둔다. 신원 실행은 `target_collection` 에 `identity` 를 둔다. 이 기능 전의 줄(`target_collection` 하나)은 그 영역 하나의 실행으로 읽는다. 자리를 닫으면 대화 정리가 그 Hermes session 을 지운다
 - 전체 실행은 그 영역 가운데 하나라도 정리가 필요하면 연다. 정리가 필요한 때: 남은 제안이 있다, 쓰는 중인 주제 문서가 있다(날짜에 따라 끝나는 일과 지난 마감을 보려고 날마다 연다), 마지막 성공 뒤 바뀐 문서가 있다, 한 번도 정리하지 않았다, 마지막 성공 날에 하루 상한을 다 썼다. 그날 성공했거나 실패가 세 번이면 그날은 더 열지 않는다. 그날 하루 상한을 다 쓴 사용자는 더 열지 않는다. 판정 plugin 이 없거나 바쁜 사용자는 건너뛴다
 - 코드 단계는 비밀값 자리를 `[지움]` 으로 바꾸고(남는 내용이 없으면 줄을 지운다) 거절 줄과 옛 대체 줄을 지운다. 바꾸거나 지운 줄의 모든 버전 값을 지우고 바뀐 까닭에 `organize:secret`, `organize:rejected`, `organize:superseded` 를 적는다
-- 모델 실행의 기억 도구와 조립은 그 실행의 영역 집합의 요청자 개인 기억만 다룬다. 입력에는 영역 집합, 영역마다의 남은 제안, 깨진 연결(풀리지 않는 `[[key]]` 가 있는 문서의 번호, 제목, 그 key)이 든다. 기억 도구 다섯(`memory_search`, `memory_read`, `memory_remember`, `knowledge_write`, `knowledge_archive`) 밖의 Control Plane 도구, 플러그인 도구, 내장 도구, 바깥 안전 목록 도구는 막힌다
+- 모델 실행의 기억 도구와 조립은 그 실행의 영역 집합의 요청자 개인 기억만 다룬다. 입력에는 영역 집합, 영역마다의 남은 제안, 깨진 연결(풀리지 않는 `[[key]]` 가 있는 문서의 번호, 제목, 그 key)이 든다. 기본 비서의 권한 안 영역 정리는 다른 도구도 쓸 수 있다. 권한 밖 신원 영역 정리는 기억 도구만 받는다. 맡긴 실행은 그 에이전트의 기억 권한을 따른다
 - 새 문서는 영역 집합 가운데 고른 `collection` 을 주어야 한다. 주지 않거나 집합 밖이면 `COLLECTION_NOT_ALLOWED` 다. 영역 칸이 모두 빈 실행은 아무것도 쓰지 못한다
 - 쓰기는 출처가 있어야 한다. 새 문서는 `replaces`, 고치기는 `replaces` 의 고치기 제안 번호가 있어야 하고 아니면 "정리에서는 새 기억을 만들지 않는다" 다. 예외는 깨진 연결이 있는 문서의 `memory_id` 고치기다. 판정은 그때의 본문으로 다시 한다(`MemoryLinks`). `replaces` 의 남은 제안은 옮긴 뒤 값 없이 바로 지운다(`organize:proposal`). 쓴 문서에는 `CLEANUP` 표시와 옛 문서, 제안에서 이어받은 표시만 붙는다
 - 그날 그 사용자의 하루 정리가 남긴 합치기와 보관은 합쳐서 10개까지 받는다(`MemoryCaptureLimit.ORGANIZE_DAILY_MAX`). 실행 종류와 상관없이 사용자마다 센다. 깨진 연결 고치기도 센다. 제안만 옮긴 기록(`previous_status = PROPOSED`)은 세지 않는다
@@ -761,6 +761,6 @@ Memory 를 바꿀 때마다 「다음 대화에서 알고 있는가」 와 「�
 | `never_loaded_items` | 미사용 항목. 기간 전에 만들었고 보관하지 않은 `ACCEPTED` 항목 가운데 기간 안에 한 번도 실리지 않은 비율 | `memory`, `execution_context_source` | 정비 루프의 보관 규칙 |
 | `proposal_outcomes` | 수락률. 제안 기록의 지금 상태별 수. 지운 항목은 따로 센다 | `memory_capture.kind`, `memory.status` | 바로 저장 판정이 너무 좁거나 넓은지 |
 | `undo_rate` | 되돌리기 비율. `CREATED`, `UPDATED` 가운데 `undone_at` 이 있는 비율 | `memory_capture` | 뒤처리 추출을 켤지 |
-| `regenerate_by_memory` | 본문 기억이 실린 답과 아닌 답의 다시 생성 비율 | `chat_message.replaces_message_id`, `execution_context_source` | 기억이 답을 돕는지. 관찰 비교다 |
+| `regenerate_by_memory` | 본문 기억이 실린 답과 아닌 답의 과거 다시 생성 비율 | `chat_message.replaces_message_id`, `execution_context_source` | 기억이 답을 돕는지. 관찰 비교다 |
 | `maintenance_applied` | 정비 작업이 규칙으로 보관한 문서 수. 동작별 | `decision_feedback_event` 의 `MAINTENANCE_APPLIED` 와 `reason_code` | 규칙이 너무 넓거나 좁은지 |
 | `context_size` | 실행당 문맥 글자 수와 빠진 항목 | 대화 루트 실행의 `context_chars`, `context_omitted_items`. `context_chars` 는 공통 답변 지침을 함께 센다 | 예산과 길이 상한 |

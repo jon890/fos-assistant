@@ -150,6 +150,7 @@ class McpCallerInvariantTest {
         arguments.put("agent_report", json.createObjectNode().put("summary", "끝"));
         arguments.put("ask_user", json.createObjectNode().set("questions", json.createArrayNode()
             .add(json.createObjectNode().put("text", "어느 쪽으로 할까요?").put("why", "검사"))));
+        arguments.put("agent_ask_answer", json.createObjectNode().put("work_id", 1).put("ask_id", 1));
         arguments.put("follow_up_propose", json.createObjectNode().put("title", "할 일 검사 7391"));
         arguments.put("follow_up_list", json.createObjectNode());
         arguments.put("follow_up_done", json.createObjectNode().put("follow_up", "할 일 검사 7391"));

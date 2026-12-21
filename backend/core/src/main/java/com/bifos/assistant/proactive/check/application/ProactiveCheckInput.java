@@ -13,6 +13,7 @@ import com.bifos.assistant.followup.application.dto.RecentSuggestion;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
+import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -190,16 +191,22 @@ class ProactiveCheckInput {
                 owner.id(), agentId, now.minus(limits.digestWindow()), CheckTrigger.SPOT_TRIGGERS);
         Map<Long, String> countsByCheck = new HashMap<>();
         String lines = reported.stream()
-            .flatMap(previous -> Stream.concat(
-                previous.report().announced().stream()
-                    .map(finding -> "- " + orDash(finding.topicKey())
-                        + " · " + orDash(finding.title())
-                        + " · " + orDash(finding.sourceUrl())
-                        + " · 알린 날 " + DATE.format(previous.startedAt())
-                        + " · 그 뒤 사용자 메시지 "
-                        + countsByCheck.computeIfAbsent(previous.id(), id -> userMessagesAfter(previous.finishedAt()))),
-                previous.report().acceptedProblemKeys().stream()
-                    .map(key -> "- 받아들인 문제 키 · " + key + " · 알린 날 " + DATE.format(previous.startedAt()))))
+            .flatMap(previous -> {
+                CheckReport report = previous.report();
+                if (report == null) {
+                    return Stream.empty();
+                }
+                return Stream.concat(
+                    report.announced().stream()
+                        .map(finding -> "- " + orDash(finding.topicKey())
+                            + " · " + orDash(finding.title())
+                            + " · " + orDash(finding.sourceUrl())
+                            + " · 알린 날 " + DATE.format(previous.startedAt())
+                            + " · 그 뒤 사용자 메시지 "
+                            + countsByCheck.computeIfAbsent(previous.id(), id -> userMessagesAfter(previous.finishedAt()))),
+                    report.acceptedProblemKeys().stream()
+                        .map(key -> "- 받아들인 문제 키 · " + key + " · 알린 날 " + DATE.format(previous.startedAt())));
+            })
             .limit(limits.digestMaxItems())
             .collect(Collectors.joining("\n"));
         return lines.isEmpty() ? NO_RECENT_REPORTED : ExternalData.wrap(lines);

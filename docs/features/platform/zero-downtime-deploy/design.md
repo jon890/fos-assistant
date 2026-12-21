@@ -50,7 +50,7 @@ Hermes 제출 네 자리를 부르는 쪽과 갈래는 아래와 같다.
 
 | 제출 자리 | 부르는 쪽 | 갈래 |
 | --- | --- | --- |
-| `ChatRunEvents.submit` | 메시지 보내기, 다시 생성, 결과 다시 전하기 | 요청 |
+| `ChatRunEvents.submit` | 메시지 보내기, 다시 시도, 결과 다시 전하기 | 요청 |
 | `ChatRunEvents.submit` | 대기 메시지 turn, 위임 결과와 승인 결과의 자동 turn | 이어지는 실행(`tryNext`) |
 | `ChatRunEvents.submit` | 예약 발화, 살펴보기, 아침 브리핑, 사건 감지 | 자동 |
 | `AgentRunner` | 도는 turn 의 위임, 위임 다시 시도, 맡기기 예약 발화 | 돌던 일 또는 요청, 자동 |
@@ -63,7 +63,7 @@ Hermes 제출 네 자리를 부르는 쪽과 갈래는 아래와 같다.
 
 | controller 와 요청 | 막음 | 까닭 |
 | --- | --- | --- |
-| `ChatController` 메시지 보내기(`POST /messages`, `POST /messages/stream`)와 다시 생성, 결과 다시 전하기 | 막음 | 대화 turn 을 연다. 다시 생성은 `POST /conversations/{id}/regenerate/stream`, 다시 전하기는 `POST /conversations/{id}/deliveries/{deliveryId}/retry/stream` 이다 |
+| `ChatController` 메시지 보내기(`POST /messages`, `POST /messages/stream`)와 다시 시도, 결과 다시 전하기 | 막음 | 대화 turn 을 연다. 다시 시도는 `POST /conversations/{id}/regenerate/stream`, 다시 전하기는 `POST /conversations/{id}/deliveries/{deliveryId}/retry/stream` 이다 |
 | `PendingMessageController` 대기 글 더하기(`POST`)와 지금 보내기(`POST /send`) | 막음 | 지금 보내기는 turn 을 바로 연다. 더하기는 다음 차례에 turn 을 연다 |
 | `ConnectorActionController` 승인(`/approve`) | 막음 | 승인한 외부 호출을 시작한다 |
 | `ProductOfferController` 판매처 선택(`/choose`) | 막음 | 사용자가 고른 판매처의 주문을 진행하는 대화 차례를 연다 |

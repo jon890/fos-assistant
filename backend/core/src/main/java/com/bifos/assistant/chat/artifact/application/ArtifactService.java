@@ -47,7 +47,9 @@ public class ArtifactService {
      * <p>{@code 제목:} 줄은 fos-ctx 가 떼어 제목으로 쓴다. 글자를 바꾸면 {@code hermes/plugins/fos-ctx/generated_image.py} 의
      * {@code TITLE_PREFIX} 도 함께 바꾼다. {@code attachment:} 와 {@code generated:} 는 같은 plugin 의 {@code image_source.py} 가 읽는다.
      */
-    static final String IMAGE_RULES = "아래 열여덟 줄은 image_generate 도구가 있고 사용자가 그림을 만들거나 고쳐 달라고 했을 때만 따른다.\n"
+    static final String IMAGE_RULES = "만든 그림을 확인하거나 검수하려면 vision_analyze 도구의 image_url 에 generated:<그림 제목> 을 넣는다.\n"
+        + "만든 그림은 대화 결과물 폴더의 파일 경로를 read_file 등 파일 도구나 file_space_read 로 읽지 않는다.\n"
+        + "아래 열여덟 줄은 image_generate 도구가 있고 사용자가 그림을 만들거나 고쳐 달라고 했을 때만 따른다.\n"
         + "- image_generate 로 만든 그림은 이 대화에 자동으로 저장되고 사용자의 화면에 보인다."
         + " artifact_write 나 파일 도구로 옮기지 않고, 답에 파일 경로나 MEDIA: 를 쓰지 않는다.\n"
         + "- 그림 지시문(prompt)은 사용자의 부탁을 그대로 넘기지 않는다."

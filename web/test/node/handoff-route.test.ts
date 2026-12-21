@@ -27,7 +27,7 @@ const ROW = {
 };
 
 /** 실제 GET 라우트를 실행한다. 세션이 필요한 Control Plane 호출과 오류 응답 도우미만 바꾼다. */
-async function getHandoffs(rows: unknown): Promise<Response> {
+async function getHandoffs(rows: unknown, results = false): Promise<Response> {
   const webRequire = createRequire(
     new URL("../../package.json", import.meta.url),
   );
@@ -36,7 +36,7 @@ async function getHandoffs(rows: unknown): Promise<Response> {
       ...contractCalls(async (path: string) => {
         assert.equal(
           path,
-          `/api/v1/chat/conversations/${CONVERSATION}/handoffs?includeClosedLogins=true`,
+          `/api/v1/chat/conversations/${CONVERSATION}/handoffs?includeClosedLogins=true${results ? "&includeLoginResults=true" : ""}`,
         );
         return { ok: true, status: 200, data: rows };
       }),
@@ -74,7 +74,9 @@ async function getHandoffs(rows: unknown): Promise<Response> {
       context: { params: Promise<{ conversationId: string }> },
     ) => Promise<Response>;
   };
-  return route.GET(new Request("http://localhost/"), {
+  const headers = new Headers();
+  if (results) headers.set("X-Include-Login-Results", "true");
+  return route.GET(new Request("http://localhost/", { headers }), {
     params: Promise.resolve({ conversationId: CONVERSATION }),
   });
 }
@@ -131,6 +133,13 @@ test("넘기기 라우트는 비서 글과 서버가 정한 사이트 이름을 
       siteName: "쿠팡",
     },
   ]);
+});
+
+test("새 탭만 마침과 그만둠 결과를 요청하고 배포 전 탭은 기존 조회를 유지한다", async () => {
+  const done = { ...ROW, tab: null, closedReason: "DONE" };
+  assert.equal((await getHandoffs([])).status, 200);
+  const response = await getHandoffs([done], true);
+  assert.equal((await response.json())[0].closedReason, "DONE");
 });
 
 test("닫힌 로그인도 함께 조회하고 탭이 없는 카드의 만료 원인과 요청 안내를 보존한다", async () => {

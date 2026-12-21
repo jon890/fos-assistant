@@ -4,7 +4,7 @@ import type {
   McpServer,
   ToolCallback,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { describeFailure } from "./errors.ts";
+import { describeFailure, GithubError } from "./errors.ts";
 import type { Github, GithubCall } from "./github-client.ts";
 
 export type RegisterTool = <Shape extends z.ZodRawShape>(
@@ -66,7 +66,15 @@ export function createToolRegistration(server: McpServer, github: Github) {
                 "GitHub 연결이 필요합니다. 끝나지 않았고 결과가 없습니다. 대화에 뜬 GitHub 연결 카드에서 사용자가 연결을 마칠 때까지 다시 부르지 마세요. token 을 대화에 써 달라고 하지 마세요.",
               handoff: { code, need: "connection" },
             });
-          return { ...text({ error: { code } }), isError: true };
+          return {
+            ...text({
+              error: {
+                code,
+                ...(error instanceof GithubError ? error.retry : undefined),
+              },
+            }),
+            isError: true,
+          };
         }
       }) as ToolCallback<typeof schema>,
     );

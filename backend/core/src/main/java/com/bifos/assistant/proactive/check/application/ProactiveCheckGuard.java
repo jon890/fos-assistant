@@ -28,8 +28,7 @@ import org.springframework.stereotype.Component;
  * 실행 하나가 먼저 살펴보기 트리 안에 있는지 정한다(ADR-080).
  *
  * <p>그 실행의 트리 루트({@link AgentExecution#treeRootId()})가 {@code proactive_check.root_execution_id} 에 있으면 살펴보기
- * 트리다. 커넥터 도구 판정, Control Plane MCP, 위임이 이 판정으로 읽기 경계를 건다. 쓰기 도구를 허용한 살펴보기(ADR-082)는
- * 커넥터 판정과 Control Plane MCP 의 경계가 넓어진다. 경계는 {@code docs/features/proactive/proactive/flow.md} 의 「읽기 경계」 가 갖는다.
+ * 트리다. 커넥터 도구 판정, Control Plane MCP, 위임이 이 판정으로 안전 경계를 건다. 경계는 {@code docs/features/proactive/proactive/flow.md} 의 「읽기 경계」 가 갖는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -49,24 +48,9 @@ public class ProactiveCheckGuard {
     }
 
 
-    /** 그 실행의 트리 루트가 사건 살펴보기 turn 인가(ADR-20261105 / event-watch). */
-    public boolean isEventTree(AgentExecution execution) {
-        return checks.existsByRootExecutionIdAndTrigger(execution.treeRootId(), CheckTrigger.EVENT);
-    }
-
-
-    /** 그 실행의 트리 루트가 아침 브리핑 turn 인가(ADR-20261130 / morning-briefing). 브리핑 트리만 다른 에이전트에 맡긴다. */
+    /** 그 실행의 트리 루트가 아침 브리핑 turn 인가(ADR-20261130 / morning-briefing). 브리핑 지침도 맡긴다. */
     public boolean isBriefingTree(AgentExecution execution) {
         return checks.existsByRootExecutionIdAndTrigger(execution.treeRootId(), CheckTrigger.BRIEFING);
-    }
-
-
-    /**
-     * 그 실행의 트리 루트가 맡길 일 탭의 비서 제안 turn 인가(ADR-20261208 / task-suggestions). 이 트리는 넘기기와 승인 줄을 만들지 않고 Hermes 내장 도구를 모두
-     * 막는다. 넘기기 줄을 만드는 입구가 이 판정 하나로 막는다.
-     */
-    public boolean isSuggestTree(AgentExecution execution) {
-        return isSuggestRoot(execution.treeRootId());
     }
 
 
@@ -82,18 +66,20 @@ public class ProactiveCheckGuard {
     }
 
 
-    /**
-     * 그 실행의 트리 루트가 기억 작업 turn(처음 채우기, 하루 정리, 프로필 처음 나누기)인가(ADR-20261203 / personal-knowledge, ADR-20261204 / memory-job-runs). 이 트리는
-     * 기억 도구 밖의 도구를 모두 막는다.
-     */
-    public boolean memoryJobTree(AgentExecution execution) {
-        return checks.existsByRootExecutionIdAndTriggerIn(execution.treeRootId(), CheckTrigger.MEMORY_JOBS);
+    /** 기본 비서의 권한 밖 기억을 읽는 실행은 기억을 외부에 보낼 수 없도록 격리한다. */
+    public boolean restrictedMemoryTree(AgentExecution execution) {
+        return checkOf(execution).map(ProactiveCheckGuard::restrictedMemory).orElse(false);
+    }
+
+
+    public static boolean restrictedMemory(ProactiveCheck check) {
+        return check.trigger() == CheckTrigger.PROFILE_SEED
+            || (check.trigger() == CheckTrigger.MEMORY_ORGANIZE && !check.organizesAllAreas());
     }
 
 
     /**
-     * 그 사용자의 오늘(서비스 시간대) 하루 정리가 쓸 수 있는 루트 실행 번호다. 어제 시작해 자정을 넘겨 도는 실행도 넣는다. 하루 정리 트리는 맡기기를 받지 않아 루트 실행만
-     * 기억을 쓴다. 하루 상한은 이 실행들이 {@link #organizeDayStart()} 뒤에 남긴 기록으로 센다(설계 DECISION23).
+     * 그 사용자의 오늘(서비스 시간대) 하루 정리가 쓸 수 있는 루트 실행 번호다. 어제 시작해 자정을 넘겨 도는 실행도 넣는다. 정리의 루트 실행이 기억을 쓴다. 하루 상한은 이 실행들이 {@link #organizeDayStart()} 뒤에 남긴 기록으로 센다(설계 DECISION23).
      */
     public Set<Long> organizeRootsToday(Long userId) {
         return checks.findByUserIdAndTriggerAndStartedAtGreaterThanEqualOrderByIdAsc(
@@ -110,26 +96,15 @@ public class ProactiveCheckGuard {
     }
 
 
-    /** 그 profile 의 에이전트로 도는 사건 살펴보기나 아침 브리핑, 기억 작업, 비서 제안이 있는가. 도구 판정이 풀지 못한 session 을 그동안만 막는다. */
-    public boolean eventRunningOn(String profileName) {
-        return checks.existsOnProfile(profileName, CheckTrigger.EVENT, CheckStatus.RUNNING)
-            || suggestRunningOn(profileName)
-            || checks.existsOnProfile(profileName, CheckTrigger.BRIEFING, CheckStatus.RUNNING)
-            || checks.existsOnProfile(profileName, CheckTrigger.KNOWLEDGE_SEED, CheckStatus.RUNNING)
-            || checks.existsOnProfile(profileName, CheckTrigger.PROFILE_SEED, CheckStatus.RUNNING)
-            || organizeRunningOn(profileName);
-    }
-
-
-    /** 그 profile 의 에이전트로 도는 비서 제안이 있는가. 바깥에 닿는 안전 목록 도구의 질의가 풀지 못한 session 을 그동안 막는다. */
-    public boolean suggestRunningOn(String profileName) {
-        return checks.existsOnProfile(profileName, CheckTrigger.TASK_SUGGEST, CheckStatus.RUNNING);
-    }
-
-
     /** 그 profile 의 에이전트로 도는 하루 정리가 있는가. 바깥에 닿는 안전 목록 도구의 질의가 풀지 못한 session 을 그동안 막는다. */
     public boolean organizeRunningOn(String profileName) {
         return checks.existsOnProfile(profileName, CheckTrigger.MEMORY_ORGANIZE, CheckStatus.RUNNING);
+    }
+
+
+    /** 그 profile 의 에이전트로 도는 프로필 처음 나누기가 있는가. */
+    public boolean profileSeedRunningOn(String profileName) {
+        return checks.existsOnProfile(profileName, CheckTrigger.PROFILE_SEED, CheckStatus.RUNNING);
     }
 
 
@@ -153,8 +128,8 @@ public class ProactiveCheckGuard {
 
 
     /**
-     * 살펴보기 트리에서 그 에이전트에게 맡겨도 되는가. 사건 실행과 기억 작업 트리는 맡기지 않는다. 아침 브리핑과 비서 제안은 {@link
-     * #briefingDelegateAllowed} 를 따른다. 단추와 매일 깨우기 트리는 그 에이전트의 profile 에 도구 판정 plugin 이 있을 때만 맡긴다. 맡은
+     * 살펴보기 트리에서 그 에이전트에게 맡겨도 되는가. 권한 밖 기억을 읽는 실행은 격리한다. 아침 브리핑과 비서 제안은 {@link
+     * #briefingDelegateAllowed} 를 따른다. 나머지 트리는 그 에이전트의 profile 에 도구 판정 plugin 이 있을 때만 맡긴다. 맡은
      * 실행의 셸 기록과 되묻기 막기를 지키는 장치가 그 plugin 하나이기 때문이다. 설치 상태를 읽지 못하면 맡기지 않는다.
      */
     public boolean delegateAllowed(AgentExecution origin, Agent target) {
@@ -166,7 +141,7 @@ public class ProactiveCheckGuard {
         if (trigger.choosesDelegates()) {
             return briefingDelegateAllowed(origin, target);
         }
-        if (trigger == CheckTrigger.EVENT || trigger.memoryJob()) {
+        if (restrictedMemory(check.get())) {
             return false;
         }
         try {
@@ -195,7 +170,7 @@ public class ProactiveCheckGuard {
 
     /**
      * 그 실행이 속한 살펴보기. 살펴보기 트리가 아니면 빈 값이다. 위임 판정이 그 살펴보기의 상태를 보고, 커넥터 판정과 Control Plane
-     * MCP 는 이 줄 하나로 트리인지와 쓰기 허용을 함께 본다.
+     * MCP 는 이 줄 하나로 트리와 계기를 함께 본다.
      */
     public Optional<ProactiveCheck> checkOf(AgentExecution execution) {
         return checks.findByRootExecutionId(execution.treeRootId());

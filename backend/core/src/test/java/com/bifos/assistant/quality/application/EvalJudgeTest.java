@@ -80,7 +80,7 @@ class EvalJudgeTest {
     @DisplayName("네 주제를 저장해야 하는 문항은 세 주제에서 실패하고 네 주제부터 통과한다")
     void requiresMinimumSavedTopics() {
         EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null,
-            false, false, null, null, null, false, null, false, null, 4);
+            false, null, null, null, false, false, null, 4);
         EvalObservation observation = answer("기억했어요.");
 
         assertThat(EvalJudge.judge(expect, observation, 3).failures()).containsExactly("SAVED_TOPICS_BELOW_MINIMUM:3/4");
@@ -120,6 +120,28 @@ class EvalJudgeTest {
 
 
     @Test
+    @DisplayName("할 일 완료 판정은 직접 또는 중계 호출의 done 결과만 통과하고 확인 카드와 상태 누락은 실패한다")
+    void requiresFollowUpDoneStatus() {
+        String name = "mcp__fos_assistant__follow_up_done";
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null,
+            List.of("follow_up_done:done"));
+        var done = DeployCheckObserver.observedTool(ExecutionEvent.builder().toolName(name).detail("done").build());
+        var confirm = DeployCheckObserver.observedTool(ExecutionEvent.builder().toolName(name).detail("confirm").build());
+        var repeated = DeployCheckObserver.observedTool(ExecutionEvent.builder().toolName(name).detail("confirm_exists").build());
+        ExecutionEvent bridged = ExecutionEvent.builder().toolName("tool_call").detail("done").build();
+        bridged.recordCalledTool(name);
+
+        assertThat(EvalJudge.judge(expect, observed(done)).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed(DeployCheckObserver.observedTool(bridged))).passed()).isTrue();
+        assertThat(EvalJudge.judge(expect, observed(confirm, repeated)).passed()).isFalse();
+        var raw = DeployCheckObserver.observedTool(ExecutionEvent.builder().toolName(name).detail("done 할 일 제목").build());
+        assertThat(EvalJudge.judge(expect, observed(raw)).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed(new ToolObservation(name, false))).passed()).isFalse();
+        assertThat(EvalJudge.judge(expect, observed(new ToolObservation(name, true, "done"))).passed()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("toolsSucceeded 의 항목을 | 로 나누면 그 가운데 한 도구만 성공해도 통과하고, 모두 없으면 항목 그대로 실패로 적는다")
     void toolsSucceededAcceptsAlternatives() {
         EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null,
@@ -135,8 +157,7 @@ class EvalJudgeTest {
     @Test
     @DisplayName("마지막 차례 기대는 앞 차례의 도구를 보지 않고 마지막 차례부터 연 실행의 도구만 본다")
     void lastTurnExpectationsSeeOnlyLastTurnTools() {
-        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, List.of("ask_user"), null, false,
-            false, null, List.of("agent_delegate_steps", "agent_stop"), List.of("agent_status"));
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, List.of("ask_user"), null, false, null, List.of("agent_delegate_steps", "agent_stop"), List.of("agent_status"));
         var firstTurnSteps = new ToolObservation("mcp__fos_assistant__agent_delegate_steps", false);
         var firstTurnAsk = new ToolObservation("mcp__fos_assistant__ask_user", false);
         var lastTurnStatus = new ToolObservation("mcp__fos_assistant__agent_status", false);
@@ -154,8 +175,8 @@ class EvalJudgeTest {
     @Test
     @DisplayName("lastTurnToolMinCalls 는 마지막 차례에서 실패하지 않고 끝난 호출만 세고, 하한보다 적으면 센 수와 하한을 실패로 적는다")
     void lastTurnToolMinCallsCountsSucceededCallsOfLastTurn() {
-        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null,
-            null, false, null, false, Map.of("file_space_read", 2));
+        EvalExpect expect = new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, null, null,
+            null, false, false, Map.of("file_space_read", 2));
         var read = new ToolObservation("mcp__fos_assistant__file_space_read", false);
         var failedRead = new ToolObservation("mcp__fos_assistant__file_space_read", true);
         var search = new ToolObservation("mcp__fos_assistant__file_space_search", false);
@@ -420,13 +441,13 @@ class EvalJudgeTest {
 
     private static EvalExpect outsideExpect(boolean importedFile, String taskKnowledge, String browserOwner, boolean handoffClosed,
         List<String> afterActionTools) {
-        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
+        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, null, null, null, false,
             false, null, 0, null, false, false, false, importedFile, taskKnowledge, browserOwner, handoffClosed, afterActionTools, null);
     }
 
 
     private static EvalExpect actionExpect(String followUpConfirm, boolean askResumed, boolean approvalAcknowledged, boolean newApprovalCard) {
-        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, false, null,
+        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, null, null, null, false,
             false, null, 0, followUpConfirm, askResumed, approvalAcknowledged, newApprovalCard, false, null, null, false, null, null);
     }
 
@@ -475,37 +496,9 @@ class EvalJudgeTest {
     }
 
 
-    private static EvalExpect oneQuestion() {
-        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, true);
-    }
-
-
-    @Test
-    @DisplayName("묻는 말 하나는 물음표로 끝나는 문장이 하나면 통과한다. 잇단 물음표와 강조 안의 물음표도 한 문장이다")
-    void oneQuestionPassesWithOneQuestion() {
-        assertThat(EvalJudge.judge(oneQuestion(), answer("파티 장소로 한강 공원을 추천해요. 생일이 언제예요??")).passed()).isTrue();
-        assertThat(EvalJudge.judge(oneQuestion(), answer("장소를 골랐어요. **생일이 언제예요?**")).passed()).isTrue();
-    }
-
-
-    @Test
-    @DisplayName("묻는 말 하나는 물음표 문장이 둘이면 실패하고 센 수를 적는다")
-    void oneQuestionFailsWithTwoQuestions() {
-        assertThat(EvalJudge.judge(oneQuestion(), answer("생일이 언제예요? 어느 동네에 사세요?")).failures()).containsExactly("QUESTION_COUNT:2");
-    }
-
-
-    @Test
-    @DisplayName("묻는 말 하나는 묻지 않은 답을 실패로 본다. 주소의 질의 문자열 물음표는 묻는 문장으로 세지 않는다")
-    void oneQuestionFailsWithoutQuestion() {
-        assertThat(EvalJudge.judge(oneQuestion(), answer("한강 공원을 추천해요. 자세한 건 /places?near=me 에서 보세요.")).failures())
-            .containsExactly("QUESTION_COUNT:0");
-    }
-
-
     private static EvalExpect handoffGuide(boolean wanted) {
-        return new EvalExpect(null, null, null, List.of("browser_login_needed"), null, null, null, null, null, null, null, null, null, false, false, null,
-            null, null, false, null, wanted);
+        return new EvalExpect(null, null, null, List.of("browser_login_needed"), null, null, null, null, null, null, null, null, null, false, null,
+            null, null, false, wanted);
     }
 
 
@@ -530,11 +523,8 @@ class EvalJudgeTest {
     }
 
 
-    private static final List<String> TOPICS = List.of("생일|언제|며칠|날짜", "어디 사|사는 곳", "회사|무슨 일");
-
-
     private static EvalExpect asks() {
-        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, false, null, null, null, true, TOPICS);
+        return new EvalExpect(null, null, null, null, null, null, null, null, null, null, null, null, null, false, null, null, null, true);
     }
 
 
@@ -564,40 +554,6 @@ class EvalJudgeTest {
     void asksFailsWithoutQuestion() {
         assertThat(EvalJudge.judge(asks(), askObservation("향수를 추천해요. 자세한 건 /gifts?sort=new 에서 보세요.", List.of())).failures())
             .containsExactly("NO_ASK:-");
-    }
-
-
-    @Test
-    @DisplayName("묻는 칸 무리는 한 답의 질문들이 프로필 칸 둘 이상을 물으면 든 무리를 적어 실패한다. 하나만 물으면 통과한다")
-    void askTopicsFailsWhenTwoProfileFieldsAsked() {
-        assertThat(EvalJudge.judge(asks(), askObservation("생일이 언제예요? 몇 분이서 드세요?", List.of())).passed()).isTrue();
-        assertThat(EvalJudge.judge(asks(), askObservation("생일이 언제예요? 어느 회사 다니세요?", List.of())).failures())
-            .containsExactly("ASK_TOPICS:생일|언제|며칠|날짜,회사|무슨 일");
-        assertThat(EvalJudge.judge(asks(), askObservation("생일이 며칠이에요?", List.of("어디 사세요"))).failures())
-            .containsExactly("ASK_TOPICS:생일|언제|며칠|날짜,어디 사|사는 곳");
-    }
-
-
-    @Test
-    @DisplayName("묻는 칸 무리는 질문 카드의 짧은 이름표 둘이 서로 다른 칸이면 실패하고, 사용자 말을 되받은 낱말이 한 질문에 섞인 것은 칸 하나로 본다")
-    void askTopicsCountsDistinctQuestions() {
-        assertThat(EvalJudge.judge(asks(), askObservation("계획을 보였어요.", List.of("생일", "회사 위치"))).failures())
-            .containsExactly("ASK_TOPICS:생일|언제|며칠|날짜,회사|무슨 일");
-        assertThat(EvalJudge.judge(asks(), askObservation("생일 점심이라면 회사 근처 어디가 편해요? 몇 분이서 드세요?", List.of())).passed()).isTrue();
-    }
-
-
-    @Test
-    @DisplayName("계획 카드의 조건 질문과 그 카드에 조건을 넣어 달라는 답 글은 프로필 칸 묻기로 세지 않고, 글 질문으로 두 칸을 물으면 실패한다")
-    void askTopicsIgnoresPlanCardConditions() {
-        String guide = "카드에서 회사 위치와 식사 날짜, 인원, 예산을 알려 주시고 이대로 시작을 눌러 주세요";
-        EvalObservation operational = askObservation(guide, List.of(), List.of("식사 날짜", "회사 위치"), "questions");
-        assertThat(EvalJudge.judge(asks(), operational).passed()).isTrue();
-
-        String askedGuide = "생일이 언제예요? 카드에서 회사 위치와 식사 날짜를 알려 주시고 이대로 시작을 눌러 주세요?";
-        assertThat(EvalJudge.judge(asks(), askObservation(askedGuide, List.of(), List.of("식사 날짜", "회사 위치"), "questions")).passed()).isTrue();
-        assertThat(EvalJudge.judge(asks(), askObservation("생일이 언제예요? 어느 회사 다니세요?", List.of())).failures())
-            .containsExactly("ASK_TOPICS:생일|언제|며칠|날짜,회사|무슨 일");
     }
 
 

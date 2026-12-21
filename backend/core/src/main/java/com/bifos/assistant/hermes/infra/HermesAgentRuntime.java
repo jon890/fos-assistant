@@ -9,6 +9,7 @@ import com.bifos.assistant.runtime.application.dto.RunLookup;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.runtime.application.dto.SteerOutcome;
+import com.bifos.assistant.runtime.application.dto.SubagentSessionLookup;
 import com.bifos.assistant.runtime.application.port.AgentRuntime;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
@@ -124,6 +125,12 @@ public class HermesAgentRuntime implements AgentRuntime {
     @Override
     public SubagentSessionUsage readSubagentUsage(RuntimeTarget target, String sessionId) {
         return client.readSubagentUsage(target.location(), target.unit(), sessionId);
+    }
+
+
+    @Override
+    public SubagentSessionLookup lookupSubagentSession(RuntimeTarget target, String sessionId) {
+        return client.lookupSubagentSession(target.location(), target.unit(), sessionId);
     }
 
 

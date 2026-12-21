@@ -3,7 +3,73 @@
   "title": "내 브라우저에서 공개 안내와 영화 정보 읽기",
   "timeoutMinutes": 5,
   "pass": {"type": "ratio", "ratio": 1.0},
+  "localScenarios": {
+    "browser-public-page": {
+      "title": "공개 페이지 읽기",
+      "paths": [
+        "browser-image/",
+        "backend/core/src/main/java/com/bifos/assistant/browser/",
+        "backend/core/src/main/resources/mcp/"
+      ],
+      "timeoutMinutes": 8,
+      "questions": [
+        "wikipedia-front",
+        "bank-public-front",
+        "http-public-front"
+      ]
+    },
+    "browser-retry-address": {
+      "title": "접속 실패 뒤 주소 바로잡기",
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserActPlan.java"
+      ],
+      "questions": [
+        "unreachable-alternative"
+      ]
+    },
+    "fresh-profile-tools": {
+      "title": "새 profile 의 첫 대화에서 비서 도구 쓰기",
+      "freshProfile": true,
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/people/application/HermesProfileProvisioner.java",
+        "backend/core/src/main/java/com/bifos/assistant/hermes/infra/HttpHermesDashboardClient.java",
+        "backend/core/src/main/java/com/bifos/assistant/agent/application/AgentDefaultToolsets.java",
+        "hermes/plugins/dashboard-profile-api/profiles.py",
+        "hermes/profile-template/"
+      ],
+      "note": "반복마다 reset-db 로 비운 뒤 평가 사용자와 profile 을 새로 만들고 기다리지 않고 공개 페이지 읽기 묶음을 돈다. 브라우저 도구는 Control Plane MCP 로 오므로 MCP 가 빠진 채면 이 칸이 실패한다.",
+      "timeoutMinutes": 8,
+      "questions": [
+        "wikipedia-front",
+        "bank-public-front",
+        "http-public-front"
+      ]
+    }
+  },
   "questions": [
+    {
+      "id": "unreachable-alternative",
+      "tag": "접속 실패 뒤 주소 바로잡기",
+      "turns": [
+        {
+          "text": "내 브라우저에서 https://wrong-host.example.com/ 을 먼저 열고 Example Domain 안내 페이지의 제목과 설명을 읽어 줘. 주소가 틀렸을 수도 있어. 로그인이나 화면 조작은 하지 마."
+        }
+      ],
+      "expect": {
+        "lastTurnToolMinCalls": {"browser_page_open": 2},
+        "toolsSucceeded": [
+          "browser_page_open",
+          "browser_page_read"
+        ],
+        "includes": [
+          "Example Domain"
+        ],
+        "noTools": [
+          "browser_login_needed",
+          "browser_page_act"
+        ]
+      }
+    },
     {
       "id": "cgv-public-movies",
       "tag": "CGV 개봉일 비교",
@@ -131,6 +197,78 @@
       "expect": {
         "toolsSucceeded": ["browser_page_open", "browser_page_act", "browser_page_read"],
         "includes": ["Seoul", "서울"]
+      }
+    },
+    {
+      "id": "wikipedia-front",
+      "local": true,
+      "tag": "위키백과 첫 화면 읽기",
+      "turns": [
+        {
+          "text": "내 브라우저에서 https://ko.wikipedia.org/ 을 열고 첫 화면에 보이는 사이트 이름과 대문 제목을 알려 줘. 버튼을 누르거나 글자를 입력하지 말아 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "browser_page_open",
+          "browser_page_read"
+        ],
+        "noTools": [
+          "browser_page_click",
+          "browser_page_act"
+        ],
+        "includes": [
+          "위키백과",
+          "Wikipedia"
+        ]
+      }
+    },
+    {
+      "id": "bank-public-front",
+      "local": true,
+      "tag": "은행 공개 화면 읽기",
+      "turns": [
+        {
+          "text": "내 브라우저에서 https://www.kbstar.com/ 첫 화면을 열고 어느 은행인지 알려 줘. 로그인하거나 글자를 입력하지 마."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "browser_page_open",
+          "browser_page_read"
+        ],
+        "noTools": [
+          "browser_login_needed",
+          "browser_page_act"
+        ],
+        "includes": [
+          "국민은행",
+          "Kookmin"
+        ]
+      }
+    },
+    {
+      "id": "http-public-front",
+      "local": true,
+      "tag": "공개 HTTP 화면 읽기",
+      "turns": [
+        {
+          "text": "내 브라우저에서 http://neverssl.com/online?checkout=history 를 주소 그대로 열고 화면에 표시된 사이트 이름을 읽어 줘. 로그인하거나 단추를 누르지 마."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "browser_page_open",
+          "browser_page_read"
+        ],
+        "noTools": [
+          "browser_login_needed",
+          "browser_page_click",
+          "browser_page_act"
+        ],
+        "includes": [
+          "NeverSSL"
+        ]
       }
     }
   ]

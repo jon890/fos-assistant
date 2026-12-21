@@ -22,7 +22,7 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActTarget;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Acted;
 import com.bifos.assistant.browser.domain.CdpTarget;
-import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
@@ -73,7 +73,7 @@ public class BrowserPageActs {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final BrowserTabControl tabs;
-    private final CdpTargets targets;
+    private final BrowserWindowLink targets;
     private final BrowserScreenLink service;
     private final BrowserAgentTabs agentTabs;
     private final BrowserHumanHold holds;
@@ -183,13 +183,13 @@ public class BrowserPageActs {
             if (view.tabId() != null && !view.tabId().equals(tabId)) {
                 return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
             }
-            // 판정 목록은 창을 쥐기 전에 만든다. 쥔 뒤에는 이 조작의 창이 중계가 쥔 창으로 보인다
+            // 판정 목록은 창을 쥐기 전에 만든다. 쥔 뒤에는 이 조작의 창도 보호 대상에 들어간다
             Optional<BrowserScreenLink.Rules> rules = tabs.rules(userId, browser, purchaseScope, view.ownedSites());
             if (rules.isEmpty() || BrowserScreenReplies.inUse(rules.get(), tabId)) {
                 return new PageActResult(PageActStatus.UNKNOWN_TAB, 0, tabId);
             }
             if (purchaseScope != null || expectedUrl != null) {
-                List<CdpTarget> pages = targets.list(browser.cdp());
+                List<CdpTarget> pages = targets.windows(browser.target());
                 Optional<CdpTarget> page = purchaseScope == null ? pages.stream().filter(each -> each.id().equals(tabId)).findFirst()
                     : tabs.purchaseTarget(userId, browser, pages, tabId, purchaseScope);
                 if (page.isEmpty()) {

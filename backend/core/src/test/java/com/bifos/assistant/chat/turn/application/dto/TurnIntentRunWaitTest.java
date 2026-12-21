@@ -21,7 +21,7 @@ class TurnIntentRunWaitTest {
     @DisplayName("사람이 보낸 turn, 결과를 전하는 turn, 먼저 살펴보기는 사람이 기다리는 실행의 한도를 쓴다")
     void otherTurnsWaitAsConversation() {
         assertThat(TurnIntent.runWait(new TurnIntent.Fresh())).isEqualTo(RunWait.CONVERSATION);
-        assertThat(TurnIntent.runWait(new TurnIntent.Regenerate(null, null))).isEqualTo(RunWait.CONVERSATION);
+        assertThat(TurnIntent.runWait(new TurnIntent.RetryQuestion(null))).isEqualTo(RunWait.CONVERSATION);
         assertThat(TurnIntent.runWait(new TurnIntent.DelegationResults(null, false, List.of())))
             .isEqualTo(RunWait.CONVERSATION);
         assertThat(TurnIntent.runWait(new TurnIntent.DelegationResults(null, false, List.of(), true)))

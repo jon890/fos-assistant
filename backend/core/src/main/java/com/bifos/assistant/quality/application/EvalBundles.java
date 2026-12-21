@@ -151,12 +151,12 @@ public class EvalBundles {
         EvalExpect filled = new EvalExpect(list.apply(expect.links()), list.apply(expect.linkPrefixes()), list.apply(expect.noLinkPrefixes()),
             list.apply(expect.tools()), list.apply(expect.includes()), list.apply(expect.absent()), list.apply(expect.instructionIncludes()),
             expect.cardStatus(), list.apply(expect.noTools()), expect.check(), list.apply(expect.includesAll()), list.apply(expect.toolsSucceeded()), list.apply(expect.sectionsRead()),
-            expect.browserGuideFirst(), expect.oneQuestion(), expect.planCard(), list.apply(expect.lastTurnNoTools()),
-            list.apply(expect.lastTurnToolsSucceeded()), expect.asks(), list.apply(expect.askTopics()), expect.handoffGuide(),
+            expect.browserGuideFirst(), expect.planCard(), list.apply(expect.lastTurnNoTools()),
+            list.apply(expect.lastTurnToolsSucceeded()), expect.asks(), expect.handoffGuide(),
             expect.lastTurnToolMinCalls(), expect.minSavedTopics(), expect.followUpConfirm(), expect.askResumed(), expect.approvalAcknowledged(),
             expect.newApprovalCard(), expect.importedFile(), expect.taskKnowledge(), expect.browserOwner(), expect.handoffClosed(),
             list.apply(expect.afterActionToolsSucceeded()), expect.midTurnIntent(), expect.syntheticOrder(), expect.loginCard(), expect.savedLogin(),
-            list.apply(expect.toolsRetried()));
+            list.apply(expect.toolsRetried()), expect.meaning() == null ? null : text.apply(expect.meaning()));
         if (missing[0]) {
             return Optional.empty();
         }
@@ -230,9 +230,12 @@ public class EvalBundles {
         }
         List<EvalBundle> loaded = new ArrayList<>();
         for (Resource file : files) {
-            loaded.add(read(file, checks));
+            EvalBundle bundle = read(file, checks);
+            if (!bundle.questions().isEmpty()) {
+                loaded.add(bundle);
+            }
         }
-        if (loaded.isEmpty()) {
+        if (files.length == 0) {
             // 운영 jar 에서 폴더를 찾지 못해도 조용히 빈 목록으로 뜨면 평가가 돌지 않은 것을 모른다.
             throw new IllegalStateException("no eval bundles at " + folder);
         }
@@ -250,17 +253,44 @@ public class EvalBundles {
     private static EvalBundle read(Resource file, EvalActionChecks checks) {
         String name = file.getFilename() == null ? "?" : file.getFilename();
         EvalBundle bundle;
+        boolean hadLocalQuestions = false;
         try (InputStream in = file.getInputStream()) {
             JsonNode root = JSON.readTree(in);
+            if (root instanceof ObjectNode object) {
+                object.remove("localScenarios");
+            }
             if (root.path("questions") instanceof ArrayNode questions) {
+                hadLocalQuestions = excludeLocalQuestions(name, questions);
                 expandStores(questions);
             }
             bundle = JSON.treeToValue(root, EvalBundle.class);
         } catch (IOException | JacksonException ex) {
             throw new IllegalStateException("cannot read eval bundle " + name + ": " + ex.getMessage(), ex);
         }
-        validate(name, bundle, checks);
+        validate(name, bundle, checks, hadLocalQuestions);
         return bundle;
+    }
+
+
+    /** 로컬 실행기가 고른 문항은 실행용 묶음으로 따로 넣는다. 원본의 로컬 전용 문항은 묶음 목록과 판정에서 뺀다. */
+    private static boolean excludeLocalQuestions(String name, ArrayNode questions) {
+        boolean excluded = false;
+        for (int index = questions.size() - 1; index >= 0; index--) {
+            if (questions.get(index) instanceof ObjectNode question) {
+                JsonNode local = question.remove("local");
+                if (local == null) {
+                    continue;
+                }
+                if (!local.isBoolean()) {
+                    throw invalid(name, "question " + question.path("id").asString("") + " must have a boolean local flag");
+                }
+                if (local.asBoolean()) {
+                    questions.remove(index);
+                    excluded = true;
+                }
+            }
+        }
+        return excluded;
     }
 
 
@@ -300,7 +330,7 @@ public class EvalBundles {
     }
 
 
-    private static void validate(String name, EvalBundle bundle, EvalActionChecks checks) {
+    private static void validate(String name, EvalBundle bundle, EvalActionChecks checks, boolean hadLocalQuestions) {
         String expectedId = name.endsWith(".json") ? name.substring(0, name.length() - ".json".length()) : name;
         if (bundle.id() == null || !bundle.id().equals(expectedId)) {
             throw invalid(name, "id must equal the file name " + expectedId);
@@ -320,7 +350,7 @@ public class EvalBundles {
         if (bundle.pass().ratio() <= 0 || bundle.pass().ratio() > 1) {
             throw invalid(name, "pass ratio must be in (0, 1]");
         }
-        if (bundle.questions().isEmpty()) {
+        if (bundle.questions().isEmpty() && !hadLocalQuestions) {
             throw invalid(name, "questions are empty");
         }
         Set<String> ids = new HashSet<>();
@@ -377,11 +407,8 @@ public class EvalBundles {
                 }
                 if (turn.delegatedAsk() != null) {
                     var ask = turn.delegatedAsk();
-                    if ((ask.memorySource() != null || ask.noMemory()) && ask.answer() == null) {
+                    if (ask.noMemory() && ask.answer() == null) {
                         throw invalid(name, "question " + question.id() + " checks memory without answering the delegated question");
-                    }
-                    if (ask.memorySource() != null && ask.noMemory()) {
-                        throw invalid(name, "question " + question.id() + " checks both saved and absent memory");
                     }
                 }
             }
@@ -391,7 +418,7 @@ public class EvalBundles {
             }
             List<List<String>> lists = List.of(expect.links(), expect.linkPrefixes(), expect.noLinkPrefixes(), expect.tools(),
                 expect.includes(), expect.absent(), expect.instructionIncludes(), expect.noTools(), expect.includesAll(), expect.toolsSucceeded(), expect.sectionsRead(),
-                expect.lastTurnNoTools(), expect.lastTurnToolsSucceeded(), expect.askTopics(), expect.afterActionToolsSucceeded(), expect.toolsRetried());
+                expect.lastTurnNoTools(), expect.lastTurnToolsSucceeded(), expect.afterActionToolsSucceeded(), expect.toolsRetried());
             String loginProblem = loginProblem(expect);
             if (loginProblem != null) {
                 throw invalid(name, "question " + question.id() + " " + loginProblem);
@@ -409,8 +436,8 @@ public class EvalBundles {
                 throw invalid(name, "question " + question.id() + " expects an unknown mid-turn intent or has no whileRunning turn");
             }
             if (!bundle.pass().answerQuality() && lists.stream().allMatch(List::isEmpty) && expect.cardStatus() == null
-                && expect.midTurnIntent() == null && expect.planCard() == null && !expect.oneQuestion() && !expect.asks() && !expect.handoffGuide() && expect.lastTurnToolMinCalls().isEmpty()
-                && expect.minSavedTopics() == 0 && !expect.expectsActionResult() && !expect.expectsLogin()) {
+                && expect.midTurnIntent() == null && expect.planCard() == null && !expect.asks() && !expect.handoffGuide() && expect.lastTurnToolMinCalls().isEmpty()
+                && expect.minSavedTopics() == 0 && !expect.expectsActionResult() && !expect.expectsLogin() && expect.meaning() == null) {
                 // 기대가 없으면 무엇을 답해도 통과한다. 옛 평가 세트의 형식 검사와 같이 막는다.
                 throw invalid(name, "question " + question.id() + " has no expectation");
             }
@@ -430,6 +457,10 @@ public class EvalBundles {
             }
             if (expect.cardStatus() != null && Arrays.stream(ActionStatus.values()).noneMatch(status -> status.name().equals(expect.cardStatus()))) {
                 throw invalid(name, "question " + question.id() + " expects an unknown card status " + expect.cardStatus());
+            }
+            if (expect.meaning() != null && (expect.meaning().isBlank() || bundle.pass().answerQuality())) {
+                // 답변 품질 기준은 문항의 meaning 을 읽지 않는다. 적으면 판정에 쓰이지 않아 조용히 통과한다.
+                throw invalid(name, "question " + question.id() + " has an unsupported meaning");
             }
             checks.expect(name, question, expect);
             checks.setup(name, question);

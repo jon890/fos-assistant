@@ -247,18 +247,41 @@ plugin 이 쓰는 `/workspace` 부터 호스트 경로다.
 **v0.23.2 는 승인 알림 경로가 없으면 같은 모드로 셸과 승인 관문도 정한다.**
 표식을 켜는 자리는 `gateway/run_bootstrap.py` 의 `_start_gateway_runtime` 으로 옮겼다. 그런데 `_presence` 는 `api_server` 실행에 승인 알림 경로(`_gateway_notify_cb`)가 없으면 ask 문맥을 끈다.
 그러면 셸 위험 명령은 `check_all_command_guards` 가, 승인이 필요한 경로의 파일 쓰기(`~/.ssh/config`, 셸 시작 파일)와 `computer_use` 는 `_run_approval_gate` 가 `unattended_mode` 로 바로 정해, docker profile 에서는 사람 없이 열린다.
-session 대기열의 turn 실행기는 turn 마다 알림 경로를 등록하지만, 그 session key 가 닿지 않는 스레드가 어디인지는 확인하지 못했다.
+`/v1/runs` 의 실행기는 `gateway/platforms/api_server_runs.py` 에서 알림 경로를 등록한다. 이때 `_presence` 는 ask 문맥을 유지하므로 `unattended_mode: approve` 만으로는 셸 위험 명령의 승인 대기를 없앨 수 없다.
+2026-12-21 에 운영과 로컬에서 `python -c` 의 `shutil.rmtree` 가 약 301초 동안 기다린 뒤 거절되는 것을 확인했다.
 
-**그래서 fos-ctx 의 `pre_tool_call` 이 그 셋을 먼저 막는다**(`docs/features/platform/hermes-upgrade/spec.md` 의 REQ5).
+대시보드 plugin 은 Docker 실행 공간 설정과 함께 `approvals.mode: off` 와 `approvals.unattended_mode: approve` 를 저장한다.
+`check_all_command_guards` 는 호스트 마운트가 있어도 강제 차단 검사(`_floor_block`) 뒤 `mode: off` 에서 바로 승인한다. 명령을 끝까지 읽지 못하면 거절한다.
+파일 쓰기와 plugin 승인 판정(`_run_approval_gate`)도 ask 문맥을 확인하기 전에 같은 값을 읽는다. `approvals.deny` 와 강제 차단, 파일 경로 검사, fos-ctx 의 hook, Control Plane 도구 판정은 계속 적용된다.
+Docker 설정을 저장하는 경로에서만 이 값을 쓰며, 기존 profile 은 Control Plane 의 기동 시 실행 공간 다시 저장으로 반영된다.
+`mode` 와 `unattended_mode` 를 위 값으로 덮으며, `deny`, `timeout` 등 나머지 승인 설정은 유지한다.
+승인 설정을 끈 profile 은 `fos-ctx` 가 설치되고 활성화된 상태여야 한다. 이 hook 이 실행 공간 밖의 위험 동작과 비밀값 경로, 화면 조작을 막는다.
+정책에서 빠져 셸 계열 도구가 꺼진 profile 에는 이전 Docker 설정과 승인 설정이 남는다. 셸 계열을 local 로 저장하는 경로는 없다.
+
+`mode: off` 가 적용되는 Hermes 의 다른 동작도 확인한다.
+
+| 동작 | 이 저장소의 실행 경계 |
+| --- | --- |
+| MCP `trust: untrusted` 서버의 쓰기 도구 승인 생략 | profile 틀과 플러그인 설치는 이 trust 설정을 쓰지 않고 Control Plane 이 도구를 판정한다 |
+| Codex app-server 의 `exec`, `apply_patch` 자체 승인 생략 | `model.openai_runtime: codex_app_server` 를 켜지 않는다. Codex provider 의 모델 응답은 Hermes 내장 도구 실행기를 거친다 |
+| `computer_use` 자체 승인 생략 | profile 에서 해당 도구를 끄고 `fos-ctx` 에서 호출도 막는다 |
+
+`test_sandbox_approval_mode_callers` 가 승인 모드를 읽거나 승인 생략 여부를 확인하는 함수의 호출 위치를 대조한다. 새 호출 경로가 생기면 위 실행 경계를 다시 확인한다.
+
+**fos-ctx 의 `pre_tool_call` 은 실행 공간 밖의 위험 명령과 승인 경로 쓰기, 비밀값 경로, 호스트 화면 조작을 막는다.**
+2026-12-20 사용자 결정으로 Docker 실행 공간 안의 위험 명령과 승인 경로 쓰기는 Control Plane 도구 판정으로 넘긴다.
+`tools/terminal_scope.py` 의 `get_terminal_scope()` 가 돌려주는 현재 실행 정책의 `TERMINAL_ENV` 가 `docker` 일 때만 적용한다. 정책이 없거나 거절된 상태면 기존 판정을 따른다.
+컨테이너는 사용자나 profile 마다 유지하므로 공간 안에서 쓴 파일(`~/.bashrc` 등)은 같은 사용자의 이후 실행에도 남는다.
 
 | 도구 | 막는 조건 | 쓰는 Hermes 함수 |
 | --- | --- | --- |
-| `terminal` | `detect_dangerous_command(command)` 의 첫 값이 참이다. `command_allowlist` 는 보지 않는다 | `tools/approval_detection.py` |
-| `write_file`, `patch` | 대상 경로 가운데 하나라도 `write_approval_key` 가 값을 준다. V4A 머리줄의 경로도 보고, 상대 경로는 hook 이 받은 `task_id` 로 푼다. 이 함수가 없거나 판정하지 못하면 막는다 | `agent/file_safety.py`, `tools/file_tools.py` 의 `_collect_v4a_header_paths`, `tools/file_tools_write_guards.py` 의 `_resolved_or_raw` |
+| `terminal` | 명시한 비밀값 경로가 있거나, 실행 공간 밖에서 `detect_dangerous_command(command)` 의 첫 값이 참이다. `command_allowlist` 는 보지 않는다 | `tools/approval_detection.py` |
+| `write_file`, `patch` | 대상 경로 가운데 하나라도 명시한 비밀값 경로이거나, 실행 공간 밖에서 `write_approval_key` 가 값을 준다. V4A 머리줄의 경로도 보고, 상대 경로는 hook 이 받은 `task_id` 로 푼다. 이 함수가 없거나 판정하지 못하면 막는다 | `agent/file_safety.py`, `tools/file_tools.py` 의 `_collect_v4a_header_paths`, `tools/file_tools_write_guards.py` 의 `_resolved_or_raw` |
 | `computer_use` | 모든 호출 | 없음 |
 
 판정 함수를 불러오지 못하거나 판정이 예외를 던지면 막는다.
-docker profile 의 `execute_code` 는 `unattended_mode: approve` 로 지금처럼 승인 없이 돈다.
+profile `.env`, `.fos-connectors.json`, 옛 `connector-vault` 를 명시적으로 가리키는 호출을 막는다. profile 홈과 비밀 파일을 쓰기 가능한 볼륨으로 붙이지 않는 것이 이 판단의 전제다. 실제 비밀값 접근 경계는 실행 공간의 마운트 정책과 Hermes 의 파일 경로 검사다.
+docker profile 의 `execute_code` 도 승인 없이 돈다.
 사람 없는 문맥의 모드를 보는 함수 목록(`check_all_command_guards` 포함)은 `test_unattended_approval_points` 가, `_run_approval_gate` 를 부르는 함수 목록과 위 함수의 위치, 시그니처는 `test_approval_guard_points` 가 기준 버전에서 확인한다.
 어느 목록이든 함수가 늘면 시험이 실패하고, fos-ctx 가 그 동작을 막는지 본 뒤 선언을 고친다.
 

@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.chat.HistoricalChatMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.PlanChoice;
@@ -134,9 +135,6 @@ class WorkPlanStartTest extends SubtaskTestSupport {
             """);
         subtasks.saveAndFlush(before);
 
-        assertThat(starts.automatic(dad, origin.conversationId(), id, before.createKey()).queued()).isFalse();
-        assertThat(plans.views(dad.id(), origin.conversationId())).singleElement()
-            .satisfies(view -> assertThat(view.plan().purchaseApprovalRequired()).isTrue());
         assertThat(start(origin, id, before.plannedAt(), Map.of()).getStatus()).isEqualTo(200);
         eventually(() -> submitted(mark), "사람이 시작한 하위 작업이 실행된다");
         var started = row(id, 0);
@@ -179,7 +177,7 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         assertThat(stub().received().stream().filter(run -> instructionOf(run.input()).contains(work)))
             .singleElement().satisfies(run -> {
                 assertThat(run.input()).contains("사용자가 시작 전에 정한 조건", "예산 30만 원", "한국어");
-                assertThat(run.instructions()).as("맡은 하위 작업은 계획을 다시 만들지 않으므로 계획 카드 구역을 받지 않는다").doesNotContain("# 맡기기 전 계획 카드");
+                assertThat(run.instructions()).as("맡은 하위 작업은 계획을 다시 만들지 않으므로 나눠 맡기는 구역을 받지 않는다").doesNotContain("# 일을 나눠 맡기기");
             });
     }
 
@@ -213,7 +211,7 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         Long id = draft(origin, null, "[OLD-ANSWER]", false, false);
         var answer = messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(origin.conversationId(), List.of(origin.id()),
             MessageRole.ASSISTANT).getFirst();
-        messages.saveAndFlush(ChatMessage.regeneratedAnswer(origin.conversationId(), "다시 만든 답", null, answer.id(), clock.instant()));
+        messages.saveAndFlush(HistoricalChatMessages.regeneratedAnswer(origin.conversationId(), "다시 만든 답", null, answer.id(), clock.instant()));
         var closed = start(origin, id, row(id, 0).plannedAt(), Map.of("budget", "20만 원"));
         assertThat(closed.getStatus()).isEqualTo(409);
         assertThat(json.readTree(closed.getContentAsString()).path("code").asString()).isEqualTo("PLAN_CLOSED");

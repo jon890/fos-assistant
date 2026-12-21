@@ -157,8 +157,16 @@ export async function expectFailure(
   code: string,
   name: string,
   arguments_: Record<string, unknown> = {},
+  exhausted = false,
 ) {
   const { result, body } = await tool(client, name, arguments_);
   expect(result.isError).toBe(true);
-  expect(body).toEqual({ error: { code } });
+  const retry = exhausted
+    ? {
+        reason: "retry_exhausted",
+        remaining_attempts: 0,
+        retry_after_seconds: 0,
+      }
+    : {};
+  expect(body).toEqual({ error: { code, ...retry } });
 }

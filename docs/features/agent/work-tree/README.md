@@ -12,7 +12,7 @@ covers: `docs/features/agent/work-tree/spec.md`, `backend/core/src/main/java/com
 
 서버 조립, 비서가 읽는 길, 보드의 세 열, 실행하지 못한 승인의 다시 시도와 닫기는 [흐름 문서](flow.md) 가 그림과 함께 갖는다.
 
-보드 API(`GET /api/v1/work-tree`)의 대기 항목에는 이어 하기 열쇠 `resumeKey` 가 있다. 사람을 기다리며 멈춘 비서의 일이면 멈춘 지 얼마나 됐는지와 상관없이 그 일의 대표 멈춤 열쇠이고, 할 일과 실행하지 못한 승인이 있는 항목은 null 이다. 값은 작업 트리의 포트(`worktree.application.port.ResumableStops`)를 맡길 일 목록(`taskcatalog`)이 구현해 브리핑과 같은 멈춘 일 판정으로 정한다. 매 turn 의 작업 구역과 비서의 조회 도구는 이 칸을 채우지 않는다. 화면의 "이어 하기" 단추는 아직 없고, 대응과 기간 규칙은 [맡길 일 목록 설계](../task-catalog/design.md) 의 "보드 대기 카드의 이어 하기(PR7)" 가 갖는다.
+보드 API(`GET /api/v1/work-tree`)의 대기 항목에는 이어 하기 열쇠 `resumeKey` 가 있다. 사람을 기다리며 멈춘 비서의 일이면 멈춘 지 얼마나 됐는지와 상관없이 그 일의 대표 멈춤 열쇠이고, 할 일과 실행하지 못한 승인이 있는 항목은 null 이다. 값은 작업 트리의 포트(`worktree.application.port.ResumableStops`)를 맡길 일 목록(`taskcatalog`)이 구현해 브리핑과 같은 멈춘 일 판정으로 정한다. 매 turn 의 작업 구역과 비서의 조회 도구는 이 칸을 채우지 않는다. 보드의 대기 카드는 이 칸이 있으면 접힌 앞면에 "이어 하기" 를 보인다([맡길 일 목록](../task-catalog/README.md)). 대응과 기간 규칙은 [맡길 일 목록 설계](../task-catalog/design.md) 의 "보드 대기 카드의 이어 하기(PR7)" 가 갖는다.
 
 처음 볼 곳은 이렇다.
 
@@ -26,7 +26,7 @@ covers: `docs/features/agent/work-tree/spec.md`, `backend/core/src/main/java/com
 
 품질 묶음 `work-tree` 가 맡는 확인이다. 단추 문항은 평가 실행기가 화면과 같은 서버 서비스로 누른다([평가 문항이 화면 단추를 누르기](../../admin/eval-screen-actions/README.md)).
 
-- 구역으로 답하는 문항 `open-work-from-section` 은 할 일 도구만 부르고 조회 도구를 부르지 않아야 하고, 끝난 맡긴 일 문항 `finished-delegation-lookup` 은 새 대화에서 `work_tree_list` 를 불러야 한다. 배포 뒤 묶음 평가에서 두 문항이 통과했다(2/2, 2026-12-10)
+- 구역으로 답하는 문항 `open-work-from-section` 은 필요하면 조회 도구도 부를 수 있고, 이어서 끝내 달라는 요청에 도구가 실제 완료 상태(`done`)를 돌려주고 완료했다고 답하는지 확인한다(개정 2026-12-20). 끝난 맡긴 일 문항 `finished-delegation-lookup` 은 새 대화에서 `work_tree_list` 를 불러야 한다. 배포 뒤 묶음 평가에서 두 문항이 통과했다(2/2, 2026-12-10)
 - 실행하지 못한 승인의 "닫기" 는 문항 `close-unexecuted-approval` 이 본다. 비서가 띄운 승인 카드를 실행기가 "실행하지 못함" 으로 닫은 뒤 닫기를 누른다
 - 실행하지 못한 승인의 "다시 시도" 는 문항 `retry-unexecuted-approval` 이 본다. 실행기가 "실행하지 못함" 으로 닫은 승인 카드를 다시 시도 API 와 같은 서버 서비스(`ApprovalRetries`)로 다시 시도한 뒤, 비서가 같은 도구의 새 승인 카드를 만들어야 한다
 - 두 단추 문항은 운영 결과가 아직 없다. 다시 시도 화면(#1733)과 평가 수정(#1737)이 배포된 뒤 묶음을 돌려 확인하고 그 결과를 기능 완료 증거로 남긴다

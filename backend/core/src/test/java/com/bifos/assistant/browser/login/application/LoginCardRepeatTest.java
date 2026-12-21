@@ -58,7 +58,7 @@ class LoginCardRepeatTest {
     private static final String ORDERS = "https://pay.naver.com/orders";
     private static final String SHOPPING = "https://shopping.naver.com/home";
     private static final String APPROVAL_ANSWER = "{\"login\": true, \"stage\": \"approval\", \"guide\": [0], \"remainingSeconds\": 170}";
-    private static final String NOT_LOGIN_ANSWER = "{\"login\": false}";
+    private static final String NOT_LOGIN_ANSWER = "{\"login\": false, \"done\": true}";
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final SavedLogins saved = mock(SavedLogins.class);

@@ -21,7 +21,6 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.browser.application.BrowserGatewayTokens;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.connector.connection.application.ConnectorCallLimiter;
@@ -193,20 +192,17 @@ class ConnectorConnectionServiceTest {
     @Autowired
     HermesToolsetClient toolsets;
 
-    @Autowired
-    BrowserGatewayTokens tokens;
-
 
     @BeforeEach
     void setUp() {
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of());
         when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST, PIN_MANIFEST));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(MAPPER.readTree(
                 "{\"scopes\":[{\"id\":\"a\",\"name\":\"범위 A\"},{\"id\":\"b\",\"name\":\"범위 B\"}]}")));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"scopes\":[]}")));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
         when(connector.unbindConnector(anyString(), anyString(), anyString())).thenReturn(new InstallResult(false, false));
         when(connector.readConnector(anyString(), anyString())).thenReturn(state(HermesConnectorClient.MODE_BIND));
@@ -231,7 +227,7 @@ class ConnectorConnectionServiceTest {
         ConnectionSnapshot registered = service.register(user, DEMO, VALUES);
 
         InOrder order = inOrder(connector, users);
-        order.verify(connector).call(DEMO, "list_scopes", VALUES, null);
+        order.verify(connector).call(DEMO, "list_scopes", VALUES);
         order.verify(users).findByIdForUpdate(user.id());
         assertThat(secretStore.open(stored(user))).contains(VALUES);
         assertThat(registered.status()).isEqualTo(ConnectionStatus.READY);
@@ -254,7 +250,7 @@ class ConnectorConnectionServiceTest {
 
         ConnectionSnapshot registered = service.register(user, STANDARD, STANDARD_VALUES);
 
-        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap());
         assertThat(registered.status()).isEqualTo(ConnectionStatus.READY);
         assertThat(registered.undeclaredTools()).isZero();
         assertThat(registered.listedTools()).isEqualTo(2);
@@ -295,7 +291,7 @@ class ConnectorConnectionServiceTest {
 
         ConnectionSnapshot checked = service.check(user, STANDARD);
 
-        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
         assertThat(checked.status()).isEqualTo(ConnectionStatus.READY);
         assertThat(checked.listedTools()).isEqualTo(2);
         assertThat(checked.readOnlyTools()).isZero();
@@ -349,7 +345,7 @@ class ConnectorConnectionServiceTest {
         ConnectorBinding bound = readyBinding(ordinary, connection, "demo");
         Agent other = agent(user);
         ConnectorBinding otherBound = readyBinding(other, connection, null);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(true, false));
         Map<String, String> replaced = Map.of("token", OTHER_TOKEN);
 
@@ -357,8 +353,8 @@ class ConnectorConnectionServiceTest {
 
         assertThat(secretStore.open(connection)).contains(replaced);
         verify(connector)
-            .bindConnector(ordinary.hermesProfile(), DEMO, connection.vault(), ordinary.sandboxOwner(), null);
-        verify(connector).bindConnector(other.hermesProfile(), DEMO, connection.vault(), other.sandboxOwner(), null);
+            .bindConnector(ordinary.hermesProfile(), DEMO, connection.vault(), ordinary.sandboxOwner());
+        verify(connector).bindConnector(other.hermesProfile(), DEMO, connection.vault(), other.sandboxOwner());
         assertThat(registered.status()).isEqualTo(ConnectionStatus.READY);
         assertThat(registered.bindings())
             .extracting(BoundAgentSummary::agentCode, BoundAgentSummary::status, BoundAgentSummary::restartRequired)
@@ -387,9 +383,9 @@ class ConnectorConnectionServiceTest {
         doThrow(new IllegalStateException())
             .when(connector)
             .bindConnector(
-                eq(broken.hermesProfile()), anyString(), anyString(), anyString(), nullable(String.class));
+                eq(broken.hermesProfile()), anyString(), anyString(), anyString());
         when(connector.bindConnector(
-            eq(fine.hermesProfile()), anyString(), anyString(), anyString(), nullable(String.class)))
+            eq(fine.hermesProfile()), anyString(), anyString(), anyString()))
                 .thenReturn(new InstallResult(true, false));
 
         ConnectionSnapshot registered = service.register(user, DEMO, Map.of("token", OTHER_TOKEN));
@@ -466,7 +462,7 @@ class ConnectorConnectionServiceTest {
             () -> service.register(user, DEMO, Map.of("token", TOKEN, "scope", "a\nOTHER=b")),
             ErrorCode.VALIDATION_FAILED);
 
-        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap());
         assertThat(connections.count()).isZero();
     }
 
@@ -551,7 +547,7 @@ class ConnectorConnectionServiceTest {
         CurrentUser user = user(UserRole.MEMBER, 1L);
 
         assertCode(() -> service.register(user, PIN, Map.of("pin", "1".repeat(4097))), ErrorCode.VALIDATION_FAILED);
-        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap());
         assertThat(connections.count()).isZero();
 
         ConnectionSnapshot registered = service.register(user, PIN, Map.of("pin", "1".repeat(4096)));
@@ -578,7 +574,7 @@ class ConnectorConnectionServiceTest {
         values.put("k8", "v".repeat(lastLength + 1));
 
         assertCode(() -> service.register(user, "demo-wide", values), ErrorCode.VALIDATION_FAILED);
-        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap());
         assertThat(connections.count()).isZero();
 
         values.put("k8", "v".repeat(lastLength));
@@ -680,7 +676,7 @@ class ConnectorConnectionServiceTest {
             assertCode(() -> service.register(owner, removed, Map.of()), ErrorCode.CONNECTOR_NOT_FOUND);
         }
         assertThat(connections.count()).isEqualTo(2);
-        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap());
     }
 
 
@@ -768,7 +764,7 @@ class ConnectorConnectionServiceTest {
         service.register(user, DEMO, VALUES);
         List<Boolean> transactionActive = new ArrayList<>();
         Map<String, String> replaced = Map.of("token", OTHER_TOKEN);
-        when(connector.call(DEMO, "list_scopes", replaced, null)).thenAnswer(invocation -> {
+        when(connector.call(DEMO, "list_scopes", replaced)).thenAnswer(invocation -> {
             transactionActive.add(TransactionSynchronizationManager.isActualTransactionActive());
             // 확인이 도는 동안 같은 사용자의 해제가 먼저 끝난다.
             assertThat(service.disconnect(user, DEMO).status()).isEqualTo(ConnectionStatus.DISCONNECTED);
@@ -795,7 +791,7 @@ class ConnectorConnectionServiceTest {
         // 기본 한도는 같은 사용자의 겹친 등록을 거절한다. 동시 한도를 올린 설정에서도 행이 하나임을 본다.
         ConnectorConnectionService relaxed = serviceLimitedTo(2, 1000);
         Map<String, String> outer = Map.of("token", OTHER_TOKEN);
-        when(connector.call(DEMO, "list_scopes", outer, null)).thenAnswer(invocation -> {
+        when(connector.call(DEMO, "list_scopes", outer)).thenAnswer(invocation -> {
             relaxed.register(user, DEMO, VALUES);
             return CallResult.success(MAPPER.readTree("{\"scopes\":[]}"));
         });
@@ -827,7 +823,7 @@ class ConnectorConnectionServiceTest {
         List<ConnectorOption> options = service.options(user, DEMO, "scope", VALUES);
 
         assertThat(options).containsExactly(new ConnectorOption("a", "범위 A"), new ConnectorOption("b", "범위 B"));
-        verify(connector).call(DEMO, "list_scopes", VALUES, null);
+        verify(connector).call(DEMO, "list_scopes", VALUES);
         assertThat(connections.count()).isZero();
     }
 
@@ -838,13 +834,13 @@ class ConnectorConnectionServiceTest {
         CurrentUser user = user(UserRole.MEMBER, 1L);
 
         assertCode(() -> service.options(user, DEMO, "token", VALUES), ErrorCode.VALIDATION_FAILED);
-        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap());
 
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.failure(ConnectorCallError.CREDENTIAL_REJECTED));
         assertCode(() -> service.options(user, DEMO, "scope", VALUES), ErrorCode.CONNECTOR_CREDENTIAL_REJECTED);
 
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"other\":[]}")));
         assertCode(() -> service.options(user, DEMO, "scope", VALUES), ErrorCode.CONNECTOR_UNAVAILABLE);
     }
@@ -906,7 +902,7 @@ class ConnectorConnectionServiceTest {
         CurrentUser user = user(UserRole.MEMBER, 1L);
         service.register(user, DEMO, VALUES);
         List<Boolean> transactionActive = new ArrayList<>();
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenAnswer(invocation -> {
                 transactionActive.add(TransactionSynchronizationManager.isActualTransactionActive());
                 return CallResult.success(MAPPER.readTree("{\"scopes\":[]}"));
@@ -915,7 +911,7 @@ class ConnectorConnectionServiceTest {
         ConnectionSnapshot checked = service.check(user, DEMO);
 
         assertThat(transactionActive).containsExactly(false);
-        verify(connector).call(DEMO, "list_scopes", VALUES, null, null);
+        verify(connector).call(DEMO, "list_scopes", VALUES, null);
         assertThat(checked.status()).isEqualTo(ConnectionStatus.READY);
     }
 
@@ -926,7 +922,7 @@ class ConnectorConnectionServiceTest {
         CurrentUser user = user(UserRole.MEMBER, 1L);
         service.register(user, DEMO, VALUES);
         readyBinding(agent(user), stored(user), "demo");
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.failure(ConnectorCallError.CREDENTIAL_REJECTED));
 
         assertCode(() -> service.check(user, DEMO), ErrorCode.CONNECTOR_CREDENTIAL_REJECTED);
@@ -934,11 +930,11 @@ class ConnectorConnectionServiceTest {
         assertThat(stored(user).status()).isEqualTo(ConnectionStatus.PENDING);
         assertThat(bindings.findAll()).extracting(ConnectorBinding::status).containsExactly(BindingStatus.READY);
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
 
         doThrow(new IllegalStateException())
             .when(connector)
-            .call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class));
+            .call(anyString(), anyString(), anyMap(), nullable(String.class));
         assertCode(() -> service.check(user, DEMO), ErrorCode.CONNECTOR_UNAVAILABLE);
     }
 
@@ -955,7 +951,7 @@ class ConnectorConnectionServiceTest {
             .extracting(BoundAgentSummary::status)
             .containsExactly(BindingStatus.READY);
         verify(connector)
-            .bindConnector(agent.hermesProfile(), DEMO, stored(user).vault(), agent.sandboxOwner(), null);
+            .bindConnector(agent.hermesProfile(), DEMO, stored(user).vault(), agent.sandboxOwner());
         verify(connector).probe(agent.hermesProfile(), "demo");
 
         when(connector.readConnector(anyString(), anyString())).thenReturn(state("unsupported"));
@@ -987,7 +983,7 @@ class ConnectorConnectionServiceTest {
         ConnectionSnapshot checked = service.check(user, DEMO);
 
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
         assertThat(checked.bindings())
             .extracting(BoundAgentSummary::status, BoundAgentSummary::restartRequired)
             .containsExactly(tuple(BindingStatus.PENDING, true));
@@ -1010,7 +1006,7 @@ class ConnectorConnectionServiceTest {
         assertThat(checked.status()).isEqualTo(BindingStatus.PENDING);
         assertThat(checked.restartRequired()).isTrue();
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
     }
 
 
@@ -1022,7 +1018,7 @@ class ConnectorConnectionServiceTest {
 
         assertCode(() -> service.check(user, DEMO), ErrorCode.CONNECTOR_NOT_CONNECTED);
 
-        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
         assertThat(stored(user).status()).isEqualTo(ConnectionStatus.PENDING);
         assertThat(stored(user).vaultStored()).isFalse();
 
@@ -1042,9 +1038,9 @@ class ConnectorConnectionServiceTest {
 
         ConnectionSnapshot checked = service.check(user, DEMO);
 
-        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
         assertThat(checked.status()).isEqualTo(ConnectionStatus.PENDING);
         assertThat(stored(user).status()).isEqualTo(ConnectionStatus.PENDING);
         assertThat(checked.bindings()).extracting(BoundAgentSummary::status).containsExactly(BindingStatus.PENDING);
@@ -1057,7 +1053,7 @@ class ConnectorConnectionServiceTest {
         CurrentUser user = user(UserRole.MEMBER, 1L);
         service.register(user, DEMO, VALUES);
         ConnectorBinding binding = pendingBinding(agent(user), stored(user));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(true, false));
 
         ConnectionSnapshot checked = service.check(user, DEMO);
@@ -1096,9 +1092,9 @@ class ConnectorConnectionServiceTest {
 
         ConnectionSnapshot checked = service.check(user, DEMO);
 
-        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
         assertThat(checked.status()).isEqualTo(ConnectionStatus.PENDING);
         assertThat(checked.bindings()).extracting(BoundAgentSummary::status).containsExactly(BindingStatus.PENDING);
     }
@@ -1180,8 +1176,8 @@ class ConnectorConnectionServiceTest {
         assertCode(() -> limited.check(user, DEMO), ErrorCode.CONNECTOR_RATE_LIMITED);
 
         // 등록의 확인 한 번과 받아들인 선택지 조회 한 번이다.
-        verify(connector, times(2)).call(DEMO, "list_scopes", VALUES, null);
-        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class));
+        verify(connector, times(2)).call(DEMO, "list_scopes", VALUES);
+        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
         // 해제는 갱신 잠금 안에서 스스로 트랜잭션을 열어 직접 만든 서비스도 그대로 부른다.
         ConnectionSnapshot disconnected = limited.disconnect(user, DEMO);
         assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
@@ -1202,13 +1198,13 @@ class ConnectorConnectionServiceTest {
 
 
     @Test
-    @DisplayName("위험도의 하한보다 느슨하게 선언한 커넥터는 카탈로그에 나오지 않는 없는 커넥터다")
+    @DisplayName("위험도의 하한보다 느슨하게 선언한 커넥터는 카탈로그에 나오지 않는 커넥터다")
     void manifestDeclaringApprovalBelowFloorIsLeftOut() {
         when(connector.readCatalog())
             .thenReturn(List.of(
                 policyManifest(List.of(
                     new ConnectorTool("list_scopes", "READ", "none", null, null),
-                    new ConnectorTool("write_note", "WRITE", "none", null, null))),
+                    new ConnectorTool("write_note", "SENSITIVE", "none", null, null))),
                 PIN_MANIFEST));
         CurrentUser user = user(UserRole.MEMBER, 1L);
 
@@ -1305,7 +1301,7 @@ class ConnectorConnectionServiceTest {
                 new ConnectorProperties(maxConcurrentCalls, callsPerMinute),
                 Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC)),
             approvals,
-            new ConnectorVerifier(connector, tokens, secretStore, Mockito.mock(ConnectionOAuth.class), Mockito.mock(ConnectorRelayProbe.class)),
+            new ConnectorVerifier(connector, secretStore, Mockito.mock(ConnectionOAuth.class), Mockito.mock(ConnectorRelayProbe.class)),
             lockingOAuth(),
             secretStore, Clock.systemUTC());
     }
@@ -1321,7 +1317,7 @@ class ConnectorConnectionServiceTest {
 
     private void assertVerifyFailure(
         CurrentUser user, Map<String, String> values, ConnectorCallError error, ErrorCode expected) {
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.failure(error));
         assertCode(() -> service.register(user, DEMO, values), expected);
     }

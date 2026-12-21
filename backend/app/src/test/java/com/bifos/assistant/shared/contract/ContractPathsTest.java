@@ -30,13 +30,6 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 @BackendIntegrationTest
 class ContractPathsTest {
 
-    /**
-     * 메서드를 적지 않은 매핑 가운데 계약에 연산으로 적지 않는 것이다. 키는 `컨트롤러 클래스 이름 패턴` 이다.
-     * 브라우저 중계의 `/**` 는 화면에서 온 요청이면 403, 아니면 404 를 내는 실패 전용 응답이라 외부가 기대고 부르는 연산이 아니다.
-     */
-    private static final Set<String> METHODLESS_ALLOWED = Set.of(
-        "BrowserGatewayController /internal/browser-gateway/{token}/**");
-
     @Autowired
     WebApplicationContext context;
 
@@ -63,7 +56,7 @@ class ContractPathsTest {
             collect(entry.getKey(), entry.getValue(), code, methodless);
         }
 
-        assertThat(methodless).as("메서드를 적지 않은 매핑은 허용 목록에만 둔다").isEmpty();
+        assertThat(methodless).as("계약 경로는 HTTP 메서드를 명시한다").isEmpty();
         assertThat(ContractPaths.diff(code, contract)).as("코드와 계약의 차이").isEmpty();
     }
 
@@ -124,9 +117,7 @@ class ContractPathsTest {
             seen.put(pattern, true);
             if (methods.isEmpty()) {
                 String key = handler.getBeanType().getSimpleName() + " " + pattern;
-                if (!METHODLESS_ALLOWED.contains(key)) {
-                    methodless.add(key);
-                }
+                methodless.add(key);
                 continue;
             }
             for (RequestMethod method : methods) {

@@ -21,7 +21,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 맡길 일 탭에서 비서 제안을 숨기고 시작한 기록이다(docs/features/agent/task-catalog/design.md 의 「숨기기와 시작 기록(PR3)」).
+ * 할 일 화면 추천 탭에서 비서 제안을 숨기고 시작한 기록이다(docs/features/agent/task-catalog/design.md 의 「숨기기와 시작 기록(PR3)」).
  *
  * <p>판단 피드백 사건({@code decision_feedback_event})의 줄이다. 주체는 {@code TASK_CATALOG_BASIS}, 열쇠는 {@code task_catalog_basis:<근거 해시>}, 카드
  * 열쇠는 {@code TASK_CATALOG} 다. 근거 해시는 정규화한 근거 글을 사용자 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 의 앞 32자다. 마감 날짜처럼 짐작하기 쉬운
@@ -34,6 +34,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class CatalogBasisLedger implements SuggestBases {
 
+    static final String HIDE = "TASK_CATALOG_HIDE";
     static final String START = "TASK_CATALOG_START";
     /** 근거 해시의 글자 수다. 사건 열쇠 칸(80자)에 주체 머리와 함께 들어간다. */
     static final int KEY_LENGTH = 32;
@@ -86,7 +87,7 @@ public class CatalogBasisLedger implements SuggestBases {
     void hide(Long userId, String key, String requestKey) {
         ReactionRecord control = controls(userId).get(key);
         if (control == null || control.type() != FeedbackEventType.DISMISSED) {
-            append(userId, key, FeedbackEventType.DISMISSED, CatalogStopLedger.HIDE, requestKey);
+            append(userId, key, FeedbackEventType.DISMISSED, HIDE, requestKey);
         }
     }
 
@@ -103,7 +104,7 @@ public class CatalogBasisLedger implements SuggestBases {
     /** 숨긴 그 근거를 되돌린다. 숨기지 않았거나 시작한 근거면 아무것도 하지 않는다. */
     void restore(Long userId, String key) {
         ReactionRecord control = controls(userId).get(key);
-        if (control != null && control.type() == FeedbackEventType.DISMISSED && CatalogStopLedger.HIDE.equals(control.reasonCode())) {
+        if (control != null && control.type() == FeedbackEventType.DISMISSED && HIDE.equals(control.reasonCode())) {
             append(userId, key, FeedbackEventType.RESTORED, CatalogStopLedger.RESTORE, null);
         }
     }

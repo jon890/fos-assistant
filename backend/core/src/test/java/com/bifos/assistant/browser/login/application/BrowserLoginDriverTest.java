@@ -162,7 +162,7 @@ class BrowserLoginDriverTest {
     @BeforeEach
     void setUp() {
         BrowserTabControl tabs = runningTabs();
-        agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
+        agentTabs = new BrowserAgentTabs();
         driver = driver(tabs, loginHold, workPages);
         service.handler = this::serve;
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(2));
@@ -175,7 +175,7 @@ class BrowserLoginDriverTest {
 
     private BrowserLoginDriver driver(BrowserTabControl tabs, BrowserLoginHold hold, BrowserWorkPages work) {
         BrowserScreenLink screens = mock(BrowserScreenLink.class);
-        when(screens.tabs(any(), any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
+        when(screens.tabs(any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
             cdp.pages.stream().map(page -> new BrowserScreenLink.Tab(page.id(), page.url())).toList())));
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), hold, service, screens);
         return new BrowserLoginDriver(tabs, hold, new BrowserUsage(), agentTabs, work, reads, service);

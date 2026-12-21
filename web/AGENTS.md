@@ -22,8 +22,8 @@
 | 화면 상태와 입력 수명 | [rule-69](../docs/code-rules/rule-69.md) |
 
 실행 조건은 저장소 root 의 `oxlint.config.ts`, `.oxfmtrc.json` 과 연결한 검사가 갖고, 도구 버전은 `web/package.json`이 갖는다.
-`pnpm lint` 는 저장소 root 로 옮겨 저장소 전체의 JavaScript 와 TypeScript 를 검사한다. 화면 전용 규칙은 `web/test` 밖의 web 코드에만 걸린다.
-`pnpm format:check` 는 저장소 전체의 JavaScript 와 TypeScript 및 웹 설정·스타일 파일을 검사한다. `pnpm format:write` 로 같은 범위를 고친다.
+`pnpm lint` 와 `pnpm format:check` 는 저장소 전체의 JavaScript 와 TypeScript 를 검사한다. 화면 전용 lint 규칙은 `web/test` 밖의 web 코드에만 걸리고, 포맷 검사는 웹 설정·스타일 파일도 본다.
+포맷은 저장소 root 에서 `pnpm --dir web format:write` 로 고친다.
 기준 파일을 고칠 때는 [rule-45](../docs/code-rules/rule-45.md)의 「lint 기준 파일 관리」를 읽는다.
 
 ## 검사
@@ -58,6 +58,6 @@ BROWSER_WEB_SERVER=dev pnpm test:browser
 브라우저 테스트를 쓰거나 고칠 때는 [`test/browser/README.md`](test/browser/README.md) 를 읽는다.
 개발 서버와 빌드한 서버의 미리 읽기 차이, 테스트의 독립성과 대기, 반복 실행, 화면 갱신이 멎을 때 확인할 것을 그 파일이 갖는다.
 
-**브라우저 테스트는 기본으로 데스크톱 폭에서만 돈다.** 배치, 터치, 휴대폰 전용 화면, 폭 분기, 안전 경계를 보는 테스트만 제목 끝에 `@both` 를 붙여 휴대폰 폭에서도 돌린다. 기준은 그 파일의 "두 폭에서 돌릴 테스트" 가 갖는다.
+**브라우저 테스트는 기본으로 데스크톱 폭에서만 돈다.** 배치, 터치, 휴대폰 전용 화면, 폭 분기, 안전 경계를 보는 테스트만 제목 끝에 `@both` 를 붙여 휴대폰 폭에서도 돌린다. `--project` 를 주지 않으면 데스크톱 프로젝트는 모든 테스트를, 모바일 프로젝트는 `@both` 를 단 테스트만 돈다. 기준은 그 파일의 "두 폭에서 돌릴 테스트" 가 갖는다.
 
 브라우저 검사의 포트를 고정하고 싶으면 `BROWSER_WEB_PORT` 와 `BROWSER_CONTROL_PLANE_PORT` 를 준다.

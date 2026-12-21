@@ -2,7 +2,7 @@
 
 import { Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { approvalActionText, type LoginApproval } from "@/lib/handoff-login";
+import type { LoginApproval } from "@/lib/handoff-login";
 import { BRAND_BUTTON, LARGE_OUTLINE } from "./login-card-parts";
 
 /** 초를 `m:ss` 로 적는다. */
@@ -29,9 +29,9 @@ function PhonePulse() {
 /**
  * 휴대폰 앱 승인을 기다리는 로그인 카드의 승인 부분이다. 서버가 승인 화면에서 읽은 안내 글과 단추 글을 글자 그대로(Markdown 이나 HTML 로
  * 해석하지 않고) 보이고, 남은 시간을 줄여 보인다. 시간이 지나면 「시간이 지났어요」 와 「다시 요청」 을 보인다. 동작은
- * `docs/features/browser/in-chat-login/design.md` 의 「PR6 승인 화면 읽기」 가, 모양은 「로그인 카드 모양(시안 B)」 이 갖는다. 승인 화면을
- * 읽지 못했으면(`approval` 이 없으면) 휴대폰 그림과 기본 안내만 보인다. 누르기를 받지 않으면 카드 단추와 「다시 요청」 을 그리지 않는다. 누를 수
- * 없는 단추를 보이지 않으려는 것이다.
+ * `docs/features/browser/in-chat-login/design.md` 의 「PR6 승인 화면 읽기」 가, 모양은 「로그인 카드 모양(시안 B)」 이 갖는다. 서버가 승인
+ * 기다림 화면을 읽었을 때(`approval` 이 있을 때)만 그린다. 그 밖의 사람 할 일 카드는 휴대폰 승인이 아니라 이 패널을 쓰지 않는다. 누르기를 받지 않으면
+ * 카드 단추와 「다시 요청」 을 그리지 않는다. 누를 수 없는 단추를 보이지 않으려는 것이다.
  */
 export function ApprovalPanel({
   approval,
@@ -41,17 +41,16 @@ export function ApprovalPanel({
   onAction,
   onRetry,
 }: {
-  approval: LoginApproval | null;
+  approval: LoginApproval;
   remainingSeconds: number | null;
   expired: boolean;
   busy: boolean;
   onAction?: (id: string) => void;
   onRetry?: () => void;
 }) {
-  const testId = approval ? "login-approval" : undefined;
-  if (approval && expired)
+  if (expired)
     return (
-      <div data-testid={testId} className="space-y-3 text-center">
+      <div data-testid="login-approval" className="space-y-3 text-center">
         <p className="text-lg font-bold">시간이 지났어요</p>
         <p className="text-sm text-muted-foreground">
           다시 요청하면 휴대폰에 승인 알림이 다시 가요.
@@ -68,11 +67,11 @@ export function ApprovalPanel({
         ) : null}
       </div>
     );
-  const [heading, ...rest] = approval?.guide.length
+  const [heading, ...rest] = approval.guide.length
     ? approval.guide
     : ["휴대폰에서 승인해 주세요"];
   return (
-    <div data-testid={testId} className="space-y-3">
+    <div data-testid="login-approval" className="space-y-3">
       <div className="space-y-1.5 text-center">
         <PhonePulse />
         <p className="pt-1 text-lg font-bold">{heading}</p>
@@ -81,11 +80,6 @@ export function ApprovalPanel({
             {line}
           </p>
         ))}
-        {approval ? null : (
-          <p className="text-sm text-foreground-soft">
-            승인했으면 「로그인을 마쳤어요」를 눌러 주세요.
-          </p>
-        )}
         {remainingSeconds !== null ? (
           <p
             data-testid="login-approval-remaining"
@@ -95,7 +89,7 @@ export function ApprovalPanel({
           </p>
         ) : null}
       </div>
-      {onAction && approval && approval.actions.length > 0 ? (
+      {onAction && approval.actions.length > 0 ? (
         <div className="space-y-2">
           {approval.actions.map((action) => (
             <Button
@@ -107,7 +101,7 @@ export function ApprovalPanel({
               disabled={busy}
               onClick={() => onAction(action.id)}
             >
-              {approvalActionText(action)}
+              {action.label}
             </Button>
           ))}
         </div>

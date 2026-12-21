@@ -9,7 +9,7 @@
 | --- | --- |
 | REQ1 | `BrowserScreen` 에 무대 모드(`bar` 속성)를 더한다. 무대 모드는 도구 줄(`BrowserScreenToolbar`), "전체 화면" 단추, 위아래 스크롤 단추, 화면 위 띠를 그리지 않고, 화면 아래 얇은 줄(`ScreenBar`)에 한 줄과 글자 단추 둘을 그린다. 휴대폰 폭이면 그 앞에 키보드와 붙여넣기 그림 단추를 둔다. 끊김 알림과 "다시 열기", 사이트 확인 창(`ScreenDialog`), 두 손가락 크게 보기(`use-screen-zoom`)는 지금 그대로다. "새 창으로 열기" 링크를 지운다 |
 | REQ2 | 새 껍데기 `ScreenStage` 가 1024px 미만에서 화면 전체를 덮는다. 뒤 화면을 막고(`inert`), 키보드가 올라온 동안 높이를 보이는 화면(`visualViewport`)에 맞춘다. 그림 칸 크기가 바뀌면 지금의 `ResizeObserver` 가 원격 화면 크기를 다시 보낸다 |
-| REQ3 | `ScreenStage` 가 1024px 이상에서는 지금처럼 카드 바로 아래에 펼친다(덮지 않는다). 도구 줄은 무대 모드라 없다 |
+| REQ3 | `ScreenStage` 가 1024px 이상에서는 카드 바로 아래에 펼친다(덮지 않는다). 단 넘기기 화면과 로그인 화면은 `fullscreen` 으로 1024px 이상에서도 휴대폰처럼 화면 전체를 덮는다(2026-12-21 사용자 결정, 원격 화면이 작아 조작하기 어려웠다). 도구 줄은 무대 모드라 없다 |
 | REQ4 | 진입점(넘기기 카드, 로그인 카드)마다 두 단추의 동작을 순수 함수 `stageActions` 가 정한다. 넘기기 카드는 지금 `done(handoff, action)` 을, 로그인 카드는 "다 했어요" 가 카드의 완료(`onDone`), "그만할래요" 가 화면 접기다. 카드 없는 알림 진입은 지금 코드에서 생기지 않아 만들지 않는다(아래 "카드 없는 알림 진입") |
 | REQ5 | 휴대폰은 `ScreenStage` 가 이력 한 칸을 넣어 뒤로 가기가 화면만 접고, 화면이 어떤 길로 내려가든 그 칸을 정리한다. Esc 는 새 훅 `useScreenEscape` 가 창 전체에서 먼저 받아 맨 위 화면만 접는다(아래 "Esc 와 뒤로 가기") |
 | REQ6 | 지금의 `watchHandoffScreen` 판정을 그대로 쓰고, 바뀌면 묻는 줄과 "아직이에요" 대신 한 줄의 글을 바꾼다. 화면을 다시 열면 기준을 비워(`waiting`) 그때 받은 첫 탭 목록을 새 기준으로 삼는다 |
@@ -100,7 +100,7 @@ type ScreenBarContext = {
 
 바뀐 뒤:
 
-- `useScreenEscape(onClose)` 는 열린 화면을 모듈의 쌓임에 올리고, 첫 화면이 열릴 때 창에 `keydown` 붙잡기 단계(`capture: true`) 처리기 하나를 붙인다. Esc 이고 조합 중이 아니며 안쪽 층이 열려 있지 않으면 `preventDefault` 와 `stopPropagation` 을 부르고 맨 위 화면의 `onClose` 만 부른다. 안쪽 층은 화면 껍데기 자신(`[data-screen-stage]`)과 그 안을 뺀 `[role="dialog"][data-state="open"]`, `[role="alertdialog"][data-state="open"]`, `[role="menu"]`, `[role="listbox"]` 다. 답장 메뉴(`reply-menu.tsx`, `role="menu"`)와 입력창의 스킬 목록(`skill-command-menu.tsx`, `role="listbox"`)이 여기 들어 그 Esc 는 메뉴만 닫는다. 화면 안의 사이트 확인 창(`ScreenDialog`)은 안쪽 층으로 세지 않아 Esc 가 화면을 접는다. 원격 탭의 확인 창은 그 탭에 남고, 다시 열면 서버가 붙은 탭의 창을 다시 보낸다(`BrowserScreenSession`). 붙잡기 단계에서 멈추므로 대화 화면의 처리기와 풀이의 예외(`escapeOnlyClosedTooltip`)에 닿지 않아 답이 멈추지 않는다. 화면을 접어 쌓임이 비면 처리기를 뗀다. 그 뒤의 Esc 는 지금처럼 대화 화면이 받는다
+- `useScreenEscape(onClose)` 는 열린 화면을 모듈의 쌓임에 올리고, 첫 화면이 열릴 때 창에 `keydown` 붙잡기 단계(`capture: true`) 처리기 하나를 붙인다. Esc 이고 조합 중이 아니며 안쪽 층이 열려 있지 않으면 `preventDefault` 와 `stopPropagation` 을 부르고 맨 위 화면의 `onClose` 만 부른다. 안쪽 층은 화면 껍데기 자신(`[data-screen-stage]`)과 그 안을 뺀 `[role="dialog"][data-state="open"]`, `[role="alertdialog"][data-state="open"]`, `[role="menu"]`, `[role="listbox"]` 다. 답장 메뉴(`reply-menu.tsx`, `role="menu"`)와 입력창의 스킬 목록(`skill-command-menu.tsx`, `role="listbox"`)이 여기 들어 그 Esc 는 메뉴만 닫는다. 화면 안의 사이트 확인 창(`ScreenDialog`)은 안쪽 층으로 세지 않아 Esc 가 화면을 접는다. 원격 탭의 확인 창은 그 탭에 남는다. 화면을 다시 열면 브라우저 시작 프로세스가 기억한 창을 새 화면 세대에 보내므로, 사람이 그 창에 답할 수 있다(아래 "넘기기 전에 열린 사이트 확인 창"). 붙잡기 단계에서 멈추므로 대화 화면의 처리기와 풀이의 예외(`escapeOnlyClosedTooltip`)에 닿지 않아 답이 멈추지 않는다. 화면을 접어 쌓임이 비면 처리기를 뗀다. 그 뒤의 Esc 는 지금처럼 대화 화면이 받는다
 - 무대 모드의 숨은 글자 칸은 Escape 를 원격 페이지로 보내지 않는다. 원격 페이지의 팝업은 그 닫기 단추로 닫는다(DECISION37)
 - 무대 모드는 Esc 로 "직접 하시겠어요?" 를 묻지 않는다. 화면 누름은 지금처럼 묻는다(DECISION25)
 - 쌓임은 화면 셋(넘기기, 로그인, 브라우저 카드)이 데스크톱에서 함께 열릴 수 있어서 둔다. 맨 나중에 연 것이 먼저 접힌다
@@ -200,6 +200,33 @@ entry = { kind: "handoff"; handoff } | { kind: "login"; doneLabel; busy }
 - `/browser` 페이지는 `redirect("/connections#browser")` 하나만 남긴다. 검색어(`url`, `tab`)는 버린다
 - 알림 줄: 서버 `ConversationBrowserRefusals` 의 `USER_OFF` 글 끝을 `[브라우저 설정](/connections#browser)` 로 바꾼다. 비서 도구 거절 결과의 `link`(`BrowserToolAccess.refusal` 의 `/browser`)도 `/connections#browser` 로 바꾼다. 비서가 이 링크를 사용자에게 옮겨 쓸 수 있다. 웹 `system-line-link.ts` 는 새 끝맺음과 이미 저장된 옛 끝맺음(`[내 브라우저 설정](/browser)`) 둘 다 `/connections#browser` 의 "브라우저 설정" 단추로 그린다
 - 지우는 것: `settings-area.ts` 의 "내 브라우저" 줄, `connector-catalog.tsx` 머리의 링크, `place-of.ts` 의 `/browser`, `user-browser-panel.tsx`, `browser-screen-toolbar.tsx`, `screen-scroll-controls.tsx`, `use-screen-fullscreen.ts`, `handoffBrowserHref`, `PAGE_HEADS.browser`
+
+## 넘기기 전에 열린 사이트 확인 창
+
+Chromium 은 창이 열린 때 이미 `Page.enable` 한 연결에 `Page.javascriptDialogOpening` 사건을 보낸다. 그 뒤 새로 붙은 연결에 열린 창을 다시 보내지 않는다. 그래서 브라우저 시작 프로세스의 `Dialogs` 가 탭이 생길 때부터 감시 연결을 열어 두고 창을 기억한다. 화면 서비스가 다시 떠도 시작 프로세스가 그 연결을 유지한다. 원격 화면을 열면 화면 서비스가 선택한 탭의 열린 창을 그 화면의 세대로 전달하고, Control Plane 의 `BrowserScreenSession` 이 첫 그림이나 사람의 첫 입력을 기다리지 않고 창의 종류와 글을 SSE 로 보낸다.
+
+사람이 차지한 화면에서 "확인"이나 "취소"를 고르면 그 답을 창을 처음 받은 연결에 보낸다. `alert` 는 확인만 있고, `confirm` 과 `prompt` 는 사람이 선택한다. `prompt` 에서 확인은 사이트가 준 기본값으로 답한다. 시작 프로세스가 창 열림 사건의 `defaultPrompt` 를 메모리에 기억하고 사람이 확인할 때 `promptText` 로 전달한다. 기본값은 화면 서비스와 로그에 보내지 않는다. 화면 열기, 닫기, 다시 열기만으로 창에 답하지 않는다. 창이 닫혔다는 사건을 받으면 화면에서도 거둔다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  A["서버: 탭의 창 열림을 감시하고 기억"] --> B["사람: 원격 화면 열기"]
+  B --> C["서버: 선택된 탭의 창 종류와 글 전달"]
+  C --> D{"사람: 확인 / 취소"}
+  C --> E["사람: 화면만 접기"]
+  E --> B
+  D -->|accept / dismiss| F["서버: 감시 연결로 응답 전달"]
+  F --> G["서버: 창 닫힘 전달"]
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  classDef human fill:#f5f5f4,stroke:#44403c
+  class A,C,F,G rule
+  class B,D,E human
+```
+
+`browser-image/tests/reconnect-image.mjs` 는 실제 Chromium 의 합성 화면에서 원격 화면을 열기 전에 `alert`, `confirm`, `prompt` 를 띄운 다음 열고, 접었다 다시 열어 사람의 선택이 페이지의 반환값으로 이어지는지 본다. `BrowserScreenSessionTest` 는 첫 그림 전에도 창을 전달하고 사람의 선택만 보내는지 본다.
 
 ## 실패와 일관성
 
