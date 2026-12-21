@@ -117,7 +117,7 @@ export function startChatStream(body: unknown): Promise<Response> {
   });
 }
 
-/** 마지막 답을 다시 만들고 그 답을 SSE 로 받는다. */
+/** 답 없는 마지막 질문을 다시 시도하고 그 답을 SSE 로 받는다. */
 export function retryUnansweredQuestion(
   conversationId: string,
 ): Promise<Response> {
