@@ -884,7 +884,7 @@ function prepare(services: string[] = []): Record<string, string> {
     FOS_LOCAL_PREFIX: SLOT.containerPrefix,
     FOS_LOCAL_NETWORK: SLOT.network,
     SANDBOX_NETWORK,
-    SANDBOX_IMAGE: "fos-local-sandbox:python3.12",
+    SANDBOX_IMAGE: "fos-local-sandbox:python3.12-bun1.4.5",
     FOS_LOCAL_SUBNET: SLOT.subnet,
     FOS_LOCAL_MYSQL_VOLUME: SLOT.mysqlVolume,
     BACKEND_ADDRESS: SLOT.backendAddress,
