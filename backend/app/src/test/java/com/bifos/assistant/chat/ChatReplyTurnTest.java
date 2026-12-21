@@ -313,18 +313,23 @@ class ChatReplyTurnTest {
 
 
     @Test
-    @DisplayName("다시 만들면 같은 구역이 다시 들고, 그림 파일을 지운 뒤에도 실패하지 않고 쓸 수 없다고 적는다")
+    @DisplayName("다시 시도하면 같은 구역이 다시 들고, 그림 파일을 지운 뒤에도 실패하지 않고 쓸 수 없다고 적는다")
     void regenerateKeepsReplyAndToleratesDeletedImage() throws IOException {
         ChatArtifact image = generated("call_1", "수채화 고양이", png(Color.ORANGE));
         artifactService.recordTurn(conversationId, answer.id(), NOW);
-        send(new ReplyPick(answer.id(), null, image.path()));
+        stub().willReturnInOrder(
+            new HermesRunResult("failed-1", "sess-1", "failed", "", null, null, "failed", TokenUsage.empty()),
+            new HermesRunResult("failed-2", "sess-1", "failed", "", null, null, "failed", TokenUsage.empty()),
+            HermesRunResult.of("retry", "sess-1", "completed", "답이에요", "m", "p", TokenUsage.empty()));
+        assertThatThrownBy(() -> send(new ReplyPick(answer.id(), null, image.path())))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_RUN_FAILED));
 
-        chat.regenerate(dad, conversationId, event -> {
-        });
+        assertThatThrownBy(() -> chat.retryQuestion(dad, conversationId, event -> {
+        })).isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_RUN_FAILED));
         assertThat(stub().received().getLast().input()).contains("[사용자가 집은 메시지]", "입력 이미지 「집은 그림 1」");
 
         artifactStore.deleteFolder(conversationId);
-        chat.regenerate(dad, conversationId, event -> {
+        chat.retryQuestion(dad, conversationId, event -> {
         });
         HermesRunCommand command = stub().received().getLast();
         assertThat(command.images()).isEmpty();

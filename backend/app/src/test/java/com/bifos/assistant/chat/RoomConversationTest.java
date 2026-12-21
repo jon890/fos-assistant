@@ -344,7 +344,7 @@ class RoomConversationTest {
         assertRejected(() -> chat.send(dad, roomId, "그중 제일 싼 걸로", null), ErrorCode.HERMES_RUN_FAILED);
 
         turnFails.set(false);
-        chat.regenerate(dad, roomId, event -> {
+        chat.retryQuestion(dad, roomId, event -> {
         });
 
         assertThat(summaryRequests()).hasSize(1);

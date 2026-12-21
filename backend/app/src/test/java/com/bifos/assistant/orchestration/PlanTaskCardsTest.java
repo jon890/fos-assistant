@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.HistoricalChatMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
@@ -117,7 +118,7 @@ class PlanTaskCardsTest extends SubtaskTestSupport {
         Long workId = save(origin, "regen-1", List.of(step("a", "[R1]", List.of())), List.of()).workId();
         ChatMessage answer = messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(origin.conversationId(), List.of(origin.id()),
             MessageRole.ASSISTANT).getFirst();
-        messages.saveAndFlush(ChatMessage.regeneratedAnswer(origin.conversationId(), "다시 만든 답", null, answer.id(), clock.instant()));
+        messages.saveAndFlush(HistoricalChatMessages.regeneratedAnswer(origin.conversationId(), "다시 만든 답", null, answer.id(), clock.instant()));
 
         TaskCardView card = card(origin, workId);
 

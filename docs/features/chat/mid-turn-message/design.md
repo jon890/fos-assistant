@@ -58,7 +58,7 @@
 | --- | --- |
 | `assistant.chat.mid-turn.enabled` 가 켜져 있다 | REQ10 |
 | 스킬 커맨드가 아니고 가리킨 메시지(`replyMessageId`)와 [이어 하기] 가 없다 | 스펙 DECISION10 |
-| 그 대화의 turn 이 `Fresh`, 다시 시도(`Regenerate`), `DelegationResults`, `LoginContinuation` 이고 루트 실행 번호가 있다 | 스펙 DECISION12. 지금 `TurnSteers.steerable` 의 목록과 같다. 다시 생성을 없애는 서버 작업이 이 turn 이름을 바꾸면 그 이름을 따른다 |
+| 그 대화의 turn 이 `Fresh`, 다시 시도(`RetryQuestion`), `DelegationResults`, `LoginContinuation` 이고 루트 실행 번호가 있다 | 스펙 DECISION12. 지금 `TurnSteers.steerable` 의 목록과 같다. |
 | 대기 줄이 멈추지 않았다 | 스펙 DECISION11. 멈춘 줄이면 지금처럼 더하기만 한다 |
 
 이전 steer 의 "대기 줄이 비어 있을 때만" 조건은 없앤다(스펙 DECISION11). 앞 대기 글이 있어도 새 글을 판단하고, 앞 글을 고치는 말인지는 판단 호출이 그 글들을 보고 정한다.
@@ -393,7 +393,7 @@ E2E 가짜 Hermes(`test/e2e/fake-hermes`)는 답 중 글 판단 session 에 새 
 
 | 작업 | 겹치는 곳 | 정한 것 |
 | --- | --- | --- |
-| 다시 생성 없애기의 서버 작업(화면은 #1458 로 머지) | 판단 대상 turn 에 다시 시도(`Regenerate`)가 있다. 이전 steer 의 "steer 말풍선이 낀 답은 다시 생성하지 않는다" | 다시 시도만 남으면 그 turn 을 그대로 판단 대상에 둔다. 이름이 바뀌면 따른다. `STOPPED`, `ALREADY_DONE` 행은 다시 시도의 질문이 아니다. 먼저 머지된 쪽을 다른 쪽이 합친다 |
+| 다시 생성 제거(사용자 결정 2026-12-21) | 판단 대상 turn 에 다시 시도(`RetryQuestion`)가 있다. steer 말풍선은 다시 시도하지 않는다 | 다시 시도를 판단 대상에 둔다. `STOPPED`, `ALREADY_DONE` 행은 다시 시도의 질문이 아니다. |
 | 응답 시간 추이 스펙(`docs/features/admin/response-time-trends/`, 작성 중) | 시작 시각이 보낸 때이고 "앞 turn 대기" 를 센다 | 판단 실행 줄은 에이전트와 대화가 없는 자식 줄이라 일의 종류 묶음과 왕복 수에서 빼야 한다. 도는 답에 넣은 글은 새 실행을 만들지 않는다. 판단이 늦어 넘긴 글은 받은 시각을 그대로 둔다. 지금 `prependCarried` 는 돌아온 글의 받은 시각을 되돌린 때로 적으므로, 그 스펙의 설계가 말풍선 행의 시각을 써야 한다. 그 스펙 작업에 이 줄을 전한다 |
 | 첫 응답 개선(`jon890/ttft-first-line`, 아직 PR 없음) | turn 마다 바뀌는 글을 지침에서 입력으로 옮기고 `AssembledContext` 의 모양을 바꾼다 | 맡긴 일 구역은 입력 앞에 둔다. 그 작업이 먼저 머지되면 그 자리를 쓰고, 아니면 서버 PR 이 같은 원칙으로 두고 뒤에 머지되는 쪽이 합친다 |
 
