@@ -23,7 +23,7 @@ class OpensRunCoverageTest {
     private static final Set<String> EXPECTED = Set.of(
         "ChatController#send",
         "ChatController#stream",
-        "ChatController#regenerate",
+        "ChatController#retryQuestion",
         "ChatController#retryDelivery",
         "PendingMessageController#enqueue",
         "PendingMessageController#send",

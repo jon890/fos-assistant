@@ -173,7 +173,7 @@ class ChatResponseTimeTest {
 
                 """, "completed", "다시 한 답");
         Long conversationId = jdbc.queryForObject("SELECT conversation_id FROM agent_execution WHERE id = ?", Long.class, failed);
-        chat.regenerate(user, conversationId, event -> {
+        chat.retryQuestion(user, conversationId, event -> {
         });
 
         Long retry = lastExecution();

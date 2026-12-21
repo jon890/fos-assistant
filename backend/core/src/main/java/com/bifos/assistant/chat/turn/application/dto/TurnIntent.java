@@ -13,12 +13,10 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * 이 turn 이 새 질문인지, 마지막 답의 다시 생성인지, {@code @} 로 맡긴 일인지, 맡긴 일의 결과를 전하는 turn 인지, 예약 작업이 연 turn 인지, 먼저 살펴보기
+ * 이 turn 이 새 질문인지, 답 없는 질문의 다시 시도인지, {@code @} 로 맡긴 일인지, 맡긴 일의 결과를 전하는 turn 인지, 예약 작업이 연 turn 인지, 먼저 살펴보기
  * turn 인지, 카드에서 그만둔 일을 마무리하는 turn 인지.
  */
 public sealed interface TurnIntent {
-
-    String REGENERATE_INSTRUCTION = "사용자가 바로 앞 질문에 대한 답을 다시 받기를 원한다. 앞의 답을 되풀이하지 말고 새로 답한다.";
 
     /**
      * 결과를 전하는 두 지시가 함께 끝에 붙이는 글이다. 외부 데이터와 이미 실행한 동작을 어떻게 다룰지 알린다.
@@ -91,13 +89,13 @@ public sealed interface TurnIntent {
 
 
     /**
-     * 대화가 고른 범주와 단계로 도는 turn 인가. 사용자가 보낸 질문, 다시 만들기, 사람이 연 트리의 결과를 전하는 turn 이다. 예약 작업과 먼저
+     * 대화가 고른 범주와 단계로 도는 turn 인가. 사용자가 보낸 질문, 다시 시도, 사람이 연 트리의 결과를 전하는 turn 이다. 예약 작업과 먼저
      * 살펴보기, 사람이 없는 트리의 결과를 전하는 turn 은 공용 범주로 돈다(Claude 구독 설계 DECISION15).
      */
     static boolean followsConversationModel(TurnIntent intent) {
         return switch (intent) {
             case Fresh ignored -> true;
-            case Regenerate ignored -> true;
+            case RetryQuestion ignored -> true;
             case DelegationResults results -> !results.fromUnattended();
             case Scheduled ignored -> false;
             case ProactiveCheck ignored -> false;
@@ -161,7 +159,7 @@ public sealed interface TurnIntent {
         }
     }
 
-    record Regenerate(ChatMessage previousAnswer, ChatMessage question) implements TurnIntent {
+    record RetryQuestion(ChatMessage question) implements TurnIntent {
     }
 
     /**
@@ -282,7 +280,7 @@ public sealed interface TurnIntent {
      * 예약 turn 은 평가 전용 사용자의 예약 문항만 잰다(설계 「품질 평가」). 결과 전달, 살펴보기, 로그인 뒤 이어 가기, 마무리 답은 재지 않는다.
      */
     static ResponseTimeMode responseTimeMode(TurnIntent intent) {
-        if (intent instanceof Fresh || intent instanceof Regenerate regenerate && regenerate.previousAnswer() == null) {
+        if (intent instanceof Fresh || intent instanceof RetryQuestion) {
             return ResponseTimeMode.ANY_USER;
         }
         return intent instanceof Scheduled ? ResponseTimeMode.EVALUATION_ONLY : ResponseTimeMode.NONE;
@@ -290,9 +288,6 @@ public sealed interface TurnIntent {
 
 
     static String instructionFor(TurnIntent intent) {
-        if (intent instanceof Regenerate regenerate && regenerate.previousAnswer() != null) {
-            return REGENERATE_INSTRUCTION;
-        }
         if (intent instanceof DelegationResults results) {
             if (results.retry()) {
                 return results.memoryReadOnly() ? DELIVERY_RETRY_INSTRUCTION.replace(FULL_ANSWER_RULE, OWN_RESULT_RULE)

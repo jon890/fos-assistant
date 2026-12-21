@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
+import com.bifos.assistant.chat.HistoricalChatMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.PlanChoice;
@@ -257,7 +258,7 @@ class WorkPlanStartTest extends SubtaskTestSupport {
         Long id = draft(origin, null, "[OLD-ANSWER]", false, false);
         var answer = messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(origin.conversationId(), List.of(origin.id()),
             MessageRole.ASSISTANT).getFirst();
-        messages.saveAndFlush(ChatMessage.regeneratedAnswer(origin.conversationId(), "다시 만든 답", null, answer.id(), clock.instant()));
+        messages.saveAndFlush(HistoricalChatMessages.regeneratedAnswer(origin.conversationId(), "다시 만든 답", null, answer.id(), clock.instant()));
         var closed = start(origin, id, row(id, 0).plannedAt(), Map.of("budget", "20만 원"));
         assertThat(closed.getStatus()).isEqualTo(409);
         assertThat(json.readTree(closed.getContentAsString()).path("code").asString()).isEqualTo("PLAN_CLOSED");

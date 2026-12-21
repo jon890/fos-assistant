@@ -54,19 +54,16 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.worktree.application.WorkTreeSection;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -164,38 +161,31 @@ class ChatRegenerateTest {
 
 
     @Test
-    @DisplayName("마지막 답을 다시 만들면 이전 답을 가리키고 질문은 늘지 않는다")
-    void regeneratingLastReplyPointsToPreviousReplyAndAddsNoQuestion() {
+    @DisplayName("이미 답을 받은 질문은 다시 시도할 수 없고 실행이나 메시지도 추가하지 않는다")
+    void rejectsRetryOfAnsweredQuestionWithoutStartingRun() {
         CurrentUser dad = member("dad@example.com", "dad");
-        stub().willReturnInOrder(result("first", "첫 답"), result("second", "새 답"));
-
+        stub().willReturn(result("first", "첫 답"));
         Long conversationId = chat.send(dad, null, "원래 질문", "dad").conversationId();
+        long executionCount = executions.count();
         List<ChatEvent> events = new ArrayList<>();
-        chat.regenerate(dad, conversationId, events::add);
 
-        List<ChatMessage> history = messages.findByConversationIdOrderByIdAsc(conversationId);
-        assertThat(history)
-            .extracting(ChatMessage::role)
-            .containsExactly(MessageRole.USER, MessageRole.ASSISTANT, MessageRole.ASSISTANT);
-        assertThat(history.getLast().replacesMessageId())
-            .isEqualTo(history.get(1).id());
-        // 다시 생성도 같은 결과물 폴더 단락을 붙인 같은 질문을 보낸다.
-        String expected = artifactService.agentPreamble(
-            conversations.findById(conversationId).orElseThrow(), false) + WorkFolderNotice.UNREADABLE + "원래 질문";
-        assertThat(stub().received()).extracting(HermesRunCommand::input).containsExactly(expected, expected);
-        assertThat(stub().received().getLast().instructions())
-            .contains("사용자가 바로 앞 질문에 대한 답을 다시 받기를 원한다. 앞의 답을 되풀이하지 말고 새로 답한다.\n\n" + TaskStepsGuide.GUIDE
-                + "\n\n" + WorkTreeSection.TITLE);
-        assertThat(events.getLast().type()).isEqualTo("done");
+        assertThatThrownBy(() -> chat.retryQuestion(dad, conversationId, events::add))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MESSAGE_NOT_LATEST));
+
+        assertThat(executions.count()).isEqualTo(executionCount);
+        assertThat(stub().received()).hasSize(1);
+        assertThat(events).isEmpty();
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId))
+            .extracting(ChatMessage::role).containsExactly(MessageRole.USER, MessageRole.ASSISTANT);
     }
 
 
     @Test
-    @DisplayName("대기 글 둘로 만든 질문의 답을 다시 만들면 같은 합친 글이 가고 질문의 경계는 그대로 이력에 남는다")
+    @DisplayName("대기 글 둘로 만든 질문을 다시 시도하면 같은 합친 글이 가고 질문의 경계는 그대로 이력에 남는다")
     void regeneratingAnswerOfSplitQuestionResendsMergedTextAndKeepsParts() {
         CurrentUser dad = member("dad@example.com", "dad");
-        stub().willReturnInOrder(result("first", "첫 답"), result("second", "새 답"));
-        Long conversationId = chat.send(dad, null, "창가로\n\n2명", "dad").conversationId();
+        Long conversationId = failedQuestion(dad, "창가로\n\n2명");
+        stub().willReturn(result("second", "새 답"));
         Long questionId = messages.findByConversationIdOrderByIdAsc(conversationId).getFirst().id();
         SentParts parts = new SentParts(List.of(
             new SentParts.Part(1L, 3, Instant.parse("2026-12-03T01:00:00Z")),
@@ -203,7 +193,7 @@ class ChatRegenerateTest {
         // 대기 줄로 연 turn 이 적는 칸을 그대로 적는다. 엔티티는 저장한 뒤 이 칸을 고치지 않는다.
         jdbc.update("update chat_message set sent_parts = ? where id = ?", parts.encode(), questionId);
 
-        chat.regenerate(dad, conversationId, event -> {
+        chat.retryQuestion(dad, conversationId, event -> {
         });
 
         String expected = artifactService.agentPreamble(
@@ -211,28 +201,23 @@ class ChatRegenerateTest {
         assertThat(stub().received()).extracting(HermesRunCommand::input).containsExactly(expected, expected);
         List<MessageView> views = historyViews.of(
             dad, conversationId, chat.history(dad, conversationId, MessageCursor.ALL).messages());
-        assertThat(views).extracting(MessageView::role).containsExactly("USER", "ASSISTANT", "ASSISTANT");
+        assertThat(views).extracting(MessageView::role).containsExactly("USER", "ASSISTANT");
         assertThat(views.getFirst().parts()).as("질문 행의 경계").isEqualTo(parts.parts());
         assertThat(views.get(1).parts()).isNull();
     }
 
 
     @Test
-    @DisplayName("다시 생성이 실패하면 이전 답 뒤에 새 메시지를 남기지 않는다")
-    void leavesNoNewMessageAfterPreviousReplyWhenRegenerationFails() {
+    @DisplayName("다시 시도도 실패하면 질문 하나만 남는다")
+    void leavesQuestionUnansweredWhenRetryFails() {
         CurrentUser dad = member("dad@example.com", "dad");
-        stub().willReturn(result("first", "첫 답"));
-        Long conversationId = chat.send(dad, null, "질문", "dad").conversationId();
-        stub().willReturn(new HermesRunResult(
-            "failed", "session", "failed", "", null, null, "failed", TokenUsage.empty()));
+        Long conversationId = failedQuestion(dad, "질문");
+        stub().willReturn(failed());
 
-        assertThatThrownBy(() -> chat.regenerate(dad, conversationId, event -> {
-        }))
-            .isInstanceOf(ApiException.class)
-            .extracting(ex -> ((ApiException)ex).code())
-            .isEqualTo(ErrorCode.HERMES_RUN_FAILED);
+        assertThatThrownBy(() -> chat.retryQuestion(dad, conversationId, event -> {
+        })).isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_RUN_FAILED));
 
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId)).hasSize(2);
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId)).hasSize(1);
     }
 
 
@@ -240,21 +225,14 @@ class ChatRegenerateTest {
     @DisplayName("답 없는 질문을 다시 시도하면 답은 새로 생기고 판을 가리키지 않는다")
     void retryingUnansweredQuestionCreatesReplyWithoutPointingToVersion() {
         CurrentUser dad = member("dad@example.com", "dad");
-        stub().willReturn(new HermesRunResult(
-            "failed", "session", "failed", "", null, null, "failed", TokenUsage.empty()));
-        Long conversationId;
-        try {
-            conversationId = chat.send(dad, null, "질문", "dad").conversationId();
-        } catch (ApiException ex) {
-            conversationId = messages.findAll().getFirst().conversationId();
-        }
+        Long conversationId = failedQuestion(dad, "질문");
         stub().willReturn(result("retry", "새 답"));
 
-        chat.regenerate(dad, conversationId, event -> {
+        chat.retryQuestion(dad, conversationId, event -> {
         });
 
         List<ChatMessage> history = messages.findByConversationIdOrderByIdAsc(conversationId);
-        assertThat(history).hasSize(2);
+        assertThat(history).extracting(ChatMessage::role).containsExactly(MessageRole.USER, MessageRole.ASSISTANT);
         assertThat(history.getLast().replacesMessageId()).isNull();
         assertThat(stub().received().getLast().instructions())
             .contains("GFM", "| --- | --- |")
@@ -264,13 +242,13 @@ class ChatRegenerateTest {
 
 
     @Test
-    @DisplayName("빈 대화는 다시 만들 답이 없다")
+    @DisplayName("빈 대화는 다시 시도할 질문이 없다")
     void emptyConversationHasNoReplyToRegenerate() {
         CurrentUser dad = member("dad@example.com", "dad");
         Agent agent = agents.findByCode("dad").orElseThrow();
         Conversation conversation = conversations.save(Conversation.startedBy(dad.id(), "", agent.id(), Instant.now()));
 
-        assertThatThrownBy(() -> chat.regenerate(dad, conversation.id(), event -> {
+        assertThatThrownBy(() -> chat.retryQuestion(dad, conversation.id(), event -> {
         }))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
@@ -286,7 +264,7 @@ class ChatRegenerateTest {
         stub().willReturn(result("first", "첫 답"));
         Long conversationId = chat.send(dad, null, "질문", "dad").conversationId();
 
-        assertThatThrownBy(() -> chat.regenerate(mom, conversationId, event -> {
+        assertThatThrownBy(() -> chat.retryQuestion(mom, conversationId, event -> {
         }))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
@@ -295,23 +273,16 @@ class ChatRegenerateTest {
 
 
     @Test
-    @DisplayName("다시 생성은 대화가 기억한 Hermes session을 이어서 쓴다")
+    @DisplayName("다시 시도는 대화가 기억한 Hermes session을 이어서 쓴다")
     void regenerationContinuesHermesSessionRememberedByConversation() {
         CurrentUser dad = member("dad@example.com", "dad");
-        stub().willReturnInOrder(
-            HermesRunResult.of(
-                "first", "shared-session", "completed", "첫 답", "model", "provider", TokenUsage.empty()),
-            HermesRunResult.of(
-                "second",
-                "shared-session",
-                "completed",
-                "새 답",
-                "model",
-                "provider",
-                TokenUsage.empty()));
-        Long conversationId = chat.send(dad, null, "질문", "dad").conversationId();
+        stub().willReturn(HermesRunResult.of("first", "shared-session", "completed", "첫 답", "model", "provider", TokenUsage.empty()));
+        Long conversationId = chat.send(dad, null, "첫 질문", "dad").conversationId();
+        stub().willReturn(failed());
+        assertThatThrownBy(() -> chat.send(dad, conversationId, "질문", null)).isInstanceOf(ApiException.class);
+        stub().willReturn(result("second", "새 답"));
 
-        chat.regenerate(dad, conversationId, event -> {
+        chat.retryQuestion(dad, conversationId, event -> {
         });
 
         assertThat(stub().received().getLast().sessionId()).isEqualTo("shared-session");
@@ -319,7 +290,7 @@ class ChatRegenerateTest {
 
 
     @Test
-    @DisplayName("칸을 고른 대화에서 다시 생성하면 요청에 그 칸의 선택이 실린다")
+    @DisplayName("칸을 고른 대화에서 다시 시도하면 요청에 그 칸의 선택이 실린다")
     void regeneratingInConversationWithChosenTierCarriesChoiceInRequest() {
         CurrentUser dad = member("dad@example.com", "dad");
         HermesModelCatalog catalog = new HermesModelCatalog(
@@ -328,13 +299,13 @@ class ChatRegenerateTest {
             List.of(new HermesModelCatalog.Provider("nvidia", "nvidia", List.of("example-model-small"), Map.of())));
         when(modelClient.readCatalog(anyString(), anyString())).thenReturn(catalog);
         when(modelClient.readCatalog(anyString(), anyString(), anyBoolean())).thenReturn(catalog);
-        stub().willReturnInOrder(result("first", "첫 답"), result("second", "새 답"));
-        Long conversationId = chat.send(dad, null, "질문", "dad").conversationId();
+        Long conversationId = failedQuestion(dad, "질문");
+        stub().willReturn(result("second", "새 답"));
         ConversationTierChoice.defineAndChoose(
             settings, conversations, transactions, dad.groupId(), dad.id(), conversationId,
             ModelTier.HIGH, new ModelChoice("nvidia", "example-model-small", "high"));
 
-        chat.regenerate(dad, conversationId, event -> {
+        chat.retryQuestion(dad, conversationId, event -> {
         });
 
         assertThat(stub().received()).hasSize(2);
@@ -348,7 +319,7 @@ class ChatRegenerateTest {
 
 
     @Test
-    @DisplayName("지운 대화에서는 다시 생성을 거절한다")
+    @DisplayName("지운 대화에서는 다시 시도를 거절한다")
     void rejectsRegenerationInDeletedConversation() {
         CurrentUser dad = member("dad@example.com", "dad");
         // 지울 수 있고 보낼 수도 있는 대화는 평가 전용 사용자의 보통 대화뿐이다.
@@ -357,7 +328,7 @@ class ChatRegenerateTest {
         Long conversationId = chat.send(dad, chat.startEmpty(dad, null).id(), "질문", "dad").conversationId();
         chat.delete(dad, conversationId);
 
-        assertThatThrownBy(() -> chat.regenerate(dad, conversationId, event -> {
+        assertThatThrownBy(() -> chat.retryQuestion(dad, conversationId, event -> {
         }))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
@@ -366,11 +337,11 @@ class ChatRegenerateTest {
 
 
     @Test
-    @DisplayName("도는 재생성 중에는 둘째 재생성을 거절한다")
+    @DisplayName("다시 시도 중에 또 다시 시도하면 거절한다")
     void rejectsSecondRegenerationWhileOneIsRunning() throws Exception {
         CurrentUser dad = member("dad@example.com", "dad");
-        stub().willReturnInOrder(result("first", "첫 답"), result("regenerated", "새 답"));
-        Long conversationId = chat.send(dad, null, "질문", "dad").conversationId();
+        Long conversationId = failedQuestion(dad, "질문");
+        stub().willReturn(result("retry", "새 답"));
         CountDownLatch awaiting = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         stub().beforeAwait(() -> {
@@ -384,11 +355,11 @@ class ChatRegenerateTest {
         });
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
-            Future<?> first = executor.submit(() -> chat.regenerate(dad, conversationId, event -> {
+            Future<?> first = executor.submit(() -> chat.retryQuestion(dad, conversationId, event -> {
             }));
             assertThat(awaiting.await(1, TimeUnit.SECONDS)).isTrue();
 
-            assertThatThrownBy(() -> chat.regenerate(dad, conversationId, event -> {
+            assertThatThrownBy(() -> chat.retryQuestion(dad, conversationId, event -> {
             }))
                 .isInstanceOf(ApiException.class)
                 .extracting(ex -> ((ApiException)ex).code())
@@ -402,12 +373,12 @@ class ChatRegenerateTest {
         }
         assertThat(messages.findByConversationIdOrderByIdAsc(conversationId))
             .filteredOn(message -> message.role() == MessageRole.ASSISTANT)
-            .hasSize(2);
+            .hasSize(1);
     }
 
 
     @Test
-    @DisplayName("도는 turn이 있는 대화는 재생성을 거절하고 새 실행을 만들지 않는다")
+    @DisplayName("도는 turn이 있는 대화는 다시 시도를 거절하고 새 실행을 만들지 않는다")
     void rejectsRegenerationWhileTurnRunsAndCreatesNoNewRun() throws Exception {
         CurrentUser dad = member("dad@example.com", "dad");
         stub().willReturnInOrder(result("first", "첫 답"), result("running", "새 답"));
@@ -429,7 +400,7 @@ class ChatRegenerateTest {
             assertThat(awaiting.await(1, TimeUnit.SECONDS)).isTrue();
             long executionCount = executions.count();
 
-            assertThatThrownBy(() -> chat.regenerate(dad, conversationId, event -> {
+            assertThatThrownBy(() -> chat.retryQuestion(dad, conversationId, event -> {
             }))
                 .isInstanceOf(ApiException.class)
                 .extracting(ex -> ((ApiException)ex).code())
@@ -445,29 +416,16 @@ class ChatRegenerateTest {
     }
 
 
-    @Test
-    @DisplayName("다시 생성을 거듭하면 새 답이 직전 답을 가리킨다")
-    void repeatedRegenerationPointsNewReplyToPreviousOne() {
-        CurrentUser dad = member("dad@example.com", "dad");
-        stub().willReturnInOrder(result("first", "첫 답"), result("second", "둘째 답"), result("third", "셋째 답"));
-        Long conversationId = chat.send(dad, null, "질문", "dad").conversationId();
-        chat.regenerate(dad, conversationId, event -> {
-        });
-        chat.regenerate(dad, conversationId, event -> {
-        });
-
-        List<ChatMessage> answers = messages.findByConversationIdOrderByIdAsc(conversationId).stream()
-            .filter(message -> message.role() == MessageRole.ASSISTANT)
-            .toList();
-        assertThat(answers).hasSize(3);
-        assertThat(answers.get(2).replacesMessageId()).isEqualTo(answers.get(1).id());
+    private Long failedQuestion(CurrentUser user, String text) {
+        stub().willReturn(failed());
+        assertThatThrownBy(() -> chat.send(user, null, text, "dad"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_RUN_FAILED));
+        return messages.findAll().getFirst().conversationId();
     }
 
 
-    private static byte[] png() throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ImageIO.write(new BufferedImage(8, 6, BufferedImage.TYPE_INT_RGB), "png", out);
-        return out.toByteArray();
+    private static HermesRunResult failed() {
+        return new HermesRunResult("failed-" + UUID.randomUUID(), "session", "failed", "", null, null, "failed", TokenUsage.empty());
     }
 
 
