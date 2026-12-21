@@ -11,6 +11,7 @@ import com.bifos.assistant.shared.contract.common.ChoicePriceChange;
 import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.contract.common.LastChoiceView;
 import com.bifos.assistant.shared.contract.common.OfferCandidate;
+import com.bifos.assistant.shared.contract.common.OfferComparison;
 import com.bifos.assistant.shared.contract.common.OfferRecommendation;
 import com.bifos.assistant.shared.contract.common.PurchaseCardChoice;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -72,6 +73,7 @@ class ChoiceCards {
         return new LastChoiceView(stage, choice.revision(), choice.expiresAt(), ChoiceIntent.valueOf(listing.scope()),
             listing.candidates().stream().map(candidate -> JSON.convertValue(candidate, OfferCandidate.class)).toList(),
             listing.recommendation() == null ? null : JSON.convertValue(listing.recommendation(), OfferRecommendation.class),
+            listing.comparisons().isEmpty() ? null : listing.comparisons().stream().map(comparison -> JSON.convertValue(comparison, OfferComparison.class)).toList(),
             selected == null ? listing.quantity() : selected.quantity(), listing.budgetKrw(), selected == null ? null : selected.candidateId(),
             selected == null ? List.of() : selected.optionIds(), open && choice.lookupId() != null,
             terms == null ? null : new ChoiceConditions(terms.shippingKrw(), terms.discountKrw(), terms.destination(), terms.pointsSupported(),

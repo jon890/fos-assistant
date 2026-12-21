@@ -286,6 +286,10 @@ public class McpToolCatalog {
         var recommendation = Map.of("type", "object", "additionalProperties", false, "required", List.of("candidateId", "optionIds", "reason"),
             "properties", Map.of("candidateId", text, "optionIds", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", text),
                 "reason", Map.of("type", "string", "minLength", 1, "maxLength", 200)));
+        var comparison = Map.of("type", "object", "additionalProperties", false, "required", List.of("title"), "properties", Map.ofEntries(
+            Map.entry("title", text), Map.entry("store", text), Map.entry("configuration", text), Map.entry("unitCount", number), Map.entry("unitLabel", text),
+            Map.entry("expectedTotalKrw", number), Map.entry("expectedRewardKrw", number), Map.entry("conditionalRewardKrw", number),
+            Map.entry("rewardConditions", text), Map.entry("excludedReason", text)));
         return List.of(
             Map.of("name", PurchaseCandidates.OFFER, "description", "사람이 직접 고를 구매 후보와 옵션을 제시한다. 이 도구는 주문하지 않는다. "
                 + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
@@ -293,12 +297,16 @@ public class McpToolCatalog {
                 + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
                 + "옵션은 묶음(group)마다 값 하나씩 옵션별 사진(imageUrl)과 추가 금액(extraKrw), 품절을 넣는다. 추가 금액이 없음을 확인했으면 extraKrw 에 0 을 명시한다. "
                 + "추가 금액을 읽지 못한 옵션은 사람이 고를 수 없다. 묶음마다 고를 수 있는 값이 없으면 그 후보는 available=false 로 넣는다. 다른 색상의 사진을 대신 쓰지 않는다. "
-                + "비교한 후보 중 구매할 만한 다른 후보도 함께 넣는다. 추천은 recommendation 에 후보 id, 고른 옵션 id 목록, 확인한 근거 한 줄(reason)을 넣는다. "
+                + "비교한 후보 중 구매할 만한 다른 후보도 함께 넣는다. 추천은 recommendation 에 후보 id, 고른 옵션 id 목록, 확인한 근거 한 줄(reason)을 넣는다. 반복 구매는 실제 이전 주문을 찾고 다른 포장 단위와 묶음을 상품 상세에서 비교하라. 검색 결과에 더 저렴할 수 있는 묶음이나 적립 혜택이 있으면 상품 상세와 실제 조건을 읽기 전에는 후보 등록을 서두르지 않는다. "
                 + "상품 이름이나 옵션 이름에는 추천 표시나 이유를 붙이지 않는다. 추천은 선택이나 구매 승인이 아니다. "
+                + "comparisons 에 실제 비교한 각 상품과 구성을 한 줄씩 보낸다. 제외한 후보도 넣고 제외 이유를 적는다. title, store, configuration, 묶음에 들어 있는 전체 낱개 수(unitCount), 단위(unitLabel), 배송비를 더하고 적용이 확인된 할인을 뺀 결제 예상액(expectedTotalKrw)을 적는다. "
+                + "현재 사용자 조건과 결제수단에서 받을 수 있다고 확인한 적립 예상액은 expectedRewardKrw, 사용자에게 적용될지 확인 못 한 조건부 추가 적립(확인한 적립과 중복되지 않는 값)은 conditionalRewardKrw, 적용 조건은 rewardConditions 에 적는다. 적립은 실제 결제 예상액에서 차감하지 않는다. "
+                + "읽지 못한 값은 비워 두고 0 으로 채우지 않는다. 실제 무료 쿠폰은 직접 받고 조건을 확인한다. agent_report 의 비교 글에도 후보별 결제 예상액, 낱개 가격, 확인한 적립, 실 체감가와 미확인 조건을 짧게 적는다. "
                 + "예산과 요청 수량은 budgetKrw 와 quantity 로 넘긴다. 부른 뒤에는 사람이 고를 때까지 주문서를 열거나 구매하지 않는다.",
-                "inputSchema", Map.of("type", "object", "required", List.of("candidates"), "additionalProperties", false,
+                "inputSchema", Map.of("type", "object", "required", List.of("candidates", "comparisons"), "additionalProperties", false,
                     "properties", Map.of("candidates", Map.of("type", "array", "maxItems", CANDIDATES_MAX, "items", candidate),
-                        "quantity", number, "budgetKrw", number, "recommendation", recommendation))),
+                        "quantity", number, "budgetKrw", number, "recommendation", recommendation,
+                        "comparisons", Map.of("type", "array", "minItems", 1, "maxItems", CANDIDATES_MAX, "items", comparison)))),
             Map.of("name", PurchaseCandidates.REPORT, "description", "결제 없이 읽은 조건을 보고한다. 등록 카드는 발급사와 끝 네 자리만 보낸다. "
                 + "받은 offerId, revision, lookupId 를 그대로 넣고 그 구성의 배송비, 할인, 기본 배송지 이름, 포인트 잔액과 사용 가능액, 등록 카드를 읽는다. "
                 + "할인 전 실제 상품 합계(orderSubtotalKrw), 배송비(shippingKrw), 그 합계에 적용되는 할인(discountKrw), 포인트 차감 전 실제 주문 합계(orderTotalKrw)를 각각 읽는다. "

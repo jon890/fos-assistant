@@ -195,6 +195,28 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("실제 비교한 구성과 금액 및 적립을 카드에 전달하고 확인되지 않은 값은 비운다")
+    void preservesComparisonEvidence() {
+        jdbc.update("delete from product_offer where user_id = ?", user.id());
+        id = null;
+        var listing = (ObjectNode)cupListing();
+        var comparisons = listing.putArray("comparisons");
+        comparisons.addObject().put("title", "합성 탄산수 묶음").put("store", "가게").put("configuration", "20병+20병")
+            .put("unitCount", 40).put("unitLabel", "병").put("expectedTotalKrw", 20900).put("expectedRewardKrw", 5375)
+            .put("conditionalRewardKrw", 418).put("rewardConditions", "등록 카드 결제 시");
+        comparisons.addObject().put("title", "다른 구성").put("excludedReason", "가격 미확인");
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        var rows = onlyCard().lastChoice().comparisons();
+        assertThat(rows.getFirst().expectedTotalKrw()).isEqualTo(20900L);
+        assertThat(rows.getFirst().expectedRewardKrw()).isEqualTo(5375L);
+        assertThat(rows.getFirst().conditionalRewardKrw()).isEqualTo(418L);
+        assertThat(rows.getLast().expectedTotalKrw()).isNull();
+        assertThat(rows.getLast().expectedRewardKrw()).isNull();
+        assertThat(onlyCard().lastChoice().canCommit()).isFalse();
+    }
+
+
+    @Test
     @DisplayName("추천 후보와 옵션은 카드에 그대로 보이고 사람의 선택은 만들어지지 않는다")
     void recommendationIsOnlyDisplay() {
         jdbc.update("delete from product_offer where user_id = ?", user.id());

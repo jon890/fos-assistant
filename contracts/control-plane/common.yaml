@@ -180,6 +180,11 @@ components:
             $ref: '#/components/schemas/OfferCandidate'
         recommendation:
           $ref: '#/components/schemas/OfferRecommendation'
+        comparisons:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/OfferComparison'
         quantity:
           type: integer
           format: int32
@@ -235,6 +240,39 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+    OfferComparison:
+      type: object
+      description: 비서가 실제로 확인한 비교 상품과 구성 및 예상 결제 조건이다. 읽지 못한 값은 생략한다.
+      required: [title]
+      properties:
+        title:
+          type: string
+        store:
+          type: string
+        configuration:
+          type: string
+        unitCount:
+          type: integer
+          format: int32
+          minimum: 1
+        unitLabel:
+          type: string
+        expectedTotalKrw:
+          type: integer
+          format: int64
+          minimum: 0
+        expectedRewardKrw:
+          type: integer
+          format: int64
+          minimum: 0
+        conditionalRewardKrw:
+          type: integer
+          format: int64
+          minimum: 0
+        rewardConditions:
+          type: string
+        excludedReason:
+          type: string
     OfferCandidate:
       type: object
       required: [id, title, store, url, priceKrw, available, options]

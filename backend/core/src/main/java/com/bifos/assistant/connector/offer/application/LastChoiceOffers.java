@@ -65,7 +65,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     @Override
     public String receive(AgentExecution caller, JsonNode input) {
         return accept(() -> create(caller, ChoiceReports.candidates(input), ChoiceReports.optionalNumber(input, "budgetKrw"),
-            input.has("quantity") ? Math.toIntExact(ChoiceReports.number(input, "quantity")) : 1, ChoiceReports.recommendation(input)));
+            input.has("quantity") ? Math.toIntExact(ChoiceReports.number(input, "quantity")) : 1, ChoiceReports.recommendation(input), ChoiceReports.comparisons(input)));
     }
 
 
@@ -80,7 +80,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    private String create(AgentExecution caller, List<Candidate> candidates, Long budget, int quantity, LastChoice.Recommendation recommendation) {
+    private String create(AgentExecution caller, List<Candidate> candidates, Long budget, int quantity, LastChoice.Recommendation recommendation,
+        List<LastChoice.Comparison> comparisons) {
         require(caller != null && caller.subtaskId() != null);
         users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
         var task = lockTask(caller.userId(), caller.conversationId(), caller.subtaskId());
@@ -101,7 +102,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 + "추가 금액이 없음을 확인했으면 0 을 넣고, 확인할 수 없거나 모든 값이 품절인 후보는 available=false 로 다시 보고한다.";
         }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
-            task.purchaseScope().name(), budget, quantity, candidates, recommendation);
+            task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons);
         String key = Sha256.hex("purchase-choice:" + task.purchaseQuestionId() + ":" + task.id() + ":" + existing.size());
         ProductOffer created = ProductOffer.forChoice(caller.userId(), caller.conversationId(), caller.id(),
             "browser", null, key, clock.instant().plus(Duration.ofMinutes(30)));
@@ -112,7 +113,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     private static String waiting(ProductOffer row) {
-        return "사람이 고를 카드 " + row.publicId() + "를 표시했다. 추천과 근거, 카드에서 고를 다음 행동만 짧게 알리고 사람의 선택을 기다린다.";
+        return "사람이 고를 카드 " + row.publicId() + "를 표시했다. 비교한 후보의 구성과 금액 및 혜택, 추천과 근거, 카드에서 고를 다음 행동을 짧게 알리고 사람의 선택을 기다린다.";
     }
 
 

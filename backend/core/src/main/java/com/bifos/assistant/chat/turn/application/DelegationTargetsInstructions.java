@@ -52,7 +52,7 @@ class DelegationTargetsInstructions {
     static final String LOGIN_IN_WORK = "맡은 일이 로그인 화면을 만나면 맡은 에이전트가 일 카드에서 사용자에게 로그인을 받고 이어 간다.";
     static final String PURCHASE_SCOPE_FIRST = "신규 구매 요청은 후보 조회나 주문서 준비도 agent_delegate_steps 의 purchase_scope 로 먼저 맡긴다. "
         + "외부 화면이나 주문 내역은 구매 범위를 등록한 뒤에 읽는다. 로그인 확인도 범위를 등록한 뒤에 한다. "
-        + "추천 결과와 근거, 필요한 다음 행동을 말한다. 후보 선택 전이나 주문·결제를 하지 않았다는 정상 대기 상태는 카드에 맡긴다.";
+        + "구매 추천을 맡기면 반복 구매의 이전 주문 내역부터 비교하고 다른 포장과 묶음, 할인과 적립 조건을 실제 상세에서 확인하도록 task 에 적는다. 비교한 목록과 추천 근거, 필요한 다음 행동을 말한다. 후보 선택 전이나 주문·결제를 하지 않았다는 정상 대기 상태는 카드에 맡긴다.";
 
     /** 상한에 걸려 잘렸을 때 구역 끝에 붙인다. */
     static final String TRUNCATED = "목록에 없는 에이전트는 agent_list 로 본다.";
