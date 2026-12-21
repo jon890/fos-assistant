@@ -66,6 +66,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -96,7 +97,7 @@ class BrowserLoginRequesterTest {
     /** 따라가기 기록은 실제로 남아야 하므로 진짜 객체를 감싸 부른 것만 본다. */
     private final LoginWaits waits = spy(new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
     private final BrowserLoginRequester requester = new BrowserLoginRequester(actions, executions, notifications, conversations, events,
-        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits, new ReloginNotices(),
+        Clock.fixed(Instant.parse("2026-12-02T00:00:00Z"), ZoneOffset.UTC), relogin, logins, alerts, transactions, bodies, connectTabs, pages, waits,
         new HandoffOpenings(actions, notifications, conversations, mock(BrowserHumanHold.class), events), siteChanges);
     private final AtomicReference<ConnectorAction> saved = new AtomicReference<>();
 
@@ -134,14 +135,14 @@ class BrowserLoginRequesterTest {
 
 
     @Test
-    @DisplayName("다시 로그인을 마치면 줄을 적지 않고 알림 줄을 남긴 뒤 탭을 새로 고치고 relogged 를 돌려준다")
+    @DisplayName("다시 로그인을 마치면 카드와 알림 줄 없이 탭을 새로 고치고 relogged 를 돌려준다")
     void reloggedWritesNoRow() {
         when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN))
             .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null));
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null)).isEqualTo(BrowserLoginRequests.RELOGGED);
 
-        verify(conversations).post(CONVERSATION, "저장한 로그인으로 LinkedIn에 다시 로그인했어요.");
+        verify(conversations, never()).post(anyLong(), anyString());
         verify(relogin).reload(OWNER.id(), "TAB1");
         verify(actions, never()).saveAndFlush(any());
         verify(logins, never()).adopt(any(), anyLong(), any());
@@ -149,24 +150,22 @@ class BrowserLoginRequesterTest {
 
 
     @Test
-    @DisplayName("저장한 제공자로 바로 로그인하면 넘어간 방식의 줄 다음에 그 제공자 계정으로 로그인했다는 줄을 남기고, 카드로 간 결과도 넘어간 줄은 남긴다")
-    void directLoginNotices() {
+    @DisplayName("저장한 제공자로 바로 로그인하거나 다른 방식으로 넘어가도 알림 줄을 남기지 않는다")
+    void directLoginWithoutNotice() {
         Relogin direct = new Relogin(ReloginOutcome.DONE, null, false, "linkedin.com", LoginStep.DONE, null, null,
             List.of(ReloginTry.siteValues(ReloginTry.Result.NEXT), new ReloginTry("google.com", "Google", ReloginTry.Result.DONE)));
         when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(direct);
 
         assertThat(requester.requestLogin(OWNER, ORIGIN, "TAB1", null)).isEqualTo(BrowserLoginRequests.RELOGGED);
 
-        InOrder order = inOrder(conversations);
-        order.verify(conversations).post(CONVERSATION, "LinkedIn 아이디로 로그인하지 못해 Google로 다시 해 볼게요.");
-        order.verify(conversations).post(CONVERSATION, "Google 계정으로 LinkedIn에 로그인했어요.");
+        verify(conversations, never()).post(anyLong(), anyString());
 
         Relogin stopped = new Relogin(ReloginOutcome.FAILED, SavedLoginReason.NEEDS_HUMAN, false, "linkedin.com", LoginStep.HUMAN, null, null,
             List.of(new ReloginTry("google.com", "Google", ReloginTry.Result.NEXT), new ReloginTry("kakao.com", "카카오", ReloginTry.Result.STOP)));
         when(relogin.attempt(OWNER.id(), "TAB2", ORIGIN)).thenReturn(stopped);
         requester.requestLogin(OWNER, ORIGIN, "TAB2", null);
 
-        verify(conversations).post(CONVERSATION, "Google로 로그인하지 못해 카카오로 다시 해 볼게요.");
+        verify(conversations, never()).post(anyLong(), anyString());
     }
 
 
@@ -237,7 +236,7 @@ class BrowserLoginRequesterTest {
 
 
     @Test
-    @DisplayName("연결만 부탁한 연결은 저장한 로그인으로 다시 로그인하면 줄 없이 다시 로그인 알림 뒤에 연결 알림 줄을 남긴다")
+    @DisplayName("연결만 부탁한 연결은 저장한 로그인으로 다시 로그인하면 로그인 카드 없이 연결 알림 줄만 남긴다")
     void connectReloggedPostsConnectedNotice() {
         when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN))
             .thenReturn(new Relogin(ReloginOutcome.DONE, null, false, "naver.com", LoginStep.DONE, null, null));
@@ -245,9 +244,8 @@ class BrowserLoginRequesterTest {
 
         assertThat(requester.requestConnect(OWNER, origin, "TAB1", "naver.com", false).status()).isEqualTo(BrowserLoginRequests.RELOGGED);
 
-        var order = inOrder(conversations);
-        order.verify(conversations).post(CONVERSATION, "저장한 로그인으로 네이버에 다시 로그인했어요.");
-        order.verify(conversations).post(CONVERSATION, "연결됐어요. 이제 네이버 일을 맡겨 주세요.");
+        verify(conversations).post(CONVERSATION, "연결됐어요. 이제 네이버 일을 맡겨 주세요.");
+        verify(conversations, times(1)).post(anyLong(), anyString());
         verify(actions, never()).saveAndFlush(any());
     }
 
@@ -731,7 +729,7 @@ class BrowserLoginRequesterTest {
         assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "linkedin.com", null)).isEqualTo(BrowserLoginRequests.RELOGGED);
 
         verify(siteChanges).loggedIn(OWNER, "linkedin.com");
-        verify(conversations).post(CONVERSATION, "저장한 로그인으로 LinkedIn에 로그인했어요.");
+        verify(conversations, never()).post(anyLong(), anyString());
         verify(relogin).reload(OWNER.id(), "TAB1");
         verify(actions, never()).saveAndFlush(any());
     }

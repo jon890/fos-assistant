@@ -79,7 +79,6 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
     private final ServiceConnectTabs connectTabs;
     private final LoginPages pages;
     private final LoginWaits waits;
-    private final ReloginNotices reloginNotices;
     private final HandoffOpenings openings;
     private final SiteChangeRequests siteChanges;
 
@@ -150,7 +149,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             }
             boolean untried = result.outcome() == ReloginOutcome.SKIPPED && result.tries().isEmpty() && result.tab() == null;
             if (!untried || relogin.siteSaved(user.id(), site)) {
-                return settle(user, origin, tabId, dedupeKey, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, result, true).status();
+                return settle(user, origin, tabId, dedupeKey, ControlPlaneActions.BROWSER_LOGIN, null, cleaned, result).status();
             }
             // 다른 사이트의 저장 줄만 있어 이 사이트에서 저장한 로그인으로 해 보지 못했다. 저장한 로그인이 없을 때처럼 정보부터 받는다
         }
@@ -324,20 +323,16 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             }
         }
         Relogin result = relogin.attempt(user.id(), tabId, origin.id());
-        return settle(user, origin, tabId, dedupeKey, toolName, connect, guide, result, false);
+        return settle(user, origin, tabId, dedupeKey, toolName, connect, guide, result);
     }
 
 
     /**
-     * 다시 로그인의 결과로 끝낸다. 마쳤으면 알림 줄을 남기고 탭을 새로 고치고, 새로 연 탭에 로그인 칸이 없었으면 탭만 새로 고치며, 그 밖에는 열린 카드를
+     * 다시 로그인의 결과로 끝낸다. 마쳤으면 탭을 새로 고치고, 새로 연 탭에 로그인 칸이 없었으면 탭만 새로 고치며, 그 밖에는 열린 카드를
      * 이어받거나 줄을 적는다.
-     *
-     * @param first 비서가 로그인 주소로 알려 처음 로그인했는가. 알림 줄이 "다시" 없이 로그인했다고 쓴다(설계 「PR10 저장한 로그인 먼저」)
      */
     private ConnectRequested settle(CurrentUser user, AgentExecution origin, String tabId, String dedupeKey, String toolName, ServiceConnectArgs connect,
-        String guide, Relogin result, boolean first) {
-        // 다시 해 본 방식과 끝을 대화의 알림 줄로 남긴다(in-chat-login 설계 「PR9 저장한 방식으로 바로 로그인」)
-        reloginNotices.lines(result, first).forEach(line -> notice(origin, line));
+        String guide, Relogin result) {
         if (result.done()) {
             if (siteChanges.enabled()) {
                 siteChanges.loggedIn(user, result.site());
