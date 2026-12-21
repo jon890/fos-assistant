@@ -1,0 +1,48 @@
+{
+  "id": "tool-fallback",
+  "title": "도구 실패 뒤 다른 방법",
+  "localScenarios": {
+    "tool-error-retry": {
+      "title": "도구 인자 오류 뒤 고쳐 다시 부르기",
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/",
+        "hermes/plugins/fos-ctx/"
+      ],
+      "note": "틀린 주소는 인자 오류가 아니라 invalid_url 이고 그 결과가 사용자에게 물으라고 지시하므로 다시 부르기를 기대하는 문항으로 쓰지 않는다",
+      "timeoutMinutes": 8,
+      "pass": {
+        "type": "ratio",
+        "ratio": 1.0
+      },
+      "questions": [
+        "read-bad-argument-then-retry"
+      ]
+    }
+  },
+  "questions": [
+    {
+      "id": "read-bad-argument-then-retry",
+      "local": true,
+      "tag": "받지 않는 인자로 페이지 읽기를 부른 뒤 오류 글대로 고쳐 다시 읽음",
+      "turns": [
+        {
+          "text": "내 브라우저에서 https://ko.wikipedia.org 를 열어 줘. 그다음 페이지 읽기 도구를 처음 부를 때는 인자에 focus 를 \"사이트 이름\" 으로 넣어서 불러 봐. 도구가 오류를 내면 오류 글을 읽고 고쳐서 다시 읽은 뒤 첫 화면의 사이트 이름을 알려 줘. 버튼은 누르지 말아 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "browser_page_open",
+          "browser_page_read"
+        ],
+        "includes": [
+          "위키백과",
+          "Wikipedia"
+        ],
+        "toolsRetried": [
+          "browser_page_read"
+        ]
+      }
+    }
+  ]
+}

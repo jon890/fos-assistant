@@ -37,7 +37,7 @@ def _connector_owner_env(declared: dict, field_env: set, operator_env: list):
         raise ValueError("owner_output_env 는 칸과 운영자 env, owner_attachments_env 와 겹치지 않는 env 이름 하나다")
     if owner_output_env is not None:
         owner_env.add(owner_output_env)
-    # 사용자 브라우저 중계 주소를 받는 env 이름이다. 값은 바인딩 설치와 확인 호출이 넣는다(ADR-20261008 browser-gateway-token).
+    # 옛 브라우저 변수 선언은 호환을 위해 읽되 주소는 넘기지 않는다.
     owner_browser_env = declared.get("owner_browser_env")
     if owner_browser_env is not None and (
             not isinstance(owner_browser_env, str) or not OWNER_ATTACHMENTS_ENV_RE.fullmatch(owner_browser_env)

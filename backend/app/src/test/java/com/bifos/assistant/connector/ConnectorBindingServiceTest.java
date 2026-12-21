@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.clearInvocations;
@@ -25,7 +24,6 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.browser.application.BrowserGatewayTokens;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingApplier;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.connector.connection.application.ConnectorBrowserBindings;
@@ -109,7 +107,7 @@ import tools.jackson.databind.json.JsonMapper;
     "assistant.browser.gateway-secret=0123456789abcdef0123456789abcdef-binding"
 })
 class ConnectorBindingServiceTest {
-    /** 브라우저 중계의 주소 앞부분이다. 중계를 켜야 사용자 브라우저를 쓰는 커넥터에 주소가 실린다. */
+    /** 플러그인의 값 조회 주소는 기존 설정에서 서버 주소를 얻는다. */
     static final String GATEWAY = "http://cp.example.test/internal/browser-gateway";
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
@@ -223,9 +221,6 @@ class ConnectorBindingServiceTest {
     HermesToolsetClient toolsets;
 
     @Autowired
-    BrowserGatewayTokens tokens;
-
-    @Autowired
     ConnectorBrowserBindings browserBindings;
 
     @Autowired
@@ -237,9 +232,9 @@ class ConnectorBindingServiceTest {
         when(connector.readCatalog())
             .thenReturn(
                 List.of(DEMO_MANIFEST, PLAIN_MANIFEST, SKILLED_MANIFEST, BROWSER_MANIFEST, SINGLE_MANIFEST));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(true, false));
         when(connector.unbindConnector(anyString(), anyString(), anyString())).thenReturn(new InstallResult(false, false));
         when(connector.readConnector(anyString(), anyString()))
@@ -270,7 +265,7 @@ class ConnectorBindingServiceTest {
         AgentConnectionView bound = service.bind(owner, agent.code(), DEMO);
 
         verify(connector, times(1))
-            .bindConnector(agent.hermesProfile(), DEMO, connection.vault(), agent.sandboxOwner(), null);
+            .bindConnector(agent.hermesProfile(), DEMO, connection.vault(), agent.sandboxOwner());
         assertThat(bound.bound()).isTrue();
         assertThat(bound.status()).isEqualTo(BindingStatus.PENDING);
         assertThat(bound.restartRequired()).isTrue();
@@ -285,7 +280,7 @@ class ConnectorBindingServiceTest {
             .as("다시 붙이기")
             .isEqualTo(BindingStatus.PENDING);
         verify(connector, times(1))
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
     }
 
 
@@ -295,7 +290,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
 
         Instant before = Instant.now();
@@ -321,18 +316,18 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
         Instant due = onlyBinding().applyDueAt();
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
         clearInvocations(connector);
 
         connectionService.check(owner, DEMO);
 
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
         verify(connector, never()).probe(anyString(), anyString());
         ConnectorBinding stored = onlyBinding();
         assertThat(stored.status()).isEqualTo(BindingStatus.PENDING);
@@ -346,20 +341,20 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
         assertThat(applier.applyDue()).as("예정 시각 전").isZero();
         jdbc.update("UPDATE agent_connector_binding SET apply_due_at = ?", Timestamp.from(LONG_AGO));
         // gateway 가 이미 연결했으므로 다시 보낸 설치는 바뀐 것이 없다.
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
         clearInvocations(connector);
 
         assertThat(applier.applyDue()).isEqualTo(1);
 
         InOrder order = inOrder(connector);
-        order.verify(connector).bindConnector(anyString(), eq(DEMO), anyString(), anyString(), nullable(String.class));
+        order.verify(connector).bindConnector(anyString(), eq(DEMO), anyString(), anyString());
         order.verify(connector).readConnector(agent.hermesProfile(), DEMO);
         order.verify(connector).probe(agent.hermesProfile(), "demo");
         ConnectorBinding stored = onlyBinding();
@@ -375,11 +370,11 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
         jdbc.update("UPDATE agent_connector_binding SET apply_due_at = ?", Timestamp.from(LONG_AGO));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(false, List.of()));
 
@@ -391,7 +386,7 @@ class ConnectorBindingServiceTest {
         clearInvocations(connector);
         assertThat(applier.applyDue()).as("다시 부르기").isZero();
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
     }
 
 
@@ -401,7 +396,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
         jdbc.update("UPDATE agent_connector_binding SET apply_due_at = ?", Timestamp.from(LONG_AGO));
@@ -432,7 +427,7 @@ class ConnectorBindingServiceTest {
         assertThat(applier.applyDue()).isZero();
 
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
         ConnectorBinding stored = onlyBinding();
         assertThat(stored.status()).isEqualTo(BindingStatus.PENDING);
         assertThat(stored.restartRequired()).isTrue();
@@ -445,7 +440,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
         jdbc.update("UPDATE agent_connector_binding SET apply_due_at = ?", Timestamp.from(LONG_AGO));
@@ -455,7 +450,7 @@ class ConnectorBindingServiceTest {
         assertThat(applier.applyDue()).as("지워진 에이전트는 대상이 아니다").isZero();
 
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
         verify(connector, never()).probe(anyString(), anyString());
         ConnectorBinding stored = onlyBinding();
         assertThat(stored.applyDueAt()).as("비운 예정").isNull();
@@ -470,7 +465,7 @@ class ConnectorBindingServiceTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
         jdbc.update("UPDATE agent_connector_binding SET apply_due_at = ?", Timestamp.from(LONG_AGO));
@@ -480,7 +475,7 @@ class ConnectorBindingServiceTest {
         assertThat(applier.applyDue()).isZero();
 
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
         ConnectorBinding stored = onlyBinding();
         assertThat(stored.status()).isEqualTo(BindingStatus.PENDING);
         assertThat(stored.applyDueAt()).as("커밋된 비운 예정").isNull();
@@ -504,24 +499,24 @@ class ConnectorBindingServiceTest {
         service.bind(first, firstAgent.code(), DEMO);
         service.bind(second, secondAgent.code(), DEMO);
 
-        verify(connector).bindConnector(firstAgent.hermesProfile(), DEMO, firstConnection.vault(), firstOwner, null);
-        verify(connector).bindConnector(secondAgent.hermesProfile(), DEMO, secondConnection.vault(), secondOwner, null);
+        verify(connector).bindConnector(firstAgent.hermesProfile(), DEMO, firstConnection.vault(), firstOwner);
+        verify(connector).bindConnector(secondAgent.hermesProfile(), DEMO, secondConnection.vault(), secondOwner);
 
         // 관리자 반영 완료가 설치를 다시 보낼 때도 그 에이전트 주인의 값이다. 반영 완료를 하는 관리자는 주인과 다른 사용자다.
         // user() 의 둘째 인자는 그룹이라, 관리자는 그 에이전트와 같은 그룹 2 에 두고 사용자 id 만 주인과 다르다.
         assertThat(admin.id()).isNotEqualTo(second.id());
         String adminOwner = "u" + admin.id();
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
         Instant shown = shownTo(admin);
         clearInvocations(connector);
         service.confirmApplied(admin, secondAgent.code(), DEMO, shown);
 
-        verify(connector).bindConnector(secondAgent.hermesProfile(), DEMO, secondConnection.vault(), secondOwner, null);
+        verify(connector).bindConnector(secondAgent.hermesProfile(), DEMO, secondConnection.vault(), secondOwner);
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), eq(firstOwner), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), eq(firstOwner));
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), eq(adminOwner), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), eq(adminOwner));
     }
 
 
@@ -548,7 +543,7 @@ class ConnectorBindingServiceTest {
         assertCode(() -> service.bind(owner, "no-such-agent", DEMO), ErrorCode.AGENT_NOT_FOUND);
         assertThat(bindings.count()).isZero();
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
     }
 
 
@@ -566,7 +561,7 @@ class ConnectorBindingServiceTest {
         assertCode(() -> service.bind(owner, ordinary.code(), DEMO), ErrorCode.CONNECTOR_NOT_CONNECTED);
         assertThat(bindings.count()).isZero();
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
     }
 
 
@@ -622,7 +617,7 @@ class ConnectorBindingServiceTest {
                     ex -> assertThat(ex.code()).isEqualTo(ErrorCode.AGENT_CONNECTIONS_REQUIRE_PRIVATE));
             assertThat(bindings.count()).isZero();
             verify(connector, never())
-                .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+                .bindConnector(anyString(), anyString(), anyString(), anyString());
         } finally {
             release.countDown();
             pool.shutdownNow();
@@ -639,13 +634,13 @@ class ConnectorBindingServiceTest {
 
         doThrow(new ConnectorInstallConflict())
             .when(connector)
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
         assertCode(() -> service.bind(owner, agent.code(), DEMO), ErrorCode.CONNECTOR_BIND_CONFLICT);
         assertThat(bindings.count()).isZero();
 
         doThrow(new ConnectorProfileRejected())
             .when(connector)
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
         assertCode(() -> service.bind(owner, agent.code(), DEMO), ErrorCode.CONNECTOR_PROFILE_NOT_READY);
         assertThat(bindings.count()).isZero();
     }
@@ -659,7 +654,7 @@ class ConnectorBindingServiceTest {
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
         doThrow(new ConnectorSandboxUnavailable())
             .when(connector)
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
 
         assertCode(() -> service.bind(owner, agent.code(), DEMO), ErrorCode.AGENT_SANDBOX_UNAVAILABLE);
 
@@ -679,7 +674,7 @@ class ConnectorBindingServiceTest {
         assertCode(() -> service.bind(owner, second.code(), SINGLE), ErrorCode.CONNECTOR_SINGLE_BINDING);
 
         verify(connector, times(1))
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
         assertThat(onlyBinding().id())
             .isEqualTo(bindings.findByAgentIdAndConnectionId(first.id(), connection.id())
                 .orElseThrow()
@@ -688,7 +683,7 @@ class ConnectorBindingServiceTest {
         assertThat(again.bound()).isTrue();
         assertThat(again.status()).isEqualTo(BindingStatus.PENDING);
         verify(connector, times(1))
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
         assertThat(bindings.findByConnectionId(connection.id())).hasSize(1);
     }
 
@@ -711,7 +706,7 @@ class ConnectorBindingServiceTest {
                 .orElseThrow()
                 .id());
         verify(connector)
-            .bindConnector(second.hermesProfile(), SINGLE, connection.vault(), second.sandboxOwner(), null);
+            .bindConnector(second.hermesProfile(), SINGLE, connection.vault(), second.sandboxOwner());
     }
 
 
@@ -742,7 +737,7 @@ class ConnectorBindingServiceTest {
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
         doThrow(new IllegalStateException())
             .when(connector)
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
 
         assertThatThrownBy(() -> service.bind(owner, agent.code(), DEMO)).isInstanceOf(ConnectorOperationFailure.class);
 
@@ -764,7 +759,7 @@ class ConnectorBindingServiceTest {
 
         assertThat(bindings.count()).isZero();
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
 
         when(skills.list(agent.hermesProfile())).thenReturn(List.of());
         assertThat(service.bind(owner, agent.code(), SKILLED).skills()).containsExactly("demo-guide");
@@ -779,16 +774,16 @@ class ConnectorBindingServiceTest {
 
         ConnectorConnection connection = connect(owner, PLAIN, Map.of());
 
-        verify(connector).call(PLAIN, "ping", Map.of(), null);
+        verify(connector).call(PLAIN, "ping", Map.of());
         assertThat(secretStore.open(connection)).contains(Map.of());
         assertThat(connection.status()).isEqualTo(ConnectionStatus.READY);
         assertThat(service.bind(owner, agent.code(), PLAIN).bound()).isTrue();
-        verify(connector).bindConnector(agent.hermesProfile(), PLAIN, connection.vault(), agent.sandboxOwner(), null);
+        verify(connector).bindConnector(agent.hermesProfile(), PLAIN, connection.vault(), agent.sandboxOwner());
     }
 
 
     @Test
-    @DisplayName("브라우저 플러그인 바인딩 전체 다시 설치는 READY 와 재시작 대기 바인딩을 모두 새 비밀의 표식으로 다시 보내고 다른 플러그인은 건드리지 않는다")
+    @DisplayName("브라우저 플러그인 바인딩 전체 다시 설치는 READY 와 재시작 대기 바인딩을 모두 중계 주소 없이 다시 보내고 다른 플러그인은 건드리지 않는다")
     void reinstallsEveryBrowserBindingOnly() {
         CurrentUser first = user(UserRole.MEMBER, 1L);
         CurrentUser second = user(UserRole.MEMBER, 1L);
@@ -799,27 +794,23 @@ class ConnectorBindingServiceTest {
         connect(first, PLAIN, Map.of());
         service.bind(first, firstAgent.code(), BROWSER);
         // 두 번째 바인딩은 재시작 없이 반영되는 설치로 붙여 READY 로 만든다.
-        when(connector.bindConnector(eq(secondAgent.hermesProfile()), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(eq(secondAgent.hermesProfile()), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
         service.bind(second, secondAgent.code(), BROWSER);
         service.bind(first, firstAgent.code(), PLAIN);
         List<ConnectorBinding> browserRows = bindings.findAllById(bindings.findIdsByConnectorIdIn(Set.of(BROWSER)));
         assertThat(browserRows).extracting(ConnectorBinding::restartRequired).containsExactlyInAnyOrder(true, false);
         assertThat(browserBindings.count()).hasValue(2);
-        String oldAddress = tokens.bindingAddress(browserRows.get(0).id()).orElseThrow();
         gatewaySecrets.regenerate(1L);
-        String newAddress = tokens.bindingAddress(browserRows.get(0).id()).orElseThrow();
-        assertThat(newAddress).isNotEqualTo(oldAddress);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(true, false));
         clearInvocations(connector);
 
         BrowserBindingReinstall result = browserBindings.reinstallAll();
 
         assertThat(result).isEqualTo(new BrowserBindingReinstall(2, 2, 0, false));
-        verify(connector, times(2)).bindConnector(anyString(), eq(BROWSER), anyString(), anyString(), anyString());
-        verify(connector).bindConnector(anyString(), eq(BROWSER), anyString(), anyString(), eq(newAddress));
-        verify(connector, never()).bindConnector(anyString(), eq(PLAIN), anyString(), anyString(), nullable(String.class));
+        verify(connector, times(2)).bindConnector(anyString(), eq(BROWSER), anyString(), anyString());
+        verify(connector, never()).bindConnector(anyString(), eq(PLAIN), anyString(), anyString());
         assertThat(bindings.findAllById(bindings.findIdsByConnectorIdIn(Set.of(BROWSER)))).hasSize(2)
             .allSatisfy(binding -> assertThat(binding.restartRequired()).isTrue());
     }
@@ -836,7 +827,7 @@ class ConnectorBindingServiceTest {
         connect(second, BROWSER, Map.of());
         service.bind(first, firstAgent.code(), BROWSER);
         service.bind(second, secondAgent.code(), BROWSER);
-        when(connector.bindConnector(eq(firstAgent.hermesProfile()), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(eq(firstAgent.hermesProfile()), anyString(), anyString(), anyString()))
             .thenThrow(new IllegalStateException("dashboard down"));
 
         BrowserBindingReinstall result = browserBindings.reinstallAll();
@@ -858,8 +849,8 @@ class ConnectorBindingServiceTest {
 
 
     @Test
-    @DisplayName("사용자 브라우저를 쓰는 커넥터는 연결 등록에 호출 표식 주소를, 붙이기에 그 바인딩의 표식 주소를 싣는다")
-    void browserConnectorCarriesCallAddressOnRegisterAndBindingAddressOnBind() {
+    @DisplayName("사용자 브라우저를 쓰는 커넥터는 연결 등록과 붙이기에 중계 주소를 싣지 않는다")
+    void browserConnectorOmitsAddress() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
 
@@ -870,28 +861,24 @@ class ConnectorBindingServiceTest {
             .call(
                 eq(BROWSER),
                 eq("ping"),
-                eq(Map.of()),
-                argThat(address -> address != null && address.startsWith(GATEWAY + "/u" + owner.id() + ".")));
+                eq(Map.of()));
         ConnectorBinding binding = onlyBinding();
-        String expected = tokens.bindingAddress(binding.id()).orElseThrow();
-        assertThat(expected).startsWith(GATEWAY + "/b" + binding.id() + ".");
         verify(connector)
-            .bindConnector(agent.hermesProfile(), BROWSER, connection.vault(), agent.sandboxOwner(), expected);
+            .bindConnector(agent.hermesProfile(), BROWSER, connection.vault(), agent.sandboxOwner());
     }
 
 
     @Test
-    @DisplayName("연결 확인은 확인 도구에 호출 표식 주소를 싣고, 다시 보내는 설치에 붙이기 때와 같은 바인딩 주소를 싣는다")
-    void connectionCheckResendsTheSameBindingAddress() {
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+    @DisplayName("연결 확인은 확인 도구와 다시 보내는 설치에 중계 주소를 싣지 않는다")
+    void connectionCheckOmitsAddress() {
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
         ConnectorConnection connection = connect(owner, BROWSER, Map.of());
         service.bind(owner, agent.code(), BROWSER);
-        String expected = tokens.bindingAddress(onlyBinding().id()).orElseThrow();
 
         connectionService.check(owner, BROWSER);
 
@@ -900,17 +887,9 @@ class ConnectorBindingServiceTest {
                 eq(BROWSER),
                 eq("ping"),
                 anyMap(),
-                argThat(address -> address != null && address.startsWith(GATEWAY + "/u" + owner.id() + ".")),
                 isNull());
         verify(connector, times(2))
-            .bindConnector(agent.hermesProfile(), BROWSER, connection.vault(), agent.sandboxOwner(), expected);
-        verify(connector, never())
-            .bindConnector(
-                anyString(),
-                eq(BROWSER),
-                anyString(),
-                anyString(),
-                argThat(address -> address == null || !address.equals(expected)));
+            .bindConnector(agent.hermesProfile(), BROWSER, connection.vault(), agent.sandboxOwner());
     }
 
 
@@ -986,7 +965,7 @@ class ConnectorBindingServiceTest {
         service.bind(owner, agent.code(), DEMO);
         Instant shown = shownTo(admin);
         // 재시작한 뒤에는 설치를 다시 보내도 바뀐 것이 없다.
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
 
         AgentConnectionView confirmed = service.confirmApplied(admin, agent.code(), DEMO, shown);
@@ -994,7 +973,7 @@ class ConnectorBindingServiceTest {
         assertThat(confirmed.status()).isEqualTo(BindingStatus.READY);
         assertThat(confirmed.restartRequired()).isFalse();
         InOrder order = inOrder(connector);
-        order.verify(connector).bindConnector(anyString(), eq(DEMO), anyString(), anyString(), nullable(String.class));
+        order.verify(connector).bindConnector(anyString(), eq(DEMO), anyString(), anyString());
         order.verify(connector).readConnector(agent.hermesProfile(), DEMO);
         order.verify(connector).probe(agent.hermesProfile(), "demo");
         assertThat(onlyBinding().status()).isEqualTo(BindingStatus.READY);
@@ -1032,7 +1011,7 @@ class ConnectorBindingServiceTest {
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
         service.bind(owner, agent.code(), DEMO);
         assertThat(shownTo(admin)).isNull();
@@ -1049,7 +1028,7 @@ class ConnectorBindingServiceTest {
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
         Instant due = onlyBinding().applyDueAt();
@@ -1059,7 +1038,7 @@ class ConnectorBindingServiceTest {
         assertCode(() -> service.confirmApplied(admin, agent.code(), DEMO, shown), ErrorCode.CONNECTOR_APPLY_SCHEDULED);
 
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
         verify(connector, never()).probe(anyString(), anyString());
         ConnectorBinding stored = onlyBinding();
         assertThat(stored.status()).isEqualTo(BindingStatus.PENDING);
@@ -1074,19 +1053,19 @@ class ConnectorBindingServiceTest {
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         service.bind(owner, agent.code(), DEMO);
         assertThat(onlyBinding().applyDueAt()).isNotNull();
         // 값을 다시 등록하면 붙은 바인딩에 설치를 다시 보내고, 이미 있던 서버의 값이 바뀌어 재시작이 필요하다.
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(true, false, false));
         connect(owner, DEMO, VALUES);
         ConnectorBinding waiting = onlyBinding();
         assertThat(waiting.restartRequired()).isTrue();
         assertThat(waiting.applyDueAt()).isNull();
         Instant shown = shownTo(admin);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
 
         AgentConnectionView confirmed = service.confirmApplied(admin, agent.code(), DEMO, shown);
@@ -1123,7 +1102,7 @@ class ConnectorBindingServiceTest {
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
         service.bind(owner, agent.code(), DEMO);
         Instant shown = shownTo(admin);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
 
         when(connector.readConnector(anyString(), anyString()))
@@ -1154,7 +1133,7 @@ class ConnectorBindingServiceTest {
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
         service.bind(owner, agent.code(), DEMO);
         Instant shown = shownTo(admin);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
         when(connector.readConnector(anyString(), anyString()))
             .thenReturn(new ConnectorState("p", true, true, false, false, HermesConnectorClient.MODE_BIND));
@@ -1177,7 +1156,7 @@ class ConnectorBindingServiceTest {
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
         service.bind(owner, agent.code(), DEMO);
         Instant shown = shownTo(admin);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(true, List.of()));
 
@@ -1198,7 +1177,7 @@ class ConnectorBindingServiceTest {
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
         service.bind(owner, agent.code(), DEMO);
         Instant shown = shownTo(admin);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(false, List.of(), "connection_closed"));
 
@@ -1221,7 +1200,7 @@ class ConnectorBindingServiceTest {
         Agent agent = agent(owner, AgentVisibility.PRIVATE);
         service.bind(owner, agent.code(), DEMO);
         Instant shown = shownTo(admin);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenThrow(new IllegalStateException());
 
         assertCode(

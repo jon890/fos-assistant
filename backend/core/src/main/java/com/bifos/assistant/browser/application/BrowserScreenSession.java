@@ -4,7 +4,6 @@ import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserRemoteScreen;
-import com.bifos.assistant.browser.domain.BrowserScreenLink.PluginTab;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -43,7 +42,6 @@ final class BrowserScreenSession {
     @Getter(AccessLevel.PACKAGE)
     private final Long userId;
     private final BrowserRemoteScreen remote;
-    private final BrowserCurrentScreen currentScreen;
     private final BrowserUsageHandle usage;
     private final BrowserScreenSink sink;
     private final BrowserAgentTabs agentTabs;
@@ -60,7 +58,6 @@ final class BrowserScreenSession {
     private boolean dialogOpen;
     private BrowserScreenOutput output;
     private BrowserRemoteScreen.Channel channel;
-    private List<PluginTab> plugins;
     private String targetId;
     /** 옛 이미지가 팝업이라고만 알려 주고 부모 목록을 주지 않으면 null 이다. */
     private List<String> openerTabIds = List.of();
@@ -85,7 +82,6 @@ final class BrowserScreenSession {
         output = new BrowserScreenOutput(sink, background, () -> close(null), this::nextFrame);
         sink.onClose(() -> close(null));
         require(!closed());
-        List<PluginTab> initial = currentScreen.pluginTabs(browserId);
         BrowserRemoteScreen.Channel opened = remote.connect(target, this::receive, () -> close(null));
         synchronized (this) {
             if (closed()) {
@@ -93,9 +89,8 @@ final class BrowserScreenSession {
                 throw unavailable();
             }
             channel = opened;
-            plugins = initial;
             startUrl = url;
-            send(Map.of("type", "open", "deadlineMs", timeout.toMillis(), "pluginTabs", plugins, "framePull", FRAME_PULL_VERSION));
+            send(Map.of("type", "open", "deadlineMs", timeout.toMillis(), "pluginTabs", List.of(), "framePull", FRAME_PULL_VERSION));
         }
         attached.orTimeout(5, TimeUnit.SECONDS).join();
         hold.send(output, canAnswerDialog());
@@ -126,14 +121,9 @@ final class BrowserScreenSession {
 
 
     private void refresh() {
-        List<PluginTab> next = currentScreen.pluginTabs(browserId);
         synchronized (this) {
             if (closed()) {
                 return;
-            }
-            if (!plugins.equals(next)) {
-                plugins = next;
-                send(Map.of("type", "tabs", "pluginTabs", plugins));
             }
             updateClaim(false);
             restoreSize();

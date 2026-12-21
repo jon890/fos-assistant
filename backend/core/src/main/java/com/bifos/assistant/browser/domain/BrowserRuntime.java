@@ -27,7 +27,7 @@ public interface BrowserRuntime {
     void remove(String containerId);
 
 
-    /** 그 컨테이너의 CDP 주소다. 컨테이너가 없거나 브라우저 망의 주소가 없으면 비어 있다. */
+    /** 브라우저 서비스 주소를 계산할 기준 주소다. 이 주소에는 연결하지 않는다. 컨테이너가 없거나 브라우저 망의 주소가 없으면 비어 있다. */
     Optional<URI> cdpAddress(String containerId);
 
 

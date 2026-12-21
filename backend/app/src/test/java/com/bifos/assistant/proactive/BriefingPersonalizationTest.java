@@ -354,7 +354,7 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
         var catalog = new ArrayList<>(connector.readCatalog());
         catalog.add(manifest);
         when(connector.readCatalog()).thenReturn(catalog);
-        when(connector.call(eq(SECOND), eq("agenda_lines"), anyMap(), isNull(), isNull()))
+        when(connector.call(eq(SECOND), eq("agenda_lines"), anyMap(), isNull()))
             .thenReturn(CallResult.success(JsonMapper.builder().build().readTree("{\"lines\":[\"오늘 10시 회의\"]}")));
     }
 
@@ -374,7 +374,7 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
             new ConnectorManifest.Briefing("briefing_lines", "새 소식을 읽는다."));
         when(connector.readCatalog()).thenReturn(List.of(manifest));
         seal(connections.findByUserIdAndConnectorId(user.id(), CONNECTOR).orElseThrow());
-        when(connector.call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull(), isNull()))
+        when(connector.call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull()))
             .thenReturn(CallResult.success(JsonMapper.builder().build().readTree(output)));
     }
 

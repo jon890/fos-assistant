@@ -31,22 +31,22 @@ class GatewaySecretImporterTest {
     @DisplayName("줄이 없으면 옛 값을 가져오고, 줄이 있으면 옛 값이 바뀌어도 가져오지 않는다")
     void importsOnlyOnce() {
         assertThat(importer(LEGACY).importLegacy()).isTrue();
-        assertThat(secrets.read(BrowserGatewayTokens.SECRET_NAME)).contains(LEGACY);
-        assertThat(secrets.find(BrowserGatewayTokens.SECRET_NAME).orElseThrow().updatedBy()).isNull();
+        assertThat(secrets.read(GatewaySecretService.SECRET_NAME)).contains(LEGACY);
+        assertThat(secrets.find(GatewaySecretService.SECRET_NAME).orElseThrow().updatedBy()).isNull();
 
         assertThat(importer(LEGACY + "-changed").importLegacy()).isFalse();
-        assertThat(secrets.read(BrowserGatewayTokens.SECRET_NAME)).contains(LEGACY);
+        assertThat(secrets.read(GatewaySecretService.SECRET_NAME)).contains(LEGACY);
     }
 
 
     @Test
     @DisplayName("화면에서 지운 값은 옛 값이 남아 있어도 되살아나지 않는다")
     void doesNotReviveClearedValue() {
-        secrets.write(BrowserGatewayTokens.SECRET_NAME, "stored-gateway-secret-0123456789abcdef", Map.of(), 1L);
-        secrets.clear(BrowserGatewayTokens.SECRET_NAME, 1L);
+        secrets.write(GatewaySecretService.SECRET_NAME, "stored-gateway-secret-0123456789abcdef", Map.of(), 1L);
+        secrets.clear(GatewaySecretService.SECRET_NAME, 1L);
 
         assertThat(importer(LEGACY).importLegacy()).isFalse();
-        assertThat(secrets.read(BrowserGatewayTokens.SECRET_NAME)).isEmpty();
+        assertThat(secrets.read(GatewaySecretService.SECRET_NAME)).isEmpty();
     }
 
 
@@ -54,7 +54,7 @@ class GatewaySecretImporterTest {
     @DisplayName("옛 값이 비어 있으면 줄을 만들지 않는다")
     void skipsEmptyLegacy() {
         assertThat(importer(null).importLegacy()).isFalse();
-        assertThat(secrets.exists(BrowserGatewayTokens.SECRET_NAME)).isFalse();
+        assertThat(secrets.exists(GatewaySecretService.SECRET_NAME)).isFalse();
     }
 
 

@@ -16,7 +16,6 @@ import com.bifos.assistant.agent.application.AgentPurgeWriter;
 import com.bifos.assistant.agent.application.dto.AgentPurgeOutcome;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
-import com.bifos.assistant.browser.application.BrowserGatewayTokens;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.connection.application.ConnectorCallLimiter;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
@@ -122,9 +121,6 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
     ConnectorActionService approvals;
 
     @Autowired
-    BrowserGatewayTokens tokens;
-
-    @Autowired
     ConnectorBindingApplier applier;
 
     @Autowired
@@ -145,7 +141,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
     @BeforeEach
     void configureConcurrentRequests() {
         requests = new ConnectorConnectionService(connections, bindings, users, service, connector,
-            transactionManager, new ConnectorCallLimiter(new ConnectorProperties(2, 1000), clock), approvals, new ConnectorVerifier(connector, tokens, secretStore, Mockito.mock(ConnectionOAuth.class), Mockito.mock(ConnectorRelayProbe.class)),
+            transactionManager, new ConnectorCallLimiter(new ConnectorProperties(2, 1000), clock), approvals, new ConnectorVerifier(connector, secretStore, Mockito.mock(ConnectionOAuth.class), Mockito.mock(ConnectorRelayProbe.class)),
             Mockito.mock(ConnectionOAuth.class), secretStore, clock);
     }
 
@@ -170,7 +166,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger calls = new AtomicInteger();
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenAnswer(invocation -> {
                 assertNoTransaction();
                 Observed started = observe(target.bindingId());
@@ -218,9 +214,9 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
         Target target = readyTarget();
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(JsonMapper.builder().build().readTree("{}")));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenAnswer(invocation -> {
                 assertNoTransaction();
                 return INSTALLED;
@@ -261,7 +257,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
         requests.register(owner, DEMO, VALUES);
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class))).thenAnswer(invocation -> {
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class))).thenAnswer(invocation -> {
             assertNoTransaction();
             entered.countDown();
             await(release);
@@ -298,7 +294,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
         Target target = readyTarget();
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenAnswer(invocation -> {
                 assertNoTransaction();
                 entered.countDown();
@@ -421,7 +417,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger calls = new AtomicInteger();
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class))).thenAnswer(invocation -> {
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString())).thenAnswer(invocation -> {
             assertNoTransaction();
             if (calls.incrementAndGet() == 1) {
                 entered.countDown();
@@ -472,7 +468,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
             await(release);
             events.add("bind-applied");
             return INSTALLED;
-        }).when(connector).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+        }).when(connector).bindConnector(anyString(), anyString(), anyString(), anyString());
         doAnswer(invocation -> {
             events.add("unbind");
             return INSTALLED;
@@ -525,7 +521,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
             assertNoTransaction();
             return List.of(DEMO_MANIFEST);
         });
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenAnswer(invocation -> {
                 assertNoTransaction();
                 Observed observed = observe(target.bindingId());
@@ -606,7 +602,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
         } else {
             assertThat(applier.resyncDrifted()).isZero();
         }
-        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString());
 
         assertThat(observe(target.bindingId())).isEqualTo(before);
     }
@@ -633,9 +629,9 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
 
 
     private void allowCheck() {
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(JsonMapper.builder().build().readTree("{}")));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class))).thenReturn(INSTALLED);
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString())).thenReturn(INSTALLED);
     }
 
 

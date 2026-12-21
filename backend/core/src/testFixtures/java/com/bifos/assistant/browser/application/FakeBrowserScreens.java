@@ -141,9 +141,9 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
 
 
     @Override
-    public synchronized Reply<Tabs> tabs(Target target, List<PluginTab> pluginTabs) {
+    public synchronized Reply<Tabs> tabs(Target target) {
         calls.add("screen.tabs");
-        return unreachable ? new Unreachable<>() : new Done<>(snapshot(pluginTabs));
+        return unreachable ? new Unreachable<>() : new Done<>(snapshot());
     }
 
 
@@ -166,14 +166,14 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         if (answer != null) {
             return (Reply<Screen>)answer;
         }
-        Tabs tabs = snapshot(sent.pluginTabs());
+        Tabs tabs = snapshot();
         Tab page = tabs.tabs().stream().filter(tab -> tab.id().equals(tabs.currentTabId())).findFirst().orElse(null);
         if (page == null) {
             return refused(current == null ? "blocked_site" : "page_changed", "");
         }
         List<String> ancestors = ancestors(page.id());
-        if (sent.excludedTabIds().contains(page.id()) || sent.relayTabIds().contains(page.id())
-            || ancestors.stream().limit(MAX_DEPTH).anyMatch(id -> sent.relayTabIds().contains(id) || sent.loginTabIds().contains(id))) {
+        if (sent.excludedTabIds().contains(page.id())
+            || ancestors.stream().limit(MAX_DEPTH).anyMatch(id -> sent.busyRootTabIds().contains(id))) {
             return refused("tab_in_use", "");
         }
         String reply = evaluated.apply(page.id());
@@ -217,7 +217,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
 
 
     @Override
-    public synchronized Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites, List<PluginTab> pluginTabs) {
+    public synchronized Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites) {
         calls.add("screen.navigate");
         navigated.add(url);
         if (navigateAnswer != null) {
@@ -230,7 +230,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         if (site != null) {
             return site;
         }
-        Tabs tabs = snapshot(pluginTabs);
+        Tabs tabs = snapshot();
         Tab page = tabs.tabs().stream().filter(tab -> tab.id().equals(tabs.currentTabId())).findFirst().orElseGet(() -> {
             CdpTarget blank = create.apply("about:blank");
             order.add(blank.id());
@@ -269,13 +269,13 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
             if (stops.contains(act.actId())) {
                 return new Done<>(new Acted(act.tabId(), 0, TAKEN, List.of()));
             }
-            Tabs tabs = snapshot(sent.pluginTabs());
+            Tabs tabs = snapshot();
             Tab page = tabs.tabs().stream().filter(tab -> tab.id().equals(tabs.currentTabId())).findFirst().orElse(null);
             if (page == null || !page.id().equals(act.tabId())) {
                 return refused("page_changed", "");
             }
-            if (sent.excludedTabIds().contains(page.id()) || sent.relayTabIds().contains(page.id()) || ancestors(page.id()).stream().limit(MAX_DEPTH)
-                .anyMatch(id -> sent.relayTabIds().contains(id) || sent.loginTabIds().contains(id))) {
+            if (sent.excludedTabIds().contains(page.id()) || ancestors(page.id()).stream().limit(MAX_DEPTH)
+                .anyMatch(id -> sent.busyRootTabIds().contains(id))) {
                 return refused("tab_in_use", "");
             }
         }
@@ -352,7 +352,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
 
 
     @Override
-    public synchronized Reply<Void> trim(Target target, List<PluginTab> pluginTabs, int maxAttached, Set<String> guardedTabIds, boolean finishing) {
+    public synchronized Reply<Void> trim(Target target, int maxAttached, Set<String> guardedTabIds, boolean finishing) {
         calls.add("screen.trim");
         return unreachable ? new Unreachable<>() : new Done<>(null);
     }
@@ -366,28 +366,14 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
 
 
     /** 창이 뜬 순서를 기억해 가장 나중에 뜬 살아 있는 창을 지금 화면으로 고른다. 죽은 플러그인 창은 뺀다. */
-    private Tabs snapshot(List<PluginTab> pluginTabs) {
+    private Tabs snapshot() {
         List<CdpTarget> all = pages.get();
         List<String> ids = all.stream().map(CdpTarget::id).toList();
         order.retainAll(ids);
         ids.reversed().stream().filter(id -> !order.contains(id)).forEach(order::add);
-        List<String> live = order.stream().filter(id -> live(id, pluginTabs)).toList();
+        List<String> live = List.copyOf(order);
         String chosen = current != null ? (live.contains(current) ? current : null) : (live.isEmpty() ? null : live.getLast());
         return new Tabs(chosen, all.stream().filter(page -> live.contains(page.id())).map(page -> new Tab(page.id(), page.url())).toList());
-    }
-
-
-    private boolean live(String id, List<PluginTab> pluginTabs) {
-        List<String> chain = new ArrayList<>(List.of(id));
-        chain.addAll(ancestors(id));
-        for (String candidate : chain) {
-            for (PluginTab plugin : pluginTabs) {
-                if (plugin.id().equals(candidate)) {
-                    return plugin.active() || plugin.guarded();
-                }
-            }
-        }
-        return true;
     }
 
 

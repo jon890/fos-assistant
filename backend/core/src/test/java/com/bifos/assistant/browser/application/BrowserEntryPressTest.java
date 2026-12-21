@@ -24,7 +24,6 @@ import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.net.URI;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -81,13 +80,13 @@ class BrowserEntryPressTest {
         ReflectionTestUtils.setField(browser, "id", 11L);
         RunningBrowser running = new RunningBrowser(browser, URI.create("http://192.0.2.10:9222"));
         when(tabs.running(OWNER)).thenReturn(Optional.of(running));
-        when(tabs.rules(eq(OWNER), any(), any(), any())).thenReturn(Optional.of(new Rules(List.of(), List.of(), Set.of(), Set.of(), Set.of())));
+        when(tabs.rules(eq(OWNER), any(), any(), any())).thenReturn(Optional.of(new Rules(List.of(), Set.of(), Set.of())));
         when(holds.watch(anyLong(), any())).thenAnswer(call -> {
             takeOver.set(call.getArgument(1));
             return (BrowserUsageHandle)() -> {
             };
         });
-        press = new BrowserEntryPress(tabs, service, new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), holds, owners, new BrowserUsage(),
+        press = new BrowserEntryPress(tabs, service, new BrowserAgentTabs(), holds, owners, new BrowserUsage(),
             mock(UserBrowserService.class), INLINE);
     }
 
@@ -230,7 +229,7 @@ class BrowserEntryPressTest {
         when(tabs.rules(eq(OWNER), any(), any(), any())).thenReturn(Optional.empty());
         assertThat(press()).isEqualTo(EntryPress.NOT_PRESSED);
 
-        when(tabs.rules(eq(OWNER), any(), any(), any())).thenReturn(Optional.of(new Rules(List.of(), List.of(), Set.of(TAB), Set.of(), Set.of())));
+        when(tabs.rules(eq(OWNER), any(), any(), any())).thenReturn(Optional.of(new Rules(List.of(), Set.of(TAB), Set.of())));
         assertThat(press()).isEqualTo(EntryPress.NOT_PRESSED);
 
         assertThat(service.entries).isEmpty();
