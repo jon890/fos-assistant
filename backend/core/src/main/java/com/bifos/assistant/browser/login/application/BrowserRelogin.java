@@ -359,6 +359,7 @@ public class BrowserRelogin {
         entry.judgeOrigin = base.judgeOrigin;
         entry.originExecutionId = base.originExecutionId;
         entry.child = base.child;
+        entry.loginRequested = base.loginRequested;
         entry.taken = base.taken;
         entry.progress = base.progress;
         entry.remembered = base.remembered;

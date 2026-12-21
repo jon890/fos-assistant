@@ -279,9 +279,14 @@ class BrowserReloginTest {
 
 
     @Test
-    @DisplayName("PR10: 비서가 알린 로그인 주소 화면이 로그인 화면이면 한 번의 판단으로 저장한 값을 넣는다")
+    @DisplayName("PR10: 비서가 알린 로그인 주소에서 새 로그인 탭으로 요청 맥락을 이어 저장한 값을 넣는다")
     void loginUrlLoginScreenUsesSavedValues() {
-        when(fill.fillAll(any(), any())).thenReturn(new Judged(LoginStep.DONE, form("https://www.naver.com/", 2), LoginForm.Progress.FRESH));
+        when(fill.fillAll(any(), any())).thenAnswer(call -> {
+            LoginEntry entry = call.getArgument(0);
+            assertThat(LoginJudging.ask(entry, JudgeQuestion.FIRST).loginRequested())
+                .as("새 로그인 탭에서도 비서가 요청한 로그인이라는 맥락을 보낸다").isTrue();
+            return new Judged(LoginStep.DONE, form("https://www.naver.com/", 2), LoginForm.Progress.FRESH);
+        });
 
         Relogin result = relogin.attemptAtLoginUrl(OWNER, STUCK, 12L);
 
