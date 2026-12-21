@@ -7,8 +7,9 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * 승인, 주문서, 넘기기가 결제 묶음 전이를 부르는 포트다. 구현은 맨 위 하위 기능 {@code connector.payment} 의 {@code PaymentFlows} 이다
- * (docs/features/connectors/payment-handoff/design.md 의 DECISION37). 마침 단추 처리는 구현이 사용자 잠금과 트랜잭션을 잡는다.
+ * 승인, 주문서, 넘기기가 결제 묶음 전이를 부르는 포트다. 상태 전이 메서드는 사용자와 결제 묶음을 잠근 트랜잭션 안에서 부른다. 읽기 전용
+ * {@link #cardOutcomes} 는 잠금 없이 읽는다. {@link #finished} 는 사용자 잠금과 트랜잭션을 직접 잡으므로 트랜잭션 밖에서 부른다. 구현은 맨 위
+ * 하위 기능 {@code connector.payment} 의 {@code PaymentFlows} 이다 (docs/features/connectors/payment-handoff/design.md 의 DECISION37).
  */
 public interface PaymentFlowHooks {
 

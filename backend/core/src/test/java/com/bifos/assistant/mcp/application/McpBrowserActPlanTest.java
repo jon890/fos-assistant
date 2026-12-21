@@ -10,12 +10,14 @@ import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.payment.application.port.PaymentPopupGrant;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffGuard;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -62,6 +64,24 @@ class McpBrowserActPlanTest {
 
 
     @Test
+    @DisplayName("그만둔 주문서는 거절 이유를 모델에 알려 다시 넘기지 않게 한다")
+    void returnsPaymentHandoffRefusalReason() {
+        var handoffs = Mockito.mock(PaymentHandoffs.class);
+        Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.anyString(), Mockito.any(), Mockito.isNull()))
+            .thenReturn(new PaymentHandoffs.Opened(false, "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 않는다."));
+        var beans = new StaticListableBeanFactory();
+        beans.addBean("handoffs", handoffs);
+        var plan = new McpBrowserActPlan(RESOURCES, beans.getBeanProvider(PaymentHandoffs.class), null, null);
+
+        String reply = String.valueOf(plan.unexpectedOrder(caller(7L), "TAB1", new PurchaseActOutcome(false, Map.of("done", true)), false));
+
+        assertThat(reply).contains("payment_handoff_refused", "사용자가 결제를 그만뒀다", "같은 주문서를 다시 넘기지 않는다")
+            .doesNotContain("payment_handoff_required");
+        Mockito.verify(handoffs).open(Mockito.anyLong(), Mockito.anyLong(), Mockito.eq("TAB1"), Mockito.any(), Mockito.isNull());
+    }
+
+
+    @Test
     @DisplayName("결제 뒤 정리의 넘긴 탭이면 팝업 허락이 거절하거나 카드 없이 한 번 누르고, 넘긴 탭이 아니면 구매 탭 허락으로 넘긴다")
     void paymentPopupDecidesBeforePurchaseGrant() {
         var acts = Mockito.mock(BrowserPageActs.class);
@@ -93,6 +113,7 @@ class McpBrowserActPlanTest {
     private static McpCaller caller(long root) {
         var origin = Mockito.mock(AgentExecution.class);
         Mockito.when(origin.treeRootId()).thenReturn(root);
+        Mockito.when(origin.id()).thenReturn(root);
         return new McpCaller(new CurrentUser(7L, "owner@example.com", "주인", 1L,
             UserRole.MEMBER), origin, new McpCallContext("root", "root", "call_1"));
     }

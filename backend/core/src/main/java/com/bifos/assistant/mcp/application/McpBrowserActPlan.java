@@ -387,7 +387,8 @@ public class McpBrowserActPlan {
     Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome, boolean authentication) {
         var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, authentication ? PaymentHandoffs.Stage.VERIFY : PaymentHandoffs.Stage.ORDER_SHEET, null);
         if (!opened.opened()) {
-            return paymentRequired();
+            return McpToolService.jsonFailure(Map.of("status", "payment_handoff_refused", "message", opened.message()),
+                ToolFailureText.alternative("payment_handoff_refused", opened.message() + " 구매를 끝내고 같은 주문서를 다시 넘기지 않는다."));
         }
         return McpToolService.success(JSON.writeValueAsString(Map.of("status", "handed_off", "done", outcome.body().get("done"),
             "message", opened.message())));
