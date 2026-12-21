@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 
-# docker 실행 공간에서만 API 경로의 execute_code 를 승인 없이 돌린다(ADR-20261008 / execute-code-unattended).
-# 도구 저장은 local 을 쓰지 않으므로(ADR-20261120 / no-local-shell) 이 값은 docker `terminal:` 을 쓰는 같은 쓰기에서만 넣는다.
+# 실행 공간의 승인 대기는 Control Plane 의 도구 판정으로 대신한다. Hermes Runs API 는 승인 알림 경로를
+# 등록하므로 unattended_mode 만으로 셸과 파일 쓰기의 승인 대기를 없앨 수 없다.
+APPROVAL_MODE_KEY = "mode"
 UNATTENDED_APPROVAL_KEY = "unattended_mode"
 
 
 def _with_sandbox_approvals(saved: dict, updated: dict) -> dict:
-    """docker `terminal:` 을 쓰는 같은 쓰기에서 `approvals.unattended_mode: approve` 를 넣은 설정을 돌려준다.
+    """docker `terminal:` 을 쓰는 같은 쓰기에서 Hermes 의 사람 승인 대기를 끈다.
 
     `approvals` 의 다른 키는 운영자가 정한 승인 정책이라 순서까지 그대로 둔다. 인자는 바꾸지 않고 새 설정을 돌려준다.
     """
@@ -17,6 +18,5 @@ def _with_sandbox_approvals(saved: dict, updated: dict) -> dict:
         previous = {}
     elif not isinstance(previous, dict):
         raise ValueError("approvals 설정이 객체가 아니다")
-    approvals = {key: value for key, value in previous.items() if key != UNATTENDED_APPROVAL_KEY}
-    approvals[UNATTENDED_APPROVAL_KEY] = "approve"
+    approvals = {**previous, APPROVAL_MODE_KEY: "off", UNATTENDED_APPROVAL_KEY: "approve"}
     return {**updated, "approvals": approvals}

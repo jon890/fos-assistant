@@ -247,7 +247,13 @@ plugin 이 쓰는 `/workspace` 부터 호스트 경로다.
 **v0.23.2 는 승인 알림 경로가 없으면 같은 모드로 셸과 승인 관문도 정한다.**
 표식을 켜는 자리는 `gateway/run_bootstrap.py` 의 `_start_gateway_runtime` 으로 옮겼다. 그런데 `_presence` 는 `api_server` 실행에 승인 알림 경로(`_gateway_notify_cb`)가 없으면 ask 문맥을 끈다.
 그러면 셸 위험 명령은 `check_all_command_guards` 가, 승인이 필요한 경로의 파일 쓰기(`~/.ssh/config`, 셸 시작 파일)와 `computer_use` 는 `_run_approval_gate` 가 `unattended_mode` 로 바로 정해, docker profile 에서는 사람 없이 열린다.
-session 대기열의 turn 실행기는 turn 마다 알림 경로를 등록하지만, 그 session key 가 닿지 않는 스레드가 어디인지는 확인하지 못했다.
+`/v1/runs` 의 실행기는 `gateway/platforms/api_server_runs.py` 에서 알림 경로를 등록한다. 이때 `_presence` 는 ask 문맥을 유지하므로 `unattended_mode: approve` 만으로는 셸 위험 명령의 승인 대기를 없앨 수 없다.
+2026-12-21 에 운영과 로컬에서 `python -c` 의 `shutil.rmtree` 가 약 301초 동안 기다린 뒤 거절되는 것을 확인했다.
+
+대시보드 plugin 은 Docker 실행 공간 설정과 함께 `approvals.mode: off` 와 `approvals.unattended_mode: approve` 를 저장한다.
+`check_all_command_guards` 는 호스트 마운트가 있어도 강제 차단 검사(`_floor_block`) 뒤 `mode: off` 에서 바로 승인한다. 명령을 끝까지 읽지 못하면 거절한다.
+파일 쓰기와 plugin 승인 판정(`_run_approval_gate`)도 ask 문맥을 확인하기 전에 같은 값을 읽는다. `approvals.deny` 와 강제 차단, 파일 경로 검사, fos-ctx 의 hook, Control Plane 도구 판정은 계속 적용된다.
+Docker 설정을 저장하는 경로에서만 이 값을 쓰며, 기존 profile 은 Control Plane 의 기동 시 실행 공간 다시 저장으로 반영된다.
 
 **fos-ctx 의 `pre_tool_call` 은 실행 공간 밖의 위험 명령과 승인 경로 쓰기, 비밀값 경로, 호스트 화면 조작을 막는다.**
 2026-12-20 사용자 결정으로 Docker 실행 공간 안의 위험 명령과 승인 경로 쓰기는 Control Plane 도구 판정으로 넘긴다.
@@ -262,7 +268,7 @@ session 대기열의 turn 실행기는 turn 마다 알림 경로를 등록하지
 
 판정 함수를 불러오지 못하거나 판정이 예외를 던지면 막는다.
 profile `.env`, `.fos-connectors.json`, 옛 `connector-vault` 를 명시적으로 가리키는 호출을 막는다. profile 홈과 비밀 파일을 쓰기 가능한 볼륨으로 붙이지 않는 것이 이 판단의 전제다. 실제 비밀값 접근 경계는 실행 공간의 마운트 정책과 Hermes 의 파일 경로 검사다.
-docker profile 의 `execute_code` 는 `unattended_mode: approve` 로 지금처럼 승인 없이 돈다.
+docker profile 의 `execute_code` 도 승인 없이 돈다.
 사람 없는 문맥의 모드를 보는 함수 목록(`check_all_command_guards` 포함)은 `test_unattended_approval_points` 가, `_run_approval_gate` 를 부르는 함수 목록과 위 함수의 위치, 시그니처는 `test_approval_guard_points` 가 기준 버전에서 확인한다.
 어느 목록이든 함수가 늘면 시험이 실패하고, fos-ctx 가 그 동작을 막는지 본 뒤 선언을 고친다.
 

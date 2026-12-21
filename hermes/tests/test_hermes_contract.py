@@ -25,6 +25,7 @@ import typing
 from contextlib import suppress
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 import warnings
 import yaml
 
@@ -194,6 +195,7 @@ class PluginDeclarationTest(unittest.TestCase):
     def test_unattended_approval_key_matches_contract(self):
         tree = _parse(PLUGIN_DIR / "sandbox_approvals.py")
         self.assertEqual(contract.UNATTENDED_APPROVAL["mode_key"][2], _module_constant(tree, "UNATTENDED_APPROVAL_KEY"))
+        self.assertEqual(contract.SANDBOX_APPROVAL["mode"][2], _module_constant(tree, "APPROVAL_MODE_KEY"))
 
     def test_stdout_quiet_loggers_match_contract(self):
         tree = _parse(PLUGIN_DIR.parent / "fos-ctx" / "stdout_log.py")
@@ -737,10 +739,50 @@ class HermesSourceTest(unittest.TestCase):
         self.assertEqual(expected, callers_of(name),
                          "%s 를 직접 부르는 함수가 생겼다. 그 호출이 ask 문맥을 먼저 보는지 확인한다. %s" % (name, revisit))
 
+    def test_sandbox_approval_mode_skips_human_gate_with_host_mounts(self):
+        """Docker 에 호스트 마운트가 있어도 삭제와 승인 경로 쓰기는 사람을 기다리지 않고, 강제 차단은 먼저 적용된다."""
+        plugin = {}
+        exec(compile(_parse(PLUGIN_DIR / "sandbox_approvals.py"), "sandbox_approvals.py", "exec"), plugin)
+        settings = plugin["_with_sandbox_approvals"]({"approvals": {"mode": "manual"}}, {})["approvals"]
+
+        def selected(relative, names, namespace):
+            nodes = [node for node in self.tree(self.root / relative).body
+                     if isinstance(node, ast.FunctionDef) and node.name in names]
+            self.assertEqual(set(names), {node.name for node in nodes})
+            exec(compile(ast.Module(body=nodes, type_ignores=[]), relative, "exec"), namespace)
+
+        relative, mode_reader, key, off = contract.SANDBOX_APPROVAL["mode"]
+        config = {"_get_approval_config": lambda: settings, "_VALID_MODES": ("manual", "smart", "off")}
+        selected(relative, (mode_reader, "_normalize_approval_mode"), config)
+        self.assertEqual(off, settings[key])
+        self.assertEqual(off, config[mode_reader]())
+
+        def human_gate(*args, **kwargs):
+            self.fail("격리 공간에서 사람 승인 관문에 들어갔다")
+
+        relative, shell_guard, tool_gate, approved, skip_container = contract.SANDBOX_APPROVAL["guards"]
+        guards = {"approval_context": SimpleNamespace(_get_approval_mode=config[mode_reader]),
+                  "_floor_block": lambda command, **kwargs: None, "_yolo_active": lambda: False,
+                  "hardline_scan_incomplete": lambda command: False, "_presence": human_gate,
+                  "get_current_session_key": human_gate}
+        selected(relative, (shell_guard, tool_gate, approved, skip_container), guards)
+        batch = SimpleNamespace(consume_prepared_guard=lambda *args: None)
+        with patch.dict(sys.modules, {"agent.terminal_approval_batch": batch}):
+            for command in ("rm -rf /workspace/tmp", "python -c \"import shutil; shutil.rmtree('/workspace/tmp')\""):
+                with self.subTest(command=command):
+                    self.assertEqual({"approved": True, "message": None},
+                                     guards[shell_guard](command, "docker", has_host_access=True))
+            blocked = {"approved": False, "message": "blocked"}
+            guards["_floor_block"] = lambda command, **kwargs: blocked
+            self.assertEqual(blocked, guards[shell_guard]("rm -rf /", "docker", has_host_access=True))
+        self.assertEqual({"approved": True, "message": None}, guards[tool_gate](
+            pattern_key="shell_rc_write", description="승인 경로 쓰기", display_target="~/.bashrc",
+            autoapprove_log_prefix="test"))
+
     def test_approval_guard_points(self):
         """fos-ctx 가 Hermes 승인 관문이 여는 동작을 먼저 막는 데 기대는 지점이 그대로인지 본다(스펙 hermes-upgrade REQ5).
 
-        관문을 부르는 함수가 늘면 fos-ctx 가 막지 않는 동작이 `unattended_mode: approve` 로 사람 없이 열릴 수 있다.
+        관문을 부르는 함수가 늘면 fos-ctx 가 막지 않는 동작이 `mode: off` 로 사람 없이 열릴 수 있다.
         """
         revisit = "fos-ctx 의 approval_guard 가 그 동작을 막는지 보고 hermes_contract.APPROVAL_GUARD 를 고친다"
 
