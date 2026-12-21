@@ -142,9 +142,9 @@ terminal:
 `profiles[profile].env` 가 비면 `docker_env` 칸을 넣지 않고 지문을 계산한다. Hermes 의 config 저장이 빈 dict 를 기본값과 같다며 지우므로, 칸을 넣고 계산하면 저장된 `terminal:` 로 다시 계산한 지문이 키와 어긋난다.
 `fos-sandbox-profile` label 은 proxy 검사와 유휴 정리, 복구에서 정책의 profile 을 식별한다. API 요청으로 label 을 지정하지 못한다.
 
-docker `terminal:` 을 쓰는 같은 설정 쓰기에서 `approvals.unattended_mode: approve` 도 쓴다. `approvals` 의 다른 키는 그대로 둔다.
-도구 저장은 `backend: local` 을 쓰지 않는다. 정책에서 빠진 profile 은 셸 계열이 꺼진 뒤에도 이전 docker `terminal:` 과 이 값이 남지만, 셸 계열과 `execute_code` 가 꺼져 쓰이지 않는다.
-그래서 API 경로의 `execute_code` 는 docker 실행 공간에서만 승인 없이 돈다. 셸 위험 명령, 승인 파일 쓰기와 `computer_use` 는 fos-ctx 가 먼저 막는다. 플러그인 승인은 Control Plane 의 승인 경로를 쓴다.
+docker `terminal:` 을 쓰는 같은 설정 쓰기에서 `approvals.mode: off` 와 `approvals.unattended_mode: approve` 를 쓴다. `deny`, `timeout` 등 나머지 승인 설정은 유지한다.
+도구 저장은 `backend: local` 을 쓰지 않는다. 정책에서 빠진 profile 은 셸 계열이 꺼진 뒤에도 이전 docker `terminal:` 과 승인 설정이 남는다.
+Docker 실행 공간의 셸 위험 명령, 승인 경로 쓰기, `execute_code` 는 사람을 기다리지 않고 실행한다. fos-ctx 는 실행 공간 밖의 위험 동작과 비밀값 경로, `computer_use` 를 막는다. 플러그인 승인은 Control Plane 의 승인 경로를 쓴다.
 판정 경로는 [실행 공간](docs/contract/sandbox.md#execute_code-의-승인-판정) 의 "`execute_code` 의 승인 판정", 결정은 [ADR-20261008 / execute-code-unattended](docs/adr/ADR-20261008-execute-code-unattended.md) 가 갖는다.
 
 **기존 Hermes 예약 작업은 Control Plane 예약 작업으로 이관을 마쳤다.**

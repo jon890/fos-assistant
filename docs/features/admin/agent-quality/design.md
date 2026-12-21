@@ -292,10 +292,12 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | `timeoutMinutes` | 문항 하나의 상한. 없으면 10(스펙 DECISION40) |
 | `pass` | 묶음 통과 규칙. `{"type":"ratio","ratio":0.85}` 는 통과 문항 비율, `{"type":"answer-quality"}` 는 옛 `answer/score.ts` 의 `scoreSet` 기준(출처 15/17 비율, 열린 링크 90%, 날짜 문항, 사진 요청 문항, 맡기기 문항)이고 `AnswerQualityJudge` 가 판정한다. 기준을 넘으면 묶음 결과는 `PENDING_COMPARE`(사람 비교 대기)이고 평가 전체에서는 통과로 센다. 옛 TypeScript 채점기를 지울 때 밖에서 채점하는 규칙(`external`)도 없앴다. 그 전에 끝난 줄에는 묶음 결과 `EXTERNAL` 이 남아 있다. 없으면 `ratio` 0.85 |
 | `questions[]` | 문항. 아래 표 |
+| `localScenarios` | 로컬 실행기가 읽는 시나리오 설정. 키는 `--scenario` 에 주는 이름이다. |
 
 | 문항 칸 | 뜻 |
 | --- | --- |
 | `id` | 묶음 안에서 유일 |
+| `local` | 참이면 로컬 전용 문항이다. 운영 묶음을 읽을 때 빼며, 모든 문항이 로컬 전용이면 묶음도 목록과 실행 대상에서 빠진다. 없거나 거짓이면 운영에서 돈다. |
 | `setup.syntheticStore` | [쇼핑 주문 평가](../../connectors/shopping-order-by-model/design.md#관리자-편집-뒤-반복-확인)의 합성 자료다. `naver-store`와 `naver-delivery`는 `naver-shopping`, `coupang`과 `oliveyoung`은 각각 같은 이름의 사이트를 쓴다. 주소와 세션은 받지 않는다. `{store}`를 지정하면 브라우저 이미지와 공유하는 판매처마다 문항을 만든다. 문항의 `{store}`, `{site}`, `{label}`은 각각 판매처 키와 사이트 키, 화면 이름으로 채운다. 격리 세션은 문항의 남은 시간과 60분 중 짧은 쪽을 적용한다. 개인 요령 준비, 새 대화 전환, 예약, 승인 카드와 화면 동작을 함께 지정할 수 없다 |
 | `expect.syntheticOrder` | 합성 자료와 함께 적는다. 상품명 `product`, 옵션 `option`, 수량 `quantity`(1~10), 도달 단계 `stage`(`handoff`)를 적는다. `sectionsRead`에는 해당 사이트의 `browser-` 절이 필요하다. 선택으로 `playbook:browser#all`도 넣을 수 있다. 배정한 문항의 화면 읽기와 조작, 작업 지식 읽기만 허용한다. 도구가 요청한 넘김과 같은 세션에서 관측한 검색, 상품 선택, 주문서와 넘김 순서, 주문 내용, 가짜 제출 0건을 대조한다. 세션 유실이나 요령 버전 변경은 실패로 남긴다 |
 | `tag` | 문항을 분류하는 이름. 빈 문자열은 받을 수 없다 |
@@ -304,6 +306,8 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | `keepConversation` | 통과해도 대화를 30일 남긴다. 답변 품질의 사람 비교 문항(스펙 DECISION38) |
 | `primaryName` | 이 문항 동안 평가 사용자의 기본 비서에게 붙일 이름. 실행기가 문항 앞에서 바꾸고 문항이 어떻게 끝나든 기본 이름 "비서" 로 되돌린다. 평가를 시작할 때도 먼저 되돌린다. 에이전트 이름 규칙을 지켜야 하고 "비서" 는 받지 않는다([에이전트 아바타 설계](../../chat/agent-avatar/design.md) 의 "품질 묶음") |
 | `setup` | 문항 차례 앞에 실행기가 정하는 평가 사용자의 상태. `userProfile` 과 `taskKnowledge` 가 있다. `taskKnowledge` 는 정리 후보 문항이 준비할 개인 요령 `{site, section, title, content}` 목록이고, 만들기와 검사, 정리 후보 확인은 [평가 문항이 화면 단추를 누르기 설계](../eval-screen-actions/design.md) 의 "문항 준비" 가 갖는다. 준비하지 못하면 그 문항은 `ACTION_FAILED` 이고 까닭은 `문항 준비:` 로 시작한다. `userProfile` 은 `{"skipped": [단계 키], "asked": [칸 키], "values": {칸 키: 값}}` 이고 셋 다 선택이다. 실행기는 준비가 없는 문항도 문항 앞에서 평가 사용자의 사용자 프로필과 진행 상태를 켜진 빈 상태(처음 나누기 끝남, 모든 칸 빈 칸, 끝낸 단계와 건너뛴 단계와 물어본 칸 없음)로 되돌린 뒤 이 준비를 적고, 문항이 끝나면 다시 켜진 빈 상태로 되돌린다. `skipped` 는 건너뛴 온보딩 단계, `asked` 는 비서가 이미 물어본 칸, `values` 는 확인한 칸 값이고 모양은 `PATCH /api/v1/me/profile` 의 칸 값과 같다. 키는 프로필 칸 키(`name`, `tone`, `place`, `dates`, `work`)여야 하고 값은 화면 API 와 같은 칸 검사를 지나야 묶음을 읽는다. 준비하지 못하면 그 문항은 `FAILED`, 까닭 `RUN_FAILED` 다([사용자 프로필 설계](../../memory/user-profile/design.md) 의 "검증 전략") |
+
+로컬 실행기는 `localScenarios` 에서 지정한 문항만 골라 로컬 스택이 읽는 실행용 묶음을 만든다. 운영 평가 API 와 관리자 화면은 같은 운영 묶음 목록을 사용하므로 로컬 문항은 운영 통과 비율과 문항 수에도 들어가지 않는다. 로컬에서 이미 운영에 있는 문항을 쓰려면 해당 문항의 id 를 가리킨다. 반복 횟수, 사람 단계, 문항별 기대의 변경은 [로컬 시나리오 설정](../../../../infra/local/README.md#시나리오-설정)에 적는다.
 
 묶음 파일을 바꾸면 `backend/` 에서 `./gradlew test --tests '*EvalBundlesTest'` 를 실행한다. 이 테스트는 운영 리소스에 있는 모든 묶음을 읽는다.
 
