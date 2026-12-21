@@ -10,7 +10,8 @@ UNATTENDED_APPROVAL_KEY = "unattended_mode"
 def _with_sandbox_approvals(saved: dict, updated: dict) -> dict:
     """docker `terminal:` 을 쓰는 같은 쓰기에서 Hermes 의 사람 승인 대기를 끈다.
 
-    `approvals` 의 다른 키는 운영자가 정한 승인 정책이라 순서까지 그대로 둔다. 인자는 바꾸지 않고 새 설정을 돌려준다.
+    `mode` 는 `off`, `unattended_mode` 는 `approve` 로 덮고 `deny`, `timeout` 등 나머지 키는 순서까지 유지한다.
+    인자는 바꾸지 않고 새 설정을 돌려준다.
     """
     previous = saved.get("approvals")
     # 키가 없거나 값이 비었을 때(None)만 빈 객체로 본다. `false`, `[]` 같은 값을 덮어쓰지 않는다.

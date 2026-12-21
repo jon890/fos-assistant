@@ -254,6 +254,19 @@ plugin 이 쓰는 `/workspace` 부터 호스트 경로다.
 `check_all_command_guards` 는 호스트 마운트가 있어도 강제 차단 검사(`_floor_block`) 뒤 `mode: off` 에서 바로 승인한다. 명령을 끝까지 읽지 못하면 거절한다.
 파일 쓰기와 plugin 승인 판정(`_run_approval_gate`)도 ask 문맥을 확인하기 전에 같은 값을 읽는다. `approvals.deny` 와 강제 차단, 파일 경로 검사, fos-ctx 의 hook, Control Plane 도구 판정은 계속 적용된다.
 Docker 설정을 저장하는 경로에서만 이 값을 쓰며, 기존 profile 은 Control Plane 의 기동 시 실행 공간 다시 저장으로 반영된다.
+`mode` 와 `unattended_mode` 를 위 값으로 덮으며, `deny`, `timeout` 등 나머지 승인 설정은 유지한다.
+승인 설정을 끈 profile 은 `fos-ctx` 가 설치되고 활성화된 상태여야 한다. 이 hook 이 실행 공간 밖의 위험 동작과 비밀값 경로, 화면 조작을 막는다.
+정책에서 빠져 셸 계열 도구가 꺼진 profile 에는 이전 Docker 설정과 승인 설정이 남는다. 셸 계열을 local 로 저장하는 경로는 없다.
+
+`mode: off` 가 적용되는 Hermes 의 다른 동작도 확인한다.
+
+| 동작 | 이 저장소의 실행 경계 |
+| --- | --- |
+| MCP `trust: untrusted` 서버의 쓰기 도구 승인 생략 | profile 틀과 플러그인 설치는 이 trust 설정을 쓰지 않고 Control Plane 이 도구를 판정한다 |
+| Codex app-server 의 `exec`, `apply_patch` 자체 승인 생략 | `model.openai_runtime: codex_app_server` 를 켜지 않는다. Codex provider 의 모델 응답은 Hermes 내장 도구 실행기를 거친다 |
+| `computer_use` 자체 승인 생략 | profile 에서 해당 도구를 끄고 `fos-ctx` 에서 호출도 막는다 |
+
+`test_sandbox_approval_mode_callers` 가 승인 모드를 읽거나 승인 생략 여부를 확인하는 함수의 호출 위치를 대조한다. 새 호출 경로가 생기면 위 실행 경계를 다시 확인한다.
 
 **fos-ctx 의 `pre_tool_call` 은 실행 공간 밖의 위험 명령과 승인 경로 쓰기, 비밀값 경로, 호스트 화면 조작을 막는다.**
 2026-12-20 사용자 결정으로 Docker 실행 공간 안의 위험 명령과 승인 경로 쓰기는 Control Plane 도구 판정으로 넘긴다.

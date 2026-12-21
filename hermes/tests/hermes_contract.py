@@ -331,8 +331,36 @@ UNATTENDED_APPROVAL = {
 # 호스트 마운트가 있는 Docker 에서도 mode=off 가 사람 승인보다 먼저 적용되는지 본다.
 SANDBOX_APPROVAL = {
     "mode": ("tools/approval_context.py", "_get_approval_mode", "mode", "off"),
+    "valid_modes": "_VALID_MODES",
     "guards": ("tools/approval.py", "check_all_command_guards", "_run_approval_gate", "_approved",
                "_should_skip_container_guards"),
+}
+
+# mode=off 가 영향을 주는 호출자를 출처와 함께 확인한다. 새 실행 경로가 생기면 권한 경계를 다시 본다.
+SANDBOX_APPROVAL_CALLERS = {
+    "_get_approval_mode": frozenset({
+        ("agent/terminal_approval_batch.py", "consume_prepared_guard"),
+        ("gateway/session_config.py", "read"),
+        ("gateway/session_tui_config.py", "flip"),
+        ("hermes_cli/approval_mode.py", "_effective_mode"),
+        ("hermes_cli/approvals_test.py", "evaluate_command"),
+        ("hermes_cli/cli_session_mixin.py", "_show_session_status"),
+        ("tools/approval.py", "_run_approval_gate"),
+        ("tools/approval.py", "check_all_command_guards"),
+        ("tools/approval.py", "check_dangerous_command"),
+        ("tools/approval.py", "check_execute_code_guard"),
+        ("tools/approval.py", "is_approval_bypass_active_for_session"),
+        ("tui_gateway/agent_factory.py", "_load_approval_mode"),
+    }),
+    "is_approval_bypass_active": frozenset({
+        ("agent/codex_runtime.py", "_ensure_codex_session"),
+        ("tools/mcp_tool_handlers.py", "_trust_granted"),
+    }),
+    "is_approval_bypass_active_for_session": frozenset({
+        ("hermes_cli/cli_session_mixin.py", "_show_session_status"),
+        ("tools/approval.py", "is_approval_bypass_active"),
+        ("tools/computer_use/tool.py", "_cua_permission_mode"),
+    }),
 }
 
 # 바꿔 끼우기를 공개 확장점으로 대체하지 못하게 막는 지점이다(ADR-088).

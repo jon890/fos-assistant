@@ -68,7 +68,7 @@ class ProfileApiSandboxTerminalTest(support.ProfileApiRouteTest):
         self.assertTrue((self.attachment_root / "users" / attachment_key).is_dir())
 
     def test_shell_toolset_disables_hermes_approval_wait_and_keeps_deny_rules(self):
-        """셸 도구를 docker 실행 공간으로 쓰면 승인 없는 실행을 켜고, 운영자가 정한 다른 승인 키는 그대로 둔다."""
+        """Docker 실행 공간의 승인 모드는 off 로 덮고 운영자가 정한 deny 등 나머지 키는 유지한다."""
         path = self.root / "owner/config.yaml"
         config = yaml.safe_load(path.read_text(encoding="utf-8"))
         config["approvals"] = {"mode": "manual", "deny": ["*curl*"]}

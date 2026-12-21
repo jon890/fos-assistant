@@ -752,7 +752,9 @@ class HermesSourceTest(unittest.TestCase):
             exec(compile(ast.Module(body=nodes, type_ignores=[]), relative, "exec"), namespace)
 
         relative, mode_reader, key, off = contract.SANDBOX_APPROVAL["mode"]
-        config = {"_get_approval_config": lambda: settings, "_VALID_MODES": ("manual", "smart", "off")}
+        valid_modes = contract.SANDBOX_APPROVAL["valid_modes"]
+        config = {"_get_approval_config": lambda: settings,
+                  valid_modes: _module_constant(self.tree(self.root / relative), valid_modes)}
         selected(relative, (mode_reader, "_normalize_approval_mode"), config)
         self.assertEqual(off, settings[key])
         self.assertEqual(off, config[mode_reader]())
@@ -778,6 +780,36 @@ class HermesSourceTest(unittest.TestCase):
         self.assertEqual({"approved": True, "message": None}, guards[tool_gate](
             pattern_key="shell_rc_write", description="승인 경로 쓰기", display_target="~/.bashrc",
             autoapprove_log_prefix="test"))
+
+    def test_sandbox_approval_mode_callers(self):
+        """승인 대기를 끈 설정에 기대는 함수가 늘면 실행 공간 밖까지 열리는지 확인한다."""
+        expected = contract.SANDBOX_APPROVAL_CALLERS
+        found = {name: set() for name in expected}
+
+        def visit(node, relative, owner):
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, ast.Call):
+                    if isinstance(child.func, ast.Name):
+                        name = child.func.id
+                    elif isinstance(child.func, ast.Attribute):
+                        name = child.func.attr
+                    else:
+                        name = None
+                    if name in found:
+                        found[name].add((relative, owner))
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    visit(child, relative, child.name)
+                else:
+                    visit(child, relative, owner)
+
+        for source in sorted(self.root.rglob("*.py")):
+            relative = source.relative_to(self.root)
+            if "tests" in relative.parts:
+                continue
+            content = source.read_text(encoding="utf-8", errors="replace")
+            if any(name in content for name in expected):
+                visit(self.tree(source), relative.as_posix(), "<함수 밖>")
+        self.assertEqual(expected, found, "승인 대기를 끈 설정의 호출 경로가 달라졌다. 실행 공간 밖 권한을 다시 확인한다")
 
     def test_approval_guard_points(self):
         """fos-ctx 가 Hermes 승인 관문이 여는 동작을 먼저 막는 데 기대는 지점이 그대로인지 본다(스펙 hermes-upgrade REQ5).
