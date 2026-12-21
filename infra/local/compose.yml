@@ -80,7 +80,10 @@ services:
     build:
       context: .
       dockerfile_inline: |
+        FROM oven/bun:1.4.5-slim AS bun
         FROM python:3.12-slim-bookworm
+        COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+        RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
 
   # 상류 Hermes 이미지다. 빌드만 하고 띄우지 않는다. hermes 서비스가 이 위에 더한다.
   # 상류 tag 로 받는다. tag 가 가리키는 commit 은 hermes_contract.py 의 HERMES_COMMIT 과 같아야 하고 CI 가 그것을 본다
