@@ -65,7 +65,7 @@ class ChatDeliveryInput {
      *
      * <p>사용자가 중지한 답이 맡긴 하위 작업의 결과는 알림 줄만 남기고 자동 답을 열지 않는다. 이름을 붙인 Hermes profile 은 부모 session
      * 에 결과 줄을 남기지 않아 다음 메시지의 turn 이 결과를 모르므로 Control Plane 이 넣는다. 사용자가 새로 보낸 turn(대기 메시지 합침
-     * 포함)만 넣고, 다시 만들기, {@code @} 맡김, 자동 turn, 예약 turn, 먼저 살펴보기는 넣지 않는다. 결과를 읽지 못한 쪽은 건너뛰고
+     * 포함)만 넣고, 다시 시도, {@code @} 맡김, 자동 turn, 예약 turn, 먼저 살펴보기는 넣지 않는다. 결과를 읽지 못한 쪽은 건너뛰고
      * 사용자의 메시지는 그대로 보낸다. 전했다고 적지 않으므로 다음 메시지에 다시 든다.
      */
     CarriedResults carriedInput(Long conversationId, TurnIntent intent) {

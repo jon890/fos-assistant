@@ -14,7 +14,7 @@
 | REQ4 | 중지, 결과 조회 실패(Hermes 404, 시간 초과, 연결 실패), 그 밖의 예외로 끝나면 `settle` 이 그 실행의 `DELIVERED` 말풍선을 모두 대기 줄 앞에 되돌린 뒤 멈춘다. 중지한 결과에 `pending_steer` 가 있으면 그 글과 맞는 뒤쪽 묶음은 `NOT_DELIVERED`, 나머지는 `UNCONFIRMED` 로 바꾼다. 상태 변경, 되돌리기, 멈춤은 한 트랜잭션이다 |
 | REQ5 | 받은 순간 그 turn 에 Hermes 안 하위 에이전트가 돌면(`subagent.start` 뒤 `subagent.complete` 전) `SUBAGENT`, 그렇지 않고 그 대화에 `agent_delegate` 로 맡긴 실행이 돌면 `DELEGATION` 을 말풍선 행에 적는다. 화면이 종류에 맞는 안내 줄을 그린다 |
 | REQ6 | 화면은 입력창에 쓴 글만 보낼 때 `steer: true` 를 싣는다(대기 경로 두 곳 모두). 서버는 그 표시가 있고, 설정이 켜져 있고, 스킬 커맨드가 아니고, 대기 줄이 비어 있고, 그 대화의 turn 이 끼울 수 있는 종류이고 루트 run 이 있을 때만 끼운다. run 과 turn 종류는 대화 번호로 `TurnCancellation` 의 handle 에서 찾는다 |
-| REQ7 | 다시 생성이 고른 질문 행에 steer 칸이 차 있으면 `MESSAGE_NOT_LATEST` 로 거절한다. 이력 응답이 말풍선에 steer 칸을 실어 화면이 그 답의 다시 생성 단추를 숨긴다 |
+| REQ7 | 다시 시도가 고른 질문 행에 steer 칸이 차 있으면 `MESSAGE_NOT_LATEST` 로 거절한다. 이력 응답이 말풍선에 steer 칸을 실어 화면이 steer 행의 다시 시도 단추를 숨긴다 |
 | REQ8 | 기능 설정(기본 `false`. 2026-12-07 부터 `assistant.chat.mid-turn.enabled`, 그 전 이름은 `assistant.chat.steer.enabled`)이 꺼져 있으면 `SteerService` 가 Hermes 를 부르지 않고 지금 경로만 탄다 |
 | REQ9 | `HermesRunsClient.steer` 와 가짜 Hermes(`StubHermesRunsClient`, E2E 의 `test/e2e/fake-hermes`)의 steer 경로, `pending_steer`. `hermes/docs/contract/runs-api.md` 의 steer 절과 ADR-048 을 고친다 |
 | REQ10 | 코드가 아니라 배포 뒤 절차다. 설계는 설정 하나로 켜고 끄게 해 둔다. 확인 결과는 운영 저장소가 갖는다 |
@@ -35,7 +35,7 @@
 | `RecoveredRunRecorder` | 재시작 정리(`RestartReconciler`)가 끝낸 루트 실행의 결과를 `TurnSteers.settleRecovered` 에 넘긴다. 남은 "끼우는 중" 은 `SteerLedger` 의 기동 리스너가 그보다 먼저 정리한다 |
 | `ChatTurnRouting.saveQuestion` | 대기 글로 여는 turn 에서 말풍선 번호가 붙은 글은 새 행을 만들지 않고 같은 트랜잭션에서 포트로 그 행을 `CARRIED_OVER` 로 바꾼다 |
 | `HermesRunsClient`·`HttpHermesRunsClient` | `steer(apiBaseUrl, profile, runId, text)` 와 결과의 `pendingSteer`. steer 는 읽기 제한 시간이 짧은 요청 factory 를 따로 둔 `RestClient` 로 보낸다(지금 클라이언트는 `readTimeout` 하나를 쓴다) |
-| 화면 `use-conversation-queue.ts`·`use-conversation-events.ts`·`message-bubble.tsx` | `steer: true` 싣기, `steer` 사건으로 말풍선 넣기와 상태 바꾸기, 답 위 자리, 안내 줄, 다시 생성 단추 숨기기 |
+| 화면 `use-conversation-queue.ts`, `use-conversation-events.ts`, `message-bubble.tsx` | `steer: true` 싣기, `steer` 사건으로 말풍선 넣기와 상태 바꾸기, 답 위 자리, 안내 줄, 다시 시도 단추 숨기기 |
 
 의존 방향은 `SubFeatureOrder`(`turn` < `nextturn` < `recovery`)를 따른다. `nextturn` 과 `recovery` 는 `turn` 을 부를 수 있고 `turn` 은 그 둘을 부르지 못한다.
 `turn` 쪽 `TurnSteers` 와 `ChatTurnRouting` 이 steer 상태를 저장해야 하므로 `turn/application/port` 에 `TurnSteerLedger` 포트를 두고 `nextturn` 의 `SteerLedger` 가 구현한다. `recovery` 의 `RecoveredRunRecorder` 는 `turn` 의 `TurnSteers` 를 부른다. steer 의 기동 정리는 재시작 정리 설정에 묶지 않고 `SteerLedger` 의 기동 리스너가 돈다.
@@ -162,7 +162,7 @@ enqueue(steer=true)
 | REQ3, REQ4 | `ChatTurnRunner` 를 지나는 통합 시험. 가짜가 `pending_steer` 를 돌려주는 경우, 중지, 404. 대기 줄 앞 자리, 멈춤, 상태 |
 | REQ5 | 하위 에이전트 사건과 도는 위임 실행으로 `child` 시험 |
 | REQ6 | 컨트롤러 시험(남의 대화 404, `steer` 없으면 끼우지 않음)과 화면 시험(카드 답·사진·맡김은 `steer` 없이) |
-| REQ7 | 다시 생성 거절 시험과 화면에서 단추가 없는 것 |
+| REQ7 | 다시 시도 거절 시험과 화면에서 단추가 없는 것 |
 | REQ8 | 기존 대기열·중지 시험이 그대로 통과 |
 | REQ9 | `HttpHermesRunsClient` 의 steer·`pending_steer` 읽기 시험, 가짜 Hermes 의 steer 경로 E2E 한 흐름 |
 | REQ10 | 배포 뒤 운영 확인(코디네이터). 코드 시험 없음 |
@@ -176,11 +176,11 @@ enqueue(steer=true)
 | DECISION3 | 끼울 run 을 어디서 찾나 | `TurnCancellation` 의 handle 에 둔 루트 run | 작성자 | 요청 본문이 run 을 정하지 못하게 한다(`AGENTS.md`). turn 잠금과 같은 메모리에 있어 서버 한 대 전제(ADR-048)와 같다 |
 | DECISION4 | steer 와 turn 끝의 순서 | handle 마다 잠금 하나로 줄 세운다 | 작성자 | 받은 응답 전에 `settle` 이 돌면 방금 받은 글을 맞추지 못한다 |
 | DECISION5 | 입력창 글인지 누가 아나 | 화면의 `steer` 표시 + 서버의 판정(설정, 스킬 커맨드, 빈 줄, run) | 작성자 | 카드 답과 입력창 글은 같은 경로로 온다. 표시는 범위를 좁힐 뿐이고 소유 판정은 지금 대기열과 같다 |
-| DECISION6 | 다시 생성 거절 코드 | 지금 `MESSAGE_NOT_LATEST` | 작성자 | 화면이 단추를 숨겨 사람이 볼 일이 드물다. 새 오류 코드를 만들 까닭이 없다 |
+| DECISION6 | 다시 시도 거절 코드 | 지금 `MESSAGE_NOT_LATEST` | 작성자 | 화면이 단추를 숨겨 사람이 볼 일이 드물다. 새 오류 코드를 만들 까닭이 없다 |
 | DECISION7 | 기능 설정 | `assistant.chat.mid-turn.enabled`(기본 `false`. 2026-12-07 에 `assistant.chat.steer.enabled` 를 대신함), `assistant.chat.steer.timeout`(기본 5초) | 작성자 | 스펙 DECISION8. 서버 설정 하나로 끈다 |
 | DECISION8 | 대기 줄 JSON 버전 | 새 칸이 찬 글이 있을 때만 버전 2 로 쓴다 | 작성자 | 칸 이름이 저장되므로 버전을 올린다는 지금 규칙을 지키고, 설정을 끈 동안은 앞 이미지와 호환된다 |
 | DECISION9 | 되돌린 글과 상한 | 말풍선 번호가 붙은 글은 상한을 세지 않는다 | 작성자 | 이미 받아 보인 글을 상한 때문에 버리면 글을 잃는다. 보이지 않는 글 때문에 `PENDING_QUEUE_FULL` 을 받지 않는다 |
-| DECISION10 | 끼울 수 있는 turn | `Fresh`, `Regenerate`, `DelegationResults` | 작성자 | 스펙 REQ1 이 꼽은 네 turn 이다. 맡김은 다른 에이전트의 새 session 이라 대화 에이전트에 닿지 않는다 |
+| DECISION10 | 끼울 수 있는 turn | `Fresh`, `RetryQuestion`, `DelegationResults` | 작성자 | 스펙 REQ1 이 꼽은 네 turn 이다. 맡김은 다른 에이전트의 새 session 이라 대화 에이전트에 닿지 않는다 |
 | DECISION11 | 자식 안내 | Hermes 안 하위 에이전트와 맡긴 실행을 나눠 안내한다 | 작성자 | 맡긴 실행은 부모가 기다리지 않아(ADR-040) 글이 부모에 곧바로 들어간다. 「끝난 뒤 반영돼요」 는 하위 에이전트에만 맞다 |
 
 ## 결정 기록 연결

@@ -144,14 +144,14 @@ public class ChatController {
     @PostMapping(
         path = "/conversations/{conversationId}/regenerate/stream",
         produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter regenerate(@PathVariable UUID conversationId) {
+    public SseEmitter retryQuestion(@PathVariable UUID conversationId) {
         CurrentUser user = currentUser.require();
         // SSE 를 열기 전에 확인해야 남의 대화에 200 스트림 오류가 아닌 404를 돌려준다.
         Long id = access.requireOwnId(user, conversationId);
         // 비서가 아닌 대화는 읽기 전용이다(스펙 REQ5). ChatService 가 파일 길이 상한에 닿아 여기서 막는다.
         entry.requireWritable(user, id);
         return streams.open(
-            send -> chat.regenerate(user, id, event -> event.forViewer(user).ifPresent(send)));
+            send -> chat.retryQuestion(user, id, event -> event.forViewer(user).ifPresent(send)));
     }
 
 

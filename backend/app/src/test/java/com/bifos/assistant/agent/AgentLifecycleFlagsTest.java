@@ -154,10 +154,10 @@ class AgentLifecycleFlagsTest {
     }
 
 
-    /** 다시 만들기는 새 질문 없이 기존 대화의 에이전트로 곧바로 간다. 그 길도 지운 에이전트를 막는다. */
+    /** 다시 시도는 새 질문 없이 기존 대화의 에이전트로 곧바로 간다. 그 길도 지운 에이전트를 막는다. */
     @Test
-    @DisplayName("지운 에이전트의 답을 다시 만들면 없는 에이전트이고 Hermes 를 부르지 않는다")
-    void regeneratingReplyOfDeletedAgentIsMissingAndSkipsHermes() {
+    @DisplayName("지운 에이전트의 질문을 다시 시도하면 없는 에이전트이고 Hermes 를 부르지 않는다")
+    void retryingQuestionOfDeletedAgentIsMissingAndSkipsHermes() {
         String helper = randomCode("helper");
         // 새 대화는 기본 비서로만 열리므로 전문 에이전트와의 지난 대화를 바로 저장한다(스펙 assistant-hub REQ4).
         Agent saved = agents.save(privateAgentOf(helper, owner));
@@ -167,7 +167,7 @@ class AgentLifecycleFlagsTest {
         agent.markDeleted(DELETED_AT);
         agents.save(agent);
 
-        assertNotFound(() -> chat.regenerate(owner, conversation.id(), event -> {
+        assertNotFound(() -> chat.retryQuestion(owner, conversation.id(), event -> {
         }));
         assertThat(((StubHermesRunsClient)hermes).received()).isEmpty();
     }

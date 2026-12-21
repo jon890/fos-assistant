@@ -64,7 +64,7 @@
 | 판정 | 결과 |
 | --- | --- |
 | 넣었다 | `{"saved": true, "already": false, "title", "message"}` |
-| 같은 대화·경로·본문의 살아 있는 보관본이 있다 | `{"saved": true, "already": true, ...}`. 새로 만들지 않는다. 그 보관본이 넣기 도구로 넣은 것이면 `vault_message_id` 를 비워 이번 답에 다시 묶는다. 다시 생성한 답에서도 파일 줄이 새 답에 보이게 한다. 옛 답의 줄은 사라진다 |
+| 같은 대화, 경로, 본문의 살아 있는 보관본이 있다 | `{"saved": true, "already": true, ...}`. 새로 만들지 않는다. 그 보관본이 넣기 도구로 넣은 것이면 `vault_message_id` 를 비워 이번 답에 다시 묶는다. 다음 답에 보관본의 파일 줄을 다시 붙인다. 옛 답의 줄은 사라진다 |
 | 받지 않는 형식, 머리 바이트가 형식과 맞지 않음 | `isError`, 까닭 `UNSUPPORTED_TYPE` |
 | 파일 하나나 묶음의 상한을 넘음 | `isError`, 까닭 `TOO_LARGE` |
 | 사용자 용량을 넘음 | `isError`, 까닭 `QUOTA_FULL` |
