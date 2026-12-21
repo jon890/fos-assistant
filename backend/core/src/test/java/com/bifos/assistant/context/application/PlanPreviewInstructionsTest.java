@@ -29,7 +29,8 @@ class PlanPreviewInstructionsTest {
             .startsWith("공통 지침\n\n# ")
             .contains("agent_delegate_steps", "preview: true", "purchase_scope", "plan_only", "ask_user", "/connections")
             .as("후보 탐색을 먼저 시작하고 사람의 마지막 선택 승인과 결제 인증을 기다린다")
-            .contains("예산이나 상품 옵션을 정하지 않았어도 후보 탐색부터 시작한다", "금액 구매 진행을 승인하면 비서가 결제 단추를 누른다", "결제 인증은 사람이 직접 한다")
+            .contains("후보 비교부터 결제 확인까지는 하나의 BUY 단계로 맡긴다", "예산이나 상품 옵션을 정하지 않았어도 후보 탐색부터 시작한다",
+                "금액 구매 진행을 승인하면 비서가 결제 단추를 누른다", "결제 인증은 사람이 직접 한다")
             .doesNotContain("결제 최종 단추는 사용자가 누른다");
         assertThat(result.chars()).as("실행 기록의 문맥 길이도 더한 글과 같다").isEqualTo(result.instructions().length());
     }
