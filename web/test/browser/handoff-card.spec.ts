@@ -94,12 +94,16 @@ test("예상 밖 화면의 카드는 열기 전에도 멈춘 까닭과 다음 �
     {
       ...HANDOFF,
       need: "UNEXPECTED_PAGE",
-      guide: "옵션 창이 닫혔어요. 묶음 선택을 확인해 주세요.",
+      note: "옵션 창이 닫혀 묶음 선택을 확인하지 못했어요.",
+      guide: "묶음 선택을 확인해 주세요.",
     },
   ]);
   await page.goto(`/chat/${conversationId}`);
   await expect(page.getByTestId("handoff-card")).toContainText(
-    "옵션 창이 닫혔어요. 묶음 선택을 확인해 주세요.",
+    "묶음 선택을 확인해 주세요.",
+  );
+  await expect(page.getByTestId("handoff-note")).toContainText(
+    "옵션 창이 닫혀 묶음 선택을 확인하지 못했어요.",
   );
 });
 

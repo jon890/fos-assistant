@@ -189,6 +189,28 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
+test("실제 주문 합계를 읽지 못한 카드에서 주문 합계와 청구액은 표시하지 않고 구매를 막는다 @both", async ({
+  page,
+}) => {
+  await openWith(page, [
+    offer(
+      ready({
+        conditions: { ...conditions, ready: false, discountKrw: 8010 },
+        orderTotalKrw: undefined,
+        chargeKrw: undefined,
+        canCommit: false,
+      }),
+    ),
+  ]);
+  const card = page.getByTestId("purchase-choice-card");
+  await expect(card.getByTestId("purchase-choice-blocked")).toHaveText(
+    "결제 조건을 다 읽지 못했어요.",
+  );
+  await expect(card.getByTestId("purchase-choice-order-total")).toHaveCount(0);
+  await expect(card.getByTestId("purchase-choice-charge")).toHaveCount(0);
+  await expect(card.getByTestId("purchase-choice-commit")).toBeDisabled();
+});
+
 test(`후보 목록은 사진, 배송비를 더한 합계, 지난 구매가와 비교 링크를 보이고 예산을 넘거나 바로 살 수 없는 후보는 고를 수 없다 @both`, async ({
   page,
 }) => {
