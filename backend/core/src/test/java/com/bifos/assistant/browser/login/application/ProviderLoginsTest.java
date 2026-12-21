@@ -114,6 +114,7 @@ class ProviderLoginsTest {
     private final AtomicInteger origins = new AtomicInteger(1000);
     private final List<String> typed = new ArrayList<>();
     private final List<String> savedSites = new ArrayList<>();
+    private final List<String> savedUsernames = new ArrayList<>();
     /** 간편 로그인 단추를 누르면 도는 화면 변화다. */
     private volatile Runnable onProviderPress = () -> {
     };
@@ -210,7 +211,9 @@ class ProviderLoginsTest {
         when(saved.exists(eq(OWNER), anyString())).thenAnswer(call -> rows.containsKey(call.<String>getArgument(1)));
         when(saved.save(eq(OWNER), anyString(), anyString(), any(), any())).thenAnswer(call -> {
             savedSites.add(call.getArgument(1) + "@" + call.getArgument(2));
-            ((LoginCredentials)call.getArgument(3)).wipe();
+            LoginCredentials credentials = call.getArgument(3);
+            savedUsernames.add(call.getArgument(1) + ":" + new String(credentials.username(), StandardCharsets.UTF_8));
+            credentials.wipe();
             return SaveOutcome.SAVED;
         });
         cdp.pages.add(new CdpTarget("STUCK", "", SITE_LOGIN));
@@ -579,6 +582,7 @@ class ProviderLoginsTest {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
         choose(LABEL);
         assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(POPUP);
+        Consumer<LoginValues> providerCapture = captured;
         onFormSubmit = () -> {
             pages.put(POPUP, page(SITE_LOGIN, List.of("username", "password"), List.of()));
             replaceTarget(POPUP, SITE_LOGIN);
@@ -590,6 +594,7 @@ class ProviderLoginsTest {
         assertThat(logins.screen(OWNER, KEY, "STUCK").tab()).isEqualTo(POPUP);
         verify(watcher, times(2)).watch(eq(OWNER), any(), any());
         captured.accept(values("username", "site-user", "password", "site-secret"));
+        providerCapture.accept(values("username", "late-provider-user", "password", "late-provider-secret"));
 
         pages.put(POPUP, page(SITE_HOME, List.of(), List.of()));
         replaceTarget(POPUP, SITE_HOME);
@@ -597,6 +602,7 @@ class ProviderLoginsTest {
 
         assertThat(done.step()).isEqualTo(LoginStep.DONE);
         assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
+        assertThat(savedUsernames).containsExactly("momo-id.net:fos-test-user", "example.com:site-user");
     }
 
 

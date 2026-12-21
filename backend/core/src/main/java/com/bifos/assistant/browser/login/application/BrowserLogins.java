@@ -505,7 +505,7 @@ public class BrowserLogins {
                 if (entry.watch != null) {
                     entry.watch.run();
                 }
-                entry.watch = watcher.watch(userId, working, values -> entry.capture(values, clock.instant()));
+                entry.watch = watcher.watch(userId, working, values -> entry.capture(working, values, clock.instant()));
                 entry.watchTab = working;
                 keepBeforeScreen(entry);
             }
