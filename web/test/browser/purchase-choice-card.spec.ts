@@ -296,12 +296,18 @@ test("비교 목록은 여러 구성의 결제 예상액과 확인한 적립 및
             unitLabel: "병",
             expectedTotalKrw: 9400,
           },
+          {
+            title: "이전 방식으로 기록된 비교 상품",
+            unitCount: 1,
+            expectedTotalKrw: 1000,
+            expectedRewardKrw: 2000,
+          },
         ],
       }),
     ),
   ]);
   const rows = page.getByTestId("purchase-choice-comparison");
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(3);
   await expect(rows.first()).toContainText("플레인 20병 + 레몬 20병");
   await expect(rows.first()).toContainText("20,900원");
   await expect(rows.first()).toContainText("5,375원");
@@ -310,6 +316,8 @@ test("비교 목록은 여러 구성의 결제 예상액과 확인한 적립 및
   await expect(rows.first()).toContainText("약 388원/병");
   await expect(rows.nth(1)).toContainText("470원/병");
   await expect(rows.nth(1)).toContainText("확인 못 함");
+  await expect(rows.nth(2)).not.toContainText("-1,000원");
+  await expect(rows.nth(2)).toContainText("0원/단위");
   await expect(page.getByTestId("purchase-choice-pick").first()).toBeEnabled();
 });
 

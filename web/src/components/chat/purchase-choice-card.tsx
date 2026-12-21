@@ -573,7 +573,7 @@ function ComparisonList({ rows }: { rows: readonly ChoiceComparison[] }) {
         const reward = row.expectedRewardKrw;
         const effective =
           total !== undefined && reward !== undefined
-            ? total - reward
+            ? Math.max(0, total - reward)
             : undefined;
         const unit = row.unitLabel ?? "단위";
         const perUnit = (value: number | undefined) =>
