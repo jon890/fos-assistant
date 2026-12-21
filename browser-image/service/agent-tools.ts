@@ -31,6 +31,8 @@ const SENSITIVE_ACTION =
   "이전 구매 맡김 일의 조작 결과가 purchase_not_granted 이면 사람에게 넘기지 않는다. " +
   "기존 일을 고쳐 이어 가지 말고 agent_delegate_steps 로 새 구매 계획 카드를 만든다. " +
   "사람이 구매를 맡겼고 purchase_available 이 참이면 주문 준비에 browser_page_act 의 purchase 를 true 로 준다. " +
+  "마지막 선택 전 조건 조회는 purchase 를 주지 않고 주문이나 결제 확정이 없는 일반 조작으로 한다. purchase_available 이 없거나 거짓인 화면에서 purchase 를 반복하지 않는다. " +
+  "화면이 바뀌거나 구매 허락이 없다는 도구 거절만으로 사람에게 넘기지 말고 현재 화면을 다시 읽고 확인한 다른 일반 조작으로 이어 간다. " +
   "기존 구매 방식의 주문서에서는 결제 단추 앞의 화면을 다시 읽고 browser_handoff 에 type 을 payment, tab 을 current 로 주어 넘긴다. 결제 단추는 누르지 않는다. " +
   "마지막 선택 방식으로 구매를 승인받은 주문은 카드의 조건과 주문서를 대조한 뒤 화면 조작 도구의 제출 계약을 따른다. 주문서 준비만 맡겼으면 제출하지 않는다. " +
   "그 밖에 누르는 순간 돈이 나가는 단추이거나 돈이 나가는지 불분명하면 browser_page_act 의 마지막 단계에 두고 " +
