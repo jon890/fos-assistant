@@ -1305,7 +1305,7 @@ test("카드로 허락한 일반 입력도 다음 단계 전에 인증 화면이
 });
 
 test(
-  "격리 Chromium에서 글이 없는 펼침 단추가 읽기 범위 밖으로 밀려도 옆 입력칸 이름으로 찾고 동명 후보가 늘면 거절한다",
+  "격리 Chromium에서 읽기 뒤와 재방문 때 범위 밖의 펼침 단추를 찾고 동명 후보가 늘면 거절한다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium, selectors } = await import("playwright-core");
@@ -1328,6 +1328,10 @@ test(
       );
       const page = await context.newPage();
       await page.goto(URL_NOW);
+      // 일반 입력칸은 첫 읽기 우선 대상이 아니므로 직전 화면의 이름을 기억해야 한다.
+      await page
+        .locator("input")
+        .evaluate((el) => el.removeAttribute("readonly"));
       const session = await context.newCDPSession(page);
       const before = (await playwrightDriver(page, session, engine).read()) as {
         document: string;
@@ -1396,6 +1400,37 @@ test(
           el.insertAdjacentHTML("afterend", "<button>펼치기</button>"),
         );
       await assert.rejects(run(driver, act), /page_changed/);
+      assert.equal(await button.getAttribute("data-open"), null);
+
+      // 재방문하면 첫 읽기 전에 추천 목록이 이미 다 떠 있다.
+      await page.reload();
+      await page.locator("main").evaluate((node) => {
+        node.innerHTML =
+          "<button>추천</button>".repeat(148) +
+          '<input type="password" placeholder="비밀번호"><button>구매하기</button>' +
+          "<button>추천</button>".repeat(603);
+      });
+      const revisit = (await driver.read()) as { document: string };
+      const first = screenRows(revisit, publicUrl);
+      assert.ok(first.some((row) => row.ref === "e149" && row.human));
+      assert.ok(
+        first.some((row) => row.ref === "e150" && row.label === "구매하기"),
+      );
+      assert.ok(
+        first.some((row) => row.ref === "e754" && row.label === "사이즈"),
+      );
+      assert.equal(
+        first.find((row) => row.ref === "e755")?.clickKey,
+        item.click_key,
+      );
+      const again = { ...act, document: revisit.document };
+      assert.equal((await run(driver, again)).done, 1);
+      assert.equal(await button.getAttribute("data-open"), "yes");
+      await button.evaluate((el) => el.removeAttribute("data-open"));
+      await page.locator("main").evaluate((node) => {
+        node.innerHTML = "<button>구매하기</button>".repeat(150);
+      });
+      await assert.rejects(run(driver, again), /page_changed/);
       assert.equal(await button.getAttribute("data-open"), null);
     } finally {
       await browser.close();

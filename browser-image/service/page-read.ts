@@ -530,8 +530,31 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   const remembered = !ordinary
     ? new Map()
     : reading
-      ? (globalThis.fosClickNames ?? new Map())
+      ? new Map(globalThis.fosClickNames)
       : new Map(command.clickKey ? [[command.label, command.seen.same]] : []);
+  const sides = ["previousElementSibling", "nextElementSibling"];
+  const beside = (node, side) => {
+    let sibling = node[side];
+    while (sibling && !visible(sibling)) sibling = sibling[side];
+    return sibling;
+  };
+  // 첫 읽기 전에 목록이 길어질 수 있다. 이름표가 있는 읽기 전용 칸과 나란히 보이는 단추도 대조한다.
+  const fields = new Set();
+  if (ordinary && reading) {
+    for (const field of document.querySelectorAll("input[readonly]")) {
+      if (field.form || kindOf(field) !== "input" || !visible(field)) continue;
+      const name = labelOf(field, "input");
+      if (!name || reasonOf(field, "input", name)) continue;
+      for (const side of sides) {
+        const button = beside(field, side);
+        if (!button?.matches("button,[role=button]") || button.form) continue;
+        const label = labelOf(button, "button");
+        if (!label || label.length >= MAX_LABEL - 1) continue;
+        fields.add(field);
+        if (!remembered.has(label)) remembered.set(label, 1);
+      }
+    }
+  }
   const counts = new Map();
   const incomplete = new Set();
   const replaceable = [];
@@ -558,7 +581,8 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     const past = seen > MAX_ELEMENTS;
     // 상한 뒤에는 누를 단추와 링크만 본다. 이름 계산을 줄인다
     if (past) more = true;
-    if (past && kind !== "button" && kind !== "link") continue;
+    if (past && kind !== "button" && kind !== "link" && !fields.has(el))
+      continue;
     const label = labelOf(el, kind);
     // 결제 화면의 확정 단추에만 까닭 payment 를 붙인다. 값 이름은 앞 버전의 Control Plane 과 맞추려고 그대로 둔다
     const reason = keypad.has(el)
@@ -581,12 +605,13 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       !paymentScreen &&
       (kind === "button" || kind === "link") &&
       PURCHASE_HINT.test(label);
-    const retain = past && candidate && !reason && !purchase;
+    const retain =
+      past && (candidate || fields.has(el)) && !reason && !purchase;
     if (
       retain &&
       (incomplete.has(label) || retained.length >= replaceable.length)
     ) {
-      incomplete.add(label);
+      if (candidate) incomplete.add(label);
       continue;
     }
     if (past && !retain) {
@@ -695,9 +720,8 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       ];
       // 펼침 단추 옆의 입력칸은 값 대신 이름표만 본다.
       if (!nearby.some(Boolean)) {
-        for (const side of ["previousElementSibling", "nextElementSibling"]) {
-          let field = el[side];
-          while (field && !visible(field)) field = field[side];
+        for (const side of sides) {
+          const field = beside(el, side);
           if (!field?.matches("input,select,textarea")) continue;
           const fieldKind = kindOf(field);
           if (fieldKind === "button") continue;
@@ -722,7 +746,13 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       retained.push({ row, el });
       continue;
     }
-    if (!past && (!candidate || incomplete.has(label)) && !reason && !purchase)
+    if (
+      !past &&
+      !fields.has(el) &&
+      (!candidate || incomplete.has(label)) &&
+      !reason &&
+      !purchase
+    )
       replaceable.push(elements.length);
     elements.push(row);
     nodes.push(el);
