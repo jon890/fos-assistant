@@ -67,6 +67,7 @@ class EvalBundlesTest {
             .isInstanceOf(IllegalStateException.class).hasMessageContaining("boolean local flag");
     }
 
+
     @Test
     @DisplayName("모의 판매처마다 주문 문항을 따로 만들고 해당 사이트 요령과 판매처 표기를 채운다")
     void expandsSyntheticStores() {
