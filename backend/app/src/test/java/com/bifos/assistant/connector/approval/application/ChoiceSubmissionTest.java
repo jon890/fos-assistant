@@ -195,6 +195,23 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("실제 주문 합계를 못 읽고 이미 반영된 할인을 보고하면 카드에 추정 주문 합계나 청구액을 표시하지 않는다")
+    void hidesUnverifiedOrderTotal() {
+        var report = preview(id, 1);
+        report.remove("orderSubtotalKrw");
+        report.remove("orderTotalKrw");
+        report.put("ready", false).put("discountKrw", 8010);
+
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        var choice = onlyCard().lastChoice();
+        assertThat(choice.canCommit()).isFalse();
+        assertThat(choice.conditions().ready()).isFalse();
+        assertThat(choice.orderTotalKrw()).isNull();
+        assertThat(choice.chargeKrw()).isNull();
+    }
+
+
+    @Test
     @DisplayName("실제 비교한 구성과 금액 및 적립을 카드에 전달하고 확인되지 않은 값은 비운다")
     void preservesComparisonEvidence() {
         jdbc.update("delete from product_offer where user_id = ?", user.id());

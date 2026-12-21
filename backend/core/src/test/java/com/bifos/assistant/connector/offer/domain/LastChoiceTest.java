@@ -127,7 +127,12 @@ class LastChoiceTest {
         assertThatThrownBy(() -> new Terms(0, 2600, "집", true, null, 0L, true, List.of(CARD), true, 9400L, 9400L))
             .isInstanceOf(IllegalArgumentException.class);
         var previous = new Terms(0, 2600, "집", true, null, 0L, true, List.of(CARD), true, null, null);
-        assertThat(waiting.report(listing, waiting.lookupId(), previous, NOW).selectable(listing)).isFalse();
+        var unread = waiting.report(listing, waiting.lookupId(), previous, NOW);
+        assertThat(unread.selectable(listing)).isFalse();
+        assertThat(unread.price()).isNull();
+        assertThatThrownBy(() -> unread.preview(listing, new Selection("water", List.of(), 1, 0, CARD.id()), NOW))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThat(unread.preview(listing, selection, NOW).lookupId()).isNotNull();
     }
 
 
