@@ -1433,6 +1433,36 @@ test(
         },
       );
       await t.test(
+        "앞서 읽은 메뉴 단추가 한도보다 많아도 입력칸과 한 쌍인 펼침 단추부터 남긴다",
+        async () => {
+          await page.goto(URL_NOW);
+          await page.locator("main").evaluate((node) => {
+            node.innerHTML = Array.from(
+              { length: 8 },
+              (_, i) => `<button>메뉴 ${i}</button>`,
+            ).join("");
+          });
+          const before = await read();
+          const key = before.elements.find(
+            (row) => row.label === "펼치기",
+          )?.click_key;
+          assert.ok(key);
+          await page.locator("main").evaluate((node) => {
+            node.insertAdjacentHTML(
+              "afterbegin",
+              "<a href='/'>추천</a>".repeat(200),
+            );
+          });
+          const after = await read();
+          assert.ok(after.elements.some((row) => row.label === "사이즈"));
+          assert.ok(
+            after.elements.some(
+              (row) => row.label === "펼치기" && row.click_key === key,
+            ),
+          );
+        },
+      );
+      await t.test(
         "읽기 전용 칸이 많아도 앞쪽 링크를 보존하고 대조할 수 없는 묶음을 제외한다",
         async () => {
           await page.goto(URL_NOW);

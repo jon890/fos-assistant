@@ -754,7 +754,10 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     return kind !== "button" || !remembered.has(label) || incomplete.has(label);
   });
   const retained = [];
-  for (const [name, group] of groups) {
+  // 먼저 보였던 메뉴가 한도를 다 쓰기 전에 입력칸과 그 단추부터 담는다.
+  for (const name of new Set([...fields.values(), ...groups.keys()])) {
+    const group = groups.get(name);
+    if (!group) continue;
     if (
       retained.length + group.length >
       Math.min(MAX_RETAINED, replaceable.length)
