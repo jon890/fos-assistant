@@ -68,7 +68,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
             if (origin == null || origin.conversationId() == null || !Objects.equals(origin.userId(), userId)) {
                 return new Opened(false, NO_CONVERSATION);
             }
-            if (flows.stoppedPurchase(origin)) {
+            if (stage == Stage.ORDER_SHEET && flows.stoppedPurchase(origin)) {
                 return new Opened(false, "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 말고 이 구매 일을 끝낸다.");
             }
             Instant now = clock.instant();

@@ -141,8 +141,20 @@ public class PaymentFlows implements PaymentFlowHooks {
             return subtasks.findById(origin.subtaskId()).filter(task -> task.status() == SubtaskStatus.STOPPED).isPresent();
         }
         return roots(origin.userId(), origin.conversationId()).stream()
-            .anyMatch(root -> root.flow().kind() == PaymentKind.ORDER_SHEET && root.flow().phase() == PaymentPhase.STOPPED
-                && root.flow().stoppedAt() != null && origin.startedAt() != null && !origin.startedAt().isAfter(root.flow().stoppedAt()));
+            .anyMatch(root -> root.flow().scope().subtaskId() == null && root.flow().kind() == PaymentKind.ORDER_SHEET
+                && root.flow().phase() == PaymentPhase.STOPPED
+                && samePurchaseQuestion(root.first(), origin));
+    }
+
+
+    /** STOP 뒤 이어진 실행은 원래 사용자 질문 번호를 공유한다. 다른 구매 질문은 같은 대화여도 막지 않는다. */
+    private boolean samePurchaseQuestion(ConnectorAction first, AgentExecution origin) {
+        if (Objects.equals(first.originExecutionId(), origin.id())) {
+            return true;
+        }
+        Long questionId = origin.questionMessageId();
+        return questionId != null && first.originExecutionId() != null && executions.findById(first.originExecutionId())
+            .map(source -> Objects.equals(source.questionMessageId(), questionId)).orElse(false);
     }
 
 
