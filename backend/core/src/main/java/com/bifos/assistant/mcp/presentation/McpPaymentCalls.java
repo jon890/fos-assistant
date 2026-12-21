@@ -29,7 +29,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class McpPaymentCalls {
 
-    private static final Set<String> HANDOFF_FIELDS = Set.of("type", "tab", "message", "stage", "order");
+    private static final Set<String> HANDOFF_FIELDS = Set.of("type", "tab", "message", "reason", "stage", "order");
     private static final Set<String> ORDER_FIELDS = Set.of("siteName", "product", "options", "quantity", "amountKrw");
     private static final Set<String> REPORT_FIELDS = Set.of("lookupId", "readable", "orders", "ordersReadable", "paymentsReadable");
     private static final Set<String> LINE_FIELDS = Set.of("product", "amountKrw", "quantity", "orderedAt", "orderedOn", "source", "status", "orderKey", "options", "amountKind");
@@ -48,7 +48,7 @@ public class McpPaymentCalls {
         if (McpPaymentTools.SCREEN_TYPES.containsKey(type)) {
             return screen(caller, id, arguments, type);
         }
-        if (!McpPaymentTools.PAYMENT.equals(type) || arguments.has("message") || !McpRpc.text(arguments, "stage")
+        if (!McpPaymentTools.PAYMENT.equals(type) || arguments.has("message") || arguments.has("reason") || !McpRpc.text(arguments, "stage")
             || !STAGES.contains(arguments.get("stage").asString())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
@@ -72,12 +72,15 @@ public class McpPaymentCalls {
     /** 결제가 아닌 화면 넘기기다. 결제 칸(stage, order)은 받지 않고, message 는 비었거나 길이 상한 안의 글이다. */
     private Map<String, Object> screen(McpCaller caller, JsonNode id, JsonNode arguments, String type) {
         JsonNode message = arguments.get("message");
+        JsonNode reason = arguments.get("reason");
         boolean messageOk = message == null || message.isNull() || message.isString() && message.asString().length() <= McpPaymentTools.TEXT_MAX;
-        if (arguments.has("stage") || arguments.has("order") || !messageOk || RunSession.synthetic(caller.originExecution().hermesSessionId())) {
+        boolean reasonOk = reason == null || reason.isNull() || reason.isString() && reason.asString().length() <= McpPaymentTools.TEXT_MAX;
+        if (arguments.has("stage") || arguments.has("order") || !messageOk || !reasonOk || RunSession.synthetic(caller.originExecution().hermesSessionId())) {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         String text = message == null || message.isNull() || message.asString().isBlank() ? null : message.asString().strip();
-        return response(id, tools.screen(caller, type, arguments.get("tab").asString(), text));
+        String blocked = reason == null || reason.isNull() || reason.asString().isBlank() ? null : reason.asString().strip();
+        return response(id, tools.screen(caller, type, arguments.get("tab").asString(), text, blocked));
     }
 
 

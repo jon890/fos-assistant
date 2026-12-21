@@ -156,9 +156,9 @@ class McpPaymentToolsTest {
     void screenHandoffOpensCard() {
         McpCaller caller = caller(false, null);
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
-        when(requests.handOffScreen(OWNER, 5L, "TAB1", "bot_check", "사람 확인을 풀어 주세요", false)).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
+        when(requests.handOffScreen(OWNER, 5L, "TAB1", "bot_check", "사람 확인을 풀어 주세요", null, false)).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
 
-        Map<String, Object> result = tools.screen(caller, "human_check", "current", "사람 확인을 풀어 주세요");
+        Map<String, Object> result = tools.screen(caller, "human_check", "current", "사람 확인을 풀어 주세요", null);
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(result.toString()).contains("handed_off", "human_check", "다 했어요");
@@ -170,9 +170,10 @@ class McpPaymentToolsTest {
     void unexpectedScreenNeedsGuide() {
         McpCaller caller = caller(false, null);
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
-        assertThat(tools.screen(caller, "unknown_screen", "current", null).toString()).contains("message", "무엇이 막혔고");
-        assertThat(tools.screen(caller, "no_progress", "current", "").toString()).contains("message", "무엇이 막혔고");
-        verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), anyBoolean());
+        assertThat(tools.screen(caller, "unknown_screen", "current", null, null).toString()).contains("message", "무엇이 막혔고");
+        assertThat(tools.screen(caller, "no_progress", "current", "", null).toString()).contains("message", "무엇이 막혔고");
+        assertThat(tools.screen(caller, "no_progress", "current", "화면을 열어 주세요", null).toString()).contains("reason", "무엇이 막혔고");
+        verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());
     }
 
 
@@ -188,15 +189,15 @@ class McpPaymentToolsTest {
     @Test
     @DisplayName("사람이 지켜보지 않는 실행, 화면을 확인하지 못한 호출, 같은 화면을 이미 두 번 넘긴 호출은 넘기지 않고 거절한다")
     void screenHandoffRefusals() {
-        assertThat(tools.screen(caller(true, null), "captcha", "current", null).get("isError")).isEqualTo(true);
+        assertThat(tools.screen(caller(true, null), "captcha", "current", null, null).get("isError")).isEqualTo(true);
 
         McpCaller caller = caller(false, null);
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.NO_TAB));
-        assertThat(tools.screen(caller, "captcha", "current", null).toString()).contains("다시 읽고");
+        assertThat(tools.screen(caller, "captcha", "current", null, null).toString()).contains("다시 읽고");
 
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
-        when(requests.handOffScreen(OWNER, 5L, "TAB1", "captcha", null, false)).thenReturn(BrowserTabRequests.ScreenHandoff.LIMIT);
-        assertThat(tools.screen(caller, "captcha", "current", null).toString()).contains("두 번", "멈췄다");
+        when(requests.handOffScreen(OWNER, 5L, "TAB1", "captcha", null, null, false)).thenReturn(BrowserTabRequests.ScreenHandoff.LIMIT);
+        assertThat(tools.screen(caller, "captcha", "current", null, null).toString()).contains("두 번", "멈췄다");
     }
 
 
@@ -205,15 +206,15 @@ class McpPaymentToolsTest {
     void screenHandoffRespectsPaymentBoundary() {
         McpCaller caller = caller(false, null);
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_SCREEN));
-        assertThat(tools.screen(caller, "human_check", "current", null).toString()).contains("type 을 payment", "ORDER_SHEET");
+        assertThat(tools.screen(caller, "human_check", "current", null, null).toString()).contains("type 을 payment", "ORDER_SHEET");
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_AUTH));
-        assertThat(tools.screen(caller, "identity", "current", null).toString()).contains("type 을 payment", "VERIFY");
+        assertThat(tools.screen(caller, "identity", "current", null, null).toString()).contains("type 을 payment", "VERIFY");
 
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_HELD));
-        assertThat(tools.screen(caller, "identity", "current", null).toString()).contains("결제 화면을 이미 사람에게 넘겼다");
+        assertThat(tools.screen(caller, "identity", "current", null, null).toString()).contains("결제 화면을 이미 사람에게 넘겼다");
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.OTHER_TURN));
-        assertThat(tools.screen(caller, "unknown_screen", "current", null).toString()).contains("browser_turn_wait");
-        verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), anyBoolean());
+        assertThat(tools.screen(caller, "unknown_screen", "current", null, null).toString()).contains("browser_turn_wait");
+        verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());
     }
 
 
@@ -238,9 +239,9 @@ class McpPaymentToolsTest {
         Map<String, Object> readOnly = Map.of("isError", true, "content", List.of(Map.of("type", "text", "text", "{\"status\":\"read_only\"}")));
         when(browser.screenHandoffScope(caller)).thenReturn(Optional.of(readOnly));
 
-        assertThat(tools.screen(caller, "identity", "current", null)).isSameAs(readOnly);
+        assertThat(tools.screen(caller, "identity", "current", null, null)).isSameAs(readOnly);
         verify(browser, never()).screenTarget(any(), any());
-        verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), anyBoolean());
+        verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());
     }
 
 
@@ -249,9 +250,9 @@ class McpPaymentToolsTest {
     void userAskedIsMarked() {
         McpCaller caller = caller(false, null);
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
-        when(requests.handOffScreen(OWNER, 5L, "TAB1", "unexpected_page", null, true)).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
-        assertThat(tools.screen(caller, "user_asked", "current", null).get("isError")).isEqualTo(false);
-        verify(requests).handOffScreen(OWNER, 5L, "TAB1", "unexpected_page", null, true);
+        when(requests.handOffScreen(OWNER, 5L, "TAB1", "unexpected_page", null, null, true)).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
+        assertThat(tools.screen(caller, "user_asked", "current", null, null).get("isError")).isEqualTo(false);
+        verify(requests).handOffScreen(OWNER, 5L, "TAB1", "unexpected_page", null, null, true);
     }
 
 

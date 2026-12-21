@@ -1221,6 +1221,26 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("진행하지 못한 화면의 실제 까닭과 사람이 할 행동을 대화 카드에서 각각 확인한다")
+    void unexpectedScreenHandoffShowsReasonAndGuide() throws Exception {
+        cdp.pageRead = page("https://mail.example.com/form", """
+            {"ref":"e1","kind":"button","label":"다음","effect":"write"}""");
+        readBeforeAction();
+        var handoff = json.createObjectNode().put("type", "no_progress").put("tab", "current").put("message", "필수 조건을 확인해 주세요");
+        assertThat(text(call("browser_handoff", handoff))).contains("reason", "무엇이 막혔고");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+
+        handoff.put("reason", "입력 후 다음 단추를 눌러도 필수 항목 오류가 반복됐어요.");
+        assertThat(text(call("browser_handoff", handoff))).contains("handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> {
+            assertThat(open.need()).isEqualTo(HandoffNeed.UNEXPECTED_PAGE);
+            assertThat(open.note()).isEqualTo("입력 후 다음 단추를 눌러도 필수 항목 오류가 반복됐어요.");
+            assertThat(open.guide()).isEqualTo("필수 조건을 확인해 주세요");
+        });
+    }
+
+
+    @Test
     @DisplayName("다른 일이 브라우저 차례를 쥐었으면 그 일의 화면을 자기 대화의 카드로 넘기지 않고 차례를 기다리라고 거절한다")
     void screenHandoffNeedsTurn() throws Exception {
         cdp.pageRead = page("https://mail.example.com/challenge", """

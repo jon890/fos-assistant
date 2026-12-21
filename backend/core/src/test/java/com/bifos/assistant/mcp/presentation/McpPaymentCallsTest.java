@@ -75,7 +75,7 @@ class McpPaymentCallsTest {
         var caller = new McpCaller(mock(CurrentUser.class), run, new McpCallContext("root", "session", "one"));
         var json = JsonMapper.builder().build();
         var id = json.valueToTree(1);
-        when(tools.screen(caller, "human_check", "current", "사람 확인을 풀어 주세요")).thenReturn(Map.of("isError", false));
+        when(tools.screen(caller, "human_check", "current", "사람 확인을 풀어 주세요", null)).thenReturn(Map.of("isError", false));
 
         var accepted = calls.handoff(caller, id, json.createObjectNode().put("type", "human_check").put("tab", "current").put("message", " 사람 확인을 풀어 주세요 "));
         var withStage = calls.handoff(caller, id, json.createObjectNode().put("type", "captcha").put("tab", "current").put("stage", "VERIFY"));
@@ -83,7 +83,7 @@ class McpPaymentCallsTest {
         var old = calls.oldHandoff(id);
 
         assertThat(accepted).doesNotContainKey("error");
-        verify(tools).screen(caller, "human_check", "current", "사람 확인을 풀어 주세요");
+        verify(tools).screen(caller, "human_check", "current", "사람 확인을 풀어 주세요", null);
         assertThat(withStage).containsKey("error");
         assertThat(unknown).containsKey("error");
         assertThat(old.toString()).contains("browser_handoff", "renamed");
