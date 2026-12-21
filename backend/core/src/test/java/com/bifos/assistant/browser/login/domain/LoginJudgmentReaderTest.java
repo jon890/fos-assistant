@@ -223,6 +223,22 @@ class LoginJudgmentReaderTest {
 
 
     @Test
+    @DisplayName("로그인 입력칸이 맞으면 요약에 없는 제출 단추나 입력칸을 가리킨 제출 번호만 빼고 판단을 받는다")
+    void dropsInvalidSubmitForValidCredentials() {
+        for (int n : List.of(42, 1)) {
+            LoginJudgmentReader.Reading answer = LoginJudgmentReader.reading("""
+                {"login":true,"stage":"credentials","username":1,"password":2,"submit":%d}
+                """.formatted(n), SCREEN);
+
+            assertThat(answer.dropped()).containsExactly("submit");
+            assertThat(answer.judgment().username()).isEqualTo(1);
+            assertThat(answer.judgment().password()).isEqualTo(2);
+            assertThat(answer.judgment().submit()).isNull();
+        }
+    }
+
+
+    @Test
     @DisplayName("비밀번호나 아이디로 고른 칸이 틀리면 단추가 맞아도 판단 전체를 버리고, 어느 칸인지 이름만 알린다")
     void rejectsWholeJudgmentWhenFillFieldIsWrong() {
         String wrongPassword = "{\"login\": true, \"stage\": \"credentials\", \"password\": 2, \"submit\": 4, \"buttons\": [3]}";

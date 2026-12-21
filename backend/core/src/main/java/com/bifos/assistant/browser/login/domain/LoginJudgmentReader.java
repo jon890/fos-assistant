@@ -22,7 +22,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 모델이 답한 로그인 판단을 화면 요약과 맞춰 확인한다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」 의 결과 확인).
  *
  * <p>모양이 맞지 않거나, 고른 번호가 요약에 없거나, 번호의 요소 종류가 맞지 않으면 판단 실패라 빈 값이다. 다만 사람에게 보이거나 누를 후보인 목록(단추,
- * 인증번호 요청, 계정, 간편 로그인, 안내 글)과 다시 보내기 단추는 맞지 않는 것만 뺀다. 빠진 단추는 카드에 오르지도 눌리지도 않으므로 경계가 넓어지지 않는다.
+ * 인증번호 요청, 계정, 간편 로그인, 안내 글)과 다시 보내기 단추는 맞지 않는 것만 뺀다. 자체 로그인 칸을 검증했으면 잘못된 제출 번호도 따로 뺀다.
+ * 빠진 단추는 카드에 오르지도 눌리지도 않는다.
  * 값을 넣을 칸과 동의 화면은 하나라도 틀리면 판단 전체를 버린다. 간편 로그인 단추의 {@code site} 가 등록 도메인이 아니어도 그 단추만 뺀다. 단추의 쓰임이 목록({@link ButtonUse}) 밖이면 쓰임만 비운다. 고리의 답(넘어가는 중, 서비스, 끝, 스스로 누를 단추)과 화면 이름
  * 글은 모양이 틀려도 판단을 버리지 않고 그 칸만 비운다. 목록은 정한 개수에서 자르고, 남은 초는 0 부터 1800 까지만 받는다.
  * 답 글은 예외와 로그에 넣지 않는다.
@@ -150,8 +151,13 @@ public final class LoginJudgmentReader {
                 screen.element(captcha.path("field"), Use.CODE, "captcha.field"), screen.optionalElement(captcha.path("refresh"), Use.PRESS, "captcha.refresh"));
         }
         List<LoginJudgment.Button> buttons = buttons(root.path("buttons"), screen);
-        return new LoginJudgment(true, stage, screen.optionalElement(root.path("username"), Use.USERNAME, "username"),
-            screen.optionalElement(root.path("password"), Use.PASSWORD, "password"), screen.optionalElement(root.path("submit"), Use.PRESS, "submit"),
+        Integer username = screen.optionalElement(root.path("username"), Use.USERNAME, "username");
+        Integer password = screen.optionalElement(root.path("password"), Use.PASSWORD, "password");
+        // 입력 전 비활성인 제출 단추는 화면 요약에 없다. 검증한 로그인 칸은 살리고 마지막 칸에서 Enter 로 제출한다.
+        boolean credentials = (stage == JudgeStage.CREDENTIALS || stage == JudgeStage.WRONG) && (username != null || password != null);
+        Integer submit = credentials ? screen.optionalCandidate(root.path("submit"), "submit")
+            : screen.optionalElement(root.path("submit"), Use.PRESS, "submit");
+        return new LoginJudgment(true, stage, username, password, submit,
             cut(providers, MAX_PROVIDERS), screen.optionalElement(root.path("code"), Use.CODE, "code"),
             screen.pressables(root.path("codeRequests"), "codeRequests", MAX_CODE_REQUESTS), screen.shownTexts(root.path("guide"), "guide", MAX_GUIDE),
             seconds(root.path("remainingSeconds")), flag(root.path("expired"), "expired"), buttons,
