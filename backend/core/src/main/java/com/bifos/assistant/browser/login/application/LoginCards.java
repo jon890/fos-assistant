@@ -594,6 +594,9 @@ public class LoginCards {
         }
         boolean saveable = savedLogins.available();
         LoginCredentials got = entry.captured.getAndSet(null);
+        if (got != null && entry.provider != null && entry.provider.returned != null && (got.username().length > 0 || got.password().length > 0)) {
+            entry.submits = Math.max(entry.submits, entry.provider.accountSubmits + 1);
+        }
         // 새 비밀번호 화면(비밀번호 바꾸기, 가입)으로 끝났으면 카드 입력처럼 저장하지 않고 다시 묻지도 않는다
         LoginForm form = judged.form();
         entry.newPassword |= form != null && form.newPassword();
