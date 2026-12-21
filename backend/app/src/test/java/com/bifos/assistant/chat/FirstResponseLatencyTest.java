@@ -154,7 +154,7 @@ class FirstResponseLatencyTest {
         AgentExecution second = execution(conversationId, ADMIN_ID, "FAST", YESTERDAY_NOON.plusSeconds(30), 100L, 3_000L, null);
         message(ChatMessage.fromUser(conversationId, ADMIN_ID, "질문이에요", YESTERDAY_NOON));
         ChatMessage firstAnswer = message(ChatMessage.fromAssistant(conversationId, "첫 답", first.id(), YESTERDAY_NOON.plusSeconds(2)));
-        message(ChatMessage.regeneratedAnswer(
+        message(HistoricalChatMessages.regeneratedAnswer(
             conversationId, "다시 쓴 답", second.id(), firstAnswer.id(), YESTERDAY_NOON.plusSeconds(33)));
 
         List<LatencyRowView> rows = rowsOf(30);
