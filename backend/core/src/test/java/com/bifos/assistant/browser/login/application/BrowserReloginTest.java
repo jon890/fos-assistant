@@ -210,6 +210,21 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("자체 로그인 저장값이 있고 모델이 입력칸으로 가는 단추를 고르면 새 로그인 탭에서 자체 로그인을 시도한다")
+    void rememberedSiteOpensFields() {
+        siteRow(0, LoginMethod.site());
+        JudgeSlot.Result start = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(start.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 7));
+        stuckJudged(start);
+        fillReturns(LoginStep.DONE);
+
+        assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
+        assertThat(judgedEntries).singleElement().satisfies(entry -> assertThat(entry.savedSiteLogin).isTrue());
+        verify(fill).fillAll(any(), eq(11L));
+    }
+
+
+    @Test
     @DisplayName("판단이 끝을 보면 사용을 기록하고 진행 기록을 닫으며 남은 탭이 없고, 판단은 실행 안의 자식으로 돈다")
     void doneRecordsUse() {
         fillReturns(LoginStep.DONE);

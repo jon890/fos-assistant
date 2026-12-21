@@ -217,6 +217,10 @@ public class SavedLoginFill {
         LoginTab tab = entry.working();
         Judged judged = new Judged(LoginStep.UNKNOWN, null, entry.progress);
         Optional<JudgeSlot.Result> shown = first(entry, tab);
+        if (shown.filter(result -> opensSiteLogin(entry, result.judgment())).isPresent() && judging.autoPress(entry, tab, shown.get())) {
+            driver.settle(entry.userId, tab.tab());
+            shown = judgeNow(entry, tab.tab());
+        }
         boolean usernameFilled = false;
         boolean passwordFilled = false;
         for (int i = 0; i < MAX_FILLS; i++) {
@@ -291,6 +295,14 @@ public class SavedLoginFill {
     }
 
 
+    /** 모델이 자체 로그인 칸으로 가는 단추를 골랐다. 단추 번호는 새 탭에서 다시 판단하고 누르기 경계를 거친다. */
+    static boolean opensSiteLogin(LoginEntry entry, LoginJudgment judgment) {
+        return entry.savedSiteLogin && entry.provider == null && judgment != null && judgment.login() && judgment.stage() == JudgeStage.CREDENTIALS
+            && judgment.username() == null && judgment.password() == null && judgment.captcha() == null && judgment.flow() != null
+            && judgment.flow().auto() != null && judgment.providers().stream().noneMatch(provider -> judgment.flow().auto().equals(provider.n()));
+    }
+
+
     private static JudgeStage stage(Optional<JudgeSlot.Result> result) {
         return result.map(JudgeSlot.Result::judgment).filter(LoginJudgment::login).map(LoginJudgment::stage).orElse(null);
     }
@@ -306,7 +318,8 @@ public class SavedLoginFill {
             return Optional.empty();
         }
         JudgeSlot.Result carried = entry.shown;
-        if (carried != null && tab == entry.tab && tab.stuckTab() != null && tab.stuckTab().equals(entry.shownTab) && sameFields(carried, digest.get())) {
+        if (carried != null && !opensSiteLogin(entry, carried.judgment()) && tab == entry.tab && tab.stuckTab() != null
+            && tab.stuckTab().equals(entry.shownTab) && sameFields(carried, digest.get())) {
             return Optional.of(carried);
         }
         return judgeOn(entry, tab.tab(), digest.get());

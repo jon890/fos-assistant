@@ -514,6 +514,16 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("자체 로그인 저장값이 있어도 입력칸이 없는 화면에서는 선택 가능한 간편 로그인 단추를 숨기지 않는다")
+    void siteMethodWithoutFieldsKeepsChoices() {
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.site()));
+        pages.put("STUCK", page(SITE_LOGIN, List.of(), List.of(LABEL)));
+
+        assertThat(card().providers()).extracting(LoginCardState.Choice::label).containsExactly(LABEL);
+    }
+
+
+    @Test
     @DisplayName("간편 로그인 단추만 있는 공개 로그인 화면에서도 선택지를 보인다")
     void providerOnlyScreen() {
         pages.put("STUCK", page(SITE_LOGIN, List.of(), List.of(LABEL)));

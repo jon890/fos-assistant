@@ -302,7 +302,7 @@ public class LoginJudging {
         boolean submitted = entry.progress.submitted().isPresent();
         String provider = entry.provider == null ? null : entry.provider.accountSite;
         return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, entry.remembered,
-            held);
+            held).withSavedSiteLogin(entry.savedSiteLogin && provider == null && !submitted);
     }
 
 

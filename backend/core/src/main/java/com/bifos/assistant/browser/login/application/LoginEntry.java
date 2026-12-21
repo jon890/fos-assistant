@@ -104,6 +104,8 @@ final class LoginEntry {
     BooleanSupplier taken = () -> false;
     /** 제공자 등록 도메인 없이 기억한 간편 로그인 단추의 글이다. 다시 로그인의 판단에 맥락으로 준다. 없으면 null 이다. */
     String remembered;
+    /** 자체 로그인 저장값으로 입력 화면을 찾는 중이다. */
+    boolean savedSiteLogin;
     boolean newPassword;
     volatile boolean finished;
     /** 카드가 닫혀 맵에서 빠졌다. 그 뒤에 잠금을 잡은 요청은 새 로그인 탭을 열지 않는다. */

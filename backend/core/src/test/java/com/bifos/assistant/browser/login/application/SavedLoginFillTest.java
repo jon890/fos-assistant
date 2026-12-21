@@ -122,6 +122,21 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("새 탭에서 자체 로그인 단추를 다시 판단하고 누른 다음 나타난 칸에만 저장값을 넣는다")
+    void followsSiteLoginBeforeFilling() {
+        entry.savedSiteLogin = true;
+        JudgeSlot.Result start = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(start.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 7));
+        when(judging.autoPress(entry, tab, start)).thenReturn(true);
+        screens(start, screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(false, JudgeStage.DONE, null, null));
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+        assertThat(filled).containsExactly("password=" + SECRET, "username=" + USER, "held=" + USER);
+        verify(driver).settle(OWNER, tab.tab());
+    }
+
+
+    @Test
     @DisplayName("판단이 고른 아이디와 비밀번호 칸에 넣고, 제출 뒤 판단이 승인을 기다리면 승인 기다림이고 넣은 아이디를 가리기용으로 쥔다")
     void fillsJudgedFieldsAndHoldsUsername() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.APPROVAL, null, null));

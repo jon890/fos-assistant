@@ -479,7 +479,7 @@ public class LoginCards {
 
 
     /**
-     * 카드에 간편 로그인 선택지나 기억한 방식을 더한다. 공개 웹 주소가 아니면 더하지 않는다. 그 사이트의 방식이 사이트 자체 아이디면
+     * 카드에 간편 로그인 선택지나 기억한 방식을 더한다. 공개 웹 주소가 아니면 더하지 않는다. 그 사이트의 방식이 사이트 자체 아이디이고 입력칸이 있으면
      * 그대로, 간편 로그인이면 그 방식을, 모르면 판단이 고른 간편 로그인 단추가 있을 때 선택지를 더한다(스펙 DECISION60).
      *
      * @param url 그 화면의 주소
@@ -493,7 +493,13 @@ public class LoginCards {
         Optional<LoginMethod> method = savedLogins.method(userId, site).filter(known -> !ignoreMethod || known.kind() == LoginMethod.Kind.SITE);
         if (method.isPresent()) {
             LoginMethod known = method.get();
-            return known.kind() == LoginMethod.Kind.SITE ? state : state.withMethod(method(known.name(), known.label(), providerSite(known)));
+            if (known.kind() == LoginMethod.Kind.PROVIDER) {
+                return state.withMethod(method(known.name(), known.label(), providerSite(known)));
+            }
+            if (!state.fields().isEmpty()) {
+                return state;
+            }
+            // 자체 로그인 칸을 열지 못했을 때 선택지까지 숨기면 카드에서 할 수 있는 일이 없다.
         }
         return found.isEmpty() ? state : state.withProviders(found);
     }
