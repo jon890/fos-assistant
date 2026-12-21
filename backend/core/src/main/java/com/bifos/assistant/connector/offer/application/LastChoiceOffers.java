@@ -96,6 +96,10 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             require(previous.actionId() != null || !previous.originExecutionId().equals(caller.id()));
         }
+        if (candidates.stream().anyMatch(candidate -> candidate.available() && !candidate.selectableOptions())) {
+            return "구매 가능 후보의 옵션 묶음에 고를 수 있는 값이 없다. 옵션의 추가 금액을 실제 상품 화면에서 확인해 extraKrw 에 넣는다. "
+                + "추가 금액이 없음을 확인했으면 0 을 넣고, 확인할 수 없거나 모든 값이 품절인 후보는 available=false 로 다시 보고한다.";
+        }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
             task.purchaseScope().name(), budget, quantity, candidates);
         String key = Sha256.hex("purchase-choice:" + task.purchaseQuestionId() + ":" + task.id() + ":" + existing.size());

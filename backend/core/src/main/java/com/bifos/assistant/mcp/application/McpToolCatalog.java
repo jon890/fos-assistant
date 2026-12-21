@@ -288,7 +288,8 @@ public class McpToolCatalog {
                 + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
                 + "후보가 하나이거나 직접 링크여도, 고르기를 맡겼어도 부른다. 비서가 후보를 확정하지 않는다. "
                 + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
-                + "옵션은 묶음(group)마다 값 하나씩 옵션별 사진(imageUrl)과 추가 금액, 품절을 넣는다. 다른 색상의 사진을 대신 쓰지 않는다. "
+                + "옵션은 묶음(group)마다 값 하나씩 옵션별 사진(imageUrl)과 추가 금액(extraKrw), 품절을 넣는다. 추가 금액이 없음을 확인했으면 extraKrw 에 0 을 명시한다. "
+                + "추가 금액을 읽지 못한 옵션은 사람이 고를 수 없다. 묶음마다 고를 수 있는 값이 없으면 그 후보는 available=false 로 넣는다. 다른 색상의 사진을 대신 쓰지 않는다. "
                 + "예산과 요청 수량은 budgetKrw 와 quantity 로 넘긴다. 부른 뒤에는 사람이 고를 때까지 주문서를 열거나 구매하지 않는다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("candidates"), "additionalProperties", false,
                     "properties", Map.of("candidates", Map.of("type", "array", "maxItems", CANDIDATES_MAX, "items", candidate),

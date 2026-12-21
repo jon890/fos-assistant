@@ -157,6 +157,23 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("구매 가능 후보의 유일한 옵션에 추가 금액이 빠지면 카드를 만들지 않고 확인한 금액을 다시 받는다")
+    void rejectsUnpricedOptionBeforeOpeningCard() {
+        jdbc.update("delete from product_offer where user_id = ?", user.id());
+        var listing = (ObjectNode)cupListing();
+        var candidate = (ObjectNode)listing.path("candidates").get(0);
+        var option = candidate.putArray("options").addObject().put("id", "plain").put("group", "구성").put("label", "기본").put("soldOut", false);
+
+        assertThat(candidates.receive(caller, listing)).contains("extraKrw", "0 을 넣고");
+        assertThat(offers.list(user, conversationId())).isEmpty();
+
+        option.put("extraKrw", 0);
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        assertThat(offers.list(user, conversationId())).hasSize(1);
+    }
+
+
     private boolean click(Order order, boolean auth) {
         return click(order, auth, () -> {
         });

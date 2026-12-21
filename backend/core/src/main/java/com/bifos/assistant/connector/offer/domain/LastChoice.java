@@ -76,6 +76,13 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
+        /** 모든 옵션 묶음에서 품절이 아니고 추가 금액을 확인한 값을 고를 수 있어야 한다. */
+        public boolean selectableOptions() {
+            return options.stream().allMatch(option -> options.stream()
+                .anyMatch(value -> value.group().equals(option.group()) && value.selectable()));
+        }
+
+
         /** 묶음마다 한 값만 허용한다. 빠졌거나 품절인 옵션을 다른 값으로 바꾸지 않는다. */
         long subtotal(Selection selected) {
             require(available && id.equals(selected.candidateId()));
@@ -84,7 +91,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             long unit = priceKrw;
             for (Variant option : options) {
                 if (unmatched.remove(option.id())) {
-                    require(!option.soldOut() && option.extraKrw() != null && groups.add(option.group()));
+                    require(option.selectable() && groups.add(option.group()));
                     unit = Math.addExact(unit, option.extraKrw());
                 }
             }
@@ -101,6 +108,11 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             if (imageUrl != null) {
                 link(imageUrl);
             }
+        }
+
+
+        boolean selectable() {
+            return !soldOut && extraKrw != null;
         }
     }
 
@@ -169,6 +181,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     public LastChoice preview(Listing listing, Selection item, Instant now) {
         require(intent == null && now.isBefore(expiresAt));
         Candidate candidate = listing.candidate(item.candidateId());
+        require(candidate.selectableOptions());
         if (item.optionIds().isEmpty() && !candidate.options().isEmpty()) {
             require(candidate.available() && item.pointsKrw() == 0 && item.cardId() == null);
             if (candidate.options().stream().map(Variant::group).distinct().count() < candidate.options().size()) {

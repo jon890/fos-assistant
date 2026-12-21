@@ -64,6 +64,25 @@ class LastChoiceTest {
 
 
     @Test
+    @DisplayName("유일한 옵션의 추가 금액을 모르면 미리 읽을 수 없고 확인한 0원 옵션은 바로 미리 읽는다")
+    void missingOptionPrice() {
+        var unknown = new Variant("plain", "구성", "플레인 20병", null, null, false);
+        var known = new Variant("plain", "구성", "플레인 20병", null, 0L, false);
+        var open = LastChoice.open(NOW.plusSeconds(1800));
+        var selection = new Selection("water", List.of(), 1, 0, null);
+        var uncertain = new Candidate("water", "탄산수", "가게", "https://example.com/water", null, null, 12900, 0L, null, null, null, true, List.of(unknown));
+        var verified = new Candidate("water", "탄산수", "가게", "https://example.com/water", null, null, 12900, 0L, null, null, null, true, List.of(known));
+        var uncertainListing = new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 1, List.of(uncertain));
+        var verifiedListing = new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 1, List.of(verified));
+
+        assertThat(uncertain.selectableOptions()).isFalse();
+        assertThatThrownBy(() -> open.preview(uncertainListing, selection, NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(verified.selectableOptions()).isTrue();
+        assertThat(open.preview(verifiedListing, selection, NOW).lookupId()).isNotNull();
+    }
+
+
+    @Test
     @DisplayName("옵션 없는 후보를 먼저 살펴봐도 별도 옵션 단계를 처음 연 때부터 30분이며 다시 열어도 연장하지 않는다")
     void firstOptionStepSetsDeadlineOnce() {
         var plain = new Candidate("plain", "무지 컵", "가게", "https://example.com/plain", null, null, 8000, null, null, null, null, true, List.of());
