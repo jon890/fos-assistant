@@ -1305,9 +1305,9 @@ test("카드로 허락한 일반 입력도 다음 단계 전에 인증 화면이
 });
 
 test(
-  "격리 Chromium에서 읽기 뒤와 재방문 때 범위 밖의 펼침 단추를 찾고 동명 후보가 늘면 거절한다",
+  "격리 Chromium에서 읽기 범위 밖 단추를 대조한다",
   { skip: !process.env.TEST_CHROMIUM },
-  async () => {
+  async (t) => {
     const { chromium, selectors } = await import("playwright-core");
     const engine = "fosoverflow";
     await selectors.register(
@@ -1327,111 +1327,250 @@ test(
         }),
       );
       const page = await context.newPage();
-      await page.goto(URL_NOW);
-      // 일반 입력칸은 첫 읽기 우선 대상이 아니므로 직전 화면의 이름을 기억해야 한다.
-      await page
-        .locator("input")
-        .evaluate((el) => el.removeAttribute("readonly"));
-      const session = await context.newCDPSession(page);
-      const before = (await playwrightDriver(page, session, engine).read()) as {
-        document: string;
-        elements: { ref: string; click_key: string }[];
-      };
-      await session.detach();
-      const item = before.elements[1];
-      assert.ok(item.click_key);
-      const act = parseAct({
-        documentUrl: URL_NOW,
-        document: before.document,
-        steps: [
-          {
-            ...sizeClick,
-            target: target(item.ref, "button", "펼치기", {
-              clickMatch: { key: item.click_key, names: 1 },
-            }),
-          },
-        ],
-      });
-      assert.ok(act);
       const driver = playwrightDriver(
         page,
         await context.newCDPSession(page),
         engine,
       );
-      await page.locator("main").evaluate((node) => {
-        node.innerHTML =
-          "<button>추천</button>".repeat(752) + "<button>구매하기</button>";
-      });
-      const now = screenRows(await driver.read(), publicUrl);
-      assert.ok(
-        now.some((row) => row.ref === "e753" && row.label === "구매하기"),
+      const read = async () =>
+        (await driver.read()) as {
+          document: string;
+          elements: {
+            ref: string;
+            kind: string;
+            label: string;
+            disabled?: boolean;
+            click_key?: string;
+          }[];
+        };
+      await t.test(
+        "이름이 같은 색상과 사이즈 단추가 켜져 있고 번호가 밀려도 각각의 입력칸으로 찾는다",
+        async () => {
+          await page.goto(URL_NOW);
+          await page.locator("section").evaluate((node) => {
+            const color = node.cloneNode(true) as HTMLElement;
+            color.querySelector("input")!.placeholder = "색상";
+            node.before(color);
+          });
+          const before = await read();
+          const buttons = before.elements.filter(
+            (row) => row.kind === "button",
+          );
+          assert.equal(buttons.length, 2);
+          assert.ok(buttons.every((row) => !row.disabled && row.click_key));
+          assert.notEqual(buttons[0].click_key, buttons[1].click_key);
+          await page.locator("main").evaluate((node) => {
+            node.innerHTML = "<a href='/'>추천</a>".repeat(200);
+          });
+          for (const [index, item] of buttons.entries()) {
+            const act = parseAct({
+              documentUrl: URL_NOW,
+              document: before.document,
+              steps: [
+                {
+                  ...sizeClick,
+                  target: target(item.ref, item.kind, item.label, {
+                    clickMatch: { key: item.click_key, names: 2 },
+                    rows: before.elements.map((row) => [
+                      row.ref,
+                      row.kind,
+                      row.label,
+                      false,
+                    ]),
+                  }),
+                },
+              ],
+            });
+            assert.ok(act);
+            assert.equal((await run(driver, act)).done, 1);
+            assert.equal(
+              await page
+                .locator("section button:visible")
+                .nth(index)
+                .getAttribute("data-open"),
+              "yes",
+            );
+            assert.equal(
+              await page.locator("button[data-open]").count(),
+              index + 1,
+            );
+          }
+        },
       );
-      assert.equal(
-        now.find((row) => row.ref === "e755")?.clickKey,
-        item.click_key,
+      await t.test(
+        "같은 이름의 후보가 늘어도 단추 상태는 유지하고 앞서 본 클릭만 거절한다",
+        async () => {
+          await page.goto(URL_NOW);
+          const before = await read();
+          const item = before.elements[1];
+          await page
+            .locator("section")
+            .evaluate((node) =>
+              node.insertAdjacentHTML("afterend", "<button>펼치기</button>"),
+            );
+          for (let i = 0; i < 2; i++) {
+            const buttons = (await read()).elements.filter(
+              (row) => row.kind === "button",
+            );
+            assert.equal(buttons.length, 2);
+            assert.ok(buttons.every((row) => !row.disabled));
+          }
+          const act = parseAct({
+            documentUrl: URL_NOW,
+            document: before.document,
+            steps: [
+              {
+                ...sizeClick,
+                target: target(item.ref, item.kind, item.label, {
+                  clickMatch: { key: item.click_key, names: 1 },
+                }),
+              },
+            ],
+          });
+          assert.ok(act);
+          await assert.rejects(run(driver, act), /page_changed/);
+          assert.equal(await page.locator("button[data-open]").count(), 0);
+        },
       );
-      const button = page.locator("section button:visible");
-      await page
-        .locator("input")
-        .evaluate((el) => el.setAttribute("placeholder", "색상"));
-      await assert.rejects(run(driver, act), /page_changed/);
-      await page
-        .locator("input")
-        .evaluate((el) => el.setAttribute("placeholder", "사이즈"));
-      await page.locator("main").evaluate((node) => {
-        node.innerHTML =
-          "<button>추천</button>".repeat(148) +
-          '<input type="password" placeholder="비밀번호"><button>구매하기</button>' +
-          "<button>추천</button>".repeat(603);
-      });
-      const protectedRows = screenRows(await driver.read(), publicUrl);
-      assert.ok(protectedRows.some((row) => row.ref === "e149" && row.human));
-      assert.ok(
-        protectedRows.some(
-          (row) => row.ref === "e150" && row.label === "구매하기",
-        ),
+      await t.test(
+        "읽기 전용 칸이 많아도 앞쪽 링크를 보존하고 대조할 수 없는 묶음을 제외한다",
+        async () => {
+          await page.goto(URL_NOW);
+          await page.locator("body").evaluate((node) => {
+            node.innerHTML =
+              "<a href='/'>추천</a>".repeat(150) +
+              Array.from(
+                { length: 200 },
+                (_, i) =>
+                  `<section><input readonly placeholder="날짜 ${i}"><button>달력 ${i}</button></section>`,
+              ).join("");
+          });
+          for (let i = 0; i < 3; i++) {
+            const rows = (await read()).elements;
+            assert.ok(rows.filter((row) => row.kind === "link").length >= 144);
+            assert.ok(rows.some((row) => row.kind === "button"));
+          }
+          await page.locator("button").evaluateAll((buttons) =>
+            buttons.forEach((button) => {
+              button.textContent = "달력";
+            }),
+          );
+          assert.ok(
+            (await read()).elements.every((row) => row.kind === "link"),
+          );
+        },
       );
-      assert.equal((await run(driver, act)).done, 1);
-      assert.equal(await button.getAttribute("data-open"), "yes");
-      await button.evaluate((el) => el.removeAttribute("data-open"));
-      await page
-        .locator("section")
-        .evaluate((el) =>
-          el.insertAdjacentHTML("afterend", "<button>펼치기</button>"),
-        );
-      await assert.rejects(run(driver, act), /page_changed/);
-      assert.equal(await button.getAttribute("data-open"), null);
+      await t.test(
+        "읽기 뒤와 재방문 때 범위 밖의 펼침 단추를 찾고 동명 후보가 늘면 거절한다",
+        async () => {
+          await page.goto(URL_NOW);
+          // 일반 입력칸은 첫 읽기 우선 대상이 아니므로 직전 화면의 이름을 기억해야 한다.
+          await page
+            .locator("input")
+            .evaluate((el) => el.removeAttribute("readonly"));
+          const session = await context.newCDPSession(page);
+          const before = (await playwrightDriver(
+            page,
+            session,
+            engine,
+          ).read()) as {
+            document: string;
+            elements: { ref: string; click_key: string }[];
+          };
+          await session.detach();
+          const item = before.elements[1];
+          assert.ok(item.click_key);
+          const act = parseAct({
+            documentUrl: URL_NOW,
+            document: before.document,
+            steps: [
+              {
+                ...sizeClick,
+                target: target(item.ref, "button", "펼치기", {
+                  clickMatch: { key: item.click_key, names: 1 },
+                }),
+              },
+            ],
+          });
+          assert.ok(act);
+          await page.locator("main").evaluate((node) => {
+            node.innerHTML =
+              "<button>추천</button>".repeat(752) + "<button>구매하기</button>";
+          });
+          const now = screenRows(await driver.read(), publicUrl);
+          assert.ok(
+            now.some((row) => row.ref === "e753" && row.label === "구매하기"),
+          );
+          assert.equal(
+            now.find((row) => row.ref === "e755")?.clickKey,
+            item.click_key,
+          );
+          const button = page.locator("section button:visible");
+          await page
+            .locator("input")
+            .evaluate((el) => el.setAttribute("placeholder", "색상"));
+          await assert.rejects(run(driver, act), /page_changed/);
+          await page
+            .locator("input")
+            .evaluate((el) => el.setAttribute("placeholder", "사이즈"));
+          await page.locator("main").evaluate((node) => {
+            node.innerHTML =
+              "<button>추천</button>".repeat(148) +
+              '<input type="password" placeholder="비밀번호"><button>구매하기</button>' +
+              "<button>추천</button>".repeat(603);
+          });
+          const protectedRows = screenRows(await driver.read(), publicUrl);
+          assert.ok(
+            protectedRows.some((row) => row.ref === "e149" && row.human),
+          );
+          assert.ok(
+            protectedRows.some(
+              (row) => row.ref === "e150" && row.label === "구매하기",
+            ),
+          );
+          assert.equal((await run(driver, act)).done, 1);
+          assert.equal(await button.getAttribute("data-open"), "yes");
+          await button.evaluate((el) => el.removeAttribute("data-open"));
+          await page
+            .locator("section")
+            .evaluate((el) =>
+              el.insertAdjacentHTML("afterend", "<button>펼치기</button>"),
+            );
+          await assert.rejects(run(driver, act), /page_changed/);
+          assert.equal(await button.getAttribute("data-open"), null);
 
-      // 재방문하면 첫 읽기 전에 추천 목록이 이미 다 떠 있다.
-      await page.reload();
-      await page.locator("main").evaluate((node) => {
-        node.innerHTML =
-          "<button>추천</button>".repeat(148) +
-          '<input type="password" placeholder="비밀번호"><button>구매하기</button>' +
-          "<button>추천</button>".repeat(603);
-      });
-      const revisit = (await driver.read()) as { document: string };
-      const first = screenRows(revisit, publicUrl);
-      assert.ok(first.some((row) => row.ref === "e149" && row.human));
-      assert.ok(
-        first.some((row) => row.ref === "e150" && row.label === "구매하기"),
+          // 재방문하면 첫 읽기 전에 추천 목록이 이미 다 떠 있다.
+          await page.reload();
+          await page.locator("main").evaluate((node) => {
+            node.innerHTML =
+              "<button>추천</button>".repeat(148) +
+              '<input type="password" placeholder="비밀번호"><button>구매하기</button>' +
+              "<button>추천</button>".repeat(603);
+          });
+          const revisit = (await driver.read()) as { document: string };
+          const first = screenRows(revisit, publicUrl);
+          assert.ok(first.some((row) => row.ref === "e149" && row.human));
+          assert.ok(
+            first.some((row) => row.ref === "e150" && row.label === "구매하기"),
+          );
+          assert.ok(
+            first.some((row) => row.ref === "e754" && row.label === "사이즈"),
+          );
+          assert.equal(
+            first.find((row) => row.ref === "e755")?.clickKey,
+            item.click_key,
+          );
+          const again = { ...act, document: revisit.document };
+          assert.equal((await run(driver, again)).done, 1);
+          assert.equal(await button.getAttribute("data-open"), "yes");
+          await button.evaluate((el) => el.removeAttribute("data-open"));
+          await page.locator("main").evaluate((node) => {
+            node.innerHTML = "<button>구매하기</button>".repeat(150);
+          });
+          await assert.rejects(run(driver, again), /page_changed/);
+          assert.equal(await button.getAttribute("data-open"), null);
+        },
       );
-      assert.ok(
-        first.some((row) => row.ref === "e754" && row.label === "사이즈"),
-      );
-      assert.equal(
-        first.find((row) => row.ref === "e755")?.clickKey,
-        item.click_key,
-      );
-      const again = { ...act, document: revisit.document };
-      assert.equal((await run(driver, again)).done, 1);
-      assert.equal(await button.getAttribute("data-open"), "yes");
-      await button.evaluate((el) => el.removeAttribute("data-open"));
-      await page.locator("main").evaluate((node) => {
-        node.innerHTML = "<button>구매하기</button>".repeat(150);
-      });
-      await assert.rejects(run(driver, again), /page_changed/);
-      assert.equal(await button.getAttribute("data-open"), null);
     } finally {
       await browser.close();
     }

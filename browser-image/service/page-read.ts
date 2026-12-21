@@ -524,14 +524,15 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     ]);
     return proof.length > 2048 ? "blocked" : type + ":" + proof;
   };
-  // 같은 문서의 격리 공간에 직전 읽기의 단추 이름과 개수만 둔다. 선택자 엔진은 별도 공간이라 명령에서 받는다.
+  // 기본 목록을 보존하면서 입력칸과 단추 세 쌍까지 다시 보여 준다.
+  const MAX_RETAINED = 6;
+  // 같은 문서의 격리 공간에 직전 읽기의 단추 이름만 둔다. 선택자 엔진은 별도 공간이라 명령에서 받는다.
   const reading = !command || command.op === "read";
   const ordinary = !purchaseAssigned && !paymentScreen && !authentication;
-  const remembered = !ordinary
-    ? new Map()
-    : reading
-      ? new Map(globalThis.fosClickNames)
-      : new Map(command.clickKey ? [[command.label, command.seen.same]] : []);
+  const remembered = new Set(
+    ordinary && reading ? globalThis.fosClickNames : [],
+  );
+  if (ordinary && command?.clickKey) remembered.add(command.label);
   const sides = ["previousElementSibling", "nextElementSibling"];
   const beside = (node, side) => {
     let sibling = node[side];
@@ -539,7 +540,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     return sibling;
   };
   // 첫 읽기 전에 목록이 길어질 수 있다. 이름표가 있는 읽기 전용 칸과 나란히 보이는 단추도 대조한다.
-  const fields = new Set();
+  const fields = new Map();
   if (ordinary && reading) {
     for (const field of document.querySelectorAll("input[readonly]")) {
       if (field.form || kindOf(field) !== "input" || !visible(field)) continue;
@@ -550,15 +551,15 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         if (!button?.matches("button,[role=button]") || button.form) continue;
         const label = labelOf(button, "button");
         if (!label || label.length >= MAX_LABEL - 1) continue;
-        fields.add(field);
-        if (!remembered.has(label)) remembered.set(label, 1);
+        fields.set(field, label);
+        remembered.add(label);
+        break;
       }
     }
   }
-  const counts = new Map();
   const incomplete = new Set();
-  const replaceable = [];
-  const retained = [];
+  const ordinaryRows = [];
+  const groups = new Map();
   for (const el of document.querySelectorAll(selector)) {
     // 편집기 안의 편집 가능한 조각은 바깥 편집기 하나로 센다
     if (
@@ -573,13 +574,14 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       (!remembered.size && payments + others >= MAX_HUMAN_EXTRA)
     ) {
       more = true;
-      if (seen >= MAX_REF) for (const name of remembered) incomplete.add(name);
+      if (seen >= MAX_REF)
+        for (const name of groups.keys()) incomplete.add(name);
       break;
     }
     seen++;
     const kind = kindOf(el);
     const past = seen > MAX_ELEMENTS;
-    // 상한 뒤에는 누를 단추와 링크만 본다. 이름 계산을 줄인다
+    // 상한 뒤에는 단추와 링크, 짝을 찾은 입력칸만 본다.
     if (past) more = true;
     if (past && kind !== "button" && kind !== "link" && !fields.has(el))
       continue;
@@ -595,24 +597,18 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
           ? "payment"
           : null);
     const candidate = kind === "button" && remembered.has(label);
-    if (candidate) {
-      const count = (counts.get(label) ?? 0) + 1;
-      counts.set(label, count);
-      if (count > remembered.get(label)) incomplete.add(label);
-    }
     const purchase =
       !reason &&
       !paymentScreen &&
       (kind === "button" || kind === "link") &&
       PURCHASE_HINT.test(label);
-    const retain =
-      past && (candidate || fields.has(el)) && !reason && !purchase;
-    if (
-      retain &&
-      (incomplete.has(label) || retained.length >= replaceable.length)
-    ) {
-      if (candidate) incomplete.add(label);
-      continue;
+    const groupName = candidate ? label : fields.get(el);
+    const retain = past && groupName && !reason && !purchase;
+    if (retain) {
+      if (!groups.has(groupName)) groups.set(groupName, []);
+      if (groups.get(groupName).length >= MAX_RETAINED)
+        incomplete.add(groupName);
+      if (incomplete.has(groupName)) continue;
     }
     if (past && !retain) {
       // 구매를 맡긴 탭이 긴 목록 뒤의 구매하기, 바로구매를 누를 수 있게 결제 단추 몫에서 자리를 나눠 쓴다
@@ -743,21 +739,33 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       }
     }
     if (retain) {
-      retained.push({ row, el });
+      if (candidate && !row.click_key) incomplete.add(groupName);
+      groups.get(groupName).push({ row, el });
       continue;
     }
-    if (
-      !past &&
-      !fields.has(el) &&
-      (!candidate || incomplete.has(label)) &&
-      !reason &&
-      !purchase
-    )
-      replaceable.push(elements.length);
+    if (!past && !fields.has(el) && !reason && !purchase)
+      ordinaryRows.push(elements.length);
     elements.push(row);
     nodes.push(el);
   }
+  // 이름이 같은 후보는 한꺼번에 담는다. 일부만 남으면 다른 단추를 유일한 후보로 오인한다.
+  const replaceable = ordinaryRows.filter((index) => {
+    const { kind, label } = elements[index];
+    return kind !== "button" || !remembered.has(label) || incomplete.has(label);
+  });
+  const retained = [];
+  for (const [name, group] of groups) {
+    if (
+      retained.length + group.length >
+      Math.min(MAX_RETAINED, replaceable.length)
+    )
+      incomplete.add(name);
+    if (!incomplete.has(name)) retained.push(...group);
+  }
   // 사람 몫과 구매 준비 요소를 그대로 두고 일반 목록의 뒤쪽부터 자리를 낸다.
+  retained.sort(
+    (a, b) => Number(a.row.ref.slice(1)) - Number(b.row.ref.slice(1)),
+  );
   for (const { row, el } of retained) {
     const index = replaceable.pop();
     elements.splice(index, 1);
@@ -766,21 +774,13 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     nodes.splice(MAX_ELEMENTS - 1, 0, el);
   }
   for (const row of elements) {
-    if (row.kind === "button" && incomplete.has(row.label)) {
-      row.disabled = true;
+    if (row.kind === "button" && incomplete.has(row.label))
       delete row.click_key;
-    }
   }
   if (reading) {
-    const names = new Map();
-    for (const row of elements) {
-      if (row.click_key) names.set(row.label, 0);
-    }
-    for (const row of elements) {
-      if (row.kind === "button" && names.has(row.label))
-        names.set(row.label, names.get(row.label) + 1);
-    }
-    globalThis.fosClickNames = names;
+    globalThis.fosClickNames = elements
+      .filter((row) => row.click_key)
+      .map((row) => row.label);
   }
   if (command && command.op !== "read") {
     let index = elements.findIndex((row) => row.ref === command.ref);
@@ -838,6 +838,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     if (
       !row ||
       moved ||
+      (command.clickKey !== undefined && incomplete.has(command.label)) ||
       (command.url !== undefined &&
         (command.url !== location.href || paymentScreen || authentication)) ||
       (requireClickKey && row.click_key !== command.clickKey) ||
