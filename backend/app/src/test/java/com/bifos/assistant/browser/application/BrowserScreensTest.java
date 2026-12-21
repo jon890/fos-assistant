@@ -62,7 +62,7 @@ class BrowserScreensTest {
     void setUp() {
         jdbc.update("DELETE FROM user_browser");
         usage = new BrowserUsage();
-        screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), usage, new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.human(), () -> Duration.ofMinutes(30), Duration.ofHours(1), mock(BrowserCurrentScreen.class));
+        screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), usage, new BrowserAgentTabs(), TestBrowserOwners.human(), () -> Duration.ofMinutes(30), Duration.ofHours(1));
         runtime = new FakeBrowserRuntime();
         service = service(repository);
         sweeper = new UserBrowserSweeper(service, screens, repository, runtime, usage, userId -> true, (userId, since) -> false, mock(BrowserHumanHold.class),

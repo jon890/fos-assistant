@@ -22,9 +22,7 @@ import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
-import java.time.Clock;
 import java.time.Duration;
-import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -42,15 +40,14 @@ class BrowserScreenSessionTest {
     private static final Target TARGET = new Target("test", URI.create("http://browser.test"));
     private static final String URL = "https://example.org/";
     private final FakeRemoteScreen remote = new FakeRemoteScreen();
-    private final BrowserAgentTabs tabs = new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC());
+    private final BrowserAgentTabs tabs = new BrowserAgentTabs();
     private final BrowserOwnership owners = mock(BrowserOwnership.class);
     private volatile BrowserOwner currentOwner;
     private final BrowserUsage usage = new BrowserUsage();
     private final RecordingScreenSink sink = new RecordingScreenSink();
-    private final BrowserCurrentScreen current = new BrowserCurrentScreen(mock(BrowserScreenLink.class));
     private Duration timeout = Duration.ofMinutes(1);
     private final BrowserScreens screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), usage, tabs, owners,
-        () -> timeout, Duration.ofMillis(25), current);
+        () -> timeout, Duration.ofMillis(25));
 
 
     @AfterEach
@@ -207,17 +204,16 @@ class BrowserScreenSessionTest {
 
 
     @Test
-    @DisplayName("주인이 바뀌면 화면 알림 전에 입력을 차단하고 바뀐 주인과 중계 탭 정보만 전달한다")
-    void refreshesOwnerAndPlugins() throws Exception {
+    @DisplayName("주인이 바뀌면 화면 알림 전에 입력을 차단하고 바뀐 주인만 전달한다")
+    void refreshesOwner() throws Exception {
         currentOwner = BrowserOwner.HUMAN;
         open(URL);
         currentOwner = BrowserOwner.AGENT;
         input(Kind.RELOAD);
         assertThat(remote.inputs("reload")).isEmpty();
-        current.pluginWindow(1L, "P", () -> true, () -> false);
-        await(() -> sink.data("owner").size() == 2 && !remote.messages("tabs").isEmpty());
+        await(() -> sink.data("owner").size() == 2);
         assertThat(sink.data("hold")).isEmpty();
-        assertThat(remote.messages("tabs").getFirst().path("pluginTabs").get(0).path("id").asString()).isEqualTo("P");
+        assertThat(remote.messages("tabs")).isEmpty();
     }
 
 

@@ -29,11 +29,9 @@ import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
-import com.bifos.assistant.browser.application.dto.TabCloseResult;
-import com.bifos.assistant.browser.application.dto.TabRef;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.CdpTarget;
-import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.shared.error.ApiException;
@@ -41,7 +39,6 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import java.net.URI;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -108,44 +105,30 @@ class BrowserTabControlTest {
         ownerCdp.pages.add(new CdpTarget("A2", "뉴스", "https://news.example.com/"));
         otherCdp.pages.add(new CdpTarget("B1", "남의 은행", "https://bank.example.com/"));
         when(revival.ensureUsable(OWNER, BrowserUse.AUTOMATION)).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, OWNER_CDP, "container"), false));
-        agentTabs = new BrowserAgentTabs(ownerCdp, Clock.systemUTC());
-        control = new BrowserTabControl(repository, browsers, runtime, routed(), ownerCdp, agentTabs,
+        agentTabs = new BrowserAgentTabs();
+        control = new BrowserTabControl(repository, browsers, runtime, routed(), agentTabs,
             keptTabs(), holds, new BrowserUsage(), loginHold, startupCookies, new BrowserCurrentScreen(screens), revival,
             screens);
     }
 
 
     @Test
-    @DisplayName("합성 사용자 둘은 각자 자기 브라우저의 탭만 보고, 남의 탭 번호로 닫으면 남의 브라우저를 부르지 않고 건너뛴다")
+    @DisplayName("합성 사용자 둘은 각자 자기 브라우저의 탭만 본다")
     void twoUsersReachOnlyTheirOwnTabs() {
         assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A1", "A2");
         assertThat(control.list(OTHER).tabs()).extracting(CdpTarget::id).containsExactly("B1");
-        called.clear();
-
-        TabCloseResult result = control.close(OWNER, List.of(new TabRef("B1", BrowserTabControl.urlHash("https://bank.example.com/"))));
-
-        assertThat(result).isEqualTo(new TabCloseResult(0, 1));
-        assertThat(called).containsOnly(OWNER_CDP);
-        assertThat(otherCdp.pages).extracting(CdpTarget::id).containsExactly("B1");
-        assertThat(otherCdp.closed).isEmpty();
+        assertThat(called).containsExactly(OWNER_CDP, OTHER_CDP);
     }
 
 
     @Test
-    @DisplayName("에이전트가 쥔 탭과 넘기기 카드가 지키는 탭은 목록에 없고 닫지 않는다")
+    @DisplayName("에이전트가 쥔 탭과 넘기기 카드가 지키는 탭은 목록에 없다")
     void hidesAndKeepsHeldAndKeptTabs() {
-        agentTabs.created(11L, "A1");
+        agentTabs.hold(11L, "A1");
         kept.add("A2");
         ownerCdp.pages.add(new CdpTarget("A3", "블로그", "https://blog.example.com/"));
 
         assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A3");
-        TabCloseResult result = control.close(OWNER, List.of(
-            new TabRef("A1", BrowserTabControl.urlHash("https://mail.example.com/inbox")),
-            new TabRef("A2", BrowserTabControl.urlHash("https://news.example.com/")),
-            new TabRef("A3", BrowserTabControl.urlHash("https://blog.example.com/"))));
-
-        assertThat(result).isEqualTo(new TabCloseResult(1, 2));
-        assertThat(ownerCdp.closed).containsExactly("A3");
     }
 
 
@@ -167,7 +150,8 @@ class BrowserTabControlTest {
         assertThat(control.read(OWNER, null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
 
         ownerCdp.failOpeners = true;
-        assertThat(control.list(OWNER).tabs()).isEmpty();
+        assertThatThrownBy(() -> control.list(OWNER)).isInstanceOf(IllegalStateException.class);
+        assertThat(ownerCdp.closed).isEmpty();
 
         hold.close();
         guard.close();
@@ -177,15 +161,13 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("로그인 카드가 지키는 로그인 탭은 지키는 동안 목록과 읽기에 없고 닫지 않으며, 놓으면 다시 보인다")
+    @DisplayName("로그인 카드가 지키는 로그인 탭은 지키는 동안 목록과 읽기에 없으며, 놓으면 다시 보인다")
     void hidesGuardedLoginTab() {
         BrowserUsageHandle guard = loginHold.guard(OWNER, "A1");
 
         assertThat(control.list(OWNER).tabs()).extracting(CdpTarget::id).containsExactly("A2");
         screens.current = "A1";
         assertThat(control.read(OWNER, null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
-        assertThat(control.close(OWNER, List.of(new TabRef("A1", BrowserTabControl.urlHash("https://mail.example.com/inbox")))))
-            .isEqualTo(new TabCloseResult(0, 1));
 
         guard.close();
 
@@ -194,19 +176,7 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("카드를 띄운 뒤 다른 페이지로 간 탭은 닫지 않는다")
-    void skipsTabThatMovedAway() {
-        TabCloseResult result = control.close(OWNER, List.of(
-            new TabRef("A1", BrowserTabControl.urlHash("https://mail.example.com/old")),
-            new TabRef("A2", BrowserTabControl.urlHash("https://news.example.com/"))));
-
-        assertThat(result).isEqualTo(new TabCloseResult(1, 1));
-        assertThat(ownerCdp.closed).containsExactly("A2");
-    }
-
-
-    @Test
-    @DisplayName("꺼진 브라우저는 켜지 않고 빈 목록이며 닫기는 모두 건너뛴다")
+    @DisplayName("꺼진 브라우저는 켜지 않고 빈 목록을 돌려준다")
     void doesNotStartStoppedBrowser() {
         UserBrowser stopped = UserBrowser.create(OWNER, "p", NOW);
         ReflectionTestUtils.setField(stopped, "id", 11L);
@@ -214,7 +184,6 @@ class BrowserTabControlTest {
 
         assertThat(control.list(OWNER).running()).isFalse();
         assertThat(control.list(OWNER).tabs()).isEmpty();
-        assertThat(control.close(OWNER, List.of(new TabRef("A1", "x")))).isEqualTo(new TabCloseResult(0, 1));
         verify(revival, never()).ensureUsable(anyLong(), any());
         assertThat(called).isEmpty();
     }
@@ -239,21 +208,6 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("열기는 켜도 될 때만 꺼진 브라우저를 켜고 새 탭을 연다. 켜지 않으면 열지 않고 빈 값이다")
-    void opensTabAfterStarting() {
-        when(repository.findByUserId(OWNER)).thenReturn(Optional.empty());
-        assertThat(control.open(OWNER, "https://example.com/reserve", false)).isEmpty();
-        verify(revival, never()).ensureUsable(anyLong(), any());
-
-        String id = control.open(OWNER, "https://example.com/reserve", true).orElseThrow();
-
-        verify(revival).ensureUsable(OWNER, BrowserUse.AUTOMATION);
-        assertThat(ownerCdp.pages).extracting(CdpTarget::id).contains(id);
-        assertThat(called).containsOnly(OWNER_CDP);
-    }
-
-
-    @Test
     @DisplayName("웹 주소가 아니거나 내부 주소면 열지 않는다")
     void rejectsNonPublicAddresses() {
         for (String url : List.of("file:///etc/passwd", "javascript:alert(1)", "http://localhost:8080/", "http://intranet/",
@@ -262,26 +216,13 @@ class BrowserTabControlTest {
             "http://0x7f.0.0.1/", "http://0177.0.0.1/", "http://2130706433/", "http://127.1/", "http://169.254.169%2e254/",
             "http://%6c%6f%63%61%6c%68%6f%73%74/", "http://example.com@127.0.0.1/", "http://[::1]:8080/", "http:///path",
             "https://exa mple.com/", "")) {
-            assertThatThrownBy(() -> control.open(OWNER, url, true)).as(url).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> BrowserTabControl.requireWebAddress(url)).as(url).isInstanceOf(IllegalArgumentException.class);
         }
         verify(revival, never()).ensureUsable(anyLong(), any());
         BrowserTabControl.requireWebAddress("http://8.8.8.8/");
         BrowserTabControl.requireWebAddress("https://www.example.com./path");
         BrowserTabControl.requireWebAddress("https://example.com/?filter=a|b&q={x}");
         BrowserTabControl.requireWebAddress("https://user@www.example.com:8443/a");
-    }
-
-
-    @Test
-    @DisplayName("사람이 「직접 할게요」 로 쥐고 있으면 열지도 닫지도 않는다")
-    void refusesWhileHumanHolds() {
-        when(holds.human(OWNER)).thenReturn(true);
-
-        assertThatThrownBy(() -> control.open(OWNER, "https://example.com/", true))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
-        assertThatThrownBy(() -> control.close(OWNER, List.of(new TabRef("A2", BrowserTabControl.urlHash("https://news.example.com/")))))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
-        assertThat(ownerCdp.closed).isEmpty();
     }
 
 
@@ -296,7 +237,7 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("지킬 탭을 판정하지 못하면 그 탭을 목록에서 빼고 닫지 않는다")
+    @DisplayName("지킬 탭을 판정하지 못하면 그 탭을 목록에서 뺀다")
     void keepsTabWhenKeptCheckFails() {
         keptFailure = new IllegalStateException("down");
 
@@ -362,23 +303,22 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("지킬 창과 로그인이 지키는 창, 중계가 쥔 창과 로그인 창의 번호를 읽기 요청에 붙이고, 지금 화면이 그 창이나 그 자손이면 읽지 않는다")
+    @DisplayName("지킬 창과 로그인이 지키는 창, 조작이 쥔 창과 로그인 창의 번호를 읽기 요청에 붙이고, 지금 화면이 그 창이나 그 자손이면 읽지 않는다")
     void refusesWindowsInUse() {
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
         ownerCdp.pages.add(new CdpTarget("P1", "", "https://shop.example.com/popup"));
         ownerCdp.openers.put("P1", "A1");
         kept.add("A2");
-        agentTabs.created(11L, "A1");
+        agentTabs.hold(11L, "A1");
 
         screens.current = "A2";
         assertThat(control.read(OWNER, null, List.of()).read().status()).as("지킬 창").isEqualTo(PageReadStatus.UNKNOWN_TAB);
         screens.current = "P1";
-        assertThat(control.read(OWNER, null, List.of()).read().status()).as("중계가 쥔 창이 연 창").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(control.read(OWNER, null, List.of()).read().status()).as("조작이 쥔 창이 연 창").isEqualTo(PageReadStatus.UNKNOWN_TAB);
 
         BrowserScreenLink.Rules sent = screens.rules.getLast();
-        assertThat(sent.excludedTabIds()).containsExactly("A2");
-        assertThat(sent.relayTabIds()).containsExactly("A1");
-        assertThat(sent.loginTabIds()).isEmpty();
+        assertThat(sent.excludedTabIds()).containsExactlyInAnyOrder("A2", "A1");
+        assertThat(sent.busyRootTabIds()).containsExactly("A1");
     }
 
 
@@ -410,7 +350,7 @@ class BrowserTabControlTest {
 
 
     @Test
-    @DisplayName("읽는 사이 지금 화면이 지킬 창이 되거나 중계가 쥐면 돌아온 탭 번호와 연 창을 다시 보고 결과를 버린다")
+    @DisplayName("읽는 사이 지금 화면이 지킬 창이 되거나 조작이 시작되면 돌아온 탭 번호와 연 창을 다시 보고 결과를 버린다")
     void discardsWhenWindowBecomesBusyDuringRead() {
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
         screens.current = "A1";
@@ -421,8 +361,8 @@ class BrowserTabControlTest {
         ownerCdp.pages.add(new CdpTarget("P1", "", "https://mail.example.com/inbox"));
         ownerCdp.openers.put("P1", "A1");
         screens.current = "P1";
-        screens.onRead = () -> agentTabs.created(11L, "A1");
-        assertThat(control.read(OWNER, null, List.of()).read().status()).as("읽는 사이 연 창을 중계가 쥐었다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        screens.onRead = () -> agentTabs.hold(11L, "A1");
+        assertThat(control.read(OWNER, null, List.of()).read().status()).as("읽는 사이 연 창에서 조작이 시작됐다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
     }
 
 
@@ -534,17 +474,14 @@ class BrowserTabControlTest {
 
         control.blankScreen(OWNER);
 
-        assertThat(ownerCdp.sent("Page.navigate")).singleElement().satisfies(sent -> {
-            assertThat(sent.targetId()).isEqualTo("A2");
-            assertThat(String.valueOf(sent.params())).contains("about:blank");
-        });
+        assertThat(ownerCdp.blanked).containsExactly("A2");
         assertThat(screens.navigated).isEmpty();
-        assertThat(otherCdp.sent("Page.navigate")).isEmpty();
+        assertThat(otherCdp.blanked).isEmpty();
 
         when(holds.human(OWNER)).thenReturn(true);
         assertThatThrownBy(() -> control.blankScreen(OWNER))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
-        assertThat(ownerCdp.sent("Page.navigate")).hasSize(1);
+        assertThat(ownerCdp.blanked).hasSize(1);
     }
 
 
@@ -556,7 +493,7 @@ class BrowserTabControlTest {
 
         control.blankScreen(OWNER);
 
-        assertThat(ownerCdp.sent("Page.navigate")).isEmpty();
+        assertThat(ownerCdp.blanked).isEmpty();
         assertThat(screens.navigated).isEmpty();
         verify(revival, never()).ensureUsable(any(), any());
     }
@@ -650,34 +587,35 @@ class BrowserTabControlTest {
 
 
     /** 주소마다 그 사용자의 가짜 Chrome 으로 보낸다. 부른 주소를 적는다. */
-    private CdpTargets routed() {
+    private BrowserWindowLink routed() {
         Map<URI, FakeCdp> byAddress = Map.of(OWNER_CDP, ownerCdp, OTHER_CDP, otherCdp);
-        return new CdpTargets() {
+        return new BrowserWindowLink() {
             @Override
-            public List<CdpTarget> list(URI cdp) {
-                called.add(cdp);
-                return byAddress.get(cdp).list(cdp);
+            public List<CdpTarget> windows(BrowserScreenLink.Target target) {
+                called.add(target.cdp());
+                return byAddress.get(target.cdp()).windows(target);
             }
 
 
             @Override
-            public CdpTarget create(URI cdp, String url) {
-                called.add(cdp);
-                return byAddress.get(cdp).create(cdp, url);
+            public boolean close(BrowserScreenLink.Target target, String id, String hash) {
+                called.add(target.cdp());
+                return byAddress.get(target.cdp()).close(target, id, hash);
             }
 
 
             @Override
-            public void activate(URI cdp, String id) {
-                called.add(cdp);
-                byAddress.get(cdp).activate(cdp, id);
+            public void blank(BrowserScreenLink.Target target) {
+                FakeCdp cdp = byAddress.get(target.cdp());
+                if (!cdp.pages.isEmpty()) {
+                    cdp.blanked.add(screens.current);
+                }
             }
 
 
             @Override
-            public void close(URI cdp, String id) {
-                called.add(cdp);
-                byAddress.get(cdp).close(cdp, id);
+            public byte[] frame(BrowserScreenLink.Target target, String id) {
+                throw new UnsupportedOperationException();
             }
         };
     }

@@ -18,7 +18,6 @@ import tools.jackson.databind.node.ObjectNode;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class HermesConnectorBodies {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
-    private static final String OWNER_BROWSER = "owner_browser";
 
 
     /** 바인딩 설치의 {@code bind} 본문이다. guard, 끄기 요청, 값의 자리는 있을 때만 싣는다. */
@@ -62,17 +61,6 @@ final class HermesConnectorBodies {
         ObjectProvider<ConnectorRequestValuesSource> source, String profile, String connectorId) {
         ConnectorRequestValuesSource found = source == null ? null : source.getIfAvailable();
         return found == null ? Optional.empty() : found.forBinding(profile, connectorId);
-    }
-
-
-    /** 중계 주소가 null 이면 키를 싣지 않는다. 사용자 브라우저를 쓰지 않는 커넥터의 요청 본문은 그대로다. */
-    static Map<String, Object> withOwnerBrowser(Map<String, Object> request, String ownerBrowser) {
-        if (ownerBrowser == null) {
-            return request;
-        }
-        Map<String, Object> body = new LinkedHashMap<>(request);
-        body.put(OWNER_BROWSER, ownerBrowser);
-        return body;
     }
 
 

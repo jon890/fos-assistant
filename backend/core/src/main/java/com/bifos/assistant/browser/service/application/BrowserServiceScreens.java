@@ -61,12 +61,13 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     private static final String JPEG = "image/jpeg";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    // 앞 이미지와 호환되도록 pluginTabs와 busyRootTabIds.relay는 빈 배열로 보낸다.
     private final BrowserServiceClient client;
 
 
     @Override
-    public Reply<Tabs> tabs(Target target, List<PluginTab> pluginTabs) {
-        byte[] body = json(Map.of("pluginTabs", plugins(pluginTabs)));
+    public Reply<Tabs> tabs(Target target) {
+        byte[] body = json(Map.of("pluginTabs", List.of()));
         return reply(ServiceOperation.SCREEN_TABS, client.call(
             ServiceOperation.SCREEN_TABS, target.containerId(), target.cdp(), DEADLINE, true, TOOL, body), List.of(), BrowserServiceScreens::readTabs);
     }
@@ -103,8 +104,8 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
 
     @Override
-    public Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites, List<PluginTab> pluginTabs) {
-        byte[] body = json(Map.of("url", url, "ownedSites", ownedSites, "pluginTabs", plugins(pluginTabs)));
+    public Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites) {
+        byte[] body = json(Map.of("url", url, "ownedSites", ownedSites, "pluginTabs", List.of()));
         return reply(ServiceOperation.SCREEN_NAVIGATE, client.call(
             ServiceOperation.SCREEN_NAVIGATE, target.containerId(), target.cdp(), NAVIGATE_DEADLINE, false, TOOL, body), ownedSites,
             BrowserServiceScreens::readNavigated);
@@ -163,8 +164,8 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
 
     @Override
-    public Reply<Void> trim(Target target, List<PluginTab> pluginTabs, int maxAttached, Set<String> guardedTabIds, boolean finishing) {
-        byte[] body = json(Map.of("pluginTabs", plugins(pluginTabs), "maxAttached", maxAttached, "guardedTabIds", List.copyOf(guardedTabIds),
+    public Reply<Void> trim(Target target, int maxAttached, Set<String> guardedTabIds, boolean finishing) {
+        byte[] body = json(Map.of("pluginTabs", List.of(), "maxAttached", maxAttached, "guardedTabIds", List.copyOf(guardedTabIds),
             "finishing", finishing));
         return reply(ServiceOperation.SCREEN_TRIM, client.call(
             ServiceOperation.SCREEN_TRIM, target.containerId(), target.cdp(), DEADLINE, false, SYSTEM, body), List.of(), result -> Optional.empty());
@@ -367,9 +368,9 @@ public class BrowserServiceScreens implements BrowserScreenLink {
             }
         }
         body.put("ownedSites", rules.ownedSites());
-        body.put("pluginTabs", plugins(rules.pluginTabs()));
+        body.put("pluginTabs", List.of());
         body.put("excludedTabIds", List.copyOf(rules.excludedTabIds()));
-        body.put("busyRootTabIds", Map.of("relay", List.copyOf(rules.relayTabIds()), "login", List.copyOf(rules.loginTabIds())));
+        body.put("busyRootTabIds", Map.of("relay", List.of(), "login", List.copyOf(rules.busyRootTabIds())));
     }
 
 
@@ -430,11 +431,6 @@ public class BrowserServiceScreens implements BrowserScreenLink {
             target.put("clickMatch", Map.of("key", sent.clickMatch().key(), "names", sent.clickMatch().names()));
         }
         return target;
-    }
-
-
-    private static List<Map<String, Object>> plugins(List<PluginTab> tabs) {
-        return tabs.stream().map(tab -> Map.<String, Object>of("id", tab.id(), "active", tab.active(), "guarded", tab.guarded())).toList();
     }
 
 

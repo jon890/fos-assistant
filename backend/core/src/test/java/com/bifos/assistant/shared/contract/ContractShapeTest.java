@@ -94,9 +94,6 @@ class ContractShapeTest {
         Operation post = operation("POST /internal/connector-relay/{token}");
         assertThat(post.getResponses()).containsKeys("200", "202", "4XX", "5XX");
         assertThat(post.getResponses().get("4XX").getContent()).containsKey("*/*");
-        Operation tabs = operation("GET /internal/browser-gateway/{token}/json/list");
-        assertThat(tabs.getResponses().get("4XX").getContent()).containsKey("*/*");
-        assertThat(tabs.getResponses().get("5XX").getContent()).containsKey("*/*");
     }
 
 
@@ -169,29 +166,11 @@ class ContractShapeTest {
 
 
     @Test
-    @DisplayName("브라우저 탭 중계는 실제 미디어 타입을 적고 거절 응답은 빈 본문과 전달 본문을 모두 허용한다")
-    void gatewayRelayMediaTypes() {
-        Operation close = operation("GET /internal/browser-gateway/{token}/json/close/{id}");
-        assertThat(close.getResponses().get("200").getContent()).containsKey("text/plain");
-        Operation list = operation("GET /internal/browser-gateway/{token}/json/list");
-        assertThat(list.getResponses().get("200").getContent()).containsKey("application/json");
-        assertThat(list.getResponses().get("4XX").getContent()).containsKey("*/*");
+    @DisplayName("플러그인 중계는 JSON과 사건 스트림을 돌려준다")
+    void connectorRelayMediaTypes() {
         Operation relay = operation("POST /internal/connector-relay/{token}");
         assertThat(relay.getRequestBody()).isNotNull();
         assertThat(relay.getResponses().get("200").getContent()).containsKeys("application/json", "text/event-stream");
-    }
-
-
-    @Test
-    @DisplayName("Chrome 오류를 빈 502 로 바꾸는 경로는 그 동작을 적고 탭 닫기와 활성화는 전달을 적는다")
-    void gatewayJsonRewritesUpstreamErrors() {
-        for (String path : List.of("json", "json/list", "json/new", "json/version")) {
-            Operation op = operation((path.equals("json/new") ? "PUT " : "GET ") + "/internal/browser-gateway/{token}/" + path);
-            assertThat(op.getResponses().get("5XX").getDescription()).as(path).contains("502");
-            assertThat(op.getResponses().get("4XX").getDescription()).as(path).doesNotContain("그대로 넘긴다");
-        }
-        Operation close = operation("GET /internal/browser-gateway/{token}/json/close/{id}");
-        assertThat(close.getResponses().get("4XX").getDescription()).contains("그대로 넘긴다");
     }
 
 

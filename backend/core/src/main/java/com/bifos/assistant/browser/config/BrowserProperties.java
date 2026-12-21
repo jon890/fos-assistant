@@ -16,8 +16,8 @@ import org.springframework.validation.annotation.Validated;
  * @param enabled 꺼져 있으면 상태 조회 말고 모든 쓰기가 {@code BROWSER_DISABLED} 다
  * @param proxyUrl 브라우저 proxy 의 주소
  * @param image 컨테이너 이미지
- * @param network 컨테이너를 붙이는 망 이름. 그 망의 주소로 CDP 에 닿는다
- * @param cdpPort 컨테이너 안에서 CDP 를 받는 포트
+ * @param network 컨테이너를 붙이는 망 이름. 그 망의 주소로 브라우저 서비스에 닿는다
+ * @param cdpPort 브라우저 서비스 포트를 계산하는 기존 기준 포트
  * @param profileRoot Control Plane 이 보는 프로필 루트. 사용자마다 그 아래에 디렉터리 하나를 둔다
  * @param profileHostRoot 같은 루트를 Docker 호스트에서 본 경로. 생성 요청의 {@code Binds} 에 쓴다
  * @param profileMount 컨테이너 안에서 프로필 디렉터리를 붙이는 경로. 이미지가 쓰는 경로와 같아야 한다
@@ -27,11 +27,11 @@ import org.springframework.validation.annotation.Validated;
  * @param shmMb 컨테이너의 {@code /dev/shm} 크기(MB)
  * @param maxRunning 동시에 켜 둘 수 있는 브라우저 수. {@code STARTING} 과 {@code RUNNING} 을 센다
  * @param idleTimeout 화면도 중계 연결도 없이 이만큼 지나면 자동으로 멈춘다
- * @param startTimeout 켠 뒤 CDP 가 답하기를 기다리는 시간
+ * @param startTimeout 켠 뒤 브라우저 서비스가 답하기를 기다리는 시간
  * @param screenTimeout 로그인 화면 하나가 열려 있을 수 있는 시간. 넘으면 화면을 닫는다
  * @param waitHoldTimeout 사람을 기다리는 일(열린 화면 넘기기, 기다리는 승인)이 있을 때 자동 중지까지의 유휴 시간. {@code idleTimeout}
  * 보다 짧으면 {@code idleTimeout} 으로 끌어올린다
- * @param gatewayBaseUrl Hermes 가 중계에 닿는 주소. {@code http} 나 {@code https} 이고 끝이 {@code /internal/browser-gateway} 다.
+ * @param gatewayBaseUrl 플러그인 값 조회와 OAuth 주소를 계산하는 기존 설정. {@code http} 나 {@code https} 이고 끝이 {@code /internal/browser-gateway} 다.
  * 비어 있으면 중계가 꺼진다
  * @param gatewaySecret 옛 서명 비밀. 32자 이상이다. 서버 비밀값 {@code browser_gateway} 가 없을 때 기동하며 한 번 가져오는 데만
  * 쓴다(ADR-20261120 / server-secret). 중계의 켜짐은 저장소의 값이 정한다

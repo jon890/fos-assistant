@@ -1,5 +1,1 @@
-# 규칙을 끄지 않고 아래 한정된 곳만 예외로 둔다.
-# operation-2xx-response: WebSocket 연결 전환(101)은 2xx 가 없다.
-control-plane/internal.yaml:
-  operation-2xx-response:
-    - '#/paths/~1internal~1browser-gateway~1{token}~1devtools~1{kind}~1{id}/get/responses'
+{}

@@ -284,7 +284,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         TaskRun finished = fire(SEVEN);
 
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        verify(connector).call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull(), isNull());
+        verify(connector).call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull());
         HermesRunCommand sent = stub().received().getLast();
         assertThat(sent.input()).contains("어제: 2026-11-02", "<external-data>\n플러그인 브리핑 줄",
             "기본 비서가 직접 읽는다", "[참고] 기준 날짜", "플러그인 브리핑 안내", "새 소식을 읽는다.", "code: 없음");
@@ -306,13 +306,13 @@ class BriefingRunTest extends EventWatchTestSupport {
         TaskRun skipped = fire(SEVEN);
 
         assertThat(skipped.reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
-        verify(connector, never()).call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull(), isNull());
+        verify(connector, never()).call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull());
         briefings.updateConnector(user.id(), CONNECTOR, true);
         answerWith(BRIEFING);
         TaskRun finished = fire(SEVEN.plusSeconds(86_400));
 
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        verify(connector).call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull(), isNull());
+        verify(connector).call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull());
         assertThat(checks.findById(finished.proactiveCheckId()).orElseThrow().delegateAgentIds()).containsExactly(agent.id());
         assertThat(messages.findByConversationIdOrderByIdAsc(rooms.find(user.id()).orElseThrow().id()))
             .filteredOn(message -> message.role() == MessageRole.ASSISTANT)
@@ -339,7 +339,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         var catalog = new ArrayList<>(connector.readCatalog());
         catalog.add(secondManifest);
         when(connector.readCatalog()).thenReturn(catalog);
-        when(connector.call(eq(SECOND), eq("agenda_lines"), anyMap(), isNull(), isNull()))
+        when(connector.call(eq(SECOND), eq("agenda_lines"), anyMap(), isNull()))
             .thenReturn(CallResult.success(JsonMapper.builder().build().readTree("{\"lines\":[\"오늘 10시 회의\"]}")));
         answerWith(BRIEFING);
         briefings.updateConnector(user.id(), CONNECTOR, false);
@@ -422,7 +422,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         when(connector.readCatalog()).thenReturn(List.of(manifest));
         ConnectorConnection connection = connections.findByUserIdAndConnectorId(user.id(), CONNECTOR).orElseThrow();
         seal(connection);
-        when(connector.call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull(), isNull()))
+        when(connector.call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull()))
             .thenReturn(CallResult.success(JsonMapper.builder().build().readTree(output)));
         return connection;
     }
@@ -508,7 +508,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         try {
             starter.startQueued(SEVEN);
             assertThat(runs.findById(run.id()).orElseThrow().status()).isEqualTo(TaskRunStatus.QUEUED);
-            verify(connector, never()).call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull(), isNull());
+            verify(connector, never()).call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull());
         } finally {
             turns.close(busy);
         }
@@ -518,7 +518,7 @@ class BriefingRunTest extends EventWatchTestSupport {
         starter.startQueued(SEVEN.plusSeconds(31));
 
         assertThat(runs.findById(run.id()).orElseThrow().status()).isEqualTo(TaskRunStatus.SUCCEEDED);
-        verify(connector).call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull(), isNull());
+        verify(connector).call(eq(CONNECTOR), eq("briefing_lines"), anyMap(), isNull());
         assertThat(messages.findByConversationIdOrderByIdAsc(room.id())).extracting(ChatMessage::content).contains(BRIEFING);
     }
 

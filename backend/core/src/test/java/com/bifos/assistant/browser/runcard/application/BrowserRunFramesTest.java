@@ -11,26 +11,16 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
-import com.bifos.assistant.browser.domain.CdpConnection;
-import com.bifos.assistant.browser.domain.CdpConnector;
-import com.bifos.assistant.browser.domain.CdpTarget;
-import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.runcard.application.dto.RunCard;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
-import tools.jackson.databind.node.JsonNodeFactory;
-import tools.jackson.databind.node.ObjectNode;
 
 /** 브라우저 카드의 탭과 그림이 요청자 본인의 그 브라우저일 때만 나오는지 본다(chat-service-connection 설계의 「PR5 브라우저 카드」). */
 class BrowserRunFramesTest {
@@ -40,10 +30,9 @@ class BrowserRunFramesTest {
 
     private final BrowserRunTabs runTabs = new BrowserRunTabs(FakeRunCards.allRunning(), Clock.systemUTC());
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
-    private final CdpTargets targets = mock(CdpTargets.class);
-    private final CdpConnector connector = mock(CdpConnector.class);
+    private final BrowserWindowLink targets = mock(BrowserWindowLink.class);
     private final BrowserUsage usage = mock(BrowserUsage.class);
-    private final BrowserRunFrames frames = new BrowserRunFrames(runTabs, tabs, targets, connector, usage);
+    private final BrowserRunFrames frames = new BrowserRunFrames(runTabs, tabs, targets, usage);
 
 
     @Test
@@ -105,31 +94,29 @@ class BrowserRunFramesTest {
 
 
     @Test
-    @DisplayName("넓은 브라우저 화면은 폭 960 으로 줄여 찍고, 그보다 좁은 화면은 줄이지 않고 그대로 찍는다")
-    void frameWidthCappedAt960() {
-        assertThat(captureScale(1280)).isEqualTo(0.75);
-        assertThat(captureScale(1920)).isEqualTo(0.5);
-        assertThat(captureScale(800)).isEqualTo(1.0);
+    @DisplayName("그림을 받는 동안 같은 브라우저의 다음 요청은 건너뛰고 실패 뒤에는 다시 찍는다")
+    void skipsOverlappingFrames() {
+        when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser(11L), CDP)));
+        frames.record(OWNER, 60L, "T1", null);
+        when(targets.frame(any(), eq("T1"))).thenAnswer(invocation -> {
+            assertThat(frames.frame(OWNER, 60L)).isEmpty();
+            throw new IllegalStateException("timeout");
+        }).thenReturn(new byte[] {1});
+        assertThat(frames.frame(OWNER, 60L)).isEmpty();
+        assertThat(frames.frame(OWNER, 60L)).hasValueSatisfying(bytes -> assertThat(bytes).containsExactly(1));
     }
 
 
-    /** 화면 폭이 {@code width} 인 탭의 그림을 찍게 하고, 찍기 명령에 넘긴 배율을 돌려준다. */
-    @SuppressWarnings("unchecked")
-    private double captureScale(double width) {
+    @Test
+    @DisplayName("그림을 받는 사이 브라우저가 꺼지면 그림을 버린다")
+    void dropsLateFrames() {
         when(tabs.running(OWNER)).thenReturn(Optional.of(new RunningBrowser(browser(11L), CDP)));
         frames.record(OWNER, 60L, "T1", null);
-        when(targets.list(CDP)).thenReturn(List.of(new CdpTarget("T1", "글", "https://example.com/")));
-        CdpConnection connection = mock(CdpConnection.class);
-        when(connector.connect(eq(CDP), eq("T1"), any(), any())).thenReturn(connection);
-        ObjectNode viewport = JsonNodeFactory.instance.objectNode();
-        viewport.putObject("cssVisualViewport").put("clientWidth", width).put("clientHeight", 720.0).put("pageX", 0.0).put("pageY", 0.0);
-        when(connection.send(eq("Page.getLayoutMetrics"), any())).thenReturn(CompletableFuture.completedFuture(viewport));
-        ObjectNode shot = JsonNodeFactory.instance.objectNode().put("data", Base64.getEncoder().encodeToString(new byte[] {1}));
-        ArgumentCaptor<Map<String, Object>> params = ArgumentCaptor.forClass(Map.class);
-        when(connection.send(eq("Page.captureScreenshot"), params.capture())).thenReturn(CompletableFuture.completedFuture(shot));
-
-        assertThat(frames.frame(OWNER, 60L)).hasValueSatisfying(bytes -> assertThat(bytes).containsExactly(1));
-        return (double)((Map<String, Object>)params.getValue().get("clip")).get("scale");
+        when(targets.frame(any(), eq("T1"))).thenAnswer(invocation -> {
+            when(tabs.running(OWNER)).thenReturn(Optional.empty());
+            return new byte[] {1};
+        });
+        assertThat(frames.frame(OWNER, 60L)).isEmpty();
     }
 
 

@@ -221,7 +221,7 @@ class HttpHermesConnectorClientTest {
             .andRespond(withSuccess("""
                         {"profile":"user-demo","connectors":[{"plugin":"demo-notes","enabled":true,"configured":true,"mode":"bind"}]}
                         """, MediaType.APPLICATION_JSON));
-        client.bindConnector(PROFILE, DEMO, "c1", "owner", null, guard);
+        client.bindConnector(PROFILE, DEMO, "c1", "owner", guard);
         assertThat(client.readConnector(PROFILE, DEMO)
             .executionGuard()
             .path("state")
@@ -923,9 +923,9 @@ class HttpHermesConnectorClientTest {
         server.expect(requestTo(BASE + "/api/connectors"))
             .andRespond(withSuccess(body + "}", MediaType.APPLICATION_JSON));
 
-        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", null))
+        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1"))
             .isEqualTo(new InstallResult(false, false, true));
-        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", null))
+        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1"))
             .isEqualTo(new InstallResult(false, false, false));
         server.verify();
     }
@@ -944,10 +944,10 @@ class HttpHermesConnectorClientTest {
         server.expect(requestTo(BASE + "/api/connectors"))
             .andRespond(withSuccess(body + ",\"skipped_skills\":null}", MediaType.APPLICATION_JSON));
 
-        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", null).skippedSkills())
+        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1").skippedSkills())
             .containsExactly(new SkippedSkill("demo-runner", List.of("terminal_off", "sandbox_env_missing")));
-        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", null).skippedSkills()).as("옛 대시보드 plugin").isEmpty();
-        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", null).skippedSkills()).isEmpty();
+        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1").skippedSkills()).as("옛 대시보드 plugin").isEmpty();
+        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1").skippedSkills()).isEmpty();
         server.verify();
     }
 
@@ -966,7 +966,7 @@ class HttpHermesConnectorClientTest {
         }
 
         for (int i = 0; i < malformed.size(); i++) {
-            assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", null))
+            assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1"))
                 .as(malformed.get(i))
                 .isEqualTo(new InstallResult(true, false, false));
         }
@@ -1017,7 +1017,7 @@ class HttpHermesConnectorClientTest {
                 "{\"ok\":true,\"result\":{\"scopes\":[{\"id\":\"a\",\"name\":\"범위 A\"}]}}",
                 MediaType.APPLICATION_JSON));
 
-        CallResult result = client.call(DEMO, "list_scopes", Map.of("token", TOKEN), null);
+        CallResult result = client.call(DEMO, "list_scopes", Map.of("token", TOKEN));
 
         assertThat(result.ok()).isTrue();
         assertThat(result.error()).isNull();
@@ -1036,10 +1036,10 @@ class HttpHermesConnectorClientTest {
         }
 
         assertThat(List.of(
-            client.call(DEMO, "list_scopes", Map.of(), null),
-            client.call(DEMO, "list_scopes", Map.of(), null),
-            client.call(DEMO, "list_scopes", Map.of(), null),
-            client.call(DEMO, "list_scopes", Map.of(), null)))
+            client.call(DEMO, "list_scopes", Map.of()),
+            client.call(DEMO, "list_scopes", Map.of()),
+            client.call(DEMO, "list_scopes", Map.of()),
+            client.call(DEMO, "list_scopes", Map.of())))
                 .extracting(CallResult::error)
                 .containsExactly(
                     ConnectorCallError.CREDENTIAL_REJECTED,
@@ -1223,7 +1223,7 @@ class HttpHermesConnectorClientTest {
             .andRespond(withStatus(HttpStatus.BAD_REQUEST).body(TOKEN).contentType(MediaType.TEXT_PLAIN));
 
         for (int attempt = 0; attempt < 4; attempt++) {
-            assertThatThrownBy(() -> client.call(DEMO, "list_scopes", Map.of("token", TOKEN), null))
+            assertThatThrownBy(() -> client.call(DEMO, "list_scopes", Map.of("token", TOKEN)))
                 .isInstanceOf(IllegalStateException.class)
                 .satisfies(error -> {
                     assertThat(error.getCause()).isNull();
@@ -1433,11 +1433,11 @@ class HttpHermesConnectorClientTest {
         server.expect(requestTo(BASE + "/api/connectors"))
             .andRespond(withSuccess(head + "\"restart_required\":true}", MediaType.APPLICATION_JSON));
 
-        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", null, null, true))
+        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", null, true))
             .isEqualTo(new InstallResult(false, false, false, false, true));
-        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", null, null, false))
+        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", null, false))
             .isEqualTo(new InstallResult(true, false, false, true, false));
-        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", null))
+        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1"))
             .isEqualTo(new InstallResult(true, false, false, false, false));
         server.verify();
     }
@@ -1468,50 +1468,34 @@ class HttpHermesConnectorClientTest {
                     + "\"restart_required\":false}",
                 MediaType.APPLICATION_JSON));
 
-        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", null)).isEqualTo(new InstallResult(true, false));
+        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1")).isEqualTo(new InstallResult(true, false));
         assertThat(client.unbindConnector(PROFILE, DEMO, "u1")).isEqualTo(new InstallResult(false, false));
         server.verify();
     }
 
 
-    @DisplayName("중계 주소를 주면 도구 호출과 바인딩 설치의 본문에 owner_browser 를 싣는다. 빈 값도 그대로 싣는다")
+    @DisplayName("도구 호출과 바인딩 설치에 중계 주소를 보내지 않는다")
     @Test
-    void sendsOwnerBrowserOnlyWhenGiven() {
-        String binding = "http://cp.example.test/internal/browser-gateway/b7." + "a".repeat(64);
-        String call = "http://cp.example.test/internal/browser-gateway/u1.1700000300." + "c".repeat(64);
+    void omitsOwnerBrowser() {
         String ok = "{\"ok\":true,\"result\":{\"scopes\":[]}}";
         server.expect(requestTo(BASE + "/api/connectors/demo-notes/call"))
             .andExpect(content()
                 .json(
-                    "{\"tool\":\"list_scopes\",\"values\":{},\"owner_browser\":\"" + call + "\"}",
+                    "{\"tool\":\"list_scopes\",\"values\":{}}",
                     JsonCompareMode.STRICT))
             .andRespond(withSuccess(ok, MediaType.APPLICATION_JSON));
         server.expect(requestTo(BASE + "/api/connectors"))
             .andExpect(content()
                 .json(
                     "{\"profile\":\"user-demo\",\"plugin\":\"demo-notes\",\"enabled\":true,"
-                        + "\"bind\":{\"vault\":\"c7\"},\"sandbox_owner\":\"u1\","
-                        + "\"owner_browser\":\"" + binding + "\"}",
+                        + "\"bind\":{\"vault\":\"c7\"},\"sandbox_owner\":\"u1\"}",
                     JsonCompareMode.STRICT))
             .andRespond(withSuccess(
                 "{\"profile\":\"user-demo\",\"plugin\":\"demo-notes\",\"enabled\":true,"
                     + "\"restart_required\":false}",
                 MediaType.APPLICATION_JSON));
-        server.expect(requestTo(BASE + "/api/connectors"))
-            .andExpect(content()
-                .json(
-                    "{\"profile\":\"user-demo\",\"plugin\":\"demo-notes\",\"enabled\":true,"
-                        + "\"bind\":{\"vault\":\"c7\"},\"sandbox_owner\":\"u1\","
-                        + "\"owner_browser\":\"\"}",
-                    JsonCompareMode.STRICT))
-            .andRespond(withSuccess(
-                "{\"profile\":\"user-demo\",\"plugin\":\"demo-notes\",\"enabled\":true,"
-                    + "\"restart_required\":false}",
-                MediaType.APPLICATION_JSON));
-
-        assertThat(client.call(DEMO, "list_scopes", Map.of(), call).ok()).isTrue();
-        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", binding)).isEqualTo(new InstallResult(false, false));
-        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1", "")).isEqualTo(new InstallResult(false, false));
+        assertThat(client.call(DEMO, "list_scopes", Map.of()).ok()).isTrue();
+        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u1")).isEqualTo(new InstallResult(false, false));
         server.verify();
     }
 
@@ -1526,7 +1510,7 @@ class HttpHermesConnectorClientTest {
                     + "\"restart_required\":false}",
                 MediaType.APPLICATION_JSON));
 
-        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u3", null)).isEqualTo(new InstallResult(false, false));
+        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u3")).isEqualTo(new InstallResult(false, false));
         assertThat(attachmentRoot.resolve("users").resolve(SandboxAttachmentDirectory.key("u3")))
             .isDirectory();
         server.verify();
@@ -1551,8 +1535,8 @@ class HttpHermesConnectorClientTest {
             .andExpect(content().json("{\"enabled\":true,\"sandbox_owner\":\"u5\"}"))
             .andRespond(withStatus(HttpStatus.CONFLICT));
 
-        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u5", null)).isEqualTo(new InstallResult(true, false));
-        assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u5", null))
+        assertThat(client.bindConnector(PROFILE, DEMO, "c7", "u5")).isEqualTo(new InstallResult(true, false));
+        assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u5"))
             .isInstanceOf(ConnectorInstallConflict.class);
         assertThat(Files.isSymbolicLink(users.resolve(SandboxAttachmentDirectory.key("u5"))))
             .isTrue();
@@ -1573,13 +1557,13 @@ class HttpHermesConnectorClientTest {
         server.expect(requestTo(BASE + "/api/connectors"))
             .andRespond(withStatus(HttpStatus.BAD_REQUEST).body(detail).contentType(MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1", null))
+        assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1"))
             .isInstanceOfSatisfying(ConnectorInstallConflict.class, ex -> assertNoDetail(ex));
-        assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1", null))
+        assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1"))
             .isInstanceOfSatisfying(ConnectorProfileRejected.class, ex -> assertNoDetail(ex));
         assertThatThrownBy(() -> client.unbindConnector(PROFILE, DEMO, "u1"))
             .isInstanceOfSatisfying(ConnectorInstallConflict.class, ex -> assertNoDetail(ex));
-        assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1", null))
+        assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1"))
             .isInstanceOfSatisfying(DashboardCallFailed.class, ex -> {
                 assertThat(ex.getMessage()).isEqualTo("DashboardCallFailed reason=http_status status=400");
                 assertThat(ex.getCause()).isNull();
@@ -1601,9 +1585,9 @@ class HttpHermesConnectorClientTest {
                 .body("{\"detail\":\"x\"}")
                 .contentType(MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1", null))
+        assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1"))
             .isInstanceOfSatisfying(ConnectorSandboxUnavailable.class, ex -> assertNoDetail(ex));
-        assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1", null))
+        assertThatThrownBy(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1"))
             .isInstanceOfSatisfying(ConnectorInstallConflict.class, ex -> assertNoDetail(ex));
         server.verify();
     }
