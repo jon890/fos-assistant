@@ -74,6 +74,17 @@ export function needsOptionStep(candidate: ChoiceCandidate): boolean {
   return variantGroups(candidate).some((group) => group.values.length > 1);
 }
 
+export function selectableOption(option: ChoiceVariant): boolean {
+  return !option.soldOut && option.extraKrw !== undefined;
+}
+
+/** 옵션 묶음마다 추가 금액을 확인한 값이 있어야 가격을 계산할 수 있다. */
+export function hasSelectableOptions(candidate: ChoiceCandidate): boolean {
+  return variantGroups(candidate).every((group) =>
+    group.values.some(selectableOption),
+  );
+}
+
 /** 요청한 수량만큼 산 값에 배송비를 더한 후보의 합계다. 옵션 추가 금액은 옵션을 고른 뒤 조건 읽기로 정한다. 배송비를 모르면 상품 값만이다 */
 export function candidateTotal(
   candidate: ChoiceCandidate,

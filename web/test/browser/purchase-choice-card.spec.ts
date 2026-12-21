@@ -221,6 +221,42 @@ test(`후보 목록은 사진, 배송비를 더한 합계, 지난 구매가와 �
   expect(overflow).toBe(false);
 });
 
+test("추가 금액을 모르는 유일 옵션의 후보와 미확인 옵션은 선택할 수 없다 @both", async ({
+  page,
+}) => {
+  const unknown = {
+    id: "unknown",
+    group: "색상",
+    label: "회색",
+    soldOut: false,
+  };
+  const uncertain = { ...mug, id: "uncertain", options: [unknown] };
+  const mixed = { ...mug, options: [mug.options[0], unknown] };
+  const candidates = [uncertain, mixed, cup];
+  await openWith(page, [offer(choice({ candidates }))]);
+  const card = page.getByTestId("purchase-choice-card");
+  const rows = card.getByTestId("purchase-choice-candidate");
+  await expect(rows.nth(0)).toContainText("추가 금액을 확인한 옵션이 없어요");
+  await expect(rows.nth(0).getByTestId("purchase-choice-pick")).toHaveCount(0);
+  await expect(rows.nth(2).getByTestId("purchase-choice-pick")).toBeEnabled();
+  await answer(page, "preview", () =>
+    offer(
+      choice({ candidates, stage: "OPTIONS", revision: 2, candidateId: "mug" }),
+    ),
+  );
+  await clickAndWaitForResponse(
+    page,
+    rows.nth(1).getByTestId("purchase-choice-pick"),
+    "POST",
+    /\/preview$/,
+  );
+  const tiles = card.getByTestId("purchase-choice-option");
+  await expect(tiles.nth(1)).toContainText("추가 금액 모름");
+  await expect(tiles.nth(1)).toBeDisabled();
+  await tiles.nth(0).click();
+  await expect(card.getByTestId("purchase-choice-options-done")).toBeEnabled();
+});
+
 test("옵션 보기를 누르면 옵션 사진과 추가 금액, 품절을 보이고 고른 옵션과 수량으로 조건 읽기를 청한다", async ({
   page,
 }) => {

@@ -16,9 +16,11 @@ import {
   chargeOf,
   commitBlocked,
   commitLabel,
+  hasSelectableOptions,
   initialPick,
   needsOptionStep,
   overBudget,
+  selectableOption,
   variantGroups,
   won,
   type ChoiceCandidate,
@@ -465,6 +467,11 @@ function CandidateList({
                 <p className="text-xs text-muted-foreground">
                   여기서는 바로 살 수 없어요. 링크에서 확인해 주세요.
                 </p>
+              ) : !hasSelectableOptions(row) ? (
+                <p className="text-xs text-muted-foreground">
+                  품절이 아니고 추가 금액을 확인한 옵션이 없어요. 링크에서
+                  확인해 주세요.
+                </p>
               ) : over ? (
                 <p className="text-xs text-muted-foreground">
                   배송비를 더하면 예산 {won(choice.budgetKrw ?? 0)}을 넘어요.
@@ -620,7 +627,12 @@ function OptionPicker({
   onSubmit: () => void;
 }) {
   const groups = variantGroups(candidate);
-  const done = groups.every((group) => draft.options[group.name]);
+  const done = groups.every((group) =>
+    group.values.some(
+      (option) =>
+        option.id === draft.options[group.name] && selectableOption(option),
+    ),
+  );
   return (
     <div className="space-y-3" data-testid="purchase-choice-options">
       {groups.map((group) => (
@@ -633,7 +645,7 @@ function OptionPicker({
               <OptionTile
                 key={option.id}
                 selected={draft.options[group.name] === option.id}
-                disabled={disabled || option.soldOut}
+                disabled={disabled || !selectableOption(option)}
                 label={option.label}
                 photo={option.imageUrl ?? null}
                 note={

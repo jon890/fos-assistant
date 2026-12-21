@@ -4,6 +4,7 @@ import {
   candidateTotal,
   commitBlocked,
   commitLabel,
+  hasSelectableOptions,
   initialPick,
   liveStage,
   needsOptionStep,
@@ -14,6 +15,7 @@ import {
   safeConfirmBody,
   safeLastChoice,
   safePreviewBody,
+  selectableOption,
   type LastChoice,
 } from "../../src/lib/last-choice.ts";
 import { safeProductOffer } from "../../src/lib/product-offer.ts";
@@ -156,6 +158,21 @@ test("옵션 묶음에 값이 둘 이상일 때만 옵션 단계를 거치고 �
   assert.equal(overBudget(choice, candidate), false);
   assert.equal(overBudget(choice, { ...candidate, shippingKrw: 4200 }), true);
   assert.equal(overBudget(parsed({ budgetKrw: null }), candidate), false);
+});
+
+test("옵션 추가 금액이 확인된 0원과 미확인 값을 구분한다", () => {
+  const candidate = parsed().candidates[0];
+  const unknown = { ...candidate.options[0], extraKrw: undefined };
+  const known = { ...unknown, extraKrw: 0 };
+  assert.equal(selectableOption(unknown), false);
+  assert.equal(selectableOption(known), true);
+  assert.equal(selectableOption({ ...known, soldOut: true }), false);
+  assert.equal(
+    hasSelectableOptions({ ...candidate, options: [unknown] }),
+    false,
+  );
+  assert.equal(hasSelectableOptions({ ...candidate, options: [known] }), true);
+  assert.equal(hasSelectableOptions({ ...candidate, options: [] }), true);
 });
 
 test("포인트 상한은 합계, 잔액, 허용액 가운데 가장 작은 값이고 잔액을 모르면 0원이다", () => {
