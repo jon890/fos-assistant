@@ -323,14 +323,6 @@ class ChatTurnLifecycle {
 
 
     ChatMessage answerMessage(PendingTurn pending, String answer, Long executionId) {
-        if (pending.intent() instanceof TurnIntent.Regenerate regenerate && regenerate.previousAnswer() != null) {
-            return ChatMessage.regeneratedAnswer(
-                pending.conversation().id(),
-                answer,
-                executionId,
-                regenerate.previousAnswer().id(),
-                clock.instant());
-        }
         ChatMessage message = ChatMessage.fromAssistant(pending.conversation().id(), answer, executionId, clock.instant());
         Long continued = continuedAnswerId(pending.conversation().id(), pending.intent());
         if (continued != null) {
@@ -380,7 +372,7 @@ class ChatTurnLifecycle {
      */
     private String turnInstructions(CurrentUser user, String instructions, TurnIntent intent) {
         String appended = TurnIntent.appendTo(AskFormat.appendTo(instructions), intent);
-        if (intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.Regenerate) {
+        if (intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.RetryQuestion) {
             appended = TaskStepsGuide.appendTo(appended);
         }
         appended = openWork.appendTo(appended, user, intent);

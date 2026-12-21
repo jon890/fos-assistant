@@ -285,8 +285,8 @@ class ChatAttachmentTurnTest {
 
 
     @Test
-    @DisplayName("사진 서른 장을 붙이면 Hermes와 다시 생성 입력과 말풍선이 선택 순서를 지킨다")
-    void thirtyImagesKeepSelectedOrderInHermesRegenerationAndMessageBubble() {
+    @DisplayName("사진 서른 장을 붙이면 Hermes 입력과 말풍선이 선택 순서를 지킨다")
+    void thirtyImagesKeepSelectedOrderInHermesAndMessageBubble() {
         Long conversationId = freshRoom(dad).id();
         assertThat(properties.maxFiles()).isEqualTo(30);
         List<ChatAttachment> photos = new ArrayList<>();
@@ -352,10 +352,6 @@ class ChatAttachmentTurnTest {
                 .containsExactlyElementsOf(
                     selected.stream().map(ChatAttachment::id).toList());
 
-        chat.regenerate(dad, conversationId, event -> {
-        });
-
-        assertThat(stub().received()).extracting(HermesRunCommand::input).containsExactly(input, input);
     }
 
 
@@ -693,13 +689,16 @@ class ChatAttachmentTurnTest {
 
 
     @Test
-    @DisplayName("다시 생성해도 같은 사진을 다시 싣는다")
+    @DisplayName("다시 시도해도 같은 사진을 다시 싣는다")
     void regenerationEmbedsSameImagesAgain() throws IOException {
         Long conversationId = freshRoom(dad).id();
         ChatAttachment photo = uploadPng(dad, conversationId, "a.png", png(8, 6));
-        chat.send(dad, conversationId, "봐 줘", null, List.of(photo.id()));
+        stub().willReturn(new HermesRunResult("failed", "sess-1", "failed", "", null, null, "failed", TokenUsage.empty()));
+        assertThatThrownBy(() -> chat.send(dad, conversationId, "봐 줘", null, List.of(photo.id())))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_RUN_FAILED));
+        stub().willReturn(HermesRunResult.of("retry", "sess-1", "completed", "봤어요", "m", "p", TokenUsage.empty()));
 
-        chat.regenerate(dad, conversationId, event -> {
+        chat.retryQuestion(dad, conversationId, event -> {
         });
 
         List<HermesRunCommand> received = stub().received();
@@ -919,17 +918,19 @@ class ChatAttachmentTurnTest {
 
 
     @Test
-    @DisplayName("사진을 보낸 뒤 에이전트 주인이 바뀌면 다시 생성도 거절한다")
+    @DisplayName("사진을 보낸 뒤 에이전트 주인이 바뀌면 다시 시도도 거절한다")
     void regenerationRejectsAttachmentOwnerMismatch() {
         Long conversationId = freshRoom(dad).id();
         ChatAttachment photo = upload(dad, conversationId, "a.png");
-        chat.send(dad, conversationId, "사진 봐", null, List.of(photo.id()));
+        stub().willReturn(new HermesRunResult("failed", "sess-1", "failed", "", null, null, "failed", TokenUsage.empty()));
+        assertThatThrownBy(() -> chat.send(dad, conversationId, "사진 봐", null, List.of(photo.id())))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_RUN_FAILED));
         Agent changed = agents.findByCode("dad").orElseThrow();
         CurrentUser mom = member("mom@example.com");
         changed.changeAccess(true, AgentVisibility.PRIVATE, mom.id());
         agents.save(changed);
 
-        assertRejected(() -> chat.regenerate(dad, conversationId, event -> {
+        assertRejected(() -> chat.retryQuestion(dad, conversationId, event -> {
         }));
 
         assertThat(stub().received()).hasSize(1);

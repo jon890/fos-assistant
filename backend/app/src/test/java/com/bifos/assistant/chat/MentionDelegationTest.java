@@ -148,8 +148,8 @@ class MentionDelegationTest {
             .containsOnlyKeys(question.id())
             .containsEntry(question.id(), new DelegationLine(mentionId, null, ExecutionStatus.SUCCEEDED, label));
         assertThat(marks.answers()).containsOnlyKeys(mentionId);
-        assertRejected(() -> chat.regenerate(dad, conversationId, event -> {
-        }), ErrorCode.VALIDATION_FAILED);
+        assertRejected(() -> chat.retryQuestion(dad, conversationId, event -> {
+        }), ErrorCode.MESSAGE_NOT_LATEST);
 
         chat.send(dad, conversationId, "그중 제일 싼 걸로", null);
 

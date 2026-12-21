@@ -16,7 +16,7 @@ class ChatTurnQuestionTest {
     void passesQuestionOnlyForUserTurns() {
         assertThat(ChatTurnRunner.questionOf(new TurnIntent.Fresh(), "타이어 언제 갈았지")).isEqualTo("타이어 언제 갈았지");
         assertThat(ChatTurnRunner.questionOf(new TurnIntent.Fresh(List.of(1L, 2L)), "합친 글")).isEqualTo("합친 글");
-        assertThat(ChatTurnRunner.questionOf(new TurnIntent.Regenerate(null, null), "다시 묻는 글")).isEqualTo("다시 묻는 글");
+        assertThat(ChatTurnRunner.questionOf(new TurnIntent.RetryQuestion(null), "다시 묻는 글")).isEqualTo("다시 묻는 글");
         assertThat(ChatTurnRunner.questionOf(new TurnIntent.Scheduled("예약 작업"), "예약 지시")).isNull();
         assertThat(ChatTurnRunner.questionOf(new TurnIntent.DelegationResults(new DeliveryAttemptRef(1L, 1), false, List.of()), "결과 전달")).isNull();
         assertThat(ChatTurnRunner.questionOf(new TurnIntent.ProactiveCheck(null), "살펴보기")).isNull();
@@ -56,6 +56,6 @@ class ChatTurnQuestionTest {
         assertThat(TurnIntent.unattended(new TurnIntent.DelegationResults(attempt, false, List.of()))).isFalse();
         assertThat(TurnIntent.unattended(new TurnIntent.DelegationResults(attempt, true, List.of(), false))).isFalse();
         assertThat(TurnIntent.unattended(new TurnIntent.Fresh())).isFalse();
-        assertThat(TurnIntent.unattended(new TurnIntent.Regenerate(null, null))).isFalse();
+        assertThat(TurnIntent.unattended(new TurnIntent.RetryQuestion(null))).isFalse();
     }
 }

@@ -140,7 +140,7 @@ Control Plane 이 응답에서 빼고, 화면도 받은 것을 그대로 그리�
 
 | 오류 코드 | 화면이 하는 일 |
 | --- | --- |
-| `CONVERSATION_BUSY` | 글만 보낸 것이면 대기 메시지로 다시 넣는다. 사진이 붙었거나 다시 생성이면 끝난 뒤에 다시 보내게 하고 쓴 문장을 입력창에 되돌린다 |
+| `CONVERSATION_BUSY` | 글만 보낸 것이면 대기 메시지로 다시 넣는다. 사진이 붙은 글은 끝난 뒤에 다시 보내게 하고 쓴 문장을 입력창에 되돌린다. 답 없는 질문의 다시 시도는 실행이 끝난 뒤 다시 누른다 |
 | `USER_BUSY` | 쓴 문장을 입력창에 되돌리고 대기 메시지로 넣지 않는다. 대기 메시지 turn 이면 대기 줄이 멈춘 채 남는다 |
 | `PROVIDER_BLOCKED`, `PENDING_QUEUE_FULL` | 쓴 문장을 입력창에 되돌린다. `PROVIDER_BLOCKED` 는 다른 모델을 고르게 한다 |
 | `EXECUTION_NOT_RUNNING` | 알리지 않고 곧 올 끝 사건을 기다린다 |
@@ -312,7 +312,7 @@ Control Plane 은 실행 결과를 조회로 기다릴 때(`awaitCompletion`) �
 
 | 실행 | 결과 조회 한도 | 까닭 |
 | --- | --- | --- |
-| 사람이 보낸 대화 turn(보내기, 다시 생성, 스킬 커맨드, 대기 메시지 turn) | `hermes.run-timeout` | 사람이 화면 앞에서 답을 기다린다 |
+| 사람이 보낸 대화 turn(보내기, 다시 시도, 스킬 커맨드, 대기 메시지 turn) | `hermes.run-timeout` | 사람이 화면 앞에서 답을 기다린다 |
 | 위임 결과와 플러그인 결과의 자동 turn, 결과 다시 전달 | `hermes.run-timeout` | 도착한 결과를 정리해 전하는 turn 이다 |
 | 먼저 살펴보기 | `hermes.run-timeout` | 그보다 짧은 `assistant.proactive-check.max-duration` 이 먼저 끊는다 |
 | 배포 뒤 확인과 평가, 대화방 요약, 추천 질문 | `hermes.run-timeout` | 보내기와 같은 경로이거나 짧게 끝나야 하는 일이다 |
@@ -343,7 +343,7 @@ Control Plane 은 실행 결과를 조회로 기다릴 때(`awaitCompletion`) �
 
 | 자리의 종류 | 진입점 |
 | --- | --- |
-| turn 자리 | 보내기, 다시 생성, 결과 다시 전달, 스킬 커맨드, 대기 메시지 turn, 위임 결과와 플러그인 결과의 자동 turn, 먼저 살펴보기 |
+| turn 자리 | 보내기, 다시 시도, 결과 다시 전달, 스킬 커맨드, 대기 메시지 turn, 위임 결과와 플러그인 결과의 자동 turn, 먼저 살펴보기 |
 | turn 자리, 한도를 보지 않는다 | 기동 정리(`RestartReconciler`)가 다시 잡은 대화 turn |
 | 실행 줄 | 흐름의 Researcher, Engineer, Synthesizer, `agent_delegate` 로 맡긴 자식, 도는 실행 안에서 부르는 로그인 화면 판단(`CHILD`, [대화 안 로그인 설계](../../browser/in-chat-login/design.md) 의 "PR8 판단 호출") |
 | 실행 줄, 백그라운드 | 추천 질문, 실행이 끝난 뒤 로그인 카드가 부르는 로그인 화면 판단 |
@@ -450,7 +450,7 @@ Control Plane 이 제출하지 않는 실행(Hermes native 하위 에이전트, 
 | 경로 | 한도에 닿으면 | 사용자가 보는 것 |
 | --- | --- | --- |
 | 보내기 | 질문을 저장하기 전에 409 `USER_BUSY`. 스트림이면 `started` 전에 `error` 사건이다. 새 대화로 보낸 것이면 대화도 남기지 않는다. 새 대화를 저장한 뒤 잠금을 열 때 거절되면 방금 만든 빈 대화를 지우고, 지우다 실패하면 경고 로그만 남고 빈 대화가 목록에 남는다 | 쓴 글이 입력창에 돌아오고, 진행 중인 작업이 끝난 뒤 다시 보내라는 안내가 보인다 |
-| 다시 생성 | `started` 전에 `USER_BUSY` | 같은 안내가 보인다 |
+| 다시 시도 | `started` 전에 `USER_BUSY` | 같은 안내가 보인다 |
 | 먼저 살펴보기 | 202 를 돌려주기 전에 409 `USER_BUSY`. 이번 요청이 만든 점검 대화는 지운다 | 단추 옆에 다시 누르라는 안내가 보인다 |
 | 대기 메시지 turn | 대기 글을 빼지 않고 그 대화의 대기 줄을 멈춘 뒤 대화 단위 SSE 로 `USER_BUSY` 를 보낸다 | 멈춘 대기 줄과 안내가 보인다. 사용자가 "보내기" 로 다시 보낸다 |
 | 위임 결과 자동 turn | 결과를 전했다고 적지 않는다. `DelegationWakeService.FAILURE_BACKOFF` 뒤 다시 시도하고, 연속 거절이 `MAX_BUSY_RETRIES` 를 넘으면 `LONG_BUSY_RETRY` 간격으로 늦춘다. 한 대화에 걸린 예약은 하나뿐이다 | 결과는 자리가 난 뒤의 turn 에 전해진다 |

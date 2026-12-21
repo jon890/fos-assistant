@@ -288,6 +288,7 @@ public class ChatMessage {
     }
 
 
+    /** 과거 다시 생성으로 쌓인 답의 이력을 검사할 때 쓰는 생성자다. */
     public static ChatMessage regeneratedAnswer(
         Long conversationId, String content, Long executionId, Long replacesMessageId, Instant now) {
         return new ChatMessage(
