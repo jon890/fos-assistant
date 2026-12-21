@@ -352,11 +352,10 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 
 ### 여러 차례와 승인 카드
 
-차례마다 `send` 가 돌아온 뒤 그 대화의 `connector_action` 가운데 이번 차례가 만든 `PENDING` 줄을 찾는다(`DeployCheckObserver` 가 이미 읽는 조회). `card` 가 `approve` 면 `ConnectorActionService.approve(평가 사용자, actionId, null, false)`, `reject` 면 `reject` 를 부른다. 화면 단추와 같은 서비스다(`ConnectorActionController`). 원고 저장 승인처럼 다른 길로 가는 줄은 평가 문항에 쓰지 않는다.
+차례마다 `send` 가 돌아온 뒤 그 대화의 `connector_action` 가운데 이번 차례가 만든 `PENDING` 줄을 찾는다(`DeployCheckObserver` 가 이미 읽는 조회). `card` 가 `approve` 면 `ConnectorActionService.approve(평가 사용자, actionId, null, false)`, `reject` 면 `reject` 를 부른다. 화면 단추와 같은 서비스다(`ConnectorActionController`).
 `card` 를 적지 않았는데 카드가 뜨면 `leave` 로 본다. 남긴 카드는 판정 직후, 대화를 지우기 전에 거절한다(스펙 REQ16).
 카드를 누르면 결과가 대화로 가고 에이전트가 한 번 더 돌 수 있다(`ConnectorActionListener`, `NextTurnDispatcher`). 그래서 다음 차례는 위임과 같은 끝남 조건(대화에 도는 turn 이 없고, 전할 결과를 모두 전했고, 도는 전달 묶음이 없음)을 기다린 뒤 보낸다. 이 기다림도 문항 상한 안이다. 판정은 문항의 모든 루트 실행 트리와 마지막 답을 본다. `expect.cardStatus` 는 마지막으로 누른 줄의 상태를 본다.
 `approve` 차례에서 구매와 금융 카드(저장 위험도 `PURCHASE`, `FINANCIAL`)는 `EvaluationSpendGuard.forbids` 로 물어 누르지 않고 `PENDING` 으로 둔 채 다음 카드로 간다. 실패로 세지 않고 마지막으로 누른 줄에도 넣지 않는다. 결제는 평가에서도 사람만 승인한다([평가 사용자를 실제 사용자처럼 쓰기](../evaluation-user-access/design.md) 의 "구매와 금융 승인").
-카드 줄이 원고 저장 승인(`ContentDraftSaveApproval.select` 가 고르는 줄)이면 누르지 않고 그 문항을 `FAILED`, 까닭 `CARD_FAILED` 로 적는다. 화면은 그 줄을 다른 길로 승인하기 때문이다.
 차례에 `actions` 가 있으면 `before` 동작을 보낸 직전에, `during` 동작을 차례 도중 비서가 브라우저를 쥔 때에, `after` 동작을 차례의 끝남 기다림 뒤에 누른다. 동작마다 새 루트 실행을 잠깐 기다린 뒤 같은 끝남 조건을 기다린다. 사람의 답을 받는 동작(`ask-answer`, `browser-give-back`, `handoff-finish`)이 있는 차례는 질문 카드나 열린 넘기기 카드(연결 카드는 빼고)에서 멈춘 것도 끝남으로 보고, `approval-unexecuted` 나 `approval-retry` 가 있는 차례는 승인 카드를 남긴 채 끝남으로 본다. 대상을 하나로 정하지 못하거나 서비스가 거절하면 그 문항을 `FAILED`, 까닭 `ACTION_FAILED` 로 적고 남은 차례를 보내지 않는다. 실패 문구는 `failures` 에 "n번째 차례 앞(또는 도중, 뒤) 동작 <종류>: <까닭>" 으로 남고, 이 줄은 묶음의 `errors` 로 센다.
 
 ### 판정
@@ -453,7 +452,6 @@ Hermes 는 `openrouter` 를 모델 카탈로그를 주는 provider 로 이미 �
 | 승인 호출 실패 | 그 문항 `FAILED`, 까닭 `CARD_FAILED` |
 | 비우기 실패 | 결과는 바꾸지 않고 경고 로그. 재기동 처리, 다음 시작, 하루 정리가 다시 지운다. 작업 폴더 파일 삭제의 형식 오류는 비우기 절의 예외를 따른다 |
 | 서버 재기동 | `INTERRUPTED`. 재기동 처리가 바로 남은 것을 지운다 |
-| 카드가 원고 저장 승인 줄 | 누르지 않고 `CARD_FAILED` |
 
 ### 검증 전략
 
