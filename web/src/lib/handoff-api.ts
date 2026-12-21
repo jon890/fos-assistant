@@ -14,6 +14,7 @@ import type { SubtaskSteps } from "@/lib/work-report";
 export const readHandoffs = (conversationId: string) =>
   callConnectorApi<Handoff[]>(
     `/api/chat/conversations/${conversationId}/handoffs`,
+    { method: "GET", headers: { "X-Include-Login-Results": "true" } },
   );
 
 /** 넘기기 카드 하나를 닫는다. 답이 단추의 글을 보낼지 정한다(`handoffCloseSends`). */
@@ -108,7 +109,7 @@ export const readSubtaskSteps = (
     `/api/chat/conversations/${conversationId}/works/${workId}/subtasks/${subtaskId}/steps${last === undefined ? "" : `?last=${last}`}`,
   );
 
-/** 계획 카드의 「이대로 시작」 이다. 답은 바뀐 일 카드다(`docs/features/agent/plan-preview/design.md` 의 「시작하기」). */
+/** 계획 카드의 시작 단추(「조건 보내기」, 「진행하기」)다. 답은 바뀐 일 카드다(`docs/features/agent/plan-preview/design.md` 의 「시작하기」). */
 export const startWorkPlan = (
   conversationId: string,
   workId: number,

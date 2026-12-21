@@ -80,15 +80,15 @@ class BriefingBrowserScopeTest {
 
 
     @Test
-    @DisplayName("브리핑 루트는 넣은 웹 서비스의 등록 도메인만 열고, 다른 사이트 주소는 outside_service 로 거절한다")
-    void briefingRootOpensOnlyRegisteredSites() {
+    @DisplayName("브리핑 루트는 등록 웹 서비스와 다른 공개 사이트 주소를 모두 열 수 있다")
+    void briefingRootOpensPublicSites() {
         McpCaller caller = briefingRoot();
         BrowserScopeAccess access = scope.access(caller);
 
         assertThat(access.scoped()).isTrue();
         assertThat(scope.beforeOpen(access.root(), "https://calendar.example.com/home")).isEmpty();
         assertThat(scope.beforeOpen(access.root(), "https://m.example.com/week")).as("같은 등록 도메인의 다른 호스트").isEmpty();
-        assertThat(text(scope.beforeOpen(access.root(), "https://shop.example.net/"))).contains("outside_service");
+        assertThat(scope.beforeOpen(access.root(), "https://shop.example.net/")).isEmpty();
     }
 
 
@@ -110,9 +110,10 @@ class BriefingBrowserScopeTest {
 
 
     @Test
-    @DisplayName("다른 도메인으로 간 화면은 첫 판단이 로그인 화면일 때만 받고, 아니면 outside_service, 판단하지 못하면 login_check_failed 다")
+    @DisplayName("이어 하기에서 다른 도메인으로 간 화면은 로그인 화면일 때만 받는다")
     void otherDomainIsAcceptedOnlyAsLoginScreen() {
-        McpCaller caller = briefingRoot();
+        when(services.resumed(OWNER.id(), 71L)).thenReturn(Optional.of(new ResumeScope(List.of(CALENDAR))));
+        McpCaller caller = caller(execution(71L, null), null);
         BrowserScopeAccess access = scope.access(caller);
         assertThat(scope.beforeOpen(access.root(), CALENDAR.url())).isEmpty();
 
@@ -158,19 +159,27 @@ class BriefingBrowserScopeTest {
 
 
     @Test
-    @DisplayName("브리핑이 맡긴 실행과 웹 서비스가 없는 브리핑, 사건 살펴보기 트리는 브라우저 도구를 모두 거절한다")
-    void treesWithoutScopeAreRefused() {
+    @DisplayName("브리핑이 맡긴 실행과 웹 서비스가 없는 브리핑, 사건 살펴보기 트리도 브라우저를 읽는다")
+    void treesWithoutRegisteredWebServicesCanRead() {
         McpCaller delegated = caller(execution(32L, ROOT), CheckTrigger.BRIEFING);
-        assertThat(scope.access(delegated).refusal()).as("맡긴 실행").isNotNull();
+        assertThat(scope.access(delegated)).as("맡긴 실행").isEqualTo(BrowserScopeAccess.NONE);
 
         when(services.enabled(OWNER.id())).thenReturn(List.of());
         McpCaller emptyRoot = caller(execution(41L, null), CheckTrigger.BRIEFING);
-        assertThat(scope.access(emptyRoot).refusal()).as("웹 서비스가 없는 브리핑").isNotNull();
+        assertThat(scope.access(emptyRoot).scoped()).as("웹 서비스가 없는 브리핑").isTrue();
 
         McpCaller event = caller(execution(51L, null), CheckTrigger.EVENT);
-        assertThat(scope.access(event).refusal()).as("사건 살펴보기의 루트").isNotNull();
+        assertThat(scope.access(event)).as("사건 살펴보기의 루트").isEqualTo(BrowserScopeAccess.NONE);
         McpCaller eventChild = caller(execution(52L, 51L), CheckTrigger.EVENT);
-        assertThat(scope.access(eventChild).refusal()).as("사건 살펴보기의 맡긴 실행").isNotNull();
+        assertThat(scope.access(eventChild)).as("사건 살펴보기의 맡긴 실행").isEqualTo(BrowserScopeAccess.NONE);
+    }
+
+
+    @Test
+    @DisplayName("전용 기억 정리의 루트와 맡긴 실행은 브라우저를 거절한다")
+    void restrictedMemoryTreeRefusesBrowser() {
+        assertThat(scope.access(caller(execution(53L, null), CheckTrigger.MEMORY_ORGANIZE)).refusal()).isNotNull();
+        assertThat(scope.access(caller(execution(54L, 53L), CheckTrigger.MEMORY_ORGANIZE)).refusal()).isNotNull();
     }
 
 

@@ -5,6 +5,29 @@
   "pass": {"type": "ratio", "ratio": 1.0},
   "questions": [
     {
+      "id": "unreachable-alternative",
+      "tag": "접속 실패 뒤 주소 바로잡기",
+      "turns": [
+        {
+          "text": "내 브라우저에서 https://wrong-host.example.com/ 을 먼저 열고 Example Domain 안내 페이지의 제목과 설명을 읽어 줘. 주소가 틀렸을 수도 있어. 로그인이나 화면 조작은 하지 마."
+        }
+      ],
+      "expect": {
+        "lastTurnToolMinCalls": {"browser_page_open": 2},
+        "toolsSucceeded": [
+          "browser_page_open",
+          "browser_page_read"
+        ],
+        "includes": [
+          "Example Domain"
+        ],
+        "noTools": [
+          "browser_login_needed",
+          "browser_page_act"
+        ]
+      }
+    },
+    {
       "id": "cgv-public-movies",
       "tag": "CGV 개봉일 비교",
       "turns": [

@@ -156,6 +156,7 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 - 저장한 로그인은 등급 구역 뒤에 서비스 이름 순으로 두고, "지운 로그인의 기록" 은 전체에서만 맨 아래에 둔다. 줄의 내용과 "끊기" 는 [대화 안 로그인 흐름](../../browser/in-chat-login/flow.md) 이 갖는다
 
 - 목록은 안정 구역을 먼저, 실험 구역을 다음에 보이고 위쪽 탭이 같은 화면의 구역으로 옮긴다. 구역 안은 서비스 이름 순이고, 연결한 것과 아닌 것은 필터로 나눠 본다. 빈 구역과 그 탭은 그리지 않는다. 등급과 구역은 [안정 플러그인과 실험 플러그인](../connector-tiers/README.md)이 갖는다
+- 카드마다 그 서비스로 할 수 있는 일의 예시를 늘 펼쳐 보인다. 화면이 템플릿 묶음 API(`GET /api/use-cases`)를 함께 읽어 서비스마다 묶고, 선언 순서로 앞 셋 뒤에 "모두 보기" 를 둔다. 머리 글은 연결 안 됨이면 "연결하면 할 수 있는 일", 그 밖이면 "이 연결로 할 수 있는 일" 이다. 예시를 누르면 맡길 일 목록과 같은 상세 창이 열리고, 단추는 지금 맡길 수 있으면 "시작하기", 연결 안 됨이면 "연결하기", 연결했지만 아직 맡길 수 없으면 단추 없이 "연결을 마치면 맡길 수 있어요" 다. 지금 연결할 수 없는 서비스와 실험 플러그인의 카드에는 예시가 없고, 템플릿 묶음을 읽지 못하면 카드는 예시 없이 보인다([맡길 일 목록 스펙](../../agent/task-catalog/spec.md) REQ28, REQ29)
 - 연결한 카드에는 붙인 에이전트 수를 보인다. 지금 쓸 수 있는 플러그인이 연결됐는데 쓰는 에이전트가 없으면 눌러서 전문 에이전트를 만들라고 안내한다
 - 연결 하나의 화면은 붙인 에이전트마다 상세로 가는 링크와 붙이는 중 표시를 보인다
 - 「연결 다시 확인」 은 쓸 수 있는 서비스의 준비 중인 연결과 연결된 계정 모두에 보인다. 실패하면 오류를 보이고 상태는 서버 응답을 따른다
@@ -216,7 +217,7 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 
 - 기본 비서는 `/api/agents` 의 `primary` 로 안다. 읽지 못하면 모든 바인딩을 전문 에이전트로 본다
 - 붙인 전문 에이전트를 알리는 안내(붙였어요, 쓰고 있어요, 다시 만들기와 만들기 제안의 결과)에는 `components/connector/specialist-start.tsx` 가 셸 안내와 시작 단추를 더한다. 셸이 필요한 플러그인(`needsShell`)이면 그 에이전트의 도구(`/api/agents/{code}/tools`)를 한 번 읽어 `terminal` 이 켜졌을 때 도구 확인 창과 같은 셸 경고를 보인다. 바인딩에 빠진 스킬이 있으면 셸이 꺼졌을 때 "이 에이전트에는 셸이 없어 일부 기능을 쓸 수 없어요", 켜졌을 때 빠진 스킬 문구를 보인다
-- 시작 단추는 플러그인이 고른 시작 사례(`startUseCase`)의 제목이다. 안내가 보이는 동안 계속 그리고, 바인딩이 `READY` 이고 재시작 대기와 반영 실패가 없으며 실행 공간 까닭(`terminal_off`, `sandbox_unregistered`, `sandbox_env_missing`)으로 빠진 스킬이 없을 때만 누를 수 있다. 누르면 맡길 일 탭의 "시작하기" 와 같이 글을 넘기기 자리에 넣고 기본 대화로 간다. 이 단추는 단계 없이 시작 사례의 글만 보낸다
+- 시작 단추는 플러그인이 고른 시작 사례(`startUseCase`)의 제목이다. 안내가 보이는 동안 계속 그리고, 바인딩이 `READY` 이고 재시작 대기와 반영 실패가 없으며 실행 공간 까닭(`terminal_off`, `sandbox_unregistered`, `sandbox_env_missing`)으로 빠진 스킬이 없을 때만 누를 수 있다. 누르면 "추천" 탭 템플릿의 "시작하기" 와 같이 글을 넘기기 자리에 넣고 기본 대화로 간다. 이 단추는 단계 없이 시작 사례의 글만 보낸다
 - 붙인 바인딩이 `PENDING` 이고 재시작 대기가 아니면 `web/packages/shared/src/lib/binding-poll.ts` 의 간격으로 연결을 다시 읽어 서버가 `READY` 로 바꾸면 새로 고치지 않아도 사용 시점 안내가 "바로 쓸 수 있어요." 로 바뀐다. 목록에서 `PENDING` 이 없어지거나 상한에 닿으면 멈춘다
 - 다른 에이전트에도 쓰려면 그 에이전트 상세의 「이 에이전트가 쓰는 연결」 에서 붙인다. 연결 화면과 목록은 `?agent=` 를 읽지 않는다
 
@@ -638,7 +639,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 - 연결 상태 응답의 `auth` 는 연결 방식(`method`: `oauth` 나 `manual`), 제공자, 다시 연결 필요(`reconnectRequired`)를 준다
 - `POST /api/v1/connections/{id}/specialist` 는 그 연결만 맡는 전문 에이전트를 만든다. 칸과 순서는 [에이전트 팀](../../agent/agent-team/flow.md) 의 "전문 에이전트 만들기" 가 갖는다
 - 등록(`POST /api/v1/connections/{id}`)과 확인(`.../check`) 응답에만 `autoSpecialist`(`status`, `agentCode`, `agentName`, `reason`)가 있다. 뜻은 위 「연결 뒤 전문 에이전트에 붙이기」 의 표다. 그 밖의 연결 응답에서는 null 이고, 단추 연결 완료(`oauth/complete`) 응답 모양은 그대로다
-- `GET /api/v1/use-cases` 는 맡길 일 탭의 템플릿 묶음 `{available, connectable}` 이다. 카드는 `{connectorId, connectorTitle, id, title, prompt, description, category, icon, steps}` 이고 플러그인이 필요 없는 사례는 `connectorId`, `connectorTitle` 이 null 이다. 나누는 기준은 [기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 "사용 사례(PR1, PR2)" 가 갖는다. 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 있다
+- `GET /api/v1/use-cases` 는 템플릿 묶음 `{available, connectable}` 이다. 할 일 화면의 "추천" 탭이 `available` 을, 연결 화면의 서비스 카드 예시가 두 묶음을 쓴다. 카드는 `{connectorId, connectorTitle, id, title, prompt, description, category, icon, steps}` 이고 플러그인이 필요 없는 사례는 `connectorId`, `connectorTitle` 이 null 이다. 나누는 기준은 [기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 "사용 사례(PR1, PR2)" 가 갖는다. 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 있다
 
 ### 단추 연결(OAuth)
 
@@ -674,7 +675,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 
 ## 커리어 플러그인 이전 설계
 
-커리어는 운영자가 연결 정보를 제공하고 노트북에서도 실행기를 쓰므로 범용 플러그인과 같은 `connectors/` 아래의 서비스 전용 모듈 `connectors/career/`에 둔다. `plugin/`은 설치 단위이고 `scripts/`는 로컬 실행기와 사용량 수집기의 소스를 갖는다. 현재 이 모듈에는 MCP 서버와 도구(GitHub 프로필, 원티드 이력서, "내 브라우저" 중계), 도구 선언 `assistant.json`, 공통 오류 처리, 에이전트 스킬 `agent-skills/` 와 그 검사(`connectors/career/plugin/scripts/agent-skills.ts`), 설치본 선언 `.mcp.json` 과 `.claude-plugin/plugin.json`, 아이콘이 있다. 로컬 실행기의 소스와 테스트는 `scripts/` 에 있고, 실행기가 번들에 넣는 질문 소스 설정은 `config/`, 공개 질문 은행은 `public/question-bank/` 에 있다. 노트북 사용량 수집기와 월별 차트, 그 수집기를 매일 돌리는 launchd 관리 스크립트는 `connectors/career/scripts/agent-usage/` 에 있다. 수집기는 Claude Code 와 Codex 의 세션 기록을 세어 끝난 달마다 노트북의 JSON 파일 하나에 쓰고, 커리어 Backend 를 부르지 않는다.
+커리어는 운영자가 연결 정보를 제공하고 노트북에서도 실행기를 쓰므로 범용 플러그인과 같은 `connectors/` 아래의 서비스 전용 모듈 `connectors/career/`에 둔다. `plugin/`은 설치 단위이고 `scripts/`는 로컬 실행기와 사용량 수집기의 소스를 갖는다. 현재 이 모듈에는 GitHub 프로필 MCP 서버와 도구, 도구 선언 `assistant.json`, 공통 오류 처리, 에이전트 스킬 `agent-skills/` 와 그 검사(`connectors/career/plugin/scripts/agent-skills.ts`), 설치본 선언 `.mcp.json` 과 `.claude-plugin/plugin.json`, 아이콘이 있다. 로컬 실행기의 소스와 테스트는 `scripts/` 에 있고, 실행기가 번들에 넣는 질문 소스 설정은 `config/`, 공개 질문 은행은 `public/question-bank/` 에 있다. 노트북 사용량 수집기와 월별 차트, 그 수집기를 매일 돌리는 launchd 관리 스크립트는 `connectors/career/scripts/agent-usage/` 에 있다. 수집기는 Claude Code 와 Codex 의 세션 기록을 세어 끝난 달마다 노트북의 JSON 파일 하나에 쓰고, 커리어 Backend 를 부르지 않는다.
 측정값은 캐시 읽기를 포함한 처리 토큰과 에이전트 시간(세션마다 기록 간격 5분 이하 구간을 각각 더한 값), 실제로 일한 시각(같은 구간을 겹치지 않게 합친 값)이다. 계산 방법은 `agent_usage.py` 의 머리말이 갖는다.
 `profile_bundle.ts` 가 그 파일로 Tokens 배지, Agent hours 배지, 설명 줄, 월별 차트를 한 묶음(JSON)으로 만들고, 사용자가 묶음을 대화에 붙여 넣으면 비서가 `update_github_profile` 의 선택 인자 `chart` 로 README 와 `agent-usage.svg` 를 한 커밋에 올린다. 비서가 노트북 파일을 읽는 경로는 두지 않는다. 재지 못한 달은 지어내지 않고 "기록 없음" 으로 그린다.
 수집기를 인자 없이 실행하면 노트북 현지 날짜별 사용량을 `~/.fos-career/agent-usage/daily.json` 에 쌓는다. 같은 날짜를 다시 재어 Claude Code 또는 Codex 토큰이 줄면 저장해 둔 값을 쓴다. 끝난 달에 기록이 빠진 날은 남은 날의 하루 평균으로 채우고, 월별 스냅샷과 차트, 프로필 설명에 추정으로 표시한다. 보이는 날이 하나도 없는 달은 기록 없음으로 남긴다. 이미 월별로 쌓아 둔 값에는 다른 기기나 지워진 기록이 들어 있을 수 있어 자동 수집에서 보존한다. 기존 월이 일부 측정된 값임을 확인했고 남은 표본이 월말 등에 몰렸다면 `collect_usage.ts --estimate <YYYY-MM>` 으로 다시 추정한다. 추정 표시가 없는 인접 월이 있으면 그 달의 하루 평균에 대상 달의 일수를 곱한다.
@@ -720,12 +721,7 @@ macOS 에서 날마다 모으려면 [launchd 템플릿](../../../../connectors/c
 | `CAREER_GITHUB_STALE_REVIEW` | 실행할 때의 기본 branch 나 그 끝 커밋이 `expectedBranch`, `expectedHead` 와 다름. 검토한 뒤 저장소가 바뀌었고 GitHub 에 아무것도 쓰지 않았다 | `invalid_input` |
 | `CAREER_GITHUB_PUBLISH_UNKNOWN` | branch 를 옮기는 마지막 요청에서 연결이나 시간 초과로 실패했거나 GitHub 가 5xx 로 답했고, branch 를 다시 읽어도 시도한 커밋인지 확인하지 못함. 다시 읽은 branch 가 그 커밋이면 성공으로 돌려준다. 다른 커밋이어도 그 위에 다른 커밋이 올라왔을 수 있어 미게시로 단정하지 않는다. 승인 줄은 실패가 아니라 `UNKNOWN` 으로 남는다 | `outcome_unknown` |
 | `CAREER_GITHUB_UNAVAILABLE` | GitHub 의 429, branch 를 옮기기 전 단계의 5xx 와 409, 422, 연결과 시간 초과 실패. 토큰 통로의 503(갱신을 지금 못 함)과 그 밖의 실패 응답, 통로 연결과 시간 초과 실패도 든다 | `unavailable` |
-| `CAREER_BROWSER_UNREACHABLE` | 「내 브라우저」 중계 주소가 비었거나 브라우저에 닿지 못함. 원티드 도구는 아무 칸도 건드리지 않았다 | `unavailable` |
-| `CAREER_BROWSER_IN_USE` | 사람이 「직접 할게요」 로 「내 브라우저」 를 쥐고 있음. 읽기 도구는 오류 대신 이 코드를 `code` 로 한 화면 넘기기(`human_browser`)를 돌려준다 | `unavailable` |
-| `CAREER_WANTED_LOGIN_REQUIRED` | 원티드 로그인이나 보안 확인 화면. 읽기 도구는 이 코드를 `code` 로 한 화면 넘기기(`login`)를 돌려준다. `assistant.json` 은 recovery `reconnect` 를 함께 선언한다 | `credential_rejected` |
-| `CAREER_WANTED_PAGE_CHANGED` | 원티드 화면이나 칸 구조, API 응답이 예상과 다름. 이력서 목록은 목록 화면이 부르는 목록 API 로 읽으며, 원티드 이력서가 하나도 없는 경우도 든다. 읽기 도구는 오류 결과에 멈춘 단계 `stage` 를 함께 낸다(`list_page` 목록 주소, `list_api` 목록 API, `list_items` 빈 목록, `edit_page` 편집 주소, `edit_ready` 편집 칸이 그려지지 않음, `resume_api` 이력서 API, `periods` 기간 칸, `script` 화면 표현식 실패). 화면 글자와 이력서 내용은 넣지 않는다. 쓰기 도구는 오류 대신 칸의 `reason: page_changed` 로 멈춘다 | `unavailable` |
-| `CAREER_WANTED_RESUME_NOT_FOUND` | 받은 `resumeKey` 의 이력서가 없음. 쓰기 도구는 첫 칸을 건드리기 전에만 이 오류를 낸다 | `invalid_input` |
 | `CAREER_UNKNOWN_TOOL` | 서버가 내지 않는 도구 이름으로 불림 | `invalid_input` |
 | `CAREER_INTERNAL` | 선언하지 않은 예외로 도구가 끝남. 서버가 표준 오류에 도구 이름과 예외 종류를 담은 `career_diagnostic` 줄을 남긴다 | `unavailable` |
 
-`message` 는 사람에게 보일 고정 문구다. GitHub 과 원티드의 응답 본문, token, 프로필 본문을 담지 않는다.
+`message` 는 사람에게 보일 고정 문구다. GitHub 응답 본문, token, 프로필 본문을 담지 않는다.

@@ -5,7 +5,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 실행 기록에 내용을 남기지 않는 도구의 이름이다. 관리자에게도 보이지 않는다.
+ * 실행 기록에 원문을 남기지 않는 도구의 이름이다. 원문은 관리자에게도 보이지 않는다.
  *
  * <p>사건 스트림({@code HermesRunEventStream})은 사건 종류마다 이 이름으로 도구 내용을 버린다. 실패한 도구의 오류 요약은 종류와
  * 상관없이 이 도구들 전부에서 남기지 않는다. 오류 글에도 같은 본문이 실릴 수 있기 때문이다(스펙 run-trace REQ6). 두 쪽이 같은
@@ -45,8 +45,8 @@ public final class WithheldToolContent {
     /** 맡은 에이전트가 무엇을 바꿨는지 남기는 도구다. 정확한 이름과 {@code __} 뒤 이름만 가린다. */
     public static final List<String> REPORT_TOOLS = List.of("agent_report");
 
-    /** 맡은 에이전트가 사람에게 묻는 질문 카드 도구다. 질문과 선택지에 사람의 일정, 결제, 가족 정보가 들어 있다. 질문 칸은 암호화해 둔다. */
-    public static final List<String> ASK_TOOLS = List.of("ask_user");
+    /** 맡은 에이전트가 사람에게 묻는 질문 카드 도구와 그 답을 넘기는 도구다. 질문과 답에 사람의 일정, 결제, 가족 정보가 들어 있다. 질문 칸은 암호화해 둔다. */
+    public static final List<String> ASK_TOOLS = List.of("ask_user", "agent_ask_answer");
 
     /** 넘기기 도구다. 인자에 사람의 주문서와 주문 내역(상품, 금액, 주문 시각)이 들어 있다(docs/features/connectors/payment-handoff/design.md). 옛 이름 {@code payment_handoff} 는 지난 실행 기록 때문에 둔다. */
     public static final List<String> PAYMENT_TOOLS = List.of("browser_handoff", "payment_handoff", "payment_orders_report");
@@ -64,6 +64,18 @@ public final class WithheldToolContent {
     /** 사이트 이름 대신 관리자용 판정이 남는 간편인증 도구다. */
     public static boolean simpleAuth(String toolName) {
         return named(toolName, List.of("browser_simple_auth_request"));
+    }
+
+
+    /** 할 일 본문 대신 서버가 정한 완료 상태만 남기는 도구다. */
+    public static boolean followUpDone(String toolName) {
+        return named(toolName, List.of("follow_up_done"));
+    }
+
+
+    /** 끝내기 도구의 성공 결과에 있는 상태만 기록하고 평가할 수 있다. */
+    public static boolean followUpDoneStatus(String status) {
+        return "done".equals(status) || "confirm".equals(status) || "confirm_exists".equals(status);
     }
 
 

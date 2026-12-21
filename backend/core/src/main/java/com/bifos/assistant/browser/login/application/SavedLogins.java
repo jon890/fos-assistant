@@ -314,20 +314,10 @@ public class SavedLogins implements BrowserStartupCookies {
             if (kind == SavedLoginEvent.USED) {
                 row.markUsed(now);
             }
-            if (reason == SavedLoginReason.WRONG_PASSWORD || reason == SavedLoginReason.SILENT_RETURN && row.status() == SavedLoginStatus.UNVERIFIED) {
-                // 글 없이 돌아온 값은 한 번도 로그인되지 않은 확인 안 됨 값만 다시 확인으로 바꾼다. 쓸 수 있던 값은 사이트의 일시 문제일 수 있다(스펙 DECISION116)
+            if (reason == SavedLoginReason.WRONG_PASSWORD) {
                 row.markRecheck();
             }
         });
-    }
-
-
-    /**
-     * 사람이 카드의 "다시 해 보기" 로 넣은 저장값이 글 없이 돌아왔다. 자동 로그인이 아니라 줄 상태와 상관없이 다시 확인으로 바꾼다(스펙 REQ39). 줄이 없으면 하지
-     * 않는다.
-     */
-    public void markRecheck(Long userId, String site) {
-        edit(userId, site, BrowserSavedLogin::markRecheck);
     }
 
 

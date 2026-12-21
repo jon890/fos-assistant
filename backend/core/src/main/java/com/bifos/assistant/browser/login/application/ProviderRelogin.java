@@ -38,7 +38,7 @@ import org.springframework.stereotype.Service;
 public class ProviderRelogin {
 
     /** 다음 방식을 해 보는 계정 단계의 끝이다. */
-    private static final Set<LoginStep> NEXT_STEPS = Set.of(LoginStep.WRONG, LoginStep.REJECTED, LoginStep.RETURNED);
+    private static final Set<LoginStep> NEXT_STEPS = Set.of(LoginStep.WRONG, LoginStep.REJECTED);
 
     private final BrowserLoginDriver driver;
     private final ProviderSteps steps;
@@ -110,6 +110,10 @@ public class ProviderRelogin {
             // 실제로 쓴 단추와 제공자 등록 도메인으로 사이트 줄의 방식을 갱신한다
             savedLogins.rememberProvider(userId, entry.site, entry.tab.loginHost(), entry.provider.method(entry.provider.accountTyped || entry.submits > 0));
             fill.reportKept(entry);
+            // 판단이 끝을 봤다. 사람이 가져가지 않았으면 일반 다시 로그인처럼 기억한 작업 주소로 돌아간다
+            if (!entry.taken.getAsBoolean() && !driver.resumeWork(userId, entry.tab)) {
+                log.info("provider relogin work page not resumed site={}", entry.site);
+            }
             logins.discard(entry);
             fill.record(userId, entry.site, SavedLoginEvent.USED, null);
             log.info("provider relogin finished site={}", entry.site);

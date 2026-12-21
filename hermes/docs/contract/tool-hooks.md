@@ -126,7 +126,7 @@ callback 안의 예외는 호출을 막지만, plugin 을 읽지 못했거나 di
 | run executor | API run 은 공유 thread pool 의 자리를 쥔다. hook 이 오래 기다리면 pool 과 run 한도가 준다 |
 
 제한을 넘긴 뒤에도 요청이 서버에 닿을 수 있으므로, hook 이 부르는 쪽은 같은 호출이 두 번 와도 줄이 하나여야 한다.
-fos-ctx 의 `transform_tool_result` 는 로그인 넘기기에서만 Control Plane 의 다시 로그인을 25초까지 기다린다. 사전 hook 의 플러그인 정책 질의도 상품 고르기 카드 도구(이름 대응의 `offer_tools`)에서만 25초까지 기다린다([구매 흐름 설계](../../../docs/features/connectors/purchase-flow/design.md) 의 "PR3 상품 고르기 카드"). 나머지 정책 질의는 3초다. 이 상한 아래에 두어야 같은 manager 의 hook 이 억제되지 않는다([대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 설계 DECISION10).
+fos-ctx 의 `transform_tool_result` 는 로그인 넘기기에서만 Control Plane 의 다시 로그인을 25초까지 기다린다. 사전 hook 의 플러그인 정책 질의도 상품 고르기 카드 도구(이름 대응의 `offer_tools`)에서만 25초까지 기다린다([구매 흐름 설계](../../../docs/features/connectors/purchase-flow/design.md) 의 "PR3 상품 고르기 카드"). 나머지 정책 질의는 시도마다 3초다. 연결 실패, 시간 초과, 5xx면 한 번 더 묻고 두 시도는 25초 기한을 공유한다. 결제 맥락이 필요한 도구와 이를 구분할 수 없는 옛 이름 대응 파일에서는 한 번만 묻는다. 이 상한 아래에 두어야 같은 manager 의 hook 이 억제되지 않는다([대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 설계 DECISION10).
 profile 둘의 callback 을 동시에 돌렸을 때 한쪽이 0.4초 걸리는 동안 다른 쪽은 기다리지 않았다.
 
 근거: [callback 차단과 시간 제한](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/plugins_dispatch.py#L209),
@@ -255,7 +255,7 @@ hook 이 `{"action": "approve", "message": "<사유>", "rule_key": "<키>"}` 를
 
 **v0.23.2 에서는 사람이 없는 실행에서 이 승인이 profile 설정으로 바로 정해진다.**
 `/v1/runs` 실행에 승인 알림 경로가 등록돼 있지 않으면 `_presence` 가 ask 문맥을 끄고, 관문(`_run_approval_gate`)이 `approvals.unattended_mode` 로 정한다. docker profile 은 그 값이 `approve` 라 사람 없이 통과한다.
-fos-ctx 는 `approve` 를 돌려주지 않는다. 같은 승인 절차를 쓰는 셸 위험 명령, 승인 경로 쓰기, `computer_use` 는 [`execute_code` 의 승인 판정](sandbox.md#execute_code-의-승인-판정)에 따라 fos-ctx 가 먼저 막는다.
+fos-ctx 는 `approve` 를 돌려주지 않는다. 같은 승인 절차를 쓰는 셸 위험 명령과 승인 경로 쓰기는 실행 공간 밖에서 막고, `computer_use` 는 항상 막는다. [`execute_code` 의 승인 판정](sandbox.md#execute_code-의-승인-판정)에 기준이 있다.
 
 근거: [approve directive](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/plugins.py#L1934),
 [임의 도구 승인 함수](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/tools/approval.py#L1095),
@@ -275,7 +275,7 @@ fos-ctx 는 `approve` 를 돌려주지 않는다. 같은 승인 절차를 쓰는
 - `fos-ctx` 1.5.0 을 올린 profile 에서 안전 목록 밖의 도구가 `tool-guard` 를 묻는지. gateway 로그의 `fos-ctx:` 줄과 Control Plane 의 "도구 호출을 막았다" 로그로 본다. Hermes 가 plugin 을 불러오지 못하면 판정 없이 나가고 설치 상태의 `tool_guard` 는 이것을 알지 못한다
 - 사건 실행에서 막는 판정이 실제로 한 번 나오는지(Control Plane 의 "도구 호출을 막았다" 로그)와 gateway 에 `FOS_CTX_POLICY_URL` 이 있는지. Hermes 와 Control Plane 사이가 새 경로를 열지 않아 404 를 내면 hook 은 다른 실패처럼 막는다
 - 사건 실행 트리에서 `execute_code` 안의 내장 도구 호출이 일어나지 않는지, 보통 대화의 `execute_code` 안 호출이 session 을 달고 와서 `code-exec:` 번호로 `tool-guard` 를 묻고 보통 대화에서 통과하는지
-- `fos-ctx` 1.11.0 을 올린 profile 에서 셸 위험 명령이 승인 시간을 기다리지 않고 "위험 명령으로 분류돼" 글로 바로 거절되는지
+- `fos-ctx` 1.34.0 부터 실행 공간 밖에서는 셸 위험 명령이 승인 시간을 기다리지 않고 바로 거절되고, Docker 실행 공간에서는 임시 폴더 삭제 명령이 도구 판정으로 넘어가는지
 - `file` toolset 없이 `vision` 만 켠 에이전트에서 `vision_analyze` 가 입력에 싣지 못한 사진의 사본 경로를 읽는지. 읽지 못하면 지난 메시지의 사진을 에이전트가 보지 못한다
 
 ### 승인 방식 `smart` 는 추론 모델에서 `manual` 과 같아진다

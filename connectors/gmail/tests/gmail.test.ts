@@ -93,7 +93,13 @@ describe("Gmail 기존 MCP 회귀", () => {
     );
     try {
       await withMcp(server, (client) =>
-        expectFailure(client, code, "get_profile"),
+        expectFailure(
+          client,
+          code,
+          "get_profile",
+          {},
+          status === 429 || status === 500,
+        ),
       );
     } finally {
       fake.stop();

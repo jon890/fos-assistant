@@ -54,6 +54,7 @@ public class McpServiceConnectTool {
     private final BriefingBrowserScope scope;
     private final BrowserToolSites toolSites;
     private final BrowserRunFrames runFrames;
+    private final McpBrowserRetries retries;
     private final McpBrowserTabDefinitions resources;
 
 
@@ -131,6 +132,13 @@ public class McpServiceConnectTool {
         if (notYourTurn.isPresent()) {
             return notYourTurn.get();
         }
+        Optional<Map<String, Object>> stopped = retries.browserStopped(caller);
+        if (stopped.isPresent()) {
+            return stopped.get();
+        }
+        if (!retries.awaitRetry(caller)) {
+            return unavailable();
+        }
         Map<String, Object> body;
         try {
             body = requests.connect(caller.user(), caller.originExecution().id(), request.url(), request.then(), access.canStart(caller));
@@ -143,9 +151,12 @@ public class McpServiceConnectTool {
             return unavailable();
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
-                access.post(caller, Reason.BROWSER_CAPACITY);
-                return McpToolService.jsonFailure(Map.of("status", "browser_capacity", "message", "브라우저를 켤 수 없어요. 잠시 뒤 다시 부탁해 주세요"),
-                    ToolFailureText.askUser("browser_capacity"));
+                var result = retries.retry(caller, "browser_capacity", "capacity", resources.text(BrowserToolText.BROWSER_CAPACITY_MESSAGE),
+                    "잠시 기다렸다가 같은 서비스 연결을 한 번만 다시 요청한다", true);
+                if (Boolean.TRUE.equals(result.get("isError"))) {
+                    access.post(caller, Reason.BROWSER_CAPACITY);
+                }
+                return result;
             }
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 return McpToolService.jsonFailure(Map.of("status", "human_held", "message", "사용자가 「직접 할게요」 로 브라우저를 쓰는 중이라 열지 않았다."),
@@ -276,7 +287,7 @@ public class McpServiceConnectTool {
         return Map.of("name", NAME, "description",
             "사용자가 서비스를 연결해 달라고 하면 이 도구로 연결을 시작한다. connector_list 에 있는 플러그인은 그 번호(connector_id)로 부르면 대화에 연결 카드를 띄운다"
                 + "(이미 연결돼 있으면 카드 없이 알린다). 목록에 없는 서비스(「TimeTree 연결해 줘」)는 그 서비스의 공식 웹 주소(url)로 부른다. url 과 connector_id 는 하나만 준다. "
-                + "연결과 함께 부탁한 일이 있으면(「연결하고 일정 보여 줘」) then 을 true 로 준다. 주소를 확실히 모르면 지어내지 말고 사용자에게 묻는다. "
+                + "연결과 함께 부탁한 일이 있으면(「연결하고 일정 보여 줘」) then 을 true 로 준다. 사용자 요청의 업체나 서비스와 주소가 맞는지 확인한다. 특히 어느 매장인지 확인하지 못했거나 공용 앱 주소만 찾았으면 이 도구를 부르지 않고 해당 매장의 공식 웹 주소를 먼저 묻는다. "
                 + "주소를 플러그인이 맡는 사이트면 브라우저를 열지 않고 그 플러그인의 연결 카드를 띄운다(connection_requested). 아니면 「내 브라우저」 화면에서 열어 로그인 화면이면 "
                 + "대화에 로그인 카드를 띄운다(login_requested). site_change_pending 이면 사용자가 사이트를 고를 때까지 기다린다. 로그인 화면이 아니면 not_login_page 를 주므로 지금 화면을 읽어 로그인 주소를 찾아 다시 부른다. "
                 + "아이디와 비밀번호를 묻거나 인자로 넣지 않는다. 사용자가 카드에서 넣는다. 카드가 떴으면 연결했다고 말하지 않는다. "

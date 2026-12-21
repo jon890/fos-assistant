@@ -3,7 +3,7 @@ import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 // 탭과 설정에서 여는 화면이 같은 머리 틀과 같은 안내를 쓰는지 본다(docs/features/chat/app-shell/spec.md 의 REQ19, REQ20).
 
-/** 대상 화면이다. 「외부 서비스 연결」 은 「연결」 곳, 나머지는 설정 틀에서 보인다. */
+/** 대상 화면이다. 「외부 서비스 연결」 은 「연결」 곳, 「할 일」 은 「할 일」 곳, 나머지는 설정 틀에서 보인다. */
 const SCREENS = [
   { url: "/agents", title: "에이전트", action: true, settings: true },
   {
@@ -12,7 +12,7 @@ const SCREENS = [
     action: false,
     settings: false,
   },
-  { url: "/use-cases", title: "맡길 일", action: false, settings: false },
+  { url: "/todo", title: "할 일", action: false, settings: false },
   { url: "/files", title: "파일 공간", action: true, settings: true },
   { url: "/dev-docs", title: "개발 문서", action: false, settings: true },
   { url: "/tasks", title: "예약 작업", action: true, settings: true },
@@ -81,7 +81,7 @@ test("같은 틀의 화면을 차례로 열면 제목의 왼쪽 끝과 본문의
   page,
 }) => {
   test.slow();
-  // 설정 틀은 묶음 목록이 왼쪽에 더 있어 「연결」, 「맡길 일」 곳의 화면과는 왼쪽 끝이 다르다. 틀마다 첫 화면에 맞춘다.
+  // 설정 틀은 묶음 목록이 왼쪽에 더 있어 「연결」, 「할 일」 곳의 화면과는 왼쪽 끝이 다르다. 틀마다 첫 화면에 맞춘다.
   const firsts = {
     true: await measure(page, SCREENS[0]),
     false: await measure(page, SCREENS[1]),

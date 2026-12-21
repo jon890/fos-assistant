@@ -44,9 +44,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>실행 직전의 숨김 판정은 profile 의 기본 모델까지 본다. 요청에 모델을 싣지 않는 실행도 그 모델이 그룹이
  * 숨긴 것이면 거절한다.
  *
- * <p>범주는 실행 종류로 정한다(Claude 구독 설계 DECISION15). 사용자가 보낸 turn({@link #resolve})만 대화의 범주를 읽는다. 자동
+ * <p>범주는 실행 종류로 정한다(Claude 구독 설계 DECISION15). 사용자가 보낸 turn({@link #resolve})은 대화의 범주를 읽는다. 자동
  * turn({@link #resolveAutomatic})과 대화 없는 실행({@link #detachedChoice})은 공용 범주다. 맡긴 실행({@link #resolveDelegated})은
- * 부모의 범주를 따르고 그 에이전트에서 쓸 수 없으면 공용 범주다. 공용 범주의 해석은 범주가 생기기 전과 같다.
+ * 부모의 범주를 따르고 그 에이전트에서 쓸 수 없으면 공용 범주다. 판단 실행({@link #judgeChoice})은 원래 실행의 범주와 판단 단계를 따른다.
  *
  * <p>평가가 모델을 고정한 대화({@link EvaluationModelPins})는 실행 종류와 상관없이 그 모델로 돈다.
  */
@@ -275,6 +275,21 @@ public class ModelTierService {
     }
 
 
+    /** 원래 실행의 provider 에 해당하는 범주에서 판단 단계를 고른다. 쓸 수 없거나 칸이 비었으면 공용으로 돈다. */
+    @Transactional(readOnly = true)
+    public ResolvedModelTier judgeChoice(CurrentUser user, Agent agent, String originProvider, ModelTier tier) {
+        String category = availability.categoryOfProvider(originProvider).orElse(null);
+        if (category != null && tier != null) {
+            ModelSetting setting = settings.read(user.groupId());
+            if (availability.judge(user, agent, setting, category) == CategoryUse.USABLE
+                && !setting.personal().get(category).tiers().get(tier.ordinal()).isEmpty()) {
+                return personal(setting, new CategoryChoice(category, tier));
+            }
+        }
+        return detachedChoice(user, agent, tier);
+    }
+
+
     /**
      * 대화 없이 도는 실행(추천 질문)이 보낼 값이다. 사용자 기본 칸, 그룹 기본 칸 차례로 정하고 둘 다 없으면 요청에
      * 모델을 싣지 않는다.
@@ -294,7 +309,7 @@ public class ModelTierService {
 
     /**
      * 대화 없는 실행이 정해 둔 칸이다. 그 칸의 정의가 비었으면 {@link #detachedChoice} 의 차례로 간다. 숨김은 {@link #detachedChoice} 처럼 판정하지 않는다.
-     * 로그인 판단 실행이 쓴다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 설계 DECISION33).
+     * 판단 실행이 공용 범주로 돌 때 쓴다.
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier detachedChoice(CurrentUser user, Agent agent, ModelTier tier) {

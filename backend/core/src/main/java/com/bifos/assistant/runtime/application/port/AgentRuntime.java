@@ -6,6 +6,7 @@ import com.bifos.assistant.runtime.application.dto.RunLookup;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.runtime.application.dto.SteerOutcome;
+import com.bifos.assistant.runtime.application.dto.SubagentSessionLookup;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
@@ -126,5 +127,12 @@ public interface AgentRuntime {
     /** 하위 에이전트 session 의 사용량을 읽는다. 읽지 못했거나 하위 에이전트가 없는 구현이면 null 이다. */
     default SubagentSessionUsage readSubagentUsage(RuntimeTarget target, String sessionId) {
         return null;
+    }
+
+
+    /** 없는 session 과 조회 실패를 구분할 수 있는 구현만 없는 session 을 확정한다. */
+    default SubagentSessionLookup lookupSubagentSession(RuntimeTarget target, String sessionId) {
+        SubagentSessionUsage usage = readSubagentUsage(target, sessionId);
+        return usage == null ? SubagentSessionLookup.unavailable() : SubagentSessionLookup.found(usage);
     }
 }

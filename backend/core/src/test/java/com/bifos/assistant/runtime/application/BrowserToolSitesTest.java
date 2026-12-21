@@ -40,6 +40,25 @@ class BrowserToolSitesTest {
 
 
     @Test
+    @DisplayName("할 일 끝내기 도구의 완료 또는 확인 상태만 같은 실행의 직접 호출과 중계 호출 끝에 붙인다")
+    void attachesFollowUpCompletionStatus() {
+        sites.recordFollowUpDone(31L, "call_1", "done");
+        sites.recordFollowUpDone(31L, "call_2", "confirm");
+        sites.recordFollowUpDone(31L, "call_3", "confirm_exists");
+        sites.recordFollowUpDone(31L, "call_4", "할 일 제목");
+
+        for (String tool : List.of("mcp__fos_assistant__follow_up_done", "tool_call")) {
+            assertThat(sites.withSite(31L, event(RunEventKind.TOOL_COMPLETED, tool, "call_1")).detail()).isEqualTo("done");
+            assertThat(sites.withSite(31L, event(RunEventKind.TOOL_COMPLETED, tool, "call_2")).detail()).isEqualTo("confirm");
+            assertThat(sites.withSite(31L, event(RunEventKind.TOOL_COMPLETED, tool, "call_3")).detail()).isEqualTo("confirm_exists");
+        }
+        assertThat(sites.withSite(31L, event(RunEventKind.TOOL_COMPLETED, "follow_up_done", "call_4")).detail()).isNull();
+        assertThat(sites.withSite(32L, event(RunEventKind.TOOL_COMPLETED, "follow_up_done", "call_1")).detail()).isNull();
+        assertThat(sites.site(31L, "call_1")).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("시작 사건과 다른 도구의 사건은 그대로 둔다")
     void leavesOtherEventsAlone() {
         sites.record(31L, "call_1", "mail.example.com");

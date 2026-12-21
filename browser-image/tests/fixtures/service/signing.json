@@ -16,7 +16,7 @@
   "response": {
     "nonce": "fixtureNonce000000001",
     "status": 200,
-    "body": "{\"ok\":true,\"result\":{\"service\":\"fos-browser-service\",\"operations\":[\"ready\",\"startup.trim\",\"evaluation.open\",\"evaluation.tool\",\"evaluation.close\",\"screen.tabs\",\"screen.read\",\"screen.screenshot\",\"document.read\",\"screen.trim\",\"screen.recover\",\"screen.temporary.open\",\"screen.navigate\",\"screen.act\",\"screen.stop\",\"screen.entry\",\"screen.stream\",\"login.open\",\"login.reopen\",\"login.read\",\"login.picture\",\"login.press\",\"login.keep\",\"login.fill\",\"login.auth\",\"login.watch\",\"login.tabs\",\"login.check\",\"login.resume\",\"login.clear\",\"login.close\",\"login.marked\",\"cookies.clear\"],\"chromium\":true,\"attached\":true,\"commit\":\"0123456789abcdef0123456789abcdef01234567\"}}",
-    "signature": "ffd48343272837944adf9aebffd35699aa8d42fd2282b6bd892610b6774ebb4f"
+    "body": "{\"ok\":true,\"result\":{\"service\":\"fos-browser-service\",\"operations\":[\"ready\",\"startup.trim\",\"evaluation.open\",\"evaluation.tool\",\"evaluation.close\",\"screen.tabs\",\"screen.read\",\"screen.screenshot\",\"document.read\",\"screen.trim\",\"screen.recover\",\"screen.temporary.open\",\"screen.windows\",\"screen.close\",\"screen.frame\",\"screen.blank\",\"screen.navigate\",\"screen.act\",\"screen.stop\",\"screen.entry\",\"screen.stream\",\"login.open\",\"login.reopen\",\"login.read\",\"login.picture\",\"login.press\",\"login.keep\",\"login.fill\",\"login.auth\",\"login.watch\",\"login.tabs\",\"login.check\",\"login.resume\",\"login.clear\",\"login.close\",\"login.marked\",\"cookies.clear\"],\"chromium\":true,\"attached\":true,\"commit\":\"0123456789abcdef0123456789abcdef01234567\"}}",
+    "signature": "5f93d3759ded7be0c46a8d4737d974a102db71b5d72199dc4aa3a113a3a6ef94"
   }
 }

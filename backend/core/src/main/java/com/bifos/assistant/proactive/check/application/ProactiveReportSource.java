@@ -1,8 +1,10 @@
 package com.bifos.assistant.proactive.check.application;
 
 import com.bifos.assistant.proactive.check.application.dto.UnreadCheckReport;
+import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,13 +20,17 @@ public class ProactiveReportSource {
     @Transactional(readOnly = true)
     public List<UnreadCheckReport> unreadOf(Long userId) {
         return checks.findByUserIdAndReportIsNotNullAndReportOpenedAtIsNullOrderByStartedAtDesc(userId).stream()
-            .map(check -> new UnreadCheckReport(
-                check.id(),
-                check.agentId(),
-                check.conversationId(),
-                check.startedAt(),
-                check.finishedAt(),
-                check.report()))
+            .map(check -> {
+                CheckReport report = check.report();
+                return report == null ? null : new UnreadCheckReport(
+                    check.id(),
+                    check.agentId(),
+                    check.conversationId(),
+                    check.startedAt(),
+                    check.finishedAt(),
+                    report);
+            })
+            .filter(Objects::nonNull)
             .toList();
     }
 }

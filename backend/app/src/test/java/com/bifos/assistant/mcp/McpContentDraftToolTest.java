@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import static org.mockito.ArgumentMatchers.anyLong;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import ch.qos.logback.classic.Level;
 import com.bifos.assistant.testsupport.LogCapture;
@@ -281,7 +282,7 @@ class McpContentDraftToolTest {
         try (LogCapture logs = LogCapture.of(McpContentDraftTools.class)) {
             var result = json.valueToTree(tools.read(caller, UUID.randomUUID(), null));
 
-            assertThat(result.toString()).contains("INTERNAL_ERROR").doesNotContain(MARKER);
+            assertThat(result.toString()).contains("INTERNAL_ERROR", "remaining_attempts", "retry_after_seconds").doesNotContain(MARKER);
             assertThat(logs.messages(Level.WARN)).singleElement().asString()
                 .contains("executionId=" + origin.id(), "kind=IllegalStateException")
                 .doesNotContain(MARKER);
@@ -380,5 +381,22 @@ class McpContentDraftToolTest {
     private static void assertContext(JsonNode response) {
         assertThat(response.toString()).contains("호출 맥락을 확인할 수 없습니다").doesNotContain(MARKER, "currentRevision");
         assertThat(response.path("result").path("isError").booleanValue()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("원고 생성은 같은 요청 번호로 한 번 더 시도하고 수정 실패에는 재시도를 권하지 않는다")
+    void retriesOnlyIdempotentDraftCreation() {
+        var user = new CurrentUser(owner.id(), owner.email(), "원고 주인", 1L, UserRole.MEMBER);
+        var caller = new McpCaller(user, origin, new McpCallContext(root, root, "call_1"));
+        var fake = mock(ContentDraftService.class);
+        when(fake.createIdempotent(any(), any(), any(), any())).thenThrow(new IllegalStateException(MARKER));
+        when(fake.revise(any(), any(), any(), anyLong(), any())).thenThrow(new IllegalStateException(MARKER));
+        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, json);
+        UUID request = UUID.randomUUID();
+
+        assertThat(tools.write(caller, request, null, null, body(MARKER)).toString()).contains("remaining_attempts", "요청 번호").doesNotContain(MARKER);
+        assertThat(tools.write(caller, request, null, null, body(MARKER)).toString()).contains("retry_exhausted");
+        assertThat(tools.write(caller, null, UUID.randomUUID(), 1L, body(MARKER)).toString()).doesNotContain("remaining_attempts", MARKER);
     }
 }

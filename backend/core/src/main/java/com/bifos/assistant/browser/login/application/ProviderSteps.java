@@ -13,15 +13,17 @@ import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.ProviderFill;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginForm;
+import com.bifos.assistant.browser.login.domain.LoginJudgment;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -30,12 +32,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 카드에서 고른 간편 로그인 단추를 누르고 계정 로그인 탭을 따라가 끝을 본다(docs/features/browser/in-chat-login/design.md 의 「PR7 고른 단추와 새 탭,
- * 팝업」, 설계 DECISION27, DECISION28).
+ * 카드에서 고른 간편 로그인 단추를 누르고 판단 답으로 다음 칸을 고른다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」 와 「간편 로그인」).
  *
- * <p>누른 뒤 로그인 탭이 연 새 탭이나 팝업({@code openerId}), 또는 다른 등록 도메인으로 옮겨 간 같은 탭이 1초 그대로면 계정 로그인 탭으로 삼는다. 팝업은
- * 찾자마자 로그인 잠금의 지킬 탭에 넣는다. 계정 단계 뒤 원래 사이트 화면이 안정되면 그 화면을 판단 모델에 맡긴다. 진행 기록의
- * 잠금을 쥔 쪽이 트랜잭션 밖에서 부른다. 주소와 화면 글은 로그에 넣지 않는다.
+ * <p>누른 뒤 로그인 탭이 연 팝업과 새 탭({@code openerId})은 찾자마자 로그인 잠금의 지킬 탭에 넣는다. 화면이 바뀌면 판단할 탭(살아 있는 가장 새 탭)을
+ * 판단하고, 넘어가는 중인지, 제공자 화면인지 원래 사이트 화면인지, 원래 사이트에 로그인됐는지는 판단 답이 정한다. 서버는 칸 수, 시간, 주소로 끝을 정하지
+ * 않는다. 진행 기록의 잠금을 쥔 쪽이 트랜잭션 밖에서 부른다. 주소와 화면 글은 로그에 넣지 않는다.
  */
 @Slf4j
 @Service
@@ -48,21 +49,24 @@ public class ProviderSteps {
     private final BrowserLoginDriver driver;
     private final LoginScreens elements;
     private final SavedLoginFill fill;
-    private final AccountPicks picks;
     private final BrowserLoginLink service;
+    private final LoginJudging judging;
     /** 기다리는 시간이다. 테스트가 줄인다. */
     private volatile Timing timing = Timing.DEFAULT;
 
+    /** 고리가 누른 뒤 판단 답을 따라가는 상한은 기다림 상한의 이 배수다. 판단 한 번이 몇 초 걸려 화면 몇 개를 거치는 동안을 덮는다. */
+    private static final int TRACK_LIMITS = 4;
 
-    /** 읽기 간격, 후보가 그대로여야 하는 시간, 끝 화면이 그대로여야 하는 시간, 기다림의 상한이다. */
-    private record Timing(Duration poll, Duration stable, Duration ended, Duration limit) {
-        static final Timing DEFAULT = new Timing(Duration.ofMillis(500), Duration.ofSeconds(1), Duration.ofSeconds(3), Duration.ofSeconds(15));
+
+    /** 읽기 간격, 넘어가는 중인 화면을 다시 보는 간격, 판단이 넘어가는 중이라고 답할 때 기다리는 상한, 누른 뒤 화면이 바뀌기를 기다리는 상한이다. */
+    private record Timing(Duration poll, Duration stable, Duration moving, Duration limit) {
+        static final Timing DEFAULT = new Timing(Duration.ofMillis(500), Duration.ofSeconds(1), Duration.ofSeconds(15), Duration.ofSeconds(15));
     }
 
 
     /** 기다리는 시간을 바꾼다. 테스트가 쓴다. */
-    void timing(Duration poll, Duration stable, Duration ended, Duration limit) {
-        this.timing = new Timing(poll, stable, ended, limit);
+    void timing(Duration poll, Duration stable, Duration moving, Duration limit) {
+        this.timing = new Timing(poll, stable, moving, limit);
     }
 
 
@@ -105,51 +109,35 @@ public class ProviderSteps {
 
 
     /**
-     * 계정 로그인 탭에 값을 넣은 뒤의 판정을 끝까지 본다. 계정 로그인 탭이 계정 로그인 호스트를 떠났거나(끝 또는 다른 화면) 닫혔으면(알 수 없음) 사이트로
-     * 돌아왔는지 기다린다. 그 밖의 단계(인증번호, 틀림, 휴대폰 승인)는 그대로다.
+     * 카드나 승인 단추로 값을 넣거나 누른 뒤의 다음 칸을 고리로 정한다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 간편 로그인이 아니면
+     * 받은 판정 그대로다. 저장값은 이미 넣은 흐름이라 다시 넣지 않는다. 받은 값을 넣고 제출했는지와 제출한 진행은 그대로 둔다.
      */
     Judged afterFill(LoginEntry entry, Judged given) {
-        if (entry.provider != null && entry.provider.returned != null) {
-            entry.progress = given.progress();
-            Judged site = judgeReturned(entry, given.form());
-            return new Judged(site.step(), site.form(), site.progress(), given.submitted());
-        }
-        Judged judged = entry.provider == null || entry.provider.sameSite ? given : accountRule(given);
-        boolean sameSiteDone = entry.provider != null && entry.provider.sameSite && judged.step() == LoginStep.DONE;
-        if (entry.provider == null || sameSiteDone || (judged.step() != LoginStep.DONE && judged.step() != LoginStep.UNKNOWN)) {
-            return judged;
+        if (entry.provider == null) {
+            return given;
         }
         Optional<RunningBrowser> running = tabs.running(entry.userId);
-        if (running.isEmpty() || (judged.step() == LoginStep.UNKNOWN && !accountEnded(entry.provider, driver.loginPages(entry.userId, entry.tab.tab())))) {
-            // 계정 화면이 아직 바뀌는 중이다. 제출한 진행을 그대로 돌려줘 뒤이은 승인 화면을 알아보게 한다
-            return judged;
+        if (running.isEmpty()) {
+            return notEnded(given);
         }
-        // 받은 값을 넣고 제출했는지와 제출한 진행은 끝을 본 판정에도 그대로 둔다. 진행 기록이 제출한 값만 저장 후보로 삼는다
-        Judged end = awaitEnd(entry, deadline(timing.limit()));
-        return new Judged(end.step(), end.form(), end.progress(), judged.submitted());
+        entry.provider.filled = true;
+        Judged after = track(entry, running.get().browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)), false);
+        return new Judged(after.step(), after.form(), given.progress(), given.submitted());
     }
 
 
     /**
-     * 카드가 읽은 계정 로그인 탭의 판정을 간편 로그인의 끝 규칙으로 바꾼다. 계정 단계가 끝났으면(팝업이 닫혔거나 계정 사이트를 떠났으면) 사이트로 돌아왔는지
-     * 잠깐 본다. 끝나지 않았는데 계정 로그인 호스트를 떠나 끝으로 읽힌 판정(같은 계정 사이트의 다른 인증 호스트)은 끝이 아니라 알 수 없음으로 돌려준다.
+     * 카드 읽기 전에 간편 로그인의 판단할 탭을 고른다. 판정 식으로 끝을 정하지 않는다. 받은 판정의 끝 표시는 알 수 없음으로 바꾸고, 끝은 부르는 쪽이 판단할 탭의
+     * 판단으로 정한다.
      */
     Judged settle(LoginEntry entry, Judged given) {
-        if (entry.provider == null || entry.provider.sameSite) {
+        if (entry.provider == null) {
             return given;
         }
-        if (entry.provider.returned != null) {
-            if (given.form() == null && !entry.provider.returned.tab().equals(entry.tab.tab())) {
-                return awaitEnd(entry, deadline(timing.ended().plus(timing.stable())));
-            }
-            return judgeReturned(entry, given.form());
+        if (tabs.running(entry.userId).isPresent()) {
+            entry.provider.current = pick(entry);
         }
-        Judged judged = accountRule(given);
-        Optional<RunningBrowser> running = tabs.running(entry.userId);
-        if (running.isPresent() && accountEnded(entry.provider, driver.loginPages(entry.userId, entry.tab.tab()))) {
-            return awaitEnd(entry, deadline(timing.ended().plus(timing.stable())));
-        }
-        return judged.step() == LoginStep.DONE && !entry.provider.sameSite ? new Judged(LoginStep.UNKNOWN, judged.form(), judged.progress(), judged.submitted()) : judged;
+        return notEnded(given);
     }
 
 
@@ -219,168 +207,246 @@ public class ProviderSteps {
     }
 
 
-    /** 누른 뒤 계정 로그인 탭이나 끝을 찾는다. 상한 안에 못 찾으면 알 수 없음이고 카드가 원격 화면을 연다. */
+    /**
+     * 누른 뒤 화면이 바뀌기(로그인 탭이 연 팝업이나 새 탭, 로그인 탭의 새 문서, 다른 등록 도메인의 문서 요청)를 기다린 뒤 고리로 다음 칸을 정한다. 이 기다림은
+     * 판단을 부를 때만 정하고 끝을 정하지 않는다. 상한 안에 바뀌지 않으면 알 수 없음이고 카드가 원격 화면을 연다.
+     */
     private Judged follow(LoginEntry entry, RunningBrowser browser, ProviderWatch watch, boolean count) {
         ProviderStage stage = entry.provider;
         long deadline = deadline(timing.limit());
-        Map<String, Seen> seen = new HashMap<>();
-        End end = new End();
         while (System.nanoTime() < deadline) {
             sleep(timing.poll());
-            List<CdpTarget> pages = driver.loginPages(entry.userId, entry.tab.tab());
-            Set<String> alive = pages.stream().map(CdpTarget::id).collect(Collectors.toSet());
+            Set<String> alive = driver.loginPages(entry.userId, entry.tab.tab()).stream().map(CdpTarget::id).collect(Collectors.toSet());
             for (String popup : watch.created()) {
                 if (alive.contains(popup) && !stage.popups.containsKey(popup)) {
                     stage.popups.put(popup, loginHold.guard(entry.userId, popup));
                 }
             }
-            // 팝업의 최상위가 사이트와 다른 등록 도메인으로 갔으면 계정 단계를 거친 것이다
-            watch.accountStep(pages.stream().anyMatch(page -> stage.popups.containsKey(page.id()) && !site(page.url()).isEmpty()
-                && !site(page.url()).equals(entry.site)));
             stage.accountStep |= watch.accountStep();
-            long now = System.nanoTime();
-            for (CdpTarget page : pages) {
-                if (!page.id().equals(entry.tab.tab()) && !stage.popups.containsKey(page.id())) {
-                    continue;
-                }
-                String pageSite = site(page.url());
-                Seen last = seen.get(page.id());
-                if (last == null || !last.site().equals(pageSite)) {
-                    seen.put(page.id(), new Seen(pageSite, now));
-                    continue;
-                }
-                if (now - last.since() < timing.stable().toNanos() || pageSite.isEmpty() || (page.id().equals(entry.tab.tab()) && pageSite.equals(entry.site))) {
-                    continue;
-                }
-                if (!pageSite.equals(entry.site)) {
-                    return account(entry, page, pageSite, browser.browser().id(), count);
-                }
-                if (!stage.accountStep) {
-                    // 계정 단계 없이 사이트 도메인에 남은 팝업이다. 간편 로그인이 아니라 그 탭의 단계를 카드가 보인다
-                    stage.account = new LoginTab(page.id(), WebHosts.host(page.url()), () -> {
-                    }, null);
-                    stage.accountSite = entry.site;
-                    stage.sameSite = true;
-                    entry.progress = driver.progress(entry.userId, stage.account.loginHost(), Optional.empty(), 0, Set.of());
-                    return driver.judge(entry.userId, stage.account, entry.progress);
-                }
-            }
-            if (stage.accountStep) {
-                Optional<Judged> returned = end.reached(entry, pages);
-                if (returned.isPresent()) {
-                    return returned.get();
-                }
+            boolean newDocument = driver.inspect(entry.userId, entry.tab.tab()).map(form -> form.timeOrigin() != stage.pressOrigin).orElse(false);
+            if (stage.accountStep || newDocument || stage.popups.keySet().stream().anyMatch(alive::contains)) {
+                return track(entry, browser.browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)), count);
             }
         }
-        log.info("provider login account tab not found site={}", entry.site);
+        log.info("provider login screen did not change site={}", entry.site);
         return new Judged(LoginStep.UNKNOWN, null, entry.progress);
     }
 
 
-    /** 계정 로그인 탭을 정하고 캐시와 서비스 워커 없이 새로 고친 뒤 판정한다. 넣을 수 있는 계정 사이트 저장값이 있으면 넣는다. */
-    private Judged account(LoginEntry entry, CdpTarget page, String accountSite, Long browserId, boolean count) {
+    /**
+     * 판단할 탭을 골라 판단하고, 판단 답으로 다음 칸을 고른다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」 의 경로 표). 넘어가는 중이면
+     * 다시 보고, 제공자 화면이면 그 탭을 계정 로그인 탭으로 두고 넣을 수 있는 저장값을 한 번 넣으며, 원래 사이트로 처음 돌아왔으면 돌아온 화면 물음으로 다시
+     * 판단한다. 스스로 누를 단추가 있으면 누르고 다시 본다. 그 밖에는 판단의 단계를 돌려준다. 서버는 칸 수, 시간, 주소로 끝을 정하지 않는다.
+     */
+    private Judged track(LoginEntry entry, Long browserId, long deadline, boolean count) {
         ProviderStage stage = entry.provider;
-        String host = WebHosts.host(page.url());
-        BrowserUsageHandle hold = loginHold.hold(entry.userId, browserId, site -> LoginSites.cookieDomain(site, host));
-        stage.account = new LoginTab(page.id(), host, hold, page.url());
-        stage.accountSite = accountSite;
-        entry.progress = driver.progress(entry.userId, host, Optional.empty(), 0, Set.of());
-        if (!driver.reopen(entry.userId, stage.account)) {
-            return new Judged(LoginStep.UNKNOWN, null, entry.progress);
-        }
-        Judged judged = accountRule(driver.judge(entry.userId, stage.account, entry.progress));
-        log.info("provider login account tab site={} step={}", accountSite, judged.step());
-        if (!fields(judged)) {
-            return judged.step() == LoginStep.DONE ? afterFill(entry, judged) : pickAccount(entry, judged, count);
-        }
-        return fillAccount(entry, judged, count);
-    }
-
-
-    /**
-     * 판정 식이 로그인 호스트를 벗어났다고 본 계정 로그인 탭({@code LEFT})을 계정 단계의 끝({@code DONE})으로 읽는다. 간편 로그인의 팝업이 계정 사이트를 떠난
-     * 것을 보는 규칙이라 이 클래스에만 남긴다. 사이트 자체 로그인의 끝은 판단이 정한다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」).
-     */
-    static Judged accountRule(Judged judged) {
-        return judged.step() == LoginStep.LEFT ? new Judged(LoginStep.DONE, judged.form(), judged.progress(), judged.submitted()) : judged;
-    }
-
-
-    /** 판정이 계정 로그인 칸(아이디와 비밀번호나 아이디)의 화면인가. */
-    private static boolean fields(Judged judged) {
-        return judged.form() != null && (judged.step() == LoginStep.CREDENTIALS || judged.step() == LoginStep.USERNAME);
-    }
-
-
-    /**
-     * 계정 로그인 칸이 아닌 계정 로그인 탭을 판단해, 로그인한 적 있는 조합의 계정 고르기면 서버가 맞는 항목을 고르고({@link AccountPicks}) 끝을 기다린다. 고른
-     * 뒤 계정 로그인 칸이 나오면(로그아웃된 계정) 저장값으로 넣는다. 고르지 않은 계정 고르기와 동의 화면은 그 단계로 멈춘다. 다른 방식으로 넘어가지 않는다(설계
-     * 「PR9 저장한 방식으로 바로 로그인」 의 결과 표). 판단이 없으면 지금 판정 그대로다.
-     */
-    private Judged pickAccount(LoginEntry entry, Judged judged, boolean count) {
-        LoginTab account = entry.provider.account;
-        // 계정 탭이 로그인 뒤 유지 질문이면 먼저 누르고 다시 판단한다(login-keep 설계 「길마다 켜는 자리」). 켠 사이트는 제공자의 등록 도메인이다
-        return switch (picks.afterAccountTab(entry, account.tab(), fill.keepSteps(entry, account, fill.judgeNow(entry, account.tab())))) {
-            case CONSENT -> new Judged(LoginStep.CONSENT, judged.form(), entry.progress);
-            case ACCOUNT -> new Judged(LoginStep.ACCOUNT, judged.form(), entry.progress);
-            case OTHER -> judged;
-            case PRESSED -> {
-                Judged after = accountRule(driver.settle(entry.userId, account, entry.progress));
-                yield fields(after) ? fillAccount(entry, after, count) : afterFill(entry, after);
+        long movingSince = 0;
+        long pressedSince = 0;
+        while (System.nanoTime() < deadline) {
+            LoginTab tab = pick(entry);
+            stage.current = tab;
+            Optional<JudgeSlot.Result> shown = fill.judgeNow(entry, tab.tab());
+            LoginJudgment judgment = shown.map(JudgeSlot.Result::judgment).orElse(null);
+            if (shown.isPresent() && judgment == null) {
+                return new Judged(LoginStep.UNKNOWN, null, entry.progress);
             }
-        };
+            // 화면 요약을 아직 읽지 못한 탭(빈 새 창)은 넘어가는 중과 같이 다시 본다
+            JudgeStatus status = judgment == null ? JudgeStatus.MOVING : LoginJudgment.statusOf(judgment, true);
+            if (status == JudgeStatus.MOVING) {
+                long now = System.nanoTime();
+                movingSince = movingSince == 0 ? now : movingSince;
+                if (now - movingSince > timing.moving().toNanos()) {
+                    log.info("provider login screen kept moving site={}", entry.site);
+                    return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+                }
+                // 같은 화면이라도 다음 번에는 다시 판단한다. 기다리는 동안의 판단은 상한에 세지 않는다
+                shown.ifPresent(result -> entry.judges.again(LoginJudging.printOf(entry, result.digest())));
+                sleep(timing.stable());
+                continue;
+            }
+            movingSince = 0;
+            boolean provider = judgment.flow().service() == LoginJudgment.Service.PROVIDER;
+            if (provider && (stage.account == null || !stage.account.tab().equals(tab.tab()))) {
+                // 제공자 화면을 처음 본 탭이다. 계정 로그인 탭으로 두고 캐시 없이 새로 연 화면을 다시 판단한다
+                if (!account(entry, tab, browserId)) {
+                    return new Judged(LoginStep.UNKNOWN, null, entry.progress);
+                }
+                continue;
+            }
+            if (!provider && stage.account == null && !stage.accountStep && !tab.tab().equals(entry.tab.tab())) {
+                // 계정 단계 없이 사이트 도메인에 남은 팝업이다. 간편 로그인이 아니라 그 탭의 일반 로그인으로 본다
+                sameSite(entry, tab);
+            }
+            if (seen(entry, tab.tab(), shown.get())) {
+                continue;
+            }
+            if (awaitsPressed(entry, tab, shown.get(), status, pressedSince)) {
+                continue;
+            }
+            if (provider && judgment.login() && judgment.stage() == JudgeStage.APPROVAL) {
+                judging.keep(entry, tab.tab(), shown.get());
+            }
+            LoginStep step = SavedLoginFill.stepOf(entry, shown, true);
+            if (provider && !stage.filled && (step == LoginStep.CREDENTIALS || step == LoginStep.USERNAME)) {
+                stage.filled = true;
+                Optional<Judged> filled = fillAccount(entry, browserId, deadline, count);
+                if (filled.isPresent()) {
+                    return filled.get();
+                }
+            }
+            if (judging.autoPress(entry, tab, shown.get())) {
+                pressedSince = System.nanoTime();
+                sleep(timing.poll());
+                continue;
+            }
+            log.info("provider login step site={} service={} step={}", entry.site, judgment.flow().service(), step);
+            return new Judged(step, null, entry.progress);
+        }
+        return new Judged(LoginStep.UNKNOWN, null, entry.progress);
     }
 
 
-    /** 계정 로그인 칸에 넣을 수 있는 계정 사이트 저장값이 있으면 넣고 끝을 본다. 넣지 않으면 그 판정 그대로이고 카드가 칸을 보인다. */
-    private Judged fillAccount(LoginEntry entry, Judged judged, boolean count) {
-        String accountSite = entry.provider.accountSite;
-        Optional<ProviderFill> filled = fill.provider(entry, judged.form(), judged.step(), count);
+    /**
+     * 방금 스스로 누른 단추의 화면이 아직 바뀌지 않았으면 한 번 쉬고 참이다. 부르는 쪽이 바뀐 화면을 다시 판단한다. 넘어가는 중과 같은 상한까지만 기다리고, 기다리는
+     * 동안의 판단은 상한에 세지 않는다.
+     *
+     * @param pressedSince 이 고리가 마지막으로 스스로 누른 때. 누른 적 없으면 0 이다
+     */
+    private boolean awaitsPressed(LoginEntry entry, LoginTab tab, JudgeSlot.Result shown, JudgeStatus status, long pressedSince) {
+        if (pressedSince == 0 || status == JudgeStatus.DONE || !LoginJudging.autoPressed(entry, tab, shown)
+            || System.nanoTime() - pressedSince >= timing.moving().toNanos()) {
+            return false;
+        }
+        entry.judges.again(LoginJudging.printOf(entry, shown.digest()));
+        sleep(timing.stable());
+        return true;
+    }
+
+
+    /**
+     * 판단이 본 화면의 서비스로 간편 로그인의 돌아온 탭을 정한다. 제공자 화면이면 돌아온 탭을 비우고, 계정 단계를 거친 뒤 원래 사이트 화면을 처음 봤으면 그 탭을
+     * 돌아온 탭으로 둔다. 누르기 전 로그인 탭 화면은 돌아온 것이 아니다. 돌아온 탭을 새로 정했으면 참이고, 부르는 쪽이 돌아온 화면 물음으로 다시 판단한다.
+     * 카드 읽기의 판단({@link LoginJudging})도 부른다.
+     */
+    static boolean seen(LoginEntry entry, String tab, JudgeSlot.Result result) {
+        ProviderStage stage = entry.provider;
+        LoginJudgment judgment = result.judgment();
+        if (stage == null || stage.sameSite || judgment == null) {
+            return false;
+        }
+        LoginJudgment.Service service = judgment.flow().service();
+        if (service == LoginJudgment.Service.PROVIDER) {
+            stage.returned = null;
+            return false;
+        }
+        if (service != LoginJudgment.Service.SITE || (stage.returned != null && stage.returned.tab().equals(tab)) || (stage.account == null
+            && !stage.accountStep) || (tab.equals(entry.tab.tab()) && result.digest().timeOrigin() == stage.pressOrigin)) {
+            return false;
+        }
+        stage.returned = tab.equals(entry.tab.tab()) ? entry.tab : stage.account != null && stage.account.tab().equals(tab) ? stage.account
+            : new LoginTab(tab, result.digest().host(), () -> {
+            }, null);
+        log.info("provider login returned to site site={}", entry.site);
+        return true;
+    }
+
+
+    /**
+     * 판단할 탭이다. 로그인 탭이 연 탭 가운데 살아 있는 가장 새 탭이고, 없으면 로그인 탭이다(flow.md 「로그인 고리」 의 서버에 남기는 규칙). 늦게 열린 탭도
+     * 지킴에 넣는다. 원래 사이트로 돌아온 팝업이 스스로 닫혔으면 사라진 탭을 계속 보지 않게 한다. 남은 것이 로그인 탭이면 돌아온 탭을 그 탭으로 옮기고,
+     * 다른 팝업이면 원래 사이트의 화면인지 모르므로 돌아온 탭을 비워 판단({@link #seen})이 다시 정하게 한다.
+     */
+    private LoginTab pick(LoginEntry entry) {
+        ProviderStage stage = entry.provider;
+        adoptLate(entry);
+        List<CdpTarget> pages = driver.loginPages(entry.userId, entry.tab.tab());
+        Set<String> alive = pages.stream().map(CdpTarget::id).collect(Collectors.toSet());
+        LoginTab picked = picked(entry, pages, alive);
+        // 탭 목록을 읽지 못했으면(로그인 탭도 없음) 닫혔는지 모르므로 그대로 둔다
+        if (stage.returned != null && alive.contains(entry.tab.tab()) && !alive.contains(stage.returned.tab())) {
+            stage.returned = picked.tab().equals(entry.tab.tab()) ? picked : null;
+        }
+        return picked;
+    }
+
+
+    private static LoginTab picked(LoginEntry entry, List<CdpTarget> pages, Set<String> alive) {
+        ProviderStage stage = entry.provider;
+        String newest = stage.popups.keySet().stream().filter(alive::contains).reduce((first, second) -> second).orElse(entry.tab.tab());
+        for (LoginTab known : new LoginTab[] {stage.account, stage.returned, entry.tab}) {
+            if (known != null && known.tab().equals(newest)) {
+                return known;
+            }
+        }
+        String url = pages.stream().filter(page -> page.id().equals(newest)).map(CdpTarget::url).findFirst().orElse("");
+        return new LoginTab(newest, WebHosts.host(url), () -> {
+        }, url);
+    }
+
+
+    /** 제공자 화면을 처음 본 탭을 계정 로그인 탭으로 두고, 쿠키 지킴을 잡은 뒤 캐시와 서비스 워커 없이 새로 연다. 새로 열지 못하면 거짓이다. */
+    private boolean account(LoginEntry entry, LoginTab found, Long browserId) {
+        ProviderStage stage = entry.provider;
+        // 같은 탭이 제공자로 옮겨 갔으면 로그인 탭의 처음 주소는 원래 사이트다. 지금 탭에 열린 주소로 계정 사이트를 정한다
+        String url = driver.loginPages(entry.userId, entry.tab.tab()).stream().filter(page -> page.id().equals(found.tab())).map(CdpTarget::url)
+            .findFirst().orElse("");
+        String host = WebHosts.host(url);
+        if (host.isEmpty()) {
+            return false;
+        }
+        BrowserUsageHandle hold = loginHold.hold(entry.userId, browserId, site -> LoginSites.cookieDomain(site, host));
+        if (stage.account != null) {
+            stage.account.release().close();
+        }
+        stage.account = new LoginTab(found.tab(), host, hold, url);
+        stage.accountSite = site(url);
+        stage.accountStep = true;
+        stage.returned = null;
+        entry.progress = driver.progress(entry.userId, host, Optional.empty(), 0, Set.of());
+        log.info("provider login account tab site={}", stage.accountSite);
+        return driver.reopen(entry.userId, stage.account);
+    }
+
+
+    /** 계정 단계 없이 사이트 도메인에 남은 팝업을 값을 넣을 탭으로 둔다. 그 팝업의 일반 로그인이고 방식은 기록하지 않는다. */
+    private void sameSite(LoginEntry entry, LoginTab popup) {
+        ProviderStage stage = entry.provider;
+        stage.account = popup;
+        stage.accountSite = entry.site;
+        stage.sameSite = true;
+        entry.progress = driver.progress(entry.userId, popup.loginHost(), Optional.empty(), 0, Set.of());
+    }
+
+
+    /**
+     * 계정 로그인 칸에 넣을 수 있는 계정 사이트 저장값이 있으면 넣고 고리로 끝까지 본다. 넣지 않으면 빈 값이고 카드가 칸을 보인다. 작업 기록의 결과는 끝까지
+     * 본 판정으로 채운다.
+     */
+    private Optional<Judged> fillAccount(LoginEntry entry, Long browserId, long deadline, boolean count) {
+        LoginTab account = entry.provider.account;
+        Judged form = driver.judge(entry.userId, account, entry.progress);
+        if (form.form() == null || (form.step() != LoginStep.CREDENTIALS && form.step() != LoginStep.USERNAME)) {
+            return Optional.empty();
+        }
+        Optional<ProviderFill> filled = fill.provider(entry, form.form(), form.step(), count);
         if (filled.isEmpty()) {
-            return judged;
+            return Optional.empty();
         }
         Judged last = null;
         try {
-            // 팝업이 스스로 닫히면 넣은 직후의 판정은 알 수 없음이다. 사이트로 돌아왔는지 본 뒤에 작업 기록의 결과를 채운다
-            Judged result = afterFill(entry, filled.get().judged());
-            // 원래 사이트가 남은 단계에서 거부했더라도 계정 사이트의 저장값이 거부된 것은 아니다
-            last = entry.provider.returned != null && result.step() != LoginStep.DONE
-                ? new Judged(LoginStep.UNKNOWN, null, result.progress(), result.submitted()) : result;
-            SavedLoginFill.confirmed(entry, fill.result(entry.userId, accountSite, last), last);
-            return result;
+            Judged after = track(entry, browserId, deadline, count);
+            last = new Judged(after.step(), after.form(), filled.get().judged().progress(), filled.get().judged().submitted());
+            SavedLoginFill.confirmed(entry, fill.result(entry.userId, entry.provider.accountSite, last), last);
+            return Optional.of(last);
         } finally {
             fill.finishProvider(filled.get(), last);
         }
     }
 
 
-    /** 계정 단계가 끝나고 사이트로 돌아온 화면이 그대로일 때까지 기다린다. 상한을 넘으면 알 수 없음이다. */
-    private Judged awaitEnd(LoginEntry entry, long deadline) {
-        End end = new End();
-        while (System.nanoTime() < deadline) {
-            sleep(timing.poll());
-            List<CdpTarget> pages = driver.loginPages(entry.userId, entry.tab.tab());
-            if (accountEnded(entry.provider, pages)) {
-                Optional<Judged> returned = end.reached(entry, pages);
-                if (returned.isPresent()) {
-                    return returned.get();
-                }
-            }
-        }
-        return new Judged(LoginStep.UNKNOWN, null, entry.progress);
-    }
-
-
-    /**
-     * 계정 단계가 끝났는가. 계정 로그인 탭이 없으면 계정 단계가 있었는지, 있으면 그 탭이 닫혔거나 계정 사이트 밖으로 나갔는지다(설계 「끝」 의 조건 1).
-     * 새 문서로 바뀌는 중이라 호스트가 없는 주소는 아직 나가지 않은 것으로 본다.
-     */
-    private static boolean accountEnded(ProviderStage stage, List<CdpTarget> pages) {
-        if (stage.account == null) {
-            return stage.accountStep;
-        }
-        return pages.stream().filter(page -> page.id().equals(stage.account.tab())).findFirst()
-            .map(page -> WebHosts.host(page.url())).map(host -> !host.isEmpty() && !LoginSites.belongs(host, stage.accountSite)).orElse(true);
+    /** 판단할 탭의 판단을 거치지 않은 판정은 끝이 아니다. 끝으로 읽힌 판정을 알 수 없음으로 바꾼다. */
+    private static Judged notEnded(Judged judged) {
+        return judged.step() == LoginStep.DONE ? new Judged(LoginStep.UNKNOWN, judged.form(), judged.progress(), judged.submitted()) : judged;
     }
 
 
@@ -402,84 +468,6 @@ public class ProviderSteps {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("provider login wait interrupted", ex);
-        }
-    }
-
-
-    /** 후보 탭의 사이트와 그 사이트로 처음 본 때다. */
-    private record Seen(String site, long since) {
-    }
-
-
-    /** 원래 사이트의 화면을 모델에 넘긴 결과다. 계정 단계 판단이나 로그인 칸 유무로 완료를 정하지 않는다. */
-    private Judged judgeReturned(LoginEntry entry, LoginForm form) {
-        if (form == null || !form.https() || !LoginSites.belongs(form.host(), entry.site)) {
-            return new Judged(LoginStep.UNKNOWN, null, entry.progress);
-        }
-        LoginStep step = SavedLoginFill.stepOf(entry, fill.judgeNow(entry, entry.working().tab())
-            .filter(result -> result.digest().https() && LoginSites.belongs(result.digest().host(), entry.site)), true);
-        return new Judged(step, form, entry.progress);
-    }
-
-
-    /** 계정 단계에서 원래 사이트 화면으로 돌아온 탭을 카드의 판단과 조작 대상으로 바꾼다. */
-    private Judged returnToSite(LoginEntry entry, CdpTarget page, LoginForm form) {
-        if (entry.watch != null) {
-            entry.watch.run();
-            entry.watch = null;
-        }
-        entry.stopDialogs();
-        LoginTab returned = page.id().equals(entry.tab.tab()) ? entry.tab
-            : new LoginTab(page.id(), form.host(), () -> {
-            }, page.url());
-        LoginForm.Progress fresh = driver.progress(entry.userId, returned.loginHost(), Optional.empty(), 0, Set.of());
-        if (entry.provider.returned == null) {
-            entry.returnedTo(returned, fresh);
-        } else {
-            entry.provider.returned = returned;
-            entry.progress = fresh;
-        }
-        return judgeReturned(entry, form);
-    }
-
-
-    /** 원래 사이트의 문서가 안정되었는지만 확인한다. 로그인 여부는 화면을 읽은 모델이 정한다. */
-    private final class End {
-        private String tab;
-        private double origin;
-        private long since;
-
-
-        Optional<Judged> reached(LoginEntry entry, List<CdpTarget> pages) {
-            ProviderStage stage = entry.provider;
-            for (CdpTarget page : pages) {
-                boolean siteTab = page.id().equals(entry.tab.tab()) || stage.popups.containsKey(page.id());
-                if (!siteTab || !LoginSites.belongs(WebHosts.host(page.url()), entry.site)) {
-                    continue;
-                }
-                Optional<LoginForm> form = driver.inspect(entry.userId, page.id());
-                if (form.isEmpty() || !form.get().https()) {
-                    continue;
-                }
-                // 같은 문서에 머문 로그인 탭보다 사이트로 돌아온 팝업을 먼저 본다
-                if (page.id().equals(entry.tab.tab()) && form.get().timeOrigin() == stage.pressOrigin
-                    && pages.stream().anyMatch(other -> stage.popups.containsKey(other.id()) && LoginSites.belongs(WebHosts.host(other.url()), entry.site))) {
-                    continue;
-                }
-                long now = System.nanoTime();
-                if (!page.id().equals(tab) || form.get().timeOrigin() != origin) {
-                    tab = page.id();
-                    origin = form.get().timeOrigin();
-                    since = now;
-                    return Optional.empty();
-                }
-                if (now - since >= timing.ended().toNanos()) {
-                    return Optional.of(returnToSite(entry, page, form.get()));
-                }
-                return Optional.empty();
-            }
-            tab = null;
-            return Optional.empty();
         }
     }
 }

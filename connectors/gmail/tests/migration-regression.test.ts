@@ -268,10 +268,16 @@ describe("Python Gmail 회귀의 HTTP 경계 이관", () => {
     fake.on("GET", "/gmail/messages/m2", { error: {} }, 500);
     try {
       await withMcp(server, (client) =>
-        expectFailure(client, "GMAIL_UNAVAILABLE", "search_messages", {
-          query: "x",
-          max_results: 2,
-        }),
+        expectFailure(
+          client,
+          "GMAIL_UNAVAILABLE",
+          "search_messages",
+          {
+            query: "x",
+            max_results: 2,
+          },
+          true,
+        ),
       );
     } finally {
       fake.stop();

@@ -327,18 +327,23 @@ test("기능 폴더마다 README 가 있고 맨 위에 진행 상태 줄이 있�
 });
 
 test("기능 목록과 영역 목록 파일은 기능 README 에서 만든 내용과 같다", () => {
-  // 상태의 원본은 기능 README 다. 목록이 어긋나면 node scripts/docs/area-index.ts 로 다시 만든다.
+  // 상태의 원본은 기능 README 다.
+  const hint = "`node scripts/docs/area-index.ts` 로 목록을 다시 만든다";
   const entries = readFeatures();
   const read = (file: string) =>
     existsSync(join(REPO_ROOT, file))
       ? readFileSync(join(REPO_ROOT, file), "utf8")
       : "";
-  assert.equal(read(`${FEATURES_DIR}/README.md`), renderRootIndex());
+  assert.equal(
+    read(`${FEATURES_DIR}/README.md`),
+    renderRootIndex(),
+    `${FEATURES_DIR}/README.md: ${hint}`,
+  );
   for (const area of Object.keys(AREA_DATA.areas)) {
     assert.equal(
       read(`${FEATURES_DIR}/${area}/README.md`),
       renderAreaIndex(area, entries),
-      area,
+      `${FEATURES_DIR}/${area}/README.md: ${hint}`,
     );
   }
 });

@@ -183,8 +183,8 @@ test("unmount 뒤 도착한 목록 응답은 새 화면의 선택을 덮어쓰�
     .toBeGreaterThan(0);
   const places = page.getByRole("navigation", { name: "주요 화면" });
   // 다른 곳으로 떠나 ChatPanel 을 내린다.
-  await places.getByRole("link", { name: "맡길 일" }).click();
-  await expect(page).toHaveURL(/\/use-cases$/);
+  await places.getByRole("link", { name: "연결" }).click();
+  await expect(page).toHaveURL(/\/connections$/);
   await page.evaluate(() =>
     (window as unknown as { resumeAgentReads(): void }).resumeAgentReads(),
   );

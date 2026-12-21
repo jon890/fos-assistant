@@ -19,11 +19,13 @@ import java.util.Map;
  * @param remembered 제공자 등록 도메인 없이 기억한 간편 로그인 단추의 글. 판단이 같은 제공자 단추를 찾게 맥락으로 준다. 없으면 null 이다
  * @param held 진행 기록이 쥔 값. 요약에서 가린다
  * @param blocked 앞 고르기로 값을 넣지 못한 까닭이다. 까닭 종류, 칸 종류, 고른 요소 번호처럼 값과 글이 없는 짧은 칸만 담는다. 없으면 null 이다
+ * @param rememberedAccount 제공자 화면에서 사용자가 전에 고른 계정과 맞는 요소 번호. 없으면 null 이다
  * @param providerReturned 간편 로그인 계정 단계에서 원래 사이트로 돌아왔는가
  * @param loginRequested 비서가 이 일에 로그인이 필요하다고 보고 로그인 카드를 요청했는가
  */
 public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, JudgeQuestion question, String site, String providerSite, LoginStep previous,
-    boolean submitted, String remembered, List<String> held, Map<String, Object> blocked, boolean providerReturned, boolean loginRequested) {
+    boolean submitted, String remembered, List<String> held, Map<String, Object> blocked, Integer rememberedAccount, boolean providerReturned,
+    boolean loginRequested) {
 
     public LoginJudgeAsk {
         held = held == null ? List.of() : held.stream().filter(value -> value != null && !value.isEmpty()).toList();
@@ -34,27 +36,42 @@ public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, 
     /** 앞 고르기가 막힌 까닭이 없는 물음이다. */
     public LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, JudgeQuestion question, String site, String providerSite, LoginStep previous,
         boolean submitted, String remembered, List<String> held) {
-        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, null, false, false);
+        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, null, null, false, false);
     }
 
 
-    /** 앞 고르기, 복귀 맥락은 전하고 로그인 요청 여부만 기본값으로 둔 물음이다. */
+    /** 복귀 판단 맥락을 더한 물음이다. */
     public LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, JudgeQuestion question, String site, String providerSite, LoginStep previous,
         boolean submitted, String remembered, List<String> held, Map<String, Object> blocked, boolean providerReturned) {
-        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked, providerReturned, false);
+        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked, null, providerReturned, false);
     }
 
 
     /** 앞 고르기가 막힌 까닭을 더한 물음이다. */
     public LoginJudgeAsk withBlocked(Map<String, Object> reason) {
-        return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, reason, providerReturned,
-            loginRequested);
+        return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, reason,
+            rememberedAccount, providerReturned, loginRequested);
+    }
+
+
+    /** 가릴 값을 바꾼 물음이다. */
+    public LoginJudgeAsk withHeld(List<String> values) {
+        return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, values, blocked,
+            rememberedAccount, providerReturned, loginRequested);
+    }
+
+
+    /** 전에 고른 계정의 요소 번호를 더한 물음이다. */
+    public LoginJudgeAsk withRememberedAccount(Integer n) {
+        return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked, n,
+            providerReturned, loginRequested);
     }
 
 
     /** 비서가 이 일에 로그인이 필요하다고 판단해 카드를 요청한 물음이다. */
     public LoginJudgeAsk withLoginRequested() {
-        return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked, providerReturned, true);
+        return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked,
+            rememberedAccount, providerReturned, true);
     }
 
 

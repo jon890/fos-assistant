@@ -55,8 +55,9 @@ class ConnectorOfferValidationTest(ConnectorGateCase):
         self.assertFalse(self.prepare._guard_offer({"execution_guard": None}, "prepare_offer"))
 
     def test_tool_map_marks_offer_tool_so_fos_ctx_waits_longer(self):
+        """상품 고르기와 결제 맥락을 쓰는 도구의 등록 이름을 분리해 전달한다."""
         state = importlib.import_module(self.plugin.__name__ + ".connector_state")
-        manifest = {"mcp_server": "shop", "tools": {"prepare_offer": {}, "prepare_checkout": {}}, "errors": {},
+        manifest = {"mcp_server": "shop", "tools": {"prepare_offer": {}, "prepare_checkout": {"payment_context": True}}, "errors": {},
                     "execution_guard": CHECKOUT_GUARD}
         entry = {"mcp_server": "shop", "server": {}}
         with mock.patch.object(state, "_connector_roots", return_value={"shop-plugin": None}), \
@@ -64,6 +65,7 @@ class ConnectorOfferValidationTest(ConnectorGateCase):
                 mock.patch.object(state, "_server_matches", return_value=True), \
                 mock.patch.object(state, "_is_relay", return_value=False):
             server = state._connector_tool_map({"shop-plugin": entry})["servers"]["shop"]
+            self.assertEqual(server["payment_tools"], ["mcp__shop__prepare_checkout"])
             self.assertEqual(server["offer_tools"], ["mcp__shop__prepare_offer"])
             manifest["execution_guard"] = None
             self.assertNotIn("offer_tools", state._connector_tool_map({"shop-plugin": entry})["servers"]["shop"])

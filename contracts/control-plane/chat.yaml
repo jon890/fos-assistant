@@ -1377,7 +1377,13 @@ paths:
           format: uuid
       - name: includeClosedLogins
         in: query
-        description: 로그인 만료, 무효, 교체와 사이트 변경으로 닫은 카드도 읽는다. 닫힌 카드는 조작할 수 없다.
+        description: 만료, 무효, 교체와 사이트 변경으로 닫은 로그인 카드도 읽는다.
+        schema:
+          type: boolean
+          default: false
+      - name: includeLoginResults
+        in: query
+        description: 마침과 그만둠까지 포함한 닫힌 로그인 카드를 최근 50개까지 읽는다. 참이면 includeClosedLogins 값보다 우선한다.
         schema:
           type: boolean
           default: false
@@ -1844,7 +1850,7 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry
-      description: 사람 할 일(HUMAN) 가운데 휴대폰 승인 기다림의 다시 요청과, 사이트 거부(REJECTED)와 글 없이 돌아옴(RETURNED)의 "다시 해 보기" 를 받는다. 앞의 것은 접지 않고, 뒤의 둘은 로그인 화면부터 다시 넣고 WORKING 을 돌려준다. 그 밖의 단계면 지금 상태를 돌려준다
+      description: 사람 할 일(HUMAN) 가운데 휴대폰 승인 기다림의 다시 요청과, 사이트 거부(REJECTED)의 "다시 해 보기" 를 받는다. 앞의 것은 접지 않고, 뒤의 것은 로그인 화면부터 다시 넣고 WORKING 을 돌려준다. 그 밖의 단계면 지금 상태를 돌려준다
   /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen:
     post:
       tags:
@@ -2963,24 +2969,6 @@ paths:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/use-cases
   /api/v1/task-catalog/resume:
-    get:
-      tags:
-      - chat
-      operationId: taskCatalogResumeCards
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TaskCatalogResumeCards'
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: GET /api/v1/task-catalog/resume
     post:
       tags:
       - chat
@@ -3005,48 +2993,6 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: POST /api/v1/task-catalog/resume
-  /api/v1/task-catalog/resume/hide:
-    post:
-      tags:
-      - chat
-      operationId: taskCatalogHideResume
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TaskCatalogHideRequest'
-        required: true
-      responses:
-        '204':
-          description: No Content
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/task-catalog/resume/hide
-  /api/v1/task-catalog/resume/restore:
-    post:
-      tags:
-      - chat
-      operationId: taskCatalogRestoreResume
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TaskCatalogStopRequest'
-        required: true
-      responses:
-        '204':
-          description: No Content
-        4XX:
-          description: 요청이 거절됐다
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorResponse
-      summary: POST /api/v1/task-catalog/resume/restore
   /api/v1/task-catalog/suggestions:
     get:
       tags:
@@ -3171,36 +3117,6 @@ paths:
       summary: POST /api/v1/task-catalog/suggestions/{id}/restore
 components:
   schemas:
-    TaskCatalogResumeCards:
-      type: object
-      description: 맡길 일 탭 "이어서 하기" 절의 카드다. 멈춘 때 순이다
-      required:
-      - cards
-      properties:
-        cards:
-          type: array
-          items:
-            $ref: '#/components/schemas/TaskCatalogResumeCard'
-    TaskCatalogResumeCard:
-      type: object
-      required:
-      - id
-      - title
-      - waitingFor
-      - stoppedAt
-      properties:
-        id:
-          type: string
-          description: 대표 멈춤 열쇠(action:<공개 번호>, ask:<메시지 번호>, question:<실행 번호>)다. 이어 하기와 숨기기가 보낸다
-        title:
-          type: string
-          description: 일 이름 후보다. 사용자 글이나 모델이 쓴 값일 수 있어 글로만 그린다
-        waitingFor:
-          type: string
-          description: 멈춘 자리다(사이트 로그인, 플러그인 승인, 선택 카드 이름표). 모르면 빈 글이다
-        stoppedAt:
-          type: string
-          format: date-time
     TaskCatalogStopRequest:
       type: object
       required:
@@ -3211,21 +3127,6 @@ components:
           minLength: 1
           pattern: action:[0-9a-fA-F-]{36}|ask:[0-9]{1,19}|question:[0-9]{1,19}
           description: 카드의 멈춤 열쇠다. 대화 번호는 받지 않는다
-    TaskCatalogHideRequest:
-      type: object
-      required:
-      - id
-      properties:
-        id:
-          type: string
-          minLength: 1
-          pattern: action:[0-9a-fA-F-]{36}|ask:[0-9]{1,19}|question:[0-9]{1,19}
-          description: 숨길 카드의 멈춤 열쇠다
-        requestKey:
-          type: string
-          minLength: 1
-          maxLength: 100
-          description: 재전송을 한 사건으로 합치는 열쇠다. 없으면 합치지 않는다. 빈 글과 공백만 있는 글은 400 이다. 같은 열쇠로 다시 보내면 앞 요청의 재전송으로 보고 적지 않으므로, 화면은 숨기기 동작마다 새 열쇠를 만든다
     TaskCatalogSuggestions:
       type: object
       description: 그날 비서 제안이다. NONE 이면 보일 제안이 없고 고르는 중도 아니다. PREPARING 이면 고르는 중이다. READY 면 카드가 있다
@@ -4031,9 +3932,6 @@ components:
           description: 비서가 대화에서 읽은 조건 글
           items:
             type: string
-        purchaseApprovalRequired:
-          type: boolean
-          description: 기존 구매 방식의 주문서 준비 계획이나 자동 시작 도입 전에 저장한 계획을 사람이 시작해야 한다
         steps:
           type: array
           description: 줄 순서대로의 단계. 시작하면 같은 이름과 순서의 하위 작업 줄이 된다
@@ -4372,12 +4270,17 @@ components:
           - {type: string, nullable: true, enum: [null]}
     LoginButtonUse:
       type: string
-      description: 판단이 고른 승인 단추의 쓰임이다. 웹이 쓰임마다 한국어 이름을 정한다
+      description: 판단이 고른 화면 단추의 쓰임이다. 웹은 쓰임과 상관없이 화면 글(label)을 보인다. PAYMENT, WITHDRAW, CONSENT, SECRET 은 금지 쓰임이라 카드에 오지 않는다
       enum:
       - RESEND
       - OTHER_METHOD
       - CODE_LOGIN
       - CANCEL
+      - CONTINUE
+      - PAYMENT
+      - WITHDRAW
+      - CONSENT
+      - SECRET
     LoginApproval:
       type: object
       required: [guide, remaining, expired, actions]
@@ -4406,7 +4309,7 @@ components:
       - secondary
     LoginCardState:
       type: object
-      required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved, humanMethod]
+      required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices]
       properties:
         site:
           type: string
@@ -4430,8 +4333,7 @@ components:
           - ACCOUNT
           - WORKING
           - REJECTED
-          - RETURNED
-          description: WORKING 은 사람이 누른 일을 서버가 하는 동안이고 카드는 한 줄로 접힌다. 서버가 뒤에서 따라가 끝이면 DONE, 사람이 할 단계면 그 단계가 된다. REJECTED 는 제출 뒤 사이트가 로그인을 받지 않은 화면, RETURNED 는 넣은 칸이 글 없이 다시 보인 화면이다. 둘 다 screen 이 primary 다. HUMAN 은 비서의 판단이 사람이 할 일(휴대폰이나 앱 승인, 퍼즐 같은 확인)이 남았다고 본 화면이고 siteMessage 가 판단이 쓴 안내 한 줄이다. CAPTCHA 의 siteMessage 는 판단이 화면의 물음(그림의 글자, 그림에 대한 질문)을 옮긴 한 줄이고 없을 수 있다. 로그인이 끝났는지는 판단만 정한다
+          description: WORKING 은 사람이 누른 일을 서버가 하는 동안이고 카드는 한 줄로 접힌다. 서버가 뒤에서 따라가 끝이면 DONE, 사람이 할 단계면 그 단계가 된다. REJECTED 는 제출 뒤 사이트가 로그인을 받지 않은 화면이고 screen 이 primary 다. HUMAN 은 비서의 판단이 사람이 할 일(휴대폰이나 앱 승인, 퍼즐 같은 확인)이 남았다고 본 화면이고 siteMessage 가 판단이 쓴 안내 한 줄이다. CAPTCHA 의 siteMessage 는 판단이 화면의 물음(그림의 글자, 그림에 대한 질문)을 옮긴 한 줄이고 없을 수 있다. 로그인이 끝났는지는 판단만 정한다
         fields:
           type: array
           items:
@@ -4492,7 +4394,7 @@ components:
         siteMessage:
           type: string
           nullable: true
-          description: REJECTED 의 사이트 문구, RETURNED 에서 창의 글이 있었으면 그 글, HUMAN 이면 판단이 쓴 안내 한 줄, CAPTCHA 면 판단이 화면의 물음을 옮긴 한 줄이다. 넣은 아이디나 비밀번호가 든 글이면 null 이다. 100자까지다
+          description: REJECTED 의 사이트 문구, HUMAN 이나 NOT_LOGIN 이면 판단이 쓴 안내나 물음 한 줄, CAPTCHA 면 판단이 화면의 물음을 옮긴 한 줄이다. 넣은 아이디나 비밀번호가 든 글이면 null 이다. 100자까지다
         saved:
           type: string
           nullable: true
@@ -4503,6 +4405,15 @@ components:
           nullable: true
           maxLength: 100
           description: HUMAN 이면 판단이 쓴 사람 할 일의 방식이다(예 "휴대폰 앱 승인", "끌어 맞추는 퍼즐"). 넣은 값으로 가린 글이고 100자까지다. 카드 제목이 무엇이 떴는지로 쓴다. 그 밖에는 null 이다
+        humanTitle:
+          type: string
+          nullable: true
+          description: HUMAN 이면 판단이 고른 그 화면의 이름 글이다(예 "이미 가입한 계정이 있어요"). 화면 글을 넣은 값으로 가린 것이고, 판단이 고르지 않았거나 그 밖에는 null 이다. 카드 제목이 화면 글 그대로 무엇이 떴는지를 보인다
+        choices:
+          type: array
+          description: 승인 화면 밖의 사람 할 일에서 판단이 고른 화면 단추다. 결제, 탈퇴, 동의, 비밀 드러냄 쓰임은 빠진다. 사람이 고르면 그 id 로 action 입구를 부른다. 없으면 빈 목록이다
+          items:
+            $ref: '#/components/schemas/Action'
     LoginConsent:
       type: object
       required: [items, allow]
@@ -5501,7 +5412,8 @@ components:
         closedReason:
           type: string
           nullable: true
-          enum: [LOGIN_EXPIRED, INVALID, REPLACED, SITE_CHANGED, null]
+          description: 닫힌 로그인 카드의 닫은 까닭이다. 열린 카드는 null 이거나 칸이 없다. DONE 은 카드에서 로그인 마침을 알렸고 STOPPED 는 사람이 그만뒀다
+          enum: [DONE, STOPPED, LOGIN_EXPIRED, INVALID, REPLACED, SITE_CHANGED, null]
         replacementId:
           type: string
           format: uuid
@@ -5558,7 +5470,7 @@ components:
           type: string
           nullable: true
           maxLength: 100
-          description: Control Plane 이 낸 넘기기의 사이트 이름(사이트 연결 인자나 남긴 탭의 지금 주소로 정한다). 100자를 넘으면 서버가 앞 100자만 남긴다. 플러그인의 넘기기와 정하지 못한 넘기기는 null 이고 웹이 connectorTitle 을 쓴다
+          description: Control Plane 이 낸 넘기기의 사이트 이름(사이트 연결 인자나 남긴 탭의 지금 주소로 정한다). 100자를 넘으면 서버가 앞 100자만 남긴다. 닫힌 로그인 카드는 카드를 띄울 때 확인한 사이트의 이름이다. 플러그인의 넘기기와 정하지 못한 넘기기는 null 이고 웹이 connectorTitle 을 쓴다
     ConnectionCardView:
       type: object
       required: [connectorId, connectorTitle, status, saved, available, oauth, fields]

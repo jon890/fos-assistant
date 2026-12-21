@@ -6,6 +6,8 @@ package com.bifos.assistant.browser.login.domain.type;
  * 칸과 단추를 고르는 데만 쓴다.
  */
 public enum JudgeStatus {
+    /** 화면이 아직 넘어가는 중이다. 서버는 1초 뒤 다시 본다. */
+    MOVING,
     /** 로그인을 마쳤다. 서버는 받은 값의 저장을 확정하고 기억한 작업 주소로 돌아간다. */
     DONE,
     /** 아이디, 비밀번호, 인증번호처럼 값을 받아 넣을 화면이다. */

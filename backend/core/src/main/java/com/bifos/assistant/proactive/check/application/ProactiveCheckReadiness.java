@@ -31,9 +31,8 @@ import org.springframework.stereotype.Component;
 public class ProactiveCheckReadiness {
 
     /**
-     * 막는 toolset 이다. {@code cronjob} 이 건 예약 작업은 Control Plane 이 세지도 멈추지도 못하고 살펴보기가 끝난 뒤에도 돈다.
-     * 위임과 되묻기는 막지 않는다. 사람이 없는 실행에서는 실행 중에 {@code EventToolGuard} 가 Hermes 내장 위임과 되묻기 호출을 막는다
-     * (스펙 open-agent-tools DECISION23). 목록은 배포 묶음과 함께 {@link ToolsetGroups} 의 리소스 하나에서 읽는다.
+     * 살펴보기를 시작하기 전에 막는 toolset 목록이다. 배포 묶음과 함께 {@link ToolsetGroups} 의 리소스 하나에서 읽는다.
+     * 사람이 없는 실행의 되묻기는 실행 중에 막는다.
      */
     static final Set<String> ALWAYS_BLOCKED_TOOLSETS = ToolsetGroups.UNATTENDED_BLOCKED;
 
@@ -76,7 +75,7 @@ public class ProactiveCheckReadiness {
 
     /**
      * 살펴보기 에이전트에 켜 둘 수 있는 toolset 인가. Control Plane 이 아는 toolset 전부와 Control Plane MCP 를 받고
-     * {@link #ALWAYS_BLOCKED_TOOLSETS} 만 막는다. 이전 설정에 남은 내장 위임도 시작은 허용하고 실행 중에 호출을 막는다.
+     * {@link #ALWAYS_BLOCKED_TOOLSETS} 만 막는다. 내장 위임도 허용한다.
      * 모르는 이름(다른 MCP 서버)은 무엇을 하는지 판정하지 못해 막는다. 붙은 커넥터 서버는 이 판정 앞에서 따로 받는다.
      */
     private static boolean allowed(String name) {

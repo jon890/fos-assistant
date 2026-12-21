@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
+import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.shared.error.ApiException;
@@ -333,14 +334,10 @@ public class LoginCards {
      */
     SaveOutcome save(LoginEntry entry) {
         try {
-            SaveOutcome outcome = SaveOutcome.SKIPPED;
-            if (entry.provider != null) {
-                if (entry.provider.accountValues != null && entry.provider.accountSaveable) {
-                    outcome = savedLogins.save(entry.userId, entry.provider.accountSite, entry.provider.account.loginHost(),
-                        entry.provider.accountValues, SavedLoginStatus.READY);
-                } else if (entry.provider.savedAccountValues) {
-                    savedLogins.recordValuesUsed(entry.userId, entry.provider.accountSite);
-                }
+            if (entry.provider != null && entry.provider.viaAccount()) {
+                // 간편 로그인으로 끝났다. 사이트 줄에 방식을 기록한다(설계 「PR7 로그인 방식 저장」)
+                boolean typed = entry.submits > 0 || entry.username != null;
+                savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
             }
             if (entry.provider == null) {
                 // 판단 전 카드로 받은 값은 빈 저장 후보에만 채운다. 사이트가 아이디를 기억해 비밀번호만 제출한 로그인도 받은 아이디로 저장한다
@@ -350,16 +347,11 @@ public class LoginCards {
                 // 다시 로그인이 넣은 저장값으로 시작한 로그인을 카드에서 추가 인증만 마쳐 끝냈다. 새로 받은 값이 없어 저장하지 않고, 넣은 저장값이 확인됐다
                 savedLogins.recordValuesUsed(entry.userId, entry.savedValuesSite);
             }
-            if (!entry.newPassword && entry.username != null && entry.username.length > 0 && entry.password != null) {
-                outcome = savedLogins.save(entry.userId, entry.workingSite(), entry.working().loginHost(), new LoginCredentials(entry.username, entry.password),
-                    entry.passwordFromHeld ? SavedLoginStatus.UNVERIFIED : SavedLoginStatus.READY);
+            if (entry.newPassword || entry.username == null || entry.username.length == 0 || entry.password == null) {
+                return SaveOutcome.SKIPPED;
             }
-            if (entry.provider != null && entry.provider.viaAccount()) {
-                // 원래 사이트까지 로그인한 뒤 간편 로그인 방식을 기록한다
-                boolean typed = entry.provider.returned != null ? entry.provider.accountTyped : entry.submits > 0 || entry.username != null;
-                savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
-            }
-            return outcome;
+            return savedLogins.save(entry.userId, entry.workingSite(), entry.working().loginHost(), new LoginCredentials(entry.username, entry.password),
+                entry.passwordFromHeld ? SavedLoginStatus.UNVERIFIED : SavedLoginStatus.READY);
         } catch (RuntimeException ex) {
             // 저장이 실패해도 로그인 탭과 잠금은 놓는다
             log.warn("card login save failed site={} cause={}", entry.site, FailureCause.trace(ex));
@@ -383,12 +375,14 @@ public class LoginCards {
 
 
     /**
-     * 로그인 탭 없이 비서가 보던 멈춘 탭을 보는 카드다. 그 탭에서 휴대폰 승인을 기다리는 화면을 보인 뒤 판단이 로그인 화면이 아니라고 하면 승인이 끝난
-     * 것이므로 끝으로 바꾼다(설계 「마침 단추의 화면 확인」). 로그인은 됐지만 그 화면만 추가 확인을 요구한 때다. 받은 값이 없어 저장하지 않고, 그 사이트의
+     * 로그인 탭 없이 비서가 보던 멈춘 탭을 보는 카드다. 그 탭에서 휴대폰 승인을 기다리는 화면을 보인 뒤 판단이 그 사이트에 로그인됐다고 하면 끝으로
+     * 바꾼다(설계 「마침 단추의 화면 확인」). 로그인은 됐지만 그 화면만 추가 확인을 요구한 때다. 받은 값이 없어 저장하지 않고, 그 사이트의
      * 로그인을 기다리던 다른 탭만 새로 고친다. 그 밖에는 받은 카드 그대로다.
      */
     LoginCardState watched(LoginEntry entry, LoginCardState state) {
-        if (!entry.approvalSeen || state.step() != LoginStep.NOT_LOGIN) {
+        boolean done = entry.shown != null && entry.shown.found().filter(judgment -> LoginJudgment.statusOf(judgment, true) == JudgeStatus.DONE)
+            .isPresent();
+        if (!entry.approvalSeen || !done) {
             return state;
         }
         entry.site = entry.site.isEmpty() ? state.site() : entry.site;
@@ -543,21 +537,23 @@ public class LoginCards {
 
 
     static LoginCardState state(LoginEntry entry, LoginForm form) {
-        return state(entry, form, entry.expiredBack ? LoginApproval.expiredOnly() : null);
+        return state(entry, form, null);
     }
 
 
     /**
      * 이번에 읽은 승인 화면({@code approval})을 넣은 카드 상태다. 안내 글은 이 응답에만 나간다. 간편 로그인의 계정 로그인 탭이 있으면 원격 화면으로 열
-     * 탭은 그 탭이고, 계정 사이트를 {@code provider} 로 더한다.
+     * 탭은 그 탭이고, 계정 사이트를 {@code provider} 로 더한다. 계정 단계가 끝나 원래 사이트로 돌아왔으면 그 사이트 탭을 열고 {@code provider} 는 없다.
      */
     static LoginCardState state(LoginEntry entry, LoginForm form, LoginApproval approval) {
         LoginStep step = entry.finished ? LoginStep.DONE : entry.step;
         List<String> fields = form == null ? List.of() : form.cardFields(step);
-        String tab = entry.tab == null || entry.finished ? null : entry.working().tab();
+        String tab = entry.tab == null || entry.finished ? null : entry.judgedTab().tab();
         ProviderStage stage = entry.provider;
-        LoginCardState.Provider provider = stage == null || stage.account == null || stage.returned != null || entry.finished || stage.accountSite.equals(entry.site) ? null
-            : new LoginCardState.Provider(stage.accountSite, LoginSites.name(stage.accountSite), stage.name);
+        // 원래 사이트로 돌아온 뒤의 카드는 원래 사이트의 남은 단계라 계정 사이트 머리줄을 달지 않는다
+        LoginCardState.Provider provider = stage == null || stage.account == null || stage.returned != null || entry.finished
+            || stage.accountSite.equals(entry.site) ? null
+                : new LoginCardState.Provider(stage.accountSite, LoginSites.name(stage.accountSite), stage.name);
         return new LoginCardState(entry.site, LoginSites.name(entry.site), step, fields, entry.notice, tab, entry.finished ? null : approval, List.of(),
             provider, null);
     }
@@ -565,21 +561,23 @@ public class LoginCards {
 
     /**
      * 사람이 원격 화면에서 "다 했어요" 를 누른 뒤 저장할지, 다시 넣어 달라고 할지, 저장 없이 끝낼지를 정한다({@link BrowserLogins#done} 의 나머지,
-     * 설계 「PR2 저장」 의 원격 화면 예외). 진행 기록의 잠금을 쥔 쪽이 부른다. 사이트 로그인 완료를 판단한 뒤 부른다. 끝이고 받은 값이 있으면
-     * 저장하고, 값이 없고 저장할 수 있으면 다시 넣는 칸을 보이며, 그 밖에는 저장 없이 끝낸다. 간편 로그인도 계정 단계 뒤 원래 사이트 로그인 완료를 확인한 뒤 끝낸다.
+     * 설계 「PR2 저장」 의 원격 화면 예외). 진행 기록의 잠금을 쥔 쪽이 부른다. 사이트 자체 로그인은 판단이 끝이라고 본 뒤에만 부른다. 끝이고 받은 값이 있으면
+     * 저장하고, 값이 없고 저장할 수 있으면 다시 넣는 칸을 보이며, 그 밖에는 저장 없이 끝낸다. 간편 로그인은 계정 단계가 원래 사이트로 돌아와 그 화면의
+     * 판단이 끝을 봤을 때만 끝이다.
      *
      * @param judged 로그인 탭을 다시 판정한 것. 간편 로그인 팝업이 스스로 닫혔으면 사이트로 돌아온 화면이다
      * @param finish 로그인을 마치고 저장하는 일
      * @throws ApiException 탭을 판정하지 못했으면 {@code INTERNAL_ERROR}, 간편 로그인이 아직 사이트로 돌아오지 않았으면 {@code BROWSER_LOGIN_BUSY}
      */
     LoginCardState screenDone(LoginEntry entry, Judged judged, Consumer<LoginEntry> finish) {
-        // 사이트 자체 로그인은 판단이 끝을 본 뒤에만 여기 온다. 간편 로그인은 원래 사이트를 판단한 결과로 본다
-        boolean ended = entry.provider == null || entry.provider.sameSite || judged.step() == LoginStep.DONE;
+        // 사이트 자체 로그인과 원래 사이트로 돌아온 간편 로그인은 그 화면의 판단이 끝을 본 뒤에만 여기 온다. 돌아오지 않은 간편 로그인은 이번 판정이 돌아온
+        // 화면의 판단으로 끝을 봤는지로 본다
+        boolean ended = entry.provider == null || entry.provider.sameSite || entry.provider.returned != null || judged.step() == LoginStep.DONE;
         if (judged.form() == null && !ended) {
             throw new ApiException(ErrorCode.INTERNAL_ERROR, "login tab could not be judged");
         }
-        if (entry.provider != null && entry.provider.account != null && !entry.provider.sameSite && !ended) {
-            // 간편 로그인은 계정 단계가 끝나고 사이트로 돌아와야 끝이다. 받은 값과 팝업을 그대로 두고 다시 누르게 한다
+        if (entry.provider != null && !entry.provider.sameSite && !ended) {
+            // 간편 로그인은 계정 단계가 끝나고 원래 사이트로 돌아와 그 화면의 판단이 끝을 봐야 끝이다. 받은 값과 팝업을 그대로 두고 다시 누르게 한다
             throw BrowserLogins.busy();
         }
         boolean saveable = savedLogins.available();
@@ -604,6 +602,11 @@ public class LoginCards {
             return state(entry, null);
         }
         Optional.ofNullable(got).ifPresent(LoginCredentials::wipe);
+        if (!login && entry.provider != null && entry.provider.viaAccount()) {
+            // 원래 사이트 화면의 판단이 간편 로그인의 끝을 봤다. 받은 값이 없어도 방식을 기억하고, 카드로 넣은 계정 값이 있으면 그 값을 저장한다
+            finish.accept(entry);
+            return state(entry, null);
+        }
         if (!login && entry.step == LoginStep.HUMAN && entry.password != null) {
             // 카드로 넣어 휴대폰 승인을 기다리던 로그인을 화면으로 마쳤다. 「로그인을 마쳤어요」 처럼 카드로 넣은 값을 저장한다
             finish.accept(entry);

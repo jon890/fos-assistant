@@ -30,7 +30,7 @@ public final class BriefingResumeDtos {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ResumeView(String outcome, UUID conversationId, Boolean defaultChat, TargetView target, PendingQueueView queue) {
 
-        /** 맡길 일 탭의 [이어 하기] 도 같은 응답 모양을 쓴다. */
+        /** 할 일 보드 대기 카드의 [이어 하기] 도 같은 응답 모양을 쓴다. */
         public static ResumeView of(ResumeAnswer answer, UUID conversationId) {
             ResumeTarget target = answer.target();
             return new ResumeView(answer.outcome().name(), target == null ? null : conversationId, target == null ? null : target.defaultChat(),

@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -97,6 +98,11 @@ final class LoginEntry {
     volatile String notice;
     /** 원격 화면의 제출 감지를 멈추는 것이다. 걸지 않았으면 null 이다. */
     Runnable watch;
+    /**
+     * 사람이 원격 화면을 쥔 동안이다. 그동안 서버는 화면의 단추나 선택을 스스로 누르지 않는다(login-keep 스펙 REQ4). 「다 했어요」 로 화면을 돌려주거나 사람이
+     * 카드로 돌아와 값을 넣거나 단추를 누르면 풀린다.
+     */
+    volatile boolean screenHeld;
     /** 제출 감지가 받은 아이디와 비밀번호다. 잠금 없이 CDP 사건 스레드가 바꾼다. */
     final AtomicReference<LoginCredentials> captured = new AtomicReference<>();
     /** 원격 화면으로 끝났는데 값을 받지 못해 카드가 다시 넣는 칸을 보이는 중이다. 받은 값은 사이트에 넣지 않고 저장으로 간다. */
@@ -111,8 +117,6 @@ final class LoginEntry {
     volatile Instant valuesAt;
     /** 이 로그인 흐름에서 승인 화면을 본 적이 있다. 시간이 지나 로그인 화면으로 돌아온 것을 알아보는 데 쓴다. */
     boolean approvalSeen;
-    /** 승인 시간이 지나 로그인 화면으로 돌아왔다. 카드는 시간 지남만 보인다. */
-    boolean expiredBack;
     /** 사람이 마지막으로 다시 요청한 때다. 10초 안에 다시 오면 아무것도 하지 않는다. */
     Instant retriedAt;
     /** 카드에 보인 승인 화면 문서의 {@code timeOrigin} 이다. */
@@ -127,6 +131,12 @@ final class LoginEntry {
     String shownTab;
     /** 판단을 돌릴 실행이다. 그 로그인 넘기기를 낸 실행이고, 모르면 판단하지 않는다. */
     Long judgeOrigin;
+    /** 판단이 화면이 넘어가는 중이라고 처음 답한 때다. 넘어가는 중이 아닌 답을 받으면 비운다. */
+    Instant movingSince;
+    /** 넘어가는 중인 채로 시간이 지난 화면의 판단 열쇠다. 그 화면이 그대로인 동안 큰 화면 열기를 유지한다. 없으면 null 이다. */
+    String movingStuck;
+    /** 판단의 스스로 누를 단추를 누른 탭, 문서, 단추다. 같은 문서의 같은 단추는 한 번만 누른다. */
+    final Set<String> autoPressed = ConcurrentHashMap.newKeySet();
     /** 고르거나 기억한 간편 로그인과 같은 글의 단추를 이 흐름에서 찾지 못했다. 카드가 기억한 방식 대신 선택지를 보인다. */
     boolean methodMissing;
     /** 카드에서 고른 간편 로그인의 진행이다. 단추를 누르기 전에는 null 이다. */
@@ -177,8 +187,6 @@ final class LoginEntry {
     LoginCardState folded;
     /** 접은 누르기를 받은 때다. 뒤 따라가기의 120초 상한을 센다. */
     volatile Instant pressedAt;
-    /** 누른 뒤 120초 안에 정해지지 않아 {@code UNKNOWN} 으로 펼쳤다. 다음 누르기까지 카드 읽기가 그 단계를 그대로 돌려준다. */
-    volatile boolean stalled;
     /**
      * 사람이 보낸 값을 사이트에 넣지 못했다(판단이 고른 칸을 지금 화면에서 찾지 못했거나 넣기 전 경계가 거절했다). 카드를 접지 않고 {@code unfilled} 안내를
      * 보인다. 다음 넣기에 비운다.
@@ -191,15 +199,11 @@ final class LoginEntry {
      * 것이다(설계 「PR11 사이트 거부의 판단」 의 글 없이 돌아옴). 다음 누르기에 비운다.
      */
     Set<String> lastFilled = Set.of();
-    /** 제출 뒤 같은 칸이 다시 보여 서버가 쥔 값으로 한 번 다시 넣었는가. 한 진행에 한 번만 한다(되풀이 막기, 스펙 DECISION122) */
-    boolean refilled;
-    /**
-     * 이 진행에서 보안문자나 보안 질문의 답을 넣고 제출했는가. 답을 낸 뒤 넣은 칸이 다시 보여도 쥔 값을 답 없이 다시 넣지 않는다. 사이트가 답 없는 다시 넣기를
-     * 자동 접속으로 보고 막을 수 있어서다(스펙 DECISION122 의 좁힘)
-     */
-    boolean answered;
     /** 이 진행에서 저장한 값으로 아이디나 비밀번호를 넣고 제출했는가. 저장 값은 넣은 뒤 지워 쥐지 않으므로, 다시 넣을 때 저장소에서 한 번 더 꺼낸다(스펙 DECISION122) */
     boolean savedFilled;
+    /** 간편 로그인 복귀 전의 처리 상태다. */
+    boolean refilled;
+    boolean answered;
     /** 사이트 거부 카드에서 다시 해 보기로 넣을 값이 없어 칸을 다시 보일 때, 칸 위에 그대로 둘 사이트 문구다(스펙 DECISION117). 다음 누르기에 비운다. */
     String retryMessage;
     /** 누르기 동안 로그인 탭의 브라우저 확인 창을 받는 연결을 멈춘다. 받지 않으면 null 이다. */
@@ -211,8 +215,6 @@ final class LoginEntry {
     final Set<String> keptSites = Collections.synchronizedSet(new LinkedHashSet<>());
     /** 서버가 유지 선택을 누르는 중이다. 그동안 카드 흐름의 창 받기는 창을 적지도 닫지도 않는다(login-keep 설계 「유지 누르기의 확인 창」). */
     volatile boolean keeping;
-    /** 서버가 유지 질문 단추를 누른 때다. 그 뒤에 받은 판단이 아직 유지 질문이면 누르기가 먹지 않은 것으로 본다. 누른 적 없으면 null 이다. */
-    volatile Instant keepAskAt;
     /** 유지 선택을 해 본 문서와 요소다. 한 문서에서 한 번만 해 본다. {@code timeOrigin} 과 요소 번호를 함께 적는다. */
     final Set<String> keepTried = Collections.synchronizedSet(new HashSet<>());
     /**
@@ -253,35 +255,15 @@ final class LoginEntry {
      */
     void filling() {
         presses++;
+        // 카드로 넣거나 눌렀으면 사람이 원격 화면에서 돌아왔다
+        screenHeld = false;
         folded = null;
         dialogText = null;
         dialogOrigin = Double.NaN;
         dialogOpen = false;
-        stalled = false;
         unfilled = false;
         lastFilled = Set.of();
         retryMessage = null;
-    }
-
-
-    /**
-     * 그 판단이 글 없이 돌아온 화면인가. 이 기록에서 마지막으로 아이디나 비밀번호를 넣고 제출했고, 제출 뒤 판단이 아이디와 비밀번호 칸 단계이며 방금 넣은 칸을
-     * 모두 다시 골랐을 때다(설계 「PR11 사이트 거부의 판단」). 화면 글은 보지 않는다.
-     */
-    boolean returned(LoginJudgment judgment) {
-        // 보안문자가 함께 보이면 쥔 값만 다시 넣어서는 넘지 못한다. 그 답을 묻는 카드로 간다
-        if (lastFilled.isEmpty() || progress.submitted().isEmpty() || judgment == null || !judgment.login()
-            || judgment.stage() != JudgeStage.CREDENTIALS || judgment.captcha() != null) {
-            return false;
-        }
-        Set<String> shown = new HashSet<>();
-        if (judgment.username() != null) {
-            shown.add("username");
-        }
-        if (judgment.password() != null) {
-            shown.add("password");
-        }
-        return shown.containsAll(lastFilled);
     }
 
 
@@ -329,6 +311,19 @@ final class LoginEntry {
     }
 
 
+    /**
+     * 판단하고 카드의 "화면 열기" 로 보일 탭이다. 간편 로그인의 계정 단계가 끝나 원래 사이트로 돌아왔으면 그 사이트 탭, 아니면 마지막으로 고른 판단할 탭, 그것도
+     * 없으면 값을 넣는 탭({@link #working()})이다.
+     * 값을 넣고 저장하는 곳은 돌아온 뒤에도 계정 로그인 탭과 계정 사이트 그대로다.
+     */
+    LoginTab judgedTab() {
+        if (provider == null) {
+            return working();
+        }
+        return provider.returned != null ? provider.returned : provider.current != null ? provider.current : working();
+    }
+
+
     /** 받은 값을 저장할 사이트다. 간편 로그인이면 계정 사이트다. */
     String workingSite() {
         return provider != null && provider.account != null && provider.returned == null ? provider.accountSite : site;
@@ -359,12 +354,6 @@ final class LoginEntry {
     }
 
 
-    /** 승인 화면을 본 뒤 제출 없이 로그인 칸이 다시 보이는가. 승인 시간이 지나 로그인 화면으로 돌려보낸 사이트다(설계 「PR6 승인 화면 읽기」). */
-    boolean timedOutBack(LoginStep judged) {
-        return approvalSeen && step == LoginStep.HUMAN && Set.of(LoginStep.CREDENTIALS, LoginStep.USERNAME, LoginStep.WRONG).contains(judged);
-    }
-
-
     /**
      * 카드에 올린 단추 하나다. 판단한 문서({@code origin})의 요소이고, 다시 보내는 단추인지를 함께 둔다. {@code account} 는 계정 고르기 항목이면 그 안의 글
      * 덩어리이고 아니면 빈 목록이다. 사람이 그 항목을 누르면 기억할 HMAC 을 만든다. 덩어리는 {@link #toString()} 에 내지 않는다.
@@ -390,15 +379,12 @@ final class LoginEntry {
 
 
     /**
-     * 판단이 승인 화면이라고 본 결과로 카드에 보일 승인 화면을 정해 돌려준다. 시간이 지나 돌아왔으면 시간 지남만, 승인 화면이 아니면 null 이다. 안내 글은
+     * 판단이 승인 화면이라고 본 결과로 카드에 보일 승인 화면을 정해 돌려준다. 승인 화면이 아니면 null 이다. 시간 지남은 판단의 {@code expired} 만 정한다. 안내 글은
      * 요약의 글 덩어리를 100자에서 자르고, 남은 초는 판단한 뒤 지난 시간을 뺀다. 단추 번호는 (탭, 문서, 차례, 글)과 이 기록의 임의 값으로 만들어 같은
      * 문서의 같은 단추는 다시 읽어도 같다. 로그인 탭이 없으면 누를 곳이 없어 단추를 내지 않는다. 기록에는 요소만 둔다(설계 「PR6 승인 화면 읽기」, 「PR8 단계와 카드」).
      */
     LoginApproval approval(String tab, JudgeSlot.Result result, Instant now) {
         actions.clear();
-        if (expiredBack) {
-            return LoginApproval.expiredOnly();
-        }
         LoginJudgment judgment = result.judgment();
         if (judgment == null || !judgment.login() || judgment.stage() != JudgeStage.APPROVAL) {
             return null;
@@ -411,17 +397,55 @@ final class LoginEntry {
         Integer remaining = judgment.remainingSeconds() == null ? null
             : (int)Math.max(0, judgment.remainingSeconds() - Duration.between(result.judgedAt(), now).toSeconds());
         List<LoginApproval.Action> shown = new ArrayList<>();
-        for (LoginJudgment.Button button : judgment.buttons()) {
+        for (LoginJudgment.Button button : judgment.pressable()) {
             Optional<LoginScreenDigest.Element> element = digest.element(button.n()).filter(found -> pressable(found, digest));
-            if (this.tab == null || element.isEmpty() || element.get().label().isEmpty()) {
+            Optional<String> label = element.flatMap(found -> shownLabel(result, found.n()));
+            if (this.tab == null || label.isEmpty()) {
                 continue;
             }
             boolean resend = button.use() == ButtonUse.RESEND || Integer.valueOf(button.n()).equals(judgment.resend());
             String id = elementId("approval", tab, digest.timeOrigin(), button.n(), element.get().label());
             actions.put(id, new Pick(element.get(), digest.docOf(element.get()).orElseThrow(), resend));
-            shown.add(new LoginApproval.Action(id, element.get().label(), resend, button.use() == null ? null : button.use().name()));
+            shown.add(new LoginApproval.Action(id, label.get(), resend, button.use() == null ? null : button.use().name()));
         }
         return new LoginApproval(guide, remaining, judgment.expired(), shown);
+    }
+
+
+    /**
+     * 승인 화면 밖의 사람 할 일에서 판단이 고른 화면 단추를 카드 단추로 만든다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」). 금지 쓰임은
+     * 빼고, 누를 수 있는 요소이며 글이 있는 단추만이다. 사람이 고르면 같은 문서의 같은 단추를 누르도록 진행 기록에 둔다. 로그인 탭이 없으면 빈 목록이다.
+     */
+    List<LoginApproval.Action> choices(String tab, JudgeSlot.Result result) {
+        LoginJudgment judgment = result.judgment();
+        if (judgment == null || this.tab == null) {
+            return List.of();
+        }
+        LoginScreenDigest digest = result.digest();
+        List<LoginApproval.Action> shown = new ArrayList<>();
+        for (LoginJudgment.Button button : judgment.pressable()) {
+            Optional<LoginScreenDigest.Element> element = digest.element(button.n()).filter(found -> pressable(found, digest));
+            Optional<String> label = element.flatMap(found -> shownLabel(result, found.n()));
+            if (label.isEmpty()) {
+                continue;
+            }
+            boolean resend = button.use() == ButtonUse.RESEND;
+            String id = elementId("choice", tab, digest.timeOrigin(), button.n(), element.get().label());
+            actions.put(id, new Pick(element.get(), digest.docOf(element.get()).orElseThrow(), resend));
+            shown.add(new LoginApproval.Action(id, label.get(), resend, button.use() == null ? null : button.use().name()));
+        }
+        return shown;
+    }
+
+
+    /**
+     * 카드 단추에 보일 화면 글이다. 쥔 값(아이디 등)이 든 자리는 가린 표시로 바꾼다. 가린 표시뿐이거나 대소문자만 다른 쥔 값이 남은 글이면 빈 값이고 그 단추는
+     * 카드에 올리지 않는다.
+     */
+    private Optional<String> shownLabel(JudgeSlot.Result result, int n) {
+        List<String> held = LoginJudging.held(this);
+        return result.masked().masked(held).element(n).map(LoginScreenDigest.Element::label)
+            .filter(label -> LoginScreenDigest.shownText(label.replace(LoginScreenDigest.MASK, " "), held, Integer.MAX_VALUE).isPresent());
     }
 
 
@@ -465,7 +489,6 @@ final class LoginEntry {
     /** 승인 화면의 기억을 모두 지운다. 사람이 값을 다시 넣었거나 처음부터 다시 할 때다. */
     void forgetApproval() {
         approvalSeen = false;
-        expiredBack = false;
         actions.clear();
     }
 
@@ -561,6 +584,12 @@ final class LoginEntry {
         } finally {
             values.wipe();
         }
+    }
+
+
+    /** 진행이 보고 있는 탭의 제출 값을 둔다. */
+    synchronized void capture(LoginValues values, Instant now) {
+        capture(working(), values, now);
     }
 
 

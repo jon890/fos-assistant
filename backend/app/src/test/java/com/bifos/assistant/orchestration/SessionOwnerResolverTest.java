@@ -78,13 +78,29 @@ class SessionOwnerResolverTest {
 
 
     @Test
-    @DisplayName("로그인 판단 실행의 session 은 도는 동안에도 끝난 뒤에도 origin 실행을 정하지 않고 거절한다")
-    void loginJudgeSessionIsRejectedWhetherRunningOrEnded() {
+    @DisplayName("로그인 판단 실행의 session 은 도는 동안 일반 실행처럼 요청자를 정하고 끝난 뒤 거절한다")
+    void loginJudgeSessionResolvesWhileRunning() {
         jdbc.update("UPDATE agent_execution SET login_judge = TRUE WHERE id = ?", dadRun.id());
 
-        assertRejected(PROFILE, root, root);
+        assertOrigin(owners.resolve(PROFILE, root, root), dadRun, dad);
+        String child = register(root, root);
+        assertOrigin(owners.resolve(PROFILE, root, child), dadRun, dad);
         setStatus(dadRun, ExecutionStatus.SUCCEEDED);
         assertRejected(PROFILE, root, root);
+        assertRejected(PROFILE, root, child);
+    }
+
+
+    @Test
+    @DisplayName("보통 위임 받은 실행도 원래 루트 실행이 중지된 뒤에는 자기 session 의 도구를 쓸 수 없다")
+    void delegatedExecutionCannotUseToolsAfterRootCancellation() {
+        String delegatedRoot = newRoot();
+        AgentExecution child = McpCallSigner.running(executions, dad.id(), CONVERSATION_ID, PROFILE, delegatedRoot);
+        jdbc.update("UPDATE agent_execution SET root_execution_id = ?, parent_execution_id = ? WHERE id = ?", dadRun.id(), dadRun.id(), child.id());
+        assertOrigin(owners.resolve(PROFILE, delegatedRoot, delegatedRoot), child, dad);
+
+        setStatus(dadRun, ExecutionStatus.CANCELLED);
+        assertRejected(PROFILE, delegatedRoot, delegatedRoot);
     }
 
 

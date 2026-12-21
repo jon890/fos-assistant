@@ -145,6 +145,60 @@ test("카드 단추를 누르면 그 번호를 서버에 보내며 응답 전에
   expect(actions).toEqual([{ action: APPROVAL.actions[0].id }]);
 });
 
+test("승인 화면 밖의 사람 할 일 카드는 판단이 고른 화면 제목과 물음, 화면 단추를 보이고 휴대폰 승인 그림과 문구를 보이지 않는다 @both", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const choice = {
+    id: "fedcba9876543210fedcba9876543210",
+    label: "기존 계정으로 로그인",
+    resend: false,
+    use: "CONTINUE",
+  };
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...SETTLED,
+      humanTitle: "이미 가입한 계정이 있어요",
+      siteMessage: "기존 이메일 계정으로 로그인할까요?",
+      choices: [choice],
+    },
+    [],
+  );
+  const actions: unknown[] = [];
+  await page.route(`**/handoffs/${ID}/login/action`, (route) => {
+    actions.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { ...STATE, step: "CREDENTIALS", fields: ["username", "password"] },
+    });
+  });
+
+  // 제목은 판단이 고른 화면 글 그대로, 본문은 판단의 물음이다. 서버와 웹이 지은 단계 문구가 섞이지 않는다
+  await expect(card).toContainText('"이미 가입한 계정이 있어요" 화면이 떴어요');
+  await expect(card).toContainText("기존 이메일 계정으로 로그인할까요?");
+  await expect(card.getByTestId("login-approval")).toHaveCount(0);
+  await expect(card).not.toContainText("휴대폰에서 승인해 주세요");
+
+  await card.getByRole("button", { name: "기존 계정으로 로그인" }).click();
+
+  await expect.poll(() => actions).toEqual([{ action: choice.id }]);
+});
+
+test("승인 기다림 카드만 휴대폰 승인 그림과 기본 문구를 보인다 @both", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { card } = await cardWithLogin(
+    page,
+    { ...SETTLED, approval: { ...APPROVAL, guide: [] } },
+    [],
+  );
+
+  await expect(card.getByTestId("login-approval")).toContainText(
+    "휴대폰에서 승인해 주세요",
+  );
+});
+
 /** 서버가 잘라 보낸 그림 글자 그림이다. 1x1 PNG 다. */
 const CAPTCHA_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -411,7 +465,7 @@ test("펼친 카드는 칸 단계에서도 다시 읽어 사이트 화면이 승
   await expect(card.getByLabel("아이디")).toHaveCount(0);
 });
 
-test("승인 단추는 쓰임이 있으면 그 이름을, 없으면 긴 화면 글을 자르지 않고 줄을 바꿔 보인다 @both", async ({
+test("승인 단추는 쓰임과 상관없이 화면 글을 자르지 않고 줄을 바꿔 보인다 @both", async ({
   page,
 }) => {
   const long =
@@ -439,11 +493,67 @@ test("승인 단추는 쓰임이 있으면 그 이름을, 없으면 긴 화면 �
 
   const wrapped = approval.getByRole("button", { name: long });
   await expect(wrapped).toHaveText(long);
-  await expect(
-    approval.getByRole("button", { name: "다시 보내기" }),
-  ).toBeVisible();
+  // 쓰임이 있어도 화면 글 그대로다
+  await expect(approval.getByRole("button", { name: "Resend" })).toBeVisible();
   const fits = await wrapped.evaluate(
     (button) => button.scrollWidth <= button.clientWidth,
   );
   expect(fits).toBe(true);
+});
+
+test("카드로 할 수 없는 사람 할 일이면 「화면 열기」 가 「로그인을 마쳤어요」 보다 먼저 보인다 @both", async ({
+  page,
+}) => {
+  const { card } = await cardWithLogin(
+    page,
+    { ...SETTLED, screen: "primary", siteMessage: "퍼즐을 맞춰 주세요" },
+    [],
+  );
+
+  const names = await card
+    .getByRole("button", { name: /^(화면 열기|로그인을 마쳤어요)$/ })
+    .allTextContents();
+  expect(names).toEqual(["화면 열기", "로그인을 마쳤어요"]);
+});
+
+test("「로그인을 마쳤어요」 의 거절 안내는 카드가 다른 단계로 바뀌면 지워진다 @both", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { card } = await cardWithLogin(page, SETTLED, []);
+  await page.route(`**/handoffs/${ID}/close`, (route) =>
+    route.fulfill({
+      status: 409,
+      json: { code: "BROWSER_LOGIN_NOT_DONE", message: "" },
+    }),
+  );
+  await card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
+  await expect(card).toContainText("아직 로그인이 안 됐어요");
+
+  await page.route(`**/handoffs/${ID}/login`, (route) =>
+    route.fulfill({ json: { ...STATE, step: "CODE", fields: ["code"] } }),
+  );
+  await page.clock.runFor(2_000);
+
+  await expect(card.getByLabel("인증번호")).toBeVisible();
+  await expect(card).not.toContainText("아직 로그인이 안 됐어요");
+});
+
+test("로그인 화면이 아니라는 카드는 판단이 쓴 한 줄을 보이고, 그 글이 있으면 정해 둔 문구를 보이지 않는다", async ({
+  page,
+}) => {
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...STATE,
+      step: "NOT_LOGIN",
+      fields: [],
+      screen: "primary",
+      siteMessage: "화면에서 로그인됐는지 확인해 주세요",
+    },
+    [],
+  );
+
+  await expect(card).toContainText("화면에서 로그인됐는지 확인해 주세요");
+  await expect(card).not.toContainText("로그인 화면을 찾지 못했어요");
 });

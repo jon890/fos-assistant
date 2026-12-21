@@ -330,7 +330,9 @@ class McpAgentToolsTest {
             "{\"execution_id\":" + succeeded.id() + ",\"status\":\"SUCCEEDED\",\"output\":\"조사한 결과다\"}");
         assertStatus(
             agentStatus(sharedToken, root, failed.id()),
-            "{\"execution_id\":" + failed.id() + ",\"status\":\"FAILED\",\"error_code\":\"HERMES_RUN_FAILED\"}");
+            "{\"execution_id\":" + failed.id() + ",\"status\":\"FAILED\",\"error_code\":\"HERMES_RUN_FAILED\","
+                + "\"error\":\"오류 코드 HERMES_RUN_FAILED: 에이전트 실행 서버가 실행을 끝내지 못했다\","
+                + "\"next\":\"까닭을 보고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. 또 실패하면 못 한 것과 까닭을 사용자에게 말한다\"}");
         assertStatus(
             agentStatus(sharedToken, root, cancelled.id()),
             "{\"execution_id\":" + cancelled.id() + ",\"status\":\"CANCELLED\"}");

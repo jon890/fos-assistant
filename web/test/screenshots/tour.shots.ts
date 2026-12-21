@@ -564,14 +564,11 @@ test("외부 서비스 연결", async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("맡길 일", async ({ page }) => {
-  await page.goto("/use-cases");
-  await expect(
-    page
-      .getByTestId("use-case-available")
-      .or(page.getByTestId("use-case-connectable"))
-      .first(),
-  ).toBeVisible({ timeout: 20_000 });
+test("할 일 추천", async ({ page }) => {
+  await page.goto("/todo?tab=recommend");
+  await expect(page.getByTestId("use-case-available").first()).toBeVisible({
+    timeout: 20_000,
+  });
   await page.mouse.move(0, 0);
-  await shot(page, "tour-11-use-cases");
+  await shot(page, "tour-11-todo-recommend");
 });
