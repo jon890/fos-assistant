@@ -19,7 +19,7 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftJobQueries;
-import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;
+import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftSnapshotHash;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
 import com.bifos.assistant.chat.contentdraft.infra.ContentDraftSnapshotRepository;
@@ -27,7 +27,7 @@ import com.bifos.assistant.connector.approval.application.ConnectorActionService
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobAuthorizer;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
+import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveStart;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -75,7 +75,7 @@ public abstract class ContentDraftJobFixture extends ContentDraftFixture {
     @Autowired
     protected ContentDraftSnapshots snapshots;
     @Autowired
-    protected ContentDraftSaveRequests saves;
+    protected ContentDraftJobs saves;
     @Autowired
     protected ContentDraftJobQueries jobQueries;
     @Autowired
@@ -83,7 +83,7 @@ public abstract class ContentDraftJobFixture extends ContentDraftFixture {
     @Autowired
     protected ConnectorActionService approvals;
     @Autowired
-    protected ContentDraftSaveApproval contentApproval;
+    protected ContentDraftSaveStart saveStart;
     @Autowired
     protected ConnectorBindingService bindingService;
     @Autowired

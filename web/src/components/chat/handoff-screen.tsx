@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useMediaQuery } from "@/components/ui/use-media-query";
 import { BrowserScreen } from "@/components/browser/browser-screen";
 import { ScreenBar } from "@/components/browser/screen-bar";
 import { ScreenStage } from "@/components/browser/screen-stage";
@@ -83,7 +82,7 @@ export function useHandoffWatches() {
 }
 
 /**
- * 화면 넘기기 카드 자리에 펼치는 넘겨받은 화면이다. 휴대폰(1024px 미만)은 화면 전체를 덮고 데스크톱은 카드 바로 아래에 펼친다. 도구 줄 없이
+ * 화면 넘기기 카드 자리에 펼치는 넘겨받은 화면이다. 휴대폰과 데스크톱 모두 화면 전체를 덮는다. 도구 줄 없이
  * 그림 아래 얇은 줄에 무엇을 해 달라는지 한 줄과 카드와 같은 두 단추만 둔다. 동작은 `docs/features/browser/handoff-screen/design.md` 와
  * `docs/features/browser/user-browser/flow.md` 의 「대화 위 화면」 이 갖는다.
  *
@@ -129,7 +128,6 @@ export function HandoffScreen({
       void viewHandoff(conversationId, handoffId, "FOLDED");
     };
   }, [conversationId, handoffId, signals]);
-  const narrow = useMediaQuery("(min-width: 1024px)") === false;
   const actions = handoffActions(handoff.need);
   const [left, right] = stageActions({ kind: "handoff", need: handoff.need });
   // 새로 띄운 결제 화면의 까닭은 화면을 닫을 때까지 남고, 주소가 바뀌면 「화면이 바뀌었어요」 가 앞서며, 닫았다 다시 열면 원래 한 줄이다
@@ -144,7 +142,12 @@ export function HandoffScreen({
   });
 
   return (
-    <ScreenStage testId="handoff-screen" label="내 브라우저" onClose={onClose}>
+    <ScreenStage
+      testId="handoff-screen"
+      label="내 브라우저"
+      onClose={onClose}
+      fullscreen
+    >
       <BrowserScreen
         key={screenKey}
         conversationId={conversationId}
@@ -155,7 +158,7 @@ export function HandoffScreen({
           onReset();
           setScreenKey((value) => value + 1);
         }}
-        fill={narrow}
+        fill
         bar={(ctx) => (
           <ScreenBar
             ctx={ctx}

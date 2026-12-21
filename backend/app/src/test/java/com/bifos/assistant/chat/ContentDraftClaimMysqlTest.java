@@ -19,7 +19,7 @@ class ContentDraftClaimMysqlTest extends ContentDraftJobsTest {
     void commitsOneStartClaimUnderConcurrentAuthorization() throws Exception {
         var snapshotId = snapshots.preview(owner, conversation.id(), draftId, 1, binding.id(), origin.id()).snapshotId();
         var request = saves.requestSave(owner, origin.id(), snapshotId);
-        contentApproval.approve(owner, request.actionId(), null);
+        saveStart.start(owner, request.actionId());
         String ticket = starter.started().getLast().ticket();
         var gate = new CountDownLatch(1);
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {

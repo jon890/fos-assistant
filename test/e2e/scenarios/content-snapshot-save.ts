@@ -1,8 +1,8 @@
 /**
- * 원고 snapshot 의 preview, 저장 요청, 승인, job 조회를 실제 Control Plane 과 fake Hermes 의 private snapshot 경로로 왕복한다.
+ * 원고 snapshot 의 preview, 저장 시작, job 조회를 실제 Control Plane 과 fake Hermes 의 private snapshot 경로로 왕복한다.
  *
  * <p>원고는 REST 로 만들고, MCP 는 붙잡아 둔 실행의 session 으로 서명해 부른다. 시작은 job 마다 한 번 이하여야 하고, 응답 유실·시작 전
- * 거절·재기동·재승인·재조회가 시작을 늘리지 않아야 한다. 계약은 `docs/features/chat/content-draft/flow.md` 의 「승인 snapshot과 저장 job」 이 갖는다.
+ * 거절·재기동·재요청·재조회가 시작을 늘리지 않아야 한다. 계약은 `docs/features/chat/content-draft/flow.md` 의 「승인 snapshot과 저장 job」 이 갖는다.
  */
 import {
   call,
@@ -12,7 +12,6 @@ import {
   seedConversation,
   step,
   upload,
-  type Response,
   type Scenario,
 } from "../harness.ts";
 import {
@@ -78,7 +77,7 @@ function unwrap<T>(result: ToolResult, what: string): T {
 }
 
 export const contentSnapshotSaveScenario: Scenario = {
-  name: "원고 snapshot 저장 승인과 job 조회",
+  name: "원고 snapshot 저장과 job 조회",
   async run(context) {
     const owner = context.tokens.aunt;
     const setup = new ConnectorSetup(context, owner);
@@ -217,15 +216,18 @@ export const contentSnapshotSaveScenario: Scenario = {
         );
       const save = async (held: Session, snapshotId: string) =>
         unwrap<SaveView>(await tool(held, SAVE, { snapshotId }), "저장 요청");
-      const approve = async (actionId: string): Promise<Response> => {
-        const response = await call(
-          context,
-          `/connector-actions/${actionId}/approve`,
-          { method: "POST", token: owner },
-        );
-        if (response.status !== 200) errors.push(response.body);
-        return response;
-      };
+      const action = async (actionId: string) =>
+        expectStatus(
+          await call(
+            context,
+            `/chat/conversations/${conversationId}/connector-actions`,
+            { token: owner },
+          ),
+          200,
+          "저장 줄 목록",
+        )
+          .json<ActionView[]>()
+          .find((line) => line.actionId === actionId)?.status;
       const jobPath = (snapshot: Snapshot) =>
         `${base}/${snapshot.draftId}/snapshots/${snapshot.snapshotId}/job`;
       const job = async (snapshot: Snapshot) =>
@@ -275,36 +277,21 @@ export const contentSnapshotSaveScenario: Scenario = {
       expect(missing.isError, "없는 판의 preview 가 성공했다");
       errors.push(missing.text);
 
-      step("같은 snapshot 의 저장 요청을 동시에 세 번 보내면 승인 줄 하나다");
+      step(
+        "같은 snapshot 의 저장을 동시에 세 번 불러도 승인 없이 한 번만 시작한다",
+      );
       const saves = await Promise.all(
         [1, 2, 3].map(() => save(held, accepted.snapshotId)),
       );
-      expect(
-        new Set(saves.map((view) => view.actionId)).size === 1 &&
-          saves.every(
-            (view) => view.jobId === null && view.status === "PREVIEW_READY",
-          ),
-        `동시 저장 요청이 하나로 묶이지 않았다: ${JSON.stringify(saves)}`,
-      );
       const actionA = saves[0]!.actionId;
       expect(
-        (await job(accepted)).status === "PREVIEW_READY" && totalStarts() === 0,
-        "승인 전에 시작했다",
-      );
-
-      step("승인하면 시작을 한 번 보내고 job 은 SAVING 이다");
-      const approvedA = expectStatus(
-        await approve(actionA),
-        200,
-        "승인",
-      ).json<ActionView>();
-      expect(
-        approvedA.status === "EXECUTING",
-        `승인한 줄이 EXECUTING 이 아니다: ${approvedA.status}`,
+        new Set(saves.map((view) => view.actionId)).size === 1,
+        `동시 저장 요청이 하나로 묶이지 않았다: ${JSON.stringify(saves)}`,
       );
       const jobA = await job(accepted);
       expect(
-        jobA.status === "SAVING" &&
+        (await action(actionA)) === "EXECUTING" &&
+          jobA.status === "SAVING" &&
           jobA.jobId !== null &&
           starts()[jobA.jobId] === 1 &&
           totalStarts() === 1,
@@ -319,37 +306,39 @@ export const contentSnapshotSaveScenario: Scenario = {
         fail("시작 요청의 stamp 에 바인딩이 없다");
       const bindingId = Number(startLine.bindingId);
 
-      step("다시 승인해도 시작이 늘지 않는다");
-      const reapproved = await approve(actionA);
+      step("다시 저장해도 시작이 늘지 않고 저장 줄은 승인할 수 없다");
       expect(
-        reapproved.status === 409 &&
-          reapproved.json<{ code: string }>().code ===
-            "CONNECTOR_ACTION_NOT_PENDING",
-        `재승인이 거절되지 않았다: ${reapproved.status}`,
+        (await save(held, accepted.snapshotId)).jobId === jobA.jobId,
+        "재요청이 다른 job 을 돌려줬다",
       );
-      expect(totalStarts() === 1, "재승인이 시작을 다시 보냈다");
+      const approved = await call(
+        context,
+        `/connector-actions/${actionA}/approve`,
+        { method: "POST", token: owner },
+      );
+      errors.push(approved.body);
+      expect(
+        approved.status === 409,
+        `시작한 저장 줄의 승인이 거절되지 않았다: ${approved.status}`,
+      );
+      expect(totalStarts() === 1, "재요청이 시작을 다시 보냈다");
 
       step(
-        "시작 응답을 잃으면 UNKNOWN 이고 재승인과 재조회가 시작을 늘리지 않는다",
+        "시작 응답을 잃으면 UNKNOWN 이고 재요청과 재조회가 시작을 늘리지 않는다",
       );
       const lost = await preview(held, drafts.lost, bindingId);
-      const actionB = (await save(held, lost.snapshotId)).actionId;
       context.hermes.loseNextSnapshotStart("disconnect");
-      const approvedB = expectStatus(
-        await approve(actionB),
-        200,
-        "응답 유실 승인",
-      ).json<ActionView>();
+      const actionB = (await save(held, lost.snapshotId)).actionId;
       const jobB = await job(lost);
       expect(
-        approvedB.status === "UNKNOWN" &&
+        (await action(actionB)) === "UNKNOWN" &&
           jobB.status === "UNKNOWN" &&
           jobB.jobId !== null,
-        `응답 유실 뒤 상태가 UNKNOWN 이 아니다: ${approvedB.status} ${jobB.status}`,
+        `응답 유실 뒤 상태가 UNKNOWN 이 아니다: ${jobB.status}`,
       );
       expect(
-        (await approve(actionB)).status === 409,
-        "UNKNOWN 줄의 재승인이 거절되지 않았다",
+        (await save(held, lost.snapshotId)).status === "UNKNOWN",
+        "UNKNOWN 저장의 재요청이 상태를 바꿨다",
       );
       expect(
         (await job(lost)).status === "UNKNOWN",
@@ -362,19 +351,14 @@ export const contentSnapshotSaveScenario: Scenario = {
 
       step("시작 전 거절이면 FAILED 다");
       const refused = await preview(held, drafts.refused, bindingId);
-      const actionC = (await save(held, refused.snapshotId)).actionId;
       context.hermes.rejectNextSnapshotStart("busy");
-      const approvedC = expectStatus(
-        await approve(actionC),
-        200,
-        "거절될 승인",
-      ).json<ActionView>();
+      const actionC = (await save(held, refused.snapshotId)).actionId;
       const jobC = await job(refused);
       expect(
-        approvedC.status === "FAILED" &&
+        (await action(actionC)) === "FAILED" &&
           jobC.status === "FAILED" &&
           jobC.errorCode === "busy",
-        `시작 전 거절이 FAILED 가 아니다: ${approvedC.status} ${JSON.stringify(jobC)}`,
+        `시작 전 거절이 FAILED 가 아니다: ${JSON.stringify(jobC)}`,
       );
       expect(
         starts()[jobC.jobId!] === 1 && totalStarts() === 3,
@@ -390,8 +374,7 @@ export const contentSnapshotSaveScenario: Scenario = {
           photoSnapshot.omittedAssetIds.join() === String(unused),
         `사진 preview 의 포함·빠진 ID 가 다르다: ${photoSnapshot.assetIds} / ${photoSnapshot.omittedAssetIds}`,
       );
-      const actionE = (await save(held, photoSnapshot.snapshotId)).actionId;
-      expectStatus(await approve(actionE), 200, "사진 원고 승인");
+      await save(held, photoSnapshot.snapshotId);
       const jobE = await job(photoSnapshot);
       expect(
         jobE.status === "SAVING",
@@ -531,16 +514,9 @@ export const contentSnapshotSaveScenario: Scenario = {
         `job 목록이 다르다: ${JSON.stringify(listed.items.map((item) => item.status))}`,
       );
 
-      step("사용자 권한을 철회하면 승인이 거절되고 시작하지 않는다");
+      step("사용자 권한을 철회하면 저장 도구가 거절되고 시작하지 않는다");
       held = await hold("철회 검사");
       const revoked = await preview(held, await create(`${MARKER} 철회`));
-      const actionD = (await save(held, revoked.snapshotId)).actionId;
-      context.hermes.releaseHeldRun();
-      await within(
-        Promise.all(turns),
-        10_000,
-        "철회 검사 실행이 끝나지 않았다",
-      );
       const person = expectStatus(
         await call(context, "/admin/people", { token: context.tokens.dad }),
         200,
@@ -561,25 +537,21 @@ export const contentSnapshotSaveScenario: Scenario = {
         );
       await toggle(false);
       try {
-        const denied = await approve(actionD);
-        expect(
-          denied.status === 401 &&
-            denied.json<{ code: string }>().code === "ACCESS_REVOKED",
-          `철회 뒤 승인이 거절되지 않았다: ${denied.status}`,
-        );
+        const denied = await tool(held, SAVE, {
+          snapshotId: revoked.snapshotId,
+        });
+        errors.push(denied.text);
+        expect(denied.isError, "철회 뒤 저장 도구가 성공했다");
       } finally {
         await toggle(true);
       }
-      expect(totalStarts() === 4, "철회 뒤 승인이 시작을 보냈다");
-      expectStatus(
-        await call(context, `/connector-actions/${actionD}/reject`, {
-          method: "POST",
-          token: owner,
-        }),
-        200,
-        "남은 줄 거절",
+      context.hermes.releaseHeldRun();
+      await within(
+        Promise.all(turns),
+        10_000,
+        "철회 검사 실행이 끝나지 않았다",
       );
-
+      expect(totalStarts() === 4, "철회 뒤 저장이 시작을 보냈다");
       step(
         "job 마다 시작은 한 번 이하이고 본문 표식이 오류 응답과 대역 오류에 없다",
       );

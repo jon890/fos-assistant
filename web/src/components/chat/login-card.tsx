@@ -464,16 +464,20 @@ export function LoginScreen({
   onReopen: () => void;
   onDone: () => void;
 }) {
-  const narrow = useMediaQuery("(min-width: 1024px)") === false;
   const [left, right] = stageActions({ kind: "login", doneLabel });
   return (
-    <ScreenStage testId="login-card-screen" label={line} onClose={onClose}>
+    <ScreenStage
+      testId="login-card-screen"
+      label={line}
+      onClose={onClose}
+      fullscreen
+    >
       <BrowserScreen
         key={screenKey}
         conversationId={conversationId}
         onOpen={noop}
         onReopen={onReopen}
-        fill={narrow}
+        fill
         bar={(ctx) => (
           <ScreenBar
             ctx={ctx}

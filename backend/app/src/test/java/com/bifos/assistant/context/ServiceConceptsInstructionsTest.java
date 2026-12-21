@@ -86,6 +86,17 @@ class ServiceConceptsInstructionsTest {
     }
 
 
+    @ParameterizedTest
+    @EnumSource(InstructionScope.class)
+    @DisplayName("서비스를 붙여 달라고 하면 목록에 담당이 보여도 붙이기 도구의 결과로 기존 담당을 안내한다")
+    void usesAttachResultForExistingSpecialist(InstructionScope scope) {
+        String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
+
+        assertThat(blockStartingWith(instructions, "- 외부 서비스 연결"))
+            .contains("connector_attach", "목록에 담당이 보여도", "기존 담당");
+    }
+
+
     /** 개념 한 덩어리다. 들여 쓴 하위 목록은 포함하고, 다음 개념이나 `# ` 제목 앞에서 끊는다. */
     private static String blockStartingWith(String text, String prefix) {
         List<String> lines = text.lines().toList();

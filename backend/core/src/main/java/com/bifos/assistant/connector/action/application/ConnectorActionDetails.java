@@ -148,6 +148,7 @@ public class ConnectorActionDetails {
     public List<PendingApproval> pendingApprovalsOf(CurrentUser user) {
         Map<String, Optional<ConnectorManifest>> manifests = new HashMap<>();
         return actions.findByUserIdAndStatusOrderByIdAsc(user.id(), ActionStatus.PENDING).stream()
+            .filter(action -> !ConnectorAction.CONTENT_DRAFT_SAVE.equals(action.hermesTool()))
             .map(action -> new PendingApproval(
                 action.publicId(),
                 view(action, manifests.computeIfAbsent(action.connectorId(), this::readManifest))

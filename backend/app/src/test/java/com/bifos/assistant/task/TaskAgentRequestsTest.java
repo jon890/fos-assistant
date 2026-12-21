@@ -1,7 +1,6 @@
 package com.bifos.assistant.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -10,22 +9,14 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.connector.action.domain.ConnectorAction;
-import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
-import com.bifos.assistant.connector.action.domain.type.ActionStatus;
-import com.bifos.assistant.connector.action.domain.type.GrantPeriod;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.mcp.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.application.dto.TaskToolResult;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.task.application.TaskAgentRequests;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.ConversationMode;
@@ -71,9 +62,6 @@ class TaskAgentRequestsTest {
 
     @Autowired
     TaskAgentRequests requests;
-
-    @Autowired
-    ConnectorActionService actionService;
 
     @Autowired
     ConnectorActionRepository actions;
@@ -267,62 +255,42 @@ class TaskAgentRequestsTest {
 
 
     @Test
-    @DisplayName("지우기는 작업을 그대로 두고 승인 카드를 띄우며, 승인하면 지우고 알림 줄만 남긴다")
-    void deleteNeedsApproval() {
+    @DisplayName("지우기는 승인 카드 없이 바로 지우고 지운 작업의 요약을 돌려주며, 다시 지우면 없는 작업이다")
+    void deletesWithoutApproval() {
         CurrentUser owner = member();
         Agent agent = agentOf(owner);
         Conversation conversation = conversationOf(owner, agent);
         AgentExecution origin = rootOf(owner, agent, conversation);
         requests.create(owner, origin.id(), input("아침 날씨", "0 7 * * *", null));
 
-        TaskToolResult requested = requests.requestDelete(owner, origin.id(), "아침 날씨");
+        TaskToolResult deleted = requests.delete(owner, "아침 날씨");
 
-        assertThat(requested.error()).isFalse();
-        assertThat(requested.body()).containsEntry("status", "approval_requested");
-        assertThat(only(owner).state()).isEqualTo(TaskState.ACTIVE);
-        ConnectorAction card = actions.findAll().getFirst();
-        assertThat(ControlPlaneActions.owns(card)).isTrue();
-        assertThat(card.status()).isEqualTo(ActionStatus.PENDING);
-        assertThat(card.conversationId()).isEqualTo(conversation.id());
-        var view = actionService.listForConversation(owner, conversation.id()).getFirst();
-        assertThat(view.title()).isEqualTo("예약 작업 지우기");
-        assertThat(view.argsJson()).contains("아침 날씨", "2026-11-21 07:00 (Asia/Seoul)");
-        assertThat(view.grantAllowed()).isFalse();
-        assertThat(view.conversationGrantAllowed()).isFalse();
-
-        var approved = actionService.approve(owner, card.publicId(), null, false);
-
-        assertThat(approved.status()).isEqualTo(ActionStatus.SUCCEEDED);
+        assertThat(deleted.error()).isFalse();
+        assertThat(deleted.body()).containsEntry("status", "deleted");
+        assertThat(String.valueOf(deleted.body().get("task"))).contains("아침 날씨");
         assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(owner.id(), TaskKind.TURN, TaskState.ARCHIVED)).isZero();
-        assertThat(actionService.undeliveredResults(conversation.id())).isEmpty();
-        assertThat(actions.findByPublicId(card.publicId()).orElseThrow().resultDeliveredAt()).isNotNull();
-        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
-            .filteredOn(message -> message.role() == MessageRole.SYSTEM)
-            .extracting(message -> message.content())
-            .containsExactly("「아침 날씨」 예약 작업을 지웠어요");
+        assertThat(actions.findAll()).as("승인 카드를 만들지 않는다").isEmpty();
+        assertThat(requests.delete(owner, "아침 날씨").body()).containsEntry("status", "not_found");
     }
 
 
     @Test
-    @DisplayName("다른 사용자는 지우기 카드를 승인하지 못하고, 허락을 붙인 승인은 입력 오류이며 작업은 그대로다")
-    void deleteApprovalRejectsOthersAndGrants() {
+    @DisplayName("이름이 같은 작업이 여럿이거나 남의 작업이면 지우지 않고 후보나 없음을 알린다")
+    void doesNotDeleteAmbiguousOrForeignTask() {
         CurrentUser owner = member();
         CurrentUser other = member();
         Agent agent = agentOf(owner);
         AgentExecution origin = rootOf(owner, agent, conversationOf(owner, agent));
-        requests.create(owner, origin.id(), input("아침 날씨", "0 7 * * *", null));
-        requests.requestDelete(owner, origin.id(), "아침 날씨");
-        UUID card = actions.findAll().getFirst().publicId();
+        requests.create(owner, origin.id(), input("날씨", "0 7 * * *", null));
+        requests.create(owner, origin.id(), input("날씨", "0 21 * * *", null));
 
-        assertThatThrownBy(() -> actionService.approve(other, card, null, false))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_ACTION_NOT_FOUND));
-        assertThatThrownBy(() -> actionService.approve(owner, card, GrantPeriod.TODAY, false))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
-        assertThatThrownBy(() -> actionService.approve(owner, card, null, true))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+        TaskToolResult ambiguous = requests.delete(owner, "날씨");
+        UUID first = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(owner.id(), TaskKind.TURN, TaskState.ARCHIVED).getFirst().publicId();
+        TaskToolResult foreign = requests.delete(other, first.toString());
 
-        assertThat(only(owner).state()).isEqualTo(TaskState.ACTIVE);
-        assertThat(actions.findByPublicId(card).orElseThrow().status()).isEqualTo(ActionStatus.PENDING);
+        assertThat(ambiguous.body()).containsEntry("status", "ambiguous");
+        assertThat(foreign.body()).containsEntry("status", "not_found");
+        assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(owner.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(2);
     }
 
 
@@ -344,24 +312,6 @@ class TaskAgentRequestsTest {
         assertThat(again.error()).isFalse();
         assertThat(again.body()).containsEntry("status", "exists");
         assertThat(only(owner).title()).isEqualTo("아침 날씨");
-    }
-
-
-    @Test
-    @DisplayName("지우기 카드를 거절하면 작업은 그대로다")
-    void rejectedDeleteKeepsTask() {
-        CurrentUser owner = member();
-        Agent agent = agentOf(owner);
-        Conversation conversation = conversationOf(owner, agent);
-        AgentExecution origin = rootOf(owner, agent, conversation);
-        requests.create(owner, origin.id(), input("아침 날씨", "0 7 * * *", null));
-        requests.requestDelete(owner, origin.id(), "아침 날씨");
-        ConnectorAction card = actions.findAll().getFirst();
-
-        actionService.reject(owner, card.publicId());
-
-        assertThat(only(owner).state()).isEqualTo(TaskState.ACTIVE);
-        assertThat(actions.findByPublicId(card.publicId()).orElseThrow().status()).isEqualTo(ActionStatus.REJECTED);
     }
 
 
