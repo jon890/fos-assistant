@@ -36,6 +36,8 @@ final class ProviderStage {
     boolean accountTyped;
     boolean accountSaveable;
     boolean savedAccountValues;
+    /** 제공자 계정에서 마지막으로 제출한 진행 횟수다. 이후 원래 사이트에서 새 입력을 받았는지 구분한다. */
+    int accountSubmits;
     /** 계정 단계 없이 사이트 도메인에 남은 팝업을 값을 넣을 탭으로 삼았다. 간편 로그인이 아니라 그 팝업의 일반 로그인이다. */
     boolean sameSite;
     /** 닫을 때 로그인 탭이 연 늦은 팝업을 찾지 못했다(연 탭 읽기 실패). 그동안 잠금과 다시 닫기를 쥔다. */

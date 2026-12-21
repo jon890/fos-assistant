@@ -277,7 +277,7 @@ public class ProviderSteps {
                 // 계정 단계 없이 사이트 도메인에 남은 팝업이다. 간편 로그인이 아니라 그 탭의 일반 로그인으로 본다
                 sameSite(entry, tab);
             }
-            if (seen(entry, tab.tab(), shown.get())) {
+            if (seen(entry, tab.tab(), shown.get(), driver)) {
                 continue;
             }
             if (awaitsPressed(entry, tab, shown.get(), status, pressedSince)) {
@@ -328,7 +328,7 @@ public class ProviderSteps {
      * 돌아온 탭으로 둔다. 누르기 전 로그인 탭 화면은 돌아온 것이 아니다. 돌아온 탭을 새로 정했으면 참이고, 부르는 쪽이 돌아온 화면 물음으로 다시 판단한다.
      * 카드 읽기의 판단({@link LoginJudging})도 부른다.
      */
-    static boolean seen(LoginEntry entry, String tab, JudgeSlot.Result result) {
+    static boolean seen(LoginEntry entry, String tab, JudgeSlot.Result result, BrowserLoginDriver driver) {
         ProviderStage stage = entry.provider;
         LoginJudgment judgment = result.judgment();
         if (stage == null || stage.sameSite || judgment == null) {
@@ -343,9 +343,10 @@ public class ProviderSteps {
             && !stage.accountStep) || (tab.equals(entry.tab.tab()) && result.digest().timeOrigin() == stage.pressOrigin)) {
             return false;
         }
-        stage.returned = tab.equals(entry.tab.tab()) ? entry.tab : stage.account != null && stage.account.tab().equals(tab) ? stage.account
+        LoginTab returned = tab.equals(entry.tab.tab()) ? entry.tab : stage.account != null && stage.account.tab().equals(tab) ? stage.account
             : new LoginTab(tab, result.digest().host(), () -> {
             }, null);
+        entry.providerReturned(returned, driver.progress(entry.userId, returned.loginHost(), Optional.empty(), 0, Set.of()));
         log.info("provider login returned to site site={}", entry.site);
         return true;
     }

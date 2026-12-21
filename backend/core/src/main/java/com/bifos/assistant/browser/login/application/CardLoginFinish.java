@@ -60,6 +60,9 @@ public class CardLoginFinish {
             if (entry.ended || entry.finished || entry.reenter || entry.unsaved) {
                 return;
             }
+            if (entry.provider != null && entry.provider.returned != null && entry.submits <= entry.provider.accountSubmits && entry.step != LoginStep.DONE) {
+                throw notDone(entry, "provider returned without site credentials");
+            }
             if (entry.tab == null) {
                 if (stuckTab != null && (entry.approvalSeen || entry.shown == null || entry.step == LoginStep.HUMAN)
                     && judging.statusOn(entry, stuckTab).filter(JudgeStatus.HUMAN::equals).isPresent()) {

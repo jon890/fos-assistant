@@ -313,6 +313,7 @@ public class BrowserLogins {
 
     private LoginCardState fillAndApplyJoined(LoginEntry entry, Long userId, LoginValues values, boolean hold) {
         boolean credentials = values.get("username").isPresent() || values.get("password").isPresent();
+        String submittedSite = entry.workingSite();
         Set<String> filledBefore = entry.lastFilled;
         // 앞서 보인 판단은 넣을 칸을 찾는 데 쓰고 넣은 뒤에 잊는다
         pressing(entry, false);
@@ -342,6 +343,15 @@ public class BrowserLogins {
             // 인증번호나 답만 넣은 제출은 세지 않는다. 세면 틀린 인증번호 뒤에 서버가 요청 단추를 다시 눌러 앞 번호가 무효가 된다
             if (credentials) {
                 entry.submits++;
+                if (entry.provider != null && entry.provider.returned != null && submittedSite.equals(entry.provider.accountSite)) {
+                    entry.provider.accountTyped = true;
+                    entry.provider.accountSubmits = entry.submits;
+                    if (entry.provider.account != null && (entry.username != null || entry.password != null)) {
+                        entry.provider.accountValues = new LoginCredentials(entry.username == null ? new byte[0] : entry.username.clone(),
+                            entry.password == null ? new byte[0] : entry.password.clone());
+                        entry.provider.accountSaveable = !entry.newPassword && entry.username != null && entry.username.length > 0 && entry.password != null;
+                    }
+                }
                 // 글 없이 돌아옴을 알아보는 데 쓰고, 새 값이라 앞서 확인 안 됨으로 저장한 표시는 이 값의 것이 아니다
                 entry.lastFilled = Stream.of("username", "password").filter(kind -> values.get(kind).isPresent()).collect(Collectors.toUnmodifiableSet());
                 if (hold) {

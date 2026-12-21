@@ -334,9 +334,18 @@ public class LoginCards {
      */
     SaveOutcome save(LoginEntry entry) {
         try {
+            SaveOutcome outcome = SaveOutcome.SKIPPED;
+            if (entry.provider != null) {
+                if (entry.provider.accountValues != null && entry.provider.accountSaveable) {
+                    outcome = savedLogins.save(entry.userId, entry.provider.accountSite, entry.provider.account.loginHost(), entry.provider.accountValues,
+                        SavedLoginStatus.READY);
+                } else if (entry.provider.savedAccountValues) {
+                    savedLogins.recordValuesUsed(entry.userId, entry.provider.accountSite);
+                }
+            }
             if (entry.provider != null && entry.provider.viaAccount()) {
                 // 간편 로그인으로 끝났다. 사이트 줄에 방식을 기록한다(설계 「PR7 로그인 방식 저장」)
-                boolean typed = entry.submits > 0 || entry.username != null;
+                boolean typed = entry.provider.returned != null ? entry.provider.accountTyped : entry.submits > 0 || entry.username != null;
                 savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
             }
             if (entry.provider == null) {
@@ -347,8 +356,11 @@ public class LoginCards {
                 // 다시 로그인이 넣은 저장값으로 시작한 로그인을 카드에서 추가 인증만 마쳐 끝냈다. 새로 받은 값이 없어 저장하지 않고, 넣은 저장값이 확인됐다
                 savedLogins.recordValuesUsed(entry.userId, entry.savedValuesSite);
             }
+            if (entry.provider != null && entry.provider.returned != null && entry.submits <= entry.provider.accountSubmits) {
+                return outcome;
+            }
             if (entry.newPassword || entry.username == null || entry.username.length == 0 || entry.password == null) {
-                return SaveOutcome.SKIPPED;
+                return outcome;
             }
             return savedLogins.save(entry.userId, entry.workingSite(), entry.working().loginHost(), new LoginCredentials(entry.username, entry.password),
                 entry.passwordFromHeld ? SavedLoginStatus.UNVERIFIED : SavedLoginStatus.READY);

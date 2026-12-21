@@ -625,8 +625,8 @@ final class LoginEntry {
     }
 
 
-    /** 계정 탭의 저장 후보를 원래 사이트의 값과 섞지 않고, 원래 사이트의 로그인 진행을 시작한다. */
-    synchronized void returnedTo(LoginTab returned, LoginForm.Progress fresh) {
+    /** 제공자 계정에서 받은 값을 별도 저장 후보로 분리한다. 원래 사이트에 새 입력을 받기 전에는 제공자 값을 사이트에 저장하지 않는다. */
+    synchronized void providerReturned(LoginTab returned, LoginForm.Progress fresh) {
         LoginCredentials got = captured.getAndSet(null);
         if (got != null) {
             if (got.username().length > 0) {
@@ -668,6 +668,7 @@ final class LoginEntry {
         savedAs = null;
         forgetApproval();
         pressed();
+        provider.accountSubmits = submits;
     }
 
 

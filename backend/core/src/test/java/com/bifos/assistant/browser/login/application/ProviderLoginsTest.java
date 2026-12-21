@@ -567,19 +567,13 @@ class ProviderLoginsTest {
         assertThat(pending.tab()).isEqualTo(LOGIN_TAB);
         assertThat(pending.provider()).isNull();
         assertThat(judgeInputs).anyMatch(input -> input.contains("\"providerReturned\":true"));
-        assertThat(pending.screen()).isEqualTo(LoginCardState.PRIMARY);
+        assertThat(pending.screen()).isEqualTo(LoginCardState.SECONDARY);
         assertThat(savedSites).isEmpty();
         verify(saved, never()).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
         assertThat(loginHold.guarded(OWNER)).contains(LOGIN_TAB);
         CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
         assertThatThrownBy(() -> finish.confirmApproval(OWNER, KEY, null, null))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_NOT_DONE));
-
-        loginTabReturns();
-        LoginCardState done = logins.view(OWNER, KEY, "STUCK");
-        assertThat(done.step()).isEqualTo(LoginStep.DONE);
-        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
-        verify(saved).rememberProvider(eq(OWNER), eq("example.com"), anyString(), any());
     }
 
 
