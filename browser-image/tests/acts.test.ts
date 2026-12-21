@@ -1463,6 +1463,9 @@ test(
       await page.locator("#clock").evaluate((node) => {
         node.textContent = "할인 종료 9초";
       });
+      await page.locator(".product").evaluate((node) => {
+        node.classList.add("active");
+      });
       assert.equal((await run(driver, request)).done, 1);
       assert.equal(
         await page.locator(".product button").getAttribute("data-open"),

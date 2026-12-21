@@ -678,7 +678,17 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
             parent.tagName.toLowerCase(),
             clip(parent.id),
             clip(roleOf(parent)),
-            clip(Array.from(parent.classList).sort().join(" ")),
+            clip(
+              Array.from(parent.classList)
+                .filter(
+                  (name) =>
+                    !/(^|[-_])(active|inactive|visible|hidden|open|closed|selected|disabled|focused|expanded|collapsed|hover|loading)([-_]|$)/i.test(
+                      name,
+                    ),
+                )
+                .sort()
+                .join(" "),
+            ),
           ]);
         }
         row.click_key = JSON.stringify([
