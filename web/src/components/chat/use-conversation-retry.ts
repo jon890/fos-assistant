@@ -5,7 +5,7 @@ import { emptyActivity, failActivity } from "./activity/activity-state";
 import type { Turn } from "./message-bubble";
 import { createPendingAnswer } from "./pending-answer";
 import {
-  regenerateLatestAnswer,
+  retryUnansweredQuestion,
   retryDelivery as requestDeliveryRetry,
 } from "@/lib/chat-api";
 import {
@@ -73,8 +73,7 @@ export function useConversationRetry({
   finishSentTurn,
 }: Context) {
   /**
-   * 답을 받지 못한 마지막 질문을 다시 돌린다(「다시 시도」). 서버는 아직 다시 생성 경로로 받는다. 답 아래의 다시 생성
-   * 단추는 없앴다(사용자 결정 2026-12-07).
+   * 답을 받지 못한 마지막 질문을 다시 돌린다(「다시 시도」). 서버는 기존 주소로 답 없는 질문만 받는다.
    */
   async function retryQuestion() {
     if (conversationId === null || sending) return;
@@ -100,7 +99,7 @@ export function useConversationRetry({
     setExecutionId(null);
     setStopRequested(false);
     try {
-      const response = await regenerateLatestAnswer(conversationId);
+      const response = await retryUnansweredQuestion(conversationId);
       if (!response.ok) {
         const payload = await readPayload<ErrorPayload>(response);
         setError(describeError(payload.code, payload.message));

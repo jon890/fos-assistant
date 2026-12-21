@@ -2,7 +2,7 @@
 
 사용자가 커리어 플러그인을 연결한 때부터 시작 단계에서 경력 근거를 받아 작업 폴더에 두고, 지원 준비와 이력서, 공고 추천, 면접 연습 스킬이 그 근거를 읽을 때까지의 흐름이다.
 
-대조: 2026-12-08 (main d0c3a1657)
+대조: 2026-12-21 (사용자 결정에 따라 비서의 직접 처리로 갱신)
 
 기능의 핵심과 문서 자리는 [README](README.md) 가, 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 가 갖는다.
 
@@ -16,7 +16,7 @@ flowchart TD
   start[연결 완료 안내의 커리어 시작하기 단추가 시작 글을 기본 대화로 보낸다]:::web
   steps[시작 단계가 찾는 직무, 공고와 회사, 경력 근거를 묻는다]:::hermes
   give{근거를 어떻게 주는가}:::web
-  paste[붙여 넣은 글은 보낸 글.txt 로 저장해 경로를 넘긴다]:::cp
+  paste[비서가 붙여 넣은 글을 원문 그대로 쓴다]:::hermes
   file[대화에 올린 PDF, DOCX, MD, TXT 의 경로를 읽는다]:::cp
   link[공개 웹 문서와 GitHub 링크를 받는다]:::plugin
   extract[evidence extract 가 읽을 Markdown 사본을 만든다]:::plugin
@@ -25,7 +25,7 @@ flowchart TD
   missing[없으면 시작 단계로 안내한다]:::hermes
 
   connect --> start --> steps --> give
-  give -- 붙여 넣기 --> paste --> extract
+  give -- 붙여 넣기 --> paste --> store
   give -- 파일 --> file --> extract
   give -- 링크 --> link --> store
   extract --> store --> skills
@@ -62,7 +62,7 @@ flowchart TD
 - 시작 단계는 찾는 직무, 보고 싶은 공고와 회사, 경력 근거를 묻고, 동의한 맥락 문서만 기억에 남기며 회사는 공고 추천의 회사 선호에 넣는다.
 - 커리어 스킬이 셸에 요구하는 env 는 `CLAUDE_PLUGIN_ROOT` 하나다. 대시보드는 설치본 마운트를 설정한 docker 셸에서 붙인 플러그인의 설치본을 읽기 전용으로 붙이고 그 경로를 넘긴다. 사용자가 연결만으로 전문 에이전트에서 쓰려면 전문 에이전트 셸도 배포되어야 한다.
 - 사용자는 기본 대화에 PDF, DOCX, MD, TXT 문서를 올릴 수 있고, 에이전트는 실행 입력의 문서 참조 구역에 적힌 경로로 읽는다. 규칙은 [사진 첨부](../../chat/attachment/flow.md) 의 "대화 문서 첨부" 가 갖는다.
-- 기본 비서는 붙여 넣은 글을 `agent_delegate` 의 `with_user_message` 로 넘긴다. Control Plane 이 원문을 "보낸 글.txt" 로 저장해 그 경로를 커리어 에이전트에게 준다. 규칙은 [에이전트 팀](../../agent/agent-team/flow.md) 의 "보낸 글의 원문 넘기기" 가 갖는다.
+- 기본 비서는 커리어 스킬을 읽고 `write_file` 로 붙여 넣은 글을 근거 폴더에 원문 그대로 쓴다. 목록 파일을 갱신한 뒤 사용자에게 저장 결과를 알려 준다. 직접 대화의 공고 조건은 답 끝 `<ask>` 카드로 묻고 다음 사용자 답으로 이어 간다.
 - GitHub 프로필 도구는 연결한 token 의 계정(`GET /user` 의 `login`)으로 `<login>/<login>` 저장소를 정한다. 한 도구 호출에서 한 번 읽는다. 운영 값 `CAREER_GITHUB_PROFILE_REPO` 와 `operator_env` 는 없다. 저장소가 없거나 권한 밖이면 만들지 않고 `CAREER_GITHUB_FORBIDDEN` 과 그 저장소 이름(`repo`)을 돌려주며, 스킬이 사용자에게 GitHub 에서 저장소를 만들거나 권한을 확인하라고 안내한다.
 - 공고 수집 필터(`position-recommender/live-postings/policy/role.ts`, `keywords.ts`)는 개발 조직의 기술 직무를 모두 남긴다. PM, PO, 기획, 리드, 연구직, QA, 보안, 제목만으로 직무를 모르는 공고도 남기고, 알려진 비기술 직무와 계약직, 인턴만 뺀다. 그 사용자에게 맞는지는 `position-recommender` 스킬이 현재 요청과 역할 선호 기억으로 고른다(판정 기준의 `RULE-ROLE-FIT`). 예전에 모든 사용자에게 적용하던 "AI 업무가 없는 백엔드 제외" 는 `career-evidence` 스킬이 근거를 옮길 때 역할 선호에 넣을지 묻는다.
 - 사용자는 「에이전트 작업 폴더」 화면에서 근거 파일을 보고 지운다. 지운 파일이 목록에 남으면 스킬이 다음에 목록을 읽을 때 뺀다.
