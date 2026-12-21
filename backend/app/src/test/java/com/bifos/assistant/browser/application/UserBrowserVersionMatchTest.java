@@ -110,7 +110,7 @@ class UserBrowserVersionMatchTest {
         });
         loginHold = new BrowserLoginHold();
         holds = new BrowserHumanHold(
-            repository, userId -> false, new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), Clock.systemUTC(), transactions, loginHold, event -> {
+            repository, userId -> false, new BrowserAgentTabs(), Clock.systemUTC(), transactions, loginHold, event -> {
             });
         service = service(Duration.ofSeconds(5));
         revival = revival(service);

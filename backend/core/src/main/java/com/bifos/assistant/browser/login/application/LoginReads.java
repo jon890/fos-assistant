@@ -133,7 +133,7 @@ class LoginReads {
      * @throws IllegalStateException 서비스가 거절했거나 닿지 못했다
      */
     Optional<String> tabUrl(Target target, String tab) {
-        return switch (screens.tabs(target, List.of())) {
+        return switch (screens.tabs(target)) {
             case BrowserScreenLink.Done<BrowserScreenLink.Tabs> done -> done.value().tabs().stream().filter(each -> each.id().equals(tab))
                 .map(BrowserScreenLink.Tab::url).findFirst();
             case BrowserScreenLink.Refused<BrowserScreenLink.Tabs> refused -> throw new IllegalStateException("browser service refused code=" + refused.code());
@@ -148,7 +148,7 @@ class LoginReads {
      * @throws IllegalStateException 서비스가 거절했거나 닿지 못했다
      */
     List<String> tabIds(Target target) {
-        return switch (screens.tabs(target, List.of())) {
+        return switch (screens.tabs(target)) {
             case BrowserScreenLink.Done<BrowserScreenLink.Tabs> done -> done.value().tabs().stream().map(BrowserScreenLink.Tab::id).toList();
             case BrowserScreenLink.Refused<BrowserScreenLink.Tabs> refused -> throw new IllegalStateException("browser service refused code=" + refused.code());
             case BrowserScreenLink.Unreachable<BrowserScreenLink.Tabs> unreachable -> throw new IllegalStateException("browser service unreachable");

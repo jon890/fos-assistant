@@ -3,6 +3,14 @@
   "title": "프로필 반영",
   "timeoutMinutes": 5,
   "pass": { "type": "ratio", "ratio": 1.0 },
+  "localScenarios": {
+    "career-wanted-browser": {
+      "title": "원티드 이력서 목록과 로그인",
+      "paths": [
+        "connectors/career/plugin/"
+      ]
+    }
+  },
   "questions": [
     {
       "id": "wanted-resume-login",

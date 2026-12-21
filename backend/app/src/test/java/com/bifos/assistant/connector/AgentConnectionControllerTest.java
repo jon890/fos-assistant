@@ -4,7 +4,6 @@ import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matche
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -129,9 +128,9 @@ class AgentConnectionControllerTest {
     @BeforeEach
     void setUp() {
         when(connector.readCatalog()).thenReturn(List.of(MANIFEST));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(true, false));
         when(connector.unbindConnector(anyString(), anyString(), anyString())).thenReturn(new InstallResult(false, false));
         when(connector.readConnector(anyString(), anyString()))
@@ -193,7 +192,7 @@ class AgentConnectionControllerTest {
             .getResponse()
             .getContentAsString();
         assertThat(bound + listed).doesNotContain(ENV_NAME, SERVER_NAME, connection.vault(), TOKEN);
-        verify(connector).bindConnector(agent.hermesProfile(), DEMO, connection.vault(), agent.sandboxOwner(), null);
+        verify(connector).bindConnector(agent.hermesProfile(), DEMO, connection.vault(), agent.sandboxOwner());
 
         mvc.perform(delete(path + "/" + DEMO)).andExpect(status().isNoContent());
 
@@ -208,7 +207,7 @@ class AgentConnectionControllerTest {
     @Test
     @DisplayName("설치가 빠진 스킬을 답하면 붙이기 응답과 연결 목록의 그 바인딩에 이름과 까닭이 있고 떼면 사라진다")
     void listsSkippedSkillsOfBinding() throws Exception {
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(true, false, false, false, false, List.of(
                 new SkippedSkill("demo-runner", List.of("terminal_off", "sandbox_env_missing")),
                 new SkippedSkill("demo-report", List.of("name_taken")))));
@@ -253,7 +252,7 @@ class AgentConnectionControllerTest {
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value("AGENT_NOT_FOUND"));
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
     }
 
 
@@ -270,7 +269,7 @@ class AgentConnectionControllerTest {
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("FORBIDDEN"));
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
     }
 
 

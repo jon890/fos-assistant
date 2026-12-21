@@ -58,7 +58,7 @@ class HttpHermesConnectorClientFailureTest {
         server.expect(requestTo(BASE + "/api/connectors"))
             .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE).body(DETAIL).contentType(MediaType.APPLICATION_JSON));
 
-        DashboardCallFailed failed = failure(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1", null));
+        DashboardCallFailed failed = failure(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1"));
 
         assertThat(failed.reason()).isEqualTo(Reason.HTTP_STATUS);
         assertThat(failed.status()).isEqualTo(503);
@@ -93,7 +93,7 @@ class HttpHermesConnectorClientFailureTest {
         server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard"))
             .andRespond(withSuccess("{\"" + SECRET + "\":1}", MediaType.APPLICATION_JSON));
 
-        assertThat(failure(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1", null)).getMessage())
+        assertThat(failure(() -> client.bindConnector(PROFILE, DEMO, "c7", "u1")).getMessage())
             .isEqualTo("DashboardCallFailed reason=malformed field=enabled");
         assertThat(failure(client::readCatalog).getMessage())
             .isEqualTo("DashboardCallFailed reason=malformed field=catalog");

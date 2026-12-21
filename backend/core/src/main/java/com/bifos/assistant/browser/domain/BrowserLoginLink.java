@@ -18,7 +18,6 @@ public interface BrowserLoginLink {
         FILL,
         AUTH,
         TABS,
-        CHECK,
         RESUME,
         CLEAR,
         CLOSE,

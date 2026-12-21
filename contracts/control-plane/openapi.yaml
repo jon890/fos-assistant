@@ -689,20 +689,6 @@ paths:
     $ref: './platform.yaml#/paths/~1api~1v1~1signin~1allowed'
   /api/v1/signin/completed:
     $ref: './platform.yaml#/paths/~1api~1v1~1signin~1completed'
-  /internal/browser-gateway/{token}/devtools/{kind}/{id}:
-    $ref: './internal.yaml#/paths/~1internal~1browser-gateway~1{token}~1devtools~1{kind}~1{id}'
-  /internal/browser-gateway/{token}/json:
-    $ref: './internal.yaml#/paths/~1internal~1browser-gateway~1{token}~1json'
-  /internal/browser-gateway/{token}/json/activate/{id}:
-    $ref: './internal.yaml#/paths/~1internal~1browser-gateway~1{token}~1json~1activate~1{id}'
-  /internal/browser-gateway/{token}/json/close/{id}:
-    $ref: './internal.yaml#/paths/~1internal~1browser-gateway~1{token}~1json~1close~1{id}'
-  /internal/browser-gateway/{token}/json/list:
-    $ref: './internal.yaml#/paths/~1internal~1browser-gateway~1{token}~1json~1list'
-  /internal/browser-gateway/{token}/json/new:
-    $ref: './internal.yaml#/paths/~1internal~1browser-gateway~1{token}~1json~1new'
-  /internal/browser-gateway/{token}/json/version:
-    $ref: './internal.yaml#/paths/~1internal~1browser-gateway~1{token}~1json~1version'
   /internal/connector-executions/claim:
     $ref: './internal.yaml#/paths/~1internal~1connector-executions~1claim'
   /internal/connector-executions/support:

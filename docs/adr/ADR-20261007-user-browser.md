@@ -6,7 +6,7 @@
   [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 실행 공간과 같은 방식(본문을 검사하는 Docker socket proxy)으로 컨테이너를 만들되, 정책과 proxy 는 따로 둔다.
 - 이미지와 Chromium 실행 인자를 두는 곳과 headless 여부는 [ADR-20261207 / browser-image-headful](ADR-20261207-browser-image-headful.md) 이 바꾼다(2026-12-07 개정). 이미지는 이 저장소의 `browser-image/` 가 갖고, 우리 환경 값만 운영 저장소에 남는다. Chromium 은 가상 디스플레이에서 headless 없이 뜬다
 - 아래 「대안 기각」 에서 「나중에 따로 정한다」 로 미룬 「모델이 로그인된 세션으로 사이트를 다니는 길」 은 [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md) 가 정한다. Hermes 내장 browser 도구는 그대로 붙이지 않고, Control Plane 내장 도구가 요청자의 브라우저를 쓴다
-- "중계" 가 CDP 요청을 그대로 넘기는 것은 [ADR-20261209 / browser-service](ADR-20261209-browser-service.md) 가 개정한다. 플러그인은 여전히 Control Plane 을 거치되 컨테이너 안 서비스의 동작을 부른다. 아래 표의 "로그인 화면" 에서 화면 그림을 받고 입력을 넣는 일도 그 서비스가 한다. 아직 구현하지 않았다
+- 커넥터가 중계 주소로 브라우저에 연결하던 방식을 [ADR-20261209 / browser-service](ADR-20261209-browser-service.md)가 대체했다. 플러그인에 브라우저 주소를 주지 않는다. Control Plane은 브라우저 서비스에 서명한 요청을 보낸다.
 - 2026-12-10 개정: [ADR-20261210 / browser-single-screen](ADR-20261210-browser-single-screen.md) 이 원격 화면의 입력 가운데 탭 고르기를 없앤다. 브라우저에는 화면 하나만 있고 사람도 그 화면을 본다. 아직 구현하지 않았다
 - 2026-12-13 개정: [5단계 원격 화면 설계](../features/browser/browser-service/design.md#5단계-원격-화면)가 이미지 서비스로 화면 캡처와 브라우저 입력을 옮긴다. 웹은 같은 SSE 와 POST 를 쓰고, Control Plane 이 보기 전용을 판정한다. 아직 구현하지 않았다
 - 2026-12-17 개정: 원격 화면에서 영문 키 배열에 있는 한 글자를 받으면 키 사건으로 보낸다. 로그인 거부를 조사하며 평소 Chrome과 원격 Chromium의 입력 사건이 다르다는 점을 확인했다. 글자 입력과 붙여넣기 경로는 [원격 화면 설계](../features/browser/browser-service/design.md#5단계-원격-화면)가 갖는다
@@ -46,7 +46,7 @@
 
 중계는 Control Plane 안에서 돈다. Hermes 가 닿는 내부 주소에서만 받는다.
 
-- 경로는 `/internal/browser-gateway/<접근 표식>/` 아래다. 접근 표식은 바인딩마다 다르고, 바인딩을 떼면 쓸 수 없다. 표식을 만드는 방법은 [ADR-20261008 / browser-gateway-token](../../backend/docs/adr/ADR-20261008-browser-gateway-token.md) 이 바꿨다(처음에는 무작위 값과 해시 표였다)
+- 경로는 `/internal/browser-gateway/<접근 표식>/` 아래다. 접근 표식은 바인딩마다 다르고, 바인딩을 떼면 쓸 수 없다. 표식을 만드는 방법은 [ADR-20261008 / browser-gateway-token](../../backend/docs/adr/archive/ADR-20261008-browser-gateway-token.md) 이 바꿨다(처음에는 무작위 값과 해시 표였다)
 - `/json/version` 과 `/json/list`, `/json/new`, `/json/close`, `/json/activate` 와 `/devtools/` 의 WebSocket 만 넘긴다. 응답의 WebSocket 주소는 중계 주소로 바꿔 쓴다
 - 브라우저가 멈춰 있으면 켠 뒤 넘긴다. 동시 수가 차 있으면 503 이다
 - Chrome 에는 컨테이너 IP 주소로 보낸다. Chrome 의 Host 검사를 중계가 지나므로 커넥터가 IP 주소만 받던 제약이 사라진다
