@@ -552,6 +552,54 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("제공자 아이디와 비밀번호를 다른 화면에서 받으면 복귀 뒤에도 둘 다 제공자 사이트에 저장한다")
+    void providerCredentialsAcrossScreensAreSavedTogether() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("password"), List.of()));
+        LoginCardState password = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", USER)));
+        assertThat(password.fields()).containsExactly("password");
+
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            loginTabReturns();
+        };
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("password", SECRET)));
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net");
+    }
+
+
+    @Test
+    @DisplayName("제공자 팝업이 원래 사이트의 로그인 화면으로 이동하면 돌아온 호스트에 사이트 자격 증명을 저장한다")
+    void providerPopupReturningToSiteKeepsSiteHost() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(SITE_LOGIN, List.of("username", "password"), List.of()));
+            replaceTarget(POPUP, SITE_LOGIN);
+        };
+        LoginCardState returned = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+        assertThat(returned.tab()).isEqualTo(POPUP);
+        assertThat(returned.step()).isEqualTo(LoginStep.CREDENTIALS);
+
+        onFormSubmit = () -> {
+            pages.put(POPUP, page(SITE_HOME, List.of(), List.of()));
+            replaceTarget(POPUP, SITE_HOME);
+        };
+        LoginCardState done = CardFollows.unfold(logins, OWNER, KEY,
+            logins.submit(OWNER, KEY, "STUCK", values("username", "site-user", "password", "site-secret")));
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
+    }
+
+
+    @Test
     @DisplayName("계정 팝업이 닫혀도 원래 사이트에 간편 로그인 단추만 남으면 완료하지 않고 원래 사이트 카드로 이어 간다")
     void accountReturnWithoutSiteLogin() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));

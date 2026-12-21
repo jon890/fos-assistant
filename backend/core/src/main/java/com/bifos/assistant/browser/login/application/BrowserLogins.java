@@ -347,9 +347,14 @@ public class BrowserLogins {
                     entry.provider.accountTyped = true;
                     entry.provider.accountSubmits = entry.submits;
                     if (entry.provider.account != null && (entry.username != null || entry.password != null)) {
-                        entry.provider.accountValues = new LoginCredentials(entry.username == null ? new byte[0] : entry.username.clone(),
-                            entry.password == null ? new byte[0] : entry.password.clone());
-                        entry.provider.accountSaveable = !entry.newPassword && entry.username != null && entry.username.length > 0 && entry.password != null;
+                        LoginCredentials previous = entry.provider.accountValues;
+                        byte[] username = entry.username != null ? entry.username.clone()
+                            : previous == null ? new byte[0] : previous.username().clone();
+                        byte[] password = entry.password != null ? entry.password.clone()
+                            : previous == null ? new byte[0] : previous.password().clone();
+                        Optional.ofNullable(previous).ifPresent(LoginCredentials::wipe);
+                        entry.provider.accountValues = new LoginCredentials(username, password);
+                        entry.provider.accountSaveable = !entry.newPassword && username.length > 0 && password.length > 0;
                     }
                 }
                 // 글 없이 돌아옴을 알아보는 데 쓰고, 새 값이라 앞서 확인 안 됨으로 저장한 표시는 이 값의 것이 아니다

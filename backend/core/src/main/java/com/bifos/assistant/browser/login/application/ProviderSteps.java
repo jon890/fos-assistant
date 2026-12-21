@@ -343,7 +343,9 @@ public class ProviderSteps {
             && !stage.accountStep) || (tab.equals(entry.tab.tab()) && result.digest().timeOrigin() == stage.pressOrigin)) {
             return false;
         }
-        LoginTab returned = tab.equals(entry.tab.tab()) ? entry.tab : stage.account != null && stage.account.tab().equals(tab) ? stage.account
+        LoginTab returned = tab.equals(entry.tab.tab()) ? entry.tab : stage.account != null && stage.account.tab().equals(tab)
+            ? new LoginTab(stage.account.tab(), result.digest().host(), stage.account.release(), stage.account.startUrl(), stage.account.stuckTab(),
+                stage.account.workUrl())
             : new LoginTab(tab, result.digest().host(), () -> {
             }, null);
         entry.providerReturned(returned, driver.progress(entry.userId, returned.loginHost(), Optional.empty(), 0, Set.of()));
