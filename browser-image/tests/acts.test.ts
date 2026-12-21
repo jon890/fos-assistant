@@ -1396,6 +1396,89 @@ test(
 );
 
 test(
+  "같은 이름과 주변 글의 구매 단추가 두 영역에 있고 무관한 시계 문구가 바뀌어도 읽은 영역의 단추만 누른다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium, selectors } = await import("playwright-core");
+    const engine = "fosrebindregions";
+    await selectors.register(
+      engine,
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({ offline: true });
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: `<main><button id="clock">할인 종료 10초</button>
+          <section class="product"><div><div>상품 선택 <button onclick="this.dataset.open='yes'">구매하기</button></div></div></section>
+          <section class="sticky"><div><div>상품 선택 <button onclick="this.dataset.open='yes'">구매하기</button></div></div></section></main>`,
+        }),
+      );
+      const page = await context.newPage();
+      await page.goto(URL_NOW);
+      const driver = playwrightDriver(
+        page,
+        await context.newCDPSession(page),
+        engine,
+      );
+      const before = (await driver.read()) as {
+        document: string;
+        elements: {
+          ref: string;
+          kind: string;
+          label: string;
+          click_key: string;
+        }[];
+      };
+      const buttons = before.elements.filter((row) => row.label === "구매하기");
+      assert.equal(buttons.length, 2);
+      assert.ok(buttons[0].click_key);
+      assert.notEqual(buttons[0].click_key, buttons[1].click_key);
+      const chosen = buttons[0];
+      const request = parseAct({
+        documentUrl: URL_NOW,
+        document: before.document,
+        steps: [
+          {
+            action: "click",
+            target: target(chosen.ref, chosen.kind, chosen.label, {
+              clickMatch: { key: chosen.click_key, names: 2 },
+              rows: before.elements.map(({ ref, kind, label }) => [
+                ref,
+                kind,
+                label,
+                false,
+              ]),
+            }),
+            effect: "write",
+          },
+        ],
+      });
+      assert.ok(request);
+      await page.locator("#clock").evaluate((node) => {
+        node.textContent = "할인 종료 9초";
+      });
+      assert.equal((await run(driver, request)).done, 1);
+      assert.equal(
+        await page.locator(".product button").getAttribute("data-open"),
+        "yes",
+      );
+      assert.equal(
+        await page.locator(".sticky button").getAttribute("data-open"),
+        null,
+      );
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
   "격리 Chromium에서 승인한 글 초안과 체크 칸, 브리핑 탭은 조작하고 인증 화면은 거절한다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {

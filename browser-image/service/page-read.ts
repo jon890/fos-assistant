@@ -667,11 +667,26 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       if (!nearby.some(Boolean))
         nearby.push(neighbor(el.parentElement?.previousElementSibling));
       if (nearby.some(Boolean)) {
+        // 본문과 화면 하단에 같은 이름·주변 글의 단추가 반복될 수 있다. 동작을 담은 영역의 구조로 구별한다.
+        const ancestors = [];
+        for (
+          let parent = el.parentElement;
+          parent && ancestors.length < 5;
+          parent = parent.parentElement
+        ) {
+          ancestors.push([
+            parent.tagName.toLowerCase(),
+            clip(parent.id),
+            clip(roleOf(parent)),
+            clip(Array.from(parent.classList).sort().join(" ")),
+          ]);
+        }
         row.click_key = JSON.stringify([
           clip(roleOf(el)) || kind,
           el.tagName.toLowerCase(),
           el.type ?? "",
           nearby,
+          ancestors,
           row.effect,
         ]);
       }
