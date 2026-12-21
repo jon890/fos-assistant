@@ -47,7 +47,7 @@ public class SavedLoginFill {
 
     /** 한 시도 안에서 넣고 제출하는 단계의 상한이다. 아이디를 먼저 받는 사이트는 두 번 넣는다. */
     private static final int MAX_FILLS = 3;
-    /** 한 흐름에서 유지 질문 단추를 누르는 상한이다. 질문이 이어지는 화면에서 멈추지 않게 한다. */
+    /** 한 화면에서 자동으로 이어 가는 시도의 상한이다. 질문이 이어지는 화면에서 멈추지 않게 한다. */
     private static final int MAX_AUTO = 2;
 
     private final SavedLogins savedLogins;
@@ -216,11 +216,7 @@ public class SavedLoginFill {
     private Judged fillLogged(LoginEntry entry, String site, Long executionId, Long[] workLog, boolean humanRetry) {
         LoginTab tab = entry.working();
         Judged judged = new Judged(LoginStep.UNKNOWN, null, entry.progress);
-        Optional<JudgeSlot.Result> shown = first(entry, tab);
-        if (shown.filter(result -> opensSiteLogin(entry, result.judgment())).isPresent() && judging.autoPress(entry, tab, shown.get())) {
-            driver.settle(entry.userId, tab.tab());
-            shown = judgeNow(entry, tab.tab());
-        }
+        Optional<JudgeSlot.Result> shown = openSiteFields(entry, tab, first(entry, tab));
         boolean usernameFilled = false;
         boolean passwordFilled = false;
         for (int i = 0; i < MAX_FILLS; i++) {
@@ -295,10 +291,51 @@ public class SavedLoginFill {
     }
 
 
+    /** 멈춘 탭에서도 단추를 고르지 못했으면 저장값을 열지 않고 현재 화면을 다시 묻는다. */
+    Optional<JudgeSlot.Result> retrySiteLogin(LoginEntry entry, String tab, Map<String, Object> blocked) {
+        return elements.digest(entry.userId, tab).flatMap(read -> judging.again(entry, read, blocked, List.of()));
+    }
+
+
+    /** 새 탭에 자체 로그인 칸이 없으면 단추를 고른다. 실패하면 최신 화면과 막힌 이유로 한 번만 다시 판단한다. */
+    private Optional<JudgeSlot.Result> openSiteFields(LoginEntry entry, LoginTab tab, Optional<JudgeSlot.Result> shown) {
+        for (int attempt = 0; attempt < MAX_AUTO && shown.isPresent(); attempt++) {
+            LoginJudgment judgment = shown.get().judgment();
+            if (!needsSiteButton(entry, judgment) || entry.taken.getAsBoolean() || entry.screenHeld) {
+                break;
+            }
+            boolean chosen = opensSiteLogin(entry, judgment);
+            if (chosen && judging.autoPress(entry, tab, shown.get())) {
+                driver.settle(entry.userId, tab.tab());
+                return judgeNow(entry, tab.tab());
+            }
+            Map<String, Object> blocked = chosen ? Map.of("reason", "site_login_press_failed", "picked", judgment.flow().auto())
+                : Map.of("reason", "site_login_not_chosen");
+            log.info("site login fields unavailable site={} reason={} attempt={}", entry.site, blocked.get("reason"), attempt + 1);
+            if (attempt + 1 == MAX_AUTO || entry.taken.getAsBoolean()) {
+                break;
+            }
+            Optional<JudgeSlot.Result> retried = retrySiteLogin(entry, tab.tab(), blocked);
+            if (retried.isEmpty()) {
+                break;
+            }
+            shown = retried;
+            entry.shown = retried.get();
+            entry.shownTab = tab.tab();
+        }
+        return shown;
+    }
+
+
+    static boolean needsSiteButton(LoginEntry entry, LoginJudgment judgment) {
+        return entry.savedSiteLogin && entry.provider == null && judgment != null && judgment.login() && judgment.stage() == JudgeStage.CREDENTIALS
+            && judgment.username() == null && judgment.password() == null && judgment.captcha() == null && judgment.consent() == null;
+    }
+
+
     /** 모델이 자체 로그인 칸으로 가는 단추를 골랐다. 단추 번호는 새 탭에서 다시 판단하고 누르기 경계를 거친다. */
     static boolean opensSiteLogin(LoginEntry entry, LoginJudgment judgment) {
-        return entry.savedSiteLogin && entry.provider == null && judgment != null && judgment.login() && judgment.stage() == JudgeStage.CREDENTIALS
-            && judgment.username() == null && judgment.password() == null && judgment.captcha() == null && judgment.flow() != null
+        return needsSiteButton(entry, judgment) && judgment.flow() != null
             && judgment.flow().auto() != null && judgment.providers().stream().noneMatch(provider -> judgment.flow().auto().equals(provider.n()));
     }
 

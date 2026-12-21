@@ -210,6 +210,20 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("멈춘 화면에 자체 로그인 칸과 이동 단추가 없으면 다시 판단한 뒤에만 저장한 로그인을 시작한다")
+    void retriesMissingSiteLoginBeforeOpeningTab() {
+        siteRow(0, LoginMethod.site());
+        stuckJudged(screen(true, JudgeStage.CREDENTIALS, null, null));
+        JudgeSlot.Result fields = screen(true, JudgeStage.CREDENTIALS, 3, 4);
+        when(fill.retrySiteLogin(any(), eq(STUCK), eq(Map.of("reason", "site_login_not_chosen")))).thenReturn(Optional.of(fields));
+        fillReturns(LoginStep.DONE);
+
+        assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
+        verify(saved).markAttempt(OWNER, "naver.com");
+    }
+
+
+    @Test
     @DisplayName("자체 로그인 저장값이 있고 모델이 입력칸으로 가는 단추를 고르면 새 로그인 탭에서 자체 로그인을 시도한다")
     void rememberedSiteOpensFields() {
         siteRow(0, LoginMethod.site());

@@ -122,6 +122,41 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("자체 로그인 단추를 누르지 못하면 그 사유와 새 화면을 주고 다시 고른 단추 뒤에만 저장값을 넣는다")
+    void retriesMissedSiteButton() {
+        entry.savedSiteLogin = true;
+        JudgeSlot.Result start = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(start.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 7));
+        JudgeSlot.Result next = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(next.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 9));
+        when(judging.again(eq(entry), any(), eq(Map.of("reason", "site_login_press_failed", "picked", 7)), eq(List.of())))
+            .thenReturn(Optional.of(next));
+        when(judging.autoPress(entry, tab, next)).thenReturn(true);
+        screens(start, screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(false, null, null, null));
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+        verify(judging).autoPress(entry, tab, start);
+        verify(judging).autoPress(entry, tab, next);
+        assertThat(entry.submits).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("자체 로그인 칸도 단추도 고르지 못하면 한 번만 다시 판단하고 저장값을 열지 않는다")
+    void stopsAfterMissingSiteButtonTwice() {
+        entry.savedSiteLogin = true;
+        JudgeSlot.Result start = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(judging.again(eq(entry), any(), eq(Map.of("reason", "site_login_not_chosen")), eq(List.of()))).thenReturn(Optional.of(start));
+        screens(start);
+
+        fill.fillAll(entry, 11L);
+
+        verify(judging).again(eq(entry), any(), eq(Map.of("reason", "site_login_not_chosen")), eq(List.of()));
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+    }
+
+
+    @Test
     @DisplayName("새 탭에서 자체 로그인 단추를 다시 판단하고 누른 다음 나타난 칸에만 저장값을 넣는다")
     void followsSiteLoginBeforeFilling() {
         entry.savedSiteLogin = true;

@@ -253,6 +253,10 @@ public class BrowserRelogin {
         }
         // 값을 풀기 전에 멈춘 탭이 로그인 화면인지 판단한다(설계 「PR8 다시 로그인과 기억한 방식」)
         Optional<JudgeSlot.Result> judged = fill.judgeNow(base, tab);
+        if (judged.map(JudgeSlot.Result::judgment).filter(found -> SavedLoginFill.needsSiteButton(base, found)
+            && !SavedLoginFill.opensSiteLogin(base, found)).isPresent() && !base.taken.getAsBoolean()) {
+            judged = fill.retrySiteLogin(base, tab, Map.of("reason", "site_login_not_chosen"));
+        }
         LoginJudgment judgment = judged.map(JudgeSlot.Result::judgment).orElse(null);
         if (judgment == null) {
             return Relogin.skipped(site);
