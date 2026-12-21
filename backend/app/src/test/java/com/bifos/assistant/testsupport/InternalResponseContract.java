@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.ResultMatcher;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class InternalResponseContract {
 
-    private static final List<String> RELAYS = List.of("/internal/browser-gateway/", "/internal/connector-relay/");
+    private static final List<String> RELAYS = List.of("/internal/connector-relay/");
 
 
     /** 정형 응답을 내는 내부 경로인지 판정한다. */

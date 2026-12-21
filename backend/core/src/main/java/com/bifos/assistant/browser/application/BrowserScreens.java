@@ -31,7 +31,6 @@ public class BrowserScreens implements AutoCloseable {
     private static final Duration HEARTBEAT = Duration.ofSeconds(15);
     private final BrowserRemoteScreen remote;
     private final BackgroundTasks background;
-    private final BrowserCurrentScreen currentScreen;
     private final BrowserUsage usage;
     private final BrowserAgentTabs agentTabs;
     private final BrowserOwnership owners;
@@ -50,9 +49,8 @@ public class BrowserScreens implements AutoCloseable {
         BrowserUsage usage,
         BrowserAgentTabs agentTabs,
         BrowserOwnership owners,
-        LiveProperties<BrowserProperties> properties,
-        BrowserCurrentScreen currentScreen) {
-        this(remote, background, usage, agentTabs, owners, () -> properties.current().screenTimeout(), TAB_INTERVAL, currentScreen);
+        LiveProperties<BrowserProperties> properties) {
+        this(remote, background, usage, agentTabs, owners, () -> properties.current().screenTimeout(), TAB_INTERVAL);
     }
 
 
@@ -63,9 +61,7 @@ public class BrowserScreens implements AutoCloseable {
         BrowserAgentTabs agentTabs,
         BrowserOwnership owners,
         Supplier<Duration> timeout,
-        Duration tabInterval,
-        BrowserCurrentScreen currentScreen) {
-        this.currentScreen = currentScreen;
+        Duration tabInterval) {
         this.remote = remote;
         this.background = background;
         this.usage = usage;
@@ -83,7 +79,7 @@ public class BrowserScreens implements AutoCloseable {
     /** 지금 탭에 화면을 열고 앞의 화면은 닫는다. 탭에 붙지 못했으면 {@code BROWSER_START_FAILED} 다. */
     public void open(Long browserId, Long userId, Target target, String url, BrowserScreenSink sink) {
         BrowserScreenSession session = new BrowserScreenSession(
-            browserId, userId, remote, currentScreen, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
+            browserId, userId, remote, usage.open(browserId), sink, agentTabs, scheduler, this::forget,
             new BrowserScreenHold(owners, userId), background, () -> returning.contains(userId));
         BrowserScreenSession previous = screens.put(browserId, session);
         if (previous != null) {
@@ -155,7 +151,6 @@ public class BrowserScreens implements AutoCloseable {
 
     /** 브라우저를 멈추기 전에 그 화면을 닫는다. 받는 쪽에 {@code closed}({@code stopped})를 보낸다. */
     public void close(Long browserId) {
-        currentScreen.forget(browserId);
         BrowserScreenSession session = screens.get(browserId);
         if (session != null) {
             session.close(BrowserScreenSession.STOPPED);

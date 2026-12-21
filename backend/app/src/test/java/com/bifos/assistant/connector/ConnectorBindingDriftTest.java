@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -189,9 +188,9 @@ class ConnectorBindingDriftTest {
     @BeforeEach
     void setUp() {
         when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST, PLAIN_MANIFEST));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(true, false));
         when(connector.readConnector(anyString(), anyString())).thenReturn(INSTALLED);
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(true, List.of("list_scopes")));
@@ -246,9 +245,9 @@ class ConnectorBindingDriftTest {
         assertThat(applier.resyncDrifted()).isEqualTo(1);
 
         verify(connector, times(1))
-            .bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), nullable(String.class));
+            .bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString());
         verify(connector, never())
-            .bindConnector(anyString(), eq(PLAIN), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), eq(PLAIN), anyString(), anyString());
         ConnectorBinding drifted = reload(demo);
         assertThat(drifted.status()).isEqualTo(BindingStatus.PENDING);
         assertThat(drifted.restartRequired()).as("재시작 대기").isTrue();
@@ -264,15 +263,14 @@ class ConnectorBindingDriftTest {
     @DisplayName("선언이 바뀐 뒤 바인딩 guard 의 해시가 낡았으면 다시 설치해 새 해시를 쓰고, 해시가 같으면 다시 설치하지 않는다")
     void reinstallsBindingWhoseGuardHashIsStale(CapturedOutput output) {
         when(connector.readCatalog()).thenReturn(List.of(GUARDED_MANIFEST, PLAIN_MANIFEST));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class), any(JsonNode.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), any(JsonNode.class)))
             .thenReturn(new InstallResult(true, false));
         when(connector.readConnector(agent.hermesProfile(), DEMO)).thenReturn(guarded("c".repeat(64)));
 
         assertThat(applier.resyncDrifted()).isEqualTo(1);
 
         ArgumentCaptor<JsonNode> sent = ArgumentCaptor.forClass(JsonNode.class);
-        verify(connector, times(1)).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(),
-            nullable(String.class), sent.capture());
+        verify(connector, times(1)).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), sent.capture());
         assertThat(sent.getValue().path("manifestSha256").stringValue()).isEqualTo(DECLARED_SHA);
         assertThat(output.getAll()).contains("connector " + DEMO + " drifted: GUARD_STALE");
 
@@ -284,7 +282,7 @@ class ConnectorBindingDriftTest {
 
         assertThat(applier.resyncDrifted()).isZero();
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class), any(JsonNode.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString(), any(JsonNode.class));
         assertThat(reload(demo).status()).isEqualTo(BindingStatus.READY);
     }
 
@@ -295,7 +293,7 @@ class ConnectorBindingDriftTest {
         jdbc.update("UPDATE agent_connector_binding SET skipped_skills = ? WHERE id = ?",
             "[{\"name\":\"demo-runner\",\"reasons\":[\"terminal_off\"]}]", demo.id());
         when(connector.readConnector(agent.hermesProfile(), DEMO)).thenReturn(DRIFTED);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(true, false, false, false, false, List.of(
                 new HermesConnectorClient.SkippedSkill("demo-runner", List.of("sandbox_unregistered")))));
 
@@ -308,7 +306,7 @@ class ConnectorBindingDriftTest {
         // 관리자가 반영 완료를 마친 것처럼 READY 로 되돌려 다음 어긋남을 다시 맞추게 한다.
         jdbc.update("UPDATE agent_connector_binding SET status = 'READY', restart_required = FALSE,"
             + " restart_required_since = NULL, apply_due_at = NULL WHERE id = ?", demo.id());
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(true, false));
 
         applier.resyncDrifted();
@@ -333,7 +331,7 @@ class ConnectorBindingDriftTest {
         assertThat(reload(demo).skippedSkills()).containsExactly(new SkippedSkill("demo-runner", List.of("name_taken")));
         assertThat(reload(demo).status()).isEqualTo(BindingStatus.READY);
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
 
         // 옛 대시보드는 칸을 내지 않는다. 그 응답으로 기록을 지우지 않는다.
         when(connector.readConnector(agent.hermesProfile(), DEMO)).thenReturn(INSTALLED);
@@ -374,13 +372,13 @@ class ConnectorBindingDriftTest {
         String recorded = "[{\"name\":\"demo-runner\",\"reasons\":[\"terminal_off\"]}]";
         jdbc.update("UPDATE agent_connector_binding SET skipped_skills = ? WHERE id = ?", recorded, demo.id());
         when(connector.readConnector(agent.hermesProfile(), DEMO)).thenReturn(DRIFTED);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenThrow(new IllegalStateException("down"));
 
         applier.resyncDrifted();
 
         verify(connector, times(1))
-            .bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), nullable(String.class));
+            .bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString());
         assertThat(reload(demo).skippedSkills())
             .extracting(SkippedSkill::name)
             .containsExactly("demo-runner");
@@ -397,7 +395,7 @@ class ConnectorBindingDriftTest {
         assertThat(applier.resyncDrifted()).isZero();
 
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
         assertThat(reload(demo).status()).isEqualTo(BindingStatus.PENDING);
         alerts.notifyDue();
         assertThat(notificationsOf(admin.id())).isEmpty();
@@ -408,7 +406,7 @@ class ConnectorBindingDriftTest {
     @DisplayName("다시 보낸 설치가 바뀐 것이 없다고 답하고 probe 가 실패하면 실패 표시가 남고 관리자에게 다시 확인을 알린다")
     void asksOnlyForConfirmWhenProbeFailsAfterReinstall() {
         when(connector.readConnector(agent.hermesProfile(), DEMO)).thenReturn(DRIFTED, INSTALLED);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(false, List.of()));
 
@@ -429,7 +427,7 @@ class ConnectorBindingDriftTest {
     @DisplayName("다시 보낸 설치가 reload_pending 이면 반영 예정 확인이 맡으므로 알림을 만들지 않는다")
     void doesNotNotifyWhenReinstallIsPendingReload() {
         when(connector.readConnector(agent.hermesProfile(), DEMO)).thenReturn(DRIFTED);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
 
         assertThat(applier.resyncDrifted()).isEqualTo(1);
@@ -450,7 +448,7 @@ class ConnectorBindingDriftTest {
         assertThat(applier.resyncDrifted()).isZero();
 
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
         assertThat(reload(demo).status()).isEqualTo(BindingStatus.READY);
         assertThat(reload(plain).status()).isEqualTo(BindingStatus.READY);
         assertThat(notificationsOf(admin.id())).isEmpty();
@@ -464,7 +462,7 @@ class ConnectorBindingDriftTest {
         // 주기마다 점검의 읽기는 어긋나고, 다시 보낸 뒤의 읽기는 맞는다. 세 번째 주기는 점검의 읽기만 한다.
         when(connector.readConnector(agent.hermesProfile(), DEMO))
             .thenReturn(DRIFTED, INSTALLED, DRIFTED, INSTALLED, DRIFTED);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
 
         assertThat(applier.resyncDrifted()).as("첫 번째").isEqualTo(1);
@@ -476,7 +474,7 @@ class ConnectorBindingDriftTest {
         assertThat(applier.resyncDrifted()).as("세 번째").isZero();
 
         verify(connector, times(2))
-            .bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), nullable(String.class));
+            .bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString());
         assertThat(reload(demo).status()).isEqualTo(BindingStatus.PENDING);
         assertThat(alerts.notifyDue()).isEqualTo(1);
         List<Notification> sent = notificationsOf(admin.id());
@@ -491,7 +489,7 @@ class ConnectorBindingDriftTest {
         // 앞 세 주기는 상한 시험과 같다. 네 번째 주기는 READY 로 되돌린 뒤 어긋난 읽기와 다시 보낸 뒤 맞는 읽기다.
         when(connector.readConnector(agent.hermesProfile(), DEMO))
             .thenReturn(DRIFTED, INSTALLED, DRIFTED, INSTALLED, DRIFTED, DRIFTED, INSTALLED);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
         assertThat(applier.resyncDrifted()).as("첫 번째").isEqualTo(1);
         assertThat(applier.resyncDrifted()).as("두 번째").isEqualTo(1);
@@ -502,7 +500,7 @@ class ConnectorBindingDriftTest {
         assertThat(applier.resyncDrifted()).as("READY 로 되돌린 뒤 첫 어긋남").isEqualTo(1);
 
         verify(connector, times(3))
-            .bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), nullable(String.class));
+            .bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString());
         assertThat(reload(demo).status()).isEqualTo(BindingStatus.READY);
     }
 
@@ -517,14 +515,14 @@ class ConnectorBindingDriftTest {
         assertThat(applier.resyncDrifted()).as("첫 번째 건너뜀").isZero();
         assertThat(applier.resyncDrifted()).as("두 번째 건너뜀").isZero();
         verify(connector, never())
-            .bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .bindConnector(anyString(), anyString(), anyString(), anyString());
         assertThat(reload(demo).status()).isEqualTo(BindingStatus.READY);
 
         jdbc.update("UPDATE agent SET owner_user_id = ? WHERE id = ?", owner.id(), agent.id());
 
         assertThat(applier.resyncDrifted()).as("확인이 통과한 첫 주기").isEqualTo(1);
         verify(connector, times(1))
-            .bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), nullable(String.class));
+            .bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString());
     }
 
 
@@ -539,7 +537,7 @@ class ConnectorBindingDriftTest {
                 return DRIFTED;
             })
             .thenReturn(DRIFTED, INSTALLED);
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
         assertThat(applier.resyncDrifted()).as("첫 번째").isEqualTo(1);
         assertThat(applier.resyncDrifted()).as("두 번째").isEqualTo(1);
@@ -550,7 +548,7 @@ class ConnectorBindingDriftTest {
         assertThat(applier.resyncDrifted()).as("다시 READY 가 된 뒤 첫 어긋남").isEqualTo(1);
 
         verify(connector, times(3))
-            .bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), nullable(String.class));
+            .bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString());
         assertThat(reload(demo).status()).isEqualTo(BindingStatus.READY);
         assertThat(notificationsOf(admin.id())).isEmpty();
     }

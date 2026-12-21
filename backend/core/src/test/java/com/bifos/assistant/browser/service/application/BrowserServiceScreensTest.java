@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.ActedStep;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Navigated;
 import java.util.Collections;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
@@ -15,7 +16,6 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.Document;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Done;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Entered;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Entry;
-import com.bifos.assistant.browser.domain.BrowserScreenLink.PluginTab;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Refused;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Rules;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Screen;
@@ -55,7 +55,7 @@ class BrowserServiceScreensTest {
     private static final String CONTAINER = "container-a";
     private static final Target TARGET = new Target(CONTAINER, URI.create("http://browser-host:9000"));
     private static final List<OwnedSite> OWNED = List.of(new OwnedSite("mail.example", "probe"));
-    private static final Rules RULES = new Rules(OWNED, List.of(new PluginTab("P1", true, false)), Set.of("K1"), Set.of("R1"), Set.of("L1"));
+    private static final Rules RULES = new Rules(OWNED, Set.of("K1"), Set.of("L1"));
 
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-09T00:00:00Z"), ZoneOffset.UTC);
     private final BrowserServiceSecret secret = new BrowserServiceSecret(new InMemoryServerSecrets());
@@ -63,7 +63,9 @@ class BrowserServiceScreensTest {
     private final List<ServiceRequest> sent = new ArrayList<>();
     /** 앞에서부터 이 횟수만큼은 닿지 못한다. */
     private int unreachable;
-    private final BrowserServiceScreens screens = screens();
+    private final BrowserServiceClient client = client();
+    private final BrowserServiceScreens screens = new BrowserServiceScreens(client);
+    private final BrowserServiceWindows windows = new BrowserServiceWindows(client);
 
 
     @Test
@@ -99,10 +101,9 @@ class BrowserServiceScreensTest {
         JsonNode body = service.bodies().getFirst();
         assertThat(body.has("blockedSites")).as("그룹 차단 목록은 없어져 보내지 않는다").isFalse();
         assertThat(body.path("ownedSites").toString()).isEqualTo("[{\"host\":\"mail.example\",\"connectorId\":\"probe\"}]");
-        assertThat(body.path("pluginTabs").get(0).path("id").asString()).isEqualTo("P1");
-        assertThat(body.path("pluginTabs").get(0).path("active").asBoolean()).isTrue();
+        assertThat(body.path("pluginTabs").isEmpty()).isTrue();
         assertThat(body.path("excludedTabIds").toString()).isEqualTo("[\"K1\"]");
-        assertThat(body.path("busyRootTabIds").path("relay").toString()).isEqualTo("[\"R1\"]");
+        assertThat(body.path("busyRootTabIds").path("relay").toString()).isEqualTo("[]");
         assertThat(body.path("busyRootTabIds").path("login").toString()).isEqualTo("[\"L1\"]");
     }
 
@@ -158,7 +159,7 @@ class BrowserServiceScreensTest {
         service.answerWith("screen.read", "owned_site");
 
         assertThat(screens.read(TARGET, RULES)).isInstanceOfSatisfying(Refused.class, refused -> assertThat(refused.connectorId()).isEqualTo("probe"));
-        Rules other = new Rules(List.of(new OwnedSite("mail.example", "another")), List.of(), Set.of(), Set.of(), Set.of());
+        Rules other = new Rules(List.of(new OwnedSite("mail.example", "another")), Set.of(), Set.of());
         assertThat(screens.read(TARGET, other)).isInstanceOfSatisfying(Refused.class, refused -> assertThat(refused.connectorId()).isEmpty());
     }
 
@@ -179,7 +180,7 @@ class BrowserServiceScreensTest {
         ObjectNode tabs = (ObjectNode)ServiceFixtures.responses().path("screen.tabs").path("body").path("result").deepCopy();
         tabs.put("currentTabId", "../etc");
         service.answerResult("screen.tabs", tabs);
-        assertThat(screens.tabs(TARGET, List.of())).isInstanceOf(Unreachable.class);
+        assertThat(screens.tabs(TARGET)).isInstanceOf(Unreachable.class);
 
         ObjectNode document = (ObjectNode)ServiceFixtures.responses().path("document.read").path("body").path("result").deepCopy();
         document.put("htmlBase64", "invalid!");
@@ -205,26 +206,26 @@ class BrowserServiceScreensTest {
     void windowChangesAreNotResent() {
         unreachable = Integer.MAX_VALUE;
 
-        assertThat(screens.trim(TARGET, List.of(), 2, Set.of(), true)).isInstanceOf(Unreachable.class);
+        assertThat(screens.trim(TARGET, 2, Set.of(), true)).isInstanceOf(Unreachable.class);
         assertThat(screens.recover(TARGET, "A")).isInstanceOf(Unreachable.class);
         assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.trim", "/v1/screen.recover");
     }
 
 
     @Test
-    @DisplayName("주소로 가기는 주소와 맡는 사이트, 중계 탭을 보내 간 창과 도착 주소를 받고, 닿지 못해도 다시 보내지 않는다")
+    @DisplayName("주소로 가기는 주소와 맡는 사이트, 빈 중계 탭 목록을 보내 간 창과 도착 주소를 받고, 닿지 못해도 다시 보내지 않는다")
     void navigateSendsOnceAndIsNotResent() {
-        assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, List.of(new PluginTab("P1", true, false))))
+        assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED))
             .isEqualTo(new Done<>(new Navigated("A", "about:blank", "https://screen.example/")));
         JsonNode body = service.bodies().getFirst();
         assertThat(body.path("url").asString()).isEqualTo("https://screen.example/");
         assertThat(body.path("ownedSites").toString()).isEqualTo("[{\"host\":\"mail.example\",\"connectorId\":\"probe\"}]");
-        assertThat(body.path("pluginTabs").get(0).path("id").asString()).isEqualTo("P1");
+        assertThat(body.path("pluginTabs").isEmpty()).isTrue();
         assertThat(body.has("blockedSites")).isFalse();
 
         sent.clear();
         unreachable = Integer.MAX_VALUE;
-        assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, List.of())).isInstanceOf(Unreachable.class);
+        assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED)).isInstanceOf(Unreachable.class);
         assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.navigate");
     }
 
@@ -258,7 +259,7 @@ class BrowserServiceScreensTest {
         assertThat(second.path("free").asBoolean()).isTrue();
         assertThat(second.path("allowHuman").asBoolean()).isTrue();
         assertThat(body.path("excludedTabIds").toString()).isEqualTo("[\"K1\"]");
-        assertThat(body.path("busyRootTabIds").path("relay").toString()).isEqualTo("[\"R1\"]");
+        assertThat(body.path("busyRootTabIds").path("relay").toString()).isEqualTo("[]");
         assertThat(body.has("blockedSites")).isFalse();
     }
 
@@ -418,7 +419,7 @@ class BrowserServiceScreensTest {
     @Test
     @DisplayName("창 맞추기와 복구는 견본의 응답을 받아 결과 없이 성공이다")
     void windowOperationsUseSamples() {
-        assertThat(screens.trim(TARGET, List.of(), 2, Set.of("G1"), true)).isEqualTo(new Done<Void>(null));
+        assertThat(screens.trim(TARGET, 2, Set.of("G1"), true)).isEqualTo(new Done<Void>(null));
         assertThat(screens.recover(TARGET, "A")).isEqualTo(new Done<Void>(null));
 
         JsonNode trim = service.bodies().get(0);
@@ -431,7 +432,60 @@ class BrowserServiceScreensTest {
     }
 
 
-    private BrowserServiceScreens screens() {
+    @Test
+    @DisplayName("창 목록에서 연 창을 읽고 닫을 창과 주소 지문을 한 번만 보내며 화면 비우기는 빈 본문으로 보낸다")
+    void windowCommandsUseSamples() {
+        var pages = windows.windows(TARGET);
+        assertThat(pages).extracting(page -> page.openerTabId()).containsExactly("", "A");
+        assertThat(windows.close(TARGET, "B", "hash")).isTrue();
+        assertThat(service.bodies().get(1).path("urlHashes").path("B").asString()).isEqualTo("hash");
+        assertThat(service.bodies().get(1).path("tabIds").get(0).asString()).isEqualTo("B");
+        windows.blank(TARGET);
+        assertThat(service.bodies().get(2).isEmpty()).isTrue();
+        assertThat(sent).hasSize(3);
+    }
+
+
+    @Test
+    @DisplayName("연 창 정보가 빠지거나 번호가 겹친 목록을 빈 목록으로 받아들이지 않는다")
+    void rejectsBrokenLists() {
+        var result = JSON.createObjectNode();
+        var pages = result.putArray("tabs");
+        var first = pages.addObject().put("id", "A").put("url", "about:blank");
+        service.answerResult("screen.windows", result);
+        assertThatThrownBy(() -> windows.windows(TARGET)).isInstanceOf(IllegalStateException.class);
+        first.put("openerTabId", "");
+        pages.add(first);
+        service.answerResult("screen.windows", result);
+        assertThatThrownBy(() -> windows.windows(TARGET)).isInstanceOf(IllegalStateException.class);
+    }
+
+
+    @Test
+    @DisplayName("카드 그림은 요청한 창의 JPEG만 받고 연결이 끊겨도 다시 보내지 않는다")
+    void validatesCardFrames() {
+        assertThat(windows.frame(TARGET, "A")).containsExactly(255, 216, 255, 217);
+        assertThatThrownBy(() -> windows.frame(TARGET, "B")).isInstanceOf(IllegalStateException.class);
+        unreachable = 1;
+        assertThatThrownBy(() -> windows.frame(TARGET, "A")).isInstanceOf(IllegalStateException.class);
+        assertThat(sent).hasSize(3);
+    }
+
+
+    @Test
+    @DisplayName("창 목록은 연결이 끊기면 준비 확인 뒤 한 번 다시 요청하지만 닫기와 비우기는 한 번만 보낸다")
+    void retriesOnlyWindowList() {
+        unreachable = 1;
+        assertThat(windows.windows(TARGET)).isNotEmpty();
+        unreachable = 2;
+        assertThatThrownBy(() -> windows.close(TARGET, "A", "hash")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> windows.blank(TARGET)).isInstanceOf(IllegalStateException.class);
+        assertThat(sent).extracting(request -> request.uri().getPath())
+            .containsExactly("/v1/screen.windows", "/v1/ready", "/v1/screen.windows", "/v1/screen.close", "/v1/screen.blank");
+    }
+
+
+    private BrowserServiceClient client() {
         BrowserServiceClient client = new BrowserServiceClient(secret, request -> {
             sent.add(request);
             if (unreachable > 0) {
@@ -442,7 +496,7 @@ class BrowserServiceScreensTest {
         }, properties(), clock);
         client.pause = duration -> {
         };
-        return new BrowserServiceScreens(client);
+        return client;
     }
 
 
