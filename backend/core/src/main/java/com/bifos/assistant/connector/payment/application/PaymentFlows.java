@@ -141,8 +141,8 @@ public class PaymentFlows implements PaymentFlowHooks {
             return subtasks.findById(origin.subtaskId()).filter(task -> task.status() == SubtaskStatus.STOPPED).isPresent();
         }
         return roots(origin.userId(), origin.conversationId()).stream()
-            .anyMatch(root -> Objects.equals(root.first().originExecutionId(), origin.id()) && root.flow().kind() == PaymentKind.ORDER_SHEET
-                && root.flow().phase() == PaymentPhase.STOPPED);
+            .anyMatch(root -> root.flow().kind() == PaymentKind.ORDER_SHEET && root.flow().phase() == PaymentPhase.STOPPED
+                && root.flow().stoppedAt() != null && origin.startedAt() != null && !origin.startedAt().isAfter(root.flow().stoppedAt()));
     }
 
 
@@ -710,7 +710,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /** 카드가 붙은 묶음을 결제하지 않은 것으로 닫는다. */
     private void stop(PaymentRoot locked, Instant now) {
-        seal(locked.first(), locked.flow().withPhase(PaymentPhase.STOPPED), now);
+        seal(locked.first(), locked.flow().stopped(now), now);
         log.info("결제 묶음을 그만둠으로 닫음 rootId={}", locked.first().id());
     }
 

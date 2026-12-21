@@ -30,7 +30,14 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, PaymentSheet orderSheet, PaymentSheet sheet, Long attemptActionId,
     boolean retried, PaymentPhase phase, PaymentEntry checkFrom, boolean reapprovalCard, Lookup lookup, int wrapClicks, boolean resumed,
-    boolean opened, Long followUpId, boolean deferredOnce, ChoicePayment choice) {
+    boolean opened, Long followUpId, boolean deferredOnce, ChoicePayment choice, Instant stoppedAt) {
+
+    public PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, PaymentSheet orderSheet, PaymentSheet sheet, Long attemptActionId,
+        boolean retried, PaymentPhase phase, PaymentEntry checkFrom, boolean reapprovalCard, Lookup lookup, int wrapClicks, boolean resumed,
+        boolean opened, Long followUpId, boolean deferredOnce, ChoicePayment choice) {
+        this(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, phase, checkFrom, reapprovalCard, lookup, wrapClicks, resumed,
+            opened, followUpId, deferredOnce, choice, null);
+    }
 
 
     private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
@@ -124,6 +131,13 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     /** 다른 상태로 옮긴다. 판단 길과 내역 요청은 비운다. */
     public PaymentFlow withPhase(PaymentPhase next) {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, next, null, reapprovalCard && next == PaymentPhase.REAPPROVING, null, 0, resumed, opened, followUpId, deferredOnce, choice);
+    }
+
+
+    /** 중단 시각을 보존해 이미 시작한 이어하기가 주문서를 다시 넘기지 못하게 한다. */
+    public PaymentFlow stopped(Instant at) {
+        return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, PaymentPhase.STOPPED, null, false, null, 0,
+            resumed, opened, followUpId, deferredOnce, choice, Objects.requireNonNull(at));
     }
 
 
