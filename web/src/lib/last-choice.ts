@@ -11,6 +11,7 @@ export type LastChoice = S["LastChoiceView"];
 export type ChoiceCandidate = S["OfferCandidate"];
 export type ChoiceVariant = S["OfferVariant"];
 export type ChoiceRecommendation = S["OfferRecommendation"];
+export type ChoiceComparison = S["OfferComparison"];
 export type ChoiceStage = S["ChoiceStage"];
 export type ChoiceIntent = S["ChoiceIntent"];
 
@@ -279,6 +280,7 @@ export function safeLastChoice(value: unknown): LastChoice {
   );
   const candidates = list(item.candidates, CANDIDATES_MAX).map(safeCandidate);
   const recommendation = safeRecommendation(item.recommendation, candidates);
+  const comparisons = safeComparisons(item.comparisons);
   return {
     stage: item.stage as ChoiceStage,
     revision: item.revision as number,
@@ -286,6 +288,7 @@ export function safeLastChoice(value: unknown): LastChoice {
     intent: item.intent as ChoiceIntent,
     candidates,
     ...(recommendation ? { recommendation } : {}),
+    ...(comparisons.length ? { comparisons } : {}),
     quantity: item.quantity as number,
     ...num("budgetKrw", item.budgetKrw),
     ...str("candidateId", item.candidateId, line(200)),
@@ -334,6 +337,37 @@ function safeRecommendation(
     optionIds: item.optionIds as string[],
     reason: item.reason as string,
   };
+}
+
+/** 비교 값은 표시용이다. 읽지 못했거나 형식이 틀린 칸은 비워 둔다. */
+function safeComparisons(value: unknown): ChoiceComparison[] {
+  if (!Array.isArray(value) || value.length > CANDIDATES_MAX) return [];
+  return value.flatMap((row) => {
+    const item = object(row);
+    if (!item || !text(item.title, 200)) return [];
+    return [
+      {
+        title: item.title as string,
+        ...soft("store", item.store, line(200)),
+        ...soft("configuration", item.configuration, line(200)),
+        ...(Number.isSafeInteger(item.unitCount) && Number(item.unitCount) > 0
+          ? { unitCount: item.unitCount as number }
+          : {}),
+        ...soft("unitLabel", item.unitLabel, line(200)),
+        ...(amount(item.expectedTotalKrw)
+          ? { expectedTotalKrw: item.expectedTotalKrw as number }
+          : {}),
+        ...(amount(item.expectedRewardKrw)
+          ? { expectedRewardKrw: item.expectedRewardKrw as number }
+          : {}),
+        ...(amount(item.conditionalRewardKrw)
+          ? { conditionalRewardKrw: item.conditionalRewardKrw as number }
+          : {}),
+        ...soft("rewardConditions", item.rewardConditions, line(200)),
+        ...soft("excludedReason", item.excludedReason, line(200)),
+      },
+    ];
+  });
 }
 
 function safeCandidate(value: unknown): ChoiceCandidate {

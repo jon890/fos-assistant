@@ -248,6 +248,49 @@ test("비서 추천은 후보와 옵션에 근거를 표시하고 다른 후보�
   await expect(rows.nth(0)).not.toHaveAttribute("data-selected", "true");
 });
 
+test("비교 목록은 여러 구성의 결제 예상액과 확인한 적립 및 조건부 적립, 단위 체감가를 보여 준다 @both", async ({
+  page,
+}) => {
+  await openWith(page, [
+    offer(
+      choice({
+        comparisons: [
+          {
+            title: "합성 탄산수",
+            store: "가게A",
+            configuration: "플레인 20병 + 레몬 20병",
+            unitCount: 40,
+            unitLabel: "병",
+            expectedTotalKrw: 20900,
+            expectedRewardKrw: 5375,
+            conditionalRewardKrw: 418,
+            rewardConditions: "멤버십과 등록 카드 결제 조건 적용",
+          },
+          {
+            title: "합성 탄산수 20병",
+            store: "가게B",
+            configuration: "20병",
+            unitCount: 20,
+            unitLabel: "병",
+            expectedTotalKrw: 9400,
+          },
+        ],
+      }),
+    ),
+  ]);
+  const rows = page.getByTestId("purchase-choice-comparison");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("플레인 20병 + 레몬 20병");
+  await expect(rows.first()).toContainText("20,900원");
+  await expect(rows.first()).toContainText("5,375원");
+  await expect(rows.first()).toContainText("418원");
+  await expect(rows.first()).toContainText("15,525원");
+  await expect(rows.first()).toContainText("약 388원/병");
+  await expect(rows.nth(1)).toContainText("470원/병");
+  await expect(rows.nth(1)).toContainText("확인 못 함");
+  await expect(page.getByTestId("purchase-choice-pick").first()).toBeEnabled();
+});
+
 test("추가 금액을 모르는 유일 옵션의 후보와 미확인 옵션은 선택할 수 없다 @both", async ({
   page,
 }) => {

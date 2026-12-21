@@ -128,6 +128,35 @@ test("추천은 올바른 후보와 옵션일 때만 읽고 이전 카드도 읽
   );
 });
 
+test("비교 목록은 미확인 값과 숫자 형식이 틀린 칸을 비우고 정상적인 카드를 읽는다", () => {
+  const choice = parsed({
+    comparisons: [
+      {
+        title: "탄산수",
+        store: "가게",
+        configuration: "40병",
+        unitCount: 40,
+        unitLabel: "병",
+        expectedTotalKrw: 20900,
+        expectedRewardKrw: "모름",
+        conditionalRewardKrw: 5375,
+      },
+    ],
+  });
+  assert.deepEqual(choice.comparisons, [
+    {
+      title: "탄산수",
+      store: "가게",
+      configuration: "40병",
+      unitCount: 40,
+      unitLabel: "병",
+      expectedTotalKrw: 20900,
+      conditionalRewardKrw: 5375,
+    },
+  ]);
+  assert.equal(parsed().comparisons, undefined);
+});
+
 test("새 형식 카드는 제목만 든 원문과 마지막 선택으로 읽고 이전 판매처 카드는 그대로 읽는다", () => {
   const offer = safeProductOffer({
     offerId: OFFER,

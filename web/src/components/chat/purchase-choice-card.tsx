@@ -24,6 +24,7 @@ import {
   variantGroups,
   won,
   type ChoiceCandidate,
+  type ChoiceComparison,
   type ChoicePick,
   type ChoiceRecommendation,
   type LastChoice,
@@ -144,6 +145,9 @@ export function PurchaseChoiceCard({
         update={update}
         preview={preview}
       />
+      {choice.comparisons?.length ? (
+        <ComparisonList rows={choice.comparisons} />
+      ) : null}
       {stage === "OPTIONS" && candidate ? (
         <OptionPicker
           candidate={candidate}
@@ -552,6 +556,83 @@ function CandidateFacts({
         </a>
       ) : null}
     </div>
+  );
+}
+
+/** 비교한 구성마다 실제 확인한 값만 그린다. 단위 가격과 체감가는 확인된 금액으로 계산한다. */
+function ComparisonList({ rows }: { rows: readonly ChoiceComparison[] }) {
+  return (
+    <section
+      aria-label="비교한 상품 조건"
+      data-testid="purchase-choice-comparisons"
+      className="space-y-2"
+    >
+      <h3 className="text-sm font-medium">비교한 상품 조건</h3>
+      {rows.map((row, index) => {
+        const total = row.expectedTotalKrw;
+        const reward = row.expectedRewardKrw;
+        const effective =
+          total !== undefined && reward !== undefined
+            ? total - reward
+            : undefined;
+        const unit = row.unitLabel ?? "단위";
+        const perUnit = (value: number | undefined) =>
+          value !== undefined && row.unitCount !== undefined
+            ? `${value % row.unitCount === 0 ? "" : "약 "}${won(Math.round(value / row.unitCount))}/${unit}`
+            : "확인 못 함";
+        const displayed = (value: number | undefined) =>
+          value === undefined ? "확인 못 함" : won(value);
+        return (
+          <div
+            key={`${row.title}-${row.store}-${row.configuration}-${index}`}
+            data-testid="purchase-choice-comparison"
+            className="rounded-md border border-border p-2 space-y-1"
+          >
+            <p className="text-sm font-medium break-words">{row.title}</p>
+            <p className="text-xs text-muted-foreground break-words">
+              {row.store ?? "판매처 확인 못 함"} ·{" "}
+              {row.configuration ?? "구성 확인 못 함"}
+            </p>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+              <div>
+                <dt className="text-muted-foreground">결제 예상액</dt>
+                <dd>{displayed(total)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{unit}당 결제 예상액</dt>
+                <dd>{perUnit(total)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">확인한 적립 예상액</dt>
+                <dd>{displayed(reward)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">조건부 추가 적립</dt>
+                <dd>{displayed(row.conditionalRewardKrw)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">실 체감가</dt>
+                <dd>{displayed(effective)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{unit}당 실 체감가</dt>
+                <dd>{perUnit(effective)}</dd>
+              </div>
+            </dl>
+            {row.rewardConditions ? (
+              <p className="text-xs text-muted-foreground break-words">
+                {row.rewardConditions}
+              </p>
+            ) : null}
+            {row.excludedReason ? (
+              <p className="text-xs text-muted-foreground break-words">
+                비교 제외: {row.excludedReason}
+              </p>
+            ) : null}
+          </div>
+        );
+      })}
+    </section>
   );
 }
 
