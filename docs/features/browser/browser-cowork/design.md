@@ -54,7 +54,7 @@ UserBrowserSweeper.stopIdle
 ### PR1 승인할 때 브라우저를 켜지 못하면(REQ2)
 
 ```text
-ConnectorActionService.approve(상한 변경 줄을 가른 뒤) / ContentDraftSaveApproval.approve(처음)
+ConnectorActionService.approve(상한 변경 줄을 나눈 뒤) / ContentDraftSaveStart.start(처음)
   ConnectorApprovalBrowser.require(user, actionId)
     줄이 없거나 남의 것이거나 PENDING 이 아니거나 기다리는 시간이 지났으면 아무것도 하지 않는다(뒤의 기존 판정이 답한다)
     그 플러그인 manifest 가 owner_browser_env 를 선언하지 않았으면 아무것도 하지 않는다
@@ -67,8 +67,8 @@ ConnectorActionService.approve(상한 변경 줄을 가른 뒤) / ContentDraftSa
   (기존) 승인 트랜잭션, 실행
 ```
 
-- 승인 진입점은 `ConnectorActionController.approve` 하나이고, 그 안에서 원고 저장 승인(네이버 블로그가 브라우저를 쓴다)과 일반 승인(`ConnectorActionService.approve`)으로 갈린다. 일반 승인은 다시 상한 변경, 금융·구매, 일반 쓰기로 갈린다.
-- 상한 변경 줄은 빼야 한다. 그 줄의 `connectorId` 는 금융 보호를 선언한 플러그인이라 쇼핑이면 manifest 가 `owner_browser_env` 도 선언하지만, 승인은 DB 의 상한만 바꾸고 브라우저를 쓰지 않는다. 그래서 `ConnectorActionService.approve` 에서 상한 변경 줄을 가른 뒤, 금융·구매와 일반 쓰기로 가르기 전에 부르고, `ContentDraftSaveApproval.approve` 의 처음에서도 부른다.
+- 승인 진입점은 `ConnectorActionController.approve` 하나이고, 일반 승인(`ConnectorActionService.approve`)으로 간다. 원고 저장은 승인 없이 도구 호출에서 시작한다(`ContentDraftSaveStart`). 일반 승인은 다시 상한 변경, 금융, 구매, 일반 쓰기로 갈린다.
+- 상한 변경 줄은 빼야 한다. 그 줄의 `connectorId` 는 금융 보호를 선언한 플러그인이라 쇼핑이면 manifest 가 `owner_browser_env` 도 선언하지만, 승인은 DB 의 상한만 바꾸고 브라우저를 쓰지 않는다. 그래서 `ConnectorActionService.approve` 에서 상한 변경 줄을 나눈 뒤, 금융, 구매와 일반 쓰기로 나누기 전에 부르고, `ContentDraftSaveStart.start` 의 처음에서도 부른다.
 - 부품은 `connector` 의 `action` 하위 기능(`action/application`)에 둔다. 하위 기능 순서(rule-76, `SubFeatureOrder`)에서 `approval` 과 `contentdraft` 보다 아래라 어느 쪽에서도 쓸 수 있고, 줄 저장소와 manifest 읽기가 같은 하위 기능에 있다. `approval/application` 은 파일 수 상한(rule-75)에 가깝다.
 - 새 오류 코드 `CONNECTOR_BROWSER_UNAVAILABLE` 은 409 다. 줄이 기다림 그대로라 다시 누를 수 있다는 뜻이다. 오류 본문의 글은 웹이 쓰지 않는다.
 - 웹은 `web/src/lib/connector-action-error.ts` 의 문구 표에 그 코드와 「브라우저를 켤 수 없어요. 잠시 뒤 다시 승인해 주세요.」 를 더한다. 승인 카드는 이미 실패한 `message` 를 보이고 줄을 다시 읽는다.
@@ -297,7 +297,7 @@ PR3 은 플러그인 결과와 fos-ctx 알림을 바꾼다. 배포 뒤 실계정
 | DECISION2 | 30분의 기준 | 브라우저의 마지막 활동(`last_active_at`) | 작성자 | 스펙 REQ1 이 「마지막 활동에서 30분」 이다. 새 칸이 필요 없다 |
 | DECISION3 | 30분 값을 두는 곳 | 설정 `assistant.browser.wait-hold-timeout`, 기본 30분 | 작성자 | 10분 값과 같은 자리라 운영에서 함께 본다. 값은 사용자 결정(spec DECISION10) |
 | DECISION4 | 카탈로그를 읽지 못할 때 | 기다리는 승인은 기다림으로 센다 | 작성자 | 잘못 세어도 30분 상한이 있고, 반대로 틀리면 승인 직전 꺼지는 2026-11-16 의 문제가 돌아온다 |
-| DECISION5 | 승인 때 켜는 자리 | 승인 트랜잭션보다 먼저, `ConnectorActionService.approve` 의 상한 변경 분기 뒤와 `ContentDraftSaveApproval.approve` 의 처음. 부품은 `connector/action/application` | 작성자 | 켜기가 30초까지 걸려 잠금을 쥔 채 기다리지 않는다. 브라우저를 쓰는 승인(금융·구매, 일반 쓰기, 원고 저장)만 판정받고, 브라우저를 쓰지 않는 상한 변경은 빠진다. `action` 은 하위 기능 순서(rule-76)에서 `approval`, `contentdraft` 보다 아래라 두 곳에서 쓸 수 있다 |
+| DECISION5 | 승인 때 켜는 자리 | 승인 트랜잭션보다 먼저, `ConnectorActionService.approve` 의 상한 변경 분기 뒤와 `ContentDraftSaveStart.start` 의 처음. 부품은 `connector/action/application` | 작성자 | 켜기가 30초까지 걸려 잠금을 쥔 채 기다리지 않는다. 브라우저를 쓰는 승인(금융, 구매, 일반 쓰기, 원고 저장)만 판정받고, 브라우저를 쓰지 않는 상한 변경은 빠진다. `action` 은 하위 기능 순서(rule-76)에서 `approval`, `contentdraft` 보다 아래라 두 곳에서 쓸 수 있다 |
 | DECISION6 | 켜지 못할 때의 응답 | 409 `CONNECTOR_BROWSER_UNAVAILABLE`. 웹이 정해 둔 문구를 보인다 | 작성자 | 기존 승인 오류처럼 웹이 코드로 문구를 고르고 원문을 보이지 않는다(`connector-action-error.ts`). 409 는 다시 시도할 수 있는 상태 충돌이라는 뜻이다 |
 | DECISION7 | PR1 의 웹 변경 | 오류 문구 표 한 줄을 더한다 | 작성자 | 스펙의 PR1 은 「backend 만」 이지만 REQ2 의 인수 조건(카드에 그 문구)을 지키려면 문구 표 한 줄이 필요하다. 화면 구조는 바꾸지 않는다 |
 | DECISION8 | 에이전트 탭을 아는 방법(PR2) | 중계에서 열린 `devtools/page` 연결 | 작성자 | 플러그인이 일하는 동안만 열고 끝나면 닫는다. 플러그인과 Hermes 를 바꾸지 않고 안다 |

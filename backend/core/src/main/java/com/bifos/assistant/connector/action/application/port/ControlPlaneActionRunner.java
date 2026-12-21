@@ -6,8 +6,8 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.Map;
 
 /**
- * 사용자가 승인한 Control Plane 동작을 한 번 하는 길이다(서비스 개념 설계의 「지우기 승인 카드」). 구현은 그 데이터를 가진 기능이
- * 갖는다. 예약 작업 지우기는 {@code task} 가 구현하고 {@code connector} 는 {@code task} 를 import 하지 않는다.
+ * 사용자가 승인한 Control Plane 동작을 한 번 하는 길이다(docs/features/connectors/connector-policy/flow.md). 구현은 그 데이터를 가진 기능이
+ * 갖는다. 지금은 범용 「내 브라우저」 의 화면 조작만 쓴다.
  *
  * <p>{@link #outsideTransaction()} 이 거짓이면 승인 줄을 잠근 트랜잭션 안에서 부른다. 대상이 없는 것처럼 예상한 실패는 예외가 아니라 결과로 돌려준다. 저장소 예외처럼
  * 예상하지 못한 예외는 그대로 나가 승인 전체가 되돌려지고, 카드는 기다리는 채로 남아 사용자가 다시 승인할 수 있다.

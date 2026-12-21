@@ -342,7 +342,7 @@ final class WorkTreeItems {
      */
     private WorkTreeItem approval(List<WaitingApproval> group) {
         WaitingApproval first = group.stream().min(Comparator.comparing(WaitingApproval::rowId)).orElseThrow();
-        boolean waiting = group.stream().anyMatch(row -> row.openHandoff() || WAITING_STATUSES.contains(row.status()));
+        boolean waiting = group.stream().anyMatch(row -> row.openHandoff() || WAITING_STATUSES.contains(row.status()) && !startingSave(row));
         Instant changedAt = group.stream()
             .flatMap(row -> Stream.of(row.createdAt(), row.executedAt()))
             .filter(Objects::nonNull)
@@ -375,6 +375,12 @@ final class WorkTreeItems {
         ConversationFact conversation = conversations.get(first.conversationId());
         return new WorkTreeItem(key, WorkTreeKindView.APPROVAL, waiting ? WorkTreeColumnView.WAITING : WorkTreeColumnView.RUNNING, first.title(), null,
             changedAt, now, steps, place(conversation, first.originExecutionId()), elsewhere(conversation), false, List.of(), null);
+    }
+
+
+    /** 시작 전의 원고 저장 줄이다. 승인 없이 시작하고 브라우저 차례만 기다리므로 사람이 답할 일이 아니다(ADR-20261203 / money-only-approval). */
+    private static boolean startingSave(WaitingApproval row) {
+        return row.contentDraft() && row.status() == ActionStatus.PENDING;
     }
 
 
