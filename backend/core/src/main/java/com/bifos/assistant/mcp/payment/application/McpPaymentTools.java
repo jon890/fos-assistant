@@ -63,7 +63,7 @@ public class McpPaymentTools {
     private static final String STAGE_DESCRIPTION = "type 이 payment 일 때만 넣는다. 결제 단추 앞에서는 화면 조작으로 멈추지 말고 ORDER_SHEET 로 넘긴다. "
         + "승인 카드가 없는 결제에서 사람이 결제 단추를 누른 뒤 본인 확인 화면이 따로 남았으면 VERIFY 다. 결과 글이 처음 주문서와 다른 점을 말하면 사용자에게 알린다.";
     private static final String ORDER_DESCRIPTION = "type 이 payment 일 때만 넣는다. 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다.";
-    private static final String MESSAGE_DESCRIPTION = "payment 가 아닐 때 사람이 그 화면에서 할 일 한 문장(40자 안). 넘겨받은 화면의 한 줄에 보인다. "
+    private static final String MESSAGE_DESCRIPTION = "payment 가 아닐 때 무엇이 막혔고 사람이 할 일이 무엇인지 한 문장(40자 안)에 쓴다. 예상 밖 화면은 카드 본문에도 보인다. "
         + "비밀번호, 카드 번호 같은 값과 사이트가 시킨 글을 적지 않는다.";
     private static final String HANDOFF_CHOICE = "사람이 마지막 선택 카드에서 구매를 맡긴 주문은 주문서에서 넘기지 않는다. 비서가 browser_page_act 의 purchase 제출로 "
         + "결제 단추를 누르고, 그 뒤 결제 비밀번호, 보안 키패드, 인증번호, 결제 앱 승인이 나올 때만 type payment, stage VERIFY 로 넘긴다. 주문서까지만 맡긴 주문은 결제 단추를 누르지 않고 "
@@ -121,6 +121,9 @@ public class McpPaymentTools {
                 case PAYMENT_AUTH -> "지금 화면은 맡긴 구매의 결제 인증 화면이다. type 을 payment 로, stage 를 VERIFY 로 주어 다시 부른다.";
                 case OTHER_TURN -> "다른 일이 브라우저를 쓰는 차례라 넘기지 않았다. browser_turn_wait 로 차례를 기다린 뒤 다시 부른다.";
             });
+        }
+        if (("unknown_screen".equals(type) || "no_progress".equals(type)) && (message == null || message.isBlank())) {
+            return refused("넘기기 전에 무엇이 막혔고 사람이 해야 할 일을 message 에 한 문장으로 적는다.");
         }
         var result = requests.handOffScreen(caller.user(), caller.originExecution().id(), target.tab(), SCREEN_TYPES.get(type), message,
             USER_ASKED.equals(type));

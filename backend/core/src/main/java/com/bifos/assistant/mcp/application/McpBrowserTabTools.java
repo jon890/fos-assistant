@@ -471,6 +471,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         PageActScreen view = PageActScreen.seen(screen, sites.get());
         String tabId = screen.tabId();
         PageRead read = screen.read();
+        if (delegated && order == null && purchase.usesChoice(caller) && !purchase.paymentAuthentication(caller, screen)
+            && !purchase.available(caller, screen)) {
+            return McpToolService.jsonFailure(Map.of("status", "purchase_page_changed",
+                "message", "구매 허락이 있는 화면이 아니다. 조건을 미리 읽는 단계에서는 purchase 없이 결제와 주문 확정이 없는 조작만 한다."),
+                ToolFailureText.alternative("purchase_page_changed", "현재 화면을 다시 읽는다. purchase_available 이 참인 경우만 purchase 를 사용한다. "
+                    + "조건 조회에서 purchase 를 반복하거나 사람에게 대신 주문서를 열게 하지 않는다."));
+        }
         List<PageStep> steps;
         boolean rebound;
         if (!handoff && !paymentHandoff && !delegated && order == null && !read.paymentScreen() && !read.authenticationRequired()

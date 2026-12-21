@@ -166,6 +166,17 @@ class McpPaymentToolsTest {
 
 
     @Test
+    @DisplayName("예상 밖 화면을 넘길 때 막힌 까닭과 사람의 다음 행동이 없으면 넘기지 않는다")
+    void unexpectedScreenNeedsGuide() {
+        McpCaller caller = caller(false, null);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
+        assertThat(tools.screen(caller, "unknown_screen", "current", null).toString()).contains("message", "무엇이 막혔고");
+        assertThat(tools.screen(caller, "no_progress", "current", "").toString()).contains("message", "무엇이 막혔고");
+        verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), anyBoolean());
+    }
+
+
+    @Test
     @DisplayName("type 마다 지금 넘기기 종류로 옮긴다: 그림 글자는 captcha, 본인 인증은 device_check, 모르는 화면과 진척 없음과 사용자 요청은 unexpected_page")
     void screenTypesMapToNeeds() {
         assertThat(McpPaymentTools.SCREEN_TYPES).containsEntry("captcha", "captcha").containsEntry("identity", "device_check")

@@ -1120,6 +1120,20 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("마지막 선택을 승인하기 전에 purchase 를 참으로 보내면 조작을 거절하고 조건 조회 방법을 안내한다")
+    void explainsPurchaseFlagBeforeChoiceApproval() throws Exception {
+        startPurchasePlan();
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE, purchase_registered = TRUE WHERE id = ?", run.id());
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"상품 옵션 열기","free_click":true,"effect":"expand:test"}""");
+        assertThat(json.readTree(text(call("browser_page_read", json.createObjectNode()))).has("purchase_available")).isFalse();
+        assertThat(text(call("browser_page_act", act("e1", "click", null).put("purchase", true))))
+            .contains("purchase_page_changed", "조건을 미리 읽는 단계에서는 purchase 없이");
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("고른 상품의 맡긴 탭에 결제 전 본인 인증이 뜨면 읽기와 조작 모두 본인 인증 넘기기로 안내하고 누르지 않는다")
     void refusesIdentityScreenBeforeChoicePayment() throws Exception {
         startPurchasePlan();
