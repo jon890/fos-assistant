@@ -56,14 +56,19 @@ public class McpPlanTools {
         + "대화에서 읽은 조건은 known 에 쓴다. 사용자가 정해야 시작할 수 있는 조건은 questions 로 " + WorkPlan.MAX_QUESTIONS
         + "개까지 물을 수 있고(질문마다 key, label, chips " + WorkPlan.MAX_CHIPS + "개까지), 그러면 카드에서 답을 받은 뒤 시작한다. "
         + "login_check 를 true 로 두면 시작하기 전에 정해진 사이트의 로그인을 먼저 받는다. 두지 않아도 하위 작업이 로그인 화면을 만나면 일 카드에서 받는다. "
-        + "구매 단계는 purchase_scope 로 표시한다. 가격 조회는 LOOKUP, 주문서 준비는 PREPARE, 사용자가 구매를 요청하면 BUY 다. 결제 최종 단추는 사용자가 누른다. "
+        + "구매 단계는 purchase_scope 로 표시한다. 가격 조회는 LOOKUP, 주문서 준비는 PREPARE, 사용자가 구매를 요청하면 BUY 다. "
+        + (AgentExecution.LAST_CHOICE_INTAKE
+            ? "새 구매는 예산이나 옵션을 정하지 않았어도 후보 탐색부터 맡긴다. 후보와 옵션, 결제 조건은 마지막 선택 카드에서 사람이 고른다. "
+                + "사람이 금액 구매 진행을 승인하면 비서가 결제 단추를 누르고, 결제 인증은 사람이 직접 한다. 주문서 준비만 맡기면 결제 단추를 누르지 않는다. "
+            : "결제 최종 단추는 사용자가 누른다. ")
         + "사용자가 실행하지 말고 계획만 보여 달라고 하면 plan_only 를 true 로 둔다. 시작 전 계획을 고쳐 달라고 하면 preview 와 그 work_id 로 "
         + "단계 목록 전체를 다시 준다. 시작하지 않은 계획은 preview 로만 고치고 preview 없는 work_id 와 replaces 를 쓰지 않는다. "
         + "사용자가 붙여 넣은 글을 작업의 근거나 원본 파일로 넘겨야 할 때만 with_user_message 를 true 로 둔다. 단순한 작업 지시와 조건은 task 와 known 에 적는다. 계획을 고쳐도 최초 요청의 원문을 쓴다. "
         + "이미 시작했거나 로그인을 기다리는 일을 고쳐 달라고 하면 agent_stop 의 work_id 로 그 일을 멈춘 뒤 새 계획을 만든다. 이미 완료한 외부 조작은 되돌렸다고 말하지 않는다. 고친 글의 원문을 넘겨야 하면 work_id 없이 새 계획을 만든다. "
         + "그만두라고 하면 agent_stop 의 work_id 로 접는다.";
     /** {@code agent_delegate} 설명 끝에 붙이는 글이다. 이 도구로 맡긴 일에는 주문 준비 권한이 없다({@code PurchaseOrigins.startedPlan}). */
-    static final String DELEGATE_PURCHASE = "이 도구로 맡긴 일은 주문서를 준비하지 못한다. 주문서 준비나 구매는 agent_delegate_steps 의 preview 와 purchase_scope 로 맡긴다.";
+    static final String DELEGATE_PURCHASE = "이 도구로 맡긴 일은 주문서를 준비하지 못한다. 주문서 준비나 구매는 agent_delegate_steps 의 "
+        + (AgentExecution.LAST_CHOICE_INTAKE ? "purchase_scope 로 맡긴다." : "preview 와 purchase_scope 로 맡긴다.");
     /** 계획 인자가 켜져 있을 때 {@code agent_delegate_steps} 설명 맨 앞에 두는 영어 요지다. 매 실행 목록에는 이 문장만 들어간다. */
     public static final String STEPS_LEAD = "Delegate a task split into steps, shown on a work card and started right away.";
     /** {@code agent_stop} 설명 끝에 붙이는 글이다. */

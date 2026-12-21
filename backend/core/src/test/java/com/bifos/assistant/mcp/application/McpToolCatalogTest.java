@@ -283,7 +283,10 @@ class McpToolCatalogTest {
             .startsWith("Delegate a task split into steps, shown on a work card and started right away. ");
         assertThat(description(plain, "agent_delegate_steps")).startsWith("Delegate one user task split into steps to other agents at once. ");
         assertThat(description(planned, "agent_delegate_steps")).contains("고친 글의 원문을 넘겨야 하면 work_id 없이 새 계획을 만든다");
-        assertThat(description(planned, "agent_delegate")).contains("preview 와 purchase_scope 로 맡긴다");
+        assertThat(description(planned, "agent_delegate")).contains("purchase_scope 로 맡긴다");
+        assertThat(description(planned, "agent_delegate_steps"))
+            .contains("예산이나 옵션을 정하지 않았어도 후보 탐색부터 맡긴다", "사람이 금액 구매 진행을 승인하면 비서가 결제 단추를 누르고")
+            .doesNotContain("결제 최종 단추는 사용자가 누른다");
     }
 
 
