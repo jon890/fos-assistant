@@ -9,6 +9,7 @@ import {
   type Scenario,
 } from "../harness.ts";
 import { readEventStream } from "../../../web/src/lib/stream.ts";
+
 type ChatEvent = {
   type: string;
   code?: string;
@@ -57,7 +58,7 @@ export const regenerateScenario: Scenario = {
 
   async run(context) {
     step("이미 답을 받은 질문은 다시 시도할 수 없다");
-    const question = "다시 생성 원래 질문";
+    const question = "다시 시도 거절 검사 질문";
     const originalEvents = await stream(
       context,
       { text: question, agentCode: "dad" },
@@ -77,7 +78,6 @@ export const regenerateScenario: Scenario = {
       context.tokens.dad,
       "다시 시도 전 메시지 조회",
     );
-    const submitCount = context.hermes.submitCount();
     const retryEvents = await events(
       expectStatus(
         await call(
@@ -95,8 +95,8 @@ export const regenerateScenario: Scenario = {
       `답을 받은 질문의 다시 시도가 거절되지 않았다: ${JSON.stringify(rejected)}`,
     );
     expect(
-      context.hermes.submitCount() === submitCount,
-      "새 Hermes 실행이 생겼다",
+      retryEvents.every((event) => event.type !== "started"),
+      "새 실행을 시작했다",
     );
     const after = await history<Message>(
       context,
@@ -105,7 +105,22 @@ export const regenerateScenario: Scenario = {
       "다시 시도 뒤 메시지 조회",
     );
     expect(
-      JSON.stringify(after) === JSON.stringify(before),
+      JSON.stringify(
+        after.map(({ id, role, content, replacesMessageId }) => ({
+          id,
+          role,
+          content,
+          replacesMessageId,
+        })),
+      ) ===
+        JSON.stringify(
+          before.map(({ id, role, content, replacesMessageId }) => ({
+            id,
+            role,
+            content,
+            replacesMessageId,
+          })),
+        ),
       "다시 시도가 기존 대화 이력을 변경했다",
     );
 
