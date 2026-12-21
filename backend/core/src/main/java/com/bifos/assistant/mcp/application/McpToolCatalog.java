@@ -301,6 +301,7 @@ public class McpToolCatalog {
                 + "상품 이름이나 옵션 이름에는 추천 표시나 이유를 붙이지 않는다. 추천은 선택이나 구매 승인이 아니다. "
                 + "comparisons 에 실제 비교한 각 상품과 구성을 한 줄씩 보낸다. 제외한 후보도 넣고 제외 이유를 적는다. title, store, configuration, 묶음에 들어 있는 전체 낱개 수(unitCount), 단위(unitLabel), 배송비를 더하고 적용이 확인된 할인을 뺀 결제 예상액(expectedTotalKrw)을 적는다. "
                 + "현재 사용자 조건과 결제수단에서 받을 수 있다고 확인한 적립 예상액은 expectedRewardKrw, 사용자에게 적용될지 확인 못 한 조건부 추가 적립(확인한 적립과 중복되지 않는 값)은 conditionalRewardKrw, 적용 조건은 rewardConditions 에 적는다. 적립은 실제 결제 예상액에서 차감하지 않는다. "
+                + "구매 후보 보고 전에 공용 구매 지침과 해당 사이트의 상품 상세·판매처 비교·후보 선택 요령을 읽는다. 공개 정보만으로 사용자별 적립이나 필수 옵션을 확인하지 못했으면 사이트가 허용하는 로그인 상세에서 실제 금액과 적용 조건을 확인한다. "
                 + "읽지 못한 값은 비워 두고 0 으로 채우지 않는다. 실제 무료 쿠폰은 직접 받고 조건을 확인한다. agent_report 의 비교 글에도 후보별 결제 예상액, 낱개 가격, 확인한 적립, 실 체감가와 미확인 조건을 짧게 적는다. "
                 + "예산과 요청 수량은 budgetKrw 와 quantity 로 넘긴다. 부른 뒤에는 사람이 고를 때까지 주문서를 열거나 구매하지 않는다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("candidates", "comparisons"), "additionalProperties", false,
