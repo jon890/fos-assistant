@@ -42,6 +42,7 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
 
     private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
+
     public PaymentFlow {
         Objects.requireNonNull(kind);
         Objects.requireNonNull(scope);
