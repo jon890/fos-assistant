@@ -25,6 +25,7 @@ import {
   won,
   type ChoiceCandidate,
   type ChoicePick,
+  type ChoiceRecommendation,
   type LastChoice,
 } from "@/lib/last-choice";
 import { ChatCardFrame } from "./chat-card-frame";
@@ -154,8 +155,7 @@ export function PurchaseChoiceCard({
       ) : null}
       {stage === "READING" ? (
         <p className="text-xs text-muted-foreground" role="status">
-          비서가 배송비, 포인트와 카드를 읽고 있어요. 주문하거나 결제하지
-          않아요.
+          비서가 배송비, 포인트와 카드를 읽고 있어요.
         </p>
       ) : null}
       {stage === "READY" && candidate ? (
@@ -293,6 +293,7 @@ function CandidateSection({
   ) : candidate ? (
     <ChosenCandidate
       candidate={candidate}
+      recommendation={choice.recommendation}
       optionIds={choice.optionIds}
       quantity={choice.quantity}
       onShowOthers={
@@ -463,6 +464,10 @@ function CandidateList({
             <OfferImage key={row.imageUrl} url={row.imageUrl ?? null} />
             <div className="min-w-0 flex-1 space-y-1">
               <CandidateFacts candidate={row} quantity={choice.quantity} />
+              <Recommendation
+                candidate={row}
+                recommendation={choice.recommendation}
+              />
               {!row.available ? (
                 <p className="text-xs text-muted-foreground">
                   여기서는 바로 살 수 없어요. 링크에서 확인해 주세요.
@@ -550,15 +555,44 @@ function CandidateFacts({
   );
 }
 
+function Recommendation({
+  candidate,
+  recommendation,
+}: {
+  candidate: ChoiceCandidate;
+  recommendation?: ChoiceRecommendation;
+}) {
+  if (recommendation?.candidateId !== candidate.id) return null;
+  const options = candidate.options.filter((option) =>
+    recommendation.optionIds.includes(option.id),
+  );
+  return (
+    <div
+      className="space-y-0.5 text-xs"
+      data-testid="purchase-choice-recommendation"
+    >
+      <span className="rounded bg-primary/10 px-1.5 py-0.5 font-medium text-primary">
+        추천
+      </span>
+      {options.length > 0 ? (
+        <p>{options.map((option) => option.label).join(", ")}</p>
+      ) : null}
+      <p className="text-muted-foreground">{recommendation.reason}</p>
+    </div>
+  );
+}
+
 /** 고른 후보와 고른 옵션의 사진이다. 다른 후보나 옵션을 다시 고를 수 있으면 그 단추를 둔다 */
 function ChosenCandidate({
   candidate,
+  recommendation,
   optionIds,
   quantity,
   onShowOthers,
   onRepickOptions,
 }: {
   candidate: ChoiceCandidate;
+  recommendation?: ChoiceRecommendation;
   optionIds: readonly string[];
   quantity: number;
   onShowOthers: (() => void) | null;
@@ -578,6 +612,7 @@ function ChosenCandidate({
       <OfferImage key={photo} url={photo} />
       <div className="min-w-0 flex-1 space-y-1">
         <CandidateFacts candidate={candidate} quantity={quantity} />
+        <Recommendation candidate={candidate} recommendation={recommendation} />
         {chosen.length > 0 ? (
           <p className="text-xs" data-testid="purchase-choice-chosen-options">
             {chosen

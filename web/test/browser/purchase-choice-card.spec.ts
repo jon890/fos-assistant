@@ -221,6 +221,33 @@ test(`후보 목록은 사진, 배송비를 더한 합계, 지난 구매가와 �
   expect(overflow).toBe(false);
 });
 
+test("비서 추천은 후보와 옵션에 근거를 표시하고 다른 후보도 고를 수 있다 @both", async ({
+  page,
+}) => {
+  await openWith(page, [
+    offer(
+      choice({
+        recommendation: {
+          candidateId: "mug",
+          optionIds: ["white"],
+          reason: "배송비 포함 가격과 품질을 비교해 추천",
+        },
+      }),
+    ),
+  ]);
+  const card = page.getByTestId("purchase-choice-card");
+  const rows = card.getByTestId("purchase-choice-candidate");
+  const recommended = rows.nth(0).getByTestId("purchase-choice-recommendation");
+  await expect(recommended).toContainText("추천");
+  await expect(recommended).toContainText("흰색");
+  await expect(recommended).toContainText(
+    "배송비 포함 가격과 품질을 비교해 추천",
+  );
+  await expect(rows.nth(1).getByTestId("purchase-choice-pick")).toBeEnabled();
+  await expect(card.getByTestId("purchase-choice-commit")).toHaveCount(0);
+  await expect(rows.nth(0)).not.toHaveAttribute("data-selected", "true");
+});
+
 test("추가 금액을 모르는 유일 옵션의 후보와 미확인 옵션은 선택할 수 없다 @both", async ({
   page,
 }) => {
@@ -329,7 +356,7 @@ test("옵션 보기를 누르면 옵션 사진과 추가 금액, 품절을 보�
     pointsKrw: 0,
   });
   await expect(card).toContainText("결제 조건을 읽고 있어요");
-  await expect(card).toContainText("주문하거나 결제하지 않아요");
+  await expect(card).not.toContainText("주문하거나 결제하지 않아요");
   await expect(card.getByTestId("purchase-choice-chosen-options")).toHaveText(
     "색상 흰색",
   );

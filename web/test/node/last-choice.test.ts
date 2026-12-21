@@ -108,6 +108,26 @@ test("마지막 선택 카드는 계약 칸만 옮기고 모양이 틀리면 버
   );
 });
 
+test("추천은 올바른 후보와 옵션일 때만 읽고 이전 카드도 읽을 수 있다", () => {
+  const recommendation = {
+    candidateId: "c1",
+    optionIds: ["o1"],
+    reason: "가격과 품질을 비교해 추천",
+  };
+  assert.deepEqual(parsed({ recommendation }).recommendation, recommendation);
+  assert.equal(parsed().recommendation, undefined);
+  assert.equal(
+    parsed({ recommendation: { ...recommendation, candidateId: "missing" } })
+      .recommendation,
+    undefined,
+  );
+  assert.equal(
+    parsed({ recommendation: { ...recommendation, optionIds: ["missing"] } })
+      .recommendation,
+    undefined,
+  );
+});
+
 test("새 형식 카드는 제목만 든 원문과 마지막 선택으로 읽고 이전 판매처 카드는 그대로 읽는다", () => {
   const offer = safeProductOffer({
     offerId: OFFER,

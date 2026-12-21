@@ -10,6 +10,7 @@ type S = components["schemas"];
 export type LastChoice = S["LastChoiceView"];
 export type ChoiceCandidate = S["OfferCandidate"];
 export type ChoiceVariant = S["OfferVariant"];
+export type ChoiceRecommendation = S["OfferRecommendation"];
 export type ChoiceStage = S["ChoiceStage"];
 export type ChoiceIntent = S["ChoiceIntent"];
 
@@ -276,12 +277,15 @@ export function safeLastChoice(value: unknown): LastChoice {
   const optionIds = list(item.optionIds, VARIANTS_MAX).map((id) =>
     need(text(id, 200) ? (id as string) : null),
   );
+  const candidates = list(item.candidates, CANDIDATES_MAX).map(safeCandidate);
+  const recommendation = safeRecommendation(item.recommendation, candidates);
   return {
     stage: item.stage as ChoiceStage,
     revision: item.revision as number,
     expiresAt,
     intent: item.intent as ChoiceIntent,
-    candidates: list(item.candidates, CANDIDATES_MAX).map(safeCandidate),
+    candidates,
+    ...(recommendation ? { recommendation } : {}),
     quantity: item.quantity as number,
     ...num("budgetKrw", item.budgetKrw),
     ...str("candidateId", item.candidateId, line(200)),
@@ -300,6 +304,35 @@ export function safeLastChoice(value: unknown): LastChoice {
     canConfirmPrice: item.canConfirmPrice as boolean,
     canCancel: item.canCancel as boolean,
     canRetry: item.canRetry as boolean,
+  };
+}
+
+/** 추천은 표시용이다. 이전 카드에 없거나 후보와 맞지 않으면 추천 표시만 생략한다. */
+function safeRecommendation(
+  value: unknown,
+  candidates: ChoiceCandidate[],
+): ChoiceRecommendation | null {
+  const item = object(value);
+  if (
+    !item ||
+    !text(item.reason, 200) ||
+    !Array.isArray(item.optionIds) ||
+    item.optionIds.length > VARIANTS_MAX ||
+    new Set(item.optionIds).size !== item.optionIds.length
+  )
+    return null;
+  const candidate = candidates.find((row) => row.id === item.candidateId);
+  if (
+    !candidate ||
+    !item.optionIds.every((id) =>
+      candidate.options.some((option) => option.id === id),
+    )
+  )
+    return null;
+  return {
+    candidateId: candidate.id,
+    optionIds: item.optionIds as string[],
+    reason: item.reason as string,
   };
 }
 
