@@ -114,7 +114,7 @@ public class LoginJudge {
             Optional<LoginJudgmentReader.Reading> reading = answer.map(text -> LoginJudgmentReader.reading(text, shown));
             judged = reading.map(LoginJudgmentReader.Reading::judgment);
             if (ask.providerReturned()) {
-                judged = judged.filter(LoginJudgment::login);
+                judged = judged.filter(judgment -> judgment.login() || judgment.flow().done());
             }
             // 화면과 맞지 않아 뺀 후보 칸의 이름만 남긴다
             dropped = reading.map(found -> String.join("+", found.dropped())).orElse("");

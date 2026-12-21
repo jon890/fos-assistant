@@ -100,11 +100,13 @@ class LoginJudgeTest {
 
 
     @Test
-    @DisplayName("간편 로그인 복귀 판단은 원래 사이트의 상태를 명시한 답만 받고 로그인 화면이 아니라는 답은 판단 실패로 둔다")
+    @DisplayName("간편 로그인 복귀 판단은 완료 근거가 있는 명시적 끝 답을 보존하고 로그인 전 공개 화면은 판단 실패로 둔다")
     void providerReturnRequiresExplicitStage() {
         LoginJudgeAsk returned = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.AFTER_SUBMIT, "example.com", "other-id.net",
             LoginStep.CREDENTIALS, false, null, List.of(), null, true);
 
+        assertThat(judge("{\"login\": false, \"done\": true}").judge(returned, SCREEN))
+            .hasValueSatisfying(judgment -> assertThat(judgment.flow().done()).isTrue());
         assertThat(judge("{\"login\": false}").judge(returned, SCREEN)).isEmpty();
         assertThat(judge("{\"login\": true, \"stage\": \"done\"}").judge(returned, SCREEN)).map(LoginJudgment::stage).contains(JudgeStage.DONE);
         assertThat(runs.getFirst().input()).contains("\"providerReturned\":true");
