@@ -1,5 +1,9 @@
 package com.bifos.assistant.mcp.presentation;
 
+import ch.qos.logback.classic.Level;
+import com.bifos.assistant.testsupport.LogCapture;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.ApiException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -61,17 +65,20 @@ class McpFileSpaceReadTreeTest {
     private final McpFileSpaceCalls fileSpace = mock(McpFileSpaceCalls.class);
     private final ProactiveCheck check = mock(ProactiveCheck.class);
     private final AgentExecution origin = mock(AgentExecution.class);
+    private final McpArtifactCalls artifacts = mock(McpArtifactCalls.class);
+    private final McpPaymentCalls payments = mock(McpPaymentCalls.class);
+    private final McpMemoryRemember remember = mock(McpMemoryRemember.class);
     private McpController controller;
 
 
     @BeforeEach
     void setUp() {
         controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeRead.class), mock(McpTaskKnowledgeWrites.class),
-            mock(McpArtifactCalls.class), fileSpace, callers, mock(McpMediaObservationTools.class),
+            artifacts, fileSpace, callers, mock(McpMediaObservationTools.class),
             mock(McpContentDraftTools.class), mock(McpContentDraftSnapshots.class), mock(McpApprovalResumeTool.class),
             mock(McpConnectorListTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class), mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class),
-            mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class), mock(McpConnectorAttachTool.class), mock(McpBrowserTabCalls.class),
-            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), mock(McpWorkTreeTools.class), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class));
+            remember, mock(McpKnowledgeCalls.class), mock(McpConnectorAttachTool.class), mock(McpBrowserTabCalls.class),
+            mock(McpWorkCalls.class), mock(McpReportCalls.class), mock(McpAskCalls.class), payments, mock(McpWorkTreeTools.class), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class));
         when(origin.id()).thenReturn(31L);
         when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1")));
         when(checks.checkOf(any())).thenReturn(Optional.of(check));
@@ -164,5 +171,50 @@ class McpFileSpaceReadTreeTest {
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
         request.putObject("params").put("name", tool).set("arguments", arguments);
         return json.valueToTree(controller.handle(null, new McpPrincipal(1L, "profile", "hash"), request).getBody());
+    }
+
+
+    @Test
+    @DisplayName("읽기 중 예상 밖 예외는 원문을 숨기고 한 번만 다시 읽게 한다")
+    void retriesReadOnce() {
+        when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
+        var cause = new IllegalArgumentException("inner-secret", new IllegalStateException("root-secret"));
+        when(fileSpace.read(any(), any(), any())).thenThrow(new RuntimeException("private-data", cause));
+
+        try (var logs = LogCapture.of(McpCallLog.class)) {
+            assertThat(text(call())).contains("server_error", "remaining_attempts", "retry_after_seconds").doesNotContain("private-data");
+            assertThat(logs.messages(Level.ERROR)).singleElement().asString()
+                .contains("file_space_read", "kind=RuntimeException", "causes=IllegalArgumentException>IllegalStateException", "McpController.dispatch")
+                .doesNotContain("private-data", "inner-secret", "root-secret");
+        }
+        assertThat(text(call())).contains("retry_exhausted").doesNotContain("private-data");
+    }
+
+
+    @Test
+    @DisplayName("권한 오류에는 같은 요청의 재시도와 예외 원문을 주지 않는다")
+    void doesNotRetryDeniedRead() {
+        when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
+        when(fileSpace.read(any(), any(), any())).thenThrow(new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "private-data"));
+
+        when(tools.invalidContext()).thenCallRealMethod();
+        assertThat(text(call())).contains("호출 맥락을 확인할 수 없습니다").doesNotContain("private-data", "다음 방법");
+        verify(tools).invalidContext();
+    }
+
+
+    @Test
+    @DisplayName("기억 쓰기와 결제 화면 넘기기, 결과물 저장 중 예외가 나면 재시도 횟수는 0이다")
+    void neverRepeatsUncertainWrites() {
+        when(checks.checkOf(any())).thenReturn(Optional.empty());
+        when(artifacts.writeArtifact(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
+        when(payments.handoff(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
+        when(remember.remember(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
+
+        for (var response : List.of(call("artifact_write", json.createObjectNode()),
+            call("browser_handoff", json.createObjectNode().put("type", "payment")),
+            call("memory_remember", json.createObjectNode().put("title", "제목").put("content", "내용")))) {
+            assertThat(text(response)).contains("server_error", "\"remaining_attempts\":0", "message").doesNotContain("private-data", "다음 방법");
+        }
     }
 }

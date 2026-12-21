@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.orchestration.application.DelegatedAsks;
@@ -73,6 +74,7 @@ import tools.jackson.databind.JsonNode;
 @RestController
 @RequiredArgsConstructor
 public class McpController {
+    private final RunRetryBudget retries = new RunRetryBudget();
     private static final ToolFailureText SEARCH_RESTART = ToolFailureText.alternative(
         "검색 순위가 앞 페이지와 달라졌습니다.", "cursor 없이 다시 검색한다");
     private static final String MEMORY_READ = "memory_read";
@@ -86,6 +88,13 @@ public class McpController {
     private static final Set<String> FOLLOW_UP_PROPOSE_FIELDS = Set.of("title", "due_at", "waiting", "requested");
     private static final String MEMORY_REMEMBER = "memory_remember";
     private static final Set<String> FORGET_FIELDS = Set.of("memory_id", "remaining_title", "remaining_content", "remaining_summary");
+    /** 결과를 확인하지 못했을 때 같은 인자로 다시 부를 수 있는 도구만 둔다. */
+    private static final Set<String> RETRYABLE_TOOLS = Set.of(
+        MEMORY_READ, MEMORY_SEARCH, AGENT_LIST, AGENT_STATUS, AGENT_STOP, McpTaskKnowledgeRead.NAME,
+        McpFileSpaceCalls.READ, McpFileSpaceCalls.SEARCH, McpFollowUpTools.LIST, McpConnectorListTool.NAME,
+        McpWorkTreeTools.LIST, McpWorkTreeTools.READ, McpUserProfileTools.READ, McpTaskTools.LIST, McpTaskTools.SET_STATE,
+        McpContentDraftTools.READ, McpContentDraftSnapshots.SAVE, McpMediaObservationTools.LIST, McpMediaObservationTools.RECORD);
+
     /** 기억을 쓰는 도구. 사람에게 넘긴 실행을 다시 이을 때는 기억을 읽기만 한다. */
     private static final Set<String> MEMORY_WRITE_TOOLS = Set.of(
         MEMORY_REMEMBER, McpTaskKnowledgeWrites.WRITE, McpTaskKnowledgeWrites.RESULT, McpKnowledgeTools.WRITE, McpKnowledgeTools.ARCHIVE, McpMemoryForgetTool.NAME, McpUserProfileTools.UPDATE);
@@ -96,6 +105,8 @@ public class McpController {
     private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
         McpApprovalResumeTool.NAME, McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT,
         McpContentDraftSnapshots.SAVE, McpTaskTools.DELETE, McpConnectorAttachTool.NAME, McpMemoryForgetTool.NAME, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
+
+    private static final Set<String> ATTENDED_ONLY = Set.of(McpTaskTools.DELETE, McpConnectorAttachTool.NAME, McpContentDraftSnapshots.SAVE);
 
     private final McpToolService tools;
     private final DelegatedAsks delegatedAsks;
@@ -261,7 +272,13 @@ public class McpController {
      * 인자 오류는 WARN 한 줄을 남기고 {@code isError} 도구 결과로 답한다({@link McpCallLog}, {@link McpRpc#asToolResult}).
      */
     private Map<String, Object> call(McpPrincipal principal, JsonNode id, JsonNode params) {
-        Map<String, Object> body = dispatch(principal, id, params);
+        Map<String, Object> body;
+        try {
+            body = dispatch(principal, id, params);
+        } catch (RuntimeException ex) {
+            McpCallLog.failed(params, ex);
+            return serverFailure(id, ex);
+        }
         McpCallLog.rejected(params, body);
         return McpRpc.asToolResult(body);
     }
@@ -309,6 +326,11 @@ public class McpController {
                 return response(id, tools.notAllowedInCheck());
             }
         }
+        if (ATTENDED_ONLY.contains(toolName) && callers.unattended(caller)) {
+            return response(id, McpToolService.failure(ToolFailureText.alternative(
+                "사람이 없는 예약 실행이나 그 실행에서 맡긴 일에서는 이 작업을 할 수 없다.",
+                "실행하지 않았다고 알리고 다음 대화에서 사용자가 직접 부탁하면 처리하겠다고 안내한다.")));
+        }
         if (MEMORY_WRITE_TOOLS.contains(toolName)
             && delegatedAsks.memoryReadOnly(caller.executionId(), caller.originExecution().treeRootId())) {
             return response(id, tools.memoryWriteInPromotedWork());
@@ -317,7 +339,26 @@ public class McpController {
             && !McpBrowserTabCalls.LOGIN_NEEDED.equals(toolName)) {
             purchases.beforeRead(caller.originExecution());
         }
-        return handler.handle(caller, id, McpCallContext.strip(arguments));
+        try {
+            return handler.handle(caller, id, McpCallContext.strip(arguments));
+        } catch (RuntimeException ex) {
+            McpCallLog.failed(params, ex);
+            if (McpToolService.temporaryFailure(ex) && RETRYABLE_TOOLS.contains(toolName)) {
+                return response(id, McpToolService.retryServerFailure(retries, caller, toolName));
+            }
+            return serverFailure(id, ex);
+        }
+    }
+
+
+    private Map<String, Object> serverFailure(JsonNode id, RuntimeException ex) {
+        if (ex instanceof ApiException api && api.code() == ErrorCode.MCP_CALL_CONTEXT_INVALID) {
+            return response(id, tools.invalidContext());
+        }
+        String reason = ex instanceof ApiException api ? api.code().name() : "server_error";
+        return response(id, McpToolService.jsonFailure(Map.of("reason", reason, "remaining_attempts", 0,
+            "message", "도구 요청을 처리하지 못했다. 실행 결과가 확인되지 않아 같은 요청을 반복하지 않는다."),
+            ToolFailureText.askUser(reason)));
     }
 
 

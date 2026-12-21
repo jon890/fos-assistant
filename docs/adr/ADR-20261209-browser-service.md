@@ -4,10 +4,10 @@
 - Date: 2026-12-09
 - **decision-type**: `architecture`
 - **areas**: `security`, `browser`
-- **현재 규칙의 원본**: [브라우저 서비스 스펙](../features/browser/browser-service/spec.md)(사용자 결정 2026-12-08). 아직 구현하지 않았다. 구조와 계약은 [기술 설계](../features/browser/browser-service/design.md) 가 갖는다
+- **현재 규칙의 원본**: [브라우저 서비스 스펙](../features/browser/browser-service/spec.md)(사용자 결정 2026-12-08). 구조와 계약은 [기술 설계](../features/browser/browser-service/design.md) 가 갖는다
 - 아래 결정을 개정한다. 구현하기 전까지 지금 동작은 각 ADR 그대로다.
   - [ADR-20261128 / agent-browser](ADR-20261128-agent-browser.md) 의 "Control Plane 이 직접 CDP 를 부른다" 와 도구 정의를 두는 곳. 내장 도구라는 것, 요청자의 브라우저만 쓰는 것, 승인 규칙, Control Plane 의 실행 기록과 가림 규칙은 그대로다
-  - [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 의 "중계". 플러그인은 여전히 Control Plane 을 거치지만 CDP 명령을 그대로 넘기는 대신 서비스의 동작을 부른다. 접근 표식([ADR-20261008 / browser-gateway-token](../../backend/docs/adr/ADR-20261008-browser-gateway-token.md))은 그대로다
+  - [ADR-20261007 / user-browser](ADR-20261007-user-browser.md)의 중계와 [ADR-20261008 / browser-gateway-token](../../backend/docs/adr/archive/ADR-20261008-browser-gateway-token.md)의 접근 표식을 대체한다. 플러그인은 사용자 브라우저에 연결하지 않는다. Control Plane의 범용 도구가 서비스 동작을 부른다.
   - [ADR-20261207 / browser-image-headful](ADR-20261207-browser-image-headful.md) 의 "끄는 순서" 와 시작 스크립트가 자식 하나가 끝나면 모두 끄는 동작([사용자 브라우저 흐름](../features/browser/user-browser/flow.md) 의 "브라우저 이미지"). 서비스는 따로 다시 띄운다. 브라우저를 띄우는 방식은 그대로다
   - [ADR-20261007 / user-browser](ADR-20261007-user-browser.md) 의 "로그인 화면". 화면 그림을 받고 사람의 입력을 넣는 일을 서비스가 한다. 웹이 받는 화면과 보내는 입력은 그대로다
   - [ADR-20261201 / saved-login](ADR-20261201-saved-login.md) 의 "넣는 곳" 에서 Control Plane 만 칸에 넣는다는 것. 값을 꺼내 보낼지는 Control Plane 이 정하고 칸에 넣는 일은 서비스가 한다. 값을 모델, Hermes, 플러그인에 건네지 않는 것과 보관은 그대로다

@@ -324,7 +324,9 @@ describe("commitProfile", () => {
     ["ref 조회가 400", step.ref, 400, "CAREER_GITHUB_FORBIDDEN"],
   ] as const;
   for (const [label, key, status, code] of failures) {
-    test(`${label} 면 ${code} 이고 다시 보내지 않는다`, async () => {
+    const attempts =
+      key === step.repo && (status === 429 || status === 502) ? 2 : 1;
+    test(`${label} 면 ${code} 이고 해당 요청을 ${attempts}회 보낸다`, async () => {
       const { calls, github } = harness(failWith(key, status));
       const error = await github
         .commitProfile(files, message, reviewed)
@@ -335,7 +337,7 @@ describe("commitProfile", () => {
       const failed = calls.filter(
         (call) => `${call.method} ${call.url}` === key,
       );
-      expect(failed).toHaveLength(1);
+      expect(failed).toHaveLength(attempts);
       // 실패한 단계가 마지막 요청이어야 한다.
       expect(`${calls.at(-1)!.method} ${calls.at(-1)!.url}`).toBe(key);
     });
@@ -555,6 +557,7 @@ describe("연결한 계정의 프로필 저장소", () => {
       expect(error.message).not.toContain(token);
       expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
         step.user,
+        ...(status === 502 ? [step.user] : []),
       ]);
     });
   }

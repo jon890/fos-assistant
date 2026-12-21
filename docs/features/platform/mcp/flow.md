@@ -224,10 +224,10 @@ fos-ctx 는 Hermes 의 `image_generate` 가 만든 그림을 `POST /internal/her
 Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기와 지우기, 작업 지식 읽고 쓰기, 사용자 프로필 읽고 바꾸기, 결과물 쓰기, 할 일 남기기와 끝내기, 다른 에이전트에게 맡기기와 맡은 일의 보고와 질문, 플러그인 목록 읽기와 붙이기 청하기, 예약 작업 다루기, "내 브라우저" 다루기(`McpBrowserTabCalls.NAMES`), 서비스 연결 카드 띄우기, 사진 관찰 읽고 남기기, 멈춘 승인 이어 가기(`approval_resume`)를 Control Plane 의 MCP 서버 하나가 맡는다.
 서버 이름, 경로, 프로토콜 버전, 도구 목록은 `McpController` 와 `McpToolService` 가 갖는다. Hermes 는 이 서버의 도구를 `mcp__fos_assistant__<도구>` 로 보인다.
 
-**사람이 없는 실행의 도구 경계.** 2026-12-20 사용자 결정으로 도구를 실행 종류만으로 제한하지 않는다. `McpController` 는 승인이 필요한 쓰기와 결제, 권한 밖 기억 정리의 외부 도구를 거절하고 해당 점검 대화에 결과물을 쓰도록 확인한다.
+**사람이 없는 실행의 도구 경계.** 2026-12-20 사용자 결정으로 도구를 실행 종류만으로 제한하지 않되, 예약 작업 지우기, 연결 붙이기, 원고 임시저장은 예외다(2026-12-21 개정). `McpController` 는 승인이 필요한 쓰기와 결제, 권한 밖 기억 정리의 외부 도구를 거절하고 해당 점검 대화에 결과물을 쓰도록 확인한다.
 
 - 읽기와 위임, 작업 지식과 기억 쓰기, 내 파일 찾기와 읽기, 예약 작업 만들기와 변경을 도구 자체의 권한에 따라 받는다.
-- 예약 작업 지우기, 연결 붙이기, 원고 저장 등 승인이 필요한 동작은 사람이 없는 살펴보기에서 막는다.
+- 예약 작업 지우기, 연결 붙이기, 원고 임시저장은 살펴보기와 사람이 없는 예약 실행에서 막는다. 그 실행이 맡긴 일도 막고, 사람이 대화에서 맡긴 일은 받는다.
 - 브라우저 열기와 읽기는 사용자 스위치, 차례와 공개 웹 주소의 경계를 따른다. 비서 제안에서는 질문과 로그인 카드를 올리지 않는다.
 - 기본 비서가 읽을 수 없는 기억 영역의 정리는 기억 도구만 받고 프로필 처음 나누기는 도구를 받지 않는다.
 - 맡은 에이전트의 질문에 답하는 `agent_ask_answer` 는 질문이 올라온 뒤 같은 사용자가 같은 대화에 쓴 글로 시작한 실행에서만 받는다.
@@ -257,8 +257,8 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 | `file_space_search` | 아래 "파일 공간에서 찾는 도구" |
 | `file_space_read` | 아래 "파일 공간의 글을 읽는 도구" |
 | `connector_list` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "`connector_list`". 요청자의 플러그인마다 연결 상태, 이 에이전트에 붙은 상태, 연결 화면 링크를 준다. 결과는 바깥 글이 아니라 기억 바로 저장 판정의 내부 도구다 |
-| `connector_attach` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR4 연결 붙이기 승인 카드". 요청자의 연결을 이 실행의 에이전트에 붙이는 승인 카드만 띄운다. 결과에 플러그인의 이름이 없고 기억 바로 저장 판정의 내부 도구다 |
-| `task_list`, `task_create`, `task_update`, `task_set_state`, `task_delete` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR2 예약 작업 도구". 요청자의 일반 예약 작업만 다룬다. 지우기는 승인 카드만 띄운다. 결과는 기억 바로 저장 판정의 내부 도구다 |
+| `connector_attach` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR4 연결 붙이기". 요청자의 연결을 맡을 새 전문 에이전트를 승인 카드 없이 만들어 붙인다. 기억 바로 저장 판정의 내부 도구다 |
+| `task_list`, `task_create`, `task_update`, `task_set_state`, `task_delete` | [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR2 예약 작업 도구". 요청자의 일반 예약 작업만 다룬다. 지우기도 승인 카드 없이 바로 한다. 결과는 기억 바로 저장 판정의 내부 도구다 |
 | `browser_page_read`, `browser_page_screenshot`, `browser_page_click`, `browser_page_open`, `browser_page_act` | [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구". 요청자 브라우저만 쓰고 공개 웹이 아닌 주소는 보지 않는다. 쓰기가 아닌 누르기(`browser_page_click`), 지금 화면에서 주소 열기, 화면 조작(`browser_page_act`)은 카드 없이 바로 하고 돈이 걸린 결제와 증권 주문 단추만 넘기기 카드로 사람에게 넘긴다. 사진은 결과에 그림 조각(`image`)을 붙인다. 실행 기록에 인자와 결과를 남기지 않고 사이트 이름만 남긴다 |
 | `browser_turn_wait` | [에이전트의 내 브라우저 조작](../../browser/agent-browser/flow.md) 의 "도구" 와 [큰 작업 카드의 흐름](../../agent/multi-task-card/flow.md#브라우저-차례) 의 "브라우저 차례". 다른 일이 브라우저를 쓰는 중일 때 차례를 20초까지 기다리고, 오지 않으면 앞에 선 수를 준다 |
 | `service_connect` | [대화로 하는 서비스 연결과 브라우저 카드의 흐름](../../connectors/chat-service-connection/flow.md#대화의-사이트-연결) 의 "대화의 사이트 연결" 과 [설계](../../connectors/chat-service-connection/design.md) 의 "PR2 연결 도구". 연결 카드나 로그인 카드를 띄우고 사람이 마친다. 사람이 볼 카드라 먼저 살펴보기는 받지 않는다 |
@@ -294,11 +294,11 @@ MCP 서버를 등록하는 설정 틀은 `hermes/profile-template/` 가 갖는�
 | 기억 | `memory_search`, 실행 입력의 요약 구역 | `memory_read` | `memory_remember`, 승인 카드 없이 바로 | `memory_remember` 의 `memory_id`, `replaces` | `memory_forget`. 이번 사람 메시지가 지우라고 한 기억만 카드 없이 지우고 되돌릴 수 있다. `knowledge_archive` 도 기억을 보관하며 이 조건이 없다 |
 | 개인 지식 문서 | `memory_search`, 요약 구역 | `memory_read`(링크 key 를 번호로 풀어 준다) | `knowledge_write`, 승인 카드 없이 바로 | `knowledge_write` 의 `memory_id`, `replaces` | `knowledge_archive`(보관, 되살릴 수 있다). `memory_forget` 도 지식 문서 줄을 받는다 |
 | 할 일 | `follow_up_list`(열린 것만), `work_tree_list` | `follow_up_list` | `follow_up_propose`. 사용자가 시켰으면 바로 열고 아니면 제안으로 남긴다 | 길 없음(정하지 않음). 제목과 기한을 고치는 도구가 없다 | 끝내기만 `follow_up_done`. 버리기와 다시 열기는 길이 없다([서비스 개념 스펙](../../agent/service-concepts/spec.md) DECISION34) |
-| 예약 작업 | `task_list` | `task_list` | `task_create`, 바로 | `task_update`, `task_set_state`, 바로 | `task_delete`. 승인 카드만 띄운다. Hermes 의 `cronjob` 은 관리자 전용이고 막아 둔다([실행 공간 계약](../../../../hermes/docs/contract/sandbox.md)) |
-| 원고 | 길 없음(정하지 않음). 앞의 쓰기 결과에서 `draftId` 를 알아야 한다 | `content_draft_read`(현재 대화) | `content_draft_write`, `content_draft_image`, `content_draft_preview` | `content_draft_write` 의 `expectedRevision` | 길 없음(정하지 않음). 외부 임시저장은 `content_draft_save` 승인 카드 |
+| 예약 작업 | `task_list` | `task_list` | `task_create`, 바로 | `task_update`, `task_set_state`, 바로 | `task_delete`, 바로. Hermes 의 `cronjob` 은 관리자 전용이고 막아 둔다([실행 공간 계약](../../../../hermes/docs/contract/sandbox.md)) |
+| 원고 | 길 없음(정하지 않음). 앞의 쓰기 결과에서 `draftId` 를 알아야 한다 | `content_draft_read`(현재 대화) | `content_draft_write`, `content_draft_image`, `content_draft_preview` | `content_draft_write` 의 `expectedRevision` | 길 없음(정하지 않음). 외부 임시저장은 `content_draft_save`가 승인 카드 없이 시작한다 |
 | 연결 | `connector_list` | `connector_list` | `service_connect` 가 카드를 띄우고 사람이 마친다 | 길 없음(정하지 않음) | 길 없음(막음, [서비스 개념 스펙](../../agent/service-concepts/spec.md) DECISION6. 떼기와 해제는 사람이 한다) |
-| 바인딩(에이전트에 붙인 연결) | `connector_list` 의 `thisAgent` | `connector_list` | `connector_attach`. 승인하면 연결을 붙인 새 전문 에이전트를 만든다 | 길 없음(정하지 않음) | 길 없음(막음, 같은 DECISION6) |
-| 에이전트 | `agent_list` | `agent_list`, 맡긴 일은 `agent_status` | 길 없음(막음, [서비스 개념 스펙](../../agent/service-concepts/spec.md)). 예외로 `connector_attach` 를 승인하면 전문 에이전트가 생긴다 | 길 없음(막음, 같은 스펙) | 길 없음(막음, 같은 스펙) |
+| 바인딩(에이전트에 붙인 연결) | `connector_list` 의 `thisAgent` | `connector_list` | `connector_attach`, 바로. 연결을 붙인 새 전문 에이전트를 만든다 | 길 없음(정하지 않음) | 길 없음(막음, 같은 DECISION6) |
+| 에이전트 | `agent_list` | `agent_list`, 맡긴 일은 `agent_status` | 길 없음(막음, [서비스 개념 스펙](../../agent/service-concepts/spec.md)). 예외로 `connector_attach` 가 전문 에이전트를 만든다 | 길 없음(막음, 같은 스펙) | 길 없음(막음, 같은 스펙) |
 | 맡기기(위임) | `work_tree_list`, `agent_status` | `agent_status`, `work_tree_read` | `agent_delegate`, `agent_delegate_steps`, `agent_plan_start`. Hermes 내장 `delegate_task` 도 있다 | `agent_report`(진행 보고) | `agent_stop` |
 | 내 브라우저 | — | `browser_page_read`, `browser_page_screenshot` | `browser_page_open`, `service_connect` | `browser_page_act`, `browser_page_click`. 돈이 걸린 단추만 사람에게 넘긴다([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)) | 카드 없음 |
 | 작업 트리 | `work_tree_list` | `work_tree_read` | 길 없음(정하지 않음). 다른 도구의 결과로만 생긴다 | `agent_stop`, `agent_report` | 길 없음(정하지 않음) |

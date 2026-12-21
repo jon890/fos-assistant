@@ -110,13 +110,14 @@ public class ConnectorHandoffController {
 
     /** 주소의 번호는 대화의 공개 식별자다. 주인의 대화가 아니면 다른 대화 경로와 같은 응답이다. */
     @GetMapping("/api/v1/chat/conversations/{conversationId}/handoffs")
-    public List<HandoffView> open(@PathVariable UUID conversationId, @RequestParam(defaultValue = "false") boolean includeClosedLogins) {
+    public List<HandoffView> open(@PathVariable UUID conversationId, @RequestParam(defaultValue = "false") boolean includeClosedLogins,
+        @RequestParam(defaultValue = "false") boolean includeLoginResults) {
         var result = open(conversationId);
-        if (!includeClosedLogins) {
+        if (!includeClosedLogins && !includeLoginResults) {
             return result;
         }
         var user = currentUser.require();
-        var closed = handoffs.closedLogins(user, conversations.requireOwnId(user, conversationId));
+        var closed = handoffs.closedLogins(user, conversations.requireOwnId(user, conversationId), includeLoginResults);
         return Stream.concat(result.stream(), closed.stream()).toList();
     }
 

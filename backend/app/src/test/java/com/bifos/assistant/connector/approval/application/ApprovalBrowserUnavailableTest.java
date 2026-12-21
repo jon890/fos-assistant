@@ -21,7 +21,7 @@ import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
+import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveStart;
 import com.bifos.assistant.hermes.application.dto.ConnectorManifest;
 import com.bifos.assistant.hermes.application.dto.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
@@ -62,7 +62,7 @@ class ApprovalBrowserUnavailableTest {
     ConnectorActionService service;
 
     @Autowired
-    ContentDraftSaveApproval contentDrafts;
+    ContentDraftSaveStart contentDrafts;
 
     @Autowired
     FakeBrowserRuntime runtime;
@@ -178,11 +178,11 @@ class ApprovalBrowserUnavailableTest {
 
 
     @Test
-    @DisplayName("원고 저장 승인도 켜지 못하면 거절되고 줄이 그대로다")
+    @DisplayName("원고 저장 시작도 켜지 못하면 거절되고 줄이 그대로다")
     void refusesContentDraftSave() {
         UUID action = pending("draft-example", "WRITE", "save_draft", "mcp__draft_example__save_draft");
 
-        assertUnavailable(() -> contentDrafts.approve(user(), action, null, false));
+        assertUnavailable(() -> contentDrafts.start(user(), action));
 
         assertThat(status(action)).isEqualTo("PENDING");
     }

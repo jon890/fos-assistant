@@ -230,9 +230,12 @@ public class EvalBundles {
         }
         List<EvalBundle> loaded = new ArrayList<>();
         for (Resource file : files) {
-            loaded.add(read(file, checks));
+            EvalBundle bundle = read(file, checks);
+            if (!bundle.questions().isEmpty()) {
+                loaded.add(bundle);
+            }
         }
-        if (loaded.isEmpty()) {
+        if (files.length == 0) {
             // 운영 jar 에서 폴더를 찾지 못해도 조용히 빈 목록으로 뜨면 평가가 돌지 않은 것을 모른다.
             throw new IllegalStateException("no eval bundles at " + folder);
         }
@@ -250,17 +253,44 @@ public class EvalBundles {
     private static EvalBundle read(Resource file, EvalActionChecks checks) {
         String name = file.getFilename() == null ? "?" : file.getFilename();
         EvalBundle bundle;
+        boolean hadLocalQuestions = false;
         try (InputStream in = file.getInputStream()) {
             JsonNode root = JSON.readTree(in);
+            if (root instanceof ObjectNode object) {
+                object.remove("localScenarios");
+            }
             if (root.path("questions") instanceof ArrayNode questions) {
+                hadLocalQuestions = excludeLocalQuestions(name, questions);
                 expandStores(questions);
             }
             bundle = JSON.treeToValue(root, EvalBundle.class);
         } catch (IOException | JacksonException ex) {
             throw new IllegalStateException("cannot read eval bundle " + name + ": " + ex.getMessage(), ex);
         }
-        validate(name, bundle, checks);
+        validate(name, bundle, checks, hadLocalQuestions);
         return bundle;
+    }
+
+
+    /** 로컬 실행기가 고른 문항은 실행용 묶음으로 따로 넣는다. 원본의 로컬 전용 문항은 묶음 목록과 판정에서 뺀다. */
+    private static boolean excludeLocalQuestions(String name, ArrayNode questions) {
+        boolean excluded = false;
+        for (int index = questions.size() - 1; index >= 0; index--) {
+            if (questions.get(index) instanceof ObjectNode question) {
+                JsonNode local = question.remove("local");
+                if (local == null) {
+                    continue;
+                }
+                if (!local.isBoolean()) {
+                    throw invalid(name, "question " + question.path("id").asString("") + " must have a boolean local flag");
+                }
+                if (local.asBoolean()) {
+                    questions.remove(index);
+                    excluded = true;
+                }
+            }
+        }
+        return excluded;
     }
 
 
@@ -300,7 +330,7 @@ public class EvalBundles {
     }
 
 
-    private static void validate(String name, EvalBundle bundle, EvalActionChecks checks) {
+    private static void validate(String name, EvalBundle bundle, EvalActionChecks checks, boolean hadLocalQuestions) {
         String expectedId = name.endsWith(".json") ? name.substring(0, name.length() - ".json".length()) : name;
         if (bundle.id() == null || !bundle.id().equals(expectedId)) {
             throw invalid(name, "id must equal the file name " + expectedId);
@@ -320,7 +350,7 @@ public class EvalBundles {
         if (bundle.pass().ratio() <= 0 || bundle.pass().ratio() > 1) {
             throw invalid(name, "pass ratio must be in (0, 1]");
         }
-        if (bundle.questions().isEmpty()) {
+        if (bundle.questions().isEmpty() && !hadLocalQuestions) {
             throw invalid(name, "questions are empty");
         }
         Set<String> ids = new HashSet<>();

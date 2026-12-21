@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.chat.attachment.application.MediaObservationInputReader;
 import com.bifos.assistant.chat.attachment.application.MediaObservationPages;
@@ -27,6 +28,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Slf4j
 @Service
 public class McpMediaObservationTools {
+    private final RunRetryBudget retries = new RunRetryBudget();
     public static final String LIST = "list_media_observations";
     public static final String RECORD = "record_media_observation";
     private final MediaObservationPages pages;
@@ -51,7 +53,7 @@ public class McpMediaObservationTools {
 
 
     public Map<String, Object> list(McpCaller caller, String afterAssetId, int limit) {
-        return guarded(caller, () -> {
+        return guarded(caller, LIST, () -> {
             var page = pages.list(caller.user(), caller.originExecution().conversationId(), afterAssetId, limit);
             ObjectNode result = json.createObjectNode();
             var items = result.putArray("items");
@@ -64,7 +66,7 @@ public class McpMediaObservationTools {
 
     public Map<String, Object> record(
         McpCaller caller, String assetId, long expectedRevision, UUID requestId, JsonNode body) {
-        return guarded(caller, () -> {
+        return guarded(caller, RECORD, () -> {
             var source = new ObservationProvenance(
                 ObservationProvenanceKind.MODEL_RESULT,
                 caller.executionId(),
@@ -89,7 +91,7 @@ public class McpMediaObservationTools {
 
 
     /** 권한 조회는 짧은 별도 트랜잭션이다. 저장은 기존 서비스의 독립 commit 경계를 유지한다. */
-    private Map<String, Object> guarded(McpCaller caller, Supplier<JsonNode> action) {
+    private Map<String, Object> guarded(McpCaller caller, String tool, Supplier<JsonNode> action) {
         try {
             guard.requireCurrent(caller);
             JsonNode result = action.get();
@@ -101,6 +103,9 @@ public class McpMediaObservationTools {
             }
             if (ex.code() == ErrorCode.MCP_CALL_CONTEXT_INVALID) {
                 return McpToolService.failure(McpToolService.INVALID_CONTEXT);
+            }
+            if (ex.code() == ErrorCode.INTERNAL_ERROR) {
+                return McpToolService.retryServerFailure(retries, caller, tool);
             }
             if (ex.code() == ErrorCode.MEDIA_OBSERVATION_CONFLICT
                 && ex.getMessage() != null
@@ -115,7 +120,7 @@ public class McpMediaObservationTools {
         } catch (RuntimeException ex) {
             // 예외 메시지에는 사진 속 글이 섞일 수 있어 종류만 남긴다.
             log.warn("media observation tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
-            return failure(ErrorCode.INTERNAL_ERROR, null);
+            return McpToolService.retryServerFailure(retries, caller, tool);
         }
     }
 

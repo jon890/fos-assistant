@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
@@ -44,6 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class McpBrowserLoginNeededTool {
+    private final RunRetryBudget retries = new RunRetryBudget();
     public static final String NAME = "browser_login_needed";
     /** 계정 화면을 열어 보니 이미 로그인돼 카드를 띄우지 않았을 때 결과의 {@code status} 다. */
     public static final String ALREADY_LOGGED_IN = "already_logged_in";
@@ -198,15 +200,12 @@ public class McpBrowserLoginNeededTool {
             return unattended(caller, briefingRoot, tab.get());
         }
         String status = requestAt(caller, tab.get(), site, message);
-        if (status.isEmpty()) {
-            // 같은 실행과 사이트의 호출이 겹쳐 줄의 유일 제약에 걸렸을 수 있다. 다시 부르면 앞 호출이 적은 줄을 본다
-            status = requestAt(caller, tab.get(), site, message);
-        }
+
         if (BrowserLoginRequests.NOT_LOGIN.equals(status)) {
             return McpToolService.success(JSON.writeValueAsString(Map.of("status", "not_login", "site", site, "message",
                 "이미 로그인된 화면이라 카드를 띄우지 않았다. browser_page_read 로 화면을 다시 읽고 맡은 일을 이어 간다." + ONCE)));
         }
-        return answer(status, site, ONCE);
+        return status.isEmpty() ? cardRetry(caller) : answer(status, site, ONCE);
     }
 
 
@@ -248,7 +247,7 @@ public class McpBrowserLoginNeededTool {
             log.info("browser login account check skipped reason=outside site={}", site);
             return Optional.empty();
         }
-        Map<String, Object> opened = pageTools.open(caller, account);
+        Map<String, Object> opened = pageTools.openAccount(caller, account);
         if (Boolean.TRUE.equals(opened.get("isError"))) {
             log.info("browser login account check skipped reason=open_failed site={}", site);
             return Optional.empty();
@@ -278,11 +277,9 @@ public class McpBrowserLoginNeededTool {
         }
         // 계정 화면이 로그인 화면으로 옮겨 갔다. 로그인 주소를 다시 열지 않고 그 화면에서 저장한 로그인부터 확인한다
         String status = requestAt(caller, tab.get(), site, message);
+
         if (status.isEmpty()) {
-            status = requestAt(caller, tab.get(), site, message);
-        }
-        if (status.isEmpty()) {
-            return Optional.empty();
+            return Optional.of(cardRetry(caller));
         }
         if (BrowserLoginRequests.NOT_LOGIN.equals(status)) {
             return Optional.of(McpToolService.success(JSON.writeValueAsString(Map.of("status", ALREADY_LOGGED_IN, "site", site, "message",
@@ -348,6 +345,9 @@ public class McpBrowserLoginNeededTool {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD || ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 throw ex;
             }
+            if (!McpToolService.temporaryFailure(ex)) {
+                return "refused";
+            }
             log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.code());
             return "";
         } catch (RuntimeException ex) {
@@ -380,11 +380,8 @@ public class McpBrowserLoginNeededTool {
             return notLogin.get();
         }
         String status = request(caller, tabId, message);
-        if (status.isEmpty()) {
-            // 같은 실행과 탭의 호출이 겹쳐 줄의 유일 제약에 걸렸을 수 있다. 다시 부르면 앞 호출이 적은 줄을 본다
-            status = request(caller, tabId, message);
-        }
-        return answer(status, screen.site());
+
+        return status.isEmpty() ? cardRetry(caller) : answer(status, screen.site());
     }
 
 
@@ -395,12 +392,21 @@ public class McpBrowserLoginNeededTool {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD || ex.code() == ErrorCode.BROWSER_LOGIN_BUSY) {
                 throw ex;
             }
+            if (!McpToolService.temporaryFailure(ex)) {
+                return "refused";
+            }
             log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.code());
             return "";
         } catch (RuntimeException ex) {
             log.warn("browser login card request failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return "";
         }
+    }
+
+
+    private Map<String, Object> cardRetry(McpCaller caller) {
+        return McpToolService.retryFailure(retries, caller, "unavailable", "login_card", "로그인 카드 요청 결과를 확인하지 못했다.",
+            "같은 화면에서 로그인 카드를 한 번만 다시 요청한다");
     }
 
 
@@ -486,7 +492,7 @@ public class McpBrowserLoginNeededTool {
                 + "browser_simple_auth_request 를 쓸 수 있으면(tool_search 나 tool_describe 로 찾은 도구도 같다), 간편인증(본인 정보를 넣고 인증 앱에서 승인하는 로그인)으로 로그인해 달라는 일과 "
                 + "간편인증 화면에는 부르지 않고, 화면을 열어 읽은 뒤 browser_simple_auth_request 를 쓴다. "
                 + "url 로 부를 때도, url 없이 지금 화면에서 부를 때도 message 에 사람이 로그인 화면에서 할 일을 한 문장으로 쓴다. 넘겨받은 화면의 한 줄로 보인다. "
-                + "isError 면 message 의 까닭을 알린다.",
+                + "isError 면 next 를 따르고, 재시도가 끝나면 message 의 까닭을 알린다.",
             "inputSchema", schema);
     }
 }

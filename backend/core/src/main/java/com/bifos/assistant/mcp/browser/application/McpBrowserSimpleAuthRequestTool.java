@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthCall;
 import com.bifos.assistant.mcp.browser.application.dto.SimpleAuthEntryChecked;
 
@@ -43,6 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class McpBrowserSimpleAuthRequestTool {
+    private final RunRetryBudget retries = new RunRetryBudget();
     public static final String NAME = "browser_simple_auth_request";
     /** 서버가 여는 항목을 대신 눌러 같은 사이트의 화면이 열렸다. 비서가 화면을 다시 읽는다. */
     public static final String ENTRY_OPENED = "entry_opened";
@@ -147,11 +149,14 @@ public class McpBrowserSimpleAuthRequestTool {
             if (ex.code() == ErrorCode.BROWSER_HUMAN_HELD) {
                 return humanHeld();
             }
+            if (!McpToolService.temporaryFailure(ex)) {
+                return failure("unavailable", ASK_USER);
+            }
             log.warn("browser simple auth request failed executionId={} kind={}", caller.executionId(), ex.code());
-            return unavailable();
+            return unavailable(caller);
         } catch (RuntimeException ex) {
             log.warn("browser simple auth request failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
-            return unavailable();
+            return unavailable(caller);
         }
     }
 
@@ -217,7 +222,7 @@ public class McpBrowserSimpleAuthRequestTool {
                 return failure(status, "https 공개 웹 화면이 아니라 간편인증 카드를 띄우지 않았다. " + ASK_USER);
             }
             case SimpleAuthRequests.UNREADABLE -> {
-                return unavailable();
+                return unavailable(caller);
             }
             default -> {
                 String why = SimpleAuthRequests.CLOSED.equals(status) ? "이 실행에서 띄운 간편인증 카드가 이미 닫혔다"
@@ -236,9 +241,12 @@ public class McpBrowserSimpleAuthRequestTool {
     }
 
 
-    private static Map<String, Object> unavailable() {
-        return McpToolService.jsonFailure(Map.of("status", "unavailable", "message", "지금 화면을 보지 못했다. 카드를 띄우지 않았다."),
-            ToolFailureText.alternative("unavailable", "잠시 뒤 한 번 더 부르고, 또 실패하면 browser_handoff 에 type identity 로 지금 화면을 넘긴다"));
+    private Map<String, Object> unavailable(McpCaller caller) {
+        boolean retry = retries.take(caller.executionId(), "simple_auth_card");
+        String next = retry ? "현재 화면과 기존 카드를 확인하고 필요하면 한 번만 다시 요청한다"
+            : "browser_handoff 에 type identity, tab current 로 지금 화면을 넘겨 사용자가 직접 인증하게 한다";
+        return McpToolService.retryResult(Map.of("status", "unavailable"), retry, "simple_auth_card",
+            "간편인증 카드 요청 결과를 확인하지 못했다.", ToolFailureText.alternative("unavailable", next));
     }
 
 
@@ -278,7 +286,7 @@ public class McpBrowserSimpleAuthRequestTool {
                 + "이 도구로 알린다. browser_page_read 가 준 요소 번호로 인증 앱 선택지, 본인 정보 칸, 인증 요청 단추를 적는다. 서버가 그 화면을 다시 읽어 "
                 + "대화에 간편인증 카드를 띄우고(simple_auth_requested), 사람이 카드에 넣은 값을 서버가 화면에 넣어 요청한다. 저장한 본인 정보가 있으면 서버가 요청까지 "
                 + "하고 approval_requested 를 준다. 카드로 받지 못하는 화면이면 화면에서 직접 하는 카드를 띄운다(remote_screen). 본인 정보 값을 사용자에게 묻거나 "
-                + "인자에 적지 않는다. 카드가 떴으면 사용자가 마칠 때까지 그 화면을 다루지 않는다. isError 면 message 의 까닭을 알린다.",
+                + "인자에 적지 않는다. 카드가 떴으면 사용자가 마칠 때까지 그 화면을 다루지 않는다. isError 면 next 를 따르고, 재시도가 끝나면 message 의 까닭을 알린다.",
             "inputSchema", schema);
     }
 }

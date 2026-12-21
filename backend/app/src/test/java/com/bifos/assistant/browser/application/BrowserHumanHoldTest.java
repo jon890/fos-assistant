@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
-import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -46,7 +45,7 @@ class BrowserHumanHoldTest {
     PlatformTransactionManager transactions;
 
     private final Set<Long> approvedRuns = new HashSet<>();
-    private final BrowserAgentTabs agentTabs = new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC());
+    private final BrowserAgentTabs agentTabs = new BrowserAgentTabs();
     private BrowserHumanHold holds;
     private UserBrowserService service;
 
@@ -64,7 +63,7 @@ class BrowserHumanHoldTest {
             address -> true,
             LiveProperties.fixed(BrowserProperties.class, properties()),
             Clock.systemUTC(),
-            new BrowserScreens(new FakeRemoteScreen(), new VirtualThreadBackgroundTasks(), new BrowserUsage(), agentTabs, TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2), mock(BrowserCurrentScreen.class)),
+            new BrowserScreens(new FakeRemoteScreen(), new VirtualThreadBackgroundTasks(), new BrowserUsage(), agentTabs, TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofSeconds(2)),
             holds);
     }
 
@@ -182,7 +181,7 @@ class BrowserHumanHoldTest {
         holds.watch(id, first::incrementAndGet);
         BrowserUsageHandle gone = holds.watch(id, second::incrementAndGet);
         gone.close();
-        agentTabs.created(id, "T1");
+        agentTabs.hold(id, "T1");
 
         holds.takeOver(USER, null);
 

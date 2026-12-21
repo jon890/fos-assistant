@@ -10,7 +10,12 @@ test("사이트 칸과 간편 로그인 단추를 함께 보이고, 간편 로�
 }) => {
   const providers = [
     { id: MOMO, name: "모모", label: "모모로 로그인" },
-    { id: "fedcba9876543210", name: "페이스북", label: "페이스북으로 로그인" },
+    {
+      id: "fedcba9876543210",
+      name: "카카오",
+      label: "카카오로 로그인",
+      site: "kakao.com",
+    },
   ];
   const { card } = await cardWithLogin(
     page,
@@ -28,8 +33,12 @@ test("사이트 칸과 간편 로그인 단추를 함께 보이고, 간편 로�
     "모모로 계속",
   );
   await expect(choices.getByRole("button").last()).toHaveAccessibleName(
-    "페이스북으로 계속",
+    "카카오로 계속",
   );
+  // 사이트는 네이버지만 간편 로그인 아이콘은 제공자 도메인의 K다.
+  await expect(
+    choices.getByRole("button").last().getByTestId("service-icon"),
+  ).toHaveText("K");
 
   const again = card;
   const methods: unknown[] = [];

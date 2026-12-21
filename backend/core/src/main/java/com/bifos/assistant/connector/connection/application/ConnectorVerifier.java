@@ -3,7 +3,6 @@ package com.bifos.assistant.connector.connection.application;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
-import com.bifos.assistant.browser.application.BrowserGatewayTokens;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorLoginRequired;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorVerified;
 import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
@@ -39,7 +38,6 @@ public class ConnectorVerifier {
     private static final String STEP_TOOL_LIST = "tool-list";
 
     private final HermesConnectorClient connector;
-    private final BrowserGatewayTokens tokens;
     private final ConnectorSecretStore secrets;
     private final ConnectionOAuth oauth;
     private final ConnectorRelayProbe relay;
@@ -50,7 +48,7 @@ public class ConnectorVerifier {
         ConnectorVerified verified = manifest.schema() == ConnectorToolPolicies.STANDARD_SCHEMA
             ? listed(manifest, () -> connector.listTools(manifest.id(), values))
             : called(manifest, () -> manifest.verifyTool() == null ? null
-                : connector.call(manifest.id(), manifest.verifyTool(), values, ownerBrowser(userId, manifest)));
+                : connector.call(manifest.id(), manifest.verifyTool(), values));
         if (verified.failure() != null) {
             throw verified.failure();
         }
@@ -69,7 +67,7 @@ public class ConnectorVerifier {
             return listed(manifest, () -> connector.listTools(manifest.id(), values));
         }
         return called(manifest, () -> manifest.verifyTool() == null ? null
-            : connector.call(manifest.id(), manifest.verifyTool(), values, ownerBrowser(userId, manifest), tokenUrl));
+            : connector.call(manifest.id(), manifest.verifyTool(), values, tokenUrl));
     }
 
 
@@ -114,7 +112,7 @@ public class ConnectorVerifier {
     JsonNode option(long userId, ConnectorManifest manifest, String tool, Map<String, String> values) {
         final CallResult result;
         try {
-            result = connector.call(manifest.id(), tool, values, ownerBrowser(userId, manifest));
+            result = connector.call(manifest.id(), tool, values);
         } catch (RuntimeException ex) {
             warn(STEP_TOOL_CALL, manifest.id(), ex);
             throw ConnectorErrors.unavailable();
@@ -141,7 +139,7 @@ public class ConnectorVerifier {
         if (values.isEmpty()) {
             return CallResult.failure(ConnectorCallError.UNAVAILABLE);
         }
-        return connector.call(manifest.id(), tool, values.get(), ownerBrowser(connection.userId(), manifest), tokenUrl(connection));
+        return connector.call(manifest.id(), tool, values.get(), tokenUrl(connection));
     }
 
 
@@ -162,16 +160,6 @@ public class ConnectorVerifier {
     /** 단추 연결이 만들어지면 저장할 칸 값이다. 비밀 칸은 앞부분만 남는다. */
     public ConnectionFields oauthFields(ConnectorManifest manifest, Map<String, String> accepted, ConnectionAuth auth) {
         return ConnectorValues.stored(manifest, accepted, auth);
-    }
-
-
-    /**
-     * 확인 도구와 선택지 호출에 실을 브라우저 중계 주소다. 사용자 브라우저를 쓰지 않는 커넥터는 null 이라 본문에 키가 없다.
-     *
-     * <p>바인딩이 없는 호출이라 요청자의 호출 표식을 싣는다. 중계가 꺼졌으면 빈 값이다(ADR-20261008 / browser-gateway-token).
-     */
-    String ownerBrowser(long userId, ConnectorManifest manifest) {
-        return manifest.ownerBrowser() ? tokens.callAddress(userId).orElse("") : null;
     }
 
 

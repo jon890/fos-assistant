@@ -50,7 +50,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Control Plane 동작의 승인 카드를 띄우고, 사용자가 승인하면 그 동작을 한 번 한다(서비스 개념 설계의 「지우기 승인 카드」).
+ * Control Plane 동작의 승인 카드를 띄우고, 사용자가 승인하면 그 동작을 한 번 한다(docs/features/connectors/connector-policy/flow.md).
  *
  * <p>카드는 플러그인 승인 줄과 같은 {@code connector_action} 줄이라 자리, 건수, 승인 요청 알림, 만료, 거절 알림 줄을 그대로 쓴다.
  * 상시 허락과 대화 허락이 없다. 승인한 결과는 에이전트를 다시 돌리지 않고 알림 줄로만 남는다(스펙 DECISION21). 예외는 범용 「내 브라우저」 의
@@ -226,8 +226,8 @@ public class ControlPlaneApprovals {
      * 기다리는 줄이 아니거나 기한이 지났으면 {@code CONNECTOR_ACTION_NOT_PENDING} 이다.
      *
      * <p>이 메서드에 {@code @Transactional} 을 붙이지 않는다. 보통 동작은 승인과 실행, 결과가 한 트랜잭션이다. 실행기가
-     * {@link ControlPlaneActionRunner#outsideTransaction()} 으로 알린 동작(연결 붙이기)은 {@code EXECUTING} 을 먼저 커밋하고 트랜잭션 밖에서
-     * 실행한 뒤 다른 트랜잭션이 결과를 적는다(서비스 개념 설계의 「승인 뒤 붙이기」). 부르는 쪽도 트랜잭션 없이 부른다.
+     * {@link ControlPlaneActionRunner#outsideTransaction()} 으로 알린 동작은 {@code EXECUTING} 을 먼저 커밋하고 트랜잭션 밖에서
+     * 실행한 뒤 다른 트랜잭션이 결과를 적는다. 부르는 쪽도 트랜잭션 없이 부른다.
      */
     public ConnectorActionView approve(CurrentUser user, UUID actionId) {
         // 화면 조작 카드는 브라우저 차례 줄에 선다. 사람이 쥐었으면 줄에 서지 않고 지금의 사람이 쥔 결과로 끝낸다

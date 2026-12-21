@@ -157,7 +157,7 @@ class ConnectorOAuthFlowTest {
         when(hermes.readCatalog()).thenReturn(List.of(
             manifest(CONNECTOR, true, ConnectorManifest.TRANSPORT_LOCAL), manifest(PLAIN, false, ConnectorManifest.TRANSPORT_LOCAL),
             manifest(LEGACY, true, null)));
-        when(hermes.call(eq(CONNECTOR), eq("verify"), any(), any(), any())).thenReturn(CallResult.success(JSON.createObjectNode()));
+        when(hermes.call(eq(CONNECTOR), eq("verify"), any(), any())).thenReturn(CallResult.success(JSON.createObjectNode()));
         when(oauth.authorizeUrl(any())).thenReturn(LOGIN);
         when(oauth.exchangeStateless(any())).thenReturn(granted());
         // 다른 검사가 남긴 관리자와 섞이지 않게 검사마다 그룹을 따로 쓴다.
@@ -207,7 +207,7 @@ class ConnectorOAuthFlowTest {
         String nonce = exchange.getValue().nonce();
         String pendingUrl = TOKEN_BASE + "/internal/connector-token/p" + reserved.id() + "." + nonce + ".";
         assertThat(exchange.getValue().tokenUrl()).startsWith(pendingUrl);
-        order.verify(hermes).call(CONNECTOR, "verify", Map.of("repo", "me/notes"), null, exchange.getValue().tokenUrl());
+        order.verify(hermes).call(CONNECTOR, "verify", Map.of("repo", "me/notes"), exchange.getValue().tokenUrl());
         assertThat(exchange.getValue().code()).isEqualTo(CODE);
         assertThat(nonce).isNotBlank();
         assertThat(ConnectorOAuthSigner.pkceChallenge(exchange.getValue().codeVerifier())).isEqualTo(sent.codeChallenge());
@@ -320,7 +320,7 @@ class ConnectorOAuthFlowTest {
     @Test
     @DisplayName("확인 도구가 실패하면 저장하지 않고 받은 토큰을 취소하며 까닭을 답한다")
     void verifyFailureDiscardsTheToken() throws Exception {
-        when(hermes.call(eq(CONNECTOR), eq("verify"), any(), any(), any()))
+        when(hermes.call(eq(CONNECTOR), eq("verify"), any(), any()))
             .thenReturn(CallResult.failure(ConnectorCallError.CREDENTIAL_REJECTED));
         String state = started("{\"repo\":\"me/notes\"}");
 
@@ -519,7 +519,7 @@ class ConnectorOAuthFlowTest {
         tokens.opened(manual.id());
         mvc.perform(get(mark)).andExpect(status().isOk());
 
-        when(hermes.call(eq(CONNECTOR), eq("verify"), any(), any())).thenReturn(CallResult.success(JSON.createObjectNode()));
+        when(hermes.call(eq(CONNECTOR), eq("verify"), any())).thenReturn(CallResult.success(JSON.createObjectNode()));
         mvc.perform(post("/api/v1/connections/" + CONNECTOR).contentType(MediaType.APPLICATION_JSON)
             .content("{\"values\":{\"repo\":\"me/notes\",\"token\":\"demo_token_0123456789\"}}"))
             .andExpect(status().isOk())
@@ -569,7 +569,7 @@ class ConnectorOAuthFlowTest {
             .andExpect(jsonPath("$.auth.method").value("oauth"));
         // 연결할 때의 확인은 대기 표식, 다시 확인은 실행 밖 호출 표식 주소를 넣는다.
         ArgumentCaptor<String> checkedUrl = ArgumentCaptor.forClass(String.class);
-        verify(hermes, times(2)).call(eq(CONNECTOR), eq("verify"), eq(Map.of("repo", "me/notes")), isNull(), checkedUrl.capture());
+        verify(hermes, times(2)).call(eq(CONNECTOR), eq("verify"), eq(Map.of("repo", "me/notes")), checkedUrl.capture());
         assertThat(checkedUrl.getAllValues().getLast()).startsWith(TOKEN_BASE + "/internal/connector-token/d" + connection.id() + ".");
 
         when(oauth.refresh(eq(connection.vault()), eq(CONNECTOR), any(), eq(REFRESH_TOKEN))).thenReturn(Grant.failed(Outcome.GRANT_REVOKED));
@@ -640,7 +640,7 @@ class ConnectorOAuthFlowTest {
         when(hermes.readCatalog()).thenReturn(List.of(
             manifest(CONNECTOR, true, ConnectorManifest.TRANSPORT_LOCAL), manifest(PLAIN, false, ConnectorManifest.TRANSPORT_LOCAL),
             manifest(LEGACY, true, null), manifest(SIBLING, true, ConnectorManifest.TRANSPORT_LOCAL)));
-        when(hermes.call(eq(SIBLING), eq("verify"), any(), any(), any())).thenReturn(CallResult.success(JSON.createObjectNode()));
+        when(hermes.call(eq(SIBLING), eq("verify"), any(), any())).thenReturn(CallResult.success(JSON.createObjectNode()));
         apps.save(SIBLING, "example-client", CLIENT_SECRET, "demo-app", admin.id());
         mvc.perform(start(SIBLING, REDIRECT, "{\"repo\":\"me/career\"}")).andExpect(status().isOk());
         mvc.perform(complete(authorization().state(), CODE, null, null)).andExpect(jsonPath("$.outcome").value("CONNECTED"));

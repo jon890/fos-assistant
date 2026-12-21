@@ -21,6 +21,7 @@ import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.HexFormat;
@@ -50,7 +51,7 @@ class McpCallerResolverTest {
     private final AgentExecution origin = mock(AgentExecution.class);
     private final McpPrincipal principal = new McpPrincipal(1L, PROFILE, AgentTokenService.hash(TOKEN));
     private final DelegationParentResolver parents = mock(DelegationParentResolver.class);
-    private final McpCallerResolver resolver = new McpCallerResolver(owners, users, parents);
+    private final McpCallerResolver resolver = new McpCallerResolver(owners, users, parents, mock(AgentExecutionRepository.class));
 
 
     @BeforeEach

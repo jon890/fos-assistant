@@ -133,12 +133,12 @@ class ConnectorSecretsRegistrationTest {
             manifest(LEGACY, "legacy", null)));
         reset(relayProbe);
         when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap())).thenReturn(Optional.of(SNAPSHOT));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class))).thenReturn(CallResult.success(MAPPER.readTree("{}")));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap())).thenReturn(CallResult.success(MAPPER.readTree("{}")));
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{}")));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class), isNull(), anyBoolean(),
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), isNull(), anyBoolean(),
             any(BindValues.class))).thenReturn(new InstallResult(false, false));
         when(connector.unbindConnector(anyString(), anyString(), nullable(String.class))).thenReturn(new InstallResult(false, false));
         when(connector.readConnector(anyString(), anyString()))
@@ -185,7 +185,7 @@ class ConnectorSecretsRegistrationTest {
         service.register(user, DEMO, Map.of("token", NEW_TOKEN));
 
         assertThat(secrets.open(stored(user, DEMO))).contains(Map.of("token", NEW_TOKEN));
-        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), isNull(), isNull(),
+        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), isNull(),
             eq(false), eq(new BindValues(VALUES_URL, null)));
     }
 
@@ -262,9 +262,9 @@ class ConnectorSecretsRegistrationTest {
         assertThat(secrets.open(stored(user, DEMO))).contains(Map.of("token", NEW_TOKEN));
         assertThat(stored(user, DEMO).vaultStored()).isTrue();
         assertThat(connections.findMigrationCandidates(ConnectionStatus.DISCONNECTED)).contains(id);
-        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), isNull(), isNull(),
+        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), isNull(),
             eq(false), eq(new BindValues(VALUES_URL, null)));
-        verify(connector, never()).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).bindConnector(eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString());
     }
 
 
@@ -281,7 +281,7 @@ class ConnectorSecretsRegistrationTest {
         assertThat(stored(user, REMOTE).relayTools()).isEqualTo(SNAPSHOT);
         verify(relayProbe).snapshot(REMOTE, REMOTE_SERVER, Map.of("token", NEW_TOKEN));
         ArgumentCaptor<BindValues> bound = ArgumentCaptor.forClass(BindValues.class);
-        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(REMOTE), anyString(), anyString(), isNull(), isNull(),
+        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(REMOTE), anyString(), anyString(), isNull(),
             eq(false), bound.capture());
         assertThat(bound.getValue().values()).isNull();
         assertThat(bound.getValue().relayUrl()).matches("http://cp\\.example\\.test/internal/connector-relay/r" + bindingId + "\\.[A-Za-z0-9_-]{43}");
@@ -298,7 +298,7 @@ class ConnectorSecretsRegistrationTest {
 
         bindingService.bind(user, agent.code(), REMOTE);
 
-        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(REMOTE), anyString(), anyString(), isNull(), isNull(),
+        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(REMOTE), anyString(), anyString(), isNull(),
             eq(false), eq(new BindValues(null, Map.of("token", TOKEN))));
     }
 
@@ -315,7 +315,7 @@ class ConnectorSecretsRegistrationTest {
 
         assertThat(stored(user, BARE_REMOTE).relayTools()).isNull();
         verify(relayProbe, never()).snapshot(eq(BARE_REMOTE), any(), anyMap());
-        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(BARE_REMOTE), anyString(), anyString(), isNull(),
+        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(BARE_REMOTE), anyString(), anyString(),
             isNull(), eq(false), eq(new BindValues(null, Map.of())));
     }
 
@@ -333,8 +333,7 @@ class ConnectorSecretsRegistrationTest {
         assertThat(stored(user, UNDECLARED_REMOTE).status()).isEqualTo(ConnectionStatus.READY);
         assertThat(stored(user, UNDECLARED_REMOTE).relayTools()).isNull();
         verify(relayProbe, never()).snapshot(eq(UNDECLARED_REMOTE), any(), anyMap());
-        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(UNDECLARED_REMOTE), anyString(), anyString(),
-            isNull(), isNull(), eq(false), eq(new BindValues(null, Map.of("token", TOKEN))));
+        verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(UNDECLARED_REMOTE), anyString(), anyString(), isNull(), eq(false), eq(new BindValues(null, Map.of("token", TOKEN))));
     }
 
 
@@ -389,7 +388,7 @@ class ConnectorSecretsRegistrationTest {
         service.check(user, DEMO);
         service.disconnect(user, DEMO);
 
-        verify(connector).call(DEMO, "list_scopes", Map.of("token", TOKEN), null, null);
+        verify(connector).call(DEMO, "list_scopes", Map.of("token", TOKEN), null);
         Map<String, Object> row = jdbc.queryForMap(
             "SELECT secrets_sealed, secrets_key_id FROM connector_connection WHERE id = ?", stored(user, DEMO).id());
         assertThat(row.values()).containsOnlyNulls();
@@ -437,7 +436,7 @@ class ConnectorSecretsRegistrationTest {
         assertThatThrownBy(() -> service.check(user, DEMO)).isInstanceOfSatisfying(
             ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_NOT_CONNECTED));
 
-        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
     }
 
 
@@ -457,7 +456,7 @@ class ConnectorSecretsRegistrationTest {
         }
 
         assertThat(connections.findByUserIdAndConnectorId(user.id(), DEMO)).isEmpty();
-        verify(connector, never()).call(anyString(), anyString(), anyMap(), nullable(String.class));
+        verify(connector, never()).call(anyString(), anyString(), anyMap());
     }
 
 

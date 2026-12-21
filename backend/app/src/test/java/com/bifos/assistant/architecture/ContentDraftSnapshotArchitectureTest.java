@@ -10,6 +10,7 @@ import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftJobPage
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftJobView;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSaveRequestView;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
+import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveStart;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.tngtech.archunit.core.domain.JavaClass;
 import java.util.Arrays;
@@ -29,7 +30,7 @@ class ContentDraftSnapshotArchitectureTest {
         "ContentDraftJobView", "com.bifos.assistant.chat.contentdraft.application.dto",
         "ContentDraftJobPage", "com.bifos.assistant.chat.contentdraft.application.dto",
         "ContentDraftJobs", "com.bifos.assistant.connector.contentdraft.application",
-        "ContentDraftSaveApproval", "com.bifos.assistant.connector.contentdraft.application",
+        "ContentDraftSaveStart", "com.bifos.assistant.connector.contentdraft.application",
         "ContentDraftSaveTicket", "com.bifos.assistant.connector.contentdraft.application",
         "ContentDraftJobAuthorizer", "com.bifos.assistant.connector.contentdraft.application",
         "PreparedContentDraftApproval", "com.bifos.assistant.connector.contentdraft.application.dto");
@@ -47,7 +48,7 @@ class ContentDraftSnapshotArchitectureTest {
     @Test
     @DisplayName("connector 구현이 두 chat port 를 정확한 반환 타입으로 구현한다")
     void implementsPortsWithExactReturnTypes() throws Exception {
-        assertThat(ContentDraftSaveRequests.class).isAssignableFrom(ContentDraftJobs.class);
+        assertThat(ContentDraftSaveRequests.class).isAssignableFrom(ContentDraftSaveStart.class);
         assertThat(ContentDraftJobQueries.class).isAssignableFrom(ContentDraftJobs.class);
         assertThat(Arrays.stream(ContentDraftSaveRequests.class.getMethods()).<Class<?>>map(method -> method.getReturnType()).toList())
             .containsExactly(ContentDraftSaveRequestView.class);

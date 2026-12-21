@@ -134,6 +134,8 @@ describe("연결", () => {
             client,
             "GITHUB_UNAVAILABLE",
             "check_github_connection",
+            {},
+            status === 503,
           ),
       );
     },

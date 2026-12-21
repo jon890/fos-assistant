@@ -142,7 +142,7 @@ class LoginReadsTest {
     @Test
     @DisplayName("비서 도구가 읽는 http 나 공개 웹이 아닌 화면은 서비스가 거절해도 글 없이 쿼리를 뗀 주소만 담은 요약으로 돌려주고, 탭이 없으면 빈 값이다")
     void refusedToolReadKeepsAddressOnly() {
-        when(screens.tabs(any(), any())).thenReturn(new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs("T1", List.of(
+        when(screens.tabs(any())).thenReturn(new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs("T1", List.of(
             new BrowserScreenLink.Tab("T1", "http://login.shop.example.com/signin?next=secret"), new BrowserScreenLink.Tab("T2", "https://192.168.0.7/admin"),
             new BrowserScreenLink.Tab("T3", URL)))));
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.application.dto.PageRead;
@@ -29,6 +30,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class BrowserOwnedSites {
+    private final RunRetryBudget retries = new RunRetryBudget();
     private static final String STATUS = ServiceConnectRequests.PLUGIN_SITE;
     private final ConnectorSiteOwners owners;
     private final ServiceConnectRequests requests;
@@ -130,7 +132,16 @@ public class BrowserOwnedSites {
             card = String.valueOf(requests.connectPlugin(caller.user(), caller.originExecution().id(), owner.connectorId(), true).get("status"));
         } catch (RuntimeException ex) {
             log.warn("browser owned site card failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
-            card = ServiceConnectRequests.UNAVAILABLE;
+            card = McpToolService.temporaryFailure(ex) ? ServiceConnectRequests.UNAVAILABLE : "";
+        }
+        if (ServiceConnectRequests.UNAVAILABLE.equals(card)) {
+            boolean retry = retries.take(caller.executionId(), "connection_card");
+            String message = retry ? "플러그인 연결 카드를 요청하지 못했다."
+                : resources.text(BrowserToolText.PLUGIN_SITE_CARD_FAILED_MESSAGE, owner.title());
+            ToolFailureText next = retry
+                ? ToolFailureText.alternative(STATUS, "service_connect 의 connector_id 에 connector 값을 넣어 한 번만 다시 요청한다. 브라우저로 직접 열지 않는다")
+                : ToolFailureText.askUser(STATUS);
+            return McpToolService.retryResult(body, retry, "connection_card", message, next);
         }
         boolean shown = ServiceConnectRequests.CONNECTION_REQUESTED.equals(card);
         body.put("message", resources.text(shown ? BrowserToolText.PLUGIN_SITE_CARD_SHOWN_MESSAGE : BrowserToolText.PLUGIN_SITE_CARD_FAILED_MESSAGE, owner.title()));

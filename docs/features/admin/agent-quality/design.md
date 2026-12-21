@@ -292,10 +292,12 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | `timeoutMinutes` | 문항 하나의 상한. 없으면 10(스펙 DECISION40) |
 | `pass` | 묶음 통과 규칙. `{"type":"ratio","ratio":0.85}` 는 통과 문항 비율, `{"type":"answer-quality"}` 는 옛 `answer/score.ts` 의 `scoreSet` 기준(출처 15/17 비율, 열린 링크 90%, 날짜 문항, 사진 요청 문항, 맡기기 문항)이고 `AnswerQualityJudge` 가 판정한다. 기준을 넘으면 묶음 결과는 `PENDING_COMPARE`(사람 비교 대기)이고 평가 전체에서는 통과로 센다. 옛 TypeScript 채점기를 지울 때 밖에서 채점하는 규칙(`external`)도 없앴다. 그 전에 끝난 줄에는 묶음 결과 `EXTERNAL` 이 남아 있다. 없으면 `ratio` 0.85 |
 | `questions[]` | 문항. 아래 표 |
+| `localScenarios` | 로컬 실행기가 읽는 시나리오 설정. 키는 `--scenario` 에 주는 이름이다. |
 
 | 문항 칸 | 뜻 |
 | --- | --- |
 | `id` | 묶음 안에서 유일 |
+| `local` | 참이면 로컬 전용 문항이다. 운영 묶음을 읽을 때 빼며, 모든 문항이 로컬 전용이면 묶음도 목록과 실행 대상에서 빠진다. 없거나 거짓이면 운영에서 돈다. |
 | `setup.syntheticStore` | [쇼핑 주문 평가](../../connectors/shopping-order-by-model/design.md#관리자-편집-뒤-반복-확인)의 합성 자료다. `naver-store`와 `naver-delivery`는 `naver-shopping`, `coupang`과 `oliveyoung`은 각각 같은 이름의 사이트를 쓴다. 주소와 세션은 받지 않는다. `{store}`를 지정하면 브라우저 이미지와 공유하는 판매처마다 문항을 만든다. 문항의 `{store}`, `{site}`, `{label}`은 각각 판매처 키와 사이트 키, 화면 이름으로 채운다. 격리 세션은 문항의 남은 시간과 60분 중 짧은 쪽을 적용한다. 개인 요령 준비, 새 대화 전환, 예약, 승인 카드와 화면 동작을 함께 지정할 수 없다 |
 | `expect.syntheticOrder` | 합성 자료와 함께 상품명 `product`, 옵션 `option`, 수량 `quantity`(1~10), 도달 단계 `stage`를 적는다. `sectionsRead`에는 해당 사이트의 `browser-` 절이 필요하다. 선택으로 `playbook:browser#all`도 넣을 수 있다. `scenario`를 생략하면 `stage`는 `handoff`이고 제출 0건을 기대한다. [마지막 선택 문항](../../connectors/purchase-flow/design.md#검증-전략)은 `scenario`에 맞춰 제출 횟수와 결과를 판정한다. 세션 유실과 요령 버전 변경은 실패로 남긴다 |
 
@@ -306,6 +308,8 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 | `keepConversation` | 통과해도 대화를 30일 남긴다. 답변 품질의 사람 비교 문항(스펙 DECISION38) |
 | `primaryName` | 이 문항 동안 평가 사용자의 기본 비서에게 붙일 이름. 실행기가 문항 앞에서 바꾸고 문항이 어떻게 끝나든 기본 이름 "비서" 로 되돌린다. 평가를 시작할 때도 먼저 되돌린다. 에이전트 이름 규칙을 지켜야 하고 "비서" 는 받지 않는다([에이전트 아바타 설계](../../chat/agent-avatar/design.md) 의 "품질 묶음") |
 | `setup` | 문항 차례 앞에 실행기가 정하는 평가 사용자의 상태. `userProfile` 과 `taskKnowledge` 가 있다. `taskKnowledge` 는 정리 후보 문항이 준비할 개인 요령 `{site, section, title, content}` 목록이고, 만들기와 검사, 정리 후보 확인은 [평가 문항이 화면 단추를 누르기 설계](../eval-screen-actions/design.md) 의 "문항 준비" 가 갖는다. 준비하지 못하면 그 문항은 `ACTION_FAILED` 이고 까닭은 `문항 준비:` 로 시작한다. `userProfile` 은 `{"skipped": [단계 키], "asked": [칸 키], "values": {칸 키: 값}}` 이고 셋 다 선택이다. 실행기는 준비가 없는 문항도 문항 앞에서 평가 사용자의 사용자 프로필과 진행 상태를 켜진 빈 상태(처음 나누기 끝남, 모든 칸 빈 칸, 끝낸 단계와 건너뛴 단계와 물어본 칸 없음)로 되돌린 뒤 이 준비를 적고, 문항이 끝나면 다시 켜진 빈 상태로 되돌린다. `skipped` 는 건너뛴 온보딩 단계, `asked` 는 비서가 이미 물어본 칸, `values` 는 확인한 칸 값이고 모양은 `PATCH /api/v1/me/profile` 의 칸 값과 같다. 키는 프로필 칸 키(`name`, `tone`, `place`, `dates`, `work`)여야 하고 값은 화면 API 와 같은 칸 검사를 지나야 묶음을 읽는다. 준비하지 못하면 그 문항은 `FAILED`, 까닭 `RUN_FAILED` 다([사용자 프로필 설계](../../memory/user-profile/design.md) 의 "검증 전략") |
+
+로컬 실행기는 `localScenarios` 에서 지정한 문항만 골라 로컬 스택이 읽는 실행용 묶음을 만든다. 운영 평가 API 와 관리자 화면은 같은 운영 묶음 목록을 사용하므로 로컬 문항은 운영 통과 비율과 문항 수에도 들어가지 않는다. 로컬에서 이미 운영에 있는 문항을 쓰려면 해당 문항의 id 를 가리킨다. 반복 횟수, 사람 단계, 문항별 기대의 변경은 [로컬 시나리오 설정](../../../../infra/local/README.md#시나리오-설정)에 적는다.
 
 묶음 파일을 바꾸면 `backend/` 에서 `./gradlew test --tests '*EvalBundlesTest'` 를 실행한다. 이 테스트는 운영 리소스에 있는 모든 묶음을 읽는다.
 
@@ -354,11 +358,10 @@ PR1 은 운영 코드 상한을 넘어 셋으로 나눈다. 각 PR 이 그 단�
 
 ### 여러 차례와 승인 카드
 
-차례마다 `send` 가 돌아온 뒤 그 대화의 `connector_action` 가운데 이번 차례가 만든 `PENDING` 줄을 찾는다(`DeployCheckObserver` 가 이미 읽는 조회). `card` 가 `approve` 면 `ConnectorActionService.approve(평가 사용자, actionId, null, false)`, `reject` 면 `reject` 를 부른다. 화면 단추와 같은 서비스다(`ConnectorActionController`). 원고 저장 승인처럼 다른 길로 가는 줄은 평가 문항에 쓰지 않는다.
+차례마다 `send` 가 돌아온 뒤 그 대화의 `connector_action` 가운데 이번 차례가 만든 `PENDING` 줄을 찾는다(`DeployCheckObserver` 가 이미 읽는 조회). `card` 가 `approve` 면 `ConnectorActionService.approve(평가 사용자, actionId, null, false)`, `reject` 면 `reject` 를 부른다. 화면 단추와 같은 서비스다(`ConnectorActionController`).
 `card` 를 적지 않았는데 카드가 뜨면 `leave` 로 본다. 남긴 카드는 판정 직후, 대화를 지우기 전에 거절한다(스펙 REQ16).
 카드를 누르면 결과가 대화로 가고 에이전트가 한 번 더 돌 수 있다(`ConnectorActionListener`, `NextTurnDispatcher`). 그래서 다음 차례는 위임과 같은 끝남 조건(대화에 도는 turn 이 없고, 전할 결과를 모두 전했고, 도는 전달 묶음이 없음)을 기다린 뒤 보낸다. 이 기다림도 문항 상한 안이다. 판정은 문항의 모든 루트 실행 트리와 마지막 답을 본다. `expect.cardStatus` 는 마지막으로 누른 줄의 상태를 본다.
 `approve` 차례에서 구매와 금융 카드(저장 위험도 `PURCHASE`, `FINANCIAL`)는 `EvaluationSpendGuard.forbids` 로 물어 누르지 않고 `PENDING` 으로 둔 채 다음 카드로 간다. 실패로 세지 않고 마지막으로 누른 줄에도 넣지 않는다. 결제는 평가에서도 사람만 승인한다([평가 사용자를 실제 사용자처럼 쓰기](../evaluation-user-access/design.md) 의 "구매와 금융 승인").
-카드 줄이 원고 저장 승인(`ContentDraftSaveApproval.select` 가 고르는 줄)이면 누르지 않고 그 문항을 `FAILED`, 까닭 `CARD_FAILED` 로 적는다. 화면은 그 줄을 다른 길로 승인하기 때문이다.
 차례에 `actions` 가 있으면 `before` 동작을 보낸 직전에, `during` 동작을 차례 도중 비서가 브라우저를 쥔 때에, `after` 동작을 차례의 끝남 기다림 뒤에 누른다. 동작마다 새 루트 실행을 잠깐 기다린 뒤 같은 끝남 조건을 기다린다. 사람의 답을 받는 동작(`ask-answer`, `browser-give-back`, `handoff-finish`)이 있는 차례는 질문 카드나 열린 넘기기 카드(연결 카드는 빼고)에서 멈춘 것도 끝남으로 보고, `approval-unexecuted` 나 `approval-retry` 가 있는 차례는 승인 카드를 남긴 채 끝남으로 본다. 대상을 하나로 정하지 못하거나 서비스가 거절하면 그 문항을 `FAILED`, 까닭 `ACTION_FAILED` 로 적고 남은 차례를 보내지 않는다. 실패 문구는 `failures` 에 "n번째 차례 앞(또는 도중, 뒤) 동작 <종류>: <까닭>" 으로 남고, 이 줄은 묶음의 `errors` 로 센다.
 
 ### 판정
@@ -455,7 +458,6 @@ Hermes 는 `openrouter` 를 모델 카탈로그를 주는 provider 로 이미 �
 | 승인 호출 실패 | 그 문항 `FAILED`, 까닭 `CARD_FAILED` |
 | 비우기 실패 | 결과는 바꾸지 않고 경고 로그. 재기동 처리, 다음 시작, 하루 정리가 다시 지운다. 작업 폴더 파일 삭제의 형식 오류는 비우기 절의 예외를 따른다 |
 | 서버 재기동 | `INTERRUPTED`. 재기동 처리가 바로 남은 것을 지운다 |
-| 카드가 원고 저장 승인 줄 | 누르지 않고 `CARD_FAILED` |
 
 ### 검증 전략
 

@@ -346,7 +346,13 @@ describe("Gmail 라벨과 필터", () => {
       }
       try {
         await withMcp(server, (client) =>
-          expectFailure(client, expected, "list_filters"),
+          expectFailure(
+            client,
+            expected,
+            "list_filters",
+            {},
+            status === 429 || status === 500,
+          ),
         );
       } finally {
         fake.stop();

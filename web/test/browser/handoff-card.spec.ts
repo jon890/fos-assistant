@@ -103,7 +103,7 @@ test("예상 밖 화면의 카드는 열기 전에도 멈춘 까닭과 다음 �
   );
 });
 
-test("카드의 「화면 열기」 는 그 카드 자리에 넘겨받은 화면을 펼치고, 좁으면 전체 화면으로 덮으며, 도구 줄 없이 한 줄과 두 단추만 두고 「다 했어요」 가 화면을 닫고 정해 둔 글을 보낸다 @both", async ({
+test("카드의 「화면 열기」 는 넘겨받은 화면을 데스크톱과 휴대폰 모두 전체 화면으로 덮어 펼치며, 도구 줄 없이 한 줄과 두 단추만 두고 「다 했어요」 가 화면을 닫고 정해 둔 글을 보낸다 @both", async ({
   page,
 }, testInfo) => {
   await narrowToPhone(page, testInfo.project.name);
@@ -164,19 +164,12 @@ test("카드의 「화면 열기」 는 그 카드 자리에 넘겨받은 화면
     actions.getByRole("button", { name: "휴대폰에서 붙여넣기" }),
   ];
 
-  const composer = page.getByRole("textbox", { name: "메시지" });
   const tabBar = page.locator("[data-tab-bar]");
-  if (testInfo.project.name === "desktop") {
-    for (const tool of tools) await expect(tool).toHaveCount(0);
-    // 넓은 화면은 흐름 안 카드 자리라 입력창을 함께 쓴다(REQ3).
-    expect(
-      await screen.evaluate((element) => getComputedStyle(element).position),
-    ).toBe("static");
-    await expect(composer).toBeVisible();
-    await composer.fill("화면을 연 채 쓰는 글");
-  } else {
-    for (const tool of tools) await expect(tool).toBeVisible();
-    // 좁은 화면은 머리, 입력창, 탭 바까지 덮는다(REQ2).
+  // 넓은 화면도 같은 전체 화면이다. 그림 단추는 휴대폰에만 있다.
+  const isMobile = testInfo.project.name === "mobile";
+  for (const tool of tools) await expect(tool).toHaveCount(isMobile ? 1 : 0);
+  {
+    // 넓은 화면도 머리, 입력창, 탭 바까지 덮는다(REQ2).
     const box = await screen.boundingBox();
     expect(box?.width).toBe(page.viewportSize()?.width);
     expect(box?.height).toBe(page.viewportSize()?.height);
@@ -190,6 +183,8 @@ test("카드의 「화면 열기」 는 그 카드 자리에 넘겨받은 화면
     await expect
       .poll(() => ofType(fake.inputs, "resize").at(-1))
       .toEqual({ type: "resize", width: size.width, height: size.height });
+  }
+  if (isMobile) {
     // 키보드 그림 단추는 숨은 글자 칸에 초점을 둔다. 그 칸의 Esc 도 원격 페이지로 가지 않고 화면만 접는다(DECISION37).
     await tools[0].click();
     await expect(page.getByLabel("화면에 글자 넣기")).toBeFocused();
@@ -301,7 +296,7 @@ test("비서 글이 있는 넘기기도 넘긴 화면의 주소가 바뀌면 한
   await expect(bar.getByTestId("screen-bar-site")).toHaveText("example.com");
 });
 
-test("1024px 부터 카드 자리에, 1023px 은 전체 화면으로 펼친다 @both", async ({
+test("1024px 이상과 1023px 이하 모두 전체 화면으로 펼친다 @both", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -321,7 +316,7 @@ test("1024px 부터 카드 자리에, 1023px 은 전체 화면으로 펼친다 @
   await expect(screen).toBeVisible();
   const position = () =>
     screen.evaluate((element) => getComputedStyle(element).position);
-  expect(await position()).toBe("static");
+  expect(await position()).toBe("fixed");
 
   await page.setViewportSize({ width: 1023, height: 800 });
   await expect.poll(position).toBe("fixed");
@@ -413,34 +408,6 @@ test("넘겨받은 화면이 열린 동안 입력창의 Esc 는 화면만 접고
   } else {
     await hermes.releaseHeldRun();
   }
-});
-
-test("입력창의 스킬 목록이 열려 있으면 Esc 는 목록만 닫고 넘겨받은 화면은 그대로다 @both", async ({
-  page,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name !== "desktop",
-    "카드 자리 화면과 입력창을 함께 쓰는 넓은 화면에서 본다",
-  );
-  await fakeScreen(page);
-  const conversationId = await createConversation(page);
-  await routeHandoffs(page, conversationId, () => [HANDOFF]);
-  await page.goto(`/chat/${conversationId}`);
-  await page
-    .getByTestId("handoff-card")
-    .getByRole("button", { name: "화면 열기" })
-    .click();
-  const screen = page.getByTestId("handoff-screen");
-  await expect(screen).toBeVisible();
-  const composer = page.getByRole("textbox", { name: "메시지" });
-  await composer.fill("/");
-  const list = page.getByRole("listbox", { name: "스킬 고르기" });
-  await expect(list).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(list).toHaveCount(0);
-  await expect(screen).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(screen).toHaveCount(0);
 });
 
 test("휴대폰의 뒤로 가기는 넘겨받은 화면만 접고 카드를 남기며, 「다 했어요」 로 닫은 뒤 뒤로 가기 한 번은 앞 화면으로 간다 @both", async ({
@@ -805,8 +772,8 @@ test("새 넘기기가 생겨도 화면을 저절로 펼치지 않고, 한 번�
     /화면이 바뀌었어요/,
   );
 
-  // 다른 카드에서 열면 앞의 화면은 접히고, 앞 넘기기의 판정은 넘어오지 않는다. 휴대폰은 전체 화면이 대화를 덮으므로 닫고 누른다.
-  if (testInfo.project.name !== "desktop") await page.keyboard.press("Escape");
+  // 다른 카드에서 열면 앞의 화면은 접히고, 앞 넘기기의 판정은 넘어오지 않는다. 전체 화면이 대화를 덮으므로 닫고 누른다.
+  await page.keyboard.press("Escape");
   await cardPlace(page, DEVICE_TITLE)
     .getByRole("button", { name: "화면 열기" })
     .click();
@@ -819,18 +786,6 @@ test("새 넘기기가 생겨도 화면을 저절로 펼치지 않고, 한 번�
   );
 
   // 펼친 동안 새 답이 와도 화면은 펼친 채다. 넓은 화면만 입력창을 함께 쓴다.
-  if (testInfo.project.name === "desktop") {
-    const composer = page.getByRole("textbox", { name: "메시지" });
-    await composer.fill("화면을 연 채 보낸 질문");
-    await composer.press("Enter");
-    await expect(
-      page.getByTestId("user-message").last().locator("p"),
-    ).toHaveText("화면을 연 채 보낸 질문");
-    await expect(page.getByTestId("assistant-message")).toHaveCount(2, {
-      timeout: 30_000,
-    });
-    await expect(screen).toBeVisible();
-  }
 
   // 사람이 입력창에 직접 답해 서버가 넘기기를 닫았다.
   open = [NEWER];
@@ -857,8 +812,8 @@ test("펼친 화면은 다른 곳에 갔다 돌아오면 접혀 있다 @both", a
   const screen = page.getByTestId("handoff-screen");
   await expect(screen).toBeVisible();
 
-  const places = page.getByRole("navigation", { name: "주요 화면" });
-  await places.getByRole("link", { name: "연결" }).click();
+  // 전체 화면이 옆 막대를 덮으므로 주소로 다른 곳에 간다.
+  await page.goto("/connections");
   await expect(page).toHaveURL(/\/connections$/);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}$`));

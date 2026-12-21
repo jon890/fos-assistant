@@ -1,1 +1,0 @@
-평가 답의 형식 참고(`FormatCheck`)에서 출처 목록 꼴(`sourceListForm`), 되풀이된 출처(`repeatedSources`), 긴 문단(`longParagraphs`) 칸을 뺐다. 지시하지 않는 형식이라 세지 않는다. 계획 카드의 `purchaseApprovalRequired` 도 뺐다. 구매 준비 계획까지 서버가 바로 시작해, 사람이 시작해야 하는 계획이 없다.

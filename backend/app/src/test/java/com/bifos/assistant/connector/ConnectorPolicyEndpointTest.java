@@ -74,7 +74,6 @@ class ConnectorPolicyEndpointTest {
     private static final String DEMO = "demo-notes";
     private static final String MAIL = "demo-mail";
     private static final String CONTEXT_MESSAGE = "이 도구 호출의 실행 맥락을 확인하지 못해 실행하지 않았다.\n사용자에게 바로 알린다.";
-    private static final String BINDING_PENDING_MESSAGE = "이 에이전트에 붙인 연결이 아직 반영되지 않았다. 대개 몇 분 안에 저절로 반영되니 사용자에게 잠시 뒤 다시 시도하라고 알린다.\n사용자에게 바로 알린다.";
     private static final String BINDING_RESTART_MESSAGE = "이 에이전트에 붙인 연결은 관리자가 반영을 마쳐야 쓸 수 있다. 지금은 실행하지 않았으니 사용자에게 관리자의 반영을 기다리라고 알린다.\n사용자에게 바로 알린다.";
     private static final String NOT_READY_CHECK_MESSAGE = "이 연결이 준비되지 않아 실행하지 않았다. 사용자에게 외부 서비스 연결에서 연결을 확인하라고 알린다.\n사용자에게 바로 알린다.";
     private static final String ARGS = "{\"text\":\"안녕\"}";
@@ -599,13 +598,18 @@ class ConnectorPolicyEndpointTest {
     void pendingBindingOfReadyConnectionIsBlockedWithApplyMessage() throws Exception {
         ConnectorBinding binding = ConnectorBinding.pending(agent, connection(owner, DEMO, true), "demo", NOW);
         binding.installed(false, NOW);
-        binding.scheduleApply(NOW.plusSeconds(150));
+        binding.scheduleApply(NOW);
         bindings.save(binding);
 
         HttpResponse<String> response = ask("mcp__demo__list_scopes", "list_scopes");
 
-        assertBlocked(response, BINDING_PENDING_MESSAGE);
+        JsonNode answer = json.readTree(response.body());
+        assertThat(answer.path("decision").asString()).isEqualTo("block");
+        assertThat(answer.path("message").asString()).contains("반영", "초", "한 번", "다음 방법");
         assertThat(onlyRow().get("DENY_REASON")).isEqualTo("NOT_READY");
+
+        var repeated = ask("mcp__demo__list_scopes", "list_scopes");
+        assertThat(json.readTree(repeated.body()).path("message").asString()).contains("사용자에게 바로 알린다").doesNotContain("다음 방법");
     }
 
 
@@ -1263,5 +1267,19 @@ class ConnectorPolicyEndpointTest {
 
     private GrantRows grants() {
         return new GrantRows(jdbc);
+    }
+
+
+    @Test
+    @DisplayName("연결 반영이 몇 분 뒤라면 도구를 다시 부르지 않고 사용자에게 알린다")
+    void doesNotRetryLongPendingBinding() throws Exception {
+        ConnectorBinding binding = ConnectorBinding.pending(agent, connection(owner, DEMO, true), "demo", NOW);
+        binding.installed(false, NOW);
+        binding.scheduleApply(NOW.plus(Duration.ofDays(3650)));
+        bindings.save(binding);
+
+        var answer = json.readTree(ask("mcp__demo__list_scopes", "list_scopes").body());
+        assertThat(answer.path("decision").asString()).isEqualTo("block");
+        assertThat(answer.path("message").asString()).contains("반영", "사용자에게 바로 알린다").doesNotContain("다음 방법");
     }
 }

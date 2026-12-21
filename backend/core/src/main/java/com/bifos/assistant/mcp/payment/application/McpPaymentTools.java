@@ -156,11 +156,7 @@ public class McpPaymentTools {
 
     /** 예약 작업이나 브리핑처럼 사람이 지켜보지 않는 트리의 호출인가. 루트 실행의 표시도 본다. */
     private boolean unattended(McpCaller caller) {
-        if (caller.originExecution().unattended()) {
-            return true;
-        }
-        Long root = caller.originExecution().treeRootId();
-        return root != null && !root.equals(caller.executionId()) && executions.findById(root).map(found -> found.unattended()).orElse(true);
+        return caller.unattended(executions::findById);
     }
 
 

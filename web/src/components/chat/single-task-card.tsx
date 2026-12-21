@@ -26,7 +26,7 @@ import { workElapsedText, type WorkReport } from "@/lib/work-report";
 import { DelegatedAskCard } from "./delegated-ask-card";
 import { useDelegatedTools } from "./delegated-tools-context";
 import { DeliveryRetry } from "./delivery-retry";
-import { loginExpiredText } from "./closed-login";
+import { loginExpiredText } from "@/lib/closed-login";
 import { HandoffCard } from "./handoff-list";
 import { TaskCardMenu } from "./task-card-menu";
 import type { TaskCardActions, TaskCardProps } from "./task-card";
