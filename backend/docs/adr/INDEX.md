@@ -17,7 +17,7 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-013](ADR-013-실행-사건은-우리-모델로-정규화해-저장한다.md) | 실행 사건은 우리 모델로 정규화해 저장한다 | Accepted. 사건을 스트림에서 옮겨 적는 경로에 한 번에 받는 경로를 더하는 부분은 ADR-090 가 정한다 |
 | [ADR-014](ADR-014-실제-청구액과-환산액을-나눠-적는다.md) | 실제 청구액과 환산액을 나눠 적는다 | Accepted |
 | [ADR-015](ADR-015-memory-는-항상-넣는-층과-제목만-넣는-층으로-나눠-실행에-주입한다.md) | Memory 는 항상 넣는 층과 제목만 넣는 층으로 나눠 실행에 주입한다 | Accepted. ADR-003 의 조회 방식을 보완. `always_inject` 칸은 ADR-052 이 `retrieval` 로 넓힌다. 짧은 개인 `SEARCH` 항목의 본문을 싣는 예외는 [ADR-20261008 / memory-facts](../../../docs/adr/ADR-20261008-memory-facts.md) 이 둔다. 색인 층을 질문 관련도로 고르는 것은 [ADR-20261015 / memory-hybrid-selection](ADR-20261015-memory-hybrid-selection.md) 이 정한다 |
-| [ADR-018](ADR-018-사용자-추가는-홈서버-작업-없이-control-plane-이-끝까지-한다.md) | 사용자 추가는 홈서버 작업 없이 Control Plane 이 끝까지 한다 | Accepted. 여는 경로를 둘로 한정한다는 서술은 당시의 맥락이다. 첫 로그인은 모델을 읽기 전에 기본 비서를 등록한다 |
+| [ADR-018](ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md) | 사용자 추가는 Control Plane 이 끝까지 한다 | Accepted. 여는 경로를 둘로 한정한다는 서술은 당시의 맥락이다. 첫 로그인은 모델을 읽기 전에 기본 비서를 등록한다 |
 | [ADR-019](ADR-019-페르소나는-hermes-가-갖고-control-plane-은-화면만-준다.md) | 페르소나는 Hermes 가 갖고 Control Plane 은 화면만 준다 | Accepted. plugin 소유는 ADR-041 이 대체한다 |
 | [ADR-020](ADR-020-사진은-공유-디렉터리에-두고-에이전트가-파일로-읽는다.md) | 사진은 공유 디렉터리에 두고 에이전트가 파일로 읽는다 | Accepted. 대화 본문에 사진을 싣지 못한다는 맥락은 [ADR-20261009 / native-image-input](ADR-20261009-native-image-input.md) 이 바꾼다. 저장 경로는 ADR-091 이 사용자별 디렉터리로 바꾼다 |
 | [ADR-021](ADR-021-중지한-답은-멈춘-자리까지-남긴다.md) | 중지한 답은 멈춘 자리까지 남긴다 | Accepted. ADR-008 에 예외를 둔다 |

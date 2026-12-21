@@ -195,11 +195,11 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 | 값 | 두는 곳 |
 | --- | --- |
 | 사용자의 AI credential | Hermes 쪽. provider API key 는 profile `.env` 에 둔다. OAuth 로그인은 profile 에 자기 `auth.json` 이 없으면 여러 profile 이 Hermes 루트의 것을 함께 쓴다([Hermes 의 OAuth credential](../hermes/docs/contract/extension-points.md#oauth-credential-은-여기서-빠진다)) |
-| profile 의 API server key | 홈서버의 mode 600 파일. 파일 이름이 profile 이름이다 |
+| profile 의 API server key | 운영 서버의 mode 600 파일. 파일 이름이 profile 이름이다 |
 | Hermes 대시보드를 부를 토큰 | Control Plane 의 환경 변수와 그 plugin 의 환경 변수 |
 | 운영 정기 작업이 재시작 조회를 부를 토큰 | Control Plane 의 환경 변수(`CONNECTOR_OPS_TOKEN`)와 운영 정기 작업 쪽([ADR-20261204 / connector-apply](adr/ADR-20261204-connector-apply.md)) |
 | 웹과 Control Plane 이 나눠 가지는 HMAC 비밀값 | 두 서비스의 환경 변수 |
-| 사용자 본문을 감싸는 KEK | 홈서버 파일. 데이터베이스 백업과 다른 자리에 둔다([ADR-20261008 / data-encryption](../backend/docs/adr/ADR-20261008-data-encryption.md)) |
+| 사용자 본문을 감싸는 KEK | 운영 서버의 파일. 데이터베이스 백업과 다른 자리에 둔다([ADR-20261008 / data-encryption](../backend/docs/adr/ADR-20261008-data-encryption.md)) |
 | 사용자별·그룹별 데이터 key | `user_data_key` 에 KEK 로 감싼 채로 둔다. 그룹 key 는 그룹 기억을 암호화한다([ADR-20261103 / memory-encryption](../backend/docs/adr/ADR-20261103-memory-encryption.md)). 푼 key 는 Control Plane 메모리에만 있다 |
 | 사용자의 개인 구독 토큰(Claude 구독) | `app_user.provider_credentials` 에 주인의 데이터 key 로 감싼 암호문으로 둔다. KEK 나 데이터 key 를 쓸 수 없으면 저장하지 않는다([Claude 구독 설계](features/admin/claude-subscription/design.md) "토큰 보관") |
 | 웹 푸시 VAPID 키와 연락처 | 서버 비밀값 `server_secret` 의 `vapid`. 비밀 키를 KEK 로 감싼 채로 두고 관리자 화면 「서버 비밀값」 에서 서버가 새로 만든다. 바꾸면 등록 기기를 모두 비운다 |
@@ -213,7 +213,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 데이터베이스에는 어떤 비밀값도 원문으로 넣지 않는다.
 서버 비밀값은 `server_secret` 에 KEK 로 감싸 두고 관리자 화면에서 넣고 바꾼다. 옮길 값과 남길 값, 옮기는 순서는 [ADR-20261120 / server-secret](adr/ADR-20261120-server-secret.md) 과 [서버 비밀값 스펙](features/platform/secret-store/spec.md) 이 갖는다.
 `agent` 는 profile 이름과 주소만 적는다.
-profile key 와 AI credential 은 아직 홈서버 파일과 Hermes 쪽에 있다. 옮기는 일은 서버 비밀값 스펙의 PR2, PR3 이 한다.
+profile key 와 AI credential 은 아직 운영 서버의 파일과 Hermes 쪽에 있다. 옮기는 일은 서버 비밀값 스펙의 PR2, PR3 이 한다.
 
 ## 플러그인 비밀값을 두는 곳
 

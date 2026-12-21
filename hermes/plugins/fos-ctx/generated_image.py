@@ -2,7 +2,7 @@
 
 계약의 정본은 fos-assistant `docs/adr/ADR-20261119-generated-image.md` 의 「결정」 과
 `hermes/plugins/fos-ctx/README.md` 의 「만든 그림을 올린다」 다. Hermes 의 `image_generate` 는 그림을 그 profile 의 캐시 폴더에 쓰고
-모델에게 호스트 경로를 돌려준다. 그 경로가 답에 적히면 홈서버의 디렉터리 구조가 화면에 보인다.
+모델에게 호스트 경로를 돌려준다. 그 경로가 답에 적히면 운영 서버의 디렉터리 구조가 화면에 보인다.
 """
 
 from __future__ import annotations
