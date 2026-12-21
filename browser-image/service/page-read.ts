@@ -776,14 +776,15 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     elements.splice(MAX_ELEMENTS - 1, 0, row);
     nodes.splice(MAX_ELEMENTS - 1, 0, el);
   }
-  for (const row of elements) {
-    if (row.kind === "button" && incomplete.has(row.label))
-      delete row.click_key;
-  }
   if (reading) {
+    // 대조할 수 없어 키를 빼더라도 다음 읽기에서 같은 이름의 범위 밖 후보를 계속 센다.
     globalThis.fosClickNames = elements
       .filter((row) => row.click_key)
       .map((row) => row.label);
+  }
+  for (const row of elements) {
+    if (row.kind === "button" && incomplete.has(row.label))
+      delete row.click_key;
   }
   if (command && command.op !== "read") {
     let index = elements.findIndex((row) => row.ref === command.ref);
@@ -841,10 +842,11 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     if (
       !row ||
       moved ||
-      (command.clickKey !== undefined && incomplete.has(command.label)) ||
       (command.url !== undefined &&
         (command.url !== location.href || paymentScreen || authentication)) ||
-      (requireClickKey && row.click_key !== command.clickKey) ||
+      (requireClickKey &&
+        (incomplete.has(command.label) ||
+          row.click_key !== command.clickKey)) ||
       row.kind !== command.kind ||
       row.label !== command.label ||
       (command.effect === "delegated"

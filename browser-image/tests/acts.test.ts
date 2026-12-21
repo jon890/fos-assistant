@@ -1344,6 +1344,66 @@ test(
           }[];
         };
       await t.test(
+        "긴 목록에서 같은 이름의 단추가 범위 밖에도 있어도 같은 번호를 반복해서 누를 수 있다",
+        async () => {
+          await page.goto(URL_NOW);
+          await page.locator("body").evaluate((node) => {
+            node.innerHTML = Array.from(
+              { length: 151 },
+              (_, i) =>
+                `<section>상품 ${i}<button onclick="this.dataset.count=Number(this.dataset.count||0)+1">찜하기</button></section>`,
+            ).join("");
+          });
+          const first = await read();
+          const key = first.elements[0].click_key;
+          assert.ok(key);
+          const click = async (screen: typeof first) => {
+            const item = screen.elements[0];
+            const act = parseAct({
+              documentUrl: URL_NOW,
+              document: screen.document,
+              steps: [
+                {
+                  ...sizeClick,
+                  target: target(item.ref, item.kind, item.label, {
+                    rows: screen.elements.map((row) => [
+                      row.ref,
+                      row.kind,
+                      row.label,
+                      false,
+                    ]),
+                    ...(item.click_key
+                      ? {
+                          clickMatch: {
+                            key: item.click_key,
+                            names: screen.elements.length,
+                          },
+                        }
+                      : {}),
+                  }),
+                },
+              ],
+            });
+            assert.ok(act);
+            assert.equal((await run(driver, act)).done, 1);
+          };
+          // 첫 읽기 때 보낸 표지가 있어도 원래 번호의 대조가 통하면 누른다.
+          await click(first);
+          for (let i = 0; i < 4; i++) {
+            const observed = await read();
+            const current = await read();
+            assert.equal(observed.elements[0].click_key, undefined);
+            assert.equal(current.elements[0].click_key, undefined);
+            await click(current);
+          }
+          assert.equal(
+            await page.locator("button").first().getAttribute("data-count"),
+            "5",
+          );
+          assert.equal(await page.locator("button[data-count]").count(), 1);
+        },
+      );
+      await t.test(
         "이름이 같은 색상과 사이즈 단추가 켜져 있고 번호가 밀려도 각각의 입력칸으로 찾는다",
         async () => {
           await page.goto(URL_NOW);
