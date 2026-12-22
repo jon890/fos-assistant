@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const BUNDLE_DIR = "backend/core/src/main/resources/quality/bundles";
-const LEGACY_DIR = "scripts/dev/scenarios";
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 
 type Question = {
@@ -115,14 +114,6 @@ export function readQualityBundles(root = ROOT) {
         sources: [...inputs].map((id) => `${BUNDLE_DIR}/${id}.json`),
       });
     }
-  }
-  // 구매 시나리오도 기능 묶음으로 옮기면 이 폴더 읽기를 지운다.
-  for (const { name, text } of jsonFiles(join(root, LEGACY_DIR))) {
-    if (scenarios.has(name))
-      throw new Error(`중복된 로컬 시나리오 이름: ${name}`);
-    const { bundle } = JSON.parse(text) as { bundle?: Bundle };
-    if (bundle) addFile(bundle.id, JSON.stringify(bundle, null, 2) + "\n");
-    scenarios.set(name, { text, sources: [`${LEGACY_DIR}/${name}.json`] });
   }
   return { files, scenarios };
 }
