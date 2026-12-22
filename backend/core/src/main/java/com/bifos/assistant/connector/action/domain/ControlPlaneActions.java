@@ -16,23 +16,23 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 플러그인 도구가 아니라 Control Plane 이 하는 동작의 승인 줄이다(서비스 개념 설계의 「지우기 승인 카드」, 「PR3 할 일과 기억 도구」, 「PR4 연결 붙이기 승인 카드」).
+ * 플러그인 도구가 아니라 Control Plane 이 하는 동작의 승인 줄이다(docs/features/connectors/connector-policy/flow.md).
  *
  * <p>같은 {@code connector_action} 표와 카드 흐름을 쓰되, 커넥터 연결 없이 만들고 카탈로그 대신 여기의 정책으로 그린다. 상시 허락과
  * 대화 허락이 없고, 승인 뒤 결과는 다음 turn 이 아니라 알림 줄로만 남긴다. 예외는 범용 「내 브라우저」 의 승인 카드
  * ({@link #BROWSER_APPROVAL_TOOLS})다. 이어 가는 줄({@link #continues})은 사람이 연 흐름이고 깨우기가 켜져 있으면 자동 turn 으로 결과를 전한다
- * (docs/features/browser/profile-browser-sync/design.md 의 「두 번째 PR 승인한 카드로 이어 가기」). 탭 열기·닫기와 기억 지우기는 카드 없이 하지만, 지난
- * 줄이 카드로 보이도록 정책과 제목을 남긴다(기억 지우기는 docs/features/memory/memory-capture-rules/design.md 의 「바로 지우기와 되돌리기(PR1)」).
+ * (docs/features/browser/profile-browser-sync/design.md 의 「두 번째 PR 승인한 카드로 이어 가기」). 탭 열기·닫기, 기억 지우기, 예약 작업
+ * 지우기, 연결 붙이기는 카드 없이 하지만, 지난 줄이 카드로 보이도록 정책과 제목을 남긴다(ADR-20261203 / money-only-approval).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ControlPlaneActions {
     /** 승인 줄의 {@code connector_id} 다. Control Plane MCP 서버 이름과 같고 카탈로그에 없다. */
     public static final String CONNECTOR_ID = "fos-assistant";
-    /** 예약 작업 지우기다. MCP 도구 이름과 같다. */
+    /** 예약 작업 지우기다. MCP 도구 이름과 같다. 지금은 카드 없이 지우고, 지난 줄이 카드로 보이도록 정책만 남긴다. */
     public static final String TASK_DELETE = "task_delete";
     /** 기억 지우기다. MCP 도구 이름과 같다. 지금은 카드 없이 지우고, 지난 줄이 카드로 보이도록 정책만 남긴다. */
     public static final String MEMORY_FORGET = "memory_forget";
-    /** 연결을 새 전문 에이전트를 만들어 붙이기다. MCP 도구 이름과 같다(비서 중심 대화 스펙 REQ9). */
+    /** 연결을 새 전문 에이전트를 만들어 붙이기다. MCP 도구 이름과 같다. 지금은 카드 없이 붙이고, 지난 줄이 카드로 보이도록 정책만 남긴다. */
     public static final String CONNECTOR_ATTACH = "connector_attach";
     /** 「내 브라우저」 탭 닫기다. MCP 도구 이름과 같다(docs/features/browser/agent-browser/design.md). */
     public static final String BROWSER_TAB_CLOSE = "browser_tab_close";

@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.HistoricalChatMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.orchestration.application.WorkDelegations;
@@ -300,7 +301,7 @@ class WorkPlanDraftsTest extends SubtaskTestSupport {
         Long regenerated = save(origin, "open-1", draft(null, List.of(step("a", "[O1]", List.of())), List.of())).workId();
         ChatMessage answer = messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(origin.conversationId(), List.of(origin.id()),
             MessageRole.ASSISTANT).getFirst();
-        messages.saveAndFlush(ChatMessage.regeneratedAnswer(origin.conversationId(), "다시 만든 답", null, answer.id(), clock.instant()));
+        messages.saveAndFlush(HistoricalChatMessages.regeneratedAnswer(origin.conversationId(), "다시 만든 답", null, answer.id(), clock.instant()));
 
         WorkCreated stale = save(origin, "open-2", draft(regenerated, List.of(step("a", "[O2]", List.of())), List.of()));
 

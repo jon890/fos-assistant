@@ -7,23 +7,19 @@ import com.bifos.assistant.browser.runcard.application.dto.RunCard;
 import com.bifos.assistant.browser.runcard.application.dto.RunTab;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
-import com.bifos.assistant.browser.domain.CdpConnection;
-import com.bifos.assistant.browser.domain.CdpConnector;
-import com.bifos.assistant.browser.domain.CdpTargets;
+import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Optional;
-import java.util.concurrent.CompletionException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
 
 /**
  * 브라우저 카드가 보일 탭과 그 탭의 작은 그림이다(docs/features/connectors/chat-service-connection/design.md 의 「PR5 브라우저 카드」, 설계 DECISION4).
  *
- * <p>주인이 자기 브라우저를 보는 것이라 화면 사진 도구의 칸 규칙을 적용하지 않는다. 그림은 저장하지 않고 로그에 남기지 않는다. 꺼진 브라우저는 켜지
+ * <p>서비스가 화면 사진과 같은 비밀 칸 검사를 한다. 그림은 저장하지 않고 로그에 남기지 않는다. 꺼진 브라우저는 켜지
  * 않는다. 대화와 실행의 주인 확인은 부르는 쪽이 한다.
  */
 @Slf4j
@@ -31,18 +27,11 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class BrowserRunFrames {
 
-    /**
-     * 그림의 최대 폭(CSS 픽셀)이다. 카드가 답 칸 폭을 꽉 채우므로(chat-service-connection spec DECISION102) 넓은 화면에서도 흐리지 않을 만큼
-     * 잡는다. 브라우저 화면이 더 좁으면 줄이지 않고 그 폭 그대로 찍는다.
-     */
-    static final int FRAME_WIDTH = 960;
-    /** 그림의 JPEG 품질이다. */
-    static final int FRAME_QUALITY = 60;
+    private final Set<Long> capturing = ConcurrentHashMap.newKeySet();
 
     private final BrowserRunTabs runTabs;
     private final BrowserTabControl tabs;
-    private final CdpTargets targets;
-    private final CdpConnector connector;
+    private final BrowserWindowLink targets;
     private final BrowserUsage usage;
 
 
@@ -87,39 +76,19 @@ public class BrowserRunFrames {
             || changed(running.get(), tab.get())) {
             return Optional.empty();
         }
-        String tabId = tab.get().tabId();
-        try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
-            if (targets.list(running.get().cdp()).stream().noneMatch(page -> page.id().equals(tabId))) {
-                return Optional.empty();
-            }
-            try (CdpConnection connection = connector.connect(running.get().cdp(), tabId, event -> {
-            }, () -> {
-            })) {
-                return Optional.of(Base64.getDecoder().decode(capture(connection)));
-            }
-        } catch (CompletionException | IllegalStateException | IllegalArgumentException ex) {
-            log.debug("browser run frame failed kind={}", ex.getClass().getSimpleName());
+        Long browserId = tab.get().browserId();
+        if (!capturing.add(browserId)) {
             return Optional.empty();
         }
-    }
-
-
-    /** 보이는 영역을 폭 {@value #FRAME_WIDTH} 로 줄여 찍는다. 화면이 더 좁으면 줄이지 않는다. */
-    private static String capture(CdpConnection connection) {
-        JsonNode viewport = connection.send("Page.getLayoutMetrics", Map.of()).join().path("cssVisualViewport");
-        double width = viewport.path("clientWidth").asDouble(0);
-        double height = viewport.path("clientHeight").asDouble(0);
-        if (width <= 0 || height <= 0) {
-            throw new IllegalStateException("viewport missing");
+        try (BrowserUsageHandle ignored = usage.open(browserId)) {
+            byte[] image = targets.frame(running.get().target(), tab.get().tabId());
+            return tabs.running(userId).filter(now -> browserId.equals(now.browser().id()) && !changed(now, tab.get()))
+                .map(now -> image);
+        } catch (IllegalStateException | IllegalArgumentException ex) {
+            log.debug("browser run frame failed kind={}", ex.getClass().getSimpleName());
+            return Optional.empty();
+        } finally {
+            capturing.remove(browserId);
         }
-        Map<String, Object> clip = Map.of("x", viewport.path("pageX").asDouble(0), "y", viewport.path("pageY").asDouble(0), "width", width,
-            "height", height, "scale", Math.min(1.0, FRAME_WIDTH / width));
-        String data = connection.send("Page.captureScreenshot", Map.of("format", "jpeg", "quality", FRAME_QUALITY, "clip", clip))
-            .join().path("data").asString("");
-        if (data.isEmpty()) {
-            throw new IllegalStateException("frame missing");
-        }
-        return data;
     }
-
 }

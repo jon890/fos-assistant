@@ -2322,6 +2322,7 @@ paths:
       tags:
       - chat
       operationId: regenerate
+      description: 답을 받지 못한 마지막 사용자 질문을 다시 시도한다. 이미 답이 있거나 다시 시도할 질문이 없으면 스트림 오류 MESSAGE_NOT_LATEST 를 내며 새 실행과 메시지를 만들지 않는다. 기존 답의 교체는 지원하지 않는다.
       parameters:
       - name: conversationId
         in: path

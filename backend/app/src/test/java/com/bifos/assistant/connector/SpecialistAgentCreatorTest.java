@@ -167,9 +167,9 @@ class SpecialistAgentCreatorTest {
     @BeforeEach
     void setUp() {
         when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST, SINGLE_MANIFEST, SHELL_MANIFEST));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         when(connector.unbindConnector(anyString(), anyString(), anyString())).thenReturn(new InstallResult(false, false));
         when(connector.readConnector(anyString(), anyString()))
@@ -321,8 +321,7 @@ class SpecialistAgentCreatorTest {
         assertThat(made.isDeleted()).isTrue();
         verify(dashboard).deleteProfile(made.hermesProfile());
         assertThat(bindingsOf(assistant)).hasSize(1);
-        verify(connector, never()).bindConnector(eq(made.hermesProfile()), anyString(), anyString(), anyString(),
-            nullable(String.class));
+        verify(connector, never()).bindConnector(eq(made.hermesProfile()), anyString(), anyString(), anyString());
     }
 
 
@@ -405,7 +404,7 @@ class SpecialistAgentCreatorTest {
         InOrder order = inOrder(toolsets, connector);
         order.verify(toolsets).writeApiServerInSandbox(
             eq(profile), argThat(list -> list.containsAll(List.of("terminal", "file", "code_execution"))), nullable(String.class));
-        order.verify(connector).bindConnector(eq(profile), anyString(), anyString(), anyString(), nullable(String.class));
+        order.verify(connector).bindConnector(eq(profile), anyString(), anyString(), anyString());
         assertThat(made.connection().bound()).isTrue();
         assertThat(made.shellEnabled()).as("셸을 실제로 켰다").isTrue();
     }
@@ -447,7 +446,7 @@ class SpecialistAgentCreatorTest {
             eq(profile),
             argThat(list -> list.containsAll(List.of("web", "vision", "terminal", "image_gen", "video_gen"))),
             nullable(String.class));
-        order.verify(connector).bindConnector(eq(profile), anyString(), anyString(), anyString(), nullable(String.class));
+        order.verify(connector).bindConnector(eq(profile), anyString(), anyString(), anyString());
         assertThat(made.shellEnabled()).as("셸이 필요한 플러그인에만 셸을 켰다고 알린다").isFalse();
     }
 
@@ -483,8 +482,7 @@ class SpecialistAgentCreatorTest {
             argThat(profile -> profile != null && profile.startsWith("ua-")),
             anyString(),
             anyString(),
-            anyString(),
-            nullable(String.class)))
+            anyString()))
                 .thenThrow(new ConnectorProfileRejected());
     }
 

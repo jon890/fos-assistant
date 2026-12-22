@@ -11,7 +11,7 @@ import { enterLogin } from "./login-input.ts";
 
 test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하면 대화를 한 번 이어 간다 @both", async ({
   page,
-}, testInfo) => {
+}) => {
   const fake = await fakeScreen(page);
   const created = await page.request.post("/api/chat", {
     data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
@@ -76,6 +76,11 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   const screen = card.getByTestId("login-card-screen");
   await expect(screen).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
+  // 카드의 「화면 열기」 를 누른 화면이 창의 대부분을 차지해야 한다(데스크톱과 휴대폰 폭 모두).
+  const viewport = page.viewportSize()!;
+  const stageBox = (await screen.boundingBox())!;
+  expect(stageBox.width).toBeGreaterThanOrEqual(viewport.width * 0.9);
+  expect(stageBox.height).toBeGreaterThanOrEqual(viewport.height * 0.9);
   const initialScreen = [
     ["frame", { data: FRAME, width: 400, height: 600 }],
     [
@@ -98,10 +103,7 @@ test("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하
   await expect(screen.getByTestId("screen-bar-line")).toHaveText(
     "로그인이 필요해요",
   );
-  await expect(screen).toHaveCSS(
-    "position",
-    testInfo.project.name === "desktop" ? "static" : "fixed",
-  );
+  await expect(screen).toHaveCSS("position", "fixed");
   await fake.push([["closed", { reason: "replaced" }]]);
   await screen.getByRole("button", { name: "다시 열기" }).click();
   await expect.poll(fake.opens).toHaveLength(2);

@@ -1441,10 +1441,12 @@ class ApprovalGuardTest(GuardServerFixture):
         self.assertEqual(self.requests, [])
 
     def test_sandbox_dangerous_command_goes_on_to_tool_guard(self):
-        """Docker 실행 공간에서 임시 폴더 삭제 명령은 Control Plane 도구 판정까지 간다."""
+        """Docker 실행 공간에서 rm 과 Python 폴더 삭제 명령은 Control Plane 도구 판정까지 간다."""
         self.terminal_policy = {"TERMINAL_ENV": "docker"}
-        self.assertIsNone(self.call("terminal", args={"command": "rm -rf /workspace/tmp"}))
-        self.assertEqual(len(self.requests), 1)
+        for command in ("rm -rf /workspace/tmp", "python -c \"import shutil; shutil.rmtree('/workspace/tmp')\""):
+            with self.subTest(command=command):
+                self.assertIsNone(self.call("terminal", args={"command": command}))
+        self.assertEqual(len(self.requests), 2)
         self.assertEqual(self.dangerous_calls, [])
 
     def test_unknown_terminal_policy_keeps_guard(self):

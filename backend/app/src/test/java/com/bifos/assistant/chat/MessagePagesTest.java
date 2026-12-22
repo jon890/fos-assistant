@@ -162,8 +162,8 @@ class MessagePagesTest {
         List<ChatMessage> head = lines(id, "QA".repeat(5) + "QA");
         ChatMessage first = head.getLast();
         lines(id, "N".repeat(30));
-        ChatMessage second = messages.save(ChatMessage.regeneratedAnswer(id, "둘째 답", NUMBERS.incrementAndGet(), first.id(), Instant.now()));
-        ChatMessage third = messages.save(ChatMessage.regeneratedAnswer(id, "셋째 답", NUMBERS.incrementAndGet(), second.id(), Instant.now()));
+        ChatMessage second = messages.save(HistoricalChatMessages.regeneratedAnswer(id, "둘째 답", NUMBERS.incrementAndGet(), first.id(), Instant.now()));
+        ChatMessage third = messages.save(HistoricalChatMessages.regeneratedAnswer(id, "셋째 답", NUMBERS.incrementAndGet(), second.id(), Instant.now()));
 
         MessageSlice slice = pages.read(id, MessageCursor.LATEST);
 
@@ -179,7 +179,7 @@ class MessagePagesTest {
         Long id = conversation();
         List<ChatMessage> before = lines(id, "QA".repeat(30) + "Q");
         ChatMessage old = messages.save(ChatMessage.fromAssistant(id, "옛 답", NUMBERS.incrementAndGet(), Instant.now()));
-        ChatMessage latest = messages.save(ChatMessage.regeneratedAnswer(id, "새 답", NUMBERS.incrementAndGet(), old.id(), Instant.now()));
+        ChatMessage latest = messages.save(HistoricalChatMessages.regeneratedAnswer(id, "새 답", NUMBERS.incrementAndGet(), old.id(), Instant.now()));
         lines(id, "QA".repeat(30));
 
         MessageSlice byOld = pages.read(id, MessageCursor.around(old.id()));

@@ -52,6 +52,7 @@ import {
   scopedListUrl,
   withBackendAddress,
 } from "../../infra/local/docker-proxy.ts";
+import { readQualityBundles } from "../../infra/local/quality-bundles.ts";
 import {
   envText,
   linkSharedCodexAuth,
@@ -268,24 +269,76 @@ test("freshProfile 은 참일 때만 켜지고 없으면 꺼져 반복마다 DB 
   );
 });
 
-test("저장소의 시나리오 파일을 모두 읽을 수 있다", () => {
+test("기능 묶음과 남은 구매 파일의 시나리오를 읽고 실행할 묶음을 찾을 수 있다", () => {
   const scenarios = loadScenarios();
-  assert.ok(scenarios.length > 0);
+  const { files } = readQualityBundles();
+  assert.ok(
+    scenarios.some(
+      (scenario) => scenario.name === "purchase-last-choice-server",
+    ),
+  );
+  assert.ok(
+    scenarios.some((scenario) => scenario.name === "career-wanted-browser"),
+  );
   for (const scenario of scenarios)
     assert.ok(
-      scenario.bundleId !== null || scenario.disabled !== null,
+      files.has(`${scenario.bundleId}.json`) || scenario.disabled !== null,
       scenario.name,
     );
 });
 
-test("--changed 는 경로 앞머리나 시나리오 파일 자신이 바뀐 시나리오만 고른다", () => {
+test("--changed 는 시나리오를 정의한 파일과 참조한 문항의 파일 및 경로 앞머리를 확인한다", () => {
   const scenario = parseScenario(
     "chat",
     JSON.stringify({ bundle: { id: "local-chat" }, paths: ["backend/chat/"] }),
+    ["quality/bundles/chat.json", "quality/bundles/plan-preview.json"],
   );
   assert.ok(touches(scenario, ["backend/chat/A.java"]));
-  assert.ok(touches(scenario, ["scripts/dev/scenarios/chat.json"]));
+  assert.ok(touches(scenario, ["quality/bundles/chat.json"]));
+  assert.ok(touches(scenario, ["quality/bundles/plan-preview.json"]));
   assert.ok(!touches(scenario, ["web/src/a.ts"]));
+});
+
+test("로컬 묶음은 고른 문항만 담으며 다른 묶음의 문항을 재사용해도 로컬 판정을 유지한다", () => {
+  const { files } = readQualityBundles();
+  const browser = JSON.parse(files.get("local-browser-retry-address.json")!);
+  const source = JSON.parse(files.get("agent-browser.json")!);
+  assert.deepEqual(
+    browser.questions,
+    source.questions.filter(
+      (question: { id: string }) => question.id === "unreachable-alternative",
+    ),
+  );
+  const local = JSON.parse(files.get("local-subtask-retry.json")!);
+  assert.deepEqual(local.questions[0].expect.lastTurnToolMinCalls, {
+    agent_report: 4,
+  });
+  const workspace = JSON.parse(files.get("local-workspace-shell.json")!);
+  assert.equal(workspace.questions[0].turns[0].actions, undefined);
+  assert.deepEqual(workspace.questions[0].expect.toolsSucceeded, [
+    "write_file|terminal|execute_code|patch",
+  ]);
+  const fresh = JSON.parse(files.get("local-fresh-profile-tools.json")!);
+  const publicPage = JSON.parse(files.get("local-browser-public-page.json")!);
+  assert.deepEqual(fresh.questions, publicPage.questions);
+  assert.ok(
+    publicPage.questions.every(
+      (question: { local?: boolean }) => question.local === undefined,
+    ),
+  );
+});
+
+test("사람이 하는 로그인 단계와 반복 간격을 기능 묶음에서 읽는다", () => {
+  const login = loadScenarios().find(
+    (scenario) => scenario.name === "login-loop-human",
+  )!;
+  assert.equal(login.human, true);
+  assert.equal(login.intervalMinutes, 30);
+  assert.ok(login.humanSteps.length > 0);
+  assert.deepEqual(
+    login.questions.map((question) => question.id),
+    ["naver-card-login-continues"],
+  );
 });
 
 test("반복한 평가를 칸마다 더하고 직전에 모두 통과한 칸이 틀리면 새 실패로 맨 위에 보인다", () => {

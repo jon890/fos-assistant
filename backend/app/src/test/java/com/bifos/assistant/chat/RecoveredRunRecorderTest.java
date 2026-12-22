@@ -381,10 +381,10 @@ class RecoveredRunRecorderTest {
 
 
     @Test
-    @DisplayName("마지막 메시지가 답인 대화의 turn 은 그 답을 다시 생성한 것으로 적는다")
-    void chatTurnAfterAssistantMessageIsSavedAsRegeneratedAnswer() {
+    @DisplayName("마지막 메시지가 답이어도 복구한 답은 새 메시지로 남는다")
+    void chatTurnAfterAssistantMessageIsSavedAsNewAnswer() {
         messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "질문", Instant.now()));
-        ChatMessage previous = messages.save(ChatMessage.fromAssistant(conversation.id(), "앞 답", null, Instant.now()));
+        messages.save(ChatMessage.fromAssistant(conversation.id(), "앞 답", null, Instant.now()));
         AgentExecution row = chatTurn(conversation, chief);
 
         recorder.settle(row.id(), TestAgentRuntimes.result(result("completed", "새 답")));
@@ -392,7 +392,9 @@ class RecoveredRunRecorderTest {
         ChatMessage answer = messages.findByConversationIdOrderByIdAsc(conversation.id()).getLast();
         assertThat(answer.content()).isEqualTo("새 답");
         assertThat(answer.executionId()).isEqualTo(row.id());
-        assertThat(answer.replacesMessageId()).as("앞 답을 대신한다").isEqualTo(previous.id());
+        assertThat(answer.replacesMessageId()).as("앞 답을 대신하지 않는다").isNull();
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).extracting(ChatMessage::content)
+            .containsExactly("질문", "앞 답", "새 답");
     }
 
 

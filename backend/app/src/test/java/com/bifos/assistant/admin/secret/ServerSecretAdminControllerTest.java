@@ -10,7 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.admin.secret.presentation.ServerSecretAdminController;
-import com.bifos.assistant.browser.application.BrowserGatewayTokens;
+import com.bifos.assistant.browser.application.GatewaySecretService;
 import com.bifos.assistant.crypto.domain.ServerSecrets;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.notification.infra.VapidKeys;
@@ -82,7 +82,7 @@ class ServerSecretAdminControllerTest {
         mvc.perform(post("/api/v1/admin/secrets/browser-gateway/regenerate")).andExpect(status().isForbidden());
         mvc.perform(delete("/api/v1/admin/secrets/browser-gateway")).andExpect(status().isForbidden());
 
-        assertThat(secrets.exists(BrowserGatewayTokens.SECRET_NAME)).isFalse();
+        assertThat(secrets.exists(GatewaySecretService.SECRET_NAME)).isFalse();
     }
 
 
@@ -103,7 +103,7 @@ class ServerSecretAdminControllerTest {
             .andExpect(jsonPath("$.reinstall.total").value(0))
             .andExpect(jsonPath("$.reinstall.catalogUnavailable").value(false))
             .andReturn().getResponse().getContentAsString();
-        String value = secrets.read(BrowserGatewayTokens.SECRET_NAME).orElseThrow();
+        String value = secrets.read(GatewaySecretService.SECRET_NAME).orElseThrow();
         String overview = mvc.perform(get("/api/v1/admin/secrets"))
             .andExpect(jsonPath("$.browserGateway.prefix").value(value.substring(0, 4)))
             .andReturn().getResponse().getContentAsString();

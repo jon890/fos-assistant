@@ -14,6 +14,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.Optional;
@@ -41,6 +42,12 @@ public class McpCallerResolver {
     private final SessionOwnerResolver owners;
     private final AppUserRepository users;
     private final DelegationParentResolver parents;
+    private final AgentExecutionRepository executions;
+
+
+    public boolean unattended(McpCaller caller) {
+        return caller.unattended(executions::findById);
+    }
 
 
     /**

@@ -75,11 +75,11 @@ final class BrowserScreenReplies {
 
     /** 그 화면이 지킬 창이거나 중계나 로그인이 쥔 창, 또는 그 창이 연 창인가. */
     static boolean inUse(BrowserScreenLink.Rules rules, BrowserScreenLink.Screen screen) {
-        if (rules.excludedTabIds().contains(screen.tabId()) || rules.relayTabIds().contains(screen.tabId())) {
+        if (rules.excludedTabIds().contains(screen.tabId())) {
             return true;
         }
         return screen.openerTabIds().stream().limit(BrowserTabControl.MAX_LOGIN_OPENER_DEPTH)
-            .anyMatch(opener -> rules.relayTabIds().contains(opener) || rules.loginTabIds().contains(opener));
+            .anyMatch(opener -> rules.busyRootTabIds().contains(opener));
     }
 
 
@@ -139,7 +139,7 @@ final class BrowserScreenReplies {
 
     /** 그 창이 지킬 창이거나 중계가 쥔 창인가. 그 창을 연 창까지 따라가는 판정은 서비스가 한다. */
     static boolean inUse(BrowserScreenLink.Rules rules, String tabId) {
-        return rules.excludedTabIds().contains(tabId) || rules.relayTabIds().contains(tabId);
+        return rules.excludedTabIds().contains(tabId);
     }
 
 

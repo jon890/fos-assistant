@@ -5,7 +5,7 @@
 
 ### 맥락
 
-Hermes Agent 는 이미 홈서버에서 돌고 있고 도구, skill, subagent, session 을 갖추고 있다.
+Hermes Agent 는 이미 운영 서버에서 돌고 있고 도구, skill, subagent, session 을 갖추고 있다.
 가족용 비서에 필요한 실행 기능은 대부분 여기 있다.
 Hermes 를 고쳐 쓰면 상류 갱신을 따라갈 때마다 우리 수정본을 다시 얹어야 한다.
 

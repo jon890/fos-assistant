@@ -14,8 +14,7 @@ from .connector_guard_validation import _same_json
 from .connector_launch import REQUEST_VALUE_KEYS, _binding_env
 from .connector_manifest import _connector_manifest, _entry_mode
 from .connector_mcp import _mcp_sdk_problem
-from .connector_run import (_installed_server_env, _installed_owner_attachments,
-                            _installed_owner_browser)
+from .connector_run import _installed_server_env, _installed_owner_attachments
 from .connector_schema import BIND_MODE, CONNECTOR_ID_RE, CONNECTOR_STATE
 from .connector_snapshot_manifest import SNAPSHOT_ENV, SNAPSHOT_FLAG
 from .connector_snapshot_job import JOB_ERRORS, _job_args, _job_result, _authorize_url
@@ -90,7 +89,7 @@ def _snapshot_env(profile, manifest, body=None):
     if manifest["owner_attachments_env"] is not None:
         env[manifest["owner_attachments_env"]] = _installed_owner_attachments(installed, manifest)
     if manifest["owner_browser_env"] is not None:
-        env[manifest["owner_browser_env"]] = _installed_owner_browser(installed, manifest)
+        env[manifest["owner_browser_env"]] = ""
     if manifest["owner_output_env"] is not None:
         env[manifest["owner_output_env"]] = ""
     env["PATH"] = os.path.dirname(server["command"])

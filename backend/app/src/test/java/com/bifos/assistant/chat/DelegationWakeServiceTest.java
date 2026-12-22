@@ -644,7 +644,7 @@ class DelegationWakeServiceTest {
         finished(delegated(root, ExecutionStatus.SUCCEEDED, "조사 결과", null));
         awaitIdle(conversation.id());
 
-        assertThatThrownBy(() -> chat.regenerate(dad, conversation.id(), event -> {
+        assertThatThrownBy(() -> chat.retryQuestion(dad, conversation.id(), event -> {
         }))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())

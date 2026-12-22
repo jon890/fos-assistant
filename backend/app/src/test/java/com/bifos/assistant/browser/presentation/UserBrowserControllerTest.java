@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.presentation;
 
 import com.bifos.assistant.browser.application.FakeRemoteScreen;
-import com.bifos.assistant.browser.application.BrowserCurrentScreen;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import com.bifos.assistant.browser.application.TestBrowserOwners;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
@@ -25,7 +24,6 @@ import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.application.BrowserUsage;
-import com.bifos.assistant.browser.application.FakeCdp;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserServiceTestFactory;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
@@ -325,8 +323,8 @@ class UserBrowserControllerTest {
             LiveProperties.fixed(BrowserProperties.class, properties(enabled)),
             Clock.systemUTC(),
             new BrowserScreens(new FakeRemoteScreen(), new VirtualThreadBackgroundTasks(), new BrowserUsage(),
-                new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(),
-                LiveProperties.fixed(BrowserProperties.class, properties(enabled)), mock(BrowserCurrentScreen.class)));
+                new BrowserAgentTabs(), TestBrowserOwners.nobody(),
+                LiveProperties.fixed(BrowserProperties.class, properties(enabled))));
         CurrentUserProvider currentUser = new CurrentUserProvider();
         UserDisplayNameService names = mock(UserDisplayNameService.class);
         when(names.find(MEMBER.id())).thenReturn("아이");
