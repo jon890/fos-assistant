@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { ScreenService } from "../service/screen-service.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -28,26 +29,14 @@ test("원격 화면의 탭 목록은 브라우저에 붙지 못한 동안 재연
   );
 });
 
-test("목록 순서가 뒤집혀도 자식 창을 현재 창으로 두고 비활성 중계의 자손을 제외한다", () => {
+test("목록 순서가 뒤집혀도 자식 창을 현재 창으로 둔다", () => {
   const order = new WindowOrder();
   const pages = ["parent", "child"].map((id) => ({ id, url: id }));
   const parents = new Map([["child", "parent"]]);
+  assert.equal(order.snapshot(pages, parents, new Set()).currentTabId, "child");
   assert.equal(
-    order.snapshot(pages, parents, [], new Set()).currentTabId,
+    order.snapshot(pages.toReversed(), parents, new Set()).currentTabId,
     "child",
-  );
-  assert.equal(
-    order.snapshot(pages.toReversed(), parents, [], new Set()).currentTabId,
-    "child",
-  );
-  assert.equal(
-    order.snapshot(
-      pages,
-      parents,
-      [{ id: "parent", active: false, guarded: false }],
-      new Set(),
-    ).currentTabId,
-    null,
   );
 });
 
@@ -57,7 +46,6 @@ test("임시 탭만 남으면 현재 창이 비고 목록을 읽어도 다른 �
     order.snapshot(
       [{ id: "one", url: "about:blank" }],
       new Map(),
-      [],
       new Set(["one"]),
     ),
     { currentTabId: null, tabs: [] },
@@ -160,6 +148,7 @@ function fakeWindows(current: string | null = "parent", errorText = "") {
       tabs: pages.filter((page) => page.id === current),
     }),
     hiddenPages: () => new Set(["temp"]),
+    isLogin: (id: string) => id === "login",
     session: async (id: string) => ({
       session: {
         send: async (method: string, params: { url: string }) => {
@@ -204,13 +193,69 @@ test("창 목록은 임시 탭을 빼고 모든 창과 그 창을 연 창을 돌
   );
 });
 
+const hash = (url: string) => createHash("sha256").update(url).digest("hex");
+
+test("주소 지문 목록이 없거나 배열이면 요청을 거절하고 창을 닫지 않는다", async () => {
+  const { service, calls } = fakeWindows();
+  const signal = new AbortController().signal;
+  for (const body of [
+    { tabIds: ["child"] },
+    { tabIds: ["child"], urlHashes: [] },
+  ]) {
+    await assert.rejects(service.run("screen.close", body, "tool", signal), {
+      code: "internal",
+    });
+    assert.deepEqual(calls, []);
+  }
+});
+
+test("주소가 바뀐 창과 로그인 전용 창, 마지막 창은 닫지 않는다", async () => {
+  const { service, pages, calls } = fakeWindows();
+  const close = (id: string, url: string) =>
+    service.run(
+      "screen.close",
+      { tabIds: [id], urlHashes: { [id]: hash(url) } },
+      "tool",
+      new AbortController().signal,
+    );
+  assert.deepEqual(await close("child", "https://example.org/"), { closed: 0 });
+  pages[1].id = "login";
+  assert.deepEqual(await close("login", pages[1].url), { closed: 0 });
+  pages.splice(1, 1);
+  assert.deepEqual(await close("parent", pages[0].url), { closed: 0 });
+  assert.deepEqual(calls, []);
+});
+
+test("닫은 창이 목록에 잠시 남아도 마지막 창 하나를 남긴다", async () => {
+  const { service, calls, pages } = fakeWindows();
+  const urlHashes = Object.fromEntries(
+    pages.map((page) => [page.id, hash(page.url)]),
+  );
+  assert.deepEqual(
+    await service.run(
+      "screen.close",
+      { tabIds: ["child", "parent"], urlHashes },
+      "tool",
+      new AbortController().signal,
+    ),
+    { closed: 1 },
+  );
+  assert.deepEqual(calls, ["close child"]);
+});
+
 test("닫기는 지금 있는 창 가운데 요청한 번호만 닫고 임시 탭과 없는 번호는 건너뛴다", async () => {
   const { service, calls } = fakeWindows();
   const signal = new AbortController().signal;
   assert.deepEqual(
     await service.run(
       "screen.close",
-      { tabIds: ["child", "temp", "gone"] },
+      {
+        tabIds: ["child", "temp", "gone"],
+        urlHashes: {
+          child: hash("https://example.org/popup"),
+          temp: hash("about:blank#temp"),
+        },
+      },
       "tool",
       signal,
     ),
@@ -312,7 +357,7 @@ test("카드 그림은 없는 창과 임시 탭, 플러그인이 맡는 사이�
   assert.deepEqual(calls, []);
 });
 
-test("중계는 자기 창과 다섯 조상, 로그인은 다섯 조상까지 읽기와 사진을 막는다", async () => {
+test("로그인 창의 자손은 다섯 단계까지 보호하고 예전 중계 목록은 무시한다", async () => {
   const order = new WindowOrder();
   for (let depth = 0; depth < 6; depth++)
     order.parents.set(String(depth), String(depth + 1));
@@ -340,7 +385,7 @@ test("중계는 자기 창과 다섯 조상, 로그인은 다섯 조상까지 �
           excludedTabIds: [],
           busyRootTabIds,
         };
-        const protectedTab = depth <= 5 && (kind === "relay" || depth > 0);
+        const protectedTab = kind === "login" && depth > 0 && depth <= 5;
         await assert.rejects(
           service.run(op, body, "tool", new AbortController().signal),
           { code: protectedTab ? "tab_in_use" : "blocked_site" },
