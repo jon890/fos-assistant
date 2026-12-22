@@ -1,0 +1,41 @@
+{
+  "name": "next-step-habit-docs-guard",
+  "description": "습관 문서를 따로 된 문서로 남기고 정비 규칙에서 지킨다",
+  "pr_scope": "설계의 PR 1. 정비 규칙 제외, 비슷한 문서 비교 분리, 보관한 key 다시 쓰기를 고친다.",
+  "deferred": [
+    {
+      "what": "PR 2 사람이 없는 실행에서 습관 문서 빼기",
+      "why": "실행의 출처 판정이 따로 필요하다",
+      "after": "PR 1 머지"
+    },
+    {
+      "what": "PR 3 이어서 할 일 지침과 품질 묶음",
+      "why": "문서 보호를 먼저 배포한다",
+      "after": "PR 2 머지"
+    }
+  ],
+  "status": "pending",
+  "created_at": "2026-12-22",
+  "spec": "docs/features/proactive/next-step-habit/spec.md",
+  "design": "docs/features/proactive/next-step-habit/design.md",
+  "verification_plan": "phase-01.md",
+  "requirements": [
+    "REQ1",
+    "REQ5",
+    "REQ9"
+  ],
+  "total_phases": 1,
+  "current_phase": 1,
+  "phases": [
+    {
+      "number": 1,
+      "file": "phase-01.md",
+      "execution_profile": "standard",
+      "requirements": [
+        "REQ1",
+        "REQ5",
+        "REQ9"
+      ]
+    }
+  ]
+}
