@@ -122,6 +122,8 @@ test(
         ["<input autocomplete=cc-number>", "4111-1111-1111-1111"],
         ["<input inputmode=tel>", "010-0000-1212"],
         ["<input type=email>", "probe@example.invalid"],
+        ["<input autocomplete=username>", "probe-username"],
+        ['<input style="-webkit-text-security:disc">', "probe-masked"],
       ];
       for (const [html, secret] of secrets) {
         await page.setContent(html);
@@ -179,6 +181,39 @@ test(
         true,
       );
       assert.equal(grouped.secret_filled, false);
+
+      await page.setContent(`
+        <table><tr><th>이름</th><td><input name=nameA value=이름값></td>
+          <th>주민등록번호</th><td><input name=identityA value=900101></td></tr></table>
+        <table><thead><tr><th>이름</th><th>주민등록번호</th></tr></thead>
+          <tbody><tr><td><input name=nameB value=이름값></td>
+          <td><input name=identityB value=1234567></td></tr></tbody></table>
+        <label>전각 번호<textarea>내용 ９００１０１－１２３４５６７ 뒤</textarea></label>
+        <label>전화 국가 번호<select autocomplete="tel-country-code"><option>+82</option><option>+1</option></select></label>
+      `);
+      const table = await read();
+      for (const name of ["identityA", "identityB"]) {
+        assert.deepEqual(
+          table.login_context.fields.find((field) => field.name === name)
+            .context,
+          ["주민등록번호"],
+        );
+      }
+      for (const name of ["nameA", "nameB"]) {
+        assert.deepEqual(
+          table.login_context.fields.find((field) => field.name === name)
+            .context,
+          ["이름"],
+        );
+      }
+      assert.equal(
+        table.elements.find((row) => row.label === "전각 번호").value,
+        "내용 [가림] 뒤",
+      );
+      assert.deepEqual(
+        table.elements.find((row) => row.kind === "select").options,
+        ["+82", "+1"],
+      );
 
       for (const html of [
         '<h1>얼마를 보낼까요?</h1><label>받는 분<input value="가상인물"></label><button>송금하기</button>',

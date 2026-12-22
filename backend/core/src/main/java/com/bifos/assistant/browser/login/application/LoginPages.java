@@ -144,7 +144,11 @@ public class LoginPages {
                 return Set.of();
             }
             var fields = screen.loginContext().path("fields");
-            String input = LoginJudge.fieldInput(digest, fields);
+            Optional<String> fitted = judge.fieldInput(digest, fields);
+            if (fitted.isEmpty()) {
+                return Set.of();
+            }
+            String input = fitted.get();
             String key = userId + "\n" + screen.tabId() + "\n" + digest.timeOrigin() + "\n" + Sha256.hex(input);
             Instant now = clock.instant();
             prune(now);

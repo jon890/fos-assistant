@@ -165,10 +165,71 @@ const readPage = (
     row.reason === "secret" ||
     ["password", "email", "tel"].includes(el.type) ||
     ["email", "tel"].includes(el.inputMode) ||
-    /(?:^|\s)(?:email|tel(?:-[a-z]+)?)(?=\s|$)/i.test(el.autocomplete || "");
+    /^(?:disc|circle|square)$/.test(getComputedStyle(el).webkitTextSecurity) ||
+    /(?:^|\s)(?:username|email|tel(?:-[a-z]+)?)(?=\s|$)/i.test(
+      el.autocomplete || "",
+    );
   // 번호와 닮은 부분만 자르기 전에 가린다. 생년월일 모양과 카드의 자릿수 묶음을 확인한다.
   const privateNumber =
     /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[- ]?[1-8]\d{6}(?!\d)|(?<!\d)(?:\d{15,16}|\d{4}(?:[- ]\d{4}){3}|\d{4}[- ]\d{6}[- ]\d{5})(?!\d)/g;
+  const maskNumbers = (value) => {
+    // 판정할 때만 전각 숫자를 바꾼다. 가림에 걸리지 않은 글은 그대로 읽는다.
+    const scan = value.replace(/[０-９－　]/g, (char) =>
+      char.normalize("NFKC"),
+    );
+    let previous = 0;
+    let masked = "";
+    for (const match of scan.matchAll(privateNumber)) {
+      masked += value.slice(previous, match.index) + "[가림]";
+      previous = match.index + match[0].length;
+    }
+    return masked + value.slice(previous);
+  };
+  const tableHeader = (el) => {
+    const cell = el.closest("td,th");
+    const row = cell?.closest("tr");
+    if (!row) return "";
+    const named = (cell.headers || "")
+      .split(/\s+/)
+      .map((id) => cell.getRootNode().getElementById?.(id))
+      .filter(
+        (header) =>
+          header?.tagName === "TH" &&
+          header.closest("table") === row.closest("table"),
+      );
+    if (named.length) return named.map((header) => header.innerText).join(" ");
+    for (
+      let before = cell.previousElementSibling;
+      before;
+      before = before.previousElementSibling
+    ) {
+      if (
+        before.tagName === "TH" &&
+        !["col", "colgroup"].includes(before.scope)
+      )
+        return before.innerText;
+    }
+    const column = Array.from(row.cells)
+      .slice(0, cell.cellIndex)
+      .reduce((index, each) => index + each.colSpan, 0);
+    const head = row.closest("table")?.tHead;
+    const headerRow =
+      head?.rows.length === 1 ? head.rows[0] : row.previousElementSibling;
+    if (
+      !headerRow ||
+      !Array.from(headerRow.cells || []).every(
+        (header) => header.tagName === "TH" && header.rowSpan === 1,
+      )
+    )
+      return "";
+    let index = 0;
+    for (const header of headerRow?.cells || []) {
+      index += header.colSpan;
+      if (index > column)
+        return header.tagName === "TH" ? header.innerText : "";
+    }
+    return "";
+  };
   const fieldContext = (el, row) => {
     const description = el.closest("dd")?.previousElementSibling;
     const context = [
@@ -176,7 +237,7 @@ const readPage = (
       ...(el.getAttribute("aria-labelledby") || "")
         .split(/\s+/)
         .map((id) => el.getRootNode().getElementById?.(id)?.innerText),
-      el.closest("tr")?.querySelector("th")?.innerText,
+      tableHeader(el),
       description?.tagName === "DT" ? description.innerText : "",
       el.closest("fieldset")?.querySelector(":scope > legend")?.innerText,
     ]
@@ -1350,7 +1411,7 @@ const readPage = (
         if (!value) {
           row.value_empty = true;
         } else {
-          const masked = value.replace(privateNumber, "[가림]");
+          const masked = maskNumbers(value);
           row.value = cut(masked, Math.min(limits.MAX_FIELD_VALUE, remaining));
           remaining -= row.value.length;
           if (masked !== value) row.value_redacted = true;

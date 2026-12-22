@@ -120,8 +120,6 @@ public record PageRead(
             }
             if ("select".equals(copy.get("kind")) && Boolean.TRUE.equals(copy.get("value_withheld"))) {
                 copy.remove("selected");
-                copy.remove("options");
-                copy.remove("options_truncated");
             }
             return Collections.unmodifiableMap(copy);
         }).toList();

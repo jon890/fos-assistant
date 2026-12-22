@@ -90,6 +90,59 @@ class LoginPagesTest {
 
 
     @Test
+    @DisplayName("큰 화면에서 링크와 화면 글을 줄여도 모든 칸의 판단 정보는 보존한다")
+    void fitsLargeScreenWithoutLosingFieldMetadata() {
+        var links = new ArrayList<LoginScreenDigest.Element>();
+        var texts = new ArrayList<LoginScreenDigest.Text>();
+        for (int index = 0; index < 100; index++) {
+            links.add(new LoginScreenDigest.Element(index, "a", "", "link", "긴 목록 ".repeat(20)));
+            texts.add(new LoginScreenDigest.Text(index, "화면 설명 ".repeat(50)));
+        }
+        links.add(new LoginScreenDigest.Element(200, "input", "text", "", "소개"));
+        var digest = new LoginScreenDigest("https://example.com/", "편집", 100.5, texts, links, List.of());
+        var fields = JsonMapper.builder().build().readTree("""
+            [{"ref":"e1","label":"소개"},{"ref":"e2","label":"전화번호"}]
+            """);
+        String input = new LoginJudge(judge.port).fieldInput(digest, fields).orElseThrow();
+
+        assertThat(input.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(LoginJudge.MAX_INPUT);
+        assertThat(input).contains("\"ref\":\"e1\"", "\"ref\":\"e2\"", "전화번호", "\"tag\":\"input\"");
+    }
+
+
+    @Test
+    @DisplayName("판단할 칸 정보만으로 상한을 넘으면 모델을 호출하지 않고 뒤의 읽기와 조작 판정을 막지 않는다")
+    void skipsOversizedMetadataWithoutSpendingJudgmentBudget() {
+        var read = PageRead.failed(PageReadStatus.UNKNOWN_TAB);
+        String url = "https://example.com/";
+        var json = JsonMapper.builder().build();
+        String raw = """
+            {"top":true,"url":"https://example.com/","timeOrigin":100.5,"title":"편집","texts":[],
+             "elements":[{"n":0,"tag":"textarea","label":"소개"}],"fields":[{"ref":"e1","label":"%s"}]}
+            """;
+        var oversized = json.readTree(raw.formatted("가".repeat(LoginJudge.MAX_INPUT)));
+        for (int index = 0; index <= LoginPages.MAX_JUDGES_PER_RUN; index++) {
+            assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", oversized))).isEmpty();
+        }
+        assertThat(judge.runs).isEmpty();
+        judge.answer.set("잘못된 답");
+        var invalid = new ScreenRead("T1", read, null, url, "100.5", json.readTree(raw.formatted("소개")));
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, invalid)).isEmpty();
+
+        judge.answer.set("{\"screen\":\"ordinary\",\"readable_refs\":[\"e1\"]}");
+        for (int index = 1; index < LoginPages.MAX_JUDGES_PER_RUN; index++) {
+            assertThat(pages.readableFields(USER, ORIGIN, ROOT,
+                new ScreenRead("T" + index, read, null, url, "100.5", json.readTree(raw.formatted("소개"))))).containsExactly("e1");
+        }
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT,
+            new ScreenRead("T다음", read, null, url, "100.5", json.readTree(raw.formatted("소개"))))).isEmpty();
+        when(elements.digest(USER, "T1", List.of())).thenReturn(Optional.of(screen(url, "편집")));
+        judge.answer.set("{\"login\": false}");
+        assertThat(pages.screen(USER, ORIGIN, ROOT, "T1", false).verdict()).isEqualTo(ScreenVerdict.NOT_LOGIN);
+    }
+
+
+    @Test
     @DisplayName("조작 대상이 기본 요약에 이미 들어 있어 요약이 같으면 대상이 달라도 같은 화면의 판단을 다시 쓰고, 대상을 넣어 요약이 달라지면 새로 판단한다")
     void refsReuseSameScreen() {
         LoginScreenDigest base = screen("https://news.example.com/", "기사");
