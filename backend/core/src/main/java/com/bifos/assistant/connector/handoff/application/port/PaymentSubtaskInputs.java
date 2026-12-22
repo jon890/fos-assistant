@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application.port;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 
@@ -14,7 +15,11 @@ public interface PaymentSubtaskInputs {
 
 
     /** 제출한 결제의 결과 확인을 일반 구매 재시도로 되돌리지 않게 하는 까닭이다. */
-    Optional<String> noRetryReason(Long subtaskId);
+    Optional<String> noRetryReason(Long subtaskId, Instant since);
+
+
+    /** 이번 지시의 결제 결과와 조회 실패를 결과 답에 함께 전한다. */
+    Optional<String> failureReason(Long subtaskId, Instant since);
 
 
     /**

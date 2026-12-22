@@ -85,7 +85,9 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String REPORT_IGNORED = "이 보고를 기다리는 결제 확인이 없어 받지 않았다. 다시 보고하지 않는다.";
     static final String REPORT_DONE = "결제 완료로 닫았다. 사용자에게 결제가 끝났다고 알린다.";
     static final String PAYMENT_CONFIRMED_NOTICE = "결제 완료 내역을 확인했어요. 주문 상세는 확인하지 못했어요.";
-    static final String REPORT_PAYMENT_CONFIRMED = "이번 결제의 결제완료 내역을 확인했다. 결제는 완료됐고 주문 상세만 확인하지 못했다고 알린다. agent_report에는 achieved=true, 결제완료 칸은 applied, 주문 상세 칸은 not_yet으로 보고한다. 다시 결제하거나 구매하지 않는다.";
+    static final String PAYMENT_CONFIRMED_RESULT = "이번 결제의 결제완료 내역을 확인했다. 결제는 완료됐고 주문 상세만 확인하지 못했다. 다시 결제하거나 구매하지 않는다.";
+    static final String REPORT_PAYMENT_CONFIRMED = PAYMENT_CONFIRMED_RESULT
+        + " agent_report에는 achieved=true, 결제완료 칸은 applied, 주문 상세 칸은 not_yet으로 보고한다.";
     static final String REPORT_UNKNOWN = "결제가 됐는지 확인하지 못했다. 결제 단추를 다시 누르지 말고 사용자에게 주문 내역 확인을 안내한다.";
     static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 그 금액이 사람이 승인한 금액을 넘거나 확인되지 않아 완료로 닫지 않았다. 사용자에게 실제 결제 금액을 확인해 달라고 알린다.";
     static final String REPORT_RESUBMITTING = "주문 내역에 그 주문이 없어 서버가 같은 승인으로 결제 단추를 한 번 다시 누른다. 결제 단추를 직접 누르지 않고 결과를 기다린다.";
@@ -354,6 +356,7 @@ public class PaymentFlows implements PaymentFlowHooks {
      * @return 비서가 할 일 하나를 말하는 도구 결과 글
      */
     public String report(Long userId, Long conversationId, Long executionId, UUID lookupId, PaymentOrderReport report) {
+        Instant receivedAt = clock.instant();
         Long subtaskId = executionId == null ? null : subtaskExecutions.findSubtaskId(executionId);
         PaymentFlow.Scope scope = new PaymentFlow.Scope(subtaskId, conversationId);
         PaymentPhase expected = lookupId == null ? PaymentPhase.UNKNOWN : PaymentPhase.LOOKUP;
@@ -408,7 +411,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             }
             Instant now = clock.instant();
             PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), target.approvals(), report, verdict.result(),
-                verdict.matchedLine(), verdict.matchedOrder());
+                verdict.matchedLine(), verdict.matchedOrder(), receivedAt);
             boolean limited = verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
             log.info("결제 내역 대조 userId={} rootId={} result={} judged={} verdict={} limited={}", userId, target.rootId(), result,
                 target.settled() == null, verdict.result(), limited);

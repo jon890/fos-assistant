@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.domain;
 
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -72,17 +73,18 @@ public final class PaymentOrderMatch {
      * <li>인증 묶음과 마지막 선택의 "있다" 는 고른 줄의 금액이 사람이 승인한 금액을 넘지 않을 때만 완료로 받는다. 금액은 모델이 옮긴 값이 아니라 고른 줄에서 읽고, 상한은
      * 고른 주문과 상품, 옵션, 수량이 같은 승인값으로 좁힌다. 번호가 없거나 범위를 벗어나거나, 그 줄에 금액이 없거나, 상한을 넘으면 애매다. 마지막 선택은 고른 줄이 주문
      * 내역이어야 한다. 주문서 묶음은 승인한 금액이 없어 보지 않는다(스펙 REQ3)</li>
-     * <li>결제 내역만 확인했으면 고른 결제 줄의 결제완료 상태, 금액 종류별 승인값과 시각을 확인하고 주문 상세 확인과 구분한다.</li>
+     * <li>주문 내역을 읽지 못하고 결제 내역만 확인했으면 고른 결제 줄의 결제완료 상태, 금액 종류별 승인값과 시각을 확인하고 주문 상세 확인과 구분한다.</li>
      * </ul>
      *
      * @param approvals 판정 기대값을 만든 승인값. 번호가 어긋나지 않게 같은 목록을 준다
      * @param matchedLine 판정 모델이 고른 내역 줄의 번호(1부터). 없으면 null
      * @param matchedOrder 판정 모델이 고른 기대 주문의 번호(1부터). 없으면 null
+     * @param receivedAt 내역 보고를 처음 받은 시각. 미래 시각의 결제 줄을 거른다
      */
     public static Result accepted(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Result judged, Integer matchedLine,
-        Integer matchedOrder) {
+        Integer matchedOrder, Instant receivedAt) {
         if (judged == Result.PAYMENT_FOUND) {
-            return matchesPayment(flow, report, matchedLine, matchedOrder) ? Result.PAYMENT_FOUND : Result.AMBIGUOUS;
+            return matchesPayment(flow, report, matchedLine, matchedOrder, receivedAt) ? Result.PAYMENT_FOUND : Result.AMBIGUOUS;
         }
         if (judged == Result.FOUND && flow.kind() != PaymentKind.ORDER_SHEET && !withinApproved(flow, approvals, report, matchedLine, matchedOrder)) {
             return Result.AMBIGUOUS;
@@ -95,8 +97,8 @@ public final class PaymentOrderMatch {
 
 
     /** 결제 내역만 확인한 경우 주문 완료는 확정하지 않는다. 모델이 고른 결제 줄의 금액과 상태를 봉인한 시도와 대조한다. */
-    private static boolean matchesPayment(PaymentFlow flow, PaymentOrderReport report, Integer matchedLine, Integer matchedOrder) {
-        if (flow.kind() != PaymentKind.LAST_CHOICE || !Boolean.TRUE.equals(report.paymentsReadable())
+    private static boolean matchesPayment(PaymentFlow flow, PaymentOrderReport report, Integer matchedLine, Integer matchedOrder, Instant receivedAt) {
+        if (flow.kind() != PaymentKind.LAST_CHOICE || !Boolean.FALSE.equals(report.ordersReadable()) || !Boolean.TRUE.equals(report.paymentsReadable())
             || !numbered(matchedLine, report.orders()) || !numbered(matchedOrder, flow.choice().attempts())) {
             return false;
         }
@@ -105,7 +107,7 @@ public final class PaymentOrderMatch {
         return line.source() == PaymentOrderReport.Source.PAYMENTS && "CONFIRMED".equals(line.status())
             && line.amountKrw() != null && ("CHARGE".equals(line.amountKind()) && line.amountKrw() == attempt.chargeKrw()
                 || "ORDER_TOTAL".equals(line.amountKind()) && line.amountKrw() == attempt.orderTotalKrw())
-            && line.orderedAt() != null && attempt.sentAt() != null
+            && line.orderedAt() != null && !line.orderedAt().isAfter(receivedAt) && attempt.sentAt() != null
             && !line.orderedAt().truncatedTo(ChronoUnit.MINUTES)
                 .isBefore(attempt.sentAt().truncatedTo(ChronoUnit.MINUTES));
     }

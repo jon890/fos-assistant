@@ -203,6 +203,32 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("구매 작업이 결제 전에 실패하고 확인한 사실도 없으면 일반 실패 원인을 전달한다")
+    void reportsUnachievedPurchaseWithoutFacts() {
+        AgentExecution origin = originTurn();
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+            var report = new SubtaskReport("shopping", null, "주문서를 읽지 못했다.",
+                List.of(new SubtaskReport.Field("결제 내역", null, null, "not_yet", null, false)),
+                null, null, null, null, false, false);
+            assertThat(views.recordReport(dad.id(), executionId, report).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            return result(command.sessionId(), "completed", "주문서 조회 실패");
+        });
+
+        Long work = create(origin, new NewSubtask("상품 구매", worker.id(), "상품을 사 줘", List.of(), List.of(), PurchaseScope.BUY));
+        eventually(() -> delivered(work), "실패 결과 답을 전달한다");
+        assertThat(row(work, 0).status()).isEqualTo(FAILED);
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER))
+            .singleElement().satisfies(command -> assertThat(command.input())
+                .contains("목표를 이루지 못했다고 보고했다", "주문서를 읽지 못했다.")
+                .doesNotContain("확인한 사실:", "구매 작업에서 일부 단계가 끝나지 않았다"));
+    }
+
+
+    @Test
     @DisplayName("실패한 일의 결과 답이 새 일로 다시 맡기는 것은 한 번이고, 그 일도 실패하면 다음 결과 답의 다시 맡기기는 거절한다")
     void limitsRedelegationAfterFailedWork() {
         AgentExecution origin = originTurn();

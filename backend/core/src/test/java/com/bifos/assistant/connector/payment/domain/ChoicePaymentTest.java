@@ -67,11 +67,11 @@ class ChoicePaymentTest {
     void noneNeedsBothHistories() {
         var flow = submitted();
         var ordersOnly = new PaymentOrderReport(false, List.of(order("A", 18900, "ORDER_TOTAL")), true, false);
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.NONE, null, null)).isEqualTo(Result.UNREADABLE);
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.FOUND, 1, 1)).isEqualTo(Result.FOUND);
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.AMBIGUOUS, null, null)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.NONE, null, null, NOW.plusSeconds(120))).isEqualTo(Result.UNREADABLE);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.FOUND, 1, 1, NOW.plusSeconds(120))).isEqualTo(Result.FOUND);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.AMBIGUOUS, null, null, NOW.plusSeconds(120))).isEqualTo(Result.AMBIGUOUS);
         var both = new PaymentOrderReport(true, List.of(order("A", 18900, "ORDER_TOTAL")), true, true);
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), both, Result.NONE, null, null)).isEqualTo(Result.NONE);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), both, Result.NONE, null, null, NOW.plusSeconds(120))).isEqualTo(Result.NONE);
     }
 
 
@@ -79,7 +79,7 @@ class ChoicePaymentTest {
     @DisplayName("마지막 선택의 있음도 고른 줄의 금액이 사람이 맡긴 금액을 넘으면 완료가 아니라 애매다")
     void foundNeedsAmountWithinChoice() {
         var over = new PaymentOrderReport(true, List.of(order("A", 18901, "ORDER_TOTAL")), true, true);
-        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), over, Result.FOUND, 1, 1)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), over, Result.FOUND, 1, 1, NOW.plusSeconds(120))).isEqualTo(Result.AMBIGUOUS);
     }
 
 
@@ -88,8 +88,8 @@ class ChoicePaymentTest {
     void foundNeedsOrdersLine() {
         var payment = new Line("가게", 16900L, null, NOW.plusSeconds(5), null, Source.PAYMENTS, "승인");
         var both = new PaymentOrderReport(true, List.of(payment, order("A", 18900, "ORDER_TOTAL")), true, true);
-        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), both, Result.FOUND, 1, 1)).as("결제 내역 줄").isEqualTo(Result.AMBIGUOUS);
-        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), both, Result.FOUND, 2, 1)).as("주문 내역 줄").isEqualTo(Result.FOUND);
+        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), both, Result.FOUND, 1, 1, NOW.plusSeconds(120))).as("결제 내역 줄").isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), both, Result.FOUND, 2, 1, NOW.plusSeconds(120))).as("주문 내역 줄").isEqualTo(Result.FOUND);
     }
 
 

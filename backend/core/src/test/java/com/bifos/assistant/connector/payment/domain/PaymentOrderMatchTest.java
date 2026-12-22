@@ -65,8 +65,8 @@ class PaymentOrderMatchTest {
     void acceptsJudgedResult() {
         var sheet = PaymentFlow.orderSheet(SCOPE, SINCE, new PaymentSheet("가게", "삼다수", List.of(), 1, 39_000L));
         for (Result judged : List.of(Result.FOUND, Result.NONE, Result.AMBIGUOUS)) {
-            assertThat(PaymentOrderMatch.accepted(AUTH, List.of(FIRST), report(LINE), judged, 1, 1)).isEqualTo(judged);
-            assertThat(PaymentOrderMatch.accepted(sheet, List.of(), report(LINE), judged, null, null)).as("주문서 묶음은 금액을 보지 않는다").isEqualTo(judged);
+            assertThat(PaymentOrderMatch.accepted(AUTH, List.of(FIRST), report(LINE), judged, 1, 1, SINCE.plusSeconds(120))).isEqualTo(judged);
+            assertThat(PaymentOrderMatch.accepted(sheet, List.of(), report(LINE), judged, null, null, SINCE.plusSeconds(120))).as("주문서 묶음은 금액을 보지 않는다").isEqualTo(judged);
         }
     }
 
@@ -80,17 +80,31 @@ class PaymentOrderMatchTest {
         var payment = new Line("합성 상품", 19900L, 1, SINCE, null, Source.PAYMENTS, "CONFIRMED", "one", List.of("기본"), "CHARGE");
         var report = new PaymentOrderReport(false, List.of(payment), false, true);
         assertThat(PaymentOrderMatch.settled(flow, List.of(), report)).isEmpty();
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.PAYMENT_FOUND, 1, 1)).isEqualTo(Result.PAYMENT_FOUND);
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.FOUND, 1, 1)).isEqualTo(Result.AMBIGUOUS);
-        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.NONE, null, null)).isEqualTo(Result.UNREADABLE);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.PAYMENT_FOUND, 1, 1, SINCE.plusSeconds(120))).isEqualTo(Result.PAYMENT_FOUND);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.FOUND, 1, 1, SINCE.plusSeconds(120))).isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.NONE, null, null, SINCE.plusSeconds(120))).isEqualTo(Result.UNREADABLE);
         for (var invalid : List.of(
             new Line("합성 상품", 19800L, 1, SINCE, null, Source.PAYMENTS, "CONFIRMED", "one", List.of("기본"), "CHARGE"),
             new Line("합성 상품", 19900L, 1, SINCE.minusSeconds(60), null, Source.PAYMENTS, "CONFIRMED", "one", List.of("기본"), "CHARGE"),
             new Line("합성 상품", 19900L, 1, SINCE, null, Source.PAYMENTS, "결제 대기", "one", List.of("기본"), "CHARGE"),
             new Line("합성 상품", 19900L, 1, SINCE, null, Source.ORDERS, "CONFIRMED", "one", List.of("기본"), "CHARGE"))) {
             assertThat(PaymentOrderMatch.accepted(flow, List.of(), new PaymentOrderReport(false, List.of(invalid), false, true),
-                Result.PAYMENT_FOUND, 1, 1)).isEqualTo(Result.AMBIGUOUS);
+                Result.PAYMENT_FOUND, 1, 1, SINCE.plusSeconds(120))).isEqualTo(Result.AMBIGUOUS);
         }
+    }
+
+
+    @Test
+    @DisplayName("주문 내역에서 같은 주문의 취소를 읽었다면 결제 내역의 완료 줄만으로 결제 확인을 끝내지 않는다")
+    void cancelledOrderPrecedesPaymentHistory() {
+        var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 4, SINCE,
+            "합성 상품", "가게", List.of(), 1, 0, "카드", "집", 19900, 19900);
+        var flow = PaymentFlow.submitting(SCOPE, attempt);
+        var paid = new Line("합성 상품", 19900L, 1, SINCE, null, Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
+        var cancelled = new Line("합성 상품", 19900L, 1, SINCE, null, Source.ORDERS, "취소", "one", List.of(), "ORDER_TOTAL");
+        var report = new PaymentOrderReport(true, List.of(paid, cancelled), true, true);
+
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.PAYMENT_FOUND, 1, 1, SINCE.plusSeconds(120))).isEqualTo(Result.AMBIGUOUS);
     }
 
 
@@ -143,7 +157,7 @@ class PaymentOrderMatchTest {
 
 
     private static Result found(List<PaymentApproval> approvals, Integer line, Integer order, Line... lines) {
-        return PaymentOrderMatch.accepted(AUTH, approvals, report(lines), Result.FOUND, line, order);
+        return PaymentOrderMatch.accepted(AUTH, approvals, report(lines), Result.FOUND, line, order, SINCE.plusSeconds(120));
     }
 
 

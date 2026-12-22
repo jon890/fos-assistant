@@ -91,10 +91,12 @@ final class ChoiceReports {
                 options.add(value.asString());
             }
         }
+        JsonNode failure = report.path("failureReason");
+        String failureReason = failure.isString() && failure.asString().isBlank() ? null : text(report, "failureReason");
         return new Terms(optionalNumber(report, "shippingKrw"), optionalNumber(report, "discountKrw"), text(report, "destination"), flag(report, "pointsSupported"),
             optionalNumber(report, "balanceKrw"), optionalNumber(report, "usableKrw"), flag(report, "cardsSupported"), cards, flag(report, "ready"),
             optionalNumber(report, "orderSubtotalKrw"), optionalNumber(report, "orderTotalKrw"),
-            report.hasNonNull("quantity") ? Math.toIntExact(number(report, "quantity")) : null, options, text(report, "failureReason"));
+            report.hasNonNull("quantity") ? Math.toIntExact(number(report, "quantity")) : null, options, failureReason);
     }
 
 
