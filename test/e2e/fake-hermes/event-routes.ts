@@ -185,8 +185,8 @@ export function createEventRoutes(
             preview: "",
             error: false,
           });
-          // 도구를 쓴 뒤 답을 쓰다가 멈춘다. 취소한 실행의 조회 응답에는 이 조각이 없다.
-          event({ event: "message.delta", delta: run.output });
+          // 다음 도구 앞에서 쓴 글은 조각으로만 흐르고 최종 답에는 들지 않는다.
+          event({ event: "message.delta", delta: `${STEER_PROBE} 진행 중` });
           while (open() && (run.steerSlot ?? []).length === 0) await wait(20);
           if ((run.steerSlot ?? []).length > 0) {
             event({ event: "run.steered" });
@@ -209,8 +209,7 @@ export function createEventRoutes(
         if (run.status === "cancelled") {
           event({ event: "run.cancelled" });
         } else {
-          if (run.input === STEER_UNREAD_PROBE)
-            event({ event: "message.delta", delta: run.output });
+          event({ event: "message.delta", delta: run.output });
           event({ event: "run.completed" });
         }
         response.end();

@@ -209,6 +209,7 @@ class LoginApprovalsTest {
         CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, "0123456789abcdef"));
         verify(elements, never()).press(anyLong(), any(), any(), any());
 
+        screenShows(approvalDigest(10, OTHER), approvalAnswer(OTHER));
         CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, card.consent().allow()));
 
         verify(elements).press(OWNER, tab, new LoginScreenDigest.Doc(null, 7), ALLOW);
@@ -233,6 +234,7 @@ class LoginApprovalsTest {
         when(elements.press(OWNER, tab, new LoginScreenDigest.Doc(null, 8), SECOND_ACCOUNT)).thenReturn(true);
         when(driver.settle(eq(OWNER), eq(tab), any())).thenReturn(new Judged(LoginStep.HUMAN, form("https://nid.naver.com/choose", 8), submitted()));
 
+        screenShows(approvalDigest(10, OTHER), approvalAnswer(OTHER));
         CardFollows.unfold(logins, OWNER, key, approvals.action(OWNER, key, STUCK, card.accounts().get(1).id()));
 
         verify(elements).press(OWNER, tab, new LoginScreenDigest.Doc(null, 8), SECOND_ACCOUNT);
