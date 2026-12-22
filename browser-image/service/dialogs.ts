@@ -8,6 +8,8 @@ export type Dialog = { id: number; kind: string; message: string };
 /** 화면 동작이 보는 창이다. urls 는 창이 뜬 순간의 탭 주소와 창을 띄운 프레임의 주소이고, 닫아도 되는 사이트인지 정할 때만 쓴다. */
 export type TabDialog = Dialog & { urls: string[] };
 type OpenDialog = { view: Dialog; urls: string[]; defaultPrompt?: string };
+type Frame = { parentId?: string; url: string };
+type FrameTree = { frame: Frame & { id: string }; childFrames?: FrameTree[] };
 type Selection = { tabId: string; watch: string };
 type Request = Selection &
   (
@@ -26,6 +28,29 @@ type Notice = Selection &
 type ToolNotice =
   | { type: "open"; tabId: string; dialog?: TabDialog }
   | { type: "dismissed"; id: number; ok: boolean };
+
+const addressed = (url: unknown): url is string =>
+  typeof url === "string" && url !== "" && !url.startsWith("about:");
+
+/**
+ * 창이 뜬 순간의 탭 주소와 창을 띄운 프레임의 주소다.
+ * 주소 없는 프레임(about:blank, about:srcdoc)은 부모로 올라가며 주소가 있는 첫 프레임의 것으로 본다.
+ * 찾지 못하면 비운다. 어느 사이트의 창인지 모르므로 닫지 않는다.
+ */
+function openedAt(
+  frames: Map<string, Frame>,
+  top: string | undefined,
+  { url, frameId }: Record<string, unknown>,
+): string[] {
+  let owner = url;
+  let frame = frames.get(String(frameId));
+  while (!addressed(owner) && frame) {
+    owner = frame.url;
+    frame = frame.parentId ? frames.get(frame.parentId) : undefined;
+  }
+  if (!addressed(owner)) return [];
+  return [...new Set([top, owner].filter(addressed))];
+}
 
 // Chromium 은 확인 창이 열릴 때 붙어 있던 연결에서만 답을 받는다.
 // 시작 프로세스가 그 연결을 유지하고, 다시 뜬 서비스가 요청하면 지금 열린 창을 보낸다.
@@ -98,6 +123,8 @@ export class Dialogs {
       return;
     }
     this.pages.set(tabId, page);
+    // 창을 띄운 프레임이 어느 사이트 안에 있는지 부모로 올라가며 찾는 데 쓴다
+    const frames = new Map<string, Frame>();
     let top: string | undefined;
     page.lost = () => {
       this.pages.delete(tabId);
@@ -105,17 +132,22 @@ export class Dialogs {
     };
     page.event = (method, params) => {
       if (method === "Page.frameNavigated") {
-        const frame = params.frame as { parentId?: string; url: string };
-        if (!frame.parentId) top = frame.url;
+        const frame = params.frame as Frame & { id: string };
+        if (!frame.parentId) {
+          frames.clear();
+          top = frame.url;
+        }
+        frames.set(frame.id, frame);
+        return;
+      }
+      if (method === "Page.frameDetached") {
+        // 다른 프로세스로 옮겨 간 프레임도 여기로 온다. 그 안의 주소는 이 연결이 모른다
+        frames.delete(String(params.frameId));
         return;
       }
       if (method === "Page.javascriptDialogOpening") {
         this.open.set(tabId, {
-          // 주소 없이 끼운 프레임(about:blank, about:srcdoc)의 창은 탭 주소로만 어느 사이트인지 안다
-          urls: [top, params.url].filter(
-            (url): url is string =>
-              typeof url === "string" && !url.startsWith("about:"),
-          ),
+          urls: openedAt(frames, top, params),
           view: {
             id: ++this.serial,
             kind: String(params.type),
@@ -137,7 +169,16 @@ export class Dialogs {
       .then(() => page.send("Page.getFrameTree"))
       .then(
         // 답이 오는 사이에 이동했으면 사건으로 받은 주소가 더 새것이다
-        (tree) => void (top ??= tree?.frameTree?.frame.url),
+        (tree) => {
+          top ??= tree?.frameTree?.frame.url;
+          const add = (node?: FrameTree) => {
+            if (!node) return;
+            if (!frames.has(node.frame.id))
+              frames.set(node.frame.id, node.frame);
+            node.childFrames?.forEach(add);
+          };
+          add(tree?.frameTree);
+        },
         () => {
           page.lost();
           page.close();

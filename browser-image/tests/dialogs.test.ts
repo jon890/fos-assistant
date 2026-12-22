@@ -246,7 +246,7 @@ test("비서가 닫아 달라고 해도 시작 프로세스는 alert 가 아닌 
   dialogs.close();
 });
 
-test("창이 뜬 순간의 탭 주소와 프레임 주소를 화면 동작에만 알리고, 주소 없는 프레임의 창은 탭 주소로 알린다", async () => {
+test("창이 뜬 순간의 탭 주소와 프레임 주소를 화면 동작에만 알리고, 주소 없는 프레임의 창은 그 프레임을 끼운 주소로 알린다", async () => {
   const dialogs = new Dialogs();
   const tree = Promise.withResolvers<object>();
   const page = {
@@ -262,26 +262,50 @@ test("창이 뜬 순간의 탭 주소와 프레임 주소를 화면 동작에만
   dialogs.bind(child as unknown as ChildProcess);
   child.emit("message", { type: "sync" });
   child.emit("message", { type: "watch", tabId: "A", watch: "1" });
-  const urls = (url: string) => {
-    page.event("Page.javascriptDialogOpening", { type: "alert", url });
+  const urls = (url: string, frameId = "모르는 프레임") => {
+    page.event("Page.javascriptDialogOpening", { type: "alert", url, frameId });
     const last = (type: string) => sent.findLast((m) => m.type === type)!;
     assert.equal("urls" in last("dialog").dialog!, false, "사람의 화면");
     return last("open").dialog!.urls;
   };
-  const moved = (url: string, parentId?: string) =>
-    page.event("Page.frameNavigated", { frame: { url, parentId } });
+  const moved = (url: string, id: string, parentId?: string) =>
+    page.event("Page.frameNavigated", { frame: { url, id, parentId } });
+  const [a, b, owned] = ["a", "b", "owned"].map((n) => `http://${n}.example/`);
 
-  assert.deepEqual(urls("about:blank"), [], "탭 주소를 아직 모른다");
-  assert.deepEqual(urls("http://a.example/"), ["http://a.example/"]);
-  moved("http://b.example/");
-  tree.resolve({ frameTree: { frame: { url: "http://old.example/" } } });
+  assert.deepEqual(urls("about:blank", "top"), [], "탭 주소를 아직 모른다");
+  assert.deepEqual(urls(a), [a]);
+  moved(b, "top");
+  tree.resolve({
+    frameTree: {
+      frame: { id: "top", url: "http://old.example/" },
+      childFrames: [
+        { frame: { id: "early", parentId: "top", url: "about:blank" } },
+      ],
+    },
+  });
   await new Promise(setImmediate);
-  moved("http://inner.example/", "parent");
-  assert.deepEqual(urls("about:srcdoc"), ["http://b.example/"]);
-  assert.deepEqual(urls("http://inner.example/"), [
-    "http://b.example/",
-    "http://inner.example/",
-  ]);
+  assert.deepEqual(urls("about:blank", "early"), [b], "처음부터 있던 프레임");
+  moved("about:srcdoc", "plain", "top");
+  moved(owned, "frame", "top");
+  moved("about:srcdoc", "inner", "frame");
+  moved("about:blank", "deep", "inner");
+  assert.deepEqual(urls("about:srcdoc", "plain"), [b]);
+  assert.deepEqual(urls(owned, "frame"), [b, owned]);
+  assert.deepEqual(urls("about:srcdoc", "inner"), [b, owned]);
+  assert.deepEqual(urls("about:blank", "deep"), [b, owned]);
+  assert.deepEqual(
+    urls("about:srcdoc"),
+    [],
+    "모르는 프레임은 탭 주소로 정하지 않는다",
+  );
+  page.event("Page.frameDetached", { frameId: "frame", reason: "swap" });
+  assert.deepEqual(
+    urls("about:srcdoc", "inner"),
+    [],
+    "끼운 주소를 모르게 됐다",
+  );
+  moved(a, "top");
+  assert.deepEqual(urls("about:srcdoc", "plain"), [], "앞 문서의 프레임");
   dialogs.close();
 });
 
@@ -317,6 +341,65 @@ test("창 목록을 다시 받아 같은 창이 새 객체로 와도 한 번만 
     );
     assert.equal(error?.code, ok ? undefined : "dialog_open");
   }
+});
+
+test("다른 탭의 창은 고른 탭이 답하지 않을 때만 처리하고, 끝난 동작은 늦게 온 답으로 창을 닫지 않는다", async () => {
+  const never = new AbortController().signal;
+  const make = () => {
+    const open = new Map<string, TabDialog>();
+    const dismissed: number[] = [];
+    let changed = () => {};
+    const guard = new DialogGuard({
+      current: (tab) => open.get(tab),
+      watch: (each) => {
+        changed = each;
+        return () => {};
+      },
+      dismiss: async (tab, { id }) => {
+        dismissed.push(id);
+        open.delete(tab);
+        changed();
+        return true;
+      },
+    });
+    const show = (tab: string, id: number, kind = "alert") => {
+      open.set(tab, { id, kind, message: "글", urls: [] });
+      changed();
+    };
+    return { guard, dismissed, show };
+  };
+  const start = (guard: DialogGuard, answers: () => Promise<boolean>) =>
+    guard.start("A", ["A", "B"], () => true, never, answers);
+
+  const free = make();
+  let asked = 0;
+  free.show("B", 1, "confirm");
+  await start(free.guard, async () => ++asked > 0);
+  free.show("B", 1, "confirm");
+  free.show("B", 2);
+  await new Promise(setImmediate);
+  assert.equal(asked, 2, "창마다 한 번만 묻는다");
+  assert.deepEqual(free.guard.report(), {});
+  free.show("A", 3);
+  assert.deepEqual(free.dismissed, [3], "고른 탭의 창은 묻지 않고 처리한다");
+
+  const blocked = make();
+  blocked.show("B", 1);
+  await start(blocked.guard, async () => false);
+  assert.deepEqual(blocked.dismissed, [1]);
+  blocked.show("B", 2, "confirm");
+  await new Promise(setImmediate);
+  assert.equal(blocked.guard.left?.id, 2);
+
+  const late = make();
+  const answer = Promise.withResolvers<boolean>();
+  await start(late.guard, () => answer.promise);
+  late.show("B", 1);
+  late.guard.end();
+  answer.resolve(false);
+  await new Promise(setImmediate);
+  assert.deepEqual(late.dismissed, []);
+  assert.deepEqual(late.guard.report(), {});
 });
 
 test("맡지 않은 탭의 창은 글 없이 떠 있다고만 알리고, 되풀이해서 뜨는 alert 는 상한까지만 닫는다", async () => {
@@ -495,6 +578,10 @@ test(
       return next;
     };
     const texts = async () => (await read()).answer.result!.page.text;
+
+    // 새로 연 탭은 주소가 정해지기 전에 읽지 못한다
+    const loaded = (text: string) =>
+      until(async () => (await read()).answer.result?.page.text.includes(text));
 
     // 문서를 여는 도중에 뜨는 창이라 이동과 읽기 가운데 먼저 만난 쪽이 글을 알린다
     const told = (...answers: Answer[]) =>
@@ -718,6 +805,130 @@ test(
         quick(seen);
         assert.equal(seen.answer.ok, true, JSON.stringify(seen.answer));
         assert.equal(told(seen.answer).length, 1);
+      },
+    );
+
+    for (const [who, other] of [
+      ["부모", false],
+      ["형제", true],
+    ] as const)
+      for (const [how, feature] of [
+        ["noopener", ",'_blank','noopener'"],
+        ["opener", ",'_blank'"],
+      ] as const)
+        await t.test(
+          how === "opener"
+            ? `${how} 로 연 탭은 ${who} 탭의 confirm 에 함께 멈추므로 마감 전에 창이 떠 있다고 알린다`
+            : `${how} 로 연 탭은 ${who} 탭에 창이 떠 있어도 그대로 읽고 그 창을 닫지도 알리지도 않는다`,
+          async () => {
+            const tab = await fresh();
+            await go("");
+            let asking = tab;
+            for (let count = 2; count <= (other ? 3 : 2); count++) {
+              const before = (await live.tabs()).map(({ id }) => id);
+              await live.inject(tab, `window.open('/pay'${feature})`);
+              const opened = await until(async () =>
+                (await live.tabs()).find(
+                  ({ id, url }) => !before.includes(id) && url.endsWith("/pay"),
+                ),
+              );
+              if (other && count === 2) asking = opened.id;
+            }
+            await loaded("주문서");
+            const kinds = how === "opener" ? ["confirm"] : ["confirm", "alert"];
+            for (const kind of kinds as ("confirm" | "alert")[]) {
+              await live.inject(asking, `setTimeout(()=>${ways[kind]},0)`);
+              // 창이 실제로 뜬 뒤에 읽는다. 사람이 보는 구독으로 확인한다
+              await live.shown(asking);
+              for (const seen of [await read(), await read()]) {
+                quick(seen);
+                if (how === "opener") {
+                  assert.equal(seen.answer.code, "dialog_open");
+                  assert.deepEqual(seen.answer.dialog, {
+                    kind,
+                    message: PRIVATE,
+                  });
+                } else {
+                  assert.equal(
+                    seen.answer.ok,
+                    true,
+                    JSON.stringify(seen.answer),
+                  );
+                  assert.ok(!JSON.stringify(seen.answer).includes(PRIVATE));
+                  assert.equal(seen.answer.result!.dialog, undefined);
+                  assert.equal(seen.answer.result!.dialogs, undefined);
+                }
+              }
+              // 창이 남아 있어야 답할 수 있다
+              await live.answer(asking, true);
+            }
+          },
+        );
+
+    await t.test(
+      "창이 떠 있는 부모와 다른 사이트라 읽히던 탭이 부모의 사이트로 이동해 멈추면 그 창을 바로 알린다",
+      async () => {
+        const tab = await fresh();
+        live.pages.set("/link", `<p>안내</p><a href="${SHOP}">가기</a>`);
+        await go("");
+        await live.inject(tab, "window.open('http://a.example.net/link')");
+        await loaded("안내");
+        await live.inject(tab, `setTimeout(()=>${ways.confirm},0)`);
+        await live.shown(tab);
+        const { answer: seen } = await read();
+        assert.equal(seen.ok, true, JSON.stringify(seen));
+        const dialog = { kind: "confirm", message: PRIVATE };
+        const moved = await act(seen, ["가기"]);
+        quick(moved);
+        assert.deepEqual(
+          moved.answer.result?.dialog,
+          dialog,
+          JSON.stringify(moved.answer),
+        );
+        const after = await read();
+        quick(after);
+        assert.equal(after.answer.code, "dialog_open");
+        assert.deepEqual(after.answer.dialog, dialog);
+      },
+    );
+
+    await t.test(
+      "일반 화면에 끼운 플러그인 사이트 안의 주소 없는 프레임이 alert 를 띄우면 닫지 않고 글도 주지 않는다",
+      async () => {
+        live.pages.set(
+          "/srcdoc-alert",
+          `<p>주문서</p><iframe srcdoc="<script>${ways.alert}</script>"></iframe>`,
+        );
+        const show = async (host: string, path: string) => {
+          live.pages.set(
+            "/embed",
+            `<p>일반 화면</p><iframe src="http://${host}/${path}"></iframe>`,
+          );
+          const tab = await fresh();
+          await live.inject(tab, `location.href='${SHOP}embed'`);
+          await live.shown(tab);
+        };
+        for (const path of ["srcdoc-alert", "frame-alert"]) {
+          for (const host of ["owned.example.org", "owned.example.net"]) {
+            await show(host, path);
+            const seen = await read({
+              ...RULES,
+              ownedSites: [{ host, connectorId: "shop" }],
+            });
+            quick(seen);
+            assert.equal(seen.answer.code, "dialog_open", `${host} ${path}`);
+            assert.deepEqual(seen.answer.dialog, {
+              kind: "alert",
+              message: "",
+            });
+            assert.deepEqual(told(seen.answer), []);
+          }
+          // 맡는 플러그인이 없는 사이트를 끼운 같은 화면은 닫고 글을 준다
+          await show("other.example.org", path);
+          const { answer } = await read();
+          assert.equal(answer.ok, true, JSON.stringify(answer));
+          assert.equal(told(answer).length, 1, path);
+        }
       },
     );
 

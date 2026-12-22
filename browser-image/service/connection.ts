@@ -198,6 +198,24 @@ export class BrowserConnection {
   async isCrashed(id: string, signal: AbortSignal): Promise<boolean> {
     signal.throwIfAborted();
     if (!/^[A-Za-z0-9]+$/.test(id)) return false;
+    return this.ask(id, ["Inspector.enable"], signal);
+  }
+
+  /**
+   * 렌더러가 답할 때까지 기다린다. 같은 렌더러의 다른 창이 확인 창을 띄웠으면 마감까지 답이 없다.
+   * Inspector.enable 은 렌더러가 막혀 있어도 브라우저 프로세스가 답해 이것만으로는 알 수 없다. 죽은 렌더러는 기다리지 않고 끝낸다.
+   */
+  async answered(id: string, signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted();
+    await this.ask(id, ["Page.getFrameTree", "Inspector.enable"], signal);
+  }
+
+  /** 첫 명령의 답이 오면 false, 렌더러가 죽었으면 true 다. */
+  private async ask(
+    id: string,
+    methods: string[],
+    signal: AbortSignal,
+  ): Promise<boolean> {
     const ws = new WebSocket(`ws://127.0.0.1:${this.port}/devtools/page/${id}`);
     const result = Promise.withResolvers<boolean>();
     const abort = () => result.reject(new DeadlineExceeded());
@@ -208,7 +226,9 @@ export class BrowserConnection {
           : new ChromiumUnreachable("closed"),
       );
     ws.onopen = () =>
-      ws.send(JSON.stringify({ id: 1, method: "Inspector.enable" }));
+      methods.forEach((method, index) =>
+        ws.send(JSON.stringify({ id: index + 1, method })),
+      );
     ws.onmessage = (event) => {
       const msg = JSON.parse(event.data);
       if (msg.method === "Inspector.targetCrashed") result.resolve(true);

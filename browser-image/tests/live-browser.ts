@@ -114,7 +114,8 @@ export class LiveBrowser {
         "--remote-debugging-address=127.0.0.1",
         `--remote-debugging-port=${this.cdpPort}`,
         `--user-data-dir=${join(this.directory, "profile")}`,
-        `--host-resolver-rules=MAP *.example.org 127.0.0.1:${sitePort}`,
+        // 등록 도메인이 다른 이름을 둘 둔다. 다른 사이트를 끼운 화면은 렌더러가 다르다
+        `--host-resolver-rules=MAP *.example.org 127.0.0.1:${sitePort},MAP *.example.net 127.0.0.1:${sitePort}`,
         "about:blank",
       ],
       { stdio: "ignore" },
@@ -251,8 +252,21 @@ export class LiveBrowser {
     await fetch(`http://127.0.0.1:${this.cdpPort}/json/close/${tabId}`);
   }
 
+  /** 그 탭에 창이 뜰 때까지 기다린다. */
+  async shown(tabId: string): Promise<void> {
+    await this.asPerson(tabId, async () => {});
+  }
+
   /** 사람이 원격 화면에서 창에 답한 것과 같다. 원격 화면이 보내는 구독과 답을 그대로 보낸다. */
   async answer(tabId: string, accept: boolean): Promise<void> {
+    await this.asPerson(tabId, async (id) => {
+      const answer = { type: "answer", tabId, watch: "person", id, accept };
+      this.service.emit("message", answer);
+      await pause(50);
+    });
+  }
+
+  private async asPerson(tabId: string, work: (id: number) => Promise<void>) {
     const service = this.service;
     const send = service.send.bind(service);
     const told = Promise.withResolvers<number>();
@@ -271,10 +285,7 @@ export class LiveBrowser {
     }) as typeof service.send;
     try {
       this.person(tabId, "watch");
-      const id = await told.promise;
-      const answer = { type: "answer", tabId, watch: "person", id, accept };
-      service.emit("message", answer);
-      await pause(50);
+      await work(await told.promise);
       this.person(tabId, "forget");
     } finally {
       service.send = send;

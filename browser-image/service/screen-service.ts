@@ -4,7 +4,7 @@ import { submittableAddress } from "./page-read.ts";
 import { paymentNavigation } from "./payment-navigation.ts";
 import { BrowserWindows } from "./windows.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
-import { allowSite, ScreenFailure, siteHost, type SiteRules } from "./sites.ts";
+import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { FRAME, readScreen } from "./screenshot.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
 import { guardedNavigationFailure, navigateDocument } from "./navigation.ts";
@@ -34,6 +34,8 @@ const RENDERER: ReadonlySet<Operation> = new Set([
   "screen.act",
   "screen.entry",
 ]);
+/** 다른 탭에 창이 떠 있을 때 고른 탭의 답을 기다리는 시간이다. 멈추지 않은 렌더러는 몇 ms 안에 답한다. */
+const ANSWER_MS = 1000;
 const NO_DIALOGS: OpenDialogs = {
   current: () => undefined,
   watch: () => () => {},
@@ -208,23 +210,13 @@ export class ScreenService {
     const id = snapshot.currentTabId;
     const page = snapshot.tabs.find((tab) => tab.id === id);
     signal.throwIfAborted();
-    // 같은 렌더러를 쓰는 부모와 자식 창의 확인 창도 이 탭의 답을 막는다.
-    // 같은 창이 연 형제 창은 사이트가 같을 때만 렌더러를 함께 쓴다
+    // 서로 연 창들은 렌더러를 함께 쓸 수 있어 다른 창의 확인 창도 이 탭의 답을 막는다
     const watchDialogs = (tabId: string) => {
       const order = windows.order;
-      const above = order.ancestors(tabId);
-      const host = (tab: string) =>
-        siteHost(snapshot.tabs.find(({ id }) => id === tab)?.url ?? "");
-      const family = order.order.filter((each) => {
-        const parents = order.ancestors(each);
-        return (
-          each !== tabId &&
-          (above.includes(each) ||
-            parents.includes(tabId) ||
-            (parents.some((parent) => above.includes(parent)) &&
-              host(each) === host(tabId)))
-        );
-      });
+      const root = (id: string) => order.ancestors(id).at(-1) ?? id;
+      const family = order.order.filter(
+        (each) => each !== tabId && root(each) === root(tabId),
+      );
       return dialogs.start(
         tabId,
         [tabId, ...family],
@@ -248,6 +240,17 @@ export class ScreenService {
           }
         },
         signal,
+        () =>
+          windows.connection
+            .answered(
+              tabId,
+              AbortSignal.any([signal, AbortSignal.timeout(ANSWER_MS)]),
+            )
+            .then(
+              () => true,
+              // 답이 없을 때만 막힌 것으로 본다. 끊긴 연결 같은 다른 실패는 이어지는 동작이 알린다
+              (error) => !(error instanceof DeadlineExceeded),
+            ),
       );
     };
     // 마감이나 닫지 않는 창이 오면 브라우저에 남은 일을 끊는다
@@ -283,7 +286,7 @@ export class ScreenService {
         if (!isString(body.tabId)) invalid();
         if (
           windows.order.order.includes(body.tabId) &&
-          // 창을 띄운 렌더러는 살아 있다. 물어보면 창이 닫힐 때까지 답하지 않는다
+          // 창을 띄운 렌더러는 살아 있어 되살릴 것이 없다
           !this.dialogs.current(body.tabId) &&
           (await windows.connection.isCrashed(body.tabId, signal))
         ) {
@@ -515,6 +518,8 @@ export class ScreenService {
           throw new ScreenFailure("tab_in_use");
         const siteRules = rules(body);
         inspected?.(page.url);
+        // 다른 탭의 창에 막혀 이동을 끝내지 못한 탭은 주소가 비어 있다. 공개 웹이 아닌 주소로 거절하지 않고 창을 알린다
+        if (!page.url) await watchDialogs(id);
         allowSite(page.url, siteRules);
         if ((changing || body.purchaseAssigned === true) && id !== body.tabId)
           throw new ScreenFailure("page_changed");
