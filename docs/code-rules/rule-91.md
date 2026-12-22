@@ -2,7 +2,7 @@
 
 지금 동작 문서와 에이전트 지침은 프레임워크와 런타임 버전을 적지 않고 빌드 파일을 가리킨다.
 
-검사: [문서 버전 표기](../../test/repo/doc-versions.test.ts), [리뷰](../../AGENTS.md)
+검사: [문서 버전 표기](../../test/repo/doc-versions.test.ts), [리뷰](../../docs/code-review.md)
 
 ## 까닭
 
