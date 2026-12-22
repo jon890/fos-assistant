@@ -3218,6 +3218,107 @@ test(
 );
 
 test(
+  "이름 없는 단추가 한 줄뿐이면 키패드로 보지 않고, 격자나 숫자 이름, 비밀 칸과 결제 신호가 있으면 키패드로 막는다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.route("**/*", (route) =>
+        route.fulfill({ body: "<html></html>" }),
+      );
+      await page.goto(URL_NOW);
+      const key = (style = "", inner = "") =>
+        `<button style="width:60px;height:60px;flex:none;${style}">${inner}</button>`;
+      const keys = (count: number) =>
+        Array.from({ length: count }, () => key());
+      const line = (buttons: string[], width = 1280) =>
+        `<div style="display:flex;width:${width}px;overflow-x:auto">${buttons.join("")}</div>`;
+      const grid = (columns: number, buttons: string[]) =>
+        `<div style="display:grid;grid-template-columns:repeat(${columns},60px)">${buttons.join("")}</div>`;
+      const rows = (size: number, count: number) =>
+        `<div>${Array.from({ length: count }, () => line(keys(size))).join("")}</div>`;
+      const cases: [string, string, boolean][] = [
+        ["한 줄 그림 단추 14개", line(keys(14)), false],
+        ["화면 밖으로 이어진 가로 목록", line(keys(30), 400), false],
+        [
+          "한 줄이 조금 어긋남",
+          line(
+            keys(14).map((_, index) =>
+              key(`position:relative;top:${index % 2 ? 8 : 0}px`),
+            ),
+          ),
+          false,
+        ],
+        ["이름 없는 3×4 격자", grid(3, keys(12)), true],
+        ["이름 없는 4×3 격자", grid(4, keys(12)), true],
+        ["이름 없는 2×5 격자", grid(5, keys(10)), true],
+        ["행마다 감싼 10개짜리 두 줄", rows(10, 2), true],
+        [
+          "줄이 조금 어긋난 격자",
+          grid(
+            3,
+            keys(12).map((_, index) =>
+              key(`position:relative;top:${(index % 3) * 8}px`),
+            ),
+          ),
+          true,
+        ],
+        [
+          "한 줄 숫자 키패드",
+          line(Array.from("0123456789", (digit) => key("", digit))),
+          true,
+        ],
+        [
+          "그림의 대체 글이 숫자",
+          line(Array.from("0123456789", (d) => key("", `<img alt="${d}">`))),
+          true,
+        ],
+        [
+          "비밀 칸이 있는 화면",
+          `<div><input type="password"></div>${line(keys(14))}`,
+          true,
+        ],
+        ["인증 제목", `<h2>결제 비밀번호 입력</h2>${line(keys(14))}`, true],
+        ["결제 제목", `<h2>결제 수단</h2>${line(keys(14))}`, true],
+      ];
+      for (const [name, html, keypad] of cases) {
+        await page.setContent("<!doctype html>" + html);
+        const read = (await page.evaluate(pageExpression())) as {
+          authentication_required: boolean;
+          elements: { kind: string; reason?: string; effect: string }[];
+        };
+        const buttons = read.elements.filter((row) => row.kind === "button");
+        assert.ok(buttons.length >= 10, name);
+        assert.ok(
+          buttons.every((row) => (row.reason === "secret") === keypad),
+          name,
+        );
+        // 결제 제목만 있는 화면은 결제 화면 판정이 따로 있어 인증 여부는 키패드 표시를 따른다
+        assert.equal(read.authentication_required, keypad, name);
+      }
+      // 비밀 칸 바로 옆의 한 줄 키 묶음은 조작하지 못하게 잠근다
+      await page.setContent(
+        `<!doctype html><div><form><input type="password"></form></div>${line(keys(14))}`,
+      );
+      const locked = (await page.evaluate(pageExpression())) as {
+        elements: { kind: string; effect: string }[];
+      };
+      assert.ok(
+        locked.elements
+          .filter((row) => row.kind === "button")
+          .every((row) => row.effect === "locked"),
+      );
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
   "결제하기 링크가 단추처럼 동작하면 제목이 일반 글이어도 쿠폰과 결제 수단, 동의 칸을 함께 잠근다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {

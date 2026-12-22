@@ -220,6 +220,8 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   };
   // 이름이 숫자 한 글자이거나 빈 단추가 한 덩어리에 10개 이상 모이면 키패드로 보고 사람 몫(secret)으로 둔다. 사이트를 보지 않는다
   const keypad = new Set();
+  // 이름 없는 단추가 한 줄로만 늘어선 것이다(상품 그림 목록). 아래에서 비밀 칸과 인증, 결제 신호가 모두 없을 때만 키패드에서 뺀다
+  const lineKeys = new Set();
   {
     const keyLike = (el) =>
       /^\d?$/.test(
@@ -243,14 +245,42 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     };
     for (const key of keys)
       lift(key, (node) => {
-        counts.set(node, (counts.get(node) || 0) + 1);
+        if (!counts.has(node)) counts.set(node, []);
+        counts.get(node).push(key);
         return false;
       });
+    const numbered = (key) =>
+      [
+        key.innerText,
+        key.value,
+        key.getAttribute("aria-label"),
+        key.getAttribute("title"),
+        ...Array.from(key.querySelectorAll("img[alt]"), (image) => image.alt),
+      ].some((name) => /^\s*\d\s*$/.test(name || ""));
+    // 모든 키의 세로 가운데가 가장 낮은 키 높이의 절반 안에 모이면 한 줄이다. 줄이 조금 어긋난 격자는 줄 간격이 그보다 크다
+    const oneLine = (group) => {
+      const boxes = group.map((key) => key.getBoundingClientRect());
+      const centers = boxes.map((box) => box.top + box.height / 2);
+      return (
+        Math.max(...centers) - Math.min(...centers) <
+        Math.min(...boxes.map((box) => box.height)) / 2
+      );
+    };
+    const lines = new Map();
+    const isLine = (group) => {
+      if (!lines.has(group))
+        lines.set(group, !group.some(numbered) && oneLine(group));
+      return lines.get(group);
+    };
+    // 가까운 조상이 한 줄이어도 더 넓은 조상의 묶음이 격자면 키패드의 한 줄이다. 10개 이상인 조상을 모두 본다
     for (const key of keys)
       lift(key, (node) => {
-        if (counts.get(node) < 10) return false;
+        const group = counts.get(node);
+        if (group.length < 10) return false;
         keypad.add(key);
-        return true;
+        if (isLine(group)) lineKeys.add(key);
+        else lineKeys.delete(key);
+        return !isLine(group);
       });
   }
   let optionCount = 0;
@@ -366,6 +396,20 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       name,
     ),
   );
+  const authenticationSignal = Array.from(
+    document.querySelectorAll(
+      "input,textarea,h1,h2,h3,legend,[role=heading],[role=dialog]",
+    ),
+  ).some((element) => {
+    if (!visible(element)) return false;
+    if (element.autocomplete === "one-time-code") return true;
+    const name = labelOf(element, kindOf(element));
+    return /결제\s*(비밀\s*번호|암호)|인증\s*(번호|코드)|일회용\s*비밀\s*번호|\bOTP\b|(?:앱|간편\s*인증).{0,16}승인|verification code/i.test(
+      name,
+    );
+  });
+  if (!hasSecret && !authenticationSignal && !paymentArea && !transferArea)
+    for (const key of lineKeys) keypad.delete(key);
   const submitSelector = keySelector + ",a[href],a[onclick]";
   // 결제나 이체 화면의 확정 단추다. 이름과 단추의 구조를 함께 본다
   const submitLike = (el) => {
@@ -461,20 +505,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       : null;
   };
   // 주문 준비에서는 사이트나 이동 주소를 판정하지 않는다. 비밀 입력과 추가 인증은 매 단계에서 다시 확인한다.
-  const authentication =
-    keypad.size > 0 ||
-    Array.from(
-      document.querySelectorAll(
-        "input,textarea,h1,h2,h3,legend,[role=heading],[role=dialog]",
-      ),
-    ).some((element) => {
-      if (!visible(element)) return false;
-      if (element.autocomplete === "one-time-code") return true;
-      const name = labelOf(element, kindOf(element));
-      return /결제\s*(비밀\s*번호|암호)|인증\s*(번호|코드)|일회용\s*비밀\s*번호|\bOTP\b|(?:앱|간편\s*인증).{0,16}승인|verification code/i.test(
-        name,
-      );
-    });
+  const authentication = keypad.size > 0 || authenticationSignal;
   // 기존 결제 확정과 금융 거래는 일반 주문 준비로 열지 않는다.
   const reserved =
     /결제|송금|이체|매수|매도|주식|매매|충전|주문\s*(확정|제출)|\bpay(?:ment|now)?\b|place\s*order|\bsell\b|\btrade\b/i;
