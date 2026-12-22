@@ -2,7 +2,7 @@
 
 기능·ADR·구현 계획은 지정한 자리에 두고 끝난 계획은 지운다.
 
-검사: [문서 배치](../../test/repo/doc-files.test.ts), [ADR 목록](../../test/repo/adr-index.test.ts), [리뷰](../../AGENTS.md)
+검사: [문서 배치](../../test/repo/doc-files.test.ts), [ADR 목록](../../test/repo/adr-index.test.ts), [리뷰](../../docs/code-review.md)
 
 ## 까닭
 

@@ -40,7 +40,7 @@ const frameRatios = new Map<number, number>();
  *
  * <p>그림은 카드가 화면에 보이고 끝나지 않았을 때만 2초마다 받는다. 끝나면 그림을 버린다. 그림 자리는 카드 폭을 꽉 채우고 높이는 받은
  * 그림(브라우저 화면)의 비율로 잡는다. 그림을 받기 전에는 16:9 이고, 한 번 받은 비율은 그림이 없어져도 지킨다.
- * 누르면 지금 화면을 원격 화면으로 카드 자리(좁은 화면은 전체 화면)에 연다. 그 답이 본 화면이 다른 작업으로 바뀌었으면(`changed`)
+ * 누르면 지금 화면을 원격 화면으로 창 오른쪽(좁은 화면은 전체 화면)에 열고, 그림 자리는 남긴다. 그 답이 본 화면이 다른 작업으로 바뀌었으면(`changed`)
  * 그림 대신 바뀌었다는 글을 보이고 열지 않는다. 끝난 카드는 감싼 요청 카드(`RequestCard`)가 접는 동안만 그려지고,
  * 그동안 상태 글 없이 빈 그림 자리만 남긴다(chat-service-connection spec DECISION99).
  */
@@ -148,12 +148,47 @@ export function BrowserCard({
           </span>
         }
       >
+        <button
+          type="button"
+          data-testid="browser-card-frame"
+          disabled={!canOpen}
+          aria-label={`${title} 화면 크게 보기`}
+          onClick={() => onScreenChange(true)}
+          // 비율은 받은 그림(브라우저 화면)마다 다른 이어지는 수라 클래스로 만들 수 없다
+          style={{ aspectRatio: ratio }}
+          className="flex w-full items-center justify-center overflow-hidden rounded-md border border-border bg-muted"
+        >
+          {changed ? (
+            <span
+              data-testid="browser-card-changed"
+              className="px-3 text-center text-sm text-muted-foreground"
+            >
+              화면이 다른 작업으로 바뀌었어요
+            </span>
+          ) : frame && !done ? (
+            // eslint-disable-next-line @next/next/no-img-element -- 저장하지 않는 blob 그림이라 이미지 최적화를 거치지 않는다
+            <img
+              data-testid="browser-card-image"
+              src={frame}
+              alt=""
+              onLoad={(event) => {
+                const { naturalWidth, naturalHeight } = event.currentTarget;
+                if (naturalWidth <= 0 || naturalHeight <= 0) return;
+                const next = naturalWidth / naturalHeight;
+                frameRatios.set(executionId, next);
+                setRatio(next);
+              }}
+              className="size-full object-cover object-top"
+            />
+          ) : (
+            <Monitor aria-hidden className="size-6 text-muted-foreground" />
+          )}
+        </button>
         {screenOpen && canOpen ? (
           <ScreenStage
             testId="browser-card-screen"
             label={`${title} 화면`}
             onClose={close}
-            fullscreen
           >
             <BrowserScreen
               key={screenKey}
@@ -165,44 +200,7 @@ export function BrowserCard({
               bar={(ctx) => <ViewBar ctx={ctx} onClose={close} />}
             />
           </ScreenStage>
-        ) : (
-          <button
-            type="button"
-            data-testid="browser-card-frame"
-            disabled={!canOpen}
-            aria-label={`${title} 화면 크게 보기`}
-            onClick={() => onScreenChange(true)}
-            // 비율은 받은 그림(브라우저 화면)마다 다른 이어지는 수라 클래스로 만들 수 없다
-            style={{ aspectRatio: ratio }}
-            className="flex w-full items-center justify-center overflow-hidden rounded-md border border-border bg-muted"
-          >
-            {changed ? (
-              <span
-                data-testid="browser-card-changed"
-                className="px-3 text-center text-sm text-muted-foreground"
-              >
-                화면이 다른 작업으로 바뀌었어요
-              </span>
-            ) : frame && !done ? (
-              // eslint-disable-next-line @next/next/no-img-element -- 저장하지 않는 blob 그림이라 이미지 최적화를 거치지 않는다
-              <img
-                data-testid="browser-card-image"
-                src={frame}
-                alt=""
-                onLoad={(event) => {
-                  const { naturalWidth, naturalHeight } = event.currentTarget;
-                  if (naturalWidth <= 0 || naturalHeight <= 0) return;
-                  const next = naturalWidth / naturalHeight;
-                  frameRatios.set(executionId, next);
-                  setRatio(next);
-                }}
-                className="size-full object-cover object-top"
-              />
-            ) : (
-              <Monitor aria-hidden className="size-6 text-muted-foreground" />
-            )}
-          </button>
-        )}
+        ) : null}
       </ChatCardFrame>
     </div>
   );
