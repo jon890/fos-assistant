@@ -33,13 +33,14 @@ public class ReloginNotices {
      * 알려 끊기기 전에 로그인한 때다(in-chat-login 설계 「PR10 저장한 로그인 먼저」).
      */
     public List<String> lines(Relogin result, boolean first) {
-        String siteName = siteName(result.site());
+        String host = result.tab() != null ? result.tab().loginHost() : result.progress() != null ? result.progress().loginHost() : null;
+        String siteName = displays.name(result.site(), host);
         List<ReloginTry> tries = result.tries();
         List<String> lines = new ArrayList<>();
         for (int i = 0; i + 1 < tries.size(); i++) {
             if (tries.get(i).result() == ReloginTry.Result.NEXT) {
-                lines.add(with(name(tries.get(i), siteName), "으로", "로") + " 로그인하지 못해 " + with(name(tries.get(i + 1), siteName), "으로", "로")
-                    + " 다시 해 볼게요.");
+                lines.add(with(name(tries.get(i), siteName), "으로", "로") + " 로그인하지 못해 "
+                    + with(name(tries.get(i + 1), siteName), "으로", "로") + " 다시 해 볼게요.");
             }
         }
         if (result.done()) {

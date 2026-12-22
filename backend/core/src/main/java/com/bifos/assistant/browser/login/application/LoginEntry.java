@@ -172,7 +172,7 @@ final class LoginEntry {
     /** 고르거나 기억한 간편 로그인과 같은 글의 단추를 이 흐름에서 찾지 못했다. 카드가 기억한 방식 대신 선택지를 보인다. */
     boolean methodMissing;
     /** 카드에서 고른 간편 로그인의 진행이다. 단추를 누르기 전에는 null 이다. */
-    ProviderStage provider;
+    volatile ProviderStage provider;
     /** 카드로 받은 아이디나 비밀번호를 칸에 넣고 제출한 횟수다. 인증번호, 보안 질문의 답, 그림 글자만 넣은 제출은 세지 않는다. */
     int submits;
     /**

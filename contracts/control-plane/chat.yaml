@@ -4532,6 +4532,7 @@ components:
         siteName:
           type: string
           nullable: true
+          description: CONTINUE일 때 이어 가는 메시지에 쓰는 등록 도메인 또는 플러그인 이름
     AttachmentView:
       type: object
       required: [id, originalName, contentType, byteSize, visible, expiresAt]

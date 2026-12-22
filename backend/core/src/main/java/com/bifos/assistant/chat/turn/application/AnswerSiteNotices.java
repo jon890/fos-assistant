@@ -6,6 +6,7 @@ import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.memory.taskknowledge.application.dto.SiteTerms;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
+import com.bifos.assistant.shared.util.PlainMarkdown;
 import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
 import com.bifos.assistant.user.application.SiteNotices;
 import java.util.ArrayList;
@@ -84,7 +85,7 @@ public class AnswerSiteNotices {
         }
         List<String> lines = new ArrayList<>();
         for (String site : notices.addKeep(userId, sites)) {
-            lines.add(displays.name(site) + KEEP_LINE);
+            lines.add(PlainMarkdown.escape(displays.name(site)) + KEEP_LINE);
         }
         return lines;
     }

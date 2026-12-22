@@ -17,6 +17,7 @@ import java.net.IDN;
 import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,23 +27,27 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** 로그인 탭의 표시 후보를 사용자 인증 없이 받은 공개 문서와 대조한다. */
 @Component
+@Slf4j
 public class PublicLoginSiteDisplay {
 
     private static final int MAX_HTML_BYTES = 256 * 1024;
     private static final int MAX_HEADER_BYTES = 64 * 1024;
     private static final int MAX_NAME = 64;
+    private static final int MAX_CANDIDATE_NAME = 256;
     private static final Duration TIMEOUT = Duration.ofSeconds(3);
     private static final Duration BACKOFF = Duration.ofMinutes(10);
     private static final Pattern SPACE = Pattern.compile("[\\p{Z}\\s]+");
     private static final Pattern CONTROLS = Pattern.compile("[\\p{Cc}\\p{Cf}]");
-    private static final Pattern HOST_LIKE = Pattern.compile("(?iu)[\\p{L}\\p{N}-]+(?:[.。．｡][\\p{L}\\p{N}-]+)+");
-    private static final Map<String, String> DOCUMENT_HEADERS = Map.of("Accept", "text/html");
-    private static final Map<String, String> IMAGE_HEADERS = Map.of("Accept", "image/png,image/jpeg,image/x-icon");
+    private static final Pattern HOST_LIKE = Pattern.compile("(?<![\\p{L}\\p{N}-])[\\p{L}\\p{N}-]++(?:[.。．｡][\\p{L}\\p{N}-]++)++");
+    private static final String MARKUP_DELIMITERS = "[]()<>";
+    private static final Map<String, String> DOCUMENT_HEADERS = Map.of("Accept", "text/html", "Accept-Encoding", "identity");
+    private static final Map<String, String> IMAGE_HEADERS = Map.of("Accept", "image/png,image/jpeg,image/x-icon", "Accept-Encoding", "identity");
     private static final PublicSiteDisplay EMPTY = new PublicSiteDisplay(null, null);
 
     private final PublicUrlReader documents;
@@ -73,8 +78,11 @@ public class PublicLoginSiteDisplay {
     public PublicSiteDisplay confirm(String site, String host, SiteDisplayCandidate candidate, SocketCancellation cancellation) {
         Instant now = clock.instant();
         blockedUntil.entrySet().removeIf(row -> !row.getValue().isAfter(now));
-        if (blockedUntil.containsKey(site) || LoginSites.site(host).filter(site::equals).isEmpty()) {
+        if (LoginSites.site(host).filter(site::equals).isEmpty()) {
             return EMPTY;
+        }
+        if (blockedUntil.containsKey(site)) {
+            return missed(host, "backoff");
         }
         try {
             URI root = URI.create("https://" + host + "/");
@@ -82,12 +90,15 @@ public class PublicLoginSiteDisplay {
                 uri -> "https".equals(uri.getScheme()) && host.equals(uri.getHost()));
             LinkPageParts.SiteHead head;
             try (PinnedResponse response = document.response()) {
-                if (backOff(site, response.status()) || !isHtml(response)) {
-                    return EMPTY;
+                if (backOff(site, response.status())) {
+                    return missed(host, "access_limited");
+                }
+                if (!isHtml(response)) {
+                    return missed(host, "document_response");
                 }
                 byte[] html = limited(response, MAX_HTML_BYTES);
                 if (html.length == 0) {
-                    return EMPTY;
+                    return missed(host, "document_body");
                 }
                 head = LinkPageParts.siteHead(new String(html, StandardCharsets.UTF_8));
             }
@@ -98,15 +109,17 @@ public class PublicLoginSiteDisplay {
                 .flatMap(href -> PublicAddresses.resolve(base, href).stream())
                 .filter(PublicLoginSiteDisplay::httpsAddress)
                 .toList();
-            byte[] icon = icon(site, candidate.iconUrls(), publicIcons, cancellation);
-            return new PublicSiteDisplay(name, icon);
-        } catch (IOException | PublicUrlRejectedException | IllegalArgumentException ignored) {
-            return EMPTY;
+            byte[] icon = icon(site, host, candidate.iconUrls(), publicIcons, cancellation);
+            return name == null && icon == null ? missed(host, "unconfirmed") : new PublicSiteDisplay(name, icon);
+        } catch (PublicUrlRejectedException ex) {
+            return missed(host, ex.reason());
+        } catch (IOException | IllegalArgumentException ignored) {
+            return missed(host, "document_read");
         }
     }
 
 
-    private byte[] icon(String site, List<String> candidates, List<URI> publicIcons, SocketCancellation cancellation) {
+    private byte[] icon(String site, String host, List<String> candidates, List<URI> publicIcons, SocketCancellation cancellation) {
         for (String candidate : candidates) {
             if (Thread.currentThread().isInterrupted()) {
                 return null;
@@ -118,6 +131,7 @@ public class PublicLoginSiteDisplay {
                 }
                 try (PinnedResponse response = images.open(uri, IMAGE_HEADERS, 0, cancellation).response()) {
                     if (backOff(site, response.status())) {
+                        log.info("login site display unconfirmed host={} reason=icon_access_limited", host);
                         return null;
                     }
                     if (response.status() != 200) {
@@ -133,6 +147,12 @@ public class PublicLoginSiteDisplay {
             }
         }
         return null;
+    }
+
+
+    private static PublicSiteDisplay missed(String host, String reason) {
+        log.info("login site display unconfirmed host={} reason={}", host, reason);
+        return EMPTY;
     }
 
 
@@ -175,7 +195,8 @@ public class PublicLoginSiteDisplay {
 
     private static String matchingName(String publicName, String candidate, String site) {
         String name = cleanName(publicName);
-        if (name == null || !Objects.equals(name, cleanName(candidate)) || name.contains("://") || isDifferentHost(name, site)) {
+        if (name == null || !Objects.equals(name, cleanName(candidate)) || name.contains("://")
+            || name.chars().anyMatch(character -> MARKUP_DELIMITERS.indexOf(character) >= 0) || includesDifferentHost(name, site)) {
             return null;
         }
         int end = name.offsetByCodePoints(0, Math.min(name.codePointCount(0, name.length()), MAX_NAME));
@@ -184,20 +205,43 @@ public class PublicLoginSiteDisplay {
 
 
     private static String cleanName(String raw) {
-        if (raw == null) {
+        if (raw == null || raw.codePointCount(0, raw.length()) > MAX_CANDIDATE_NAME) {
             return null;
         }
-        String name = CONTROLS.matcher(SPACE.matcher(raw).replaceAll(" ")).replaceAll("").strip();
-        return name.isBlank() ? null : name;
+        String normalized = Normalizer.normalize(raw, Normalizer.Form.NFKC);
+        String name = CONTROLS.matcher(SPACE.matcher(normalized).replaceAll(" ")).replaceAll("").strip();
+        return name.codePoints().anyMatch(PublicLoginSiteDisplay::visible) ? name : null;
+    }
+
+
+    private static boolean visible(int codePoint) {
+        if (codePoint == 0x115f || codePoint == 0x1160 || codePoint == 0x2800
+            || Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)) {
+            return false;
+        }
+        return switch (Character.getType(codePoint)) {
+            case Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.COMBINING_SPACING_MARK, Character.FORMAT,
+                Character.CONTROL, Character.UNASSIGNED, Character.SURROGATE -> false;
+            default -> true;
+        };
+    }
+
+
+    private static boolean includesDifferentHost(String name, String site) {
+        var matches = HOST_LIKE.matcher(name);
+        while (matches.find()) {
+            if (isDifferentHost(matches.group(), site)) {
+                return true;
+            }
+        }
+        return false;
     }
 
 
     private static boolean isDifferentHost(String name, String site) {
-        if (!HOST_LIKE.matcher(name).matches()) {
-            return false;
-        }
         try {
-            return !IDN.toASCII(name).equalsIgnoreCase(site);
+            String host = IDN.toASCII(name);
+            return !LoginSites.site(host).orElse(host).equalsIgnoreCase(site);
         } catch (IllegalArgumentException invalid) {
             return true;
         }

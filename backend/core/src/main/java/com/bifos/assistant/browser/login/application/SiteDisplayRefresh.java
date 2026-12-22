@@ -12,19 +12,21 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 카드가 바깥 자료를 오래 기다리지 않게 별도 실행에서 확인하고 공용 표시를 갱신한다. */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class SiteDisplayRefresh {
 
     private static final int MAX_ACTIVE = 4;
-    private static final long MAX_SECONDS = 3;
+    private static final long MAX_NANOS = TimeUnit.SECONDS.toNanos(3);
     public static final long CARD_WAIT_MILLIS = 750;
 
     private final PublicLoginSiteDisplay publicDisplay;
@@ -41,25 +43,25 @@ public class SiteDisplayRefresh {
             return CompletableFuture.completedFuture(null);
         }
         Instant readAt = clock.instant();
+        long deadline = System.nanoTime() + MAX_NANOS;
         var cancellation = new SocketCancellation();
-        var timedOut = new AtomicBoolean();
         var result = new CompletableFuture<Void>();
         try {
             Thread worker = tasks.start("login-site-display", () -> {
                 try {
-                    refresh(site, host, candidates, readAt, cancellation, timedOut);
+                    refresh(site, host, candidates, readAt, cancellation, deadline);
                     result.complete(null);
                 } catch (RuntimeException unavailable) {
                     result.completeExceptionally(unavailable);
                 }
             });
-            return result.orTimeout(MAX_SECONDS, TimeUnit.SECONDS)
+            return result.orTimeout(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)
                 .exceptionally(error -> {
-                    timedOut.set(true);
                     cancellation.close();
                     if (worker != Thread.currentThread()) {
                         worker.interrupt();
                     }
+                    log.info("login site display unconfirmed host={} reason={}", host, error instanceof TimeoutException ? "timeout" : "refresh");
                     return null;
                 });
         } catch (RuntimeException stopped) {
@@ -70,17 +72,22 @@ public class SiteDisplayRefresh {
 
 
     private void refresh(String site, String host, Supplier<Optional<SiteDisplayCandidate>> source, Instant readAt,
-        SocketCancellation cancellation, AtomicBoolean timedOut) {
+        SocketCancellation cancellation, long deadline) {
         try {
-            if (timedOut.get()) {
+            if (expired(deadline)) {
                 return;
             }
-            Optional<PublicSiteDisplay> display = source.get()
-                .filter(ignored -> !timedOut.get())
-                .map(candidate -> publicDisplay.confirm(site, host, candidate, cancellation))
+            Optional<SiteDisplayCandidate> candidate = source.get();
+            if (candidate.isEmpty()) {
+                log.debug("login site display unconfirmed host={} reason=candidate_missing", host);
+                return;
+            }
+            Optional<PublicSiteDisplay> display = candidate
+                .filter(ignored -> !expired(deadline))
+                .map(found -> publicDisplay.confirm(site, host, found, cancellation))
                 .filter(value -> value.name() != null || value.png() != null);
-            if (!timedOut.get()) {
-                display.ifPresent(value -> store(site, readAt, value));
+            if (!expired(deadline)) {
+                display.ifPresent(value -> store(site, host, readAt, value, deadline));
             }
         } finally {
             cancellation.close();
@@ -89,14 +96,25 @@ public class SiteDisplayRefresh {
     }
 
 
-    private void store(String site, Instant readAt, PublicSiteDisplay display) {
+    private void store(String site, String host, Instant readAt, PublicSiteDisplay display, long deadline) {
         transactions.executeWithoutResult(status -> {
+            if (expired(deadline)) {
+                return;
+            }
             if (display.name() != null) {
-                repository.rememberName(site, display.name(), readAt);
+                repository.rememberName(site, host, display.name(), readAt);
             }
             if (display.png() != null) {
-                repository.rememberIcon(site, display.png(), readAt);
+                repository.rememberIcon(site, host, display.png(), readAt);
+            }
+            if (expired(deadline)) {
+                status.setRollbackOnly();
             }
         });
+    }
+
+
+    private static boolean expired(long deadline) {
+        return System.nanoTime() - deadline >= 0;
     }
 }

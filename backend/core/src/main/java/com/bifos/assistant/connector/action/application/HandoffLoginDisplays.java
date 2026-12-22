@@ -46,48 +46,56 @@ public class HandoffLoginDisplays {
         }
         Provider provider = state.provider();
         String providerSite = provider == null ? null : provider.site();
-        Snapshot snapshot = choose(userId, handoffId, state.site(), providerSite);
+        var original = new DisplayTarget(state.site(), logins.displayHost(userId, handoffId, state.site(), false));
+        DisplayTarget account = providerSite == null ? null : new DisplayTarget(providerSite, logins.displayHost(userId, handoffId, providerSite, true));
+        Snapshot snapshot = choose(userId, handoffId, original, account);
         if (providerSite != null) {
-            LoginSiteDisplay shown = snapshot.providers().get(providerSite);
-            if (shown != null) {
-                provider = new Provider(providerSite, shown.name(), provider.name(), shown.faviconDataUri());
-            }
+            LoginSiteDisplay shown = visible(snapshot.providers().get(providerSite), snapshot.providerHosts().get(providerSite), account);
+            provider = new Provider(providerSite, shown.name(), provider.name(), shown.faviconDataUri());
         }
-        return state.withDisplay(snapshot.display().name(), snapshot.display().faviconDataUri(), provider);
+        LoginSiteDisplay shown = visible(snapshot.display(), snapshot.host(), original);
+        return state.withDisplay(shown.name(), shown.faviconDataUri(), provider);
     }
 
 
-    private Snapshot choose(Long userId, UUID handoffId, String site, String providerSite) {
-        var key = new CardKey(userId, handoffId, site);
+    private LoginSiteDisplay visible(LoginSiteDisplay stored, String storedHost, DisplayTarget current) {
+        if (stored != null && storedHost != null && storedHost.equals(current.host())) {
+            return stored;
+        }
+        return new LoginSiteDisplay(displays.name(current.site()), null);
+    }
+
+
+    private Snapshot choose(Long userId, UUID handoffId, DisplayTarget original, DisplayTarget account) {
+        var key = new CardKey(userId, handoffId, original.site());
         try {
             return actions.findByPublicId(handoffId)
                 .filter(action -> Objects.equals(action.userId(), userId))
                 .filter(action -> action.handoff() != null && action.handoff().need() == HandoffNeed.LOGIN)
-                .map(action -> choose(action, key, providerSite))
-                .orElseGet(() -> current(null, site, providerSite));
+                .map(action -> choose(action, key, original, account))
+                .orElseGet(() -> current(null, original, account));
         } catch (DataAccessException | JacksonException unavailable) {
-            return fallback.compute(key, (ignored, cached) -> current(cached, site, providerSite));
+            return fallback.compute(key, (ignored, cached) -> current(cached, original, account));
         }
     }
 
 
-    private Snapshot choose(ConnectorAction action, CardKey key, String providerSite) {
-        String site = key.site();
+    private Snapshot choose(ConnectorAction action, CardKey key, DisplayTarget original, DisplayTarget account) {
         String stored = action.loginSiteDisplay();
-        Snapshot previous = read(stored, site);
-        if (previous != null && (providerSite == null || previous.providers().containsKey(providerSite))) {
+        Snapshot previous = read(stored, original.site());
+        if (previous != null && (account == null || previous.providers().containsKey(account.site()))) {
             fallback.remove(key);
             return previous;
         }
         if (action.handoff().closedAt() != null || action.bodyErasedAt() != null) {
             fallback.remove(key);
-            return current(previous, site, providerSite);
+            return current(previous, original, account);
         }
         Snapshot cached = fallback.get(key);
-        if (cached == null && (previous == null || providerSite != null)) {
-            logins.awaitSiteDisplay(action.userId(), action.publicId(), providerSite == null ? site : providerSite);
+        if (cached == null && (previous == null || account != null)) {
+            logins.awaitSiteDisplay(action.userId(), action.publicId(), account == null ? original.host() : account.host());
         }
-        Snapshot chosen = current(previous == null ? cached : previous, site, providerSite);
+        Snapshot chosen = current(previous == null ? cached : previous, original, account);
         String value = JSON.writeValueAsString(chosen);
         Integer updated;
         try {
@@ -100,24 +108,29 @@ public class HandoffLoginDisplays {
         if (Integer.valueOf(0).equals(updated)) {
             Snapshot winner = actions.findById(action.id())
                 .map(ConnectorAction::loginSiteDisplay)
-                .map(result -> read(result, site))
+                .map(result -> read(result, original.site()))
                 .orElse(chosen);
-            return current(winner, site, providerSite);
+            return current(winner, original, account);
         }
         return chosen;
     }
 
 
-    private Snapshot current(Snapshot previous, String site, String providerSite) {
+    private Snapshot current(Snapshot previous, DisplayTarget original, DisplayTarget account) {
         var providers = new HashMap<String, LoginSiteDisplay>();
+        var providerHosts = new HashMap<String, String>();
         if (previous != null) {
             providers.putAll(previous.providers());
+            providerHosts.putAll(previous.providerHosts());
         }
-        if (providerSite != null) {
-            providers.computeIfAbsent(providerSite, displays::forSite);
+        if (account != null && !providers.containsKey(account.site())) {
+            providers.put(account.site(), displays.forSite(account.site(), account.host()));
+            if (account.host() != null) {
+                providerHosts.put(account.site(), account.host());
+            }
         }
-        return new Snapshot(site, previous == null ? displays.forSite(site) : previous.display(), providers,
-            previous == null ? clock.instant() : previous.selectedAt());
+        return new Snapshot(original.site(), previous == null ? displays.forSite(original.site(), original.host()) : previous.display(), providers,
+            previous == null ? clock.instant() : previous.selectedAt(), previous == null ? original.host() : previous.host(), providerHosts);
     }
 
 
@@ -140,9 +153,14 @@ public class HandoffLoginDisplays {
     private record CardKey(Long owner, UUID id, String site) {
     }
 
-    private record Snapshot(String site, LoginSiteDisplay display, Map<String, LoginSiteDisplay> providers, Instant selectedAt) {
+    private record DisplayTarget(String site, String host) {
+    }
+
+    private record Snapshot(String site, LoginSiteDisplay display, Map<String, LoginSiteDisplay> providers, Instant selectedAt,
+        String host, Map<String, String> providerHosts) {
         Snapshot {
             providers = providers == null ? Map.of() : Map.copyOf(providers);
+            providerHosts = providerHosts == null ? Map.of() : Map.copyOf(providerHosts);
         }
     }
 }

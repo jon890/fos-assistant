@@ -35,6 +35,9 @@ class HandoffLoginDisplaysTest {
     private static final Instant OPENED = Instant.parse("2026-12-15T00:00:00Z");
     private static final String SITE = "example.com";
     private static final String PROVIDER = "example.org";
+    private static final String HOST = "id.example.com";
+    private static final String PROVIDER_HOST = "id.example.org";
+    private final BrowserLogins logins = mock(BrowserLogins.class);
     private final ConnectorActionRepository rows = mock(ConnectorActionRepository.class);
     private final LoginSiteDisplays current = mock(LoginSiteDisplays.class);
     private final TransactionTemplate transactions = mock(TransactionTemplate.class);
@@ -45,10 +48,10 @@ class HandoffLoginDisplaysTest {
     @DisplayName("첫 카드에 공개 표시가 없어도 그 선택을 기록하고 재시작 뒤 늦게 받은 공용 표시로 바꾸지 않는다")
     void preservesEmptyFaviconAcrossRestart() {
         open();
-        when(current.forSite(SITE)).thenReturn(new LoginSiteDisplay(SITE, null));
+        when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay(SITE, null));
         assertThat(service().decorate(OWNER, CARD, card(null)).faviconDataUri()).isNull();
 
-        when(current.forSite(SITE)).thenReturn(new LoginSiteDisplay("새 공개 이름", "data:image/png;base64,AA=="));
+        when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("새 공개 이름", "data:image/png;base64,AA=="));
         LoginCardState restored = service().decorate(OWNER, CARD, card(null));
 
         assertThat(stored.get()).isNotBlank();
@@ -61,8 +64,8 @@ class HandoffLoginDisplaysTest {
     @DisplayName("간편 로그인 제공자로 넘어갔다 돌아오면 원래 카드에서 처음 고른 표시가 돌아온다")
     void returnsToOriginalDisplayFromProvider() {
         open();
-        when(current.forSite(SITE)).thenReturn(new LoginSiteDisplay("원래 이름", "data:image/png;base64,AA=="));
-        when(current.forSite(PROVIDER)).thenReturn(new LoginSiteDisplay("제공자 이름", null));
+        when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("원래 이름", "data:image/png;base64,AA=="));
+        when(current.forSite(PROVIDER, PROVIDER_HOST)).thenReturn(new LoginSiteDisplay("제공자 이름", null));
         HandoffLoginDisplays service = service();
         service.decorate(OWNER, CARD, card(null));
 
@@ -77,7 +80,25 @@ class HandoffLoginDisplaysTest {
     }
 
 
+    @Test
+    @DisplayName("등록 도메인이 같아도 확인한 로그인 호스트를 벗어나면 저장된 이름과 그림을 보이지 않는다")
+    void hidesSnapshotOnAnotherHost() {
+        open();
+        when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("확인한 이름", "data:image/png;base64,AA=="));
+        when(current.name(SITE)).thenReturn(SITE);
+        HandoffLoginDisplays service = service();
+        assertThat(service.decorate(OWNER, CARD, card(null)).siteName()).isEqualTo("확인한 이름");
+
+        when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn("other.example.com");
+        var other = service.decorate(OWNER, CARD, card(null));
+        assertThat(other.siteName()).isEqualTo(SITE);
+        assertThat(other.faviconDataUri()).isNull();
+    }
+
+
     private void open() {
+        when(logins.displayHost(OWNER, CARD, SITE, false)).thenReturn(HOST);
+        when(logins.displayHost(OWNER, CARD, PROVIDER, true)).thenReturn(PROVIDER_HOST);
         ConnectorAction action = mock(ConnectorAction.class);
         when(action.id()).thenReturn(ROW);
         when(action.userId()).thenReturn(OWNER);
@@ -95,7 +116,7 @@ class HandoffLoginDisplaysTest {
 
 
     private HandoffLoginDisplays service() {
-        return new HandoffLoginDisplays(rows, current, transactions, mock(BrowserLogins.class), Clock.systemUTC());
+        return new HandoffLoginDisplays(rows, current, transactions, logins, Clock.systemUTC());
     }
 
 

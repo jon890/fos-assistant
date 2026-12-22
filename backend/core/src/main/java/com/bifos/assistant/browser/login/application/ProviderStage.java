@@ -27,7 +27,7 @@ final class ProviderStage {
     /** 로그인 탭이 연 팝업과 새 탭, 그 지킴이다. 끝나거나 카드가 닫히면 칸을 비우고 닫는다. */
     final Map<String, BrowserUsageHandle> popups = new LinkedHashMap<>();
     /** 계정 로그인 탭이다. 같은 탭이 계정 사이트로 옮겨 갔으면 로그인 탭과 같은 번호다. 찾기 전에는 null 이다. */
-    LoginTab account;
+    volatile LoginTab account;
     /** 계정 로그인 탭의 사이트(등록 도메인)다. */
     String accountSite;
     /** 계정 단계 없이 사이트 도메인에 남은 팝업을 값을 넣을 탭으로 삼았다. 간편 로그인이 아니라 그 팝업의 일반 로그인이다. */

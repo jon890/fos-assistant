@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -28,9 +29,24 @@ public class HandoffSiteNames {
     public String of(ConnectorAction action) {
         return switch (HandoffSite.of(action)) {
             case HandoffSite.Plugin plugin -> handoffs.titleOf(plugin.connectorId());
-            case HandoffSite.Named named -> displays.name(named.site());
-            case HandoffSite.Tab tab -> tabs.url(action.userId(), tab.tab(), tab.since()).flatMap(LoginSites::urlSite).map(displays::name)
+            case HandoffSite.Named named -> action.handoff() == null || action.handoff().tab() == null ? displays.name(named.site())
+                : tabs.url(action.userId(), action.handoff().tab(), action.handoff().at()).map(WebHosts::host)
+                    .map(host -> displays.name(named.site(), host)).orElseGet(() -> displays.name(named.site()));
+            case HandoffSite.Tab tab -> tabs.url(action.userId(), tab.tab(), tab.since())
+                .flatMap(url -> LoginSites.urlSite(url).map(site -> displays.name(site, WebHosts.host(url))))
                 .orElseGet(() -> handoffs.titleOf(action));
+            case HandoffSite.Unknown unknown -> handoffs.titleOf(action);
+        };
+    }
+
+
+    /** 모델에게 가는 이어 가기 글은 외부 사이트 이름 없이 등록 도메인으로 그 일을 가리킨다. */
+    public String reference(ConnectorAction action) {
+        return switch (HandoffSite.of(action)) {
+            case HandoffSite.Named named -> named.site();
+            case HandoffSite.Tab tab -> tabs.url(action.userId(), tab.tab(), tab.since()).flatMap(LoginSites::urlSite)
+                .orElseGet(() -> handoffs.titleOf(action));
+            case HandoffSite.Plugin plugin -> handoffs.titleOf(plugin.connectorId());
             case HandoffSite.Unknown unknown -> handoffs.titleOf(action);
         };
     }

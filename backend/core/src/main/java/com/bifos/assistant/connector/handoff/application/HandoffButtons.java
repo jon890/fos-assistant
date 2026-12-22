@@ -215,9 +215,10 @@ public class HandoffButtons {
         }
         if (closed == HandoffOutcome.DONE && (need.signIn() || need == HandoffNeed.CONNECTION || screenNote.isPresent())) {
             // 대화 종류와 상관없이 서버가 사용자 메시지 없이 같은 답을 이어 간다(multi-task-card 스펙 DECISION26, DECISION35)
-            String text = screenNote.map(note -> "[" + siteNames.of(action) + "] 사용자가 확인 카드를 마쳤어요. " + note
+            String siteReference = siteNames.reference(action);
+            String text = screenNote.map(note -> "[" + siteReference + "] 사용자가 확인 카드를 마쳤어요. " + note
                 + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요.")
-                .orElseGet(() -> HandoffLoginContinuation.doneText(siteNames.of(action), need));
+                .orElseGet(() -> HandoffLoginContinuation.doneText(siteReference, need));
             LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text, () -> {
                 boolean didClose = handoffs.close(action, false, closed);
                 if (didClose) {
@@ -243,11 +244,10 @@ public class HandoffButtons {
             notice(conversationId, blocked.get());
             return HandoffCloseView.of(HandoffCloseResult.UNAVAILABLE);
         }
-        String site = siteNames.of(action);
         if (closed == HandoffOutcome.STOPPED) {
-            return HandoffCloseView.of(stopped(user, action, site));
+            return HandoffCloseView.of(stopped(user, action, siteNames.of(action)));
         }
-        return new HandoffCloseView(HandoffCloseResult.CONTINUE, site);
+        return new HandoffCloseView(HandoffCloseResult.CONTINUE, siteNames.reference(action));
     }
 
 
@@ -274,7 +274,7 @@ public class HandoffButtons {
         stopJudges(user, action);
         HandoffNeed need = action.handoff().need();
         String stopped = stoppedNotice(site, need);
-        if (!stopReplies.start(user, action.conversationId(), site, need, stopped)) {
+        if (!stopReplies.start(user, action.conversationId(), siteNames.reference(action), need, stopped)) {
             notice(action.conversationId(), stopped);
         }
         return HandoffCloseResult.STOPPED;

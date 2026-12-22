@@ -6,7 +6,10 @@ import com.bifos.assistant.browser.login.domain.SiteDisplayCandidate;
 import com.bifos.assistant.shared.net.PinnedResponse;
 import com.bifos.assistant.shared.net.PublicUrlReader;
 import com.bifos.assistant.shared.net.SocketCancellation;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -16,8 +19,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class PublicLoginSiteDisplayTest {
 
@@ -73,6 +79,45 @@ class PublicLoginSiteDisplayTest {
     }
 
 
+    @ParameterizedTest(name = "{index}번째 공개 이름")
+    @ValueSource(strings = {"서비스 [안내]", "다른 (https://other.example.org) 사이트", "서비스 ＜안내＞", " ㅤ⠀ ",
+        "공개 이름 naver.com 로그인", "naver.com. 로그인", "naver.com/login", "kakao.com", "네이버.한국:443/로그인",
+        "외부 ｎａｖｅｒ．ｃｏｍ 로그인", "naver\u2024com 로그인", "naver\ufe52com:443"})
+    @DisplayName("두 곳에서 읽은 값이 같아도 마크다운이나 보이지 않는 글자, 다른 도메인을 포함하면 버린다")
+    void rejectsUnsafeName(String name) {
+        add("/", 200, Map.of("content-type", "text/html"), "<head><meta property='og:site_name' content='" + name + "'></head>");
+
+        assertThat(displays.confirm(SITE, HOST, new SiteDisplayCandidate(name, List.of()), new SocketCancellation()).name()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("로그인 호스트와 같은 등록 도메인은 이름에 둘 수 있고 첫 그림이 깨졌으면 다음 PNG를 쓴다")
+    void acceptsNextDeclaredIcon() throws IOException {
+        add("/", 200, Map.of("content-type", "text/html"), """
+            <head>
+              <meta property="og:site_name" content="Ｅｘａｍｐｌｅ.com 로그인">
+              <link rel="icon" href="/broken.ico"><link rel="icon" href="/public.png">
+            </head>
+            """);
+        add("/broken.ico", 200, Map.of("content-type", "image/x-icon"), "broken");
+        var image = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
+        var bytes = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", bytes);
+        responses.put(ROOT + "/public.png", new PinnedResponse(200, Map.of("content-type", "image/png"), new ByteArrayInputStream(bytes.toByteArray())));
+
+        var shown = displays.confirm(SITE, HOST, new SiteDisplayCandidate("Example.com 로그인", List.of(ROOT + "/broken.ico", ROOT + "/public.png")),
+            new SocketCancellation());
+
+        assertThat(shown.name()).isEqualTo("Example.com 로그인");
+        assertThat(shown.png()).isNotEmpty();
+        var png = ImageIO.read(new ByteArrayInputStream(shown.png()));
+        assertThat(png.getWidth()).isEqualTo(64);
+        assertThat(png.getHeight()).isEqualTo(64);
+        assertThat(requested).containsExactly(ROOT + "/", ROOT + "/broken.ico", ROOT + "/public.png");
+    }
+
+
     private void add(String route, int status, Map<String, String> headers, String body) {
         responses.put(ROOT + route, new PinnedResponse(status, headers, new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8))));
     }
@@ -88,6 +133,7 @@ class PublicLoginSiteDisplayTest {
             URI uri = request.source();
             requested.add(uri.toString());
             assertThat(request.headers().keySet()).doesNotContain("Cookie", "Authorization", "Referer");
+            assertThat(request.headers()).containsEntry("Accept-Encoding", "identity");
             return responses.get(uri.toString());
         }, policy);
     }

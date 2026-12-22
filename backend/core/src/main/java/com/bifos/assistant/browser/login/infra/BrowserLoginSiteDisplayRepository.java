@@ -14,28 +14,30 @@ public interface BrowserLoginSiteDisplayRepository extends Repository<BrowserLog
     Optional<BrowserLoginSiteDisplay> findById(String site);
 
 
-    @Query("select d.displayName from BrowserLoginSiteDisplay d where d.site = :site")
-    Optional<String> findName(@Param("site") String site);
+    @Query("select d.displayName from BrowserLoginSiteDisplay d where d.site = :site and d.nameHost = :host")
+    Optional<String> findName(@Param("site") String site, @Param("host") String host);
 
 
     @Modifying
     @Query(value = """
-        INSERT INTO browser_login_site_display (site, display_name, name_read_at)
-        VALUES (:site, :name, :readAt)
+        INSERT INTO browser_login_site_display (site, display_name, name_host, name_read_at)
+        VALUES (:site, :name, :host, :readAt)
         ON DUPLICATE KEY UPDATE
             display_name = CASE WHEN name_read_at IS NULL OR name_read_at < :readAt THEN :name ELSE display_name END,
+            name_host = CASE WHEN name_read_at IS NULL OR name_read_at < :readAt THEN :host ELSE name_host END,
             name_read_at = CASE WHEN name_read_at IS NULL OR name_read_at < :readAt THEN :readAt ELSE name_read_at END
         """, nativeQuery = true)
-    int rememberName(@Param("site") String site, @Param("name") String name, @Param("readAt") Instant readAt);
+    int rememberName(@Param("site") String site, @Param("host") String host, @Param("name") String name, @Param("readAt") Instant readAt);
 
 
     @Modifying
     @Query(value = """
-        INSERT INTO browser_login_site_display (site, icon_png, icon_read_at)
-        VALUES (:site, :png, :readAt)
+        INSERT INTO browser_login_site_display (site, icon_png, icon_host, icon_read_at)
+        VALUES (:site, :png, :host, :readAt)
         ON DUPLICATE KEY UPDATE
             icon_png = CASE WHEN icon_read_at IS NULL OR icon_read_at < :readAt THEN :png ELSE icon_png END,
+            icon_host = CASE WHEN icon_read_at IS NULL OR icon_read_at < :readAt THEN :host ELSE icon_host END,
             icon_read_at = CASE WHEN icon_read_at IS NULL OR icon_read_at < :readAt THEN :readAt ELSE icon_read_at END
         """, nativeQuery = true)
-    int rememberIcon(@Param("site") String site, @Param("png") byte[] png, @Param("readAt") Instant readAt);
+    int rememberIcon(@Param("site") String site, @Param("host") String host, @Param("png") byte[] png, @Param("readAt") Instant readAt);
 }

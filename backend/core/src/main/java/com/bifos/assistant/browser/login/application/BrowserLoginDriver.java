@@ -225,7 +225,7 @@ public class BrowserLoginDriver {
 
     /** 이미 확인한 로그인 탭에서 공개 표시 후보 읽기를 예약한다. */
     CompletableFuture<?> refreshSiteDisplay(Long userId, LoginTab tab, String site) {
-        return siteDisplays.start(site, tab.loginHost(), () -> onService(userId, target -> siteDisplay(userId, target, tab, site)));
+        return siteDisplays.start(site, tab.loginHost(), () -> reads.with(userId, target -> siteDisplay(userId, target, tab, site)));
     }
 
 

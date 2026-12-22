@@ -1206,7 +1206,7 @@ action을 지우면 실행 내용도 지운다.
 
 ### browser_login_site_display
 
-익명으로 받은 공개 문서와 대조한 로그인 사이트의 표시다. 등록 도메인(`site`)마다 한 줄이다. `display_name`과 `icon_png`는 따로 확인하고 각 값을 읽기 시작한 시각(`name_read_at`, `icon_read_at`)도 따로 둔다. 더 나중에 읽기 시작한 성공 값만 해당 칸을 바꾼다. 그림은 최대 64×64 픽셀, 24 KiB의 정지 PNG다.
+익명으로 받은 공개 문서와 대조한 로그인 사이트의 표시다. 등록 도메인(`site`)마다 한 줄이다. `display_name`과 `icon_png`는 따로 확인하고 각 값을 확인한 로그인 호스트(`name_host`, `icon_host`)와 읽기 시작한 시각(`name_read_at`, `icon_read_at`)도 따로 둔다. 로그인 호스트가 같은 카드에서만 그 값을 다시 쓴다. 더 나중에 읽기 시작한 성공 값만 해당 칸을 바꾼다. 그림은 최대 64×64 픽셀, 24 KiB의 정지 PNG다.
 
 사용자와 대화의 외래 키가 없는 공용 표다. 열린 카드의 첫 표시는 `connector_action.login_site_display`가 갖는다. 첫 카드에 파비콘이 없었으면 그 선택도 카드가 닫힐 때까지 유지한다. 경계와 표시 순서는 [대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md)가 갖는다.
 

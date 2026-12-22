@@ -176,18 +176,18 @@ public class BrowserLogins {
         }
         String site = card.provider() == null ? card.site() : card.provider().site();
         if (site != null && LoginSites.site(tab.loginHost()).filter(site::equals).isPresent()) {
-            entry.siteDisplayReads.computeIfAbsent(site, key -> driver.refreshSiteDisplay(entry.userId, tab, key));
+            entry.siteDisplayReads.computeIfAbsent(tab.loginHost(), host -> driver.refreshSiteDisplay(entry.userId, tab, site));
         }
     }
 
 
     /** 첫 카드가 이미 예약한 공개 확인만 로그인 잠금 밖에서 잠깐 기다린다. */
-    public void awaitSiteDisplay(Long userId, UUID key, String site) {
+    public void awaitSiteDisplay(Long userId, UUID key, String host) {
         LoginEntry entry = entries.get(key);
-        if (entry == null || !Objects.equals(entry.userId, userId)) {
+        if (entry == null || host == null || !Objects.equals(entry.userId, userId)) {
             return;
         }
-        CompletableFuture<?> read = entry.siteDisplayReads.get(site);
+        CompletableFuture<?> read = entry.siteDisplayReads.get(host);
         if (read == null) {
             return;
         }
@@ -198,6 +198,18 @@ public class BrowserLogins {
         } catch (ExecutionException | TimeoutException unavailable) {
             // 지금 보관한 표시로 카드를 연다.
         }
+    }
+
+
+    /** 그 카드에 연결한 전용 탭의 확인된 호스트다. 연결을 확인할 수 없으면 빈 값이다. */
+    public String displayHost(Long userId, UUID key, String site, boolean provider) {
+        LoginEntry entry = entries.get(key);
+        if (entry == null || !Objects.equals(entry.userId, userId)) {
+            return null;
+        }
+        ProviderStage stage = entry.provider;
+        LoginTab tab = provider ? stage == null ? null : stage.account : entry.tab;
+        return tab == null ? null : LoginSites.site(tab.loginHost()).filter(site::equals).map(ignored -> tab.loginHost()).orElse(null);
     }
 
 

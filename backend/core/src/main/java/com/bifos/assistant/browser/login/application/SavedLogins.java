@@ -348,7 +348,7 @@ public class SavedLogins implements BrowserStartupCookies {
             .filter(row -> row.hasValues() || row.hasMethod())
             .map(row -> new SavedLoginList.Item(
                 row.site(),
-                displays.name(row.site()),
+                displays.name(row.site(), row.loginHost()),
                 row.hasValues() && showUsernames ? username(row) : "",
                 row.savedAt(),
                 row.lastUsedAt(),
@@ -360,7 +360,7 @@ public class SavedLogins implements BrowserStartupCookies {
         List<SavedLoginList.Deleted> deleted = rows.stream()
             .filter(row -> !row.hasValues() && !row.hasMethod())
             .map(row -> new SavedLoginList.Deleted(
-                row.site(), displays.name(row.site()), row.enabled(), SavedLoginList.History.of(row.readHistory(), now), row.cookieClearPending()))
+                row.site(), displays.name(row.site(), row.loginHost()), row.enabled(), SavedLoginList.History.of(row.readHistory(), now), row.cookieClearPending()))
             .toList();
         return new SavedLoginList(available(), items, deleted);
     }

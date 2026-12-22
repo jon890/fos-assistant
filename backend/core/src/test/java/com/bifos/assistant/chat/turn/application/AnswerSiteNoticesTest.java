@@ -52,6 +52,21 @@ class AnswerSiteNoticesTest {
 
 
     @Test
+    @DisplayName("답 끝 안내에 붙이는 사이트 이름은 링크 문법이 들어 있어도 글자로만 표시한다")
+    void escapesSiteNameInAnswer() {
+        var displays = mock(LoginSiteDisplays.class);
+        var withExternalName = new AnswerSiteNotices(keptRecords, notices, visits, playbooks, displays);
+        when(keptRecords.keptSites(anyCollection())).thenReturn(List.of("example.com"));
+        when(notices.addKeep(USER, List.of("example.com"))).thenReturn(List.of("example.com"));
+        when(displays.name("example.com")).thenReturn("[계정 확인](https://example.org)");
+
+        String answer = withExternalName.append(USER, new TurnIntent.LoginContinuation(null), EXECUTION, "확인했어요");
+
+        assertThat(answer).isEqualTo("확인했어요\n\n\\[계정 확인\\]\\(https\\:\\/\\/example\\.org\\) 로그인 상태 유지를 켜 두었어요");
+    }
+
+
+    @Test
     @DisplayName("답 글이 비었고 사람이 없는 실행의 방문도 없으면 공용 playbook 을 읽지 않는다")
     void skipsPlaybookReadWithoutAnswerTextOrVisits() {
         when(keptRecords.keptSites(anyCollection())).thenReturn(List.of());

@@ -17,6 +17,7 @@ import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardStat
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -75,6 +76,7 @@ public class HandoffLogins implements LoginCardSignals {
     private final AppUserRepository users;
     private final TransactionTemplate transactions;
     private final BackgroundTasks tasks;
+    private final HandoffLoginDisplays displays;
 
 
     /** 카드의 지금 상태다. 대화가 주인의 것인지는 부르는 쪽이 이미 확인했다. */
@@ -229,12 +231,15 @@ public class HandoffLogins implements LoginCardSignals {
      * (설계 「PR11 접힌 줄과 서버 단계」 의 포트와 알림 줄). 알림은 트랜잭션 안에서만 낼 수 있어 새 트랜잭션을 연다.
      */
     @Override
-    public void reopened(UUID handoffId, Long userId, LoginStep step, String siteMessage, String siteName) {
+    public void reopened(UUID handoffId, Long userId, LoginCardState state) {
+        LoginCardState shown = displays.decorate(userId, handoffId, state);
+        String providerName = shown.provider() == null ? null : shown.provider().siteName();
+        String siteName = providerName == null ? shown.siteName() : providerName;
         transactions.executeWithoutResult(status -> actions.findByPublicId(handoffId)
             .filter(found -> Objects.equals(found.userId(), userId) && found.handoff() != null && found.handoff().closedAt() == null)
             .ifPresent(found -> {
-                openings.renotify(found, HandoffNotice.of(ControlPlaneActions.TITLE));
-                noticeLine(step, siteName, siteMessage).ifPresent(text -> notices.post(found.conversationId(), text));
+                openings.renotify(found, HandoffNotice.of(siteName == null || siteName.isBlank() ? ControlPlaneActions.TITLE : siteName));
+                noticeLine(shown.step(), siteName, shown.siteMessage()).ifPresent(text -> notices.post(found.conversationId(), text));
             }));
     }
 
@@ -288,7 +293,8 @@ public class HandoffLogins implements LoginCardSignals {
     static Optional<String> noticeLine(LoginStep step, String siteName, String siteMessage) {
         if (step == LoginStep.REJECTED) {
             String reason = siteMessage == null || siteMessage.isBlank() ? "" : "(" + siteMessage + ")";
-            return Optional.of(siteName + " 사이트가 로그인을 받지 않았어요" + reason + ". 화면에서 직접 로그인해 주세요");
+            String name = siteName == null ? "" : siteName;
+            return Optional.of(name + " 사이트가 로그인을 받지 않았어요" + reason + ". 화면에서 직접 로그인해 주세요");
         }
         return Optional.empty();
     }

@@ -1,11 +1,12 @@
 package com.bifos.assistant.shared.net;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
@@ -25,8 +26,9 @@ public final class LinkPageParts {
      * 느려지고, 제한 시간이 지나도 {@code Matcher} 는 인터럽트를 보지 않아 받기 스레드를 붙잡는다.
      */
     static final int MAX_TAG_CHARS = 4096;
-    private static final Pattern ATTRIBUTE = Pattern.compile(
-        "([a-zA-Z_:][-a-zA-Z0-9_:.]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'>]+))");
+    private static final Set<String> META_ATTRIBUTES = Set.of("property", "name", "content");
+    private static final Set<String> BASE_ATTRIBUTES = Set.of("href");
+    private static final Set<String> LINK_ATTRIBUTES = Set.of("rel", "href");
     private static final Pattern ENTITY = Pattern.compile("&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,6});");
     private static final Map<String, String> NAMED = Map.of(
         "amp", "&", "quot", "\"", "apos", "'", "lt", "<", "gt", ">", "nbsp", " ");
@@ -40,7 +42,7 @@ public final class LinkPageParts {
         String name = null;
         String base = null;
         var icons = new ArrayList<String>();
-        for (int at = 0; at < html.length();) {
+        for (int at = html.startsWith("\ufeff") ? 1 : 0; at < html.length();) {
             int start = html.indexOf('<', at);
             if (start < 0 || !html.substring(at, start).isBlank()) {
                 break;
@@ -80,25 +82,26 @@ public final class LinkPageParts {
                 at = close + 1;
                 continue;
             }
-            Map<String, String> attributes = attributes(tag.substring(tagNameEnd));
             switch (tagName) {
                 case "meta" -> {
-                    String property = attributes.getOrDefault("property", attributes.getOrDefault("name", ""));
+                    Map<String, String> attributes = attributes(tag, tagNameEnd, META_ATTRIBUTES);
+                    String property = decodeEntities(attributes.getOrDefault("property", attributes.getOrDefault("name", "")));
                     String content = attributes.get("content");
                     if (name == null && property.equalsIgnoreCase("og:site_name") && content != null && !content.isBlank()) {
-                        name = content.strip();
+                        name = decodeEntities(content).strip();
                     }
                 }
                 case "base" -> {
                     if (base == null) {
-                        base = attributes.get("href");
+                        base = decoded(attributes(tag, tagNameEnd, BASE_ATTRIBUTES).get("href"));
                     }
                 }
                 case "link" -> {
-                    String rel = attributes.getOrDefault("rel", "").toLowerCase(Locale.ROOT);
+                    Map<String, String> attributes = attributes(tag, tagNameEnd, LINK_ATTRIBUTES);
+                    String rel = decodeEntities(attributes.getOrDefault("rel", "")).toLowerCase(Locale.ROOT);
                     String href = attributes.get("href");
                     if (href != null && List.of(rel.split("\\s+")).contains("icon")) {
-                        icons.add(href);
+                        icons.add(decodeEntities(href));
                     }
                 }
                 default -> {
@@ -144,16 +147,66 @@ public final class LinkPageParts {
     }
 
 
-    private static Map<String, String> attributes(String tag) {
-        Map<String, String> result = new HashMap<>();
-        Matcher attribute = ATTRIBUTE.matcher(tag);
-        while (attribute.find()) {
-            String key = attribute.group(1).toLowerCase(Locale.ROOT);
-            String value = attribute.group(2) != null
-                ? attribute.group(2) : attribute.group(3) != null ? attribute.group(3) : attribute.group(4);
-            result.putIfAbsent(key, decodeEntities(value));
+    /** 태그의 관심 속성만 읽는다. 값 없는 긴 이름과 따옴표 속은 다시 해석하지 않는다. */
+    static Map<String, String> attributes(CharSequence tag, int from, Set<String> wanted) {
+        Map<String, String> result = new LinkedHashMap<>();
+        int maxName = wanted.stream().mapToInt(String::length).max().orElse(0);
+        for (int at = from; at < tag.length();) {
+            int start = at;
+            while (at < tag.length() && attributeName(tag.charAt(at))) {
+                at++;
+            }
+            if (start == at) {
+                at++;
+                continue;
+            }
+            int end = at;
+            at = skipSpace(tag, at);
+            if (at == tag.length() || tag.charAt(at) != '=') {
+                continue;
+            }
+            at = skipSpace(tag, at + 1);
+            if (at == tag.length()) {
+                break;
+            }
+            char quote = tag.charAt(at);
+            boolean quoted = quote == '\'' || quote == '"';
+            int valueStart = quoted ? at + 1 : at;
+            at = valueStart;
+            while (at < tag.length() && (quoted ? tag.charAt(at) != quote
+                : !Character.isWhitespace(tag.charAt(at)) && tag.charAt(at) != '>')) {
+                at++;
+            }
+            if (end - start <= maxName) {
+                String key = tag.subSequence(start, end).toString().toLowerCase(Locale.ROOT);
+                if (wanted.contains(key)) {
+                    result.putIfAbsent(key, tag.subSequence(valueStart, at).toString());
+                }
+            }
+            if (quoted && at < tag.length()) {
+                at++;
+            }
         }
         return result;
+    }
+
+
+    private static boolean attributeName(char character) {
+        return !Character.isWhitespace(character) && character != '=' && character != '/' && character != '<' && character != '>'
+            && character != '\'' && character != '"';
+    }
+
+
+    private static int skipSpace(CharSequence tag, int at) {
+        while (at < tag.length() && Character.isWhitespace(tag.charAt(at))) {
+            at++;
+        }
+        return at;
+    }
+
+
+    private static String decoded(String value) {
+        return value == null ? null : decodeEntities(value);
     }
 
 
@@ -229,21 +282,10 @@ public final class LinkPageParts {
 
     /** 길이 상한 안의 태그 하나에서 이름({@code property} 나 {@code name})과 {@code content} 를 읽는다. */
     private static Candidate candidate(String tag) {
-        String name = null;
-        String content = null;
-        Matcher attribute = ATTRIBUTE.matcher(tag);
-        while (attribute.find()) {
-            String key = attribute.group(1).toLowerCase(Locale.ROOT);
-            String value = attribute.group(2) != null
-                ? attribute.group(2)
-                : attribute.group(3) != null ? attribute.group(3) : attribute.group(4);
-            if (("property".equals(key) || "name".equals(key)) && name == null) {
-                name = value.trim().toLowerCase(Locale.ROOT);
-            } else if ("content".equals(key) && content == null) {
-                content = value;
-            }
-        }
-        return new Candidate(name, content);
+        Map<String, String> attributes = attributes(tag, "<meta".length(), META_ATTRIBUTES);
+        String name = attributes.entrySet().stream().filter(entry -> !"content".equals(entry.getKey()))
+            .map(entry -> entry.getValue().trim().toLowerCase(Locale.ROOT)).findFirst().orElse(null);
+        return new Candidate(name, attributes.get("content"));
     }
 
 

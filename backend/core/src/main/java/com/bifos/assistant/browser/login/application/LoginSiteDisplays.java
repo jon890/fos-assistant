@@ -17,29 +17,46 @@ public class LoginSiteDisplays {
 
 
     public String name(String site) {
+        return LoginSites.name(site);
+    }
+
+
+    public String name(String site, String host) {
         if (site == null || site.isBlank()) {
             return site;
         }
+        if (!sameSite(site, host)) {
+            return LoginSites.name(site);
+        }
         try {
-            return displays.findName(site).orElseGet(() -> LoginSites.name(site));
+            return displays.findName(site, host).orElseGet(() -> LoginSites.name(site));
         } catch (DataAccessException unavailable) {
             return LoginSites.name(site);
         }
     }
 
 
-    public LoginSiteDisplay forSite(String site) {
+    public LoginSiteDisplay forSite(String site, String host) {
         if (site == null || site.isBlank()) {
             return new LoginSiteDisplay(site, null);
         }
         String fallback = LoginSites.name(site);
+        if (!sameSite(site, host)) {
+            return new LoginSiteDisplay(fallback, null);
+        }
         try {
             return displays.findById(site)
-                .map(row -> new LoginSiteDisplay(row.displayName() == null ? fallback : row.displayName(), dataUri(row.iconPng())))
+                .map(row -> new LoginSiteDisplay(host.equals(row.nameHost()) && row.displayName() != null ? row.displayName() : fallback,
+                    host.equals(row.iconHost()) ? dataUri(row.iconPng()) : null))
                 .orElseGet(() -> new LoginSiteDisplay(fallback, null));
         } catch (DataAccessException unavailable) {
             return new LoginSiteDisplay(fallback, null);
         }
+    }
+
+
+    private static boolean sameSite(String site, String host) {
+        return LoginSites.site(host).filter(site::equals).isPresent();
     }
 
 

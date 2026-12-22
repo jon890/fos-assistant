@@ -25,11 +25,17 @@ public class BrowserLoginSiteDisplay {
     @Column(name = "display_name", length = 256)
     private String displayName;
 
+    @Column(name = "name_host", length = 253)
+    private String nameHost;
+
     @Column(name = "name_read_at", columnDefinition = "DATETIME(6)")
     private Instant nameReadAt;
 
     @Column(name = "icon_png", length = 24576)
     private byte[] iconPng;
+
+    @Column(name = "icon_host", length = 253)
+    private String iconHost;
 
     @Column(name = "icon_read_at", columnDefinition = "DATETIME(6)")
     private Instant iconReadAt;
