@@ -229,6 +229,12 @@ test("카드로 넣지 못하는 화면이면 「화면 열기」 로 원격 화
   const screen = page.getByTestId("login-card-screen");
   await expect(screen).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
+  // 접으면 초점은 다시 그려진 「화면 열기」 로 돌아간다
+  await page.keyboard.press("Escape");
+  await expect(screen).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "화면 열기" })).toBeFocused();
+  await card.getByRole("button", { name: "화면 열기" }).click();
+  await expect(screen).toBeVisible();
   await screen.getByRole("button", { name: "다 했어요" }).click();
   await expect(page.getByTestId("simple-auth-card")).toHaveCount(0);
   expect(closes).toEqual([{ outcome: "DONE" }]);

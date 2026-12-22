@@ -353,7 +353,8 @@ test("넘겨받은 화면의 「그만할래요」 는 서버를 부르지 않�
   await expect(screen).toHaveCount(0);
   await expect(card.getByLabel("아이디")).toBeVisible();
   await expect(card.getByLabel("비밀번호")).toBeVisible();
-  await expect(card.getByRole("button", { name: "화면 열기" })).toBeVisible();
+  // 접으면 초점은 다시 그려진 「화면 열기」 로 돌아간다
+  await expect(card.getByRole("button", { name: "화면 열기" })).toBeFocused();
   expect(closes).toEqual([]);
   expect(dones).toEqual([]);
 

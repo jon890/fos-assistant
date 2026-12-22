@@ -186,6 +186,17 @@ export function FootLink({ className, ...props }: ComponentProps<"button">) {
   );
 }
 
+/**
+ * 카드 안에서 연 원격 화면을 접은 뒤, 초점이 갈 곳을 잃었으면 다시 그려진 「화면 열기」 로 돌린다. 열 때 누른 단추는 화면이 열리며
+ * 사라져 `ScreenStage` 가 기억할 수 없다.
+ */
+export function focusScreenOpen(card: HTMLElement | null) {
+  window.requestAnimationFrame(() => {
+    if (document.activeElement !== document.body) return;
+    card?.querySelector<HTMLElement>("[data-screen-open]")?.focus();
+  });
+}
+
 /** 「또는」 처럼 가운데 글을 둔 나눔 줄이다. */
 export function Divider({ children }: { children: ReactNode }) {
   return (
