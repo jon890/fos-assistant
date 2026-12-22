@@ -294,6 +294,20 @@ html[data-keyboard="open"] [data-tab-bar] {
 }
 
 /* 넘겨받은 화면과 보기 화면이 휴대폰 화면 전체를 덮는 동안 키보드가 올라오면 덮개를 보이는 화면에 맞춘다. 얇은 줄이 키보드 위에 남고 원격 화면 칸이 줄어든다. */
+/*
+ * 넘겨받은 화면과 보기 화면은 1024px 이상에서 창 오른쪽에 붙는다. 폭은 창의 절반을 넘고, 대화는 그만큼 왼쪽으로 비켜
+ * 입력창을 계속 쓴다(components/browser/screen-stage.tsx).
+ */
+:root {
+  --screen-side-width: 55vw;
+}
+
+@media (width >= 1024px) {
+  body:has([data-screen-side]) [data-chat-root] {
+    padding-right: var(--screen-side-width);
+  }
+}
+
 /* 아이폰은 키보드가 올라와도 fixed 덮개가 줄지 않는다. 값은 components/shell/use-keyboard-viewport.ts 가, 꼴은 components/browser/screen-stage.tsx 가 둔다(docs/features/browser/handoff-screen/design.md). */
 @media (width < 1024px) {
   html[data-keyboard="open"] [data-screen-stage] {

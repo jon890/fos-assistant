@@ -466,12 +466,7 @@ export function LoginScreen({
 }) {
   const [left, right] = stageActions({ kind: "login", doneLabel });
   return (
-    <ScreenStage
-      testId="login-card-screen"
-      label={line}
-      onClose={onClose}
-      fullscreen
-    >
+    <ScreenStage testId="login-card-screen" label={line} onClose={onClose}>
       <BrowserScreen
         key={screenKey}
         conversationId={conversationId}

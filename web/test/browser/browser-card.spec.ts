@@ -494,7 +494,7 @@ test("그 답이 본 화면이 다른 작업으로 바뀌면 카드는 그림 �
   );
   await expect(card.getByTestId("browser-card-image")).toHaveCount(0);
   await expect(frame).toBeDisabled();
-  await expect(card.getByTestId("browser-card-screen")).toHaveCount(0);
+  await expect(page.getByTestId("browser-card-screen")).toHaveCount(0);
 });
 
 test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가 쓰는 중이에요: 일 이름」 과 「닫기」, 「직접 할게요」 를 두고, 가져간 뒤에는 「돌려주기」 로 바뀌며, Esc 는 묻지 않고 닫고 일 이름 링크로 간 뒤 뒤로 가기는 앞 대화로 간다 @both", async ({
@@ -556,7 +556,7 @@ test("답 안 브라우저 카드의 보기 화면은 얇은 줄에 「비서가
   const card = page.getByTestId("browser-card");
   await expect(card.getByTestId("browser-card-image")).toBeVisible();
   await card.getByTestId("browser-card-frame").click();
-  const screen = card.getByTestId("browser-card-screen");
+  const screen = page.getByTestId("browser-card-screen");
   await expect(screen).toBeVisible();
   await fake.push([
     ["frame", { data: SCREEN_FRAME, width: 400, height: 600 }],
@@ -665,7 +665,7 @@ test("답 안 브라우저 카드의 보기 화면도 한 줄 아래에 지금 �
   const card = page.getByTestId("browser-card");
   await expect(card.getByTestId("browser-card-image")).toBeVisible();
   await card.getByTestId("browser-card-frame").click();
-  const screen = card.getByTestId("browser-card-screen");
+  const screen = page.getByTestId("browser-card-screen");
   await expect(screen).toBeVisible();
   await fake.push([
     ["frame", { data: SCREEN_FRAME, width: 400, height: 600 }],
@@ -773,7 +773,7 @@ test("보기 화면의 한 줄과 단추는 owner 사건을 따라 바뀌고, �
   await page.goto(`/chat/${conversationId}`);
   const browserCard = page.getByTestId("browser-card");
   await browserCard.getByTestId("browser-card-frame").click();
-  const screen = browserCard.getByTestId("browser-card-screen");
+  const screen = page.getByTestId("browser-card-screen");
   await expect(screen).toBeVisible();
   const image = screen.getByRole("img", { name: "내 브라우저 화면" });
   const line = screen.getByTestId("screen-bar-line");

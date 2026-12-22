@@ -1,0 +1,231 @@
+import { expect, test } from "./fixtures.ts";
+import { FRAME, fakeScreen, type Input } from "./fake-screen.ts";
+import type {
+  Locator,
+  Page,
+  Route,
+} from "../../node_modules/@playwright/test/index.js";
+
+const HANDOFF = {
+  handoffId: "0190f5b4-0000-7000-8000-0000000000cc",
+  connectorId: "naver-shopping",
+  connectorTitle: "네이버 쇼핑",
+  need: "DEVICE_CHECK",
+  tab: "ABCDEF0123456789",
+  createdAt: "2026-11-10T00:00:00Z",
+};
+
+/** 대화의 넘기기 읽기를 대역한다. 도는 답의 실행 번호를 붙여 카드가 그 답 줄 안에 그려지게 한다. */
+async function routeLiveHandoff(page: Page) {
+  await page.route(
+    "**/api/chat/conversations/*/handoffs",
+    async (route: Route) => {
+      const conversation = new URL(route.request().url()).pathname.replace(
+        /\/handoffs$/,
+        "",
+      );
+      const running = (await (
+        await page.request.get(`${conversation}/running`)
+      ).json()) as { executionId?: number };
+      return route.fulfill({
+        json: [{ ...HANDOFF, originExecutionId: running.executionId }],
+      });
+    },
+  );
+}
+
+/** 새 대화를 만들고 답 하나를 저장한 뒤 넘기기 하나를 대역한다. 새로 고친 대화의 카드다. */
+async function openSavedConversation(page: Page) {
+  const created = await page.request.post("/api/chat", {
+    data: { text: `옆 화면 ${Date.now()}`, agentCode: "browser" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const { conversationId } = (await created.json()) as {
+    conversationId: string;
+  };
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route: Route) => route.fulfill({ json: [HANDOFF] }),
+  );
+  await page.goto(`/chat/${conversationId}`);
+  return conversationId;
+}
+
+async function openScreen(page: Page) {
+  await page
+    .getByTestId("handoff-card")
+    .getByRole("button", { name: "화면 열기" })
+    .click();
+  const screen = page.getByTestId("handoff-screen");
+  await expect(screen).toBeVisible();
+  return screen;
+}
+
+/** 휴대폰은 창 전체, 데스크톱은 창 오른쪽에 붙어 폭의 절반을 넘는지 본다. */
+async function expectPlaced(page: Page, screen: Locator, project: string) {
+  const viewport = page.viewportSize()!;
+  await expect(async () => {
+    const box = (await screen.boundingBox())!;
+    expect(box.y).toBe(0);
+    expect(box.height).toBe(viewport.height);
+    expect(box.x + box.width).toBe(viewport.width);
+    if (project === "mobile") expect(box.x).toBe(0);
+    else {
+      expect(box.width).toBeGreaterThan(viewport.width / 2);
+      expect(box.width).toBeLessThan(viewport.width);
+    }
+  }).toPass();
+}
+
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("방금 도착한 답의 카드에서 연 화면은 답 줄에 갇히지 않고 데스크톱은 오른쪽 절반 넘게, 휴대폰은 전체를 덮는다 @both", async ({
+  page,
+  hermes,
+}, testInfo) => {
+  // 움직임 줄이기에서는 답 줄의 움직임이 transform 을 남기지 않아 갇히지 않는다.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await fakeScreen(page);
+  await routeLiveHandoff(page);
+  await hermes.holdNextRun();
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "메시지" }).fill("방금 도착한 답");
+  await page.getByRole("button", { name: "보내기" }).click();
+  await hermes.waitForHeldRun();
+  // 넘기기 읽기는 대화에 들어갈 때 일어난다. 실행 번호가 생긴 뒤 다시 들어가면 카드가 도는 답 줄 안에 그려진다.
+  await page.reload();
+  await expect(
+    page.getByTestId("pending-assistant").getByTestId("handoff-card"),
+  ).toBeVisible();
+
+  const screen = await openScreen(page);
+  await expectPlaced(page, screen, testInfo.project.name);
+  await hermes.releaseHeldRun();
+});
+
+test("새로 고친 대화의 카드에서 연 화면도 같은 자리에 열린다 @both", async ({
+  page,
+}, testInfo) => {
+  await fakeScreen(page);
+  await openSavedConversation(page);
+  const screen = await openScreen(page);
+  await expectPlaced(page, screen, testInfo.project.name);
+});
+
+test("데스크톱은 화면 옆에서 입력창을 쓰고, 「전체 화면」 을 오가도 원격 화면을 새로 열지 않으며 Esc 는 화면만 접는다", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  const views: string[] = [];
+  await page.route("**/handoffs/*/view", (route: Route) => {
+    views.push((route.request().postDataJSON() as { state: string }).state);
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/chat/conversations/*/handoffs", (route: Route) =>
+    route.fulfill({ json: [{ ...HANDOFF, need: "PAYMENT_AUTH" }] }),
+  );
+  const created = await page.request.post("/api/chat", {
+    data: { text: `결제 화면 ${Date.now()}`, agentCode: "browser" },
+  });
+  const { conversationId } = (await created.json()) as {
+    conversationId: string;
+  };
+  await page.goto(`/chat/${conversationId}`);
+  const screen = await openScreen(page);
+  await fake.push([["frame", { data: FRAME, width: 400, height: 600 }]]);
+  const image = screen.getByRole("img", { name: "내 브라우저 화면" });
+  await expect(image).toBeVisible();
+  await expectPlaced(page, screen, "desktop");
+
+  // 화면 왼쪽의 입력창을 계속 쓴다
+  const composer = page.getByRole("textbox", { name: "메시지" });
+  await composer.fill("옆에서 쓰는 글");
+  const panel = (await screen.boundingBox())!;
+  // 전역 전환 규칙 때문에 비켜서는 여백은 잠깐 뒤에 자리를 잡는다
+  await expect(async () => {
+    const input = (await composer.boundingBox())!;
+    expect(input.x + input.width).toBeLessThanOrEqual(panel.x);
+  }).toPass();
+
+  const toggle = screen.getByRole("button", { name: "전체 화면" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(async () => {
+    expect((await screen.boundingBox())!.x).toBe(0);
+  }).toPass();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expectPlaced(page, screen, "desktop");
+  await expect(composer).toHaveValue("옆에서 쓰는 글");
+  expect(await fake.opens()).toHaveLength(1);
+  expect(views).toEqual(["OPENED"]);
+
+  await composer.focus();
+  await page.keyboard.press("Escape");
+  await expect(screen).toHaveCount(0);
+  await expect.poll(() => views).toEqual(["OPENED", "FOLDED"]);
+});
+
+test("결제 키패드를 누른 자리는 오른쪽 화면과 전체 화면에서 같은 원격 좌표로 간다", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  await openSavedConversation(page);
+  const screen = await openScreen(page);
+  await fake.push([["frame", { data: FRAME, width: 400, height: 600 }]]);
+  const image = screen.getByRole("img", { name: "내 브라우저 화면" });
+  await expect(image).toBeVisible();
+
+  /** 그림 안 여백을 뺀 4:6 상자의 (25%, 75%) 자리를 누르고 보낸 좌표를 본다. */
+  async function press() {
+    const box = (await image.boundingBox())!;
+    const scale = Math.min(box.width / 4, box.height / 6);
+    const width = 4 * scale;
+    const height = 6 * scale;
+    const sent = fake.inputs.length;
+    await page.mouse.click(
+      box.x + (box.width - width) / 2 + width * 0.25,
+      box.y + (box.height - height) / 2 + height * 0.75,
+    );
+    await expect
+      .poll(() => fake.inputs.slice(sent).filter(isDown).length)
+      .toBe(1);
+    const down = fake.inputs.slice(sent).find(isDown) as Input & {
+      x: number;
+      y: number;
+    };
+    expect(down.x).toBeCloseTo(0.25, 1);
+    expect(down.y).toBeCloseTo(0.75, 1);
+  }
+
+  await press();
+  await screen.getByRole("button", { name: "전체 화면" }).click();
+  await press();
+});
+
+function isDown(input: Input) {
+  return input.type === "mouse" && input.action === "down";
+}
+
+test("오른쪽 화면과 작업 과정 패널은 한 번에 하나만 보인다", async ({
+  page,
+}) => {
+  await fakeScreen(page);
+  await openSavedConversation(page);
+  const block = page
+    .locator('[data-testid="activity-block"][data-mode="saved"]')
+    .last();
+  await block.getByTestId("activity-toggle").click();
+  await block.getByTestId("activity-open-panel").click();
+  const activity = page.getByTestId("activity-panel");
+  await expect(activity).toBeVisible();
+
+  const screen = await openScreen(page);
+  await expect(activity).toHaveCount(0);
+
+  await block.getByTestId("activity-open-panel").click();
+  await expect(activity).toBeVisible();
+  await expect(screen).toHaveCount(0);
+});
