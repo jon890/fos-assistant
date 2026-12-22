@@ -3757,6 +3757,122 @@ test(
 );
 
 test(
+  "사이트 메뉴의 송금 분류 제목은 이체 화면으로 보지 않아 주문 상세를 열 수 있고, 이체 화면의 송금 제목은 그대로 잠근다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const page = await browser.newPage({ offline: true });
+      await page.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: "<h1>합성 내역</h1>",
+        }),
+      );
+      await page.goto("https://shop.example.org/history");
+      const read = async (markup: string) => {
+        await page.setContent(markup);
+        return (await page.evaluate(pageExpression())) as {
+          payment_screen: boolean;
+          elements: { effect: string; label: string }[];
+        };
+      };
+      const detail = '<a href="/history/detail">주문 상세 보기</a>';
+      const header =
+        '<header><h1><a href="/history?all=1">결제</a></h1></header>';
+      const menu = (transfer: string, extra = "") =>
+        `<div><div><h3>쇼핑</h3><ul><li><a href="/shop">쇼핑 홈</a></li></ul></div>
+          <div>${transfer}</div>
+          <div><h3>카드</h3><ul><li><a href="/card">카드 안내</a></li></ul></div>${extra}</div>`;
+      const category =
+        '<h3>송금</h3><ul><li><a href="/send">송금</a></li></ul>';
+
+      const banner = '<div><iframe title="광고"></iframe></div>';
+      const history = await read(header + detail + menu(category, banner));
+      assert.equal(history.payment_screen, false);
+      assert.match(
+        String(
+          history.elements.find((row) => row.label === "주문 상세 보기")
+            ?.effect,
+        ),
+        /^link:/,
+      );
+
+      for (const [name, markup] of [
+        ["제목 하나뿐인 송금 화면", `<div>${category}</div>`],
+        [
+          "목록이 없는 송금 제목",
+          menu('<h3>송금</h3><a href="/send">송금</a>'),
+        ],
+        ["금액 칸이 있는 덩어리", menu(category, '<input aria-label="금액">')],
+        [
+          "제목이 든 칸에 끼운 화면",
+          menu(category + '<iframe title="송금"></iframe>'),
+        ],
+        ["단추가 있는 덩어리", menu(category, "<button>다음</button>")],
+        ["확인 링크가 있는 덩어리", menu(category, '<a href="/ok">확인</a>')],
+        [
+          "스크립트로 움직이는 링크",
+          menu('<h3>송금</h3><ul><li><a href="#">송금</a></li></ul>'),
+        ],
+        [
+          "대화 상자 안의 메뉴",
+          `<div role="dialog" aria-label="안내">${menu(category)}</div>`,
+        ],
+        ["이체 확인 제목", menu(category) + "<h2>송금 확인</h2>"],
+        [
+          "메뉴 옆에 송금 양식이 있는 화면",
+          menu(category) +
+            '<section><h2>송금</h2><input aria-label="금액"><button>보내기</button></section>',
+        ],
+        [
+          "메뉴 옆에 받는 사람을 묻는 화면",
+          menu(category) +
+            "<section><h2>홍길동님께 보낼까요?</h2><button>확인</button></section>",
+        ],
+        [
+          "role=button 만 있는 덩어리",
+          menu(category, '<div role="button">다음</div>'),
+        ],
+        [
+          "onclick 만 있는 덩어리",
+          menu(category, '<span onclick="return false">다음</span>'),
+        ],
+        [
+          "onclick 이 붙은 링크",
+          menu(category, '<a href="/next" onclick="return false">다음</a>'),
+        ],
+        [
+          "다른 칸의 iframe 안에 있는 이체 화면",
+          menu(
+            category,
+            '<div><iframe srcdoc="<h2>송금 확인</h2><button>확인</button>"></iframe></div>',
+          ),
+        ],
+        [
+          "메뉴 밖의 shadow DOM 안에 있는 이체 화면",
+          menu(category) +
+            '<div><template shadowrootmode="open"><h2>송금 확인</h2><button>확인</button></template></div>',
+        ],
+      ]) {
+        const sheet = await read(header + detail + markup);
+        assert.equal(sheet.payment_screen, true, name);
+        assert.equal(
+          sheet.elements.find((row) => row.label === "주문 상세 보기")?.effect,
+          "locked",
+          name,
+        );
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
+test(
   "결제 링크 안팎을 단추처럼 꾸민 요소는 사람 몫으로 두고, 주문서 신호가 하나라도 있으면 메뉴로 보지 않고 화면을 잠근다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {

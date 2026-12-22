@@ -330,14 +330,82 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     protectKeypad(overlay);
   }
   // 주소가 바뀌지 않는 주문서와 이체 확인 창도 매 조작 직전에 다시 본다.
-  const headings = Array.from(
+  const headingRows = Array.from(
     document.querySelectorAll(
       "h1,h2,h3,legend,[role=heading],[role=group][aria-label],fieldset[aria-label],[role=dialog][aria-label],[role=alertdialog][aria-label],dialog[aria-label]",
     ),
   )
     .filter(visible)
-    .map((el) => clip(el.getAttribute("aria-label") || el.innerText));
-  const transferArea = headings.some((heading) => {
+    .map((el) => ({
+      name: clip(el.getAttribute("aria-label") || el.innerText),
+      el,
+    }));
+  const headings = headingRows.map((row) => row.name);
+  // 제목 목록은 shadow DOM 과 끼운 화면 안을 보지 않는다. 그 안에 이체 문구가 있으면 메뉴 제목도 이체 화면의 신호로 남긴다
+  const transferInside = () => {
+    const roots = [document];
+    for (let index = 0; index < roots.length; index++) {
+      const root = roots[index];
+      if (index > 0) {
+        const text = root.body
+          ? root.body.innerText
+          : Array.from(root.children)
+              .filter((child) => !child.matches("style,script"))
+              .map((child) => child.innerText)
+              .join("\n");
+        if (/이체|송금|보낼까요|보내시겠|transfer/i.test(text || ""))
+          return true;
+      }
+      for (const el of root.querySelectorAll("*")) {
+        if (el.shadowRoot) roots.push(el.shadowRoot);
+        if (!el.matches("iframe,frame")) continue;
+        try {
+          if (el.contentDocument) roots.push(el.contentDocument);
+        } catch {
+          // 다른 출처의 화면은 읽을 수 없다. 그 안의 요소는 읽기 목록에도 나오지 않는다
+        }
+      }
+    }
+    return false;
+  };
+  // 사이트 메뉴의 분류 제목이다. 바로 아래가 링크 목록이고, 제목이 셋 이상 모인 덩어리에 웹 주소로 가는 링크만 있으며 입력 칸과 단추,
+  // 확정 이름의 링크가 없어야 한다. 하나라도 어긋나면 이체 화면의 제목으로 본다
+  const siteMenuHeading = ({ el, name }) => {
+    if (!/^(?:이체|송금)$/.test(name.replace(/\s/g, ""))) return false;
+    if (el.closest("form,dialog,[role=dialog],[role=alertdialog]"))
+      return false;
+    const list = el.nextElementSibling;
+    if (!list?.matches("ul,ol") || !list.querySelector("a[href]")) return false;
+    // 메뉴의 다른 칸에 있는 광고는 두고, 제목이 든 칸 안의 끼운 화면만 이체 화면의 일부로 본다
+    if (el.parentElement?.querySelector("iframe")) return false;
+    for (
+      let area = el.parentElement;
+      area && area !== document.body;
+      area = area.parentElement
+    ) {
+      if (
+        area.querySelector(
+          keySelector +
+            ",input,select,textarea,form,[onclick],[role=link],[role=tab],[role=textbox],[contenteditable]",
+        ) ||
+        Array.from(area.querySelectorAll("a")).some(
+          (link) =>
+            !/^https?:$/.test(link.protocol) ||
+            /^\s*(?:#|$)/.test(link.getAttribute("href") || "") ||
+            /^(?:보내기|확인|확인하기|예|confirm)$/i.test(
+              labelOf(link, kindOf(link)).replace(/\s/g, ""),
+            ),
+        )
+      )
+        return false;
+      if (area.querySelectorAll("h1,h2,h3").length >= 3)
+        return !transferInside();
+    }
+    return false;
+  };
+  const transferArea = headingRows.some((row) => {
+    if (siteMenuHeading(row)) return false;
+    const heading = row.name;
     const name = heading.replace(/\s/g, "").replace(/\?$/, "");
     if (
       /^(?:최종)?(?:계좌)?(?:이체|송금)(?:하기|확인|확정|내용확인|정보확인|금액확인)?$/.test(
