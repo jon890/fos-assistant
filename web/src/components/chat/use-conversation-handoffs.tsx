@@ -154,16 +154,20 @@ export function useConversationHandoffs({
     [conversationId, foldWatch, resetWatch, screen],
   );
 
-  /** 화면만 접고 넘기기는 열린 채 둔다. 닫은 것으로 기억하고 초점을 그 카드의 「화면 열기」 로 돌린다 */
+  /**
+   * 화면만 접고 넘기기는 열린 채 둔다. 닫은 것으로 기억하고, 초점이 갈 곳을 잃었으면 그 카드의 「화면 열기」 로 돌린다.
+   * 다른 패널이나 화면이 자리를 가져가 접힐 때는 초점이 그쪽에 있으므로 옮기지 않는다.
+   */
   const closeScreen = useCallback(
     (handoffId: string) => {
       foldWatch(handoffId);
       setScreen((current) => (current === handoffId ? null : current));
-      window.requestAnimationFrame(() =>
+      window.requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
         document
           .querySelector<HTMLElement>(`[data-handoff-open="${handoffId}"]`)
-          ?.focus(),
-      );
+          ?.focus();
+      });
     },
     [foldWatch],
   );

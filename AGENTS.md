@@ -14,6 +14,7 @@ Hermes Agent 를 Agent Runtime 으로 두고 이 저장소는 Control Plane 과 
 | [`contracts/README.md`](contracts/README.md) | Control Plane API 의 계약. API 의 경로와 요청, 응답을 바꿀 때 코드보다 먼저 고친다 |
 | [`docs/adr/INDEX.md`](docs/adr/INDEX.md) | 되돌리기 어려운 결정과 그 근거 |
 | [`docs/code-rules/INDEX.md`](docs/code-rules/INDEX.md) | 코드 규칙의 고정 번호, 까닭과 예외, 연결한 검사 |
+| [`docs/code-review.md`](docs/code-review.md) | PR 을 리뷰하거나 리뷰 지적의 등급을 정할 때 |
 | [`docs/glossary.md`](docs/glossary.md) | 쓰는 말과 쓰지 않는 말을 고를 때 |
 | [`backend/AGENTS.md`](backend/AGENTS.md) | Control Plane 을 고칠 때 |
 | [`web/AGENTS.md`](web/AGENTS.md) | 화면을 고칠 때 |
@@ -126,48 +127,7 @@ PR 은 관심사 하나만 담고 층(backend 다음 web 연동)으로 나눈다
 
 ## Code Review Rules
 
-<!-- orch-fragment: code-review begin -->
-변경 사항을 검토하고 Codex 배지 P0~P3 에 해당하는 지적을 모두 보고한다. P0·P1·P2 는 머지를 막고 P3 은 개선을 권장한다.
-
-| 등급 | 뜻 |
-| --- | --- |
-| P0 | 비밀값이 이미 노출되거나 운영 데이터가 넓게 손실되는 등 즉시 조치해야 할 결함 |
-| P1 | 주요 흐름이 실패하거나 권한 경계가 깨지거나, 운영 서비스가 중단되거나 되돌릴 수 없는 운영 쓰기가 일어나거나, 공개 저장소에 비공개 운영 정보(호스트, 내부 경로, 계정 이름)가 들어가는 등 영향이 큰 결함 |
-| P2 | 특정 조건에서 잘못된 결과가 나오거나 중요한 회귀를 검사가 잡지 못하는 등 머지 전에 고쳐야 할 결함 |
-| P3 | 가독성, 유지보수 편의, 선택할 수 있는 개선 제안 |
-
-각 지적에는 파일과 줄 번호, 실패하는 상황, 고칠 방향을 한국어로 쓴다. 개선 제안은 실패 상황 대신 무엇이 나아지는지 적는다.
-
-Codex 배지를 달지 못하는 리뷰어는 지적 첫 줄을 등급 표시로 시작한다. 표시는 `🔴 **P0**`, `🟠 **P1**`, `🟡 **P2**`, `🔵 **P3**` 이다.
-<!-- orch-fragment: code-review end -->
-
-### 특히 볼 것
-
-- 공개 저장소에 들어간 비공개 운영 정보(위 등급 표의 P1)는 파일과 줄, 정보 종류만 적어 보고한다. 리뷰 본문과 댓글에 그 값을 옮기지 않는다. 리뷰도 공개된다.
-- 자동 검사(ArchUnit, Checkstyle, oxlint, 테스트, 스크립트)가 이미 막는 규칙은 다시 지적하지 않는다. 규칙 문서의 `## 리뷰가 보는 것` 절이 도구가 보지 못하는 부분을 가리킨다. 지적에 걸린 규칙이 있으면 문제 설명 앞에 `[rule-N]` 을 단다.
-- 규칙의 까닭과 예외는 [`docs/code-rules/INDEX.md`](docs/code-rules/INDEX.md) 에서 찾는다. 리뷰에서 특히 볼 규칙은 아래와 같다.
-
-| 검토 대상 | 규칙 |
-| --- | --- |
-| 기존 위반과 기준 갱신 | rule-34, rule-45 |
-| 공개 정보와 권한 | rule-46, rule-47, rule-48, rule-49 |
-| 스키마와 MySQL 쿼리 | rule-50, rule-51 |
-| 용어·주석·문서 수명과 버전 표기 | rule-52, rule-53, rule-91 |
-| 서버 HTTP와 테스트 설정 | rule-54 |
-| 브라우저 API 경계 | rule-55 |
-| 테마·외부 본문·화면 문구 | rule-56, rule-57, rule-58 |
-| Node import와 브라우저 테스트 | rule-59, rule-60, rule-61, rule-62 |
-| Hermes 변경과 호환성 | rule-63, rule-64, rule-65, rule-66, rule-67 |
-| 동시 갱신과 입력 수명 | rule-68, rule-69 |
-| 하위 기능과 admin의 경계, dto와 도우미의 소속 | rule-84 |
-
-- 실제 회귀는 이렇게 확인한다. fake Hermes 의 실제 응답 모양은 rule-64, 요청 경합과 오래된 엔티티 덮어쓰기는 rule-68, 레이아웃 이동과 입력창 재생성은 rule-69, 타이밍에 기대는 테스트는 rule-60 을 본다. 문서와 구현의 차이와 ADR 대체 표시는 rule-53 에 연결한다.
-- 새 `CREATE TABLE` 은 본체와 1:N 관계이거나, 바뀌지 않아야 하는 감사 기록이거나, 본체와 수명이 다른지 본다. 단순한 1:1 값이면 본체 컬럼과 전용 `UPDATE` 로 처리해야 한다. 기준은 [`backend/docs/data-schema.md`](backend/docs/data-schema.md) 의 「테이블을 추가하는 기준」 이 갖는다.
-- 새 판단용 enum 이나 판단 분류 컬럼은 Control Plane 의 안전 판정에 필요한지 본다. 나머지 판단은 모델 출력의 자유 칸이나 JSON 으로 받는다. 기준은 [`docs/code-architecture.md`](docs/code-architecture.md) 의 「모델 판단을 구조로 정하는 범위」 가 갖는다.
-- 새 사이트별 분기 코드(도메인 목록, 사이트별 셀렉터, 사이트 이름 조건)는 플러그인 안이라도 지적한다. 화면이나 응답을 모델에 주어 판단하게 하고 사이트 요령은 작업 지식 playbook 에 적어야 한다. 안전 경계에 쓰는 목록은 예외다. 안전 경계와 기준은 같은 절이 갖는다.
-- 서버가 모델 판단을 대신하거나 덮어쓰는 새 코드와, 모델이 읽은 글을 화면이 고정 문구로 가리는 새 코드를 지적한다. 기준과 예외는 같은 절이 갖는다.
-- 테이블과 판단 구조, 사이트별 분기, 모델 판단 대신하기와 고정 문구의 지침 위반은 P3 을 기본으로 하고, 실제 결함의 영향이 있으면 등급 표에 따라 올린다.
-- 지적하지 않는 것: 이번 diff 가 만들지 않은 가정 위의 결함(앞으로 그런 코드가 생기면 문제가 된다는 지적), 동작에 영향이 없는 표기 정렬, `docs/` 의 측정 기록에 적힌 실제 모델 이름.
+코드를 리뷰할 때는 먼저 [코드 리뷰 기준](docs/code-review.md) 을 끝까지 읽고 그 등급과 기준을 따른다.
 
 ## 커밋
 
