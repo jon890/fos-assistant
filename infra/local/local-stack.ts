@@ -98,6 +98,7 @@ import {
   usesSubscription,
   watchAlive,
   watchRoute,
+  type ConfigChange,
   type RouteOptions,
   type RoutePaths,
 } from "./provider-route.ts";
@@ -1320,15 +1321,25 @@ if answer.get("refused"):
  * 맥에서 이름을 바꿔 쓰면 컨테이너가 그 파일을 길게는 1초 동안 보지 못한다(2026-12-20 실측). 그 틈에 도는 실행과
  * 대시보드는 설정이 없는 것으로 본다. 컨테이너 안에서 바꾸면 그 틈이 사실상 없다.
  */
-const CONFIG_WRITE = `
+export const CONFIG_WRITE = `
 import json, os, sys
-for name, text in json.load(sys.stdin).items():
-    path = os.path.join("/opt/data", name)
+call = json.load(sys.stdin)
+changed = []
+for name, change in call["files"].items():
+    path = os.path.join(call["root"], name)
     draft = path + ".route"
-    with open(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
-        file.write(text)
+    with open(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as file:
+        file.write(change["to"].encode())
     os.chmod(draft, os.stat(path).st_mode & 0o777)
-    os.replace(draft, path)
+    with open(path, "rb") as file:
+        same = file.read() == change["from"].encode()
+    if same:
+        os.replace(draft, path)
+    else:
+        os.remove(draft)
+        changed.append(name)
+if changed:
+    sys.exit("맞추는 사이 바뀐 설정이 있어 다음 주기에 다시 한다: " + ", ".join(changed))
 `;
 
 /** Hermes 컨테이너 안에서 파일 주인의 계정으로 Python 을 돌린다. 입력은 표준 입력으로만 넘기고, 실패하면 오류의 마지막 줄만 알린다. */
@@ -1361,8 +1372,11 @@ export const ROUTE_WRITERS = {
       method,
       body,
     }),
-  writeConfigs: (texts: Record<string, string>) =>
-    hermesPython("Hermes 기본 모델을 바꾸지 못했다", CONFIG_WRITE, texts),
+  writeConfigs: (files: Record<string, ConfigChange>) =>
+    hermesPython("Hermes 기본 모델을 바꾸지 못했다", CONFIG_WRITE, {
+      root: "/opt/data",
+      files,
+    }),
 };
 
 const ROUTE_OPTIONS: RouteOptions = {

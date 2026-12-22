@@ -345,8 +345,15 @@ function writeRoute(paths: RoutePaths, state: RouteState): void {
   renameSync(draft, file);
 }
 
-/** Hermes 설정 파일들을 바꾼다. 이름은 Hermes 집 기준의 상대 경로다. */
-export type ConfigWriter = (texts: Record<string, string>) => void;
+/** 읽은 글과 바꿀 글이다. */
+export type ConfigChange = { from: string; to: string };
+
+/**
+ * Hermes 설정 파일들을 바꾼다. 이름은 Hermes 집 기준의 상대 경로다.
+ * 대시보드도 같은 파일에 도구와 플러그인 설정을 쓰고, 함께 쓸 잠금이 Hermes 에 없다. 그래서 지금 내용이 `from` 과 같을 때만 바꾸고,
+ * 다른 파일이 있으면 그 파일은 두고 예외를 낸다. 다음 주기에 새 내용으로 다시 정한다.
+ */
+export type ConfigWriter = (changes: Record<string, ConfigChange>) => void;
 
 /** Hermes root 와 profile 의 설정 파일이다. 첫 칸이 root 다. */
 function configFiles(hermesHome: string): string[] {
@@ -375,7 +382,7 @@ export function routeConfigs(
   write: ConfigWriter,
 ): void {
   const kept: Record<string, Replaced> = {};
-  const texts: Record<string, string> = {};
+  const texts: Record<string, ConfigChange> = {};
   for (const name of configFiles(hermesHome)) {
     const text = readFileSync(join(hermesHome, name), "utf-8");
     const current = readModelSection(text);
@@ -388,7 +395,7 @@ export function routeConfigs(
     );
     if (routed.replaced) kept[name] = routed.replaced;
     if (same(routed.model, current)) continue;
-    texts[name] = withModelSection(text, routed.model);
+    texts[name] = { from: text, to: withModelSection(text, routed.model) };
   }
   state.files = { ...state.files, ...kept };
   save();

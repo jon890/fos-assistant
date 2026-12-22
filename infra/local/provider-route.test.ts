@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -11,7 +12,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { LOCAL_MODEL_TIERS, withRootModel } from "./local-stack.ts";
+import {
+  CONFIG_WRITE,
+  LOCAL_MODEL_TIERS,
+  withRootModel,
+} from "./local-stack.ts";
 import {
   LOCAL_PROVIDERS,
   describeRoute,
@@ -170,6 +175,8 @@ function slot(t: TestContext, profiles: string[]) {
     refusals: 0,
     /** 단계표를 읽은 바로 뒤에 부른다. 그 사이 관리자가 저장한 것을 흉내 낸다. */
     onRead: undefined as (() => void) | undefined,
+    /** 설정 파일을 바꾸기 바로 앞에 부른다. 그 사이 대시보드가 쓴 것을 흉내 낸다. */
+    onWrite: undefined as (() => void) | undefined,
     enabled: undefined as unknown,
   };
   const judgeCalls: [string, Record<string, string>][] = [];
@@ -259,9 +266,14 @@ function slot(t: TestContext, profiles: string[]) {
       syncRoute(paths, (line) => logs.push(line), {
         defaults,
         judge,
-        writeConfigs: (texts) => {
-          for (const [name, text] of Object.entries(texts))
-            writeFileSync(join(paths.hermesHome, name), text);
+        // 컨테이너 안에서 도는 실제 스크립트를 임시 폴더에 돌린다
+        writeConfigs: (files) => {
+          server.onWrite?.();
+          const result = spawnSync("python3", ["-c", CONFIG_WRITE], {
+            input: JSON.stringify({ root: paths.hermesHome, files }),
+            encoding: "utf-8",
+          });
+          if (result.status !== 0) throw new Error(result.stderr);
         },
         request,
         admin: () => "admin",
@@ -518,6 +530,29 @@ test("맞추는 사이 관리자가 단계표를 바꾸면 덮어쓰지 않고, 
   s.auth(pool([{}], [{}]));
   await s.sync();
   assert.deepEqual(s.tierModels(), tiersOf(FIRST));
+});
+
+test("맞추는 사이 대시보드가 설정에 더한 값을 지우지 않고, 다음 주기에 그 위에서 모델만 바꾼다", async (t) => {
+  const s = slot(t, ["local-admin"]);
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  s.auth(pool([limited(inAnHour())], [{}]));
+  const added = `${s.text("local-admin")}mcp_servers:\n  새로: {}\n`;
+  s.server.onWrite = () => {
+    s.server.onWrite = undefined;
+    s.addProfile("local-admin", added);
+  };
+  await assert.rejects(s.sync(), /맞추는 사이 바뀐 설정.*local-admin/);
+  assert.equal(s.text("local-admin"), added);
+  await s.sync();
+  assert.match(s.text("local-admin"), /mcp_servers:\n {2}새로: \{\}/);
+  assert.equal(
+    readModelSection(s.text("local-admin"))?.provider,
+    SECOND.provider,
+  );
+  s.auth(pool([{}], [{}]));
+  await s.sync();
+  assert.equal(s.text("local-admin"), added);
 });
 
 test("Claude 구독은 앞선 공용 계정이 모두 막혔을 때만 쓰는 차례다", () => {
