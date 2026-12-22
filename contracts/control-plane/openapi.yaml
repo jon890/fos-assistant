@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 38.0.0
+  version: 38.1.0
   description: |
+    38.1.0 은 로그인 카드에 표시용 등록 도메인 `markSite`를 선택 칸으로 더했다. 옛 서버 응답이면 웹은 `site`를 쓴다.
     38.0.0 은 대화의 다시 생성 경로는 답을 받지 못한 마지막 질문의 다시 시도만 받으며 이미 답이 있으면 MESSAGE_NOT_LATEST 를 낸다.
     37.0.0 은 브라우저 플러그인이 쓰던 내부 HTTP와 WebSocket 중계 경로를 제거한다.
     36.0.0 은 넘기기 카드의 `closedReason` 에 마친 로그인 `DONE` 과 사람이 그만둔 로그인 `STOPPED` 를 더했다. 새 선택 인자 `includeLoginResults` 가 참일 때만 이 둘을 포함해 최근 50개를 돌려주고, 닫힌 카드의 `siteName` 은 카드를 띄울 때 확인한 사이트의 이름이다.
