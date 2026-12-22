@@ -120,7 +120,7 @@ class BriefingUserGuidesTest {
     void leavesRulesWithoutGuides() {
         String rules = ProactiveCheckInstructions.briefing(new BriefingContext(List.of(MEMO), List.of(), List.of()));
 
-        assertThat(rules).doesNotContain("사용자 지침").contains("빠뜨리지 말고 답에 넣되 말은 다듬어도 된다");
+        assertThat(rules).doesNotContain(BriefingDelegateGuides.HEADING).contains("빠뜨리지 말고 답에 넣되 말은 다듬어도 된다");
     }
 
 
