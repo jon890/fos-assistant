@@ -321,8 +321,10 @@ public class ChatService {
             .map(AgentExecution::questionMessageId)
             .flatMap(id -> messages.findById(id).stream())
             .filter(message -> conversationId.equals(message.conversationId()) && message.role() == MessageRole.USER)
-            .map(message -> "사용자가 멈춘 앞 질문이다. 다시 실행하지 말고 이번 요청을 이해하는 데만 참고한다.\n"
-                + ExternalData.wrap(message.content()) + "\n\n이번 요청\n")
+            .map(message -> "사용자가 멈춘 앞 질문의 기록이다. 앞 작업 자체를 다시 시작하지 않는다.\n"
+                + ExternalData.wrap(message.content())
+                + "\n\n이번 요청이 앞 질문의 일부만 바꾼다면, 바뀌지 않은 대상과 조건, 답변 형식은 앞 질문에서 찾아 그대로 유지한다. "
+                + "별개의 요청이라면 앞 질문은 무시한다.\n\n이번 요청\n")
             .findFirst().orElse("");
     }
 
