@@ -1,6 +1,7 @@
 // 로컬 실제 검증 스택의 이름, 포트, 자리, 사용자 파일 검사다. 실행하는 쪽은 infra/local/local-stack.ts 다.
 // 여기 적은 이름과 포트는 이 맥에서만 쓰는 로컬 값이고 운영 값과 관계없다. 컨테이너 구성은 compose.yml 이 갖는다.
 import {
+  existsSync,
   linkSync,
   mkdirSync,
   readFileSync,
@@ -44,6 +45,8 @@ export const CODEX_AUTH_ROOT =
 export const BUILD_LOCK = join(SHARE_ROOT, "local-stack-build.lock");
 /** 새 슬롯의 메모리 검사부터 compose up 까지를 슬롯끼리 한 번에 하나만 하게 하는 잠금 폴더다. */
 export const SLOT_START_LOCK = join(SHARE_ROOT, "local-stack-start.lock");
+/** 쉬게 한 provider 를 적는 파일이다. 모든 슬롯의 감시가 같은 파일을 읽는다. 쓰는 쪽은 `local-stack.ts rest` 다. */
+export const REST_FILE = join(SHARE_ROOT, "local-stack-rest.json");
 /** 기본 슬롯이 아닌 슬롯의 데이터 자리와 번호 표가 있는 곳이다. */
 export const SLOTS_ROOT = join(SHARE_ROOT, "local-stack-slots");
 
@@ -68,6 +71,62 @@ export type Slot = {
   dataRoot: string;
 };
 
+/** 그 번호의 슬롯이 쓰는 Docker 망 대역이다. */
+function slotSubnet(index: number): string {
+  return `10.247.${73 + index}.0/24`;
+}
+
+/** IPv4 대역 `a.b.c.d/n` 의 처음과 끝 주소다. IPv4 대역이 아니면 undefined 다. */
+function ipv4Range(cidr: string): [number, number] | undefined {
+  const match = cidr.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)\/(\d+)$/);
+  if (!match) return undefined;
+  const [a, b, c, d, bits] = match.slice(1).map(Number);
+  const address = ((a << 24) | (b << 16) | (c << 8) | d) >>> 0;
+  const size = 2 ** (32 - bits);
+  const first = address - (address % size);
+  return [first, first + size - 1];
+}
+
+function overlaps(left: string, right: string): boolean {
+  const a = ipv4Range(left);
+  const b = ipv4Range(right);
+  return a !== undefined && b !== undefined && a[0] <= b[1] && b[0] <= a[1];
+}
+
+/** Docker 에 있는 망 하나의 이름과 대역이다. */
+export type NetworkSubnet = { network: string; subnet: string };
+
+/**
+ * Docker 에 지금 있는 망의 대역이다. Docker 를 부르지 못하면 빈 목록이라 번호 표만 보고 잡는다.
+ * 그때의 실패는 뒤의 compose 가 알린다.
+ */
+export function dockerSubnets(): NetworkSubnet[] {
+  const ids = spawnSync("docker", ["network", "ls", "-q"], {
+    encoding: "utf-8",
+  });
+  if (ids.status !== 0) return [];
+  const inspected = spawnSync(
+    "docker",
+    ["network", "inspect", ...ids.stdout.split("\n").filter(Boolean)],
+    { encoding: "utf-8" },
+  );
+  // 목록을 읽은 사이 지워진 망이 있으면 exit 1 이지만 남은 망은 표준 출력에 나온다
+  try {
+    const networks = JSON.parse(inspected.stdout) as {
+      Name: string;
+      IPAM?: { Config?: { Subnet?: string }[] | null };
+    }[];
+    return networks.flatMap((network) =>
+      (network.IPAM?.Config ?? []).map((config) => ({
+        network: network.Name,
+        subnet: config.Subnet ?? "",
+      })),
+    );
+  } catch {
+    return [];
+  }
+}
+
 /** 번호로 슬롯 값을 만든다. 포트는 web 47300+번호, Control Plane 47380+번호라 MAX_SLOTS 안에서 겹치지 않는다. */
 export function slotValues(name: string, index: number): Slot {
   if (index === 0) {
@@ -86,15 +145,14 @@ export function slotValues(name: string, index: number): Slot {
       dataRoot: DEFAULT_DATA_ROOT,
     };
   }
-  const third = 73 + index;
   return {
     name,
     index,
     project: `fos-local-${name}`,
     containerPrefix: `fos-local-${name}-`,
     network: `fos-local-${name}`,
-    subnet: `10.247.${third}.0/24`,
-    backendAddress: `10.247.${third}.10`,
+    subnet: slotSubnet(index),
+    backendAddress: `10.247.${73 + index}.10`,
     mysqlVolume: `fos-local-${name}-mysql`,
     webPort: 47300 + index,
     backendPort: 47380 + index,
@@ -107,16 +165,25 @@ export function slotValues(name: string, index: number): Slot {
  * 내용이 슬롯 이름이다. 칸을 hard link 로 만들어(이미 있으면 실패한다) 두 worker 가 같은 번호를 동시에 잡지 못한다.
  * 같은 이름을 두 프로세스가 동시에 잡으면 서로 다른 번호를 하나씩 만들 수 있다. 그래서 잡은 뒤 다시 읽어 그 이름의
  * 가장 작은 번호를 쓰고 자기가 만든 큰 번호는 지운다. 둘 다 쓴 뒤에 읽으므로 둘 다 같은 번호에 닿는다.
+ *
+ * 새 번호는 `subnets` 가 돌려준 다른 망의 대역과 겹치면 건너뛴다. 이미 잡은 번호는 바꾸지 않는다.
  */
 export function claimSlotIndex(
   name: string,
   root: string = SLOTS_ROOT,
+  subnets: () => NetworkSubnet[] = () => [],
 ): number {
   const claims = join(root, ".claims");
   mkdirSync(claims, { recursive: true });
   const existing = claimedIndexes(claims, name);
   if (existing.length > 0) return existing[0];
+  // 이 슬롯 이름의 망은 compose 가 다시 쓰므로 겹침에서 뺀다
+  const used = subnets().filter(
+    ({ network }) => network !== `fos-local-${name}`,
+  );
   for (let index = 1; index <= MAX_SLOTS; index++) {
+    if (used.some(({ subnet }) => overlaps(subnet, slotSubnet(index))))
+      continue;
     // 내용을 다 쓴 임시 파일을 그 번호 이름으로 hard link 한다. 다른 프로세스가 내용이 빈 칸을 읽는 틈이 없다
     const draft = join(claims, `.draft-${process.pid}-${index}`);
     writeFileSync(draft, name);
@@ -133,8 +200,25 @@ export function claimSlotIndex(
     return lowest;
   }
   throw new Error(
-    `슬롯 ${MAX_SLOTS}개가 모두 쓰이고 있다. 안 쓰는 슬롯을 local-stack.ts --slot <이름> remove 로 지운다`,
+    `슬롯 ${MAX_SLOTS}개의 번호나 망 대역이 모두 쓰이고 있다. 안 쓰는 슬롯을 local-stack.ts --slot <이름> remove 로 지운다`,
   );
+}
+
+/** 기본 슬롯과 번호를 잡은 모든 슬롯이다. 번호를 새로 잡지 않는다. */
+export function knownSlots(root: string = SLOTS_ROOT): Slot[] {
+  const claims = join(root, ".claims");
+  const found = [slotValues("default", 0)];
+  for (const entry of existsSync(claims) ? readdirSync(claims) : []) {
+    if (!/^\d+$/.test(entry)) continue;
+    let name: string;
+    try {
+      name = readFileSync(join(claims, entry), "utf-8").trim();
+    } catch {
+      continue;
+    }
+    found.push(slotValues(name, Number(entry)));
+  }
+  return found;
 }
 
 /** 그 이름이 잡은 번호를 작은 것부터 돌려준다. 읽는 사이 지워진 칸은 건너뛴다. */
@@ -160,7 +244,7 @@ export function resolveSlot(name: string | undefined): Slot {
     throw new Error(
       `슬롯 이름 ${JSON.stringify(name)} 은 소문자로 시작하는 소문자, 숫자, - 20자 이하여야 한다`,
     );
-  return slotValues(name, claimSlotIndex(name));
+  return slotValues(name, claimSlotIndex(name, SLOTS_ROOT, dockerSubnets));
 }
 
 /** 명령줄의 `--slot <이름>` 또는 `--slot=<이름>` 값이다. 없으면 환경 변수 FOS_LOCAL_SLOT 이다. */
@@ -244,6 +328,21 @@ export const GOOGLE_FIELDS: Record<string, string> = {
   AUTH_GOOGLE_ID: `Google OAuth 웹 클라이언트 id. 승인된 리디렉션 URI 에 http://localhost:${WEB_PORT}/api/auth/callback/google 을 넣는다`,
   AUTH_GOOGLE_SECRET: "위 클라이언트의 secret",
 };
+
+/**
+ * web 컨테이너에 줄 Google 칸이다. web 은 값이 비면 모든 화면이 500 이라 빈 칸에는 슬롯에 관계없이 자리표시자를 넣는다.
+ * 그때 Google 로그인은 되지 않고, 화면에는 `local-stack.ts open` 의 세션 쿠키로 들어간다.
+ */
+export function googleWebEnv(
+  user: Map<string, string>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.keys(GOOGLE_FIELDS).map((key) => [
+      key,
+      user.get(key) || "local-slot-placeholder",
+    ]),
+  );
+}
 
 /** `KEY=VALUE` 줄만 읽는다. 따옴표 하나로 감싼 값은 벗긴다. 주석과 빈 줄은 건너뛴다. */
 export function parseEnvFile(text: string): Map<string, string> {

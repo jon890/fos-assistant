@@ -121,7 +121,7 @@ public class SimpleAuthEntryCheck {
     /** 지금 화면을 읽어 그 탭의 그 요소와 화면의 사이트를 돌려준다. 다른 탭이거나 읽지 못했거나 플러그인이 맡는 화면이면 빈 값이다. */
     private Optional<Found> find(McpCaller caller, String tabId, String ref) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
-        Optional<ScreenRead> screen = sites.map(each -> tabs.read(caller.user().id(), caller.browserTabScope(), each));
+        Optional<ScreenRead> screen = sites.map(each -> tabs.readLeavingAlerts(caller.user().id(), caller.browserTabScope(), each));
         if (screen.isEmpty() || screen.get().connectorId() != null || !tabId.equals(screen.get().tabId())
             || screen.get().read().status() != PageReadStatus.OK) {
             return Optional.empty();

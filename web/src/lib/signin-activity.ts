@@ -1,6 +1,6 @@
 import { SignJWT } from "jose";
 
-const SIGN_IN_TOKEN_LIFETIME = "2m";
+const SIGN_IN_TOKEN_LIFETIME_SECONDS = 120;
 const REQUEST_TIMEOUT_MS = 5_000;
 
 function secret(): Uint8Array {
@@ -17,10 +17,12 @@ function baseUrl(): string {
 
 /** 웹 세션 쿠키를 준비한 뒤 로그인 완료 시각을 Control Plane 에 기록한다. */
 export async function recordSignIn(email: string): Promise<void> {
+  // 시계를 한 번만 읽는다. 발급과 만료를 따로 읽으면 초 경계에서 유효 시간이 1초 늘어난다.
+  const issuedAt = Math.floor(Date.now() / 1000);
   const token = await new SignJWT({ purpose: "signin" })
     .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime(SIGN_IN_TOKEN_LIFETIME)
+    .setIssuedAt(issuedAt)
+    .setExpirationTime(issuedAt + SIGN_IN_TOKEN_LIFETIME_SECONDS)
     .sign(secret());
   const response = await fetch(`${baseUrl()}/api/v1/signin/completed`, {
     method: "POST",

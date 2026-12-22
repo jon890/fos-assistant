@@ -139,7 +139,7 @@ class MemoryMaintenanceTest {
         assertThat(event.actor()).isEqualTo(FeedbackActor.SYSTEM);
         assertThat(event.subjectVersion()).isEqualTo("1");
         assertThat(event.detail().mode()).isEqualTo("APPLY");
-        assertThat(event.detail().ruleVersion()).isEqualTo(2);
+        assertThat(event.detail().ruleVersion()).isEqualTo(3);
         assertThat(event.detail().evidence())
             .containsEntry("idleDays", 90)
             .containsEntry("unwantedMarks", 1)
@@ -276,6 +276,45 @@ class MemoryMaintenanceTest {
             .contains(FeedbackEventType.MAINTENANCE_APPLIED)
             .doesNotContain(FeedbackEventType.ACCEPTED);
         jdbc.update("DELETE FROM conversation WHERE id = ?", conversation.id());
+    }
+
+
+    @Test
+    @DisplayName("next-step- 습관 문서는 오래 안 쓰이고 부정 단추가 눌려도 보관하지 않는다. 같은 조건의 일반 문서는 보관한다")
+    void skipsStaleHabitDocument() {
+        Memory habit = oldDocument(dad, "next-step-purchase-accountbook", "정비 테스트 습관", "구매 뒤 가계부 등록", 100);
+        Memory ordinary = oldDocument(dad, "accountbook", "정비 테스트 일반", "가계부 분류 기준", 100);
+        marked(dad, habit, FeedbackEventType.MARKED_WRONG);
+        marked(dad, ordinary, FeedbackEventType.MARKED_WRONG);
+
+        job.runFor(now, owners());
+
+        assertThat(memories.findById(habit.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(appliedOf(dad, habit)).isEmpty();
+        assertThat(memories.findById(ordinary.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+    }
+
+
+    @Test
+    @DisplayName("제목과 본문이 같은 next-step- 습관 문서 둘은 같은 글로 보관하지 않는다. 일반 문서는 새 쪽을 보관한다")
+    void skipsDuplicateHabitDocuments() {
+        Memory older = oldDocument(dad, "next-step-a", "정비 테스트 습관 사본", "구매 뒤 가계부 등록", 5);
+        Memory newer = oldDocument(dad, "next-step-b", "정비 테스트 습관 사본", "구매 뒤 가계부 등록", 2);
+        oldDocument(dad, "ordinary-a", "정비 테스트 일반 사본", "가계부 분류 기준", 5);
+        Memory ordinaryNewer = oldDocument(dad, "ordinary-b", "정비 테스트 일반 사본", "가계부 분류 기준", 2);
+
+        job.runFor(now, owners());
+
+        assertThat(memories.findById(older.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(memories.findById(newer.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
+        assertThat(memories.findById(ordinaryNewer.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+    }
+
+
+    private Memory oldDocument(CurrentUser owner, String key, String title, String content, int ageDays) {
+        Memory document = memories.save(Memory.document(owner.id(), "knowledge", key, title, content, now));
+        jdbc.update("UPDATE memory SET created_at = ? WHERE id = ?", Timestamp.from(now.minus(Duration.ofDays(ageDays))), document.id());
+        return document;
     }
 
 

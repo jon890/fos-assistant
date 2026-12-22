@@ -36,7 +36,7 @@ public class BrowserEntryPress {
 
     /** 서비스가 누르지 않고 끝냈다고 서명해 답하는 원인 code 다. 이 동작이 없는 브라우저의 답도 여기 든다. 이 밖의 실패는 눌렸는지 모른다. */
     private static final Set<String> NOT_PRESSED = Set.of("page_changed", "tab_in_use", "blocked_site", "owned_site", "page_unreachable", "tab_crashed",
-        "unknown_operation");
+        "dialog_open", "unknown_operation");
 
     private final BrowserTabControl tabs;
     private final BrowserScreenLink service;

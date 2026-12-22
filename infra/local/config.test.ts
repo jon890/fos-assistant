@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { SOURCE_ROOT } from "./config.ts";
+import { claimSlotIndex, googleWebEnv, SOURCE_ROOT } from "./config.ts";
+import { sessionCookieName, sessionTarget } from "./web-session.ts";
 
 test("git 없이 쓰는 기준 root 는 infra/local 을 담은 저장소 root 다", () => {
   assert.ok(
@@ -11,4 +13,59 @@ test("git 없이 쓰는 기준 root 는 infra/local 을 담은 저장소 root �
     SOURCE_ROOT,
   );
   assert.ok(existsSync(join(SOURCE_ROOT, "AGENTS.md")), SOURCE_ROOT);
+});
+
+test("새 슬롯 번호는 Docker 에 남은 망과 대역이 겹치는 번호를 건너뛴다", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "slots-subnet-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const used = () => [
+    { network: "old-a", subnet: "10.247.74.0/24" },
+    { network: "old-b", subnet: "10.247.75.0/24" },
+    // 더 넓은 대역도 겹친다. 3번과 4번(76, 77)을 덮는다
+    { network: "old-c", subnet: "10.247.76.0/23" },
+    { network: "other", subnet: "172.18.0.0/16" },
+  ];
+  assert.equal(claimSlotIndex("a", root, used), 5);
+});
+
+test("이미 잡은 번호는 대역이 겹쳐도 바꾸지 않고, 자기 이름의 망은 겹침으로 보지 않는다", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "slots-own-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const own = () => [{ network: "fos-local-a", subnet: "10.247.74.0/24" }];
+  assert.equal(claimSlotIndex("a", root, own), 1);
+  const other = () => [{ network: "x", subnet: "10.247.74.0/24" }];
+  assert.equal(claimSlotIndex("a", root, other), 1);
+});
+
+test("Google 값이 비면 기본 슬롯을 포함해 자리표시자를 받아 화면이 뜨고, 채운 값은 그대로 쓴다", () => {
+  for (const value of Object.values(googleWebEnv(new Map())))
+    assert.equal(value, "local-slot-placeholder");
+  const filled = new Map([["AUTH_GOOGLE_ID", "real-id"]]);
+  assert.equal(googleWebEnv(filled).AUTH_GOOGLE_ID, "real-id");
+});
+
+test("open 은 이 슬롯의 localhost 주소와 경로만 받고 운영 주소와 다른 포트는 거절한다", () => {
+  assert.equal(sessionTarget(undefined, 47301), "http://localhost:47301/");
+  assert.equal(sessionTarget("/chat", 47301), "http://localhost:47301/chat");
+  for (const input of [
+    "https://assistant.example.com/chat",
+    "//assistant.example.com",
+    "/\\assistant.example.com",
+    "http://localhost:47300/",
+    "https://localhost:47301/",
+    "http://user@localhost:47301/",
+    "http://localhost.example.com:47301/",
+  ])
+    assert.throws(() => sessionTarget(input, 47301), /운영 주소/, input);
+});
+
+test("로그인 쿠키 이름은 web 의 슬롯별 쿠키 앞머리와 같다", () => {
+  assert.equal(
+    sessionCookieName({ index: 0, name: "default" }),
+    "authjs.session-token",
+  );
+  assert.equal(
+    sessionCookieName({ index: 2, name: "a" }),
+    "authjs-a.session-token",
+  );
 });

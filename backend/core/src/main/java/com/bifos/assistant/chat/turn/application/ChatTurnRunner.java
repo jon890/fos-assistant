@@ -227,7 +227,7 @@ public class ChatTurnRunner {
 
             StartedModelExecution<PendingTurn> started;
             try {
-                // 사용자가 보낸 turn 만 대화의 범주를 읽고 자동 turn 은 공용 범주로 돈다(Claude 구독 설계 DECISION15)
+                // 사용자가 보낸 turn 은 대화의 범주를, 자동 turn 은 사용자 기본 범주를 읽는다(Claude 구독 설계 DECISION15)
                 AssembledContext launchContext = context;
                 started = modelExecutionStart.start(
                     user, routed.agent(),

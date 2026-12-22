@@ -45,6 +45,10 @@ public interface SubtaskWaits {
     Optional<String> noRetryReason(Long subtaskId, Instant since);
 
 
+    /** 실패 결과를 전달할 때 덧붙이는 실행 사실이다. 재시도 금지 여부와는 별도로 읽는다. */
+    Optional<String> failureResultReason(Long subtaskId, Instant since);
+
+
     /**
      * 그만두기의 트랜잭션 안에서 사용자 행과 그 하위 작업들의 승인 줄을 잠그고, 승인한 실행({@code EXECUTING})이 있으면 아무것도 바꾸지 않고 참을 준다. 없으면
      * {@code PENDING} 승인을 {@code task_stopped} 로 거절한다. 승인과 이어 가기가 같은 순서(사용자 행, 승인 줄)로 잠그므로 확인과 그만두기 사이에 결제가

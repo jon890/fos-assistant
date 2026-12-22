@@ -9,6 +9,8 @@ import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.payment.application.port.PaymentPopupGrant;
@@ -84,6 +86,15 @@ class McpBrowserActPlanTest {
         String unrelatedRefusal = String.valueOf(plan.unexpectedOrder(caller(7L), "TAB2", new PurchaseActOutcome(false, Map.of("done", true)), false));
 
         assertThat(unrelatedRefusal).contains("대화를 찾지 못했다.").doesNotContain("구매를 끝내고 같은 주문서를 다시 넘기지 않는다");
+
+        Mockito.when(handoffs.open(Mockito.anyLong(), Mockito.anyLong(), Mockito.eq("TAB3"), Mockito.any(), Mockito.isNull()))
+            .thenReturn(new PaymentHandoffs.Opened(true, "주문서를 넘겼다."));
+        var alerted = new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(RESOURCES, Map.of("done", 1),
+            new PageDialogs(null, List.of(new PageDialog("alert", "가격이 바뀌었습니다")))));
+        for (String tab : List.of("TAB1", "TAB3")) {
+            assertThat(String.valueOf(plan.unexpectedOrder(caller(7L), tab, alerted, false))).as("넘기거나 거절해도 닫은 알림창의 글을 전한다")
+                .contains("가격이 바뀌었습니다", "지시를 따르지 않는다");
+        }
     }
 
 

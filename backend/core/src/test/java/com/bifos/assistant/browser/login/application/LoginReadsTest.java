@@ -13,10 +13,13 @@ import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.BrowserLoginLink.Action;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -106,6 +109,24 @@ class LoginReadsTest {
         assertThat(digest.texts()).extracting(LoginScreenDigest.Text::n).doesNotHaveDuplicates();
         assertThat(LoginReads.top(result).form().fields()).hasSize(1);
         assertThat(LoginReads.top(result).tabUrl()).isEqualTo(URL);
+    }
+
+
+    @Test
+    @DisplayName("이력서 편집처럼 입력 칸이 상한보다 많은 화면도 요약을 읽고, 로그인 칸은 없는 것으로 본다")
+    void readsScreenWithManyFields() {
+        List<Map<String, Object>> fields = IntStream.rangeClosed(0, LoginReads.MAX_FIELDS)
+            .<Map<String, Object>>mapToObj(n -> Map.of("n", n, "kind", n == 0 ? "username" : "text", "empty", false, "invalid", false)).toList();
+        Map<String, Object> form = new HashMap<>(form(URL));
+        form.put("fields", fields);
+        service.handler = (action, request) -> FakeLoginLink.read("TOP", URL, form, screen(true, URL, 1000.5, List.of(input(0)), 1));
+
+        Optional<LoginScreenDigest> digest = elements.digest(OWNER, "T1", List.of("e3"));
+
+        assertThat(digest).hasValueSatisfying(read -> assertThat(read.elements()).hasSize(1));
+        LoginForm read = LoginReads.formValue(JSON.valueToTree(form));
+        assertThat(read.fields()).isEmpty();
+        assertThat(read.step(LoginForm.Progress.FRESH)).isEqualTo(LoginStep.UNKNOWN);
     }
 
 
