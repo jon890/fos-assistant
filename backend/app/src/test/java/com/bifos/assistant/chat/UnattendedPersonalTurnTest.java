@@ -189,6 +189,20 @@ class UnattendedPersonalTurnTest {
     }
 
 
+    @Test
+    @DisplayName("넣은 지 수명이 지난 토큰의 예약 turn 은 개인 구독 provider 로 제출되지 않는다")
+    void scheduledTurnWithExpiredTokenIsNotSentToPersonalProvider() {
+        credentialStore.put(member.id(), ProviderCredential.saved(
+            CATEGORY, 1L, "sealed", "sk-a", Instant.now(clock).minus(Duration.ofDays(366)), "r2"));
+        Conversation conversation = conversations.save(Conversation.startedForRoom(member.id(), "", agent.id(), clock.instant()));
+
+        chat.runScheduledTurn(member, conversation.id(), null, "예약 작업", "오늘 할 일을 정리해 줘", null, event -> {
+        });
+
+        assertThat(stub().received()).first().extracting(HermesRunCommand::provider).isNotEqualTo(PROVIDER);
+    }
+
+
     private StubHermesRunsClient stub() {
         return (StubHermesRunsClient)hermes;
     }
