@@ -1,6 +1,7 @@
 // 로컬 실제 검증 스택의 이름, 포트, 자리, 사용자 파일 검사다. 실행하는 쪽은 infra/local/local-stack.ts 다.
 // 여기 적은 이름과 포트는 이 맥에서만 쓰는 로컬 값이고 운영 값과 관계없다. 컨테이너 구성은 compose.yml 이 갖는다.
 import {
+  existsSync,
   linkSync,
   mkdirSync,
   readFileSync,
@@ -44,6 +45,8 @@ export const CODEX_AUTH_ROOT =
 export const BUILD_LOCK = join(SHARE_ROOT, "local-stack-build.lock");
 /** 새 슬롯의 메모리 검사부터 compose up 까지를 슬롯끼리 한 번에 하나만 하게 하는 잠금 폴더다. */
 export const SLOT_START_LOCK = join(SHARE_ROOT, "local-stack-start.lock");
+/** 쉬게 한 provider 를 적는 파일이다. 모든 슬롯의 감시가 같은 파일을 읽는다. 쓰는 쪽은 `local-stack.ts rest` 다. */
+export const REST_FILE = join(SHARE_ROOT, "local-stack-rest.json");
 /** 기본 슬롯이 아닌 슬롯의 데이터 자리와 번호 표가 있는 곳이다. */
 export const SLOTS_ROOT = join(SHARE_ROOT, "local-stack-slots");
 
@@ -135,6 +138,23 @@ export function claimSlotIndex(
   throw new Error(
     `슬롯 ${MAX_SLOTS}개가 모두 쓰이고 있다. 안 쓰는 슬롯을 local-stack.ts --slot <이름> remove 로 지운다`,
   );
+}
+
+/** 기본 슬롯과 번호를 잡은 모든 슬롯이다. 번호를 새로 잡지 않는다. */
+export function knownSlots(root: string = SLOTS_ROOT): Slot[] {
+  const claims = join(root, ".claims");
+  const found = [slotValues("default", 0)];
+  for (const entry of existsSync(claims) ? readdirSync(claims) : []) {
+    if (!/^\d+$/.test(entry)) continue;
+    let name: string;
+    try {
+      name = readFileSync(join(claims, entry), "utf-8").trim();
+    } catch {
+      continue;
+    }
+    found.push(slotValues(name, Number(entry)));
+  }
+  return found;
 }
 
 /** 그 이름이 잡은 번호를 작은 것부터 돌려준다. 읽는 사이 지워진 칸은 건너뛴다. */
