@@ -295,6 +295,7 @@ Hermes 를 올리기 전에 새 판의 tag 로 `node scripts/checks/check-hermes
 새 사건이 있으면 `HermesRunEventStream.WIRE_EVENTS`와 버전별 공유 wire를 함께 갱신한다.
 실패한 항목을 plugin 에서 고치고, `HERMES_VERSION` 을 새 tag 로 바꾼 PR 의 CI 가 통과한 뒤 이미지를 올린다.
 provider 플러그인을 다른 commit 으로 받으면 같은 파일의 `PROVIDER_PLUGIN_COMMIT` 을 바꾼다.
+Claude 선언의 모델은 Claude Code CLI 의 최소 버전이 있다. 지금 선언의 Opus 5.6 과 Sonnet 5.6 은 2.1.354 이상이어야 한다. `release.json` 은 CLI 버전을 담지 않아 배포가 막지 못하므로, 플러그인을 올릴 때 운영 이미지의 CLI 도 함께 올린다.
 두 값은 배포 묶음의 `release.json` 에 들어가고, 운영 배포는 실행 중인 Hermes 와 다르면 멈춘다([ADR-20261201 / publish-images](../../../docs/adr/ADR-20261201-publish-images.md) 9절). 그래서 이 값을 바꾼 commit 은 운영 Hermes 를 올린 뒤에야 배포된다. 날짜를 운영 저장소와 맞춘다.
 
 #### 바인딩 설치의 파일 복원과 소유 기록 복구
