@@ -493,6 +493,7 @@ class McpBrowserTabToolsTest {
             assertThat(isError(read)).as(text(read)).isFalse();
             JsonNode login = call("browser_login_needed", json.createObjectNode());
             assertThat(isError(login)).as(text(login)).isTrue();
+            assertThat(text(login)).contains("먼저 살펴보기에서는 쓸 수 없는 도구");
             assertThat(actions.findAll()).isEmpty();
         } finally {
             checks.delete(saved);
