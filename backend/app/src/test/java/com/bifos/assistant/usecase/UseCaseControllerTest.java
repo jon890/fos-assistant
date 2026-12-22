@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -111,9 +110,9 @@ class UseCaseControllerTest {
     @BeforeEach
     void setUp() {
         when(connector.readCatalog()).thenReturn(List.of(manifest(MAIL, "검사용 메일"), manifest(SHOP, "검사용 쇼핑")));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, false));
         when(connector.readConnector(anyString(), anyString()))
             .thenReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND));

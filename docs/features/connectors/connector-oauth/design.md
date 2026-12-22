@@ -47,7 +47,7 @@ Control Plane 이 아는 것은 이름과 그 이름의 앱 줄 이름 규칙(Gi
 
 **토큰은 Control Plane DB 와 서버 정의에 들어가지 않는다.** refresh token 과 통로 주소는 OAuth 파일에만 있고, refresh token 은 Control Plane 을 지나지 않는다. access token 은 Control Plane 메모리와 토큰 통로 응답에만 있다. client secret 은 서버 비밀값에서 꺼내 교환·갱신·취소 요청마다 대시보드에 보내고 대시보드는 저장하지 않는다.
 
-토큰 통로를 Control Plane 이 여는 까닭: 플러그인 프로세스에서 Control Plane 에 닿는 길은 브라우저 중계가 이미 쓴다([ADR-20261008 / browser-gateway-token](../../../../backend/docs/adr/ADR-20261008-browser-gateway-token.md)). 대시보드는 서비스 토큰으로 오는 Control Plane 요청만 받고 플러그인 프로세스가 부르는 길이 없다.
+플러그인 프로세스에서 Control Plane에 연결하는 방식은 이전 브라우저 중계에서도 썼다([ADR-20261008 / browser-gateway-token](../../../../backend/docs/adr/archive/ADR-20261008-browser-gateway-token.md)). 대시보드는 서비스 토큰으로 오는 Control Plane 요청만 받고 플러그인 프로세스가 부르는 길이 없다.
 
 ## 인터페이스와 데이터
 

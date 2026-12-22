@@ -3,7 +3,6 @@ package com.bifos.assistant.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
@@ -134,10 +133,10 @@ class ConnectorRestartOpsTest {
         clock.set(T0);
         when(gateway.startedAt()).thenReturn(Optional.empty());
         when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
         doReturn(new InstallResult(false, true, false))
-            .when(connector).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .when(connector).bindConnector(anyString(), anyString(), anyString(), anyString());
         owner = user();
         connectionService.register(owner, DEMO, Map.of("token", "demo_ok_0123456789"));
     }

@@ -350,6 +350,7 @@ v0.21.5 의 중단, 미완료 응답 차이는 ["Runs 응답과 사건의 버전
 
 **멈춘 자리까지의 답은 조회 응답에서 얻을 수 없다.** 스트림으로 받은 조각을 모아 둔 것만이 그 답이다.
 [ADR-021](../../../backend/docs/adr/ADR-021-중지한-답은-멈춘-자리까지-남긴다.md) 이 뒤받침으로 둔 경로가 실제로 쓰이는 경로다.
+turn 이 시작되기 전에 멈추면 `output` 에 "Stopped before this turn started." 같은 안내 글이 올 수 있다. Control Plane 은 취소한 run 의 `output` 을 답으로 저장하지 않고 스트림 조각만 쓴다. 조각이 없으면 답 메시지를 남기지 않아 그 질문은 [다시 시도] 할 수 있다.
 
 **새 대화의 session 은 Control Plane 이 첫 turn 전에 정한 `fos-<uuid>` 다.**
 뒤의 turn 은 같은 값을 이어 쓰고, 첫 turn 을 중지해도 그 값이 그대로다. 예외는 둘이다. `@` 맡김 turn 은 새 `fos-<uuid>` 로 돌고 대화의 값을 바꾸지 않는다. 대화방은 날이 바뀐 첫 메시지에서 옛 session 을 요약한 뒤 두 값을 새 `fos-<uuid>` 로 바꾼다([에이전트 팀](../../../docs/features/agent/agent-team/flow.md) 의 "대화방")([ADR-031](../../../backend/docs/adr/ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md)).

@@ -50,7 +50,7 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
     static final Duration POLL_INTERVAL = Duration.ofMillis(500);
     /** {@code ready} 한 번의 마감이다. */
     static final Duration READY_DEADLINE = Duration.ofSeconds(2);
-    /** 중계 포트의 다음 포트가 Chromium 의 loopback CDP 이고 그 다음 포트가 서비스다. */
+    /** 기존 기준 포트의 다음 포트가 Chromium 의 loopback CDP 이고 그 다음 포트가 서비스다. */
     static final int PORT_OFFSET = 2;
 
     private static final Duration TRANSPORT_MARGIN = Duration.ofSeconds(1);
@@ -72,7 +72,7 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
      * 동작 하나를 부른다.
      *
      * @param containerId 열쇠를 만들 컨테이너 번호
-     * @param cdp 그 컨테이너의 CDP 주소. 서비스 주소를 여기서 계산한다
+     * @param cdp 그 컨테이너의 기준 주소. 서비스 주소를 여기서 계산하고 기준 주소에는 연결하지 않는다
      * @param deadline 서비스가 동작을 멈출 마감
      * @param awaitRestart 닿지 못했을 때 서비스가 다시 뜨기를 기다려 한 번 다시 보낼지. 켜는 중에는 부르는 쪽이 스스로 되풀이하므로 거짓이다
      */

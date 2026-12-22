@@ -194,11 +194,23 @@ class McpContentDraftSnapshotsTest {
 
 
     @Test
+    @DisplayName("브라우저를 사람이 잡았거나 켤 수 없으면 같은 원고 번호로 다시 시작하는 방법을 알린다")
+    void retriesSameSnapshotWhenBrowserUnavailable() {
+        for (ErrorCode code : List.of(ErrorCode.CONNECTOR_BROWSER_HELD, ErrorCode.CONNECTOR_BROWSER_UNAVAILABLE)) {
+            doThrow(new ApiException(code, "browser")).when(saves).save(OWNER, 31L, SNAPSHOT);
+            var response = result(call(McpContentDraftSnapshots.SAVE, saveArgs()));
+            assertThat(response.path("isError").booleanValue()).isTrue();
+            assertThat(text(response)).contains(code.name(), "같은 snapshotId", "다시 부른다");
+        }
+    }
+
+
+    @Test
     @DisplayName("사후 검사가 실패하면 만든 행은 두되 결과의 본문과 식별자를 차단한다")
     void blocksResultWhenCallerLosesPermissionAfterwards() {
         var calls = new AtomicInteger();
         doNothing().doThrow(new ApiException(ErrorCode.MCP_CALL_CONTEXT_INVALID, "x")).when(guard).requireCurrent(caller);
-        when(saves.requestSave(OWNER, 31L, SNAPSHOT)).thenAnswer(invocation -> {
+        when(saves.save(OWNER, 31L, SNAPSHOT)).thenAnswer(invocation -> {
             calls.incrementAndGet();
             return new ContentDraftSaveRequestView(SNAPSHOT, UUID.randomUUID(), null, ContentDraftJobStatus.PREVIEW_READY);
         });
@@ -215,7 +227,7 @@ class McpContentDraftSnapshotsTest {
     @DisplayName("같은 snapshot 의 재호출은 같은 승인 줄과 job 을 돌려주고 typed 오류는 code 만 싣는다")
     void returnsSameRequestAndOnlyErrorCode() {
         var action = UUID.randomUUID();
-        when(saves.requestSave(OWNER, 31L, SNAPSHOT))
+        when(saves.save(OWNER, 31L, SNAPSHOT))
             .thenReturn(new ContentDraftSaveRequestView(SNAPSHOT, action, null, ContentDraftJobStatus.PREVIEW_READY));
 
         String first = text(result(call(McpContentDraftSnapshots.SAVE, saveArgs())));

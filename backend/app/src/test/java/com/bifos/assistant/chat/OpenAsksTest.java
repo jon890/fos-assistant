@@ -159,7 +159,7 @@ class OpenAsksTest {
         AgentExecution first = run();
         ChatMessage old = assistant(first, STORE);
         AgentExecution again = run();
-        messages.save(ChatMessage.regeneratedAnswer(room.id(), "다시 생각해 보니 시장이 좋아요.", again.id(), old.id(), at()));
+        messages.save(HistoricalChatMessages.regeneratedAnswer(room.id(), "다시 생각해 보니 시장이 좋아요.", again.id(), old.id(), at()));
 
         assertThat(openAsks.of(room.id(), List.of(first.id(), again.id()))).isEmpty();
     }

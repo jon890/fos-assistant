@@ -71,7 +71,6 @@ class IntegrationTestIsolationTest {
         context.getBeanFactory().registerSingleton("counting", new AttentionTestCandidates.ReadCountingCandidates());
         context.getBeanFactory().registerSingleton("browsers", browsers);
         context.getBeanFactory().registerSingleton("liveEvents", liveEvents);
-        context.getBeanFactory().registerSingleton("relays", new EchoCdpRelayConnector());
         context.getBeanFactory().registerSingleton("cdpTargets", new FakeCdpTargets());
         context.getBeanFactory().registerSingleton("browserScreens", new FakeBrowserScreens(List::of, tab -> null, Map::of, url -> null));
         context.getBeanFactory().registerSingleton("loginJudgeRuns", new SwitchableLoginJudgeRuns(null));
@@ -174,7 +173,6 @@ class IntegrationTestIsolationTest {
             broken.getBeanFactory().registerSingleton("failing", new AttentionTestCandidates.FailingCandidates());
             broken.getBeanFactory().registerSingleton("counting", new AttentionTestCandidates.ReadCountingCandidates());
             broken.getBeanFactory().registerSingleton("browsers", browsers);
-            broken.getBeanFactory().registerSingleton("relays", new EchoCdpRelayConnector());
             broken.getBeanFactory().registerSingleton("cdpTargets", new FakeCdpTargets());
             broken.getBeanFactory().registerSingleton("browserScreens", new FakeBrowserScreens(List::of, tab -> null, Map::of, url -> null));
             broken.getBeanFactory().registerSingleton("loginJudgeRuns", new SwitchableLoginJudgeRuns(null));

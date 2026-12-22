@@ -164,7 +164,7 @@ Control Plane 이 다시 뜨면 진행 기록이 사라져 그 로그인의 사�
 
 | turn | 범위의 실행 |
 | --- | --- |
-| 새 질문, 다시 생성, 그만둔 뒤의 마무리, 예약 작업, 먼저 살펴보기 | 이번 turn 의 실행 하나. 그 실행이 맡긴 하위 작업의 실행은 넣지 않는다 |
+| 새 질문, 다시 시도, 그만둔 뒤의 마무리, 예약 작업, 먼저 살펴보기 | 이번 turn 의 실행 하나. 그 실행이 맡긴 하위 작업의 실행은 넣지 않는다 |
 | `LoginContinuation` | 이번 실행과 `originExecutionId`(카드를 띄운 turn 의 루트 실행) |
 | `DelegationResults` | 이번 실행과 이 turn 이 결과를 전하는 맡긴 실행(결과 항목의 `execution:<번호>` 참조, `OpenWorkInstructions.deliveredExecutions`). 개정(구현 2026-12-13): 일을 나눠 맡긴 하위 작업의 결과 묶음은 실행 참조가 없어 범위에 들지 않는다 |
 

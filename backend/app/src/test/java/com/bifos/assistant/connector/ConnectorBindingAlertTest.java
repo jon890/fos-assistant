@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
@@ -145,7 +144,7 @@ class ConnectorBindingAlertTest {
         clock.set(T0);
         when(gateway.startedAt()).thenReturn(Optional.empty());
         when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
         when(connector.readConnector(anyString(), anyString()))
             .thenReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND));
@@ -264,7 +263,7 @@ class ConnectorBindingAlertTest {
         markFailed();
         Instant since = binding().restartRequiredSince();
         doReturn(new InstallResult(false, false, false))
-            .when(connector).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .when(connector).bindConnector(anyString(), anyString(), anyString(), anyString());
         when(connector.probe(anyString(), anyString())).thenReturn(new ProbeResult(false, List.of()));
 
         assertThatThrownBy(() -> service.confirmApplied(adminUser(), agent.code(), DEMO, since))
@@ -318,7 +317,7 @@ class ConnectorBindingAlertTest {
 
     private void stubInstall(InstallResult result) {
         doReturn(result)
-            .when(connector).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .when(connector).bindConnector(anyString(), anyString(), anyString(), anyString());
     }
 
 

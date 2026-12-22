@@ -1,6 +1,5 @@
 package com.bifos.assistant.chat.turn.application;
 
-import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.memory.application.MemoryForgetting;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
@@ -21,7 +20,6 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.ReplyRef;
-import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
@@ -67,7 +65,6 @@ class ChatTurnRouting {
     private final ReplyTargets replyTargets;
     private final ConversationEntry entry;
     private final RoomConversations rooms;
-    private final ResultDeliveryReads deliveryReads;
     private final MemoryForgetting forgetting;
     private final ExecutionQuestions executionQuestions;
 
@@ -230,7 +227,7 @@ class ChatTurnRouting {
     }
 
 
-    /** 다시 생성할 대화의 에이전트를 정한다. 저장된 질문이 스킬 커맨드이면 보낼 때와 같게 판별한다. */
+    /** 다시 시도할 대화의 에이전트를 정한다. 저장된 질문이 스킬 커맨드이면 보낼 때와 같게 판별한다. */
     Routed routeExisting(
         CurrentUser user,
         Conversation conversation,
@@ -265,7 +262,7 @@ class ChatTurnRouting {
      * 이 turn 의 질문을 남기고, 사람이 보낸 질문이면 그 메시지 번호를 돌려준다.
      *
      * @param reply 답장으로 집은 것. 새 질문 줄에 적는다. 답장이 아니면 null
-     * @return 새 질문이면 방금 저장한 메시지, 다시 생성이면 이미 있는 질문의 번호. 사람 없이 열린 turn 이면 null 이다
+     * @return 새 질문이면 방금 저장한 메시지, 다시 시도면 이미 있는 질문의 번호. 사람 없이 열린 turn 이면 null 이다
      */
     Long saveQuestion(
         CurrentUser user,
@@ -285,7 +282,7 @@ class ChatTurnRouting {
             onEvent.accept(ChatEvent.system(conversation.publicId(), notice.id(), notice.content()));
             return null;
         }
-        // 다시 생성은 질문을 이미 저장했다. 자동 turn 의 알림 줄은 이 turn 을 열기 전에 저장했다.
+        // 다시 시도는 질문을 이미 저장했다. 자동 turn 의 알림 줄은 이 turn 을 열기 전에 저장했다.
         if (intent instanceof TurnIntent.Scheduled scheduled) {
             // 알림 줄, 지시, 자동 turn 수 초기화가 함께 남거나 함께 빠진다. 사람이 질문한 것과 같게 자동 turn 수를 새로 센다.
             List<ChatMessage> saved = transactions.execute(status -> {
@@ -302,8 +299,8 @@ class ChatTurnRouting {
             onEvent.accept(ChatEvent.user(conversation.publicId(), question.id(), text));
             return null;
         }
-        if (intent instanceof TurnIntent.Regenerate regenerate) {
-            return regenerate.question() == null ? null : regenerate.question().id();
+        if (intent instanceof TurnIntent.RetryQuestion retry) {
+            return retry.question() == null ? null : retry.question().id();
         }
         if (intent instanceof TurnIntent.LoginContinuation continuation) {
             // 사람이 마친 카드에서 이어지는 turn 이라 카드를 띄운 turn 의 질문을 잇는다. 질문 없는 실행(출처 `UNATTENDED`)으로 세지 않는다(ADR-20261204 / memory-auto-save)
@@ -395,44 +392,11 @@ class ChatTurnRouting {
 
 
     /**
-     * 다시 생성이 마지막 답과 그 질문을 찾을 메시지다. 기본 대화에 turn 잠금 없이 끼어든 옮긴 줄과 알림 줄, 비서에게 보내지 않은 답 중 글을 뺀다. 그 줄이 답 뒤나
-     * 질문과 답 사이에 끼어도 다시 생성이 막히지 않게 한다(single-chat-ui 설계 DECISION29).
+     * 다시 시도가 마지막 질문을 찾을 메시지다. 기본 대화에 turn 잠금 없이 끼어든 옮긴 줄과 알림 줄, 비서에게 보내지 않은 답 중 글을 뺀다. 그 줄이 답 뒤나
+     * 질문과 답 사이에 끼어도 다시 시도가 막히지 않게 한다(single-chat-ui 설계 DECISION29).
      */
     List<ChatMessage> answerableMessages(Long conversationId) {
         return activeMessages(conversationId).stream().filter(message -> !RoomLines.skippedForAnswer(message)).toList();
-    }
-
-
-    /**
-     * 다시 생성할 질문이다. 답의 실행이 결과 전달 묶음의 마지막 시도면 결과 답이라 다시 만들 질문이 없다. 알림 줄 없이 온 결과 답은 그 앞의 사람
-     * turn 이 답 없이 실패했으면 바로 앞이 사용자 글일 수 있어 위치만으로 가리지 못한다. 그 밖에는 {@link #previousQuestion} 이다.
-     */
-    ChatMessage regenerableQuestion(List<ChatMessage> active, ChatMessage answer) {
-        if (deliveryReads.isDeliveryTurn(answer.executionId())) {
-            return null;
-        }
-        return previousQuestion(active, answer);
-    }
-
-
-    /**
-     * 답 앞의 질문을 뒤로 거슬러 찾는다.
-     *
-     * <p>답 바로 앞이 알림 줄이거나 다른 답이면 사용자 질문 없이 연 자동 turn 의 답이라 다시 만들 질문이 없다. 그때는 null 이다. 위임 결과와
-     * 일의 결과 답은 알림 줄 없이 맡긴 답 뒤에 온다(multi-task-card 설계 DECISION16).
-     */
-    static ChatMessage previousQuestion(List<ChatMessage> active, ChatMessage answer) {
-        int answerIndex = active.indexOf(answer);
-        if (answerIndex > 0 && active.get(answerIndex - 1).role() != MessageRole.USER) {
-            return null;
-        }
-        for (int index = answerIndex - 1; index >= 0; index--) {
-            ChatMessage candidate = active.get(index);
-            if (candidate.role() == MessageRole.USER) {
-                return candidate;
-            }
-        }
-        return null;
     }
 
 

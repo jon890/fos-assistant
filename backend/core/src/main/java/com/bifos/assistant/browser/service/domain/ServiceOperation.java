@@ -27,6 +27,14 @@ public enum ServiceOperation {
     EVALUATION_CLOSE("evaluation.close", "POST", false),
     /** 지금 화면과 살아 있는 창을 묻는다. */
     SCREEN_TABS("screen.tabs", "POST", true),
+    /** 임시 탭을 뺀 모든 창과 연 창 관계를 읽는다. */
+    SCREEN_WINDOWS("screen.windows", "POST", true),
+    /** 확인한 창을 닫는다. */
+    SCREEN_CLOSE("screen.close", "POST", true),
+    /** 카드에 넣을 작은 그림을 찍는다. */
+    SCREEN_FRAME("screen.frame", "POST", true),
+    /** 지금 화면을 비운다. */
+    SCREEN_BLANK("screen.blank", "POST", true),
     /** 사람의 화면과 입력을 한 연결로 주고받는다. */
     SCREEN_STREAM("screen.stream", "GET", false),
     /** 지금 화면의 보이는 글과 요소를 읽는다. */
@@ -57,7 +65,6 @@ public enum ServiceOperation {
     LOGIN_AUTH("login.auth", "POST", false),
     LOGIN_WATCH("login.watch", "GET", false),
     LOGIN_TABS("login.tabs", "POST", true),
-    LOGIN_CHECK("login.check", "POST", false),
     LOGIN_RESUME("login.resume", "POST", false),
     LOGIN_CLEAR("login.clear", "POST", false),
     LOGIN_CLOSE("login.close", "POST", false),

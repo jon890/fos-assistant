@@ -14,7 +14,7 @@ class TurnIntentScopeTest {
     @DisplayName("사람이 보낸 turn 과 사람이 있는 트리의 결과를 전하는 turn 은 대화 범위다")
     void conversationTurns() {
         assertThat(TurnIntent.scope(new TurnIntent.Fresh())).isEqualTo(InstructionScope.CONVERSATION);
-        assertThat(TurnIntent.scope(new TurnIntent.Regenerate(null, null))).isEqualTo(InstructionScope.CONVERSATION);
+        assertThat(TurnIntent.scope(new TurnIntent.RetryQuestion(null))).isEqualTo(InstructionScope.CONVERSATION);
         assertThat(TurnIntent.scope(new TurnIntent.DelegationResults(null, false, List.of())))
             .isEqualTo(InstructionScope.CONVERSATION);
         assertThat(TurnIntent.scope(new TurnIntent.DelegationResults(null, true, List.of())))

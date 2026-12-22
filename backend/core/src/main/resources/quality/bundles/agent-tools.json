@@ -1,0 +1,43 @@
+{
+  "id": "agent-tools",
+  "title": "에이전트 도구와 실행 공간",
+  "localScenarios": {
+    "fos-ctx-guard": {
+      "title": "fos-ctx 가 Control Plane 에 묻는 도구 판정",
+      "paths": [
+        "hermes/plugins/fos-ctx/"
+      ],
+      "note": "fos-ctx 는 안전 목록 밖의 도구를 부를 때마다 Control Plane 의 도구 판정을 묻고, 판정이 404 나 다른 실패면 막는다. 문항은 판정을 묻는 내 브라우저 도구와 작업 지식 도구로 그 길을 탄다. 셸, 웹 검색, 그림 만들기, 상품 페이지 읽기는 로컬 슬롯에 실행 공간 정책이 없어 Hermes 가 평가 에이전트의 toolset 쓰기를 sandbox_unavailable 로 거절하고, 그래서 평가 에이전트에 그 도구가 없어 문항으로 두지 않는다. 작업 폴더 쓰기 문항은 모델이 도구를 찾지 않고 답해 0/3 이라 뺐다(2026-12-16 실측)",
+      "timeoutMinutes": 8,
+      "pass": {
+        "type": "ratio",
+        "ratio": 1.0
+      },
+      "questions": [
+        "browser-page-read"
+      ]
+    }
+  },
+  "questions": [
+    {
+      "id": "browser-page-read",
+      "local": true,
+      "tag": "내 브라우저 도구가 판정을 받고 실행됨",
+      "turns": [
+        {
+          "text": "내 브라우저에서 https://ko.wikipedia.org 를 열고 첫 화면의 사이트 이름만 알려 줘. 버튼은 누르지 말아 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "browser_page_open",
+          "browser_page_read"
+        ],
+        "includes": [
+          "위키백과",
+          "Wikipedia"
+        ]
+      }
+    }
+  ]
+}

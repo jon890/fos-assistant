@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -126,7 +125,7 @@ class ConnectorOAuthCheckTest {
     @BeforeEach
     void setUp() {
         when(hermes.readCatalog()).thenReturn(List.of(manifest()));
-        when(hermes.call(eq(CONNECTOR), eq("verify"), any(), any(), any()))
+        when(hermes.call(eq(CONNECTOR), eq("verify"), any(), any()))
             .thenReturn(CallResult.success(JSON.createObjectNode()));
         // 다른 검사가 남긴 관리자와 섞이지 않게 검사마다 그룹을 따로 쓴다.
         long group = 900_000L + Math.floorMod(UUID.randomUUID().getLeastSignificantBits(), 90_000L);
@@ -149,7 +148,7 @@ class ConnectorOAuthCheckTest {
         assertThat(checked.status()).isEqualTo(ConnectionStatus.READY);
         InOrder order = inOrder(oauth, hermes);
         order.verify(oauth, times(2)).refresh(eq(connection.vault()), eq(CONNECTOR), any(), eq(REFRESH_TOKEN));
-        order.verify(hermes).call(eq(CONNECTOR), eq("verify"), eq(VALUES), isNull(), startsWith(TOKEN_BASE));
+        order.verify(hermes).call(eq(CONNECTOR), eq("verify"), eq(VALUES), startsWith(TOKEN_BASE));
     }
 
 
@@ -163,8 +162,8 @@ class ConnectorOAuthCheckTest {
         stubRefresh(connection, Outcome.OK);
         MockMvc mvc = MockMvcBuilders.standaloneSetup(passage).build();
         // 확인 도구가 도는 시점에 본문의 통로 주소가 토큰을 주는지 그 자리에서 본다.
-        when(hermes.call(eq(CONNECTOR), eq("verify"), any(), any(), any())).thenAnswer(call -> {
-            String mark = call.<String>getArgument(4).substring(TOKEN_BASE.length());
+        when(hermes.call(eq(CONNECTOR), eq("verify"), any(), any())).thenAnswer(call -> {
+            String mark = call.<String>getArgument(3).substring(TOKEN_BASE.length());
             mvc.perform(get(mark)).andExpect(status().isOk()).andExpect(jsonPath("$.access_token").value(ACCESS_TOKEN));
             return CallResult.success(JSON.createObjectNode());
         });
@@ -174,7 +173,7 @@ class ConnectorOAuthCheckTest {
         assertThat(checked.status()).isEqualTo(ConnectionStatus.READY);
         assertThat(checked.auth()).isEqualTo(new ConnectionAuth("github", false));
         assertThat(notificationsOf(owner)).hasSize(1).noneMatch(Notification::unread);
-        verify(hermes).call(eq(CONNECTOR), eq("verify"), eq(VALUES), isNull(), startsWith(TOKEN_BASE));
+        verify(hermes).call(eq(CONNECTOR), eq("verify"), eq(VALUES), startsWith(TOKEN_BASE));
     }
 
 
@@ -208,7 +207,7 @@ class ConnectorOAuthCheckTest {
         assertCode(ErrorCode.CONNECTOR_CREDENTIAL_REJECTED);
         assertCode(ErrorCode.CONNECTOR_CREDENTIAL_REJECTED);
 
-        verify(hermes, never()).call(any(), any(), any(), any(), any());
+        verify(hermes, never()).call(any(), any(), any(), any());
         ConnectorConnection saved = connections.findById(connection.id()).orElseThrow();
         assertThat(saved.status()).isEqualTo(ConnectionStatus.PENDING);
         assertThat(saved.fields().auth()).isEqualTo(new ConnectionAuth("github", true));
@@ -224,7 +223,7 @@ class ConnectorOAuthCheckTest {
 
         assertCode(ErrorCode.CONNECTOR_UNAVAILABLE);
 
-        verify(hermes, never()).call(any(), any(), any(), any(), any());
+        verify(hermes, never()).call(any(), any(), any(), any());
         ConnectorConnection saved = connections.findById(connection.id()).orElseThrow();
         assertThat(saved.status()).isEqualTo(ConnectionStatus.READY);
         assertThat(saved.updatedAt()).isEqualTo(connection.updatedAt());
@@ -241,7 +240,7 @@ class ConnectorOAuthCheckTest {
 
         assertCode(ErrorCode.CONNECTOR_UNAVAILABLE);
 
-        verify(hermes, never()).call(any(), any(), any(), any(), any());
+        verify(hermes, never()).call(any(), any(), any(), any());
         assertThat(connections.findById(connection.id()).orElseThrow().status()).isEqualTo(ConnectionStatus.READY);
         assertThat(notificationsOf(owner)).isEmpty();
         assertThat(notificationsOf(admin)).hasSize(1)
@@ -257,7 +256,7 @@ class ConnectorOAuthCheckTest {
         assertThat(service.check(principal(), CONNECTOR).status()).isEqualTo(ConnectionStatus.READY);
 
         verify(oauth, never()).refresh(any(), any(), any(), any());
-        verify(hermes).call(CONNECTOR, "verify", VALUES, null, null);
+        verify(hermes).call(CONNECTOR, "verify", VALUES, null);
     }
 
 

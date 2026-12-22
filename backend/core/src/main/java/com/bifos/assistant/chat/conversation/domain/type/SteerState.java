@@ -24,7 +24,7 @@ public enum SteerState {
     ALREADY_DONE;
 
 
-    /** 비서에게 보내지 않은 글의 행이다. 다시 생성과 마무리 답이 마지막 사용자 질문으로 보지 않는다. */
+    /** 비서에게 보내지 않은 글의 행이다. 다시 시도와 마무리 답이 마지막 사용자 질문으로 보지 않는다. */
     public boolean unsent() {
         return this == STOPPED || this == ALREADY_DONE;
     }

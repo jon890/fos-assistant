@@ -1,7 +1,0 @@
-{
-  "title": "원티드 이력서 목록과 로그인",
-  "repeat": 3,
-  "human": false,
-  "paths": ["connectors/career/plugin/"],
-  "useBundle": "profile-browser-sync"
-}

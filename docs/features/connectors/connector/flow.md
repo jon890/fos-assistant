@@ -144,7 +144,7 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 셸은 사용자별 실행 공간에서만 돈다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md), [ADR-20261120 / no-local-shell](../../../adr/ADR-20261120-no-local-shell.md)).
 READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../connector-policy/flow.md#플러그인-read-데이터의-흐름)이 갖는다.
 
-대화에서 에이전트에게 부탁해도 붙일 수 있다. 에이전트가 「이 에이전트에 붙이기」 승인 카드를 띄우고, 승인하면 같은 붙이기가 돈다([서비스 개념 설계](../../agent/service-concepts/design.md) 의 「PR4 연결 붙이기 승인 카드」).
+대화에서 에이전트에게 부탁해도 붙일 수 있다. 승인 카드 없이 그 서비스를 맡는 새 전문 에이전트를 만들어 붙인다([서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR4 연결 붙이기").
 
 「바인딩」 은 화면에 보이지 않는다. 「붙이기」, 「떼기」, 「이 에이전트가 쓰는 연결」, 「붙이는 중」 이라 쓴다.
 
@@ -584,7 +584,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 | --- | --- | --- |
 | `owner_attachments_env` | 그 주인의 첨부 디렉터리([ADR-20261007 / connector-owner-attachments](../../../adr/ADR-20261007-connector-owner-attachments.md)) | 정책이 없거나 디렉터리를 중간 링크 없이 확인하지 못하면 409 `sandbox_unavailable` 이고 붙이기는 `AGENT_SANDBOX_UNAVAILABLE` 이다 |
 | `owner_output_env` | 그 profile 과 플러그인의 출력 디렉터리([ADR-20261008 / connector-output-files](../../../../hermes/docs/adr/ADR-20261008-connector-output-files.md)) | 만들 수 없으면 빈 값을 넣고 붙이기는 그대로 한다. 플러그인은 파일 출력만 거절한다. 떼면 그 디렉터리를 지운다 |
-| `owner_browser_env` | 그 바인딩의 표식을 실은 중계 주소([ADR-20261008 / browser-gateway-token](../../../../backend/docs/adr/ADR-20261008-browser-gateway-token.md)) | 중계가 꺼졌으면 빈 값이다. 같은 바인딩은 늘 같은 주소를 받으므로 재설치가 서버 정의를 바꾸지 않아 `restart_required` 가 참이 되지 않는다 |
+| `owner_browser_env` | 옛 선언과 호환하는 빈 값 | 대시보드가 띄우는 확인, 승인 실행, 스냅샷, 사건 조회에는 중계 주소를 넘기지 않는다. 대화 중 쓰는 기존 실행기 정의의 값은 다시 붙일 때 비운다. |
 
 붙이고 뗄 때의 파일 변경에서 지켜야 하는 것이다.
 
