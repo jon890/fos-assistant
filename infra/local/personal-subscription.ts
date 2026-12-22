@@ -17,13 +17,27 @@ const DECLARATION = JSON.parse(
     join(ROOT, "hermes/model-providers/claude-subscription/provider.json"),
     "utf-8",
   ),
-) as { id: string; hermesProvider: string; credential: { env: string } };
+) as {
+  id: string;
+  hermesProvider: string;
+  credential: { env: string };
+  models: { id: string }[];
+};
+
+/** 선언에서 Sonnet 을 찾는다. 선언의 버전을 올리면 따라 바뀐다. */
+function declaredSonnet(): string {
+  const found = DECLARATION.models.find((it) =>
+    it.id.startsWith("claude-sonnet-"),
+  );
+  if (!found) throw new Error("Claude 구독 선언에 Sonnet 모델이 없다");
+  return found.id;
+}
 
 /** 판단과 평가가 쓸 구독과 모델이다. 한도를 아끼려고 Sonnet 을 쓴다(사용자 결정 2026-12-20). */
 export const SUBSCRIPTION = {
   id: DECLARATION.id,
   provider: DECLARATION.hermesProvider,
-  model: "claude-sonnet-5-5",
+  model: declaredSonnet(),
 } as const;
 
 /** 첫 관리자의 profile 이다(application-real.yml). 사용자가 web 에 넣은 토큰을 제품이 이 profile 에 쓴다. */

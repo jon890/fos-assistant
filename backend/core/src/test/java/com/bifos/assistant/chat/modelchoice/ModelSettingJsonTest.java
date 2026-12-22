@@ -88,7 +88,7 @@ class ModelSettingJsonTest {
 
         assertThat(setting.personal().get("claude-subscription").tiers())
             .extracting(ModelSetting.Stop::model)
-            .containsExactly("claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", null, null);
+            .containsExactly("claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", null, null);
         assertThat(setting.personal().get("other").tiers().getFirst().model()).isEqualTo("haiku");
         assertThat(setting.stop(ModelTier.HIGH).model()).isEqualTo("opus");
     }
