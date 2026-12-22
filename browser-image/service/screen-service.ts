@@ -184,9 +184,10 @@ export class ScreenService {
         const result = await Promise.race([work, expired.promise]);
         // 누르기는 제 상한에 걸려도 실패를 결과로 돌려준다
         if (result.stopped === "failed") dialogs.judge();
+        await dialogs.settle();
         return { ...result, ...dialogs.report() };
       } catch (error) {
-        throw dialogs.explain(error);
+        throw await dialogs.explain(error);
       } finally {
         clearTimeout(judging);
         signal.removeEventListener("abort", abort);

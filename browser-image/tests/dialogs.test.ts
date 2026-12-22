@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import type { ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import { DialogGuard, MAX_ALERTS } from "../service/dialog-guard.ts";
 import {
   type Dialog,
@@ -311,7 +312,12 @@ test("창이 뜬 순간의 탭 주소와 프레임 주소를 화면 동작에만
 
 test("창 목록을 다시 받아 같은 창이 새 객체로 와도 한 번만 세고, 닫지 못했으면 닫았다고 적지 않는다", async () => {
   for (const ok of [true, false]) {
-    const dialog = { id: 7, kind: "alert", message: "점검 안내", urls: [] };
+    const dialog = {
+      id: 7,
+      kind: "alert",
+      message: "점검 안내",
+      urls: [],
+    };
     let current: TabDialog | undefined = dialog;
     const listeners = new Set<() => void>();
     const guard = new DialogGuard({
@@ -341,6 +347,50 @@ test("창 목록을 다시 받아 같은 창이 새 객체로 와도 한 번만 
       ok ? { dialogs: [view] } : { dialog: view },
     );
     assert.equal(error?.code, ok ? undefined : "dialog_open");
+  }
+});
+
+test("동작이 끝나는 순간에 만난 알림창은 닫기의 답을 기다려, 닫은 것만 닫았다고 적고 남은 것은 떠 있다고 적는다", async () => {
+  // 답이 없으면 남은 것으로 적고, 그 사이 사람이 닫았으면 어느 쪽으로도 적지 않는다
+  for (const [how, reply, gone] of [
+    ["닫힘", true, true],
+    ["사람이 보고 있어 거절", false, false],
+    ["사람이 먼저 닫음", false, true],
+    ["답이 없음", undefined, false],
+  ] as const) {
+    let current: TabDialog | undefined;
+    let changed = () => {};
+    const guard = new DialogGuard({
+      current: () => current,
+      moving: () => false,
+      watch: (listener) => {
+        changed = listener;
+        return () => {};
+      },
+      dismiss: async () => {
+        if (reply === undefined) return new Promise(() => {});
+        await pause(20);
+        if (gone) current = undefined;
+        return reply;
+      },
+    });
+    await guard.start("A", () => true, new AbortController().signal);
+    current = {
+      id: 1,
+      kind: "alert",
+      message: "점검 안내",
+      urls: [],
+    };
+    changed();
+    assert.deepEqual(guard.report(), {}, how + ": 답이 오기 전");
+    await guard.settle();
+    guard.end();
+    const view = { kind: "alert", message: "점검 안내" };
+    assert.deepEqual(
+      guard.report(),
+      reply ? { dialogs: [view] } : gone ? {} : { dialog: view },
+      how,
+    );
   }
 });
 
@@ -510,7 +560,8 @@ test("맡지 않은 탭의 창은 글 없이 떠 있다고만 알리고, 되풀�
       .start("A", () => mine, new AbortController().signal)
       .then(
         () => undefined,
-        (e) => e,
+        // 서비스가 실패 응답을 만드는 길이다
+        (e) => guard.explain(e),
       );
     guard.end();
     return error as ScreenFailure | undefined;

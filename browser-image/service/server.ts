@@ -228,6 +228,7 @@ async function run(
           ? undefined
           : "timeout",
       );
+      await dialogs?.settle();
       Object.assign(result.body, dialogs?.detail());
       return result;
     }
