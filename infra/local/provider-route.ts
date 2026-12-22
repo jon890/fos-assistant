@@ -21,6 +21,7 @@ import { LocalApiError, adminToken, call, evaluationToken } from "./api.ts";
 import {
   SUBSCRIPTION,
   categoryToEnable,
+  readyForSubscription,
   shareSubscription,
   sourceToken,
   type JudgeWriter,
@@ -412,11 +413,19 @@ export function routeConfigs(
     const current = readModelSection(text);
     if (!current) continue;
     // 바꾼 동안 만든 profile 은 바꾼 root 설정을 물려받는다. root 의 원래 값으로 되돌려야 한다
-    const routed = routeModel(
-      current,
-      state.files[name] ?? state.files["config.yaml"],
-      states,
-    );
+    const record = state.files[name] ?? state.files["config.yaml"];
+    // 토큰을 받지 못한 profile 은 Claude 로 보내지 않는다. root 에서 물려받았으면 원래 모델로 돌린다
+    const ready = readyForSubscription(hermesHome, name);
+    const routed: { model: Model; replaced?: Replaced } =
+      !ready && current.provider === SUBSCRIPTION.provider && record
+        ? { model: record.before }
+        : routeModel(
+            current,
+            record,
+            ready
+              ? states
+              : new Map(states).set(SUBSCRIPTION.provider, { kind: "login" }),
+          );
     if (routed.replaced) kept[name] = routed.replaced;
     if (same(routed.model, current)) continue;
     texts[name] = { from: text, to: withModelSection(text, routed.model) };

@@ -41,6 +41,26 @@ function readToken(hermesHome: string, profile: string): string | undefined {
   return line?.slice(prefix.length).replace(/^["']|["']$/g, "") || undefined;
 }
 
+/**
+ * 그 설정의 profile 이 Claude 로 돌 준비가 됐는지다. 대시보드 plugin 이 토큰과 플러그인을 넣은 뒤 남기는 표식으로 본다.
+ * 제품은 비공개 에이전트에만 토큰을 넣으므로 그룹 공개 에이전트에는 표식이 없다. root 는 새 profile 이 물려받는 값이라 늘 참이다.
+ */
+export function readyForSubscription(
+  hermesHome: string,
+  config: string,
+): boolean {
+  return (
+    config === "config.yaml" ||
+    existsSync(
+      join(
+        hermesHome,
+        dirname(config),
+        `.fos-model-provider-${SUBSCRIPTION.id}.json`,
+      ),
+    )
+  );
+}
+
 /** 사용자가 기본 슬롯에 넣은 토큰이다. 없으면 undefined 다. */
 export function sourceToken(sourceHome: string): string | undefined {
   return readToken(sourceHome, ADMIN_PROFILE);

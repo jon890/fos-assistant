@@ -180,7 +180,17 @@ function slot(t: TestContext, profiles: string[]) {
     enabled: undefined as unknown,
   };
   const judgeCalls: [string, Record<string, string>][] = [];
+  /** 토큰을 받은 profile 에 대시보드 plugin 이 남기는 표식이다. */
+  const mark = (name: string, on: boolean) => {
+    const file = join(
+      config(name),
+      `.fos-model-provider-${SUBSCRIPTION.id}.json`,
+    );
+    if (!on) rmSync(file, { force: true });
+    else if (existsSync(config(name))) writeFileSync(file, "{}");
+  };
   const judge = (method: "PUT" | "DELETE", body: Record<string, string>) => {
+    mark("fos-mid-turn-judge", method === "PUT");
     judgeCalls.push([method, body]);
     writeFileSync(
       join(config("fos-mid-turn-judge"), ".env"),
@@ -210,6 +220,7 @@ function slot(t: TestContext, profiles: string[]) {
           },
         ]);
       server.subscriptionPuts += 1;
+      if (who === "admin") mark("local-admin", method === "PUT");
       server.subscriptions[who] =
         method === "PUT" ? (body as { value: string }).value : null;
       if (server.loseAnswer) throw new Error("응답 없음");
@@ -599,6 +610,34 @@ test("평가를 Claude 로 고정하면 공용 계정이 남아 있어도 토큰
   assert.equal(s.server.subscriptions.evaluation, TOKEN);
   assert.deepEqual(s.tierModels(), tiersOf(FIRST));
   assert.equal(readModelSection(s.text("root"))?.provider, FIRST.provider);
+});
+
+test("토큰을 받지 못하는 그룹 에이전트는 Claude 로 바꾸지 않고, root 에서 물려받았으면 원래 모델로 돌린다", async (t) => {
+  const s = slot(t, ["local-admin", "group-agent"]);
+  const original = s.text("group-agent");
+  s.source(TOKEN);
+  s.auth(pool([limited(inAnHour())], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.equal(
+    readModelSection(s.text("group-agent"))?.provider,
+    SECOND.provider,
+    "공용 계정으로는 바꾼다",
+  );
+
+  s.auth(pool([limited(inAnHour())], [limited(inAnHour())]));
+  await s.sync();
+  const provider = (name: string) => readModelSection(s.text(name))?.provider;
+  assert.equal(provider("local-admin"), SUBSCRIPTION.provider);
+  assert.equal(provider("group-agent"), SECOND.provider);
+
+  s.addProfile("group-later", s.text("root"));
+  await s.sync();
+  assert.equal(provider("group-later"), FIRST.provider);
+
+  s.auth(pool([{}], [{}]));
+  await s.sync();
+  for (const name of ["root", "local-admin", "group-agent", "group-later"])
+    assert.equal(s.text(name), original);
 });
 
 test("Claude 구독은 앞선 공용 계정이 모두 막혔을 때만 쓰는 차례다", () => {
