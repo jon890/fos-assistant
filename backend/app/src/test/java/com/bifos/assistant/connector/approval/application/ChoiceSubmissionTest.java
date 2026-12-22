@@ -785,6 +785,65 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("인증 만료 뒤 결제 내역에 같은 금액의 결제완료 줄이 있으면 판정 모델이 없음으로 답해도 다시 제출하지 않고 결과 모름으로 닫는다")
+    void confirmedPaymentStopsResubmission() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        var lookup = expired();
+        judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        var paid = new PaymentOrderReport.Line("컵", 18900L, 1, clock.instant(), null,
+            PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
+        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(paid), true, true));
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 결제 할 일을 끝냄으로 닫은 뒤 하위 작업이 실패하면 결제를 마쳤다는 답과 재구매 금지를 상위에 전하고 다시 하지 않는다")
+    void doneTodoPreservesPayment() {
+        closeTodo(true);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_DONE);
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).isPresent();
+        assertThat(failedResult()).contains("사용자가 결제를 마쳤다고 했다", "다시 구매하지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("결제를 제출한 뒤 사용자가 결제 할 일을 그만두고 하위 작업이 실패하면 제출한 사실과 재구매 금지를 상위에 전한다")
+    void droppedTodoPreservesSubmission() {
+        closeTodo(false);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.STOPPED);
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).isPresent();
+        assertThat(failedResult()).contains("결제를 제출한 적이 있", "그만", "다시 결제하거나 구매하지 않는다");
+    }
+
+
+    /** 결제를 한 번 제출하고 인증을 열지 않아 할 일로 내려간 뒤 사용자가 그 할 일을 닫는다. */
+    private void closeTodo(boolean done) {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        reminders.remind(now.plusSeconds(90));
+        reminders.remind(now.plusSeconds(1800));
+        var todo = followUps.list(user).stream().filter(row -> row.title().contains("결제 마치기")).findFirst().orElseThrow();
+        if (done) {
+            followUps.done(user, todo.publicId());
+        } else {
+            followUps.drop(user, todo.publicId());
+        }
+    }
+
+
+    private String failedResult() {
+        jdbc.update("update agent_execution set status = 'FAILED', finished_at = ? where id = ?", Timestamp.from(clock.instant()), caller.id());
+        jdbc.update("update delegated_subtask set status = 'FAILED' where id = ?", subtaskId);
+        return views.work(user.id(), conversationId(), subtaskId, 500).orElseThrow().getFirst().result();
+    }
+
+
+    @Test
     @DisplayName("판정이 도는 사이 하위 작업의 실행이 바뀌면 앞 실행의 보고를 받지 않고 다시 제출하지 않는다")
     void dropsReportWhenExecutionChangesWhileJudging() {
         choose(0);

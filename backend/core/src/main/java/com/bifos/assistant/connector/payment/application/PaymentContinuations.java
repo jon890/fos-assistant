@@ -15,6 +15,7 @@ import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Optional;
@@ -146,10 +147,14 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             .filter(flow -> flow.kind() == PaymentKind.LAST_CHOICE && flow.choice() != null)
             .filter(flow -> flow.choice().current().sentAt() != null
                 && (since == null || !flow.choice().current().sentAt().isBefore(since)))
+            // 한 지시에서 다시 제출했으면 나중 결제의 사실을 먼저 전한다
+            .sorted(Comparator.comparing((PaymentFlow flow) -> flow.choice().current().sentAt()).reversed())
             .map(flow -> switch (flow.phase()) {
                 case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
                 case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
                 case UNKNOWN -> "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로 다시 결제하거나 구매하지 않는다.";
+                case TODO_DONE -> "사용자가 결제를 마쳤다고 했다. 결제 내역으로 확인한 것은 아니다. 다시 구매하지 않는다.";
+                case STOPPED -> "결제를 제출한 적이 있고 그 뒤 사용자가 결제를 그만뒀다. 결제가 됐는지는 확인하지 못했으므로 다시 결제하거나 구매하지 않는다.";
                 case LOOKUP -> includeLookup ? "결제를 제출했고 결과를 확인하지 못했다. 내역 확인만 이어 간다. 다시 구매하지 않는다." : null;
                 default -> null;
             }).filter(Objects::nonNull).findFirst();
