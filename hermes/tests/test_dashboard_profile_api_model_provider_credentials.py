@@ -227,6 +227,44 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         self.assertEqual(self.delete().body["changed"], False)
         self.assertEqual(self.delete(profile="nobody").body["changed"], False)
 
+    def redeclare_first_model(self, new_id):
+        """선언의 첫 모델 id 를 바꾸고 끝나면 되돌린다. 바꾸기 전 id 를 답한다."""
+        module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]
+        path = module.DECLARATION_ROOT / self.declaration["id"] / "provider.json"
+        original = path.read_text(encoding="utf-8")
+        self.addCleanup(path.write_text, original, encoding="utf-8")
+        declared = json.loads(original)
+        old_id = declared["models"][0]["id"]
+        declared["models"][0]["id"] = new_id
+        path.write_text(json.dumps(declared), encoding="utf-8")
+        return old_id
+
+    def test_put_drops_models_that_left_the_declaration(self):
+        """선언에서 빠진 모델의 사진 지원 표시는 다음 쓰기가 지우고, 사람이 더한 key 는 남는다"""
+        self.put()
+        old_id = self.redeclare_first_model("claude-next-1")
+        kept_id = self.declaration["models"][1]["id"]
+        config = self.profile_config()
+        config["providers"][self.provider]["models"][old_id]["context_length"] = 1000
+        self.set_config(providers=config["providers"])
+
+        self.assertTrue(self.put().body["changed"])
+
+        models = self.profile_config()["providers"][self.provider]["models"]
+        self.assertEqual(models[old_id], {"context_length": 1000})
+        self.assertEqual(models["claude-next-1"], {"supports_vision": True})
+        self.assertEqual(models[kept_id], {"supports_vision": True})
+        self.assertFalse(self.put().body["changed"])
+
+    def test_delete_drops_models_that_left_the_declaration(self):
+        """선언의 모델이 바뀐 뒤 지워도 앞서 쓴 모델 항목이 설정에 남지 않는다"""
+        self.put()
+        self.redeclare_first_model("claude-next-1")
+
+        self.assertTrue(self.delete().body["changed"])
+
+        self.assertNotIn("providers", self.profile_config())
+
     def test_delete_works_after_the_declaration_is_gone(self):
         self.put()
         module = sys.modules[self.plugin.__name__ + ".model_provider_credentials"]

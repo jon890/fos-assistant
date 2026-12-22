@@ -124,6 +124,28 @@ def _prune(parent: dict, *keys: str) -> None:
         del parent[keys[0]]
 
 
+def _marked_models(marked) -> list:
+    """표식에 남긴 선언의 모델 id 다. 표식이 없거나 모양이 다르면 빈 목록이다."""
+    models = marked.get("models") if marked else None
+    if not isinstance(models, list):
+        return []
+    return [model["id"] for model in models if isinstance(model, dict) and isinstance(model.get("id"), str)]
+
+
+def _without_models(config: dict, provider: str, ids) -> dict:
+    """그 모델들에 `_configured` 가 더한 사진 지원 표시를 지운 설정이다. 모델 아래 다른 key 는 남긴다."""
+    result = copy.deepcopy(config)
+    models = ((result.get("providers") or {}).get(provider) or {}).get("models")
+    if not isinstance(models, dict):
+        return result
+    for model_id in ids:
+        if isinstance(models.get(model_id), dict):
+            models[model_id].pop("supports_vision", None)
+            _prune(models, model_id)
+    _prune(result, "providers", provider, "models")
+    return result
+
+
 def _unconfigured(config: dict, declaration: dict) -> dict:
     """`_configured` 가 더한 key 만 지운 설정이다."""
     result = copy.deepcopy(config)
@@ -133,14 +155,7 @@ def _unconfigured(config: dict, declaration: dict) -> dict:
         for key in declaration["pluginSettings"]:
             settings.pop(key, None)
         _prune(result, "plugins", "entries", provider, "settings")
-    models = ((result.get("providers") or {}).get(provider) or {}).get("models")
-    if isinstance(models, dict):
-        for model in declaration["models"]:
-            if isinstance(models.get(model["id"]), dict):
-                models[model["id"]].pop("supports_vision", None)
-                _prune(models, model["id"])
-        _prune(result, "providers", provider, "models")
-    return result
+    return _without_models(result, provider, [model["id"] for model in declaration["models"]])
 
 
 def _image_decisions(provider: str, model: str, config: dict) -> dict:
@@ -247,7 +262,10 @@ def _put(profile: str, declaration: dict, value: str, revision: str):
     model = config.get("model")
     if isinstance(model, dict) and model.get("provider") in declaration["tokenReaders"]:
         return _answer(False, PROVIDER_READS_TOKEN)
-    desired = _configured(config, declaration, home)
+    # 선언에서 빠진 모델의 표시는 앞서 쓴 표식으로 찾아 지운다. 표식을 덮어쓰기 전에 읽는다.
+    declared = {entry["id"] for entry in declaration["models"]}
+    dropped = [name for name in _marked_models(_marked_declaration(home, declaration["id"])) if name not in declared]
+    desired = _configured(_without_models(config, declaration["hermesProvider"], dropped), declaration, home)
     if not _image_native(declaration, desired):
         return _answer(False, IMAGE_NOT_NATIVE)
 
@@ -280,7 +298,8 @@ def _delete(profile: str, provider: str, declaration):
         # 없는 profile 과 관리 표식이 없는 profile 에는 쓰기가 쓴 적이 없다. 지울 것이 없으므로 성공으로 답한다.
         return _answer(False)
     # 선언이 묶음에서 사라졌으면 쓸 때 표식에 남긴 선언으로 지운다. 표식도 없으면 이 profile 에 쓴 적이 없다.
-    declaration = declaration or _marked_declaration(home, provider)
+    marked = _marked_declaration(home, provider)
+    declaration = declaration or marked
     if declaration is None:
         return _answer(False)
     changed = False
@@ -297,7 +316,7 @@ def _delete(profile: str, provider: str, declaration):
         changed = True
     config_path = home / "config.yaml"
     config = _read_yaml(config_path)
-    cleaned = _unconfigured(config, declaration)
+    cleaned = _without_models(_unconfigured(config, declaration), declaration["hermesProvider"], _marked_models(marked))
     if cleaned != config:
         _write_yaml(config_path, cleaned)
         changed = True

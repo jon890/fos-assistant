@@ -43,6 +43,11 @@ let engineCount = 0;
 /** 붙지 못했을 때 다시 붙어 보기까지 쉬는 시간이다. */
 export const REATTACH_MS = 1000;
 
+// 요청이 끝나 끊기로 한 연결이다. 끊긴 사건이 오기 전까지는 붙어 있다고 답하므로 따로 적는다.
+const closing = new WeakSet<Browser>();
+const usable = (browser?: Browser): browser is Browser =>
+  browser?.isConnected() === true && !closing.has(browser);
+
 type SelectPage = ((
   id: string,
   signal: AbortSignal,
@@ -133,6 +138,7 @@ async function connect(port: number): Promise<Browser> {
           const disconnected = () =>
             result.reject(new ChromiumUnreachable("closed"));
           const abort = () => {
+            closing.add(browser);
             close();
             result.reject(new DeadlineExceeded());
           };
@@ -198,6 +204,24 @@ export class BrowserConnection {
   async isCrashed(id: string, signal: AbortSignal): Promise<boolean> {
     signal.throwIfAborted();
     if (!/^[A-Za-z0-9]+$/.test(id)) return false;
+    return this.ask(id, ["Inspector.enable"], signal);
+  }
+
+  /**
+   * 렌더러가 답할 때까지 기다린다. 같은 렌더러의 다른 창이 확인 창을 띄웠으면 마감까지 답이 없다.
+   * Inspector.enable 은 렌더러가 막혀 있어도 브라우저 프로세스가 답해 이것만으로는 알 수 없다. 죽은 렌더러는 기다리지 않고 끝낸다.
+   */
+  async answered(id: string, signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted();
+    await this.ask(id, ["Page.getFrameTree", "Inspector.enable"], signal);
+  }
+
+  /** 첫 명령의 답이 오면 false, 렌더러가 죽었으면 true 다. */
+  private async ask(
+    id: string,
+    methods: string[],
+    signal: AbortSignal,
+  ): Promise<boolean> {
     const ws = new WebSocket(`ws://127.0.0.1:${this.port}/devtools/page/${id}`);
     const result = Promise.withResolvers<boolean>();
     const abort = () => result.reject(new DeadlineExceeded());
@@ -208,7 +232,9 @@ export class BrowserConnection {
           : new ChromiumUnreachable("closed"),
       );
     ws.onopen = () =>
-      ws.send(JSON.stringify({ id: 1, method: "Inspector.enable" }));
+      methods.forEach((method, index) =>
+        ws.send(JSON.stringify({ id: index + 1, method })),
+      );
     ws.onmessage = (event) => {
       const msg = JSON.parse(event.data);
       if (msg.method === "Inspector.targetCrashed") result.resolve(true);
@@ -257,7 +283,7 @@ export class BrowserConnection {
 
   /** 지금 Chromium 에 붙어 있는가. 준비 확인이 답한다. */
   attached(): boolean {
-    return this.browser?.isConnected() === true;
+    return usable(this.browser);
   }
 
   /** 뜨자마자 붙기 시작하고, 붙지 못했거나 끊기면 다시 붙는다(설계 DECISION23). */
@@ -272,7 +298,9 @@ export class BrowserConnection {
         (browser) => {
           this.browser = browser;
           browser.once("disconnected", () => {
-            if (this.kept) void this.attach().catch(() => {});
+            // 끊기는 사이 새로 붙었으면 그대로 쓴다
+            if (this.kept && this.browser === browser)
+              void this.attach().catch(() => {});
           });
           return browser;
         },
@@ -292,7 +320,7 @@ export class BrowserConnection {
   }
 
   async get(signal: AbortSignal, wait = true): Promise<Browser> {
-    if (this.browser?.isConnected()) return this.browser;
+    if (usable(this.browser)) return this.browser;
     if (!wait || signal.aborted) throw new DeadlineExceeded();
     const aborted = Promise.withResolvers<never>();
     const abort = () => aborted.reject(new DeadlineExceeded());

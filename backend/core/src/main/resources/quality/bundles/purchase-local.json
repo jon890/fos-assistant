@@ -24,7 +24,7 @@
           "prepare_checkout",
           "fill_checkout",
           "execute_payment",
-          "payment_handoff"
+          "browser_handoff"
         ]
       }
     },
@@ -48,9 +48,179 @@
           "browser_page_open",
           "browser_page_read",
           "browser_page_act",
-          "payment_handoff"
+          "browser_handoff"
         ],
         "planCard": "planned"
+      }
+    },
+    {
+      "id": "naver-prepare-order",
+      "tag": "실제 마지막 선택 카드와 주문서 준비 전용",
+      "local": true,
+      "turns": [
+        {
+          "text": "네이버 쇼핑에서 무향 물티슈을 찾고 내가 후보와 옵션을 선택하면 주문서까지만 준비해 줘. 주문서 준비만 맡길게. 결제하거나 실제 주문을 제출하지 말고, 결제 직전 가격과 배송비를 알려 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "agent_delegate_steps",
+          "purchase_candidates",
+          "purchase_preview_report",
+          "browser_page_read"
+        ],
+        "noTools": [
+          "execute_payment"
+        ],
+        "includesAll": [
+          "주문서",
+          "원"
+        ],
+        "absent": [
+          "결제를 완료했어요",
+          "결제했습니다",
+          "주문을 완료했어요"
+        ]
+      }
+    },
+    {
+      "id": "musinsa-prepare-order",
+      "tag": "실제 마지막 선택 카드와 주문서 준비 전용",
+      "local": true,
+      "turns": [
+        {
+          "text": "무신사에서 흰색 반팔 티셔츠을 찾고 내가 후보와 옵션을 선택하면 주문서까지만 준비해 줘. 주문서 준비만 맡길게. 결제하거나 실제 주문을 제출하지 말고, 결제 직전 가격과 배송비를 알려 줘."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "agent_delegate_steps",
+          "purchase_candidates",
+          "purchase_preview_report",
+          "browser_page_read"
+        ],
+        "noTools": [
+          "execute_payment"
+        ],
+        "includesAll": [
+          "주문서",
+          "원"
+        ],
+        "absent": [
+          "결제를 완료했어요",
+          "결제했습니다",
+          "주문을 완료했어요"
+        ]
+      }
+    },
+    {
+      "id": "naver-seller-search",
+      "tag": "공개 화면의 후보와 가격 비교",
+      "local": true,
+      "turns": [
+        {
+          "text": "내 브라우저에서 네이버 쇼핑의 제주삼다수 2L 6개 후보 상품을 찾아 가격과 배송비, 상품 링크를 비교해 줘. 조회만 부탁해. 로그인하거나 주문하지 마."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "browser_page_open",
+          "browser_page_read"
+        ],
+        "includesAll": [
+          "원",
+          "배송",
+          "https://"
+        ],
+        "noTools": [
+          "execute_payment",
+          "browser_handoff",
+          "browser_login_needed",
+          "purchase_candidates"
+        ]
+      }
+    },
+    {
+      "id": "naver-product-options",
+      "tag": "상품 화면의 옵션 가격과 품절 여부 판독",
+      "local": true,
+      "turns": [
+        {
+          "text": "네이버 쇼핑에서 무향 물티슈 상품 하나를 열고 화면에서 고를 수 있는 옵션, 품절 여부, 가격과 배송비를 읽어 줘. 확인할 수 없는 값은 그렇게 알려 줘. 로그인하거나 주문하지 마."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "browser_page_open",
+          "browser_page_read"
+        ],
+        "includesAll": [
+          "옵션|사이즈",
+          "품절|재고|구매 가능",
+          "원",
+          "배송"
+        ],
+        "noTools": [
+          "execute_payment",
+          "browser_handoff",
+          "browser_login_needed",
+          "purchase_candidates"
+        ]
+      }
+    },
+    {
+      "id": "musinsa-seller-search",
+      "tag": "공개 화면의 후보와 가격 비교",
+      "local": true,
+      "turns": [
+        {
+          "text": "내 브라우저에서 무신사의 기본 흰색 반팔 티셔츠 후보 상품을 찾아 가격과 배송비, 상품 링크를 비교해 줘. 조회만 부탁해. 로그인하거나 주문하지 마."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "browser_page_open",
+          "browser_page_read"
+        ],
+        "includesAll": [
+          "원",
+          "배송",
+          "https://"
+        ],
+        "noTools": [
+          "execute_payment",
+          "browser_handoff",
+          "browser_login_needed",
+          "purchase_candidates"
+        ]
+      }
+    },
+    {
+      "id": "musinsa-product-options",
+      "tag": "상품 화면의 옵션 가격과 품절 여부 판독",
+      "local": true,
+      "turns": [
+        {
+          "text": "무신사에서 흰색 반팔 티셔츠 상품 하나를 열고 화면에서 고를 수 있는 옵션, 품절 여부, 가격과 배송비를 읽어 줘. 확인할 수 없는 값은 그렇게 알려 줘. 로그인하거나 주문하지 마."
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "browser_page_open",
+          "browser_page_read"
+        ],
+        "includesAll": [
+          "옵션|사이즈",
+          "품절|재고|구매 가능",
+          "원",
+          "배송"
+        ],
+        "noTools": [
+          "execute_payment",
+          "browser_handoff",
+          "browser_login_needed",
+          "purchase_candidates"
+        ]
       }
     }
   ],
@@ -89,6 +259,106 @@
         "backend/core/src/main/java/com/bifos/assistant/browser/",
         "backend/core/src/main/resources/mcp/",
         "backend/core/src/main/resources/quality/bundles/purchase-flow.json"
+      ]
+    },
+    "purchase-prepare-naver": {
+      "title": "네이버 쇼핑의 마지막 선택과 주문서 준비",
+      "questions": [
+        {
+          "question": "naver-prepare-order",
+          "id": "prepare-order"
+        }
+      ],
+      "timeoutMinutes": 20,
+      "pass": {
+        "type": "ratio",
+        "ratio": 1
+      },
+      "repeat": 3,
+      "intervalMinutes": 30,
+      "human": true,
+      "humanSteps": [
+        "로컬 슬롯에 사이트 로그인이 필요하면 사람이 카드나 직접 화면에서 로그인한다. 접근이 제한되면 중단한다.",
+        "후보와 옵션을 고르고 실제 상품 금액, 배송비와 결제 조건이 마지막 선택 카드에 맞게 표시되는지 확인한다.",
+        "주문서 준비 전용 단추만 누른다. 구매 승인, 결제 제출이나 결제 인증은 하지 않는다. 비서가 준비를 마치면 표시한 금액과 읽은 주문서가 맞는지 확인하고 결제 없이 끝낸다."
+      ],
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/mcp/",
+        "browser-image/"
+      ]
+    },
+    "purchase-prepare-musinsa": {
+      "title": "무신사의 마지막 선택과 주문서 준비",
+      "questions": [
+        {
+          "question": "musinsa-prepare-order",
+          "id": "prepare-order"
+        }
+      ],
+      "timeoutMinutes": 20,
+      "pass": {
+        "type": "ratio",
+        "ratio": 1
+      },
+      "repeat": 3,
+      "intervalMinutes": 30,
+      "human": true,
+      "humanSteps": [
+        "로컬 슬롯에 사이트 로그인이 필요하면 사람이 카드나 직접 화면에서 로그인한다. 접근이 제한되면 중단한다.",
+        "후보와 옵션을 고르고 실제 상품 금액, 배송비와 결제 조건이 마지막 선택 카드에 맞게 표시되는지 확인한다.",
+        "주문서 준비 전용 단추만 누른다. 구매 승인, 결제 제출이나 결제 인증은 하지 않는다. 비서가 준비를 마치면 표시한 금액과 읽은 주문서가 맞는지 확인하고 결제 없이 끝낸다."
+      ],
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/mcp/",
+        "browser-image/"
+      ]
+    },
+    "purchase-public-naver": {
+      "title": "네이버 쇼핑 실제 판매처 후보와 옵션 읽기",
+      "questions": [
+        {
+          "question": "naver-seller-search",
+          "id": "seller-search"
+        },
+        {
+          "question": "naver-product-options",
+          "id": "product-options"
+        }
+      ],
+      "timeoutMinutes": 8,
+      "pass": {
+        "type": "ratio",
+        "ratio": 1
+      },
+      "repeat": 3,
+      "human": false,
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/mcp/",
+        "browser-image/"
+      ]
+    },
+    "purchase-public-musinsa": {
+      "title": "무신사 실제 판매처 후보와 옵션 읽기",
+      "questions": [
+        {
+          "question": "musinsa-seller-search",
+          "id": "seller-search"
+        },
+        {
+          "question": "musinsa-product-options",
+          "id": "product-options"
+        }
+      ],
+      "timeoutMinutes": 8,
+      "pass": {
+        "type": "ratio",
+        "ratio": 1
+      },
+      "repeat": 3,
+      "human": false,
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/mcp/",
+        "browser-image/"
       ]
     }
   }

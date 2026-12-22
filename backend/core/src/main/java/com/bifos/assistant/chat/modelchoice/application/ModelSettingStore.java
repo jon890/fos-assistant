@@ -165,9 +165,16 @@ public class ModelSettingStore {
     }
 
 
-    /** Claude 구독 선언이 별칭 대신 버전 붙은 id 를 선언한 뒤에도 옛 별칭 저장값이 새 id 로 돈다. 다음 저장 때 새 id 로 굳는다. */
+    /**
+     * Claude 구독 선언에서 빠진 옛 저장값(별칭, 앞 버전 id)이 지금 선언의 id 로 돈다. 다음 저장 때 새 id 로 굳는다. 선언의
+     * 모델 버전을 올리면 앞 id 를 여기에 더하고 값도 함께 올린다.
+     */
     private static final Map<String, String> CLAUDE_ALIASES = Map.of(
-        "opus", "claude-opus-5-5", "sonnet", "claude-sonnet-5-5", "haiku", "claude-haiku-5-5");
+        "opus", "claude-opus-5-6",
+        "claude-opus-5-5", "claude-opus-5-6",
+        "sonnet", "claude-sonnet-5-6",
+        "claude-sonnet-5-5", "claude-sonnet-5-6",
+        "haiku", "claude-haiku-5-5");
 
 
     private static List<ModelSetting.Stop> withVersionedModels(String categoryId, List<ModelSetting.Stop> tiers) {

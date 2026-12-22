@@ -1,0 +1,73 @@
+package com.bifos.assistant.orchestration.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
+import java.time.Instant;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class SubtaskPurchaseQuestionTest {
+
+    @Mock
+    private ChatMessageRepository messages;
+    @InjectMocks
+    private SubtaskRunner runner;
+
+
+    @ParameterizedTest
+    @CsvSource({"2,5,true", "3,5,false", "2,6,false"})
+    @DisplayName("구매 담당은 같은 사용자와 대화에 속한 질문 원문만 전달받는다")
+    void conveysOnlyRequestersQuestion(long conversationId, long senderId, boolean allowed) {
+        DelegatedSubtask row = mock(DelegatedSubtask.class);
+        Agent agent = mock(Agent.class);
+        when(row.purchaseQuestionId()).thenReturn(7L);
+        when(row.userId()).thenReturn(5L);
+        lenient().when(row.conversationId()).thenReturn(2L);
+        when(agent.acceptsAttachmentsFrom(5L)).thenReturn(true);
+        String original = "탄산수 제일 괜찮은 걸로 찾아서 사 줘";
+        when(messages.findById(7L)).thenReturn(Optional.of(ChatMessage.fromUser(conversationId, senderId, original, Instant.now())));
+
+        String input = runner.purchaseQuestion(row, agent);
+
+        if (allowed) {
+            assertThat(input).contains(original, "실제 이전 구매 품목과 구성은 비교 후보로 확인한다");
+        } else {
+            assertThat(input).isEmpty();
+        }
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자의 비서나 공유 비서에게는 저장된 구매 원문을 읽어 주지 않는다")
+    void doesNotReadForAnotherAgent() {
+        DelegatedSubtask row = mock(DelegatedSubtask.class);
+        when(row.purchaseQuestionId()).thenReturn(7L);
+
+        assertThat(runner.purchaseQuestion(row, mock(Agent.class))).isEmpty();
+        verifyNoInteractions(messages);
+    }
+
+
+    @Test
+    @DisplayName("구매 요청으로 등록되지 않은 일반 위임은 원문을 추가로 읽지 않는다")
+    void leavesOtherTasksUnchanged() {
+        assertThat(runner.purchaseQuestion(mock(DelegatedSubtask.class), mock(Agent.class))).isEmpty();
+        verifyNoInteractions(messages);
+    }
+}
