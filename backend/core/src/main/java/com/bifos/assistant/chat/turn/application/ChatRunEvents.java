@@ -82,13 +82,13 @@ class ChatRunEvents {
         try {
             // 마지막 그물이다. 끊길 일이 없다고 답한 뒤의 제출은 세 갈래에서 빠진 자리다(무중단 배포 설계).
             intake.checkSubmit("chat-turn");
-            executions.markSubmitted(pending.execution());
-            responseTimes.submitted(pending);
-            executions.beginEventObservation(pending.execution());
             lostRunRelease.beforeSubmit(pending.command());
             if (turns.shouldStopBeforeSubmit(pending.execution().id())) {
                 return null;
             }
+            executions.markSubmitted(pending.execution());
+            responseTimes.submitted(pending);
+            executions.beginEventObservation(pending.execution());
             String runId = runtimes.of(pending.command().target()).submit(pending.command());
             executions.attachRunId(pending.execution(), runId);
             append(pending, ExecutionEventType.RUN_STARTED, null);
