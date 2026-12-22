@@ -97,9 +97,9 @@ public class ServicePlaybooks {
 
 
     /** 그 호스트가 속한 공용 playbook 의 약관 안내다. 그 사이트에 playbook 이 없거나 {@code terms} 절이 없으면 빈 값이다. */
-    public Optional<SiteTerms> termsForHost(String host) {
+    public Optional<SiteTerms> termsForHost(String host, boolean lastChoice) {
         List<Playbook> playbooks = all();
-        return PlaybookFormat.siteKey(host, playbooks).flatMap(site -> terms(site, playbooks));
+        return PlaybookFormat.siteKey(host, playbooks).flatMap(site -> terms(site, playbooks, lastChoice));
     }
 
 
@@ -108,15 +108,15 @@ public class ServicePlaybooks {
      * 난 예외가 답 저장 트랜잭션을 rollback-only 로 만들지 않게 하려는 것이다.
      */
     @Transactional(readOnly = true, propagation = Propagation.NOT_SUPPORTED)
-    public List<SiteTerms> allTerms() {
+    public List<SiteTerms> allTerms(boolean lastChoice) {
         List<Playbook> playbooks = all();
-        return playbooks.stream().map(playbook -> terms(playbook.site(), playbooks)).flatMap(Optional::stream).toList();
+        return playbooks.stream().map(playbook -> terms(playbook.site(), playbooks, lastChoice)).flatMap(Optional::stream).toList();
     }
 
 
-    private static Optional<SiteTerms> terms(String siteKey, List<Playbook> playbooks) {
+    private static Optional<SiteTerms> terms(String siteKey, List<Playbook> playbooks, boolean lastChoice) {
         return playbooks.stream().filter(playbook -> playbook.site().equals(siteKey) && !playbook.common() && !playbook.domains().isEmpty())
-            .findFirst().flatMap(playbook -> PlaybookFormat.termsNotice(playbook)
+            .findFirst().flatMap(playbook -> PlaybookFormat.termsNotice(playbook, lastChoice)
                 .flatMap(notice -> LoginSites.site(playbook.domains().getFirst()).map(site -> new SiteTerms(siteKey, site, notice))));
     }
 

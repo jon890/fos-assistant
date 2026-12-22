@@ -15,6 +15,18 @@ public interface PurchasePreparationGrants {
     boolean startedPlan(Long executionId);
 
 
+    /** 구매로 등록한 일 안의 실행인지 확인한다. 뿌리 실행을 찾지 못하면 그렇다고 본다. */
+    boolean registered(AgentExecution caller);
+
+
+    /**
+     * 구매로 등록한 일의 결과를 받아 답하는 실행이거나, 서버가 다시 떠 그 일이 쓰던 탭을 잊었을 수 있는 실행인지 확인한다.
+     *
+     * @param browserSince 지금 브라우저 화면이 켜진 시각. 모르면 {@code null}
+     */
+    boolean afterPurchase(AgentExecution caller, Instant browserSince);
+
+
     boolean active(Long userId);
 
 
