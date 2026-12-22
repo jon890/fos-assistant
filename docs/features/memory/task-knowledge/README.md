@@ -27,6 +27,7 @@ covers: `docs/features/memory/task-knowledge/spec.md`
 2. 코디네이터는 `--show`로 기존 사이트의 현재 원문과 버전을, `--proposals`로 열린 제안을 확인한다. 조회 결과는 비공개로 다룬다.
 3. 수정, 새 사이트 직접 등록, 새 사이트 제안 수락 중 해당 명령을 실행해 전송할 요청의 해시를 구한다. 보드 승인 카드에 대상, 원문 전체의 미리보기와 해시를 올린다. 기존 파일은 현재 버전과 원문에서 달라지는 부분을, 제안은 번호와 버전을 함께 보인다.
 4. 사용자가 승인하면 같은 명령에 `--apply <승인한 해시>`를 붙인다. 주소와 관리자 인증 값은 환경 변수로만 받는다. 설정은 `fos-home-infra`가 관리한다. 충돌하면 최신 원문과 다시 대조하고 새로 승인받는다.
+5. DB 반영을 확인한 뒤 아래 `--export`로 모든 공용 원문을 `playbook-history/`에 내보낸다. 원문 차이를 검토하고 사본을 PR로 올린다. 관리자 화면에서 직접 고치거나 되돌린 경우에도 이 순서로 사본을 갱신한다.
 
 조회할 때는 다음 명령을 쓴다.
 
@@ -34,6 +35,15 @@ covers: `docs/features/memory/task-knowledge/spec.md`
 node scripts/dev/save-playbook.ts --show --site <사이트 key>
 node scripts/dev/save-playbook.ts --proposals --site <사이트 key>
 ```
+
+Git 이력에 사본을 남기거나 차이만 확인할 때는 다음 명령을 쓴다. 둘 다 기존 관리자 API로 현재 원문을 읽는다.
+
+```text
+node scripts/dev/save-playbook.ts --export
+node scripts/dev/save-playbook.ts --check
+```
+
+`--export`는 추가, 수정, 삭제를 반영한다. `--check`는 차이가 있는 파일과 변경 종류를 보여 주고 종료 코드 1을 반환한다. 두 곳이 어긋나면 DB 원문을 따르고 사본을 다시 내보낸다. 공개할 수 없는 정보가 발견되면 파일과 정보 종류만 알리고 사본을 쓰기 전에 멈춘다. 패턴으로 찾기 어려운 운영 정보와 개인정보는 PR을 올리기 전에 코디네이터가 차이를 읽어 확인한다.
 
 아래 명령은 `--apply`를 붙이기 전까지 요청을 보내지 않는다. 직접 등록은 [등록 도메인에서 만든 사이트 key](design.md#사이트-key-정하기)를 쓴다.
 
