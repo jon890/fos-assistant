@@ -588,6 +588,21 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   };
   if (!hasSecret && !authenticationSignal && !paymentArea && !transferArea)
     exemptLineKeys();
+  // 단추나 링크가 아닌데 링크나 탭으로 꾸민 요소다. 탭 묶음 안의 탭은 화면 전환이라 onclick 이 있을 때만 보고, 다른 주소로 가는 링크
+  // 안의 장식은 그 링크의 이동으로 본다
+  const roleSelector = "[role=link],[role=tab]";
+  const actsLikeButton = (el) => {
+    if (!el.matches(roleSelector) || el.matches(submitSelector)) return false;
+    if (el.hasAttribute("onclick")) return true;
+    if (roleOf(el) === "tab" && el.closest("[role=tablist]")) return false;
+    const outer = el.parentElement?.closest("a[href]");
+    return !(
+      outer &&
+      !outer.hasAttribute("onclick") &&
+      /^https?:$/.test(outer.protocol) &&
+      withoutHash(outer.href) !== withoutHash(location.href)
+    );
+  };
   // 결제나 이체 화면의 확정 단추다. 이름과 단추의 구조를 함께 본다
   const submitLike = (el) => {
     if (!visible(el)) return false;
@@ -613,6 +628,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         (el.form && el.type === "submit") ||
         (el.matches(keySelector) &&
           (action !== name || !el.hasAttribute("aria-expanded"))) ||
+        actsLikeButton(el) ||
         (el.tagName === "A" &&
           (el.protocol === "javascript:" ||
             el.getAttribute("href")?.trim() === "#" ||
@@ -629,39 +645,65 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     document.querySelectorAll(
       "input[type=radio], [role=radio], select, [autocomplete^='cc-']",
     ),
-  ).filter(visible);
+  );
   const orderHeading = headings.some((name) =>
     /^주문\/결제/.test(name.replace(/\s/g, "")),
   );
+  // 주문서일 수 있는 신호다. 하나라도 있으면 결제 링크를 메뉴로 보지 않는다. 결제수단 이름은 사이트마다 달라 고르기 칸은 이름과 보이는지를
+  // 따지지 않고 센다
+  const orderSignal = [document.title, ...headings].some((name) =>
+    /주문\/?결제(?!내역|목록|조회)|(?:주문|구매|결제)(?:하기|확인|진행)(?!내역)|주문서|주문(?:정보|상품|고객|자)|배송(?:지|정보|요청|방법)|결제(?:수단|방법|정보|금액)|최종결제|checkout|payment(?:method|details|option)|placeorder/i.test(
+      name.replace(/\s/g, ""),
+    ),
+  );
   const paymentContext =
     paymentArea ||
-    orderHeading ||
+    orderSignal ||
     transferArea ||
     hasSecret ||
     authenticationSignal ||
     keypad.size > 0 ||
     paymentControls.some(
-      (el) =>
-        el.matches("[autocomplete^='cc-']") ||
-        /결제\s*(수단|방법)|카드|payment\s*(method|option)|credit\s*card/i.test(
-          labelOf(el, kindOf(el)) + " " + (el.innerText || ""),
-        ),
+      (el) => !el.closest("nav,[role=navigation],[role=search]"),
     );
-  // 내역 화면의 짧은 결제 메뉴 링크도 사람 몫이다. 주문서나 인증 화면의 신호가 없다면 그 링크 하나만 보호한다.
+  const historyHeading = headings.some((name) =>
+    /^(?:주문|결제|구매|이용|거래|예매|예약)+(?:내역|목록)/.test(
+      name.replace(/\s/g, ""),
+    ),
+  );
+  // 메뉴로 확실히 보이는 결제 링크는 그 링크 하나만 사람 몫으로 보호한다. 내비게이션 안이거나 내역 화면이고, 안에 따로 누를 요소가 없어야
+  // 한다. 확실하지 않으면 화면 전체를 잠근다
   const paymentMenu = (el) =>
     !paymentContext &&
     el.tagName === "A" &&
     !el.matches(keySelector) &&
+    (historyHeading || !!el.closest("nav,[role=navigation]")) &&
+    !el.querySelector(selector + ",[onclick],[tabindex]") &&
     labelOf(el, kindOf(el)).replace(/\s/g, "") === "결제";
-  const paymentSubmit = Array.from(
-    document.querySelectorAll(submitSelector),
-  ).some((el) => submitLike(el) && !transferMenu(el) && !paymentMenu(el));
-  const transferAction = (el) => submitLike(el) || transferMenu(el);
+  const confirmTargets = new Set(
+    Array.from(
+      document.querySelectorAll(submitSelector + "," + roleSelector),
+    ).filter(
+      (el) =>
+        submitLike(el) ||
+        (transferMenu(el) &&
+          (el.matches(submitSelector) || actsLikeButton(el))),
+    ),
+  );
+  const paymentSubmit = Array.from(confirmTargets).some(
+    (el) => submitLike(el) && !transferMenu(el) && !paymentMenu(el),
+  );
+  // 안쪽 요소를 눌러도 바깥 확정 단추가 함께 눌린다. 보호한 요소 안의 요소도 사람 몫이다
+  const confirms = (el) => {
+    for (let node = el; node; node = node.parentElement)
+      if (confirmTargets.has(node)) return true;
+    return false;
+  };
   const paymentScreen =
     paymentSubmit ||
     (!purchaseAssigned &&
       paymentArea &&
-      (hasSecret || keypad.size > 0 || paymentControls.length > 0));
+      (hasSecret || keypad.size > 0 || paymentControls.some(visible)));
   const locked = paymentScreen || !readableAddress(location.href);
   // 스크립트로 처리하는 양식에는 웹 목적지가 없다. 실제로 이동할 때에는 서비스가 다시 검사한다.
   const protectedAction = (address) =>
@@ -904,13 +946,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     // 결제 화면의 확정 단추와 보호하는 메뉴에 까닭 payment 를 붙인다. 값 이름은 앞 버전의 Control Plane 과 맞춘다
     const reason = keypad.has(el)
       ? "secret"
-      : reasonOf(el, kind, label) ||
-        ((paymentScreen || transferMenu(el) || paymentMenu(el)) &&
-        (kind === "button" || kind === "link") &&
-        el.matches(submitSelector) &&
-        transferAction(el)
-          ? "payment"
-          : null);
+      : reasonOf(el, kind, label) || (confirms(el) ? "payment" : null);
     const candidate = kind === "button" && remembered.has(label);
     const purchase =
       !reason &&

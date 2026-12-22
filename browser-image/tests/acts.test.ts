@@ -3755,3 +3755,110 @@ test(
     }
   },
 );
+
+test(
+  "결제 링크 안팎을 단추처럼 꾸민 요소는 사람 몫으로 두고, 주문서 신호가 하나라도 있으면 메뉴로 보지 않고 화면을 잠근다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({ offline: true });
+      const engine = "fospaywrapped";
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: "<h1>합성 화면</h1>",
+        }),
+      );
+      const page = await context.newPage();
+      const session = await context.newCDPSession(page);
+      const driver = playwrightDriver(page, session, engine);
+      await page.goto("https://shop.example.org/page");
+      type Sheet = {
+        url: string;
+        document: string;
+        payment_screen: boolean;
+        elements: Element[];
+      };
+      const pay = "document.title='paid'";
+      // 결제 표시가 바깥 링크에만 있던 모양이다. 안쪽을 눌러도 바깥 링크의 결제가 실행된다
+      for (const markup of [
+        `<a href="#" onclick="${pay}"><span role="link" tabindex="0">결제</span></a>`,
+        `<a href="#" onclick="${pay}"><span role="tab" tabindex="0">결제</span></a>`,
+        `<nav><a href="#" onclick="${pay}"><span role="link" tabindex="0">결제</span></a></nav>`,
+        `<nav><a href="#" aria-label="결제" onclick="${pay}"><span role="tab" tabindex="0">19,900원</span></a></nav>`,
+        `<span role="link" tabindex="0" onclick="${pay}">결제</span>`,
+        `<span role="tab" tabindex="0" onclick="${pay}">결제</span>`,
+      ]) {
+        await page.setContent(`${markup}<button>다른 단추</button>`);
+        const sheet = (await driver.read()) as Sheet;
+        assert.equal(sheet.payment_screen, true, markup);
+        const rows = screenRows(sheet, publicUrl).filter(
+          (row) => row.label !== "다른 단추",
+        );
+        assert.ok(rows.length > 0, markup);
+        for (const row of rows) {
+          assert.equal(row.human, true, `${markup} ${row.ref}`);
+          const refused = await run(driver, {
+            ...request([
+              { action: "click", target: targetRow(row), effect: "approved" },
+            ]),
+            document: sheet.document,
+            documentUrl: sheet.url,
+          });
+          assert.equal(refused.done, 0, markup);
+        }
+        assert.notEqual(await page.title(), "paid", markup);
+      }
+
+      // 내비게이션 안의 결제 링크라도 주문서 신호가 있으면 화면 전체를 잠근다
+      const menu = '<nav><a href="#">결제</a></nav>';
+      for (const markup of [
+        "<h2>주문하기</h2>",
+        "<h2>배송지 및 결제수단</h2>",
+        "<h2>주문 확인</h2>",
+        '<label><input type="radio" name="pay">무통장입금</label>',
+        '<input type="radio" name="pay" style="display:none"><b>간편결제</b>',
+        '<input type="radio" name="pay" style="width:0;height:0;margin:0;appearance:none"><b>머니</b>',
+        "<select><option>문 앞에 놓아 주세요</option></select>",
+      ]) {
+        await page.setContent(`${menu}${markup}<button>다음</button>`);
+        const sheet = (await driver.read()) as Sheet;
+        assert.equal(sheet.payment_screen, true, markup);
+        assert.equal(
+          sheet.elements.find((row) => row.label === "다음")?.effect,
+          "locked",
+          markup,
+        );
+      }
+
+      // 내비게이션도 내역 제목도 없으면 메뉴인지 알 수 없어 잠그고, 내역 제목이 있으면 링크 하나만 보호한다
+      const link = '<a href="#">결제</a><a href="/detail">주문 상세 보기</a>';
+      await page.setContent(link);
+      assert.equal(((await driver.read()) as Sheet).payment_screen, true);
+      await page.setContent(`<h2>결제 내역</h2>${link}`);
+      const history = (await driver.read()) as Sheet;
+      assert.equal(history.payment_screen, false);
+      assert.equal(
+        screenRows(history, publicUrl).find((row) => row.label === "결제")
+          ?.human,
+        true,
+      );
+      // 도움말의 탭 묶음에 있는 "결제" 와 "이체" 탭은 확정 단추가 아니다
+      await page.setContent(
+        '<div role="tablist"><span role="tab" tabindex="0">결제</span><span role="tab" tabindex="0">이체</span></div>',
+      );
+      const tabs = (await driver.read()) as Sheet;
+      assert.equal(tabs.payment_screen, false);
+      assert.deepEqual(
+        screenRows(tabs, publicUrl).map((row) => row.human),
+        [false, false],
+      );
+    } finally {
+      await browser.close();
+    }
+  },
+);
