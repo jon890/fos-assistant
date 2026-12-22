@@ -87,6 +87,18 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     int requeue(@Param("id") Long id, @Param("startedAt") Instant startedAt, @Param("now") Instant now);
 
 
+    /**
+     * 실패하거나 목표를 이루지 못한 그 시도({@code updated_at})를 다시 줄 세우고 다시 한 횟수를 올린다. 횟수가 상한에 닿았으면 바꾸지 않아 부르는 쪽이
+     * 실패로 끝낸다. 상한 판정과 전이가 한 update 라 겹친 두 전이가 함께 상한을 넘지 않는다(rule-68).
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.status = 'WAITING', s.resumedAt = :now, s.updatedAt = :now, s.retryCount = s.retryCount + 1
+            where s.id = :id and s.status = 'RUNNING' and s.updatedAt = :startedAt and s.retryCount < :max
+            """)
+    int retry(@Param("id") Long id, @Param("startedAt") Instant startedAt, @Param("now") Instant now, @Param("max") int max);
+
+
     /** 시작하려던 줄을 차례 대기로 되돌린다. 서버 전체 자리를 얻지 못했을 때 쓰고, 다시 줄 선 것으로 보지 않는다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
@@ -291,7 +303,7 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
 
     /**
      * 사람의 고침으로 줄을 처음 시작처럼 다시 줄 세운다(docs/features/agent/multi-task-card/spec.md 의 DECISION32). 끝난 줄도 받고 그만둔 줄은 바꾸지
-     * 않는다. 줄 선 시각을 새로 적어 그 앞의 실행은 옛 지시의 것으로 본다. 옛 지시로 남긴 보고도 비운다.
+     * 않는다. 줄 선 시각을 새로 적어 그 앞의 실행은 옛 지시의 것으로 본다. 옛 지시로 남긴 보고는 비우고 다시 한 횟수는 유지한다.
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
@@ -350,10 +362,23 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     /** 일의 모든 줄에 마무리 시각을 적는다. 바꾼 줄이 있으면 이 호출이 마무리한 쪽이다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update DelegatedSubtask s set s.workFinishedAt = :now
+            update DelegatedSubtask s set s.workFinishedAt = :now,
+                s.startFailurePending = case when s.seq = 0 then :startFailure else false end
             where s.workId = :workId and s.workFinishedAt is null
             """)
-    int markWorkFinished(@Param("workId") Long workId, @Param("now") Instant now);
+    int markWorkFinished(@Param("workId") Long workId, @Param("now") Instant now, @Param("startFailure") boolean startFailure);
+
+
+    /** 전달할 실행 없이 시작에 실패한 줄을 처음 받아 간 쪽만 한 줄을 바꾼다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.startFailurePending = false, s.startFailureReceiverId = :receiverId
+            where s.id = :workId and s.startFailurePending = true
+            """)
+    int claimStartFailure(@Param("workId") Long workId, @Param("receiverId") Long receiverId);
+
+
+    boolean existsByIdAndStartFailureReceiverId(Long id, Long receiverId);
 
 
     /** 로그인 만료가 마지막 전이면 모든 줄에 마무리 시각과 첫 줄의 이유를 함께 남긴다. */
@@ -382,7 +407,7 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
 
 
     /**
-     * 그 대화에서 결과 답을 아직 전하지 않은 일이다. 마무리했고 그만두지 않았고 끝남인 줄이 있으며, 하위 작업 실행 줄 가운데 전했다는 표시가 빈 것이 있다.
+     * 그 대화에서 결과 답을 아직 전하지 않은 일이다. 마무리했고 그만두지 않았고 끝남이나 실패가 있으며, 실행 기록이나 첫 줄에 전할 결과가 남아 있다.
      * 마무리 순이다(docs/features/agent/multi-task-card/design.md 의 「일 하나의 결과 답」).
      */
     @Query(value = """
@@ -390,12 +415,29 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
             where s.conversation_id = :conversationId and s.seq = 0
               and s.work_finished_at is not null and s.work_stopped_at is null
               and (s.work_finish_reason is null or s.work_finish_reason <> 'LOGIN_EXPIRED')
-              and exists (select 1 from delegated_subtask d where d.work_id = s.work_id and d.status = 'SUCCEEDED')
-              and exists (select 1 from agent_execution e join delegated_subtask x on x.id = e.subtask_id
-                          where x.work_id = s.work_id and e.result_delivered_at is null)
+              and exists (select 1 from delegated_subtask d where d.work_id = s.work_id
+                          and d.status in ('SUCCEEDED', 'FAILED'))
+              and (s.start_failure_pending = true or exists (select 1 from agent_execution e join delegated_subtask x on x.id = e.subtask_id
+                          where x.work_id = s.work_id and e.result_delivered_at is null))
             order by s.work_finished_at, s.work_id
             """, nativeQuery = true)
     List<Long> findUndeliveredWorkIds(@Param("conversationId") Long conversationId);
+
+
+    /** 그 실행이 맡긴 일 가운데 처음 실패한 줄이 끝난 시각이다. 다른 줄은 아직 돌고 있을 수 있다. */
+    @Query("""
+            select min(s.endedAt) from DelegatedSubtask s
+            where s.originExecutionId = :originExecutionId and s.status = 'FAILED'
+            """)
+    Instant firstFailureOfOrigin(@Param("originExecutionId") Long originExecutionId);
+
+
+    /** 실패를 받은 뒤 만든 새 일의 첫 줄만 센다. */
+    @Query("""
+            select count(s) from DelegatedSubtask s
+            where s.originExecutionId in :origins and s.seq = 0 and s.createdAt >= :since
+            """)
+    long countWorksSince(@Param("origins") Collection<Long> origins, @Param("since") Instant since);
 
 
     /** {@code since} 뒤에 마무리했는데 하위 작업 실행 줄 가운데 전했다는 표시가 빈 것이 남은 일의 첫 줄이다. 결과 답이 없는 일도 든다. 훑기가 다시 본다. */
@@ -403,8 +445,8 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
             select s.* from delegated_subtask s
             where s.seq = 0 and s.work_finished_at > :since
               and s.work_finish_reason is null
-              and exists (select 1 from agent_execution e join delegated_subtask x on x.id = e.subtask_id
-                          where x.work_id = s.work_id and e.result_delivered_at is null)
+              and (s.start_failure_pending = true or exists (select 1 from agent_execution e join delegated_subtask x on x.id = e.subtask_id
+                          where x.work_id = s.work_id and e.result_delivered_at is null))
             order by s.work_finished_at, s.work_id
             """, nativeQuery = true)
     List<DelegatedSubtask> findFinishedWithUndeliveredRuns(@Param("since") Instant since);

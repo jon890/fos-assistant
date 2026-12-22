@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
@@ -41,6 +42,8 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
     private static final String LOGIN_DONE = "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
 
     @Autowired
+    SubtaskWaits waits;
+    @Autowired
     HandoffButtons buttons;
 
     @Autowired
@@ -75,6 +78,7 @@ class SubtaskPauseResumeTest extends SubtaskTestSupport {
         release(mark);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "열린 넘기기를 남긴 하위 작업이 멈춘다");
         assertThat(row(workId, 0).pausedAt()).isNotNull();
+        assertThat(waits.waitingOn(running.id())).as("비서가 무엇을 기다리는지 사용자에게 알릴 수 있다").containsExactly("로그인 화면이 떴어요");
         // 사람 손을 기다리며 멈춘 시각이 카드를 맨 아래로 옮길 기준이다(work-in-view 설계 "인터페이스와 데이터")
         assertThat(row(workId, 0).movedAt()).isEqualTo(row(workId, 0).pausedAt());
         var movedAt = row(workId, 0).movedAt();

@@ -5,8 +5,7 @@
       "args": ["${CLAUDE_PLUGIN_ROOT}/dist/career-mcp.js"],
       "env": {
         "CAREER_GITHUB_TOKEN": "${CAREER_GITHUB_TOKEN:-}",
-        "CAREER_GITHUB_TOKEN_URL": "${CAREER_GITHUB_TOKEN_URL}",
-        "CAREER_BROWSER_URL": "${CAREER_BROWSER_URL}"
+        "CAREER_GITHUB_TOKEN_URL": "${CAREER_GITHUB_TOKEN_URL}"
       }
     }
   }

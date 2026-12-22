@@ -17,11 +17,9 @@
 | ADR 색인 생성 | 하지 않는다 |
 | ADR 대체 배치 | `archive/` 폴더 |
 
-ADR 목록(`docs/adr/INDEX.md` 와 모듈마다의 `INDEX.md`)은 직접 관리한다. `adr-docs.ts write-index` 를 돌리지 않는다.
+조사는 phase 로 만들지 않는다. 조사 절차를 phase 에 적으면 구현 문서에 운영 서버 접근 명령이 섞이고 결론을 어디에 남길지 정하기 어렵다. 조사 결과를 ADR 이나 `docs/` 에 남긴 뒤 구현 계획을 세운다.
 
 ## PR 단위
 
-plan 은 줄 수가 아니라 층으로 나눈다. 기능은 backend PR(서버 계약, 저장, API 와 그 테스트) 다음에 web 연동 PR(화면과 브라우저 테스트)이 기본이다.
-운영 코드 줄 수는 막는 상한이 아니라 경고 기준이라 이 오버레이에 「PR 줄 수 상한」 을 두지 않는다. 기준과 층 섞임 판정은 `scripts/pr/pr-size.mjs` 가, 규칙은 `AGENTS.md` 「머지는 PR 로 한다」 가 갖는다.
-
-구현 PR 이 기능 README 의 `상태:` 줄을 바꾸면 `node scripts/docs/area-index.ts` 로 영역 목록을 다시 만든다.
+PR 을 나누는 규칙은 [ADR-20261102 / feature-loop 6절](../docs/adr/ADR-20261102-feature-loop.md#pr-단위) 가 갖는다.
+운영 코드 줄 수는 막는 상한이 아니라 경고 기준이라 이 오버레이에 "PR 줄 수 상한" 행을 두지 않는다.

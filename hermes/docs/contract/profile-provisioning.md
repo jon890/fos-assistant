@@ -168,7 +168,7 @@ profile 생성 뒤의 공식 plugin hook 은 없다.
 7. 공유 gateway 에 그 profile 의 plugin 을 다시 읽게 한다. 이것이 실패해도 생성은 성공이다.
 8. 검증이 끝난 뒤 Control Plane 이 별도 `PUT /api/env` 요청으로 listener key 와 모델 이름을 넣는다.
 
-본문에 `"kind": "judge"` 가 있으면 4 에서 에이전트 틀 대신 판정 틀(`judge-config.yaml.template`)을 쓰고 profile plugin 을 복사하지 않는다. 5 는 계산한 API 도구가 비었는지와 기억, MCP, 대체 provider 가 꺼졌는지를 본다. Hermes 의 생성 본문 모델은 모르는 칸을 버리므로 `kind` 는 처리기에 닿지 않는다. 답 중 글 판정 전용 profile 이 쓴다([mid-turn-message 설계](../../../docs/features/chat/mid-turn-message/design.md) 의 "판정 profile").
+이전 Control Plane 과의 전환 배포 호환을 위해 판정 전용 profile 생성 계약을 유지한다(2026-12-20 사용자 결정 이후 새 Control Plane 은 원래 에이전트 profile 에서 판단한다). 본문에 `"kind": "judge"` 가 있으면 4 에서 에이전트 틀 대신 판정 틀(`judge-config.yaml.template`)을 쓰고 profile plugin 을 복사하지 않는다. 5 는 계산한 API 도구가 비었는지와 기억, MCP, 대체 provider 가 꺼졌는지를 본다. Hermes 의 생성 본문 모델은 모르는 칸을 버리므로 `kind` 는 처리기에 닿지 않는다. 답 중 글 판정 전용 profile 이 쓴다([mid-turn-message 설계](../../../docs/features/chat/mid-turn-message/design.md) 의 "판정 profile").
 `GET /api/profiles/<이름>/judge-readiness` 는 그 조건을 지키는지만 `{"version": 1, "ready": bool}` 로 답한다.
 
 **clone 없이 만드는 경우 설정 검증 중에는 key 가 없어 공유 listener 의 접두 요청이 거절된다.**
@@ -187,7 +187,7 @@ plugin 로딩은 기동 때 이뤄져 plugin 변경에는 대시보드 재시작
 다른 방식은 아래 까닭으로 쓰지 않는다.
 
 - 생성 뒤 별도 `PUT /api/config` 로 template 을 쓴다: 두 번째 요청이 빠지면 넓은 도구가 남는다.
-- 안전한 profile 을 clone 한다: 원본 `.env` 에 뒤에 추가된 값까지 복사된다([ADR-018](../../../backend/docs/adr/ADR-018-사용자-추가는-홈서버-작업-없이-control-plane-이-끝까지-한다.md)).
+- 안전한 profile 을 clone 한다: 원본 `.env` 에 뒤에 추가된 값까지 복사된다([ADR-018](../../../backend/docs/adr/ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md)).
 - `pre_tool_call` 의 `{"action": "block"}`: 실행 시점에 더 막을 수는 있지만 모델에 실리는 도구 정의와 입력 비용을 줄이지 않는다.
 - managed scope: 프로세스 전체에 적용되므로 profile 별 template 을 대신하지 못한다.
 

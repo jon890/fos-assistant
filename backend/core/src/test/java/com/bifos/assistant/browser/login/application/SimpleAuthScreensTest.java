@@ -28,7 +28,6 @@ import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -125,7 +124,7 @@ class SimpleAuthScreensTest {
         BrowserLoginHold hold = new BrowserLoginHold();
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), hold, service, mock(BrowserScreenLink.class));
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, hold, new BrowserUsage(),
-            new BrowserAgentTabs(cdp, Clock.systemUTC()), new BrowserWorkPages(), reads, service);
+            new BrowserAgentTabs(), new BrowserWorkPages(), reads, service);
         screens = new SimpleAuthScreens(driver, (userId, tab, at) -> Optional.ofNullable(pressedEntries.get(at)), reads, service);
         cdp.pages.add(new CdpTarget(TAB, "", PAGE));
         service.handler = this::answer;

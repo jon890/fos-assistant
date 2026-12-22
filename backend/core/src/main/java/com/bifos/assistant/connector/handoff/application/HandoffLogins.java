@@ -282,16 +282,13 @@ public class HandoffLogins implements LoginCardSignals {
 
 
     /**
-     * 다시 펼친 카드의 알림 줄이다. 사이트 거부({@code REJECTED})와 글 없이 돌아옴({@code RETURNED})만 남긴다. 글은 Control Plane 이 정해 둔 문장이고 사이트
+     * 다시 펼친 카드의 알림 줄이다. 사이트 거부({@code REJECTED})만 남긴다. 글은 Control Plane 이 정해 둔 문장이고 사이트
      * 문구는 넣은 값으로 가린 글이다(설계 「PR11 접힌 줄과 서버 단계」 의 알림 줄 표).
      */
     static Optional<String> noticeLine(LoginStep step, String siteName, String siteMessage) {
         if (step == LoginStep.REJECTED) {
             String reason = siteMessage == null || siteMessage.isBlank() ? "" : "(" + siteMessage + ")";
             return Optional.of(siteName + " 사이트가 로그인을 받지 않았어요" + reason + ". 화면에서 직접 로그인해 주세요");
-        }
-        if (step == LoginStep.RETURNED) {
-            return Optional.of(siteName + " 로그인이 되지 않았어요(사이트가 까닭을 보이지 않았어요). 카드에서 다시 해 보거나 화면에서 직접 로그인해 주세요");
         }
         return Optional.empty();
     }

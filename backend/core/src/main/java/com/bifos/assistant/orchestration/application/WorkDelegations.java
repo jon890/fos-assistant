@@ -1,6 +1,9 @@
 package com.bifos.assistant.orchestration.application;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
+import com.bifos.assistant.orchestration.config.DelegationProperties;
+import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.orchestration.application.dto.NewSubtask;
 import com.bifos.assistant.orchestration.application.dto.SubtaskRedo;
 import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
@@ -11,14 +14,17 @@ import com.bifos.assistant.orchestration.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.application.dto.WorkStepOrder;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.SubtaskOrder;
+import com.bifos.assistant.orchestration.domain.WorkPlan;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.plan.application.WorkPlans;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,6 +32,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.orchestration.application.dto.StoppedSubtasks;
@@ -65,10 +72,13 @@ public class WorkDelegations {
     private final Subtasks store;
     private final SubtaskScheduler scheduler;
     private final SubtaskTexts texts;
+    private final WorkPlans workPlans;
     private final SubtaskWaits waits;
     private final ChildExecutionRunner children;
     private final ProactiveCheckGuard checkGuard;
     private final SubtaskExecutionRepository subtaskExecutions;
+    private final ResultDeliveryReads deliveries;
+    private final LiveProperties<DelegationProperties> properties;
 
 
     /** 맡기기를 부른 실행의 종류다. 일은 사람의 turn 과 결과 답 자동 turn 의 루트만 만든다(설계 DECISION14). */
@@ -120,21 +130,29 @@ public class WorkDelegations {
             if (checked.problem() != null) {
                 throw refused(Refusal.INVALID_STEPS, checked.problem());
             }
-            List<WorkStep> steps = written.stream().map(step -> new WorkStep(step.key(), step.name(), step.agentCode(),
-                handovers.getOrDefault(step.agentCode(), "") + step.task(), step.afterKeys(), step.afterSubtasks(), step.replaces(), step.purchaseScope())).toList();
-            List<Integer> order = checked.order();
-            Target target = targetOf(user, origin, workId, steps);
-            requireReferences(target, steps);
+            Target target = targetOf(user, origin, workId, written);
+            requireReferences(target, written);
             // 열린 일에 더할 때의 개수는 저장하는 잠금 안에서 최신 줄로 본다(rule-68). 겹친 두 요청이 함께 상한을 넘지 않게 한다
-            if (target.workId() == null && steps.size() > MAX_STEPS) {
+            if (target.workId() == null && written.size() > MAX_STEPS) {
                 throw refused(Refusal.TOO_MANY_STEPS, TOO_MANY);
             }
-            Plan plan = planOf(user, steps, order);
+            Plan plan = planOf(user, written, checked.order(), handovers);
             if (target.workId() == null) {
-                Long created = scheduler.create(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news(), title);
+                // 같은 결과 답에서 두 호출이 겹쳐도 앞 호출이 저장한 일을 상한에 센다. 같은 도구 호출을 재전송하면 원래 결과를 준다.
+                Long created = store.locked(user.id(), now -> {
+                    var saved = subtasks.findByCreateKey(createKey + ":0");
+                    if (saved.isPresent()) {
+                        return saved.get().workId();
+                    }
+                    redelegationRefusal(origin).ifPresent(refusal -> {
+                        throw new StepsRefused(refusal);
+                    });
+                    return store.save(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news(), title);
+                });
+                scheduler.schedule(user.id());
                 return WorkCreated.saved(created, store.savedIds(createKey, created));
             }
-            Set<Long> resets = resetsOf(target, steps);
+            Set<Long> resets = resetsOf(target, written);
             Set<Long> held = new LinkedHashSet<>(resets);
             plan.redoes().forEach(redo -> held.add(redo.subtaskId()));
             // 다시 줄 선 줄이 옛 넘기기와 승인을 정리하기 전에 시작하면 정리가 새 시도의 것까지 닫는다. 정리가 끝날 때까지 시작을 붙잡는다
@@ -159,6 +177,33 @@ public class WorkDelegations {
         } catch (StepsRefused ex) {
             return ex.result;
         }
+    }
+
+
+    /**
+     * 일반 맡기기와 계획 저장은 모두 사용자 잠금 안에서 같은 호출인지 확인하고 이 검사를 거친다. 결과 답을 연 일에서 처음 맡긴 실행까지 거슬러 올라간다. 그 계통에서 첫 실패를 받은 뒤 만든 일은 아직 돌고 있어도 다시 맡기기에 센다.
+     * 사람의 새 메시지는 새 실행이라 처음부터 센다. 사람이 직접 맡겨 부모 실행이 없는 일도 결과 답의 실패 시각을 기준으로 센다.
+     */
+    public Optional<WorkCreated> redelegationRefusal(AgentExecution origin) {
+        Set<Long> origins = new HashSet<>();
+        Long executionId = origin.id();
+        Instant failedAt = null;
+        while (executionId != null && origins.add(executionId)) {
+            Instant local = subtasks.firstFailureOfOrigin(executionId);
+            if (local != null && (failedAt == null || local.isBefore(failedAt))) {
+                failedAt = local;
+            }
+            List<DelegatedSubtask> parent = deliveries.workOfAttempt(executionId)
+                .map(subtasks::findByWorkIdOrderBySeqAsc).orElse(List.of());
+            executionId = parent.isEmpty() ? null : parent.getFirst().originExecutionId();
+            if (executionId == null && parent.stream().anyMatch(row -> row.status() == SubtaskStatus.FAILED)) {
+                failedAt = parent.getFirst().workFinishedAt();
+            }
+        }
+        if (failedAt != null && subtasks.countWorksSince(origins, failedAt) >= properties.current().maxRedelegations()) {
+            return Optional.of(WorkCreated.refused(Refusal.REDELEGATION_LIMIT, "실패한 일을 다시 맡길 수 있는 횟수를 다 썼다"));
+        }
+        return Optional.empty();
     }
 
 
@@ -260,7 +305,7 @@ public class WorkDelegations {
     }
 
 
-    private Plan planOf(CurrentUser user, List<WorkStep> steps, List<Integer> order) {
+    private Plan planOf(CurrentUser user, List<WorkStep> steps, List<Integer> order, Map<String, String> handovers) {
         Map<String, Integer> newIndex = new HashMap<>();
         Map<String, Long> redoId = new HashMap<>();
         for (Integer index : order) {
@@ -280,10 +325,12 @@ public class WorkDelegations {
             List<Integer> afterNew = step.afterKeys().stream().filter(newIndex::containsKey).map(newIndex::get).toList();
             List<Long> afterExisting = new ArrayList<>(step.afterSubtasks());
             step.afterKeys().stream().filter(redoId::containsKey).map(redoId::get).forEach(afterExisting::add);
+            String task = handovers.getOrDefault(step.agentCode(), "") + step.task();
             if (step.replaces() == null) {
-                news.add(new NewSubtask(step.name().strip(), agent.id(), step.task(), afterNew, afterExisting, step.purchaseScope()));
+                news.add(new NewSubtask(step.name().strip(), agent.id(), task, afterNew, afterExisting, step.purchaseScope()));
             } else {
-                redoes.add(new SubtaskRedo(step.replaces(), step.name().strip(), agent.id(), step.task(), afterNew, afterExisting));
+                String summary = WorkStep.nameOf(step.task(), WorkPlan.MAX_SUMMARY);
+                redoes.add(new SubtaskRedo(step.replaces(), step.name().strip(), agent.id(), task, summary, afterNew, afterExisting));
             }
         }
         return new Plan(news, redoes);
@@ -366,6 +413,7 @@ public class WorkDelegations {
                         subtasks.changeAgent(redo.subtaskId(), redo.agentId(), RunSession.newSessionId());
                     }
                 }
+                Map<Integer, String> summaries = new HashMap<>();
                 for (int index = 0; index < redoes.size(); index++) {
                     SubtaskRedo redo = redoes.get(index);
                     DelegatedSubtask row = subtasks.findById(redo.subtaskId()).orElseThrow();
@@ -374,7 +422,11 @@ public class WorkDelegations {
                     // 고친 줄의 순번은 이 요청이 더한 새 줄 뒤에 잇는다. 같은 요청이 다시 오면 처음과 같은 번호 목록을 돌려준다
                     row.rewrite(redo.name(), redo.task(), texts.title(row), texts.plan(row).orElse(null), dependsOn, createKey + ":" + (added.size() + index));
                     texts.seal(row);
+                    if (row.plannedAt() != null) {
+                        summaries.put(row.seq(), redo.summary());
+                    }
                 }
+                workPlans.replaceStepSummaries(workId, summaries);
                 subtasks.flush();
                 store.settleWorkLocked(workId, now);
                 List<Long> saved = new ArrayList<>(added);

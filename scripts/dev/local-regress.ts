@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 로컬 실제 검증 스택에서 시나리오를 실제 모델로 돌리고, 칸마다 통과 횟수와 비용을 남긴다.
-// 시나리오는 scripts/dev/scenarios/<기능>.json 하나가 기능 하나다. 형식과 쓰는 법은 infra/local/README.md 가 갖는다.
+// 시나리오는 기능의 품질 묶음에서 읽는다. 형식과 쓰는 법은 infra/local/README.md 가 갖는다.
 //
 //   node scripts/dev/local-regress.ts                      # 사람 없이 도는 시나리오 전체
 //   node scripts/dev/local-regress.ts --scenario chat-today-date --repeat 1
@@ -39,10 +39,10 @@ import {
   pinnedModelProblem,
   writeBundles,
 } from "../../infra/local/local-stack.ts";
+import { readQualityBundles } from "../../infra/local/quality-bundles.ts";
 import type { EvalView, ItemUsage } from "./run-eval.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const SCENARIO_DIR = join(ROOT, "scripts/dev/scenarios");
 export const RESULT_ROOT =
   process.env.FOS_LOCAL_REGRESS_HOME ??
   join(homedir(), ".local/share/fos-assistant/regress");
@@ -75,6 +75,7 @@ export type Scenario = {
   human: boolean;
   humanSteps: string[];
   paths: string[];
+  sources: string[];
   bundleId: string | null;
   disabled: string | null;
   /** 반복마다 `reset-db` 로 비운 뒤 평가 사용자와 profile 을 새로 만들고 곧바로 돈다. 로컬 데이터를 지우므로 `--reset-db` 일 때만 돈다 */
@@ -90,7 +91,11 @@ export type HumanQuestion = {
   expect: Record<string, unknown>;
 };
 
-export function parseScenario(name: string, text: string): Scenario {
+export function parseScenario(
+  name: string,
+  text: string,
+  sources: string[] = [],
+): Scenario {
   const raw = JSON.parse(text) as Record<string, unknown>;
   const bundle = raw.bundle as { id?: unknown } | undefined;
   const bundleId =
@@ -128,6 +133,7 @@ export function parseScenario(name: string, text: string): Scenario {
     human,
     humanSteps: Array.isArray(raw.humanSteps) ? raw.humanSteps.map(String) : [],
     paths: Array.isArray(raw.paths) ? raw.paths.map(String) : [],
+    sources,
     bundleId,
     disabled,
     freshProfile: raw.freshProfile === true,
@@ -161,23 +167,17 @@ function humanQuestions(
   });
 }
 
-export function loadScenarios(dir: string = SCENARIO_DIR): Scenario[] {
-  return readdirSync(dir)
-    .filter((file) => file.endsWith(".json"))
-    .sort()
-    .map((file) =>
-      parseScenario(
-        file.replace(/\.json$/, ""),
-        readFileSync(join(dir, file), "utf-8"),
-      ),
-    );
+export function loadScenarios(): Scenario[] {
+  return [...readQualityBundles().scenarios]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, { text, sources }]) => parseScenario(name, text, sources));
 }
 
-/** 바꾼 파일 가운데 하나라도 시나리오의 경로 앞머리로 시작하거나 시나리오 파일 자신이면 고른다. */
+/** 시나리오를 정의하거나 문항을 가져온 파일과 경로 앞머리를 확인한다. */
 export function touches(scenario: Scenario, changed: string[]): boolean {
   return changed.some(
     (file) =>
-      file === `scripts/dev/scenarios/${scenario.name}.json` ||
+      scenario.sources.includes(file) ||
       scenario.paths.some((prefix) => file.startsWith(prefix)),
   );
 }
@@ -801,10 +801,7 @@ async function main(argv: string[]): Promise<number> {
   // 시나리오 묶음이 바뀌었으면 Control Plane 이 다시 읽어야 한다. up 이 묶음을 다시 쓰고 바뀐 컨테이너만 다시 띄운다.
   // 도는 Control Plane 이 이미 같은 묶음을 읽었으면 up 을 부르지 않는다. 다른 worker 가 띄운 스택을 이 checkout 의
   // compose 설정으로 다시 만들지 않으려는 것이다
-  if (
-    chosen.some((s) => s.bundleId?.startsWith("local-")) &&
-    !bundlesLoaded()
-  ) {
+  if (!bundlesLoaded()) {
     const up = spawnSync(
       process.execPath,
       [

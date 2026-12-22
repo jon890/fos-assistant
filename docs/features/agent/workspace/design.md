@@ -64,7 +64,7 @@
 | 판정 | 결과 |
 | --- | --- |
 | 넣었다 | `{"saved": true, "already": false, "title", "message"}` |
-| 같은 대화·경로·본문의 살아 있는 보관본이 있다 | `{"saved": true, "already": true, ...}`. 새로 만들지 않는다. 그 보관본이 넣기 도구로 넣은 것이면 `vault_message_id` 를 비워 이번 답에 다시 묶는다. 다시 생성한 답에서도 파일 줄이 새 답에 보이게 한다. 옛 답의 줄은 사라진다 |
+| 같은 대화, 경로, 본문의 살아 있는 보관본이 있다 | `{"saved": true, "already": true, ...}`. 새로 만들지 않는다. 그 보관본이 넣기 도구로 넣은 것이면 `vault_message_id` 를 비워 이번 답에 다시 묶는다. 다음 답에 보관본의 파일 줄을 다시 붙인다. 옛 답의 줄은 사라진다 |
 | 받지 않는 형식, 머리 바이트가 형식과 맞지 않음 | `isError`, 까닭 `UNSUPPORTED_TYPE` |
 | 파일 하나나 묶음의 상한을 넘음 | `isError`, 까닭 `TOO_LARGE` |
 | 사용자 용량을 넘음 | `isError`, 까닭 `QUOTA_FULL` |
@@ -76,7 +76,7 @@
 보관 서비스의 거절은 지금 대부분 `ARTIFACT_VAULT_UNSUPPORTED` 한 코드다. 도구는 `artifact_write` 가 하는 것처럼 예외의 고정 메시지로 까닭을 나눈다. 자동 보관의 오류 코드(`auto_vault_error`)와 화면 문구는 바꾸지 않는다.
 도구의 넣기는 보관 자리가 비기를 10초까지 기다린다. 자동 보관이 도는 동안 바로 거절되지 않게 한다. 「보관」 단추와 자동 보관은 지금처럼 기다리지 않는다.
 
-먼저 살펴보기 트리에서는 `artifact_write` 와 같이 쓰기 도구를 허용한 점검에서만 받는다(스펙 DECISION21). `McpController.writeAllowedInCheck` 는 인자의 `conversation_id` 를 점검 대화와 대조하는데 이 도구에는 그 인자가 없다. 이 도구는 origin 실행의 대화 번호가 점검 대화와 같은지로 대조한다.
+먼저 살펴보기 트리에서는 `artifact_write` 와 같이 점검 대화에만 쓰기를 받는다. `McpController.artifactAllowedInCheck` 는 인자의 `conversation_id` 를 점검 대화와 대조하는데 이 도구에는 그 인자가 없다. 이 도구는 origin 실행의 대화 번호가 점검 대화와 같은지로 대조한다.
 웹의 도구 이름표(`web/packages/shared/src/lib/tool-label.ts`)에 이 도구를 더한다. fos-ctx 의 `REQUIRED_TOOLS` 는 고치지 않는다. 서명이 없는 호출은 Control Plane 이 `invalidContext` 로 거절한다.
 `McpMemoryRemember.INTERNAL_TOOLS` 에 더한다. 이 도구의 결과에는 바깥 글이 없다.
 
@@ -313,7 +313,7 @@ PR3a 는 마이그레이션이 없고 계약을 바꾸지 않는다. PR3b 는 PR
 **쓸 수 있는 에이전트.** origin 실행의 에이전트를 읽어 지워지지 않았고 `acceptsAttachmentsFrom(요청자)` 일 때만 찾는다(스펙 DECISION22). 그룹 공개 에이전트, 주인이 다른 에이전트, 에이전트가 없는 실행은 `isError` 와 `NOT_ALLOWED` 이고 글에 "이 에이전트에서는 사용자의 파일 공간을 찾을 수 없다" 와 사용자가 혼자 쓰는 에이전트에서 찾거나 "내 파일" 화면에서 찾으라는 안내를 담는다. 판정은 호출마다 한다. 실행 도중 에이전트를 그룹에 공개하면 그 뒤의 호출부터 거절된다.
 맡긴 실행과 하위 에이전트도 그 실행의 에이전트로 같은 판정을 한다. 대화가 없는 실행에서도 찾는다. 찾기는 대화에 묶이지 않는다.
 
-**먼저 살펴보기.** 읽기 도구이므로 `CHECK_TREE_TOOLS` 에 넣는다(스펙 DECISION21). 비서 제안 트리와 하루 정리 트리는 받지 않는다.
+**먼저 살펴보기.** 비서 제안 및 일반 기억 정리에서 읽기를 받는다. 권한 밖 기억을 읽는 정리와 프로필 처음 나누기는 격리한다.
 
 **실행 입력.** `agentPreamble` 의 "파일 공간" 단락은 고치지 않는다. 언제 부르고 결과를 어떻게 쓰는지는 도구 설명이 갖는다. 매 실행 입력을 늘리지 않으려는 것이다.
 

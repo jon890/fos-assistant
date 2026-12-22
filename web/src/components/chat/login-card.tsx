@@ -116,18 +116,14 @@ export function LoginCard({
 
   useUnfoldScroll(card, Boolean(login.workingLine), state?.step === "DONE");
 
-  // 마침이 거절된 뒤 이 카드가 끝 아닌 단계를 보았다가 서버가 다시 끝을 알리면, 지난 거절은 낡았다. 그리기 전에 지워 제목이 "아직 마치지
-  // 못했어요" 로 남지 않게 한다. 새로 그려진 카드가 이어받은 끝은 새 끝이 아니라 지우지 않는다
+  // 마침이 거절된 뒤 카드의 단계가 바뀌면 지난 거절은 낡았다. 그리기 전에 지워 새 단계의 카드나 끝난 카드의 제목에 남지 않게 한다. 화면을
+  // 다시 읽거나 누른 일을 하는 동안은 단계가 바뀐 것으로 보지 않는다. 새로 그려진 카드가 이어받은 단계도 바뀐 것이 아니라 지우지 않는다
   const seenStep = useRef(state?.step);
   useLayoutEffect(() => {
+    if (state?.step === "JUDGING" || state?.step === "WORKING") return;
     const before = seenStep.current;
     seenStep.current = state?.step;
-    if (
-      state?.step === "DONE" &&
-      before !== undefined &&
-      before !== "DONE" &&
-      error
-    )
+    if (before !== undefined && before !== state?.step && error)
       onErrorClear?.();
   }, [state?.step, error, onErrorClear]);
 
@@ -274,7 +270,7 @@ export function LoginCard({
             onReopen={() => setScreenKey((value) => value + 1)}
             onDone={() => void login.finishScreen(close)}
           />
-        ) : state && (step === "REJECTED" || step === "RETURNED") ? (
+        ) : state && step === "REJECTED" ? (
           <LoginRefused
             state={state}
             busy={login.sending}
@@ -335,8 +331,7 @@ function useLoginSheet(
     state !== null &&
     state.fields.length > 0 &&
     state.method === null &&
-    state.step !== "REJECTED" &&
-    state.step !== "RETURNED";
+    state.step !== "REJECTED";
   // 입력창을 내리면 다음에 칸이 생겨도 닫힌 채 그린다
   if (!typing && open) setOpen(false);
   return {
@@ -359,7 +354,6 @@ const WAITING_STEPS: readonly LoginCardState["step"][] = [
   "CONSENT",
   "ACCOUNT",
   "REJECTED",
-  "RETURNED",
 ];
 
 /** 누를 수 없는 작은 글 단추의 모양이다. */
@@ -380,10 +374,14 @@ function bandText(
   // 단계 안내 문구에서 끝 마침표만 뺀다
   const sub = (state && loginCardText(state)?.replace(/\.$/, "")) ?? "";
   // 사람 할 일은 판단이 쓴 안내 한 줄을 작은 줄로 쓴다. 승인, 퍼즐 같은 방식을 단계 이름으로 정해 쓰지 않는다
-  // 제목은 무엇이 떴는지를 말한다(사용자 결정 2026-12-16). 방식을 모르면 사람 확인으로 쓴다
+  // 제목은 판단이 고른 화면 글 그대로, 없으면 판단이 쓴 방식, 그것도 없으면 단계 중립 문구 하나다. 웹이 단계 문구를 짓지 않는다(flow.md 「로그인 고리」)
   if (step === "HUMAN")
     return {
-      title: `${name} 화면에 ${state?.humanMethod ?? "사람 확인"}${subjectParticle(state?.humanMethod ?? "사람 확인")} 떴어요`,
+      title: state?.humanTitle
+        ? `${name}에 "${state.humanTitle}" 화면이 떴어요`
+        : state?.humanMethod
+          ? `${name} 화면에 ${state.humanMethod}${subjectParticle(state.humanMethod)} 떴어요`
+          : `${name} 로그인`,
       sub:
         state?.siteMessage?.replace(/\.$/, "") ??
         "화면에서 남은 로그인 단계를 마쳐 주세요",
@@ -395,7 +393,11 @@ function bandText(
   if (step === "CONSENT" || step === "ACCOUNT")
     return { title: `${name} 로그인`, sub };
   if (step === "NOT_LOGIN")
-    return { title: `${name} 로그인`, sub: "로그인 화면을 찾지 못했어요" };
+    return {
+      title: `${name} 로그인`,
+      sub:
+        state?.siteMessage?.replace(/\.$/, "") ?? "로그인 화면을 찾지 못했어요",
+    };
   return {
     title: siteName ? `${siteName} 로그인` : "로그인이 필요해요",
     sub: `${connectorTitle}에서 로그인이 필요해요`,
@@ -460,16 +462,20 @@ export function LoginScreen({
   onReopen: () => void;
   onDone: () => void;
 }) {
-  const narrow = useMediaQuery("(min-width: 1024px)") === false;
   const [left, right] = stageActions({ kind: "login", doneLabel });
   return (
-    <ScreenStage testId="login-card-screen" label={line} onClose={onClose}>
+    <ScreenStage
+      testId="login-card-screen"
+      label={line}
+      onClose={onClose}
+      fullscreen
+    >
       <BrowserScreen
         key={screenKey}
         conversationId={conversationId}
         onOpen={noop}
         onReopen={onReopen}
-        fill={narrow}
+        fill
         bar={(ctx) => (
           <ScreenBar
             ctx={ctx}

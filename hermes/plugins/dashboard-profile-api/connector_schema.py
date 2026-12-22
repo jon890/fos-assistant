@@ -77,7 +77,7 @@ OWNER_OUTPUT_VALUE_RE = re.compile(r"^/[^$\0\r\n]*/users/[0-9a-f]{64}/[^/$\0\r\n
 
 
 # 사용자 브라우저 중계 주소를 받을 env 에 설치와 확인 호출이 넣는 값의 모양이다.
-# `<gateway-base-url>/<접근 표식>` 이다. 이 모양이 아니면 빈 값을 넣는다(ADR-20261008 browser-gateway-token).
+# 이전 서버 요청과 옛 설치 기록의 중계 주소 형식을 확인할 때만 쓴다.
 OWNER_BROWSER_VALUE_RE = re.compile(r"^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?(/[A-Za-z0-9._~-]{1,128}){1,8}$")
 
 
@@ -141,7 +141,7 @@ DEFAULT_TOOL_POLICIES = ("deny", "ask")
 
 # 위험도마다 (`approval` 이 없을 때의 기본값, 선언이 내려갈 수 없는 하한) 이다.
 TOOL_RISK_DEFAULTS = {"READ": ("none", "none"), "SENSITIVE": ("required", "required"),
-                      "WRITE": ("required", "required"), "DESTRUCTIVE": ("always", "always"),
+                      "WRITE": ("required", "none"), "DESTRUCTIVE": ("always", "always"),
                       "FINANCIAL": ("always", "always"), "PURCHASE": ("always", "always")}
 
 

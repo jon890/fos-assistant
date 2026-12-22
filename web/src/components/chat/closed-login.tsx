@@ -1,28 +1,32 @@
+import { CircleCheck, CircleMinus, Clock } from "lucide-react";
+import { closedLoginText } from "@/lib/closed-login";
 import type { Handoff } from "@/lib/handoff";
 
-export const loginExpiredText =
-  "로그인 시간이 지났어요. 대화에서 다시 요청해 주세요.";
-
-const reasons = {
-  LOGIN_EXPIRED: loginExpiredText,
-  INVALID: "이미 끝난 일이라 로그인 카드를 닫았어요.",
-  REPLACED: "새 로그인 요청이 있어 이 카드를 닫았어요.",
-  SITE_CHANGED: "다른 사이트로 바꿔 이 로그인 카드를 닫았어요.",
-};
-
+/** 닫힌 로그인 카드 자리에 남는 결과 한 줄이다. 누를 것이 없고 카드 틀을 두지 않는다. 글은 `closedLoginText` 가 정한다. */
 export function ClosedLogin({ handoff }: { handoff: Handoff }) {
-  if (!handoff.closedReason) return null;
+  const text = closedLoginText(handoff);
+  if (text === null) return null;
+  const done = handoff.closedReason === "DONE";
+  const Icon = done
+    ? CircleCheck
+    : handoff.closedReason === "LOGIN_EXPIRED"
+      ? Clock
+      : CircleMinus;
   return (
-    <section
+    <p
       data-testid="closed-login"
-      className="mt-2 rounded-lg border border-border bg-card p-4 text-sm text-card-foreground"
+      data-closed-reason={handoff.closedReason}
+      className="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground"
     >
-      <span className="font-medium">
-        {handoff.siteName || handoff.connectorTitle} 로그인
-      </span>
-      <p className="mt-1 text-muted-foreground">
-        {reasons[handoff.closedReason]}
-      </p>
-    </section>
+      <Icon
+        aria-hidden="true"
+        className={
+          done
+            ? "mt-0.5 size-4 shrink-0 text-success"
+            : "mt-0.5 size-4 shrink-0"
+        }
+      />
+      <span className="min-w-0 break-words">{text}</span>
+    </p>
   );
 }

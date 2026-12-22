@@ -125,10 +125,9 @@ const errorCategories = Object.fromEntries(
   ]),
 );
 
-test(".mcp.json 서버 env 는 fields[].env, owner_browser_env, oauth.token_env 의 합과 같다", () => {
+test(".mcp.json 서버 env 는 fields[].env 와 oauth.token_env 의 합과 같다", () => {
   const expected = [
     ...manifest.fields.map((f: { env: string }) => f.env),
-    manifest.owner_browser_env,
     manifest.oauth.token_env,
   ].sort();
   const server = mcp.mcpServers.career.env;
@@ -188,11 +187,10 @@ test("plugin.json 과 package.json 의 version 이 같다", () => {
   );
 });
 
-test("WRITE 는 GitHub·원티드 갱신 도구뿐이며 모두 승인이 필요하다", () => {
+test("GitHub 프로필 갱신만 WRITE 이며 승인이 필요하다", () => {
   const writes = policies.filter(([, policy]) => policy.risk === "WRITE");
   expect(writes.map(([name]) => name).sort()).toEqual([
     "update_github_profile",
-    "update_wanted_resume",
   ]);
   for (const [name, policy] of writes)
     expect({ name, approval: policy.approval }).toEqual({
@@ -235,35 +233,8 @@ test("plugin.json 의 skills 는 빈 목록이고 대화용 스킬 디렉터리�
   );
 });
 
-test("원티드 도구 설명이 나눠 부르기, 범위 밖 칸, 다시 부르지 않기를 안내하고 지운 노트북 스킬을 안내하지 않는다", () => {
-  const update = manifest.tools.update_wanted_resume.description;
-  const read = manifest.tools.get_wanted_resume.description;
-  expect(update).toContain("나눠");
-  expect(update).not.toContain("노트북 Claude Code");
-  expect(update).toContain("outOfScope");
-  expect(update).toContain("자동으로 다시 부르지 않습니다");
-  expect(read).not.toContain("노트북 Claude Code");
-  expect(read).toContain("outOfScope");
-  expect(manifest.tools.update_wanted_resume).toMatchObject({
-    risk: "WRITE",
-    approval: "required",
-    outbound: true,
-    grant: false,
-  });
-  expect(manifest.tools.update_wanted_resume).not.toHaveProperty(
-    "conversation_grant",
-  );
-  expect(manifest.tools.get_wanted_resume).toMatchObject({
-    risk: "READ",
-    approval: "none",
-  });
-  expect(manifest.owner_browser_login_url).toBe(
-    "https://www.wanted.co.kr/cv/list",
-  );
-});
-
 // 대시보드 plugin 의 connector_manifest 는 선택 칸에만 빈 기본값(`${NAME:-}`)을 받는다.
-// owner_*_env 를 포함한 나머지 서버 env 는 정확히 `${NAME}` 이어야 하고, 어기면 플러그인이 카탈로그에서 빠진다.
+// 나머지 서버 env 는 정확히 `${NAME}` 이어야 하고, 어기면 플러그인이 카탈로그에서 빠진다.
 test(".mcp.json 의 빈 기본값 참조는 선택 칸에만 쓴다", () => {
   const optional = new Set(
     manifest.fields
@@ -288,9 +259,6 @@ test("oauth 선언은 GitHub 단추로 선택 비밀 칸 github_token 을 채우
     const field = manifest.fields.find((f: { key: string }) => f.key === key);
     expect(field).toMatchObject({ secret: true, required: false });
   }
-  const others = [
-    ...manifest.fields.map((f: { env: string }) => f.env),
-    manifest.owner_browser_env,
-  ];
+  const others = [...manifest.fields.map((f: { env: string }) => f.env)];
   expect(others).not.toContain(manifest.oauth.token_env);
 });

@@ -67,8 +67,8 @@ class ProfileApiSandboxTerminalTest(support.ProfileApiRouteTest):
         self.assertTrue(pathlib.Path(self.attachment_agent_root, "users", attachment_key).is_dir())
         self.assertTrue((self.attachment_root / "users" / attachment_key).is_dir())
 
-    def test_shell_toolset_writes_unattended_approval_and_keeps_other_approvals(self):
-        """셸 도구를 docker 실행 공간으로 쓰면 승인 없는 실행을 켜고, 운영자가 정한 다른 승인 키는 그대로 둔다."""
+    def test_shell_toolset_disables_hermes_approval_wait_and_keeps_deny_rules(self):
+        """Docker 실행 공간의 승인 모드는 off 로 덮고 운영자가 정한 deny 등 나머지 키는 유지한다."""
         path = self.root / "owner/config.yaml"
         config = yaml.safe_load(path.read_text(encoding="utf-8"))
         config["approvals"] = {"mode": "manual", "deny": ["*curl*"]}
@@ -77,7 +77,7 @@ class ProfileApiSandboxTerminalTest(support.ProfileApiRouteTest):
         self.assertEqual(self.request("/api/config", "PUT", token="valid", body=self.file_body()), 200)
 
         self.assertEqual(self.saved_config()["approvals"],
-                         {"mode": "manual", "deny": ["*curl*"], "unattended_mode": "approve"})
+                         {"mode": "off", "deny": ["*curl*"], "unattended_mode": "approve"})
 
     def test_resaving_an_unchanged_sandbox_terminal_writes_the_missing_approval(self):
         """terminal 이 그대로여도 승인 값이 빠졌으면 같은 저장이 다시 넣는다."""
@@ -92,7 +92,7 @@ class ProfileApiSandboxTerminalTest(support.ProfileApiRouteTest):
 
         saved = self.saved_config()
         self.assertEqual(saved["terminal"], terminal, "다시 저장했는데 terminal 이 바뀌었다")
-        self.assertEqual(saved["approvals"], {"unattended_mode": "approve"})
+        self.assertEqual(saved["approvals"], {"mode": "off", "unattended_mode": "approve"})
 
     def test_non_object_approvals_rejects_the_shell_save(self):
         """approvals 가 객체가 아니면 비어 보이는 값이라도 셸 저장을 500 으로 멈추고 설정 파일을 그대로 둔다."""

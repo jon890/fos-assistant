@@ -151,4 +151,17 @@ class BrowserOwnedSitesTest {
         assertThat(sites.owns(caller).test(GMAIL)).isTrue();
         assertThat(sites.owns(caller).test("https://example.com/")).isFalse();
     }
+
+
+    @Test
+    @DisplayName("연결 카드 요청이 일시 실패하면 한 번만 다시 요청하게 한다")
+    void retriesCardOnce() {
+        when(owners.owner(OWNER, GMAIL)).thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", false, "/connections/gmail")));
+        when(requests.connectPlugin(OWNER, 31L, "gmail", true)).thenThrow(new IllegalStateException("catalog"));
+
+        assertThat(sites.refusal(caller, GMAIL).orElseThrow().toString())
+            .contains("remaining_attempts", "plugin_site", "service_connect", "connector_id", "\"connector\":\"gmail\"", "Gmail", "/connections/gmail");
+        assertThat(sites.refusal(caller, GMAIL).orElseThrow().toString())
+            .contains("retry_exhausted", "\"connector\":\"gmail\"", "Gmail", "/connections/gmail", "마크다운 링크");
+    }
 }

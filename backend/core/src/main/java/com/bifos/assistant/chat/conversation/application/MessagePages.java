@@ -43,7 +43,7 @@ public class MessagePages {
     /** 시작 줄을 찾을 때 한 번에 더 읽는 단위 수다. 보통 한두 줄 안에 찾는다. */
     private static final int START_BATCH = 10;
 
-    /** 버전 사슬을 따라가는 상한이다. 다시 생성은 마지막 답에서만 되어 실제 사슬은 이보다 훨씬 짧다. */
+    /** 버전 사슬을 따라가는 상한이다. 과거 다시 생성은 마지막 답에서만 가능했으므로 실제 사슬은 이보다 훨씬 짧다. */
     private static final int CHAIN_LIMIT = 1000;
 
     private final ChatMessageRepository messages;

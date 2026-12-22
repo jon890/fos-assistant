@@ -1,14 +1,11 @@
 package com.bifos.assistant.chat;
 
-import java.util.Optional;
-import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
 import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
 import com.bifos.assistant.chat.nextturn.application.MidTurnJudgeService;
 import com.bifos.assistant.testsupport.MidTurnTestUsersList;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 
@@ -81,9 +78,6 @@ class SteerSettleTest {
 
     @Autowired
     private MidTurnJudgeService judges;
-
-    @Autowired
-    private HermesDashboardClient dashboard;
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
 
@@ -173,7 +167,6 @@ class SteerSettleTest {
 
         dad = signedUp("dad@example.com", "dad");
         midTurnUsers.enable(dad.id());
-        when(dashboard.judgeReadiness(StubHermesRunsClient.JUDGE_PROFILE)).thenReturn(Optional.of(true));
         Agent chief = primaries.make(dad, agents.save(agent("dad", "비서", dad.id())));
         conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", chief.id(), Instant.now()));
         stub().willReturn(result("completed", null));
@@ -553,7 +546,7 @@ class SteerSettleTest {
         awaitJudged();
         finish(running);
 
-        assertThatThrownBy(() -> chat.regenerate(dad, conversation.id(), event -> {
+        assertThatThrownBy(() -> chat.retryQuestion(dad, conversation.id(), event -> {
         }))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())

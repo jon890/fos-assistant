@@ -19,7 +19,7 @@
 | REQ11 | 기본 도구 설정에 `image_gen` 을 더해 새 기본 비서에 켠다. 이미 있는 기본 비서는 마이그레이션이 `agent.pending_default_toolsets` 에 한 번 넣고 `AgentPendingToolsets` 가 요청 밖에서 켠다. 등급은 관리자 등급 그대로다 |
 | REQ12 | Control Plane 이 `image_gen` 이 든 도구 저장에 `ensure_image_service: true` 를 넣어 보내고, 대시보드 plugin 이 같은 쓰기에서 profile 설정의 `image_gen.provider` 를 넣는다. 쓰지 못하면 저장 전체가 실패한다 |
 | REQ13 | 켜지 못한 기본 비서는 기다리는 목록에 남고 `AgentPendingToolsets` 가 5분마다 다시 켠다. 실행 공간 정책 등록은 Control Plane 이 하지 못해 관리자 알림으로 남긴다. 사람의 도구 저장이 그 도구의 켜짐을 바꾸면 목록에서 뺀다 |
-| REQ14 | fos-ctx 가 이미 묻는 도구 판정(`/internal/hermes/tool-guard`)이 그 호출의 실행을 찾아 트리 루트의 「사람이 없는 실행」 표시가 참이면 `image_generate` 를 막는다. fos-ctx 는 바꾸지 않는다 |
+| REQ14 | 도구 판정은 실행 맥락과 권한을 확인한다. 사람이 없는 실행에서도 image_generate 를 허용한다 |
 | REQ15 | 모델이 `image_url` 과 `reference_image_urls` 에 `attachment:<첨부 번호>` 나 `generated:<제목>` 을 적는다. fos-ctx 의 `pre_tool_call` 이 하나씩 Control Plane 에서 받아 profile 의 media cache 에 사본으로 쓰고 인자를 그 경로로 바꾼다. 원본은 읽기만 한다 |
 | REQ16 | Control Plane 이 origin 실행의 사용자와 대화에서만 찾는다. 요청자가 보낸 그 대화의 사진과 그 대화의 그림 행만 내준다. 하나라도 받지 못하거나 가리킴이 아닌 값(경로, 주소, data URL)이 있으면 fos-ctx 가 호출을 막고 어느 것이 왜 안 되는지 적은 글을 모델에게 준다 |
 | REQ17 | 실행 입력의 그림 규칙에 고치기 규칙과 그 대화의 그림 제목 목록을 더한다 |
@@ -138,7 +138,7 @@
 
 ### 답 글의 경로 가리기
 
-Hermes 는 모델에게 그림의 호스트 경로를 돌려주고 모델은 그것을 `MEDIA:<경로>` 나 경로 그대로 답에 적는다. 그 경로는 홈서버의 디렉터리 구조다.
+Hermes 는 모델에게 그림의 호스트 경로를 돌려주고 모델은 그것을 `MEDIA:<경로>` 나 경로 그대로 답에 적는다. 그 경로는 운영 서버의 디렉터리 구조다.
 fos-ctx 가 결과를 바꾸기 전에 저장된 답과 hook 이 건너뛰어진 답에는 그 글자가 남는다.
 
 - Control Plane 은 메시지 응답과 보내기 응답에서 답 글의 `MEDIA:` 태그와 Hermes 이미지 캐시 폴더의 경로를 뺀다. `MediaPathMask` 가 맡는다. 저장된 글은 고치지 않는다([ADR-027](../../../adr/ADR-027-에이전트가-만든-html-은-대화별-폴더에-두고-스크립트-없이-보인다.md))
@@ -166,7 +166,7 @@ fos-ctx 가 결과를 바꾸기 전에 저장된 답과 hook 이 건너뛰어진
 | `backend` 의 `hermes` | `image_gen` 이 든 도구 저장에 그 칸을 넣어 보낸다 |
 | `backend` 의 `agent` | 기다리는 목록(`agent.pending_default_toolsets`)의 쓰기, 요청 밖에서 다시 켜기, 관리자 알림, 사람의 저장 뒤 정리 |
 | `backend` 의 `people` | 새 기본 비서를 만들 때 기다리는 목록에 적고, 기본 도구를 켠 뒤 한 번 켜 본다 |
-| `backend` 의 `orchestration` | 도구 판정에서 사람이 없는 실행의 `image_generate` 를 막는다 |
+| `backend` 의 `orchestration` | 사람이 없는 실행도 그림 만들기를 허용하고 전용 기억을 읽는 실행은 격리한다 |
 | `web` | 알림 종류 하나를 더 안다. 화면은 바꾸지 않는다 |
 
 ### 실행 공간 준비 가운데 Control Plane 이 하는 범위
@@ -224,10 +224,7 @@ Control Plane 이 스스로 하는 일은 앞의 둘을 일으키는 도구 저�
 
 ### 사람이 없는 실행
 
-`EventToolGuard` 가 도구 판정 요청의 도구 이름을 받는다. 실행을 찾은 호출(등록된 자식의 origin 실행, 루트 session 에서 도는 실행)에서 도구가 `image_generate` 이고 그 실행의 트리 루트가 사람이 없는 실행이면 막는다.
-트리 루트의 판정은 기존 `SessionOwnerResolver.unattendedTree` 다(스펙 DECISION26). 예약 작업 turn, 먼저 살펴보기 turn(단추로 연 것 포함), 그 결과를 전하는 turn, 그 실행들이 맡긴 하위 실행이 모두 여기 든다. 같은 대화라도 사람이 보낸 메시지의 turn 은 루트가 달라 통과한다.
-막힌 호출에 모델이 받는 글은 그림을 만들 수 없다는 것과 결과에 그렇게 적으라는 것이다. 사건 살펴보기 트리는 지금처럼 그 앞의 판정이 먼저 막는다.
-실행을 찾지 못한 호출은 Control Plane 이 연 실행이 아니라서 이 판정으로 막지 않는다.
+`EventToolGuard` 는 도구를 부른 실행의 맥락과 권한을 확인한다. 2026-12-20 사용자 결정으로 예약 작업과 살펴보기, 브리핑과 비서 제안 및 그 하위 실행의 `image_generate` 를 허용한다. 전용 기억을 읽는 정리 실행의 격리 경계는 유지한다.
 
 ### 실패와 일관성
 
@@ -447,7 +444,7 @@ origin 실행의 대화에서 역할이 사용자이고 보낸 사람이 요청�
 - 요청 머리에 `Accept`(사진 네 형식과 `text/html`), 일반 브라우저 꼴의 `User-Agent`, `Accept-Encoding: identity` 를 둔다. 쿠키와 인증 머리는 보내지 않는다. 전송 인터페이스에 머리를 넘기는 칸을 더한다
 - **응답 해석을 고친다.** 당시 `parse`(옛 `ArtifactSourceSocketTransport`, 지금은 `shared.net` 의 `PinnedSocketTransport`) 는 200 이 아니면 머리를 읽지 않고 같은 머리가 두 번 오면 버렸다. 고친 해석은 `PinnedSocketTransport.parseAnyStatus` 다. 상태 코드와 머리를 늘 읽어 돌려주고, 겹치면 안 되는 머리(`content-type`, `content-length`, `transfer-encoding`, `content-encoding`, `location`)만 겹칠 때 거절하고 나머지(`set-cookie` 등)는 버린다. 머리 상한은 링크 받기에서 64KiB 다. 스티커 받기는 지금처럼 200 이 아니면 거절하고 넘기기를 따라가지 않는다. 그 동작을 지키는 회귀 테스트를 둔다
 - 링크 하나의 전체 제한 시간은 10초다. fos-ctx 의 한 호출 예산(15초) 안에서 끝나게 한다. 링크 받기는 스티커 받기와 따로 자기 실행기(동시 4개)와 상한을 갖는다. 넘으면 받지 못한 것으로 답한다
-- **금지 목록.** 공개 IP 라도 홈서버 자신에게 되돌아오는 요청(공유기를 돌아 들어오는 요청)은 막아야 한다. 받지 않을 호스트 이름과 IP 대역을 설정 값으로 받아 넘어가는 주소마다 이름 풀기 단계에서 검사한다. 실제 값은 운영 저장소가 갖는다. 둘 다 비면 모든 링크를 막는다(닫힌 쪽이 기본). 개발과 테스트만 `allow-without-blocklist` 로 연다
+- **금지 목록.** 공개 IP 라도 운영 서버로 되돌아오는 요청(공유기를 돌아 들어오는 요청)은 막아야 한다. 받지 않을 호스트 이름과 IP 대역을 설정 값으로 받아 넘어가는 주소마다 이름 풀기 단계에서 검사한다. 실제 값은 운영 저장소가 갖는다. 둘 다 비면 모든 링크를 막는다(닫힌 쪽이 기본). 개발과 테스트만 `allow-without-blocklist` 로 연다
 - 값(제한 시간, 넘기기 횟수, 페이지 상한, 머리 상한, 금지 목록)은 설정 값이고 기본값은 위와 같다. 허용 주소 목록 설정(`assistant.artifact.source.allowed-hosts`)은 이 받기에 쓰지 않는다
 
 ### 받기 경로의 새 응답
@@ -599,7 +596,7 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | REQ11 | `FirstAgentCreatorTest` 가 새 기본 비서의 도구 목록과 기다리는 목록을, `AgentPendingToolsetsTest` 가 마이그레이션이 기본 비서만 고르는지를 본다. `MEMBER` 역할의 거절은 기존 `AgentToolPolicyTest` 가 본다 |
 | REQ12 | `hermes/tests` 의 `test_dashboard_profile_api_image_service.py` 가 서비스 넣기, 덮어쓰지 않기, 실패 때 되돌리기를 본다. `HermesToolsetRequestTest` 가 Control Plane 이 보내는 본문을 본다 |
 | REQ13 | `AgentPendingToolsetsTest`. 실행 공간이 없을 때의 관리자 알림 한 건, 준비된 뒤 스스로 켜기, 관리자가 끈 뒤 다시 켜지 않기를 본다 |
-| REQ14 | `ToolGuardEndpointTest`. 사람이 없는 실행과 그 자식의 `image_generate` 가 막히고 사람이 보낸 turn 은 통과하는지 본다 |
+| REQ14 | `ToolGuardEndpointTest`. 사람이 없는 실행과 그 자식에서도 이미지 생성 도구가 통과하는지 본다 |
 | REQ15, REQ16 의 받기 | `ImageSourceEndpointTest`. 사진 세 장과 만든 그림을 원본 바이트 그대로 받고 받은 뒤에도 원본이 같은지, 다른 대화와 다른 사용자의 사진, 지운 사진, 없는 제목, 지워진 그림이 거절되고 어느 것도 404 가 아닌지 본다 |
 | REQ15, REQ16 의 hook | `hermes/tests/test_image_source.py`. 가짜 Control Plane 으로 세 장을 받아 인자를 사본 경로로 바꾸는지, 하나라도 못 받으면 막고 사본을 지우는지, 가리킴이 아닌 값과 16장 초과, 404 를 막는지, 결과 hook 이 사본을 지우는지 본다 |
 | REQ15 의 Hermes 쪽 | `hermes/tests/test_generated_image_contract.py`. 두 인자의 이름과 media cache 의 호스트 읽기, 16장 상한을 Hermes 소스에서 본다 |
@@ -633,7 +630,7 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | DECISION3 | 제목과 지시문을 두는 곳 | 제목은 파일 이름, 지시문은 `chat_artifact` 의 암호화한 새 칸 | 작성자 | 새 표를 만들지 않는다(사용자 결정 2026-11-01). 파일 이름이 제목이면 보관함과 내려받기가 고칠 것 없이 제목을 쓴다 |
 | DECISION4 | 그림 지침을 주는 자리 | 매 turn 붙이는 결과물 폴더 단락 | 작성자 | 그 단락이 이미 「이미지는 `source_url`」 을 안내해 함께 고쳐야 한다. Control Plane 은 그 에이전트에 `image_gen` 이 켜졌는지 저장하지 않아 켜진 에이전트에만 붙일 수 없다 |
 | DECISION5 | 올리기 상한 | 20MiB, 설정 값 | 작성자 | 보관함 상한(당시 5MiB)보다 큰 원본도 대화에는 보여야 한다. 측정한 한 장은 약 2.4MiB 였다(「검증 전략」) |
-| DECISION6 | 답 글에 남은 Hermes 쪽 경로 | 저장된 답은 고치지 않고, 내보낼 때 `MEDIA:` 태그와 Hermes 이미지 캐시 경로를 뺀다. 메시지 응답과 화면의 흐르는 답 모두에 적용한다. 이 PR 배포 전에 저장된 옛 답에도 같다 | 사용자 2026-11-19 | 운영에서 답에 홈서버의 내부 경로가 보였고 가려 달라는 요청이 있었다. 경로는 먼저 모델에게 가는 결과에서 빼고, 이 가리기는 그 뒤에 남는 경우를 막는다 |
+| DECISION6 | 답 글에 남은 Hermes 쪽 경로 | 저장된 답은 고치지 않고, 내보낼 때 `MEDIA:` 태그와 Hermes 이미지 캐시 경로를 뺀다. 메시지 응답과 화면의 흐르는 답 모두에 적용한다. 이 PR 배포 전에 저장된 옛 답에도 같다 | 사용자 2026-11-19 | 운영 중 답에 서버 내부 경로가 보였고 가려 달라는 요청이 있었다. 경로는 먼저 모델에게 가는 결과에서 빼고, 이 가리기는 그 뒤에 남는 경우를 막는다 |
 | DECISION7 | 실행 공간 준비 가운데 Control Plane 이 하는 범위 | 도구 저장을 되풀이해 디렉터리와 `terminal:` 쓰기를 일으키는 데까지다. 정책 등록은 운영에 남기고 관리자 알림으로 알린다 | 작성자 | [ADR-20261119 / image-gen-defaults](../../../adr/ADR-20261119-image-gen-defaults.md). 정책은 대시보드 프로세스의 환경 값이다 |
 | DECISION8 | 기다리는 상태를 두는 곳 | `agent` 의 새 칸 하나 | 작성자 | 새 표를 만들지 않는다(사용자 결정 2026-11-01). 재시작 뒤에도 남아야 한다 |
 | DECISION9 | 이미지 서비스 값을 갖는 곳 | 대시보드 plugin. Control Plane 은 넣으라는 표시만 보낸다 | 작성자 | 서비스가 하나다(스펙 DECISION5). 값이 두 곳에 생기지 않는다 |
@@ -650,7 +647,7 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | DECISION20 | 대표 사진을 찾는 방법 | HTML 앞 2MiB 에서 `og:image`, `og:image:secure_url`, `twitter:image` 의 meta 만 찾는다. HTML 파서 의존성을 더하지 않는다 | 작성자 | 공유용 대표 사진(스펙 DECISION35)은 meta 하나다. 페이지 전체를 해석할 까닭이 없다 |
 | DECISION21 | 쓴 링크를 두는 곳 | `chat_artifact` 의 새 칸 둘(링크와 그 key 번호), 지시문과 같은 방식으로 암호화 | 작성자 | 새 표를 만들지 않는다(사용자 결정 2026-11-01). 링크는 사용자 메시지에서 온 글이라 메시지와 같이 암호화한다. 지시문 글에 섞으면 REQ5 의 「이미지 도구에 넘긴 지시문과 같은 글」 이 깨진다 |
 | DECISION22 | 링크 하나의 제한 시간 | 10초, 설정 값 | 작성자 | fos-ctx 한 호출의 받기 예산 15초 안에서 도구 판정과 다른 가리킴이 함께 끝나야 한다 |
-| DECISION23 | 홈서버 자신에게 되돌아오는 요청 | 설정 값 금지 목록(호스트 이름과 IP 대역)을 넘어가는 주소마다 검사한다. 값은 운영 저장소가 갖는다 | 작성자 | 허용 목록을 빼면 공개 IP 판정만 남아, 홈서버의 공개 주소로 풀리는 링크가 공유기를 돌아 내부 서비스에 닿는다 |
+| DECISION23 | 운영 서버로 되돌아오는 요청 | 설정 값 금지 목록(호스트 이름과 IP 대역)을 넘어가는 주소마다 검사한다. 값은 운영 저장소가 갖는다 | 작성자 | 허용 목록을 빼면 공개 IP 판정만 남아, 운영 서버의 공개 주소로 풀리는 링크가 공유기를 돌아 내부 서비스에 닿는다 |
 | DECISION24 | 받고 남기는 주소의 꼴 | Control Plane 이 대화에서 맞춘 주소를 https, 소문자 호스트, ASCII 퍼센트 인코딩으로 바꿔 받고 응답 머리로 돌려준다 | 작성자 | 모델이 적은 글자 그대로 받으면 한글 경로가 깨지고 대문자 호스트가 막힌다. 화면 링크(스펙 DECISION46)가 늘 https 주소가 된다 |
 | DECISION25 | 기존 응답 해석의 변경 | 상태와 머리를 늘 읽고, 겹치면 안 되는 머리만 겹칠 때 거절한다. 스티커 받기의 거절 동작은 그대로다 | 작성자 | 지금 해석은 넘기기를 읽지 못하고 여러 줄의 `set-cookie` 를 버려 상품 페이지 대부분에서 실패한다 |
 | DECISION26 | 앞 그림이 쓴 링크를 모델에게 알리는 길 | 실행 입력의 그림 제목 줄에서 제목 뒤에 붙인다 | 작성자 | 매 turn 들어가 기록 압축 뒤에도 남는다. 앞 그림을 묻는 도구를 새로 두면 모델이 부르지 않을 때 링크를 놓친다 |
@@ -674,3 +671,7 @@ PR1 의 배포 순서는 자유다. Control Plane 을 먼저 올리면 새 경�
 | DECISION15, DECISION16, DECISION17 | architecture | [ADR-20261120 / generated-image-draft](../../../adr/ADR-20261120-generated-image-draft.md) | 이 설계의 「PR4」, [`content-draft.md`](../content-draft/README.md) |
 | DECISION26, DECISION27, DECISION28 | architecture | 필요 없음. 실행 입력 단락(DECISION4)과 링크 확인(DECISION18)을 그대로 쓰는 선택이다 | 이 설계의 「PR6」 |
 | DECISION29, DECISION30, DECISION31 | architecture | 필요 없음. 기존 대화 단위 SSE(`delegation`, `steer`)와 결과물 파일 경로를 그대로 쓰는 선택이다 | 이 설계의 「PR7」 |
+
+## 만든 그림 확인 (2026-12-21)
+
+`vision_analyze` 의 `image_url` 이 `generated:` 또는 `attachment:` 가리킴이면 `image_generate` 와 같은 `image-source` 받기 경로를 사용한다. 받기 API 는 기존 서명 이름과 권한 확인을 유지하므로 Control Plane API 변경이 없다. fos-ctx 는 같은 session 에서 같은 가리킴과 내용이면 같은 사본 경로로 인자를 바꾼다. 마지막 분석 결과가 돌아오면 사본을 지우며 결과 hook 이 돌지 못한 사본은 다음 받기에서 1시간 이후 지운다. 분석이 실패하면 다시 그림을 만드는 안내 없이 그 까닭을 돌려준다.

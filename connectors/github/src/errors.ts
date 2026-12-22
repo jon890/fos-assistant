@@ -1,3 +1,4 @@
+import type { ReadFailure } from "../../retry.ts";
 /**
  * 진단 줄에 더하는 칸. 모델에게 가는 오류에는 넣지 않고 표준 오류에만 남긴다.
  * 값은 단계 이름, HTTP 상태 숫자, 까닭 낱말처럼 비밀이 아닌 것만 쓴다. 응답 본문, 주소, 토큰, 사용자 글은 넣지 않는다.
@@ -23,6 +24,7 @@ export class GithubError extends Error {
     readonly diagnostic?: Diagnostic,
     /** 쓰기 요청을 보냈는데 GitHub 이 처리했는지 모르면 참이다. 도구가 읽기로 확인한다. */
     readonly outcomeUnknown = false,
+    readonly retry?: ReadFailure,
   ) {
     super(code);
   }

@@ -59,11 +59,11 @@ class UserBrowserSweeperHoldTest {
         jdbc.update("DELETE FROM user_browser");
         FakeCdp cdp = new FakeCdp();
         cdp.pages.add(new CdpTarget("T1", "첫 탭", "https://example.com/"));
-        BrowserAgentTabs agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
+        BrowserAgentTabs agentTabs = new BrowserAgentTabs();
         holds = new BrowserHumanHold(repository, userId -> false, agentTabs, Clock.systemUTC(), transactions, new BrowserLoginHold(), event -> {
         });
         BrowserUsage usage = new BrowserUsage();
-        screens = new BrowserScreens(new FakeRemoteScreen(), new VirtualThreadBackgroundTasks(), usage, agentTabs, TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofHours(1), mock(BrowserCurrentScreen.class));
+        screens = new BrowserScreens(new FakeRemoteScreen(), new VirtualThreadBackgroundTasks(), usage, agentTabs, TestBrowserOwners.nobody(), () -> Duration.ofMinutes(30), Duration.ofHours(1));
         LiveProperties<BrowserProperties> properties = LiveProperties.fixed(BrowserProperties.class, properties());
         runtime = new FakeBrowserRuntime();
         service = UserBrowserServiceTestFactory.create(

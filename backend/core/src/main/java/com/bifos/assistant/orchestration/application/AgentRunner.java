@@ -249,7 +249,12 @@ public class AgentRunner {
                 ? ErrorCode.PROVIDER_BLOCKED.name()
                 : result.statusLabel() == null ? "UNKNOWN" : result.statusLabel().toUpperCase();
             AgentExecution failed = childRunEvents.end(
-                recording, () -> executions.fail(execution, target, result, choice, code), ExecutionEventType.RUN_FAILED, code);
+                recording,
+                () -> delegationKey == null
+                    ? executions.fail(execution, target, result, choice, code)
+                    : executions.fail(execution, target, result, choice, code, delegationOutput.partial(result.output())),
+                ExecutionEventType.RUN_FAILED,
+                code);
             // 맡긴 실행은 대화에 알림 줄을 남기지 않는다. 토큰 상태와 관리자 알림만 같게 다룬다(Claude 구독 설계 「실패 분류」)
             personalFailures.handle(started, target.id(), result);
             return new AgentRun(failed, ChildResult.failed(failed.id(), code), null);

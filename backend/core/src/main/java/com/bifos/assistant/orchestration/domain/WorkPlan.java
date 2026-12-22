@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -64,15 +65,31 @@ public record WorkPlan(int v, List<Question> questions, List<String> known, List
     }
 
 
+    /** 직접 고친 줄의 설명만 새 지시로 바꾸고 계획과 시작 때 정한 조건을 유지한다. */
+    public WorkPlan withStepSummaries(Map<Integer, String> summaries) {
+        List<Step> updated = new ArrayList<>(steps);
+        summaries.forEach((seq, summary) -> {
+            while (updated.size() <= seq) {
+                updated.add(new Step(null));
+            }
+            updated.set(seq, new Step(summary));
+        });
+        return new WorkPlan(v, questions, known, updated, loginCheck, conditions, withUserMessage, loginExecutionId, startedByHuman, purchasePreparation);
+    }
+
+
     /** 자동 시작이 생기기 전 저장된 계획에는 표지가 없다. 그 시기의 시작 요청은 사람이 만들었다. */
     public boolean humanStarted() {
         return !Boolean.FALSE.equals(startedByHuman);
     }
 
 
-    /** 이전 자료는 시작 단추가 구매 준비를 맡겼다. 새 자료는 구매로 표시한 계획에서 사람이 시작해야 한다. */
+    /**
+     * 시작한 이 계획이 주문서 준비를 맡긴 것인가. 구매로 표시한 계획이면 서버가 시작했어도 같다(스펙 DECISION33 의 2026-12-18 개정). 사람 대화에서 온
+     * 실행인지와 결제 최종 단추를 사람이 누르는지는 부르는 쪽이 따로 본다. 표시가 없는 이전 자료는 시작 단추가 맡긴 것이다.
+     */
     public boolean allowsLegacyPurchasePreparation() {
-        return purchasePreparation == null ? humanStarted() : purchasePreparation && Boolean.TRUE.equals(startedByHuman);
+        return purchasePreparation == null ? humanStarted() : purchasePreparation;
     }
 
 

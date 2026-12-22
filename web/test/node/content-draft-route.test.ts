@@ -65,35 +65,9 @@ async function callRoute(
   return { response, calls };
 }
 
-const SNAPSHOT = "content-drafts/[draftId]/snapshots/[snapshotId]/route.ts";
 const JOB = "content-drafts/[draftId]/snapshots/[snapshotId]/job/route.ts";
 const JOBS = "content-draft-jobs/route.ts";
 
-const SNAPSHOT_BODY = {
-  snapshotId: ID,
-  draftId: OTHER,
-  revision: 3,
-  snapshotHash: "a".repeat(64),
-  expiresAt: "2026-10-13T00:00:00Z",
-  preview: {
-    schemaVersion: 1,
-    draftId: OTHER,
-    title: "제목",
-    category: "분류",
-    tags: ["태그"],
-    blocks: [
-      { type: "paragraph", text: "문단" },
-      {
-        type: "image",
-        assetId: "11",
-        observationRef: { id: "5", revision: 1 },
-      },
-    ],
-  },
-  assetIds: ["11"],
-  omittedAssetIds: ["12"],
-  addedLater: "x",
-};
 const JOB_BODY = {
   snapshotId: ID,
   draftId: OTHER,
@@ -107,28 +81,9 @@ const JOB_BODY = {
   errorCode: "busy",
 };
 
-test("snapshot 과 job 은 세 UUID 경로로만 Control Plane 을 부르고 화면이 쓰는 칸만 넘긴다", async () => {
+test("job 은 세 UUID 경로로만 Control Plane 을 부르고 화면이 쓰는 칸만 넘긴다", async () => {
   const params = { conversationId: ID, draftId: OTHER, snapshotId: ID };
   for (const [relative, suffix, body, expected] of [
-    [
-      SNAPSHOT,
-      "",
-      SNAPSHOT_BODY,
-      {
-        revision: 3,
-        preview: {
-          title: "제목",
-          category: "분류",
-          tags: ["태그"],
-          blocks: [
-            { type: "paragraph", text: "문단" },
-            { type: "image", assetId: "11", caption: null },
-          ],
-        },
-        assetIds: ["11"],
-        omittedAssetIds: ["12"],
-      },
-    ],
     [
       JOB,
       "/job",
@@ -167,7 +122,7 @@ test("STALE·삭제·남의 것은 code 를 넘기고 그 밖의 code 와 원문
     [503, "CONTENT_DRAFT_UNAVAILABLE", "CONTENT_DRAFT_UNAVAILABLE"],
     [500, "SECRET_INTERNAL", "INTERNAL_ERROR"],
   ] as const) {
-    const { response } = await callRoute(SNAPSHOT, params, {
+    const { response } = await callRoute(JOB, params, {
       ok: false,
       status,
       code,

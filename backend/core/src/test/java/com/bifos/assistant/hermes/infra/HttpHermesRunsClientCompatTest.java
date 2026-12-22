@@ -9,6 +9,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunLookup;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.config.HermesProperties;
+import com.bifos.assistant.runtime.application.dto.SubagentSessionLookup;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.sun.net.httpserver.HttpExchange;
@@ -92,6 +93,35 @@ class HttpHermesRunsClientCompatTest {
     void readsMissingRun() {
         on("GET /v1/runs/run-1", 404, "{}");
         assertThat(client.lookupRun(baseUrl, "dad", "run-1").state()).isEqualTo(HermesRunLookup.State.NOT_FOUND);
+    }
+
+
+    @Test
+    @DisplayName("하위 session 조회의 404 만 없는 session 으로 보고 일시 오류와 잘못된 응답은 조회 실패로 돌려준다")
+    void distinguishesMissingSubagentSession() {
+        on("GET /api/sessions/missing", 404, "{}");
+        on("GET /api/sessions/unavailable", 503, "{}");
+        on("GET /api/sessions/bad", 200, "{\"session\":{\"id\":\"other\"}}");
+
+        assertThat(client.lookupSubagentSession(baseUrl, "dad", "missing").state()).isEqualTo(SubagentSessionLookup.State.NOT_FOUND);
+        assertThat(client.lookupSubagentSession(baseUrl, "dad", "unavailable").state()).isEqualTo(SubagentSessionLookup.State.UNAVAILABLE);
+        assertThat(client.lookupSubagentSession(baseUrl, "dad", "bad").state()).isEqualTo(SubagentSessionLookup.State.UNAVAILABLE);
+        assertThat(client.readSubagentUsage(baseUrl, "dad", "missing")).isNull();
+        assertThat(client.readSubagentUsage(baseUrl, "dad", "unavailable")).isNull();
+    }
+
+
+    @Test
+    @DisplayName("하위 session이 있으면 종료 시각과 사용량을 읽고 기존 사용량 조회 결과도 그대로다")
+    void readsSubagentSessionUsage() {
+        on("GET /api/sessions/child", 200,
+            "{\"session\":{\"id\":\"child\",\"source\":\"subagent\",\"started_at\":1,\"ended_at\":2,\"input_tokens\":3}}");
+
+        SubagentSessionLookup lookup = client.lookupSubagentSession(baseUrl, "dad", "child");
+        assertThat(lookup.state()).isEqualTo(SubagentSessionLookup.State.FOUND);
+        assertThat(lookup.usage().endedAt()).isEqualTo(2.0);
+        assertThat(lookup.usage().inputTokens()).isEqualTo(3L);
+        assertThat(client.readSubagentUsage(baseUrl, "dad", "child")).isEqualTo(lookup.usage());
     }
 
 

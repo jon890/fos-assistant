@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -13,6 +14,7 @@ import com.bifos.assistant.followup.application.dto.FollowUpProposalOutcome;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -40,6 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @RequiredArgsConstructor
 public class McpFollowUpTools {
+    private final RunRetryBudget retries = new RunRetryBudget();
     public static final String LIST = "follow_up_list";
     public static final String DONE = "follow_up_done";
     /** 작업 보드 구역과 조회 도구가 할 일 줄에 붙이는 key 의 앞머리다. 뒤가 할 일의 공개 번호다(WorkTreeItem 의 key). */
@@ -72,6 +75,7 @@ public class McpFollowUpTools {
     private final ConversationRepository conversations;
     private final ProactiveCheckGuard checkGuard;
     private final ServiceTimeProperties serviceTime;
+    private final BrowserToolSites toolDetails;
 
 
     /**
@@ -139,7 +143,7 @@ public class McpFollowUpTools {
             List<Map<String, Object>> items = requests.openOf(caller.user()).stream().map(this::item).toList();
             return McpToolService.success(ExternalData.wrap(JSON.writeValueAsString(items)));
         } catch (RuntimeException ex) {
-            return unavailable(caller, ex);
+            return unavailable(caller, ex, true);
         }
     }
 
@@ -153,7 +157,7 @@ public class McpFollowUpTools {
                 case NONE -> failed("not_directed", NOT_DIRECTED, List.of());
             };
         } catch (RuntimeException ex) {
-            return unavailable(caller, ex);
+            return unavailable(caller, ex, false);
         }
     }
 
@@ -168,7 +172,7 @@ public class McpFollowUpTools {
                     + "follow_up_propose 에 이 title 과 due_at 을 그대로, requested 를 true 로 주어 다시 적는다.");
                 body.put("follow_up", item(finished.matches().getFirst()));
                 body.put("link", "/now");
-                yield McpToolService.success(ExternalData.wrap(JSON.writeValueAsString(body)));
+                yield completed(caller, body);
             }
             case AMBIGUOUS -> ambiguous(finished.matches());
             case NOT_ACCEPTED -> notAccepted();
@@ -188,8 +192,8 @@ public class McpFollowUpTools {
                 FollowUpSnapshot target = found.matches().getFirst();
                 AgentExecution origin = caller.originExecution();
                 yield switch (confirmCards.show(caller.user(), origin.conversationId(), origin.id(), target.publicId())) {
-                    case SHOWN -> confirmed("confirm", CONFIRM, target);
-                    case EXISTS -> confirmed("confirm_exists", CONFIRM_EXISTS, target);
+                    case SHOWN -> confirmed(caller, "confirm", CONFIRM, target);
+                    case EXISTS -> confirmed(caller, "confirm_exists", CONFIRM_EXISTS, target);
                     case TOO_MANY -> failed("too_many",
                         "이 답의 확인 카드가 상한에 닿아 이 할 일은 카드를 만들지 않았고 끝내지도 않았다. 끝냈다고 말하지 않고, 카드가 없는 할 일은 "
                             + "다시 말해 달라고 안내한다.",
@@ -204,12 +208,20 @@ public class McpFollowUpTools {
     }
 
 
-    private Map<String, Object> confirmed(String status, String message, FollowUpSnapshot target) {
+    private Map<String, Object> confirmed(McpCaller caller, String status, String message, FollowUpSnapshot target) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", status);
         body.put("message", message);
         body.put("follow_up", item(target));
-        return McpToolService.success(ExternalData.wrap(JSON.writeValueAsString(body)));
+        return completed(caller, body);
+    }
+
+
+    /** 실행 기록에는 서버가 정한 상태만 남긴다. 할 일 제목과 결과 원문은 기록하지 않는다. */
+    private Map<String, Object> completed(McpCaller caller, Map<String, Object> body) {
+        Map<String, Object> result = McpToolService.success(ExternalData.wrap(JSON.writeValueAsString(body)));
+        toolDetails.recordFollowUpDone(caller.executionId(), caller.context().toolCallId(), (String)body.get("status"));
+        return result;
     }
 
 
@@ -257,8 +269,11 @@ public class McpFollowUpTools {
     }
 
 
-    private Map<String, Object> unavailable(McpCaller caller, RuntimeException ex) {
+    private Map<String, Object> unavailable(McpCaller caller, RuntimeException ex, boolean reading) {
         log.warn("follow-up tool failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+        if (reading && McpToolService.temporaryFailure(ex)) {
+            return McpToolService.retryServerFailure(retries, caller, LIST);
+        }
         return McpToolService.jsonFailure(Map.of("status", "unavailable", "message", UNAVAILABLE), nextFor("unavailable"));
     }
 

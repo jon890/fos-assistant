@@ -10,7 +10,6 @@ import { BAND_TEXT } from "@/components/browser/screen-hold-band";
 import { ScreenStage } from "@/components/browser/screen-stage";
 import type { ScreenBarContext } from "@/components/browser/stage-view";
 import { leaveLayer } from "@/components/media/use-back-to-close";
-import { useMediaQuery } from "@/components/ui/use-media-query";
 import { bandLabel } from "@/lib/screen-hold";
 import {
   readBrowserCard,
@@ -131,7 +130,6 @@ export function BrowserCard({
   }, [visible, done, conversationId, executionId]);
 
   const title = name ?? tab?.site ?? "내 브라우저";
-  const narrow = useMediaQuery("(min-width: 1024px)") === false;
   const close = () => onScreenChange(false);
   const changed = !done && tab?.changed === true;
   const canOpen = !done && tab?.live === true && !changed;
@@ -155,6 +153,7 @@ export function BrowserCard({
             testId="browser-card-screen"
             label={`${title} 화면`}
             onClose={close}
+            fullscreen
           >
             <BrowserScreen
               key={screenKey}
@@ -162,7 +161,7 @@ export function BrowserCard({
               onOpen={noop}
               onReopen={() => setScreenKey((value) => value + 1)}
               onGivenBack={onGivenBack}
-              fill={narrow}
+              fill
               bar={(ctx) => <ViewBar ctx={ctx} onClose={close} />}
             />
           </ScreenStage>

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
@@ -37,6 +38,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionProgress;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
+import com.bifos.assistant.orchestration.domain.DelegationFailureText;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
@@ -62,6 +64,8 @@ public class McpToolService {
     static final ToolFailureText INVALID_CONTEXT = ToolFailureText.askUser("호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.");
     /** 서버 쪽 실패의 다음 방법이다. 같은 호출을 다시 부르지 않는다(docs/features/agent/tool-fallback/spec.md 의 DECISION10). */
     static final String SERVER_FAILURE_NEXT = "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다";
+    /** 맡긴 실행이 실패했을 때의 다음 방법이다. 다시 맡기기는 한 번이다(multi-task-card 설계 「실패한 하위 작업 다시 하기」). */
+    static final String FAILED_NEXT = "까닭을 보고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. 또 실패하면 못 한 것과 까닭을 사용자에게 말한다";
     private static final Set<String> SAFE_ARTIFACT_FAILURE_MESSAGES = Set.of(
         "this conversation does not exist",
         "could not store artifact",
@@ -136,11 +140,6 @@ public class McpToolService {
     /** 하루 정리 트리에서 기억 도구 밖의 도구를 부른 호출의 도구 결과다. 도구는 돌리지 않는다(ADR-20261204 / memory-job-runs). */
     public Map<String, Object> notAllowedInOrganize() {
         return failure(ToolFailureText.askUser("기억 정리는 기억 도구(memory_search, memory_read, memory_remember, knowledge_write, knowledge_archive)만 쓴다."));
-    }
-
-
-    public Map<String, Object> memoryWriteInCheck() {
-        return failure(ToolFailureText.askUser("먼저 살펴보기는 기억을 쓰지 않는다."));
     }
 
 
@@ -253,7 +252,7 @@ public class McpToolService {
 
     /**
      * 맡긴 실행 하나의 상태를 JSON 글로 돌려준다.
-     * <p>{@code SUCCEEDED} 는 답을, {@code FAILED} 는 오류 코드를, {@code CANCELLED} 는 답이 있으면 답을 싣는다.
+     * <p>{@code SUCCEEDED} 는 답을, {@code FAILED} 는 오류 코드와 뜻, 멈춘 답 일부와 다음 방법을, {@code CANCELLED} 는 답이 있으면 답을 싣는다.
      * run 번호, profile, 토큰 수, 금액, 예외 문구는 싣지 않는다. 물을 수 없는 실행은 없는 실행과 같은 결과다.
      * <p>끝난 결과를 돌려주면 호출한 실행이 받은 것으로 적는다. 그 결과를 부모 대화에 다시 전하지 않기 위해서다.
      * <p>연결용 에이전트의 답은 외부 서비스의 글을 담으므로 부모 대화에 전할 때와 같이 {@code <external-data>} 로
@@ -371,6 +370,7 @@ public class McpToolService {
             case TOO_MANY_CHILDREN -> ToolFailureText.alternative(message, "맡긴 일이 끝나기를 기다리거나 멈춘 뒤 다시 맡긴다");
             case BUSY -> ToolFailureText.alternative(message, "직접 처리하거나 앞의 작업이 끝난 뒤 다시 맡긴다");
             case SUBMIT_FAILED -> ToolFailureText.alternative(message, SERVER_FAILURE_NEXT);
+            case SUBMIT_TIMEOUT -> ToolFailureText.alternative(message, "같은 일을 한 번만 다시 맡긴다. 또 실패하면 직접 처리하거나 잠시 뒤 다시 해 달라고 알린다");
             case CHECK_TARGET -> ToolFailureText.alternative(message, "맡기지 않고 필요한 도구를 직접 부른다");
         };
     }
@@ -384,6 +384,7 @@ public class McpToolService {
             case TOO_MANY_CHILDREN -> "이미 맡긴 일이 많습니다. 앞의 일이 끝난 뒤 다시 맡겨 주세요.";
             case BUSY -> "지금은 맡길 수 없습니다. 직접 처리하거나 앞의 작업이 끝난 뒤 다시 맡겨 주세요.";
             case SUBMIT_FAILED -> "실행을 시작하지 못했습니다.";
+            case SUBMIT_TIMEOUT -> "제한 시간 안에 실행을 시작하지 못했습니다. 잠깐 바빴을 수 있습니다.";
             case CHECK_TARGET -> "이번 살펴보기에서는 이 에이전트에 맡길 수 없습니다. 판정 plugin 이 없는 에이전트이거나 사건 실행입니다.";
             case CHECK_LIMIT -> "이번 살펴보기에서는 더 맡길 수 없습니다.";
         };
@@ -429,8 +430,17 @@ public class McpToolService {
                 status.put("output", isExternalResult(execution) ? ExternalData.wrap(output) : output);
             }
         }
-        if (value == ExecutionStatus.FAILED && execution.errorCode() != null) {
-            status.put("error_code", execution.errorCode());
+        if (value == ExecutionStatus.FAILED) {
+            // 코드만 주면 모델이 다시 할지 정하지 못한다. 뜻과 멈추기 전까지 쓴 답, 다음 방법을 함께 준다(multi-task-card 설계 「실패한 하위 작업 다시 하기」)
+            if (execution.errorCode() != null) {
+                status.put("error_code", execution.errorCode());
+            }
+            status.put("error", DelegationFailureText.of(execution.errorCode()));
+            String partial = executionOutputs.open(execution);
+            if (partial != null && !partial.isBlank()) {
+                status.put("partial_output", ExternalData.wrap(partial));
+            }
+            status.put("next", FAILED_NEXT);
         }
         return status;
     }
@@ -497,5 +507,52 @@ public class McpToolService {
         result.put("content", List.of(Map.of("type", "text", "text", text)));
         result.put("isError", error);
         return result;
+    }
+
+
+    /**
+     * 권한 거절 같은 업무 오류는 서버의 일시 장애로 처리하지 않는다.
+     * 그 밖의 예외는 원문으로 원인을 추측할 수 없어 읽기나 중복 방지가 보장된 요청에서만 한 번 더 시도할 후보로 본다.
+     */
+    public static boolean temporaryFailure(RuntimeException failure) {
+        return !(failure instanceof ApiException api) || api.code() == ErrorCode.INTERNAL_ERROR;
+    }
+
+
+    public static Map<String, Object> retryServerFailure(RunRetryBudget budget, McpCaller caller, String tool) {
+        return retryServerFailure(budget, caller, tool, "unavailable");
+    }
+
+
+    public static Map<String, Object> retryServerFailure(RunRetryBudget budget, McpCaller caller, String tool, String status) {
+        return retryFailure(budget, caller, tool, Map.of("code", "INTERNAL_ERROR", "status", status), "server_error",
+            "서버에서 도구 요청을 처리하지 못했다.", "잠시 기다렸다가 요청 번호를 포함한 모든 인자를 그대로 두고 같은 도구를 한 번만 다시 부른다");
+    }
+
+
+    public static Map<String, Object> retryFailure(RunRetryBudget budget, McpCaller caller, String status, String reason, String message, String next) {
+        return retryFailure(budget, caller, status, Map.of("status", status), reason, message, next);
+    }
+
+
+    public static Map<String, Object> recheckFailure(RunRetryBudget budget, McpCaller caller, String tool, String code, String message, String next) {
+        return retryFailure(budget, caller, tool, Map.of("code", code), "state_changed", message, next);
+    }
+
+
+    private static Map<String, Object> retryFailure(RunRetryBudget budget, McpCaller caller, String key, Map<String, String> fields, String reason, String message, String next) {
+        boolean retry = budget.take(caller.executionId(), key + "/" + reason);
+        return retryResult(fields, retry, reason, message, retry ? ToolFailureText.alternative(message, next) : ToolFailureText.askUser(message));
+    }
+
+
+    /** 카드처럼 다음 방법이 달라져도 원래 응답의 연결 정보와 재시도 상한을 함께 돌려준다. */
+    public static Map<String, Object> retryResult(Map<String, ?> fields, boolean retry, String reason, String message, ToolFailureText next) {
+        Map<String, Object> body = new LinkedHashMap<>(fields);
+        body.put("reason", retry ? reason : "retry_exhausted");
+        body.put("message", message);
+        body.put("remaining_attempts", retry ? 1 : 0);
+        body.put("retry_after_seconds", retry ? 2 : 0);
+        return jsonFailure(body, next);
     }
 }

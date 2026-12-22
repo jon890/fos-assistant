@@ -13,8 +13,6 @@ import com.bifos.assistant.orchestration.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
 import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView.State;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -51,8 +49,6 @@ public class WorkPlans {
     private final ConversationRepository conversations;
     private final ConversationEntry entry;
     private final ChatMessageRepository messages;
-    private final AgentExecutionRepository executions;
-    private final PurchaseRequests purchases;
     private final JsonMapper mapper;
     private final Clock clock;
 
@@ -76,13 +72,16 @@ public class WorkPlans {
     }
 
 
-    /** 자동 시작 도입 전에 저장한 계획과 기존 구매 방식의 주문서 준비는 사람이 시작한다. */
-    boolean requiresManualStart(DelegatedSubtask first, WorkPlan plan) {
-        if (plan.purchasePreparation() == null) {
-            return true;
+    /** 시작한 계획에서 직접 고친 단계의 설명을 사용자 잠금 안에서 이름과 지시와 함께 저장한다. */
+    public void replaceStepSummaries(Long workId, Map<Integer, String> summaries) {
+        if (summaries.isEmpty()) {
+            return;
         }
-        return plan.purchasePreparation() && (first.originExecutionId() == null
-            || !purchases.usesChoice(executions.findById(first.originExecutionId()).orElse(null)));
+        List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
+        read(rows.getFirst()).ifPresent(plan -> {
+            String json = write(plan.withStepSummaries(summaries));
+            rows.stream().filter(row -> row.plannedAt() != null).forEach(row -> texts.replacePlan(row, json));
+        });
     }
 
 
@@ -143,8 +142,7 @@ public class WorkPlans {
             String conditions = started ? plan.map(WorkPlan::conditions).filter(text -> !text.isBlank()).orElse(null) : null;
             views.add(new WorkPlanView(workId, new WorkPlanView.Plan(started ? State.STARTED : stateOf(first, now), first.plannedAt(),
                 WorkPlan.expiresAt(first.plannedAt(), first.startRequestedAt()), plan.map(WorkPlan::questions).orElse(List.of()),
-                plan.map(WorkPlan::known).orElse(List.of()), steps,
-                plan.map(saved -> requiresManualStart(first, saved)).orElse(false)), conditions));
+                plan.map(WorkPlan::known).orElse(List.of()), steps), conditions));
         });
         return views;
     }

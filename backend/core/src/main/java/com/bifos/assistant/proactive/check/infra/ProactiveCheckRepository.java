@@ -80,8 +80,8 @@ public interface ProactiveCheckRepository extends JpaRepository<ProactiveCheck, 
 
 
     /**
-     * 그 profile 의 에이전트로 그 계기와 상태의 살펴보기가 있는가. 도구 판정이 풀지 못한 session 을 막을지 정할 때, 그 profile 에서 사건
-     * 살펴보기가 도는지 본다(ADR-20261105 / event-watch).
+     * 그 profile 의 에이전트로 그 계기와 상태의 살펴보기가 있는가. 도구 판정이 풀지 못한 session 을 막을지 정할 때 기억 정리와 프로필 처음
+     * 나누기가 도는지 본다.
      */
     @Query("""
             select case when count(c) > 0 then true else false end

@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
+import com.bifos.assistant.mcp.plan.application.McpAskReplyTool;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
@@ -60,7 +61,8 @@ public class McpToolCatalog {
         Map.entry("agent_stop", "Stop delegated agent work, a subtask, or a single execution."),
         Map.entry("agent_report", "Report whether delegated work achieved its goal, the summary and changed fields."),
         Map.entry("ask_user", "Ask the user with a question card while doing delegated work."),
-        Map.entry("agent_plan_start", "Start the delegated agent plan after the user accepts the plan card."),
+        Map.entry("agent_ask_answer", "Pass the user chat answer to a question a delegated agent is waiting on."),
+        Map.entry("agent_plan_start", "Start a delegated agent plan after its login check when the server asks for it."),
         Map.entry("work_tree_list", "List or search work items on the user work tree board."),
         Map.entry("work_tree_read", "Read one work tree item with its steps, results, and linked notes."),
         Map.entry("follow_up_propose", "Record a requested follow-up or propose an inferred follow-up."),
@@ -70,16 +72,16 @@ public class McpToolCatalog {
         Map.entry("task_create", "Create a scheduled task that runs once or on a cron schedule."),
         Map.entry("task_update", "Update the title, instruction, schedule, or notify setting of a scheduled task."),
         Map.entry("task_set_state", "Pause or resume a scheduled task by setting its state."),
-        Map.entry("task_delete", "Show an approval card to delete a scheduled task."),
+        Map.entry("task_delete", "Delete a scheduled task the user asked to remove."),
         Map.entry("list_media_observations", "List the photo observations recorded in this conversation."),
         Map.entry("record_media_observation", "Record what you observed in an attached photo."),
         Map.entry("content_draft_write", "Write or revise the content draft of this conversation."),
         Map.entry("content_draft_read", "Read the content draft of this conversation, optionally at a revision."),
         Map.entry("content_draft_image", "Turn an image made in this conversation into a draft photo."),
         Map.entry("content_draft_preview", "Compile a draft revision into a fixed preview for saving to a connected service."),
-        Map.entry("content_draft_save", "Request user approval to save a draft preview to the connected service."),
+        Map.entry("content_draft_save", "Start saving a draft preview to the connected service as a draft."),
         Map.entry("connector_list", "List plugins and their connection status when the user wants to connect one."),
-        Map.entry("connector_attach", "Show an approval card to attach a connected service via a new specialist agent."),
+        Map.entry("connector_attach", "Attach a connected service to a specialist or return its existing specialist. Use for explicit attach requests even when a specialist is listed."),
         Map.entry("service_connect", "Start connecting a service by showing a connect or login card."),
         Map.entry("browser_login_needed", "Report a login screen so the server can log in or ask the user."),
         Map.entry("browser_simple_auth_request", "Request a simple auth card for an identity check screen in the browser."),
@@ -167,7 +169,7 @@ public class McpToolCatalog {
                 Map.of("type", "object", "additionalProperties", false, "properties", Map.of()))),
             McpWorkTools.definitions(delegation),
             AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.<Map<String, Object>>of(),
-            List.of(McpReportTool.definition(), McpAskTool.definition()),
+            List.of(McpReportTool.definition(), McpAskTool.definition(), McpAskReplyTool.definition()),
             List.of(McpPaymentTools.handoffDefinition(AgentExecution.LAST_CHOICE_INTAKE), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE)),
             List.<Map<String, Object>>of(
                 Map.of(
@@ -178,7 +180,7 @@ public class McpToolCatalog {
                         + "(「할 일로 적어 둬」, 「챙겨 줘」) 예약 작업의 지시문이 적어 두라고 시킨 할 일이면 requested 를 true 로 준다. 그러면 바로 챙기는 "
                         + "할 일이 된다. 시키지 않았는데 스스로 판단한 후속 작업은 requested 없이 부른다. 그러면 제안으로 남고 사용자가 받아들여야 챙긴다. "
                         + "결과 글이 바로 챙기는지 제안인지 알려 주므로 그대로 알리고 답에 /now 링크를 붙인다. 대화에서 분명히 나온 일만 남기고, "
-                        + "같은 대화에서 거절한 것은 다시 제안하지 않는다. due_at 은 2026-10-05 나 2026-10-05T18:00 형식이다. 직접 부탁한 할 일의 단순한 마감 날짜는 현재 날짜로 직접 계산하고, 날짜 계산만 위해 execute_code 나 terminal 을 부르지 않는다. "
+                        + "같은 대화에서 거절한 것은 다시 제안하지 않는다. due_at 은 2026-10-05 나 2026-10-05T18:00 형식이다. 직접 부탁한 할 일의 마감 날짜는 현재 날짜를 기준으로 계산한다. "
                         + "isError 면 남기지 못한 것이다. 남겼다고 말하지 않는다.",
                     "inputSchema",
                     Map.of(
@@ -250,8 +252,8 @@ public class McpToolCatalog {
 
     /**
      * 요지가 있으면 설명 앞에 붙인 새 정의를, 없으면 받은 정의를 그대로 돌려준다. 빠진 도구는 테스트가 잡는다. 계획 카드가 켜져 있으면
-     * {@code agent_delegate_steps} 의 요지는 계획 카드를 말하는 문장으로 바꾼다. 매 실행 목록에는 이 문장만 들어가서, 맡기는 말만 있으면 비서가
-     * 스스로 할 사이트 일에서 이 도구를 읽지 않는다(docs/features/agent/plan-preview/design.md 의 「비서의 지시」).
+     * {@code agent_delegate_steps} 의 요지는 단계가 일 카드에 보이고 바로 시작한다는 문장으로 바꾼다. 매 실행 목록에는 이
+     * 문장만 들어간다(docs/features/agent/plan-preview/design.md 의 「비서의 지시」).
      */
     private Map<String, Object> prependEnglishLead(Map<String, Object> tool, boolean planPreview) {
         String name = String.valueOf(tool.get("name"));

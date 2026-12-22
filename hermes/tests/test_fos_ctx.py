@@ -17,6 +17,7 @@ import tempfile
 import threading
 import types
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -168,15 +169,18 @@ class PluginFixture(unittest.TestCase):
             return ("rm -rf" in command, "recursive delete" if "rm -rf" in command else None, None)
 
         detection.detect_dangerous_command = detect_dangerous_command
+        self.terminal_policy = {"TERMINAL_ENV": "local"}
+        terminal_scope = types.ModuleType("tools.terminal_scope")
+        terminal_scope.get_terminal_scope = lambda: self.terminal_policy
         tools = types.ModuleType("tools")
         tools.approval_detection = detection
         names = ("agent", "agent.secret_scope", "agent.file_safety", "hermes_constants", "tools",
-                 "tools.approval_detection", "tools.file_tools", "tools.file_tools_write_guards")
+                 "tools.approval_detection", "tools.file_tools", "tools.file_tools_write_guards", "tools.terminal_scope")
         self.saved = {name: sys.modules.get(name) for name in names}
         for name in names:
             sys.modules.pop(name, None)
         sys.modules.update({"agent": agent, "agent.secret_scope": secret_scope, "hermes_constants": constants,
-                            "tools": tools, "tools.approval_detection": detection})
+                            "tools": tools, "tools.approval_detection": detection, "tools.terminal_scope": terminal_scope})
         file_safety = types.ModuleType("agent.file_safety")
         file_safety.write_approval_key = lambda path: None
         write_guards = types.ModuleType("tools.file_tools_write_guards")
@@ -593,7 +597,7 @@ class SubagentStopTest(SubagentServerFixture):
 
 # 대시보드 plugin 이 설치 때 쓰는 이름 대응과 같은 모양이다.
 TOOL_MAP = {"v": 1, "servers": {"demo": {
-    "connector": "demo-notes", "prefix": "mcp__demo__",
+    "connector": "demo-notes", "prefix": "mcp__demo__", "payment_tools": [],
     "tools": {"mcp__demo__list_scopes": "list_scopes", "mcp__demo__write_note": "write_note"},
 }}}
 # 바인딩 설치가 쓰는 이름 대응이다. `gone` 은 운영 목록에서 빠져 manifest 를 읽지 못한 플러그인의 서버라 도구가 없다.
@@ -801,15 +805,53 @@ class ConnectorPolicyTest(PluginFixture):
                 self.requests.clear()
                 self.answer = (status, payload, 0.0)
                 self.assertBlocked(self.call("mcp__demo__write_note"), self.plugin.POLICY_BLOCK_MESSAGE)
-                # 다시 부르지 않는다.
-                self.assertEqual(len(self.requests), 1)
+                self.assertEqual(len(self.requests), 2 if status == 500 else 1)
+
+    def test_policy_retry_preserves_denial(self):
+        """판정 통신이 끊기면 같은 요청으로 다시 묻고 서버가 막은 글을 그대로 돌려준다."""
+        with patch(self.plugin.__name__ + ".connector_policy._post_json", side_effect=[
+            ConnectionResetError("secret"), (200, {"decision": "block", "message": "거절"})]) as post:
+            self.assertBlocked(self.call("mcp__demo__write_note"), "거절")
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual(post.call_args_list[0].args[:3], post.call_args_list[1].args[:3])
 
     def test_slow_server_blocks(self):
         """서버가 제한 시간보다 늦으면 막는다."""
         set_plugin(self.plugin, "POLICY_TIMEOUT", 0.2)
         self.answer = (200, b'{"decision": "allow"}', 5.0)
         self.assertBlocked(self.call("mcp__demo__write_note"), self.plugin.POLICY_BLOCK_MESSAGE)
-        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(len(self.requests), 2)
+        self.assertIn("remaining_attempts", self.plugin.POLICY_BLOCK_MESSAGE)
+
+    def test_offer_policy_shares_deadline(self):
+        """상품 판정이 24초 뒤 실패하면 다음 시도는 남은 1초만 쓰고 기한을 다 쓰면 바로 막는다."""
+        tool = "mcp__demo__list_scopes"
+        mapping = json.loads(json.dumps(TOOL_MAP))
+        mapping["servers"]["demo"]["offer_tools"] = [tool]
+        self.write_map(mapping)
+        policy = sys.modules[self.plugin.__name__ + ".connector_policy"]
+        for elapsed, expected in ((24, [25, 1]), (25, [25])):
+            with self.subTest(elapsed=elapsed), patch.object(policy, "time") as clock, patch.object(
+                    policy, "_post_json", return_value=(503, None)) as post:
+                clock.monotonic.side_effect = [0, 0, elapsed]
+                self.assertBlocked(self.call(tool), self.plugin.POLICY_BLOCK_MESSAGE)
+                self.assertEqual([call.args[3] for call in post.call_args_list], expected)
+
+    def test_payment_policy_is_not_replayed(self):
+        """결제 맥락을 쓰거나 옛 대응 파일이라 확인할 수 없으면 첫 응답이 유실돼도 다시 묻지 않는다."""
+        tool = "mcp__demo__list_scopes"
+        for tools in ([tool], None):
+            mapping = json.loads(json.dumps(TOOL_MAP))
+            server = mapping["servers"]["demo"]
+            if tools is None:
+                del server["payment_tools"]
+            else:
+                server["payment_tools"] = tools
+            self.write_map(mapping)
+            with self.subTest(tools=tools), patch(self.plugin.__name__ + ".connector_policy._post_json",
+                    side_effect=[TimeoutError(), (200, {"decision": "allow"})]) as post:
+                self.assertBlocked(self.call(tool), self.plugin.POLICY_BLOCK_MESSAGE)
+                post.assert_called_once()
 
     def test_offer_tool_waits_longer_than_other_tools(self):
         """이름 대응의 `offer_tools` 에 있는 호출만 카드 판정 시간까지 기다린다(purchase-flow 설계 「PR3 상품 고르기 카드」)."""
@@ -1224,6 +1266,18 @@ class ToolGuardTest(GuardServerFixture):
             with self.subTest(args=args):
                 self.assertEqual(self.call("vision_analyze", args=args), {"action": "block", "message": "x"})
 
+    def test_guard_retry(self):
+        """도구 판정은 일시 실패 후 허용을 따르고 연속 실패면 두 번에서 막는다."""
+        with patch(self.plugin.__name__ + ".connector_policy._post_json", side_effect=[
+            (503, None), (200, {"decision": "allow"})]) as post:
+            self.assertIsNone(self.call("terminal"))
+            self.assertEqual(post.call_count, 2)
+        with patch(self.plugin.__name__ + ".connector_policy._post_json", return_value=(502, None)) as post:
+            result = self.call("terminal")
+            self.assertEqual(post.call_count, 2)
+            self.assertEqual(result["action"], "block")
+            self.assertIn("remaining_attempts", result["message"])
+
     def test_unusable_answers_block(self):
         """allow 가 아닌 답, 4xx 와 5xx, JSON 이 아닌 답, 글 없는 block 은 정해 둔 글로 막는다."""
         cases = {
@@ -1366,7 +1420,7 @@ class ApprovalGuardTest(GuardServerFixture):
         return {"action": "block", "message": message}
 
     def test_dangerous_terminal_command_is_blocked_before_asking(self):
-        """위험 명령은 session 과 profile 에 상관없이 판정에 묻지 않고 바로 막는다. 코드 실행 안의 호출도 같다."""
+        """로컬 셸의 위험 명령은 session 과 무관하게 바로 막는다. 코드 실행 안의 호출도 같다."""
         for session, call_id in ((VECTOR_SESSION, VECTOR_CALL), (VECTOR_SESSION, ""), ("", "")):
             with self.subTest(session=session, call_id=call_id):
                 self.assertEqual(self.call("terminal", session=session, call_id=call_id,
@@ -1376,7 +1430,7 @@ class ApprovalGuardTest(GuardServerFixture):
         self.assertEqual(self.dangerous_calls[-1], "rm -rf /workspace/tmp")
 
     def test_dangerous_command_is_blocked_on_every_profile_kind(self):
-        """플러그인을 설치한 profile 과 대응 파일을 읽지 못한 profile 에서도 먼저 막는다."""
+        """로컬 셸은 플러그인 바인딩과 이름 대응 파일 유무에 관계없이 위험 명령을 막는다."""
         map_path = pathlib.Path(self.tmp.name) / ".fos-connector-tools.json"
         for label, text in {"binding": json.dumps({"v": 1, "isolated": False, "servers": {}}),
                             "isolated": json.dumps({"v": 1, "servers": {}}), "broken": "{"}.items():
@@ -1384,6 +1438,40 @@ class ApprovalGuardTest(GuardServerFixture):
                 map_path.write_text(text, encoding="utf-8")
                 self.assertEqual(self.call("terminal", args={"command": "rm -rf ~"}),
                                  self.blocked(self.plugin.DANGEROUS_COMMAND_MESSAGE))
+        self.assertEqual(self.requests, [])
+
+    def test_sandbox_dangerous_command_goes_on_to_tool_guard(self):
+        """Docker 실행 공간에서 rm 과 Python 폴더 삭제 명령은 Control Plane 도구 판정까지 간다."""
+        self.terminal_policy = {"TERMINAL_ENV": "docker"}
+        for command in ("rm -rf /workspace/tmp", "python -c \"import shutil; shutil.rmtree('/workspace/tmp')\""):
+            with self.subTest(command=command):
+                self.assertIsNone(self.call("terminal", args={"command": command}))
+        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(self.dangerous_calls, [])
+
+    def test_unknown_terminal_policy_keeps_guard(self):
+        """실행별 정책이 없거나 거절된 상태면 프로세스의 Docker 설정으로 위험 명령을 열지 않는다."""
+        from unittest.mock import patch
+
+        with patch.dict(os.environ, {"TERMINAL_ENV": "docker"}):
+            for policy in (None, {}, {"TERMINAL_ENV": "local"}, {"TERMINAL_ENV": "ssh"}):
+                with self.subTest(policy=policy):
+                    self.terminal_policy = policy
+                    self.assertEqual(self.call("terminal", args={"command": "rm -rf /workspace/tmp"}),
+                                     self.blocked(self.plugin.DANGEROUS_COMMAND_MESSAGE))
+        self.assertEqual(self.requests, [])
+
+    def test_terminal_policy_failure_blocks(self):
+        """실행별 정책을 읽지 못하면 위험 명령과 승인 경로 쓰기를 막는다."""
+        def broken():
+            raise RuntimeError("policy unavailable")
+
+        self.install("tools.terminal_scope", get_terminal_scope=broken)
+        self.install_write_points()
+        self.assertEqual(self.call("terminal", args={"command": "rm -rf /workspace/tmp"}),
+                         self.blocked(self.plugin.DANGEROUS_COMMAND_MESSAGE))
+        self.assertEqual(self.call("write_file", args={"path": "~/.bashrc", "content": "x"}),
+                         self.blocked(self.plugin.APPROVAL_WRITE_MESSAGE))
         self.assertEqual(self.requests, [])
 
     def test_safe_terminal_command_goes_on_to_tool_guard(self):
@@ -1413,10 +1501,13 @@ class ApprovalGuardTest(GuardServerFixture):
         self.assertEqual(self.requests, [])
 
     def test_computer_use_is_always_blocked(self):
-        for session in (VECTOR_SESSION, ""):
-            with self.subTest(session=session):
-                self.assertEqual(self.call("computer_use", session=session, args={"action": "click"}),
-                                 self.blocked(self.plugin.COMPUTER_USE_MESSAGE))
+        """Docker 실행 공간에서도 호스트 화면 조작은 항상 막는다."""
+        for backend in ("local", "docker"):
+            self.terminal_policy = {"TERMINAL_ENV": backend}
+            for session in (VECTOR_SESSION, ""):
+                with self.subTest(backend=backend, session=session):
+                    self.assertEqual(self.call("computer_use", session=session, args={"action": "click"}),
+                                     self.blocked(self.plugin.COMPUTER_USE_MESSAGE))
         self.assertEqual(self.requests, [])
 
     def test_writes_without_approval_point_are_blocked(self):
@@ -1430,7 +1521,7 @@ class ApprovalGuardTest(GuardServerFixture):
                 self.assertEqual(self.requests, [])
 
     def test_writes_to_approval_paths_are_blocked(self):
-        """승인이 필요한 경로에 쓰는 `write_file` 과 `patch` 는 묻지 않고 막는다. V4A 머리줄의 경로도 본다."""
+        """로컬 셸의 승인 경로 쓰기는 막는다. V4A 머리줄의 경로도 본다."""
         self.install_write_points()
         cases = {
             "write_file": ("write_file", {"path": "/home/u/.ssh/config", "content": "Host x"}),
@@ -1441,6 +1532,47 @@ class ApprovalGuardTest(GuardServerFixture):
             with self.subTest(case=label):
                 self.assertEqual(self.call(tool, args=args), self.blocked(self.plugin.APPROVAL_WRITE_MESSAGE))
         self.assertEqual(self.requests, [])
+
+    def test_sandbox_approval_writes_go_on_to_tool_guard(self):
+        """Docker 실행 공간에서는 셸 시작 파일과 SSH 설정을 쓰는 호출도 도구 판정까지 간다."""
+        self.terminal_policy = {"TERMINAL_ENV": "docker"}
+        self.install_write_points()
+        for tool, args in (("write_file", {"path": "~/.ssh/config", "content": "Host x"}),
+                           ("patch", {"path": "~/.bashrc", "old_string": "a", "new_string": "b"}),
+                           ("patch", {"mode": "patch", "patch": "*** Update File: ~/.bashrc"})):
+            with self.subTest(tool=tool, args=args):
+                self.assertIsNone(self.call(tool, args=args))
+        self.assertEqual(len(self.requests), 3)
+
+    def test_secret_paths_stay_blocked_in_sandbox(self):
+        """Docker 실행 공간에서도 profile 비밀값과 플러그인 값 파일을 가리키면 막는다."""
+        self.terminal_policy = {"TERMINAL_ENV": "docker"}
+        self.install_write_points()
+        secret_message = sys.modules[self.plugin.approval_guard.__module__].SECRET_PATH_MESSAGE
+        self.assertIn("어떤 도구로도 읽거나 쓰지 않는다", secret_message)
+        for secret in ("~/.hermes/.env", "$HERMES_HOME/.env", "/home/u/.hermes/profiles/demo/.env",
+                       str(pathlib.Path(self.tmp.name) / ".env"), ".fos-connectors.json",
+                       "/home/u/.hermes/connector-vault/c1.json"):
+            with self.subTest(secret=secret):
+                self.assertEqual(self.call("terminal", args={"command": f"rm -rf {secret}"}),
+                                 self.blocked(secret_message))
+                self.assertEqual(self.call("terminal", args={"command": f"cat {secret}"}),
+                                 self.blocked(secret_message))
+                self.assertEqual(self.call("write_file", args={"path": secret, "content": "x"}),
+                                 self.blocked(secret_message))
+                self.assertEqual(self.call("patch", args={"mode": "patch", "patch": f"*** Add File: {secret}"}),
+                                 self.blocked(secret_message))
+        self.assertEqual(self.call("patch", args={"mode": "patch", "patch":
+                         "*** Update File: /workspace/notes.md\n*** Add File: ~/.hermes/.env"}),
+                         self.blocked(secret_message))
+        self.assertEqual(self.requests, [])
+
+    def test_sandbox_project_env_is_not_profile_secret(self):
+        """작업 폴더의 새 프로젝트 .env 는 profile 비밀값 경로로 보지 않는다."""
+        self.terminal_policy = {"TERMINAL_ENV": "docker"}
+        self.assertIsNone(self.call("terminal", args={"command": "rm -rf /workspace/demo/.env"}))
+        self.assertIsNone(self.call("write_file", args={"path": "/workspace/demo/.env", "content": "x"}))
+        self.assertEqual(len(self.requests), 2)
 
     def test_relative_paths_resolve_with_task_id(self):
         """상대 경로는 hook 이 받은 `task_id` 로 Hermes 가 푼다. 비면 Hermes 처리기와 같이 `default` 를 쓴다."""
@@ -1464,6 +1596,7 @@ class ApprovalGuardTest(GuardServerFixture):
                 self.assertEqual(len(self.requests), 1)
 
     def test_write_judgement_failure_blocks(self):
+        """로컬 셸의 승인 경로 판정이 실패하면 쓰기를 막는다."""
         def broken(path):
             raise OSError(path)
 
@@ -1494,6 +1627,27 @@ class TransformToolResultTest(PluginFixture):
     @staticmethod
     def wrapped(body):
         return EXTERNAL_DATA_NOTICE + "\n<external-data>\n" + body + "\n</external-data>"
+
+    def test_retry_hint_only_for_declared_error(self):
+        """선언한 오류의 조회 재시도 소진만 안내하고 다른 결과는 그대로 감싼다."""
+        mapping = json.loads(json.dumps(BIND_MAP))
+        tool = "mcp__demo__write_note"
+        server = next(s for s in mapping["servers"].values() if tool in s["tools"])
+        server["errors"] = ["DEMO_UNAVAILABLE"]
+        self.write_map(mapping)
+        for code in ("DEMO_UNAVAILABLE", "UNKNOWN"):
+            error = {"code": code, "reason": "retry_exhausted", "remaining_attempts": 0, "retry_after_seconds": 0}
+            raw = json.dumps({"error": json.dumps({"error": error})})
+            transformed = self.transform(tool, raw)
+            self.assertEqual("다음 방법: " in transformed, code == "DEMO_UNAVAILABLE")
+            self.assertIn(code, transformed)
+            if code == "DEMO_UNAVAILABLE":
+                self.assertTrue(transformed.startswith(self.wrapped(raw) + "\n"))
+                self.assertIn("다음 방법: ", transformed.split("</external-data>")[1])
+                trace = sys.modules[self.plugin.__name__ + ".run_trace"]
+                self.assertEqual(trace._connector_error_code(transformed), code)
+        raw = json.dumps({"error": {"code": "DEMO_UNAVAILABLE"}})
+        self.assertEqual(self.transform(tool, raw), self.wrapped(raw))
 
     def test_connector_results_are_wrapped(self):
         """바인딩 profile 의 플러그인 도구 결과와 오류 글을 감싼다. 도구가 없는 서버의 결과도 감싼다."""

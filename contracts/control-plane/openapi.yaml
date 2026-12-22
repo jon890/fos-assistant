@@ -1,8 +1,15 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 33.2.0
+  version: 38.0.0
   description: |
+    38.0.0 은 대화의 다시 생성 경로는 답을 받지 못한 마지막 질문의 다시 시도만 받으며 이미 답이 있으면 MESSAGE_NOT_LATEST 를 낸다.
+    37.0.0 은 브라우저 플러그인이 쓰던 내부 HTTP와 WebSocket 중계 경로를 제거한다.
+    36.0.0 은 넘기기 카드의 `closedReason` 에 마친 로그인 `DONE` 과 사람이 그만둔 로그인 `STOPPED` 를 더했다. 새 선택 인자 `includeLoginResults` 가 참일 때만 이 둘을 포함해 최근 50개를 돌려주고, 닫힌 카드의 `siteName` 은 카드를 띄울 때 확인한 사이트의 이름이다.
+    35.1.0 은 평가 답의 형식 참고(`FormatCheck`)에서 출처 목록 꼴(`sourceListForm`), 되풀이된 출처(`repeatedSources`), 긴 문단(`longParagraphs`) 칸을 뺐다. 지시하지 않는 형식이라 세지 않는다. 계획 카드의 `purchaseApprovalRequired` 도 뺐다. 구매 준비 계획까지 서버가 바로 시작해, 사람이 시작해야 하는 계획이 없다.
+    35.0.0 은 로그인 카드 상태에 판단이 고른 화면 이름 글 `humanTitle` 과 사람이 고를 화면 단추 `choices` 를 더하고, 단추 쓰임 `LoginButtonUse` 에 이어 가기 `CONTINUE` 와 카드에 오지 않는 금지 쓰임 `PAYMENT`, `WITHDRAW`, `CONSENT`, `SECRET` 을 더했다. 더는 나오지 않는 카드 단계 `RETURNED` 를 없앴다. `NOT_LOGIN` 의 `siteMessage` 에 판단이 쓴 한 줄이 올 수 있다.
+    34.0.0 은 부르는 화면이 없어진 이어서 하기 목록 읽기(`GET /api/v1/task-catalog/resume`)와 `/resume/hide`, `/resume/restore` 경로를 지웠다. 이어 하기(`POST /api/v1/task-catalog/resume`)는 그대로다.
+    33.3.0 은 작업 트리 항목에 이어 하기 열쇠 선택 칸 `resumeKey` 를 더했다.
     33.2.0 은 로그인 카드의 간편 로그인 선택지(`LoginChoice`)에 제공자 등록 도메인 `site`(null 가능)를 더한다. 화면이 이 도메인으로 로고를 찾는다.
     33.1.0 은 로그인 카드 상태에 사람 할 일(`HUMAN`)의 방식을 판단이 쓴 글로 담는 칸 `humanMethod` 를 더한다.
     33.0.0 은 조건을 갖춰 시작한 일 카드에도 계획을 남기고 계획 상태에 STARTED 를 더한다.
@@ -684,20 +691,6 @@ paths:
     $ref: './platform.yaml#/paths/~1api~1v1~1signin~1allowed'
   /api/v1/signin/completed:
     $ref: './platform.yaml#/paths/~1api~1v1~1signin~1completed'
-  /internal/browser-gateway/{token}/devtools/{kind}/{id}:
-    $ref: './internal.yaml#/paths/~1internal~1browser-gateway~1{token}~1devtools~1{kind}~1{id}'
-  /internal/browser-gateway/{token}/json:
-    $ref: './internal.yaml#/paths/~1internal~1browser-gateway~1{token}~1json'
-  /internal/browser-gateway/{token}/json/activate/{id}:
-    $ref: './internal.yaml#/paths/~1internal~1browser-gateway~1{token}~1json~1activate~1{id}'
-  /internal/browser-gateway/{token}/json/close/{id}:
-    $ref: './internal.yaml#/paths/~1internal~1browser-gateway~1{token}~1json~1close~1{id}'
-  /internal/browser-gateway/{token}/json/list:
-    $ref: './internal.yaml#/paths/~1internal~1browser-gateway~1{token}~1json~1list'
-  /internal/browser-gateway/{token}/json/new:
-    $ref: './internal.yaml#/paths/~1internal~1browser-gateway~1{token}~1json~1new'
-  /internal/browser-gateway/{token}/json/version:
-    $ref: './internal.yaml#/paths/~1internal~1browser-gateway~1{token}~1json~1version'
   /internal/connector-executions/claim:
     $ref: './internal.yaml#/paths/~1internal~1connector-executions~1claim'
   /internal/connector-executions/support:

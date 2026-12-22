@@ -138,7 +138,7 @@ public class PriceCatalogSync {
 
 
     /**
-     * 임시 파일은 소유자만 읽게 만들어진다. 옮기기 전의 홈서버 스크립트가 쓰던 644 로 맞춰, 운영에서 같은 파일을 읽는 다른 사용자도
+     * 임시 파일은 소유자만 읽게 만들어진다. 옮기기 전의 운영 스크립트가 쓰던 644 로 맞춰, 운영에서 같은 파일을 읽는 다른 사용자도
      * 읽게 한다. POSIX 권한이 없는 파일 시스템은 그대로 둔다.
      */
     private static void readableByAll(Path file) throws IOException {

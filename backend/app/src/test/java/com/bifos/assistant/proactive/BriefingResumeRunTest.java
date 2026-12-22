@@ -79,16 +79,17 @@ class BriefingResumeRunTest extends BriefingResumeTestSupport {
 
 
     @Test
-    @DisplayName("Hermes 가 실패한 날의 멈춘 일은 짚지 않은 것이라 다음 날 입력에 있다")
+    @DisplayName("Hermes가 실패한 날 답하지 않은 선택 카드는 다음 날 브리핑 입력에 다시 들어간다")
     void failedDayKeepsStop() throws InterruptedException {
-        loginStop("두유 주문해 줘", YESTERDAY);
+        // 로그인 대기는 두 브리핑 사이에 만료될 수 있어 답하지 않은 선택 카드로 확인한다.
+        askStop("장 볼 곳 골라 줘", YESTERDAY);
         stub().willFail(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
 
         fire(SEVEN);
         answerWith("좋은 아침이에요.");
         fire(SEVEN.plus(DAY));
 
-        assertThat(stub().received().getLast().input()).contains("- r1 | 이름 후보: 두유 주문해 줘");
+        assertThat(stub().received().getLast().input()).contains("- r1 | 이름 후보: 장 볼 곳 골라 줘", "멈춘 자리: 가게");
     }
 
 

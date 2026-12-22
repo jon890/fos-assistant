@@ -303,7 +303,7 @@ LIVE_RELOAD = {
 }
 
 # docker profile 의 `approvals.unattended_mode: approve` 를 읽는 지점과 호출 경로다.
-# 셸 위험 명령과 승인 파일 쓰기, computer_use 는 APPROVAL_GUARD 를 써 fos-ctx 가 먼저 막는다.
+# 실행 공간 밖 위험 명령과 승인 파일 쓰기, computer_use 는 APPROVAL_GUARD 를 써 fos-ctx 가 먼저 막는다.
 # 실패하면 ADR-20261008 execute-code-unattended 를 다시 본다.
 UNATTENDED_APPROVAL = {
     # gateway 가 프로세스 환경에 켜는 ask 표식이다
@@ -326,6 +326,41 @@ UNATTENDED_APPROVAL = {
     # 모드를 읽는 getter 를 직접 부르는 함수다. 지금은 `getattr` 로 이름을 조립해서만 불려 직접 호출이 없다.
     # 직접 부르는 함수가 생기면 그 호출이 ask 문맥을 먼저 보는지 확인하고 더한다. 첫 칸은 대표 정의 위치다
     "getter_callers": ("tools/approval_context.py", "_get_unattended_approval_mode", frozenset()),
+}
+
+# 호스트 마운트가 있는 Docker 에서도 mode=off 가 사람 승인보다 먼저 적용되는지 본다.
+SANDBOX_APPROVAL = {
+    "mode": ("tools/approval_context.py", "_get_approval_mode", "mode", "off"),
+    "valid_modes": "_VALID_MODES",
+    "guards": ("tools/approval.py", "check_all_command_guards", "_run_approval_gate", "_approved",
+               "_should_skip_container_guards"),
+}
+
+# mode=off 가 영향을 주는 호출자를 출처와 함께 확인한다. 새 실행 경로가 생기면 권한 경계를 다시 본다.
+SANDBOX_APPROVAL_CALLERS = {
+    "_get_approval_mode": frozenset({
+        ("agent/terminal_approval_batch.py", "consume_prepared_guard"),
+        ("gateway/session_config.py", "read"),
+        ("gateway/session_tui_config.py", "flip"),
+        ("hermes_cli/approval_mode.py", "_effective_mode"),
+        ("hermes_cli/approvals_test.py", "evaluate_command"),
+        ("hermes_cli/cli_session_mixin.py", "_show_session_status"),
+        ("tools/approval.py", "_run_approval_gate"),
+        ("tools/approval.py", "check_all_command_guards"),
+        ("tools/approval.py", "check_dangerous_command"),
+        ("tools/approval.py", "check_execute_code_guard"),
+        ("tools/approval.py", "is_approval_bypass_active_for_session"),
+        ("tui_gateway/agent_factory.py", "_load_approval_mode"),
+    }),
+    "is_approval_bypass_active": frozenset({
+        ("agent/codex_runtime.py", "_ensure_codex_session"),
+        ("tools/mcp_tool_handlers.py", "_trust_granted"),
+    }),
+    "is_approval_bypass_active_for_session": frozenset({
+        ("hermes_cli/cli_session_mixin.py", "_show_session_status"),
+        ("tools/approval.py", "is_approval_bypass_active"),
+        ("tools/computer_use/tool.py", "_cua_permission_mode"),
+    }),
 }
 
 # 바꿔 끼우기를 공개 확장점으로 대체하지 못하게 막는 지점이다(ADR-088).
@@ -414,16 +449,18 @@ TOOL_GUARD_CODE_CALLS = ("tools/code_execution_rpc.py", "tools/code_kernel.py")
 
 
 # fos-ctx 가 Hermes 승인 관문(`_run_approval_gate`)이 여는 동작을 hook 에서 먼저 막는 데 기대는 지점이다(스펙 hermes-upgrade REQ5).
-# v0.23 은 `/v1/runs` 실행에 승인 알림 경로가 없으면 이 관문을 `approvals.unattended_mode` 로 바로 정하고,
-# docker profile 은 그 값이 `approve` 라 사람 없이 열린다. 그래서 fos-ctx 가 관문을 부르는 동작마다 막는다.
+# Docker profile 은 `approvals.mode: off` 로 사람 승인 대기를 없앤다.
+# fos-ctx 는 실행 공간 밖의 승인 동작과 호스트 화면 조작을 막는다.
 APPROVAL_GUARD = {
+    "terminal_scope": ("tools/terminal_scope.py", "get_terminal_scope", Call()),
+    "terminal_backend_key": ("hermes_cli/config.py", "TERMINAL_CONFIG_ENV_MAP", "backend", "TERMINAL_ENV"),
     # 셸 위험 명령 분류. fos-ctx 가 부르는 함수와, 같은 함수로 관문 대상을 고르는 Hermes 판정 함수다.
     "dangerous": ("tools/approval_detection.py", "detect_dangerous_command", Call(positional=1)),
     "dangerous_user": ("tools/approval.py", "detect_dangerous_command"),
     # 관문을 부르는 함수와 그 동작을 fos-ctx 의 어느 막기가 맡는지다. 함수가 늘면 fos-ctx 가 그 동작을 막는지 보고 더한다.
     # `request_tool_approval` 은 plugin 의 `approve` 답에서만 불린다. fos-ctx 는 `approve` 를 돌려주지 않는다.
-    # 운영의 `terminal` 은 이 관문이 아니라 `check_all_command_guards` 가 사람 없는 실행을 스스로 정한다. 그 경로는
-    # `UNATTENDED_APPROVAL["callers"]` 가 고정한다. `check_dangerous_command` 를 부르는 운영 코드는 없다(평가와 테스트만).
+    # 운영의 `terminal` 은 `check_all_command_guards` 에서 판정한다. `SANDBOX_APPROVAL` 이 그 경로를 확인한다.
+    # `check_dangerous_command` 를 부르는 운영 코드는 없다(평가와 테스트만).
     "gate": ("tools/approval.py", "_run_approval_gate"),
     "gate_callers": {
         "check_dangerous_command": "terminal (운영 경로 밖)",
@@ -475,6 +512,11 @@ IMAGE_SERVICE_CONFIG_KEY = ("agent/provider_registry.py", 'block.get("provider")
 IMAGE_SOURCE_ARGS = ("tools/image_generation_tool.py", 'args.get("image_url"), args.get("reference_image_urls"), task_id)')
 # 실행 공간이 있어도 호스트에서 읽는 media cache 의 하위 폴더 목록이다. plugin 은 그 첫 칸 아래에 사본을 쓴다.
 IMAGE_SOURCE_HOST_READ = ("tools/image_source.py", "_MEDIA_CACHE_SUBDIRS")
+VISION_SOURCE_ARGS = ("tools/vision_tools.py", 'args.get("image_url", "")',
+                      'resolve_image_source(image_url, ResolveContext(task_id=task_id))')
+VISION_REPEAT_KEY = ("tools/vision_tools_history_budget.py",
+                     'return "file:" + str(Path(os.path.expanduser(stripped)).resolve())',
+                     'return get_session_env("HERMES_SESSION_ID", ""), _image_key(image_url)')
 # 이미지 서비스(openai-codex)가 받는 입력 장수와, 넘는 것을 버리는 자리다. plugin 의 `MAX_SOURCES` 가 같은 값이다.
 IMAGE_SOURCE_LIMIT = ("plugins/image_gen/openai-codex/__init__.py", "_MAX_REFERENCE_IMAGES", 16,
                       "collect_source_images(image_url, reference_image_urls, limit=_MAX_REFERENCE_IMAGES)")

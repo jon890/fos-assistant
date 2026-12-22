@@ -30,7 +30,6 @@ import com.bifos.assistant.connector.approval.presentation.ConnectorActionContro
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.contract.common.CheckoutActionSummary;
@@ -83,11 +82,10 @@ class ConnectorActionControllerTest {
     private final ConnectorActionService service = mock(ConnectorActionService.class);
     private final ConversationAccess conversations = mock(ConversationAccess.class);
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
-    private final ContentDraftSaveApproval contentDrafts = mock(ContentDraftSaveApproval.class);
     private final ContentDraftJobs contentDraftJobs = mock(ContentDraftJobs.class);
     private final ConnectorFinancialSummaries financialSummaries = mock(ConnectorFinancialSummaries.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-        new ConnectorActionController(service, contentDrafts, contentDraftJobs, financialSummaries, conversations, currentUser,
+        new ConnectorActionController(service, contentDraftJobs, financialSummaries, conversations, currentUser,
             mock(ConnectorActionRoots.class)))
         .setControllerAdvice(new GlobalExceptionHandler())
         // 대화 영역 경로는 대화 계약, 나머지 경로는 플러그인 연결 계약과 대조한다.
@@ -261,17 +259,6 @@ class ConnectorActionControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("PENDING"));
         mvc.perform(post("/api/v1/connector-actions/{id}/approve", ACTION)).andExpect(status().isOk());
-    }
-
-
-    @Test
-    @DisplayName("원고 job 링크가 있는 줄의 승인은 원고 저장 승인으로 넘기고 일반 승인을 부르지 않는다")
-    void approveRoutesContentDraftLineByJobLink() throws Exception {
-        when(contentDrafts.select(MEMBER, ACTION)).thenReturn(Optional.of(ACTION));
-        when(contentDrafts.approve(MEMBER, ACTION, null, false)).thenReturn(PENDING);
-        mvc.perform(post("/api/v1/connector-actions/{id}/approve", ACTION)).andExpect(status().isOk());
-        verify(contentDrafts).approve(MEMBER, ACTION, null, false);
-        verify(service, never()).approve(any(), any(), any(), anyBoolean());
     }
 
 

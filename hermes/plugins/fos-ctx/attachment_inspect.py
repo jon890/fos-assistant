@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import time
 import urllib.parse
 
@@ -24,12 +25,15 @@ REGION_REQUIRED = alternative("전체 원본의 안전 한도를 넘었다.",
                               "사진별 3회 안에서 다시 조회하고 실패하면 판독하지 못했다고 알린다")
 
 
-def failure(message=FAILURE, code="original_unavailable", stage=None):
+def failure(message=FAILURE, code="original_unavailable", stage=None, *, retried=False):
     """실패 결과다. `code` 는 모델이 읽는 결과 종류이고, `error_type` 은 멈춘 단계 코드다.
 
     `error_type` 은 Hermes 가 버리고 fos-ctx 의 실행 기록이 오류 종류로 읽는다(README 「도구 기록을 보낸다」).
     """
     result = {"error": message, "code": code}
+    if code == "original_unavailable":
+        result.update(reason="retry_exhausted" if retried and _transient(stage) else code,
+                      remaining_attempts=0, retry_after_seconds=0)
     if stage:
         result["error_type"] = stage[:64]
     return json.dumps(result, ensure_ascii=False)
@@ -41,10 +45,10 @@ def stage_of(exc):
     return stage if isinstance(stage, str) and stage else "inspect_exception_" + type(exc).__name__
 
 
-def unavailable(stage):
+def unavailable(stage, *, retried=False):
     """원본을 받지 못한 실패를 경고 한 줄로 남기고 결과로 돌려준다."""
     logger.warning("fos-ctx: 원본 조회 실패: %s", stage)
-    return failure(stage=stage)
+    return failure(stage=stage, retried=retried)
 
 
 def blocked(stage):
@@ -125,6 +129,12 @@ def authorize(args, session_id, tool_call_id, isolated=False):
         return blocked("inspect_sign_" + type(exc).__name__)
 
 
+def _transient(stage):
+    return isinstance(stage, str) and re.fullmatch(
+        r"inspect_helper_(?:http_5[0-9]{2}|(?:url_)?(?:TimeoutError|ConnectionResetError|"
+        r"ConnectionRefusedError|RemoteDisconnected|IncompleteRead))", stage) is not None
+
+
 def handle(args, **_):
     deadline = time.monotonic() + TIMEOUT
     if not valid_args(args):
@@ -154,11 +164,17 @@ def handle(args, **_):
             check_status(url, token, args, deadline)
 
         metadata, body = supervise(url, token, args, deadline, validate)
+        # 원본 받기만 다시 한다. 권한 확인 실패와 변환 오류는 되풀이하지 않는다.
+        retried = (metadata.get("code") == "original_unavailable" and _transient(metadata.get("stage"))
+                   and time.monotonic() < deadline)
+        if retried:
+            metadata, body = supervise(url, token, args, deadline, validate)
         if metadata.get("code"):
             if metadata["code"] == "region_required":
                 return json.dumps({**metadata, "error": REGION_REQUIRED}, ensure_ascii=False)
             stage = metadata.get("stage")
-            return unavailable(stage if isinstance(stage, str) and stage else "inspect_helper_" + str(metadata["code"]))
+            return unavailable(stage if isinstance(stage, str) and stage else "inspect_helper_" + str(metadata["code"]),
+                               retried=retried)
         mime = metadata["mime"]
         if mime not in {"image/png", "image/jpeg"}:
             return unavailable("inspect_bad_mime")

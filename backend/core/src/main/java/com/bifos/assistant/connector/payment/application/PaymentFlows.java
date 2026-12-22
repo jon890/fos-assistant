@@ -6,6 +6,7 @@ import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarget;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
+import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -37,6 +38,7 @@ import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -83,6 +85,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String REPORT_IGNORED = "이 보고를 기다리는 결제 확인이 없어 받지 않았다. 다시 보고하지 않는다.";
     static final String REPORT_DONE = "결제 완료로 닫았다. 사용자에게 결제가 끝났다고 알린다.";
     static final String REPORT_UNKNOWN = "결제가 됐는지 확인하지 못했다. 결제 단추를 다시 누르지 말고 사용자에게 주문 내역 확인을 안내한다.";
+    static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 그 금액이 사람이 승인한 금액을 넘거나 확인되지 않아 완료로 닫지 않았다. 사용자에게 실제 결제 금액을 확인해 달라고 알린다.";
     static final String REPORT_RESUBMITTING = "주문 내역에 그 주문이 없어 서버가 같은 승인으로 결제 단추를 한 번 다시 누른다. 결제 단추를 직접 누르지 않고 결과를 기다린다.";
     static final String REPORT_CHECK_ORDERS = "주문 내역을 확실히 읽지 못했다. 주문서를 다시 열지 말고 사용자에게 주문 내역을 먼저 확인해 달라고 안내한다. 넘긴 화면은 그대로 둔다.";
     static final String REPORT_EXPIRED_AGAIN = "다시 연 결제 화면도 만료됐다. 다시 열지 말고 사용자에게 결제 화면이 다시 만료됐다고 알린다. 결제는 할 일로 옮겼다.";
@@ -106,6 +109,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final PaymentFlowCodec codec;
     private final PaymentApprovals approvals;
     private final PaymentScreens screens;
+    private final PaymentOrderJudge orderJudge;
     private final PaymentOrderLookup lookups;
     /** 구현이 이 클래스를 쓰므로 늦게 꺼낸다. */
     private final ObjectProvider<PaymentSubmission> submissions;
@@ -350,48 +354,102 @@ public class PaymentFlows implements PaymentFlowHooks {
     public String report(Long userId, Long conversationId, Long executionId, UUID lookupId, PaymentOrderReport report) {
         Long subtaskId = executionId == null ? null : subtaskExecutions.findSubtaskId(executionId);
         PaymentFlow.Scope scope = new PaymentFlow.Scope(subtaskId, conversationId);
-        Runnable[] after = new Runnable[1];
-        String reply = new TransactionTemplate(transactionManager).execute(status -> {
+        PaymentPhase expected = lookupId == null ? PaymentPhase.UNKNOWN : PaymentPhase.LOOKUP;
+        // 1. 보고를 기다리는 묶음을 고르고, 판정 없이 정해지는 결과나 판정 재료를 만든다
+        ReportTarget target = new TransactionTemplate(transactionManager).execute(status -> {
             users.findByIdForUpdate(userId).orElseThrow();
-            Optional<PaymentRoot> target = roots(userId, conversationId).stream()
-                .filter(found -> !ConnectorManifests.unavailable(found.first().connectorId()))
-                .filter(found -> found.flow().scope().equals(scope))
-                .filter(found -> lookupId == null
-                    ? found.flow().phase() == PaymentPhase.UNKNOWN && found.flow().kind() != PaymentKind.ORDER_SHEET
-                    : found.flow().phase() == PaymentPhase.LOOKUP && found.flow().lookup() != null
-                        && lookupId.equals(found.flow().lookup().lookupId()))
+            Optional<PaymentRoot> found = roots(userId, conversationId).stream()
+                .filter(root -> !ConnectorManifests.unavailable(root.first().connectorId()))
+                .filter(root -> root.flow().scope().equals(scope))
+                .filter(root -> lookupId == null
+                    ? root.flow().phase() == PaymentPhase.UNKNOWN && root.flow().kind() != PaymentKind.ORDER_SHEET
+                    : root.flow().phase() == PaymentPhase.LOOKUP && root.flow().lookup() != null
+                        && lookupId.equals(root.flow().lookup().lookupId()))
                 .findFirst();
-            if (target.isEmpty()) {
-                return REPORT_IGNORED;
-            }
-            PaymentPhase expected = lookupId == null ? PaymentPhase.UNKNOWN : PaymentPhase.LOOKUP;
-            PaymentRoot locked = lock(target.get().first().id()).filter(found -> found.flow().phase() == expected)
-                .filter(found -> lookupId == null || lookupId.equals(found.flow().lookup().lookupId())).orElse(null);
+            PaymentRoot locked = found.flatMap(root -> lock(root.first().id())).filter(root -> waitsFor(root, expected, lookupId)).orElse(null);
             if (locked == null) {
-                return REPORT_IGNORED;
+                return ReportTarget.reply(REPORT_IGNORED);
             }
             Instant now = clock.instant();
             Long rootId = locked.first().id();
             boolean choice = locked.flow().kind() == PaymentKind.LAST_CHOICE;
-            if (choice && (executionId == null || subtaskId == null || subtasks.findById(subtaskId)
-                .filter(task -> executionId.equals(task.currentExecutionId())).isEmpty())) {
-                return REPORT_IGNORED;
+            if (choice && !currentExecution(subtaskId, executionId)) {
+                return ReportTarget.reply(REPORT_IGNORED);
             }
             if (choice && lookupId == null) {
                 // 대화에서 다시 찾기를 요청해도 번호 없는 보고는 증거로 쓰지 않는다. 조회만 다시 열고 재시도하지 않는다.
                 var lookup = new PaymentFlow.Lookup(UUID.randomUUID(), EnumSet.allOf(PaymentOrderReport.Source.class), PaymentEntry.FINISH, now, false);
                 var requested = locked.flow().lookingUp(lookup);
                 seal(locked.first(), requested, now);
-                return PaymentContinuations.instruction(requested);
+                return ReportTarget.reply(PaymentContinuations.instruction(requested));
             }
-            PaymentOrderMatch.Result result = PaymentOrderMatch.decide(locked.flow(), choice ? List.of() : approvals.of(rootId), report, serviceTime.zone());
-            log.info("결제 내역 대조 userId={} rootId={} result={}", userId, rootId, result);
-            return lookupId == null ? searchAgain(locked, result, now) : lookedUp(locked, result, now, after);
+            List<PaymentApproval> opened = choice ? List.of() : approvals.of(rootId);
+            Optional<PaymentOrderMatch.Result> settled = PaymentOrderMatch.settled(locked.flow(), opened, report);
+            return new ReportTarget(null, rootId, opened, settled.orElse(null), settled.isPresent() ? null
+                : PaymentOrderMatch.expected(locked.flow(), opened, serviceTime.zone()),
+                executionId != null ? executionId : locked.first().originExecutionId());
+        });
+        if (target.reply() != null) {
+            return target.reply();
+        }
+        // 2. 같은 주문인지는 판정 모델이 정한다. 판정은 트랜잭션 밖에서 돈다
+        PaymentOrderVerdict verdict = target.settled() != null ? PaymentOrderVerdict.settled(target.settled())
+            : orderJudge.judge(userId, target.judgeExecutionId(), target.expected(), report, serviceTime.zone());
+        // 3. 다시 잠가 같은 조회를 아직 기다릴 때만 적는다(rule-68)
+        Runnable[] after = new Runnable[1];
+        String reply = new TransactionTemplate(transactionManager).execute(status -> {
+            users.findByIdForUpdate(userId).orElseThrow();
+            PaymentRoot locked = lock(target.rootId()).filter(root -> waitsFor(root, expected, lookupId)).orElse(null);
+            boolean choice = locked != null && locked.flow().kind() == PaymentKind.LAST_CHOICE;
+            if (locked == null || choice && !currentExecution(subtaskId, executionId)) {
+                return REPORT_IGNORED;
+            }
+            Instant now = clock.instant();
+            PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), target.approvals(), report, verdict.result(),
+                verdict.matchedLine(), verdict.matchedOrder());
+            boolean limited = verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
+            log.info("결제 내역 대조 userId={} rootId={} result={} judged={} verdict={} limited={}", userId, target.rootId(), result,
+                target.settled() == null, verdict.result(), limited);
+            String text = lookupId == null ? searchAgain(locked, result, now) : lookedUp(locked, result, now, after);
+            if (limited) {
+                return text + "\n" + REPORT_OVER_APPROVED;
+            }
+            return result == PaymentOrderMatch.Result.AMBIGUOUS && !verdict.reason().isBlank()
+                ? text + "\n애매한 까닭(내역 판정의 글):\n" + ExternalData.wrap(verdict.reason()) : text;
         });
         if (after[0] != null) {
             after[0].run();
         }
         return reply;
+    }
+
+
+    /** 보고한 실행이 그 하위 작업의 지금 실행인가. 마지막 선택 묶음은 다시 시작하기 전의 실행이 늦게 보낸 보고를 받지 않는다. */
+    private boolean currentExecution(Long subtaskId, Long executionId) {
+        return executionId != null && subtaskId != null
+            && subtasks.findById(subtaskId).filter(task -> executionId.equals(task.currentExecutionId())).isPresent();
+    }
+
+
+    /** 그 묶음이 이 보고를 아직 기다리는가. 번호 없는 보고는 결과 모름 묶음, 번호 있는 보고는 같은 번호로 내역을 기다리는 묶음이다. */
+    private static boolean waitsFor(PaymentRoot root, PaymentPhase expected, UUID lookupId) {
+        return root.flow().phase() == expected && (lookupId == null || root.flow().lookup() != null && lookupId.equals(root.flow().lookup().lookupId()));
+    }
+
+
+    /**
+     * 내역 보고의 대상이다. {@code reply} 가 있으면 판정 없이 그 글로 끝낸다.
+     *
+     * @param approvals 판정 기대값을 만든 승인값. 판정 답의 번호가 이 목록을 가리킨다
+     * @param settled 판정 없이 정해진 결과. 없으면 {@code expected} 로 판정 모델에 묻는다
+     * @param judgeExecutionId 판정을 그 profile 로 돌릴 실행
+     */
+    private record ReportTarget(String reply, Long rootId, List<PaymentApproval> approvals, PaymentOrderMatch.Result settled,
+        Map<String, Object> expected, Long judgeExecutionId) {
+
+        static ReportTarget reply(String text) {
+            return new ReportTarget(text, null, List.of(), null, null, null);
+        }
     }
 
 

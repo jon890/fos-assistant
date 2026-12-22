@@ -10,7 +10,6 @@ import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.A
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.ConversationGrantView;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveApproval;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.contract.common.ActionView;
@@ -45,7 +44,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class ConnectorActionController {
     private final ConnectorActionService actions;
-    private final ContentDraftSaveApproval contentDrafts;
     private final ContentDraftJobs contentDraftJobs;
     private final ConnectorFinancialSummaries financialSummaries;
     private final ConversationAccess conversations;
@@ -88,14 +86,9 @@ public class ConnectorActionController {
         CurrentUser user = currentUser.require();
         GrantPeriod grant = request == null ? null : request.grant();
         boolean conversationGrant = request != null && Boolean.TRUE.equals(request.conversationGrant());
-        // 원고 snapshot 에 연결된 줄은 job 링크로 골라 원고 저장 승인으로 넘긴다. 인자 글이나 도구 이름으로 고르지 않는다.
-        if (contentDrafts.select(user, actionId).isPresent()) {
-            var approved = contentDrafts.approve(user, actionId, grant, conversationGrant);
-            // 화면이 응답으로 자기 줄을 바꾸므로 원고 줄은 목록과 같은 요약을 붙여 돌려준다.
-            return ConnectorActionDtos.actionView(approved, contentDraftJobs.summaryOf(user, actionId).orElse(null), null, null, null, null, null);
-        }
+        // 원고 저장은 승인 없이 시작한다. 배포 전에 남은 원고 줄은 일반 승인 경로가 선언 없는 도구로 보고 실행 없이 거절한다.
         var approved = actions.approve(user, actionId, grant, conversationGrant);
-        return result(user, approved, null);
+        return result(user, approved, contentDraftJobs.summaryOf(user, actionId).orElse(null));
     }
 
 

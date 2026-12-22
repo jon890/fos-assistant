@@ -199,7 +199,7 @@ class DelegationResultNoticeTest {
                 assertThat(card.resultExecutionId()).isEqualTo(delivery.lastAttemptExecutionId());
             });
 
-        assertThatThrownBy(() -> chat.regenerate(dad, conversation.id(), event -> {
+        assertThatThrownBy(() -> chat.retryQuestion(dad, conversation.id(), event -> {
         }))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MESSAGE_NOT_LATEST));
         assertThat(stub().received()).as("다시 생성으로 Hermes 에 보낸 것이 없다").hasSize(1);
@@ -220,7 +220,7 @@ class DelegationResultNoticeTest {
 
         assertThat(history()).extracting(ChatMessage::role)
             .containsExactly(MessageRole.USER, MessageRole.ASSISTANT, MessageRole.USER, MessageRole.ASSISTANT);
-        assertThatThrownBy(() -> chat.regenerate(dad, conversation.id(), event -> {
+        assertThatThrownBy(() -> chat.retryQuestion(dad, conversation.id(), event -> {
         }))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MESSAGE_NOT_LATEST));
         assertThat(stub().received()).as("다시 생성으로 Hermes 에 보낸 것이 없다").hasSize(1);

@@ -154,13 +154,13 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         assertThat(sent.input()).contains("웹 서비스(기본 비서가 내 브라우저로 직접 읽는다)",
             "| 이름: example.com | 주소: " + CALENDAR + " | 읽을 것: 오늘과 내일 일정");
         assertThat(sent.input()).as("끈 웹 서비스는 넣지 않는다").doesNotContain("news.example.org");
-        assertThat(sent.instructions()).contains("브라우저 도구는 「웹 서비스」 구역의 서비스를 읽을 때만 쓴다")
+        assertThat(sent.instructions()).contains("그 밖에 필요한 공개 웹 페이지도 별도로 읽을 수 있다")
             .doesNotContain("브라우저 조작 도구는 이 실행에서 거절되니");
     }
 
 
     @Test
-    @DisplayName("사용자가 에이전트의 브라우저 사용을 꺼 두었으면 브리핑은 열리지만 웹 서비스 구역을 넣지 않고 브라우저 거절 줄이 그대로다")
+    @DisplayName("사용자가 에이전트의 브라우저 사용을 꺼 두었으면 브리핑은 열리지만 웹 서비스 구역을 넣지 않는다")
     void browserSwitchOffLeavesWebOutOfInput() throws InterruptedException {
         webSettings.add(owner, null, CALENDAR, "오늘과 내일 일정");
         browserControl.setUser(owner, false);
@@ -170,7 +170,7 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         assertThat(run.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
         HermesRunCommand sent = stub().received().getLast();
         assertThat(sent.input()).doesNotContain("웹 서비스(기본 비서가");
-        assertThat(sent.instructions()).contains("브라우저 조작 도구는 이 실행에서 거절되니");
+        assertThat(sent.instructions()).doesNotContain("브라우저 조작 도구는 이 실행에서 거절되니");
     }
 
 

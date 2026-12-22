@@ -102,7 +102,6 @@ assistant:
     # 판단, 넣기, 맡긴 일 구역을 이 설정 하나로 켜고 끈다. 배포 뒤 운영 확인을 마치고 켠다
     mid-turn:
       enabled: ${ASSISTANT_CHAT_MID_TURN_ENABLED:false}
-      judge-profile: fos-mid-turn-judge
       judge-tier: INSTANT
       judge-timeout: 10s
     # timeout 은 Hermes 의 steer 응답을 기다리는 상한이다. 넘으면 받았는지 모르는 글로 보고 멈춘 대기 줄에 둔다
@@ -162,7 +161,7 @@ assistant:
     backfill-batch: ${ASSISTANT_DATA_ENCRYPTION_BACKFILL_BATCH:200}
   task-catalog:
     suggestions:
-      # 맡길 일 탭의 비서 제안을 만들지다. 운영은 application-prod.yml 이 켠다. 로컬과 검사는 꺼진 채다
+      # 할 일 화면 추천 탭의 비서 제안을 만든다. 운영은 application-prod.yml 이 켠다. 로컬과 검사는 꺼진 채다
       enabled: ${ASSISTANT_TASK_CATALOG_SUGGESTIONS_ENABLED:false}
       # 제안 하루가 바뀌는 서비스 시간대 시각. 이때부터 3시간 동안 04:00 작업이 그날 줄이 없는 사용자를 한 명씩 연다
       day-start: "04:00"
@@ -384,7 +383,7 @@ assistant:
       max-page-bytes: 2097152
       max-image-bytes: 20971520
       max-header-bytes: 65536
-      # 홈서버 자신에게 되돌아오는 호스트 이름과 IP 대역. 값은 운영 설정에서 넣는다.
+      # 운영 서버로 되돌아오는 호스트 이름과 IP 대역. 값은 운영 설정에서 넣는다.
       # 둘 다 비면 모든 링크를 막는다(닫힌 쪽). 개발과 테스트만 allow-without-blocklist 를 켠다
       blocked-hosts: []
       blocked-cidrs: []

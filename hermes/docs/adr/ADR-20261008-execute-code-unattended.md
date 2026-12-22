@@ -1,6 +1,7 @@
 ## ADR-20261008 / execute-code-unattended: docker 실행 공간을 쓰는 profile 은 API 경로의 `execute_code` 를 승인 없이 컨테이너에서 돌린다
 
 - **status**: `accepted`
+- **개정(2026-12-21)**: Docker 실행 공간의 `approvals.mode` 를 `off` 로 저장해 셸 위험 명령과 승인 경로 쓰기의 Hermes 승인 대기를 없앤다. 아래 개정 절이 승인 모드 결정과 `mode: off` 기각 내용을 대체한다.
 - **대체된 부분(2026-11-20)**: 「local 로 되돌릴 때 그 키를 지운다」 경로는 없어졌다. 도구 저장이 local 을 쓰지 않는다. 정책에서 빠진 docker profile 은 셸 계열이 꺼진 뒤에도 이 값이 남지만 `execute_code` 가 꺼져 쓰이지 않는다([ADR-20261120 / no-local-shell](../../../docs/adr/ADR-20261120-no-local-shell.md))
 - Date: 2026-10-08
 - [ADR-086](../../../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 실행 공간 설정에 승인 설정 한 칸을 더한다. [ADR-20261008 / connector-output-files](ADR-20261008-connector-output-files.md) 가 기대는 `execute_code` 를 API 경로에서 쓸 수 있게 한다.
@@ -14,7 +15,7 @@
 | 쓰는 때 | 셸 계열 도구 저장과 사진 도구 옛 설치가 docker `terminal:` 을 쓰는 같은 설정 쓰기 안에서 |
 | 지우는 때 | 같은 두 경로가 `backend: local` 을 쓸 때. 운영자가 직접 넣은 값도 지운다 |
 | 그대로 두는 것 | `approvals` 의 다른 키(`mode`, `deny`, `timeout`, `cron_mode` 등)와 셸 계열 도구를 건드리지 않는 저장 |
-| 기대는 Hermes 동작 | v0.23.2 는 승인 알림 경로가 없는 실행에서 이 값이 셸 위험 명령과 승인 관문까지 연다. fos-ctx 가 셸 위험 명령, 승인 경로 쓰기, `computer_use` 를 먼저 막는다. Hermes 업그레이드 PR3 에서 기준 버전과 계약 테스트를 v0.23.2 하나로 맞췄다 |
+| 기대는 Hermes 동작 | v0.23.2 는 승인 알림 경로가 없는 실행에서 이 값이 셸 위험 명령과 승인 관문까지 연다. fos-ctx 가 실행 공간 밖의 셸 위험 명령과 승인 경로 쓰기, 모든 `computer_use` 를 먼저 막는다. Hermes 업그레이드 PR3 에서 기준 버전과 계약 테스트를 v0.23.2 하나로 맞췄다 |
 
 Hermes 가 이 판정을 어떻게 하는지는 [실행 공간](../contract/sandbox.md#execute_code-의-승인-판정) 의 "`execute_code` 의 승인 판정" 이 갖는다.
 
@@ -81,3 +82,14 @@ v0.21.6 전환 당시에는 승인 파일 판정을 생략해 승인 시간 초�
 - **위험 명령 패턴을 fos-ctx 에 복제한다**: Hermes 를 올릴 때마다 어긋난다. Hermes 의 판정 함수를 부르고 위치와 시그니처를 계약 시험이 지킨다.
 
 - **적용 범위**: 대시보드 plugin 의 셸 계열 도구 저장과 사진 도구 옛 설치, fos-ctx 의 승인 관문 막기, Hermes 계약 시험. 설정 모양은 [`hermes/README.md`](../../README.md) 의 「셸 실행 공간」 이 갖는다.
+
+### 실행 공간의 승인 판정 개정 (2026-12-20)
+
+사용자 결정으로 실행 공간 안에서 셸 위험 명령과 승인 경로 쓰기를 허용한다. 실행별 정책에서 Docker 실행 공간인지 확인하고, 실행 공간 밖의 위험 동작과 비밀값 경로, `computer_use` 를 막는다. 현재 동작은 [실행 공간 계약](../contract/sandbox.md#execute_code-의-승인-판정)이 갖는다.
+
+### Docker profile 의 승인 대기 제거 (2026-12-21)
+
+Runs API 가 승인 알림 경로를 등록하면 `unattended_mode: approve` 로 저장해도 호스트 마운트가 있는 Docker 실행 공간의 위험 명령은 사람을 기다린다. 기존 사용자 결정대로 동작하도록 `approvals.mode: off` 를 같은 저장에 더한다.
+`mode`, `unattended_mode` 를 덮고 `deny`, `timeout` 등 나머지 승인 설정은 유지한다. 강제 차단과 fos-ctx 의 검사, Control Plane 의 도구 판정은 계속 적용된다.
+정책에서 빠져 셸 계열 도구가 꺼진 profile 에는 두 승인 설정이 남는다. 다음 Docker 실행 공간 저장에서 다시 쓴다. 도구 저장에서 local 실행 공간을 켜는 경로는 없다.
+모드가 영향을 주는 다른 Hermes 동작과 확인 방법은 [실행 공간 계약](../contract/sandbox.md#execute_code-의-승인-판정)이 갖는다.

@@ -69,7 +69,7 @@ connectors/<id>/
 | 메일 같은 사용자 데이터를 지우거나 되돌리기 어렵게 바꾼다 | 도구를 만들지 않는다 |
 | 돈이 움직인다 | 도구를 만들지 않는다 |
 
-- **쓰는 도구는 모두 승인을 받는다.** `WRITE` 의 하한이 `required` 다
+- **일반 쓰기의 기본은 승인 필요다.** 계정 안에서 되돌릴 수 있는 `WRITE` 에 명시적으로 `approval: none` 을 선언할 수 있다. 계정 밖으로 보내는 도구와 민감하거나 되돌리기 어려운 도구의 승인 하한은 유지한다
 - **`READ` 가 아닌 도구는 `outbound` 를 참이나 거짓으로 적는다.** 밖으로 나가는지를 만든 사람이 도구마다 판단했다는 표시다. 참이면 `"grant": false` 여야 한다
 - **한 대화에서 계속 허용해도 되는 도구만 `"conversation_grant": true` 를 적는다.** 적지 않은 도구는 승인 카드에 「이 대화에서 계속 허용」 이 없고 매번 묻는다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 적을 수 있다. 열 때는 대화 안에서 여러 번 불려도 그 위험을 감당할 수 있는 까닭을 플러그인 문서에 적는다([ADR-20261012 / conversation-grant](../docs/adr/ADR-20261012-conversation-grant.md))
 - **밖으로 나가는 도구는 `"grant": false` 를 기본으로 한다.** 외부의 글을 읽는 에이전트가 속았을 때 사람이 보지 않은 것이 나가지 않게 한다([ADR-065](../docs/adr/ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md)). 참으로 두려면 그 까닭을 PR 에 적는다
@@ -103,7 +103,9 @@ Gmail의 WRITE 도구가 이 항목을 선언한다.
 - **값 없이 떠서 도구 목록을 낸다.** 도구 등록은 칸 값을 읽지 않고, 칸 값은 도구를 부를 때 env 에서 읽는다. 실행기가 값 없이 프로세스를 띄워 도구 목록을 받고, 연결 주인의 실행 중 도구를 부를 때만 값을 받아 다시 띄운다([사용자 비밀값 보관 설계](../docs/features/platform/user-secret-store/design.md) 의 "값 없이 도구 목록을 내지 못하는 플러그인")
 - 토큰, secret, 비밀번호, key 를 받는 칸은 `"secret": true` 다
 - **단추로 연결하는 플러그인(`oauth` 선언)은 `token_env` 의 주소에서 도구를 부를 때마다 토큰을 받는다.** 받은 토큰을 파일이나 로그에 쓰지 않는다. 주소가 빈 값이면 붙여 넣은 칸 값을 쓴다([ADR-20261120 / connector-oauth](../docs/adr/ADR-20261120-connector-oauth.md))
-- 결과와 로그와 오류 글에 자격 증명과 서비스가 준 오류 원문을 싣지 않는다. 오류는 코드만 내고 `errors` 표로 공통 어휘에 잇는다
+- 결과와 로그와 오류 글에 자격 증명과 서비스가 준 오류 원문을 넣지 않는다. 오류 코드는 `errors` 표로 공통 어휘에 연결한다
+- GitHub, Gmail, 커리어는 GET 이 5xx나 429로 끝나면 기존 기한 안에서 한 번 더 읽는다. 429의 `Retry-After`가 남은 기한 이상이면 기다리지 않고 첫 응답을 돌려준다. 쓰기는 반복하지 않는다
+  - 마지막 조회도 5xx나 429면 오류 코드와 함께 `reason: retry_exhausted`, `remaining_attempts: 0`, `retry_after_seconds`를 준다. fos-ctx는 선언된 오류에만 다른 조회 방법을 찾도록 안내한다
 - 그 일을 하는 가장 작은 OAuth scope 나 권한을 쓴다. 고른 것과 더 작은 것을 못 쓰는 까닭을 플러그인 문서에 적는다
 - `operator_secrets` 를 두지 않는다
 - `operator_env` 를 두지 않는다
@@ -116,7 +118,7 @@ Gmail의 WRITE 도구가 이 항목을 선언한다.
 플러그인 MCP 서버는 실행 공간 밖에서 돌아 모든 사용자의 첨부를 읽을 수 있기 때문이다.
 
 - 값은 바인딩 설치가 그 에이전트 주인의 디렉터리로 넣는다. 모델이 준 경로를 그대로 믿지 않는다
-- 값이 비었으면 첨부를 읽지 않는다. 등록 화면의 확인 도구와 선택지 호출에서는 비어 있다. 이 두 호출에도 값이 오는 것은 아래 `owner_browser_env` 뿐이다
+- 값이 비었으면 첨부를 읽지 않는다. 등록 화면의 확인 도구와 선택지 호출에서는 비어 있다.
 - 받은 경로의 실제 경로가 그 디렉터리 아래여야 하고, 그 디렉터리부터 파일까지 어느 조각도 링크가 아니어야 한다
 - 파일을 연 뒤 위 검사를 다시 하고, 그 경로의 파일이 연 파일과 같은지 대조한다. 실행 공간이 첨부를 읽기 전용으로 붙인다는 전제에 기대지 않는다
 - 경로가 밖이든, 없든, 링크든 같은 오류 문장으로 거절한다. 승인 없는 읽기 도구로 다른 경로가 있는지 떠볼 수 없게 한다
@@ -138,17 +140,9 @@ Gmail의 WRITE 도구가 이 항목을 선언한다.
 
 ### 사용자 브라우저를 쓰는 플러그인
 
-사용자가 로그인해 둔 브라우저로 서비스를 다루는 플러그인은 `owner_browser_env` 에 env 이름 하나를 선언하고, 그 env 의 주소를 Chrome 의 CDP 주소처럼 부른다([ADR-20261008 / browser-gateway-token](../backend/docs/adr/ADR-20261008-browser-gateway-token.md)).
-플러그인은 브라우저 주소를 직접 받지 않는다. 값은 Control Plane 의 중계 주소이고, 중계가 그 주소의 표식으로 어느 사용자의 브라우저인지 고른다.
+플러그인에 사용자 브라우저 주소를 주지 않는다. 화면을 다루는 작업은 비서의 범용 브라우저 도구와 공용 playbook으로 옮긴다. 이전 설정을 지우는 선언은 아래 `retired_owner_browser_env`를 본다.
 
-- 바인딩 설치는 그 바인딩의 표식 주소를 넣는다. 같은 바인딩은 늘 같은 주소라 다시 설치해도 서버 정의가 바뀌지 않는다
-- 등록 화면의 확인 도구와 선택지 호출에는 요청자의 호출 표식 주소가 온다. 5분 뒤 만료된다. 앞의 두 owner env 와 달리 이 호출에도 값이 오므로 확인 도구가 로그인 여부를 볼 수 있다
-- 승인한 실행에는 설치한 서버 정의의 주소가 온다
-- 값이 비었으면 중계가 꺼진 것이다. 브라우저에 닿지 못한다는 오류를 `errors` 표의 코드로 낸다
-- 중계가 준 WebSocket 주소는 경로만 꺼내 받은 주소의 호스트에 붙인다. 두 주소의 호스트가 다를 수 있다
-- 주소와 표식을 결과와 로그와 오류 글에 싣지 않는다
-- 사용자가 로그인할 곳이 있으면 `owner_browser_login_url` 에 `https://` 주소로 적을 수 있다. 외부 서비스 연결 화면은 이 주소로 로그인 링크나 안내를 그리지 않는다. 로그인은 대화에서 Control Plane 이 맡고, 플러그인은 로그인 화면을 만나면 아래처럼 넘기기 결과를 낸다
-- 로그인, 캡차, 기기 인증, 봇 탐지, 예상 밖 화면처럼 사람이 해야 하는 화면을 만나면 아무것도 누르지 않고 그 탭을 남긴 채 `isError` 없는 결과로 끝내고, 결과에 `status: "HUMAN_ACTION_REQUIRED"`, 끝나지 않았다는 안내 `message`, `handoff: {code, need, tab}` 을 싣는다. 오류로 돌려주면 Hermes 가 연속 3회 실패로 세어 그 서버를 60초 막는다. fos-ctx 가 그 칸을 Control Plane 에 알려 대화에 화면 넘기기 카드가 뜬다. `code` 는 `errors` 에 선언한 코드다. 모양과 어휘는 [ADR-20261111 / connector-handoff](../docs/adr/ADR-20261111-connector-handoff.md) 의 「결정」 이 갖는다. 다음 호출에서 남긴 탭을 닫는다. 사람이 「직접 할게요」 로 브라우저를 쥔 동안 중계는 HTTP 창구를 423 으로, WebSocket 을 close code 4423 으로 거절한다. 그 신호는 `<플러그인>_BROWSER_IN_USE` 와 `handoff: {code, need: "human_browser", tab?}` 로 끝낸다. 탭을 만들기 전에 거절됐으면 `tab` 이 없고, 붙어 있던 탭은 닫지 않고 남긴다([ADR-20261116 / browser-lock](../docs/adr/ADR-20261116-browser-lock.md))
+- 브라우저에서 사람이 직접 입력해야 할 때의 처리와 잠금은 [브라우저 잠금 흐름](../docs/features/browser/browser-lock/flow.md)을 따른다.
 - 연결 칸(token 같은 비밀값)이 비었거나 서비스가 그 값을 거절해 멈추면, 승인 없이 도는 읽기 도구는 오류 대신 `isError` 없는 결과에 `status: "HUMAN_ACTION_REQUIRED"`, `message`, 탭 없는 `handoff: {code, need: "connection"}` 을 넣는다. 대화에 연결 카드가 떠서 지금 연결 저장 경로로 값을 받는다. 어느 칸이 필요한지는 Control Plane 이 선언과 연결 상태로 정한다. 승인을 거쳐 Control Plane 이 실행하는 도구는 결과가 fos-ctx 를 지나지 않아 지금처럼 오류로 둔다([대화 안 로그인 설계](../docs/features/browser/in-chat-login/design.md) 의 "PR5 연결 칸을 대화에서 받기")
 
 ### MCP 서버
@@ -470,8 +464,9 @@ plugin 디렉터리 root 에 둔다. 소유는 그 plugin 의 저장소다. 같�
 | `operator_env` | 사용자가 넣지 않고 운영자가 주는 env 이름. 값은 운영 설정이 갖는다. **비밀이 아닌 운영 설정만 둔다.** 값이 profile 설정과 소유 기록에 그대로 복제된다 |
 | `owner_attachments_env` | 선택. 사용자 첨부를 읽는 플러그인이 받을 env 이름 하나. 바인딩 설치가 그 에이전트 주인의 첨부 디렉터리를 넣는다. 값은 운영 정책과 Control Plane 이 정한 주인에서만 온다([ADR-20261007 / connector-owner-attachments](../docs/adr/ADR-20261007-connector-owner-attachments.md)) |
 | `owner_output_env` | 선택. 목록 도구가 계산할 데이터를 파일로 쓸 디렉터리를 받을 env 이름 하나. 바인딩 설치가 그 에이전트 실행 공간에 읽기 전용으로 붙는 그 profile 의 플러그인 출력 디렉터리를 넣는다. 실행 공간 정책에 `connector_output_root` 가 없으면 빈 값이다([ADR-20261008 / connector-output-files](../hermes/docs/adr/ADR-20261008-connector-output-files.md)) |
-| `owner_browser_env` | 선택. 사용자 브라우저를 쓰는 플러그인이 중계 주소를 받을 env 이름 하나. 바인딩 설치는 그 바인딩의 표식 주소를, 확인 도구와 선택지 호출은 요청자의 호출 표식 주소를 넣는다. 중계가 꺼졌으면 빈 값이다([ADR-20261008 / browser-gateway-token](../backend/docs/adr/ADR-20261008-browser-gateway-token.md)) |
+| `owner_browser_env` | 옛 선언의 호환용이다. Control Plane은 중계 주소를 보내지 않는다. 새 플러그인에는 선언하지 않는다 |
 | `owner_browser_login_url` | 선택. `owner_browser_env` 가 있을 때만 받는다. 사용자가 브라우저에서 로그인할 곳이다. 외부 서비스 연결 화면은 이 주소로 로그인 링크를 그리지 않는다. `https://` 로 시작하고 512자 이하이며 빈칸과 제어 문자가 없다 |
+| `retired_owner_browser_env` | 선택. 브라우저를 범용 도구로 옮긴 로컬 플러그인이 이전에 쓰던 `owner_browser_env` 이름 하나. 현재 쓰는 env 와 겹칠 수 없다. 대시보드가 기동할 때 소유 기록과 서버 설정을 확인해 이 중계 주소만 빼고 남은 도구의 대응을 다시 만든다 |
 | `owned_sites` | 선택. 그 서비스 전체를 공식 길로 맡는 플러그인이 맡는 소문자 호스트 목록(20개 이하). 적은 호스트와 그 아래 호스트를 맡고, 대화의 사이트 연결은 그 사이트로 브라우저를 열지 않고 이 플러그인으로 보낸다. `owner_browser_env` 와 함께 쓰지 않는다. 틀리면 이 칸만 버리고, 두 플러그인이 같은 호스트를 적으면 둘 다 그 호스트를 뺀다([ADR-20261203 / plugin-owned-sites](../docs/adr/ADR-20261203-plugin-owned-sites.md)) |
 | `single_binding` | 선택 boolean. 참이면 사용자의 그 연결은 에이전트 하나에만 붙는다. 없으면 거짓이다. 서비스가 계정마다 유효한 토큰을 하나만 두어 바인딩끼리 토큰을 깨는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](../docs/adr/ADR-20261008-connector-binding-guards.md)) |
 | `sandbox_required` | 선택 boolean. 참이면 실행 공간 정책이 적용되는 profile 에만 붙는다. 없으면 거짓이다. 키에 권한 범위가 없어 셸이 읽으면 안 되는 플러그인이 선언한다([ADR-20261008 / connector-binding-guards](../docs/adr/ADR-20261008-connector-binding-guards.md)) |

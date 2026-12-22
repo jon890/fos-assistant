@@ -2,7 +2,7 @@
 
 계약의 정본은 fos-assistant `docs/adr/ADR-20261119-generated-image.md` 의 「결정」 과
 `hermes/plugins/fos-ctx/README.md` 의 「만든 그림을 올린다」 다. Hermes 의 `image_generate` 는 그림을 그 profile 의 캐시 폴더에 쓰고
-모델에게 호스트 경로를 돌려준다. 그 경로가 답에 적히면 홈서버의 디렉터리 구조가 화면에 보인다.
+모델에게 호스트 경로를 돌려준다. 그 경로가 답에 적히면 운영 서버의 디렉터리 구조가 화면에 보인다.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ UPLOAD_PATH = "generated-image"
 # 모델이 지시문 첫 줄에 적는 제목 줄의 머리다. Control Plane 의 `ArtifactService.IMAGE_RULES` 가 같은 글자로 안내한다.
 TITLE_PREFIX = "제목:"
 # Hermes 의 callback 제한(기본 30초)보다 짧게 둔다. 넘기면 Hermes 가 그 profile 의 hook 을 60초 억제한다.
-UPLOAD_TIMEOUT = 15.0
+UPLOAD_TIMEOUT = 12.0
 # Control Plane 의 `assistant.artifact.generated-image-max-bytes` 기본값과 같다. 넘는 그림은 보내지 않는다.
 MAX_BYTES = 20 * 1024 * 1024
 # 그 profile 의 Hermes 홈 아래에서 `image_generate` 가 그림을 쓰는 폴더다. 이 밖의 경로는 읽지도 지우지도 않는다.
@@ -145,8 +145,25 @@ def _post(url: str, body: bytes, content_type: str, token: str):
         return status, None
 
 
-def _failed() -> str:
-    return json.dumps({"success": False, "error": FAILED_MESSAGE}, ensure_ascii=False)
+def _failed(reason="upload_failed") -> str:
+    return json.dumps({"success": False, "error": FAILED_MESSAGE, "reason": reason,
+                       "remaining_attempts": 0, "retry_after_seconds": 0}, ensure_ascii=False)
+
+
+def _upload(url, body, content_type, token):
+    # 같은 호출과 그림이면 서버가 처음 저장한 결과를 돌려준다. 두 번 모두 서명한 본문을 그대로 쓴다.
+    try:
+        status, answer = _post(url, body, content_type, token)
+        if not 500 <= status < 600:
+            return status, answer
+    except (TimeoutError, urllib.error.URLError) as exc:
+        if not isinstance(getattr(exc, "reason", exc), TimeoutError):
+            raise
+    try:
+        return _post(url, body, content_type, token)
+    except OSError as exc:
+        logger.warning("fos-ctx: 그림을 다시 올리지 못했다: %s", type(exc).__name__)
+        return 0, None
 
 
 def publish(args, result, session_id, tool_call_id, source_links=None, found_links=None):
@@ -198,10 +215,10 @@ def publish(args, result, session_id, tool_call_id, source_links=None, found_lin
     if found:
         meta["found_links"] = found
     body, content_type = _multipart(meta, image)
-    status, answer = _post(url, body, content_type, token)
+    status, answer = _upload(url, body, content_type, token)
     if status != 200 or not isinstance(answer, dict):
         logger.warning("fos-ctx: 만든 그림 올리기가 받아지지 않았다: HTTP %d", status)
-        return _failed()
+        return _failed("retry_exhausted" if status == 0 or 500 <= status < 600 else "upload_failed")
     try:
         os.unlink(path)
     except OSError as exc:

@@ -2,7 +2,6 @@ package com.bifos.assistant.browser.presentation;
 
 import java.util.Map;
 import com.bifos.assistant.browser.application.FakeRemoteScreen;
-import com.bifos.assistant.browser.application.BrowserCurrentScreen;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -20,7 +19,6 @@ import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.application.BrowserUsage;
-import com.bifos.assistant.browser.application.FakeCdp;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.TestBrowserOwners;
 import com.bifos.assistant.browser.application.UserBrowserService;
@@ -335,7 +333,7 @@ class UserBrowserScreenControllerTest {
 
 
     private MockMvc mvc(boolean enabled) {
-        screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), new BrowserUsage(), new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.human(), LiveProperties.fixed(BrowserProperties.class, properties(enabled)), mock(BrowserCurrentScreen.class));
+        screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), new BrowserUsage(), new BrowserAgentTabs(), TestBrowserOwners.human(), LiveProperties.fixed(BrowserProperties.class, properties(enabled)));
         BrowserRuntime runtime = runtime();
         UserBrowserService service = UserBrowserServiceTestFactory.create(
             repository,

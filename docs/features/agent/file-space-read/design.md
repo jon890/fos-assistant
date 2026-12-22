@@ -21,7 +21,7 @@
 | 모듈 | 맡는 것 |
 | --- | --- |
 | `mcp.filespace.application` 의 새 `McpFileSpaceRead` | 쓸 수 있는 에이전트 판정, 링크 해석, 결과의 크기 맞추기와 글 모양, 실패 문장. `McpFileSpaceSearch` 와 같은 자리다 |
-| `mcp.presentation.McpFileSpaceCalls` | 인자 검사(`link`, `offset`)와 호출. `McpController` 의 도구 표, `CHECK_TREE_TOOLS` 에 이름을 더한다 |
+| `mcp.presentation.McpFileSpaceCalls` | 인자 검사(`link`, `offset`)와 호출. `McpController` 의 도구 표에 이름을 더한다 |
 | `chat.artifact.application` 의 새 `VaultFileTexts` | 보관 뿌리 행 하나를 주인 확인 뒤 풀어 제목, 설명, 형식과 글 전체를 돌려준다. 인코딩 풀기와 HTML 의 보이는 글 뽑기를 여기서 한다 |
 | `chat.artifact.domain` 의 새 `VaultTextDecoding` | 바이트를 글로 푸는 규칙(아래 "글 풀기"). 순수 함수라 도메인에 둔다 |
 | `chat.artifact.application` 의 새 `WorkFolderNotice` 와 `chat.turn.application.ChatTurnRunner` | `WorkFolderNotice` 가 결과물 폴더 단락 뒤에 "작업 폴더" 단락을 붙이고, `ChatTurnRunner` 가 그 글을 실행 입력에 넣는다 |
@@ -139,8 +139,8 @@ sequenceDiagram
 | 요청자 혼자 쓰는 에이전트의 대화, 예약 작업 | 읽는다 | REQ4 |
 | 그 실행이 맡긴 실행, Hermes 하위 에이전트 | 그 실행의 에이전트로 같은 판정을 한다. 맡은 쪽이 요청자 혼자 쓰는 에이전트면 읽는다 | 스펙 DECISION3. 판정 기준은 `McpCaller.originExecution` 의 에이전트로 찾기와 같다 |
 | 그룹 공개 에이전트, 주인이 다른 에이전트, 에이전트 없는 실행 | `NOT_ALLOWED` | 스펙 DECISION6 |
-| 먼저 살펴보기 트리 | 읽는다. `CHECK_TREE_TOOLS` 에 넣는다 | 스펙 DECISION17. 사람이 없는 실행에서 읽은 글이 밖으로 나가는 위험도 ADR 이 감수한다(사용자 2026-12-09) |
-| 비서 제안 트리, 하루 정리 트리, 프로필 처음 나누기 트리 | `McpController` 의 지금 거절 | 스펙 DECISION17 |
+| 먼저 살펴보기 트리 | 읽는다. | 스펙 DECISION17. 사람이 없는 실행에서 읽은 글이 밖으로 나가는 위험도 ADR 이 감수한다(사용자 2026-12-09) |
+| 비서 제안 및 일반 기억 정리 트리 | 읽는다 | 권한 밖 기억을 읽는 정리와 프로필 처음 나누기는 격리한다 |
 
 판정은 호출마다 한다. 실행 도중 에이전트를 그룹에 공개하면 그 뒤 호출부터 거절된다.
 
@@ -160,7 +160,7 @@ sequenceDiagram
 ### "작업 폴더" 단락
 
 `ChatTurnRunner` 가 `ArtifactService.agentPreamble` 이 만든 글의 끝(스킬 안내 단락 뒤)에 붙인다. 그 글은 한 문자열이라 안쪽에 끼우지 않는다. 단락을 만드는 일은 새 클래스(`chat.artifact.application` 의 `WorkFolderNotice`)가 맡는다. `chat.turn.application` 이 패키지 클래스 상한(30개)에 닿아 결과물 폴더 단락을 가진 패키지에 두고, turn 종류 대신 단락을 넣지 않을 turn 인지를 참거짓으로 받는다. 살펴보기 계기마다의 판정은 `CheckTrigger.readsWorkFolder` 가 갖는다.
-넣는 turn 은 결과물 폴더 단락을 받는 모든 turn(사람의 질문, 다시 생성, 맡긴 결과 전달, 예약 작업, 먼저 살펴보기, 로그인 뒤 이어 가기)이다. 찾기와 읽기가 예약 작업과 먼저 살펴보기에서도 되므로(스펙 DECISION17) 작업 폴더 안내도 같은 범위로 둔다. 하루 정리와 프로필 처음 나누기, 비서 제안 트리는 도구 판정이 파일 쓰기와 셸 계열을 받지 않으니 넣지 않는다.
+넣는 turn 은 결과물 폴더 단락을 받는 모든 turn(사람의 질문, 다시 시도, 맡긴 결과 전달, 예약 작업, 먼저 살펴보기, 로그인 뒤 이어 가기)이다. 찾기와 읽기가 예약 작업과 먼저 살펴보기에서도 되므로(스펙 DECISION17) 작업 폴더 안내도 같은 범위로 둔다. 권한 밖 기억을 읽는 정리와 프로필 처음 나누기는 격리한다.
 `ArtifactService.agentPreamble` 은 대화의 결과물 폴더와 보관을 다루는 단락이라 에이전트의 주인을 보지 않는다. 그 메서드에 주인 판정을 넣지 않으려는 것이다.
 
 | 에이전트 | 단락 |

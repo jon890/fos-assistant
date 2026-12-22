@@ -27,19 +27,20 @@ export type LoginNotice =
   | "elsewhere"
   | "unfilled";
 
-const BUTTON_USE_NAMES = {
-  RESEND: "다시 보내기",
-  OTHER_METHOD: "다른 방법으로 인증",
-  CODE_LOGIN: "인증번호로 로그인",
-  CANCEL: "취소",
-} satisfies Record<string, string>;
-
-/** 판단이 고른 승인 단추의 쓰임이다. 웹이 한국어 이름을 정한다(설계 DECISION19). */
-export type LoginButtonUse = keyof typeof BUTTON_USE_NAMES;
+/**
+ * 판단이 고른 화면 단추의 쓰임이다. 카드는 쓰임과 상관없이 화면 글을 보인다. 결제, 탈퇴, 동의, 비밀 드러냄은 계약의 금지 쓰임이라 서버가 카드에 보내지
+ * 않고, 오면 카드 모양 검사가 받지 않는다.
+ */
+export type LoginButtonUse =
+  | (typeof USES)[number]
+  | "PAYMENT"
+  | "WITHDRAW"
+  | "CONSENT"
+  | "SECRET";
 
 /**
- * 승인 카드의 단추다. `id` 는 그 문서와 단추에 묶인 번호이고, 누르면 서버가 같은 문서의 같은 단추를 누른다. `use` 가 있으면 그 쓰임의 한국어
- * 이름을, 없으면 화면 글 `label` 을 자르지 않고 보인다(설계 「PR8 단계와 카드」 의 2026-12-05 줄).
+ * 카드에 올린 화면 단추다. `id` 는 그 문서와 단추에 묶인 번호이고, 누르면 서버가 같은 문서의 같은 단추를 누른다. 화면 글 `label` 을 자르지 않고
+ * 그대로 보인다.
  */
 export type LoginApprovalAction = {
   id: string;
@@ -47,11 +48,6 @@ export type LoginApprovalAction = {
   resend: boolean;
   use: LoginButtonUse | null;
 };
-
-/** 승인 단추에 보일 글이다. */
-export function approvalActionText(action: LoginApprovalAction): string {
-  return action.use ? BUTTON_USE_NAMES[action.use] : action.label;
-}
 
 /**
  * 휴대폰 앱 승인 화면에서 서버가 읽은 안내, 남은 초, 단추다. 사이트 화면의 글이라 글자 그대로 그린다. 계약은
@@ -100,12 +96,16 @@ export type LoginCardState = {
   accounts: LoginAccount[];
   /** 서버가 사람이 누른 일을 하는 동안(`WORKING`)의 누른 종류다. 그 밖에는 `null` 이다. */
   working: LoginWorking | null;
-  /** 사이트가 보인 거부 문구다(`REJECTED`, 창 글이 있던 `RETURNED`). 넣은 값으로 가린 글에서 꺼낸다. 없으면 `null` 이다. */
+  /** 사이트가 보인 거부 문구(`REJECTED`)나 판단이 쓴 안내 한 줄(`HUMAN`, `NOT_LOGIN`, `CAPTCHA`)이다. 넣은 값으로 가린 글에서 꺼낸다. 없으면 `null` 이다. */
   siteMessage: string | null;
   /** 카드 값을 확인 안 된 채 저장했으면 `unverified` 다. */
   saved: "unverified" | null;
   /** 사람 할 일(`HUMAN`)의 방식을 판단이 쓴 글이다(예: 휴대폰 앱 승인). 그 밖이거나 옛 서버면 `null` 이다. */
   humanMethod: string | null;
+  /** 사람 할 일(`HUMAN`)에서 판단이 고른 그 화면의 이름 글이다. 카드 제목이 화면 글 그대로 무엇이 떴는지를 보인다. 없으면 `null` 이다. */
+  humanTitle: string | null;
+  /** 승인 화면 밖의 사람 할 일에서 판단이 고른 화면 단추다. 누르면 그 번호로 `action` 을 부른다. */
+  choices: LoginApprovalAction[];
 };
 
 /** 접힌 줄에 보일 누른 종류다. 계약은 설계 「PR11 접힌 줄과 서버 단계」 가 갖는다. */
@@ -133,7 +133,6 @@ const STEPS = [
   "ACCOUNT",
   "WORKING",
   "REJECTED",
-  "RETURNED",
 ] as const;
 const WORKING_KINDS = [
   "credentials",
@@ -189,7 +188,14 @@ export function rejectedText(
 
 /** 사이트 문구의 글자 상한이다. Control Plane 이 자르는 길이와 같다. */
 const SITE_MESSAGE_LENGTH = 100;
-const USES = Object.keys(BUTTON_USE_NAMES) as LoginButtonUse[];
+/** 카드가 받는 단추 쓰임이다. 금지 쓰임은 받지 않는다. */
+const USES = [
+  "RESEND",
+  "OTHER_METHOD",
+  "CODE_LOGIN",
+  "CANCEL",
+  "CONTINUE",
+] as const;
 /** 승인 단추 글의 글자 상한이다. Control Plane 이 요소 글을 자르는 길이와 같다. */
 const ACTION_LABEL_LENGTH = 80;
 const FIELDS = ["username", "password", "code", "answer", "captcha"] as const;
@@ -241,10 +247,25 @@ function safeApproval(value: unknown): LoginApproval | null | undefined {
       (!Number.isInteger(remaining) ||
         (remaining as number) < 0 ||
         (remaining as number) > 1800)) ||
-    typeof row.expired !== "boolean" ||
-    !Array.isArray(actions) ||
-    actions.length > 4 ||
-    !actions.every(
+    typeof row.expired !== "boolean"
+  )
+    return undefined;
+  const shown = safeActions(actions);
+  if (shown === undefined) return undefined;
+  return {
+    guide: guide as string[],
+    remaining: remaining as number | null,
+    expired: row.expired,
+    actions: shown,
+  };
+}
+
+/** 화면 단추 목록의 모양을 본다. 승인 단추와 사람 할 일의 선택 단추가 같은 모양이다. 계약 밖이면 `undefined` 다. */
+function safeActions(value: unknown): LoginApprovalAction[] | undefined {
+  if (
+    !Array.isArray(value) ||
+    value.length > 4 ||
+    !value.every(
       (action) =>
         typeof action === "object" &&
         action !== null &&
@@ -254,23 +275,16 @@ function safeApproval(value: unknown): LoginApproval | null | undefined {
         typeof action.resend === "boolean" &&
         (action.use === undefined ||
           action.use === null ||
-          USES.includes(action.use)),
+          (USES as readonly string[]).includes(action.use)),
     )
   )
     return undefined;
-  return {
-    guide: guide as string[],
-    remaining: remaining as number | null,
-    expired: row.expired,
-    actions: (actions as LoginApprovalAction[]).map(
-      ({ id, label, resend, use }) => ({
-        id,
-        label,
-        resend,
-        use: use ?? null,
-      }),
-    ),
-  };
+  return (value as LoginApprovalAction[]).map(({ id, label, resend, use }) => ({
+    id,
+    label,
+    resend,
+    use: use ?? null,
+  }));
 }
 
 /** 계정 사이트 칸의 모양을 본다. 없으면 `null`, 계약 밖이면 `undefined` 다. */
@@ -301,6 +315,9 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
   const siteMessage = row.siteMessage ?? null;
   const saved = row.saved ?? null;
   const humanMethod = row.humanMethod ?? null;
+  const humanTitle = row.humanTitle ?? null;
+  // 옛 서버와 브라우저 테스트의 대역 응답에는 선택 단추 칸이 없다
+  const choices = safeActions(row.choices ?? []);
   // 브라우저 테스트의 대역 응답에는 칸이 없다. 카드로 할 수 없는 단계만 큰 화면 단추로 둔다
   const screen =
     row.screen ??
@@ -326,6 +343,10 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     (humanMethod !== null &&
       (typeof humanMethod !== "string" ||
         humanMethod.length > SITE_MESSAGE_LENGTH)) ||
+    (humanTitle !== null &&
+      (typeof humanTitle !== "string" ||
+        humanTitle.length > SITE_MESSAGE_LENGTH)) ||
+    choices === undefined ||
     (tab !== null &&
       (typeof tab !== "string" || !HANDOFF_TAB_PATTERN.test(tab)))
   )
@@ -345,6 +366,8 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     siteMessage: siteMessage as string | null,
     saved: saved as "unverified" | null,
     humanMethod: humanMethod as string | null,
+    humanTitle: humanTitle as string | null,
+    choices,
   };
 }
 
@@ -366,7 +389,9 @@ export const LOGIN_ERROR_MESSAGES: Record<string, string> = {
     "「직접 할게요」로 브라우저를 쓰는 중이에요. 돌려준 뒤 다시 해 주세요.",
   CONVERSATION_NOT_FOUND: "이 로그인 카드는 이미 닫혔어요.",
   VALIDATION_FAILED: "넣은 값을 다시 확인해 주세요.",
-  INTERNAL_ERROR: "로그인하지 못했어요. 「화면 보기」로 직접 로그인해 주세요.",
+  BROWSER_LOGIN_NOT_DONE:
+    "아직 로그인이 안 됐어요. 카드의 안내대로 남은 단계를 마친 뒤 다시 눌러 주세요.",
+  INTERNAL_ERROR: "로그인하지 못했어요. 「화면 열기」로 직접 로그인해 주세요.",
 };
 
 /** 오류 코드의 화면 문구다. */
@@ -412,29 +437,14 @@ export function loginCardText(state: LoginCardState): string | null {
     return state.accounts.length > 0
       ? "로그인할 계정을 골라 주세요."
       : "화면에서 직접 계정을 골라 주세요.";
-  if (state.step === "NOT_LOGIN")
+  // 판단이 쓴 한 줄은 머리 띠가 보인다. 정해 둔 문구는 그 글이 없을 때만 쓴다
+  if (state.step === "NOT_LOGIN" && !state.siteMessage)
     return "로그인 화면을 찾지 못했어요. 화면에서 직접 로그인하거나, 이미 마쳤으면 「로그인을 마쳤어요」를 눌러 주세요.";
   if (state.step === "WORKING")
     return state.working ? workingText(state, state.working) : null;
   if (state.step === "REJECTED")
     return rejectedText(state.siteName, state.siteMessage);
-  if (state.step === "RETURNED")
-    return state.siteMessage
-      ? `로그인되지 않았어요: ${state.siteMessage}`
-      : "로그인되지 않았어요(사이트가 까닭을 보이지 않았어요).";
-  if (state.step === "HUMAN") return humanText(state.siteMessage);
   return null;
-}
-
-/**
- * 사람 할 일 카드의 안내다. 비서의 판단이 쓴 안내 한 줄을 그대로 보이고, 없으면 화면에서 남은 단계를 마쳐 달라고 한다. 휴대폰 승인처럼 한 가지 방식으로
- * 정해 쓰지 않는다(docs/features/browser/in-chat-login/flow.md 의 「로그인 고리」).
- */
-function humanText(message: string | null): string {
-  const guide = message
-    ? message.replace(/[.。]?$/, ".")
-    : "화면에서 남은 로그인 단계를 마쳐 주세요.";
-  return `${guide} 끝났으면 「로그인을 마쳤어요」를 눌러 주세요.`;
 }
 
 export type LoginCallResult =

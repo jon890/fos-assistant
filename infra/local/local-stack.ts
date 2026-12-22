@@ -66,6 +66,7 @@ import {
   resolveSlot,
   withoutSlotArgument,
 } from "./config.ts";
+import { readQualityBundles } from "./quality-bundles.ts";
 import {
   LocalApiError,
   adminToken,
@@ -572,26 +573,7 @@ export function withPluginLoadTimeout(text: string): string {
 
 /** 품질 묶음 자리를 만든다. 운영 묶음에 로컬 시나리오 묶음을 더한다. Control Plane 은 기동 때만 읽는다. */
 export function writeBundles(bundleDir: string = PATHS.bundles): string {
-  const files = new Map<string, string>();
-  const production = join(
-    ROOT,
-    "backend/core/src/main/resources/quality/bundles",
-  );
-  for (const name of readdirSync(production).filter((n) => n.endsWith(".json")))
-    files.set(name, readFileSync(join(production, name), "utf-8"));
-  const scenarios = join(ROOT, "scripts/dev/scenarios");
-  for (const name of readdirSync(scenarios).filter((n) =>
-    n.endsWith(".json"),
-  )) {
-    const parsed = JSON.parse(readFileSync(join(scenarios, name), "utf-8")) as {
-      bundle?: { id: string };
-    };
-    if (parsed.bundle)
-      files.set(
-        `${parsed.bundle.id}.json`,
-        JSON.stringify(parsed.bundle, null, 2) + "\n",
-      );
-  }
+  const { files } = readQualityBundles();
   rmSync(bundleDir, { recursive: true, force: true });
   mkdirSync(bundleDir, { recursive: true });
   for (const [name, text] of files) writeFileSync(join(bundleDir, name), text);
@@ -716,7 +698,7 @@ function clearGhostGatewaySocket(hermesHome: string): void {
 }
 
 /** compose.yml 의 docker-proxy 이미지와 같다. */
-const GHOST_SOCKET_IMAGE = "node:26.15.0-trixie-slim";
+const GHOST_SOCKET_IMAGE = "node:26.15.1-trixie-slim";
 
 /** 이 슬롯의 Hermes 컨테이너가 돌고 있으면 참이다. */
 function hermesRunning(): boolean {
@@ -898,7 +880,7 @@ function prepare(services: string[] = []): Record<string, string> {
     FOS_LOCAL_PREFIX: SLOT.containerPrefix,
     FOS_LOCAL_NETWORK: SLOT.network,
     SANDBOX_NETWORK,
-    SANDBOX_IMAGE: "fos-local-sandbox:python3.12",
+    SANDBOX_IMAGE: "fos-local-sandbox:python3.12-bun1.4.5",
     FOS_LOCAL_SUBNET: SLOT.subnet,
     FOS_LOCAL_MYSQL_VOLUME: SLOT.mysqlVolume,
     BACKEND_ADDRESS: SLOT.backendAddress,

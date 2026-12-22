@@ -14,6 +14,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.JudgeKeys;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -143,7 +144,7 @@ class LoginJudgingRejectedTest {
         assertThat(inputs).hasSize(2);
         assertThat(after.step()).isEqualTo(LoginStep.REJECTED);
         assertThat(entry.judges.result(JudgeKeys.of(same, 0))).isPresent();
-        assertThat(entry.judges.result(JudgeKeys.of(same, 1))).isPresent();
+        assertThat(entry.judges.result(JudgeKeys.of(same, 1, JudgeQuestion.AFTER_SUBMIT))).isPresent();
     }
 
 

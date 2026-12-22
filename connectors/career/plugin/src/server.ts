@@ -1,11 +1,9 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { configuredValue, logStartFailure, type FetchLike } from "./errors.ts";
-import { browserEndpoint, relayBrowser } from "./browser/cdp.ts";
 import { GithubProfileRepo } from "./github.ts";
 import { channelToken } from "./github-token.ts";
 import { CareerTools, toolDefinitions } from "./tools.ts";
-import { WantedTools } from "./wanted/tools.ts";
 
 export function createServer(
   env: Record<string, string | undefined> = process.env,
@@ -20,11 +18,8 @@ export function createServer(
   const github = githubToken
     ? new GithubProfileRepo({ token: githubToken }, fetchImpl)
     : undefined;
-  // 「내 브라우저」 중계 주소가 없으면 원티드 도구는 닿지 않음으로 답한다.
-  const endpoint = browserEndpoint(env);
-  const wanted = new WantedTools(endpoint ? relayBrowser(endpoint) : undefined);
-  const tools = new CareerTools(github, wanted);
-  const server = new McpServer({ name: "fos-career", version: "0.21.4" });
+  const tools = new CareerTools(github);
+  const server = new McpServer({ name: "fos-career", version: "0.22.1" });
   for (const [name, definition] of Object.entries(toolDefinitions)) {
     server.registerTool(
       name,
@@ -34,7 +29,7 @@ export function createServer(
         annotations: {
           readOnlyHint: /^(check|get)_/.test(name),
           destructiveHint: /^update_/.test(name),
-          // 읽기는 반복해도 안전하고, 두 갱신 도구는 같은 값으로 덮어쓴다.
+          // 읽기는 반복해도 안전하고, GitHub 갱신은 같은 값으로 덮어쓴다.
           idempotentHint: true,
           openWorldHint: true,
         },

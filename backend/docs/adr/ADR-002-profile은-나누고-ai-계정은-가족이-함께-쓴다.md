@@ -8,7 +8,7 @@
 ### 맥락
 
 사용자마다 자기 AI credential 을 연결할 수 있는 구조를 두려 했다.
-그런데 홈서버의 Hermes v0.21.0 을 확인해 보니 형태에 따라 격리 수준이 다르다.
+그런데 운영 서버의 Hermes v0.21.0 을 확인해 보니 형태에 따라 격리 수준이 다르다.
 
 | credential 형태 | 저장 위치 | 격리 |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ profile 에 자기 `auth.json` 이 없으면 루트의 `~/.hermes/auth.json` 을
 
 > profile reads fall back to the global store, and token refreshes write THROUGH to it
 
-홈서버가 쓰는 것은 OAuth 쪽이다.
+운영 환경에서는 OAuth 를 쓴다.
 `provider: openai-codex` 와 `base_url: https://chatgpt.com/backend-api/codex` 로 ChatGPT 구독에 붙는다.
 기존 profile 넷은 모두 자기 `auth.json` 이 없어 이미 한 로그인을 함께 쓰고 있다.
 

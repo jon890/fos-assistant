@@ -114,6 +114,11 @@ public final class FailureCause {
     }
 
 
+    static boolean hasExternalHttpResponse(Throwable failure) {
+        return chainOf(failure).stream().anyMatch(ExternalHttpResponseException.class::isInstance);
+    }
+
+
     private static List<Throwable> chainOf(Throwable failure) {
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         List<Throwable> chain = new ArrayList<>();
@@ -128,6 +133,9 @@ public final class FailureCause {
         String name = withoutPackage(link.getClass().getName());
         if (link instanceof ApiException api) {
             return name + "(" + api.code().name() + ")";
+        }
+        if (link instanceof ExternalHttpResponseException response) {
+            return name + "(status=" + response.status() + ")";
         }
         if (link instanceof RestClientResponseException response) {
             return name + "(status=" + response.getStatusCode().value() + ")";

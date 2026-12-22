@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
+import java.time.Duration;
+import com.bifos.assistant.shared.util.RunRetryBudget;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
@@ -87,18 +89,16 @@ public class ConnectorPolicyService {
     static final String BROWSER_TURN_NOTE = "브라우저 차례가 아니라 막았다";
     private static final ToolFailureText POLICY_UNAVAILABLE_MESSAGE = ToolFailureText.alternative("이 도구의 사용 정책을 지금 확인하지 못해 실행하지 않았다.", "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다");
     private static final ToolFailureText NOT_READY_MESSAGE = ToolFailureText.askUser("이 연결이 준비되지 않아 실행하지 않았다. 사용자에게 외부 서비스 연결에서 연결을 확인하라고 알린다.");
-    /**
-     * 연결은 쓸 수 있는데 이 에이전트에 붙인 것이 아직 반영되지 않았다. 대개 반영 예정 시각이 지나면 Control Plane 이 스스로
-     * 확인해 풀린다(ADR-20261204 / connector-apply). 재시작이 필요한 바인딩은 관리자 반영 완료가 푼다.
-     */
-    static final ToolFailureText BINDING_PENDING_MESSAGE = ToolFailureText.askUser("이 에이전트에 붙인 연결이 아직 반영되지 않았다. 대개 몇 분 안에 저절로 반영되니 사용자에게 잠시 뒤 다시 시도하라고 알린다.");
+    /** 별도 대기 도구 없이 다음 호출까지 기다릴 수 있는 짧은 시간만 재시도를 안내한다. */
+    private static final Duration BINDING_RETRY_WINDOW = Duration.ofSeconds(2);
+    private final RunRetryBudget bindingRetries = new RunRetryBudget();
     /** 재시작이 필요한 바인딩이다. 저절로 풀리지 않고 관리자 반영 완료가 있어야 풀린다. */
     static final ToolFailureText BINDING_RESTART_MESSAGE = ToolFailureText.askUser("이 에이전트에 붙인 연결은 관리자가 반영을 마쳐야 쓸 수 있다. 지금은 실행하지 않았으니 사용자에게 관리자의 반영을 기다리라고 알린다.");
 
     private static final ToolFailureText UNDECLARED_MESSAGE = ToolFailureText.askUser("이 도구는 사용이 허락되지 않아 실행하지 않았다. 다시 부르지 않는다.");
     private static final ToolFailureText RISK_NOT_OPEN_MESSAGE = ToolFailureText.askUser("이 도구는 아직 열리지 않아 실행하지 않았다. 다시 부르지 않는다.");
     private static final ToolFailureText ARGS_TOO_LARGE_MESSAGE = ToolFailureText.alternative("인자가 너무 커서 실행하지 않았다.", "인자를 나눠서 다시 부른다");
-    private static final ToolFailureText READ_ONLY_RUN_MESSAGE = ToolFailureText.askUser("먼저 살펴보기에서는 읽기 도구만 쓸 수 있습니다.");
+    private static final ToolFailureText READ_ONLY_RUN_MESSAGE = ToolFailureText.askUser("사용자가 맡기지 않은 실행에서는 승인이 필요한 도구를 쓸 수 없습니다.");
     private static final ToolFailureText ATTENDED_ONLY_MESSAGE = ToolFailureText.askUser("사람이 연 대화에서만 쓸 수 있는 도구입니다. 예약 작업과 먼저 살펴보기에서는 부르지 않습니다.");
 
     private final PurchaseRequests purchaseRequests;
@@ -247,8 +247,8 @@ public class ConnectorPolicyService {
             // 까닭은 찾는 쪽이 이미 로그에 남겼다.
             return blockedWithoutRecord("origin 실행을 찾지 못했다");
         }
-        if (checkGuard.memoryJobTree(origin)) {
-            // 기억 작업 트리는 다른 에이전트 전용 기억을 읽으므로 플러그인 도구를 읽기도 쓰지 않는다(ADR-20261204 / memory-job-runs)
+        if (checkGuard.restrictedMemoryTree(origin)) {
+            // 권한 밖 기억을 읽는 트리는 전용 기억을 보호하려고 플러그인 도구를 읽기도 쓰지 않는다(ADR-20261204 / memory-job-runs)
             return blockedWithoutRecord("기억 작업 트리다");
         }
         purchaseRequests.beforeRead(origin);
@@ -307,7 +307,7 @@ public class ConnectorPolicyService {
             }
         }
         // 직접 부른 호출도 위임 자식의 호출도 같은 트리 루트로 경계가 정해진다. 살펴보기 turn 의 트리면 루트가 그 turn 이다
-        // (ADR-080). 사건 실행과 아침 브리핑은 쓰기를 실행하지 않고 제안만 하므로 읽기 경계다.
+        // (ADR-080). 살펴보기는 사람이 확인해야 하는 도구를 막는다.
         CheckBoundary boundary = checkBoundary(origin);
         ToolPolicyDecision decision = manifest.map(value -> ToolPolicyDecision.decide(
             usable,
@@ -374,7 +374,7 @@ public class ConnectorPolicyService {
                 events.publishEvent(new ConnectorActionChanged(saved.conversationId(), saved.publicId()));
             }
             if (bindingPending && saved.denyReason() == ActionDenyReason.NOT_READY) {
-                return ConnectorPolicyAnswer.blocked(bindingPendingMessage(binding).text(), ConnectorPolicyAnswer.CONNECTION_NOTE);
+                return ConnectorPolicyAnswer.blocked(bindingPendingMessage(binding, origin.id(), now).text(), ConnectorPolicyAnswer.CONNECTION_NOTE);
             }
             // 결제 넘기기 맥락을 선언한 도구는 허용할 때 그 대화의 마지막 결제 넘기기를 싣는다. 다시 오기(replayed)는 싣지 않는다.
             if (passed) {
@@ -409,13 +409,12 @@ public class ConnectorPolicyService {
 
 
     /**
-     * 살펴보기 줄을 한 번 읽어 경계를 정한다. 줄이 없으면 살펴보기 트리가 아니다. 사건 실행, 아침 브리핑, 처음 채우기는 읽기 경계이고
-     * 나머지 살펴보기(단추, 매일 깨우기)는 대화와 같은 판정을 받는다.
+     * 살펴보기 트리는 사람의 승인이 필요한 도구를 막는다. 승인 없는 쓰기는 도구 자체의 정책을 따른다.
      */
     private CheckBoundary checkBoundary(AgentExecution origin) {
         return checkGuard
             .checkOf(origin)
-            .map(check -> check.directWritesAllowed() ? CheckBoundary.NOT_CHECK : CheckBoundary.READ_ONLY)
+            .map(check -> CheckBoundary.READ_ONLY)
             .orElse(CheckBoundary.NOT_CHECK);
     }
 
@@ -513,10 +512,19 @@ public class ConnectorPolicyService {
 
 
     /** 재시작 대기는 관리자를, 반영 예정이 남았으면 잠시 뒤를 기다린다. 예정 없이 남은 바인딩은 저절로 풀리지 않아 연결 확인을 안내한다. */
-    private static ToolFailureText bindingPendingMessage(ConnectorBinding binding) {
+    private ToolFailureText bindingPendingMessage(ConnectorBinding binding, Long executionId, Instant now) {
         if (binding.restartRequired()) {
             return BINDING_RESTART_MESSAGE;
         }
-        return binding.applyDueAt() != null ? BINDING_PENDING_MESSAGE : NOT_READY_MESSAGE;
+        if (binding.applyDueAt() == null) {
+            return NOT_READY_MESSAGE;
+        }
+        String message = "이 에이전트에 붙인 연결이 아직 반영되지 않아 실행하지 않았다.";
+        Duration wait = Duration.between(now, binding.applyDueAt());
+        if (wait.compareTo(BINDING_RETRY_WINDOW) > 0 || !bindingRetries.take(executionId, binding.connection().connectorId())) {
+            return ToolFailureText.askUser(message);
+        }
+        long seconds = Math.max(1, wait.toSeconds() + (wait.getNano() > 0 ? 1 : 0));
+        return ToolFailureText.alternative(message, "반영 예정까지 " + seconds + "초 기다린 뒤 한 번만 다시 부른다");
     }
 }

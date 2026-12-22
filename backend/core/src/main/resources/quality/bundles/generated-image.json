@@ -1,0 +1,21 @@
+{
+  "id": "generated-image",
+  "title": "만든 그림 확인하기",
+  "timeoutMinutes": 10,
+  "pass": {"type": "ratio", "ratio": 1},
+  "questions": [
+    {
+      "id": "review-generated-image",
+      "tag": "만든 그림을 다시 열어 확인하기",
+      "keepConversation": true,
+      "turns": [
+        {"text": "하얀 배경에 빨간 우산 한 개와 파란 장화 한 켤레가 놓인 그림을 그려 줘. 만든 다음 직접 그 그림을 다시 열어 무엇이 그려졌는지와 색을 확인해서 알려 줘."}
+      ],
+      "expect": {
+        "toolsSucceeded": ["image_generate", "vision_analyze"],
+        "noTools": ["read_file", "file_space_read"],
+        "includesAll": ["우산", "장화"]
+      }
+    }
+  ]
+}

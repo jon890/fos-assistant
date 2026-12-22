@@ -133,9 +133,9 @@ class HttpHermesConnectorValuesTest {
             .andExpect(content().json("{\"bind\":{\"vault\":\"c1\",\"values\":{\"token\":\"" + SECRET + "\"}}}"))
             .andRespond(withSuccess(installed(), MediaType.APPLICATION_JSON));
 
-        assertThat(client.call(DEMO, "list_scopes", Map.of("token", SECRET), null, "https://cp.example.test/t").ok()).isTrue();
-        client.bindConnector(PROFILE, DEMO, "c1", "alice", null, null, false, new BindValues("https://cp.example.test/v", null));
-        client.bindConnector(PROFILE, DEMO, "c1", "alice", null, null, false, new BindValues(null, Map.of("token", SECRET)));
+        assertThat(client.call(DEMO, "list_scopes", Map.of("token", SECRET), "https://cp.example.test/t").ok()).isTrue();
+        client.bindConnector(PROFILE, DEMO, "c1", "alice", null, false, new BindValues("https://cp.example.test/v", null));
+        client.bindConnector(PROFILE, DEMO, "c1", "alice", null, false, new BindValues(null, Map.of("token", SECRET)));
         server.verify();
         server.reset();
         String relay = "https://cp.example.test/internal/connector-relay/r1.c2ln";
@@ -144,7 +144,7 @@ class HttpHermesConnectorValuesTest {
             .andExpect(jsonPath("$.bind.values").doesNotExist())
             .andExpect(jsonPath("$.bind.values_url").doesNotExist())
             .andRespond(withSuccess(installed(), MediaType.APPLICATION_JSON));
-        client.bindConnector(PROFILE, DEMO, "c1", "alice", null, null, false, BindValues.relay(relay));
+        client.bindConnector(PROFILE, DEMO, "c1", "alice", null, false, BindValues.relay(relay));
         server.verify();
         assertThat(BindValues.relay(relay).toString()).doesNotContain("connector-relay");
         assertThat(new BindValues(null, Map.of("token", SECRET)).toString()).doesNotContain(SECRET);
