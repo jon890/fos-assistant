@@ -1,8 +1,8 @@
 # 일이 끝난 뒤 이어서 하던 행동 제안
 
-상태: 스펙만
+상태: 설계까지
 
-covers: `docs/features/proactive/next-step-habit/spec.md`
+covers: `docs/features/proactive/next-step-habit/spec.md`, `docs/features/proactive/next-step-habit/design.md`
 
 비서가 일을 끝낸 뒤 사용자가 이어서 시킨 행동을 개인 지식에 남기고, 다음에 같은 종류의 일이 끝나면 그 행동을 카드로 먼저 제안하는 기능이다.
-구매 뒤 가계부 등록이 첫 사례다. 요구와 결정은 [스펙](spec.md) 이 갖는다.
+구매 뒤 가계부 등록이 첫 사례다. 요구와 결정은 [스펙](spec.md) 이, 구조와 PR 나눔은 [설계](design.md) 가 갖는다.
