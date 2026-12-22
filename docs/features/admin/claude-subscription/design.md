@@ -29,12 +29,7 @@
 | REQ13 | 사용자 정리에 참여자를 하나 더한다. PR3 의 참여자는 칸만 비우고 PR4 가 profile 사본 지우기를 더한다. 지우기 전에 그 사용자의 토큰을 쓴 profile 모두에서 토큰 줄과 플러그인을 지운다. 사용자 줄이 지워지며 JSON 칸도 함께 사라지고, 데이터 key 를 지우므로 남은 백업의 암호문도 풀리지 않는다 |
 | REQ15 | 운영 파일럿이다. 이 설계는 확인할 항목만 「검증 전략」 에 둔다 |
 
-| 실행 종류 | 범주 |
-| --- | --- |
-| 사용자가 보낸 turn, 다시 만들기, 사람이 연 트리의 결과 turn | 대화의 범주 |
-| 위임 실행 | 부모 실행의 범주, 사용할 수 없으면 공용 |
-| 로그인 판단, 답 중 글 판단 | 원래 실행의 범주에서 판단 단계, 사용할 수 없거나 칸이 비면 공용 |
-| 예약 작업, 아침 브리핑, 먼저 살펴보기, 대화 밖 요약, 추천 질문, 품질 평가 | 공용(평가가 모델을 고정하면 그 모델) |
+실행 종류마다 어느 범주로 도는지는 아래 "실행 종류별 범주" 가 갖는다.
 
 ## 책임과 경계
 
@@ -361,7 +356,7 @@ Hermes core 를 고치지 않는다. 넘김을 막는 방법은 지금 정해져
 | 바뀌는 규칙 | 고칠 파일 | PR |
 | --- | --- | --- |
 | 모델 선택(범주와 단계, 쓸 수 없는 대화, 대화 없는 실행) | [`model-usage.md`](../model-usage/flow.md) 의 "모델 선택", [`chat.md`](../../chat/chat/flow.md) 의 "역할에 따라 응답에서 빼는 값"(범주 칸) | PR1, PR2 |
-| 예약 작업의 모델 단계 | [`schedule.md`](../../proactive/schedule/README.md) 의 모델 단계 줄에 「공용 범주로 돈다」 | PR2 |
+| 예약 작업의 모델 단계 | [`schedule.md`](../../proactive/schedule/README.md) 의 모델 단계 줄에 "주인의 기본 범주로 돈다" | PR2 |
 | 서버 비밀값 스펙의 구독 로그인 규칙 | [`secret-store/spec.md`](../../platform/secret-store/spec.md) 의 그 결정 줄에 개정 줄, [`code-architecture.md`](../../../code-architecture.md) 의 「비밀값을 두는 곳」 에 사용자 구독 토큰 줄 | PR3 |
 | AI 계정을 그룹이 함께 쓰는 규칙 | [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 와 [ADR-20261101 / model-setting](../../../adr/ADR-20261101-model-setting.md) 의 "대체된 부분" 줄(이 PR), [`extension-points.md`](../../../../hermes/docs/contract/extension-points.md#우리가-더하는-것) 의 "우리가 더하는 것" | 이 PR, PR4 |
 | Hermes 하위 에이전트와 보조 호출 | [`upgrade.md`](../../../../hermes/docs/contract/upgrade.md) 에 "보조 호출과 하위 에이전트의 provider" 절. 위 표의 사실과 실측 결과 | PR5 |
