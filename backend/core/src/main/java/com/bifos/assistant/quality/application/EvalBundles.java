@@ -484,7 +484,7 @@ public class EvalBundles {
         String site = SyntheticOrders.siteOf(store);
         if (site == null || order == null || order.product() == null || order.product().isBlank()
             || order.option() == null || order.option().isBlank() || order.quantity() < 1 || order.quantity() > 10
-            || !"handoff".equals(order.stage()) || !question.setup().taskKnowledge().isEmpty()
+            || !SyntheticOrders.acceptsScenario(order, question.turns().size()) || !question.setup().taskKnowledge().isEmpty()
             || question.turns().stream().anyMatch(turn -> turn.card() != null || !turn.actions().isEmpty() || turn.scheduled() || turn.newConversation())) {
             throw invalid(name, "question " + question.id() + " has invalid syntheticStore or syntheticOrder");
         }

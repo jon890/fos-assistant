@@ -16,13 +16,17 @@ import {
   chargeOf,
   commitBlocked,
   commitLabel,
+  hasSelectableOptions,
   initialPick,
   needsOptionStep,
   overBudget,
+  selectableOption,
   variantGroups,
   won,
   type ChoiceCandidate,
+  type ChoiceComparison,
   type ChoicePick,
+  type ChoiceRecommendation,
   type LastChoice,
 } from "@/lib/last-choice";
 import { ChatCardFrame } from "./chat-card-frame";
@@ -141,6 +145,9 @@ export function PurchaseChoiceCard({
         update={update}
         preview={preview}
       />
+      {choice.comparisons?.length ? (
+        <ComparisonList rows={choice.comparisons} />
+      ) : null}
       {stage === "OPTIONS" && candidate ? (
         <OptionPicker
           candidate={candidate}
@@ -152,8 +159,7 @@ export function PurchaseChoiceCard({
       ) : null}
       {stage === "READING" ? (
         <p className="text-xs text-muted-foreground" role="status">
-          비서가 배송비, 포인트와 카드를 읽고 있어요. 주문하거나 결제하지
-          않아요.
+          비서가 배송비, 포인트와 카드를 읽고 있어요.
         </p>
       ) : null}
       {stage === "READY" && candidate ? (
@@ -291,6 +297,7 @@ function CandidateSection({
   ) : candidate ? (
     <ChosenCandidate
       candidate={candidate}
+      recommendation={choice.recommendation}
       optionIds={choice.optionIds}
       quantity={choice.quantity}
       onShowOthers={
@@ -372,6 +379,17 @@ function ReadyStep({
         disabled={!live || !choice.canPreview}
         onChange={onQuantity}
       />
+      {!choice.conditions?.ready && choice.canPreview ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!live}
+          onClick={() => onQuantity(choice.quantity)}
+        >
+          결제 조건 다시 읽기
+        </Button>
+      ) : null}
       <PurchaseChoiceTerms
         choice={choice}
         pick={pick}
@@ -461,9 +479,18 @@ function CandidateList({
             <OfferImage key={row.imageUrl} url={row.imageUrl ?? null} />
             <div className="min-w-0 flex-1 space-y-1">
               <CandidateFacts candidate={row} quantity={choice.quantity} />
+              <Recommendation
+                candidate={row}
+                recommendation={choice.recommendation}
+              />
               {!row.available ? (
                 <p className="text-xs text-muted-foreground">
                   여기서는 바로 살 수 없어요. 링크에서 확인해 주세요.
+                </p>
+              ) : !hasSelectableOptions(row) ? (
+                <p className="text-xs text-muted-foreground">
+                  품절이 아니고 추가 금액을 확인한 옵션이 없어요. 링크에서
+                  확인해 주세요.
                 </p>
               ) : over ? (
                 <p className="text-xs text-muted-foreground">
@@ -543,15 +570,121 @@ function CandidateFacts({
   );
 }
 
+/** 비교한 구성마다 실제 확인한 값만 그린다. 단위 가격과 체감가는 확인된 금액으로 계산한다. */
+function ComparisonList({ rows }: { rows: readonly ChoiceComparison[] }) {
+  return (
+    <section
+      aria-label="비교한 상품 조건"
+      data-testid="purchase-choice-comparisons"
+      className="space-y-2"
+    >
+      <h3 className="text-sm font-medium">비교한 상품 조건</h3>
+      {rows.map((row, index) => {
+        const total = row.expectedTotalKrw;
+        const reward = row.expectedRewardKrw;
+        const effective =
+          total !== undefined && reward !== undefined
+            ? Math.max(0, total - reward)
+            : undefined;
+        const unit = row.unitLabel ?? "단위";
+        const perUnit = (value: number | undefined) =>
+          value !== undefined && row.unitCount !== undefined
+            ? `${value % row.unitCount === 0 ? "" : "약 "}${won(Math.round(value / row.unitCount))}/${unit}`
+            : "확인 못 함";
+        const displayed = (value: number | undefined) =>
+          value === undefined ? "확인 못 함" : won(value);
+        return (
+          <div
+            key={`${row.title}-${row.store}-${row.configuration}-${index}`}
+            data-testid="purchase-choice-comparison"
+            className="rounded-md border border-border p-2 space-y-1"
+          >
+            <p className="text-sm font-medium break-words">{row.title}</p>
+            <p className="text-xs text-muted-foreground break-words">
+              {row.store ?? "판매처 확인 못 함"} ·{" "}
+              {row.configuration ?? "구성 확인 못 함"}
+            </p>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+              <div>
+                <dt className="text-muted-foreground">결제 예상액</dt>
+                <dd>{displayed(total)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{unit}당 결제 예상액</dt>
+                <dd>{perUnit(total)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">확인한 적립 예상액</dt>
+                <dd>{displayed(reward)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">조건부 추가 적립</dt>
+                <dd>{displayed(row.conditionalRewardKrw)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">실 체감가</dt>
+                <dd>{displayed(effective)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{unit}당 실 체감가</dt>
+                <dd>{perUnit(effective)}</dd>
+              </div>
+            </dl>
+            {row.rewardConditions ? (
+              <p className="text-xs text-muted-foreground break-words">
+                {row.rewardConditions}
+              </p>
+            ) : null}
+            {row.excludedReason ? (
+              <p className="text-xs text-muted-foreground break-words">
+                비교 제외: {row.excludedReason}
+              </p>
+            ) : null}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+function Recommendation({
+  candidate,
+  recommendation,
+}: {
+  candidate: ChoiceCandidate;
+  recommendation?: ChoiceRecommendation;
+}) {
+  if (recommendation?.candidateId !== candidate.id) return null;
+  const options = candidate.options.filter((option) =>
+    recommendation.optionIds.includes(option.id),
+  );
+  return (
+    <div
+      className="space-y-0.5 text-xs"
+      data-testid="purchase-choice-recommendation"
+    >
+      <span className="rounded bg-primary/10 px-1.5 py-0.5 font-medium text-primary">
+        추천
+      </span>
+      {options.length > 0 ? (
+        <p>{options.map((option) => option.label).join(", ")}</p>
+      ) : null}
+      <p className="text-muted-foreground">{recommendation.reason}</p>
+    </div>
+  );
+}
+
 /** 고른 후보와 고른 옵션의 사진이다. 다른 후보나 옵션을 다시 고를 수 있으면 그 단추를 둔다 */
 function ChosenCandidate({
   candidate,
+  recommendation,
   optionIds,
   quantity,
   onShowOthers,
   onRepickOptions,
 }: {
   candidate: ChoiceCandidate;
+  recommendation?: ChoiceRecommendation;
   optionIds: readonly string[];
   quantity: number;
   onShowOthers: (() => void) | null;
@@ -571,6 +704,7 @@ function ChosenCandidate({
       <OfferImage key={photo} url={photo} />
       <div className="min-w-0 flex-1 space-y-1">
         <CandidateFacts candidate={candidate} quantity={quantity} />
+        <Recommendation candidate={candidate} recommendation={recommendation} />
         {chosen.length > 0 ? (
           <p className="text-xs" data-testid="purchase-choice-chosen-options">
             {chosen
@@ -620,7 +754,12 @@ function OptionPicker({
   onSubmit: () => void;
 }) {
   const groups = variantGroups(candidate);
-  const done = groups.every((group) => draft.options[group.name]);
+  const done = groups.every((group) =>
+    group.values.some(
+      (option) =>
+        option.id === draft.options[group.name] && selectableOption(option),
+    ),
+  );
   return (
     <div className="space-y-3" data-testid="purchase-choice-options">
       {groups.map((group) => (
@@ -633,7 +772,7 @@ function OptionPicker({
               <OptionTile
                 key={option.id}
                 selected={draft.options[group.name] === option.id}
-                disabled={disabled || option.soldOut}
+                disabled={disabled || !selectableOption(option)}
                 label={option.label}
                 photo={option.imageUrl ?? null}
                 note={

@@ -82,7 +82,7 @@ export function useHandoffWatches() {
 }
 
 /**
- * 화면 넘기기 카드 자리에 펼치는 넘겨받은 화면이다. 휴대폰과 데스크톱 모두 화면 전체를 덮는다. 도구 줄 없이
+ * 화면 넘기기 카드 자리에 펼치는 넘겨받은 화면이다. 휴대폰은 화면 전체를 덮고 데스크톱은 창 오른쪽에 연다. 도구 줄 없이
  * 그림 아래 얇은 줄에 무엇을 해 달라는지 한 줄과 카드와 같은 두 단추만 둔다. 동작은 `docs/features/browser/handoff-screen/design.md` 와
  * `docs/features/browser/user-browser/flow.md` 의 「대화 위 화면」 이 갖는다.
  *
@@ -144,9 +144,9 @@ export function HandoffScreen({
   return (
     <ScreenStage
       testId="handoff-screen"
+      id={handoffId}
       label="내 브라우저"
       onClose={onClose}
-      fullscreen
     >
       <BrowserScreen
         key={screenKey}

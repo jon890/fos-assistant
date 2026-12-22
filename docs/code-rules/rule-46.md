@@ -2,7 +2,7 @@
 
 공개 저장소에는 환경 운영값과 비밀을 꺼내는 방법을 적지 않는다.
 
-검사: [공개 정보](../../scripts/checks/check-public-safe.ts), [리뷰](../../AGENTS.md)
+검사: [공개 정보](../../scripts/checks/check-public-safe.ts), [리뷰](../../docs/code-review.md)
 
 ## 까닭
 

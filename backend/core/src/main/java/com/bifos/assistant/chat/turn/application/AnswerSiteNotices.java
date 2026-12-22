@@ -7,6 +7,7 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.memory.taskknowledge.application.dto.SiteTerms;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.user.application.SiteNotices;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -42,6 +43,7 @@ public class AnswerSiteNotices {
     private final SiteNotices notices;
     private final TaskKnowledgeTrail visits;
     private final ServicePlaybooks playbooks;
+    private final PurchaseRequests purchases;
 
 
     /**
@@ -64,7 +66,7 @@ public class AnswerSiteNotices {
         }
         // 약관 줄을 정하지 못해도 이미 기록한 유지 사이트의 줄은 지킨다
         try {
-            lines.addAll(termsLines(userId, scope, TurnIntent.unattended(intent), answer));
+            lines.addAll(termsLines(userId, executionId, scope, TurnIntent.unattended(intent), answer));
         } catch (RuntimeException ex) {
             log.warn("answer terms notices skipped executionId={} kind={}", executionId, ex.getClass().getSimpleName());
         }
@@ -94,7 +96,7 @@ public class AnswerSiteNotices {
      * 한다. 사람이 없는 실행이면 범위 실행마다 그 트리가 화면 도구로 방문한 사이트({@code TASK_SITE_VISIT}) 가운데 {@code terms} 절이 있고 답에 문장이 없는
      * 사이트를 보고, 그 사용자에게 처음인 사이트만 안내 문장 그대로 한 줄씩 붙이고 적는다. 대화 답에는 줄을 붙이지 않는다. 대화의 안내는 비서가 쓴다.
      */
-    private List<String> termsLines(Long userId, Set<Long> scope, boolean unattended, String answer) {
+    private List<String> termsLines(Long userId, Long executionId, Set<Long> scope, boolean unattended, String answer) {
         String text = answer == null ? "" : answer;
         Set<String> visited = new TreeSet<>();
         if (unattended) {
@@ -105,7 +107,7 @@ public class AnswerSiteNotices {
         if (text.isBlank() && visited.isEmpty()) {
             return List.of();
         }
-        List<SiteTerms> all = playbooks.allTerms();
+        List<SiteTerms> all = playbooks.allTerms(!unattended && purchases.usesChoiceOf(executionId));
         // 답에 안내 문장이 있으면 방문 범위와 상관없이 보인 것으로 적는다. 하위 작업 결과처럼 범위 밖 실행이 연 사이트의 안내도 답에 옮겨 오기 때문이다
         List<String> shown = all.stream().filter(terms -> text.contains(terms.notice())).map(SiteTerms::site).distinct().toList();
         if (!shown.isEmpty()) {

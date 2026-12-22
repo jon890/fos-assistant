@@ -231,11 +231,11 @@ test("펼친 카드가 기억한 간편 로그인을 고른 결과가 칸을 알
   const direct = card.getByRole("button", { name: "화면 열기" });
   await expect(direct).toBeVisible();
   expect(methods).toEqual([{ id: MOMO }]);
-  await expect(card.getByTestId("login-card-screen")).toHaveCount(0);
+  await expect(page.getByTestId("login-card-screen")).toHaveCount(0);
   expect(await fake.opens()).toHaveLength(0);
 
   await direct.click();
-  await expect(card.getByTestId("login-card-screen")).toBeVisible();
+  await expect(page.getByTestId("login-card-screen")).toBeVisible();
   await expect.poll(fake.opens).toHaveLength(1);
 });
 

@@ -15,7 +15,8 @@
 | [ADR-20261204 / motion-tokens](ADR-20261204-motion-tokens.md) | 화면의 움직임은 길이 셋과 곡선 둘의 토큰으로 두고, 줄인 움직임 설정은 한곳의 규칙이 따른다 | Accepted |
 | [ADR-20261204 / no-side-panel](ADR-20261204-no-side-panel.md) | 대화 옆 할 일 패널을 없애고, 일은 대화 흐름에서 하고 할 일과 끝난 일은 메인 내비게이션 "할 일" 화면에서 본다 | Accepted. `connector-policy.md` 의 승인 영역 40% 규칙을 대체한다 |
 | [ADR-20261204 / semantic-colors](ADR-20261204-semantic-colors.md) | 상태는 의미 색과 아이콘을 함께 써서 보이고 색만으로 뜻을 전하지 않는다 | Accepted |
-| [ADR-20261210 / handoff-stage](ADR-20261210-handoff-stage.md) | 넘겨받은 화면과 보기 화면은 한 껍데기와 얇은 줄로 열고, 열린 동안 Esc 와 뒤로 가기는 화면만 접는다 | Accepted. [ADR-20261111 / connector-handoff](../../../docs/adr/ADR-20261111-connector-handoff.md) 의 카드가 새 창을 여는 부분을 대체한다 |
+| [ADR-20261210 / handoff-stage](ADR-20261210-handoff-stage.md) | 넘겨받은 화면과 보기 화면은 한 껍데기와 얇은 줄로 열고, 열린 동안 Esc 와 뒤로 가기는 화면만 접는다 | Accepted. [ADR-20261111 / connector-handoff](../../../docs/adr/ADR-20261111-connector-handoff.md) 의 카드가 새 창을 여는 부분을 대체한다. 넓은 화면의 자리와 "전체 화면" 은 [ADR-20261222 / handoff-side-panel](ADR-20261222-handoff-side-panel.md) 이 대체한다 |
+| [ADR-20261222 / handoff-side-panel](ADR-20261222-handoff-side-panel.md) | 넘겨받은 화면과 보기 화면은 문서 맨 위에 그리고, 넓은 화면에서는 창 오른쪽에 열어 "전체 화면" 을 오간다 | Accepted |
 
 ## 보관
 

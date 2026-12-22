@@ -248,8 +248,8 @@ test("사이트 거부 카드는 사이트 문구와 확인 안 됨 저장 안�
 
   await screen.click();
   await expect.poll(() => calls.screens).toBe(1);
-  await expect(card.getByTestId("login-card-screen")).toBeVisible();
-  await card
+  await expect(page.getByTestId("login-card-screen")).toBeVisible();
+  await page
     .getByTestId("login-card-screen")
     .getByRole("button", { name: "그만할래요" })
     .click();

@@ -308,7 +308,12 @@ public class McpWorkTools {
             if (line.agentCode() != null) {
                 item.put("agent_code", line.agentCode());
             }
-            item.put("status", line.status().name());
+            var waiting = line.status() == SubtaskStatus.PAUSED ? waits.of(line.subtaskId(), clock.instant()) : null;
+            boolean timedOut = waiting != null && waiting.timedOut() && !waiting.human() && !waiting.executing() && line.asking() == null;
+            item.put("status", timedOut ? "TIMED_OUT" : line.status().name());
+            if (timedOut) {
+                item.put("note", "이 카드의 선택 기한이 지났다. 새 사용자 구매 요청은 새 일로 바로 맡긴다. 사용자가 옛 카드를 다시 찾겠다고 고르면 그때만 이어 간다.");
+            }
             if (!line.after().isEmpty()) {
                 item.put("after", line.after());
             }
@@ -319,7 +324,9 @@ public class McpWorkTools {
                 item.put("ask", ASK_LABELS.get(AskState.OPEN));
                 item.put("questions", line.asking());
             }
-            putWaiting(item, List.of(line));
+            if (!timedOut) {
+                putWaiting(item, List.of(line));
+            }
             subtasks.add(item);
         }
         body.put("subtasks", subtasks);
@@ -426,7 +433,7 @@ public class McpWorkTools {
                 "description", "다른 에이전트에게 맡긴 일과 실행의 지금 상태를 읽는다. 인자 없이 부르면 이 대화에서 아직 끝나지 않은 일과 그 하위 작업의 번호(work_id, subtask_id)를, "
                     + "work_id 를 주면 그 일의 하위 작업마다 상태와 끝난 결과의 앞부분을, execution_id 를 주면 그 실행의 상태와 결과를 준다. "
                     + "결과는 끝나면 자동으로 전달되므로 기다리려고 반복해서 부르지 않는다. 사용자가 진행 상황을 묻거나 맡긴 일을 고치려 할 때 한 번 부른다. "
-                    + "맡은 에이전트가 질문 카드를 올렸으면 ask 에 질문 상태가, note 에 할 일이 있다. 그때는 결과 글 대신 note 를 따른다. 이 대화에서 맡긴 일을 고치거나 멈추거나 기다릴 번호가 필요할 때 쓴다. 사용자의 작업 보드 요약과 끝난 일의 단계와 결과는 work_tree_read 가 준다. "
+                    + "TIMED_OUT 은 기한이 지난 카드다. 새 구매 요청은 이전 기한이 지난 카드를 재개할지 묻지 않고 새 일로 맡긴다. 맡은 에이전트가 질문 카드를 올렸으면 ask 에 질문 상태가, note 에 할 일이 있다. 그때는 결과 글 대신 note 를 따른다. 이 대화에서 맡긴 일을 고치거나 멈추거나 기다릴 번호가 필요할 때 쓴다. 사용자의 작업 보드 요약과 끝난 일의 단계와 결과는 work_tree_read 가 준다. "
                     + "먼저 살펴보기에서는 execution_id 와 wait_seconds 로 끝나기를 기다린다(최대 " + delegation.statusWaitMax().toSeconds() + "초).",
                 "inputSchema", Map.of(
                     "type", "object",
@@ -453,6 +460,12 @@ public class McpWorkTools {
     /** 맡은 일이 로그인 화면을 만났을 때의 길이다. 먼저 로그인 상태를 볼지는 비서가 정한다(multi-task-card 스펙 DECISION26, DECISION34 의 2026-12-18 개정). */
     static final String LOGIN_IN_WORK = "맡은 일이 로그인 화면을 만나면 맡은 에이전트가 일 카드에서 사용자에게 로그인을 받고 이어 간다. ";
 
+    static final String PURCHASE_BEFORE_READ = "신규 구매를 맡길 때는 외부 화면이나 내역을 읽기 전에 구매 범위를 등록한다. 로그인 여부를 확인하는 경우에도 이 순서를 따른다. "
+        + "후보 조회나 주문서 준비, 구매 요청은 단계가 하나여도 agent_delegate_steps 의 purchase_scope 를 사용해 먼저 맡긴다. "
+        + "구매 한 건은 후보 비교부터 결제 확인까지 하나의 BUY 단계로 맡긴다. 한 질문에서 구매 범위를 배정받는 단계는 하나뿐이다. "
+        + "계획으로 맡기는 경우에는 계획에 purchase_scope 를 먼저 적는다. 조건이 갖춰지면 서버가 바로 시작하고, 담당 에이전트가 맡은 뒤 로그인을 확인한다. "
+        + "금액과 조건은 사용자가 마지막 선택 카드에서 승인한다. ";
+
 
     /** {@code agent_delegate_steps} 의 단계 하나의 모양이다. */
     private static Map<String, Object> stepSchema() {
@@ -478,7 +491,8 @@ public class McpWorkTools {
             + "나눌 부분이 없는 일 하나를 맡길 때 쓴다. 따로 할 부분들의 결과를 합쳐야 끝나는 일은 맡길 에이전트가 하나여도 agent_delegate_steps 로 "
             + "한 번에 나눠 맡기고, 따로 보면 되는 독립된 일은 일마다 따로 맡긴다. "
             + "구매를 맡길 때 결제 금액처럼 승인 전에 확인할 수 없는 값은 준비를 시작하는 조건으로 붙이지 않는다. "
-            + "사용자가 정한 예산은 카드와 주문서를 확인할 때 알려 주고, 최종 가격 판단과 결제는 사용자가 한다. "
+            + "사용자가 정한 예산은 카드와 주문서를 확인할 때 알려 준다. "
+            + (AgentExecution.LAST_CHOICE_INTAKE ? PURCHASE_BEFORE_READ : "최종 가격 판단과 결제는 사용자가 한다. ")
             + LOGIN_IN_WORK + McpAskTool.REMEMBERED_FOR_DELEGATE
             + "task 에 확인받는 방법(승인 카드, 넘기기 카드)을 정해 적지 않는다. 언제 무엇으로 확인받을지는 맡은 에이전트의 스킬과 도구가 정한다. "
             + "맡은 에이전트가 일 카드에 질문을 올리면 note 를 따르고 그 질문을 되풀이하지 않는다. 사용자가 이 대화에서 답하면 agent_ask_answer 로 넘긴다. "
@@ -513,7 +527,7 @@ public class McpWorkTools {
             + "사용자가 한 단계를 다른 조건으로 다시 해 달라고 하면 그 단계의 replaces 에 subtask_id 를 넣고 새 task 로 부른다. 끝난 단계도 같은 자리에서 다시 하고, "
             + "그 뒤에 이어지던 단계도 새 결과로 다시 한다. 이미 끝난 일은 work_id 없이 새 일로 맡긴다. after 에는 같은 일의 subtask_id 도 넣을 수 있다. 실행하지 못한 승인이 있는 하위 작업을 다시 해 달라고 하면, 그 일이 아직 열려 있을 때만 replaces 로 다시 한다. 일이 끝났으면 같은 에이전트에게 그 하위 작업 하나를 agent_delegate 로 새 일로 맡긴다. "
             + "with_user_message 는 agent_delegate 와 같다. 새 일을 맡길 때는 카드 맨 위에 보일 일 이름을 title 에 준다(예: 이번 주 장보기 준비). "
-            + LOGIN_IN_WORK + McpAskTool.REMEMBERED_FOR_DELEGATE
+            + (AgentExecution.LAST_CHOICE_INTAKE ? PURCHASE_BEFORE_READ : "") + LOGIN_IN_WORK + McpAskTool.REMEMBERED_FOR_DELEGATE
             + (waitSeconds <= 0
                 ? "끝날 때까지 기다리지 않고 번호를 바로 돌려받는다. 결과는 일 전체가 끝나면 이 대화의 다음 차례에 하나로 전달된다."
                 : "대화에서는 최대 " + waitSeconds + "초까지 일 전체의 결과를 기다려 subtasks 의 output 으로 함께 돌려준다. "
