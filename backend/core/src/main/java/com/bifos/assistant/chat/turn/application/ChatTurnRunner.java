@@ -297,6 +297,9 @@ public class ChatTurnRunner {
                     }
                 }
                 runId = chatRunEvents.submit(pending);
+                if (runId == null) {
+                    return chatTurnStopper.stoppedTurn(handle, pending, null, choice, startedAt);
+                }
                 // Hermes 가 입력을 받은 뒤에 전했다고 적는다. 보내기 전에 멈추거나 실패하면 다음 메시지에 다시 넣는다
                 deliveryInput.markCarried(conversation.id(), carried);
                 // 한 번에 받는 경로도 사건 스트림을 연다. 화면으로 흘릴 곳은 없고 도구 사건을 실행 기록에 남기려는 것이다(ADR-090).

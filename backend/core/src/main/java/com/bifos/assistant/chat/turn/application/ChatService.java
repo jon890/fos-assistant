@@ -338,7 +338,13 @@ public class ChatService {
 
 
     public void stop(CurrentUser user, Long executionId) {
-        chatTurnStopper.stop(user, executionId);
+        chatTurnStopper.stop(user, executionId, false);
+    }
+
+
+    /** 제출 중인 실행도 응답이 오면 멈출 수 있게 판단 스레드에서 중지 결과를 기다린다. */
+    public void stopBeforeRun(CurrentUser user, Long executionId) {
+        chatTurnStopper.stop(user, executionId, true);
     }
 
 

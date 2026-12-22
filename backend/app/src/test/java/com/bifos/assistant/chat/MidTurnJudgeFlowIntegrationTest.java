@@ -199,6 +199,94 @@ class MidTurnJudgeFlowIntegrationTest {
 
 
     @Test
+    @DisplayName("질문 직후 중지하면 제출하지 않고 중지 글만 한 번 남긴다")
+    void stopsBeforeSubmit() throws InterruptedException {
+        stub().willJudge(STOP);
+        Long root = pauseBeforeSubmit();
+        pending.enqueue(dad, conversation.id(), "그만해", true);
+        awaitUntil("제출 전 중지 요청", () -> turns.isCancelled(root));
+        finish();
+        awaitJudged();
+
+        assertThat(stub().received()).isEmpty();
+        assertThat(stub().stopped()).isEmpty();
+        assertThat(pendingRows.read(conversation.id()).isEmpty()).isTrue();
+        List<ChatMessage> rows = messages.findByConversationIdOrderByIdAsc(conversation.id());
+        assertThat(rows).extracting(ChatMessage::content).containsExactly("질문", "그만해");
+        assertThat(rows.getLast().steerState()).isEqualTo(SteerState.STOPPED);
+        assertThat(rows.getLast().steerExecutionId()).isEqualTo(root);
+    }
+
+
+    @Test
+    @DisplayName("제출 응답 전에 중지와 새 요청을 함께 보내면 받은 실행만 중지하고 새 요청을 한 번 보낸다")
+    void stopsDuringSubmitThenSendsOnce() throws InterruptedException {
+        stub().willJudge(STOP_THEN);
+        stub().willReturnInOrder(result("cancelled", ""), result("second", "노트북"));
+        stub().holdSubmits();
+        try {
+            Long root = pauseBeforeSubmit();
+            release.countDown();
+            awaitUntil("첫 질문 제출", () -> !stub().received().isEmpty());
+            pending.enqueue(dad, conversation.id(), "그만하고 대신 노트북 찾아 줘", true);
+            awaitUntil("제출 중 중지 요청", () -> turns.isCancelled(root));
+        } finally {
+            stub().releaseSubmits();
+        }
+        finish();
+        awaitJudged();
+        awaitUntil("후속 요청 완료", () -> stub().received().size() >= 2 && !turns.markOf(conversation.id()).running());
+        assertThat(stub().stopped()).containsExactly("cancelled");
+        assertThat(stub().received()).hasSize(2);
+        assertThat(stub().received().getLast().input()).endsWith("그만하고 대신 노트북 찾아 줘");
+        assertThat(lastQuestion().sentParts().parts()).extracting(SentParts.Part::line).containsExactly(SteerState.STOPPED);
+        assertThat(pendingRows.read(conversation.id()).isEmpty()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("제출 전에 보탠 말은 판단 중에 제출을 마쳐도 답을 멈추거나 끼워 넣지 않고 다음 차례로 보낸다")
+    void keepsEarlyAdditionForNextTurn() throws InterruptedException {
+        CountDownLatch judge = new CountDownLatch(1);
+        CountDownLatch answer = new CountDownLatch(1);
+        stub().willJudge(StubHermesRunsClient.STEER_VERDICT);
+        stub().beforeJudgeAwait(() -> await(judge));
+        stub().beforeAwait(() -> await(answer));
+        try {
+            pauseBeforeSubmit();
+            pending.enqueue(dad, conversation.id(), "2만원 이하로", true);
+            release.countDown();
+            awaitUntil("루트 실행 등록", () -> turns.findByConversation(conversation.id()).orElseThrow().getRootRun() != null);
+            judge.countDown();
+            awaitJudged();
+            assertThat(judgedApplied()).isEqualTo("LATER");
+            assertThat(onlyPending().judgment()).isEqualTo(PendingJudgment.LATER);
+            assertThat(stub().steered()).isEmpty();
+            assertThat(stub().stopped()).isEmpty();
+        } finally {
+            judge.countDown();
+            answer.countDown();
+        }
+        finish();
+        awaitUntil("다음 차례", () -> stub().received().size() >= 2);
+        assertThat(stub().received().getLast().input()).endsWith("2만원 이하로");
+    }
+
+
+    private Long pauseBeforeSubmit() throws InterruptedException {
+        CountDownLatch started = new CountDownLatch(1);
+        running = Thread.ofVirtual().start(() -> chat.stream(dad, conversation.id(), "질문", null, event -> {
+            if ("started".equals(event.type())) {
+                started.countDown();
+                await(release);
+            }
+        }));
+        assertThat(started.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+        return turns.findByConversation(conversation.id()).orElseThrow().getExecutionId();
+    }
+
+
+    @Test
     @DisplayName("순수한 중지로 판단하면 지금 답을 멈추고 그 글은 비서에게 보내지 않고 멈췄어요 행으로 남는다")
     void pureStopStopsWithoutSending() throws InterruptedException {
         stub().willJudge(STOP);

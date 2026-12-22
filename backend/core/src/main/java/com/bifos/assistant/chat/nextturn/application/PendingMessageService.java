@@ -20,6 +20,7 @@ import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.chat.turn.application.dto.JudgmentTarget;
 import java.time.Clock;
 import java.time.Instant;
 import com.bifos.assistant.chat.conversation.domain.PlanChoice;
@@ -155,7 +156,7 @@ public class PendingMessageService {
         if (replyMessageId != null) {
             replyTargets.resolve(conversation, new ReplyPick(replyMessageId, null, null));
         }
-        Long judgeRoot = replyMessageId == null && resume == null && (planChoices == null || planChoices.isEmpty())
+        JudgmentTarget target = replyMessageId == null && resume == null && (planChoices == null || planChoices.isEmpty())
             ? steer.judgeRoot(conversation, text, steerRequested).orElse(null) : null;
         AtomicReference<Long> judgedId = new AtomicReference<>();
         PendingMessages changed = pendingMessages.change(conversation.id(), queue -> {
@@ -164,11 +165,11 @@ public class PendingMessageService {
             }
             PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume, planChoices);
             judgedId.set(null);
-            if (judgeRoot != null && !queue.held()) {
+            if (target != null && !queue.held()) {
                 // 판단 표시는 글을 더하는 같은 잠금 안에서 붙인다. 따로 붙이면 그 사이 다른 turn 이 그 글을 꺼내 간다(스펙 DECISION11)
                 Long added = appended.items().getLast().id();
                 judgedId.set(added);
-                return appended.withJudgment(added, PendingJudgment.JUDGING, judgeRoot, null);
+                return appended.withJudgment(added, PendingJudgment.JUDGING, target.executionId(), null, target.beforeRun());
             }
             return appended;
         });

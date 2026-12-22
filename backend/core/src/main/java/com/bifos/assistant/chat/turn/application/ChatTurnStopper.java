@@ -108,7 +108,7 @@ class ChatTurnStopper {
     }
 
 
-    void stop(CurrentUser user, Long executionId) {
+    void stop(CurrentUser user, Long executionId, boolean waitForSubmission) {
         TurnHandle handle = turns.find(executionId).orElseGet(() -> {
             AgentExecution execution = executionRepository
                 .findById(executionId)
@@ -130,7 +130,8 @@ class ChatTurnStopper {
         if (!(handle.getIntent() instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates())) {
             stopTurnChildren(executionId);
         }
-        boolean firstStopSent = hadRuns || turns.awaitFirstStop(handle);
+        // 제출 전 글의 판단은 요청 밖에서 돈다. 제출 응답이 늦다고 취소를 풀면 나중에 등록된 실행이 끝까지 돈다.
+        boolean firstStopSent = hadRuns || (waitForSubmission ? handle.firstStop.join() : turns.awaitFirstStop(handle));
         if (!firstStopSent && turns.isFinished(handle)) {
             throw new ApiException(ErrorCode.EXECUTION_NOT_RUNNING, "execution is not running");
         }

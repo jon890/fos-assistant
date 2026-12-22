@@ -3,6 +3,7 @@ package com.bifos.assistant.chat.turn.application;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.SteerChild;
 import com.bifos.assistant.chat.turn.application.dto.SteerSettlement;
+import com.bifos.assistant.chat.turn.application.dto.JudgmentTarget;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
@@ -107,6 +108,13 @@ public class TurnSteers {
      */
     public Optional<Long> acceptingRoot(Long conversationId) {
         return turns.findByConversation(conversationId).filter(TurnSteers::steerable).map(TurnHandle::getExecutionId);
+    }
+
+
+    /** 글을 판단할 때는 루트 실행 번호만 있으면 된다. 제출 전 글인지도 같은 turn 에서 읽는다. */
+    public Optional<JudgmentTarget> judgmentTarget(Long conversationId) {
+        return turns.findByConversation(conversationId).filter(TurnSteers::judgeable)
+            .map(handle -> new JudgmentTarget(handle.getExecutionId(), handle.getRootRun() == null));
     }
 
 
@@ -291,12 +299,17 @@ public class TurnSteers {
 
 
     private static boolean steerable(TurnHandle handle) {
+        return judgeable(handle) && handle.getRootRun() != null;
+    }
+
+
+    private static boolean judgeable(TurnHandle handle) {
         TurnIntent intent = handle.getIntent();
         boolean kind = intent instanceof TurnIntent.Fresh
             || intent instanceof TurnIntent.RetryQuestion
             || intent instanceof TurnIntent.DelegationResults
             || intent instanceof TurnIntent.LoginContinuation;
-        return kind && handle.getRootRun() != null && handle.getExecutionId() != null && !handle.steerClosed;
+        return kind && handle.getExecutionId() != null && !handle.steerClosed;
     }
 
 

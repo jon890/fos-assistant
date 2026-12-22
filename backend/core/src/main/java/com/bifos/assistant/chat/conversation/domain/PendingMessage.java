@@ -17,11 +17,12 @@ import java.util.Objects;
  * @param judgment 답 중 글의 판단 상태. 판단하지 않은 글은 null 이다(mid-turn-message 설계 「대기 글의 판단 상태」)
  * @param judgedExecutionId 판단 표시를 붙일 때 돌던 turn 의 루트 실행 번호. 판단 결과는 이 turn 에만 반영한다
  * @param judgedSince 판단을 시작했거나 멈추는 중으로 바꾼 시각. 판단 차례를 기다리는 글은 null 이다
+ * @param beforeRun 글을 받을 때 루트 run 이 없어 자동으로 끼워 넣지 않는다
  * @param planChoices 이 글을 보낼 때 실행 입력에 붙일 계획 조건이다
  */
 public record PendingMessage(
     Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId, ResumeRef resume,
-    PendingJudgment judgment, Long judgedExecutionId, Instant judgedSince, List<PlanChoice> planChoices) {
+    PendingJudgment judgment, Long judgedExecutionId, Instant judgedSince, List<PlanChoice> planChoices, boolean beforeRun) {
 
     public PendingMessage {
         Objects.requireNonNull(id, "id");
@@ -34,7 +35,7 @@ public record PendingMessage(
     public PendingMessage(
         Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId, ResumeRef resume,
         List<PlanChoice> planChoices) {
-        this(id, content, createdAt, messageId, steering, replyMessageId, resume, null, null, null, planChoices);
+        this(id, content, createdAt, messageId, steering, replyMessageId, resume, null, null, null, planChoices, false);
     }
 
 
@@ -66,13 +67,19 @@ public record PendingMessage(
 
 
     public PendingMessage withSteering(boolean value) {
-        return new PendingMessage(id, content, createdAt, messageId, value, replyMessageId, resume, judgment, judgedExecutionId, judgedSince, planChoices);
+        return new PendingMessage(id, content, createdAt, messageId, value, replyMessageId, resume, judgment, judgedExecutionId, judgedSince, planChoices, beforeRun);
     }
 
 
     /** 판단 상태와 그 turn, 시각을 바꾼다. 상태가 null 이면 판단하지 않은 보통 글로 되돌린다. */
     public PendingMessage withJudgment(PendingJudgment value, Long executionId, Instant since) {
-        return new PendingMessage(id, content, createdAt, messageId, steering, replyMessageId, resume, value, executionId, since, planChoices);
+        return withJudgment(value, executionId, since, beforeRun);
+    }
+
+
+    public PendingMessage withJudgment(PendingJudgment value, Long executionId, Instant since, boolean receivedBeforeRun) {
+        return new PendingMessage(id, content, createdAt, messageId, steering, replyMessageId, resume, value, executionId, since, planChoices,
+            value == PendingJudgment.JUDGING && receivedBeforeRun);
     }
 
 

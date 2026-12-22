@@ -211,7 +211,9 @@ public class MidTurnJudgeService {
 
     /** 도는 turn 의 대기 글에 판단 결과의 표시를 적는다. {@code TurnSteers#whileOpen} 안에서 부른다. */
     private Marked markOpen(Conversation conversation, PendingMessage item, MidTurnVerdict verdict) {
-        switch (verdict.action()) {
+        // 제출 전에 보탠 글은 판단하는 사이 제출이 끝나도 자동으로 끼워 넣지 않는다.
+        Action action = verdict.action();
+        switch (item.beforeRun() && action == Action.STEER ? Action.LATER : action) {
             case LATER -> {
                 if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null))) {
                     return new Marked(null, true);
@@ -239,7 +241,11 @@ public class MidTurnJudgeService {
     /** 중지 단추와 같은 길로 그 turn 을 멈춘다. 멈추지 못하면 도는 답에 넣는다(설계 DECISION9). 끝난 turn 의 정리가 그 글을 바꾼다. */
     private String stopAnswer(Conversation conversation, CurrentUser owner, PendingMessage item) {
         try {
-            chat.getObject().stop(owner, item.judgedExecutionId());
+            if (item.beforeRun()) {
+                chat.getObject().stopBeforeRun(owner, item.judgedExecutionId());
+            } else {
+                chat.getObject().stop(owner, item.judgedExecutionId());
+            }
             return "STOP_ANSWER";
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.HERMES_UNAVAILABLE) {

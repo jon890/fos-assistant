@@ -233,6 +233,13 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
+    /** 처음 판단을 맡길 때만 글을 받은 시점의 제출 상태를 적는다. */
+    public PendingMessages withJudgment(Long id, PendingJudgment judgment, Long executionId, Instant since, boolean beforeRun) {
+        return new PendingMessages(
+            held, items.stream().map(item -> item.id().equals(id) ? item.withJudgment(judgment, executionId, since, beforeRun) : item).toList());
+    }
+
+
     private long nextId(Instant now) {
         long max = items.stream().mapToLong(PendingMessage::id).max().orElse(0L);
         long fromClock = ChronoUnit.MICROS.between(Instant.EPOCH, now);

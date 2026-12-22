@@ -58,10 +58,39 @@
 | --- | --- |
 | `assistant.chat.mid-turn.enabled` 가 켜져 있다 | REQ10 |
 | 스킬 커맨드가 아니고 가리킨 메시지(`replyMessageId`)와 [이어 하기] 가 없다 | 스펙 DECISION10 |
-| 그 대화의 turn 이 `Fresh`, 다시 시도(`RetryQuestion`), `DelegationResults`, `LoginContinuation` 이고 루트 실행 번호가 있다 | 스펙 DECISION12. 지금 `TurnSteers.steerable` 의 목록과 같다. |
+| 그 대화의 turn 이 `Fresh`, 다시 시도(`RetryQuestion`), `DelegationResults`, `LoginContinuation` 이고 루트 실행 번호가 있다 | 스펙 DECISION12. Hermes가 제출 결과를 돌려주기 전에도 판단한다. |
 | 대기 줄이 멈추지 않았다 | 스펙 DECISION11. 멈춘 줄이면 지금처럼 더하기만 한다 |
 
 이전 steer 의 "대기 줄이 비어 있을 때만" 조건은 없앤다(스펙 DECISION11). 앞 대기 글이 있어도 새 글을 판단하고, 앞 글을 고치는 말인지는 판단 호출이 그 글들을 보고 정한다.
+
+### 질문 직후 보낸 글
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  A["질문 직후 실행 번호는 있지만 아직 Hermes 제출 결과가 없을 때 글을 보낸다"]:::web
+  A -->|기존| Q["앞 답을 끝내고 대기 글을 다음 질문으로 보낸다"]:::cp
+  A -->|변경| J{"모델이 앞 답을 멈추라는 뜻으로 판단했나?"}:::llm
+  J -->|"새 요청 또는 보탠 말"| Q
+  J -->|"중지와 후속 요청 여부"| S{"같은 실행의 제출 상태"}:::rule
+  S -->|제출 전| C["제출을 취소한다"]:::cp
+  S -->|제출 중| R["실행 번호를 받자마자 중지한다"]:::hermes
+  S -->|제출됨| T["해당 실행을 중지한다"]:::hermes
+  S -->|이미 끝남| E["끝난 답은 그대로 두고 후속 요청만 이어 간다"]:::cp
+  C & R & T --> D["중지한 글을 남기고 후속 요청이 있으면 한 번만 보낸다"]:::cp
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  classDef llm fill:#ffedd5,stroke:#c2410c
+```
+
+글을 받을 때 루트 run이 없었으면 그 사실을 대기 글에 함께 저장한다. 판단을 기다리는 사이 제출이 끝나도 보탠 말은 다음 차례로 둔다. 판단 실패와 애매한 글도 같다. 중지 대상과 이어서 할 요청이 있는지는 기존 판단 결과를 따른다. 제출이 끝난 뒤 보낸 글과 사용자가 직접 누르는 "지금 반영"은 기존 경로를 쓴다.
+
+제출 준비를 마치고 Hermes를 부르기 직전에 취소 여부를 한 번 더 본다. 이미 제출 중이면 판단 스레드는 실행 등록이나 차례 종료를 기다린다. 중지 단추의 응답 대기 시간이 지나도 판단 스레드가 취소를 풀지 않는다. 실행이 등록되면 기존 중지 경로가 그 실행을 멈춘다.
 
 ### 대기 글의 판단 상태
 
@@ -71,6 +100,7 @@
 | --- | --- |
 | `judgment` | 아래 표의 값. 비면 판단하지 않은 보통 대기 글이다 |
 | `judgedExecutionId` | 판단 표시를 붙일 때 돌던 turn 의 루트 실행 번호. 판단 결과는 이 turn 에만 반영한다 |
+| `beforeRun` | 루트 run을 받기 전에 온 글이면 판단 중에만 참으로 저장한다. 이전 기록처럼 값이 없으면 거짓이다 |
 | `judgedSince` | 판단 스레드가 그 글의 판단을 시작한 시각, 또는 `STOPPING`, `STOPPING_THEN_SEND` 로 바꾼 시각. 판단 차례를 기다리는 `JUDGING` 글은 비어 있다. 오래 남은 표시를 정리하고, 판단 결과를 반영할 때 같은 판단인지 보는 데 쓴다 |
 
 | `judgment` | 뜻 | 화면 한 줄 | 취소 | 대기 글의 차례 |
