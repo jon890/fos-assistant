@@ -336,7 +336,11 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
             }
         }
         Relogin result = loginRequested ? relogin.attemptRequested(user.id(), tabId, origin.id()) : relogin.attempt(user.id(), tabId, origin.id());
-        return settle(user, origin, tabId, dedupeKey, toolName, connect, guide, result, false);
+        ConnectRequested requested = settle(user, origin, tabId, dedupeKey, toolName, connect, guide, result, false);
+        if (loginRequested && REQUESTED.equals(requested.status()) && requested.cardId() != null) {
+            logins.loginRequested(requested.cardId(), user.id());
+        }
+        return requested;
     }
 
 

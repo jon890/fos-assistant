@@ -68,6 +68,8 @@ public class BrowserLogins {
     private final Map<UUID, LoginEntry> entries = new ConcurrentHashMap<>();
     /** 카드가 닫힌 넘기기와 닫힌 때다. 닫힌 뒤 늦게 온 요청이 기록을 다시 만들지 못하게 하고, {@link #LIFETIME} 뒤에 뺀다. */
     private final Map<UUID, Instant> closed = new ConcurrentHashMap<>();
+    /** 비서가 로그인을 요청해 적은 넘기기와 그 주인이다. 카드를 닫을 때 뺀다. */
+    private final Map<UUID, Long> requestedKeys = new ConcurrentHashMap<>();
     /** 다시 로그인이 카드에 넘기려고 맡긴 진행 기록이다. 로그인 탭 번호가 열쇠이고 {@link #adopt} 나 {@link #dispose} 가 꺼낸다. */
     private final Map<String, LoginEntry> parked = new ConcurrentHashMap<>();
     /** 닫기를 확인하지 못한 로그인 탭이다. 잠금을 쥔 채 다음 점검에서 다시 닫는다. */
@@ -77,6 +79,19 @@ public class BrowserLogins {
     /** 비서가 로그인 주소로 알렸고 저장한 로그인이 없어 판단 없이 적은 넘기기다. {@link LoginCards#markUnjudged} 를 본다. */
     public void unjudged(UUID key, Long userId, String site) {
         cards.markUnjudged(key, userId, site);
+    }
+
+
+    /** 비서가 로그인을 요청해 적은 넘기기다. 그 카드의 진행 기록도 같은 맥락으로 판단한다. */
+    public void loginRequested(UUID key, Long userId) {
+        requestedKeys.put(key, userId);
+    }
+
+
+    private LoginEntry newEntry(UUID key, Long userId) {
+        LoginEntry entry = new LoginEntry(userId, clock.instant());
+        entry.loginRequested = Objects.equals(requestedKeys.get(key), userId);
+        return entry;
     }
 
 
@@ -101,7 +116,7 @@ public class BrowserLogins {
             return basic.get();
         }
         LoginEntry entry = origin == null || closed.containsKey(key) ? entries.get(key)
-            : entries.computeIfAbsent(key, ignored -> new LoginEntry(userId, clock.instant()));
+            : entries.computeIfAbsent(key, ignored -> newEntry(key, userId));
         if (entry == null || !Objects.equals(entry.userId, userId)) {
             return cards.fresh(userId, stuckTab);
         }
@@ -689,6 +704,7 @@ public class BrowserLogins {
         // 닫힌 표시를 기록을 빼기 전에 둔다. 그 뒤에 잠금을 잡은 요청은 이 표시를 보고 물러난다
         closed.put(key, clock.instant());
         cards.dropUnjudged(key);
+        requestedKeys.remove(key);
         LoginEntry entry = entries.remove(key);
         if (entry == null) {
             return;
@@ -819,7 +835,7 @@ public class BrowserLogins {
 
     /** 그 넘기기의 기록을 만들거나 찾아 잠근다. 닫힌 넘기기면 기록을 빼고 {@code CONVERSATION_NOT_FOUND} 다. 부르는 쪽이 잠금을 푼다. */
     LoginEntry lockedLoginEntry(Long userId, UUID key) {
-        LoginEntry entry = entries.computeIfAbsent(key, ignored -> new LoginEntry(userId, clock.instant()));
+        LoginEntry entry = entries.computeIfAbsent(key, ignored -> newEntry(key, userId));
         if (!Objects.equals(entry.userId, userId) || !entry.lockSoon()) {
             throw busy(entry, "locked");
         }
