@@ -870,17 +870,23 @@ test(
       async () => {
         const tab = await fresh();
         await go("");
-        for (const [count, opening] of [
-          [2, "window.a=open('/pay')"],
-          [3, "window.b=open('/')"],
+        // 열리는 중인 탭은 주소가 비어 마감 직전에야 창을 처리한다. 다 열린 것을 보고 창을 띄운다
+        for (const [count, opening, text] of [
+          [2, "window.a=open('/pay')", "주문서"],
+          [3, "window.b=open('/')", "기본 화면"],
         ] as const) {
           await live.inject(tab, opening);
           await until(async () => (await live.tabs()).length === count);
+          await loaded(text);
         }
         await live.inject(
           tab,
           `setTimeout(()=>window.a.eval(\`${ways.alert}\`),0)`,
         );
+        const asking = (await live.tabs()).find(({ url }) =>
+          url.endsWith("/pay"),
+        );
+        await live.shown(asking!.id);
         const seen = await read();
         quick(seen);
         assert.equal(seen.answer.ok, true, JSON.stringify(seen.answer));
