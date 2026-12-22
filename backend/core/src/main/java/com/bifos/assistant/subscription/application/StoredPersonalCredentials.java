@@ -1,6 +1,7 @@
 package com.bifos.assistant.subscription.application;
 
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentials;
+import com.bifos.assistant.subscription.domain.type.CredentialState;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -15,6 +16,12 @@ class StoredPersonalCredentials implements PersonalCredentials {
     @Override
     public boolean usable(Long userId, String declarationId) {
         return store.read(userId).find(declarationId).map(credential -> credential.state().usable()).orElse(false);
+    }
+
+
+    @Override
+    public boolean rejected(Long userId, String declarationId) {
+        return store.read(userId).find(declarationId).map(credential -> credential.state() == CredentialState.REJECTED).orElse(false);
     }
 
 

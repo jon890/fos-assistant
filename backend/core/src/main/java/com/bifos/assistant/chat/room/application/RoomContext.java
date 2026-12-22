@@ -28,6 +28,9 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
 import java.time.Clock;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Optional;
@@ -72,6 +75,9 @@ public class RoomContext {
 
     private static final String SUMMARY_FAILED = "ROOM_SUMMARY_FAILED";
 
+    /** 개인 구독 범주의 요약이 실패한 뒤 다시 시도하지 않는 시간이다. 구독 한도가 찬 동안 메시지마다 실패할 요약을 기다리지 않게 한다. */
+    private static final Duration PERSONAL_RETRY_AFTER = Duration.ofMinutes(30);
+
     private final ConversationSessionExecutions executionRows;
     private final ExecutionRecorder executions;
     private final ChatMessageRepository messages;
@@ -86,18 +92,25 @@ public class RoomContext {
     private final ServiceTimeProperties serviceTime;
     private final DeployIntake intake;
 
+    /** 개인 구독 범주의 요약이 실패한 대화와 그 시각이다. 서버가 다시 뜨면 비고 한 번 더 시도한다. */
+    private final Map<Long, Instant> personalFailedAt = new ConcurrentHashMap<>();
+
 
     /**
      * 대화방이 날짜를 넘었으면 옛 session 을 요약해 알림 줄로 남기고 두 session 칸을 새 값으로 바꾼다. 질문을 저장하기 전에 사용자가 보낸
      * turn 만 부른다. 다시 시도는 앞 turn 의 session 으로 돌아야 해 부르지 않는다.
      *
      * <p>알림 줄을 먼저 남긴다. session 을 바꾸다 실패하면 루트가 그대로라 다음 메시지가 다시 요약하고 알림 줄이 하나 더 남는다. 요약이
-     * 실패하면 아무것도 바꾸지 않는다.
+     * 실패하면 아무것도 바꾸지 않는다. 개인 구독 범주의 요약이 실패했으면 {@code PERSONAL_RETRY_AFTER} 동안은 다시 시도하지 않는다.
      *
      * @param postNotice 알림 줄을 대화에 남기고 열린 화면에 알린다. 그 일은 {@code chat.turn} 이 갖는다
      */
     public void rollIfNewDay(CurrentUser user, Agent agent, Conversation conversation, Consumer<String> postNotice) {
         if (conversation.purpose() != ConversationPurpose.ROOM || !crossedDay(conversation)) {
+            return;
+        }
+        Instant failedAt = personalFailedAt.get(conversation.id());
+        if (failedAt != null && clock.instant().isBefore(failedAt.plus(PERSONAL_RETRY_AFTER))) {
             return;
         }
         // 옛 루트에 성공한 실행이 없으면 앞 요약이 아직 Hermes session 에 닿지 않았다. 요청에 함께 넣어 잃지 않게 한다.
@@ -232,6 +245,9 @@ public class RoomContext {
                     execution, agent, result, choice,
                     result.succeeded() ? SUMMARY_FAILED : statusOf(result));
                 personalFailures.handle(started, agent.id(), result);
+                if (started.model().category() != null) {
+                    personalFailedAt.put(conversation.id(), clock.instant());
+                }
                 log.warn("대화방을 요약하지 못해 앞 맥락을 잇는다 conversationId={} status={}", conversation.id(), result.statusLabel());
                 return Optional.empty();
             }

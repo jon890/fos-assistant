@@ -11,6 +11,10 @@ public interface PersonalCredentials {
     boolean usable(Long userId, String declarationId);
 
 
+    /** 그 토큰 항목이 「거절됨」 인가. 사람 없는 실행은 거절된 토큰의 범주를 쓰지 않는다. */
+    boolean rejected(Long userId, String declarationId);
+
+
     /** 지우는 중을 포함해 그 선언의 항목이 남아 있는가. */
     boolean contains(Long userId, String declarationId);
 

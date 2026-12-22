@@ -72,6 +72,13 @@ public class ModelCategoryAvailability {
     }
 
 
+    /** 그 사용자의 그 범주 토큰이 거절됐는가. {@link #judge} 는 거절됨도 쓸 수 있다고 보므로 사람 없는 실행이 따로 본다. */
+    public boolean rejected(CurrentUser user, String category) {
+        PersonalCredentials reader = credentials.getIfAvailable();
+        return reader != null && reader.rejected(user.id(), category);
+    }
+
+
     /** 그 선언이다. 선언을 읽지 못했거나 그 id 가 없으면 비어 있다. */
     public Optional<ModelProviderDeclaration> declaration(String category) {
         return declarations.find(category);

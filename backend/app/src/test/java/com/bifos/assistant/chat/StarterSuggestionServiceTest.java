@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
@@ -211,6 +213,39 @@ class StarterSuggestionServiceTest {
             assertThat(row.agentId()).isEqualTo(family.id());
             assertThat(row.status()).isEqualTo(ExecutionStatus.SUCCEEDED);
         });
+    }
+
+
+    @Test
+    @DisplayName("사용자 기본이 개인 구독 범주면 그 provider 로 추천을 만들고 공용 숨김 판정은 건너뛰며, 실패하면 개인 구독 실패 처리를 부른다")
+    void runsInPersonalCategoryAndHandlesItsFailure() {
+        ModelTierService tiers = mock(ModelTierService.class);
+        when(tiers.ownerDetachedChoice(any(), any())).thenReturn(new ResolvedModelTier(
+            ModelChoice.of("personal-provider", "personal-model", "medium"), ModelTier.MEDIUM, "personal-sub"));
+        PersonalRunFailures failures = mock(PersonalRunFailures.class);
+        service = new StarterSuggestionService(
+            properties,
+            agentService,
+            conversations,
+            messages,
+            TestAgentRuntimes.hermes(hermes),
+            executions,
+            tiers,
+            modelExecutionStart, failures, objectMapper,
+            limiter,
+            clock,
+            executor,
+            DeployIntakeTestSupport.receiving());
+        stub().willReturn(new HermesRunResult(
+            "starter-run", "starter-session", "failed", "", "personal-model", "personal-provider", "limit reached",
+            new TokenUsage(1L, 0L, 1L, 2L), new SessionRuntime("personal-model", "personal-provider")));
+
+        service.read(DAD, "starter-family");
+        executor.awaitAll();
+
+        assertThat(stub().received()).singleElement().satisfies(command -> assertThat(command.provider()).isEqualTo("personal-provider"));
+        verify(tiers, never()).requireRunnable(any(), any(), any());
+        verify(failures).handle(any(), any(), any());
     }
 
 

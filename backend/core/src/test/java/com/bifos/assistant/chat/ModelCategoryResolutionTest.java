@@ -434,6 +434,18 @@ class ModelCategoryResolutionTest {
 
 
     @Test
+    @DisplayName("기본 범주의 토큰이 거절됐으면 사람 없는 실행은 실패를 되풀이하지 않고 공용으로 돈다")
+    void rejectedTokenFallsBackToShared() {
+        use(CategoryUse.USABLE);
+        userDefault(PERSONAL, ModelTier.PRO);
+        when(availability.rejected(any(), eq(PERSONAL))).thenReturn(true);
+
+        assertThat(service.resolveAutomatic(USER, null, agent, null).category()).isNull();
+        assertThat(service.ownerDetachedChoice(USER, agent).category()).isNull();
+    }
+
+
+    @Test
     @DisplayName("공용 범주로 돈 부모가 맡긴 실행은 사용자 기본 범주가 있어도 공용으로 남고, 채점 실행도 공용이다")
     void sharedParentAndEvaluationStayShared() {
         use(CategoryUse.USABLE);
