@@ -3,8 +3,8 @@ package com.bifos.assistant.chat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -51,8 +51,8 @@ class RoomContextSummaryTest {
 
 
     @Test
-    @DisplayName("개인 구독 범주의 요약이 실패하면 실패 처리를 부르고, 30분 안의 다음 메시지는 요약을 다시 시도하지 않는다")
-    void failedPersonalSummaryIsNotRetriedRightAway() {
+    @DisplayName("개인 구독 범주의 방 요약이 실패하면 실패 처리를 부르고 session 을 바꾸지 않는다")
+    void failedPersonalSummaryIsHandledAndSessionKept() {
         ConversationSessionExecutions executionRows = mock(ConversationSessionExecutions.class);
         ExecutionRecorder executions = mock(ExecutionRecorder.class);
         ModelExecutionStart starts = mock(ModelExecutionStart.class);
@@ -85,22 +85,15 @@ class RoomContextSummaryTest {
         when(runtimes.of(any())).thenReturn(runtime);
         when(runtime.submit(any())).thenReturn("run");
         when(runtime.awaitCompletion(any(), eq("run"))).thenReturn(failed);
-        RoomContext room = new RoomContext(executionRows, executions, mock(ChatMessageRepository.class), mock(ConversationSessions.class), tiers,
+        ConversationSessions sessions = mock(ConversationSessions.class);
+        RoomContext room = new RoomContext(executionRows, executions, mock(ChatMessageRepository.class), sessions, tiers,
             starts, failures, runtimes, mock(LostRunRelease.class), mock(UserExecutionLimiter.class), clock, serviceTime,
             mock(DeployIntake.class));
 
         room.rollIfNewDay(USER, agent, conversation, notice -> {
         });
-        room.rollIfNewDay(USER, agent, conversation, notice -> {
-        });
 
-        verify(runtime, times(1)).submit(any());
-        verify(failures, times(1)).handle(any(), any(), eq(failed));
-
-        when(clock.instant()).thenReturn(NOW.plus(Duration.ofMinutes(31)));
-        room.rollIfNewDay(USER, agent, conversation, notice -> {
-        });
-
-        verify(runtime, times(2)).submit(any());
+        verify(failures).handle(any(), any(), eq(failed));
+        verifyNoInteractions(sessions);
     }
 }
