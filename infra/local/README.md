@@ -10,7 +10,7 @@
 
 1. 메인 체크아웃 root 에 `.env.local` 을 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
 2. 저장소 root 에서 `node infra/local/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.
-3. Codex 계정을 연결한다(아래 "모델 계정"). 연결한 뒤 `up` 을 한 번 더 돌린다.
+3. 공용 모델 계정(Codex, Grok)을 연결한다(아래 "모델 계정"). `up` 을 다시 돌리지 않아도 된다.
 4. 회귀를 돌린다(아래 "시나리오 돌리기"). Google 로그인 없이 돈다. 화면을 쓰려면 Google 칸을 채우고 `http://localhost:47300` 에 `ASSISTANT_FIRST_ADMIN_EMAIL` 의 계정으로 들어간다.
 5. Claude 구독을 쓰려면 설정의 "AI 구독" 에 토큰을 넣고 관리자 "모델" 화면에서 Claude 범주를 켠다.
 
@@ -19,7 +19,7 @@
 | 맞추는 것 | 값 |
 | --- | --- |
 | Hermes root 설정의 `model` 절 | 운영과 같은 `openai-codex` 와 기본 모델. 새 profile 이 이 절을 물려받는다. 없으면 실행마다 "not connected to any AI provider" 로 끝난다 |
-| 그룹 모델 단계표 | 비었을 때만 Instant, Medium, High 칸을 Codex 모델 하나와 추론 강도 low, medium, high 로 채우고 기본 칸을 Medium 으로 둔다. Codex 로그인 전이면 채우지 못했다고 알리고, 로그인 뒤 `up` 을 다시 돌리면 채운다 |
+| 그룹 모델 단계표 | 비었을 때만 Instant, Medium, High 칸을 Codex 모델 하나와 추론 강도 low, medium, high 로 채우고 기본 칸을 Medium 으로 둔다. 쓸 수 있는 공용 계정이 없으면 비워 두고, 로그인하거나 한도가 풀리면 감시가 채운다(아래 "모델 계정") |
 | 브라우저 중계 서명 비밀 | Control Plane 이 뜨면 관리자 API 로 상태를 확인하고 비었을 때만 만든다. 이미 연결한 브라우저가 쓰는 값은 유지한다 |
 | 기본 도구 | 실행 공간 정책을 설치하고 Control Plane 의 기본 도구 재시도를 켠다. 기동 점검은 이미 켜진 실행 공간 도구를 현재 정책으로 다시 저장한다. 슬롯의 첫 전체 `up` 은 기존 로컬 에이전트에서 빠진 셸 기본 도구도 한 번 복구한다 |
 
@@ -178,7 +178,7 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
 
 ## 모델 계정
 
-운영과 같은 길로 넣는다. Hermes 컨테이너 환경에 모델 자격 증명(`ANTHROPIC_*`, `CLAUDE_*`)을 두지 않고, 다른 곳의 로그인 파일을 복사하거나 붙이지 않는다.
+운영과 같은 길로 넣는다. Hermes 컨테이너 환경에 모델 자격 증명(`ANTHROPIC_*`, `CLAUDE_*`)을 두지 않고, 다른 곳의 로그인 파일을 복사하거나 붙이지 않는다. 예외는 아래 "Claude 구독 토큰을 나눠 쓰는 예외" 하나다.
 운영 저장소에만 있는 조정(운영 이미지의 기능 목록, 부팅 패치, 운영 전용 plugin)은 넣지 않았다. 그 차이로 운영과 다르게 도는 것이 보이면 운영 저장소에 확인한다.
 
 - Codex(가족 공용): Hermes root 의 공용 provider `openai-codex` 에 기기 코드로 한 번 로그인한다. 로그인 파일(`auth.json`)과 잠금 파일(`auth.lock`)은 기본 슬롯 Hermes 집 아래 공용 폴더 `codex-auth/` 에 한 벌만 있고, 모든 슬롯 Hermes 집의 같은 이름 파일은 `codex-auth/` 를 가리키는 상대 링크다. 다른 슬롯의 compose 는 그 폴더만 자기 Hermes 집의 같은 자리에 붙인다. 기본 슬롯은 Hermes 집을 통째로 붙이므로 이 마운트가 없는 옛 브랜치의 compose 로 Hermes 를 다시 만들어도 링크가 풀린다. 파일을 복사하면 한쪽이 갱신 토큰을 바꿀 때 다른 쪽이 끊긴다. 링크로 한 파일을 쓰면 Hermes 가 링크를 따라 원래 자리에 저장하고, 같은 `auth.lock` 의 잠금으로 컨테이너끼리 갱신이 줄을 선다(2026-12-15 실측: 한 컨테이너가 잠근 동안 다른 컨테이너는 기다렸다가 잡았고, 저장 뒤에도 링크가 남았다).
@@ -189,7 +189,52 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
   node infra/local/local-stack.ts login codex
   ```
 
-- Claude 구독(사용자마다): 맥에서 `claude setup-token` 으로 로컬용 토큰을 새로 만들어 로컬 web 설정의 "AI 구독" 에 넣는다. Control Plane 이 그 사용자의 비공개 에이전트 profile 에 넣는다([Claude 구독](../../docs/features/admin/claude-subscription/README.md)).
+- Grok(공용, Codex 한도 때 쓴다): Codex 와 같은 자리에 기기 코드로 한 번 로그인한다. 같은 `auth.json` 에 들어가 모든 슬롯이 함께 쓴다. 맥의 Grok CLI 로그인은 복사하지 않는다.
+
+  ```bash
+  node infra/local/local-stack.ts login grok
+  ```
+
+- Claude 구독(사용자마다): 맥에서 `claude setup-token` 으로 로컬용 토큰을 새로 만들어 기본 슬롯 web 설정의 "AI 구독" 에 넣는다. 한 번도 정하지 않은 Claude 범주는 감시가 켠다. Control Plane 이 그 사용자의 비공개 에이전트 profile 에 넣는다([Claude 구독](../../docs/features/admin/claude-subscription/README.md)).
+
+### 한도에 걸리면 다른 provider 로 바꾼다
+
+**이 전환은 로컬 슬롯에만 있다.** 운영 제품은 한도에 걸려도 다른 과금 경로로 넘어가지 않는다([Claude 구독](../../docs/features/admin/claude-subscription/README.md)). Control Plane 과 Hermes 묶음은 이 전환을 모른다.
+
+`up` 이 슬롯마다 감시 프로세스 하나를 띄운다. 감시는 15초마다 공용 `auth.json` 에서 Hermes 가 적은 한도 기록과 풀리는 시각을 읽는다. 모델을 부르거나 사람에게 묻지 않는다.
+
+| 상황 | 하는 일 |
+| --- | --- |
+| 쓰던 provider 가 한도에 걸림 | 로그인이 있고 한도가 남은 다음 provider 로 바꾼다. 차례와 모델은 [`provider-route.ts`](provider-route.ts) 의 `LOCAL_PROVIDERS` 가 갖는다 |
+| 한도가 풀림 | 바꾸기 전 모델로 되돌린다. 그 사이 사람이 고친 값은 두고, 이 전환이 쓴 값만 되돌린다 |
+| 쓸 수 있는 provider 가 없음 | 아무것도 바꾸지 않고 어느 `login` 을 돌려야 하는지 알린다 |
+
+| 모델을 부르는 길 | 모델을 정하는 곳 | 전환 |
+| --- | --- | --- |
+| 대화, 로그인 화면과 답 중 글의 판단 실행, 평가 사용자 실행 | 그룹 모델 단계표 | 바꾼다 |
+| 모델을 정하지 않은 실행, 제목과 압축 같은 보조 호출 | Hermes root 와 profile 설정의 `model` 절 | 바꾼다. 새 profile 은 root 의 값을 물려받는다 |
+| `local-regress.ts --provider` 로 고정한 실행 | 명령 인자 | 바꾸지 않는다. 그 provider 를 쓸 수 없으면 돌기 전에 멈춘다 |
+| Claude 를 고른 대화 | 그 사용자의 구독 | 바꾸지 않는다 |
+
+#### Claude 구독 토큰을 나눠 쓰는 예외
+
+공용 계정이 모두 막히고 사용자가 기본 슬롯에 넣은 Claude 토큰이 있으면, 로컬의 판단 실행과 품질 평가도 그 구독으로 돈다(사용자 결정 2026-12-20). 기본 모델은 Sonnet 5.5 다.
+제품은 개인 구독을 본인 대화에만 쓰고 공용 모델에서 뺀다. 그대로 두면 Codex 한도 동안 로컬 실제 검증의 대부분인 판단과 평가가 멈추고, Google 로그인이 안 되는 다른 슬롯에는 토큰을 넣을 화면도 없다. 그래서 이 맥의 로컬 슬롯 안에서만 예외로 한다.
+
+- 감시가 기본 슬롯의 `local-admin` profile 에서 토큰을 읽어, 각 슬롯의 관리자와 평가 사용자에게는 "AI 구독" API 로, 주인이 없는 판정 전용 profile 에는 대시보드 plugin 경로로 넣는다. 갱신 토큰이 없는 값이라 나눠 써도 한쪽이 다른 쪽을 끊지 않는다.
+- 공용 단계에는 개인 구독을 저장할 수 없으므로 단계표를 비우고 Hermes 설정의 기본 모델을 Claude 로 바꾼다. 공용 계정이 풀리면 단계, 강도, 기본 모델을 모두 되돌린다.
+- 토큰을 받지 못한 에이전트는 Claude 로 바꾸지 않는다. 제품이 비공개 에이전트에만 토큰을 넣으므로, 그룹 공개 에이전트는 공용 계정이 풀릴 때까지 한도 오류로 실패한다.
+- 토큰 값은 로그, 명령 인자, 상태 파일에 남기지 않는다. 상태 파일에는 값의 해시만 둔다.
+- 기본 슬롯 web 에서 토큰을 지우면 나눠 넣은 것도 다음 주기에 지운다. 기본 슬롯을 `reset-db` 하면 토큰도 지워지므로 다시 넣는다.
+- worker 의 검증과 평가가 사용자의 Claude 한도를 함께 쓴다.
+
+- 지금 쓰는 provider 와 모델, 한도가 풀리는 시각은 `local-stack.ts status` 가 보인다. 바꿀 때마다 데이터 자리의 `logs/provider-route.log` 에 한 줄을 남긴다.
+- 넘어가거나 되돌릴 모델이 Hermes 의 모델 목록에 없으면 Control Plane 이 단계표 저장을 거절한다. 그때는 단계를 비워 Hermes 설정의 기본 모델로 돌고, 10분마다 다시 저장해 본다.
+- 한도를 처음 만난 실행은 실패한다. Hermes 가 그 실패로 한도를 적기 때문이다. 다음 주기부터 새 실행이 다른 provider 로 돈다.
+- `down`, `reset-db`, `remove` 는 감시를 끝낸다. 맥을 다시 켜 감시가 멈췄으면 `up` 이나 회귀 실행이 다시 띄우고, `status` 는 멈춘 것을 알린다.
+- 검증 기록에는 실행이 실제로 쓴 모델을 적는다. 회귀 보고서의 모델 칸이 그 값이다.
+- Claude 구독의 한도는 미리 알 수 없다. Hermes 가 공용 로그인 파일에 적지 않는다. Claude 까지 한도가 차면 실행이 실패하고, 전환은 Codex 나 Grok 이 풀릴 때 일어난다.
+- Hermes 의 `fallback_providers` 는 쓰지 않는다. 한도가 아닌 실패까지 다른 모델로 넘겨 결함을 가리고, 판정 전용 profile 은 이 칸이 비어야 준비된 것으로 친다.
 
 서비스(네이버, 쿠팡, Gmail 등)는 로컬 web 에서 사람이 직접 로그인하고 연결한다. 저장한 로그인은 그 뒤 사람 없이 쓰인다. 운영자 값(`operator_env`)이 필요한 플러그인은 로컬 목록에 넣지 않는다.
 결제 비밀번호 입력과 최종 결제 승인은 어떤 경우에도 자동으로 하지 않는다.
@@ -206,7 +251,7 @@ node scripts/dev/local-regress.ts --provider openai-codex --model <모델 id>   
 node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 없이 도는 시나리오 전체를 돌린다(launchd)
 ```
 
-시나리오는 품질 평가 API(`/api/v1/admin/quality/evals`)로 평가 전용 사용자에게 돌린다. 평가 사용자에게는 개인 Claude 구독 토큰과 사람이 저장한 로그인이 없다. 그래서 회귀는 공용 Codex 나 `--provider`, `--model` 로 고정한 모델로 돈다.
+시나리오는 품질 평가 API(`/api/v1/admin/quality/evals`)로 평가 전용 사용자에게 돌린다. 평가 사용자에게는 사람이 저장한 로그인이 없다. 회귀는 공용 모델 계정(Codex, 한도에 걸리면 Grok), 그것도 막히면 나눠 받은 Claude 구독(위 "모델 계정")이나 `--provider`, `--model` 로 고정한 모델로 돈다.
 사람 계정 칸(`human` 이 참인 시나리오)은 `--with-human` 일 때 로그인한 관리자 본인 계정으로 돈다. 실행기가 문항의 차례 글을 대화로 보내고, 사람 단계에서 멈춰 사람이 로컬 web 에서 카드와 로그인을 마치기를 기다린 뒤, 본인 대화 판정 API(`/api/v1/admin/quality/self-judge`, 로컬 스택만 켬)로 판정한다. 본인 계정의 대화와 데이터는 지우거나 되돌리지 않는다. 이 칸은 모델 사용량을 결과에 남기지 않는다. 판정 규칙은 [품질 묶음](../../docs/features/admin/agent-quality/design.md) 의 "묶음 파일" 과 "판정" 을 그대로 쓴다.
 결과는 `~/.local/share/fos-assistant/regress/<시각>/` 에 `result.json` 과 `report.md` 로 남는다. 칸마다 가장 최근 결과와 비교해 새로 실패한 칸을 맨 위에 보이고, 칸마다 모델, 모델 호출 수, 도구 호출 수, 입력과 출력 토큰, 걸린 시간을 적는다. 답 본문과 토큰은 남기지 않는다.
 밤 실행에서 새 실패가 나오거나 실행 자체가 돌지 못하면(스택이 꺼짐, `up` 실패) 원래 checkout 의 `.orch/local-regress/` 에 알림 파일을 쓴다.
