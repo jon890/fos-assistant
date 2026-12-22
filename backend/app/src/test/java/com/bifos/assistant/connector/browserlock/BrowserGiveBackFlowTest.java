@@ -7,10 +7,8 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserAgentTabs;
-import com.bifos.assistant.browser.application.BrowserCurrentScreen;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.application.BrowserUsage;
-import com.bifos.assistant.browser.application.FakeCdp;
 import com.bifos.assistant.browser.application.FakeRemoteScreen;
 import com.bifos.assistant.browser.application.RecordingScreenSink;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
@@ -91,9 +89,6 @@ class BrowserGiveBackFlowTest {
     BrowserOwnership owners;
 
     @Autowired
-    BrowserCurrentScreen current;
-
-    @Autowired
     LiveProperties<BrowserProperties> properties;
 
     @Autowired
@@ -170,7 +165,7 @@ class BrowserGiveBackFlowTest {
         FakeRemoteScreen remote = new FakeRemoteScreen();
         remote.autoAck = false;
         try (var screens = new BrowserScreens(remote, new VirtualThreadBackgroundTasks(), new BrowserUsage(),
-            new BrowserAgentTabs(new FakeCdp(), clock), owners, properties, current)) {
+            new BrowserAgentTabs(), owners, properties)) {
             screens.open(browserId, owner.id(), new Target("test", URI.create("http://browser.test")), null, new RecordingScreenSink());
             assertThat(owners.owner(owner.id())).isEqualTo(BrowserOwner.HUMAN);
             var click = new BrowserScreenInput(Kind.MOUSE, "up", 1, 1, 0, null, null, null, 0, 0);

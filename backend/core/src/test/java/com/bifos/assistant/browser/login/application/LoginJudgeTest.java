@@ -63,6 +63,19 @@ class LoginJudgeTest {
 
 
     @Test
+    @DisplayName("사용 가능한 자체 로그인 저장값이 있으면 모델에 그 사실만 알린다")
+    void savedSiteLoginInContext() {
+        LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, null, List.of());
+
+        judge(null).judge(ask.withSavedSiteLogin(true).withRememberedAccount(null), SCREEN);
+        judge(null).judge(ask, SCREEN);
+
+        assertThat(runs.getFirst().input()).contains("\"savedSiteLogin\":true");
+        assertThat(runs.getLast().input()).doesNotContain("savedSiteLogin");
+    }
+
+
+    @Test
     @DisplayName("기억한 간편 로그인 글이 있으면 판단 맥락에 넣는다")
     void rememberedLabelInContext() {
         LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, "카카오로 로그인", List.of());

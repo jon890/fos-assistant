@@ -28,4 +28,28 @@ class LoginSitesTest {
         assertThat(LoginSites.siteOfName("모르는 곳")).isEmpty();
         assertThat(LoginSites.siteOfName(null)).isEmpty();
     }
+
+
+    @Test
+    @DisplayName("이름표의 서비스 도메인(wanted.co.kr)으로 물어도 등록 도메인(wanted.jobs)과 같은 이름이고, 두 도메인은 어느 쪽으로 물어도 같은 서비스다")
+    void namesServiceDomain() {
+        assertThat(LoginSites.name("wanted.jobs")).isEqualTo("원티드");
+        assertThat(LoginSites.name("wanted.co.kr")).isEqualTo("원티드");
+        assertThat(LoginSites.serviceDomains("wanted.co.kr")).containsExactly("wanted.jobs", "wanted.co.kr");
+        assertThat(LoginSites.cookieDomain("wanted.co.kr", "id.wanted.jobs")).as("표시를 위해 쿠키 삭제 범위를 넓히지 않는다").isFalse();
+        assertThat(LoginSites.cookieDomain("wanted.jobs", "www.wanted.co.kr")).isTrue();
+        assertThat(LoginSites.serviceDomains("example.org")).containsExactly("example.org");
+    }
+
+
+    @Test
+    @DisplayName("값을 넣을 줄은 호스트가 든 서비스 도메인이고, 그 서비스 밖의 호스트(간편 로그인 제공자 등)는 줄이 없다")
+    void picksServiceSiteOfHost() {
+        assertThat(LoginSites.serviceSite("wanted.co.kr", "id.wanted.jobs")).contains("wanted.jobs");
+        assertThat(LoginSites.serviceSite("wanted.jobs", "www.wanted.co.kr")).contains("wanted.co.kr");
+        assertThat(LoginSites.serviceSite("shop-example.com", "login.shop-example.com")).contains("shop-example.com");
+        assertThat(LoginSites.serviceSite("shop-example.com", "accounts.google.com")).isEmpty();
+        assertThat(LoginSites.serviceSite("wanted.jobs", "wanted.co.kr.evil-example.com")).isEmpty();
+        assertThat(LoginSites.serviceSite("", "accounts.google.com")).isEmpty();
+    }
 }

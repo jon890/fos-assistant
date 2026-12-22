@@ -16,7 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 가격표를 받아 홈서버 스크립트와 같은 기준으로 검사하는지 본다. 바깥 네트워크 없이 이 JVM 안의 HTTP 서버에서 받는다.
+ * 가격표를 받아 운영 스크립트와 같은 기준으로 검사하는지 본다. 바깥 네트워크 없이 이 JVM 안의 HTTP 서버에서 받는다.
  */
 class ModelsDevCatalogDownloaderTest {
 

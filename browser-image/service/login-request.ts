@@ -143,9 +143,7 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
   requireLogin(domain(r.site) && domain(r.host) && sameSite(r.host, r.site));
   allowed("https://" + r.host, r);
   if (op === "login.read") return;
-  if (
-    ["login.open", "login.reopen", "login.check", "login.resume"].includes(op)
-  ) {
+  if (["login.open", "login.reopen", "login.resume"].includes(op)) {
     requireLogin(typeof r.url === "string" && allowed(r.url, r) === r.host);
     if (op === "login.open")
       requireLogin(

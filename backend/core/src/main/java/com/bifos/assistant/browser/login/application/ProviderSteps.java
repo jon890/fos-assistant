@@ -283,6 +283,12 @@ public class ProviderSteps {
             if (awaitsPressed(entry, tab, shown.get(), status, pressedSince)) {
                 continue;
             }
+            if (LoginJudging.pressedStale(entry, tab.tab(), shown.get())) {
+                // 사람이 방금 고른 계정이나 동의 단추의 화면이 아직 넘어가지 않았다. 그 화면의 단계로 끝내지 않고 바뀐 화면을 다시 판단한다
+                entry.judges.again(LoginJudging.printOf(entry, shown.get().digest()));
+                sleep(timing.stable());
+                continue;
+            }
             if (provider && judgment.login() && judgment.stage() == JudgeStage.APPROVAL) {
                 judging.keep(entry, tab.tab(), shown.get());
             }
@@ -327,6 +333,10 @@ public class ProviderSteps {
      * 판단이 본 화면의 서비스로 간편 로그인의 돌아온 탭을 정한다. 제공자 화면이면 돌아온 탭을 비우고, 계정 단계를 거친 뒤 원래 사이트 화면을 처음 봤으면 그 탭을
      * 돌아온 탭으로 둔다. 누르기 전 로그인 탭 화면은 돌아온 것이 아니다. 돌아온 탭을 새로 정했으면 참이고, 부르는 쪽이 돌아온 화면 물음으로 다시 판단한다.
      * 카드 읽기의 판단({@link LoginJudging})도 부른다.
+     *
+     * <p>돌아온 뒤에는 그 탭이 값을 넣는 탭이다({@link LoginEntry#working()}). 값을 넣고 저장할 줄은 돌아온 화면의 호스트가 든 원래 사이트의 서비스
+     * 도메인이고({@link LoginSites#serviceSite}), 돌아온 탭이 그 서비스 안의 다른 호스트로 옮겨 가면 줄과 호스트를 따라 바꾼다. 판단이 계정 사이트
+     * 주소의 화면을 원래 사이트라고 잘못 답하면 돌아온 것으로 보지 않는다. 그 밖의 주소면 줄은 원래 사이트로 남아 값 넣기의 경계가 다른 사이트로 거절한다.
      */
     static boolean seen(LoginEntry entry, String tab, JudgeSlot.Result result, BrowserLoginDriver driver) {
         ProviderStage stage = entry.provider;
@@ -337,20 +347,39 @@ public class ProviderSteps {
         LoginJudgment.Service service = judgment.flow().service();
         if (service == LoginJudgment.Service.PROVIDER) {
             stage.returned = null;
+            stage.returnedSite = null;
+            entry.refreshWatch.run();
             return false;
         }
-        if (service != LoginJudgment.Service.SITE || (stage.returned != null && stage.returned.tab().equals(tab)) || (stage.account == null
-            && !stage.accountStep) || (tab.equals(entry.tab.tab()) && result.digest().timeOrigin() == stage.pressOrigin)) {
+        if (service != LoginJudgment.Service.SITE || (stage.account == null && !stage.accountStep)
+            || (tab.equals(entry.tab.tab()) && result.digest().timeOrigin() == stage.pressOrigin)) {
             return false;
         }
-        LoginTab returned = tab.equals(entry.tab.tab()) ? entry.tab : stage.account != null && stage.account.tab().equals(tab)
-            ? new LoginTab(stage.account.tab(), result.digest().host(), stage.account.release(), stage.account.startUrl(), stage.account.stuckTab(),
-                stage.account.workUrl())
-            : new LoginTab(tab, result.digest().host(), () -> {
+        String host = result.digest().host();
+        if (stage.accountSite != null && LoginSites.belongs(host, stage.accountSite) && LoginSites.serviceSite(entry.site, host).isEmpty()) {
+            // 판단은 원래 사이트라고 했지만 주소는 아직 계정 사이트다. 값을 넣는 탭과 줄을 원래 사이트로 옮기지 않는다
+            return false;
+        }
+        boolean first = stage.returned == null || !stage.returned.tab().equals(tab);
+        if (first || !host.equals(stage.returned.loginHost())) {
+            stage.returned = tab.equals(entry.tab.tab()) && host.equals(entry.tab.loginHost()) ? entry.tab : new LoginTab(tab, host, () -> {
             }, null);
-        entry.providerReturned(returned, driver.progress(entry.userId, returned.loginHost(), Optional.empty(), 0, Set.of()));
-        log.info("provider login returned to site site={}", entry.site);
-        return true;
+            stage.returnedSite = LoginSites.serviceSite(entry.site, host).orElse(entry.site);
+            entry.refreshWatch.run();
+        }
+        if (first) {
+            if (driver != null) {
+                entry.providerReturned(stage.returned, driver.progress(entry.userId, stage.returned.loginHost(), Optional.empty(), 0, Set.of()));
+            }
+            log.info("provider login returned to site site={} row={}", entry.site, stage.returnedSite);
+        }
+        return first;
+    }
+
+
+    /** 판단 흐름의 단위 검사가 복귀 탭만 확인할 때 쓰는 호출이다. */
+    static boolean seen(LoginEntry entry, String tab, JudgeSlot.Result result) {
+        return seen(entry, tab, result, null);
     }
 
 
@@ -368,6 +397,9 @@ public class ProviderSteps {
         // 탭 목록을 읽지 못했으면(로그인 탭도 없음) 닫혔는지 모르므로 그대로 둔다
         if (stage.returned != null && alive.contains(entry.tab.tab()) && !alive.contains(stage.returned.tab())) {
             stage.returned = picked.tab().equals(entry.tab.tab()) ? picked : null;
+            // 로그인 탭으로 옮겼으면 그 탭의 로그인 호스트가 든 줄이다. 다음 판단이 지금 화면의 호스트로 다시 맞춘다
+            stage.returnedSite = stage.returned == null ? null : LoginSites.serviceSite(entry.site, stage.returned.loginHost()).orElse(entry.site);
+            entry.refreshWatch.run();
         }
         return picked;
     }
@@ -405,6 +437,7 @@ public class ProviderSteps {
         stage.accountSite = site(url);
         stage.accountStep = true;
         stage.returned = null;
+        stage.returnedSite = null;
         entry.progress = driver.progress(entry.userId, host, Optional.empty(), 0, Set.of());
         log.info("provider login account tab site={}", stage.accountSite);
         return driver.reopen(entry.userId, stage.account);

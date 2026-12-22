@@ -1,6 +1,6 @@
 name: Publish images
 
-# main 에 들어온 commit 의 backend, web, 배포 묶음 이미지를 GHCR 에 게시한다. 홈서버는 소스 없이 이 이미지만 받아 배포한다.
+# main 에 들어온 commit 의 backend, web, 배포 묶음 이미지를 GHCR 에 게시한다. 운영 환경에는 소스 없이 이 이미지만 배포한다.
 # 태그, 게시 순서, 묶음 배치는 운영 저장소가 상수로 읽는 계약이다. 근거와 바꾸는 순서는
 # docs/adr/ADR-20261201-publish-images.md 가 갖는다. PR 에서는 게시하지 않는다.
 on:
@@ -82,7 +82,7 @@ jobs:
           sbom: false
           outputs: type=image,name=${{ env.IMAGE_PREFIX }}-web,push-by-digest=true,name-canonical=true,push=true
 
-      # 배포 묶음 디렉터리를 채운다. 커넥터 묶음은 지금 홈서버가 만들던 Dockerfile 의 bundle 단계를 그대로 빌드해 꺼낸다.
+      # 배포 묶음 디렉터리를 채운다. 커넥터 묶음은 운영 배포에 쓰던 Dockerfile 의 bundle 단계를 그대로 빌드해 꺼낸다.
       - name: 커넥터 묶음 빌드
         run: |
           mkdir -p "$RUNNER_TEMP/release-bundle"
@@ -123,7 +123,7 @@ jobs:
           WAIT_CI_MINUTES: '50'
         run: node scripts/ci/wait-ci.ts
 
-      # 출처 증명은 GitHub 의 증명 API 에 저장한다. 홈서버가 그 API 를 익명으로 읽어 저장소, 브랜치, workflow, commit 을 확인한다.
+      # 출처 증명은 GitHub 의 증명 API 에 저장한다. 배포할 때 그 API 를 익명으로 읽어 저장소, 브랜치, workflow, commit 을 확인한다.
       - name: backend 출처 증명
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -141,7 +141,7 @@ jobs:
           subject-digest: ${{ steps.bundle.outputs.digest }}
 
       # 세 증명이 모두 붙은 뒤 40자리 SHA 태그를 단다. bundle 태그를 마지막에 달아, 그 태그가 보이면
-      # 같은 SHA 의 backend 와 web 이 있고 셋 다 증명이 있다. 홈서버의 배포 계기는 bundle 태그 하나만 받는다.
+      # 같은 SHA 의 backend 와 web 이 있고 셋 다 증명이 있다. 운영 배포는 bundle 태그 하나만 받는다.
       - name: SHA 태그 달기(bundle 마지막)
         env:
           BACKEND_DIGEST: ${{ steps.backend.outputs.digest }}
@@ -153,7 +153,7 @@ jobs:
             digest="$2"
             # 원본이 하나면 기본값은 manifest list 로 감싸 digest 가 바뀐다. --prefer-index=false 로 원본 manifest 를 그대로 태그한다.
             docker buildx imagetools create --prefer-index=false --tag "$image:$GITHUB_SHA" "$image@$digest"
-            # 태그가 증명을 붙인 digest 를 그대로 가리키는지 확인한다. 다르면 홈서버의 증명 확인이 실패한다.
+            # 태그가 증명을 붙인 digest 를 그대로 가리키는지 확인한다. 다르면 배포 시 증명 확인이 실패한다.
             actual="sha256:$(docker buildx imagetools inspect --raw "$image:$GITHUB_SHA" | sha256sum | cut -d' ' -f1)"
             if [ "$actual" != "$digest" ]; then
               echo "::error::$image:$GITHUB_SHA 가 $actual 를 가리킨다. 기대한 digest 는 $digest 다"

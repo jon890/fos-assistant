@@ -40,6 +40,35 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 class EvalBundlesTest {
 
     @Test
+    @DisplayName("운영 묶음 목록과 실행 조회는 로컬 전용 문항과 로컬 문항뿐인 묶음을 제외한다")
+    void excludesLocalQuestions(@TempDir Path folder) throws IOException {
+        String local = """
+            {"id":"local-check","tag":"로컬","local":true,"turns":[{"text":"로컬"}],"expect":{"includes":["로컬"]}}
+            """;
+        Files.writeString(folder.resolve("mixed.json"), """
+            {"id":"mixed","title":"공용","localScenarios":{"sample":{"questions":["local-check"]}},
+            "questions":[{"id":"shared","tag":"공용","turns":[{"text":"공용"}],"expect":{"includes":["공용"]}},
+            {"id":"published","tag":"운영","local":false,"turns":[{"text":"운영"}],"expect":{"includes":["운영"]}},%s]}
+            """.formatted(local));
+        Path onlyLocal = folder.resolve("only-local.json");
+        String onlyLocalContents = """
+            {"id":"only-local","title":"로컬","questions":[%s]}
+            """.formatted(local);
+        Files.writeString(onlyLocal, onlyLocalContents);
+
+        var bundles = load(folder.toUri().toString());
+        assertThat(bundles.all()).extracting(EvalBundle::id).containsExactly("mixed");
+        assertThat(bundles.find("only-local")).isEmpty();
+        assertThat(bundles.find("mixed").orElseThrow().questions())
+            .extracting(EvalQuestion::id).containsExactly("shared", "published");
+
+        Files.writeString(onlyLocal, onlyLocalContents.replace("true", "\"true\""));
+        assertThatThrownBy(() -> load(folder.toUri().toString()))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("boolean local flag");
+    }
+
+
+    @Test
     @DisplayName("모의 판매처마다 주문 문항을 따로 만들고 해당 사이트 요령과 판매처 표기를 채운다")
     void expandsSyntheticStores() {
         var questions = load("classpath:quality/bundles/").find("shopping-order-by-model").orElseThrow().questions();
@@ -267,7 +296,8 @@ class EvalBundlesTest {
         // 앞 차례가 같은 도구를 쓰는 여러 차례 문항이라 마지막 차례 기대를 쓰는 묶음(맡은 에이전트의 질문, 내 파일 읽기)과
         // 마지막 차례의 끝내기를 보는 할 일 확인 카드와 작업 보드 묶음, 같은 사이트를 여러 차례 여는 로그인 유지 약관 묶음은 뺀다
         // 두 맡기기 도구 가운데 무엇을 쓸지 모델이 정하는 로그인 문항도 도구 대안을 쓴다
-        var others = bundles.all().stream().filter(bundle -> !Set.of("delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
+        // 커리어 근거 묶음도 마지막 차례의 도구 성공과 공고를 조회할 도구 대안을 본다.
+        var others = bundles.all().stream().filter(bundle -> !Set.of("career-evidence", "delegated-ask", "file-space-read", "follow-up-confirm-card", "login-keep", "purchase-flow", "work-tree").contains(bundle.id()))
             .toList();
 
         assertThat(others).isNotEmpty().allSatisfy(bundle -> assertThat(bundle.questions()).allSatisfy(question -> {
@@ -305,10 +335,35 @@ class EvalBundlesTest {
         var turns = EvalBundles.fill(question, Map.of()).orElseThrow().turns();
         assertThat(turns.getFirst().answerIfAsked()).isFalse();
         assertThat(turns.getLast().answerIfAsked()).isTrue();
-        EvalQuestion position = question(load("classpath:quality/bundles/"), "career-evidence", "position-ask-role");
-        assertThat(position.turns().getLast().answerIfAsked()).isTrue();
-        assertThat(position.expect().askResumed()).as("후속 답이 열린 질문 카드에 들어가면 같은 일의 재개를 판정한다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("비서가 공고 조건을 직접 선택 카드로 묻고 답을 받으면 공고 조회를 이어 간다")
+    void careerPositionUsesDirectAskAndReply() {
+        EvalBundles bundles = load("classpath:quality/bundles/");
+        EvalQuestion card = question(bundles, "career-evidence", "position-ask-role-card");
+        assertThat(card.expect().asks()).isTrue();
+        assertThat(card.expect().includes()).contains("<ask>");
+        assertThat(card.expect().noTools()).contains("agent_delegate", "ask_user");
+
+        EvalQuestion position = question(bundles, "career-evidence", "position-ask-role");
+        assertThat(position.turns().getLast().answerIfAsked()).isFalse();
+        assertThat(position.turns().getLast().replyTo()).isZero();
+        assertThat(position.expect().askResumed()).isFalse();
+        assertThat(position.expect().noTools()).contains("agent_delegate", "ask_user");
+        assertThat(position.expect().lastTurnToolsSucceeded()).containsExactly("web_search|web_extract|browser_page_read");
         assertThat(position.expect().includes()).as("외부 링크는 서비스 경로로 정규화하기 전 마크다운 원문에서 확인한다").contains("](https://");
+    }
+
+
+    @Test
+    @DisplayName("커리어 근거 저장은 경로 조회 외에 원문 쓰기와 새 버전 동의 뒤 실행 성공을 확인한다")
+    void careerEvidenceRequiresStorageTools() {
+        EvalBundle bundle = load("classpath:quality/bundles/").find("career-evidence").orElseThrow();
+        assertThat(expectOf(bundle, "link-evidence").lastTurnToolMinCalls()).containsEntry("terminal", 2);
+        assertThat(expectOf(bundle, "paste-evidence").toolsSucceeded()).containsExactly("write_file", "terminal");
+        assertThat(expectOf(bundle, "new-version").lastTurnToolsSucceeded()).containsExactly("terminal");
     }
 
 

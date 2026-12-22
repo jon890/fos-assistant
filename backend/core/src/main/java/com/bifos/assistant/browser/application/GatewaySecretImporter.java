@@ -39,10 +39,10 @@ public class GatewaySecretImporter implements SmartInitializingSingleton {
     /** @return 가져왔으면 참 */
     public boolean importLegacy() {
         String legacy = properties.current().gatewaySecret();
-        if (legacy == null || legacy.isBlank() || !secrets.available() || secrets.exists(BrowserGatewayTokens.SECRET_NAME)) {
+        if (legacy == null || legacy.isBlank() || !secrets.available() || secrets.exists(GatewaySecretService.SECRET_NAME)) {
             return false;
         }
-        secrets.write(BrowserGatewayTokens.SECRET_NAME, legacy, Map.of(), null);
+        secrets.write(GatewaySecretService.SECRET_NAME, legacy, Map.of(), null);
         log.info("browser gateway secret imported");
         return true;
     }

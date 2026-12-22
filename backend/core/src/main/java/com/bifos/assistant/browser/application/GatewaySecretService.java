@@ -20,6 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class GatewaySecretService {
 
+    /** 관리자 화면이 관리하는 기존 서명 비밀이다. */
+    public static final String SECRET_NAME = "browser_gateway";
+
     /** 서명 비밀의 바이트 수다. 소문자 16진수 64자가 되어 기존 32자 이상 규칙을 넉넉히 넘는다 */
     private static final int SECRET_BYTES = 32;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -31,7 +34,7 @@ public class GatewaySecretService {
     @Transactional(readOnly = true)
     public GatewaySecretStatus status() {
         boolean urlConfigured = hasText(properties.current().gatewayBaseUrl());
-        return secrets.find(BrowserGatewayTokens.SECRET_NAME)
+        return secrets.find(GatewaySecretService.SECRET_NAME)
             .map(row -> new GatewaySecretStatus(row.set(), row.prefix(), row.updatedBy(), row.updatedAt(), urlConfigured))
             .orElseGet(() -> new GatewaySecretStatus(false, null, null, null, urlConfigured));
     }
@@ -42,14 +45,14 @@ public class GatewaySecretService {
     public void regenerate(Long adminId) {
         byte[] bytes = new byte[SECRET_BYTES];
         RANDOM.nextBytes(bytes);
-        secrets.write(BrowserGatewayTokens.SECRET_NAME, HexFormat.of().formatHex(bytes), Map.of(), adminId);
+        secrets.write(GatewaySecretService.SECRET_NAME, HexFormat.of().formatHex(bytes), Map.of(), adminId);
     }
 
 
-    /** 비밀을 지워 중계를 끈다 */
+    /** 기존 관리 API로 저장한 비밀을 지운다 */
     @Transactional
     public void delete(Long adminId) {
-        secrets.clear(BrowserGatewayTokens.SECRET_NAME, adminId);
+        secrets.clear(GatewaySecretService.SECRET_NAME, adminId);
     }
 
 

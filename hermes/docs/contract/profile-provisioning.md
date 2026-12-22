@@ -187,7 +187,7 @@ plugin 로딩은 기동 때 이뤄져 plugin 변경에는 대시보드 재시작
 다른 방식은 아래 까닭으로 쓰지 않는다.
 
 - 생성 뒤 별도 `PUT /api/config` 로 template 을 쓴다: 두 번째 요청이 빠지면 넓은 도구가 남는다.
-- 안전한 profile 을 clone 한다: 원본 `.env` 에 뒤에 추가된 값까지 복사된다([ADR-018](../../../backend/docs/adr/ADR-018-사용자-추가는-홈서버-작업-없이-control-plane-이-끝까지-한다.md)).
+- 안전한 profile 을 clone 한다: 원본 `.env` 에 뒤에 추가된 값까지 복사된다([ADR-018](../../../backend/docs/adr/ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md)).
 - `pre_tool_call` 의 `{"action": "block"}`: 실행 시점에 더 막을 수는 있지만 모델에 실리는 도구 정의와 입력 비용을 줄이지 않는다.
 - managed scope: 프로세스 전체에 적용되므로 profile 별 template 을 대신하지 못한다.
 

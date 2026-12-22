@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.application.dto.LoginApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
@@ -16,7 +17,6 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.JudgeStatus;
-import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -158,6 +158,8 @@ public class BrowserLogins {
         boolean offer = entry.provider == null && entry.progress.submitted().isEmpty() && judged.form() != null;
         state = judging.card(entry, entry.judgedTab().tab(), offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(),
             entry.methodMissing) : state, false);
+        // 판단이 간편 로그인을 원래 사이트로 돌려놓았으면 원격 화면의 제출 감지도 그 탭으로 옮긴다
+        watchWorking(entry, false);
         LoginCardState card = judgedEnd(entry, state);
         // 접힌 카드를 뒤 따라가기가 정할 때도 이 길이다. 제출 요청 안의 판단과 같이 한 번만 다시 넣는다
         return unfilled(entry, card);
@@ -322,7 +324,12 @@ public class BrowserLogins {
             // 그림 답이나 인증번호만 넣는 제출이다. 앞서 넣은 아이디, 비밀번호 칸을 잊으면 제출 뒤 같은 칸이 다시 보여도 다시 넣기를 알아보지 못한다
             entry.lastFilled = filledBefore;
         }
-        Judged filled = loginFill.fill(entry, values).orElseGet(() -> driver.fill(userId, entry.working(), entry.progress, values));
+        // 값을 넣는 화면의 줄은 넣기 전에 정한다. 넣은 뒤의 고리가 간편 로그인을 원래 사이트로 돌려놓으면 값을 넣는 탭이 바뀐다
+        String filledSite = entry.workingSite();
+        String filledHost = entry.working().loginHost();
+        Judged filled = loginFill.fill(entry, values).orElseGet(() -> entry.provider != null && entry.provider.backOnSite()
+            ? driver.fill(userId, entry.working(), entry.progress, values, filledSite)
+            : driver.fill(userId, entry.working(), entry.progress, values));
         entry.shown = null;
         Judged judged = steps.afterFill(entry, filled);
         String answerKind = values.get("captcha").isPresent() ? "captcha" : values.get("answer").isPresent() ? "answer" : null;
@@ -336,7 +343,9 @@ public class BrowserLogins {
         entry.unfilled = !judged.submitted();
         if (judged.submitted()) {
             // 실제로 칸에 넣고 제출한 값만 저장 후보로 삼는다. 새로 제출했으니 앞선 승인 화면은 잊는다
-            if (hold) {
+            if (hold && credentials) {
+                // 앞서 쥔 후보가 다른 줄(간편 로그인의 계정 사이트)의 것이면 끝까지 따로 두고, 이번 값은 넣은 화면의 줄에 둔다
+                cards.holdFor(entry, filledSite, filledHost);
                 values.get("username").ifPresent(value -> entry.username = LoginEntry.replace(entry.username, value));
                 values.get("password").ifPresent(entry::usePassword);
             }
@@ -499,14 +508,10 @@ public class BrowserLogins {
                 return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, stuckTab);
             }
             entry.screenHeld = true;
-            LoginTab working = entry.working();
-            if (entry.watch == null || entry.watchTab == null || !entry.watchTab.tab().equals(working.tab())
-                || !entry.watchTab.loginHost().equals(working.loginHost())) {
-                if (entry.watch != null) {
-                    entry.watch.run();
-                }
-                entry.watch = watcher.watch(userId, working, values -> entry.capture(working, values, clock.instant()));
-                entry.watchTab = working;
+            boolean first = entry.watch == null;
+            entry.refreshWatch = () -> watchWorking(entry, false);
+            watchWorking(entry, true);
+            if (first) {
                 keepBeforeScreen(entry);
             }
             // 제출 감지는 값을 넣는 탭에 걸고, 화면은 간편 로그인이 원래 사이트로 돌아왔으면 그 사이트 탭을 보인다
@@ -514,6 +519,39 @@ public class BrowserLogins {
         } finally {
             entry.lock.unlock();
         }
+    }
+
+
+    /**
+     * 원격 화면의 제출 감지를 값을 넣는 탭({@link LoginEntry#working()})에 건다. 이미 걸었고 그 탭과 호스트가 그대로면 두고, 간편 로그인이 원래 사이트로
+     * 돌아오는 등 값을 넣는 탭이나 호스트가 바뀌었으면 앞 감지를 멈추고 다시 건다. 사람이 원격 화면에서 원래 사이트의 로그인 창에 직접 넣은 값도 받으려는
+     * 것이다. 앞 감지가 받아 둔 값은 계정 사이트가 받은 값이라 그 줄의 저장 후보로 옮긴다. 감지가 받은 값은 감지를 건 화면의 줄에 저장한다.
+     *
+     * @param open 감지를 건 적이 없어도 거는가. 원격 화면을 열 때만 참이다
+     */
+    private void watchWorking(LoginEntry entry, boolean open) {
+        if (entry.tab == null || entry.finished || (entry.watch == null && !open)) {
+            return;
+        }
+        LoginTab tab = entry.working();
+        String key = tab.tab() + "@" + tab.loginHost();
+        if (entry.watch != null && key.equals(entry.watchKey)) {
+            return;
+        }
+        if (entry.watch != null) {
+            entry.watch.run();
+            Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> cards.holdCaptured(entry, got));
+            log.info("login submit watch moved site={} row={}", entry.site, entry.workingSite());
+        }
+        String site = entry.workingSite();
+        String host = tab.loginHost();
+        if (!LoginSites.belongs(host, site)) {
+            entry.watch = () -> {
+            };
+        } else {
+            entry.watch = watcher.watch(entry.userId, tab, values -> entry.capture(values, clock.instant(), site, host));
+        }
+        entry.watchKey = key;
     }
 
 
@@ -576,7 +614,7 @@ public class BrowserLogins {
             }
             // 끝이 아니다. 받은 값은 끝 판단 뒤에만 저장한다. 틀린 값이면 버리고, 남은 인증을 마친 뒤 다시 누를 수 있게 그 밖에는 둔다
             if (status.get() == JudgeStatus.WRONG_VALUES) {
-                Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(LoginCredentials::wipe);
+                Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(LoginEntry.Captured::wipe);
             }
             entry.step = judged.step();
             // 사람이 화면을 돌려줬다. 이어 가는 단계에서는 판단이 고른 이어 가기 단추를 다시 누른다

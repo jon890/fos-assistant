@@ -16,7 +16,6 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.recovery.application.dto.RecoveredRunKind;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.runtime.application.dto.RunResult;
@@ -33,11 +32,8 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -316,18 +312,12 @@ public class RecoveredRunRecorder {
     /**
      * 답을 대화에 남기고 그 메시지 번호를 돌려준다. 그 실행의 메시지가 이미 있으면 남기지 않고 null 이다.
      *
-     * <p>대화의 마지막 유효 메시지가 답이면 그 답을 다시 생성하던 turn 이다. 다시 생성은 질문을 새로 저장하지
-     * 않기 때문이다. 그때는 앞 답을 대신한 것으로 적는다.
-     *
      * <p>{@link RecoveredAnswerGuard} 가 막는 turn(먼저 살펴보기 turn)이면 답 대신 그 알림 줄 하나를 남기고 그 번호를
      * 돌려준다. 그 답은 검사하지 않은 글이기 때문이다. 답이 비었어도 그 줄은 남긴다. 가드가 빈 글을 주면 답도 알림 줄도 남기지 않고
      * null 이다. 사용자에게 바로 알리지 않는 자동 실행 살펴보기 turn 이다.
      *
      * <p>그 밖의 turn 이 취소로 끝났고 답이 비었으면 아무것도 남기지 않고 null 이다.
      *
-     * <p>다시 생성인지는 저장된 값이 아니라 마지막 유효 메시지로 미루어 정한다. 그래서 한 대화에 {@code RUNNING}
-     * 루트 줄이 둘이면 뒤에 적는 답이 앞에 적은 답을 대신한 것으로 저장된다. 대화 하나에는 도는 turn 이 하나뿐이라
-     * 보통 생기지 않는다.
      */
     private Long saveAnswer(AgentExecution row, String answer) {
         if (messages.existsByExecutionId(row.id())) {
@@ -349,25 +339,7 @@ public class RecoveredRunRecorder {
         if (row.status() == ExecutionStatus.CANCELLED && (answer == null || answer.isBlank())) {
             return null;
         }
-        List<ChatMessage> active = activeMessages(conversationId);
-        ChatMessage last = active.isEmpty() ? null : active.getLast();
-        ChatMessage message = last != null && last.role() == MessageRole.ASSISTANT
-            ? ChatMessage.regeneratedAnswer(conversationId, answer, row.id(), last.id(), now)
-            : ChatMessage.fromAssistant(conversationId, answer, row.id(), now);
-        return messages.save(message).id();
-    }
-
-
-    /** 다른 메시지가 대신하지 않은 메시지들이다. {@code ChatService} 가 다시 생성할 답을 고르는 기준과 같다. */
-    private List<ChatMessage> activeMessages(Long conversationId) {
-        List<ChatMessage> history = messages.findByConversationIdOrderByIdAsc(conversationId);
-        Set<Long> replaced = history.stream()
-            .map(ChatMessage::replacesMessageId)
-            .filter(Objects::nonNull)
-            .collect(Collectors.toSet());
-        return history.stream()
-            .filter(message -> !replaced.contains(message.id()))
-            .toList();
+        return messages.save(ChatMessage.fromAssistant(conversationId, answer, row.id(), now)).id();
     }
 
 

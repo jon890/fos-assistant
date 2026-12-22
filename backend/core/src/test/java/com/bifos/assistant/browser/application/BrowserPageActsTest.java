@@ -51,7 +51,6 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.function.Predicate;
 import java.net.URI;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -145,8 +144,8 @@ class BrowserPageActsTest {
         });
         cdp.pages.add(new CdpTarget("T1", "신청서", URL));
         show(ELEMENTS);
-        agentTabs = new BrowserAgentTabs(cdp, Clock.systemUTC());
-        tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, cdp, agentTabs,
+        agentTabs = new BrowserAgentTabs();
+        tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, agentTabs,
             keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
             mock(BrowserStartupCookies.class), new BrowserCurrentScreen(service), mock(UserBrowserRevival.class), service);
         acts = new BrowserPageActs(tabs, cdp, service, agentTabs, holds, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,

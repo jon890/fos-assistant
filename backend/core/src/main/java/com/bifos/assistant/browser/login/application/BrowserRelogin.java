@@ -259,12 +259,18 @@ public class BrowserRelogin {
         base.taken = () -> owners.taken(userId);
         base.progress = driver.progress(userId, form.host(), Optional.empty(), 0, Set.of());
         LoginMethod known = siteRow == null ? null : siteRow.method();
+        base.savedSiteLogin = siteRow != null && siteRow.valuesUsable() && known != null && known.kind() == LoginMethod.Kind.SITE;
         if (known != null && known.kind() == LoginMethod.Kind.PROVIDER && known.userSelected() && known.providerSite() == null) {
             // 제공자 등록 도메인 없이 기억한 옛 방식이다. 판단이 같은 제공자 단추를 찾게 그 글을 맥락으로 준다(설계 DECISION41)
             base.remembered = known.label();
         }
         // 값을 풀기 전에 멈춘 탭이 로그인 화면인지 판단한다(설계 「PR8 다시 로그인과 기억한 방식」)
         Optional<JudgeSlot.Result> judged = fill.judgeNow(base, tab);
+        if (judged.map(JudgeSlot.Result::judgment).filter(found -> SavedLoginFill.needsSiteButton(base, found)
+            && !SavedLoginFill.opensSiteLogin(base, found)).isPresent() && !base.taken.getAsBoolean()) {
+            Optional<JudgeSlot.Result> first = judged;
+            judged = fill.retrySiteLogin(base, tab, Map.of("reason", "site_login_not_chosen")).or(() -> first);
+        }
         LoginJudgment judgment = judged.map(JudgeSlot.Result::judgment).orElse(null);
         if (judgment == null) {
             return Relogin.skipped(site);
@@ -291,7 +297,8 @@ public class BrowserRelogin {
             savedLogins.record(userId, site, SavedLoginEvent.FAILED, SavedLoginReason.METHOD_MISSING);
         }
         List<String> providerSites = remembered.stream().map(LoginMethod.Option::site).filter(each -> each != null).toList();
-        List<ReloginOrder.Way> ways = ReloginOrder.order(siteRow, judgment.username() != null || judgment.password() != null, remembered,
+        List<ReloginOrder.Way> ways = ReloginOrder.order(siteRow, judgment.username() != null || judgment.password() != null
+            || SavedLoginFill.opensSiteLogin(base, judgment), remembered,
             savedLogins.rows(userId, providerSites), provider -> blocked.test("https://" + provider + "/"));
         if (ways.isEmpty()) {
             if (atLoginUrl && !buttons.isEmpty()) {
@@ -363,6 +370,7 @@ public class BrowserRelogin {
         entry.taken = base.taken;
         entry.progress = base.progress;
         entry.remembered = base.remembered;
+        entry.savedSiteLogin = base.savedSiteLogin;
         entry.shown = base.shown;
         entry.shownTab = base.shownTab;
         return entry;

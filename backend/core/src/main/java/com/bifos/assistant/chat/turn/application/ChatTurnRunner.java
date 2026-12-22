@@ -371,13 +371,13 @@ public class ChatTurnRunner {
     /**
      * 대화방의 요약 단락이다. 사용자가 보낸 turn 과 예약 turn, 아침 브리핑은 날짜를 넘었으면 먼저 요약하고 새 session 으로 바꾼다.
      * 예약 turn 이나 브리핑이 그날 session 의 첫 성공이어도 요약이 Hermes 에 들어가게 단락도 붙인다(single-chat-ui 설계 DECISION6).
-     * 다시 만들기는 판정하지 않고 요약만 붙인다. 그 밖의 turn 과 대화방이 아닌 대화는 빈 글이다.
+     * 다시 시도는 판정하지 않고 요약만 붙인다. 그 밖의 turn 과 대화방이 아닌 대화는 빈 글이다.
      */
     private String roomLead(CurrentUser user, Routed routed, TurnIntent intent) {
         Conversation conversation = routed.conversation();
         boolean briefing = intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().rollsRoom();
         boolean rolls = intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.Scheduled || briefing;
-        if (!rolls && !(intent instanceof TurnIntent.Regenerate)) {
+        if (!rolls && !(intent instanceof TurnIntent.RetryQuestion)) {
             return "";
         }
         if (rolls) {
@@ -409,14 +409,14 @@ public class ChatTurnRunner {
     }
 
 
-    /** 합친 질문의 글마다 가리킨 메시지다. 새 질문은 대기 줄의 경계, 다시 생성은 저장된 질문의 경계에서 꺼낸다. 없으면 빈 목록이다. */
+    /** 합친 질문의 글마다 가리킨 메시지다. 새 질문은 대기 줄의 경계, 다시 시도는 저장된 질문의 경계에서 꺼낸다. 없으면 빈 목록이다. */
     static List<SentParts.PartReply> partRepliesOf(TurnIntent intent, String text) {
         if (intent instanceof TurnIntent.Fresh fresh && fresh.parts() != null) {
             return fresh.parts().replies(fresh.questionText() != null ? fresh.questionText() : text);
         }
-        if (intent instanceof TurnIntent.Regenerate regenerate && regenerate.question() != null
-            && regenerate.question().sentParts() != null) {
-            return regenerate.question().sentParts().replies(regenerate.question().content());
+        if (intent instanceof TurnIntent.RetryQuestion retry && retry.question() != null
+            && retry.question().sentParts() != null) {
+            return retry.question().sentParts().replies(retry.question().content());
         }
         return List.of();
     }
@@ -425,14 +425,14 @@ public class ChatTurnRunner {
     /** [이어 하기] 로 보낸 글의 브리핑 답과 항목이다. 꺼내는 자리는 {@link #partRepliesOf} 와 같다(resume-yesterday 설계 「다시 시키기(PR2)」). */
     static List<ResumeRef> resumesOf(TurnIntent intent) {
         SentParts parts = intent instanceof TurnIntent.Fresh fresh ? fresh.parts()
-            : intent instanceof TurnIntent.Regenerate regenerate && regenerate.question() != null ? regenerate.question().sentParts() : null;
+            : intent instanceof TurnIntent.RetryQuestion retry && retry.question() != null ? retry.question().sentParts() : null;
         return parts == null ? List.of() : parts.resumes();
     }
 
 
-    /** 질문과 관련된 기억을 고를 글이다. 사용자가 보낸 turn 과 그 다시 생성만 글을 넘긴다. */
+    /** 질문과 관련된 기억을 고를 글이다. 사용자가 보낸 turn 과 그 다시 시도만 글을 넘긴다. */
     static String questionOf(TurnIntent intent, String text) {
-        return intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.Regenerate ? text : null;
+        return intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.RetryQuestion ? text : null;
     }
 
 

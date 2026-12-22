@@ -59,6 +59,16 @@ class ProfileApiToolconfigTest(support.ProfileApiRouteTest):
         self.assertEqual(self.request("/api/config", "GET", token="valid"), 401)
         self.assertEqual(self.request("/api/config", "PUT", cookie=True, body=body), 200)
 
+    def test_toolset_update_without_sandbox_keeps_approval_policy(self):
+        """실행 공간 도구를 켜지 않은 profile 은 Hermes 의 기존 승인 설정을 유지한다."""
+        config_path = self.root / "owner/config.yaml"
+        config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+        config["approvals"] = {"mode": "manual", "unattended_mode": "deny"}
+        config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+
+        self.assertEqual(self.request("/api/config", "PUT", token="valid", body=self.toolset_body()), 200)
+        self.assertEqual(yaml.safe_load(config_path.read_text(encoding="utf-8"))["approvals"], config["approvals"])
+
     def test_unregistered_memory_mcp_needs_builtin_toolset(self):
         """등록되지 않은 memory MCP 는 내장 toolset 이 있어야 다룬다."""
         self.make_profile("blog")

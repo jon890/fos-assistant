@@ -43,7 +43,6 @@ public record ConnectorBindingAttempt(
     String guardProtocol,
     String guardManifestSha256,
     String vault,
-    String ownerBrowser,
     String mcpServer,
     boolean restartRequired,
     boolean checkInstallation,

@@ -162,6 +162,9 @@ public class LoginJudge {
         if (ask.blocked() != null) {
             context.put("blockedBefore", ask.blocked());
         }
+        if (ask.savedSiteLogin()) {
+            context.put("savedSiteLogin", true);
+        }
         if (ask.remembered() != null) {
             context.put("rememberedProvider", ask.remembered());
         }

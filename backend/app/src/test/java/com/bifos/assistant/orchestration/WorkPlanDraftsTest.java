@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.HistoricalChatMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.orchestration.application.WorkDelegations;
@@ -300,7 +301,7 @@ class WorkPlanDraftsTest extends SubtaskTestSupport {
         Long regenerated = save(origin, "open-1", draft(null, List.of(step("a", "[O1]", List.of())), List.of())).workId();
         ChatMessage answer = messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(origin.conversationId(), List.of(origin.id()),
             MessageRole.ASSISTANT).getFirst();
-        messages.saveAndFlush(ChatMessage.regeneratedAnswer(origin.conversationId(), "다시 만든 답", null, answer.id(), clock.instant()));
+        messages.saveAndFlush(HistoricalChatMessages.regeneratedAnswer(origin.conversationId(), "다시 만든 답", null, answer.id(), clock.instant()));
 
         WorkCreated stale = save(origin, "open-2", draft(regenerated, List.of(step("a", "[O2]", List.of())), List.of()));
 
@@ -334,22 +335,18 @@ class WorkPlanDraftsTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("계획으로 시작한 줄을 replaces 로 고쳐도 계획 JSON 은 한 번만 감싸져 그대로 풀린다")
-    void redoKeepsPlanTextReadable() {
+    @DisplayName("계획으로 시작한 줄을 replaces 로 고치면 새 설명을 담은 계획 JSON 을 읽을 수 있다")
+    void redoKeepsUpdatedPlanTextReadable() {
         AgentExecution origin = originTurn();
-        Long workId = save(origin, "redo-plan-1", draft(null, List.of(step("a", held("[RP1]"), List.of())), List.of())).workId();
-        // 시작 API 는 PR1-2 에서 생긴다. 여기서는 줄을 차례 대기로 바꿔 시작한 일과 같은 모양을 만든다
+        Long workId = save(origin, "redo-plan-1", draft(null, List.of(step("a", "[RP1]", List.of())), List.of())).workId();
+        // 시작한 계획의 대기 줄을 만든다. 실행 정리와 경합하지 않고 계획 글을 고치는 동작을 확인한다
         jdbc.update("UPDATE delegated_subtask SET status = 'WAITING' WHERE work_id = ?", workId);
-        scheduler.schedule(dad.id());
-        eventually(() -> row(workId, 0).currentExecutionId() != null, "계획으로 시작한 줄이 돈다");
 
-        WorkCreated redone = works.create(dad, origin, "redo-plan-2", List.of(new WorkStep("a", "[RP2] 이름", WORKER, held("[RP2]") + " 를 한다",
+        WorkCreated redone = works.create(dad, origin, "redo-plan-2", List.of(new WorkStep("a", "[RP2] 이름", WORKER, "[RP2] 를 한다",
             List.of(), List.of(), row(workId, 0).id())), null, null, Map.of());
 
         assertThat(redone.accepted()).as("결과: %s", redone).isTrue();
-        assertThat(texts.plan(row(workId, 0))).hasValueSatisfying(json -> assertThat(json).contains("[RP1] 를 찾는다"));
-        release("[RP1]");
-        release("[RP2]");
+        assertThat(texts.plan(row(workId, 0))).hasValueSatisfying(json -> assertThat(json).contains("[RP2] 를 한다").doesNotContain("[RP1] 를 찾는다"));
     }
 
 

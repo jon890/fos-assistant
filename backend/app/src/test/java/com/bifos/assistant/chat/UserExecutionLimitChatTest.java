@@ -326,7 +326,7 @@ class UserExecutionLimitChatTest {
 
 
     @Test
-    @DisplayName("한도에 닿으면 다시 생성도 USER_BUSY 이고 이전 답을 바꾸지 않는다")
+    @DisplayName("한도에 닿으면 다시 시도도 USER_BUSY 이고 이전 답을 바꾸지 않는다")
     void regenerateIsRejectedWithUserBusyAndKeepsPreviousAnswer() {
         Conversation third = freshRoom(dad);
         chat.send(dad, third.id(), "처음 질문", null);
@@ -334,9 +334,9 @@ class UserExecutionLimitChatTest {
         holdTwoTurns();
         List<ChatEvent> streamed = new CopyOnWriteArrayList<>();
 
-        assertUserBusy(() -> chat.regenerate(dad, third.id(), streamed::add));
+        assertUserBusy(() -> chat.retryQuestion(dad, third.id(), streamed::add));
 
-        assertThat(streamed).as("다시 생성은 started 전에 거절된다").isEmpty();
+        assertThat(streamed).as("다시 시도는 started 전에 거절된다").isEmpty();
         assertThat(contents(third)).as("셋째 대화의 메시지").containsExactlyElementsOf(before);
     }
 

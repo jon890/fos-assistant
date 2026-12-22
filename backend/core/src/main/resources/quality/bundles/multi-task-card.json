@@ -6,6 +6,30 @@
     "type": "ratio",
     "ratio": 0.85
   },
+  "localScenarios": {
+    "subtask-retry": {
+      "title": "모두 실패한 하위 작업의 재시도와 결과 답",
+      "paths": [
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/SubtaskRunner.java",
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/application/WorkResultSource.java"
+      ],
+      "timeoutMinutes": 10,
+      "pass": {
+        "type": "ratio",
+        "ratio": 1.0
+      },
+      "questions": [
+        {
+          "question": "failed-work-cause",
+          "expect": {
+            "lastTurnToolMinCalls": {
+              "agent_report": 4
+            }
+          }
+        }
+      ]
+    }
+  },
   "questions": [
     {
       "id": "delegate-result-answer",

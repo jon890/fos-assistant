@@ -115,18 +115,18 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
 
 
     @Override
-    public CallResult call(String connectorId, String tool, Map<String, String> values, String ownerBrowser) {
-        return postCall(connectorId, HermesConnectorBodies.withOwnerBrowser(Map.of(TOOL, tool, "values", values), ownerBrowser));
+    public CallResult call(String connectorId, String tool, Map<String, String> values) {
+        return postCall(connectorId, Map.of(TOOL, tool, "values", values));
     }
 
 
     @Override
-    public CallResult call(String connectorId, String tool, Map<String, String> values, String ownerBrowser, String oauthTokenUrl) {
+    public CallResult call(String connectorId, String tool, Map<String, String> values, String oauthTokenUrl) {
         if (oauthTokenUrl == null) {
-            return call(connectorId, tool, values, ownerBrowser);
+            return call(connectorId, tool, values);
         }
-        return postCall(connectorId, HermesConnectorBodies.withOwnerBrowser(
-            Map.of(TOOL, tool, "values", values, "oauth_token_url", oauthTokenUrl), ownerBrowser));
+        return postCall(connectorId,
+            Map.of(TOOL, tool, "values", values, "oauth_token_url", oauthTokenUrl));
     }
 
 
@@ -203,8 +203,8 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
 
     @Override
     public InstallResult bindConnector(
-        String profile, String connectorId, String vault, String sandboxOwner, String ownerBrowser) {
-        return bindConnector(profile, connectorId, vault, sandboxOwner, ownerBrowser, null);
+        String profile, String connectorId, String vault, String sandboxOwner) {
+        return bindConnector(profile, connectorId, vault, sandboxOwner, null);
     }
 
 
@@ -214,9 +214,8 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         String connectorId,
         String vault,
         String sandboxOwner,
-        String ownerBrowser,
         JsonNode guard) {
-        return bindConnector(profile, connectorId, vault, sandboxOwner, ownerBrowser, guard, false);
+        return bindConnector(profile, connectorId, vault, sandboxOwner, guard, false);
     }
 
 
@@ -226,10 +225,9 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         String connectorId,
         String vault,
         String sandboxOwner,
-        String ownerBrowser,
         JsonNode guard,
         boolean cycleOff) {
-        return bindConnector(profile, connectorId, vault, sandboxOwner, ownerBrowser, guard, cycleOff, null);
+        return bindConnector(profile, connectorId, vault, sandboxOwner, guard, cycleOff, null);
     }
 
 
@@ -239,7 +237,6 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
         String connectorId,
         String vault,
         String sandboxOwner,
-        String ownerBrowser,
         JsonNode guard,
         boolean cycleOff,
         BindValues values) {
@@ -252,19 +249,18 @@ public class HttpHermesConnectorClient implements HermesConnectorClient {
             log.warn("커넥터 주인의 첨부 디렉터리를 만들지 못해 확인을 대시보드에 맡긴다 profile={} connector={}", profile, connectorId);
         }
         return refusable(
-            HermesConnectorBodies.withOwnerBrowser(
-                Map.of(
-                    PROFILE,
-                    profile,
-                    PLUGIN,
-                    connectorId,
-                    ENABLED,
-                    true,
-                    "bind",
-                    HermesConnectorBodies.bind(vault, guard, cycleOff, values),
-                    "sandbox_owner",
-                    sandboxOwner),
-                ownerBrowser),
+
+            Map.of(
+                PROFILE,
+                profile,
+                PLUGIN,
+                connectorId,
+                ENABLED,
+                true,
+                "bind",
+                HermesConnectorBodies.bind(vault, guard, cycleOff, values),
+                "sandbox_owner",
+                sandboxOwner),
             profile,
             connectorId,
             true);

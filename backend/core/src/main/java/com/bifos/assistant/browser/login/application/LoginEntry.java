@@ -80,6 +80,21 @@ final class LoginEntry {
      * 단계를 마치면, 카드 값 없이 끝나도 그 줄의 확인 안 됨을 쓸 수 있음으로 바꾼다(in-chat-login 스펙 REQ39). 넣지 않았으면 null 이다. 값이 아니다.
      */
     String savedValuesSite;
+    /**
+     * 저장 후보({@link #username}, {@link #password})를 넣고 제출한 줄(등록 도메인)과 그 화면의 호스트다. 끝나면 이 줄에 저장한다. 간편 로그인의 계정
+     * 사이트일 수도, 돌아온 원래 사이트일 수도 있다. 사이트에 넣지 않은 후보(판단 전 카드로 쥔 값, 다시 받은 값)면 null 이고 로그인 사이트 줄이다. 값이 아니다.
+     */
+    String valuesSite;
+    String valuesHost;
+    /** 원래 사이트가 다시 값을 물으면 제공자 후보는 따로 보관했다가 로그인이 끝나야 저장한다. */
+    Captured providerValues;
+    /** 원격 화면의 제출 감지를 건 탭과 호스트다. 값을 넣는 탭이 바뀌면 다시 건다. 걸지 않았으면 null 이다. */
+    String watchKey;
+    /** 원격 화면을 연 뒤에는 판단이 입력 탭을 정하는 즉시 제출 감지를 옮긴다. */
+    Runnable refreshWatch = () -> {
+    };
+    /** 사람이 카드에서 누른 계정 항목이나 동의 단추다. 누른 화면이 아직 그대로인 동안의 판단을 카드로 다시 열지 않는 데 쓴다. 없으면 null 이다. */
+    Pressed humanPressed;
     /** 판단을 도는 실행 안에서 부르는가. 다시 로그인이 플러그인 호출이나 MCP 호출 안에서 부를 때 참이고, 카드가 이어받으면 거짓이다. */
     boolean child;
     /** 비서가 로그인 카드를 요청해 시작한 저장 로그인 시도인가. */
@@ -91,6 +106,8 @@ final class LoginEntry {
     BooleanSupplier taken = () -> false;
     /** 제공자 등록 도메인 없이 기억한 간편 로그인 단추의 글이다. 다시 로그인의 판단에 맥락으로 준다. 없으면 null 이다. */
     String remembered;
+    /** 자체 로그인 저장값으로 입력 화면을 찾는 중이다. */
+    boolean savedSiteLogin;
     boolean newPassword;
     volatile boolean finished;
     /** 카드가 닫혀 맵에서 빠졌다. 그 뒤에 잠금을 잡은 요청은 새 로그인 탭을 열지 않는다. */
@@ -104,8 +121,23 @@ final class LoginEntry {
      * 카드로 돌아와 값을 넣거나 단추를 누르면 풀린다.
      */
     volatile boolean screenHeld;
-    /** 제출 감지가 받은 아이디와 비밀번호다. 잠금 없이 CDP 사건 스레드가 바꾼다. */
-    final AtomicReference<LoginCredentials> captured = new AtomicReference<>();
+    /** 구독 스레드가 받은 값과 그 출처를 함께 바꾼다. */
+    final AtomicReference<Captured> captured = new AtomicReference<>();
+
+
+    record Captured(String site, String host, LoginCredentials values) {
+        void wipe() {
+            values.wipe();
+        }
+
+
+        @Override
+        public String toString() {
+            return "Captured[값 숨김]";
+        }
+    }
+
+
     /** 원격 화면으로 끝났는데 값을 받지 못해 카드가 다시 넣는 칸을 보이는 중이다. 받은 값은 사이트에 넣지 않고 저장으로 간다. */
     boolean reenter;
     /** 카드가 넣을 칸을 찾지 못한 화면(보안 키패드처럼 글자를 직접 받지 않는 칸)에서 원격 화면을 열었다. 저장할 값이 처음부터 없어 다시 넣어 달라고 하지 않는다. */
@@ -303,9 +335,12 @@ final class LoginEntry {
     }
 
 
-    /** 칸을 판정하고 값을 넣을 탭이다. 간편 로그인의 계정 로그인 탭이 있으면 그 탭, 아니면 로그인 탭이다. */
+    /**
+     * 칸을 판정하고 값을 넣을 탭이다. 간편 로그인이 계정 단계를 마치고 원래 사이트로 돌아왔으면 돌아온 탭, 계정 로그인 탭이 있으면 그 탭, 아니면 로그인
+     * 탭이다(docs/features/browser/in-chat-login/flow.md 의 「간편 로그인」).
+     */
     LoginTab working() {
-        if (provider != null && provider.returned != null) {
+        if (provider != null && provider.backOnSite()) {
             return provider.returned;
         }
         return provider != null && provider.account != null ? provider.account : tab;
@@ -315,7 +350,6 @@ final class LoginEntry {
     /**
      * 판단하고 카드의 "화면 열기" 로 보일 탭이다. 간편 로그인의 계정 단계가 끝나 원래 사이트로 돌아왔으면 그 사이트 탭, 아니면 마지막으로 고른 판단할 탭, 그것도
      * 없으면 값을 넣는 탭({@link #working()})이다.
-     * 값을 넣고 저장하는 곳은 돌아온 뒤에도 계정 로그인 탭과 계정 사이트 그대로다.
      */
     LoginTab judgedTab() {
         if (provider == null) {
@@ -325,9 +359,24 @@ final class LoginEntry {
     }
 
 
-    /** 받은 값을 저장할 사이트다. 간편 로그인이면 계정 사이트다. */
+    /**
+     * 지금 값을 넣는 화면의 줄(등록 도메인)이다. 간편 로그인의 계정 화면이면 계정 사이트이고, 원래 사이트로 돌아온 뒤면 돌아온 화면의 등록 도메인이다. 값 넣기의
+     * 경계가 이 줄 밖의 화면을 거절하므로, 계정 사이트의 값과 원래 사이트의 값이 서로의 화면에 들어가지 않는다.
+     */
     String workingSite() {
-        return provider != null && provider.account != null && provider.returned == null ? provider.accountSite : site;
+        if (provider != null && provider.backOnSite()) {
+            return provider.returnedSite != null ? provider.returnedSite : site;
+        }
+        return provider != null && provider.account != null ? provider.accountSite : site;
+    }
+
+
+    /**
+     * 저장 후보(아이디와 비밀번호)를 넣은 줄과 호스트를 적는다. 후보가 다른 줄의 것이면 참이고, 부르는 쪽이 앞 후보를 그 줄에 저장하거나 지운 뒤 새 값을
+     * 둔다. 계정 사이트 비밀번호 뒤에 원래 사이트 비밀번호를 받아도 두 값이 한 줄에 섞이지 않는다.
+     */
+    boolean valuesElsewhere(String nextSite) {
+        return valuesSite != null && !valuesSite.equals(nextSite) && (password != null || (username != null && username.length > 0));
     }
 
 
@@ -375,6 +424,18 @@ final class LoginEntry {
         @Override
         public String toString() {
             return "Pick[" + element.n() + ", 글 숨김]";
+        }
+    }
+
+    /**
+     * 사람이 카드에서 누른 화면 단추의 자리다. 탭, 문서({@code timeOrigin}), 요소 번호와 글, 누른 때({@link System#nanoTime()})다. 글은
+     * {@link #toString()} 에 내지 않는다.
+     */
+    record Pressed(String tab, double origin, int n, String label, long at) {
+
+        @Override
+        public String toString() {
+            return "Pressed[" + n + ", 글 숨김]";
         }
     }
 
@@ -568,29 +629,34 @@ final class LoginEntry {
      * 제출 감지가 보낸 값을 둔다. CDP 사건 스레드가 부른다. 아이디를 모르면 빈 바이트다. 앞서 받은 값은 지운다. 그 제출의 유지 선택이 켜져 있지 않으면 앞서 켠 사이트
      * 기록에서 그 사이트를 뺀다.
      */
-    synchronized void capture(LoginTab watched, LoginValues values, Instant now) {
+    void capture(LoginValues values, Instant now) {
+        capture(values, now, null, null);
+    }
+
+
+    /**
+     * @param site 감지를 건 화면의 줄(등록 도메인). 모르면 null 이고 저장할 때 로그인 사이트 줄이다
+     * @param host 감지를 건 화면의 호스트
+     */
+    synchronized void capture(LoginValues values, Instant now, String site, String host) {
         try {
             Optional<byte[]> password = values.get("password");
-            if (password.isPresent() && !ended && !finished && watched == working()) {
+            if (password.isPresent() && !ended && !finished
+                && (site == null || site.equals(workingSite()))
+                && (host == null || host.equals(working().loginHost()))) {
                 valuesAt = valuesAt == null ? now : valuesAt;
                 keptByScreen = values.keep().orElse(null);
                 if (!Boolean.TRUE.equals(keptByScreen)) {
                     // 사람이 유지를 끄고 냈거나 켜짐을 모르는 제출이다. 앞서 카드 제출에서 켠 기록도 이 제출로 무효다(login-keep 설계 「원격 화면」)
-                    keptSites.remove(workingSite());
+                    keptSites.remove(site != null ? site : workingSite());
                 }
                 byte[] username = values.get("username").map(byte[]::clone).orElseGet(() -> new byte[0]);
-                Optional.ofNullable(captured.getAndSet(new LoginCredentials(username, password.get().clone())))
-                    .ifPresent(LoginCredentials::wipe);
+                Optional.ofNullable(captured.getAndSet(new Captured(site, host, new LoginCredentials(username, password.get().clone()))))
+                    .ifPresent(Captured::wipe);
             }
         } finally {
             values.wipe();
         }
-    }
-
-
-    /** 진행이 보고 있는 탭의 제출 값을 둔다. */
-    synchronized void capture(LoginValues values, Instant now) {
-        capture(working(), values, now);
     }
 
 
@@ -628,7 +694,8 @@ final class LoginEntry {
 
     /** 제공자 계정에서 받은 값을 별도 저장 후보로 분리한다. 원래 사이트에 새 입력을 받기 전에는 제공자 값을 사이트에 저장하지 않는다. */
     synchronized void providerReturned(LoginTab returned, LoginForm.Progress fresh) {
-        LoginCredentials got = captured.getAndSet(null);
+        Captured capturedValues = captured.getAndSet(null);
+        LoginCredentials got = capturedValues == null ? null : capturedValues.values();
         if (got != null) {
             if (got.username().length > 0) {
                 username = replace(username, got.username());
@@ -641,6 +708,7 @@ final class LoginEntry {
             provider.accountValues = new LoginCredentials(username == null ? new byte[0] : username.clone(), password == null ? new byte[0] : password.clone());
             provider.accountSaveable = !newPassword && username != null && username.length > 0 && password != null;
         }
+        Optional.ofNullable(capturedValues).ifPresent(Captured::wipe);
         provider.savedAccountValues = savedValuesSite != null && savedValuesSite.equals(provider.accountSite);
         savedValuesSite = null;
         if (username != null) {
@@ -674,11 +742,15 @@ final class LoginEntry {
 
 
     void wipe() {
-        if (provider != null && provider.accountValues != null) {
-            provider.accountValues.wipe();
-            provider.accountValues = null;
-        }
-        Optional.ofNullable(captured.getAndSet(null)).ifPresent(LoginCredentials::wipe);
+        Optional.ofNullable(providerValues).ifPresent(Captured::wipe);
+        providerValues = null;
+        wipeCurrent();
+    }
+
+
+    /** 현재 사이트가 거부한 값만 지운다. 앞서 인증한 제공자 후보와 그 만료 시각은 유지한다. */
+    void wipeCurrent() {
+        Optional.ofNullable(captured.getAndSet(null)).ifPresent(Captured::wipe);
         for (byte[] value : new byte[][] {username, password, heldUsername, heldPassword}) {
             if (value != null) {
                 Arrays.fill(value, (byte)0);
@@ -689,6 +761,8 @@ final class LoginEntry {
         passwordFromHeld = false;
         heldUsername = null;
         heldPassword = null;
+        valuesSite = null;
+        valuesHost = null;
     }
 
 
