@@ -23,6 +23,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -44,9 +45,10 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>실행 직전의 숨김 판정은 profile 의 기본 모델까지 본다. 요청에 모델을 싣지 않는 실행도 그 모델이 그룹이
  * 숨긴 것이면 거절한다.
  *
- * <p>범주는 실행 종류로 정한다(Claude 구독 설계 DECISION15). 사용자가 보낸 turn({@link #resolve})은 대화의 범주를 읽는다. 자동
- * turn({@link #resolveAutomatic})과 대화 없는 실행({@link #detachedChoice})은 공용 범주다. 맡긴 실행({@link #resolveDelegated})은
- * 부모의 범주를 따르고 그 에이전트에서 쓸 수 없으면 공용 범주다. 판단 실행({@link #judgeChoice})은 원래 실행의 범주와 판단 단계를 따른다.
+ * <p>범주는 실행 종류로 정한다(Claude 구독 설계 DECISION15). 사용자가 보낸 turn({@link #resolve})은 대화의 범주를 읽는다. 사람 없는
+ * 실행({@link #resolveAutomatic}, {@link #ownerDetachedChoice})은 그 사용자의 기본 범주를 읽고, 기본 범주가 없거나 쓸 수 없으면 공용
+ * 범주다(2026-12-20 사용자 결정). 맡긴 실행({@link #resolveDelegated})은 부모의 범주를 따르고 그 에이전트에서 쓸 수 없으면 공용 범주다.
+ * 판단 실행({@link #judgeChoice})은 원래 실행의 범주와 판단 단계를 따른다. 품질 평가의 채점({@link #detachedChoice})은 공용 범주다.
  *
  * <p>평가가 모델을 고정한 대화({@link EvaluationModelPins})는 실행 종류와 상관없이 그 모델로 돈다.
  */
@@ -237,12 +239,26 @@ public class ModelTierService {
 
 
     /**
-     * 자동 turn(예약 작업, 아침 브리핑, 먼저 살펴보기)과 대화 밖 요약이 돌 값이다. 범주는 늘 공용이다(Claude 구독 스펙 DECISION28).
-     * 단계가 있으면 이번 turn 만 그 단계로 돌고 대화의 선택은 바꾸지 않는다(single-chat-ui 설계 DECISION27). 없으면 대화의 단계,
-     * 사용자 기본 단계, 그룹 기본 단계 차례다.
+     * 사람 없는 실행(예약 작업, 아침 브리핑, 먼저 살펴보기, 하루 정리, 비서 제안)과 대화 밖 요약이 돌 값이다. 그 사용자의 기본 범주와
+     * 단계로 돌고 대화의 선택은 읽지 않는다. 기본 범주가 없거나 지금 쓸 수 없으면 {@link #resolveShared} 다(Claude 구독 스펙 DECISION28).
+     * 예약 작업의 단계({@code tier})가 있으면 그 단계를 쓰고 대화의 선택은 바꾸지 않는다(single-chat-ui 설계 DECISION27).
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolveAutomatic(CurrentUser user, Conversation conversation, Agent agent, ModelTier tier) {
+        ResolvedModelTier pinned = pinned(user, conversation, agent);
+        if (pinned != null) {
+            return pinned;
+        }
+        return ownDefault(user, agent, tier).orElseGet(() -> resolveShared(user, conversation, agent, tier));
+    }
+
+
+    /**
+     * 공용 범주로 돌 값이다. 부모가 공용 범주로 돈 맡긴 실행도 이 값을 쓴다. 단계는 {@code tier}, 대화의 단계, 사용자 기본 단계, 그룹 기본
+     * 단계 차례다.
+     */
+    @Transactional(readOnly = true)
+    public ResolvedModelTier resolveShared(CurrentUser user, Conversation conversation, Agent agent, ModelTier tier) {
         ResolvedModelTier pinned = pinned(user, conversation, agent);
         if (pinned != null) {
             return pinned;
@@ -253,7 +269,7 @@ public class ModelTierService {
 
     /**
      * 맡긴 실행이 돌 값이다. 부모의 범주와 단계를 따르고 맡은 에이전트에서 그 범주를 쓸 수 없으면 공용 범주다(스펙 REQ18). 공용
-     * 범주의 단계는 {@link #resolveAutomatic} 과 같다. {@code parent} 가 null 이면 대화에 저장된 값, 없으면 사용자 기본을 따른다.
+     * 범주의 단계는 {@link #resolveShared} 와 같다. {@code parent} 가 null 이면 대화에 저장된 값, 없으면 사용자 기본을 따른다.
      */
     @Transactional(readOnly = true)
     public ResolvedModelTier resolveDelegated(CurrentUser user, Conversation conversation, Agent agent, CategoryChoice parent) {
@@ -271,7 +287,7 @@ public class ModelTierService {
                 return personal(setting, inherited);
             }
         }
-        return resolveAutomatic(user, conversation, agent, null);
+        return resolveShared(user, conversation, agent, null);
     }
 
 
@@ -291,7 +307,17 @@ public class ModelTierService {
 
 
     /**
-     * 대화 없이 도는 실행(추천 질문)이 보낼 값이다. 사용자 기본 칸, 그룹 기본 칸 차례로 정하고 둘 다 없으면 요청에
+     * 대화 없이 사용자 한 사람의 일을 하는 실행(추천 질문)이 보낼 값이다. 그 사용자의 기본 범주를 쓸 수 있으면 그 범주이고, 아니면
+     * {@link #detachedChoice} 다.
+     */
+    @Transactional(readOnly = true)
+    public ResolvedModelTier ownerDetachedChoice(CurrentUser user, Agent agent) {
+        return ownDefault(user, agent, null).orElseGet(() -> detachedChoice(user, agent));
+    }
+
+
+    /**
+     * 대화 없이 도는 공용 범주 실행(품질 평가 채점)이 보낼 값이다. 사용자 기본 칸, 그룹 기본 칸 차례로 정하고 둘 다 없으면 요청에
      * 모델을 싣지 않는다.
      *
      * <p>숨김은 판정하지 않는다. 실행 줄을 먼저 만든 뒤 {@link #requireRunnable(CurrentUser, Agent, ModelChoice)} 로
@@ -350,6 +376,25 @@ public class ModelTierService {
             : resolveTier(user, tier, agent, false, false);
         sharedPolicy.requireRunnable(user.groupId(), agent, resolved.choice());
         return resolved;
+    }
+
+
+    /**
+     * 사용자 기본 범주로 돌 값이다. 판단 실행과 같이 그 범주를 지금 쓸 수 있고 단계 칸이 채워져 있을 때만 준다. 기본 범주가 없으면
+     * 비어 있다. 단계는 {@code tier}, 사용자 기본 단계, 그룹 기본 단계 차례다.
+     */
+    private Optional<ResolvedModelTier> ownDefault(CurrentUser user, Agent agent, ModelTier tier) {
+        CategoryChoice own = userDefaultOf(user);
+        if (own.category() == null) {
+            return Optional.empty();
+        }
+        ModelSetting setting = settings.read(user.groupId());
+        ModelTier selected = tier != null ? tier : withGroupDefault(user, own).tier();
+        if (availability.judge(user, agent, setting, own.category()) != CategoryUse.USABLE
+            || selected != null && setting.personal().get(own.category()).tiers().get(selected.ordinal()).isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(personal(setting, new CategoryChoice(own.category(), selected)));
     }
 
 
