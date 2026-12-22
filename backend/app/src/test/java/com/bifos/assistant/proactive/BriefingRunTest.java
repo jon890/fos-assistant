@@ -443,6 +443,73 @@ class BriefingRunTest extends EventWatchTestSupport {
 
 
     @Test
+    @DisplayName("기본 비서에만 켜진 연결이 있으면 맡길 곳, 브리핑 줄, 웹 서비스가 없어도 브리핑이 돌아 Hermes 를 부른다")
+    void primaryOnlyConnectionOpensBriefing() throws InterruptedException {
+        jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", agent.id());
+        bind(primary);
+        answerWith(BRIEFING);
+
+        TaskRun finished = fire(SEVEN);
+
+        assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        assertThat(stub().received().getLast().input()).contains("code: 없음");
+    }
+
+
+    @Test
+    @DisplayName("기본 비서에 붙은 연결이 브리핑에서 꺼져 있으면 Hermes 를 부르지 않고 NO_CONNECTIONS 로 건너뛴다")
+    void primaryOnlyDisabledConnectionSkips() throws InterruptedException {
+        jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", agent.id());
+        bind(primary);
+        briefings.updateConnector(user.id(), CONNECTOR, false);
+
+        TaskRun finished = fire(SEVEN);
+
+        assertThat(finished.status()).isEqualTo(TaskRunStatus.SKIPPED);
+        assertThat(finished.reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
+        assertThat(stub().received()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 사용자가 브리핑에서 끈 서비스는 내 브리핑의 보지 않는 서비스에 들어가지 않는다")
+    void othersDisabledServiceStaysOutOfMyBriefing() throws InterruptedException {
+        var other = newUser();
+        Instant now = clock.instant();
+        ConnectorConnection connection = ConnectorConnection.pending(other.id(), "other-notes", now);
+        connection.ready(now);
+        ConnectorBinding created = ConnectorBinding.pending(newAgent(other), connections.save(connection), "other", now);
+        created.installed(false, now);
+        created.ready(now);
+        bindings.save(created);
+        briefings.updateConnector(other.id(), "other-notes", false);
+        answerWith(BRIEFING);
+
+        TaskRun finished = fire(SEVEN);
+
+        assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        assertThat(stub().received().getLast().input()).doesNotContain("other-notes", "브리핑에서 보지 않는 서비스");
+        jdbc.update("DELETE FROM agent_connector_binding WHERE connection_id IN"
+            + " (SELECT id FROM connector_connection WHERE user_id = ?)", other.id());
+        jdbc.update("DELETE FROM connector_connection WHERE user_id = ?", other.id());
+    }
+
+
+    @Test
+    @DisplayName("기본 비서와 전문 에이전트에 모두 붙은 서비스는 안내 제목에 기본 비서가 직접 읽는다고 적고 맡길 code 를 적지 않는다")
+    void serviceOnBothIsHeadedAsDirectRead() throws InterruptedException {
+        bind(primary);
+        lineTool("{\"lines\":[\"새 메모 2건\"]}");
+        answerWith(BRIEFING);
+
+        fire(SEVEN);
+
+        assertThat(stub().received().getLast().input()).contains("메모 (기본 비서가 직접 읽는다)")
+            .doesNotContain("메모 (" + agent.code());
+    }
+
+
+    @Test
     @DisplayName("기본 비서의 profile 에 판정 plugin 이 없으면 BLOCKED 로 건너뛴다")
     void missingToolGuardBlocks() throws InterruptedException {
         when(connector.readToolGuard(primary.hermesProfile())).thenReturn(false);
