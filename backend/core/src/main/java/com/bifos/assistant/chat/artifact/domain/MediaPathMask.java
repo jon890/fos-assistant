@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
  * 답 글에서 Hermes 쪽 그림 파일 경로를 가린다(ADR-20261119 / generated-image, 사용자 결정 2026-11-19).
  *
  * <p>Hermes 의 이미지 도구는 모델에게 호스트 경로를 돌려주고, 모델은 그것을 {@code MEDIA:<경로>} 나 경로 그대로 답에 적는다. fos-ctx 가
- * 그 결과를 바꾸기 전에 저장된 답과, hook 이 건너뛰어진 답에 그 경로가 남는다. 홈서버의 디렉터리 구조가 화면에 보이지 않게 내보낼 때 뺀다.
+ * 그 결과를 바꾸기 전에 저장된 답과, hook 이 건너뛰어진 답에 그 경로가 남는다. 운영 서버의 디렉터리 구조가 화면에 보이지 않게 내보낼 때 뺀다.
  * 저장된 글은 고치지 않는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)

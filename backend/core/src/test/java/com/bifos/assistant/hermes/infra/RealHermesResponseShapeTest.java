@@ -8,11 +8,10 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Pins the shape a real Hermes v0.21.0 run status returns.
+ * Hermes v0.21.0 의 실제 실행 상태 응답 형식을 검증한다.
  *
- * <p>Captured from the home server on 2026-09-17. It reports
- * neither a provider nor cached tokens, and its {@code model} is the API server's model name, which
- * defaults to the profile name.
+ * <p>2026-09-17 에 운영 환경에서 확인했다. 응답에는 공급자와 캐시 토큰 수가 없다.
+ * {@code model} 은 API 서버의 모델 이름이며, 기본값은 profile 이름이다.
  */
 class RealHermesResponseShapeTest {
 
