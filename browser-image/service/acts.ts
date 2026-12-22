@@ -384,6 +384,7 @@ export async function runAct(
         )
           expander = locateExpander(rows, step.target);
         if (!expander) refusedChanged(mismatch(rows, request.steps));
+        console.error("브라우저 조작 대상 다시 찾기 step=0 kind=expander");
       }
     }
     const click = match && locateClick(rows, step.target, match);
@@ -565,6 +566,7 @@ export function playwrightDriver(
   session: CDPSession,
   engine: string,
   purchaseAssigned = false,
+  remaining: () => number = () => STEP_TIMEOUT_MS,
 ): ActDriver {
   // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 부를 때마다 새로 만든다
   async function evaluate(expression: string) {
@@ -603,10 +605,13 @@ export function playwrightDriver(
           .catch(() => 1)) === 0
           ? "changed"
           : "failed";
-      // 선택자 엔진이 요소를 돌려주지 않았다면 어느 대조에서 걸렸는지 한 번 더 묻는다
-      const why = await evaluate(pageExpression({ ...element, op: "locate" }))
-        .then((found) => (found.ok ? "" : String(found.why)))
-        .catch(() => "unread");
+      // 선택자 엔진이 요소를 돌려주지 않았다면 어느 대조에서 걸렸는지 한 번 더 묻는다. 남은 마감이 있을 때만 묻는다
+      const why =
+        remaining() > STEP_MARGIN_MS
+          ? await evaluate(pageExpression({ ...element, op: "locate" }))
+              .then((found) => (found.ok ? "" : String(found.why)))
+              .catch(() => "unread")
+          : "";
       console.error(
         `브라우저 요소 조작 실패 intent=${intent} cause=${failureCause(error)}${why ? ` why=${why}` : ""} ms=${ms}`,
       );

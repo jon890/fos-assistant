@@ -524,32 +524,72 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     ]);
     return proof.length > 2048 ? "blocked" : type + ":" + proof;
   };
-  // 누르면 목록이나 영역을 여닫기만 하는 펼치기 요소인가. 맞으면 지금 aria-expanded 값이다. 이 값이 붙은 요소만 서비스가 번호가 밀린
-  // 뒤에도 이름이 같은 요소 가운데 몇 번째인지로 다시 찾는다. aria-expanded 는 사이트가 마음대로 붙이므로, 되돌릴 수 없는 일을 하는
-  // 이름의 요소와 다른 주소로 가는 링크는 뺀다. 안전 경계의 목록이라 낱말로 둔다
+  // 선택 목록을 여닫기만 하는 펼치기 요소인가. 맞으면 지금 aria-expanded 값이다. 이 값이 붙은 요소만 서비스가 번호가 밀린 뒤에도
+  // 이름이 같은 요소 가운데 몇 번째인지로 다시 찾는다. 아래 조건을 모두 갖춘 것만 완화한다. 속성은 사이트가 마음대로 붙이므로 이름,
+  // 둘러싼 구조, 화면도 함께 본다
   const IRREVERSIBLE =
-    /삭제|제거|해지|탈퇴|취소|담기|신청|제출|전송|보내기|\b(?:delete|remove|cancel|submit|send)\b/i;
+    /삭제|제거|해지|탈퇴|취소|담기|신청|제출|전송|보내기|환불|반품|예약|승인|동의|등록|발송|로그아웃|delete|remove|cancel|submit|send|confirm|order|unsubscribe|log\s*out/i;
+  // 구매를 맡긴 탭에서는 paymentScreen 이 주문서와 결제 화면을 치지 않으므로, 맡긴 여부와 상관없이 다시 본다
+  const orderScreen =
+    paymentScreen ||
+    paymentArea ||
+    transferArea ||
+    Array.from(document.querySelectorAll(submitSelector)).some(
+      (el) =>
+        visible(el) &&
+        /(?:결제하기|결제확정|주문확정|주문제출|paynow|placeorder|confirmpayment)$|^(?:[\d,.]+원)?결제$/i.test(
+          labelOf(el, kindOf(el)).replace(/\s/g, ""),
+        ),
+    );
+  // 보이는 글 말고도 사람과 보조 기술이 읽는 이름을 모두 모은다
+  const namesOf = (el) =>
+    [
+      el,
+      ...el.querySelectorAll("[alt],[aria-label],[title],svg title"),
+      ...(el.getAttribute("aria-labelledby") || "")
+        .split(/\s+/)
+        .map((id) => id && document.getElementById(id))
+        .filter(Boolean),
+    ].map((node) =>
+      [
+        node.textContent,
+        node.getAttribute("alt"),
+        node.getAttribute("aria-label"),
+        node.getAttribute("title"),
+      ].join(" "),
+    );
+  const CONTROLS =
+    "a[href],button,label,summary,input,select,textarea,form,[role=button],[role=link]";
   const expanderOf = (el, kind, row) => {
     const value = el.getAttribute("aria-expanded");
     if (value !== "true" && value !== "false") return null;
-    if (kind !== "button" && kind !== "link") return null;
-    if (paymentScreen || authentication) return null;
+    if (el.getAttribute("aria-haspopup") !== "listbox") return null;
+    if ((kind !== "button" && kind !== "link") || !row.label) return null;
+    if (orderScreen || authentication) return null;
     if (
-      row.human_only ||
       row.disabled ||
       row.toggle ||
-      el.form ||
       el.getAttribute("aria-disabled") === "true" ||
       el.hasAttribute("aria-pressed") ||
       ["option", "tab"].includes(roleOf(el)) ||
       protectedTarget(el)
     )
       return null;
-    const name = row.label + " " + clip(el.innerText);
+    // 폼 안이거나 다른 조작 요소와 겹쳐 있으면 누르기가 제출이나 이동이 될 수 있다
     if (
-      reserved.test(name) ||
-      PURCHASE_HINT.test(name) ||
-      IRREVERSIBLE.test(name)
+      el.form ||
+      el.parentElement?.closest(CONTROLS) ||
+      el.querySelector(CONTROLS)
+    )
+      return null;
+    const names = namesOf(el).join(" ");
+    if (
+      [names, names.replace(/\s/g, "")].some(
+        (name) =>
+          reserved.test(name) ||
+          PURCHASE_HINT.test(name) ||
+          IRREVERSIBLE.test(name),
+      )
     )
       return null;
     if (
