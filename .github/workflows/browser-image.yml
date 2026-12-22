@@ -65,7 +65,7 @@ jobs:
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
-      - name: 띄워서 확인
+      - name: 이미지를 띄워 로그인 표시 후보와 브라우저 동작 확인
         run: |
           npm ci --prefix browser-image --omit=dev --ignore-scripts
           node browser-image/scripts/probe.ts --image browser-image-probe:ci \
