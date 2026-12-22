@@ -9,8 +9,11 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
+import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
+import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
-import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
@@ -74,6 +77,8 @@ public class RoomContext {
     private final ChatMessageRepository messages;
     private final ConversationSessions sessions;
     private final ModelTierService modelTiers;
+    private final ModelExecutionStart modelExecutionStart;
+    private final PersonalRunFailures personalFailures;
     private final AgentRuntimes runtimes;
     private final LostRunRelease lostRunRelease;
     private final UserExecutionLimiter limiter;
@@ -187,7 +192,7 @@ public class RoomContext {
      * 옛 session 에 요약 요청을 보내고 답을 돌려준다. 실패하면 비어 있다.
      *
      * <p>대화 밖 실행으로 남긴다. 대화에 질문 없는 루트 실행이 생기면 그 대화에서 남긴 기억에 늘 바깥 글 표시가
-     * 붙기 때문이다(ADR-20261204 / memory-auto-save). 대화의 에이전트와 대화가 고른 단계로 돌고 범주는 늘 공용이다(Claude 구독 스펙 REQ18).
+     * 붙기 때문이다(ADR-20261204 / memory-auto-save). 대화의 에이전트로 돌고 범주와 단계는 사람 없는 실행과 같다(Claude 구독 스펙 REQ18).
      */
     private Optional<String> summarize(
         CurrentUser user, Agent agent, Conversation conversation, Optional<String> previous) {
@@ -195,19 +200,17 @@ public class RoomContext {
         String runId = null;
         boolean awaited = false;
         try {
-            ResolvedModelTier resolved;
-            RuntimeException resolveFailure = null;
+            StartedModelExecution<AgentExecution> started;
             try {
-                resolved = modelTiers.resolveAutomatic(user, conversation, agent, null);
-            } catch (RuntimeException ex) {
-                resolveFailure = ex;
-                resolved = new ResolvedModelTier(ModelChoice.defaults(), null);
+                started = modelExecutionStart.start(user, agent,
+                    current -> modelTiers.resolveAutomatic(user, conversation, current, null),
+                    (current, resolved) -> executions.startDetached(user, current, resolved.choice(), resolved.tier()));
+            } catch (ModelResolutionFailure failure) {
+                execution = executions.startDetached(user, agent, ModelChoice.defaults(), null);
+                throw failure.failure();
             }
-            ModelChoice choice = resolved.choice();
-            execution = executions.startDetached(user, agent, choice, resolved.tier());
-            if (resolveFailure != null) {
-                throw resolveFailure;
-            }
+            execution = started.execution();
+            ModelChoice choice = started.model().choice();
             RunCommand command = new RunCommand(
                 agent.runtimeTarget(),
                 previous.map(text -> SUMMARY_REQUEST + "\n\n" + PREVIOUS_TITLE + ExternalData.wrap(text)).orElse(SUMMARY_REQUEST),
@@ -228,6 +231,7 @@ public class RoomContext {
                 executions.fail(
                     execution, agent, result, choice,
                     result.succeeded() ? SUMMARY_FAILED : statusOf(result));
+                personalFailures.handle(started, agent.id(), result);
                 log.warn("대화방을 요약하지 못해 앞 맥락을 잇는다 conversationId={} status={}", conversation.id(), result.statusLabel());
                 return Optional.empty();
             }

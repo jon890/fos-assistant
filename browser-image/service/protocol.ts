@@ -113,6 +113,7 @@ export const ERROR_CODES = {
   site_refused: 403,
   site_refused_screen: 403,
   tab_crashed: 409,
+  dialog_open: 409,
   secret_visible: 409,
   too_large: 413,
 } as const;
