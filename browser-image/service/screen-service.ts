@@ -20,7 +20,7 @@ import {
 } from "./acts.ts";
 import { type EntryGuard, fetchGuard, parseEntry, runEntry } from "./entry.ts";
 import { DialogGuard, guardedDriver, type OtherTabs } from "./dialog-guard.ts";
-import type { OpenDialogs } from "./dialogs.ts";
+import { leftOpen, type OpenDialogs } from "./dialogs.ts";
 
 /** 닫기 요청 하나가 받는 창 번호의 상한이다. */
 const MAX_CLOSE = 50;
@@ -285,11 +285,12 @@ export class ScreenService {
           if (
             candidate === id ||
             protectedIds.has(candidate) ||
+            leftOpen(this.dialogs.current(candidate)) ||
             (!body.finishing && candidate === order[0])
           )
             continue;
-          await windows.cdp.close(candidate, signal);
-          remaining--;
+          if ((await windows.cdp.close(candidate, signal)) !== false)
+            remaining--;
         }
         return {};
       }
@@ -341,11 +342,11 @@ export class ScreenService {
           if (
             !tab ||
             windows.isLogin(id) ||
+            leftOpen(this.dialogs.current(id)) ||
             hashes[id] !== createHash("sha256").update(tab.url).digest("hex")
           )
             continue;
-          await windows.cdp.close(id, signal);
-          closed.add(id);
+          if ((await windows.cdp.close(id, signal)) !== false) closed.add(id);
         }
         return { closed: closed.size };
       }

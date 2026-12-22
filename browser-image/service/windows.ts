@@ -147,7 +147,8 @@ export class BrowserWindows {
     for (const entry of this.entries)
       if (entry.id === id) this.stale.add(entry);
     const signal = AbortSignal.timeout(2000);
-    await this.cdp.close(id, signal);
+    // 남긴 창은 stale 로 두어, 사람이 답한 뒤의 snapshot 이 닫는다
+    if ((await this.cdp.close(id, signal)) === false) return;
     while ((await this.cdp.pages(signal)).some((p) => p.id === id))
       await new Promise((resolve) => setTimeout(resolve, 20));
     for (const entry of this.entries)
@@ -269,7 +270,7 @@ export class BrowserWindows {
       closing.set(
         info.targetId,
         this.cdp.close(info.targetId, AbortSignal.timeout(2000)).then(
-          () => true,
+          (closed) => closed !== false,
           () => false,
         ),
       );

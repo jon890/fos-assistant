@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -317,6 +318,7 @@ test("창 목록을 다시 받아 같은 창이 새 객체로 와도 한 번만 
       kind: "alert",
       message: "점검 안내",
       urls: [],
+      framed: false,
     };
     let current: TabDialog | undefined = dialog;
     const listeners = new Set<() => void>();
@@ -380,6 +382,7 @@ test("동작이 끝나는 순간에 만난 알림창은 닫기의 답을 기다�
       kind: "alert",
       message: "점검 안내",
       urls: [],
+      framed: false,
     };
     changed();
     assert.deepEqual(guard.report(), {}, how + ": 답이 오기 전");
@@ -535,7 +538,7 @@ test("맡지 않은 탭의 창은 글 없이 떠 있다고만 알리고, 되풀�
   const listeners = new Set<() => void>();
   const show = () => {
     const message = `알림 ${++serial}`;
-    current = { id: serial, kind: "alert", message, urls: [] };
+    current = { id: serial, kind: "alert", message, urls: [], framed: false };
     for (const each of [...listeners]) each();
   };
   const dismissed: number[] = [];
@@ -834,6 +837,92 @@ test(
           const ids = (await live.tabs()).map(({ id }) => id);
           return ids.includes(other) && !ids.includes(tab);
         });
+      },
+    );
+
+    // 끼운 프레임이 띄운 창이 남은 탭을 닫으면 Chromium 156 이 통째로 죽는다(2026-12-22 실측)
+    for (const [name, frame] of [
+      ["주소 없는", "<iframe></iframe>"],
+      ["같은 사이트의", `<iframe src="/inner"></iframe>`],
+      ["다른 사이트의", `<iframe src="http://a.example.net/inner"></iframe>`],
+    ])
+      await t.test(
+        `${name} 프레임이 창을 띄운 탭은 정리와 닫기가 남기고 브라우저가 죽지 않으며, 사람이 답한 뒤에는 정리한다`,
+        async () => {
+          for (const kind of ["alert", "confirm", "prompt"] as const) {
+            const tab = await fresh();
+            const ask = name === "주소 없는" ? "frames[0]." + kind : kind;
+            const later = `<script>setTimeout(()=>${ask}('${PRIVATE}'),300)</script>`;
+            live.pages.set("/inner", later);
+            live.pages.set(
+              "/framed",
+              frame + (name === "주소 없는" ? later : ""),
+            );
+            await go("framed");
+            await live.shown(tab);
+            const other = await live.create(SHOP);
+            await until(async () => (await live.tabs()).length === 2);
+            const trimmed = await trim();
+            quick(trimmed);
+            assert.equal(trimmed.answer.ok, true, kind);
+            const { url } = (await live.tabs()).find(({ id }) => id === tab)!;
+            const closed = await timed("screen.close", {
+              tabIds: [tab],
+              urlHashes: {
+                [tab]: createHash("sha256").update(url).digest("hex"),
+              },
+            });
+            assert.deepEqual(closed.answer.result, { closed: 0 }, kind);
+            await pause(200);
+            const ids = (await live.tabs()).map(({ id }) => id);
+            assert.deepEqual(ids.toSorted(), [tab, other].toSorted(), kind);
+            await live.answer(tab, false);
+            await until(async () => {
+              await trim();
+              return (await live.tabs()).length === 1;
+            });
+          }
+        },
+      );
+
+    await t.test(
+      "창 정리는 confirm 과 prompt 가 뜬 탭을 남겨 사이트에 취소를 보내지 않고, alert 가 뜬 탭은 닫는다",
+      async () => {
+        for (const kind of ["confirm", "prompt", "alert"] as const) {
+          const tab = await fresh();
+          await go("");
+          // 서로 연 탭은 렌더러를 함께 써서, 창이 뜬 탭을 닫으면 창 다음 줄이 취소를 받은 것으로 이어서 돈다
+          await live.inject(tab, "window.child=window.open('/pay')");
+          const child = await until(async () =>
+            (await live.tabs()).find(({ url }) => url.endsWith("/pay")),
+          );
+          await loaded("주문서");
+          await live.inject(
+            child.id,
+            `setTimeout(()=>{opener.answer=String(${kind}('${PRIVATE}'))},0)`,
+          );
+          await live.shown(child.id);
+          const other = await live.create("http://b.example.net/");
+          await until(async () => (await live.tabs()).length === 3);
+          const trimmed = await timed(
+            "screen.trim",
+            { maxAttached: 0, guardedTabIds: [tab], finishing: true },
+            { caller: "system" },
+          );
+          quick(trimmed);
+          assert.equal(trimmed.answer.ok, true, kind);
+          await pause(200);
+          const ids = (await live.tabs()).map(({ id }) => id);
+          const left = kind === "alert" ? [tab, other] : [tab, other, child.id];
+          assert.deepEqual(ids.toSorted(), left.toSorted(), kind);
+          if (kind === "alert") continue;
+          await live.answer(child.id, true);
+          assert.equal(
+            await live.evaluate(tab, "window.answer"),
+            kind === "confirm" ? "true" : "",
+            "사람의 답만 사이트에 간다",
+          );
+        }
       },
     );
 

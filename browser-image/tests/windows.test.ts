@@ -6,7 +6,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { BrowserConnection } from "../service/connection.ts";
-import { cdpHttp, DeadlineExceeded } from "../service/operations.ts";
+import type { OpenDialogs, TabDialog } from "../service/dialogs.ts";
+import { safeClose } from "../service/dialogs.ts";
+import {
+  type CdpPage,
+  cdpHttp,
+  DeadlineExceeded,
+  trimStartup,
+} from "../service/operations.ts";
 import { BrowserWindows, WindowOrder } from "../service/windows.ts";
 
 test("원격 화면의 탭 목록은 브라우저에 붙지 못한 동안 재연결을 기다리지 않고 시간 초과를 돌려준다", async (t) => {
@@ -393,4 +400,48 @@ test("로그인 창의 자손은 다섯 단계까지 보호하고 예전 중계 
       }
     }
   }
+});
+
+test("프레임이 띄운 창이 남은 탭은 켠 직후 정리와 임시 탭 닫기도 남기고 닫은 수에 넣지 않으며, 창이 없어지면 닫는다", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "fos-framed-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const open = new Map<string, TabDialog>();
+  const ask = (id: string, kind: string, framed: boolean) =>
+    open.set(id, { id: 1, kind, message: "", urls: [], framed });
+  let pages: CdpPage[] = ["blank", "alert", "top", "leave"].map((id) => ({
+    id,
+    url: id === "blank" ? "about:blank" : "https://example.org/",
+  }));
+  const cdp = safeClose(
+    {
+      version: async () => {},
+      pages: async () => pages,
+      create: async (url) => {
+        pages.push({ id: "temp", url });
+        return pages.at(-1)!;
+      },
+      close: async (id) => {
+        pages = pages.filter((page) => page.id !== id);
+      },
+    },
+    { current: (id) => open.get(id) } as OpenDialogs,
+  );
+  const { signal } = new AbortController();
+  ask("alert", "alert", true);
+  ask("top", "confirm", false);
+  ask("leave", "beforeunload", true);
+  assert.deepEqual(await trimStartup(cdp, signal, 0), { closed: 2 });
+  assert.deepEqual(
+    pages.map(({ id }) => id),
+    ["blank", "alert"],
+  );
+
+  const windows = new BrowserWindows(cdp, new BrowserConnection(0), directory);
+  await windows.temporary("dedicated", signal);
+  ask("temp", "confirm", true);
+  await windows.closeTemporary("temp");
+  assert.ok(pages.some(({ id }) => id === "temp"));
+  open.delete("temp");
+  await windows.closeTemporary("temp");
+  assert.ok(!pages.some(({ id }) => id === "temp"));
 });

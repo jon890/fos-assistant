@@ -221,6 +221,11 @@ export class LiveBrowser {
 
   /** 서비스를 거치지 않고 창에 스크립트를 넣는다. 사이트가 스스로 창을 띄우는 상황을 만들 때 쓴다. */
   async inject(tabId: string, expression: string): Promise<void> {
+    await this.evaluate(tabId, expression);
+  }
+
+  /** 창에서 식을 실행한 값이다. */
+  async evaluate(tabId: string, expression: string): Promise<unknown> {
     const ws = new WebSocket(
       `ws://127.0.0.1:${this.cdpPort}/devtools/page/${tabId}`,
     );
@@ -233,8 +238,9 @@ export class LiveBrowser {
         params: { expression, userGesture: true },
       }),
     );
-    await answered;
+    const [{ data }] = await answered;
     ws.close();
+    return JSON.parse(data).result?.result?.value;
   }
 
   async tabs(): Promise<{ id: string; url: string }[]> {
@@ -255,7 +261,7 @@ export class LiveBrowser {
     return ((await response.json()) as { id: string }).id;
   }
 
-  /** 탭을 닫는다. 끼운 프레임이 띄운 창이 남은 탭을 닫으면 이미지의 Chromium 이 통째로 죽어(2026-12-22 실측) 창에 먼저 답한다. */
+  /** 탭을 닫는다. 끼운 프레임이 띄운 창이 남은 탭을 닫으면 이미지의 Chromium 이 통째로 죽어(2026-12-22 실측) 창에 먼저 답한다. 서비스는 그런 탭을 닫지 않고 남긴다. */
   async close(tabId: string): Promise<void> {
     await this.asPerson(tabId, (id) => this.reply(tabId, id, false), false);
     await fetch(`http://127.0.0.1:${this.cdpPort}/json/close/${tabId}`);

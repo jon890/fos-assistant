@@ -3,11 +3,20 @@ import { setTimeout as pause } from "node:timers/promises";
 import { connectBrowser, ScreenCdp } from "./stream-cdp.ts";
 import { parseKey, STREAM } from "./protocol.ts";
 import { clip } from "./targets.ts";
+import type { CdpHttp } from "./operations.ts";
 
 export type Dialog = { id: number; kind: string; message: string };
-/** 화면 동작이 보는 창이다. urls 는 창이 뜬 순간의 탭 주소와 창을 띄운 프레임의 주소이고, 닫아도 되는 사이트인지 정할 때만 쓴다. */
-export type TabDialog = Dialog & { urls: string[] };
-type OpenDialog = { view: Dialog; urls: string[]; defaultPrompt?: string };
+/**
+ * 화면 동작이 보는 창이다. urls 는 창이 뜬 순간의 탭 주소와 창을 띄운 프레임의 주소이고, 닫아도 되는 사이트인지 정할 때만 쓴다.
+ * framed 는 탭의 맨 위 문서가 아니라 끼운 프레임이 띄웠는가다.
+ */
+export type TabDialog = Dialog & { urls: string[]; framed: boolean };
+type OpenDialog = {
+  view: Dialog;
+  urls: string[];
+  framed: boolean;
+  defaultPrompt?: string;
+};
 type Frame = { parentId?: string; url: string };
 type FrameTree = { frame: Frame & { id: string }; childFrames?: FrameTree[] };
 type Selection = { tabId: string; watch: string };
@@ -177,6 +186,7 @@ export class Dialogs {
       if (method === "Page.javascriptDialogOpening") {
         this.open.set(tabId, {
           urls: openedAt(frames, top, params),
+          framed: params.frameId !== tabId,
           view: {
             id: ++this.serial,
             kind: String(params.type),
@@ -226,7 +236,11 @@ export class Dialogs {
       this.send({
         type: "open",
         tabId,
-        dialog: open && { ...open.view, urls: open.urls },
+        dialog: open && {
+          ...open.view,
+          urls: open.urls,
+          framed: open.framed,
+        },
       });
     if (this.selected?.tabId === tabId)
       this.send({
@@ -316,6 +330,31 @@ export interface OpenDialogs {
   watch(changed: () => void): () => void;
   /** alert 를 확인으로 닫는다. 시작 프로세스가 거절하면 false 다. */
   dismiss(tabId: string, dialog: Dialog): Promise<boolean>;
+}
+
+/**
+ * 이 창이 남은 탭을 닫으면 Chromium 이 통째로 죽는가.
+ * 끼운 프레임이 띄운 창은 탭과 함께 닫힐 때 이미 없어진 프레임을 찾다 죽는다(Chromium 156, 2026-12-22 실측). beforeunload 는 죽지 않는다.
+ */
+const crashesOnClose = (dialog?: TabDialog) =>
+  dialog?.framed === true && dialog.kind !== "beforeunload";
+
+/**
+ * 창 정리가 닫지 않고 남길 창인가. 죽는 창에 더해 고르는 답이 있는 창도 남긴다.
+ * 서로 연 탭은 렌더러를 함께 써서, 탭을 닫으면 사이트가 취소를 받은 것으로 이어서 돈다. 렌더러를 함께 쓰는지는 미리 알 수 없다.
+ */
+export const leftOpen = (dialog?: TabDialog) =>
+  crashesOnClose(dialog) ||
+  dialog?.kind === "confirm" ||
+  dialog?.kind === "prompt";
+
+/** 닫으면 Chromium 이 죽는 탭은 닫지 않고 false 를 준다. 탭을 닫는 모든 동작이 이것을 거친다. */
+export function safeClose(cdp: CdpHttp, dialogs: OpenDialogs): CdpHttp {
+  return {
+    ...cdp,
+    close: async (id, signal) =>
+      crashesOnClose(dialogs.current(id)) ? false : cdp.close(id, signal),
+  };
 }
 
 /** 시작 프로세스가 지켜보는 창을 받는다. 시작 프로세스 없이 뜬 서비스에서는 늘 비어 있다. */

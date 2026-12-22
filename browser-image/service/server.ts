@@ -16,7 +16,7 @@ import { Socket } from "node:net";
 import { parseArgs } from "node:util";
 import { SyntheticSessions } from "./synthetic-store.ts";
 import { BrowserConnection } from "./connection.ts";
-import { openDialogs } from "./dialogs.ts";
+import { openDialogs, safeClose } from "./dialogs.ts";
 import { BrowserWindows } from "./windows.ts";
 import { ScreenService } from "./screen-service.ts";
 import { ScreenFailure, siteHost } from "./sites.ts";
@@ -463,12 +463,13 @@ async function main(): Promise<void> {
   if (key === null) console.error("browser service started without key");
   const log = new ActionLog(values.profile);
   log.prune();
-  const cdp = cdpHttp(cdpPort);
+  const dialogs = openDialogs();
+  const cdp = safeClose(cdpHttp(cdpPort), dialogs);
   const connection = new BrowserConnection(cdpPort);
   // 열쇠를 받은 서비스만 요청을 기다리지 않고 붙는다. 열쇠 없이 뜬 서비스는 아무 요청도 받지 않으므로 Chromium 에 붙지 않는다
   if (key !== null) connection.keep();
   const windows = new BrowserWindows(cdp, connection);
-  const screen = new ScreenService(windows, undefined, openDialogs());
+  const screen = new ScreenService(windows, undefined, dialogs);
   const evaluations = new SyntheticSessions();
   const server = createService({
     evaluations,
