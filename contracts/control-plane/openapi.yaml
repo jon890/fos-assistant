@@ -1,8 +1,10 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 36.0.0
+  version: 38.0.0
   description: |
+    38.0.0 은 대화의 다시 생성 경로는 답을 받지 못한 마지막 질문의 다시 시도만 받으며 이미 답이 있으면 MESSAGE_NOT_LATEST 를 낸다.
+    37.0.0 은 브라우저 플러그인이 쓰던 내부 HTTP와 WebSocket 중계 경로를 제거한다.
     36.0.0 은 넘기기 카드의 `closedReason` 에 마친 로그인 `DONE` 과 사람이 그만둔 로그인 `STOPPED` 를 더했다. 새 선택 인자 `includeLoginResults` 가 참일 때만 이 둘을 포함해 최근 50개를 돌려주고, 닫힌 카드의 `siteName` 은 카드를 띄울 때 확인한 사이트의 이름이다.
     35.1.0 은 평가 답의 형식 참고(`FormatCheck`)에서 출처 목록 꼴(`sourceListForm`), 되풀이된 출처(`repeatedSources`), 긴 문단(`longParagraphs`) 칸을 뺐다. 지시하지 않는 형식이라 세지 않는다. 계획 카드의 `purchaseApprovalRequired` 도 뺐다. 구매 준비 계획까지 서버가 바로 시작해, 사람이 시작해야 하는 계획이 없다.
     35.0.0 은 로그인 카드 상태에 판단이 고른 화면 이름 글 `humanTitle` 과 사람이 고를 화면 단추 `choices` 를 더하고, 단추 쓰임 `LoginButtonUse` 에 이어 가기 `CONTINUE` 와 카드에 오지 않는 금지 쓰임 `PAYMENT`, `WITHDRAW`, `CONSENT`, `SECRET` 을 더했다. 더는 나오지 않는 카드 단계 `RETURNED` 를 없앴다. `NOT_LOGIN` 의 `siteMessage` 에 판단이 쓴 한 줄이 올 수 있다.

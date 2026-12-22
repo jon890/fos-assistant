@@ -7,7 +7,7 @@
 // <out>/bundle/ 은 workflow 가 커넥터 묶음 빌드(connectors/Dockerfile 의 bundle 단계)로 먼저 채운다.
 // 이 스크립트는 그 묶음이 같은 commit 으로 만들어졌는지 확인하고 나머지 자리를 채운다.
 //
-//   /hermes-bundle/            hermes/bundle.sh --keep-placeholder 의 결과. MCP 주소는 홈서버가 채운다
+//   /hermes-bundle/            hermes/bundle.sh --keep-placeholder 의 결과. MCP 주소는 배포할 때 채운다
 //   /migrations/sql/           backend/core/src/main/resources/db/migration 의 파일 그대로
 //   /migrations/java/          backend/core/src/main/java/db/migration 의 파일 그대로. 폴더가 없으면 빈 자리로 둔다
 //   /schema/data-schema.md     backend/docs/data-schema.md
@@ -97,7 +97,7 @@ function git(root: string, args: string[]) {
 /**
  * commit 의 gateway 입력 경로마다 git tree id 를 `경로=tree id` 로 이어 붙인다.
  * 작업 트리가 아니라 commit 의 내용을 읽어 같은 commit 이면 언제나 같은 값이다.
- * 홈서버는 지난 배포의 값과 다를 때만 gateway 를 다시 띄운다.
+ * 배포 시 지난 배포의 값과 다를 때만 gateway 를 다시 띄운다.
  */
 export function gatewayInputs(root: string, commit: string): string {
   if (!COMMIT.test(commit))

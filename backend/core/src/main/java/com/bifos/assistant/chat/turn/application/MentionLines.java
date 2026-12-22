@@ -42,20 +42,10 @@ class MentionLines {
     }
 
 
-    /**
-     * 다시 만들 답이나 질문이 맡김이면 거절한다. 다시 만들기는 대화의 에이전트와 session 으로 돌기 때문이다. 맡김을 다시 하려면
-     * 다시 {@code @} 로 보낸다.
-     *
-     * @param previousAnswer 다시 만들 답. 답 없는 질문을 다시 시도하면 null
-     * @throws ApiException {@code VALIDATION_FAILED}
-     */
-    void requireRegenerable(Conversation conversation, ChatMessage previousAnswer, ChatMessage question) {
-        MentionMarks mentions = marks(conversation);
-        boolean mentionAnswer = previousAnswer != null
-            && previousAnswer.executionId() != null
-            && mentions.answers().containsKey(previousAnswer.executionId());
-        if (mentionAnswer || mentions.questions().containsKey(question.id())) {
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "a delegated answer cannot be regenerated");
+    /** 맡긴 질문은 대화의 에이전트로 다시 시도할 수 없다. 다시 맡기려면 {@code @} 로 보낸다. */
+    void requireRetryable(Conversation conversation, ChatMessage question) {
+        if (marks(conversation).questions().containsKey(question.id())) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "a delegated question cannot be retried");
         }
     }
 

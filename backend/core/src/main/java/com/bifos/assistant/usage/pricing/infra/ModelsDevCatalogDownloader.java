@@ -24,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * models.dev 가격표를 받아 써도 되는 모양인지 검사한다(ADR-20261201 / pricing-sync).
  *
- * <p>받기나 검사가 하나라도 실패하면 {@link IOException} 을 던진다. 부르는 쪽은 그때 기존 파일을 그대로 둔다. 검사 기준은 홈서버
+ * <p>받기나 검사가 하나라도 실패하면 {@link IOException} 을 던진다. 부르는 쪽은 그때 기존 파일을 그대로 둔다. 검사 기준은 기존 운영
  * 스크립트가 쓰던 것과 같다. 최상위가 객체이고 provider 가 {@link #MIN_PROVIDERS} 개 이상이며, {@code openai} 의 모델 가운데 입력과
  * 출력 단가가 모두 숫자인 것이 {@link #MIN_OPENAI_PRICED_MODELS} 개 이상이어야 한다. 원천이 잠시 빈 목록이나 일부만 내려 줄 때
  * 멀쩡한 가격표를 덮지 않게 하려는 것이다.

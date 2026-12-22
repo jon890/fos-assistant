@@ -1689,23 +1689,25 @@ class ChatServiceTest {
 
 
     @Test
-    @DisplayName("다시 생성도 바꾼 입력을 보내고 그 실행에 COMMAND 이력을 남긴다")
+    @DisplayName("다시 시도도 바꾼 입력을 보내고 그 실행에 COMMAND 이력을 남긴다")
     void regenerationAlsoSendsChangedInputAndRecordsCommandHistory() {
         CurrentUser dad = member("dad@example.com", "dad");
         skillsOf("dad", true, "shopping");
-        stub().willReturnInOrder(answered("first", "첫 답"), answered("second", "새 답"));
-        ChatTurn first = chat.send(dad, null, "/shopping 이번 주", "dad");
+        stub().willReturnInOrder(new HermesRunResult("first", "session", "failed", "", null, null, "failed", TokenUsage.empty()), answered("second", "새 답"));
+        assertCode(() -> chat.send(dad, null, "/shopping 이번 주", "dad"), ErrorCode.HERMES_RUN_FAILED);
+        Long conversationId = messages.findAll().getFirst().conversationId();
+        Long firstExecutionId = executions.findAll().getFirst().id();
 
         List<ChatEvent> relayed = new ArrayList<>();
-        chat.regenerate(dad, first.conversationId(), relayed::add);
+        chat.retryQuestion(dad, conversationId, relayed::add);
 
         String expected = artifactService.agentPreamble(
-            conversations.findById(first.conversationId()).orElseThrow(), false)
+            conversations.findById(conversationId).orElseThrow(), false)
             + WorkFolderNotice.UNREADABLE + new SkillCommand("shopping", "이번 주").hermesInput();
         assertThat(stub().received()).extracting(command -> command.input()).containsExactly(expected, expected);
-        Long regenerated = relayed.getLast().executionId();
-        assertThat(regenerated).isNotEqualTo(first.executionId());
-        assertThat(skillUsesOf(regenerated)).singleElement().satisfies(use -> {
+        Long retried = relayed.getLast().executionId();
+        assertThat(retried).isNotEqualTo(firstExecutionId);
+        assertThat(skillUsesOf(retried)).singleElement().satisfies(use -> {
             assertThat(use.skillName()).isEqualTo("shopping");
             assertThat(use.source()).isEqualTo(SkillUseSource.COMMAND);
         });

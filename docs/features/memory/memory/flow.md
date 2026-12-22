@@ -250,7 +250,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - 같은 기억이 여러 turn 에 맞으면 turn 마다 다시 들어간다. 대화 기록은 turn 마다 이 구역만큼(최대 `max-chars`) 길어진다
 - 한 실행 안에서 한 기억의 상세는 한 번만 들어간다. 요약 구역(지침)의 요약 줄과 이 구역의 상세가 같은 기억을 가리킬 수 있지만 같은 글을 두 번 넣지는 않는다
 
-- 질문은 사용자가 보낸 turn(`TurnIntent.Fresh`, `TurnIntent.Regenerate`)의 글과 위임받은 실행의 작업 글이다. 예약 작업, 위임 결과 전달, 먼저 살펴보기 turn 과 그 트리 아래의 위임 실행은 질문 없이 조립한다
+- 질문은 사용자가 보낸 turn(`TurnIntent.Fresh`, `TurnIntent.RetryQuestion`)의 글과 위임받은 실행의 작업 글이다. 예약 작업, 위임 결과 전달, 먼저 살펴보기 turn 과 그 트리 아래의 위임 실행은 질문 없이 조립한다
 - 후보는 색인 후보 전체다. 요약 구역에 든 항목도 후보라 질문과 맞으면 상세가 이 구역에 든다. 키워드 순위와 의미 순위를 RRF(k=60, `assistant.memory.relevance.rrf-k`)로 합친다(`search-hybrid-v1`). 임베딩을 끄거나 질문 임베딩이 `assistant.memory.embedding.query-timeout` 안에 오지 않거나 실패하면 키워드 점수만 쓴다(`search-keyword-v1`). 어느 규칙으로 골랐는지는 선택 근거의 `selector` 에 남는다
 - 관련 있다는 판정은 키워드 쪽은 질문 토큰 가운데 그 항목에 있는 토큰의 비율이 `assistant.memory.relevance.keyword-min-coverage` 이상, 의미 쪽은 코사인이 `assistant.memory.relevance.semantic-min-similarity` 이상인 것이다. 둘 다 아니면 점수가 없다. 관련 항목이 없는 질문에는 이 구역을 싣지 않는다
 - 풀지 못한 항목은 이 구역에도 색인에도 싣지 않는다
@@ -761,6 +761,6 @@ Memory 를 바꿀 때마다 「다음 대화에서 알고 있는가」 와 「�
 | `never_loaded_items` | 미사용 항목. 기간 전에 만들었고 보관하지 않은 `ACCEPTED` 항목 가운데 기간 안에 한 번도 실리지 않은 비율 | `memory`, `execution_context_source` | 정비 루프의 보관 규칙 |
 | `proposal_outcomes` | 수락률. 제안 기록의 지금 상태별 수. 지운 항목은 따로 센다 | `memory_capture.kind`, `memory.status` | 바로 저장 판정이 너무 좁거나 넓은지 |
 | `undo_rate` | 되돌리기 비율. `CREATED`, `UPDATED` 가운데 `undone_at` 이 있는 비율 | `memory_capture` | 뒤처리 추출을 켤지 |
-| `regenerate_by_memory` | 본문 기억이 실린 답과 아닌 답의 다시 생성 비율 | `chat_message.replaces_message_id`, `execution_context_source` | 기억이 답을 돕는지. 관찰 비교다 |
+| `regenerate_by_memory` | 본문 기억이 실린 답과 아닌 답의 과거 다시 생성 비율 | `chat_message.replaces_message_id`, `execution_context_source` | 기억이 답을 돕는지. 관찰 비교다 |
 | `maintenance_applied` | 정비 작업이 규칙으로 보관한 문서 수. 동작별 | `decision_feedback_event` 의 `MAINTENANCE_APPLIED` 와 `reason_code` | 규칙이 너무 넓거나 좁은지 |
 | `context_size` | 실행당 문맥 글자 수와 빠진 항목 | 대화 루트 실행의 `context_chars`, `context_omitted_items`. `context_chars` 는 공통 답변 지침을 함께 센다 | 예산과 길이 상한 |

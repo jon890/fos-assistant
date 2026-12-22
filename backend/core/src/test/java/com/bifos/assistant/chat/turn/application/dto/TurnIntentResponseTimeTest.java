@@ -16,15 +16,13 @@ class TurnIntentResponseTimeTest {
     @DisplayName("사람이 보낸 새 글과 답을 받지 못한 질문의 다시 시도는 잰다")
     void personTurnsAreMeasured() {
         assertThat(TurnIntent.responseTimeMode(new TurnIntent.Fresh())).isEqualTo(ResponseTimeMode.ANY_USER);
-        assertThat(TurnIntent.responseTimeMode(new TurnIntent.Regenerate(null, mock(ChatMessage.class)))).isEqualTo(ResponseTimeMode.ANY_USER);
+        assertThat(TurnIntent.responseTimeMode(new TurnIntent.RetryQuestion(mock(ChatMessage.class)))).isEqualTo(ResponseTimeMode.ANY_USER);
     }
 
 
     @Test
-    @DisplayName("이미 받은 답을 다시 만들기, 결과 전달, 살펴보기, 로그인 뒤 이어 가기, 마무리 답은 재지 않는다")
+    @DisplayName("결과 전달, 살펴보기, 로그인 뒤 이어 가기, 마무리 답은 재지 않는다")
     void automaticTurnsAreNotMeasured() {
-        assertThat(TurnIntent.responseTimeMode(new TurnIntent.Regenerate(mock(ChatMessage.class), mock(ChatMessage.class))))
-            .isEqualTo(ResponseTimeMode.NONE);
         assertThat(TurnIntent.responseTimeMode(new TurnIntent.DelegationResults(null, false, List.of()))).isEqualTo(ResponseTimeMode.NONE);
         assertThat(TurnIntent.responseTimeMode(new TurnIntent.ProactiveCheck(null))).isEqualTo(ResponseTimeMode.NONE);
         assertThat(TurnIntent.responseTimeMode(new TurnIntent.LoginContinuation(7L))).isEqualTo(ResponseTimeMode.NONE);

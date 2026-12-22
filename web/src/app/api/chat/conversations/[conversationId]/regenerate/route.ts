@@ -7,7 +7,7 @@ type RouteContext = {
   params: Promise<{ conversationId: string }>;
 };
 
-/** 마지막 답을 다시 만드는 SSE 연결을 Control Plane 에서 그대로 전달한다. */
+/** 답 없는 마지막 질문을 다시 시도하는 SSE 연결을 Control Plane 에서 그대로 전달한다. */
 export async function POST(_request: Request, context: RouteContext) {
   const { conversationId } = await context.params;
   if (!isConversationId(conversationId)) {
