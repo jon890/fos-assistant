@@ -142,7 +142,12 @@ export function HandoffScreen({
   });
 
   return (
-    <ScreenStage testId="handoff-screen" label="내 브라우저" onClose={onClose}>
+    <ScreenStage
+      testId="handoff-screen"
+      id={handoffId}
+      label="내 브라우저"
+      onClose={onClose}
+    >
       <BrowserScreen
         key={screenKey}
         conversationId={conversationId}
