@@ -308,7 +308,12 @@ public class McpWorkTools {
             if (line.agentCode() != null) {
                 item.put("agent_code", line.agentCode());
             }
-            item.put("status", line.status().name());
+            var waiting = line.status() == SubtaskStatus.PAUSED ? waits.of(line.subtaskId(), clock.instant()) : null;
+            boolean timedOut = waiting != null && waiting.timedOut() && !waiting.human() && !waiting.executing() && line.asking() == null;
+            item.put("status", timedOut ? "TIMED_OUT" : line.status().name());
+            if (timedOut) {
+                item.put("note", "이 카드의 선택 기한이 지났다. 새 사용자 구매 요청은 새 일로 바로 맡긴다. 사용자가 옛 카드를 다시 찾겠다고 고르면 그때만 이어 간다.");
+            }
             if (!line.after().isEmpty()) {
                 item.put("after", line.after());
             }
@@ -319,7 +324,9 @@ public class McpWorkTools {
                 item.put("ask", ASK_LABELS.get(AskState.OPEN));
                 item.put("questions", line.asking());
             }
-            putWaiting(item, List.of(line));
+            if (!timedOut) {
+                putWaiting(item, List.of(line));
+            }
             subtasks.add(item);
         }
         body.put("subtasks", subtasks);
@@ -426,7 +433,7 @@ public class McpWorkTools {
                 "description", "다른 에이전트에게 맡긴 일과 실행의 지금 상태를 읽는다. 인자 없이 부르면 이 대화에서 아직 끝나지 않은 일과 그 하위 작업의 번호(work_id, subtask_id)를, "
                     + "work_id 를 주면 그 일의 하위 작업마다 상태와 끝난 결과의 앞부분을, execution_id 를 주면 그 실행의 상태와 결과를 준다. "
                     + "결과는 끝나면 자동으로 전달되므로 기다리려고 반복해서 부르지 않는다. 사용자가 진행 상황을 묻거나 맡긴 일을 고치려 할 때 한 번 부른다. "
-                    + "맡은 에이전트가 질문 카드를 올렸으면 ask 에 질문 상태가, note 에 할 일이 있다. 그때는 결과 글 대신 note 를 따른다. 이 대화에서 맡긴 일을 고치거나 멈추거나 기다릴 번호가 필요할 때 쓴다. 사용자의 작업 보드 요약과 끝난 일의 단계와 결과는 work_tree_read 가 준다. "
+                    + "TIMED_OUT 은 기한이 지난 카드다. 새 구매 요청은 이전 기한이 지난 카드를 재개할지 묻지 않고 새 일로 맡긴다. 맡은 에이전트가 질문 카드를 올렸으면 ask 에 질문 상태가, note 에 할 일이 있다. 그때는 결과 글 대신 note 를 따른다. 이 대화에서 맡긴 일을 고치거나 멈추거나 기다릴 번호가 필요할 때 쓴다. 사용자의 작업 보드 요약과 끝난 일의 단계와 결과는 work_tree_read 가 준다. "
                     + "먼저 살펴보기에서는 execution_id 와 wait_seconds 로 끝나기를 기다린다(최대 " + delegation.statusWaitMax().toSeconds() + "초).",
                 "inputSchema", Map.of(
                     "type", "object",

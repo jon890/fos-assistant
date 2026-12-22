@@ -49,6 +49,9 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.mcp.application.McpWorkTools;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
@@ -120,6 +123,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     PurchaseCandidates candidates;
     @Autowired
     LastChoiceOffers lastChoices;
+    @Autowired
+    McpWorkTools workTools;
     private static final LastChoice.Selection CUP = new LastChoice.Selection("cup", List.of(), 1, 0, null);
 
 
@@ -542,6 +547,18 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         TaskCardView card = workCard();
         assertThat(card.state()).isEqualTo(TaskCardState.TIMED_OUT);
         assertThat(card.subtasks().getFirst().state()).isEqualTo(SubtaskLineState.TIMED_OUT);
+
+        String answerSession = "new-request-" + UUID.randomUUID();
+        var base = owners.resolve(profile, session, session);
+        var answer = runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(base.agentId()).profileName(profile)
+            .conversationId(base.conversationId()).hermesSessionId(answerSession).costMode(CostMode.SUBSCRIPTION)
+            .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
+        var actor = new McpCaller(user, answer, new McpCallContext(answerSession, answerSession, "status"));
+        var status = JSON.valueToTree(workTools.workStatus(actor, subtaskId));
+        var line = JSON.readTree(status.path("content").get(0).path("text").asString()).path("subtasks").get(0);
+        assertThat(line.path("status").asString()).isEqualTo("TIMED_OUT");
+        assertThat(line.path("note").asString()).contains("새 사용자 구매 요청은 새 일로 바로 맡긴다");
+        assertThat(line.has("waiting_for")).isFalse();
     }
 
 
