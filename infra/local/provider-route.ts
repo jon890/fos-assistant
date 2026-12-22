@@ -365,18 +365,6 @@ export function describeRoute(states: Map<string, ProviderState>): string {
   return `쓸 수 있는 모델 계정이 없다 (${reason}). 하나만 하면 된다: ${steps.join(", 또는 ")}`;
 }
 
-/**
- * 쉬게 했는데 갈 곳이 없으면 그 안내를 돌려준다. 단계표와 설정은 바꿀 곳이 없어 그대로라 새 실행이 쉬게 한 provider 를 부른다.
- * 그래서 `up` 과 회귀 실행이 이 줄로 멈춘다.
- */
-export function restProblem(
-  states: Map<string, ProviderState>,
-): string | undefined {
-  const kinds = [...states.values()].map((it) => it.kind);
-  if (!kinds.includes("rested") || kinds.includes("ready")) return undefined;
-  return `${describeRoute(states)}. 단계표와 Hermes 설정은 그대로라 새 실행을 보내면 쉬게 한 provider 가 불릴 수 있다`;
-}
-
 /** 지금 Claude 구독으로 도는 차례인지다. */
 export const usesSubscription = (states: Map<string, ProviderState>) =>
   LOCAL_PROVIDERS.find((it) => states.get(it.provider)?.kind === "ready")
@@ -406,12 +394,13 @@ const restAwareFile = (paths: RoutePaths) =>
 export function readStates(
   paths: RoutePaths,
   now = Date.now(),
+  rested = readRested(paths.rest),
 ): Map<string, ProviderState> {
   return providerStates(
     existsSync(paths.auth) ? JSON.parse(readFileSync(paths.auth, "utf-8")) : {},
     now,
     sourceToken(paths.sourceHome) !== undefined,
-    readRested(paths.rest),
+    rested,
   );
 }
 
@@ -420,6 +409,34 @@ export function readRoute(paths: RoutePaths): RouteState {
   return existsSync(file)
     ? (JSON.parse(readFileSync(file, "utf-8")) as RouteState)
     : { tiers: {}, files: {} };
+}
+
+/**
+ * 쉬게 해서 갈 곳이 없어졌으면 그 안내를 돌려준다. 단계표와 설정은 바꿀 곳이 없어 그대로라 새 실행이 쉬게 한 provider 를 부른다.
+ * 로그인한 적 없는 계정만 쉬게 했으면 쉬게 함 때문이 아니므로 돌려주지 않는다.
+ */
+export function restProblem(paths: RoutePaths): string | undefined {
+  const states = readStates(paths);
+  const all = [...states];
+  if (all.some(([, state]) => state.kind === "ready")) return undefined;
+  const unrested = readStates(paths, Date.now(), {});
+  const restHides = all.some(
+    ([provider, state]) =>
+      state.kind === "rested" && unrested.get(provider)?.kind !== "login",
+  );
+  if (!restHides) return undefined;
+  return `${describeRoute(states)}. 단계표와 Hermes 설정은 그대로라 새 실행을 보내면 쉬게 한 provider 가 불릴 수 있다`;
+}
+
+/** `up` 과 회귀 실행을 멈출 까닭이다. 갈 곳이 없거나, 쉬게 함을 아직 단계표와 설정에 맞추지 못했을 때다. */
+export function restBlocker(paths: RoutePaths): string | undefined {
+  const problem = restProblem(paths);
+  if (problem || Object.keys(readRested(paths.rest)).length === 0)
+    return problem;
+  const notice = routeNotice(readStates(paths));
+  return readRoute(paths).notice === notice
+    ? undefined
+    : `쉬게 한 설정을 아직 맞추지 못해 쉬게 한 provider 가 불릴 수 있다. ${notice}. 데이터 자리의 logs/provider-route.log 를 본다`;
 }
 
 /** status 가 보일 줄이다. 지금 한도 기록대로 단계표와 설정을 모두 맞춘 적이 없으면 그것도 알린다. */

@@ -95,6 +95,7 @@ import {
   LOCAL_PROVIDERS,
   describeRoute,
   readRested,
+  restBlocker,
   restProblem,
   restSlotReport,
   setRested,
@@ -1247,7 +1248,7 @@ async function up(args: string[]): Promise<void> {
   // 토큰을 넣을 화면이 떠 있어야 하므로 다 띄운 뒤에 멈춘다
   const problem = restedModelProblem();
   if (problem)
-    throw new StackError(`스택은 떴지만 검증에 쓸 모델이 없다. ${problem}`);
+    throw new StackError(`스택은 떴지만 검증을 시작할 수 없다. ${problem}`);
 }
 
 /** 앞서 실행 공간 없이 켰던 로컬 profile 을 슬롯에서 한 번만 보정한다. */
@@ -1430,13 +1431,8 @@ function startRouteWatch(): void {
   closeSync(out);
 }
 
-/**
- * 그룹 모델 단계표가 비었으면 로컬 기본값으로 채우고, 한도에 걸린 provider 를 바꾼 뒤 감시를 띄운다.
- * 단계표가 비면 Control Plane 이 실행에 모델을 보내지 않아 profile 기본 모델로만 돈다.
- * 실패해도 띄우기는 끝난 것으로 두고 까닭만 알린다. 쓸 수 있는 계정이 아직 없으면 로그인하거나 한도가 풀린 뒤 감시가 채운다.
- */
-async function prepareModelRoute(): Promise<void> {
-  stopWatch(routePaths());
+/** 한 번 맞춘다. 실패하면 까닭만 알린다. 쉬게 함이 맞춰지지 않은 것은 restedModelProblem 이 잡는다. */
+async function trySyncModelRoute(): Promise<void> {
   try {
     await syncModelRoute(routePaths(), log);
   } catch (error) {
@@ -1445,6 +1441,16 @@ async function prepareModelRoute(): Promise<void> {
       `모델 단계표를 맞추지 못했다: ${error.message}. 모델 provider: ${describeRoute(readStates(routePaths()))}`,
     );
   }
+}
+
+/**
+ * 그룹 모델 단계표가 비었으면 로컬 기본값으로 채우고, 한도에 걸린 provider 를 바꾼 뒤 감시를 띄운다.
+ * 단계표가 비면 Control Plane 이 실행에 모델을 보내지 않아 profile 기본 모델로만 돈다.
+ * 실패해도 띄우기는 끝난 것으로 두고 까닭만 알린다. 쓸 수 있는 계정이 아직 없으면 로그인하거나 한도가 풀린 뒤 감시가 채운다.
+ */
+async function prepareModelRoute(): Promise<void> {
+  stopWatch(routePaths());
+  await trySyncModelRoute();
   startRouteWatch();
 }
 
@@ -1457,12 +1463,12 @@ export async function ensureModelRoute(): Promise<void> {
   const resting = Object.keys(readRested(paths.rest)).length > 0;
   if (!watchAlive(paths) || (resting && !watchReadsRest(paths)))
     await prepareModelRoute();
-  else if (resting) await syncModelRoute(paths, log);
+  else if (resting) await trySyncModelRoute();
 }
 
-/** 쉬게 했는데 갈 곳이 없으면 그 안내를 돌려준다. 회귀 실행기가 돌기 전에 보고 멈춘다. */
+/** 쉬게 함 때문에 돌면 안 되는 까닭이다. `up` 과 회귀 실행기가 보고 멈춘다. */
 export function restedModelProblem(): string | undefined {
-  return restProblem(readStates(routePaths()));
+  return restBlocker(routePaths());
 }
 
 /** 공용 provider 를 모든 슬롯에서 쉬게 하거나 다시 쓰고, 떠 있는 슬롯마다 언제 바뀌는지 알린다. */
@@ -1485,7 +1491,7 @@ function restProviders(names: string[], on: boolean): void {
       paths: { ...routePaths(), run: dataPaths(slot.dataRoot).run },
     }));
   for (const line of restSlotReport(slots)) log(line);
-  const problem = restProblem(readStates(routePaths()));
+  const problem = restProblem(routePaths());
   if (problem) log(problem);
 }
 

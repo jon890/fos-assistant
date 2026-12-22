@@ -23,7 +23,7 @@ import {
   providerStates,
   readModelSection,
   readRested,
-  readStates,
+  restBlocker,
   restProblem,
   restSlotReport,
   setRested,
@@ -725,7 +725,7 @@ test("Codex 와 Grok 을 함께 쉬게 하면 Claude 구독으로 돌고, 처음
     readModelSection(s.text("local-admin"))?.provider,
     SUBSCRIPTION.provider,
   );
-  assert.equal(restProblem(readStates(s.paths)), undefined);
+  assert.equal(restProblem(s.paths), undefined);
 });
 
 test("다 쉬게 했는데 Claude 토큰이 없으면 Codex 가 남은 채라 up 과 회귀를 멈출 안내를 내고, 토큰을 넣으면 풀린다", async (t) => {
@@ -738,18 +738,33 @@ test("다 쉬게 했는데 Claude 토큰이 없으면 Codex 가 남은 채라 up
   assert.deepEqual(s.tierModels(), tiersOf(FIRST));
   assert.equal(readModelSection(s.text("root"))?.provider, FIRST.provider);
   assert.match(
-    restProblem(readStates(s.paths)) ?? "",
+    restProblem(s.paths) ?? "",
     /쓸 수 있는 모델 계정이 없다.*"AI 구독" 에 Claude 구독 토큰.*resume codex grok/,
   );
   s.source(TOKEN);
-  assert.equal(restProblem(readStates(s.paths)), undefined);
+  assert.equal(restProblem(s.paths), undefined);
 });
 
-test("쉬게 하지 않았으면 계정이 모두 막혀도 up 과 회귀를 멈추지 않는다", () => {
-  assert.equal(
-    restProblem(providerStates(pool([limited(RESET)], []), NOW)),
-    undefined,
-  );
+test("쉬게 함 때문이 아니면 계정이 모두 막혀도 up 과 회귀를 멈추지 않는다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([limited(inAnHour())], []));
+  assert.equal(restBlocker(s.paths), undefined);
+  // 로그인한 적 없는 Grok 을 쉬게 해도 풀어서 쓸 수 있는 계정이 생기지 않는다
+  rest(s, "grok");
+  assert.equal(restProblem(s.paths), undefined);
+});
+
+test("쉬게 한 뒤 단계표를 저장하지 못했으면 up 과 회귀를 멈추고, 맞추면 풀린다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  rest(s, "codex");
+  s.server.putStatus = 503;
+  await assert.rejects(s.sync(), /HTTP 503/);
+  assert.match(restBlocker(s.paths) ?? "", /아직 맞추지 못해/);
+  s.server.putStatus = 204;
+  await s.sync();
+  assert.equal(restBlocker(s.paths), undefined);
 });
 
 test("쉬는 동안 사람이 고친 모델은 풀어도 그대로 둔다", async (t) => {
