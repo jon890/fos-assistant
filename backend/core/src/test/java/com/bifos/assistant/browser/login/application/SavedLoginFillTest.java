@@ -122,6 +122,58 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("자체 로그인 자동 선택 번호가 간편 로그인 단추와 겹치면 누르지 않고 다시 판단한다")
+    void doesNotPressProviderAsSiteLogin() {
+        JudgeSlot.Result start = siteButton();
+        when(start.judgment().providers()).thenReturn(List.of(new LoginJudgment.Provider(7, "example.com")));
+
+        fill.fillAll(entry, 11L);
+
+        verify(judging, never()).autoPress(any(), any(), any());
+        verify(judging).again(eq(entry), any(), eq(Map.of("reason", "site_login_not_chosen")), eq(List.of()));
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+    }
+
+
+    @Test
+    @DisplayName("사람이 브라우저를 가져가면 자체 로그인 단추를 누르거나 다시 판단하지 않는다")
+    void stopsSiteLoginWhenTaken() {
+        siteButton();
+        entry.taken = () -> true;
+
+        verifySiteLoginStopped();
+    }
+
+
+    @Test
+    @DisplayName("사람이 원격 화면을 열었으면 자체 로그인 단추를 누르거나 다시 판단하지 않는다")
+    void stopsSiteLoginWhenScreenHeld() {
+        siteButton();
+        entry.screenHeld = true;
+
+        verifySiteLoginStopped();
+    }
+
+
+    private JudgeSlot.Result siteButton() {
+        entry.savedSiteLogin = true;
+        JudgeSlot.Result start = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(start.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 7));
+        screens(start);
+        return start;
+    }
+
+
+    private void verifySiteLoginStopped() {
+        fill.fillAll(entry, 11L);
+
+        verify(judging, never()).autoPress(any(), any(), any());
+        verify(judging, never()).again(any(), any(), any(), any());
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+    }
+
+
+    @Test
     @DisplayName("자체 로그인 단추를 누르지 못하면 그 사유와 새 화면을 주고 다시 고른 단추 뒤에만 저장값을 넣는다")
     void retriesMissedSiteButton() {
         entry.savedSiteLogin = true;

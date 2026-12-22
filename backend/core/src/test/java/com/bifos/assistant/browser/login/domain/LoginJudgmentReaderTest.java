@@ -223,6 +223,18 @@ class LoginJudgmentReaderTest {
 
 
     @Test
+    @DisplayName("인증번호 단계이거나 아이디와 비밀번호 칸이 모두 없으면 잘못된 제출 번호에 판단 전체를 버린다")
+    void rejectsInvalidSubmitWithoutCredentialFields() {
+        assertThat(read("""
+            {"login":true,"stage":"code","code":6,"submit":42}
+            """)).isEmpty();
+        assertThat(read("""
+            {"login":true,"stage":"credentials","username":null,"password":null,"submit":42}
+            """)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("로그인 입력칸이 맞으면 요약에 없는 제출 단추나 입력칸을 가리킨 제출 번호만 빼고 판단을 받는다")
     void dropsInvalidSubmitForValidCredentials() {
         for (int n : List.of(42, 1)) {
