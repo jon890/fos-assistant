@@ -35,6 +35,8 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     public final List<String> documents = new CopyOnWriteArrayList<>();
     /** 주소로 가기가 받은 주소다. */
     public final List<String> navigated = new CopyOnWriteArrayList<>();
+    /** 마지막 주소로 가기가 받은 지킬 창이다. 비서의 열기가 아니면 {@code null} 이다. */
+    public volatile Set<String> navigateExcluded;
     /** 받은 조작 요청이다. 받은 차례대로 담는다. */
     public final List<Act> acts = new CopyOnWriteArrayList<>();
     /** 조작이 받은 판정 목록이다. */
@@ -112,6 +114,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     public synchronized void reset() {
         calls.clear();
         navigated.clear();
+        navigateExcluded = null;
         acts.clear();
         actRules.clear();
         stops.clear();
@@ -217,9 +220,10 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
 
 
     @Override
-    public synchronized Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites) {
+    public synchronized Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites, Set<String> excludedTabIds) {
         calls.add("screen.navigate");
         navigated.add(url);
+        navigateExcluded = excludedTabIds;
         if (navigateAnswer != null) {
             return navigateAnswer;
         }

@@ -1,0 +1,209 @@
+package com.bifos.assistant.chat;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.agent.domain.type.AgentVisibility;
+import com.bifos.assistant.agent.domain.type.CostMode;
+import com.bifos.assistant.agent.domain.type.CredentialScope;
+import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
+import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
+import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
+import com.bifos.assistant.chat.turn.application.ChatService;
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
+import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
+import com.bifos.assistant.hermes.application.port.HermesRunsClient;
+import com.bifos.assistant.hermes.application.port.HermesSkillClient;
+import com.bifos.assistant.hermes.application.port.HermesSkillClient.HermesSkill;
+import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
+import com.bifos.assistant.hermes.infra.HermesModelClient;
+import com.bifos.assistant.model.domain.type.ModelTier;
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
+import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.runtime.domain.TokenUsage;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.subscription.application.ProviderCredentialStore;
+import com.bifos.assistant.subscription.domain.ProviderCredential;
+import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
+import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.domain.GroupSettingId;
+import com.bifos.assistant.user.infra.AppUserRepository;
+import com.bifos.assistant.user.infra.GroupSettingRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** 기본 범주가 Claude 인 사용자의 예약 turn 과 먼저 살펴보기 turn 이 가짜 Hermes 에 개인 구독 provider 로 제출되는지 본다. */
+@BackendIntegrationTest
+@LongProactiveCheckTimeouts
+class UnattendedPersonalTurnTest {
+
+    private static final Long GROUP_ID = 9_000_000_077L;
+    private static final String CATEGORY = "personal-sub";
+    private static final String PROVIDER = "personal-sub-provider";
+    private static final String MODEL = "personal-model";
+
+    @Autowired
+    ChatService chat;
+
+    @Autowired
+    ProactiveCheckService checks;
+
+    @Autowired
+    ModelTierService modelTiers;
+
+    @Autowired
+    ModelSettingStore settingStore;
+
+    @Autowired
+    GroupSettingRepository groupSettings;
+
+    @Autowired
+    ProviderCredentialStore credentialStore;
+
+    @Autowired
+    ModelProviderDeclarations declarations;
+
+    @Autowired
+    HermesModelClient modelClient;
+
+    @Autowired
+    HermesRunsClient hermes;
+
+    @Autowired
+    HermesToolsetClient toolsets;
+
+    @Autowired
+    HermesSkillClient skillClient;
+
+    @Autowired
+    TrackingBackgroundTasks backgroundTasks;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    AgentRepository agents;
+
+    @Autowired
+    ConversationRepository conversations;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+    @Autowired
+    Clock clock;
+
+    private CurrentUser member;
+    private Agent agent;
+
+
+    @BeforeEach
+    void setUp() {
+        stub().reset();
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "답", MODEL, null, TokenUsage.empty()));
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        AppUser user = users.save(AppUser.of("unattended-" + suffix + "@example.com", "사용자A", GROUP_ID, UserRole.MEMBER));
+        member = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
+        String code = "unattended-" + suffix;
+        agent = agents.save(Agent.of(code, code, code, "http://agent-runtime.test/p/" + code,
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, member.id()));
+
+        ModelProviderDeclaration declaration = new ModelProviderDeclaration(CATEGORY, "개인 구독", "개인 구독 이름", PROVIDER,
+            List.of(new ModelProviderDeclaration.Model(MODEL, "Personal", List.of("low"))), List.of(), true,
+            new ModelProviderDeclaration.Credential("^x$", 365, 30, "만드는 방법", List.of("안내")));
+        doReturn(Optional.of(declaration)).when(declarations).find(CATEGORY);
+        doReturn(Optional.of(List.of(declaration))).when(declarations).current();
+        HermesModelCatalog catalog = new HermesModelCatalog(PROVIDER, MODEL,
+            List.of(new HermesModelCatalog.Provider(PROVIDER, "개인 구독", List.of(MODEL), Map.of())));
+        when(modelClient.readCatalog(anyString(), anyString())).thenReturn(catalog);
+        when(modelClient.readCatalog(anyString(), anyString(), anyBoolean())).thenReturn(catalog);
+        when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "skills", "fos-assistant"));
+        when(skillClient.list(anyString())).thenReturn(List.of(new HermesSkill("proactive-check", "살펴보기", true)));
+
+        List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
+        tiers.set(ModelTier.MEDIUM.ordinal(), new ModelSetting.Stop(ModelTier.MEDIUM, null, MODEL, "low"));
+        settingStore.update(GROUP_ID,
+            current -> current.withPersonal(CATEGORY, new ModelSetting.PersonalCategory(true, tiers)));
+        credentialStore.put(member.id(),
+            ProviderCredential.saved(CATEGORY, 1L, "sealed", "sk-a", Instant.now(clock), "r1"));
+        modelTiers.saveUserDefault(member, new CategoryChoice(CATEGORY, ModelTier.MEDIUM));
+    }
+
+
+    @AfterEach
+    void tearDown() throws InterruptedException {
+        backgroundTasks.awaitIdle(Duration.ofSeconds(20));
+        transactions.executeWithoutResult(status -> groupSettings.deleteById(new GroupSettingId(GROUP_ID, GroupSetting.MODEL)));
+    }
+
+
+    @Test
+    @DisplayName("기본 범주가 개인 구독인 사용자의 예약 turn 은 개인 구독 provider 로 제출된다")
+    void scheduledTurnUsesPersonalProvider() {
+        Conversation conversation = conversations.save(Conversation.startedForRoom(member.id(), "", agent.id(), clock.instant()));
+
+        chat.runScheduledTurn(member, conversation.id(), null, "예약 작업", "오늘 할 일을 정리해 줘", null, event -> {
+        });
+
+        assertThat(stub().received()).first().extracting(HermesRunCommand::provider, HermesRunCommand::model)
+            .containsExactly(PROVIDER, MODEL);
+    }
+
+
+    @Test
+    @DisplayName("기본 범주가 개인 구독인 사용자의 먼저 살펴보기 turn 은 개인 구독 provider 로 제출된다")
+    void proactiveCheckUsesPersonalProvider() throws InterruptedException {
+        checks.start(member, agent.code(), CheckTrigger.MANUAL);
+        backgroundTasks.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(stub().received()).first().extracting(HermesRunCommand::provider, HermesRunCommand::model)
+            .containsExactly(PROVIDER, MODEL);
+    }
+
+
+    @Test
+    @DisplayName("넣은 지 수명이 지난 토큰의 예약 turn 은 개인 구독 provider 로 제출되지 않는다")
+    void scheduledTurnWithExpiredTokenIsNotSentToPersonalProvider() {
+        credentialStore.put(member.id(), ProviderCredential.saved(
+            CATEGORY, 1L, "sealed", "sk-a", Instant.now(clock).minus(Duration.ofDays(366)), "r2"));
+        Conversation conversation = conversations.save(Conversation.startedForRoom(member.id(), "", agent.id(), clock.instant()));
+
+        chat.runScheduledTurn(member, conversation.id(), null, "예약 작업", "오늘 할 일을 정리해 줘", null, event -> {
+        });
+
+        assertThat(stub().received()).first().extracting(HermesRunCommand::provider).isNotEqualTo(PROVIDER);
+    }
+
+
+    private StubHermesRunsClient stub() {
+        return (StubHermesRunsClient)hermes;
+    }
+}

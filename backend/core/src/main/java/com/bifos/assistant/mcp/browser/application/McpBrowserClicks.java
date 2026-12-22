@@ -85,6 +85,10 @@ public class McpBrowserClicks {
             if (seen.tabId() != null) {
                 tabId = seen.tabId();
             }
+            if (!seen.dialogs().closed().isEmpty()) {
+                // 누를 것을 고른 비서는 방금 닫은 알림창의 글을 보지 못했다
+                return replies.readFailure(PageReadStatus.PAGE_CHANGED, seen.dialogs());
+            }
             String target = tabId;
             if (seen.read().status() == PageReadStatus.NON_PUBLIC_ADDRESS && expectedTab == null) {
                 // 공개 웹 주소가 아니라서 읽지 못했을 때만 아직 아무 주소도 열지 않은 빈 화면인지 묻는다
@@ -165,25 +169,29 @@ public class McpBrowserClicks {
                 runFrames.record(caller.user().id(), caller.originExecution().treeRootId(), tabId, click.site());
             }
         }
+        if (click.dialogs().open() != null && click.status() != PageClick.Status.TAKEN_OVER) {
+            return replies.dialogOpen(click.dialogs(), click.acted());
+        }
         String status = click.status().name().toLowerCase(Locale.ROOT);
         if (root != null && click.status() == PageClick.Status.WRITE_REQUIRED) {
             return McpToolService.jsonFailure(Map.of("status", status, "message", resources.text(BrowserToolText.CLICK_WRITE_REQUIRED_READ_ONLY_MESSAGE)),
                 ToolFailureText.alternative(status, resources.text(BrowserToolText.CLICK_WRITE_REQUIRED_READ_ONLY_NEXT)));
         }
         return switch (click.status()) {
-            case CLICKED -> McpToolService.success(JSON.writeValueAsString(Map.of("status", "ok", "site", click.site(),
-                "message", resources.text(BrowserToolText.CLICK_OK_MESSAGE))));
+            case CLICKED -> McpToolService.success(JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, Map.of("status", "ok",
+                "site", click.site(), "message", resources.text(BrowserToolText.CLICK_OK_MESSAGE)), click.dialogs())));
             case WRITE_REQUIRED -> McpToolService.jsonFailure(Map.of("status", status, "message",
                 resources.text(BrowserToolText.CLICK_WRITE_REQUIRED_MESSAGE)),
                 ToolFailureText.alternative(status, resources.text(BrowserToolText.CLICK_WRITE_REQUIRED_NEXT)));
             case HUMAN_ONLY -> McpToolService.jsonFailure(Map.of("status", status, "message", resources.text(BrowserToolText.CLICK_HUMAN_ONLY_MESSAGE)),
                 ToolFailureText.alternative(status, resources.text(BrowserToolText.CLICK_HUMAN_ONLY_NEXT)));
-            case UNKNOWN_ELEMENT, PAGE_CHANGED -> McpToolService.jsonFailure(Map.of("status", status, "message",
-                resources.text(BrowserToolText.CLICK_UNKNOWN_ELEMENT_MESSAGE)),
+            case UNKNOWN_ELEMENT, PAGE_CHANGED -> McpToolService.jsonFailure(McpBrowserActPlan.withDialogs(resources, Map.of("status", status,
+                "message", resources.text(BrowserToolText.CLICK_UNKNOWN_ELEMENT_MESSAGE)), click.dialogs()),
                 ToolFailureText.alternative(status, resources.text(BrowserToolText.CLICK_UNKNOWN_ELEMENT_NEXT)));
             case OWNED_SITE -> ownedSites.refusal(caller, "https://" + click.site() + "/").orElseGet(replies::unavailable);
-            case BROWSER_STOPPED, UNKNOWN_TAB, NON_PUBLIC_ADDRESS, PAGE_UNREACHABLE -> replies.readFailure(PageReadStatus.valueOf(click.status().name()));
-            case TAKEN_OVER -> replies.humanHeld(resources.text(BrowserToolText.DONE_NOT_CLICKED));
+            case BROWSER_STOPPED, UNKNOWN_TAB, NON_PUBLIC_ADDRESS, PAGE_UNREACHABLE -> replies.readFailure(PageReadStatus.valueOf(click.status().name()), click.dialogs());
+            case TAKEN_OVER -> McpBrowserActPlan.withClosedAlerts(resources, replies.humanHeld(resources.text(BrowserToolText.DONE_NOT_CLICKED)),
+                click.dialogs().closedOnly());
         };
     }
 }

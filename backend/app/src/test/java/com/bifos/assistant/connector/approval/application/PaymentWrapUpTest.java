@@ -22,6 +22,8 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
@@ -143,6 +145,33 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
 
         assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).isNull();
         verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+    }
+
+
+    @Test
+    @DisplayName("확정 단추를 누르기 직전에 사이트 알림창이 떠 있으면 창을 닫지 않고 확정 권한도 쓰지 않아, 사람이 창을 닫은 뒤 그 승인으로 누를 수 있다")
+    void keepsConfirmRightWhileAlertIsOpen() throws Exception {
+        var waiting = authenticationHanded();
+        PageRead page = confirmPage(waiting);
+        confirmTargetAs(page, new Values(true, true, 2, 15900L));
+        doReturn(ACTIVE).when(paymentScreens).judge(any(), any(), any(), any(), any());
+        String tab = reload(waiting).handoff().tab();
+        doReturn(new ScreenRead(tab, page, null, "https://pay.example/confirm", "CONFIRMDOC")
+            .with(new PageDialogs(null, List.of(new PageDialog("alert", "금액이 바뀌었습니다")))))
+                .when(browserTabs).read(any(), any(), any());
+        doReturn(new ScreenRead(tab, PageRead.failed(PageReadStatus.DIALOG_OPEN), null)
+            .with(new PageDialogs(new PageDialog("alert", ""), List.of())))
+                .when(browserTabs).readLeavingAlerts(any(), any(), any());
+
+        handoffButtons.close(user, conversationId(), waiting.publicId(), HandoffCloseOutcome.DONE);
+
+        assertThat(contents.findById(waiting.id()).orElseThrow().confirmClaimedAt()).as("알림창이 떠 있는 동안 확정 권한을 쓰지 않는다").isNull();
+        verify(pageActs, never()).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
+        verify(browserTabs, never()).read(any(), any(), any());
+
+        confirmPage(waiting);
+        assertThat(submissions.confirm(waiting.paymentRootId(), waiting.id(), "e1" + "@" + page.screen(List.of("e1")))).isTrue();
+        verify(pageActs, times(1)).confirmPayment(any(), any(ScreenRead.class), anyString(), anyString(), any(PageActLog.class), any());
     }
 
 
@@ -453,7 +482,7 @@ class PaymentWrapUpTest extends ProductOfferTestBase {
     private PageRead pageWith(ConnectorAction waiting, Map<String, Object> e1) {
         String tab = reload(waiting).handoff().tab();
         PageRead page = new PageRead(PageReadStatus.OK, "pay.example", "결제", "두유 2개 15,900원", false, List.of(e1), false, "CONFIRMDOC");
-        doReturn(new ScreenRead(tab, page, null, "https://pay.example/confirm", "CONFIRMDOC")).when(browserTabs).read(any(), any(), any());
+        doReturn(new ScreenRead(tab, page, null, "https://pay.example/confirm", "CONFIRMDOC")).when(browserTabs).readLeavingAlerts(any(), any(), any());
         return page;
     }
 

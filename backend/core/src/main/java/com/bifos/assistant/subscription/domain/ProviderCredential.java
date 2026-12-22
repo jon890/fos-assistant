@@ -1,6 +1,7 @@
 package com.bifos.assistant.subscription.domain;
 
 import com.bifos.assistant.subscription.domain.type.CredentialState;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 
@@ -41,6 +42,12 @@ public record ProviderCredential(
     /** 새로 넣은 항목이다. 알림 시각은 비었다. */
     public static ProviderCredential saved(String provider, Long keyId, String sealed, String prefix, Instant savedAt, String revision) {
         return new ProviderCredential(provider, keyId, sealed, prefix, savedAt, revision, CredentialState.ACTIVE, null, null);
+    }
+
+
+    /** 토큰이 끝나는 시각이다. 토큰에 끝나는 날이 적혀 있지 않아 넣은 날로부터 선언의 수명으로 센다. */
+    public Instant expiresAt(int lifetimeDays) {
+        return savedAt.plus(Duration.ofDays(lifetimeDays));
     }
 
 

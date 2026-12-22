@@ -92,7 +92,7 @@ public class ProviderCredentialExpiryNotice {
             || category == null || !category.enabled()) {
             return false;
         }
-        Duration untilNotice = Duration.ofDays((long)credential.lifetimeDays() - credential.noticeBeforeDays());
-        return !now.isBefore(item.savedAt().plus(untilNotice));
+        Instant noticeFrom = item.expiresAt(credential.lifetimeDays()).minus(Duration.ofDays(credential.noticeBeforeDays()));
+        return !now.isBefore(noticeFrom);
     }
 }
