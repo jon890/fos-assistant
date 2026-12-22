@@ -715,13 +715,16 @@ class BrowserLoginsTest {
     @DisplayName("사람이 원격 화면을 열면 그때부터 로그인 진행 기록을 보존하고, 뒤따른 조회는 사람 활동을 갱신하지 않는다")
     void openingScreenRetainsLoginWithoutCountingPolls() {
         UUID key = UUID.randomUUID();
+        when(driver.judge(eq(OWNER), eq(tab), any()))
+            .thenReturn(new Judged(LoginStep.CREDENTIALS, form(LOGIN, 1, "username", "password"), LoginForm.Progress.FRESH));
+        when(elements.digest(eq(OWNER), anyString())).thenReturn(Optional.empty());
         logins.view(OWNER, key, STUCK, ORIGIN);
         now = now.plusSeconds(6 * 60);
         Instant opened = now;
 
         logins.screen(OWNER, key, STUCK, ORIGIN);
         now = now.plusSeconds(5 * 60);
-        logins.view(OWNER, key, STUCK, ORIGIN);
+        assertThat(logins.view(OWNER, key, STUCK, ORIGIN).tab()).isEqualTo(tab.tab());
         logins.expire();
 
         assertThat(logins.humanActivityAt(OWNER, key)).contains(opened);
