@@ -117,7 +117,7 @@ Hermes 의 Streamable HTTP 클라이언트와 연결 전 content-type 확인 요
 scheme, host, port 가운데 하나라도 다른 곳으로 가면 `Authorization` 헤더만 지운다.
 그 밖의 설정 헤더는 서버 정의의 `strict_redirect_headers` 가 참일 때만 지운다. 우리가 설치하는 원격 서버 정의는 이 키를 참으로 둔다.
 이 키가 참이면 Streamable HTTP 연결이 거절돼도 SSE 로 다시 붙어 보지 않고, SSE 전송과 `mcp<1.24.0` 에서는 연결하지 않는다.
-헤더를 지워도 307/308 redirect의 POST 본문과 내부망 목적지는 막지 않는다. plugin은 운영 목록 `url`만 쓰며, 홈서버 egress 제한은 `fos-home-infra` 후속이다.
+헤더를 지워도 307/308 redirect의 POST 본문과 내부망 목적지는 막지 않는다. plugin은 운영 목록 `url`만 쓰며, 운영 환경의 egress 제한은 `fos-home-infra` 후속이다.
 [redirect 헤더 처리](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/tools/mcp_tool_errors.py)가 근거다.
 
 대시보드 plugin 의 `call` 과 `execute` 는 Hermes 를 거치지 않고 같은 주소에 직접 붙는다. 이 경로는 redirect 를 따라가지 않고 호출 실패로 답한다.

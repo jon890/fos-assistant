@@ -4,7 +4,7 @@
 
 대조: 2026-12-08 (main 9dab03e8e)
 
-기능의 핵심과 처음 볼 곳은 [README](README.md) 가, 결정은 [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 와 [ADR-018](../../../../backend/docs/adr/ADR-018-사용자-추가는-홈서버-작업-없이-control-plane-이-끝까지-한다.md) 이 갖는다.
+기능의 핵심과 처음 볼 곳은 [README](README.md) 가, 결정은 [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) 와 [ADR-018](../../../../backend/docs/adr/ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md) 이 갖는다.
 
 ```mermaid
 ---
@@ -64,7 +64,7 @@ flowchart TD
 
 ## 요구
 
-- **관리자가 화면에서 한 번 더하면 끝난다.** 홈서버에 들어가지 않는다. Control Plane 이 허용 목록에 넣고 Hermes profile 과 key, 그 profile 에 묶인 MCP 토큰을 만든다.
+- **관리자가 화면에서 한 번 더하면 끝난다.** 서버에 접속할 필요가 없다. Control Plane 이 허용 목록에 넣고 Hermes profile 과 key, 그 profile 에 묶인 MCP 토큰을 만든다.
 - Google 동의 화면의 테스트 사용자에 주소를 더하는 것만 사람이 따로 한다. 그 화면은 Google 계정 소유자만 고칠 수 있다.
 - 허용 목록에 있는 사람만 로그인한다. 첫 로그인 때 `app_user` 와 그 사람의 에이전트가 생긴다.
 - 관리자가 사용자를 끄면 그 사용자의 다음 요청부터 막히고, 다시 켜면 다음 요청부터 통과한다.
@@ -72,7 +72,7 @@ flowchart TD
 - 사람을 더하는 화면과 API 는 `ADMIN` 만 연다. `MEMBER` 역할 사용자는 둘 다 보지 못한다.
 - 배포 뒤 확인에 쓰는 평가 전용 사용자는 구글 로그인은 하지 않고 운영 쪽이 만든 토큰과 웹 세션으로 들어오며([평가 사용자를 실제 사용자처럼 쓰기](../../admin/evaluation-user-access/README.md)), 관리자 사용자 목록에 "평가용" 으로 보인다. 만들고 숨기는 방법은 [`agent-quality.md`](../../admin/agent-quality/README.md) 가 갖는다.
 
-profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md), Control Plane 이 Hermes 를 고치는 호출을 하게 된 근거는 [ADR-018](../../../../backend/docs/adr/ADR-018-사용자-추가는-홈서버-작업-없이-control-plane-이-끝까지-한다.md) 에 있다.
+profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md), Control Plane 이 Hermes 를 고치는 호출을 하게 된 근거는 [ADR-018](../../../../backend/docs/adr/ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md) 에 있다.
 
 ## 관리자 영역
 
@@ -188,7 +188,7 @@ profile 을 사람마다 나누는 근거는 [ADR-002](../../../../backend/docs/
 `hermes` 는 부르는 방법만 알고 순서를 모른다.
 검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
 
-`clone_from` 을 쓰지 않는다. 까닭은 [ADR-018](../../../../backend/docs/adr/ADR-018-사용자-추가는-홈서버-작업-없이-control-plane-이-끝까지-한다.md) 의 "`clone_from` 을 쓰지 않는다" 가 갖는다.
+`clone_from` 을 쓰지 않는다. 까닭은 [ADR-018](../../../../backend/docs/adr/ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md) 의 "`clone_from` 을 쓰지 않는다" 가 갖는다.
 profile 을 만드는 경로가 에이전트 만들기와 같아 MCP 등록과 서명 plugin 도 함께 붙는다.
 
 ### 첫 에이전트의 과금 설정
