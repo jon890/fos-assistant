@@ -233,7 +233,9 @@ public class KnowledgeDocuments {
         // 같은 collection 의 같은 key 문서는 이번에 합쳐 대신할 때만 key 를 넘겨준다
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.ACCEPTED
             && !(request.replaces().contains(sameKey.get().id()) && merges.replaceable(user, access, sameKey.get(), null))) {
-            return new KnowledgeResult(Outcome.KEY_EXISTS, sameKey.get().id());
+            // 보관한 문서의 번호를 주면 모델이 고치는데, 고쳐도 보관 상태라 다음 실행에 보이지 않는다. 번호 없이 알려 다른 key 로 새로 쓰게 한다
+            return new KnowledgeResult(Outcome.KEY_EXISTS,
+                sameKey.get().retrieval() == MemoryRetrieval.ARCHIVE ? null : sameKey.get().id());
         }
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.PROPOSED) {
             // 풀지 못한 제안은 본문을 비교할 수 없고, 지운 뒤 새 문서의 암호화가 막히면 제안만 잃는다. 지우기 전에 멈춘다
