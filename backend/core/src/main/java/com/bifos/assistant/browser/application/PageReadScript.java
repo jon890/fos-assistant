@@ -205,22 +205,25 @@ final class PageReadScript {
 
     private static int fieldValue(JsonNode row, String kind, Map<String, Object> element, boolean allowValues, int remaining) {
         String value = row.path("value").asString("");
-        boolean secret = row.path("value_secret").asBoolean(false) || "secret".equals(element.get("reason"));
-        if (secret || (allowValues && PersonalDataPatterns.found(value))) {
-            element.put(PageRead.VALUE_SECRET, true);
-            element.remove("selected");
-            element.remove("options");
-            element.remove("options_truncated");
+        boolean withheld = row.path("value_withheld").asBoolean(false) || "secret".equals(element.get("reason"));
+        if (withheld || (!allowValues && row.path("value").isString())) {
+            element.put("value_withheld", true);
             if (row.path("value_present").asBoolean(false) || !value.isEmpty()) {
                 element.put("value_present", true);
             }
         } else if (allowValues && !"select".equals(kind) && row.path("value").isString() && !element.containsKey("human_only")) {
-            String clipped = clip(value, Math.min(MAX_FIELD_VALUE, remaining));
+            String masked = PersonalDataPatterns.maskFieldText(value);
+            String clipped = clip(masked, Math.min(MAX_FIELD_VALUE, remaining));
             element.put("value", clipped);
-            if (clipped.length() < value.length() || row.path("value_truncated").asBoolean(false)) {
+            if (!masked.equals(value) || row.path("value_redacted").asBoolean(false)) {
+                element.put("value_redacted", true);
+            }
+            if (clipped.length() < masked.length() || row.path("value_truncated").asBoolean(false)) {
                 element.put("value_truncated", true);
             }
             return clipped.length();
+        } else if (allowValues && row.path("value_empty").asBoolean(false)) {
+            element.put("value_empty", true);
         }
         return 0;
     }

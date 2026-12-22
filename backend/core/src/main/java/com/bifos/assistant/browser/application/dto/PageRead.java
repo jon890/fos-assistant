@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -40,8 +41,6 @@ public record PageRead(
     public static final String CLICK_KEY = "click_key";
     /** 펼치기 요소의 읽은 때 aria-expanded 값이다. 모델에게는 주지 않는다. */
     public static final String EXPANDED = "expanded";
-    /** 값이 비밀인 칸을 모델에 사람 몫으로 보이게 하는 표시다. 조작 대조에는 쓰지 않는다. */
-    public static final String VALUE_SECRET = "value_secret";
 
     public PageRead {
         elements = List.copyOf(elements);
@@ -67,17 +66,17 @@ public record PageRead(
 
 
     public List<Map<String, Object>> modelElements() {
-        return modelElements(false, null, false);
+        return modelElements(false, null, Set.of());
     }
 
 
     public List<Map<String, Object>> wideModelElements(Predicate<String> writeName) {
-        return modelElements(false, writeName, false);
+        return modelElements(false, writeName, Set.of());
     }
 
 
     public List<Map<String, Object>> shoppingModelElements() {
-        return modelElements(true, null, false);
+        return modelElements(true, null, Set.of());
     }
 
 
@@ -96,7 +95,7 @@ public record PageRead(
     }
 
 
-    public List<Map<String, Object>> modelElements(boolean shopping, Predicate<String> writeName, boolean includeFieldValues) {
+    public List<Map<String, Object>> modelElements(boolean shopping, Predicate<String> writeName, Set<String> allowedFields) {
         return elements.stream().map(each -> {
             Map<String, Object> copy = new LinkedHashMap<>(each);
             if (writeName != null && wideClick(each, writeName)) {
@@ -113,13 +112,16 @@ public record PageRead(
             copy.remove(CLICK_KIND);
             copy.remove(CLICK_KEY);
             copy.remove(EXPANDED);
-            if (Boolean.TRUE.equals(copy.remove(VALUE_SECRET))) {
-                copy.put("human_only", true);
-                copy.put("reason", "secret");
-            }
-            if (!includeFieldValues) {
-                copy.remove("value");
+            if (!allowedFields.contains(copy.get("ref")) && copy.remove("value") != null) {
                 copy.remove("value_truncated");
+                copy.remove("value_redacted");
+                copy.put("value_withheld", true);
+                copy.put("value_present", true);
+            }
+            if ("select".equals(copy.get("kind")) && Boolean.TRUE.equals(copy.get("value_withheld"))) {
+                copy.remove("selected");
+                copy.remove("options");
+                copy.remove("options_truncated");
             }
             return Collections.unmodifiableMap(copy);
         }).toList();

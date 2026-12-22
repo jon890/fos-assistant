@@ -70,19 +70,21 @@ class LoginPagesTest {
         JsonMapper json = JsonMapper.builder().build();
         var editing = json.readTree("""
             {"top":true,"url":"https://example.com:8443/form","timeOrigin":100.5,"title":"편집",
-             "texts":[],"elements":[{"n":0,"tag":"textarea","label":"소개"}]}
+             "texts":[],"elements":[{"n":0,"tag":"textarea","label":"소개"}],"fields":[{"ref":"e1","label":"소개"},{"ref":"e2","label":"","context":[]}]}
             """);
         var login = json.readTree("""
             {"top":true,"url":"https://example.com:8443/form","timeOrigin":100.5,"title":"로그인",
-             "texts":[],"elements":[{"n":0,"tag":"textarea","label":"소개"}]}
+             "texts":[],"elements":[{"n":0,"tag":"textarea","label":"소개"}],"fields":[{"ref":"e1","label":"소개"},{"ref":"e2","label":"","context":[]}]}
             """);
-        judge.answer.set("{\"login\": false}");
-        assertThat(pages.allowsFieldValues(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", editing))).isTrue();
-        assertThat(pages.allowsFieldValues(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "101", editing))).isFalse();
-        assertThat(pages.allowsFieldValues(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5"))).isFalse();
+        judge.answer.set("{\"screen\":\"ordinary\",\"readable_refs\":[\"e1\"]}");
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", editing))).containsExactly("e1");
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "101", editing))).isEmpty();
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5"))).isEmpty();
 
-        judge.answer.set("{\"login\": true, \"stage\": \"credentials\"}");
-        assertThat(pages.allowsFieldValues(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", login))).isFalse();
+        judge.answer.set("{\"screen\":\"protected\",\"readable_refs\":[]}");
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", login))).isEmpty();
+        judge.answer.set("{\"screen\":\"ordinary\",\"readable_refs\":[\"e2\"]}");
+        assertThat(pages.readableFields(USER, ORIGIN, ROOT, new ScreenRead("T2", read, null, url, "100.5", editing))).isEmpty();
         verifyNoInteractions(elements);
     }
 

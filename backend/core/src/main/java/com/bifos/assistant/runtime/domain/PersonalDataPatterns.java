@@ -57,6 +57,19 @@ public final class PersonalDataPatterns {
 
     /** 개인 식별 값 형식에 걸린 부분만 {@link #HIDDEN} 으로 바꾼다. null 은 null 이다. */
     public static String mask(String text) {
+        String masked = maskFieldText(text);
+        if (masked == null || masked.isEmpty()) {
+            return masked;
+        }
+        return replace(ACCOUNT, masked, match -> {
+            int count = digits(match.group()).length();
+            return count >= ACCOUNT_MIN_DIGITS && count <= ACCOUNT_MAX_DIGITS;
+        });
+    }
+
+
+    /** 글 칸에서 연락처와 식별 번호를 가린다. 연도 나열도 잡을 수 있는 계좌 형식은 글 칸에 적용하지 않는다. */
+    public static String maskFieldText(String text) {
         if (text == null || text.isEmpty()) {
             return text;
         }
@@ -64,11 +77,7 @@ public final class PersonalDataPatterns {
         masked = replace(RESIDENT, masked, PersonalDataPatterns::resident);
         masked = replace(CARD, masked, match -> luhn(digits(match.group())));
         masked = replace(MOBILE, masked, match -> true);
-        masked = replace(LANDLINE, masked, match -> true);
-        return replace(ACCOUNT, masked, match -> {
-            int count = digits(match.group()).length();
-            return count >= ACCOUNT_MIN_DIGITS && count <= ACCOUNT_MAX_DIGITS;
-        });
+        return replace(LANDLINE, masked, match -> true);
     }
 
 

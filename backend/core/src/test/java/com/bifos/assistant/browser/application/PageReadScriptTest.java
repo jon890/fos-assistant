@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.service.ServiceFixtures;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -21,22 +22,21 @@ class PageReadScriptTest {
 
 
     @Test
-    @DisplayName("글 칸의 값은 공개할 때만 보이고 비밀 칸은 값이나 잘림 대신 채워졌는지만 보인다")
+    @DisplayName("허용한 글 칸만 공개하고 민감한 형식은 글의 일부만 가린다")
     void publishesOnlyAllowedFieldValues() {
         PageRead read = PageReadScript.parseValue(JSON.readTree("""
             {"url":"https://example.com/","payment_screen":false,"authentication_required":false,"elements":[
             {"ref":"e1","kind":"textarea","label":"자기소개","value":"작성한 글","value_truncated":true},
-            {"ref":"e2","kind":"input","label":"보호 칸","value_secret":true,"value":"숨긴 글","value_truncated":true},
-            {"ref":"e3","kind":"input","label":"기타","value":"4111-1111-1111-1111"}]}
+            {"ref":"e2","kind":"input","label":"보호 칸","value_withheld":true,"value":"숨긴 글","value_truncated":true},
+            {"ref":"e3","kind":"input","label":"기타","value":"2019 2020 2021 견본 4111-1111-1111-1111"}]}
             """), "example.com", url -> true);
 
         assertThat(read.modelElements().getFirst()).doesNotContainKeys("value", "value_truncated");
-        var elements = read.modelElements(false, null, true);
+        var elements = read.modelElements(false, null, Set.of("e1", "e3"));
         assertThat(elements.getFirst()).containsEntry("value", "작성한 글").containsEntry("value_truncated", true);
-        for (var secret : elements.subList(1, elements.size())) {
-            assertThat(secret).containsEntry("human_only", true).containsEntry("reason", "secret").containsEntry("value_present", true)
-                .doesNotContainKeys("value", "value_truncated", "value_secret");
-        }
+        assertThat(elements.get(1)).containsEntry("value_withheld", true).containsEntry("value_present", true)
+            .doesNotContainKeys("value", "value_truncated", "human_only");
+        assertThat(elements.get(2)).containsEntry("value", "2019 2020 2021 견본 [가림]").containsEntry("value_redacted", true);
     }
 
 
@@ -49,7 +49,7 @@ class PageReadScriptTest {
                 {"url":"https://example.com/",%s"elements":[{"ref":"e1","kind":"input","value":"보호할 글","value_truncated":true}]}
                 """.formatted(flags)), "example.com", url -> true);
 
-            assertThat(read.modelElements(false, null, true).getFirst()).doesNotContainKeys("value", "value_truncated");
+            assertThat(read.modelElements(false, null, Set.of("e1")).getFirst()).doesNotContainKeys("value", "value_truncated");
         }
     }
 

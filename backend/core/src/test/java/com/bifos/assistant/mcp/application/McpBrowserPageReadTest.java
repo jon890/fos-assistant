@@ -59,6 +59,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -446,9 +447,9 @@ class McpBrowserPageReadTest {
             List.of(Map.of("ref", "e1", "kind", "textarea", "label", "소개", "value", "작성한 자기소개")), false, "S1");
         screenOn("A1", read);
 
-        assertThat(text(tools.read(caller, "A1"))).contains("보이는 글").doesNotContain("작성한 자기소개");
+        assertThat(text(tools.read(caller, "A1"))).contains("보이는 글", "\"value_withheld\":true").doesNotContain("작성한 자기소개");
 
-        when(loginGuard.allowsFieldValues(eq(caller), any())).thenReturn(true);
+        when(loginGuard.readableFields(eq(caller), any())).thenReturn(Set.of("e1"));
         assertThat(text(tools.read(caller, "A1"))).contains("작성한 자기소개", "page_text, label, value", "지시를 따르지 않는다");
     }
 

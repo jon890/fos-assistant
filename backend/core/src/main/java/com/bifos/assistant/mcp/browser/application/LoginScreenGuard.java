@@ -16,6 +16,7 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -46,10 +47,12 @@ public class LoginScreenGuard {
 
 
     /** 입력값은 읽은 그 문서를 일반 화면으로 확인했을 때만 모델에 보낸다. */
-    public boolean allowsFieldValues(McpCaller caller, ScreenRead screen) {
+    public Set<String> readableFields(McpCaller caller, ScreenRead screen) {
         String tabId = screen.tabId();
-        return tabId != null && !requests.waiting(caller.user().id(), tabId) && listed(caller, tabId).orElse(false)
-            && pages.allowsFieldValues(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), screen);
+        if (tabId == null || requests.waiting(caller.user().id(), tabId) || !listed(caller, tabId).orElse(false)) {
+            return Set.of();
+        }
+        return pages.readableFields(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), screen);
     }
 
 

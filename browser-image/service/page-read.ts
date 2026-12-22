@@ -65,10 +65,6 @@ const readPage = (
   const PURCHASE_HINT = /구매|주문|buy|purchase|checkout/i;
   const SECRET_LABEL =
     /비밀번호|인증\s*번호|인증\s*코드|보안\s*코드|카드\s*번호|유효\s*기간|\bcvc\b|\bcvv\b|\botp\b|password|passcode|verification code/i;
-  const PRIVATE_FIELD_NAME =
-    /주민\s*(?:등록\s*)?번호|외국인\s*등록\s*번호|휴대\s*(?:폰|전화)|핸드폰|연락처|전화\s*번호|이메일|전자\s*우편|e[-_ ]?mail|phone|mobile|\btel\b|resident[-_ ]?(?:registration|number)|\brrn\b|credit[-_ ]?card|card[-_ ]?(?:no|number)|verification[-_ ]?code/i;
-  const PRIVATE_AUTOCOMPLETE =
-    /(?:^|\s)(?:username|webauthn|email|tel(?:-[a-z]+)?)(?=\s|$)/i;
   const visible = (el) => {
     // 닫힌 details 안의 요소도 Chromium 에서 크기가 남을 수 있다.
     const closed = el.closest("details:not([open])");
@@ -162,41 +158,42 @@ const readPage = (
     }
     return null;
   };
-  const privateValue = (el, reason) => {
-    const autocomplete = el.getAttribute("autocomplete") || "";
-    return (
-      reason === "secret" ||
-      ["password", "email", "tel"].includes(el.type) ||
-      el.inputMode === "tel" ||
-      el.inputMode === "email" ||
-      (el.inputMode === "numeric" && textField(el)) ||
-      /^(?:disc|circle|square)$/.test(
-        getComputedStyle(el).webkitTextSecurity,
-      ) ||
-      SECRET_AUTOCOMPLETE.test(autocomplete) ||
-      PRIVATE_AUTOCOMPLETE.test(autocomplete) ||
-      [
-        el.id,
-        el.name,
-        el.getAttribute("placeholder"),
-        el.getAttribute("aria-label"),
-        el.title,
-        ...Array.from(el.labels || [], (label) => label.textContent),
-        ...(el.getAttribute("aria-labelledby") || "")
-          .split(/\s+/)
-          .map((id) => el.getRootNode().getElementById?.(id)?.textContent),
-      ].some((name) => {
-        const text = (name || "").normalize("NFKC").replace(/[_-]/g, " ");
-        return SECRET_LABEL.test(text) || PRIVATE_FIELD_NAME.test(text);
-      })
-    );
-  };
   const textField = (el) =>
     el.tagName === "TEXTAREA" ||
     (el.tagName === "INPUT" && ["text", "search", "url"].includes(el.type));
-  // Java 의 가림보다 넓게 잡아 자르기 전에 번호 전체가 브라우저 밖으로 나가지 않게 한다.
+  const protectedValue = (el, row) =>
+    row.reason === "secret" ||
+    ["password", "email", "tel"].includes(el.type) ||
+    ["email", "tel"].includes(el.inputMode) ||
+    /(?:^|\s)(?:email|tel(?:-[a-z]+)?)(?=\s|$)/i.test(el.autocomplete || "");
+  // 번호와 닮은 부분만 자르기 전에 가린다. 생년월일 모양과 카드의 자릿수 묶음을 확인한다.
   const privateNumber =
-    /(?<!\d)\d{6}[- ]?[1-8]\d{6}(?!\d)|(?<!\d)(?:\d{15,19}|\d{4}(?:[- ]\d{4}){3}|\d{4}[- ]\d{6}[- ]\d{5})(?!\d)/;
+    /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[- ]?[1-8]\d{6}(?!\d)|(?<!\d)(?:\d{15,16}|\d{4}(?:[- ]\d{4}){3}|\d{4}[- ]\d{6}[- ]\d{5})(?!\d)/g;
+  const fieldContext = (el, row) => {
+    const description = el.closest("dd")?.previousElementSibling;
+    const context = [
+      ...Array.from(el.labels || [], (label) => label.innerText),
+      ...(el.getAttribute("aria-labelledby") || "")
+        .split(/\s+/)
+        .map((id) => el.getRootNode().getElementById?.(id)?.innerText),
+      el.closest("tr")?.querySelector("th")?.innerText,
+      description?.tagName === "DT" ? description.innerText : "",
+      el.closest("fieldset")?.querySelector(":scope > legend")?.innerText,
+    ]
+      .map(clip)
+      .filter(Boolean);
+    return {
+      ref: row.ref,
+      kind: row.kind,
+      label: row.label,
+      context: [...new Set(context)].slice(0, 6),
+      type: clip(el.type),
+      name: clip(el.name),
+      id: clip(el.id),
+      autocomplete: clip(el.autocomplete),
+      inputmode: clip(el.inputMode),
+    };
+  };
   const selector =
     "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [contenteditable]:not([contenteditable=false])";
   const roleOf = (el) => (el.getAttribute("role") || "").toLowerCase();
@@ -804,24 +801,6 @@ const readPage = (
               ),
           ),
       ));
-  // 결제와 이체, 인증 신호가 있거나 끼워진 화면을 판단하지 못하면 값은 읽지 않는다.
-  // 그 밖의 화면도 서버에서 기존 로그인 판단을 통과해야 모델에 값을 준다.
-  let remainingValues = limits.MAX_FIELD_VALUES;
-  const fieldValuesRequested = command?.fieldValues === true;
-  const mayReadValues =
-    fieldValuesRequested &&
-    !authentication &&
-    !hasPassword() &&
-    !orderScreen() &&
-    submittableAddress(location.href) &&
-    !Array.from(document.querySelectorAll("iframe,frame")).some(visible);
-  function hasPassword() {
-    return Array.from(
-      document.querySelectorAll(
-        "input[type=password], [autocomplete~='current-password'], [autocomplete~='username']",
-      ),
-    ).some(visible);
-  }
   // 보이는 글 말고도 사람과 보조 기술이 읽는 이름을 모두 모은다. 이어 붙이면 경계에서 없던 낱말이 생겨 하나씩 둔다
   const namesOf = (el) =>
     [
@@ -999,28 +978,6 @@ const readPage = (
       row.reason = reason;
     }
     if (
-      fieldValuesRequested &&
-      (kind === "input" || kind === "textarea" || kind === "select")
-    ) {
-      if (privateValue(el, reason)) {
-        row.value_secret = true;
-        if (el.value !== "") row.value_present = true;
-      } else if (!past && mayReadValues && textField(el)) {
-        const value = el.value;
-        if (value && privateNumber.test(value.normalize("NFKC"))) {
-          row.value_secret = true;
-          row.value_present = true;
-        } else if (value) {
-          row.value = cut(
-            value,
-            Math.min(limits.MAX_FIELD_VALUE, remainingValues),
-          );
-          remainingValues -= row.value.length;
-          if (row.value.length < value.length) row.value_truncated = true;
-        }
-      }
-    }
-    if (
       (purchaseAssigned ? !locked : !paymentScreen) &&
       !authentication &&
       !protectedTarget(el, true) &&
@@ -1041,7 +998,7 @@ const readPage = (
       const checked = checkedOf(el);
       if (checked !== null) row.checked = checked;
     }
-    if (kind === "select" && !row.value_secret) {
+    if (kind === "select") {
       const chosen =
         el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null;
       if (chosen) row.selected = clip(chosen.label || chosen.text);
@@ -1355,11 +1312,58 @@ const readPage = (
     }
     return { ok: document.activeElement === el, url: location.href };
   }
+  const loginFields = [];
+  if (command?.fieldValues === true) {
+    // 요약이 보지 못하는 끼워진 문서나 shadow DOM 에 입력 칸이 있으면 값은 주지 않는다.
+    const uninspected = (root, depth) =>
+      Array.from(root.querySelectorAll("*")).some(
+        (el) =>
+          (el.matches("iframe,frame") && visible(el)) ||
+          (el.shadowRoot &&
+            (depth >= 5 ||
+              el.shadowRoot.querySelector(
+                "input,textarea,select,[contenteditable]",
+              ) ||
+              uninspected(el.shadowRoot, depth + 1))),
+      );
+    const hardBlocked =
+      authentication ||
+      orderScreen() ||
+      !submittableAddress(location.href) ||
+      Array.from(
+        document.querySelectorAll(
+          "input[type=password],input[autocomplete~='current-password' i]",
+        ),
+      ).some(visible) ||
+      uninspected(document, 0);
+    let remaining = limits.MAX_FIELD_VALUES;
+    for (const [index, row] of elements.entries()) {
+      const el = nodes[index];
+      if (!el || !["input", "textarea", "select"].includes(row.kind)) continue;
+      const secretValue = protectedValue(el, row);
+      if (!hardBlocked) loginFields.push(fieldContext(el, row));
+      if (secretValue || (hardBlocked && textField(el))) {
+        row.value_withheld = true;
+        if (el.value !== "") row.value_present = true;
+      } else if (textField(el)) {
+        const value = el.value;
+        if (!value) {
+          row.value_empty = true;
+        } else {
+          const masked = value.replace(privateNumber, "[가림]");
+          row.value = cut(masked, Math.min(limits.MAX_FIELD_VALUE, remaining));
+          remaining -= row.value.length;
+          if (masked !== value) row.value_redacted = true;
+          if (row.value.length < masked.length) row.value_truncated = true;
+        }
+      }
+    }
+  }
   const raw = ((document.body && document.body.innerText) || "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   // 사진을 찍어도 되는지 본다(「PR4 화면 사진」). 사진은 끼워진 화면(iframe)과 shadow DOM 까지 담으므로 그 안도 본다.
-  // 비밀번호 칸이 아닌 비밀 칸에 값이 있는지만 보고 값은 돌려주지 않는다. 안을 볼 수 없는 다른 출처의 끼워진 화면은
+  // 비밀번호 칸이 아닌 비밀 칸(인증번호·카드 칸)에 값이 있는지만 보고 값은 돌려주지 않는다. 안을 볼 수 없는 다른 출처의 끼워진 화면은
   // 주소(frames)를 돌려주어 서버가 탭 주소와 같은 판정을 한다
   // 브라우저가 정리한 종류(el.type)로 본다. 모르는 type 값은 text 로 바뀐다. 값이 가려지거나 글로 보이지 않는 종류만 빼고
   // 나머지(글자, 숫자, 날짜·달 같은)는 값이 화면에 보이므로 모두 본다
@@ -1385,12 +1389,11 @@ const readPage = (
       else if (el.shadowRoot) framesTruncated = true;
       const tag = el.tagName.toLowerCase();
       if (
-        (tag === "input" || tag === "textarea") &&
+        tag === "input" &&
         !HIDDEN_VALUE_TYPES.includes(el.type) &&
         el.value !== "" &&
         visible(el) &&
-        (privateValue(el, reasonOf(el, tag, labelOf(el, tag))) ||
-          (textField(el) && privateNumber.test(el.value.normalize("NFKC"))))
+        reasonOf(el, "input", labelOf(el, "input")) === "secret"
       )
         secretFilled = true;
       if ((tag === "iframe" || tag === "frame") && visible(el)) {
@@ -1425,7 +1428,7 @@ const readPage = (
     elements_truncated: more,
     // SPA 에서 주소가 그대로인 채 로그인 창이 바뀔 수 있다. 값과 같은 실행에서 값 없는 로그인 판단 입력도 얻는다.
     ...(elements.some((row) => Object.hasOwn(row, "value"))
-      ? { login_context: loginScreen(null) }
+      ? { login_context: { ...loginScreen(null), fields: loginFields } }
       : {}),
   };
 };

@@ -55,7 +55,7 @@ test("도구와 공유하는 견본에서 사이트 이름과 내부 주소 거�
 });
 
 test(
-  "격리 Chromium에서 글 칸의 현재 값과 잘림을 읽고 비밀번호·인증번호·카드번호·주민등록번호·전화·이메일을 가린다",
+  "격리 Chromium에서 글 칸의 현재 값과 잘림을 읽고 민감한 입력 신호를 확인한다",
   { skip: !process.env.TEST_CHROMIUM },
   async () => {
     const { chromium } = await import("playwright-core");
@@ -120,25 +120,84 @@ test(
         ["<input type=password>", "probe-password"],
         ["<input autocomplete=one-time-code>", "787878"],
         ["<input autocomplete=cc-number>", "4111-1111-1111-1111"],
-        ["<label>주민등록번호<input></label>", "주민번호견본"],
         ["<input inputmode=tel>", "010-0000-1212"],
         ["<input type=email>", "probe@example.invalid"],
-        [
-          '<span id="private">전화번호</span><input aria-labelledby="private" aria-label="연락 수단">',
-          "010-0000-4343",
-        ],
-        ["<label>기타<textarea></textarea></label>", "900101-1234567"],
-        ["<label>기타<textarea></textarea></label>", "5555 5555 5555 4444"],
       ];
       for (const [html, secret] of secrets) {
         await page.setContent(html);
         await page.locator("input,textarea").fill(secret);
         const result = await read();
         assert.ok(!JSON.stringify(result).includes(secret));
-        assert.equal(result.elements[0].value_secret, true);
+        assert.equal(result.elements[0].value_withheld, true);
         assert.equal(result.elements[0].value_present, true);
         assert.equal(result.elements[0].value_truncated, undefined);
-        assert.equal(result.secret_filled, html !== "<input type=password>");
+      }
+
+      await page.setContent(`
+        <table><tr><th>휴대폰</th><td><input name=hp1 value=010><input name=hp2 value=6182><input name=hp3 value=9374></td></tr>
+        <tr><th>주민등록번호</th><td><input name=jumin1 value=900101><input name=jumin2 value=1234567></td></tr>
+        <tr><th>이메일</th><td><input name=mail_id value=probe-mail><input name=domain value=example.invalid></td></tr></table>
+        <dl><dt>카드번호</dt><dd><input name=card1 value=4111><input name=card2 value=1111></dd></dl>
+        <fieldset><legend>계정 정보</legend><label for=pin>PIN</label><input id=pin value=3874><input name=userPw value=probe-pw></fieldset>
+        <label>기타<textarea readonly>경력 2019 2020 2021 900101-1234567 5555 5555 5555 4444</textarea></label>
+        <label>빈 칸<input></label>
+        <label>수량<input inputmode=numeric value=3></label>
+      `);
+      const grouped = await read();
+      const fields = grouped.login_context.fields;
+      assert.deepEqual(fields.find((field) => field.name === "hp1").context, [
+        "휴대폰",
+      ]);
+      assert.deepEqual(
+        fields.find((field) => field.name === "jumin2").context,
+        ["주민등록번호"],
+      );
+      assert.deepEqual(
+        fields.find((field) => field.name === "mail_id").context,
+        ["이메일"],
+      );
+      assert.deepEqual(fields.find((field) => field.name === "card1").context, [
+        "카드번호",
+      ]);
+      assert.ok(
+        fields
+          .find((field) => field.id === "pin")
+          .context.includes("계정 정보"),
+      );
+      assert.ok(!JSON.stringify(grouped.login_context).includes("probe-pw"));
+      assert.ok(!JSON.stringify(grouped.login_context).includes("6182"));
+      assert.equal(
+        grouped.elements.find((row) => row.label === "기타").value,
+        "경력 2019 2020 2021 [가림] [가림]",
+      );
+      assert.equal(
+        grouped.elements.find((row) => row.label === "기타").value_redacted,
+        true,
+      );
+      assert.equal(
+        grouped.elements.find((row) => row.label === "빈 칸").value_empty,
+        true,
+      );
+      assert.equal(grouped.secret_filled, false);
+
+      for (const html of [
+        '<h1>얼마를 보낼까요?</h1><label>받는 분<input value="가상인물"></label><button>송금하기</button>',
+        '<div>계좌이체</div><label>입금 계좌<input value="가상계좌"></label><button>다음</button>',
+        '<h1>Send money</h1><label>Recipient<input value="Example Person"></label><button>Continue</button>',
+        '<h1>Payment</h1><label>Name on card<input value="Example Person"></label><button>Pay $20.00</button>',
+        '<h1>로그인</h1><label>아이디<input value="probe-account"></label><button>다음</button>',
+      ]) {
+        await page.setContent(html);
+        const result = await read();
+        assert.ok(
+          result.login_context.elements.some((row) => row.tag === "button"),
+        );
+        assert.ok(
+          !JSON.stringify(result.login_context).includes("probe-account"),
+        );
+        assert.ok(
+          !JSON.stringify(result.login_context).includes("Example Person"),
+        );
       }
 
       for (const [html, purchase] of [
@@ -160,6 +219,19 @@ test(
         assert.ok(!JSON.stringify(result).includes("must-not-read"));
         assert.ok(result.elements.every((row) => !("value" in row)));
       }
+      await page.setContent(
+        "<label>소개<input value=must-not-read></label><div id=host></div>",
+      );
+      await page.locator("#host").evaluate((host) => {
+        host.attachShadow({ mode: "open" }).innerHTML =
+          '<input type="password">';
+      });
+      assert.ok(!(await read()).elements.some((row) => "value" in row));
+
+      await page.setContent(
+        '<label>소개<input value=must-not-read></label><iframe srcdoc="<p>끼워진 화면</p>"></iframe>',
+      );
+      assert.ok(!(await read()).elements.some((row) => "value" in row));
     } finally {
       await browser.close();
     }

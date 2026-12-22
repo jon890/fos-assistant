@@ -57,6 +57,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -349,8 +350,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 body.put("message", resources.text(BrowserToolText.PURCHASE_ACTION_MESSAGE));
             }
         }
-        boolean includeFieldValues = read.hasFieldValues() && loginGuard.allowsFieldValues(caller, screen);
-        body.put("elements", read.modelElements(available, root == null ? null : WriteClickNames::write, includeFieldValues));
+        var readableFields = read.hasFieldValues() ? loginGuard.readableFields(caller, screen) : Set.<String>of();
+        body.put("elements", read.modelElements(available, root == null ? null : WriteClickNames::write, readableFields));
         body.put("elements_truncated", read.elementsTruncated());
         body.put("notice", resources.text(BrowserToolText.NOTICE_PAGE));
         return McpToolService.success(JSON.writeValueAsString(body));
