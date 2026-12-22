@@ -21,6 +21,7 @@ import {
   routeModel,
   routeStatus,
   syncRoute,
+  usesSubscription,
   stopWatch,
   watchAlive,
   watchRoute,
@@ -167,6 +168,8 @@ function slot(t: TestContext, profiles: string[]) {
     /** Hermes 모델 목록에 없는 모델이다. 이 모델이 든 단계표는 400 으로 거절한다. */
     refused: undefined as string | undefined,
     refusals: 0,
+    /** 단계표를 읽은 바로 뒤에 부른다. 그 사이 관리자가 저장한 것을 흉내 낸다. */
+    onRead: undefined as (() => void) | undefined,
     enabled: undefined as unknown,
   };
   const judgeCalls: [string, Record<string, string>][] = [];
@@ -205,7 +208,11 @@ function slot(t: TestContext, profiles: string[]) {
       if (server.loseAnswer) throw new Error("응답 없음");
       return Response.json({});
     }
-    if (method === "GET") return Response.json(server.table);
+    if (method === "GET") {
+      const answer = Response.json(server.table);
+      server.onRead?.();
+      return answer;
+    }
     if (server.putStatus !== 204)
       return new Response(null, { status: server.putStatus });
     const saved = body as {
@@ -492,6 +499,33 @@ test("한 번도 정하지 않은 Claude 범주만 켜고, 관리자가 정해 �
   ];
   await s.sync();
   assert.equal(s.server.enabled, undefined);
+});
+
+test("맞추는 사이 관리자가 단계표를 바꾸면 덮어쓰지 않고, 다음 주기에 새 표로 맞춘다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  s.auth(pool([limited(inAnHour())], [{}]));
+  s.server.onRead = () => {
+    s.server.onRead = undefined;
+    s.server.table = { ...s.server.table, groupDefaultTier: "HIGH" };
+  };
+  await assert.rejects(s.sync(), /관리자가 단계표를 바꿨다/);
+  assert.deepEqual(s.tierModels(), tiersOf(FIRST));
+  await s.sync();
+  assert.equal(s.server.table.groupDefaultTier, "HIGH");
+  assert.deepEqual(s.tierModels(), tiersOf(SECOND));
+  s.auth(pool([{}], [{}]));
+  await s.sync();
+  assert.deepEqual(s.tierModels(), tiersOf(FIRST));
+});
+
+test("Claude 구독은 앞선 공용 계정이 모두 막혔을 때만 쓰는 차례다", () => {
+  const uses = (auth: object, token: boolean) =>
+    usesSubscription(providerStates(auth, NOW, token));
+  assert.equal(uses(pool([limited(RESET)], []), true), true);
+  assert.equal(uses(pool([limited(RESET)], []), false), false);
+  assert.equal(uses(pool([{}], []), true), false);
 });
 
 test("감시는 실패해도 이어 돌고, 표식을 지우면 끝나며 다시 만들지 않는다", async (t) => {

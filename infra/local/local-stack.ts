@@ -95,6 +95,7 @@ import {
   routeStatus,
   stopWatch,
   syncRoute,
+  usesSubscription,
   watchAlive,
   watchRoute,
   type RouteOptions,
@@ -1421,6 +1422,15 @@ async function prepareModelRoute(): Promise<void> {
 /** 감시가 멈춰 있으면(맥을 다시 켠 뒤 등) 한 번 맞추고 다시 띄운다. 회귀 실행기도 돌기 전에 부른다. */
 export async function ensureModelRoute(): Promise<void> {
   if (!watchAlive(routePaths())) await prepareModelRoute();
+}
+
+/**
+ * 새로 만든 평가 사용자에게 구독 토큰을 바로 넣는다. 감시를 기다리면 첫 평가가 토큰 없이 Claude 로 가서 실패한다.
+ * Claude 로 도는 차례가 아니면 아무것도 하지 않아, 새 profile 이 곧바로 도는지 보는 시나리오를 늦추지 않는다.
+ */
+export async function shareWithEvaluationUser(): Promise<void> {
+  if (usesSubscription(readStates(routePaths())))
+    await syncModelRoute(routePaths(), log);
 }
 
 /** 고정한 모델의 provider 를 지금 쓸 수 없으면 그 까닭을 돌려준다. 이 스택이 모르는 provider 는 판단하지 않는다. */

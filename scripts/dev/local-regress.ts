@@ -37,6 +37,7 @@ import {
 import {
   ensureModelRoute,
   pinnedModelProblem,
+  shareWithEvaluationUser,
   writeBundles,
 } from "../../infra/local/local-stack.ts";
 import { readQualityBundles } from "../../infra/local/quality-bundles.ts";
@@ -495,6 +496,7 @@ async function ensureEvaluationUser(
     throw new RegressError(
       `평가 사용자를 준비하지 못했다: HTTP ${response.status}`,
     );
+  await shareWithEvaluationUser();
   // 새 profile 은 만들기 안에서 MCP 가 붙으므로 기다리지 않는다. 기다리면 fresh-profile-tools 가 지키려는 결함을 가린다
   if (fresh) return;
   // Control Plane 을 다시 띄운 뒤 Hermes 기록에 끊긴 연결이 남을 틈을 준다

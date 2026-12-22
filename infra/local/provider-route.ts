@@ -287,6 +287,11 @@ export function describeRoute(states: Map<string, ProviderState>): string {
   return `쓸 수 있는 모델 계정이 없다 (${reason}). 하나만 하면 된다: ${steps.join(", 또는 ")}`;
 }
 
+/** 지금 Claude 구독으로 도는 차례인지다. */
+export const usesSubscription = (states: Map<string, ProviderState>) =>
+  LOCAL_PROVIDERS.find((it) => states.get(it.provider)?.kind === "ready")
+    ?.provider === SUBSCRIPTION.provider;
+
 const routeNotice = (states: Map<string, ProviderState>) =>
   `모델 provider: ${describeRoute(states)}`;
 
@@ -425,18 +430,30 @@ export async function syncRoute(
   const state = readRoute(paths);
   const save = () => writeRoute(paths, state);
   const auth = admin();
-  const read = await request(auth, "GET", "/admin/model-tiers");
-  if (!read.ok)
-    throw new LocalApiError(
-      `그룹 모델 단계표를 읽지 못했다 (HTTP ${read.status})`,
-    );
-  const view = (await read.json()) as {
-    tiers: Tier[];
-    groupDefaultTier: string | null;
-    personal?: PersonalCategory[];
+  const readView = async () => {
+    const read = await request(auth, "GET", "/admin/model-tiers");
+    if (!read.ok)
+      throw new LocalApiError(
+        `그룹 모델 단계표를 읽지 못했다 (HTTP ${read.status})`,
+      );
+    return (await read.json()) as {
+      tiers: Tier[];
+      groupDefaultTier: string | null;
+      personal?: PersonalCategory[];
+    };
   };
-  /** 저장했으면 참, 모델이 목록에 없어 거절됐으면(400) 거짓이다. */
+  const view = await readView();
+  const tableOf = (it: typeof view) =>
+    JSON.stringify([it.tiers, it.groupDefaultTier]);
+  /**
+   * 저장했으면 참, 모델이 목록에 없어 거절됐으면(400) 거짓이다.
+   * 저장은 표 전체를 바꾸므로 바로 앞에서 다시 읽는다. 그 사이 관리자가 바꿨으면 저장하지 않고 다음 주기에 새 표로 다시 정한다.
+   */
   const saveTiers = async (table: TierTable, personal?: object) => {
+    if (tableOf(await readView()) !== tableOf(view))
+      throw new LocalApiError(
+        "맞추는 사이 관리자가 단계표를 바꿨다. 다음 주기에 새 단계표로 맞춘다",
+      );
     const saved = await request(auth, "PUT", "/chat/model-tiers/group", {
       ...table,
       personal,
@@ -462,11 +479,8 @@ export async function syncRoute(
   }
 
   // 토큰을 먼저 넣고 모델을 바꾼다. 거꾸로 하면 그 사이의 실행이 토큰 없이 Claude 로 간다
-  const active = LOCAL_PROVIDERS.find(
-    (it) => states.get(it.provider)?.kind === "ready",
-  );
   const source = sourceToken(paths.sourceHome);
-  if (active?.provider === SUBSCRIPTION.provider || source === undefined)
+  if (usesSubscription(states) || source === undefined)
     await shareSubscription(
       source,
       (state.shared ??= {}),
