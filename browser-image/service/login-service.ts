@@ -278,6 +278,8 @@ export class LoginService {
                 r.authRefs === undefined,
             )
           ).result();
+        case "login.site-display":
+          return page.siteDisplay();
         case "login.picture":
           return page.picture();
         case "login.keep":

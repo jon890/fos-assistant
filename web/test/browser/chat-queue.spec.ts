@@ -165,6 +165,12 @@ test("중지하면 대기 말풍선이 멈춰 뒀어요로 바뀌고, 멈춘 동
 }) => {
   await beginHeldTurn(page, hermes, "대기 멈춤 첫 질문");
   await queueByButton(page, "중지 뒤에 보낼 글", 1);
+  await expect(page.getByTestId("assistant-message")).toContainText(
+    "화면에서만",
+    {
+      timeout: 30_000,
+    },
+  );
   await stopButton(page).click();
   await expect(page.getByTestId("stopped-mark")).toBeVisible({
     timeout: 30_000,
@@ -206,6 +212,12 @@ test("멈춘 대기 말풍선은 보내기로 다음 차례에 간다", async ({
 }) => {
   await beginHeldTurn(page, hermes, "보내기 단추 첫 질문");
   await queueByButton(page, "보내기로 보낼 글", 1);
+  await expect(page.getByTestId("assistant-message")).toContainText(
+    "화면에서만",
+    {
+      timeout: 30_000,
+    },
+  );
   await stopButton(page).click();
   await expect(page.getByTestId("pending-release")).toBeVisible({
     timeout: 30_000,
