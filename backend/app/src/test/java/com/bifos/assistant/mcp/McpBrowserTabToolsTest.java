@@ -499,6 +499,7 @@ class McpBrowserTabToolsTest {
         }
     }
 
+
     @Test
     @DisplayName("쓰기가 아닌 누르기는 카드 없이 하고, 링크는 누르지 않고 그 주소로 탭만 옮기며, 결과와 도구 줄에 사이트 이름만 남긴다")
     void clicksFreeElementsWithoutCard() throws Exception {

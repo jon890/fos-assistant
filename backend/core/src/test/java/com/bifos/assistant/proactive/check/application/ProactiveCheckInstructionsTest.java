@@ -81,6 +81,7 @@ class ProactiveCheckInstructionsTest {
         assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES).contains("증권과 금융 계좌의 연결 도구와 화면은 읽지 않는다");
     }
 
+
     @Test
     @DisplayName("제안 지시에는 특정 서비스나 사이트 이름을 조건으로 적지 않는다")
     void suggestRulesNameNoService() {
