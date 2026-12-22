@@ -522,7 +522,7 @@ async function runHuman(
   prompt: ReturnType<typeof createInterface>,
   cells: Map<string, Cell>,
   streak: FailureStreak,
-): Promise<void> {
+): Promise<string[]> {
   console.error(
     `[${scenario.name} ${round}/${repeat}] 사람이 할 단계:\n${scenario.humanSteps.map((step) => `  - ${step}`).join("\n")}`,
   );
@@ -530,8 +530,14 @@ async function runHuman(
     "이 확인이 보내는 글은 로그인한 계정의 기본 대화에 남고, 앞 문항의 답이 뒤 문항에도 보인다. 원하지 않으면 Ctrl+C 로 멈춘다.",
   );
   await prompt.question("시작 전에 할 단계를 마쳤으면 Enter 를 누른다: ");
-  for (const question of scenario.questions) {
-    if (streak.stop) return;
+  for (const [index, question] of scenario.questions.entries()) {
+    if (streak.stop)
+      return scenario.questions
+        .slice(index)
+        .map(
+          (left) =>
+            `${scenario.name}/${left.id}: ${round}번째 반복을 못 돌았다`,
+        );
     const key = `${scenario.name}/${question.id}`;
     const cell = cells.get(key) ?? emptyCell(scenario.name, question.id);
     const since = new Date().toISOString();
@@ -594,6 +600,7 @@ async function runHuman(
     cell.elapsedMs += Date.now() - started;
     cells.set(key, cell);
   }
+  return [];
 }
 
 /**
@@ -954,6 +961,7 @@ async function main(argv: string[]): Promise<number> {
     : null;
   const streak = newStreak();
   const rounds = new Map<string, number>();
+  const unrun: string[] = [];
   for (const scenario of chosen) {
     const repeat = repeatOverride ?? scenario.repeat;
     for (let round = 1; round <= repeat && !streak.stop; round++) {
@@ -969,7 +977,17 @@ async function main(argv: string[]): Promise<number> {
       rounds.set(scenario.name, round);
       if (scenario.human && prompt) {
         // 사람 계정 칸은 평가 사용자가 아니라 로그인한 관리자 본인 계정으로 보낸다. 본인 데이터는 지우거나 되돌리지 않는다
-        await runHuman(token, scenario, round, repeat, prompt, cells, streak);
+        unrun.push(
+          ...(await runHuman(
+            token,
+            scenario,
+            round,
+            repeat,
+            prompt,
+            cells,
+            streak,
+          )),
+        );
         continue;
       }
       try {
@@ -998,7 +1016,10 @@ async function main(argv: string[]): Promise<number> {
   if (streak.stop)
     record.stopped = {
       reason: streak.stop,
-      unfinished: unfinishedScenarios(chosen, rounds, repeatOverride),
+      unfinished: [
+        ...unrun,
+        ...unfinishedScenarios(chosen, rounds, repeatOverride),
+      ],
     };
   // 돌았는데 판정한 칸이 하나도 없는 시나리오는 실패로 센다. 모든 문항이 건너뜀이면 아무것도 확인하지 못한 것이다
   for (const scenario of chosen)
