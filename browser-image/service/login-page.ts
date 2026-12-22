@@ -52,6 +52,52 @@ type Doc = {
 const worldName = "fos-login";
 const maxDocuments = 32;
 
+// 격리된 실행 공간의 최상위 문서 머리에서 표시 후보만 읽는다.
+function readSiteDisplay(url: string) {
+  if (window !== window.top || location.href !== url) return null;
+  const head = document.head;
+  const text = (value: string | null | undefined) => {
+    let result = "";
+    let count = 0;
+    for (const character of value?.trim() ?? "") {
+      result += character;
+      if (++count === 256) break;
+    }
+    return result || null;
+  };
+  let siteName: string | null = null;
+  const iconUrls = new Set<string>();
+  for (const meta of head?.querySelectorAll("meta[property], meta[name]") ??
+    []) {
+    const key = meta.getAttribute("property") ?? meta.getAttribute("name");
+    if (key?.toLowerCase() !== "og:site_name") continue;
+    siteName = text(meta.getAttribute("content"));
+    if (siteName !== null) break;
+  }
+  for (const link of head?.querySelectorAll("link[rel][href]") ?? []) {
+    if (!link.getAttribute("rel")?.toLowerCase().split(/\s+/).includes("icon"))
+      continue;
+    const href = link.getAttribute("href")?.trim();
+    if (!href) continue;
+    try {
+      const icon = new URL(href, document.baseURI);
+      if (icon.protocol !== "https:" || icon.username || icon.password)
+        continue;
+      icon.hash = "";
+      if (icon.href.length > 2_048) continue;
+      iconUrls.add(icon.href);
+      if (iconUrls.size === 3) break;
+    } catch {
+      // 주소가 아닌 링크는 다음 후보를 본다.
+    }
+  }
+  return {
+    siteName,
+    title: text(head?.querySelector("title")?.textContent),
+    iconUrls: [...iconUrls],
+  };
+}
+
 // 부모 문서에서 프레임의 실제 위치와 가림을 확인한다. 좌표 환산이 불분명한 변환은 거절한다.
 function owner(this: HTMLIFrameElement, point?: Point, focus?: boolean) {
   if (point) this.scrollIntoView({ block: "center", behavior: "instant" });
@@ -327,6 +373,34 @@ export class LoginPage {
         }),
     );
     return this;
+  }
+  async siteDisplay() {
+    this.signal.throwIfAborted();
+    const { frameTree } = await this.session.send("Page.getFrameTree");
+    const { id, loaderId } = frameTree.frame;
+    const url = frameTree.frame.url + (frameTree.frame.urlFragment ?? "");
+    if (allowed(url, this.request) !== this.request.host)
+      throw new ScreenFailure("blocked_site");
+    const { executionContextId } = await this.session.send(
+      "Page.createIsolatedWorld",
+      { frameId: id, worldName: worldName + "-display" },
+    );
+    const result = await invoke(
+      this.session,
+      executionContextId,
+      readSiteDisplay,
+      url,
+    );
+    check(result);
+    const after = (await this.session.send("Page.getFrameTree")).frameTree
+      .frame;
+    check(
+      after.id === id &&
+        after.loaderId === loaderId &&
+        after.url + (after.urlFragment ?? "") === url,
+    );
+    this.signal.throwIfAborted();
+    return result;
   }
   find(p: Picked) {
     const el = this.target.screen.elements.find((e) => e.n === p.n);
