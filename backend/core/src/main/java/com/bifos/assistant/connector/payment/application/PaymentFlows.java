@@ -94,7 +94,8 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String REPORT_PAYMENT_CONFIRMED = PAYMENT_CONFIRMED_RESULT
         + " agent_report에는 achieved=true, 결제완료 칸은 applied, 주문 상세 칸은 not_yet으로 보고한다.";
     static final String REPORT_UNKNOWN = "결제가 됐는지 확인하지 못했다. 결제 단추를 다시 누르지 말고 사용자에게 주문 내역 확인을 안내한다.";
-    static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 그 금액이 사람이 승인한 금액을 넘거나 확인되지 않아 완료로 닫지 않았다. 사용자에게 실제 결제 금액을 확인해 달라고 알린다.";
+    static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 취소나 대기처럼 주문이 성립한 상태가 아니거나, 그 금액이 사람이 승인한 금액을 넘거나 확인되지 않아 완료로 닫지 않았다. "
+        + "사용자에게 주문 상태와 실제 결제 금액을 확인해 달라고 알린다.";
     static final String REPORT_RESUBMITTING = "주문 내역에 그 주문이 없어 서버가 같은 승인으로 결제 단추를 한 번 다시 누른다. 결제 단추를 직접 누르지 않고 결과를 기다린다.";
     static final String REPORT_CHECK_ORDERS = "주문 내역을 확실히 읽지 못했다. 주문서를 다시 열지 말고 사용자에게 주문 내역을 먼저 확인해 달라고 안내한다. 넘긴 화면은 그대로 둔다.";
     static final String REPORT_EXPIRED_AGAIN = "다시 연 결제 화면도 만료됐다. 다시 열지 말고 사용자에게 결제 화면이 다시 만료됐다고 알린다. 결제는 할 일로 옮겼다.";
