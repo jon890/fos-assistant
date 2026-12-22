@@ -422,12 +422,12 @@ class BrowserPageActsTest {
         Cover cover = new Cover("dialog", "오늘의 광고", List.of(new CoverElement("e7", "button", "닫기")));
         List<PageStep> steps = List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2"));
         service.acting = act -> covered(act, 1, cover);
-        assertThat(act(ELEMENTS, steps, false)).isEqualTo(PageActResult.covered(1, "T1", cover));
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(PageActResult.covered(1, "T1", null, cover));
         verify(workLogResults).settle(101L, WorkLogResult.DONE);
         verify(workLogResults).settle(102L, WorkLogResult.FAILED);
 
         service.acting = act -> covered(act, 0, cover);
-        assertThat(act(ELEMENTS, List.of(PageStep.click("e2")), false)).isEqualTo(PageActResult.covered(0, "T1", cover));
+        assertThat(act(ELEMENTS, List.of(PageStep.click("e2")), false)).isEqualTo(PageActResult.covered(0, "T1", null, cover));
         verify(workLogResults).settle(103L, WorkLogResult.FAILED);
 
         show("""
@@ -436,9 +436,51 @@ class BrowserPageActsTest {
     }
 
 
+    @Test
+    @DisplayName("덮여 멈추기 전 단계가 새 창을 열었으면 그 창의 번호를 잃지 않고 돌려준다")
+    void coveredKeepsOpenedTab() {
+        Cover cover = new Cover("dialog", "오늘의 광고", List.of());
+        List<PageStep> steps = List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2"));
+        service.acting = act -> covered(act, 1, "CHILD", cover);
+
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(PageActResult.covered(1, "T1", "CHILD", cover));
+    }
+
+
+    @Test
+    @DisplayName("덮였다는 답이 와도 그사이 사람이 화면을 가져갔으면 가져간 것으로 끝낸다")
+    void takenWinsOverCovered() {
+        Cover cover = new Cover("dialog", "오늘의 광고", List.of(new CoverElement("e7", "button", "닫기")));
+        service.acting = act -> {
+            kick.get().run();
+            return covered(act, 1, cover);
+        };
+        assertThat(act(ELEMENTS, List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2")), false))
+            .isEqualTo(new PageActResult(PageActStatus.TAKEN_OVER, 1, "T1"));
+    }
+
+
+    @Test
+    @DisplayName("덮였다는 답의 단계 기록이 요청한 문서와 다르면 덮인 것으로 믿지 않고 화면이 바뀐 것으로 끝낸다")
+    void mismatchedCoveredReplyIsScreenChanged() {
+        Cover cover = new Cover("dialog", "오늘의 광고", List.of(new CoverElement("e7", "button", "닫기")));
+        service.acting = act -> {
+            Acted stopped = FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.FAILED);
+            ActedStep other = new ActedStep(URL, "다른 문서", stopped.steps().getFirst().target());
+            return new BrowserScreenLink.Done<>(new Acted(stopped.tabId(), 0, stopped.stopped(), List.of(other), null, PageDialogs.NONE, cover));
+        };
+        assertThat(act(ELEMENTS, List.of(PageStep.click("e2")), false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0, "T1"));
+    }
+
+
     private static BrowserScreenLink.Reply<Acted> covered(BrowserScreenLink.Act act, int done, Cover cover) {
+        return covered(act, done, null, cover);
+    }
+
+
+    private static BrowserScreenLink.Reply<Acted> covered(BrowserScreenLink.Act act, int done, String openedTabId, Cover cover) {
         Acted stopped = FakeBrowserScreens.stoppedAt(act, done, BrowserScreenLink.FAILED);
-        return new BrowserScreenLink.Done<>(new Acted(stopped.tabId(), done, stopped.stopped(), stopped.steps(), null, PageDialogs.NONE, cover));
+        return new BrowserScreenLink.Done<>(new Acted(stopped.tabId(), done, stopped.stopped(), stopped.steps(), openedTabId, PageDialogs.NONE, cover));
     }
 
 

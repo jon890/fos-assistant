@@ -81,7 +81,7 @@ class BrowserPageActRunnerTest {
     void reportsCover() {
         Cover cover = new Cover("dialog", "오늘의 광고", List.of());
         when(acts.actApproved(anyLong(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any()))
-            .thenReturn(PageActResult.covered(0, "T1", cover)).thenReturn(PageActResult.covered(1, "T1", cover));
+            .thenReturn(PageActResult.covered(0, "T1", null, cover)).thenReturn(PageActResult.covered(1, "T1", null, cover));
 
         ControlPlaneActionOutcome none = runner.run(USER, ARGS);
         assertThat(none.succeeded()).isFalse();

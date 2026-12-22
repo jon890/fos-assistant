@@ -23,8 +23,9 @@ public record PageActResult(PageActStatus status, int done, String tabId, String
     }
 
 
-    public static PageActResult covered(int done, String tabId, Cover cover) {
-        return new PageActResult(PageActStatus.COVERED, done, tabId, null, PageDialogs.NONE, cover);
+    /** @param openedTabId 덮이기 전 단계가 연 창. 맡긴 구매의 허락이 그 창을 따라간다 */
+    public static PageActResult covered(int done, String tabId, String openedTabId, Cover cover) {
+        return new PageActResult(PageActStatus.COVERED, done, tabId, openedTabId, PageDialogs.NONE, cover);
     }
 
 

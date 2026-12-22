@@ -302,7 +302,8 @@ public class BrowserPurchaseGrant {
         }
         var scope = bound.plugin() && bound.tab().equals(bound.grantTab()) ? caller.browserTabScope() : null;
         PageActResult result = acts.shop(caller.user().id(), view, read.screen(steps.stream().map(PageStep::ref).toList()), steps, log, scope);
-        if (result.done() > 0 && (result.status() == PageActStatus.DONE || result.status() == PageActStatus.STOPPED)) {
+        if (result.done() > 0
+            && (result.status() == PageActStatus.DONE || result.status() == PageActStatus.STOPPED || result.status() == PageActStatus.COVERED)) {
             String next = result.openedTabId() == null ? bound.tab() : result.openedTabId();
             synchronized (this) {
                 assigned.replace(caller.executionId(), bound, bound.move(next));
@@ -583,8 +584,10 @@ public class BrowserPurchaseGrant {
         body.put("done", result.done());
         body.put("grant", "purchase");
         if (result.status() == PageActStatus.COVERED) {
+            // 새 창이 열렸으면 다음 조작은 그 창에서 한다. 덮인 창의 번호를 주지 않는다
+            Cover cover = result.openedTabId() == null ? shown(caller, result.cover()) : result.cover().withoutRefs();
             return Optional.of(new PurchaseActOutcome(true, McpBrowserActPlan.withDialogs(resources,
-                McpBrowserActPlan.withCover(resources, body, shown(caller, result.cover())), result.toldDialogs())));
+                McpBrowserActPlan.withCover(resources, body, cover), result.toldDialogs())));
         }
         boolean refused = result.status() != PageActStatus.DONE && result.status() != PageActStatus.HANDED_OFF;
         body.put("message", switch (result.status()) {

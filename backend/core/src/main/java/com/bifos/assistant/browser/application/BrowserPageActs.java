@@ -429,7 +429,7 @@ public class BrowserPageActs {
                 }
                 if (acted.cover() != null && verified >= acted.steps().size() && !sent.taken()) {
                     log.info("browser page act covered done={} elements={}", count, acted.cover().elements().size());
-                    yield PageActResult.covered(count, tabId, acted.cover());
+                    yield PageActResult.covered(count, tabId, acted.openedTabId(), acted.cover());
                 }
                 if (uncertain) {
                     boolean taken = sent.taken() || BrowserScreenLink.TAKEN.equals(acted.stopped());
