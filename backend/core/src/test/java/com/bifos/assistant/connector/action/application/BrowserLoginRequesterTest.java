@@ -237,7 +237,7 @@ class BrowserLoginRequesterTest {
         when(siteChanges.enabled()).thenReturn(true);
         when(siteChanges.offer(OWNER, origin, "naver.com", "TAB1", null, connect))
             .thenReturn(Optional.of(UUID.randomUUID()), Optional.empty());
-        when(relogin.attempt(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("naver.com"));
+        when(relogin.attemptRequested(OWNER.id(), "TAB1", ORIGIN)).thenReturn(Relogin.skipped("naver.com"));
 
         assertThat(requester.requestConnect(OWNER, origin, "TAB1", "naver.com", false).status())
             .isEqualTo(BrowserLoginRequests.SITE_CHANGE_PENDING);
@@ -825,4 +825,14 @@ class BrowserLoginRequesterTest {
         verify(actions, never()).saveAndFlush(any());
         verify(relogin, never()).worthTrying(anyLong(), anyString());
     }
+
+
+    @Test
+    @DisplayName("로그인 주소로 알린 요청이 판단 전 카드를 적으면 그 카드도 로그인 요청 맥락으로 판단하게 한다")
+    void unjudgedCardKeepsLoginRequest() {
+        requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.com", null);
+
+        verify(logins).loginRequested(any(), eq(OWNER.id()));
+    }
+
 }

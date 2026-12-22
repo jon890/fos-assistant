@@ -201,6 +201,17 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("사람 없는 실행의 다시 로그인도 비서가 로그인이 필요하다고 본 맥락으로 판단한다")
+    void unattendedKeepsLoginRequest() {
+        fillReturns(LoginStep.DONE);
+
+        relogin.attemptUnattended(OWNER, STUCK, 11L);
+
+        assertThat(LoginJudging.ask(judgedEntries.getFirst(), JudgeQuestion.FIRST).loginRequested()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("사람이 기다리는 실행의 다시 로그인은 사람 단계에서 멈춘 기록이 있어도 해 본다")
     void attendedIgnoresHumanStepHistory() {
         when(saved.lastNeededHuman(OWNER, "naver.com")).thenReturn(true);

@@ -76,6 +76,19 @@ class LoginJudgeTest {
 
 
     @Test
+    @DisplayName("로그인 요청과 자체 로그인 저장값이 함께 있으면 자체 로그인 칸을 여는 단추 지침이 먼저라고 알린다")
+    void savedSiteLoginWinsOverHumanStep() {
+        LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, null, List.of())
+            .withLoginRequested().withSavedSiteLogin(true);
+
+        judge(null).judge(ask, SCREEN);
+
+        assertThat(runs.getFirst().input()).contains("\"loginRequested\":true", "\"savedSiteLogin\":true");
+        assertThat(runs.getFirst().instructions()).contains("`human` 으로 두지 않고 아래 `savedSiteLogin` 지침을 먼저 따른다");
+    }
+
+
+    @Test
     @DisplayName("기억한 간편 로그인 글이 있으면 판단 맥락에 넣는다")
     void rememberedLabelInContext() {
         LoginJudgeAsk ask = new LoginJudgeAsk(7L, 11L, false, JudgeQuestion.FIRST, "example.com", null, null, false, "카카오로 로그인", List.of());

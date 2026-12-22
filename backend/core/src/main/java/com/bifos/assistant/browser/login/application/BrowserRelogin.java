@@ -172,11 +172,11 @@ public class BrowserRelogin {
     /**
      * 사람이 기다리지 않는 실행(아침 브리핑)이 그 탭의 로그인을 다시 한다(docs/features/proactive/briefing-personalization/design.md 의 「로그인 줄과 이어
      * 하기」). {@link #attempt} 와 같되, 그 사이트 줄의 가장 최근 다시 로그인이 사람이 할 단계(인증번호, 앱 승인)에서 멈췄으면 해 보지 않는다. 받을 사람이 없는
-     * 인증 요청을 날마다 보내지 않으려는 것이다. 던지지 않는다.
+     * 인증 요청을 날마다 보내지 않으려는 것이다. 비서가 로그인이 필요하다고 본 뒤에만 부르므로 그 맥락으로 판단한다. 던지지 않는다.
      */
     public Relogin attemptUnattended(Long userId, String tab, Long originExecutionId) {
         try {
-            return attemptChecked(userId, tab, originExecutionId, true, false, true, false);
+            return attemptChecked(userId, tab, originExecutionId, true, false, true, true);
         } catch (RuntimeException ex) {
             log.warn("relogin failed before trying cause={}", FailureCause.trace(ex));
             return Relogin.skipped("");

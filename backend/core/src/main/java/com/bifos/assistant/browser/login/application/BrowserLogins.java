@@ -85,6 +85,8 @@ public class BrowserLogins {
     /** 비서가 로그인을 요청해 적은 넘기기다. 그 카드의 진행 기록도 같은 맥락으로 판단한다. */
     public void loginRequested(UUID key, Long userId) {
         requestedKeys.put(key, userId);
+        // 이미 열린 카드를 다시 쓰면 진행 기록이 있을 수 있다
+        Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, userId)).ifPresent(entry -> entry.loginRequested = true);
     }
 
 
