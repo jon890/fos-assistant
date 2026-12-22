@@ -317,7 +317,7 @@ export async function runAct(
   const result: ActResult = { done: 0, steps: [] };
   // 끝까지 하지 못하면 어느 단계의 어디서 멈췄는지만 남긴다. 화면 글, 주소, 값은 남기지 않는다
   const stop = (stopped: Stopped, stage: string): ActResult => {
-    console.info(
+    console.error(
       `브라우저 조작 멈춤 step=${result.done} stage=${stage} kind=${stopped}`,
     );
     return { ...result, stopped };
@@ -334,7 +334,7 @@ export async function runAct(
       // 앞 단계가 페이지를 옮기는 중이면 읽지 못한다
       if (index === 0) {
         if (step.target.clickMatch) changedClick("read");
-        throw new ScreenFailure("page_changed");
+        refusedChanged("read");
       }
       return stop("changed", "read");
     }
@@ -347,7 +347,7 @@ export async function runAct(
     ) {
       if (step.target.clickMatch)
         changedClick(url !== request.documentUrl ? "url" : "document");
-      throw new ScreenFailure("page_changed");
+      refusedChanged(url !== request.documentUrl ? "url" : "document");
     }
     // 첫 단계 뒤에는 같은 문서인지만 본다. 앞 단계가 문서는 두고 주소만 바꾸는 사이트(pushState, # 조각)가 있다.
     // 주소가 바뀌었으면 사이트 판정을 다시 하고, 응답의 직전 주소에는 실제로 본 주소를 넣는다
@@ -369,7 +369,7 @@ export async function runAct(
         !match &&
         !request.steps.every((each) => unchanged(rows, each.target))
       )
-        throw new ScreenFailure("page_changed");
+        refusedChanged(mismatch(rows, request.steps));
     }
     const click = match && locateClick(rows, step.target, match);
     if (typeof click === "string") changedClick(click);
@@ -477,7 +477,7 @@ export async function runAct(
     }
     if (outcome !== "ok") {
       if (match && outcome === "changed")
-        console.info(
+        console.error(
           "브라우저 화면 비교 거절 stage=click_locator fields=target",
         );
       return stop(outcome, "perform");
@@ -487,8 +487,26 @@ export async function runAct(
   return result;
 }
 
+function refusedChanged(fields: string): never {
+  console.error(`브라우저 화면 비교 거절 stage=first_step fields=${fields}`);
+  throw new ScreenFailure("page_changed");
+}
+
+/** 첫 단계 전 대조가 어디서 어긋났는지 고정 낱말로만 알린다. */
+function mismatch(rows: ScreenRow[], steps: ActStep[]): string {
+  const step = steps.find((each) => !unchanged(rows, each.target));
+  if (!step) return "none";
+  const row = rows.find((each) => each.ref === step.target.ref);
+  if (!row) return "ref";
+  if (row.kind !== step.target.kind || row.label !== step.target.label)
+    return "kind,label";
+  if (row.human !== step.target.human || row.state !== step.target.state)
+    return "human_only,state";
+  return "same_name_rows";
+}
+
 function changedClick(fields: string): never {
-  console.info(`브라우저 화면 비교 거절 stage=click_service fields=${fields}`);
+  console.error(`브라우저 화면 비교 거절 stage=click_service fields=${fields}`);
   throw new ScreenFailure("page_changed");
 }
 
@@ -564,7 +582,7 @@ export function playwrightDriver(
       const why = await evaluate(pageExpression({ ...element, op: "locate" }))
         .then((found) => (found.ok ? "" : String(found.why)))
         .catch(() => "unread");
-      console.info(
+      console.error(
         `브라우저 요소 조작 실패 intent=${intent} cause=${failureCause(error)}${why ? ` why=${why}` : ""} ms=${ms}`,
       );
       return outcome;
