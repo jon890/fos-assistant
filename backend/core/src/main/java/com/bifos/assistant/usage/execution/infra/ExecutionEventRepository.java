@@ -98,6 +98,11 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
         @Param("executionIds") Collection<Long> executionIds);
 
 
+    /** 실행 목록에서 지정한 종류의 사건만 실행 번호와 사건 순서대로 읽는다. 실행 번호가 비어 있으면 부르지 않는다. */
+    List<ExecutionEvent> findByExecutionIdInAndEventTypeOrderByExecutionIdAscSequenceAsc(
+        Collection<Long> executionIds, ExecutionEventType eventType);
+
+
     /** 실행 트리에서 모델 측정 줄과 로그인 유지 줄을 뺀 마지막 사건 번호다. 사건이 없으면 0 이다. */
     @Query("""
             select coalesce(max(event.id), 0) from ExecutionEvent event
