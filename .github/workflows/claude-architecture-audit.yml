@@ -29,7 +29,7 @@ jobs:
 
     steps:
       - name: 저장소 체크아웃
-        uses: actions/checkout@v6
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
@@ -77,12 +77,13 @@ jobs:
       - name: Claude 아키텍처 점검 실행
         if: steps.changes.outputs.run == 'true'
         id: audit
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: ${{ steps.prompt.outputs.text }}
           # 읽기와 이슈 쓰기만 한다. 코드를 고치지 않는다.
-          claude_args: '--model opus --allowedTools "Bash,Read,Grep,Glob,Agent,Task" --disallowedTools "Write,Edit"'
+          # opus 같은 별칭은 action 에 든 CLI 가 옛 버전으로 풀 수 있어 버전이 붙은 id 를 쓴다.
+          claude_args: '--model claude-opus-5-6 --allowedTools "Bash,Read,Grep,Glob,Agent,Task" --disallowedTools "Write,Edit"'
 
       - name: 점검에 쓰인 모델 기록
         if: always() && steps.changes.outputs.run == 'true'
