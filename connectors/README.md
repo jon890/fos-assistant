@@ -59,7 +59,7 @@ connectors/<id>/
 
 - `schema: 2` 로 쓰고, MCP 서버가 내는 도구를 `tools` 에 빠짐없이 선언한다. `default_tool_policy: ask` 가 아니면 선언과 서버의 도구 목록이 정확히 같아야 한다
 - 도구마다 위험도를 고르고 그 까닭을 플러그인 개발 문서의 표에 적는다
-- 남이 만든 MCP 서버처럼 도구를 빠짐없이 선언하기 어려우면 `"default_tool_policy": "ask"` 를 선언해 일부만 선언할 수 있다. `tools` 에 없는 도구는 `assistant.json` 이 없는 플러그인과 같이 호출마다 승인을 받는다. 받는 값은 `deny`(기본값)와 `ask` 뿐이다([도구 정책](../docs/features/connectors/connector-policy/flow.md) 의 "일부 도구만 선언하기")
+- 남이 만든 MCP 서버처럼 도구를 빠짐없이 선언하기 어려우면 `"default_tool_policy": "ask"` 를 선언해 일부만 선언할 수 있다. `tools` 에 없는 도구는 `assistant.json` 이 없는 플러그인의 도구와 같이 다룬다(승인 카드 없이 실행하고 작업 기록에 남긴다). 받는 값은 `deny`(기본값)와 `ask` 뿐이다([도구 정책](../docs/features/connectors/connector-policy/flow.md) 의 "일부 도구만 선언하기")
 
 | 도구가 하는 일 | 선언 |
 | --- | --- |
@@ -69,7 +69,7 @@ connectors/<id>/
 | 메일 같은 사용자 데이터를 지우거나 되돌리기 어렵게 바꾼다 | 도구를 만들지 않는다 |
 | 돈이 움직인다 | 도구를 만들지 않는다 |
 
-- **일반 쓰기의 기본은 승인 필요다.** 계정 안에서 되돌릴 수 있는 `WRITE` 에 명시적으로 `approval: none` 을 선언할 수 있다. 계정 밖으로 보내는 도구와 민감하거나 되돌리기 어려운 도구의 승인 하한은 유지한다
+- **일반 쓰기와 보내기는 선언과 상관없이 승인 카드 없이 실행하고 작업 기록에 남긴다**([ADR-20261203 / money-only-approval](../docs/adr/ADR-20261203-money-only-approval.md)). 사람이 승인하는 것은 돈이 나가는 동작뿐이다. `approval` 선언은 살펴보기의 읽기 경계에 쓰인다. `none` 이 아닌 도구는 살펴보기에서 거절한다
 - **`READ` 가 아닌 도구는 `outbound` 를 참이나 거짓으로 적는다.** 밖으로 나가는지를 만든 사람이 도구마다 판단했다는 표시다. 참이면 `"grant": false` 여야 한다
 - **한 대화에서 계속 허용해도 되는 도구만 `"conversation_grant": true` 를 적는다.** 적지 않은 도구는 승인 카드에 「이 대화에서 계속 허용」 이 없고 매번 묻는다. `approval` 이 `required` 이고 `outbound` 가 거짓인 도구에만 적을 수 있다. 열 때는 대화 안에서 여러 번 불려도 그 위험을 감당할 수 있는 까닭을 플러그인 문서에 적는다([ADR-20261012 / conversation-grant](../docs/adr/ADR-20261012-conversation-grant.md))
 - **밖으로 나가는 도구는 `"grant": false` 를 기본으로 한다.** 외부의 글을 읽는 에이전트가 속았을 때 사람이 보지 않은 것이 나가지 않게 한다([ADR-065](../docs/adr/ADR-065-외부로-보내는-도구는-선언으로-상시-허락을-막을-수-있다.md)). 참으로 두려면 그 까닭을 PR 에 적는다
