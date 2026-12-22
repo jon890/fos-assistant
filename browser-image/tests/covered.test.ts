@@ -231,11 +231,131 @@ test(
             .map((each) => each.label);
         await open(`<main>${MORE}${link}</main>${POPUP}`);
         assert.deepEqual(await covered(), ["더보기"]);
+        // 목록 상자 밖으로 밀린 단추의 자리에는 본문이 있을 뿐이다. 굴리면 바로 눌린다
+        const list = (count: number, name: string, style = "") =>
+          Array.from(
+            { length: count },
+            (_, n) =>
+              `<button style="${style}" onclick="window.pressed=1">${name} ${n}</button>`,
+          ).join("");
+        const wide = `<section style="height:560px;background:#eee">넓은 본문</section>`;
+        await open(
+          `<div style="height:120px;overflow:auto">${list(30, "극장", "display:block")}</div>${wide}`,
+        );
+        assert.deepEqual(await covered(), []);
+        const theater = await press("극장 10");
+        assert.deepEqual([theater.done, await pressed()], [1, 1]);
+        await open(
+          `<div style="display:flex"><div style="width:300px;overflow-x:auto;white-space:nowrap">${list(12, "날짜")}</div><section style="flex:1;height:600px;background:#eee">넓은 본문</section></div>`,
+        );
+        assert.deepEqual(await covered(), []);
+        // 상자가 자르지 못하는 고정 단추와, 상자 안에 보이는 단추는 덮이면 그대로 표시한다
+        await open(
+          `<div style="height:120px;overflow:auto">${list(1, "보임")}<button style="position:fixed;left:800px;top:500px">고정</button><button style="position:absolute;left:800px;top:600px">띄움</button></div>${POPUP}`,
+        );
+        assert.deepEqual(await covered(), ["보임 0", "고정", "띄움"]);
         await open(
           `<div style="position:fixed;top:0;left:0;right:0;height:60px;background:#fff">머리글</div><main>${MORE}</main>`,
         );
         assert.deepEqual(await covered(), []);
         assert.deepEqual(names(await press("더보기")), []);
+      },
+    );
+
+    await t.test(
+      "누르기를 받지 않는 단추는 덮인 것이 아니라서 그 단추를 품은 영역의 다른 단추를 닫기 후보로 주지 않는다",
+      async () => {
+        const others = `<button>목록</button><button>전체 삭제</button>`;
+        await open(
+          `<form style="height:500px">${others}<button type="button" style="pointer-events:none">신청하기</button><button type="button">신청 취소</button></form>`,
+        );
+        const passive = await press("신청하기");
+        assert.deepEqual(
+          [passive.done, passive.stopped, passive.cover],
+          [0, "failed", undefined],
+        );
+        await open(
+          `<main style="height:500px">${others}<section inert><button>저장</button></section></main>`,
+        );
+        const inert = await press("저장");
+        assert.deepEqual(
+          [inert.done, inert.stopped, inert.cover],
+          [0, "failed", undefined],
+        );
+      },
+    );
+
+    await t.test(
+      "덮은 것을 묻는 사이 팝업이 사라졌으면 덮은 요소가 없다고 답한다",
+      async () => {
+        await open(`<main>${MORE}</main>`);
+        const value = await driver.read();
+        const row = screenRows(value, () => true).find(
+          (each) => each.label === "더보기",
+        )!;
+        const command = {
+          op: "cover",
+          intent: "click",
+          ref: row.ref,
+          kind: row.kind,
+          label: row.label,
+          effect: "write",
+          seen: {
+            document: value.document as string,
+            state: row.state,
+            same: 1,
+          },
+        };
+        assert.deepEqual(
+          await driver.command(
+            command as unknown as Parameters<typeof driver.command>[0],
+          ),
+          { ok: true, cover: null },
+        );
+      },
+    );
+
+    await t.test(
+      "결제 뒤 팝업을 닫는 누르기가 덮였으면 덮은 요소를 묻지도 알리지도 않는다",
+      async () => {
+        await open(
+          `<main><button>12,000원 결제하기</button><button>나중에</button></main><div style="${DIM}">처리 중</div>`,
+        );
+        const log = t.mock.method(console, "error", () => {});
+        const result = await press("나중에", "payment-dismiss");
+        const lines = log.mock.calls.map((call) => String(call.arguments[0]));
+        log.mock.restore();
+        // 덮은 요소를 물으면 결제 누르기가 아닌 요청으로 거절돼, 가려진 것 말고 다른 까닭이 로그에 붙는다
+        assert.match(
+          lines.find((line) => line.includes("cause="))!,
+          /cause=covered ms=/,
+        );
+        assert.deepEqual(
+          [result.done, result.stopped, result.cover],
+          [0, "failed", undefined],
+        );
+      },
+    );
+
+    await t.test(
+      "팝업의 단추가 상한에 걸쳐 있으면 상한 뒤의 단추를 남기느라 앞의 단추를 빼지 않는다",
+      async () => {
+        const buttons = (count: number, name: string) =>
+          Array.from(
+            { length: count },
+            (_, n) => `<button>${name} ${n}</button>`,
+          ).join("");
+        await open(
+          `<main>${buttons(145, "상품")}</main><div role="dialog" aria-label="안내" style="${DIM}">${buttons(10, "선택")}</div>`,
+        );
+        const rows = await elements();
+        assert.equal(rows.length, 150);
+        assert.deepEqual(
+          rows
+            .map((each) => each.label)
+            .filter((label) => label.startsWith("선택")),
+          Array.from({ length: 10 }, (_, n) => `선택 ${n}`),
+        );
       },
     );
 

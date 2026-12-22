@@ -268,13 +268,39 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       ? null
       : document.elementFromPoint(x, y);
   };
-  // 요소를 덮은 요소다. 대상을 품지 않는 가장 바깥 조상까지 올라가 팝업 하나를 통째로 잡는다. 덮이지 않았으면 null 이다
+  // 넘침을 자르는 상자 밖으로 밀려 가운데가 보이지 않는가. 그 자리에는 상자 밖의 다른 요소가 있을 뿐 덮인 것이 아니고, 누르기가 굴려서 보이게 한다
+  const clipped = (el) => {
+    const box = el.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    let position = getComputedStyle(el).position;
+    for (
+      let outer = el.parentElement;
+      outer && outer !== document.body && position !== "fixed";
+      outer = outer.parentElement
+    ) {
+      const style = getComputedStyle(outer);
+      // 띄운 요소는 자리의 기준이 아닌 상자에 잘리지 않는다
+      if (position === "absolute" && style.position === "static") continue;
+      const view = outer.getBoundingClientRect();
+      if (
+        (style.overflowX !== "visible" && (x < view.left || x > view.right)) ||
+        (style.overflowY !== "visible" && (y < view.top || y > view.bottom))
+      )
+        return true;
+      position = style.position;
+    }
+    return false;
+  };
+  // 요소를 덮은 요소다. 대상을 품지 않는 가장 바깥 조상까지 올라가 팝업 하나를 통째로 잡는다. 덮이지 않았으면 null 이다.
+  // 눌린 요소가 대상을 품은 조상이면 대상이 누르기를 받지 않을 뿐이거나 조상의 꾸밈이 덮은 것이라 닫을 팝업이 없다
   const coverOf = (el, hit = topAt(el)) => {
     if (
       !hit ||
       el.contains(hit) ||
       hit.contains(el) ||
-      hit.closest("label")?.control === el
+      hit.closest("label")?.control === el ||
+      clipped(el)
     )
       return null;
     let root = hit;
@@ -1467,10 +1493,9 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         behavior: "instant",
       });
       const hit = topAt(el);
-      if (!hit || el.contains(hit)) return { ok: true, cover: null };
-      // 대상을 품은 요소의 꾸밈(::before)이 덮었으면 그 요소 안을 팝업으로 보지 않는다
       const root = coverOf(el, hit);
-      const area = areaOf(hit, root ?? hit);
+      if (!root) return { ok: true, cover: null };
+      const area = areaOf(hit, root);
       // 팝업 안에서 굴려야 보이는 단추인가
       const scrolled = (node) => {
         const box = node.getBoundingClientRect();
@@ -1499,7 +1524,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
           row.effect === "locked"
         )
           return false;
-        const inside = root?.contains(node) === true;
+        const inside = root.contains(node);
         const top = topAt(node);
         if (!top || !node.contains(top)) return inside && scrolled(node);
         const box = node.getBoundingClientRect();
@@ -1514,8 +1539,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
             y <= area.bottom)
         );
       };
-      const named = root ?? hit;
-      const labelled = (named.getAttribute("aria-labelledby") || "")
+      const labelled = (root.getAttribute("aria-labelledby") || "")
         .split(/\s+/)
         .map((id) => id && document.getElementById(id)?.innerText)
         .filter(Boolean)
@@ -1523,12 +1547,12 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       return {
         ok: true,
         cover: {
-          role: cut(roleOf(named) || named.tagName.toLowerCase(), 20),
+          role: cut(roleOf(root) || root.tagName.toLowerCase(), 20),
           name: clip(
-            named.getAttribute("aria-label") ||
+            root.getAttribute("aria-label") ||
               labelled ||
-              named.getAttribute("title") ||
-              (root ? named.innerText : ""),
+              root.getAttribute("title") ||
+              root.innerText,
           ),
           elements: elements
             .filter((row, i) => pressable(row, nodes[i]))
