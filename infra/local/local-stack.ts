@@ -9,6 +9,7 @@
 //   node infra/local/local-stack.ts status
 //   node infra/local/local-stack.ts logs <서비스> [--follow]
 //   node infra/local/local-stack.ts login codex|grok # Hermes root 에 공용 모델 계정을 기기 코드로 연결한다
+//   node infra/local/local-stack.ts rest codex|grok... # 모든 슬롯에서 그 공용 계정을 쉬게 한다. resume 으로 푼다
 //   node infra/local/local-stack.ts compose <인자...> # 같은 env 파일로 docker compose 를 그대로 부른다
 //   node infra/local/local-stack.ts --slot <이름> remove # 기본 슬롯이 아닌 슬롯을 내리고 그 데이터와 번호를 지운다
 //   node infra/local/local-stack.ts langfuse up|down|status  # 로컬 Langfuse 를 켜고 끈다. 켜면 모든 에이전트 profile 의 모델 호출이 거기 남는다
@@ -50,12 +51,14 @@ import {
   DATA_ROOT,
   LANGFUSE_PORT,
   NETWORK,
+  REST_FILE,
   SERVICES,
   SLOT,
   SLOTS_ROOT,
   USER_ENV_FILE,
   WEB_PORT,
   dataPaths,
+  knownSlots,
   localSandboxPolicy,
   loosePermissions,
   GOOGLE_FIELDS,
@@ -91,6 +94,12 @@ import {
 import {
   LOCAL_PROVIDERS,
   describeRoute,
+  readRested,
+  restBlocker,
+  restProblem,
+  restSlotReport,
+  setRested,
+  watchReadsRest,
   readStates,
   routeStatus,
   stopWatch,
@@ -1236,6 +1245,10 @@ async function up(args: string[]): Promise<void> {
     await prepareModelRoute();
   else await ensureModelRoute();
   if (services.length === 0) await restoreExistingSandboxDefaults();
+  // 토큰을 넣을 화면이 떠 있어야 하므로 다 띄운 뒤에 멈춘다
+  const problem = restedModelProblem();
+  if (problem)
+    throw new StackError(`스택은 떴지만 검증을 시작할 수 없다. ${problem}`);
 }
 
 /** 앞서 실행 공간 없이 켰던 로컬 profile 을 슬롯에서 한 번만 보정한다. */
@@ -1297,6 +1310,7 @@ function routePaths(): RoutePaths {
     hermesHome: PATHS.hermesHome,
     sourceHome: dataPaths(resolveSlot(undefined).dataRoot).hermesHome,
     run: PATHS.run,
+    rest: REST_FILE,
   };
 }
 
@@ -1417,13 +1431,8 @@ function startRouteWatch(): void {
   closeSync(out);
 }
 
-/**
- * 그룹 모델 단계표가 비었으면 로컬 기본값으로 채우고, 한도에 걸린 provider 를 바꾼 뒤 감시를 띄운다.
- * 단계표가 비면 Control Plane 이 실행에 모델을 보내지 않아 profile 기본 모델로만 돈다.
- * 실패해도 띄우기는 끝난 것으로 두고 까닭만 알린다. 쓸 수 있는 계정이 아직 없으면 로그인하거나 한도가 풀린 뒤 감시가 채운다.
- */
-async function prepareModelRoute(): Promise<void> {
-  stopWatch(routePaths());
+/** 한 번 맞춘다. 실패하면 까닭만 알린다. 쉬게 함이 맞춰지지 않은 것은 restedModelProblem 이 잡는다. */
+async function trySyncModelRoute(): Promise<void> {
   try {
     await syncModelRoute(routePaths(), log);
   } catch (error) {
@@ -1432,12 +1441,71 @@ async function prepareModelRoute(): Promise<void> {
       `모델 단계표를 맞추지 못했다: ${error.message}. 모델 provider: ${describeRoute(readStates(routePaths()))}`,
     );
   }
+}
+
+/**
+ * 그룹 모델 단계표가 비었으면 로컬 기본값으로 채우고, 한도에 걸린 provider 를 바꾼 뒤 감시를 띄운다.
+ * 단계표가 비면 Control Plane 이 실행에 모델을 보내지 않아 profile 기본 모델로만 돈다.
+ * 실패해도 띄우기는 끝난 것으로 두고 까닭만 알린다. 쓸 수 있는 계정이 아직 없으면 로그인하거나 한도가 풀린 뒤 감시가 채운다.
+ */
+async function prepareModelRoute(): Promise<void> {
+  stopWatch(routePaths());
+  await trySyncModelRoute();
   startRouteWatch();
 }
 
-/** 감시가 멈춰 있으면(맥을 다시 켠 뒤 등) 한 번 맞추고 다시 띄운다. 회귀 실행기도 돌기 전에 부른다. */
+/**
+ * 감시가 멈춰 있으면(맥을 다시 켠 뒤 등) 한 번 맞추고 다시 띄운다. 회귀 실행기도 돌기 전에 부른다.
+ * 쉬게 한 provider 가 있으면 감시의 다음 주기를 기다리지 않고 지금 맞추고, 그 설정을 모르는 옛 감시는 바꿔 띄운다.
+ */
 export async function ensureModelRoute(): Promise<void> {
-  if (!watchAlive(routePaths())) await prepareModelRoute();
+  const paths = routePaths();
+  const resting = Object.keys(readRested(paths.rest)).length > 0;
+  if (!watchAlive(paths) || (resting && !watchReadsRest(paths)))
+    await prepareModelRoute();
+  else if (resting) await trySyncModelRoute();
+}
+
+/** 쉬게 함 때문에 돌면 안 되는 까닭이다. `up` 과 회귀 실행기가 보고 멈춘다. */
+export function restedModelProblem(): string | undefined {
+  return restBlocker(routePaths());
+}
+
+/** 설정 파일은 모든 슬롯이 함께 쓴다. 읽기부터 이름 바꾸기까지 잠가, 겹친 `rest` 가 먼저 저장한 것을 지우지 않게 한다. */
+export function setRestedLocked(
+  file: string,
+  names: string[],
+  on: boolean,
+): ReturnType<typeof setRested> {
+  return withBuildLock(
+    "쉬게 함 저장",
+    () => setRested(file, names, on),
+    `${file}.lock`,
+  );
+}
+
+/** 공용 provider 를 모든 슬롯에서 쉬게 하거나 다시 쓰고, 떠 있는 슬롯마다 언제 바뀌는지 알린다. */
+function restProviders(names: string[], on: boolean): void {
+  let rested: ReturnType<typeof setRested>;
+  try {
+    rested = setRestedLocked(REST_FILE, names, on);
+  } catch (error) {
+    throw new StackError((error as Error).message);
+  }
+  const labels = LOCAL_PROVIDERS.filter(
+    (it) => rested[it.provider] !== undefined,
+  ).map((it) => it.label);
+  log(`쉬는 provider: ${labels.join(", ") || "없음"}`);
+  const running = runningProjects();
+  const slots = knownSlots()
+    .filter((slot) => running.has(slot.project))
+    .map((slot) => ({
+      name: slot.name,
+      paths: { ...routePaths(), run: dataPaths(slot.dataRoot).run },
+    }));
+  for (const line of restSlotReport(slots)) log(line);
+  const problem = restProblem(routePaths());
+  if (problem) log(problem);
 }
 
 /**
@@ -1872,7 +1940,7 @@ async function langfuse(action: string | undefined): Promise<number> {
   }
 }
 
-const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps]|down|reset-db|status|logs <서비스> [--follow]|login codex/grok|compose <인자...>|remove|langfuse up|down|status>
+const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps]|down|reset-db|status|logs <서비스> [--follow]|login codex/grok|rest <codex|grok>...|resume <codex|grok>...|compose <인자...>|remove|langfuse up|down|status>
 슬롯: ${SLOT.name} (없으면 기본 슬롯. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
@@ -1894,6 +1962,12 @@ async function main(argv: string[]): Promise<number> {
       return status();
     case "logs":
       logs(rest[0], rest.includes("--follow"));
+      return 0;
+    case "rest":
+      restProviders(rest, true);
+      return 0;
+    case "resume":
+      restProviders(rest, false);
       return 0;
     case "login":
       loginProvider(rest[0]);
