@@ -166,8 +166,14 @@ class McpMemoryToolTest {
             listed.path("result").path("tools").spliterator(), false)
             .map(tool -> tool.path("name").asString())
             .toList();
-        assertThat(names)
-            .doesNotHaveDuplicates()
+        var purchaseTools = List.of("purchase_candidates", "purchase_preview_report");
+        assertThat(names).doesNotHaveDuplicates();
+        if (AgentExecution.LAST_CHOICE_INTAKE) {
+            assertThat(names).containsSequence("agent_plan_start", purchaseTools.getFirst(), purchaseTools.getLast(), "agent_report");
+        } else {
+            assertThat(names).doesNotContainAnyElementsOf(purchaseTools);
+        }
+        assertThat(names.stream().filter(name -> !purchaseTools.contains(name)))
             .containsExactly(
                 "memory_read",
                 "artifact_write",

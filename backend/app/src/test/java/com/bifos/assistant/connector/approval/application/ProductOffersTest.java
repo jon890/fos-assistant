@@ -550,7 +550,7 @@ class ProductOffersTest extends ProductOfferTestBase {
         runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(previous.agentId()).profileName(profile)
             .conversationId(previous.conversationId()).hermesSessionId(session).costMode(previous.costMode())
             .status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
-        linkPurchaseQuestion(session);
+        linkPurchaseQuestion(session, false);
         var fresh = prepareFinalPurchase();
         waitForPaymentAuthentication();
         assertThat(approveAndWait(fresh).status()).isEqualTo(ActionStatus.WAITING);
