@@ -260,6 +260,7 @@ export function LoginCard({
         )}
         {screenOpen ? (
           <LoginScreen
+            handoffId={handoff.handoffId}
             screenKey={screenKey}
             conversationId={conversationId}
             line={head.title}
@@ -433,6 +434,7 @@ function formText(state: LoginCardState | null, reenter: boolean): FormText {
  * 돌아간다. 로그인 포기는 카드에 남은 단추가 맡는다(handoff-screen 스펙 REQ4, DECISION35, 설계 「진입점마다 단추」).
  */
 export function LoginScreen({
+  handoffId,
   screenKey,
   conversationId,
   line,
@@ -445,6 +447,7 @@ export function LoginScreen({
   onReopen,
   onDone,
 }: {
+  handoffId: string;
   /**
    * 「다시 열기」 마다 바뀐다. 원격 화면만 새로 만들고 껍데기는 그대로 둔다. 껍데기를 새로 만들면 옛 껍데기가 이력 칸을 빼는 뒤로 가기를
    * 새 껍데기가 받아 화면이 접힌다
@@ -466,7 +469,12 @@ export function LoginScreen({
 }) {
   const [left, right] = stageActions({ kind: "login", doneLabel });
   return (
-    <ScreenStage testId="login-card-screen" label={line} onClose={onClose}>
+    <ScreenStage
+      testId="login-card-screen"
+      id={handoffId}
+      label={line}
+      onClose={onClose}
+    >
       <BrowserScreen
         key={screenKey}
         conversationId={conversationId}

@@ -39,6 +39,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @BackendIntegrationTest
 class DeployIntakeTest {
+
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final String TOKEN = "Bearer test-deploy-token";
     private static final Instant T0 = Instant.parse("2026-12-03T09:00:00Z");
@@ -243,8 +245,6 @@ class DeployIntakeTest {
         if (authorization != null) {
             builder.header("Authorization", authorization);
         }
-        try (HttpClient client = HttpClient.newHttpClient()) {
-            return InternalResponseContract.check(client.send(builder.build(), HttpResponse.BodyHandlers.ofString()));
-        }
+        return InternalResponseContract.check(HTTP.send(builder.build(), HttpResponse.BodyHandlers.ofString()));
     }
 }
