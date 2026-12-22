@@ -83,14 +83,14 @@ class ConnectorBrowserHumanCardsReloginTest {
         SimpleAuths auths = mock(SimpleAuths.class);
         ObjectProvider<SimpleAuths> authProvider = mock(ObjectProvider.class);
         when(authProvider.getIfAvailable()).thenReturn(auths);
-        when(auths.touchedAt(OWNER, id)).thenReturn(Optional.empty());
+        when(auths.humanActivityAt(OWNER, id)).thenReturn(Optional.empty());
         ConnectorBrowserHumanCards cards = new ConnectorBrowserHumanCards(mock(ConnectorActionRepository.class), handoffs,
             mock(ObjectProvider.class), authProvider, mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ApplicationEventPublisher.class),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
         assertThat(cards.holding(OWNER, STARTED, null)).as("띄운 지 11분이고 요청이 없는 카드").isFalse();
 
-        when(auths.touchedAt(OWNER, id)).thenReturn(Optional.of(NOW.minus(Duration.ofMinutes(2))));
+        when(auths.humanActivityAt(OWNER, id)).thenReturn(Optional.of(NOW.minus(Duration.ofMinutes(2))));
         assertThat(cards.holding(OWNER, STARTED, null)).as("2분 전에 카드에서 요청을 보냄").isTrue();
     }
 }

@@ -79,7 +79,10 @@ public class SimpleAuths {
         private final SimpleAuthPlan plan;
         private final ReentrantLock lock = new ReentrantLock();
         private volatile Step step = Step.FORM;
-        private volatile Instant touchedAt;
+        /** 진행 기록을 만들거나 인증을 요청한 때다. */
+        private Instant retainedAt;
+        /** 사람이 마지막으로 카드에서 제출한 때다. 자동 요청이나 조회만 있었으면 null 이다. */
+        private volatile Instant humanActivityAt;
         /** 저장값으로 채우지 못해 사람이 넣어야 하는 칸이다. null 이면 아직 꺼내 보지 않았다. */
         private Set<String> missing;
         private boolean appMissing = true;
@@ -101,7 +104,7 @@ public class SimpleAuths {
             this.userId = userId;
             this.site = site;
             this.plan = plan;
-            this.touchedAt = now;
+            this.retainedAt = now;
         }
 
 
@@ -171,7 +174,11 @@ public class SimpleAuths {
                     // 잠금을 얻는 사이 주기 정리가 이 기록을 뺐다. 빠진 기록으로 인증 탭을 열면 아무도 정리하지 못한다
                     throw BrowserLogins.busy();
                 }
-                entry.touchedAt = clock.instant();
+                Instant now = clock.instant();
+                entry.retainedAt = now;
+                if (executionId == null) {
+                    entry.humanActivityAt = now;
+                }
                 if (entry.step != Step.FORM) {
                     return state(entry);
                 }
@@ -439,7 +446,7 @@ public class SimpleAuths {
             try {
                 if (entry.step == Step.APPROVAL && lapsed(entry, now)) {
                     expire(entry);
-                } else if (entry.step != Step.APPROVAL && entry.touchedAt.plus(LIFETIME).isBefore(now)) {
+                } else if (entry.step != Step.APPROVAL && entry.retainedAt.plus(LIFETIME).isBefore(now)) {
                     entries.remove(key, entry);
                 }
             } finally {
@@ -478,9 +485,9 @@ public class SimpleAuths {
     }
 
 
-    /** 사람이 그 카드에서 마지막으로 요청을 보낸 시각이다. 기록이 없으면 빈 값이다. */
-    public Optional<Instant> touchedAt(Long userId, UUID key) {
-        return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, userId)).map(entry -> entry.touchedAt);
+    /** 사람이 이 카드에서 마지막으로 제출한 시각이다. */
+    public Optional<Instant> humanActivityAt(Long userId, UUID key) {
+        return Optional.ofNullable(entries.get(key)).filter(entry -> Objects.equals(entry.userId, userId)).map(entry -> entry.humanActivityAt);
     }
 
 
