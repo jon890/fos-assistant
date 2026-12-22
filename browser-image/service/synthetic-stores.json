@@ -9,7 +9,8 @@
     "optionsDialog": true,
     "label": "N배송"
   },
-  "musinsa": { "site": "musinsa", "label": "무신사", "evaluation": false },
+  "musinsa": { "site": "musinsa-com", "label": "무신사", "evaluation": false },
+  "cinema": { "site": "cgv-co-kr", "label": "영화관", "evaluation": false },
   "coupang": { "site": "coupang", "label": "쿠팡" },
   "oliveyoung": { "site": "oliveyoung", "label": "올리브영" }
 }

@@ -37,6 +37,23 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     Optional<DelegatedSubtask> lockForPurchase(@Param("id") Long id, @Param("userId") Long userId);
 
 
+    /** 그 실행이 결과를 받아 간 하위 작업이다. */
+    @Query("""
+        select s from DelegatedSubtask s where exists (
+            select 1 from AgentExecution e where e.subtaskId = s.id and e.resultReceivedByExecutionId = :receiverId)
+        """)
+    List<DelegatedSubtask> findReceivedBy(@Param("receiverId") Long receiverId);
+
+
+    /** 그 대화에서 그 사이에 마지막으로 바뀐 하위 작업이다. */
+    @Query("""
+        select s from DelegatedSubtask s where s.userId = :userId and s.conversationId = :conversationId
+        and s.updatedAt >= :from and s.updatedAt < :until
+        """)
+    List<DelegatedSubtask> findUpdatedBetween(@Param("userId") Long userId, @Param("conversationId") Long conversationId,
+        @Param("from") Instant from, @Param("until") Instant until);
+
+
     Optional<DelegatedSubtask> findByCreateKey(String createKey);
 
 

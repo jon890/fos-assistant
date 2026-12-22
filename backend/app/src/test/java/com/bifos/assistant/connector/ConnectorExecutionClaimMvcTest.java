@@ -22,6 +22,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 
 /** 실제 HTTP의 SecurityFilterChain, 원문 controller, 서비스, DB를 왕복한다. */
 class ConnectorExecutionClaimMvcTest extends ConnectorExecutionClaimBase {
+
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final String CLAIM = "/internal/connector-executions/claim";
 
     @LocalServerPort
@@ -117,26 +119,24 @@ class ConnectorExecutionClaimMvcTest extends ConnectorExecutionClaimBase {
             .timeout(Duration.ofSeconds(10))
             .method(method, HttpRequest.BodyPublishers.noBody())
             .build();
-        try (var client = HttpClient.newHttpClient()) {
-            assertThat(client.send(request, HttpResponse.BodyHandlers.ofString())
-                .statusCode())
-                    .isIn(401, 403);
-            String jwt = Jwts.builder()
-                .subject(f.user().email())
-                .signWith(Keys.hmacShaKeyFor(auth.jwtSecret().getBytes(StandardCharsets.UTF_8)))
-                .compact();
-            jdbc.update(
-                "update allowed_person set enabled = false where email = ?",
-                f.user().email());
-            var revoked = HttpRequest.newBuilder(request.uri())
-                .timeout(Duration.ofSeconds(10))
-                .header("Authorization", "Bearer " + jwt)
-                .method(method, HttpRequest.BodyPublishers.noBody())
-                .build();
-            assertThat(client.send(revoked, HttpResponse.BodyHandlers.ofString())
-                .statusCode())
-                    .isEqualTo(401);
-        }
+        assertThat(HTTP.send(request, HttpResponse.BodyHandlers.ofString())
+            .statusCode())
+                .isIn(401, 403);
+        String jwt = Jwts.builder()
+            .subject(f.user().email())
+            .signWith(Keys.hmacShaKeyFor(auth.jwtSecret().getBytes(StandardCharsets.UTF_8)))
+            .compact();
+        jdbc.update(
+            "update allowed_person set enabled = false where email = ?",
+            f.user().email());
+        var revoked = HttpRequest.newBuilder(request.uri())
+            .timeout(Duration.ofSeconds(10))
+            .header("Authorization", "Bearer " + jwt)
+            .method(method, HttpRequest.BodyPublishers.noBody())
+            .build();
+        assertThat(HTTP.send(revoked, HttpResponse.BodyHandlers.ofString())
+            .statusCode())
+                .isEqualTo(401);
         assertThat(row(f).ticketId()).isEqualTo(before.ticketId());
         assertThat(row(f).ticketExpiresAt()).isEqualTo(before.ticketExpiresAt());
         assertThat(row(f).consumedAt()).isNull();
@@ -155,10 +155,8 @@ class ConnectorExecutionClaimMvcTest extends ConnectorExecutionClaimBase {
         if (token != null) {
             builder.header("Authorization", "Bearer " + token);
         }
-        try (var client = HttpClient.newHttpClient()) {
-            var response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-            // 인접 경로는 계약에 없는 주소라 인증 경계만 본다
-            return uri.equals(CLAIM) ? InternalResponseContract.check(response) : response;
-        }
+        var response = HTTP.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        // 인접 경로는 계약에 없는 주소라 인증 경계만 본다
+        return uri.equals(CLAIM) ? InternalResponseContract.check(response) : response;
     }
 }

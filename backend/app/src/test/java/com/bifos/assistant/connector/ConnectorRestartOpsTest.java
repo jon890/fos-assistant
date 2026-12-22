@@ -64,6 +64,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @BackendIntegrationTest
 class ConnectorRestartOpsTest {
+
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final String PATH = "/internal/ops/connector-restart";
     private static final String TOKEN = "test-ops-token";
@@ -233,9 +235,7 @@ class ConnectorRestartOpsTest {
         if (authorization != null) {
             builder.header("Authorization", authorization);
         }
-        try (HttpClient client = HttpClient.newHttpClient()) {
-            return InternalResponseContract.check(client.send(builder.build(), HttpResponse.BodyHandlers.ofString()));
-        }
+        return InternalResponseContract.check(HTTP.send(builder.build(), HttpResponse.BodyHandlers.ofString()));
     }
 
 

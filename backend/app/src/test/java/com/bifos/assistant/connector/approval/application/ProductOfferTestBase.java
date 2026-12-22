@@ -133,7 +133,7 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
 
     @BeforeEach
     void offerCatalog() throws Exception {
-        linkPurchaseQuestion(session);
+        linkPurchaseQuestion(session, false);
         checkout = JSON.readTree(Files.readString(Path.of("../test/resources/checkout-snapshot-v1.json"))).get("cases").get(0);
         offer = (ObjectNode)JSON.readTree(Files.readString(Path.of("../test/resources/offer-snapshot-v1.json"))).get("cases").get(0)
             .get("payload").deepCopy();

@@ -76,6 +76,8 @@ import tools.jackson.databind.node.ObjectNode;
 /** 공용 Spring 컨텍스트와 DB, 실제 필터 및 카탈로그 HTTP decoder를 함께 검사한다. */
 @BackendIntegrationTest
 class ConnectorGuardSupportTest {
+
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String SUPPORT = "/internal/connector-executions/support";
     private static final Instant NOW = Instant.parse("2026-10-10T00:00:02.123456Z");
@@ -361,9 +363,7 @@ class ConnectorGuardSupportTest {
         }
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + uri))
             .method(method, HttpRequest.BodyPublishers.noBody()).build();
-        try (var client = HttpClient.newHttpClient()) {
-            assertThat(client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()).isIn(401, 403);
-        }
+        assertThat(HTTP.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()).isIn(401, 403);
     }
 
 
@@ -405,11 +405,9 @@ class ConnectorGuardSupportTest {
         if (token != null) {
             builder.header("Authorization", "Bearer " + token);
         }
-        try (var client = HttpClient.newHttpClient()) {
-            var response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-            // 인접 경로는 계약에 없는 주소라 인증 경계만 본다
-            return uri.equals(SUPPORT) ? InternalResponseContract.check(response) : response;
-        }
+        var response = HTTP.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        // 인접 경로는 계약에 없는 주소라 인증 경계만 본다
+        return uri.equals(SUPPORT) ? InternalResponseContract.check(response) : response;
     }
 
 
