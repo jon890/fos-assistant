@@ -138,6 +138,13 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     @Override
     @Transactional(readOnly = true)
     public Optional<String> noRetryReason(Long subtaskId, Instant since) {
+        PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
+        if (payments != null) {
+            Optional<String> reason = payments.noRetryReason(subtaskId);
+            if (reason.isPresent()) {
+                return reason;
+            }
+        }
         for (ConnectorAction action : actions.findOfSubtask(subtaskId)) {
             if (action.status() == ActionStatus.EXPIRED && after(action.decidedAt(), since)) {
                 return Optional.of(EXPIRED);

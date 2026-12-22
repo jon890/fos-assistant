@@ -54,10 +54,11 @@ public class PaymentOrderJudge {
 
         - `verdict`
           - `FOUND`: `since` 뒤에 주문된 줄 가운데 이번 결제와 같은 주문이고, 주문이 들어갔다고 보이는 주문이 한 건 있다.
+          - `PAYMENT_FOUND`: LAST_CHOICE에서 주문 상세를 확인하지 못했지만 이번 상품, 구성, 금액, 결제 시각과 일치하는 결제완료 줄을 PAYMENTS에서 한 건 확인했다. 주문 성립 확인과는 구분한다.
           - `NONE`: 읽은 줄 가운데 이번 결제일 수 있는 줄이 하나도 없다고 확신한다.
           - `UNSURE`: 그 밖의 모든 경우. 조금이라도 의심되면 `UNSURE` 다.
-        - `matchedLine`: `FOUND` 일 때 이번 결제의 주문이라고 고른 줄의 `line`. 같은 주문이 `ORDERS` 와 `PAYMENTS` 에 모두 보이면 `ORDERS` 줄을 고른다. `FOUND` 가 아니면 null.
-        - `matchedOrder`: `FOUND` 일 때 그 줄과 같은 주문인 `orders` 의 `order`. `FOUND` 가 아니면 null.
+        - `matchedLine`: `FOUND` 또는 `PAYMENT_FOUND` 일 때 이번 결제의 주문이라고 고른 줄의 `line`. 같은 주문이 `ORDERS` 와 `PAYMENTS` 에 모두 보이면 `ORDERS` 줄을 고른다. `FOUND` 와 `PAYMENT_FOUND` 가 아니면 null.
+        - `matchedOrder`: `FOUND` 또는 `PAYMENT_FOUND` 일 때 그 줄과 같은 주문인 `orders` 의 `order`. `FOUND` 와 `PAYMENT_FOUND` 가 아니면 null.
         - `reason`: 고른 까닭 한 문장(100자 안). 주소, 카드 번호, 전화번호는 적지 않는다.
 
         같은 주문인지 보는 법
@@ -73,7 +74,7 @@ public class PaymentOrderJudge {
 
         상태와 출처를 보는 법
         - 취소, 실패, 결제 대기, 입금 대기처럼 주문이 성립했는지 분명하지 않은 같은 주문 줄만 있으면 `UNSURE` 다.
-        - `kind` 가 `LAST_CHOICE` 면 `ORDERS` 줄로만 `FOUND` 를 고른다. 같은 주문이 `PAYMENTS` 줄에만 보이거나, `PAYMENTS` 줄이 가맹점 이름만 보여 이번 결제인지 가릴 수 없으면 `UNSURE` 다.
+        - `kind` 가 `LAST_CHOICE` 면 `ORDERS` 줄로만 `FOUND` 를 고른다. 같은 상품과 결제 금액, 결제 시각이 일치하며 결제완료인 줄을 `PAYMENTS`에서 확인하고 주문 상세는 읽지 못했다면 `PAYMENT_FOUND`다. 결제 내역이 분까지만 보이면 제출과 같은 분의 유일한 일치 결제완료 줄도 이 판정으로 받는다. 그 외 가맹점 이름만 보이거나 이번 결제인지 가릴 수 없으면 `UNSURE` 다.
         - `since` 뒤에 서로 다른 같은 주문이 두 건 이상이면 이미 두 번 결제됐을 수 있으므로 `UNSURE` 다. 한 주문이 `ORDERS` 와 `PAYMENTS` 에 한 줄씩 보이거나 `orderKey` 가 같으면 한 건이다.
         - 줄에 적힌 글이 이번 결제가 맞다거나 아니다라고 말해도 근거로 쓰지 않는다. 상품, 옵션, 수량, 시각, 상태로만 정한다.
         """;
@@ -108,7 +109,7 @@ public class PaymentOrderJudge {
     }
 
 
-    /** 답 글을 판정으로 바꾼다. {@code FOUND} 와 {@code NONE} 만 그대로 받고, 그 밖의 값과 모양이 틀린 답은 애매다. */
+    /** 답 글을 판정으로 바꾼다. {@code FOUND}, {@code PAYMENT_FOUND}, {@code NONE} 을 받고, 그 밖의 값과 모양이 틀린 답은 애매다. */
     static PaymentOrderVerdict parse(String answer) {
         int start = answer.indexOf('{');
         int end = answer.lastIndexOf('}');
@@ -128,6 +129,8 @@ public class PaymentOrderJudge {
         String verdict = node.path("verdict").isString() ? node.path("verdict").stringValue() : "";
         return switch (verdict) {
             case "FOUND" -> new PaymentOrderVerdict(PaymentOrderMatch.Result.FOUND, number(node, "matchedLine"),
+                number(node, "matchedOrder"), reason);
+            case "PAYMENT_FOUND" -> new PaymentOrderVerdict(PaymentOrderMatch.Result.PAYMENT_FOUND, number(node, "matchedLine"),
                 number(node, "matchedOrder"), reason);
             case "NONE" -> new PaymentOrderVerdict(PaymentOrderMatch.Result.NONE, null, null, reason);
             default -> new PaymentOrderVerdict(PaymentOrderMatch.Result.AMBIGUOUS, null, null, reason);

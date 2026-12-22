@@ -13,6 +13,10 @@ public interface PaymentSubtaskInputs {
     Optional<State> of(Long subtaskId);
 
 
+    /** 제출한 결제의 결과 확인을 일반 구매 재시도로 되돌리지 않게 하는 까닭이다. */
+    Optional<String> noRetryReason(Long subtaskId);
+
+
     /**
      * @param roots 그 하위 작업의 진행 중인 묶음 번호. 이 묶음의 넘기기 줄은 사람 손으로 보지 않는다
      * @param busy 서버가 화면을 판단하거나 결제 단추를 누르는 중이다

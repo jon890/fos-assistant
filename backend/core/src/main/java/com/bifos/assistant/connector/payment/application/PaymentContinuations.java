@@ -15,6 +15,7 @@ import com.bifos.assistant.orchestration.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -125,6 +126,20 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> noRetryReason(Long subtaskId) {
+        return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
+            .filter(flow -> flow.kind() == PaymentKind.LAST_CHOICE)
+            .map(flow -> switch (flow.phase()) {
+                case PAYMENT_CONFIRMED -> PaymentFlows.REPORT_PAYMENT_CONFIRMED;
+                case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
+                case UNKNOWN -> "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로 다시 결제하거나 구매하지 않는다.";
+                default -> null;
+            }).filter(Objects::nonNull).findFirst();
+    }
+
+
     /** 묶음 상태에 맞는 이어 갈 글이다. 비서가 할 일이 없는 상태면 null 이다. */
     static String instruction(PaymentFlow flow) {
         if (flow.kind() == PaymentKind.LAST_CHOICE) {
@@ -154,8 +169,9 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         if (flow.kind() == PaymentKind.LAST_CHOICE) {
             return "[주문 확인] " + flow.orderSince() + "부터 결제와 주문 두 내역을 확인한다. 새 주문이나 결제는 하지 않는다. "
                 + "payment_orders_report에 lookupId=" + flow.lookup().lookupId() + ", ordersReadable, paymentsReadable과 둘 다 읽었는지 readable을 적는다. "
-                + "각 줄에 source, orderKey(주문 구별 표식), product, options(없으면 빈 배열), quantity, orderedAt, status(주문이 성립한 줄만 CONFIRMED, 취소·대기·불확실하면 보이는 상태), "
-                + "amountKrw와 amountKind(주문 합계 ORDER_TOTAL, 청구액 CHARGE)를 보이는 대로 적는다. 읽지 못한 내역은 빈 내역으로 보고하지 않는다.";
+                + "각 줄에 source, orderKey(주문 구별 표식), product, options(없으면 빈 배열), quantity, orderedAt, status(주문 성립 또는 결제 내역의 결제완료가 확인된 줄만 CONFIRMED, 취소·대기·불확실하면 보이는 상태), "
+                + "amountKrw와 amountKind(주문 합계 ORDER_TOTAL, 청구액 CHARGE)를 보이는 대로 적는다. 읽지 못한 내역은 빈 내역으로 보고하지 않는다. 한쪽 내역의 조회가 막혀도 이미 읽은 줄을 빠뜨리지 말고 payment_orders_report를 반드시 부른다. "
+                + "결제완료 내역을 확인했지만 주문 상세만 읽지 못했으면 확인한 결제 사실과 못 읽은 주문 상세를 나누어 보고한다. 결제 대신 조회를 넘기거나 구매를 다시 시도하지 않는다.";
         }
         String where = flow.kind() == PaymentKind.AUTH ? "결제 내역과 주문 내역" : "주문 내역";
         return "[결제 확인] 결제 결과를 확인해야 한다. 사람이 화면을 마쳤거나 넘기기가 만료된 뒤에만 browser_page_open 으로 그 사이트의 " + where + "을 읽는다. "

@@ -641,6 +641,25 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("결제완료 내역은 대조했지만 주문 상세를 못 읽으면 결제 완료 사실만 남기고 다시 결제하지 않는다")
+    void confirmsPaymentWithoutOrderDetail() {
+        choose(2000);
+        assertThat(click(order("컵", 2000, 18900, false), false)).isTrue();
+        var lookup = flow().lookup().lookupId();
+        var line = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null,
+            PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
+        judgeRuns.answer("{\"verdict\": \"PAYMENT_FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
+        String reply = flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(false, List.of(line), false, true));
+        assertThat(reply).contains("결제는 완료됐고 주문 상세만 확인하지 못했다고");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.PAYMENT_CONFIRMED);
+        assertThat(waits.noRetryReason(subtaskId, Instant.EPOCH)).hasValueSatisfying(reason -> assertThat(reason).contains("결제완료 내역을 확인했다"));
+        empty(lookup);
+        assertThat(click(order("컵", 2000, 18900, false), false)).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
     @DisplayName("내역의 같은 주문이 사람이 맡긴 금액을 넘으면 완료로 닫지 않고 다시 누르지도 않는다")
     void overChargeIsNotCompletion() {
         choose(2000);

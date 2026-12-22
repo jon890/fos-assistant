@@ -24,6 +24,7 @@ import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
 import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
 import com.bifos.assistant.orchestration.plan.application.dto.PlanStep;
 import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -172,6 +173,32 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         assertThat(retryCount(row(work, 0).id())).isZero();
         assertThat(views.work(dad.id(), origin.conversationId(), work, 500).orElseThrow().getFirst().result())
             .contains("REJECTED".equals(decision) ? "거절" : "만료", "다시 시도하지");
+    }
+
+
+    @Test
+    @DisplayName("결제 내역을 확인하고 주문 상세만 확인하지 못한 하위 작업은 상위 결과 답에 결제완료 사실을 따로 전달한다")
+    void preservesConfirmedPaymentInFailedWorkAnswer() {
+        AgentExecution origin = originTurn();
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+            var report = new SubtaskReport("shopping", null, "주문 상세 접근이 막혔다.",
+                List.of(new SubtaskReport.Field("결제 내역", null, "15:22 19,900원 결제완료", "applied", null, false),
+                    new SubtaskReport.Field("주문 상세", null, null, "not_yet", null, false)),
+                null, null, null, null, false, false);
+            assertThat(views.recordReport(dad.id(), executionId, report).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            return result(command.sessionId(), "completed", "주문 상세 조회 실패");
+        });
+
+        Long work = create(origin, new NewSubtask("탄산수 구매", worker.id(), "탄산수를 사 줘", List.of(), List.of(), PurchaseScope.BUY));
+        eventually(() -> delivered(work), "결과 답을 전달한다");
+        assertThat(row(work, 0).status()).isEqualTo(FAILED);
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER))
+            .singleElement().satisfies(command -> assertThat(command.input())
+                .contains("결제 내역: 15:22 19,900원 결제완료", "주문 상세 접근이 막혔다.", "구매나 결제가 실패했다고 답하지 않는다"));
     }
 
 

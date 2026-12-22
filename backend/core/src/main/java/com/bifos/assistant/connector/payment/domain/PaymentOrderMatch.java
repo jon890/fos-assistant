@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.payment.domain;
 
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,6 +22,7 @@ public final class PaymentOrderMatch {
 
     public enum Result {
         FOUND,
+        PAYMENT_FOUND,
         NONE,
         AMBIGUOUS,
         UNREADABLE
@@ -31,7 +33,7 @@ public final class PaymentOrderMatch {
      * 판정 모델에 묻지 않고 정해지는 결과다. 빈 값이면 판정 모델에 묻는다.
      *
      * <ul>
-     * <li>{@code UNREADABLE}: 읽어야 할 내역을 읽지 못했거나, 인증 묶음에서 승인값을 하나도 열지 못했다. 마지막 선택은 주문 내역을 읽지 못했거나 두 읽기 표시가
+     * <li>{@code UNREADABLE}: 읽어야 할 내역을 읽지 못했거나, 인증 묶음에서 승인값을 하나도 열지 못했다. 마지막 선택은 두 내역을 모두 읽지 못했거나 두 읽기 표시가
      * 없거나 {@code readable} 과 어긋난다</li>
      * <li>{@code AMBIGUOUS}: 주문서 묶음에 비교할 상품이 없다(요약 없이 생긴 사람 몫 멈춤)</li>
      * <li>{@code NONE}: 읽은 내역에 줄이 하나도 없다. 마지막 선택은 두 내역을 모두 읽었어야 한다</li>
@@ -42,11 +44,12 @@ public final class PaymentOrderMatch {
     public static Optional<Result> settled(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report) {
         if (flow.kind() == PaymentKind.LAST_CHOICE) {
             if (flow.choice() == null || report.ordersReadable() == null || report.paymentsReadable() == null
-                || report.readable() != (report.ordersReadable() && report.paymentsReadable()) || !report.ordersReadable()) {
+                || report.readable() != (report.ordersReadable() && report.paymentsReadable())
+                || !report.ordersReadable() && !report.paymentsReadable()) {
                 return Optional.of(Result.UNREADABLE);
             }
             if (report.orders().isEmpty()) {
-                return Optional.of(report.paymentsReadable() ? Result.NONE : Result.UNREADABLE);
+                return Optional.of(report.readable() ? Result.NONE : Result.UNREADABLE);
             }
             return Optional.empty();
         }
@@ -61,14 +64,15 @@ public final class PaymentOrderMatch {
 
 
     /**
-     * 판정 모델의 답을 서버가 받아들이는 결과로 바꾼다. 서버가 지키는 안전 경계는 둘이다.
+     * 판정 모델의 답을 서버가 받아들이는 결과로 바꾼다. 서버가 지키는 안전 경계다.
      *
      * <ul>
-     * <li>마지막 선택에서 결제 내역을 읽지 못했으면 "없다" 의 근거가 모자라 읽지 못함으로 둔다. 다시 누르기는 두 내역을 모두 읽었을 때만 한다(설계 「내역 보고와
+     * <li>마지막 선택에서 어느 한 내역을 읽지 못했으면 "없다" 의 근거가 모자라 읽지 못함으로 둔다. 다시 누르기는 두 내역을 모두 읽었을 때만 한다(설계 「내역 보고와
      * 판정」)</li>
      * <li>인증 묶음과 마지막 선택의 "있다" 는 고른 줄의 금액이 사람이 승인한 금액을 넘지 않을 때만 완료로 받는다. 금액은 모델이 옮긴 값이 아니라 고른 줄에서 읽고, 상한은
      * 고른 주문과 상품, 옵션, 수량이 같은 승인값으로 좁힌다. 번호가 없거나 범위를 벗어나거나, 그 줄에 금액이 없거나, 상한을 넘으면 애매다. 마지막 선택은 고른 줄이 주문
      * 내역이어야 한다. 주문서 묶음은 승인한 금액이 없어 보지 않는다(스펙 REQ3)</li>
+     * <li>결제 내역만 확인했으면 고른 결제 줄의 결제완료 상태, 금액 종류별 승인값과 시각을 확인하고 주문 상세 확인과 구분한다.</li>
      * </ul>
      *
      * @param approvals 판정 기대값을 만든 승인값. 번호가 어긋나지 않게 같은 목록을 준다
@@ -77,13 +81,33 @@ public final class PaymentOrderMatch {
      */
     public static Result accepted(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, Result judged, Integer matchedLine,
         Integer matchedOrder) {
+        if (judged == Result.PAYMENT_FOUND) {
+            return matchesPayment(flow, report, matchedLine, matchedOrder) ? Result.PAYMENT_FOUND : Result.AMBIGUOUS;
+        }
         if (judged == Result.FOUND && flow.kind() != PaymentKind.ORDER_SHEET && !withinApproved(flow, approvals, report, matchedLine, matchedOrder)) {
             return Result.AMBIGUOUS;
         }
-        if (judged == Result.NONE && flow.kind() == PaymentKind.LAST_CHOICE && !Boolean.TRUE.equals(report.paymentsReadable())) {
+        if (judged == Result.NONE && flow.kind() == PaymentKind.LAST_CHOICE && !report.readable()) {
             return Result.UNREADABLE;
         }
         return judged;
+    }
+
+
+    /** 결제 내역만 확인한 경우 주문 완료는 확정하지 않는다. 모델이 고른 결제 줄의 금액과 상태를 봉인한 시도와 대조한다. */
+    private static boolean matchesPayment(PaymentFlow flow, PaymentOrderReport report, Integer matchedLine, Integer matchedOrder) {
+        if (flow.kind() != PaymentKind.LAST_CHOICE || !Boolean.TRUE.equals(report.paymentsReadable())
+            || !numbered(matchedLine, report.orders()) || !numbered(matchedOrder, flow.choice().attempts())) {
+            return false;
+        }
+        var line = report.orders().get(matchedLine - 1);
+        var attempt = flow.choice().attempts().get(matchedOrder - 1);
+        return line.source() == PaymentOrderReport.Source.PAYMENTS && "CONFIRMED".equals(line.status())
+            && line.amountKrw() != null && ("CHARGE".equals(line.amountKind()) && line.amountKrw() == attempt.chargeKrw()
+                || "ORDER_TOTAL".equals(line.amountKind()) && line.amountKrw() == attempt.orderTotalKrw())
+            && line.orderedAt() != null && attempt.sentAt() != null
+            && !line.orderedAt().truncatedTo(ChronoUnit.MINUTES)
+                .isBefore(attempt.sentAt().truncatedTo(ChronoUnit.MINUTES));
     }
 
 
@@ -95,7 +119,7 @@ public final class PaymentOrderMatch {
             return false;
         }
         PaymentOrderReport.Line line = report.orders().get(matchedLine - 1);
-        if (line.amountKrw() == null || choice && line.source() != PaymentOrderReport.Source.ORDERS) {
+        if (line.amountKrw() == null || choice && (!Boolean.TRUE.equals(report.ordersReadable()) || line.source() != PaymentOrderReport.Source.ORDERS)) {
             return false;
         }
         PaymentApproval matched = orders.get(matchedOrder - 1);

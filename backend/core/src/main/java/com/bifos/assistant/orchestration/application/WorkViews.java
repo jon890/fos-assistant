@@ -297,8 +297,19 @@ public class WorkViews {
                 + (partial.isBlank() ? "" : "\n멈추기 전까지 쓴 답:\n" + ExternalData.wrap(clip(partial, maxChars))));
         }
         return report.filter(found -> last.id().equals(found.executionId()) && Boolean.FALSE.equals(found.achieved()))
-            .map(found -> "맡은 에이전트가 목표를 이루지 못했다고 보고했다." + (found.summary() == null || found.summary().isBlank() ? ""
-                : " 보고한 까닭:\n" + ExternalData.wrap(clip(found.summary(), maxChars))));
+            .map(found -> {
+                String reason = found.summary() == null ? "" : found.summary();
+                if (row.purchaseScope() != null || "shopping".equals(found.kind())) {
+                    // 끝내지 못한 조회와 이미 확인한 결제 사실을 함께 전달한다.
+                    List<String> facts = found.fields().stream()
+                        .filter(field -> !field.sensitive() && SubtaskReport.APPLIED.equals(field.state()) && field.after() != null)
+                        .map(field -> field.name() + ": " + field.after()).toList();
+                    reason = reason + "\n확인한 사실:\n" + String.join("\n", facts);
+                    return "구매 작업에서 일부 단계가 끝나지 않았다. 보고한 결과:\n" + ExternalData.wrap(clip(reason, maxChars));
+                }
+                return "맡은 에이전트가 목표를 이루지 못했다고 보고했다." + (reason.isBlank() ? ""
+                    : " 보고한 까닭:\n" + ExternalData.wrap(clip(reason, maxChars)));
+            });
     }
 
 

@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -66,6 +67,29 @@ class PaymentOrderMatchTest {
         for (Result judged : List.of(Result.FOUND, Result.NONE, Result.AMBIGUOUS)) {
             assertThat(PaymentOrderMatch.accepted(AUTH, List.of(FIRST), report(LINE), judged, 1, 1)).isEqualTo(judged);
             assertThat(PaymentOrderMatch.accepted(sheet, List.of(), report(LINE), judged, null, null)).as("주문서 묶음은 금액을 보지 않는다").isEqualTo(judged);
+        }
+    }
+
+
+    @Test
+    @DisplayName("결제 내역만 읽었으면 결제완료 줄은 판정에 넘기되 주문 완료나 재제출 권한으로 바꾸지 않는다")
+    void paymentOnlyNeedsConfirmedMatchingAmountAndTime() {
+        var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 4, SINCE.plusSeconds(5),
+            "합성 상품", "가게", List.of("기본"), 1, 0, "카드", "집", 19900, 19900);
+        var flow = PaymentFlow.submitting(SCOPE, attempt);
+        var payment = new Line("합성 상품", 19900L, 1, SINCE, null, Source.PAYMENTS, "CONFIRMED", "one", List.of("기본"), "CHARGE");
+        var report = new PaymentOrderReport(false, List.of(payment), false, true);
+        assertThat(PaymentOrderMatch.settled(flow, List.of(), report)).isEmpty();
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.PAYMENT_FOUND, 1, 1)).isEqualTo(Result.PAYMENT_FOUND);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.FOUND, 1, 1)).isEqualTo(Result.AMBIGUOUS);
+        assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.NONE, null, null)).isEqualTo(Result.UNREADABLE);
+        for (var invalid : List.of(
+            new Line("합성 상품", 19800L, 1, SINCE, null, Source.PAYMENTS, "CONFIRMED", "one", List.of("기본"), "CHARGE"),
+            new Line("합성 상품", 19900L, 1, SINCE.minusSeconds(60), null, Source.PAYMENTS, "CONFIRMED", "one", List.of("기본"), "CHARGE"),
+            new Line("합성 상품", 19900L, 1, SINCE, null, Source.PAYMENTS, "결제 대기", "one", List.of("기본"), "CHARGE"),
+            new Line("합성 상품", 19900L, 1, SINCE, null, Source.ORDERS, "CONFIRMED", "one", List.of("기본"), "CHARGE"))) {
+            assertThat(PaymentOrderMatch.accepted(flow, List.of(), new PaymentOrderReport(false, List.of(invalid), false, true),
+                Result.PAYMENT_FOUND, 1, 1)).isEqualTo(Result.AMBIGUOUS);
         }
     }
 
