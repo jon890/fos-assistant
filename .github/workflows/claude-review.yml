@@ -5,6 +5,8 @@ name: Claude 리뷰
 #
 # 공개 저장소다. pull_request 는 포크 PR 에 비밀값을 주지 않는다. 포크 코드와 비밀값이 만나는 pull_request_target 을 쓰지 않는다.
 # 모델을 부르는 job 은 읽기 권한만, 게시하는 job 은 쓰기 권한만 갖고 PR 의 코드를 받지 않는다.
+# labeled 는 받지 않는다. 다른 라벨에도 건너뛴 체크가 생겨 앞의 성공을 덮는다.
+# 위험 라벨을 나중에 붙이면 다음 push 나 수동 실행이 전체를 다시 본다.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
@@ -46,6 +48,7 @@ jobs:
     outputs:
       needed: ${{ steps.prepare.outputs.needed }}
       head: ${{ steps.prepare.outputs.head }}
+      requested: ${{ steps.prepare.outputs.model }}
       scope: ${{ steps.prepare.outputs.scope }}
       result: ${{ steps.claude.outputs.structured_output }}
       used: ${{ steps.used.outputs.used }}
@@ -105,8 +108,9 @@ jobs:
         run: node .claude-review/tools/scripts/pr/claude-review.ts model "$EXECUTION_FILE"
 
   publish:
+    # 건너뛴 job 에서도 이름이 그대로 남도록 표현식을 쓰지 않는다.
     # 손으로 부른 실행의 job 은 기본 브랜치 커밋에 붙는다. PR HEAD 의 체크는 마지막 단계가 따로 만든다.
-    name: ${{ github.event_name == 'workflow_dispatch' && 'claude-review-dispatch' || 'claude-review' }}
+    name: claude-review
     needs: model
     # model 이 실패해도 돌아 체크를 실패로 남긴다. 리뷰 대상이 아니면(건너뜀) 함께 건너뛴다.
     if: ${{ !cancelled() && needs.model.result != 'skipped' }}
@@ -132,6 +136,7 @@ jobs:
           REVIEW_JOB: ${{ needs.model.result }}
           REVIEW_NEEDED: ${{ needs.model.outputs.needed }}
           REVIEW_HEAD: ${{ needs.model.outputs.head }}
+          REVIEW_REQUESTED: ${{ needs.model.outputs.requested }}
           REVIEW_SCOPE: ${{ needs.model.outputs.scope }}
           REVIEW_RESULT: ${{ needs.model.outputs.result }}
           REVIEW_MODEL: ${{ needs.model.outputs.used }}

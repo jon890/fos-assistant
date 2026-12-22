@@ -4,9 +4,11 @@ import test from "node:test";
 import {
   DEFAULT_MODEL,
   RISK_MODEL,
+  continues,
   lastMark,
   modelFor,
   modelsUsed,
+  needsModel,
   openThreads,
 } from "./claude-review.ts";
 
@@ -15,11 +17,40 @@ const [modelJob, publishJob] = workflow
   .split(/^ {2}model:\n/m)[1]
   .split(/^ {2}publish:\n/m);
 const marked = (sha: string) =>
-  `<!-- claude-review {"reviewed":"${sha.repeat(40)}","settled":[1]} -->`;
+  `<!-- claude-review {"reviewed":"${sha.repeat(40)}","requested":"${DEFAULT_MODEL}","settled":[1]} -->`;
 
 test("위험 라벨이 붙은 PR 만 Opus 로 리뷰한다", () => {
   assert.equal(modelFor(["검사:전체", "규모:큼"]), DEFAULT_MODEL);
   assert.equal(modelFor(["검사:전체", "위험:보안"]), RISK_MODEL);
+});
+
+test("위험 라벨이 나중에 붙으면 지난 리뷰를 이어받지 않고 전체를 다시 본다", () => {
+  const last = (requested: string) => ({
+    reviewed: "a".repeat(40),
+    requested,
+    settled: [],
+  });
+  assert.equal(continues(null, DEFAULT_MODEL), false);
+  assert.equal(continues(last(DEFAULT_MODEL), DEFAULT_MODEL), true);
+  assert.equal(continues(last(DEFAULT_MODEL), RISK_MODEL), false);
+  assert.equal(continues(last(RISK_MODEL), RISK_MODEL), true);
+  assert.equal(continues(last(RISK_MODEL), DEFAULT_MODEL), true);
+});
+
+test("볼 변경이 없어도 확인하지 않은 닫힌 지적이 있으면 모델을 부른다", () => {
+  const thread = (resolved: boolean) => ({
+    id: 1,
+    url: "",
+    path: "a.ts",
+    line: 1,
+    resolved,
+    body: "",
+    replies: [],
+  });
+  assert.equal(needsModel(0, []), false);
+  assert.equal(needsModel(0, [thread(false)]), false);
+  assert.equal(needsModel(0, [thread(true)]), true);
+  assert.equal(needsModel(1, []), true);
 });
 
 test("지난 리뷰 기록은 우리 봇의 가장 최근 것만 믿는다", () => {
@@ -96,7 +127,7 @@ test("PR 코드와 비밀값을 함께 쓰는 이벤트를 쓰지 않고, 도구
 });
 
 test("리뷰 작업이 실패해도 게시 job 이 돌아 claude-review 체크를 실패로 남긴다", () => {
-  assert.match(publishJob, /\|\| 'claude-review' \}\}/);
+  assert.match(publishJob, /^ {4}name: claude-review$/m);
   assert.match(
     publishJob,
     /if: \$\{\{ !cancelled\(\) && needs\.model\.result != 'skipped' \}\}/,

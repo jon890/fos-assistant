@@ -53,6 +53,16 @@ export function modelFor(labels: string[]): string {
     : DEFAULT_MODEL;
 }
 
+/** 지난 리뷰를 이어받을지. 위험 라벨이 그 뒤에 붙었으면 앞선 변경도 위험 관점으로 다시 봐야 해서 이어받지 않는다. */
+export function continues(last: Mark | null, model: string): boolean {
+  return last !== null && (model !== RISK_MODEL || last.requested === model);
+}
+
+/** 볼 변경이 있거나, 닫혔지만 고쳐졌는지 아직 확인하지 않은 지적이 있으면 모델을 부른다. */
+export function needsModel(files: number, threads: Thread[]): boolean {
+  return files > 0 || threads.some(({ resolved }) => resolved);
+}
+
 /** 우리 봇이 남긴 가장 최근 기록. 누구나 리뷰를 달 수 있어 작성자를 먼저 본다. */
 export function lastMark(
   reviews: { user: { login: string } | null; body: string | null }[],
@@ -177,11 +187,14 @@ function prepare(directory: string): void {
   const pull = JSON.parse(gh(["api", `repos/${repo}/pulls/${number}`])) as Pull;
   if (pull.head.repo?.full_name !== repo)
     throw new Error("포크 PR 은 리뷰하지 않는다");
+  const labels = pull.labels.map(({ name }) => name);
+  const model = modelFor(labels);
   const head = git(".", ["rev-parse", "HEAD"]).trim();
   const last = lastMark(
     pages(`repos/${repo}/pulls/${number}/reviews?per_page=100`),
   );
-  const again = process.env.REVIEW_FULL === "true" ? null : last;
+  const again =
+    process.env.REVIEW_FULL !== "true" && continues(last, model) ? last : null;
   // 강제 push 로 브랜치에서 빠진 커밋도 GitHub 가 갖고 있으면 받는다. 없으면 전체를 본다.
   if (again)
     spawnSync("git", [
@@ -207,10 +220,9 @@ function prepare(directory: string): void {
   write("previous.json", JSON.stringify(threads, null, 2) + "\n");
   write("pr.md", `# ${pull.title}\n\n${pull.body ?? ""}\n`);
 
-  const labels = pull.labels.map(({ name }) => name);
-  const model = modelFor(labels);
+  const needed = needsModel(count, threads);
   output({
-    needed: String(count > 0),
+    needed: String(needed),
     head,
     model,
     scope,
@@ -225,7 +237,7 @@ function prepare(directory: string): void {
       ),
   });
   summary(
-    count > 0
+    needed
       ? `리뷰 범위: ${scope}, 파일 ${count}개, 확인할 앞 지적 ${threads.length}건. 부를 모델: \`${model}\``
       : `새로 볼 변경이 없다(${scope}). 모델을 부르지 않고 앞 결과를 이어받는다.`,
   );
@@ -270,6 +282,7 @@ function publish(): void {
     head,
     scope: env.REVIEW_SCOPE ?? "",
     model: env.REVIEW_MODEL ?? "",
+    requested: env.REVIEW_REQUESTED ?? "",
   });
   const posted = JSON.parse(
     gh(

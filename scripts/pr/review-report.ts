@@ -29,7 +29,8 @@ export type Thread = {
   replies: { author: string; body: string }[];
 };
 // 리뷰 본문 끝에 숨겨 두는 기록. 다음 실행이 어디까지 봤는지 읽는다.
-export type Mark = { reviewed: string; settled: number[] };
+// requested 는 부르기로 한 모델이다. 위험 라벨이 나중에 붙었는지 안다.
+export type Mark = { reviewed: string; requested: string; settled: number[] };
 
 // 표시는 docs/code-review.md 의 등급 표가 정한다.
 const BADGES: Record<Severity, string> = {
@@ -139,6 +140,7 @@ export function buildReview(input: {
   head: string;
   scope: string;
   model: string;
+  requested: string;
 }): { body: string; comments: ReviewComment[] } {
   const { result, threads, files } = input;
   const byId = new Map(threads.map((thread) => [thread.id, thread]));
@@ -188,8 +190,9 @@ export function buildReview(input: {
     (severity) =>
       `${severity} ${result.findings.filter((finding) => finding.severity === severity).length}건`,
   ).join(", ");
+  // 새 댓글로 다시 연 지적은 그 댓글이 이어받는다. 원래 스레드까지 남기면 실행마다 같은 댓글이 늘어난다.
   const settled = previous
-    .filter(({ status }) => status !== "open")
+    .filter(({ status, thread }) => status !== "open" || thread.resolved)
     .map(({ id }) => id);
   const sections = [
     `**Claude 리뷰**: ${counts}`,
@@ -221,6 +224,7 @@ export function buildReview(input: {
       ? [
           mark({
             reviewed: input.head,
+            requested: input.requested,
             settled: [...input.settled, ...settled],
           }),
         ]
@@ -257,7 +261,7 @@ function mark(value: Mark): string {
 /** 본문 맨 끝의 기록만 읽는다. */
 export function readMark(body: string): Mark | null {
   const match =
-    /<!-- claude-review (\{"reviewed":"[0-9a-f]{40}","settled":\[[\d,]*\]\}) -->\s*$/.exec(
+    /<!-- claude-review (\{"reviewed":"[0-9a-f]{40}","requested":"[\w.-]*","settled":\[[\d,]*\]\}) -->\s*$/.exec(
       body,
     );
   return match ? (JSON.parse(match[1]) as Mark) : null;
