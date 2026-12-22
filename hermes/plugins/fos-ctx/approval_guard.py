@@ -1,8 +1,7 @@
 """실행 공간 밖의 Hermes 승인 관문 동작과 비밀값 경로, 호스트 화면 조작을 hook 에서 막는다.
 
-Hermes v0.23 은 `/v1/runs` 실행에 승인 알림 경로가 없으면 셸 판정(`check_all_command_guards`)과 승인 관문
-(`_run_approval_gate`)을 profile 의 `approvals.unattended_mode` 로 바로 정한다. docker 실행 공간 profile 은 그 값이 `approve` 라
-셸 위험 명령, 승인이 필요한 파일 쓰기, `computer_use` 가 사람 없이 열린다. Docker 실행 공간의 셸과 파일 쓰기는
+Docker 실행 공간 profile 은 `approvals.mode: off` 로 Hermes 의 사람 승인 대기를 끈다. 셸 판정
+(`check_all_command_guards`)과 승인 관문(`_run_approval_gate`)은 이 값을 승인 알림 경로보다 먼저 본다. Docker 실행 공간의 셸과 파일 쓰기는
 허용하되 비밀값 경로와 호스트 화면 조작은 막는다. 실행 공간 밖에서는 기존 승인 판정을 따른다.
 
 판정은 Hermes 의 함수를 그대로 부른다. 패턴을 복제하면 Hermes 를 올릴 때마다 어긋난다.

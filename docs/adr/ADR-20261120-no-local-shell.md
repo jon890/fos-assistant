@@ -1,6 +1,7 @@
 ## ADR-20261120 / no-local-shell: 셸 계열 도구는 local 로 켜지 않고, 정책 밖 profile 의 셸은 끈다
 
 - **status**: `accepted`
+- **개정(2026-12-21)**: Docker profile 의 승인 설정에 `approvals.mode: off` 를 더한다. 정책에서 빠져 셸 도구가 꺼진 뒤에도 두 승인 설정이 남는다는 결과를 반영한다.
 - Date: 2026-11-20
 - **decision-type**: `architecture`
 - **areas**: `security`
@@ -45,5 +46,5 @@ local 셸은 Hermes 프로세스의 사용자로 돌아 다른 profile 의 `.env
   - 기동할 때마다 셸이 켜진 에이전트 수만큼 Hermes 설정 쓰기가 생긴다.
   - 운영이 정책을 바꾼 뒤의 기동은 셸 에이전트의 실행 공간 설정을 새 정책으로 다시 써 컨테이너가 바뀐다. 운영의 일괄 반영을 대신한다.
   - plugin 을 Control Plane 보다 먼저, 붙여서 배포한다. 반대면 기동 작업이 `reason` 을 받지 못해 아무것도 끄지 않는다. 둘 사이에는 정책 밖에서 셸이 켜진 에이전트의 사진 대화, 스킬 첫 게시, 다른 도구 저장도 409 로 실패한다.
-  - 정책에서 빠진 docker profile 은 셸이 꺼진 뒤에도 docker `terminal:` 과 `approvals.unattended_mode: approve` 가 남는다. 셸 계열이 꺼져 있어 쓰이지 않는다.
+  - 정책에서 빠진 docker profile 은 셸이 꺼진 뒤에도 docker `terminal:` 과 `approvals.mode: off`, `approvals.unattended_mode: approve` 가 남는다. 셸 계열은 꺼져 있다. 승인 설정이 영향을 주는 다른 동작은 [실행 공간 계약](../../hermes/docs/contract/sandbox.md#execute_code-의-승인-판정)이 갖는다.
 - **확인 방법**: plugin 단위 테스트가 정책 밖 저장의 409 와 `reason`, `terminal:` 불변을 본다. Control Plane 단위 테스트가 기동 작업이 `unlisted` 에서만 셸을 끄는 것을 본다. 배포 뒤 셸이 켜진 에이전트의 backend 확인은 운영 저장소가 한다.

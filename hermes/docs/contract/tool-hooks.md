@@ -253,8 +253,7 @@ hook 이 `{"action": "approve", "message": "<사유>", "rule_key": "<키>"}` 를
 
 그래서 내장 승인으로는 "승인한 인자 그대로 한 번만 실행한다" 를 보장하지 못한다.
 
-**v0.23.2 에서는 사람이 없는 실행에서 이 승인이 profile 설정으로 바로 정해진다.**
-`/v1/runs` 실행에 승인 알림 경로가 등록돼 있지 않으면 `_presence` 가 ask 문맥을 끄고, 관문(`_run_approval_gate`)이 `approvals.unattended_mode` 로 정한다. docker profile 은 그 값이 `approve` 라 사람 없이 통과한다.
+`/v1/runs` 실행에 승인 알림 경로가 등록되면 `_presence` 는 ask 문맥을 유지한다. docker profile 은 `approvals.mode: off` 를 설정하여 `_run_approval_gate` 에서 그 문맥을 확인하기 전에 승인 대기를 없앤다.
 fos-ctx 는 `approve` 를 돌려주지 않는다. 같은 승인 절차를 쓰는 셸 위험 명령과 승인 경로 쓰기는 실행 공간 밖에서 막고, `computer_use` 는 항상 막는다. [`execute_code` 의 승인 판정](sandbox.md#execute_code-의-승인-판정)에 기준이 있다.
 
 근거: [approve directive](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/hermes_cli/plugins.py#L1934),

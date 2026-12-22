@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.HistoricalChatMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
@@ -11,9 +12,13 @@ import com.bifos.assistant.connector.handoff.application.dto.FinishedTaskCard;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardBundle;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
+import com.bifos.assistant.orchestration.application.WorkDelegations;
 import com.bifos.assistant.orchestration.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.domain.WorkPlan.Question;
+import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
+import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
 import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
 import com.bifos.assistant.orchestration.plan.application.dto.PlanStep;
 import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView;
@@ -24,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,6 +45,12 @@ class PlanTaskCardsTest extends SubtaskTestSupport {
 
     @Autowired
     WorkPlanDrafts drafts;
+
+    @Autowired
+    WorkPlanStarts starts;
+
+    @Autowired
+    WorkDelegations works;
 
     @Autowired
     DelegatedTaskCards cards;
@@ -93,6 +105,44 @@ class PlanTaskCardsTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("자동 시작한 계획의 남은 단계를 고치면 같은 카드에 새 설명을 보이고 끝난 단계의 설명과 실행을 유지한다")
+    void refreshesDescriptionsOfRewrittenSteps() {
+        AgentExecution origin = originTurn();
+        String key = "revise-card";
+        String count = held("[집계]");
+        String oldCompare = held("[비교]");
+        String revisedCompare = "일요일 참석 인원만 정리한다";
+        String revisedNotice = "일요일 오전 10시 안내문을 쓴다";
+        WorkCreated before = save(origin, key, List.of(step("count", count, List.of()), step("compare", oldCompare, List.of("count")),
+            step("notice", "[추천]", List.of("compare"))), List.of());
+        Long workId = before.workId();
+        Long compareId = before.subtaskIds().get(1);
+        Long noticeId = before.subtaskIds().get(2);
+        assertThat(starts.automatic(dad, origin.conversationId(), workId, key + ":0").queued()).isTrue();
+        release(count);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED && submitted(oldCompare), "집계가 끝나고 비교가 시작된다");
+        Long completedExecution = row(workId, 0).currentExecutionId();
+        held(revisedCompare);
+
+        WorkCreated edited = works.create(dad, origin, "revise-card-edit", List.of(
+            new WorkStep("compare", "일요일 집계", WORKER, revisedCompare + "\n지난 집계 값을 쓴다", List.of(), List.of(before.subtaskIds().getFirst()), compareId),
+            new WorkStep("notice", "안내문", WORKER, revisedNotice, List.of("compare"), List.of(), noticeId)),
+            workId, null, Map.of(WORKER, "첨부 파일 서버 안내\n"));
+
+        assertThat(edited.accepted()).as("결과: %s", edited).isTrue();
+        assertThat(edited.workId()).isEqualTo(workId);
+        TaskCardView card = card(origin, workId);
+        assertThat(card.plan().state()).isEqualTo(WorkPlanView.State.STARTED);
+        assertThat(card.plan().steps()).extracting(WorkPlanView.Step::subtaskId).containsExactlyElementsOf(before.subtaskIds());
+        assertThat(card.plan().steps()).extracting(WorkPlanView.Step::name).containsExactly(count + " 이름", "일요일 집계", "안내문");
+        assertThat(card.plan().steps()).extracting(WorkPlanView.Step::summary)
+            .containsExactly(count + " 를 찾는다", revisedCompare, revisedNotice);
+        assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.SUCCEEDED);
+        assertThat(row(workId, 0).currentExecutionId()).isEqualTo(completedExecution);
+    }
+
+
+    @Test
     @DisplayName("24시간이 지나면 훑기 전에도 EXPIRED 이고 훑기 뒤에는 UNSTARTED 로 접힌 계획 카드다")
     void expiresPlanCard() {
         AgentExecution origin = originTurn();
@@ -117,7 +167,7 @@ class PlanTaskCardsTest extends SubtaskTestSupport {
         Long workId = save(origin, "regen-1", List.of(step("a", "[R1]", List.of())), List.of()).workId();
         ChatMessage answer = messages.findByConversationIdAndExecutionIdInAndRoleOrderByIdAsc(origin.conversationId(), List.of(origin.id()),
             MessageRole.ASSISTANT).getFirst();
-        messages.saveAndFlush(ChatMessage.regeneratedAnswer(origin.conversationId(), "다시 만든 답", null, answer.id(), clock.instant()));
+        messages.saveAndFlush(HistoricalChatMessages.regeneratedAnswer(origin.conversationId(), "다시 만든 답", null, answer.id(), clock.instant()));
 
         TaskCardView card = card(origin, workId);
 

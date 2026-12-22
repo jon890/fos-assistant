@@ -148,8 +148,8 @@ class MentionDelegationTest {
             .containsOnlyKeys(question.id())
             .containsEntry(question.id(), new DelegationLine(mentionId, null, ExecutionStatus.SUCCEEDED, label));
         assertThat(marks.answers()).containsOnlyKeys(mentionId);
-        assertRejected(() -> chat.regenerate(dad, conversationId, event -> {
-        }), ErrorCode.VALIDATION_FAILED);
+        assertRejected(() -> chat.retryQuestion(dad, conversationId, event -> {
+        }), ErrorCode.MESSAGE_NOT_LATEST);
 
         chat.send(dad, conversationId, "그중 제일 싼 걸로", null);
 
@@ -164,6 +164,31 @@ class MentionDelegationTest {
         assertThat(stub().received().getLast().input())
             .doesNotContain("[사용자가 @ 로 다른 에이전트에게 바로 맡긴 일]")
             .endsWith("고마워");
+    }
+
+
+    @Test
+    @DisplayName("지난 맡김이 실패해 질문만 남았을 때 대화 에이전트로 다시 시도할 수 없다")
+    void rejectsRetryOfUnansweredDelegatedQuestion() {
+        stub().willAnswer(command -> new HermesRunResult(
+            "failed-mention", command.sessionId(), "failed", "", null, null, "failed", TokenUsage.empty()));
+        assertRejected(() -> chat.send(dad, null, "운동화 찾아줘", "dad"), ErrorCode.HERMES_RUN_FAILED);
+        ChatMessage question = messages.findAll().getFirst();
+        Long conversationId = question.conversationId();
+        Long mentionId = executions.findAll().getFirst().id();
+        // 예전 API 로 맡긴 실행을 보존한 이력을 본뜬다.
+        jdbc.update("update agent_execution set agent_id = ? where id = ?", shopper.id(), mentionId);
+        long executionCount = executions.count();
+        int runs = stub().received().size();
+
+        assertThat(chat.mentionMarks(dad, conversationId, chat.history(dad, conversationId, MessageCursor.ALL).messages()).questions())
+            .containsKey(question.id());
+        assertRejected(() -> chat.retryQuestion(dad, conversationId, event -> {
+        }), ErrorCode.VALIDATION_FAILED);
+
+        assertThat(messages.findByConversationIdOrderByIdAsc(conversationId)).extracting(ChatMessage::id).containsExactly(question.id());
+        assertThat(executions.count()).isEqualTo(executionCount);
+        assertThat(stub().received()).hasSize(runs);
     }
 
 

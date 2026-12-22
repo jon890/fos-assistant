@@ -107,10 +107,9 @@ Control Plane 의 `tool-guard` 경로에 그 session 이 사건 실행 트리인
 
 ## 승인 관문으로 가는 동작
 
-Hermes 가 위험하다고 분류한 `terminal` 명령, Hermes 가 승인을 요구하는 경로의 `write_file`, `patch`, 모든 `computer_use`
-호출은 profile 과 session 에 상관없이 맨 먼저 막는다(fos-assistant `docs/features/platform/hermes-upgrade/spec.md` 의 REQ5).
-Hermes v0.23 은 승인 알림 경로가 없는 실행에서 이 동작들을 `approvals.unattended_mode` 로 바로 정하고, docker
-profile 은 그 값이 `approve` 라 사람 없이 열린다. 판정은 Hermes 의 함수를 그대로 부르고 `approval_guard.py` 가 갖는다.
+실행 공간 밖의 위험한 `terminal` 명령과 승인 경로의 `write_file`, `patch`, 비밀값 경로 접근과 모든 `computer_use` 호출을
+먼저 막는다. Docker 실행 공간 profile 은 `approvals.mode: off` 로 Hermes 의 사람 승인 대기를 끄고 공간 안의
+위험 명령과 승인 경로 쓰기는 Control Plane 도구 판정으로 넘긴다. `approval_guard.py` 가 이 경계를 지킨다.
 
 `skill_manage` 는 막는다. 올린 스킬은 Control Plane 이 쓰고 Hermes 는 읽기만 하는데,
 모델이 같은 이름의 로컬 스킬을 만들면 로컬이 먼저 선택되어 올린 스킬이 가려진다.

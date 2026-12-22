@@ -36,17 +36,8 @@ public interface BrowserScreenLink {
     String UNGUARDED = "unguarded";
 
 
-    /** 부를 컨테이너다. 열쇠는 컨테이너 번호로, 주소는 CDP 주소로 만든다. */
+    /** 부를 컨테이너다. 열쇠는 컨테이너 번호로, 서비스 주소는 기존 기준 주소에서 계산한다. */
     record Target(String containerId, URI cdp) {
-    }
-
-    /**
-     * Control Plane 이 아는 중계 탭이다.
-     *
-     * @param active 중계 연결이 쥐고 있는가
-     * @param guarded 넘기기 카드나 로그인이 지키는가
-     */
-    record PluginTab(String id, boolean active, boolean guarded) {
     }
 
     /**
@@ -54,18 +45,17 @@ public interface BrowserScreenLink {
      *
      * @param ownedSites 플러그인이 맡는 사이트. 판정 순서대로다
      * @param excludedTabIds 지킬 창. 지금 화면이 이 창이면 읽지 않는다
-     * @param relayTabIds 중계가 직접 쥔 창. 이 창과 이 창이 연 창은 읽지 않는다
-     * @param loginTabIds 로그인 흐름이 지키는 창. 이 창이 연 창은 읽지 않는다
+     * @param busyRootTabIds 조작과 로그인이 지키는 창. 이 창이 연 창은 읽지 않는다
      */
-    record Rules(List<OwnedSite> ownedSites, List<PluginTab> pluginTabs, Set<String> excludedTabIds, Set<String> relayTabIds,
-        Set<String> loginTabIds, String assignedTab) {
-        public Rules(List<OwnedSite> ownedSites, List<PluginTab> pluginTabs, Set<String> excludedTabIds, Set<String> relayTabIds, Set<String> loginTabIds) {
-            this(ownedSites, pluginTabs, excludedTabIds, relayTabIds, loginTabIds, null);
+    record Rules(List<OwnedSite> ownedSites, Set<String> excludedTabIds,
+        Set<String> busyRootTabIds, String assignedTab) {
+        public Rules(List<OwnedSite> ownedSites, Set<String> excludedTabIds, Set<String> busyRootTabIds) {
+            this(ownedSites, excludedTabIds, busyRootTabIds, null);
         }
 
 
         public Rules assigned(String tab) {
-            return new Rules(ownedSites, pluginTabs, excludedTabIds, relayTabIds, loginTabIds, tab);
+            return new Rules(ownedSites, excludedTabIds, busyRootTabIds, tab);
         }
     }
 
@@ -228,7 +218,7 @@ public interface BrowserScreenLink {
 
 
     /** 지금 화면과 살아 있는 창을 묻는다. 창을 열거나 닫지 않는다. */
-    Reply<Tabs> tabs(Target target, List<PluginTab> pluginTabs);
+    Reply<Tabs> tabs(Target target);
 
 
     /** 지금 화면의 보이는 글과 요소를 읽는다. */
@@ -248,7 +238,7 @@ public interface BrowserScreenLink {
      *
      * @param ownedSites 플러그인이 맡는 사이트. 요청한 주소가 여기 걸리면 서비스가 가지 않는다
      */
-    Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites, List<PluginTab> pluginTabs);
+    Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites);
 
 
     /**
@@ -276,7 +266,7 @@ public interface BrowserScreenLink {
 
 
     /** 딸린 창을 상한에 맞추거나 일이 끝나 지금 화면만 남긴다. */
-    Reply<Void> trim(Target target, List<PluginTab> pluginTabs, int maxAttached, Set<String> guardedTabIds, boolean finishing);
+    Reply<Void> trim(Target target, int maxAttached, Set<String> guardedTabIds, boolean finishing);
 
 
     /** 렌더러가 죽은 탭을 정리한다. 서비스는 그 탭이 여전히 죽어 있을 때만 닫는다. */

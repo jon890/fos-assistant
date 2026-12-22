@@ -16,6 +16,23 @@ const BUSY = {
   json: { code: "BROWSER_LOGIN_BUSY", message: "a card login is in progress" },
 };
 
+test("로그인 주소와 서비스 주소가 달라도 서버 이름표로 카드 색을 고른다 @both", async ({
+  page,
+}) => {
+  const { card } = await cardWithLogin(
+    page,
+    {
+      ...STATE,
+      site: "wanted.co.kr",
+      siteName: "원티드",
+      markSite: "wanted.jobs",
+    },
+    [],
+  );
+  await expect(card).toContainText("원티드 로그인");
+  await expect(card).toHaveCSS("--mark-band", "#3366FF");
+});
+
 test("답이 보이지 않는 로그인 카드는 대화 흐름 끝에 접힌 채 남는다 @both", async ({
   page,
 }) => {

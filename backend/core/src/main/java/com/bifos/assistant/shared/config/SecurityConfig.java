@@ -57,9 +57,6 @@ public class SecurityConfig {
                 // 그 경로가 받는 토큰은 따로라 SignInController 가 직접 검사한다.
                 .requestMatchers("/api/v1/signin/allowed", "/api/v1/signin/completed")
                 .permitAll()
-                // 커넥터가 부르는 브라우저 중계다. 경로의 접근 표식이 인증이고 BrowserGateway 가 확인한다.
-                .requestMatchers("/internal/browser-gateway/**")
-                .permitAll()
                 // 단추로 연결한 플러그인이 부르는 토큰 통로다. 경로의 표식이 인증이고 ConnectorOAuthSigner 가 확인한다.
                 .requestMatchers(HttpMethod.GET, "/internal/connector-token/*")
                 .permitAll()

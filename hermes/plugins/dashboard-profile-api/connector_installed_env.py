@@ -5,7 +5,7 @@ from __future__ import annotations
 import pathlib
 import re
 
-from .connector_schema import OWNER_ATTACHMENTS_VALUE_RE, OWNER_BROWSER_VALUE_RE
+from .connector_schema import OWNER_ATTACHMENTS_VALUE_RE
 from .sandbox import _sandbox_policy
 
 
@@ -41,17 +41,5 @@ def _installed_owner_attachments(installed_env: dict, manifest: dict) -> str:
     prefix = "%s/users/" % policy["attachment_agent_root"].rstrip("/")
     key = value[len(prefix):]
     if not value.startswith(prefix) or not re.fullmatch(r"[0-9a-f]{64}", key):
-        return ""
-    return value
-
-
-def _installed_owner_browser(installed_env: dict, manifest: dict) -> str:
-    """설치한 서버 정의의 env(`_installed_server_env`)가 가진 브라우저 중계 주소다.
-
-    바인딩 설치가 그 바인딩의 표식으로 넣은 값이다. 값이 없거나 `<gateway-base-url>/<접근 표식>` 모양이 아니면 빈 값이다.
-    빈 값을 받은 플러그인은 브라우저에 닿지 못한다고 답한다(ADR-20261008 browser-gateway-token).
-    """
-    value = installed_env.get(manifest["owner_browser_env"])
-    if not isinstance(value, str) or not OWNER_BROWSER_VALUE_RE.fullmatch(value):
         return ""
     return value

@@ -22,7 +22,7 @@
 | 대시보드의 호출 | 확인 도구, 선택지, 승인 실행은 대시보드 plugin 이 직접 같은 원격 서버에 붙고 redirect 를 따라가지 않는다. MCP probe 는 Hermes 가 붙으므로 Hermes 의 redirect 규칙(아래 「감당할 것」)을 따른다 |
 | 도구 이름과 승인 | Hermes 등록 이름은 `mcp__<서버>__<도구>` 그대로이고 전송과 무관하다. `fos-ctx` 의 판정과 이름 대응 파일은 바뀌지 않는다 |
 | 도구 오류 모양 | `error` 객체가 없고 맨 위 `code` 가 글이면 `{code, message, details}` 모양으로 읽는다. 코드는 맨 위 `code`, 세부와 `outcome_unknown` 의 재시도 식별자는 `details` 객체의 칸이고 `message` 는 버린다. 선언한 코드와 세부만 넘기는 규칙([ADR-092](../../../docs/adr/ADR-092-승인한-실행의-실패는-커넥터가-선언한-오류-코드와-복구-방법-정수-세부-값만-에이전트까지-전한다.md))은 그대로다(2026-11-02 더함). 남의 서버가 흔히 쓰는 오류 모양을 고치지 않고 받으려는 것이다 |
-| 다른 저장소의 플러그인 | 운영자가 홈서버에 받아 둔 그 저장소의 checkout 을 운영 목록의 `root` 로 가리킨다. 실행 중에 marketplace 나 원격 저장소에서 내려받지 않는다. 경로와 갱신 절차는 `fos-home-infra` 가 갖는다 |
+| 다른 저장소의 플러그인 | 운영자가 운영 서버에 받아 둔 그 저장소의 checkout 을 운영 목록의 `root` 로 가리킨다. 실행 중에 marketplace 나 원격 저장소에서 내려받지 않는다. 경로와 갱신 절차는 `fos-home-infra` 가 갖는다 |
 
 원격 칸 env 검사는 [Hermes v0.21.6 `agent/secret_scope.py`](https://github.com/NousResearch/hermes-agent/blob/v0.21.6/agent/secret_scope.py)의 `_GLOBAL_ENV_EXACT`, `_GLOBAL_ENV_PREFIXES`가 근거다. OS·Python 이름은 정확히 일치할 때 거절하고, `HERMES_`, `TERMINAL_`, `GATEWAY_RELAY_`, `API_SERVER_`는 접두 전체를 거절한다. 소문자 context 변수도 이름 형식에서 빠진다.
 
@@ -50,10 +50,10 @@ Hermes 는 이미 `mcp_servers` 에 `url` 과 `${이름}` 을 참조하는 헤�
 
 ### 대안 기각
 
-- **사용자가 주소를 넣는다**: 대시보드 plugin 과 Hermes 는 홈서버 안에서 돈다. 사용자가 넣은 주소로 내부망을 부르는 SSRF 가 된다. [ADR-20261025 / connector-operator-base-url](archive/ADR-20261025-connector-operator-base-url.md) 가 같은 까닭으로 버렸다.
+- **사용자가 주소를 넣는다**: 대시보드 plugin 과 Hermes 는 운영 환경에서 돈다. 사용자가 넣은 주소로 내부망을 부르는 SSRF 가 된다. [ADR-20261025 / connector-operator-base-url](archive/ADR-20261025-connector-operator-base-url.md) 가 같은 까닭으로 버렸다.
 - **원격 MCP 의 OAuth 로그인을 이번에 넣는다**: 동적 등록, 인가 코드와 PKCE, 갱신 토큰을 저장하고 돌리는 일을 대시보드 plugin 과 Hermes 설정이 함께 맡아야 한다. Hermes core 를 고치지 않는 경계([ADR-001](../../../docs/adr/ADR-001-hermes를-런타임으로-두고-core를-고치지-않는다.md)) 안에서 갱신 토큰을 profile 마다 맞추는 방법도 아직 없다. 첫 대상은 개인 연동 토큰을 받으므로 미룬다.
 - **원격 서버를 로컬 실행형 중계(`mcp-remote` 같은 것)로 감싼다**: 지금 검증을 그대로 쓰지만 새 실행 파일 의존이 생기고, 토큰이 자식 프로세스의 인자나 env 로 한 번 더 건너간다.
-- **marketplace 에서 플러그인을 내려받는다**: 실행 중에 바깥 저장소의 내용이 바뀌면 운영자가 읽어 보지 않은 스킬과 위험도 선언이 들어온다. 홈서버의 가계부 연결도 운영자가 믿은 checkout 만 읽는다.
+- **marketplace 에서 플러그인을 내려받는다**: 실행 중에 바깥 저장소의 내용이 바뀌면 운영자가 읽어 보지 않은 스킬과 위험도 선언이 들어온다. 운영 환경의 가계부 연결도 운영자가 믿은 checkout 만 읽는다.
 
 ### 결과
 
@@ -62,6 +62,6 @@ Hermes 는 이미 `mcp_servers` 에 `url` 과 `${이름}` 을 참조하는 헤�
   - 원격 서버가 바뀌면 이 저장소의 검사는 모른다. 선언하지 않은 도구는 지금처럼 거절하고 연결 상태에 센다. 실제 서버로 붙는지는 그 플러그인의 소유자가 확인한다.
   - 토큰이 HTTP 헤더로 나간다. 운영 목록의 `url` 이 `http://` 이면 그 구간은 운영자가 믿은 내부망이어야 한다. 그 판단은 `fos-home-infra` 가 갖는다.
   - Hermes 는 다른 호스트로 가는 redirect 를 따라간다. 설치하는 서버 정의의 `strict_redirect_headers: true` 로 그때 `Authorization` 과 함께 선언한 헤더를 모두 지우게 한다([Hermes 계약의 "원격 MCP 서버"](../contract/mcp-connectors.md#원격-mcp-서버)). 이 설정은 헤더만 지우고 목적지와 POST 본문을 막지 않는다. 이 키가 있으면 Hermes 는 SSE 로 다시 붙어 보지 않는다. 대시보드 plugin 의 호출은 redirect 를 따라가지 않는다.
-  - 원격 서버의 redirect 로 Hermes 요청이 내부망에 닿을 수 있다. 운영 목록 `url` 고정과 홈서버 egress 제한으로 막는다. egress 제한은 `fos-home-infra` 후속이다.
+  - 원격 서버의 redirect 로 Hermes 요청이 내부망에 닿을 수 있다. 운영 목록 `url` 고정과 운영 환경의 egress 제한으로 막는다. egress 제한은 `fos-home-infra` 후속이다.
   - 원격 서버의 응답 시간은 자식 프로세스보다 흔들린다. 시간 제한과 동시 한도는 지금 값을 그대로 쓴다.
   - Codex 와 Claude Code 처럼 OAuth 로 붙고 싶은 요구가 생기면 이 ADR 의 「인증」 을 다시 판단한다.

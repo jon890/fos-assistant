@@ -210,6 +210,53 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("자체 로그인 단추를 다시 판단한 결과가 비면 처음 판단의 간편 로그인 선택지를 남긴다")
+    void keepsFirstChoicesWhenRetryIsEmpty() {
+        siteRow(0, LoginMethod.site());
+        JudgeSlot.Result first = withProviders(new String[] {"다른 계정으로 계속", "example.com"});
+        when(first.judgment().username()).thenReturn(null);
+        when(first.judgment().password()).thenReturn(null);
+        stuckJudged(first);
+        when(fill.retrySiteLogin(any(), eq(STUCK), any())).thenReturn(Optional.empty());
+
+        Relogin result = relogin.attemptAtLoginUrl(OWNER, STUCK, 11L);
+
+        verify(fill).retrySiteLogin(any(), eq(STUCK), any());
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.PROVIDER_CHOICE);
+        verify(saved, never()).markAttempt(any(), any());
+    }
+
+
+    @Test
+    @DisplayName("멈춘 화면에 자체 로그인 칸과 이동 단추가 없으면 다시 판단한 뒤에만 저장한 로그인을 시작한다")
+    void retriesMissingSiteLoginBeforeOpeningTab() {
+        siteRow(0, LoginMethod.site());
+        stuckJudged(screen(true, JudgeStage.CREDENTIALS, null, null));
+        JudgeSlot.Result fields = screen(true, JudgeStage.CREDENTIALS, 3, 4);
+        when(fill.retrySiteLogin(any(), eq(STUCK), eq(Map.of("reason", "site_login_not_chosen")))).thenReturn(Optional.of(fields));
+        fillReturns(LoginStep.DONE);
+
+        assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
+        verify(saved).markAttempt(OWNER, "naver.com");
+    }
+
+
+    @Test
+    @DisplayName("자체 로그인 저장값이 있고 모델이 입력칸으로 가는 단추를 고르면 새 로그인 탭에서 자체 로그인을 시도한다")
+    void rememberedSiteOpensFields() {
+        siteRow(0, LoginMethod.site());
+        JudgeSlot.Result start = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(start.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 7));
+        stuckJudged(start);
+        fillReturns(LoginStep.DONE);
+
+        assertThat(relogin.attempt(OWNER, STUCK, 11L).outcome()).isEqualTo(ReloginOutcome.DONE);
+        assertThat(judgedEntries).singleElement().satisfies(entry -> assertThat(entry.savedSiteLogin).isTrue());
+        verify(fill).fillAll(any(), eq(11L));
+    }
+
+
+    @Test
     @DisplayName("판단이 끝을 보면 사용을 기록하고 진행 기록을 닫으며 남은 탭이 없고, 판단은 실행 안의 자식으로 돈다")
     void doneRecordsUse() {
         fillReturns(LoginStep.DONE);

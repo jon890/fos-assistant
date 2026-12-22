@@ -90,6 +90,18 @@ class LoginJudgmentReaderTest {
 
 
     @Test
+    @DisplayName("모델이 제목이나 물음을 빼면 생략으로 남고 잘못된 번호와 형식은 글 없이 원인만 남는다")
+    void missingCardCopy() {
+        assertThat(LoginJudgmentReader.reading("""
+            {"login":true,"stage":"human","title":77,"message":false}
+            """, SCREEN).dropped()).containsExactly("title.missing", "message.type");
+        assertThat(LoginJudgmentReader.reading("""
+            {"login":true,"stage":"human"}
+            """, SCREEN).dropped()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("화면 제목 번호가 글이 아니거나 서비스 글이 목록 밖이면 판단을 버리지 않고 그 칸만 비운다")
     void dropsOnlyWrongLoopFields() {
         LoginJudgment judged = read("{\"login\": true, \"stage\": \"human\", \"title\": 77, \"service\": \"elsewhere\", \"moving\": \"yes\"}")
@@ -207,6 +219,34 @@ class LoginJudgmentReaderTest {
         assertThat(judged.providers()).containsExactly(new LoginJudgment.Provider(3, "kakao.com"));
         assertThat(judged.buttons()).containsExactly(new LoginJudgment.Button(4, null));
         assertThat(judged.flow().auto()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("인증번호 단계이거나 아이디와 비밀번호 칸이 모두 없으면 잘못된 제출 번호에 판단 전체를 버린다")
+    void rejectsInvalidSubmitWithoutCredentialFields() {
+        assertThat(read("""
+            {"login":true,"stage":"code","code":6,"submit":42}
+            """)).isEmpty();
+        assertThat(read("""
+            {"login":true,"stage":"credentials","username":null,"password":null,"submit":42}
+            """)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("로그인 입력칸이 맞으면 요약에 없는 제출 단추나 입력칸을 가리킨 제출 번호만 빼고 판단을 받는다")
+    void dropsInvalidSubmitForValidCredentials() {
+        for (int n : List.of(42, 1)) {
+            LoginJudgmentReader.Reading answer = LoginJudgmentReader.reading("""
+                {"login":true,"stage":"credentials","username":1,"password":2,"submit":%d}
+                """.formatted(n), SCREEN);
+
+            assertThat(answer.dropped()).containsExactly("submit");
+            assertThat(answer.judgment().username()).isEqualTo(1);
+            assertThat(answer.judgment().password()).isEqualTo(2);
+            assertThat(answer.judgment().submit()).isNull();
+        }
     }
 
 

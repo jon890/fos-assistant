@@ -2,6 +2,7 @@ package com.bifos.assistant.chat;
 
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
@@ -20,6 +21,8 @@ import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -37,7 +40,7 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 보관 기간이 지나 사라진 사진은 다시 생성 Hermes 입력에 넣지 않는다. */
+/** 보관 기간이 지나 사라진 사진은 다시 시도 Hermes 입력에 넣지 않는다. */
 @BackendIntegrationTest
 class RegenerateDeletedAttachmentTest {
     @Autowired
@@ -97,21 +100,23 @@ class RegenerateDeletedAttachmentTest {
 
 
     @Test
-    @DisplayName("지워진 사진은 다시 생성 Hermes 입력에서 뺀다")
+    @DisplayName("지워진 사진은 다시 시도 Hermes 입력에서 뺀다")
     @Transactional
     void dropsRemovedImagesFromRegenerationHermesInput() {
         CurrentUser dad = member();
         stub().willReturnInOrder(
-            HermesRunResult.of("first", "session", "completed", "첫 답", "m", "p", TokenUsage.empty()),
+            new HermesRunResult("first", "session", "failed", "", null, null, "failed", TokenUsage.empty()),
             HermesRunResult.of("again", "session", "completed", "새 답", "m", "p", TokenUsage.empty()));
 
-        var first = chat.send(dad, room(dad), "사진을 설명해 줘", "dad");
-        var question = messages.findByConversationIdOrderByIdAsc(first.conversationId()).stream()
+        Long conversationId = room(dad);
+        assertThatThrownBy(() -> chat.send(dad, conversationId, "사진을 설명해 줘", "dad"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_RUN_FAILED));
+        var question = messages.findByConversationIdOrderByIdAsc(conversationId).stream()
             .filter(message -> message.role() == MessageRole.USER)
             .findFirst()
             .orElseThrow();
         ChatAttachment attachment = attachments.save(ChatAttachment.of(
-            first.conversationId(),
+            conversationId,
             dad.id(),
             "지운.png",
             "image/png",
@@ -119,12 +124,12 @@ class RegenerateDeletedAttachmentTest {
             Instant.now().plusSeconds(1)));
         attachment.nameStoredFile(attachment.id() + ".png");
         attachments.save(attachment);
-        attachments.attachToMessageAtPosition(question.id(), first.conversationId(), attachment.id(), 0);
+        attachments.attachToMessageAtPosition(question.id(), conversationId, attachment.id(), 0);
         attachment = attachments.findById(attachment.id()).orElseThrow();
         attachment.markDeleted(Instant.now());
         attachments.save(attachment);
 
-        chat.regenerate(dad, first.conversationId(), event -> {
+        chat.retryQuestion(dad, conversationId, event -> {
         });
 
         assertThat(stub().received()).hasSize(2);
@@ -136,31 +141,33 @@ class RegenerateDeletedAttachmentTest {
 
 
     @Test
-    @DisplayName("중간 사진을 지워도 다시 생성 입력은 position 순서와 비어 있는 순번을 지킨다")
+    @DisplayName("중간 사진을 지워도 다시 시도 입력은 position 순서와 비어 있는 순번을 지킨다")
     @Transactional
     void regenerationKeepsPositionOrderAndOrdinalGapAfterMiddlePhotoDeletion() {
         CurrentUser dad = member();
         stub().willReturnInOrder(
-            HermesRunResult.of("first", "session", "completed", "첫 답", "m", "p", TokenUsage.empty()),
+            new HermesRunResult("first", "session", "failed", "", null, null, "failed", TokenUsage.empty()),
             HermesRunResult.of("again", "session", "completed", "새 답", "m", "p", TokenUsage.empty()));
-        var first = chat.send(dad, room(dad), "사진을 설명해 줘", "dad");
-        var question = messages.findByConversationIdOrderByIdAsc(first.conversationId()).stream()
+        Long conversationId = room(dad);
+        assertThatThrownBy(() -> chat.send(dad, conversationId, "사진을 설명해 줘", "dad"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.HERMES_RUN_FAILED));
+        var question = messages.findByConversationIdOrderByIdAsc(conversationId).stream()
             .filter(message -> message.role() == MessageRole.USER)
             .findFirst()
             .orElseThrow();
 
-        ChatAttachment firstPhoto = createAttachment(first.conversationId(), dad, "first.png");
-        ChatAttachment middlePhoto = createAttachment(first.conversationId(), dad, "middle.png");
-        ChatAttachment lastPhoto = createAttachment(first.conversationId(), dad, "last.png");
-        attachments.attachToMessageAtPosition(question.id(), first.conversationId(), lastPhoto.id(), 0);
-        attachments.attachToMessageAtPosition(question.id(), first.conversationId(), middlePhoto.id(), 1);
-        attachments.attachToMessageAtPosition(question.id(), first.conversationId(), firstPhoto.id(), 2);
+        ChatAttachment firstPhoto = createAttachment(conversationId, dad, "first.png");
+        ChatAttachment middlePhoto = createAttachment(conversationId, dad, "middle.png");
+        ChatAttachment lastPhoto = createAttachment(conversationId, dad, "last.png");
+        attachments.attachToMessageAtPosition(question.id(), conversationId, lastPhoto.id(), 0);
+        attachments.attachToMessageAtPosition(question.id(), conversationId, middlePhoto.id(), 1);
+        attachments.attachToMessageAtPosition(question.id(), conversationId, firstPhoto.id(), 2);
         assertThat(firstPhoto.id()).isLessThan(lastPhoto.id());
         ChatAttachment deletedMiddle = attachments.findById(middlePhoto.id()).orElseThrow();
         deletedMiddle.markDeleted(Instant.now());
         attachments.save(deletedMiddle);
 
-        chat.regenerate(dad, first.conversationId(), event -> {
+        chat.retryQuestion(dad, conversationId, event -> {
         });
 
         String input = stub().received().get(1).input();

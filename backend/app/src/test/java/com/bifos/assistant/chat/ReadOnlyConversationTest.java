@@ -190,7 +190,7 @@ class ReadOnlyConversationTest {
         assertRejected(() -> chat.send(dad, past.id(), "운동화 찾아줘", null));
         assertRejected(() -> chat.stream(dad, past.id(), "운동화 찾아줘", null, event -> {
         }));
-        assertRejected(() -> controller.regenerate(past.publicId()));
+        assertRejected(() -> controller.retryQuestion(past.publicId()));
         assertRejected(() -> controller.retryDelivery(past.publicId(), 1L));
         assertRejected(() -> pendingController.enqueue(past.publicId(), new ChatDtos.PendingMessageRequest("운동화", false)));
         assertRejected(() -> pendingController.enqueue(past.publicId(), new ChatDtos.PendingMessageRequest("운동화", true)));

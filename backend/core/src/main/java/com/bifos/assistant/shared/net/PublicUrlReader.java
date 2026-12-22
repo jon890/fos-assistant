@@ -15,7 +15,7 @@ import java.util.Set;
  * 공개 주소 하나를 넘겨주기(redirect)를 따라 연다(ADR-20261120 / link-image-source).
  *
  * <p>넘어가는 주소마다 주소 검사({@link PublicAddresses#checkUrl}), 금지 목록, 이름을 푼 모든 IP 의 공개 판정을 하고 그중 하나에 고정해 연결한다.
- * 이름 풀이를 바꿔치기해 내부 주소로 가는 것을 막는다. 금지 목록이 비면 홈서버 자신에게 되돌아오는 요청을 막지 못해 연결하지 않는다(닫힌 쪽이 기본).
+ * 이름 풀이를 바꿔치기해 내부 주소로 가는 것을 막는다. 금지 목록이 비면 운영 서버로 되돌아오는 요청을 막지 못해 연결하지 않는다(닫힌 쪽이 기본).
  */
 public final class PublicUrlReader {
 

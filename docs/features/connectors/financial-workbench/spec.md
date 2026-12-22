@@ -19,7 +19,7 @@
 이번 PR 에 넣지 않는 것:
 
 - 워크벤치 저장소의 `plugin/assistant.json`. 그 저장소 #27(main `23cc57b`)로 먼저 머지됐다(사용자 결정 2026-11-02)
-- 운영 목록 변경과 홈서버의 워크벤치 checkout. `fos-home-infra` 가 갖는다
+- 운영 목록 변경과 워크벤치 checkout. `fos-home-infra` 가 갖는다
 - Control Plane 과 화면. 원격 플러그인은 1단계와 4단계에서 이미 받는다
 
 ## 결정

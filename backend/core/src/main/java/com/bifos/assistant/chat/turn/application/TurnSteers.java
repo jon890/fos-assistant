@@ -102,7 +102,7 @@ public class TurnSteers {
 
 
     /**
-     * 그 대화에서 지금 끼운 글을 받는 turn 의 루트 실행이다. 사람이 보낸 질문, 대기 글, 다시 생성, 위임 결과, 로그인 뒤 이어 가는 turn 이고 루트 run 이 있고
+     * 그 대화에서 지금 끼운 글을 받는 turn 의 루트 실행이다. 사람이 보낸 질문, 대기 글, 다시 시도, 위임 결과, 로그인 뒤 이어 가는 turn 이고 루트 run 이 있고
      * 아직 받기를 닫지 않았다. 없으면 빈 값이다.
      */
     public Optional<Long> acceptingRoot(Long conversationId) {
@@ -293,7 +293,7 @@ public class TurnSteers {
     private static boolean steerable(TurnHandle handle) {
         TurnIntent intent = handle.getIntent();
         boolean kind = intent instanceof TurnIntent.Fresh
-            || intent instanceof TurnIntent.Regenerate
+            || intent instanceof TurnIntent.RetryQuestion
             || intent instanceof TurnIntent.DelegationResults
             || intent instanceof TurnIntent.LoginContinuation;
         return kind && handle.getRootRun() != null && handle.getExecutionId() != null && !handle.steerClosed;

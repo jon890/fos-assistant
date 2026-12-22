@@ -241,7 +241,6 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
         // 새 컨텍스트가 뜨면 create-drop 이 같은 H2 의 표를 다시 만들어 실행 번호가 1 부터 다시 매겨진다. 앞 검사가 맡겨 둔 막힌 도구
         // 호출이 같은 번호를 받은 다음 검사의 실행에 들어가지 않게 비운다. 운영은 실행 번호를 다시 쓰지 않는다.
         attempt(failures, () -> context.getBeanProvider(LiveRunEvents.class).ifAvailable(IntegrationTestIsolation::clearLiveEvents));
-        attempt(failures, () -> context.getBean(EchoCdpRelayConnector.class).reset());
         attempt(failures, () -> context.getBeanProvider(MidTurnTestUsersList.class).ifAvailable(MidTurnTestUsersList::clear));
         attempt(failures, () -> context.getBeanProvider(SwitchableOpenWorks.class).ifAvailable(SwitchableOpenWorks::reset));
         attempt(

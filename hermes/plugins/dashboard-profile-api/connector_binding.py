@@ -30,7 +30,6 @@ from .connector_schema import (
     BIND_MODE,
     CONNECTOR_STATE,
     OWNER_ATTACHMENTS_VALUE_RE,
-    OWNER_BROWSER_VALUE_RE,
     OWNER_OUTPUT_VALUE_RE,
 )
 
@@ -112,7 +111,7 @@ def _skills_with_index_marker(skills_config) -> dict | None:
 def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool,
                            vault: str | None = None, values: dict | None = None,
                            owner_attachments: str | None = None, owner_output: str | None = None,
-                           owner_browser: str | None = None, guard: dict | None = None,
+                           guard: dict | None = None,
                            cycle_off: bool = False, values_url: str | None = None, *,
                            sandbox_owner: str | None = None, relay_url: str | None = None) -> dict:
     """일반 에이전트의 profile 에 플러그인을 붙이거나 뗀다. 실패하면 같은 요청 안에서 이 요청이 쓴 파일만 되돌린다.
@@ -140,7 +139,7 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
     다시 설치할 때마다 받은 주인의 값으로 다시 쓴다(ADR-20261007 connector-owner-attachments).
     manifest 가 `owner_output_env` 를 선언했으면 `owner_output` 을 그 이름으로 넣는다. 없거나 모양이 틀리면 빈 값이다.
     떼기는 설정을 다 쓴 뒤 설치했던 그 출력 디렉터리를 지운다(ADR-20261008 connector-output-files).
-    manifest 가 `owner_browser_env` 를 선언했으면 `owner_browser`(그 바인딩의 중계 주소)를 그 이름으로 넣는다. 없거나 모양이 틀리면 빈 값이다(ADR-20261008 browser-gateway-token).
+    이전 manifest에 브라우저 변수가 남아 있어도 중계 주소를 넣지 않는다.
     """
     import yaml
     if profile_dir.resolve() != profile_dir:
@@ -245,10 +244,8 @@ def _connector_bind_config(profile_dir: pathlib.Path, plugin: str, enabled: bool
             server["env"][manifest["owner_output_env"]] = (
                 owner_output if isinstance(owner_output, str) and OWNER_OUTPUT_VALUE_RE.fullmatch(owner_output) else "")
         if manifest["owner_browser_env"] is not None:
-            # 중계가 꺼져 주소가 없어도 붙이기는 막지 않는다. 빈 값을 받은 플러그인은 브라우저에 닿지 못한다고 답한다.
-            server["env"][manifest["owner_browser_env"]] = (
-                owner_browser if isinstance(owner_browser, str) and OWNER_BROWSER_VALUE_RE.fullmatch(owner_browser)
-                else "")
+            # 옛 설치의 변수 모양만 남기고 브라우저 주소는 전달하지 않는다.
+            server["env"][manifest["owner_browser_env"]] = ""
         if not _is_remote(server):
             if values_url is None:
                 raise ValueError("로컬 플러그인은 값 받기 주소 없이 붙이지 않는다")
