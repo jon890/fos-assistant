@@ -549,7 +549,9 @@ public class BrowserPurchaseGrant {
                 return true;
             }
         }
-        return usesChoice(caller) || restrictFreeClick(caller, tabId, url);
+        // 창에서 멈춘 구매 맡김은 새 실행으로 이어진다. 앞 실행이 맡은 탭을 모르므로 구매 계획의 하위 작업인지도 본다
+        return usesChoice(caller) || restrictFreeClick(caller, tabId, url)
+            || caller.originExecution().subtaskId() != null && preparation.startedPlan(caller.executionId());
     }
 
 

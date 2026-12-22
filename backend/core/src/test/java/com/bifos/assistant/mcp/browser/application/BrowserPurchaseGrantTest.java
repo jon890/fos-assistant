@@ -208,6 +208,11 @@ class BrowserPurchaseGrantTest {
             assertThat(gate.purchaseRelated(caller, "T1", PRODUCT)).isTrue();
             assertThat(gate.purchaseRelated(caller, "T2", PRODUCT)).as("다른 탭").isFalse();
         }
+        when(execution.subtaskId()).thenReturn(88L);
+        assertThat(gate.purchaseRelated(caller, "T2", PRODUCT)).as("구매와 무관한 맡긴 일").isFalse();
+        when(preparation.startedPlan(caller.executionId())).thenReturn(true);
+        assertThat(gate.purchaseRelated(caller, "T2", PRODUCT)).as("창에서 멈춘 구매 맡김이 새 실행으로 이어졌다").isTrue();
+        when(preparation.startedPlan(caller.executionId())).thenReturn(false);
         when(preparation.usesChoice(execution)).thenReturn(true);
         assertThat(gate.purchaseRelated(caller, "T2", PRODUCT)).as("마지막 선택으로 맡긴 구매").isTrue();
     }

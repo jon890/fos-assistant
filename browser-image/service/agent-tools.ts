@@ -285,7 +285,7 @@ export const texts: Readonly<Record<string, string>> = {
   "too_large.message":
     "화면 사진이 너무 커서 버렸다. browser_page_read 로 글을 읽는다.",
   "dialog_open.message":
-    "사이트가 띄운 확인 창이 사람의 답을 기다린다. 창이 떠 있는 동안 화면을 읽거나 누를 수 없다. 부탁한 동작은 하지 않았다.",
+    "사이트가 띄운 확인 창이 사람의 답을 기다린다. 창이 떠 있는 동안 화면을 읽거나 누를 수 없어 이번 호출은 아무것도 하지 못했다. 앞에서 누른 것이 있으면 이미 됐을 수 있으니 창에 답한 뒤 화면에서 확인한다.",
   "dialog_open.acted.message":
     "조작하는 도중 사이트가 확인 창을 띄워 멈췄다. 마지막 누르기는 됐을 수 있다. 됐다고도 안 됐다고도 말하지 않는다.",
   "dialog_open.next":
