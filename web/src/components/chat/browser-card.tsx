@@ -187,6 +187,7 @@ export function BrowserCard({
         {screenOpen && canOpen ? (
           <ScreenStage
             testId="browser-card-screen"
+            id={String(executionId)}
             label={`${title} 화면`}
             onClose={close}
           >

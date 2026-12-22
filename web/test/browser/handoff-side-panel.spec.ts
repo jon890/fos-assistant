@@ -289,6 +289,27 @@ test("화면 옆에서 글을 쓰는 중에 카드가 자리를 옮겨도 초점
   await expect(input).toHaveValue("다음 말");
 });
 
+test("화면 옆에서 다른 단추에 가 있는 동안 카드가 자리를 옮겨도 초점을 가져오지 않는다", async ({
+  page,
+  hermes,
+}) => {
+  await fakeScreen(page);
+  await routeLiveHandoff(page);
+  await hermes.holdNextRun();
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "메시지" }).fill("단추에 가 있는 중");
+  await page.getByRole("button", { name: "보내기" }).click();
+  await hermes.waitForHeldRun();
+  await page.reload();
+  await openScreen(page);
+  const link = page.getByRole("link").first();
+  await link.focus();
+  await hermes.releaseHeldRun();
+  await expect(page.getByTestId("pending-assistant")).toHaveCount(0);
+  await expect(page.getByTestId("handoff-screen")).toBeVisible();
+  await expect(link).toBeFocused();
+});
+
 test("화면을 열면 초점이 「다 했어요」 에 가지 않아 이어 친 띄어쓰기가 넘기기를 닫지 않는다 @both", async ({
   page,
 }) => {
@@ -306,6 +327,25 @@ test("화면을 열면 초점이 「다 했어요」 에 가지 않아 이어 �
   await page.keyboard.press("Space");
   await expect(page.getByTestId("handoff-card")).toBeVisible();
   expect(closes).toEqual([]);
+});
+
+test("데스크톱에서 「화면 열기」 를 누른 직후 띄어쓰기와 Enter 를 눌러도 화면이 접히지 않는다", async ({
+  page,
+}) => {
+  await fakeScreen(page);
+  await openSavedConversation(page);
+  const screen = await openScreen(page);
+  // 두 키를 이어 누르면 접혔다 다시 열려도 통과하므로 키마다 본다.
+  for (const key of ["Space", "Enter"]) {
+    await page.keyboard.press(key);
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => done(null))),
+    );
+    await expect(screen).toBeVisible();
+  }
+  await expect(screen).toBeFocused();
+  await expect(screen).toHaveRole("region");
+  await expect(screen).toHaveAccessibleName("내 브라우저");
 });
 
 test("덮은 화면 위에 늦게 도착한 로그인 화면이 열렸다 닫혀도 대화가 막힌 채 남지 않는다 @both", async ({

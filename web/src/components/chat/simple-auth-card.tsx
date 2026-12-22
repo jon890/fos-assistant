@@ -156,6 +156,7 @@ export function SimpleAuthCard({
       <div className="space-y-3 p-4">
         {screenOpen ? (
           <LoginScreen
+            handoffId={handoff.handoffId}
             screenKey={screenKey}
             conversationId={conversationId}
             line={title}
