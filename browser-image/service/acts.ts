@@ -500,6 +500,7 @@ export function playwrightDriver(
   session: CDPSession,
   engine: string,
   purchaseAssigned = false,
+  signal?: AbortSignal,
 ): ActDriver {
   // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 부를 때마다 새로 만든다
   async function evaluate(expression: string) {
@@ -547,7 +548,9 @@ export function playwrightDriver(
         purchaseAssigned,
         intent: "click",
       });
-      return settle(selector, () => page.locator(selector).click({ timeout }));
+      return settle(selector, () =>
+        page.locator(selector).click({ timeout, signal }),
+      );
     },
     focus: (command, timeout) => {
       const selector = elementSelector(engine, {
@@ -556,13 +559,13 @@ export function playwrightDriver(
         intent: "focus",
       });
       return settle(selector, () =>
-        page.locator(selector).selectText({ timeout }),
+        page.locator(selector).selectText({ timeout, signal }),
       );
     },
     insert: (text) => page.keyboard.insertText(text),
     command: (command) =>
       evaluate(pageExpression({ ...command, purchaseAssigned })),
     goto: async (url, timeout) =>
-      void (await page.goto(url, { waitUntil: "commit", timeout })),
+      void (await page.goto(url, { waitUntil: "commit", timeout, signal })),
   };
 }

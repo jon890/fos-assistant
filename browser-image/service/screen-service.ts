@@ -19,9 +19,26 @@ import {
   untilExpired,
 } from "./acts.ts";
 import { type EntryGuard, fetchGuard, parseEntry, runEntry } from "./entry.ts";
+import { DialogGuard, guardedDriver } from "./dialog-guard.ts";
+import type { OpenDialogs } from "./dialogs.ts";
 
 /** 닫기 요청 하나가 받는 창 번호의 상한이다. */
 const MAX_CLOSE = 50;
+/** 렌더러의 답을 기다리는 동작이다. 답이 없어도 마감에 줄을 풀어 창 목록과 창 정리가 멈추지 않게 한다. */
+const RENDERER: ReadonlySet<Operation> = new Set([
+  "screen.navigate",
+  "screen.blank",
+  "screen.frame",
+  "screen.read",
+  "screen.screenshot",
+  "screen.act",
+  "screen.entry",
+]);
+const NO_DIALOGS: OpenDialogs = {
+  current: () => undefined,
+  watch: () => () => {},
+  dismiss: () => Promise.resolve(false),
+};
 /** 조작 번호의 모양이다. Control Plane 이 조작마다 만든다. */
 const ACT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -96,14 +113,17 @@ async function withSelectionNavigation<T>(
 export class ScreenService {
   private windows: BrowserWindows;
   private clock: () => number;
+  private dialogs: OpenDialogs;
   /** 멈춤을 받은 조작 번호와 잊는 시각이다. 조작보다 멈춤이 먼저 닿아도 그 조작을 시작하지 않게 마감 상한 동안 기억한다. */
   private stops = new Map<string, number>();
   constructor(
     windows: BrowserWindows,
     clock: () => number = () => performance.now(),
+    dialogs: OpenDialogs = NO_DIALOGS,
   ) {
     this.windows = windows;
     this.clock = clock;
+    this.dialogs = dialogs;
   }
 
   /** deadlineMs 는 요청의 마감이다. 줄을 서서 기다린 시간도 여기서 뺀다. */
@@ -126,16 +146,32 @@ export class ScreenService {
       return Promise.resolve({});
     }
     const until = this.clock() + deadlineMs;
-    return this.windows.exclusive(signal, () =>
-      this.execute(
-        op,
-        body,
-        caller,
-        signal,
-        inspected,
-        () => until - this.clock(),
-      ),
-    );
+    return this.windows.exclusive(signal, async () => {
+      const dialogs = new DialogGuard(this.dialogs);
+      const expired = Promise.withResolvers<never>();
+      const abort = () => expired.reject(new DeadlineExceeded());
+      if (RENDERER.has(op))
+        signal.addEventListener("abort", abort, { once: true });
+      try {
+        const work = this.execute(
+          op,
+          body,
+          caller,
+          signal,
+          inspected,
+          () => until - this.clock(),
+          dialogs,
+        );
+        void work.catch(() => {});
+        const result = await Promise.race([work, expired.promise]);
+        return { ...result, ...dialogs.report() };
+      } catch (error) {
+        throw dialogs.explain(error);
+      } finally {
+        signal.removeEventListener("abort", abort);
+        dialogs.end();
+      }
+    });
   }
 
   private taken(actId: string): boolean {
@@ -149,6 +185,7 @@ export class ScreenService {
     signal: AbortSignal,
     inspected: ((url: string) => void) | undefined,
     remaining: () => number,
+    dialogs: DialogGuard,
   ): Promise<Record<string, unknown>> {
     const windows = this.windows;
     if (op === "screen.act" || op === "screen.entry") {
@@ -166,6 +203,43 @@ export class ScreenService {
     const id = snapshot.currentTabId;
     const page = snapshot.tabs.find((tab) => tab.id === id);
     signal.throwIfAborted();
+    // 같은 렌더러를 쓰는 부모와 자식 창의 확인 창도 이 탭의 답을 막는다
+    const watchDialogs = (tabId: string) => {
+      const order = windows.order;
+      const family = order.order.filter(
+        (each) =>
+          each === tabId ||
+          order.ancestors(tabId).includes(each) ||
+          order.ancestors(each).includes(tabId),
+      );
+      return dialogs.start(
+        tabId,
+        family,
+        // 비서가 읽어도 되는 탭의 alert 만 닫고 글을 준다. 로그인 창은 로그인 따라가기가, 남이 쓰는 탭은 그쪽이 맡는다
+        (each) => {
+          if (
+            caller !== "tool" ||
+            body.closeAlerts !== true ||
+            !Array.isArray(body.excludedTabIds) ||
+            body.excludedTabIds.includes(each) ||
+            windows.isLogin(each)
+          )
+            return false;
+          try {
+            allowSite(
+              snapshot.tabs.find((tab) => tab.id === each)?.url ?? "",
+              rules(body),
+            );
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        signal,
+      );
+    };
+    // 마감이나 닫지 않는 창이 오면 브라우저에 남은 일을 끊는다
+    const ended = AbortSignal.any([signal, dialogs.signal]);
     switch (op) {
       case "screen.tabs":
         return snapshot;
@@ -197,6 +271,8 @@ export class ScreenService {
         if (!isString(body.tabId)) invalid();
         if (
           windows.order.order.includes(body.tabId) &&
+          // 창을 띄운 렌더러는 살아 있다. 물어보면 창이 닫힐 때까지 답하지 않는다
+          !this.dialogs.current(body.tabId) &&
           (await windows.connection.isCrashed(body.tabId, signal))
         ) {
           if (windows.order.order[0] === body.tabId)
@@ -250,19 +326,20 @@ export class ScreenService {
       case "screen.blank": {
         // 지금 화면이 없으면 창을 만들지 않는다
         if (!page) return {};
-        const selected = await windows.session(page.id, signal);
+        await watchDialogs(page.id);
+        const selected = await dialogs.race(windows.session(page.id, signal));
         if (!selected) throw new ScreenFailure("page_changed");
         const detach = () => void selected.drop();
-        signal.addEventListener("abort", detach, { once: true });
+        ended.addEventListener("abort", detach, { once: true });
         try {
           signal.throwIfAborted();
-          const result = await selected.session.send("Page.navigate", {
-            url: BLANK,
-          });
+          const result = await dialogs.race(
+            selected.session.send("Page.navigate", { url: BLANK }),
+          );
           if (result.errorText) throw new ScreenFailure("page_unreachable");
           return { tabId: page.id };
         } finally {
-          signal.removeEventListener("abort", detach);
+          ended.removeEventListener("abort", detach);
         }
       }
       case "screen.frame": {
@@ -275,30 +352,36 @@ export class ScreenService {
           throw new ScreenFailure("page_changed");
         inspected?.(tab.url);
         allowSite(tab.url, siteRules);
+        await watchDialogs(tabId);
         const crashed = () => windows.crashed.has(tabId);
         if (crashed() || !windows.connection.known(tabId)) {
           windows.crashed.delete(tabId);
-          if ((await windows.connection.isCrashed(tabId, signal)) || crashed())
+          if (
+            (await dialogs.race(windows.connection.isCrashed(tabId, signal))) ||
+            crashed()
+          )
             throw new ScreenFailure("tab_crashed", { tabId });
         }
-        const selected = await windows.session(tabId, signal);
+        const selected = await dialogs.race(windows.session(tabId, signal));
         if (!selected) throw new ScreenFailure("page_changed");
         const detach = () => {
           void selected.drop();
         };
-        signal.addEventListener("abort", detach, { once: true });
+        ended.addEventListener("abort", detach, { once: true });
         try {
           signal.throwIfAborted();
           // 사진과 같은 비밀 칸과 끼워진 화면 판정을 거친다. 걸리면 secret_visible 로 찍지 않는다
-          const result = await readScreen(
-            selected.page,
-            selected.session,
-            tab.url,
-            siteRules,
-            true,
-            signal,
-            false,
-            FRAME,
+          const result = await dialogs.race(
+            readScreen(
+              selected.page,
+              selected.session,
+              tab.url,
+              siteRules,
+              true,
+              signal,
+              false,
+              FRAME,
+            ),
           );
           return {
             tabId,
@@ -311,7 +394,7 @@ export class ScreenService {
           if (error instanceof ScreenFailure) throw error;
           throw new ScreenFailure("page_changed");
         } finally {
-          signal.removeEventListener("abort", detach);
+          ended.removeEventListener("abort", detach);
         }
       }
       case "document.read": {
@@ -345,9 +428,13 @@ export class ScreenService {
           throw new ScreenFailure("blocked_site");
         // 주소로 가기는 창이 꼭 있어야 한다. 살아 있는 창이 없으면 빈 화면을 만든다
         const tab = page ?? (await windows.cdp.create(BLANK, signal));
-        if (page && (await windows.connection.isCrashed(tab.id, signal)))
+        if (page) await watchDialogs(tab.id);
+        if (
+          page &&
+          (await dialogs.race(windows.connection.isCrashed(tab.id, signal)))
+        )
           throw new ScreenFailure("tab_crashed", { tabId: tab.id });
-        const selected = await windows.session(tab.id, signal);
+        const selected = await dialogs.race(windows.session(tab.id, signal));
         if (!selected) throw new ScreenFailure("page_changed");
         let redirected = false;
         const guard =
@@ -365,14 +452,16 @@ export class ScreenService {
               );
         try {
           // 문서가 바뀐 때까지만 기다린다. 옮기기 전 Page.navigate 뒤에 본 것과 같은 때다
-          await navigateDocument(
-            selected.page,
-            body.url,
-            Math.max(
-              1,
-              Math.min(STEP_TIMEOUT_MS, remaining() - STEP_MARGIN_MS),
+          await dialogs.race(
+            navigateDocument(
+              selected.page,
+              body.url,
+              Math.max(
+                1,
+                Math.min(STEP_TIMEOUT_MS, remaining() - STEP_MARGIN_MS),
+              ),
+              signal,
             ),
-            signal,
           );
         } catch (error) {
           if (
@@ -417,15 +506,19 @@ export class ScreenService {
         allowSite(page.url, siteRules);
         if ((changing || body.purchaseAssigned === true) && id !== body.tabId)
           throw new ScreenFailure("page_changed");
+        await watchDialogs(id);
         const crashed = () => windows.crashed.has(id);
         // 이 연결이 붙인 뒤의 렌더러 종료는 연결의 사건이 알린다. 붙이기 전에 죽은 창과 사건이 온 창만 새 연결로 확인한다.
         // 죽은 창을 사람이 다시 불러와 살렸을 수 있어서 사건만으로 거절하지 않는다
         if (crashed() || !windows.connection.known(id)) {
           windows.crashed.delete(id);
-          if ((await windows.connection.isCrashed(id, signal)) || crashed())
+          if (
+            (await dialogs.race(windows.connection.isCrashed(id, signal))) ||
+            crashed()
+          )
             throw new ScreenFailure("tab_crashed", { tabId: id });
         }
-        const selected = await windows.session(id, signal);
+        const selected = await dialogs.race(windows.session(id, signal));
         if (!selected) throw new ScreenFailure("page_changed");
         const { session } = selected;
         if (changing) {
@@ -440,6 +533,9 @@ export class ScreenService {
             expired.reject(new DeadlineExceeded());
           };
           signal.addEventListener("abort", abort, { once: true });
+          // 닫지 않는 창이 뜨면 한 데까지를 돌려줘야 해서 던지지 않고 화면을 다루는 손만 끊는다
+          const detach = () => void selected.drop();
+          dialogs.signal.addEventListener("abort", detach, { once: true });
           try {
             signal.throwIfAborted();
             const actId = body.actId as string;
@@ -453,8 +549,9 @@ export class ScreenService {
                 session,
                 selected.engine,
                 delegated === true && body.purchaseAssigned === true,
+                ended,
               ),
-              () => signal.aborted,
+              () => ended.aborted,
             );
             if (
               act?.steps.some(
@@ -531,7 +628,7 @@ export class ScreenService {
             }
             const running: Promise<object> = act
               ? runAct(
-                  driver,
+                  guardedDriver(driver, dialogs),
                   act,
                   siteRules,
                   () => this.taken(actId),
@@ -539,7 +636,7 @@ export class ScreenService {
                   () => openedTabId !== undefined,
                 )
               : runEntry(
-                  driver,
+                  guardedDriver(driver, dialogs),
                   async (allowed) => {
                     signal.throwIfAborted();
                     const guard = await fetchGuard(
@@ -565,7 +662,7 @@ export class ScreenService {
             // 감시를 끌 때 사건을 놓친 창도 다시 대조한다. 모델이 탭 번호를 고를 수 없다.
             if (delegated)
               await Promise.all(guards.map((guard) => guard.stop()));
-            if (openedTabId) {
+            if (openedTabId && !dialogs.left) {
               // 새 창은 열리자마자 빈 문서일 수 있다. 후속 읽기가 최초 이동보다 앞서지 않게 한다.
               const child = await windows.session(openedTabId, signal);
               await child?.page
@@ -589,23 +686,26 @@ export class ScreenService {
             throw error;
           } finally {
             signal.removeEventListener("abort", abort);
+            dialogs.signal.removeEventListener("abort", detach);
             if (act) await Promise.all(guards.map((guard) => guard.stop()));
           }
         }
         const detach = () => {
           void selected.drop();
         };
-        signal.addEventListener("abort", detach, { once: true });
+        ended.addEventListener("abort", detach, { once: true });
         try {
           signal.throwIfAborted();
-          const result = await readScreen(
-            selected.page,
-            session,
-            page.url,
-            siteRules,
-            op === "screen.screenshot",
-            signal,
-            op === "screen.read" && body.purchaseAssigned === true,
+          const result = await dialogs.race(
+            readScreen(
+              selected.page,
+              session,
+              page.url,
+              siteRules,
+              op === "screen.screenshot",
+              signal,
+              op === "screen.read" && body.purchaseAssigned === true,
+            ),
           );
           return { tabId: id, openerTabIds: ancestors, ...result };
         } catch (error) {
@@ -614,7 +714,7 @@ export class ScreenService {
           if (error instanceof ScreenFailure) throw error;
           throw new ScreenFailure("page_changed");
         } finally {
-          signal.removeEventListener("abort", detach);
+          ended.removeEventListener("abort", detach);
         }
       }
       default:

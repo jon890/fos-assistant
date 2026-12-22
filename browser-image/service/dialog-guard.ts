@@ -1,0 +1,163 @@
+// 화면 동작 하나가 도는 동안 사이트가 띄운 창(alert, confirm, prompt, beforeunload)을 처리한다.
+// 창이 떠 있으면 렌더러가 답하지 않아 읽기와 누르기가 마감까지 멈춘다.
+// alert 는 답이 하나뿐이라 닫고 글을 결과에 담는다. 나머지는 무엇을 고르든 사이트에 답하는 일이라 닫지 않고 곧바로 끝낸다.
+// 취소도 답이다. "주문을 취소할까요?" 처럼 취소가 무엇을 뜻하는지는 사이트마다 다르다.
+
+import type { ActDriver } from "./acts.ts";
+import type { Dialog, OpenDialogs } from "./dialogs.ts";
+import { ScreenFailure } from "./sites.ts";
+
+/** 동작 하나가 닫는 alert 의 상한이다. 닫을 때마다 다시 띄우는 화면은 사람에게 넘긴다. */
+export const MAX_ALERTS = 5;
+
+/** 결과에 담는 창이다. 글은 사이트가 쓴 것이라 화면 글처럼 믿지 않는 자료다. */
+export type DialogView = { kind: string; message: string };
+
+const view = ({ kind, message }: Dialog): DialogView => ({ kind, message });
+
+export class DialogGuard {
+  /** 이 동작이 닫은 alert 다. */
+  readonly closed: Dialog[] = [];
+  /** 닫지 않고 남긴 창이다. 있으면 이 동작은 끝난다. */
+  left?: Dialog;
+  private tabId?: string;
+  private tabs: string[] = [];
+  private mine: (tabId: string) => boolean = () => false;
+  private readonly dialogs: OpenDialogs;
+  private readonly stopped = new AbortController();
+  private readonly failed = Promise.withResolvers<never>();
+  private readonly unwatch: () => void;
+
+  constructor(dialogs: OpenDialogs) {
+    this.dialogs = dialogs;
+    void this.failed.promise.catch(() => {});
+    this.unwatch = dialogs.watch(() => this.check());
+  }
+
+  /** 닫지 않는 창이 뜨면 온다. 브라우저에 남은 일을 끊는 데 쓴다. */
+  get signal(): AbortSignal {
+    return this.stopped.signal;
+  }
+
+  /**
+   * 그 탭들의 창을 이제부터 처리하고, 이미 떠 있던 alert 가 닫힐 때까지 기다린다.
+   *
+   * @param tabId 동작이 고른 탭
+   * @param tabs 그 탭의 답을 막을 수 있는 탭. 그 탭도 든다
+   * @param mine 비서가 읽어도 되고 알림창의 글을 전할 수 있는 탭인가. 아니면 alert 도 닫지 않고, 떠 있다는 사실만 글 없이 알린다
+   */
+  async start(
+    tabId: string,
+    tabs: string[],
+    mine: (tabId: string) => boolean,
+    signal: AbortSignal,
+  ): Promise<void> {
+    this.tabId = tabId;
+    this.tabs = tabs;
+    this.mine = mine;
+    this.check();
+    while (!this.left && this.tabs.some((id) => this.dialogs.current(id))) {
+      signal.throwIfAborted();
+      const changed = Promise.withResolvers<void>();
+      const wake = () => changed.resolve();
+      const unwatch = this.dialogs.watch(wake);
+      signal.addEventListener("abort", wake, { once: true });
+      try {
+        await this.race(changed.promise);
+      } finally {
+        unwatch();
+        signal.removeEventListener("abort", wake);
+      }
+    }
+    if (this.left) throw this.failure();
+  }
+
+  private check() {
+    for (const id of this.tabs) {
+      const dialog = this.dialogs.current(id);
+      if (!dialog || this.left || this.closed.includes(dialog)) continue;
+      if (!this.mine(id)) {
+        this.leave({ ...dialog, message: "" });
+        continue;
+      }
+      if (dialog.kind !== "alert" || this.closed.length >= MAX_ALERTS) {
+        this.leave(dialog);
+        continue;
+      }
+      this.closed.push(dialog);
+      void this.dialogs.dismiss(id, dialog).then((ok) => {
+        // 사람이 보고 있는 탭이면 시작 프로세스가 거절한다. 그 사이 사람이 닫았으면 이미 없다
+        if (ok || this.dialogs.current(id) !== dialog) return;
+        this.closed.splice(this.closed.indexOf(dialog), 1);
+        this.leave(dialog);
+      });
+    }
+  }
+
+  private leave(dialog: Dialog) {
+    if (this.left) return;
+    this.left = dialog;
+    this.failed.reject(this.failure());
+    this.stopped.abort();
+  }
+
+  private failure() {
+    return new ScreenFailure("dialog_open", {
+      tabId: this.tabId,
+      ...this.report(),
+    });
+  }
+
+  /** 렌더러의 답을 기다리되 닫지 않는 창이 뜨면 바로 끝낸다. */
+  race<T>(work: Promise<T>): Promise<T> {
+    void work.catch(() => {});
+    return Promise.race([work, this.failed.promise]);
+  }
+
+  /** 응답에 붙이는 선택 칸이다. 창이 없었으면 비어 있다. */
+  report(): { dialog?: DialogView; dialogs?: DialogView[] } {
+    return {
+      ...(this.left ? { dialog: view(this.left) } : {}),
+      ...(this.closed.length ? { dialogs: this.closed.map(view) } : {}),
+    };
+  }
+
+  /** 닫은 alert 와 남긴 창은 실패에도 담는다. 닫은 글을 잃으면 비서가 까닭을 알 수 없다. */
+  explain(error: unknown): unknown {
+    // 시작한 단계가 있을 수 있는 실패를 아무것도 하지 않은 dialog_open 으로 바꾸지 않는다
+    if (!(error instanceof ScreenFailure)) return error;
+    if (this.left) return this.failure();
+    if (this.closed.length)
+      return new ScreenFailure(error.code, {
+        tabId: this.tabId,
+        ...error.detail,
+        ...this.report(),
+      });
+    return error;
+  }
+
+  end(): void {
+    this.unwatch();
+  }
+}
+
+/**
+ * 화면을 다루는 손에 확인 창 처리를 붙인다. 닫지 않는 창이 뜨면 기다림 상한을 채우지 않고 그 단계를 끝낸다.
+ * alert 를 닫았으면 다음 단계의 읽기를 막아 거기서 멈춘다. 비서가 그 글을 보지 않고 정한 누르기를 이어서 하지 않는다.
+ */
+export function guardedDriver(
+  driver: ActDriver,
+  dialogs: DialogGuard,
+): ActDriver {
+  return {
+    read: async () => {
+      if (dialogs.closed.length) throw new Error("dialog");
+      return dialogs.race(driver.read());
+    },
+    click: (...args) => dialogs.race(driver.click(...args)),
+    focus: (...args) => dialogs.race(driver.focus(...args)),
+    insert: (...args) => dialogs.race(driver.insert(...args)),
+    command: (...args) => dialogs.race(driver.command(...args)),
+    goto: (...args) => dialogs.race(driver.goto(...args)),
+  };
+}

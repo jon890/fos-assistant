@@ -4,7 +4,7 @@ import { connectBrowser, ScreenCdp } from "./stream-cdp.ts";
 import { parseKey, STREAM } from "./protocol.ts";
 import { clip } from "./targets.ts";
 
-type Dialog = { id: number; kind: string; message: string };
+export type Dialog = { id: number; kind: string; message: string };
 type OpenDialog = { view: Dialog; defaultPrompt?: string };
 type Selection = { tabId: string; watch: string };
 type Request = Selection &
@@ -12,18 +12,26 @@ type Request = Selection &
     | { type: "watch" | "forget" }
     | { type: "answer"; id: number; accept: boolean }
   );
+// 화면 동작이 쓰는 요청이다. 사람의 구독과 달리 모든 탭의 창을 받고 alert 만 닫을 수 있다.
+type ToolRequest =
+  | { type: "sync" }
+  | { type: "dismiss"; tabId: string; id: number };
 type Notice = Selection &
   (
     | { type: "dialog"; dialog?: Dialog }
     | { type: "answered"; id: number; ok: boolean }
   );
+type ToolNotice =
+  | { type: "open"; tabId: string; dialog?: Dialog }
+  | { type: "dismissed"; id: number; ok: boolean };
 
 // Chromium 은 확인 창이 열릴 때 붙어 있던 연결에서만 답을 받는다.
-// 시작 프로세스가 그 연결을 유지하고, 다시 뜬 서비스에는 고른 탭의 열린 창만 보낸다.
+// 시작 프로세스가 그 연결을 유지하고, 다시 뜬 서비스가 요청하면 지금 열린 창을 보낸다.
 export class Dialogs {
   private pages = new Map<string, ScreenCdp>();
   private open = new Map<string, OpenDialog>();
   private selected?: Selection;
+  private synced = false;
   private child?: ChildProcess;
   private serial = 0;
   private life = new AbortController();
@@ -117,6 +125,8 @@ export class Dialogs {
     });
   }
   private publish(tabId: string) {
+    if (this.synced)
+      this.send({ type: "open", tabId, dialog: this.open.get(tabId)?.view });
     if (this.selected?.tabId === tabId)
       this.send({
         ...this.selected,
@@ -124,14 +134,21 @@ export class Dialogs {
         dialog: this.open.get(tabId)?.view,
       });
   }
-  private send(message: Notice) {
+  private send(message: Notice | ToolNotice) {
     if (this.child?.connected) this.child.send(message, () => {});
   }
   bind(child: ChildProcess) {
     this.child = child;
     this.selected = undefined;
-    child.on("message", (m: Request) => {
+    this.synced = false;
+    child.on("message", (m: Request | ToolRequest) => {
       if (child !== this.child) return;
+      if (m.type === "sync") {
+        this.synced = true;
+        for (const tabId of this.open.keys()) this.publish(tabId);
+        return;
+      }
+      if (m.type === "dismiss") return this.dismiss(m.tabId, m.id);
       const { tabId, watch } = m;
       if (m.type === "watch") {
         this.selected = { tabId, watch };
@@ -165,6 +182,71 @@ export class Dialogs {
         );
     });
   }
+  // 답이 하나뿐인 alert 만 닫는다. 사람이 원격 화면으로 보는 탭의 창은 사람이 닫는다.
+  private dismiss(tabId: string, id: number) {
+    const child = this.child;
+    const reply = (ok: boolean) => {
+      if (child === this.child) this.send({ type: "dismissed", id, ok });
+    };
+    const page = this.pages.get(tabId);
+    const view = this.open.get(tabId)?.view;
+    if (
+      !page ||
+      view?.id !== id ||
+      view.kind !== "alert" ||
+      this.selected?.tabId === tabId
+    )
+      return reply(false);
+    void page.send("Page.handleJavaScriptDialog", { accept: true }).then(
+      () => reply(true),
+      () => reply(false),
+    );
+  }
+}
+
+/** 화면 동작이 보는, 탭마다 열린 창이다. */
+export interface OpenDialogs {
+  current(tabId: string): Dialog | undefined;
+  /** 창이 열리거나 닫힐 때마다 부른다. 돌려준 함수가 구독을 끝낸다. */
+  watch(changed: () => void): () => void;
+  /** alert 를 확인으로 닫는다. 시작 프로세스가 거절하면 false 다. */
+  dismiss(tabId: string, dialog: Dialog): Promise<boolean>;
+}
+
+/** 시작 프로세스가 지켜보는 창을 받는다. 시작 프로세스 없이 뜬 서비스에서는 늘 비어 있다. */
+export function openDialogs(): OpenDialogs {
+  const open = new Map<string, Dialog>();
+  const listeners = new Set<() => void>();
+  const waiting = new Map<number, (ok: boolean) => void>();
+  const send = (m: ToolRequest) => {
+    if (process.connected) process.send?.(m, () => {});
+  };
+  if (process.connected) {
+    process.on("message", (m: Notice | ToolNotice) => {
+      if (m.type === "dismissed") {
+        waiting.get(m.id)?.(m.ok);
+        waiting.delete(m.id);
+      } else if (m.type === "open") {
+        if (m.dialog) open.set(m.tabId, m.dialog);
+        else open.delete(m.tabId);
+        for (const changed of [...listeners]) changed();
+      }
+    });
+    send({ type: "sync" });
+  }
+  return {
+    current: (tabId) => open.get(tabId),
+    watch(changed) {
+      listeners.add(changed);
+      return () => void listeners.delete(changed);
+    },
+    dismiss(tabId, { id }) {
+      const job = Promise.withResolvers<boolean>();
+      waiting.set(id, job.resolve);
+      send({ type: "dismiss", tabId, id });
+      return job.promise;
+    },
+  };
 }
 
 // 새 세션의 세대 번호는 다시 1부터 시작하므로 구독 번호는 프로세스 안에서 따로 매긴다.

@@ -1,0 +1,310 @@
+// 실제 Chromium 과 서명을 확인하는 서비스 프로세스를 운영과 같은 구조로 띄운다. TEST_CHROMIUM 이 있을 때만 쓴다.
+// 시작 프로세스가 갖는 확인 창 감시(Dialogs)는 이 프로세스가 맡고, 서비스는 자식 프로세스로 띄워 IPC 로 연결한다.
+
+import { type ChildProcess, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createServer as createHttp } from "node:http";
+import { type AddressInfo, createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { HEADERS, authKey, signRequest } from "../service/protocol.ts";
+import { Dialogs } from "../service/dialogs.ts";
+
+/** 합성 화면의 이름이다. Chromium 이 이 이름을 이 프로세스의 HTTP 서버로 연다. */
+export const SHOP = "http://shop.example.org/";
+
+/** 이 테스트가 보는 결과의 칸만 적는다. 요청마다 담는 칸이 다르다. */
+export interface Result {
+  attached?: boolean;
+  tabId: string;
+  tabs?: { id: string }[];
+  page: {
+    url: string;
+    document: string;
+    text: string;
+    payment_screen?: boolean;
+    elements: { ref: string; label: string; human_only?: boolean }[];
+  };
+  done: number;
+  stopped?: string;
+  steps: unknown[];
+  dialog: { kind: string; message: string };
+  dialogs: { kind: string; message: string }[];
+}
+
+export interface Answer {
+  ok: boolean;
+  code?: string;
+  kind?: string;
+  result?: Result;
+  [name: string]: unknown;
+}
+
+async function freePort(): Promise<number> {
+  const server = createServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  server.close();
+  await once(server, "close");
+  return port;
+}
+
+export async function until<T>(
+  work: () => Promise<T | undefined | false>,
+  ms = 10_000,
+): Promise<T> {
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    const value = await work();
+    if (value) return value;
+    await pause(25);
+  }
+  throw new Error("기다리는 조건이 마감까지 오지 않았다");
+}
+
+export class LiveBrowser {
+  /** 경로마다 돌려줄 합성 화면이다. */
+  readonly pages = new Map<string, string>();
+  /** 서비스의 오류 출력이다. */
+  output = "";
+  private readonly key = randomBytes(32).toString("base64");
+  private readonly directory = mkdtempSync(join(tmpdir(), "fos-live-browser-"));
+  private readonly site = createHttp((request, response) => {
+    const path = new URL(request.url!, SHOP).pathname;
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    response.end(this.pages.get(path) ?? "<p>빈 화면</p>");
+  });
+  private chromium!: ChildProcess;
+  private service!: ChildProcess;
+  private dialogs?: Dialogs;
+  private cdpPort = 0;
+  private port = 0;
+
+  static async start(): Promise<LiveBrowser> {
+    const live = new LiveBrowser();
+    try {
+      await live.open();
+      return live;
+    } catch (error) {
+      await live.stop();
+      throw error;
+    }
+  }
+
+  private async open() {
+    this.site.listen(0, "127.0.0.1");
+    await once(this.site, "listening");
+    const { port: sitePort } = this.site.address() as AddressInfo;
+    this.cdpPort = await freePort();
+    this.port = await freePort();
+    this.chromium = spawn(
+      process.env.TEST_CHROMIUM!,
+      [
+        "--headless=new",
+        "--no-sandbox",
+        "--no-first-run",
+        "--disable-background-networking",
+        "--disable-sync",
+        // 합성 화면은 http 다. https 로 올리려다 막지 않게 한다
+        "--disable-features=HttpsUpgrades,HttpsFirstBalancedMode,HttpsFirstBalancedModeAutoEnable",
+        "--remote-debugging-address=127.0.0.1",
+        `--remote-debugging-port=${this.cdpPort}`,
+        `--user-data-dir=${join(this.directory, "profile")}`,
+        `--host-resolver-rules=MAP *.example.org 127.0.0.1:${sitePort}`,
+        "about:blank",
+      ],
+      { stdio: "ignore" },
+    );
+    await until(() =>
+      fetch(`http://127.0.0.1:${this.cdpPort}/json/version`).then(
+        (r) => r.ok,
+        () => false,
+      ),
+    );
+    this.dialogs = Dialogs.start(this.key, this.cdpPort);
+    this.serve();
+    await until(async () => {
+      const ready = await this.call("ready", undefined).catch(() => null);
+      return ready?.result?.attached === true;
+    });
+  }
+
+  private serve() {
+    this.service = spawn(
+      process.execPath,
+      [
+        fileURLToPath(new URL("../service/server.ts", import.meta.url)),
+        "--port",
+        String(this.port),
+        "--cdp-port",
+        String(this.cdpPort),
+        "--allow",
+        "127.0.0.1",
+        "--profile",
+        this.directory,
+      ],
+      {
+        // 임시 탭 장부가 다른 실행과 섞이지 않게 임시 폴더를 따로 준다
+        env: { ...process.env, TMPDIR: this.directory },
+        stdio: ["ignore", "ignore", "pipe", "pipe", "ipc"],
+      },
+    );
+    this.dialogs!.bind(this.service);
+    this.service.stderr!.on("data", (chunk) => (this.output += chunk));
+    (this.service.stdio[3] as NodeJS.WritableStream).end(this.key);
+  }
+
+  /** 서비스 프로세스만 죽이고 다시 띄운다. 시작 프로세스와 Chromium 은 그대로다. */
+  async restart(): Promise<void> {
+    await this.kill(this.service);
+    this.serve();
+    await until(() =>
+      this.call("ready", undefined).then(
+        () => true,
+        () => false,
+      ),
+    );
+  }
+
+  private async kill(child?: ChildProcess) {
+    if (!child || child.exitCode !== null || child.signalCode !== null) return;
+    const exited = once(child, "exit");
+    child.kill("SIGKILL");
+    await exited;
+  }
+
+  /** 서명한 요청 하나를 보낸다. */
+  async call(
+    operation: string,
+    data?: object,
+    { deadline = 5000, caller = "tool" } = {},
+  ): Promise<Answer> {
+    const method = data === undefined ? "GET" : "POST";
+    const body = data === undefined ? "" : JSON.stringify(data);
+    const parts = {
+      method,
+      path: "/v1/" + operation,
+      caller,
+      time: String(Date.now()),
+      deadline: String(deadline),
+      nonce: randomBytes(12).toString("base64url"),
+      body,
+    };
+    const response = await fetch(`http://127.0.0.1:${this.port}${parts.path}`, {
+      method,
+      body: data === undefined ? undefined : body,
+      headers: {
+        [HEADERS.time]: parts.time,
+        [HEADERS.deadline]: parts.deadline,
+        [HEADERS.nonce]: parts.nonce,
+        [HEADERS.caller]: caller,
+        [HEADERS.signature]: signRequest(
+          authKey(Buffer.from(this.key, "base64")),
+          parts,
+        ),
+      },
+    });
+    return (await response.json()) as Answer;
+  }
+
+  /** 서비스를 거치지 않고 창에 스크립트를 넣는다. 사이트가 스스로 창을 띄우는 상황을 만들 때 쓴다. */
+  async inject(tabId: string, expression: string): Promise<void> {
+    const ws = new WebSocket(
+      `ws://127.0.0.1:${this.cdpPort}/devtools/page/${tabId}`,
+    );
+    await once(ws, "open");
+    const answered = once(ws, "message");
+    ws.send(
+      JSON.stringify({
+        id: 1,
+        method: "Runtime.evaluate",
+        params: { expression, userGesture: true },
+      }),
+    );
+    await answered;
+    ws.close();
+  }
+
+  async tabs(): Promise<{ id: string; url: string }[]> {
+    const response = await fetch(`http://127.0.0.1:${this.cdpPort}/json/list`);
+    const targets = (await response.json()) as {
+      id: string;
+      url: string;
+      type: string;
+    }[];
+    return targets.filter((target) => target.type === "page");
+  }
+
+  async create(url: string): Promise<string> {
+    const response = await fetch(
+      `http://127.0.0.1:${this.cdpPort}/json/new?${encodeURIComponent(url)}`,
+      { method: "PUT" },
+    );
+    return ((await response.json()) as { id: string }).id;
+  }
+
+  async close(tabId: string): Promise<void> {
+    await fetch(`http://127.0.0.1:${this.cdpPort}/json/close/${tabId}`);
+  }
+
+  /** 사람이 원격 화면에서 창에 답한 것과 같다. 원격 화면이 보내는 구독과 답을 그대로 보낸다. */
+  async answer(tabId: string, accept: boolean): Promise<void> {
+    const service = this.service;
+    const send = service.send.bind(service);
+    const told = Promise.withResolvers<number>();
+    service.send = ((
+      message: Parameters<typeof send>[0] & {
+        watch?: string;
+        type?: string;
+        dialog?: { id: number };
+      },
+      ...rest: []
+    ) => {
+      if (message.watch !== "person") return send(message, ...rest);
+      if (message.type === "dialog" && message.dialog)
+        told.resolve(message.dialog.id);
+      return true;
+    }) as typeof service.send;
+    try {
+      this.person(tabId, "watch");
+      const id = await told.promise;
+      const answer = { type: "answer", tabId, watch: "person", id, accept };
+      service.emit("message", answer);
+      await pause(50);
+      this.person(tabId, "forget");
+    } finally {
+      service.send = send;
+    }
+  }
+
+  /** 사람이 원격 화면으로 그 탭을 보기 시작한 것과 같다. 원격 화면이 시작 프로세스에 보내는 구독을 그대로 보낸다. */
+  person(tabId: string, type: "watch" | "forget"): void {
+    this.service.emit("message", { type, tabId, watch: "person" });
+  }
+
+  /** 서비스가 파일에 남긴 동작 기록 전체다. */
+  actions(): string {
+    const log = join(this.directory, ".fos-service", "log");
+    return readdirSync(log)
+      .map((name) => readFileSync(join(log, name), "utf8"))
+      .join("");
+  }
+
+  async stop() {
+    this.dialogs?.close();
+    await this.kill(this.service);
+    await this.kill(this.chromium);
+    this.site.closeAllConnections();
+    this.site.close();
+    rmSync(this.directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
+  }
+}
