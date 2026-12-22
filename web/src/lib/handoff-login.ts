@@ -69,6 +69,8 @@ export type LoginProvider = {
 
 export type LoginCardState = {
   site: string;
+  /** 카드 색을 고르는 이름표의 주소다. 옛 서버에는 없다. */
+  markSite?: string;
   siteName: string;
   step: LoginStep;
   fields: LoginField[];
@@ -331,6 +333,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
     parts === null ||
     typeof row.site !== "string" ||
     typeof row.siteName !== "string" ||
+    (row.markSite !== undefined && typeof row.markSite !== "string") ||
     !STEPS.includes(row.step as LoginStep) ||
     !Array.isArray(fields) ||
     !fields.every((field) => FIELDS.includes(field as LoginField)) ||
@@ -354,6 +357,7 @@ export function safeLoginCardState(value: unknown): LoginCardState | null {
   return {
     site: row.site,
     siteName: row.siteName,
+    ...(typeof row.markSite === "string" ? { markSite: row.markSite } : {}),
     step: row.step as LoginStep,
     fields: fields as LoginField[],
     notice: notice as LoginNotice | null,

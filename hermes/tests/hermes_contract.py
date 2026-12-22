@@ -590,3 +590,24 @@ MCP_CONNECT_LOGS = (
     ),
 )
 MCP_LAZY_CONNECT_LOG = ("tools/mcp_tool_registration.py", "MCP server '%s' (lazy): registered %d tool(s)")
+
+# 로컬 실제 검증 스택이 공용 모델 계정의 한도를 auth.json 에서 읽으며 기대는 형식이다(infra/local/provider-route.ts 의 providerStates).
+ACCOUNT_STATUS_VALUES = ("agent/credential_pool.py", {"STATUS_EXHAUSTED": "exhausted", "STATUS_DEAD": "dead"})
+ACCOUNT_LIMIT_RECORD = (
+    "agent/credential_pool.py",
+    "_mark_exhausted",
+    {"last_status_at": "time.time()", "last_error_reset_at": "normalized_error.get('reset_at')"},
+)
+ACCOUNT_LIMIT_FIELDS = (
+    "agent/credential_pool.py", "PooledCredential", ("last_status", "last_status_at", "last_error_reset_at"))
+ACCOUNT_POOL_WRITE = (
+    "hermes_cli/auth.py",
+    "write_credential_pool",
+    ("_store_section(auth_store, 'credential_pool')", "pool[provider_id] ="),
+)
+ACCOUNT_RESET_TIME = (
+    "agent/credential_pool_timestamps.py",
+    "_parse_absolute_timestamp",
+    ("agent/credential_pool_errors.py", "_normalize_error_context",
+     "parsed_reset_at = _parse_absolute_timestamp(reset_at)"),
+)

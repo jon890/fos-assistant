@@ -26,6 +26,30 @@ class ProactiveCheckInstructionsTest {
 
 
     @Test
+    @DisplayName("브리핑 지시는 맡길 에이전트가 맡는 서비스만 맡기고 그 밖에 연결된 서비스는 직접 읽게 한다. 연결한 서비스를 모두 맡기라고 시키지 않는다")
+    void briefingReadsAttachedServicesDirectly() {
+        String rules = ProactiveCheckInstructions.briefing(BriefingContext.EMPTY);
+
+        assertThat(rules).contains("그 밖에 이 비서에 연결 도구가 있는 서비스는 그 도구를 직접 불러 읽는다");
+        assertThat(rules).contains("「맡길 수 있는 에이전트」 code 의 에이전트가 맡는 서비스는 그 에이전트에게 agent_delegate 로 맡긴다");
+        assertThat(rules).contains("그 서비스의 연결 도구가 이 비서에도 있으면 맡기지 않고 직접 읽는다");
+        assertThat(rules).contains("사용자가 빼라고 적은 서비스는 읽지 않는다", "증권과 금융 계좌의 연결 도구는 「플러그인 브리핑 안내」 가 시키는 것만 쓴다");
+        assertThat(rules).doesNotContain("연결한 서비스의 일은 「맡길 수 있는 에이전트」");
+    }
+
+
+    @Test
+    @DisplayName("직접 읽다 막힌 서비스는 소식이 없다고 말하지 않고 확인하지 못했다고 적어 조용히 끝내지 않으며, 읽은 메일의 원문과 주소와 번호를 답에 옮기지 않는다")
+    void briefingMarksUnreadServiceAndKeepsRawMailOut() {
+        String rules = ProactiveCheckInstructions.briefing(BriefingContext.EMPTY);
+
+        assertThat(rules).contains("읽지 못한 서비스는 새 소식이나 일정이 없다고 말하지 않는다", "확인하지 못했다고 짧게 적고",
+            "[SILENT] 로 답하지 않는다");
+        assertThat(rules).contains("메일 주소, 전화번호, 계좌와 카드와 주문 번호, 집 주소는 답에 옮겨 적지 않고");
+    }
+
+
+    @Test
     @DisplayName("제안 지시의 예시 블록은 서버 해석으로 읽혀 카드가 남는다. 예시가 옛 꼴이면 모델이 따라 써 모든 카드가 버려진다")
     void suggestExampleBlockParses() {
         String rules = ProactiveCheckInstructions.TASK_SUGGEST_RULES;
@@ -46,5 +70,46 @@ class ProactiveCheckInstructionsTest {
     @DisplayName("제안 지시는 세 칸과 읽은 곳 기록, 건너뛴 기록의 칸 이름을 모두 담는다")
     void suggestRulesCarryGrounding() {
         assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES).contains("evidence", "why", "offer", "readIds", "readFrom", "skipped");
+    }
+
+
+    @Test
+    @DisplayName("제안 지시는 연결된 서비스를 직접 읽게 하고, 연결 도구가 없는 주문은 작업 지식 뒤 브라우저로 읽게 한다. 메일과 주문을 맡기라고 시키지 않는다")
+    void suggestRulesReadConnectedServicesDirectly() {
+        String rules = ProactiveCheckInstructions.TASK_SUGGEST_RULES;
+
+        assertThat(rules).contains("연결 도구를 직접 불러 읽는다", "작업 지식을 먼저 읽고 브라우저 읽기(browser_page_open, browser_page_read)");
+        assertThat(rules).doesNotContain("메일과 쇼핑 주문은 이번에 맡길 수 있는 에이전트에", "메일과 주문 읽기를 맡길 때");
+    }
+
+
+    @Test
+    @DisplayName("제안 지시는 「맡길 수 있는 에이전트」 구역의 에이전트에게만 맡기게 하고, 구역이 없으면 직접 읽게 한다")
+    void suggestRulesDelegateOnlyToListedAgents() {
+        assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES)
+            .contains("「맡길 수 있는 에이전트」 구역에 있는 에이전트에게만", "그 구역이 없으면 맡기지 않고 직접 읽는다");
+    }
+
+
+    @Test
+    @DisplayName("제안 지시는 직접 읽은 것에 번호를 지어내지 않고 빈 배열로 두게 하며, 못 읽은 서비스는 skipped 에 적고 로그인 카드를 부르지 않게 한다")
+    void suggestRulesDoNotInventReadIds() {
+        assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES)
+            .contains("적을 번호가 없으니 지어내지 않고", "직접 읽다 막혔으면 그 서비스를 알 수 있는 짧은 한 줄", "browser_login_needed 는 부르지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("제안 지시는 연결돼 있어도 증권과 금융 계좌의 도구와 화면을 읽지 않게 한다")
+    void suggestRulesExcludeFinancialAccounts() {
+        assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES).contains("증권과 금융 계좌의 연결 도구와 화면은 읽지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("제안 지시에는 특정 서비스나 사이트 이름을 조건으로 적지 않는다")
+    void suggestRulesNameNoService() {
+        assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES.toLowerCase())
+            .doesNotContain("gmail", "naver", "네이버", "coupang", "쿠팡", "kakao", "카카오");
     }
 }

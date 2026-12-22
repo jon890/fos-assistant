@@ -135,6 +135,8 @@ public class LoginCardFollow {
 
 
     private static LoginCardTick reopened(LoginEntry entry, LoginCardState state) {
+        // 접힘 표시를 지우기 전에 이번에 펼칠 카드의 물음과 단추를 잠금 없이 읽는 쪽에도 보인다.
+        entry.viewed = state;
         entry.unfold();
         log.info("login card reopened site={} step={}", entry.site, state.step());
         return new LoginCardTick(Kind.REOPENED, state);

@@ -976,6 +976,24 @@ class ConnectorPolicyEndpointTest {
 
 
     @Test
+    @DisplayName("비서 제안 실행이 기본 비서에 붙은 연결의 읽기 도구를 직접 부르면 허용하고, 승인이 필요한 쓰기는 승인 줄 없이 READ_ONLY_RUN 으로 막는다")
+    void suggestTurnReadsAttachedConnectorDirectly() throws Exception {
+        Agent plain = plainAgent();
+        bind(plain, connection(owner, DEMO, true), true);
+        String plainToken = tokens.issue(PLAIN_PROFILE, "plain").rawToken();
+        String suggestRoot = startDirectCheckTurn(plain, false, CheckTrigger.TASK_SUGGEST);
+
+        HttpResponse<String> read = send(plainToken, body(plainToken, "mcp__demo__list_scopes", "list_scopes", suggestRoot, newCall(), ARGS));
+        HttpResponse<String> write = send(plainToken, body(plainToken, "mcp__demo__write_note", "write_note", suggestRoot, newCall(), ARGS));
+
+        assertThat(json.readTree(read.body()).path("decision").asString()).isEqualTo("allow");
+        assertBlocked(write, READ_ONLY_RUN_MESSAGE);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE status = 'PENDING'", Integer.class)).isZero();
+        assertThat(notifications.count()).as("승인 알림").isZero();
+    }
+
+
+    @Test
     @DisplayName("쓰기 허용 여부와 관계없이 살펴보기가 직접 부른 승인 없는 쓰기는 허용한다")
     void directWriteWithoutApprovalIsAllowed() throws Exception {
         Agent plain = plainAgent();

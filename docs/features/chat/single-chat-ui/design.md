@@ -349,7 +349,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | --- | --- |
 | 기본 비서와 기본 대화 | 기본 비서가 없으면 `SKIPPED`(`AGENT_UNAVAILABLE`). 알리지 않는다. 기본 대화가 없으면 만든다 |
 | 판정 plugin | 기본 비서 profile 의 `tool_guard`(대시보드 설치 상태의 profile 단위 값, `HermesConnectorClient.readToolGuard`)가 없거나 읽지 못하면 `SKIPPED`(`BLOCKED`) |
-| 연결 | 요청자가 주인인 켜진 전문 에이전트 가운데 준비된 연결(`READY` 바인딩과 `READY` 연결)이 붙고 그 profile 에 `tool_guard` 가 있는 것이 맡길 곳이다. 하나도 없으면 Hermes 를 부르지 않고 `SKIPPED`(`NO_CONNECTIONS`). 대화와 푸시를 남기지 않는다(spec DECISION42) |
+| 연결 | 요청자가 주인인 켜진 전문 에이전트 가운데 준비된 연결(`READY` 바인딩과 `READY` 연결)이 붙고 그 profile 에 `tool_guard` 가 있는 것이 맡길 곳이다. 맡길 곳, 기본 비서에 붙은 켜진 연결, 플러그인 줄, 멈춘 일, 켜진 웹 서비스가 모두 없으면 Hermes 를 부르지 않고 `SKIPPED`(`NO_CONNECTIONS`). 기본 비서에 켜진 연결이 있으면 비서가 직접 읽으므로 연다. 대화와 푸시를 남기지 않는다(spec DECISION42) |
 | 자리 | 사용자 실행 한 자리를 남기는 지금 백그라운드 자리 규칙. 기본 대화에 도는 turn 이 있거나 자리가 없으면 `QUEUED` 로 두고 다음 tick 에 다시 본다. 그래서 7시에 도는 답이 끝난 뒤에 돈다. `assistant.task.start-timeout` 을 넘기면 지금처럼 `SKIPPED`(`BUSY`) |
 | 날 바뀜 | 예약 turn 과 같이 `RoomContext` 의 판정을 먼저 받고 요약 단락을 입력 앞에 붙인다. 브리핑이 그날 session 의 첫 실행이 되어, 사람이 그날 처음 보낸 글이 브리핑까지 「어제까지의 요약」 으로 접지 않게 한다 |
 | 살펴보기 줄 | `proactive_check` 에 계기 `BRIEFING`, 대화는 기본 대화, `writes_allowed = true` 로 적는다. 계기 `BRIEFING` 은 사람이 지켜보지 않고(`unattended`) 알릴 것이 없으면 남기지 않는다(`silentWhenEmpty`). 읽지 않은 보고로 건너뛰지 않는다(spec DECISION39) |
@@ -367,7 +367,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 | Control Plane MCP | ADR-082 의 켜짐 행과 같되, 서비스 데이터를 바로 바꾸는 도구(`task_create`, `task_update`, `task_set_state`, `follow_up_done`)는 받지 않는다. 승인 카드 없이 바뀌기 때문이다(spec REQ12 「쓰기는 승인 카드로만」). 기억 쓰기 도구는 받지 않는다 |
 | 상한 | 살펴보기의 시간(`max-duration`), 도구 호출(`max-tool-calls`), 맡기기(`max-delegations`) 상한을 브리핑에 걸지 않는다. 사람이 없는 실행의 Hermes 시간 한도(`hermes.background-run-timeout`)와 사용자 동시 실행 한도만 걸린다. 매일 깨우기의 상한 값은 바꾸지 않는다(DECISION14) |
 
-브리핑 지시(`ProactiveCheckInstructions.BRIEFING_RULES`, 새)는 지금 공통 지침의 읽기, 쓰기 줄을 쓰되 결과 블록과 "다른 에이전트에 맡기지 않는다"(`DIRECT_RULE`)를 넣지 않는다. 연결한 서비스의 일은 "맡길 수 있는 에이전트" 에 읽기만 맡기고 `agent_status` 로 결과를 기다리라고 한다. 아침에 처리하면 좋을 것만 골라 보통 답 하나로 쓰라고 한다. 고를 것이 없으면 다른 글 없이 `[SILENT]` 만 답하라고 한다. 쓰면 좋을 일은 실행하지 않고, 새 소식이 사용자가 정해야 다음으로 이어지면 그 항목의 note에 할지 한 번 묻거나 제안하라고 한다. 이미 묻고 있는 일과 같으면 다시 묻지 않는다.
+브리핑 지시(`ProactiveCheckInstructions.BRIEFING_RULES`, 새)는 지금 공통 지침의 읽기, 쓰기 줄을 쓰되 결과 블록과 "다른 에이전트에 맡기지 않는다"(`DIRECT_RULE`)를 넣지 않는다. "맡길 수 있는 에이전트" 가 맡는 서비스는(기본 비서에도 붙어 있으면 직접 읽는다) 읽기만 맡기고 `agent_status` 로 결과를 기다리며, 그 밖에 기본 비서에 연결된 서비스는 비서가 그 도구로 직접 읽으라고 한다. 아침에 처리하면 좋을 것만 골라 보통 답 하나로 쓰라고 한다. 고를 것이 없으면 다른 글 없이 `[SILENT]` 만 답하라고 한다. 쓰면 좋을 일은 실행하지 않고, 새 소식이 사용자가 정해야 다음으로 이어지면 그 항목의 note에 할지 한 번 묻거나 제안하라고 한다. 이미 묻고 있는 일과 같으면 다시 묻지 않는다.
 답은 결과 블록 판정(`ProactiveCheckResults.answer`) 앞에서 계기로 갈라 `BRIEFING` 이면 아래 「결과」 표로 간다.
 
 **결과.**
@@ -432,7 +432,7 @@ Control Plane 의 판정 API(`GET /api/v1/attention`, `/summary`)는 이 PR 에�
 - 배포 전에 전문 에이전트로 만든 예약 작업 가운데 그 에이전트의 `/스킬` 로 시작하는 것은 다음 발화가 실패한다. 실패 알림이 그 작업으로 데려가 고치게 한다. 운영에 그런 작업이 몇 개인지는 배포 전에 운영 저장소의 확인 항목으로 센다
 - 브리핑에는 폭주 상한이 없다(DECISION14). 모델이 같은 일을 되풀이하면 `hermes.background-run-timeout` 까지 돌고 그만큼 비용이 든다. 그 사이 기본 대화의 사람 글은 대기열에서 기다린다
 - 옮긴 줄의 답 전문은 모델이 쓴 글이다. 지금 답과 같은 Markdown 그리기 규칙으로 그린다
-- 브리핑은 거의 늘 전문 에이전트에게 맡겨 바깥 글을 읽는다. 그래서 연결이 있는 사용자의 기본 대화는 대부분의 날 기억이 제안 카드로 남고, 브리핑 turn 을 조건 5 에서 뺀 효과(DECISION13)는 작다. 브리핑을 끈 날과 브리핑이 읽지 않은 날만 바로 저장된다
+- 브리핑은 거의 늘 연결 도구로 직접 읽거나 전문 에이전트에게 맡겨 바깥 글을 읽는다. 그래서 연결이 있는 사용자의 기본 대화는 대부분의 날 기억이 제안 카드로 남고, 브리핑 turn 을 조건 5 에서 뺀 효과(DECISION13)는 작다. 브리핑을 끈 날과 브리핑이 읽지 않은 날만 바로 저장된다
 - 기본 대화의 조건 4 는 지금 session 만 본다. 새 session 은 어제 대화의 요약 단락을 받으므로, 요약에 어제 읽은 메일 속 지시가 섞이면 그날의 판정은 그것을 바깥 글로 보지 않는다(사용자 2026-11-30 이 이 위험을 받아들였다)
 
 ## 검증 전략

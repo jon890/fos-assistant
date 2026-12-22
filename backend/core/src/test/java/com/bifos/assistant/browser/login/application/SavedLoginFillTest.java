@@ -122,6 +122,108 @@ class SavedLoginFillTest {
 
 
     @Test
+    @DisplayName("자체 로그인 자동 선택 번호가 간편 로그인 단추와 겹치면 누르지 않고 다시 판단한다")
+    void doesNotPressProviderAsSiteLogin() {
+        JudgeSlot.Result start = siteButton();
+        when(start.judgment().providers()).thenReturn(List.of(new LoginJudgment.Provider(7, "example.com")));
+
+        fill.fillAll(entry, 11L);
+
+        verify(judging, never()).autoPress(any(), any(), any());
+        verify(judging).again(eq(entry), any(), eq(Map.of("reason", "site_login_not_chosen")), eq(List.of()));
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+    }
+
+
+    @Test
+    @DisplayName("사람이 브라우저를 가져가면 자체 로그인 단추를 누르거나 다시 판단하지 않는다")
+    void stopsSiteLoginWhenTaken() {
+        siteButton();
+        entry.taken = () -> true;
+
+        verifySiteLoginStopped();
+    }
+
+
+    @Test
+    @DisplayName("사람이 원격 화면을 열었으면 자체 로그인 단추를 누르거나 다시 판단하지 않는다")
+    void stopsSiteLoginWhenScreenHeld() {
+        siteButton();
+        entry.screenHeld = true;
+
+        verifySiteLoginStopped();
+    }
+
+
+    private JudgeSlot.Result siteButton() {
+        entry.savedSiteLogin = true;
+        JudgeSlot.Result start = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(start.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 7));
+        screens(start);
+        return start;
+    }
+
+
+    private void verifySiteLoginStopped() {
+        fill.fillAll(entry, 11L);
+
+        verify(judging, never()).autoPress(any(), any(), any());
+        verify(judging, never()).again(any(), any(), any(), any());
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+    }
+
+
+    @Test
+    @DisplayName("자체 로그인 단추를 누르지 못하면 그 사유와 새 화면을 주고 다시 고른 단추 뒤에만 저장값을 넣는다")
+    void retriesMissedSiteButton() {
+        entry.savedSiteLogin = true;
+        JudgeSlot.Result start = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(start.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 7));
+        JudgeSlot.Result next = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(next.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 9));
+        when(judging.again(eq(entry), any(), eq(Map.of("reason", "site_login_press_failed", "picked", 7)), eq(List.of())))
+            .thenReturn(Optional.of(next));
+        when(judging.autoPress(entry, tab, next)).thenReturn(true);
+        screens(start, screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(false, null, null, null));
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+        verify(judging).autoPress(entry, tab, start);
+        verify(judging).autoPress(entry, tab, next);
+        assertThat(entry.submits).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("자체 로그인 칸도 단추도 고르지 못하면 한 번만 다시 판단하고 저장값을 열지 않는다")
+    void stopsAfterMissingSiteButtonTwice() {
+        entry.savedSiteLogin = true;
+        JudgeSlot.Result start = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(judging.again(eq(entry), any(), eq(Map.of("reason", "site_login_not_chosen")), eq(List.of()))).thenReturn(Optional.of(start));
+        screens(start);
+
+        fill.fillAll(entry, 11L);
+
+        verify(judging).again(eq(entry), any(), eq(Map.of("reason", "site_login_not_chosen")), eq(List.of()));
+        verify(saved, never()).open(anyLong(), anyString(), anySet());
+    }
+
+
+    @Test
+    @DisplayName("새 탭에서 자체 로그인 단추를 다시 판단하고 누른 다음 나타난 칸에만 저장값을 넣는다")
+    void followsSiteLoginBeforeFilling() {
+        entry.savedSiteLogin = true;
+        JudgeSlot.Result start = screen(true, JudgeStage.CREDENTIALS, null, null);
+        when(start.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 7));
+        when(judging.autoPress(entry, tab, start)).thenReturn(true);
+        screens(start, screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(false, JudgeStage.DONE, null, null));
+
+        assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
+        assertThat(filled).containsExactly("password=" + SECRET, "username=" + USER, "held=" + USER);
+        verify(driver).settle(OWNER, tab.tab());
+    }
+
+
+    @Test
     @DisplayName("판단이 고른 아이디와 비밀번호 칸에 넣고, 제출 뒤 판단이 승인을 기다리면 승인 기다림이고 넣은 아이디를 가리기용으로 쥔다")
     void fillsJudgedFieldsAndHoldsUsername() {
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(true, JudgeStage.APPROVAL, null, null));

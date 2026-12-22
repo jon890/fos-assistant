@@ -39,6 +39,11 @@ final class ProviderStage {
      * 정한다(docs/features/browser/in-chat-login/flow.md 의 「간편 로그인」).
      */
     LoginTab returned;
+    /**
+     * 돌아온 화면의 등록 도메인이다. 원래 사이트의 서비스 도메인({@link com.bifos.assistant.browser.login.domain.LoginSites#serviceSite}) 가운데 그 화면이
+     * 든 것이고, 어디에도 들지 않으면 원래 사이트다. 돌아온 뒤 카드로 받은 값은 이 줄에만 넣고 저장한다. 돌아오기 전에는 null 이다.
+     */
+    String returnedSite;
     /** 카드 읽기와 고리가 마지막으로 고른 판단할 탭이다(로그인 탭이 연 살아 있는 가장 새 탭, 없으면 로그인 탭). 고르기 전에는 null 이다. */
     LoginTab current;
     /** 이 흐름에서 계정 로그인 칸에 값을 넣었다. 저장값을 다시 넣지 않는다. */
@@ -80,5 +85,11 @@ final class ProviderStage {
     /** 계정 단계를 거친 간편 로그인인가. 끝나면 사이트 줄에 방식을 기록한다(설계 「PR7 로그인 방식 저장」 의 언제 기록하나). */
     boolean viaAccount() {
         return !sameSite && (account != null || accountStep);
+    }
+
+
+    /** 계정 단계를 마치고 원래 사이트 화면으로 돌아왔는가. 돌아온 뒤에는 그 화면이 값을 넣는 탭이다. */
+    boolean backOnSite() {
+        return !sameSite && returned != null;
     }
 }
