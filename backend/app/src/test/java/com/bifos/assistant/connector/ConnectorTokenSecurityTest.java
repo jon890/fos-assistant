@@ -9,7 +9,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,13 +30,7 @@ class ConnectorTokenSecurityTest {
     @Autowired
     ConnectorOAuthSigner signer;
 
-    private final HttpClient client = HttpClient.newHttpClient();
-
-
-    @AfterEach
-    void tearDown() {
-        client.close();
-    }
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
 
 
     @Test
@@ -60,7 +53,7 @@ class ConnectorTokenSecurityTest {
 
         assertThat(send(HttpRequest.newBuilder(uri(path + "/extra"))).statusCode()).isIn(401, 403);
         HttpRequest post = HttpRequest.newBuilder(uri(path)).POST(HttpRequest.BodyPublishers.noBody()).build();
-        assertThat(client.send(post, HttpResponse.BodyHandlers.ofString()).statusCode()).isIn(401, 403);
+        assertThat(HTTP.send(post, HttpResponse.BodyHandlers.ofString()).statusCode()).isIn(401, 403);
     }
 
 
@@ -70,6 +63,6 @@ class ConnectorTokenSecurityTest {
 
 
     private HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
-        return client.send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
+        return HTTP.send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
     }
 }
