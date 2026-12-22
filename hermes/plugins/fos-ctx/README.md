@@ -233,7 +233,7 @@ Hermes 가 보이는 도구 이름은 `mcp__fos_assistant__<도구>` 다. 서버
 ### 만든 그림을 올린다
 
 Hermes 의 `image_generate` 가 만든 그림을 Control Plane 에 올려 요청자의 대화에 보이게 한다. 1.13.0 부터다(fos-assistant [ADR-20261119 / generated-image](../../../docs/adr/ADR-20261119-generated-image.md)).
-Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스트 경로를 돌려준다. 그 경로가 답에 적히면 홈서버의 디렉터리 구조가 화면에 보인다.
+Hermes 는 그림을 그 profile 의 캐시 폴더에 쓰고 모델에게 호스트 경로를 돌려준다. 그 경로가 답에 적히면 운영 서버의 디렉터리 구조가 화면에 보인다.
 
 - `pre_tool_call` 은 도구 판정을 통과한 `image_generate` 호출에서 지시문 첫 줄의 `제목: <제목>` 줄을 뗀다. `{"action": "modify", "args": {"prompt": <나머지>}}` 를 돌려주고 뗀 제목은 결과 hook 이 꺼낼 때까지 프로세스 메모리에 둔다. 제목 줄이 없거나 그 줄뿐이면 고치지 않는다. 판정이 막은 호출은 그 결과를 그대로 돌려준다
 - `transform_tool_result` 는 결과가 `success` 이고 `image`(실행 공간이 있으면 `host_image`)가 Hermes 홈의 `cache/generated/images` 아래 일반 파일일 때만 올린다. 링크를 푼 실제 경로로 본다. 실패한 결과와 원격 주소, 그 폴더 밖의 경로는 건드리지 않는다

@@ -563,6 +563,10 @@ fun Project.contractModels(
             java.srcDir(generate.map { generated.get().dir("src/main/java") })
         }
     }
+    // Gradle 은 리소스에서 Java 소스를 제외할 때 생성 소스 폴더도 조회한다.
+    tasks.named<ProcessResources>("processResources") {
+        dependsOn(generate)
+    }
     // 생성 소스는 직접 쓴 코드의 모양 규칙을 받지 않는다. 응답 모양은 응답 검사 테스트가 계약과 대조한다.
     tasks.withType<Checkstyle>().configureEach {
         exclude { it.file.toPath().startsWith(generated.get().asFile.toPath()) }

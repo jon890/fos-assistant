@@ -1,4 +1,7 @@
-import { STEER_PROBE } from "../../../test/e2e/fake-hermes.ts";
+import {
+  STEER_PROBE,
+  STEER_UNREAD_PROBE,
+} from "../../../test/e2e/fake-hermes.ts";
 import { SignJWT } from "../../node_modules/jose/dist/webapi/index.js";
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import { CONTROL_PLANE_BASE_URL, JWT_SECRET, TEST_EMAIL } from "./settings.ts";
@@ -9,7 +12,6 @@ const STEER_MARK = " [[judge:steer]]";
 /** 순수한 중지와, 멈춘 뒤 이어서 할 요청이 있는 중지 표식이다 */
 const STOP_MARK = " [[judge:stop]]";
 const STOP_THEN_MARK = " [[judge:stop+]]";
-const STOP_PROBE = "중지 화면 검사";
 const MID_TURN_PATH = `${CONTROL_PLANE_BASE_URL}/api/v1/test-support/mid-turn/me`;
 
 async function testToken(): Promise<string> {
@@ -44,8 +46,8 @@ function messageBox(page: Page) {
   return page.getByRole("textbox", { name: "메시지" });
 }
 
-/** 답이 도는 동안의 글을 보내기 위해 실행을 붙잡아 둔 채 대화를 연다. */
-async function beginHeldTurn(
+/** 끼운 글을 받는 실행을 붙잡아 둔 채 대화를 연다. 답이 도는 동안의 글을 보내려는 준비다 */
+async function beginHeldSteerTurn(
   page: Page,
   hermes: { holdNextRun(): Promise<void>; waitForHeldRun(): Promise<void> },
   input = STEER_PROBE,
@@ -90,7 +92,7 @@ test("답이 도는 중 방향 바꾸기로 판단한 입력창 글은 그 답 �
   page,
   hermes,
 }) => {
-  await beginHeldTurn(page, hermes);
+  await beginHeldSteerTurn(page, hermes);
 
   const text = `창가로${STEER_MARK}`;
   await sendText(page, text);
@@ -135,7 +137,7 @@ test("새 요청으로 판단한 글은 「답이 끝나면 할게요」 대기 
   page,
   hermes,
 }) => {
-  await beginHeldTurn(page, hermes);
+  await beginHeldSteerTurn(page, hermes);
 
   await sendText(page, "검정으로 바꿔 줘");
   const queued = page
@@ -169,7 +171,7 @@ test("「지금 반영」 을 누르기 전에 답이 끝나면 단추는 사라
   page,
   hermes,
 }) => {
-  await beginHeldTurn(page, hermes);
+  await beginHeldSteerTurn(page, hermes);
 
   await sendText(page, "내일 날씨는?");
   await expect(page.getByTestId("queued-line")).toContainText(
@@ -191,14 +193,40 @@ test("「지금 반영」 을 누르기 전에 답이 끝나면 단추는 사라
   ]);
 });
 
+test("답 조각 전에 그만해라고 보내면 그 글에만 멈췄어요가 남고 새로 고쳐도 비서 답이나 다시 시도가 생기지 않는다 @both", async ({
+  page,
+  hermes,
+}) => {
+  await beginHeldSteerTurn(page, hermes, STEER_UNREAD_PROBE);
+  const text = `그만해${STOP_MARK}`;
+  await sendText(page, text);
+
+  async function expectStoppedWithoutAnswer() {
+    await expect(userRow(page, text).getByTestId("steer-state")).toHaveText(
+      "멈췄어요",
+    );
+    await expect(
+      composer(page).getByRole("button", { name: "중지" }),
+    ).toHaveCount(0);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(0);
+    await expect(page.getByTestId("no-answer")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "다시 시도" })).toHaveCount(
+      0,
+    );
+  }
+
+  await expectStoppedWithoutAnswer();
+  await page.reload();
+  await expectStoppedWithoutAnswer();
+});
+
 test("순수한 중지로 판단한 글은 답을 멈추고 멈춘 답 아래에 「멈췄어요」 말풍선으로 남는다. 새로 고쳐도 같다", async ({
   page,
   hermes,
 }) => {
-  // 중지할 때 실제 받은 답 조각이 남는 상황을 검사한다.
-  await beginHeldTurn(page, hermes, STOP_PROBE);
+  await beginHeldSteerTurn(page, hermes);
   await expect(page.getByTestId("assistant-message")).toContainText(
-    "화면에서만",
+    STEER_PROBE,
   );
 
   const text = `그만해${STOP_MARK}`;
@@ -215,7 +243,7 @@ test("순수한 중지로 판단한 글은 답을 멈추고 멈춘 답 아래에
   // 비서에게 보내지 않은 글이라 마지막 줄이어도 「답을 받지 못했어요」 와 「다시 시도」 를 그리지 않는다.
   await expect(page.getByTestId("no-answer")).toHaveCount(0);
   const expected = [
-    `user-message:${STOP_PROBE}`,
+    `user-message:${STEER_PROBE}`,
     expect.stringMatching(/^assistant-message:/),
     `user-message:${text}`,
   ];
@@ -231,10 +259,9 @@ test("멈춘 뒤 할 요청이 있는 중지 글은 답을 멈추고 그 글로 
   page,
   hermes,
 }) => {
-  // 중지할 때 실제 받은 답 조각이 남는 상황을 검사한다.
-  await beginHeldTurn(page, hermes, STOP_PROBE);
+  await beginHeldSteerTurn(page, hermes);
   await expect(page.getByTestId("assistant-message")).toContainText(
-    "화면에서만",
+    STEER_PROBE,
   );
 
   const text = `그만하고 대신 노트북 찾아 줘${STOP_THEN_MARK}`;
@@ -252,7 +279,7 @@ test("멈춘 뒤 할 요청이 있는 중지 글은 답을 멈추고 그 글로 
   await page.reload();
   await expect(row.getByTestId("part-line")).toHaveText("멈췄어요");
   expect(await rowOrder(page)).toEqual([
-    `user-message:${STOP_PROBE}`,
+    `user-message:${STEER_PROBE}`,
     expect.stringMatching(/^assistant-message:/),
     `user-message:${text}`,
     expect.stringMatching(/^assistant-message:/),
@@ -264,7 +291,7 @@ test("판단 한 줄은 같은 대화를 연 다른 창에도 같은 말풍선 �
   context,
   hermes,
 }) => {
-  await beginHeldTurn(page, hermes);
+  await beginHeldSteerTurn(page, hermes);
   const other = await context.newPage();
   await other.goto(page.url());
   await expect(other.getByTestId("user-message")).toHaveCount(1);

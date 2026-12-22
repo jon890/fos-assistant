@@ -1,5 +1,5 @@
 /**
- * 홈서버 없이 돌리기 위한 Hermes Runs API 대역이다.
+ * 로컬에서 흐름을 검사할 때 쓰는 Hermes Runs API 대역이다.
  *
  * <p>Control Plane 이 실제로 부르는 것만 구현한다. profile 경로로 실행을 제출하고, 그 실행의 상태와
  * 토큰 수를 돌려준다. profile 마다 bearer key 도 검사한다. 라우팅을 잘못하면 조용히 성공하는 대신
