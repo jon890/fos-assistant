@@ -169,26 +169,19 @@ export class LoginService {
     values?: LoginBytes,
   ) {
     const w = this.windows;
-    if (op === "cookies.clear" || op === "login.check") {
+    if (op === "cookies.clear") {
       const tab = await w.temporary("document", signal);
       try {
         const active = await w.session(tab.id, signal);
         check(active);
         return await withSession(active, signal, (session) =>
-          op === "cookies.clear"
-            ? cookies(session, r.domains, signal)
-            : navigate(
-                new LoginPage(session, signal, r, this.keeping, () =>
-                  active.drop(),
-                ),
-                r.url,
-              ),
+          cookies(session, r.domains, signal),
         );
       } finally {
         await w.closeTemporary(tab.id);
       }
     }
-    const { tabs } = await w.snapshot([], signal, true);
+    const { tabs } = await w.snapshot(signal, true);
     if (op === "login.tabs") {
       const id = r.opening ? w.loginId(r.opening) : r.tabId;
       return {

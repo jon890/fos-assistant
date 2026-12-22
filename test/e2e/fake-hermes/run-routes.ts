@@ -145,6 +145,7 @@ export function createRunRoutes(
           run.pending_steer = run.steerSlot.join("\n");
         run.steerSlot = [];
         if (
+          acceptsSteer(run.input) ||
           run.input === "중지 빈 답 검사" ||
           run.input === "중지 조각 전 검사"
         )

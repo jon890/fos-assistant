@@ -1136,7 +1136,7 @@ test("여는 항목 누르기는 읽은 창과 지금 화면이 다르거나 쓰
   await assert.rejects(
     service.run(
       "screen.entry",
-      entryBody({ busyRootTabIds: { relay: ["A"], login: [] } }),
+      entryBody({ excludedTabIds: ["A"] }),
       "tool",
       signal(),
     ),

@@ -348,13 +348,9 @@ async function runMain(t: TestContext, options: RunOptions = {}) {
     },
     spawn: (command, spawnOptions) => {
       started.push({ command, ...spawnOptions });
-      const chromium = command[0] === "chromium";
-      if (chromium) options.beforeChromium?.();
-      return new FakeChild(
-        chromium ? "chromium" : "cdp-relay",
-        stopped,
-        chromium ? chromiumExit : null,
-      );
+      assert.equal(command[0], "chromium");
+      options.beforeChromium?.();
+      return new FakeChild("chromium", stopped, chromiumExit);
     },
     spawnService: (command, spawnOptions, key) => {
       const index = services.length;
@@ -427,23 +423,6 @@ test("복원된 탭이 많아도 렌더러 수가 상한을 넘지 않게 Chromi
   assert.ok(RENDERER_PROCESS_LIMIT >= 1 && RENDERER_PROCESS_LIMIT <= 17);
 });
 
-test("CDP 중계의 오류 출력을 버리지 않아 연결을 닫은 까닭이 컨테이너 로그에 남는다", async (t) => {
-  const { started } = await runMain(t, { chromiumExit: 0 });
-
-  const relay = started.find((item) => item.command[0] !== "chromium")!;
-  assert.deepEqual(relay.command.slice(1), [
-    "--v8-pool-size=1",
-    "/usr/local/bin/cdp-relay.ts",
-    "--port",
-    "40000",
-    "--allow",
-    "127.0.0.1",
-  ]);
-  assert.equal((relay.stdio as string[])[2], "inherit");
-  const chrome = started.find((item) => item.command[0] === "chromium")!;
-  assert.equal((chrome.stdio as string[])[2], "ignore");
-});
-
 test("가상 디스플레이가 준비되지 않으면 Chromium 을 띄우지 않고 실패 코드로 끝난다", async (t) => {
   const { code, started, stopped } = await runMain(t, { display: null });
 
@@ -462,11 +441,11 @@ test("가상 디스플레이를 기다리는 동안 종료 신호가 오면 Chro
   assert.deepEqual(stopped, ["xvfb"]);
 });
 
-test("Chromium 이 끝나면 그 종료 코드로 끝나고 남은 중계와 가상 디스플레이를 끈다", async (t) => {
+test("Chromium 이 끝나면 그 종료 코드로 끝나고 서비스와 가상 디스플레이를 끈다", async (t) => {
   const { code, stopped, stderr } = await runMain(t, { chromiumExit: 21 });
 
   assert.equal(code, 21);
-  assert.deepEqual(stopped, ["browser-service", "xvfb", "cdp-relay"]);
+  assert.deepEqual(stopped, ["browser-service", "xvfb"]);
   assert.ok(
     stderr.includes("browser child exited: chromium code=21"),
     stderr.join("\n"),
@@ -533,12 +512,11 @@ test("끌 때 Chromium 을 먼저 끄고 가상 디스플레이를 나중에 끈
   const named: NamedChild[] = [
     ["xvfb", new FakeChild("xvfb", stopped)],
     ["chromium", new FakeChild("chromium", stopped)],
-    ["cdp-relay", new FakeChild("cdp-relay", stopped)],
   ];
 
   await stopChildren(named);
 
-  assert.deepEqual(stopped, ["chromium", "xvfb", "cdp-relay"]);
+  assert.deepEqual(stopped, ["chromium", "xvfb"]);
 });
 
 test("종료 신호에 끝나지 않는 자식은 정한 시간 뒤 강제로 끝낸다", async () => {
@@ -615,10 +593,8 @@ test("열쇠 파일이 없으면 열쇠 없이 서비스를 띄우고 다른 자
   const { services, started } = await runMain(t);
   assert.equal(services[0].key, null);
   assert.deepEqual(
-    started.map((item) =>
-      item.command[0] === "chromium" ? "chromium" : "cdp-relay",
-    ),
-    ["chromium", "cdp-relay"],
+    started.map((item) => item.command[0]),
+    ["chromium"],
   );
 });
 
@@ -666,12 +642,7 @@ test("서비스가 끝나면 다른 자식을 끄지 않고 0.5초, 1초 뒤에 
     stderr.join("\n"),
   );
   // 끈 것은 종료 신호 뒤의 정리뿐이다. Chromium 이 먼저, 그 다음 서비스다
-  assert.deepEqual(stopped, [
-    "chromium",
-    "browser-service",
-    "xvfb",
-    "cdp-relay",
-  ]);
+  assert.deepEqual(stopped, ["chromium", "browser-service", "xvfb"]);
 });
 
 test("서비스가 10분 안에 3번 죽으면 76 으로 끝나고 Chromium 을 먼저 끈다", async (t) => {
@@ -684,7 +655,7 @@ test("서비스가 10분 안에 3번 죽으면 76 으로 끝나고 Chromium 을 
   assert.equal(code, SERVICE_FAILED);
   assert.equal(SERVICE_FAILED, 76);
   assert.equal(services.length, 3);
-  assert.deepEqual(stopped, ["chromium", "xvfb", "cdp-relay"]);
+  assert.deepEqual(stopped, ["chromium", "xvfb"]);
   assert.ok(
     stderr.some((line) => line.startsWith("browser service failed repeatedly")),
     stderr.join("\n"),

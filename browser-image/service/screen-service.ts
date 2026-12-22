@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import type { CDPSession } from "playwright-core";
 import { submittableAddress } from "./page-read.ts";
 import { paymentNavigation } from "./payment-navigation.ts";
-import { BrowserWindows, type PluginTab } from "./windows.ts";
+import { BrowserWindows } from "./windows.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { FRAME, readScreen } from "./screenshot.ts";
@@ -21,17 +22,6 @@ import { type EntryGuard, fetchGuard, parseEntry, runEntry } from "./entry.ts";
 
 /** 닫기 요청 하나가 받는 창 번호의 상한이다. */
 const MAX_CLOSE = 50;
-/** 중계 탭 목록을 받지 않는 동작이다. */
-const WITHOUT_PLUGINS: Operation[] = [
-  "document.read",
-  "screen.temporary.open",
-  "screen.recover",
-  "screen.windows",
-  "screen.close",
-  "screen.frame",
-  "screen.blank",
-];
-
 /** 조작 번호의 모양이다. Control Plane 이 조작마다 만든다. */
 const ACT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -172,20 +162,7 @@ export class ScreenService {
       if (this.taken(body.actId) && op === "screen.act")
         return { tabId: body.tabId, done: 0, stopped: "taken", steps: [] };
     }
-    const plugins = WITHOUT_PLUGINS.includes(op)
-      ? []
-      : list<PluginTab>(
-          body.pluginTabs,
-          (p) =>
-            isString(p.id) &&
-            typeof p.active === "boolean" &&
-            typeof p.guarded === "boolean",
-        );
-    const snapshot = await windows.snapshot(
-      plugins,
-      signal,
-      caller !== "screen",
-    );
+    const snapshot = await windows.snapshot(signal, caller !== "screen");
     const id = snapshot.currentTabId;
     const page = snapshot.tabs.find((tab) => tab.id === id);
     signal.throwIfAborted();
@@ -199,10 +176,7 @@ export class ScreenService {
           typeof body.finishing !== "boolean"
         )
           invalid();
-        const protectedIds = new Set([
-          ...strings(body.guardedTabIds),
-          ...plugins.filter((p) => p.guarded).map((p) => p.id),
-        ]);
+        const protectedIds = new Set(strings(body.guardedTabIds));
         const order = windows.order.order;
         const limit = body.finishing ? 1 : Number(body.maxAttached) + 1;
         let remaining = order.length;
@@ -231,10 +205,8 @@ export class ScreenService {
         }
         return {};
       }
-      case "screen.temporary.open":
-        return { tabId: (await windows.temporary("login", signal)).id };
       case "screen.windows": {
-        // 임시 탭을 뺀 모든 창과 그 창을 연 창이다. 중계 탭의 활성 여부로 빼지 않는다
+        // 임시 탭을 뺀 모든 창과 그 창을 연 창이다.
         const pages = await windows.cdp.pages(signal);
         const hidden = windows.hiddenPages(pages);
         return {
@@ -250,17 +222,30 @@ export class ScreenService {
       case "screen.close": {
         const tabIds = strings(body.tabIds);
         if (tabIds.length > MAX_CLOSE) invalid();
-        const ids = new Set(tabIds);
-        // 지금 있는 창만 닫는다. 닫아도 되는지는 Control Plane 이 정해 보낸다. 임시 탭은 서비스가 닫는다
-        const pages = await windows.cdp.pages(signal);
-        const hidden = windows.hiddenPages(pages);
-        let closed = 0;
-        for (const tab of pages) {
-          if (!ids.has(tab.id) || hidden.has(tab.id)) continue;
-          await windows.cdp.close(tab.id, signal);
-          closed++;
+        const hashes = body.urlHashes as Record<string, unknown>;
+        if (!hashes || typeof hashes !== "object" || Array.isArray(hashes))
+          invalid();
+        // 사용자가 목록을 본 뒤 이동했거나 로그인을 시작한 창은 남긴다. 마지막 창도 닫지 않는다.
+        // Chromium 이 닫기를 수락한 직후에도 목록에 창이 잠시 남을 수 있다.
+        const closed = new Set<string>();
+        for (const id of new Set(tabIds)) {
+          const pages = await windows.cdp.pages(signal);
+          const hidden = windows.hiddenPages(pages);
+          const visible = pages.filter(
+            (tab) => !hidden.has(tab.id) && !closed.has(tab.id),
+          );
+          if (visible.length <= 1) break;
+          const tab = visible.find((page) => page.id === id);
+          if (
+            !tab ||
+            windows.isLogin(id) ||
+            hashes[id] !== createHash("sha256").update(tab.url).digest("hex")
+          )
+            continue;
+          await windows.cdp.close(id, signal);
+          closed.add(id);
         }
-        return { closed };
+        return { closed: closed.size };
       }
       case "screen.blank": {
         // 지금 화면이 없으면 창을 만들지 않는다
@@ -421,12 +406,10 @@ export class ScreenService {
         const ancestors = windows.order.ancestors(id);
         const busy = body.busyRootTabIds as Record<string, unknown>;
         if (typeof busy !== "object" || !busy) invalid();
-        const relay = new Set(strings(busy.relay));
         const login = new Set(strings(busy.login));
         if (
           strings(body.excludedTabIds).includes(id) ||
-          relay.has(id) ||
-          ancestors.slice(0, 5).some((tab) => relay.has(tab) || login.has(tab))
+          ancestors.slice(0, 5).some((tab) => login.has(tab))
         )
           throw new ScreenFailure("tab_in_use");
         const siteRules = rules(body);
