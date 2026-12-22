@@ -6,7 +6,6 @@ import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
-import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.connector.action.application.dto.ControlPlaneActionOutcome;
@@ -24,7 +23,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -103,8 +101,8 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
             return ControlPlaneActionOutcome.failed("사이트가 확인 창을 띄워 조작을 멈췄어요. 화면을 열어 그 창에 직접 답한 뒤 다시 부탁해 주세요", "dialog_open");
         }
         int total = steps.get().size();
-        String alerts = result.dialogs().closed().isEmpty() ? "" : result.dialogs().closed().stream().map(PageDialog::message)
-            .collect(Collectors.joining("”, “", ". 사이트가 띄운 알림: “", "”"));
+        // 결과 글은 Control Plane 의 글로 모델 입력과 대화 알림에 들어간다. 사이트가 쓴 창의 글은 넣지 않고 닫았다는 사실만 적는다
+        String alerts = result.dialogs().closed().isEmpty() ? "" : ". 사이트가 띄운 알림창은 닫았어요. 결과는 화면에서 확인해 주세요";
         return switch (result.status()) {
             case DONE -> ControlPlaneActionOutcome.done("조작 " + total + "개를 했어요" + alerts);
             case HANDED_OFF -> ControlPlaneActionOutcome.handedOff((total > 0 ? "조작 " + total + "개를 했어요. " : "")

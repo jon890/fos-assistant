@@ -44,7 +44,13 @@ final class BrowserScreenReplies {
             case "too_large" -> ScreenRead.failed(PageReadStatus.TOO_LARGE);
             case "dialog_open" -> new ScreenRead(refused.tabId(), PageRead.failed(PageReadStatus.DIALOG_OPEN), null);
             case "tab_crashed" -> throw new CrashedTabException(refused.tabId());
-            default -> throw failure(refused);
+            default -> {
+                if (refused.dialogs().closed().isEmpty()) {
+                    throw failure(refused);
+                }
+                // 알림창을 닫은 뒤 마감에 걸렸다. 닫은 글을 잃지 않게 화면이 바뀐 것으로 알리고 다시 읽게 한다
+                yield new ScreenRead(refused.tabId(), PageRead.failed(PageReadStatus.PAGE_CHANGED), null);
+            }
         };
         return read.with(refused.dialogs());
     }

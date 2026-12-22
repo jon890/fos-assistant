@@ -35,6 +35,7 @@ public enum BrowserToolText {
     DIALOG_OPEN_ACTED_MESSAGE("dialog_open.acted.message"),
     DIALOG_OPEN_NEXT("dialog_open.next"),
     DIALOG_OPEN_PURCHASE_NEXT("dialog_open.purchase.next"),
+    NOTICE_OPEN_DIALOG("notice.open_dialog"),
     NOTICE_ALERTS("notice.alerts"),
     READ_FAILURE_NEXT("read_failure.next"),
     SHOT_FAILURE_NEXT("shot_failure.next"),

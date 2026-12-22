@@ -541,6 +541,11 @@ class BrowserTabControlTest {
         assertThat(read.tabId()).isEqualTo("A1");
         assertThat(read.dialogs()).isEqualTo(open);
 
+        screens.answer = new BrowserScreenLink.Refused<>("timeout", "timeout", "", "A1", closed);
+        ScreenRead late = control.read(OWNER, null, List.of());
+        assertThat(late.read().status()).as("알림창을 닫은 뒤 마감에 걸려도 글을 잃지 않는다").isEqualTo(PageReadStatus.PAGE_CHANGED);
+        assertThat(late.dialogs()).isEqualTo(closed);
+
         kept.add("A1");
         ScreenRead kept = control.read(OWNER, null, List.of());
         assertThat(kept.read().status()).as("읽는 사이 지킬 창이 됐으면 글을 버린다").isEqualTo(PageReadStatus.UNKNOWN_TAB);

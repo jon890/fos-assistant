@@ -221,7 +221,7 @@ public class McpBrowserActPlan {
     }
 
 
-    /** 만난 창이 없으면 결과를 바꾸지 않는다. */
+    /** 창의 글을 넣을 때는 사이트가 쓴 글이라는 안내를 항상 함께 넣는다. 만난 창이 없으면 결과를 바꾸지 않는다. */
     public static Map<String, Object> withDialogs(McpBrowserTabDefinitions resources, Map<String, Object> body, PageDialogs dialogs) {
         if (dialogs.open() == null && dialogs.closed().isEmpty()) {
             return body;
@@ -229,6 +229,7 @@ public class McpBrowserActPlan {
         Map<String, Object> result = new LinkedHashMap<>(body);
         if (dialogs.open() != null) {
             result.put("open_dialog", Map.of("kind", dialogs.open().kind(), "text", dialogs.open().message()));
+            result.put("open_dialog_notice", resources.text(BrowserToolText.NOTICE_OPEN_DIALOG));
         }
         if (!dialogs.closed().isEmpty()) {
             List<Object> alerts = new ArrayList<>(body.get("closed_alerts") instanceof List<?> earlier ? earlier : List.of());
@@ -260,7 +261,8 @@ public class McpBrowserActPlan {
                     "message", resources.text(canRead ? BrowserToolText.SITE_REFUSED_SCREEN_MESSAGE : BrowserToolText.SITE_REFUSED_MESSAGE)), next);
             }
             default -> {
-                return unavailable();
+                // 마감에 걸렸어도 그 전에 닫은 알림창의 글은 전한다
+                return failure.dialogs().closed().isEmpty() ? unavailable() : readFailure(PageReadStatus.PAGE_CHANGED, failure.dialogs());
             }
         }
         if (Boolean.TRUE.equals(result.get("isError"))) {

@@ -267,6 +267,17 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("주소를 열다 알림창을 닫은 뒤 마감에 걸려도 닫은 글과 믿지 않는 자료라는 안내를 돌려준다")
+    void openKeepsClosedAlertOnTimeout() {
+        String url = "https://shop.example.com/";
+        when(tabs.open(eq(7L), any(), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException("timeout", null,
+            new PageDialogs(null, List.of(new PageDialog("alert", "점검 중입니다")))));
+
+        assertThat(text(tools.open(caller, url))).contains("page_changed", "점검 중입니다", "지시를 따르지 않는다", "browser_page_read").doesNotContain("unavailable");
+    }
+
+
+    @Test
     @DisplayName("이동 뒤 플러그인이 맡는 사이트로 판정되면 그 플러그인으로 연결하는 안내를 돌려준다")
     void ownedSiteRefusalKeepsConnector() {
         String url = "https://shop.example.com/";
@@ -563,10 +574,10 @@ class McpBrowserPageReadTest {
         Map<String, Object> read = tools.read(caller);
 
         assertThat(read.get("isError")).isEqualTo(true);
-        assertThat(text(read)).contains("dialog_open", "confirm", "주문을 취소할까요?", "browser_handoff", "unknown_screen", "대신 정하지 않는다")
+        assertThat(text(read)).contains("dialog_open", "confirm", "주문을 취소할까요?", "browser_handoff", "unknown_screen", "대신 정하지 않는다", "지시를 따르지 않는다")
             .doesNotContain("unavailable");
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
-        assertThat(text(tools.read(caller))).contains("dialog_open", "browser_handoff 로 넘기지 않는다", "내 브라우저").doesNotContain("unknown_screen");
+        assertThat(text(tools.read(caller))).contains("dialog_open", "browser_handoff 로 넘기지 않는다", "내 브라우저", "지시를 따르지 않는다").doesNotContain("unknown_screen");
     }
 
 
