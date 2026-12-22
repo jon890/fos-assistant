@@ -185,7 +185,6 @@ test("로그인과 표지 확인, 임시 탭의 명령이 멈추면 요청 중�
   for (const [op, request] of [
     ["login.read", { ...base, tabId: tab.id }],
     ["login.marked", {}],
-    ["login.check", { ...base, tabId: tab.id, url: tab.url }],
     ["cookies.clear", { domains: [base.site] }],
   ] as const) {
     const started = Promise.withResolvers<void>();

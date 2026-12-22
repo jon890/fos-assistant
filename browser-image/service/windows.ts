@@ -11,16 +11,9 @@ import {
 } from "./operations.ts";
 import type { BrowserConnection } from "./connection.ts";
 
-export interface PluginTab {
-  id: string;
-  active: boolean;
-  guarded: boolean;
-}
-
 export class WindowOrder {
   order: string[] = [];
   parents = new Map<string, string>();
-  private plugins = new Map<string, PluginTab>();
 
   ancestors(id: string): string[] {
     const parents = new Set<string>();
@@ -35,21 +28,15 @@ export class WindowOrder {
   snapshot(
     pages: CdpPage[],
     parents: Map<string, string>,
-    plugins: PluginTab[],
     temporary: Set<string>,
   ) {
     for (const [id, parent] of parents) this.parents.set(id, parent);
-    for (const plugin of this.plugins.values())
-      plugin.active = plugin.guarded = false;
-    for (const plugin of plugins) this.plugins.set(plugin.id, { ...plugin });
     const ids = new Set(pages.map((page) => page.id));
     const retained = new Set(ids);
     for (const id of ids)
       for (const parent of this.ancestors(id)) retained.add(parent);
     for (const id of this.parents.keys())
       if (!retained.has(id)) this.parents.delete(id);
-    for (const id of this.plugins.keys())
-      if (!retained.has(id)) this.plugins.delete(id);
     this.order = this.order.filter((id) => ids.has(id) && !temporary.has(id));
     const fresh = pages
       .toReversed()
@@ -61,17 +48,9 @@ export class WindowOrder {
       );
       this.order.push(...fresh.splice(Math.max(index, 0), 1));
     }
-    const live = new Set(
-      this.order.filter((id) => {
-        for (const candidate of [id, ...this.ancestors(id)]) {
-          const plugin = this.plugins.get(candidate);
-          if (plugin) return plugin.active || plugin.guarded;
-        }
-        return true;
-      }),
-    );
+    const live = new Set(this.order);
     return {
-      currentTabId: [...live].at(-1) ?? null,
+      currentTabId: this.order.at(-1) ?? null,
       tabs: pages.filter((page) => live.has(page.id)),
     };
   }
@@ -79,7 +58,7 @@ export class WindowOrder {
 
 interface Temporary {
   marker: string;
-  kind: "document" | "login" | "dedicated";
+  kind: "document" | "dedicated";
   id?: string;
 }
 
@@ -191,7 +170,7 @@ export class BrowserWindows {
     );
   }
 
-  async snapshot(plugins: PluginTab[], signal: AbortSignal, wait: boolean) {
+  async snapshot(signal: AbortSignal, wait: boolean) {
     const browser = await this.connection.get(signal, wait);
     if (this.browser !== browser || !this.targets) {
       const targets = await browser.newBrowserCDPSession();
@@ -222,7 +201,6 @@ export class BrowserWindows {
     const snapshot = this.order.snapshot(
       pages,
       parents,
-      plugins,
       this.hiddenPages(pages),
     );
     for (const entry of [...this.entries]) {
