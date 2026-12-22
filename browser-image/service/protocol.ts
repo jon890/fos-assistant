@@ -22,7 +22,6 @@ export const OPERATIONS = {
   "document.read": "POST",
   "screen.trim": "POST",
   "screen.recover": "POST",
-  "screen.temporary.open": "POST",
   "screen.windows": "POST",
   "screen.close": "POST",
   "screen.frame": "POST",
@@ -42,7 +41,6 @@ export const OPERATIONS = {
   "login.auth": "POST",
   "login.watch": "GET",
   "login.tabs": "POST",
-  "login.check": "POST",
   "login.resume": "POST",
   "login.clear": "POST",
   "login.close": "POST",
@@ -65,7 +63,6 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "document.read": true,
   "screen.trim": false,
   "screen.recover": false,
-  "screen.temporary.open": false,
   // 창 목록과 카드 그림은 읽기만 한다. 닫기와 빈 화면은 여러 번 받아도 결과가 같다
   "screen.windows": true,
   "screen.close": true,
@@ -88,7 +85,6 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "login.auth": false,
   "login.watch": false,
   "login.tabs": true,
-  "login.check": false,
   "login.resume": false,
   "login.clear": false,
   "login.close": false,
@@ -149,9 +145,9 @@ export const MAX_DEADLINE_MS = 120_000;
 /** 컨테이너 열쇠의 바이트 수다. 열쇠 파일은 이 길이의 base64 한 줄이다. */
 export const KEY_BYTES = 32;
 
-/** 서비스가 받는 포트다. 중계 포트의 다음 포트가 Chromium 의 loopback CDP 이고 그 다음 포트가 서비스다. */
-export function servicePort(relayPort: number): number {
-  return relayPort + 2;
+/** 서비스가 받는 포트다. 기준값의 다음 포트가 Chromium 의 loopback CDP 이고 그 다음 포트가 서비스다. */
+export function servicePort(basePort: number): number {
+  return basePort + 2;
 }
 
 /** 열쇠 파일의 글을 컨테이너 열쇠로 읽는다. 모양이 맞지 않으면 null 이다. */
@@ -282,13 +278,12 @@ export type ScreenInput =
   | { type: "dialog"; action: "accept" | "dismiss" }
   | { type: "resize"; width: number; height: number }
   | { type: "back" | "reload" };
-type Tabs = { pluginTabs: import("./windows.ts").PluginTab[] };
 export type CloseReason = "timeout" | "replaced" | "stopped";
 export const FRAME_PULL_VERSION = 1;
 export type ScreenRequest =
-  | ({ type: "open"; deadlineMs: number; framePull?: number } & Tabs)
+  | { type: "open"; deadlineMs: number; framePull?: number }
   | { type: "nextFrame" }
-  | ({ type: "tabs" } & Tabs)
+  | { type: "tabs" }
   | { type: "input"; generation: number; seq: number; input: ScreenInput }
   // Control Plane 은 attached 마다 새 탭의 차지를 판정해 보내고, 이후 차지가 바뀔 때도 보낸다.
   | { type: "claim"; generation: number; claimed: boolean }

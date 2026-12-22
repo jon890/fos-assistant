@@ -2,7 +2,7 @@
 # 이미지 구성과 Chromium 실행 인자는 이 저장소가, 우리 환경의 값은 운영 저장소가 갖는다.
 # 그 값은 빌드 인자로만 받고 기본값을 두지 않는다. proxy 가 생성 본문의 Env 를 비워 두게 강제하므로 실행할 때 넘길 길이 없다.
 # 결정과 근거는 docs/adr/ADR-20261207-browser-image-headful.md 가 갖는다.
-# 시작 스크립트와 CDP 중계, 브라우저 서비스는 TypeScript 이고 node 가 타입 제거로 바로 실행한다. node 버전은 저장소의 .tool-versions 와 같다.
+# 시작 스크립트와 브라우저 서비스는 TypeScript 이고 node 가 타입 제거로 바로 실행한다. node 버전은 저장소의 .tool-versions 와 같다.
 # node 이미지를 기반으로 쓰지 않고 실행 파일만 복사한다. 그 이미지의 npm 과 UID 1000 의 node 사용자를 들이지 않으려는 것이다.
 FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node
 
@@ -17,9 +17,9 @@ ARG BROWSER_UID
 ARG BROWSER_GID
 # 컨테이너 안의 프로필 경로. Control Plane 이 사용자별 프로필 디렉터리를 붙이는 자리와 같아야 한다.
 ARG BROWSER_PROFILE_DIR
-# 브라우저 망에서 CDP 중계가 받는 포트. Chrome 은 컨테이너 안 loopback 의 다음 포트에서, 브라우저 서비스는 그 다음 포트에서 받는다.
+# 포트 계산의 기준값이다. 이 포트에서는 연결을 받지 않는다. Chrome 은 컨테이너 안 loopback 의 다음 포트에서, 브라우저 서비스는 그 다음 포트에서 받는다.
 ARG BROWSER_CDP_PORT
-# CDP 중계와 브라우저 서비스가 받아 주는 유일한 출발 주소(backend 의 고정 IP).
+# 브라우저 서비스가 받아 주는 유일한 출발 주소(backend 의 고정 IP).
 ARG BROWSER_BACKEND_ADDRESS
 # 이미지를 빌드한 commit(40자리 소문자 16진수). web 이미지, 커넥터 묶음과 같은 이름과 모양이다. 기본값이 없고 모양이 틀리면 빌드가 멈춘다.
 # 운영 배포 검사는 라벨로, Control Plane 은 브라우저 서비스의 ready 응답으로 읽어 배포 commit 과 비교한다(docs/adr/ADR-20261201-publish-images.md).
@@ -49,8 +49,7 @@ ENV SOURCE_COMMIT=${SOURCE_COMMIT}
 ENV TZ=Asia/Seoul
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY entrypoint.ts /usr/local/bin/browser-entrypoint.ts
-COPY cdp-relay.ts /usr/local/bin/cdp-relay.ts
-# 브라우저 서비스다. 시작 스크립트가 네 번째 자식으로 띄운다. 서로 import 하므로 폴더째 둔다.
+# 브라우저 서비스다. 시작 스크립트가 별도 프로세스로 띄운다. 서로 import 하므로 폴더째 둔다.
 COPY --from=node /build/node_modules/ /usr/local/lib/browser-service/node_modules/
 COPY service/ /usr/local/lib/browser-service/
 RUN ln -s ../lib/browser-service /usr/local/bin/service
@@ -59,4 +58,4 @@ COPY --chown=0:0 --chmod=0444 password-policy.json /etc/chromium/policies/manage
 USER browser
 # --v8-pool-size=1 은 node 의 스레드 수를 줄인다. 까닭은 entrypoint.ts 의 NODE_FLAGS 가 갖는다.
 ENTRYPOINT ["node", "--v8-pool-size=1", "/usr/local/bin/browser-entrypoint.ts"]
-HEALTHCHECK --interval=5s --timeout=3s --start-period=30s CMD ["node", "--v8-pool-size=1", "-e", "fetch('http://127.0.0.1:'+(Number(process.env.BROWSER_CDP_PORT)+1)+'/json/version',{signal:AbortSignal.timeout(2000)}).then(r=>r.text().then(()=>process.exit(r.ok?0:1)),()=>process.exit(1))"]
+HEALTHCHECK --interval=5s --timeout=3s --start-period=30s CMD ["node", "--v8-pool-size=1", "-e", "fetch('http://127.0.0.1:'+(Number(process.env.BROWSER_CDP_PORT)+2)+'/health',{signal:AbortSignal.timeout(2000)}).then(r=>r.text().then(()=>process.exit(r.ok?0:1)),()=>process.exit(1))"]

@@ -1,4 +1,4 @@
-// 실제 이미지에서 주소로 가기, 승인 없는 누르기, 묶음 조작, 멈춤을 합성 페이지로 확인한다. 화면은 중계 손님으로 꾸미고 들여다본다.
+// 실제 이미지에서 주소로 가기, 승인 없는 누르기, 묶음 조작, 멈춤을 합성 페이지로 확인한다. 화면은 컨테이너 안에서 꾸미고 들여다본다.
 // 승인 카드의 요청과 승인 없이 열 수 있는 요소를 구분해 서버가 보내는 효과를 재현한다.
 const act = (body, deadline = 15000) => {
   const steps = body.steps.map(
@@ -226,7 +226,7 @@ try {
     ],
   });
   assert.deepEqual([secret.result.done, secret.result.stopped], [0, "changed"]);
-  // 중계 손님은 값을 JSON 으로 받아 없는 값이 null 로 온다
+  // 검사 코드는 값을 JSON 으로 받아 없는 값이 null 로 온다
   assert.deepEqual(
     await page.evaluate(
       "[window.paid, document.querySelector('[type=password]').value]",
@@ -554,5 +554,5 @@ try {
   );
 } finally {
   page.close();
-  await fetch(relay + "/json/close/" + tabId);
+  await fetch(internalCdp + "/json/close/" + tabId);
 }
