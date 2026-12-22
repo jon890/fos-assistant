@@ -115,6 +115,7 @@ node infra/local/local-stack.ts --slot a open --file-only  # 창 없이 Playwrig
 ```
 
 `ASSISTANT_FIRST_ADMIN_EMAIL` 의 세션 쿠키를 그 슬롯의 비밀값으로 만든다. web 의존성(`pnpm --dir web install --frozen-lockfile`)이 있어야 한다.
+창을 띄우는 `open` 은 Chromium 도 있어야 한다. 없으면 `pnpm --dir web exec playwright install chromium` 으로 받는다.
 파일은 슬롯 데이터 자리의 `run/web-session.json` 이고 소유자만 읽으며 `down` 이 지운다.
 그 슬롯의 `http://localhost:<web 포트>` 만 연다. 운영 주소와 다른 주소는 거절한다.
 
