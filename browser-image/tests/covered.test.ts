@@ -1,0 +1,265 @@
+// 화면 안의 팝업이나 덮개가 단추를 가려 누르지 못했을 때, 덮은 요소와 그 위에서 누를 수 있는 단추를 알리는지 실제 Chromium 으로 확인한다.
+// TEST_CHROMIUM 이 없으면 Chromium 을 쓰는 검사를 건너뛴다.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chromium, selectors } from "playwright-core";
+import { failureCause, playwrightDriver, runAct } from "../service/acts.ts";
+import { selectorEngine } from "../service/page-read.ts";
+import { screenRows } from "../service/targets.ts";
+
+const executablePath = process.env.TEST_CHROMIUM;
+const URL_NOW = "https://shop.example.org/";
+const DIM = "position:fixed;inset:0;z-index:5;background:#0008";
+const BOX =
+  "position:fixed;left:200px;top:100px;width:500px;height:300px;z-index:6;background:#fff";
+const MORE = `<button onclick="window.pressed=(window.pressed||0)+1">더보기</button>`;
+const CLOSE = `<button onclick="for(const e of document.querySelectorAll('.pop'))e.remove()">닫기</button>`;
+const POPUP = `<div class="pop dim" style="${DIM}"></div>
+  <div class="pop" role="dialog" aria-label="오늘의 광고" style="${BOX}"><p>할인 안내</p>
+    <button>오늘 그만 보기</button>${CLOSE}</div>`;
+
+test("누르기를 시작한 뒤 끝을 보지 못한 시도가 있으면 가려져서 누르지 않은 것으로 보지 않는다", () => {
+  const cause = (...log: string[]) => failureCause(new Error(log.join("\n")));
+  assert.equal(cause("<div> intercepts pointer events"), "covered");
+  assert.equal(cause("element is inert"), "covered");
+  assert.equal(
+    cause("performing click action", "<div> intercepts pointer events"),
+    "covered",
+    "누르는 순간 막힌 시도는 대상에 가지 않았다",
+  );
+  assert.notEqual(
+    cause("<div> intercepts pointer events", "performing click action"),
+    "covered",
+  );
+});
+
+test(
+  "덮인 단추를 누르지 못하면 무엇이 덮었는지와 그 위의 단추를 알린다",
+  { skip: !executablePath },
+  async (t) => {
+    const browser = await chromium.launch({
+      executablePath,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    });
+    t.after(() => browser.close());
+    await selectors.register(
+      "foscovered",
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
+    const context = await browser.newContext({
+      viewport: { width: 1000, height: 700 },
+    });
+    let body = "";
+    await context.route("**/*", (route) =>
+      route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        body: `<!doctype html><meta charset="utf-8">${body}`,
+      }),
+    );
+    const page = await context.newPage();
+    const session = await context.newCDPSession(page);
+    // 누르기의 기다림을 줄인다. 남은 마감이 1초면 누르기는 0.7초만 기다린다
+    const remaining = () => 1_000;
+    const driver = playwrightDriver(
+      page,
+      session,
+      "foscovered",
+      false,
+      remaining,
+    );
+    const open = async (html: string) => {
+      body = html;
+      await page.goto(URL_NOW);
+    };
+    const elements = async () =>
+      (
+        (await driver.read()) as unknown as {
+          elements: { ref: string; label: string; covered?: boolean }[];
+        }
+      ).elements;
+    const press = async (label: string, effect = "write") => {
+      const value = await driver.read();
+      const row = screenRows(value, () => true).find(
+        (each) => each.label === label,
+      )!;
+      return runAct(
+        driver,
+        {
+          documentUrl: value.url as string,
+          document: value.document as string,
+          steps: [
+            {
+              action: "click",
+              target: {
+                ref: row.ref,
+                kind: row.kind,
+                label,
+                human: row.human,
+                state: row.state,
+              },
+              effect,
+              free: false,
+              wide: false,
+              allowHuman: false,
+            },
+          ],
+        },
+        { ownedSites: [] },
+        () => false,
+        remaining,
+      );
+    };
+    const pressed = () =>
+      page.evaluate(
+        () => (window as unknown as { pressed?: number }).pressed ?? 0,
+      );
+    const names = (result: Awaited<ReturnType<typeof press>>) =>
+      result.cover?.elements.map((each) => each.label);
+
+    await t.test(
+      "어두운 배경과 팝업 상자가 형제여도 팝업의 단추를 알리고, 그 번호로 닫으면 원래 단추가 눌린다",
+      async () => {
+        await open(`<main>${MORE}</main>${POPUP}`);
+        const result = await press("더보기");
+        assert.deepEqual(
+          [result.done, result.stopped, names(result)],
+          [0, "failed", ["오늘 그만 보기", "닫기"]],
+        );
+        assert.equal(await pressed(), 0);
+        const close = result.cover!.elements[1];
+        assert.equal(
+          (await elements()).find((each) => each.ref === close.ref)?.label,
+          "닫기",
+        );
+        assert.equal((await press("닫기")).done, 1);
+        assert.equal((await press("더보기")).done, 1);
+        assert.equal(await pressed(), 1);
+      },
+    );
+
+    await t.test(
+      "덮은 요소의 역할과 이름을 알리고, 팝업이 겹치면 맨 위 팝업의 단추만 알린다",
+      async () => {
+        await open(`<main>${MORE}</main><div id="portal">
+          <div role="dialog" aria-label="첫 광고" style="${DIM}"><button>첫 광고 닫기</button></div>
+          <div role="dialog" aria-label="둘째 광고" style="${DIM};z-index:9"><p style="margin-top:80px"><button>둘째 광고 닫기</button></p></div></div>`);
+        const result = await press("더보기");
+        assert.deepEqual(names(result), ["둘째 광고 닫기"]);
+        await open(
+          `<main>${MORE}</main><div role="dialog" aria-label="첫 광고" style="${DIM}">${CLOSE}</div>`,
+        );
+        const { role, name } = (await press("더보기")).cover!;
+        assert.deepEqual([role, name], ["dialog", "첫 광고"]);
+      },
+    );
+
+    await t.test(
+      "누를 단추가 없는 덮개와 안을 볼 수 없는 끼워진 광고는 빈 목록으로 알린다",
+      async () => {
+        await open(
+          `<main>${MORE}</main><div style="${DIM}">점검 중입니다</div>`,
+        );
+        const plain = await press("더보기");
+        assert.deepEqual(plain.cover, {
+          role: "div",
+          name: "점검 중입니다",
+          elements: [],
+        });
+        await open(
+          `<main>${MORE}</main><iframe title="광고" srcdoc="<button>닫기</button>" style="${DIM};width:100%;height:100%"></iframe>`,
+        );
+        const framed = await press("더보기");
+        assert.deepEqual(framed.cover, {
+          role: "iframe",
+          name: "광고",
+          elements: [],
+        });
+      },
+    );
+
+    await t.test(
+      "열린 dialog 가 화면을 막은 경우도 가린 것으로 알린다",
+      async () => {
+        await open(
+          `<main>${MORE}</main><dialog aria-label="공지"><button onclick="this.closest('dialog').close()">확인</button></dialog><script>document.querySelector('dialog').showModal()</script>`,
+        );
+        const result = await press("더보기");
+        assert.deepEqual(names(result), ["확인"]);
+        assert.equal((await press("확인")).done, 1);
+        assert.equal((await press("더보기")).done, 1);
+      },
+    );
+
+    await t.test(
+      "팝업 안을 굴려야 보이는 단추는 알리고, 꺼진 단추와 비밀 키패드는 알리지 않는다",
+      async () => {
+        const keys = Array.from(
+          { length: 10 },
+          (_, n) => `<button>${n}</button>`,
+        );
+        await open(`<main>${MORE}</main><div class="pop" role="dialog" aria-label="안내" style="${DIM}">
+          <button disabled>꺼짐</button><button aria-disabled="true">흐림</button><div>${keys.join("")}</div>
+          <div style="height:200px;overflow:auto"><p style="height:900px">긴 안내</p>${CLOSE}</div></div>`);
+        assert.deepEqual(names(await press("더보기")), ["닫기"]);
+      },
+    );
+
+    await t.test("덮개 안의 결제 단추는 골라도 누르지 않는다", async () => {
+      await open(
+        `<main>${MORE}</main><div class="pop" role="dialog" aria-label="바로 결제" style="${DIM}"><button onclick="window.pressed=9">12,000원 결제하기</button>${CLOSE}</div>`,
+      );
+      const result = await press("12,000원 결제하기");
+      assert.deepEqual([result.done, result.stopped], [0, "changed"]);
+      assert.equal(await pressed(), 0);
+      const value = await driver.read();
+      assert.equal(
+        (value as { payment_screen?: boolean }).payment_screen,
+        true,
+        "이 화면에서는 서버가 사람에게 넘긴다",
+      );
+    });
+
+    await t.test(
+      "읽기는 넓은 덮개 아래의 단추에만 덮였다고 표시한다",
+      async () => {
+        const link = `<a href="https://shop.example.org/news">소식</a>`;
+        const covered = async () =>
+          (await elements())
+            .filter((each) => each.covered)
+            .map((each) => each.label);
+        await open(`<main>${MORE}${link}</main>${POPUP}`);
+        assert.deepEqual(await covered(), ["더보기"]);
+        await open(
+          `<div style="position:fixed;top:0;left:0;right:0;height:60px;background:#fff">머리글</div><main>${MORE}</main>`,
+        );
+        assert.deepEqual(await covered(), []);
+        assert.deepEqual(names(await press("더보기")), []);
+      },
+    );
+
+    await t.test(
+      "요소가 상한을 넘는 화면에서도 문서 끝에 붙은 팝업의 단추를 읽고 누를 수 있다",
+      async () => {
+        const many = Array.from(
+          { length: 400 },
+          (_, n) => `<button>상품 ${n}</button>`,
+        ).join("");
+        await open(`<main>${MORE}${many}</main>${POPUP}`);
+        const rows = await elements();
+        assert.equal(rows.length, 150);
+        assert.deepEqual(
+          rows.slice(-2).map((each) => each.label),
+          ["오늘 그만 보기", "닫기"],
+        );
+        assert.deepEqual(names(await press("더보기")), [
+          "오늘 그만 보기",
+          "닫기",
+        ]);
+        assert.equal((await press("닫기")).done, 1);
+        assert.equal((await press("더보기")).done, 1);
+      },
+    );
+  },
+);

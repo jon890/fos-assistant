@@ -38,6 +38,9 @@
   "screen.act_dialog": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "done": 0, "stopped": "failed", "steps": [
     {"beforeUrl": "https://screen.example/", "document": "1", "target": {"ref": "e2", "kind": "button", "label": "저장", "human": false, "state": ""}}],
     "dialog": {"kind": "confirm", "message": "저장할까요?"}}}},
+  "screen.act_covered": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "done": 0, "stopped": "failed", "steps": [
+    {"beforeUrl": "https://screen.example/", "document": "1", "target": {"ref": "e2", "kind": "button", "label": "저장", "human": false, "state": ""}}],
+    "cover": {"role": "dialog", "name": "오늘의 광고", "elements": [{"ref": "e7", "kind": "button", "label": "닫기"}]}}}},
   "screen.read_alert": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "openerTabIds": [], "beforeUrl": "https://screen.example/", "documentUrl": "https://screen.example/", "afterUrl": "https://screen.example/", "page": {"url": "https://screen.example/", "document": "1", "title": "주문서", "text": "주문서", "elements": []}, "dialogs": [{"kind": "alert", "message": "주문 중 오류가 발생하였습니다."}]}}},
   "screen.act_taken": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "done": 0, "stopped": "taken", "steps": []}}},
   "screen.entry": {"status": 200, "body": {"ok": true, "result": {"tabId": "A", "clicked": true, "cut": 0, "closed": 0, "beforeUrl": "https://screen.example/", "document": "1",
