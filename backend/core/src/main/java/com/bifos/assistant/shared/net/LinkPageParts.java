@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.artifact.infra;
+package com.bifos.assistant.shared.net;
 
 import java.util.List;
 import java.util.Locale;
@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
  * <p>HTML 파서 의존성을 더하지 않는다(설계 generated-image DECISION20). 대표 사진은 meta 태그 하나라 태그만 훑는다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class LinkPageParts {
+public final class LinkPageParts {
     /** 대표 사진 meta 의 이름이다. 앞의 것이 먼저다. */
     private static final List<String> PREVIEW_NAMES = List.of("og:image", "og:image:secure_url", "twitter:image");
     /**
@@ -29,11 +29,11 @@ final class LinkPageParts {
     private static final Map<String, String> NAMED = Map.of(
         "amp", "&", "quot", "\"", "apos", "'", "lt", "<", "gt", ">", "nbsp", " ");
     /** 받는 사진 형식이다. 첨부 사진과 같고 이미지 서비스가 받는다. */
-    static final List<String> IMAGE_TYPES = List.of("image/png", "image/jpeg", "image/webp", "image/gif");
+    public static final List<String> IMAGE_TYPES = List.of("image/png", "image/jpeg", "image/webp", "image/gif");
 
 
     /** 페이지 글에서 대표 사진 주소의 글을 찾는다. 엔티티는 푼다. 없으면 빈 값이다. */
-    static Optional<String> previewImage(String html) {
+    public static Optional<String> previewImage(String html) {
         String found = null;
         int rank = PREVIEW_NAMES.size();
         int from = 0;
@@ -148,7 +148,7 @@ final class LinkPageParts {
 
 
     /** 응답 머리의 형식이 받는 사진 형식이고 머리 바이트도 그 형식인가. */
-    static boolean matchesImage(String contentType, byte[] bytes) {
+    public static boolean matchesImage(String contentType, byte[] bytes) {
         return switch (contentType) {
             case "image/png" -> startsWith(bytes, new int[] {0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a});
             case "image/jpeg" -> startsWith(bytes, new int[] {0xff, 0xd8, 0xff});
@@ -165,7 +165,7 @@ final class LinkPageParts {
      * 응답 머리가 사진 형식을 다른 이름(예: {@code multipart/form-data}, {@code application/octet-stream})으로 적은 경우에 머리 바이트로 형식을
      * 정한다. 받는 네 형식만 판정하고, 머리 바이트로 알 수 없는 형식(SVG 등)은 빈 값이다.
      */
-    static Optional<String> sniffImageType(byte[] bytes) {
+    public static Optional<String> sniffImageType(byte[] bytes) {
         return IMAGE_TYPES.stream().filter(type -> matchesImage(type, bytes)).findFirst();
     }
 
@@ -183,7 +183,7 @@ final class LinkPageParts {
     }
 
 
-    static String mediaType(String value) {
+    public static String mediaType(String value) {
         return value == null ? "" : value.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
     }
 }
