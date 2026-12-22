@@ -80,6 +80,34 @@ function listed(revision, dir) {
     .filter(Boolean);
 }
 
+function revisionFiles(revision) {
+  return new Map(
+    [
+      [legacyDirectory, ".sql"],
+      [legacyJavaDirectory, ".java"],
+      [directory, ".sql"],
+      [javaDirectory, ".java"],
+    ].flatMap(([dir, extension]) =>
+      listed(revision, dir)
+        .filter((file) => file.endsWith(extension))
+        .map((file) => [migrationRelative(file), file]),
+    ),
+  );
+}
+
+/** 기준과 작업 브랜치의 공통 조상이다. 공통 조상이 없으면 null 이고, 그때는 지운 파일을 가려내지 않는다. */
+function mergeBase(revision) {
+  try {
+    return execFileSync("git", ["merge-base", revision, "HEAD"], {
+      encoding: "utf8",
+      stdio: "pipe",
+    }).trim();
+  } catch (error) {
+    if (error.status === 1) return null;
+    throw error;
+  }
+}
+
 function worktreeFiles(dir, extension) {
   if (!existsSync(resolve(dir))) return [];
   return readdirSync(resolve(dir), { recursive: true })
@@ -89,18 +117,9 @@ function worktreeFiles(dir, extension) {
 
 try {
   // 기준 커밋은 이동 전 경로를, 작업 트리는 core 경로를 쓴다. 비교 키는 db/migration 아래 상대 경로다.
-  const baseFiles = new Map(
-    [
-      [legacyDirectory, ".sql"],
-      [legacyJavaDirectory, ".java"],
-      [directory, ".sql"],
-      [javaDirectory, ".java"],
-    ].flatMap(([dir, extension]) =>
-      listed(base, dir)
-        .filter((file) => file.endsWith(extension))
-        .map((file) => [migrationRelative(file), file]),
-    ),
-  );
+  const baseFiles = revisionFiles(base);
+  const ancestor = mergeBase(base);
+  const ancestorFiles = ancestor ? revisionFiles(ancestor) : new Map();
   const files = worktreeFiles(directory, ".sql");
   const javaFiles = worktreeFiles(javaDirectory, ".java");
   const versions = new Map();
@@ -115,17 +134,21 @@ try {
       );
     }
   }
-  // 같은 상대 경로는 한 파일이다. 기준에만 있는 파일도 합치면 함께 남으므로 센다.
-  const merged = new Map(
-    [...baseFiles].map(([relativeName, file]) => [
-      relativeName,
-      `${base}:${file}`,
-    ]),
-  );
-  for (const relativeName of files)
-    merged.set(relativeName, `${directory}/${relativeName}`);
-  for (const relativeName of javaFiles)
-    merged.set(relativeName, `${javaDirectory}/${relativeName}`);
+  // 합친 뒤 남을 파일만 센다. 공통 조상에 있던 파일이 한쪽에 없으면 그쪽이 지웠거나 이름을 바꾼 것이다.
+  const worktree = new Map([
+    ...files.map((name) => [name, `${directory}/${name}`]),
+    ...javaFiles.map((name) => [name, `${javaDirectory}/${name}`]),
+  ]);
+  const removedByBase = (name) =>
+    ancestorFiles.has(name) && !baseFiles.has(name);
+  const merged = new Map();
+  for (const [name, file] of baseFiles) {
+    if (ancestorFiles.has(name) && !worktree.has(name)) continue;
+    merged.set(name, `${base}:${file}`);
+  }
+  for (const [name, file] of worktree) {
+    if (!removedByBase(name)) merged.set(name, file);
+  }
   for (const [relativeName, file] of merged) {
     const parts = versionParts(basename(relativeName));
     if (!parts) continue;
@@ -140,7 +163,7 @@ try {
     const file = `${directory}/${relativeName}`;
     const name = basename(file);
     const parts = versionParts(name);
-    if (baseFiles.has(relativeName)) continue;
+    if (baseFiles.has(relativeName) || removedByBase(relativeName)) continue;
     // 스냅샷 자신은 기준 버전 이하여도 새 마이그레이션이 아니다.
     if (!baselineName.test(name)) rejectBelowBaseline(file, parts);
     const match = /^V([1-9]\d{13})__.+\.sql$/.exec(name);
@@ -171,7 +194,7 @@ try {
   }
   // Java 마이그레이션은 형식 검사를 하지 않지만 기준 버전 아래로 들어오면 운영에서 돌지 않는 것은 같다.
   for (const relativeName of javaFiles) {
-    if (baseFiles.has(relativeName)) continue;
+    if (baseFiles.has(relativeName) || removedByBase(relativeName)) continue;
     rejectBelowBaseline(
       `${javaDirectory}/${relativeName}`,
       versionParts(basename(relativeName)),

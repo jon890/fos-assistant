@@ -203,7 +203,15 @@ test("같은 시각 버전과 기존 버전의 Flyway 표기 중복을 거절한
  * 기준 브랜치가 작업 브랜치보다 앞선 상황을 만든다. main 에만 있는 파일은 작업 트리에 없다.
  * 경로는 저장소 root 기준이다.
  */
-function checkAgainstAdvancedBase(baseOnly: string[], added: string[]) {
+function checkAgainstAdvancedBase(
+  baseOnly: string[],
+  added: string[],
+  options: {
+    fork?: string[];
+    removedOnBase?: string[];
+    removedHere?: string[];
+  } = {},
+) {
   const root = mkdtempSync(join(tmpdir(), "migration-merge-"));
   try {
     const git = (...args: string[]) =>
@@ -219,16 +227,18 @@ function checkAgainstAdvancedBase(baseOnly: string[], added: string[]) {
       }
     };
     git("init", "--quiet");
-    write([`${directory}/V80__old.sql`]);
+    write([`${directory}/V80__old.sql`, ...(options.fork ?? [])]);
     git("add", ".");
     git("commit", "--quiet", "-m", "fork");
     git("branch", "work");
     write(baseOnly);
-    git("add", ".");
+    for (const file of options.removedOnBase ?? []) rmSync(join(root, file));
+    git("add", "--all");
     git("commit", "--quiet", "--allow-empty", "-m", "main");
     git("branch", "advanced");
     git("checkout", "--quiet", "work");
     mkdirSync(join(root, directory), { recursive: true });
+    for (const file of options.removedHere ?? []) rmSync(join(root, file));
     write(added);
     return spawnSync(process.execPath, [script, "advanced"], {
       cwd: root,
@@ -284,6 +294,25 @@ test("작업 트리 안의 SQL 과 Java, Java 와 Java 버전 겹침을 거절�
     const result = checkAgainstAdvancedBase([], added);
     assert.equal(result.status, 1, result.stdout);
     assert.match(result.stderr, /버전 중복/);
+  }
+});
+
+test("작업 브랜치나 기준 브랜치가 지우거나 이름을 바꾼 파일은 중복으로 세지 않는다", () => {
+  const old = `${directory}/${stamp}__old.sql`;
+  for (const renamed of [
+    `${directory}/${stamp}__new.sql`,
+    `${javaDirectory}/${stamp}__New.java`,
+  ]) {
+    const here = checkAgainstAdvancedBase([], [renamed], {
+      fork: [old],
+      removedHere: [old],
+    });
+    assert.equal(here.status, 0, here.stderr);
+    const onBase = checkAgainstAdvancedBase([renamed], [], {
+      fork: [old],
+      removedOnBase: [old],
+    });
+    assert.equal(onBase.status, 0, onBase.stderr);
   }
 });
 
