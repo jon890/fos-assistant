@@ -1,4 +1,4 @@
-// 로컬 슬롯의 공용 모델이 한도에 걸리면 한도가 남은 provider 로 바꾸고, 풀리면 되돌린다. 운영 제품은 이렇게 하지 않는다.
+// 로컬 슬롯의 공용 모델이 한도에 걸리거나 사람이 쉬게 하면 다음 provider 로 바꾸고, 풀리면 되돌린다. 운영 제품은 이렇게 하지 않는다.
 // 쓰는 법과 범위는 README.md 의 "모델 계정" 이 갖는다.
 //
 // 한도는 모델을 불러 확인하지 않는다. Hermes 가 공용 로그인 파일(auth.json)에 적는 한도 기록을 읽는다.
@@ -6,6 +6,7 @@
 // Hermes 의 fallback_providers 는 쓰지 않는다. 한도가 아닌 실패까지 다른 모델로 넘겨 결함을 가리고, 판정 profile 은 그 칸이 비어야 준비된 것으로 친다.
 import {
   existsSync,
+  mkdirSync,
   readFileSync,
   readdirSync,
   renameSync,
@@ -14,7 +15,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { LocalApiError, adminToken, call, evaluationToken } from "./api.ts";
@@ -59,7 +60,48 @@ export type ProviderState =
   | { kind: "ready" }
   /** 로그인이 없거나 끊겨 다시 로그인해야 한다. */
   | { kind: "login" }
-  | { kind: "limited"; until: number };
+  | { kind: "limited"; until: number }
+  /** 사람이 `local-stack.ts rest` 로 쉬게 했다. 한도가 남아도 쓰지 않는다. */
+  | { kind: "rested"; since: number };
+
+/** 쉬게 한 provider 와 쉬게 한 시각(밀리초)이다. */
+export type Rested = Record<string, number>;
+
+/** 쉬게 할 수 있는 것은 공용 계정이다. Claude 구독은 마지막으로 갈 곳이라 쉬게 하지 않는다. */
+function restable(names: string[]): LocalProvider[] {
+  const known = LOCAL_PROVIDERS.flatMap((it) => it.login ?? []).join(", ");
+  if (names.length === 0) throw new Error(`${known} 가운데 하나 이상을 준다`);
+  return names.map((name) => {
+    const found = LOCAL_PROVIDERS.find((it) => it.login === name);
+    if (!found)
+      throw new Error(`${name} 은 쉬게 할 수 없다. ${known} 만 받는다`);
+    return found;
+  });
+}
+
+export function readRested(file: string): Rested {
+  return existsSync(file)
+    ? (JSON.parse(readFileSync(file, "utf-8")) as Rested)
+    : {};
+}
+
+/** `rest` 와 `resume` 이 부른다. 모르는 이름이 하나라도 있으면 아무것도 바꾸지 않는다. */
+export function setRested(
+  file: string,
+  names: string[],
+  rest: boolean,
+  now = Date.now(),
+): Rested {
+  const rested = readRested(file);
+  for (const { provider } of restable(names))
+    if (rest) rested[provider] ??= now;
+    else delete rested[provider];
+  mkdirSync(dirname(file), { recursive: true });
+  const draft = `${file}.${process.pid}`;
+  writeFileSync(draft, JSON.stringify(rested, null, 2) + "\n");
+  renameSync(draft, file);
+  return rested;
+}
 
 type AuthEntry = {
   last_status?: string | null;
@@ -86,9 +128,12 @@ export function providerStates(
   },
   now: number,
   subscribed = false,
+  rested: Rested = {},
 ): Map<string, ProviderState> {
   return new Map(
     LOCAL_PROVIDERS.map(({ provider }): [string, ProviderState] => {
+      if (rested[provider] !== undefined)
+        return [provider, { kind: "rested", since: rested[provider] }];
       if (provider === SUBSCRIPTION.provider)
         return [provider, { kind: subscribed ? "ready" : "login" }];
       const entries = auth.credential_pool?.[provider] ?? [];
@@ -295,6 +340,7 @@ export function describeRoute(states: Map<string, ProviderState>): string {
       const state = states.get(provider);
       if (state?.kind === "limited")
         return [`${label} 한도, ${kst.format(state.until)} KST 에 풀림`];
+      if (state?.kind === "rested") return [`${label} 쉬게 함`];
       return state?.kind === "login"
         ? [`${label} ${login ? "로그인" : "토큰"} 없음`]
         : [];
@@ -309,7 +355,26 @@ export function describeRoute(states: Map<string, ProviderState>): string {
       ? `터미널에서 node infra/local/local-stack.ts login ${login} 을 돌린다`
       : `기본 슬롯 web 설정의 "AI 구독" 에 ${label} 토큰을 넣는다`,
   );
+  const resting = LOCAL_PROVIDERS.filter(
+    (it) => states.get(it.provider)?.kind === "rested",
+  ).flatMap((it) => it.login ?? []);
+  if (resting.length > 0)
+    steps.push(
+      `node infra/local/local-stack.ts resume ${resting.join(" ")} 로 쉬는 것을 푼다`,
+    );
   return `쓸 수 있는 모델 계정이 없다 (${reason}). 하나만 하면 된다: ${steps.join(", 또는 ")}`;
+}
+
+/**
+ * 쉬게 했는데 갈 곳이 없으면 그 안내를 돌려준다. 단계표와 설정은 바꿀 곳이 없어 그대로라 새 실행이 쉬게 한 provider 를 부른다.
+ * 그래서 `up` 과 회귀 실행이 이 줄로 멈춘다.
+ */
+export function restProblem(
+  states: Map<string, ProviderState>,
+): string | undefined {
+  const kinds = [...states.values()].map((it) => it.kind);
+  if (!kinds.includes("rested") || kinds.includes("ready")) return undefined;
+  return `${describeRoute(states)}. 단계표와 Hermes 설정은 그대로라 새 실행을 보내면 쉬게 한 provider 가 불릴 수 있다`;
 }
 
 /** 지금 Claude 구독으로 도는 차례인지다. */
@@ -328,10 +393,15 @@ export type RoutePaths = {
   sourceHome: string;
   /** 상태, 감시 표식을 두는 슬롯의 run 폴더다. */
   run: string;
+  /** 쉬게 한 provider 파일이다. 모든 슬롯이 함께 쓴다. */
+  rest: string;
 };
 
 const stateFile = (paths: RoutePaths) => join(paths.run, "provider-route.json");
 const watchFile = (paths: RoutePaths) => join(paths.run, "provider-route.pid");
+/** 감시가 쉬게 함 설정을 읽는 코드인지 남기는 표식이다. 옛 코드의 감시는 이 파일을 고치지 않아 pid 가 어긋난다. */
+const restAwareFile = (paths: RoutePaths) =>
+  join(paths.run, "provider-route.rest-aware");
 
 export function readStates(
   paths: RoutePaths,
@@ -341,6 +411,7 @@ export function readStates(
     existsSync(paths.auth) ? JSON.parse(readFileSync(paths.auth, "utf-8")) : {},
     now,
     sourceToken(paths.sourceHome) !== undefined,
+    readRested(paths.rest),
   );
 }
 
@@ -354,12 +425,40 @@ export function readRoute(paths: RoutePaths): RouteState {
 /** status 가 보일 줄이다. 지금 한도 기록대로 단계표와 설정을 모두 맞춘 적이 없으면 그것도 알린다. */
 export function routeStatus(paths: RoutePaths): string[] {
   const notice = routeNotice(readStates(paths));
-  return readRoute(paths).notice === notice
-    ? [notice]
-    : [
-        notice,
-        "아직 이 상태로 맞추지 못했다. 감시가 다음 주기에 맞춘다. 계속 이 줄이 보이면 데이터 자리의 logs/provider-route.log 를 본다",
-      ];
+  const lines = [notice];
+  if (readRoute(paths).notice !== notice)
+    lines.push(
+      "아직 이 상태로 맞추지 못했다. 감시가 다음 주기에 맞춘다. 계속 이 줄이 보이면 데이터 자리의 logs/provider-route.log 를 본다",
+    );
+  const rested = readRested(paths.rest);
+  for (const { provider, label, login } of LOCAL_PROVIDERS)
+    if (rested[provider] !== undefined)
+      lines.push(
+        `쉬는 provider: ${label}. ${kst.format(rested[provider])} KST 에 rest 명령으로 쉬게 했다. resume ${login} 으로 푼다`,
+      );
+  if (
+    Object.keys(rested).length > 0 &&
+    watchAlive(paths) &&
+    !watchReadsRest(paths)
+  )
+    lines.push(OLD_WATCH);
+  return lines;
+}
+
+const OLD_WATCH =
+  "도는 감시가 쉬게 함 설정을 모르는 옛 코드다. 이 설정이 든 체크아웃에서 이 슬롯을 up 해야 적용된다";
+
+/** `rest`, `resume` 뒤에 떠 있는 슬롯마다 설정이 어떻게 적용되는지 알리는 줄이다. 다른 슬롯은 건드리지 않는다. */
+export function restSlotReport(
+  slots: { name: string; paths: RoutePaths }[],
+): string[] {
+  return slots.map(({ name, paths }) => {
+    if (!watchAlive(paths))
+      return `슬롯 ${name}: 감시가 멈춰 바뀌지 않는다. 그 슬롯을 up 한다`;
+    return watchReadsRest(paths)
+      ? `슬롯 ${name}: 감시의 다음 주기(${WATCH_MS / 1000}초 안)에 바뀐다`
+      : `슬롯 ${name}: ${OLD_WATCH}`;
+  });
 }
 
 /** 상태 파일은 맥에서만 읽고 쓴다. 임시 파일에 쓰고 이름을 바꿔 읽는 쪽이 반만 쓴 파일을 보지 않게 한다. */
@@ -591,6 +690,14 @@ export function watchAlive(paths: RoutePaths, now = Date.now()): boolean {
   return since !== undefined && now - since < 8 * WATCH_MS;
 }
 
+/** 도는 감시가 쉬게 함 설정을 읽는지다. */
+export function watchReadsRest(paths: RoutePaths): boolean {
+  const read = (file: string) =>
+    existsSync(file) ? readFileSync(file, "utf-8") : undefined;
+  const pid = read(watchFile(paths));
+  return pid !== undefined && read(restAwareFile(paths)) === pid;
+}
+
 /** 감시를 멈춘다. 감시는 표식이 자기 것이 아니면 스스로 끝나므로 프로세스를 죽이지 않는다. */
 export function stopWatch(paths: RoutePaths): void {
   rmSync(watchFile(paths), { force: true });
@@ -611,6 +718,7 @@ export async function watchRoute(
   const id = String(process.pid);
   const mine = () => existsSync(file) && readFileSync(file, "utf-8") === id;
   writeFileSync(file, id);
+  writeFileSync(restAwareFile(paths), id);
   let failure = "";
   let failures = 0;
   while (mine()) {

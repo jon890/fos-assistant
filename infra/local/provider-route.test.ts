@@ -22,6 +22,11 @@ import {
   describeRoute,
   providerStates,
   readModelSection,
+  readRested,
+  readStates,
+  restProblem,
+  restSlotReport,
+  setRested,
   readRoute,
   routeModel,
   routeStatus,
@@ -144,6 +149,7 @@ function slot(t: TestContext, profiles: string[]) {
     hermesHome: join(dir, "home"),
     sourceHome: join(dir, "source"),
     run: join(dir, "run"),
+    rest: join(dir, "shared", "rest.json"),
   };
   mkdirSync(paths.run);
   const config = (name: string) =>
@@ -683,4 +689,112 @@ test("Control Plane 이 오래 답하지 않으면 감시가 스스로 끝난다
   );
   assert.match(logs.at(-1) ?? "", /감시를 끝낸다/);
   assert.equal(watchAlive(paths), false);
+});
+
+const rest = (s: ReturnType<typeof slot>, ...names: string[]) =>
+  setRested(s.paths.rest, names, true);
+const resume = (s: ReturnType<typeof slot>, ...names: string[]) =>
+  setRested(s.paths.rest, names, false);
+
+test("Codex 만 쉬게 하면 한도가 남아도 Grok 으로 가고, 풀면 Codex 로 되돌아온다", async (t) => {
+  const s = slot(t, ["local-admin"]);
+  const original = s.text("root");
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  rest(s, "codex");
+  await s.sync();
+  assert.deepEqual(s.tierModels(), tiersOf(SECOND));
+  assert.equal(readModelSection(s.text("root"))?.provider, SECOND.provider);
+  const lines = routeStatus(s.paths).join("\n");
+  assert.match(lines, /Codex 쉬게 함/);
+  assert.match(lines, /쉬는 provider: Codex\..*resume codex/);
+  resume(s, "codex");
+  await s.sync();
+  assert.deepEqual(s.tierModels(), tiersOf(FIRST));
+  assert.equal(s.text("root"), original);
+});
+
+test("Codex 와 Grok 을 함께 쉬게 하면 Claude 구독으로 돌고, 처음 띄운 빈 단계표도 채우지 않는다", async (t) => {
+  const s = slot(t, ["local-admin"]);
+  s.source(TOKEN);
+  s.auth(pool([{}], [{}]));
+  rest(s, "codex", "grok");
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.deepEqual(s.tierModels(), []);
+  assert.equal(
+    readModelSection(s.text("local-admin"))?.provider,
+    SUBSCRIPTION.provider,
+  );
+  assert.equal(restProblem(readStates(s.paths)), undefined);
+});
+
+test("다 쉬게 했는데 Claude 토큰이 없으면 Codex 가 남은 채라 up 과 회귀를 멈출 안내를 내고, 토큰을 넣으면 풀린다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  rest(s, "codex", "grok");
+  await s.sync(LOCAL_MODEL_TIERS);
+  // 바꿀 곳이 없어 단계표와 설정은 Codex 그대로다
+  assert.deepEqual(s.tierModels(), tiersOf(FIRST));
+  assert.equal(readModelSection(s.text("root"))?.provider, FIRST.provider);
+  assert.match(
+    restProblem(readStates(s.paths)) ?? "",
+    /쓸 수 있는 모델 계정이 없다.*"AI 구독" 에 Claude 구독 토큰.*resume codex grok/,
+  );
+  s.source(TOKEN);
+  assert.equal(restProblem(readStates(s.paths)), undefined);
+});
+
+test("쉬게 하지 않았으면 계정이 모두 막혀도 up 과 회귀를 멈추지 않는다", () => {
+  assert.equal(
+    restProblem(providerStates(pool([limited(RESET)], []), NOW)),
+    undefined,
+  );
+});
+
+test("쉬는 동안 사람이 고친 모델은 풀어도 그대로 둔다", async (t) => {
+  const s = slot(t, ["local-admin"]);
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  rest(s, "codex");
+  await s.sync();
+  const edited = withModelSection(s.text("local-admin"), {
+    provider: SECOND.provider,
+    model: "human-choice",
+  });
+  s.addProfile("local-admin", edited);
+  resume(s, "codex");
+  await s.sync();
+  assert.equal(s.text("local-admin"), edited);
+});
+
+test("rest 는 공용 계정 이름만 받고, 잘못된 이름이 섞이면 아무것도 바꾸지 않는다", (t) => {
+  const s = slot(t, []);
+  assert.throws(() => rest(s, "codex", "claude"), /claude 은 쉬게 할 수 없다/);
+  assert.throws(() => rest(s), /하나 이상/);
+  assert.deepEqual(readRested(s.paths.rest), {});
+  rest(s, "grok");
+  resume(s, "codex");
+  assert.deepEqual(Object.keys(readRested(s.paths.rest)), [SECOND.provider]);
+});
+
+test("rest 뒤 슬롯마다 다음 주기에 바뀌는지, 옛 감시인지, 감시가 멈췄는지 알린다", async (t) => {
+  const { paths } = slot(t, []);
+  const report = () => restSlotReport([{ name: "a", paths }])[0];
+  assert.match(report(), /감시가 멈춰/);
+  // 옛 코드의 감시는 pid 표식만 남긴다
+  writeFileSync(join(paths.run, "provider-route.pid"), "1");
+  assert.match(report(), /옛 코드/);
+  setRested(paths.rest, ["codex"], true);
+  assert.match(routeStatus(paths).join("\n"), /옛 코드/);
+  let during = "";
+  await watchRoute(
+    paths,
+    () => {},
+    async () => {
+      during = report();
+    },
+    async () => stopWatch(paths),
+  );
+  assert.match(during, /다음 주기/);
 });
