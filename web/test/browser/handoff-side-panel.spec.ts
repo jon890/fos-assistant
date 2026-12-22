@@ -308,6 +308,25 @@ test("화면을 열면 초점이 「다 했어요」 에 가지 않아 이어 �
   expect(closes).toEqual([]);
 });
 
+test("데스크톱에서 「화면 열기」 를 누른 직후 띄어쓰기와 Enter 를 눌러도 화면이 접히지 않는다", async ({
+  page,
+}) => {
+  await fakeScreen(page);
+  await openSavedConversation(page);
+  const screen = await openScreen(page);
+  // 두 키를 이어 누르면 접혔다 다시 열려도 통과하므로 키마다 본다.
+  for (const key of ["Space", "Enter"]) {
+    await page.keyboard.press(key);
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => done(null))),
+    );
+    await expect(screen).toBeVisible();
+  }
+  await expect(screen).toBeFocused();
+  await expect(screen).toHaveRole("region");
+  await expect(screen).toHaveAccessibleName("내 브라우저");
+});
+
 test("덮은 화면 위에 늦게 도착한 로그인 화면이 열렸다 닫혀도 대화가 막힌 채 남지 않는다 @both", async ({
   page,
 }) => {

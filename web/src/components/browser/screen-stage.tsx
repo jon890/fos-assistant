@@ -19,6 +19,14 @@ import { coverBehind } from "./cover-behind";
  */
 let expandedScreen: string | null = null;
 
+/** 사람이 글을 쓰는 칸인지 본다. */
+function isTyping(element: Element | null) {
+  return (
+    element instanceof HTMLElement &&
+    (element.matches("input, textarea") || element.isContentEditable)
+  );
+}
+
 /**
  * 넘겨받은 화면(넘기기 카드, 로그인 카드)과 보기 화면(답 안 브라우저 카드)이 함께 쓰는 껍데기다. 동작은
  * `docs/features/browser/handoff-screen/design.md` 의 「휴대폰 전체 화면과 키보드」, 「오른쪽 영역과 전체 화면」, 「Esc 와 뒤로 가기」 가 갖는다.
@@ -69,13 +77,13 @@ export function ScreenStage({
     if (covers && element) return coverBehind(element);
   }, [covers]);
 
-  // 열 때 초점을 껍데기로 옮긴다. 완료 단추에 두면 이어 친 띄어쓰기나 Enter 가 그 단추를 누른다. 덮지 않는 화면은 사람이 다른 곳
-  // (입력창)을 쓰는 중이면 옮기지 않는다. 답이 끝나 카드가 자리를 옮기면 껍데기가 다시 만들어지기 때문이다.
+  // 열 때 초점을 껍데기로 옮긴다. 완료 단추나 화면을 연 단추에 남으면 이어 친 띄어쓰기나 Enter 가 그 단추를 누른다. 덮지 않는
+  // 화면은 사람이 입력칸에 쓰는 중이면 옮기지 않는다. 답이 끝나 카드가 자리를 옮기면 껍데기가 다시 만들어지기 때문이다.
   useEffect(() => {
     const element = box.current;
     const focused = document.activeElement;
     if (!element || element.contains(focused)) return;
-    if (!covers && focused !== document.body) return;
+    if (!covers && isTyping(focused)) return;
     element.focus();
   }, [covers]);
 
@@ -87,7 +95,7 @@ export function ScreenStage({
       data-screen-stage=""
       data-card-screen=""
       data-screen-side={expanded ? undefined : ""}
-      role={covers ? "dialog" : undefined}
+      role={covers ? "dialog" : "region"}
       aria-modal={covers ? true : undefined}
       aria-label={label}
       className={cn(
