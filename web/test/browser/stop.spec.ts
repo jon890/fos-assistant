@@ -19,6 +19,16 @@ async function beginHeldTurn(page: Page, text: string) {
   await page.getByRole("button", { name: "보내기" }).click();
 }
 
+// 취소 응답은 비어 있으므로 중지된 답을 확인하려면 먼저 조각을 받아야 한다.
+async function waitForAnswerFragment(page: Page) {
+  await expect(page.getByTestId("assistant-message")).toContainText(
+    "화면에서만",
+    {
+      timeout: 30_000,
+    },
+  );
+}
+
 test("답을 만드는 동안 중지 단추를 보이고 중지한 답을 남긴다", async ({
   page,
   hermes,
@@ -26,6 +36,7 @@ test("답을 만드는 동안 중지 단추를 보이고 중지한 답을 남긴
   await hermes.holdNextRun();
   await beginHeldTurn(page, "중지 화면 검사");
   await hermes.waitForHeldRun();
+  await waitForAnswerFragment(page);
   const stop = page
     .getByTestId("composer-shell")
     .getByRole("button", { name: "중지" });
@@ -68,6 +79,7 @@ test("실행 중 보낸 사진은 내 메시지에 남고 다음 사진을 고�
   await page.getByRole("textbox", { name: "메시지" }).fill("사진 중지 검사");
   await page.getByRole("button", { name: "보내기" }).click();
   await hermes.waitForHeldRun();
+  await waitForAnswerFragment(page);
   await expect(page.getByTestId("attachment-input")).toBeDisabled();
   await expect(page.getByRole("button", { name: "사진 첨부" })).toBeDisabled();
   // 꺼진 「＋」 자리를 눌러도 메뉴가 열리지 않는다.
@@ -113,6 +125,7 @@ test("중지 요청 실패 뒤에는 다시 중지할 수 있다", async ({ page
   await hermes.holdNextRun();
   await beginHeldTurn(page, "중지 재시도 검사");
   await hermes.waitForHeldRun();
+  await waitForAnswerFragment(page);
   await page.route("**/api/chat/executions/*/stop", (route) =>
     route.fulfill({
       status: 503,
@@ -188,6 +201,7 @@ test("작업 과정 패널을 닫는 Esc 가 중지보다 먼저다", async ({
     .fill("중지 패널 Esc 검사");
   await page.getByRole("button", { name: "보내기" }).click();
   await hermes.waitForHeldRun();
+  await waitForAnswerFragment(page);
   const block = page.locator(
     '[data-testid="activity-block"][data-mode="live"]',
   );
@@ -217,6 +231,7 @@ test("입력칸에 초점이 있어도 Esc 로 답을 중지한다", async ({
   await hermes.holdNextRun();
   await beginHeldTurn(page, "중지 입력 Esc 검사");
   await hermes.waitForHeldRun();
+  await waitForAnswerFragment(page);
   // 대역이 실행을 받은 뒤에도 화면은 `started` 사건을 받아야 실행 번호를 안다. 그전의 Esc 는 멈출 실행이 없다.
   await expect(
     page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),

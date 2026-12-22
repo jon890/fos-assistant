@@ -249,6 +249,12 @@ test("다른 창에서 중지하면 두 창 모두 중지된 답을 본다", asy
   await page.clock.install();
   const conversationId = await startHeldTurn(page, hermes, "다른 창 중지 검사");
   try {
+    await expect(page.getByTestId("assistant-message")).toContainText(
+      "화면에서만",
+      {
+        timeout: 30_000,
+      },
+    );
     const other = await openOtherWindow(context, conversationId);
     await expect(
       composer(other).getByRole("button", { name: "중지" }),
