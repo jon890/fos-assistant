@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import {
   existsSync,
   globSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -16,6 +17,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 const MAIN_DIR = join(import.meta.dirname, "../../backend/core/src/main");
+const BACKEND_DIR = join(import.meta.dirname, "../../backend");
 
 /**
  * 기준 스냅샷과 그 뒤 운영에 적용된 마이그레이션의 SHA-256 이다.
@@ -103,6 +105,47 @@ test("playbook 원문 폴더와 이름에 playbook이 없는 시드도 거절하
     'String root = "/playbooks/";',
   );
   assert.throws(() => checkPlaybookSeeds(directory), /playbook 시드 클래스/);
+});
+
+function checkPlaybookHistoryAccess(backend: string) {
+  const inputs = globSync(
+    ["**/src/main/**/*", "**/*.gradle.kts", "Dockerfile"],
+    {
+      cwd: backend,
+      exclude: ["**/build/**", "**/.gradle/**"],
+    },
+  );
+  for (const file of inputs) {
+    const input = join(backend, file);
+    if (!lstatSync(input).isFile()) continue;
+    assert.ok(
+      !readFileSync(input, "utf8").includes("playbook-history"),
+      `서버나 빌드에서 이력 사본 폴더를 참조하지 않는다: ${file}`,
+    );
+  }
+}
+
+test("서버와 빌드는 공용 playbook 이력 사본 폴더를 참조하지 않는다", () => {
+  checkPlaybookHistoryAccess(BACKEND_DIR);
+});
+
+test("저장소의 이력 사본은 허용하고 서버 코드에서 그 경로를 참조하면 거절한다", (t) => {
+  const repo = mkdtempSync(join(tmpdir(), "playbook-history-guard-"));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const history = join(repo, "playbook-history/example-org");
+  mkdirSync(history, { recursive: true });
+  writeFileSync(join(history, "PLAYBOOK.md"), "# 사본");
+  const java = join(repo, "backend/core/src/main/java");
+  mkdirSync(java, { recursive: true });
+  checkPlaybookHistoryAccess(join(repo, "backend"));
+  writeFileSync(
+    join(java, "Example.java"),
+    'class Example { String path = "playbook-history"; }',
+  );
+  assert.throws(
+    () => checkPlaybookHistoryAccess(join(repo, "backend")),
+    /Example\.java/,
+  );
 });
 
 test("잠긴 SQL과 설명 주석은 허용하고 새 작업 지식 SQL 시드는 컬렉션이나 문서 key로 막는다", (t) => {
