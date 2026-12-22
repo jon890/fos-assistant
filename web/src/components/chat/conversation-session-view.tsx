@@ -13,6 +13,7 @@ import { Notice } from "@/components/ui/notice";
 import { ConversationNotFound } from "./conversation-not-found";
 import { RoomTopBar, useRoomChrome } from "./live-line";
 import { cn } from "cn";
+import { useSideSlot } from "@/components/browser/use-side-slot";
 import { assistantNameOf, primaryCode } from "@/lib/agent";
 import { useJellyFace } from "./use-jelly-face";
 import { useChatPlaceEntry } from "./use-chat-place-entry";
@@ -142,6 +143,8 @@ export function ConversationSessionView({
     ready: !messagesLoading && todo.tasksReady,
     retry: approvalRetry,
   });
+  // 작업 과정과 결과물 패널은 넘겨받은 화면과 옆 자리를 함께 쓴다.
+  useSideSlot(panelTarget !== null, () => setPanelTarget(null), panelTarget);
   const face = useJellyFace({ currentAgent, room, sending, activity, todo });
   const resume = useResumeBriefing(room && !readOnly, pending, paging);
   // 빈 기본 대화라도 대화 맨 아래에 볼 카드(다른 대화 줄, 할 일 제안)가 있으면 시작 화면 대신 대화 흐름을 그린다(chat-flow-only spec REQ3).
@@ -161,7 +164,10 @@ export function ConversationSessionView({
   }
   // 입력창은 첫 메시지 전후로 같은 자리에 하나만 둔다. 부모가 바뀌면 입력창이 새로 만들어져 올린 사진이 지워지므로, 앞뒤 형제만 조건부로 그리고 가운데에서 아래로 옮기는 것은 감싸는 요소의 클래스로만 한다.
   return (
-    <section className={cn("relative flex h-full min-h-0 min-w-0", inset)}>
+    <section
+      data-chat-root=""
+      className={cn("relative flex h-full min-h-0 min-w-0", inset)}
+    >
       {startScreen ? null : <h1 className="sr-only">대화</h1>}
       {/* 띄운 머리 줄의 위치 기준이다. 넓은 화면에서 옆 패널을 열어도 대화 열 위에만 떠 패널을 덮지 않는다. */}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">

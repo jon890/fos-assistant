@@ -5,6 +5,8 @@
 - **decision-type**: `architecture`
 - 이전 기록: [ADR-20261204 / handoff-in-card](archive/ADR-20261204-handoff-in-card.md)
 
+**부분 대체** (2026-12-22). 1024px 이상에서 화면이 놓이는 자리와 "전체 화면" 단추는 [ADR-20261222 / handoff-side-panel](ADR-20261222-handoff-side-panel.md) 이 대체한다.
+
 ### 결정
 
 넘기기 카드, 로그인 카드, 답 안 브라우저 카드에서 연 원격 화면은 한 껍데기(`ScreenStage`)와 아래 얇은 줄(`ScreenBar`)로 연다. 1024px 이상은 그 카드 바로 아래 카드 자리에 펼쳐 입력창을 함께 쓰고, 그보다 좁으면 화면 전체를 덮고 휴대폰 탭 바를 숨긴다. 휴대폰 키보드가 올라오면 껍데기를 남은 칸에 맞춰 얇은 줄이 키보드 위에 남는다([넘겨받은 화면 스펙](../../../docs/features/browser/handoff-screen/spec.md) REQ1, REQ2, REQ3).
