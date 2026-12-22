@@ -3284,6 +3284,117 @@ test(
         ],
         ["인증 제목", `<h2>결제 비밀번호 입력</h2>${line(keys(14))}`, true],
         ["결제 제목", `<h2>결제 수단</h2>${line(keys(14))}`, true],
+        ["이체 제목", `<h2>계좌 이체</h2>${line(keys(14))}`, true],
+        [
+          "한 겹 더 감싼 10개짜리 네 줄",
+          `<div>${Array.from(
+            { length: 4 },
+            () =>
+              `<ul style="display:flex;list-style:none;margin:0;padding:0">${keys(
+                10,
+              )
+                .map((button) => `<li><span>${button}</span></li>`)
+                .join("")}</ul>`,
+          ).join("")}</div>`,
+          true,
+        ],
+        [
+          "겹친 두 줄",
+          `<div style="position:relative;height:200px">${Array.from(
+            { length: 12 },
+            (_, index) =>
+              key(
+                `position:absolute;left:${Math.floor(index / 2) * 70}px;top:${(index % 2) * 25}px`,
+              ),
+          ).join("")}</div>`,
+          true,
+        ],
+        [
+          "상품 글에 결제와 네이버페이가 있는 한 줄 목록",
+          `<p>네이버페이로 결제하면 적립. 간편 결제 혜택, 비밀 특가</p>${line(keys(14))}`,
+          false,
+        ],
+        [
+          "크기와 높이가 다른 화살표 단추가 섞인 목록",
+          `<div>${line(keys(14))}<button style="width:32px;height:32px"></button></div>`,
+          false,
+        ],
+        [
+          "대체 글이 긴 상품 이름",
+          line(
+            keys(14).map(() =>
+              key("", `<img alt="무선 이어폰 2세대 블랙 모델">`),
+            ),
+          ),
+          false,
+        ],
+        ...["결제 비밀번호", "인증번호 입력"].flatMap((guide) =>
+          ["div", "strong", "h4", "p"].map((tag): [string, string, boolean] => [
+            `${tag} 안내 ${guide}`,
+            `<${tag}>${guide}</${tag}>${line(keys(12))}`,
+            true,
+          ]),
+        ),
+        [
+          "키 옆의 짧은 비밀번호 글",
+          `<div><span>비밀번호</span>${line(keys(12))}</div>`,
+          true,
+        ],
+        [
+          "alertdialog 이름",
+          `<div role="alertdialog" aria-label="결제 비밀번호 입력">${line(keys(12))}</div>`,
+          true,
+        ],
+        [
+          "숨긴 비밀번호 칸",
+          `<input type="password" style="display:none">${line(keys(12))}`,
+          true,
+        ],
+        [
+          "끼워진 화면 안의 비밀번호 칸",
+          `<iframe srcdoc="<input type=password>"></iframe>${line(keys(12))}`,
+          true,
+        ],
+        [
+          "shadow DOM 안의 비밀번호 칸",
+          `<div><template shadowrootmode="open"><input type="password"></template></div>${line(keys(12))}`,
+          true,
+        ],
+        [
+          "키 옆의 다른 출처 화면",
+          `<iframe src="https://other.example.org/pad"></iframe>${line(keys(12))}`,
+          true,
+        ],
+        ...[
+          ["title", "숫자 1"],
+          ["title", "1번"],
+          ["title", "１"],
+        ].map(([attribute, value]): [string, string, boolean] => [
+          `${attribute} ${value}`,
+          line(
+            keys(12).map((button, index) =>
+              index
+                ? button
+                : button.replace("<button", `<button ${attribute}="${value}"`),
+            ),
+          ),
+          true,
+        ]),
+        ...["<svg><title>1</title></svg>", '<span aria-label="1"></span>'].map(
+          (inner): [string, string, boolean] => [
+            `안쪽 이름 ${inner}`,
+            line([key("", inner), ...keys(11)]),
+            true,
+          ],
+        ),
+        [
+          "aria-labelledby 숫자",
+          `<span id="one" hidden>1</span>${line([
+            '<button aria-labelledby="one" style="width:60px;height:60px;flex:none"></button>',
+            ...keys(11),
+          ])}`,
+          true,
+        ],
       ];
       for (const [name, html, keypad] of cases) {
         await page.setContent("<!doctype html>" + html);

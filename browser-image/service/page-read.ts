@@ -220,10 +220,13 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   };
   // 이름이 숫자 한 글자이거나 빈 단추가 한 덩어리에 10개 이상 모이면 키패드로 보고 사람 몫(secret)으로 둔다. 사이트를 보지 않는다
   const keypad = new Set();
-  // 이름 없는 단추가 한 줄로만 늘어선 것이다(상품 그림 목록). 아래에서 비밀 칸과 인증, 결제 신호가 모두 없을 때만 키패드에서 뺀다
-  const lineKeys = new Set();
-  {
-    const keyLike = (el) =>
+  // 키패드로 잡은 덩어리와 그 안의 키다. 상품 그림 목록인지는 아래에서 다시 본다
+  const keyGroups = new Map();
+  const keys = [
+    ...document.querySelectorAll("button, [role=button], input[type=button]"),
+  ].filter(
+    (el) =>
+      visible(el) &&
       /^\d?$/.test(
         (
           el.innerText ||
@@ -231,10 +234,9 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
           el.getAttribute("aria-label") ||
           ""
         ).trim(),
-      );
-    const keys = [
-      ...document.querySelectorAll("button, [role=button], input[type=button]"),
-    ].filter((el) => visible(el) && keyLike(el));
+      ),
+  );
+  {
     const counts = new Map();
     const lift = (key, visit) => {
       let node = key.parentElement;
@@ -249,38 +251,12 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         counts.get(node).push(key);
         return false;
       });
-    const numbered = (key) =>
-      [
-        key.innerText,
-        key.value,
-        key.getAttribute("aria-label"),
-        key.getAttribute("title"),
-        ...Array.from(key.querySelectorAll("img[alt]"), (image) => image.alt),
-      ].some((name) => /^\s*\d\s*$/.test(name || ""));
-    // 모든 키의 세로 가운데가 가장 낮은 키 높이의 절반 안에 모이면 한 줄이다. 줄이 조금 어긋난 격자는 줄 간격이 그보다 크다
-    const oneLine = (group) => {
-      const boxes = group.map((key) => key.getBoundingClientRect());
-      const centers = boxes.map((box) => box.top + box.height / 2);
-      return (
-        Math.max(...centers) - Math.min(...centers) <
-        Math.min(...boxes.map((box) => box.height)) / 2
-      );
-    };
-    const lines = new Map();
-    const isLine = (group) => {
-      if (!lines.has(group))
-        lines.set(group, !group.some(numbered) && oneLine(group));
-      return lines.get(group);
-    };
-    // 가까운 조상이 한 줄이어도 더 넓은 조상의 묶음이 격자면 키패드의 한 줄이다. 10개 이상인 조상을 모두 본다
     for (const key of keys)
       lift(key, (node) => {
-        const group = counts.get(node);
-        if (group.length < 10) return false;
+        if (counts.get(node).length < 10) return false;
         keypad.add(key);
-        if (isLine(group)) lineKeys.add(key);
-        else lineKeys.delete(key);
-        return !isLine(group);
+        keyGroups.set(node, counts.get(node));
+        return true;
       });
   }
   let optionCount = 0;
@@ -408,8 +384,162 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       name,
     );
   });
+  // 상품 그림 목록처럼 이름 없는 단추가 한 줄뿐인 덩어리는 키패드에서 뺀다. 확실하지 않으면 빼지 않는다.
+  // 여기서 보는 신호는 예외를 거둘 때만 쓰고 authentication_required 의 기준은 넓히지 않는다
+  const exemptLineKeys = () => {
+    // 짧은 이름에 숫자가 있으면 숫자 키로 본다. 상품 이름처럼 긴 글의 숫자는 보지 않는다
+    const numbered = (key) =>
+      [
+        key.innerText,
+        key.value,
+        key.getAttribute("aria-label"),
+        key.getAttribute("title"),
+        ...(key.getAttribute("aria-labelledby") || "")
+          .split(/\s+/)
+          .map((id) => document.getElementById(id)?.textContent),
+        ...Array.from(key.querySelectorAll("img[alt]"), (image) => image.alt),
+        ...Array.from(key.querySelectorAll("[aria-label]"), (child) =>
+          child.getAttribute("aria-label"),
+        ),
+        ...Array.from(
+          key.querySelectorAll("title"),
+          (title) => title.textContent,
+        ),
+      ].some((value) => {
+        const name = (value || "").normalize("NFKC").replace(/\s/g, "");
+        return name.length <= 8 && /\d/.test(name);
+      });
+    const boxes = new Map(
+      keys.map((key) => [key, key.getBoundingClientRect()]),
+    );
+    const similar = (a, b) =>
+      a.height >= b.height * 0.7 &&
+      a.height <= b.height / 0.7 &&
+      a.width >= b.width / 2 &&
+      a.width <= b.width * 2;
+    const middle = (box) => box.top + box.height / 2;
+    // 덩어리의 같은 크기 키가 10개 이상 겹치지 않고 한 줄에 있고, 바로 위아래에 비슷한 키가 없어야 목록이다
+    const lineOf = (group) => {
+      if (group.some(numbered)) return null;
+      let main = [];
+      for (const key of group) {
+        const same = group.filter((other) =>
+          similar(boxes.get(other), boxes.get(key)),
+        );
+        if (same.length > main.length) main = same;
+      }
+      // 화살표나 배지처럼 크기가 다른 단추는 두 개까지 함께 뺀다
+      if (main.length < 10 || group.length - main.length > 2) return null;
+      const line = main
+        .map((key) => boxes.get(key))
+        .sort((a, b) => a.left - b.left);
+      const height = Math.min(...line.map((box) => box.height));
+      const centers = line.map(middle);
+      if (Math.max(...centers) - Math.min(...centers) >= height / 2)
+        return null;
+      if (line.some((box, i) => i > 0 && box.left < line[i - 1].right - 1))
+        return null;
+      const area = {
+        left: line[0].left,
+        right: line[line.length - 1].right,
+        top: Math.min(...line.map((box) => box.top)),
+        bottom: Math.max(...line.map((box) => box.bottom)),
+      };
+      // 줄마다 감싼 여러 줄 키패드다. 조상 깊이와 상관없이 화면의 자리로 본다
+      const stacked = keys.some((other) => {
+        const box = boxes.get(other);
+        const gap = Math.abs(middle(box) - centers[0]);
+        return (
+          !main.includes(other) &&
+          similar(box, line[0]) &&
+          gap >= height / 2 &&
+          gap <= height * 2.5 &&
+          box.right > area.left - box.width &&
+          box.left < area.right + box.width
+        );
+      });
+      return stacked ? null : { main, area };
+    };
+    const lines = [];
+    for (const group of keyGroups.values()) {
+      const line = lineOf(group);
+      if (line) lines.push({ group, ...line });
+    }
+    if (!lines.length) return;
+    // 화면 글 전체에서는 비밀번호나 인증번호를 넣으라는 안내만 본다. 결제라는 낱말만으로는 막지 않는다
+    const GUIDE =
+      /(?:결제|간편|거래|계좌|이체|보안|금융)\s*(?:비밀\s*번호|암호)|(?:비밀\s*번호|인증\s*(?:번호|코드)|\bPIN\b|\bOTP\b|password|passcode|verification code).{0,20}(?:입력|눌러|눌러서)|enter.{0,20}(?:\bPIN\b|password|passcode)|(?:앱|간편\s*인증).{0,16}승인/i;
+    // 키 바로 둘레의 짧은 글에서는 낱말만 있어도 막는다
+    const NEAR =
+      /비밀\s*번호|암호|인증\s*(?:번호|코드)|\bPIN\b|\bOTP\b|password|passcode|verification code/i;
+    const nameOf = (el) =>
+      [
+        el.getAttribute("aria-label"),
+        ...(el.getAttribute("aria-labelledby") || "")
+          .split(/\s+/)
+          .map((id) => el.getRootNode().getElementById?.(id)?.textContent),
+      ].join(" ");
+    // shadow DOM 과 끼워진 화면 안의 비밀 칸과 안내를 본다. 숨긴 비밀 칸도 신호다
+    const foreign = [];
+    const roots = [{ root: document, frame: null }];
+    for (let index = 0; index < roots.length; index++) {
+      const { root, frame } = roots[index];
+      const texts = root.body
+        ? [root.body.innerText]
+        : Array.from(root.children)
+            .filter((child) => !child.matches("style,script"))
+            .map((child) => child.innerText);
+      for (const el of root.querySelectorAll("*")) {
+        if (el.shadowRoot) roots.push({ root: el.shadowRoot, frame });
+        const tag = el.tagName.toLowerCase();
+        if (
+          ["input", "select", "textarea"].includes(tag) &&
+          el.type !== "hidden" &&
+          reasonOf(el, kindOf(el), labelOf(el, kindOf(el))) === "secret"
+        )
+          return;
+        if (el.matches("dialog,[role=dialog],[role=alertdialog]"))
+          texts.push(nameOf(el));
+        if ((tag === "iframe" || tag === "frame") && visible(el)) {
+          const outer = frame || el.getBoundingClientRect();
+          let inner = null;
+          try {
+            inner = el.contentDocument;
+          } catch {
+            inner = null;
+          }
+          if (inner) roots.push({ root: inner, frame: outer });
+          else foreign.push(outer);
+        }
+      }
+      if (texts.some((text) => GUIDE.test(text || ""))) return;
+    }
+    for (const { group, main, area } of lines) {
+      // 안을 볼 수 없는 다른 출처의 화면이 키 근처에 있으면 빼지 않는다
+      const framed = foreign.some(
+        (box) =>
+          box.left <= area.right + 100 &&
+          box.right >= area.left - 100 &&
+          box.top <= area.bottom + 100 &&
+          box.bottom >= area.top - 100,
+      );
+      const guided = main.some((key) => {
+        for (
+          let node = key, depth = 0;
+          node && node !== document.body && depth < 6;
+          node = node.parentElement, depth++
+        ) {
+          const text = node.innerText || "";
+          if (NEAR.test(nameOf(node) + " " + (text.length <= 200 ? text : "")))
+            return true;
+        }
+        return false;
+      });
+      if (!framed && !guided) for (const key of group) keypad.delete(key);
+    }
+  };
   if (!hasSecret && !authenticationSignal && !paymentArea && !transferArea)
-    for (const key of lineKeys) keypad.delete(key);
+    exemptLineKeys();
   const submitSelector = keySelector + ",a[href],a[onclick]";
   // 결제나 이체 화면의 확정 단추다. 이름과 단추의 구조를 함께 본다
   const submitLike = (el) => {
