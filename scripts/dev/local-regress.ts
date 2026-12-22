@@ -410,8 +410,10 @@ async function runEval(
 const HUMAN_TURN_TIMEOUT_MS = 10 * 60_000;
 
 /**
- * 사람 계정 칸 하나를 돈다. 문항마다 관리자 본인 계정으로 새 대화에 차례 글을 보내고, 사람 단계(로그인 값, 2차 인증, 결제 비밀번호)는
+ * 사람 계정 칸 하나를 돈다. 관리자 본인 계정으로 차례 글을 보내고, 사람 단계(로그인 값, 2차 인증, 결제 비밀번호)는
  * 멈춰서 사람이 로컬 web 에서 마치기를 기다린 뒤 본인 대화 판정 API 로 판정한다. 결제 비밀번호와 최종 결제 승인은 사람이 직접 한다.
+ * 문항의 첫 글은 대화 번호 없이 보내므로 서버가 그 계정의 기본 대화로 보낸다. 새 대화를 만들지 않아
+ * 앞 문항과 앞 반복의 글과 답이 뒤 문항에도 보인다.
  */
 async function runHuman(
   token: string,
@@ -423,6 +425,9 @@ async function runHuman(
 ): Promise<void> {
   console.error(
     `[${scenario.name} ${round}/${repeat}] 사람이 할 단계:\n${scenario.humanSteps.map((step) => `  - ${step}`).join("\n")}`,
+  );
+  console.error(
+    "이 확인이 보내는 글은 로그인한 계정의 기본 대화에 남고, 앞 문항의 답이 뒤 문항에도 보인다. 원하지 않으면 Ctrl+C 로 멈춘다.",
   );
   await prompt.question("시작 전에 할 단계를 마쳤으면 Enter 를 누른다: ");
   for (const question of scenario.questions) {
