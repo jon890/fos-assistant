@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { jwtVerify } from "../../node_modules/jose/dist/webapi/index.js";
+import {
+  decodeJwt,
+  jwtVerify,
+} from "../../node_modules/jose/dist/webapi/index.js";
 import { recordSignIn } from "../../src/lib/signin-activity.ts";
+import { crossSecondOnEveryRead } from "./clock.ts";
 
 const originalFetch = globalThis.fetch;
 const originalSecret = process.env.ASSISTANT_JWT_SECRET;
@@ -51,6 +55,23 @@ test("로그인 완료는 용도 전용 서명과 이메일만 보내고 응답�
   assert.equal(typeof verified.payload.exp, "number");
   assert.equal(typeof verified.payload.iat, "number");
   assert.equal(verified.payload.exp - verified.payload.iat, 120);
+});
+
+test("로그인 완료 토큰은 발급 도중 초가 넘어가도 유효 시간이 120초다", async (t) => {
+  process.env.ASSISTANT_JWT_SECRET =
+    "test-secret-test-secret-test-secret-test-secret";
+  process.env.CONTROL_PLANE_BASE_URL = "https://control.example";
+  let token = "";
+  globalThis.fetch = async (_input, init) => {
+    token = new Headers(init?.headers).get("Authorization")!.slice(7);
+    return new Response(null, { status: 204 });
+  };
+  crossSecondOnEveryRead(t);
+
+  await recordSignIn("user@example.com");
+
+  const { iat, exp } = decodeJwt(token);
+  assert.equal(exp! - iat!, 120);
 });
 
 test("로그인 완료가 실패 상태를 돌려주면 Auth.js 이벤트까지 실패를 보낸다", async () => {
