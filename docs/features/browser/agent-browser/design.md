@@ -192,6 +192,7 @@
 | `human_check`, `captcha`, `identity`, `unknown_screen`, `no_progress`, `user_asked` | 사람 확인, 그림 글자, 본인 인증, 진행할 수 없는 화면, 여러 번 해도 진척 없음, 사용자가 넘기라고 함 | 지금 탭으로 Control Plane 넘기기 카드(`BOT_CHECK`, `CAPTCHA`, `DEVICE_CHECK`, `UNEXPECTED_PAGE`)를 띄우고 `message` 를 넘겨받은 화면의 한 줄에 둔다 |
 
 - 대화가 없거나 사람이 지켜보지 않는 실행은 거절한다. 지금 탭이 없으면 넘기지 않는다
+- 사이트의 확인 창이 떠 있어 읽지 못하는 화면은 `unknown_screen` 으로 넘긴다. 맡긴 구매와 이어진 화면이면 넘기지 않고 사용자가 "내 브라우저" 에서 답하게 한다([사이트가 띄운 창](../browser-service/design.md#사이트가-띄운-창))
 - 같은 실행, 탭, 종류는 두 번까지 넘긴다. 열린 카드가 있으면 그 카드를 가리키고, 세 번째는 멈췄다고 알리라는 거절이다
 - 옛 이름 `payment_handoff` 는 새 이름을 쓰라는 거절을 돌려준다
 - 카드는 무엇이 떴는지(제목)와 할 일(본문 첫 문장)을 말하고 원격 화면 단추는 "화면 열기" 다
