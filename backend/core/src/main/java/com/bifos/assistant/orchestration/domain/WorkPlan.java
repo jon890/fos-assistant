@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -61,6 +62,19 @@ public record WorkPlan(int v, List<Question> questions, List<String> known, List
 
     public WorkPlan withPurchasePreparation() {
         return new WorkPlan(v, questions, known, steps, loginCheck, conditions, withUserMessage, loginExecutionId, startedByHuman, true);
+    }
+
+
+    /** 직접 고친 줄의 설명만 새 지시로 바꾸고 계획과 시작 때 정한 조건을 유지한다. */
+    public WorkPlan withStepSummaries(Map<Integer, String> summaries) {
+        List<Step> updated = new ArrayList<>(steps);
+        summaries.forEach((seq, summary) -> {
+            while (updated.size() <= seq) {
+                updated.add(new Step(null));
+            }
+            updated.set(seq, new Step(summary));
+        });
+        return new WorkPlan(v, questions, known, updated, loginCheck, conditions, withUserMessage, loginExecutionId, startedByHuman, purchasePreparation);
     }
 
 
