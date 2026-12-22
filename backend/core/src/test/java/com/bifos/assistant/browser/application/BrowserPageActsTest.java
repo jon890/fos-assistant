@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.application.port.BrowserCheckoutPages;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.worklog.application.WorkLogResults;
@@ -386,6 +388,45 @@ class BrowserPageActsTest {
         verify(workLogResults).settle(104L, WorkLogResult.DONE);
         verify(workLogResults).settle(105L, WorkLogResult.FAILED);
         verify(workLogResults).settle(106L, WorkLogResult.FAILED);
+    }
+
+
+    @Test
+    @DisplayName("누르다 확인 창이 뜨면 눌렸을 수 있어 멈춤과 결과 모름으로 남기고, 누르기 전에 떠 있었으면 하지 않은 것으로 끝낸다")
+    void mapsDialogDuringAndBeforeClick() {
+        PageDialogs open = new PageDialogs(new PageDialog("confirm", "정말 신청할까요?"), List.of());
+        List<PageStep> steps = List.of(PageStep.click("e2"));
+        service.acting = act -> {
+            Acted stopped = FakeBrowserScreens.stoppedAt(act, 0, BrowserScreenLink.FAILED);
+            return new BrowserScreenLink.Done<>(new Acted(stopped.tabId(), 0, stopped.stopped(), stopped.steps(), null, open));
+        };
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.STOPPED, 0, "T1").with(open));
+        verify(workLogResults).settle(101L, WorkLogResult.UNKNOWN);
+
+        service.acting = act -> new BrowserScreenLink.Refused<>("dialog_open", "", "", "T1", open);
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0, "T1").with(open));
+        verify(workLogResults).settle(102L, WorkLogResult.FAILED);
+
+        show("""
+            [{"ref":"e2","kind":"button","effect":"expand:test","label":"더 보기","free_click":true}]""");
+        assertThat(click("e2")).isEqualTo(new PageClick(PageClick.Status.PAGE_CHANGED, "booking.example.com", open, false));
+        assertThat(service.actRules).allMatch(BrowserScreenLink.Rules::closesAlerts);
+    }
+
+
+    @Test
+    @DisplayName("조작 직전 읽기에서 알림창을 닫았으면 비서도 승인한 사람도 그 글을 보지 못했으므로 누르지 않고 글을 돌려준다")
+    void refusesToActAfterClosingUnseenAlert() {
+        PageDialogs closed = new PageDialogs(null, List.of(new PageDialog("alert", "가격이 바뀌었습니다")));
+        ScreenRead read = tabs.read(OWNER, null, List.of()).with(closed);
+        PageActScreen view = PageActScreen.seen(read, List.of());
+        List<PageStep> steps = List.of(PageStep.click("e2"));
+
+        assertThat(acts.act(OWNER, view, screen(ELEMENTS, steps), steps, false, LOG))
+            .isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0, "T1").with(closed));
+        assertThat(acts.click(OWNER, view, "e2", url -> false)).isEqualTo(new PageClick(PageClick.Status.PAGE_CHANGED, "", closed, false));
+        assertThat(service.count("screen.act")).isZero();
+        assertThat(logged).isEmpty();
     }
 
 

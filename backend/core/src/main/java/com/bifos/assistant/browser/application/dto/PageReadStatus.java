@@ -17,5 +17,7 @@ public enum PageReadStatus {
     /** 비밀번호 칸이 아닌 비밀 칸(인증번호·카드 칸)에 값이 있거나 비밀 칸을 검사하지 못한 화면이 끼워져 있어 사진을 찍지 않았다(「PR4 화면 사진」). */
     SECRET_VISIBLE,
     /** 사진이 상한보다 커서 버렸다. */
-    TOO_LARGE
+    TOO_LARGE,
+    /** 사이트가 확인 창을 띄워 답을 기다린다. 사람이 답하기 전에는 읽을 수 없다. */
+    DIALOG_OPEN
 }

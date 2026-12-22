@@ -170,7 +170,7 @@ public class ChildExecutionRunner {
         BooleanSupplier cancelled,
         boolean memoryReadOnly,
         Long resumedGrandchildOf) {
-        // tier 는 예약 작업이 고른 모델 단계다. 없으면 대화의 선택으로 돈다. 예약 작업의 실행은 공용 범주로 돈다(unattended)
+        // tier 는 예약 작업이 고른 모델 단계다. 없으면 대화의 선택으로 돈다. 예약 작업의 실행은 사용자 기본 범주로 돈다(unattended)
         return runner.run(
             user, conversation, agent, task, null, null, session, onStarted, onSubmitted, cancelled, ASK_INSTRUCTION, delegationKey, tier,
             unattended, memoryReadOnly, resumedGrandchildOf);

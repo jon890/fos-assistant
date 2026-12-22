@@ -198,6 +198,7 @@ class McpPaymentToolsTest {
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
         when(requests.handOffScreen(OWNER, 5L, "TAB1", "captcha", null, null, false)).thenReturn(BrowserTabRequests.ScreenHandoff.LIMIT);
         assertThat(tools.screen(caller, "captcha", "current", null, null).toString()).contains("두 번", "멈췄다");
+        assertThat(tools.screen(caller, "captcha", "current", null, null).toString()).as("확인 창에 답할 곳을 알린다").contains("내 브라우저", "직접 할게요");
     }
 
 
@@ -212,6 +213,8 @@ class McpPaymentToolsTest {
 
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_HELD));
         assertThat(tools.screen(caller, "identity", "current", null, null).toString()).contains("결제 화면을 이미 사람에게 넘겼다");
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.PAYMENT_DIALOG));
+        assertThat(tools.screen(caller, "unknown_screen", "current", null, null).toString()).contains("확인 창", "내 브라우저");
         when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget(null, ScreenTarget.Refusal.OTHER_TURN));
         assertThat(tools.screen(caller, "unknown_screen", "current", null, null).toString()).contains("browser_turn_wait");
         verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());

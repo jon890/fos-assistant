@@ -120,6 +120,8 @@ public class McpPaymentTools {
                 case PAYMENT_HELD -> "결제 화면을 이미 사람에게 넘겼다. 다른 종류로 다시 넘기지 않는다. 사람이 결제 화면을 마칠 때까지 기다린다.";
                 case PAYMENT_SCREEN -> "지금 화면은 주문서다. type 을 payment 로, stage 를 ORDER_SHEET 로 주어 다시 부른다.";
                 case PAYMENT_AUTH -> "지금 화면은 맡긴 구매의 결제 인증 화면이다. type 을 payment 로, stage 를 VERIFY 로 주어 다시 부른다.";
+                case PAYMENT_DIALOG -> "맡긴 구매와 이어진 화면에 사이트의 확인 창이 떠 있어 이 카드로 넘기지 않았다. 사용자에게 창의 글을 알리고 「내 브라우저」 화면에서 "
+                    + "「직접 할게요」 를 누르고 직접 골라 달라고 한다. 답을 받은 뒤 browser_page_read 로 이어 간다.";
                 case OTHER_TURN -> "다른 일이 브라우저를 쓰는 차례라 넘기지 않았다. browser_turn_wait 로 차례를 기다린 뒤 다시 부른다.";
             });
         }
@@ -134,7 +136,8 @@ public class McpPaymentTools {
                 "사람에게 화면을 넘겼다. 사람이 마치고 '다 했어요' 를 누르면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 누르거나 다시 읽지 않는다. "
                     + "사용자에게 대화의 카드에서 화면을 열어 할 일을 마쳐 달라고 한 문장으로 알린다.")));
             case NO_CONVERSATION -> refused(UNATTENDED_SCREEN);
-            case LIMIT -> refused("같은 화면을 이미 두 번 넘겼다. 더 넘기지 않는다. 사용자에게 그 일을 멈췄다고 알린다.");
+            case LIMIT -> refused("같은 화면을 이미 두 번 넘겼다. 더 넘기지 않는다. 사용자에게 그 일을 멈췄다고 알린다. 사이트의 확인 창이 떠 있어 멈췄으면 "
+                + "「내 브라우저」 화면에서 「직접 할게요」 를 누르고 창에 답해 달라고 함께 알린다.");
         };
     }
 

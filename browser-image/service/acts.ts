@@ -567,6 +567,7 @@ export function playwrightDriver(
   engine: string,
   purchaseAssigned = false,
   remaining: () => number = () => STEP_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): ActDriver {
   // 앞 단계가 페이지를 옮기면 격리된 공간이 사라지므로 부를 때마다 새로 만든다
   async function evaluate(expression: string) {
@@ -607,7 +608,7 @@ export function playwrightDriver(
           : "failed";
       // 선택자 엔진이 요소를 돌려주지 않았다면 어느 대조에서 걸렸는지 한 번 더 묻는다. 남은 마감이 있을 때만 묻는다
       const why =
-        remaining() > STEP_MARGIN_MS
+        remaining() > STEP_MARGIN_MS && !signal?.aborted
           ? await evaluate(pageExpression({ ...element, op: "locate" }))
               .then((found) => (found.ok ? "" : String(found.why)))
               .catch(() => "unread")
@@ -627,16 +628,16 @@ export function playwrightDriver(
       ),
     click: (command, timeout) =>
       settle(command, "click", (selector) =>
-        page.locator(selector).click({ timeout }),
+        page.locator(selector).click({ timeout, signal }),
       ),
     focus: (command, timeout) =>
       settle(command, "focus", (selector) =>
-        page.locator(selector).selectText({ timeout }),
+        page.locator(selector).selectText({ timeout, signal }),
       ),
     insert: (text) => page.keyboard.insertText(text),
     command: (command) =>
       evaluate(pageExpression({ ...command, purchaseAssigned })),
     goto: async (url, timeout) =>
-      void (await page.goto(url, { waitUntil: "commit", timeout })),
+      void (await page.goto(url, { waitUntil: "commit", timeout, signal })),
   };
 }
