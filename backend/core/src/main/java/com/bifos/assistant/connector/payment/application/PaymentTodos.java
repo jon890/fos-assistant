@@ -179,7 +179,8 @@ public class PaymentTodos implements PaymentTodoStates {
     private void end(PaymentRoot locked, boolean done, Instant now) {
         flows.revokeRetry(locked);
         PaymentPhase end = done ? PaymentPhase.TODO_DONE : PaymentPhase.STOPPED;
-        flows.seal(locked.first(), locked.flow().withPhase(end).withFollowUp(null), now);
+        PaymentFlow ended = done ? locked.flow().withPhase(end) : locked.flow().stopped(now);
+        flows.seal(locked.first(), ended.withFollowUp(null), now);
         log.info("결제 할 일이 닫혀 묶음을 끝냄 userId={} rootId={} phase={}", locked.first().userId(), locked.first().id(), end);
     }
 
