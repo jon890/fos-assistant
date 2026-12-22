@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch.Result;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Line;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Source;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -125,7 +126,11 @@ class PaymentOrderMatchTest {
         times.put(new Seen(SINCE.truncatedTo(ChronoUnit.MINUTES), null), false);
         times.put(new Seen(null, LocalDate.of(2026, 12, 13)), false);
         times.put(new Seen(null, null), false);
-        times.put(new Seen(SINCE.minusSeconds(60), null), true);
+        // 판매처 시계가 늦을 수 있어 제출한 분보다 5분 앞선 줄까지는 앞뒤를 정하지 못한다
+        times.put(new Seen(SINCE.minus(Duration.ofMinutes(1)), null), false);
+        times.put(new Seen(SINCE.minus(Duration.ofMinutes(5)), null), false);
+        times.put(new Seen(SINCE.minus(Duration.ofMinutes(5)).minusSeconds(1), null), true);
+        times.put(new Seen(SINCE.minus(Duration.ofMinutes(6)), null), true);
         times.put(new Seen(null, LocalDate.of(2026, 12, 11)), true);
 
         amounts.forEach((amount, otherAmount) -> times.forEach((seen, earlier) -> {

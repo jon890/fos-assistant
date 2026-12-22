@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.domain;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -21,6 +22,10 @@ import lombok.NoArgsConstructor;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PaymentOrderMatch {
+
+    /** 판매처 시계가 늦을 수 있어 두는 여유다. 판정 지시문({@code PaymentOrderJudge})이 모르겠다로 두는 5분과 같다. */
+    private static final Duration CLOCK_MARGIN = Duration.ofMinutes(5);
+
 
     public enum Result {
         FOUND,
@@ -129,15 +134,19 @@ public final class PaymentOrderMatch {
     }
 
 
-    /** 줄이 그 시각의 분보다 분명히 앞서는가. 날짜만 보이면 하루 이르게 볼 수 있는 UTC 날짜와 비교해 같은 날을 앞선 것으로 보지 않는다. */
+    /**
+     * 줄이 제출보다 분명히 앞서는가. 판매처가 분까지만 보이거나 시계가 늦을 수 있어 {@link #CLOCK_MARGIN} 안쪽으로 앞선 줄은 앞섰다고 보지 않는다. 날짜만 보이면 하루
+     * 이르게 볼 수 있는 UTC 날짜와 비교해 같은 날을 앞선 것으로 보지 않는다.
+     */
     private static boolean before(PaymentOrderReport.Line line, Instant sentAt) {
         if (sentAt == null) {
             return false;
         }
+        Instant earliest = sentAt.truncatedTo(ChronoUnit.MINUTES).minus(CLOCK_MARGIN);
         if (line.orderedAt() != null) {
-            return line.orderedAt().isBefore(sentAt.truncatedTo(ChronoUnit.MINUTES));
+            return line.orderedAt().isBefore(earliest);
         }
-        return line.orderedOn() != null && line.orderedOn().isBefore(sentAt.atZone(ZoneOffset.UTC).toLocalDate());
+        return line.orderedOn() != null && line.orderedOn().isBefore(earliest.atZone(ZoneOffset.UTC).toLocalDate());
     }
 
 
