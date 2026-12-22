@@ -66,7 +66,7 @@ class SimpleAuthEntryCheckTest {
 
     private void screen(Map<String, Object> element) {
         PageRead read = new PageRead(PageReadStatus.OK, "www.example.com", "로그인", "", false, List.of(element), false, "");
-        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead(TAB, read, null));
+        when(tabs.readLeavingAlerts(eq(7L), any(), any())).thenReturn(new ScreenRead(TAB, read, null));
     }
 
 
@@ -133,7 +133,7 @@ class SimpleAuthEntryCheckTest {
     @Test
     @DisplayName("사람이 「직접 할게요」 로 브라우저를 쥐고 있으면 일반 거절로 바꾸지 않고 그 오류를 그대로 던져 도구가 까닭을 알리게 한다")
     void rethrowsHumanHeld() {
-        when(tabs.read(eq(7L), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
+        when(tabs.readLeavingAlerts(eq(7L), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
 
         assertThatThrownBy(() -> check.check(caller, TAB, "e2")).isInstanceOf(ApiException.class);
     }
@@ -194,13 +194,13 @@ class SimpleAuthEntryCheckTest {
     @DisplayName("지금 화면이 다른 탭이거나 요소가 없거나 플러그인이 맡는 화면이면 받지 않는다")
     void refusesWhenScreenDoesNotMatch() {
         PageRead read = new PageRead(PageReadStatus.OK, "www.example.com", "로그인", "", false, List.of(element("button", "간편인증", Map.of())), false, "");
-        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead("T2", read, null));
+        when(tabs.readLeavingAlerts(eq(7L), any(), any())).thenReturn(new ScreenRead("T2", read, null));
         assertThat(check.check(caller, TAB, "e2").refusal()).isPresent();
 
-        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead(TAB, read, "plugin-a"));
+        when(tabs.readLeavingAlerts(eq(7L), any(), any())).thenReturn(new ScreenRead(TAB, read, "plugin-a"));
         assertThat(check.check(caller, TAB, "e2").refusal()).isPresent();
 
-        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead(TAB, read, null));
+        when(tabs.readLeavingAlerts(eq(7L), any(), any())).thenReturn(new ScreenRead(TAB, read, null));
         assertThat(check.check(caller, TAB, "e9").refusal()).isPresent();
     }
 }

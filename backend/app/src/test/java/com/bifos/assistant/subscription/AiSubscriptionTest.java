@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
@@ -45,6 +46,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -262,6 +264,22 @@ class AiSubscriptionTest {
 
         assertThat(store.read(userId).items()).hasSize(1);
         assertThat(store.read(userId).find(PROVIDER).orElseThrow().revision()).isNotEqualTo(first);
+    }
+
+
+    @Test
+    @DisplayName("거절됨 토큰은 쓸 수 있는 항목이면서 거절됨으로 읽히고, 다시 넣으면 거절됨이 풀린다")
+    void readsRejectedCredential() throws Exception {
+        assertThat(save(TOKEN).getStatus()).isEqualTo(200);
+        assertThat(personalCredentials.rejectedOrExpired(userId, PROVIDER, OptionalInt.empty())).isFalse();
+
+        String revision = store.read(userId).find(PROVIDER).orElseThrow().revision();
+        store.markRejected(userId, PROVIDER, revision, "거절", NoticeBody.sentence("거절됐어요.", "거절됐어."));
+
+        assertThat(personalCredentials.rejectedOrExpired(userId, PROVIDER, OptionalInt.empty())).isTrue();
+        assertThat(personalCredentials.usable(userId, PROVIDER)).isTrue();
+        assertThat(save(TOKEN + "2").getStatus()).isEqualTo(200);
+        assertThat(personalCredentials.rejectedOrExpired(userId, PROVIDER, OptionalInt.empty())).isFalse();
     }
 
 

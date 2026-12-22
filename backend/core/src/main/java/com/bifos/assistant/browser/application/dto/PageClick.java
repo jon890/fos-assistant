@@ -1,11 +1,20 @@
 package com.bifos.assistant.browser.application.dto;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+
 /**
  * 쓰기가 아닌 누르기 하나의 결과다(docs/features/browser/profile-browser-sync/design.md 의 「두 번째 PR 쓰기 판정과 승인 없는 동작」).
  *
  * @param site 그 탭 주소의 호스트. 탭을 찾지 못했으면 빈 글이다
+ * @param dialogs 누르는 동안 만난 창. 글은 사이트가 쓴 것이다
+ * @param acted 서비스가 그 단계를 시작했는가. 닫지 않은 창 때문에 멈췄으면 눌렸을 수 있다
  */
-public record PageClick(Status status, String site) {
+public record PageClick(Status status, String site, PageDialogs dialogs, boolean acted) {
+
+    public PageClick(Status status, String site) {
+        this(status, site, PageDialogs.NONE, false);
+    }
+
 
     /** 누른 결과다. {@link #CLICKED} 밖은 누르지 않았다. */
     public enum Status {
