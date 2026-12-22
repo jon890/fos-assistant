@@ -240,8 +240,8 @@ function trackFailure(
   codes: string[],
   errored: boolean,
 ): void {
-  const failed = codes.some(
-    (code) => code === "FAILED" || code === "RUN_FAILED",
+  const failed = codes.some((code) =>
+    ["FAILED", "RUN_FAILED", "HERMES_RUN_FAILED"].includes(code),
   );
   streak.count = errored && failed ? streak.count + 1 : 0;
   if (codes.includes("PROVIDER_BLOCKED"))
@@ -557,9 +557,7 @@ async function runHuman(
             code?: string;
           };
           if (code && RUN_ERROR_CODES.has(code))
-            throw new ExecutionFailed(
-              code === "HERMES_RUN_FAILED" ? "FAILED" : code,
-            );
+            throw new ExecutionFailed(code);
           throw new RegressError(`글을 보내지 못했다: HTTP ${response.status}`);
         }
         conversationId = ((await response.json()) as { conversationId: string })

@@ -480,6 +480,17 @@ test("제공자 계정이 모두 막히면 한 번만에, FAILED 는 연이어 �
   );
   assert.match(blocked.stop!, /PROVIDER_BLOCKED/);
 
+  const runtime = newStreak();
+  addEval(
+    new Map(),
+    "chat",
+    {
+      items: ["q1", "q2", "q3"].map((q) => erroredItem(q, "HERMES_RUN_FAILED")),
+    },
+    runtime,
+  );
+  assert.match(runtime.stop!, /연이어 실패해 멈췄다/);
+
   const streak = newStreak();
   const run = (...items: ReturnType<typeof item>[]) =>
     addEval(new Map(), "chat", { items }, streak);
