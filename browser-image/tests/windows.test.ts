@@ -195,6 +195,20 @@ test("창 목록은 임시 탭을 빼고 모든 창과 그 창을 연 창을 돌
 
 const hash = (url: string) => createHash("sha256").update(url).digest("hex");
 
+test("주소 지문 목록이 없거나 배열이면 요청을 거절하고 창을 닫지 않는다", async () => {
+  const { service, calls } = fakeWindows();
+  const signal = new AbortController().signal;
+  for (const body of [
+    { tabIds: ["child"] },
+    { tabIds: ["child"], urlHashes: [] },
+  ]) {
+    await assert.rejects(service.run("screen.close", body, "tool", signal), {
+      code: "internal",
+    });
+    assert.deepEqual(calls, []);
+  }
+});
+
 test("주소가 바뀐 창과 로그인 전용 창, 마지막 창은 닫지 않는다", async () => {
   const { service, pages, calls } = fakeWindows();
   const close = (id: string, url: string) =>

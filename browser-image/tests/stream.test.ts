@@ -49,6 +49,13 @@ test("공용 견본의 허용 키와 입력별 경곗값을 검사하고 임의 
   ])
     assert.throws(() => request(m));
 });
+test("기존 서버가 빈 중계 탭 목록을 보내도 화면 열기와 탭 갱신을 받는다", () => {
+  assert.equal(
+    request({ type: "open", deadlineMs: 60000, pluginTabs: [] }).type,
+    "open",
+  );
+  assert.equal(request({ type: "tabs", pluginTabs: [] }).type, "tabs");
+});
 test("공용 서명과 양방향 봉인 견본을 바이트 단위로 대조한다", () => {
   assert.equal(
     signRequest(authKey(key), sample.request),

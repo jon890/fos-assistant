@@ -173,7 +173,7 @@ try {
       "끊은 주소에 요청이 갔다: " + blocked,
     );
 
-  // 새 창: 누른 뒤 연 창은 닫고, 장치를 켜기 전에 그 창이 열어 둔 창은 그대로 둔다
+  // 누른 뒤 열린 새 창은 닫고 기존 창은 그대로 둔다
   const pages = async () =>
     (await (await fetch(internalCdp + "/json/list")).json()).filter(
       (each) => each.type === "page",
