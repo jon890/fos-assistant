@@ -427,6 +427,9 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         if (sent.rows() != null) {
             target.put("rows", sent.rows());
         }
+        if (sent.expanded() != null) {
+            target.put("expanded", sent.expanded());
+        }
         if (sent.clickMatch() != null) {
             target.put("clickMatch", Map.of("key", sent.clickMatch().key(), "names", sent.clickMatch().names()));
         }

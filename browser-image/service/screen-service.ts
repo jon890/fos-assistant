@@ -453,6 +453,7 @@ export class ScreenService {
                 session,
                 selected.engine,
                 delegated === true && body.purchaseAssigned === true,
+                remaining,
               ),
               () => signal.aborted,
             );

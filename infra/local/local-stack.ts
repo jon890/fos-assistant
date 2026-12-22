@@ -8,17 +8,18 @@
 //   node infra/local/local-stack.ts reset-db        # Control Plane DB 와 그것이 만든 profile 만 비우고 다시 띄운다. Codex 로그인은 남는다
 //   node infra/local/local-stack.ts status
 //   node infra/local/local-stack.ts logs <서비스> [--follow]
-//   node infra/local/local-stack.ts login codex     # Hermes root 에 Codex(ChatGPT) 계정을 기기 코드로 연결한다
+//   node infra/local/local-stack.ts login codex|grok # Hermes root 에 공용 모델 계정을 기기 코드로 연결한다
 //   node infra/local/local-stack.ts compose <인자...> # 같은 env 파일로 docker compose 를 그대로 부른다
 //   node infra/local/local-stack.ts --slot <이름> remove # 기본 슬롯이 아닌 슬롯을 내리고 그 데이터와 번호를 지운다
 //   node infra/local/local-stack.ts langfuse up|down|status  # 로컬 Langfuse 를 켜고 끈다. 켜면 모든 에이전트 profile 의 모델 호출이 거기 남는다
 //
 // 어느 명령이든 `--slot <이름>` 을 주면 그 슬롯의 스택을 다룬다. 없으면 기본 슬롯이다. 슬롯은 README 의 "슬롯" 이 갖는다.
 // 비밀값은 출력하지 않는다. 사용자 파일은 칸이 있는지만 보고, 만든 비밀값은 데이터 자리의 mode 600 파일에 둔다.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync,
+  closeSync,
   copyFileSync,
   cpSync,
   existsSync,
@@ -26,6 +27,7 @@ import {
   statSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readlinkSync,
   readdirSync,
@@ -61,13 +63,13 @@ import {
   missingFields,
   missingMessage,
   parseEnvFile,
+  resolveSlot,
   withoutSlotArgument,
 } from "./config.ts";
 import { readQualityBundles } from "./quality-bundles.ts";
 import {
   LocalApiError,
   adminToken,
-  call,
   ensureBrowserGateway,
   restoreSandboxDefaults,
 } from "./api.ts";
@@ -86,6 +88,21 @@ import {
   withLangfuseEnabled,
   withLangfuseInTemplate,
 } from "./langfuse.ts";
+import {
+  LOCAL_PROVIDERS,
+  describeRoute,
+  readStates,
+  routeStatus,
+  stopWatch,
+  syncRoute,
+  usesSubscription,
+  watchAlive,
+  watchRoute,
+  type ConfigChange,
+  type RouteOptions,
+  type RoutePaths,
+} from "./provider-route.ts";
+import { SUBSCRIPTION } from "./personal-subscription.ts";
 
 const LOCAL_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(LOCAL_DIR, "../..");
@@ -533,7 +550,7 @@ function addLangfuseToBundle(target: string): void {
  * 처음 만드는 Hermes root 설정이다. 운영처럼 공용 모델은 Codex(openai-codex)이고 root plugin 은 대시보드 plugin 이다.
  * 기본 모델은 Codex 로그인 뒤 관리자 모델 화면이나 `hermes model` 로 바꾼다.
  */
-const ROOT_MODEL = "model:\n  provider: openai-codex\n  default: gpt-6.2-sol\n";
+const ROOT_MODEL = `model:\n  provider: ${LOCAL_PROVIDERS[0].provider}\n  default: ${LOCAL_PROVIDERS[0].model}\n`;
 const ROOT_CONFIG = `${ROOT_MODEL}fallback_providers: []\nplugins:\n  enabled:\n    - dashboard-profile-api\n`;
 
 /**
@@ -1216,7 +1233,8 @@ async function up(args: string[]): Promise<void> {
     }
   }
   if (services.length === 0 || services.includes("backend"))
-    await prepareModelTiers();
+    await prepareModelRoute();
+  else await ensureModelRoute();
   if (services.length === 0) await restoreExistingSandboxDefaults();
 }
 
@@ -1252,80 +1270,200 @@ async function restoreExistingSandboxDefaults(): Promise<void> {
   }
 }
 
-/** 빈 DB 에 채우는 그룹 모델 단계표다. 운영 기본과 같은 Codex 모델 하나를 추론 강도만 달리해 세 칸에 둔다. */
+/** 빈 DB 에 채우는 그룹 모델 단계표다. 로컬 기본 모델 하나를 추론 강도만 달리해 세 칸에 둔다. */
 export const LOCAL_MODEL_TIERS = {
   tiers: [
-    {
-      tier: "INSTANT",
-      provider: "openai-codex",
-      model: "gpt-6.2-sol",
-      reasoningEffort: "low",
-    },
-    {
-      tier: "MEDIUM",
-      provider: "openai-codex",
-      model: "gpt-6.2-sol",
-      reasoningEffort: "medium",
-    },
-    {
-      tier: "HIGH",
-      provider: "openai-codex",
-      model: "gpt-6.2-sol",
-      reasoningEffort: "high",
-    },
+    ...(["INSTANT", "MEDIUM", "HIGH"] as const).map((tier, index) => ({
+      tier,
+      provider: LOCAL_PROVIDERS[0].provider,
+      model: LOCAL_PROVIDERS[0].model,
+      reasoningEffort: ["low", "medium", "high"][index],
+    })),
     { tier: "EXTRA_HIGH" },
     { tier: "PRO" },
   ],
   defaultTier: "MEDIUM",
 };
 
+/** 감시 프로세스를 띄우는 안쪽 명령 이름이다. 사람이 부르지 않는다. */
+const ROUTE_WATCH = "route-watch";
+
+/** 모델 전환이 보는 자리다. 로그인 파일은 공용 폴더의 것이고, 이 슬롯만의 파일을 쓰는 슬롯은 그 파일이다. */
+function routePaths(): RoutePaths {
+  const own = join(PATHS.hermesHome, "auth.json");
+  const ownFile = lstatSync(own, { throwIfNoEntry: false })?.isFile();
+  return {
+    auth: ownFile ? own : join(CODEX_AUTH_ROOT, "auth.json"),
+    hermesHome: PATHS.hermesHome,
+    sourceHome: dataPaths(resolveSlot(undefined).dataRoot).hermesHome,
+    run: PATHS.run,
+  };
+}
+
+/** Hermes 컨테이너 안에서 대시보드 plugin 의 토큰 경로를 부르는 Python 이다. 본문은 표준 입력, 서비스 토큰은 컨테이너의 환경에서 읽는다. */
+const JUDGE_REQUEST = `
+import json, os, sys, urllib.error, urllib.request
+call = json.load(sys.stdin)
+request = urllib.request.Request(
+    "http://localhost:" + os.environ["HERMES_DASHBOARD_PORT"] + "/api/model-provider-credentials",
+    data=json.dumps(call["body"]).encode(), method=call["method"],
+    headers={"Content-Type": "application/json",
+             "Authorization": "Bearer " + os.environ["HERMES_DASHBOARD_PROFILE_API_SECRET"]})
+try:
+    answer = json.load(urllib.request.urlopen(request, timeout=30))
+except urllib.error.HTTPError as error:
+    sys.exit("HTTP %d" % error.code)
+if answer.get("refused"):
+    sys.exit(str(answer.get("reason")))
+`;
+
 /**
- * 그룹 모델 단계표가 비었으면 로컬 기본값으로 채운다. 운영은 관리자 「모델」 화면에서 채우는 값이다.
- * 비어 있으면 Control Plane 이 실행에 모델을 보내지 않아 profile 기본 모델로만 돈다. 이미 채운 표는 건드리지 않는다.
- * 실패해도 띄우기는 끝난 것으로 두고 고칠 길만 알린다. Codex 로그인 전이면 그룹 모델 목록이 비어 저장이 거절된다.
+ * Hermes 설정 파일들을 컨테이너 안에서 바꾸는 Python 이다. 파일의 권한은 그대로 둔다.
+ * 맥에서 이름을 바꿔 쓰면 컨테이너가 그 파일을 길게는 1초 동안 보지 못한다(2026-12-20 실측). 그 틈에 도는 실행과
+ * 대시보드는 설정이 없는 것으로 본다. 컨테이너 안에서 바꾸면 그 틈이 사실상 없다.
  */
-async function prepareModelTiers(): Promise<void> {
-  const loginHint =
-    "Codex 계정을 연결한 뒤(node infra/local/local-stack.ts login codex) up 을 다시 돌리면 채운다";
+export const CONFIG_WRITE = `
+import json, os, sys
+call = json.load(sys.stdin)
+changed = []
+for name, change in call["files"].items():
+    path = os.path.join(call["root"], name)
+    draft = path + ".route"
+    with open(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as file:
+        file.write(change["to"].encode())
+    os.chmod(draft, os.stat(path).st_mode & 0o777)
+    with open(path, "rb") as file:
+        same = file.read() == change["from"].encode()
+    if same:
+        os.replace(draft, path)
+    else:
+        os.remove(draft)
+        changed.append(name)
+if changed:
+    sys.exit("맞추는 사이 바뀐 설정이 있어 다음 주기에 다시 한다: " + ", ".join(changed))
+`;
+
+/** Hermes 컨테이너 안에서 파일 주인의 계정으로 Python 을 돌린다. 입력은 표준 입력으로만 넘기고, 실패하면 오류의 마지막 줄만 알린다. */
+function hermesPython(what: string, script: string, input: unknown): void {
+  const user = `${process.getuid?.() ?? 501}:${process.getgid?.() ?? 20}`;
+  const result = spawnSync(
+    "docker",
+    [
+      "exec",
+      "-i",
+      "-u",
+      user,
+      `${CONTAINER_PREFIX}hermes`,
+      "/opt/hermes/.venv/bin/python",
+      "-c",
+      script,
+    ],
+    { input: JSON.stringify(input), encoding: "utf-8" },
+  );
+  if (result.status !== 0)
+    throw new StackError(
+      `${what} (${(result.stderr ?? "").trim().split("\n").at(-1)})`,
+    );
+}
+
+/** 모델 전환이 슬롯의 Hermes 에 쓰는 길이다. */
+export const ROUTE_WRITERS = {
+  judge: (method: "PUT" | "DELETE", body: Record<string, string>) =>
+    hermesPython("판정 profile 의 구독 토큰을 맞추지 못했다", JUDGE_REQUEST, {
+      method,
+      body,
+    }),
+  writeConfigs: (files: Record<string, ConfigChange>) =>
+    hermesPython("Hermes 기본 모델을 바꾸지 못했다", CONFIG_WRITE, {
+      root: "/opt/data",
+      files,
+    }),
+};
+
+const ROUTE_OPTIONS: RouteOptions = {
+  defaults: LOCAL_MODEL_TIERS,
+  ...ROUTE_WRITERS,
+};
+
+/**
+ * 모델 전환을 한 번 맞춘다. 멈추는 중인 감시와 up 이 함께 돌면 늦게 쓴 쪽이 원래 모델의 기록을 지운다(2026-12-20 실측).
+ * 그래서 슬롯마다 한 번에 하나만 한다.
+ */
+async function syncModelRoute(
+  paths: RoutePaths,
+  write: (message: string) => void,
+  share = false,
+): Promise<void> {
+  const release = acquireLock(
+    "모델 provider 맞추기",
+    join(paths.run, "provider-route.lock"),
+  );
   try {
-    const token = adminToken();
-    const current = await call(token, "GET", "/admin/model-tiers");
-    if (!current.ok) {
-      log(
-        `그룹 모델 단계표를 읽지 못했다: HTTP ${current.status}. ${loginHint}`,
-      );
-      return;
-    }
-    const view = (await current.json()) as {
-      tiers: { provider: string | null }[];
-      groupDefaultTier: string | null;
-    };
-    if (view.groupDefaultTier !== null || view.tiers.some((t) => t.provider)) {
-      log("그룹 모델 단계표가 이미 있어 그대로 둔다");
-      return;
-    }
-    const saved = await call(
-      token,
-      "PUT",
-      "/chat/model-tiers/group",
-      LOCAL_MODEL_TIERS,
-    );
-    if (saved.status !== 204) {
-      log(
-        `그룹 모델 단계표를 채우지 못했다: HTTP ${saved.status}. ${loginHint}`,
-      );
-      return;
-    }
-    log(
-      "빈 그룹 모델 단계표를 로컬 기본값(openai-codex/gpt-6.2-sol, 기본 칸 Medium)으로 채웠다",
-    );
-  } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    log(`그룹 모델 단계표를 채우지 못했다: ${error.message}. ${loginHint}`);
+    await syncRoute(paths, write, { ...ROUTE_OPTIONS, share });
+  } finally {
+    release();
   }
 }
 
+/** 한도 기록을 보는 감시를 이 명령과 따로 도는 프로세스로 띄운다. 먼저 돌던 감시는 표식이 바뀐 것을 보고 끝난다. */
+function startRouteWatch(): void {
+  const out = openSync(join(PATHS.logs, "provider-route.log"), "a");
+  spawn(
+    process.execPath,
+    [fileURLToPath(import.meta.url), "--slot", SLOT.name, ROUTE_WATCH],
+    // 워크트리를 지워도 도는 프로세스가 그 폴더를 붙잡지 않게 한다
+    { cwd: "/", detached: true, stdio: ["ignore", out, out] },
+  ).unref();
+  closeSync(out);
+}
+
+/**
+ * 그룹 모델 단계표가 비었으면 로컬 기본값으로 채우고, 한도에 걸린 provider 를 바꾼 뒤 감시를 띄운다.
+ * 단계표가 비면 Control Plane 이 실행에 모델을 보내지 않아 profile 기본 모델로만 돈다.
+ * 실패해도 띄우기는 끝난 것으로 두고 까닭만 알린다. 쓸 수 있는 계정이 아직 없으면 로그인하거나 한도가 풀린 뒤 감시가 채운다.
+ */
+async function prepareModelRoute(): Promise<void> {
+  stopWatch(routePaths());
+  try {
+    await syncModelRoute(routePaths(), log);
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    log(
+      `모델 단계표를 맞추지 못했다: ${error.message}. 모델 provider: ${describeRoute(readStates(routePaths()))}`,
+    );
+  }
+  startRouteWatch();
+}
+
+/** 감시가 멈춰 있으면(맥을 다시 켠 뒤 등) 한 번 맞추고 다시 띄운다. 회귀 실행기도 돌기 전에 부른다. */
+export async function ensureModelRoute(): Promise<void> {
+  if (!watchAlive(routePaths())) await prepareModelRoute();
+}
+
+/**
+ * 새로 만든 평가 사용자에게 구독 토큰을 바로 넣는다. 감시를 기다리면 첫 평가가 토큰 없이 Claude 로 가서 실패한다.
+ * 평가를 Claude 로 고정했으면 공용 계정이 남아 있어도 넣는다. 공용 기본 모델은 바꾸지 않는다.
+ * 둘 다 아니면 아무것도 하지 않아, 새 profile 이 곧바로 도는지 보는 시나리오를 늦추지 않는다.
+ */
+export async function shareWithEvaluationUser(
+  pinnedProvider?: string,
+): Promise<void> {
+  const pinned = pinnedProvider === SUBSCRIPTION.provider;
+  if (pinned || usesSubscription(readStates(routePaths())))
+    await syncModelRoute(routePaths(), log, pinned);
+}
+
+/** 고정한 모델의 provider 를 지금 쓸 수 없으면 그 까닭을 돌려준다. 이 스택이 모르는 provider 는 판단하지 않는다. */
+export function pinnedModelProblem(
+  provider: string | undefined,
+): string | undefined {
+  const states = readStates(routePaths());
+  const state = provider === undefined ? undefined : states.get(provider);
+  return state && state.kind !== "ready" ? describeRoute(states) : undefined;
+}
+
 function down(): void {
+  stopWatch(routePaths());
   if (existsSync(COMPOSE_ENV))
     longRun("compose-down", "docker", composeArgs(["down"]));
   if (existsSync(LANGFUSE.composeEnv))
@@ -1343,6 +1481,7 @@ function removeSlot(): void {
     throw new StackError(
       "기본 슬롯은 remove 로 지우지 않는다. down 이나 reset-db 를 쓴다",
     );
+  stopWatch(routePaths());
   if (existsSync(COMPOSE_ENV))
     longRun("compose-down", "docker", composeArgs(["down", "--volumes"]));
   removeBrowsers();
@@ -1390,6 +1529,7 @@ function removeSandboxes(): void {
 async function resetDb(): Promise<void> {
   if (!existsSync(COMPOSE_ENV))
     throw new StackError("스택을 한 번도 띄우지 않았다. up 을 먼저 돌린다");
+  stopWatch(routePaths());
   longRun(
     "reset-stop",
     "docker",
@@ -1449,6 +1589,11 @@ async function status(): Promise<number> {
     { signal: AbortSignal.timeout(5_000) },
   ).catch(() => null);
   console.log(`Control Plane: ${response?.ok ? "응답함" : "응답 없음"}`);
+  for (const line of routeStatus(routePaths())) console.log(line);
+  if (response?.ok && !watchAlive(routePaths()))
+    console.log(
+      "모델 provider 감시가 돌지 않아 한도에 걸려도 바꾸지 못한다. up 이나 회귀 실행이 다시 띄운다",
+    );
   if (hermesHealth() === "unhealthy")
     console.log(
       "Hermes 가 unhealthy 다. 로그에 control listener unavailable 이 있으면 남은 gateway.sock 때문이다. up hermes 가 Hermes 를 멈추고 소켓을 지운 뒤 다시 띄운다",
@@ -1472,8 +1617,13 @@ function logs(target: string | undefined, follow: boolean): void {
   );
 }
 
-/** 운영과 같이 Codex 계정을 Hermes root 의 공용 provider(openai-codex)로 연결한다. 기기 코드를 사람이 브라우저에서 넣는다. */
-function loginCodex(): void {
+/** 공용 모델 계정을 Hermes root 에 연결한다. 기기 코드를 사람이 브라우저에서 넣는다. 로그인은 모든 슬롯이 함께 쓴다. */
+function loginProvider(name: string | undefined): void {
+  const target = LOCAL_PROVIDERS.find((it) => it.login && it.login === name);
+  if (!target)
+    throw new StackError(
+      `login 뒤에는 ${LOCAL_PROVIDERS.flatMap((it) => it.login ?? []).join(", ")} 가운데 하나를 준다`,
+    );
   const user = `${process.getuid?.() ?? 501}:${process.getgid?.() ?? 20}`;
   const result = spawnSync(
     "docker",
@@ -1488,11 +1638,12 @@ function loginCodex(): void {
       "hermes",
       "auth",
       "add",
-      "openai-codex",
+      target.provider,
     ],
     { stdio: "inherit" },
   );
-  if (result.status !== 0) throw new StackError("Codex 연결이 끝나지 않았다");
+  if (result.status !== 0)
+    throw new StackError(`${target.label} 연결이 끝나지 않았다`);
 }
 
 // ---------- Langfuse ----------
@@ -1721,7 +1872,7 @@ async function langfuse(action: string | undefined): Promise<number> {
   }
 }
 
-const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps]|down|reset-db|status|logs <서비스> [--follow]|login codex|compose <인자...>|remove|langfuse up|down|status>
+const USAGE = `사용법: node infra/local/local-stack.ts [--slot <이름>] <up [서비스...] [--no-deps]|down|reset-db|status|logs <서비스> [--follow]|login codex/grok|compose <인자...>|remove|langfuse up|down|status>
 슬롯: ${SLOT.name} (없으면 기본 슬롯. FOS_LOCAL_SLOT 으로도 준다. langfuse 는 기본 슬롯만 쓴다)
 서비스: ${SERVICES.join(", ")}
 사용자 파일: ${USER_ENV_FILE} (FOS_LOCAL_ENV 로 바꾼다)
@@ -1745,9 +1896,12 @@ async function main(argv: string[]): Promise<number> {
       logs(rest[0], rest.includes("--follow"));
       return 0;
     case "login":
-      if (rest[0] !== "codex")
-        throw new StackError("지금은 login codex 만 있다");
-      loginCodex();
+      loginProvider(rest[0]);
+      return 0;
+    case ROUTE_WATCH:
+      await watchRoute(routePaths(), log, (paths, write) =>
+        syncModelRoute(paths, write),
+      );
       return 0;
     case "remove":
       removeSlot();

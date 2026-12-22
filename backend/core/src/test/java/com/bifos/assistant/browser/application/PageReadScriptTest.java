@@ -59,6 +59,24 @@ class PageReadScriptTest {
 
 
     @Test
+    @DisplayName("펼치기 표시는 단추와 링크의 true, false 값만 옮기고, 조작 대상에는 담지만 모델에게 주는 요소 목록에는 넣지 않는다")
+    void keepsExpandedForTargetOnly() {
+        PageRead read = PageReadScript.parse(JSON.readTree("""
+            {"result":{"value":{"url":"https://a.example.com/","text":"","elements":[
+            {"ref":"e1","kind":"link","label":"맛","href":"https://a.example.com/#","expanded":"false"},
+            {"ref":"e2","kind":"link","label":"맛","href":"https://a.example.com/#","expanded":"yes"},
+            {"ref":"e3","kind":"input","label":"수량","expanded":"false"}]}}}
+            """), "a.example.com");
+
+        assertThat(read.target("e1").orElseThrow().expanded()).isEqualTo("false");
+        assertThat(read.target("e2").orElseThrow().expanded()).isNull();
+        assertThat(read.target("e3").orElseThrow().expanded()).isNull();
+        assertThat(read.modelElements()).noneMatch(row -> row.containsKey("expanded"));
+        assertThat(read.shoppingModelElements()).noneMatch(row -> row.containsKey("expanded"));
+    }
+
+
+    @Test
     @DisplayName("쓰기가 아닌 누르기 표시와 켜짐 상태, 고르기 칸을 옮기고, 막는 링크와 사람 몫 요소에는 쓰기가 아닌 누르기를 붙이지 않는다")
     void movesFreeClickAndStates() {
         String options = "[" + "\"o\",".repeat(PageReadScript.MAX_OPTIONS + 10) + "\"o\"]";
