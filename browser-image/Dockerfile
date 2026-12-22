@@ -4,7 +4,7 @@
 # 결정과 근거는 docs/adr/ADR-20261207-browser-image-headful.md 가 갖는다.
 # 시작 스크립트와 브라우저 서비스는 TypeScript 이고 node 가 타입 제거로 바로 실행한다. node 버전은 저장소의 .tool-versions 와 같다.
 # node 이미지를 기반으로 쓰지 않고 실행 파일만 복사한다. 그 이미지의 npm 과 UID 1000 의 node 사용자를 들이지 않으려는 것이다.
-FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS node
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node
 
 WORKDIR /build
 COPY package.json package-lock.json ./
