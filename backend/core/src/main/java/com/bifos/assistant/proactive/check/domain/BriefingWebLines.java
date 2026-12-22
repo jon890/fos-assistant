@@ -28,7 +28,7 @@ public final class BriefingWebLines {
 
     public static String loginLine(Service service, Login login, String note) {
         String text = note == null || AnswerBlocks.trim(note).isEmpty() ? LOGIN_NOTE : note;
-        return "<item emoji=\"🔑\" note=\"" + AnswerBlocks.escape(limited(text, AnswerBlocks.MAX_NOTE)) + "\" resume=\"" + login.resumeId()
+        return "<item emoji=\"🔑\" note=\"" + AnswerBlocks.escape(text) + "\" resume=\"" + login.resumeId()
             + "\">" + label(service) + "</item>";
     }
 
