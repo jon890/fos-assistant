@@ -47,4 +47,38 @@ class ProactiveCheckInstructionsTest {
     void suggestRulesCarryGrounding() {
         assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES).contains("evidence", "why", "offer", "readIds", "readFrom", "skipped");
     }
+
+
+    @Test
+    @DisplayName("제안 지시는 연결된 서비스를 직접 읽게 하고, 연결 도구가 없는 주문은 작업 지식 뒤 브라우저로 읽게 한다. 메일과 주문을 맡기라고 시키지 않는다")
+    void suggestRulesReadConnectedServicesDirectly() {
+        String rules = ProactiveCheckInstructions.TASK_SUGGEST_RULES;
+
+        assertThat(rules).contains("연결 도구를 직접 불러 읽는다", "작업 지식을 먼저 읽고 브라우저 읽기(browser_page_open, browser_page_read)");
+        assertThat(rules).doesNotContain("메일과 쇼핑 주문은 이번에 맡길 수 있는 에이전트에", "메일과 주문 읽기를 맡길 때");
+    }
+
+
+    @Test
+    @DisplayName("제안 지시는 「맡길 수 있는 에이전트」 구역의 에이전트에게만 맡기게 하고, 구역이 없으면 직접 읽게 한다")
+    void suggestRulesDelegateOnlyToListedAgents() {
+        assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES)
+            .contains("「맡길 수 있는 에이전트」 구역에 있는 에이전트에게만", "그 구역이 없으면 맡기지 않고 직접 읽는다");
+    }
+
+
+    @Test
+    @DisplayName("제안 지시는 직접 읽은 것에 번호를 지어내지 않고 빈 배열로 두게 하며, 못 읽은 서비스는 skipped 에 적고 로그인 카드를 부르지 않게 한다")
+    void suggestRulesDoNotInventReadIds() {
+        assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES)
+            .contains("적을 번호가 없으니 지어내지 않고", "직접 읽다 막혔으면 그 서비스를 알 수 있는 짧은 한 줄", "browser_login_needed 는 부르지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("제안 지시에는 특정 서비스나 사이트 이름을 조건으로 적지 않는다")
+    void suggestRulesNameNoService() {
+        assertThat(ProactiveCheckInstructions.TASK_SUGGEST_RULES.toLowerCase())
+            .doesNotContain("gmail", "naver", "네이버", "coupang", "쿠팡", "kakao", "카카오");
+    }
 }
