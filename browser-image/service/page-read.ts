@@ -550,7 +550,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
               ),
           ),
       ));
-  // 보이는 글 말고도 사람과 보조 기술이 읽는 이름을 모두 모은다
+  // 보이는 글 말고도 사람과 보조 기술이 읽는 이름을 모두 모은다. 이어 붙이면 경계에서 없던 낱말이 생겨 하나씩 둔다
   const namesOf = (el) =>
     [
       el,
@@ -559,14 +559,12 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         .split(/\s+/)
         .map((id) => id && document.getElementById(id))
         .filter(Boolean),
-    ].map((node) =>
-      [
-        node.textContent,
-        node.getAttribute("alt"),
-        node.getAttribute("aria-label"),
-        node.getAttribute("title"),
-      ].join(" "),
-    );
+    ].flatMap((node) => [
+      node.textContent || "",
+      node.getAttribute("alt") || "",
+      node.getAttribute("aria-label") || "",
+      node.getAttribute("title") || "",
+    ]);
   const CONTROLS =
     "a[href],button,label,summary,input,select,textarea,form,[role=button],[role=link]";
   const expanderOf = (el, kind, row) => {
@@ -591,14 +589,15 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       el.querySelector(CONTROLS)
     )
       return null;
-    const names = [row.label, ...namesOf(el)].join(" ");
     if (
-      [names, names.replace(/\s/g, "")].some(
-        (name) =>
-          reserved.test(name) ||
-          PURCHASE_HINT.test(name) ||
-          IRREVERSIBLE.test(name),
-      )
+      [row.label, ...namesOf(el)]
+        .flatMap((name) => [name, name.replace(/\s/g, "")])
+        .some(
+          (name) =>
+            reserved.test(name) ||
+            PURCHASE_HINT.test(name) ||
+            IRREVERSIBLE.test(name),
+        )
     )
       return null;
     if (

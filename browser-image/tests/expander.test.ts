@@ -132,7 +132,7 @@ const GUARDED: [string, string][] = [
   ],
   ["결제 수단 제목", `<h2>결제 수단</h2>${option("top")}`],
   ["주문/결제 제목", `<h1>주문/결제</h1>${option("top")}`],
-  ...["결제하기 29,900원", "총 29,900원 결제", "주문하기"].map(
+  ...["결제하기 29,900원", "총 29,900원 결제", "₩29,900 결제", "주문하기"].map(
     (name): [string, string] => [
       `${name} 단추가 있는 화면`,
       `<button type="button">${name}</button>${option("top")}`,
@@ -479,6 +479,16 @@ test(
         assert.equal(await marked(true), 1);
       },
     );
+
+    for (const label of ["수건 10매", "도매", "거제"])
+      await t.test(
+        `이름을 이어 붙여야만 낱말이 생기는 옵션에는 값이 붙는다: ${label}`,
+        async () => {
+          await open(`<a ${TOGGLE} title="${label}">${label}</a>`);
+          assert.equal(await marked(false), 1);
+          assert.equal(await marked(true), 1);
+        },
+      );
 
     for (const [name, main] of GUARDED)
       await t.test(
