@@ -2,7 +2,7 @@
 
 외부 글은 신뢰하지 않는 Markdown으로 그린다.
 
-검사: [리뷰](../../AGENTS.md)
+검사: [리뷰](../../docs/code-review.md)
 
 ## 까닭
 
