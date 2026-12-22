@@ -8,8 +8,11 @@ import * as accessRevoked from "../../src/lib/access-revoked.ts";
 import * as controlPlaneContract from "../../src/lib/control-plane-contract.ts";
 import * as controlPlaneLog from "../../packages/shared/src/lib/control-plane-log.ts";
 import * as controlPlaneResult from "../../packages/shared/src/lib/control-plane-result.ts";
+import { decodeJwt } from "../../node_modules/jose/dist/webapi/index.js";
+import { crossSecondOnEveryRead } from "./clock.ts";
 
 type ControlPlane = {
+  mintToken: (email: string, name: string) => Promise<string>;
   isSignInAllowed: (email: string) => Promise<boolean>;
   callControlPlane: (path: string, init?: object) => Promise<unknown>;
   requestControlPlane: (path: string) => Promise<unknown>;
@@ -165,6 +168,23 @@ test("공용 작업 지식 저장이 충돌하면 계약 경로로 요청하고 
   assert.equal(calls[0].init?.method, "PATCH");
   assert.equal(result.ok && result.response.status, 409);
   assert.deepEqual(result.ok && (await result.response.json()), conflict);
+});
+
+test("사용자 토큰과 로그인 판정 토큰은 발급 도중 초가 넘어가도 유효 시간이 120초다", async (t) => {
+  const { calls } = stubFetch(t, async () => Response.json({ allowed: true }));
+  const controlPlane = await loadControlPlane(ENV);
+  crossSecondOnEveryRead(t);
+
+  const userToken = await controlPlane.mintToken("user@example.com", "사용자");
+  await controlPlane.isSignInAllowed("user@example.com");
+
+  const signInToken = new Headers(calls[0].init?.headers)
+    .get("Authorization")!
+    .slice(7);
+  for (const token of [userToken, signInToken]) {
+    const { iat, exp } = decodeJwt(token);
+    assert.equal(exp! - iat!, 120);
+  }
 });
 
 function stubFetch(

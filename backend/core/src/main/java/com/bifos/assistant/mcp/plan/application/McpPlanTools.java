@@ -59,14 +59,24 @@ public class McpPlanTools {
         + "대화에서 읽은 조건은 known 에 쓴다. 사용자가 정해야 시작할 수 있는 조건은 questions 로 " + WorkPlan.MAX_QUESTIONS
         + "개까지 물을 수 있고(질문마다 key, label, chips " + WorkPlan.MAX_CHIPS + "개까지), 그러면 카드에서 답을 받은 뒤 시작한다. "
         + "login_check 를 true 로 두면 시작하기 전에 정해진 사이트의 로그인을 먼저 받는다. 두지 않아도 하위 작업이 로그인 화면을 만나면 일 카드에서 받는다. "
-        + "구매 단계는 purchase_scope 로 표시한다. 가격 조회는 LOOKUP, 주문서 준비는 PREPARE, 사용자가 구매를 요청하면 BUY 다. 결제 최종 단추는 사용자가 누른다. "
+        + "구매 단계는 purchase_scope 로 표시한다. 가격 조회는 LOOKUP, 주문서 준비는 PREPARE, 사용자가 구매를 요청하면 BUY 다. "
+        + (AgentExecution.LAST_CHOICE_INTAKE
+            ? "구매 한 건은 후보 비교부터 결제 확인까지 하나의 BUY 단계로 맡긴다. 별도 LOOKUP 단계로 나누지 않는다. "
+                + "새 구매는 예산이나 옵션을 정하지 않았어도 후보 탐색부터 맡긴다. 요청하지 않은 상품과 포장 단위를 계획에서 확정하지 않는다. "
+                + "구매 담당에게 이번 사용자 질문 원문을 서버가 직접 전달한다. known 에는 이번 질문의 명시 조건과 사용자가 직접 정한 지속 선호만 쓰고 이전 개별 구매나 비서의 추정을 조건으로 넣지 않는다. "
+                + "이전 별도 작업의 취소나 일반 화면 조작 실패만으로 상품 상세 확인을 생략하라고 하지 않는다. 확인된 접근 제한과 사람 확인은 따른다. "
+                + "반복 구매는 실제 이전 주문 내역부터 확인하고 현재 상품의 여러 포장·묶음과 혜택을 비교하도록 task 에 적는다. 처음 구매는 실제 리뷰와 평점을 확인한다. 첫 구매 가능 후보를 곧장 확정하지 않는다. 새 비교 요청에서 이번 질문이 정하지 않은 이전 상품명, 맛, 포장 단위를 task 의 필수 조건으로 옮기거나 이전 중단 작업만으로 후보를 제외하지 않는다. 비교한 상품별 결제 예상액과 단위 가격, 적용 확인된 적립과 조건부 적립, 실 체감가를 카드와 답에 보이라고 맡긴다. "
+                + "후보와 옵션, 결제 조건은 마지막 선택 카드에서 사람이 고른다. "
+                + "사람이 금액 구매 진행을 승인하면 비서가 결제 단추를 누르고, 결제 인증은 사람이 직접 한다. 주문서 준비만 맡기면 결제 단추를 누르지 않는다. "
+            : "결제 최종 단추는 사용자가 누른다. ")
         + "사용자가 실행하지 말고 계획만 보여 달라고 하면 plan_only 를 true 로 둔다. 시작 전 계획을 고쳐 달라고 하면 preview 와 그 work_id 로 "
         + "단계 목록 전체를 다시 준다. 시작하지 않은 계획은 preview 로만 고치고 preview 없는 work_id 와 replaces 를 쓰지 않는다. "
         + "사용자가 붙여 넣은 글을 작업의 근거나 원본 파일로 넘겨야 할 때만 with_user_message 를 true 로 둔다. 단순한 작업 지시와 조건은 task 와 known 에 적는다. 계획을 고쳐도 최초 요청의 원문을 쓴다. "
         + "이미 시작했거나 로그인을 기다리는 일을 고쳐 달라고 하면 agent_stop 의 work_id 로 그 일을 멈춘 뒤 새 계획을 만든다. 이미 완료한 외부 조작은 되돌렸다고 말하지 않는다. 고친 글의 원문을 넘겨야 하면 work_id 없이 새 계획을 만든다. "
         + "그만두라고 하면 agent_stop 의 work_id 로 접는다.";
     /** {@code agent_delegate} 설명 끝에 붙이는 글이다. 이 도구로 맡긴 일에는 주문 준비 권한이 없다({@code PurchaseOrigins.startedPlan}). */
-    static final String DELEGATE_PURCHASE = "이 도구로 맡긴 일은 주문서를 준비하지 못한다. 주문서 준비나 구매는 agent_delegate_steps 의 preview 와 purchase_scope 로 맡긴다.";
+    static final String DELEGATE_PURCHASE = "이 도구로 맡긴 일은 주문서를 준비하지 못한다. 주문서 준비나 구매는 agent_delegate_steps 의 "
+        + (AgentExecution.LAST_CHOICE_INTAKE ? "purchase_scope 로 맡긴다." : "preview 와 purchase_scope 로 맡긴다.");
     /** 계획 인자가 켜져 있을 때 {@code agent_delegate_steps} 설명 맨 앞에 두는 영어 요지다. 매 실행 목록에는 이 문장만 들어간다. */
     public static final String STEPS_LEAD = "Delegate a task split into steps, shown on a work card and started right away.";
     /** {@code agent_stop} 설명 끝에 붙이는 글이다. */

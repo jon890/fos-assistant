@@ -40,7 +40,7 @@ import org.hibernate.annotations.ColumnDefault;
 public class AgentExecution {
 
     /** 신규 질문과 모델에 보여 주는 도구를 같은 배포에서 전환한다. 이미 받은 질문은 저장한 값을 쓴다. */
-    public static final boolean LAST_CHOICE_INTAKE = false;
+    public static final boolean LAST_CHOICE_INTAKE = true;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -40,6 +40,7 @@ import {
   LoginBand,
   LoginCollapsed,
   LoginLine,
+  focusScreenOpen,
 } from "./login-card-parts";
 import { LoginForm, type FormText } from "./login-form";
 import { LoginRefused } from "./login-refused";
@@ -104,7 +105,10 @@ export function LoginCard({
     WAITING_STEPS.includes(state?.step ?? "UNKNOWN") ||
     state?.step === "WORKING";
   if (waiting && !expanded) setExpanded(true);
-  const close = () => onScreenChange(false);
+  const close = () => {
+    onScreenChange(false);
+    focusScreenOpen(card.current);
+  };
 
   useEffect(() => {
     if (jump) card.current?.scrollIntoView({ block: "nearest" });
@@ -202,7 +206,9 @@ export function LoginCard({
           sub={loginCardText(state)}
         />
         <div className="flex items-center justify-between gap-2">
-          <FootLink onClick={login.openScreen}>화면 열기</FootLink>
+          <FootLink data-screen-open="" onClick={login.openScreen}>
+            화면 열기
+          </FootLink>
           <FootLink onClick={stopCard}>{stop.label}</FootLink>
         </div>
       </ChatCardFrame>

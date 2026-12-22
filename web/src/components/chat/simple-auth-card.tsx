@@ -33,6 +33,7 @@ import {
   LoginBand,
   LoginCollapsed,
   LoginLine,
+  focusScreenOpen,
 } from "./login-card-parts";
 import { LoginScreen } from "./login-card";
 import { SimpleAuthForm } from "./simple-auth-form";
@@ -165,7 +166,10 @@ export function SimpleAuthCard({
             error={shown}
             busy={false}
             doneLabel={done.label}
-            onClose={() => onScreenChange(false)}
+            onClose={() => {
+              onScreenChange(false);
+              focusScreenOpen(card.current);
+            }}
             onReopen={() => setScreenKey((value) => value + 1)}
             onDone={finish}
           />
@@ -272,7 +276,12 @@ function ScreenOnly({ onOpen }: { onOpen: () => void }) {
       <p className="text-sm text-foreground-soft">
         이 화면은 카드로 넣을 수 없어요. 화면에서 직접 인증해 주세요.
       </p>
-      <Button type="button" className={BRAND_BUTTON} onClick={onOpen}>
+      <Button
+        type="button"
+        data-screen-open=""
+        className={BRAND_BUTTON}
+        onClick={onOpen}
+      >
         화면 열기
       </Button>
     </>

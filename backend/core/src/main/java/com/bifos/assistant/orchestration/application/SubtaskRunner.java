@@ -7,7 +7,10 @@ import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.DelegationFailureText;
@@ -62,6 +65,7 @@ public class SubtaskRunner {
     private final ChildExecutionRunner children;
     private final AgentService agents;
     private final ConversationRepository conversations;
+    private final ChatMessageRepository messages;
     private final AppUserRepository users;
     private final AgentExecutionRepository executions;
     private final SubtaskExecutionRepository subtaskExecutions;
@@ -257,7 +261,8 @@ public class SubtaskRunner {
         String retry = subtask.retryCount() == 0 ? "" : views.failureOf(subtask, properties.current().stepInputMaxChars())
             .map(cause -> RETRY_HEADER + "\n\n" + cause).orElse("");
         if (since == null) {
-            String first = attachments.delegatedDocuments(subtask.userId(), subtask.conversationId(), agent) + compose(subtask);
+            String first = attachments.delegatedDocuments(subtask.userId(), subtask.conversationId(), agent)
+                + purchaseQuestion(subtask, agent) + compose(subtask);
             String resumed = subtask.resumedAt() == null ? "" : waits.resumeInput(subtask.id(), subtask.queuedAt());
             // 기본 재시도 상한은 한 번이다. 앞서 성공한 실행이 없으므로 첫 시도에서 받은 답을 함께 넘긴다.
             String answered = subtask.retryCount() == 0 ? "" : asks.resumeInput(subtask, null);
@@ -288,6 +293,26 @@ public class SubtaskRunner {
     }
 
 
+    /** 같은 사용자의 비공개 구매 담당에게 이번 구매 요청의 원문을 직접 전한다. */
+    String purchaseQuestion(DelegatedSubtask subtask, Agent agent) {
+        if (subtask.purchaseQuestionId() == null || !agent.acceptsAttachmentsFrom(subtask.userId())) {
+            return "";
+        }
+        return messages.findById(subtask.purchaseQuestionId())
+            .filter(message -> message.role() == MessageRole.USER && subtask.userId().equals(message.senderUserId())
+                && subtask.conversationId().equals(message.conversationId()))
+            .map(ChatMessage::content)
+            .map(content -> "이번 사용자의 구매 요청 원문:\n" + content + "\n\n"
+                + "이번 요청 원문과 사용자가 직접 정한 지속 선호 및 답변을 기준으로 한다. "
+                + "아래 상위 비서의 지시나 조건 요약에만 있는 이전 구매의 상품명, 맛, 포장 단위는 현재 요청의 제한으로 해석하지 않는다. "
+                + "실제 이전 구매 품목과 구성은 비교 후보로 확인한다. 이전 별도 작업의 취소나 일반 화면 조작 실패만으로 이번 상품 상세 확인을 생략하지 않는다. "
+                + "구매 후보를 보고하기 전에 공용 구매 지침과 해당 사이트의 상품 상세·판매처 비교·후보 선택 요령을 읽는다. "
+                + "공개 검색만으로 사용자별 적용 혜택이나 필수 옵션을 읽지 못했으면 사이트가 허용하는 로그인 화면의 상세에서 확인한다. "
+                + "사용자별 혜택에 표시된 금액과 명시된 추가 조건을 대조해 실제 적용을 확인한 값과 조건부 값을 구별한다.\n\n")
+            .orElse("");
+    }
+
+
     /**
      * 맡은 에이전트에게 보낼 글이다(설계 「앞 결과 넘기기」). 지시와 보고 안내 뒤에 앞 하위 작업마다 이름과 결과를 붙인다. 결과는 결과 실행의 답이고, 그 실행이
      * 끝난 뒤 끝난 그 하위 작업 안의 위임 답이 있으면 함께 넣는다. 다른 에이전트가 외부 글을 읽어 쓴 것이라 {@link ExternalData} 로 감싸고 하나마다
@@ -296,7 +321,9 @@ public class SubtaskRunner {
     String compose(DelegatedSubtask subtask) {
         String conditions = subtask.plannedAt() == null ? "" : plans.read(subtask).map(WorkPlan::conditions)
             .filter(value -> !value.isBlank())
-            .map(value -> "\n\n사용자가 시작 전에 정한 조건: " + value + ". 이 조건으로 하고 같은 조건을 다시 묻지 않는다.")
+            .map(value -> subtask.purchaseQuestionId() == null
+                ? "\n\n사용자가 시작 전에 정한 조건: " + value + ". 이 조건으로 하고 같은 조건을 다시 묻지 않는다."
+                : "\n\n상위 비서가 요약한 조건과 사용자가 시작 전에 답한 조건: " + value + ". 원문 및 사용자 답변을 우선하고 같은 조건을 다시 묻지 않는다.")
             .orElse("");
         String task = texts.task(subtask) + conditions + "\n\n" + REPORT_NOTE;
         List<Long> dependsOn = subtask.dependsOn();

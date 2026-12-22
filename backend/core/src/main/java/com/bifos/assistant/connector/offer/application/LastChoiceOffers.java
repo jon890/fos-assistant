@@ -11,6 +11,7 @@ import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.ConfigurationMismatch;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
@@ -65,7 +66,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     @Override
     public String receive(AgentExecution caller, JsonNode input) {
         return accept(() -> create(caller, ChoiceReports.candidates(input), ChoiceReports.optionalNumber(input, "budgetKrw"),
-            input.has("quantity") ? Math.toIntExact(ChoiceReports.number(input, "quantity")) : 1));
+            input.has("quantity") ? Math.toIntExact(ChoiceReports.number(input, "quantity")) : 1, ChoiceReports.recommendation(input), ChoiceReports.comparisons(input)));
     }
 
 
@@ -74,13 +75,16 @@ public class LastChoiceOffers implements PurchaseCandidates {
             return new TransactionTemplate(transactions).execute(status -> action.get());
         } catch (ApiException ex) {
             return READ_ONLY;
+        } catch (LastChoice.OrderTotalMismatch ex) {
+            return "할인 전 상품 합계에 배송비를 더하고 할인을 뺀 금액이 실제 주문 합계와 다르다. 주문서를 다시 읽어 네 값을 확인하고 보고한다.";
         } catch (IllegalArgumentException | ArithmeticException ex) {
             return "후보나 조회 결과의 형식을 확인해 주세요.";
         }
     }
 
 
-    private String create(AgentExecution caller, List<Candidate> candidates, Long budget, int quantity) {
+    private String create(AgentExecution caller, List<Candidate> candidates, Long budget, int quantity, LastChoice.Recommendation recommendation,
+        List<LastChoice.Comparison> comparisons) {
         require(caller != null && caller.subtaskId() != null);
         users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
         var task = lockTask(caller.userId(), caller.conversationId(), caller.subtaskId());
@@ -96,8 +100,12 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             require(previous.actionId() != null || !previous.originExecutionId().equals(caller.id()));
         }
+        if (candidates.stream().anyMatch(candidate -> candidate.available() && !candidate.selectableOptions())) {
+            return "구매 가능 후보의 옵션 묶음에 고를 수 있는 값이 없다. 옵션의 추가 금액을 실제 상품 화면에서 확인해 extraKrw 에 넣는다. "
+                + "추가 금액이 없음을 확인했으면 0 을 넣고, 확인할 수 없거나 모든 값이 품절인 후보는 available=false 로 다시 보고한다.";
+        }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
-            task.purchaseScope().name(), budget, quantity, candidates);
+            task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons);
         String key = Sha256.hex("purchase-choice:" + task.purchaseQuestionId() + ":" + task.id() + ":" + existing.size());
         ProductOffer created = ProductOffer.forChoice(caller.userId(), caller.conversationId(), caller.id(),
             "browser", null, key, clock.instant().plus(Duration.ofMinutes(30)));
@@ -108,7 +116,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
 
 
     private static String waiting(ProductOffer row) {
-        return "사람이 고를 카드 " + row.publicId() + "를 표시했다. 직접 선택하거나 주문하지 않는다.";
+        return "사람이 고를 카드 " + row.publicId() + "를 표시했다. 비교한 후보의 구성과 금액 및 혜택, 추천과 근거, 카드에서 고를 다음 행동을 짧게 알리고 사람의 선택을 기다린다.";
     }
 
 
@@ -120,8 +128,15 @@ public class LastChoiceOffers implements PurchaseCandidates {
             var terms = ChoiceReports.terms(input);
             var state = lock(caller.userId(), offerId, ChoiceReports.number(input, "revision"), OfferStatus.OPEN);
             require(current(caller, state.task()) && state.choice().lookupId() != null && state.choice().lookupId().equals(lookupId));
+            if (terms.ready() && !terms.completeTotal()) {
+                return "실제 주문 합계를 읽어 orderSubtotalKrw (할인 전 상품 합계), shippingKrw, discountKrw, orderTotalKrw (포인트 차감 전 실제 주문 합계)를 다시 보고한다.";
+            }
+            if (terms.ready() && !state.choice().matchesConfiguration(state.listing(), terms.quantity(), terms.options())) {
+                return "주문서에서 확인한 수량과 옵션이 선택과 다르거나 확인되지 않았다. 선택한 구성으로 맞추고 quantity 와 options 를 다시 읽어 보고한다.";
+            }
             cards.save(state.row(), state.choice().report(state.listing(), lookupId, terms, state.now()));
-            return "조건을 카드에 표시했다. 사람의 마지막 선택을 기다린다.";
+            return terms.ready() ? "조건을 카드에 표시했다. 사람의 마지막 선택을 기다린다."
+                : "확인하지 못한 조건을 카드에 표시했다. 사람이 다시 읽기 또는 취소를 고를 때까지 기다린다.";
         });
     }
 
@@ -318,6 +333,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var tab = choice.tab();
         require(tab != null && !tab.moving() && tab.since().equals(bound.since()) && tab.current().equals(bound.tab())
             && bound.document().equals(tab.document()));
+        if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
+            throw new ConfigurationMismatch();
+        }
         var compared = choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()), order.humanConfirms());
         if (compared != choice) {
             cards.save(state.row(), compared);

@@ -3,7 +3,7 @@
     "id": "gmail",
     "schema": 2,
     "title": "Gmail",
-    "description": "Gmail 의 메일과 라벨, 필터를 읽습니다. 사용자가 승인하면 초안을 만들고 메일과 답장을 보내며, 라벨을 만들거나 바꾸고 필터를 만들거나 지웁니다. 부탁하면 메일을 휴지통으로 바로 옮기고 옮긴 메일의 제목을 알려 주며, 휴지통에서 되살릴 수 있습니다. 메일을 영구 삭제하지 않습니다.",
+    "description": "Gmail 의 메일과 라벨, 필터를 읽습니다. 부탁하면 바로 초안을 만들고 메일과 답장을 보내며, 라벨을 만들거나 바꾸고 필터를 만들거나 지웁니다. 한 일은 작업 기록에 남고, 보낸 메일은 되돌릴 수 없습니다. 부탁하면 메일을 휴지통으로 바로 옮기고 옮긴 메일의 제목을 알려 주며, 휴지통에서 되살릴 수 있습니다. 메일을 영구 삭제하지 않습니다.",
     "icon": {
       "media_type": "image/svg+xml",
       "data": "PHN2ZyByb2xlPSJpbWciIHZpZXdCb3g9Ii00IC00IDMyIDMyIiB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIGZpbGw9IiNFQTQzMzUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkdtYWlsPC90aXRsZT48cGF0aCBkPSJNMjQgNS40NTd2MTMuOTA5YzAgLjkwNC0uNzMyIDEuNjM2LTEuNjM2IDEuNjM2aC0zLjgxOVYxMS43M0wxMiAxNi42NGwtNi41NDUtNC45MXY5LjI3M0gxLjYzNkExLjYzNiAxLjYzNiAwIDAgMSAwIDE5LjM2NlY1LjQ1N2MwLTIuMDIzIDIuMzA5LTMuMTc4IDMuOTI3LTEuOTY0TDUuNDU1IDQuNjQgMTIgOS41NDhsNi41NDUtNC45MSAxLjUyOC0xLjE0NUMyMS42OSAyLjI4IDI0IDMuNDM0IDI0IDUuNDU3eiIvPjwvc3ZnPgo="
@@ -126,28 +126,27 @@
         ]
       }
     ],
-    "version": "0.2.1",
+    "version": "0.2.3",
     "changes": [
+      {
+        "version": "0.2.3",
+        "date": "2026-12-22",
+        "items": [
+          "메일 보내기, 답장, 초안, 라벨, 필터 안내를 지금 동작에 맞췄어요. 부탁하면 승인 카드 없이 바로 실행하고 작업 기록에 남아요"
+        ]
+      },
+      {
+        "version": "0.2.2",
+        "date": "2026-12-22",
+        "items": [
+          "휴지통으로 옮기기와 되살리기 안내를 지금 동작에 맞췄어요. 부탁하면 승인 카드 없이 바로 옮기고 옮긴 메일의 제목을 알려 줘요"
+        ]
+      },
       {
         "version": "0.2.1",
         "date": "2026-12-20",
         "items": [
           "조회 중 서버 오류나 요청 한도에 걸리면 한 번 더 시도해요. 쓰기 요청은 다시 보내지 않아요."
-        ]
-      },
-      {
-        "version": "0.2.0",
-        "date": "2026-12-14",
-        "items": [
-          "\"이 메일 지워 줘\" 라고 하면 승인을 받은 뒤 메일을 휴지통으로 옮겨요. 승인 카드에 옮길 메일의 제목 목록이 보여요",
-          "휴지통으로 옮긴 메일을 승인을 받은 뒤 되살려요. 영구 삭제와 스팸 처리는 여전히 하지 않아요"
-        ]
-      },
-      {
-        "version": "0.1.10",
-        "date": "2026-12-12",
-        "items": [
-          "플러그인 소스의 코드 서식을 맞췄어요."
         ]
       }
     ],
@@ -250,7 +249,7 @@
           "message_id"
         ],
         "description": "message_id가 가리키는 메일 한 통에 라벨을 붙이거나 뗍니다. add_labels와 remove_labels는 쉼표로 구분한 라벨 ID 또는 이름이며 둘 중 하나는 필요합니다. 예를 들어 remove_labels에 INBOX를 넣으면 받은편지함에서 보관합니다. TRASH와 SPAM 라벨은 추가와 제거 모두 허용하지 않습니다. 휴지통 이동과 되살리기는 trash_messages와 restore_messages가 맡습니다. 변경한 메일 ID와 라벨 목록을 돌려줍니다.",
-        "summary": "메일 한 통에 라벨을 붙이거나 떼요. 보관과 읽음 표시도 여기서 하고, 바꿀 때마다 승인해요.",
+        "summary": "메일 한 통에 라벨을 붙이거나 떼요. 보관과 읽음 표시도 여기서 하고, 부탁하면 바로 바꿔요.",
         "arg_labels": {
           "message_id": "메일 ID",
           "add_labels": "붙일 라벨",
@@ -266,7 +265,7 @@
         "conversation_grant": false,
         "identifiers": [],
         "description": "to, subject, body로 새 메일을 실제 발송합니다. cc와 bcc는 선택 사항이며 수신자는 쉼표로 구분한 이메일 주소를 받습니다. 제목과 본문은 필수이고 본문은 평문입니다. 첨부 입력은 지원하지 않습니다. 발송 응답의 id와 thread_id를 돌려주며 결과를 확인할 수 없으면 보낸편지함을 확인한 뒤 처리해야 합니다. 확인 없이 다시 보내면 중복 발송될 수 있습니다.",
-        "summary": "새 메일을 보내요. 보낼 때마다 내용을 보고 승인해요.",
+        "summary": "새 메일을 보내요. 부탁하면 바로 보내고, 보낸 메일은 되돌릴 수 없어요.",
         "arg_labels": {
           "to": "받는 사람",
           "subject": "제목",
@@ -286,7 +285,7 @@
           "message_id"
         ],
         "description": "message_id로 원래 메일의 스레드를 확인한 뒤 to, subject, body로 답장을 실제 발송합니다. 받는 사람과 제목은 직접 지정해야 하며 cc를 추가할 수 있습니다. bcc와 첨부 입력은 지원하지 않습니다. 발송한 메일의 id와 thread_id를 돌려줍니다. 결과가 불명확하면 보낸편지함에서 확인하고 같은 답장을 바로 다시 보내지 않습니다.",
-        "summary": "받은 메일에 이어서 답장을 보내요. 보낼 때마다 승인해요.",
+        "summary": "받은 메일에 이어서 답장을 보내요. 부탁하면 바로 보내고, 되돌릴 수 없어요.",
         "arg_labels": {
           "message_id": "메일 ID",
           "to": "받는 사람",
@@ -353,7 +352,7 @@
         "conversation_grant": false,
         "identifiers": [],
         "description": "앞으로 도착하는 메일에 적용할 필터를 만듭니다. from, to, subject, query, negated_query, has_attachment, size 중 검색 조건이 하나 이상 필요하고 add_labels 또는 remove_labels로 라벨 동작도 지정해야 합니다. has_attachment는 문자열 true 또는 false, size는 숫자 문자열이며 size_comparison의 larger 또는 smaller와 함께 넣습니다. 라벨은 쉼표로 구분한 ID나 이름을 받습니다. forward를 통한 전달과 TRASH, SPAM 라벨 변경은 허용하지 않습니다. 만든 필터를 돌려주며 기존 메일은 일괄 변경하지 않습니다.",
-        "summary": "앞으로 받는 메일을 자동으로 분류할 필터를 만들어요. 만들 때마다 승인해요.",
+        "summary": "앞으로 받는 메일을 자동으로 분류할 필터를 만들어요. 부탁하면 바로 만들어요.",
         "arg_labels": {
           "from": "보낸 사람",
           "to": "받는 사람",
@@ -379,7 +378,7 @@
           "filter_id"
         ],
         "description": "filter_id로 저장된 Gmail 필터 한 개를 삭제하고 deleted와 filter_id를 돌려줍니다. 이후 도착하는 메일에는 이 규칙이 적용되지 않지만 기존 메일에 이미 붙은 라벨은 되돌리지 않습니다.",
-        "summary": "저장된 필터 하나를 지워요. 메일은 지우지 않고, 지울 때마다 승인해요.",
+        "summary": "저장된 필터 하나를 지워요. 메일은 지우지 않아요. 부탁하면 바로 지워요.",
         "arg_labels": {
           "filter_id": "필터 ID"
         }
@@ -393,7 +392,7 @@
         "conversation_grant": false,
         "identifiers": [],
         "description": "query에 맞는 기존 메일의 라벨을 일괄 변경합니다. add_labels와 remove_labels는 쉼표로 구분한 라벨 ID 또는 이름이며 TRASH와 SPAM은 허용하지 않습니다. expected_count에는 사용자가 확인한 정확한 대상 수를 숫자 문자열로 넣습니다. 최대 500통까지 처리하며 검색 결과 수가 다르면 변경하지 않습니다. 변경 건수와 적용한 라벨 ID를 돌려주며 새 메일에 적용할 필터는 만들지 않습니다.",
-        "summary": "검색에 걸린 메일 500통까지 라벨을 한꺼번에 바꿔요. 바꿀 때마다 바뀔 메일 수를 보고 승인해요.",
+        "summary": "검색에 걸린 메일 500통까지 라벨을 한꺼번에 바꿔요. 부탁하면 바로 바꾸고, 그사이 대상 수가 달라졌으면 바꾸지 않아요.",
         "arg_labels": {
           "query": "검색 조건",
           "add_labels": "붙일 라벨",
