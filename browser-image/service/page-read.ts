@@ -685,6 +685,91 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     ]);
     return proof.length > 2048 ? "blocked" : type + ":" + proof;
   };
+  // 선택 목록을 여닫기만 하는 펼치기 요소인가. 맞으면 지금 aria-expanded 값이다. 이 값이 붙은 요소만 서비스가 번호가 밀린 뒤에도
+  // 이름이 같은 요소 가운데 몇 번째인지로 다시 찾는다. 아래 조건을 모두 갖춘 것만 완화한다. 속성은 사이트가 마음대로 붙이므로 이름,
+  // 둘러싼 구조, 화면도 함께 본다
+  const IRREVERSIBLE =
+    /삭제|제거|해지|탈퇴|취소|담기|신청|제출|전송|보내기|환불|반품|예약|승인|동의|등록|발송|로그아웃|delete|remove|cancel|submit|send|confirm|order|unsubscribe|log\s*out/i;
+  // 구매를 맡긴 탭에서는 paymentScreen 이 주문서와 결제 화면을 치지 않으므로, 맡긴 여부와 상관없이 다시 본다
+  // 펼침 후보가 있는 화면에서 처음 한 번만 계산한다
+  let ordering;
+  const orderScreen = () =>
+    (ordering ??=
+      paymentScreen ||
+      paymentArea ||
+      transferArea ||
+      headings.some((name) => /^주문\/결제/.test(name.replace(/\s/g, ""))) ||
+      Array.from(document.querySelectorAll(submitSelector)).some(
+        (el) =>
+          visible(el) &&
+          /(?:결제하기|결제확정|주문확정|주문제출|주문하기|paynow|placeorder|confirmpayment)$|^결제$/i.test(
+            labelOf(el, kindOf(el))
+              .replace(/\s/g, "")
+              .replace(
+                /(?:총|합계)?(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))/gi,
+                "",
+              ),
+          ),
+      ));
+  // 보이는 글 말고도 사람과 보조 기술이 읽는 이름을 모두 모은다. 이어 붙이면 경계에서 없던 낱말이 생겨 하나씩 둔다
+  const namesOf = (el) =>
+    [
+      el,
+      ...el.querySelectorAll("[alt],[aria-label],[title],svg title"),
+      ...(el.getAttribute("aria-labelledby") || "")
+        .split(/\s+/)
+        .map((id) => id && document.getElementById(id))
+        .filter(Boolean),
+    ].flatMap((node) => [
+      node.textContent || "",
+      node.getAttribute("alt") || "",
+      node.getAttribute("aria-label") || "",
+      node.getAttribute("title") || "",
+    ]);
+  const CONTROLS =
+    "a[href],button,label,summary,input,select,textarea,form,[role=button],[role=link]";
+  const expanderOf = (el, kind, row) => {
+    const value = el.getAttribute("aria-expanded");
+    if (value !== "true" && value !== "false") return null;
+    if (el.getAttribute("aria-haspopup") !== "listbox") return null;
+    if ((kind !== "button" && kind !== "link") || !row.label) return null;
+    if (orderScreen() || authentication) return null;
+    if (
+      row.disabled ||
+      row.toggle ||
+      el.getAttribute("aria-disabled") === "true" ||
+      el.hasAttribute("aria-pressed") ||
+      ["option", "tab"].includes(roleOf(el)) ||
+      protectedTarget(el)
+    )
+      return null;
+    // 폼 안이거나 다른 조작 요소와 겹쳐 있으면 누르기가 제출이나 이동이 될 수 있다
+    if (
+      el.form ||
+      el.parentElement?.closest(CONTROLS) ||
+      el.querySelector(CONTROLS)
+    )
+      return null;
+    if (
+      [row.label, ...namesOf(el)]
+        .flatMap((name) => [name, name.replace(/\s/g, "")])
+        .some(
+          (name) =>
+            reserved.test(name) ||
+            PURCHASE_HINT.test(name) ||
+            IRREVERSIBLE.test(name),
+        )
+    )
+      return null;
+    if (
+      el.tagName === "A" &&
+      el.hasAttribute("href") &&
+      (!/^https?:$/.test(el.protocol || "") ||
+        withoutHash(el.href) !== withoutHash(location.href))
+    )
+      return null;
+    return value;
+  };
   // 기본 목록을 보존하면서 입력칸과 단추 세 쌍까지 다시 보여 준다.
   const MAX_RETAINED = 6;
   // 같은 문서의 격리 공간에 직전 읽기의 단추 이름만 둔다. 선택자 엔진은 별도 공간이라 명령에서 받는다.
@@ -844,6 +929,8 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     const clickKind = clickKindOf(el, kind, row);
     if (clickKind && !scriptLink) row.click_kind = clickKind;
     row.effect = effectOf(el, row);
+    const expanded = expanderOf(el, kind, row);
+    if (expanded !== null) row.expanded = expanded;
     if (
       kind === "button" &&
       label &&
@@ -962,6 +1049,13 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         .filter(({ row }) => matchesClick(row));
       index = matches.length === 1 ? matches[0].i : -1;
     }
+    // 펼치기 요소는 읽는 사이 번호가 밀려도 이름이 같은 요소 가운데 같은 차례의 것을 다룬다. 수와 펼침 값은 아래에서 다시 본다
+    if (command.expander) {
+      const matches = elements
+        .map((each, i) => ({ each, i }))
+        .filter(({ each }) => sameName(each));
+      index = matches[command.expander.ordinal]?.i ?? -1;
+    }
     const row = elements[index];
     const el = nodes[index];
     const intent = command.op === "locate" ? command.intent : command.op;
@@ -1003,6 +1097,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     if (
       !row ||
       moved ||
+      (command.expander && row.expanded !== command.expander.expanded) ||
       (command.url !== undefined &&
         (command.url !== location.href || paymentScreen || authentication)) ||
       (requireClickKey &&
@@ -1027,7 +1122,21 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         (row.readonly || (row.kind === "editor" && !el.isContentEditable))) ||
       (intent === "paragraph" && row.kind !== "editor")
     ) {
-      return { ok: false, url: location.href };
+      // why 는 서비스 로그에만 쓰는 고정 낱말이다. 화면 글을 넣지 않는다
+      const why = !row
+        ? "missing"
+        : moved
+          ? "moved"
+          : row.kind !== command.kind || row.label !== command.label
+            ? "name"
+            : requireClickKey && row.click_key !== command.clickKey
+              ? "click_key"
+              : row.human_only
+                ? "human_only"
+                : row.disabled
+                  ? "disabled"
+                  : "rule";
+      return { ok: false, url: location.href, why };
     }
     if (command.op === "safe") {
       if (!command.effect || command.effect !== row.effect)

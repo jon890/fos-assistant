@@ -38,6 +38,8 @@ public record PageRead(
     public static final String CLICK_KIND = "click_kind";
     /** 일반 클릭의 역할과 주변 글, 동작 근거다. 서버에서만 같은 대상을 대조한다. */
     public static final String CLICK_KEY = "click_key";
+    /** 펼치기 요소의 읽은 때 aria-expanded 값이다. 모델에게는 주지 않는다. */
+    public static final String EXPANDED = "expanded";
 
     public PageRead {
         elements = List.copyOf(elements);
@@ -103,6 +105,7 @@ public record PageRead(
             copy.remove(HREF);
             copy.remove(CLICK_KIND);
             copy.remove(CLICK_KEY);
+            copy.remove(EXPANDED);
             return Collections.unmodifiableMap(copy);
         }).toList();
     }
@@ -163,7 +166,8 @@ public record PageRead(
         return element(ref).map(target -> {
             boolean several = elements.stream().filter(each -> sameName(each, target)).count() > 1;
             return new BrowserScreenLink.ActTarget(ref, String.valueOf(target.get("kind")), String.valueOf(target.get("label")),
-                target.containsKey("human_only"), state(target), several ? elements.stream().map(PageRead::row).toList() : null);
+                target.containsKey("human_only"), state(target), several ? elements.stream().map(PageRead::row).toList() : null, null,
+                (String)target.get(EXPANDED));
         });
     }
 
@@ -182,7 +186,7 @@ public record PageRead(
             return target;
         }
         return new BrowserScreenLink.ActTarget(target.ref(), target.kind(), target.label(), target.human(), target.state(),
-            target.rows(), new BrowserScreenLink.ClickMatch(key, names.size()));
+            target.rows(), new BrowserScreenLink.ClickMatch(key, names.size()), target.expanded());
     }
 
 

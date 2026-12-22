@@ -127,11 +127,13 @@ public interface BrowserScreenLink {
      * @param state 켜고 끄는 요소의 켜짐 상태. {@code true}, {@code false}, 모르면 {@code "unknown"}, 켜고 끄는 요소가 아니면 빈 글이다
      * @param rows 종류와 이름이 같은 요소가 화면에 여럿일 때만 넣는 화면 전체의 요소 줄(번호, 종류, 이름, 사람 몫 여부). 아니면 null 이다
      * @param clickMatch 일반 단일 클릭의 대상을 다시 찾을 근거다. 다른 조작에는 null 이다
+     * @param expanded 펼치기 요소의 읽은 때 aria-expanded 값({@code "true"}, {@code "false"})이다. 펼치기 요소가 아니면 null 이다
      */
-    record ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows, ClickMatch clickMatch) {
+    record ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows, ClickMatch clickMatch,
+        String expanded) {
 
         public ActTarget(String ref, String kind, String label, boolean human, Object state, List<List<Object>> rows) {
-            this(ref, kind, label, human, state, rows, null);
+            this(ref, kind, label, human, state, rows, null, null);
         }
 
 

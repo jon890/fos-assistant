@@ -186,7 +186,7 @@ public class BrowserPageActs {
                 return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId).with(seen.dialogs());
             }
             if (view.tabId() != null && !view.tabId().equals(tabId)) {
-                return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
+                return notSent("tab", tabId);
             }
             // 판정 목록은 창을 쥐기 전에 만든다. 쥔 뒤에는 이 조작의 창도 보호 대상에 들어간다
             // 결제 확정은 결과의 글을 비서에게 전하지 않으므로 알림창을 닫지 않고 사람이 보게 남긴다
@@ -203,11 +203,11 @@ public class BrowserPageActs {
                     return new PageActResult(PageActStatus.UNKNOWN_TAB, 0, tabId);
                 }
                 if (!page.get().url().equals(expectedUrl)) {
-                    return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
+                    return notSent("url", tabId);
                 }
             }
             if (since != null && !since.equals(browser.browser().screenSince())) {
-                return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
+                return notSent("screen_since", tabId);
             }
             PageActResult result = run(userId, browser, seen, since == null ? rules.get() : rules.get().assigned(tabId), approved, view.ownedSites(),
                 expectedUrl == null && purchaseScope == null);
@@ -224,7 +224,7 @@ public class BrowserPageActs {
         List<PageStep> steps = approved.steps();
         // 넘기기만 하는 카드도 같은 판정으로 승인 때 화면인지 본다
         if (!read.screen(steps.stream().map(PageStep::ref).toList()).equals(approved.screen())) {
-            return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
+            return notSent("fingerprint", tabId);
         }
         Predicate<String> checkout = approved.authority() == Authority.SHOPPING ? url -> false : checkoutGuard();
         List<ActStep> sendable = sendable(read, approved, ordinary).stream()
@@ -233,7 +233,7 @@ public class BrowserPageActs {
         List<ActStep> sending = sendable.subList(0,
             service.fitting(new Act(UUID.randomUUID().toString(), tabId, seen.documentUrl(), seen.documentOpened(), sendable), rules));
         if (sending.isEmpty() && !steps.isEmpty()) {
-            return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
+            return notSent(sendable.isEmpty() ? "no_sendable_step" : "too_large", tabId);
         }
         PageActResult result = sending.isEmpty() ? new PageActResult(PageActStatus.DONE, 0, tabId)
             : send(userId, browser, seen, rules, sending, approved.actLog(), ownedSites);
@@ -248,6 +248,13 @@ public class BrowserPageActs {
             return new PageActResult(PageActStatus.STOPPED, result.done(), tabId, result.openedTabId()).with(result.dialogs());
         }
         return approved.stop() ? new PageActResult(PageActStatus.HANDED_OFF, result.done(), tabId).with(result.dialogs()) : result;
+    }
+
+
+    /** 조작 요청을 보내기 전에 화면이 달라졌다고 끝낸다. 어느 대조에서 걸렸는지만 남긴다. */
+    private static PageActResult notSent(String stage, String tabId) {
+        log.info("browser page act not sent stage={}", stage);
+        return new PageActResult(PageActStatus.SCREEN_CHANGED, 0, tabId);
     }
 
 
@@ -433,8 +440,8 @@ public class BrowserPageActs {
                 if (acted.stopped() == null) {
                     yield new PageActResult(PageActStatus.DONE, count, tabId, acted.openedTabId());
                 }
-                if (count > 0 && !BrowserScreenLink.CLEARED.equals(acted.stopped())) {
-                    // 앞 단계가 페이지를 옮겨 다음 단계의 대상을 찾지 못했다. 한 것까지 알리고 남은 단계를 멈춘다
+                // 첫 단계부터 못 한 것도 남긴다. 앞 단계가 있으면 페이지가 옮겨져 다음 대상을 찾지 못한 것일 수 있다
+                if (!BrowserScreenLink.CLEARED.equals(acted.stopped())) {
                     log.warn("browser page act stopped after step done={} stopped={}", count, acted.stopped());
                 }
                 yield new PageActResult(BrowserScreenLink.CLEARED.equals(acted.stopped()) ? PageActStatus.EDITOR_CLEARED
