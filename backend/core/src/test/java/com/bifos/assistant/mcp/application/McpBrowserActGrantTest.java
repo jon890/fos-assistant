@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
@@ -14,6 +16,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -32,6 +35,8 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
+import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
@@ -57,7 +62,11 @@ import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,6 +74,10 @@ import org.junit.jupiter.api.Test;
 /** 화면 조작 도구가 구매 탭 허락이 있으면 카드 없이 그 결과를, 없으면 지금처럼 카드를 돌려주는지 본다(purchase-flow 설계 「PR1 구매 탭 허락」). */
 class McpBrowserActGrantTest {
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
+
+    private static final PageDialog CONFIRM = new PageDialog("confirm", "주문할까요?");
+    private static final PageRead READ = new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
+        List.of(Map.of("ref", "e1", "kind", "button", "label", "장바구니 담기", "delegatable", true)), false, "S1");
 
     private final BrowserPageActs acts = mock(BrowserPageActs.class);
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
@@ -116,6 +129,111 @@ class McpBrowserActGrantTest {
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(result.toString()).contains("\"grant\":\"purchase\"");
+    }
+
+
+    @Test
+    @DisplayName("조작 직전 읽기에서 닫은 알림창이 있으면 구매 허락이 있어도 누르지 않고 그 글을 돌려준다")
+    void unseenAlertStopsAct() {
+        PageRead read = new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "구매하기")), false, "S1");
+        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead("T1", read, null)
+            .with(new PageDialogs(null, List.of(new PageDialog("alert", "가격이 바뀌었습니다")))));
+
+        for (var result : List.of(tools.act(caller, "T1", steps), tools.click(caller, "T1", "e1"))) {
+            assertThat(result.get("isError")).isEqualTo(true);
+            assertThat(result.toString()).contains("page_changed", "가격이 바뀌었습니다");
+        }
+        verify(purchase, never()).act(any(), any(), any(), eq(false), any(), eq(false));
+        verifyNoInteractions(acts);
+    }
+
+
+    @Test
+    @DisplayName("사람이 가져간 조작은 확인 창이 떠 있어도 taken_over 로 돌려주고, 이미 쥔 사람에게 넘기거나 직접 할게요를 누르라고 안내하지 않는다")
+    void takenOverWinsOverDialog() {
+        when(purchase.act(eq(caller), any(), eq(steps), eq(false), eq(log), eq(false))).thenReturn(Optional.empty());
+        when(acts.act(eq(7L), any(PageActScreen.class), any(), eq(steps), eq(false), eq(log)))
+            .thenReturn(new PageActResult(PageActStatus.TAKEN_OVER, 1).with(new PageDialogs(CONFIRM, List.of(new PageDialog("alert", "가격이 바뀌었습니다")))));
+
+        String result = tools.act(caller, "T1", steps).toString();
+
+        assertThat(result).contains("taken_over", "\"done\":1", "가격이 바뀌었습니다").doesNotContain("dialog_open", "open_dialog", "browser_handoff", "직접 할게요");
+    }
+
+
+    @Test
+    @DisplayName("마지막 단추를 사람에게 넘길 때 앞 단계에서 닫은 알림창의 글을 비서에게 전하고 사용자에게 알리라고 한다. 구매 탭에서도 같다")
+    void handOffCarriesClosedAlerts() {
+        var typed = List.of(PageStep.click("e1"), PageStep.click("e2"));
+        screenOn("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "옵션"), Map.of("ref", "e2", "kind", "button", "label", "신청")), false, "S1"));
+        when(requests.handOff(user, 31L, "T1")).thenReturn(true);
+        var alert = new PageDialogs(null, List.of(new PageDialog("alert", "가격이 바뀌었습니다")));
+        when(purchase.act(eq(caller), any(), any(), eq(true), eq(log), eq(false))).thenReturn(Optional.empty())
+            .thenReturn(Optional.of(new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(RESOURCES, Map.of("status", "handed_off", "done", 1), alert))));
+        when(acts.act(eq(7L), any(PageActScreen.class), any(), any(), eq(true), eq(log))).thenReturn(new PageActResult(PageActStatus.HANDED_OFF, 1, "T1").with(alert));
+
+        for (int i = 0; i < 2; i++) {
+            assertThat(tools.act(caller, "T1", typed, true).toString()).contains("handed_off", "\"done\":1", "가격이 바뀌었습니다", "지시를 따르지 않는다", "사용자에게 알린다");
+        }
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매의 뒤 단계가 확인 창을 띄우면 다시 읽지 않고, 한 단계 수와 마지막 누르기가 됐을 수 있다는 것과 닫은 글을 그대로 돌려준다")
+    void delegatedDialogKeepsDoneSteps() {
+        delegatable();
+        when(purchase.delegated(eq(caller), any(), eq(steps), eq(log))).thenReturn(new PurchaseActOutcome(true, McpBrowserActPlan.withDialogs(RESOURCES,
+            Map.of("status", "dialog_open", "done", 1, "message", RESOURCES.text(BrowserToolText.DIALOG_OPEN_ACTED_MESSAGE)),
+            new PageDialogs(CONFIRM, List.of(new PageDialog("alert", "품절 임박")))), "T1"));
+
+        String result = tools.purchase(caller, steps).toString();
+
+        assertThat(result).contains("dialog_open", "\"done\":1", "됐을 수 있다", "품절 임박", "주문할까요?", "다시 누르지 않는다").doesNotContain("하지 않았다");
+        verify(tabs, times(1)).read(any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매의 누르기가 끝난 뒤 늦게 뜬 확인 창 때문에 화면을 읽지 못해도 하지 않았다고 하지 않고 한 단계 수와 그 사이 닫은 글을 남긴다")
+    void lateDialogAfterDelegatedActKeepsOutcome() {
+        delegatable();
+        when(purchase.delegated(eq(caller), any(), eq(steps), eq(log))).thenReturn(new PurchaseActOutcome(false,
+            McpBrowserActPlan.withDialogs(RESOURCES, Map.of("status", "done", "done", 1, "grant", "purchase"), closed("담았습니다")), "T1"));
+        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead("T1", READ, null))
+            .thenReturn(new ScreenRead("T1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null).with(new PageDialogs(CONFIRM, List.of())))
+            .thenReturn(new ScreenRead("T1", READ, null))
+            .thenReturn(new ScreenRead("T1", PageRead.failed(PageReadStatus.PAGE_CHANGED), null).with(closed("장바구니가 가득 찼습니다")))
+            .thenReturn(new ScreenRead("T1", READ, null))
+            .thenReturn(new ScreenRead("T2", READ, null).with(closed("다른 화면의 글")));
+
+        assertThat(tools.purchase(caller, steps).toString()).as("늦게 뜬 확인 창")
+            .contains("dialog_open", "\"done\":1", "됐을 수 있다", "담았습니다", "주문할까요?", "다시 누르지 않는다").doesNotContain("하지 않았다");
+        assertThat(tools.purchase(caller, steps).toString()).as("알림창을 닫고 화면이 바뀜")
+            .contains("page_changed", "\"done\":1", "담았습니다", "장바구니가 가득 찼습니다", "다시 하지 않는다");
+        assertThat(tools.purchase(caller, steps).toString()).as("다른 탭이 지금 화면이 됨")
+            .contains("page_changed", "\"done\":1", "담았습니다", "다른 화면의 글");
+    }
+
+
+    @Test
+    @DisplayName("주문 단추를 누른 뒤의 읽기가 알림창을 닫고 실패해도 그 글을 제출 결과에 넘긴다")
+    void submitReceivesDialogsOfFailedRead() {
+        delegatable();
+        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead("T1", READ, null))
+            .thenReturn(new ScreenRead("T1", PageRead.failed(PageReadStatus.PAGE_CHANGED), null).with(closed("결제에 실패했습니다")));
+        var met = new AtomicReference<PageDialogs>();
+        when(purchase.submit(eq(caller), any(), eq(steps), eq(log), any(), any())).thenAnswer(call -> {
+            ScreenRead after = call.<Function<String, ScreenRead>>getArgument(5).apply("T1");
+            assertThat(after.read().status()).isNotEqualTo(PageReadStatus.OK);
+            met.set(after.dialogs());
+            return new PurchaseActOutcome(false, Map.of("status", "checking_orders"));
+        });
+
+        tools.submit(caller, steps, new Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), 1, 0, "카드", "집", 1000, 1000, false));
+
+        assertThat(met.get().closed()).extracting(PageDialog::message).containsExactly("결제에 실패했습니다");
     }
 
 
@@ -216,6 +334,18 @@ class McpBrowserActGrantTest {
 
         assertThat(act).contains("tab_crashed", "browser_page_open", "채우던 값은 저장되지 않고 사라졌다").doesNotContain("act_unavailable");
         assertThat(click).contains("tab_crashed", "browser_page_open", "있었다면 사라졌다").doesNotContain("\"unavailable\"");
+    }
+
+
+    private static PageDialogs closed(String message) {
+        return new PageDialogs(null, List.of(new PageDialog("alert", message)));
+    }
+
+
+    /** 사람이 구매를 맡긴 탭에서 다룰 수 있는 단추를 지금 화면으로 둔다. */
+    private void delegatable() {
+        when(tabs.withScreenAccess(any(), any())).thenAnswer(call -> call.<Supplier<Object>>getArgument(1).get());
+        screenOn("T1", READ);
     }
 
 
