@@ -32,6 +32,7 @@ class ProactiveCheckInstructionsTest {
 
         assertThat(rules).contains("그 밖에 이 비서에 연결 도구가 있는 서비스는 그 도구를 직접 불러 읽는다");
         assertThat(rules).contains("「맡길 수 있는 에이전트」 code 의 에이전트가 맡는 서비스는 그 에이전트에게 agent_delegate 로 맡긴다");
+        assertThat(rules).contains("그 서비스의 연결 도구가 이 비서에도 있으면 맡기지 않고 직접 읽는다");
         assertThat(rules).contains("사용자가 빼라고 적은 서비스는 읽지 않는다", "증권과 금융 계좌의 연결 도구는 「플러그인 브리핑 안내」 가 시키는 것만 쓴다");
         assertThat(rules).doesNotContain("연결한 서비스의 일은 「맡길 수 있는 에이전트」");
     }

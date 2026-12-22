@@ -163,7 +163,7 @@ class BriefingTargets implements BriefingDelegateGuides {
 
     /**
      * 브리핑이 맡길 에이전트에 붙은 켜진 서비스의 사용자 지침을 지금 설정에서 읽는다(briefing-personalization 스펙 DECISION21). 입력의 서비스 지침 구역과
-     * 같은 조건이다. 끈 서비스, 카탈로그에 없거나 브리핑 선언이 없는 서비스, 지침 칸을 풀지 못한 날은 넣지 않는다.
+     * 같은 조건이다. 끈 서비스, 카탈로그에 없는 서비스, 지침 칸을 풀지 못한 날은 넣지 않는다. 브리핑 선언이 없는 서비스도 지침은 넣는다.
      */
     @Override
     public List<UserGuide> of(Long ownerUserId, Long agentId) {
@@ -176,8 +176,7 @@ class BriefingTargets implements BriefingDelegateGuides {
         return connections.targets(ownerUserId).stream()
             .filter(binding -> binding.connection().briefingEnabled() && binding.agentIds().contains(agentId))
             .map(BoundConnection::connection)
-            .filter(connection -> guides.containsKey(connection.connectorId()) && catalog.containsKey(connection.connectorId())
-                && catalog.get(connection.connectorId()).briefing() != null)
+            .filter(connection -> guides.containsKey(connection.connectorId()) && catalog.containsKey(connection.connectorId()))
             .map(connection -> new UserGuide(catalog.get(connection.connectorId()).title(), guides.get(connection.connectorId())))
             .toList();
     }
@@ -257,7 +256,7 @@ class BriefingTargets implements BriefingDelegateGuides {
                 excluded.add(manifest == null ? connection.connectorId() : manifest.title());
                 continue;
             }
-            if (manifest == null || manifest.briefing() == null) {
+            if (manifest == null) {
                 continue;
             }
             List<String> codes = delegates.stream().filter(delegate -> binding.agentIds().contains(delegate.id()))
@@ -265,12 +264,16 @@ class BriefingTargets implements BriefingDelegateGuides {
             if (codes.isEmpty() && !binding.agentIds().contains(primaryId)) {
                 continue;
             }
-            if (manifest.briefing().instruction() != null) {
-                guides.add(new Guide(manifest.title(), codes, manifest.briefing().instruction()));
-            }
-            // 끈 서비스의 지침은 위에서 빠진다. 지침 글은 남아 다시 켜면 들어간다(스펙 DECISION11)
+            // 끈 서비스의 지침은 위에서 빠진다. 지침 글은 남아 다시 켜면 들어간다(스펙 DECISION11).
+            // 브리핑 선언이 없는 서비스도 비서가 직접 읽으므로 지침은 선언 검사보다 먼저 모은다
             if (userGuides.containsKey(connection.connectorId())) {
                 written.add(new UserGuide(manifest.title(), userGuides.get(connection.connectorId())));
+            }
+            if (manifest.briefing() == null) {
+                continue;
+            }
+            if (manifest.briefing().instruction() != null) {
+                guides.add(new Guide(manifest.title(), codes, manifest.briefing().instruction()));
             }
             if (manifest.briefing().tool() != null) {
                 List<Line> result = lines(connection, manifest);

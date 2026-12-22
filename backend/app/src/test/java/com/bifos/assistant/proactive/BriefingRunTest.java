@@ -472,6 +472,26 @@ class BriefingRunTest extends EventWatchTestSupport {
 
 
     @Test
+    @DisplayName("다른 사용자에게만 켜진 연결이 있으면 내 브리핑은 NO_CONNECTIONS 로 건너뛴다")
+    void othersConnectionDoesNotOpenBriefing() throws InterruptedException {
+        jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", agent.id());
+        var mine = user;
+        var other = newUser();
+        user = other;
+        bind(newAgent(other));
+        user = mine;
+
+        TaskRun finished = fire(SEVEN);
+
+        assertThat(finished.status()).isEqualTo(TaskRunStatus.SKIPPED);
+        assertThat(finished.reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
+        jdbc.update("DELETE FROM agent_connector_binding WHERE connection_id IN"
+            + " (SELECT id FROM connector_connection WHERE user_id = ?)", other.id());
+        jdbc.update("DELETE FROM connector_connection WHERE user_id = ?", other.id());
+    }
+
+
+    @Test
     @DisplayName("기본 비서의 profile 에 판정 plugin 이 없으면 BLOCKED 로 건너뛴다")
     void missingToolGuardBlocks() throws InterruptedException {
         when(connector.readToolGuard(primary.hermesProfile())).thenReturn(false);
