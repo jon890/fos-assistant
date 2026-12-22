@@ -121,8 +121,11 @@ public class ProviderSteps {
             return notEnded(given);
         }
         entry.provider.filled = true;
+        boolean wasBack = entry.provider.returned != null;
         Judged after = track(entry, running.get().browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)), false);
-        return new Judged(after.step(), after.form(), given.progress(), given.submitted());
+        // 이번에 원래 사이트로 돌아왔으면 제공자의 제출 진행을 사이트 화면에 옮기지 않는다
+        boolean returnedNow = !wasBack && entry.provider != null && entry.provider.returned != null;
+        return new Judged(after.step(), after.form(), returnedNow ? entry.progress : given.progress(), given.submitted());
     }
 
 

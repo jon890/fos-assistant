@@ -318,6 +318,10 @@ public class LoginJudging {
             values.add(entry.providerValues.values().username());
             values.add(entry.providerValues.values().password());
         }
+        if (entry.provider != null && entry.provider.accountValues != null) {
+            values.add(entry.provider.accountValues.username());
+            values.add(entry.provider.accountValues.password());
+        }
         values.add(entry.savedUsername);
         values.add(entry.heldUsername);
         values.add(entry.heldPassword);

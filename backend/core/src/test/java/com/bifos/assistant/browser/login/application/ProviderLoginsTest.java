@@ -722,6 +722,32 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("원격 화면의 사이트 값이 사이트의 다른 호스트로 옮겨 간 뒤 거둬져도 원래 사이트에 저장한다")
+    void remoteSiteCredentialsSurviveHostMove() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
+        };
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+        logins.screen(OWNER, KEY, "STUCK");
+        captured.accept(values("username", "site-user", "password", "site-secret"));
+
+        // 사이트가 같은 서비스의 다른 호스트로 옮겨 가면 카드 읽기가 감지를 다시 걸며 받아 둔 값을 거둔다
+        String otp = "https://otp.shop.example.com/verify";
+        pages.put(LOGIN_TAB, page(otp, List.of("code"), List.of()));
+        replaceTarget(LOGIN_TAB, otp);
+        logins.view(OWNER, KEY, "STUCK", 1L);
+        loginTabReturns();
+        LoginCardState done = logins.done(OWNER, KEY);
+
+        assertThat(done.step()).isEqualTo(LoginStep.DONE);
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
+    }
+
+
+    @Test
     @DisplayName("제공자 저장값만 있으면 카드에 사이트 칸과 제공자 선택지를 보이고, 사용자가 고른 뒤 저장값을 써서 사이트의 방식으로 기억한다")
     void savedAccountValuesFillOnlyTheirHost() {
         when(saved.available()).thenReturn(true);

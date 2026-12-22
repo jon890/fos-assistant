@@ -61,6 +61,10 @@ public class CardLoginFinish {
                 return;
             }
             if (entry.provider != null && entry.provider.returned != null && entry.submits <= entry.provider.accountSubmits && entry.step != LoginStep.DONE) {
+                // 값 입력 없이 끝나는 단계일 수 있어 지금 화면을 다시 판단한다
+                if (entry.tab != null && logins.confirmApproval(entry)) {
+                    return;
+                }
                 throw notDone(entry, "provider returned without site credentials");
             }
             if (entry.tab == null) {

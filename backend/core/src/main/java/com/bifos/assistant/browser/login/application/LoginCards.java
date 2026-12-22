@@ -417,11 +417,15 @@ public class LoginCards {
     /** 원격 제출도 카드 제출과 같은 줄에만 합친다. 비밀번호만 제출했으면 같은 줄에서 먼저 받은 아이디를 유지한다. */
     void holdCaptured(LoginEntry entry, LoginEntry.Captured got) {
         try {
-            holdFor(entry, got.site() != null ? got.site() : entry.workingSite(), got.host());
+            String site = got.site() != null ? got.site() : entry.workingSite();
+            holdFor(entry, site, got.host());
             if (got.values().username().length > 0) {
                 entry.username = LoginEntry.replace(entry.username, got.values().username());
             }
             entry.usePassword(got.values().password());
+            if (entry.provider != null && entry.provider.returned != null && !site.equals(entry.provider.accountSite)) {
+                entry.submits = Math.max(entry.submits, entry.provider.accountSubmits + 1);
+            }
         } finally {
             got.wipe();
         }
@@ -661,11 +665,6 @@ public class LoginCards {
         }
         boolean saveable = savedLogins.available();
         LoginEntry.Captured got = entry.captured.getAndSet(null);
-        if (got != null && entry.provider != null && entry.provider.returned != null
-            && (entry.provider.accountSite == null || !entry.provider.accountSite.equals(got.site()))
-            && (got.values().username().length > 0 || got.values().password().length > 0)) {
-            entry.submits = Math.max(entry.submits, entry.provider.accountSubmits + 1);
-        }
         // 새 비밀번호 화면(비밀번호 바꾸기, 가입)으로 끝났으면 카드 입력처럼 저장하지 않고 다시 묻지도 않는다
         LoginForm form = judged.form();
         entry.newPassword |= form != null && form.newPassword();

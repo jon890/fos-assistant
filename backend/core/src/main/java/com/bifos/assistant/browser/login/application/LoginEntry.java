@@ -115,7 +115,6 @@ final class LoginEntry {
     volatile String notice;
     /** 원격 화면의 제출 감지를 멈추는 것이다. 걸지 않았으면 null 이다. */
     Runnable watch;
-    LoginTab watchTab;
     /**
      * 사람이 원격 화면을 쥔 동안이다. 그동안 서버는 화면의 단추나 선택을 스스로 누르지 않는다(login-keep 스펙 REQ4). 「다 했어요」 로 화면을 돌려주거나 사람이
      * 카드로 돌아와 값을 넣거나 단추를 누르면 풀린다.
@@ -234,9 +233,6 @@ final class LoginEntry {
     Set<String> lastFilled = Set.of();
     /** 이 진행에서 저장한 값으로 아이디나 비밀번호를 넣고 제출했는가. 저장 값은 넣은 뒤 지워 쥐지 않으므로, 다시 넣을 때 저장소에서 한 번 더 꺼낸다(스펙 DECISION122) */
     boolean savedFilled;
-    /** 간편 로그인 복귀 전의 처리 상태다. */
-    boolean refilled;
-    boolean answered;
     /** 사이트 거부 카드에서 다시 해 보기로 넣을 값이 없어 칸을 다시 보일 때, 칸 위에 그대로 둘 사이트 문구다(스펙 DECISION117). 다음 누르기에 비운다. */
     String retryMessage;
     /** 누르기 동안 로그인 탭의 브라우저 확인 창을 받는 연결을 멈춘다. 받지 않으면 null 이다. */
@@ -692,34 +688,55 @@ final class LoginEntry {
     }
 
 
-    /** 제공자 계정에서 받은 값을 별도 저장 후보로 분리한다. 원래 사이트에 새 입력을 받기 전에는 제공자 값을 사이트에 저장하지 않는다. */
+    /**
+     * 제공자 계정에서 받은 값을 별도 저장 후보로 분리한다. 원래 사이트에 새 입력을 받기 전에는 제공자 값을 사이트에 저장하지 않는다. 제공자 화면으로 갔다가 다시
+     * 돌아올 수 있어, 계정 사이트가 받은 값만 옮기고 원래 사이트가 받은 값과 앞서 분리한 표시는 그대로 둔다.
+     */
     synchronized void providerReturned(LoginTab returned, LoginForm.Progress fresh) {
-        Captured capturedValues = captured.getAndSet(null);
-        LoginCredentials got = capturedValues == null ? null : capturedValues.values();
-        if (got != null) {
-            if (got.username().length > 0) {
-                username = replace(username, got.username());
+        boolean again = provider.separated;
+        provider.separated = true;
+        boolean mine = valuesSite == null || valuesSite.equals(provider.accountSite);
+        Captured capturedValues = captured.get();
+        // 돌아온 사이트 화면에 감지를 건 뒤 받은 값은 원래 사이트의 것이라 감지에 남긴다
+        if (capturedValues != null && (capturedValues.site() == null || capturedValues.site().equals(provider.accountSite))
+            && captured.compareAndSet(capturedValues, null)) {
+            if (mine) {
+                LoginCredentials got = capturedValues.values();
+                if (got.username().length > 0) {
+                    username = replace(username, got.username());
+                }
+                usePassword(got.password());
             }
-            usePassword(got.password());
-            got.wipe();
+            capturedValues.wipe();
         }
-        provider.accountTyped = submits > 0 || username != null || password != null;
-        if (provider.account != null && (username != null || password != null)) {
-            provider.accountValues = new LoginCredentials(username == null ? new byte[0] : username.clone(), password == null ? new byte[0] : password.clone());
-            provider.accountSaveable = !newPassword && username != null && username.length > 0 && password != null;
+        if (mine) {
+            boolean typed = submits > 0 || username != null || password != null;
+            provider.accountTyped = again ? provider.accountTyped || username != null || password != null : typed;
+            if (provider.account != null && (username != null || password != null)) {
+                LoginCredentials previous = provider.accountValues;
+                byte[] name = username != null ? username.clone() : previous == null ? new byte[0] : previous.username().clone();
+                byte[] secret = password != null ? password.clone() : previous == null ? new byte[0] : previous.password().clone();
+                Optional.ofNullable(previous).ifPresent(LoginCredentials::wipe);
+                provider.accountValues = new LoginCredentials(name, secret);
+                provider.accountSaveable = !newPassword && name.length > 0 && secret.length > 0;
+            }
+            for (byte[] value : new byte[][] {username, password}) {
+                if (value != null) {
+                    Arrays.fill(value, (byte)0);
+                }
+            }
+            username = null;
+            password = null;
+            passwordFromHeld = false;
+            valuesSite = null;
+            valuesHost = null;
         }
-        Optional.ofNullable(capturedValues).ifPresent(Captured::wipe);
-        provider.savedAccountValues = savedValuesSite != null && savedValuesSite.equals(provider.accountSite);
-        savedValuesSite = null;
-        if (username != null) {
-            Arrays.fill(username, (byte)0);
+        if (savedValuesSite != null && savedValuesSite.equals(provider.accountSite)) {
+            provider.savedAccountValues = true;
+            savedValuesSite = null;
+        } else if (!again) {
+            savedValuesSite = null;
         }
-        if (password != null) {
-            Arrays.fill(password, (byte)0);
-        }
-        username = null;
-        password = null;
-        passwordFromHeld = false;
         dropHeld();
         if (Boolean.TRUE.equals(keptByScreen)) {
             keptSites.add(workingSite());
@@ -728,22 +745,28 @@ final class LoginEntry {
         provider.returned = returned;
         progress = fresh;
         newPassword = false;
-        submits = 0;
-        refilled = false;
-        answered = false;
+        if (!again) {
+            submits = 0;
+            provider.accountSubmits = 0;
+        } else if (mine) {
+            provider.accountSubmits = submits;
+        }
         savedFilled = false;
         requestedAt = -1;
         requestedLabel = null;
         savedAs = null;
         forgetApproval();
         pressed();
-        provider.accountSubmits = submits;
     }
 
 
     void wipe() {
         Optional.ofNullable(providerValues).ifPresent(Captured::wipe);
         providerValues = null;
+        if (provider != null && provider.accountValues != null) {
+            provider.accountValues.wipe();
+            provider.accountValues = null;
+        }
         wipeCurrent();
     }
 
