@@ -13,7 +13,8 @@
 
 RestClient.Builder는 자동 구성되지 않으므로 직접 만들고 timeout을 준다.
 테스트 설정을 application.yml로 두면 smokeRun이 실제 설정 대신 읽는다.
-테스트는 클래스의 `static final HttpClient` 하나를 함께 쓰고 닫지 않는다.
+테스트는 클래스의 `static final HttpClient` 하나를 함께 쓰고 요청이나 테스트마다 닫지 않는다.
+픽스처가 끝날 때 한 번 닫는 것은 괜찮다.
 
 ## 이 저장소의 사례
 
