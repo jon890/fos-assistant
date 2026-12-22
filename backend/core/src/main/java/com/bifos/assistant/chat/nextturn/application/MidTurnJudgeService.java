@@ -276,8 +276,11 @@ public class MidTurnJudgeService {
                 return new Marked("LATER", true);
             }
             case STOP_ANSWER -> {
-                PendingJudgment stopping = verdict.followUp() ? PendingJudgment.STOPPING_THEN_SEND : PendingJudgment.STOPPING;
-                if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), stopping, item.judgedExecutionId(), clock.instant()))) {
+                Long root = item.judgedExecutionId();
+                boolean direct = item.beforeRun() && verdict.followUp() && inputs.directQuestion(root);
+                if (!mark(conversation.id(), item, queue -> verdict.followUp()
+                    ? queue.stoppingThenSend(item.id(), root, clock.instant(), direct)
+                    : queue.withJudgment(item.id(), PendingJudgment.STOPPING, root, clock.instant()))) {
                     return new Marked(null, true);
                 }
             }

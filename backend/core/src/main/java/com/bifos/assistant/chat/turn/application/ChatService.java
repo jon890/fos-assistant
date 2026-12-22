@@ -313,19 +313,23 @@ public class ChatService {
     private String stoppedQuestion(CurrentUser owner, Long conversationId, PendingMessages queue) {
         return queue.nextBatch().stream()
             .filter(item -> item.judgment() == PendingJudgment.SEND_FIRST && item.judgedExecutionId() != null)
-            .map(PendingMessage::judgedExecutionId)
-            .distinct()
-            .flatMap(id -> executions.findById(id).stream())
+            .flatMap(item -> stoppedQuestion(owner, conversationId, item).stream())
+            .findFirst().orElse("");
+    }
+
+
+    private Optional<String> stoppedQuestion(CurrentUser owner, Long conversationId, PendingMessage item) {
+        return executions.findById(item.judgedExecutionId())
             .filter(row -> owner.id().equals(row.userId()) && conversationId.equals(row.conversationId()))
             .filter(row -> row.status() == ExecutionStatus.CANCELLED && row.submittedAt() == null && row.questionMessageId() != null)
             .map(AgentExecution::questionMessageId)
-            .flatMap(id -> messages.findById(id).stream())
+            .flatMap(messages::findById)
             .filter(message -> conversationId.equals(message.conversationId()) && message.role() == MessageRole.USER)
-            .map(message -> "사용자가 멈춘 앞 질문의 기록이다. 앞 작업 자체를 다시 시작하지 않는다.\n"
-                + ExternalData.wrap(message.content())
+            .map(message -> item.directQuestion() && message.reply() == null && owner.id().equals(message.senderUserId())
+                ? "앞서 사용자가 보낸 글\n" + message.content() : ExternalData.wrap(message.content()))
+            .map(previous -> "사용자가 멈춘 앞 질문의 기록이다. 앞 작업 자체를 다시 시작하지 않는다.\n" + previous
                 + "\n\n이번 요청이 앞 질문의 일부만 바꾼다면, 바뀌지 않은 대상과 조건, 답변 형식은 앞 질문에서 찾아 그대로 유지한다. "
-                + "별개의 요청이라면 앞 질문은 무시한다.\n\n이번 요청\n")
-            .findFirst().orElse("");
+                + "별개의 요청이라면 앞 질문은 무시한다.\n\n이번 요청\n");
     }
 
 

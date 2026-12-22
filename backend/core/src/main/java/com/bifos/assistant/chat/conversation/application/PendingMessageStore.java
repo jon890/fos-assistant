@@ -144,7 +144,7 @@ public class PendingMessageStore {
             .map(item -> new StoredSteerItem(
                 item.id(), item.content(), item.createdAt().toString(), item.messageId(), item.steering() ? true : null,
                 item.replyMessageId(), item.resume(), nameOf(item.judgment()), item.judgedExecutionId(), textOf(item.judgedSince()),
-                item.planChoices().isEmpty() ? null : item.planChoices(), item.beforeRun() ? true : null))
+                item.planChoices().isEmpty() ? null : item.planChoices(), item.beforeRun() ? true : null, item.directQuestion() ? true : null))
             .toList();
         return JSON.writeValueAsString(new StoredSteer(judgment ? JUDGMENT_VERSION : STEER_VERSION, queue.held(), items));
     }
@@ -188,7 +188,7 @@ public class PendingMessageStore {
                     judgmentOf(item.judgment()),
                     item.judgedExecutionId(),
                     item.judgedSince() == null ? null : Instant.parse(item.judgedSince()),
-                    item.planChoices(), Boolean.TRUE.equals(item.beforeRun())))
+                    item.planChoices(), Boolean.TRUE.equals(item.beforeRun()), Boolean.TRUE.equals(item.directQuestion())))
                 .toList();
             return new PendingMessages(stored.held(), items);
         } catch (DateTimeParseException ex) {
@@ -238,7 +238,7 @@ public class PendingMessageStore {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record StoredSteerItem(
         Long id, String content, String createdAt, Long messageId, Boolean steering, Long replyMessageId, ResumeRef resume,
-        String judgment, Long judgedExecutionId, String judgedSince, List<PlanChoice> planChoices, Boolean beforeRun) {
+        String judgment, Long judgedExecutionId, String judgedSince, List<PlanChoice> planChoices, Boolean beforeRun, Boolean directQuestion) {
 
         boolean incomplete() {
             return id == null || content == null || createdAt == null;

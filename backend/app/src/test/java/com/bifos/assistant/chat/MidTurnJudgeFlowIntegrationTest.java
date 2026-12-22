@@ -218,7 +218,7 @@ class MidTurnJudgeFlowIntegrationTest {
         awaitJudged();
         awaitUntil("후속 글 전송", () -> !stub().received().isEmpty() && !turns.markOf(conversation.id()).running());
         assertThat(stub().received()).hasSize(1);
-        assertThat(stub().received().getFirst().input()).contains("서울 가족 여행 일정").endsWith("그만하고 대신 부산으로");
+        assertThat(stub().received().getFirst().input()).contains("앞서 사용자가 보낸 글\n서울 가족 여행 일정").endsWith("그만하고 대신 부산으로");
         assertThat(lastQuestion().content()).isEqualTo("그만하고 대신 부산으로");
     }
 

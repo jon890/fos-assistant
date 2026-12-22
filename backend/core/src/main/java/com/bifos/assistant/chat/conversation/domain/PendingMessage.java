@@ -18,11 +18,12 @@ import java.util.Objects;
  * @param judgedExecutionId 판단 표시를 붙일 때 돌던 turn 의 루트 실행 번호. 판단 결과는 이 turn 에만 반영한다
  * @param judgedSince 판단을 시작했거나 멈추는 중으로 바꾼 시각. 판단 차례를 기다리는 글은 null 이다
  * @param beforeRun 글을 받을 때 루트 run 이 없어 자동으로 끼워 넣지 않는다
+ * @param directQuestion 앞 질문을 사용자가 직접 썼다. 카드나 인용 글을 후속 요청의 지시로 넘기지 않는다.
  * @param planChoices 이 글을 보낼 때 실행 입력에 붙일 계획 조건이다
  */
 public record PendingMessage(
     Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId, ResumeRef resume,
-    PendingJudgment judgment, Long judgedExecutionId, Instant judgedSince, List<PlanChoice> planChoices, boolean beforeRun) {
+    PendingJudgment judgment, Long judgedExecutionId, Instant judgedSince, List<PlanChoice> planChoices, boolean beforeRun, boolean directQuestion) {
 
     public PendingMessage {
         Objects.requireNonNull(id, "id");
@@ -35,7 +36,7 @@ public record PendingMessage(
     public PendingMessage(
         Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId, ResumeRef resume,
         List<PlanChoice> planChoices) {
-        this(id, content, createdAt, messageId, steering, replyMessageId, resume, null, null, null, planChoices, false);
+        this(id, content, createdAt, messageId, steering, replyMessageId, resume, null, null, null, planChoices, false, false);
     }
 
 
@@ -67,7 +68,8 @@ public record PendingMessage(
 
 
     public PendingMessage withSteering(boolean value) {
-        return new PendingMessage(id, content, createdAt, messageId, value, replyMessageId, resume, judgment, judgedExecutionId, judgedSince, planChoices, beforeRun);
+        return new PendingMessage(id, content, createdAt, messageId, value, replyMessageId, resume, judgment, judgedExecutionId, judgedSince,
+            planChoices, beforeRun, directQuestion);
     }
 
 
@@ -79,7 +81,14 @@ public record PendingMessage(
 
     public PendingMessage withJudgment(PendingJudgment value, Long executionId, Instant since, boolean receivedBeforeRun) {
         return new PendingMessage(id, content, createdAt, messageId, steering, replyMessageId, resume, value, executionId, since, planChoices,
-            value == PendingJudgment.JUDGING && receivedBeforeRun);
+            value == PendingJudgment.JUDGING && receivedBeforeRun, value == PendingJudgment.SEND_FIRST && directQuestion);
+    }
+
+
+    /** 이번 글에 후속 요청이 있을 때만 멈추는 질문의 출처를 남긴다. */
+    public PendingMessage stoppingThenSend(Long executionId, Instant since, boolean direct) {
+        return new PendingMessage(id, content, createdAt, messageId, steering, replyMessageId, resume,
+            PendingJudgment.STOPPING_THEN_SEND, executionId, since, planChoices, false, direct);
     }
 
 

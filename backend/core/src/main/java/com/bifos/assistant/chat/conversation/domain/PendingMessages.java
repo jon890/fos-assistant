@@ -240,6 +240,12 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
+    public PendingMessages stoppingThenSend(Long id, Long executionId, Instant since, boolean direct) {
+        return new PendingMessages(
+            held, items.stream().map(item -> item.id().equals(id) ? item.stoppingThenSend(executionId, since, direct) : item).toList());
+    }
+
+
     private long nextId(Instant now) {
         long max = items.stream().mapToLong(PendingMessage::id).max().orElse(0L);
         long fromClock = ChronoUnit.MICROS.between(Instant.EPOCH, now);
