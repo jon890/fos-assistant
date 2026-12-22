@@ -59,6 +59,8 @@ public class BrowserPurchaseGrant {
     private final PurchaseSubmissions submissions;
     private final Map<Long, Observation> reads = new LinkedHashMap<>();
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
+    /** 구매로 등록한 일이 쓰던 탭과 마지막 사이트다. 그 일이 끝난 뒤 다른 답이 같은 화면을 만나도 구매와 이어 본다. */
+    private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
 
 
     /**
@@ -120,7 +122,38 @@ public class BrowserPurchaseGrant {
 
     /** 마지막으로 모델에 보여 준 화면만 기억하고 본문과 입력값은 남기지 않는다. */
     public void remember(McpCaller caller, ScreenRead screen) {
+        visited(caller, screen.tabId(), screen.read().site());
         remember(caller, screen, bound(caller, screen, false).orElse(null));
+    }
+
+
+    private record PurchaseTab(Long user, String site) {
+    }
+
+
+    /** 구매로 등록한 일이 쓴 탭을 기억하고, 구매와 무관한 실행이 그 탭에서 다른 사이트로 옮겼으면 잊는다. */
+    public void visited(McpCaller caller, String tabId, String site) {
+        boolean registered = preparation.registered(caller.originExecution());
+        synchronized (this) {
+            if (registered) {
+                purchaseTabs.remove(tabId);
+                purchaseTabs.put(tabId, new PurchaseTab(caller.user().id(), site));
+                if (purchaseTabs.size() > 1024) {
+                    purchaseTabs.remove(purchaseTabs.keySet().iterator().next());
+                }
+                return;
+            }
+            PurchaseTab kept = purchaseTabs.get(tabId);
+            if (kept == null || !kept.user().equals(caller.user().id()) || site == null || site.isBlank() || site.equals(kept.site())) {
+                return;
+            }
+            if (kept.site() == null) {
+                // 창에 막혀 사이트를 몰랐던 구매 탭이다. 처음 읽은 사이트를 그 구매의 것으로 본다
+                purchaseTabs.put(tabId, new PurchaseTab(kept.user(), site));
+            } else {
+                purchaseTabs.remove(tabId);
+            }
+        }
     }
 
 
@@ -548,7 +581,7 @@ public class BrowserPurchaseGrant {
 
     /**
      * 확인 창이 떠 있어 읽지 못하는 화면이 구매나 결제와 이어져 있는가. 읽지 못하니 화면의 모양이 아니라 그 실행의 구매 상태와 마지막으로 읽은 화면으로 본다.
-     * 결제 경계라 이 실행이 구매를 맡았으면 어느 탭이든 그렇다고 본다.
+     * 결제 경계라 이 실행이 구매를 맡았거나 그 결과를 받았으면 어느 탭이든 그렇다고 본다. 마지막 선택 방식인지는 구매가 아닌 질문에도 참이라 보지 않는다.
      */
     public boolean purchaseRelated(McpCaller caller, String tabId, String url) {
         synchronized (this) {
@@ -556,10 +589,20 @@ public class BrowserPurchaseGrant {
             if (assigned.containsKey(caller.executionId()) || seen != null && seen.payment() && seen.tab().equals(tabId)) {
                 return true;
             }
+            PurchaseTab kept = purchaseTabs.get(tabId);
+            if (kept != null && kept.user().equals(caller.user().id())) {
+                return true;
+            }
+        }
+        if (preparation.registered(caller.originExecution())) {
+            // 구매가 새로 연 탭은 읽기 전에 창에 막힐 수 있어 여기서도 기억한다
+            visited(caller, tabId, null);
+            return true;
         }
         // 창에서 멈춘 구매 맡김은 새 실행으로 이어진다. 앞 실행이 맡은 탭을 모르므로 구매 계획의 하위 작업인지도 본다
-        return usesChoice(caller) || restrictFreeClick(caller, tabId, url)
-            || caller.originExecution().subtaskId() != null && preparation.startedPlan(caller.executionId());
+        return restrictFreeClick(caller, tabId, url)
+            || caller.originExecution().subtaskId() != null && preparation.startedPlan(caller.executionId())
+            || preparation.afterPurchase(caller.originExecution(), tabs.screenSince(caller.user().id()).orElse(null));
     }
 
 

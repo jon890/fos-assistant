@@ -15,6 +15,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +47,34 @@ public class PurchaseOrigins {
             .map(AgentExecution::subtaskId).flatMap(tasks::findById)
             .filter(task -> executionId.equals(task.currentExecutionId()) && task.plannedAt() != null && started(task))
             .flatMap(plans::read).filter(WorkPlan::allowsLegacyPurchasePreparation).isPresent();
+    }
+
+
+    /** 구매로 등록한 질문에서 갈라진 실행이거나 구매를 맡은 하위 작업의 실행인가. 뿌리를 찾지 못하면 결제 경계를 지키려고 그렇다고 본다. */
+    public boolean registered(AgentExecution run) {
+        var root = executions.findById(run.treeRootId());
+        return root.isEmpty() || root.get().purchaseRegistered()
+            || run.subtaskId() != null && tasks.findById(run.subtaskId()).filter(this::purchase).isPresent();
+    }
+
+
+    /** 구매를 맡은 하위 작업의 결과를 받은 답의 실행인가. */
+    public boolean received(AgentExecution run) {
+        return tasks.findReceivedBy(run.treeRootId()).stream().anyMatch(this::purchase);
+    }
+
+
+    /** 같은 대화에서 그 사이에 움직인 구매가 있는가. */
+    public boolean workedBetween(AgentExecution run, Instant from, Instant until) {
+        return run.conversationId() != null && from.isBefore(until)
+            && tasks.findUpdatedBetween(run.userId(), run.conversationId(), from, until).stream().anyMatch(this::purchase);
+    }
+
+
+    /** 외부 화면을 먼저 읽어 등록하지 못한 구매 계획도 구매로 본다. */
+    private boolean purchase(DelegatedSubtask task) {
+        return task.purchaseScope() != null
+            || task.plannedAt() != null && plans.read(task).filter(WorkPlan::allowsLegacyPurchasePreparation).isPresent();
     }
 
 

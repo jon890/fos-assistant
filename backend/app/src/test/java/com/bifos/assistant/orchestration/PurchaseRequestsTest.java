@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
@@ -23,6 +24,8 @@ class PurchaseRequestsTest extends SubtaskTestSupport {
     WorkPlanDrafts drafts;
     @Autowired
     PurchaseRequests requests;
+    @Autowired
+    PurchaseOrigins origins;
 
 
     @AfterEach
@@ -77,6 +80,32 @@ class PurchaseRequestsTest extends SubtaskTestSupport {
 
         assertThat(registered).isEmpty();
         assertThat(executions.findById(origin.id()).orElseThrow().purchaseRegistered()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("구매로 등록한 일과 그 결과를 받은 답, 그 사이에 움직인 구매만 구매로 보고, 같은 접수 방식의 일반 질문은 구매로 보지 않는다")
+    void findsRegisteredPurchaseOnly() {
+        var plain = choice();
+        assertThat(requests.usesChoice(plain)).isTrue();
+        assertThat(origins.registered(plain)).as("일반 질문").isFalse();
+        assertThat(origins.received(plain)).isFalse();
+
+        var buying = choice();
+        var task = plan(buying, null, PurchaseScope.BUY);
+        assertThat(origins.registered(buying)).as("구매를 등록한 질문").isTrue();
+        assertThat(origins.registered(plain)).as("다른 질문의 등록은 옮기지 않는다").isFalse();
+
+        var answer = choice();
+        jdbc.update("UPDATE agent_execution SET subtask_id = ?, result_received_by_execution_id = ?, result_delivered_at = CURRENT_TIMESTAMP WHERE id = ?",
+            task.id(), answer.id(), plain.id());
+        assertThat(origins.received(answer)).as("구매 결과를 받은 답").isTrue();
+        assertThat(origins.received(buying)).isFalse();
+
+        var moved = row(task.workId(), 0).updatedAt();
+        assertThat(origins.workedBetween(answer, moved.minusSeconds(1), moved.plusSeconds(1))).isTrue();
+        assertThat(origins.workedBetween(answer, moved.plusSeconds(1), moved.plusSeconds(2))).as("브라우저를 켜기 전의 구매").isFalse();
+        assertThat(origins.workedBetween(answer, moved.minusSeconds(2), moved.minusSeconds(1))).as("서버가 다시 뜬 뒤의 구매").isFalse();
     }
 
 

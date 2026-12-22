@@ -843,6 +843,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 }
             }
             taskKnowledgeTrail.visitScreen(caller.executionId(), arrivedSite);
+            purchase.visited(caller, opened.get().id(), arrivedSite);
             frame(caller, root, opened.get().id(), arrivedSite);
             Map<String, Object> body = new LinkedHashMap<>(Map.of("status", "ok", "site", arrivedSite));
             siteTerms.forHost(caller, arrivedSite).ifPresent(terms -> body.put("site_terms", terms));
