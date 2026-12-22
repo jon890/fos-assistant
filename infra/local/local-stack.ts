@@ -1471,11 +1471,24 @@ export function restedModelProblem(): string | undefined {
   return restBlocker(routePaths());
 }
 
+/** 설정 파일은 모든 슬롯이 함께 쓴다. 읽기부터 이름 바꾸기까지 잠가, 겹친 `rest` 가 먼저 저장한 것을 지우지 않게 한다. */
+export function setRestedLocked(
+  file: string,
+  names: string[],
+  on: boolean,
+): ReturnType<typeof setRested> {
+  return withBuildLock(
+    "쉬게 함 저장",
+    () => setRested(file, names, on),
+    `${file}.lock`,
+  );
+}
+
 /** 공용 provider 를 모든 슬롯에서 쉬게 하거나 다시 쓰고, 떠 있는 슬롯마다 언제 바뀌는지 알린다. */
 function restProviders(names: string[], on: boolean): void {
   let rested: ReturnType<typeof setRested>;
   try {
-    rested = setRested(REST_FILE, names, on);
+    rested = setRestedLocked(REST_FILE, names, on);
   } catch (error) {
     throw new StackError((error as Error).message);
   }

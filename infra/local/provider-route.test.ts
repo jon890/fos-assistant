@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -812,4 +813,29 @@ test("rest 뒤 슬롯마다 다음 주기에 바뀌는지, 옛 감시인지, 감
     async () => stopWatch(paths),
   );
   assert.match(during, /다음 주기/);
+});
+
+test("다른 슬롯이 쉬게 함을 저장하는 동안에는 기다렸다가 쓰고, 앞서 저장한 것을 지우지 않는다", async (t) => {
+  const { paths } = slot(t, []);
+  const lock = `${paths.rest}.lock`;
+  mkdirSync(lock, { recursive: true });
+  writeFileSync(join(lock, "pid"), String(process.pid));
+  const stack = join(import.meta.dirname, "local-stack.ts");
+  const child = spawn(process.execPath, [
+    "--input-type=module",
+    "-e",
+    `const { setRestedLocked } = await import(${JSON.stringify(stack)});
+     setRestedLocked(${JSON.stringify(paths.rest)}, ["grok"], true);`,
+  ]);
+  t.after(() => child.kill());
+  // 기다린다는 줄이 나온 뒤에 잠금을 쥔 쪽이 먼저 저장한다
+  await once(child.stderr, "data");
+  setRested(paths.rest, ["codex"], true);
+  rmSync(lock, { recursive: true });
+  const [code] = await once(child, "exit");
+  assert.equal(code, 0);
+  assert.deepEqual(
+    Object.keys(readRested(paths.rest)).sort(),
+    [FIRST.provider, SECOND.provider].sort(),
+  );
 });
