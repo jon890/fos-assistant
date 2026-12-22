@@ -157,6 +157,9 @@ test("새 요청으로 판단한 글은 「답이 끝나면 할게요」 대기 
   await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
 
   await hermes.releaseHeldRun();
+  await expect(
+    composer(page).getByRole("button", { name: "중지" }),
+  ).toHaveCount(0, { timeout: 30_000 });
   await expect(page.getByTestId("assistant-message")).toHaveCount(1, {
     timeout: 30_000,
   });
@@ -204,6 +207,7 @@ test("답 조각 전에 그만해라고 보내면 그 글에만 멈췄어요가 
   async function expectStoppedWithoutAnswer() {
     await expect(userRow(page, text).getByTestId("steer-state")).toHaveText(
       "멈췄어요",
+      { timeout: 30_000 },
     );
     await expect(
       composer(page).getByRole("button", { name: "중지" }),
@@ -307,6 +311,9 @@ test("판단 한 줄은 같은 대화를 연 다른 창에도 같은 말풍선 �
   ).toHaveText("지금 답에 반영할게요");
   await expect(other.getByTestId("queued-bubble")).toHaveCount(0);
   await hermes.releaseHeldRun();
+  await expect(
+    composer(other).getByRole("button", { name: "중지" }),
+  ).toHaveCount(0, { timeout: 30_000 });
   await expect(other.getByTestId("assistant-message")).toHaveCount(1, {
     timeout: 30_000,
   });

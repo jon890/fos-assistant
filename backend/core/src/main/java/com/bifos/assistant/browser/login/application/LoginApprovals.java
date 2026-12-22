@@ -207,6 +207,10 @@ public class LoginApprovals {
     private LoginCardState pressAndSettle(LoginEntry entry, LoginEntry.Pick pick) {
         // 카드가 보인 단추는 판단할 탭(간편 로그인이면 마지막으로 고른 탭이나 돌아온 탭)의 것이다
         LoginTab tab = entry.judgedTab();
+        // 누르기가 보인 판단을 잊기 전에 누른 화면의 문서를 적어 둔다
+        Double origin = entry.shown == null ? null : entry.shown.digest().timeOrigin();
+        boolean leaves = entry.step == LoginStep.ACCOUNT || entry.step == LoginStep.CONSENT;
+        entry.humanPressed = null;
         logins.pressing(entry);
         if (!elements.press(entry.userId, tab, pick.doc(), pick.element())) {
             log.info("card approval press skipped site={}", entry.site);
@@ -216,6 +220,10 @@ public class LoginApprovals {
             return logins.judgedEnd(entry, judging.card(entry, tab.tab(), LoginCards.state(entry, null), true));
         }
         log.info("card approval pressed site={}", entry.site);
+        if (leaves && origin != null) {
+            // 계정 항목과 동의 단추는 누르면 화면이 넘어간다. 넘어가기 전의 같은 화면을 다시 판단한 카드를 열지 않게 누른 자리를 적는다
+            entry.humanPressed = new LoginEntry.Pressed(tab.tab(), origin, pick.element().n(), pick.element().label(), System.nanoTime());
+        }
         if (!pick.account().isEmpty() && entry.provider != null) {
             // 사람이 고른 계정 항목이다. 로그인이 끝나면 방식과 함께 이 계정을 기억한다(설계 「PR9 동의와 계정 고르기」)
             picks.chosen(entry, pick.account());
