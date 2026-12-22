@@ -217,7 +217,40 @@ class BrowserPurchaseGrantTest {
         assertThat(gate.purchaseRelated(caller, "T2", PRODUCT)).as("창에서 멈춘 구매 맡김이 새 실행으로 이어졌다").isTrue();
         when(preparation.startedPlan(caller.executionId())).thenReturn(false);
         when(preparation.usesChoice(execution)).thenReturn(true);
-        assertThat(gate.purchaseRelated(caller, "T2", PRODUCT)).as("마지막 선택으로 맡긴 구매").isTrue();
+        assertThat(gate.purchaseRelated(caller, "T2", PRODUCT)).as("새 접수 방식이어도 구매를 등록하지 않은 일").isFalse();
+        when(preparation.registered(execution)).thenReturn(true);
+        assertThat(gate.purchaseRelated(caller, "T2", PRODUCT)).as("등록한 구매").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("등록한 구매의 결과를 받은 답과 그 구매가 쓰던 탭은 확인 창이 떠도 구매로 보고, 다른 탭이나 그 뒤 무관한 사이트로 옮긴 탭은 구매로 보지 않는다")
+    void dialogFollowsRegisteredPurchaseOnly() {
+        var preparation = mock(PurchasePreparationGrants.class);
+        var gate = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), preparation, mock(BrowserTabControl.class), null, RESOURCES,
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+        var buying = mock(AgentExecution.class);
+        when(preparation.registered(buying)).thenReturn(true);
+        gate.remember(clickCaller(buying), new ScreenRead("T1", READ, null, PRODUCT, "1"));
+        assertThat(gate.purchaseRelated(clickCaller(buying), "NEW", PRODUCT)).as("구매가 새로 연 탭").isTrue();
+
+        var later = mock(AgentExecution.class);
+        when(later.id()).thenReturn(99L);
+        when(preparation.usesChoice(later)).thenReturn(true);
+        var caller = clickCaller(later);
+        assertThat(gate.purchaseRelated(caller, "T1", "")).as("구매가 쓰던 탭").isTrue();
+        assertThat(gate.purchaseRelated(caller, "NEW", "")).as("구매가 창에 막힌 새 탭").isTrue();
+        assertThat(gate.purchaseRelated(caller, "OTHER", "")).as("구매와 무관한 탭").isFalse();
+        when(preparation.afterPurchase(later, null)).thenReturn(true);
+        assertThat(gate.purchaseRelated(caller, "OTHER", "")).as("구매 결과를 받은 답").isTrue();
+        when(preparation.afterPurchase(later, null)).thenReturn(false);
+
+        gate.visited(caller, "NEW", READ.site());
+        gate.visited(caller, "T1", READ.site());
+        assertThat(gate.purchaseRelated(caller, "NEW", "")).as("창이 닫힌 뒤 처음 읽은 사이트").isTrue();
+        assertThat(gate.purchaseRelated(caller, "T1", "")).as("같은 사이트를 다시 읽음").isTrue();
+        gate.visited(caller, "T1", "notice.example.test");
+        assertThat(gate.purchaseRelated(caller, "T1", "")).as("무관한 사이트로 옮긴 탭").isFalse();
     }
 
 
@@ -334,7 +367,7 @@ class BrowserPurchaseGrantTest {
         var execution = mock(AgentExecution.class);
         var caller = clickCaller(execution);
         var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions);
-        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), 1, 0, "카드", "집", 1000, 1000, false);
+        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), List.of(), 1, 0, "카드", "집", 1000, 1000, false);
         var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
         var claim = new PurchaseSubmissions.Claim(1L, UUID.randomUUID());
         when(preparation.usesChoice(execution)).thenReturn(true);

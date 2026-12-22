@@ -17,6 +17,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
@@ -74,7 +75,7 @@ class DelegationTargetsInstructionsTest {
 
 
     @Test
-    @DisplayName("이름을 말한 맡김도 합칠 부분이 있으면 같은 에이전트라도 나눠 맡기고, 로그인은 맡기기 전에 확인시키지 않고 맡은 일 안에서 받는다고 알린다")
+    @DisplayName("합칠 부분이 있으면 같은 에이전트라도 나눠 맡기고 신규 구매는 범위를 등록한 뒤 맡은 일에서 로그인한다")
     void instructsStepsForMergedPartsAndLoginInsideWork() {
         Agent assistant = agent(10L, "a0000000001", "비서", null);
         Agent helper = agent(11L, "a0000000002", "도우미", null);
@@ -92,6 +93,9 @@ class DelegationTargetsInstructionsTest {
                 "따로 보면 되는 독립된 일은 일마다 따로 agent_delegate 로 맡긴다",
                 "맡은 에이전트가 일 카드에서 사용자에게 로그인을 받고 이어 간다")
             .doesNotContain("맡기지 말고", "로그인 상태를 본다");
+        if (AgentExecution.LAST_CHOICE_INTAKE) {
+            assertThat(section).containsSubsequence(DelegationTargetsInstructions.PURCHASE_SCOPE_FIRST, DelegationTargetsInstructions.LOGIN_IN_WORK);
+        }
     }
 
 

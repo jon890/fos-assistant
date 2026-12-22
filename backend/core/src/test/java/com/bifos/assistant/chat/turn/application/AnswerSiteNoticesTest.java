@@ -15,6 +15,7 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.memory.taskknowledge.application.dto.SiteTerms;
 import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
 import com.bifos.assistant.user.application.SiteNotices;
+import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -31,7 +32,8 @@ class AnswerSiteNoticesTest {
     private final SiteNotices notices = mock(SiteNotices.class);
     private final TaskKnowledgeTrail visits = mock(TaskKnowledgeTrail.class);
     private final ServicePlaybooks playbooks = mock(ServicePlaybooks.class);
-    private final AnswerSiteNotices answerNotices = new AnswerSiteNotices(keptRecords, notices, visits, playbooks);
+    private final PurchaseRequests purchases = mock(PurchaseRequests.class);
+    private final AnswerSiteNotices answerNotices = new AnswerSiteNotices(keptRecords, notices, visits, playbooks, purchases);
 
 
     @Test
@@ -40,7 +42,7 @@ class AnswerSiteNoticesTest {
         when(keptRecords.keptSites(anyCollection())).thenReturn(List.of("coupang.com"));
         when(notices.addKeep(USER, List.of("coupang.com"))).thenReturn(List.of("coupang.com"));
         when(visits.visitedSites(EXECUTION)).thenReturn(Set.of("coupang"));
-        when(playbooks.allTerms()).thenThrow(new IllegalStateException("broken playbook"));
+        when(playbooks.allTerms(false)).thenThrow(new IllegalStateException("broken playbook"));
 
         String answer = answerNotices.append(USER, new TurnIntent.Scheduled("예약 작업", null), EXECUTION, "주문을 확인했어요");
 
@@ -57,22 +59,24 @@ class AnswerSiteNoticesTest {
         String answer = answerNotices.append(USER, new TurnIntent.LoginContinuation(null), EXECUTION, " ");
 
         assertThat(answer).isEqualTo(" ");
-        verify(playbooks, never()).allTerms();
+        verify(playbooks, never()).allTerms(false);
         verify(visits, never()).visitedSites(any());
     }
 
 
     @Test
-    @DisplayName("사람이 없는 실행이 방문한 약관 사이트의 안내는 공용 playbook 을 한 번만 읽어 붙인다")
+    @DisplayName("사람이 없는 실행은 신규 접수 방식으로 저장돼도 공통 약관을 한 번만 읽어 붙인다")
     void readsPlaybooksOnceForShownAndVisitedTerms() {
         when(keptRecords.keptSites(anyCollection())).thenReturn(List.of());
         when(visits.visitedSites(EXECUTION)).thenReturn(Set.of("coupang", "naver"));
-        when(playbooks.allTerms()).thenReturn(List.of(new SiteTerms("coupang", "coupang.com", COUPANG_TERMS)));
+        when(purchases.usesChoiceOf(EXECUTION)).thenReturn(true);
+        when(playbooks.allTerms(false)).thenReturn(List.of(new SiteTerms("coupang", "coupang.com", COUPANG_TERMS)));
         when(notices.addTerms(eq(USER), eq(List.of("coupang.com")))).thenReturn(List.of("coupang.com"));
 
         String answer = answerNotices.append(USER, new TurnIntent.Scheduled("예약 작업", null), EXECUTION, "쿠팡 특가예요");
 
         assertThat(answer).isEqualTo("쿠팡 특가예요\n\n" + COUPANG_TERMS);
-        verify(playbooks).allTerms();
+        verify(playbooks).allTerms(false);
+        verify(playbooks, never()).allTerms(true);
     }
 }

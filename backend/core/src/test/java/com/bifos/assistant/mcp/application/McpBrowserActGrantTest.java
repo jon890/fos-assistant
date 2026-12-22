@@ -231,7 +231,7 @@ class McpBrowserActGrantTest {
             return new PurchaseActOutcome(false, Map.of("status", "checking_orders"));
         });
 
-        tools.submit(caller, steps, new Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), 1, 0, "카드", "집", 1000, 1000, false));
+        tools.submit(caller, steps, new Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), List.of(), 1, 0, "카드", "집", 1000, 1000, false));
 
         assertThat(met.get().closed()).extracting(PageDialog::message).containsExactly("결제에 실패했습니다");
     }

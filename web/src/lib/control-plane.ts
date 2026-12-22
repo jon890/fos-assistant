@@ -24,7 +24,7 @@ import {
 } from "@/lib/control-plane-contract";
 
 /** Control Plane 토큰은 한 요청 동안만 산다. 브라우저는 이 토큰을 보지 않는다. */
-const TOKEN_LIFETIME = "2m";
+const TOKEN_LIFETIME_SECONDS = 120;
 
 function secret(): Uint8Array {
   const value = process.env.ASSISTANT_JWT_SECRET;
@@ -38,13 +38,21 @@ function baseUrl(): string {
   return value.replace(/\/$/, "");
 }
 
-export async function mintToken(email: string, name: string): Promise<string> {
-  return new SignJWT({ name })
+/**
+ * 지금부터 토큰 수명만큼만 유효한 서명기를 만든다.
+ *
+ * <p>시계를 한 번만 읽는다. 발급과 만료를 따로 읽으면 초 경계에서 유효 시간이 1초 늘어난다.
+ */
+function shortLivedJwt(claims: Record<string, string>): SignJWT {
+  const issuedAt = Math.floor(Date.now() / 1000);
+  return new SignJWT(claims)
     .setProtectedHeader({ alg: "HS256" })
-    .setSubject(email)
-    .setIssuedAt()
-    .setExpirationTime(TOKEN_LIFETIME)
-    .sign(secret());
+    .setIssuedAt(issuedAt)
+    .setExpirationTime(issuedAt + TOKEN_LIFETIME_SECONDS);
+}
+
+export async function mintToken(email: string, name: string): Promise<string> {
+  return shortLivedJwt({ name }).setSubject(email).sign(secret());
 }
 
 /**
@@ -54,11 +62,7 @@ export async function mintToken(email: string, name: string): Promise<string> {
  * 적는다. Control Plane 은 `purpose` 가 이 값인 토큰만 그 경로에서 받는다.
  */
 async function mintSignInToken(): Promise<string> {
-  return new SignJWT({ purpose: "signin" })
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime(TOKEN_LIFETIME)
-    .sign(secret());
+  return shortLivedJwt({ purpose: "signin" }).sign(secret());
 }
 
 /**

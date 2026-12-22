@@ -159,10 +159,10 @@ abstract class FinancialConnectorTestBase {
     ChatMessageRepository purchaseMessages;
 
 
-    void linkPurchaseQuestion(String sessionId) {
+    void linkPurchaseQuestion(String sessionId, boolean lastChoice) {
         var run = runs.findTop2ByHermesSessionIdAndStatusAndProfileName(sessionId, ExecutionStatus.RUNNING, profile).getFirst();
         var message = purchaseMessages.saveAndFlush(ChatMessage.fromUser(run.conversationId(), user.id(), "상품 주문을 준비해 주세요.", now));
-        jdbc.update("update agent_execution set question_message_id = ? where id = ?", message.id(), run.id());
+        jdbc.update("update agent_execution set question_message_id = ?, last_choice = ? where id = ?", message.id(), lastChoice, run.id());
     }
 
 

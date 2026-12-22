@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Monitor } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -32,6 +32,9 @@ const DEFAULT_RATIO = 16 / 9;
  * 다시 늘어나며 대화를 밀지 않게 한다(rule-69).
  */
 const frameRatios = new Map<number, number>();
+
+/** 카드가 자리를 옮겨 다시 만들어져도 열린 원격 화면이 같은 그리기에 다시 보이게 마지막 카드 상태를 둔다(rule-69). */
+const cardTabs = new Map<number, BrowserCardTab>();
 
 /**
  * 답 안의 브라우저 카드다. 그 답의 실행이 다루는 지금 화면의 그림과 상태 한 줄을 보인다. 동작은
@@ -72,13 +75,22 @@ export function BrowserCard({
 }) {
   const card = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(false);
-  const [tab, setTab] = useState<BrowserCardTab | null>(null);
+  const [tab, setTab] = useState<BrowserCardTab | null>(
+    () => cardTabs.get(executionId) ?? null,
+  );
   const [frame, setFrame] = useState<string | null>(null);
   const [screenKey, setScreenKey] = useState(0);
   const [ratio, setRatio] = useState(
     () => frameRatios.get(executionId) ?? DEFAULT_RATIO,
   );
   const done = state === "done";
+  const keepTab = useCallback(
+    (next: BrowserCardTab) => {
+      cardTabs.set(executionId, next);
+      setTab(next);
+    },
+    [executionId],
+  );
 
   useEffect(() => {
     const element = card.current;
@@ -94,12 +106,12 @@ export function BrowserCard({
   useEffect(() => {
     let stale = false;
     void readBrowserCard(conversationId, executionId).then((result) => {
-      if (!stale && result.ok) setTab(result.data);
+      if (!stale && result.ok) keepTab(result.data);
     });
     return () => {
       stale = true;
     };
-  }, [conversationId, executionId, state]);
+  }, [conversationId, executionId, state, keepTab]);
 
   // 끝나지 않은 동안은 그림과 함께 카드 상태도 다시 읽는다. 실행 중에 첫 기록이 늦거나 화면이 다른 작업으로 바뀐 것을 따라간다.
   useEffect(() => {
@@ -113,7 +125,7 @@ export function BrowserCard({
     };
     const pull = () => {
       void readBrowserCard(conversationId, executionId).then((result) => {
-        if (!stale && result.ok) setTab(result.data);
+        if (!stale && result.ok) keepTab(result.data);
       });
       void readBrowserFrame(conversationId, executionId).then((blob) => {
         if (!stale) show(blob ? URL.createObjectURL(blob) : null);
@@ -127,7 +139,7 @@ export function BrowserCard({
       window.clearInterval(timer);
       show(null);
     };
-  }, [visible, done, conversationId, executionId]);
+  }, [visible, done, conversationId, executionId, keepTab]);
 
   const title = name ?? tab?.site ?? "내 브라우저";
   const close = () => onScreenChange(false);
