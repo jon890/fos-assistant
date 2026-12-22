@@ -228,6 +228,13 @@ test("오른쪽 화면과 작업 과정 패널은 한 번에 하나만 보인다
   await block.getByTestId("activity-open-panel").click();
   await expect(activity).toBeVisible();
   await expect(screen).toHaveCount(0);
+  // 자리를 내주며 접힌 화면은 초점을 옛 카드로 끌어가지 않는다
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => done(null))),
+  );
+  await expect(
+    page.getByRole("button", { name: "화면 열기" }),
+  ).not.toBeFocused();
 });
 
 test("「전체 화면」 으로 펼친 뒤 답이 끝나 카드가 자리를 옮겨도 펼친 채다", async ({
@@ -252,4 +259,25 @@ test("「전체 화면」 으로 펼친 뒤 답이 끝나 카드가 자리를 �
   await expect(page.getByTestId("pending-assistant")).toHaveCount(0);
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   expect((await screen.boundingBox())!.x).toBe(0);
+});
+
+test("화면 옆에서 글을 쓰는 중에 카드가 자리를 옮겨도 초점은 입력창에 남는다", async ({
+  page,
+  hermes,
+}) => {
+  await fakeScreen(page);
+  await routeLiveHandoff(page);
+  await hermes.holdNextRun();
+  await page.goto("/");
+  const input = page.getByRole("textbox", { name: "메시지" });
+  await input.fill("글을 쓰는 중");
+  await page.getByRole("button", { name: "보내기" }).click();
+  await hermes.waitForHeldRun();
+  await page.reload();
+  await openScreen(page);
+  await input.fill("다음 말");
+  await hermes.releaseHeldRun();
+  await expect(page.getByTestId("pending-assistant")).toHaveCount(0);
+  await expect(page.getByTestId("handoff-screen")).toBeVisible();
+  await expect(input).toBeFocused();
 });

@@ -84,9 +84,11 @@ export function ScreenStage({
   }, [covers]);
 
   // 열 때 초점을 화면 안으로 옮긴다. 「전체 화면」 을 오갈 때는 안에 있던 초점을 그대로 둔다.
+  // 옆에 선 화면이 다시 만들어질 때 사람이 입력창에 글을 쓰는 중이면 뺏지 않는다. 뺏으면 이어 친 띄어쓰기가 첫 단추를 누른다.
   useEffect(() => {
     const element = box.current;
     if (!element || element.contains(document.activeElement)) return;
+    if (!covers && document.activeElement?.matches("input, textarea")) return;
     element
       .querySelector<HTMLElement>(
         "a, button:not(:disabled):not([data-stage-toggle])",
