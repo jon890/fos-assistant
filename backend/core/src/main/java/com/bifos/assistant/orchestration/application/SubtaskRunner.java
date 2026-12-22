@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.orchestration.domain.Handoff;
 import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
@@ -75,6 +76,7 @@ public class SubtaskRunner {
     private final BrowserTurns browserTurns;
     private final DelegatedAsks asks;
     private final LiveProperties<DelegationProperties> properties;
+    private final UnattendedOrigins origins;
 
 
     /**
@@ -144,7 +146,8 @@ public class SubtaskRunner {
             if (unparented) {
                 delegations.runs().runUnparented(
                     user, conversation.get(), agent, input, keyOf(subtask), null, false, session, onRowCreated, onSession, handoff,
-                    subtask.promoted(), subtask.promoted() && grandchild.isPresent() ? subtask.id() : null);
+                    subtask.promoted(), subtask.promoted() && grandchild.isPresent() ? subtask.id() : null,
+                    subtask.startedFromUnattendedWork(origins::fromUnattendedWork));
             } else {
                 delegations.runs().run(
                     user, conversation.get(), origin, agent, input, keyOf(subtask), false, session, onRowCreated, onSession, handoff);

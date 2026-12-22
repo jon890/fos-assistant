@@ -1,0 +1,49 @@
+package com.bifos.assistant.usage.tree.application;
+
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import java.util.Collection;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 새 실행이 물려받을 "사람이 시작하지 않은 일에서 나왔는가" 를 앞 실행에서 읽는다. 물려받는 규칙은
+ * {@code docs/features/proactive/next-step-habit/design.md} 의 「사람이 시작한 일인지 판정하기」 가 갖는다.
+ *
+ * <p>앞 실행을 알 수 없으면 언제나 참이다. 습관 문서를 다루는 범위에만 쓰고, 무인 실행을 막는 다른 도구 판정은 {@link AgentExecution#unattended} 를 그대로 본다.
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class UnattendedOrigins {
+
+    private final AgentExecutionRepository executions;
+
+
+    /** 그 실행이 사람이 시작하지 않은 일에서 나왔는가. 번호가 없거나 줄이 없으면 참이다. */
+    public boolean fromUnattendedWork(Long executionId) {
+        return executionId == null || executions.findById(executionId).map(this::judge).orElse(true);
+    }
+
+
+    /** 하나라도 사람이 시작하지 않은 일에서 나왔는가. 비어 있으면 거짓이다. */
+    public boolean anyFromUnattendedWork(Collection<AgentExecution> found) {
+        return found.stream().anyMatch(this::judge);
+    }
+
+
+    /**
+     * 그 질문에 처음 답한 실행의 값이다. 예약 작업의 지시도 사용자 메시지로 저장돼 다시 시도할 수 있다. 예약 turn 은 질문에 연결하지 않으므로, 연결된 실행이 없으면
+     * 참이다.
+     */
+    public boolean questionFromUnattendedWork(Long questionMessageId) {
+        return questionMessageId == null
+            || executions.findFirstByQuestionMessageIdOrderByIdAsc(questionMessageId).map(this::judge).orElse(true);
+    }
+
+
+    private boolean judge(AgentExecution execution) {
+        return execution.startedFromUnattendedWork(executions::findById);
+    }
+}

@@ -24,6 +24,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface AgentExecutionRepository extends JpaRepository<AgentExecution, Long> {
+    Optional<AgentExecution> findFirstByQuestionMessageIdOrderByIdAsc(Long questionMessageId);
+
+
     Optional<AgentExecution> findFirstByUserIdAndConversationIdAndQuestionMessageIdOrderByIdAsc(
         Long userId, Long conversationId, Long questionMessageId);
 

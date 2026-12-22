@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.application;
 
+import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
@@ -67,6 +68,7 @@ public class WorkResultSource implements AutoTurnResultSource {
     private final TransactionTemplate transactions;
     private final LiveProperties<DelegationProperties> properties;
     private final Clock clock;
+    private final UnattendedOrigins origins;
 
 
     @Override
@@ -226,7 +228,15 @@ public class WorkResultSource implements AutoTurnResultSource {
                 views.failureOf(row, maxChars).ifPresent(cause -> input.append("\n못 한 까닭: ").append(cause));
             }
         }
-        return new AutoTurnResult(String.valueOf(workId), null, input.toString(), null, false, null, rows.getFirst().promoted());
+        return new AutoTurnResult(String.valueOf(workId), null, input.toString(), null, false, null, rows.getFirst().promoted(),
+            rows.stream().anyMatch(this::fromUnattendedWork));
+    }
+
+
+    /** 결과를 만든 실행의 값이다. 시작하지 못해 실행이 없는 줄은 맡긴 쪽의 값이다. */
+    private boolean fromUnattendedWork(DelegatedSubtask row) {
+        return row.currentExecutionId() != null ? origins.fromUnattendedWork(row.currentExecutionId())
+            : row.startedFromUnattendedWork(origins::fromUnattendedWork);
     }
 
 

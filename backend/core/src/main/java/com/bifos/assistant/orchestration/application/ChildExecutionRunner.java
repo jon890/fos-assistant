@@ -148,13 +148,15 @@ public class ChildExecutionRunner {
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled) {
         return runUnparented(user, conversation, agent, task, delegationKey, tier, unattended, RunSession.fresh(), onStarted, onSubmitted,
-            cancelled, false, null).result();
+            cancelled, false, null, unattended).result();
     }
 
 
     /**
      * {@link #runUnparented(CurrentUser, Conversation, Agent, String, DelegationKey, ModelTier, boolean, Consumer, BiConsumer, BooleanSupplier)}
      * 와 같되 정해 둔 session 으로 돌고 Hermes 가 알려 준 session 을 함께 돌려준다. 맡긴 답이 없는 하위 작업({@code /} 스킬로 맡긴 일)이 쓴다.
+     *
+     * @param fromUnattendedWork 사람이 시작하지 않은 일에서 나왔는가. 질문을 올린 뒤 재개하는 일은 {@code unattended} 가 거짓이어도 참일 수 있다
      */
     public AgentRun runUnparented(
         CurrentUser user,
@@ -169,10 +171,11 @@ public class ChildExecutionRunner {
         BiConsumer<AgentExecution, String> onSubmitted,
         BooleanSupplier cancelled,
         boolean memoryReadOnly,
-        Long resumedGrandchildOf) {
+        Long resumedGrandchildOf,
+        boolean fromUnattendedWork) {
         // tier 는 예약 작업이 고른 모델 단계다. 없으면 대화의 선택으로 돈다. 예약 작업의 실행은 사용자 기본 범주로 돈다(unattended)
         return runner.run(
             user, conversation, agent, task, null, null, session, onStarted, onSubmitted, cancelled, ASK_INSTRUCTION, delegationKey, tier,
-            unattended, memoryReadOnly, resumedGrandchildOf);
+            unattended, memoryReadOnly, resumedGrandchildOf, fromUnattendedWork);
     }
 }

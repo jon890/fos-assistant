@@ -219,13 +219,15 @@ final class DelegationRuns {
         Consumer<AgentExecution> onRowCreated,
         Handoff handoff) {
         runUnparented(user, conversation, agent, task, delegationKey, tier, unattended, RunSession.fresh(), onRowCreated, session -> {
-        }, handoff, false, null);
+        }, handoff, false, null, unattended);
     }
 
 
     /**
      * {@link #runUnparented(CurrentUser, Conversation, Agent, String, DelegationKey, ModelTier, boolean, Consumer, Handoff)} 와 같되 정해 둔
      * session 으로 돈다. 맡긴 답이 없는 하위 작업({@code /} 스킬로 맡긴 일)이 쓴다. {@code onSession} 은 {@link #run} 과 같다.
+     *
+     * @param fromUnattendedWork 사람이 시작하지 않은 일에서 나왔는가. 실행 줄에 적을 값이다
      */
     void runUnparented(
         CurrentUser user,
@@ -240,7 +242,8 @@ final class DelegationRuns {
         Consumer<String> onSession,
         Handoff handoff,
         boolean memoryReadOnly,
-        Long resumedGrandchildOf) {
+        Long resumedGrandchildOf,
+        boolean fromUnattendedWork) {
         RunningDelegation delegation = new RunningDelegation(agent.runtimeTarget(), task);
         RuntimeException failure = null;
         try {
@@ -266,7 +269,7 @@ final class DelegationRuns {
                         sendStop(delegation, runId);
                     }
                 },
-                () -> handoff.abandoned() || delegation.stopRequested(), memoryReadOnly, resumedGrandchildOf);
+                () -> handoff.abandoned() || delegation.stopRequested(), memoryReadOnly, resumedGrandchildOf, fromUnattendedWork);
             acceptSession(onSession, ran);
         } catch (RuntimeException ex) {
             failure = ex;
