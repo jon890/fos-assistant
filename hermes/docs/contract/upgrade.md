@@ -271,11 +271,11 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 
 | 경우 | `output` 에 드는 글 |
 | --- | --- |
-| 여유 비율에 닿아 막음. ask 와 stop 만 해당한다. 지금 선언은 notify 라 실측이 이 글을 만들지 않는다 | `Claude plan limit reached: ...` 와 `The plan limit resets at <UTC ISO 시각>.` |
+| 여유 비율에 닿아 막음. ask 와 stop 만 해당한다. 지금 선언은 notify 라 실측이 이 글을 만들지 않는다 | `Claude plan limit reached (resets at <UTC ISO 시각>): ...`. 플러그인 0.5.3 까지는 `The plan limit resets at <UTC ISO 시각>.` 이었고 패턴은 둘 다 읽는다 |
 | 사용량을 알 수 없어 막음. ask 와 stop 만 해당한다. notify 는 이 조회로 거절하지 않는다 | `Could not check whether this Claude account is drawing paid extra usage ...` |
 | 세션 한도 | `... rate-limited every one of 3 attempts ...` 와 `Provider said: HTTP 429: ...` |
 | 결제 | `Billing or credits exhausted: HTTP 402: ...` |
-| 인증 | `... rejected your sign-in ...` 와 `Provider said: HTTP 401: ...` |
+| 인증 | `... rejected your sign-in ...` 와 `Provider said: HTTP 401: ...`. 플러그인이 로그인 없음만 알리면 `Claude Code isn't signed in ...` |
 | 과부하 | Hermes 가 스스로 다시 시도하고 약 5분 뒤 `... overloaded on all 3 attempts ...` 와 `HTTP 529: ...` |
 | CLI 없음, profile 에 플러그인 없음 | `I couldn't connect to the AI model service, so this message wasn't processed. ...` 둘이 같은 글이다 |
 | 토큰 없는 profile(로그인 격리) | `isolate_profile_logins` 가 든 글 |
