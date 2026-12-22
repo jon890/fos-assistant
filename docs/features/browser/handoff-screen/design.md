@@ -9,7 +9,7 @@
 | --- | --- |
 | REQ1 | `BrowserScreen` 에 무대 모드(`bar` 속성)를 더한다. 무대 모드는 도구 줄(`BrowserScreenToolbar`), "전체 화면" 단추, 위아래 스크롤 단추, 화면 위 띠를 그리지 않고, 화면 아래 얇은 줄(`ScreenBar`)에 한 줄과 글자 단추 둘을 그린다. 휴대폰 폭이면 그 앞에 키보드와 붙여넣기 그림 단추를 둔다. 끊김 알림과 "다시 열기", 사이트 확인 창(`ScreenDialog`), 두 손가락 크게 보기(`use-screen-zoom`)는 지금 그대로다. "새 창으로 열기" 링크를 지운다 |
 | REQ2 | 새 껍데기 `ScreenStage` 가 1024px 미만에서 화면 전체를 덮는다. 뒤 화면을 막고(`inert`), 키보드가 올라온 동안 높이를 보이는 화면(`visualViewport`)에 맞춘다. 그림 칸 크기가 바뀌면 지금의 `ResizeObserver` 가 원격 화면 크기를 다시 보낸다 |
-| REQ3 | `ScreenStage` 가 1024px 이상에서는 카드 바로 아래에 펼친다(덮지 않는다). 단 넘기기 화면과 로그인 화면은 `fullscreen` 으로 1024px 이상에서도 휴대폰처럼 화면 전체를 덮는다(2026-12-21 사용자 결정, 원격 화면이 작아 조작하기 어려웠다). 도구 줄은 무대 모드라 없다 |
+| REQ3 | `ScreenStage` 가 1024px 이상에서는 창 오른쪽에 창 폭의 55% 로 열고 대화를 왼쪽에 남긴다. "전체 화면" 단추로 창 전체를 덮고 되돌린다(아래 "오른쪽 영역과 전체 화면"). 도구 줄은 무대 모드라 없다 |
 | REQ4 | 진입점(넘기기 카드, 로그인 카드)마다 두 단추의 동작을 순수 함수 `stageActions` 가 정한다. 넘기기 카드는 지금 `done(handoff, action)` 을, 로그인 카드는 "다 했어요" 가 카드의 완료(`onDone`), "그만할래요" 가 화면 접기다. 카드 없는 알림 진입은 지금 코드에서 생기지 않아 만들지 않는다(아래 "카드 없는 알림 진입") |
 | REQ5 | 휴대폰은 `ScreenStage` 가 이력 한 칸을 넣어 뒤로 가기가 화면만 접고, 화면이 어떤 길로 내려가든 그 칸을 정리한다. Esc 는 새 훅 `useScreenEscape` 가 창 전체에서 먼저 받아 맨 위 화면만 접는다(아래 "Esc 와 뒤로 가기") |
 | REQ6 | 지금의 `watchHandoffScreen` 판정을 그대로 쓰고, 바뀌면 묻는 줄과 "아직이에요" 대신 한 줄의 글을 바꾼다. 화면을 다시 열면 기준을 비워(`waiting`) 그때 받은 첫 탭 목록을 새 기준으로 삼는다 |
@@ -26,7 +26,7 @@
 | 자리 | 책임 |
 | --- | --- |
 | `web/src/components/browser/browser-screen.tsx` | 원격 화면 그리기와 입력. 무대 모드(`bar` 가 있을 때)에서 도구 줄, "전체 화면", 스크롤 단추, 위 띠, Esc 로 묻기를 빼고, 얇은 줄에 쓸 상태를 `bar(ctx)` 로 넘긴다. 도구 줄을 쓰는 꼴은 2번에서 `/browser` 와 함께 지운다 |
-| `web/src/components/browser/screen-stage.tsx`(새) | 진입점 셋이 함께 쓰는 껍데기. 휴대폰은 전체 화면 덮기, 뒤 화면 막기, 초점, 키보드가 올라온 높이, 뒤로 가기의 이력 칸과 그 정리. 데스크톱은 카드 자리. Esc 는 두 폭 모두 |
+| `web/src/components/browser/screen-stage.tsx`(새) | 진입점 셋이 함께 쓰는 껍데기. 휴대폰은 전체 화면 덮기, 뒤 화면 막기, 초점, 키보드가 올라온 높이, 뒤로 가기의 이력 칸과 그 정리. 데스크톱은 창 오른쪽과 "전체 화면". Esc 는 두 폭 모두 |
 | `web/src/components/browser/screen-bar.tsx`(새) | 얇은 줄의 꼴. 한 줄(두 줄까지), 그 위 "비서의 안내"(4번), 그 아래 작은 글(4번), 그림 단추 둘(휴대폰), 글자 단추 둘, "직접 하시겠어요?" 확인 줄 |
 | `web/src/components/browser/use-screen-escape.ts`(새) | 열린 화면의 쌓임과 Esc. DECISION37 이 바뀌면 고칠 곳은 이 파일 하나다 |
 | `web/src/lib/handoff-stage.ts`(새) | 순수 함수. `stageLine`(정해 둔 글, "화면이 바뀌었어요" 글), `stageActions`(진입점마다 두 단추의 이름과 뜻). DECISION35 와 REQ11 의 글이 바뀌면 고칠 곳은 이 파일 하나다 |
@@ -80,6 +80,16 @@ type ScreenBarContext = {
 - **붙여넣기**: `navigator.clipboard.readText()` 로 읽어 같은 `text` 입력 길로 보낸다. 거절되면 붙여 넣을 칸(`ScreenPaste` 의 칸)을 얇은 줄 위에 펼친다. 줄이 높아지면 그림 칸이 줄고 원격 크기가 다시 맞는다. 글은 상태와 로그에 남기지 않는다(지금 그대로)
 - `inputOff` 면 둘 다 끈다
 
+### 오른쪽 영역과 전체 화면
+
+결정과 까닭은 [ADR-20261222 / handoff-side-panel](../../../../web/docs/adr/ADR-20261222-handoff-side-panel.md) 가 갖는다.
+
+- `ScreenStage` 는 `createPortal` 로 `body` 에 그린다. 조상의 움직임 효과에 `fixed` 가 갇히지 않는다. React 트리의 자리는 카드 안 그대로라 상태와 사건은 지금처럼 흐른다
+- 1024px 이상의 오른쪽 꼴은 덮개에 `data-screen-side` 를 달고, `globals.css` 가 `[data-chat-root]` 에 같은 폭(`--screen-side-width`)의 여백을 줘 대화를 비켜 놓는다
+- "전체 화면" 은 `aria-pressed` 단추 하나이고 클래스만 바꾼다. `BrowserScreen` 은 다시 마운트되지 않는다
+- 옆 자리의 한 번에 하나는 `use-side-slot.ts` 가 지킨다. 화면 껍데기와 작업 과정, 결과물 패널이 같은 자리를 쥔다
+- 답 안 브라우저 카드는 화면을 연 동안에도 그림 자리를 남겨 대화가 밀리지 않는다
+
 ### 휴대폰 전체 화면과 키보드
 
 `ScreenStage` 는 지금 `HandoffScreen` 의 전체 화면 처리(뒤 화면 `inert`, 첫 단추 초점, `role="dialog"`)를 옮겨 셋이 함께 쓴다. 지금 `browser-card.tsx` 와 `LoginScreen` 의 `fixed inset-0 ... lg:static` 꼴도 이리로 합친다.
@@ -107,7 +117,7 @@ type ScreenBarContext = {
 - 휴대폰 뒤로 가기는 `ScreenStage` 가 덮는 동안 이력 칸 하나로 받는다. 지금 `useBackToClose` 는 칸을 빼는 길이 돌려준 닫기 하나뿐이라, 부모가 화면을 바로 내리는 길(넘기기 카드의 "다 했어요" 와 "그만할래요" 는 `done()` 이 `setScreen(null)` 로 내린다, 서버가 넘기기를 닫아 목록에서 빠진다)에서 죽은 칸이 남는다. 그래서 `useBackToClose` 에 선택 `release: "unmount"` 를 더하고 `ScreenStage` 가 쓴다. 이 선택이 켜지면 마운트 해제 때 자기가 넣은 칸이 아직 지금 이력 칸이면(표시 키가 `history.state` 에 있으면) `history.back()` 으로 뺀다. 다른 주소로 이미 옮겨 간 뒤라 표시 키가 없으면 빼지 않는다. 선택이 없는 지금 쓰임(`photo-viewer`, `my-files`)은 동작이 같다
 - 다른 화면으로 가는 단추(보기 화면의 일 이름)는 칸이 넣어져 있으면 `router.replace` 로 그 칸을 덮어 간다. 훅 머리 주석의 규칙이다. `history.back()` 뒤에 이동하면 늦게 온 뒤로 가기가 새 화면을 도로 뺄 수 있다
 - 알림 진입(`?handoff=`)은 부모가 같은 커밋의 effect 에서 `router.replace` 로 검색어를 지운다. 자식 effect 가 먼저 돌아 칸을 넣으면 그 칸을 `router.replace` 가 표시 키 없이 덮고, 앞 칸에 검색어가 남아 뒤로 가기가 화면을 다시 펼친다. 그래서 `ScreenStage` 는 주소에 진입 값(`HANDOFF_ENTRY_PARAM`)이 남아 있는 동안 칸을 넣지 않고, 지워진 뒤에 넣는다. Next 의 `router.replace` 와 `pushState` 순서는 구현 첫 단계에서 브라우저 테스트로 확인한다
-- 데스크톱은 이력 칸을 넣지 않는다
+- 데스크톱 오른쪽 꼴은 이력 칸을 넣지 않고, "전체 화면" 인 동안에만 넣는다
 
 ### 한 줄의 글(REQ6, REQ11)
 
@@ -251,9 +261,9 @@ flowchart TD
 
 | ID | 검증 |
 | --- | --- |
-| REQ1 | 브라우저 테스트(`handoff-card.spec.ts`, `login-card.spec.ts`, `browser-card.spec.ts`, 데스크톱과 모바일): 주소 칸, 뒤로, 새로고침, 탭 고르기, "새 창으로 열기", "전체 화면" 이 없고 글자 단추가 둘이다. 모바일에서만 키보드와 붙여넣기 그림 단추가 있다. 끊김 뒤 "다시 열기" 와 사이트 확인 창은 그때 보인다 |
+| REQ1 | 브라우저 테스트(`handoff-card.spec.ts`, `login-card.spec.ts`, `browser-card.spec.ts`, 데스크톱과 모바일): 주소 칸, 뒤로, 새로고침, 탭 고르기, "새 창으로 열기" 가 없고 얇은 줄의 글자 단추가 둘이다. 모바일에서만 키보드와 붙여넣기 그림 단추가 있다. 끊김 뒤 "다시 열기" 와 사이트 확인 창은 그때 보인다 |
 | REQ2 | 같은 테스트(모바일): 덮개가 머리, 입력창, 탭 바를 덮고 화면 입력으로 간 `resize` 가 그림 칸 크기다. 키보드 높이는 브라우저 테스트로 만들 수 없어 단위 테스트로 CSS 변수 규칙을, 실제 아이폰은 사람 계정 왕복 한 번으로 본다 |
-| REQ3 | 같은 테스트(데스크톱): 카드 바로 아래에 펼치고 입력창이 함께 보인다 |
+| REQ3 | `handoff-side-panel.spec.ts`: 창 오른쪽에 폭의 절반 넘게 열리고 입력창을 쓴다. "전체 화면" 을 오가도 화면 연결과 결제 알림이 다시 가지 않고, 누른 자리의 원격 좌표가 같다 |
 | REQ4 | 단위 테스트(`web/test/unit/`): `stageActions` 의 표 전부. 브라우저 테스트: 넘기기 화면의 두 단추가 지금 닫기 요청과 글을 보내고, 로그인 화면의 "그만할래요" 는 닫기 요청 없이 화면만 접고 카드가 남는다 |
 | REQ5 | 단위 테스트: `useScreenEscape` 의 쌓임(맨 위만 접기, 다른 창이 열려 있으면 넘기기, 조합 중 무시). 브라우저 테스트: 데스크톱 카드 자리에서 답이 도는 동안 입력창에서 Esc 를 누르면 화면만 접히고 답 멈춤 요청이 가지 않는다. 다시 Esc 면 멈춤 요청이 간다. 모바일 뒤로 가기가 화면만 접고 카드가 남는다. "다 했어요" 로 닫은 뒤 뒤로 가기 한 번이 앞 화면으로 간다(죽은 이력 칸이 없다). 알림으로 들어와 펼친 화면에서 뒤로 가기가 화면만 접고 다시 펼치지 않는다. 안쪽 층(답장 메뉴, 스킬 목록, Radix 확인 창)이 열려 있으면 Esc 가 그 층만 닫는다. 공용 훅 `useBackToClose` 를 고치므로 `photo-viewer` 와 `my-files` 의 기존 브라우저 테스트도 돌린다 |
 | REQ6 | 단위 테스트: `stageLine` 의 바뀐 글과 단추 이름별 조사. 브라우저 테스트: 넘긴 탭의 주소가 바뀐 `tabs` 사건 뒤 한 줄이 바뀌고 "아직이에요" 가 없다. 다시 열면 원래 글이다 |
