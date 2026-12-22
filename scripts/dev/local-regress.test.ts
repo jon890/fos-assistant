@@ -269,7 +269,7 @@ test("freshProfile 은 참일 때만 켜지고 없으면 꺼져 반복마다 DB 
   );
 });
 
-test("기능 묶음과 남은 구매 파일의 시나리오를 읽고 실행할 묶음을 찾을 수 있다", () => {
+test("기능 묶음의 시나리오를 모두 읽고 실행할 묶음을 찾을 수 있다", () => {
   const scenarios = loadScenarios();
   const { files } = readQualityBundles();
   assert.ok(

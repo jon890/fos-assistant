@@ -279,8 +279,6 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 
 이미 정의한 문항은 `{"bundle":"plan-preview","question":"booking-asks-missing-date"}` 처럼 가리킨다. `bundle` 을 빼면 같은 파일에서 찾는다. 선택한 문항의 로컬 결과 이름을 유지해야 하면 `id` 와 `tag` 를, 로컬에서만 달라지는 판정 칸은 `expect` 에 덮어쓸 값만 준다. `omitActions` 가 참이면 로컬에서 실행할 때 차례의 화면 동작을 뺀다. 예를 들어 작업 폴더 로컬 시나리오는 파일 작성 도구의 성공을 보고, 운영 문항은 작성한 파일을 내 파일로 가져오는 것까지 확인한다.
 
-구매 시나리오는 집맥의 구매 변경이 머지된 뒤 옮긴다. 그때까지 실행기는 `scripts/dev/scenarios/` 의 구매 파일도 읽는다. 남은 구매 문항을 기능 묶음으로 옮기는 변경에서 폴더 읽기도 지운다.
-
 ## 비서 제안 돌려 보기
 
 할 일 화면 추천 탭의 비서 제안은 대화 차례가 아니라서 시나리오 실행기가 돌리지 못한다. 작업자가 준비 요청과 상태 읽기로 직접 돌린다. 판정 기준은 [맡길 일 목록 설계](../../docs/features/agent/task-catalog/design.md) 의 "근거를 보이는 제안" 이 갖는다.
