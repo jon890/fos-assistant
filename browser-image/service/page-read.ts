@@ -524,6 +524,43 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     ]);
     return proof.length > 2048 ? "blocked" : type + ":" + proof;
   };
+  // 누르면 목록이나 영역을 여닫기만 하는 펼치기 요소인가. 맞으면 지금 aria-expanded 값이다. 이 값이 붙은 요소만 서비스가 번호가 밀린
+  // 뒤에도 이름이 같은 요소 가운데 몇 번째인지로 다시 찾는다. aria-expanded 는 사이트가 마음대로 붙이므로, 되돌릴 수 없는 일을 하는
+  // 이름의 요소와 다른 주소로 가는 링크는 뺀다. 안전 경계의 목록이라 낱말로 둔다
+  const IRREVERSIBLE =
+    /삭제|제거|해지|탈퇴|취소|담기|신청|제출|전송|보내기|\b(?:delete|remove|cancel|submit|send)\b/i;
+  const expanderOf = (el, kind, row) => {
+    const value = el.getAttribute("aria-expanded");
+    if (value !== "true" && value !== "false") return null;
+    if (kind !== "button" && kind !== "link") return null;
+    if (paymentScreen || authentication) return null;
+    if (
+      row.human_only ||
+      row.disabled ||
+      row.toggle ||
+      el.form ||
+      el.getAttribute("aria-disabled") === "true" ||
+      el.hasAttribute("aria-pressed") ||
+      ["option", "tab"].includes(roleOf(el)) ||
+      protectedTarget(el)
+    )
+      return null;
+    const name = row.label + " " + clip(el.innerText);
+    if (
+      reserved.test(name) ||
+      PURCHASE_HINT.test(name) ||
+      IRREVERSIBLE.test(name)
+    )
+      return null;
+    if (
+      el.tagName === "A" &&
+      el.hasAttribute("href") &&
+      (!/^https?:$/.test(el.protocol || "") ||
+        withoutHash(el.href) !== withoutHash(location.href))
+    )
+      return null;
+    return value;
+  };
   // 기본 목록을 보존하면서 입력칸과 단추 세 쌍까지 다시 보여 준다.
   const MAX_RETAINED = 6;
   // 같은 문서의 격리 공간에 직전 읽기의 단추 이름만 둔다. 선택자 엔진은 별도 공간이라 명령에서 받는다.
@@ -683,6 +720,8 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     const clickKind = clickKindOf(el, kind, row);
     if (clickKind && !scriptLink) row.click_kind = clickKind;
     row.effect = effectOf(el, row);
+    const expanded = expanderOf(el, kind, row);
+    if (expanded !== null) row.expanded = expanded;
     if (
       kind === "button" &&
       label &&
@@ -801,6 +840,13 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         .filter(({ row }) => matchesClick(row));
       index = matches.length === 1 ? matches[0].i : -1;
     }
+    // 펼치기 요소는 읽는 사이 번호가 밀려도 이름이 같은 요소 가운데 같은 차례의 것을 다룬다. 수와 펼침 값은 아래에서 다시 본다
+    if (command.expander) {
+      const matches = elements
+        .map((each, i) => ({ each, i }))
+        .filter(({ each }) => sameName(each));
+      index = matches[command.expander.ordinal]?.i ?? -1;
+    }
     const row = elements[index];
     const el = nodes[index];
     const intent = command.op === "locate" ? command.intent : command.op;
@@ -842,6 +888,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     if (
       !row ||
       moved ||
+      (command.expander && row.expanded !== command.expander.expanded) ||
       (command.url !== undefined &&
         (command.url !== location.href || paymentScreen || authentication)) ||
       (requireClickKey &&

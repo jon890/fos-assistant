@@ -14,6 +14,7 @@ import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import {
   locate,
   locateClick,
+  locateExpander,
   parseTarget,
   screenRows,
   type ScreenRow,
@@ -90,6 +91,8 @@ export interface ElementCommand {
   payment?: { url: string; human: boolean };
   clickKey?: string;
   requireClickKey?: boolean;
+  /** 번호가 밀린 펼치기 요소를 다시 집을 차례와 펼침 값이다. */
+  expander?: { ordinal: number; expanded: "true" | "false" };
   url?: string;
   /** 단계 직전에 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수다. 요소를 다시 집을 때마다 그대로인지 본다. */
   seen: { document: string; state: TargetState; same: number };
@@ -210,7 +213,10 @@ async function perform(
   rules: SiteRules,
   timeout: number,
   payment?: ElementCommand["payment"],
-  click?: Pick<ElementCommand, "clickKey" | "requireClickKey" | "url">,
+  click?: Pick<
+    ElementCommand,
+    "clickKey" | "requireClickKey" | "url" | "expander"
+  >,
 ): Promise<Outcome> {
   const command: ElementCommand = {
     ref: row.ref,
@@ -351,8 +357,7 @@ export async function runAct(
     }
     // 첫 단계 뒤에는 같은 문서인지만 본다. 앞 단계가 문서는 두고 주소만 바꾸는 사이트(pushState, # 조각)가 있다.
     // 주소가 바뀌었으면 사이트 판정을 다시 하고, 응답의 직전 주소에는 실제로 본 주소를 넣는다
-    if (value.document !== request.document)
-      return stop("changed", "document");
+    if (value.document !== request.document) return stop("changed", "document");
     if (index > 0 && url !== request.documentUrl) {
       try {
         allowSite(url, rules);
@@ -362,22 +367,34 @@ export async function runAct(
     }
     const rows = screenRows(value, publicUrl);
     const match = step.target.clickMatch;
+    // 펼치기 요소 하나를 누르기만 하는 조작은 화면의 다른 곳이 바뀌어도 그 요소를 다시 찾는다. 묶음, 입력, 고르기, 이동에는 쓰지 않는다
+    let expander: ReturnType<typeof locateExpander> = null;
     if (index === 0) {
       allowSite(url, rules);
       // 승인 지문과 같은 엄격한 비교다. 모든 단계의 대상이 그대로여야 첫 단계를 시작한다
       if (
         !match &&
         !request.steps.every((each) => unchanged(rows, each.target))
-      )
-        refusedChanged(mismatch(rows, request.steps));
+      ) {
+        if (
+          request.steps.length === 1 &&
+          step.action === "click" &&
+          !step.allowHuman &&
+          !step.effect?.startsWith("payment-")
+        )
+          expander = locateExpander(rows, step.target);
+        if (!expander) refusedChanged(mismatch(rows, request.steps));
+      }
     }
     const click = match && locateClick(rows, step.target, match);
     if (typeof click === "string") changedClick(click);
     const row = click
       ? click.row
-      : index === 0
-        ? unchanged(rows, step.target)
-        : locate(rows, step.target);
+      : expander
+        ? expander.row
+        : index === 0
+          ? unchanged(rows, step.target)
+          : locate(rows, step.target);
     // 일회 권한을 소비한 확정과 별도로 판단한 팝업 거절만 받는다. 예전 allowHuman 표시로는 열리지 않는다.
     // 확정은 결제 화면 안에서 판단이 고른 단추다. 사람 몫이면 결제 확정류만 받고 비밀 칸과 키패드는 받지 않는다
     const delegated = step.effect === "delegated";
@@ -470,7 +487,15 @@ export async function runAct(
         payment ? { url, human: row.human } : undefined,
         click && match
           ? { clickKey: match.key, requireClickKey: click.requireClickKey, url }
-          : undefined,
+          : expander
+            ? {
+                expander: {
+                  ordinal: expander.ordinal,
+                  expanded: step.target.expanded!,
+                },
+                url,
+              }
+            : undefined,
       );
     } catch {
       outcome = "failed";
