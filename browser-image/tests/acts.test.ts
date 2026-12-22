@@ -3644,3 +3644,114 @@ test(
     }
   },
 );
+
+test(
+  "결제 내역의 메뉴 링크는 결제 확정을 막되 주문 상세 이동은 허용하고 주문서와 인증 화면은 보호한다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium } = await import("playwright-core");
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({ offline: true });
+      const engine = "foshistorylinks";
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: "<h1>합성 주문 내역</h1>",
+        }),
+      );
+      const page = await context.newPage();
+      const session = await context.newCDPSession(page);
+      const driver = playwrightDriver(page, session, engine);
+      await page.goto("https://shop.example.org/history");
+      await page.setContent(`<nav><a href="#">결제</a><a href="/history">결제 현재 페이지</a>
+        <a href="#">송금</a></nav><button>예약·주문</button>
+        <a href="/history/detail">주문 상세 보기</a>`);
+      const history = (await driver.read()) as {
+        url: string;
+        document: string;
+        payment_screen: boolean;
+        elements: Element[];
+      };
+      assert.equal(history.payment_screen, false);
+      const rows = screenRows(history, publicUrl);
+      const menu = rows.find((row) => row.label === "결제")!;
+      assert.equal(menu.human, true);
+      assert.equal(menu.reason, "payment");
+      assert.equal(rows.find((row) => row.label === "송금")?.human, true);
+      for (const effect of ["approved", "payment-confirm"]) {
+        const refused = await run(driver, {
+          ...request([{ action: "click", target: targetRow(menu), effect }]),
+          document: history.document,
+          documentUrl: history.url,
+        });
+        assert.equal(refused.done, 0, effect);
+      }
+      const detail = rows.find((row) => row.label === "주문 상세 보기")!;
+      const effect = history.elements.find(
+        (row) => row.ref === detail.ref,
+      )?.effect;
+      assert.ok(detail.free);
+      assert.match(String(effect), /^link:/);
+      const opened = await run(driver, {
+        ...request([
+          {
+            action: "goto",
+            target: targetRow(detail),
+            href: detail.href,
+            free: true,
+            effect,
+          },
+        ]),
+        document: history.document,
+        documentUrl: history.url,
+      });
+      assert.equal(opened.done, 1);
+      assert.equal(page.url(), "https://shop.example.org/history/detail");
+
+      for (const markup of [
+        "<button>결제</button>",
+        '<a href="#">결제하기</a>',
+        '<a href="#">결제확정</a>',
+        '<a href="#">19,900원 결제</a>',
+        '<a role="button" href="#">결제</a>',
+        '<h2>주문/결제</h2><a href="#">결제</a>',
+        '<h2>결제 수단</h2><select><option>카드</option></select><a href="#">결제</a>',
+        '<select aria-label="결제 수단"><option>카드</option></select><a href="#">결제</a>',
+        '<input autocomplete="cc-number"><a href="#">결제</a>',
+        '<h2>결제 비밀번호 입력</h2><a href="#">결제</a>',
+      ]) {
+        await page.setContent(
+          `${markup}<a href="/history/detail">주문 상세 보기</a>`,
+        );
+        const sheet = (await driver.read()) as {
+          payment_screen: boolean;
+          elements: Element[];
+        };
+        assert.equal(sheet.payment_screen, true, markup);
+        assert.equal(
+          sheet.elements.find((row) => row.label === "주문 상세 보기")?.effect,
+          "locked",
+          markup,
+        );
+      }
+      await page.setContent(
+        '<h2>결제 비밀번호 입력</h2><input type="password" aria-label="결제 비밀번호">',
+      );
+      const authentication = (await driver.read()) as {
+        authentication_required: boolean;
+        elements: Element[];
+      };
+      assert.equal(authentication.authentication_required, true);
+      assert.equal(
+        authentication.elements.find((row) => row.label === "결제 비밀번호")
+          ?.human_only,
+        true,
+      );
+    } finally {
+      await browser.close();
+    }
+  },
+);

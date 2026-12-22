@@ -625,21 +625,43 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     /^(?:계좌)?(?:이체|송금)(?:하기)?$/.test(
       labelOf(el, kindOf(el)).replace(/\s/g, ""),
     );
+  const paymentControls = Array.from(
+    document.querySelectorAll(
+      "input[type=radio], [role=radio], select, [autocomplete^='cc-']",
+    ),
+  ).filter(visible);
+  const orderHeading = headings.some((name) =>
+    /^주문\/결제/.test(name.replace(/\s/g, "")),
+  );
+  const paymentContext =
+    paymentArea ||
+    orderHeading ||
+    transferArea ||
+    hasSecret ||
+    authenticationSignal ||
+    keypad.size > 0 ||
+    paymentControls.some(
+      (el) =>
+        el.matches("[autocomplete^='cc-']") ||
+        /결제\s*(수단|방법)|카드|payment\s*(method|option)|credit\s*card/i.test(
+          labelOf(el, kindOf(el)) + " " + (el.innerText || ""),
+        ),
+    );
+  // 내역 화면의 짧은 결제 메뉴 링크도 사람 몫이다. 주문서나 인증 화면의 신호가 없다면 그 링크 하나만 보호한다.
+  const paymentMenu = (el) =>
+    !paymentContext &&
+    el.tagName === "A" &&
+    !el.matches(keySelector) &&
+    labelOf(el, kindOf(el)).replace(/\s/g, "") === "결제";
   const paymentSubmit = Array.from(
     document.querySelectorAll(submitSelector),
-  ).some((el) => submitLike(el) && !transferMenu(el));
+  ).some((el) => submitLike(el) && !transferMenu(el) && !paymentMenu(el));
   const transferAction = (el) => submitLike(el) || transferMenu(el);
   const paymentScreen =
     paymentSubmit ||
     (!purchaseAssigned &&
       paymentArea &&
-      (hasSecret ||
-        keypad.size > 0 ||
-        Array.from(
-          document.querySelectorAll(
-            "input[type=radio], [role=radio], select, [autocomplete^='cc-']",
-          ),
-        ).some(visible)));
+      (hasSecret || keypad.size > 0 || paymentControls.length > 0));
   const locked = paymentScreen || !readableAddress(location.href);
   // 스크립트로 처리하는 양식에는 웹 목적지가 없다. 실제로 이동할 때에는 서비스가 다시 검사한다.
   const protectedAction = (address) =>
@@ -745,7 +767,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       paymentScreen ||
       paymentArea ||
       transferArea ||
-      headings.some((name) => /^주문\/결제/.test(name.replace(/\s/g, ""))) ||
+      orderHeading ||
       Array.from(document.querySelectorAll(submitSelector)).some(
         (el) =>
           visible(el) &&
@@ -879,11 +901,11 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     if (past && kind !== "button" && kind !== "link" && !fields.has(el))
       continue;
     const label = labelOf(el, kind);
-    // 결제 화면의 확정 단추에만 까닭 payment 를 붙인다. 값 이름은 앞 버전의 Control Plane 과 맞추려고 그대로 둔다
+    // 결제 화면의 확정 단추와 보호하는 메뉴에 까닭 payment 를 붙인다. 값 이름은 앞 버전의 Control Plane 과 맞춘다
     const reason = keypad.has(el)
       ? "secret"
       : reasonOf(el, kind, label) ||
-        ((paymentScreen || transferMenu(el)) &&
+        ((paymentScreen || transferMenu(el) || paymentMenu(el)) &&
         (kind === "button" || kind === "link") &&
         el.matches(submitSelector) &&
         transferAction(el)
