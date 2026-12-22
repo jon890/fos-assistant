@@ -145,13 +145,16 @@ class BriefingWebLinesTest {
             "좋은 아침이에요.", "오늘은 조용해요.", "", "<result title=\"웹 서비스\">", LOGIN_LINE.formatted("r1"), FAILED_LINE, "</result>");
     }
 
+
     @Test
     @DisplayName("닫히지 않은 펜스 앞에 새 목록을 만들면 그 목록 안에 멈춘 일, 로그인 안내, 읽지 못한 줄이 차례로 보인다")
     void missingWebLinesJoinNewStopList() {
         Applied applied = apply("안녕하세요.\n```\n예시", List.of(CALENDAR_LOGIN, NEWS_FAILED), List.of("r1"), "");
 
-        assertThat(AnswerBlocks.blocks(applied.answer())).singleElement().satisfies(block ->
-            assertThat(block.result().items()).extracting(AnswerBlocks.ResultItem::label).containsExactly("멈춘 일 r1", "달력", "뉴스"));
+        List<Block> blocks = AnswerBlocks.blocks(applied.answer());
+        assertThat(blocks).hasSize(1);
+        assertThat(blocks.getFirst().result().items()).extracting(AnswerBlocks.ResultItem::label)
+            .containsExactly("멈춘 일 r1", "달력", "뉴스");
         assertThat(applied.answer()).endsWith("```\n예시");
     }
 
@@ -247,6 +250,8 @@ class BriefingWebLinesTest {
         assertThat(applied.answer().lines().toList()).containsExactly(
             "좋은 아침이에요.", "", "<result title=\"웹 서비스\">", LOGIN_LINE.formatted("r1"), "</result>");
     }
+
+
     private static Applied apply(String output, List<Service> services, List<String> stopIds, String pluginFallback) {
         List<Stop> stops = stopIds.stream()
             .map(id -> new Stop(id, "멈춘 일 " + id, "", Instant.EPOCH, true, List.of(), null, null, null))

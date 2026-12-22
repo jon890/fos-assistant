@@ -35,6 +35,7 @@ class BriefingUserGuidesTest {
     private static final Stop STOP = new Stop("r1", "장보기 주문", "장보기 사이트 로그인", Instant.parse("2026-12-04T06:02:00Z"), true,
         List.of("approval"), "approval", 4L, "groceries");
 
+
     @ParameterizedTest
     @ValueSource(strings = {"<item login=\"w1\"></item>", "<item login=\"w1\" value=\"42\">옛 이름</item>"})
     @DisplayName("빈 이름이나 값이 있는 로그인 줄을 검사 전에 고쳐 같은 블록의 멈춘 일과 안내를 모델이 둔 자리에 남긴다")
@@ -62,6 +63,7 @@ class BriefingUserGuidesTest {
         });
     }
 
+
     @Test
     @DisplayName("이어 하기 대상이 없는 날에는 가짜 로그인 줄과 실행 속성을 제거한다")
     void stripsForgedAttributesWithoutCandidates() {
@@ -75,6 +77,7 @@ class BriefingUserGuidesTest {
 
         assertThat(fixed.text()).doesNotContain("resume=", "login=", "web=", "지어낸 로그인").contains("<item>일정</item>");
     }
+
 
     @ParameterizedTest
     @ValueSource(strings = {"list", "total"})

@@ -12,6 +12,7 @@ public final class BriefingWebLines {
     private static final String LOGIN_NOTE = "로그인이 풀려 읽지 못했어요";
     private static final String FAILED_NOTE = "읽지 못했어요";
 
+
     public enum End {
         READ,
         LOGIN,

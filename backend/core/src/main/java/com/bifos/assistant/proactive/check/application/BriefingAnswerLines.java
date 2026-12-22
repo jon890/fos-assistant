@@ -42,6 +42,7 @@ final class BriefingAnswerLines {
     private int lastList = -1;
     private int itemCount;
 
+
     record Applied(String answer, List<Login> logins, Set<String> done) {
     }
 
