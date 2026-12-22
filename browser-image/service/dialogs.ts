@@ -27,7 +27,11 @@ type Notice = Selection &
   );
 type ToolNotice =
   | { type: "open"; tabId: string; dialog?: TabDialog }
+  | { type: "moving"; tabId: string; moving: boolean }
   | { type: "dismissed"; id: number; ok: boolean };
+
+/** 서버의 응답을 기다리는 이동으로 보는 상한이다. 화면 동작 한 단계의 상한과 같다. */
+const MOVING_MS = 10_000;
 
 const addressed = (url: unknown): url is string =>
   typeof url === "string" && url !== "" && !url.startsWith("about:");
@@ -57,6 +61,7 @@ function openedAt(
 export class Dialogs {
   private pages = new Map<string, ScreenCdp>();
   private open = new Map<string, OpenDialog>();
+  private moving = new Map<string, number>();
   private selected?: Selection;
   private synced = false;
   private child?: ChildProcess;
@@ -72,6 +77,7 @@ export class Dialogs {
     this.life.abort();
     this.pages.clear();
     this.open.clear();
+    this.moving.clear();
     this.selected = undefined;
     this.child = undefined;
   }
@@ -107,8 +113,15 @@ export class Dialogs {
           await pause(STREAM.pollMs, undefined, { signal });
           if (lost) break;
           for (const tab of (await browser.send("Target.getTargets"))
-            .targetInfos)
-            if (tab.type === "page") attach(tab.targetId);
+            .targetInfos) {
+            if (tab.type !== "page") continue;
+            attach(tab.targetId);
+            // 응답은 왔는데 다른 창에 막힌 렌더러가 문서를 넘겨받지 못하면 주소가 빈다. 서버를 기다리는 이동이 아니다.
+            // 앞 문서와 같은 렌더러면 주소도 그대로라, 오래 끝나지 않는 이동도 더는 기다리는 것으로 보지 않는다
+            const since = this.moving.get(tab.targetId) ?? Infinity;
+            if (!tab.url || performance.now() - since > MOVING_MS)
+              this.move(tab.targetId, false);
+          }
         }
       } catch {
         if (!signal.aborted) await pause(250, undefined, { signal });
@@ -128,6 +141,7 @@ export class Dialogs {
     let top: string | undefined;
     page.lost = () => {
       this.pages.delete(tabId);
+      this.move(tabId, false);
       if (this.open.delete(tabId)) this.publish(tabId);
     };
     page.event = (method, params) => {
@@ -136,8 +150,23 @@ export class Dialogs {
         if (!frame.parentId) {
           frames.clear();
           top = frame.url;
+          this.move(tabId, false);
         }
         frames.set(frame.id, frame);
+        return;
+      }
+      // 탭의 맨 위 프레임 번호는 탭 번호와 같다
+      if (method === "Page.frameStartedNavigating") {
+        if (
+          params.frameId === tabId &&
+          !/sameDocument/i.test(String(params.navigationType))
+        )
+          this.move(tabId, true);
+        return;
+      }
+      if (method === "Page.frameStoppedLoading") {
+        // 내려받기나 끊긴 요청은 문서를 바꾸지 않고 끝난다
+        if (params.frameId === tabId) this.move(tabId, false);
         return;
       }
       if (method === "Page.frameDetached") {
@@ -185,6 +214,12 @@ export class Dialogs {
         },
       );
   }
+  private move(tabId: string, moving: boolean) {
+    if (this.moving.has(tabId) === moving) return;
+    if (moving) this.moving.set(tabId, performance.now());
+    else this.moving.delete(tabId);
+    if (this.synced) this.send({ type: "moving", tabId, moving });
+  }
   private publish(tabId: string) {
     const open = this.open.get(tabId);
     if (this.synced)
@@ -212,6 +247,8 @@ export class Dialogs {
       if (m.type === "sync") {
         this.synced = true;
         for (const tabId of this.open.keys()) this.publish(tabId);
+        for (const tabId of this.moving.keys())
+          this.send({ type: "moving", tabId, moving: true });
         return;
       }
       if (m.type === "dismiss") return this.dismiss(m.tabId, m.id);
@@ -273,7 +310,9 @@ export class Dialogs {
 /** 화면 동작이 보는, 탭마다 열린 창이다. */
 export interface OpenDialogs {
   current(tabId: string): TabDialog | undefined;
-  /** 창이 열리거나 닫힐 때마다 부른다. 돌려준 함수가 구독을 끝낸다. */
+  /** 탭이 새 문서를 요청하고 서버의 응답을 기다리는가. 그동안은 창이 없어도 렌더러가 답하지 않는다. */
+  moving(tabId: string): boolean;
+  /** 창이 열리거나 닫힐 때마다, 이동을 시작하거나 끝낼 때마다 부른다. 돌려준 함수가 구독을 끝낸다. */
   watch(changed: () => void): () => void;
   /** alert 를 확인으로 닫는다. 시작 프로세스가 거절하면 false 다. */
   dismiss(tabId: string, dialog: Dialog): Promise<boolean>;
@@ -282,6 +321,7 @@ export interface OpenDialogs {
 /** 시작 프로세스가 지켜보는 창을 받는다. 시작 프로세스 없이 뜬 서비스에서는 늘 비어 있다. */
 export function openDialogs(): OpenDialogs {
   const open = new Map<string, TabDialog>();
+  const moving = new Set<string>();
   const listeners = new Set<() => void>();
   const waiting = new Map<number, (ok: boolean) => void>();
   const send = (m: ToolRequest) => {
@@ -292,8 +332,11 @@ export function openDialogs(): OpenDialogs {
       if (m.type === "dismissed") {
         waiting.get(m.id)?.(m.ok);
         waiting.delete(m.id);
-      } else if (m.type === "open") {
-        if (m.dialog) open.set(m.tabId, m.dialog);
+      } else if (m.type === "open" || m.type === "moving") {
+        if (m.type === "moving") {
+          if (m.moving) moving.add(m.tabId);
+          else moving.delete(m.tabId);
+        } else if (m.dialog) open.set(m.tabId, m.dialog);
         else open.delete(m.tabId);
         for (const changed of [...listeners]) changed();
       }
@@ -302,6 +345,7 @@ export function openDialogs(): OpenDialogs {
   }
   return {
     current: (tabId) => open.get(tabId),
+    moving: (tabId) => moving.has(tabId),
     watch(changed) {
       listeners.add(changed);
       return () => void listeners.delete(changed);

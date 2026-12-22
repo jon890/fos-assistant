@@ -19,7 +19,7 @@ import {
   untilExpired,
 } from "./acts.ts";
 import { type EntryGuard, fetchGuard, parseEntry, runEntry } from "./entry.ts";
-import { DialogGuard, guardedDriver } from "./dialog-guard.ts";
+import { DialogGuard, guardedDriver, type OtherTabs } from "./dialog-guard.ts";
 import type { OpenDialogs } from "./dialogs.ts";
 
 /** 닫기 요청 하나가 받는 창 번호의 상한이다. */
@@ -34,10 +34,17 @@ const RENDERER: ReadonlySet<Operation> = new Set([
   "screen.act",
   "screen.entry",
 ]);
-/** 다른 탭에 창이 떠 있을 때 고른 탭의 답을 기다리는 시간이다. 멈추지 않은 렌더러는 몇 ms 안에 답한다. */
-const ANSWER_MS = 1000;
+/** 이동을 만들지 않는 동작이다. 다른 탭에 창이 떠 있으면 고른 탭이 답하는지 먼저 본다. */
+const READING: ReadonlySet<Operation> = new Set([
+  "screen.frame",
+  "screen.read",
+  "screen.screenshot",
+]);
+/** 마감 이만큼 전에 다른 탭의 창에 막혔는지 본다. 창 때문이면 시간 초과 대신 창을 알릴 시간이다. */
+const JUDGE_MARGIN_MS = 500;
 const NO_DIALOGS: OpenDialogs = {
   current: () => undefined,
+  moving: () => false,
   watch: () => () => {},
   dismiss: () => Promise.resolve(false),
 };
@@ -159,6 +166,10 @@ export class ScreenService {
       const abort = () => expired.reject(new DeadlineExceeded());
       if (RENDERER.has(op))
         signal.addEventListener("abort", abort, { once: true });
+      const judging = setTimeout(
+        () => dialogs.judge(),
+        until - this.clock() - JUDGE_MARGIN_MS,
+      );
       try {
         const work = this.execute(
           op,
@@ -171,10 +182,13 @@ export class ScreenService {
         );
         void work.catch(() => {});
         const result = await Promise.race([work, expired.promise]);
+        // 누르기는 제 상한에 걸려도 실패를 결과로 돌려준다
+        if (result.stopped === "failed") dialogs.judge();
         return { ...result, ...dialogs.report() };
       } catch (error) {
         throw dialogs.explain(error);
       } finally {
+        clearTimeout(judging);
         signal.removeEventListener("abort", abort);
         dialogs.end();
       }
@@ -211,7 +225,10 @@ export class ScreenService {
     const page = snapshot.tabs.find((tab) => tab.id === id);
     signal.throwIfAborted();
     // 서로 연 창들은 렌더러를 함께 쓸 수 있어 다른 창의 확인 창도 이 탭의 답을 막는다
-    const watchDialogs = (tabId: string) => {
+    const watchDialogs = (
+      tabId: string,
+      wait: OtherTabs["wait"] = READING.has(op) ? "judge" : undefined,
+    ) => {
       const order = windows.order;
       const root = (id: string) => order.ancestors(id).at(-1) ?? id;
       const family = order.order.filter(
@@ -219,7 +236,6 @@ export class ScreenService {
       );
       return dialogs.start(
         tabId,
-        [tabId, ...family],
         // 비서가 읽어도 되는 탭의 alert 만 닫고 글을 준다. 로그인 창은 로그인 따라가기가, 남이 쓰는 탭은 그쪽이 맡는다.
         // 동작이 탭을 옮길 수 있어 사이트는 창이 뜬 순간의 주소로 본다
         (each, dialog) => {
@@ -240,17 +256,11 @@ export class ScreenService {
           }
         },
         signal,
-        () =>
-          windows.connection
-            .answered(
-              tabId,
-              AbortSignal.any([signal, AbortSignal.timeout(ANSWER_MS)]),
-            )
-            .then(
-              () => true,
-              // 답이 없을 때만 막힌 것으로 본다. 끊긴 연결 같은 다른 실패는 이어지는 동작이 알린다
-              (error) => !(error instanceof DeadlineExceeded),
-            ),
+        {
+          tabs: family,
+          answered: (ended) => windows.connection.answered(tabId, ended),
+          wait,
+        },
       );
     };
     // 마감이나 닫지 않는 창이 오면 브라우저에 남은 일을 끊는다
@@ -451,11 +461,15 @@ export class ScreenService {
           throw new ScreenFailure("tab_crashed", { tabId: tab.id });
         const selected = await dialogs.race(windows.session(tab.id, signal));
         if (!selected) throw new ScreenFailure("page_changed");
+        // 막힌 탭에서는 이동 감시를 켜고 끄는 명령도 답이 없다. 세션을 떼어 뒷정리가 줄을 막지 않게 한다
+        const detach = () => void selected.drop();
+        ended.addEventListener("abort", detach, { once: true });
         let redirected = false;
-        const guard =
+        let guard: EntryGuard | null = null;
+        const watching =
           caller !== "tool"
             ? null
-            : await fetchGuard(
+            : fetchGuard(
                 selected.session,
                 () => windows.closeOpened(tab.id),
                 ({ url, body: post, top, redirectedRequestId }) => {
@@ -466,6 +480,8 @@ export class ScreenService {
                 },
               );
         try {
+          signal.throwIfAborted();
+          guard = watching && (await dialogs.race(watching));
           // 문서가 바뀐 때까지만 기다린다. 옮기기 전 Page.navigate 뒤에 본 것과 같은 때다
           await dialogs.race(
             navigateDocument(
@@ -488,7 +504,13 @@ export class ScreenService {
           }
           throw error;
         } finally {
-          await guard?.stop();
+          ended.removeEventListener("abort", detach);
+          if (guard) await guard.stop();
+          else
+            void watching?.then(
+              (late) => late.stop(),
+              () => {},
+            );
         }
         return {
           tabId: tab.id,
@@ -518,8 +540,8 @@ export class ScreenService {
           throw new ScreenFailure("tab_in_use");
         const siteRules = rules(body);
         inspected?.(page.url);
-        // 다른 탭의 창에 막혀 이동을 끝내지 못한 탭은 주소가 비어 있다. 공개 웹이 아닌 주소로 거절하지 않고 창을 알린다
-        if (!page.url) await watchDialogs(id);
+        // 다른 탭의 창에 막혀 이동을 끝내지 못한 탭과 갓 열린 탭은 주소가 비어 있다. 답하지 않으면 마감에 창을 알린다
+        if (!page.url && !changing) await watchDialogs(id, "answer");
         allowSite(page.url, siteRules);
         if ((changing || body.purchaseAssigned === true) && id !== body.tabId)
           throw new ScreenFailure("page_changed");

@@ -43,6 +43,11 @@ let engineCount = 0;
 /** 붙지 못했을 때 다시 붙어 보기까지 쉬는 시간이다. */
 export const REATTACH_MS = 1000;
 
+// 요청이 끝나 끊기로 한 연결이다. 끊긴 사건이 오기 전까지는 붙어 있다고 답하므로 따로 적는다.
+const closing = new WeakSet<Browser>();
+const usable = (browser?: Browser): browser is Browser =>
+  browser?.isConnected() === true && !closing.has(browser);
+
 type SelectPage = ((
   id: string,
   signal: AbortSignal,
@@ -133,6 +138,7 @@ async function connect(port: number): Promise<Browser> {
           const disconnected = () =>
             result.reject(new ChromiumUnreachable("closed"));
           const abort = () => {
+            closing.add(browser);
             close();
             result.reject(new DeadlineExceeded());
           };
@@ -277,7 +283,7 @@ export class BrowserConnection {
 
   /** 지금 Chromium 에 붙어 있는가. 준비 확인이 답한다. */
   attached(): boolean {
-    return this.browser?.isConnected() === true;
+    return usable(this.browser);
   }
 
   /** 뜨자마자 붙기 시작하고, 붙지 못했거나 끊기면 다시 붙는다(설계 DECISION23). */
@@ -292,7 +298,9 @@ export class BrowserConnection {
         (browser) => {
           this.browser = browser;
           browser.once("disconnected", () => {
-            if (this.kept) void this.attach().catch(() => {});
+            // 끊기는 사이 새로 붙었으면 그대로 쓴다
+            if (this.kept && this.browser === browser)
+              void this.attach().catch(() => {});
           });
           return browser;
         },
@@ -312,7 +320,7 @@ export class BrowserConnection {
   }
 
   async get(signal: AbortSignal, wait = true): Promise<Browser> {
-    if (this.browser?.isConnected()) return this.browser;
+    if (usable(this.browser)) return this.browser;
     if (!wait || signal.aborted) throw new DeadlineExceeded();
     const aborted = Promise.withResolvers<never>();
     const abort = () => aborted.reject(new DeadlineExceeded());

@@ -69,14 +69,21 @@ export async function until<T>(
 export class LiveBrowser {
   /** 경로마다 돌려줄 합성 화면이다. */
   readonly pages = new Map<string, string>();
+  /** 경로마다 응답을 늦출 시간(ms)이다. */
+  readonly delays = new Map<string, number>();
   /** 서비스의 오류 출력이다. */
   output = "";
   private readonly key = randomBytes(32).toString("base64");
   private readonly directory = mkdtempSync(join(tmpdir(), "fos-live-browser-"));
   private readonly site = createHttp((request, response) => {
     const path = new URL(request.url!, SHOP).pathname;
-    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end(this.pages.get(path) ?? "<p>빈 화면</p>");
+    setTimeout(
+      () => {
+        response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        response.end(this.pages.get(path) ?? "<p>빈 화면</p>");
+      },
+      this.delays.get(path) ?? 0,
+    );
   });
   private chromium!: ChildProcess;
   private service!: ChildProcess;

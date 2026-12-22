@@ -11,8 +11,23 @@ import { ScreenFailure } from "./sites.ts";
 /** 동작 하나가 닫는 alert 의 상한이다. 닫을 때마다 다시 띄우는 화면은 사람에게 넘긴다. */
 export const MAX_ALERTS = 5;
 
-/** 다른 탭의 창이 이 탭을 막지 않는다고 본 뒤 다시 물어볼 때까지의 시간이다. */
+/** 다른 탭에 창이 떠 있을 때 고른 탭이 이만큼 답하지 않으면 그 창에 막힌 것으로 본다. 멈추지 않은 렌더러는 몇 ms 안에 답한다. */
+const SILENT_MS = 1000;
+/** 답한 탭에 다시 물어볼 때까지와, 읽기를 시작하기 전에 답이 없는지 다시 볼 때까지의 시간이다. */
 const ASK_AGAIN_MS = 500;
+const LOOK_AGAIN_MS = 100;
+
+/** 고른 탭과 렌더러를 함께 쓸 수 있는 다른 탭들이다. 정말 함께 쓰는지는 주소나 연 관계로 알 수 없다. */
+export interface OtherTabs {
+  tabs: string[];
+  /** 고른 탭의 렌더러가 답하면 끝난다. */
+  answered(signal: AbortSignal): Promise<void>;
+  /**
+   * 동작 앞에서 그 탭이 답하기를 기다릴지다. 이동이 생길 수 있는 동작은 기다리지 않고 마감 직전에만 판단한다.
+   * judge 는 답이 없으면 막힌 것으로 보고, answer 는 답이나 마감까지 기다린다.
+   */
+  wait?: "judge" | "answer";
+}
 
 /** 결과에 담는 창이다. 글은 사이트가 쓴 것이라 화면 글처럼 믿지 않는 자료다. */
 export type DialogView = { kind: string; message: string };
@@ -25,13 +40,16 @@ export class DialogGuard {
   /** 닫지 않고 남긴 창이다. 있으면 이 동작은 끝난다. */
   left?: Dialog;
   private tabId?: string;
-  private tabs: string[] = [];
+  private others?: OtherTabs;
   private mine: (tabId: string, dialog: TabDialog) => boolean = () => false;
-  private answers: () => Promise<boolean> = async () => false;
-  /** 다른 탭의 창 번호마다 고른 탭을 막는지 본 결과다. */
-  private readonly others = new Map<number, "asking" | "free" | "blocking">();
+  /** 고른 탭에 물었는데 답이 없기 시작한 때다. 서버를 기다리는 이동 중에는 세지 않으려고 Infinity 를 둔다. */
+  private silentSince?: number;
+  private asking = false;
+  private answered = false;
+  /** 고른 탭을 막는다고 판단한 다른 탭의 창 번호다. */
+  private readonly blocking = new Set<number>();
   private wake = () => {};
-  private ended = false;
+  private readonly ended = new AbortController();
   private readonly dialogs: OpenDialogs;
   private readonly stopped = new AbortController();
   private readonly failed = Promise.withResolvers<never>();
@@ -49,82 +67,104 @@ export class DialogGuard {
   }
 
   /**
-   * 그 탭들의 창을 이제부터 처리하고, 이미 떠 있던 alert 가 닫힐 때까지 기다린다.
+   * 고른 탭의 창을 이제부터 처리하고, 이미 떠 있던 alert 가 닫힐 때까지 기다린다.
    *
    * @param tabId 동작이 고른 탭
-   * @param tabs 그 탭의 답을 막을 수 있는 탭. 그 탭도 든다
    * @param mine 비서가 읽어도 되고 글을 전할 수 있는 창인가. 창이 뜬 순간에 본다. 아니면 alert 도 닫지 않고, 떠 있다는 사실만 글 없이 알린다
-   * @param answers 고른 탭의 렌더러가 답하는가. 다른 탭의 창은 답하지 않을 때만 이 탭을 막은 것으로 본다
+   * @param others 고른 탭의 답을 막을 수 있는 다른 탭들. 그 창은 고른 탭이 막혔다고 판단한 뒤에만 처리한다
    */
   async start(
     tabId: string,
-    tabs: string[],
     mine: (tabId: string, dialog: TabDialog) => boolean,
     signal: AbortSignal,
-    answers: () => Promise<boolean> = async () => false,
+    others?: OtherTabs,
   ): Promise<void> {
     this.tabId = tabId;
-    this.answers = answers;
-    this.tabs = tabs;
     this.mine = mine;
+    this.others = others;
+    this.answered = false;
     this.check();
-    while (!this.left && this.tabs.some((id) => this.waits(id))) {
+    while (!this.left && this.waits()) {
       signal.throwIfAborted();
+      if (others?.wait === "judge") this.judge();
       const changed = Promise.withResolvers<void>();
       const wake = () => changed.resolve();
       this.wake = wake;
       signal.addEventListener("abort", wake, { once: true });
+      const again = setTimeout(wake, LOOK_AGAIN_MS);
       try {
         await this.race(changed.promise);
       } finally {
+        clearTimeout(again);
         signal.removeEventListener("abort", wake);
       }
     }
     if (this.left) throw this.failure();
   }
 
-  /** 고른 탭의 답을 막는지 아직 모르거나 막는 창이 그 탭에 떠 있는가. */
-  private waits(id: string): boolean {
-    const dialog = this.dialogs.current(id);
-    return (
-      !!dialog && (id === this.tabId || this.others.get(dialog.id) !== "free")
-    );
+  private waits(): boolean {
+    if (this.dialogs.current(this.tabId!)) return true;
+    return !!this.others?.wait && !this.answered && this.elsewhere().length > 0;
   }
 
-  /** 다른 탭의 창이 고른 탭을 막는가. 렌더러를 함께 쓰는지는 주소나 연 관계로 알 수 없어 고른 탭에 물어본다. */
-  private blocks(tabId: string, { id }: Dialog): boolean {
-    if (!this.others.has(id)) {
-      this.others.set(id, "asking");
-      void this.ask(tabId, id);
-    }
-    return this.others.get(id) === "blocking";
+  /** 다른 탭에 떠 있는 창이다. */
+  private elsewhere(): [string, TabDialog][] {
+    return (this.others?.tabs ?? []).flatMap((id) => {
+      const dialog = this.dialogs.current(id);
+      return dialog ? [[id, dialog] as [string, TabDialog]] : [];
+    });
   }
 
-  /** 막지 않던 창도 고른 탭이 그 창의 사이트로 이동하면 막는다. 창이 떠 있는 동안 다시 물어본다. */
-  private async ask(tabId: string, id: number): Promise<void> {
-    while (await this.answers()) {
-      if (this.others.get(id) !== "free") {
-        this.others.set(id, "free");
-        this.check();
-      }
+  /** 다른 탭에 창이 떠 있는 동안 고른 탭이 답하는지 지켜본다. 판단은 judge 가 한다. */
+  private async ask(): Promise<void> {
+    if (this.asking) return;
+    this.asking = true;
+    const { signal } = this.ended;
+    while (!signal.aborted && this.elsewhere().length) {
+      this.silentSince = this.dialogs.moving(this.tabId!)
+        ? Infinity
+        : performance.now();
+      // 끊긴 연결 같은 실패는 막힌 것이 아니다. 이어지는 동작이 알린다
+      await this.others!.answered(signal).catch(() => {});
+      this.silentSince = undefined;
+      this.answered = true;
+      this.wake();
       await pause(ASK_AGAIN_MS, undefined, { ref: false });
-      if (this.ended || this.dialogs.current(tabId)?.id !== id) return;
     }
-    this.others.set(id, "blocking");
+    this.asking = false;
+  }
+
+  /**
+   * 고른 탭이 답하지 않고 있으면 다른 탭의 창에 막힌 것으로 보고 그 창을 처리한다.
+   * 오래 걸리는 이동과 누르기도 잠시 답하지 않는다. 멀쩡한 동작을 끊지 않게, 읽기를 시작할 때와 동작이 실패로 끝나려는 때에만 부른다.
+   */
+  judge(): void {
+    if (
+      this.silentSince === undefined ||
+      performance.now() - this.silentSince < SILENT_MS ||
+      this.dialogs.moving(this.tabId!)
+    )
+      return;
+    for (const [, dialog] of this.elsewhere()) this.blocking.add(dialog.id);
     this.check();
   }
 
   private check() {
-    if (this.ended) return;
-    for (const id of this.tabs) {
-      const dialog = this.dialogs.current(id);
+    if (this.ended.signal.aborted || !this.tabId) return;
+    // 서버의 응답을 기다리는 동안 답이 없던 시간은 빼고 센다
+    if (this.silentSince !== undefined && this.dialogs.moving(this.tabId))
+      this.silentSince = Infinity;
+    else if (this.silentSince === Infinity)
+      this.silentSince = performance.now();
+    const elsewhere = this.elsewhere();
+    if (elsewhere.length) void this.ask();
+    const own = this.dialogs.current(this.tabId);
+    for (const [id, dialog] of [
+      ...(own ? [[this.tabId, own] as const] : []),
+      ...elsewhere.filter(([, { id }]) => this.blocking.has(id)),
+    ]) {
       // 서비스가 창 목록을 다시 받으면 같은 창이 새 객체로 온다. 번호로 비교한다
-      if (
-        !dialog ||
-        this.left ||
-        this.closed.some((each) => each.id === dialog.id) ||
-        (id !== this.tabId && !this.blocks(id, dialog))
-      )
+      if (this.left || this.closed.some((each) => each.id === dialog.id))
         continue;
       if (!this.mine(id, dialog)) {
         this.leave({ ...dialog, message: "" });
@@ -181,6 +221,7 @@ export class DialogGuard {
 
   /** 닫은 alert 와 남긴 창은 실패에도 담는다. 닫은 글을 잃으면 비서가 까닭을 알 수 없다. */
   explain(error: unknown): unknown {
+    this.judge();
     // 시작한 단계가 있을 수 있는 실패를 아무것도 하지 않은 dialog_open 으로 바꾸지 않는다
     if (!(error instanceof ScreenFailure)) return error;
     if (this.left) return this.failure();
@@ -193,8 +234,7 @@ export class DialogGuard {
   }
 
   end(): void {
-    // 늦게 온 답이 끝난 동작의 이름으로 창을 닫지 않게 한다
-    this.ended = true;
+    this.ended.abort();
     this.unwatch();
   }
 }
