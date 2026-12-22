@@ -22,11 +22,13 @@ import {
   loadScenarios,
   mcpState,
   newFailures,
+  newStreak,
   parseScenario,
   plist,
   render,
   resultDirName,
   touches,
+  unfinishedScenarios,
   type Cell,
 } from "./local-regress.ts";
 import {
@@ -375,9 +377,157 @@ test("반복한 평가를 칸마다 더하고 직전에 모두 통과한 칸이 
   );
   assert.ok(
     text.includes(
-      "| chat/q1 | 1/2 | MISSING_DATE | openai-codex/gpt-x | 4 | 2 | 200 | 40 | 4 |",
+      "| chat/q1 | 1/2 | 0 | MISSING_DATE | openai-codex/gpt-x | 4 | 2 | 200 | 40 | 4 |",
     ),
   );
+});
+
+/** 마지막 실행이 실패해 서버가 답을 판정하지 않은 문항 결과를 만든다. */
+function erroredItem(question: string, ...errorCodes: string[]) {
+  const base = item(question, "FAILED");
+  return {
+    ...base,
+    reasonCode: "RUN_FAILED",
+    usage: { ...base.usage!, errorCodes },
+  };
+}
+
+test("실행이 실패한 칸은 답이 틀린 칸과 따로 세고 새 실패와 다음 기준에 넣지 않는다", () => {
+  const cells = new Map<string, Cell>();
+  addEval(cells, "chat", {
+    items: [
+      erroredItem("q1", "FAILED"),
+      item("q2", "FAILED", ["MISSING_DATE"]),
+    ],
+  });
+  const [broken, wrong] = [...cells.values()];
+  assert.deepEqual(
+    [broken.passed, broken.runs, broken.errored, broken.failures],
+    [0, 1, 1, ["실행 실패(FAILED)"]],
+  );
+  assert.deepEqual(
+    [wrong.errored, wrong.failures],
+    [undefined, ["MISSING_DATE"]],
+  );
+  const before = [cell("q1", 3), cell("q2", 3)].map((old) => ({
+    ...old,
+    scenario: "chat",
+  }));
+  assert.deepEqual(
+    newFailures([broken, wrong], before).map((c) => c.question),
+    ["q2"],
+  );
+  const record = { startedAt: "t", commit: "c", skipped: [] };
+  assert.deepEqual(
+    latestCells([
+      { ...record, cells: before },
+      { ...record, cells: [broken] },
+    ]),
+    before,
+  );
+  const text = render({ ...record, cells: [broken, wrong] }, []);
+  assert.ok(text.includes("- chat/q1: 실행 실패 1번. 판정한 0번 중 0번 통과"));
+  assert.ok(!text.includes("- chat/q2: 실행 실패"));
+});
+
+test("통과와 실행 실패가 섞인 결과는 다음 비교 기준이 되어 뒤의 회귀를 새 실패로 잡는다", () => {
+  const record = { startedAt: "t", commit: "c", skipped: [] };
+  const mixed = { ...cell("a", 2), errored: 1 };
+  const latest = latestCells([
+    { ...record, cells: [cell("a", 0)] },
+    { ...record, cells: [mixed] },
+  ]);
+  assert.deepEqual(latest, [mixed]);
+  assert.equal(newFailures([cell("a", 0)], latest).length, 1);
+});
+
+test("실행 오류 코드 없이 서버가 실행 실패라고 한 문항도 실행 실패로 센다", () => {
+  const cells = new Map<string, Cell>();
+  addEval(cells, "chat", {
+    items: [{ ...item("q1", "FAILED"), reasonCode: "RUN_FAILED" }],
+  });
+  assert.deepEqual([...cells.values()][0].failures, ["실행 실패(RUN_FAILED)"]);
+});
+
+test("서버가 답을 판정한 문항은 판정 코드를 남기고, 한도일 수 없는 오류 코드면 틀린 답으로 센다", () => {
+  const cells = new Map<string, Cell>();
+  const judged = (question: string, code: string) => ({
+    ...erroredItem(question, code),
+    reasonCode: "RULES",
+    failures: ["MISSING_SOURCE"],
+  });
+  addEval(cells, "chat", {
+    items: [judged("q1", "FAILED"), judged("q2", "CANCELLED")],
+  });
+  const [limit, other] = [...cells.values()];
+  assert.deepEqual(
+    [limit.errored, limit.failures],
+    [1, ["실행 실패(FAILED), 판정 MISSING_SOURCE"]],
+  );
+  assert.deepEqual(
+    [other.errored, other.failures],
+    [undefined, ["MISSING_SOURCE, 실행 오류(CANCELLED)"]],
+  );
+});
+
+test("제공자 계정이 모두 막히면 한 번만에, FAILED 는 연이어 세 번에 남은 반복을 멈춘다", () => {
+  const blocked = newStreak();
+  addEval(
+    new Map(),
+    "chat",
+    { items: [erroredItem("q1", "PROVIDER_BLOCKED")] },
+    blocked,
+  );
+  assert.match(blocked.stop!, /PROVIDER_BLOCKED/);
+
+  const runtime = newStreak();
+  addEval(
+    new Map(),
+    "chat",
+    {
+      items: ["q1", "q2", "q3"].map((q) => erroredItem(q, "HERMES_RUN_FAILED")),
+    },
+    runtime,
+  );
+  assert.match(runtime.stop!, /연이어 실패해 멈췄다/);
+
+  const streak = newStreak();
+  const run = (...items: ReturnType<typeof item>[]) =>
+    addEval(new Map(), "chat", { items }, streak);
+  run(erroredItem("q1", "FAILED"), erroredItem("q2", "FAILED"));
+  run(item("q1", "FAILED", ["MISSING_DATE"]));
+  run(erroredItem("q1", "FAILED"), erroredItem("q2", "FAILED"));
+  assert.equal(streak.stop, null);
+  run(erroredItem("q3", "FAILED"));
+  assert.match(streak.stop!, /연이어 실패해 멈췄다/);
+});
+
+test("멈춘 실행은 반복을 다 시작하지 못한 시나리오를 보고서 위에 보인다", () => {
+  const unfinished = unfinishedScenarios(
+    [
+      { name: "done", repeat: 1 },
+      { name: "half", repeat: 3 },
+      { name: "never", repeat: 3 },
+    ],
+    new Map([
+      ["done", 1],
+      ["half", 1],
+    ]),
+    null,
+  );
+  assert.deepEqual(unfinished, ["half: 반복 1/3", "never: 반복 0/3"]);
+  const text = render(
+    {
+      startedAt: "t",
+      commit: "c",
+      cells: [],
+      skipped: [],
+      stopped: { reason: "멈춘 까닭", unfinished },
+    },
+    [],
+  );
+  assert.ok(text.indexOf("멈춘 까닭") < text.indexOf("새로 실패한 칸"));
+  assert.ok(text.includes("- never: 반복 0/3"));
 });
 
 test("새 실패는 칸마다 가장 최근 결과와 비교해, 일부만 돈 최근 실행이 다른 칸의 기준을 가리지 않는다", () => {
