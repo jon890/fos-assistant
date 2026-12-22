@@ -381,6 +381,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - `knowledge_archive` 는 그 실행이 받는 collection 의 개인 맥락 주제 문서(지식 문서와 기억)를 보관한다. `retrieval` 을 `ARCHIVE` 로 바꾸는 판 하나를 남기고(`ARCHIVED` 기록) 요약은 비우지 않는다
 - 같은 key 의 문서가 출처별 지우기로 지우기 대기 중이면 대기를 확정하지 않고 다른 key 를 쓰라고 답한다(`KEY_FORGOTTEN`). 대화에서 지운 대기는 지금처럼 먼저 확정하고 새로 쓴다. 개인 작업 지식의 쓰기도 같다
 - `knowledge_write` 도 `replaces`(번호 1~10)를 받아 같은 주제의 지식 문서를 합친다. 아래 "합치기" 가 갖는다. 새 문서의 `document_key` 가 대신할 옛 문서의 key 면 새 문서가 그 key 를 넘겨받는다. 같은 key 의 문서를 `replaces` 에 주지 않으면 지금처럼 같은 key 가 있다고 답한다
+- 같은 key 의 문서가 보관 상태면 번호 없이 같은 key 가 있다고 답한다. 보관한 문서를 고치면 보관 상태로 남아 다음 실행에 보이지 않으므로 다른 `document_key` 로 새로 쓰게 한다. 보관한 문서의 내용과 상태는 바꾸지 않는다
 - 이 기능 전에 남은 지식 문서 제안은 받아들이는 경로가 없다. 하루 정리가 옮기거나 지운다(아래 "하루 정리")
 - 문서 API 와 `/memory` 의 문서 목록은 받아들였고 대체되지 않은 문서만 다룬다
 - 먼저 살펴보기 트리와 처음 채우기 트리는 두 도구를 받지 않는다. 처음 채우기 실행기(`KnowledgeSeedRunner`)는 예약하지 않는다
@@ -407,7 +408,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 이 판정 뒤에 공통으로 본다.
 
 - `collection` 이 그 에이전트가 받는 collection 이 아니면 저장하지 않는다
-- 새 기억(`memory_id` 와 `replaces` 없음)과 새 지식 문서는 만들기 전에 비슷한 주제를 본다(`McpSimilarTopics`, `MemoryTopicSimilarity`). 후보는 요청자의 쓰는 중(보관 아님) 개인 맥락 주제 문서 가운데 그 실행이 받는 collection 의 것이고, 두 도구 모두 기억과 지식 문서를 함께 본다. 새 글의 주제와 요약(없으면 본문 앞 200자)을 질의로 지금 검색의 관련도 점수(`MemoryRelevance`)와 기준값을 그대로 쓴다. 관련 있다고 나온 문서 가운데 그 origin 실행에 이미 보인 것(`execution_context_source` 의 `MEMORY_SIMILAR` 줄)을 빼고 남으면 만들지 않고 상위 3개의 번호, 주제, 종류와 고칠 도구(기억은 `memory_remember`, 지식 문서는 `knowledge_write`)를 `status=similar_found` 로 돌려주며 그 문서들을 `MEMORY_SIMILAR` 줄(`TITLE_ONLY`)로 남긴다. 같은 답에서 이미 보인 문서만 다시 걸리면 만든다. 제목과 본문이 똑같은 문서가 있으면 돌려보내지 않고 아래 같은 글 규칙이 답한다. 비밀값이 든 글은 보지 않는다
+- 새 기억(`memory_id` 와 `replaces` 없음)과 새 지식 문서는 만들기 전에 비슷한 주제를 본다(`McpSimilarTopics`, `MemoryTopicSimilarity`). 후보는 요청자의 쓰는 중(보관 아님) 개인 맥락 주제 문서 가운데 그 실행이 받는 collection 의 것이고, 두 도구 모두 기억과 지식 문서를 함께 본다. 이어서 할 일 습관 문서(`document_key` 가 `next-step-`)는 습관 문서끼리만 비교한다. 습관 문서를 새로 쓰면 습관 문서만, 그 밖의 글은 습관 문서가 아닌 것만 후보다([이어서 할 일 설계](../../proactive/next-step-habit/design.md)의 "비슷한 문서로 돌려보내지 않기"). 새 글의 주제와 요약(없으면 본문 앞 200자)을 질의로 지금 검색의 관련도 점수(`MemoryRelevance`)와 기준값을 그대로 쓴다. 관련 있다고 나온 문서 가운데 그 origin 실행에 이미 보인 것(`execution_context_source` 의 `MEMORY_SIMILAR` 줄)을 빼고 남으면 만들지 않고 상위 3개의 번호, 주제, 종류와 고칠 도구(기억은 `memory_remember`, 지식 문서는 `knowledge_write`)를 `status=similar_found` 로 돌려주며 그 문서들을 `MEMORY_SIMILAR` 줄(`TITLE_ONLY`)로 남긴다. 같은 답에서 이미 보인 문서만 다시 걸리면 만든다. 제목과 본문이 똑같은 문서가 있으면 돌려보내지 않고 아래 같은 글 규칙이 답한다. 비밀값이 든 글은 보지 않는다
 - 같은 사용자의 같은 제목과 본문이 있으면 새 줄을 만들지 않는다. 그 줄이 남은 제안이면 요약이 달라도 받아들이고 이번 호출의 요약과 표시를 둔다. 그 줄이 거절 줄이면 지우고 새로 만든다. 사용자가 "기억해" 라고 한 글이 옛 거절 때문에 남지 않는 일을 막는다
 - 중복 후보는 번호만 찾은 뒤 쓰기 잠금으로 처음 읽는다. 잠근 뒤에도 중복 키가 같을 때 현재 상태로 수락과 기록을 정한다. 그 사이 본문이 바뀌어 키가 달라졌으면 원래 항목은 보존하고 새 항목을 만든다
 - `memory_id` 는 요청자의 `USER` 범위 `MEMORY` 항목이고 `ACCEPTED` 이고 풀리며 대체되지 않았고 받는 collection 이어야 한다. 아니면 "고칠 기억을 찾지 못했다" 다. 맞으면 본문을 고치고 제목과 꺼내는 방식은 그대로다
@@ -514,7 +515,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 하루에 한 번 도는 정비 작업(`MemoryMaintenanceJob`)이 정해진 규칙에 걸린 개인 맥락 주제 문서를 **바로 보관한다**. 보관은 꺼내는 방식을 `ARCHIVE` 로 바꾸는 버전 하나이고, 제목, 본문, 요약, 출처 표시는 바꾸지 않는다. 보관한 문서는 실행에서 빠지고 `/memory` 에서 되살릴 수 있다. LLM 이 기억을 고쳐 쓰지 않는다. 근거는 [ADR-20261015 / memory-maintenance](../../../adr/ADR-20261015-memory-maintenance.md) 의 2026-12-04 개정이고, 규칙의 원본은 [기억 저장 기준 설계](../memory-capture-rules/design.md) 의 "자동 보관(PR3)" 이다.
 
 - 서비스 시간대의 00:05 에 돈다(설정 `assistant.memory.maintenance.cron`). 그날 하루 정리의 첫 차례보다 앞선다. 보관은 하루 정리의 알림 줄로만 보이므로 하루 정리 실행기 설정 `assistant.memory-organize.enabled` 가 켜졌을 때만 돈다(`MemoryMaintenanceSchedule`)
-- 대상은 쓰는 중인 개인 맥락 주제 문서(사용자의 기억 항목과 `knowledge` 지식 문서)다. 그룹 기억과 작업 맥락 층(`task-knowledge`)은 보지 않는다
+- 대상은 쓰는 중인 개인 맥락 주제 문서(사용자의 기억 항목과 `knowledge` 지식 문서)다. 그룹 기억과 작업 맥락 층(`task-knowledge`)은 보지 않는다. 이어서 할 일 습관 문서(`document_key` 가 `next-step-`)도 두 규칙에서 뺀다([이어서 할 일 설계](../../proactive/next-step-habit/design.md)의 "정비 규칙에서 습관 문서 빼기"). 하루 정리는 아직 습관 문서를 다룰 수 있다
 - 문서마다 잠가 다시 읽고 따로 저장한다. 규칙이 읽은 뒤 버전이 바뀌었거나, 이미 보관했거나, 풀지 못하거나, 사람이 되살린 그대로면(마지막 보관 버전과 제목, 본문이 같다) 보관하지 않는다. 되살린 뒤 고쳤으면 다시 보관한다
 - 보관한 버전의 바뀐 까닭은 `maintenance:archive`, `maintenance:dedup` 이다
 - 보관 수는 그날 하루 정리의 알림 줄이 함께 센다(위 "하루 정리")
@@ -537,7 +538,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 ### 규칙
 
-규칙 버전은 `MemoryMaintenanceRules.RULE_VERSION`(지금 2)이 갖는다. 값은 설정 `assistant.memory.maintenance.*` 가 갖는다.
+규칙 버전은 `MemoryMaintenanceRules.RULE_VERSION`(지금 3)이 갖는다. 값은 설정 `assistant.memory.maintenance.*` 가 갖는다.
 
 | 동작 | 보관하는 문서 | 근거에 적는 값 |
 | --- | --- | --- |
