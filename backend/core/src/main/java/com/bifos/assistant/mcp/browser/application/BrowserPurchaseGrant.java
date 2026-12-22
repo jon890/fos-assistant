@@ -420,9 +420,11 @@ public class BrowserPurchaseGrant {
 
 
         private static String exactOf(Map<String, Object> row) {
-            if (row.containsKey(PageRead.CLICK_KEY)) {
+            if (row.containsKey(PageRead.CLICK_KEY) || row.containsKey(PageRead.COVERED)) {
                 row = new LinkedHashMap<>(row);
                 row.remove(PageRead.CLICK_KEY);
+                // 팝업을 닫으면 덮임 표시만 사라진다. 원래 단추를 다른 요소로 보지 않는다
+                row.remove(PageRead.COVERED);
             }
             return Sha256.hex(JSON.writeValueAsString(row));
         }
@@ -521,6 +523,10 @@ public class BrowserPurchaseGrant {
         body.put("status", result.status().name().toLowerCase(Locale.ROOT));
         body.put("done", result.done());
         body.put("grant", "purchase");
+        if (result.status() == PageActStatus.COVERED) {
+            return Optional.of(new PurchaseActOutcome(true, McpBrowserActPlan.withDialogs(resources,
+                McpBrowserActPlan.withCover(resources, body, result.cover()), result.toldDialogs())));
+        }
         boolean refused = result.status() != PageActStatus.DONE && result.status() != PageActStatus.HANDED_OFF;
         body.put("message", switch (result.status()) {
             case NOT_LOGGED -> resources.text(BrowserToolText.PURCHASE_NOT_LOGGED_MESSAGE);

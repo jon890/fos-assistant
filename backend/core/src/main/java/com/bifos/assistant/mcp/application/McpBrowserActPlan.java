@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
@@ -55,6 +56,8 @@ public class McpBrowserActPlan {
     };
     /** 확인 창이 떠 있어 하지 못했거나 멈춘 상태 값이다. */
     static final String DIALOG_OPEN = "dialog_open";
+    /** 다른 요소가 대상을 덮어 누르지 못한 상태 값이다. */
+    static final String COVERED = "covered";
     /** {@link #withDialogs} 가 결과에 넣는 칸이다. */
     private static final List<String> DIALOG_FIELDS = List.of("open_dialog", "open_dialog_notice", "closed_alerts", "closed_alerts_notice");
     private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
@@ -264,6 +267,25 @@ public class McpBrowserActPlan {
     }
 
 
+    /** 덮은 요소와 그 위의 단추를 결과에 더한다. 글은 사이트가 쓴 것이라 안내를 항상 함께 넣는다. */
+    public static Map<String, Object> withCover(McpBrowserTabDefinitions resources, Map<String, Object> body, Cover cover) {
+        Map<String, Object> result = new LinkedHashMap<>(body);
+        result.put("status", COVERED);
+        result.put("message", resources.text(BrowserToolText.COVERED_MESSAGE));
+        result.put("covered_by", cover);
+        result.put("covered_by_notice", resources.text(BrowserToolText.NOTICE_COVER));
+        return result;
+    }
+
+
+    /** 다른 요소가 대상을 덮어 누르지 못한 결과다. 비서가 덮은 것을 닫고 다시 누르거나 사람에게 넘기게 한다. 읽기만 하는 범위면 넘기지 않고 그만 읽게 한다. */
+    public static Map<String, Object> covered(McpBrowserTabDefinitions resources, Map<String, Object> body, Cover cover, PageDialogs dialogs,
+        boolean readOnly) {
+        return McpToolService.jsonFailure(withDialogs(resources, withCover(resources, body, cover), dialogs),
+            ToolFailureText.alternative(COVERED, resources.text(readOnly ? BrowserToolText.COVERED_READ_ONLY_NEXT : BrowserToolText.COVERED_NEXT)));
+    }
+
+
     Map<String, Object> navigationFailure(McpCaller caller, String url, BrowserNavigationException failure, boolean scoped) {
         Map<String, Object> result;
         switch (failure.code()) {
@@ -465,6 +487,9 @@ public class McpBrowserActPlan {
         if (result.status() == PageActStatus.PAGE_CHANGED) {
             return readFailure(PageReadStatus.PAGE_CHANGED, result.dialogs());
         }
+        if (result.status() == PageActStatus.COVERED) {
+            return covered(resources, Map.of("done", result.done(), "site", request.site()), result.cover(), result.toldDialogs(), false);
+        }
         Map<String, Object> body = withDialogs(Map.of("status", status, "done", result.done(), "site", request.site(), "message",
             resources.text(BrowserToolText.ACT_RESULT_MESSAGE)), result.toldDialogs());
         return result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
@@ -484,6 +509,7 @@ public class McpBrowserActPlan {
                 case "purchase_not_granted" -> BrowserToolText.PURCHASE_NOT_GRANTED_NEXT;
                 case "purchase_split_handoff" -> BrowserToolText.PURCHASE_SPLIT_NEXT;
                 case DIALOG_OPEN -> BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT;
+                case COVERED -> BrowserToolText.COVERED_PURCHASE_NEXT;
                 default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
             })))
             : McpToolService.success(JSON.writeValueAsString(outcome.body()));

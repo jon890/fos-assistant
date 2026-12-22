@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.application.port.BrowserCheckoutPages;
@@ -411,6 +413,32 @@ class BrowserPageActsTest {
             [{"ref":"e2","kind":"button","effect":"expand:test","label":"더 보기","free_click":true}]""");
         assertThat(click("e2")).isEqualTo(new PageClick(PageClick.Status.PAGE_CHANGED, "booking.example.com", open, false));
         assertThat(service.actRules).allMatch(BrowserScreenLink.Rules::closesAlerts);
+    }
+
+
+    @Test
+    @DisplayName("팝업이 단추를 덮어 누르지 못하면 화면이 바뀐 것과 다른 결과로 덮은 요소를 돌려주고, 누르지 않은 단계라 작업 기록은 실패로 남긴다")
+    void mapsCoveredClick() {
+        Cover cover = new Cover("dialog", "오늘의 광고", List.of(new CoverElement("e7", "button", "닫기")));
+        List<PageStep> steps = List.of(PageStep.type("e1", "홍길동"), PageStep.click("e2"));
+        service.acting = act -> covered(act, 1, cover);
+        assertThat(act(ELEMENTS, steps, false)).isEqualTo(PageActResult.covered(1, "T1", cover));
+        verify(workLogResults).settle(101L, WorkLogResult.DONE);
+        verify(workLogResults).settle(102L, WorkLogResult.FAILED);
+
+        service.acting = act -> covered(act, 0, cover);
+        assertThat(act(ELEMENTS, List.of(PageStep.click("e2")), false)).isEqualTo(PageActResult.covered(0, "T1", cover));
+        verify(workLogResults).settle(103L, WorkLogResult.FAILED);
+
+        show("""
+            [{"ref":"e2","kind":"button","effect":"expand:test","label":"더 보기","free_click":true}]""");
+        assertThat(click("e2")).isEqualTo(new PageClick(PageClick.Status.COVERED, "booking.example.com", PageDialogs.NONE, false, cover));
+    }
+
+
+    private static BrowserScreenLink.Reply<Acted> covered(BrowserScreenLink.Act act, int done, Cover cover) {
+        Acted stopped = FakeBrowserScreens.stoppedAt(act, done, BrowserScreenLink.FAILED);
+        return new BrowserScreenLink.Done<>(new Acted(stopped.tabId(), done, stopped.stopped(), stopped.steps(), null, PageDialogs.NONE, cover));
     }
 
 

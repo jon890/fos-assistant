@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
@@ -72,6 +73,24 @@ class BrowserPageActRunnerTest {
         assertThat(outcome.succeeded()).isTrue();
         assertThat(outcome.handoffTab()).isEqualTo("T1");
         assertThat(outcome.message()).contains("2개").doesNotContain("홍길동", "이름");
+    }
+
+
+    @Test
+    @DisplayName("승인한 조작에서 팝업이 단추를 덮었으면 덮였다고 알리고, 사이트가 쓴 팝업의 이름은 결과 글에 넣지 않는다")
+    void reportsCover() {
+        Cover cover = new Cover("dialog", "오늘의 광고", List.of());
+        when(acts.actApproved(anyLong(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any()))
+            .thenReturn(PageActResult.covered(0, "T1", cover)).thenReturn(PageActResult.covered(1, "T1", cover));
+
+        ControlPlaneActionOutcome none = runner.run(USER, ARGS);
+        assertThat(none.succeeded()).isFalse();
+        assertThat(none.errorCode()).isEqualTo("covered");
+        assertThat(none.message()).contains("덮고 있어 아무것도 하지 않았어요").doesNotContain("오늘의 광고");
+
+        ControlPlaneActionOutcome some = runner.run(USER, ARGS);
+        assertThat(some.succeeded()).isTrue();
+        assertThat(some.message()).contains("조작 1개를 한 뒤", "남은 1개는 멈췄어요").doesNotContain("오늘의 광고");
     }
 
 

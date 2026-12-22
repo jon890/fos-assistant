@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
@@ -18,6 +20,7 @@ import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -242,6 +245,40 @@ class BrowserPurchaseGrantTest {
         assertThat(outcome.body()).containsEntry("status", "dialog_open").containsEntry("done", 1);
         assertThat(outcome.refused()).as("성공으로 답하면 구매용 다음 행동 안내가 빠진다").isTrue();
         assertThat(outcome.nextTab()).isEqualTo("T1");
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매의 단추를 팝업이 덮었으면 덮은 요소를 알리고, 닫은 뒤 덮임 표시만 사라진 원래 단추는 같은 요소로 본다")
+    void delegatedStepUnderCover() {
+        var preparation = mock(PurchasePreparationGrants.class);
+        var acts = mock(BrowserPageActs.class);
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var gate = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), preparation, mock(BrowserTabControl.class), acts, RESOURCES,
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        when(preparation.startedPlan(caller.executionId())).thenReturn(true);
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("ref", "e1");
+        row.put("kind", "button");
+        row.put("label", "담기");
+        row.put("delegatable", true);
+        Map<String, Object> hiddenRow = new LinkedHashMap<>(row);
+        hiddenRow.put("covered", true);
+        var hidden = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(hiddenRow), false, "S1");
+        var shown = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false, List.of(row), false, "S1");
+        var view = PageActScreen.seen(new ScreenRead("T1", hidden, null, PRODUCT, "1"), List.of());
+        gate.remember(caller, view.seen());
+        assertThat(gate.stale(caller, new ScreenRead("T1", shown, null, PRODUCT, "1"), List.of("e1"))).isFalse();
+
+        var cover = new Cover("dialog", "오늘의 광고", List.of(new CoverElement("e7", "button", "닫기")));
+        when(acts.shop(eq(7L), eq(view), anyString(), any(), any(), eq(null))).thenReturn(PageActResult.covered(0, "T1", cover));
+
+        var outcome = gate.delegated(caller, view, List.of(PageStep.click("e1")), mock(PageActLog.class));
+
+        assertThat(outcome.refused()).isTrue();
+        assertThat(outcome.body()).containsEntry("status", "covered").containsEntry("covered_by", cover).containsKey("covered_by_notice");
     }
 
 

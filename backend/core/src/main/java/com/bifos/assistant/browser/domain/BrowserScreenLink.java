@@ -188,6 +188,19 @@ public interface BrowserScreenLink {
     record Act(String actId, String tabId, String documentUrl, String document, List<ActStep> steps) {
     }
 
+    /**
+     * 누르려던 요소를 덮은 요소다. 이때 대상은 눌리지 않았다. 역할과 이름은 사이트가 쓴 것이라 화면 글처럼 믿지 않는 자료이고 로그에 남기지 않는다.
+     *
+     * @param role 덮은 요소의 역할. 없으면 태그 이름이다
+     * @param elements 덮은 요소 위에서 지금 누를 수 있는 단추와 링크. 사람 몫은 없다. 어느 것이 닫기인지는 정하지 않는다
+     */
+    record Cover(String role, String name, List<CoverElement> elements) {
+    }
+
+    /** 덮은 요소 위의 단추나 링크 하나다. 칸의 뜻은 화면 읽기의 요소와 같다. */
+    record CoverElement(String ref, String kind, String label) {
+    }
+
     /** 서비스가 시작한 단계 하나의 직전 주소, 문서가 열린 시각, 그때 본 대상 줄이다. */
     record ActedStep(String beforeUrl, String document, ActTarget target) {
     }
@@ -199,10 +212,16 @@ public interface BrowserScreenLink {
      * @param stopped 끝까지 하지 못한 까닭. {@link #CHANGED}, {@link #CLEARED}, {@link #TAKEN}, {@link #FAILED} 가운데 하나이고 다 했으면 null 이다
      * @param steps 시작한 단계마다 한 줄
      * @param dialogs 조작이 만난 창. 닫지 않은 창이 있고 멈춘 단계의 줄이 있으면 그 단계는 눌렸을 수 있다
+     * @param cover 멈춘 단계의 대상을 덮은 요소. 가려져서 누르지 못했을 때({@link #FAILED})만 있고 아니면 null 이다
      */
-    record Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs) {
+    record Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs, Cover cover) {
         public Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId) {
             this(tabId, done, stopped, steps, openedTabId, PageDialogs.NONE);
+        }
+
+
+        public Acted(String tabId, int done, String stopped, List<ActedStep> steps, String openedTabId, PageDialogs dialogs) {
+            this(tabId, done, stopped, steps, openedTabId, dialogs, null);
         }
 
 
