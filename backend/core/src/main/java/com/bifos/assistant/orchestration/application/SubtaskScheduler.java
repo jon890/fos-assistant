@@ -383,6 +383,17 @@ public class SubtaskScheduler {
     }
 
 
+    /** 사용자 잠금을 잡은 호출자가 카드 닫기와 함께 그 줄과 의존 줄을 그만둔다. 커밋 뒤 cleanUpStopped 로 정리한다. */
+    public StoppedSubtasks stopSubtaskLocked(Long userId, Long subtaskId, Instant now) {
+        DelegatedSubtask row = subtasks.findById(subtaskId).filter(found -> Objects.equals(found.userId(), userId)).orElse(null);
+        if (row == null) {
+            return new StoppedSubtasks(List.of(), List.of(), false);
+        }
+        List<DelegatedSubtask> rows = owned(userId, row.conversationId(), row.workId());
+        return store.stopLocked(userId, row.workId(), SubtaskOrder.withDependents(rows, subtaskId), false, false, now);
+    }
+
+
     /** 넘기기 「그만할래요」 의 줄 그만두기다. 로그인은 {@code continueDependents} 로 그 줄만 그만둬 뒤 줄이 결과 없이 이어 간다. 없으면 이미 끝난 것과 같다. */
     public SubtaskStopResult stopSubtask(Long userId, Long subtaskId, boolean continueDependents) {
         return subtasks.findById(subtaskId)
@@ -463,7 +474,7 @@ public class SubtaskScheduler {
 
 
     /** 사용자 잠금 안에서 그만둔 줄의 넘기기와 승인을 정리하고 도는 실행을 멈춘다. 잠금 밖에서 부른다. {@code replaces} 도 쓴다. */
-    void cleanUpStopped(Long userId, StoppedSubtasks stopped) {
+    public void cleanUpStopped(Long userId, StoppedSubtasks stopped) {
         closeWaits(userId, stopped.subtaskIds());
         if (!stopped.runningExecutionIds().isEmpty()) {
             stopped.runningExecutionIds().forEach(delegations::stopSubtree);

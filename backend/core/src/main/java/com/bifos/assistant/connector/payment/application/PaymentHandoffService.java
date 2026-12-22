@@ -8,10 +8,12 @@ import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentSheet;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
@@ -50,6 +52,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
     private final ConnectorActionRepository actions;
     private final ConnectorActionBodies bodies;
     private final HandoffOpenings openings;
+    private final ConnectorHandoffs handoffs;
     private final PaymentFlows flows;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
@@ -58,11 +61,16 @@ public class PaymentHandoffService implements PaymentHandoffs {
     @Override
     public Opened open(Long userId, Long originExecutionId, String tab, Stage stage, Order order) {
         return new TransactionTemplate(transactionManager).execute(status -> {
+            if (users.findByIdForUpdate(userId).isEmpty()) {
+                return new Opened(false, NO_CONVERSATION);
+            }
             AgentExecution origin = executions.findById(originExecutionId).orElse(null);
             if (origin == null || origin.conversationId() == null || !Objects.equals(origin.userId(), userId)) {
                 return new Opened(false, NO_CONVERSATION);
             }
-            users.findByIdForUpdate(userId).orElseThrow();
+            if (stage == Stage.ORDER_SHEET && flows.stoppedPurchase(origin)) {
+                return new Opened(false, "사용자가 결제를 그만뒀다. 같은 주문서를 다시 넘기지 말고 이 구매 일을 끝낸다.");
+            }
             Instant now = clock.instant();
             var decision = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.WRITE, ToolApproval.NONE);
             String dedupeKey = Sha256.hex("fos-payment-handoff:" + userId + ":" + originExecutionId + ":" + tab + ":" + UUID.randomUUID());
@@ -95,7 +103,14 @@ public class PaymentHandoffService implements PaymentHandoffs {
             actions.findByDedupeKey(dedupeKey)
                 .filter(row -> row.handoff() != null && row.handoff().closedAt() == null && row.handoff().need() == HandoffNeed.HUMAN_STEP)
                 .filter(row -> row.paymentRootId() == null)
-                .ifPresent(row -> flows.orderSheetHanded(row, null, clock.instant()));
+                .ifPresent(row -> {
+                    var origin = executions.findById(originExecutionId).orElse(null);
+                    if (origin != null && flows.stoppedPurchase(origin)) {
+                        handoffs.close(row, true, HandoffOutcome.STOPPED);
+                        return;
+                    }
+                    flows.orderSheetHanded(row, null, clock.instant());
+                });
         });
     }
 

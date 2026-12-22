@@ -75,7 +75,8 @@ export async function cardWithLogin(
     await expect(card).toHaveAttribute("data-expanded", "true");
     return { card, posts, closes };
   }
-  await expect(card).toContainText("네이버 로그인하기");
+  const name = "siteName" in first ? first.siteName : STATE.siteName;
+  await expect(card).toContainText(`${name} 로그인하기`);
   // 대화를 열 때 이미 있던 카드는 접혀 있다
   await expect(card).toHaveAttribute("data-expanded", "false");
   if (expand) await card.getByRole("button", { name: "로그인하기" }).click();

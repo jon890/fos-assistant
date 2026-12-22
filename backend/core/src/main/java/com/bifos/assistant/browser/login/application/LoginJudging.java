@@ -302,7 +302,7 @@ public class LoginJudging {
         boolean submitted = entry.progress.submitted().isPresent();
         String provider = entry.provider == null ? null : entry.provider.accountSite;
         return new LoginJudgeAsk(entry.userId, entry.judgeOrigin, entry.child, question, entry.site, provider, entry.step, submitted, entry.remembered,
-            held);
+            held).withSavedSiteLogin(entry.savedSiteLogin && provider == null && !submitted);
     }
 
 
@@ -312,6 +312,10 @@ public class LoginJudging {
         List<byte[]> values = new ArrayList<>(entry.oneTime);
         values.add(entry.username);
         values.add(entry.password);
+        if (entry.providerValues != null) {
+            values.add(entry.providerValues.values().username());
+            values.add(entry.providerValues.values().password());
+        }
         values.add(entry.savedUsername);
         values.add(entry.heldUsername);
         values.add(entry.heldPassword);
@@ -350,6 +354,12 @@ public class LoginJudging {
         JudgeStatus status = LoginJudgment.statusOf(judgment, acted(entry));
         if (status != JudgeStatus.MOVING) {
             entry.movingSince = null;
+        }
+        if (pressedStale(entry, tab, result)) {
+            // 사람이 방금 고른 계정이나 동의 단추의 화면이 아직 넘어가지 않았다. 지나간 화면의 카드를 다시 열지 않고 바뀐 화면을 다시 판단한다
+            entry.judges.again(printOf(entry, result.digest()));
+            entry.actions.clear();
+            return judgingState(formState);
         }
         if (status != JudgeStatus.MOVING && status != JudgeStatus.DONE && ProviderSteps.seen(entry, tab, result)) {
             // 간편 로그인이 원래 사이트로 처음 돌아왔다. 돌아온 화면 물음으로 다시 판단한다
@@ -398,6 +408,14 @@ public class LoginJudging {
         // 제목은 판단이 고른 화면 글을 넣은 값으로 가려 그대로 보인다. 서버와 웹은 단계 문구를 짓지 않는다(flow.md 「로그인 고리」)
         String title = result.masked().text(judgment.title()).map(LoginScreenDigest.Text::text)
             .flatMap(text -> LoginScreenDigest.siteMessage(text, held(entry))).orElse(null);
+        if (message == null || title == null) {
+            // 카드가 판단의 물음이나 제목 없이 나가는 까닭을 남긴다. 판단이 비워 답했는지(none), 넣은 값이 든 글이라
+            // 서버가 뺐는지(masked)다. 잘못된 번호나 형식은 판단 로그의 dropped 에 남긴다.
+            log.info("login human card text site={}, stage={}, message={}, title={}, buttons={}", entry.site, judgment.stage(),
+                message != null ? "shown" : judgment.message() == null ? "none" : "masked",
+                title != null ? "shown" : judgment.title() == null ? "none" : "masked",
+                judgment.pressable().size());
+        }
         LoginCardState state = step(entry, formState, LoginStep.HUMAN, List.of(), null, approval).withSite(message, entry.savedAs)
             .withHumanMethod(LoginScreenDigest.siteMessage(judgment.method(), held(entry)).orElse(null)).withHumanTitle(title);
         if (approval != null) {
@@ -507,6 +525,31 @@ public class LoginJudging {
     }
 
 
+    /**
+     * 사람이 카드에서 계정 항목이나 동의 단추를 누른 화면이 아직 그대로인가. 같은 탭의 같은 문서이고, 판단이 같은 단계에서 누른 요소를 다시 고를 거리로
+     * 골랐으며, 누른 지 {@link #MOVING_LIMIT} 안일 때다. 그동안의 판단은 화면이 넘어가는 순간의 것이라 카드로 열지 않는다(docs/features/browser/
+     * in-chat-login/flow.md 의 「로그인 고리」). 화면이 바뀌었거나 시간이 지났으면 누른 기록을 지우고 거짓이다. 시간이 지나도 그대로면 누르기가 듣지 않은
+     * 것이라 그 화면의 카드를 다시 보인다.
+     */
+    static boolean pressedStale(LoginEntry entry, String tab, JudgeSlot.Result result) {
+        LoginEntry.Pressed pressed = entry.humanPressed;
+        if (pressed == null) {
+            return false;
+        }
+        LoginJudgment judgment = result.judgment();
+        LoginScreenDigest digest = result.digest();
+        boolean offered = judgment != null && judgment.login() && (judgment.stage() == JudgeStage.ACCOUNT || judgment.stage() == JudgeStage.CONSENT)
+            && (judgment.accounts().contains(pressed.n()) || (judgment.consent() != null && Integer.valueOf(pressed.n()).equals(judgment.consent().allow())));
+        boolean same = pressed.tab().equals(tab) && digest.timeOrigin() == pressed.origin()
+            && digest.element(pressed.n()).filter(element -> element.label().equals(pressed.label())).isPresent();
+        if (offered && same && System.nanoTime() - pressed.at() < MOVING_LIMIT.toNanos()) {
+            return true;
+        }
+        entry.humanPressed = null;
+        return false;
+    }
+
+
     /** 판단 중 카드다. 다음 읽기가 바뀐 화면을 판단한다. */
     private static LoginCardState judgingState(LoginCardState formState) {
         return new LoginCardState(formState.site(), formState.siteName(), LoginStep.JUDGING, List.of(), null, formState.tab(), null, List.of(),
@@ -516,7 +559,7 @@ public class LoginJudging {
 
     /**
      * 판단이 고른 스스로 누를 단추({@code auto})를 그 탭에서 누른다. 서버가 사람 없이 누르는 화면 단추는 이 길 하나다(docs/features/browser/in-chat-login/flow.md 의
-     * 「로그인 고리」). 무엇을 누를지는 판단이 정하고, 여기서는 아래 경계만 본다. 누르면 누르기 차례를 올리고 참이다. 던지지 않는다.
+     * 「로그인 고리」). 무엇을 누를지는 판단이 정하고, 여기서는 아래 경계만 본다. 눌렀거나 계정 화면이 바뀌어 다시 판단해야 하면 참이다. 던지지 않는다.
      *
      * <ul>
      * <li>쓰임이 이어 가기다(판단 읽기가 본다). 동의 안내가 함께 있는 화면은 누르는 것이 동의일 수 있어 누르지 않는다</li>
@@ -550,6 +593,11 @@ public class LoginJudging {
         } catch (RuntimeException ex) {
             log.info("login auto press failed site={} cause={}", entry.site, FailureCause.trace(ex));
             return false;
+        }
+        if (!pressed && judgment.stage() == JudgeStage.ACCOUNT) {
+            // 판단 뒤 계정 글이나 문서가 바뀌었다. 같은 문서의 같은 단추는 다시 누르지 않고 새 판단만 받는다.
+            entry.judges.again(printOf(entry, result.digest()));
+            return true;
         }
         if (pressed) {
             if (codeRequest(judgment)) {
@@ -740,6 +788,10 @@ public class LoginJudging {
     private static boolean requestAllowed(LoginEntry entry, String tab, LoginScreenDigest digest, LoginScreenDigest.Element request) {
         if (!onWorkingTab(entry, tab) || entry.progress.submitted().isEmpty() || entry.submits == 0 || !digest.https()
             || entry.requestedAt == entry.submits) {
+            return false;
+        }
+        if (entry.provider != null && entry.provider.backOnSite() && !entry.workingSite().equals(entry.valuesSite)) {
+            // 제공자에서 제출한 기록만으로 돌아온 사이트의 인증번호를 보내지 않는다.
             return false;
         }
         Optional<String> site = LoginSites.site(digest.host());
