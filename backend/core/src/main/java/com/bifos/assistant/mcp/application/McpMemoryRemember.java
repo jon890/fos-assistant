@@ -154,7 +154,7 @@ public class McpMemoryRemember {
         if (!caller.organizing()) {
             boolean merging = replaces != null && !replaces.isEmpty();
             Optional<Map<String, Object>> similar = memoryId == null && !merging
-                ? similarTopics.refuse(caller, access, strippedTitle, strippedSummary, strippedContent)
+                ? similarTopics.refuse(caller, access, null, strippedTitle, strippedSummary, strippedContent)
                 : memoryId != null ? similarTopics.refuseProfileField(caller, strippedTitle, strippedSummary, strippedContent) : Optional.empty();
             if (similar.isPresent()) {
                 return similar.get();

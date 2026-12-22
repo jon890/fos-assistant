@@ -66,7 +66,7 @@ Control Plane 과 웹은 플러그인 이름을 모른다(rule-65, `test/repo/co
 
 | 플러그인 | 선언 |
 | --- | --- |
-| Gmail, 네이버 블로그, 네이버 쇼핑 | `"tier": "stable"` |
+| Gmail, 네이버 블로그, 네이버 쇼핑, GitHub | `"tier": "stable"` |
 | 토스증권, 커리어, 금융 워크벤치, 표준 플러그인(`assistant.json` 없음), 그 밖의 원격 플러그인 | 선언 없음. 실험으로 읽는다 |
 
 실험 플러그인은 `"experimental"` 을 따로 적지 않는다. 토스증권처럼 보호 선언이 있는 플러그인은 `assistant.json` 이 바뀔 때마다 열린 승인이 무효가 되므로(아래 "실패와 일관성"), 뜻이 같은 선언으로 그 비용을 한 번 더 치르지 않는다. `test_connectors_contract.py` 는 저장소 플러그인의 `tier` 가 있으면 두 값 가운데 하나인지 본다.

@@ -384,8 +384,10 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       name,
     );
   });
+  const submitSelector = keySelector + ",a[href],a[onclick]";
   // 상품 그림 목록처럼 이름 없는 단추가 한 줄뿐인 덩어리는 키패드에서 뺀다. 확실하지 않으면 빼지 않는다.
   // 여기서 보는 신호는 예외를 거둘 때만 쓰고 authentication_required 의 기준은 넓히지 않는다
+  const MAX_LINE_KEYS = 200;
   const exemptLineKeys = () => {
     // 짧은 이름에 숫자가 있으면 숫자 키로 본다. 상품 이름처럼 긴 글의 숫자는 보지 않는다
     const numbered = (key) =>
@@ -462,16 +464,46 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     };
     const lines = [];
     for (const group of keyGroups.values()) {
+      // 자리 비교는 묶음 크기의 제곱으로 늘어난다. 큰 묶음은 보지 않고 막는다
+      if (group.length > MAX_LINE_KEYS) continue;
       const line = lineOf(group);
       if (line) lines.push({ group, ...line });
     }
     if (!lines.length) return;
+    // 구매를 맡긴 탭에 결제 단추가 보이면 그 화면의 키는 결제 인증일 수 있다. 다른 주소로 가는 링크는 단추가 아니다
+    const amount = "(?:[₩￦]?[\\d,.]+(?:원|KRW)?)?";
+    const payName = new RegExp(
+      `^${amount}(?:결제하기|결제완료하기|결제확정|주문확정|주문제출|결제|paynow|placeorder|confirmpayment)${amount}$`,
+      "i",
+    );
+    if (
+      purchaseAssigned &&
+      Array.from(document.querySelectorAll(submitSelector)).some(
+        (el) =>
+          visible(el) &&
+          !(
+            el.tagName === "A" &&
+            /^https?:$/.test(el.protocol) &&
+            withoutHash(el.href) !== withoutHash(location.href)
+          ) &&
+          payName.test(labelOf(el, kindOf(el)).replace(/\s/g, "")),
+      )
+    )
+      return;
     // 화면 글 전체에서는 비밀번호나 인증번호를 넣으라는 안내만 본다. 결제라는 낱말만으로는 막지 않는다
     const GUIDE =
-      /(?:결제|간편|거래|계좌|이체|보안|금융)\s*(?:비밀\s*번호|암호)|(?:비밀\s*번호|인증\s*(?:번호|코드)|\bPIN\b|\bOTP\b|password|passcode|verification code).{0,20}(?:입력|눌러|눌러서)|enter.{0,20}(?:\bPIN\b|password|passcode)|(?:앱|간편\s*인증).{0,16}승인/i;
+      /(?:결제|간편|거래|계좌|이체|보안|금융)\s*(?:비밀\s*번호|암호)|(?:비밀\s*번호|핀\s*번호|인증\s*(?:번호|코드)|\bPIN\b|\bOTP\b|password|passcode|verification code).{0,20}(?:입력|눌러)|enter.{0,20}(?:\bPIN\b|password|passcode)|(?:앱|간편\s*인증).{0,16}승인/i;
+    // 안내가 줄에서 끊긴 것이다. 두 낱말 사이에 조사와 자리 수만 있을 때만 잇는다
+    const WRAPPED =
+      /(?:비밀\s*번호|핀\s*번호|인증\s*(?:번호|코드)|\bPIN(?:\s*번호)?)(?:를|을|은|는)?(?:\s*\d{1,2}\s*자리(?:를|을)?)?[ \t]*\n\s*(?:입력|눌러)/i;
+    // 자리 수 안내는 그 줄에 다른 낱말이 없을 때만 본다
+    const DIGITS_LINE =
+      /^[ \t]*(?:비밀\s*번호|핀\s*번호|PIN(?:\s*번호)?)[ \t]*\d{1,2}[ \t]*자리[ \t]*$/im;
+    // 안내 낱말만 따로 한 줄에 있는 것이다. 문장 속의 낱말은 보지 않는다
+    const TITLE_LINE = /^\s*(?:인증\s*번호|인증\s*코드|핀\s*번호)\s*[:*]?\s*$/m;
     // 키 바로 둘레의 짧은 글에서는 낱말만 있어도 막는다
     const NEAR =
-      /비밀\s*번호|암호|인증\s*(?:번호|코드)|\bPIN\b|\bOTP\b|password|passcode|verification code/i;
+      /비밀\s*번호|핀\s*번호|암호|인증\s*(?:번호|코드)|\bPIN\b|\bOTP\b|password|passcode|verification code/i;
     const nameOf = (el) =>
       [
         el.getAttribute("aria-label"),
@@ -500,6 +532,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
           return;
         if (el.matches("dialog,[role=dialog],[role=alertdialog]"))
           texts.push(nameOf(el));
+        if (el.matches("[role=textbox]") && NEAR.test(nameOf(el))) return;
         if ((tag === "iframe" || tag === "frame") && visible(el)) {
           const outer = frame || el.getBoundingClientRect();
           let inner = null;
@@ -512,8 +545,26 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
           else foreign.push(outer);
         }
       }
-      if (texts.some((text) => GUIDE.test(text || ""))) return;
+      if (
+        texts.some((text) =>
+          [GUIDE, WRAPPED, DIGITS_LINE, TITLE_LINE].some((pattern) =>
+            pattern.test(text || ""),
+          ),
+        )
+      )
+        return;
     }
+    const near = new Map();
+    const guides = (node) => {
+      if (!near.has(node)) {
+        const text = node.innerText || "";
+        near.set(
+          node,
+          NEAR.test(nameOf(node) + " " + (text.length <= 200 ? text : "")),
+        );
+      }
+      return near.get(node);
+    };
     for (const { group, main, area } of lines) {
       // 안을 볼 수 없는 다른 출처의 화면이 키 근처에 있으면 빼지 않는다
       const framed = foreign.some(
@@ -528,11 +579,8 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
           let node = key, depth = 0;
           node && node !== document.body && depth < 6;
           node = node.parentElement, depth++
-        ) {
-          const text = node.innerText || "";
-          if (NEAR.test(nameOf(node) + " " + (text.length <= 200 ? text : "")))
-            return true;
-        }
+        )
+          if (guides(node)) return true;
         return false;
       });
       if (!framed && !guided) for (const key of group) keypad.delete(key);
@@ -540,7 +588,6 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   };
   if (!hasSecret && !authenticationSignal && !paymentArea && !transferArea)
     exemptLineKeys();
-  const submitSelector = keySelector + ",a[href],a[onclick]";
   // 결제나 이체 화면의 확정 단추다. 이름과 단추의 구조를 함께 본다
   const submitLike = (el) => {
     if (!visible(el)) return false;
@@ -684,6 +731,91 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       search?.name,
     ]);
     return proof.length > 2048 ? "blocked" : type + ":" + proof;
+  };
+  // 선택 목록을 여닫기만 하는 펼치기 요소인가. 맞으면 지금 aria-expanded 값이다. 이 값이 붙은 요소만 서비스가 번호가 밀린 뒤에도
+  // 이름이 같은 요소 가운데 몇 번째인지로 다시 찾는다. 아래 조건을 모두 갖춘 것만 완화한다. 속성은 사이트가 마음대로 붙이므로 이름,
+  // 둘러싼 구조, 화면도 함께 본다
+  const IRREVERSIBLE =
+    /삭제|제거|해지|탈퇴|취소|담기|신청|제출|전송|보내기|환불|반품|예약|승인|동의|등록|발송|로그아웃|delete|remove|cancel|submit|send|confirm|order|unsubscribe|log\s*out/i;
+  // 구매를 맡긴 탭에서는 paymentScreen 이 주문서와 결제 화면을 치지 않으므로, 맡긴 여부와 상관없이 다시 본다
+  // 펼침 후보가 있는 화면에서 처음 한 번만 계산한다
+  let ordering;
+  const orderScreen = () =>
+    (ordering ??=
+      paymentScreen ||
+      paymentArea ||
+      transferArea ||
+      headings.some((name) => /^주문\/결제/.test(name.replace(/\s/g, ""))) ||
+      Array.from(document.querySelectorAll(submitSelector)).some(
+        (el) =>
+          visible(el) &&
+          /(?:결제하기|결제확정|주문확정|주문제출|주문하기|paynow|placeorder|confirmpayment)$|^결제$/i.test(
+            labelOf(el, kindOf(el))
+              .replace(/\s/g, "")
+              .replace(
+                /(?:총|합계)?(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))/gi,
+                "",
+              ),
+          ),
+      ));
+  // 보이는 글 말고도 사람과 보조 기술이 읽는 이름을 모두 모은다. 이어 붙이면 경계에서 없던 낱말이 생겨 하나씩 둔다
+  const namesOf = (el) =>
+    [
+      el,
+      ...el.querySelectorAll("[alt],[aria-label],[title],svg title"),
+      ...(el.getAttribute("aria-labelledby") || "")
+        .split(/\s+/)
+        .map((id) => id && document.getElementById(id))
+        .filter(Boolean),
+    ].flatMap((node) => [
+      node.textContent || "",
+      node.getAttribute("alt") || "",
+      node.getAttribute("aria-label") || "",
+      node.getAttribute("title") || "",
+    ]);
+  const CONTROLS =
+    "a[href],button,label,summary,input,select,textarea,form,[role=button],[role=link]";
+  const expanderOf = (el, kind, row) => {
+    const value = el.getAttribute("aria-expanded");
+    if (value !== "true" && value !== "false") return null;
+    if (el.getAttribute("aria-haspopup") !== "listbox") return null;
+    if ((kind !== "button" && kind !== "link") || !row.label) return null;
+    if (orderScreen() || authentication) return null;
+    if (
+      row.disabled ||
+      row.toggle ||
+      el.getAttribute("aria-disabled") === "true" ||
+      el.hasAttribute("aria-pressed") ||
+      ["option", "tab"].includes(roleOf(el)) ||
+      protectedTarget(el)
+    )
+      return null;
+    // 폼 안이거나 다른 조작 요소와 겹쳐 있으면 누르기가 제출이나 이동이 될 수 있다
+    if (
+      el.form ||
+      el.parentElement?.closest(CONTROLS) ||
+      el.querySelector(CONTROLS)
+    )
+      return null;
+    if (
+      [row.label, ...namesOf(el)]
+        .flatMap((name) => [name, name.replace(/\s/g, "")])
+        .some(
+          (name) =>
+            reserved.test(name) ||
+            PURCHASE_HINT.test(name) ||
+            IRREVERSIBLE.test(name),
+        )
+    )
+      return null;
+    if (
+      el.tagName === "A" &&
+      el.hasAttribute("href") &&
+      (!/^https?:$/.test(el.protocol || "") ||
+        withoutHash(el.href) !== withoutHash(location.href))
+    )
+      return null;
+    return value;
   };
   // 기본 목록을 보존하면서 입력칸과 단추 세 쌍까지 다시 보여 준다.
   const MAX_RETAINED = 6;
@@ -844,6 +976,8 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     const clickKind = clickKindOf(el, kind, row);
     if (clickKind && !scriptLink) row.click_kind = clickKind;
     row.effect = effectOf(el, row);
+    const expanded = expanderOf(el, kind, row);
+    if (expanded !== null) row.expanded = expanded;
     if (
       kind === "button" &&
       label &&
@@ -962,6 +1096,13 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         .filter(({ row }) => matchesClick(row));
       index = matches.length === 1 ? matches[0].i : -1;
     }
+    // 펼치기 요소는 읽는 사이 번호가 밀려도 이름이 같은 요소 가운데 같은 차례의 것을 다룬다. 수와 펼침 값은 아래에서 다시 본다
+    if (command.expander) {
+      const matches = elements
+        .map((each, i) => ({ each, i }))
+        .filter(({ each }) => sameName(each));
+      index = matches[command.expander.ordinal]?.i ?? -1;
+    }
     const row = elements[index];
     const el = nodes[index];
     const intent = command.op === "locate" ? command.intent : command.op;
@@ -1003,6 +1144,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     if (
       !row ||
       moved ||
+      (command.expander && row.expanded !== command.expander.expanded) ||
       (command.url !== undefined &&
         (command.url !== location.href || paymentScreen || authentication)) ||
       (requireClickKey &&
@@ -1027,7 +1169,21 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         (row.readonly || (row.kind === "editor" && !el.isContentEditable))) ||
       (intent === "paragraph" && row.kind !== "editor")
     ) {
-      return { ok: false, url: location.href };
+      // why 는 서비스 로그에만 쓰는 고정 낱말이다. 화면 글을 넣지 않는다
+      const why = !row
+        ? "missing"
+        : moved
+          ? "moved"
+          : row.kind !== command.kind || row.label !== command.label
+            ? "name"
+            : requireClickKey && row.click_key !== command.clickKey
+              ? "click_key"
+              : row.human_only
+                ? "human_only"
+                : row.disabled
+                  ? "disabled"
+                  : "rule";
+      return { ok: false, url: location.href, why };
     }
     if (command.op === "safe") {
       if (!command.effect || command.effect !== row.effect)

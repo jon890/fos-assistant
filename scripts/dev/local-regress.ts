@@ -34,7 +34,13 @@ import {
   adminToken,
   call,
 } from "../../infra/local/api.ts";
-import { writeBundles } from "../../infra/local/local-stack.ts";
+import {
+  ensureModelRoute,
+  pinnedModelProblem,
+  restedModelProblem,
+  shareWithEvaluationUser,
+  writeBundles,
+} from "../../infra/local/local-stack.ts";
 import { readQualityBundles } from "../../infra/local/quality-bundles.ts";
 import type { EvalView, ItemUsage } from "./run-eval.ts";
 
@@ -483,6 +489,7 @@ async function runHuman(
 async function ensureEvaluationUser(
   token: string,
   fresh = false,
+  pinnedProvider?: string,
 ): Promise<void> {
   const response = await call(token, "POST", "/admin/quality/evaluation-user", {
     hermesProfile: EVALUATION_PROFILE,
@@ -491,6 +498,7 @@ async function ensureEvaluationUser(
     throw new RegressError(
       `평가 사용자를 준비하지 못했다: HTTP ${response.status}`,
     );
+  await shareWithEvaluationUser(pinnedProvider);
   // 새 profile 은 만들기 안에서 MCP 가 붙으므로 기다리지 않는다. 기다리면 fresh-profile-tools 가 지키려는 결함을 가린다
   if (fresh) return;
   // Control Plane 을 다시 띄운 뒤 Hermes 기록에 끊긴 연결이 남을 틈을 준다
@@ -811,8 +819,17 @@ async function main(argv: string[]): Promise<number> {
     );
     if (up.status !== 0) throw new RegressError("local-stack up 이 실패했다");
   }
+  // 고정한 모델은 바꾸지 않는다. 쓸 수 없는 provider 로 모든 칸을 실패시키기 전에 멈춘다
+  const pinProblem = pinnedModelProblem(values.provider);
+  if (pinProblem)
+    throw new RegressError(
+      `--provider ${values.provider} 를 지금 쓸 수 없다. 지금 쓰는 모델은 ${pinProblem}. 모델 고정 없이 돌리면 쓸 수 있는 provider 로 돈다`,
+    );
+  await ensureModelRoute();
+  const restProblem = restedModelProblem();
+  if (restProblem) throw new RegressError(restProblem);
   let token = adminToken();
-  await ensureEvaluationUser(token);
+  await ensureEvaluationUser(token, false, values.provider);
 
   const cells = new Map<string, Cell>();
   const prompt = values["with-human"]
@@ -840,7 +857,7 @@ async function main(argv: string[]): Promise<number> {
           // 빈 DB 에서 평가 사용자와 그 profile 을 새로 만들고 기다리지 않고 곧바로 돈다. 새 사용자의 첫 대화와 같은 순서다
           await resetStack();
           token = adminToken();
-          await ensureEvaluationUser(token, true);
+          await ensureEvaluationUser(token, true, values.provider);
         }
         addEval(
           cells,
