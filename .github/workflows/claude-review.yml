@@ -1,0 +1,149 @@
+name: Claude 리뷰
+
+# PR 을 Claude 가 리뷰한다. 판단 기준은 docs/code-review.md, 범위 계산과 게시는 scripts/pr/claude-review.ts 가 갖는다.
+# claude-review 체크의 성공은 「지금 HEAD 를 리뷰했다」 는 뜻이다. 지적은 줄 댓글로 달려 해결할 때까지 머지를 막는다.
+#
+# 공개 저장소다. pull_request 는 포크 PR 에 비밀값을 주지 않는다. 포크 코드와 비밀값이 만나는 pull_request_target 을 쓰지 않는다.
+# 모델을 부르는 job 은 읽기 권한만, 게시하는 job 은 쓰기 권한만 갖고 PR 의 코드를 받지 않는다.
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 리뷰할 PR 번호
+        required: true
+        type: string
+      full:
+        description: 지난 리뷰와 상관없이 PR 전체를 다시 본다
+        type: boolean
+        default: false
+
+permissions: {}
+
+# 새 push 는 앞 커밋의 리뷰를 취소한다.
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number || inputs.pr_number }}
+  cancel-in-progress: true
+
+env:
+  PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+
+jobs:
+  model:
+    name: claude-review-model
+    # 버전만 올리는 봇 PR 은 CI 가 본다. 손으로 부른 실행의 포크 확인은 prepare 가 한다.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (!github.event.pull_request.draft &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login != 'dependabot[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      needed: ${{ steps.prepare.outputs.needed }}
+      head: ${{ steps.prepare.outputs.head }}
+      scope: ${{ steps.prepare.outputs.scope }}
+      result: ${{ steps.claude.outputs.structured_output }}
+      used: ${{ steps.used.outputs.used }}
+    steps:
+      # refs/pull/<번호>/head 는 이 저장소의 PR head 다. 모델이 부르는 쪽까지 읽도록 저장소 전체를 받는다.
+      - name: PR head 받기
+        uses: actions/checkout@v6
+        with:
+          ref: refs/pull/${{ env.PR_NUMBER }}/head
+          fetch-depth: 0
+          persist-credentials: false
+      # 비밀값이 있는 실행에서 PR 이 고친 스크립트나 지시문, 기준을 쓰지 않는다.
+      - name: 리뷰 도구를 기본 브랜치에서 받기
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: .claude-review/tools
+          persist-credentials: false
+          sparse-checkout: |
+            /.tool-versions
+            /.github/workflows/claude-review-prompt.txt
+            /docs/code-review.md
+            /scripts/pr/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .claude-review/tools/.tool-versions
+          package-manager-cache: false
+      - name: 볼 범위와 입력 준비
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_FULL: ${{ inputs.full || false }}
+        run: node .claude-review/tools/scripts/pr/claude-review.ts prepare .claude-review/input
+      # github_token 을 주면 action 이 Claude App 의 쓰기 토큰을 받지 않고 이 job 의 읽기 권한만 쓴다.
+      # 도구는 읽기뿐이고, 저장소 밖과 토큰이 남는 자리(/proc, .git)는 읽지 못한다.
+      - name: Claude 가 읽고 JSON 을 낸다
+        id: claude
+        if: steps.prepare.outputs.needed == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: ${{ steps.prepare.outputs.prompt }}
+          claude_args: |
+            --model ${{ steps.prepare.outputs.model }}
+            --tools Read,Grep,Glob
+            --disallowedTools "Read(//proc/**),Read(./.git/**)"
+            --permission-mode dontAsk
+            --setting-sources user
+            --json-schema '${{ steps.prepare.outputs.schema }}'
+      - name: 실제로 쓴 모델 기록
+        id: used
+        if: always() && steps.prepare.outputs.needed == 'true'
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: node .claude-review/tools/scripts/pr/claude-review.ts model "$EXECUTION_FILE"
+
+  publish:
+    # 손으로 부른 실행의 job 은 기본 브랜치 커밋에 붙는다. PR HEAD 의 체크는 마지막 단계가 따로 만든다.
+    name: ${{ github.event_name == 'workflow_dispatch' && 'claude-review-dispatch' || 'claude-review' }}
+    needs: model
+    # model 이 실패해도 돌아 체크를 실패로 남긴다. 리뷰 대상이 아니면(건너뜀) 함께 건너뛴다.
+    if: ${{ !cancelled() && needs.model.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 리뷰 게시
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_JOB: ${{ needs.model.result }}
+          REVIEW_NEEDED: ${{ needs.model.outputs.needed }}
+          REVIEW_HEAD: ${{ needs.model.outputs.head }}
+          REVIEW_SCOPE: ${{ needs.model.outputs.scope }}
+          REVIEW_RESULT: ${{ needs.model.outputs.result }}
+          REVIEW_MODEL: ${{ needs.model.outputs.used }}
+        run: node scripts/pr/claude-review.ts publish
+      - name: 손으로 부른 결과를 PR HEAD 의 체크로 남기기
+        if: always() && github.event_name == 'workflow_dispatch' && needs.model.outputs.head != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ needs.model.outputs.head }}
+          CONCLUSION: ${{ job.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: >-
+          gh api "repos/$GITHUB_REPOSITORY/check-runs" --method POST --silent
+          -f name=claude-review -f head_sha="$HEAD" -f status=completed
+          -f conclusion="$CONCLUSION" -f details_url="$RUN_URL"
