@@ -18,7 +18,13 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { git, readDiff, renderDiff, reviewRange } from "./review-range.ts";
+import {
+  git,
+  readDiff,
+  renderDiff,
+  reviewRange,
+  type Range,
+} from "./review-range.ts";
 import {
   RESULT_SCHEMA,
   buildReview,
@@ -54,8 +60,18 @@ export function modelFor(labels: string[]): string {
 }
 
 /** 지난 리뷰를 이어받을지. 위험 라벨이 그 뒤에 붙었으면 앞선 변경도 위험 관점으로 다시 봐야 해서 이어받지 않는다. */
-export function continues(last: Mark | null, model: string): boolean {
-  return last !== null && (model !== RISK_MODEL || last.requested === model);
+export function continuesFrom(last: Mark | null, model: string): string | null {
+  if (!last || (model === RISK_MODEL && last.requested !== model)) return null;
+  return last.reviewed;
+}
+
+/** 모델을 부르지 않은 까닭. 생성 파일뿐인 PR 을 리뷰한 것처럼 적지 않는다. */
+export function skipReason(mode: Range["mode"], changed: number): string {
+  const inherits = "모델을 부르지 않고 앞 결과를 이어받는다";
+  if (changed === 0) return `새로 볼 변경이 없어 ${inherits}`;
+  return mode === "full"
+    ? "바뀐 파일이 생성 파일뿐이라 리뷰하지 않았다"
+    : `새 변경이 생성 파일뿐이라 ${inherits}`;
 }
 
 /** 볼 변경이 있거나, 닫혔지만 고쳐졌는지 아직 확인하지 않은 지적이 있으면 모델을 부른다. */
@@ -83,9 +99,13 @@ type ThreadNode = {
       url: string;
       body: string;
       author: { login: string } | null;
+      authorAssociation: string;
     }[];
   };
 };
+
+// 공개 저장소라 누구나 답글을 단다. 저장소에 쓸 수 있는 사람과 우리 봇의 답글만 모델에 준다.
+const TRUSTED = ["OWNER", "MEMBER", "COLLABORATOR"];
 
 /** 우리 봇이 연 스레드 가운데 아직 확인이 끝나지 않은 것. 열린 것은 언제나, 닫힌 것은 한 번 확인할 때까지 본다. */
 export function openThreads(nodes: ThreadNode[], settled: number[]): Thread[] {
@@ -101,10 +121,16 @@ export function openThreads(nodes: ThreadNode[], settled: number[]): Thread[] {
         line,
         resolved: isResolved,
         body: first.body,
-        replies: replies.map(({ author, body }) => ({
-          author: author?.login ?? "알 수 없음",
-          body,
-        })),
+        replies: replies
+          .filter(
+            ({ author, authorAssociation }) =>
+              TRUSTED.includes(authorAssociation) ||
+              author?.login === BOT_GRAPHQL,
+          )
+          .map(({ author, body }) => ({
+            author: author?.login ?? "알 수 없음",
+            body,
+          })),
       },
     ];
   });
@@ -150,7 +176,7 @@ function loadThreads(repo: string, number: string, settled: number[]) {
     repository(owner: $owner, name: $name) { pullRequest(number: $number) {
       reviewThreads(first: 50, after: $endCursor) {
         pageInfo { hasNextPage endCursor }
-        nodes { isResolved path line comments(first: 50) { nodes { databaseId url body author { login } } } }
+        nodes { isResolved path line comments(first: 50) { nodes { databaseId url body author { login } authorAssociation } } }
       }
     } }
   }`;
@@ -194,23 +220,16 @@ function prepare(directory: string): void {
     pages(`repos/${repo}/pulls/${number}/reviews?per_page=100`),
   );
   const again =
-    process.env.REVIEW_FULL !== "true" && continues(last, model) ? last : null;
+    process.env.REVIEW_FULL === "true" ? null : continuesFrom(last, model);
   // 강제 push 로 브랜치에서 빠진 커밋도 GitHub 가 갖고 있으면 받는다. 없으면 전체를 본다.
   if (again)
-    spawnSync("git", [
-      "fetch",
-      "--quiet",
-      "--no-tags",
-      "origin",
-      again.reviewed,
-    ]);
-  const range = reviewRange(".", pull.base.sha, head, again?.reviewed ?? null);
-  const { diff, index, count } = renderDiff(readDiff(".", range.from, head));
+    spawnSync("git", ["fetch", "--quiet", "--no-tags", "origin", again]);
+  const range = reviewRange(".", pull.base.sha, head, again);
+  const changes = readDiff(".", range.from, head);
+  const { diff, index, count } = renderDiff(changes);
   const threads = loadThreads(repo, number, last?.settled ?? []);
   const scope =
-    range.mode === "full"
-      ? "PR 전체"
-      : `${again!.reviewed.slice(0, 7)} 뒤의 변경`;
+    range.mode === "full" ? "PR 전체" : `${again!.slice(0, 7)} 뒤의 변경`;
 
   mkdirSync(directory, { recursive: true });
   const write = (name: string, text: string) =>
@@ -221,8 +240,10 @@ function prepare(directory: string): void {
   write("pr.md", `# ${pull.title}\n\n${pull.body ?? ""}\n`);
 
   const needed = needsModel(count, threads);
+  const skipped = needed ? "" : skipReason(range.mode, changes.length);
   output({
     needed: String(needed),
+    skipped,
     head,
     model,
     scope,
@@ -239,7 +260,7 @@ function prepare(directory: string): void {
   summary(
     needed
       ? `리뷰 범위: ${scope}, 파일 ${count}개, 확인할 앞 지적 ${threads.length}건. 부를 모델: \`${model}\``
-      : `새로 볼 변경이 없다(${scope}). 모델을 부르지 않고 앞 결과를 이어받는다.`,
+      : `${skipped}.`,
   );
 }
 
@@ -264,20 +285,20 @@ function publish(): void {
   if (pull.head.sha !== head)
     throw new Error("리뷰하는 동안 PR 에 새 커밋이 올라왔다");
   if (env.REVIEW_NEEDED === "false") {
-    summary("새로 볼 변경이 없어 앞 리뷰 결과를 이어받았다.");
+    summary(`${env.REVIEW_SKIPPED}.`);
     return;
   }
   git(".", ["fetch", "--quiet", "--no-tags", "origin", head]);
-  const settled =
-    lastMark(pages(`repos/${repo}/pulls/${number}/reviews?per_page=100`))
-      ?.settled ?? [];
-  const threads = loadThreads(repo, number, settled);
+  const last = lastMark(
+    pages(`repos/${repo}/pulls/${number}/reviews?per_page=100`),
+  );
+  const threads = loadThreads(repo, number, last?.settled ?? []);
   const result = parseResult(env.REVIEW_RESULT ?? "", threads);
   const ancestor = git(".", ["merge-base", pull.base.sha, head]).trim();
   const review = buildReview({
     result,
     threads,
-    settled,
+    last,
     files: readDiff(".", ancestor, head),
     head,
     scope: env.REVIEW_SCOPE ?? "",

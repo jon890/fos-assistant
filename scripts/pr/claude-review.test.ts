@@ -4,12 +4,13 @@ import test from "node:test";
 import {
   DEFAULT_MODEL,
   RISK_MODEL,
-  continues,
+  continuesFrom,
   lastMark,
   modelFor,
   modelsUsed,
   needsModel,
   openThreads,
+  skipReason,
 } from "./claude-review.ts";
 
 const workflow = readFileSync(".github/workflows/claude-review.yml", "utf8");
@@ -30,11 +31,14 @@ test("위험 라벨이 나중에 붙으면 지난 리뷰를 이어받지 않고 
     requested,
     settled: [],
   });
-  assert.equal(continues(null, DEFAULT_MODEL), false);
-  assert.equal(continues(last(DEFAULT_MODEL), DEFAULT_MODEL), true);
-  assert.equal(continues(last(DEFAULT_MODEL), RISK_MODEL), false);
-  assert.equal(continues(last(RISK_MODEL), RISK_MODEL), true);
-  assert.equal(continues(last(RISK_MODEL), DEFAULT_MODEL), true);
+  assert.equal(continuesFrom(null, DEFAULT_MODEL), null);
+  assert.equal(
+    continuesFrom(last(DEFAULT_MODEL), DEFAULT_MODEL),
+    "a".repeat(40),
+  );
+  assert.equal(continuesFrom(last(DEFAULT_MODEL), RISK_MODEL), null);
+  assert.equal(continuesFrom(last(RISK_MODEL), RISK_MODEL), "a".repeat(40));
+  assert.equal(continuesFrom(last(RISK_MODEL), DEFAULT_MODEL), "a".repeat(40));
 });
 
 test("볼 변경이 없어도 확인하지 않은 닫힌 지적이 있으면 모델을 부른다", () => {
@@ -69,14 +73,23 @@ test("지난 리뷰 기록은 우리 봇의 가장 최근 것만 믿는다", () 
 });
 
 test("앞 지적은 우리 봇의 스레드만 보고, 닫힌 뒤 확인까지 끝난 것은 뺀다", () => {
+  const comment = (id: number, login: string, authorAssociation: string) => ({
+    databaseId: id,
+    url: "",
+    body: "글",
+    author: { login },
+    authorAssociation,
+  });
   const node = (id: number, login: string, isResolved: boolean) => ({
     isResolved,
     path: "a.ts",
     line: 1,
     comments: {
       nodes: [
-        { databaseId: id, url: "", body: "지적", author: { login } },
-        { databaseId: 99, url: "", body: "답", author: null },
+        comment(id, login, "NONE"),
+        comment(90, "owner", "OWNER"),
+        comment(91, "stranger", "NONE"),
+        comment(92, "stranger", "CONTRIBUTOR"),
       ],
     },
   });
@@ -93,7 +106,30 @@ test("앞 지적은 우리 봇의 스레드만 보고, 닫힌 뒤 확인까지 �
     threads.map(({ id }) => id),
     [2, 3],
   );
-  assert.deepEqual(threads[0].replies, [{ author: "알 수 없음", body: "답" }]);
+  assert.deepEqual(
+    threads[0].replies,
+    [{ author: "owner", body: "글" }],
+    "저장소에 쓸 수 없는 사람의 답글은 모델에 주지 않는다",
+  );
+});
+
+test("모델을 부르지 않은 까닭에 생성 파일뿐인 PR 을 리뷰했다고 적지 않는다", () => {
+  assert.match(skipReason("incremental", 0), /앞 결과를 이어받는다/);
+  assert.match(skipReason("incremental", 1), /생성 파일뿐이라 .*이어받는다/);
+  assert.match(skipReason("full", 1), /생성 파일뿐이라 리뷰하지 않았다/);
+});
+
+test("버전만 올리는 봇이 연 PR 에는 돌지 않는다", () => {
+  assert.match(modelJob, /pull_request\.user\.type != 'Bot'/);
+});
+
+test("비밀값을 쓰는 workflow 의 action 은 커밋 SHA 로 고정한다", () => {
+  const audit = readFileSync(
+    ".github/workflows/claude-architecture-audit.yml",
+    "utf8",
+  );
+  for (const [, ref] of `${workflow}${audit}`.matchAll(/uses: \S+@(\S+)/g))
+    assert.match(ref, /^[0-9a-f]{40}$/);
 });
 
 test("실행 기록에서 실제로 쓴 모델 이름을 읽는다", () => {

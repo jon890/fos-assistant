@@ -34,12 +34,12 @@ env:
 jobs:
   model:
     name: claude-review-model
-    # 버전만 올리는 봇 PR 은 CI 가 본다. 손으로 부른 실행의 포크 확인은 prepare 가 한다.
+    # 의존성과 버전만 올리는 PR 은 봇이 연다. action 도 봇이 부른 실행을 거절하므로 봇의 PR 은 모두 뺀다. 손으로 부른 실행의 포크 확인은 prepare 가 한다.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (!github.event.pull_request.draft &&
        github.event.pull_request.head.repo.full_name == github.repository &&
-       github.event.pull_request.user.login != 'dependabot[bot]')
+       github.event.pull_request.user.type != 'Bot')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -47,6 +47,7 @@ jobs:
       pull-requests: read
     outputs:
       needed: ${{ steps.prepare.outputs.needed }}
+      skipped: ${{ steps.prepare.outputs.skipped }}
       head: ${{ steps.prepare.outputs.head }}
       requested: ${{ steps.prepare.outputs.model }}
       scope: ${{ steps.prepare.outputs.scope }}
@@ -55,14 +56,14 @@ jobs:
     steps:
       # refs/pull/<번호>/head 는 이 저장소의 PR head 다. 모델이 부르는 쪽까지 읽도록 저장소 전체를 받는다.
       - name: PR head 받기
-        uses: actions/checkout@v6
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: refs/pull/${{ env.PR_NUMBER }}/head
           fetch-depth: 0
           persist-credentials: false
       # 비밀값이 있는 실행에서 PR 이 고친 스크립트나 지시문, 기준을 쓰지 않는다.
       - name: 리뷰 도구를 기본 브랜치에서 받기
-        uses: actions/checkout@v6
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.repository.default_branch }}
           path: .claude-review/tools
@@ -73,7 +74,7 @@ jobs:
             /docs/code-review.md
             /scripts/pr/
           sparse-checkout-cone-mode: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .claude-review/tools/.tool-versions
           package-manager-cache: false
@@ -88,7 +89,7 @@ jobs:
       - name: Claude 가 읽고 JSON 을 낸다
         id: claude
         if: steps.prepare.outputs.needed == 'true'
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
@@ -121,12 +122,12 @@ jobs:
       pull-requests: write
       checks: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .tool-versions
           package-manager-cache: false
@@ -135,6 +136,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REVIEW_JOB: ${{ needs.model.result }}
           REVIEW_NEEDED: ${{ needs.model.outputs.needed }}
+          REVIEW_SKIPPED: ${{ needs.model.outputs.skipped }}
           REVIEW_HEAD: ${{ needs.model.outputs.head }}
           REVIEW_REQUESTED: ${{ needs.model.outputs.requested }}
           REVIEW_SCOPE: ${{ needs.model.outputs.scope }}

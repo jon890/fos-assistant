@@ -29,8 +29,12 @@ export type Thread = {
   replies: { author: string; body: string }[];
 };
 // 리뷰 본문 끝에 숨겨 두는 기록. 다음 실행이 어디까지 봤는지 읽는다.
-// requested 는 부르기로 한 모델이다. 위험 라벨이 나중에 붙었는지 안다.
-export type Mark = { reviewed: string; requested: string; settled: number[] };
+// reviewed 는 끝까지 본 마지막 커밋이고, 아직 없으면 null 이다. requested 는 부르기로 한 모델이다. 위험 라벨이 나중에 붙었는지 안다.
+export type Mark = {
+  reviewed: string | null;
+  requested: string;
+  settled: number[];
+};
 
 // 표시는 docs/code-review.md 의 등급 표가 정한다.
 const BADGES: Record<Severity, string> = {
@@ -135,14 +139,14 @@ export type ReviewComment = Spot & { body: string };
 export function buildReview(input: {
   result: Result;
   threads: Thread[];
-  settled: number[];
+  last: Mark | null;
   files: DiffFile[];
   head: string;
   scope: string;
   model: string;
   requested: string;
 }): { body: string; comments: ReviewComment[] } {
-  const { result, threads, files } = input;
+  const { result, threads, files, last } = input;
   const byId = new Map(threads.map((thread) => [thread.id, thread]));
   const previous = result.previous.flatMap((entry) => {
     const thread = byId.get(entry.id);
@@ -219,16 +223,13 @@ export function buildReview(input: {
         `${BADGES.P3} \`${location(finding)}\`\n\n${described(finding)}\n\n**수정**: ${plain(finding.fix)}`,
     ),
     `<sub>범위: ${input.scope}. 모델: ${plain(input.model)}</sub>`,
-    // 끝까지 못 본 리뷰는 기록을 남기지 않는다. 다음 실행이 같은 범위를 다시 본다.
-    ...(result.complete
-      ? [
-          mark({
-            reviewed: input.head,
-            requested: input.requested,
-            settled: [...input.settled, ...settled],
-          }),
-        ]
-      : []),
+    // 끝까지 못 본 리뷰는 본 커밋을 앞으로 옮기지 않아 다음 실행이 같은 범위를 다시 본다.
+    // 확인한 앞 지적은 그대로 남긴다. 버리면 다시 연 지적을 실행마다 또 연다.
+    mark({
+      reviewed: result.complete ? input.head : (last?.reviewed ?? null),
+      requested: result.complete ? input.requested : (last?.requested ?? ""),
+      settled: [...(last?.settled ?? []), ...settled],
+    }),
   ];
   return { body: sections.join("\n\n"), comments };
 }
@@ -261,7 +262,7 @@ function mark(value: Mark): string {
 /** 본문 맨 끝의 기록만 읽는다. */
 export function readMark(body: string): Mark | null {
   const match =
-    /<!-- claude-review (\{"reviewed":"[0-9a-f]{40}","requested":"[\w.-]*","settled":\[[\d,]*\]\}) -->\s*$/.exec(
+    /<!-- claude-review (\{"reviewed":(?:"[0-9a-f]{40}"|null),"requested":"[\w.-]*","settled":\[[\d,]*\]\}) -->\s*$/.exec(
       body,
     );
   return match ? (JSON.parse(match[1]) as Mark) : null;
