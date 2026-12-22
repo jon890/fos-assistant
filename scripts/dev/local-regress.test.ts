@@ -430,6 +430,17 @@ test("실행이 실패한 칸은 답이 틀린 칸과 따로 세고 새 실패�
   assert.ok(!text.includes("- chat/q2: 실행 실패"));
 });
 
+test("통과와 실행 실패가 섞인 결과는 다음 비교 기준이 되어 뒤의 회귀를 새 실패로 잡는다", () => {
+  const record = { startedAt: "t", commit: "c", skipped: [] };
+  const mixed = { ...cell("a", 2), errored: 1 };
+  const latest = latestCells([
+    { ...record, cells: [cell("a", 0)] },
+    { ...record, cells: [mixed] },
+  ]);
+  assert.deepEqual(latest, [mixed]);
+  assert.equal(newFailures([cell("a", 0)], latest).length, 1);
+});
+
 test("실행 오류 코드 없이 서버가 실행 실패라고 한 문항도 실행 실패로 센다", () => {
   const cells = new Map<string, Cell>();
   addEval(cells, "chat", {

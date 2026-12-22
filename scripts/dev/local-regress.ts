@@ -358,7 +358,12 @@ export function newFailures(current: Cell[], previous: Cell[] | null): Cell[] {
   const before = new Map(previous.map((cell) => [cellKey(cell), cell]));
   return current.filter((cell) => {
     const old = before.get(cellKey(cell));
-    return wrongCount(cell) > 0 && old !== undefined && old.passed === old.runs;
+    return (
+      wrongCount(cell) > 0 &&
+      old !== undefined &&
+      wrongCount(old) === 0 &&
+      old.passed > 0
+    );
   });
 }
 
@@ -444,8 +449,8 @@ export function latestCells(records: RunRecord[]): Cell[] | null {
   const latest = new Map<string, Cell>();
   for (const record of records)
     for (const cell of record.cells) {
-      // 실행 실패만 있고 틀린 답이 없는 결과는 품질을 말해 주지 않아 앞 기준을 남긴다
-      if (cell.errored && wrongCount(cell) === 0) continue;
+      // 판정한 답이 하나도 없는 결과는 품질을 말해 주지 않아 앞 기준을 남긴다
+      if (cell.errored && cell.passed === 0 && wrongCount(cell) === 0) continue;
       latest.set(cellKey(cell), cell);
     }
   return [...latest.values()];
