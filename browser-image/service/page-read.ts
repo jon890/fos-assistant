@@ -341,8 +341,65 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       el,
     }));
   const headings = headingRows.map((row) => row.name);
-  // 제목 목록은 shadow DOM 과 끼운 화면 안을 보지 않는다. 그 안에 이체 문구가 있으면 메뉴 제목도 이체 화면의 신호로 남긴다
-  const transferInside = () => {
+  // 확정 단추의 이름에서 앞뒤에 붙은 금액을 뺀다
+  const withoutAmount = (name) =>
+    name
+      .replace(/^(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))/i, "")
+      .replace(/(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))$/i, "");
+  // 이체를 확정하는 이름인가. 이체 화면에서는 "확인" 처럼 짧은 이름도 확정으로 본다
+  const confirmsTransfer = (name, onTransferScreen) => {
+    const action = withoutAmount(name);
+    return (
+      /^(?:(?:계좌)?(?:이체|송금)(?:하기|확정|확인)?|confirmtransfer)$/i.test(
+        action,
+      ) ||
+      (action !== name && action === "보내기") ||
+      (onTransferScreen &&
+        /^(?:보내기|확인|확인하기|예|confirm)$/i.test(action))
+    );
+  };
+  // 메뉴 말고 화면에 보이는 이체 신호다. 하나라도 있으면 메뉴 제목도 이체 화면의 신호로 남긴다
+  const transferOutside = (area) => {
+    // 이체 화면이라면 확정으로 볼 요소와, 이름에 이체 낱말이 든 단추나 칸이다. 다른 화면으로 가는 링크는 이름이 메뉴 항목이면 둔다
+    const confirming = Array.from(
+      document.querySelectorAll(selector + ",[onclick]"),
+    ).some((el) => {
+      if (el.contains(area) || !visible(el)) return false;
+      // 그림으로만 이름을 단 단추도 있어 안쪽 그림의 이름을 함께 본다
+      const labels = [
+        labelOf(el, kindOf(el)),
+        ...Array.from(el.querySelectorAll("img[alt]"), (image) => image.alt),
+      ];
+      const leaves =
+        el.tagName === "A" &&
+        /^https?:$/.test(el.protocol) &&
+        withoutHash(el.href) !== withoutHash(location.href) &&
+        !el.matches("[onclick],[role=button],[role=tab]");
+      const item = area.contains(el)
+        ? /^(?:계좌)?(?:이체|송금)(?:하기)?$/
+        : /^(?:이체|송금)$/;
+      return labels.some((label) => {
+        const name = label.replace(/\s/g, "");
+        return leaves
+          ? confirmsTransfer(name, true) && !item.test(name)
+          : confirmsTransfer(name, true) || /이체|송금|transfer/i.test(label);
+      });
+    });
+    if (confirming || /보낼까요|보내시겠/.test(document.body.innerText))
+      return true;
+    // 제목 목록은 이름 없는 대화 상자, shadow DOM, 끼운 화면 안을 보지 않는다. 그 안의 이체 문구를 찾는다
+    const transferText = /이체|송금|보낼까요|보내시겠|transfer/i;
+    if (
+      Array.from(
+        document.querySelectorAll(
+          "dialog,[role=dialog],[role=alertdialog],[aria-modal=true]",
+        ),
+      ).some(
+        (el) =>
+          el.getClientRects().length > 0 && transferText.test(el.innerText),
+      )
+    )
+      return true;
     const roots = [document];
     for (let index = 0; index < roots.length; index++) {
       const root = roots[index];
@@ -353,8 +410,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
               .filter((child) => !child.matches("style,script"))
               .map((child) => child.innerText)
               .join("\n");
-        if (/이체|송금|보낼까요|보내시겠|transfer/i.test(text || ""))
-          return true;
+        if (transferText.test(text || "")) return true;
       }
       for (const el of root.querySelectorAll("*")) {
         if (el.shadowRoot) roots.push(el.shadowRoot);
@@ -368,14 +424,21 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     }
     return false;
   };
-  // 사이트 메뉴의 분류 제목이다. 바로 아래가 링크 목록이고, 제목이 셋 이상 모인 덩어리에 웹 주소로 가는 링크만 있으며 입력 칸과 단추,
-  // 확정 이름의 링크가 없어야 한다. 하나라도 어긋나면 이체 화면의 제목으로 본다
+  // 사이트 메뉴의 분류 제목이다. 제목 바로 아래가 링크만 든 목록이고, 보이는 제목이 셋 이상 모인 가장 작은 덩어리에 다른 화면으로 가는
+  // 링크만 있으며, 화면 어디에도 다른 이체 신호가 없어야 한다. 하나라도 어긋나면 이체 화면의 제목으로 본다
   const siteMenuHeading = ({ el, name }) => {
     if (!/^(?:이체|송금)$/.test(name.replace(/\s/g, ""))) return false;
-    if (el.closest("form,dialog,[role=dialog],[role=alertdialog]"))
-      return false;
+    if (el.closest("form")) return false;
     const list = el.nextElementSibling;
     if (!list?.matches("ul,ol") || !list.querySelector("a[href]")) return false;
+    // 받는 사람이나 금액처럼 링크가 아닌 글이 있으면 메뉴가 아니다
+    const texts = document.createTreeWalker(list, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode())
+      if (
+        texts.currentNode.data.trim() &&
+        !texts.currentNode.parentElement.closest("a[href]")
+      )
+        return false;
     // 메뉴의 다른 칸에 있는 광고는 두고, 제목이 든 칸 안의 끼운 화면만 이체 화면의 일부로 본다
     if (el.parentElement?.querySelector("iframe")) return false;
     for (
@@ -391,15 +454,15 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         Array.from(area.querySelectorAll("a")).some(
           (link) =>
             !/^https?:$/.test(link.protocol) ||
-            /^\s*(?:#|$)/.test(link.getAttribute("href") || "") ||
-            /^(?:보내기|확인|확인하기|예|confirm)$/i.test(
-              labelOf(link, kindOf(link)).replace(/\s/g, ""),
-            ),
+            withoutHash(link.href) === withoutHash(location.href),
         )
       )
         return false;
-      if (area.querySelectorAll("h1,h2,h3").length >= 3)
-        return !transferInside();
+      if (
+        Array.from(area.querySelectorAll("h1,h2,h3")).filter(visible).length >=
+        3
+      )
+        return !transferOutside(area);
     }
     return false;
   };
@@ -675,15 +738,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   const submitLike = (el) => {
     if (!visible(el)) return false;
     const name = labelOf(el, kindOf(el)).replace(/\s/g, "");
-    const action = name
-      .replace(/^(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))/i, "")
-      .replace(/(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))$/i, "");
-    const transfer =
-      /^(?:(?:계좌)?(?:이체|송금)(?:하기|확정|확인)?|confirmtransfer)$/i.test(
-        action,
-      ) ||
-      (action !== name && action === "보내기") ||
-      (transferArea && /^(?:보내기|확인|확인하기|예|confirm)$/i.test(action));
+    const transfer = confirmsTransfer(name, transferArea);
     const payment =
       !purchaseAssigned &&
       /^(?:[\d,.]+원)?(?:결제하기|결제확정|주문확정|주문제출|결제|paynow|placeorder|confirmpayment)$/i.test(
@@ -695,7 +750,8 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         transferArea ||
         (el.form && el.type === "submit") ||
         (el.matches(keySelector) &&
-          (action !== name || !el.hasAttribute("aria-expanded"))) ||
+          (withoutAmount(name) !== name ||
+            !el.hasAttribute("aria-expanded"))) ||
         actsLikeButton(el) ||
         (el.tagName === "A" &&
           (el.protocol === "javascript:" ||

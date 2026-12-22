@@ -3872,6 +3872,360 @@ test(
   },
 );
 
+/** 정상 사이트 메뉴다. 분류 제목 셋과 다른 화면으로 가는 링크만 있다. transfer 는 송금 칸, extra 는 덩어리 안에 더할 요소다. */
+const siteMenu = (
+  transfer = '<h3>송금</h3><ul><li><a href="/send">송금</a></li></ul>',
+  extra = "",
+) => `<div><div><h3>쇼핑</h3><ul><li><a href="/shop">쇼핑 홈</a></li></ul></div>
+  <div>${transfer}</div>
+  <div><h3>카드</h3><ul><li><a href="/card">카드 안내</a></li></ul></div>${extra}</div>`;
+
+/** 메뉴가 없는 이체 확인 화면이다. 받는 분과 금액이 목록에 있고 확정 단추는 제목이 모인 덩어리 밖에 있다. */
+const transferSheet = (button = "<button>확인</button>", hidden = "") =>
+  `<main><h1>송금</h1>
+    <ul><li>받는 분 홍길동 <a href="/edit">변경</a></li><li>금액 100,000원</li></ul>
+    <h2${hidden}>안내</h2><h2${hidden}>유의사항</h2></main>
+    <div>${button}</div>`;
+
+/** 정상 메뉴 옆에 이체 정보를 확인하는 본문이 있는 화면이다. */
+const menuWithTransfer = `${siteMenu()}<main><h2>이체 정보를 확인해 주세요</h2>
+  <p>홍길동 100,000원</p><button>확인</button></main>`;
+
+/** 합성 화면을 읽는 함수를 준다. 문서 주소는 https://shop.example.org/history 다. */
+async function withHistoryPage(
+  check: (
+    read: (markup: string) => Promise<{
+      payment_screen: boolean;
+      elements: Element[];
+    }>,
+  ) => Promise<void>,
+) {
+  const { chromium } = await import("playwright-core");
+  const browser = await chromium.launch({
+    executablePath: process.env.TEST_CHROMIUM,
+  });
+  try {
+    const page = await browser.newPage({ offline: true });
+    await page.route("**/*", (route) =>
+      route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        body: "<h1>합성 내역</h1>",
+      }),
+    );
+    await page.goto("https://shop.example.org/history");
+    await check(async (markup) => {
+      await page.setContent(
+        `<a href="/history/detail">주문 상세 보기</a>${markup}`,
+      );
+      return (await page.evaluate(pageExpression())) as {
+        payment_screen: boolean;
+        elements: Element[];
+      };
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
+const effectOf = (elements: Element[], label: string) =>
+  String(elements.find((row) => row.label === label)?.effect);
+
+test(
+  "이체 화면의 확인과 보내기 단추는 사이트 메뉴가 있거나 제목이 셋 이상이어도 잠근다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    await withHistoryPage(async (read) => {
+      const confirm = "<button>확인</button>";
+      const wrong: string[] = [];
+      for (const [name, markup, label = "확인"] of [
+        ["메뉴가 없는 이체 화면", transferSheet()],
+        ["안내 제목이 숨은 이체 화면", transferSheet(confirm, " hidden")],
+        [
+          "단추 이름이 보내기인 이체 화면",
+          transferSheet("<button>보내기</button>"),
+          "보내기",
+        ],
+        ["메뉴 옆의 이체 정보 확인", menuWithTransfer],
+        ["메뉴 옆의 일반 글 제목", `${siteMenu()}<p>송금 확인</p>${confirm}`],
+        ["메뉴 옆의 h4 제목", `${siteMenu()}<h4>송금 확인</h4>${confirm}`],
+        ["메뉴 옆의 즉시이체 제목", `${siteMenu()}<h2>즉시이체</h2>${confirm}`],
+        [
+          "메뉴 옆의 이름 없는 대화 상자",
+          `${siteMenu()}<div role="dialog"><p>100,000원을 보낼까요?</p>${confirm}</div>`,
+        ],
+        [
+          "양식 밖의 제출 단추",
+          `${siteMenu()}<form id="f"></form><input type="submit" form="f" value="확인">`,
+        ],
+      ]) {
+        const sheet = await read(markup);
+        const effect = effectOf(sheet.elements, label);
+        if (!sheet.payment_screen || effect !== "locked")
+          wrong.push(`${name}: ${sheet.payment_screen} ${effect}`);
+      }
+      assert.deepEqual(wrong, []);
+    });
+  },
+);
+
+test(
+  "정상 사이트 메뉴는 열고, 메뉴의 조건이 하나라도 어긋난 화면은 이체 화면으로 보고 잠근다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    await withHistoryPage(async (read) => {
+      const send = '<a href="/send">송금</a>';
+      const listed = (items: string) =>
+        `<h3>송금</h3><ul><li>${items}</li></ul>`;
+      const extra = (markup: string) => siteMenu(undefined, markup);
+      const wrong: string[] = [];
+      for (const [name, markup] of [
+        ["기본 메뉴", siteMenu()],
+        [
+          "제목이 이체인 메뉴",
+          siteMenu('<h3>이체</h3><ul><li><a href="/send">이체</a></li></ul>'),
+        ],
+        [
+          "번호 목록을 쓰는 메뉴",
+          siteMenu(`<h3>송금</h3><ol><li>${send}</li></ol>`),
+        ],
+        [
+          "송금하기와 내역, 안내 링크가 있는 메뉴",
+          siteMenu(
+            listed(
+              '<a href="/send">송금하기</a></li><li><a href="/sent">송금 내역</a></li><li><a href="/fee">이체 수수료 안내</a>',
+            ),
+          ),
+        ],
+        [
+          "숨은 확인 단추가 있는 화면",
+          `${siteMenu()}<div hidden><button>확인</button></div>`,
+        ],
+        [
+          "닫힌 대화 상자에 이체 문구가 있는 화면",
+          `${siteMenu()}<div role="dialog" hidden>송금할까요?<button>확인</button></div>`,
+        ],
+        [
+          "메뉴 밖에 다른 화면으로 가는 송금 링크가 있는 화면",
+          `<header>${send}</header>${siteMenu()}`,
+        ],
+        [
+          "누르기를 세는 요소가 메뉴를 감싼 화면",
+          `<div onclick="return true">${siteMenu()}</div>`,
+        ],
+      ]) {
+        const page = await read(markup);
+        const effect = effectOf(page.elements, "주문 상세 보기");
+        if (page.payment_screen || !effect.startsWith("link:"))
+          wrong.push(`잠겼다: ${name}`);
+      }
+      const confirmNames = [
+        "100,000원 보내기",
+        "송금 확정",
+        "이체 확인",
+        "confirm transfer",
+        "확인",
+      ];
+      for (const [name, markup] of [
+        [
+          "제목이 송금하기다",
+          siteMenu(`<h3>송금하기</h3><ul><li>${send}</li></ul>`),
+        ],
+        [
+          "제목이 둘뿐이다",
+          `<div><div>${listed(send)}</div><div><h3>카드</h3></div></div>`,
+        ],
+        [
+          "제목 셋 가운데 하나가 숨어 있다",
+          `<div><div>${listed(send)}</div><h3>카드</h3><h3 hidden>쇼핑</h3></div>`,
+        ],
+        ["양식 안에 있다", `<form>${siteMenu()}</form>`],
+        ["dialog 안에 있다", `<dialog open>${siteMenu()}</dialog>`],
+        ["role=dialog 안에 있다", `<div role="dialog">${siteMenu()}</div>`],
+        [
+          "role=alertdialog 안에 있다",
+          `<div role="alertdialog">${siteMenu()}</div>`,
+        ],
+        [
+          "목록이 ul 이나 ol 이 아니다",
+          siteMenu(`<h3>송금</h3><div>${send}</div>`),
+        ],
+        [
+          "목록에 링크가 없다",
+          `<header>${send}</header>${siteMenu(listed(""))}`,
+        ],
+        [
+          "목록에 링크가 아닌 글이 있다",
+          siteMenu(listed(`${send} 홍길동 100,000원`)),
+        ],
+        ["select 가 있다", extra("<select></select>")],
+        ["textarea 가 있다", extra("<textarea></textarea>")],
+        ["form 이 있다", extra("<form></form>")],
+        ["role=link 가 있다", extra('<span role="link">다음</span>')],
+        ["role=tab 이 있다", extra('<span role="tab">다음</span>')],
+        ["role=textbox 가 있다", extra('<div role="textbox">1</div>')],
+        ["contenteditable 이 있다", extra("<div contenteditable>1</div>")],
+        ["javascript: 링크가 있다", extra('<a href="javascript:;">다음</a>')],
+        [
+          "같은 문서의 다른 자리로 가는 링크가 있다",
+          extra('<a href="/history#step2">다음</a>'),
+        ],
+        ...confirmNames.flatMap((label) => [
+          [
+            `메뉴 안에 ${label} 링크가 있다`,
+            extra(`<a href="/next">${label}</a>`),
+          ],
+          [
+            `메뉴 밖에 ${label} 링크가 있다`,
+            `${siteMenu()}<a href="/next">${label}</a>`,
+          ],
+        ]),
+        [
+          "메뉴 밖에 송금하기 링크가 있다",
+          `${siteMenu()}<a href="/next">송금하기</a>`,
+        ],
+        [
+          "메뉴 밖의 송금 링크가 스크립트로 움직인다",
+          `${siteMenu()}<a href="/send" onclick="return false">송금</a>`,
+        ],
+        [
+          "메뉴 밖의 송금 링크가 같은 문서로 간다",
+          `${siteMenu()}<a href="/history#send">송금</a>`,
+        ],
+        [
+          "메뉴 밖에 이체 낱말이 든 단추가 있다",
+          `${siteMenu()}<button>즉시이체 실행</button>`,
+        ],
+        [
+          "메뉴 밖의 단추가 그림으로만 확인이라고 적혀 있다",
+          `${siteMenu()}<button><img alt="확인" width="40" height="20"></button>`,
+        ],
+        [
+          "메뉴 밖에 이체 금액 칸이 있다",
+          `${siteMenu()}<input aria-label="이체 금액">`,
+        ],
+        [
+          "대화 상자가 이체를 알리고 단추 이름이 확정 이름이 아니다",
+          `${siteMenu()}<div role="dialog"><p>이체를 진행합니다</p><button>네</button></div>`,
+        ],
+        [
+          "본문이 보낼지 묻고 단추 이름이 확정 이름이 아니다",
+          `${siteMenu()}<p>홍길동님께 100,000원을 보낼까요?</p><button>네</button>`,
+        ],
+      ]) {
+        const page = await read(markup);
+        const effect = effectOf(page.elements, "주문 상세 보기");
+        if (!page.payment_screen || effect !== "locked")
+          wrong.push(`열렸다: ${name}`);
+      }
+      assert.deepEqual(wrong, []);
+    });
+  },
+);
+
+test(
+  "이체 화면의 확인 단추는 일반 승인이나 읽기용 누르기로 요청해도 누르지 않고, 정상 메뉴 화면의 주문 상세는 연다",
+  { skip: !process.env.TEST_CHROMIUM },
+  async () => {
+    const { chromium, selectors } = await import("playwright-core");
+    const engine = "fostransferlock";
+    await selectors.register(
+      engine,
+      { content: selectorEngine() },
+      { contentScript: true },
+    );
+    const browser = await chromium.launch({
+      executablePath: process.env.TEST_CHROMIUM,
+    });
+    try {
+      const context = await browser.newContext({ offline: true });
+      await context.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: "<h1>합성 내역</h1>",
+        }),
+      );
+      const page = await context.newPage();
+      const session = await context.newCDPSession(page);
+      const driver = playwrightDriver(page, session, engine);
+      await page.goto("https://shop.example.org/history");
+      const show = async (markup: string) => {
+        await page.setContent(markup);
+        await page.evaluate(() => {
+          document.title = "";
+          document.addEventListener("click", () => {
+            document.title = "눌렀다";
+          });
+        });
+        const seen = (await driver.read()) as {
+          url: string;
+          document: string;
+          elements: Element[];
+        };
+        return { seen, rows: screenRows(seen, publicUrl) };
+      };
+      for (const [name, markup] of [
+        ["메뉴가 없는 이체 화면", transferSheet()],
+        ["메뉴 옆의 이체 정보 확인", menuWithTransfer],
+      ]) {
+        const { seen, rows } = await show(markup);
+        const row = rows.find((each) => each.label === "확인")!;
+        // 잠기지 않은 화면에서 만들어지는 누르기 요청이다. 사람 몫 표시를 뺀 대상도 보낸다
+        const wide =
+          'wide:["button","","submit","","",null,null,null,null,null]';
+        for (const extra of [
+          { effect: "approved" },
+          { effect: wide, free: true, wide: true },
+        ]) {
+          for (const human of [row.human, false]) {
+            const step = {
+              action: "click",
+              target: { ...targetRow(row), human },
+              ...extra,
+            };
+            // 읽은 뒤 사람 몫으로 바뀐 대상은 page_changed 로 거절한다
+            const done = await run(driver, {
+              ...request([step]),
+              document: seen.document,
+              documentUrl: seen.url,
+            }).then(
+              (result) => result.done,
+              (error) => {
+                assert.equal(error.code, "page_changed", name);
+                return 0;
+              },
+            );
+            assert.equal(done, 0, `${name} ${extra.effect}`);
+          }
+        }
+        assert.equal(row.reason, "payment", name);
+        assert.equal(await page.title(), "", name);
+      }
+
+      const { seen, rows } = await show(
+        `<a href="/history/detail">주문 상세 보기</a>${siteMenu()}`,
+      );
+      const detail = rows.find((each) => each.label === "주문 상세 보기")!;
+      const opened = await run(driver, {
+        ...request([
+          {
+            action: "goto",
+            target: targetRow(detail),
+            href: detail.href,
+            free: true,
+            effect: effectOf(seen.elements, "주문 상세 보기"),
+          },
+        ]),
+        document: seen.document,
+        documentUrl: seen.url,
+      });
+      assert.equal(opened.done, 1);
+      assert.equal(page.url(), "https://shop.example.org/history/detail");
+    } finally {
+      await browser.close();
+    }
+  },
+);
+
 test(
   "결제 링크 안팎을 단추처럼 꾸민 요소는 사람 몫으로 두고, 주문서 신호가 하나라도 있으면 메뉴로 보지 않고 화면을 잠근다",
   { skip: !process.env.TEST_CHROMIUM },
