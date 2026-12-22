@@ -29,6 +29,11 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
+import com.bifos.assistant.chat.conversation.domain.PendingMessage;
+import com.bifos.assistant.shared.util.ExternalData;
 import java.time.Clock;
 import java.time.Instant;
 import com.bifos.assistant.chat.conversation.domain.PlanChoice;
@@ -69,6 +74,7 @@ public class ChatService {
     private final ConversationSessions sessions;
     private final ConversationAccess access;
     private final ChatMessageRepository messages;
+    private final AgentExecutionRepository executions;
     private final AttachmentService attachments;
     private final TurnCancellation turns;
     private final Clock clock;
@@ -289,7 +295,8 @@ public class ChatService {
             try {
                 TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText(), queue.questionParts(),
                     queue.firstSentAt()).withPlanChoices(queue.planChoicesSection());
-                ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, intent, onEvent, true, handle);
+                ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, intent, onEvent, true, handle,
+                    stoppedQuestion(owner, conversationId, queue));
                 onEvent.accept(ChatEvent.ended(turn));
                 return;
             } catch (PendingQueueChangedException ex) {
@@ -299,6 +306,24 @@ public class ChatService {
                 }
             }
         }
+    }
+
+
+    /** 제출 전에 멈춘 질문은 세션에 없다. 후속 요청에만 참고 자료로 넣고 새 질문으로 다시 저장하지 않는다. */
+    private String stoppedQuestion(CurrentUser owner, Long conversationId, PendingMessages queue) {
+        return queue.nextBatch().stream()
+            .filter(item -> item.judgment() == PendingJudgment.SEND_FIRST && item.judgedExecutionId() != null)
+            .map(PendingMessage::judgedExecutionId)
+            .distinct()
+            .flatMap(id -> executions.findById(id).stream())
+            .filter(row -> owner.id().equals(row.userId()) && conversationId.equals(row.conversationId()))
+            .filter(row -> row.status() == ExecutionStatus.CANCELLED && row.submittedAt() == null && row.questionMessageId() != null)
+            .map(AgentExecution::questionMessageId)
+            .flatMap(id -> messages.findById(id).stream())
+            .filter(message -> conversationId.equals(message.conversationId()) && message.role() == MessageRole.USER)
+            .map(message -> "사용자가 멈춘 앞 질문이다. 다시 실행하지 말고 이번 요청을 이해하는 데만 참고한다.\n"
+                + ExternalData.wrap(message.content()) + "\n\n이번 요청\n")
+            .findFirst().orElse("");
     }
 
 

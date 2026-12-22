@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -57,6 +58,16 @@ public class TurnSteers {
     public void turnStarted(TurnHandle handle, Long executionId) {
         handle.steerRuns.clear();
         handle.steerRoot = executionId;
+        // 번호를 읽고 판단을 등록하는 쪽과 같은 잠금에서 기다릴 글을 확정한다. 저장과 판단은 잠금 밖에서 한다.
+        CompletableFuture<Void> judgments;
+        synchronized (handle.steerLock) {
+            if (handle.earlyJudgments.isEmpty()) {
+                return;
+            }
+            judgments = CompletableFuture.allOf(handle.earlyJudgments.toArray(CompletableFuture[]::new));
+        }
+        handle.rootReady.complete(executionId);
+        CompletableFuture.anyOf(handle.stopRequested, judgments).join();
     }
 
 
@@ -79,6 +90,7 @@ public class TurnSteers {
      * 않는다. 정리의 실패가 turn 의 원래 예외를 가리지 않게 예외를 올리지 않는다.
      */
     public void turnEnded(TurnHandle handle, Long conversationId) {
+        handle.rootReady.complete(null);
         Long root = handle.steerRoot;
         if (root == null) {
             return;
@@ -111,10 +123,20 @@ public class TurnSteers {
     }
 
 
-    /** 글을 판단할 때는 루트 실행 번호만 있으면 된다. 제출 전 글인지도 같은 turn 에서 읽는다. */
+    /** 전날 요약 중이면 실행 번호를 기다릴 글을 그 turn 에 등록한다. */
     public Optional<JudgmentTarget> judgmentTarget(Long conversationId) {
         return turns.findByConversation(conversationId).filter(TurnSteers::judgeable)
-            .map(handle -> new JudgmentTarget(handle.getExecutionId(), handle.getRootRun() == null));
+            .map(handle -> {
+                synchronized (handle.steerLock) {
+                    Long root = handle.getExecutionId();
+                    if (root != null) {
+                        return new JudgmentTarget(root, handle.getRootRun() == null, null, null);
+                    }
+                    CompletableFuture<Void> judged = new CompletableFuture<>();
+                    handle.earlyJudgments.add(judged);
+                    return new JudgmentTarget(null, true, handle.rootReady, judged);
+                }
+            });
     }
 
 
@@ -299,7 +321,7 @@ public class TurnSteers {
 
 
     private static boolean steerable(TurnHandle handle) {
-        return judgeable(handle) && handle.getRootRun() != null;
+        return judgeable(handle) && handle.getExecutionId() != null && handle.getRootRun() != null;
     }
 
 
@@ -309,7 +331,7 @@ public class TurnSteers {
             || intent instanceof TurnIntent.RetryQuestion
             || intent instanceof TurnIntent.DelegationResults
             || intent instanceof TurnIntent.LoginContinuation;
-        return kind && handle.getExecutionId() != null && !handle.steerClosed;
+        return kind && !handle.steerClosed;
     }
 
 

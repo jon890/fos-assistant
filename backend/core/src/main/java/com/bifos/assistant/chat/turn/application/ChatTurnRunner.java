@@ -163,6 +163,13 @@ public class ChatTurnRunner {
         Consumer<ChatEvent> onEvent,
         boolean streaming,
         TurnHandle existingHandle) {
+        return runTurn(user, routed, text, intent, onEvent, streaming, existingHandle, "");
+    }
+
+
+    ChatTurn runTurn(
+        CurrentUser user, Routed routed, String text, TurnIntent intent, Consumer<ChatEvent> onEvent, boolean streaming,
+        TurnHandle existingHandle, String stoppedQuestion) {
         Instant requestReceivedAt = routed.requestReceivedAt();
         Conversation conversation = routed.conversation();
         List<Long> attachmentIds = routed.attached().stream().map(ChatAttachment::id).toList();
@@ -170,6 +177,7 @@ public class ChatTurnRunner {
         boolean closesHandle = existingHandle == null;
         ResponseTiming timing = responseTimes.begin(routed, intent, handle);
         try {
+            turns.markIntent(handle, intent);
             // 질문을 저장하기 전에 읽는다. 대화방의 요약 알림 줄은 질문 앞에 남고, 맡김의 최근 줄과 대화 에이전트가 받을 맡김은 이번 질문 앞까지다.
             String lead = leadOf(roomLead(user, routed, intent), mentionInputs.lead(conversation, intent));
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
@@ -190,7 +198,7 @@ public class ChatTurnRunner {
             // 대기 줄에서 합친 질문은 글마다 가리킨 메시지를 따로 넣는다(open-ask-cards 설계 「실행 입력」)
             ReplySection reply = replyInput.section(user, conversation.id(), routed.reply(), partRepliesOf(intent, text), resumesOf(intent));
             AgentInput agentInput = attachments.agentInput(
-                conversation.id(), routed.attached(), reply.text() + asked, reply.extras(), reply.labels());
+                conversation.id(), routed.attached(), stoppedQuestion + reply.text() + asked, reply.extras(), reply.labels());
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
             // 하루 정리 실행은 그 에이전트가 받는 collection 대신 그 실행의 collection 집합의 개인 기억만 받는다(ADR-20261214 / memory-organize-all-areas)
             Set<String> organizeCollections = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollections() : null;
@@ -258,7 +266,6 @@ public class ChatTurnRunner {
             responseTimes.open(timing, pending.execution().id());
             turns.rekey(handle, pending.execution().id());
             steers.turnStarted(handle, pending.execution().id());
-            turns.markIntent(handle, intent);
             if (intent instanceof TurnIntent.ProactiveCheck proactive) {
                 chatTurnLifecycle.startCheck(proactive.check(), pending);
             }

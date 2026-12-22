@@ -252,6 +252,7 @@ public class TurnCancellation {
         }
         // 실행 번호가 붙기 전에 중지한 turn 은 새 run 없이 끝날 수 있다. 이 경우 중지 요청은
         // 성공으로 끝난 것이며, 이미 끝난 turn 과 구분해야 한다.
+        handle.rootReady.complete(null);
         handle.firstStop.complete(handle.cancelled.get() && !handle.finished.get());
         if (removed) {
             notifyClosed(new TurnClosed(handle.conversationId, handle.stopped.get()));
@@ -300,6 +301,8 @@ public class TurnCancellation {
         synchronized (handle) {
             handle.stopUntilSubmission = true;
             cancel(handle);
+            // 제출을 기다리는 판단과 판단을 기다리는 turn 이 서로 막히지 않게 한다.
+            handle.stopRequested.complete(null);
             return handle.firstStop;
         }
     }

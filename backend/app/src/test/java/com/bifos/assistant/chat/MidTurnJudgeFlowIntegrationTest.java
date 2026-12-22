@@ -64,6 +64,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * 답 중 보낸 글을 판단한 결과마다 도는 답에 넣기, 다음 차례로 두기, 멈추기, 넘기기가 일어나는지 본다(mid-turn-message 설계 「판단 결과를 보내기」, 「중지」,
@@ -199,6 +200,43 @@ class MidTurnJudgeFlowIntegrationTest {
 
 
     @Test
+    @DisplayName("실행 번호가 붙기 전에 중지와 후속 글을 받으면 앞 질문을 제출하지 않고 후속 글에만 맥락을 넣는다")
+    void stopsWhilePreparingQuestion() throws InterruptedException {
+        CountDownLatch preparing = new CountDownLatch(1);
+        stub().willJudge(STOP_THEN);
+        openWorks.beforeList(() -> {
+            preparing.countDown();
+            await(release);
+        });
+        running = Thread.ofVirtual().start(() -> chat.stream(dad, conversation.id(), "서울 가족 여행 일정", null, event -> {
+        }));
+        assertThat(preparing.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+        assertThat(turns.findByConversation(conversation.id()).orElseThrow().getExecutionId()).isNull();
+        pending.enqueue(dad, conversation.id(), "그만하고 대신 부산으로", true);
+        assertThat(onlyPending().judgment()).isEqualTo(PendingJudgment.JUDGING);
+        finish();
+        awaitJudged();
+        awaitUntil("후속 글 전송", () -> !stub().received().isEmpty() && !turns.markOf(conversation.id()).running());
+        assertThat(stub().received()).hasSize(1);
+        assertThat(stub().received().getFirst().input()).contains("서울 가족 여행 일정").endsWith("그만하고 대신 부산으로");
+        assertThat(lastQuestion().content()).isEqualTo("그만하고 대신 부산으로");
+    }
+
+
+    @Test
+    @DisplayName("제출 전 맡긴 일 중지에 실패하면 글은 다음 차례로 두고 실패 이유도 기록한다")
+    void recordsEarlyWorkStopFailure() throws InterruptedException {
+        openWorks.use(List.of(new OpenWork("work:12", "운동화 찾기", "RUNNING", List.of())), false);
+        stub().willJudge("{\"intent\":\"stop\",\"ambiguous\":false,\"stop\":{\"target\":\"work\",\"card\":\"work:12\"},\"followUp\":false}");
+        pauseBeforeSubmit();
+        pending.enqueue(dad, conversation.id(), "그 검색은 그만해", true);
+        awaitJudged();
+        assertThat(onlyPending().judgment()).isEqualTo(PendingJudgment.LATER);
+        assertThat(judgedEvent().detail()).contains("\"applied\":\"LATER\"", "\"failure\":\"STOP_FAILED\"");
+    }
+
+
+    @Test
     @DisplayName("질문 직후 중지하면 제출하지 않고 중지 글만 한 번 남긴다")
     void stopsBeforeSubmit() throws InterruptedException {
         stub().willJudge(STOP);
@@ -223,6 +261,8 @@ class MidTurnJudgeFlowIntegrationTest {
     void stopsDuringSubmitThenSendsOnce() throws InterruptedException {
         stub().willJudge(STOP_THEN);
         stub().willReturnInOrder(result("cancelled", ""), result("second", "노트북"));
+        var grace = ReflectionTestUtils.getField(turns, "streamGrace");
+        ReflectionTestUtils.setField(turns, "streamGrace", Duration.ofMillis(10));
         stub().holdSubmits();
         try {
             Long root = pauseBeforeSubmit();
@@ -230,7 +270,13 @@ class MidTurnJudgeFlowIntegrationTest {
             awaitUntil("첫 질문 제출", () -> !stub().received().isEmpty());
             pending.enqueue(dad, conversation.id(), "그만하고 대신 노트북 찾아 줘", true);
             awaitUntil("제출 중 중지 요청", () -> turns.isCancelled(root));
+            TurnHandle handle = turns.find(root).orElseThrow();
+            // 단추가 중지 응답을 기다리는 시간보다 오래 제출을 붙잡는다.
+            assertThat(turns.awaitFirstStop(handle)).isFalse();
+            assertThat(turns.awaitFirstStop(handle)).isFalse();
+            assertThat(turns.isCancelled(root)).isTrue();
         } finally {
+            ReflectionTestUtils.setField(turns, "streamGrace", grace);
             stub().releaseSubmits();
         }
         finish();

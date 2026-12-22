@@ -159,21 +159,32 @@ public class PendingMessageService {
         JudgmentTarget target = replyMessageId == null && resume == null && (planChoices == null || planChoices.isEmpty())
             ? steer.judgeRoot(conversation, text, steerRequested).orElse(null) : null;
         AtomicReference<Long> judgedId = new AtomicReference<>();
-        PendingMessages changed = pendingMessages.change(conversation.id(), queue -> {
-            if (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS) {
-                throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
+        boolean early = target != null && target.executionId() == null;
+        try {
+            PendingMessages changed = pendingMessages.change(conversation.id(), queue -> {
+                if (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS) {
+                    throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
+                }
+                PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume, planChoices);
+                judgedId.set(null);
+                if (target != null && !queue.held()) {
+                    // 판단 표시는 글을 더하는 같은 잠금 안에서 붙인다. 따로 붙이면 그 사이 다른 turn 이 그 글을 꺼내 간다(스펙 DECISION11)
+                    Long added = appended.items().getLast().id();
+                    judgedId.set(added);
+                    return appended.withJudgment(added, PendingJudgment.JUDGING, target.executionId(), null, target.beforeRun());
+                }
+                return appended;
+            });
+            if (early && judgedId.get() != null) {
+                judge.whenRootReady(conversation.id(), changed.items().getLast(), target);
+                early = false;
             }
-            PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume, planChoices);
-            judgedId.set(null);
-            if (target != null && !queue.held()) {
-                // 판단 표시는 글을 더하는 같은 잠금 안에서 붙인다. 따로 붙이면 그 사이 다른 turn 이 그 글을 꺼내 간다(스펙 DECISION11)
-                Long added = appended.items().getLast().id();
-                judgedId.set(added);
-                return appended.withJudgment(added, PendingJudgment.JUDGING, target.executionId(), null, target.beforeRun());
+            return new PendingAppend(conversation, changed, judgedId.get() != null && target.executionId() != null);
+        } finally {
+            if (early) {
+                target.judged().complete(null);
             }
-            return appended;
-        });
-        return new PendingAppend(conversation, changed, judgedId.get() != null);
+        }
     }
 
 

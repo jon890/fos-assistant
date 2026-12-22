@@ -31,7 +31,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
+import com.bifos.assistant.chat.turn.application.dto.JudgmentTarget;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -85,6 +88,47 @@ public class MidTurnJudgeService {
     private final Map<Long, Thread> workers = new ConcurrentHashMap<>();
 
 
+    private record EarlyMessage(Long conversationId, Long pendingId, Instant createdAt) {
+    }
+
+
+    private final Map<EarlyMessage, CompletableFuture<Void>> early = new ConcurrentHashMap<>();
+
+
+    /** 요약이 끝나고 같은 차례의 질문이 저장되면 대기 글에 번호를 잇는다. 차례가 실패하면 글만 다음 차례로 돌린다. */
+    void whenRootReady(Long conversationId, PendingMessage item, JudgmentTarget target) {
+        EarlyMessage key = new EarlyMessage(conversationId, item.id(), item.createdAt());
+        early.put(key, target.judged());
+        target.rootReady().thenAccept(root -> {
+            try {
+                PendingMessages changed = pendingMessages.change(conversationId, queue -> queue.find(item.id())
+                    .filter(item::equals)
+                    .map(found -> queue.withJudgment(item.id(), root == null ? PendingJudgment.LATER : PendingJudgment.JUDGING, root, null))
+                    .orElse(queue));
+                if (root != null && changed.find(item.id()).filter(found -> root.equals(found.judgedExecutionId())).isPresent()) {
+                    // 판단 스레드가 저장소 오류로 중단돼도 원래 질문을 계속 붙잡지 않는다.
+                    target.judged().completeOnTimeout(null, limit().toMillis(), TimeUnit.MILLISECONDS)
+                        .thenRun(() -> early.remove(key, target.judged()));
+                    start(conversationId);
+                    return;
+                }
+            } catch (RuntimeException ex) {
+                log.warn("판단할 글에 실행 번호를 잇지 못했다 conversationId={}", conversationId, ex);
+            }
+            finishEarly(conversationId, item);
+            dispatcher.getObject().tryNext(conversationId);
+        });
+    }
+
+
+    private void finishEarly(Long conversationId, PendingMessage item) {
+        CompletableFuture<Void> done = early.remove(new EarlyMessage(conversationId, item.id(), item.createdAt()));
+        if (done != null) {
+            done.complete(null);
+        }
+    }
+
+
     /** 그 대화에 판단 스레드가 없으면 띄운다. 띄우지 못하면 기다리는 글을 판단 실패로 보고 도는 답에 넣는다. */
     public void start(Long conversationId) {
         synchronized (workers) {
@@ -116,7 +160,11 @@ public class MidTurnJudgeService {
     private void drain(Long conversationId) {
         try {
             for (Optional<PendingMessage> next = claimNext(conversationId); next.isPresent(); next = claimNext(conversationId)) {
-                judgeOne(conversationId, next.get());
+                try {
+                    judgeOne(conversationId, next.get());
+                } finally {
+                    finishEarly(conversationId, next.get());
+                }
             }
         } finally {
             synchronized (workers) {
@@ -124,9 +172,16 @@ public class MidTurnJudgeService {
             }
         }
         // 비운 사이에 들어온 글이 있으면 이어서 판단한다
-        if (pendingMessages.read(conversationId).items().stream().anyMatch(MidTurnJudgeService::waitingForJudge)) {
+        if (nextReady(pendingMessages.read(conversationId)).isPresent()) {
             start(conversationId);
         }
+    }
+
+
+    /** 번호를 잇는 순서가 달라도 요약 중 도착한 앞 글을 건너뛰지 않는다. */
+    private static Optional<PendingMessage> nextReady(PendingMessages queue) {
+        return queue.items().stream().filter(MidTurnJudgeService::waitingForJudge).findFirst()
+            .filter(item -> item.judgedExecutionId() != null);
     }
 
 
@@ -139,9 +194,7 @@ public class MidTurnJudgeService {
     private Optional<PendingMessage> claimNext(Long conversationId) {
         Instant now = clock.instant();
         AtomicReference<PendingMessage> claimed = new AtomicReference<>();
-        pendingMessages.change(conversationId, queue -> queue.items().stream()
-            .filter(MidTurnJudgeService::waitingForJudge)
-            .findFirst()
+        pendingMessages.change(conversationId, queue -> nextReady(queue)
             .map(item -> {
                 claimed.set(item.withJudgment(PendingJudgment.JUDGING, item.judgedExecutionId(), now));
                 return queue.withJudgment(item.id(), PendingJudgment.JUDGING, item.judgedExecutionId(), now);
@@ -291,7 +344,7 @@ public class MidTurnJudgeService {
         if (applied == null) {
             return null;
         }
-        return stopped ? "STOP_WORK" : STOP_FAILED_STEER;
+        return stopped ? "STOP_WORK" : applied + MidTurnJudgeRecord.STOP_FAILED_SUFFIX;
     }
 
 
@@ -346,11 +399,15 @@ public class MidTurnJudgeService {
         }
         Instant now = clock.instant();
         for (PendingMessage item : pendingMessages.read(conversationId).items()) {
-            if (waitingForJudge(item)) {
-                PendingMessage claimed = item.withJudgment(PendingJudgment.JUDGING, item.judgedExecutionId(), now);
-                if (mark(conversationId, item, queue -> queue.withJudgment(item.id(), PendingJudgment.JUDGING, item.judgedExecutionId(), now))) {
-                    MidTurnVerdict failed = MidTurnVerdict.failed("THREAD_FAILED");
-                    record(conversationId, new MidTurnJudged(failed, null, 0L), claimed, apply(conversation, owner, claimed, failed));
+            if (waitingForJudge(item) && item.judgedExecutionId() != null) {
+                try {
+                    PendingMessage claimed = item.withJudgment(PendingJudgment.JUDGING, item.judgedExecutionId(), now);
+                    if (mark(conversationId, item, queue -> queue.withJudgment(item.id(), PendingJudgment.JUDGING, item.judgedExecutionId(), now))) {
+                        MidTurnVerdict failed = MidTurnVerdict.failed("THREAD_FAILED");
+                        record(conversationId, new MidTurnJudged(failed, null, 0L), claimed, apply(conversation, owner, claimed, failed));
+                    }
+                } finally {
+                    finishEarly(conversationId, item);
                 }
             }
         }
@@ -366,7 +423,7 @@ public class MidTurnJudgeService {
             return;
         }
         PendingMessages queue = pendingMessages.read(conversationId);
-        if (queue.items().stream().anyMatch(MidTurnJudgeService::waitingForJudge)) {
+        if (nextReady(queue).isPresent()) {
             start(conversationId);
             return;
         }

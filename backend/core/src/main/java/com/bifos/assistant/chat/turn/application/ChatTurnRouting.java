@@ -341,7 +341,8 @@ class ChatTurnRouting {
             if (!pendingIds.isEmpty()) {
                 pendingMessages.change(conversation.id(), queue -> {
                     // 읽은 뒤 판단, 끼우기, 멈춤을 기다리는 글이 생겼으면 그 결과를 기다려야 한다. 판단 중인 글을 보내지 않게 되돌린다(rule-68)
-                    if (!queue.containsAll(pendingIds) || queue.blockedBySteering()) {
+                    if (!queue.containsAll(pendingIds) || queue.items().stream()
+                        .anyMatch(item -> item.holdsTurn() && (pendingIds.contains(item.id()) || !item.beforeRun() || item.judgedExecutionId() != null))) {
                         throw new PendingQueueChangedException();
                     }
                     return queue.without(pendingIds);
