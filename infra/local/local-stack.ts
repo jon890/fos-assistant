@@ -684,7 +684,7 @@ function clearGhostGatewaySocket(hermesHome: string): void {
 }
 
 /** compose.yml 의 docker-proxy 이미지와 같다. */
-const GHOST_SOCKET_IMAGE = "node:26.15.0-trixie-slim";
+const GHOST_SOCKET_IMAGE = "node:26.15.1-trixie-slim";
 
 /** 이 슬롯의 Hermes 컨테이너가 돌고 있으면 참이다. */
 function hermesRunning(): boolean {
