@@ -13,6 +13,12 @@ import { useScreenEscape } from "./use-screen-escape";
 import { useSideSlot } from "./use-side-slot";
 
 /**
+ * 「전체 화면」 으로 펼쳐 둔 화면이다. 답이 끝나며 카드가 자리를 옮기면 껍데기가 다시 만들어지므로 부품 밖에 둔다(rule-69).
+ * 화면이 모두 내려가면 비운다. 옆 자리에는 화면이 하나뿐이라 하나만 기억한다.
+ */
+let expandedScreen: string | null = null;
+
+/**
  * 넘겨받은 화면(넘기기 카드, 로그인 카드)과 보기 화면(답 안 브라우저 카드)이 함께 쓰는 껍데기다. 동작은
  * `docs/features/browser/handoff-screen/design.md` 의 「휴대폰 전체 화면과 키보드」, 「오른쪽 영역과 전체 화면」, 「Esc 와 뒤로 가기」 가 갖는다.
  *
@@ -37,12 +43,24 @@ export function ScreenStage({
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const [expanded, setExpanded] = useState(false);
+  const screenId = `${testId}:${label}`;
+  const [expanded, setExpanded] = useState(() => expandedScreen === screenId);
   const covers = useMediaQuery("(min-width: 1024px)") === false || expanded;
   const entryPending = useSearchParams().has(HANDOFF_ENTRY_PARAM);
   useScreenEscape(true, onClose);
   useBackToClose(covers && !entryPending, onClose, { release: "unmount" });
   useSideSlot(true, onClose);
+
+  // 바로 다시 만들어지는 화면이 읽을 수 있게 한 박자 뒤에 비운다.
+  useEffect(
+    () => () => {
+      window.setTimeout(() => {
+        if (!document.querySelector("[data-stage-toggle]"))
+          expandedScreen = null;
+      }, 0);
+    },
+    [],
+  );
 
   // 덮는 동안에는 뒤 화면을 막는다.
   useEffect(() => {
@@ -98,7 +116,10 @@ export function ScreenStage({
           size="sm"
           data-stage-toggle=""
           aria-pressed={expanded}
-          onClick={() => setExpanded((value) => !value)}
+          onClick={() => {
+            expandedScreen = expanded ? null : screenId;
+            setExpanded(!expanded);
+          }}
         >
           {expanded ? (
             <Minimize2 aria-hidden="true" />

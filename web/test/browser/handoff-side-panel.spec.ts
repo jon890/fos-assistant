@@ -229,3 +229,27 @@ test("오른쪽 화면과 작업 과정 패널은 한 번에 하나만 보인다
   await expect(activity).toBeVisible();
   await expect(screen).toHaveCount(0);
 });
+
+test("「전체 화면」 으로 펼친 뒤 답이 끝나 카드가 자리를 옮겨도 펼친 채다", async ({
+  page,
+  hermes,
+}) => {
+  await fakeScreen(page);
+  await routeLiveHandoff(page);
+  await hermes.holdNextRun();
+  await page.goto("/");
+  await page
+    .getByRole("textbox", { name: "메시지" })
+    .fill("자리를 옮기는 카드");
+  await page.getByRole("button", { name: "보내기" }).click();
+  await hermes.waitForHeldRun();
+  await page.reload();
+  const screen = await openScreen(page);
+  const toggle = screen.getByRole("button", { name: "전체 화면" });
+  await toggle.click();
+  await hermes.releaseHeldRun();
+  // 답이 끝나면 카드는 도는 답 줄을 떠난다
+  await expect(page.getByTestId("pending-assistant")).toHaveCount(0);
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  expect((await screen.boundingBox())!.x).toBe(0);
+});
