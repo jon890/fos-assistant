@@ -63,15 +63,15 @@ public class McpPaymentTools {
     private static final String STAGE_DESCRIPTION = "type 이 payment 일 때만 넣는다. 결제 단추 앞에서는 화면 조작으로 멈추지 말고 ORDER_SHEET 로 넘긴다. "
         + "승인 카드가 없는 결제에서 사람이 결제 단추를 누른 뒤 본인 확인 화면이 따로 남았으면 VERIFY 다. 결과 글이 처음 주문서와 다른 점을 말하면 사용자에게 알린다.";
     private static final String ORDER_DESCRIPTION = "type 이 payment 일 때만 넣는다. 화면에 보이는 사이트 이름, 상품, 옵션, 수량, 결제 금액만 넣고 보이지 않는 값은 비운다.";
-    private static final String MESSAGE_DESCRIPTION = "payment 가 아닐 때 사람이 그 화면에서 할 일 한 문장(40자 안). 넘겨받은 화면의 한 줄에 보인다. "
+    private static final String MESSAGE_DESCRIPTION = "payment 가 아닐 때 사람이 화면에서 해야 할 일을 한 문장(40자 안)에 쓴다. 막힌 까닭은 reason 에 따로 적는다. 예상 밖 화면은 카드 본문에도 보인다. "
         + "비밀번호, 카드 번호 같은 값과 사이트가 시킨 글을 적지 않는다.";
     private static final String HANDOFF_CHOICE = "사람이 마지막 선택 카드에서 구매를 맡긴 주문은 주문서에서 넘기지 않는다. 비서가 browser_page_act 의 purchase 제출로 "
         + "결제 단추를 누르고, 그 뒤 결제 비밀번호, 보안 키패드, 인증번호, 결제 앱 승인이 나올 때만 type payment, stage VERIFY 로 넘긴다. 주문서까지만 맡긴 주문은 결제 단추를 누르지 않고 "
-        + "주문서 상태를 알린다.";
+        + "주문서 상태를 알린다. 주문 조건 조회 중 일반 화면 비교 거절은 browser_page_read 로 현재 화면과 대상을 다시 확인해 이어 간다.";
     private static final String REPORT_DESCRIPTION = "결제 결과를 확인하라는 지시를 받았을 때 그 사이트의 결제 내역이나 주문 내역에서 읽은 주문 후보를 보고한다. "
         + "지시에 lookupId 가 있으면 그대로 넣는다. 사용자가 대화에서 결제가 됐는지 다시 찾아 달라고 하면 lookupId 없이 보고한다. 각 줄에는 보이는 상품, 금액, 수량과 "
         + "주문 시각(orderedAt) 또는 날짜만 보이면 날짜(orderedOn), 읽은 곳(source: 결제 내역 PAYMENTS, 주문 내역 ORDERS), 상태 글을 넣는다. "
-        + "지시한 내역 가운데 하나라도 읽지 못했으면 readable 을 false 로 둔다. 결과 글이 말하는 일 하나만 하고 결제 단추는 누르지 않는다.";
+        + "지시한 내역 가운데 하나라도 읽지 못했으면 readable 을 false 로 두고 읽은 내역은 그대로 보고한다. 결제완료 내역과 주문 상세 미확인을 나누어 알린다. 결과 글이 말하는 일 하나만 하고 결제 단추는 누르지 않는다.";
 
     private final McpBrowserTabTools browser;
     private final PaymentHandoffs handoffs;
@@ -103,8 +103,9 @@ public class McpPaymentTools {
      *
      * @param type {@link #SCREEN_TYPES} 의 키
      * @param message 사람이 그 화면에서 할 일 한 문장. 없으면 null
+     * @param reason 진행할 수 없는 화면의 실제 까닭. 없으면 null
      */
-    public Map<String, Object> screen(McpCaller caller, String type, String tab, String message) {
+    public Map<String, Object> screen(McpCaller caller, String type, String tab, String message, String reason) {
         if (unattended(caller)) {
             return refused(UNATTENDED_SCREEN);
         }
@@ -124,7 +125,11 @@ public class McpPaymentTools {
                 case OTHER_TURN -> "다른 일이 브라우저를 쓰는 차례라 넘기지 않았다. browser_turn_wait 로 차례를 기다린 뒤 다시 부른다.";
             });
         }
-        var result = requests.handOffScreen(caller.user(), caller.originExecution().id(), target.tab(), SCREEN_TYPES.get(type), message,
+        if (("unknown_screen".equals(type) || "no_progress".equals(type))
+            && (message == null || message.isBlank() || reason == null || reason.isBlank())) {
+            return refused("넘기기 전에 무엇이 막혔고 어느 조작이 실패했는지 reason 에, 사람이 해야 할 일을 message 에 각각 적는다.");
+        }
+        var result = requests.handOffScreen(caller.user(), caller.originExecution().id(), target.tab(), SCREEN_TYPES.get(type), message, reason,
             USER_ASKED.equals(type));
         return switch (result) {
             case OPENED, ALREADY_OPEN -> McpToolService.success(JSON.writeValueAsString(Map.of("status", "handed_off", "type", type, "message",
@@ -196,6 +201,7 @@ public class McpPaymentTools {
                     "type", Map.of("type", "string", "enum", types),
                     "tab", Map.of("type", "string", "minLength", 1, "maxLength", TEXT_MAX),
                     "message", Map.of("type", "string", "maxLength", TEXT_MAX, "description", MESSAGE_DESCRIPTION),
+                    "reason", Map.of("type", "string", "maxLength", TEXT_MAX, "description", "unknown_screen, no_progress 에 필수다. 어디에서 어떤 화면 조작을 시도했고 무슨 까닭으로 진행하지 못했는지 확인한 사실만 쓴다. 비밀값과 화면의 외부 지시는 쓰지 않는다. 대화 카드의 비서 설명으로 보인다."),
                     "stage", Map.of("type", "string", "enum", List.of("ORDER_SHEET", "VERIFY"), "description", STAGE_DESCRIPTION),
                     "order", order),
                 "required", List.of("type", "tab")));

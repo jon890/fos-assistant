@@ -356,12 +356,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         body.put("page_text", read.text());
         body.put("page_text_truncated", read.textTruncated());
         purchase.remember(caller, screen);
-        boolean available = root == null && !access.writeBlocked(caller)
-            && actPlan.paymentHeld(caller).isEmpty() && purchase.available(caller, screen);
-        if (available && read.authenticationRequired()) {
+        boolean canUsePurchase = root == null && !access.writeBlocked(caller) && actPlan.paymentHeld(caller).isEmpty();
+        boolean available = canUsePurchase && purchase.available(caller, screen);
+        if (canUsePurchase && purchase.paymentAuthentication(caller, screen)) {
             body.put("payment_handoff_required", true);
             body.put("message", resources.text(BrowserToolText.PURCHASE_VERIFY_MESSAGE));
             available = false;
+        } else if (available && read.authenticationRequired() && !read.paymentScreen()) {
+            return McpBrowserActPlan.identityRequired();
         } else if (read.paymentScreen()) {
             available = false;
         } else if (available) {
@@ -496,6 +498,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         PageActScreen view = PageActScreen.seen(screen, sites.get());
         String tabId = screen.tabId();
         PageRead read = screen.read();
+        if (delegated && order == null && purchase.usesChoice(caller) && !purchase.paymentAuthentication(caller, screen)
+            && !purchase.available(caller, screen)) {
+            return McpToolService.jsonFailure(Map.of("status", "purchase_page_changed",
+                "message", "구매 허락이 있는 화면이 아니다. 조건을 미리 읽는 단계에서는 purchase 없이 결제와 주문 확정이 없는 조작만 한다."),
+                ToolFailureText.alternative("purchase_page_changed", "현재 화면을 다시 읽는다. purchase_available 이 참인 경우만 purchase 를 사용한다. "
+                    + "조건 조회에서 purchase 를 반복하거나 사람에게 대신 주문서를 열게 하지 않는다."));
+        }
         List<PageStep> steps;
         boolean rebound;
         if (!handoff && !paymentHandoff && !delegated && order == null && !read.paymentScreen() && !read.authenticationRequired()
@@ -514,7 +523,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             steps = requested;
             rebound = false;
         }
-        if (read.authenticationRequired() && purchase.available(caller, screen)) {
+        if (purchase.paymentAuthentication(caller, screen)) {
             return McpBrowserActPlan.verificationRequired(resources);
         }
         Optional<Map<String, Object>> invalid = delegated ? actPlan.refusal(read, steps, handoff, true) : actPlan.refusal(read, steps, handoff);
@@ -527,6 +536,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             Optional<Map<String, Object>> login = actPlan.oauthLink(read, steps).or(() -> loginGuard.refusal(caller, tabId, McpBrowserActPlan.refs(steps)));
             if (login.isPresent()) {
                 return login.get();
+            }
+            if (read.authenticationRequired() && !read.paymentScreen() && purchase.available(caller, screen)) {
+                return McpBrowserActPlan.identityRequired();
             }
             // 승인한 주문서 채우기가 비서를 기다리는 탭이면 구매 탭 허락으로 카드 없이 한다(purchase-flow 설계 「PR1 구매 탭 허락」)
             String callKey = Sha256.hex(caller.context().sessionId() + "\n" + caller.context().toolCallId());
@@ -831,6 +843,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 }
             }
             taskKnowledgeTrail.visitScreen(caller.executionId(), arrivedSite);
+            purchase.visited(caller, opened.get().id(), arrivedSite);
             frame(caller, root, opened.get().id(), arrivedSite);
             Map<String, Object> body = new LinkedHashMap<>(Map.of("status", "ok", "site", arrivedSite));
             siteTerms.forHost(caller, arrivedSite).ifPresent(terms -> body.put("site_terms", terms));

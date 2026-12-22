@@ -42,17 +42,49 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     public record Listing(Long questionId, Long workId, Long subtaskId, Long connectionId, String bindingVersion,
-        String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates) {
+        String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates, Recommendation recommendation, List<Comparison> comparisons) {
         public Listing {
             candidates = List.copyOf(candidates);
+            comparisons = comparisons == null ? List.of() : List.copyOf(comparisons);
             require(questionId != null && workId != null && subtaskId != null && Set.of("PREPARE", "BUY").contains(scope));
             require(!candidates.isEmpty() && candidates.stream().map(Candidate::id).distinct().count() == candidates.size());
             require(quantity > 0 && quantity <= 99 && (budgetKrw == null || budgetKrw >= 0));
+            if (recommendation != null) {
+                var selected = new Selection(recommendation.candidateId(), recommendation.optionIds(), quantity, 0, null);
+                candidates.stream().filter(candidate -> candidate.id().equals(selected.candidateId())).findFirst()
+                    .orElseThrow(IllegalArgumentException::new).subtotal(selected);
+            }
         }
 
 
         public Candidate candidate(String id) {
             return candidates.stream().filter(c -> c.id().equals(id)).findFirst().orElseThrow(IllegalArgumentException::new);
+        }
+    }
+
+    /** 모델이 추천한 후보와 옵션, 표시할 이유 한 줄이다. 사람의 선택과 별도로 저장한다. */
+    public record Recommendation(String candidateId, List<String> optionIds, String reason) {
+        public Recommendation {
+            text(candidateId);
+            text(reason);
+            optionIds = List.copyOf(optionIds);
+        }
+    }
+
+    /** 실제로 읽은 서로 다른 구성의 비교 결과다. 빠진 수치는 미확인이고 추천이나 승인 권한을 만들지 않는다. */
+    public record Comparison(String title, String store, String configuration, Integer unitCount, String unitLabel,
+        Long expectedTotalKrw, Long expectedRewardKrw, Long conditionalRewardKrw, String rewardConditions, String excludedReason) {
+        public Comparison {
+            text(title);
+            for (String value : new String[] {store, configuration, unitLabel, rewardConditions, excludedReason}) {
+                if (value != null) {
+                    text(value);
+                }
+            }
+            require(unitCount == null || unitCount > 0);
+            require((expectedTotalKrw == null || expectedTotalKrw >= 0) && (expectedRewardKrw == null || expectedRewardKrw >= 0)
+                && (conditionalRewardKrw == null || conditionalRewardKrw >= 0));
+            require(expectedTotalKrw == null || expectedRewardKrw == null || expectedRewardKrw <= expectedTotalKrw);
         }
     }
 
@@ -76,6 +108,13 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
+        /** 모든 옵션 묶음에서 품절이 아니고 추가 금액을 확인한 값을 고를 수 있어야 한다. */
+        public boolean selectableOptions() {
+            return options.stream().allMatch(option -> options.stream()
+                .anyMatch(value -> value.group().equals(option.group()) && value.selectable()));
+        }
+
+
         /** 묶음마다 한 값만 허용한다. 빠졌거나 품절인 옵션을 다른 값으로 바꾸지 않는다. */
         long subtotal(Selection selected) {
             require(available && id.equals(selected.candidateId()));
@@ -84,7 +123,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             long unit = priceKrw;
             for (Variant option : options) {
                 if (unmatched.remove(option.id())) {
-                    require(!option.soldOut() && option.extraKrw() != null && groups.add(option.group()));
+                    require(option.selectable() && groups.add(option.group()));
                     unit = Math.addExact(unit, option.extraKrw());
                 }
             }
@@ -102,7 +141,13 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
                 link(imageUrl);
             }
         }
+
+
+        boolean selectable() {
+            return !soldOut && extraKrw != null;
+        }
     }
+
 
     public record Selection(String candidateId, List<String> optionIds, int quantity, long pointsKrw, UUID cardId) {
         public Selection {
@@ -134,15 +179,34 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
     }
 
-
-    public record Terms(long shippingKrw, long discountKrw, String destination, boolean pointsSupported, Long balanceKrw,
-        Long usableKrw, boolean cardsSupported, List<Card> cards, boolean ready) {
+    public record Terms(Long shippingKrw, Long discountKrw, String destination, boolean pointsSupported, Long balanceKrw,
+        Long usableKrw, boolean cardsSupported, List<Card> cards, boolean ready, Long orderSubtotalKrw, Long orderTotalKrw,
+        Integer quantity, List<String> options, String failureReason) {
         public Terms {
             cards = List.copyOf(cards);
-            require(shippingKrw >= 0 && discountKrw >= 0 && (balanceKrw == null || balanceKrw >= 0)
+            options = options == null ? null : List.copyOf(options);
+            require(quantity == null || quantity > 0 && quantity <= 99);
+            if (options != null) {
+                require(options.stream().allMatch(option -> !option.isBlank() && option.length() <= 401 && option.chars().noneMatch(Character::isISOControl)));
+            }
+            require((shippingKrw == null || shippingKrw >= 0) && (discountKrw == null || discountKrw >= 0) && (balanceKrw == null || balanceKrw >= 0)
                 && (usableKrw == null || usableKrw >= 0) && (pointsSupported || balanceKrw == null && usableKrw == null));
+            require((orderSubtotalKrw == null || orderSubtotalKrw >= 0) && (orderTotalKrw == null || orderTotalKrw >= 0));
+            if (failureReason != null) {
+                text(failureReason);
+            }
+            if (shippingKrw != null && discountKrw != null && orderSubtotalKrw != null && orderTotalKrw != null) {
+                if (Math.subtractExact(Math.addExact(orderSubtotalKrw, shippingKrw), discountKrw) != orderTotalKrw) {
+                    throw new OrderTotalMismatch();
+                }
+            }
             require((cardsSupported || cards.isEmpty()) && cards.stream().map(Card::id).distinct().count() == cards.size()
                 && cards.stream().map(Card::label).distinct().count() == cards.size());
+        }
+
+
+        public boolean completeTotal() {
+            return shippingKrw != null && discountKrw != null && orderSubtotalKrw != null && orderTotalKrw != null;
         }
 
 
@@ -160,6 +224,9 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     public record Change(Price before, Price after, boolean pending, boolean declined) {
     }
 
+    public static final class OrderTotalMismatch extends IllegalArgumentException {
+    }
+
 
     public static LastChoice open(Instant expiry) {
         return new LastChoice(1, expiry, false, null, null, null, null, null, null, null, null, false);
@@ -169,6 +236,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     public LastChoice preview(Listing listing, Selection item, Instant now) {
         require(intent == null && now.isBefore(expiresAt));
         Candidate candidate = listing.candidate(item.candidateId());
+        require(candidate.selectableOptions());
         if (item.optionIds().isEmpty() && !candidate.options().isEmpty()) {
             require(candidate.available() && item.pointsKrw() == 0 && item.cardId() == null);
             if (candidate.options().stream().map(Variant::group).distinct().count() < candidate.options().size()) {
@@ -180,7 +248,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         candidate.subtotal(item);
         UUID cardId = item.cardId();
         if (item.pointsKrw() > 0 || cardId != null) {
-            require(terms != null && selection.sameItem(item) && item.pointsKrw() <= terms.limit(price.orderTotalKrw())
+            require(terms != null && terms.completeTotal() && price != null && matchesConfiguration(listing, terms.quantity(), terms.options())
+                && selection.sameItem(item) && item.pointsKrw() <= terms.limit(price.orderTotalKrw())
                 && (cardId == null || terms.cards().stream().anyMatch(card -> card.id().equals(cardId))));
         }
         return new LastChoice(revision + 1, expiresAt, optionsOpened, item, UUID.randomUUID(), null, null, null, null, now, selection != null && selection.sameItem(item) ? tab : null, false);
@@ -189,9 +258,14 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     public LastChoice report(Listing listing, UUID lookup, Terms read, Instant now) {
         require(lookupId != null && lookupId.equals(lookup) && now.isBefore(expiresAt));
-        long subtotal = listing.candidate(selection.candidateId()).subtotal(selection);
-        long total = Math.subtractExact(Math.addExact(subtotal, read.shippingKrw()), read.discountKrw());
-        require(total >= 0);
+        boolean matched = matchesConfiguration(listing, read.quantity(), read.options());
+        require(!read.ready() || matched && read.completeTotal());
+        // 실제 주문 합계를 확인하기 전에는 할인된 후보 가격으로 승인할 금액을 계산하지 않는다.
+        Long total = matched && read.completeTotal() ? read.orderTotalKrw() : null;
+        if (total == null) {
+            Selection current = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), 0, null);
+            return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, read, null, null, null, null, tab, false);
+        }
         long points = selection.pointsKrw() <= read.limit(total) ? selection.pointsKrw() : 0;
         Selection current = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), points, null);
         return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, read, new Price(total, total - points), null, null, null, tab, false);
@@ -199,8 +273,22 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     public boolean selectable(Listing listing) {
-        return terms != null && terms.ready() && intent == null && (listing.budgetKrw() == null || price.orderTotalKrw() <= listing.budgetKrw())
+        return terms != null && terms.ready() && terms.completeTotal() && price != null && intent == null && matchesConfiguration(listing, terms.quantity(), terms.options())
+            && (listing.budgetKrw() == null || price.orderTotalKrw() <= listing.budgetKrw())
             && ("PREPARE".equals(listing.scope()) || price.orderTotalKrw() == terms.limit(price.orderTotalKrw()) || !terms.cards().isEmpty());
+    }
+
+
+    /** 화면에서 확인한 옵션을 모델이 선택지의 이름에 대응시킨 결과와 주문 수량을 대조한다. */
+    public boolean matchesConfiguration(Listing listing, Integer quantity, List<String> options) {
+        return selection != null && quantity != null && quantity == selection.quantity() && options != null
+            && selectedOptions(listing).stream().sorted().toList().equals(options.stream().sorted().toList());
+    }
+
+
+    public List<String> selectedOptions(Listing listing) {
+        return listing.candidate(selection.candidateId()).options().stream()
+            .filter(option -> selection.optionIds().contains(option.id())).map(option -> option.group() + " " + option.label()).toList();
     }
 
 
