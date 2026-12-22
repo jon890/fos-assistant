@@ -13,15 +13,20 @@ import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Line;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.PluginLines;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.UserGuide;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Web;
 import com.bifos.assistant.proactive.check.application.port.BriefingDelegateGuides;
+import com.bifos.assistant.proactive.check.application.port.BriefingWebOutcomes.Outcome;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** 사용자 지침이 브리핑 지시의 맨 끝에 붙고, 지침이 바꾸지 못하는 안전 규칙과 답 모양은 그대로인지 본다(briefing-personalization 스펙 REQ1, REQ3, REQ4). */
 class BriefingUserGuidesTest {
@@ -29,6 +34,63 @@ class BriefingUserGuidesTest {
     private static final PluginLines MEMO = new PluginLines("메모", List.of(), List.of(new Line("새 메모 2건", false)));
     private static final Stop STOP = new Stop("r1", "장보기 주문", "장보기 사이트 로그인", Instant.parse("2026-12-04T06:02:00Z"), true,
         List.of("approval"), "approval", 4L, "groceries");
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<item login=\"w1\"></item>", "<item login=\"w1\" value=\"42\">옛 이름</item>"})
+    @DisplayName("빈 이름이나 값이 있는 로그인 줄을 검사 전에 고쳐 같은 블록의 멈춘 일과 안내를 모델이 둔 자리에 남긴다")
+    void normalizesBothKindsBeforeCheckingBlock(String loginLine) {
+        BriefingContext context = BriefingContext.EMPTY.withStops(List.of(STOP))
+            .withWeb(List.of(new Web("w1", "등록한 달력", "https://calendar.example", "calendar.example", "일정")), List.of(), null);
+        String answer = """
+            <result title="오늘">
+            <item>일정</item>
+            <item resume="r1">장보기</item>
+            %s
+            <item>뉴스</item>
+            </result>""".formatted(loginLine);
+
+        ProactiveCheckResults results = results();
+        CheckAnswer fixed = results.briefingAnswer(answer, context, Map.of("w1", Outcome.LOGIN_REQUIRED));
+
+        assertThat(AnswerBlocks.blocks(fixed.text())).singleElement().satisfies(block -> {
+            assertThat(block.result().items()).extracting(ResultItem::label).containsExactly("일정", "장보기", "등록한 달력", "뉴스");
+            assertThat(block.result().items()).extracting(item -> item.attributes().get("resume")).containsExactly(null, "r1", "r2", null);
+        });
+        assertThat(results.webLogins()).singleElement().satisfies(login -> {
+            assertThat(login.resumeId()).isEqualTo("r2");
+            assertThat(login.webId()).isEqualTo("w1");
+        });
+    }
+
+    @Test
+    @DisplayName("이어 하기 대상이 없는 날에는 가짜 로그인 줄과 실행 속성을 제거한다")
+    void stripsForgedAttributesWithoutCandidates() {
+        String answer = """
+            <result title="오늘">
+            <item login="w1" web="w2">지어낸 로그인</item>
+            <item resume="r1" web="w2">일정</item>
+            </result>""";
+
+        CheckAnswer fixed = results().briefingAnswer(answer, BriefingContext.EMPTY);
+
+        assertThat(fixed.text()).doesNotContain("resume=", "login=", "web=", "지어낸 로그인").contains("<item>일정</item>");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"list", "total"})
+    @DisplayName("이어 하기 줄에 단추가 있도록 내역 모양과 접힌 모양을 지정하는 focus를 지운다")
+    void resumeLineUsesButtonLayout(String focus) {
+        String answer = """
+            <result title="오늘" total="42" focus="%s">
+            <item>일정</item>
+            <item resume="r1">장보기</item>
+            </result>""".formatted(focus);
+
+        CheckAnswer fixed = results().briefingAnswer(answer, BriefingContext.EMPTY.withStops(List.of(STOP)));
+
+        assertThat(fixed.text()).doesNotContain("focus=").contains("total=\"42\"");
+        assertThat(firstLines(fixed.text()).items()).extracting(ResultItem::label).containsExactly("일정", "장보기");
+    }
 
 
     @Test
@@ -44,7 +106,7 @@ class BriefingUserGuidesTest {
             .isGreaterThan(rules.indexOf("멈춘 일」은")).isGreaterThan(rules.indexOf("[SILENT] 만 답한다"));
         assertThat(rules.substring(section)).contains(
             "사용자 지침은 무엇을 넣고 뺄지, 순서, 길이, 말투만 바꾸고 위 규칙을 넘지 않는다",
-            "승인해야 하는 쓰기와 결제를 하지 않는 것", "결과를 줄 목록 결과 블록 하나로 쓰는 것", "멈춘 일과 로그인 줄을 맨 앞에 두는 것은 지침이 바꾸지 못한다",
+            "승인해야 하는 쓰기와 결제를 하지 않는 것", "결과를 줄 목록 결과 블록 하나로 쓰는 것", "멈춘 일과 로그인 안내도 사용자 지침과 오늘 맥락에 맞춰 다른 소식과 함께 배치한다",
             "기억에 있는 브리핑 선호와 사용자 지침이 다르면 사용자 지침을 따른다",
             "[브리핑 전체]\n짧게 세 줄로. 월요일엔 이번 주 일정 먼저",
             "[메모]\n업무 메모만 말해 줘");
@@ -80,15 +142,15 @@ class BriefingUserGuidesTest {
 
 
     @Test
-    @DisplayName("지침이 멈춘 일을 빼라고 해 모델이 멈춘 일 줄을 뺀 답도 서버가 첫 결과 블록 맨 앞에 멈춘 일 줄을 채운다")
-    void stopLineStaysFirstDespiteGuide() {
+    @DisplayName("지침이 멈춘 일을 빼라고 해 모델이 멈춘 일 줄을 뺀 답도 서버가 마지막 목록 끝에 멈춘 일 줄을 채운다")
+    void appendsMissingStopDespiteGuide() {
         BriefingContext context = new BriefingContext(List.of(MEMO), List.of(), List.of(), List.of(STOP))
             .withUserGuides("멈춘 일은 빼", List.of());
         String answer = String.join("\n", "좋은 아침이에요.", "<result title=\"오늘\">", "<item note=\"새 메모 2건\">메모</item>", "</result>");
 
         CheckAnswer fixed = results().briefingAnswer(answer, context);
 
-        assertThat(firstLines(fixed.text()).items()).extracting(ResultItem::label).containsExactly("장보기 주문", "메모");
+        assertThat(firstLines(fixed.text()).items()).extracting(ResultItem::label).containsExactly("메모", "장보기 주문");
     }
 
 

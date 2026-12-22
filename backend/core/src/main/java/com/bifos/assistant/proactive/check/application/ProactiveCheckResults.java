@@ -184,9 +184,8 @@ class ProactiveCheckResults {
 
 
     /**
-     * 아침 브리핑의 답이다. 결과 블록을 읽지 않고 답을 그대로 보통 답 하나로 남긴다. 앞뒤 공백을 뗀 답이 {@link #SILENT} 와 같거나 비면
-     * 대화와 알림을 남기지 않는다(spec DECISION42). 멈춘 일이 있으면 그 줄을 첫 줄 목록 결과 블록 맨 앞에 두고 늘 남긴다. 모델이 모든 멈춘
-     * 일을 끝났다고 표시했으면 멈춘 일이 없는 브리핑과 같게 정한다.
+     * 아침 브리핑의 답이다. 결과 항목의 모델 순서를 유지하고, 빠진 멈춘 일과 웹 서비스 안내를 목록 끝에 보완한다.
+     * 보완할 줄도 플러그인 줄도 없는 빈 답과 {@link #SILENT} 는 대화와 알림을 남기지 않는다.
      */
     CheckAnswer briefingAnswer(String modelAnswer, BriefingContext context) {
         return briefingAnswer(modelAnswer, context, Map.of());
@@ -206,34 +205,14 @@ class ProactiveCheckResults {
             .flatMap(plugin -> plugin.lines().stream().filter(line -> !line.reference())
                 .map(line -> plugin.title() + ": " + line.text()))
             .collect(Collectors.joining("\n"));
-        String reply = output;
-        boolean keep = false;
-        if (!context.stops().isEmpty()) {
-            Set<String> done = BriefingStopLines.doneIds(output, context.stops());
-            if (!done.isEmpty()) {
-                log.info("브리핑이 끝난 멈춘 일을 뺐다 checkId={} ids={}", check.id(), done.stream().sorted().toList());
-            }
-            String fixed = BriefingStopLines.apply(output, context.stops(), fallback);
-            if (done.size() < context.stops().size()) {
-                // 멈춘 일은 빈 답이어도 남긴다. 다시 만들기는 결과 전달 turn 만 빼므로 드물게 다음 버전이 생길 수 있어, 이어 하기는
-                // 이 첫 버전에서 항목을 찾는다(resume-yesterday 설계 "답 고치기").
-                keep = true;
-            }
-            reply = fixed;
-        }
         List<BriefingWebLines.Service> services = webServices(context, webOutcomes);
-        if (!services.isEmpty()) {
-            BriefingWebLines.Applied applied = BriefingWebLines.apply(reply, services, context.stops().stream().map(BriefingContext.Stop::id).toList(),
-                keep ? "" : fallback);
-            reply = applied.answer();
-            webLogins = applied.logins();
-            keep = keep || applied.added();
+        BriefingAnswerLines.Applied applied = BriefingAnswerLines.apply(output, context.stops(), services, fallback);
+        if (!applied.done().isEmpty()) {
+            log.info("브리핑이 끝난 멈춘 일을 뺐다 checkId={} ids={}", check.id(), applied.done().stream().sorted().toList());
         }
-        if (keep) {
-            outcome = CheckOutcome.FINDINGS;
-            return new CheckAnswer(reply, false, false);
-        }
-        String answer = reply == null ? "" : reply.strip();
+        webLogins = applied.logins();
+        String reply = applied.answer();
+        String answer = reply.strip();
         if (answer.isEmpty() || SILENT.equals(answer)) {
             if (fallback.isEmpty()) {
                 outcome = CheckOutcome.NOTHING_NEW;

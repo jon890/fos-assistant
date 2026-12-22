@@ -1,7 +1,8 @@
-package com.bifos.assistant.proactive.check.domain;
+package com.bifos.assistant.proactive.check.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import com.bifos.assistant.proactive.check.domain.BriefingWebLines.Applied;
+import com.bifos.assistant.proactive.check.application.BriefingAnswerLines.Applied;
+import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.proactive.check.domain.BriefingWebLines.End;
 import com.bifos.assistant.proactive.check.domain.BriefingWebLines.Login;
 import com.bifos.assistant.proactive.check.domain.BriefingWebLines.Service;
@@ -11,6 +12,7 @@ import com.bifos.assistant.chat.reply.domain.AnswerBlocks.Kind;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.List;
+import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -36,9 +38,8 @@ class BriefingWebLinesTest {
             <item emoji="🛒" web="w3">가게 배송 출발</item>
             </result>""";
 
-        Applied applied = BriefingWebLines.apply(answer, List.of(SHOP_READ), List.of(), "");
+        Applied applied = apply(answer, List.of(SHOP_READ), List.of(), "");
 
-        assertThat(applied.added()).isFalse();
         assertThat(applied.logins()).isEmpty();
         assertThat(applied.answer()).contains("<item emoji=\"🛒\">가게 배송 출발</item>").doesNotContain("web=");
     }
@@ -52,7 +53,7 @@ class BriefingWebLinesTest {
             + stopIds.stream().map(id -> "<item emoji=\"⏸\" resume=\"" + id + "\">멈춘 일 " + id + "</item>").collect(Collectors.joining("\n"))
             + "\n</result>\n끝 인사";
 
-        Applied applied = BriefingWebLines.apply(answer, List.of(CALENDAR_LOGIN), stopIds, "");
+        Applied applied = apply(answer, List.of(CALENDAR_LOGIN), stopIds, "");
 
         assertThat(applied.logins()).containsExactly(new Login("r51", "w1"));
         List<Block> blocks = AnswerBlocks.blocks(applied.answer()).stream().filter(block -> block.kind() == Kind.RESULT).toList();
@@ -67,31 +68,31 @@ class BriefingWebLinesTest {
 
 
     @Test
-    @DisplayName("로그인이 필요한 서비스는 모델 줄을 빼고 정해 둔 로그인 줄을 멈춘 일 줄 바로 뒤에 두며 번호는 멈춘 일 다음부터다")
+    @DisplayName("로그인 안내의 위치와 설명이 남고 이어 하기 번호는 멈춘 일 다음부터다")
     void loginLineFollowsStopLines() {
         String answer = """
             좋은 아침이에요.
             <result title="오늘">
             <item emoji="⏸" resume="r1">어제 예약하던 일</item>
-            <item emoji="📅" web="w1">달력을 읽지 못했어요</item>
+            <item login="w1" note="달력을 읽으려면 로그인해 주세요">달력을 읽지 못했어요</item>
             <item emoji="☀️">맑음</item>
             </result>""";
 
-        Applied applied = BriefingWebLines.apply(answer, List.of(CALENDAR_LOGIN), List.of("r1"), "");
+        Applied applied = apply(answer, List.of(CALENDAR_LOGIN), List.of("r1"), "");
 
         assertThat(applied.logins()).containsExactly(new Login("r2", "w1"));
         assertThat(applied.answer().lines().toList()).containsExactly(
             "좋은 아침이에요.",
             "<result title=\"오늘\">",
             "<item emoji=\"⏸\" resume=\"r1\">어제 예약하던 일</item>",
-            LOGIN_LINE.formatted("r2"),
+            LOGIN_LINE.formatted("r2").replace("로그인이 풀려 읽지 못했어요", "달력을 읽으려면 로그인해 주세요"),
             "<item emoji=\"☀️\">맑음</item>",
             "</result>");
     }
 
 
     @Test
-    @DisplayName("멈춘 일이 없으면 로그인 줄이 블록 맨 앞이고, 사용자 지침으로 웹을 맨 끝에 쓴 답이어도 같다")
+    @DisplayName("web 속성만 달린 로그인 서비스 소식은 읽은 것으로 표시하지 않고 끝에 로그인 안내를 채운다")
     void loginLineLeadsBlockWithoutStops() {
         String answer = """
             <result title="오늘">
@@ -99,10 +100,10 @@ class BriefingWebLinesTest {
             <item emoji="📅" web="w1">달력 로그인 필요</item>
             </result>""";
 
-        Applied applied = BriefingWebLines.apply(answer, List.of(CALENDAR_LOGIN), List.of(), "");
+        Applied applied = apply(answer, List.of(CALENDAR_LOGIN), List.of(), "");
 
         assertThat(applied.answer().lines().toList()).containsExactly(
-            "<result title=\"오늘\">", LOGIN_LINE.formatted("r1"), "<item emoji=\"☀️\">맑음</item>", "</result>");
+            "<result title=\"오늘\">", "<item emoji=\"☀️\">맑음</item>", LOGIN_LINE.formatted("r1"), "</result>");
     }
 
 
@@ -114,14 +115,12 @@ class BriefingWebLinesTest {
             <item emoji="☀️">맑음</item>
             </result>""";
 
-        Applied added = BriefingWebLines.apply(answer, List.of(NEWS_FAILED), List.of(), "");
-        Applied written = BriefingWebLines.apply(answer.replace("<item emoji=\"☀️\">맑음</item>",
+        Applied added = apply(answer, List.of(NEWS_FAILED), List.of(), "");
+        Applied written = apply(answer.replace("<item emoji=\"☀️\">맑음</item>",
             "<item emoji=\"☀️\">맑음</item>\n<item emoji=\"📰\" web=\"w2\">뉴스는 열리지 않았어요</item>"), List.of(NEWS_FAILED), List.of(), "");
 
-        assertThat(added.added()).isTrue();
         assertThat(added.answer().lines().toList()).containsExactly(
             "<result title=\"오늘\">", "<item emoji=\"☀️\">맑음</item>", FAILED_LINE, "</result>");
-        assertThat(written.added()).isFalse();
         assertThat(written.answer()).contains("<item emoji=\"📰\">뉴스는 열리지 않았어요</item>").doesNotContain("⚠️");
     }
 
@@ -131,28 +130,81 @@ class BriefingWebLinesTest {
     void switchedOffServiceCarriesItsReason() {
         Service off = new Service("w2", "뉴스", End.FAILED, "에이전트의 브라우저 사용이 꺼져 있어 읽지 못했어요");
 
-        Applied applied = BriefingWebLines.apply("<result title=\"오늘\">\n<item>맑음</item>\n</result>", List.of(off), List.of(), "");
+        Applied applied = apply("<result title=\"오늘\">\n<item>맑음</item>\n</result>", List.of(off), List.of(), "");
 
         assertThat(applied.answer()).contains("<item emoji=\"⚠️\" note=\"에이전트의 브라우저 사용이 꺼져 있어 읽지 못했어요\">뉴스</item>");
     }
 
 
     @Test
-    @DisplayName("줄 목록 블록이 없는 답이면 인사 뒤에 「웹 서비스」 블록을 새로 만든다")
+    @DisplayName("줄 목록 블록이 없는 답이면 글의 끝에 「웹 서비스」 블록을 만들고 로그인 안내를 읽지 못한 줄보다 먼저 채운다")
     void newBlockWhenAnswerHasNone() {
-        Applied applied = BriefingWebLines.apply("좋은 아침이에요.\n오늘은 조용해요.", List.of(CALENDAR_LOGIN, NEWS_FAILED), List.of(), "");
+        Applied applied = apply("좋은 아침이에요.\n오늘은 조용해요.", List.of(CALENDAR_LOGIN, NEWS_FAILED), List.of(), "");
 
         assertThat(applied.answer().lines().toList()).containsExactly(
-            "좋은 아침이에요.", "", "<result title=\"웹 서비스\">", LOGIN_LINE.formatted("r1"), FAILED_LINE, "</result>", "오늘은 조용해요.");
+            "좋은 아침이에요.", "오늘은 조용해요.", "", "<result title=\"웹 서비스\">", LOGIN_LINE.formatted("r1"), FAILED_LINE, "</result>");
+    }
+
+    @Test
+    @DisplayName("닫히지 않은 펜스 앞에 새 목록을 만들면 그 목록 안에 멈춘 일, 로그인 안내, 읽지 못한 줄이 차례로 보인다")
+    void missingWebLinesJoinNewStopList() {
+        Applied applied = apply("안녕하세요.\n```\n예시", List.of(CALENDAR_LOGIN, NEWS_FAILED), List.of("r1"), "");
+
+        assertThat(AnswerBlocks.blocks(applied.answer())).singleElement().satisfies(block ->
+            assertThat(block.result().items()).extracting(AnswerBlocks.ResultItem::label).containsExactly("멈춘 일 r1", "달력", "뉴스"));
+        assertThat(applied.answer()).endsWith("```\n예시");
+    }
+
+
+    @Test
+    @DisplayName("영수증에서는 로그인 안내를 빼고 다른 목록에 제대로 나온 안내는 첫 위치와 설명을 유지한다")
+    void keepsFirstVisibleLoginOutsideReceipt() {
+        String answer = """
+            <result title="영수증">
+            <item value="100">합계</item>
+            <item login="w1">달력</item>
+            </result>
+            <result title="오늘">
+            <item>일정</item>
+            <item login="w1" note="다시 로그인해 주세요">달력</item>
+            <item login="w1">중복</item>
+            <item login="w3">읽은 사이트에 붙인 로그인</item>
+            <item>배송</item>
+            </result>""";
+
+        Applied applied = apply(answer, List.of(CALENDAR_LOGIN, SHOP_READ), List.of(), "");
+        List<Block> blocks = AnswerBlocks.blocks(applied.answer());
+
+        assertThat(blocks.getFirst().result().items()).extracting(AnswerBlocks.ResultItem::label).containsExactly("합계");
+        assertThat(blocks.getLast().result().items()).extracting(AnswerBlocks.ResultItem::label).containsExactly("일정", "달력", "배송");
+        assertThat(blocks.getLast().result().items().get(1).note()).isEqualTo("다시 로그인해 주세요");
+        assertThat(applied.logins()).containsExactly(new Login("r1", "w1"));
+    }
+
+
+    @Test
+    @DisplayName("멈춘 일과 로그인 표시가 겹치면 멈춘 일로 쓰고 확인된 로그인 안내는 따로 보완한다")
+    void stopTakesPriorityOverLoginAndWeb() {
+        String answer = """
+            <result title="오늘">
+            <item>일정</item>
+            <item resume="r1" login="w1" web="w2"></item>
+            </result>""";
+
+        Applied applied = apply(answer, List.of(CALENDAR_LOGIN, NEWS_FAILED), List.of("r1"), "");
+
+        assertThat(AnswerBlocks.blocks(applied.answer())).singleElement().satisfies(block -> {
+            assertThat(block.result().items()).extracting(AnswerBlocks.ResultItem::label).containsExactly("일정", "멈춘 일 r1", "달력", "뉴스");
+            assertThat(block.result().items()).extracting(item -> item.attributes().get("resume")).containsExactly(null, "r1", "r2", null);
+        });
     }
 
 
     @Test
     @DisplayName("답이 비었거나 [SILENT] 여도 로그인 줄이나 읽지 못한 줄이 있으면 정해 둔 첫 줄과 블록으로 답을 만든다")
     void silentAnswerStillCarriesLines() {
-        Applied applied = BriefingWebLines.apply("[SILENT]", List.of(NEWS_FAILED), List.of(), "날씨: 맑음");
+        Applied applied = apply("[SILENT]", List.of(NEWS_FAILED), List.of(), "날씨: 맑음");
 
-        assertThat(applied.added()).isTrue();
         assertThat(applied.answer()).isEqualTo("오늘 확인할 것이 있어요.\n\n<result title=\"웹 서비스\">\n" + FAILED_LINE + "\n</result>\n\n날씨: 맑음");
     }
 
@@ -160,9 +212,8 @@ class BriefingWebLinesTest {
     @Test
     @DisplayName("모두 읽은 날의 빈 답은 그대로 비어 있다")
     void silentAnswerStaysSilentWhenAllRead() {
-        Applied applied = BriefingWebLines.apply("[SILENT]", List.of(SHOP_READ), List.of(), "");
+        Applied applied = apply("[SILENT]", List.of(SHOP_READ), List.of(), "");
 
-        assertThat(applied.added()).isFalse();
         assertThat(applied.answer()).isEqualTo("[SILENT]");
     }
 
@@ -175,10 +226,10 @@ class BriefingWebLinesTest {
             <item emoji="📰" web="w9" resume="r1">지어낸 줄</item>
             </result>""";
 
-        Applied applied = BriefingWebLines.apply(answer, List.of(CALENDAR_LOGIN), List.of(), "");
+        Applied applied = apply(answer, List.of(CALENDAR_LOGIN), List.of(), "");
 
         assertThat(applied.answer().lines().toList()).containsExactly(
-            "<result title=\"오늘\">", LOGIN_LINE.formatted("r1"), "<item emoji=\"📰\">지어낸 줄</item>", "</result>");
+            "<result title=\"오늘\">", "<item emoji=\"📰\">지어낸 줄</item>", LOGIN_LINE.formatted("r1"), "</result>");
     }
 
 
@@ -191,9 +242,15 @@ class BriefingWebLinesTest {
             <item web="w1">로그인이 필요해요</item>
             </result>""";
 
-        Applied applied = BriefingWebLines.apply(answer, List.of(CALENDAR_LOGIN), List.of(), "");
+        Applied applied = apply(answer, List.of(CALENDAR_LOGIN), List.of(), "");
 
         assertThat(applied.answer().lines().toList()).containsExactly(
             "좋은 아침이에요.", "", "<result title=\"웹 서비스\">", LOGIN_LINE.formatted("r1"), "</result>");
+    }
+    private static Applied apply(String output, List<Service> services, List<String> stopIds, String pluginFallback) {
+        List<Stop> stops = stopIds.stream()
+            .map(id -> new Stop(id, "멈춘 일 " + id, "", Instant.EPOCH, true, List.of(), null, null, null))
+            .toList();
+        return BriefingAnswerLines.apply(output, stops, services, pluginFallback);
     }
 }
