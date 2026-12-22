@@ -32,6 +32,21 @@ export const STEP_TIMEOUT_MS = 10_000;
 export const STEP_MARGIN_MS = 300;
 const ACTIONS = ["click", "type", "select", "goto"] as const;
 
+/**
+ * 요소를 다루지 못한 까닭의 종류다. Playwright 오류 글에는 화면의 HTML 이 들어 있어서 글은 남기지 않고 이 가운데 하나만 남긴다.
+ */
+export function failureCause(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  if (/intercepts pointer events/.test(message)) return "covered";
+  if (/outside of the viewport/.test(message)) return "outside_viewport";
+  if (/element is not visible/.test(message)) return "not_visible";
+  if (/element is not stable/.test(message)) return "unstable";
+  if (/element is not enabled/.test(message)) return "disabled";
+  if (/not attached|was detached/.test(message)) return "detached";
+  if (error instanceof Error && error.name === "TimeoutError") return "timeout";
+  return "error";
+}
+
 export interface ActStep {
   action: (typeof ACTIONS)[number];
   target: Target;
@@ -300,12 +315,18 @@ export async function runAct(
     }
   };
   const result: ActResult = { done: 0, steps: [] };
-  const stop = (stopped: Stopped): ActResult => ({ ...result, stopped });
+  // 끝까지 하지 못하면 어느 단계의 어디서 멈췄는지만 남긴다. 화면 글, 주소, 값은 남기지 않는다
+  const stop = (stopped: Stopped, stage: string): ActResult => {
+    console.info(
+      `브라우저 조작 멈춤 step=${result.done} stage=${stage} kind=${stopped}`,
+    );
+    return { ...result, stopped };
+  };
   for (const [index, step] of request.steps.entries()) {
-    if (taken()) return stop("taken");
-    if (opened()) return stop("changed");
+    if (taken()) return stop("taken", "taken");
+    if (opened()) return stop("changed", "opened");
     const timeout = Math.min(STEP_TIMEOUT_MS, remaining() - STEP_MARGIN_MS);
-    if (timeout <= 0) return stop("failed");
+    if (timeout <= 0) return stop("failed", "deadline");
     let value: { url?: unknown; document?: unknown };
     try {
       value = await driver.read();
@@ -315,7 +336,7 @@ export async function runAct(
         if (step.target.clickMatch) changedClick("read");
         throw new ScreenFailure("page_changed");
       }
-      return stop("changed");
+      return stop("changed", "read");
     }
     const url = isString(value?.url) ? value.url : "";
     if (index === 0 && url.startsWith("chrome-error://"))
@@ -330,12 +351,13 @@ export async function runAct(
     }
     // 첫 단계 뒤에는 같은 문서인지만 본다. 앞 단계가 문서는 두고 주소만 바꾸는 사이트(pushState, # 조각)가 있다.
     // 주소가 바뀌었으면 사이트 판정을 다시 하고, 응답의 직전 주소에는 실제로 본 주소를 넣는다
-    if (value.document !== request.document) return stop("changed");
+    if (value.document !== request.document)
+      return stop("changed", "document");
     if (index > 0 && url !== request.documentUrl) {
       try {
         allowSite(url, rules);
       } catch {
-        return stop("changed");
+        return stop("changed", "site");
       }
     }
     const rows = screenRows(value, publicUrl);
@@ -381,7 +403,7 @@ export async function runAct(
         !(step.wide && step.action === "click" && row.wide))
     ) {
       if (match) changedClick("human_only,free_click");
-      return stop("changed");
+      return stop("changed", row ? "human_only,free_click" : "target");
     }
     result.steps.push({
       beforeUrl: url,
@@ -413,7 +435,7 @@ export async function runAct(
         url !== request.documentUrl ||
         typeof self?.effect !== "string"
       )
-        return stop("changed");
+        return stop("changed", "payment_click");
     } else if (delegated) {
       if (
         !self?.delegatable ||
@@ -422,7 +444,7 @@ export async function runAct(
         step.action === "goto" ||
         url !== request.documentUrl
       )
-        return stop("changed");
+        return stop("changed", "delegated");
     } else if (step.effect !== undefined || self?.effect !== undefined) {
       if (
         !step.effect ||
@@ -431,7 +453,7 @@ export async function runAct(
         !validEffect(step, self?.effect)
       ) {
         if (match) changedClick("effect");
-        return stop("changed");
+        return stop("changed", "effect");
       }
     }
     const same = raw.filter(
@@ -458,7 +480,7 @@ export async function runAct(
         console.info(
           "브라우저 화면 비교 거절 stage=click_locator fields=target",
         );
-      return stop(outcome);
+      return stop(outcome, "perform");
     }
     result.done++;
   }
@@ -519,19 +541,33 @@ export function playwrightDriver(
   }
   // 상한 안에 다루지 못했을 때 요소가 사라진 것인지 가려졌거나 멈춘 것인지 나눈다
   async function settle(
-    selector: string,
-    work: () => Promise<void>,
+    command: ElementCommand,
+    intent: "click" | "focus",
+    work: (selector: string) => Promise<void>,
   ): Promise<Outcome> {
+    const element = { ...command, purchaseAssigned, intent };
+    const selector = elementSelector(engine, element);
+    const started = Date.now();
     try {
-      await work();
+      await work(selector);
       return "ok";
-    } catch {
-      return (await page
-        .locator(selector)
-        .count()
-        .catch(() => 1)) === 0
-        ? "changed"
-        : "failed";
+    } catch (error) {
+      const ms = Date.now() - started;
+      const outcome =
+        (await page
+          .locator(selector)
+          .count()
+          .catch(() => 1)) === 0
+          ? "changed"
+          : "failed";
+      // 선택자 엔진이 요소를 돌려주지 않았다면 어느 대조에서 걸렸는지 한 번 더 묻는다
+      const why = await evaluate(pageExpression({ ...element, op: "locate" }))
+        .then((found) => (found.ok ? "" : String(found.why)))
+        .catch(() => "unread");
+      console.info(
+        `브라우저 요소 조작 실패 intent=${intent} cause=${failureCause(error)}${why ? ` why=${why}` : ""} ms=${ms}`,
+      );
+      return outcome;
     }
   }
   return {
@@ -541,24 +577,14 @@ export function playwrightDriver(
           purchaseAssigned ? { op: "read", purchaseAssigned } : null,
         ),
       ),
-    click: (command, timeout) => {
-      const selector = elementSelector(engine, {
-        ...command,
-        purchaseAssigned,
-        intent: "click",
-      });
-      return settle(selector, () => page.locator(selector).click({ timeout }));
-    },
-    focus: (command, timeout) => {
-      const selector = elementSelector(engine, {
-        ...command,
-        purchaseAssigned,
-        intent: "focus",
-      });
-      return settle(selector, () =>
+    click: (command, timeout) =>
+      settle(command, "click", (selector) =>
+        page.locator(selector).click({ timeout }),
+      ),
+    focus: (command, timeout) =>
+      settle(command, "focus", (selector) =>
         page.locator(selector).selectText({ timeout }),
-      );
-    },
+      ),
     insert: (text) => page.keyboard.insertText(text),
     command: (command) =>
       evaluate(pageExpression({ ...command, purchaseAssigned })),

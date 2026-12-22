@@ -866,7 +866,21 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         (row.readonly || (row.kind === "editor" && !el.isContentEditable))) ||
       (intent === "paragraph" && row.kind !== "editor")
     ) {
-      return { ok: false, url: location.href };
+      // why 는 서비스 로그에만 쓰는 고정 낱말이다. 화면 글을 넣지 않는다
+      const why = !row
+        ? "missing"
+        : moved
+          ? "moved"
+          : row.kind !== command.kind || row.label !== command.label
+            ? "name"
+            : requireClickKey && row.click_key !== command.clickKey
+              ? "click_key"
+              : row.human_only
+                ? "human_only"
+                : row.disabled
+                  ? "disabled"
+                  : "rule";
+      return { ok: false, url: location.href, why };
     }
     if (command.op === "safe") {
       if (!command.effect || command.effect !== row.effect)
