@@ -90,7 +90,7 @@ public sealed interface TurnIntent {
 
     /**
      * 대화가 고른 범주와 단계로 도는 turn 인가. 사용자가 보낸 질문, 다시 시도, 사람이 연 트리의 결과를 전하는 turn 이다. 예약 작업과 먼저
-     * 살펴보기, 사람이 없는 트리의 결과를 전하는 turn 은 공용 범주로 돈다(Claude 구독 설계 DECISION15).
+     * 살펴보기, 사람이 없는 트리의 결과를 전하는 turn 은 대화 대신 사용자 기본 범주로 돈다(Claude 구독 설계 DECISION15).
      */
     static boolean followsConversationModel(TurnIntent intent) {
         return switch (intent) {

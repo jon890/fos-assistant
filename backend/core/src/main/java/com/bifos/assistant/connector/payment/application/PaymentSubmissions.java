@@ -161,10 +161,11 @@ public class PaymentSubmissions implements PaymentSubmission {
     /**
      * 지금 화면이 그 탭이고 그 요소의 지문이 판단 때와 같으면 그 화면을 돌려준다. 아니면 빈 값이다. 사람 몫 요소는 결제 확정류({@code payment})만 받는다.
      * 키패드 숫자 같은 비밀 칸({@code secret})이나 다른 까닭의 사람 몫 요소는 판단이 골랐어도 빈 값이다(스펙 REQ4).
+     * 알림창이 떠 있어도 빈 값이다. 읽으며 닫으면 그 글을 아무도 보지 못하고 한 번뿐인 확정 claim 만 쓴다.
      */
     private Optional<ScreenRead> sameScreen(Pressing pressing, String ref, String screen) {
         try {
-            ScreenRead seen = tabs.read(pressing.userId(), pressing.scope(), List.of());
+            ScreenRead seen = tabs.readLeavingAlerts(pressing.userId(), pressing.scope(), List.of());
             PageRead read = seen.read();
             if (read.status() != PageReadStatus.OK || !pressing.tab().equals(seen.tabId()) || !read.screen(List.of(ref)).equals(screen)) {
                 return Optional.empty();
