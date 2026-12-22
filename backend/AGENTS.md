@@ -49,7 +49,6 @@ Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.v
 실행 조건은 `app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java`가 갖는다.
 까닭과 예외는 [코드 규칙 목록](../docs/code-rules/INDEX.md)에서 번호로 찾는다.
 `./gradlew test`가 다른 테스트와 함께 검사하고 `./gradlew archTest`는 구조 규칙만 검사한다.
-층 순서의 집계 구현은 `TopLevelPackageOrder`에서, 패키지 배치 규칙의 판정은 `PackageLayoutRules`와 `SubFeatureOrder`에서 확인한다.
 
 ## 코드 규칙
 
@@ -84,17 +83,11 @@ Java 포맷은 Spotless의 Eclipse JDT 통합과 `config/spotless/eclipse-format
 main/test Java 전체를 확인하거나 적용할 때는 위 명령에 `-PformatAll=true`를 더한다.
 설정 대응과 IntelliJ 차이, IDE에서 실행하는 방법은 [`backend/docs/code-architecture.md`](docs/code-architecture.md)의 「Eclipse JDT와 Spotless의 Java 포맷」이 갖는다.
 
-전체 포맷 커밋을 `git blame`에서 제외하려면 저장소 루트에서 `git config blame.ignoreRevsFile .git-blame-ignore-revs`를 실행한다.
-
 포맷 범위와 커밋 분리는 [rule-43](../docs/code-rules/rule-43.md), 기존 위반 기준은 [rule-45](../docs/code-rules/rule-45.md)를 따른다.
 
 ## JPA auditing 범위
 
-계약은 [`code-architecture.md`의 「JPA 생성 시각」](docs/code-architecture.md#jpa-생성-시각)이 갖는다.
-검사: `ArchitectureRules.AUDITING_LISTENERS_AND_CLOCK`, `JpaAuditingPlacementTest`,
-`JpaAuditingTest`, `JpaAuditingMigrationTest`.
-실행: `./gradlew archTest`와 `./gradlew test --tests '*JpaAuditingTest' --tests '*JpaAuditingMigrationTest'`.
-마이그레이션이 만든 `created_at`, `updated_at` 컬럼의 정밀도는 MySQL 검사 가운데 `MysqlMigrationTest`의 스키마 대조가 본다. 저장 callback 자체는 H2 에서만 돈다. 루트의 `node scripts/checks/check-mysql-migration.ts`로 MySQL 검사를 돌린다.
+계약과 검사는 [`code-architecture.md` 의 "JPA 생성 시각"](docs/code-architecture.md#jpa-생성-시각) 이 갖는다. 저장 callback 은 H2 에서만 돌고 칸의 정밀도는 `MysqlMigrationTest` 가 본다.
 
 ## MySQL 검사
 
@@ -106,7 +99,3 @@ main/test Java 전체를 확인하거나 적용할 때는 위 명령에 `-Pforma
 
 실행 기록의 보존은 [rule-49](../docs/code-rules/rule-49.md)를 따른다.
 실행 상태와 비용 합계의 의미는 [ADR-011](docs/adr/ADR-011-실행은-시작할-때-기록하고-끝날-때-갱신한다.md)과 [ADR-004](docs/adr/ADR-004-구독제에서도-실행-비용을-api-가격으로-환산해-보인다.md)가 갖는다.
-
-## 테스트와 주석
-
-테스트 이름은 [rule-16](../docs/code-rules/rule-16.md), 주석의 언어와 기존 영어 주석 정리는 [rule-52](../docs/code-rules/rule-52.md)를 따른다.
