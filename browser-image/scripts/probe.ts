@@ -358,7 +358,27 @@ const fs = require("node:fs");
 const credentials = JSON.parse(fs.readFileSync("/tmp/probe-server.json", "utf8"));
 fs.unlinkSync("/tmp/probe-server.json");
 let followed = 0;
+let displayIcons = 0;
+let displayFrames = 0;
 require("node:https").createServer(credentials, (request, response) => {
+  if (request.url === "/site-display") {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    return response.end('<!doctype html><head><title>probe-display-title</title><meta property="og:site_name" content="probe-display-name"><link rel="icon" href="/display-icon" media="not all"></head><body><iframe src="/display-frame"></iframe><input type="password"></body>');
+  }
+  if (request.url === "/display-count") {
+    response.setHeader("content-type", "application/json");
+    return response.end(JSON.stringify({ icons: displayIcons, frames: displayFrames }));
+  }
+  if (request.url === "/display-icon") {
+    displayIcons++;
+    response.writeHead(204);
+    return response.end();
+  }
+  if (request.url === "/display-frame") {
+    displayFrames++;
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    return response.end('<title>probe-display-child</title><meta property="og:site_name" content="probe-display-child">');
+  }
   if (request.url === "/delayed") return;
   if (request.url === "/redirect") {
     response.writeHead(302, { location: "/followed" });
@@ -725,7 +745,7 @@ function main(): number {
         let tail = "";
         stream.write = (chunk, ...args) => {
           const text = tail + chunk.toString();
-          if (/probe-private-|Backspace|probe-dialog/.test(text)) fs.writeFileSync("/tmp/probe-stream-leak", "1");
+          if (/probe-private-|probe-display-(name|title|child)|Backspace|probe-dialog/.test(text)) fs.writeFileSync("/tmp/probe-stream-leak", "1");
           tail = text.slice(-32);
           return write(chunk, ...args);
         };
@@ -1069,6 +1089,29 @@ function main(): number {
       new URL("../tests/image-client.mjs", import.meta.url),
       "utf8",
     );
+    const siteDisplayProbe =
+      client +
+      readFileSync(
+        new URL("../tests/login-site-display-image.mjs", import.meta.url),
+        "utf8",
+      );
+    const siteDisplay = JSON.parse(
+      docker(
+        [
+          ...mixed,
+          "-e",
+          `PROBE_KEY=${key}`,
+          identifier,
+          "node",
+          "--input-type=module",
+          "-",
+        ],
+        { input: siteDisplayProbe },
+      ),
+    );
+    if (siteDisplay.login_site_display !== true)
+      problems.push("login site display did not run");
+    emit(siteDisplay);
     const readingProbe =
       client +
       readFileSync(
@@ -1277,6 +1320,9 @@ function main(): number {
       "probe-private-secret",
       "probe-private-dialog",
       "probe-private-prompt-default",
+      "probe-display-name",
+      "probe-display-title",
+      "probe-display-child",
       "probe-dialog",
       "Backspace",
       reading.image_prefix,
