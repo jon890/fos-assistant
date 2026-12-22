@@ -255,7 +255,8 @@ public class BrowserRelogin {
         Optional<JudgeSlot.Result> judged = fill.judgeNow(base, tab);
         if (judged.map(JudgeSlot.Result::judgment).filter(found -> SavedLoginFill.needsSiteButton(base, found)
             && !SavedLoginFill.opensSiteLogin(base, found)).isPresent() && !base.taken.getAsBoolean()) {
-            judged = fill.retrySiteLogin(base, tab, Map.of("reason", "site_login_not_chosen"));
+            Optional<JudgeSlot.Result> first = judged;
+            judged = fill.retrySiteLogin(base, tab, Map.of("reason", "site_login_not_chosen")).or(() -> first);
         }
         LoginJudgment judgment = judged.map(JudgeSlot.Result::judgment).orElse(null);
         if (judgment == null) {

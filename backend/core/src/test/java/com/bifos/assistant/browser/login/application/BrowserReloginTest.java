@@ -210,6 +210,24 @@ class BrowserReloginTest {
 
 
     @Test
+    @DisplayName("자체 로그인 단추를 다시 판단한 결과가 비면 처음 판단의 간편 로그인 선택지를 남긴다")
+    void keepsFirstChoicesWhenRetryIsEmpty() {
+        siteRow(0, LoginMethod.site());
+        JudgeSlot.Result first = withProviders(new String[] {"다른 계정으로 계속", "example.com"});
+        when(first.judgment().username()).thenReturn(null);
+        when(first.judgment().password()).thenReturn(null);
+        stuckJudged(first);
+        when(fill.retrySiteLogin(any(), eq(STUCK), any())).thenReturn(Optional.empty());
+
+        Relogin result = relogin.attemptAtLoginUrl(OWNER, STUCK, 11L);
+
+        verify(fill).retrySiteLogin(any(), eq(STUCK), any());
+        assertThat(result.outcome()).isEqualTo(ReloginOutcome.PROVIDER_CHOICE);
+        verify(saved, never()).markAttempt(any(), any());
+    }
+
+
+    @Test
     @DisplayName("멈춘 화면에 자체 로그인 칸과 이동 단추가 없으면 다시 판단한 뒤에만 저장한 로그인을 시작한다")
     void retriesMissingSiteLoginBeforeOpeningTab() {
         siteRow(0, LoginMethod.site());
