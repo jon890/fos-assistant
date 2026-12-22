@@ -355,7 +355,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 
 - 실행이 끝나면(성공, 실패, 기동 정리로 닫힘 모두) Control Plane 이 그 session 을 `DELETE /api/sessions/{id}` 로 지운다. 대화 정리(`ConversationPurger`)가 쓰는 길과 같다. 지우기가 실패하면 그 줄을 session 지우기 대기로 두고 다음 차례가 다시 지운다
 - 답은 대화에 남기지 않고, 기억 도구의 인자와 결과는 지금처럼 실행 사건에 남기지 않는다(`WithheldToolContent`)
-- Hermes 의 session 지우기는 `sessions/` 아래 기록 파일과 모델 오류 때의 요청 덤프를 지우지 않는다([runs API 계약](../../../../hermes/docs/contract/runs-api.md) 의 "session 을 지우는 경로"). 그 파일은 그 profile 의 다음 실행 문맥에 들어가지 않지만 홈서버 디스크에는 남는다. Hermes core 를 고치지 않으므로 이 남는 위험을 받아들이고, 공식 설정이 생기면 함께 지운다
+- Hermes 의 session 지우기는 `sessions/` 아래 기록 파일과 모델 오류 때의 요청 덤프를 지우지 않는다([runs API 계약](../../../../hermes/docs/contract/runs-api.md) 의 "session 을 지우는 경로"). 그 파일은 그 profile 의 다음 실행 문맥에 들어가지 않지만 운영 서버의 디스크에는 남는다. Hermes core 를 고치지 않으므로 이 남는 위험을 받아들이고, 공식 설정이 생기면 함께 지운다
 
 ### 데이터 변경
 

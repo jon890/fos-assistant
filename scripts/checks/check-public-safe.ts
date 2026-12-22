@@ -42,7 +42,7 @@ const SHAPES: Array<[string, string]> = [
   ["docker[[:space:]]+exec", "컨테이너 안에서 명령을 돌리는 방법"],
   [
     "ssh[[:space:]]+homeserver.*(curl|grep|cat|docker|sed|awk)",
-    "홈서버에서 명령을 돌리는 방법",
+    "운영 서버에서 명령을 실행하는 방법",
   ],
   ["127\\.0\\.0\\.1:[0-9]{4}", "내부 주소와 포트"],
 ];
