@@ -255,18 +255,17 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 
 | 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 닿지 못하면 다시 보내기 |
 | --- | --- | --- | --- |
-| `screen.tabs` | `{ pluginTabs }`. Control Plane 이 아는 중계 탭의 번호, 활성 상태와 보호 여부 | `{ currentTabId, tabs: [{ id, url }] }`. 살아 있는 창이 없으면 `currentTabId: null` | 한 번. `screen` 은 다시 보내지 않는다 |
-| `screen.read` | `{ blockedSites, ownedSites, pluginTabs, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전) | 한 번 |
-| `screen.screenshot` | `{ blockedSites, ownedSites, pluginTabs, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, mimeType, imageBase64 }`. 기존 사진 형식과 크기 상한 적용 | 한 번 |
+| `screen.tabs` | `{}` | `{ currentTabId, tabs: [{ id, url }] }`. 살아 있는 창이 없으면 `currentTabId: null` | 한 번. `screen` 은 다시 보내지 않는다 |
+| `screen.read` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전) | 한 번 |
+| `screen.screenshot` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, mimeType, imageBase64 }`. 기존 사진 형식과 크기 상한 적용 | 한 번 |
 | `document.read` | `{ url, blockedSites, ownedSites }` | `{ beforeUrl, afterUrl, status, location?, htmlBase64?, contentType? }`. `status` 는 사이트의 HTTP 상태 코드 | 한 번 |
-| `screen.trim` | `{ pluginTabs, maxAttached, guardedTabIds, finishing, onlyOverflow }` | `{}`. 기존 맞추기와 일 끝 정리를 실행 | 다시 보내지 않는다 |
+| `screen.trim` | `{ maxAttached, guardedTabIds, finishing, onlyOverflow }` | `{}`. 기존 맞추기와 일 끝 정리를 실행 | 다시 보내지 않는다 |
 | `screen.ensure`(4단계 이미지 PR 에서 지웠다) | `{ pluginTabs }` | `{ tabId, url }`. 현재 창이 없으면 빈 탭을 만든다 | 다시 보내지 않는다 |
 | `screen.recover` | `{ tabId }`. 렌더러가 죽은 탭 | `{}`. 기존 렌더러 종료 처리를 실행 | 다시 보내지 않는다 |
-| `screen.temporary.open` | `{}`. 로그인 끝 확인이 부른다 | `{ tabId }` | 다시 보내지 않는다 |
 
 - `screen.read`의 `page`에는 격리된 실행 공간에서 읽기 식이 반환한 원값을 담는다. 글자 수와 요소 수 제한, 막힌 링크를 사람 몫으로 표시하는 처리, `shotUnsafe` 판정은 Control Plane의 `PageReadScript.parse`가 맡는다. TypeScript 원본은 누르기와 초점 옮기기의 `__COMMAND__` 분기까지 담고 `screen.read`는 명령 null로 실행한다. 이미지 검사는 Java가 도메인 목록과 상한을 치환한 기존 식과 TypeScript 식의 원값을 각각 직렬화해 바이트 단위로 대조한다.
-- `pluginTabs` 의 원소는 `{ id, active, guarded }` 다. 서비스는 창의 뜬 순서와 부모 관계를 기억하고 요청마다 중계 탭의 활성과 보호 여부를 반영한다. 연결을 복구할 때는 연 창 관계와 CDP 탭 목록으로 순서를 되살린다. 창 사건과 목록이 잠깐 어긋나면 살아 있는 목록과 다시 맞추고 한 요청에는 고른 창 하나만 쓴다. `screen.tabs` 와 두 화면 읽기는 창을 열거나 닫거나 앞으로 가져오지 않는다. 주소로 가기처럼 창이 꼭 필요한 기존 호출만 빈 화면을 만든다.
-- 주소로 가기, 누르기, 묶음 조작, 원격 화면 입력은 각 단계가 옮길 때까지 CDP 중계를 쓴다. Control Plane 이 승인과 차례 줄, 잠금, 닫아도 되는지의 판정을 갖는다. `screen.trim` 은 기존 정리 호출 자리에서만 쓰고 사람 차지, 로그인, 지킬 창의 기존 규칙을 그대로 적용한다.
+- 서비스는 창이 뜬 순서와 부모 관계를 기억한다. 이전 서버가 보내는 `pluginTabs` 와 `busyRootTabIds.relay` 는 무시한다. 연결을 복구할 때는 연 창 관계와 CDP 탭 목록으로 순서를 되살린다. 창 사건과 목록이 잠깐 어긋나면 살아 있는 목록과 다시 맞추고 한 요청에는 고른 창 하나만 쓴다. `screen.tabs` 와 두 화면 읽기는 창을 열거나 닫거나 앞으로 가져오지 않는다. 주소로 가기처럼 창이 꼭 필요한 기존 호출만 빈 화면을 만든다.
+- Control Plane 이 승인과 차례 줄, 잠금, 닫아도 되는지의 판정을 갖는다. `screen.trim` 은 기존 정리 호출 자리에서만 쓰고 사람 차지, 로그인, 지킬 창의 기존 규칙을 그대로 적용한다.
 - 사진은 지금의 비밀번호 칸 가림, 비밀 칸과 막는 사이트의 끼워진 화면 판정, 문서가 바뀌었을 때의 폐기를 그대로 옮긴다. Control Plane 은 사진을 서명된 응답에서 받은 뒤 기존 도구 응답의 모양으로 바꾸고 가림 규칙을 적용한다.
 - 문서 한 건은 지금처럼 이미 켜진 브라우저에서 임시 탭을 열어 공개 HTTPS 문서의 첫 GET 응답만 받는다. Control Plane 은 URL과 이름 풀이, 사이트 허용을 먼저 확인한다. Playwright 의 CDP 세션으로 기존 `BrowserDocumentResponse` 처럼 요청과 응답을 멈춘다. 서비스 워커와 스크립트를 끄고 첫 최상위 문서만 읽는다. 리다이렉트는 다음 주소만 돌려준다. 기존처럼 200 HTML 만 스트림 상한 안에서 읽고, 후속 주소를 따라갈지는 기존 호출자가 판정한다.
 - 서비스는 임시 탭을 만들 때 목록에 공개하기 전에 종류를 등록한다. 문서 한 건은 성공, 실패, 마감 모두에서 서비스가 닫는다. 로그인 끝 확인이 연 탭은 그 호출자가 기존 종료 처리에서 CDP 로 닫고, 서비스는 닫힌 것을 보고 기록에서 뺀다. 서비스가 다시 뜰 때 남은 문서 읽기 탭은 새 요청 전에 정리한다. 임시 탭의 종류와 ID 는 Chromium 의 수명까지 컨테이너 안에 보존하고, 창을 여는 도중에 서비스가 죽어도 살아 있는 사용자 창과 구분할 수 있어야 한다.
@@ -274,8 +273,8 @@ Control Plane 은 쓰려는 동작의 목록을 상수 하나(`browser.service`)
 
 #### 사이트 판정 순서와 응답
 
-1. Control Plane 이 호출자의 사용자와 대상 브라우저, 스위치, 사람 차지와 로그인 잠금, 차례를 먼저 확인한다. 요청에 주소가 있으면 기존 공개 URL 검사와 사이트 판정도 여기서 한다. 거절하면 준비 확인을 포함해 서비스에 요청을 보내지 않는다. 읽기와 사진에 보내는 제외 규칙은 `BrowserTabControl.busyTabs` 와 기존 `BrowserTabScope` 로도 접근할 수 없는 지킬 창의 합이다. `excludedTabIds` 는 그 지킬 창의 번호다. `busyRootTabIds` 는 `{ relay, login }` 으로 중계가 직접 쥔 창과 로그인 흐름이 보호하는 창의 번호 목록을 각각 담는다. Control Plane 은 중계와 로그인 잠금이 가진 상태에서 루트 창을 얻고, 이번 켜기 이후 지킬 창은 `BrowserKeptTabs` 에 목록 메서드를 더해 요청자의 범위에 맞춰 받는다. 조회가 실패하면 기존 보호 판정처럼 접근을 막고 `page_changed` 상태와 다른 작업이 사용 중일 수 있다는 안내로 끝낸다. 이때 서비스 요청은 보내지 않는다. 탭 목록을 받으려고 별도 브라우저 호출도 보내지 않는다.
-2. 서비스는 서명과 요청을 확인한 뒤 현재 창을 고정한다. `busyRootTabIds` 의 창이 연 자손은 서비스의 부모 관계에서 찾는다. 중계와 로그인 흐름 각각의 기존 탐색 상한을 유지한다. 제외된 창이면 `tab_in_use` 로 끝낸다. 그 뒤 주소와 사이트를 판정한다. 기존 도구처럼 공개 URL 과 그룹 차단을 먼저 본다. 여기서 막히면 `blocked_site` 로 끝내고, 통과한 주소에 플러그인 소유 판정을 적용한다. 두 구현은 `BrowserSiteBlocks` 와 `BrowserOwnedSites` 의 일치 규칙 견본을 공유한다. 사진의 끼워진 화면에도 지금의 차단 규칙을 적용한다. 임시 문서는 실제로 가로챈 최상위 요청이 검사한 주소와 같은지 확인한 뒤 보낸다.
+1. Control Plane 이 호출자의 사용자와 대상 브라우저, 스위치, 사람 차지와 로그인 잠금, 차례를 먼저 확인한다. 요청에 주소가 있으면 기존 공개 URL 검사와 사이트 판정도 여기서 한다. 거절하면 준비 확인을 포함해 서비스에 요청을 보내지 않는다. 읽기와 사진에 보내는 제외 규칙은 `BrowserTabControl.busyTabs` 와 기존 `BrowserTabScope` 로도 접근할 수 없는 지킬 창의 합이다. `excludedTabIds` 는 그 지킬 창의 번호다. `busyRootTabIds.login` 은 일반 조작과 로그인 흐름이 보호하는 창의 번호를 담는다. Control Plane 은 잠금에서 루트 창을 얻고, 이번 켜기 이후 지킬 창은 `BrowserKeptTabs` 에 목록 메서드를 더해 요청자의 범위에 맞춰 받는다. 조회가 실패하면 기존 보호 판정처럼 접근을 막고 `page_changed` 상태와 다른 작업이 사용 중일 수 있다는 안내로 끝낸다. 이때 서비스 요청은 보내지 않는다. 탭 목록을 받으려고 별도 브라우저 호출도 보내지 않는다.
+2. 서비스는 서명과 요청을 확인한 뒤 현재 창을 고정한다. `busyRootTabIds` 의 창이 연 자손은 서비스의 부모 관계에서 찾는다. 부모부터 다섯 단계까지 확인한다. 제외된 창이면 `tab_in_use` 로 끝낸다. 그 뒤 주소와 사이트를 판정한다. 기존 도구처럼 공개 URL 과 그룹 차단을 먼저 본다. 여기서 막히면 `blocked_site` 로 끝내고, 통과한 주소에 플러그인 소유 판정을 적용한다. 두 구현은 `BrowserSiteBlocks` 와 `BrowserOwnedSites` 의 일치 규칙 견본을 공유한다. 사진의 끼워진 화면에도 지금의 차단 규칙을 적용한다. 임시 문서는 실제로 가로챈 최상위 요청이 검사한 주소와 같은지 확인한 뒤 보낸다.
 3. 서비스는 동작 직전, 읽기 식이나 사진이 처리한 문서, 동작 직후의 주소와 문서가 같은지 확인한다. 읽은 문서가 바뀌거나 차단에 걸리면 내용을 버리고 기존 `page_changed` 경로를 쓴다. Control Plane 은 검증한 응답의 주소로 사이트를 다시 판정한다. 탭 번호와 가까운 부모부터 넣은 `openerTabIds` 는 최신 제외 규칙과 대조한다. 읽는 동안 사람이 가져갔을 때도 결과를 버리고 지금의 사람 차지 상태로 끝낸다. 사이트 판정용 주소는 서명된 성공 응답 안에서 오가며, 기존 도구 결과와 실행 기록에는 지금 가림 규칙을 적용한다.
 
 [서비스 연결의 사이트 차단 목록 제거](../../connectors/chat-service-connection/design.md#pr6-남은-사이트-목록-지우기)가 그룹 차단 목록을 없앴다. 그래서 Control Plane 은 `blockedSites` 를 늘 빈 목록으로 보내고, 서비스는 내부 주소를 거절한 뒤 플러그인 소유를 확인한다. Control Plane 은 `blocked_site` 를 내부 주소 거절과 같은 결과(도구 상태 `non_public_address`, 문서 한 건은 `blocked`)로 옮긴다. 읽기와 사진, 조작이 `non_public_address` 로 끝났을 때만 Control Plane 이 지금 화면의 주소를 한 번 더 묻고, 아직 아무 주소도 열지 않은 빈 화면이면 `no_page_open` 으로 주소를 열라고 안내한다. 읽기가 성공하는 길의 호출은 그대로 한 번이다. 요청의 `blockedSites` 칸과 서비스의 그룹 차단 판정을 지우는 것은 4번 이미지 PR 이 한다. 그 PR 이 배포된 뒤 Control Plane 이 이 칸을 보내지 않는다.
@@ -345,10 +344,10 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 
 | 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 닿지 못하면 다시 보내기 |
 | --- | --- | --- | --- |
-| `screen.navigate` | `{ url, ownedSites, pluginTabs }` | `{ tabId, beforeUrl, arrivedUrl }`. 살아 있는 창이 없으면 빈 화면을 만들어 간다 | 다시 보내지 않는다 |
-| `screen.act` | `{ actId, tabId, documentUrl, document, steps, ownedSites, pluginTabs, excludedTabIds, busyRootTabIds }` | `{ tabId, done, stopped?, steps: [{ beforeUrl, document, target }] }` | 다시 보내지 않는다 |
+| `screen.navigate` | `{ url, ownedSites }` | `{ tabId, beforeUrl, arrivedUrl }`. 살아 있는 창이 없으면 빈 화면을 만들어 간다 | 다시 보내지 않는다 |
+| `screen.act` | `{ actId, tabId, documentUrl, document, steps, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, done, stopped?, steps: [{ beforeUrl, document, target }] }` | 다시 보내지 않는다 |
 | `screen.stop` | `{ actId }` | `{}`. 그 번호의 조작이 돌고 있으면 남은 단계를 하지 않게 하고, 아직 오지 않았으면 와도 시작하지 않게 한다 | 한 번 |
-| `screen.entry` | `{ actId, tabId, documentUrl, document, target, site, ownedSites, pluginTabs, excludedTabIds, busyRootTabIds }` | `{ tabId, clicked, stopped?, cut, closed, beforeUrl, document, target, afterUrl }`. 간편인증 여는 항목 하나를 이동과 새 창을 끊는 장치를 켠 채 누른다. 계약은 [서비스 연결 설계의 "PR8c 여는 항목 대신 누르기"](../../connectors/chat-service-connection/design.md#pr8c-여는-항목-대신-누르기)가 갖는다 | 다시 보내지 않는다 |
+| `screen.entry` | `{ actId, tabId, documentUrl, document, target, site, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, clicked, stopped?, cut, closed, beforeUrl, document, target, afterUrl }`. 간편인증 여는 항목 하나를 이동과 새 창을 끊는 장치를 켠 채 누른다. 계약은 [서비스 연결 설계의 "PR8c 여는 항목 대신 누르기"](../../connectors/chat-service-connection/design.md#pr8c-여는-항목-대신-누르기)가 갖는다 | 다시 보내지 않는다 |
 
 - **누르기는 단계 하나짜리 `screen.act` 다**(DECISION18). 승인 없는 누르기(`browser_page_click`)와 승인한 묶음 조작, 구매를 이어 가는 조작(`BrowserPurchaseGrant`), 승인한 실행(`BrowserPageActRunner`)이 같은 동작을 쓴다. 무엇을 해도 되는지는 Control Plane 이 단계의 칸으로 정해 보낸다.
 - **단계 하나의 칸**: `{ action, target, text?, option?, href?, free?, allowHuman? }` 다.
@@ -567,7 +566,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 
 | 자리 | 맡는 일 |
 | --- | --- |
-| 브라우저 이미지 서비스 | `BrowserWindows` 의 창 순서, 부모 관계, 임시 탭과 기존 중계 탭의 제외 규칙으로 지금 화면을 고른다. 로컬 CDP 로 탭에 붙어 JPEG, 크기, 제목, 주소, 딸린 창 여부와 사이트 확인 창을 보낸다. 프레임 ACK 와 탭 교체, 좌표 변환, 키와 글자, 휠과 스크롤, 주소 이동, 뒤로, 새로고침, 크기 변경과 확인 창 응답을 맡는다. |
+| 브라우저 이미지 서비스 | `BrowserWindows` 의 창 순서, 부모 관계, 임시 탭의 제외 규칙으로 지금 화면을 고른다. 로컬 CDP 로 탭에 붙어 JPEG, 크기, 제목, 주소, 딸린 창 여부와 사이트 확인 창을 보낸다. 프레임 ACK 와 탭 교체, 좌표 변환, 키와 글자, 휠과 스크롤, 주소 이동, 뒤로, 새로고침, 크기 변경과 확인 창 응답을 맡는다. |
 | Control Plane 의 `BrowserScreens` 와 `BrowserScreenSession` | 요청자와 대상 컨테이너를 확인하고 화면 하나의 수명, 사용 핸들, SSE 전달과 활동 기록을 갖는다. `BrowserOwnership` 과 `BrowserAgentTabs` 로 시작 주소와 매 입력을 판정한다. 서비스가 알려 준 대상 번호는 내부 판정에만 쓴다. 제목, 주소, 딸린 창 여부와 기존 등록 도메인 계산으로 `screen` 사건을 만들고 `hold`, `owner` 사건도 지금처럼 만든다. |
 | 웹 | [공개 화면 계약](../../../../contracts/control-plane/browser.yaml)의 요청, 응답과 SSE 사건을 그대로 쓴다. 대화 카드와 `use-screen-stream.ts` 의 말없는 끊김 복구도 그대로 쓴다. |
 
@@ -576,7 +575,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 
 | 방향 | 메시지 | 처리 |
 | --- | --- | --- |
-| Control Plane → 서비스 | 열기, 창 정보 갱신 | 열기에는 화면 마감과 기존 중계 탭 정보(`pluginTabs`)를 보낸다. 이후 정보가 바뀌면 같은 연결에서 갱신한다. 서비스는 지금 화면이 비었을 때만 빈 탭을 만든다. |
+| Control Plane → 서비스 | 열기, 창 정보 갱신 | 열기에는 화면 마감을 보낸다. 창 정보 갱신을 받으면 현재 창을 다시 확인한다. 서비스는 지금 화면이 비었을 때만 빈 탭을 만든다. |
 | Control Plane → 서비스 | 다음 그림 요청(`nextFrame`) | 봉인한 `open` 과 `accepted` 에 모두 `framePull: 1` 이 있으면 첫 그림을 보낸 뒤부터 요청마다 최신 그림 한 장만 보낸다. 화면에 변화가 없으면 다음 그림이 생길 때까지 기다린다. |
 | 서비스 → Control Plane | 수락, 붙음과 화면 정보, 그림, 확인 창 | 붙음에는 서비스 안의 탭 번호와 붙을 때마다 바뀌는 세대를 담는다. 붙음과 화면 정보에 가까운 부모부터 담은 `openerTabIds` 를 실어, 비서가 쥔 탭이 연 팝업도 입력과 크기 변경을 막는다. 부모 목록을 보내지 않는 옛 이미지의 팝업은 비서가 마지막 탭을 놓을 때까지 막는다. 그림과 확인 창을 같은 세대에 묶고, 탭이 바뀌면 앞 세대의 그림과 사건을 전달하지 않는다. 첫 붙음을 확인한 뒤에 SSE 를 연다. |
 | Control Plane → 서비스 | 입력, 화면 크기와 탭 차지, 닫기 | 매 입력과 크기 적용은 붙은 세대를 함께 보낸다. 서비스는 CDP 에 보내기 직전에 현재 세대인지 확인하고 앞 세대의 입력을 버린다. 웹이 보낸 시작 주소는 처음 붙은 화면의 판정을 마친 후 한 번의 이동 입력으로 보낸다. |
@@ -646,7 +645,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 | `login.press`, `login.keep` | Control Plane 이 허용한 목적과 문서, 요소 서명, 종류와 위치 조건을 받는다. 보이고 가리지 않은 같은 요소만 누른다. 끼워진 화면은 부모를 따라 좌표를 바꾼다. 누른 결과와 유지 선택의 전후 상태만 돌려준다. |
 | `login.fill`, `login.auth` | 아래 조건과 한 단계에 필요한 값만 받는다. 칸 수와 무관하게 넣기와 제출을 요청 한 번으로 한다. 실제 제출 여부, 넣은 문서의 호스트와 시각, 유지 선택 결과를 돌려준다. 간편인증은 요청 때의 문서 시각과 주소를 돌려준다. |
 | `login.watch`, `login.tabs` | 구독은 전용 창과 이번 구독 번호에 묶는다. 제공자 창 추적, 카드 오류 창, 사람의 제출 감지를 용도별로 연다. 목록 조회는 지정한 원래 창과 그 창이 연 팝업의 번호, 부모, 주소와 생존 여부를 확인한다. 열기 응답을 잃으면 같은 열기 번호로 그 결과만 조회한다. |
-| `login.check`, `login.resume` | `login.check` 는 앞 Control Plane 과의 호환을 위해 남긴다. `login.resume` 은 멈춘 탭을 새로 고치거나 현재 탐색 기록의 같은 사이트 HTTPS 원래 주소로 돌아가 판정 결과를 준다. 사람이 옮긴 화면은 읽기만 한다. |
+| `login.resume` | `login.resume` 은 멈춘 탭을 새로 고치거나 현재 탐색 기록의 같은 사이트 HTTPS 원래 주소로 돌아가 판정 결과를 준다. 사람이 옮긴 화면은 읽기만 한다. |
 | `login.clear`, `login.close`, `login.marked` | 같은 문서의 넣은 칸을 비우거나, 지정한 창을 비우고 닫은 뒤 사라졌는지 답한다. 기동 뒤 정리에는 최상위에 넣은 표시가 남은 창 번호만 돌려준다. |
 | `cookies.clear` | 끊은 사이트 한 줄의 삭제 대상 도메인 목록을 받아 해당 프로필에서 지운다. 성공 여부만 답한다. 쿠키를 읽어 가는 동작은 열지 않는다. |
 
@@ -682,7 +681,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 
 - **실패와 재시도**. 사이트 거절은 `blocked_site`, 탭이나 칸이 달라지면 `page_changed` 로 답한다. Control Plane 은 미제출로 처리해 기존 카드나 직접 하기 경로로 돌린다. 제출 응답을 잃으면 성공이나 저장을 추정하지 않는다. 카드와 작업 기록에는 기존 결과 모름 처리를 쓰고 화면을 다시 읽는다. `login.read`, `login.picture`, `login.tabs`, `login.marked` 만 닿지 못한 때 한 번 새로 봉인하고 서명해 재시도한다. 열기, 누르기, 입력, 제출, 복귀와 쿠키 삭제는 자동으로 다시 보내지 않는다. 연결이 끊기면 감지 식과 구독을 해제하고 같은 흐름과 탭을 확인한 뒤에만 새로 구독한다. 놓친 사건을 복원하려고 단추를 다시 누르지 않는다.
 - **닫기**. 제출 뒤 같은 문서에 칸이 남으면 지금의 서명 대조와 비밀번호 칸 비우기를 지킨다. 간편인증은 끝날 때 보이는 글자 칸과 선택 칸도 비운다. 완료, 취소, 만료와 실패 때 감지를 멈추고 늦게 뜬 팝업까지 확인한다. `LoginTabCleanup` 은 닫힘을 확인하지 못하면 잠금과 지킴을 유지하고 다음 점검에서 다시 확인해 닫는다. 열기 응답을 잃어도 찾도록 `BrowserWindows` 는 열기 전 Control Plane 이 만든 난수 표지를 등록하고 빈 창을 만들 때 그 표지를 쓴다. 창 번호를 기록한 뒤에만 이동을 허용하고 닫힘을 확인하면 짝을 지운다. 주소와 값은 남기지 않는다. 확인이 끝날 때까지 새 입력을 허용하지 않는다. 안쪽 칸에 넣을 때도 최상위에 넣은 표시를 남긴다. Control Plane 재시작 뒤 `LeftLoginTabSweep` 은 열린 로그인과 간편인증의 남은 창 중 새 흐름이 지키지 않는 표시된 창을 정리한다.
-- **끝 확인**. 2026-12-14 로그인 고리 개정 뒤 Control Plane 은 전용 창에서 종료를 판단한다. 이미지의 `login.check` 는 앞 Control Plane 과의 호환을 위해 남긴다. 이 동작은 [임시 문서](../browser-single-screen/design.md#로그인하는-화면)를 지금 화면, 원격 화면과 창 수에서 빼고 캐시와 서비스 워커 없이 처음 주소를 열어 요약한다. 성공, 실패와 마감 때 임시 문서를 닫는다.
+- **끝 확인**. 2026-12-14 로그인 고리 개정 뒤 Control Plane 은 전용 창에서 종료를 판단한다. 이전 서버가 임시 문서를 열어 확인하던 `login.check` 는 8단계에 서버의 필수 목록에서 먼저 빼고 이미지에서 지웠다.
 - **쿠키**. `awaitReady` 는 아직 `STARTING` 이므로 새 컨테이너 번호와 주소를 `clearPending` 에 직접 넘긴다. 복원 탭을 정리한 뒤 `BrowserLoginHold.exclusive` 로 로그인 잠금을 잡고 `markRunning` 전에 대기 줄마다 쿠키를 지운다. 대상은 `LoginSites.cookieDomain` 의 등록 도메인과 함께 지울 서비스 도메인, 그 하위 호스트뿐이다. 서비스는 기본 프로필의 임시 빈 탭에서 이름, 도메인, 경로와 파티션 키로 지우고 키가 불투명한 쿠키는 지금처럼 건너뛴다. 빈 탭은 항상 정리한다. 서명한 성공을 확인한 줄만 대기를 푼다. 실패하면 기동을 실패로 끝낸다. 켜진 중 끊기도 같은 동작을 쓰고 실패하면 대기를 유지하고 중계를 닫고 중지를 시도한다. 대기가 남은 브라우저는 쓰지 못한다.
 - **버전과 배포**. 이미지가 먼저 새 동작을 `ready` 에 알리고 기존 동작과 중계를 유지한다. `BrowserServiceGate` 의 `STARTUP` 과 `AUTOMATION` 에 새 동작을 요구하고 `HUMAN_SCREEN` 은 그대로 둔다. `ServiceOperation` 과 이미지의 이름, 메서드, 재시도 표를 저장소 검사로 대조한다. 전용 창을 열기 전에 버전을 확인한다. 이미 열린 카드의 조회나 제출은 다른 컨테이너에서 이어 가지 않는다. [버전 맞추기](#버전-맞추기)를 미뤘거나 서비스가 닿지 않으면 기존 실패로 끝낸다. 옛 CDP 경로로 값을 보내지 않는다. 되돌릴 때는 Control Plane 을 먼저 되돌린다.
 
@@ -727,7 +726,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 | `screen.frame` | `{ tabId, ownedSites }` | `{ tabId, mimeType, imageBase64 }`. 보이는 영역을 폭 960 CSS 픽셀까지 줄인 JPEG(품질 60)다 | 보내지 않는다 |
 | `screen.blank` | `{}` | `{ tabId }`. 지금 화면이 없으면 `{}` 이고 창을 만들지 않는다 | 보내지 않는다 |
 
-- 네 동작은 `pluginTabs` 를 받지 않는다. 이 동작을 부르는 Control Plane 에는 중계 탭이 없다.
+- 서비스는 `screen.close` 에서 현재 주소의 SHA-256 지문(소문자 16진수)을 대조하고 로그인 전용 창과 그 자손, 마지막 창은 남긴다.
 - `screen.windows` 는 지금 화면을 고르지 않고 창을 그대로 알려 준다. 어느 창을 지킬지와 목록에서 뺄지는 지금처럼 Control Plane 이 판정한다(`BrowserTabControl.blocked`).
 - `screen.close` 는 닫아도 되는지를 판정하지 않는다. Control Plane이 닫기 직전 창 목록을 읽어 지킬 창을 제외하고 현재 주소의 지문과 번호를 보낸다. 서비스가 만든 임시 탭은 요청에 있어도 닫지 않는다.
 - `screen.frame` 은 화면 사진과 같은 판정을 거친다(DECISION43). 비밀 칸에 값이 있거나 검사하지 못한 화면이 끼워져 있으면 `secret_visible`, 그 창이 없거나 임시 탭이면 `page_changed`, 공개 웹 주소가 아니면 `blocked_site` 로 끝내고 그림을 주지 않는다. Control Plane 은 이 실패를 지금의 "그림 없음" 으로 옮긴다. 그 창이 지금 화면이 아니어도 찍고, 지킬 창 판정은 하지 않는다. 그림은 주인의 화면에만 가고 모델과 실행 기록에는 가지 않는다.
@@ -744,7 +743,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 
 1. **이미지 PR**: 위 네 동작과 단위 테스트, 실제 이미지 검사를 더한다. 중계와 앞 Control Plane 이 쓰는 동작은 그대로 둔다.
 2. **Control Plane PR**: 1번 이미지가 운영에 배포된 뒤 머지한다. 위 표의 호출을 서비스 동작으로 옮기고 `CdpConnector`, `CdpTargets` 와 그 구현, 플러그인용 중계 길, `BrowserAgentTabs` 의 중계 연결 기록, `BrowserTabControl.open` 을 지운다. hermes 대시보드 plugin 의 `owner_browser` 전달도 함께 지운다. 서비스 동작이 요구하는 `pluginTabs`와 `busyRootTabIds.relay`는 빈 목록으로 보낸다.
-3. **이미지 PR**: 2번 Control Plane 이 운영에 배포된 뒤 머지한다. `cdp-relay.ts` 와 시작 스크립트의 중계 기동을 빼고, healthcheck 가 서비스의 살아 있음 확인(`GET /health`)을 보게 한다. 새 Control Plane 이 부르지 않는 서비스 동작과 요청 칸(`pluginTabs`, `busyRootTabIds.relay`, `screen.temporary.open`)을 대조해 지운다. 이전 서버가 보내는 `pluginTabs`와 `busyRootTabIds.relay`가 있어도 무시하고 받는다. 이 칸을 보내지 않도록 서버를 바꾸는 일은 3번 이미지 배포 뒤에 한다. 서비스 동작 목록에 플러그인 전용 동작과 식 실행 진입점이 없는지도 이때 확인한다. 실제 이미지 검사가 중계로 창을 만들고 관찰하던 부분은 컨테이너 안에서 loopback CDP 로 하게 바꾼다.
+3. **이미지 PR**: 2번 Control Plane 이 운영에 배포된 뒤 머지한다. `cdp-relay.ts` 와 시작 스크립트의 중계 기동을 빼고, healthcheck 가 서비스의 살아 있음 확인(`GET /health`)을 보게 한다. 새 Control Plane 이 부르지 않는 서비스 동작(`screen.temporary.open`, `login.check`)과 요청 칸(`pluginTabs`, `busyRootTabIds.relay`)을 대조해 지운다. 이전 서버가 보내는 `pluginTabs`와 `busyRootTabIds.relay`가 있어도 무시하고 받는다. 이 칸을 보내지 않도록 서버를 바꾸는 일은 3번 이미지 배포 뒤에 한다. 서비스 동작 목록에 플러그인 전용 동작과 식 실행 진입점이 없는지도 이때 확인한다. 실제 이미지 검사가 중계로 창을 만들고 관찰하던 부분은 컨테이너 안에서 loopback CDP 로 하게 바꾼다.
 
 ## 실패와 일관성
 

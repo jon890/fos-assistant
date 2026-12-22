@@ -602,7 +602,7 @@ async function windowsWith(ids: string[]) {
     connection,
     mkdtempSync(join(tmpdir(), "fos-entry-windows-")),
   );
-  await windows.snapshot([], new AbortController().signal, true);
+  await windows.snapshot(new AbortController().signal, true);
   const open = (targetId: string, openerId?: string, type = "page") => {
     infos.push({ type, targetId, openerId });
     targets.emit("Target.targetCreated", {
