@@ -102,6 +102,7 @@ import {
   type RouteOptions,
   type RoutePaths,
 } from "./provider-route.ts";
+import { SUBSCRIPTION } from "./personal-subscription.ts";
 
 const LOCAL_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(LOCAL_DIR, "../..");
@@ -1391,13 +1392,14 @@ const ROUTE_OPTIONS: RouteOptions = {
 async function syncModelRoute(
   paths: RoutePaths,
   write: (message: string) => void,
+  share = false,
 ): Promise<void> {
   const release = acquireLock(
     "모델 provider 맞추기",
     join(paths.run, "provider-route.lock"),
   );
   try {
-    await syncRoute(paths, write, ROUTE_OPTIONS);
+    await syncRoute(paths, write, { ...ROUTE_OPTIONS, share });
   } finally {
     release();
   }
@@ -1440,11 +1442,15 @@ export async function ensureModelRoute(): Promise<void> {
 
 /**
  * 새로 만든 평가 사용자에게 구독 토큰을 바로 넣는다. 감시를 기다리면 첫 평가가 토큰 없이 Claude 로 가서 실패한다.
- * Claude 로 도는 차례가 아니면 아무것도 하지 않아, 새 profile 이 곧바로 도는지 보는 시나리오를 늦추지 않는다.
+ * 평가를 Claude 로 고정했으면 공용 계정이 남아 있어도 넣는다. 공용 기본 모델은 바꾸지 않는다.
+ * 둘 다 아니면 아무것도 하지 않아, 새 profile 이 곧바로 도는지 보는 시나리오를 늦추지 않는다.
  */
-export async function shareWithEvaluationUser(): Promise<void> {
-  if (usesSubscription(readStates(routePaths())))
-    await syncModelRoute(routePaths(), log);
+export async function shareWithEvaluationUser(
+  pinnedProvider?: string,
+): Promise<void> {
+  const pinned = pinnedProvider === SUBSCRIPTION.provider;
+  if (pinned || usesSubscription(readStates(routePaths())))
+    await syncModelRoute(routePaths(), log, pinned);
 }
 
 /** 고정한 모델의 provider 를 지금 쓸 수 없으면 그 까닭을 돌려준다. 이 스택이 모르는 provider 는 판단하지 않는다. */

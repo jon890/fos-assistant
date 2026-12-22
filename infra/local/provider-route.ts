@@ -118,7 +118,12 @@ export function providerStates(
 }
 
 /** 바꾸기 전 값과 우리가 쓴 값이다. 지금 값이 쓴 값과 같을 때만 되돌려, 그 사이 사람이 고친 값을 지우지 않는다. */
-export type Replaced = { before: Model; written: Model; effort?: string };
+export type Replaced = {
+  before: Model;
+  /** 지금 이 자리에 있을 수 있는, 우리가 쓴 값이다. 쓰는 동안에는 앞서 쓴 값과 쓸 값이 함께 있다. */
+  written: Model[];
+  effort?: string;
+};
 
 /** 비운 단계다. 비면 Control Plane 이 모델을 보내지 않아 profile 의 기본 모델로 돈다. */
 const EMPTY: Model = { provider: "", model: "" };
@@ -140,8 +145,9 @@ export function routeModel(
     model,
   }),
 ): { model: Model; replaced?: Replaced } {
-  const kept =
-    replaced && same(current, replaced.written) ? replaced : undefined;
+  const kept = replaced?.written.some((it) => same(current, it))
+    ? replaced
+    : undefined;
   const before = kept?.before ?? current;
   const state = states.get(before.provider);
   if (!state || state.kind === "ready") return { model: before };
@@ -150,7 +156,25 @@ export function routeModel(
   );
   if (!next) return { model: current, replaced: kept };
   const written = write(next);
-  return { model: written, replaced: { before, written } };
+  return { model: written, replaced: { before, written: [written] } };
+}
+
+/**
+ * 쓰기 전에 남길 기록이다. 앞선 기록과 쓸 값을 함께 둔다. 쓰기가 실패해 앞서 쓴 값이 남아도, 응답을 못 받아 새 값이 들어갔어도
+ * 다음에 원래 모델을 찾는다. 연달아 바꾸다 실패하면 원래 모델을 잃던 것을 막는다.
+ */
+function pending(
+  old: Record<string, Replaced>,
+  next: Record<string, Replaced>,
+): Record<string, Replaced> {
+  const merged = { ...old };
+  for (const [key, record] of Object.entries(next)) {
+    const earlier = (old[key]?.written ?? []).filter(
+      (it) => !record.written.some((other) => same(it, other)),
+    );
+    merged[key] = { ...record, written: [...earlier, ...record.written] };
+  }
+  return merged;
 }
 
 /** Hermes 설정의 최상위 `model:` 절에서 provider 와 기본 모델을 읽는다. 둘 중 하나라도 없으면 undefined 다. */
@@ -243,7 +267,7 @@ export function clearRefused(
       return want;
     replaced[want.tier] = {
       before: replaced[want.tier]?.before ?? { provider, model },
-      written: EMPTY,
+      written: [EMPTY],
       effort: want.reasoningEffort ?? undefined,
     };
     if (stored?.model) changed = true;
@@ -397,7 +421,7 @@ export function routeConfigs(
     if (same(routed.model, current)) continue;
     texts[name] = { from: text, to: withModelSection(text, routed.model) };
   }
-  state.files = { ...state.files, ...kept };
+  state.files = pending(state.files, kept);
   save();
   if (Object.keys(texts).length > 0) write(texts);
   state.files = kept;
@@ -411,6 +435,8 @@ export type RouteOptions = {
   defaults?: TierTable;
   judge: JudgeWriter;
   writeConfigs: ConfigWriter;
+  /** 참이면 Claude 로 도는 차례가 아니어도 구독 토큰을 나눠 넣는다. Claude 로 고정한 평가가 쓴다. */
+  share?: boolean;
   request?: typeof call;
   admin?: () => string;
   evaluation?: () => string;
@@ -428,6 +454,7 @@ export async function syncRoute(
     defaults,
     judge,
     writeConfigs,
+    share = false,
     request = call,
     admin = adminToken,
     evaluation = evaluationToken,
@@ -487,7 +514,7 @@ export async function syncRoute(
 
   // 토큰을 먼저 넣고 모델을 바꾼다. 거꾸로 하면 그 사이의 실행이 토큰 없이 Claude 로 간다
   const source = sourceToken(paths.sourceHome);
-  if (usesSubscription(states) || source === undefined)
+  if (share || usesSubscription(states) || source === undefined)
     await shareSubscription(
       source,
       (state.shared ??= {}),
@@ -519,7 +546,7 @@ export async function syncRoute(
   if (routed.changed || table === defaults) {
     const wanted = JSON.stringify(routed.tiers);
     const held = state.held?.table === wanted && Date.now() < state.held.until;
-    state.tiers = { ...state.tiers, ...routed.replaced };
+    state.tiers = pending(state.tiers, routed.replaced);
     save();
     if (held || !(await saveTiers({ tiers: routed.tiers, defaultTier }))) {
       if (!held) {
@@ -529,6 +556,8 @@ export async function syncRoute(
         );
       }
       routed = clearRefused(view.tiers, routed);
+      state.tiers = pending(state.tiers, routed.replaced);
+      save();
       if (
         routed.changed &&
         !(await saveTiers({ tiers: routed.tiers, defaultTier }))

@@ -92,10 +92,10 @@ test("사람이 고른 다른 provider 와 전환 중에 사람이 고친 모델
   const written = { provider: SECOND.provider, model: SECOND.model };
   const edited = { provider: SECOND.provider, model: "사람이 고른 모델" };
   const open = providerStates(pool([{}], [{}]), NOW);
-  assert.deepEqual(routeModel(edited, { before, written }, open), {
+  assert.deepEqual(routeModel(edited, { before, written: [written] }, open), {
     model: edited,
   });
-  assert.deepEqual(routeModel(written, { before, written }, open), {
+  assert.deepEqual(routeModel(written, { before, written: [written] }, open), {
     model: before,
   });
 });
@@ -262,9 +262,10 @@ function slot(t: TestContext, profiles: string[]) {
     text: (name: string) =>
       readFileSync(join(config(name), "config.yaml"), "utf-8"),
     auth: (value: object) => writeFileSync(paths.auth, JSON.stringify(value)),
-    sync: (defaults?: typeof LOCAL_MODEL_TIERS) =>
+    sync: (defaults?: typeof LOCAL_MODEL_TIERS, share = false) =>
       syncRoute(paths, (line) => logs.push(line), {
         defaults,
+        share,
         judge,
         // 컨테이너 안에서 도는 실제 스크립트를 임시 폴더에 돌린다
         writeConfigs: (files) => {
@@ -553,6 +554,51 @@ test("맞추는 사이 대시보드가 설정에 더한 값을 지우지 않고,
   s.auth(pool([{}], [{}]));
   await s.sync();
   assert.equal(s.text("local-admin"), added);
+});
+
+test("Codex 에서 Grok, Claude 로 연달아 넘어가다 쓰기가 실패해도 Codex 로 되돌아온다", async (t) => {
+  const s = slot(t, ["local-admin"]);
+  const original = s.text("root");
+  s.source(TOKEN);
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  s.auth(pool([limited(inAnHour())], [{}]));
+  await s.sync();
+  assert.deepEqual(s.tierModels(), tiersOf(SECOND));
+
+  s.auth(pool([limited(inAnHour())], [limited(inAnHour())]));
+  s.server.onWrite = () => {
+    throw new Error("설정 쓰기 실패");
+  };
+  await assert.rejects(s.sync(), /설정 쓰기 실패/);
+  await assert.rejects(s.sync(), /설정 쓰기 실패/);
+  s.server.onWrite = undefined;
+  s.server.putStatus = 503;
+  await assert.rejects(s.sync(), /HTTP 503/);
+  await assert.rejects(s.sync(), /HTTP 503/);
+  s.server.putStatus = 204;
+  await s.sync();
+  assert.deepEqual(s.tierModels(), []);
+
+  s.auth(pool([{}], [{}]));
+  await s.sync();
+  assert.deepEqual(s.tierModels(), tiersOf(FIRST));
+  for (const name of ["root", "local-admin"])
+    assert.equal(s.text(name), original);
+  const { tiers, files } = readRoute(s.paths);
+  assert.deepEqual({ tiers, files }, { tiers: {}, files: {} });
+});
+
+test("평가를 Claude 로 고정하면 공용 계정이 남아 있어도 토큰을 넣고, 공용 모델은 그대로 둔다", async (t) => {
+  const s = slot(t, []);
+  s.source(TOKEN);
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  assert.equal(s.server.subscriptions.evaluation, null);
+  await s.sync(undefined, true);
+  assert.equal(s.server.subscriptions.evaluation, TOKEN);
+  assert.deepEqual(s.tierModels(), tiersOf(FIRST));
+  assert.equal(readModelSection(s.text("root"))?.provider, FIRST.provider);
 });
 
 test("Claude 구독은 앞선 공용 계정이 모두 막혔을 때만 쓰는 차례다", () => {
