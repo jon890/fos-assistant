@@ -305,18 +305,34 @@ export function addEval(
     // 실행 오류 코드 없이 끝난 실패도 서버의 판정 까닭이 실행 실패면 답이 틀린 것이 아니다
     if (codes.length === 0 && ["RUN_FAILED", "BUSY"].includes(item.reasonCode!))
       codes.push(item.reasonCode!);
-    const errored = item.status !== "PASSED" && codes.length > 0;
+    // 서버가 답을 판정한 문항(자식 실행만 실패)은 한도일 수 있는 코드일 때만 실행 실패다. 그 밖은 답이 틀린 것이다
+    const judged =
+      item.failures.length > 0 &&
+      !["RUN_FAILED", "BUSY"].includes(item.reasonCode!);
+    const errored =
+      item.status !== "PASSED" &&
+      codes.length > 0 &&
+      (!judged ||
+        codes.some((c) => c === "FAILED" || c === "PROVIDER_BLOCKED"));
     trackFailure(streak, codes, errored);
     if (item.status === "PASSED") cell.passed += 1;
     else if (errored) {
       cell.errored = (cell.errored ?? 0) + 1;
-      cell.failures.push(executionFailure(codes));
-    } else
       cell.failures.push(
+        [
+          executionFailure(codes),
+          ...(judged ? [`판정 ${item.failures.join(", ")}`] : []),
+        ].join(", "),
+      );
+    } else {
+      const reason =
         item.failures.length > 0
           ? item.failures.join(", ")
-          : (item.reasonCode ?? item.status),
+          : (item.reasonCode ?? item.status);
+      cell.failures.push(
+        codes.length > 0 ? `${reason}, 실행 오류(${codes.join(", ")})` : reason,
       );
+    }
     cell.elapsedMs += item.elapsedMs;
     const usage: ItemUsage | null | undefined = item.usage;
     if (usage) {

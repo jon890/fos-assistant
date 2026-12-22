@@ -382,10 +382,14 @@ test("반복한 평가를 칸마다 더하고 직전에 모두 통과한 칸이 
   );
 });
 
-/** 실행 오류 코드를 가진 문항 결과를 만든다. */
+/** 마지막 실행이 실패해 서버가 답을 판정하지 않은 문항 결과를 만든다. */
 function erroredItem(question: string, ...errorCodes: string[]) {
-  const base = item(question, "FAILED", ["MISSING_SOURCE"]);
-  return { ...base, usage: { ...base.usage!, errorCodes } };
+  const base = item(question, "FAILED");
+  return {
+    ...base,
+    reasonCode: "RUN_FAILED",
+    usage: { ...base.usage!, errorCodes },
+  };
 }
 
 test("실행이 실패한 칸은 답이 틀린 칸과 따로 세고 새 실패와 다음 기준에 넣지 않는다", () => {
@@ -432,6 +436,27 @@ test("실행 오류 코드 없이 서버가 실행 실패라고 한 문항도 �
     items: [{ ...item("q1", "FAILED"), reasonCode: "RUN_FAILED" }],
   });
   assert.deepEqual([...cells.values()][0].failures, ["실행 실패(RUN_FAILED)"]);
+});
+
+test("서버가 답을 판정한 문항은 판정 코드를 남기고, 한도일 수 없는 오류 코드면 틀린 답으로 센다", () => {
+  const cells = new Map<string, Cell>();
+  const judged = (question: string, code: string) => ({
+    ...erroredItem(question, code),
+    reasonCode: "RULES",
+    failures: ["MISSING_SOURCE"],
+  });
+  addEval(cells, "chat", {
+    items: [judged("q1", "FAILED"), judged("q2", "CANCELLED")],
+  });
+  const [limit, other] = [...cells.values()];
+  assert.deepEqual(
+    [limit.errored, limit.failures],
+    [1, ["실행 실패(FAILED), 판정 MISSING_SOURCE"]],
+  );
+  assert.deepEqual(
+    [other.errored, other.failures],
+    [undefined, ["MISSING_SOURCE, 실행 오류(CANCELLED)"]],
+  );
 });
 
 test("제공자 계정이 모두 막히면 한 번만에, FAILED 는 연이어 세 번에 남은 반복을 멈춘다", () => {
