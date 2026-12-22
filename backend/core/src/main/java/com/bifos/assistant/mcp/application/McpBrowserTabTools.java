@@ -349,8 +349,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 body.put("message", resources.text(BrowserToolText.PURCHASE_ACTION_MESSAGE));
             }
         }
-        body.put("elements", root != null ? read.wideModelElements(WriteClickNames::write)
-            : available ? read.shoppingModelElements() : read.modelElements());
+        boolean includeFieldValues = read.hasFieldValues() && loginGuard.allowsFieldValues(caller, screen);
+        body.put("elements", read.modelElements(available, root == null ? null : WriteClickNames::write, includeFieldValues));
         body.put("elements_truncated", read.elementsTruncated());
         body.put("notice", resources.text(BrowserToolText.NOTICE_PAGE));
         return McpToolService.success(JSON.writeValueAsString(body));

@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeAsk;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
@@ -13,6 +14,7 @@ import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.FailureCause;
+import com.bifos.assistant.shared.util.Sha256;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -118,15 +120,37 @@ public class LoginPages {
             // 앞 이미지가 HTTP 읽기를 거절하면 주소만 남긴 요약은 판단에 보내지 않는다
             return LoginScreenCheck.UNREADABLE;
         }
-        ScreenVerdict verdict = verdict(userId, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), tab, digest, site);
+        ScreenVerdict verdict = verdict(userId, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), tab, digest, site,
+            digest.fingerprint());
         return new LoginScreenCheck(verdict, digest.url(), digest.https(), site);
     }
 
 
-    private ScreenVerdict verdict(Long userId, Long originExecutionId, Long rootExecutionId, String tab, LoginScreenDigest digest, String site) {
+    /** 입력값과 한 번에 읽은 값 없는 요약을 판단한다. 그 사이 바뀐 화면으로 다시 판단하면 읽어 둔 값이 로그인 화면의 것인지 알 수 없다. */
+    public boolean allowsFieldValues(Long userId, Long originExecutionId, Long rootExecutionId, ScreenRead screen) {
+        if (screen.loginContext() == null || BrowserTabControl.nonPublicAddress(screen.documentUrl())) {
+            return false;
+        }
+        try {
+            LoginScreenDigest digest = LoginReads.screenValue(screen.loginContext(), true);
+            if (digest.timeOrigin() <= 0 || digest.timeOrigin() != Double.parseDouble(screen.documentOpened())
+                || !LoginScreenDigest.pathOnly(digest.url()).equals(LoginScreenDigest.pathOnly(screen.documentUrl())) || digest.elements().isEmpty()) {
+                return false;
+            }
+            String site = LoginSites.site(digest.host()).orElse(digest.host());
+            String fingerprint = Sha256.hex(LoginJudge.fieldValueScreenKey(digest));
+            return verdict(userId, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), screen.tabId(), digest, site, fingerprint) == ScreenVerdict.NOT_LOGIN;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+
+    private ScreenVerdict verdict(Long userId, Long originExecutionId, Long rootExecutionId, String tab, LoginScreenDigest digest, String site,
+        String fingerprint) {
         Instant now = clock.instant();
         prune(now);
-        String key = userId + "\n" + tab + "\n" + digest.fingerprint();
+        String key = userId + "\n" + tab + "\n" + fingerprint;
         Remembered known = judged.get(key);
         if (known != null) {
             return known.verdict();

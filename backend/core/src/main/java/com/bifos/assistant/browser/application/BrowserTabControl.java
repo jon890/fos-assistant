@@ -282,7 +282,7 @@ public class BrowserTabControl {
         JsonNode page = screen.page();
         // 뒤따르는 조작이 같은 문서인지 서비스에 알릴 주소와 문서가 열린 시각이다. 읽기 식이 준 값 그대로다
         return page == null || read.status() != PageReadStatus.OK ? new ScreenRead(screen.tabId(), read, null)
-            : new ScreenRead(screen.tabId(), read, null, page.path("url").asString(""), page.path("document").asString(""));
+            : new ScreenRead(screen.tabId(), read, null, page.path("url").asString(""), page.path("document").asString(""), page.get("login_context"));
     }
 
 

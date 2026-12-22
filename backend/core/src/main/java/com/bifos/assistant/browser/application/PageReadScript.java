@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.runtime.domain.PersonalDataPatterns;
 import com.bifos.assistant.shared.util.Sha256;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -26,6 +27,8 @@ final class PageReadScript {
 
     /** 모델에 줄 보이는 글의 글자 수 상한이다. */
     static final int MAX_TEXT = 20_000;
+    private static final int MAX_FIELD_VALUE = 8_000;
+    private static final int MAX_FIELD_VALUES = 16_000;
     /** 모델에 줄 요소 수의 상한이다. */
     static final int MAX_ELEMENTS = 150;
     /**
@@ -94,6 +97,9 @@ final class PageReadScript {
         }
         List<Map<String, Object>> elements = new ArrayList<>();
         int[] options = {0};
+        int remainingValues = MAX_FIELD_VALUES;
+        boolean allowValues = value.path("payment_screen").isBoolean() && !value.path("payment_screen").asBoolean()
+            && value.path("authentication_required").isBoolean() && !value.path("authentication_required").asBoolean();
         int payments = 0;
         int others = 0;
         for (JsonNode row : value.path("elements")) {
@@ -169,6 +175,9 @@ final class PageReadScript {
                 element.put("delegatable", true);
             }
             states(row, kind, element, options);
+            if ("input".equals(kind) || "textarea".equals(kind) || "select".equals(kind)) {
+                remainingValues -= fieldValue(row, kind, element, allowValues, remainingValues);
+            }
             // 읽기 식이 펼치기 요소로 본 것에만 온다. 서비스가 번호가 밀린 그 요소를 다시 찾을 때 읽은 때와 같은지 본다
             String expanded = row.path(PageRead.EXPANDED).asString("");
             if (("button".equals(kind) || "link".equals(kind)) && ("true".equals(expanded) || "false".equals(expanded))) {
@@ -191,6 +200,29 @@ final class PageReadScript {
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
             value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")), shotUnsafe(value),
             "", value.path("payment_screen").asBoolean(false), value.path("authentication_required").asBoolean(false));
+    }
+
+
+    private static int fieldValue(JsonNode row, String kind, Map<String, Object> element, boolean allowValues, int remaining) {
+        String value = row.path("value").asString("");
+        boolean secret = row.path("value_secret").asBoolean(false) || "secret".equals(element.get("reason"));
+        if (secret || (allowValues && PersonalDataPatterns.found(value))) {
+            element.put(PageRead.VALUE_SECRET, true);
+            element.remove("selected");
+            element.remove("options");
+            element.remove("options_truncated");
+            if (row.path("value_present").asBoolean(false) || !value.isEmpty()) {
+                element.put("value_present", true);
+            }
+        } else if (allowValues && !"select".equals(kind) && row.path("value").isString() && !element.containsKey("human_only")) {
+            String clipped = clip(value, Math.min(MAX_FIELD_VALUE, remaining));
+            element.put("value", clipped);
+            if (clipped.length() < value.length() || row.path("value_truncated").asBoolean(false)) {
+                element.put("value_truncated", true);
+            }
+            return clipped.length();
+        }
+        return 0;
     }
 
 

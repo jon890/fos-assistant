@@ -1118,7 +1118,7 @@ function main(): number {
         new URL("../tests/reading-image.mjs", import.meta.url),
         "utf8",
       );
-    const reference = pageExpression();
+    const reference = pageExpression({ op: "read", fieldValues: true });
     const reading = JSON.parse(
       docker(
         [

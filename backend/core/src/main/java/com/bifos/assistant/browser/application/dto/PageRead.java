@@ -13,7 +13,7 @@ import java.util.function.Predicate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 탭 하나의 보이는 글과 누를 수 있는 요소다. {@link PageReadStatus#OK} 가 아니면 다른 칸이 비어 있다. 입력 칸의 값은 담지 않는다.
+ * 탭 하나의 보이는 글과 누를 수 있는 요소다. {@link PageReadStatus#OK} 가 아니면 다른 칸이 비어 있다. 일반 글 칸의 값은 별도로 공개를 판정한다.
  *
  * @param site 탭 주소의 호스트. 전체 주소는 담지 않는다
  * @param elements 요소마다 {@code ref}, {@code kind}, {@code label} 과, 사람만 할 요소면 {@code human_only}, {@code reason}
@@ -40,6 +40,8 @@ public record PageRead(
     public static final String CLICK_KEY = "click_key";
     /** 펼치기 요소의 읽은 때 aria-expanded 값이다. 모델에게는 주지 않는다. */
     public static final String EXPANDED = "expanded";
+    /** 값이 비밀인 칸을 모델에 사람 몫으로 보이게 하는 표시다. 조작 대조에는 쓰지 않는다. */
+    public static final String VALUE_SECRET = "value_secret";
 
     public PageRead {
         elements = List.copyOf(elements);
@@ -65,17 +67,22 @@ public record PageRead(
 
 
     public List<Map<String, Object>> modelElements() {
-        return modelElements(false, null);
+        return modelElements(false, null, false);
     }
 
 
     public List<Map<String, Object>> wideModelElements(Predicate<String> writeName) {
-        return modelElements(false, writeName);
+        return modelElements(false, writeName, false);
     }
 
 
     public List<Map<String, Object>> shoppingModelElements() {
-        return modelElements(true, null);
+        return modelElements(true, null, false);
+    }
+
+
+    public boolean hasFieldValues() {
+        return elements.stream().anyMatch(row -> row.containsKey("value"));
     }
 
 
@@ -89,7 +96,7 @@ public record PageRead(
     }
 
 
-    private List<Map<String, Object>> modelElements(boolean shopping, Predicate<String> writeName) {
+    public List<Map<String, Object>> modelElements(boolean shopping, Predicate<String> writeName, boolean includeFieldValues) {
         return elements.stream().map(each -> {
             Map<String, Object> copy = new LinkedHashMap<>(each);
             if (writeName != null && wideClick(each, writeName)) {
@@ -106,6 +113,14 @@ public record PageRead(
             copy.remove(CLICK_KIND);
             copy.remove(CLICK_KEY);
             copy.remove(EXPANDED);
+            if (Boolean.TRUE.equals(copy.remove(VALUE_SECRET))) {
+                copy.put("human_only", true);
+                copy.put("reason", "secret");
+            }
+            if (!includeFieldValues) {
+                copy.remove("value");
+                copy.remove("value_truncated");
+            }
             return Collections.unmodifiableMap(copy);
         }).toList();
     }

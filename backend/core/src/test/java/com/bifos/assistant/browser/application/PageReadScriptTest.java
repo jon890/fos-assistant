@@ -21,6 +21,40 @@ class PageReadScriptTest {
 
 
     @Test
+    @DisplayName("글 칸의 값은 공개할 때만 보이고 비밀 칸은 값이나 잘림 대신 채워졌는지만 보인다")
+    void publishesOnlyAllowedFieldValues() {
+        PageRead read = PageReadScript.parseValue(JSON.readTree("""
+            {"url":"https://example.com/","payment_screen":false,"authentication_required":false,"elements":[
+            {"ref":"e1","kind":"textarea","label":"자기소개","value":"작성한 글","value_truncated":true},
+            {"ref":"e2","kind":"input","label":"보호 칸","value_secret":true,"value":"숨긴 글","value_truncated":true},
+            {"ref":"e3","kind":"input","label":"기타","value":"4111-1111-1111-1111"}]}
+            """), "example.com", url -> true);
+
+        assertThat(read.modelElements().getFirst()).doesNotContainKeys("value", "value_truncated");
+        var elements = read.modelElements(false, null, true);
+        assertThat(elements.getFirst()).containsEntry("value", "작성한 글").containsEntry("value_truncated", true);
+        for (var secret : elements.subList(1, elements.size())) {
+            assertThat(secret).containsEntry("human_only", true).containsEntry("reason", "secret").containsEntry("value_present", true)
+                .doesNotContainKeys("value", "value_truncated", "value_secret");
+        }
+    }
+
+
+    @Test
+    @DisplayName("결제와 인증 화면, 판정 표시가 빠진 화면은 일반 칸의 값도 버린다")
+    void withholdsFieldValuesWhenScreenIsUnsafe() {
+        for (String flags : List.of("\"payment_screen\":true,\"authentication_required\":false,",
+            "\"payment_screen\":false,\"authentication_required\":true,", "\"payment_screen\":false,")) {
+            PageRead read = PageReadScript.parseValue(JSON.readTree("""
+                {"url":"https://example.com/",%s"elements":[{"ref":"e1","kind":"input","value":"보호할 글","value_truncated":true}]}
+                """.formatted(flags)), "example.com", url -> true);
+
+            assertThat(read.modelElements(false, null, true).getFirst()).doesNotContainKeys("value", "value_truncated");
+        }
+    }
+
+
+    @Test
     @DisplayName("모르는 종류와 번호의 요소는 버리고, 모르는 까닭은 unclear 로 바꾸고, 정하지 않은 칸은 옮기지 않는다")
     void keepsOnlyKnownFields() {
         String label = "가".repeat(200);

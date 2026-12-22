@@ -6,8 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
@@ -24,6 +28,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 에이전트 도구가 쓰는 탭이 로그인 화면인지 정하는지 본다(docs/features/browser/in-chat-login/design.md 의 「PR9 비서의
@@ -54,6 +59,31 @@ class LoginPagesTest {
             assertThat(run.child()).isTrue();
             assertThat(run.input()).contains("\"question\":\"" + JudgeQuestion.FIRST.name().toLowerCase() + "\"", "\"site\":\"naver.com\"");
         });
+    }
+
+
+    @Test
+    @DisplayName("같은 순간에 읽은 요약으로 일반 화면을 확인하고, 로그인 화면이나 판단할 요약이 없는 경우 글 칸의 값을 가린다")
+    void judgesFieldValuesAgainstTheirOwnScreen() {
+        PageRead read = PageRead.failed(PageReadStatus.UNKNOWN_TAB);
+        String url = "https://example.com:8443/form?draft=yes";
+        JsonMapper json = JsonMapper.builder().build();
+        var editing = json.readTree("""
+            {"top":true,"url":"https://example.com:8443/form","timeOrigin":100.5,"title":"편집",
+             "texts":[],"elements":[{"n":0,"tag":"textarea","label":"소개"}]}
+            """);
+        var login = json.readTree("""
+            {"top":true,"url":"https://example.com:8443/form","timeOrigin":100.5,"title":"로그인",
+             "texts":[],"elements":[{"n":0,"tag":"textarea","label":"소개"}]}
+            """);
+        judge.answer.set("{\"login\": false}");
+        assertThat(pages.allowsFieldValues(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", editing))).isTrue();
+        assertThat(pages.allowsFieldValues(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "101", editing))).isFalse();
+        assertThat(pages.allowsFieldValues(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5"))).isFalse();
+
+        judge.answer.set("{\"login\": true, \"stage\": \"credentials\"}");
+        assertThat(pages.allowsFieldValues(USER, ORIGIN, ROOT, new ScreenRead("T1", read, null, url, "100.5", login))).isFalse();
+        verifyNoInteractions(elements);
     }
 
 

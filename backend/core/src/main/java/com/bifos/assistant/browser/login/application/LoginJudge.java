@@ -143,6 +143,12 @@ public class LoginJudge {
     }
 
 
+    /** 입력값을 공개하는 판단의 캐시는 모델에 보인 글이 그대로일 때만 다시 쓴다. */
+    static String fieldValueScreenKey(LoginScreenDigest digest) {
+        return "field-values\n" + digest.timeOrigin() + "\n" + wrap(screen(digest));
+    }
+
+
     private static String context(LoginJudgeAsk ask) {
         Map<String, Object> context = new LinkedHashMap<>();
         context.put("question", ask.question().name().toLowerCase(Locale.ROOT));

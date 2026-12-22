@@ -4,6 +4,7 @@ import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.browser.login.domain.OAuthRequests;
@@ -42,6 +43,14 @@ public class LoginScreenGuard {
     private final BrowserTabControl tabs;
     private final SavedLoginProperties properties;
     private final McpBrowserTabDefinitions resources;
+
+
+    /** 입력값은 읽은 그 문서를 일반 화면으로 확인했을 때만 모델에 보낸다. */
+    public boolean allowsFieldValues(McpCaller caller, ScreenRead screen) {
+        String tabId = screen.tabId();
+        return tabId != null && !requests.waiting(caller.user().id(), tabId) && listed(caller, tabId).orElse(false)
+            && pages.allowsFieldValues(caller.user().id(), caller.originExecution().id(), caller.originExecution().treeRootId(), screen);
+    }
 
 
     /**
