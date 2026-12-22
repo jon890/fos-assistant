@@ -44,7 +44,7 @@ public record KnowledgeResult(Outcome outcome, Long memoryId, List<Long> replace
         ARCHIVED,
         /** 같은 내용이 이미 있다. */
         ALREADY_KNOWN,
-        /** 같은 key 의 받아들인 문서가 있다. 번호는 그 문서다. 그 실행이 받지 않는 영역의 문서면 번호는 null 이다. */
+        /** 같은 key 의 받아들인 문서가 있다. 번호는 그 문서다. 그 실행이 받지 않는 영역의 문서거나 보관한 문서면 번호는 null 이다. */
         KEY_EXISTS,
         /** 그 실행이 받지 않는 collection 이거나 문서를 둘 수 없는 collection 이다. */
         COLLECTION_NOT_ALLOWED,

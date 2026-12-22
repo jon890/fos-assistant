@@ -57,7 +57,7 @@ class LoginReads {
     static final int INNER_TEXTS = 40;
     /** 요약 식의 그림 번호 시작이다. 끼워진 화면에서는 이보다 작은 번호의 요소만 받는다. */
     private static final int PICTURES = 100_000;
-    /** 한 화면에서 받는 칸 수 상한이다. 넘으면 로그인 화면으로 보지 않는다. */
+    /** 한 화면에서 받는 칸 수 상한이다. 넘으면 칸을 하나도 받지 않아 로그인 화면으로 보지 않는다. 화면 요약은 그대로 읽는다. */
     static final int MAX_FIELDS = 40;
     private static final Set<String> KINDS = Set.of("username", "password", "code", "text");
 
@@ -271,15 +271,19 @@ class LoginReads {
     /**
      * 판정 식이 돌려준 값을 읽는다. 브라우저 서비스의 {@code login.read} 가 돌려준 문서별 {@code form} 도 같은 모양이다.
      *
+     * <p>칸이 {@link #MAX_FIELDS} 개를 넘는 화면(이력서 편집처럼 칸이 많은 양식)은 칸 없이 돌려준다. 던지면 화면 전체를 읽지 못한 것이 되어 비서의 조작이
+     * 모두 막힌다.
+     *
      * @throws IllegalStateException 최상위 문서가 아니거나 답의 모양이 다르다. 메시지에 페이지 글을 넣지 않는다
      */
     static LoginForm formValue(JsonNode value) {
-        if (!value.isObject() || !value.path("top").asBoolean(false) || !value.path("timeOrigin").isNumber() || !value.path("fields").isArray()
-            || value.path("fields").size() > MAX_FIELDS) {
+        if (!value.isObject() || !value.path("top").asBoolean(false) || !value.path("timeOrigin").isNumber()
+            || !value.path("fields").isArray()) {
             throw new IllegalStateException("login form script answered an unexpected shape");
         }
         List<LoginForm.Field> fields = new ArrayList<>();
-        for (JsonNode row : value.path("fields")) {
+        JsonNode rows = value.path("fields");
+        for (JsonNode row : rows.size() > MAX_FIELDS ? List.<JsonNode>of() : rows) {
             String kind = row.path("kind").asString("");
             if (!KINDS.contains(kind) || !row.path("n").isInt()) {
                 throw new IllegalStateException("login form script answered an unknown field");
