@@ -39,6 +39,12 @@ export const RISK_MODEL = "claude-opus-5-6";
 // GITHUB_TOKEN 으로 단 글의 작성자다. REST 와 GraphQL 이 이름을 다르게 준다.
 const BOT = "github-actions[bot]";
 const BOT_GRAPHQL = "github-actions";
+type Author = { login: string; __typename: string } | null;
+
+/** GraphQL 이름에는 [bot] 이 없어 같은 이름의 사용자 계정과 섞이지 않게 종류도 본다. */
+function isOurBot(author: Author): boolean {
+  return author?.login === BOT_GRAPHQL && author.__typename === "Bot";
+}
 const PROMPT = join(
   dirname(fileURLToPath(import.meta.url)),
   "../../.github/workflows/claude-review-prompt.txt",
@@ -98,7 +104,7 @@ type ThreadNode = {
       databaseId: number;
       url: string;
       body: string;
-      author: { login: string } | null;
+      author: Author;
       authorAssociation: string;
     }[];
   };
@@ -111,7 +117,7 @@ const TRUSTED = ["OWNER", "MEMBER", "COLLABORATOR"];
 export function openThreads(nodes: ThreadNode[], settled: number[]): Thread[] {
   return nodes.flatMap(({ isResolved, path, line, comments }) => {
     const [first, ...replies] = comments.nodes;
-    if (first?.author?.login !== BOT_GRAPHQL) return [];
+    if (!first || !isOurBot(first.author)) return [];
     if (isResolved && settled.includes(first.databaseId)) return [];
     return [
       {
@@ -124,8 +130,7 @@ export function openThreads(nodes: ThreadNode[], settled: number[]): Thread[] {
         replies: replies
           .filter(
             ({ author, authorAssociation }) =>
-              TRUSTED.includes(authorAssociation) ||
-              author?.login === BOT_GRAPHQL,
+              TRUSTED.includes(authorAssociation) || isOurBot(author),
           )
           .map(({ author, body }) => ({
             author: author?.login ?? "알 수 없음",
@@ -176,7 +181,7 @@ function loadThreads(repo: string, number: string, settled: number[]) {
     repository(owner: $owner, name: $name) { pullRequest(number: $number) {
       reviewThreads(first: 50, after: $endCursor) {
         pageInfo { hasNextPage endCursor }
-        nodes { isResolved path line comments(first: 50) { nodes { databaseId url body author { login } authorAssociation } } }
+        nodes { isResolved path line comments(first: 50) { nodes { databaseId url body author { login __typename } authorAssociation } } }
       }
     } }
   }`;

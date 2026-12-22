@@ -72,23 +72,34 @@ test("지난 리뷰 기록은 우리 봇의 가장 최근 것만 믿는다", () 
   );
 });
 
-test("앞 지적은 우리 봇의 스레드만 보고, 닫힌 뒤 확인까지 끝난 것은 뺀다", () => {
-  const comment = (id: number, login: string, authorAssociation: string) => ({
+test("앞 지적은 우리 봇의 스레드만 보고(이름이 같은 사용자는 제외), 닫힌 뒤 확인까지 끝난 것은 뺀다", () => {
+  const comment = (
+    id: number,
+    login: string,
+    authorAssociation: string,
+    __typename = "User",
+  ) => ({
     databaseId: id,
     url: "",
     body: "글",
-    author: { login },
+    author: { login, __typename },
     authorAssociation,
   });
-  const node = (id: number, login: string, isResolved: boolean) => ({
+  const node = (
+    id: number,
+    login: string,
+    isResolved: boolean,
+    type = "Bot",
+  ) => ({
     isResolved,
     path: "a.ts",
     line: 1,
     comments: {
       nodes: [
-        comment(id, login, "NONE"),
+        comment(id, login, "NONE", type),
         comment(90, "owner", "OWNER"),
         comment(91, "stranger", "NONE"),
+        comment(93, "github-actions", "NONE"),
         comment(92, "stranger", "CONTRIBUTOR"),
       ],
     },
@@ -99,6 +110,7 @@ test("앞 지적은 우리 봇의 스레드만 보고, 닫힌 뒤 확인까지 �
       node(2, "github-actions", true),
       node(3, "github-actions", false),
       node(4, "someone", false),
+      node(5, "github-actions", false, "User"),
     ],
     [1, 3],
   );
