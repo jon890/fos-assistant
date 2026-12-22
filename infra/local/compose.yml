@@ -39,7 +39,7 @@ services:
   # 브라우저는 HTTP, Hermes 실행 공간은 전용 Unix 소켓으로 Docker 를 부른다.
   docker-proxy:
     <<: *restart
-    image: node:26.15.0-trixie-slim
+    image: node:26.15.1-trixie-slim
     container_name: ${FOS_LOCAL_PREFIX}docker-proxy
     mem_limit: 192m
     networks: { fos-local: { aliases: [fos-local-docker-proxy] } }
