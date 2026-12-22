@@ -127,18 +127,7 @@ export function request(value: unknown): ScreenRequest {
           (m.framePull !== undefined && !integer(m.framePull, 1)))
       )
         invalid();
-      if (
-        Array.isArray(m.pluginTabs) &&
-        m.pluginTabs.every(
-          (t) =>
-            typeof t?.id === "string" &&
-            /^[a-z0-9]+$/i.test(t.id) &&
-            typeof t.active === "boolean" &&
-            typeof t.guarded === "boolean",
-        )
-      )
-        return m;
-      break;
+      return m;
     case "nextFrame":
       return m;
     case "input":

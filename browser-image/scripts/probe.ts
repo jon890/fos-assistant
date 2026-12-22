@@ -100,7 +100,7 @@ if (frame) {
   result.screencast = null;
 }
 await send("Page.stopScreencast");
-// 사이트의 확인 창이 CDP 중계 쪽에 그대로 보이는지 본다. 서비스가 확인 창을 가로채면 사람과 플러그인이 보지 못한다
+// 확인 창이 Chromium 에 그대로 남는지 본다
 events = [];
 await evaluate("setTimeout(() => alert('probe'), 0), 1");
 const dialog = await waitEvent("Page.javascriptDialogOpening", 5000);
@@ -125,26 +125,21 @@ console.log(JSON.stringify(result));
 socket.close();
 `;
 
-// 허용 주소가 아닌 자리에서 중계와 Chrome 의 loopback 포트, 브라우저 서비스에 닿아 본다. 모두 거절돼야 한다.
+// 기존 중계 포트와 Chromium 은 밖에서 연결할 수 없다. 서비스는 backend 주소에서만 받는다.
 const DENIED = String.raw`
 import net from "node:net";
 const address = process.env.PROBE_ADDRESS, port = Number(process.env.PROBE_PORT);
-let peerAccepted = true;
-try {
-  await fetch("http://" + address + ":" + port + "/json/version", { signal: AbortSignal.timeout(3000) });
-} catch {
-  peerAccepted = false;
+for (const target of [port,port+1]) {
+  const accepted = await new Promise(resolve => {
+    const socket = net.connect({ host: address, port: target, timeout: 2000 });
+    socket.once("connect", () => { socket.destroy(); resolve(true); });
+    socket.once("error", () => resolve(false));
+    socket.once("timeout", () => { socket.destroy(); resolve(false); });
+  });
+  if (accepted) throw new Error("CDP was exposed");
 }
-if (peerAccepted) throw new Error("peer CDP was accepted");
-console.log("peer_cdp: rejected");
-const accepted = await new Promise(resolve => {
-  const socket = net.connect({ host: address, port: port + 1, timeout: 2000 });
-  socket.once("connect", () => { socket.destroy(); resolve(true); });
-  socket.once("error", () => resolve(false));
-  socket.once("timeout", () => { socket.destroy(); resolve(false); });
-});
-if (accepted) throw new Error("loopback CDP was exposed");
-console.log("direct_chrome_cdp: rejected");
+console.log("external_cdp: rejected");
+if (process.env.PROBE_BACKEND) process.exit(0);
 let serviceAccepted = true;
 try {
   await fetch("http://" + address + ":" + (port + 2) + "/v1/ready", { signal: AbortSignal.timeout(3000) });
@@ -255,7 +250,7 @@ try {
 }
 `;
 
-// 중계로 탭 목록을 읽고, 탭을 열고, 합성 쿠키를 읽는다. PROBE_ACTION 이 list, open, cookies 중 하나다.
+// 컨테이너 안에서 탭 목록을 읽고, 탭을 열고, 합성 쿠키를 읽는다. PROBE_ACTION 이 list, open, cookies 중 하나다.
 const TABS = String.raw`
 const address = process.env.PROBE_ADDRESS, port = Number(process.env.PROBE_PORT), action = process.env.PROBE_ACTION;
 const base = "http://" + address + ":" + port;
@@ -496,19 +491,25 @@ function main(): number {
     "-e",
     `PROBE_PORT=${cdpPort}`,
   ];
-  const asBackend = [
-    "run",
-    "--rm",
+  // 합성 검사만 브라우저 안에서 Chromium 을 관찰한다. 서명 요청은 허용한 backend 주소를 거쳐 서비스 포트로만 보낸다.
+  const internal = [
+    "exec",
     "-i",
-    ...QUIET,
-    "--network",
-    network,
-    "--ip",
-    backendAddress,
-    "--entrypoint",
-    "node",
-    ...clientEnv,
+    "-e",
+    "PROBE_ADDRESS=127.0.0.1",
+    "-e",
+    `PROBE_PORT=${cdpPort + 1}`,
   ];
+  const mixed = [
+    "exec",
+    "-i",
+    "-e",
+    `PROBE_ADDRESS=${backendAddress}`,
+    "-e",
+    `PROBE_PORT=${cdpPort}`,
+  ];
+  let backend: string;
+  let identifier: string;
   const limits: string[] = [];
   if (values["shm-mb"]) limits.push("--shm-size", `${values["shm-mb"]}m`);
   if (values["memory-mb"])
@@ -562,7 +563,7 @@ function main(): number {
       if (
         spawnSync(
           "docker",
-          [...asBackend, image, "--input-type=module", "-e", READY],
+          [...internal, identifier, "node", "--input-type=module", "-e", READY],
           { stdio: "ignore" },
         ).status === 0
       )
@@ -592,11 +593,12 @@ function main(): number {
     JSON.parse(
       docker(
         [
-          ...asBackend,
+          ...internal,
           "-e",
           `PROBE_ACTION=${action}`,
           ...extra,
-          image,
+          identifier,
+          "node",
           "--input-type=module",
           "-",
         ],
@@ -613,7 +615,8 @@ function main(): number {
     JSON.parse(
       docker(
         [
-          ...asBackend,
+          "exec",
+          "-i",
           "-e",
           `PROBE_OP=${op}`,
           "-e",
@@ -624,7 +627,8 @@ function main(): number {
           `PROBE_KEY=${key}`,
           "-e",
           `PROBE_BODY=${JSON.stringify(body)}`,
-          image,
+          backend,
+          "node",
           "--input-type=module",
           "-",
         ],
@@ -670,6 +674,33 @@ function main(): number {
 
   docker(["network", "create", "--subnet", subnet, network]);
   try {
+    backend = docker([
+      "run",
+      "-d",
+      ...QUIET,
+      "--network",
+      network,
+      "--ip",
+      backendAddress,
+      "--entrypoint",
+      "node",
+      ...clientEnv,
+      image,
+      "-e",
+      String.raw`
+      const net = require("node:net");
+      const host = process.env.PROBE_ADDRESS;
+      const port = Number(process.env.PROBE_PORT) + 2;
+      net.createServer(client => {
+        if (client.remoteAddress !== host) return client.destroy();
+        const service = net.connect({host,port});
+        client.on("error", () => service.destroy()).on("close", () => service.destroy());
+        service.on("error", () => client.destroy()).on("close", () => client.destroy());
+        client.pipe(service).pipe(client);
+      }).listen(port, "0.0.0.0");
+    `,
+    ]);
+    containers.push(backend);
     // 프로필 디렉터리를 이미지의 browser 사용자에게 준다. UID 는 이미지에 들어 있어 여기서 알 필요가 없다.
     docker([
       "run",
@@ -730,9 +761,9 @@ function main(): number {
       { input: sampler },
     );
 
-    // 1. 열쇠 파일 없이 띄운다. 앞 Control Plane 이 새 이미지를 지금처럼 쓰는 경우다(REQ13).
+    // 1. 열쇠 파일이 없을 때 서비스가 요청을 거절하는지 본다.
     let started = performance.now();
-    let identifier = startBrowser();
+    identifier = startBrowser();
     if (!waitCdp(started))
       throw new Error("CDP did not answer within 30 seconds");
     emit({
@@ -742,12 +773,13 @@ function main(): number {
     const result = JSON.parse(
       docker(
         [
-          ...asBackend,
+          ...internal,
           "-e",
           `PROBE_URLS=${JSON.stringify(values.url)}`,
           "-e",
           `PROBE_SETTLE=${settle}`,
-          image,
+          identifier,
+          "node",
           "--input-type=module",
           "-",
         ],
@@ -764,6 +796,21 @@ function main(): number {
         Math.round(
           ((after.cpu_usec - before.cpu_usec) / (idle * 10 ** 4)) * 10,
         ) / 10,
+    });
+    emit({
+      backend_rejections: docker(
+        [
+          "exec",
+          "-i",
+          "-e",
+          "PROBE_BACKEND=1",
+          backend,
+          "node",
+          "--input-type=module",
+          "-",
+        ],
+        { input: DENIED },
+      ),
     });
     emit({
       rejections: docker(
@@ -806,8 +853,7 @@ function main(): number {
       problems.push("navigator.webdriver is not false");
     if (!result.screenshot_bytes) problems.push("empty screenshot");
     if (!result.screencast) problems.push("no screencast frame");
-    if (!result.dialog_seen)
-      problems.push("dialog was not seen through the relay");
+    if (!result.dialog_seen) problems.push("dialog was not seen in Chromium");
     const keyless = callService(
       "ready",
       "GET",
@@ -934,10 +980,11 @@ function main(): number {
       JSON.parse(
         docker(
           [
-            ...asBackend,
+            ...internal,
             "-e",
             `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
-            image,
+            identifier,
+            "node",
             "--input-type=module",
             "-",
           ],
@@ -1008,6 +1055,15 @@ function main(): number {
         ),
       ),
     );
+    const health = docker([
+      "inspect",
+      "-f",
+      "{{.State.Health.Status}}",
+      identifier,
+    ]);
+    emit({ service_health: health });
+    if (health !== "healthy")
+      problems.push("browser service health check failed");
     const listening = inside(identifier, "listeners");
     const client = readFileSync(
       new URL("../tests/image-client.mjs", import.meta.url),
@@ -1023,14 +1079,15 @@ function main(): number {
     const reading = JSON.parse(
       docker(
         [
-          ...asBackend,
+          ...mixed,
           "-e",
           `PROBE_KEY=${key}`,
           "-e",
           `PROBE_REFERENCE=${reference}`,
           "-e",
           `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
-          image,
+          identifier,
+          "node",
           "--input-type=module",
           "-",
         ],
@@ -1093,12 +1150,13 @@ function main(): number {
       JSON.parse(
         docker(
           [
-            ...asBackend,
+            ...mixed,
             "-e",
             `PROBE_KEY=${key}`,
             "-e",
             `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
-            image,
+            identifier,
+            "node",
             "--input-type=module",
             "-",
           ],
@@ -1117,12 +1175,13 @@ function main(): number {
       JSON.parse(
         docker(
           [
-            ...asBackend,
+            ...mixed,
             "-e",
             `PROBE_KEY=${key}`,
             "-e",
             `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
-            image,
+            identifier,
+            "node",
             "--input-type=module",
             "-",
           ],
@@ -1149,20 +1208,19 @@ function main(): number {
         new URL("../tests/reconnect-image.mjs", import.meta.url),
         "utf8",
       );
-    // 이 검사에서 만든 서비스에만 신호를 보낸다. 중계 손님은 계속 합성 backend 주소를 사용한다.
+    // 이 검사에서 만든 서비스에만 신호를 보낸다. 브라우저는 계속 실행한다.
     const reconnected = JSON.parse(
       docker(
         [
-          ...asBackend,
-          "--pid",
-          "container:" + identifier,
+          ...mixed,
           "-e",
           `PROBE_SERVICE_PID=${killed}`,
           "-e",
           `PROBE_KEY=${key}`,
           "-e",
           `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
-          image,
+          identifier,
+          "node",
           "--input-type=module",
           "-",
         ],
@@ -1312,12 +1370,13 @@ function main(): number {
       JSON.parse(
         docker(
           [
-            ...asBackend,
+            ...mixed,
             "-e",
             `PROBE_KEY=${nextKey}`,
             "-e",
             `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
-            image,
+            identifier,
+            "node",
             "--input-type=module",
             "-",
           ],
@@ -1335,12 +1394,13 @@ function main(): number {
       JSON.parse(
         docker(
           [
-            ...asBackend,
+            ...mixed,
             "-e",
             `PROBE_KEY=${nextKey}`,
             "-e",
             `PROBE_SITE=${new URL("/", siteUrls(1)[0]).href}`,
-            image,
+            identifier,
+            "node",
             "--input-type=module",
             "-",
           ],
