@@ -219,6 +219,33 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
+    @DisplayName("맡긴 구매의 단계를 다 한 뒤 늦게 뜬 확인 창도 멈춘 결과로 답해, 다시 누르지 말라는 안내가 빠지지 않는다")
+    void lateDialogAfterDelegatedStepsIsRefused() {
+        var preparation = mock(PurchasePreparationGrants.class);
+        var acts = mock(BrowserPageActs.class);
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var gate = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), preparation, mock(BrowserTabControl.class), acts, RESOURCES,
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        when(preparation.startedPlan(caller.executionId())).thenReturn(true);
+        var read = new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "담기", "delegatable", true)), false, "S1");
+        var view = PageActScreen.seen(new ScreenRead("T1", read, null, PRODUCT, "1"), List.of());
+        var steps = List.of(PageStep.click("e1"));
+        var log = new PageActLog(new WorkLogContext(7L, null, null, null, caller.executionId()), "browser:mcp:call_1");
+        when(acts.shop(eq(7L), eq(view), anyString(), eq(steps), eq(log), eq(null)))
+            .thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1", null, new PageDialogs(new PageDialog("confirm", "장바구니로 갈까요?"), List.of())));
+
+        var outcome = gate.delegated(caller, view, steps, log);
+
+        assertThat(outcome.body()).containsEntry("status", "dialog_open").containsEntry("done", 1);
+        assertThat(outcome.refused()).as("성공으로 답하면 구매용 다음 행동 안내가 빠진다").isTrue();
+        assertThat(outcome.nextTab()).isEqualTo("T1");
+    }
+
+
+    @Test
     @DisplayName("맡긴 구매를 하다 확인 창이 뜨면 다시 누르지 말고 사람이 고르게 하라는 결과이고, 두 번 읽는 동안 닫은 알림창의 글도 잃지 않는다")
     void purchaseCarriesDialogs() {
         var tabs = mock(BrowserTabControl.class);

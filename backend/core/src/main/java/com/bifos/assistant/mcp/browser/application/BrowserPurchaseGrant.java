@@ -259,7 +259,9 @@ public class BrowserPurchaseGrant {
             synchronized (this) {
                 assigned.replace(caller.executionId(), bound, bound.move(next));
             }
-            return new PurchaseActOutcome(result.status() != PageActStatus.DONE, outcome(result).orElseThrow().body(), next);
+            // 단계를 다 했어도 늦게 뜬 확인 창에 막혔으면 멈춘 결과다. 성공으로 답하면 다시 누르지 말라는 안내가 빠진다
+            var outcome = outcome(result).orElseThrow();
+            return new PurchaseActOutcome(outcome.refused(), outcome.body(), next);
         }
         return outcome(result).orElseThrow();
     }
