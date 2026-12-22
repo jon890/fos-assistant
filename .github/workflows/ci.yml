@@ -271,6 +271,29 @@ jobs:
       BACKEND_TASKS: "-PtestShard=2/2"
     steps: *backend-steps
 
+  backend-login-icon-image:
+    name: backend-login-icon-image
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version-file: .tool-versions
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 로그인 파비콘을 실제 서버 이미지에서 변환
+        run: |
+          docker buildx build --load --build-context repo=. -t fos-login-icon-check -f backend/Dockerfile backend
+          node scripts/dev/check-login-icon-image.ts --image fos-login-icon-check
+
   # Control Plane 을 한 번만 빌드해 shard 에 나눠 준다. shard 마다 Gradle 이 의존성을 받으면 Maven Central 이 429 로 막는다.
   browser-backend:
     name: browser-backend
@@ -972,7 +995,7 @@ jobs:
   # ci-required.ts 의 works 와 같고 scripts/ci/ci-paths.test.ts 가 맞춰 본다.
   required-backend:
     name: backend
-    needs: [changes, backend-unit-core, backend-unit-connector, backend-unit-chat, backend-unit-rest, backend-mysql-1, backend-mysql-2]
+    needs: [changes, backend-unit-core, backend-unit-connector, backend-unit-chat, backend-unit-rest, backend-mysql-1, backend-mysql-2, backend-login-icon-image]
     if: ${{ !cancelled() && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
