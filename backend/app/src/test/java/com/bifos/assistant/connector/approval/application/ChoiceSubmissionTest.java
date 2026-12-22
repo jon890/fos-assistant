@@ -611,6 +611,21 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("마지막 선택 대기 중 브라우저가 꺼져도 승인 뒤 새 회차의 주문서를 배정하고 같은 조건으로 제출한다")
+    void bindsRestartedBrowserAfterApproval() {
+        assertThat(candidates.report(caller, preview(id, 1))).contains("조건을 카드에");
+        assertThat(grants.bind(caller, "old-tab", now, "old-order", true)).isEmpty();
+        clock.advance(Duration.ofMinutes(11));
+        var card = onlyCard().lastChoice().conditions().cards().getFirst();
+        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, card.id()), ChoiceIntent.BUY);
+
+        now = clock.instant();
+        assertThat(click(order("컵", 0, 18900, false), false)).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
     @DisplayName("배정 탭에서 직접 열린 자식만 이어받고 이전 탭과 다른 브라우저 회차를 거절한다")
     void followsOneChild() {
         choose(0);
