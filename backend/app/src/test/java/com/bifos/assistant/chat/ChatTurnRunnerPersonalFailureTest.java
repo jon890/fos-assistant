@@ -121,6 +121,8 @@ class ChatTurnRunnerPersonalFailureTest {
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', textBlock = """
         한도와 재설정 시각 | Claude plan limit reached: a plan window has reached the 95% extra_usage_reserve_percent. The plan limit resets at 2100-01-01T00:00:00Z. | Claude 구독 한도를 다 썼어요. 1월 1일 09:00 뒤에 다시 쓸 수 있어요.
+        괄호 안의 재설정 시각 | Claude plan limit reached (resets at 2100-01-01T00:00:00Z): a plan window has reached the 95% extra_usage_reserve_percent, so the request was not sent. | Claude 구독 한도를 다 썼어요. 1월 1일 09:00 뒤에 다시 쓸 수 있어요.
+        HTTP 번호 없이 온 로그인 없음 | Claude Code isn't signed in where Hermes runs it. Sign in with `claude auth login`, then send your message again. | Claude 구독 토큰이 끝났거나 맞지 않아요. 설정의 AI 구독에서 다시 넣어 주세요.
         세션 한도 | rate-limited every one of 3 attempts. Provider said: HTTP 429: Native API error: You've hit your session limit | Claude 구독 한도를 다 썼어요. 한도가 다시 채워진 뒤에 써 주세요.
         결제 | Billing or credits exhausted: HTTP 402: Native API error: Your credit balance is too low | Claude 결제 상태를 확인해 주세요.
         인증 | rejected your sign-in. Provider said: HTTP 401: Claude Code is installed but has no usable login | Claude 구독 토큰이 끝났거나 맞지 않아요. 설정의 AI 구독에서 다시 넣어 주세요.

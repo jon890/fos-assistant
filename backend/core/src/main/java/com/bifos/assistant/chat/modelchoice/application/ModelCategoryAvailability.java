@@ -14,6 +14,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -69,6 +70,20 @@ public class ModelCategoryAvailability {
         return authenticated(agent, declaration.get().hermesProvider())
             ? CategoryUse.USABLE
             : CategoryUse.NOT_AUTHENTICATED;
+    }
+
+
+    /** 그 사용자의 그 범주 토큰이 거절됐거나 만료됐는가. {@link #judge} 는 그런 토큰도 쓸 수 있다고 보므로 사람 없는 실행이 따로 본다. */
+    public boolean rejectedOrExpired(CurrentUser user, String category) {
+        PersonalCredentials reader = credentials.getIfAvailable();
+        if (reader == null) {
+            return false;
+        }
+        OptionalInt lifetimeDays = declaration(category)
+            .map(ModelProviderDeclaration::credential)
+            .map(credential -> OptionalInt.of(credential.lifetimeDays()))
+            .orElse(OptionalInt.empty());
+        return reader.rejectedOrExpired(user.id(), category, lifetimeDays);
     }
 
 

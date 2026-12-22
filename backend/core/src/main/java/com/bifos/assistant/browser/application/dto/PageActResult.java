@@ -1,12 +1,37 @@
 package com.bifos.assistant.browser.application.dto;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+
 /**
  * 화면 묶음 조작의 결과와 한 단계 수다. 화면 글, 요소 이름, 넣은 글은 담지 않는다.
  *
  * @param done 끝낸 단계 수
  * @param tabId 조작이 본 창의 번호. 화면을 읽지 못하고 끝났으면 null 이다
+ * @param dialogs 조작하는 동안 만난 창. 글은 사이트가 쓴 것이다
  */
-public record PageActResult(PageActStatus status, int done, String tabId, String openedTabId) {
+public record PageActResult(PageActStatus status, int done, String tabId, String openedTabId, PageDialogs dialogs) {
+
+    public PageActResult(PageActStatus status, int done, String tabId, String openedTabId) {
+        this(status, done, tabId, openedTabId, PageDialogs.NONE);
+    }
+
+
+    public PageActResult with(PageDialogs met) {
+        return new PageActResult(status, done, tabId, openedTabId, met);
+    }
+
+
+    /** 사이트의 확인 창이 남아 멈췄는가. 사람이 가져갔거나 사람에게 넘긴 결과는 그 까닭이 먼저라 아니다. */
+    public boolean stoppedByDialog() {
+        return dialogs.open() != null && status != PageActStatus.HANDED_OFF && status != PageActStatus.TAKEN_OVER;
+    }
+
+
+    /** 비서에게 알릴 창이다. 사람이 가져간 화면의 남은 창은 그 사람이 답하므로 닫은 글만 알린다. */
+    public PageDialogs toldDialogs() {
+        return status == PageActStatus.TAKEN_OVER ? dialogs.closedOnly() : dialogs;
+    }
+
 
     public PageActResult(PageActStatus status, int done, String tabId) {
         this(status, done, tabId, null);

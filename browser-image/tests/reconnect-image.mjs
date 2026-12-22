@@ -213,7 +213,12 @@ try {
   else assert.equal(remote.code, "timeout");
   assert.ok(remoteMs < 200);
   const blocked = await call("screen.read", rules, "tool", 650);
-  assert.deepEqual(blocked, { ok: false, code: "timeout", kind: "timeout" });
+  // 다시 뜬 서비스가 이미 열린 창을 시작 프로세스에서 받는다. 글을 전하지 못하는 요청이라 종류만 온다.
+  // Playwright 재연결이 창 때문에 끝나지 않았으면 마감에 시간 초과로 끝난다.
+  if (blocked.code === "dialog_open")
+    assert.deepEqual(blocked.dialog, { kind: "confirm", message: "" });
+  else
+    assert.deepEqual(blocked, { ok: false, code: "timeout", kind: "timeout" });
   const resumed = await openRemote();
   await resumed.wait("dialog", (e) => e.open && e.message === "probe-dialog");
   assert.equal(
