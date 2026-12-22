@@ -52,6 +52,14 @@ document.addEventListener("click", (event) => {
 const EXCLUDED: [string, string][] = [
   ["목록을 여는 표시가 없다", `<a href="#" aria-expanded="false">대상</a>`],
   ["펼침 값이 없다", `<a href="#" aria-haspopup="listbox">대상</a>`],
+  [
+    "도움말처럼 목록이 아닌 것을 여는 표시",
+    `<button type="button" aria-haspopup="true" aria-expanded="false">대상</button>`,
+  ],
+  [
+    "여는 것의 종류가 없는 상세정보 펼쳐보기",
+    `<a href="#" role="button" aria-expanded="false">대상</a>`,
+  ],
   ["이름이 비었다", `<a ${TOGGLE} id="empty"><i>　</i></a>`],
   [
     "펼침 값이 참거짓이 아니다",
@@ -195,8 +203,8 @@ test(
     };
 
     /** 지금 화면을 읽고, 이름이 label 인 요소 가운데 ordinal 번째를 Control Plane 과 같은 모양의 대상으로 만든다. */
-    async function read(label: string, ordinal: number) {
-      await open();
+    async function read(label: string, ordinal: number, reload = true) {
+      if (reload) await open();
       const value = (await driver.read()) as {
         url: string;
         document: string;
@@ -291,6 +299,26 @@ test(
           assert.equal((await act(request(seen))).done, 1);
           assert.deepEqual(await clicked(), [place]);
         }
+      },
+    );
+
+    await t.test(
+      "옵션이 여러 단계일 때 위의 선택1을 연 뒤에도 아래의 닫힌 선택1을 누른다",
+      async () => {
+        const stages = (place: string) =>
+          `<section id="${place}">${[1, 2, 3]
+            .map((n) => `<div><div><a ${TOGGLE}>선택${n}</a></div></div>`)
+            .join("")}</section>`;
+        await open(`${stages("top")}<p>상품 설명</p>${stages("bottom")}`);
+        assert.equal(
+          (await act(request(await read("선택1", 0, false)))).done,
+          1,
+        );
+        const seen = await read("선택1", 1, false);
+        assert.equal(seen.target.expanded, "false");
+        await lateAds(page);
+        assert.equal((await act(request(seen))).done, 1);
+        assert.deepEqual(await clicked(), ["top", "bottom"]);
       },
     );
 
