@@ -384,10 +384,14 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       name,
     );
   });
+  const submitSelector = keySelector + ",a[href],a[onclick]";
+  const PAY_NAME =
+    /^(?:[\d,.]+원)?(?:결제하기|결제확정|주문확정|주문제출|결제|paynow|placeorder|confirmpayment)$/i;
   // 상품 그림 목록처럼 이름 없는 단추가 한 줄뿐인 덩어리는 키패드에서 뺀다. 확실하지 않으면 빼지 않는다.
   // 여기서 보는 신호는 예외를 거둘 때만 쓰고 authentication_required 의 기준은 넓히지 않는다
+  const MAX_LINE_KEYS = 200;
   const exemptLineKeys = () => {
-    // 짧은 이름에 숫자가 있으면 숫자 키로 본다. 상품 이름처럼 긴 글의 숫자는 보지 않는다
+    // "1", "숫자 1", "1번" 처럼 숫자 하나가 핵심인 이름이면 숫자 키로 본다. "50% 특가", "1+1" 은 아니다
     const numbered = (key) =>
       [
         key.innerText,
@@ -407,7 +411,9 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         ),
       ].some((value) => {
         const name = (value || "").normalize("NFKC").replace(/\s/g, "");
-        return name.length <= 8 && /\d/.test(name);
+        return /^(?:숫자|번호|키|digit|number|key)?\d(?:번)?(?:키|버튼|단추)?$/i.test(
+          name,
+        );
       });
     const boxes = new Map(
       keys.map((key) => [key, key.getBoundingClientRect()]),
@@ -460,18 +466,32 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       });
       return stacked ? null : { main, area };
     };
+    // 자리 비교는 단추 수의 제곱으로 늘어난다. 많으면 보지 않고 막는다
+    if (keys.length > MAX_LINE_KEYS) return;
+    // 구매를 맡긴 탭에 결제 단추가 보이면 그 화면의 키는 결제 인증일 수 있다
+    if (
+      purchaseAssigned &&
+      Array.from(document.querySelectorAll(submitSelector)).some(
+        (el) =>
+          visible(el) &&
+          PAY_NAME.test(labelOf(el, kindOf(el)).replace(/\s/g, "")),
+      )
+    )
+      return;
     const lines = [];
     for (const group of keyGroups.values()) {
       const line = lineOf(group);
       if (line) lines.push({ group, ...line });
     }
     if (!lines.length) return;
-    // 화면 글 전체에서는 비밀번호나 인증번호를 넣으라는 안내만 본다. 결제라는 낱말만으로는 막지 않는다
+    // 화면 글 전체에서는 비밀번호나 인증번호를 넣으라는 안내만 본다. 결제라는 낱말만으로는 막지 않는다. 줄바꿈은 빈칸으로 본다
     const GUIDE =
-      /(?:결제|간편|거래|계좌|이체|보안|금융)\s*(?:비밀\s*번호|암호)|(?:비밀\s*번호|인증\s*(?:번호|코드)|\bPIN\b|\bOTP\b|password|passcode|verification code).{0,20}(?:입력|눌러|눌러서)|enter.{0,20}(?:\bPIN\b|password|passcode)|(?:앱|간편\s*인증).{0,16}승인/i;
+      /(?:결제|간편|거래|계좌|이체|보안|금융)\s*(?:비밀\s*번호|암호(?!화))|(?:비밀\s*번호|핀\s*번호|인증\s*(?:번호|코드)|\bPIN\b|\bOTP\b|password|passcode|verification code).{0,20}(?:입력|눌러)|(?:비밀\s*번호|핀\s*번호|\bPIN(?:\s*번호)?)\s*\d{1,2}\s*자리|enter.{0,20}(?:\bPIN\b|password|passcode)|(?:앱|간편\s*인증).{0,16}승인/i;
+    // 안내 낱말만 따로 한 줄에 있는 것이다. 문장 속의 낱말은 보지 않는다
+    const TITLE_LINE = /^\s*(?:인증\s*번호|인증\s*코드|핀\s*번호)\s*[:*]?\s*$/m;
     // 키 바로 둘레의 짧은 글에서는 낱말만 있어도 막는다
     const NEAR =
-      /비밀\s*번호|암호|인증\s*(?:번호|코드)|\bPIN\b|\bOTP\b|password|passcode|verification code/i;
+      /비밀\s*번호|핀\s*번호|암호(?!화)|인증\s*(?:번호|코드)|\bPIN\b|\bOTP\b|password|passcode|verification code/i;
     const nameOf = (el) =>
       [
         el.getAttribute("aria-label"),
@@ -500,6 +520,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
           return;
         if (el.matches("dialog,[role=dialog],[role=alertdialog]"))
           texts.push(nameOf(el));
+        if (el.matches("[role=textbox]") && NEAR.test(nameOf(el))) return;
         if ((tag === "iframe" || tag === "frame") && visible(el)) {
           const outer = frame || el.getBoundingClientRect();
           let inner = null;
@@ -508,12 +529,32 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
           } catch {
             inner = null;
           }
+          // 입력 칸이 들어갈 수 없을 만큼 작은 화면(추적용 1px)은 보지 않는다
+          const size = el.getBoundingClientRect();
           if (inner) roots.push({ root: inner, frame: outer });
-          else foreign.push(outer);
+          else if (size.width >= 40 && size.height >= 20) foreign.push(outer);
         }
       }
-      if (texts.some((text) => GUIDE.test(text || ""))) return;
+      if (
+        texts.some(
+          (text) =>
+            GUIDE.test((text || "").replace(/\s+/g, " ")) ||
+            TITLE_LINE.test(text || ""),
+        )
+      )
+        return;
     }
+    const near = new Map();
+    const guides = (node) => {
+      if (!near.has(node)) {
+        const text = node.innerText || "";
+        near.set(
+          node,
+          NEAR.test(nameOf(node) + " " + (text.length <= 200 ? text : "")),
+        );
+      }
+      return near.get(node);
+    };
     for (const { group, main, area } of lines) {
       // 안을 볼 수 없는 다른 출처의 화면이 키 근처에 있으면 빼지 않는다
       const framed = foreign.some(
@@ -528,11 +569,8 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
           let node = key, depth = 0;
           node && node !== document.body && depth < 6;
           node = node.parentElement, depth++
-        ) {
-          const text = node.innerText || "";
-          if (NEAR.test(nameOf(node) + " " + (text.length <= 200 ? text : "")))
-            return true;
-        }
+        )
+          if (guides(node)) return true;
         return false;
       });
       if (!framed && !guided) for (const key of group) keypad.delete(key);
@@ -540,7 +578,6 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   };
   if (!hasSecret && !authenticationSignal && !paymentArea && !transferArea)
     exemptLineKeys();
-  const submitSelector = keySelector + ",a[href],a[onclick]";
   // 결제나 이체 화면의 확정 단추다. 이름과 단추의 구조를 함께 본다
   const submitLike = (el) => {
     if (!visible(el)) return false;
@@ -554,11 +591,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       ) ||
       (action !== name && action === "보내기") ||
       (transferArea && /^(?:보내기|확인|확인하기|예|confirm)$/i.test(action));
-    const payment =
-      !purchaseAssigned &&
-      /^(?:[\d,.]+원)?(?:결제하기|결제확정|주문확정|주문제출|결제|paynow|placeorder|confirmpayment)$/i.test(
-        name,
-      );
+    const payment = !purchaseAssigned && PAY_NAME.test(name);
     return (
       (transfer || payment) &&
       (paymentArea ||
