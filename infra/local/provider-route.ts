@@ -639,7 +639,19 @@ export async function syncRoute(
 
   // 토큰을 먼저 넣고 모델을 바꾼다. 거꾸로 하면 그 사이의 실행이 토큰 없이 Claude 로 간다
   const source = sourceToken(paths.sourceHome);
-  if (share || usesSubscription(states) || source === undefined)
+  if (share || usesSubscription(states) || source === undefined) {
+    // 평가 토큰으로 부르기만 해도 Control Plane 이 사용자를 만든다. 준비보다 먼저 만들어지면 기본 비서 없이 남아 평가가
+    // 시작되지 않는다(2026-12-22 새 슬롯 실측). 그래서 평가 사용자가 있을 때만 부른다
+    const prepared = await request(
+      auth,
+      "GET",
+      "/admin/quality/evaluation-user",
+    );
+    const evaluationExists =
+      prepared.ok &&
+      !((await prepared.json()) as { missing: string[] }).missing.includes(
+        "USER",
+      );
     await shareSubscription(
       source,
       (state.shared ??= {}),
@@ -649,12 +661,15 @@ export async function syncRoute(
         ...(paths.hermesHome === paths.sourceHome
           ? []
           : [{ name: "관리자", token: admin }]),
-        { name: "평가 사용자", token: evaluation },
+        ...(evaluationExists
+          ? [{ name: "평가 사용자", token: evaluation }]
+          : []),
       ],
       request,
       judge,
       save,
     );
+  }
   routeConfigs(paths.hermesHome, state, states, save, writeConfigs);
 
   const empty =

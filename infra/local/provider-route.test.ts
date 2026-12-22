@@ -175,6 +175,8 @@ function slot(t: TestContext, profiles: string[]) {
       string | null
     >,
     subscriptionPuts: 0,
+    /** 요청을 보낸 계정들이다. */
+    callers: new Set<string>(),
     /** 참이면 토큰을 넣은 뒤 응답하지 않는다. */
     loseAnswer: false,
     /** Hermes 모델 목록에 없는 모델이다. 이 모델이 든 단계표는 400 으로 거절한다. */
@@ -210,6 +212,7 @@ function slot(t: TestContext, profiles: string[]) {
     route: string,
     body?: unknown,
   ) => {
+    server.callers.add(who);
     if (route.startsWith("/ai-subscriptions")) {
       if (!(who in server.subscriptions))
         return new Response(null, { status: 401 });
@@ -233,6 +236,10 @@ function slot(t: TestContext, profiles: string[]) {
       if (server.loseAnswer) throw new Error("응답 없음");
       return Response.json({});
     }
+    if (route === "/admin/quality/evaluation-user")
+      return Response.json({
+        missing: "evaluation" in server.subscriptions ? [] : ["USER"],
+      });
     if (method === "GET") {
       const answer = Response.json(server.table);
       server.onRead?.();
@@ -504,6 +511,10 @@ test("기본 슬롯에서는 사용자가 넣은 관리자 토큰을 건드리�
   delete s.server.subscriptions.evaluation;
   await s.sync();
   assert.equal(s.server.subscriptionPuts, 0);
+  assert.ok(
+    !s.server.callers.has("evaluation"),
+    "없는 평가 사용자의 토큰으로 부르면 기본 비서 없는 사용자가 생긴다",
+  );
   s.server.subscriptions.evaluation = null;
   await s.sync();
   assert.deepEqual(s.server.subscriptions, { admin: null, evaluation: TOKEN });
