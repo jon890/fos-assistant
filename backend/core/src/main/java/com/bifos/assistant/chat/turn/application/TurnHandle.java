@@ -26,6 +26,9 @@ public final class TurnHandle {
     final List<TurnRunRef> runs = new CopyOnWriteArrayList<>();
     volatile Long executionId;
     volatile Closeable stream;
+    /** 제출 전 글로 요청한 중지는 단추의 응답 대기가 끝나도 풀지 않는다. handle 잠금 안에서만 읽고 쓴다. */
+    @Getter(AccessLevel.NONE)
+    boolean stopUntilSubmission;
     volatile CompletableFuture<Boolean> firstStop = new CompletableFuture<>();
     volatile CompletableFuture<Void> streamGraceExpired = new CompletableFuture<>();
     volatile ScheduledFuture<?> closeTask;

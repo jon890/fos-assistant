@@ -295,6 +295,16 @@ public class TurnCancellation {
     }
 
 
+    /** 제출과 중지 요청이 엇갈려도 같은 중지 결과를 기다린다. 대기는 잠금 밖에서 한다. */
+    CompletableFuture<Boolean> cancelUntilSubmission(TurnHandle handle) {
+        synchronized (handle) {
+            handle.stopUntilSubmission = true;
+            cancel(handle);
+            return handle.firstStop;
+        }
+    }
+
+
     /** 정상 완료 저장을 끝낸 turn 은 뒤늦은 중지 요청을 성공으로 답하지 않는다. */
     public void markFinished(TurnHandle handle) {
         handle.finished.set(true);
@@ -307,7 +317,18 @@ public class TurnCancellation {
 
 
     /** Hermes 에 중지 요청을 보내지 못하면 turn 을 원래 실행 상태로 되돌린다. */
-    public void resume(TurnHandle handle) {
+    void resume(TurnHandle handle, boolean fromSubmissionWait) {
+        synchronized (handle) {
+            if (handle.stopUntilSubmission && !fromSubmissionWait) {
+                return;
+            }
+            handle.stopUntilSubmission = false;
+            resetStop(handle);
+        }
+    }
+
+
+    private void resetStop(TurnHandle handle) {
         if (!handle.cancelled.compareAndSet(true, false)) {
             return;
         }
