@@ -11,6 +11,7 @@ import { useBackToClose } from "@/components/media/use-back-to-close";
 import { HANDOFF_ENTRY_PARAM } from "@/lib/notification";
 import { useScreenEscape } from "./use-screen-escape";
 import { useSideSlot } from "./use-side-slot";
+import { coverBehind } from "./cover-behind";
 
 /**
  * 「전체 화면」 으로 펼쳐 둔 화면이다. 답이 끝나며 카드가 자리를 옮기면 껍데기가 다시 만들어지므로 부품 밖에 둔다(rule-69).
@@ -65,40 +66,23 @@ export function ScreenStage({
   // 덮는 동안에는 뒤 화면을 막는다.
   useEffect(() => {
     const element = box.current;
-    if (!covers || !element) return;
-    const siblings: { element: HTMLElement; inert: boolean }[] = [];
-    let branch: HTMLElement = element;
-    while (branch.parentElement) {
-      for (const sibling of branch.parentElement.children) {
-        if (sibling !== branch && sibling instanceof HTMLElement) {
-          siblings.push({ element: sibling, inert: sibling.inert });
-          sibling.inert = true;
-        }
-      }
-      branch = branch.parentElement;
-    }
-    return () =>
-      siblings.forEach(({ element: sibling, inert }) => {
-        sibling.inert = inert;
-      });
+    if (covers && element) return coverBehind(element);
   }, [covers]);
 
-  // 열 때 초점을 화면 안으로 옮긴다. 「전체 화면」 을 오갈 때는 안에 있던 초점을 그대로 둔다.
-  // 옆에 선 화면이 다시 만들어질 때 사람이 입력창에 글을 쓰는 중이면 뺏지 않는다. 뺏으면 이어 친 띄어쓰기가 첫 단추를 누른다.
+  // 열 때 초점을 껍데기로 옮긴다. 완료 단추에 두면 이어 친 띄어쓰기나 Enter 가 그 단추를 누른다. 덮지 않는 화면은 사람이 다른 곳
+  // (입력창)을 쓰는 중이면 옮기지 않는다. 답이 끝나 카드가 자리를 옮기면 껍데기가 다시 만들어지기 때문이다.
   useEffect(() => {
     const element = box.current;
-    if (!element || element.contains(document.activeElement)) return;
-    if (!covers && document.activeElement?.matches("input, textarea")) return;
-    element
-      .querySelector<HTMLElement>(
-        "a, button:not(:disabled):not([data-stage-toggle])",
-      )
-      ?.focus();
+    const focused = document.activeElement;
+    if (!element || element.contains(focused)) return;
+    if (!covers && focused !== document.body) return;
+    element.focus();
   }, [covers]);
 
   return createPortal(
     <div
       ref={box}
+      tabIndex={-1}
       data-testid={testId}
       data-screen-stage=""
       data-card-screen=""
@@ -107,7 +91,7 @@ export function ScreenStage({
       aria-modal={covers ? true : undefined}
       aria-label={label}
       className={cn(
-        "fixed inset-0 z-50 flex flex-col bg-background px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]",
+        "fixed inset-0 z-50 flex flex-col bg-background outline-none px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]",
         !expanded &&
           "lg:left-auto lg:w-(--screen-side-width) lg:border-l lg:border-border",
       )}

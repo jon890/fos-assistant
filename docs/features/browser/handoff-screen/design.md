@@ -26,7 +26,7 @@
 | 자리 | 책임 |
 | --- | --- |
 | `web/src/components/browser/browser-screen.tsx` | 원격 화면 그리기와 입력. 무대 모드(`bar` 가 있을 때)에서 도구 줄, "전체 화면", 스크롤 단추, 위 띠, Esc 로 묻기를 빼고, 얇은 줄에 쓸 상태를 `bar(ctx)` 로 넘긴다. 도구 줄을 쓰는 꼴은 2번에서 `/browser` 와 함께 지운다 |
-| `web/src/components/browser/screen-stage.tsx`(새) | 진입점 셋이 함께 쓰는 껍데기. 휴대폰은 전체 화면 덮기, 뒤 화면 막기, 초점, 키보드가 올라온 높이, 뒤로 가기의 이력 칸과 그 정리. 데스크톱은 창 오른쪽과 "전체 화면". Esc 는 두 폭 모두 |
+| `web/src/components/browser/screen-stage.tsx`(새) | 진입점 셋이 함께 쓰는 껍데기. 휴대폰은 전체 화면 덮기, 뒤 화면 막기(`cover-behind.ts`), 초점, 키보드가 올라온 높이, 뒤로 가기의 이력 칸과 그 정리. 데스크톱은 창 오른쪽과 "전체 화면". Esc 는 두 폭 모두 |
 | `web/src/components/browser/screen-bar.tsx`(새) | 얇은 줄의 꼴. 한 줄(두 줄까지), 그 위 "비서의 안내"(4번), 그 아래 작은 글(4번), 그림 단추 둘(휴대폰), 글자 단추 둘, "직접 하시겠어요?" 확인 줄 |
 | `web/src/components/browser/use-screen-escape.ts`(새) | 열린 화면의 쌓임과 Esc. DECISION37 이 바뀌면 고칠 곳은 이 파일 하나다 |
 | `web/src/lib/handoff-stage.ts`(새) | 순수 함수. `stageLine`(정해 둔 글, "화면이 바뀌었어요" 글), `stageActions`(진입점마다 두 단추의 이름과 뜻). DECISION35 와 REQ11 의 글이 바뀌면 고칠 곳은 이 파일 하나다 |
@@ -92,7 +92,7 @@ type ScreenBarContext = {
 
 ### 휴대폰 전체 화면과 키보드
 
-`ScreenStage` 는 지금 `HandoffScreen` 의 전체 화면 처리(뒤 화면 `inert`, 첫 단추 초점, `role="dialog"`)를 옮겨 셋이 함께 쓴다. 지금 `browser-card.tsx` 와 `LoginScreen` 의 `fixed inset-0 ... lg:static` 꼴도 이리로 합친다.
+`ScreenStage` 는 지금 `HandoffScreen` 의 전체 화면 처리(뒤 화면 `inert`, 초점, `role="dialog"`)를 옮겨 셋이 함께 쓴다. 지금 `browser-card.tsx` 와 `LoginScreen` 의 `fixed inset-0 ... lg:static` 꼴도 이리로 합친다.
 아이폰은 키보드가 올라와도 `fixed inset-0` 이 줄지 않는다. 그래서 `ScreenStage` 의 덮개에 `data-screen-stage` 를 달고 `globals.css` 에 `html[data-keyboard="open"] [data-screen-stage]` 의 `top` 과 `height` 를 지금 `useKeyboardViewport` 가 두는 `--keyboard-viewport-top`, `--keyboard-viewport-height` 로 둔다. 숨은 글자 칸은 그 훅의 `EDITABLE` 에 들어 키보드 판정이 지금 코드로 된다. 덮개가 줄면 그림 칸이 줄고, 지금 `useScreenStream` 의 `ResizeObserver`(300ms 뒤)가 `resizeFor` 로 원격 크기를 보낸다(DECISION23). 얇은 줄은 덮개 맨 아래라 키보드 위에 남는다.
 덮개는 지금 표시 `data-card-screen` 도 그대로 단다. `globals.css` 의 `body:has([data-card-screen]) [data-tab-bar]` 가 덮는 동안 탭 바를 숨겨, 키보드가 올라온 상태에서도 탭 바가 덮개 위로 나오지 않는다. `hidesTabBar` 는 2번에서 `/browser` 를 뺀다.
 

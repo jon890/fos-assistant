@@ -1,5 +1,11 @@
 import { expect, test } from "./fixtures.ts";
 import { FRAME, fakeScreen, type Input } from "./fake-screen.ts";
+import {
+  HANDOFF as LOGIN_HANDOFF,
+  ID,
+  STATE,
+  TAB,
+} from "./login-card-fixture.ts";
 import type {
   Locator,
   Page,
@@ -280,4 +286,82 @@ test("화면 옆에서 글을 쓰는 중에 카드가 자리를 옮겨도 초점
   await expect(page.getByTestId("pending-assistant")).toHaveCount(0);
   await expect(page.getByTestId("handoff-screen")).toBeVisible();
   await expect(input).toBeFocused();
+  await expect(input).toHaveValue("다음 말");
+});
+
+test("화면을 열면 초점이 「다 했어요」 에 가지 않아 이어 친 띄어쓰기가 넘기기를 닫지 않는다 @both", async ({
+  page,
+}) => {
+  await fakeScreen(page);
+  const closes: string[] = [];
+  await page.route("**/handoffs/*/close", (route: Route) => {
+    closes.push(route.request().url());
+    return route.fulfill({ json: { result: "CONTINUE" } });
+  });
+  await openSavedConversation(page);
+  const screen = await openScreen(page);
+  await expect(
+    screen.getByRole("button", { name: "다 했어요" }),
+  ).not.toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(page.getByTestId("handoff-card")).toBeVisible();
+  expect(closes).toEqual([]);
+});
+
+test("덮은 화면 위에 늦게 도착한 로그인 화면이 열렸다 닫혀도 대화가 막힌 채 남지 않는다 @both", async ({
+  page,
+}) => {
+  await fakeScreen(page);
+  const created = await page.request.post("/api/chat", {
+    data: { text: `겹친 화면 ${Date.now()}`, agentCode: "browser" },
+  });
+  const { conversationId, executionId } = (await created.json()) as {
+    conversationId: string;
+    executionId: number;
+  };
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route: Route) =>
+      route.fulfill({
+        json: [
+          { ...LOGIN_HANDOFF, originExecutionId: executionId },
+          { ...HANDOFF, originExecutionId: executionId },
+        ],
+      }),
+  );
+  await page.route(`**/handoffs/${ID}/login`, (route: Route) =>
+    route.fulfill({ json: { ...STATE, step: "UNKNOWN", fields: [] } }),
+  );
+  const asked = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<void>();
+  await page.route(`**/handoffs/${ID}/login/screen`, async (route: Route) => {
+    asked.resolve();
+    await answer.promise;
+    await route.fulfill({
+      json: {
+        site: "",
+        siteName: "",
+        step: "UNKNOWN",
+        fields: [],
+        notice: null,
+        tab: TAB,
+      },
+    });
+  });
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("login-card");
+  await card.getByRole("button", { name: "로그인하기" }).click();
+  await card.getByRole("button", { name: "화면 열기" }).click();
+  await asked.promise;
+  await openScreen(page);
+  answer.resolve();
+  const late = page.getByTestId("login-card-screen");
+  await expect(late).toBeVisible();
+  await expect(page.getByTestId("handoff-screen")).toHaveCount(0);
+  await late.getByRole("button", { name: "그만할래요" }).click();
+  await expect(late).toHaveCount(0);
+  await expect(page.locator("[inert] textarea")).toHaveCount(0);
+  const input = page.getByRole("textbox", { name: "메시지" });
+  await input.fill("다시 쓸 수 있다");
+  await expect(input).toHaveValue("다시 쓸 수 있다");
 });
