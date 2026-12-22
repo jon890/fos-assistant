@@ -478,6 +478,28 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("비서 제안 실행은 브라우저 화면을 열고 읽을 수 있고, 로그인 카드를 부탁하는 browser_login_needed 는 거절한다")
+    void suggestRunReadsBrowserButRefusesLoginCard() throws Exception {
+        browsers.create(dad.id());
+        control.setUser(current(dad), true);
+        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.TASK_SUGGEST, true, Instant.now());
+        check.attachRoot(run.id(), root);
+        ProactiveCheck saved = checks.save(check);
+        try {
+            JsonNode opened = call("browser_page_open", url("https://www.example.com/"));
+            assertThat(isError(opened)).as(text(opened)).isFalse();
+            cdp.pageRead = FREE;
+            JsonNode read = call("browser_page_read", json.createObjectNode());
+            assertThat(isError(read)).as(text(read)).isFalse();
+            JsonNode login = call("browser_login_needed", json.createObjectNode());
+            assertThat(isError(login)).as(text(login)).isTrue();
+            assertThat(actions.findAll()).isEmpty();
+        } finally {
+            checks.delete(saved);
+        }
+    }
+
+    @Test
     @DisplayName("쓰기가 아닌 누르기는 카드 없이 하고, 링크는 누르지 않고 그 주소로 탭만 옮기며, 결과와 도구 줄에 사이트 이름만 남긴다")
     void clicksFreeElementsWithoutCard() throws Exception {
         turnOn(dad);
