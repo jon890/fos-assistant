@@ -341,8 +341,8 @@ class AgentRunnerConnectorContextTest {
 
 
     @Test
-    @DisplayName("예약 작업이 연 맡김은 단계가 있든 없든 공용 범주로 해석한다")
-    void unattendedRunsResolveShared() {
+    @DisplayName("예약 작업이 연 맡김은 단계가 있든 없든 사용자 기본 범주를 보는 자동 해석을 쓴다")
+    void unattendedRunsResolveAutomatic() {
         runWith(null, ModelTier.HIGH, false);
         runWith(null, null, true);
 

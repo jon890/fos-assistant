@@ -381,7 +381,7 @@ public class ModelTierService {
 
     /**
      * 사용자 기본 범주로 돌 값이다. 판단 실행과 같이 그 범주를 지금 쓸 수 있고 단계 칸이 채워져 있을 때만 준다. 기본 범주가 없거나
-     * 토큰이 거절됐으면(다시 넣기 전까지 늘 실패한다) 비어 있다. 단계는 {@code tier}, 사용자 기본 단계, 그룹 기본 단계 차례다.
+     * 토큰이 거절됐거나 만료됐으면(다시 넣기 전까지 늘 실패한다) 비어 있다. 단계는 {@code tier}, 사용자 기본 단계, 그룹 기본 단계 차례다.
      */
     private Optional<ResolvedModelTier> ownDefault(CurrentUser user, Agent agent, ModelTier tier) {
         CategoryChoice own = userDefaultOf(user);
@@ -391,7 +391,7 @@ public class ModelTierService {
         ModelSetting setting = settings.read(user.groupId());
         ModelTier selected = tier != null ? tier : withGroupDefault(user, own).tier();
         if (availability.judge(user, agent, setting, own.category()) != CategoryUse.USABLE
-            || availability.rejected(user, own.category())
+            || availability.rejectedOrExpired(user, own.category())
             || selected != null && setting.personal().get(own.category()).tiers().get(selected.ordinal()).isEmpty()) {
             return Optional.empty();
         }

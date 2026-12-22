@@ -46,6 +46,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -270,15 +271,15 @@ class AiSubscriptionTest {
     @DisplayName("거절됨 토큰은 쓸 수 있는 항목이면서 거절됨으로 읽히고, 다시 넣으면 거절됨이 풀린다")
     void readsRejectedCredential() throws Exception {
         assertThat(save(TOKEN).getStatus()).isEqualTo(200);
-        assertThat(personalCredentials.rejected(userId, PROVIDER)).isFalse();
+        assertThat(personalCredentials.rejectedOrExpired(userId, PROVIDER, OptionalInt.empty())).isFalse();
 
         String revision = store.read(userId).find(PROVIDER).orElseThrow().revision();
         store.markRejected(userId, PROVIDER, revision, "거절", NoticeBody.sentence("거절됐어요.", "거절됐어."));
 
-        assertThat(personalCredentials.rejected(userId, PROVIDER)).isTrue();
+        assertThat(personalCredentials.rejectedOrExpired(userId, PROVIDER, OptionalInt.empty())).isTrue();
         assertThat(personalCredentials.usable(userId, PROVIDER)).isTrue();
         assertThat(save(TOKEN + "2").getStatus()).isEqualTo(200);
-        assertThat(personalCredentials.rejected(userId, PROVIDER)).isFalse();
+        assertThat(personalCredentials.rejectedOrExpired(userId, PROVIDER, OptionalInt.empty())).isFalse();
     }
 
 

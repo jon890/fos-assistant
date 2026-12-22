@@ -438,7 +438,7 @@ class ModelCategoryResolutionTest {
     void rejectedTokenFallsBackToShared() {
         use(CategoryUse.USABLE);
         userDefault(PERSONAL, ModelTier.PRO);
-        when(availability.rejected(any(), eq(PERSONAL))).thenReturn(true);
+        when(availability.rejectedOrExpired(any(), eq(PERSONAL))).thenReturn(true);
 
         assertThat(service.resolveAutomatic(USER, null, agent, null).category()).isNull();
         assertThat(service.ownerDetachedChoice(USER, agent).category()).isNull();
