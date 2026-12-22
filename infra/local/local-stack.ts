@@ -497,6 +497,9 @@ function installConnectors(image: string): Record<string, { root: string }> {
       recursive: true,
     });
     rmSync(staging, { recursive: true, force: true });
+    // 실행 공간은 플러그인 하위 폴더를 하나씩 붙여 지워진 옛 폴더를 계속 본다. 내려 두면 Hermes 가 다음 사용 때 다시 만든다.
+    // 작업 파일과 집은 데이터 자리에 붙인 것이라 남는다
+    removeSandboxContainers();
     writeFileSync(marker, image);
   }
   const roots: Record<string, { root: string }> = {};
@@ -1576,6 +1579,13 @@ function removeBrowsers(): void {
 
 /** 실행 공간은 Compose 밖에서 만들므로 슬롯 라벨로 정리한다. */
 function removeSandboxes(): void {
+  removeSandboxContainers();
+  if (tryRun("docker", ["network", "inspect", SANDBOX_NETWORK]))
+    sh("docker", ["network", "rm", SANDBOX_NETWORK]);
+}
+
+/** 이 슬롯의 실행 공간 컨테이너만 지운다. */
+function removeSandboxContainers(): void {
   const containers = sh("docker", [
     "ps",
     "-aq",
@@ -1585,8 +1595,6 @@ function removeSandboxes(): void {
     .split("\n")
     .filter(Boolean);
   if (containers.length > 0) sh("docker", ["rm", "-f", ...containers]);
-  if (tryRun("docker", ["network", "inspect", SANDBOX_NETWORK]))
-    sh("docker", ["network", "rm", SANDBOX_NETWORK]);
 }
 
 /**
