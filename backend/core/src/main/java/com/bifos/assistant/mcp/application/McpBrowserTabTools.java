@@ -821,7 +821,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return ownedSites.refusalFor(caller, ex.connectorId());
             }
             if (accountCheck && "page_unreachable".equals(ex.code())) {
-                return actPlan.readFailure(PageReadStatus.PAGE_UNREACHABLE);
+                return actPlan.readFailure(PageReadStatus.PAGE_UNREACHABLE, ex.dialogs());
             }
             return actPlan.navigationFailure(caller, url.strip(), ex, root != null);
         } catch (ApiException ex) {

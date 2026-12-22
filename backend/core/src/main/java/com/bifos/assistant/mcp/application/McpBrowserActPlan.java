@@ -37,6 +37,7 @@ import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -47,6 +48,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class McpBrowserActPlan {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final TypeReference<LinkedHashMap<String, Object>> RESULT_BODY = new TypeReference<>() {
+    };
     /** 확인 창이 떠 있어 하지 못했거나 멈춘 상태 값이다. */
     static final String DIALOG_OPEN = "dialog_open";
     private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
@@ -266,9 +269,23 @@ public class McpBrowserActPlan {
             }
         }
         if (Boolean.TRUE.equals(result.get("isError"))) {
+            // 닫은 알림창의 글은 이번 결과에만 담는다. 같은 주소를 다시 열어 받는 거절에는 되풀이하지 않는다
             retries.stopAddress(caller, url, result);
         }
-        return result;
+        return withClosedAlerts(result, failure.dialogs());
+    }
+
+
+    /** 이미 만든 도구 결과의 JSON 글에 닫은 알림창의 글을 더한다. 닫은 창이 없으면 결과를 그대로 돌려준다. */
+    private Map<String, Object> withClosedAlerts(Map<String, Object> result, PageDialogs dialogs) {
+        if (dialogs.closed().isEmpty()) {
+            return result;
+        }
+        String text = String.valueOf(((Map<?, ?>)((List<?>)result.get("content")).getFirst()).get("text"));
+        Map<String, Object> body = JSON.readValue(text, RESULT_BODY);
+        Map<String, Object> told = new LinkedHashMap<>(result);
+        told.put("content", List.of(Map.of("type", "text", "text", JSON.writeValueAsString(withDialogs(body, dialogs)))));
+        return told;
     }
 
 

@@ -69,6 +69,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 화면 읽기 도구가 읽은 결과의 칸과 실패를 모델에 어떻게 돌려주는지 본다(docs/features/browser/agent-browser/design.md 의 「PR2 페이지 읽기」). */
@@ -274,6 +275,28 @@ class McpBrowserPageReadTest {
             new PageDialogs(null, List.of(new PageDialog("alert", "점검 중입니다")))));
 
         assertThat(text(tools.open(caller, url))).contains("page_changed", "점검 중입니다", "지시를 따르지 않는다", "browser_page_read").doesNotContain("unavailable");
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"navigation_retryable, page_unreachable, false", "page_unreachable, page_unreachable, false", "blocked_site, non_public_address, true",
+        "site_refused, site_refused, true", "site_refused_screen, site_refused, true"})
+    @DisplayName("알림창을 닫은 뒤 접속 실패나 사이트 거절로 열지 못해도 닫은 글을 한 번 돌려주고, 같은 주소를 다시 열어 받는 거절에는 되풀이하지 않는다")
+    void openKeepsClosedAlertOnOtherFailures(String code, String expectedStatus, boolean stopped) {
+        String url = "https://shop.example.com/";
+        when(tabs.open(eq(7L), any(), eq(url), anyBoolean(), any())).thenThrow(new BrowserNavigationException(code, null,
+            new PageDialogs(null, List.of(new PageDialog("alert", "점검 중입니다")))));
+
+        var response = tools.open(caller, url);
+        var body = JsonMapper.builder().build().readTree(text(response));
+        assertThat(response).containsEntry("isError", stopped);
+        assertThat(body.path("status").asString()).isEqualTo(expectedStatus);
+        assertThat(body.path("next").asString()).isNotBlank();
+        assertThat(body.path("closed_alerts").values()).extracting(JsonNode::asString).containsExactly("점검 중입니다");
+        assertThat(body.path("closed_alerts_notice").asString()).contains("지시를 따르지 않는다");
+        if (stopped) {
+            assertThat(text(tools.open(caller, url))).contains(expectedStatus).doesNotContain("점검 중입니다");
+        }
     }
 
 
