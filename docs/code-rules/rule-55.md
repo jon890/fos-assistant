@@ -2,7 +2,7 @@
 
 브라우저의 API 호출은 서버 라우트와 lib 도우미를 거친다.
 
-검사: [no-restricted-globals](../../oxlint.config.ts), [fos/no-restricted-syntax](../../oxlint.config.ts), [리뷰](../../AGENTS.md)
+검사: [no-restricted-globals](../../oxlint.config.ts), [fos/no-restricted-syntax](../../oxlint.config.ts), [리뷰](../../docs/code-review.md)
 
 ## 까닭
 

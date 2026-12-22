@@ -128,7 +128,7 @@ public class McpKnowledgeTools {
         // 번호로 고치기는 사용자 프로필 칸과만 본다(사용자 프로필 설계 「기억 저장 기준의 변경(PR1)」)
         if (!caller.organizing()) {
             Optional<Map<String, Object>> similar = memoryId == null && replaces.isEmpty()
-                ? similarTopics.refuse(caller, caller.memoryAccess(memories::accessOf), strippedTitle, strippedSummary, strippedContent)
+                ? similarTopics.refuse(caller, caller.memoryAccess(memories::accessOf), documentKey, strippedTitle, strippedSummary, strippedContent)
                 : memoryId != null ? similarTopics.refuseProfileField(caller, strippedTitle, strippedSummary, strippedContent) : Optional.empty();
             if (similar.isPresent()) {
                 return similar.get();

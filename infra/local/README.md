@@ -197,7 +197,7 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
 
 - Claude 구독(사용자마다): 맥에서 `claude setup-token` 으로 로컬용 토큰을 새로 만들어 기본 슬롯 web 설정의 "AI 구독" 에 넣는다. 한 번도 정하지 않은 Claude 범주는 감시가 켠다. Control Plane 이 그 사용자의 비공개 에이전트 profile 에 넣는다([Claude 구독](../../docs/features/admin/claude-subscription/README.md)).
 
-### 한도에 걸리면 다른 provider 로 바꾼다
+### 한도에 걸리거나 쉬게 하면 다른 provider 로 바꾼다
 
 **이 전환은 로컬 슬롯에만 있다.** 운영 제품은 한도에 걸려도 다른 과금 경로로 넘어가지 않는다([Claude 구독](../../docs/features/admin/claude-subscription/README.md)). Control Plane 과 Hermes 묶음은 이 전환을 모른다.
 
@@ -207,6 +207,7 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
 | --- | --- |
 | 쓰던 provider 가 한도에 걸림 | 로그인이 있고 한도가 남은 다음 provider 로 바꾼다. 차례와 모델은 [`provider-route.ts`](provider-route.ts) 의 `LOCAL_PROVIDERS` 가 갖는다 |
 | 한도가 풀림 | 바꾸기 전 모델로 되돌린다. 그 사이 사람이 고친 값은 두고, 이 전환이 쓴 값만 되돌린다 |
+| 사람이 쉬게 함 | 한도가 남아 있어도 다음 provider 로 바꾼다(아래 "공용 계정 쉬게 하기") |
 | 쓸 수 있는 provider 가 없음 | 아무것도 바꾸지 않고 어느 `login` 을 돌려야 하는지 알린다 |
 
 | 모델을 부르는 길 | 모델을 정하는 곳 | 전환 |
@@ -216,14 +217,32 @@ Google 칸은 비어도 뜬다. 그때는 로컬 web 의 Google 로그인만 꺼
 | `local-regress.ts --provider` 로 고정한 실행 | 명령 인자 | 바꾸지 않는다. 그 provider 를 쓸 수 없으면 돌기 전에 멈춘다 |
 | Claude 를 고른 대화 | 그 사용자의 구독 | 바꾸지 않는다 |
 
+#### 공용 계정 쉬게 하기
+
+공용 계정의 한도를 다른 용도로 남기려면 그 provider 를 쉬게 한다. 비서 확인을 Codex 없이 Claude 로 돌릴 때 쓴다(사용자 결정 2026-12-22).
+
+```bash
+node infra/local/local-stack.ts rest codex grok    # 둘 다 쉬게 해 Claude 구독으로 돈다
+node infra/local/local-stack.ts rest codex         # Codex 만 쉬게 해 Grok 으로 간다
+node infra/local/local-stack.ts resume codex grok  # 다시 쓴다
+```
+
+- 설정은 모든 슬롯이 함께 읽는다(`~/.local/share/fos-assistant/local-stack-rest.json`). `status` 가 쉬는 provider 와 쉬게 한 시각을 보인다.
+- 떠 있는 슬롯은 감시의 다음 주기에 바뀐다. `rest`, `resume` 은 슬롯마다 언제 바뀌는지 알린다.
+- **감시는 그 슬롯을 `up` 한 체크아웃의 코드로 돈다.** 이 설정이 없던 코드의 감시는 설정을 읽지 않고 Codex 를 계속 쓴다. `rest` 와 `status` 가 알려 주며, 이 설정이 든 체크아웃에서 그 슬롯을 `up` 해야 한다. 옛 체크아웃의 `up` 이나 회귀 실행은 옛 감시를 다시 띄운다.
+- 갈 곳이 없으면(쉬게 했고 Claude 토큰도 없음) 쉬게 한 provider 로 되돌리지 않고 안내를 남긴다. 단계표와 설정은 바꿀 곳이 없어 Codex 그대로라 화면에서 보낸 대화는 Codex 를 부를 수 있다. 그래서 `up` 은 스택을 띄운 뒤 실패로 끝나고 회귀 실행은 돌기 전에 멈춘다. 기본 슬롯 web 의 "AI 구독" 에 토큰을 넣으면 풀린다.
+- 쉬게 함을 단계표와 설정에 맞추지 못했을 때도 `up` 과 회귀 실행이 멈춘다. 까닭은 데이터 자리의 `logs/provider-route.log` 를 본다.
+- **쉬게 해도 Codex 를 부를 수 있는 길이 남는다.** 그룹 공개 에이전트처럼 토큰을 받지 못하는 에이전트는 Claude 로 바꾸지 않으므로, profile 설정의 `model` 절(Codex)로 돈다. Codex 만 쉬게 했고 Grok 이 쓸 수 있으면 Grok 으로 간다. Codex 를 전혀 쓰지 않아야 하는 확인은 비공개 에이전트로 한다.
+- 판정 전용 profile 은 토큰을 받아 Claude 로 돈다. 감시가 돌기 전에 새로 만든 판정 profile 은 다음 주기에 토큰을 받는다.
+
 #### Claude 구독 토큰을 나눠 쓰는 예외
 
-공용 계정이 모두 막히고 사용자가 기본 슬롯에 넣은 Claude 토큰이 있으면, 로컬의 판단 실행과 품질 평가도 그 구독으로 돈다(사용자 결정 2026-12-20). 기본 모델은 Sonnet 5.5 다.
+공용 계정이 모두 막히거나 쉬고 있고 사용자가 기본 슬롯에 넣은 Claude 토큰이 있으면, 로컬의 판단 실행과 품질 평가도 그 구독으로 돈다(사용자 결정 2026-12-20). 기본 모델은 Sonnet 5.5 다.
 제품은 개인 구독을 본인 대화에만 쓰고 공용 모델에서 뺀다. 그대로 두면 Codex 한도 동안 로컬 실제 검증의 대부분인 판단과 평가가 멈추고, Google 로그인이 안 되는 다른 슬롯에는 토큰을 넣을 화면도 없다. 그래서 이 맥의 로컬 슬롯 안에서만 예외로 한다.
 
-- 감시가 기본 슬롯의 `local-admin` profile 에서 토큰을 읽어, 각 슬롯의 관리자와 평가 사용자에게는 "AI 구독" API 로, 주인이 없는 판정 전용 profile 에는 대시보드 plugin 경로로 넣는다. 갱신 토큰이 없는 값이라 나눠 써도 한쪽이 다른 쪽을 끊지 않는다.
-- 공용 단계에는 개인 구독을 저장할 수 없으므로 단계표를 비우고 Hermes 설정의 기본 모델을 Claude 로 바꾼다. 공용 계정이 풀리면 단계, 강도, 기본 모델을 모두 되돌린다.
-- 토큰을 받지 못한 에이전트는 Claude 로 바꾸지 않는다. 제품이 비공개 에이전트에만 토큰을 넣으므로, 그룹 공개 에이전트는 공용 계정이 풀릴 때까지 한도 오류로 실패한다.
+- 감시가 기본 슬롯의 `local-admin` profile 에서 토큰을 읽어, 각 슬롯의 관리자와 평가 사용자에게는 "AI 구독" API 로, 주인이 없는 판정 전용 profile 에는 대시보드 plugin 경로로 넣는다. 평가 사용자는 준비된 뒤에만 넣는다. 먼저 평가용 토큰으로 부르면 기본 비서 없는 사용자가 만들어진다. 갱신 토큰이 없는 값이라 나눠 써도 한쪽이 다른 쪽을 끊지 않는다.
+- 공용 단계에는 개인 구독을 저장할 수 없으므로 단계표를 비우고 Hermes 설정의 기본 모델을 Claude 로 바꾼다. 공용 계정이 풀리거나 `resume` 하면 단계, 강도, 기본 모델을 모두 되돌린다.
+- 토큰을 받지 못한 에이전트는 Claude 로 바꾸지 않는다. 제품이 비공개 에이전트에만 토큰을 넣으므로, 그룹 공개 에이전트는 공용 계정이 풀릴 때까지 한도 오류로 실패한다(쉬게 한 때는 위 "공용 계정 쉬게 하기").
 - 토큰 값은 로그, 명령 인자, 상태 파일에 남기지 않는다. 상태 파일에는 값의 해시만 둔다.
 - 기본 슬롯 web 에서 토큰을 지우면 나눠 넣은 것도 다음 주기에 지운다. 기본 슬롯을 `reset-db` 하면 토큰도 지워지므로 다시 넣는다.
 - worker 의 검증과 평가가 사용자의 Claude 한도를 함께 쓴다.
@@ -251,7 +270,7 @@ node scripts/dev/local-regress.ts --provider openai-codex --model <모델 id>   
 node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 없이 도는 시나리오 전체를 돌린다(launchd)
 ```
 
-시나리오는 품질 평가 API(`/api/v1/admin/quality/evals`)로 평가 전용 사용자에게 돌린다. 평가 사용자에게는 사람이 저장한 로그인이 없다. 회귀는 공용 모델 계정(Codex, 한도에 걸리면 Grok), 그것도 막히면 나눠 받은 Claude 구독(위 "모델 계정")이나 `--provider`, `--model` 로 고정한 모델로 돈다.
+시나리오는 품질 평가 API(`/api/v1/admin/quality/evals`)로 평가 전용 사용자에게 돌린다. 평가 사용자에게는 사람이 저장한 로그인이 없다. 회귀는 공용 모델 계정(Codex, 한도에 걸리거나 쉬게 하면 Grok), 그것도 막히면 나눠 받은 Claude 구독(위 "모델 계정")이나 `--provider`, `--model` 로 고정한 모델로 돈다.
 사람 계정 칸(`human` 이 참인 시나리오)은 `--with-human` 일 때 로그인한 관리자 본인 계정으로 돈다. 실행기가 문항의 차례 글을 대화로 보내고, 사람 단계에서 멈춰 사람이 로컬 web 에서 카드와 로그인을 마치기를 기다린 뒤, 본인 대화 판정 API(`/api/v1/admin/quality/self-judge`, 로컬 스택만 켬)로 판정한다. 본인 계정의 대화와 데이터는 지우거나 되돌리지 않는다. 이 칸은 모델 사용량을 결과에 남기지 않는다. 판정 규칙은 [품질 묶음](../../docs/features/admin/agent-quality/design.md) 의 "묶음 파일" 과 "판정" 을 그대로 쓴다.
 결과는 `~/.local/share/fos-assistant/regress/<시각>/` 에 `result.json` 과 `report.md` 로 남는다. 칸마다 가장 최근 결과와 비교해 새로 실패한 칸을 맨 위에 보이고, 칸마다 모델, 모델 호출 수, 도구 호출 수, 입력과 출력 토큰, 걸린 시간을 적는다. 답 본문과 토큰은 남기지 않는다.
 밤 실행에서 새 실패가 나오거나 실행 자체가 돌지 못하면(스택이 꺼짐, `up` 실패) 원래 checkout 의 `.orch/local-regress/` 에 알림 파일을 쓴다.
@@ -278,8 +297,6 @@ node scripts/dev/local-regress.ts schedule install        # 매일 03:00 사람 
 | `note` | 판정이 아직 보지 못하는 것처럼 사람에게 남길 말. 실행기는 읽지 않는다 |
 
 이미 정의한 문항은 `{"bundle":"plan-preview","question":"booking-asks-missing-date"}` 처럼 가리킨다. `bundle` 을 빼면 같은 파일에서 찾는다. 선택한 문항의 로컬 결과 이름을 유지해야 하면 `id` 와 `tag` 를, 로컬에서만 달라지는 판정 칸은 `expect` 에 덮어쓸 값만 준다. `omitActions` 가 참이면 로컬에서 실행할 때 차례의 화면 동작을 뺀다. 예를 들어 작업 폴더 로컬 시나리오는 파일 작성 도구의 성공을 보고, 운영 문항은 작성한 파일을 내 파일로 가져오는 것까지 확인한다.
-
-구매 시나리오는 집맥의 구매 변경이 머지된 뒤 옮긴다. 그때까지 실행기는 `scripts/dev/scenarios/` 의 구매 파일도 읽는다. 남은 구매 문항을 기능 묶음으로 옮기는 변경에서 폴더 읽기도 지운다.
 
 ## 비서 제안 돌려 보기
 
