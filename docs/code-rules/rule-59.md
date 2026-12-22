@@ -2,7 +2,7 @@
 
 web import는 별칭을 쓰되 Node 테스트가 읽는 런타임 모듈은 상대 import를 쓴다.
 
-검사: [no-restricted-imports](../../oxlint.config.ts), [리뷰](../../AGENTS.md)
+검사: [no-restricted-imports](../../oxlint.config.ts), [리뷰](../../docs/code-review.md)
 
 ## 까닭
 
