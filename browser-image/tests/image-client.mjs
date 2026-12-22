@@ -1,4 +1,4 @@
-// 합성 브라우저에만 붙는 중계 손님이다. 서비스 연결과 별도로 열린 창과 확인 창을 관찰한다.
+// 합성 브라우저 컨테이너 안에서만 실행한다. 서비스 연결과 별도로 열린 창과 확인 창을 관찰한다.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
@@ -14,7 +14,7 @@ import { limits } from "/usr/local/lib/browser-service/read-values.ts";
 const port = Number(process.env.PROBE_PORT);
 const addr = process.env.PROBE_ADDRESS;
 const key = authKey(Buffer.from(process.env.PROBE_KEY, "base64"));
-const relay = "http://" + addr + ":" + port;
+const internalCdp = "http://127.0.0.1:" + (port + 1);
 const service = "http://" + addr + ":" + (port + 2);
 // blockedSites 는 앞 단계의 Control Plane 이 아직 보내는 칸이다. 서비스가 읽지 않고 받는지 함께 본다(REQ13).
 const rules = {
@@ -80,7 +80,7 @@ async function median(work, times = 10) {
 }
 
 async function cdp(path) {
-  const ws = new WebSocket("ws://" + addr + ":" + port + path);
+  const ws = new WebSocket("ws://127.0.0.1:" + (port + 1) + path);
   await once(ws, "open", { signal: AbortSignal.timeout(5000) });
   let sequence = 0;
   const pending = new Map();

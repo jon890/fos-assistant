@@ -1,7 +1,7 @@
-// 가상 디스플레이에 Chromium 을 headless 없이 띄우고, loopback CDP 를 브라우저 망으로 연결하며, 브라우저 서비스를 띄운다.
+// 가상 디스플레이에 Chromium 을 headless 없이 띄우고 브라우저 서비스를 띄운다.
 //
-// 세 자식(가상 디스플레이, Chromium, CDP 중계) 가운데 하나가 끝나면 모두 멈춘다.
-// 네 번째 자식인 브라우저 서비스는 이 규칙에서 빼고 따로 다시 띄운다. 10분 안에 3번 죽으면 SERVICE_FAILED 로 끝난다.
+// 가상 디스플레이나 Chromium 이 끝나면 모두 멈춘다.
+// 브라우저 서비스는 이 규칙에서 빼고 따로 다시 띄운다. 10분 안에 3번 죽으면 SERVICE_FAILED 로 끝난다.
 // 서비스의 열쇠 파일은 Chromium 을 띄우기 전에 읽고 지운다. 결정과 근거는 docs/features/browser/browser-service/design.md 가 갖는다.
 // headless 로 되돌리는 설정은 두지 않는다(ADR-20261207 / browser-image-headful).
 // 이미지의 node 가 타입 제거로 바로 실행한다. 그래서 enum 처럼 타입 제거로 지울 수 없는 문법을 쓰지 않는다.
@@ -50,19 +50,17 @@ export const SCREEN_WIDTH = 1920;
 export const SCREEN_HEIGHT = 1080;
 export const WINDOW_SIZE = `${SCREEN_WIDTH},${SCREEN_HEIGHT}`;
 const DISPLAY_TIMEOUT_MS = 10_000;
-// 끌 때 Chromium 이 프로필을 정상 종료로 남길 시간이다. 그 뒤에 중계와 가상 디스플레이를 끈다.
+// 끌 때 Chromium 이 프로필을 정상 종료로 남길 시간이다. 그 뒤에 가상 디스플레이를 끈다.
 // 가상 디스플레이를 먼저 끄면 Chromium 이 X 연결을 잃고 비정상 종료해 「이전 세션 이어서 열기」 가 흔들린다.
 export const CHROMIUM_STOP_MS = 8_000;
 // 렌더러 프로세스 수의 상한이다. 운영 컨테이너는 프로세스(스레드 포함) 수 한도 512 를 받는다(값은 운영 저장소가 갖는다).
 // 2026-12-08 운영에서 한도에 닿았을 때 렌더러 20개가 스레드 407개(하나에 약 20개)를 썼고, 렌더러 밖 Chromium 프로세스가 약 100개를 썼다.
-// 그 100개와 중계, 시작 스크립트, Xvfb 를 빼면 렌더러에 남는 자리는 약 17개다(중계와 시작 스크립트는 node 하나에 스레드 4개로 고정이다).
+// 그 100개와 시작 스크립트, Xvfb 를 빼면 렌더러에 남는 자리는 약 17개다(시작 스크립트는 node 하나에 스레드 4개로 고정이다).
 // 브라우저 서비스도 node 하나이고 같은 인자와 libuv 스레드 하나로 스레드 4개를 쓴다(2026-12-09 이미지 검사에서 측정). 남는 자리가 한 개 줄 뿐이라 상한은 그대로 둔다.
 // 무거운 페이지에서 렌더러 하나의 스레드가 두 배로 느는 것을 감안해 그 절반인 8 로 둔다.
 // 이 값은 느슨한 상한이다. 넘으면 Chromium 이 같은 사이트의 탭끼리만 렌더러를 함께 쓰고, 사이트 격리 때문에 서로 다른 사이트의 탭은
 // 여전히 렌더러를 따로 띄운다. 그래서 다른 사이트 탭이 많으면 8개를 넘을 수 있고, 켤 때 복원된 탭을 닫는 정리와 되살리기 상한이 함께 막는다.
 export const RENDERER_PROCESS_LIMIT = 8;
-// CDP 중계 스크립트의 이미지 안 경로다. Dockerfile 이 이 자리에 둔다.
-const RELAY_SCRIPT = "/usr/local/bin/cdp-relay.ts";
 // 브라우저 서비스의 이미지 안 경로다. Dockerfile 이 service/ 폴더를 이 자리에 둔다.
 const SERVICE_SCRIPT = "/usr/local/lib/browser-service/server.ts";
 // Control Plane 이 켜기 전에 프로필 폴더에 쓰는 열쇠 파일의 자리다.
@@ -635,22 +633,6 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
         env: { ...host.env, DISPLAY: display },
         stdio: ["ignore", "ignore", "ignore"],
       }),
-    ]);
-    // 중계의 오류 출력은 그대로 컨테이너 로그로 둔다. 연결을 닫은 까닭의 종류만 적고 내용은 적지 않는다
-    named.push([
-      "cdp-relay",
-      host.spawn(
-        [
-          process.execPath,
-          ...NODE_FLAGS,
-          RELAY_SCRIPT,
-          "--port",
-          String(port),
-          "--allow",
-          requiredEnv(host.env, "BROWSER_BACKEND_ADDRESS"),
-        ],
-        { stdio: ["ignore", "ignore", "inherit"] },
-      ),
     ]);
     const backend = requiredEnv(host.env, "BROWSER_BACKEND_ADDRESS");
     supervisor = new ServiceSupervisor(

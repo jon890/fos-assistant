@@ -1,7 +1,7 @@
 import { STREAM, type ScreenRequest, type ScreenEvent } from "./protocol.ts";
 import { currentScreen, ScreenCdp } from "./stream-cdp.ts";
 import { TabInputs } from "./stream-input.ts";
-import type { BrowserWindows, PluginTab } from "./windows.ts";
+import type { BrowserWindows } from "./windows.ts";
 import { watchDialogs } from "./dialogs.ts";
 
 export class ScreenSession {
@@ -10,7 +10,7 @@ export class ScreenSession {
   private readonly windows: BrowserWindows;
   private readonly emit: (event: ScreenEvent) => void;
   private readonly fail: () => void;
-  private plugins: PluginTab[] = [];
+  private revision = 0;
   private generation = 0;
   private tab?: {
     id: string;
@@ -40,7 +40,7 @@ export class ScreenSession {
   }
   receive(m: Exclude<ScreenRequest, { type: "close" | "nextFrame" }>) {
     if (m.type === "tabs" || m.type === "open") {
-      this.plugins = m.pluginTabs;
+      this.revision++;
       this.refresh();
       return;
     }
@@ -114,13 +114,13 @@ export class ScreenSession {
       });
   }
   private async poll() {
-    const plugins = this.plugins;
+    const revision = this.revision;
     const signal = AbortSignal.any([
       this.life.signal,
       AbortSignal.timeout(4000),
     ]);
-    const info = await currentScreen(this.port, this.windows, plugins, signal);
-    if (this.life.signal.aborted || this.plugins !== plugins) return;
+    const info = await currentScreen(this.port, this.windows, signal);
+    if (this.life.signal.aborted || this.revision !== revision) return;
     if (!info) {
       this.detach();
       this.again = true;
@@ -135,7 +135,7 @@ export class ScreenSession {
       "ws://127.0.0.1:" + this.port + "/devtools/page/" + info.tabId,
       this.life.signal,
     );
-    if (this.life.signal.aborted || this.plugins !== plugins) {
+    if (this.life.signal.aborted || this.revision !== revision) {
       cdp.close();
       return;
     }
