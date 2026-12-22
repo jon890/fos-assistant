@@ -394,7 +394,7 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
-            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.resultDeliveredAt = null
+            update ConnectorAction a set a.handoff.closedAt = :now, a.handoff.outcome = :outcome, a.resultDeliveredAt = null, a.loginSiteDisplay = null
             where a.id = :id and a.handoff.need is not null and a.handoff.closedAt is null
             """)
     int closeAndRedeliver(@Param("id") Long id, @Param("now") Instant now, @Param("outcome") HandoffOutcome outcome);
@@ -439,11 +439,24 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             update ConnectorAction a
             set a.storedArgsJson = null, a.argsKeyId = null, a.storedResultText = null, a.resultKeyId = null,
                 a.handoff.note = null, a.handoff.noteKeyId = null,
-                a.handoff.guide = null, a.handoff.guideKeyId = null,
+                a.handoff.guide = null, a.handoff.guideKeyId = null, a.loginSiteDisplay = null,
                 a.paymentFlow = null, a.paymentFlowKeyId = null, a.paymentWaitSince = null, a.bodyErasedAt = :now
             where a.id in :ids and a.bodyErasedAt is null
             """)
     int eraseBodiesOf(@Param("ids") Collection<Long> ids, @Param("now") Instant now);
+
+
+    /** 같은 열린 카드에 경쟁하는 요청이 먼저 고른 공개 표시를 덮지 않는다. */
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            update ConnectorAction a set a.loginSiteDisplay = :display
+            where a.id = :id and a.userId = :userId and a.handoff.need = :need and a.handoff.at = :openedAt
+                and a.handoff.closedAt is null and a.bodyErasedAt is null
+                and (a.loginSiteDisplay = :previous or (a.loginSiteDisplay is null and :previous is null))
+            """)
+    int rememberLoginSiteDisplay(@Param("id") Long id, @Param("userId") Long userId, @Param("need") HandoffNeed need,
+        @Param("openedAt") Instant openedAt, @Param("previous") String previous, @Param("display") String display);
+
 
 
     /** 실행과 복구에 필요한 열린 줄의 본문을 남긴다. */

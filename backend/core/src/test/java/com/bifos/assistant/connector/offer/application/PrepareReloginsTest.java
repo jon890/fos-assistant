@@ -9,6 +9,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
+import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -39,7 +41,7 @@ class PrepareReloginsTest {
     private final BrowserLogins logins = mock(BrowserLogins.class);
     private final ConversationNotices conversations = mock(ConversationNotices.class);
     private final SavedLoginAlerts alerts = mock(SavedLoginAlerts.class);
-    private final PrepareRelogins relogins = new PrepareRelogins(relogin, logins, alerts, new ReloginNotices(), conversations);
+    private final PrepareRelogins relogins = new PrepareRelogins(relogin, logins, alerts, new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class))), conversations);
     private final AgentExecution caller = mock(AgentExecution.class);
 
 

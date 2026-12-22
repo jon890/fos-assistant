@@ -180,7 +180,7 @@ class ProviderLoginsTest {
             cdp.pages.stream().map(page -> new BrowserScreenLink.Tab(page.id(), page.url())).toList())));
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), loginHold, service, screens);
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, loginHold, new BrowserUsage(),
-            new BrowserAgentTabs(), new BrowserWorkPages(), reads, service);
+            new BrowserAgentTabs(), new BrowserWorkPages(), reads, service, mock(SiteDisplayRefresh.class));
         driver.timing(Duration.ofMillis(5), Duration.ofMillis(20), Duration.ofMillis(40), Duration.ofSeconds(1));
         LoginScreens elements = new LoginScreens(driver, reads, service, loginHold);
         SavedLoginWorkLogs workLogs = mock(SavedLoginWorkLogs.class);

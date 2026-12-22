@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff.presentation;
 
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
+import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthCardState;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
@@ -84,6 +85,7 @@ public class ConnectorHandoffController {
     private final ConversationAccess conversations;
     private final CurrentUserProvider currentUser;
     private final Clock clock;
+    private final HandoffLoginDisplays loginDisplays;
 
 
     @PostMapping("/internal/hermes/connector-handoff")
@@ -211,7 +213,7 @@ public class ConnectorHandoffController {
     @GetMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login")
     public LoginCardState login(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
         CurrentUser user = currentUser.require();
-        return logins.view(user, conversations.requireOwnId(user, conversationId), handoffId).withoutTab();
+        return loginDisplays.decorate(user.id(), handoffId, logins.view(user, conversations.requireOwnId(user, conversationId), handoffId)).withoutTab();
     }
 
 
@@ -234,7 +236,7 @@ public class ConnectorHandoffController {
             values.wipe();
             throw ex;
         }
-        return logins.submit(user, conversation, handoffId, values).withoutTab();
+        return loginDisplays.decorate(user.id(), handoffId, logins.submit(user, conversation, handoffId, values)).withoutTab();
     }
 
 
@@ -274,7 +276,7 @@ public class ConnectorHandoffController {
     @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen")
     public LoginCardState loginScreen(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
         CurrentUser user = currentUser.require();
-        return logins.screen(user, conversations.requireOwnId(user, conversationId), handoffId).withoutTab();
+        return loginDisplays.decorate(user.id(), handoffId, logins.screen(user, conversations.requireOwnId(user, conversationId), handoffId)).withoutTab();
     }
 
 
@@ -282,7 +284,7 @@ public class ConnectorHandoffController {
     @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/done")
     public LoginCardState loginDone(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
         CurrentUser user = currentUser.require();
-        return logins.done(user, conversations.requireOwnId(user, conversationId), handoffId).withoutTab();
+        return loginDisplays.decorate(user.id(), handoffId, logins.done(user, conversations.requireOwnId(user, conversationId), handoffId)).withoutTab();
     }
 
 
@@ -305,7 +307,7 @@ public class ConnectorHandoffController {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "login action is invalid");
         }
         CurrentUser user = currentUser.require();
-        return logins.action(user, conversations.requireOwnId(user, conversationId), handoffId, request.action()).withoutTab();
+        return loginDisplays.decorate(user.id(), handoffId, logins.action(user, conversations.requireOwnId(user, conversationId), handoffId, request.action())).withoutTab();
     }
 
 
@@ -328,7 +330,7 @@ public class ConnectorHandoffController {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "login method is invalid");
         }
         CurrentUser user = currentUser.require();
-        return logins.method(user, conversations.requireOwnId(user, conversationId), handoffId, request.id()).withoutTab();
+        return loginDisplays.decorate(user.id(), handoffId, logins.method(user, conversations.requireOwnId(user, conversationId), handoffId, request.id())).withoutTab();
     }
 
 
@@ -336,7 +338,7 @@ public class ConnectorHandoffController {
     @PostMapping("/api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry")
     public LoginCardState loginRetry(@PathVariable UUID conversationId, @PathVariable UUID handoffId) {
         CurrentUser user = currentUser.require();
-        return logins.retry(user, conversations.requireOwnId(user, conversationId), handoffId).withoutTab();
+        return loginDisplays.decorate(user.id(), handoffId, logins.retry(user, conversations.requireOwnId(user, conversationId), handoffId)).withoutTab();
     }
 
 

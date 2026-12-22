@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -49,6 +50,7 @@ final class LoginEntry {
     final Long userId;
     final Instant createdAt;
     volatile LoginTab tab;
+    final Map<String, CompletableFuture<?>> siteDisplayReads = new ConcurrentHashMap<>();
     /** 로그인 탭과 팝업이 모두 닫혀 잠금을 놓았는가. 정리가 겹쳐도 한 번만 놓는다. */
     boolean tabClosed;
     String site = "";

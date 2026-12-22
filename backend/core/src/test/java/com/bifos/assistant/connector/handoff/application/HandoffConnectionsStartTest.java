@@ -13,6 +13,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
+import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -62,7 +64,7 @@ class HandoffConnectionsStartTest {
     private final ConversationNotices notices = mock(ConversationNotices.class);
     private final HandoffConnections connections = new HandoffConnections(repository, mock(ConnectorCatalogCache.class),
         mock(ConnectionOAuth.class), mock(ConnectorConnectionRepository.class), service, handoffs, readyFollowUps, relogin, logins,
-        mock(SavedLoginAlerts.class), new ReloginNotices(), notices);
+        mock(SavedLoginAlerts.class), new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class))), notices);
     private final UUID id = UUID.randomUUID();
     private final ConnectorAction action = mock(ConnectorAction.class);
 

@@ -8,6 +8,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
+import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -28,7 +30,7 @@ class HandoffViewSitesTest {
 
     private static final Instant AT = Instant.parse("2026-12-10T01:00:00Z");
     private final BrowserLeftTabs tabs = mock(BrowserLeftTabs.class);
-    private final HandoffViewSites sites = new HandoffViewSites(tabs);
+    private final HandoffViewSites sites = new HandoffViewSites(tabs, new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class)));
 
 
     private static HandoffView view(String connectorId, String tab, Instant at, String siteName) {

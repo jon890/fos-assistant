@@ -1,5 +1,9 @@
 package com.bifos.assistant.browser.login;
 
+import static org.mockito.Mockito.mock;
+
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
+import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
 
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
@@ -293,7 +297,7 @@ class SavedLoginControllerTest {
         signIn(owner);
         MockMvc mvc = mvc(new SavedLogins(
             new SavedLoginProperties(false, false), cipher, repository, clock, new TransactionTemplate(transactions), workLogs,
-            browsers, loginHold, cookies, browserService));
+            browsers, loginHold, cookies, browserService, new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class))));
 
         mvc.perform(get("/api/v1/browser/saved-logins"))
             .andExpect(status().isOk())

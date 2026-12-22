@@ -1,5 +1,7 @@
 package com.bifos.assistant.shared.net;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -30,6 +32,134 @@ public final class LinkPageParts {
         "amp", "&", "quot", "\"", "apos", "'", "lt", "<", "gt", ">", "nbsp", " ");
     /** 받는 사진 형식이다. 첨부 사진과 같고 이미지 서비스가 받는다. */
     public static final List<String> IMAGE_TYPES = List.of("image/png", "image/jpeg", "image/webp", "image/gif");
+
+
+
+    /** 최상위 head의 이름과 링크만 읽는다. 본문, 주석, 실행하거나 숨겨 두는 태그 속의 선언은 쓰지 않는다. */
+    public static SiteHead siteHead(String html) {
+        boolean inHead = false;
+        String name = null;
+        String base = null;
+        var icons = new ArrayList<String>();
+        for (int at = 0; at < html.length();) {
+            int start = html.indexOf('<', at);
+            if (start < 0 || !html.substring(at, start).isBlank()) {
+                break;
+            }
+            if (html.startsWith("<!--", start)) {
+                int close = html.indexOf("-->", start + 4);
+                if (close < 0) {
+                    break;
+                }
+                at = close + 3;
+                continue;
+            }
+            int end = tagEnd(html, start + 1);
+            if (end < 0) {
+                break;
+            }
+            at = end + 1;
+            String tag = html.substring(start + 1, end);
+            int tagNameEnd = 0;
+            while (tagNameEnd < tag.length() && !isTagBoundary(tag.charAt(tagNameEnd))) {
+                tagNameEnd++;
+            }
+            String tagName = tag.substring(0, tagNameEnd).toLowerCase(Locale.ROOT);
+            if (!inHead) {
+                if ("head".equals(tagName)) {
+                    inHead = true;
+                } else if (!"html".equals(tagName) && !"!doctype".equals(tagName)) {
+                    break;
+                }
+                continue;
+            }
+            if ("script".equals(tagName) || "style".equals(tagName) || "title".equals(tagName) || "noscript".equals(tagName)) {
+                int close = rawTextEnd(html, at, tagName);
+                if (close < 0) {
+                    break;
+                }
+                at = close + 1;
+                continue;
+            }
+            Map<String, String> attributes = attributes(tag.substring(tagNameEnd));
+            switch (tagName) {
+                case "meta" -> {
+                    String property = attributes.getOrDefault("property", attributes.getOrDefault("name", ""));
+                    String content = attributes.get("content");
+                    if (name == null && property.equalsIgnoreCase("og:site_name") && content != null && !content.isBlank()) {
+                        name = content.strip();
+                    }
+                }
+                case "base" -> {
+                    if (base == null) {
+                        base = attributes.get("href");
+                    }
+                }
+                case "link" -> {
+                    String rel = attributes.getOrDefault("rel", "").toLowerCase(Locale.ROOT);
+                    String href = attributes.get("href");
+                    if (href != null && List.of(rel.split("\\s+")).contains("icon")) {
+                        icons.add(href);
+                    }
+                }
+                default -> {
+                    return new SiteHead(name, base, List.copyOf(icons));
+                }
+            }
+        }
+        return new SiteHead(name, base, List.copyOf(icons));
+    }
+
+
+    private static int rawTextEnd(String html, int at, String name) {
+        String closing = "</" + name;
+        int start = html.indexOf('<', at);
+        while (start >= 0) {
+            int after = start + closing.length();
+            if (after < html.length() && html.regionMatches(true, start, closing, 0, closing.length())
+                && isTagBoundary(html.charAt(after))) {
+                return tagEnd(html, after);
+            }
+            start = html.indexOf('<', start + 1);
+        }
+        return -1;
+    }
+
+
+    private static int tagEnd(String html, int start) {
+        char quote = 0;
+        int limit = Math.min(html.length(), start + MAX_TAG_CHARS);
+        for (int i = start; i < limit; i++) {
+            char character = html.charAt(i);
+            if (quote != 0) {
+                if (character == quote) {
+                    quote = 0;
+                }
+            } else if (character == '\'' || character == '"') {
+                quote = character;
+            } else if (character == '>') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+
+    private static Map<String, String> attributes(String tag) {
+        Map<String, String> result = new HashMap<>();
+        Matcher attribute = ATTRIBUTE.matcher(tag);
+        while (attribute.find()) {
+            String key = attribute.group(1).toLowerCase(Locale.ROOT);
+            String value = attribute.group(2) != null
+                ? attribute.group(2) : attribute.group(3) != null ? attribute.group(3) : attribute.group(4);
+            result.putIfAbsent(key, decodeEntities(value));
+        }
+        return result;
+    }
+
+
+    public record SiteHead(String name, String base, List<String> icons) {
+    }
 
 
     /** 페이지 글에서 대표 사진 주소의 글을 찾는다. 엔티티는 푼다. 없으면 빈 값이다. */

@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.login;
 
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
+import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -121,7 +123,7 @@ class SavedLoginCookieClearTest {
         }).when(service).clearCookies(any(), any());
         StaticListableBeanFactory services = new StaticListableBeanFactory();
         saved = new SavedLogins(new SavedLoginProperties(true, false), cipher, rows, clock, new TransactionTemplate(transactions),
-            workLogs, browsers, loginHold, new BrowserSiteCookies(service, runtime), services.getBeanProvider(UserBrowserService.class));
+            workLogs, browsers, loginHold, new BrowserSiteCookies(service, runtime), services.getBeanProvider(UserBrowserService.class), new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class)));
         browserService = UserBrowserServiceTestFactory.create(browsers, runtime, mock(BrowserProfileStore.class), endpoint -> true,
             properties, clock, mock(BrowserScreens.class), humans, loginHold, saved);
         services.addBean("userBrowserService", browserService);

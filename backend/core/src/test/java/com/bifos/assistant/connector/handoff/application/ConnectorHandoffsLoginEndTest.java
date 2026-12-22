@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
+import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import static org.mockito.ArgumentMatchers.any;
@@ -52,7 +54,7 @@ class ConnectorHandoffsLoginEndTest {
         mock(ConnectorCatalogCache.class), mock(BrowserLeftTabs.class), mock(ConnectorBrowserKeptTabs.class),
         scheduler, mock(ApplicationEventPublisher.class), Clock.fixed(NOW, ZoneOffset.UTC),
         mock(ConnectorActionRoots.class), logins, simpleAuths, mock(ConnectorActionRepository.class), mock(ConnectorActionBodyOpener.class),
-        mock(PurchasePaymentExecutions.class), mock(ProactiveCheckGuard.class), mock(HandoffOpenings.class));
+        mock(PurchasePaymentExecutions.class), mock(ProactiveCheckGuard.class), mock(HandoffOpenings.class), new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class)));
 
 
     private ConnectorAction action(HandoffNeed need, UUID publicId) {

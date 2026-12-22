@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.application.dto;
 
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 
@@ -28,7 +29,7 @@ public record LoginCardState(
     String site, String siteName, LoginStep step, List<String> fields, String notice, String tab, LoginApproval approval, List<Choice> providers,
     Provider provider, Choice method, String screen, List<CodeRequest> codeRequests, String question, Captcha captcha, Consent consent,
     List<Account> accounts, String working, String siteMessage, String saved, String humanMethod, String humanTitle,
-    List<LoginApproval.Action> choices) {
+    List<LoginApproval.Action> choices, @JsonInclude(JsonInclude.Include.NON_NULL) String faviconDataUri) {
 
 
     public static final String PRIMARY = "primary";
@@ -57,6 +58,24 @@ public record LoginCardState(
     }
 
 
+    /** 사이트 표시를 고르기 전의 카드다. */
+    public LoginCardState(
+        String site, String siteName, LoginStep step, List<String> fields, String notice, String tab, LoginApproval approval, List<Choice> providers,
+        Provider provider, Choice method, String screen, List<CodeRequest> codeRequests, String question, Captcha captcha, Consent consent,
+        List<Account> accounts, String working, String siteMessage, String saved, String humanMethod, String humanTitle,
+        List<LoginApproval.Action> choices) {
+        this(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts,
+            working, siteMessage, saved, humanMethod, humanTitle, choices, null);
+    }
+
+
+    /** 로그인 대상과 간편 로그인 제공자의 공개 표시를 붙인다. */
+    public LoginCardState withDisplay(String name, String icon, Provider shownProvider) {
+        return new LoginCardState(site, name, step, fields, notice, tab, approval, providers, shownProvider, method, screen, codeRequests, question, captcha,
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, icon);
+    }
+
+
     /** 누른 종류, 사이트 문구, 저장 표시가 없는 카드다. */
     public LoginCardState(
         String site, String siteName, LoginStep step, List<String> fields, String notice, String tab, LoginApproval approval, List<Choice> providers,
@@ -70,7 +89,7 @@ public record LoginCardState(
     /** 탭 번호를 비운 카드다. 응답은 이 값으로 낸다. 웹은 탭 번호 없이 지금 화면을 연다(docs/features/browser/browser-single-screen/design.md 의 「원격 화면」). */
     public LoginCardState withoutTab() {
         return new LoginCardState(site, siteName, step, fields, notice, null, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices);
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri);
     }
 
 
@@ -113,77 +132,77 @@ public record LoginCardState(
     /** 간편 로그인 선택지를 더한 카드다. */
     public LoginCardState withProviders(List<Choice> found) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, found, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices);
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri);
     }
 
 
     /** 기억한 간편 로그인을 더한 카드다. 선택지는 비운다. */
     public LoginCardState withMethod(Choice remembered) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, List.of(), provider, remembered, screen, codeRequests, question,
-            captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices);
+            captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri);
     }
 
 
     /** 화면 단추의 무게를 바꾼 카드다. */
     public LoginCardState withScreen(String weight) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, weight, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices);
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri);
     }
 
 
     /** 인증번호 요청 단추, 보안 질문 글, 그림 글자를 더한 카드다. */
     public LoginCardState withSteps(List<CodeRequest> requests, String asked, Captcha picture) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, requests, asked, picture,
-            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices);
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri);
     }
 
 
     /** 동의 안내와 계정 항목을 더한 카드다. */
     public LoginCardState withConsent(Consent shown, List<Account> items) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            shown, items, working, siteMessage, saved, humanMethod, humanTitle, choices);
+            shown, items, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri);
     }
 
 
     /** 사람이 누른 일을 서버가 하는 동안의 접힌 카드다. 칸과 단추가 없다. */
     public LoginCardState asWorking(String kind) {
         return new LoginCardState(site, siteName, LoginStep.WORKING, List.of(), null, tab, null, List.of(), provider, null, SECONDARY, List.of(), null,
-            null, null, List.of(), kind, null, null, null, null, List.of());
+            null, null, List.of(), kind, null, null, null, null, List.of(), faviconDataUri);
     }
 
 
     /** 안내를 바꾼 카드다. */
     public LoginCardState withNotice(String text) {
         return new LoginCardState(site, siteName, step, fields, text, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices);
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices, faviconDataUri);
     }
 
 
     /** 사람이 할 일({@code HUMAN})의 방식을 더한 카드다. 판단이 쓴 자유 글을 넣은 값으로 가린 것이고 카드 제목이 "무엇이 떴는지" 로 쓴다. */
     public LoginCardState withHumanMethod(String way) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, way, humanTitle, choices);
+            consent, accounts, working, siteMessage, saved, way, humanTitle, choices, faviconDataUri);
     }
 
 
     /** 사람이 할 일({@code HUMAN})이 남은 화면의 이름 글을 더한 카드다. 판단이 고른 화면 글을 넣은 값으로 가린 것이다. */
     public LoginCardState withHumanTitle(String name) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, humanMethod, name, choices);
+            consent, accounts, working, siteMessage, saved, humanMethod, name, choices, faviconDataUri);
     }
 
 
     /** 판단이 고른 화면 단추를 사람이 고를 단추로 더한 카드다. 승인 화면 밖의 사람 할 일과 물음에서 쓴다. 누르면 {@code action} 입구로 같은 단추를 누른다. */
     public LoginCardState withChoices(List<LoginApproval.Action> found) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, found);
+            consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, found, faviconDataUri);
     }
 
 
     /** 사이트 문구와 저장 표시를 더한 카드다. */
     public LoginCardState withSite(String message, String savedAs) {
         return new LoginCardState(site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha,
-            consent, accounts, working, message, savedAs, humanMethod, humanTitle, choices);
+            consent, accounts, working, message, savedAs, humanMethod, humanTitle, choices, faviconDataUri);
     }
 
 
@@ -223,6 +242,10 @@ public record LoginCardState(
     }
 
     /** 고른 간편 로그인의 계정 사이트와 그 이름, 고른 단추에서 뗀 이름이다. */
-    public record Provider(String site, String siteName, String name) {
+    public record Provider(String site, String siteName, String name, @JsonInclude(JsonInclude.Include.NON_NULL) String faviconDataUri) {
+
+        public Provider(String site, String siteName, String name) {
+            this(site, siteName, name, null);
+        }
     }
 }

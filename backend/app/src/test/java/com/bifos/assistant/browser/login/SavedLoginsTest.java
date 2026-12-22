@@ -1,8 +1,12 @@
 package com.bifos.assistant.browser.login;
 
+import static org.mockito.Mockito.mock;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
+import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserPurge;
@@ -249,10 +253,10 @@ class SavedLoginsTest {
     void refusesWithoutEncryptionOrSetting() {
         Long owner = user();
         SavedLogins off = new SavedLogins(
-            new SavedLoginProperties(false, false), cipher, repository, clock, new TransactionTemplate(transactions), workLogs, browsers, loginHold, cookies, browserService);
+            new SavedLoginProperties(false, false), cipher, repository, clock, new TransactionTemplate(transactions), workLogs, browsers, loginHold, cookies, browserService, new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class)));
         SavedLogins noKek = new SavedLogins(
             new SavedLoginProperties(true, false), new DisabledCipher(), repository, clock, new TransactionTemplate(transactions), workLogs,
-            browsers, loginHold, cookies, browserService);
+            browsers, loginHold, cookies, browserService, new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class)));
 
         assertThat(off.available()).isFalse();
         assertThat(off.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
@@ -270,7 +274,7 @@ class SavedLoginsTest {
         Long owner = user();
         SavedLogins brokenKey = new SavedLogins(
             new SavedLoginProperties(true, false), new BrokenKeyCipher(), repository, clock, new TransactionTemplate(transactions), workLogs,
-            browsers, loginHold, cookies, browserService);
+            browsers, loginHold, cookies, browserService, new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class)));
         assertThat(brokenKey.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD)))
             .isEqualTo(SaveOutcome.UNAVAILABLE);
         assertThat(repository.findByUserIdOrderBySiteAsc(owner)).isEmpty();
@@ -279,7 +283,7 @@ class SavedLoginsTest {
         savedLogins.save(owner, "wanted.jobs", "id.wanted.jobs", credentials(USERNAME, PASSWORD));
         SavedLogins noKek = new SavedLogins(
             new SavedLoginProperties(true, false), new DisabledCipher(), repository, clock, new TransactionTemplate(transactions), workLogs,
-            browsers, loginHold, cookies, browserService);
+            browsers, loginHold, cookies, browserService, new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class)));
         SavedLoginList list = noKek.list(owner);
         assertThat(list.available()).isFalse();
         assertThat(list.items()).extracting(SavedLoginList.Item::username).containsOnly("");

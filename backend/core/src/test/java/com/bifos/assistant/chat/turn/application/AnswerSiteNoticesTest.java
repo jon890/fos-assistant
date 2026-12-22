@@ -9,6 +9,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
+import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
@@ -31,7 +33,7 @@ class AnswerSiteNoticesTest {
     private final SiteNotices notices = mock(SiteNotices.class);
     private final TaskKnowledgeTrail visits = mock(TaskKnowledgeTrail.class);
     private final ServicePlaybooks playbooks = mock(ServicePlaybooks.class);
-    private final AnswerSiteNotices answerNotices = new AnswerSiteNotices(keptRecords, notices, visits, playbooks);
+    private final AnswerSiteNotices answerNotices = new AnswerSiteNotices(keptRecords, notices, visits, playbooks, new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class)));
 
 
     @Test

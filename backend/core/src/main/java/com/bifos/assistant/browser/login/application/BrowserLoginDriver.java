@@ -26,6 +26,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.bifos.assistant.browser.login.infra.PublicLoginSiteDisplay.Candidate;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,6 +39,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -68,6 +70,7 @@ public class BrowserLoginDriver {
     private final BrowserWorkPages workPages;
     private final LoginReads reads;
     private final BrowserLoginLink service;
+    private final SiteDisplayRefresh siteDisplays;
     /** 닫지 않은 브라우저 확인 창이 떠 있는 로그인 탭이다. 화면 안정 기다림이 그 탭을 더 읽지 않는다. 로그인 탭의 확인 창 받기가 적는다. */
     private final Set<String> dialogTabs = ConcurrentHashMap.newKeySet();
     /** 기다리는 시간이다. 테스트가 줄인다. */
@@ -207,7 +210,7 @@ public class BrowserLoginDriver {
                 loginHost.set(form.host());
                 // 로그인을 시작하는 지금 작업 주소를 정해 둔다. 멈춘 탭의 로그인 주소와 같으면 작업 주소가 아니다
                 String work = workPages.last(userId, stuckTab).filter(page -> !page.equals(url)).orElse(null);
-                return new LoginTab(created, form.host(), releasing(hold, guard), url, stuckTab, work);
+                return new LoginTab(created, form.host(), releasing(hold, guard), url, stuckTab, work, form.anonymousForm(form.host()));
             } catch (RuntimeException ex) {
                 log.warn("login tab open failed cause={}", FailureCause.trace(ex));
                 if (created != null) {
@@ -217,6 +220,38 @@ public class BrowserLoginDriver {
                 return null;
             }
         });
+    }
+
+
+    /** 이미 확인한 로그인 탭에서 공개 표시 후보 읽기를 예약한다. */
+    CompletableFuture<?> refreshSiteDisplay(Long userId, LoginTab tab, String site) {
+        return siteDisplays.start(site, tab.loginHost(), () -> onService(userId, target -> siteDisplay(userId, target, tab, site)));
+    }
+
+
+    private Candidate siteDisplay(Long userId, Target target, LoginTab tab, String site) {
+        if (!"login".equals(reads.purpose(userId, tab.tab(), BrowserScreenLink.LOGIN))) {
+            return null;
+        }
+        JsonNode result = service.call(target, BrowserLoginLink.Action.SITE_DISPLAY,
+            Map.of("tabId", tab.tab(), "purpose", "login", "site", site, "host", tab.loginHost()));
+        List<String> icons = new ArrayList<>();
+        JsonNode values = result.path("iconUrls");
+        if (values.isArray()) {
+            for (JsonNode value : values) {
+                if (value.isString() && value.asString().length() <= 2_048) {
+                    icons.add(value.asString());
+                    if (icons.size() == 3) {
+                        break;
+                    }
+                }
+            }
+        }
+        String name = result.path("siteName").asString(null);
+        if (name != null && name.codePointCount(0, name.length()) > 256) {
+            name = null;
+        }
+        return name == null && icons.isEmpty() ? null : new Candidate(name, icons);
     }
 
 

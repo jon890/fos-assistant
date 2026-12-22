@@ -31,6 +31,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.concurrent.ConcurrentHashMap;
@@ -153,6 +157,7 @@ public class BrowserLogins {
         if (entry.finished) {
             return state;
         }
+        observeSiteDisplay(entry, judged.form(), state);
         boolean offer = entry.provider == null && entry.progress.submitted().isEmpty() && judged.form() != null;
         state = judging.card(entry, entry.judgedTab().tab(), offer ? cards.offer(userId, entry.site, state, judged.form(), false, List.of(),
             entry.methodMissing) : state, false);
@@ -161,6 +166,38 @@ public class BrowserLogins {
         LoginCardState card = judgedEnd(entry, state);
         // 접힌 카드를 뒤 따라가기가 정할 때도 이 길이다. 제출 요청 안의 판단과 같이 한 번만 다시 넣는다
         return unfilled(entry, card);
+    }
+
+
+    private void observeSiteDisplay(LoginEntry entry, LoginForm form, LoginCardState card) {
+        LoginTab tab = entry.judgedTab();
+        if (form == null || !form.anonymousForm(tab.loginHost()) || entry.progress.submitted().isPresent() || entry.screenHeld) {
+            return;
+        }
+        String site = card.provider() == null ? card.site() : card.provider().site();
+        if (site != null && LoginSites.site(tab.loginHost()).filter(site::equals).isPresent()) {
+            entry.siteDisplayReads.computeIfAbsent(site, key -> driver.refreshSiteDisplay(entry.userId, tab, key));
+        }
+    }
+
+
+    /** 첫 카드가 이미 예약한 공개 확인만 로그인 잠금 밖에서 잠깐 기다린다. */
+    public void awaitSiteDisplay(Long userId, UUID key, String site) {
+        LoginEntry entry = entries.get(key);
+        if (entry == null || !Objects.equals(entry.userId, userId)) {
+            return;
+        }
+        CompletableFuture<?> read = entry.siteDisplayReads.get(site);
+        if (read == null) {
+            return;
+        }
+        try {
+            read.get(SiteDisplayRefresh.CARD_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException unavailable) {
+            // 지금 보관한 표시로 카드를 연다.
+        }
     }
 
 

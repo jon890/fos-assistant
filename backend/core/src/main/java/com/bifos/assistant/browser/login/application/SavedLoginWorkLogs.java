@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
 import com.bifos.assistant.browser.login.application.port.LoginWorkLogContexts;
-import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.worklog.application.WorkLogResults;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
@@ -32,6 +31,7 @@ public class SavedLoginWorkLogs {
     private final WorkLogWriter writer;
     private final WorkLogResults results;
     private final LoginWorkLogContexts contexts;
+    private final LoginSiteDisplays displays;
 
 
     /**
@@ -44,7 +44,7 @@ public class SavedLoginWorkLogs {
     public Long opening(Long userId, Long executionId, String site) {
         WorkLogContext context = contexts.of(userId, executionId);
         return writer.record(new WorkLogEntry(context, WorkLogKind.SECRET, site,
-            LoginSites.name(site) + " 의 저장한 로그인을 꺼냈다", KEY_PREFIX + UUID.randomUUID(), null)).id();
+            displays.name(site) + " 의 저장한 로그인을 꺼냈다", KEY_PREFIX + UUID.randomUUID(), null)).id();
     }
 
 

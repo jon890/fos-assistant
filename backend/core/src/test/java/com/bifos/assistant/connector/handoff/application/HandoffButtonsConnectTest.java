@@ -86,7 +86,7 @@ class HandoffButtonsConnectTest {
         when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT));
         when(action.argsJson()).thenReturn(args.json());
         when(action.handoff()).thenReturn(ActionHandoff.open(need, tab, Instant.parse("2026-12-03T00:00:00Z")));
-        when(siteNames.of(action)).thenReturn("Gmail");
+        when(siteNames.of(action)).thenReturn(args.forPlugin() ? "Gmail" : "공개 일정 이름");
         when(repository.findByPublicId(id)).thenReturn(Optional.of(action));
         when(handoffs.closeConnectOnly(action)).thenReturn(true);
         return id;
@@ -101,7 +101,7 @@ class HandoffButtonsConnectTest {
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONNECTED);
 
-        verify(conversations).post(40L, "연결됐어요. 이제 timetreeapp.com 일을 맡겨 주세요.");
+        verify(conversations).post(40L, "연결됐어요. 이제 공개 일정 이름 일을 맡겨 주세요.");
         verify(continuation, never()).resume(any());
         verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.DONE));
     }

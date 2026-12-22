@@ -1,10 +1,11 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.ReloginTry;
-import com.bifos.assistant.browser.login.domain.LoginSites;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -13,7 +14,9 @@ import org.springframework.stereotype.Component;
  * 넣고 값과 주소는 넣지 않는다.
  */
 @Component
+@RequiredArgsConstructor
 public class ReloginNotices {
+    private final LoginSiteDisplays displays;
 
     /**
      * 시도 차례대로 남길 알림 줄이다. 다음 방식으로 넘어간 시도마다 한 줄, 끝났으면 끝 한 줄이다. 끝나지 않고 카드로 간 결과도 넘어간 시도의 줄은 남긴다.
@@ -29,7 +32,7 @@ public class ReloginNotices {
      * 알려 끊기기 전에 로그인한 때다(in-chat-login 설계 「PR10 저장한 로그인 먼저」).
      */
     public List<String> lines(Relogin result, boolean first) {
-        String siteName = LoginSites.name(result.site());
+        String siteName = siteName(result.site());
         List<ReloginTry> tries = result.tries();
         List<String> lines = new ArrayList<>();
         for (int i = 0; i + 1 < tries.size(); i++) {
@@ -44,6 +47,12 @@ public class ReloginNotices {
                 : last.providerName() + " 계정으로 " + siteName + "에 로그인했어요.");
         }
         return lines;
+    }
+
+
+    /** 대화에 남기는 로그인 알림의 공용 사이트 이름이다. */
+    public String siteName(String site) {
+        return displays.name(site);
     }
 
 

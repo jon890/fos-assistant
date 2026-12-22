@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
 import com.bifos.assistant.browser.application.dto.LeftTabUrls;
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
@@ -26,6 +27,7 @@ import org.springframework.stereotype.Component;
 public class HandoffViewSites {
 
     private final BrowserLeftTabs tabs;
+    private final LoginSiteDisplays displays;
 
 
     public List<HandoffView> fill(Long userId, List<HandoffView> views) {
@@ -42,7 +44,7 @@ public class HandoffViewSites {
             return views;
         }
         return views.stream().map(view -> needsTab(view)
-            ? view.withSiteName(urls.get().url(view.tab(), view.createdAt()).flatMap(LoginSites::urlSite).map(LoginSites::name).orElse(null))
+            ? view.withSiteName(urls.get().url(view.tab(), view.createdAt()).flatMap(LoginSites::urlSite).map(displays::name).orElse(null))
             : view).toList();
     }
 

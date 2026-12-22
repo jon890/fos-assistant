@@ -13,6 +13,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
+import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.connector.action.application.ReloginNotices;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
@@ -65,10 +67,10 @@ class CheckoutReloginsTest {
     private final ConversationNotices notices = mock(ConversationNotices.class);
     private final ConnectorApprovalResume resumes = mock(ConnectorApprovalResume.class);
     private final TrackingBackgroundTasks tasks = new TrackingBackgroundTasks();
-    private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices, new ReloginNotices(),
+    private final HandoffRelogins relogins = new HandoffRelogins(actions, handoffs, relogin, logins, alerts, notices, new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class))),
         mock(HandoffLoginContinuation.class), mock(AppUserRepository.class),
         nonSubtask(), tasks, Clock.systemUTC());
-    private final CheckoutRelogins checkout = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, new ReloginNotices(), resumes, tasks, heldBrowser());
+    private final CheckoutRelogins checkout = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class))), resumes, tasks, heldBrowser());
     private ConnectorAction action;
 
 
@@ -167,7 +169,7 @@ class CheckoutReloginsTest {
             return true;
         });
         when(browser.inTurn(eq(OWNER), eq(ACTION), any())).thenReturn(Optional.empty());
-        CheckoutRelogins inTurn = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, new ReloginNotices(), resumes,
+        CheckoutRelogins inTurn = new CheckoutRelogins(actions, handoffs, relogins, relogin, logins, alerts, notices, new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class))), resumes,
             tasks, browser);
         when(relogin.attempt(OWNER, "TAB1", 11L, false)).thenReturn(done());
 

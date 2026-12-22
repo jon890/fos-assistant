@@ -4319,6 +4319,9 @@ components:
           description: 카드 색과 글자 아이콘을 찾을 이름표의 등록 도메인이다. 이름표가 없으면 site와 같다. 입력과 저장에 쓰지 않는다
         siteName:
           type: string
+        faviconDataUri:
+          type: string
+          description: 공개로 확인해 다시 만든 작은 정지 PNG의 data URI다. 확인한 그림이 없으면 필드를 생략한다.
         step:
           type: string
           enum:
@@ -4488,6 +4491,9 @@ components:
           type: string
         siteName:
           type: string
+        faviconDataUri:
+          type: string
+          description: 공개로 확인해 다시 만든 작은 정지 PNG의 data URI다. 확인한 그림이 없으면 필드를 생략한다.
         name:
           type: string
     HandoffCloseRequest:

@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.action.domain;
 
-import com.bifos.assistant.browser.login.domain.LoginSites;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -104,13 +103,7 @@ public record ServiceConnectArgs(String site, boolean then, String connector) {
     }
 
 
-    /** 연결만 부탁한 카드가 끝났을 때 남기는 알림 줄이다(스펙 REQ2). */
-    public static String connectedNotice(String site) {
-        return connectedNoticeOf(LoginSites.name(site));
-    }
-
-
-    /** 보일 이름을 이미 아는 연결(플러그인 이름)의 알림 줄이다. */
+    /** 연결만 부탁한 카드가 끝났을 때 보일 서비스 이름으로 알림 줄을 만든다(스펙 REQ2). */
     public static String connectedNoticeOf(String name) {
         return "연결됐어요. 이제 " + name + " 일을 맡겨 주세요.";
     }

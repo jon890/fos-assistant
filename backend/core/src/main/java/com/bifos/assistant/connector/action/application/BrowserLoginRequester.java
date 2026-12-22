@@ -343,7 +343,7 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
                 siteChanges.loggedIn(user, result.site());
             }
             if (connect != null && !connect.then()) {
-                notice(origin, ServiceConnectArgs.connectedNotice(connect.site()));
+                notice(origin, ServiceConnectArgs.connectedNoticeOf(reloginNotices.siteName(connect.site())));
             }
             relogin.reload(user.id(), tabId);
             return new ConnectRequested(RELOGGED, null);

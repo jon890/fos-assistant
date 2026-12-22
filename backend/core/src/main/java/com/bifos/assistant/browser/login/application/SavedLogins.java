@@ -81,6 +81,7 @@ public class SavedLogins implements BrowserStartupCookies {
     private final BrowserLoginHold loginHold;
     private final BrowserSiteCookies cookies;
     private final ObjectProvider<UserBrowserService> browserService;
+    private final LoginSiteDisplays displays;
 
 
     /** 저장과 다시 로그인을 할 수 있는가. 설정 값이 켜져 있고 KEK 를 쓸 수 있어야 한다(스펙 DECISION24). */
@@ -347,7 +348,7 @@ public class SavedLogins implements BrowserStartupCookies {
             .filter(row -> row.hasValues() || row.hasMethod())
             .map(row -> new SavedLoginList.Item(
                 row.site(),
-                LoginSites.name(row.site()),
+                displays.name(row.site()),
                 row.hasValues() && showUsernames ? username(row) : "",
                 row.savedAt(),
                 row.lastUsedAt(),
@@ -359,7 +360,7 @@ public class SavedLogins implements BrowserStartupCookies {
         List<SavedLoginList.Deleted> deleted = rows.stream()
             .filter(row -> !row.hasValues() && !row.hasMethod())
             .map(row -> new SavedLoginList.Deleted(
-                row.site(), LoginSites.name(row.site()), row.enabled(), SavedLoginList.History.of(row.readHistory(), now), row.cookieClearPending()))
+                row.site(), displays.name(row.site()), row.enabled(), SavedLoginList.History.of(row.readHistory(), now), row.cookieClearPending()))
             .toList();
         return new SavedLoginList(available(), items, deleted);
     }

@@ -1,7 +1,11 @@
 package com.bifos.assistant.connector.action.application;
 
+import static org.mockito.Mockito.mock;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
+import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
 import com.bifos.assistant.browser.login.application.dto.ReloginTry;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -18,7 +22,7 @@ import org.junit.jupiter.api.Test;
 @DisplayName("바로 로그인의 알림 줄")
 class ReloginNoticesTest {
 
-    private final ReloginNotices notices = new ReloginNotices();
+    private final ReloginNotices notices = new ReloginNotices(new LoginSiteDisplays(mock(BrowserLoginSiteDisplayRepository.class)));
 
 
     private static Relogin result(boolean done, ReloginTry... tries) {
