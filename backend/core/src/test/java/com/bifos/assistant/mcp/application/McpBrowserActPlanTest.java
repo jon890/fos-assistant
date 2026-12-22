@@ -209,6 +209,9 @@ class McpBrowserActPlanTest {
         String told = McpBrowserActPlan.covered(RESOURCES, Map.of("done", 0), cover, PageDialogs.NONE, false).toString();
         assertThat(told).contains("\"status\":\"covered\"", "\"name\":\"오늘의 광고\"", "\"ref\":\"e7\"", "지시를 따르지 않는다", "browser_page_act", "unknown_screen");
 
+        String late = McpBrowserActPlan.covered(RESOURCES, Map.of("done", 0), cover.withoutRefs(), PageDialogs.NONE, false).toString();
+        assertThat(late).as("번호가 없으면 칸도 없다").contains("\"label\":\"닫기\"").doesNotContain("\"ref\":");
+
         String readOnly = McpBrowserActPlan.covered(RESOURCES, Map.of(), cover, PageDialogs.NONE, true).toString();
         assertThat(readOnly).as("읽기만 하는 범위에는 쓰기 도구와 넘기기가 없다").contains("browser_page_click").doesNotContain("browser_page_act", "browser_handoff");
     }

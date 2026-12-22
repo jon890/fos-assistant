@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.domain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.net.URI;
 import java.util.List;
 import java.util.Set;
@@ -195,9 +196,15 @@ public interface BrowserScreenLink {
      * @param elements 덮은 요소 위에서 지금 누를 수 있는 단추와 링크. 사람 몫은 없다. 어느 것이 닫기인지는 정하지 않는다
      */
     record Cover(String role, String name, List<CoverElement> elements) {
+
+        /** 번호를 뺀 것이다. 이 번호가 비서가 읽은 화면의 번호와 다를 때 쓴다. */
+        public Cover withoutRefs() {
+            return new Cover(role, name, elements.stream().map(each -> new CoverElement(null, each.kind(), each.label())).toList());
+        }
     }
 
-    /** 덮은 요소 위의 단추나 링크 하나다. 칸의 뜻은 화면 읽기의 요소와 같다. */
+    /** 덮은 요소 위의 단추나 링크 하나다. 칸의 뜻은 화면 읽기의 요소와 같다. 비서가 읽은 화면에 없던 것이면 {@code ref} 가 null 이다. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     record CoverElement(String ref, String kind, String label) {
     }
 

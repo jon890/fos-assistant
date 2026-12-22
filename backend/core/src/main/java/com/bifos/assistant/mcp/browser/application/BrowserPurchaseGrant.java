@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.application.DelegationOutput;
 import java.util.stream.Collectors;
 import tools.jackson.databind.json.JsonMapper;
@@ -137,6 +138,20 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /**
+     * 덮은 요소를 비서에게 줄 모양으로 바꾼다. 도구는 번호를 비서가 마지막으로 읽은 화면의 것으로 해석한다. 그 화면을 읽은 뒤 뜬 팝업은 번호가 밀려 같은 번호가 다른
+     * 단추를 가리키므로, 하나라도 다르면 번호를 모두 빼고 화면을 다시 읽게 한다.
+     */
+    public synchronized Cover shown(McpCaller caller, Cover cover) {
+        Observation seen = reads.get(caller.executionId());
+        boolean same = seen != null && cover.elements().stream().allMatch(each -> {
+            ObservedElement saved = seen.elements().get(each.ref());
+            return saved != null && saved.shown().equals(ObservedElement.shownOf(each.kind(), each.label()));
+        });
+        return same ? cover : cover.withoutRefs();
+    }
+
+
     public boolean attended(McpCaller caller) {
         return preparation.allows(caller.user().id(), caller.executionId(), caller.originExecution().conversationId());
     }
@@ -260,10 +275,10 @@ public class BrowserPurchaseGrant {
                 assigned.replace(caller.executionId(), bound, bound.move(next));
             }
             // 단계를 다 했어도 늦게 뜬 확인 창에 막혔으면 멈춘 결과다. 성공으로 답하면 다시 누르지 말라는 안내가 빠진다
-            var outcome = outcome(result).orElseThrow();
+            var outcome = outcome(caller, result).orElseThrow();
             return new PurchaseActOutcome(outcome.refused(), outcome.body(), next);
         }
-        return outcome(result).orElseThrow();
+        return outcome(caller, result).orElseThrow();
     }
 
 
@@ -280,7 +295,7 @@ public class BrowserPurchaseGrant {
         var result = acts.assigned(caller.user().id(), view, read.screen(refs), steps, log, grant.since());
         String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
         preparation.moved(caller.originExecution(), grant, next);
-        var outcome = outcome(result).orElseThrow();
+        var outcome = outcome(caller, result).orElseThrow();
         return new PurchaseActOutcome(outcome.refused(), outcome.body(), result.done() > 0 && result.status() != PageActStatus.TAKEN_OVER ? next : null);
     }
 
@@ -309,7 +324,7 @@ public class BrowserPurchaseGrant {
             if (result.status() == PageActStatus.SCREEN_CHANGED && result.done() == 0) {
                 notSent = true;
                 if (dialogs.open() != null) {
-                    return outcome(result).orElseThrow();
+                    return outcome(caller, result).orElseThrow();
                 }
                 return new PurchaseActOutcome(true, McpBrowserActPlan.withDialogs(resources, Map.of("status", "purchase_page_changed", "message",
                     "누르기 전에 화면이 바뀌었다. 주문서를 다시 읽고 준비한다."), dialogs));
@@ -412,10 +427,10 @@ public class BrowserPurchaseGrant {
     }
 
     /** 화면에서 읽은 글은 두지 않고 대조에 필요한 해시만 기억한다. */
-    private record ObservedElement(String exact, String name, String clickKey) {
+    private record ObservedElement(String exact, String name, String clickKey, String shown) {
 
         private static ObservedElement of(Map<String, Object> row) {
-            return new ObservedElement(exactOf(row), nameOf(row), clickKeyOf(row));
+            return new ObservedElement(exactOf(row), nameOf(row), clickKeyOf(row), shownOf(row.get("kind"), row.get("label")));
         }
 
 
@@ -432,6 +447,11 @@ public class BrowserPurchaseGrant {
 
         private static String nameOf(Map<String, Object> row) {
             return "button".equals(row.get("kind")) ? Sha256.hex(String.valueOf(row.get("label"))) : null;
+        }
+
+
+        private static String shownOf(Object kind, Object label) {
+            return Sha256.hex(kind + "\n" + label);
         }
 
 
@@ -506,11 +526,11 @@ public class BrowserPurchaseGrant {
         PageActResult result = grant.get().preparation()
             ? acts.prepareCheckout(userId, view, screen, steps, handoff, url, grant.get().checkoutPages(), actLog)
             : acts.act(userId, view, screen, steps, handoff, !handoff && decision.allowHuman(), url, actLog, scope);
-        return outcome(result);
+        return outcome(caller, result);
     }
 
 
-    private Optional<PurchaseActOutcome> outcome(PageActResult result) {
+    private Optional<PurchaseActOutcome> outcome(McpCaller caller, PageActResult result) {
         Map<String, Object> body = new LinkedHashMap<>();
         if (result.stoppedByDialog()) {
             body.put("status", "dialog_open");
@@ -525,7 +545,7 @@ public class BrowserPurchaseGrant {
         body.put("grant", "purchase");
         if (result.status() == PageActStatus.COVERED) {
             return Optional.of(new PurchaseActOutcome(true, McpBrowserActPlan.withDialogs(resources,
-                McpBrowserActPlan.withCover(resources, body, result.cover()), result.toldDialogs())));
+                McpBrowserActPlan.withCover(resources, body, shown(caller, result.cover())), result.toldDialogs())));
         }
         boolean refused = result.status() != PageActStatus.DONE && result.status() != PageActStatus.HANDED_OFF;
         body.put("message", switch (result.status()) {

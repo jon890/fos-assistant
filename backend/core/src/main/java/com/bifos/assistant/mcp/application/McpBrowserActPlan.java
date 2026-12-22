@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -471,9 +472,13 @@ public class McpBrowserActPlan {
     }
 
 
-    /** 화면을 조작하고, 실제로 사람 몫에서 멈춘 경우에만 넘기기 카드를 띄운다. */
+    /**
+     * 화면을 조작하고, 실제로 사람 몫에서 멈춘 경우에만 넘기기 카드를 띄운다.
+     *
+     * @param shown 덮은 요소의 번호를 비서가 읽은 화면에 맞추는 것({@link BrowserPurchaseGrant#shown})
+     */
     Map<String, Object> execute(BrowserPageActs acts, BrowserTabRequests requests, McpCaller caller, BrowserActRequest request,
-        PageActLog actLog, PageActScreen view) {
+        PageActLog actLog, PageActScreen view, UnaryOperator<Cover> shown) {
         boolean stop = request.stopLabel() != null;
         PageActResult result = acts.act(caller.user().id(), view, request.screen(),
             request.steps().stream().map(BrowserActRequest.Step::step).toList(), stop, actLog);
@@ -488,7 +493,8 @@ public class McpBrowserActPlan {
             return readFailure(PageReadStatus.PAGE_CHANGED, result.dialogs());
         }
         if (result.status() == PageActStatus.COVERED) {
-            return covered(resources, Map.of("done", result.done(), "site", request.site()), result.cover(), result.toldDialogs(), false);
+            return covered(resources, Map.of("done", result.done(), "site", request.site()), shown.apply(result.cover()),
+                result.toldDialogs(), false);
         }
         Map<String, Object> body = withDialogs(Map.of("status", status, "done", result.done(), "site", request.site(), "message",
             resources.text(BrowserToolText.ACT_RESULT_MESSAGE)), result.toldDialogs());

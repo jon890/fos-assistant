@@ -249,6 +249,25 @@ class BrowserPurchaseGrantTest {
 
 
     @Test
+    @DisplayName("덮은 요소의 단추 번호는 비서가 마지막으로 읽은 화면에서도 같은 단추일 때만 주고, 읽은 뒤에 뜬 팝업이면 번호를 빼서 옛 화면의 다른 단추를 누르지 않게 한다")
+    void coverRefsFollowLastRead() {
+        var caller = clickCaller(mock(AgentExecution.class));
+        var gate = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), mock(PurchasePreparationGrants.class), mock(BrowserTabControl.class),
+            mock(BrowserPageActs.class), RESOURCES, mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+        var cover = new Cover("dialog", "오늘의 광고", List.of(new CoverElement("e1", "button", "닫기"), new CoverElement("e2", "link", "자세히 보기")));
+        assertThat(gate.shown(caller, cover)).as("읽은 화면이 없다").isEqualTo(cover.withoutRefs());
+
+        gate.remember(caller, new ScreenRead("T1", new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "닫기"), Map.of("ref", "e2", "kind", "link", "label", "자세히 보기")), false, "S1"), null, PRODUCT, "1"));
+        assertThat(gate.shown(caller, cover)).isEqualTo(cover);
+
+        gate.remember(caller, new ScreenRead("T1", new PageRead(READ.status(), READ.site(), READ.title(), READ.text(), false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "닫기"), Map.of("ref", "e2", "kind", "button", "label", "더보기")), false, "S1"), null, PRODUCT, "1"));
+        assertThat(gate.shown(caller, cover)).as("하나라도 다른 단추를 가리키면 모두 뺀다").isEqualTo(cover.withoutRefs());
+    }
+
+
+    @Test
     @DisplayName("맡긴 구매의 단추를 팝업이 덮었으면 덮은 요소를 알리고, 닫은 뒤 덮임 표시만 사라진 원래 단추는 같은 요소로 본다")
     void delegatedStepUnderCover() {
         var preparation = mock(PurchasePreparationGrants.class);
@@ -278,7 +297,8 @@ class BrowserPurchaseGrantTest {
         var outcome = gate.delegated(caller, view, List.of(PageStep.click("e1")), mock(PageActLog.class));
 
         assertThat(outcome.refused()).isTrue();
-        assertThat(outcome.body()).containsEntry("status", "covered").containsEntry("covered_by", cover).containsKey("covered_by_notice");
+        assertThat(outcome.body()).as("읽은 뒤에 뜬 팝업이라 번호를 주지 않는다")
+            .containsEntry("status", "covered").containsEntry("covered_by", cover.withoutRefs()).containsKey("covered_by_notice");
     }
 
 
