@@ -4,7 +4,7 @@ import { submittableAddress } from "./page-read.ts";
 import { paymentNavigation } from "./payment-navigation.ts";
 import { BrowserWindows } from "./windows.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
-import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
+import { allowSite, ScreenFailure, siteHost, type SiteRules } from "./sites.ts";
 import { FRAME, readScreen } from "./screenshot.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
 import { guardedNavigationFailure, navigateDocument } from "./navigation.ts";
@@ -126,7 +126,10 @@ export class ScreenService {
     this.dialogs = dialogs;
   }
 
-  /** deadlineMs 는 요청의 마감이다. 줄을 서서 기다린 시간도 여기서 뺀다. */
+  /**
+   * deadlineMs 는 요청의 마감이다. 줄을 서서 기다린 시간도 여기서 뺀다.
+   * guarded 는 이 동작의 창 처리를 받는다. 마감에 걸린 응답에도 이미 닫은 알림창의 글을 담는 데 쓴다.
+   */
   run(
     op: Operation,
     body: Record<string, unknown>,
@@ -134,6 +137,7 @@ export class ScreenService {
     signal: AbortSignal,
     inspected?: (url: string) => void,
     deadlineMs = MAX_DEADLINE_MS,
+    guarded?: (dialogs: DialogGuard) => void,
   ) {
     // 멈춤은 화면 동작의 줄을 서지 않고 바로 받는다. 돌고 있는 조작이 다음 단계 전에 본다
     if (op === "screen.stop") {
@@ -148,6 +152,7 @@ export class ScreenService {
     const until = this.clock() + deadlineMs;
     return this.windows.exclusive(signal, async () => {
       const dialogs = new DialogGuard(this.dialogs);
+      guarded?.(dialogs);
       const expired = Promise.withResolvers<never>();
       const abort = () => expired.reject(new DeadlineExceeded());
       if (RENDERER.has(op))
@@ -203,33 +208,40 @@ export class ScreenService {
     const id = snapshot.currentTabId;
     const page = snapshot.tabs.find((tab) => tab.id === id);
     signal.throwIfAborted();
-    // 같은 렌더러를 쓰는 부모와 자식 창의 확인 창도 이 탭의 답을 막는다
+    // 같은 렌더러를 쓰는 부모와 자식 창의 확인 창도 이 탭의 답을 막는다.
+    // 같은 창이 연 형제 창은 사이트가 같을 때만 렌더러를 함께 쓴다
     const watchDialogs = (tabId: string) => {
       const order = windows.order;
-      const family = order.order.filter(
-        (each) =>
-          each === tabId ||
-          order.ancestors(tabId).includes(each) ||
-          order.ancestors(each).includes(tabId),
-      );
+      const above = order.ancestors(tabId);
+      const host = (tab: string) =>
+        siteHost(snapshot.tabs.find(({ id }) => id === tab)?.url ?? "");
+      const family = order.order.filter((each) => {
+        const parents = order.ancestors(each);
+        return (
+          each !== tabId &&
+          (above.includes(each) ||
+            parents.includes(tabId) ||
+            (parents.some((parent) => above.includes(parent)) &&
+              host(each) === host(tabId)))
+        );
+      });
       return dialogs.start(
         tabId,
-        family,
-        // 비서가 읽어도 되는 탭의 alert 만 닫고 글을 준다. 로그인 창은 로그인 따라가기가, 남이 쓰는 탭은 그쪽이 맡는다
-        (each) => {
+        [tabId, ...family],
+        // 비서가 읽어도 되는 탭의 alert 만 닫고 글을 준다. 로그인 창은 로그인 따라가기가, 남이 쓰는 탭은 그쪽이 맡는다.
+        // 동작이 탭을 옮길 수 있어 사이트는 창이 뜬 순간의 주소로 본다
+        (each, dialog) => {
           if (
             caller !== "tool" ||
             body.closeAlerts !== true ||
             !Array.isArray(body.excludedTabIds) ||
             body.excludedTabIds.includes(each) ||
-            windows.isLogin(each)
+            windows.isLogin(each) ||
+            !dialog.urls.length
           )
             return false;
           try {
-            allowSite(
-              snapshot.tabs.find((tab) => tab.id === each)?.url ?? "",
-              rules(body),
-            );
+            for (const url of dialog.urls) allowSite(url, rules(body));
             return true;
           } catch {
             return false;
@@ -428,7 +440,7 @@ export class ScreenService {
           throw new ScreenFailure("blocked_site");
         // 주소로 가기는 창이 꼭 있어야 한다. 살아 있는 창이 없으면 빈 화면을 만든다
         const tab = page ?? (await windows.cdp.create(BLANK, signal));
-        if (page) await watchDialogs(tab.id);
+        await watchDialogs(tab.id);
         if (
           page &&
           (await dialogs.race(windows.connection.isCrashed(tab.id, signal)))

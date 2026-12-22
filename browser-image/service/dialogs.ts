@@ -5,7 +5,9 @@ import { parseKey, STREAM } from "./protocol.ts";
 import { clip } from "./targets.ts";
 
 export type Dialog = { id: number; kind: string; message: string };
-type OpenDialog = { view: Dialog; defaultPrompt?: string };
+/** 화면 동작이 보는 창이다. urls 는 창이 뜬 순간의 탭 주소와 창을 띄운 프레임의 주소이고, 닫아도 되는 사이트인지 정할 때만 쓴다. */
+export type TabDialog = Dialog & { urls: string[] };
+type OpenDialog = { view: Dialog; urls: string[]; defaultPrompt?: string };
 type Selection = { tabId: string; watch: string };
 type Request = Selection &
   (
@@ -22,7 +24,7 @@ type Notice = Selection &
     | { type: "answered"; id: number; ok: boolean }
   );
 type ToolNotice =
-  | { type: "open"; tabId: string; dialog?: Dialog }
+  | { type: "open"; tabId: string; dialog?: TabDialog }
   | { type: "dismissed"; id: number; ok: boolean };
 
 // Chromium 은 확인 창이 열릴 때 붙어 있던 연결에서만 답을 받는다.
@@ -96,13 +98,24 @@ export class Dialogs {
       return;
     }
     this.pages.set(tabId, page);
+    let top: string | undefined;
     page.lost = () => {
       this.pages.delete(tabId);
       if (this.open.delete(tabId)) this.publish(tabId);
     };
     page.event = (method, params) => {
+      if (method === "Page.frameNavigated") {
+        const frame = params.frame as { parentId?: string; url: string };
+        if (!frame.parentId) top = frame.url;
+        return;
+      }
       if (method === "Page.javascriptDialogOpening") {
         this.open.set(tabId, {
+          // 주소 없이 끼운 프레임(about:blank, about:srcdoc)의 창은 탭 주소로만 어느 사이트인지 안다
+          urls: [top, params.url].filter(
+            (url): url is string =>
+              typeof url === "string" && !url.startsWith("about:"),
+          ),
           view: {
             id: ++this.serial,
             kind: String(params.type),
@@ -119,19 +132,31 @@ export class Dialogs {
       else return;
       this.publish(tabId);
     };
-    void page.send("Page.enable").catch(() => {
-      page.lost();
-      page.close();
-    });
+    void page
+      .send("Page.enable")
+      .then(() => page.send("Page.getFrameTree"))
+      .then(
+        // 답이 오는 사이에 이동했으면 사건으로 받은 주소가 더 새것이다
+        (tree) => void (top ??= tree?.frameTree?.frame.url),
+        () => {
+          page.lost();
+          page.close();
+        },
+      );
   }
   private publish(tabId: string) {
+    const open = this.open.get(tabId);
     if (this.synced)
-      this.send({ type: "open", tabId, dialog: this.open.get(tabId)?.view });
+      this.send({
+        type: "open",
+        tabId,
+        dialog: open && { ...open.view, urls: open.urls },
+      });
     if (this.selected?.tabId === tabId)
       this.send({
         ...this.selected,
         type: "dialog",
-        dialog: this.open.get(tabId)?.view,
+        dialog: open?.view,
       });
   }
   private send(message: Notice | ToolNotice) {
@@ -206,7 +231,7 @@ export class Dialogs {
 
 /** 화면 동작이 보는, 탭마다 열린 창이다. */
 export interface OpenDialogs {
-  current(tabId: string): Dialog | undefined;
+  current(tabId: string): TabDialog | undefined;
   /** 창이 열리거나 닫힐 때마다 부른다. 돌려준 함수가 구독을 끝낸다. */
   watch(changed: () => void): () => void;
   /** alert 를 확인으로 닫는다. 시작 프로세스가 거절하면 false 다. */
@@ -215,7 +240,7 @@ export interface OpenDialogs {
 
 /** 시작 프로세스가 지켜보는 창을 받는다. 시작 프로세스 없이 뜬 서비스에서는 늘 비어 있다. */
 export function openDialogs(): OpenDialogs {
-  const open = new Map<string, Dialog>();
+  const open = new Map<string, TabDialog>();
   const listeners = new Set<() => void>();
   const waiting = new Map<number, (ok: boolean) => void>();
   const send = (m: ToolRequest) => {

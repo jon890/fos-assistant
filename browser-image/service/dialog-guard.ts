@@ -4,7 +4,7 @@
 // 취소도 답이다. "주문을 취소할까요?" 처럼 취소가 무엇을 뜻하는지는 사이트마다 다르다.
 
 import type { ActDriver } from "./acts.ts";
-import type { Dialog, OpenDialogs } from "./dialogs.ts";
+import type { Dialog, OpenDialogs, TabDialog } from "./dialogs.ts";
 import { ScreenFailure } from "./sites.ts";
 
 /** 동작 하나가 닫는 alert 의 상한이다. 닫을 때마다 다시 띄우는 화면은 사람에게 넘긴다. */
@@ -22,7 +22,7 @@ export class DialogGuard {
   left?: Dialog;
   private tabId?: string;
   private tabs: string[] = [];
-  private mine: (tabId: string) => boolean = () => false;
+  private mine: (tabId: string, dialog: TabDialog) => boolean = () => false;
   private readonly dialogs: OpenDialogs;
   private readonly stopped = new AbortController();
   private readonly failed = Promise.withResolvers<never>();
@@ -44,12 +44,12 @@ export class DialogGuard {
    *
    * @param tabId 동작이 고른 탭
    * @param tabs 그 탭의 답을 막을 수 있는 탭. 그 탭도 든다
-   * @param mine 비서가 읽어도 되고 알림창의 글을 전할 수 있는 탭인가. 아니면 alert 도 닫지 않고, 떠 있다는 사실만 글 없이 알린다
+   * @param mine 비서가 읽어도 되고 글을 전할 수 있는 창인가. 창이 뜬 순간에 본다. 아니면 alert 도 닫지 않고, 떠 있다는 사실만 글 없이 알린다
    */
   async start(
     tabId: string,
     tabs: string[],
-    mine: (tabId: string) => boolean,
+    mine: (tabId: string, dialog: TabDialog) => boolean,
     signal: AbortSignal,
   ): Promise<void> {
     this.tabId = tabId;
@@ -75,8 +75,14 @@ export class DialogGuard {
   private check() {
     for (const id of this.tabs) {
       const dialog = this.dialogs.current(id);
-      if (!dialog || this.left || this.closed.includes(dialog)) continue;
-      if (!this.mine(id)) {
+      // 서비스가 창 목록을 다시 받으면 같은 창이 새 객체로 온다. 번호로 비교한다
+      if (
+        !dialog ||
+        this.left ||
+        this.closed.some((each) => each.id === dialog.id)
+      )
+        continue;
+      if (!this.mine(id, dialog)) {
         this.leave({ ...dialog, message: "" });
         continue;
       }
@@ -87,8 +93,11 @@ export class DialogGuard {
       this.closed.push(dialog);
       void this.dialogs.dismiss(id, dialog).then((ok) => {
         // 사람이 보고 있는 탭이면 시작 프로세스가 거절한다. 그 사이 사람이 닫았으면 이미 없다
-        if (ok || this.dialogs.current(id) !== dialog) return;
-        this.closed.splice(this.closed.indexOf(dialog), 1);
+        if (ok || this.dialogs.current(id)?.id !== dialog.id) return;
+        this.closed.splice(
+          this.closed.findIndex((each) => each.id === dialog.id),
+          1,
+        );
         this.leave(dialog);
       });
     }
@@ -102,10 +111,7 @@ export class DialogGuard {
   }
 
   private failure() {
-    return new ScreenFailure("dialog_open", {
-      tabId: this.tabId,
-      ...this.report(),
-    });
+    return new ScreenFailure("dialog_open", this.detail());
   }
 
   /** 렌더러의 답을 기다리되 닫지 않는 창이 뜨면 바로 끝낸다. */
@@ -122,6 +128,12 @@ export class DialogGuard {
     };
   }
 
+  /** 실패 응답에 붙이는 칸이다. 글을 어느 탭에서 봤는지도 담아 Control Plane 이 지킬 탭의 글을 버리게 한다. */
+  detail(): { tabId?: string; dialog?: DialogView; dialogs?: DialogView[] } {
+    const report = this.report();
+    return Object.keys(report).length ? { tabId: this.tabId, ...report } : {};
+  }
+
   /** 닫은 alert 와 남긴 창은 실패에도 담는다. 닫은 글을 잃으면 비서가 까닭을 알 수 없다. */
   explain(error: unknown): unknown {
     // 시작한 단계가 있을 수 있는 실패를 아무것도 하지 않은 dialog_open 으로 바꾸지 않는다
@@ -129,9 +141,8 @@ export class DialogGuard {
     if (this.left) return this.failure();
     if (this.closed.length)
       return new ScreenFailure(error.code, {
-        tabId: this.tabId,
+        ...this.detail(),
         ...error.detail,
-        ...this.report(),
       });
     return error;
   }

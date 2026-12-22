@@ -20,6 +20,7 @@ import { openDialogs } from "./dialogs.ts";
 import { BrowserWindows } from "./windows.ts";
 import { ScreenService } from "./screen-service.ts";
 import { ScreenFailure, siteHost } from "./sites.ts";
+import type { DialogGuard } from "./dialog-guard.ts";
 import { ActionLog } from "./action-log.ts";
 import { RequestVerifier } from "./auth.ts";
 import { LoginService } from "./login-service.ts";
@@ -150,6 +151,7 @@ async function run(
   response: ServerResponse,
 ): Promise<Outcome> {
   const controller = new AbortController();
+  let dialogs: DialogGuard | undefined;
   const disconnect = () => controller.abort();
   response.once("close", disconnect);
   const timer = setTimeout(() => controller.abort(), deadlineMs);
@@ -196,6 +198,7 @@ async function run(
               controller.signal,
               inspected,
               deadlineMs,
+              (guard) => (dialogs = guard),
             )
           : operation === "ready"
             ? ready(
@@ -219,12 +222,14 @@ async function run(
       return result;
     }
     if (error instanceof DeadlineExceeded || controller.signal.aborted) {
-      return failure(
+      const result = failure(
         "timeout",
         operation === "ready" || operation === "startup.trim"
           ? undefined
           : "timeout",
       );
+      Object.assign(result.body, dialogs?.detail());
+      return result;
     }
     if (error instanceof ChromiumUnreachable)
       return failure("chromium_unreachable", error.kind);
