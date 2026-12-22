@@ -776,6 +776,8 @@ public class BrowserLogins {
             log.info("card login not finished on human done site={}", entry.site);
             return false;
         }
+        // 원격 화면에서 냈지만 아직 거두지 않은 값이 있으면 끝을 본 뒤 저장 후보로 옮긴다
+        Optional.ofNullable(entry.captured.getAndSet(null)).ifPresent(got -> cards.holdCaptured(entry, got));
         finishWithWork(entry);
         return true;
     }

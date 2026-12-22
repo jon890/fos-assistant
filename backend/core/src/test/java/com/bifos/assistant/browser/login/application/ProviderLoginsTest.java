@@ -722,6 +722,27 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("원격 화면에서 사이트 값을 낸 뒤 '로그인을 마쳤어요' 를 눌러도 원래 사이트에 저장한다")
+    void cardFinishKeepsRemoteSiteCredentials() {
+        onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
+        choose(LABEL);
+        onFormSubmit = () -> {
+            closePopup(POPUP);
+            pages.put(LOGIN_TAB, page(SITE_LOGIN, List.of("username", "password"), List.of()));
+        };
+        CardFollows.unfold(logins, OWNER, KEY, logins.submit(OWNER, KEY, "STUCK", values("username", USER, "password", SECRET)));
+        logins.screen(OWNER, KEY, "STUCK");
+        captured.accept(values("username", "site-user", "password", "site-secret"));
+        loginTabReturns();
+        CardLoginFinish finish = new CardLoginFinish(logins, mock(LoginJudging.class), new LoginWaits(mock(BrowserLoginDriver.class), Clock.systemUTC()));
+
+        finish.confirmApproval(OWNER, KEY, null, null);
+
+        assertThat(savedSites).containsExactly("momo-id.net@accounts.momo-id.net", "example.com@www.shop.example.com");
+    }
+
+
+    @Test
     @DisplayName("원격 화면의 사이트 값이 사이트의 다른 호스트로 옮겨 간 뒤 거둬져도 원래 사이트에 저장한다")
     void remoteSiteCredentialsSurviveHostMove() {
         onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()));
