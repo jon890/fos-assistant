@@ -63,14 +63,14 @@ class ChoicePaymentTest {
 
 
     @Test
-    @DisplayName("결제 내역을 읽지 못했으면 판정 모델의 없음을 읽지 못함으로 바꿔 다시 누르지 않는다. 있음과 애매는 그대로 받는다")
+    @DisplayName("결제 내역을 읽지 못했으면 판정 모델의 없음을 읽지 못함으로 바꿔 다시 누르지 않는다. 둘 다 읽었고 금액이 다른 주문뿐이면 없음을 받는다")
     void noneNeedsBothHistories() {
         var flow = submitted();
         var ordersOnly = new PaymentOrderReport(false, List.of(order("A", 18900, "ORDER_TOTAL")), true, false);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.NONE, null, null, NOW.plusSeconds(120))).isEqualTo(Result.UNREADABLE);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.FOUND, 1, 1, NOW.plusSeconds(120))).isEqualTo(Result.FOUND);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.AMBIGUOUS, null, null, NOW.plusSeconds(120))).isEqualTo(Result.AMBIGUOUS);
-        var both = new PaymentOrderReport(true, List.of(order("A", 18900, "ORDER_TOTAL")), true, true);
+        var both = new PaymentOrderReport(true, List.of(order("A", 5000, "ORDER_TOTAL")), true, true);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), both, Result.NONE, null, null, NOW.plusSeconds(120))).isEqualTo(Result.NONE);
     }
 

@@ -74,7 +74,7 @@ public final class PaymentOrderMatch {
      * <li>인증 묶음과 마지막 선택의 "있다" 는 고른 줄의 금액이 사람이 승인한 금액을 넘지 않을 때만 완료로 받는다. 금액은 모델이 옮긴 값이 아니라 고른 줄에서 읽고, 상한은
      * 고른 주문과 상품, 옵션, 수량이 같은 승인값으로 좁힌다. 번호가 없거나 범위를 벗어나거나, 그 줄에 금액이 없거나, 상한을 넘으면 애매다. 마지막 선택은 고른 줄이 주문
      * 내역이고 주문이 성립한 상태여야 한다. 주문서 묶음은 승인한 금액이 없어 보지 않는다(스펙 REQ3)</li>
-     * <li>마지막 선택의 "없다" 는 제출 뒤에 승인 금액과 같은 결제완료 줄이 하나도 없을 때만 받는다. 있으면 애매로 바꿔 다시 제출하지 않는다</li>
+     * <li>마지막 선택의 "없다" 는 모든 줄이 승인 금액과 다르거나 제출보다 분명히 앞설 때만 받는다. 아니면 애매로 바꿔 다시 제출하지 않는다</li>
      * <li>주문 내역을 읽지 못하고 결제 내역만 확인했으면 고른 결제 줄의 결제완료 상태, 금액 종류별 승인값과 시각을 확인하고 주문 상세 확인과 구분한다.</li>
      * </ul>
      *
@@ -119,15 +119,13 @@ public final class PaymentOrderMatch {
 
 
     /**
-     * 판정 모델이 없다고 했지만 이번 결제일 수 있는 결제완료 줄이 있는가. 두 번 결제를 막는 경계라 상품 이름은 보지 않고, 시각이나 금액 종류가 보이지 않으면 이번 결제일
-     * 수 있는 쪽으로 본다.
+     * 판정 모델이 없다고 했지만 이번 결제일 수 있는 줄이 있는가. 두 번 결제를 막는 경계라 금액이 어느 시도와도 다르거나 제출보다 분명히 앞선 줄만 다른 주문으로 본다.
+     * 금액이나 시각이 보이지 않으면 이번 결제일 수 있다. 출처, 상태, 상품 이름, 금액 종류로는 빼지 않는다. 취소나 대기 줄도 이번 주문이면 사람이 확인해야 한다.
      */
     private static boolean maybePaid(PaymentFlow flow, PaymentOrderReport report) {
-        return report.orders().stream()
-            .filter(line -> line.source() == PaymentOrderReport.Source.PAYMENTS && "CONFIRMED".equals(line.status()) && line.amountKrw() != null)
-            .anyMatch(line -> flow.choice().attempts().stream()
-                .anyMatch(attempt -> (line.amountKrw() == attempt.chargeKrw() || line.amountKrw() == attempt.orderTotalKrw())
-                    && !before(line, attempt.sentAt())));
+        return report.orders().stream().anyMatch(line -> flow.choice().attempts().stream()
+            .anyMatch(attempt -> (line.amountKrw() == null || line.amountKrw() == attempt.chargeKrw() || line.amountKrw() == attempt.orderTotalKrw())
+                && !before(line, attempt.sentAt())));
     }
 
 

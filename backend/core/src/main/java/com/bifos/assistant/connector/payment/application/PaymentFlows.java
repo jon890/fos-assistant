@@ -96,6 +96,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String REPORT_UNKNOWN = "결제가 됐는지 확인하지 못했다. 결제 단추를 다시 누르지 말고 사용자에게 주문 내역 확인을 안내한다.";
     static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 취소나 대기처럼 주문이 성립한 상태가 아니거나, 그 금액이 사람이 승인한 금액을 넘거나 확인되지 않아 완료로 닫지 않았다. "
         + "사용자에게 주문 상태와 실제 결제 금액을 확인해 달라고 알린다.";
+    static final String REPORT_MAYBE_PAID = "제출한 뒤의 내역에 금액이 같거나 금액을 읽지 못한 줄이 있어 이번 결제가 없다고 볼 수 없다. 결제되지 않았다고 전하지 않는다.";
     static final String REPORT_RESUBMITTING = "주문 내역에 그 주문이 없어 서버가 같은 승인으로 결제 단추를 한 번 다시 누른다. 결제 단추를 직접 누르지 않고 결과를 기다린다.";
     static final String REPORT_CHECK_ORDERS = "주문 내역을 확실히 읽지 못했다. 주문서를 다시 열지 말고 사용자에게 주문 내역을 먼저 확인해 달라고 안내한다. 넘긴 화면은 그대로 둔다.";
     static final String REPORT_EXPIRED_AGAIN = "다시 연 결제 화면도 만료됐다. 다시 열지 말고 사용자에게 결제 화면이 다시 만료됐다고 알린다. 결제는 할 일로 옮겼다.";
@@ -476,6 +477,10 @@ public class PaymentFlows implements PaymentFlowHooks {
             String text = lookupId == null ? searchAgain(locked, result, now) : lookedUp(locked, result, now, after);
             if (limited) {
                 return text + "\n" + REPORT_OVER_APPROVED;
+            }
+            if (verdict.result() == PaymentOrderMatch.Result.NONE && result == PaymentOrderMatch.Result.AMBIGUOUS) {
+                // 서버가 뒤집은 판정이다. 모델이 적은 "없다" 는 이유를 주면 비서가 결제되지 않았다고 전할 수 있다
+                return text + "\n" + REPORT_MAYBE_PAID;
             }
             return result == PaymentOrderMatch.Result.AMBIGUOUS && !verdict.reason().isBlank()
                 ? text + "\n애매한 까닭(내역 판정의 글):\n" + ExternalData.wrap(verdict.reason()) : text;

@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -111,33 +112,47 @@ class PaymentOrderMatchTest {
 
 
     @Test
-    @DisplayName("마지막 선택: 제출한 분 이후에 승인 금액의 결제완료 줄이 있으면 판정 모델이 없음으로 답해도 애매로 바꿔 다시 제출하지 않게 한다")
-    void confirmedPaymentOverridesNone() {
-        var flow = choice();
-        var other = new Line("다른 상품", 5000L, 1, SINCE, null, Source.ORDERS, "CONFIRMED", "two", List.of(), "ORDER_TOTAL");
-        for (var paid : List.of(
-            payment(16900L, SINCE.plusSeconds(60), null, "CONFIRMED", "CHARGE"),
-            payment(16900L, SINCE.truncatedTo(ChronoUnit.MINUTES), null, "CONFIRMED", "CHARGE"),
-            payment(18900L, SINCE.plusSeconds(60), null, "CONFIRMED", "ORDER_TOTAL"),
-            payment(16900L, SINCE.plusSeconds(60), null, "CONFIRMED", null),
-            payment(16900L, null, LocalDate.of(2026, 12, 13), "CONFIRMED", "CHARGE"),
-            payment(16900L, null, null, "CONFIRMED", "CHARGE"))) {
-            assertThat(none(flow, other, paid)).as(paid.toString()).isEqualTo(Result.AMBIGUOUS);
-        }
+    @DisplayName("마지막 선택: 판정 모델이 없음으로 답해도 금액이 다르거나 제출보다 분명히 앞선 줄뿐일 때만 받는다. 칸이 비어 알 수 없는 줄은 출처와 상태, 금액 종류와 관계없이 애매다")
+    void noneNeedsEveryLineClearlyDifferent() {
+        // 값마다 "이번 결제가 아니라고 분명히 말할 수 있는가" 를 적는다. 하나라도 그러면 없음이고, 모두 아니면 애매다
+        var amounts = new LinkedHashMap<Long, Boolean>();
+        amounts.put(16900L, false);
+        amounts.put(18900L, false);
+        amounts.put(null, false);
+        amounts.put(16800L, true);
+        var times = new LinkedHashMap<Seen, Boolean>();
+        times.put(new Seen(SINCE.plusSeconds(60), null), false);
+        times.put(new Seen(SINCE.truncatedTo(ChronoUnit.MINUTES), null), false);
+        times.put(new Seen(null, LocalDate.of(2026, 12, 13)), false);
+        times.put(new Seen(null, null), false);
+        times.put(new Seen(SINCE.minusSeconds(60), null), true);
+        times.put(new Seen(null, LocalDate.of(2026, 12, 11)), true);
+
+        amounts.forEach((amount, otherAmount) -> times.forEach((seen, earlier) -> {
+            for (var source : Arrays.asList(Source.ORDERS, Source.PAYMENTS, null)) {
+                for (var status : Arrays.asList("CONFIRMED", "배송 준비 중", "결제 취소", "", null)) {
+                    for (var kind : Arrays.asList("CHARGE", "ORDER_TOTAL", null)) {
+                        var line = new Line("합성 상품", amount, 1, seen.at(), seen.on(), source, status, "one", List.of(), kind);
+                        assertThat(none(choice(), line)).as(line.toString()).isEqualTo(otherAmount || earlier ? Result.NONE : Result.AMBIGUOUS);
+                    }
+                }
+            }
+        }));
+    }
+
+
+    /** 내역 줄에 보이는 시각이나 날짜다. */
+    private record Seen(Instant at, LocalDate on) {
     }
 
 
     @Test
-    @DisplayName("마지막 선택: 금액이 다르거나 제출보다 앞서거나 결제완료가 아닌 결제 줄만 있으면 판정 모델의 없음을 그대로 받는다")
-    void unrelatedPaymentKeepsNone() {
-        var flow = choice();
-        for (var unrelated : List.of(
-            payment(16800L, SINCE.plusSeconds(60), null, "CONFIRMED", "CHARGE"),
-            payment(16900L, SINCE.minusSeconds(60), null, "CONFIRMED", "CHARGE"),
-            payment(16900L, null, LocalDate.of(2026, 12, 11), "CONFIRMED", "CHARGE"),
-            payment(16900L, SINCE.plusSeconds(60), null, "결제 취소", "CHARGE"))) {
-            assertThat(none(flow, unrelated)).as(unrelated.toString()).isEqualTo(Result.NONE);
-        }
+    @DisplayName("마지막 선택: 다른 주문 사이에 이번 결제일 수 있는 줄이 하나만 있어도 판정 모델의 없음을 받지 않는다")
+    void oneUnclearLineAmongOthersIsEnough() {
+        var other = new Line("다른 상품", 5000L, 1, SINCE, null, Source.ORDERS, "CONFIRMED", "two", List.of(), "ORDER_TOTAL");
+        var unclear = new Line("합성 상품", null, 1, SINCE.plusSeconds(60), null, Source.PAYMENTS, "CONFIRMED", "one", List.of(), null);
+        assertThat(none(choice(), other)).isEqualTo(Result.NONE);
+        assertThat(none(choice(), other, unclear)).isEqualTo(Result.AMBIGUOUS);
     }
 
 
@@ -168,11 +183,6 @@ class PaymentOrderMatchTest {
     private static PaymentFlow choice() {
         return PaymentFlow.submitting(SCOPE, new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 4, SINCE.plusSeconds(5),
             "합성 상품", "가게", List.of(), 1, 2000, "카드", "집", 18900, 16900));
-    }
-
-
-    private static Line payment(long amount, Instant at, LocalDate on, String status, String kind) {
-        return new Line("합성 상품", amount, 1, at, on, Source.PAYMENTS, status, "one", List.of(), kind);
     }
 
 

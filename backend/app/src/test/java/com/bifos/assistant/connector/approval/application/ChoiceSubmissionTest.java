@@ -785,15 +785,16 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("인증 만료 뒤 결제 내역에 같은 금액의 결제완료 줄이 있으면 판정 모델이 없음으로 답해도 다시 제출하지 않고 결과 모름으로 닫는다")
+    @DisplayName("인증 만료 뒤 내역에 이번 결제일 수 있는 줄이 있으면 판정 모델이 없음으로 답해도 다시 제출하지 않고, 비서에게 없다는 이유 대신 단정할 수 없다고 전한다")
     void confirmedPaymentStopsResubmission() {
         choose(0);
         click(order("컵", 0, 18900, true), true);
         var lookup = expired();
-        judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"일치하는 주문이 없다\"}");
         var paid = new PaymentOrderReport.Line("컵", 18900L, 1, clock.instant(), null,
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
-        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(paid), true, true));
+        String reply = flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(paid), true, true));
+        assertThat(reply).contains("이번 결제가 없다고 볼 수 없다").doesNotContain("일치하는 주문이 없다");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         clock.advance(Duration.ofMinutes(1));
         assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
