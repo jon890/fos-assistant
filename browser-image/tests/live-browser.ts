@@ -248,7 +248,9 @@ export class LiveBrowser {
     return ((await response.json()) as { id: string }).id;
   }
 
+  /** 탭을 닫는다. 끼운 프레임이 띄운 창이 남은 탭을 닫으면 이미지의 Chromium 이 통째로 죽어(2026-12-22 실측) 창에 먼저 답한다. */
   async close(tabId: string): Promise<void> {
+    await this.asPerson(tabId, (id) => this.reply(tabId, id, false), false);
     await fetch(`http://127.0.0.1:${this.cdpPort}/json/close/${tabId}`);
   }
 
@@ -259,17 +261,24 @@ export class LiveBrowser {
 
   /** 사람이 원격 화면에서 창에 답한 것과 같다. 원격 화면이 보내는 구독과 답을 그대로 보낸다. */
   async answer(tabId: string, accept: boolean): Promise<void> {
-    await this.asPerson(tabId, async (id) => {
-      const answer = { type: "answer", tabId, watch: "person", id, accept };
-      this.service.emit("message", answer);
-      await pause(50);
-    });
+    await this.asPerson(tabId, (id) => this.reply(tabId, id, accept));
   }
 
-  private async asPerson(tabId: string, work: (id: number) => Promise<void>) {
+  private async reply(tabId: string, id: number, accept: boolean) {
+    const answer = { type: "answer", tabId, watch: "person", id, accept };
+    this.service.emit("message", answer);
+    await pause(50);
+  }
+
+  /** @param wait 창이 없으면 뜰 때까지 기다린다. 아니면 하지 않고 끝낸다 */
+  private async asPerson(
+    tabId: string,
+    work: (id: number) => Promise<void>,
+    wait = true,
+  ) {
     const service = this.service;
     const send = service.send.bind(service);
-    const told = Promise.withResolvers<number>();
+    const told = Promise.withResolvers<number | undefined>();
     service.send = ((
       message: Parameters<typeof send>[0] & {
         watch?: string;
@@ -279,13 +288,14 @@ export class LiveBrowser {
       ...rest: []
     ) => {
       if (message.watch !== "person") return send(message, ...rest);
-      if (message.type === "dialog" && message.dialog)
-        told.resolve(message.dialog.id);
+      if (message.type === "dialog" && (message.dialog || !wait))
+        told.resolve(message.dialog?.id);
       return true;
     }) as typeof service.send;
     try {
       this.person(tabId, "watch");
-      await work(await told.promise);
+      const id = await told.promise;
+      if (id !== undefined) await work(id);
       this.person(tabId, "forget");
     } finally {
       service.send = send;
