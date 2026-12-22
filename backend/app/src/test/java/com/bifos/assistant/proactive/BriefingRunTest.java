@@ -443,6 +443,35 @@ class BriefingRunTest extends EventWatchTestSupport {
 
 
     @Test
+    @DisplayName("기본 비서에만 켜진 연결이 있으면 맡길 곳, 브리핑 줄, 웹 서비스가 없어도 브리핑이 돌아 Hermes 를 부른다")
+    void primaryOnlyConnectionOpensBriefing() throws InterruptedException {
+        jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", agent.id());
+        bind(primary);
+        answerWith(BRIEFING);
+
+        TaskRun finished = fire(SEVEN);
+
+        assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        assertThat(stub().received().getLast().input()).contains("code: 없음");
+    }
+
+
+    @Test
+    @DisplayName("기본 비서에 붙은 연결이 브리핑에서 꺼져 있으면 Hermes 를 부르지 않고 NO_CONNECTIONS 로 건너뛴다")
+    void primaryOnlyDisabledConnectionSkips() throws InterruptedException {
+        jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", agent.id());
+        bind(primary);
+        briefings.updateConnector(user.id(), CONNECTOR, false);
+
+        TaskRun finished = fire(SEVEN);
+
+        assertThat(finished.status()).isEqualTo(TaskRunStatus.SKIPPED);
+        assertThat(finished.reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
+        assertThat(stub().received()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("기본 비서의 profile 에 판정 plugin 이 없으면 BLOCKED 로 건너뛴다")
     void missingToolGuardBlocks() throws InterruptedException {
         when(connector.readToolGuard(primary.hermesProfile())).thenReturn(false);

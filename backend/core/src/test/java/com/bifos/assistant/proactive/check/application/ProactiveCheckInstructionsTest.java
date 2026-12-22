@@ -26,6 +26,29 @@ class ProactiveCheckInstructionsTest {
 
 
     @Test
+    @DisplayName("브리핑 지시는 맡길 에이전트가 맡는 서비스만 맡기고 그 밖에 연결된 서비스는 직접 읽게 한다. 연결한 서비스를 모두 맡기라고 시키지 않는다")
+    void briefingReadsAttachedServicesDirectly() {
+        String rules = ProactiveCheckInstructions.briefing(BriefingContext.EMPTY);
+
+        assertThat(rules).contains("그 밖에 이 비서에 연결 도구가 있는 서비스는 그 도구를 직접 불러 읽는다");
+        assertThat(rules).contains("「맡길 수 있는 에이전트」 code 의 에이전트가 맡는 서비스는 그 에이전트에게 agent_delegate 로 맡긴다");
+        assertThat(rules).contains("사용자가 빼라고 적은 서비스는 읽지 않는다", "증권과 금융 계좌의 연결 도구는 「플러그인 브리핑 안내」 가 시키는 것만 쓴다");
+        assertThat(rules).doesNotContain("연결한 서비스의 일은 「맡길 수 있는 에이전트」");
+    }
+
+
+    @Test
+    @DisplayName("직접 읽다 막힌 서비스는 소식이 없다고 말하지 않고 확인하지 못했다고 적어 조용히 끝내지 않으며, 읽은 메일의 원문과 주소와 번호를 답에 옮기지 않는다")
+    void briefingMarksUnreadServiceAndKeepsRawMailOut() {
+        String rules = ProactiveCheckInstructions.briefing(BriefingContext.EMPTY);
+
+        assertThat(rules).contains("읽지 못한 서비스는 새 소식이나 일정이 없다고 말하지 않는다", "확인하지 못했다고 짧게 적고",
+            "[SILENT] 로 답하지 않는다");
+        assertThat(rules).contains("메일 주소, 전화번호, 계좌와 카드와 주문 번호, 집 주소는 답에 옮겨 적지 않고");
+    }
+
+
+    @Test
     @DisplayName("제안 지시의 예시 블록은 서버 해석으로 읽혀 카드가 남는다. 예시가 옛 꼴이면 모델이 따라 써 모든 카드가 버려진다")
     void suggestExampleBlockParses() {
         String rules = ProactiveCheckInstructions.TASK_SUGGEST_RULES;

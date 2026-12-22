@@ -60,8 +60,8 @@ import tools.jackson.databind.JsonNode;
  * <ul>
  * <li>기본 비서가 없다: {@code AGENT_UNAVAILABLE}
  * <li>기본 비서의 profile 에 판정 plugin 이 없거나 읽지 못했다, 또는 살펴보기를 설정으로 껐다: {@code BLOCKED}. 위험한 도구를 막을 수 없다
- * <li>판정 plugin 을 확인했고 맡길 곳, 플러그인 줄, 멈춘 일, 켜진 웹 서비스가 모두 없다: {@code NO_CONNECTIONS}. 대화와 푸시를 남기지 않는다. 멈춘 일을
- * 짚는 설정을 껐으면 맡길 곳과 켜진 연결, 켜진 웹 서비스가 없을 때 바로 건너뛴다
+ * <li>판정 plugin 을 확인했고 맡길 곳, 기본 비서에 붙은 켜진 연결, 플러그인 줄, 멈춘 일, 켜진 웹 서비스가 모두 없다: {@code NO_CONNECTIONS}. 대화와 푸시를
+ * 남기지 않는다. 멈춘 일을 짚는 설정을 껐으면 맡길 곳과 켜진 연결, 켜진 웹 서비스가 없을 때 바로 건너뛴다
  * </ul>
  *
  * <p>켜진 웹 서비스는 발화 때 한 번 읽어 넣는다. 웹 서비스만 있어도 브리핑을 연다(briefing-personalization 스펙 DECISION18). 에이전트의 브라우저 사용이 꺼져
@@ -138,7 +138,9 @@ class BriefingTargets implements BriefingDelegateGuides {
             BriefingContext context = gathered.withUserGuides(briefing.map(BriefingSchedules::userGuide).orElse(null), gathered.userGuides())
                 .withWeb(browser.allowed() ? web : List.of(), browser.allowed() ? List.of() : web, webOffNote(browser));
             List<Stop> stops = settings.enabled() && news.isEmpty() ? stops(owner, settings) : List.of();
-            if (delegates.isEmpty() && context.lines().isEmpty() && stops.isEmpty() && web.isEmpty()) {
+            // 기본 비서에 켜진 연결이 있으면 줄이 없어도 비서가 그 도구로 직접 읽으므로 연다
+            if (delegates.isEmpty() && !enabledAgentIds.contains(primary.get().id()) && context.lines().isEmpty()
+                && stops.isEmpty() && web.isEmpty()) {
                 skip.accept(TaskRunReason.NO_CONNECTIONS);
                 return false;
             }
