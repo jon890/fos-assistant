@@ -190,6 +190,49 @@ class McpMemorySimilarTest {
     }
 
 
+    @Test
+    @DisplayName("비슷한 주제의 일반 문서가 있어도 next-step- key 의 습관 문서는 첫 호출에서 새로 만들어진다")
+    void habitIsNotReturnedToOrdinaryDocument() throws Exception {
+        created(call("knowledge_write", write("accountbook", "가계부 등록 기준", "구매 뒤 가계부 등록은 생활비로 분류한다")));
+        newTurn();
+        // 대조: 같은 글을 일반 key 로 쓰면 그 문서로 돌려보낸다
+        assertThat(text(call("knowledge_write", write("accountbook-after", "가계부 등록 습관", "구매 뒤 가계부 등록을 제안한다"))))
+            .startsWith("status=similar_found");
+        newTurn();
+
+        String result = text(call("knowledge_write", write("next-step-purchase-accountbook", "가계부 등록 습관", "구매 뒤 가계부 등록을 제안한다")));
+
+        assertThat(result).startsWith("지식 문서를 남겼다");
+        assertThat(own()).hasSize(2);
+    }
+
+
+    @Test
+    @DisplayName("비슷한 습관 문서가 있으면 새 next-step- 문서는 그 번호로 돌려보낸다")
+    void habitIsReturnedToSimilarHabit() throws Exception {
+        Long habit = created(call("knowledge_write", write("next-step-purchase-accountbook", "가계부 등록 습관", "구매 뒤 가계부 등록을 제안한다")));
+        newTurn();
+
+        String result = text(call("knowledge_write", write("next-step-order-accountbook", "가계부 등록 제안", "구매 뒤 가계부 등록을 제안한다")));
+
+        assertThat(result).startsWith("status=similar_found").contains("번호 " + habit);
+    }
+
+
+    @Test
+    @DisplayName("비슷한 것이 습관 문서뿐이면 일반 지식 문서와 기억은 돌려보내지 않고 만든다")
+    void ordinaryWritesIgnoreHabits() throws Exception {
+        created(call("knowledge_write", write("next-step-purchase-accountbook", "가계부 등록 습관", "구매 뒤 가계부 등록을 제안한다")));
+        newTurn();
+
+        assertThat(text(call("knowledge_write", write("accountbook", "가계부 등록 기준", "구매 뒤 가계부 등록은 생활비로 분류한다"))))
+            .startsWith("지식 문서를 남겼다");
+        jdbc.update("DELETE FROM memory WHERE owner_user_id = ? AND document_key = 'accountbook'", dad.id());
+        newTurn();
+        assertThat(text(call("memory_remember", remember("가계부 분류 취향", "구매 뒤 가계부 등록은 생활비로 분류한다")))).startsWith("기억했다");
+    }
+
+
     private ObjectNode write(String key, String title, String content) {
         return json.createObjectNode().put("document_key", key).put("title", title).put("content", content);
     }
