@@ -850,3 +850,19 @@ test("다른 슬롯이 쉬게 함을 저장하는 동안에는 기다렸다가 �
     [FIRST.provider, SECOND.provider].sort(),
   );
 });
+
+test("resume 을 맞추다 중간에 실패한 뒤 다시 rest 하면, 옛 기록이 있어도 up 과 회귀를 멈춘다", async (t) => {
+  const s = slot(t, []);
+  s.auth(pool([{}], [{}]));
+  await s.sync(LOCAL_MODEL_TIERS);
+  rest(s, "codex");
+  await s.sync();
+  resume(s, "codex");
+  s.server.putStatus = 503;
+  await assert.rejects(s.sync(), /HTTP 503/);
+  rest(s, "codex");
+  assert.match(restBlocker(s.paths) ?? "", /아직 맞추지 못해/);
+  s.server.putStatus = 204;
+  await s.sync();
+  assert.equal(restBlocker(s.paths), undefined);
+});

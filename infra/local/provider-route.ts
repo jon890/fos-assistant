@@ -257,6 +257,8 @@ export type RouteState = {
   held?: { table: string; until: number };
   /** 구독 토큰을 넣은 계정과 그 값의 해시다. 값은 남기지 않는다. */
   shared?: Record<string, string>;
+  /** 참이면 설정이나 단계표를 쓰기 시작했고 맞추기를 끝내지 못했다. `notice` 가 지금 상태를 말하지 않는다. */
+  dirty?: boolean;
   /** 마지막으로 남긴 로그 줄이다. 같은 줄을 주기마다 되풀이하지 않으려고 둔다. */
   notice?: string;
 };
@@ -434,7 +436,8 @@ export function restBlocker(paths: RoutePaths): string | undefined {
   if (problem || Object.keys(readRested(paths.rest)).length === 0)
     return problem;
   const notice = routeNotice(readStates(paths));
-  return readRoute(paths).notice === notice
+  const { notice: applied, dirty } = readRoute(paths);
+  return applied === notice && !dirty
     ? undefined
     : `쉬게 한 설정을 아직 맞추지 못해 쉬게 한 provider 가 불릴 수 있다. ${notice}. 데이터 자리의 logs/provider-route.log 를 본다`;
 }
@@ -443,7 +446,8 @@ export function restBlocker(paths: RoutePaths): string | undefined {
 export function routeStatus(paths: RoutePaths): string[] {
   const notice = routeNotice(readStates(paths));
   const lines = [notice];
-  if (readRoute(paths).notice !== notice)
+  const route = readRoute(paths);
+  if (route.notice !== notice || route.dirty)
     lines.push(
       "아직 이 상태로 맞추지 못했다. 감시가 다음 주기에 맞춘다. 계속 이 줄이 보이면 데이터 자리의 logs/provider-route.log 를 본다",
     );
@@ -553,6 +557,9 @@ export function routeConfigs(
   save();
 }
 
+/** 상태 파일의 `shared` 에 적는 평가 사용자의 이름이다. */
+const EVALUATION = "평가 사용자";
+
 /** 거절된 단계표를 다시 저장해 볼 때까지의 시간이다. 저장할 때마다 Control Plane 이 모델 목록을 다시 읽는다. */
 const REFUSED_RETRY_MS = 10 * 60_000;
 
@@ -589,6 +596,10 @@ export async function syncRoute(
   const state = readRoute(paths);
   const save = () => writeRoute(paths, state);
   const auth = admin();
+  const dirty = () => {
+    state.dirty = true;
+    save();
+  };
   const readView = async () => {
     const read = await request(auth, "GET", "/admin/model-tiers");
     if (!read.ok)
@@ -613,6 +624,7 @@ export async function syncRoute(
       throw new LocalApiError(
         "맞추는 사이 관리자가 단계표를 바꿨다. 다음 주기에 새 단계표로 맞춘다",
       );
+    dirty();
     const saved = await request(auth, "PUT", "/chat/model-tiers/group", {
       ...table,
       personal,
@@ -642,16 +654,21 @@ export async function syncRoute(
   if (share || usesSubscription(states) || source === undefined) {
     // 평가 토큰으로 부르기만 해도 Control Plane 이 사용자를 만든다. 준비보다 먼저 만들어지면 기본 비서 없이 남아 평가가
     // 시작되지 않는다(2026-12-22 새 슬롯 실측). 그래서 평가 사용자가 있을 때만 부른다
-    const prepared = await request(
-      auth,
-      "GET",
-      "/admin/quality/evaluation-user",
-    );
-    const evaluationExists =
-      prepared.ok &&
-      !((await prepared.json()) as { missing: string[] }).missing.includes(
-        "USER",
+    // 넣거나 지울 토큰이 없으면 묻지 않는다. 이 조회는 도구와 플러그인 상태까지 읽어 무겁다
+    let evaluationExists = false;
+    if (source !== undefined || state.shared?.[EVALUATION]) {
+      const prepared = await request(
+        auth,
+        "GET",
+        "/admin/quality/evaluation-user",
       );
+      if (!prepared.ok)
+        throw new LocalApiError(
+          `평가 사용자 상태를 읽지 못했다 (HTTP ${prepared.status})`,
+        );
+      const { missing } = (await prepared.json()) as { missing: string[] };
+      evaluationExists = !missing.includes("USER");
+    }
     await shareSubscription(
       source,
       (state.shared ??= {}),
@@ -661,16 +678,17 @@ export async function syncRoute(
         ...(paths.hermesHome === paths.sourceHome
           ? []
           : [{ name: "관리자", token: admin }]),
-        ...(evaluationExists
-          ? [{ name: "평가 사용자", token: evaluation }]
-          : []),
+        ...(evaluationExists ? [{ name: EVALUATION, token: evaluation }] : []),
       ],
       request,
       judge,
       save,
     );
   }
-  routeConfigs(paths.hermesHome, state, states, save, writeConfigs);
+  routeConfigs(paths.hermesHome, state, states, save, (files) => {
+    dirty();
+    writeConfigs(files);
+  });
 
   const empty =
     view.groupDefaultTier === null && !view.tiers.some((it) => it.provider);
@@ -709,6 +727,7 @@ export async function syncRoute(
   const notice = routeNotice(states);
   if (notice !== state.notice) log(notice);
   state.notice = notice;
+  state.dirty = undefined;
   save();
 }
 
