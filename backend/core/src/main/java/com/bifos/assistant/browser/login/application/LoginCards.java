@@ -24,6 +24,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.shared.util.Sha256;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -295,7 +296,7 @@ public class LoginCards {
         SaveOutcome outcome = SaveOutcome.SKIPPED;
         if (!entry.newPassword && entry.username != null && entry.username.length > 0) {
             try {
-                outcome = savedLogins.save(entry.userId, entry.workingSite(), entry.working().loginHost(),
+                outcome = savedLogins.save(entry.userId, valuesSite(entry), valuesHost(entry),
                     new LoginCredentials(entry.username.clone(), entry.password.clone()), SavedLoginStatus.UNVERIFIED);
             } catch (RuntimeException ex) {
                 log.warn("card login rejected save failed site={} cause={}", entry.site, FailureCause.trace(ex));
@@ -307,8 +308,10 @@ public class LoginCards {
             entry.savedAs = LoginCardMarks.UNVERIFIED;
             return;
         }
-        entry.wipe();
-        entry.valuesAt = null;
+        entry.wipeCurrent();
+        if (entry.providerValues == null) {
+            entry.valuesAt = null;
+        }
     }
 
 
@@ -339,6 +342,10 @@ public class LoginCards {
                 boolean typed = entry.submits > 0 || entry.username != null;
                 savedLogins.rememberProvider(entry.userId, entry.site, entry.tab.loginHost(), entry.provider.method(typed));
             }
+            LoginEntry.Captured earlier = entry.providerValues;
+            if (!entry.newPassword && earlier != null && !earlier.site().equals(valuesSite(entry))) {
+                savedLogins.save(entry.userId, earlier.site(), earlier.host(), earlier.values(), SavedLoginStatus.READY);
+            }
             if (entry.provider == null) {
                 // 판단 전 카드로 받은 값은 빈 저장 후보에만 채운다. 사이트가 아이디를 기억해 비밀번호만 제출한 로그인도 받은 아이디로 저장한다
                 entry.useHeld();
@@ -350,12 +357,61 @@ public class LoginCards {
             if (entry.newPassword || entry.username == null || entry.username.length == 0 || entry.password == null) {
                 return SaveOutcome.SKIPPED;
             }
-            return savedLogins.save(entry.userId, entry.workingSite(), entry.working().loginHost(), new LoginCredentials(entry.username, entry.password),
+            return savedLogins.save(entry.userId, valuesSite(entry), valuesHost(entry), new LoginCredentials(entry.username, entry.password),
                 entry.passwordFromHeld ? SavedLoginStatus.UNVERIFIED : SavedLoginStatus.READY);
         } catch (RuntimeException ex) {
             // 저장이 실패해도 로그인 탭과 잠금은 놓는다
             log.warn("card login save failed site={} cause={}", entry.site, FailureCause.trace(ex));
             return SaveOutcome.UNAVAILABLE;
+        }
+    }
+
+
+    /** 저장 후보를 저장할 줄이다. 후보를 넣고 제출한 화면의 줄이고, 사이트에 넣지 않은 후보면 지금 값을 넣는 화면의 줄이다. */
+    private static String valuesSite(LoginEntry entry) {
+        return entry.valuesSite != null ? entry.valuesSite : entry.workingSite();
+    }
+
+
+    private static String valuesHost(LoginEntry entry) {
+        return entry.valuesSite != null && entry.valuesHost != null ? entry.valuesHost : entry.working().loginHost();
+    }
+
+
+    /** 다른 줄의 아이디와 비밀번호를 섞지 않는다. 완전한 제공자 값은 로그인 성공까지 따로 둔다. */
+    void holdFor(LoginEntry entry, String site, String host) {
+        if (entry.valuesElsewhere(site)) {
+            if (entry.provider != null && entry.valuesSite.equals(entry.provider.accountSite) && !entry.newPassword
+                && !entry.passwordFromHeld && entry.username != null && entry.username.length > 0 && entry.password != null) {
+                Optional.ofNullable(entry.providerValues).ifPresent(LoginEntry.Captured::wipe);
+                entry.providerValues = new LoginEntry.Captured(entry.valuesSite, valuesHost(entry),
+                    new LoginCredentials(entry.username.clone(), entry.password.clone()));
+            }
+            for (byte[] value : new byte[][] {entry.username, entry.password}) {
+                if (value != null) {
+                    Arrays.fill(value, (byte)0);
+                }
+            }
+            entry.username = null;
+            entry.password = null;
+            entry.passwordFromHeld = false;
+            entry.savedAs = null;
+        }
+        entry.valuesSite = site;
+        entry.valuesHost = host;
+    }
+
+
+    /** 원격 제출도 카드 제출과 같은 줄에만 합친다. 비밀번호만 제출했으면 같은 줄에서 먼저 받은 아이디를 유지한다. */
+    void holdCaptured(LoginEntry entry, LoginEntry.Captured got) {
+        try {
+            holdFor(entry, got.site() != null ? got.site() : entry.workingSite(), got.host());
+            if (got.values().username().length > 0) {
+                entry.username = LoginEntry.replace(entry.username, got.values().username());
+            }
+            entry.usePassword(got.values().password());
+        } finally {
+            got.wipe();
         }
     }
 
@@ -423,7 +479,7 @@ public class LoginCards {
 
 
     /**
-     * 카드에 간편 로그인 선택지나 기억한 방식을 더한다. 공개 웹 주소가 아니면 더하지 않는다. 그 사이트의 방식이 사이트 자체 아이디면
+     * 카드에 간편 로그인 선택지나 기억한 방식을 더한다. 공개 웹 주소가 아니면 더하지 않는다. 그 사이트의 방식이 사이트 자체 아이디이고 입력칸이 있으면
      * 그대로, 간편 로그인이면 그 방식을, 모르면 판단이 고른 간편 로그인 단추가 있을 때 선택지를 더한다(스펙 DECISION60).
      *
      * @param url 그 화면의 주소
@@ -437,7 +493,13 @@ public class LoginCards {
         Optional<LoginMethod> method = savedLogins.method(userId, site).filter(known -> !ignoreMethod || known.kind() == LoginMethod.Kind.SITE);
         if (method.isPresent()) {
             LoginMethod known = method.get();
-            return known.kind() == LoginMethod.Kind.SITE ? state : state.withMethod(method(known.name(), known.label(), providerSite(known)));
+            if (known.kind() == LoginMethod.Kind.PROVIDER) {
+                return state.withMethod(method(known.name(), known.label(), providerSite(known)));
+            }
+            if (!state.fields().isEmpty()) {
+                return state;
+            }
+            // 자체 로그인 칸을 열지 못했을 때 선택지까지 숨기면 카드에서 할 수 있는 일이 없다.
         }
         return found.isEmpty() ? state : state.withProviders(found);
     }
@@ -498,6 +560,11 @@ public class LoginCards {
             || entry.step == LoginStep.NOT_LOGIN;
         if (entry.ended) {
             return null;
+        }
+        LoginCardState seen = entry.viewed;
+        if (!entry.finished && entry.step == LoginStep.HUMAN && seen != null && seen.step() == LoginStep.HUMAN) {
+            // 사람 할 일 카드는 판단이 쓴 제목과 물음, 화면 단추를 그대로 돌려준다. 잠금을 쥔 요청이 있는 동안의 읽기가 고정 문구만 남은 카드로 바꾸지 않게 한다
+            return seen;
         }
         if (known) {
             return state(entry, null);
@@ -581,27 +648,22 @@ public class LoginCards {
             throw BrowserLogins.busy();
         }
         boolean saveable = savedLogins.available();
-        LoginCredentials got = entry.captured.getAndSet(null);
+        LoginEntry.Captured got = entry.captured.getAndSet(null);
         // 새 비밀번호 화면(비밀번호 바꾸기, 가입)으로 끝났으면 카드 입력처럼 저장하지 않고 다시 묻지도 않는다
         LoginForm form = judged.form();
         entry.newPassword |= form != null && form.newPassword();
         // 간편 로그인이 아직 사이트로 돌아오지 않았으면 끝이 아니다
         boolean login = !ended;
         if (entry.newPassword) {
-            Optional.ofNullable(got).ifPresent(LoginCredentials::wipe);
+            Optional.ofNullable(got).ifPresent(LoginEntry.Captured::wipe);
             return unsaved(entry);
         }
         if (got != null && !login) {
-            // 아이디를 먼저 받는 사이트에서 비밀번호 단계만 화면으로 마치면 감지한 아이디가 비어 있다. 카드로 앞서 넣은 아이디를 둔다
-            if (got.username().length > 0) {
-                entry.username = LoginEntry.replace(entry.username, got.username());
-            }
-            entry.usePassword(got.password());
-            got.wipe();
+            holdCaptured(entry, got);
             finish.accept(entry);
             return state(entry, null);
         }
-        Optional.ofNullable(got).ifPresent(LoginCredentials::wipe);
+        Optional.ofNullable(got).ifPresent(LoginEntry.Captured::wipe);
         if (!login && entry.provider != null && entry.provider.viaAccount()) {
             // 원래 사이트 화면의 판단이 간편 로그인의 끝을 봤다. 받은 값이 없어도 방식을 기억하고, 카드로 넣은 계정 값이 있으면 그 값을 저장한다
             finish.accept(entry);

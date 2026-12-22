@@ -39,9 +39,49 @@ public final class LoginSites {
     }
 
 
-    /** 사이트를 부르는 이름이다. 이름표가 없으면 사이트 그대로다. */
+    /** 사이트를 부르는 이름이다. 이름표의 등록 도메인이나 서비스 도메인이면 그 이름이고, 이름표가 없으면 사이트 그대로다. */
     public static String name(String site) {
-        return Optional.ofNullable(NAMES.get(site)).map(Site::name).orElse(site);
+        return label(site).map(Map.Entry::getValue).map(Site::name).orElse(site);
+    }
+
+
+    /** 카드 색을 고를 때만 쓰는 이름표의 등록 도메인이다. */
+    public static String markSite(String site) {
+        return label(site).map(Map.Entry::getKey).orElse(site);
+    }
+
+
+    /** 그 사이트가 등록 도메인이거나 서비스 도메인인 이름표다. */
+    private static Optional<Map.Entry<String, Site>> label(String site) {
+        if (site == null) {
+            return Optional.empty();
+        }
+        Site own = NAMES.get(site);
+        if (own != null) {
+            return Optional.of(Map.entry(site, own));
+        }
+        return NAMES.entrySet().stream().filter(entry -> entry.getValue().serviceDomains().contains(site)).findFirst();
+    }
+
+
+    /**
+     * 한 서비스가 함께 쓰는 등록 도메인들이다. 이름표의 등록 도메인과 서비스 도메인이고, 어느 쪽으로 물어도 같은 목록이다. 이름표가 없으면 그 사이트 하나다.
+     */
+    public static List<String> serviceDomains(String site) {
+        return label(site).map(entry -> Stream.concat(Stream.of(entry.getKey()), entry.getValue().serviceDomains().stream()).toList())
+            .orElseGet(() -> site == null ? List.of() : List.of(site));
+    }
+
+
+    /**
+     * 호스트가 그 사이트의 서비스 도메인({@link #serviceDomains}) 가운데 하나에 들면 그 등록 도메인이다. 간편 로그인이 돌아온 원래 사이트 화면에 값을 넣고
+     * 저장할 줄을 정한다. 로그인 주소와 서비스 주소의 등록 도메인이 다른 사이트는 값을 넣은 화면의 등록 도메인이 줄이다. 어디에도 들지 않으면 빈 값이다.
+     */
+    public static Optional<String> serviceSite(String site, String host) {
+        if (site == null || site.isBlank()) {
+            return Optional.empty();
+        }
+        return serviceDomains(site).stream().filter(domain -> belongs(host, domain)).findFirst();
     }
 
 

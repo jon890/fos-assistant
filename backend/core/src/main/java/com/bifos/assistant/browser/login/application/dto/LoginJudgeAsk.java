@@ -20,9 +20,10 @@ import java.util.Map;
  * @param held 진행 기록이 쥔 값. 요약에서 가린다
  * @param blocked 앞 고르기로 값을 넣지 못한 까닭이다. 까닭 종류, 칸 종류, 고른 요소 번호처럼 값과 글이 없는 짧은 칸만 담는다. 없으면 null 이다
  * @param rememberedAccount 제공자 화면에서 사용자가 전에 고른 계정과 맞는 요소 번호. 없으면 null 이다
+ * @param savedSiteLogin 이 사이트 자체 로그인에 쓸 저장값이 있는가
  */
 public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, JudgeQuestion question, String site, String providerSite, LoginStep previous,
-    boolean submitted, String remembered, List<String> held, Map<String, Object> blocked, Integer rememberedAccount) {
+    boolean submitted, String remembered, List<String> held, Map<String, Object> blocked, Integer rememberedAccount, boolean savedSiteLogin) {
 
     public LoginJudgeAsk {
         held = held == null ? List.of() : held.stream().filter(value -> value != null && !value.isEmpty()).toList();
@@ -33,27 +34,34 @@ public record LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, 
     /** 앞 고르기가 막힌 까닭이 없는 물음이다. */
     public LoginJudgeAsk(Long userId, Long originExecutionId, boolean child, JudgeQuestion question, String site, String providerSite, LoginStep previous,
         boolean submitted, String remembered, List<String> held) {
-        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, null, null);
+        this(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, null, null, false);
     }
 
 
     /** 앞 고르기가 막힌 까닭을 더한 물음이다. */
     public LoginJudgeAsk withBlocked(Map<String, Object> reason) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, reason,
-            rememberedAccount);
+            rememberedAccount, savedSiteLogin);
     }
 
 
     /** 가릴 값을 바꾼 물음이다. */
     public LoginJudgeAsk withHeld(List<String> values) {
         return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, values, blocked,
-            rememberedAccount);
+            rememberedAccount, savedSiteLogin);
     }
 
 
     /** 전에 고른 계정의 요소 번호를 더한 물음이다. */
     public LoginJudgeAsk withRememberedAccount(Integer n) {
-        return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked, n);
+        return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked, n, savedSiteLogin);
+    }
+
+
+    /** 자체 로그인 저장값은 보내지 않고 쓸 수 있는지만 알린다. */
+    public LoginJudgeAsk withSavedSiteLogin(boolean available) {
+        return new LoginJudgeAsk(userId, originExecutionId, child, question, site, providerSite, previous, submitted, remembered, held, blocked,
+            rememberedAccount, available);
     }
 
 

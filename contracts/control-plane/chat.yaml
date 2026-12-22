@@ -4314,6 +4314,9 @@ components:
       properties:
         site:
           type: string
+        markSite:
+          type: string
+          description: 카드 색과 글자 아이콘을 찾을 이름표의 등록 도메인이다. 이름표가 없으면 site와 같다. 입력과 저장에 쓰지 않는다
         siteName:
           type: string
         step:

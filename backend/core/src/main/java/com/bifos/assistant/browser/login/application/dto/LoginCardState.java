@@ -1,6 +1,8 @@
 package com.bifos.assistant.browser.login.application.dto;
 
+import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 
 /**
@@ -31,6 +33,13 @@ public record LoginCardState(
 
     public static final String PRIMARY = "primary";
     public static final String SECONDARY = "secondary";
+
+    /** 입력과 저장에 쓰는 사이트를 바꾸지 않고 이름표의 등록 도메인을 화면에 준다. */
+    @JsonProperty("markSite")
+    public String markSite() {
+        return LoginSites.markSite(site);
+    }
+
 
     public LoginCardState {
         // 로그인 호스트를 벗어났다는 판정 식 표시는 판단을 부를 차례일 뿐 카드 단계가 아니다. 판단을 받지 못했으면 원격 화면을 권한다
@@ -185,7 +194,6 @@ public record LoginCardState(
      */
     public record Choice(String id, String name, String label, String site) {
     }
-
 
     /** 인증번호 요청 단추 하나다. {@code resend} 면 서버가 이미 누른 단추라 카드는 "다시 보내기" 로 보인다. */
     public record CodeRequest(String id, String label, boolean resend) {
