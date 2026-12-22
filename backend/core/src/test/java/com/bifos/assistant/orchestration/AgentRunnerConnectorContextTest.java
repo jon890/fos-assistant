@@ -118,6 +118,7 @@ class AgentRunnerConnectorContextTest {
         when(modelTiers.resolve(any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
         when(modelTiers.resolveDelegated(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
         when(modelTiers.resolveAutomatic(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
+        when(modelTiers.resolveShared(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
         when(executions.start(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
             .thenReturn(started);
         when(executions.complete(any(), any(), any(), any())).thenReturn(completed);
@@ -167,6 +168,7 @@ class AgentRunnerConnectorContextTest {
         ModelChoice choice = ModelChoice.of("openai-codex", "example-deep", "high");
         when(modelTiers.resolveDelegated(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(choice, ModelTier.HIGH));
         when(modelTiers.resolveAutomatic(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(choice, ModelTier.HIGH));
+        when(modelTiers.resolveShared(any(), any(), any(), any())).thenReturn(new ResolvedModelTier(choice, ModelTier.HIGH));
 
         run(agent(), null, null);
 
@@ -339,8 +341,8 @@ class AgentRunnerConnectorContextTest {
 
 
     @Test
-    @DisplayName("예약 작업이 연 맡김은 단계가 있든 없든 공용 범주로 해석한다")
-    void unattendedRunsResolveShared() {
+    @DisplayName("예약 작업이 연 맡김은 단계가 있든 없든 사용자 기본 범주를 보는 자동 해석을 쓴다")
+    void unattendedRunsResolveAutomatic() {
         runWith(null, ModelTier.HIGH, false);
         runWith(null, null, true);
 
@@ -376,7 +378,7 @@ class AgentRunnerConnectorContextTest {
         runWith(8L, null, false);
         runWith(null, null, false);
 
-        verify(modelTiers).resolveAutomatic(any(), any(), any(), isNull());
+        verify(modelTiers).resolveShared(any(), any(), any(), isNull());
         verify(modelTiers).resolveDelegated(any(), any(), any(), isNull());
     }
 

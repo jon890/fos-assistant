@@ -18,6 +18,8 @@ public record ScreenTarget(String tab, Refusal refusal) {
         PAYMENT_SCREEN,
         /** 그 실행의 구매 상태로 본 결제 인증 화면이다. 결제 넘기기의 인증 단계로 넘긴다 */
         PAYMENT_AUTH,
+        /** 확인 창이 떠 있어 읽지 못하는데 그 실행의 구매나 결제와 이어진 화면이다 */
+        PAYMENT_DIALOG,
         /** 다른 일이 브라우저 차례를 쥐었다 */
         OTHER_TURN
     }
