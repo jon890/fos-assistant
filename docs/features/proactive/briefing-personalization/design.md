@@ -18,7 +18,7 @@ covers: `docs/features/proactive/briefing-personalization/spec.md`
 | 브리핑 설정 | 사용자마다 하나인 `task` 줄(`kind = BRIEFING`)이다. `instruction` 은 비어 있고 켜짐과 시각만 쓴다(`BriefingSchedules`). 플러그인별 켜짐은 `connector_connection.briefing_enabled` 다 |
 | 브리핑 입력 | `ProactiveCheckRun.briefingInput` 이 시작 문구, `지금 시각: <날짜시각> (Asia/Seoul)`, 맡길 수 있는 에이전트, `BriefingInput.sections` 의 구역(멈춘 일, 플러그인 줄, 안내, 보지 않는 서비스)을 넣는다. 요일은 없다 |
 | 브리핑 지시 | `ProactiveCheckInstructions.briefing(context)` 가 `BRIEFING_RULES` 뒤에 구역이 있을 때만 줄을 더한다. 기본 지시에 안전 경계와 셸, 파일, 코드 실행, 브라우저 읽기 허용 안내를 넣는다 |
-| 답 고치기 | `ProactiveCheckResults.briefingAnswer` 가 `BriefingStopLines.apply` 로 멈춘 일 줄을 첫 줄 목록 블록 맨 앞에 둔다. 짚은 일은 `proactive_check.resume_items` 에 적는다 |
+| 답 고치기 | `ProactiveCheckResults.briefingAnswer` 가 당시의 답 고치기로 멈춘 일 줄을 첫 줄 목록 블록 맨 앞에 둔다. 짚은 일은 `proactive_check.resume_items` 에 적는다 |
 | 브리핑의 시간 한도 | 브리핑은 살펴보기의 시간 상한(`max-duration`)과 도구 호출 상한을 받지 않는다(`CheckTrigger.limited`). 사람이 없는 실행의 Hermes 실행 한도(`hermes.background-run-timeout`)만 걸린다 |
 | Hermes 내장 도구의 판정 | fos-ctx 의 `pre_tool_call` 이 안전 목록 밖의 내장 도구를 Control Plane 에 묻고, `EventToolGuard` 가 브리핑 트리면 막는다. **Control Plane MCP 도구는 묻지 않는다**(`hooks.event_guard` 의 머리 주석) |
 | 브리핑 트리의 Control Plane 브라우저 도구 | `McpController` 가 `McpBrowserTabCalls.NAMES` 를 살펴보기 도구 판정에서 뺀다. `BrowserStartPolicy` 가 살펴보기 트리에서 꺼진 브라우저를 켜지 않고, 브리핑은 `directWritesAllowed` 가 거짓이라 `browser_page_act` 가 거절된다. 이미 켜진 브라우저의 읽기, 열기, 카드 없는 누르기를 막는 코드는 없고 지시 글만 있다 |
@@ -35,7 +35,7 @@ covers: `docs/features/proactive/briefing-personalization/spec.md`
 | --- | --- |
 | REQ1 | (PR1) 전체 지침은 브리핑 `task` 줄의 `instruction` 칸에 둔다. `GET /api/v1/briefing` 이 `instruction` 을 주고 `PUT /api/v1/briefing/instruction` 이 바꾼다. `ProactiveCheckInstructions.briefing` 이 지시 맨 끝에 "사용자 지침" 구역을 붙인다. `briefingInput` 의 지금 시각 줄에 요일을 늘 넣는다. 아래 "저장", "API", "브리핑 입력과 지시" |
 | REQ2 | (PR1) 서비스 지침은 `task.briefing_items` JSON 의 `connectors` 에 플러그인 id 마다 둔다. `PUT /api/v1/briefing/connectors/{connectorId}/instruction` 이 바꾼다. `BriefingTargets` 가 켜진 대상 연결의 지침만 `BriefingContext.userGuides` 에 넣는다. 맡기기는 `AgentDelegationService` 가 포트로 그 에이전트에 붙은 켜진 서비스의 지침을 받아 맡기는 글 뒤에 붙인다. 아래 "맡긴 에이전트에 서비스 지침 넘기기" |
-| REQ3 | (PR1) 지시의 "사용자 지침" 구역 앞에 범위 문장을 둔다. 쓰기 거절, 끈 서비스, 결과 블록 모양, 멈춘 일 줄은 지금 코드(플러그인 정책, `BriefingTargets`, `BriefingStopLines`)가 지키므로 바꾸지 않는다. 전체 지침이 있거나 서비스 지침이 있는 플러그인이 있으면 줄 지시를 "사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다" 로 바꾼다. 대체 답(`[SILENT]` 의 플러그인 줄 채우기)은 그대로다 |
+| REQ3 | (PR1) 지시의 "사용자 지침" 구역 앞에 범위 문장을 둔다. 쓰기 거절, 끈 서비스, 결과 블록 모양, 멈춘 일 줄은 기존 코드(플러그인 정책, `BriefingTargets`, 브리핑 답 고치기)가 지키므로 바꾸지 않는다. 전체 지침이 있거나 서비스 지침이 있는 플러그인이 있으면 줄 지시를 "사용자 지침(브리핑 전체나 그 서비스)이 빼라고 한 것은 뺀다" 로 바꾼다. 대체 답(`[SILENT]` 의 플러그인 줄 채우기)은 그대로다 |
 | REQ4 | (PR1) 지시에 "기억의 선호와 사용자 지침이 다르면 사용자 지침을 따른다" 를 둔다. 기억을 읽는 길은 바꾸지 않는다 |
 | REQ5 | (PR3 서버, PR4 화면) 웹 서비스 항목은 `task.briefing_items` 의 `web` 목록이다. `POST`, `PATCH`, `DELETE /api/v1/briefing/web-services` 가 바꾸고, 더할 때 주소를 검사한다. 아래 "웹 서비스 항목", "설정 화면의 웹 서비스 줄" |
 | REQ6 | (PR3) 켜진 웹 서비스가 있으면 입력에 "웹 서비스" 구역이 생기고 기본 비서가 직접 읽는다. 브리핑 트리의 브라우저 도구는 `BriefingBrowserScope` 가 판정한다. 브리핑이 연 공개 웹 화면에서 읽기와 넓힌 누르기를 받는다. 맡긴 실행도 일반 읽기를 할 수 있다. 꺼진 브라우저를 켜고 자리가 차면 기다린다. 작업 지식과 기억 쓰기는 자체 권한을 따른다. 아래 "브리핑 트리의 브라우저 경계", "브라우저 켜기와 자리 기다림", "작업 지식 쓰기" |
@@ -55,7 +55,7 @@ covers: `docs/features/proactive/briefing-personalization/spec.md`
 | `task.application` `BriefingTargets` | 서비스 지침과 켜진 웹 서비스를 `BriefingContext` 에 넣는다. 웹 서비스만 있어도 브리핑을 연다(스펙 DECISION18). 브라우저 스위치가 꺼졌으면 웹 서비스를 읽을 것으로 넣지 않고 그 까닭을 결과로 넘긴다 |
 | `proactive.check.application.dto` `BriefingContext` | `userGuide`(전체 지침), `userGuides`(켜진 대상 서비스마다 사용자 지침, 플러그인 제목과 글), `web`(웹 서비스) 를 더 갖는다 |
 | `proactive.check.application` `BriefingInput`, `ProactiveCheckInstructions` | 요일, "웹 서비스" 구역, "사용자 지침" 구역(구역 머리는 포트 `BriefingDelegateGuides.HEADING` 하나를 함께 쓴다)과 지시 줄 |
-| `proactive.check.application` 새 `BriefingWebLines` | 답 고치기에서 로그인 줄과 "읽지 못했어요" 줄을 채우고 `web` 속성을 지운다. `BriefingStopLines` 다음에 부른다 |
+| `proactive.check.application` 의 `BriefingAnswerLines` | 확인한 로그인 안내의 위치를 살리고 빠진 로그인과 "읽지 못했어요" 줄을 채운다. `login` 과 `web` 속성은 저장 전에 지운다 |
 | `proactive.check.application.port` 새 `BriefingDelegateGuides` | 맡기는 글 뒤에 붙일 서비스 지침을 묻는 포트. `task` 의 `BriefingTargets` 가 구현한다. `orchestration` 이 `task` 를 부를 수 없어 포트로 둔다. 맡기는 글에 붙일 구역 글은 포트의 `section` 이 만든다 |
 | `mcp.browser.application` 새 `BriefingBrowserScope` | 브리핑 트리와 [이어 하기] 읽기 turn 의 브라우저 판정. 범위를 찾고, 연 화면과 서비스마다의 시작 시각과 결과를 루트 실행마다 메모리에 둔다 |
 | `mcp.application` `McpBrowserTabTools`, `mcp.browser.application` `BrowserToolAccess`, `McpBrowserLoginNeededTool`, `proactive.check.application` `BrowserStartPolicy` | 도구마다 범위 판정을 부르고, 범위가 있는 루트의 브라우저 켜기를 허락하고, 범위의 로그인 알림을 카드 대신 결과로 돌린다 |

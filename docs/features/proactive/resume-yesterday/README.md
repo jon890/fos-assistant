@@ -12,6 +12,6 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`, `docs/features/proac
 처음 볼 곳은 이렇다.
 
 - 멈춘 일 모으기: `backend/core/src/main/java/com/bifos/assistant/task/application/BriefingStops.java`
-- 브리핑 답의 줄 채우기: `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/BriefingStopLines.java`
+- 브리핑 답의 줄 채우기: `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/BriefingAnswerLines.java`
 - [이어 하기] 판정: `backend/core/src/main/java/com/bifos/assistant/task/application/BriefingResume.java`, `backend/core/src/main/java/com/bifos/assistant/task/application/BriefingResumeJudge.java`
 - 단추: `web/src/components/chat/briefing-resume.tsx`
