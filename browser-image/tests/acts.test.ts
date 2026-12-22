@@ -3894,7 +3894,10 @@ const menuWithTransfer = `${siteMenu()}<main><h2>이체 정보를 확인해 주�
 /** 합성 화면을 읽는 함수를 준다. 문서 주소는 https://shop.example.org/history 다. */
 async function withHistoryPage(
   check: (
-    read: (markup: string) => Promise<{
+    read: (
+      markup: string,
+      command?: object,
+    ) => Promise<{
       payment_screen: boolean;
       elements: Element[];
     }>,
@@ -3913,11 +3916,11 @@ async function withHistoryPage(
       }),
     );
     await page.goto("https://shop.example.org/history");
-    await check(async (markup) => {
+    await check(async (markup, command) => {
       await page.setContent(
         `<a href="/history/detail">주문 상세 보기</a>${markup}`,
       );
-      return (await page.evaluate(pageExpression())) as {
+      return (await page.evaluate(pageExpression(command))) as {
         payment_screen: boolean;
         elements: Element[];
       };
@@ -4009,6 +4012,50 @@ test(
           `<header>${send}</header>${siteMenu()}`,
         ],
         [
+          "메뉴에 지금 보는 화면으로 가는 링크가 있는 화면",
+          extra('<ul><li><a href="/history">결제내역</a></li></ul>'),
+        ],
+        [
+          "메뉴에 다른 화면의 # 자리로 가는 링크가 있는 화면",
+          extra('<a href="/shop#best">인기 상품</a>'),
+        ],
+        ...["hidden", 'style="visibility:hidden"'].map((hide) => [
+          `송금 목록에 ${hide} 로 숨긴 글이 있는 메뉴`,
+          siteMenu(listed(`${send}<span ${hide}>새 창</span>`)),
+        ]),
+        [
+          "메뉴 밖의 이체 제목이 숨어 있는 화면",
+          `${siteMenu()}<h4 hidden>즉시이체</h4><button>다음</button>`,
+        ],
+        ...["이체 내역", "송금 조회", "이체 수수료 안내"].map((title) => [
+          `메뉴 밖에 ${title} 제목이 있는 화면`,
+          `${siteMenu()}<h4>${title}</h4><button>다음</button>`,
+        ]),
+        [
+          "메뉴 밖에 이체와 글자만 겹치는 제목이 있는 화면",
+          `${siteMenu()}<h4>어린이체험 상품</h4><button>다음</button>`,
+        ],
+        ...[
+          "계좌이체",
+          "실시간 계좌이체",
+          "계좌이체(수수료 없음)",
+          "무통장 입금(계좌 이체)",
+        ].flatMap((method) =>
+          [
+            `<label><input type="radio" name="p">${method}</label>`,
+            `<label><input type="checkbox">${method}</label>`,
+            `<span role="radio">${method}</span>`,
+            `<span role="checkbox">${method}</span>`,
+          ].map((choice) => [
+            `결제 수단을 고르는 주문 화면: ${choice}`,
+            `${siteMenu()}${choice}<button>주문 계속</button>`,
+          ]),
+        ),
+        [
+          "누르기를 받는 이름표 안에 계좌이체 라디오가 있는 주문 화면",
+          `${siteMenu()}<label onclick="return true"><input type="radio" name="p">계좌이체</label><button>주문 계속</button>`,
+        ],
+        [
           "누르기를 세는 요소가 메뉴를 감싼 화면",
           `<div onclick="return true">${siteMenu()}</div>`,
         ],
@@ -4018,6 +4065,15 @@ test(
         if (page.payment_screen || !effect.startsWith("link:"))
           wrong.push(`잠겼다: ${name}`);
       }
+      const order = await read(
+        `${siteMenu()}<label><input type="radio" name="p">계좌이체</label><button>주문 계속</button>`,
+        { op: "read", purchaseAssigned: true },
+      );
+      if (
+        order.payment_screen ||
+        effectOf(order.elements, "주문 계속") === "locked"
+      )
+        wrong.push("잠겼다: 구매를 맡긴 탭의 계좌이체 결제 수단");
       const confirmNames = [
         "100,000원 보내기",
         "송금 확정",
@@ -4091,6 +4147,76 @@ test(
           "메뉴 밖의 송금 링크가 같은 문서로 간다",
           `${siteMenu()}<a href="/history#send">송금</a>`,
         ],
+        ...["button", "tab"].map((role) => [
+          `메뉴 밖의 송금 링크가 role=${role} 이다`,
+          `${siteMenu()}<a role="${role}" href="/run">송금</a>`,
+        ]),
+        [
+          "메뉴 밖의 송금 링크가 javascript: 로 움직인다",
+          `${siteMenu()}<a href="javascript:;">송금</a>`,
+        ],
+        [
+          "메뉴의 송금 링크가 지금 보는 화면으로 간다",
+          siteMenu(listed('<a href="/history">송금</a>')),
+        ],
+        [
+          "메뉴 밖에 onclick 만 있는 확인 요소가 있다",
+          `${siteMenu()}<div onclick="return false">확인</div>`,
+        ],
+        ...["즉시이체", "예약이체"].map((method) => [
+          `메뉴 밖에 ${method} 라디오가 있다`,
+          `${siteMenu()}<label><input type="radio" name="p">${method}</label><button>다음</button>`,
+        ]),
+        [
+          "메뉴 밖에 이체에 동의하는 체크박스가 있다",
+          `${siteMenu()}<label><input type="checkbox">계좌이체에 동의</label><button>다음</button>`,
+        ],
+        ...["다음", "승인", "완료"].flatMap((button) => [
+          [
+            `메뉴 밖의 즉시이체 제목 아래에 ${button} 단추가 있다`,
+            `${siteMenu()}<h2>즉시이체</h2><p>100,000원</p><button>${button}</button>`,
+          ],
+          [
+            `메뉴 밖의 h4 송금 제목 아래에 ${button} 단추가 있다`,
+            `${siteMenu()}<h4>송금</h4><p>100,000원</p><button>${button}</button>`,
+          ],
+          [
+            `메뉴 밖의 role=heading 송금 정보 제목 아래에 ${button} 단추가 있다`,
+            `${siteMenu()}<div role="heading">송금 정보</div><p>100,000원</p><button>${button}</button>`,
+          ],
+        ]),
+        [
+          "제목이 aria-label 로만 송금을 알린다",
+          `${siteMenu()}<h4 aria-label="송금">단계 2</h4><button>다음</button>`,
+        ],
+        [
+          "메뉴 밖에 계좌이체 단추가 있다",
+          `${siteMenu()}<button>계좌이체</button>`,
+        ],
+        [
+          "메뉴 밖에 이체를 실행하는 # 링크가 있다",
+          `${siteMenu()}<a href="#run">이체 실행</a>`,
+        ],
+        [
+          "이체 내역을 확인하라는 제목이 있다",
+          `${siteMenu()}<h4>이체 내역을 확인해 주세요</h4><button>다음</button>`,
+        ],
+        [
+          "aria-modal 창이 이체를 알린다",
+          `${siteMenu()}<div aria-modal="true"><p>이체를 진행합니다</p><button>네</button></div>`,
+        ],
+        [
+          "본문이 보내겠는지 묻는다",
+          `${siteMenu()}<p>이대로 보내시겠어요?</p><button>네</button>`,
+        ],
+        [
+          "메뉴 없이 금액이 앞에 붙은 보내기 단추가 있다",
+          "<button>100,000원 보내기</button>",
+        ],
+        [
+          "메뉴 없이 금액이 뒤에 붙은 보내기 단추가 있다",
+          "<button>보내기 100,000원</button>",
+        ],
         [
           "메뉴 밖에 이체 낱말이 든 단추가 있다",
           `${siteMenu()}<button>즉시이체 실행</button>`,
@@ -4163,12 +4289,22 @@ test(
         };
         return { seen, rows: screenRows(seen, publicUrl) };
       };
-      for (const [name, markup] of [
+      for (const [name, markup, label = "확인"] of [
         ["메뉴가 없는 이체 화면", transferSheet()],
         ["메뉴 옆의 이체 정보 확인", menuWithTransfer],
+        [
+          "메뉴 옆의 즉시이체 제목과 다음 단추",
+          `${siteMenu()}<h2>즉시이체</h2><p>100,000원</p><button>다음</button>`,
+          "다음",
+        ],
+        [
+          "메뉴 옆의 h4 송금 제목과 승인 단추",
+          `${siteMenu()}<h4>송금</h4><p>100,000원</p><button>승인</button>`,
+          "승인",
+        ],
       ]) {
         const { seen, rows } = await show(markup);
-        const row = rows.find((each) => each.label === "확인")!;
+        const row = rows.find((each) => each.label === label)!;
         // 잠기지 않은 화면에서 만들어지는 누르기 요청이다. 사람 몫 표시를 뺀 대상도 보낸다
         const wide =
           'wide:["button","","submit","","",null,null,null,null,null]';
@@ -4197,7 +4333,9 @@ test(
             assert.equal(done, 0, `${name} ${extra.effect}`);
           }
         }
-        assert.equal(row.reason, "payment", name);
+        // 이름이 확정 이름이면 사람 몫으로 표시하고, 아니면 화면 전체 잠금으로 막는다
+        assert.equal(effectOf(seen.elements, label), "locked", name);
+        if (label === "확인") assert.equal(row.reason, "payment", name);
         assert.equal(await page.title(), "", name);
       }
 

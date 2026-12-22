@@ -358,8 +358,29 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         /^(?:보내기|확인|확인하기|예|confirm)$/i.test(action))
     );
   };
+  // 화면을 옮기지 않고 같은 문서 안에서 움직이는 링크인가. 지금 보는 화면으로 다시 가는 메뉴 링크는 흔해서 # 이 있을 때만 본다
+  const movesInside = (link) =>
+    link.href.includes("#") &&
+    withoutHash(link.href) === withoutHash(location.href);
   // 메뉴 말고 화면에 보이는 이체 신호다. 하나라도 있으면 메뉴 제목도 이체 화면의 신호로 남긴다
   const transferOutside = (area) => {
+    // 제목이 이체 화면이라고 알리면 단추 이름이 "다음" 이나 "승인" 이어도 신호다. 내역이나 안내 화면의 제목은 뺀다.
+    // "어린이체험" 처럼 글자만 겹치는 낱말도 뺀다
+    const titled = Array.from(
+      document.querySelectorAll("h1,h2,h3,h4,h5,h6,[role=heading]"),
+    ).some((el) => {
+      if (area.contains(el) || !visible(el)) return false;
+      const title = clip(el.getAttribute("aria-label") || el.innerText);
+      return (
+        /이체(?![험육크])|송금|transfer/i.test(title) &&
+        !/(?:내역|조회|안내)$/.test(title)
+      );
+    });
+    if (titled) return true;
+    // 주문서의 결제 수단을 고르는 칸이다. "즉시이체" 처럼 돈을 바로 보내는 이름은 넣지 않는다
+    const PAY_METHOD = /^(?:(?:실시간)?계좌이체(?:\(.*\))?|무통장입금.*)$/;
+    const CHOICE =
+      "input[type=radio],input[type=checkbox],[role=radio],[role=checkbox]";
     // 이체 화면이라면 확정으로 볼 요소와, 이름에 이체 낱말이 든 단추나 칸이다. 다른 화면으로 가는 링크는 이름이 메뉴 항목이면 둔다
     const confirming = Array.from(
       document.querySelectorAll(selector + ",[onclick]"),
@@ -371,17 +392,21 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
         ...Array.from(el.querySelectorAll("img[alt]"), (image) => image.alt),
       ];
       const leaves =
-        el.tagName === "A" &&
         /^https?:$/.test(el.protocol) &&
-        withoutHash(el.href) !== withoutHash(location.href) &&
+        !movesInside(el) &&
         !el.matches("[onclick],[role=button],[role=tab]");
       const item = area.contains(el)
         ? /^(?:계좌)?(?:이체|송금)(?:하기)?$/
         : /^(?:이체|송금)$/;
+      // 송금 링크가 지금 보는 화면을 가리키면 이 화면이 송금 화면이다
+      const here =
+        leaves && withoutHash(el.href) === withoutHash(location.href);
+      const choice = el.matches(CHOICE) || !!el.querySelector(CHOICE);
       return labels.some((label) => {
         const name = label.replace(/\s/g, "");
+        if (choice && PAY_METHOD.test(name)) return false;
         return leaves
-          ? confirmsTransfer(name, true) && !item.test(name)
+          ? confirmsTransfer(name, true) && (here || !item.test(name))
           : confirmsTransfer(name, true) || /이체|송금|transfer/i.test(label);
       });
     });
@@ -431,14 +456,19 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     if (el.closest("form")) return false;
     const list = el.nextElementSibling;
     if (!list?.matches("ul,ol") || !list.querySelector("a[href]")) return false;
-    // 받는 사람이나 금액처럼 링크가 아닌 글이 있으면 메뉴가 아니다
+    // 받는 사람이나 금액처럼 링크가 아닌 글이 보이면 메뉴가 아니다
     const texts = document.createTreeWalker(list, NodeFilter.SHOW_TEXT);
-    while (texts.nextNode())
+    while (texts.nextNode()) {
+      const text = texts.currentNode;
+      if (!text.data.trim() || text.parentElement.closest("a[href]")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(text);
       if (
-        texts.currentNode.data.trim() &&
-        !texts.currentNode.parentElement.closest("a[href]")
+        range.getClientRects().length > 0 &&
+        getComputedStyle(text.parentElement).visibility !== "hidden"
       )
         return false;
+    }
     // 메뉴의 다른 칸에 있는 광고는 두고, 제목이 든 칸 안의 끼운 화면만 이체 화면의 일부로 본다
     if (el.parentElement?.querySelector("iframe")) return false;
     for (
@@ -452,9 +482,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
             ",input,select,textarea,form,[onclick],[role=link],[role=tab],[role=textbox],[contenteditable]",
         ) ||
         Array.from(area.querySelectorAll("a")).some(
-          (link) =>
-            !/^https?:$/.test(link.protocol) ||
-            withoutHash(link.href) === withoutHash(location.href),
+          (link) => !/^https?:$/.test(link.protocol) || movesInside(link),
         )
       )
         return false;
