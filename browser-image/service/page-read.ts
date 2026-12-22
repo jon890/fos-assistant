@@ -530,17 +530,26 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
   const IRREVERSIBLE =
     /삭제|제거|해지|탈퇴|취소|담기|신청|제출|전송|보내기|환불|반품|예약|승인|동의|등록|발송|로그아웃|delete|remove|cancel|submit|send|confirm|order|unsubscribe|log\s*out/i;
   // 구매를 맡긴 탭에서는 paymentScreen 이 주문서와 결제 화면을 치지 않으므로, 맡긴 여부와 상관없이 다시 본다
-  const orderScreen =
-    paymentScreen ||
-    paymentArea ||
-    transferArea ||
-    Array.from(document.querySelectorAll(submitSelector)).some(
-      (el) =>
-        visible(el) &&
-        /(?:결제하기|결제확정|주문확정|주문제출|paynow|placeorder|confirmpayment)$|^(?:[\d,.]+원)?결제$/i.test(
-          labelOf(el, kindOf(el)).replace(/\s/g, ""),
-        ),
-    );
+  // 펼침 후보가 있는 화면에서 처음 한 번만 계산한다
+  let ordering;
+  const orderScreen = () =>
+    (ordering ??=
+      paymentScreen ||
+      paymentArea ||
+      transferArea ||
+      headings.some((name) => /^주문\/결제/.test(name.replace(/\s/g, ""))) ||
+      Array.from(document.querySelectorAll(submitSelector)).some(
+        (el) =>
+          visible(el) &&
+          /(?:결제하기|결제확정|주문확정|주문제출|주문하기|paynow|placeorder|confirmpayment)$|^결제$/i.test(
+            labelOf(el, kindOf(el))
+              .replace(/\s/g, "")
+              .replace(
+                /(?:총|합계)?(?:[₩￦][\d,.]+|[\d,.]+(?:원|KRW|만원|천원))/gi,
+                "",
+              ),
+          ),
+      ));
   // 보이는 글 말고도 사람과 보조 기술이 읽는 이름을 모두 모은다
   const namesOf = (el) =>
     [
@@ -565,7 +574,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
     if (value !== "true" && value !== "false") return null;
     if (el.getAttribute("aria-haspopup") !== "listbox") return null;
     if ((kind !== "button" && kind !== "link") || !row.label) return null;
-    if (orderScreen || authentication) return null;
+    if (orderScreen() || authentication) return null;
     if (
       row.disabled ||
       row.toggle ||
@@ -582,7 +591,7 @@ const readPage = (command, limits, readableAddress, submittableAddress) => {
       el.querySelector(CONTROLS)
     )
       return null;
-    const names = namesOf(el).join(" ");
+    const names = [row.label, ...namesOf(el)].join(" ");
     if (
       [names, names.replace(/\s/g, "")].some(
         (name) =>

@@ -107,6 +107,11 @@ const EXCLUDED: [string, string][] = [
     `<a ${TOGGLE}>X<svg width="9" height="9"><title>바로구매</title></svg></a>`,
   ],
   [
+    "value 로 이름을 단 입력 단추",
+    `<input type="button" value="삭제" aria-haspopup="listbox" aria-expanded="false">`,
+  ],
+  ["aria-label 의 낱말", `<a ${TOGGLE}><span aria-label="삭제">X</span></a>`],
+  [
     "aria-labelledby 의 낱말",
     `<span id="n" hidden>삭제</span><a ${TOGGLE} aria-labelledby="n">X</a>`,
   ],
@@ -120,6 +125,19 @@ const GUARDED: [string, string][] = [
     "결제 확정 단추가 있는 화면",
     `<button type="button">29,900원 결제하기</button>${option("top")}`,
   ],
+  ["이체 확인 화면", `<h2>이체 확인</h2>${option("top")}`],
+  [
+    "금액이 붙은 송금 확정 단추가 있는 화면",
+    `<button type="button">10,000원 송금하기</button>${option("top")}`,
+  ],
+  ["결제 수단 제목", `<h2>결제 수단</h2>${option("top")}`],
+  ["주문/결제 제목", `<h1>주문/결제</h1>${option("top")}`],
+  ...["결제하기 29,900원", "총 29,900원 결제", "주문하기"].map(
+    (name): [string, string] => [
+      `${name} 단추가 있는 화면`,
+      `<button type="button">${name}</button>${option("top")}`,
+    ],
+  ),
   [
     "비밀 칸과 같은 묶음",
     `<fieldset><input type="password" aria-label="비밀번호">${option("top")}</fieldset>`,
@@ -450,6 +468,17 @@ test(
         assert.equal(await marked(false), 0);
         assert.equal(await marked(true), 0);
       });
+
+    await t.test(
+      "구매하기와 장바구니가 있는 상품 화면에는 값이 붙는다",
+      async () => {
+        await open(
+          `<button type="button">구매하기</button><button type="button">장바구니</button><a href="#">N Pay 구매</a><a ${TOGGLE}>대상</a>`,
+        );
+        assert.equal(await marked(false), 1);
+        assert.equal(await marked(true), 1);
+      },
+    );
 
     for (const [name, main] of GUARDED)
       await t.test(
