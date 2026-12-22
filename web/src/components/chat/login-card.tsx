@@ -131,7 +131,9 @@ export function LoginCard({
   // 사이트를 아직 모르면(저장한 값으로 다시 로그인하는 중 등) 플러그인 이름으로 부르고 기본 색을 쓴다.
   // 상태를 읽기 전에는 중립 색으로 두어 테마 색에서 서비스 색으로 번쩍 바뀌지 않게 한다
   const name = siteName || handoff.connectorTitle;
-  const mark = state ? serviceMark(state.site, name) : NEUTRAL_MARK;
+  const mark = state
+    ? serviceMark(state.markSite ?? state.site, name)
+    : NEUTRAL_MARK;
   const shown = error ?? login.failure;
   const step = state?.step;
   const stopCard = () => onDone(handoff, stop);

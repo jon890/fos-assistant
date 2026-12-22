@@ -252,8 +252,14 @@ public class BrowserLoginDriver {
      * 원격 화면 입력을 버린다. 카드 로그인은 사람의 조작이라 사람 차지 동안에도 된다(docs/features/browser/browser-lock/design.md 의 DECISION18).
      */
     public Judged fill(Long userId, LoginTab tab, LoginForm.Progress before, LoginValues values) {
+        return fill(userId, tab, before, values, LoginSites.site(tab.loginHost()).orElse(tab.loginHost()));
+    }
+
+
+    /** 돌아온 탭 주소가 아닌 로그인 진행이 정한 등록 도메인을 실제 입력 직전에 확인한다. */
+    Judged fill(Long userId, LoginTab tab, LoginForm.Progress before, LoginValues values, String site) {
         try (BrowserUsageHandle ignored = agentHold(userId, tab.tab())) {
-            return fillHeld(userId, tab, before, values);
+            return fillHeld(userId, tab, before, values, site);
         }
     }
 
@@ -281,13 +287,12 @@ public class BrowserLoginDriver {
     }
 
 
-    private Judged fillHeld(Long userId, LoginTab tab, LoginForm.Progress before, LoginValues values) {
+    private Judged fillHeld(Long userId, LoginTab tab, LoginForm.Progress before, LoginValues values, String site) {
         return onService(userId, target -> {
             LoginServiceScreen screen = reads.read(target, tab.tab(), reads.purpose(userId, tab.tab(), BrowserScreenLink.LOGIN), List.of(),
                 BrowserScreenLink.LOGIN);
             LoginForm form = screen.form();
             // 값은 로그인 탭 사이트(등록 도메인) 아래 화면에 넣고, 넣은 화면의 호스트를 제출 뒤 판정의 기준으로 삼는다(설계 「PR9 값을 넣는 범위」)
-            String site = LoginSites.site(tab.loginHost()).orElse(tab.loginHost());
             boolean inSite = LoginSites.belongs(form.host(), site);
             String host = inSite ? form.host() : tab.loginHost();
             LoginForm.Progress progress = progress(userId, host, before.submitted(), before.submittedOrigin(), before.filled());

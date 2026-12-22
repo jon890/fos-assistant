@@ -576,7 +576,7 @@ test("v0.23 모양은 끝난 run 에 다시 연결하면 끝 사건 하나를 �
   }
 });
 
-test("중지 뒤 처음 사건을 읽어도 run.cancelled 를 보내고 완료로 바꾸지 않는다", async () => {
+test("중지 뒤 처음 사건을 읽어도 run.cancelled 를 보내고 조회 결과는 빈 답으로 남는다", async () => {
   const hermes = await startFakeHermes({ browser: "example-key" });
   const headers = { Authorization: "Bearer example-key" };
   try {
@@ -613,6 +613,7 @@ test("중지 뒤 처음 사건을 읽어도 run.cancelled 를 보내고 완료�
         })
       ).json();
       assert.equal(status.status, "cancelled");
+      assert.equal(status.output, "");
     }
   } finally {
     await hermes.close();

@@ -30,6 +30,7 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.testsupport.TestClock;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -424,6 +425,20 @@ class LoginJudgingTest {
     }
 
 
+    @Test
+    @DisplayName("기억한 계정을 누르기 전에 화면이 바뀌면 지나간 계정 카드를 열지 않고 다시 판단한다")
+    void accountChangedBeforeAutoPress() {
+        LoginScreens elements = mock(LoginScreens.class);
+        LoginScreenDigest before = new LoginScreenDigest("https://accounts.idp-example.com/choose", "확인", 9,
+            List.of(new LoginScreenDigest.Text(0, "김철수", 2)), List.of(new LoginScreenDigest.Element(2, "button", "", "", "계속")), List.of());
+        when(elements.digest(7L, "ACC1")).thenReturn(Optional.of(before), Optional.of(codeScreen(true)));
+        LoginCardState card = rememberingJudging(elements, new ArrayList<>(), "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", "
+            + "\"accounts\": [2], \"buttons\": [{\"n\": 2, \"use\": \"continue\"}], \"auto\": 2}").card(providerEntry(), "ACC1", form(), true);
+        assertThat(card.step()).isEqualTo(LoginStep.JUDGING);
+        verify(elements, never()).press(anyLong(), any(), any(), any());
+    }
+
+
     /** shop-example.com 에 IdP 로 로그인하며 김철수 계정을 고른 적이 있는 사용자의 판단이다. 받은 판단 입력을 {@code inputs} 에 더한다. */
     private static LoginJudging rememberingJudging(LoginScreens elements, List<String> inputs, String answer) {
         // 기억한 계정을 만드는 길도 대역을 쓰므로 아래 when 보다 먼저 만든다
@@ -498,6 +513,24 @@ class LoginJudgingTest {
         entry.provider.account = new LoginTab("ACC1", "accounts.idp-example.com", null);
         entry.provider.accountSite = "idp-example.com";
         return entry;
+    }
+
+
+    @Test
+    @DisplayName("제공자에만 제출한 뒤 원래 사이트의 인증번호 요청은 누르지 않고 그 사이트에 제출한 뒤에만 누른다")
+    void requestAfterReturnRequiresSiteSubmit() {
+        for (String submitted : List.of("idp-example.com", "example.com")) {
+            LoginEntry entry = providerEntry();
+            entry.site = "example.com";
+            entry.provider.returned = entry.tab;
+            entry.valuesSite = submitted;
+            LoginScreens elements = mock(LoginScreens.class);
+            when(elements.digest(7L, "T1")).thenReturn(Optional.of(codeScreen(true)));
+            when(elements.press(anyLong(), any(), any(), any())).thenReturn(true);
+            judging(elements, "{\"login\":true,\"stage\":\"code\",\"code\":1,\"codeRequests\":[2],"
+                + "\"buttons\":[{\"n\":2,\"use\":\"continue\"}],\"auto\":2}").card(entry, "T1", form(), true);
+            verify(elements, times(submitted.equals(entry.site) ? 1 : 0)).press(anyLong(), any(), any(), any());
+        }
     }
 
 
@@ -878,6 +911,50 @@ class LoginJudgingTest {
     private static LoginScreenDigest screen(int n) {
         return new LoginScreenDigest("https://login.example.com/step" + "abcdefghijklmnopqrstuvwxyz".charAt(n), "로그인", 1, List.of(),
             List.of(new LoginScreenDigest.Element(1, "input", "password", "", "비밀번호")), List.of());
+    }
+
+
+    @Test
+    @DisplayName("방금 선택한 계정이 같은 문서에 남아 있으면 계정 카드를 다시 열지 않고 다음 화면을 기다린다")
+    void staleAccountCard() {
+        LoginScreens elements = mock(LoginScreens.class);
+        when(elements.digest(7L, "T1")).thenReturn(Optional.of(accountScreen()));
+        LoginEntry entry = entry(true);
+        entry.humanPressed = new LoginEntry.Pressed("T1", 9, 1, "홍길동", System.nanoTime());
+        LoginCardState card = judging(elements, "{\"login\": true, \"stage\": \"account\", \"accounts\": [1, 2]}")
+            .card(entry, "T1", form(), true);
+        assertThat(card.step()).isEqualTo(LoginStep.JUDGING);
+    }
+
+
+    @Test
+    @DisplayName("같은 계정 화면이 15초 넘게 남거나 문서가 바뀌면 계정 카드를 다시 연다")
+    void offersAccountAfterTimeoutOrNavigation() {
+        long now = System.nanoTime();
+        for (LoginEntry.Pressed pressed : List.of(new LoginEntry.Pressed("T1", 9, 1, "홍길동", now - Duration.ofSeconds(16).toNanos()),
+            new LoginEntry.Pressed("T1", 8, 1, "홍길동", now))) {
+            LoginEntry entry = entry(true);
+            entry.humanPressed = pressed;
+            LoginScreens elements = mock(LoginScreens.class);
+            when(elements.digest(7L, "T1")).thenReturn(Optional.of(accountScreen()));
+            LoginCardState card = judging(elements, "{\"login\":true,\"stage\":\"account\",\"accounts\":[1,2]}").card(entry, "T1", form(), true);
+            assertThat(card.step()).isEqualTo(LoginStep.ACCOUNT);
+            assertThat(entry.humanPressed).isNull();
+        }
+    }
+
+
+    @Test
+    @DisplayName("판단이 원래 사이트라고 해도 계정 제공자 주소에 있으면 입력 탭과 저장 줄을 옮기지 않는다")
+    void providerHostCannotBeSiteReturn() {
+        LoginEntry entry = providerEntry();
+        LoginScreenDigest digest = new LoginScreenDigest("https://accounts.idp-example.com/login", "로그인", 8, List.of(), List.of(), List.of());
+        JudgeSlot.Result result = new JudgeSlot.Result(LoginJudgmentReader.read("{\"login\":true,\"stage\":\"human\",\"service\":\"site\"}", digest)
+            .orElseThrow(), digest, Instant.EPOCH);
+        assertThat(ProviderSteps.seen(entry, "ACC1", result)).isFalse();
+        assertThat(entry.provider.returned).isNull();
+        assertThat(entry.working()).isSameAs(entry.provider.account);
+        assertThat(entry.workingSite()).isEqualTo("idp-example.com");
     }
 
 
