@@ -120,6 +120,9 @@ final class LoginEntry {
      * 카드로 돌아와 값을 넣거나 단추를 누르면 풀린다.
      */
     volatile boolean screenHeld;
+
+    /** 간편 로그인 복귀로 진행 기록을 새로 잡기 전에 제출한 적이 있는가. */
+    private boolean submittedBeforeReturn;
     /** 구독 스레드가 받은 값과 그 출처를 함께 바꾼다. */
     final AtomicReference<Captured> captured = new AtomicReference<>();
 
@@ -743,6 +746,7 @@ final class LoginEntry {
         }
         keptByScreen = null;
         provider.returned = returned;
+        submittedBeforeReturn = submittedInFlow();
         progress = fresh;
         newPassword = false;
         if (!again) {
@@ -756,7 +760,16 @@ final class LoginEntry {
         requestedLabel = null;
         savedAs = null;
         forgetApproval();
+        // 서버가 복귀를 알아챈 것이지 사람이 원격 화면에서 돌아온 것이 아니다. 쥔 표시를 그대로 둔다(login-keep 스펙 REQ4)
+        boolean held = screenHeld;
         pressed();
+        screenHeld = held;
+    }
+
+
+    /** 이 로그인 흐름에서 한 번이라도 값을 제출했는가. 복귀 전의 제출도 센다. 유지 켜기와 유지 질문 누르기가 본다. */
+    boolean submittedInFlow() {
+        return submittedBeforeReturn || progress.submitted().isPresent();
     }
 
 

@@ -6,9 +6,12 @@ import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
+import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -73,4 +76,30 @@ class LoginEntryProviderReturnTest {
         assertThat(new String(entry.provider.accountValues.password(), StandardCharsets.UTF_8)).isEqualTo("provider-secret");
         assertThat(entry.submits).isGreaterThan(entry.provider.accountSubmits);
     }
+
+
+    @Test
+    @DisplayName("사람이 원격 화면을 쥔 채 복귀해도 쥔 표시를 풀지 않아 서버가 누르지 않는다")
+    void returnKeepsScreenHeld() {
+        accountStep();
+        entry.screenHeld = true;
+
+        returned();
+
+        assertThat(entry.screenHeld).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("복귀로 진행 기록을 새로 잡아도 이 흐름에서 제출한 적이 있다는 표시는 남아 유지 켜기를 막지 않는다")
+    void returnRemembersSubmission() {
+        accountStep();
+        entry.progress = new LoginForm.Progress("accounts.momo-id.net", Optional.of(LoginStep.CREDENTIALS), 1.0, Set.of(), false);
+
+        returned();
+
+        assertThat(entry.progress.submitted()).isEmpty();
+        assertThat(entry.submittedInFlow()).isTrue();
+    }
+
 }

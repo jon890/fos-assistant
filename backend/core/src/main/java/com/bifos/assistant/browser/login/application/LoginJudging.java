@@ -439,7 +439,7 @@ public class LoginJudging {
      */
     KeepPress keep(LoginEntry entry, String tab, JudgeSlot.Result result) {
         // 사람이 원격 화면을 쥔 동안에는 서버가 아무것도 누르지 않는다(login-keep 스펙 REQ4)
-        if (entry.progress.submitted().isEmpty() || entry.screenHeld) {
+        if (!entry.submittedInFlow() || entry.screenHeld) {
             return KeepPress.NONE;
         }
         return press(entry, tab, result, false);
@@ -628,7 +628,7 @@ public class LoginJudging {
         if (status == JudgeStatus.MOVING || (status == JudgeStatus.DONE && !keepAsk)) {
             return Optional.empty();
         }
-        if (keepAsk && (!auto.equals(judgment.keep()) || (!afterScreen && entry.progress.submitted().isEmpty()))) {
+        if (keepAsk && (!auto.equals(judgment.keep()) || (!afterScreen && !entry.submittedInFlow()))) {
             return Optional.empty();
         }
         LoginScreenDigest digest = result.digest();
