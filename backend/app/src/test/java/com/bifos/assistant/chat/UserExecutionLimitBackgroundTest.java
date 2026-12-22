@@ -10,7 +10,9 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
+import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.chat.starter.config.StarterProperties;
 import com.bifos.assistant.chat.starter.application.dto.StarterStatus;
 import com.bifos.assistant.chat.starter.application.StarterSuggestionService;
@@ -77,6 +79,12 @@ class UserExecutionLimitBackgroundTest {
 
     @Autowired
     ModelTierService modelTiers;
+
+    @Autowired
+    ModelExecutionStart modelExecutionStart;
+
+    @Autowired
+    PersonalRunFailures personalFailures;
 
     @Autowired
     ObjectMapper objectMapper;
@@ -157,7 +165,7 @@ class UserExecutionLimitBackgroundTest {
             TestAgentRuntimes.hermes(hermes),
             recorder,
             modelTiers,
-            objectMapper,
+            modelExecutionStart, personalFailures, objectMapper,
             limiter,
             Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
             executor,
