@@ -396,6 +396,10 @@ export const texts: Readonly<Record<string, string>> = {
   "act.handed_off.message":
     "넘기기 카드를 띄웠다. 마지막 단추는 사용자가 직접 누른다.",
   "act.handed_off.no_card.message": "마지막 단추는 사용자가 직접 누른다.",
+  "act.handed_off.alerts.message":
+    "앞 단계에서 사이트가 띄운 창의 글을 사용자에게 알린다. 마지막 단추를 누르기 전에 보고 정하게 한다.",
+  "act.unread.message":
+    "조작은 done 에 적힌 단계까지 했고 뒤 화면만 읽지 못했다. 그 단계를 다시 하지 않는다.",
   "act_unavailable.message": "조작을 어디까지 했는지 화면에서 확인한다.",
   "act_unavailable.next":
     "browser_page_read 로 확인한 뒤 필요한 단계만 이어서 한다",

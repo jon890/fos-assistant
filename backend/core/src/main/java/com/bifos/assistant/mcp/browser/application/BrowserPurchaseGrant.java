@@ -279,7 +279,7 @@ public class BrowserPurchaseGrant {
         String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
         preparation.moved(caller.originExecution(), grant, next);
         var outcome = outcome(result).orElseThrow();
-        return new PurchaseActOutcome(outcome.refused(), outcome.body(), result.done() > 0 ? next : null);
+        return new PurchaseActOutcome(outcome.refused(), outcome.body(), result.done() > 0 && result.status() != PageActStatus.TAKEN_OVER ? next : null);
     }
 
 
@@ -303,7 +303,7 @@ public class BrowserPurchaseGrant {
         boolean notSent = false;
         try {
             var result = acts.assigned(caller.user().id(), view, screen.read().screen(refs), steps, log, grant.since());
-            dialogs = result.dialogs();
+            dialogs = result.toldDialogs();
             if (result.status() == PageActStatus.SCREEN_CHANGED && result.done() == 0) {
                 notSent = true;
                 if (dialogs.open() != null) {
@@ -508,7 +508,7 @@ public class BrowserPurchaseGrant {
 
     private Optional<PurchaseActOutcome> outcome(PageActResult result) {
         Map<String, Object> body = new LinkedHashMap<>();
-        if (result.dialogs().open() != null && result.status() != PageActStatus.HANDED_OFF) {
+        if (result.stoppedByDialog()) {
             body.put("status", "dialog_open");
             body.put("done", result.done());
             body.put("grant", "purchase");
@@ -525,7 +525,7 @@ public class BrowserPurchaseGrant {
             case DONE, HANDED_OFF -> resources.text(BrowserToolText.PURCHASE_DONE_MESSAGE);
             default -> resources.text(BrowserToolText.PURCHASE_FAILED_MESSAGE);
         });
-        return Optional.of(new PurchaseActOutcome(refused, McpBrowserActPlan.withDialogs(resources, body, result.dialogs())));
+        return Optional.of(new PurchaseActOutcome(refused, McpBrowserActPlan.withDialogs(resources, body, result.toldDialogs())));
     }
 
 

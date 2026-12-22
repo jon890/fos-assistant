@@ -270,6 +270,45 @@ class BrowserPurchaseGrantTest {
 
         gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
         verify(submissions).notSent(execution, claim);
+
+        when(acts.assigned(anyLong(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1").with(alert("쿠폰을 적용했습니다")));
+        var unread = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
+            next -> ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(alert("결제에 실패했습니다")));
+        assertThat(unread.body()).as("뒤 읽기가 실패해도 결제가 안 된 까닭이 남는다").containsEntry("status", "checking_orders")
+            .containsEntry("closed_alerts", List.of("쿠폰을 적용했습니다", "결제에 실패했습니다"));
+
+        when(acts.assigned(anyLong(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.TAKEN_OVER, 0, "T1").with(confirm));
+        var taken = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
+        assertThat(taken.body().get("message").toString()).as("이미 사람이 쥐었다").doesNotContain("직접 할게요");
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매를 하는 동안 사람이 가져갔으면 확인 창이 떠 있어도 taken_over 로 끝난다")
+    void takenOverWinsOverDialog() {
+        var acts = mock(BrowserPageActs.class);
+        var tabs = mock(BrowserTabControl.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        when(tabs.screenSince(7L)).thenReturn(Optional.of(Instant.EPOCH));
+        when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean()))
+            .thenReturn(Optional.of(new Bound(null, 1L, "T1", Instant.EPOCH, "S1")));
+        var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "담기", "delegatable", true)), false, "S1", true, "", false, false), null, PRODUCT, "1");
+        gate.remember(caller, seen);
+        when(acts.assigned(anyLong(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.TAKEN_OVER, 1, "T1")
+            .with(new PageDialogs(new PageDialog("confirm", "주문할까요?"), List.of(new PageDialog("alert", "품절 임박")))));
+
+        var outcome = gate.delegated(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class));
+
+        assertThat(outcome.refused()).isTrue();
+        assertThat(outcome.body()).containsEntry("status", "taken_over").containsEntry("done", 1).containsEntry("closed_alerts", List.of("품절 임박"))
+            .doesNotContainKey("open_dialog");
+        assertThat(outcome.nextTab()).as("사람이 쥔 화면을 다시 읽지 않는다").isNull();
     }
 
 

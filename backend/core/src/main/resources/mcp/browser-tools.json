@@ -252,6 +252,8 @@
     "act.result.next": "browser_page_read 로 작업 결과와 현재 화면을 확인한다",
     "act.handed_off.message": "넘기기 카드를 띄웠다. 마지막 단추는 사용자가 직접 누른다.",
     "act.handed_off.no_card.message": "마지막 단추는 사용자가 직접 누른다.",
+    "act.handed_off.alerts.message": "앞 단계에서 사이트가 띄운 창의 글을 사용자에게 알린다. 마지막 단추를 누르기 전에 보고 정하게 한다.",
+    "act.unread.message": "조작은 done 에 적힌 단계까지 했고 뒤 화면만 읽지 못했다. 그 단계를 다시 하지 않는다.",
     "act_unavailable.message": "조작을 어디까지 했는지 화면에서 확인한다.",
     "act_unavailable.next": "browser_page_read 로 확인한 뒤 필요한 단계만 이어서 한다",
     "purchase.action.message": "사람이 구매를 맡겼을 때만 browser_page_act 에 purchase 를 true 로 주고 상품 선택부터 주문서 이동까지 진행한다. 로그인 화면은 browser_login_needed 로 저장한 로그인을 먼저 쓴다. 비밀번호와 인증번호를 직접 넣지 않는다. 이미 넘겼으면 멈춘다. 결제 확정 단추는 누르지 않고 browser_handoff 에 type payment 로 넘긴다.",

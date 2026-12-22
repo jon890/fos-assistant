@@ -189,8 +189,9 @@ public class McpBrowserClicks {
                 "message", resources.text(BrowserToolText.CLICK_UNKNOWN_ELEMENT_MESSAGE)), click.dialogs()),
                 ToolFailureText.alternative(status, resources.text(BrowserToolText.CLICK_UNKNOWN_ELEMENT_NEXT)));
             case OWNED_SITE -> ownedSites.refusal(caller, "https://" + click.site() + "/").orElseGet(replies::unavailable);
-            case BROWSER_STOPPED, UNKNOWN_TAB, NON_PUBLIC_ADDRESS, PAGE_UNREACHABLE -> replies.readFailure(PageReadStatus.valueOf(click.status().name()));
-            case TAKEN_OVER -> replies.humanHeld(resources.text(BrowserToolText.DONE_NOT_CLICKED));
+            case BROWSER_STOPPED, UNKNOWN_TAB, NON_PUBLIC_ADDRESS, PAGE_UNREACHABLE -> replies.readFailure(PageReadStatus.valueOf(click.status().name()), click.dialogs());
+            case TAKEN_OVER -> McpBrowserActPlan.withClosedAlerts(resources, replies.humanHeld(resources.text(BrowserToolText.DONE_NOT_CLICKED)),
+                click.dialogs().closedOnly());
         };
     }
 }

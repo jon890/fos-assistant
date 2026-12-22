@@ -91,6 +91,8 @@ public enum BrowserToolText {
     ACT_RESULT_NEXT("act.result.next"),
     ACT_HANDED_OFF_MESSAGE("act.handed_off.message"),
     ACT_HANDED_OFF_NO_CARD_MESSAGE("act.handed_off.no_card.message"),
+    ACT_HANDED_OFF_ALERTS_MESSAGE("act.handed_off.alerts.message"),
+    ACT_UNREAD_MESSAGE("act.unread.message"),
     ACT_UNAVAILABLE_MESSAGE("act_unavailable.message"),
     ACT_UNAVAILABLE_NEXT("act_unavailable.next"),
     PURCHASE_CHECKOUT_PAGE_MESSAGE("purchase.checkout_page.message"),

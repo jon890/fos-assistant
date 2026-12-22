@@ -59,6 +59,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -532,7 +533,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var actLog = new PageActLog(runWorkLogs.of(caller.originExecution()), "browser:mcp:" + caller.executionId() + ":" + callKey);
             if (order != null) {
                 var outcome = purchase.submit(caller, view, steps, actLog, order,
-                    next -> readPage(caller, sites.get(), next, new LinkedHashMap<>(), false, null));
+                    next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>()));
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             // 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추만 받는다. 결제 뒤 팝업은 주문서 주소에 남는 일이 많아 구매 탭 허락보다 앞에서 본다
@@ -545,16 +546,17 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             if (delegated) {
                 var outcome = purchase.delegated(caller, view, steps, actLog);
-                if (outcome.nextTab() != null) {
+                // 확인 창에서 멈췄으면 읽어도 같은 창에 막힌다. 끝낸 단계 수가 있는 조작의 결과를 그대로 돌려준다
+                if (outcome.nextTab() != null && !McpBrowserActPlan.DIALOG_OPEN.equals(outcome.body().get("status"))) {
                     Map<String, Object> afterFailure = new LinkedHashMap<>();
-                    ScreenRead after = readPage(caller, sites.get(), outcome.nextTab(), afterFailure, false, null);
-                    if (after == null) {
-                        return afterFailure;
+                    ScreenRead after = readAfterAct(caller, sites.get(), outcome.nextTab(), afterFailure);
+                    if (after.read().status() != PageReadStatus.OK) {
+                        return actPlan.actedButUnread(requests, caller, tabId, outcome, after, afterFailure);
                     }
+                    outcome = outcome.with(McpBrowserActPlan.withDialogs(resources, outcome.body(), after.dialogs()));
                     if (!purchase.usesChoice(caller) && (after.read().paymentScreen() || after.read().authenticationRequired())) {
                         return actPlan.unexpectedOrder(caller, after.tabId(), outcome, after.read().authenticationRequired());
                     }
-                    outcome = outcome.with(McpBrowserActPlan.withDialogs(resources, outcome.body(), after.dialogs()));
                 }
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
@@ -598,6 +600,32 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private ScreenRead readPage(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure, boolean screenshot,
         BrowserScopeRoot root) {
         return readPage(caller, sites, expectedTab, failure, screenshot, root, false);
+    }
+
+
+    /**
+     * 조작한 뒤의 화면을 읽는다. 읽지 못해도 그 사이 만난 창은 담아 돌려준다. 결제가 안 된 까닭이 그 글에만 있을 수 있다. 플러그인이 맡는 사이트의 화면이면 창의
+     * 글도 버린다.
+     *
+     * @return 읽지 못했으면 상태가 {@code OK} 가 아니고 {@code failure} 에 도구 결과가 있다
+     */
+    private ScreenRead readAfterAct(McpCaller caller, List<OwnedSite> sites, String expectedTab, Map<String, Object> failure) {
+        AtomicReference<ScreenRead> met = new AtomicReference<>();
+        ScreenRead screen = accept(caller, sites, expectedTab, failure, false, null, () -> {
+            met.set(tabs.read(caller.user().id(), caller.browserTabScope(), sites));
+            return met.get();
+        });
+        if (screen != null) {
+            return screen;
+        }
+        ScreenRead unread = met.get();
+        if (unread == null || unread.connectorId() != null) {
+            return ScreenRead.failed(PageReadStatus.PAGE_CHANGED);
+        }
+        if (unread.read().status() != PageReadStatus.OK) {
+            return ScreenRead.failed(unread.read().status()).with(unread.dialogs());
+        }
+        return ScreenRead.failed(PageReadStatus.PAGE_CHANGED).with(expectedTab.equals(unread.tabId()) ? PageDialogs.NONE : unread.dialogs());
     }
 
 
@@ -652,7 +680,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         PageRead read = screen.read();
         if (read.status() == PageReadStatus.OK && expectedTab != null && !expectedTab.equals(screen.tabId())) {
             log.info("브라우저 화면 비교 거절 executionId={} stage=read fields=tab", caller.executionId());
-            failure.putAll(actPlan.readFailure(PageReadStatus.PAGE_CHANGED));
+            failure.putAll(actPlan.readFailure(PageReadStatus.PAGE_CHANGED, screen.dialogs()));
             return null;
         }
         if (read.status() == PageReadStatus.OK && ownedSites.refuseRead(caller, read, failure)) { // 읽은 문서의 사이트로 다시 판정한다. 맞거나 알 수 없으면 내용을 버린다

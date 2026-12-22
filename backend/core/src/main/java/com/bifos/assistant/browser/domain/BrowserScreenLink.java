@@ -93,6 +93,12 @@ public interface BrowserScreenLink {
         public static final PageDialogs NONE = new PageDialogs(null, List.of());
 
 
+        /** 닫은 글만 남긴다. 사람이 이미 화면을 쥐었으면 남은 창은 그 사람이 본다. */
+        public PageDialogs closedOnly() {
+            return new PageDialogs(null, closed);
+        }
+
+
         /** 이어진 두 동작이 만난 창을 합친다. 앞 동작이 닫은 글을 잃지 않게 한다. */
         public PageDialogs and(PageDialogs next) {
             return new PageDialogs(next.open() != null ? next.open() : open, Stream.concat(closed.stream(), next.closed().stream()).toList());

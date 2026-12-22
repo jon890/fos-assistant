@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.login.domain.OAuthRequests;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
@@ -32,8 +33,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -52,6 +55,8 @@ public class McpBrowserActPlan {
     };
     /** 확인 창이 떠 있어 하지 못했거나 멈춘 상태 값이다. */
     static final String DIALOG_OPEN = "dialog_open";
+    /** {@link #withDialogs} 가 결과에 넣는 칸이다. */
+    private static final List<String> DIALOG_FIELDS = List.of("open_dialog", "open_dialog_notice", "closed_alerts", "closed_alerts_notice");
     private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
         PageReadStatus.BROWSER_STOPPED, BrowserToolText.BROWSER_STOPPED_MESSAGE,
         PageReadStatus.UNKNOWN_TAB, BrowserToolText.UNKNOWN_TAB_MESSAGE,
@@ -127,12 +132,12 @@ public class McpBrowserActPlan {
         }
         PageActResult result = acts.dismissPaymentPopup(caller.user().id(), view, steps.getFirst().ref(), actLog, caller.browserTabScope());
         String status = result.status().name().toLowerCase(Locale.ROOT);
-        if (result.dialogs().open() != null) {
-            return Optional.of(dialogOpen(result.dialogs(), result.status() != PageActStatus.SCREEN_CHANGED, true));
+        if (result.stoppedByDialog()) {
+            return Optional.of(dialogOpen(result, true));
         }
         Map<String, Object> body = withDialogs(Map.of("status", status, "done", result.done(), "grant", "payment_popup", "message",
             resources.text(result.status() == PageActStatus.DONE ? BrowserToolText.PAYMENT_POPUP_DONE_MESSAGE : BrowserToolText.ACT_RESULT_MESSAGE)),
-            result.dialogs());
+            result.toldDialogs());
         return Optional.of(result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
             : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.ACT_RESULT_NEXT))));
     }
@@ -210,8 +215,23 @@ public class McpBrowserActPlan {
      * @param purchase 맡긴 구매와 이어진 화면인가. 결제 추적이 없는 화면 넘기기를 쓰지 않게 한다
      */
     Map<String, Object> dialogOpen(PageDialogs dialogs, boolean acted, boolean purchase) {
+        return dialogOpen(dialogs, acted, purchase, null);
+    }
+
+
+    /** 조작이 만난 확인 창의 결과다. 시작했으면 끝낸 단계 수를 함께 담는다. */
+    private Map<String, Object> dialogOpen(PageActResult result, boolean purchase) {
+        boolean acted = result.status() != PageActStatus.SCREEN_CHANGED && result.status() != PageActStatus.PAGE_CHANGED;
+        return dialogOpen(result.dialogs(), acted, purchase, acted ? result.done() : null);
+    }
+
+
+    private Map<String, Object> dialogOpen(PageDialogs dialogs, boolean acted, boolean purchase, Integer done) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", DIALOG_OPEN);
+        if (done != null) {
+            body.put("done", done);
+        }
         body.put("message", resources.text(acted ? BrowserToolText.DIALOG_OPEN_ACTED_MESSAGE : BrowserToolText.DIALOG_OPEN_MESSAGE));
         return McpToolService.jsonFailure(withDialogs(body, dialogs), ToolFailureText.alternative(DIALOG_OPEN,
             resources.text(purchase ? BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT : BrowserToolText.DIALOG_OPEN_NEXT)));
@@ -272,19 +292,21 @@ public class McpBrowserActPlan {
             // 닫은 알림창의 글은 이번 결과에만 담는다. 같은 주소를 다시 열어 받는 거절에는 되풀이하지 않는다
             retries.stopAddress(caller, url, result);
         }
-        return withClosedAlerts(result, failure.dialogs());
+        return withClosedAlerts(resources, result, failure.dialogs());
     }
 
 
     /** 이미 만든 도구 결과의 JSON 글에 닫은 알림창의 글을 더한다. 닫은 창이 없으면 결과를 그대로 돌려준다. */
-    private Map<String, Object> withClosedAlerts(Map<String, Object> result, PageDialogs dialogs) {
-        if (dialogs.closed().isEmpty()) {
-            return result;
-        }
+    public static Map<String, Object> withClosedAlerts(McpBrowserTabDefinitions resources, Map<String, Object> result, PageDialogs dialogs) {
+        return dialogs.closed().isEmpty() ? result : rewritten(result, body -> withDialogs(resources, body, dialogs));
+    }
+
+
+    private static Map<String, Object> rewritten(Map<String, Object> result, UnaryOperator<Map<String, Object>> change) {
         String text = String.valueOf(((Map<?, ?>)((List<?>)result.get("content")).getFirst()).get("text"));
         Map<String, Object> body = JSON.readValue(text, RESULT_BODY);
         Map<String, Object> told = new LinkedHashMap<>(result);
-        told.put("content", List.of(Map.of("type", "text", "text", JSON.writeValueAsString(withDialogs(body, dialogs)))));
+        told.put("content", List.of(Map.of("type", "text", "text", JSON.writeValueAsString(change.apply(body)))));
         return told;
     }
 
@@ -435,16 +457,16 @@ public class McpBrowserActPlan {
             request.steps().stream().map(BrowserActRequest.Step::step).toList(), stop, actLog);
         String status = result.status().name().toLowerCase(Locale.ROOT);
         if (result.status() == PageActStatus.HANDED_OFF) {
-            return handOff(requests, caller, request.tabId(), result.done(), request.stopPayment());
+            return handOff(requests, caller, request.tabId(), result.done(), request.stopPayment(), withDialogs(Map.of(), result.dialogs()));
         }
-        if (result.dialogs().open() != null) {
-            return dialogOpen(result.dialogs(), result.status() != PageActStatus.SCREEN_CHANGED, false);
+        if (result.stoppedByDialog()) {
+            return dialogOpen(result, false);
         }
         if (result.status() == PageActStatus.PAGE_CHANGED) {
             return readFailure(PageReadStatus.PAGE_CHANGED, result.dialogs());
         }
         Map<String, Object> body = withDialogs(Map.of("status", status, "done", result.done(), "site", request.site(), "message",
-            resources.text(BrowserToolText.ACT_RESULT_MESSAGE)), result.dialogs());
+            resources.text(BrowserToolText.ACT_RESULT_MESSAGE)), result.toldDialogs());
         return result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
             : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.ACT_RESULT_NEXT)));
     }
@@ -455,7 +477,7 @@ public class McpBrowserActPlan {
         String status = String.valueOf(outcome.body().get("status"));
         if ("handed_off".equals(status)) {
             // 구매 탭은 결제 단추를 마지막에 누를 때만 사람에게 넘긴다(BrowserPurchaseGrant)
-            return handOff(requests, caller, tabId, outcome.body().get("done"), true);
+            return handOff(requests, caller, tabId, outcome.body().get("done"), true, outcome.body());
         }
         return outcome.refused() ? McpToolService.jsonFailure(outcome.body(), ToolFailureText.alternative(status,
             resources.text(switch (status) {
@@ -468,6 +490,41 @@ public class McpBrowserActPlan {
     }
 
 
+    /**
+     * 맡긴 구매의 조작은 했지만 뒤 화면을 읽지 못했을 때의 결과다. 읽지 못한 까닭의 안내에 끝낸 단계 수와 앞뒤로 닫은 글을 더해, 이미 한 단계를 하지 않은 것으로
+     * 알고 다시 하지 않게 한다.
+     *
+     * @param after 읽지 못한 화면과 그 사이 만난 창
+     * @param failure 읽지 못한 까닭의 도구 결과
+     */
+    Map<String, Object> actedButUnread(BrowserTabRequests requests, McpCaller caller, String tabId, PurchaseActOutcome outcome, ScreenRead after,
+        Map<String, Object> failure) {
+        Map<String, Object> done = new LinkedHashMap<>(dialogFields(outcome.body()));
+        done.put("done", outcome.body().getOrDefault("done", 0));
+        if (after.dialogs().open() != null || after.read().status() == PageReadStatus.DIALOG_OPEN) {
+            Map<String, Object> body = new LinkedHashMap<>(done);
+            body.put("status", DIALOG_OPEN);
+            body.put("message", resources.text(BrowserToolText.DIALOG_OPEN_ACTED_MESSAGE));
+            return purchaseResult(requests, caller, tabId, new PurchaseActOutcome(true, withDialogs(body, after.dialogs())));
+        }
+        return rewritten(failure, body -> {
+            Map<String, Object> told = new LinkedHashMap<>(body);
+            told.keySet().removeAll(DIALOG_FIELDS);
+            told.putAll(done);
+            told.put("message", Objects.toString(body.get("message"), "") + " " + resources.text(BrowserToolText.ACT_UNREAD_MESSAGE));
+            return withDialogs(told, after.dialogs());
+        });
+    }
+
+
+    /** 이미 만든 결과 본문에서 창의 글과 그 안내만 꺼낸다. */
+    private static Map<String, Object> dialogFields(Map<String, Object> body) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        DIALOG_FIELDS.stream().filter(body::containsKey).forEach(key -> fields.put(key, body.get(key)));
+        return fields;
+    }
+
+
     /** 구매 중 주문서나 추가 인증 화면에 닿으면 그 탭을 즉시 넘긴다. */
     Map<String, Object> unexpectedOrder(McpCaller caller, String tabId, PurchaseActOutcome outcome, boolean authentication) {
         var opened = payments.getObject().open(caller.user().id(), caller.executionId(), tabId, authentication ? PaymentHandoffs.Stage.VERIFY : PaymentHandoffs.Stage.ORDER_SHEET, null);
@@ -476,27 +533,41 @@ public class McpBrowserActPlan {
             if (next.contains("사용자가 결제를 그만뒀다")) {
                 next += " 구매를 끝내고 같은 주문서를 다시 넘기지 않는다.";
             }
-            return McpToolService.jsonFailure(Map.of("status", "payment_handoff_refused", "message", opened.message()),
+            Map<String, Object> refused = new LinkedHashMap<>(dialogFields(outcome.body()));
+            refused.put("status", "payment_handoff_refused");
+            refused.put("message", opened.message());
+            return McpToolService.jsonFailure(refused,
                 ToolFailureText.alternative("payment_handoff_refused", next));
         }
-        return McpToolService.success(JSON.writeValueAsString(Map.of("status", "handed_off", "done", outcome.body().get("done"),
-            "message", opened.message())));
+        return handedOff(outcome.body().get("done"), opened.message(), outcome.body());
+    }
+
+
+    /** 사람에게 넘긴 결과다. 앞 단계에서 만난 창이 있으면 그 글을 사용자에게 알리게 한다. */
+    private Map<String, Object> handedOff(Object done, String message, Map<String, Object> met) {
+        Map<String, Object> body = new LinkedHashMap<>(dialogFields(met));
+        body.put("message", body.isEmpty() ? message : message + " " + resources.text(BrowserToolText.ACT_HANDED_OFF_ALERTS_MESSAGE));
+        body.put("status", "handed_off");
+        body.put("done", done);
+        return McpToolService.success(JSON.writeValueAsString(body));
     }
 
 
     Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done) {
-        return handOff(requests, caller, tabId, done, false);
+        return handOff(requests, caller, tabId, done, false, Map.of());
     }
 
 
-    /** @param payment 결제 단추 앞에서 멈췄다. 넘긴 카드를 요약 없는 주문서 묶음으로 만든다(결제 넘기기 설계 「비서가 부르는 도구」) */
-    Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done, boolean payment) {
+    /**
+     * @param payment 결제 단추 앞에서 멈췄다. 넘긴 카드를 요약 없는 주문서 묶음으로 만든다(결제 넘기기 설계 「비서가 부르는 도구」)
+     * @param met 앞 단계의 결과 본문. 그 가운데 창의 글만 옮긴다
+     */
+    Map<String, Object> handOff(BrowserTabRequests requests, McpCaller caller, String tabId, Object done, boolean payment, Map<String, Object> met) {
         boolean requested = requests.handOff(caller.user(), caller.originExecution().id(), tabId);
         if (requested && payment && payments != null) {
             payments.getObject().humanStep(caller.user().id(), caller.originExecution().id(), tabId);
         }
-        return McpToolService.success(JSON.writeValueAsString(Map.of("status", "handed_off", "done", done,
-            "message", requested ? resources.text(BrowserToolText.ACT_HANDED_OFF_MESSAGE) : resources.text(BrowserToolText.ACT_HANDED_OFF_NO_CARD_MESSAGE))));
+        return handedOff(done, resources.text(requested ? BrowserToolText.ACT_HANDED_OFF_MESSAGE : BrowserToolText.ACT_HANDED_OFF_NO_CARD_MESSAGE), met);
     }
 
 
