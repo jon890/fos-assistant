@@ -3,6 +3,7 @@
   "id": "github",
   "title": "GitHub",
   "description": "GitHub 저장소의 이슈와 PR 을 찾고 읽습니다. 승인 카드 없이 이슈를 등록하고 댓글과 라벨을 달며, PR 에 댓글 종류의 리뷰를 올리고, 한 일은 작업 기록과 답의 링크로 남깁니다. 같은 제목의 열린 이슈가 있으면 새로 만들지 않습니다. 이슈를 닫거나 지우지 않고, PR 을 승인하거나 머지하지 않으며 코드를 바꾸지 않습니다.",
+  "tier": "stable",
   "icon": "icon.svg",
   "link": "https://github.com/",
   "readme_url": "https://github.com/jon890/fos-assistant/blob/main/connectors/github/README.md",
