@@ -289,6 +289,27 @@ test("화면 옆에서 글을 쓰는 중에 카드가 자리를 옮겨도 초점
   await expect(input).toHaveValue("다음 말");
 });
 
+test("화면 옆에서 다른 단추에 가 있는 동안 카드가 자리를 옮겨도 초점을 가져오지 않는다", async ({
+  page,
+  hermes,
+}) => {
+  await fakeScreen(page);
+  await routeLiveHandoff(page);
+  await hermes.holdNextRun();
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "메시지" }).fill("단추에 가 있는 중");
+  await page.getByRole("button", { name: "보내기" }).click();
+  await hermes.waitForHeldRun();
+  await page.reload();
+  await openScreen(page);
+  const link = page.getByRole("link").first();
+  await link.focus();
+  await hermes.releaseHeldRun();
+  await expect(page.getByTestId("pending-assistant")).toHaveCount(0);
+  await expect(page.getByTestId("handoff-screen")).toBeVisible();
+  await expect(link).toBeFocused();
+});
+
 test("화면을 열면 초점이 「다 했어요」 에 가지 않아 이어 친 띄어쓰기가 넘기기를 닫지 않는다 @both", async ({
   page,
 }) => {

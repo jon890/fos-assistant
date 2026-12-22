@@ -19,6 +19,10 @@ import { coverBehind } from "./cover-behind";
  */
 let expandedScreen: string | null = null;
 
+/** 지금 보이는 화면과 그 화면을 연 때의 초점 자리다. 카드가 자리를 옮겨 다시 만든 것을 새로 연 것과 구분한다(rule-69). */
+let shownScreen: string | null = null;
+let opener: HTMLElement | null = null;
+
 /** 사람이 글을 쓰는 칸인지 본다. */
 function isTyping(element: Element | null) {
   return (
@@ -41,18 +45,21 @@ function isTyping(element: Element | null) {
  */
 export function ScreenStage({
   testId,
+  id,
   label,
   onClose,
   children,
 }: {
   testId: string;
+  /** 같은 화면이 다시 만들어진 것인지 알아보는 값이다. 넘기기 번호나 실행 번호다 */
+  id: string;
   label: string;
   /** 화면만 접는다. 부탁 카드는 그대로 둔다 */
   onClose: () => void;
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const screenId = `${testId}:${label}`;
+  const screenId = `${testId}:${id}`;
   const [expanded, setExpanded] = useState(() => expandedScreen === screenId);
   const covers = useMediaQuery("(min-width: 1024px)") === false || expanded;
   const entryPending = useSearchParams().has(HANDOFF_ENTRY_PARAM);
@@ -64,8 +71,13 @@ export function ScreenStage({
   useEffect(
     () => () => {
       window.setTimeout(() => {
-        if (!document.querySelector("[data-stage-toggle]"))
-          expandedScreen = null;
+        if (document.querySelector("[data-stage-toggle]")) return;
+        expandedScreen = null;
+        shownScreen = null;
+        // 접으며 초점이 갈 곳을 잃었으면 화면을 연 자리로 돌린다.
+        if (document.activeElement === document.body && opener?.isConnected)
+          opener.focus();
+        opener = null;
       }, 0);
     },
     [],
@@ -78,14 +90,18 @@ export function ScreenStage({
   }, [covers]);
 
   // 열 때 초점을 껍데기로 옮긴다. 완료 단추나 화면을 연 단추에 남으면 이어 친 띄어쓰기나 Enter 가 그 단추를 누른다. 덮지 않는
-  // 화면은 사람이 입력칸에 쓰는 중이면 옮기지 않는다. 답이 끝나 카드가 자리를 옮기면 껍데기가 다시 만들어지기 때문이다.
+  // 화면은 사람이 입력칸에 쓰는 중이면 옮기지 않는다. 답이 끝나 카드가 자리를 옮겨 다시 만든 화면은 다른 곳의 초점도 두고 온다.
   useEffect(() => {
     const element = box.current;
     const focused = document.activeElement;
+    const remade = shownScreen === screenId;
+    shownScreen = screenId;
     if (!element || element.contains(focused)) return;
     if (!covers && isTyping(focused)) return;
+    if (!covers && remade && focused !== document.body) return;
+    if (!remade && focused instanceof HTMLElement) opener = focused;
     element.focus();
-  }, [covers]);
+  }, [covers, screenId]);
 
   return createPortal(
     <div
