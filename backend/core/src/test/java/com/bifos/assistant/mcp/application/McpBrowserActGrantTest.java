@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
@@ -116,6 +118,23 @@ class McpBrowserActGrantTest {
 
         assertThat(result.get("isError")).isEqualTo(false);
         assertThat(result.toString()).contains("\"grant\":\"purchase\"");
+    }
+
+
+    @Test
+    @DisplayName("조작 직전 읽기에서 닫은 알림창이 있으면 구매 허락이 있어도 누르지 않고 그 글을 돌려준다")
+    void unseenAlertStopsAct() {
+        PageRead read = new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "구매하기")), false, "S1");
+        when(tabs.read(eq(7L), any(), any())).thenReturn(new ScreenRead("T1", read, null)
+            .with(new PageDialogs(null, List.of(new PageDialog("alert", "가격이 바뀌었습니다")))));
+
+        for (var result : List.of(tools.act(caller, "T1", steps), tools.click(caller, "T1", "e1"))) {
+            assertThat(result.get("isError")).isEqualTo(true);
+            assertThat(result.toString()).contains("page_changed", "가격이 바뀌었습니다");
+        }
+        verify(purchase, never()).act(any(), any(), any(), eq(false), any(), eq(false));
+        verifyNoInteractions(acts);
     }
 
 

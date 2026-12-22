@@ -1,5 +1,8 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.application.dto.PageOpened;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -514,6 +517,34 @@ class BrowserTabControlTest {
 
         screens.unreachable = true;
         assertThatThrownBy(() -> control.current(OWNER)).isInstanceOf(IllegalStateException.class);
+    }
+
+
+    @Test
+    @DisplayName("비서의 읽기와 열기는 알림창을 닫고 글을 받지만, 서버의 확인과 연결 흐름의 열기는 닫지 않고, 떠 있는 확인 창은 그 상태로 알린다")
+    void closesAlertsOnlyForTheAssistant() {
+        control.read(OWNER, null, List.of());
+        control.readLeavingAlerts(OWNER, null, List.of());
+        assertThat(screens.rules).extracting(BrowserScreenLink.Rules::closesAlerts).containsExactly(true, false);
+
+        PageDialogs closed = new PageDialogs(null, List.of(new PageDialog("alert", "점검 안내")));
+        screens.navigateAnswer = new BrowserScreenLink.Done<>(new BrowserScreenLink.Navigated("A1", "about:blank", "https://example.com/", closed));
+        assertThat(control.open(OWNER, null, "https://example.com/", true, List.of())).map(PageOpened::dialogs).contains(closed);
+        assertThat(screens.navigateExcluded).isNotNull();
+        control.navigate(OWNER, "https://example.com/", true);
+        assertThat(screens.navigateExcluded).as("연결 흐름은 글을 전하지 않아 닫지 않는다").isNull();
+
+        PageDialogs open = new PageDialogs(new PageDialog("confirm", "나갈까요?"), List.of());
+        screens.answer = new BrowserScreenLink.Refused<>("dialog_open", "", "", "A1", open);
+        ScreenRead read = control.read(OWNER, null, List.of());
+        assertThat(read.read().status()).isEqualTo(PageReadStatus.DIALOG_OPEN);
+        assertThat(read.tabId()).isEqualTo("A1");
+        assertThat(read.dialogs()).isEqualTo(open);
+
+        kept.add("A1");
+        ScreenRead kept = control.read(OWNER, null, List.of());
+        assertThat(kept.read().status()).as("읽는 사이 지킬 창이 됐으면 글을 버린다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
+        assertThat(kept.dialogs()).isEqualTo(PageDialogs.NONE);
     }
 
 

@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,6 +70,24 @@ class BrowserPageActRunnerTest {
         assertThat(outcome.succeeded()).isTrue();
         assertThat(outcome.handoffTab()).isEqualTo("T1");
         assertThat(outcome.message()).contains("2개").doesNotContain("홍길동", "이름");
+    }
+
+
+    @Test
+    @DisplayName("승인한 조작에서 닫은 알림창의 글은 결과에 함께 적고, 확인 창이 떠서 멈췄으면 직접 답해 달라고 알린다")
+    void reportsDialogs() {
+        when(acts.actApproved(anyLong(), any(PageActScreen.class), anyString(), any(), anyBoolean(), any()))
+            .thenReturn(new PageActResult(PageActStatus.DONE, 2).with(new PageDialogs(null, List.of(new PageDialog("alert", "신청되었습니다")))))
+            .thenReturn(new PageActResult(PageActStatus.STOPPED, 0).with(new PageDialogs(new PageDialog("confirm", "신청할까요?"), List.of())));
+
+        ControlPlaneActionOutcome done = runner.run(USER, ARGS);
+        assertThat(done.succeeded()).isTrue();
+        assertThat(done.message()).contains("2개를 했어요", "“신청되었습니다”");
+
+        ControlPlaneActionOutcome stopped = runner.run(USER, ARGS);
+        assertThat(stopped.succeeded()).isFalse();
+        assertThat(stopped.errorCode()).isEqualTo("dialog_open");
+        assertThat(stopped.message()).contains("직접 답한 뒤");
     }
 
 

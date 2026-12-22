@@ -5,6 +5,8 @@ import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
+import com.bifos.assistant.browser.application.dto.PageActStatus;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.connector.action.application.dto.ControlPlaneActionOutcome;
@@ -22,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -96,15 +99,20 @@ class BrowserPageActRunner implements ControlPlaneActionRunner {
         if (gone) {
             return ControlPlaneActionOutcome.failed("승인할 때의 화면이 사라져 조작을 멈췄어요. 지금 화면에서 다시 준비할게요", "screen_changed");
         }
+        if (result.dialogs().open() != null && result.status() != PageActStatus.HANDED_OFF) {
+            return ControlPlaneActionOutcome.failed("사이트가 확인 창을 띄워 조작을 멈췄어요. 화면을 열어 그 창에 직접 답한 뒤 다시 부탁해 주세요", "dialog_open");
+        }
         int total = steps.get().size();
+        String alerts = result.dialogs().closed().isEmpty() ? "" : result.dialogs().closed().stream().map(PageDialog::message)
+            .collect(Collectors.joining("”, “", ". 사이트가 띄운 알림: “", "”"));
         return switch (result.status()) {
-            case DONE -> ControlPlaneActionOutcome.done("조작 " + total + "개를 했어요");
+            case DONE -> ControlPlaneActionOutcome.done("조작 " + total + "개를 했어요" + alerts);
             case HANDED_OFF -> ControlPlaneActionOutcome.handedOff((total > 0 ? "조작 " + total + "개를 했어요. " : "")
                 + "마지막 단추는 직접 눌러 주세요", tab);
-            case SCREEN_CHANGED, PAGE_CHANGED -> ControlPlaneActionOutcome.failed("화면이 승인하실 때와 달라져 아무것도 하지 않았어요. 다시 부탁해 주시면 지금 화면으로 다시 여쭐게요",
+            case SCREEN_CHANGED, PAGE_CHANGED -> ControlPlaneActionOutcome.failed("화면이 승인하실 때와 달라져 아무것도 하지 않았어요. 다시 부탁해 주시면 지금 화면으로 다시 여쭐게요" + alerts,
                 "screen_changed");
             case STOPPED -> ControlPlaneActionOutcome.done("조작 " + result.done() + "개를 한 뒤 화면이 바뀌어 남은 " + (total - result.done())
-                + "개는 멈췄어요. 이어서 하려면 다시 부탁해 주세요");
+                + "개는 멈췄어요. 이어서 하려면 다시 부탁해 주세요" + alerts);
             case EDITOR_CLEARED -> ControlPlaneActionOutcome.failed("조작 " + result.done() + "개를 한 뒤 문단을 나눠 넣는 사이 칸의 글이 비어 남은 글을 넣지 않았어요. "
                 + "그 칸이 글을 보냈을 수 있으니 화면을 확인해 주세요", "editor_cleared");
             case TAKEN_OVER -> ControlPlaneActionOutcome.failed("직접 하시겠다고 해서 조작 " + result.done() + "개까지 하고 멈췄어요", "taken_over");

@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.domain.BrowserNavigationException;
@@ -45,6 +47,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class McpBrowserActPlan {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 확인 창이 떠 있어 하지 못했거나 멈춘 상태 값이다. */
+    static final String DIALOG_OPEN = "dialog_open";
     private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
         PageReadStatus.BROWSER_STOPPED, BrowserToolText.BROWSER_STOPPED_MESSAGE,
         PageReadStatus.UNKNOWN_TAB, BrowserToolText.UNKNOWN_TAB_MESSAGE,
@@ -52,7 +56,8 @@ public class McpBrowserActPlan {
         PageReadStatus.PAGE_CHANGED, BrowserToolText.PAGE_CHANGED_MESSAGE,
         PageReadStatus.PAGE_UNREACHABLE, BrowserToolText.PAGE_UNREACHABLE_MESSAGE,
         PageReadStatus.SECRET_VISIBLE, BrowserToolText.SECRET_VISIBLE_MESSAGE,
-        PageReadStatus.TOO_LARGE, BrowserToolText.TOO_LARGE_MESSAGE);
+        PageReadStatus.TOO_LARGE, BrowserToolText.TOO_LARGE_MESSAGE,
+        PageReadStatus.DIALOG_OPEN, BrowserToolText.DIALOG_OPEN_MESSAGE);
     /** 아무 주소도 열지 않은 화면의 주소 머리다. 브라우저가 처음 띄우는 빈 화면과 새 탭 화면이다. */
     private static final List<String> BLANK_SCREENS = List.of("about:blank", "chrome://newtab", "chrome://new-tab-page");
     /** 글자를 넣을 수 있는 입력 칸 종류다. 고르기·파일 칸과 체크 칸은 누르기로 다룬다. */
@@ -119,8 +124,12 @@ public class McpBrowserActPlan {
         }
         PageActResult result = acts.dismissPaymentPopup(caller.user().id(), view, steps.getFirst().ref(), actLog, caller.browserTabScope());
         String status = result.status().name().toLowerCase(Locale.ROOT);
-        Map<String, Object> body = Map.of("status", status, "done", result.done(), "grant", "payment_popup", "message",
-            resources.text(result.status() == PageActStatus.DONE ? BrowserToolText.PAYMENT_POPUP_DONE_MESSAGE : BrowserToolText.ACT_RESULT_MESSAGE));
+        if (result.dialogs().open() != null) {
+            return Optional.of(dialogOpen(result.dialogs(), result.status() != PageActStatus.SCREEN_CHANGED, true));
+        }
+        Map<String, Object> body = withDialogs(Map.of("status", status, "done", result.done(), "grant", "payment_popup", "message",
+            resources.text(result.status() == PageActStatus.DONE ? BrowserToolText.PAYMENT_POPUP_DONE_MESSAGE : BrowserToolText.ACT_RESULT_MESSAGE)),
+            result.dialogs());
         return Optional.of(result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
             : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.ACT_RESULT_NEXT))));
     }
@@ -173,12 +182,61 @@ public class McpBrowserActPlan {
 
     /** 읽기 실패와 같은 까닭(꺼짐, 없는 탭, 공개 웹이 아닌 주소 같은)의 도구 결과다. */
     Map<String, Object> readFailure(PageReadStatus read) {
+        return readFailure(read, PageDialogs.NONE);
+    }
+
+
+    /** @param dialogs 읽거나 누르는 동안 만난 창. 닫은 알림창의 글과 남은 확인 창을 결과에 담는다 */
+    Map<String, Object> readFailure(PageReadStatus read, PageDialogs dialogs) {
+        if (read == PageReadStatus.DIALOG_OPEN || dialogs.open() != null) {
+            return dialogOpen(dialogs, false, false);
+        }
         String status = (read == PageReadStatus.UNKNOWN_TAB ? PageReadStatus.PAGE_CHANGED : read).name().toLowerCase(Locale.ROOT);
-        return McpToolService.jsonFailure(Map.of("status", status, "message", resources.text(READ_FAILURES.get(read))),
+        return McpToolService.jsonFailure(withDialogs(Map.of("status", status, "message", resources.text(READ_FAILURES.get(read))), dialogs),
             read == PageReadStatus.NON_PUBLIC_ADDRESS || read == PageReadStatus.PAGE_UNREACHABLE ? ToolFailureText.askUser(status)
                 : read == PageReadStatus.SECRET_VISIBLE || read == PageReadStatus.TOO_LARGE
                     ? ToolFailureText.alternative(status, resources.text(BrowserToolText.SHOT_FAILURE_NEXT))
                     : ToolFailureText.alternative(status, resources.text(BrowserToolText.READ_FAILURE_NEXT)));
+    }
+
+
+    /**
+     * 확인 창이 떠 있어 하지 못했거나 멈춘 결과다. 비서가 답하지 않고 사람에게 넘기게 한다.
+     *
+     * @param acted 조작을 시작한 뒤 창이 떴는가. 그 누르기가 됐는지는 모른다
+     * @param purchase 맡긴 구매와 이어진 화면인가. 결제 추적이 없는 화면 넘기기를 쓰지 않게 한다
+     */
+    Map<String, Object> dialogOpen(PageDialogs dialogs, boolean acted, boolean purchase) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", DIALOG_OPEN);
+        body.put("message", resources.text(acted ? BrowserToolText.DIALOG_OPEN_ACTED_MESSAGE : BrowserToolText.DIALOG_OPEN_MESSAGE));
+        return McpToolService.jsonFailure(withDialogs(body, dialogs), ToolFailureText.alternative(DIALOG_OPEN,
+            resources.text(purchase ? BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT : BrowserToolText.DIALOG_OPEN_NEXT)));
+    }
+
+
+    /** 닫은 알림창의 글과 남은 확인 창을 결과에 더한다. */
+    private Map<String, Object> withDialogs(Map<String, Object> body, PageDialogs dialogs) {
+        return withDialogs(resources, body, dialogs);
+    }
+
+
+    /** 만난 창이 없으면 결과를 바꾸지 않는다. */
+    public static Map<String, Object> withDialogs(McpBrowserTabDefinitions resources, Map<String, Object> body, PageDialogs dialogs) {
+        if (dialogs.open() == null && dialogs.closed().isEmpty()) {
+            return body;
+        }
+        Map<String, Object> result = new LinkedHashMap<>(body);
+        if (dialogs.open() != null) {
+            result.put("open_dialog", Map.of("kind", dialogs.open().kind(), "text", dialogs.open().message()));
+        }
+        if (!dialogs.closed().isEmpty()) {
+            List<Object> alerts = new ArrayList<>(body.get("closed_alerts") instanceof List<?> earlier ? earlier : List.of());
+            dialogs.closed().stream().map(PageDialog::message).forEach(alerts::add);
+            result.put("closed_alerts", alerts);
+            result.put("closed_alerts_notice", resources.text(BrowserToolText.NOTICE_ALERTS));
+        }
+        return result;
     }
 
 
@@ -189,6 +247,10 @@ public class McpBrowserActPlan {
                 resources.text(BrowserToolText.PAGE_UNREACHABLE_MESSAGE), resources.text(BrowserToolText.PAGE_UNREACHABLE_NEXT), false);
             case "page_unreachable" -> result = retries.alternativeAddress(caller, url);
             case "blocked_site" -> result = readFailure(PageReadStatus.NON_PUBLIC_ADDRESS);
+            case DIALOG_OPEN -> {
+                // 주소의 잘못이 아니라 떠나는 화면에 뜬 창 때문이다. 그 주소를 다시 열지 못하게 막지 않는다
+                return dialogOpen(failure.dialogs(), false, false);
+            }
             case "site_refused", "site_refused_screen" -> {
                 boolean canRead = !scoped && "site_refused_screen".equals(failure.code());
                 ToolFailureText next = scoped ? ToolFailureText.alternative("site_refused", resources.text(BrowserToolText.SERVICE_TIME_UP_NEXT))
@@ -356,11 +418,14 @@ public class McpBrowserActPlan {
         if (result.status() == PageActStatus.HANDED_OFF) {
             return handOff(requests, caller, request.tabId(), result.done(), request.stopPayment());
         }
-        if (result.status() == PageActStatus.PAGE_CHANGED) {
-            return readFailure(PageReadStatus.PAGE_CHANGED);
+        if (result.dialogs().open() != null) {
+            return dialogOpen(result.dialogs(), result.status() != PageActStatus.SCREEN_CHANGED, false);
         }
-        Map<String, Object> body = Map.of("status", status, "done", result.done(), "site", request.site(), "message",
-            resources.text(BrowserToolText.ACT_RESULT_MESSAGE));
+        if (result.status() == PageActStatus.PAGE_CHANGED) {
+            return readFailure(PageReadStatus.PAGE_CHANGED, result.dialogs());
+        }
+        Map<String, Object> body = withDialogs(Map.of("status", status, "done", result.done(), "site", request.site(), "message",
+            resources.text(BrowserToolText.ACT_RESULT_MESSAGE)), result.dialogs());
         return result.status() == PageActStatus.DONE ? McpToolService.success(JSON.writeValueAsString(body))
             : McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(BrowserToolText.ACT_RESULT_NEXT)));
     }
@@ -377,6 +442,7 @@ public class McpBrowserActPlan {
             resources.text(switch (status) {
                 case "purchase_not_granted" -> BrowserToolText.PURCHASE_NOT_GRANTED_NEXT;
                 case "purchase_split_handoff" -> BrowserToolText.PURCHASE_SPLIT_NEXT;
+                case DIALOG_OPEN -> BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT;
                 default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
             })))
             : McpToolService.success(JSON.writeValueAsString(outcome.body()));

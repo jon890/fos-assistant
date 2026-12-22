@@ -58,6 +58,11 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     private static final Pattern TAB_ID = Pattern.compile("^[A-Za-z0-9]{1,128}$");
     private static final Set<String> STOPPED = Set.of(CHANGED, CLEARED, TAKEN, FAILED);
     private static final Set<String> ENTRY_STOPPED = Set.of(CHANGED, REFUSED, UNGUARDED, TAKEN, FAILED);
+    private static final Set<String> DIALOG_KINDS = Set.of("alert", "confirm", "prompt", "beforeunload");
+    /** 창 글의 글자 수 상한이다. 이미지의 {@code STREAM.dialogChars} 와 같다. */
+    private static final int MAX_DIALOG_MESSAGE = 500;
+    /** 닫은 창을 받는 수의 상한이다. 이미지의 {@code dialog-guard.ts} 가 더 적게 보낸다. */
+    private static final int MAX_CLOSED_DIALOGS = 10;
     private static final String JPEG = "image/jpeg";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -104,8 +109,13 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
 
     @Override
-    public Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites) {
-        byte[] body = json(Map.of("url", url, "ownedSites", ownedSites, "pluginTabs", List.of()));
+    public Reply<Navigated> navigate(Target target, String url, List<OwnedSite> ownedSites, Set<String> excludedTabIds) {
+        Map<String, Object> request = new LinkedHashMap<>(Map.of("url", url, "ownedSites", ownedSites, "pluginTabs", List.of()));
+        if (excludedTabIds != null) {
+            request.put("excludedTabIds", List.copyOf(excludedTabIds));
+            request.put("closeAlerts", true);
+        }
+        byte[] body = json(request);
         return reply(ServiceOperation.SCREEN_NAVIGATE, client.call(
             ServiceOperation.SCREEN_NAVIGATE, target.containerId(), target.cdp(), NAVIGATE_DEADLINE, false, TOOL, body), ownedSites,
             BrowserServiceScreens::readNavigated);
@@ -192,7 +202,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
                 // 보낸 목록에 없는 플러그인 번호는 안내에 쓰지 않는다
                 boolean known = sent.stream().anyMatch(site -> site.connectorId().equals(connector));
                 yield new Refused<>(failed.code(), failed.body().path("kind").asString(""), known ? connector : "",
-                    tabId(failed.body().path("tabId")).orElse(""));
+                    tabId(failed.body().path("tabId")).orElse(""), readDialogs(failed.body()));
             }
             case ServiceReply.Ok ok -> {
                 boolean empty = operation == ServiceOperation.SCREEN_TRIM || operation == ServiceOperation.SCREEN_RECOVER
@@ -248,7 +258,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
             return Optional.empty();
         }
         return Optional.of(new Screen(tab.get(), List.copyOf(parents), result.path("beforeUrl").asString(), result.path("documentUrl").asString(),
-            result.path("afterUrl").asString(), photo ? null : result.path("page"), photo ? image : null));
+            result.path("afterUrl").asString(), photo ? null : result.path("page"), photo ? image : null, readDialogs(result)));
     }
 
 
@@ -257,7 +267,8 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         if (tab.isEmpty() || !result.path("beforeUrl").isString() || !result.path("arrivedUrl").isString()) {
             return Optional.empty();
         }
-        return Optional.of(new Navigated(tab.get(), result.path("beforeUrl").asString(), result.path("arrivedUrl").asString()));
+        return Optional.of(new Navigated(tab.get(), result.path("beforeUrl").asString(), result.path("arrivedUrl").asString(),
+            readDialogs(result)));
     }
 
 
@@ -291,7 +302,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         if (result.has("openedTabId") && (opened.isEmpty() || opened.equals(tab))) {
             return Optional.empty();
         }
-        return Optional.of(new Acted(tab.get(), count, stopped, List.copyOf(steps), opened.orElse(null)));
+        return Optional.of(new Acted(tab.get(), count, stopped, List.copyOf(steps), opened.orElse(null), readDialogs(result)));
     }
 
 
@@ -349,6 +360,27 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     }
 
 
+    /** 동작이 만난 창이다. 이 칸을 모르는 앞 이미지의 답에는 없다. 모르는 종류의 창은 버린다. */
+    private static PageDialogs readDialogs(JsonNode node) {
+        List<PageDialog> closed = new ArrayList<>();
+        for (JsonNode each : node.path("dialogs")) {
+            if (closed.size() < MAX_CLOSED_DIALOGS) {
+                readDialog(each).ifPresent(closed::add);
+            }
+        }
+        return new PageDialogs(readDialog(node.path("dialog")).orElse(null), List.copyOf(closed));
+    }
+
+
+    private static Optional<PageDialog> readDialog(JsonNode dialog) {
+        String kind = dialog.path("kind").asString("");
+        String message = dialog.path("message").asString("");
+        return DIALOG_KINDS.contains(kind)
+            ? Optional.of(new PageDialog(kind, message.length() > MAX_DIALOG_MESSAGE ? message.substring(0, MAX_DIALOG_MESSAGE) : message))
+            : Optional.empty();
+    }
+
+
     private static String text(JsonNode node) {
         return node.isString() && !node.asString().isBlank() ? node.asString() : null;
     }
@@ -370,6 +402,9 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         body.put("ownedSites", rules.ownedSites());
         body.put("pluginTabs", List.of());
         body.put("excludedTabIds", List.copyOf(rules.excludedTabIds()));
+        if (rules.closesAlerts()) {
+            body.put("closeAlerts", true);
+        }
         body.put("busyRootTabIds", Map.of("relay", List.of(), "login", List.copyOf(rules.busyRootTabIds())));
     }
 

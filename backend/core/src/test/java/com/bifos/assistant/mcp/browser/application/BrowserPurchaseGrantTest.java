@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
@@ -181,6 +183,56 @@ class BrowserPurchaseGrantTest {
         assertThat(gate.available(caller, child)).isTrue();
         when(preparation.startedPlan(31L)).thenReturn(false);
         assertThat(gate.available(caller, child)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("구매를 맡긴 실행과 마지막에 결제나 인증 화면으로 읽은 탭은 확인 창이 떠도 구매와 이어진 화면으로 본다")
+    void dialogKeepsPurchaseBoundary() {
+        var preparation = mock(PurchasePreparationGrants.class);
+        var gate = new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), preparation, mock(BrowserTabControl.class), null, RESOURCES,
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+
+        gate.remember(caller, new ScreenRead("T1", READ, null, PRODUCT, "1"));
+        assertThat(gate.purchaseRelated(caller, "T1", PRODUCT)).as("일반 화면").isFalse();
+
+        for (boolean payment : List.of(true, false)) {
+            gate.remember(caller, new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false, List.of(), false, "S1", true, "",
+                payment, !payment), null, PRODUCT, "1"));
+            assertThat(gate.purchaseRelated(caller, "T1", PRODUCT)).isTrue();
+            assertThat(gate.purchaseRelated(caller, "T2", PRODUCT)).as("다른 탭").isFalse();
+        }
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        assertThat(gate.purchaseRelated(caller, "T2", PRODUCT)).as("마지막 선택으로 맡긴 구매").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매를 하다 확인 창이 뜨면 다시 누르지 말고 사람이 고르게 하라는 결과이고, 두 번 읽는 동안 닫은 알림창의 글도 잃지 않는다")
+    void purchaseCarriesDialogs() {
+        var tabs = mock(BrowserTabControl.class);
+        var acts = mock(BrowserPageActs.class);
+        var preparation = mock(PurchasePreparationGrants.class);
+        var execution = mock(AgentExecution.class);
+        var caller = clickCaller(execution);
+        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), mock(PurchaseSubmissions.class));
+        when(preparation.usesChoice(execution)).thenReturn(true);
+        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
+        when(tabs.screenSince(7L)).thenReturn(Optional.of(Instant.EPOCH));
+        when(preparation.bind(execution, "T1", Instant.EPOCH, "S1", true)).thenReturn(Optional.of(new Bound(null, 1L, "T1", Instant.EPOCH, "S1")));
+        var seen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "상품", "", false, List.of(), false, "S1", true, "S1", false, false),
+            null, PRODUCT, "1");
+        when(tabs.readAssigned(eq(7L), any(), any(), eq("T1"), eq(Instant.EPOCH))).thenReturn(seen.with(alert("둘째")));
+
+        assertThat(gate.assignedRead(caller, seen.with(alert("첫째")), List.of()).dialogs().closed()).extracting(PageDialog::message)
+            .containsExactly("첫째", "둘째");
+    }
+
+
+    private static PageDialogs alert(String message) {
+        return new PageDialogs(null, List.of(new PageDialog("alert", message)));
     }
 
 
