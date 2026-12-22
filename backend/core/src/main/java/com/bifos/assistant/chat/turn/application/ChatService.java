@@ -247,7 +247,7 @@ public class ChatService {
      * 쓴다. 대화 잠금은 부르는 쪽이 쥔다.
      *
      * <p>대화의 마지막 줄이 사용자 질문이면(그 질문의 답이 저장되기 전에 실행이 끝났다) 돌리지 않는다. 마무리 답이 그 질문 바로 뒤에 오면 서버와 화면이
-     * 그 답을 질문의 답으로 읽어, 다시 생성이 그만둔 일의 질문을 다시 돌린다. 답 앞이 다른 답이나 알림 줄이면 다시 만들 질문이 없는 답으로 읽는다.
+     * 그 답을 질문의 답으로 읽어, 답을 받지 못한 질문의 다시 시도를 막는다.
      *
      * @return turn 을 돌렸으면 참. 거짓이면 아무것도 남기지 않았다
      */
@@ -309,31 +309,26 @@ public class ChatService {
     }
 
 
-    /** 마지막 답을 새 실행으로 다시 만든다. */
-    public void regenerate(CurrentUser user, Long conversationId, Consumer<ChatEvent> onEvent) {
+    /** 답을 받지 못한 마지막 질문을 새 실행으로 다시 시도한다. */
+    public void retryQuestion(CurrentUser user, Long conversationId, Consumer<ChatEvent> onEvent) {
         Instant requestReceivedAt = clock.instant();
         Conversation conversation = access.requireOwn(user, conversationId);
         TurnHandle handle = turns.open(user.id(), conversation.id());
         try {
             List<ChatMessage> active = chatTurnRouting.answerableMessages(conversation.id());
-            if (active.isEmpty()) {
-                throw new ApiException(ErrorCode.MESSAGE_NOT_LATEST, "there is no message to regenerate");
+            if (active.isEmpty() || active.getLast().role() != MessageRole.USER) {
+                throw new ApiException(ErrorCode.MESSAGE_NOT_LATEST, "there is no unanswered question to retry");
             }
-            ChatMessage last = active.getLast();
-            ChatMessage previousAnswer = last.role() == MessageRole.ASSISTANT ? last : null;
-            ChatMessage question = previousAnswer == null ? last : chatTurnRouting.regenerableQuestion(active, previousAnswer);
-            if (question == null || question.role() != MessageRole.USER) {
-                throw new ApiException(ErrorCode.MESSAGE_NOT_LATEST, "the latest message is not a question");
+            ChatMessage question = active.getLast();
+            if (question.steerState() != null) {
+                throw new ApiException(ErrorCode.MESSAGE_NOT_LATEST, "the latest question is a steered message");
             }
-            if (question.steerState() != null) { // steer 말풍선이 낀 답은 다시 만들지 않는다(ADR-20261116 / run-steer)
-                throw new ApiException(ErrorCode.MESSAGE_NOT_LATEST, "the latest answer has a steered message");
-            }
-            mentionLines.requireRegenerable(conversation, previousAnswer, question);
+            mentionLines.requireRetryable(conversation, question);
             List<ChatAttachment> attached = attachments.allOf(conversation.id()).stream()
                 .filter(attachment -> question.id().equals(attachment.messageId()) && attachment.isVisible())
                 .toList();
             Routed routed = chatTurnRouting.routeExisting(user, conversation, attached, question.content(), question.reply(), requestReceivedAt);
-            TurnIntent intent = new TurnIntent.Regenerate(previousAnswer, question);
+            TurnIntent intent = new TurnIntent.RetryQuestion(question);
             ChatTurn turn = chatTurnRunner.runTurn(user, routed, question.content(), intent, onEvent, true, handle);
             onEvent.accept(ChatEvent.ended(turn));
         } finally {

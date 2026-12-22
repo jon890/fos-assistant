@@ -39,8 +39,7 @@ USER assistant:assistant
 
 EXPOSE 8080
 
-# The home server runs close to its memory limit, so the heap follows the container limit rather
-# than the host's total RAM. Without this the JVM sizes itself against all 14 GiB.
+# 메모리 여유가 적은 환경에서도 JVM 힙은 호스트 전체 메모리 대신 컨테이너 한도를 기준으로 잡는다.
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=70 -XX:+UseSerialGC"
 
 # 운영 이미지에서만 표준 출력 로그를 JSON 한 줄 한 항목으로 낸다(application-prod.yml). 로컬 bootRun 은 평문 그대로다

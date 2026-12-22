@@ -141,9 +141,9 @@ class ConnectorBindingCycleTest {
     void setUp() {
         clock.set(T0);
         when(connector.readCatalog()).thenReturn(List.of(DEMO_MANIFEST));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
         when(connector.readConnector(anyString(), anyString()))
             .thenReturn(new ConnectorState("p", true, true, false, true, HermesConnectorClient.MODE_BIND));
@@ -181,7 +181,7 @@ class ConnectorBindingCycleTest {
 
         applier.runScheduled();
         verify(connector, times(1)).bindConnector(
-            eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), nullable(String.class),
+            eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(),
             nullable(JsonNode.class), eq(true));
         assertThat(onlyBinding().cyclePhase()).isEqualTo(CyclePhase.OFF);
         assertThat(onlyBinding().waitingSince()).as("단계가 바뀌어도 처음 대기 시각").isEqualTo(waitingSince);
@@ -189,11 +189,11 @@ class ConnectorBindingCycleTest {
         clearInvocations(connector);
         clock.advance(APPLY_DELAY.minusSeconds(10));
         applier.runScheduled();
-        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString());
 
         clock.advance(Duration.ofSeconds(10).plus(PAST));
         applier.runScheduled();
-        verify(connector, times(1)).bindConnector(anyString(), eq(DEMO), anyString(), anyString(), nullable(String.class));
+        verify(connector, times(1)).bindConnector(anyString(), eq(DEMO), anyString(), anyString());
         ConnectorBinding on = onlyBinding();
         assertThat(on.cyclePhase()).as("켰다").isNull();
         assertThat(on.applyDueAt()).isAfterOrEqualTo(T0.plus(APPLY_DELAY).plus(APPLY_DELAY));
@@ -219,13 +219,13 @@ class ConnectorBindingCycleTest {
         clock.advance(Duration.ofMinutes(9));
         applier.runScheduled();
         verify(connector, never()).bindConnector(
-            anyString(), anyString(), anyString(), anyString(), nullable(String.class), nullable(JsonNode.class), eq(true));
+            anyString(), anyString(), anyString(), anyString(), nullable(JsonNode.class), eq(true));
         assertThat(onlyBinding().cyclePhase()).isEqualTo(CyclePhase.IDLE_WAIT);
 
         clock.advance(Duration.ofMinutes(1).plus(PAST));
         applier.runScheduled();
         verify(connector, times(1)).bindConnector(
-            anyString(), anyString(), anyString(), anyString(), nullable(String.class), nullable(JsonNode.class), eq(true));
+            anyString(), anyString(), anyString(), anyString(), nullable(JsonNode.class), eq(true));
         assertThat(onlyBinding().cyclePhase()).isEqualTo(CyclePhase.OFF);
     }
 
@@ -242,9 +242,9 @@ class ConnectorBindingCycleTest {
         connectionService.register(owner, DEMO, Map.of("token", "demo_ok_new_0123456789"));
 
         verify(connector, times(1)).bindConnector(
-            eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(), nullable(String.class),
+            eq(agent.hermesProfile()), eq(DEMO), anyString(), anyString(),
             nullable(JsonNode.class), eq(true));
-        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString());
         assertThat(onlyBinding().cyclePhase()).isEqualTo(CyclePhase.OFF);
         assertThat(onlyBinding().cycleAt()).isEqualTo(offAt);
     }
@@ -264,7 +264,7 @@ class ConnectorBindingCycleTest {
         clock.advance(Duration.ofMinutes(5));
         applier.runScheduled();
         verify(connector, never()).bindConnector(
-            anyString(), anyString(), anyString(), anyString(), nullable(String.class), nullable(JsonNode.class), eq(true));
+            anyString(), anyString(), anyString(), anyString(), nullable(JsonNode.class), eq(true));
 
         stubCycleOff(CYCLED_OFF);
         CurrentUser admin = user(UserRole.ADMIN);
@@ -272,7 +272,7 @@ class ConnectorBindingCycleTest {
             .isInstanceOfSatisfying(ApiException.class,
                 ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_APPLY_SCHEDULED));
         verify(connector, times(1)).bindConnector(
-            anyString(), anyString(), anyString(), anyString(), nullable(String.class), nullable(JsonNode.class), eq(true));
+            anyString(), anyString(), anyString(), anyString(), nullable(JsonNode.class), eq(true));
         ConnectorBinding resumed = onlyBinding();
         assertThat(resumed.applyFailedAt()).isNull();
         assertThat(resumed.cyclePhase()).isEqualTo(CyclePhase.OFF);
@@ -300,7 +300,7 @@ class ConnectorBindingCycleTest {
         applier.runScheduled();
 
         verify(connector, never()).bindConnector(
-            anyString(), anyString(), anyString(), anyString(), nullable(String.class), nullable(JsonNode.class), eq(true));
+            anyString(), anyString(), anyString(), anyString(), nullable(JsonNode.class), eq(true));
         assertThat(onlyBinding().cyclePhase()).isEqualTo(CyclePhase.IDLE_WAIT);
     }
 
@@ -312,7 +312,7 @@ class ConnectorBindingCycleTest {
         applier.runScheduled();
         clock.advance(APPLY_DELAY.plus(PAST));
         doThrow(new IllegalStateException())
-            .when(connector).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .when(connector).bindConnector(anyString(), anyString(), anyString(), anyString());
 
         for (int i = 0; i < 9; i++) {
             applier.runScheduled();
@@ -331,7 +331,7 @@ class ConnectorBindingCycleTest {
         assertThat(onlyBinding().cyclePhase()).isEqualTo(CyclePhase.OFF);
         clock.advance(APPLY_DELAY.plus(PAST));
         doThrow(new IllegalStateException())
-            .when(connector).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .when(connector).bindConnector(anyString(), anyString(), anyString(), anyString());
 
         for (int i = 0; i < 10; i++) {
             applier.runScheduled();
@@ -363,7 +363,7 @@ class ConnectorBindingCycleTest {
 
         connectionService.check(owner, DEMO);
 
-        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString());
         assertThat(onlyBinding().cyclePhase()).isEqualTo(CyclePhase.IDLE_WAIT);
 
         applier.runScheduled();
@@ -372,9 +372,9 @@ class ConnectorBindingCycleTest {
 
         connectionService.check(owner, DEMO);
 
-        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+        verify(connector, never()).bindConnector(anyString(), anyString(), anyString(), anyString());
         verify(connector, never()).bindConnector(
-            anyString(), anyString(), anyString(), anyString(), nullable(String.class), nullable(JsonNode.class), eq(true));
+            anyString(), anyString(), anyString(), anyString(), nullable(JsonNode.class), eq(true));
         assertThat(onlyBinding().cyclePhase()).as("꺼진 채 남는다").isEqualTo(CyclePhase.OFF);
     }
 
@@ -453,19 +453,19 @@ class ConnectorBindingCycleTest {
 
     private void stubInstall(InstallResult result) {
         doReturn(result)
-            .when(connector).bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class));
+            .when(connector).bindConnector(anyString(), anyString(), anyString(), anyString());
     }
 
 
     private void stubCycleOff(InstallResult result) {
         doReturn(result).when(connector).bindConnector(
-            anyString(), anyString(), anyString(), anyString(), nullable(String.class), nullable(JsonNode.class), eq(true));
+            anyString(), anyString(), anyString(), anyString(), nullable(JsonNode.class), eq(true));
     }
 
 
     private void stubCycleOffFailure(RuntimeException failure) {
         doThrow(failure).when(connector).bindConnector(
-            anyString(), anyString(), anyString(), anyString(), nullable(String.class), nullable(JsonNode.class), eq(true));
+            anyString(), anyString(), anyString(), anyString(), nullable(JsonNode.class), eq(true));
     }
 
 

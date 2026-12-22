@@ -27,7 +27,7 @@ class GatewaySecretServiceTest {
 
         service.regenerate(5L);
 
-        String value = secrets.read(BrowserGatewayTokens.SECRET_NAME).orElseThrow();
+        String value = secrets.read(GatewaySecretService.SECRET_NAME).orElseThrow();
         assertThat(value).matches("[0-9a-f]{64}");
         GatewaySecretStatus status = service.status();
         assertThat(status.set()).isTrue();
@@ -35,11 +35,11 @@ class GatewaySecretServiceTest {
         assertThat(status.updatedBy()).isEqualTo(5L);
 
         service.regenerate(5L);
-        assertThat(secrets.read(BrowserGatewayTokens.SECRET_NAME)).isPresent().get().isNotEqualTo(value);
+        assertThat(secrets.read(GatewaySecretService.SECRET_NAME)).isPresent().get().isNotEqualTo(value);
 
         service.delete(6L);
         assertThat(service.status().set()).isFalse();
         assertThat(service.status().updatedBy()).isEqualTo(6L);
-        assertThat(secrets.read(BrowserGatewayTokens.SECRET_NAME)).isEmpty();
+        assertThat(secrets.read(GatewaySecretService.SECRET_NAME)).isEmpty();
     }
 }

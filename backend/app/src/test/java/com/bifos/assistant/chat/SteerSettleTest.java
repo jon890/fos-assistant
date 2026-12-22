@@ -546,7 +546,7 @@ class SteerSettleTest {
         awaitJudged();
         finish(running);
 
-        assertThatThrownBy(() -> chat.regenerate(dad, conversation.id(), event -> {
+        assertThatThrownBy(() -> chat.retryQuestion(dad, conversation.id(), event -> {
         }))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())

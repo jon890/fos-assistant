@@ -1,19 +1,20 @@
-// 합성 이미지의 서비스 PID만 신호로 제어한다. 브라우저와 중계는 계속 실행한다.
+// 합성 이미지의 서비스 PID만 신호로 제어한다. 브라우저는 계속 실행한다.
 const pid = Number(process.env.PROBE_SERVICE_PID);
 const create = async (url) =>
   (
     await (
-      await fetch(relay + "/json/new?" + encodeURIComponent(url), {
+      await fetch(internalCdp + "/json/new?" + encodeURIComponent(url), {
         method: "PUT",
       })
     ).json()
   ).id;
 const targetIds = async () =>
-  (await (await fetch(relay + "/json/list")).json())
+  (await (await fetch(internalCdp + "/json/list")).json())
     .filter((t) => t.type === "page")
     .map((t) => t.id);
 const browserPath = new URL(
-  (await (await fetch(relay + "/json/version")).json()).webSocketDebuggerUrl,
+  (await (await fetch(internalCdp + "/json/version")).json())
+    .webSocketDebuggerUrl,
 ).pathname;
 const browser = await cdp(browserPath);
 const created = [];
@@ -82,15 +83,15 @@ async function popup(label, script) {
 async function windows(label) {
   const link = await popup(label, false);
   const script = await popup(label, true);
-  const relayStart = performance.now();
-  const id = await create(site + "?relay=" + label);
+  const cdpStart = performance.now();
+  const id = await create(site + "?cdp=" + label);
   created.push(id);
-  console.error(label + " 중계가 연 창 로딩 확인");
+  console.error(label + " 검사가 연 창 로딩 확인");
   await loaded(id);
   return {
     link_ms: link,
     script_ms: script,
-    relay_ms: Math.round(performance.now() - relayStart),
+    cdp_ms: Math.round(performance.now() - cdpStart),
   };
 }
 
@@ -176,7 +177,7 @@ try {
   console.error("서비스 종료 뒤 창 열기");
   const killed = await windows("killed");
   for (const id of created.splice(1).reverse())
-    await fetch(relay + "/json/close/" + id);
+    await fetch(internalCdp + "/json/close/" + id);
   await parent.send("Page.enable");
   console.error("재연결 전에 확인 창 열기");
   const opened = once(parent.events, "Page.javascriptDialogOpening", {
@@ -197,7 +198,13 @@ try {
       );
       return { remote, remoteMs: performance.now() - start };
     } catch (error) {
-      if (error.cause?.code !== "ECONNREFUSED") throw error;
+      // 합성 backend 가 서비스 재시작 중 연결을 받았다가 닫으면 응답 없이 소켓이 끝난다.
+      if (
+        !["ECONNREFUSED", "ECONNRESET", "UND_ERR_SOCKET"].includes(
+          error.cause?.code,
+        )
+      )
+        throw error;
       return false;
     }
   });
@@ -233,5 +240,6 @@ try {
 } finally {
   parent.close();
   browser.close();
-  for (const id of created.reverse()) await fetch(relay + "/json/close/" + id);
+  for (const id of created.reverse())
+    await fetch(internalCdp + "/json/close/" + id);
 }

@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
-import com.bifos.assistant.browser.domain.BrowserScreenLink.PluginTab;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import java.net.URI;
@@ -15,7 +14,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -67,19 +65,6 @@ class BrowserCurrentScreenTest {
 
         assertThat(screens.forTool(running())).isEmpty();
         assertThat(service.calls).containsExactly("screen.tabs");
-    }
-
-
-    @Test
-    @DisplayName("중계 탭을 등록하면 차지와 보호 상태를 다시 읽고 브라우저를 끌 때 잊는다")
-    void refreshesPluginState() {
-        AtomicBoolean active = new AtomicBoolean(true);
-        screens.pluginWindow(1L, "popup", active::get, () -> false);
-        assertThat(screens.pluginTabs(1L)).containsExactly(new PluginTab("popup", true, false));
-        active.set(false);
-        assertThat(screens.pluginTabs(1L)).containsExactly(new PluginTab("popup", false, false));
-        screens.forget(1L);
-        assertThat(screens.pluginTabs(1L)).isEmpty();
     }
 
 

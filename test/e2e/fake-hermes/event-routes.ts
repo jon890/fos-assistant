@@ -185,6 +185,8 @@ export function createEventRoutes(
             preview: "",
             error: false,
           });
+          // 다음 도구 앞에서 쓴 글은 조각으로만 흐르고 최종 답에는 들지 않는다.
+          event({ event: "message.delta", delta: `${STEER_PROBE} 진행 중` });
           while (open() && (run.steerSlot ?? []).length === 0) await wait(20);
           if ((run.steerSlot ?? []).length > 0) {
             event({ event: "run.steered" });

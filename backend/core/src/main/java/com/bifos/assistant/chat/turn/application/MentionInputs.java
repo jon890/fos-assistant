@@ -63,7 +63,7 @@ class MentionInputs {
      * 이번 turn 의 입력 앞에 붙일 단락이다. 붙일 것이 없으면 빈 글이다.
      *
      * <p>사용자가 보낸 turn·자동 결과 전달 turn·예약 turn 이면 지난 자기 turn 뒤에 {@code @} 로 오간 맡김이다. {@code @} 맡기기는
-     * 없앴지만 그 전에 남은 대화가 있어 읽는다. 다시 만들기와 먼저 살펴보기는 싣지 않는다.
+     * 없앴지만 그 전에 남은 대화가 있어 읽는다. 다시 시도와 먼저 살펴보기는 싣지 않는다.
      */
     String lead(Conversation conversation, TurnIntent intent) {
         if (!(intent instanceof TurnIntent.Fresh

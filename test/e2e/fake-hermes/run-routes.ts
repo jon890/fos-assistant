@@ -144,11 +144,7 @@ export function createRunRoutes(
         if (run.steerSlot !== undefined && run.steerSlot.length > 0)
           run.pending_steer = run.steerSlot.join("\n");
         run.steerSlot = [];
-        if (
-          run.input === "중지 빈 답 검사" ||
-          run.input === "중지 조각 전 검사"
-        )
-          run.output = "";
+        run.output = "";
         state.emptyUntilStopped.get(runId!)?.end();
         state.emptyUntilStopped.delete(runId!);
         state.stoppedRuns.push(runId!);

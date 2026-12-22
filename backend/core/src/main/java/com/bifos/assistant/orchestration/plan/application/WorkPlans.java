@@ -72,6 +72,19 @@ public class WorkPlans {
     }
 
 
+    /** 시작한 계획에서 직접 고친 단계의 설명을 사용자 잠금 안에서 이름과 지시와 함께 저장한다. */
+    public void replaceStepSummaries(Long workId, Map<Integer, String> summaries) {
+        if (summaries.isEmpty()) {
+            return;
+        }
+        List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
+        read(rows.getFirst()).ifPresent(plan -> {
+            String json = write(plan.withStepSummaries(summaries));
+            rows.stream().filter(row -> row.plannedAt() != null).forEach(row -> texts.replacePlan(row, json));
+        });
+    }
+
+
     /**
      * 그 일의 계획을 고칠 수 없는 까닭이다. 고칠 수 있으면 비어 있다. 사용자 잠금 안에서 최신 줄로 부른다(rule-68).
      *

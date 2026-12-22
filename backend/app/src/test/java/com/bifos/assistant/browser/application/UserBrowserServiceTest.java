@@ -1168,9 +1168,9 @@ class UserBrowserServiceTest {
             LiveProperties.fixed(BrowserProperties.class, properties),
             clock,
             new BrowserScreens(new FakeRemoteScreen(), new VirtualThreadBackgroundTasks(), new BrowserUsage(),
-                new BrowserAgentTabs(new FakeCdp(), Clock.systemUTC()), TestBrowserOwners.nobody(),
+                new BrowserAgentTabs(), TestBrowserOwners.nobody(),
                 () -> Duration.ofMinutes(30),
-                Duration.ofSeconds(2), mock(BrowserCurrentScreen.class)),
+                Duration.ofSeconds(2)),
             mock(BrowserHumanHold.class),
             new BrowserLoginHold(),
             (userId, endpoint) -> {

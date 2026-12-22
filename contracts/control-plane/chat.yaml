@@ -2322,6 +2322,7 @@ paths:
       tags:
       - chat
       operationId: regenerate
+      description: 답을 받지 못한 마지막 사용자 질문을 다시 시도한다. 이미 답이 있거나 다시 시도할 질문이 없으면 스트림 오류 MESSAGE_NOT_LATEST 를 내며 새 실행과 메시지를 만들지 않는다. 기존 답의 교체는 지원하지 않는다.
       parameters:
       - name: conversationId
         in: path
@@ -4313,6 +4314,9 @@ components:
       properties:
         site:
           type: string
+        markSite:
+          type: string
+          description: 카드 색과 글자 아이콘을 찾을 이름표의 등록 도메인이다. 이름표가 없으면 site와 같다. 입력과 저장에 쓰지 않는다
         siteName:
           type: string
         step:

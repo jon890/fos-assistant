@@ -1,8 +1,9 @@
 ## ADR-20261008 / browser-gateway-token: 브라우저 중계의 접근 토큰은 바인딩 번호에서 HMAC 으로 만들고 테이블에 저장하지 않는다
 
-- **status**: `accepted`
+- **status**: `superseded`
+- [ADR-20261209 / browser-service](../../../../docs/adr/ADR-20261209-browser-service.md)가 대체했다. 플러그인에 브라우저 주소나 접근 표식을 발급하지 않는다.
 - Date: 2026-10-08
-- [ADR-20261007 / user-browser](../../../docs/adr/ADR-20261007-user-browser.md) 의 「접근 표식은 바인딩마다 만든 무작위 값이고 DB 에는 해시만 둔다」 를 바꾼다. 중계가 넘기는 것과 자동으로 켜는 것은 그 ADR 을 그대로 따른다.
+- [ADR-20261007 / user-browser](../../../../docs/adr/ADR-20261007-user-browser.md) 의 "접근 표식은 바인딩마다 만든 무작위 값이고 DB 에는 해시만 둔다" 를 바꾼다. 중계가 넘기는 것과 자동으로 켜는 것은 그 ADR 을 그대로 따른다.
 
 ### 결정
 
@@ -46,4 +47,4 @@
   - 표식 하나만 따로 무효로 만들 수 없다. 바인딩을 떼거나 비밀을 바꾼다.
   - 호출 표식은 만료 전까지 쓸 수 있다. 확인 도구의 자식 프로세스 env 에만 실리고 저장되지 않는다.
 
-- **적용 범위**: backend 의 `browser` 패키지(표식과 중계)와 `connector` 패키지(설치와 확인 호출에 표식 넣기). 계약은 [사용자 브라우저](../../../docs/features/browser/user-browser/flow.md) 의 "중계" 가 갖는다.
+- **적용 범위**: backend 의 `browser` 패키지(표식과 중계)와 `connector` 패키지(설치와 확인 호출에 표식 넣기). 계약은 [사용자 브라우저](../../../../docs/features/browser/user-browser/flow.md) 의 "중계" 가 갖는다.

@@ -31,6 +31,7 @@ import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.conversation.application.SourceReadSummaries;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.turn.presentation.ChatController;
@@ -61,6 +62,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -302,7 +304,7 @@ class ToolDetailStreamTest {
 
 
     @Test
-    @DisplayName("MEMBER 역할이 답을 다시 만들어도 terminal 의 명령 원문을 싣지 않고 검색어는 싣는다")
+    @DisplayName("MEMBER 역할이 답 없는 질문을 다시 시도해도 terminal 의 명령 원문을 싣지 않고 검색어는 싣는다")
     void memberRegeneratingReplyStillGetsNoTerminalCommandText() throws Exception {
         CurrentUser kid = signedIn("regenerate-kid", UserRole.MEMBER);
         ((StubHermesRunsClient)hermes)
@@ -324,12 +326,14 @@ class ToolDetailStreamTest {
                     "anthropic",
                     TokenUsage.empty()));
         Long number = chat.send(kid, null, "도구를 써 줘", kid.displayName()).conversationId();
+        // 답을 받지 못한 다음 질문의 다시 시도를 검사한다.
+        messages.save(ChatMessage.fromUser(number, kid.id(), "도구를 써 줘", Instant.now()));
         UUID conversationId = conversations.findById(number).orElseThrow().publicId();
 
         List<JsonNode> events = streamed(post("/api/v1/chat/conversations/{conversationId}/regenerate/stream", conversationId));
 
         assertThat(toolEvent(events, "terminal").hasNonNull("detail"))
-            .as("MEMBER 역할이 다시 만든 답의 terminal 사건에 detail 이 실렸다: %s", toolEvent(events, "terminal"))
+            .as("MEMBER 역할이 다시 시도한 답의 terminal 사건에 detail 이 실렸다: %s", toolEvent(events, "terminal"))
             .isFalse();
         assertThat(toolEvent(events, "web_search").path("detail").asString()).isEqualTo(QUERY);
         assertThat(storedDetails(events)).containsExactly(COMMAND, QUERY);

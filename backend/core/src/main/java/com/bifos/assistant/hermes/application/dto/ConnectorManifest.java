@@ -16,8 +16,7 @@ import tools.jackson.databind.JsonNode;
  * @param appearance 카드의 아이콘과 링크. 옛 대시보드 plugin 은 내지 않고, 없으면 {@link ConnectorAppearance#NONE}
  * @param singleBinding 참이면 사용자의 그 연결은 에이전트 하나에만 붙는다(ADR-20261008 / connector-binding-guards). 옛 대시보드
  * plugin 은 내지 않고, 없으면 거짓
- * @param ownerBrowser 참이면 그 커넥터는 사용자 브라우저를 쓴다. 설치와 확인 호출이 중계 주소를 싣는다
- * (ADR-20261008 / browser-gateway-token). 옛 대시보드 plugin 은 내지 않고, 없으면 거짓
+ * @param ownerBrowser 옛 사용자 브라우저 선언 여부다. 설치와 확인 호출은 중계 주소를 보내지 않는다. 옛 대시보드 plugin 은 내지 않고, 없으면 거짓
  * @param ownerBrowserLoginUrl 사용자가 브라우저에서 먼저 로그인할 곳. 선언하지 않았으면 null
  * @param unknownErrors 결과를 모르는 코드와 재시도 식별자 칸의 선언(ADR-20261013 unknown-retry-key). 옛 대시보드 plugin 은 내지 않고,
  * 없으면 {@link ConnectorUnknownErrors#NONE}

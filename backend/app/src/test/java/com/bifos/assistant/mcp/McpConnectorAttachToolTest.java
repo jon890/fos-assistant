@@ -4,7 +4,6 @@ import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -171,9 +170,9 @@ class McpConnectorAttachToolTest {
     void setUp() {
         clean();
         when(connector.readCatalog()).thenReturn(List.of(MANIFEST));
-        when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
+        when(connector.call(anyString(), anyString(), anyMap()))
             .thenReturn(CallResult.success(MAPPER.readTree("{\"ok\":true}")));
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(false, false, true));
         when(connector.unbindConnector(anyString(), anyString(), anyString())).thenReturn(new InstallResult(false, false));
         when(connector.readConnector(anyString(), anyString()))
@@ -300,7 +299,7 @@ class McpConnectorAttachToolTest {
     @DisplayName("재시작이 필요한 붙이기는 관리자 확인 뒤에 쓸 수 있다고 알리고, 그동안 다시 부르면 새로 만들지 않고 반영 대기를 알린다")
     void tellsRestart() throws Exception {
         connect();
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenReturn(new InstallResult(true, false));
 
         JsonNode attached = call(DEMO);
@@ -320,7 +319,7 @@ class McpConnectorAttachToolTest {
     @DisplayName("설치 호출이 실패하면 만든 에이전트를 거두고 붙이지 못했다고 알리며 연결 화면 링크를 준다")
     void withdrawsWhenInstallFails() throws Exception {
         connect();
-        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString(), nullable(String.class)))
+        when(connector.bindConnector(anyString(), anyString(), anyString(), anyString()))
             .thenThrow(new IllegalStateException("dashboard down"));
 
         JsonNode failed = call(DEMO);

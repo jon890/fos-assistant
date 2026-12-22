@@ -684,7 +684,7 @@ function clearGhostGatewaySocket(hermesHome: string): void {
 }
 
 /** compose.yml 의 docker-proxy 이미지와 같다. */
-const GHOST_SOCKET_IMAGE = "node:26.15.0-trixie-slim";
+const GHOST_SOCKET_IMAGE = "node:26.15.1-trixie-slim";
 
 /** 이 슬롯의 Hermes 컨테이너가 돌고 있으면 참이다. */
 function hermesRunning(): boolean {
@@ -866,7 +866,7 @@ function prepare(services: string[] = []): Record<string, string> {
     FOS_LOCAL_PREFIX: SLOT.containerPrefix,
     FOS_LOCAL_NETWORK: SLOT.network,
     SANDBOX_NETWORK,
-    SANDBOX_IMAGE: "fos-local-sandbox:python3.12",
+    SANDBOX_IMAGE: "fos-local-sandbox:python3.12-bun1.4.5",
     FOS_LOCAL_SUBNET: SLOT.subnet,
     FOS_LOCAL_MYSQL_VOLUME: SLOT.mysqlVolume,
     BACKEND_ADDRESS: SLOT.backendAddress,

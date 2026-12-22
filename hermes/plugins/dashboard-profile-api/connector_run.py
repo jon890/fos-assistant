@@ -54,7 +54,6 @@ from .connector_schema import (
     CONNECTOR_STATE,
     OUTCOME_UNKNOWN,
     OWNER_ATTACHMENTS_VALUE_RE,
-    OWNER_BROWSER_VALUE_RE,
 )
 
 from .connector_state import (
@@ -63,7 +62,6 @@ from .connector_state import (
 
 from .connector_installed_env import (
     _installed_owner_attachments,
-    _installed_owner_browser,
     _installed_server_env,
 )
 
@@ -96,7 +94,7 @@ async def _connector_call_request(request, connector_id: str, listing=False):
     `schema: 3` 플러그인만 받는다. 원격 서버가 401 이나 403 으로 답하면 `credential_rejected` 다. 시간 제한과 동시 한도는 같다.
     본문은 `values` 를 갖는다. `listing` 이면 `tool` 이 없다. 보관 파일을 읽던 `vault` 본문과 `oauth` 는 지웠다
     (docs/features/platform/user-secret-store/design.md 의 「PR3c 구현 개정」).
-    `owner_browser` 는 선택이다. 요청자의 호출 표식을 실은 중계 주소이고, `owner_browser_env` 를 선언한 플러그인만 쓴다.
+    앞 서버가 보내던 `owner_browser` 칸은 받아도 자식에게 전달하지 않는다.
     """
     from starlette.responses import JSONResponse
     global _connector_calls
@@ -147,10 +145,7 @@ async def _connector_call_request(request, connector_id: str, listing=False):
         # 확인 도구와 선택지는 파일을 내지 않는다(ADR-20261008 connector-output-files).
         env[manifest["owner_output_env"]] = ""
     if manifest["owner_browser_env"] is not None:
-        # 바인딩이 없는 호출이라 요청자의 호출 표식 주소를 쓴다. 없거나 모양이 틀리면 빈 값이다(ADR-20261008 browser-gateway-token).
-        owner_browser = body.get("owner_browser")
-        env[manifest["owner_browser_env"]] = (
-            owner_browser if isinstance(owner_browser, str) and OWNER_BROWSER_VALUE_RE.fullmatch(owner_browser) else "")
+        env[manifest["owner_browser_env"]] = ""
     if manifest["transport"] == "stdio":
         # 대시보드 프로세스의 PATH 를 물려주지 않는다. 실행 파일이 있는 디렉터리만 준다.
         env["PATH"] = os.path.dirname(server["command"])
@@ -262,14 +257,12 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
         # 본문 `values` 가 있으면 그 값, 없으면 실행기 정의는 보관 파일, 옛 정의와 원격은 `.env` 에서 이 플러그인의 칸만 읽는다.
         # 비운 선택 칸은 빈 문자열이다.
         field_env = _binding_env(profile_dir, manifest, state[connector_id], body)
-        # 설치한 서버 정의는 주인의 값을 쓰는 플러그인만 읽는다. 한 번 읽어 두 값의 모양 검사에 함께 쓴다.
+        # 첨부 디렉터리를 쓰는 플러그인만 설치한 서버 정의를 읽는다.
         installed_env = (_installed_server_env(profile_dir, manifest)
-                         if manifest["owner_attachments_env"] is not None or manifest["owner_browser_env"] is not None
+                         if manifest["owner_attachments_env"] is not None
                          else {})
         owner_attachments = (_installed_owner_attachments(installed_env, manifest)
                              if manifest["owner_attachments_env"] is not None else None)
-        owner_browser = (_installed_owner_browser(installed_env, manifest)
-                         if manifest["owner_browser_env"] is not None else None)
     except Exception as error:
         # 자식을 띄우기 전이다. 실행되지 않았다. profile 의 값이 섞일 수 있어 예외의 종류만 남긴다.
         logger.warning("dashboard-profile-api: 플러그인 %s 를 실행할 profile 을 확인하지 못했다: %s",
@@ -283,8 +276,8 @@ async def _connector_execute_request(request, connector_id: str, prepare=False):
     if manifest["owner_output_env"] is not None:
         # 승인한 쓰기는 파일을 내지 않는다. 파일 출력은 승인 없이 도는 읽기 도구만 쓴다(ADR-20261008 connector-output-files).
         env[manifest["owner_output_env"]] = ""
-    if owner_browser is not None:
-        env[manifest["owner_browser_env"]] = owner_browser
+    if manifest["owner_browser_env"] is not None:
+        env[manifest["owner_browser_env"]] = ""
     if manifest["transport"] == "http":
         # 원격 서버에는 칸 값이 헤더로 간다. 헤더를 끊는 글자가 있으면 부르지 않는다. 실행되지 않았다.
         # 부르기 전에 까닭을 로그로 남기려는 검사다. 헤더를 만드는 `_remote_request_headers` 도 마지막 방어로 같은 글자를 본다.
