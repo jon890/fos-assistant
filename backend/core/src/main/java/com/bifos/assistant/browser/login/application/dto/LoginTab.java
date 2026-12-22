@@ -9,11 +9,12 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
  * {@code workUrl} 은 로그인을 시작할 때 기억한 작업 주소다. 비서가 그 탭에서 마지막으로 일하던 화면이고({@code BrowserWorkPages}), 모르면 null 이다.
  */
 public record LoginTab(String tab, String loginHost, BrowserUsageHandle release, String startUrl, String stuckTab, String workUrl,
-                       boolean anonymousForm) {
+    boolean anonymousForm) {
 
     public LoginTab(String tab, String loginHost, BrowserUsageHandle release, String startUrl, String stuckTab, String workUrl) {
         this(tab, loginHost, release, startUrl, stuckTab, workUrl, false);
     }
+
 
     /** 작업 주소를 모르는 로그인 탭이다. */
     public LoginTab(String tab, String loginHost, BrowserUsageHandle release, String startUrl, String stuckTab) {

@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
-import com.bifos.assistant.browser.login.application.LoginSiteDisplays.Display;
+import com.bifos.assistant.browser.login.application.dto.LoginSiteDisplay;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState.Provider;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
@@ -45,10 +45,10 @@ class HandoffLoginDisplaysTest {
     @DisplayName("첫 카드에 공개 표시가 없어도 그 선택을 기록하고 재시작 뒤 늦게 받은 공용 표시로 바꾸지 않는다")
     void preservesEmptyFaviconAcrossRestart() {
         open();
-        when(current.forSite(SITE)).thenReturn(new Display(SITE, null));
+        when(current.forSite(SITE)).thenReturn(new LoginSiteDisplay(SITE, null));
         assertThat(service().decorate(OWNER, CARD, card(null)).faviconDataUri()).isNull();
 
-        when(current.forSite(SITE)).thenReturn(new Display("새 공개 이름", "data:image/png;base64,AA=="));
+        when(current.forSite(SITE)).thenReturn(new LoginSiteDisplay("새 공개 이름", "data:image/png;base64,AA=="));
         LoginCardState restored = service().decorate(OWNER, CARD, card(null));
 
         assertThat(stored.get()).isNotBlank();
@@ -61,8 +61,8 @@ class HandoffLoginDisplaysTest {
     @DisplayName("간편 로그인 제공자로 넘어갔다 돌아오면 원래 카드에서 처음 고른 표시가 돌아온다")
     void returnsToOriginalDisplayFromProvider() {
         open();
-        when(current.forSite(SITE)).thenReturn(new Display("원래 이름", "data:image/png;base64,AA=="));
-        when(current.forSite(PROVIDER)).thenReturn(new Display("제공자 이름", null));
+        when(current.forSite(SITE)).thenReturn(new LoginSiteDisplay("원래 이름", "data:image/png;base64,AA=="));
+        when(current.forSite(PROVIDER)).thenReturn(new LoginSiteDisplay("제공자 이름", null));
         HandoffLoginDisplays service = service();
         service.decorate(OWNER, CARD, card(null));
 
@@ -85,8 +85,7 @@ class HandoffLoginDisplaysTest {
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "tab", OPENED));
         when(action.loginSiteDisplay()).thenAnswer(call -> stored.get());
         when(rows.findByPublicId(CARD)).thenReturn(Optional.of(action));
-        when(transactions.execute(any())).thenAnswer(call ->
-            call.<TransactionCallback<Integer>>getArgument(0).doInTransaction(null));
+        when(transactions.execute(any())).thenAnswer(call -> call.<TransactionCallback<Integer>>getArgument(0).doInTransaction(null));
         when(rows.rememberLoginSiteDisplay(eq(ROW), eq(OWNER), eq(HandoffNeed.LOGIN), eq(OPENED), any(), anyString()))
             .thenAnswer(call -> {
                 stored.set(call.getArgument(5));

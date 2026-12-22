@@ -26,7 +26,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.KeepPress;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
-import com.bifos.assistant.browser.login.infra.PublicLoginSiteDisplay.Candidate;
+import com.bifos.assistant.browser.login.domain.SiteDisplayCandidate;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -229,7 +229,7 @@ public class BrowserLoginDriver {
     }
 
 
-    private Candidate siteDisplay(Long userId, Target target, LoginTab tab, String site) {
+    private SiteDisplayCandidate siteDisplay(Long userId, Target target, LoginTab tab, String site) {
         if (!"login".equals(reads.purpose(userId, tab.tab(), BrowserScreenLink.LOGIN))) {
             return null;
         }
@@ -251,7 +251,7 @@ public class BrowserLoginDriver {
         if (name != null && name.codePointCount(0, name.length()) > 256) {
             name = null;
         }
-        return name == null && icons.isEmpty() ? null : new Candidate(name, icons);
+        return name == null && icons.isEmpty() ? null : new SiteDisplayCandidate(name, icons);
     }
 
 

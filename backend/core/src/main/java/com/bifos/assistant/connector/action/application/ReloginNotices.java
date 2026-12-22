@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 public class ReloginNotices {
     private final LoginSiteDisplays displays;
 
+
     /**
      * 시도 차례대로 남길 알림 줄이다. 다음 방식으로 넘어간 시도마다 한 줄, 끝났으면 끝 한 줄이다. 끝나지 않고 카드로 간 결과도 넘어간 시도의 줄은 남긴다.
      * 사이트 자체 아이디로 끝났으면 지금 글("저장한 로그인으로 ○○에 다시 로그인했어요.")이고, 제공자로 끝났으면 "○○ 계정으로 △△에 로그인했어요." 다.

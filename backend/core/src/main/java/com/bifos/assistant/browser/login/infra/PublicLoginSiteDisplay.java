@@ -1,6 +1,8 @@
 package com.bifos.assistant.browser.login.infra;
 
 import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.browser.login.domain.PublicSiteDisplay;
+import com.bifos.assistant.browser.login.domain.SiteDisplayCandidate;
 import com.bifos.assistant.browser.login.domain.SiteIconPng;
 import com.bifos.assistant.shared.net.LinkPageParts;
 import com.bifos.assistant.shared.net.PinnedResponse;
@@ -41,6 +43,7 @@ public class PublicLoginSiteDisplay {
     private static final Pattern HOST_LIKE = Pattern.compile("(?iu)[\\p{L}\\p{N}-]+(?:[.。．｡][\\p{L}\\p{N}-]+)+");
     private static final Map<String, String> DOCUMENT_HEADERS = Map.of("Accept", "text/html");
     private static final Map<String, String> IMAGE_HEADERS = Map.of("Accept", "image/png,image/jpeg,image/x-icon");
+    private static final PublicSiteDisplay EMPTY = new PublicSiteDisplay(null, null);
 
     private final PublicUrlReader documents;
     private final PublicUrlReader images;
@@ -67,11 +70,11 @@ public class PublicLoginSiteDisplay {
 
 
     /** 카드에서 확인한 도메인과 로그인 호스트를 받아 공개 표시만 반환한다. */
-    public Display confirm(String site, String host, Candidate candidate, SocketCancellation cancellation) {
+    public PublicSiteDisplay confirm(String site, String host, SiteDisplayCandidate candidate, SocketCancellation cancellation) {
         Instant now = clock.instant();
         blockedUntil.entrySet().removeIf(row -> !row.getValue().isAfter(now));
         if (blockedUntil.containsKey(site) || LoginSites.site(host).filter(site::equals).isEmpty()) {
-            return Display.EMPTY;
+            return EMPTY;
         }
         try {
             URI root = URI.create("https://" + host + "/");
@@ -80,11 +83,11 @@ public class PublicLoginSiteDisplay {
             LinkPageParts.SiteHead head;
             try (PinnedResponse response = document.response()) {
                 if (backOff(site, response.status()) || !isHtml(response)) {
-                    return Display.EMPTY;
+                    return EMPTY;
                 }
                 byte[] html = limited(response, MAX_HTML_BYTES);
                 if (html.length == 0) {
-                    return Display.EMPTY;
+                    return EMPTY;
                 }
                 head = LinkPageParts.siteHead(new String(html, StandardCharsets.UTF_8));
             }
@@ -96,9 +99,9 @@ public class PublicLoginSiteDisplay {
                 .filter(PublicLoginSiteDisplay::httpsAddress)
                 .toList();
             byte[] icon = icon(site, candidate.iconUrls(), publicIcons, cancellation);
-            return new Display(name, icon);
+            return new PublicSiteDisplay(name, icon);
         } catch (IOException | PublicUrlRejectedException | IllegalArgumentException ignored) {
-            return Display.EMPTY;
+            return EMPTY;
         }
     }
 
@@ -198,17 +201,5 @@ public class PublicLoginSiteDisplay {
         } catch (IllegalArgumentException invalid) {
             return true;
         }
-    }
-
-
-    public record Candidate(String name, List<String> iconUrls) {
-        public Candidate {
-            iconUrls = List.copyOf(iconUrls);
-        }
-    }
-
-
-    public record Display(String name, byte[] png) {
-        static final Display EMPTY = new Display(null, null);
     }
 }

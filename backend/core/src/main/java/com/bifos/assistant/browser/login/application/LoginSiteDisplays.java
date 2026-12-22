@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginSiteDisplay;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import java.util.Base64;
@@ -27,26 +28,22 @@ public class LoginSiteDisplays {
     }
 
 
-    public Display forSite(String site) {
+    public LoginSiteDisplay forSite(String site) {
         if (site == null || site.isBlank()) {
-            return new Display(site, null);
+            return new LoginSiteDisplay(site, null);
         }
         String fallback = LoginSites.name(site);
         try {
             return displays.findById(site)
-                .map(row -> new Display(row.displayName() == null ? fallback : row.displayName(), dataUri(row.iconPng())))
-                .orElseGet(() -> new Display(fallback, null));
+                .map(row -> new LoginSiteDisplay(row.displayName() == null ? fallback : row.displayName(), dataUri(row.iconPng())))
+                .orElseGet(() -> new LoginSiteDisplay(fallback, null));
         } catch (DataAccessException unavailable) {
-            return new Display(fallback, null);
+            return new LoginSiteDisplay(fallback, null);
         }
     }
 
 
     private static String dataUri(byte[] png) {
         return png == null ? null : "data:image/png;base64," + Base64.getEncoder().encodeToString(png);
-    }
-
-
-    public record Display(String name, String faviconDataUri) {
     }
 }

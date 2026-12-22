@@ -34,7 +34,6 @@ public final class LinkPageParts {
     public static final List<String> IMAGE_TYPES = List.of("image/png", "image/jpeg", "image/webp", "image/gif");
 
 
-
     /** 최상위 head의 이름과 링크만 읽는다. 본문, 주석, 실행하거나 숨겨 두는 태그 속의 선언은 쓰지 않는다. */
     public static SiteHead siteHead(String html) {
         boolean inHead = false;

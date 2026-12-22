@@ -62,10 +62,10 @@ class SiteIconPngTest {
         int offset = 6 + frames.length * 16;
         int length = offset + Arrays.stream(frames).mapToInt(bytes -> bytes.length).sum();
         var buffer = ByteBuffer.allocate(length).order(ByteOrder.LITTLE_ENDIAN);
-        buffer.putShort((short) 0).putShort((short) 1).putShort((short) frames.length);
+        buffer.putShort((short)0).putShort((short)1).putShort((short)frames.length);
         for (byte[] frame : frames) {
-            buffer.put((byte) 32).put((byte) 32).putShort((short) 0)
-                .putShort((short) 1).putShort((short) 32).putInt(frame.length).putInt(offset);
+            buffer.put((byte)32).put((byte)32).putShort((short)0)
+                .putShort((short)1).putShort((short)32).putInt(frame.length).putInt(offset);
             offset += frame.length;
         }
         for (byte[] frame : frames) {

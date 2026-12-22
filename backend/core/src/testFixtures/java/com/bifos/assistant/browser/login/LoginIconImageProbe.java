@@ -14,11 +14,7 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 /** 실제 서버 이미지의 JRE에서 로그인 파비콘 변환을 네트워크와 파일 캐시 없이 확인한다. */
-public final class LoginIconImageProbe {
-
-    private LoginIconImageProbe() {
-    }
-
+final class LoginIconImageProbe {
 
     public static void main(String[] args) throws IOException {
         if (!GraphicsEnvironment.isHeadless()) {
@@ -51,8 +47,8 @@ public final class LoginIconImageProbe {
 
     private static byte[] ico(byte[] frame) {
         return ByteBuffer.allocate(22 + frame.length).order(ByteOrder.LITTLE_ENDIAN)
-            .putShort((short) 0).putShort((short) 1).putShort((short) 1)
-            .put((byte) 0).put((byte) 128).putShort((short) 0).putShort((short) 1).putShort((short) 32)
+            .putShort((short)0).putShort((short)1).putShort((short)1)
+            .put((byte)0).put((byte)128).putShort((short)0).putShort((short)1).putShort((short)32)
             .putInt(frame.length).putInt(22).put(frame).array();
     }
 

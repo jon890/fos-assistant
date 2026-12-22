@@ -14,22 +14,21 @@ import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** 공개로 받은 정지 이미지에서 저장할 작은 PNG를 만든다. 파일 캐시를 쓰지 않는다. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SiteIconPng {
 
     public static final int MAX_INPUT_BYTES = 128 * 1024;
     private static final int MAX_INPUT_SIDE = 256;
     private static final int MAX_OUTPUT_SIDE = 64;
     private static final int MAX_OUTPUT_BYTES = 24 * 1024;
-    private static final byte[] PNG = {(byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a};
-    private static final byte[] JPEG = {(byte) 0xff, (byte) 0xd8, (byte) 0xff};
+    private static final byte[] PNG = {(byte)0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a};
+    private static final byte[] JPEG = {(byte)0xff, (byte)0xd8, (byte)0xff};
     private static final int ICO_HEADER = 6;
     private static final int ICO_ENTRY = 16;
-
-
-    private SiteIconPng() {
-    }
 
 
     public static Optional<byte[]> convert(byte[] body) {
@@ -64,11 +63,11 @@ public final class SiteIconPng {
             long size = Integer.toUnsignedLong(directory.getInt(entry + 8));
             long offset = Integer.toUnsignedLong(directory.getInt(entry + 12));
             if (offset < directoryEnd || size < PNG.length || offset + size > body.length
-                || !Arrays.equals(body, (int) offset, (int) offset + PNG.length, PNG, 0, PNG.length)
+                || !Arrays.equals(body, (int)offset, (int)offset + PNG.length, PNG, 0, PNG.length)
                 || !decoded.add((offset << 32) | size)) {
                 continue;
             }
-            byte[] frame = Arrays.copyOfRange(body, (int) offset, (int) (offset + size));
+            byte[] frame = Arrays.copyOfRange(body, (int)offset, (int)(offset + size));
             if (stillPng(frame)) {
                 Optional<byte[]> png = decode(frame, "PNG");
                 if (png.isPresent()) {
@@ -92,7 +91,7 @@ public final class SiteIconPng {
             if (type == 0x49454e44) {
                 return length == 0 && end == body.length;
             }
-            offset = (int) end;
+            offset = (int)end;
         }
         return false;
     }
@@ -124,9 +123,9 @@ public final class SiteIconPng {
 
 
     private static Optional<byte[]> encode(BufferedImage image) throws IOException {
-        double scale = Math.min(1.0, (double) MAX_OUTPUT_SIDE / Math.max(image.getWidth(), image.getHeight()));
-        int width = Math.max(1, (int) Math.round(image.getWidth() * scale));
-        int height = Math.max(1, (int) Math.round(image.getHeight() * scale));
+        double scale = Math.min(1.0, (double)MAX_OUTPUT_SIDE / Math.max(image.getWidth(), image.getHeight()));
+        int width = Math.max(1, (int)Math.round(image.getWidth() * scale));
+        int height = Math.max(1, (int)Math.round(image.getHeight() * scale));
         var resized = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         var graphics = resized.createGraphics();
         try {

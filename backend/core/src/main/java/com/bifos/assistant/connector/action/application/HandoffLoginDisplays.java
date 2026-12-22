@@ -2,7 +2,7 @@ package com.bifos.assistant.connector.action.application;
 
 import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
-import com.bifos.assistant.browser.login.application.LoginSiteDisplays.Display;
+import com.bifos.assistant.browser.login.application.dto.LoginSiteDisplay;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState.Provider;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -48,7 +48,7 @@ public class HandoffLoginDisplays {
         String providerSite = provider == null ? null : provider.site();
         Snapshot snapshot = choose(userId, handoffId, state.site(), providerSite);
         if (providerSite != null) {
-            Display shown = snapshot.providers().get(providerSite);
+            LoginSiteDisplay shown = snapshot.providers().get(providerSite);
             if (shown != null) {
                 provider = new Provider(providerSite, shown.name(), provider.name(), shown.faviconDataUri());
             }
@@ -91,8 +91,7 @@ public class HandoffLoginDisplays {
         String value = JSON.writeValueAsString(chosen);
         Integer updated;
         try {
-            updated = transactions.execute(status ->
-                actions.rememberLoginSiteDisplay(action.id(), action.userId(), HandoffNeed.LOGIN, action.handoff().at(), stored, value));
+            updated = transactions.execute(status -> actions.rememberLoginSiteDisplay(action.id(), action.userId(), HandoffNeed.LOGIN, action.handoff().at(), stored, value));
         } catch (DataAccessException unavailable) {
             Snapshot first = fallback.putIfAbsent(key, chosen);
             return first == null ? chosen : first;
@@ -110,7 +109,7 @@ public class HandoffLoginDisplays {
 
 
     private Snapshot current(Snapshot previous, String site, String providerSite) {
-        var providers = new HashMap<String, Display>();
+        var providers = new HashMap<String, LoginSiteDisplay>();
         if (previous != null) {
             providers.putAll(previous.providers());
         }
@@ -141,8 +140,7 @@ public class HandoffLoginDisplays {
     private record CardKey(Long owner, UUID id, String site) {
     }
 
-
-    private record Snapshot(String site, Display display, Map<String, Display> providers, Instant selectedAt) {
+    private record Snapshot(String site, LoginSiteDisplay display, Map<String, LoginSiteDisplay> providers, Instant selectedAt) {
         Snapshot {
             providers = providers == null ? Map.of() : Map.copyOf(providers);
         }

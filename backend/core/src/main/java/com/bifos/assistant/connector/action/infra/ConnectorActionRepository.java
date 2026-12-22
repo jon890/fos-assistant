@@ -458,7 +458,6 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
         @Param("openedAt") Instant openedAt, @Param("previous") String previous, @Param("display") String display);
 
 
-
     /** 실행과 복구에 필요한 열린 줄의 본문을 남긴다. */
     @Query("""
             select a.id from ConnectorAction a
