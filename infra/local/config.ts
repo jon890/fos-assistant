@@ -330,17 +330,16 @@ export const GOOGLE_FIELDS: Record<string, string> = {
 };
 
 /**
- * web 컨테이너에 줄 Google 칸이다. 기본이 아닌 슬롯은 Google 로그인을 쓰지 않지만 web 은 값이 비면 모든 화면이 500 이라
- * 자리표시자를 넣는다. 화면에는 `local-stack.ts open` 의 세션 쿠키로 들어간다.
+ * web 컨테이너에 줄 Google 칸이다. web 은 값이 비면 모든 화면이 500 이라 빈 칸에는 슬롯에 관계없이 자리표시자를 넣는다.
+ * 그때 Google 로그인은 되지 않고, 화면에는 `local-stack.ts open` 의 세션 쿠키로 들어간다.
  */
 export function googleWebEnv(
-  index: number,
   user: Map<string, string>,
 ): Record<string, string> {
   return Object.fromEntries(
     Object.keys(GOOGLE_FIELDS).map((key) => [
       key,
-      user.get(key) || (index === 0 ? "" : "local-slot-placeholder"),
+      user.get(key) || "local-slot-placeholder",
     ]),
   );
 }

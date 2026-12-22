@@ -37,14 +37,11 @@ test("이미 잡은 번호는 대역이 겹쳐도 바꾸지 않고, 자기 이�
   assert.equal(claimSlotIndex("a", root, other), 1);
 });
 
-test("기본이 아닌 슬롯은 Google 값이 없으면 자리표시자를 받고, 기본 슬롯은 빈 값 그대로다", () => {
-  const empty = new Map<string, string>();
-  for (const value of Object.values(googleWebEnv(3, empty)))
+test("Google 값이 비면 기본 슬롯을 포함해 자리표시자를 받아 화면이 뜨고, 채운 값은 그대로 쓴다", () => {
+  for (const value of Object.values(googleWebEnv(new Map())))
     assert.equal(value, "local-slot-placeholder");
-  for (const value of Object.values(googleWebEnv(0, empty)))
-    assert.equal(value, "");
   const filled = new Map([["AUTH_GOOGLE_ID", "real-id"]]);
-  assert.equal(googleWebEnv(0, filled).AUTH_GOOGLE_ID, "real-id");
+  assert.equal(googleWebEnv(filled).AUTH_GOOGLE_ID, "real-id");
 });
 
 test("open 은 이 슬롯의 localhost 주소와 경로만 받고 운영 주소와 다른 포트는 거절한다", () => {

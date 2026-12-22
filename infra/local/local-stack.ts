@@ -329,7 +329,7 @@ function writeSecretEnvFiles(
       ...(SLOT.index === 0
         ? {}
         : { AUTH_COOKIE_PREFIX: `authjs-${SLOT.name}` }),
-      ...googleWebEnv(SLOT.index, user),
+      ...googleWebEnv(user),
     },
   };
   for (const [name, env] of Object.entries(files))
