@@ -1092,6 +1092,49 @@ test(
         );
 
     await t.test(
+      "다른 탭의 confirm 에 막힌 뒤에만 원격 화면이 그 탭을 보여 주고, 사람이 답하면 지금 탭으로 돌아온다",
+      async () => {
+        const tab = await fresh();
+        await go("");
+        await live.inject(tab, "window.open('/pay','_blank')");
+        await loaded("주문서");
+        const current = (await live.tabs()).find(({ id }) => id !== tab)!.id;
+        const screen = await live.screen();
+        const shows = (id: string) =>
+          until(async () => screen.seen.tabId === id);
+        try {
+          await shows(current);
+          await live.inject(tab, `setTimeout(()=>${ways.confirm},0)`);
+          await live.shown(tab);
+          // 원격 화면이 지금 탭을 다시 고르는 2초를 넘겨 본다
+          await new Promise((done) => setTimeout(done, 2500));
+          assert.equal(screen.seen.tabId, current, "막히기 전에는 그대로다");
+
+          assert.equal((await read()).answer.code, "dialog_open");
+          await shows(tab);
+          await until(async () => screen.seen.dialog);
+          assert.deepEqual(screen.seen.dialog, {
+            kind: "confirm",
+            message: PRIVATE,
+          });
+          const { answer } = await timed("screen.tabs", {});
+          assert.equal(
+            (answer.result as unknown as { currentTabId: string }).currentTabId,
+            current,
+            "비서가 다루는 탭은 바뀌지 않는다",
+          );
+
+          screen.answer("accept");
+          await shows(current);
+          assert.equal(await live.evaluate(tab, "window.answer"), true);
+          assert.equal((await read()).answer.result?.tabId, current);
+        } finally {
+          await screen.close();
+        }
+      },
+    );
+
+    await t.test(
       "창이 떠 있는 부모와 다른 사이트라 읽히던 탭이 부모의 사이트로 이동해 멈추면 시간 초과 대신 그 창을 알린다",
       async () => {
         const tab = await fresh();

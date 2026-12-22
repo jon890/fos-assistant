@@ -31,6 +31,13 @@ export interface OtherTabs {
   wait?: "judge" | "answer";
 }
 
+/** 다른 탭(askingTabId)의 창에 막힌 탭이다. */
+export interface Blocked {
+  tabId: string;
+  askingTabId: string;
+  dialogId: number;
+}
+
 /** 결과에 담는 창이다. 글은 사이트가 쓴 것이라 화면 글처럼 믿지 않는 자료다. */
 export type DialogView = { kind: string; message: string };
 
@@ -47,6 +54,8 @@ export class DialogGuard {
   private readonly dismissing = new Set<Promise<void>>();
   /** 닫지 않고 남긴 창이다. 있으면 이 동작은 끝난다. */
   left?: Dialog;
+  /** 남긴 창이 뜬 탭이다. */
+  private leftTabId?: string;
   private tabId?: string;
   private others?: OtherTabs;
   private mine: (tabId: string, dialog: TabDialog) => boolean = () => false;
@@ -180,14 +189,14 @@ export class DialogGuard {
       )
         continue;
       if (!this.mine(id, dialog)) {
-        this.leave({ ...dialog, message: "" });
+        this.leave(id, { ...dialog, message: "" });
         continue;
       }
       if (
         dialog.kind !== "alert" ||
         this.closed.length + this.closing.size >= MAX_ALERTS
       ) {
-        this.leave(dialog);
+        this.leave(id, dialog);
         continue;
       }
       this.closing.set(dialog.id, { tabId: id, dialog });
@@ -204,6 +213,16 @@ export class DialogGuard {
     this.wake();
   }
 
+  /** 고른 탭이 다른 탭의 창에 막혀 끝났으면 그 둘이다. */
+  get blocked(): Blocked | undefined {
+    if (!this.left || !this.tabId || this.leftTabId === this.tabId) return;
+    return {
+      tabId: this.tabId,
+      askingTabId: this.leftTabId!,
+      dialogId: this.left.id,
+    };
+  }
+
   /** 비서가 닫았거나 닫는 중인 alert 가 있는가. */
   get touched(): boolean {
     return this.closed.length + this.closing.size > 0;
@@ -218,12 +237,14 @@ export class DialogGuard {
   }
 
   private leaveIfOpen(tabId: string, dialog: Dialog) {
-    if (this.dialogs.current(tabId)?.id === dialog.id) this.leave(dialog);
+    if (this.dialogs.current(tabId)?.id === dialog.id)
+      this.leave(tabId, dialog);
   }
 
-  private leave(dialog: Dialog) {
+  private leave(tabId: string, dialog: Dialog) {
     if (this.left) return;
     this.left = dialog;
+    this.leftTabId = tabId;
     this.failed.reject(this.failure());
     this.stopped.abort();
   }

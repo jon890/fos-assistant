@@ -74,6 +74,8 @@ export class BrowserWindows {
   private browser?: Browser;
   private targets?: CDPSession;
   readonly crashed = new Set<string>();
+  /** 이 탭이 다른 탭의 창에 막혀 있으면 그 창이 뜬 탭이다. 원격 화면만 쓰고, 비서가 다루는 지금 탭은 바꾸지 않는다. */
+  asking?: (tabId: string) => string | undefined;
 
   constructor(
     cdp: CdpHttp,

@@ -19,7 +19,12 @@ import {
   untilExpired,
 } from "./acts.ts";
 import { type EntryGuard, fetchGuard, parseEntry, runEntry } from "./entry.ts";
-import { DialogGuard, guardedDriver, type OtherTabs } from "./dialog-guard.ts";
+import {
+  type Blocked,
+  DialogGuard,
+  guardedDriver,
+  type OtherTabs,
+} from "./dialog-guard.ts";
 import { leftOpen, type OpenDialogs } from "./dialogs.ts";
 
 /** 닫기 요청 하나가 받는 창 번호의 상한이다. */
@@ -123,6 +128,8 @@ export class ScreenService {
   private windows: BrowserWindows;
   private clock: () => number;
   private dialogs: OpenDialogs;
+  /** 마지막으로 다른 탭의 창에 막힌 탭이다. 렌더러를 쓰는 동작이 멈추지 않고 끝나면 비운다. */
+  private blocked?: Blocked;
   /** 멈춤을 받은 조작 번호와 잊는 시각이다. 조작보다 멈춤이 먼저 닿아도 그 조작을 시작하지 않게 마감 상한 동안 기억한다. */
   private stops = new Map<string, number>();
   constructor(
@@ -133,6 +140,13 @@ export class ScreenService {
     this.windows = windows;
     this.clock = clock;
     this.dialogs = dialogs;
+    windows.asking = (tabId) => {
+      const { blocked } = this;
+      return blocked?.tabId === tabId &&
+        dialogs.current(blocked.askingTabId)?.id === blocked.dialogId
+        ? blocked.askingTabId
+        : undefined;
+    };
   }
 
   /**
@@ -185,12 +199,14 @@ export class ScreenService {
         // 누르기는 제 상한에 걸려도 실패를 결과로 돌려준다
         if (result.stopped === "failed") dialogs.judge();
         await dialogs.settle();
+        if (RENDERER.has(op) && !result.stopped) this.blocked = undefined;
         return { ...result, ...dialogs.report() };
       } catch (error) {
         throw await dialogs.explain(error);
       } finally {
         clearTimeout(judging);
         signal.removeEventListener("abort", abort);
+        this.blocked = dialogs.blocked ?? this.blocked;
         dialogs.end();
       }
     });

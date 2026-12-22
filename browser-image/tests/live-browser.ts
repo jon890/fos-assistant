@@ -11,7 +11,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { HEADERS, authKey, signRequest } from "../service/protocol.ts";
+import WebSocketClient from "ws";
+import {
+  HEADERS,
+  type ScreenEvent,
+  STREAM_PATH,
+  authKey,
+  signRequest,
+} from "../service/protocol.ts";
+import { StreamCodec } from "../service/stream-codec.ts";
 import { Dialogs } from "../service/dialogs.ts";
 
 /** 합성 화면의 이름이다. Chromium 이 이 이름을 이 프로세스의 HTTP 서버로 연다. */
@@ -193,30 +201,95 @@ export class LiveBrowser {
   ): Promise<Answer> {
     const method = data === undefined ? "GET" : "POST";
     const body = data === undefined ? "" : JSON.stringify(data);
-    const parts = {
-      method,
-      path: "/v1/" + operation,
-      caller,
-      time: String(Date.now()),
-      deadline: String(deadline),
-      nonce: randomBytes(12).toString("base64url"),
-      body,
-    };
-    const response = await fetch(`http://127.0.0.1:${this.port}${parts.path}`, {
+    const path = "/v1/" + operation;
+    const response = await fetch(`http://127.0.0.1:${this.port}${path}`, {
       method,
       body: data === undefined ? undefined : body,
+      headers: this.sign({ method, path, caller, deadline, body }).headers,
+    });
+    return (await response.json()) as Answer;
+  }
+
+  private sign(request: {
+    method: string;
+    path: string;
+    caller: string;
+    deadline: number;
+    body: string;
+  }) {
+    const parts = {
+      ...request,
+      time: String(Date.now()),
+      deadline: String(request.deadline),
+      nonce: randomBytes(12).toString("base64url"),
+    };
+    return {
+      nonce: parts.nonce,
       headers: {
         [HEADERS.time]: parts.time,
         [HEADERS.deadline]: parts.deadline,
         [HEADERS.nonce]: parts.nonce,
-        [HEADERS.caller]: caller,
+        [HEADERS.caller]: parts.caller,
         [HEADERS.signature]: signRequest(
           authKey(Buffer.from(this.key, "base64")),
           parts,
         ),
       },
+    };
+  }
+
+  /** 원격 화면을 연다. 지금 보이는 탭과 창을 알려 주고, 사람의 답을 그 화면으로 보낸다. */
+  async screen() {
+    const { nonce, headers } = this.sign({
+      method: "GET",
+      path: STREAM_PATH,
+      caller: "screen",
+      deadline: 5000,
+      body: "",
     });
-    return (await response.json()) as Answer;
+    const key = Buffer.from(this.key, "base64");
+    const sending = new StreamCodec(key, nonce, "request");
+    const receiving = new StreamCodec(key, nonce, "response");
+    const ws = new WebSocketClient(
+      `ws://127.0.0.1:${this.port}${STREAM_PATH}`,
+      { headers },
+    );
+    const seen = {
+      tabId: "",
+      generation: 0,
+      dialog: undefined as { kind?: string; message?: string } | undefined,
+    };
+    ws.on("message", (bytes: Buffer) => {
+      const event = receiving.open(bytes) as ScreenEvent;
+      if (event.type === "attached") {
+        seen.tabId = event.tabId;
+        seen.generation = event.generation;
+        seen.dialog = undefined;
+      } else if (event.type === "dialog")
+        seen.dialog = event.open
+          ? { kind: event.kind, message: event.message }
+          : undefined;
+    });
+    await once(ws, "open");
+    ws.send(sending.seal({ type: "open", deadlineMs: 60_000 }));
+    let seq = 0;
+    return {
+      seen,
+      answer: (action: "accept" | "dismiss") =>
+        ws.send(
+          sending.seal({
+            type: "input",
+            generation: seen.generation,
+            seq: seq++,
+            input: { type: "dialog", action },
+          }),
+        ),
+      close: async () => {
+        const closed = once(ws, "close");
+        ws.close();
+        await closed;
+      },
+    };
   }
 
   /** 서비스를 거치지 않고 창에 스크립트를 넣는다. 사이트가 스스로 창을 띄우는 상황을 만들 때 쓴다. */
