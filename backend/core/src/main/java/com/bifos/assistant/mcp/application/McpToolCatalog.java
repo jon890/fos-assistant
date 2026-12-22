@@ -312,11 +312,11 @@ public class McpToolCatalog {
                 + "받은 offerId, revision, lookupId 를 그대로 넣고 그 구성의 배송비, 할인, 기본 배송지 이름, 포인트 잔액과 사용 가능액, 등록 카드를 읽는다. "
                 + "실제 주문 수량은 quantity, 확인한 옵션은 받은 options 이름에 대응시킨 목록으로 options 에 보고한다. 선택과 일치할 때만 ready=true 로 보고한다. 옵션 없는 상품이면 빈 배열이다. "
                 + "할인 전 실제 상품 합계(orderSubtotalKrw), 배송비(shippingKrw), 그 합계에 적용되는 할인(discountKrw), 포인트 차감 전 실제 주문 합계(orderTotalKrw)를 각각 읽는다. "
-                + "이미 할인된 후보 가격에서 주문서 할인을 다시 빼지 않는다. 네 값의 합계가 맞아야 ready=true 로 보고한다. "
+                + "이미 할인된 후보 가격에서 주문서 할인을 다시 빼지 않는다. 네 값을 모두 읽고 합계가 맞아야 ready=true 로 보고한다. "
                 + "조건을 미리 읽는 화면 조작은 purchase 없이 부른다. 마지막 선택 승인 뒤 지금 화면에 purchase_available 이 참일 때만 purchase 를 쓴다. "
-                + "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다. 읽지 못한 값은 비우고 "
+                + "주문서를 미리 열면 주문이 확정될 수 있는 사이트는 상품 화면과 결제수단 관리 화면에서 읽는다. 읽지 못한 금액은 비우고 ready=false 와 failureReason(읽지 못한 까닭)을 보고한다. "
                 + "잔액만 모르면 balanceKrw 를 비운다. 필요한 값을 모두 읽었을 때만 ready=true 로 둔다. 포인트를 실제로 쓰거나 주문하지 않는다.",
-                "inputSchema", Map.of("type", "object", "required", List.of("offerId", "revision", "lookupId", "shippingKrw", "discountKrw",
+                "inputSchema", Map.of("type", "object", "required", List.of("offerId", "revision", "lookupId",
                     "pointsSupported", "cardsSupported", "cards", "ready"),
                     "properties", Map.ofEntries(Map.entry("offerId", text), Map.entry("revision", number),
                         Map.entry("lookupId", text), Map.entry("shippingKrw", number),
@@ -325,7 +325,7 @@ public class McpToolCatalog {
                         Map.entry("pointsSupported", flag), Map.entry("balanceKrw", number),
                         Map.entry("usableKrw", number), Map.entry("cardsSupported", flag),
                         Map.entry("cards", Map.of("type", "array", "maxItems", CARDS_MAX, "items", card)),
-                        Map.entry("ready", flag)),
+                        Map.entry("ready", flag), Map.entry("failureReason", Map.of("type", "string", "maxLength", 200))),
                     "additionalProperties", false)));
     }
 

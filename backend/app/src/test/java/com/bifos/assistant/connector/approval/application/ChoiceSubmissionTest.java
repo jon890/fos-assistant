@@ -53,6 +53,7 @@ import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.orchestration.application.SessionOwnerResolver;
 import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
+import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.contract.common.OfferView;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -178,6 +179,11 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @DisplayName("주문서 실제 합계가 없거나 계산이 맞지 않으면 결제 가능 카드로 바꾸지 않고 할인 중복 차감 없이 확인한 합계를 표시한다")
     void verifiesReportedOrderTotal() {
         var report = preview(id, 1);
+        for (String amount : List.of("shippingKrw", "discountKrw", "orderSubtotalKrw", "orderTotalKrw")) {
+            var missing = report.deepCopy();
+            missing.remove(amount);
+            assertThat(candidates.report(caller, missing)).as(amount).contains("실제 주문 합계");
+        }
         report.remove("orderSubtotalKrw");
         report.remove("orderTotalKrw");
         assertThat(candidates.report(caller, report)).contains("실제 주문 합계");
@@ -191,6 +197,27 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(candidates.report(caller, report)).contains("조건을 카드에");
         assertThat(onlyCard().lastChoice().orderTotalKrw()).isEqualTo(18900L);
         assertThat(onlyCard().lastChoice().chargeKrw()).isEqualTo(18900L);
+    }
+
+
+    @Test
+    @DisplayName("배송비와 할인도 확인하지 못하면 조회를 끝내고 실패 이유를 남기며 구매를 막는다")
+    void returnsFromIncompletePreview() {
+        var report = preview(id, 1);
+        report.remove(List.of("shippingKrw", "discountKrw", "orderSubtotalKrw", "orderTotalKrw"));
+        assertThat(candidates.report(caller, report)).contains("실제 주문 합계");
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.READING);
+
+        report.put("ready", false).put("failureReason", "주문서 화면을 읽지 못했다.");
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에");
+        var choice = onlyCard().lastChoice();
+        assertThat(choice.stage()).isEqualTo(ChoiceStage.READY);
+        assertThat(choice.conditions().shippingKrw()).isNull();
+        assertThat(choice.conditions().discountKrw()).isNull();
+        assertThat(choice.conditions().failureReason()).isEqualTo("주문서 화면을 읽지 못했다.");
+        assertThat(choice.canPreview()).isTrue();
+        assertThat(choice.canCommit()).isFalse();
+        assertThat(choice.orderTotalKrw()).isNull();
     }
 
 

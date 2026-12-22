@@ -379,6 +379,17 @@ function ReadyStep({
         disabled={!live || !choice.canPreview}
         onChange={onQuantity}
       />
+      {!choice.conditions?.ready && choice.canPreview ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!live}
+          onClick={() => onQuantity(choice.quantity)}
+        >
+          결제 조건 다시 읽기
+        </Button>
+      ) : null}
       <PurchaseChoiceTerms
         choice={choice}
         pick={pick}

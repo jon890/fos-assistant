@@ -327,7 +327,8 @@ components:
           type: boolean
     ChoiceConditions:
       type: object
-      required: [shippingKrw, discountKrw, pointsSupported, cardsSupported, cards, ready]
+      description: 읽지 못한 금액은 생략하며, 결제 조건을 모두 확인한 경우에만 ready가 참이다.
+      required: [pointsSupported, cardsSupported, cards, ready]
       properties:
         shippingKrw:
           type: integer
@@ -353,6 +354,9 @@ components:
             $ref: '#/components/schemas/PurchaseCardChoice'
         ready:
           type: boolean
+        failureReason:
+          type: string
+          maxLength: 200
     ChoicePriceChange:
       type: object
       required: [previousTotalKrw, previousChargeKrw, orderTotalKrw, chargeKrw]

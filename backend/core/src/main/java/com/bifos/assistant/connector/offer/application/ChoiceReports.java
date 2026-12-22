@@ -77,7 +77,7 @@ final class ChoiceReports {
 
     static Terms terms(JsonNode report) {
         fields(report, "offerId", "lookupId", "revision", "shippingKrw", "discountKrw", "orderSubtotalKrw", "orderTotalKrw", "destination", "pointsSupported", "balanceKrw", "usableKrw",
-            "cardsSupported", "cards", "ready", "quantity", "options");
+            "cardsSupported", "cards", "ready", "quantity", "options", "failureReason");
         List<Card> cards = new ArrayList<>();
         for (JsonNode card : array(report, "cards", CARDS_MAX)) {
             fields(card, "issuer", "lastFour");
@@ -91,10 +91,10 @@ final class ChoiceReports {
                 options.add(value.asString());
             }
         }
-        return new Terms(number(report, "shippingKrw"), number(report, "discountKrw"), text(report, "destination"), flag(report, "pointsSupported"),
+        return new Terms(optionalNumber(report, "shippingKrw"), optionalNumber(report, "discountKrw"), text(report, "destination"), flag(report, "pointsSupported"),
             optionalNumber(report, "balanceKrw"), optionalNumber(report, "usableKrw"), flag(report, "cardsSupported"), cards, flag(report, "ready"),
             optionalNumber(report, "orderSubtotalKrw"), optionalNumber(report, "orderTotalKrw"),
-            report.hasNonNull("quantity") ? Math.toIntExact(number(report, "quantity")) : null, options);
+            report.hasNonNull("quantity") ? Math.toIntExact(number(report, "quantity")) : null, options, text(report, "failureReason"));
     }
 
 

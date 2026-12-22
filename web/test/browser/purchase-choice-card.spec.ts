@@ -195,7 +195,13 @@ test("실제 주문 합계를 읽지 못한 카드에서 주문 합계와 청구
   await openWith(page, [
     offer(
       ready({
-        conditions: { ...conditions, ready: false, discountKrw: 8010 },
+        conditions: {
+          pointsSupported: true,
+          cardsSupported: false,
+          cards: [],
+          ready: false,
+          failureReason: "주문서 화면을 읽지 못했어요.",
+        },
         orderTotalKrw: undefined,
         chargeKrw: undefined,
         canCommit: false,
@@ -204,11 +210,16 @@ test("실제 주문 합계를 읽지 못한 카드에서 주문 합계와 청구
   ]);
   const card = page.getByTestId("purchase-choice-card");
   await expect(card.getByTestId("purchase-choice-blocked")).toHaveText(
-    "결제 조건을 다 읽지 못했어요.",
+    "주문서 화면을 읽지 못했어요.",
   );
   await expect(card.getByTestId("purchase-choice-order-total")).toHaveCount(0);
   await expect(card.getByTestId("purchase-choice-charge")).toHaveCount(0);
   await expect(card.getByTestId("purchase-choice-commit")).toBeDisabled();
+  const sent = await answer(page, "preview", () =>
+    offer(choice({ stage: "READING", revision: 4 })),
+  );
+  await card.getByRole("button", { name: "결제 조건 다시 읽기" }).click();
+  await expect.poll(() => sent.length).toBe(1);
 });
 
 test(`후보 목록은 사진, 배송비를 더한 합계, 지난 구매가와 비교 링크를 보이고 예산을 넘거나 바로 살 수 없는 후보는 고를 수 없다 @both`, async ({

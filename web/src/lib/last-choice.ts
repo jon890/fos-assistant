@@ -169,7 +169,8 @@ export function commitBlocked(
 function blockedReason(choice: LastChoice): string | null {
   if (choice.stage !== "READY") return null;
   const terms = choice.conditions;
-  if (!terms?.ready) return "결제 조건을 다 읽지 못했어요.";
+  if (!terms?.ready)
+    return terms?.failureReason ?? "결제 조건을 다 읽지 못했어요.";
   if (
     choice.budgetKrw !== undefined &&
     choice.orderTotalKrw !== undefined &&
@@ -407,10 +408,12 @@ function safeConditions(value: unknown): S["ChoiceConditions"] {
   const item = need(object(value));
   for (const flag of ["pointsSupported", "cardsSupported", "ready"] as const)
     if (typeof item[flag] !== "boolean") throw new Error();
-  if (!amount(item.shippingKrw) || !amount(item.discountKrw)) throw new Error();
+  if (item.ready && (!amount(item.shippingKrw) || !amount(item.discountKrw)))
+    throw new Error();
   return {
-    shippingKrw: item.shippingKrw as number,
-    discountKrw: item.discountKrw as number,
+    ...num("shippingKrw", item.shippingKrw),
+    ...num("discountKrw", item.discountKrw),
+    ...soft("failureReason", item.failureReason, line(200)),
     ...soft("destination", item.destination, line(TEXT_MAX)),
     pointsSupported: item.pointsSupported as boolean,
     ...num("balanceKrw", item.balanceKrw),

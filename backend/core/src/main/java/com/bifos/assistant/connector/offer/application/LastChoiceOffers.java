@@ -128,14 +128,15 @@ public class LastChoiceOffers implements PurchaseCandidates {
             var terms = ChoiceReports.terms(input);
             var state = lock(caller.userId(), offerId, ChoiceReports.number(input, "revision"), OfferStatus.OPEN);
             require(current(caller, state.task()) && state.choice().lookupId() != null && state.choice().lookupId().equals(lookupId));
-            if (terms.ready() && terms.orderTotalKrw() == null) {
+            if (terms.ready() && !terms.completeTotal()) {
                 return "실제 주문 합계를 읽어 orderSubtotalKrw (할인 전 상품 합계), shippingKrw, discountKrw, orderTotalKrw (포인트 차감 전 실제 주문 합계)를 다시 보고한다.";
             }
             if (terms.ready() && !state.choice().matchesConfiguration(state.listing(), terms.quantity(), terms.options())) {
                 return "주문서에서 확인한 수량과 옵션이 선택과 다르거나 확인되지 않았다. 선택한 구성으로 맞추고 quantity 와 options 를 다시 읽어 보고한다.";
             }
             cards.save(state.row(), state.choice().report(state.listing(), lookupId, terms, state.now()));
-            return "조건을 카드에 표시했다. 사람의 마지막 선택을 기다린다.";
+            return terms.ready() ? "조건을 카드에 표시했다. 사람의 마지막 선택을 기다린다."
+                : "확인하지 못한 조건을 카드에 표시했다. 사람이 다시 읽기 또는 취소를 고를 때까지 기다린다.";
         });
     }
 

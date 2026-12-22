@@ -23,7 +23,7 @@ class LastChoiceTest {
         new Candidate("cup", "컵", "가게", "https://example.com/product", null, null, 8000L, null, null, null, null, true, List.of(
             new Variant("blue", "색", "파랑", null, 500L, false), new Variant("red", "색", "빨강", null, 0L, true)))),
         null, List.of());
-    private static final Terms TERMS = new Terms(2000, 100, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, 2, List.of("색 파랑"));
+    private static final Terms TERMS = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, 2, List.of("색 파랑"), null);
 
 
     private Selection item(long points, UUID card) {
@@ -110,7 +110,7 @@ class LastChoiceTest {
         assertThatThrownBy(() -> ready.choose(LISTING, item(0, CARD.id()), "BUY", ready.expiresAt())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ready.preview(LISTING, new Selection("cup", List.of("red"), 1, 0, null), NOW)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ready.choose(LISTING, new Selection("other", List.of("blue"), 2, 0, CARD.id()), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
-        var over = read.report(LISTING, read.lookupId(), new Terms(2000, 0, "집", true, 20000L, 19000L, true, List.of(CARD), true, 17000L, 19000L, 2, List.of("색 파랑")), NOW);
+        var over = read.report(LISTING, read.lookupId(), new Terms(2000L, 0L, "집", true, 20000L, 19000L, true, List.of(CARD), true, 17000L, 19000L, 2, List.of("색 파랑"), null), NOW);
         assertThat(over.selectable(LISTING)).isFalse();
     }
 
@@ -122,11 +122,11 @@ class LastChoiceTest {
             new Candidate("water", "탄산수", "가게", "https://example.com/water", null, null, 9400L, 0L, null, null, null, true, List.of())), null, List.of());
         var selection = new Selection("water", List.of(), 1, 0, null);
         var waiting = LastChoice.open(NOW.plusSeconds(1800)).preview(listing, selection, NOW);
-        var report = new Terms(0, 2600, "집", true, null, 0L, true, List.of(CARD), true, 12000L, 9400L, 1, List.of());
+        var report = new Terms(0L, 2600L, "집", true, null, 0L, true, List.of(CARD), true, 12000L, 9400L, 1, List.of(), null);
         assertThat(waiting.report(listing, waiting.lookupId(), report, NOW).price()).isEqualTo(new Price(9400, 9400));
-        assertThatThrownBy(() -> new Terms(0, 2600, "집", true, null, 0L, true, List.of(CARD), true, 9400L, 9400L, 1, List.of()))
+        assertThatThrownBy(() -> new Terms(0L, 2600L, "집", true, null, 0L, true, List.of(CARD), true, 9400L, 9400L, 1, List.of(), null))
             .isInstanceOf(IllegalArgumentException.class);
-        var previous = new Terms(0, 2600, "집", true, null, 0L, true, List.of(CARD), false, null, null, null, null);
+        var previous = new Terms(0L, 2600L, "집", true, null, 0L, true, List.of(CARD), false, null, null, null, null, null);
         var unread = waiting.report(listing, waiting.lookupId(), previous, NOW);
         assertThat(unread.selectable(listing)).isFalse();
         assertThat(unread.price()).isNull();
@@ -140,13 +140,13 @@ class LastChoiceTest {
     @DisplayName("주문 합계가 맞아도 고른 두 개가 아닌 한 개나 다른 옵션으로 보고하면 결제 가능한 조건이 되지 않는다")
     void requiresMatchingConfiguration() {
         var reading = LastChoice.open(NOW.plusSeconds(1800)).preview(LISTING, item(0, null), NOW);
-        var wrongQuantity = new Terms(2000, 100, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, 1, List.of("색 파랑"));
-        var wrongOptions = new Terms(2000, 100, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, 2, List.of("색 빨강"));
+        var wrongQuantity = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, 1, List.of("색 파랑"), null);
+        var wrongOptions = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, 2, List.of("색 빨강"), null);
         assertThatThrownBy(() -> reading.report(LISTING, reading.lookupId(), wrongQuantity, NOW)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> reading.report(LISTING, reading.lookupId(), wrongOptions, NOW)).isInstanceOf(IllegalArgumentException.class);
         var ready = reading.report(LISTING, reading.lookupId(), TERMS, NOW);
         assertThat(ready.selectable(LISTING)).isTrue();
-        var oldTerms = new Terms(2000, 100, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, null, null);
+        var oldTerms = new Terms(2000L, 100L, "집", true, 20000L, 18900L, true, List.of(CARD), true, 17000L, 18900L, null, null, null);
         var oldReady = new LastChoice(ready.revision(), ready.expiresAt(), ready.optionsOpened(), ready.selection(), null, oldTerms,
             ready.price(), null, null, null, null, false);
         assertThat(oldReady.selectable(LISTING)).isFalse();
