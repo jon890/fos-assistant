@@ -259,9 +259,11 @@ class BriefingTargets implements BriefingDelegateGuides {
             if (manifest == null) {
                 continue;
             }
-            List<String> codes = delegates.stream().filter(delegate -> binding.agentIds().contains(delegate.id()))
-                .map(Delegate::code).toList();
-            if (codes.isEmpty() && !binding.agentIds().contains(primaryId)) {
+            boolean onPrimary = binding.agentIds().contains(primaryId);
+            // 기본 비서에도 붙은 서비스는 비서가 직접 읽는다. code 를 비워 줄과 안내 제목이 「기본 비서가 직접 읽는다」 가 되게 한다
+            List<String> codes = onPrimary ? List.of() : delegates.stream()
+                .filter(delegate -> binding.agentIds().contains(delegate.id())).map(Delegate::code).toList();
+            if (codes.isEmpty() && !onPrimary) {
                 continue;
             }
             // 끈 서비스의 지침은 위에서 빠진다. 지침 글은 남아 다시 켜면 들어간다(스펙 DECISION11).
