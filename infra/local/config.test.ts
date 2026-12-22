@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { claimSlotIndex, SOURCE_ROOT } from "./config.ts";
+import { claimSlotIndex, googleWebEnv, SOURCE_ROOT } from "./config.ts";
+import { sessionCookieName, sessionTarget } from "./web-session.ts";
 
 test("git 없이 쓰는 기준 root 는 infra/local 을 담은 저장소 root 다", () => {
   assert.ok(
@@ -34,4 +35,40 @@ test("이미 잡은 번호는 대역이 겹쳐도 바꾸지 않고, 자기 이�
   assert.equal(claimSlotIndex("a", root, own), 1);
   const other = () => [{ network: "x", subnet: "10.247.74.0/24" }];
   assert.equal(claimSlotIndex("a", root, other), 1);
+});
+
+test("기본이 아닌 슬롯은 Google 값이 없으면 자리표시자를 받고, 기본 슬롯은 빈 값 그대로다", () => {
+  const empty = new Map<string, string>();
+  for (const value of Object.values(googleWebEnv(3, empty)))
+    assert.equal(value, "local-slot-placeholder");
+  for (const value of Object.values(googleWebEnv(0, empty)))
+    assert.equal(value, "");
+  const filled = new Map([["AUTH_GOOGLE_ID", "real-id"]]);
+  assert.equal(googleWebEnv(0, filled).AUTH_GOOGLE_ID, "real-id");
+});
+
+test("open 은 이 슬롯의 localhost 주소와 경로만 받고 운영 주소와 다른 포트는 거절한다", () => {
+  assert.equal(sessionTarget(undefined, 47301), "http://localhost:47301/");
+  assert.equal(sessionTarget("/chat", 47301), "http://localhost:47301/chat");
+  for (const input of [
+    "https://assistant.example.com/chat",
+    "//assistant.example.com",
+    "/\\assistant.example.com",
+    "http://localhost:47300/",
+    "https://localhost:47301/",
+    "http://user@localhost:47301/",
+    "http://localhost.example.com:47301/",
+  ])
+    assert.throws(() => sessionTarget(input, 47301), /운영 주소/, input);
+});
+
+test("로그인 쿠키 이름은 web 의 슬롯별 쿠키 앞머리와 같다", () => {
+  assert.equal(
+    sessionCookieName({ index: 0, name: "default" }),
+    "authjs.session-token",
+  );
+  assert.equal(
+    sessionCookieName({ index: 2, name: "a" }),
+    "authjs-a.session-token",
+  );
 });

@@ -329,6 +329,22 @@ export const GOOGLE_FIELDS: Record<string, string> = {
   AUTH_GOOGLE_SECRET: "위 클라이언트의 secret",
 };
 
+/**
+ * web 컨테이너에 줄 Google 칸이다. 기본이 아닌 슬롯은 Google 로그인을 쓰지 않지만 web 은 값이 비면 모든 화면이 500 이라
+ * 자리표시자를 넣는다. 화면에는 `local-stack.ts open` 의 세션 쿠키로 들어간다.
+ */
+export function googleWebEnv(
+  index: number,
+  user: Map<string, string>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.keys(GOOGLE_FIELDS).map((key) => [
+      key,
+      user.get(key) || (index === 0 ? "" : "local-slot-placeholder"),
+    ]),
+  );
+}
+
 /** `KEY=VALUE` 줄만 읽는다. 따옴표 하나로 감싼 값은 벗긴다. 주석과 빈 줄은 건너뛴다. */
 export function parseEnvFile(text: string): Map<string, string> {
   const values = new Map<string, string>();
