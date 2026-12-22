@@ -1,9 +1,15 @@
 import { BlockList, isIP } from "node:net";
+import type { DialogView } from "./dialog-guard.ts";
 import type { ErrorCode } from "./protocol.ts";
 
 export class ScreenFailure extends Error {
   readonly code: ErrorCode;
-  readonly detail: { connectorId?: string; tabId?: string };
+  readonly detail: {
+    connectorId?: string;
+    tabId?: string;
+    dialog?: DialogView;
+    dialogs?: DialogView[];
+  };
   constructor(code: ErrorCode, detail = {}) {
     super(code);
     this.code = code;
