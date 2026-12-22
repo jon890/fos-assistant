@@ -3287,6 +3287,8 @@ test(
         ["이체 제목", `<h2>계좌 이체</h2>${line(keys(14))}`, true],
         ...[
           "<p>비밀번호를</p><p>입력해 주세요</p>",
+          "<p>비밀번호 6자리를</p><p>눌러 주세요</p>",
+          "<p>핀번호를 입력하세요</p>",
           "<p>핀번호 6자리를 입력하세요</p>",
           "<p>비밀번호 6자리</p>",
           "<p>PIN 번호 6자리</p>",
@@ -3298,21 +3300,59 @@ test(
           true,
         ]),
         [
-          "상품 글의 비밀번호, 인증번호, 암호화 낱말",
-          `<p>비밀번호 설정이 되는 도어록 특가</p><p>인증번호 문자 발송 서비스 상품</p><footer>결제 암호화 통신을 씁니다</footer>${line(keys(14))}`,
+          "상품 글의 비밀번호, 인증번호 낱말",
+          `<p>비밀번호 설정이 되는 도어록 특가</p><p>인증번호 문자 발송 서비스 상품</p>${line(keys(14))}`,
           false,
         ],
-        ...["50% 특가", "1+1"].map((alt): [string, string, boolean] => [
-          `대체 글 ${alt}`,
-          line(keys(14).map(() => key("", `<img alt="${alt}">`))),
+        ...[
+          "<p>비밀번호 찾기</p><p>회원가입</p><p>검색어를 입력하세요</p>",
+          "<p>아이디/비밀번호 찾기</p><p>쿠폰 번호 입력</p>",
+          "<p>앱 다운로드</p><p>카드사 승인 안내</p>",
+          "<p>여행용 비밀번호 3자리 자물쇠 특가</p>",
+        ].map((text): [string, string, boolean] => [
+          `막지 않는 상품 글 ${text}`,
+          `${text}${line(keys(14))}`,
           false,
         ]),
         [
-          "1px 다른 출처 화면",
-          `<iframe src="https://other.example.org/t" style="width:1px;height:1px;border:0"></iframe>${line(keys(14))}`,
+          "떨어진 곳의 작은 찜 단추 190개",
+          `${line(keys(14))}${'<div><div><div><button style="width:24px;height:24px"></button></div></div></div>'.repeat(190)}`,
           false,
         ],
-        ["한 줄 단추가 너무 많음", line(keys(201)), true],
+        ["한 묶음의 단추가 너무 많음", line(keys(201)), true],
+        [
+          "키 옆의 핀번호 낱말",
+          `<div><span>핀번호 확인</span>${line(keys(12))}</div>`,
+          true,
+        ],
+        [
+          "암호화 키패드 안내",
+          `<p>보안 암호화 키패드가 적용되었습니다</p>${line(keys(12))}`,
+          true,
+        ],
+        ...[
+          "키패드 0",
+          "버튼 1",
+          "숫자키 1",
+          "1 입력",
+          "btn 1",
+          "num_1",
+          "key-1",
+          "No.1",
+          "1.png",
+        ].map((name): [string, string, boolean] => [
+          `숫자 이름 ${name}`,
+          line(keys(12).map(() => key("", `<img alt="${name}">`))),
+          true,
+        ]),
+        ...[
+          ["36px 화면 네 개", 4, 36, 44],
+          ["낮은 화면 한 개", 1, 200, 18],
+        ].map(([name, count, width, height]): [string, string, boolean] => [
+          String(name),
+          `${`<iframe src="https://other.example.org/t" style="width:${width}px;height:${height}px;border:0"></iframe>`.repeat(Number(count))}${line(keys(12))}`,
+          true,
+        ]),
         [
           "한 겹 더 감싼 10개짜리 네 줄",
           `<div>${Array.from(
@@ -3442,6 +3482,9 @@ test(
       // 구매를 맡긴 탭에 결제 단추가 있으면 한 줄 키도 키패드로 본다
       for (const [button, keypad] of [
         ["<button>결제하기</button>", true],
+        ["<button>₩18,900 결제하기</button>", true],
+        ["<button>결제 완료하기</button>", true],
+        ['<a href="https://shop.example.org/pay">결제하기</a>', false],
         ["<button>구매하기</button>", false],
       ] as const) {
         await page.setContent("<!doctype html>" + line(keys(12)) + button);
