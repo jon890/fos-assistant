@@ -3326,6 +3326,11 @@ test(
           true,
         ],
         [
+          "키 둘레의 암호화 키패드 글",
+          `<section><span>암호화 키패드</span>${line(keys(12))}</section>`,
+          true,
+        ],
+        [
           "암호화 키패드 안내",
           `<p>보안 암호화 키패드가 적용되었습니다</p>${line(keys(12))}`,
           true,
