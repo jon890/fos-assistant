@@ -9,7 +9,7 @@ FROM oven/bun:1.4.5-slim AS bun
 
 FROM hermes-base
 # Claude Code 의 버전. provider 플러그인 README 가 모델별 최소 버전을 적는다
-ARG CLAUDE_CODE_VERSION=2.1.336
+ARG CLAUDE_CODE_VERSION=2.1.355
 USER root
 ENV DISABLE_AUTOUPDATER=1
 ENV HERMES_DISABLE_LAZY_INSTALLS=1
