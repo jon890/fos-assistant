@@ -8,7 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 
@@ -197,6 +197,104 @@ test("같은 시각 버전과 기존 버전의 Flyway 표기 중복을 거절한
     assert.equal(result.status, 1);
     assert.match(result.stderr, /버전 중복/);
   }
+});
+
+/**
+ * 기준 브랜치가 작업 브랜치보다 앞선 상황을 만든다. main 에만 있는 파일은 작업 트리에 없다.
+ * 경로는 저장소 root 기준이다.
+ */
+function checkAgainstAdvancedBase(baseOnly: string[], added: string[]) {
+  const root = mkdtempSync(join(tmpdir(), "migration-merge-"));
+  try {
+    const git = (...args: string[]) =>
+      execFileSync(
+        "git",
+        ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args],
+        { cwd: root, stdio: "pipe" },
+      );
+    const write = (files: string[]) => {
+      for (const file of files) {
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        writeFileSync(join(root, file), "SELECT 1;\n");
+      }
+    };
+    git("init", "--quiet");
+    write([`${directory}/V80__old.sql`]);
+    git("add", ".");
+    git("commit", "--quiet", "-m", "fork");
+    git("branch", "work");
+    write(baseOnly);
+    git("add", ".");
+    git("commit", "--quiet", "--allow-empty", "-m", "main");
+    git("branch", "advanced");
+    git("checkout", "--quiet", "work");
+    mkdirSync(join(root, directory), { recursive: true });
+    write(added);
+    return spawnSync(process.execPath, [script, "advanced"], {
+      cwd: root,
+      encoding: "utf8",
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const javaDirectory = "backend/core/src/main/java/db/migration";
+const stamp = "V20261001000000";
+
+for (const [label, main, mine] of [
+  [
+    "SQL 과 SQL",
+    `${directory}/${stamp}__a.sql`,
+    `${directory}/${stamp}__b.sql`,
+  ],
+  [
+    "main 의 Java 와 새 SQL",
+    `${javaDirectory}/${stamp}__Seed.java`,
+    `${directory}/${stamp}__b.sql`,
+  ],
+  [
+    "main 의 SQL 과 새 Java",
+    `${directory}/${stamp}__a.sql`,
+    `${javaDirectory}/${stamp}__Seed.java`,
+  ],
+  [
+    "Java 와 Java",
+    `${javaDirectory}/${stamp}__One.java`,
+    `${javaDirectory}/${stamp}__Two.java`,
+  ],
+] as const) {
+  test(`기준 브랜치에만 있는 파일과 버전이 겹치면 두 파일을 알리고 거절한다: ${label}`, () => {
+    const result = checkAgainstAdvancedBase([main], [mine]);
+    assert.equal(result.status, 1, result.stdout);
+    assert.ok(result.stderr.includes(`advanced:${main}`), result.stderr);
+    assert.ok(result.stderr.includes(mine), result.stderr);
+    assert.match(result.stderr, /번호를 다시 예약/);
+  });
+}
+
+test("작업 트리 안의 SQL 과 Java, Java 와 Java 버전 겹침을 거절한다", () => {
+  for (const added of [
+    [`${directory}/${stamp}__a.sql`, `${javaDirectory}/${stamp}__Seed.java`],
+    [
+      `${javaDirectory}/${stamp}__One.java`,
+      `${javaDirectory}/${stamp}__Two.java`,
+    ],
+  ]) {
+    const result = checkAgainstAdvancedBase([], added);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, /버전 중복/);
+  }
+});
+
+test("기준 브랜치와 같은 경로의 파일은 모듈 이동 전 경로여도 중복으로 세지 않는다", () => {
+  const file = `${directory}/${stamp}__a.sql`;
+  const java = `${javaDirectory}/V20261001000001__Seed.java`;
+  const result = checkAgainstAdvancedBase(
+    [file.replace("backend/core/", "backend/"), java],
+    [file, java],
+  );
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test("새 SQL 에서 컬럼별 COMMENT 를 확인하며 주석과 제약 조건을 구별한다", () => {

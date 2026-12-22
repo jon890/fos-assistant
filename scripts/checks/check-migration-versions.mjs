@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 코드 규칙: rule-50. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 // main 에 없던 SQL 은 UTC 시각 버전을 쓴다. 기존 파일의 체크섬 검사는 별도로 유지한다.
+// 작업 트리와 기준 브랜치의 SQL, Java 마이그레이션을 합쳐 같은 버전의 다른 파일이 없어야 한다.
 // main 에 없던 SQL 과 Java 마이그레이션은 기준 버전보다 커야 한다(backend/docs/adr/ADR-20261216-migration-baseline.md).
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -10,6 +11,7 @@ import { missingMigrationComments } from "./migration-comments.mjs";
 const directory = "backend/core/src/main/resources/db/migration";
 const legacyDirectory = "backend/src/main/resources/db/migration";
 const javaDirectory = "backend/core/src/main/java/db/migration";
+const legacyJavaDirectory = "backend/src/main/java/db/migration";
 const applicationYml = "backend/core/src/main/resources/application.yml";
 const args = process.argv.slice(2);
 const checkComments = args.includes("--check-comments");
@@ -78,16 +80,29 @@ function listed(revision, dir) {
     .filter(Boolean);
 }
 
+function worktreeFiles(dir, extension) {
+  if (!existsSync(resolve(dir))) return [];
+  return readdirSync(resolve(dir), { recursive: true })
+    .map((name) => String(name).replaceAll("\\", "/"))
+    .filter((name) => name.endsWith(extension));
+}
+
 try {
   // 기준 커밋은 이동 전 경로를, 작업 트리는 core 경로를 쓴다. 비교 키는 db/migration 아래 상대 경로다.
-  const existing = new Set(
-    [...listed(base, directory), ...listed(base, legacyDirectory)].map(
-      migrationRelative,
+  const baseFiles = new Map(
+    [
+      [legacyDirectory, ".sql"],
+      [legacyJavaDirectory, ".java"],
+      [directory, ".sql"],
+      [javaDirectory, ".java"],
+    ].flatMap(([dir, extension]) =>
+      listed(base, dir)
+        .filter((file) => file.endsWith(extension))
+        .map((file) => [migrationRelative(file), file]),
     ),
   );
-  const files = readdirSync(resolve(directory), { recursive: true })
-    .map((name) => String(name).replaceAll("\\", "/"))
-    .filter((name) => name.endsWith(".sql"));
+  const files = worktreeFiles(directory, ".sql");
+  const javaFiles = worktreeFiles(javaDirectory, ".java");
   const versions = new Map();
   const errors = [];
   const latest = Date.now() + 24 * 60 * 60 * 1000;
@@ -100,17 +115,32 @@ try {
       );
     }
   }
+  // 같은 상대 경로는 한 파일이다. 기준에만 있는 파일도 합치면 함께 남으므로 센다.
+  const merged = new Map(
+    [...baseFiles].map(([relativeName, file]) => [
+      relativeName,
+      `${base}:${file}`,
+    ]),
+  );
+  for (const relativeName of files)
+    merged.set(relativeName, `${directory}/${relativeName}`);
+  for (const relativeName of javaFiles)
+    merged.set(relativeName, `${javaDirectory}/${relativeName}`);
+  for (const [relativeName, file] of merged) {
+    const parts = versionParts(basename(relativeName));
+    if (!parts) continue;
+    const key = parts.join(".");
+    if (versions.has(key))
+      errors.push(
+        `버전 중복 ${key}: ${versions.get(key)}, ${file}. 새로 더한 쪽의 번호를 다시 예약한다`,
+      );
+    else versions.set(key, file);
+  }
   for (const relativeName of files) {
     const file = `${directory}/${relativeName}`;
     const name = basename(file);
     const parts = versionParts(name);
-    if (parts) {
-      const key = parts.join(".");
-      if (versions.has(key))
-        errors.push(`버전 중복: ${versions.get(key)}, ${file}`);
-      else versions.set(key, file);
-    }
-    if (existing.has(relativeName)) continue;
+    if (baseFiles.has(relativeName)) continue;
     // 스냅샷 자신은 기준 버전 이하여도 새 마이그레이션이 아니다.
     if (!baselineName.test(name)) rejectBelowBaseline(file, parts);
     const match = /^V([1-9]\d{13})__.+\.sql$/.exec(name);
@@ -140,13 +170,12 @@ try {
     }
   }
   // Java 마이그레이션은 형식 검사를 하지 않지만 기준 버전 아래로 들어오면 운영에서 돌지 않는 것은 같다.
-  if (existsSync(resolve(javaDirectory))) {
-    const existingJava = new Set(listed(base, javaDirectory));
-    for (const name of readdirSync(resolve(javaDirectory))) {
-      const file = `${javaDirectory}/${name}`;
-      if (!name.endsWith(".java") || existingJava.has(file)) continue;
-      rejectBelowBaseline(file, versionParts(name));
-    }
+  for (const relativeName of javaFiles) {
+    if (baseFiles.has(relativeName)) continue;
+    rejectBelowBaseline(
+      `${javaDirectory}/${relativeName}`,
+      versionParts(basename(relativeName)),
+    );
   }
   if (errors.length) throw new Error(errors.join("\n"));
   console.log(`마이그레이션 버전 검사 통과 (기준: ${base})`);
