@@ -292,7 +292,10 @@ public class TurnCancellation {
 
 
     public boolean cancel(TurnHandle handle) {
-        return handle.cancelled.compareAndSet(false, true);
+        boolean first = handle.cancelled.compareAndSet(false, true);
+        // 단추와 글 어느 쪽으로 멈춰도 판단이 끝나기 전에 제출 대기를 풀어 취소를 확인한다.
+        handle.stopRequested.complete(null);
+        return first;
     }
 
 
@@ -301,8 +304,6 @@ public class TurnCancellation {
         synchronized (handle) {
             handle.stopUntilSubmission = true;
             cancel(handle);
-            // 제출을 기다리는 판단과 판단을 기다리는 turn 이 서로 막히지 않게 한다.
-            handle.stopRequested.complete(null);
             return handle.firstStop;
         }
     }

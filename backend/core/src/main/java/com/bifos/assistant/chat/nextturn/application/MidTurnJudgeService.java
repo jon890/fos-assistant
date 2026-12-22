@@ -114,6 +114,7 @@ public class MidTurnJudgeService {
                 }
             } catch (RuntimeException ex) {
                 log.warn("판단할 글에 실행 번호를 잇지 못했다 conversationId={}", conversationId, ex);
+                scheduleSweep(conversationId, clock.instant());
             }
             finishEarly(conversationId, item);
             dispatcher.getObject().tryNext(conversationId);
@@ -266,7 +267,13 @@ public class MidTurnJudgeService {
     private Marked markOpen(Conversation conversation, PendingMessage item, MidTurnVerdict verdict) {
         // 제출 전에 보탠 글은 판단하는 사이 제출이 끝나도 자동으로 끼워 넣지 않는다.
         Action action = verdict.action();
-        switch (item.beforeRun() && action == Action.STEER ? Action.LATER : action) {
+        if (item.beforeRun() && action == Action.STEER) {
+            boolean uncertain = verdict.failure() != null || verdict.ambiguous();
+            if (!uncertain || steers.acceptingRoot(conversation.id()).filter(item.judgedExecutionId()::equals).isEmpty()) {
+                action = Action.LATER;
+            }
+        }
+        switch (action) {
             case LATER -> {
                 if (!mark(conversation.id(), item, queue -> queue.withJudgment(item.id(), PendingJudgment.LATER, item.judgedExecutionId(), null))) {
                     return new Marked(null, true);
@@ -435,7 +442,10 @@ public class MidTurnJudgeService {
         pendingMessages.change(conversationId, current -> {
             PendingMessages next = current;
             for (PendingMessage item : current.items()) {
-                if (item.judgedSince() == null || item.judgedSince().isAfter(cutoff)) {
+                // 번호 저장에 실패한 글에는 판단 시작 시각이 없다. 아직 요약 중인 차례의 글은 건드리지 않는다.
+                boolean orphan = waitingForJudge(item) && item.judgedExecutionId() == null && !item.createdAt().isAfter(cutoff)
+                    && !early.containsKey(new EarlyMessage(conversationId, item.id(), item.createdAt()));
+                if (!orphan && (item.judgedSince() == null || item.judgedSince().isAfter(cutoff))) {
                     continue;
                 }
                 if (item.judgment() == PendingJudgment.JUDGING) {

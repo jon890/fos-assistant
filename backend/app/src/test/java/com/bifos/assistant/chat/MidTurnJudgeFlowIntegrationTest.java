@@ -224,6 +224,35 @@ class MidTurnJudgeFlowIntegrationTest {
 
 
     @Test
+    @DisplayName("제출 전에 멈춘 대기 묶음은 새 질문의 지시와 구분해 외부 자료로 감싼다")
+    void quotesStoppedBatch() throws InterruptedException {
+        CountDownLatch preparing = new CountDownLatch(1);
+        stub().willJudge(STOP_THEN);
+        openWorks.beforeList(() -> {
+            preparing.countDown();
+            await(release);
+        });
+        pendingRows.change(conversation.id(), queue -> queue.append("서울 여행", Instant.now()));
+        TurnHandle handle = turns.open(dad.id(), conversation.id());
+        running = Thread.ofVirtual().start(() -> {
+            try {
+                chat.runPendingMessages(dad, conversation.id(), handle, event -> {
+                });
+            } finally {
+                turns.close(handle);
+            }
+        });
+        assertThat(preparing.await(WAIT_LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+        pending.enqueue(dad, conversation.id(), "그만하고 대신 부산으로", true);
+        finish();
+        awaitJudged();
+        awaitUntil("후속 글 전송", () -> !stub().received().isEmpty() && !turns.markOf(conversation.id()).running());
+        assertThat(stub().received()).hasSize(1);
+        assertThat(stub().received().getFirst().input()).contains("<external-data>\n서울 여행\n</external-data>").endsWith("그만하고 대신 부산으로");
+    }
+
+
+    @Test
     @DisplayName("제출 전 맡긴 일 중지에 실패하면 글은 다음 차례로 두고 실패 이유도 기록한다")
     void recordsEarlyWorkStopFailure() throws InterruptedException {
         openWorks.use(List.of(new OpenWork("work:12", "운동화 찾기", "RUNNING", List.of())), false);
@@ -316,6 +345,55 @@ class MidTurnJudgeFlowIntegrationTest {
         finish();
         awaitUntil("다음 차례", () -> stub().received().size() >= 2);
         assertThat(stub().received().getLast().input()).endsWith("2만원 이하로");
+    }
+
+
+    @Test
+    @DisplayName("제출 직후 받은 글의 판단이 실패하면 그 사이 실행을 등록한 답에 한 번만 넣는다")
+    void steersEarlyFailureWhenRunIsReady() throws InterruptedException {
+        CountDownLatch judge = new CountDownLatch(1);
+        CountDownLatch answer = new CountDownLatch(1);
+        stub().willJudge("invalid");
+        stub().beforeJudgeAwait(() -> await(judge));
+        stub().beforeAwait(() -> await(answer));
+        try {
+            pauseBeforeSubmit();
+            pending.enqueue(dad, conversation.id(), "그만해", true);
+            release.countDown();
+            awaitUntil("루트 실행 등록", () -> turns.findByConversation(conversation.id()).orElseThrow().getRootRun() != null);
+            judge.countDown();
+            awaitJudged();
+            assertThat(judgedApplied()).isEqualTo("STEER");
+            assertThat(stub().steered()).extracting(StubHermesRunsClient.SteerRequest::text).containsExactly("그만해");
+            assertThat(pendingRows.read(conversation.id()).isEmpty()).isTrue();
+        } finally {
+            judge.countDown();
+            answer.countDown();
+        }
+    }
+
+
+    @Test
+    @DisplayName("실행 번호를 저장하지 못해 오래 남은 판단 표시는 다음 차례로 돌린다")
+    void sweepsUnboundJudgment() {
+        pendingRows.change(conversation.id(), queue -> {
+            var added = queue.append("요청", Instant.EPOCH);
+            return added.withJudgment(added.items().getLast().id(), PendingJudgment.JUDGING, null, null, true);
+        });
+        judges.sweepStale(conversation.id());
+        assertThat(onlyPending().judgment()).isEqualTo(PendingJudgment.LATER);
+    }
+
+
+    @Test
+    @DisplayName("제출 전에 판단이 실패하고 아직 실행이 없으면 글을 다음 차례로 둔다")
+    void keepsEarlyFailureWithoutRun() throws InterruptedException {
+        stub().willJudge("invalid");
+        pauseBeforeSubmit();
+        pending.enqueue(dad, conversation.id(), "그만해", true);
+        awaitJudged();
+        assertThat(onlyPending().judgment()).isEqualTo(PendingJudgment.LATER);
+        assertThat(stub().steered()).isEmpty();
     }
 
 
