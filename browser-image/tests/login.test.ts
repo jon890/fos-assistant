@@ -833,6 +833,39 @@ test(
       },
     );
     await t.test(
+      "현재 로그인 주소로 풀리는 아이콘 링크는 쿼리를 후보에 남기지 않는다",
+      async () => {
+        html.set(
+          "/",
+          '<link rel="icon" href="#"><link rel="icon" href="/logo.png">',
+        );
+        await page.goto("https://id.example.test/?state=probe-query");
+        const result = await call("site-display", { ...base, tabId });
+        assert.deepEqual(result.iconUrls, ["https://id.example.test/logo.png"]);
+      },
+    );
+    await t.test(
+      "표시 후보를 읽은 직후 같은 문서의 주소가 바뀌면 후보를 버린다",
+      async (sub) => {
+        html.set("/", "<title>주소 변경 전</title>");
+        await page.goto("https://id.example.test/");
+        const send = session.send.bind(session);
+        sub.mock.method(session, "send", async (method, params) => {
+          const result = await send(method, params);
+          if (
+            method === "Runtime.callFunctionOn" &&
+            params.functionDeclaration.includes("readSiteDisplay")
+          )
+            await page.evaluate(() => history.pushState({}, "", "?changed=1"));
+          return result;
+        });
+        assert.equal(
+          (await call("site-display", { ...base, tabId })).code,
+          "page_changed",
+        );
+      },
+    );
+    await t.test(
       "기존 로그인 값을 지우고 영문과 특수문자는 키 사건으로, 한글은 완성된 글로 넣는다",
       async () => {
         const result = await load(

@@ -56,6 +56,8 @@ const maxDocuments = 32;
 function readSiteDisplay(url: string) {
   if (window !== window.top || location.href !== url) return null;
   const head = document.head;
+  const pageUrl = new URL(url);
+  pageUrl.hash = "";
   const text = (value: string | null | undefined) => {
     let result = "";
     let count = 0;
@@ -84,7 +86,7 @@ function readSiteDisplay(url: string) {
       if (icon.protocol !== "https:" || icon.username || icon.password)
         continue;
       icon.hash = "";
-      if (icon.href.length > 2_048) continue;
+      if (icon.href === pageUrl.href || icon.href.length > 2_048) continue;
       iconUrls.add(icon.href);
       if (iconUrls.size === 3) break;
     } catch {
