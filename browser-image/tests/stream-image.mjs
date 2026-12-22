@@ -159,7 +159,7 @@ export async function checkRemote() {
       await input({ type: "text", text: "probe-private-secret" }),
       "discarded",
     );
-    await fetch(relay + "/json/close/" + popup.tabId);
+    await fetch(internalCdp + "/json/close/" + popup.tabId);
     const restored = await wait("attached", (e) => e.tabId === parentId);
     send({ type: "claim", generation: restored.generation, claimed: true });
     send({ type: "nextFrame" });

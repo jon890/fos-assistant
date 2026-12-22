@@ -1,4 +1,7 @@
-import { STEER_PROBE } from "../../../test/e2e/fake-hermes.ts";
+import {
+  STEER_PROBE,
+  STEER_UNREAD_PROBE,
+} from "../../../test/e2e/fake-hermes.ts";
 import { SignJWT } from "../../node_modules/jose/dist/webapi/index.js";
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import { CONTROL_PLANE_BASE_URL, JWT_SECRET, TEST_EMAIL } from "./settings.ts";
@@ -47,10 +50,11 @@ function messageBox(page: Page) {
 async function beginHeldSteerTurn(
   page: Page,
   hermes: { holdNextRun(): Promise<void>; waitForHeldRun(): Promise<void> },
+  input = STEER_PROBE,
 ) {
   await hermes.holdNextRun();
   await page.goto("/");
-  await messageBox(page).fill(STEER_PROBE);
+  await messageBox(page).fill(input);
   await composer(page).getByRole("button", { name: "보내기" }).click();
   await hermes.waitForHeldRun();
   await expect(page).toHaveURL(CONVERSATION_URL);
@@ -189,11 +193,41 @@ test("「지금 반영」 을 누르기 전에 답이 끝나면 단추는 사라
   ]);
 });
 
+test("답 조각 전에 그만해라고 보내면 그 글에만 멈췄어요가 남고 새로 고쳐도 비서 답이나 다시 시도가 생기지 않는다 @both", async ({
+  page,
+  hermes,
+}) => {
+  await beginHeldSteerTurn(page, hermes, STEER_UNREAD_PROBE);
+  const text = `그만해${STOP_MARK}`;
+  await sendText(page, text);
+
+  async function expectStoppedWithoutAnswer() {
+    await expect(userRow(page, text).getByTestId("steer-state")).toHaveText(
+      "멈췄어요",
+    );
+    await expect(
+      composer(page).getByRole("button", { name: "중지" }),
+    ).toHaveCount(0);
+    await expect(page.getByTestId("assistant-message")).toHaveCount(0);
+    await expect(page.getByTestId("no-answer")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "다시 시도" })).toHaveCount(
+      0,
+    );
+  }
+
+  await expectStoppedWithoutAnswer();
+  await page.reload();
+  await expectStoppedWithoutAnswer();
+});
+
 test("순수한 중지로 판단한 글은 답을 멈추고 멈춘 답 아래에 「멈췄어요」 말풍선으로 남는다. 새로 고쳐도 같다", async ({
   page,
   hermes,
 }) => {
   await beginHeldSteerTurn(page, hermes);
+  await expect(page.getByTestId("assistant-message")).toContainText(
+    STEER_PROBE,
+  );
 
   const text = `그만해${STOP_MARK}`;
   await sendText(page, text);
@@ -226,6 +260,9 @@ test("멈춘 뒤 할 요청이 있는 중지 글은 답을 멈추고 그 글로 
   hermes,
 }) => {
   await beginHeldSteerTurn(page, hermes);
+  await expect(page.getByTestId("assistant-message")).toContainText(
+    STEER_PROBE,
+  );
 
   const text = `그만하고 대신 노트북 찾아 줘${STOP_THEN_MARK}`;
   await sendText(page, text);

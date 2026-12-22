@@ -10,7 +10,7 @@
     이 스킬은 Claude Code 에서만 돈다고 본문 첫머리에 적는다.
   - 두 디렉터리에 같은 이름의 스킬을 두지 않는다. Claude Code 에서는 두 디렉터리가 한 plugin 의 스킬로 함께 보이기 때문이다.
   - **저장소 사본은 그 스킬을 쓰는 실행 환경이 모두 plugin 으로 옮긴 뒤 지운다.**
-    홈서버 Hermes 는 `.claude/skills/` 를 스킬 디렉터리로 읽고 `${CLAUDE_PLUGIN_ROOT}` 를 치환하지 않는다.
+    운영 환경의 Hermes 는 `.claude/skills/` 를 스킬 디렉터리로 읽고 `${CLAUDE_PLUGIN_ROOT}` 를 치환하지 않는다.
     그래서 Hermes 예약 실행이 쓰는 `position-recommender` 와 `study-topic-recommender` 의 저장소 사본은 그 실행을 plugin 으로 바꾼 뒤 지운다.
     아직 plugin 으로 옮기지 않은 스킬이 import 하거나 링크하는 사본도 그 스킬을 옮길 때 지운다.
     ADR-137 의 「2단계가 끝나면 저장소 쪽 사본을 지운다」 는 이 조건으로 읽는다.
