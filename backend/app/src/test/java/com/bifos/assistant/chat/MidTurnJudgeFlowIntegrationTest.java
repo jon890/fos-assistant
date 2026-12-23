@@ -273,7 +273,7 @@ class MidTurnJudgeFlowIntegrationTest {
     @Test
     @DisplayName("요약 중에 온 글을 판단하는 동안 중지 단추를 누르면 판단 실행은 멈추지 않고 질문을 제출하지 않은 채 취소한다")
     void buttonDoesNotStopJudgeRunBeforeSubmit() throws InterruptedException {
-        // 판단 실행에 중지를 보내면 그 응답을 질문이 제출되거나 차례가 끝난 뒤에 준다. 그 사이에 제출하던 순서를 고정한다
+        // 판단 실행에 중지를 보내면 그 응답을 질문이 제출되거나 차례가 끝난 뒤에 준다. 고치기 전에는 제출보다 판단 실행에 중지를 보낸 것이 먼저 걸린다
         stub().onStop(this::holdJudgeStopUntilTurnMoves);
         Long root = startTurnJudging("2만원 이하로", NEW);
 
