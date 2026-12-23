@@ -78,6 +78,29 @@ test("사람 할 일 카드의 화면 이름 글과 이어 가기 단추를 받�
   assert.deepEqual(safeLoginCardState(STATE)?.choices, []);
 });
 
+test("「다 했어요」 를 확인하는 중과 사이트가 까닭 없이 받지 않은 카드를 받아 정해 둔 문구로 보인다", () => {
+  const finishing = safeLoginCardState({
+    ...STATE,
+    step: "WORKING",
+    fields: [],
+    working: "finish",
+  });
+  const refused = safeLoginCardState({
+    ...STATE,
+    notice: "not_accepted",
+    screen: "primary",
+  });
+
+  assert.equal(
+    finishing && loginCardText(finishing),
+    "로그인을 확인하고 있어요. 끝나면 이어서 할게요.",
+  );
+  assert.equal(
+    refused && loginCardText(refused),
+    "사이트가 로그인을 받지 않았어요. 화면을 열어 확인해 주세요.",
+  );
+});
+
 test("로그인 카드 상태는 계약 안의 단계, 칸, 안내, 탭만 받는다", () => {
   assert.deepEqual(safeLoginCardState(STATE), STATE);
   assert.equal(

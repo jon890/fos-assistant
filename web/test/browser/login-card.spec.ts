@@ -480,6 +480,38 @@ test("보낸 값을 사이트 화면에 넣지 못했으면 카드를 접지 않
   await expect(card.getByRole("button", { name: "화면 열기" })).toBeVisible();
 });
 
+test("제출한 칸으로 돌아오면 판단이 옮긴 사이트 안내를 칸 위에 보이고, 안내가 없으면 화면을 열어 확인하라고 한다 @both", async ({
+  page,
+}) => {
+  const { card } = await cardWithLogin(page, STATE, [
+    { ...STATE, siteMessage: "10분 뒤에 다시 로그인할 수 있어요" },
+    { ...STATE, notice: "not_accepted", screen: "primary" },
+  ]);
+  const enter = () =>
+    enterLogin(
+      page,
+      card,
+      [
+        ["아이디", "fos-test-user"],
+        ["비밀번호", "fos-test-secret-Na1"],
+      ],
+      "로그인",
+      false,
+    );
+
+  await enter();
+  await expect(card).toContainText(
+    "사이트가 로그인을 받지 않았어요: 10분 뒤에 다시 로그인할 수 있어요",
+  );
+  await expect(card.getByLabel("비밀번호")).toHaveValue("");
+
+  await enter();
+  await expect(card).toContainText(
+    "사이트가 로그인을 받지 않았어요. 화면을 열어 확인해 주세요.",
+  );
+  await expect(card.getByRole("button", { name: "화면 열기" })).toBeVisible();
+});
+
 test("휴대폰 승인을 기다리면 제목이 무엇이 떴는지 말하고, 「로그인을 마쳤어요」 로 카드를 닫고 이어 간다 @both", async ({
   page,
 }) => {

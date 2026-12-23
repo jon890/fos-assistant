@@ -25,7 +25,8 @@ export type LoginNotice =
   | "reenter"
   | "relogging"
   | "elsewhere"
-  | "unfilled";
+  | "unfilled"
+  | "not_accepted";
 
 /**
  * 판단이 고른 화면 단추의 쓰임이다. 카드는 쓰임과 상관없이 화면 글을 보인다. 결제, 탈퇴, 동의, 비밀 드러냄은 계약의 금지 쓰임이라 서버가 카드에 보내지
@@ -98,7 +99,7 @@ export type LoginCardState = {
   accounts: LoginAccount[];
   /** 서버가 사람이 누른 일을 하는 동안(`WORKING`)의 누른 종류다. 그 밖에는 `null` 이다. */
   working: LoginWorking | null;
-  /** 사이트가 보인 거부 문구(`REJECTED`)나 판단이 쓴 안내 한 줄(`HUMAN`, `NOT_LOGIN`, `CAPTCHA`)이다. 넣은 값으로 가린 글에서 꺼낸다. 없으면 `null` 이다. */
+  /** 사이트가 보인 거부 문구(`REJECTED`, 제출한 칸으로 돌아온 `CREDENTIALS` 와 `WRONG`)나 판단이 쓴 안내 한 줄(`HUMAN`, `NOT_LOGIN`, `CAPTCHA`)이다. 넣은 값으로 가린 글에서 꺼낸다. 없으면 `null` 이다. */
   siteMessage: string | null;
   /** 카드 값을 확인 안 된 채 저장했으면 `unverified` 다. */
   saved: "unverified" | null;
@@ -144,6 +145,7 @@ const WORKING_KINDS = [
   "consent",
   "account",
   "request",
+  "finish",
 ] as const;
 /**
  * 접힌 줄의 글이다. 누른 종류마다 설계의 「PR11 접힌 줄과 서버 단계」 표와 같다. 간편 로그인은 누르기 전에 계정 사이트를 모르므로 고른 제공자
@@ -169,6 +171,8 @@ export function workingText(
       return "계정을 확인했어요. 계속해 볼게요.";
     case "request":
       return "요청을 확인했어요. 계속해 볼게요.";
+    case "finish":
+      return "로그인을 확인하고 있어요. 끝나면 이어서 할게요.";
   }
 }
 
@@ -210,6 +214,7 @@ const NOTICES: readonly LoginNotice[] = [
   "relogging",
   "elsewhere",
   "unfilled",
+  "not_accepted",
 ];
 
 /**
@@ -414,6 +419,9 @@ export function loginCardText(state: LoginCardState): string | null {
   // 보낸 값을 사이트 화면에 넣지 못했다. 카드는 접지 않고 넣던 칸을 그대로 둔다
   if (state.notice === "unfilled")
     return "값을 넣지 못했어요. 화면에서 직접 해 주세요.";
+  // 제출했는데 같은 칸으로 돌아왔고 사이트가 까닭을 보이지 않았다. 다음 할 일을 말한다
+  if (state.notice === "not_accepted")
+    return "사이트가 로그인을 받지 않았어요. 화면을 열어 확인해 주세요.";
   if (state.notice === "wrong" || state.step === "WRONG")
     return "아이디나 비밀번호가 맞지 않아요.";
   if (state.step === "DONE") {

@@ -503,3 +503,52 @@ test("원격 화면에서 「다 했어요」 를 눌렀는데 아직 아이디�
   await expect(page.getByTestId("login-card")).toHaveCount(1);
   expect(closes).toEqual([]);
 });
+
+test("원격 화면의 「다 했어요」 를 서버가 아직 확인하는 중이면 오류 없이 한 줄로 접고, 확인이 끝나면 다시 누르지 않아도 이어 간다 @both", async ({
+  page,
+}) => {
+  const fake = await fakeScreen(page);
+  const { card, closes } = await cardWithLogin(
+    page,
+    { ...STATE, step: "UNKNOWN", fields: [] },
+    [],
+  );
+  await page.route(`**/handoffs/${ID}/login/screen`, (route) =>
+    route.fulfill({
+      json: { ...STATE, step: "UNKNOWN", fields: [], tab: "LOGIN9" },
+    }),
+  );
+  let finished = false;
+  let dones = 0;
+  const checking = {
+    ...STATE,
+    step: "WORKING",
+    fields: [],
+    working: "finish",
+  };
+  await page.route(`**/handoffs/${ID}/login/done`, (route) => {
+    dones += 1;
+    return route.fulfill({ json: checking });
+  });
+
+  await card.getByRole("button", { name: "화면 열기" }).click();
+  const screen = page.getByTestId("login-card-screen");
+  await expect(screen).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+  await page.route(`**/handoffs/${ID}/login`, (route) =>
+    route.fulfill({
+      json: finished ? { ...STATE, step: "DONE", fields: [] } : checking,
+    }),
+  );
+  await screen.getByRole("button", { name: "다 했어요" }).click();
+
+  await expect(screen).toHaveCount(0);
+  await expect(card).toContainText("로그인을 확인하고 있어요");
+  await expect(card).not.toContainText("아직 로그인이 안 됐어요");
+  await expect(card).not.toContainText("로그인하는 중이에요");
+  expect(closes).toEqual([]);
+
+  finished = true;
+  await expect.poll(() => closes).toEqual([{ outcome: "DONE" }]);
+  expect(dones).toBe(1);
+});
