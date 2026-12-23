@@ -9,7 +9,6 @@ import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
-import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
 import com.bifos.assistant.deploy.application.DeployIntake;
@@ -43,14 +42,6 @@ import org.springframework.stereotype.Service;
 public class HandoffLoginContinuation implements HeldContinuations {
 
     private static final String RESUME_FAILED = "로그인 뒤 작업을 이어 가지 못했어요. 다시 맡겨 주세요.";
-    /** 웹 {@code handoff.ts} 의 {@code LOGIN} 「다 했어요」 글의 가운데 문장과 같다. */
-    private static final String LOGIN_DONE = "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
-    /** 웹 {@code handoff.ts} 의 {@code CONNECTION} 「다 했어요」 글의 가운데 문장과 같다. */
-    /** 간편인증을 마친 화면은 새로 연 인증 탭에 남는다. 비서가 지금 화면을 다시 읽고 이어 가게 한다. */
-    private static final String SIMPLE_AUTH_DONE = "간편인증을 마쳤어요. 지금 화면을 다시 읽고 멈춘 단계부터 이어서 해 주세요.";
-    private static final String CONNECTION_DONE = "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
-    /** 웹 {@code handoffDoneText} 의 끝 말과 같다. */
-    private static final String OTHERS_KEPT = "다른 일은 그대로 두세요.";
 
     private final ConversationAccess access;
     private final AgentService agents;
@@ -254,16 +245,6 @@ public class HandoffLoginContinuation implements HeldContinuations {
             return queue.isEmpty() ? null : queue;
         });
         return taken[0];
-    }
-
-
-    /**
-     * 카드를 마친 뒤 이어 가는 글이다. 웹 {@code handoffDoneText} 처럼 사이트 이름을 앞에 두고 다른 일은 두라는 말로 끝낸다. 대화에 멈춘 일이 여럿이어도
-     * 비서가 그 사이트의 일만 이어 가게 한다.
-     */
-    static String doneText(String site, HandoffNeed need) {
-        String done = need == HandoffNeed.CONNECTION ? CONNECTION_DONE : need == HandoffNeed.SIMPLE_AUTH ? SIMPLE_AUTH_DONE : LOGIN_DONE;
-        return "[" + site + "] " + done + " " + OTHERS_KEPT;
     }
 
 
