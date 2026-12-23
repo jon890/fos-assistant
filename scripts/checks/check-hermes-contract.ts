@@ -14,8 +14,8 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
-// 계약 테스트 파일. 차례로 돌리고 처음 실패에서 멈춘다.
-const CONTRACT_TESTS = [
+// 계약 테스트 파일. 차례로 돌리고 처음 실패에서 멈춘다. HERMES_SOURCE 를 읽는 파일이 빠지면 test/repo/hermes-contract-tests.test.ts 가 실패한다.
+export const CONTRACT_TESTS = [
   "test_hermes_contract.py",
   "test_hermes_runs_stream_contract.py",
   // 사건 실행의 도구 판정이 기대는 내장 도구 목록과 코드 실행 안의 session 전달 지점이다(ADR-20261105 / event-watch).

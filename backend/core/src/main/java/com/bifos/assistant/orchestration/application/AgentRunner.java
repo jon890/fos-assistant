@@ -10,7 +10,6 @@ import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.dto.RunOutcome;
 import com.bifos.assistant.orchestration.application.dto.AgentRun;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.chat.turn.application.ContextSourceRefs;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
@@ -170,7 +169,7 @@ public class AgentRunner {
             null,
             context.instructionsHash(),
             context.omittedItems(),
-            ContextSourceRefs.of(context),
+            context.sourceRefs(),
             fromUnattendedWork,
             viewOnly);
         StartedModelExecution<ChildStart> started;
@@ -272,7 +271,7 @@ public class AgentRunner {
                 ExecutionEventType.RUN_FAILED,
                 code);
             // 맡긴 실행은 대화에 알림 줄을 남기지 않는다. 토큰 상태와 관리자 알림만 같게 다룬다(Claude 구독 설계 「실패 분류」)
-            personalFailures.handle(started, target.id(), result);
+            personalFailures.handle(started, target.id(), execution.id(), result);
             return new AgentRun(failed, ChildResult.failed(failed.id(), code), null);
         }
 

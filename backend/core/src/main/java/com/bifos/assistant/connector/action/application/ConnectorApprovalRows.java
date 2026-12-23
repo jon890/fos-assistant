@@ -1,18 +1,15 @@
 package com.bifos.assistant.connector.action.application;
 
-import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.infra.ConnectorActionBodies;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
-import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
@@ -39,14 +36,12 @@ public class ConnectorApprovalRows {
         ConnectorActionRepository actions,
         AppUserRepository users,
         ConnectorActionBodies bodies,
-        ApplicationEventPublisher events,
-        NotificationService notifications,
-        ConversationNotices conversations,
+        ConnectorActionSignals signals,
         ConnectorWorkLogs workLogs) {
         this.actions = actions;
         this.users = users;
         this.bodies = bodies;
-        this.signals = new ConnectorActionSignals(events, notifications, conversations);
+        this.signals = signals;
         this.workLogs = workLogs;
     }
 

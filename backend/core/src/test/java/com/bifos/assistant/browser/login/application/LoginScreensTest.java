@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.login.application.dto.LoginServiceScreen;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest.Element;
+import com.bifos.assistant.browser.login.domain.type.PressOutcome;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
@@ -108,6 +109,59 @@ class LoginScreensTest {
         assertThat(actions(moved, button, service).pressLabel(7L, tab, "shop.example.com", "momo-id.net", button.label())).isFalse();
         assertThat(service.calls).isEmpty();
         assertThat(actions(screen(button), button, service).pressLabel(7L, tab, "shop.example.com", "momo-id.net", button.label())).isTrue();
+        assertThat(service.requests(BrowserLoginLink.Action.PRESS)).hasSize(1);
+    }
+
+
+    private static LoginScreens pressable(Element button, FakeLoginLink service, boolean answered) {
+        BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
+        when(driver.onService(anyLong(), any())).thenAnswer(call -> {
+            Function<Target, Object> work = call.getArgument(1);
+            Object result = work.apply(TARGET);
+            return answered ? Optional.of(result) : Optional.empty();
+        });
+        LoginReads reads = mock(LoginReads.class);
+        when(reads.read(any(), anyString(), any(), any(), anyString())).thenReturn(new LoginServiceScreen(null, screen(button),
+            JsonMapper.builder().build().createArrayNode(), Map.of(button.n(), new LoginElementPick("F1", button.n(), "a".repeat(64), "b".repeat(36))),
+            Map.of(), Map.of(), Set.of(), Map.of()));
+        BrowserLoginHold hold = new BrowserLoginHold();
+        hold.guard(7L, "T1");
+        return new LoginScreens(driver, reads, service, hold);
+    }
+
+
+    @Test
+    @DisplayName("요소가 바뀌어 누르기 요청을 보내지 않았으면 눌리지 않았다고 알리고, 서비스가 거절하면 눌렸는지 모른다고 알린다")
+    void attemptTellsWhetherPressWasSent() {
+        Element button = new Element(1, "button", "button", "", "인증번호 받기");
+        FakeLoginLink service = new FakeLoginLink();
+        service.handler = (action, request) -> Map.of("pressed", true);
+        LoginTab tab = new LoginTab("T1", "login.shop.example.com", null);
+        LoginScreenDigest.Doc doc = screen(button).docOf(button).orElseThrow();
+
+        assertThat(pressable(button, service, true).attempt(7L, tab, doc, new Element(1, "button", "button", "", "다른 단추")))
+            .isEqualTo(PressOutcome.NOT_SENT);
+        assertThat(service.calls).isEmpty();
+        assertThat(pressable(button, service, true).attempt(7L, tab, doc, button)).isEqualTo(PressOutcome.PRESSED);
+        service.handler = (action, request) -> Map.of("pressed", false);
+        assertThat(pressable(button, service, true).attempt(7L, tab, doc, button)).isEqualTo(PressOutcome.UNKNOWN);
+        service.handler = (action, request) -> {
+            throw new BrowserLoginLink.Refused("page_changed");
+        };
+        assertThat(pressable(button, service, true).attempt(7L, tab, doc, button)).isEqualTo(PressOutcome.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("누르기 요청을 보낸 뒤 응답을 받지 못하면 눌렸는지 모른다고 알린다")
+    void attemptWithoutResponseIsUnknown() {
+        Element button = new Element(1, "button", "button", "", "인증번호 받기");
+        FakeLoginLink service = new FakeLoginLink();
+        service.handler = (action, request) -> Map.of("pressed", true);
+        LoginTab tab = new LoginTab("T1", "login.shop.example.com", null);
+        LoginScreenDigest.Doc doc = screen(button).docOf(button).orElseThrow();
+
+        assertThat(pressable(button, service, false).attempt(7L, tab, doc, button)).isEqualTo(PressOutcome.UNKNOWN);
         assertThat(service.requests(BrowserLoginLink.Action.PRESS)).hasSize(1);
     }
 }

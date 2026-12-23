@@ -7,6 +7,7 @@ import com.bifos.assistant.quality.application.dto.FeatureVerdict;
 import com.bifos.assistant.quality.application.dto.TurnObservation;
 import com.bifos.assistant.quality.domain.type.CheckReason;
 import com.bifos.assistant.quality.domain.type.QualityFeature;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -28,6 +29,11 @@ public class DeployCheckJudge {
     static final String TASK_LIST = "task_list";
 
     static final String IMAGE_KIND = "IMAGE";
+
+    static final String IMAGE_GENERATE = "image_generate";
+
+    /** 그림 도구가 서비스 한도로 실패했다는 도구 상태다. */
+    static final String QUOTA_EXHAUSTED = "QUOTA_EXHAUSTED";
 
     /** 실행 줄과 발화 줄이 성공으로 끝난 상태 이름이다. */
     static final String SUCCEEDED = "SUCCEEDED";
@@ -69,6 +75,9 @@ public class DeployCheckJudge {
             if (turn.errorCode() != null && BUSY_CODES.contains(turn.errorCode())) {
                 return FeatureVerdict.failed(CheckReason.BUSY);
             }
+            if (quotaExhausted(turn.errorCode())) {
+                return FeatureVerdict.failed(CheckReason.MODEL_QUOTA_EXHAUSTED);
+            }
             if (turn.errorCode() != null || (turn.executionStatus() != null && !SUCCEEDED.equals(turn.executionStatus()))) {
                 return FeatureVerdict.failed(CheckReason.RUN_FAILED);
             }
@@ -100,7 +109,8 @@ public class DeployCheckJudge {
             return FeatureVerdict.failed(CheckReason.NO_CHILD);
         }
         if (delegated.stream().noneMatch(child -> SUCCEEDED.equals(child.status()))) {
-            return FeatureVerdict.failed(CheckReason.CHILD_FAILED);
+            boolean quota = delegated.stream().anyMatch(child -> quotaExhausted(child.errorCode()));
+            return FeatureVerdict.failed(quota ? CheckReason.MODEL_QUOTA_EXHAUSTED : CheckReason.CHILD_FAILED);
         }
         return observation.delivered() ? FeatureVerdict.passed() : FeatureVerdict.failed(CheckReason.NOT_DELIVERED);
     }
@@ -113,13 +123,27 @@ public class DeployCheckJudge {
 
 
     private static FeatureVerdict image(TurnObservation turn) {
-        return turn.artifactKinds().contains(IMAGE_KIND) ? FeatureVerdict.passed() : FeatureVerdict.failed(CheckReason.NO_IMAGE);
+        if (turn.artifactKinds().contains(IMAGE_KIND)) {
+            return FeatureVerdict.passed();
+        }
+        boolean quota = !completed(turn, IMAGE_GENERATE) && turn.tools().stream().anyMatch(tool -> QUOTA_EXHAUSTED.equals(tool.status()));
+        return FeatureVerdict.failed(quota ? CheckReason.IMAGE_QUOTA_EXHAUSTED : CheckReason.NO_IMAGE);
     }
 
 
     private static FeatureVerdict taskFire(CheckObservation observation) {
         boolean fired = SUCCEEDED.equals(observation.taskRunStatus()) && observation.taskRunExecutionId() != null;
-        return fired ? FeatureVerdict.passed() : FeatureVerdict.failed(CheckReason.TASK_NOT_SUCCEEDED);
+        if (fired) {
+            return FeatureVerdict.passed();
+        }
+        return FeatureVerdict.failed(
+            quotaExhausted(observation.taskRunErrorCode()) ? CheckReason.MODEL_QUOTA_EXHAUSTED : CheckReason.TASK_NOT_SUCCEEDED);
+    }
+
+
+    /** 실행이 모델의 사용 한도로 실패했는가. Hermes 가 스스로 적은 한도만 이 코드로 남는다. */
+    private static boolean quotaExhausted(String errorCode) {
+        return ErrorCode.MODEL_QUOTA_EXHAUSTED.name().equals(errorCode);
     }
 
 

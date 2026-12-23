@@ -80,7 +80,7 @@
 | `status` | `RUNNING`, `PASSED`, `FAILED`. 끝난 줄은 다시 바뀌지 않는다 |
 | `started_at`, `finished_at` | UTC |
 | `item_count`, `model_call_count`, `elapsed_ms` | 문항 수, 모델 호출 수(실행 줄 수), 걸린 시간. 스펙 DECISION8 |
-| `result_json` | 기능별 결과 배열. 항목마다 `feature`, `status`(`PASSED`, `FAILED`, `TIMED_OUT`), `reasonCode`, `elapsedMs`, `conversationPublicId`(실패만, 30일), `executionIds`(그 기능이 돈 루트 실행 번호 목록. 사진 조회의 두 turn, 위임의 자동 turn 을 모두 담는다. 실패만, 30일). 글은 고정 까닭 코드로만 담고 모델이 쓴 글을 넣지 않는다 |
+| `result_json` | 기능별 결과 배열. 항목마다 `feature`, `status`(`PASSED`, `FAILED`, `TIMED_OUT`, `SKIPPED`), `reasonCode`, `elapsedMs`, `conversationPublicId`(실패만, 30일), `executionIds`(그 기능이 돈 루트 실행 번호 목록. 사진 조회의 두 turn, 위임의 자동 turn 을 모두 담는다. 실패만, 30일). `model`(확인을 시작할 때 고정한 모델. 정하지 않았으면 null)과 `servedModels`(고정한 확인에서 그 기능이 실제로 돈 모델)도 담는다. 글은 고정 까닭 코드로만 담고 모델이 쓴 글을 넣지 않는다 |
 | `requested_by_user_id` | 관리자가 시작했으면 그 사용자. 파이프라인도 관리자 토큰으로 부르므로 그 토큰의 사용자다 |
 
 색인은 `(group_id, kind, started_at)` 이다. 줄은 지우지 않는다(스펙 DECISION16). 마이그레이션 번호는 구현 때 `orch queue reserve` 로 받는다.
@@ -93,6 +93,7 @@
 | `GET /api/v1/admin/quality/checks/{publicId}` | 한 줄과 기능별 결과. 파이프라인이 이 `status` 를 읽는다. `environmentError` 가 참이면 까닭이 `ENVIRONMENT` 인 기능이 있다(아래 「평가 환경 오류」). `status` 는 그래도 `FAILED` 다 |
 | `GET /api/v1/admin/quality/checks?cursor=` | 최근 순 목록. 품질 화면 첫 칸 |
 | `POST /api/v1/admin/quality/checks/{publicId}/retry` | 같은 기능 묶음으로 새 확인을 시작한다(`trigger_type` `ADMIN`). 도는 확인이 있으면 첫 줄처럼 그 줄을 돌려주고, 화면은 「이미 확인이 돌고 있다」 를 보인다 |
+| `GET`, `PUT`, `DELETE /api/v1/admin/quality/check-model` | 배포 뒤 확인이 돌 범주와 단계를 읽고, 정하고, 비운다(아래 "배포 뒤 확인의 모델"). 그룹이 켜지 않은 범주나 빈 단계를 정하면 400 이다 |
 | `GET /api/v1/admin/quality/executions/{executionId}/tree` | 평가 사용자의 실행 트리만 연다. 응답은 `/api/v1/usage/executions/{id}/tree` 와 같은 모양이고, 내부 값은 보는 관리자 기준으로 싣는다(`ExecutionTreeService.ofOwner`). 다른 사용자의 실행은 404 다. 지금 실행 트리 조회(`ExecutionTreeService`)는 주인만 열어 관리자가 평가 사용자의 실패를 볼 길이 없다(ADR-063 의 관리자 영역 규칙대로 `admin.quality` 에 둔다) |
 | `POST /api/v1/admin/quality/evaluation-user` | 평가 전용 사용자를 준비하고 상태를 돌려준다 |
 | `GET /api/v1/admin/quality/evaluation-user` | 준비됐는지, 빠진 것 |
@@ -130,7 +131,7 @@ sequenceDiagram
 **기능마다 10분 마감(스펙 DECISION19).** `ChatService.stream` 은 끝날 때까지 막히고, 그 안의 `TurnCancellation.cancel` 은 표시만 바꿔 Hermes run 을 멈추지 않는다. 그래서 아래 순서로 한다.
 
 1. 문항은 별도 작업(`BackgroundTasks`)에서 `send` 로 보낸다. 실행기 스레드는 그 기능의 끝남 조건을 1초 남짓 간격으로 본다.
-2. 끝남 조건은 기능마다 다르다. 보통은 `send` 가 돌아온 것이다. 위임은 `send` 가 돌아오고, 자식 실행이 끝났고, 대화에 전할 결과(루트가 바로 맡긴 자식의 `SUCCEEDED`·`FAILED`)에 모두 전했다는 표시가 있고, 도는 전달 묶음(`ChatService.deliveryStates` 의 `DELIVERING`)이 없고, 대화에 도는 turn(`TurnCancellation.markOf`)이 없을 때다(`DeployCheckObserver.delegationSettled`).
+2. 끝남 조건은 기능마다 다르다. 보통은 `send` 가 돌아온 것이다. 위임은 `send` 가 돌아오고, 자식 실행이 끝났고, 대화에 전할 결과(루트가 바로 맡긴 자식의 `SUCCEEDED`·`FAILED`)에 모두 전했다는 표시가 있고, 실행을 만들기 전에 실패해 아직 까닭을 전하지 않은 일이 없고, 도는 전달 묶음(`ChatService.deliveryStates` 의 `DELIVERING`)이 없고, 대화에 도는 turn(`TurnCancellation.markOf`)이 없을 때다(`DeployCheckObserver.delegationSettled`).
    결과는 두 길로 전해진다. 상한 안에 끝난 맡김은 `agent_delegate` 의 도구 응답이 전하고 전했다는 표시만 남긴다. 묶음도 자동 답도 없다([ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md)). 상한을 넘긴 맡김은 자동 답의 묶음이 전한다. 묶음이 끝나기만 기다리면 앞의 길에서 마감까지 돈다.
    판정의 「전해짐」 도 같다. 묶음이 `DELIVERED` 이거나, 성공한 자식에 전했다는 표시가 있고 그 자식이 어느 묶음에도 들지 않았으면(도구 응답으로 전함) 전해진 것이다.
 3. 10분이 지나면 도는 turn 의 실행 번호를 `TurnCancellation.markOf(conversationId)` 로 읽어 `ChatService.stop` 을 부르고, 도는 위임 자식은 `AgentDelegationService` 의 중지로 멈춘다. 그 기능을 `TIMED_OUT` 으로 적는다.
@@ -192,6 +193,36 @@ sequenceDiagram
 - **실행 줄이 생기기 전의 거절은 `USER_BUSY`, `CONVERSATION_BUSY` 만 `BUSY` 로 적는다.** 그 밖의 거절과 실행기 쪽 예외는 `RUN_FAILED` 다. 실행이 실패한 것은 실행 줄에 남아 판정이 읽는다.
 - **30일 정리는 `assistant.quality.cleanup-cron`(기본 매일 05:15) 에 돈다.** 보관 기간은 `assistant.quality.link-retention`(기본 30일)이다.
 
+### 배포 뒤 확인의 모델
+
+관리자가 개인 구독 범주와 단계를 정하면 확인의 모든 실행이 그 모델로 돈다(스펙 DECISION47). 정하지 않으면 평가 사용자의 기본 단계, 곧 공용 범주로 돈다.
+
+- **저장.** `group_setting` 의 `DEPLOY_CHECK_MODEL` 줄에 범주와 단계만 둔다(`CheckModelSettings`). 모델 이름은 저장하지 않으므로 그룹 단계표의 모델을 올리면 다음 확인이 새 모델로 돈다.
+- **저장된 값이 깨졌으면** 조회가 `unreadable` 로 알리고 확인은 `MODEL_UNAVAILABLE` 로 실패한다. `PUT` 이나 `DELETE` 로 고친다.
+- **시작할 때 한 번 정한다(`CheckModelResolver`).** 범주와 단계에서 provider, 모델, 강도를 읽어 확인이 끝날 때까지 쓴다. 도는 중에 설정을 바꾸면 다음 확인부터 쓴다. 정한 단계 칸이 나중에 비었으면 대화와 같이 그 범주의 기본 단계로 돈다.
+- **기능이 도는 대화를 그 모델로 고정한다.** 아래 "모델을 고정한 평가" 와 같은 `EvaluationModelPins` 를 쓴다. 사용자 turn, 위임 자식, 위임 결과를 전하는 자동 turn 이 모두 고정한 모델로 간다.
+- **예약 작업 발화는 평가 사용자의 기본 대화를 고정한다.** 발화는 기본 대화에서 돌고 발화기가 대화를 고르기 전에 고정해야 해서 그 대화를 먼저 연다. 고정은 이 기능이 도는 동안만 있다. 그 사이 평가 사용자의 기본 대화에서 다른 실행(함께 도는 시나리오의 예약 발화 등)이 시작하면 그 실행도 같은 모델로 돈다.
+- **남은 일을 멈춘 뒤 고정을 푼다.** 위임이 마감까지 끝나지 않았으면 열린 일과 도는 실행을 멈추고, 모두 끝난 것을 본 뒤 푼다. 결과를 전하는 자동 turn 이 나중에 공용 모델로 돌지 않게 하려는 것이다. 멈추지 못하면 그 대화의 고정을 남긴다. 모델을 정하지 않은 확인은 전과 같다.
+- **공용 모델로 넘어가지 않는다.** 정한 모델을 쓸 수 없으면 실패로 남긴다. 시작할 때 알 수 있는 까닭이면 문항을 보내지 않고 모든 기능에 같은 까닭을 적는다.
+
+| 까닭 | 뜻 | 아는 때 |
+| --- | --- | --- |
+| `MODEL_CREDENTIAL_MISSING` | 평가 사용자에게 그 구독의 토큰이 없다 | 시작할 때 |
+| `MODEL_CREDENTIAL_REJECTED` | 토큰이 거절됐거나 만료됐다 | 시작할 때, 실행이 실패했을 때 |
+| `MODEL_QUOTA_EXHAUSTED` | 확인이 도는 모델의 사용 한도가 찼다. 실행의 오류 코드와 같은 이름이고, 모델을 정하지 않은 확인에서도 실행이 이 코드로 실패했으면 쓴다 | 실행이 실패했을 때 |
+| `MODEL_UNAVAILABLE` | 범주가 꺼졌거나 선언이나 설정을 읽지 못했거나, 서비스가 결제, 과부하, 연결 문제로 답하지 못했다 | 시작할 때, 실행이 실패했을 때 |
+| `MODEL_MISMATCH` | 정한 모델이 아닌 모델로 돈 실행이 있다. 규칙을 통과했어도 실패다. 어느 모델이었는지는 `servedModels` 에 있다 | 기능이 끝났을 때 |
+| `IMAGE_QUOTA_EXHAUSTED` | 그림 도구가 그림 서비스의 한도로 실패했다. 모델을 정하지 않은 확인에서도 쓴다 | 기능이 끝났을 때 |
+| `IMAGE_USES_OTHER_PROVIDER` | 정한 모델이 그림 서비스와 다른 provider 라 그림 기능을 건너뛰었다. 실패가 아니라 `SKIPPED` 다 | 보내기 전 |
+
+실행 줄의 오류 코드는 Hermes 가 스스로 적은 한도(`MODEL_QUOTA_EXHAUSTED`)만 구분하고, 구독 서비스가 알린 한도와 토큰 거절은 일반 실패로 남는다. 그래서 `PersonalRunFailures` 가 범주 없이 구독 provider 로 돈 실행의 실패 글을 선언의 패턴으로 나누고, 나눈 종류만 서버 안 사건(`PinnedRunFailed`)으로 알린다. 사건에는 실패한 실행의 번호가 있고, `PinnedRunFailures` 가 번호마다 종류를 메모리에 둔다. 실패한 기능에 속한 실행의 것만 까닭으로 적어, 같은 평가 비서로 함께 도는 묶음 평가나 앞 기능의 실패가 섞이지 않는다. Hermes 가 스스로 적은 한도의 글은 Claude 선언의 패턴에 없으므로 사용자 turn, 하위 실행, 예약 발화의 오류 코드로 판정한다. provider 의 원문은 사건과 결과에 넣지 않는다. 고정한 실행의 토큰 거절은 토큰 상태를 바꾸지 않는다.
+
+그림은 고른 대화 모델이 아니라 ChatGPT 구독의 그림 서비스가 만든다. 그래서 정한 모델이 ChatGPT 구독이 아니면 그림 문항을 보내지 않고 `SKIPPED` 로 적는다(DECISION16). 확인 전체의 상태는 나머지 기능으로 정하고, 통과한 기능이 하나도 없으면 실패다. 정하지 않은 확인과 ChatGPT 구독으로 정한 확인은 그림 문항을 보낸다. `image_generate` 의 실패 요약이 한도를 말하고 성공한 호출이 없을 때만 `IMAGE_QUOTA_EXHAUSTED` 이고, 그 밖의 실패는 `NO_IMAGE` 그대로다.
+
+위 까닭이 환경 오류보다 먼저다. 실패 알림은 모델이나 그림 서비스를 쓰지 못한 기능을 규칙 미달과 나눠 적는다. `MODEL_MISMATCH` 는 규칙 미달과 함께 적는다.
+
+토큰은 평가 사용자의 일반 토큰으로 `/api/v1/ai-subscriptions/{provider}` 에 넣고 지운다. 관리자가 남의 토큰을 넣는 API 는 두지 않는다. 확인을 켜기 전에 평가 사용자의 그 범주에 거절되지 않은 토큰이 있는지 본다.
+
 ### 평가 환경 오류
 
 평가 비서 profile 의 Control Plane MCP 연결이 끊긴 채 돈 실패는 에이전트 품질이 아니라 평가 환경의 문제다(스펙 DECISION44).
@@ -230,8 +261,9 @@ Hermes 는 원격 MCP 서버의 연결을 재시도 5번 안에 되살리지 못
 | `USER_BUSY`, `CONVERSATION_BUSY` | 평가 사용자의 일반 API 나 웹 화면에서 시작한 실행과도 겹칠 수 있다. 실행 시작이 거절되면 그 기능을 `FAILED`, 까닭 `BUSY` 로 적는다 |
 | Hermes 연결 실패, 시간 초과, 실행 실패 | 그 기능 `FAILED`, 까닭은 실행 줄의 오류 종류를 고정 코드로 옮긴다 |
 | 정리 실패 | 결과는 바꾸지 않고 경고 로그를 남긴다. 실패한 기능의 대화는 하루 정리 작업이 30일 뒤 다시 지운다. 통과한 기능의 대화와 확인 중 생긴 기억은 결과에 번호가 없어 다시 지우지 않는다. 평가 전용 사용자에게만 남는다 |
-| 재기동으로 끊긴 기능 | 대화 번호 없이 `INTERRUPTED` 로 적어 그 대화는 정리되지 않는다. 예약 작업 발화 도중이면 보관 처리하지 못한 작업이 재기동 뒤 한 번 발화한다. 둘 다 평가 전용 사용자에게만 남는다 |
+| 재기동으로 끊긴 기능 | 대화 번호 없이 `INTERRUPTED` 로 적어 그 대화는 정리되지 않는다. 예약 작업 발화 도중이면 서버가 뜰 때 남은 작업을 보관 처리한다(`DeployCheckCleaner.archiveLeftTasks`). 발화기는 그 뒤에 돌아(`TaskRunRecovery`) 남은 작업이 발화하지 않는다. 보관 처리가 예외로 실패했을 때만 한 번 발화할 수 있고, 고정이 메모리에만 있어 그 발화는 평가 사용자의 기본 단계로 돈다. 둘 다 평가 전용 사용자에게만 남는다 |
 | 서버 재기동 | 「확인 하나는 서버 하나에서 돈다」 대로 `INTERRUPTED` |
+| `SKIPPED` 가 저장된 뒤 이전 버전으로 되돌림 | 이전 버전은 이 상태를 몰라 확인 기록 목록과 그 확인의 조회를 읽지 못할 수 있다. 되돌릴 때는 확인의 모델을 비우고, 이미 저장된 줄은 다시 올린 뒤 읽는다 |
 | 배포 순서 | 마이그레이션(칸과 표)과 코드가 한 PR 이다. 파이프라인 요청은 이 PR 이 배포되고 평가 사용자를 준비한 뒤에 켠다 |
 
 ## 검증 전략
@@ -431,7 +463,7 @@ PR1 의 표를 그대로 쓴다. 새 칸은 없다.
 Hermes 는 `openrouter` 를 모델 카탈로그를 주는 provider 로 이미 지원한다([Hermes 계약](../../../../hermes/docs/contract/runs-api.md) 의 모델 목록 칸). 그래서 Hermes 쪽 변경 없이 평가 profile 에 인증만 넣으면 된다.
 
 - 평가 시작 요청의 `model` 이 있으면 실행기가 문항 대화를 열 때마다 `chat.modelchoice` 의 `EvaluationModelPins` 에 그 대화와 모델을 넣고, 문항을 비운 뒤 뺀다. `ModelTierService` 의 `resolve`, `resolveAutomatic`, `resolveDelegated` 는 고정된 대화면 단계와 범주를 보지 않고 그 모델을 돌려준다. 그래서 사용자 turn, 카드 뒤 자동 turn, 맡긴 실행, 대화 요약이 모두 그 모델로 간다. 숨긴 모델 판정은 그대로 한다.
-- 고정은 메모리에만 둔다. 그룹 단계표와 대화의 단계 칸은 바꾸지 않아 사람의 대화와 함께 도는 배포 뒤 확인은 영향을 받지 않는다. 재기동하면 평가가 `INTERRUPTED` 로 끝나 그 대화로 다시 보내지 않으므로 잃어도 된다.
+- 고정은 메모리에만 둔다. 그룹 단계표와 대화의 단계 칸은 바꾸지 않아 사람의 대화와 함께 도는 배포 뒤 확인은 영향을 받지 않는다. 배포 뒤 확인도 관리자가 모델을 정했으면 자기 대화를 같은 방법으로 고정한다("배포 뒤 확인의 모델"). 재기동하면 평가가 `INTERRUPTED` 로 끝나 그 대화로 다시 보내지 않으므로 잃어도 된다.
 - 문항을 마칠 때 문항이 처음 쓴 대화의 첫 실행(보내기가 받은 `started` 사건의 실행 번호)에서 첫 표시, 첫 글자, 완료 시간을 읽어 `timing` 에 적는다. 이 절이 "문항의 응답 시간" 이다. 대화를 지우기 전후와 상관없이 실행 줄에서 읽는다. 판정까지 가지 못한 문항도 관측한 값만 남기고, 완료는 성공했고 맡긴 결과가 모두 전해졌을 때만 있다. 실행 전에 거절된 문항은 비어 있다. 평가 전용 사용자의 실행은 응답 시간 범위가 `EVAL` 이라 관리자 응답 시간 묶음에 들지 않는다. 같은 묶음의 평가끼리 비교는 `GET /api/v1/admin/quality/eval-bundles/{bundleId}/response-times` 가 평가 한 번당 한 줄(평가 시각, 단계 또는 고정 모델, 세 지표 중앙값, 시간이 있는 문항 수)로 낸다. 시간 기록을 남기기 전의 평가는 나오지 않는다([응답 시간 추이 설계](../response-time-trends/design.md) 의 "품질 평가").
 - 문항을 마칠 때 문항의 모든 대화(앞 대화 포함)의 루트와 자손 실행을 세어 `usage` 에 적는다. 실행 수, 끝난 도구 사건 수, 입력과 출력 토큰, 금액(실제 청구액, 없으면 환산액), 실제로 돈 provider 와 모델과 강도(실행 줄의 값, 곧 Hermes 가 알려 준 실제 경로), 실패한 실행의 오류 코드다. 단계로 돈 평가도 같은 칸을 적어 기준 모델의 실제 경로를 남긴다. 답 중 글 판단은 대화 없이 정한 판단 단계로 돌아 고정한 모델과 상관이 없으므로 토큰과 금액에는 더하되 실제로 돈 모델에는 넣지 않는다. 판단은 `INTENT_JUDGED` 사건이 있는 실행으로 가리고, 에이전트 번호가 없는 이전 판단 줄도 뺀다.
 - 규칙 판정에서 미달이어도 판정한 대화의 마지막 루트 실행이 실패했으면 그 문항은 `FAILED`, 까닭 `RUN_FAILED` 이고 판정까지 가지 못한 문항으로 센다. 실행이 실패해도 보내기는 끝난 것으로 돌아와 규칙 판정까지 가므로, 무료 한도나 제공업체 장애가 품질 미달로 섞이지 않게 한다.
@@ -500,6 +532,8 @@ Hermes 는 `openrouter` 를 모델 카탈로그를 주는 provider 로 이미 �
 | DECISION12 | 출처 링크를 여는 곳 | Control Plane 이 공개 IP 에 고정한 연결로만 연다. 그림 받기 두 곳의 공개 주소 읽기를 `shared` 로 꺼내 함께 쓴다 | 작성자 | 실행기가 Control Plane 안이라 서버가 열어야 한다. 모델이 쓴 주소를 서버가 열면 내부 주소로 갈 수 있어, 이미 검증한 판정과 IP 고정 연결을 다시 쓴다 |
 | DECISION13 | 코디네이터가 평가를 부르는 길 | 관리자 토큰으로 관리자 API 를 부르는 `scripts/dev/run-eval.ts`(`scripts/README.md` 의 폴더 규칙) | 작성자 | 기존 관리자 토큰 경계(DECISION4)를 그대로 쓰고, 기능 완료 증거에 붙일 결과를 한 명령으로 낸다 |
 | DECISION14 | 평가 환경 오류를 아는 방법 | Control Plane 이 profile 마다 받은 `/mcp` 요청 시각을 메모리에 두고, 통과하지 못한 기능과 문항의 시작이나 끝에서 10분 안의 요청이 없었으면 환경 오류로 본다. Control Plane 이 뜬 뒤 4분 안이면 끝의 판정은 4분까지 요청을 기다린다 | 작성자 | Hermes 의 MCP 연결 상태를 읽는 공개 API 가 없다. keepalive 와 재연결이 늘 `/mcp` 로 오므로 추가 호출 없이 판단한다. 실행 사건에 Control Plane 도구가 없는 것으로 보면 모델이 도구를 고르지 않은 품질 실패와 구분하지 못한다. 시작 전 점검 문항은 모델 호출을 더 쓴다. 공유 gateway 가 profile 의 MCP 서버에 실행 전부터 연결하므로 문항 시작의 확인도 쓸 수 있다 |
+| DECISION15 | 배포 뒤 확인의 모델을 두는 곳 | 그룹 설정 한 줄에 범주와 단계만 두고, 확인을 시작할 때 모델로 바꿔 대화마다 고정한다. 고정한 모델과 실제로 돈 모델은 `result_json` 의 기능마다 적는다 | 코디네이터 2026-12-23 | 모델 이름을 코드나 배포 설정에 두면 모델을 올릴 때마다 배포해야 한다. 평가 사용자의 기본 범주를 바꾸는 길은 토큰이 없을 때 공용으로 넘어가고, 묶음 평가의 모델까지 바꾼다 |
+| DECISION16 | Claude 로 도는 확인의 그림 문항 | 보내지 않고 건너뜀으로 적는다. 통과로 세지 않는다 | 코디네이터 2026-12-23 | 그림은 늘 ChatGPT 구독의 한도로 만든다. 보내면 아끼려던 한도를 매일 쓰고, 그 한도가 찬 날은 다른 기능이 멀쩡해도 확인이 실패한다 |
 
 ## 결정 기록 연결
 
