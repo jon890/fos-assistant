@@ -117,7 +117,12 @@ export type TaskCard = {
 };
 
 /** 결과 전달 묶음의 번호와 상태다. 서버의 `DeliveryRef` 와 같은 모양이다. 다시 전달 단추가 쓴다 */
-export type DeliveryRef = { deliveryId: number; status: string };
+export type DeliveryRef = {
+  deliveryId: number;
+  status: string;
+  /** 대화 끝 묶음(`failedDeliveries`)에서 단추를 그릴 메시지 번호다. 없으면 대화 끝이다 */
+  afterMessageId?: number | null;
+};
 
 export type TaskCards = {
   cards: TaskCard[];
@@ -330,9 +335,14 @@ export function safeFailedDeliveries(value: unknown): DeliveryRef[] {
 
 function safeDeliveryRef(value: unknown): DeliveryRef | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const { deliveryId, status } = value as Record<string, unknown>;
+  const { deliveryId, status, afterMessageId } = value as Record<
+    string,
+    unknown
+  >;
   if (typeof deliveryId !== "number" || typeof status !== "string") return null;
-  return { deliveryId, status };
+  return typeof afterMessageId === "number"
+    ? { deliveryId, status, afterMessageId }
+    : { deliveryId, status };
 }
 
 /** 카드 하나를 계약대로 읽는다. 모양이 틀리면 null 이다. 계획 시작 라우트가 답의 카드를 읽을 때도 쓴다 */

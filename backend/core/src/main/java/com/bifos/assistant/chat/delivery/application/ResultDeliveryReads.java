@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.delivery.application;
 
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryState;
+import com.bifos.assistant.chat.delivery.application.dto.UnattachedDelivery;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
@@ -51,7 +52,7 @@ public class ResultDeliveryReads {
      * 저장되지 않아 이리로 온다. 카드 응답이 대화 끝에 다시 전달 단추로 그린다. 번호순이고 일 묶음은 뺀다.
      */
     @Transactional(readOnly = true)
-    public List<DeliveryState> unattachedRetryable(Long conversationId) {
+    public List<UnattachedDelivery> unattachedRetryable(Long conversationId) {
         List<ResultDelivery> found = deliveries
             .findByConversationIdAndStatusInAndLastAttemptNoticeMessageIdIsNullOrderByIdAsc(
                 conversationId, List.of(DeliveryStatus.FAILED, DeliveryStatus.STOPPED))
@@ -62,10 +63,10 @@ public class ResultDeliveryReads {
         Set<Long> answered = executionIds.isEmpty()
             ? Set.of()
             : new HashSet<>(messages.findAssistantExecutionIdsAmong(conversationId, executionIds));
-        List<DeliveryState> unattached = new ArrayList<>();
+        List<UnattachedDelivery> unattached = new ArrayList<>();
         found.stream()
             .filter(delivery -> delivery.lastAttemptExecutionId() == null || !answered.contains(delivery.lastAttemptExecutionId()))
-            .forEach(delivery -> unattached.add(new DeliveryState(delivery.id(), delivery.status())));
+            .forEach(delivery -> unattached.add(new UnattachedDelivery(delivery.id(), delivery.status(), delivery.updatedAt())));
         return unattached;
     }
 

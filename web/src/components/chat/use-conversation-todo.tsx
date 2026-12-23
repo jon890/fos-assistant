@@ -45,7 +45,11 @@ import { useRoomFollowUps } from "./use-room-follow-ups";
 import { useFollowUpConfirms } from "./use-follow-up-confirms";
 import { withResultRoots } from "./result-todos";
 import { lineOfferSets, useProductOffers } from "./use-product-offers";
-import { answerTaskSlots, failedDeliveryRows } from "./todo-task-slots";
+import {
+  answerTaskSlots,
+  failedDeliveryPlaces,
+  failedDeliveryRows,
+} from "./todo-task-slots";
 import {
   drawnLooseCards,
   movedTaskPlaces,
@@ -195,6 +199,15 @@ export function useConversationTodo({
     [tasks.cards, turns, selectedVersions, sending, liveExecutionId],
   );
   const freshMoves = useFreshMoves(moves.moved, tasks.ready);
+  // 답 없이 실패한 결과 전달은 실패한 때의 마지막 메시지 아래에 둔다. 그 메시지가 화면에 없으면 대화 끝이다.
+  const failed = useMemo(
+    () =>
+      failedDeliveryPlaces(
+        tasks.failedDeliveries,
+        visibleTurns(turns, selectedVersions).visible,
+      ),
+    [tasks.failedDeliveries, turns, selectedVersions],
+  );
   const flowTasks = useMemo(
     () => [
       ...places.flow,
@@ -436,7 +449,14 @@ export function useConversationTodo({
         .join(","),
       renderMovedTasks: (messageId: number | string) =>
         typeof messageId === "number"
-          ? (moves.byMessage.get(messageId) ?? []).map(movedView)
+          ? [
+              ...failedDeliveryRows(
+                failed.byMessage.get(messageId) ?? [],
+                onRetryDelivery,
+                deliveryRetrying,
+              ),
+              ...(moves.byMessage.get(messageId) ?? []).map(movedView),
+            ]
           : [],
       // 답 안에는 요청 카드 하나를 그린다. 로그인과 넘기기 카드는 그림 대신, 이어 간 답의 카드는 처음 요청 카드 자리에 보인다(chat-service-connection spec DECISION98).
       renderLogins: (executionId: number | null | undefined) =>
@@ -458,11 +478,7 @@ export function useConversationTodo({
         ...drawnLooseCards(places.loose)
           .filter((card) => !moves.moved.has(card))
           .map(taskView),
-        ...failedDeliveryRows(
-          tasks.failedDeliveries,
-          onRetryDelivery,
-          deliveryRetrying,
-        ),
+        ...failedDeliveryRows(failed.tail, onRetryDelivery, deliveryRetrying),
         ...followUps.loose,
         ...confirms.loose,
         ...offers.loose,
@@ -476,7 +492,7 @@ export function useConversationTodo({
           />
         ) : null,
       ],
-      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}`).join(",")}|${deliveryRetrying}|${followUps.version}|${confirms.version}|${changes.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}:${delivery.afterMessageId ?? ""}`).join(",")}|${deliveryRetrying}|${followUps.version}|${confirms.version}|${changes.version}|${handoffs.loginVersion}|${handoffs.othersVersion}|${browserCards.version}|${approvals.version}|${offers.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
     },
     progress,
     /** 입력창 위 진행 띠다. 화면 밖 진행 중이거나 확인 필요인 일 카드를 한 줄로 알린다(work-in-view spec REQ4, REQ5) */
