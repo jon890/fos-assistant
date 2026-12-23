@@ -1,5 +1,8 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.context.application.UnattendedInstructions;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.context.application.UserProfileInstructions;
 import java.util.Optional;
@@ -231,7 +234,7 @@ class AgentRunnerConnectorContextTest {
     @Test
     @DisplayName("살펴보기 트리의 자식은 질문 없이 Memory 를 읽고 기억을 남기는 지침은 받지 않는다")
     void excludesRememberInstructionsFromProactiveChild() {
-        when(proactiveChecks.existsByRootExecutionId(10L)).thenReturn(true);
+        when(proactiveChecks.findByRootExecutionId(10L)).thenReturn(Optional.of(check(CheckTrigger.SCHEDULED)));
 
         runner.run(
             user,
@@ -250,10 +253,60 @@ class AgentRunnerConnectorContextTest {
             null);
 
         assertThat(submitted().instructions())
-            .contains("GFM", MEMORY)
+            .contains("GFM", MEMORY, UnattendedInstructions.SECTION)
             .doesNotContain("memory_remember", "# 최신 정보와 출처", "오늘은 ");
         verify(contextAssembler).assemble(eq(user), any(), isNull(), anyBoolean());
         verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.PROACTIVE));
+    }
+
+
+    @Test
+    @DisplayName("사용자가 단추로 연 살펴보기가 맡긴 하위 실행은 보기만 하는 기준을 받지 않는다")
+    void leavesChildOfManualCheckUnchanged() {
+        when(proactiveChecks.findByRootExecutionId(10L)).thenReturn(Optional.of(check(CheckTrigger.MANUAL)));
+        when(executionRepository.countUnattendedIn(List.of(10L))).thenReturn(1L);
+
+        runChildOf(10L, false);
+
+        assertThat(submitted().instructions()).doesNotContain(UnattendedInstructions.SECTION);
+    }
+
+
+    @Test
+    @DisplayName("예약 작업이 스킬 명령으로 바로 맡긴 실행은 루트가 없어도 보기만 하는 기준을 받는다")
+    void tellsScheduledSkillRunToOnlyView() {
+        runChildOf(null, true);
+
+        assertThat(submitted().instructions()).contains(UnattendedInstructions.SECTION);
+    }
+
+
+    private static ProactiveCheck check(CheckTrigger trigger) {
+        return ProactiveCheck.started(1L, 2L, 3L, trigger, true, Instant.now());
+    }
+
+
+    private void runChildOf(Long rootId, boolean unattended) {
+        runner.run(
+            user,
+            Conversation.startedBy(user.id(), "대화", 2L, Instant.now()),
+            agent(),
+            "일",
+            rootId,
+            rootId,
+            RunSession.fresh(),
+            execution -> {
+            },
+            (execution, runId) -> {
+            },
+            () -> false,
+            null,
+            null,
+            null,
+            unattended,
+            false,
+            null,
+            unattended);
     }
 
 
@@ -279,7 +332,7 @@ class AgentRunnerConnectorContextTest {
             null);
 
         assertThat(submitted().instructions())
-            .contains("GFM", "memory_remember")
+            .contains("GFM", "memory_remember", UnattendedInstructions.SECTION)
             .doesNotContain("# 최신 정보와 출처", "오늘은 ");
         verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.SCHEDULED));
     }
@@ -304,7 +357,7 @@ class AgentRunnerConnectorContextTest {
             null,
             null);
 
-        assertThat(submitted().instructions()).contains("# 최신 정보와 출처", "memory_remember").endsWith("\n\n" + DATE_LINE);
+        assertThat(submitted().instructions()).contains("# 최신 정보와 출처", "memory_remember").doesNotContain(UnattendedInstructions.SECTION).endsWith("\n\n" + DATE_LINE);
         verify(contextAssembler).withResponseInstructions(any(), any(), eq(InstructionScope.CONVERSATION));
     }
 

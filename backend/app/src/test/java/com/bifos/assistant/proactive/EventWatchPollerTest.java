@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive;
 
+import com.bifos.assistant.context.application.UnattendedInstructions;
 import ch.qos.logback.classic.Level;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.task.application.EventWatchPoller;
@@ -93,7 +94,7 @@ class EventWatchPollerTest extends EventWatchTestSupport {
         assertThat(check.writesAllowed()).as("사건 실행은 읽기 경계다").isFalse();
         HermesRunCommand command = stub().received().getFirst();
         assertThat(command.input()).contains("새 사건", "<external-data>", "m1 · https://notes.example.test/n/m1", "새 메모: 2건");
-        assertThat(command.instructions()).contains("사건 실행 규칙", "승인해야 하는 쓰기와 결제·송금 확정은 하지 않는다");
+        assertThat(command.instructions()).contains("사건 실행 규칙", UnattendedInstructions.SECTION);
         EventWatchState state = state();
         assertThat(state.lastResult()).isEqualTo(EventWatchResult.WOKE);
         assertThat(state.runs()).isEqualTo(1);

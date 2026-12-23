@@ -21,6 +21,7 @@ import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.TurnDate;
+import com.bifos.assistant.context.application.UnattendedInstructions;
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
@@ -28,6 +29,7 @@ import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.orchestration.domain.ChildResult;
+import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -43,6 +45,7 @@ import com.bifos.assistant.usage.execution.application.LostRunRelease;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -150,13 +153,17 @@ public class AgentRunner {
         boolean knownUnattendedWork) {
         Instant requestReceivedAt = clock.instant();
         RunSession runSession = conversation == null ? session : session.inQualityRunOf(conversation.hermesRootSessionId());
-        boolean proactiveTree = rootExecutionId != null && proactiveChecks.existsByRootExecutionId(rootExecutionId);
+        Optional<ProactiveCheck> check = rootExecutionId == null ? Optional.empty() : proactiveChecks.findByRootExecutionId(rootExecutionId);
+        boolean proactiveTree = check.isPresent();
         // 살펴보기 트리 아래의 실행은 질문 없이 조립한다. 살펴보기에 질문 기반 선별을 잇는 것은 단계 4 다(ADR-20261015 / memory-hybrid-selection)
         boolean fromUnattendedWork = knownUnattendedWork || parentExecutionId != null && origins.fromUnattendedWork(parentExecutionId);
         AssembledContext context = contextAssembler.assemble(user, agent.id(), proactiveTree ? null : task, fromUnattendedWork);
         boolean promotedTree = parentExecutionId != null && delegatedAsks.memoryReadOnly(parentExecutionId, rootExecutionId);
         InstructionScope scope = scopeOf(rootExecutionId, proactiveTree || memoryReadOnly || promotedTree);
         context = contextAssembler.withResponseInstructions(context, user, scope);
+        // 사용자가 없을 때 도는 트리는 하위 실행도 바깥 서비스를 보기만 한다. 사용자가 단추로 연 살펴보기의 트리는 받지 않는다
+        boolean viewOnly = check.map(found -> found.trigger().viewOnly()).orElse(unattended || !scope.conversation());
+        context = UnattendedInstructions.appendTo(context, viewOnly);
         ExecutionContextSnapshot snapshot = new ExecutionContextSnapshot(
             context.chars(),
             null,

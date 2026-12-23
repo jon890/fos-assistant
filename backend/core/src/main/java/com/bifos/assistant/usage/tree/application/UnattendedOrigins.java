@@ -3,6 +3,7 @@ package com.bifos.assistant.usage.tree.application;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Collection;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,17 @@ public class UnattendedOrigins {
     /** 그 실행이 사람이 시작하지 않은 일에서 나왔는가. 번호가 없거나 줄이 없으면 참이다. */
     public boolean fromUnattendedWork(Long executionId) {
         return executionId == null || executions.findById(executionId).map(this::judge).orElse(true);
+    }
+
+
+    /**
+     * 그 실행의 트리 루트가 사람이 없는 실행(예약 작업, 먼저 살펴보기)으로 적혔는가. 로그인 뒤 이어 가는 turn 이 바깥 서비스를 보기만 할지 정할 때 쓴다. 줄을 찾지 못하면
+     * 사람과의 대화로 본다. 참으로 보면 사용자가 대화에서 시킨 쓰기까지 하지 않게 된다.
+     */
+    public boolean unattendedTree(Long executionId) {
+        return executionId != null && executions.findById(executionId)
+            .filter(execution -> executions.countUnattendedIn(List.of(execution.treeRootId())) > 0)
+            .isPresent();
     }
 
 
