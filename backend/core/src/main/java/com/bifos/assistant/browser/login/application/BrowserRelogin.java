@@ -123,7 +123,7 @@ public class BrowserRelogin {
      */
     public Relogin attemptAtLoginUrl(Long userId, String tab, Long originExecutionId) {
         try {
-            return attemptChecked(userId, tab, originExecutionId, true, true, false);
+            return attemptChecked(userId, tab, originExecutionId, true, true, false, true);
         } catch (RuntimeException ex) {
             log.warn("relogin failed before trying cause={}", FailureCause.trace(ex));
             return Relogin.skipped("");
@@ -150,7 +150,18 @@ public class BrowserRelogin {
      */
     public Relogin attempt(Long userId, String tab, Long originExecutionId, boolean inRun) {
         try {
-            return attemptChecked(userId, tab, originExecutionId, inRun, false, false);
+            return attemptChecked(userId, tab, originExecutionId, inRun, false, false, false);
+        } catch (RuntimeException ex) {
+            log.warn("relogin failed before trying cause={}", FailureCause.trace(ex));
+            return Relogin.skipped("");
+        }
+    }
+
+
+    /** 비서가 현재 화면에서 로그인이 필요하다고 확인한 뒤 저장 로그인을 시도한다. */
+    public Relogin attemptRequested(Long userId, String tab, Long originExecutionId) {
+        try {
+            return attemptChecked(userId, tab, originExecutionId, true, false, false, true);
         } catch (RuntimeException ex) {
             log.warn("relogin failed before trying cause={}", FailureCause.trace(ex));
             return Relogin.skipped("");
@@ -161,11 +172,11 @@ public class BrowserRelogin {
     /**
      * 사람이 기다리지 않는 실행(아침 브리핑)이 그 탭의 로그인을 다시 한다(docs/features/proactive/briefing-personalization/design.md 의 「로그인 줄과 이어
      * 하기」). {@link #attempt} 와 같되, 그 사이트 줄의 가장 최근 다시 로그인이 사람이 할 단계(인증번호, 앱 승인)에서 멈췄으면 해 보지 않는다. 받을 사람이 없는
-     * 인증 요청을 날마다 보내지 않으려는 것이다. 던지지 않는다.
+     * 인증 요청을 날마다 보내지 않으려는 것이다. 비서가 로그인이 필요하다고 본 뒤에만 부르므로 그 맥락으로 판단한다. 던지지 않는다.
      */
     public Relogin attemptUnattended(Long userId, String tab, Long originExecutionId) {
         try {
-            return attemptChecked(userId, tab, originExecutionId, true, false, true);
+            return attemptChecked(userId, tab, originExecutionId, true, false, true, true);
         } catch (RuntimeException ex) {
             log.warn("relogin failed before trying cause={}", FailureCause.trace(ex));
             return Relogin.skipped("");
@@ -173,7 +184,8 @@ public class BrowserRelogin {
     }
 
 
-    private Relogin attemptChecked(Long userId, String tab, Long originExecutionId, boolean inRun, boolean atLoginUrl, boolean unattended) {
+    private Relogin attemptChecked(Long userId, String tab, Long originExecutionId, boolean inRun, boolean atLoginUrl, boolean unattended,
+        boolean loginRequested) {
         // 사람이 가져갔을 때만 건너뛴다. 넘기기 카드의 사람 차지는 보지 않는다. 다시 로그인은 차례를 쥔 일만 부르고, 그동안 열린 카드는 그 일이 띄운 로그인
         // 카드뿐이다(승인한 주문서 채우기가 로그인 카드를 적은 뒤 저장 로그인으로 다시 해 본다). 다른 일의 카드가 열려 있으면 차례 줄이 차례를 주지 않는다
         if (!savedLogins.available() || owners.taken(userId)) {
@@ -202,7 +214,7 @@ public class BrowserRelogin {
         try {
             // 자리를 잡기 전에 읽은 줄은 그사이 다른 실행의 시도로 바뀌었을 수 있다. 자리를 잡은 뒤 다시 읽어 상한과 상태를 판정한다(rule-68)
             result = unattended && savedLogins.lastNeededHuman(userId, site) ? Relogin.skipped(site)
-                : seated(userId, tab, originExecutionId, inRun, form, site, atLoginUrl);
+                : seated(userId, tab, originExecutionId, inRun, form, site, atLoginUrl, loginRequested);
             return result;
         } finally {
             mine.complete(result);
@@ -211,7 +223,7 @@ public class BrowserRelogin {
     }
 
 
-    private Relogin seated(Long userId, String tab, Long origin, boolean inRun, LoginForm form, String site, boolean atLoginUrl) {
+    private Relogin seated(Long userId, String tab, Long origin, boolean inRun, LoginForm form, String site, boolean atLoginUrl, boolean loginRequested) {
         Instant now = clock.instant();
         origins.values().removeIf(at -> at.isBefore(now.minus(ORIGIN_MEMORY)));
         unsavedTries.values().forEach(times -> times.removeIf(at -> at.isBefore(now.minus(ORIGIN_MEMORY))));
@@ -242,6 +254,7 @@ public class BrowserRelogin {
         base.judgeOrigin = origin;
         base.originExecutionId = origin;
         base.child = inRun;
+        base.loginRequested = atLoginUrl || loginRequested;
         // 방식 안의 단계 사이(아이디를 넣고 다음 화면을 보는 동안)에 사람이 가져가면 다음 입력과 제출을 멈춘다
         base.taken = () -> owners.taken(userId);
         base.progress = driver.progress(userId, form.host(), Optional.empty(), 0, Set.of());
@@ -353,6 +366,7 @@ public class BrowserRelogin {
         entry.judgeOrigin = base.judgeOrigin;
         entry.originExecutionId = base.originExecutionId;
         entry.child = base.child;
+        entry.loginRequested = base.loginRequested;
         entry.taken = base.taken;
         entry.progress = base.progress;
         entry.remembered = base.remembered;

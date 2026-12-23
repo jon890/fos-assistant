@@ -227,7 +227,7 @@ public class LoginApprovals {
             // 계정 항목과 동의 단추는 누르면 화면이 넘어간다. 넘어가기 전의 같은 화면을 다시 판단한 카드를 열지 않게 누른 자리를 적는다
             entry.humanPressed = new LoginEntry.Pressed(tab.tab(), origin, pick.element().n(), pick.element().label(), System.nanoTime());
         }
-        if (!pick.account().isEmpty() && entry.provider != null) {
+        if (!pick.account().isEmpty() && entry.provider != null && entry.provider.returned == null) {
             // 사람이 고른 계정 항목이다. 로그인이 끝나면 방식과 함께 이 계정을 기억한다(설계 「PR9 동의와 계정 고르기」)
             picks.chosen(entry, pick.account());
         }

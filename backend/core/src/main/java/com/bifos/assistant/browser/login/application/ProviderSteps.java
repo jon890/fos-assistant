@@ -121,8 +121,15 @@ public class ProviderSteps {
             return notEnded(given);
         }
         entry.provider.filled = true;
+        // 낸 값이 바로 원래 사이트로 돌려보내면 따라가는 중에 진행 기록이 새로 잡힌다. 그 전에 제출한 진행을 남겨야 이 흐름의 제출로 센다
+        if (given.submitted()) {
+            entry.progress = given.progress();
+        }
+        boolean wasBack = entry.provider.returned != null;
         Judged after = track(entry, running.get().browser().id(), deadline(timing.limit().multipliedBy(TRACK_LIMITS)), false);
-        return new Judged(after.step(), after.form(), given.progress(), given.submitted());
+        // 이번에 원래 사이트로 돌아왔으면 제공자의 제출 진행을 사이트 화면에 옮기지 않는다
+        boolean returnedNow = !wasBack && entry.provider != null && entry.provider.returned != null;
+        return new Judged(after.step(), after.form(), returnedNow ? entry.progress : given.progress(), given.submitted());
     }
 
 
@@ -277,7 +284,7 @@ public class ProviderSteps {
                 // 계정 단계 없이 사이트 도메인에 남은 팝업이다. 간편 로그인이 아니라 그 탭의 일반 로그인으로 본다
                 sameSite(entry, tab);
             }
-            if (seen(entry, tab.tab(), shown.get())) {
+            if (seen(entry, tab.tab(), shown.get(), driver)) {
                 continue;
             }
             if (awaitsPressed(entry, tab, shown.get(), status, pressedSince)) {
@@ -338,7 +345,7 @@ public class ProviderSteps {
      * 도메인이고({@link LoginSites#serviceSite}), 돌아온 탭이 그 서비스 안의 다른 호스트로 옮겨 가면 줄과 호스트를 따라 바꾼다. 판단이 계정 사이트
      * 주소의 화면을 원래 사이트라고 잘못 답하면 돌아온 것으로 보지 않는다. 그 밖의 주소면 줄은 원래 사이트로 남아 값 넣기의 경계가 다른 사이트로 거절한다.
      */
-    static boolean seen(LoginEntry entry, String tab, JudgeSlot.Result result) {
+    static boolean seen(LoginEntry entry, String tab, JudgeSlot.Result result, BrowserLoginDriver driver) {
         ProviderStage stage = entry.provider;
         LoginJudgment judgment = result.judgment();
         if (stage == null || stage.sameSite || judgment == null) {
@@ -368,9 +375,18 @@ public class ProviderSteps {
             entry.refreshWatch.run();
         }
         if (first) {
+            if (driver != null) {
+                entry.providerReturned(stage.returned, driver.progress(entry.userId, stage.returned.loginHost(), Optional.empty(), 0, Set.of()));
+            }
             log.info("provider login returned to site site={} row={}", entry.site, stage.returnedSite);
         }
         return first;
+    }
+
+
+    /** 판단 흐름의 단위 검사가 복귀 탭만 확인할 때 쓰는 호출이다. */
+    static boolean seen(LoginEntry entry, String tab, JudgeSlot.Result result) {
+        return seen(entry, tab, result, null);
     }
 
 
