@@ -91,7 +91,7 @@ test("rootless 에서는 호스트 계정이 0 번이라 모두 0 번으로 돌�
 });
 
 test("rootless 인데 unix 소켓이 아니면 시스템 Docker 의 소켓으로 대신하지 않고 멈춘다", () => {
-  for (const endpoint of ["", "tcp://127.0.0.1:2375"])
+  for (const endpoint of ["", "tcp://docker.example"])
     assert.throws(
       () => dockerHost("rootless", { uid: 1001, gid: 1001 }, endpoint),
       /소켓 자리/,

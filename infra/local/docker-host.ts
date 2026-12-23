@@ -19,7 +19,7 @@ export class DockerHostError extends Error {}
 
 export type DockerHost = {
   kind: HostKind;
-  /** Hermes 가 도는 번호다. `docker exec` 와 소켓 청소도 이 번호로 한다. */
+  /** Hermes 가 도는 번호다. 떠 있는 컨테이너에 넣는 명령과 소켓 청소도 이 번호로 한다. */
   hermes: Ids;
   /** Control Plane 이 도는 번호다. */
   backend: Ids;
