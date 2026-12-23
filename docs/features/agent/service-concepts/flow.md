@@ -73,10 +73,10 @@ flowchart TD
 
 ## 평가 세트
 
-에이전트가 개념을 알아듣는지 운영 Control Plane, Hermes, 실제 모델을 거쳐 돌려 본다. 문항은 평가 묶음 "서비스 개념"(`backend/core/src/main/resources/quality/bundles/service-concepts.json`)이고, Control Plane 의 평가 실행기가 평가 전용 사용자로 돌려 규칙으로 판정한다(`EvalJudge`). 실행기와 묶음 형식은 [`agent-quality/design.md`](../../admin/agent-quality/design.md) 의 "PR2a: 평가 사용자로 묶음 문항 돌리기" 가 갖는다.
+에이전트가 개념을 알아듣는지 운영 Control Plane, Hermes, 실제 모델을 거쳐 돌려 본다. 문항은 평가 묶음 "서비스 개념"(`backend/core/src/main/resources/quality/bundles/service-concepts.json`)이고, Control Plane 의 평가 실행기가 평가 전용 사용자로 돌려 규칙으로 판정한다(`quality.expect` 의 기대 항목). 실행기와 묶음 형식은 [`agent-quality/design.md`](../../admin/agent-quality/design.md) 의 "PR2a: 평가 사용자로 묶음 문항 돌리기" 가 갖는다.
 지침이나 도구 설명을 고치는 PR 은 머지 전에 바뀌기 전 운영으로 기준선을, 배포 뒤 다시 돌린 결과를 남긴다(스펙 DECISION33). 돌리는 길은 관리자 "품질" 화면의 "지금 돌리기" 나 `scripts/dev/run-eval.ts --bundle service-concepts` 다.
 
-문항마다 개념(`tag`), 보낼 차례(`turns`), 기대(`links`, `linkPrefixes`, `noLinkPrefixes`, `tools`, `noTools`, `includes`, `absent`, `instructionIncludes`)를 적는다. 판정은 네트워크를 쓰지 않는 순수 함수이고 `EvalJudgeTest` 가 검사한다.
+문항마다 개념(`tag`), 보낼 차례(`turns`), 기대(`links`, `linkPrefixes`, `noLinkPrefixes`, `tools`, `noTools`, `includes`, `absent`, `instructionIncludes`)를 적는다. 판정은 네트워크를 쓰지 않는 순수 함수이고 기대 항목별 테스트가 검사한다.
 운영에 따라 달라지는 값(위임 대상 에이전트의 code와 이름, 연결하지 않은 플러그인 id와 이름)은 문항에 자리(`{otherAgentCode}` 등)로 두고 실행기가 평가 사용자 기준으로 채운다. 값이 없으면 그 문항은 건너뛴다.
 묶음은 돌린 문항의 85% 이상(올림)이 통과하고 판정까지 가지 못한 문항이 없으면 통과다. 개념마다 문항 수와 꼭 있어야 할 문항은 `test/repo/quality-bundles.test.ts` 가 본다.
 
