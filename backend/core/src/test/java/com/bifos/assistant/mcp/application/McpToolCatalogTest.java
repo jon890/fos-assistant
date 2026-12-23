@@ -220,7 +220,8 @@ class McpToolCatalogTest {
         when(properties.current()).thenReturn(settings(20), on);
         var catalog = catalog(properties);
         var nameWords = Pattern.compile("[a-z][a-z0-9]*(_[a-z0-9]+)+");
-        var englishLead = Pattern.compile("([A-Za-z0-9 ,'()/-]+)\\.(\\s|$)");
+        // 밑줄은 confirms_payment 처럼 필수 인자의 이름을 그대로 적을 때 쓴다
+        var englishLead = Pattern.compile("([A-Za-z0-9_ ,'()/-]+)\\.(\\s|$)");
         var word = Pattern.compile("[A-Za-z]{3,}");
 
         var names = new HashSet<Object>();

@@ -188,7 +188,7 @@ export const tools: readonly AgentTool[] = [
   },
   {
     name: "browser_page_act",
-    lead: "Act on a browser page with a batch of click, type, and select steps.",
+    lead: "Act on a browser page (steps lists the click, type, and select actions).",
     description:
       "browser_page_read 의 elements 의 ref 로, 그 화면에서 할 누르기(click), 글자 넣기(type), 고르기 칸의 선택지 고르기(select, option 에 " +
       "options 의 이름 하나)를 차례대로 묶어 바로 실행한다. 비밀번호·인증·카드 칸에는 넣지 않는다. " +
