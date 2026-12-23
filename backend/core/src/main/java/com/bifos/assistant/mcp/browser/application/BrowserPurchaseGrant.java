@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.browser.application;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.application.DelegationOutput;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.mcp.application.McpBrowserActPlan;
@@ -29,6 +30,7 @@ import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.browser.application.dto.ObservedClick;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseGrantDecision;
 import com.bifos.assistant.mcp.browser.application.dto.PaymentHandoffAccess;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -41,6 +43,7 @@ import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants.Bound;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -58,6 +61,7 @@ public class BrowserPurchaseGrant {
     private final McpBrowserTabDefinitions resources;
     private final DelegationOutput outputs;
     private final PurchaseSubmissions submissions;
+    private final BrowserToolSites toolSites;
     private final Map<Long, Observation> reads = new LinkedHashMap<>();
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
     /** 구매로 등록한 일이 쓰던 탭과 마지막 사이트다. 그 일이 끝난 뒤 다른 답이 같은 화면을 만나도 구매와 이어 본다. */
@@ -320,17 +324,30 @@ public class BrowserPurchaseGrant {
         var screen = view.seen();
         var read = screen.read();
         var grant = bound(caller, screen, false).orElse(null);
-        var refs = steps.stream().map(PageStep::ref).toList();
-        if (grant == null || !observed(caller, grant) || stale(caller, screen, refs) || read.authenticationRequired()
-            || steps.isEmpty() || refs.stream().anyMatch(ref -> read.element(ref).filter(PageRead::delegatable).isEmpty())) {
+        if (grant == null || !observed(caller, grant)) {
+            return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
+        }
+        var current = observedSteps(caller, screen, steps);
+        var refs = current.stream().map(PageStep::ref).toList();
+        if (read.authenticationRequired()
+            || current.isEmpty() || refs.stream().anyMatch(ref -> read.element(ref).filter(PageRead::delegatable).isEmpty())) {
             return new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed"));
         }
         preparation.moving(caller.originExecution(), grant);
-        var result = acts.assigned(caller.user().id(), view, read.screen(refs), steps, log, grant.since());
+        var result = acts.assigned(caller.user().id(), view, read.screen(refs), current, log, grant.since());
         String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
         preparation.moved(caller.originExecution(), grant, next);
         var outcome = outcome(caller, result).orElseThrow();
         return new PurchaseActOutcome(outcome.refused(), outcome.body(), result.done() > 0 && result.status() != PageActStatus.TAKEN_OVER ? next : null);
+    }
+
+
+    /** 준비 단계의 단일 누르기는 같은 단추를 지금 번호로 옮기고, 그 밖의 단계는 읽은 때 그대로여야 한다. 맞지 않으면 비어 있다. */
+    private List<PageStep> observedSteps(McpCaller caller, ScreenRead screen, List<PageStep> steps) {
+        if (steps.size() == 1 && steps.getFirst().action() == PageStep.Action.CLICK) {
+            return clickRef(caller, screen, steps.getFirst().ref()).map(click -> List.of(PageStep.click(click.ref()))).orElse(List.of());
+        }
+        return stale(caller, screen, steps.stream().map(PageStep::ref).toList()) ? List.of() : steps;
     }
 
 
@@ -403,17 +420,34 @@ public class BrowserPurchaseGrant {
     public synchronized boolean stale(McpCaller caller, ScreenRead screen, List<String> refs) {
         Observation seen = reads.get(caller.executionId());
         String changed = documentChange(caller, screen, seen);
-        if (changed == null && refs.stream().anyMatch(ref -> !unchanged(seen, screen.read(), ref))) {
-            changed = "element";
+        if (changed == null) {
+            changed = refs.stream().filter(ref -> !unchanged(seen, screen.read(), ref)).findFirst()
+                .map(ref -> elementChange(seen, screen.read(), ref)).orElse(null);
         }
         if (changed != null) {
-            log.info("브라우저 화면 비교 거절 executionId={} stage=observation fields={}", caller.executionId(), changed);
+            refused(caller, "observation", changed);
         }
         return changed != null;
     }
 
 
-    /** 읽은 기록의 일반 단일 클릭을 현재 화면의 번호로 옮긴다. 주문서와 결제 경로에서는 엄격한 대조를 쓴다. */
+    /** 어느 대조에서 걸렸는지 정해 둔 이름만 서버 로그와 실행 기록에 남긴다. 화면 글과 값, 주소는 남기지 않는다. */
+    private void refused(McpCaller caller, String stage, String fields) {
+        log.info("브라우저 화면 비교 거절 executionId={} stage={} fields={}", caller.executionId(), stage, fields);
+        toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), stage + ":" + fields);
+    }
+
+
+    /** 이 실행이 마지막 선택으로 맡은 구매 화면을 읽었는가. 이 탭의 준비 단계는 일반 화면처럼 같은 단추를 다시 찾는다. */
+    public boolean choiceTab(McpCaller caller) {
+        return usesChoice(caller) && boundTab(caller);
+    }
+
+
+    /**
+     * 읽은 기록의 단일 클릭을 현재 화면의 번호로 옮긴다. 결제와 인증 화면에서는 엄격한 대조를 쓴다. 맡긴 구매 화면과 링크는 식별 근거(click_key)가 없어,
+     * 읽은 때와 지금 모두 하나뿐인 이름으로 찾는다. 결제 제출({@link #submit})은 이 길을 쓰지 않고 읽은 때 그대로인 단추만 누른다.
+     */
     public synchronized Optional<ObservedClick> clickRef(McpCaller caller, ScreenRead screen, String ref) {
         Observation seen = reads.get(caller.executionId());
         String changed = documentChange(caller, screen, seen);
@@ -421,11 +455,24 @@ public class BrowserPurchaseGrant {
             PageRead read = screen.read();
             boolean exact = unchanged(seen, read, ref);
             ObservedElement target = seen.elements().get(ref);
-            if (target == null || target.clickKey() == null || seen.bound() != null || read.paymentScreen() || read.authenticationRequired()) {
+            boolean guarded = target == null || read.paymentScreen() || read.authenticationRequired();
+            if (!guarded && (seen.bound() != null || target.link())) {
+                var same = read.elements().stream().filter(row -> target.shown().equals(ObservedElement.shownOf(row.get("kind"), row.get("label")))).toList();
+                long before = seen.elements().values().stream().filter(each -> target.shown().equals(each.shown())).count();
+                // 링크는 목적지까지 같아 같은 이름이 늘어도 그대로 누른다. 단추는 이름이 늘면 어느 쪽인지 알 수 없다
+                if (exact && (target.link() || same.size() <= before)) {
+                    return Optional.of(new ObservedClick(ref, false));
+                }
+                if (before == 1 && same.size() == 1 && target.sameTarget(same.getFirst())) {
+                    String current = same.getFirst().get("ref").toString();
+                    return Optional.of(new ObservedClick(current, !current.equals(ref)));
+                }
+                changed = same.isEmpty() ? "kind,label" : same.size() > 1 || before > 1 ? "name_count" : elementChange(target, same.getFirst());
+            } else if (guarded || target.clickKey() == null) {
                 if (exact) {
                     return Optional.of(new ObservedClick(ref, false));
                 }
-                changed = "element";
+                changed = elementChange(seen, read, ref);
             } else {
                 long namesBefore = seen.elements().values().stream().filter(each -> target.name().equals(each.name())).count();
                 var namesNow = read.elements().stream().filter(row -> target.name().equals(ObservedElement.nameOf(row))).toList();
@@ -441,7 +488,7 @@ public class BrowserPurchaseGrant {
                 changed = namesNow.isEmpty() ? "kind,label" : namesNow.size() > namesBefore ? "name_count" : "click_key";
             }
         }
-        log.info("브라우저 화면 비교 거절 executionId={} stage=click_observation fields={}", caller.executionId(), changed);
+        refused(caller, "click_observation", changed);
         return Optional.empty();
     }
 
@@ -463,14 +510,50 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 읽은 때와 달라진 칸의 이름이다. 번호의 요소가 없으면 어느 쪽에 없는지 알린다. */
+    private static String elementChange(Observation seen, PageRead read, String ref) {
+        ObservedElement saved = seen.elements().get(ref);
+        if (saved == null) {
+            return "unread_ref";
+        }
+        return read.element(ref).map(row -> elementChange(saved, row)).orElse("missing_ref");
+    }
+
+
+    private static String elementChange(ObservedElement saved, Map<String, Object> row) {
+        int[] now = ObservedElement.marksOf(row);
+        String names = IntStream.range(0, now.length).filter(at -> now[at] != saved.marks()[at]).mapToObj(ObservedElement.FIELDS::get)
+            .collect(Collectors.joining(","));
+        return names.isEmpty() ? "element" : names;
+    }
+
+
     private record Observation(Long user, String tab, String document, Bound bound, boolean payment, Map<String, ObservedElement> elements) {
     }
 
     /** 화면에서 읽은 글은 두지 않고 대조에 필요한 해시만 기억한다. */
-    private record ObservedElement(String exact, String name, String clickKey, String shown) {
+    private record ObservedElement(String exact, String name, String clickKey, String shown, boolean link, int[] marks) {
+
+        /** 어느 칸이 달라졌는지 알리는 이름이다. 요소 번호({@code ref})는 찾은 자리라 비교하지 않는다. */
+        private static final List<String> FIELDS = List.of("kind", "label", "href", "toggle", "radio", "checked", "disabled", "readonly", "human_only",
+            "reason", "effect", "delegatable", "free_click", "click_kind", "input_type", "selected", "options", "options_truncated", "expanded");
+        /** 이름이 같아도 이 앞쪽 칸이 다르면 다른 대상이거나 켜짐 상태가 바뀐 것이다. */
+        private static final int TARGET_FIELDS = FIELDS.indexOf("disabled");
+
 
         private static ObservedElement of(Map<String, Object> row) {
-            return new ObservedElement(exactOf(row), nameOf(row), clickKeyOf(row), shownOf(row.get("kind"), row.get("label")));
+            return new ObservedElement(exactOf(row), nameOf(row), clickKeyOf(row), shownOf(row.get("kind"), row.get("label")),
+                "link".equals(row.get("kind")), marksOf(row));
+        }
+
+
+        private static int[] marksOf(Map<String, Object> row) {
+            return FIELDS.stream().mapToInt(field -> Objects.hashCode(row.get(field))).toArray();
+        }
+
+
+        private boolean sameTarget(Map<String, Object> row) {
+            return Arrays.equals(marks, 0, TARGET_FIELDS, marksOf(row), 0, TARGET_FIELDS);
         }
 
 

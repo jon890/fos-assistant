@@ -39,6 +39,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.UnaryOperator;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -49,6 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 모델이 낸 단계를 방금 읽은 화면과 맞춰 본다(docs/features/browser/agent-browser/design.md 의 「PR3 화면 묶음 조작」). 비밀번호·인증 칸에는
  * 글자를 넣지 않고, 사람만 할 단추는 마지막 단계일 때만 받아 그 앞에서 멈출 곳으로 둔다.
  */
+@Slf4j
 @Component
 public class McpBrowserActPlan {
 
@@ -157,6 +159,14 @@ public class McpBrowserActPlan {
     public static Map<String, Object> identityRequired() {
         return McpToolService.jsonFailure(Map.of("status", "identity_handoff_required", "message", "본인 인증 화면은 사용자가 직접 한다."),
             ToolFailureText.alternative("identity_handoff_required", "browser_handoff 에 type 은 identity, tab 은 current 로 주어 사용자에게 넘긴다."));
+    }
+
+
+    /** 결제 화면으로 본 규칙을 서버 로그에 남기고 실행 기록에 적을 코드로 준다. */
+    public static String paymentRule(McpCaller caller, PageRead read) {
+        String rule = read.paymentRule().isEmpty() ? "unknown" : read.paymentRule();
+        log.info("브라우저 결제 화면 판정 executionId={} rule={}", caller.executionId(), rule);
+        return "payment_screen:" + rule;
     }
 
 

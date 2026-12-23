@@ -507,9 +507,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         List<PageStep> steps;
         boolean rebound;
-        if (!handoff && !paymentHandoff && !delegated && order == null && !read.paymentScreen() && !read.authenticationRequired()
+        boolean choiceTab = purchase.choiceTab(caller);
+        if (!handoff && !paymentHandoff && (!delegated || choiceTab) && order == null && !read.paymentScreen() && !read.authenticationRequired()
             && requested.size() == 1 && requested.getFirst().action() == PageStep.Action.CLICK
-            && !purchase.restrictFreeClick(caller, tabId, screen.documentUrl())) {
+            && (choiceTab || !purchase.restrictFreeClick(caller, tabId, screen.documentUrl()))) {
             var click = purchase.clickRef(caller, screen, requested.getFirst().ref());
             if (click.isEmpty()) {
                 return actPlan.readFailure(PageReadStatus.PAGE_CHANGED);
@@ -557,7 +558,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 return McpBrowserActPlan.paymentRequired();
             }
             if (delegated) {
-                var outcome = purchase.delegated(caller, view, steps, actLog);
+                var outcome = purchase.delegated(caller, view, requested, actLog);
                 // 확인 창에서 멈췄으면 읽어도 같은 창에 막힌다. 끝낸 단계 수가 있는 조작의 결과를 그대로 돌려준다
                 if (outcome.nextTab() != null && !McpBrowserActPlan.DIALOG_OPEN.equals(outcome.body().get("status"))) {
                     Map<String, Object> afterFailure = new LinkedHashMap<>();
@@ -724,6 +725,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return null;
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), read.site());
+        if (read.paymentScreen()) {
+            toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.paymentRule(caller, read));
+        }
         taskKnowledgeTrail.visitScreen(caller.executionId(), read.site());
         frame(caller, root, screen.tabId(), read.site());
         return screen;

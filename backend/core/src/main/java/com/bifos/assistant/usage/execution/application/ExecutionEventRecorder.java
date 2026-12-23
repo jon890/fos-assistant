@@ -1,5 +1,6 @@
 package com.bifos.assistant.usage.execution.application;
 
+import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.skill.usage.application.SkillUseRecorder;
@@ -45,6 +46,8 @@ public class ExecutionEventRecorder {
     private final ToolTraceWriter toolTraces;
     /** 브라우저 도구가 받은 조작 목적을 끝 줄에 적는 곳이다. 사건 모양만 보는 단위 테스트처럼 없으면 적지 않는다. */
     private final ToolPurposes purposes;
+    /** 화면 도구를 막은 규칙의 코드를 찾는 곳이다. 사건 모양만 보는 단위 테스트처럼 없으면 적지 않는다. */
+    private final BrowserToolSites browserRules;
 
     /**
      * Hermes 이름에서 우리 이름으로 가는 표다.
@@ -100,6 +103,9 @@ public class ExecutionEventRecorder {
         if (event.blocked() && type == ExecutionEventType.TOOL_COMPLETED) {
             // 막힘 표시와 까닭 요약은 도구 기록 장부를 거치지 않고 사건에서 바로 남긴다. 뒤에 오는 plugin 기록은 이 두 칸을 덮지 않는다.
             built.recordToolTrace(null, ExecutionEvent.BLOCKED_ERROR_TYPE, event.blockNote().isEmpty() ? null : event.blockNote());
+        }
+        if (browserRules != null && type == ExecutionEventType.TOOL_COMPLETED) {
+            browserRules.rule(execution.id(), event.toolCallId()).ifPresent(rule -> built.recordToolTrace(null, null, rule));
         }
         if (toolTraces != null) {
             toolTraces.fill(built);

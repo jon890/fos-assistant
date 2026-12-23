@@ -6,9 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.skill.usage.application.SkillUseRecorder;
@@ -33,7 +35,7 @@ class ExecutionEventRecorderTest {
     /** 스킬 호출 이력은 따로 적는 자리가 맡는다. 여기서는 그 자리에 무엇을 넘기는지만 본다. */
     private final SkillUseRecorder skillUses = mock(SkillUseRecorder.class);
 
-    private final ExecutionEventRecorder recorder = new ExecutionEventRecorder(skillUses, Clock.systemUTC(), null, null);
+    private final ExecutionEventRecorder recorder = new ExecutionEventRecorder(skillUses, Clock.systemUTC(), null, null, null);
 
     private static final AgentExecution EXECUTION = AgentExecution.builder()
         .userId(1L)
@@ -118,6 +120,25 @@ class ExecutionEventRecorderTest {
         assertThat(event.toolName()).isEqualTo("web_search");
         assertThat(event.durationMs()).isEqualTo(1500L);
         assertThat(event.failed()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("화면 도구를 막은 규칙의 코드는 같은 호출의 완료 줄에 관리자용 오류 요약으로 남고 사이트 이름에는 섞이지 않는다")
+    void recordsBrowserRuleAsErrorSummary() {
+        var rules = new BrowserToolSites();
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(31L);
+        rules.recordRule(31L, "call_1", "payment_screen:payment_submit:order_signal");
+        var withRules = new ExecutionEventRecorder(skillUses, Clock.systemUTC(), null, null, rules);
+        RunEvent done = new RunEvent(RunEventKind.TOOL_COMPLETED, null, "browser_page_read", "tickets.example.test", 10L, true, null, null, null, null,
+            null, null, null, null, false, 0, null, "call_1", null);
+
+        ExecutionEvent event = withRules.record(execution, done, 1);
+
+        assertThat(event.errorSummary()).isEqualTo("payment_screen:payment_submit:order_signal");
+        assertThat(event.detail()).isEqualTo("tickets.example.test");
+        assertThat(event.blockedTool()).isFalse();
     }
 
 
