@@ -7,6 +7,7 @@
 ## 처음 띄우기
 
 맥이나 리눅스에 Docker(Desktop 등 compose 가 되는 런타임), Java 와 Node(버전은 `.tool-versions`), Git 이 있어야 한다. Control Plane jar 는 저장소의 Gradle wrapper 가 만든다.
+저장소의 스크립트는 `.tool-versions` 와 메이저가 같은 JDK 를 찾아(`JAVA_HOME`, mise 와 asdf 설치, PATH, 운영체제의 JDK 자리 순) Gradle 에 `-Dorg.gradle.java.home` 으로 넘긴다. 사용자 전역 Gradle 설정이 다른 Java 를 고정해도 저장소의 Java 로 돌고, 맞는 JDK 가 없으면 Gradle 을 부르지 않고 안내한다. `./gradlew` 를 직접 부를 때는 해당하지 않는다.
 
 1. 메인 체크아웃 root 에 `.env.local` 을 만들고 mode 600 으로 둔다. 칸은 아래 "사용자 파일" 표에 있다.
 2. 저장소 root 에서 `node infra/local/local-stack.ts up` 을 돌린다. 이미지를 처음 만들 때만 오래 걸리고(실측 30분 안팎), 그 뒤에는 몇 분 안에 뜬다.

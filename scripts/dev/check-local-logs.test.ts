@@ -38,6 +38,16 @@ function runCheck(fail: boolean, failPublicSafe = false) {
     new URL("../ci/ci-paths.mjs", import.meta.url),
     join(directory, "scripts/ci/ci-paths.mjs"),
   );
+  mkdirSync(join(directory, "scripts/lib"), { recursive: true });
+  copyFileSync(
+    new URL("../lib/gradle-java.ts", import.meta.url),
+    join(directory, "scripts/lib/gradle-java.ts"),
+  );
+  // gradlew 대역에 넘길 Java 다. 이 머신에 설치한 JDK 에 기대지 않는다.
+  writeFileSync(join(directory, ".tool-versions"), "java temurin-25.0.0\n");
+  mkdirSync(join(directory, "jdk/bin"), { recursive: true });
+  writeFileSync(join(directory, "jdk/bin/javac"), "");
+  writeFileSync(join(directory, "jdk/release"), 'JAVA_VERSION="25"\n');
   const stdout = Array.from(
     { length: 65 },
     (_, index) => `output-${index + 1}\n`,
@@ -73,6 +83,7 @@ function runCheck(fail: boolean, failPublicSafe = false) {
         ...process.env,
         PATH: `${bin}:${process.env.PATH}`,
         TMPDIR: "temporary logs",
+        JAVA_HOME: join(directory, "jdk"),
         ...env,
       },
       encoding: "utf8",

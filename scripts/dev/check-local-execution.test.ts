@@ -40,6 +40,14 @@ function fixture() {
     put(script, readFileSync(join(repo, script), "utf8"));
   }
   put(
+    "scripts/lib/gradle-java.ts",
+    readFileSync(join(repo, "scripts/lib/gradle-java.ts"), "utf8"),
+  );
+  // gradlew 대역에 넘길 Java 다. 이 머신에 설치한 JDK 에 기대지 않는다.
+  put(".tool-versions", "java temurin-25.0.0\n");
+  put("jdk/bin/javac", "");
+  put("jdk/release", 'JAVA_VERSION="25"\n');
+  put(
     "scripts/ci/ci-paths.mjs",
     readFileSync(join(repo, "scripts/ci/ci-paths.mjs"), "utf8"),
   );
@@ -68,7 +76,7 @@ function fixture() {
   git("commit", "-m", "baseline");
   git("update-ref", "refs/remotes/origin/main", "HEAD");
   git("checkout", "-b", "topic");
-  const stub = `#!${process.execPath}\nconst fs=require('node:fs'),p=require('node:path');\nfs.appendFileSync(process.env.COMMAND_LOG,p.basename(process.argv[1])+' '+process.argv.slice(2).join(' ')+'\\n');\nif(p.basename(process.argv[1])==='node'&&process.argv.includes('-p'))console.log('24.0.0');\n`;
+  const stub = `#!${process.execPath}\nconst fs=require('node:fs'),p=require('node:path');\nfs.appendFileSync(process.env.COMMAND_LOG,p.basename(process.argv[1])+' '+process.argv.slice(2).filter((a)=>!a.startsWith('-Dorg.gradle.java.home=')).join(' ')+'\\n');\nif(p.basename(process.argv[1])==='node'&&process.argv.includes('-p'))console.log('24.0.0');\n`;
   for (const name of ["node", "npm", "pnpm", "bun", "python3", "gradlew"])
     put(name === "gradlew" ? "backend/gradlew" : `bin/${name}`, stub, true);
   function check(...args: string[]) {
@@ -82,6 +90,7 @@ function fixture() {
           ...process.env,
           PATH: `${join(root, "bin")}:${process.env.PATH}`,
           COMMAND_LOG: log,
+          JAVA_HOME: join(root, "jdk"),
         },
       },
     );
