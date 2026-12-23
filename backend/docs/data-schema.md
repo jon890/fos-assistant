@@ -428,6 +428,8 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 
 `MEMORY_CONTEXT` 는 그룹의 기억 조립 예산이다. `{"version":1,"summaryMaxChars":4000,"maxChars":10000}` 이고 읽고 쓰는 일은 `MemoryContextSettings` 가 한다. 줄이 없으면 이 기본값이고, 모르는 버전이나 깨진 JSON 은 오류로 올리지 않고 기본값으로 돈다. 그 까닭과 허용 범위는 [기억](../../docs/features/memory/memory/flow.md) 의 "기억 예산 설정" 이 갖는다
 
+`DEPLOY_CHECK_MODEL` 은 배포 뒤 확인이 돌 개인 구독 범주와 단계다. `{"version":1,"category":"<선언 id>","tier":"MEDIUM"}` 이고 읽고 쓰는 일은 `CheckModelSettings` 가 한다. 줄이 없거나 두 칸이 null 이면 공용 단계로 돌고, 읽지 못하는 값이면 공용으로 돌지 않고 확인이 실패한다.
+
 `BROWSER_AGENT_CONTROL` 은 관리자가 그룹 전체의 에이전트 브라우저 조작을 켰는지다. `{"version":1,"enabled":false}` 이고 읽고 쓰는 일은 `BrowserAgentControl` 이 한다. 줄이 없으면 허용이고, 모르는 버전이나 깨진 JSON 은 끈 것으로 본다. 끄려던 값을 잃고 허용하는 쪽으로 틀리지 않게 하려는 것이다
 
 `BROWSER_BLOCKED_SITES` 는 관리자가 그룹에 더하던 "내 브라우저" 의 막는 사이트였다. 설정과 그 줄을 지웠고 새 마이그레이션 하나가 남은 줄을 지운다. 2026-12-09 사용자 재확인: 기존 차단 목록은 전환 없이 지운다. 되돌려도 옛 목록은 되살아나지 않는다([서비스 연결 설계](../../docs/features/connectors/chat-service-connection/design.md#pr6-남은-사이트-목록-지우기))

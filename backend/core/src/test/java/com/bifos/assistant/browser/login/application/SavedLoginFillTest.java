@@ -26,6 +26,7 @@ import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
@@ -83,6 +84,7 @@ class SavedLoginFillTest {
     void setUp() {
         when(driver.resumeWork(OWNER, tab)).thenReturn(true);
         when(saved.available()).thenReturn(true);
+        when(judging.autoPress(any(), any(), any())).thenReturn(AutoPressResult.NONE);
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L);
         when(saved.target(OWNER, "naver.com")).thenReturn(Optional.of(new SavedLoginTarget("nid.naver.com", 3, null)));
         when(saved.open(eq(OWNER), eq("naver.com"), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
@@ -183,7 +185,8 @@ class SavedLoginFillTest {
         when(next.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 9));
         when(judging.again(eq(entry), any(), eq(Map.of("reason", "site_login_press_failed", "picked", 7)), eq(List.of())))
             .thenReturn(Optional.of(next));
-        when(judging.autoPress(entry, tab, next)).thenReturn(true);
+        when(judging.autoPress(entry, tab, start)).thenReturn(AutoPressResult.REJUDGE);
+        when(judging.autoPress(entry, tab, next)).thenReturn(AutoPressResult.PRESSED);
         screens(start, screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(false, null, null, null));
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
@@ -214,7 +217,7 @@ class SavedLoginFillTest {
         entry.savedSiteLogin = true;
         JudgeSlot.Result start = screen(true, JudgeStage.CREDENTIALS, null, null);
         when(start.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, 7));
-        when(judging.autoPress(entry, tab, start)).thenReturn(true);
+        when(judging.autoPress(entry, tab, start)).thenReturn(AutoPressResult.PRESSED);
         screens(start, screen(true, JudgeStage.CREDENTIALS, 3, 4), screen(false, JudgeStage.DONE, null, null));
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
@@ -369,7 +372,7 @@ class SavedLoginFillTest {
     void pressesKeepAskAfterSubmit() {
         JudgeSlot.Result ask = screen(true, JudgeStage.KEEP_ASK, null, null);
         screens(screen(true, JudgeStage.CREDENTIALS, 3, 4), ask, screen(true, JudgeStage.DONE, null, null));
-        when(judging.autoPress(any(), any(), eq(ask))).thenReturn(true);
+        when(judging.autoPress(any(), any(), eq(ask))).thenReturn(AutoPressResult.PRESSED);
 
         assertThat(fill.fillAll(entry, 11L).step()).isEqualTo(LoginStep.DONE);
 

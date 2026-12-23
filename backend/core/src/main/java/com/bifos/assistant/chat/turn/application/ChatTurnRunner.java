@@ -357,7 +357,8 @@ public class ChatTurnRunner {
     /** 개인 구독 범주 실행의 실패면 그 종류의 안내를 대화에 남긴다(Claude 구독 설계 「실패 분류」). */
     private void noticePersonalFailure(
         Conversation conversation, StartedModelExecution<PendingTurn> started, PendingTurn pending, RunResult result) {
-        personalFailures.handle(started, pending.agent().id(), result).ifPresent(text -> notices.post(conversation.id(), text));
+        personalFailures.handle(started, pending.agent().id(), pending.execution().id(), result)
+            .ifPresent(text -> notices.post(conversation.id(), text));
     }
 
 
