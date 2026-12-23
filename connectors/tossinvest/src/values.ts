@@ -1,5 +1,11 @@
 import { VALUE_MAX_CHARS } from "./constants.ts";
 
+/** 모양을 아직 모르는 JSON 객체다. 칸의 값은 읽는 쪽이 좁힌다. */
+export type JsonObject = Record<string, unknown>;
+
+export const isObject = (value: unknown): value is JsonObject =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
 export const truncateCodePoints = (value: string, limit: number) =>
   Array.from(value).slice(0, limit).join("");
 

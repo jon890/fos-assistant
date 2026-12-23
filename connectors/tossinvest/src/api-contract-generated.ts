@@ -2,7 +2,9 @@
 // 공식 canonical JSON 1.2.32에서 추출한 계약이다. 등록 여부와 계약 존재를 구분한다.
 export const CONTRACT_SOURCE = "https://openapi.tossinvest.com/openapi-docs/latest/openapi.json";
 export const CONTRACT_SHA256 = "c5575957e7e6c898da2fb3c825f4f37498a56d5cc02636868844bfa7b58609a1";
-export interface Operation { id: string; method: string; path: string; group: string; input: any; responses: Record<string, any> }
+export interface ContractSchema { $ref?: string; type?: string | readonly string[]; format?: string; properties?: Record<string, ContractSchema>; required?: readonly string[]; items?: ContractSchema; allOf?: readonly ContractSchema[]; oneOf?: readonly ContractSchema[]; anyOf?: readonly ContractSchema[]; additionalProperties?: unknown; nullable?: boolean; minimum?: number; maximum?: number; maxLength?: number; pattern?: string; enum?: readonly unknown[]; description?: string; default?: unknown }
+export interface Parameter { name: string; in: string; required: boolean; schema: ContractSchema }
+export interface Operation { id: string; method: string; path: string; group: string; input: { parameters: Parameter[]; body: Record<string, ContractSchema> }; responses: Record<string, ContractSchema> }
 export const OPERATIONS: readonly Operation[] = [
   {"id":"issueOAuth2Token","method":"POST","path":"/oauth2/token","group":"AUTH","input":{"parameters":[],"body":{"application/x-www-form-urlencoded":{"$ref":"#/components/schemas/OAuth2TokenRequest"}}},"responses":{"200":{"$ref":"#/components/schemas/OAuth2TokenResponse"},"400":{"$ref":"#/components/schemas/OAuth2ErrorResponse"},"401":{"$ref":"#/components/schemas/OAuth2ErrorResponse"},"403":{"$ref":"#/components/schemas/OAuth2ErrorResponse"},"429":{}}},
   {"id":"getOrderbook","method":"GET","path":"/api/v1/orderbook","group":"MARKET_DATA","input":{"parameters":[{"name":"symbol","in":"query","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9.\\-]+$"}}],"body":{}},"responses":{"200":{"allOf":[{"$ref":"#/components/schemas/ApiResponse"},{"type":"object","properties":{"result":{"$ref":"#/components/schemas/OrderbookResponse"}}}]},"404":{},"429":{},"500":{}}},
@@ -48,7 +50,7 @@ export const OPERATIONS: readonly Operation[] = [
   {"id":"getSellableQuantity","method":"GET","path":"/api/v1/sellable-quantity","group":"ORDER_INFO","input":{"parameters":[{"name":"X-Tossinvest-Account","in":"header","required":true,"schema":{"type":"integer","format":"int64"}},{"name":"symbol","in":"query","required":true,"schema":{"type":"string","pattern":"^[A-Za-z0-9.\\-]+$"}}],"body":{}},"responses":{"200":{"allOf":[{"$ref":"#/components/schemas/ApiResponse"},{"type":"object","properties":{"result":{"$ref":"#/components/schemas/SellableQuantityResponse"}}}]},"400":{"$ref":"#/components/schemas/ErrorResponse"},"401":{},"404":{},"429":{},"500":{}}},
   {"id":"getCommissions","method":"GET","path":"/api/v1/commissions","group":"ORDER_INFO","input":{"parameters":[{"name":"X-Tossinvest-Account","in":"header","required":true,"schema":{"type":"integer","format":"int64"}}],"body":{}},"responses":{"200":{"allOf":[{"$ref":"#/components/schemas/ApiResponse"},{"type":"object","properties":{"result":{"type":"array","items":{"$ref":"#/components/schemas/Commission"}}}}]},"400":{"$ref":"#/components/schemas/ErrorResponse"},"401":{},"429":{},"500":{}}},
 ];
-export const SCHEMAS: Record<string, any> = {
+export const SCHEMAS: Record<string, ContractSchema> = {
   "ApiResponse": {"type":"object","required":["result"],"properties":{"result":{}}},
   "ErrorResponse": {"type":"object","required":["error"],"properties":{"error":{"$ref":"#/components/schemas/ApiError"}}},
   "ApiError": {"type":"object","required":["requestId","code","message"],"properties":{"requestId":{"type":"string"},"code":{"type":"string"},"message":{"type":"string"},"data":{"type":["object","null"]}}},

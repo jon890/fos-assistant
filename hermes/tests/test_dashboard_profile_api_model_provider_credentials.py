@@ -370,6 +370,14 @@ class ModelProviderCredentialsTest(support.ProfileApiRouteTest):
         self.assertFalse(self.plugin_dir().exists())
         self.assertNotIn(TOKEN, self.env())
 
+    def test_delete_request_stops_the_check(self):
+        """토큰을 지우는 요청은 그 profile 의 등록 확인만 끝낸다"""
+        loading = sys.modules[self.plugin.__name__ + ".provider_loading"]
+        self.put()
+        with mock.patch.object(loading, "stop") as stop:
+            self.assertTrue(self.delete().body["changed"])
+        stop.assert_called_once_with("alice", self.provider)
+
     def test_newer_token_stops_the_older_check(self):
         """등록을 확인하는 사이 토큰 번호가 바뀌었으면 앞 번호의 확인은 플러그인을 바꾸지 않는다"""
         loading = sys.modules[self.plugin.__name__ + ".provider_loading"]

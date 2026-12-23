@@ -96,9 +96,8 @@ test.each(vectors.validAccounts as [string, string][])(
   "원문 accountSeq %s는 정확한 문자열 %s다",
   (source, expected) => {
     expect(
-      parseApiResponse(accountWire(source), accountOperation, 200).result[0]
-        .accountSeq,
-    ).toBe(expected);
+      parseApiResponse(accountWire(source), accountOperation, 200),
+    ).toHaveProperty("result.0.accountSeq", expected);
   },
 );
 test.each(vectors.invalidAccounts as string[])(
@@ -120,12 +119,12 @@ test("동명 비schema 필드와 문자열의 가짜 숫자는 변환하지 않�
   const raw =
     '{"result":[{"accountNo":"synthetic","accountSeq":9007199254740993,"accountType":"FUTURE","extra":{"accountSeq":123,"nested":[[false,null,"accountSeq:9223372036854775807"]]}}],"accountSeq":9}';
   const parsed = parseApiResponse(raw, accountOperation, 200);
-  expect(parsed.result[0].accountSeq).toBe("9007199254740993");
-  expect(parsed.result[0].extra).toEqual({
+  expect(parsed).toHaveProperty("result.0.accountSeq", "9007199254740993");
+  expect(parsed).toHaveProperty("result.0.extra", {
     accountSeq: 123,
     nested: [[false, null, "accountSeq:9223372036854775807"]],
   });
-  expect(parsed.accountSeq).toBe(9);
+  expect(parsed).toHaveProperty("accountSeq", 9);
   const native = JSON.parse;
   try {
     JSON.parse = ((raw: string, reviver: any) =>
@@ -152,8 +151,8 @@ test("expires_in은 안전 정수/큰 정수 문자열이며 정확한 TTL 범�
         `{"access_token":"fake","token_type":"Bearer","expires_in":${source}}`,
         tokenOperation,
         200,
-      ).expires_in,
-    ).toBe(expected);
+      ),
+    ).toHaveProperty("expires_in", expected);
   for (const source of ["0", "-1", "9223372036854775808", "1.5", "1e-1"])
     expect(() =>
       parseApiResponse(

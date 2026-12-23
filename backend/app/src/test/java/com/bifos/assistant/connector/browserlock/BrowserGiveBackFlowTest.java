@@ -33,6 +33,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.browserlock.application.BrowserGiveBackResumer;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
@@ -77,7 +78,7 @@ class BrowserGiveBackFlowTest {
 
     private static final String PROFILE = "give-back-test";
     private static final String TITLE = "돌려주기 대화";
-    private static final String GIVEN_BACK = "화면을 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.";
+    private static final String GIVEN_BACK = HandoffNeed.HUMAN_BROWSER.done();
 
     @Autowired
     BrowserHandovers handovers;

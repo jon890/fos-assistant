@@ -29,6 +29,8 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.approval.application.port.PaymentFlowHooks.CardOutcome;
+import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
+import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.payment.application.PaymentContinuations;
 import com.bifos.assistant.connector.payment.application.PaymentFlows;
 import com.bifos.assistant.connector.payment.application.PaymentHandoffReminders;
@@ -99,6 +101,8 @@ class PaymentRemindersTest extends ProductOfferTestBase {
     DeployIntake intake;
     @Autowired
     UserBrowserRepository browserRows;
+    @Autowired
+    DelegatedTaskCards taskCards;
 
 
     @BeforeEach
@@ -144,6 +148,28 @@ class PaymentRemindersTest extends ProductOfferTestBase {
         assertThat(todo.paymentResumable()).isTrue();
         assertThat(flows.cardOutcomes(List.of(sheet.paymentRootId()))).containsEntry(sheet.paymentRootId(), CardOutcome.DEFERRED);
         assertThat(conversationNotices()).as("주문서는 열지 않은 채 30분이 지나 결제가 안 됐다").anyMatch(text -> text.startsWith("결제를 마치지 못해 할 일로 옮겼어요."));
+    }
+
+
+    @Test
+    @DisplayName("맡긴 일 없이 비서가 대화에서 직접 넘긴 결제를 할 일로 내려도 그 답의 카드가 사라지지 않고 나중에 하기로 한 상태로 한 장 남는다")
+    void directPaymentCardStaysDeferred() {
+        ConnectorAction sheet = openSheet("TAB7");
+        assertThat(flowOf(sheet).scope().subtaskId()).as("맡긴 일이 아니라 대화에서 직접 하던 결제다").isNull();
+        assertThat(taskCards.cards(user, conversationId()).cards()).singleElement()
+            .satisfies(card -> {
+                assertThat(card.state()).isEqualTo(TaskCardState.NEEDS_ACTION);
+                assertThat(card.handoffIds()).containsExactly(sheet.publicId());
+            });
+
+        reminders.remind(now.plus(Duration.ofMinutes(30)));
+
+        assertThat(taskCards.cards(user, conversationId()).cards()).singleElement()
+            .satisfies(card -> {
+                assertThat(card.state()).isEqualTo(TaskCardState.DEFERRED);
+                assertThat(card.answerExecutionId()).as("그 결제를 띄운 답 아래에 남는다").isEqualTo(origin());
+                assertThat(card.handoffIds()).as("닫힌 넘기기의 단추는 남기지 않는다").isEmpty();
+            });
     }
 
 

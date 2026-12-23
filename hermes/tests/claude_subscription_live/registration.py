@@ -67,10 +67,12 @@ class Scenario:
             self.saved = max(self.saved, time.monotonic() - started)
             login = self.directory(name) / "claude-subscription-login"
             (login / "scenario").write_text(scenario)
+            check = self.api.provider_loading._CHECKS[name, PROVIDER]
             if meanwhile:
                 await asyncio.to_thread(meanwhile)
-            check = self.api.provider_loading._CHECKS[name, PROVIDER]
-            await check.task
+            await asyncio.wait([check.task])
+            if not check.task.cancelled():
+                check.task.result()
             self.status = check.status
             return response
 
@@ -301,6 +303,26 @@ class Scenario:
             providers._import_user_module, provider_check._is_gateway = load, original
             watcher.stop()
 
+    def deleted(self, name):
+        """확인하는 동안 토큰을 지우는 요청이 오면 남은 확인을 바로 끝내고 플러그인을 되살리지 않는다."""
+        self.warm(name)
+        loading = self.api.provider_loading
+
+        async def call():
+            lock = asyncio.Lock()
+            await self.api._put_and_check(name, DECLARATION, "sk-ant-oat01-" + "f" * 32, "r1", lock)
+            task = loading._CHECKS[name, PROVIDER].task
+            await asyncio.sleep(6)  # 등록된 것을 본 뒤 다시 볼 때를 기다리는 동안이다
+            assert not task.done(), "지우기 전에 확인이 끝났다"
+            started = time.monotonic()
+            answer = await self.api._delete_and_stop(name, DECLARATION["id"], DECLARATION, lock)
+            await asyncio.wait([task], timeout=30)
+            assert task.cancelled() and time.monotonic() - started < 5, "지운 뒤에도 확인이 돌았다"
+            return answer
+
+        assert json.loads(asyncio.run(call()).body)["changed"]
+        assert (name, PROVIDER) not in loading._CHECKS and not (self.directory(name) / PLUGIN).exists()
+
     def silent(self, name):
         """fos-ctx 가 없는 profile 은 모르는 것으로 보고 저장만 한다. 플러그인을 바꾸지 않는다."""
         copied, loading = [], self.api.provider_loading
@@ -377,7 +399,7 @@ def main(root, source, proxy, calls, count, threads, kinds):
 
 if __name__ == "__main__":
     chosen = sys.argv[4].split(",") if len(sys.argv) > 4 else [
-        "install", "update", "lost", "exhausted", "early", "running", "fresh", "recreated", "late", "overtaken", "silent", "untouched"]
+        "install", "update", "lost", "exhausted", "early", "running", "fresh", "recreated", "late", "overtaken", "deleted", "silent", "untouched"]
     with tempfile.TemporaryDirectory(prefix="provider-registration-") as tmp, live_run.external_endpoint() as (proxy, calls):
         # 버전 갱신 상황이 원본을 고치므로 사본에서 돈다.
         copied = Path(tmp) / "providers"

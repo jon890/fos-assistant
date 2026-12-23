@@ -11,8 +11,8 @@ test("스킬 지침의 거래내역 절이 기대는 공식 칸이 공식 계약
   const section = guide.split("## 거래내역과 배당")[1]?.split("\n## ")[0];
   expect(section).toBeDefined();
   expect(section).toContain("`list_transactions`");
-  const transaction = Object.keys(SCHEMAS.Transaction.properties);
-  const page = Object.keys(SCHEMAS.PaginatedTransactionResponse.properties);
+  const transaction = Object.keys(SCHEMAS.Transaction.properties!);
+  const page = Object.keys(SCHEMAS.PaginatedTransactionResponse.properties!);
   // 지침이 이름으로 가리키는 칸이 계약에서 사라지거나 이름이 바뀌면 지침이 낡은 것이다.
   for (const field of [
     "amount",
