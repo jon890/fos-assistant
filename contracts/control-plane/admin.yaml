@@ -3662,8 +3662,11 @@ components:
             $ref: '#/components/schemas/ServedModel'
     CheckModelView:
       type: object
-      required: [category, tier]
+      required: [category, tier, unreadable]
       properties:
+        unreadable:
+          type: boolean
+          description: 저장된 값이 깨져 읽지 못한다. 이때 확인은 공용 모델로 돌지 않고 실패한다. 다시 정하거나 비우면 고쳐진다
         category:
           type: string
           nullable: true

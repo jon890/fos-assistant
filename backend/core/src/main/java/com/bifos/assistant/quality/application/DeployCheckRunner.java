@@ -91,6 +91,7 @@ class DeployCheckRunner {
     private final ControlPlaneConnection connection;
     private final CheckModelResolver models;
     private final EvaluationModelPins pins;
+    private final EvalCards cards;
     private final PinnedRunFailures modelFailures;
     private final BackgroundTasks background;
     private final LiveProperties<QualityProperties> properties;
@@ -172,13 +173,15 @@ class DeployCheckRunner {
     }
 
 
-    /** 기능 하나를 돌리고, 기능이 돈 대화의 모델 고정을 푼다. */
+    /** 기능 하나를 돌리고, 기능이 돈 대화의 모델 고정을 푼다. 열린 일을 멈추지 못한 대화는 늦은 결과 전달이 공용 모델로 돌지 않게 고정을 남긴다. */
     private Outcome runFeature(QualityFeature feature, CurrentUser evaluation, CheckModel model) {
         Attempt attempt = new Attempt(model);
         try {
             return runFeature(feature, evaluation, attempt);
         } finally {
-            pins.release(attempt.pinnedConversationId);
+            if (!attempt.workLeft) {
+                pins.release(attempt.pinnedConversationId);
+            }
         }
     }
 
@@ -194,8 +197,7 @@ class DeployCheckRunner {
     /** 기능 하나를 돌리고 판정한다. 통과면 만든 것을 바로 지우고, 아니면 대화와 실행 번호를 결과에 남긴다. */
     private Outcome runFeature(QualityFeature feature, CurrentUser evaluation, Attempt attempt) {
         long startedNanos = System.nanoTime();
-        Instant startedAt = clock.instant();
-        Instant deadline = startedAt.plus(properties.current().featureTimeout());
+        Instant deadline = clock.instant().plus(properties.current().featureTimeout());
         // 평가 비서가 없으면 Hermes 를 부르지 않고 실패하므로 연결을 보지 않는다.
         Optional<String> profile = evaluationUsers.primaryAgent(evaluation).map(Agent::hermesProfile);
         boolean connectedAtStart = profile.map(connection::atStart).orElse(true);
@@ -211,10 +213,11 @@ class DeployCheckRunner {
             log.warn("배포 뒤 확인의 기능이 예외로 끝났다 feature={}", feature, ex);
             verdict = FeatureVerdict.failed(CheckReason.RUN_FAILED);
         }
+        attempt.workLeft = !workEnded(evaluation, attempt);
         // 통과한 대화는 아래에서 지우므로 실제로 돈 모델을 먼저 읽는다.
         List<AgentExecution> tree = attempt.model.pinned() ? executionsOf(attempt) : List.of();
         List<ServedModel> served = observer.servedModels(tree);
-        Optional<CheckReason> modelReason = modelReason(attempt.model, verdict, tree, served, startedAt);
+        Optional<CheckReason> modelReason = modelReason(attempt.model, verdict, tree, served);
         if (modelReason.isPresent()) {
             verdict = FeatureVerdict.failed(modelReason.get());
         } else if (verdict.status() != FeatureStatus.PASSED && profile.isPresent() && !(connectedAtStart && connection.atEnd(profile.get()))) {
@@ -253,6 +256,32 @@ class DeployCheckRunner {
     }
 
 
+    /**
+     * 고정한 대화에 남은 일이 없는가. 열린 위임이 있으면 멈추고 끝나기를 기다린다. 남겨 두면 고정을 푼 뒤 결과를 전하는 자동 turn 이 공용 모델로 돈다. 기본 대화는 다른 일이
+     * 함께 있을 수 있어 멈추지 않는다.
+     */
+    private boolean workEnded(CurrentUser evaluation, Attempt attempt) {
+        Long conversationId = attempt.pinnedConversationId;
+        if (conversationId == null || !conversationId.equals(attempt.conversationId) || attempt.room) {
+            return true;
+        }
+        try {
+            if (!driver.running(conversationId) && observer.delegationSettled(conversationId)) {
+                return true;
+            }
+            cards.stopOpenWork(evaluation, conversationId);
+            driver.stopConversation(evaluation, conversationId);
+            if (driver.awaitStopped(conversationId)) {
+                return true;
+            }
+            log.warn("확인 대화의 일이 멈추지 않아 모델 고정을 남긴다 conversationId={}", conversationId);
+        } catch (RuntimeException ex) {
+            log.warn("확인 대화의 일을 멈추지 못해 모델 고정을 남긴다 conversationId={}", conversationId, ex);
+        }
+        return false;
+    }
+
+
     /** 그 기능이 돈 실행 전부(루트와 자손)다. 기본 대화에서는 이번 발화의 것만 센다. */
     private List<AgentExecution> executionsOf(Attempt attempt) {
         if (attempt.conversationId == null) {
@@ -269,7 +298,7 @@ class DeployCheckRunner {
      * 고정한 모델 때문에 바꿔 적을 까닭이다. 다른 모델로 돈 실행이 있으면 판정과 상관없이 그것이고, 실패했으면 provider 가 준 까닭(한도, 토큰 거절)이다.
      */
     private Optional<CheckReason> modelReason(
-        CheckModel model, FeatureVerdict verdict, List<AgentExecution> tree, List<ServedModel> served, Instant startedAt) {
+        CheckModel model, FeatureVerdict verdict, List<AgentExecution> tree, List<ServedModel> served) {
         if (!model.pinned()) {
             return Optional.empty();
         }
@@ -277,7 +306,7 @@ class DeployCheckRunner {
             return Optional.of(CheckReason.MODEL_MISMATCH);
         }
         return verdict.status() == FeatureStatus.FAILED
-            ? modelFailures.reasonSince(tree.stream().map(AgentExecution::agentId).toList(), model.choice().provider(), startedAt)
+            ? modelFailures.reasonOf(tree.stream().map(AgentExecution::id).toList())
             : Optional.empty();
     }
 
@@ -292,6 +321,8 @@ class DeployCheckRunner {
         private final CheckModel model;
         /** 이 기능이 도는 동안 모델을 고정한 대화다. 예약 기능은 평가 사용자의 기본 대화다. */
         private Long pinnedConversationId;
+        /** 고정한 대화의 일을 멈추지 못했다. 고정을 풀지 않는다. */
+        private boolean workLeft;
         private Long conversationId;
         private UUID conversationPublicId;
         private boolean busy;
@@ -414,7 +445,7 @@ class DeployCheckRunner {
         String status = ended.map(run -> run.run().status().name()).orElse(null);
         Long executionId = ended.map(run -> run.run().executionId()).orElse(null);
         attempt.rootExecutionId = executionId;
-        return new CheckObservation(List.of(), 0, false, status, executionId, attempt.timedOut);
+        return new CheckObservation(List.of(), 0, false, status, executionId, observer.errorCodeOf(executionId), attempt.timedOut);
     }
 
 

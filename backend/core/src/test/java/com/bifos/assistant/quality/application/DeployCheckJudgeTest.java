@@ -53,6 +53,23 @@ class DeployCheckJudgeTest {
 
 
     @Test
+    @DisplayName("하위 실행이나 예약 발화만 한도로 실패해도 MODEL_QUOTA_EXHAUSTED 이고, 다른 실패는 전과 같다")
+    void childAndTaskQuotaIsVisible() {
+        assertVerdict(judge.judge(QualityFeature.DELEGATION, of(childFailedWith("MODEL_QUOTA_EXHAUSTED"))), FeatureStatus.FAILED, "MODEL_QUOTA_EXHAUSTED");
+        assertVerdict(judge.judge(QualityFeature.DELEGATION, of(childFailedWith("FAILED"))), FeatureStatus.FAILED, "CHILD_FAILED");
+        assertVerdict(judge.judge(QualityFeature.TASK_FIRE, new CheckObservation(List.of(), 0, false, "FAILED", 31L, "MODEL_QUOTA_EXHAUSTED", false)),
+            FeatureStatus.FAILED, "MODEL_QUOTA_EXHAUSTED");
+        assertVerdict(judge.judge(QualityFeature.TASK_FIRE, new CheckObservation(List.of(), 0, false, "FAILED", 31L, "FAILED", false)),
+            FeatureStatus.FAILED, "TASK_NOT_SUCCEEDED");
+    }
+
+
+    private static TurnObservation childFailedWith(String errorCode) {
+        return new TurnObservation("맡겼다", "SUCCEEDED", null, List.of(), List.of(new ChildObservation(true, "FAILED", errorCode)), List.of(), false);
+    }
+
+
+    @Test
     @DisplayName("그림 도구가 서비스 한도로 실패했으면 까닭은 IMAGE_QUOTA_EXHAUSTED 이고, 다른 실패면 NO_IMAGE 그대로다")
     void imageQuotaIsNotABrokenFeature() {
         TurnObservation quota = new TurnObservation("못 그렸다", "SUCCEEDED", null,

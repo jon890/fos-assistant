@@ -32,13 +32,13 @@ import com.bifos.assistant.quality.application.dto.DeployCheckView;
 import com.bifos.assistant.quality.application.dto.StartedDeployCheck;
 import com.bifos.assistant.quality.checkmodel.application.CheckModelSettings;
 import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelChoice;
+import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelState;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.usage.responsetime.application.dto.ExecutionResponseTime;
 import com.bifos.assistant.usage.tree.application.dto.ExecutionTree;
 import jakarta.validation.Valid;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -111,11 +111,11 @@ public class QualityAdminController {
     }
 
 
-    /** 배포 뒤 확인이 돌 범주와 단계다. 정하지 않았으면 두 칸 모두 비어 있다. */
+    /** 배포 뒤 확인이 돌 범주와 단계다. 정하지 않았으면 두 칸 모두 비어 있고, 저장된 값이 깨졌으면 {@code unreadable} 이 참이다. */
     @GetMapping("/check-model")
     public CheckModelView checkModel() {
         CurrentUser admin = currentUser.requireAdmin();
-        return CheckModelView.of(checkModels.read(admin.groupId()));
+        return CheckModelView.of(checkModels.state(admin.groupId()));
     }
 
 
@@ -125,7 +125,7 @@ public class QualityAdminController {
         CurrentUser admin = currentUser.requireAdmin();
         CheckModelChoice choice = new CheckModelChoice(request.category(), request.tier());
         checkModels.choose(admin.groupId(), choice);
-        return CheckModelView.of(Optional.of(choice));
+        return CheckModelView.of(new CheckModelState(choice, false));
     }
 
 

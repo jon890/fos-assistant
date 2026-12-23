@@ -75,7 +75,7 @@ public class DeployCheckJudge {
             if (turn.errorCode() != null && BUSY_CODES.contains(turn.errorCode())) {
                 return FeatureVerdict.failed(CheckReason.BUSY);
             }
-            if (ErrorCode.MODEL_QUOTA_EXHAUSTED.name().equals(turn.errorCode())) {
+            if (quotaExhausted(turn.errorCode())) {
                 return FeatureVerdict.failed(CheckReason.MODEL_QUOTA_EXHAUSTED);
             }
             if (turn.errorCode() != null || (turn.executionStatus() != null && !SUCCEEDED.equals(turn.executionStatus()))) {
@@ -109,7 +109,8 @@ public class DeployCheckJudge {
             return FeatureVerdict.failed(CheckReason.NO_CHILD);
         }
         if (delegated.stream().noneMatch(child -> SUCCEEDED.equals(child.status()))) {
-            return FeatureVerdict.failed(CheckReason.CHILD_FAILED);
+            boolean quota = delegated.stream().anyMatch(child -> quotaExhausted(child.errorCode()));
+            return FeatureVerdict.failed(quota ? CheckReason.MODEL_QUOTA_EXHAUSTED : CheckReason.CHILD_FAILED);
         }
         return observation.delivered() ? FeatureVerdict.passed() : FeatureVerdict.failed(CheckReason.NOT_DELIVERED);
     }
@@ -132,7 +133,17 @@ public class DeployCheckJudge {
 
     private static FeatureVerdict taskFire(CheckObservation observation) {
         boolean fired = SUCCEEDED.equals(observation.taskRunStatus()) && observation.taskRunExecutionId() != null;
-        return fired ? FeatureVerdict.passed() : FeatureVerdict.failed(CheckReason.TASK_NOT_SUCCEEDED);
+        if (fired) {
+            return FeatureVerdict.passed();
+        }
+        return FeatureVerdict.failed(
+            quotaExhausted(observation.taskRunErrorCode()) ? CheckReason.MODEL_QUOTA_EXHAUSTED : CheckReason.TASK_NOT_SUCCEEDED);
+    }
+
+
+    /** 실행이 모델의 사용 한도로 실패했는가. Hermes 가 스스로 적은 한도만 이 코드로 남는다. */
+    private static boolean quotaExhausted(String errorCode) {
+        return ErrorCode.MODEL_QUOTA_EXHAUSTED.name().equals(errorCode);
     }
 
 

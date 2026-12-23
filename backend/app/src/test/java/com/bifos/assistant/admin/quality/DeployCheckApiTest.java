@@ -24,6 +24,8 @@ import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
+import com.bifos.assistant.user.application.GroupSettingStore;
+import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import io.jsonwebtoken.Jwts;
@@ -92,6 +94,9 @@ class DeployCheckApiTest {
 
     @Autowired
     ModelSettingStore modelSettings;
+
+    @Autowired
+    GroupSettingStore groupSettings;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -231,10 +236,39 @@ class DeployCheckApiTest {
             assertThat(send("PUT", CHECK_MODEL, admin, "{\"category\":\"unknown\",\"tier\":\"MEDIUM\"}").statusCode()).isEqualTo(400);
             assertThat(send("PUT", CHECK_MODEL, member, "{\"category\":\"check-model-test\",\"tier\":\"MEDIUM\"}").statusCode()).isEqualTo(403);
             assertThat(api("DELETE", CHECK_MODEL, member).statusCode()).isEqualTo(403);
+            assertThat(api("GET", CHECK_MODEL, member).statusCode()).isEqualTo(403);
             assertThat(json.readTree(api("GET", CHECK_MODEL, admin).body()).path("tier").asString()).isEqualTo("MEDIUM");
 
             assertThat(api("DELETE", CHECK_MODEL, admin).statusCode()).isEqualTo(204);
             assertThat(json.readTree(api("GET", CHECK_MODEL, admin).body()).path("tier").isNull()).isTrue();
+        } finally {
+            modelSettings.update(1L, current -> before);
+            jdbc.update("DELETE FROM group_setting WHERE group_id = 1 AND setting_key = 'DEPLOY_CHECK_MODEL'");
+        }
+    }
+
+
+    @Test
+    @DisplayName("저장된 확인 모델이 깨졌으면 조회가 500 대신 그 사실을 알리고, 비우거나 다시 정하면 고쳐진다")
+    void brokenCheckModelIsVisibleAndFixable() throws Exception {
+        List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
+        tiers.set(ModelTier.MEDIUM.ordinal(), new ModelSetting.Stop(ModelTier.MEDIUM, null, "m1", "low"));
+        ModelSetting before = modelSettings.read(1L);
+        modelSettings.update(1L, current -> current.withPersonal("check-model-test", new ModelSetting.PersonalCategory(true, tiers)));
+        try {
+            groupSettings.write(1L, GroupSetting.DEPLOY_CHECK_MODEL, "{\"version\":99}");
+            HttpResponse<String> broken = api("GET", CHECK_MODEL, admin);
+            assertThat(broken.statusCode()).isEqualTo(200);
+            assertThat(json.readTree(broken.body()).path("unreadable").asBoolean()).isTrue();
+
+            assertThat(api("DELETE", CHECK_MODEL, admin).statusCode()).isEqualTo(204);
+            assertThat(json.readTree(api("GET", CHECK_MODEL, admin).body()).path("unreadable").asBoolean()).isFalse();
+
+            groupSettings.write(1L, GroupSetting.DEPLOY_CHECK_MODEL, "{\"version\":99}");
+            assertThat(send("PUT", CHECK_MODEL, admin, "{\"category\":\"check-model-test\",\"tier\":\"MEDIUM\"}").statusCode()).isEqualTo(200);
+            JsonNode fixed = json.readTree(api("GET", CHECK_MODEL, admin).body());
+            assertThat(fixed.path("unreadable").asBoolean()).isFalse();
+            assertThat(fixed.path("tier").asString()).isEqualTo("MEDIUM");
         } finally {
             modelSettings.update(1L, current -> before);
             jdbc.update("DELETE FROM group_setting WHERE group_id = 1 AND setting_key = 'DEPLOY_CHECK_MODEL'");

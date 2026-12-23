@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -63,7 +64,10 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 /**
  * 배포 뒤 확인 실행기가 평가 비서의 Control Plane MCP 연결이 끊긴 채 실패한 기능을 환경 오류로 바꾸는지 본다. Hermes 와 DB 없이 대역으로 본다. 대화를 실제로
@@ -88,7 +92,8 @@ class DeployCheckRunnerTest {
     private final TaskService tasks = mock(TaskService.class);
     private final CheckModelResolver models = mock(CheckModelResolver.class);
     private final EvaluationModelPins pins = spy(new EvaluationModelPins());
-    private final PinnedRunFailures modelFailures = new PinnedRunFailures(Clock.systemUTC());
+    private final PinnedRunFailures modelFailures = new PinnedRunFailures();
+    private final EvalCards cards = mock(EvalCards.class);
     private DeployCheckRunner runner;
 
 
@@ -97,7 +102,7 @@ class DeployCheckRunnerTest {
         QualityProperties properties = new QualityProperties(Duration.ofMinutes(10), Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *",
             "classpath:quality/bundles/", null, Duration.ofMinutes(30));
         runner = new DeployCheckRunner(new ServiceTimeProperties("Asia/Seoul"), runs, new DeployCheckJudge(), observer, cleaner, evaluationUsers, users, chat,
-            mock(AttachmentService.class), tasks, mock(TurnCancellation.class), driver, connection, models, pins, modelFailures, mock(BackgroundTasks.class),
+            mock(AttachmentService.class), tasks, mock(TurnCancellation.class), driver, connection, models, pins, cards, modelFailures, mock(BackgroundTasks.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC());
         when(users.findById(7L)).thenReturn(Optional.of(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER)));
         Agent primary = mock(Agent.class);
@@ -115,6 +120,7 @@ class DeployCheckRunnerTest {
         TurnObservation turn = new TurnObservation("좋아하는 색은 청록이에요", "SUCCEEDED", null, List.of(), List.of(), List.of(), false);
         when(observer.observe(any(), eq(CONVERSATION), eq(false))).thenReturn(new CheckObservation(List.of(turn), 0, false, null, null, false));
         when(connection.atStart(PROFILE)).thenReturn(true);
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(true);
     }
 
 
@@ -248,10 +254,9 @@ class DeployCheckRunnerTest {
         pinnedTo(null);
         AgentExecution root = mock(AgentExecution.class);
         when(root.id()).thenReturn(5L);
-        when(root.agentId()).thenReturn(9L);
         when(observer.roots(CONVERSATION)).thenReturn(List.of(root));
         when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any())).thenAnswer(call -> {
-            modelFailures.remember(new PinnedRunFailed(9L, CLAUDE.provider(), FailureKind.QUOTA));
+            modelFailures.remember(new PinnedRunFailed(5L, FailureKind.QUOTA));
             return TurnOutcome.DONE;
         });
 
@@ -295,6 +300,81 @@ class DeployCheckRunnerTest {
 
         assertThat(run().get(QualityFeature.IMAGE).status()).isNotEqualTo(FeatureStatus.SKIPPED);
         verify(driver).send(any(), eq(CONVERSATION), eq(DeployCheckItems.IMAGE_PROMPT), anyList(), any());
+    }
+
+
+    @Test
+    @DisplayName("같은 평가 비서의 다른 실행이 한도로 실패해도 이 기능의 까닭은 바뀌지 않는다")
+    void otherExecutionsFailureIsIgnored() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        pinnedTo(null);
+        AgentExecution root = mock(AgentExecution.class);
+        when(root.id()).thenReturn(5L);
+        when(observer.roots(CONVERSATION)).thenReturn(List.of(root));
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any())).thenAnswer(call -> {
+            modelFailures.remember(new PinnedRunFailed(6L, FailureKind.QUOTA));
+            return TurnOutcome.DONE;
+        });
+
+        assertThat(run().get(QualityFeature.SEARCH).reasonCode()).isEqualTo("NO_SEARCH");
+    }
+
+
+    @Test
+    @DisplayName("예약 발화의 실행이 사용 한도로 실패했으면 TASK_NOT_SUCCEEDED 가 아니라 MODEL_QUOTA_EXHAUSTED 다")
+    void taskFireQuotaIsVisible() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        Task task = mock(Task.class);
+        when(task.publicId()).thenReturn(UUID.randomUUID());
+        when(tasks.create(any(), any())).thenReturn(new TaskDetail(task, null));
+        TaskRun fired = mock(TaskRun.class);
+        when(fired.status()).thenReturn(TaskRunStatus.FAILED);
+        when(fired.executionId()).thenReturn(901L);
+        when(tasks.runs(any(), any(), anyInt())).thenReturn(List.of(new TaskRunDetail(fired, null)));
+        when(driver.waitUntil(any(), any())).thenReturn(true);
+        when(observer.errorCodeOf(901L)).thenReturn("MODEL_QUOTA_EXHAUSTED");
+
+        assertThat(run().get(QualityFeature.TASK_FIRE).reasonCode()).isEqualTo("MODEL_QUOTA_EXHAUSTED");
+    }
+
+
+    @ParameterizedTest(name = "멈춤 {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("마감을 넘긴 위임은 열린 일을 멈추고 끝난 것을 본 뒤 고정을 풀고, 끝나지 않으면 고정을 남긴다")
+    void lateDelegationStopsBeforeRelease(boolean stopped) {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        pinnedTo(null);
+        Agent delegate = mock(Agent.class);
+        when(evaluationUsers.delegateAgent(any())).thenReturn(Optional.of(delegate));
+        when(driver.waitUntil(any(), any())).thenReturn(false);
+        when(observer.observe(any(), eq(CONVERSATION), eq(true))).thenReturn(new CheckObservation(List.of(), 0, false, null, null, true));
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(false);
+        when(driver.awaitStopped(CONVERSATION)).thenAnswer(call -> {
+            assertThat(pins.find(CONVERSATION)).contains(CLAUDE);
+            return stopped;
+        });
+
+        Map<QualityFeature, FeatureResult> results = run();
+
+        assertThat(results.get(QualityFeature.DELEGATION).status()).isEqualTo(FeatureStatus.TIMED_OUT);
+        InOrder order = inOrder(cards, driver);
+        order.verify(cards).stopOpenWork(any(), eq(CONVERSATION));
+        order.verify(driver).stopConversation(any(), eq(CONVERSATION));
+        order.verify(driver).awaitStopped(CONVERSATION);
+        assertThat(pins.find(CONVERSATION).isPresent()).isEqualTo(!stopped);
+    }
+
+
+    @Test
+    @DisplayName("모델을 정하지 않은 확인은 남은 일을 새로 멈추지 않는다")
+    void unchosenModelDoesNotStopWork() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        when(observer.delegationSettled(CONVERSATION)).thenReturn(false);
+
+        run();
+
+        verifyNoInteractions(cards);
+        verify(driver, never()).awaitStopped(any());
     }
 
 

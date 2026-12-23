@@ -93,7 +93,7 @@ class RoomContextSummaryTest {
         room.rollIfNewDay(USER, agent, conversation, notice -> {
         });
 
-        verify(failures).handle(any(), any(), eq(failed));
+        verify(failures).handle(any(), any(), any(), eq(failed));
         verifyNoInteractions(sessions);
     }
 }

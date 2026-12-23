@@ -86,7 +86,7 @@ class PersonalRunFailuresTest {
     void isolatedLoginNoticeFollowsOutcome(UnavailableOutcome outcome, String notice) {
         when(port.unavailable(anyLong(), anyString())).thenReturn(outcome);
 
-        assertThat(failures.handle(started, 7L, failed(ISOLATED))).contains(notice);
+        assertThat(failures.handle(started, 7L, 31L, failed(ISOLATED))).contains(notice);
     }
 
 
@@ -109,7 +109,7 @@ class PersonalRunFailuresTest {
         when(port.unavailable(anyLong(), anyString())).thenReturn(outcome);
 
         assertThat(new PersonalRunFailures(declarations, provider, new ServiceTimeProperties("Asia/Seoul"), publisher)
-            .handle(started, 7L, failed(ISOLATED))).contains(notice);
+            .handle(started, 7L, 31L, failed(ISOLATED))).contains(notice);
     }
 
 
@@ -118,14 +118,14 @@ class PersonalRunFailuresTest {
     void portFailureDoesNotClaimNotice() {
         when(port.unavailable(anyLong(), anyString())).thenThrow(new IllegalStateException("boom"));
 
-        assertThat(failures.handle(started, 7L, failed(ISOLATED))).contains("Claude 구독을 지금 쓸 수 없어요.");
+        assertThat(failures.handle(started, 7L, 31L, failed(ISOLATED))).contains("Claude 구독을 지금 쓸 수 없어요.");
     }
 
 
     @Test
     @DisplayName("원인을 가리지 못한 Hermes 공통 글은 다시 쓰거나 관리자에게 알리지 않고 안내만 한다")
     void genericConnectFailureOnlyGuides() {
-        assertThat(failures.handle(started, 7L, failed(GENERIC)))
+        assertThat(failures.handle(started, 7L, 31L, failed(GENERIC)))
             .contains("Claude 구독에 연결하지 못했어요. 잠시 뒤 다시 보내 보고, 계속되면 관리자에게 알려 주세요.");
 
         verify(port, never()).unavailable(any(), any());
@@ -143,9 +143,9 @@ class PersonalRunFailuresTest {
         ModelChoice choice = started.model().choice();
         StartedModelExecution<Object> pinned = new StartedModelExecution<>(new ResolvedModelTier(choice, null), new Object());
 
-        assertThat(failures.handle(pinned, 7L, failed(text))).isEmpty();
+        assertThat(failures.handle(pinned, 7L, 31L, failed(text))).isEmpty();
 
-        verify(publisher).publishEvent(new PinnedRunFailed(7L, choice.provider(), kind));
+        verify(publisher).publishEvent(new PinnedRunFailed(31L, kind));
         verify(port, never()).unavailable(any(), any());
         verify(port, never()).authFailed(any(), any(), any());
     }
@@ -154,7 +154,7 @@ class PersonalRunFailuresTest {
     @Test
     @DisplayName("범주가 있는 사람의 실행은 전처럼 안내와 토큰 표시만 하고 종류를 알리지 않는다")
     void categoryRunDoesNotAnnounce() {
-        assertThat(failures.handle(started, 7L, failed("HTTP 401: Invalid bearer token"))).isPresent();
+        assertThat(failures.handle(started, 7L, 31L, failed("HTTP 401: Invalid bearer token"))).isPresent();
 
         verify(port).authFailed(7L, started.model().category(), "rev-1");
         verify(publisher, never()).publishEvent(any(Object.class));
@@ -167,7 +167,7 @@ class PersonalRunFailuresTest {
         StartedModelExecution<Object> shared = new StartedModelExecution<>(
             new ResolvedModelTier(ModelChoice.of("openai-codex", "frontier", null), ModelTier.MEDIUM), new Object());
 
-        assertThat(failures.handle(shared, 7L, failed("HTTP 429: too many requests"))).isEmpty();
+        assertThat(failures.handle(shared, 7L, 31L, failed("HTTP 429: too many requests"))).isEmpty();
 
         verify(publisher, never()).publishEvent(any(Object.class));
     }

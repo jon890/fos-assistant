@@ -245,7 +245,7 @@ class StarterSuggestionServiceTest {
 
         assertThat(stub().received()).singleElement().satisfies(command -> assertThat(command.provider()).isEqualTo("personal-provider"));
         verify(tiers, never()).requireRunnable(any(), any(), any());
-        verify(failures).handle(any(), any(), any());
+        verify(failures).handle(any(), any(), any(), any());
     }
 
 

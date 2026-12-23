@@ -10,6 +10,7 @@ import com.bifos.assistant.memory.application.dto.CapturedMemory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import com.bifos.assistant.quality.application.dto.DeployCheckItems;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.FeatureResult;
 import com.bifos.assistant.quality.domain.QualityRun;
@@ -20,6 +21,8 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.task.application.TaskService;
+import com.bifos.assistant.task.application.dto.TaskDetail;
 import com.bifos.assistant.user.domain.AppUser;
 import java.time.Clock;
 import java.time.Instant;
@@ -33,6 +36,9 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -55,6 +61,7 @@ class DeployCheckCleaner {
     private final MemoryForgetting forgetting;
     private final EvaluationUserService evaluationUsers;
     private final QualityRunRepository runs;
+    private final TaskService tasks;
     private final DeployCheckRuns runWrites;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
@@ -167,6 +174,26 @@ class DeployCheckCleaner {
             return;
         }
         memories.delete(evaluation, memoryId);
+    }
+
+
+    /**
+     * 서버가 다시 떠 끊긴 확인이 남긴 예약 작업을 보관 처리한다. 두면 모델 고정 없이 한 번 발화한다. 끊긴 확인을 끝내는 {@link DeployCheckRuns#interruptRunning}
+     * 보다 먼저 돈다.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    @Order(0)
+    void archiveLeftTasks() {
+        for (QualityRun run : runs.findByKindAndStatus(QualityRunKind.DEPLOY_CHECK, QualityRunStatus.RUNNING)) {
+            try {
+                evaluationUsers.find(run.groupId()).map(EvaluationUserService::asCurrentUser).ifPresent(evaluation -> tasks.list(evaluation).stream()
+                    .map(TaskDetail::task)
+                    .filter(task -> DeployCheckItems.TASK_TITLE.equals(task.title()))
+                    .forEach(task -> tasks.archive(evaluation, task.publicId())));
+            } catch (RuntimeException ex) {
+                log.warn("끊긴 배포 뒤 확인의 예약 작업을 보관 처리하지 못했다 runId={}", run.id(), ex);
+            }
+        }
     }
 
 

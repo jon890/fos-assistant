@@ -4,12 +4,14 @@ import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelChoice;
+import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelState;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.domain.GroupSetting;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -19,6 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>{@code group_setting} 의 {@link GroupSetting#DEPLOY_CHECK_MODEL} 줄에 둔다. 줄이 없거나 두 칸이 비었으면 정하지 않은 것이다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CheckModelSettings {
@@ -46,6 +49,17 @@ public class CheckModelSettings {
             .map(CheckModelSettings::parse)
             .filter(stored -> stored.category() != null)
             .map(stored -> new CheckModelChoice(stored.category(), stored.tier()));
+    }
+
+
+    /** 관리자에게 보일 상태다. 저장된 값이 깨졌으면 예외 대신 그 사실을 준다. 다시 정하거나 비우면 고쳐진다. */
+    public CheckModelState state(Long groupId) {
+        try {
+            return new CheckModelState(read(groupId).orElse(null), false);
+        } catch (IllegalStateException ex) {
+            log.warn("배포 뒤 확인의 모델 설정을 읽지 못한다 groupId={}", groupId, ex);
+            return new CheckModelState(null, true);
+        }
     }
 
 

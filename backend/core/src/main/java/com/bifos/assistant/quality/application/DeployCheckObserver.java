@@ -89,6 +89,12 @@ class DeployCheckObserver {
     }
 
 
+    /** 그 실행 줄의 오류 코드다. 줄이 없거나 실패하지 않았으면 null 이다. */
+    String errorCodeOf(Long executionId) {
+        return executionId == null ? null : executions.findById(executionId).map(AgentExecution::errorCode).orElse(null);
+    }
+
+
     /** 그 대화의 실행 트리에 지금까지 적힌 마지막 사건 번호다. 사건이 없으면 0 이다. 차례 동작 뒤 도구를 고르는 경계다. */
     long lastEventId(Long conversationId) {
         List<Long> ids = treeExecutionIds(conversationId);
@@ -322,7 +328,7 @@ class DeployCheckObserver {
                 .toList();
             List<ChildObservation> children = descendants.stream()
                 .filter(execution -> root.id().equals(execution.parentExecutionId()))
-                .map(execution -> new ChildObservation(execution.delegationKey() != null, execution.status().name()))
+                .map(execution -> new ChildObservation(execution.delegationKey() != null, execution.status().name(), execution.errorCode()))
                 .toList();
             ChatMessage answer = answers.get(root.id());
             List<String> kinds = answer == null ? List.of() : artifacts.getOrDefault(answer.id(), List.of()).stream()

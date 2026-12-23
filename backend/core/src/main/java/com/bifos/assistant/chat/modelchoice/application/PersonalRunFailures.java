@@ -46,15 +46,16 @@ public class PersonalRunFailures {
      * 실패한 실행을 나눈다. 인증 실패와 쓸 수 없음은 토큰 상태와 알림을 다루는 port 를 부른다. port 의 실패는 로그만 남기고 안내는 그대로 준다.
      * 쓸 수 없음의 안내는 port 가 실제로 관리자에게 알렸는지, 고쳐 썼는지에 따라 문장을 덧붙인다. 알리지 못했으면 알렸다고 쓰지 않는다.
      *
+     * @param executionId 실패한 실행의 번호. 모델을 고정한 품질 확인이 자기 실행의 실패만 고를 때 쓴다
      * @return 대화에 남길 안내. 개인 구독 범주가 아니거나 맞는 패턴이 없으면 비어 있다
      */
-    public Optional<String> handle(StartedModelExecution<?> started, Long agentId, RunResult result) {
+    public Optional<String> handle(StartedModelExecution<?> started, Long agentId, Long executionId, RunResult result) {
         if (started == null || result == null) {
             return Optional.empty();
         }
         String category = started.model().category();
         if (category == null) {
-            announcePinned(started, agentId, result);
+            announcePinned(started, executionId, result);
             return Optional.empty();
         }
         Optional<ModelProviderDeclaration.FailureMatch> match = declarations.find(category)
@@ -68,11 +69,10 @@ public class PersonalRunFailures {
 
 
     /** 범주 없이 돈 실행의 provider 에 선언이 있으면 나눈 종류만 알린다. Hermes 의 원문은 넘기지 않는다. */
-    private void announcePinned(StartedModelExecution<?> started, Long agentId, RunResult result) {
-        String provider = started.model().choice().provider();
-        declarations.byHermesProvider(provider)
+    private void announcePinned(StartedModelExecution<?> started, Long executionId, RunResult result) {
+        declarations.byHermesProvider(started.model().choice().provider())
             .flatMap(declaration -> declaration.classify(textOf(result)))
-            .ifPresent(match -> publisher.publishEvent(new PinnedRunFailed(agentId, provider, match.kind())));
+            .ifPresent(match -> publisher.publishEvent(new PinnedRunFailed(executionId, match.kind())));
     }
 
 

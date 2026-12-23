@@ -3,13 +3,13 @@ package com.bifos.assistant.admin.quality.presentation;
 import com.bifos.assistant.quality.application.dto.EvalModelPin;
 import com.bifos.assistant.quality.application.dto.EvaluationUserStatus;
 import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelChoice;
+import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelState;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import java.util.List;
-import java.util.Optional;
 import tools.jackson.databind.JsonNode;
 import java.util.UUID;
 import java.time.Instant;
@@ -44,12 +44,13 @@ public final class QualityAdminDtos {
      * 배포 뒤 확인이 돌 범주와 단계다. 정하지 않았으면 두 칸 모두 null 이고 공용 단계로 돈다.
      *
      * @param category 개인 구독 선언의 id
+     * @param unreadable 저장된 값이 깨져 읽지 못한다. 다시 정하거나 비우면 고쳐진다
      */
-    public record CheckModelView(String category, ModelTier tier) {
+    public record CheckModelView(String category, ModelTier tier, boolean unreadable) {
 
-        static CheckModelView of(Optional<CheckModelChoice> choice) {
-            return new CheckModelView(
-                choice.map(CheckModelChoice::category).orElse(null), choice.map(CheckModelChoice::tier).orElse(null));
+        static CheckModelView of(CheckModelState state) {
+            CheckModelChoice choice = state.choice();
+            return new CheckModelView(choice == null ? null : choice.category(), choice == null ? null : choice.tier(), state.unreadable());
         }
     }
 
