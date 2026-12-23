@@ -448,6 +448,16 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("한 단계도 하지 못하고 덮였으면 그사이 열린 창은 앞 조작이 늦게 연 것이라 돌려주지 않고, 구매 허락이 원래 창에 남게 한다")
+    void coveredWithoutStepIgnoresOpenedTab() {
+        Cover cover = new Cover("dialog", "오늘의 광고", List.of());
+        service.acting = act -> covered(act, 0, "AD", cover);
+
+        assertThat(act(ELEMENTS, List.of(PageStep.click("e2")), false)).isEqualTo(PageActResult.covered(0, "T1", null, cover));
+    }
+
+
+    @Test
     @DisplayName("덮였다는 답이 와도 그사이 사람이 화면을 가져갔으면 가져간 것으로 끝낸다")
     void takenWinsOverCovered() {
         Cover cover = new Cover("dialog", "오늘의 광고", List.of(new CoverElement("e7", "button", "닫기")));

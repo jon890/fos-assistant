@@ -429,7 +429,8 @@ public class BrowserPageActs {
                 }
                 if (acted.cover() != null && verified >= acted.steps().size() && !sent.taken()) {
                     log.info("browser page act covered done={} elements={}", count, acted.cover().elements().size());
-                    yield PageActResult.covered(count, tabId, acted.openedTabId(), acted.cover());
+                    // 한 단계도 하지 못했으면 새 창은 이 조작이 연 것이 아니다. 앞 조작이 늦게 연 광고 창으로 구매 허락이 옮겨 가지 않게 한다
+                    yield PageActResult.covered(count, tabId, count > 0 ? acted.openedTabId() : null, acted.cover());
                 }
                 if (uncertain) {
                     boolean taken = sent.taken() || BrowserScreenLink.TAKEN.equals(acted.stopped());
