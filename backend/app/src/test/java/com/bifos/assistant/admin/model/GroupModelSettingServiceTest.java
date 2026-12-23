@@ -380,6 +380,38 @@ class GroupModelSettingServiceTest {
     }
 
 
+    @Test
+    @DisplayName("추가한 이름을 보내지 않는 옛 화면의 저장은 그 사이 다른 저장이 추가한 이름을 지우지 않는다")
+    void keepsNamesAddedByOverlappingSave() {
+        answer.list = List.of(catalogDeclaration());
+        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", null)));
+        store.beforeNextUpdate(() -> service.save(ADMIN, shared(), null, null,
+            Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", List.of("claude-opus-5-5")))));
+
+        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "high", null)));
+
+        ModelSetting.PersonalCategory saved = store.current().personal().get(CLAUDE);
+        assertThat(saved.addedModels()).containsExactly("claude-opus-5-5");
+        assertThat(saved.tiers().getFirst().reasoningEffort()).isEqualTo("high");
+    }
+
+
+    @Test
+    @DisplayName("옛 화면이 범주를 끄고 비우는 사이 다른 저장이 이름을 추가하면 범주를 빼지 않고 그 이름을 남긴다")
+    void keepsCategoryWhenNameIsAddedWhileTurningOff() {
+        answer.list = List.of(catalogDeclaration());
+        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", null)));
+        store.beforeNextUpdate(() -> service.save(ADMIN, shared(), null, null,
+            Map.of(CLAUDE, claude("claude-sonnet-5-6", "low", List.of("claude-opus-5-5")))));
+
+        service.save(ADMIN, shared(), null, null, Map.of(CLAUDE, new PersonalCategoryInput(false, emptyTiers(), null)));
+
+        ModelSetting.PersonalCategory saved = store.current().personal().get(CLAUDE);
+        assertThat(saved.enabled()).isFalse();
+        assertThat(saved.addedModels()).containsExactly("claude-opus-5-5");
+    }
+
+
     private static ModelProviderDeclaration catalogDeclaration() {
         return new ModelProviderDeclaration(CLAUDE, "Claude", "Claude 구독", "claude-subscription",
             List.of(

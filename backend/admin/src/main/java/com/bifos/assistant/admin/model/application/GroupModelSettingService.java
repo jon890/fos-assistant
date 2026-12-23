@@ -17,7 +17,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -96,7 +96,7 @@ public class GroupModelSettingService {
 
 
     /**
-     * 공용 칸 다섯, 그룹 기본 칸, 공용 이름, 개인 구독 범주를 한 번에 저장한다. 검사는 트랜잭션 밖에서 끝낸다.
+     * 공용 칸 다섯, 그룹 기본 칸, 공용 이름, 개인 구독 범주를 한 번에 저장한다. 바깥에 묻는 일은 설정을 잠그기 전에 끝낸다.
      *
      * @param sharedName null 이면 그대로 둔다. 빈 글이면 이름을 지운다
      * @param personal null 이면 모든 범주를 그대로 둔다. 담은 범주만 바꾼다
@@ -113,17 +113,22 @@ public class GroupModelSettingService {
         List<ModelSetting.Stop> shared = modelTiers.validatedTiers(user, tiers);
         String name = sharedName == null ? null : normalizeName(sharedName);
         ModelSetting stored = settings.read(user.groupId());
-        Map<String, ModelSetting.PersonalCategory> changes = new LinkedHashMap<>();
-        if (personal != null) {
-            personal.forEach((id, input) -> changes.put(id, validated(id, input, stored.personal().get(id))));
-        }
+        Map<String, PersonalCategoryInput> changes = personal == null ? Map.of() : personal;
+        // 선언은 Hermes 에 물을 수 있어 설정을 잠그기 전에 읽어 둔다
+        Map<String, Optional<ModelProviderDeclaration>> declared = new HashMap<>();
+        changes.forEach((id, input) -> {
+            declared.put(id, declarations.find(id));
+            validated(id, input, stored.personal().get(id), declared.get(id));
+        });
         settings.update(user.groupId(), current -> {
             ModelSetting next = current.withTiers(shared, defaultTier);
             if (sharedName != null) {
                 next = next.withSharedName(name);
             }
-            for (Map.Entry<String, ModelSetting.PersonalCategory> change : changes.entrySet()) {
-                next = next.withPersonal(change.getKey(), change.getValue());
+            for (Map.Entry<String, PersonalCategoryInput> change : changes.entrySet()) {
+                String id = change.getKey();
+                // 앞의 검사와 잠금 사이에 다른 저장이 이름을 추가하거나 지웠을 수 있어, 잠그고 읽은 값으로 다시 정한다
+                next = next.withPersonal(id, validated(id, change.getValue(), current.personal().get(id), declared.get(id)));
             }
             return next;
         });
@@ -135,13 +140,12 @@ public class GroupModelSettingService {
 
     /** 범주 하나를 검사해 저장할 값을 만든다. 끄고 모두 비웠으면 null 이다(범주를 뺀다). */
     private ModelSetting.PersonalCategory validated(
-        String id, PersonalCategoryInput input, ModelSetting.PersonalCategory stored) {
+        String id, PersonalCategoryInput input, ModelSetting.PersonalCategory stored, Optional<ModelProviderDeclaration> declaration) {
         if (id == null || id.isBlank() || id.length() > NAME_MAX_LENGTH || input == null || input.tiers() == null) {
             throw invalid("invalid personal model category");
         }
         List<ModelSetting.Stop> stops = stopsOf(input.tiers());
         List<ModelSetting.Stop> before = stored == null ? ModelSetting.emptyTiers() : stored.tiers();
-        Optional<ModelProviderDeclaration> declaration = declarations.find(id);
         List<String> added = addedModels(input.addedModels(), addedOf(stored), declaration);
         requireUsedModelsKept(stops, addedOf(stored), added, declaration);
         for (ModelSetting.Stop stop : stops) {
