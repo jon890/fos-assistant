@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -40,8 +41,8 @@ import org.springframework.stereotype.Service;
  * 때까지 그 카드를 그대로 돌려 입력하던 칸이 사라지지 않게 한다(rule-69). 판단 실패와 호출 상한은 {@code UNKNOWN} 과 큰 화면 단추다. 다음 칸은
  * 판단의 상태({@link JudgeStatus})로만 고른다. 로그인이 끝났는지도 판단만 정하고, 주소나 입력 칸 수로 다시 판정하지 않는다(docs/features/browser/
  * in-chat-login/flow.md 의 「로그인 고리」). 뒤 따라가기({@link #cardNow})는 판단한 화면에 적용하는지만 본다. 같은 문서가 아니면 답을 버리고, 끝이라는 답은
- * 판단한 화면에 없던 입력 칸이 새로 생겼으면 받지 않고, 끝이 아닌 답은 판단한
- * 화면의 입력 칸이 남아 있을 때만 받는다({@link #applyFollowed}). 판단을 부를 실행을 모르거나 화면 요약을 읽지 못하면 판정 식 카드를 그대로 둔다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+ * 로그인에 쓰는 칸이 바뀐 화면의 답은
+ * 버린다({@link #applyFollowed}). 판단을 부를 실행을 모르거나 화면 요약을 읽지 못하면 판정 식 카드를 그대로 둔다. 진행 기록의 잠금을 쥔 쪽이 부른다.
  */
 @Slf4j
 @Service
@@ -163,20 +164,15 @@ public class LoginJudging {
 
 
     /**
-     * 뒤 따라가기가 찾은 판단을 적용한다. 부르는 쪽이 같은 문서인지 이미 봤다. 같은 문서 안에서도 단계가 넘어갈 수 있어 화면을 더 본다.
-     *
-     * <ul>
-     * <li>판단 실패는 같은 누르기에서 {@link JudgeSlot#MAX_FAILURES} 번까지 다시 판단한다</li>
-     * <li>끝이 아닌 답은 판단한 화면의 입력 칸이 지금도 있을 때만 받는다. 로그인 칸이 사라진 뒤에 온 "틀린 비밀번호" 나 "거부" 는 지난 화면의 답이다</li>
-     * <li>끝이라는 답은 판단한 화면에 없던 입력 칸이 새로 생겼으면 받지 않는다. 그사이 화면이 달라졌으면 다시 판단해 이어서 두 번 끝일 때 받는다</li>
-     * </ul>
+     * 뒤 따라가기가 찾은 판단을 적용한다. 부르는 쪽이 같은 탭과 누르기 차례의 같은 문서인지 이미 봤다. 같은 문서 안에서도 단계가 넘어갈 수 있어 어떤 답을 언제
+     * 버리는지는 docs/features/browser/in-chat-login/design.md 의 「PR11 접힌 줄과 서버 단계」 표가 갖는다.
      */
     private LoginCardState applyFollowed(LoginEntry entry, LoginScreenDigest now, String tab, JudgeSlot.Result result, LoginCardState formState) {
         LoginJudgment judgment = result.judgment();
         if (entry.failurePresses != entry.presses) {
             entry.failurePresses = entry.presses;
             entry.followFailures = 0;
-            entry.doneOnChangedScreen = false;
+            entry.doneDocument = null;
         }
         if (judgment == null) {
             if (++entry.followFailures < JudgeSlot.MAX_FAILURES && !entry.judges.limited()) {
@@ -186,19 +182,27 @@ public class LoginJudging {
         }
         entry.followFailures = 0;
         LoginScreenDigest judged = result.digest();
-        boolean doneBefore = entry.doneOnChangedScreen;
-        entry.doneOnChangedScreen = false;
-        if (LoginJudgment.statusOf(judgment, acted(entry)) != JudgeStatus.DONE) {
-            return now.keepsInputs(judged) ? apply(entry, tab, result, formState) : judgingState(formState);
-        }
-        if (now.hasNewInput(judged)) {
+        String doneBefore = entry.doneDocument;
+        entry.doneDocument = null;
+        if (now.hasNewLoginInput(judged)) {
             return judgingState(formState);
         }
-        if (!doneBefore && !now.fingerprint().equals(judged.fingerprint())) {
-            entry.doneOnChangedScreen = true;
+        if (LoginJudgment.statusOf(judgment, acted(entry)) != JudgeStatus.DONE) {
+            return now.keepsInputs(judged, chosenInputs(judgment)) ? apply(entry, tab, result, formState) : judgingState(formState);
+        }
+        String document = tab + "|" + now.url() + "|" + now.timeOrigin();
+        if (!document.equals(doneBefore) && !now.fingerprint().equals(judged.fingerprint())) {
+            entry.doneDocument = document;
             return judgingState(formState);
         }
         return apply(entry, tab, result, formState);
+    }
+
+
+    /** 답이 실제로 고른 입력 칸의 번호다. */
+    private static List<Integer> chosenInputs(LoginJudgment judgment) {
+        return Stream.of(judgment.username(), judgment.password(), judgment.code(), judgment.answer(),
+            judgment.captcha() == null ? null : judgment.captcha().field()).filter(Objects::nonNull).toList();
     }
 
 

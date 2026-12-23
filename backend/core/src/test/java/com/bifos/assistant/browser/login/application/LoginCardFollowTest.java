@@ -742,4 +742,95 @@ class LoginCardFollowTest {
         assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
         assertThat(savedValues).isEmpty();
     }
+
+
+    /** 판단이 돌 때마다 안내 글(추천 검색어)이 바뀌는 검색창이다. name 과 id 가 없어 안내 글이 라벨이다. */
+    private LoginScreenDigest.Element searchBox() {
+        return new LoginScreenDigest.Element(9, "input", "text", "", "추천 " + "가".repeat(banner + 1));
+    }
+
+
+    private LoginScreenDigest withSearchBox(LoginScreenDigest.Element... found) {
+        List<LoginScreenDigest.Element> elements = new ArrayList<>(List.of(found));
+        elements.add(searchBox());
+        return screenAt(HOME, 3, elements.toArray(LoginScreenDigest.Element[]::new));
+    }
+
+
+    @Test
+    @DisplayName("검색창 안내 글이 계속 바뀌는 화면에서도 끝이라는 답을 적용해 저장하고 끝낸다")
+    void rotatingSearchBoxDoesNotBlockDone() {
+        UUID key = collapsedWithJudge(() -> Optional.of(DONE_ANSWER), form(HOME, 3), this::withSearchBox);
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.DONE);
+        assertThat(savedValues).containsExactly(USER);
+    }
+
+
+    @Test
+    @DisplayName("검색창 안내 글이 계속 바뀌는 틀린 비밀번호 화면은 다시 넣는 카드로 펼친다")
+    void rotatingSearchBoxDoesNotBlockWrongPassword() {
+        UUID key = collapsedWithJudge(() -> Optional.of(WRONG_ANSWER), form(HOME, 3, "username", "password"), () -> withSearchBox(loginFields()));
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.WRONG);
+    }
+
+
+    @Test
+    @DisplayName("검색창 안내 글이 계속 바뀌는 추가 인증 화면은 인증번호 카드로 펼친다")
+    void rotatingSearchBoxDoesNotBlockCode() {
+        UUID key = collapsedWithJudge(() -> Optional.of(CODE_ANSWER), form(HOME, 3, "code"),
+            () -> withSearchBox(new LoginScreenDigest.Element(1, "input", "text", "", "인증번호")));
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.CODE);
+    }
+
+
+    @Test
+    @DisplayName("로그인 칸이 남은 채 인증번호 칸이 새로 뜨면 늦게 온 틀린 비밀번호 답은 버리고 인증번호 카드로 펼친다")
+    void wrongVerdictAfterNewCodeFieldIsDropped() {
+        LoginScreenDigest.Element otp = new LoginScreenDigest.Element(4, "input", "text", "", "인증번호");
+        String code = "{\"login\": true, \"stage\": \"code\", \"code\": 4}";
+        UUID key = collapsedWithJudge(() -> Optional.of(banner == 1 ? WRONG_ANSWER : code), form(HOME, 3, "code"), () -> {
+            List<LoginScreenDigest.Element> found = new ArrayList<>(List.of(loginFields()));
+            if (banner > 0) {
+                found.add(otp);
+            }
+            return screenAt(HOME, 3, found.toArray(LoginScreenDigest.Element[]::new));
+        });
+
+        LoginCardTick seen = followSeconds(key, 8);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.REOPENED);
+        assertThat(seen.state().step()).isEqualTo(LoginStep.CODE);
+    }
+
+
+    @Test
+    @DisplayName("화면이 달라진 채 받은 끝이라는 답은 문서가 바뀌면 다시 처음부터 두 번을 센다")
+    void doneCountDoesNotCarryToAnotherDocument() {
+        // 읽을 때마다 글이 달라지고, 두 번째 판단을 시작하기 전에 새 문서가 열린다
+        double[] origin = {3};
+        UUID key = collapsedWithJudge(() -> Optional.of(DONE_ANSWER), form(HOME, 3), () -> new LoginScreenDigest(HOME, "화면", origin[0],
+            List.of(new LoginScreenDigest.Text(0, "본문" + "가".repeat(banner))), List.of(), List.of()));
+        follow.tick(OWNER, key);
+        later.removeFirst().run();
+        follow.tick(OWNER, key);
+        origin[0] = 4;
+        follow.tick(OWNER, key);
+        later.removeFirst().run();
+
+        LoginCardTick seen = follow.tick(OWNER, key);
+
+        assertThat(seen.kind()).isEqualTo(LoginCardTick.Kind.WAIT);
+        assertThat(savedValues).isEmpty();
+    }
 }
