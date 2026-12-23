@@ -22,7 +22,7 @@ provider 를 바꿔도 Control Plane 은 profile 바인딩, 요청한 모델과 
 | --- | --- | --- |
 | 모델 목록과 reasoning 지원 | 인증된 provider 의 모델만 고른다. 같은 모델 이름이어도 provider 별 capability 를 따로 읽는다. boolean 이 아닌 값과 빠진 칸은 `UNKNOWN` 이며 provider 이름으로 메우지 않는다 | `hermes/HermesModelCatalogTest` |
 | reasoning 끄기 | 미지정과 `none` 을 구분한다. `none` 은 끄기 지원이 `SUPPORTED` 이고 reasoning 이 `UNSUPPORTED` 가 아닐 때만 고른다. 요청 effort 를 적용값으로 바꿔 기록하지 않는다 | `chat/ModelOptionsServiceTest`, `chat/ModelSelectionTest`, `hermes/HermesRunRequestTest` |
-| 실행별 모델 선택 | provider 와 모델을 함께 보내거나 함께 뺀다. provider 를 바꿔도 모델과 effort 를 그대로 보내며, profile 기본값을 쓸 때는 모델 선택 칸을 뺀다. 실패했다고 Control Plane 이 다른 provider 로 다시 제출하지 않는다 | `hermes/HermesRunRequestTest`, `chat/ModelSelectionTest` |
+| 실행별 모델 선택 | provider 와 모델을 늘 함께 보낸다. 비운 실행은 제출하지 않는다. provider 를 바꿔도 모델과 effort 를 그대로 보낸다. 실패했다고 Control Plane 이 다른 provider 로 다시 제출하지 않는다 | `hermes/HermesRunRequestTest`, `chat/ModelSelectionTest` |
 | 단계와 profile 기본값 | 모델 단계의 provider 가 비면 요청 profile 의 카탈로그로 정한다. 단계의 모델이 그 카탈로그에 없거나 선택한 모델이 숨겨졌으면 다른 provider 로 대체하지 않고 거절한다. 대화 선택, 사용자 기본 칸, 그룹 기본 칸, profile 기본값의 우선순위를 유지한다. 에이전트 기본 모델은 없다 | `chat/ModelTierServiceTest`, `chat/ModelVisibilityTest`; 선택 규칙은 [모델 단계](../../../docs/features/proactive/schedule/README.md) |
 | 요청 경로와 실제 경로 | 실행 조회의 요청 모델과 실제 `runtime` 을 구분한다. Hermes 가 알려 준 실제 provider 와 모델로 실행을 기록한다. 기본값과 요청값으로 실제 경로를 추정하지 않는다 | `hermes/HermesRuntimeReadTest`, `chat/ModelSelectionTest` |
 | profile 인증 경계 | provider 교체로 API 인증 key 를 바꾸지 않는다. 요청자의 바인딩에서 profile 을 정하고 key 가 없으면 다른 profile 의 key 를 빌리지 않는다. 모델 목록 cache 도 profile 별로 나눈다 | `hermes/HermesRunRequestTest`, `hermes/HermesProfileKeyStoreTest`, `chat/ChatServiceTest`, `chat/ModelOptionsServiceTest` |
@@ -251,6 +251,18 @@ session 상세의 비캐시 입력 토큰과 혼동하지 않는다.
 근거는 [v0.21.3 api_server_runs.py](https://github.com/NousResearch/hermes-agent/blob/v2026.9.14/gateway/platforms/api_server_runs.py) 와
 [v0.21.5 api_server_runs.py](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py) 의
 `terminal_run_status`, `_execute_run`, `_mark_shutdown_interrupted_runs` 다.
+
+### 이름만 있는 기본 제공자
+
+[기본 제공자가 먼저 준비된다](runs-api.md#기본-제공자가-먼저-준비된다) 의 설정이 새 버전에서도 듣는지 아래를 확인한다.
+
+| 확인 | 방법 |
+| --- | --- |
+| 이름만 있는 제공자로 나간 모델 요청이 0번이다. 답하기 전 요약의 기준이나 `context_length` 를 읽는 자리가 바뀌면 깨진다 | `hermes/tests/unselected_provider_live/run.py` |
+| 요약이 실패하면 실행이 실패로 남는다 | 같은 검사 |
+| 한도가 찬 실행의 종료 사건에 `quota exhausted (429)` 가 있다 | 같은 검사, `hermes/tests/test_unselected_provider.py` |
+| 실제 Claude 가 문맥 초과로 거절한 뒤 고른 모델이 요약하고 다시 답한다. 거절 글을 Hermes 가 문맥 초과로 나누는 것에 기댄다 | 실제 구독으로 한 번 돌린다. 문맥 한도가 작은 모델을 쓴다 |
+| 기본 제공자를 요청보다 먼저 준비하는 순서가 없어졌다면 이 설정을 뺄 수 있다 | `gateway/run_turn_runner.py` 의 `_run_sync_scoped` |
 
 ### 보조 호출과 하위 에이전트의 provider
 
